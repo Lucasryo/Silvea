@@ -1,0 +1,927 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Agenda</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#0F6478}a:hover{color:#1B1712}
+:focus-visible{outline:2px solid #0F6478;outline-offset:2px}
+input::placeholder,textarea::placeholder{color:#6B665D;opacity:1}
+.tinta{background-color:#1B1712;color:#FFFFFF;transition:background-color .2s}
+.tinta:hover{background-color:#3A352D;color:#FFFFFF}
+.tinta:disabled{background-color:#ECEBE7;color:#6B665D;cursor:default}
+.linha{background-color:#FFFFFF;color:#1B1712;transition:background-color .2s}
+.linha:hover{background-color:#F7F7F5;color:#1B1712}
+.fantasma:hover{background-color:#F7F7F5 !important}
+@keyframes nasce{from{opacity:0;transform:translateY(6px) scale(.97)}}
+@keyframes some{to{opacity:0;transform:translateY(6px)}}
+@keyframes veu{from{opacity:0}}
+@keyframes caixa{from{opacity:0;transform:translateY(14px) scale(.98)}}
+@keyframes gaveta{from{opacity:0;transform:translateX(32px)}}
+@keyframes cai{0%{opacity:0;transform:translateY(-18px) scale(.94,1.12)}60%{opacity:1;transform:translateY(2px) scale(1.01,.98)}}
+@keyframes traca{from{stroke-dashoffset:30}}
+@keyframes encher{from{clip-path:inset(100% 0 0 0 round 10px)}to{clip-path:inset(0 0 0 0 round 10px)}}
+@keyframes sobe{from{opacity:0;transform:translateY(14px)}}
+@keyframes sobeB{from{opacity:0;transform:translateY(14px)}}
+@keyframes gota{0%{opacity:0;transform:scale(.05) rotate(-45deg);border-radius:50% 50% 50% 6%;background-color:#F9B52B}30%{opacity:1;transform:scale(.16) rotate(-45deg);border-radius:50% 50% 50% 6%;background-color:#F9B52B}62%{background-color:#FFF6E3}}
+@keyframes gotaDentro{0%,45%{opacity:0;transform:translateY(8px)}}
+@keyframes esse{from{stroke-dashoffset:60}}
+@keyframes vira{from{opacity:0;transform:perspective(900px) rotateX(-64deg)}}
+@keyframes viraB{from{opacity:0;transform:perspective(900px) rotateX(-64deg)}}
+.nasce>*{animation:gotaDentro .52s cubic-bezier(.22,1,.36,1)}
+@keyframes fecha{to{opacity:0;transform:scale(.72)}}
+@keyframes leque{from{opacity:0;transform:translateY(-64px) rotate(-5deg) scale(.94)}}
+@keyframes canal{from{transform:scaleX(0)}}
+@keyframes nivel{from{transform:translateY(100%)}}
+@keyframes pulsa{0%{box-shadow:0 0 0 0 rgba(31,122,77,.5)}100%{box-shadow:0 0 0 16px rgba(31,122,77,0)}}
+@keyframes toca{0%,60%,100%{transform:rotate(0)}10%,30%,50%{transform:rotate(-14deg)}20%,40%{transform:rotate(14deg)}}
+@keyframes g1{from{opacity:1;transform:translate(0,0) scale(1)}to{opacity:0;transform:translate(-58px,-44px) scale(.4)}}
+@keyframes g2{from{opacity:1;transform:translate(0,0) scale(1)}to{opacity:0;transform:translate(-20px,-66px) scale(.4)}}
+@keyframes g3{from{opacity:1;transform:translate(0,0) scale(1)}to{opacity:0;transform:translate(26px,-64px) scale(.4)}}
+@keyframes g4{from{opacity:1;transform:translate(0,0) scale(1)}to{opacity:0;transform:translate(60px,-34px) scale(.4)}}
+@keyframes g5{from{opacity:1;transform:translate(0,0) scale(1)}to{opacity:0;transform:translate(62px,20px) scale(.4)}}
+@keyframes g6{from{opacity:1;transform:translate(0,0) scale(1)}to{opacity:0;transform:translate(-62px,16px) scale(.4)}}
+.carta{background-color:#FFFFFF;transition:transform 260ms cubic-bezier(.22,1,.36,1),box-shadow 260ms cubic-bezier(.22,1,.36,1)}
+.carta:hover{transform:translateY(-3px);box-shadow:0 18px 40px -18px rgba(27,23,18,.22)}
+.carta:active{transform:scale(.985)}
+.gt{position:absolute;left:50%;top:50%;width:10px;height:10px;margin:-5px;border-radius:999px 999px 2px 999px;opacity:0}
+@keyframes folhaA{from{opacity:0;transform:perspective(1100px) rotateY(-78deg)}}
+@keyframes folhaB{from{opacity:0;transform:perspective(1100px) rotateY(-78deg)}}
+.atras{transition:transform 260ms cubic-bezier(.22,1,.36,1)}
+.monte:hover .a1{transform:translateY(-5px) rotate(-1.200deg)}
+.monte:hover .a2{transform:translateY(-10px) rotate(1.600deg)}
+.vago{background-color:transparent}
+.vago>span{opacity:0;transition:opacity .16s}
+.vago:hover>span,.vago:focus-visible>span{opacity:1}
+.vago:focus-visible{outline:none}
+.serve{background-color:#E7F1F3}
+.bloco{transition:left .32s cubic-bezier(.22,1,.36,1),width .32s cubic-bezier(.22,1,.36,1),opacity .2s,box-shadow .2s}
+.bloco{user-select:none}
+.bloco:hover{box-shadow:0 14px 28px -12px rgba(27,23,18,.34);z-index:5 !important}
+.pega{cursor:grab !important}
+.atras{transition:transform 260ms cubic-bezier(.22,1,.36,1)}
+.monte:hover .a1{transform:translateY(-5px) rotate(-1.200deg)}
+.monte:hover .a2{transform:translateY(-10px) rotate(1.600deg)}
+.livre:hover{text-decoration:underline}
+@media (max-width:760px){.pg{padding:20px 16px !important}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 960px; background: #FFFFFF; font-family: Onest, system-ui, sans-serif; font-size: 15px; line-height: 1.4; color: #1B1712; font-variant-numeric: tabular-nums">
+<div style="flex: 0 0 232px; border-right: 1px solid #ECEBE7; box-sizing: border-box"><dc-import name="Menu" ativo="agenda" infusao="{{ infusao }}" hint-size="232px,960px"></dc-import></div>
+<main class="pg" style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 28px 40px 14px; display: flex; flex-direction: column; gap: 14px">
+
+<header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px">
+<div style="display: flex; align-items: center; gap: 10px">
+<h1 style="margin: 0; font-size: 32px; line-height: 1.15; font-weight: 600; letter-spacing: -0.035em"><button type="button" class="fantasma" onClick="{{ abrirMes }}" aria-label="{{ rotMes }}" style="min-height: 46px; margin: 0 0 0 -10px; padding: 0 8px 0 10px; border: 0; border-radius: 12px; background: transparent; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; cursor: pointer; display: inline-flex; align-items: center; gap: 8px">{{ titulo }}<span style="color: #6B665D; display: flex"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M6 9l6 6 6-6"></path></svg></span></button></h1>
+<button type="button" class="linha" aria-label="{{ rotAntes }}" onClick="{{ antes }}" disabled="{{ noInicio }}" style="width: 44px; height: 44px; flex: none; border: 1px solid #D9D7D1; border-radius: 12px; display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; opacity: {{ opInicio }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M15 5l-7 7 7 7"></path></svg></button>
+<button type="button" class="linha" aria-label="{{ rotDepois }}" onClick="{{ seguinte }}" style="width: 44px; height: 44px; flex: none; border: 1px solid #D9D7D1; border-radius: 12px; display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M9 5l7 7-7 7"></path></svg></button>
+<sc-if value="{{ foraDeHoje }}" hint-placeholder-val="{{ false }}"><button type="button" class="linha" onClick="{{ irHoje }}" style="min-height: 44px; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; padding: 0 16px; border: 1px solid #D9D7D1">Hoje</button></sc-if>
+</div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+<div style="position: relative; width: 268px">
+<label for="linha" style="position: absolute; left: 14px; top: 13px; color: #57534B; display: flex" title="Quem está na linha"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M6 3h3l2 5-2.500 1.500a11 11 0 0 0 6 6L16 13l5 2v3a3 3 0 0 1-3 3A15 15 0 0 1 3 6a3 3 0 0 1 3-3z"></path></svg></label>
+<input id="linha" type="text" autocomplete="off" aria-label="Quem está na linha? Busque pelo nome" placeholder="Quem está na linha?" value="{{ busca }}" onChange="{{ mudaBusca }}" style="width: 100%; height: 44px; box-sizing: border-box; padding: 0 14px 0 42px; border: 1px solid #D9D7D1; border-radius: 12px; background: #F7F7F5; color: #1B1712; font: inherit; font-size: 15px">
+<sc-if value="{{ buscando }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; z-index: 8; right: 0; top: 52px; width: 340px; padding: 8px; animation: nasce .22s cubic-bezier(.22,1,.36,1); transform-origin: top right; border: 1px solid #ECEBE7; border-radius: 16px; background: #FFFFFF; box-shadow: 0 16px 40px -12px rgba(27, 23, 18, 0.22); outline: none; box-sizing: border-box; overflow-y: auto">
+<sc-for list="{{ achados }}" as="a" hint-placeholder-count="2"><button type="button" class="linha" onClick="{{ a.ir }}" style="width: 100%; min-height: 52px; padding: 6px 12px; border: 0; border-radius: 10px; font: inherit; text-align: left; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 12px"><span style="min-width: 0"><span style="display: block; font-weight: 600">{{ a.nome }}</span><span style="display: block; font-size: 13px; color: #57534B">{{ a.texto }}</span></span><span style="flex: none; font-size: 14px; font-weight: 600; color: #0F6478">{{ a.acao }}</span></button></sc-for>
+</div>
+</sc-if>
+</div>
+<button type="button" class="tinta" onClick="{{ novo }}" style="min-height: 44px; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; padding: 0 18px; border: 0; display: inline-flex; align-items: center; gap: 8px; padding-left: 14px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M12 5v14M5 12h14"></path></svg>Novo agendamento</button>
+</div>
+</header>
+
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px">
+<div style="display: flex; flex-wrap: wrap; gap: 12px">
+<div role="group" aria-label="Período" style="display: flex; padding: 2px; border-radius: 12px; background: #F7F7F5"><sc-for list="{{ periodos }}" as="p" hint-placeholder-count="2"><button type="button" onClick="{{ p.ir }}" aria-pressed="{{ p.on }}" style="min-height: 40px; padding: 0 16px; border-radius: 10px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; border: 1px solid {{ p.bd }}; background: {{ p.bg }}; color: {{ p.fg }}">{{ p.t }}</button></sc-for></div>
+<div role="group" aria-label="{{ rotGrupos }}" style="display: flex; padding: 2px; border-radius: 12px; background: #F7F7F5"><sc-for list="{{ grupos }}" as="p" hint-placeholder-count="2"><button type="button" onClick="{{ p.ir }}" aria-pressed="{{ p.on }}" style="min-height: 40px; padding: 0 16px; border-radius: 10px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; border: 1px solid {{ p.bd }}; background: {{ p.bg }}; color: {{ p.fg }}">{{ p.t }}</button></sc-for></div>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 4px">
+<button type="button" class="fantasma" onClick="{{ abrirEspera }}" style="min-height: 44px; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; padding: 0 10px; border: 0; background: transparent; color: #0F6478; color: #1B1712; display: inline-flex; align-items: center; gap: 8px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2"></path></svg>Lista de espera<span style="min-width: 22px; padding: 1px 6px; box-sizing: border-box; border-radius: 999px; background: #F7F7F5; border: 1px solid #ECEBE7; font-size: 13px; text-align: center; color: #57534B">{{ nEspera }}</span></button>
+<button type="button" class="fantasma" onClick="{{ abrirSerie }}" style="min-height: 44px; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; padding: 0 10px; border: 0; background: transparent; color: #0F6478; color: #1B1712; display: inline-flex; align-items: center; gap: 8px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M4 8h12l-3-3M20 16H8l3 3"></path></svg>Agendar em série</button>
+</div>
+</div>
+
+<section aria-label="O que pede atenção" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px">
+<sc-for list="{{ cartoes }}" as="c" hint-placeholder-count="4"><div class="monte" style="position: relative; min-width: 0">
+<sc-if value="{{ c.pilha }}" hint-placeholder-val="{{ false }}"><span class="atras a2" aria-hidden="true" style="position: absolute; left: 20px; right: 20px; top: -8px; height: 40px; box-sizing: border-box; border: 1px solid #ECEBE7; border-radius: 16px; background: #F7F7F5"></span><span class="atras a1" aria-hidden="true" style="position: absolute; left: 10px; right: 10px; top: -4px; height: 40px; box-sizing: border-box; border: 1px solid #ECEBE7; border-radius: 17px; background: #FFFFFF"></span></sc-if>
+<button type="button" class="carta" onClick="{{ c.ir }}" aria-label="{{ c.aria }}" style="position: relative; width: 100%; height: 72px; box-sizing: border-box; padding: 0 14px 0 12px; border: 1px solid #ECEBE7; border-radius: 18px; color: #1B1712; font: inherit; text-align: left; cursor: pointer; display: flex; align-items: center; gap: 13px; animation: {{ c.anim }}">
+<span aria-hidden="true" style="position: relative; flex: none; width: 48px; height: 48px; border-radius: 999px; overflow: hidden; background: {{ c.fundo }}; animation: {{ c.pulso }}"><span style="position: absolute; left: 0; right: 0; bottom: 0; height: {{ c.pct }}; background: {{ c.agua }}; animation: nivel .8s cubic-bezier(.22,1,.36,1)"></span><span style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 19px; font-weight: 600; letter-spacing: -0.02em">{{ c.n }}</span></span>
+<span style="min-width: 0; flex: 1; line-height: 1.3"><span style="display: block; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ c.t }}</span><span style="display: block; font-size: 13px; color: {{ c.fg }}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ c.x }}</span></span>
+<sc-if value="{{ c.ia }}" hint-placeholder-val="{{ false }}"><svg width="22" height="22" viewBox="3 6.400 40 40" aria-hidden="true" style="flex: none"><g transform="rotate(42 24 26)"><path fill="#F9B52B" d="M24 2C24 2 41 17.500 41 29.500A17 17 0 0 1 7 29.500C7 17.500 24 2 24 2Z"></path><path d="M24 0C24 11 14.500 14 16 22.500S31 29 31.500 37C31.800 41.500 28 45 25 48" fill="none" stroke="#FFFFFF" stroke-width="4.400" style="stroke-dasharray: 60; animation: esse .8s cubic-bezier(.22,1,.36,1) .35s backwards"></path></g></svg></sc-if>
+</button></div></sc-for>
+</section>
+
+<div id="grade" tabindex="0" role="region" aria-label="Grade de horários" style="overflow-x: auto; overflow-y: hidden; margin: 0 -4px; padding: 0 4px">
+<div style="min-width: {{ larguraMin }}">
+<div style="display: grid; grid-template-columns: {{ trilhas }}; min-height: 48px; border-bottom: 1px solid #D9D7D1">
+<span></span>
+<sc-for list="{{ colunas }}" as="c" hint-placeholder-count="3">
+<div style="min-width: 0; padding: 0 4px 8px 9px; line-height: 1.3; box-sizing: border-box"><sc-if value="{{ c.gente }}" hint-placeholder-val="{{ true }}"><div style="font-size: 15px; line-height: 20px; font-weight: 600; letter-spacing: -0.01em; color: {{ c.corTit }}"><dc-import name="Pessoa" nome="{{ c.titulo }}" hint-size="140px,20px"></dc-import></div></sc-if><sc-if value="{{ c.semGente }}" hint-placeholder-val="{{ false }}"><p style="margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: {{ c.corTit }}">{{ c.titulo }}</p></sc-if><sc-if value="{{ c.temLivre }}" hint-placeholder-val="{{ true }}"><button type="button" class="livre" onClick="{{ c.irLivre }}" aria-label="{{ c.ariaLivre }}" style="position: relative; margin: 0; padding: 2px 0; border: 0; background: transparent; color: #0F6478; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap">{{ c.livre }}<span aria-hidden="true" style="position: absolute; inset: -8px -8px -10px -8px"></span></button></sc-if><sc-if value="{{ c.semLivre }}" hint-placeholder-val="{{ false }}"><p style="margin: 0; padding: 2px 0; font-size: 13px; color: #6B665D; white-space: nowrap">{{ c.livre }}</p></sc-if></div>
+</sc-for>
+</div>
+<div style="position: relative; display: grid; grid-template-columns: {{ trilhas }}; height: {{ altura }}">
+<div aria-hidden="true" style="position: relative">
+<sc-for list="{{ horas }}" as="h" hint-placeholder-count="10"><span style="position: absolute; right: 12px; top: {{ h.y }}; margin-top: {{ h.mt }}; font-size: 13px; line-height: 18px; color: #6B665D">{{ h.t }}</span></sc-for>
+<sc-if value="{{ temAgora }}" hint-placeholder-val="{{ true }}"><span style="position: absolute; z-index: 4; right: 0; top: {{ yAgora }}; margin-top: -11px; padding: 0 8px; border-radius: 999px 2px 2px 999px; background: #1B1712; color: #FFFFFF; font-size: 13px; line-height: 22px; font-weight: 600">10:20</span></sc-if>
+</div>
+<sc-for list="{{ colunas }}" as="c" hint-placeholder-count="3">
+<div role="group" data-col="{{ c.idx }}" aria-label="{{ c.aria }}" style="position: relative; min-width: 0; border-left: 1px solid #ECEBE7; opacity: {{ c.op }}">
+<sc-for list="{{ horas }}" as="h" hint-placeholder-count="10"><span aria-hidden="true" style="position: absolute; left: 0; right: 0; top: {{ h.y }}; height: 1px; background: {{ h.cor }}"></span></sc-for>
+<sc-for list="{{ c.fechados }}" as="f" hint-placeholder-count="1"><div style="position: absolute; left: 0; right: 0; top: {{ f.y }}; height: {{ f.h }}; box-sizing: border-box; padding: 6px 10px; overflow: hidden; background: repeating-linear-gradient(135deg, #F7F7F5 0px, #F7F7F5 6px, #EBEAE5 6px, #EBEAE5 7px); font-size: 13px; line-height: 1.3; color: #57534B; display: flex; flex-direction: column; align-items: {{ f.alin }}; justify-content: {{ f.just }}; text-align: {{ f.txt }}"><span style="padding: 2px 8px; border-radius: 8px; background: #F7F7F5"><span style="font-weight: 600; font-size: {{ f.fs }}">{{ f.motivo }}</span><sc-if value="{{ f.temSub }}" hint-placeholder-val="{{ false }}"><span style="display: block">{{ f.sub }}</span></sc-if></span></div></sc-for>
+<sc-for list="{{ c.vagos }}" as="v" hint-placeholder-count="6"><button type="button" class="{{ v.cls }}" tabindex="{{ v.tab }}" aria-label="{{ v.aria }}" onClick="{{ v.marcar }}" style="position: absolute; z-index: 1; left: 0; right: 0; width: 100%; top: {{ v.y }}; height: {{ v.h }}; padding: 0; border: 0; font: inherit; cursor: pointer"><span style="position: absolute; left: {{ v.x }}; right: 3px; top: 1px; height: {{ v.hf }}; box-sizing: border-box; padding: 2px 8px; border: 1px dashed #0F6478; border-radius: 10px; background: #FFFFFF; color: #0F6478; font-size: 13px; line-height: 1.2; font-weight: 600; text-align: left; pointer-events: none; white-space: nowrap; overflow: hidden">{{ v.t }}</span></button></sc-for>
+<sc-if value="{{ c.agora }}" hint-placeholder-val="{{ true }}"><span aria-hidden="true" style="position: absolute; z-index: 3; left: 0; right: 0; top: {{ yAgora }}; margin-top: -1px; height: 2px; background: #1B1712; pointer-events: none"></span></sc-if>
+<sc-for list="{{ c.blocos }}" as="b" hint-placeholder-count="4">
+<button type="button" class="{{ b.cls }}" id="{{ b.id }}" onClick="{{ b.abrir }}" onMouseEnter="{{ b.entra }}" onMouseLeave="{{ b.sai }}" onFocus="{{ b.foca }}" onBlur="{{ b.sai }}" onPointerDown="{{ b.pegar }}" aria-label="{{ b.aria }}" style="position: absolute; z-index: 2; left: {{ b.x }}; width: {{ b.larg }}; top: {{ b.y }}; height: {{ b.h }}; box-sizing: border-box; padding: {{ b.pad }}; border: 1px {{ b.traco }} {{ b.bd }}; border-radius: 10px; background: {{ b.bg }}; color: {{ b.fg }}; opacity: {{ b.op }}; font: inherit; line-height: 1.25; text-align: left; cursor: pointer; overflow: hidden; display: flex; flex-direction: {{ b.dir }}; align-items: {{ b.alin }}; gap: {{ b.vao }}; justify-content: {{ b.just }}; animation: {{ b.anim }}">
+<span style="flex: none; max-width: 100%; font-size: 14px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ b.nome }}</span>
+<span style="min-width: 0; max-width: 100%; font-size: 13px; color: {{ b.fg2 }}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ b.sub }}</span>
+<sc-if value="{{ b.tipoFora }}" hint-placeholder-val="{{ true }}"><span style="position: absolute; right: 10px; top: {{ b.tagY }}; display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 20px; color: {{ b.fg2 }}">{{ b.tipo }}<sc-if value="{{ b.tag }}" hint-placeholder-val="{{ false }}"><span style="padding: 0 8px; border: 1px solid #D9D7D1; border-radius: 999px; background: #FFFFFF; color: #57534B; font-size: 12px; line-height: 18px; font-weight: 600">Encaixe</span></sc-if></span></sc-if>
+<sc-if value="{{ b.bolsa }}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="position: absolute; right: 5px; top: {{ b.bolsaY }}"><dc-import name="Bolsa" nivel="{{ b.nivel }}" cor="{{ b.cor }}" w="15" hint-size="15px,25px"></dc-import></span></sc-if>
+</button>
+</sc-for>
+</div>
+</sc-for>
+</div>
+</div>
+</div>
+</main>
+
+<sc-if value="{{ movendo }}" hint-placeholder-val="{{ false }}">
+<div role="status" style="position: fixed; z-index: 6; left: 0; right: 0; bottom: 20px; display: flex; justify-content: center; pointer-events: none"><div style="pointer-events: auto; max-width: calc(100% - 32px); box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; padding: 8px 10px 8px 22px; border-radius: 16px; background: #1B1712; color: #FFFFFF; box-shadow: 0 16px 40px -12px rgba(27, 23, 18, 0.4); animation: nasce .22s cubic-bezier(.22,1,.36,1)"><span><span style="font-weight: 600">{{ mv.titulo }}</span> <span style="color: #D9D7D1">{{ mv.texto }}</span></span><button type="button" onClick="{{ mv.sair }}" style="min-height: 44px; padding: 0 14px; border: 0; border-radius: 10px; background: rgba(255, 255, 255, 0.14); color: #FFFFFF; font: inherit; font-weight: 600; cursor: pointer">Deixar como está</button></div></div>
+</sc-if>
+
+
+<sc-if value="{{ arrastando }}" hint-placeholder-val="{{ false }}"><div id="arrasto" aria-hidden="true" style="position: fixed; z-index: 30; left: {{ ar.x }}; top: {{ ar.y }}; width: {{ ar.w }}; height: {{ ar.h }}; transform: {{ ar.tr }}; box-sizing: border-box; padding: 7px 10px; border: 1px solid #0F6478; border-radius: 12px; background: #FFFFFF; box-shadow: 0 28px 56px -16px rgba(27, 23, 18, 0.45); pointer-events: none; line-height: 1.25"><p style="margin: 0; font-size: 14px; font-weight: 600">{{ ar.nome }}</p><p style="margin: 0; font-size: 13px; font-weight: 600; color: {{ ar.cor }}">{{ ar.t }}</p></div></sc-if>
+
+<sc-if value="{{ temVivo }}" hint-placeholder-val="{{ false }}">
+<section class="nasce" role="status" aria-label="Ligação" style="position: fixed; z-index: 5; right: 24px; bottom: 24px; width: 340px; max-width: calc(100% - 32px); box-sizing: border-box; padding: 18px; border: 1px solid #ECEBE7; border-radius: 22px; background: #FFFFFF; box-shadow: 0 28px 64px -18px rgba(27, 23, 18, 0.36); transform-origin: 92% 100%; animation: {{ vi.anim }}">
+<div style="display: flex; align-items: center; gap: 14px"><span style="flex: none; width: 48px; height: 48px; border-radius: 999px; background: #E8F3EC; color: #1F7A4D; display: flex; align-items: center; justify-content: center; animation: pulsa 1.1s ease-out .6s 2"><span style="display: flex; animation: toca 1.2s ease-in-out .5s 2"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M6 3h3l2 5-2.500 1.500a11 11 0 0 0 6 6L16 13l5 2v3a3 3 0 0 1-3 3A15 15 0 0 1 3 6a3 3 0 0 1 3-3z"></path></svg></span></span><div style="flex: 1; min-width: 0"><p style="margin: 0; font-size: 17px; line-height: 1.25; font-weight: 600; letter-spacing: -0.02em">{{ vi.t }}</p><p style="margin: 2px 0 0; font-size: 14px; color: #57534B">{{ vi.x }}</p></div><button type="button" class="fantasma" aria-label="Fechar o cartão da ligação" onClick="{{ vi.fechar }}" style="width: 44px; height: 44px; flex: none; margin: -8px -10px -8px 0; border: 0; border-radius: 12px; background: transparent; color: #57534B; display: flex; align-items: center; justify-content: center; cursor: pointer; align-self: flex-start"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<sc-if value="{{ vi.tocando }}" hint-placeholder-val="{{ true }}"><button type="button" class="tinta" onClick="{{ vi.atender }}" style="min-height: 44px; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; padding: 0 18px; border: 0; width: 100%; margin-top: 14px">Atender</button></sc-if>
+<sc-if value="{{ vi.falando }}" hint-placeholder-val="{{ false }}"><div style="margin-top: 14px; display: flex; flex-direction: column; gap: 10px">
+<p style="margin: 0; padding: 10px 14px; border-radius: 12px; background: #FFF3DC; color: #A85800; font-size: 14px; font-weight: 600; animation: sobe .36s cubic-bezier(.22,1,.36,1) backwards">Carteirinha vencida desde 30/11</p>
+<p style="margin: 4px 0 0; font-size: 14px; color: #57534B">Se ela quiser trocar, cabe em:</p>
+<sc-for list="{{ vi.saidas }}" as="v" hint-placeholder-count="2"><button type="button" class="carta" onClick="{{ v.ir }}" style="min-height: 48px; padding: 0 16px; border: 1px solid #D9D7D1; border-radius: 14px; color: #1B1712; font: inherit; font-size: 15px; font-weight: 600; text-align: left; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 10px; animation: {{ v.anim }}">{{ v.t }}<span style="font-size: 14px; color: #0F6478">Trocar</span></button></sc-for>
+<button type="button" onClick="{{ vi.manter }}" style="min-height: 44px; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; padding: 0 10px; border: 0; background: transparent; color: #0F6478; font-size: 14px">Ela mantém o horário</button>
+</div></sc-if>
+</section></sc-if>
+
+<sc-if value="{{ temEspia }}" hint-placeholder-val="{{ false }}">
+<div id="espia" role="tooltip" style="position: fixed; z-index: 9; left: {{ es.x }}; top: {{ es.y }}; width: {{ es.w }}; box-sizing: border-box; padding: 16px 18px; border: 1px solid #ECEBE7; border-radius: 18px; background: #FFFFFF; box-shadow: 0 24px 56px -16px rgba(27, 23, 18, 0.28); transform-origin: {{ es.o }}; pointer-events: none; font-size: 14px; line-height: 1.4; animation: {{ es.anim }}">
+<p style="margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -0.02em">{{ es.titulo }}</p><p style="margin: 1px 0 0; color: #57534B">{{ es.sub }}</p>
+<sc-if value="{{ es.temTag }}" hint-placeholder-val="{{ false }}"><p style="margin: 10px 0 0; display: inline-block; padding: 3px 11px; border-radius: 999px; background: {{ es.tagBg }}; color: {{ es.tagFg }}; font-weight: 600">{{ es.tag }}</p></sc-if>
+<sc-for list="{{ es.linhas }}" as="l" hint-placeholder-count="2"><p style="margin: 9px 0 0; display: flex; justify-content: space-between; gap: 16px; animation: sobe .36s cubic-bezier(.22,1,.36,1) {{ l.at }} backwards"><span style="flex: none; color: #57534B">{{ l.a }}</span><span style="text-align: right; font-weight: 600">{{ l.b }}</span></p></sc-for>
+<sc-if value="{{ es.temBarra }}" hint-placeholder-val="{{ false }}"><div style="margin-top: 12px"><p style="margin: 0; display: flex; justify-content: space-between; gap: 12px"><span style="color: #57534B">{{ es.barraT }}</span><span style="font-weight: 600">{{ es.barraX }}</span></p><div aria-hidden="true" style="height: 6px; margin-top: 6px; border-radius: 99px; background: #ECEBE7; overflow: hidden"><div style="width: {{ es.pct }}; height: 100%; border-radius: 99px; background: {{ es.cor }}; transform-origin: left; animation: canal .8s cubic-bezier(.22,1,.36,1)"></div></div></div></sc-if>
+<sc-if value="{{ es.temNota }}" hint-placeholder-val="{{ false }}"><p style="margin: 12px 0 0; padding-top: 10px; border-top: 1px solid #ECEBE7; color: #57534B">{{ es.nota }}</p></sc-if>
+</div>
+</sc-if>
+<div role="status" aria-live="polite" style="position: fixed; z-index: 21; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none">
+<sc-if value="{{ temFesta }}" hint-placeholder-val="{{ false }}"><div class="nasce" style="width: 320px; max-width: calc(100% - 32px); box-sizing: border-box; padding: 28px 24px 26px; border: 1px solid #ECEBE7; border-radius: 24px; background: #FFFFFF; box-shadow: 0 32px 80px -20px rgba(27, 23, 18, 0.36); text-align: center; animation: {{ fe.anim }}">
+<div style="position: relative; width: 84px; height: 84px; margin: 0 auto 16px"><sc-for list="{{ fe.gotas }}" as="g" hint-placeholder-count="6"><span class="gt" aria-hidden="true" style="background: {{ g.cor }}; animation: {{ g.anim }}"></span></sc-for><div style="position: relative; width: 84px; height: 84px; border-radius: 999px; overflow: hidden; background: #E8F3EC"><div aria-hidden="true" style="position: absolute; inset: 0; background: #1F7A4D; animation: nivel .7s cubic-bezier(.22,1,.36,1)"></div><span style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #FFFFFF"><svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M5 12.500l4.500 4.500L19 7.500" style="stroke-dasharray: 30; animation: traca .36s cubic-bezier(.22,1,.36,1) .5s backwards"></path></svg></span></div></div>
+<p style="margin: 0; font-size: 22px; line-height: 1.2; font-weight: 600; letter-spacing: -0.03em">{{ fe.t }}</p><p style="margin: 6px 0 0; font-size: 15px; line-height: 1.45; color: #57534B">{{ fe.x }}</p>
+</div></sc-if>
+</div>
+<sc-if value="{{ temPop }}" hint-placeholder-val="{{ false }}">
+<div style="position: fixed; inset: 0; z-index: 10">
+<button type="button" aria-label="Fechar" tabindex="-1" onClick="{{ fora }}" style="position: absolute; inset: 0; width: 100%; height: 100%; border: 0; padding: 0; background: transparent; cursor: default"></button>
+<div id="pop" class="{{ pp.cls }}" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="pop-t" onKeyDown="{{ tecla }}" style="position: absolute; left: {{ pp.left }}; top: {{ pp.top }}; bottom: {{ pp.bottom }}; width: {{ pp.larg }}; max-height: {{ pp.max }}; padding: 20px; transform-origin: {{ pp.origem }}; animation: {{ pp.anim }}; border: 1px solid #ECEBE7; border-radius: 16px; background: #FFFFFF; box-shadow: 0 16px 40px -12px rgba(27, 23, 18, 0.22); outline: none; box-sizing: border-box; overflow-y: auto">
+
+<sc-if value="{{ eResumo }}" hint-placeholder-val="{{ false }}"><div style="display: flex; flex-direction: column; gap: 16px"><div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 12px"><div><h2 id="pop-t" style="margin: 0; font-size: 20px; line-height: 1.25; font-weight: 600; letter-spacing: -0.02em">{{ rs.titulo }}</h2><p style="margin: 2px 0 0; font-size: 14px; color: #57534B">{{ rs.texto }}</p></div><button type="button" class="fantasma" aria-label="Fechar" onClick="{{ fechar }}" style="width: 44px; height: 44px; flex: none; margin: -8px -10px -8px 0; border: 0; border-radius: 12px; background: transparent; color: #57534B; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px"><sc-for list="{{ rs.nums }}" as="n" hint-placeholder-count="4"><div style="padding: 12px 4px 10px; border-radius: 14px; background: {{ n.bg }}; text-align: center; animation: {{ n.anim }}"><p style="margin: 0; font-size: 28px; line-height: 1.1; font-weight: 600; letter-spacing: -0.04em; color: {{ n.fg }}">{{ n.n }}</p><p style="margin: 3px 0 0; font-size: 13px; color: #57534B">{{ n.t }}</p></div></sc-for></div>
+<div style="display: flex; flex-direction: column; gap: 12px"><sc-for list="{{ rs.canais }}" as="c" hint-placeholder-count="3"><div><p style="margin: 0; display: flex; justify-content: space-between; gap: 12px; font-size: 14px"><span style="font-weight: 600">{{ c.t }}</span><span style="color: #57534B">{{ c.x }}</span></p><div aria-hidden="true" style="height: 8px; margin-top: 6px; border-radius: 99px; background: #ECEBE7; overflow: hidden"><div style="width: {{ c.pct }}; height: 100%; border-radius: 99px; background: #0F6478; transform-origin: left; animation: canal .8s cubic-bezier(.22,1,.36,1) {{ c.at }} backwards"></div></div></div></sc-for></div>
+<p style="margin: 0; padding: 12px 14px; border-radius: 12px; background: #F7F7F5; font-size: 14px; color: #57534B">{{ rs.nota }}</p>
+</div></sc-if>
+
+<sc-if value="{{ eMes }}" hint-placeholder-val="{{ false }}"><div style="display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 4px"><h2 id="pop-t" style="margin: 0; flex: 1; font-size: 20px; font-weight: 600; letter-spacing: -0.02em">{{ ms.titulo }}</h2><button type="button" class="linha" aria-label="Mês anterior" onClick="{{ ms.antes }}" disabled="{{ ms.semAntes }}" style="width: 44px; height: 44px; flex: none; border: 1px solid #D9D7D1; border-radius: 12px; display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; border: 0; opacity: {{ ms.op }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M15 5l-7 7 7 7"></path></svg></button><button type="button" class="linha" aria-label="Próximo mês" onClick="{{ ms.depois }}" disabled="{{ ms.semDepois }}" style="width: 44px; height: 44px; flex: none; border: 1px solid #D9D7D1; border-radius: 12px; display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; border: 0; opacity: {{ ms.opD }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M9 5l7 7-7 7"></path></svg></button></div>
+<div style="display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; transform-origin: 50% 0; animation: {{ ms.anim }}"><sc-for list="{{ ms.sem }}" as="d" hint-placeholder-count="7"><span style="padding-bottom: 4px; font-size: 13px; color: #6B665D">{{ d.t }}</span></sc-for>
+<sc-for list="{{ ms.dias }}" as="d" hint-placeholder-count="35"><button type="button" class="{{ d.cls }}" onClick="{{ d.ir }}" disabled="{{ d.dis }}" aria-label="{{ d.aria }}" style="height: 46px; padding: 0; border: 0; border-radius: 12px; background: {{ d.bg }}; color: {{ d.fg }}; font: inherit; font-weight: {{ d.peso }}; cursor: {{ d.cur }}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px">{{ d.t }}<span aria-hidden="true" style="width: 22px; height: 4px; border-radius: 9px; overflow: hidden; background: {{ d.trilho }}"><span style="display: block; width: {{ d.pct }}; height: 100%; border-radius: 9px; background: {{ d.cor }}"></span></span></button></sc-for></div>
+<p style="margin: 0; font-size: 13px; color: #57534B">A barra mostra quanto do dia já está ocupado.</p>
+</div></sc-if>
+
+<sc-if value="{{ eLista }}" hint-placeholder-val="{{ false }}"><div style="display: flex; flex-direction: column; gap: 14px"><div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 12px"><div><h2 id="pop-t" style="margin: 0; font-size: 20px; line-height: 1.25; font-weight: 600; letter-spacing: -0.02em">{{ ls.titulo }}</h2><p style="margin: 2px 0 0; font-size: 14px; color: #57534B">{{ ls.texto }}</p></div><button type="button" class="fantasma" aria-label="Fechar" onClick="{{ fechar }}" style="width: 44px; height: 44px; flex: none; margin: -8px -10px -8px 0; border: 0; border-radius: 12px; background: transparent; color: #57534B; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<sc-for list="{{ ls.pessoas }}" as="p" hint-placeholder-count="1"><div style="padding: 16px; border: 1px solid #ECEBE7; border-radius: 16px; display: flex; flex-direction: column; gap: 12px; animation: {{ p.anim }}"><div style="display: flex; align-items: baseline; justify-content: space-between; gap: 12px"><span style="font-size: 17px; font-weight: 600; letter-spacing: -0.015em">{{ p.nome }}</span><span style="font-size: 15px; font-weight: 600">{{ p.hora }}</span></div><div><p style="margin: 0; display: flex; justify-content: space-between; gap: 12px; font-size: 14px"><span style="color: #57534B">{{ p.x }}</span><span style="font-weight: 600; color: {{ p.fg }}">{{ p.y }}</span></p><div aria-hidden="true" style="height: 6px; margin-top: 7px; border-radius: 99px; background: #ECEBE7; overflow: hidden"><div style="width: {{ p.pct }}; height: 100%; border-radius: 99px; background: {{ p.cor }}; transform-origin: left; animation: canal .8s cubic-bezier(.22,1,.36,1)"></div></div></div><div style="display: flex; gap: 8px"><button type="button" class="tinta" onClick="{{ p.b.ir }}" style="position: relative; overflow: hidden; width: 100%; min-height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background-color: {{ p.b.bg }}; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer"><sc-if value="{{ p.b.indo }}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="position: absolute; inset: 0; background: #0F6478; transform-origin: left; animation: canal .75s cubic-bezier(.22,1,.36,1)"></span></sc-if><span style="position: relative; display: inline-flex; align-items: center; gap: 8px"><sc-if value="{{ p.b.feito }}" hint-placeholder-val="{{ false }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M5 12.500l4.500 4.500L19 7.500" style="stroke-dasharray: 30; animation: traca .36s cubic-bezier(.22,1,.36,1) 0s backwards"></path></svg></sc-if>{{ p.b.t }}</span></button><button type="button" class="linha" onClick="{{ p.abrir }}" aria-label="{{ p.aria }}" style="min-height: 44px; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; padding: 0 16px; border: 1px solid #D9D7D1; font-size: 14px">Abrir</button></div></div></sc-for>
+<sc-if value="{{ ls.vazio }}" hint-placeholder-val="{{ false }}"><p style="margin: 0; padding: 18px 16px; border-radius: 14px; background: #E8F3EC; color: #1F7A4D; font-weight: 600; display: flex; align-items: center; gap: 10px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M5 12.500l4.500 4.500L19 7.500" style="stroke-dasharray: 30; animation: traca .36s cubic-bezier(.22,1,.36,1) .1s backwards"></path></svg>{{ ls.vazioX }}</p></sc-if>
+</div></sc-if>
+
+<sc-if value="{{ ePlano }}" hint-placeholder-val="{{ false }}"><div style="display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; align-items: flex-start; gap: 12px"><span style="margin-top: 1px"><svg width="30" height="30" viewBox="3 6.400 40 40" aria-hidden="true" style="flex: none"><g transform="rotate(42 24 26)"><path fill="#F9B52B" d="M24 2C24 2 41 17.500 41 29.500A17 17 0 0 1 7 29.500C7 17.500 24 2 24 2Z"></path><path d="M24 0C24 11 14.500 14 16 22.500S31 29 31.500 37C31.800 41.500 28 45 25 48" fill="none" stroke="#FFFFFF" stroke-width="4.400" style="stroke-dasharray: 60; animation: esse .8s cubic-bezier(.22,1,.36,1) .35s backwards"></path></g></svg></span><div style="flex: 1; min-width: 0"><h2 id="pop-t" style="margin: 0; font-size: 20px; line-height: 1.25; font-weight: 600; letter-spacing: -0.02em">{{ pl.titulo }}</h2><p style="margin: 2px 0 0; font-size: 14px; color: #57534B">{{ pl.texto }}</p></div><button type="button" class="fantasma" aria-label="Fechar" onClick="{{ fechar }}" style="width: 44px; height: 44px; flex: none; margin: -8px -10px -8px 0; border: 0; border-radius: 12px; background: transparent; color: #57534B; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<div aria-hidden="true" style="display: flex; gap: 4px; height: 44px"><sc-for list="{{ pl.trilha }}" as="t" hint-placeholder-count="2"><span style="flex: {{ t.f }} 1 0; min-width: 0; box-sizing: border-box; border: 1px {{ t.traco }} {{ t.bd }}; border-radius: 12px; background: {{ t.bg }}; color: {{ t.fg }}; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center; white-space: nowrap; overflow: hidden; transform-origin: left; animation: canal .6s cubic-bezier(.22,1,.36,1) {{ t.at }} backwards">{{ t.t }}</span></sc-for></div>
+<div style="display: flex; flex-direction: column; gap: 10px; perspective: 900px"><sc-for list="{{ pl.pessoas }}" as="p" hint-placeholder-count="2"><div style="border: 1px solid {{ p.bd }}; border-radius: 16px; background: #FFFFFF; box-shadow: 0 10px 24px -16px rgba(27, 23, 18, 0.34); opacity: {{ p.op }}; animation: {{ p.anim }}"><button type="button" onClick="{{ p.ir }}" aria-pressed="{{ p.on }}" aria-label="{{ p.aria }}" style="width: 100%; min-height: 64px; padding: 10px 16px; border: 0; border-radius: 16px; background: transparent; color: #1B1712; font: inherit; text-align: left; cursor: pointer; display: flex; align-items: center; gap: 14px"><span aria-hidden="true" style="flex: none; width: 26px; height: 26px; box-sizing: border-box; border-radius: 9px; border: 2px solid {{ p.cx }}; background: {{ p.cxBg }}; color: #FFFFFF; display: flex; align-items: center; justify-content: center"><sc-if value="{{ p.dentro }}" hint-placeholder-val="{{ true }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M5 12.500l4.500 4.500L19 7.500" style="stroke-dasharray: 30; animation: traca .36s cubic-bezier(.22,1,.36,1) 0s backwards"></path></svg></sc-if></span><span style="flex: 1; min-width: 0"><span style="display: block; font-size: 16px; font-weight: 600">{{ p.nome }}</span><span style="display: block; font-size: 14px; color: #57534B">{{ p.x }}</span></span><span style="flex: none; font-size: 16px; font-weight: 600; color: #0F6478">{{ p.hora }}</span></button><sc-if value="{{ pl.porque }}" hint-placeholder-val="{{ false }}"><p style="margin: 0; padding: 0 16px 12px 56px; font-size: 14px; line-height: 1.45; color: #57534B">{{ p.motivo }}</p></sc-if></div></sc-for></div>
+<sc-if value="{{ pl.vazio }}" hint-placeholder-val="{{ false }}"><p style="margin: 0; padding: 14px 16px; border-radius: 12px; background: #F7F7F5; font-size: 14px; color: #57534B">Ninguém da lista de espera serve neste horário.</p></sc-if>
+<sc-if value="{{ pl.cheio }}" hint-placeholder-val="{{ true }}"><div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px"><span style="display: flex; align-items: center; gap: 8px"><span aria-hidden="true" style="width: 46px; height: 6px; border-radius: 9px; background: #ECEBE7; overflow: hidden"><span style="display: block; width: {{ pl.certPct }}; height: 100%; border-radius: 9px; background: {{ pl.certCor }}; transform-origin: left; animation: canal .8s cubic-bezier(.22,1,.36,1)"></span></span>{{ pl.certeza }}</span><button type="button" onClick="{{ pl.verPorque }}" aria-expanded="{{ pl.porqueTxt }}" style="min-height: 44px; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; padding: 0 10px; border: 0; background: transparent; color: #0F6478; font-size: 14px; margin: -8px -10px">{{ pl.rotPorque }}</button></div>
+<button type="button" class="tinta" onClick="{{ pl.aprovar }}" disabled="{{ pl.travado }}" style="min-height: 44px; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; padding: 0 18px; border: 0; min-height: 48px; font-size: 16px">{{ pl.botao }}</button></sc-if>
+<button type="button" class="linha" onClick="{{ pl.outra }}" style="min-height: 44px; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; padding: 0 16px; border: 1px solid #D9D7D1; font-size: 14px">Prefiro escolher</button>
+</div></sc-if>
+
+<sc-if value="{{ eMarcar }}" hint-placeholder-val="{{ false }}">
+<form onSubmit="{{ m.enviar }}" style="margin: 0; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 12px"><div><h2 id="pop-t" style="margin: 0; font-size: 20px; line-height: 1.25; font-weight: 600; letter-spacing: -0.02em">{{ m.titulo }}</h2><p style="margin: 2px 0 0; font-size: 14px; color: #57534B">{{ m.onde }}</p></div><button type="button" class="fantasma" aria-label="Fechar" onClick="{{ fechar }}" style="width: 44px; height: 44px; flex: none; margin: -8px -10px -8px 0; border: 0; border-radius: 12px; background: transparent; color: #57534B; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<sc-if value="{{ m.livreNome }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-direction: column; gap: 8px"><label for="mq-pac" style="font-size: 14px; font-weight: 600">Paciente</label>
+<input id="mq-pac" type="text" autocomplete="off" placeholder="Nome de quem vem" value="{{ m.pac }}" onChange="{{ m.mudaPac }}" aria-describedby="mq-nota" style="min-height: 46px; box-sizing: border-box; width: 100%; padding: 0 14px; border: 1px solid #D9D7D1; border-radius: 12px; background: #F7F7F5; color: #1B1712; font: inherit; font-size: 16px; border-color: {{ m.bordaPac }}">
+<sc-if value="{{ m.temSug }}" hint-placeholder-val="{{ false }}"><div style="border: 1px solid #ECEBE7; border-radius: 12px; overflow: hidden"><sc-for list="{{ m.sugestoes }}" as="s" hint-placeholder-count="2"><button type="button" class="linha" onClick="{{ s.usar }}" style="width: 100%; min-height: 44px; padding: 4px 14px; border: 0; border-top: {{ s.topo }}; font: inherit; text-align: left; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 12px"><span style="font-weight: 600">{{ s.nome }}</span><span style="font-size: 13px; color: #57534B">{{ s.nota }}</span></button></sc-for></div></sc-if>
+<sc-if value="{{ m.temNota }}" hint-placeholder-val="{{ false }}"><p id="mq-nota" role="status" style="margin: 0; font-size: 13px; line-height: 1.4; color: {{ m.corNota }}">{{ m.nota }}</p></sc-if></div>
+</sc-if>
+<sc-if value="{{ m.temTipos }}" hint-placeholder-val="{{ true }}">
+<fieldset style="margin: 0; padding: 0; border: 0"><legend style="padding: 0 0 8px; font-size: 14px; font-weight: 600">Tipo</legend><div style="display: flex; gap: 8px"><sc-for list="{{ m.tipos }}" as="t" hint-placeholder-count="3"><button type="button" onClick="{{ t.ir }}" aria-pressed="{{ t.on }}" style="flex: 1 1 auto; min-height: 44px; padding: 0 8px; border: 1px solid {{ t.bd }}; border-radius: 12px; background: {{ t.bg }}; color: {{ t.fg }}; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">{{ t.t }}</button></sc-for></div></fieldset>
+</sc-if>
+<div style="display: flex; gap: 12px">
+<div role="group" aria-label="Início" style="flex: 1 1 0; min-width: 0"><span style="display: block; padding-bottom: 8px; font-size: 14px; font-weight: 600">Início</span><div style="display: flex; align-items: center; justify-content: space-between; height: 46px; box-sizing: border-box; border: 1px solid #D9D7D1; border-radius: 12px"><button type="button" class="linha" aria-label="15 minutos antes" onClick="{{ m.cedo }}" style="width: 44px; height: 44px; padding: 0; border: 0; border-radius: 11px; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M5 12h14"></path></svg></button><span aria-live="polite" style="font-size: 17px; font-weight: 600">{{ m.de }}</span><button type="button" class="linha" aria-label="15 minutos depois" onClick="{{ m.tarde }}" style="width: 44px; height: 44px; padding: 0; border: 0; border-radius: 11px; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M12 5v14M5 12h14"></path></svg></button></div></div>
+<div role="group" aria-label="Duração" style="flex: 1 1 0; min-width: 0"><span style="display: block; padding-bottom: 8px; font-size: 14px; font-weight: 600">Duração</span>
+<sc-if value="{{ m.escolheDur }}" hint-placeholder-val="{{ true }}"><div style="display: flex; align-items: center; justify-content: space-between; height: 46px; box-sizing: border-box; border: 1px solid #D9D7D1; border-radius: 12px"><button type="button" class="linha" aria-label="Encurtar 15 minutos" onClick="{{ m.curto }}" style="width: 44px; height: 44px; padding: 0; border: 0; border-radius: 11px; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M5 12h14"></path></svg></button><span aria-live="polite" style="font-size: 17px; font-weight: 600; white-space: nowrap">{{ m.dur }}</span><button type="button" class="linha" aria-label="Alongar 15 minutos" onClick="{{ m.longo }}" style="width: 44px; height: 44px; padding: 0; border: 0; border-radius: 11px; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M12 5v14M5 12h14"></path></svg></button></div></sc-if>
+<sc-if value="{{ m.durFixa }}" hint-placeholder-val="{{ false }}"><div style="display: flex; align-items: center; gap: 8px; height: 46px; box-sizing: border-box; padding: 0 14px; border-radius: 12px; background: #F7F7F5; font-size: 17px; font-weight: 600"><span style="color: #57534B; display: flex"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3"></path></svg></span>{{ m.dur }}</div></sc-if>
+</div>
+</div>
+<sc-if value="{{ m.infusao }}" hint-placeholder-val="{{ false }}"><div style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; background: #F7F7F5; font-size: 14px; line-height: 1.4"><span style="color: #57534B; display: flex"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M8 3h8v10a4 4 0 0 1-8 0zM8 9h8M12 17v4"></path></svg></span><span><span style="display: block; font-weight: 600">{{ m.presT }}</span><span style="display: block; color: #57534B">{{ m.presX }}</span></span></div></sc-if>
+<sc-if value="{{ m.choque }}" hint-placeholder-val="{{ false }}">
+<div role="alert" style="padding: 14px; border-radius: 12px; background: #FDECEC; font-size: 14px; line-height: 1.4; display: flex; flex-direction: column; gap: 10px"><div><p style="margin: 0; font-weight: 600; color: #B4232A">{{ m.choqueT }}</p><p style="margin: 2px 0 0; color: #1B1712">{{ m.choqueX }}</p></div><div style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{ m.saidas }}" as="s" hint-placeholder-count="2"><button type="button" class="linha" onClick="{{ s.ir }}" style="min-height: 44px; padding: 0 14px; border: 1px solid #D9D7D1; border-radius: 12px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">{{ s.t }}</button></sc-for></div></div>
+</sc-if>
+<sc-if value="{{ m.encaixe }}" hint-placeholder-val="{{ false }}"><div role="status" style="padding: 12px 14px; border-radius: 12px; background: #FFF3DC; font-size: 14px; line-height: 1.4; display: flex; align-items: center; justify-content: space-between; gap: 12px"><span><span style="display: block; font-weight: 600; color: #A85800">Encaixe assumido</span>{{ m.encaixeX }}</span><button type="button" onClick="{{ m.semEncaixe }}" style="flex: none; min-height: 44px; padding: 0 6px; border: 0; background: transparent; color: #A85800; font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline">Voltar atrás</button></div></sc-if>
+<div style="display: flex; flex-direction: column; gap: 8px"><button type="submit" class="tinta" disabled="{{ m.travado }}" style="min-height: 44px; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; padding: 0 18px; border: 0; min-height: 48px; font-size: 16px">{{ m.botao }}</button><p style="margin: 0; font-size: 13px; text-align: center; color: #6B665D">{{ m.rodape }}</p></div>
+</form>
+</sc-if>
+
+<sc-if value="{{ eVer }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 12px"><div><h2 id="pop-t" style="margin: 0; font-size: 22px; line-height: 1.2; font-weight: 600; letter-spacing: -0.025em">{{ v.nome }}</h2><p style="margin: 4px 0 0; font-size: 14px; color: #57534B">{{ v.quando }}</p><p style="margin: 0; font-size: 14px; color: #57534B">{{ v.onde }}</p></div><button type="button" class="fantasma" aria-label="Fechar" onClick="{{ fechar }}" style="width: 44px; height: 44px; flex: none; margin: -8px -10px -8px 0; border: 0; border-radius: 12px; background: transparent; color: #57534B; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div aria-hidden="true" style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px"><sc-for list="{{ v.passos }}" as="p" hint-placeholder-count="5"><span style="height: 6px; border-radius: 6px; background: {{ p.bg }}; transition: background-color .6s cubic-bezier(.22,1,.36,1)"></span></sc-for></div>
+<p role="status" style="margin: 0; display: flex; justify-content: space-between; gap: 12px; font-size: 14px"><span style="font-weight: 600; color: {{ v.corSt }}">{{ v.st }}</span><span style="color: #57534B">{{ v.stX }}</span></p>
+</div>
+<sc-if value="{{ v.temAviso }}" hint-placeholder-val="{{ false }}"><p style="margin: 0; padding: 10px 14px; border-radius: 12px; background: {{ v.avBg }}; color: {{ v.avFg }}; font-size: 14px; line-height: 1.4">{{ v.aviso }}</p></sc-if>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<sc-if value="{{ v.temP }}" hint-placeholder-val="{{ true }}"><button type="button" class="tinta" onClick="{{ v.p.ir }}" style="min-height: 44px; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; padding: 0 18px; border: 0; min-height: 48px; font-size: 16px">{{ v.p.t }}</button></sc-if>
+<sc-if value="{{ v.temSala }}" hint-placeholder-val="{{ false }}"><a href="SalaInfusao.dc.html" class="linha" style="min-height: 44px; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; padding: 0 16px; border: 1px solid #D9D7D1; min-height: 48px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; text-decoration: none">Ver na sala de infusão</a></sc-if>
+<sc-if value="{{ v.temAcoes }}" hint-placeholder-val="{{ true }}"><div style="display: flex; gap: 8px"><sc-for list="{{ v.acoes }}" as="a" hint-placeholder-count="2"><button type="button" class="linha" onClick="{{ a.ir }}" style="flex: 1 1 0; min-height: 44px; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; padding: 0 16px; border: 1px solid #D9D7D1; padding: 0 8px; color: {{ a.cor }}">{{ a.t }}</button></sc-for></div></sc-if>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ eCancelar }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 12px"><div><h2 id="pop-t" style="margin: 0; font-size: 20px; line-height: 1.25; font-weight: 600; letter-spacing: -0.02em">{{ x.titulo }}</h2><p style="margin: 2px 0 0; font-size: 14px; color: #57534B">{{ x.quando }}</p></div><button type="button" class="fantasma" aria-label="Fechar" onClick="{{ fechar }}" style="width: 44px; height: 44px; flex: none; margin: -8px -10px -8px 0; border: 0; border-radius: 12px; background: transparent; color: #57534B; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<div style="display: flex; flex-direction: column; gap: 8px"><label for="mot" style="font-size: 14px; font-weight: 600">Por quê?</label>
+<div style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{ x.motivos }}" as="t" hint-placeholder-count="4"><button type="button" onClick="{{ t.ir }}" aria-pressed="{{ t.on }}" style="min-height: 44px; padding: 0 14px; border: 1px solid {{ t.bd }}; border-radius: 999px; background: {{ t.bg }}; color: {{ t.fg }}; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer">{{ t.t }}</button></sc-for></div>
+<input id="mot" type="text" autocomplete="off" placeholder="Ou escreva o motivo" value="{{ x.motivo }}" onChange="{{ x.muda }}" style="min-height: 46px; box-sizing: border-box; width: 100%; padding: 0 14px; border: 1px solid #D9D7D1; border-radius: 12px; background: #F7F7F5; color: #1B1712; font: inherit; font-size: 16px"></div>
+<div style="display: flex; gap: 8px"><button type="button" class="linha" onClick="{{ x.voltar }}" style="min-height: 44px; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; padding: 0 16px; border: 1px solid #D9D7D1">Voltar</button><button type="button" onClick="{{ x.cancelar }}" disabled="{{ x.travado }}" style="flex: 1; min-height: 44px; border: 0; border-radius: 12px; background: {{ x.bg }}; color: {{ x.fg }}; font: inherit; font-weight: 600; cursor: pointer">Cancelar horário</button></div>
+<p style="margin: -4px 0 0; font-size: 13px; color: #6B665D">O horário sai da agenda, o motivo fica no histórico.</p>
+</div>
+</sc-if>
+
+<sc-if value="{{ eChamar }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 12px"><div><h2 id="pop-t" style="margin: 0; font-size: 20px; line-height: 1.25; font-weight: 600; letter-spacing: -0.02em">{{ q.titulo }}</h2><p style="margin: 2px 0 0; font-size: 14px; line-height: 1.4; color: #57534B">{{ q.texto }}</p></div><button type="button" class="fantasma" aria-label="Fechar" onClick="{{ fechar }}" style="width: 44px; height: 44px; flex: none; margin: -8px -10px -8px 0; border: 0; border-radius: 12px; background: transparent; color: #57534B; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<ul style="margin: 0; padding: 0; list-style: none"><sc-for list="{{ q.pessoas }}" as="p" hint-placeholder-count="3"><li style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid #ECEBE7"><div style="min-width: 0"><p style="margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -0.01em">{{ p.nome }}</p><p style="margin: 1px 0 0; font-size: 13px; line-height: 1.4; color: #57534B">{{ p.l1 }}</p><p style="margin: 0; font-size: 13px; line-height: 1.4; color: #57534B">{{ p.l2 }}</p><sc-if value="{{ p.temObs }}" hint-placeholder-val="{{ false }}"><p style="margin: 0; font-size: 13px; line-height: 1.4; font-weight: 600; color: #1F7A4D">{{ p.obs }}</p></sc-if></div><button type="button" class="{{ p.cls }}" onClick="{{ p.ir }}" aria-label="{{ p.aria }}" style="flex: none; min-height: 44px; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; padding: 0 16px; border: 1px solid #D9D7D1; padding: 0 14px">{{ p.t }}</button></li></sc-for></ul>
+<sc-if value="{{ q.vazio }}" hint-placeholder-val="{{ false }}"><p style="margin: 0; padding: 16px; border-radius: 12px; background: #F7F7F5; font-size: 14px; line-height: 1.45; color: #57534B">{{ q.vazioX }}</p></sc-if>
+<sc-if value="{{ q.temPe }}" hint-placeholder-val="{{ true }}"><div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 12px; border-top: 1px solid #ECEBE7"><span style="font-size: 13px; line-height: 1.4; color: #6B665D">{{ q.pe }}</span><button type="button" class="fantasma" onClick="{{ q.outra }}" style="min-height: 44px; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; padding: 0 10px; border: 0; background: transparent; color: #0F6478; flex: none; margin-right: -10px">Marcar outra pessoa</button></div></sc-if>
+</div>
+</sc-if>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ temSerie }}" hint-placeholder-val="{{ false }}">
+<div style="position: fixed; inset: 0; z-index: 12; display: flex; justify-content: flex-end">
+<button type="button" aria-label="Fechar" tabindex="-1" onClick="{{ g.fora }}" style="position: absolute; inset: 0; width: 100%; height: 100%; border: 0; padding: 0; background: rgba(27, 23, 18, 0.28); cursor: default; animation: {{ g.animVeu }}"></button>
+<div role="dialog" aria-modal="true" aria-labelledby="g-t" onKeyDown="{{ g.tecla }}" style="position: relative; width: 480px; max-width: calc(100% - 24px); margin: 12px; box-sizing: border-box; border-radius: 20px; background: #FFFFFF; box-shadow: 0 24px 64px -16px rgba(27, 23, 18, 0.32); display: flex; flex-direction: column; overflow: hidden; animation: {{ g.anim }}">
+<div style="flex: none; padding: 24px 28px 18px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px"><h2 id="g-t" style="margin: 0; font-size: 26px; line-height: 1.2; font-weight: 600; letter-spacing: -0.035em">Agendar em série</h2><button type="button" class="fantasma" aria-label="Fechar" onClick="{{ g.fechar }}" style="width: 44px; height: 44px; flex: none; margin: -8px -10px -8px 0; border: 0; border-radius: 12px; background: transparent; color: #57534B; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<div style="display: flex; flex-direction: column; gap: 8px"><label for="g-pac" style="font-size: 14px; font-weight: 600">Paciente</label><input id="g-pac" type="text" autocomplete="off" placeholder="Nome de quem vem" value="{{ g.pac }}" onChange="{{ g.mudaPac }}" style="min-height: 46px; box-sizing: border-box; width: 100%; padding: 0 14px; border: 1px solid #D9D7D1; border-radius: 12px; background: #F7F7F5; color: #1B1712; font: inherit; font-size: 16px; border-color: {{ g.bordaPac }}"></div>
+<div role="group" aria-label="Com quem" style="display: flex; gap: 8px"><sc-for list="{{ g.quem }}" as="t" hint-placeholder-count="3"><button type="button" onClick="{{ t.ir }}" aria-pressed="{{ t.on }}" style="flex: 1 1 auto; min-height: 44px; padding: 0 8px; border: 1px solid {{ t.bd }}; border-radius: 12px; background: {{ t.bg }}; color: {{ t.fg }}; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">{{ t.t }}</button></sc-for></div>
+<div style="display: grid; grid-template-columns: 1.25fr 1fr; gap: 12px"><sc-for list="{{ g.passos }}" as="p" hint-placeholder-count="2"><div role="group" aria-label="{{ p.r }}"><span style="display: block; padding-bottom: 8px; font-size: 14px; font-weight: 600">{{ p.r }}</span><div style="display: flex; align-items: center; justify-content: space-between; height: 46px; box-sizing: border-box; border: 1px solid #D9D7D1; border-radius: 12px"><button type="button" class="linha" aria-label="{{ p.am }}" onClick="{{ p.menos }}" style="width: 44px; height: 44px; padding: 0; border: 0; border-radius: 11px; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M5 12h14"></path></svg></button><span aria-live="polite" style="font-size: 16px; font-weight: 600; white-space: nowrap">{{ p.v }}</span><button type="button" class="linha" aria-label="{{ p.ap }}" onClick="{{ p.mais }}" style="width: 44px; height: 44px; padding: 0; border: 0; border-radius: 11px; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M12 5v14M5 12h14"></path></svg></button></div></div></sc-for></div>
+<div style="display: grid; grid-template-columns: 1.25fr 1fr; gap: 12px"><sc-for list="{{ g.opcoes }}" as="o" hint-placeholder-count="2"><div role="group" aria-label="{{ o.r }}"><span style="display: block; padding-bottom: 8px; font-size: 14px; font-weight: 600">{{ o.r }}</span><div style="display: flex; gap: 6px"><sc-for list="{{ o.l }}" as="t" hint-placeholder-count="3"><button type="button" onClick="{{ t.ir }}" aria-pressed="{{ t.on }}" style="flex: 1 1 auto; min-height: 44px; padding: 0 6px; border: 1px solid {{ t.bd }}; border-radius: 12px; background: {{ t.bg }}; color: {{ t.fg }}; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap">{{ t.t }}</button></sc-for></div></div></sc-for></div>
+</div>
+<div style="flex: 1 1 auto; min-height: 120px; overflow-y: auto; padding: 0 28px; border-top: 1px solid #ECEBE7">
+<ol style="margin: 0; padding: 0; list-style: none"><sc-for list="{{ g.sessoes }}" as="s" hint-placeholder-count="10"><li style="padding: {{ s.pad }}; border-bottom: 1px solid #ECEBE7"><div style="display: flex; align-items: center; gap: 14px; min-height: 22px"><span style="flex: 0 0 20px; font-size: 14px; color: #6B665D">{{ s.n }}</span><span style="flex: 1; min-width: 0; font-weight: 600; color: {{ s.cor }}">{{ s.data }}</span><span style="font-size: 14px; color: {{ s.corX }}; font-weight: {{ s.peso }}">{{ s.x }}</span></div><sc-if value="{{ s.pulada }}" hint-placeholder-val="{{ false }}"><div style="padding: 8px 0 2px 34px; display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{ s.saidas }}" as="o" hint-placeholder-count="2"><button type="button" class="linha" onClick="{{ o.ir }}" style="min-height: 44px; padding: 0 14px; border: 1px solid #D9D7D1; border-radius: 12px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">{{ o.t }}</button></sc-for></div></sc-if></li></sc-for></ol>
+</div>
+<div style="flex: none; padding: 16px 28px 24px; border-top: 1px solid #ECEBE7; display: flex; flex-direction: column; gap: 12px"><p role="status" style="margin: 0; font-size: 14px; line-height: 1.4; color: {{ g.corResumo }}">{{ g.resumo }}</p><button type="button" class="tinta" onClick="{{ g.marcar }}" style="min-height: 44px; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; padding: 0 18px; border: 0; min-height: 50px; font-size: 16px">{{ g.botao }}</button></div>
+</div>
+</div>
+</sc-if>
+
+<div role="status" aria-live="polite" style="position: fixed; z-index: 20; left: 0; right: 0; top: 16px; display: flex; justify-content: center; pointer-events: none">
+<sc-if value="{{ temAviso }}" hint-placeholder-val="{{ false }}"><div style="pointer-events: auto; max-width: calc(100% - 32px); box-sizing: border-box; display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 2px 8px 2px 18px; border-radius: 999px; background: #1B1712; color: #FFFFFF; box-shadow: 0 16px 40px -12px rgba(27, 23, 18, 0.4); animation: {{ av.anim }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M5 12.500l4.500 4.500L19 7.500" style="stroke-dasharray: 30; animation: traca .36s cubic-bezier(.22,1,.36,1) .12s backwards"></path></svg><span style="padding: 8px 0; font-weight: 500">{{ av.t }}</span><sc-if value="{{ av.volta }}" hint-placeholder-val="{{ true }}"><button type="button" onClick="{{ av.desfazer }}" style="min-height: 44px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; color: #FFFFFF; font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer">Desfazer</button></sc-if><sc-if value="{{ av.semVolta }}" hint-placeholder-val="{{ false }}"><span style="width: 6px"></span></sc-if></div></sc-if>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"infusao":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":960}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.AGORA = 620; this.INI = 480; this.FIM = 1050; this.PX = 69 / 60; this.T = {}; this.seq = 100;
+    this.DIAS = ['segunda', 'terça', 'quarta', 'quinta', 'sexta'];
+    this.MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+    this.FERIADOS = { 4: 'Natal', 9: 'Ano Novo', 35: 'Carnaval', 36: 'Carnaval' };
+    this.PROF = {
+      marina: { nome: 'Dra. Marina Falcão', curto: 'Dra. Marina', sala: 'c1', tipos: [['Consulta', 45], ['Retorno', 30], ['Exame', 30]] },
+      davi: { nome: 'Dr. Davi Arantes', curto: 'Dr. Davi', sala: 'c2', tipos: [['Consulta', 45], ['Retorno', 30], ['Procedimento', 60]] },
+      paula: { nome: 'Enf. Paula Reis', curto: 'Enf. Paula', sala: 'pr', tipos: [['Procedimento', 60], ['Exame', 30]] },
+      inf: { nome: 'Sala de infusão', curto: 'Infusão', sala: null, tipos: [['Infusão', 60]] }
+    };
+    this.SALAS = { c1: ['Consultório 1', 'marina'], c2: ['Consultório 2', 'davi'], pr: ['Sala de procedimentos', 'paula'], ss: ['Sem sala', 'marina'], p1: ['Poltrona 1', 'inf'], p2: ['Poltrona 2', 'inf'], p3: ['Poltrona 3', 'inf'], p4: ['Poltrona 4', 'inf'], p5: ['Poltrona 5', 'inf'], p6: ['Poltrona 6', 'inf'] };
+    this.POLT = ['p5', 'p6', 'p1', 'p2', 'p3', 'p4'];
+    this.DIR = [
+      { nome: 'Rosa Amaral', conv: 'Convênio em dia', presc: ['PRE 2026/0421', 60] }, { nome: 'Rui Sampaio', conv: 'Convênio em dia', presc: ['PRE 2026/0422', 90] },
+      { nome: 'Joana Tavares', conv: 'Carteirinha vencida desde 30/11', ruim: true }, { nome: 'Bruno Lacerda', conv: 'Particular' }, { nome: 'Helena Prado', conv: 'Convênio em dia' },
+      { nome: 'Teresa Nunes', conv: 'Convênio em dia' }, { nome: 'Pedro Vidal', conv: 'Convênio em dia' }, { nome: 'Ângela Moura', conv: 'Particular' }, { nome: 'Selma Duarte', conv: 'Convênio em dia' },
+      { nome: 'Marta Queiroz', conv: 'Particular' }, { nome: 'Dalva Pires', conv: 'Convênio em dia' }, { nome: 'Odete Ramos', conv: 'Convênio em dia' }
+    ];
+    const i = (id, d, prof, sala, de, ate, nome, tipo, st, x) => ({ id, d, prof, sala, de: this.min(de), ate: this.min(ate), nome, tipo, st, ...x });
+    const sem = { so: false }, com = { so: true };
+    this.TODOS = [
+      i('a1', 0, 'marina', 'c1', '08:15', '09:00', 'Rosa Amaral', 'Consulta', 'finalizado'), i('a2', 0, 'marina', 'c1', '09:00', '09:45', 'Lívia Monteiro', 'Consulta', 'finalizado'),
+      i('a3', 0, 'marina', 'c1', '09:45', '10:14', 'Caio Bastos', 'Retorno', 'finalizado', { encaixe: true }), i('a4', 0, 'marina', 'c1', '10:15', '11:00', 'Nair Coelho', 'Consulta', 'atendimento'),
+      i('a5', 0, 'marina', 'c1', '11:00', '11:45', 'Bruno Lacerda', 'Consulta', 'chegou', { chegada: '10:12' }), i('a6', 0, 'marina', 'c1', '14:00', '14:45', 'Selma Duarte', 'Retorno', 'confirmado'),
+      i('a7', 0, 'marina', 'ss', '14:45', '15:30', 'Artur Lins', 'Por vídeo', 'confirmado'),
+      i('b1', 0, 'davi', 'c2', '08:30', '09:15', 'Joana Tavares', 'Consulta', 'finalizado'), i('b2', 0, 'davi', 'c2', '10:00', '10:45', 'Pedro Vidal', 'Consulta', 'atendimento'),
+      i('b3', 0, 'davi', 'c2', '11:15', '12:00', 'Ângela Moura', 'Retorno', 'confirmado'), i('b4', 0, 'davi', 'pr', '14:15', '15:00', 'Igor Matos', 'Procedimento', 'confirmado'),
+      i('c1', 0, 'paula', 'pr', '08:00', '08:45', 'Rui Sampaio', 'Procedimento', 'finalizado', sem), i('c2', 0, 'paula', 'pr', '09:30', '10:00', 'Helena Prado', 'Exame', 'finalizado', sem),
+      i('c3', 0, 'paula', 'pr', '10:00', '10:30', 'Otávio Senna', 'Exame', 'atendimento', sem), i('c4', 0, 'paula', 'pr', '11:00', '12:00', 'Teresa Nunes', 'Procedimento', 'marcado', sem), i('c5', 0, 'paula', 'pr', '15:00', '15:30', 'Nair Coelho', 'Exame', 'confirmado', sem),
+      i('c6', 0, 'paula', 'pr', '09:15', '09:45', 'Marta Queiroz', 'Exame', 'finalizado', com), i('c7', 0, 'paula', 'pr', '12:00', '12:30', 'Rosa Amaral', 'Exame', 'confirmado', com),
+      i('s1', 0, 'inf', 'p1', '08:00', '09:05', 'Rui Sampaio', 'Infusão', 'finalizado', com), i('s2', 0, 'inf', 'p1', '09:30', '10:56', 'Helena Prado', 'Infusão', 'atendimento', { so: true, nivel: 60, cor: '#F2A20C' }),
+      i('s3', 0, 'inf', 'p2', '09:30', '10:30', 'Otávio Senna', 'Infusão', 'atendimento', { so: true, nivel: 17, cor: '#8A3B1E' }), i('s4', 0, 'inf', 'p3', '10:12', '11:12', 'Lívia Monteiro', 'Infusão', 'atendimento', { so: true, nivel: 87, cor: '#F4D35E' }),
+      i('s5', 0, 'inf', 'p4', '10:20', '11:20', 'Caio Bastos', 'Infusão', 'chegou', { so: true, desde: 'Prescrição assinada às 10:14.' }), i('s6', 0, 'inf', 'p6', '11:00', '12:00', 'Teresa Nunes', 'Infusão', 'marcado', com), i('s7', 0, 'inf', 'p1', '14:30', '15:30', 'Nair Coelho', 'Infusão', 'confirmado', com),
+      i('t1', 1, 'marina', 'c1', '08:30', '09:00', 'Rui Sampaio', 'Retorno', 'confirmado'), i('t2', 1, 'marina', 'c1', '10:00', '10:45', 'Ângela Moura', 'Consulta', 'marcado'), i('t3', 1, 'marina', 'c1', '14:00', '14:45', 'Joana Tavares', 'Consulta', 'confirmado'),
+      i('t4', 1, 'davi', 'c2', '09:45', '10:30', 'Pedro Vidal', 'Retorno', 'confirmado'), i('t5', 1, 'davi', 'c2', '11:00', '11:45', 'Igor Matos', 'Consulta', 'marcado'), i('t8', 1, 'davi', 'pr', '15:00', '16:00', 'Bruno Lacerda', 'Procedimento', 'confirmado'),
+      i('t6', 1, 'paula', 'pr', '09:30', '10:00', 'Helena Prado', 'Exame', 'confirmado'), i('t7', 1, 'paula', 'pr', '10:30', '11:30', 'Rosa Amaral', 'Procedimento', 'marcado'),
+      i('u1', 2, 'marina', 'c1', '09:00', '09:45', 'Selma Duarte', 'Consulta', 'confirmado'), i('u2', 2, 'marina', 'c1', '09:45', '10:15', 'Otávio Senna', 'Retorno', 'confirmado', { encaixe: true }), i('u3', 2, 'marina', 'c1', '15:00', '15:45', 'Teresa Nunes', 'Consulta', 'marcado'),
+      i('u4', 2, 'paula', 'pr', '09:30', '10:30', 'Artur Lins', 'Procedimento', 'confirmado'), i('u5', 2, 'paula', 'pr', '14:00', '14:30', 'Lívia Monteiro', 'Exame', 'marcado'),
+      i('u6', 2, 'paula', 'pr', '11:00', '11:30', 'Ângela Moura', 'Exame', 'marcado', { nota: 'Ultrassom do punho. Falta o convênio autorizar.' }),
+      i('w1', 3, 'marina', 'c1', '08:30', '09:15', 'Caio Bastos', 'Consulta', 'confirmado'), i('w2', 3, 'marina', 'c1', '10:30', '11:15', 'Artur Lins', 'Consulta', 'marcado'), i('w3', 3, 'davi', 'c2', '09:00', '09:45', 'Bruno Lacerda', 'Consulta', 'confirmado'), i('w4', 3, 'paula', 'pr', '08:30', '09:30', 'Teresa Nunes', 'Procedimento', 'marcado'),
+      i('y1', 1, 'inf', 'p1', '09:30', '10:55', 'Dalva Pires', 'Infusão', 'confirmado', com), i('y2', 1, 'inf', 'p2', '10:00', '11:00', 'Marta Queiroz', 'Infusão', 'marcado', com), i('y3', 2, 'inf', 'p2', '09:30', '10:30', 'Igor Matos', 'Infusão', 'confirmado', com), i('y4', 3, 'inf', 'p1', '08:30', '09:30', 'Rui Sampaio', 'Infusão', 'marcado', com),
+      i('z1', 16, 'davi', 'c2', '09:00', '09:45', 'Joana Tavares', 'Consulta', 'confirmado')
+    ];
+    const inf = this.inf();
+    this.state = {
+      dia: 0, modo: 'dia', grupo: 'prof', pessoa: 'marina', busca: '', pop: null, saindo: false, f: null, mover: null, serie: null, serieSai: false, aviso: null, avisoSai: false, vagas: [], espia: null, espiaSai: false, festa: null, festaSai: false, vivo: null, vivoSai: false, arr: null, alvo: null, envio: {}, mes: 0, k: 1, volta: 0, novoId: null,
+      espera: [
+        { id: 'e1', nome: 'Dalva Pires', quem: 'marina', turno: 'manha', dur: 45, tipo: 'Consulta', desde: '14/12' },
+        { id: 'e2', nome: 'Tomás Freire', quem: 'medico', turno: 'qualquer', dur: 30, tipo: 'Retorno', desde: '16/12', obs: 'Chega em 20 minutos' },
+        { id: 'e3', nome: 'Inês Barreto', quem: 'marina', turno: 'tarde', dur: 45, tipo: 'Consulta', desde: '10/12' },
+        { id: 'e4', nome: 'Renato Cruz', quem: 'davi', turno: 'manha', dur: 45, tipo: 'Consulta', desde: '17/12' },
+        { id: 'e5', nome: 'Odete Ramos', quem: inf ? 'inf' : 'paula', turno: 'manha', dur: 60, tipo: inf ? 'Infusão' : 'Procedimento', desde: '18/12', obs: inf ? 'Prescrição já assinada' : 'Pedido já assinado' }
+      ],
+      itens: this.TODOS
+    };
+  }
+  calma() { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; }
+  // números que contam até o valor
+  contar() {
+    if (this.calma()) { this.setState({ k: 1 }); return; }
+    const ini = Date.now(); this.setState({ k: 0 });
+    const passo = () => { const x = Math.min(1, (Date.now() - ini) / 700); this.setState({ k: 1 - Math.pow(1 - x, 3) }); if (x < 1) this.T.conta = setTimeout(passo, 40); };
+    clearTimeout(this.T.conta); this.T.conta = setTimeout(passo, 40);
+  }
+  num(n) { return String(Math.round(n * (this.state.k ?? 1))); }
+  // espiar: passa o mouse ou o foco do teclado
+  espiar(id, dados, larg, alt) {
+    const abre = (e) => {
+      const r = e.currentTarget.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight, w = Math.min(larg ?? 292, W - 24), h = alt ?? 230;
+      if (this.state.espia && this.state.espia.id === id) { clearTimeout(this.T.esp); return; }
+      let x = r.right + 10, y = r.top - 4, o = '0 28px';
+      if (x + w > W - 12) { x = r.left - 10 - w; o = '100% 28px'; }
+      if (x < 12) { x = Math.max(12, Math.min(r.left, W - w - 12)); y = r.bottom + 8; o = '40px 0'; if (y + h > H - 12) { y = r.top - 8 - h; o = '40px 100%'; } }
+      y = Math.max(12, Math.min(y, H - h - 12));
+      this.depois('esp', 180, () => { if (!this.state.pop && !this.state.arr) this.setState({ espia: { id, x: `${Math.round(x)}px`, y: `${Math.round(y)}px`, w: `${w}px`, o, ...dados() }, espiaSai: false }); });
+    };
+    return { entra: abre, foca: (e) => { if (e.currentTarget.matches && e.currentTarget.matches(':focus-visible')) abre(e); }, sai: () => this.largar() };
+  }
+  largar() { this.depois('esp', 160, () => { if (!this.state.espia) return; this.setState({ espiaSai: true }); this.depois('esp', 140, () => this.setState({ espia: null, espiaSai: false })); }); }
+  valsEspia() {
+    const e = this.state.espia; if (!e) return { linhas: [] };
+    return { sub: '', tag: '', nota: '', barraT: '', barraX: '', pct: '0%', cor: '#0F6478', tagBg: '#F7F7F5', tagFg: '#57534B', ...e, temTag: !!e.tag, temNota: !!e.nota, temBarra: !!e.barraT, linhas: (e.linhas ?? []).map((l, i) => ({ a: l[0], b: l[1], at: `${60 + i * 45}ms` })), anim: this.state.espiaSai ? 'some .14s ease-in forwards' : 'nasce .26s cubic-bezier(.22,1,.36,1)' };
+  }
+  festejar(t, x) { this.setState({ festa: { t, x }, festaSai: false }); this.depois('festa', 3400, () => { this.setState({ festaSai: true }); this.depois('festa', 160, () => this.setState({ festa: null, festaSai: false })); }); }
+  valsFesta() { const f = this.state.festa ?? { t: '', x: '' }; return { ...f, anim: this.state.festaSai ? 'fecha .16s ease-in forwards' : 'gota .46s cubic-bezier(.22,1,.36,1)', gotas: ['g1', 'g2', 'g3', 'g4', 'g5', 'g6'].map((g, i) => ({ anim: `${g} .7s cubic-bezier(.22,1,.36,1) ${380 + i * 25}ms`, cor: ['#F9B52B', '#0F6478', '#1F7A4D'][i % 3] })) }; }
+  // cartão que nasce do próprio cartão clicado
+  painel(r, larg, alt) {
+    const W = window.innerWidth, H = window.innerHeight, w = Math.min(larg, W - 24), left = Math.max(12, Math.min(Math.max(r.left - 8, r.left + r.width / 2 - w / 2), W - w - 12)), top = Math.max(12, Math.min(r.top - 24, H - alt - 12));
+    return { left: `${Math.round(left)}px`, top: `${Math.round(top)}px`, bottom: 'auto', larg: `${w}px`, max: `${Math.round(H - top - 12)}px`, origem: `${Math.round(r.left + r.width / 2 - left)}px ${Math.round(r.top + r.height / 2 - top)}px`, abre: true, cls: 'nasce' };
+  }
+  abrirCarta(tipo, e, larg, alt, dados) {
+    const r = e.currentTarget.getBoundingClientRect(); clearTimeout(this.T.pop); clearTimeout(this.T.esp);
+    this.setState({ pop: { tipo, r, pos: this.painel(r, larg, alt), ...(dados ?? {}) }, saindo: false, espia: null, busca: '' }); this.focar('pop');
+  }
+  animPop(p, sai) { return p.abre ? (sai ? 'fecha .16s ease-in forwards' : 'gota .46s cubic-bezier(.22,1,.36,1)') : sai ? 'some .14s ease-in forwards' : 'nasce .22s cubic-bezier(.22,1,.36,1)'; }
+  // botão que responde: líquido enche, depois o certo é desenhado
+  responder(k, fim) {
+    if (this.state.envio[k]) return;
+    this.setState((s) => ({ envio: { ...s.envio, [k]: 'indo' } }));
+    this.depois(`e${k}`, 750, () => { this.setState((s) => ({ envio: { ...s.envio, [k]: 'feito' } })); if (fim) this.depois(`e${k}`, 900, fim); });
+  }
+  bot(k, t, feito, fim) { const e = this.state.envio[k]; return { t: e === 'feito' ? feito : e === 'indo' ? 'Enviando' : t, indo: e === 'indo', feito: e === 'feito', bg: e === 'feito' ? '#1F7A4D' : '#1B1712', ir: () => this.responder(k, fim) }; }
+  casc(n) { return `${this.state.volta % 2 ? 'sobeB' : 'sobe'} .52s cubic-bezier(.22,1,.36,1) ${Math.min(n, 8) * 45}ms backwards`; }
+  inf() { return String(this.props.infusao ?? false) === 'true'; }
+  itens() { const on = this.inf(); return this.state.itens.filter((b) => b.so === undefined ? on || b.prof !== 'inf' : b.so === on); }
+  equipe() { return this.inf() ? ['marina', 'davi', 'paula', 'inf'] : ['marina', 'davi', 'paula']; }
+  componentDidMount() { this.mediu = () => this.setState((s) => ({ larg: window.innerWidth })); window.addEventListener('resize', this.mediu);
+    this.ouvir = (e) => { if (e.key === 'Escape' && !e.defaultPrevented) this.esc(); };
+    window.addEventListener('keydown', this.ouvir);
+    this.movido = (e) => this.arrastar(e); this.solto = () => this.soltar();
+    window.addEventListener('pointermove', this.movido); window.addEventListener('pointerup', this.solto); window.addEventListener('pointercancel', this.solto);
+    this.contar(); this.depois('vivo', 1600, () => this.setState({ vivo: 'toca' }));
+  }
+  componentWillUnmount() { window.removeEventListener('resize', this.mediu); window.removeEventListener('keydown', this.ouvir); window.removeEventListener('pointermove', this.movido); window.removeEventListener('pointerup', this.solto); window.removeEventListener('pointercancel', this.solto); Object.values(this.T).forEach(clearTimeout); }
+  esc() {
+    const s = this.state;
+    if (s.arr) { this.peg = null; this.setState({ arr: null, alvo: null, mover: null }); } else if (s.serie) this.fecharSerie(); else if (s.pop) this.fecharPop(); else if (s.mover) this.setState({ mover: null }); else if (s.busca) this.setState({ busca: '' });
+  }
+  depois(k, ms, fn) { clearTimeout(this.T[k]); this.T[k] = setTimeout(fn, ms); }
+  min(t) { const p = t.split(':'); return Number(p[0]) * 60 + Number(p[1]); }
+  hhmm(m) { return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; }
+  duracao(m) { return m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)} h ${m % 60}` : `${m / 60} h`; }
+  data(d) { return new Date(2026, 11, 21 + Math.floor(d / 5) * 7 + d % 5); }
+  diaCurto(d) { const t = this.data(d); return `${this.DIAS[d % 5].slice(0, 3)}, ${t.getDate()} ${this.MESES[t.getMonth()].slice(0, 3)}`; }
+  diaTexto(d) { const t = this.data(d); return d === 0 ? 'hoje' : d === 1 ? 'amanhã' : `${this.DIAS[d % 5]}, ${t.getDate()}/${String(t.getMonth() + 1).padStart(2, '0')}`; }
+  maius(t) { return t ? t[0].toUpperCase() + t.slice(1) : ''; }
+  primeiro(n) { return n.trim().split(' ')[0]; }
+  masc(n) { return ['Caio', 'Rui', 'Otávio', 'Pedro', 'Bruno', 'Artur', 'Igor', 'Tomás', 'Renato'].includes(this.primeiro(n)); }
+  salaDe(prof, tipo, sala) { return sala === 'ss' ? 'ss' : prof === 'inf' ? sala ?? null : prof === 'davi' && tipo === 'Procedimento' ? 'pr' : this.PROF[prof].sala; }
+  fechos(d, prof, sala) {
+    const fe = this.FERIADOS[d], sl = sala ?? this.PROF[prof].sala;
+    if (fe) return [{ de: this.INI, ate: this.FIM, motivo: fe, sub: 'Clínica fechada', todo: true }];
+    if (prof === 'davi' && d === 2) return [{ de: this.INI, ate: this.FIM, motivo: 'Folga', sub: 'Dr. Davi volta na quinta', todo: true }];
+    const l = [];
+    if (d === 3 || d === 8) l.push({ de: 720, ate: this.FIM, motivo: d === 3 ? 'Véspera de Natal' : 'Véspera de Ano Novo', sub: 'Clínica fecha às 12:00' });
+    else l.push({ marina: { de: 780, ate: 840, motivo: 'Almoço' }, davi: { de: 780, ate: 810, motivo: 'Almoço' }, paula: { de: 750, ate: 810, motivo: 'Almoço' }, inf: { de: 750, ate: 810, motivo: 'Almoço' } }[prof]);
+    if (d === 0 && sl === 'pr') l.push({ de: 990, ate: this.FIM, motivo: 'Esterilização', sub: 'Sala volta amanhã às 08:00' });
+    if (d === 0 && sl === 'p5') l.push({ de: 810, ate: this.FIM, motivo: 'Manutenção', sub: 'Volta amanhã' });
+    return l;
+  }
+  ocup(d, campo, k, de, ate, ign) { return this.itens().find((b) => b.d === d && b[campo] === k && b.id !== ign && b.de < ate && b.ate > de); }
+  poltrona(d, de, ate, ign) { return this.POLT.find((p) => !this.ocup(d, 'sala', p, de, ate, ign) && !this.fechos(d, 'inf', p).some((f) => f.de < ate && f.ate > de)) ?? null; }
+  naSala(d, prof, sala, de, ate, ign) { const sl = sala ?? this.PROF[prof].sala; return sl && sl !== 'ss' ? this.ocup(d, 'sala', sl, de, ate, ign) : undefined; }
+  serve(d, prof, sala, de, dur, ign) {
+    const ate = de + dur;
+    if ((d === 0 && de < this.AGORA) || de < this.INI || ate > this.FIM) return false;
+    if (this.fechos(d, prof, sala).some((f) => f.de < ate && f.ate > de)) return false;
+    if (prof === 'inf') return sala ? !this.ocup(d, 'sala', sala, de, ate, ign) : !!this.poltrona(d, de, ate, ign);
+    return !this.ocup(d, 'prof', prof, de, ate, ign) && !this.naSala(d, prof, sala, de, ate, ign);
+  }
+  proximo(d, prof, sala, dur, desde, ign) { for (let t = Math.max(desde, d === 0 ? 630 : this.INI); t + dur <= this.FIM; t += 15) if (this.serve(d, prof, sala, t, dur, ign)) return t; return null; }
+  analisar(f) {
+    const ate = f.de + f.dur, alt = [], set = (o) => () => this.mudaF(o);
+    if (this.serve(f.d, f.prof, f.sala, f.de, f.dur, f.id)) return null;
+    const prox = this.proximo(f.d, f.prof, f.sala, f.dur, f.de, f.id);
+    const irProx = prox != null ? [{ t: `Ir para ${this.hhmm(prox)}`, ir: set({ de: prox, encaixe: false }) }] : [];
+    if (f.d === 0 && f.de < this.AGORA) return { t: 'Esse horário já passou.', x: 'Agora são 10:20.', alt: irProx };
+    if (ate > this.FIM) return { t: 'Passa da hora de fechar.', x: `Terminaria às ${this.hhmm(ate)}. A clínica fecha às 17:30.`, alt: irProx };
+    const fe = this.fechos(f.d, f.prof, f.sala).find((x) => x.de < ate && x.ate > f.de);
+    if (fe) return { t: `Agenda fechada: ${fe.motivo === 'Natal' || fe.motivo.includes('Véspera') || fe.motivo === 'Carnaval' ? fe.motivo : fe.motivo.toLowerCase()}.`, x: fe.todo ? 'Horário fechado não aceita encaixe.' : `Das ${this.hhmm(fe.de)} às ${this.hhmm(fe.ate)}. Horário fechado não aceita encaixe.`, alt: irProx };
+    if (f.prof === 'inf') {
+      const o = f.sala ? this.ocup(f.d, 'sala', f.sala, f.de, ate, f.id) : null, livre = this.poltrona(f.d, f.de, ate, f.id);
+      if (f.sala && livre) alt.push({ t: `Usar a poltrona ${livre[1]}`, ir: set({ sala: livre }) });
+      return { t: o ? `A poltrona ${f.sala[1]} é de ${this.primeiro(o.nome)}, das ${this.hhmm(o.de)} às ${this.hhmm(o.ate)}.` : 'Nenhuma poltrona livre esse tempo todo.', x: 'Poltrona não se divide, por isso não há encaixe aqui.', alt: alt.concat(irProx) };
+    }
+    const o = this.ocup(f.d, 'prof', f.prof, f.de, ate, f.id), q = o ?? this.naSala(f.d, f.prof, f.sala, f.de, ate, f.id);
+    const menor = [45, 30].find((n) => n < f.dur && this.serve(f.d, f.prof, f.sala, f.de, n, f.id));
+    if (menor) alt.push({ t: `Fazer em ${menor} min`, ir: set({ dur: menor }) });
+    const hora = `das ${this.hhmm(q.de)} às ${this.hhmm(q.ate)}`;
+    return { t: `Choca com ${q.nome}.`, x: o ? `${this.PROF[f.prof].curto} atende ${this.primeiro(q.nome)} ${hora}.` : `${this.SALAS[q.sala][0]} ocupad${q.sala === 'pr' ? 'a' : 'o'} ${hora}, com ${this.PROF[q.prof].curto}.`, alt: alt.concat(irProx), encaixe: true, com: q.nome };
+  }
+  posicionar(r, larg, baixo, alt) {
+    const W = window.innerWidth, H = window.innerHeight, p = { larg: `${Math.min(larg, W - 24)}px`, left: '12px', top: 'auto', bottom: 'auto', origem: 'top center' };
+    if (W < 760) { p.bottom = '12px'; p.max = `${H - 24}px`; p.origem = 'bottom center'; return p; }
+    if (baixo) { const top = r.bottom + 8; return { ...p, left: `${Math.max(12, Math.min(r.right - larg, W - larg - 12))}px`, top: `${top}px`, max: `${H - top - 12}px`, origem: 'top right' }; }
+    let lado = 'left', x = r.right + 10;
+    if (x + larg > W - 12) { x = r.left - 10 - larg; lado = 'right'; }
+    if (x < 12) { x = Math.max(12, W - larg - 12); lado = 'center'; }
+    p.left = `${Math.round(x)}px`;
+    if ((r.top + r.bottom) / 2 < H * 0.46) { const t = Math.max(12, Math.min(r.top - 8, H - alt)); p.top = `${Math.round(t)}px`; p.max = `${Math.round(H - t - 12)}px`; p.origem = `${lado} 24px`; }
+    else { const b = Math.max(12, Math.min(H - r.bottom - 8, H - alt)); p.bottom = `${Math.round(b)}px`; p.max = `${Math.round(H - b - 12)}px`; p.origem = `${lado} calc(100% - 24px)`; }
+    return p;
+  }
+  abrirPop(tipo, r, extra, o = {}) {
+    clearTimeout(this.T.pop);
+    this.setState({ pop: { tipo, r, pos: this.posicionar(r, o.larg ?? 372, o.baixo, tipo === 'marcar' ? 660 : 470), cls: '', ...(o.dados ?? {}) }, saindo: false, espia: null, busca: '', ...extra });
+    this.focar(o.foco ?? 'pop');
+  }
+  focar(id) { this.depois('foco', 60, () => { const e = document.getElementById(id); if (e) e.focus({ preventScroll: true }); }); }
+  fecharPop(fim) {
+    if (!this.state.pop) { if (typeof fim === 'function') fim(); return; }
+    this.setState({ saindo: true });
+    this.depois('pop', 140, () => { this.setState({ pop: null, saindo: false, f: null }); if (typeof fim === 'function') fim(); });
+  }
+  fecharSerie(fim) { this.setState({ serieSai: true }); this.depois('serie', 140, () => { this.setState({ serie: null, serieSai: false }); if (typeof fim === 'function') fim(); }); }
+  avisar(t, volta) {
+    this.setState({ aviso: { t, volta: volta ?? null }, avisoSai: false });
+    this.depois('aviso', 5000, () => { this.setState({ avisoSai: true }); this.depois('aviso', 140, () => this.setState({ aviso: null, avisoSai: false })); });
+  }
+  foto() { const { itens, espera, vagas } = this.state; return { itens, espera, vagas }; }
+  mudaF(o) { this.setState((s) => ({ f: s.f ? { ...s.f, erro: false, ...o } : s.f })); }
+  abrirMarcar(r, base, o = {}) {
+    const mv = this.state.mover, t = this.PROF[base.prof].tipos[0];
+    let f = { id: null, d: base.d, prof: base.prof, sala: this.salaDe(base.prof, t[0], base.sala), de: base.de, dur: t[1], tipo: t[0], pac: '', firme: false, encaixe: false, erro: false, modo: 'novo' };
+    if (mv) f = { ...f, id: mv.id, dur: mv.dur, tipo: mv.tipo, sala: this.salaDe(base.prof, mv.tipo, base.sala), pac: mv.nome, firme: true, modo: mv.id ? 'mover' : 'espera', esperaId: mv.esperaId };
+    this.abrirPop('marcar', r, { f }, { foco: f.firme ? 'pop' : 'mq-pac', ...o });
+  }
+  // arrastar o cartão para remarcar
+  pegar(b, e) {
+    if (e.button || (e.pointerType && e.pointerType !== 'mouse') || !['marcado', 'confirmado', 'chegou'].includes(b.st)) return;
+    this.peg = { b, x: e.clientX, y: e.clientY, dx: 0, dy: 0, r: e.currentTarget.getBoundingClientRect() };
+  }
+  arrastar(e) {
+    const p = this.peg; if (!p) return;
+    p.dx = e.clientX - p.x; p.dy = e.clientY - p.y;
+    if (!this.state.arr) { if (Math.hypot(p.dx, p.dy) < 7) return; clearTimeout(this.T.esp); this.setState({ arr: p.b.id, espia: null, mover: { id: p.b.id, nome: p.b.nome, prof: p.b.prof, dur: p.b.ate - p.b.de, tipo: p.b.tipo } }); }
+    const el = document.getElementById('arrasto'); if (el) el.style.transform = `translate(${p.dx}px, ${p.dy}px) rotate(2deg)`;
+    let alvo = null;
+    document.querySelectorAll('[data-col]').forEach((n) => {
+      const q = n.getBoundingClientRect(), c = this.cols[Number(n.getAttribute('data-col'))];
+      if (!c || e.clientX < q.left || e.clientX > q.right || e.clientY < q.top || e.clientY > q.bottom || !this.combina(p.b.prof, c.prof)) return;
+      const de = Math.max(this.INI, Math.min(this.FIM - 15, this.INI + Math.round((p.r.top + p.dy - q.top) / this.PX / 15) * 15)), sala = this.salaDe(c.prof, p.b.tipo, c.sala), topo = q.top + (de - this.INI) * this.PX;
+      alvo = { d: c.d, prof: c.prof, sala, de, ok: this.serve(c.d, c.prof, sala, de, p.b.ate - p.b.de, p.b.id), r: { left: q.left, right: q.right, top: topo, bottom: topo + 57 } };
+    });
+    const v = this.state.alvo; if (!alvo !== !v || (alvo && (alvo.d !== v.d || alvo.prof !== v.prof || alvo.de !== v.de))) this.setState({ alvo });
+  }
+  soltar() {
+    const p = this.peg, s = this.state; this.peg = null; if (!p || !s.arr) return;
+    this.pulou = true; setTimeout(() => { this.pulou = false; }, 0);
+    const a = s.alvo;
+    if (!a || (a.d === p.b.d && a.prof === p.b.prof && a.de === p.b.de)) { this.setState({ arr: null, alvo: null, mover: null }); return; }
+    this.setState({ arr: null, alvo: null });
+    if (a.ok) this.confirmarF({ id: p.b.id, d: a.d, prof: a.prof, sala: a.sala, de: a.de, dur: p.b.ate - p.b.de, tipo: p.b.tipo, pac: p.b.nome, encaixe: false, modo: 'mover' });
+    else this.abrirMarcar(a.r, { d: a.d, prof: a.prof, sala: a.sala, de: a.de });
+  }
+  confirmarF(dada) {
+    const s = this.state, f = dada ?? s.f, nome = f.pac.trim(), choque = this.analisar(f);
+    if (!nome) { this.mudaF({ erro: true }); this.focar('mq-pac'); return; }
+    if (choque && !(choque.encaixe && f.encaixe)) return;
+    const antes = this.foto(), ate = f.de + f.dur, sala = f.prof === 'inf' ? f.sala ?? this.poltrona(f.d, f.de, ate, f.id) : f.sala, id = f.id ?? `n${++this.seq}`;
+    const velho = s.itens.find((b) => b.id === f.id), convite = f.modo === 'espera' && !!f.esperaId;
+    const item = { ...(velho ?? {}), id, d: f.d, prof: f.prof, sala, de: f.de, ate, nome, tipo: f.tipo, st: convite ? 'convidado' : 'confirmado', encaixe: !!choque };
+    const quando = `${f.d === 0 ? '' : `${this.diaTexto(f.d)} `}às ${this.hhmm(f.de)}`, p = this.primeiro(nome);
+    const onde = f.prof === 'inf' ? `poltrona ${sala[1]} até ${this.hhmm(ate)}` : this.PROF[f.prof].curto;
+    this.fecharPop(() => {
+      this.setState((e) => ({
+        itens: e.itens.filter((b) => b.id !== id).concat(item), novoId: id, mover: null, dia: f.d,
+        espera: f.esperaId ? e.espera.filter((x) => x.id !== f.esperaId) : e.espera,
+        vagas: e.vagas.filter((v) => !(v.d === f.d && v.prof === f.prof && v.de < ate && v.ate > f.de))
+      }));
+      this.avisar(f.modo === 'mover' ? `${p} agora vem ${quando}. Mensagem enviada pelo WhatsApp.` : convite ? `Convite enviado para ${p}, ${quando}.` : `${p} marcad${this.masc(nome) ? 'o' : 'a'} ${quando}, ${onde}.`, antes);
+      this.limparNovo();
+      if (convite) this.esperarResposta(id, nome);
+    });
+  }
+  limparNovo() { this.depois('novo', 1200, () => this.setState({ novoId: null })); }
+  esperarResposta(id, nome, espera, calado) {
+    this.depois(`r${id}`, espera ?? 3200, () => {
+      if (!this.state.itens.some((b) => b.id === id && b.st === 'convidado')) return;
+      this.setState((e) => ({ itens: e.itens.map((b) => b.id === id ? { ...b, st: 'confirmado' } : b), novoId: id }));
+      this.limparNovo(); this.contar(); if (calado) return;
+      const b = this.state.itens.find((x) => x.id === id), p = this.primeiro(nome), quem = `${b.prof === 'davi' ? 'do' : 'da'} ${this.PROF[b.prof].curto}`, prox = this.proximo(b.d, b.prof, b.prof === 'inf' ? b.sala : null, 30, this.INI), manha = b.de < 780;
+      this.setState({ aviso: null });
+      if (prox == null || (manha && prox >= 780)) this.festejar(manha ? 'Manhã cheia' : 'Dia cheio', `Todos responderam que vêm. A agenda ${quem} ficou sem buraco.`); else this.festejar(`${p} vem às ${this.hhmm(b.de)}`, `Respondeu pelo WhatsApp. O horário ${quem} não ficou vazio.`);
+    });
+  }
+  cancelarItem(b, r) {
+    const antes = this.foto(), p = this.primeiro(b.nome);
+    this.fecharPop(() => {
+      this.setState((e) => ({ itens: e.itens.filter((x) => x.id !== b.id), vagas: e.vagas.concat({ id: `v${b.id}`, d: b.d, prof: b.prof, sala: b.sala, de: b.de, ate: b.ate, nome: b.nome }) }));
+      this.avisar(`Horário de ${p} cancelado.`, antes);
+      this.depois('chamar', 260, () => this.abrirChamar(`v${b.id}`, r));
+    });
+  }
+  abrirChamar(vagaId, r) { this.abrirPop('chamar', r, {}, { larg: 412, dados: { vagaId } }); }
+  ocupado(d, prof) {
+    const f = this.fechos(d, prof), cap = (this.FIM - this.INI - f.reduce((n, x) => n + x.ate - x.de, 0)) * (prof === 'inf' ? 6 : 1);
+    return { cap, uso: Math.min(cap, this.itens().filter((b) => b.d === d && b.prof === prof).reduce((n, b) => n + b.ate - b.de, 0)) };
+  }
+  soma(ds, ps) { return ds.reduce((a, d) => ps.reduce((q, p) => { const o = this.ocupado(d, p); return { uso: q.uso + o.uso, cap: q.cap + o.cap }; }, a), { uso: 0, cap: 0 }); }
+  // o vão que mais gente da espera pode preencher
+  vao(ds, profs) {
+    let bom = null;
+    ds.forEach((d) => profs.filter((p) => p !== 'inf').forEach((prof) => {
+      const de = this.proximo(d, prof, null, 30, this.INI); if (de == null) return;
+      let ate = de + 30; while (ate < this.FIM && this.serve(d, prof, null, de, ate + 15 - de)) ate += 15;
+      const v = { id: 'vao', d, prof, sala: this.PROF[prof].sala, de, ate }, l = this.state.espera.filter((p) => this.serveVaga(p, v));
+      if (!bom || l.length > bom.l.length) bom = { ...v, l };
+    })); return bom;
+  }
+  // plano da Silvea: encaixa quem espera, na ordem do pedido
+  plano(v, fora) {
+    let t = v.de;
+    return this.state.espera.filter((p) => this.serveVaga(p, v)).sort((a, b) => Number(a.desde.slice(0, 2)) - Number(b.desde.slice(0, 2))).map((p) => { const cabe = !fora.includes(p.id) && t + p.dur <= v.ate, de = t; if (cabe) t += p.dur; return { p, cabe, de }; });
+  }
+  aprovarPlano(v, l) {
+    const antes = this.foto(), novos = l.map((x) => ({ id: `n${++this.seq}`, d: v.d, prof: v.prof, sala: v.sala, de: x.de, ate: x.de + x.p.dur, nome: x.p.nome, tipo: x.p.tipo, st: 'convidado' })), ids = l.map((x) => x.p.id);
+    this.fecharPop(() => {
+      this.setState((e) => ({ dia: v.d, itens: e.itens.concat(novos), espera: e.espera.filter((x) => !ids.includes(x.id)), novoId: novos[0].id }));
+      this.avisar(novos.length > 1 ? `${novos.length === 2 ? 'Dois' : novos.length} convites enviados pelo WhatsApp.` : `Convite enviado para ${this.primeiro(novos[0].nome)} pelo WhatsApp.`, antes); this.limparNovo();
+      novos.forEach((n, i) => this.esperarResposta(n.id, n.nome, 2600 + i * 1300, i < novos.length - 1));
+    });
+  }
+  ficha(b) {
+    const V = { 'Bruno Lacerda': ['primeira vez aqui', 0], 'Teresa Nunes': ['20/11', 58], 'Selma Duarte': ['02/12', 8], 'Artur Lins': ['18/11, faltou uma vez', 34], 'Ângela Moura': ['07/12', 12], 'Igor Matos': ['25/11', 10], 'Nair Coelho': ['07/12', 5], 'Helena Prado': ['14/12', 5], 'Pedro Vidal': ['30/11', 6], 'Joana Tavares': ['hoje, 08:30', 9], 'Rui Sampaio': ['hoje, 08:00', 4] }[b.nome] ?? ['04/12', 12];
+    const cad = this.DIR.find((x) => x.nome === b.nome), o = this.masc(b.nome) ? 'o' : 'a', cedo = ['marcado', 'confirmado', 'convidado'].includes(b.st), risco = b.st === 'marcado' ? Math.max(38, V[1]) : V[1];
+    const tag = { marcado: ['Ainda não confirmou', '#FFF3DC', '#A85800'], convidado: ['Convite enviado', '#FFF3DC', '#A85800'], confirmado: ['Confirmou presença', '#E7F1F3', '#0F6478'], chegou: [`Chegou às ${b.chegada ?? '10:20'}`, '#E8F3EC', '#1F7A4D'], atendimento: ['Em atendimento', '#E7F1F3', '#0F6478'], finalizado: [`Atendid${o}`, '#F7F7F5', '#57534B'] }[b.st];
+    const x = { titulo: b.nome, sub: `${this.hhmm(b.de)} às ${this.hhmm(b.ate)}, ${b.prof === 'inf' ? `poltrona ${b.sala[1]}` : `${b.tipo.toLowerCase()} com ${this.PROF[b.prof].curto}`}`, tag: tag[0], tagBg: tag[1], tagFg: tag[2], linhas: [['Última visita', V[0]], ['Convênio', cad && cad.ruim ? 'carteirinha vencida' : cad && cad.conv === 'Particular' ? 'particular' : 'em dia']] };
+    if (cedo) { x.barraT = 'Risco de faltar'; x.barraX = risco > 30 ? 'alto' : risco > 15 ? 'médio' : 'baixo'; x.pct = `${Math.max(6, risco)}%`; x.cor = risco > 30 ? '#F2A20C' : '#1F7A4D'; x.nota = b.nota ?? 'Arraste para trocar de horário.'; }
+    if (b.st === 'atendimento') { const f = b.ate - this.AGORA; x.barraT = 'Tempo da sala'; x.barraX = `faltam ${f} min`; x.pct = `${Math.round((this.AGORA - b.de) / (b.ate - b.de) * 100)}%`; }
+    if (b.st === 'chegou') { const n = this.AGORA - this.min(b.chegada ?? '10:20'); x.barraT = 'Espera na recepção'; x.barraX = n ? `${n} min` : 'acabou de chegar'; x.pct = `${Math.max(5, Math.min(100, n * 3))}%`; x.cor = '#F2A20C'; }
+    return x;
+  }
+  serveVaga(p, v) {
+    const turno = v.de < 780 ? 'manha' : 'tarde';
+    return (p.quem === v.prof || (p.quem === 'medico' && (v.prof === 'marina' || v.prof === 'davi'))) && (p.turno === 'qualquer' || p.turno === turno) && p.dur <= v.ate - v.de;
+  }
+  convidar(p, v) {
+    const antes = this.foto(), id = `n${++this.seq}`;
+    this.fecharPop(() => {
+      this.setState((e) => ({ itens: e.itens.concat({ id, d: v.d, prof: v.prof, sala: v.sala, de: v.de, ate: v.de + p.dur, nome: p.nome, tipo: p.tipo, st: 'convidado' }), espera: e.espera.filter((x) => x.id !== p.id), vagas: e.vagas.filter((x) => x.id !== v.id), novoId: id }));
+      this.avisar(`Convite enviado para ${this.primeiro(p.nome)} pelo WhatsApp.`, antes); this.limparNovo(); this.esperarResposta(id, p.nome);
+    });
+  }
+  arrumar(lista, minimo) {
+    const l = lista.slice().sort((a, b) => a.de - b.de || (a.id < b.id ? -1 : 1)), sai = []; let grupo = [], fim = -1;
+    const fechar = () => { const n = Math.max(minimo, ...grupo.map((g) => g.faixa + 1)); grupo.forEach((g) => sai.push({ ...g, n })); grupo = []; fim = -1; };
+    l.forEach((b) => { if (grupo.length && b.de >= fim) fechar(); let k = 0; while (grupo.some((g) => g.faixa === k && g.ate > b.de)) k++; grupo.push({ ...b, faixa: k }); fim = Math.max(fim, b.ate); });
+    if (grupo.length) fechar(); return sai;
+  }
+  bloco(b, estreita, porSala, media) {
+    media = media || window.innerWidth < 1300;
+    const s = this.state, y = (m) => (m - this.INI) * this.PX, h = (b.ate - b.de) * this.PX - 3, inf = b.prof === 'inf', hoje = b.d === 0, apertado = estreita || b.n > 1, nova = s.novoId === b.id;
+    const corte = `${Math.max(0, Math.min(100, (this.AGORA - b.de) / (b.ate - b.de) * 100)).toFixed(1)}%`, o = this.masc(b.nome) ? 'o' : 'a', hora = this.hhmm(b.de);
+    const fazendo = { Exame: 'em exame', Procedimento: 'em procedimento' }[b.tipo] ?? 'em consulta';
+    const cores = {
+      finalizado: ['#F7F7F5', '#F7F7F5', '#57534B', '#6B665D', 'solid', inf ? 'terminou' : apertado ? `atendid${o}` : `${hora}, atendid${o}`],
+      atendimento: [`linear-gradient(180deg, #DCEBEE ${corte}, #F3F8F9 ${corte})`, '#A9C9D0', '#0F6478', '#0F6478', 'solid', inf ? `até ${this.hhmm(b.ate)}` : fazendo],
+      chegou: ['#E8F3EC', '#B9D9C6', '#1B1712', '#1F7A4D', 'solid', inf ? (b.id === 's5' ? 'a iniciar' : 'já chegou') : apertado ? 'já chegou' : `${hora}, já chegou`],
+      confirmado: ['#FFFFFF', '#D9D7D1', '#1B1712', '#6B665D', 'solid', apertado ? hora : `${hora}, confirmou`],
+      marcado: hoje ? ['#FFFFFF', '#A85800', '#1B1712', '#A85800', 'dashed', `${apertado ? '' : `${hora}, `}${b.pediu ? 'esperando resposta' : 'a confirmar'}`] : ['#FFFFFF', '#D9D7D1', '#1B1712', '#6B665D', 'solid', hora],
+      convidado: ['#FFF3DC', '#A85800', '#1B1712', '#A85800', 'dashed', apertado ? 'convite enviado' : `${hora}, convite enviado`],
+      vaga: ['#FFFFFF', '#0F6478', '#0F6478', '#0F6478', 'dashed', 'Quem chamar?'],
+      ghost: b.ruim ? ['#FDECEC', '#B4232A', '#B4232A', '#B4232A', 'dashed', 'não cabe'] : b.encaixe ? ['#FFF3DC', '#A85800', '#A85800', '#A85800', 'dashed', 'encaixe'] : ['#E7F1F3', '#0F6478', '#0F6478', '#0F6478', 'dashed', `até ${this.hhmm(b.ate)}`]
+    }[b.st];
+    const corta = hoje && b.de <= this.AGORA && b.ate > this.AGORA, dy = y(this.AGORA) - y(b.de), sobe = corta && dy < 12, passa = corta && dy >= 12 && dy < 34, unica = h < 29, lado = !unica && h < 44 && !apertado;
+    const semTipo = b.st === 'ghost' || b.st === 'vaga', tag = !!b.encaixe && !semTipo, busca = s.busca.trim().toLowerCase();
+    let sub = cores[5];
+    if (unica || (media && lado && tag)) sub = ''; else if ((media || porSala) && lado) sub = tag ? '' : hora; else if (tag && apertado) sub = 'encaixe'; else if (porSala && !semTipo && b.sala === 'pr' && !apertado) sub = `${sub}, ${this.PROF[b.prof].curto}`;
+    return {
+      id: `b-${b.id}`, nome: apertado && b.nome.length > 10 && b.nome.includes(' ') ? `${this.primeiro(b.nome)} ${b.nome.trim().split(' ').pop()[0]}.` : b.nome, sub, bg: cores[0], bd: cores[1], fg: cores[2], fg2: cores[3], traco: cores[4],
+      x: `calc(${(b.faixa / b.n * 100).toFixed(3)}% + 3px)`, larg: `calc(${(100 / b.n).toFixed(3)}% - ${b.n > 1 ? 4 : 6}px)`, y: `${(y(b.de) + 1.5).toFixed(1)}px`, h: `${h.toFixed(1)}px`,
+      pad: sobe ? `${Math.round(dy + 4)}px 9px 0` : passa ? `${Math.max(2, Math.round(dy - 22))}px 9px 0` : h >= 44 ? '7px 9px 0' : '0 9px', dir: lado ? 'row' : 'column', alin: lado && !passa ? 'center' : 'flex-start', just: h >= 44 || lado || sobe || passa ? 'flex-start' : 'center', vao: lado ? '10px' : passa ? '5px' : '1px', bolsaY: sobe ? `${Math.round(dy + 24)}px` : '27px',
+      tipoFora: !semTipo && !apertado && !unica, tipo: media && lado ? '' : b.tipo ?? '', tag, tagY: sobe ? `${Math.round(dy + 3)}px` : passa ? `${Math.max(1, Math.round(dy - 23))}px` : h < 44 ? '7px' : '6px', bolsa: !!b.nivel && h > 66 && b.st === 'atendimento', nivel: b.nivel ?? 0, cor: b.cor ?? '#A9CDD6',
+      op: busca.length > 1 && !b.nome.toLowerCase().includes(busca) ? 0.28 : s.mover && s.mover.id === b.id ? 0.45 : 1, anim: nova ? (b.st === 'chegou' ? 'pulsa .9s ease-out' : 'encher .6s cubic-bezier(.22,1,.36,1)') : b.st === 'ghost' ? 'veu .18s' : 'none',
+      aria: b.st === 'vaga' ? `Vagou das ${hora} às ${this.hhmm(b.ate)}. Quem chamar?` : `${b.nome}, ${b.tipo ?? ''}, das ${hora} às ${this.hhmm(b.ate)}, ${cores[5].replace(`${hora}, `, '')}${tag ? ', encaixe' : ''}`,
+      cls: ['marcado', 'confirmado', 'chegou'].includes(b.st) ? 'bloco pega' : 'bloco', pegar: (e) => this.pegar(b, e), ...(b.st === 'vaga' || b.st === 'ghost' ? { entra: () => {}, sai: () => {}, foca: () => {} } : this.espiar(b.id, () => this.ficha(b))),
+      abrir: (e) => { if (this.pulou) return; const r = e.currentTarget.getBoundingClientRect(); if (b.st === 'vaga') this.abrirChamar(b.id, r); else if (b.st !== 'ghost') this.abrirPop('ver', r, { mover: null }, { larg: 356, dados: { id: b.id } }); }
+    };
+  }
+  combina(a, b) { return a === b || (a !== 'inf' && b !== 'inf' && a !== 'paula' && b !== 'paula'); }
+  coluna(c, estreita) {
+    const s = this.state, mv = s.mover, porSala = !!c.sala, f = s.pop && s.pop.tipo === 'marcar' && !s.saindo ? s.f : null, y = (m) => (m - this.INI) * this.PX, inf = c.prof === 'inf', bolo = inf && !porSala;
+    const meu = (b) => b.d === c.d && (porSala ? b.sala === c.sala : b.prof === c.prof);
+    const itens = this.itens().filter(meu), vagas = s.vagas.filter(meu).map((v) => ({ ...v, st: 'vaga', nome: 'Vagou' })), extra = [];
+    if (f && f.d === c.d) {
+      const sala = f.prof === 'inf' ? f.sala ?? this.poltrona(f.d, f.de, f.de + f.dur, f.id) : f.sala;
+      if (porSala ? sala === c.sala : f.prof === c.prof) { const a = this.analisar(f); extra.push({ id: 'ghost', st: 'ghost', d: c.d, prof: f.prof, de: f.de, ate: Math.min(this.FIM, f.de + f.dur), nome: f.pac.trim().length > 2 ? f.pac.trim() : 'Novo', tipo: f.tipo, ruim: !!a && !(a.encaixe && f.encaixe), encaixe: !!a && f.encaixe }); }
+    }
+    const al = s.alvo; if (al && s.arr && mv && al.d === c.d && (porSala ? al.sala === c.sala : al.prof === c.prof)) extra.push({ id: 'ghost', st: 'ghost', d: c.d, prof: c.prof, de: al.de, ate: Math.min(this.FIM, al.de + mv.dur), nome: this.hhmm(al.de), tipo: '', ruim: !al.ok });
+    const semVaga = vagas.filter((v) => !extra.some((g) => g.de < v.ate && g.ate > v.de));
+    const blocos = this.arrumar(itens.concat(semVaga, extra), bolo ? (s.modo === 'dia' ? 5 : 2) : 1).map((b) => this.bloco(b, estreita || bolo, porSala, s.modo === 'semana' || this.inf()));
+    const fechados = this.fechos(c.d, c.prof, c.sala), vagos = []; let anterior = false;
+    for (let t = c.d === 0 ? 630 : this.INI; t < this.FIM; t += 15) {
+      const cheio = fechados.some((x) => x.de < t + 15 && x.ate > t) || (bolo ? !this.poltrona(c.d, t, t + 15) : itens.concat(vagas).some((b) => b.de < t + 15 && b.ate > t));
+      if (cheio) { anterior = false; continue; }
+      const cabe = mv && this.combina(mv.prof, c.prof) && this.serve(c.d, c.prof, this.salaDe(c.prof, mv.tipo, c.sala), t, mv.dur, mv.id);
+      let fim = t + 15; while (fim < t + 45 && fim < this.FIM && !fechados.some((x) => x.de < fim + 15 && x.ate > fim) && (bolo || !itens.some((b) => b.de < fim + 15 && b.ate > fim))) fim += 15;
+      vagos.push({ y: `${y(t).toFixed(1)}px`, h: `${(15 * this.PX).toFixed(1)}px`, hf: `${((fim - t) * this.PX - 3).toFixed(1)}px`, x: bolo && s.modo === 'dia' ? '80%' : '3px', t: this.hhmm(t), tab: anterior ? '-1' : '0', cls: cabe ? 'vago serve' : 'vago', aria: `Marcar às ${this.hhmm(t)}, ${c.titulo}`, marcar: (e) => { const r = e.currentTarget.getBoundingClientRect(); this.abrirMarcar({ left: r.left, right: r.right, top: r.top, bottom: r.top + 57 }, { d: c.d, prof: c.prof, sala: c.sala, de: t }); } });
+      anterior = true;
+    }
+    const fechado = fechados.some((x) => x.todo), livre = fechado ? null : this.proximo(c.d, c.prof, c.sala, inf ? 60 : 30, this.INI);
+    return {
+      ...c, idx: c.i, gente: s.modo === 'dia' && !porSala && !inf, semGente: !(s.modo === 'dia' && !porSala && !inf), blocos, vagos, agora: c.d === 0, corTit: fechado ? '#6B665D' : '#1B1712', aria: c.titulo, op: mv && !this.combina(mv.prof, c.prof) ? 0.4 : 1,
+      fechados: fechados.map((x) => ({ y: `${y(x.de)}px`, h: `${(x.ate - x.de) * this.PX}px`, motivo: x.motivo, sub: x.sub ?? '', temSub: !!x.sub && (!estreita || !!x.todo), fs: x.todo && !estreita ? '20px' : '13px', alin: x.todo ? 'center' : 'flex-start', just: x.todo ? 'center' : 'flex-start', txt: x.todo ? 'center' : 'left' })),
+      temLivre: livre != null, semLivre: livre == null, livre: livre != null ? `livre às ${this.hhmm(livre)}` : fechado ? (fechados[0].motivo === 'Folga' ? 'de folga' : 'fechada') : 'dia cheio', ariaLivre: livre != null ? `Marcar no próximo livre, ${this.hhmm(livre)}, ${c.titulo}` : '',
+      irLivre: (e) => { const r = e.currentTarget.parentElement.getBoundingClientRect(), topo = r.bottom + y(livre); this.abrirMarcar({ left: r.left, right: r.right, top: topo, bottom: topo + 57 }, { d: c.d, prof: c.prof, sala: c.sala, de: livre }); }
+    };
+  }
+  renderVals() {
+    const s = this.state, inf = this.inf(), sem = s.modo === 'semana', base = Math.floor(s.dia / 5) * 5, dt = this.data(s.dia), y = (m) => (m - this.INI) * this.PX;
+    const aba = (on, t, ir) => on ? { t, ir, on: 'true', bg: '#FFFFFF', bd: '#D9D7D1', fg: '#1B1712' } : { t, ir, on: 'false', bg: 'transparent', bd: 'transparent', fg: '#57534B' };
+    const sel = (on, t, ir) => on ? { t, ir, on: 'true', bg: '#E7F1F3', bd: '#0F6478', fg: '#0F6478' } : { t, ir, on: 'false', bg: '#FFFFFF', bd: '#D9D7D1', fg: '#1B1712' };
+    const set = (o) => () => this.setState(o), pessoa = this.equipe().includes(s.pessoa) ? s.pessoa : 'marina';
+    let cols;
+    if (sem) cols = [0, 1, 2, 3, 4].map((i) => ({ d: base + i, prof: pessoa, titulo: `${this.maius(this.DIAS[i])}, ${this.data(base + i).getDate()}` }));
+    else if (s.grupo === 'prof') cols = this.equipe().map((p) => ({ d: s.dia, prof: p, titulo: this.PROF[p].nome }));
+    else cols = Object.keys(this.SALAS).filter((k) => inf || this.SALAS[k][1] !== 'inf').map((k) => ({ d: s.dia, prof: this.SALAS[k][1], sala: k, titulo: !inf ? this.SALAS[k][0] : k === 'pr' ? 'Procedimentos' : this.SALAS[k][0].replace('Consultório', 'Consult.') }));
+    const estreita = !sem && s.grupo === 'sala' && inf, colunas = cols.map((c, i) => this.coluna({ ...c, i }, estreita)); this.cols = cols;
+    const a = this.data(base), z = this.data(base + 4), mesA = this.MESES[a.getMonth()], mesZ = this.MESES[z.getMonth()];
+    const o = { infusao: this.inf(),
+      titulo: sem ? (mesA === mesZ ? `${a.getDate()} a ${z.getDate()} de ${mesA}` : `${a.getDate()} de ${mesA} a ${z.getDate()} de ${mesZ}`) : `${this.maius(this.DIAS[s.dia % 5])}, ${dt.getDate()} de ${this.MESES[dt.getMonth()]}`,
+      rotAntes: sem ? 'Semana anterior' : 'Dia anterior', rotDepois: sem ? 'Próxima semana' : 'Próximo dia', noInicio: sem ? base === 0 : s.dia === 0, opInicio: (sem ? base === 0 : s.dia === 0) ? 0.4 : 1,
+      antes: () => this.irDia(sem ? base - 5 : s.dia - 1), seguinte: () => this.irDia(sem ? base + 5 : s.dia + 1), foraDeHoje: sem ? base !== 0 : s.dia !== 0, irHoje: () => this.irDia(0),
+      periodos: [aba(!sem, 'Dia', set({ modo: 'dia' })), aba(sem, 'Semana', set({ modo: 'semana' }))], rotGrupos: sem ? 'Agenda de quem' : 'Colunas por',
+      grupos: sem ? this.equipe().map((p) => aba(pessoa === p, this.PROF[p].curto, set({ pessoa: p }))) : [aba(s.grupo === 'prof', 'Por profissional', set({ grupo: 'prof' })), aba(s.grupo === 'sala', 'Por sala', set({ grupo: 'sala' }))],
+      colunas, trilhas: `56px ${sem ? 'repeat(5, minmax(0, 1fr))' : s.grupo === 'sala' ? (inf ? 'repeat(2, minmax(0, 1fr)) minmax(0, 1.250fr) repeat(7, minmax(0, 1fr))' : 'repeat(4, minmax(0, 1fr))') : inf ? 'repeat(3, minmax(0, 1fr)) minmax(0, 2.600fr)' : 'repeat(3, minmax(0, 1fr))'}`, larguraMin: estreita ? '1120px' : inf && !sem ? '1080px' : '780px',
+      altura: `${(this.FIM - this.INI) * this.PX}px`, horas: [8, 9, 10, 11, 12, 13, 14, 15, 16, 17].map((h) => ({ t: `${String(h).padStart(2, '0')}:00`, y: `${y(h * 60)}px`, mt: h === 8 ? '1px' : '-9px', cor: h === 8 ? 'transparent' : '#ECEBE7' })),
+      temAgora: sem ? base === 0 : s.dia === 0, yAgora: `${y(this.AGORA)}px`,
+      busca: s.busca, mudaBusca: (e) => this.setState({ busca: e.target.value }), nEspera: s.espera.length,
+      tecla: (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.esc(); } },
+      novo: (e) => { const r = e.currentTarget.getBoundingClientRect(), d = this.FERIADOS[s.dia] ? s.dia + 1 : s.dia, p = sem ? pessoa : 'marina', de = this.proximo(d, p, null, 45, this.INI) ?? 540; this.abrirMarcar(r, { d, prof: p, de }, { baixo: true }); },
+      abrirEspera: (e) => this.abrirPop('chamar', e.currentTarget.getBoundingClientRect(), {}, { larg: 412, baixo: true, dados: { vagaId: null } }),
+      abrirSerie: () => { this.setState({ serie: { pac: '', prof: 'davi', d0: 1, de: 540, cada: 1, n: 10, ajuste: {}, erro: false } }); this.focar('g-pac'); },
+      movendo: !!s.mover && !s.arr && !(s.pop && s.pop.tipo === 'marcar'), mv: {}, temPop: !!s.pop, pp: {}, fechar: () => this.fecharPop(), fora: () => { if (!(s.pop && s.pop.tipo === 'marcar' && s.f && s.f.modo === 'novo' && s.f.pac.trim()) && !(s.pop && s.pop.tipo === 'cancelar' && s.pop.motivo)) this.fecharPop(); },
+      eResumo: false, eMes: false, eLista: false, ePlano: false, rs: {}, ms: {}, ls: {}, pl: {}, cartoes: this.valsCartoes(sem, base, pessoa), rotMes: 'Escolher outro dia no mês', abrirMes: (e) => { this.setState({ mes: dt.getMonth() === 11 ? 0 : Math.min(2, dt.getMonth() + 1) }); this.abrirCarta('mes', e, 364, 440); },
+      arrastando: !!s.arr, ar: this.valsArr(), temVivo: !!s.vivo && !s.serie, vi: this.valsVivo(), temEspia: !!s.espia, es: this.valsEspia(), temFesta: !!s.festa, fe: this.valsFesta(),
+      eMarcar: false, eVer: false, eCancelar: false, eChamar: false, m: {}, v: {}, x: {}, q: {}, g: {}, temSerie: !!s.serie, temAviso: !!s.aviso, av: {}, achados: []
+    };
+    const t = s.busca.trim().toLowerCase(); o.buscando = t.length > 1;
+    if (o.buscando) {
+      const todos = this.itens(), mover = (nome) => () => this.setState({ busca: '', modo: 'dia', grupo: 'prof', mover: { id: null, nome, prof: 'marina', dur: 45, tipo: 'Consulta' } });
+      const nomes = [...new Set(todos.filter((b) => b.d < 5).map((b) => b.nome).concat(this.DIR.map((p) => p.nome)))].filter((n) => n.toLowerCase().includes(t)).slice(0, 5);
+      o.achados = nomes.map((nome) => {
+        const l = todos.filter((b) => b.nome === nome && (b.d > 0 || b.ate > this.AGORA)).sort((p, q) => p.d - q.d || p.de - q.de)[0];
+        if (!l) return { nome, acao: 'Marcar', texto: 'sem horário marcado', ir: mover(nome) };
+        return { nome, acao: 'Abrir', texto: `${this.maius(this.diaTexto(l.d))}, ${this.hhmm(l.de)}, ${{ marcado: 'a confirmar', confirmado: 'confirmou', atendimento: 'em atendimento', chegou: 'já chegou', convidado: 'convite enviado', finalizado: 'atendimento feito' }[l.st]}`, ir: () => { this.setState({ busca: '', dia: l.d, modo: 'dia', grupo: 'prof', mover: null }); this.depois('achar', 90, () => { const e = document.getElementById(`b-${l.id}`); if (e) this.abrirPop('ver', e.getBoundingClientRect(), {}, { larg: 356, dados: { id: l.id } }); }); } };
+      });
+      if (!nomes.length) o.achados = [{ nome: 'Ninguém com esse nome', texto: 'Marcar como paciente novo', acao: 'Marcar', ir: mover(s.busca.trim()) }];
+    }
+    if (s.mover) o.mv = { titulo: s.mover.id ? `Para quando vai ${this.primeiro(s.mover.nome)}?` : `Quando ${this.primeiro(s.mover.nome)} vem?`, texto: `Os horários pintados têm ${this.duracao(s.mover.dur)} livres.`, sair: set({ mover: null }) };
+    if (s.aviso) o.av = { t: s.aviso.t, volta: !!s.aviso.volta, semVolta: !s.aviso.volta, anim: s.avisoSai ? 'some .14s ease-in forwards' : 'cai .36s cubic-bezier(.22,1,.36,1)', desfazer: () => { clearTimeout(this.T.aviso); clearTimeout(this.T.chamar); const v = s.aviso.volta; this.fecharPop(); this.setState({ ...v, aviso: null }); } };
+    if (s.pop) {
+      o.pp = { cls: '', ...s.pop.pos, anim: this.animPop(s.pop.pos, s.saindo) };
+      if (s.pop.tipo === 'resumo') { o.eResumo = true; o.rs = this.valsResumo(s.pop); }
+      if (s.pop.tipo === 'mes') { o.eMes = true; o.ms = this.valsMes(); }
+      if (s.pop.tipo === 'lista') { o.eLista = true; o.ls = this.valsLista(s.pop); }
+      if (s.pop.tipo === 'plano') { o.ePlano = true; o.pl = this.valsPlano(s.pop); }
+      const b = s.itens.find((i) => i.id === s.pop.id);
+      if (s.pop.tipo === 'marcar' && s.f) { o.eMarcar = true; o.m = this.valsMarcar(s.f, sel); }
+      if (s.pop.tipo === 'ver' && b) { o.eVer = true; o.v = this.valsVer(b); }
+      if (s.pop.tipo === 'cancelar' && b) {
+        const mot = s.pop.motivo ?? '', ok = mot.trim().length > 3, muda = (v) => this.setState((e) => ({ pop: { ...e.pop, motivo: v } }));
+        o.eCancelar = true;
+        o.x = { titulo: `Cancelar ${this.primeiro(b.nome)}?`, quando: `${this.maius(this.diaTexto(b.d))}, ${this.hhmm(b.de)} às ${this.hhmm(b.ate)}`, motivo: mot, muda: (e) => muda(e.target.value), motivos: ['Paciente pediu', 'Paciente doente', 'Médico ausente', 'Marcado errado'].map((m) => sel(mot === m, m, () => muda(m))), travado: !ok, bg: ok ? '#B4232A' : '#ECEBE7', fg: ok ? '#FFFFFF' : '#6B665D', voltar: () => this.abrirPop('ver', s.pop.r, {}, { larg: 356, dados: { id: b.id } }), cancelar: () => this.cancelarItem(b, s.pop.r) };
+      }
+      if (s.pop.tipo === 'chamar') { o.eChamar = true; o.q = this.valsChamar(s.pop.vagaId); }
+    }
+    if (s.serie) o.g = this.valsSerie(s.serie, sel);
+    return o;
+  }
+  irDia(d) { this.setState((x) => ({ dia: Math.max(0, Math.min(49, d)), volta: x.volta + 1 })); this.contar(); }
+  valsCartoes(sem, base, pessoa) {
+    const s = this.state, ds = sem ? [0, 1, 2, 3, 4].map((i) => base + i) : [s.dia], ps = sem ? [pessoa] : this.equipe(), l = this.itens().filter((b) => ds.includes(b.d) && ps.includes(b.prof)), hoje = !sem && s.dia === 0;
+    const feitos = l.filter((b) => b.st === 'finalizado').length, agora = l.filter((b) => b.st === 'atendimento').length, esp = l.filter((b) => b.st === 'chegou'), mar = l.filter((b) => b.st === 'marcado').sort((a, b) => a.d - b.d || a.de - b.de), v = this.vao(ds, ps);
+    const oc = this.soma(ds, ps), pct = oc.cap ? Math.round(oc.uso / oc.cap * 100) : 0, AZ = ['#EDF5F6', '#BFDDE3'], AM = ['#FFF7E8', '#FFDC94'], VE = ['#EAF5EE', '#B5DCC5'];
+    const c = [{ ...(hoje ? { n: this.num(feitos), t: `Atendidos de ${l.length}`, x: `${agora} em atendimento agora`, pct: `${Math.round(feitos / Math.max(1, l.length) * 100)}%` } : { n: this.num(l.length), t: l.length === 1 ? 'Horário marcado' : 'Horários marcados', x: `${pct}% do tempo ocupado`, pct: `${pct}%` }), cor: AZ, ir: (e) => { this.abrirCarta('resumo', e, 400, 440, { ds, ps }); this.contar(); } }];
+    if (hoje) c.push({ n: this.num(esp.length), t: 'Na recepção', x: esp.length ? `${this.primeiro(esp[0].nome)} espera há ${Math.max(1, this.AGORA - this.min(esp[0].chegada ?? '10:20'))} min` : 'Ninguém esperando', pct: esp.length ? '45%' : '0%', cor: VE, pulso: esp.length ? 'pulsa .9s ease-out .7s backwards' : 'none', ir: (e) => this.abrirCarta('lista', e, 372, 300, { qual: 'chegou', ds, ps }) });
+    c.push({ n: this.num(mar.length), t: 'A confirmar', x: mar.length ? `${mar[0].nome}, ${mar[0].d === s.dia ? '' : `${this.DIAS[mar[0].d % 5]} `}${this.hhmm(mar[0].de)}` : 'Todo mundo confirmou', fg: mar.length ? '#A85800' : '#57534B', pct: mar.length ? '55%' : '0%', cor: AM, ir: (e) => this.abrirCarta('lista', e, 372, 300, { qual: 'marcado', ds, ps }) });
+    if (v) c.push({ n: this.num(v.ate - v.de), t: `Buraco ${sem ? `${this.DIAS[v.d % 5]} ` : ''}às ${this.hhmm(v.de)}`, x: v.l.length ? `${v.l.length > 1 ? 'Cabem' : 'Cabe'} ${this.lista(v.l.slice(0, 2).map((p) => this.primeiro(p.nome)))}` : `${v.ate - v.de} min livres`, fg: v.l.length ? '#0F6478' : '#57534B', pct: '0%', cor: AZ, pilha: v.l.length > 1, ia: v.l.length > 0, ir: (e) => this.abrirCarta('plano', e, 412, 520, { v, fora: [], porque: false }) });
+    return c.map((x, i) => ({ fg: '#57534B', pulso: 'none', pilha: false, ia: false, ...x, aria: `${x.t}: ${x.x}`, fundo: x.cor[0], agua: x.cor[1], anim: this.casc(i) }));
+  }
+  lista(l) { return l.length > 1 ? `${l.slice(0, -1).join(', ')} e ${l[l.length - 1]}` : l[0] ?? ''; }
+  valsPlano(p) {
+    const v = p.v, l = this.plano(v, p.fora), sim = l.filter((x) => x.cabe), usa = sim.reduce((n, x) => n + x.p.dur, 0), sobra = v.ate - v.de - usa, turno = { manha: 'de manhã', tarde: 'à tarde', qualquer: 'em qualquer turno' }, muda = (o) => this.setState((e) => ({ pop: { ...e.pop, ...o } })), certa = sim.length > 0 && sim.every((x) => x.p.quem === v.prof || x.p.obs);
+    return {
+      titulo: sim.length > 1 ? 'Cabem os dois neste buraco' : sim.length ? `${this.primeiro(sim[0].p.nome)} cabe neste buraco` : l.length ? 'Escolha quem chamar' : 'Buraco sem candidato', texto: `Sugestão da Silvea para ${this.diaTexto(v.d)}, ${this.hhmm(v.de)} às ${this.hhmm(v.ate)}, com ${this.PROF[v.prof].curto}.`,
+      trilha: sim.map((x, i) => ({ f: String(x.p.dur), t: `${this.primeiro(x.p.nome)}, ${x.p.dur} min`, traco: 'solid', bd: '#BFDDE3', bg: '#E7F1F3', fg: '#0F6478', at: `${200 + i * 160}ms` })).concat(sobra > 0 ? [{ f: String(sobra), t: sobra > 20 ? `${sobra} min livres` : `${sobra} min`, traco: 'dashed', bd: '#D9D7D1', bg: '#FFFFFF', fg: '#57534B', at: '500ms' }] : []),
+      pessoas: l.map((x, i) => ({ nome: x.p.nome, x: `${x.p.tipo} de ${this.duracao(x.p.dur)}${x.p.obs ? `. ${x.p.obs}` : ''}`, hora: x.cabe ? this.hhmm(x.de) : 'fora', on: x.cabe ? 'true' : 'false', dentro: x.cabe, cx: x.cabe ? '#0F6478' : '#8E897F', cxBg: x.cabe ? '#0F6478' : '#FFFFFF', bd: x.cabe ? '#BFDDE3' : '#ECEBE7', op: x.cabe ? 1 : 0.72, aria: `${x.cabe ? 'Tirar' : 'Incluir'} ${x.p.nome}`, motivo: `Espera desde ${x.p.desde}. Pediu ${{ marina: 'a Dra. Marina', davi: 'o Dr. Davi', paula: 'a Enf. Paula', medico: 'qualquer médico' }[x.p.quem]}, ${turno[x.p.turno]}.`, anim: `leque .46s cubic-bezier(.22,1,.36,1) ${160 + i * 80}ms backwards`, ir: () => muda({ fora: p.fora.includes(x.p.id) ? p.fora.filter((q) => q !== x.p.id) : p.fora.concat(x.p.id) }) })),
+      vazio: !l.length, cheio: l.length > 0, certeza: certa ? 'Certeza alta' : 'Certeza média', certPct: certa ? '92%' : '58%', certCor: certa ? '#1F7A4D' : '#F2A20C', porque: !!p.porque, porqueTxt: p.porque ? 'true' : 'false', rotPorque: p.porque ? 'Esconder' : 'Por que eles?', verPorque: () => muda({ porque: !p.porque }),
+      travado: !sim.length, botao: sim.length > 1 ? `Convidar ${this.lista(sim.map((x) => this.primeiro(x.p.nome)))}` : sim.length ? `Convidar ${this.primeiro(sim[0].p.nome)}` : 'Escolha alguém', aprovar: () => this.aprovarPlano(v, sim), outra: () => this.abrirMarcar(this.state.pop.r, { d: v.d, prof: v.prof, de: v.de }, { baixo: true })
+    };
+  }
+  valsResumo(p) {
+    const l = this.itens().filter((b) => p.ds.includes(b.d) && p.ps.includes(b.prof)), n = (f) => this.num(l.filter(f).length), hoje = p.ds.length === 1 && p.ds[0] === 0, re = l.some((b) => b.nome === 'Caio Bastos' && b.st === 'finalizado');
+    const nums = hoje ? [[n((b) => b.st === 'finalizado'), 'atendidos', '#1F7A4D', '#E8F3EC'], [n((b) => b.st === 'atendimento'), 'agora', '#0F6478', '#E7F1F3'], [n((b) => ['confirmado', 'chegou', 'marcado', 'convidado'].includes(b.st)), 'a atender', '#1B1712', '#F7F7F5'], [n((b) => b.encaixe), 'encaixe', '#A85800', '#FFF3DC']]
+      : [[n(() => true), 'marcados', '#0F6478', '#E7F1F3'], [n((b) => b.st === 'confirmado'), 'confirmados', '#1F7A4D', '#E8F3EC'], [n((b) => b.st === 'marcado'), 'a confirmar', '#A85800', '#FFF3DC'], [n((b) => b.encaixe), 'encaixes', '#1B1712', '#F7F7F5']];
+    const canais = p.ps.map((q, i) => { const o = this.soma(p.ds, [q]), pc = o.cap ? Math.round(o.uso / o.cap * 100) : 0; return { t: this.PROF[q].nome, x: o.cap ? `${this.num(pc)}% do tempo` : 'de folga', pct: `${pc}%`, at: `${250 + i * 90}ms` }; });
+    return { titulo: hoje ? 'Como vai o dia' : p.ds.length > 1 ? 'Como está a semana' : 'Como está o dia', texto: hoje ? 'Até agora, 10:20' : `${this.maius(this.diaTexto(p.ds[0]))}${p.ds.length > 1 ? ` a ${this.diaTexto(p.ds[4])}` : ''}`, nums: nums.map((x, i) => ({ n: x[0], t: x[1], fg: x[2], bg: x[3], anim: `sobe .52s cubic-bezier(.22,1,.36,1) ${200 + i * 45}ms backwards` })), canais, nota: hoje && re ? 'Caio Bastos saiu sem marcar o retorno. A Dra. Marina pediu volta em 30 dias.' : 'Encaixes contam no tempo de quem atende.' };
+  }
+  valsMes() {
+    const s = this.state, m = s.mes, ini = new Date(m === 0 ? 2026 : 2027, m === 0 ? 11 : m - 1, 1), n = new Date(ini.getFullYear(), ini.getMonth() + 1, 0).getDate(), pula = (ini.getDay() + 6) % 7, zero = new Date(2026, 11, 21), dias = [];
+    for (let k = 0; k < pula; k++) dias.push({ t: '', cls: '', dis: true, aria: 'Vazio', bg: 'transparent', fg: '#6B665D', peso: 400, cur: 'default', trilho: 'transparent', pct: '0%', cor: 'transparent', ir: () => {} });
+    for (let k = 1; k <= n; k++) {
+      const dt = new Date(ini.getFullYear(), ini.getMonth(), k), dif = Math.round((dt - zero) / 864e5), w = (dt.getDay() + 6) % 7, d = dif >= 0 && w < 5 ? Math.floor(dif / 7) * 5 + w : -1, ok = d >= 0 && d < 50, on = ok && d === s.dia, fer = ok && !!this.FERIADOS[d], abre = ok && !fer;
+      const oc = abre ? this.soma([d], this.equipe()) : { uso: 0, cap: 1 }, pc = Math.round(oc.uso / Math.max(1, oc.cap) * 100);
+      dias.push({ t: String(k), cls: abre && !on ? 'fantasma' : '', dis: !abre, aria: `${k} de ${this.MESES[ini.getMonth()]}${fer ? `, ${this.FERIADOS[d]}, fechado` : ok ? `, ${pc}% ocupado` : ', sem agenda'}`, bg: on ? '#1B1712' : fer ? '#F7F7F5' : 'transparent', fg: on ? '#FFFFFF' : abre ? '#1B1712' : '#6B665D', peso: on || d === 0 ? 700 : 500, cur: abre ? 'pointer' : 'default', trilho: abre ? (on ? '#57534B' : '#ECEBE7') : 'transparent', pct: `${pc}%`, cor: on ? '#F9B52B' : '#0F6478', ir: () => this.fecharPop(() => this.irDia(d)) });
+    }
+    const vai = (k) => () => this.setState((x) => ({ mes: x.mes + k, volta: x.volta + 1 }));
+    return { titulo: `${this.maius(this.MESES[ini.getMonth()])} de ${ini.getFullYear()}`, sem: ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'].map((t) => ({ t })), dias, anim: `${s.volta % 2 ? 'viraB' : 'vira'} .5s cubic-bezier(.22,1,.36,1)`, antes: vai(-1), depois: vai(1), semAntes: m === 0, semDepois: m === 2, op: m === 0 ? 0.35 : 1, opD: m === 2 ? 0.35 : 1 };
+  }
+  valsLista(p) {
+    const che = p.qual === 'chegou', l = this.itens().filter((b) => p.ds.includes(b.d) && p.ps.includes(b.prof) && b.st === p.qual).sort((a, b) => a.d - b.d || a.de - b.de).slice(0, 4);
+    return {
+      titulo: che ? 'Na recepção' : 'Falta confirmar', texto: che ? 'Quem já chegou e espera ser chamado.' : 'Um toque manda a mensagem pelo WhatsApp.', vazio: !l.length, vazioX: che ? 'Ninguém esperando agora.' : 'Todo mundo confirmou.',
+      pessoas: l.map((b, i) => {
+        const n = this.AGORA - this.min(b.chegada ?? '10:20'), f = this.ficha(b), curto = this.PROF[b.prof].curto;
+        return {
+          nome: b.nome, hora: `${b.d === 0 ? '' : `${this.DIAS[b.d % 5].slice(0, 3)} `}${this.hhmm(b.de)}`, anim: `leque .42s cubic-bezier(.22,1,.36,1) ${160 + i * 60}ms backwards`, aria: `Abrir o horário de ${b.nome}`,
+          x: che ? `${b.tipo} com ${curto}` : 'Risco de faltar', y: che ? `espera há ${Math.max(1, n)} min` : f.barraX ?? '', fg: che || f.barraX === 'baixo' ? '#1B1712' : '#A85800', pct: che ? `${Math.max(6, Math.min(100, n * 3))}%` : f.pct ?? '10%', cor: '#F2A20C',
+          b: che ? this.bot(`c${b.id}`, `Avisar ${curto}`, 'Avisei', null) : b.pediu && !this.state.envio[`p${b.id}`] ? { t: 'Mensagem enviada', indo: false, feito: true, bg: '#1F7A4D', ir: () => {} } : this.bot(`p${b.id}`, 'Pedir confirmação', 'Mensagem enviada', () => this.setState((e) => ({ itens: e.itens.map((q) => q.id === b.id ? { ...q, pediu: true } : q) }))),
+          abrir: () => this.fecharPop(() => { this.setState({ dia: b.d, modo: 'dia', grupo: 'prof' }); this.depois('achar', 90, () => { const e = document.getElementById(`b-${b.id}`); if (e) this.abrirPop('ver', e.getBoundingClientRect(), {}, { larg: 356, dados: { id: b.id } }); }); })
+        };
+      })
+    };
+  }
+  valsArr() {
+    const s = this.state, p = this.peg; if (!s.arr || !p) return {};
+    const a = s.alvo; return { x: `${p.r.left}px`, y: `${p.r.top}px`, w: `${Math.min(280, p.r.width)}px`, h: `${Math.max(48, p.r.height)}px`, tr: `translate(${p.dx}px, ${p.dy}px) rotate(2deg)`, nome: p.b.nome, t: a ? (a.ok ? `Solte às ${this.hhmm(a.de)}` : `${this.hhmm(a.de)} não cabe`) : 'Leve até um horário', cor: a && !a.ok ? '#B4232A' : '#0F6478' };
+  }
+  valsVivo() {
+    const s = this.state; if (!s.vivo) return { saidas: [] };
+    const nome = 'Joana Tavares', b = this.itens().find((x) => x.nome === nome && x.d > 0 && x.d < 5), sai = () => { this.setState({ vivoSai: true }); this.depois('vivo', 160, () => this.setState({ vivo: null, vivoSai: false })); };
+    const saidas = [];
+    if (b) [[b.d, b.ate], [b.d + 1, this.INI], [b.d + 2, this.INI]].forEach(([d, t]) => { const h = this.proximo(d, b.prof, null, b.ate - b.de, t, b.id); if (h != null && saidas.length < 2) saidas.push({ t: `${this.maius(this.diaTexto(d))}, ${this.hhmm(h)}`, anim: this.casc(saidas.length + 1), ir: () => { sai(); this.confirmarF({ id: b.id, d, prof: b.prof, sala: b.sala, de: h, dur: b.ate - b.de, tipo: b.tipo, pac: nome, encaixe: false, modo: 'mover' }); } }); });
+    return { t: s.vivo === 'toca' ? `${this.primeiro(nome)} está ligando` : `Na linha com ${this.primeiro(nome)}`, x: s.vivo === 'toca' ? 'Joana Tavares, atendida hoje às 08:30' : b ? `Volta ${this.diaTexto(b.d)}, às ${this.hhmm(b.de)}` : 'Sem horário marcado', tocando: s.vivo === 'toca', falando: s.vivo === 'fala', atender: () => this.setState({ vivo: 'fala' }), fechar: sai, manter: sai, saidas, anim: s.vivoSai ? 'fecha .16s ease-in forwards' : 'gota .46s cubic-bezier(.22,1,.36,1)' };
+  }
+  valsMarcar(f, sel) {
+    const p = this.PROF[f.prof], inf = f.prof === 'inf', ate = f.de + f.dur, a = this.analisar(f), enc = !!a && !!a.encaixe && f.encaixe, nome = f.pac.trim(), low = nome.toLowerCase();
+    const cad = this.DIR.find((x) => x.nome.toLowerCase() === low), sala = inf ? f.sala ?? this.poltrona(f.d, f.de, ate, f.id) : f.sala;
+    const sug = !f.firme && low.length > 0 && !cad ? this.DIR.filter((x) => x.nome.toLowerCase().includes(low)).slice(0, 3) : [];
+    const mover = f.modo === 'mover', dia = this.maius(this.diaTexto(f.d)), pas = (o) => () => this.mudaF({ encaixe: false, ...o });
+    const nota = f.erro ? 'Diga quem vem para marcar.' : cad ? `${cad.conv}${cad.ruim ? '. Avise agora, não impede de marcar.' : ''}` : sug.length ? '' : nome.length > 2 ? 'Paciente novo. O cadastro se completa na chegada.' : '';
+    const lugar = inf ? (sala ? `poltrona ${sala[1]}` : 'sala de infusão') : `${p.curto}, ${this.SALAS[sala][0].toLowerCase()}`;
+    return {
+      titulo: f.firme ? nome : `Marcar às ${this.hhmm(f.de)}`, onde: `${dia}${f.firme ? `, ${this.hhmm(f.de)}` : ''}, ${lugar}`,
+      livreNome: !f.firme, pac: f.pac, mudaPac: (e) => { const v = e.target.value, c = this.DIR.find((x) => x.nome.toLowerCase() === v.trim().toLowerCase()); this.mudaF({ pac: v, ...(inf ? { dur: c && c.presc ? c.presc[1] : 60 } : {}) }); }, bordaPac: f.erro ? '#B4232A' : '#D9D7D1',
+      temSug: sug.length > 0, sugestoes: sug.map((x, i) => ({ nome: x.nome, nota: x.ruim ? 'Carteirinha vencida' : x.conv, topo: i ? '1px solid #ECEBE7' : '0', usar: () => this.mudaF({ pac: x.nome, ...(inf && x.presc ? { dur: x.presc[1] } : {}) }) })),
+      temNota: !!nota, nota, corNota: f.erro ? '#B4232A' : cad && cad.ruim ? '#A85800' : '#57534B',
+      temTipos: !inf && !f.firme, tipos: p.tipos.map(([t, d]) => sel(f.tipo === t, t, pas({ tipo: t, dur: d, sala: this.salaDe(f.prof, t, f.sala) }))),
+      de: this.hhmm(f.de), cedo: pas({ de: Math.max(this.INI, f.de - 15) }), tarde: pas({ de: Math.min(this.FIM - 15, f.de + 15) }), dur: this.duracao(f.dur), escolheDur: !inf, durFixa: inf, curto: pas({ dur: Math.max(15, f.dur - 15) }), longo: pas({ dur: Math.min(120, f.dur + 15) }),
+      infusao: inf, presT: sala && !a ? `Poltrona ${sala[1]} reservada até ${this.hhmm(ate)}` : 'A poltrona fica presa pelo tempo da folha', presX: cad && cad.presc ? `${cad.presc[0]}, ${this.duracao(cad.presc[1])}, já assinada.` : f.firme ? 'Pelo tempo da prescrição.' : nome ? 'Sem prescrição assinada: reservo 1 h, e só começa com a assinatura.' : 'A duração vem da prescrição assinada.',
+      choque: !!a && !enc, choqueT: a ? a.t : '', choqueX: a ? a.x : '', saidas: a ? a.alt.concat(a.encaixe ? [{ t: 'Assumir encaixe', ir: () => this.mudaF({ encaixe: true }) }] : []) : [],
+      encaixe: enc, encaixeX: enc ? `Divide o horário com ${this.primeiro(a.com)}. Fica no seu nome, Bia.` : '', semEncaixe: () => this.mudaF({ encaixe: false }),
+      travado: !!a && !enc, botao: enc ? 'Marcar encaixe' : mover ? `Remarcar para ${this.hhmm(f.de)}` : f.esperaId ? 'Convidar pelo WhatsApp' : `Marcar às ${this.hhmm(f.de)}`,
+      rodape: a && !enc ? 'Resolva o choque para marcar.' : mover ? `${this.primeiro(nome)} recebe o novo horário pelo WhatsApp.` : `Termina às ${this.hhmm(ate)}. A confirmação vai pelo WhatsApp.`,
+      enviar: (e) => { if (e && e.preventDefault) e.preventDefault(); this.confirmarF(); }
+    };
+  }
+  valsVer(b) {
+    const s = this.state, inf = b.prof === 'inf', p = this.primeiro(b.nome), o = this.masc(b.nome) ? 'o' : 'a', k = { marcado: 0, convidado: 0, confirmado: 1, chegou: 2, atendimento: 3, finalizado: 4 }[b.st], hoje = b.d === 0;
+    const dia = this.diaTexto(b.d), cad = this.DIR.find((x) => x.nome === b.nome), muda = (st, x, aviso) => () => { const antes = this.foto(); this.setState((e) => ({ itens: e.itens.map((i) => i.id === b.id ? { ...i, st, ...x } : i), novoId: b.id })); this.limparNovo(); if (aviso) this.avisar(aviso, antes); };
+    const st = { marcado: ['Ainda não confirmou', b.pediu ? 'mensagem enviada às 10:20' : 'sem resposta', '#A85800'], convidado: ['Convite enviado', 'esperando resposta', '#A85800'], confirmado: ['Confirmou presença', hoje ? 'ainda não chegou' : '', '#1B1712'], chegou: [inf && b.desde ? 'Na poltrona, a iniciar' : `Chegou às ${b.chegada ?? '10:20'}`, b.desde ? '' : `espera ser chamad${o}`, '#1F7A4D'], atendimento: [inf ? 'Infusão correndo' : 'Em atendimento', `desde ${this.hhmm(b.de)}`, '#0F6478'], finalizado: ['Atendimento feito', `até ${this.hhmm(b.ate)}`, '#57534B'] }[b.st];
+    const mover = () => this.fecharPop(() => this.setState({ mover: { id: b.id, nome: b.nome, prof: b.prof, dur: b.ate - b.de, tipo: b.tipo } }));
+    const acoes = [{ t: 'Remarcar', cor: '#1B1712', ir: mover }, { t: 'Cancelar', cor: '#B4232A', ir: () => this.abrirPop('cancelar', s.pop.r, {}, { larg: 356, dados: { id: b.id, motivo: '' } }) }];
+    let pri = null, l = [];
+    if (b.st === 'marcado') { pri = { t: 'Confirmou agora', ir: muda('confirmado', {}, `${p} confirmad${o} ${hoje ? '' : `${dia} `}às ${this.hhmm(b.de)}.`) }; l = b.pediu ? acoes : [{ t: 'WhatsApp', cor: '#1B1712', ir: muda('marcado', { pediu: true }, `Pedido de confirmação enviado para ${p}.`) }].concat(acoes); }
+    if (b.st === 'confirmado') { l = acoes; if (hoje) pri = { t: 'Chegou', ir: muda('chegou', { chegada: '10:20' }, `${p} chegou. ${inf ? 'Enf. Paula' : this.PROF[b.prof].curto} já sabe.`) }; }
+    if (b.st === 'convidado') l = acoes.slice(1);
+    if (b.st === 'chegou' && !b.desde) l = [{ t: 'Desfazer chegada', cor: '#1B1712', ir: muda('confirmado', {}) }].concat(acoes.slice(1));
+    if (b.st === 'finalizado') pri = { t: 'Marcar retorno', ir: () => this.fecharPop(() => this.setState({ mover: { id: null, nome: b.nome, prof: inf || b.prof === 'paula' ? 'marina' : b.prof, dur: 30, tipo: 'Retorno' } })) };
+    const ruim = !!cad && !!cad.ruim && k < 3 && !b.encaixe, aviso = b.desde ?? b.nota ?? (b.encaixe ? 'Marcado como encaixe pela Bia.' : ruim ? `${cad.conv}. Vale avisar no balcão.` : '');
+    return {
+      nome: b.nome, quando: `${this.maius(dia)}, ${this.hhmm(b.de)} às ${this.hhmm(b.ate)}`, onde: inf ? `Infusão, poltrona ${b.sala[1]}` : `${b.tipo} com ${this.PROF[b.prof].curto}${b.sala === 'ss' ? '' : `, ${this.SALAS[b.sala][0].toLowerCase()}`}`,
+      passos: [0, 1, 2, 3, 4].map((n) => ({ bg: n > k ? '#ECEBE7' : k === 0 ? '#A85800' : k === 4 ? '#8E897F' : k === 2 ? '#1F7A4D' : '#0F6478' })), st: st[0], stX: st[1], corSt: st[2],
+      temAviso: !!aviso, aviso, avBg: ruim ? '#FFF3DC' : '#F7F7F5', avFg: ruim ? '#A85800' : '#57534B', temP: !!pri, p: pri ?? {}, temSala: inf && (b.st === 'atendimento' || !!b.desde), temAcoes: l.length > 0, acoes: l
+    };
+  }
+  valsChamar(vagaId) {
+    const s = this.state, v = s.vagas.find((x) => x.id === vagaId), l = v ? s.espera.filter((p) => this.serveVaga(p, v)) : s.espera, fora = s.espera.length - l.length;
+    const quem = { marina: 'Dra. Marina', davi: 'Dr. Davi', paula: 'Enf. Paula', inf: 'sala de infusão', medico: 'qualquer médico' }, turno = { manha: 'de manhã', tarde: 'à tarde', qualquer: 'em qualquer turno' };
+    return {
+      titulo: v ? 'Quem chamar?' : 'Lista de espera',
+      texto: v ? `Vagou ${this.diaTexto(v.d)}, ${this.hhmm(v.de)} às ${this.hhmm(v.ate)}, ${v.prof === 'inf' ? `poltrona ${v.sala[1]}` : `com ${this.PROF[v.prof].curto}`}. ${l.length === 1 ? 'Uma pessoa serve' : l.length === 2 ? 'Duas pessoas servem' : l.length ? `${l.length} pessoas servem` : 'Ninguém serve'} para este horário.` : 'Do pedido mais antigo ao mais novo.',
+      pessoas: l.slice().sort((p, q) => Number(p.desde.slice(0, 2)) - Number(q.desde.slice(0, 2))).map((p) => ({ nome: p.nome, l1: this.maius(`${quem[p.quem]}, ${turno[p.turno]}`), l2: `${p.tipo} de ${this.duracao(p.dur)}, espera desde ${p.desde}`, temObs: !!p.obs, obs: p.obs ?? '', cls: v ? 'tinta' : 'linha', t: v ? 'Convidar' : 'Achar horário', aria: v ? `Convidar ${p.nome} pelo WhatsApp` : `Achar horário para ${p.nome}`, ir: () => v ? this.convidar(p, v) : this.fecharPop(() => this.setState({ modo: 'dia', grupo: 'prof', mover: { id: null, esperaId: p.id, nome: p.nome, prof: p.quem === 'medico' ? 'marina' : p.quem, dur: p.dur, tipo: p.tipo } })) })),
+      vazio: !l.length, vazioX: v && s.espera.length ? 'Há gente esperando, mas por outro turno ou outro profissional.' : 'Ninguém espera por horário agora.',
+      temPe: !!v, pe: fora === 0 ? 'O convite vai pelo WhatsApp.' : fora === 1 ? 'Outra pessoa espera, mas não serve aqui.' : `Outras ${fora} esperam, mas não servem aqui.`,
+      outra: () => this.abrirMarcar(s.pop.r, { d: v.d, prof: v.prof, sala: v.prof === 'inf' ? v.sala : undefined, de: v.de })
+    };
+  }
+  sessoes(g) {
+    const dur = g.prof === 'inf' ? 60 : 45;
+    return Array.from({ length: g.n }, (_, i) => {
+      const aj = g.ajuste[i], d = aj ? aj.d : g.d0 + 5 * g.cada * i, de = aj ? aj.de : g.de, ok = this.serve(d, g.prof, null, de, dur), saidas = []; let x = '';
+      if (!ok) {
+        const fe = this.fechos(d, g.prof).find((f) => f.de < de + dur && f.ate > de), oc = g.prof === 'inf' ? null : this.ocup(d, 'prof', g.prof, de, de + dur) ?? this.naSala(d, g.prof, null, de, de + dur);
+        x = fe ? (fe.todo && fe.motivo !== 'Folga' ? `${fe.motivo}, fechado` : fe.motivo.toLowerCase()) : oc ? `já é de ${this.primeiro(oc.nome)}` : 'sem vaga';
+        const no = (nd, nt) => ({ t: nd === d ? `${this.hhmm(nt)} no mesmo dia` : `${this.diaCurto(nd)}, ${this.hhmm(nt)}`, ir: () => this.setState((e) => ({ serie: { ...e.serie, ajuste: { ...e.serie.ajuste, [i]: { d: nd, de: nt } } } })) });
+        const t = this.proximo(d, g.prof, null, dur, de); if (t != null) saidas.push(no(d, t));
+        for (let k = 1; k < 5 && saidas.length < 2; k++) if (this.serve(d + k, g.prof, null, de, dur)) saidas.push(no(d + k, de));
+      }
+      return { i, d, de, dur, ok, x, saidas, aj: !!aj };
+    });
+  }
+  valsSerie(g, sel) {
+    const l = this.sessoes(g), ok = l.filter((x) => x.ok), nao = l.length - ok.length, muda = (o) => () => this.setState((e) => ({ serie: { ...e.serie, ...o, ajuste: {} } })), ano = (d) => this.data(d).getFullYear(), sai = this.state.serieSai;
+    return {
+      pac: g.pac, mudaPac: (e) => { const v = e.target.value; this.setState((x) => ({ serie: { ...x.serie, pac: v, erro: false } })); }, bordaPac: g.erro ? '#B4232A' : '#D9D7D1',
+      quem: this.equipe().map((p) => sel(g.prof === p, this.PROF[p].curto, muda({ prof: p }))),
+      passos: [
+        { r: 'Primeira sessão', v: this.diaCurto(g.d0), am: 'Um dia antes', ap: 'Um dia depois', menos: muda({ d0: Math.max(1, g.d0 - 1) }), mais: muda({ d0: Math.min(14, g.d0 + 1) }) },
+        { r: 'Sempre às', v: this.hhmm(g.de), am: '15 minutos antes', ap: '15 minutos depois', menos: muda({ de: Math.max(this.INI, g.de - 15) }), mais: muda({ de: Math.min(990, g.de + 15) }) }
+      ],
+      opcoes: [{ r: 'Repete a cada', l: [sel(g.cada === 1, 'semana', muda({ cada: 1 })), sel(g.cada === 2, '2 semanas', muda({ cada: 2 }))] }, { r: 'Sessões', l: [4, 6, 10].map((n) => sel(g.n === n, String(n), muda({ n }))) }],
+      sessoes: l.map((x) => ({ n: x.i + 1, data: `${this.diaCurto(x.d)}${x.i > 0 && ano(x.d) !== ano(l[x.i - 1].d) ? ` de ${ano(x.d)}` : ''}`, x: x.ok ? (x.aj ? `${this.hhmm(x.de)}, ajustada` : this.hhmm(x.de)) : `Pulada: ${x.x}`, cor: x.ok ? '#1B1712' : '#6B665D', corX: x.ok ? '#57534B' : '#A85800', peso: x.ok ? 400 : 600, pulada: !x.ok, saidas: x.saidas, pad: x.ok ? '9px 0' : '12px 0' })),
+      corResumo: g.erro ? '#B4232A' : nao ? '#A85800' : '#57534B', resumo: g.erro ? 'Diga quem vem para marcar a série.' : nao ? `${nao === 1 ? 'Uma data não coube' : nao === 2 ? 'Duas datas não couberam' : `${nao} datas não couberam`}. Resolva agora, com o paciente na linha, ou marque sem ${nao === 1 ? 'ela' : 'elas'}.` : 'Todas as datas cabem.',
+      botao: `Marcar ${ok.length} ${nao ? `de ${g.n} ` : ''}sessões`, fechar: () => this.fecharSerie(), fora: () => { if (!g.pac.trim()) this.fecharSerie(); }, tecla: (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.esc(); } },
+      anim: sai ? 'some .14s ease-in forwards' : 'gaveta .32s cubic-bezier(.22,1,.36,1)', animVeu: sai ? 'some .14s ease-in forwards' : 'veu .18s',
+      marcar: () => {
+        const nome = g.pac.trim(); if (!nome) { this.setState((e) => ({ serie: { ...e.serie, erro: true } })); this.focar('g-pac'); return; }
+        const antes = this.foto(), novos = ok.map((x) => ({ id: `n${++this.seq}`, d: x.d, prof: g.prof, sala: g.prof === 'inf' ? this.poltrona(x.d, x.de, x.de + x.dur) : this.PROF[g.prof].sala, de: x.de, ate: x.de + x.dur, nome, tipo: g.prof === 'inf' ? 'Infusão' : 'Sessão', st: 'confirmado' }));
+        this.fecharSerie(() => { this.setState((e) => ({ itens: e.itens.concat(novos), modo: 'semana', pessoa: g.prof, dia: g.d0, novoId: novos.length ? novos[0].id : null })); this.avisar(`${novos.length} sessões marcadas para ${this.primeiro(nome)}.`, antes); this.limparNovo(); });
+      }
+    };
+  }
+}
+</script>
+</body>
+</html>

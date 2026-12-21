@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Componente: bolsa de infusão</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<svg viewBox="0 0 60 100" width="{{w}}" height="{{h}}" role="img" aria-label="{{rotulo}}" style="display: block; flex: none">
+<path d="M24 7a6 6 0 0 1 12 0" fill="none" stroke="#B9B6AE" stroke-width="2"></path>
+<rect x="5" y="9" width="50" height="70" rx="13" fill="#FFFFFF" stroke="#D9D7D1" stroke-width="2"></rect>
+<path d="{{liquido}}" fill="{{cor}}"></path>
+<path d="M14 26h7M14 38h11M14 50h7M14 62h11" stroke="#1B1712" stroke-opacity="0.28" stroke-width="1.6" stroke-linecap="round"></path>
+<path d="M27 79h6v7a3 3 0 0 1-6 0z" fill="#D9D7D1"></path>
+<path d="M30 89v11" stroke="{{cor}}" stroke-width="2.4" stroke-linecap="round"></path>
+</svg>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"nivel":{"editor":"range","min":0,"max":100,"step":1,"default":62},"cor":{"editor":"color","default":"#F2A20C"},"w":{"editor":"int","default":60},"rotulo":{"editor":null},"$preview":{"width":60,"height":100}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const w = Number(this.props.w ?? 60), n = Math.max(0, Math.min(100, Number(this.props.nivel ?? 62)));
+    const bot = 76, alt = 64 * n / 100, y = bot - alt, r = Math.min(10.5, alt), t = n > 90 ? 6 : 0;
+    const liquido = alt < 1 ? 'M8 76h0' : `M8 ${y + t}${t ? `q0 -${t} ${t} -${t}` : ''}H${52 - t}${t ? `q${t} 0 ${t} ${t}` : ''}V${bot - r}q0 ${r} -${r} ${r}H${8 + r}q-${r} 0 -${r} -${r}Z`;
+    return { w, h: Math.round(w * 100 / 60), cor: this.props.cor ?? '#F2A20C', liquido, rotulo: this.props.rotulo ?? `Bolsa com ${n}% do volume` };
+  }
+}
+</script>
+</body>
+</html>

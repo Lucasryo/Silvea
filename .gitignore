@@ -1,0 +1,6 @@
+node_modules/
+__pycache__/
+capturas/
+.env*
+.DS_Store
+Thumbs.db

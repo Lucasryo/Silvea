@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Módulos</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#0F6478}a:hover{color:#1B1712}
+:focus-visible{outline:2px solid #0F6478;outline-offset:2px}
+@keyframes pop{from{opacity:0;transform:translateY(6px) scale(.97)}}
+@keyframes caixa{from{opacity:0;transform:translateY(14px) scale(.98)}}
+@keyframes fundo{from{opacity:0}}
+@keyframes gaveta{from{opacity:0;transform:translateX(32px)}}
+@keyframes gota{from{opacity:0;transform:translate(-50%,-18px)}}
+@keyframes linha{from{opacity:0;transform:translateY(8px)}}
+@media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
+</style>
+</helmet>
+<div onKeyDown="{{ tecla }}" style="display: flex; flex-wrap: wrap; min-height: 960px; background: #FFFFFF; font-family: Onest, system-ui, sans-serif; font-size: 15px; line-height: 1.45; color: #1B1712; font-variant-numeric: tabular-nums">
+<div style="flex: 0 0 232px; border-right: 1px solid #ECEBE7; box-sizing: border-box"><dc-import name="Menu" ativo="marca" infusao="{{ infusao }}" hint-size="232px,960px"></dc-import></div>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 28px; display: flex; flex-direction: column; gap: 24px">
+<header style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 32px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<a href="Configuracoes.dc.html" style="align-self: flex-start; padding: 6px 0; font-size: 14px; font-weight: 600; text-decoration: none">Configurações</a>
+<h1 style="margin: 0; font-size: 32px; line-height: 1.15; font-weight: 600; letter-spacing: -0.035em">Ligue só o que a clínica usa</h1>
+<p aria-live="polite" style="margin: 0; font-size: 16px; color: #57534B">{{ resumo }}</p>
+</div>
+<div style="position: relative; flex: 0 1 320px"><label for="busca" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)">Buscar módulo</label><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#6B665D" stroke-width="1.7" stroke-linecap="round" aria-hidden="true" style="position: absolute; left: 14px; top: 14px"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM16 16l4 4"></path></svg><input id="busca" type="search" autocomplete="off" placeholder="Buscar: faltas, Pix, foto" value="{{ busca }}" onChange="{{ mudaBusca }}" style="width: 100%; min-height: 48px; box-sizing: border-box; padding: 0 14px 0 44px; border: 1px solid #D9D7D1; border-radius: 12px; background: #F7F7F5; color: #1B1712; font: inherit; font-size: 16px"></div>
+</header>
+
+<div style="display: flex; flex-wrap: wrap; gap: 28px 44px; align-items: flex-start">
+<nav aria-label="Assuntos" style="flex: 0 0 214px; display: flex; flex-direction: column; gap: 2px">
+<sc-for list="{{ grupos }}" as="g" hint-placeholder-count="9">
+<button type="button" onClick="{{ g.abrir }}" aria-current="{{ g.on }}" style="display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 12px; border: 0; border-radius: 12px; background: {{ g.bg }}; color: {{ g.fg }}; font: inherit; text-align: left; cursor: pointer; transition: background 220ms cubic-bezier(.22,1,.36,1)">
+<span aria-hidden="true" style="position: relative; flex: none; width: 8px; height: 28px; border-radius: 8px; background: #ECEBE7; overflow: hidden"><span style="position: absolute; left: 0; right: 0; bottom: 0; height: {{ g.nivel }}; background: #0F6478; transition: height 600ms cubic-bezier(.22,1,.36,1)"></span></span>
+<span style="display: flex; flex-direction: column; line-height: 1.3"><span style="font-weight: {{ g.wt }}">{{ g.nome }}</span><span style="font-size: 13px; color: #6B665D">{{ g.conta }}</span></span>
+</button>
+</sc-for>
+</nav>
+
+<section aria-labelledby="t-lista" style="flex: 999 1 420px; min-width: 0">
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; margin-bottom: 12px">
+<h2 id="t-lista" style="margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.02em">{{ titulo }}</h2>
+<div role="group" aria-label="Mostrar" style="display: flex; flex-wrap: wrap; padding: 2px; border-radius: 12px; background: #F7F7F5">
+<sc-for list="{{ filtros }}" as="f" hint-placeholder-count="4"><button type="button" onClick="{{ f.usar }}" aria-pressed="{{ f.on }}" style="min-height: 44px; padding: 0 14px; border: 1px solid {{ f.bd }}; border-radius: 10px; background: {{ f.bg }}; color: {{ f.fg }}; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">{{ f.nome }}</button></sc-for>
+</div>
+</div>
+<sc-if value="{{ vazio }}" hint-placeholder-val="{{ false }}"><p style="margin: 0; padding: 28px 0; border-top: 1px solid #ECEBE7; color: #57534B">Nenhum módulo por aqui. Tente outra palavra ou mude o filtro.</p></sc-if>
+<ul style="margin: 0; padding: 0; list-style: none">
+<sc-for list="{{ lista }}" as="m" hint-placeholder-count="8">
+<li style="position: relative; z-index: {{ m.z }}; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; min-height: 68px; box-sizing: border-box; padding: 9px 0; border-top: 1px solid #ECEBE7">
+<button type="button" onClick="{{ m.detalhe }}" style="flex: 1 1 260px; min-width: 0; min-height: 48px; padding: 0; border: 0; background: transparent; color: #1B1712; font: inherit; text-align: left; cursor: pointer"><span style="display: block; font-size: 16px; font-weight: 600; letter-spacing: -0.01em">{{ m.nome }}</span><span style="display: block; font-size: 14px; color: #57534B; text-wrap: pretty">{{ m.desc }}</span></button>
+<sc-if value="{{ m.temQuem }}" hint-placeholder-val="{{ true }}">
+<div style="position: relative; flex: none">
+<button type="button" onClick="{{ m.abrirQuem }}" aria-haspopup="dialog" aria-expanded="{{ m.quemAberto }}" aria-label="{{ m.quemAria }}" style="display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; border: 1px solid {{ m.quemBd }}; border-radius: 12px; background: #FFFFFF; color: {{ m.quemFg }}; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer">{{ m.quem }}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg></button>
+<sc-if value="{{ m.quemAberto }}" hint-placeholder-val="{{ false }}">
+<div role="dialog" aria-label="Quem usa este módulo" style="position: absolute; right: 0; top: {{ m.popTop }}; bottom: {{ m.popBot }}; width: 320px; box-sizing: border-box; padding: 16px; border: 1px solid #ECEBE7; border-radius: 16px; background: #FFFFFF; box-shadow: 0 16px 40px -12px rgba(27,23,18,.22); transform-origin: {{ m.popOrig }}; animation: pop 220ms cubic-bezier(.22,1,.36,1); opacity: {{ saiOp }}; transform: {{ saiTr }}; transition: opacity 140ms, transform 140ms; display: flex; flex-direction: column; gap: 6px">
+<p style="margin: 0 0 4px; font-weight: 600">Quem usa</p>
+<sc-for list="{{ m.opcoes }}" as="o" hint-placeholder-count="3"><button type="button" onClick="{{ o.usar }}" aria-pressed="{{ o.on }}" style="display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 4px 12px; border: 1px solid {{ o.bd }}; border-radius: 12px; background: {{ o.bg }}; color: {{ o.fg }}; font: inherit; text-align: left; cursor: pointer"><span style="font-weight: 600">{{ o.nome }}</span><span style="font-size: 13px; color: #57534B">{{ o.apoio }}</span></button></sc-for>
+<sc-if value="{{ m.porCargo }}" hint-placeholder-val="{{ false }}"><div style="display: flex; flex-wrap: wrap; gap: 6px; padding-top: 6px"><sc-for list="{{ m.cargos }}" as="c" hint-placeholder-count="5"><button type="button" onClick="{{ c.usar }}" aria-pressed="{{ c.on }}" style="min-height: 44px; padding: 0 12px; border: 1px solid {{ c.bd }}; border-radius: 999px; background: {{ c.bg }}; color: {{ c.fg }}; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">{{ c.nome }}</button></sc-for></div></sc-if>
+</div>
+</sc-if>
+</div>
+</sc-if>
+<sc-if value="{{ m.troca }}" hint-placeholder-val="{{ true }}">
+<button type="button" role="switch" aria-checked="{{ m.on }}" aria-label="{{ m.nome }}" onClick="{{ m.virar }}" style="flex: none; display: flex; align-items: center; justify-content: center; width: 60px; height: 44px; padding: 0; border: 0; background: transparent; cursor: pointer"><span style="position: relative; display: block; width: 52px; height: 30px; border-radius: 999px; background: #D9D7D1; overflow: hidden"><span style="position: absolute; inset: 0; border-radius: 999px; background: #1B1712; transform: {{ m.enche }}; transition: transform 420ms cubic-bezier(.22,1,.36,1)"></span><span style="position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #FFFFFF; transform: {{ m.anda }}; transition: transform 320ms cubic-bezier(.22,1,.36,1)"></span></span></button>
+</sc-if>
+<sc-if value="{{ m.fixo }}" hint-placeholder-val="{{ false }}"><span style="flex: none; padding: 6px 12px; border-radius: 999px; background: #F7F7F5; color: #57534B; font-size: 14px; font-weight: 600">Sempre ligado</span></sc-if>
+<sc-if value="{{ m.breve }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ m.querer }}" aria-pressed="{{ m.quis }}" style="flex: none; min-height: 44px; padding: 0 14px; border: 1px solid {{ m.quisBd }}; border-radius: 12px; background: {{ m.quisBg }}; color: {{ m.quisFg }}; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">{{ m.quisTxt }}</button></sc-if>
+</li>
+</sc-for>
+</ul>
+</section>
+</div>
+</main>
+
+<sc-if value="{{ gav }}" hint-placeholder-val="{{ false }}">
+<div style="position: fixed; inset: 0; z-index: 20; display: flex; justify-content: flex-end; opacity: {{ saiOp }}; transition: opacity 140ms">
+<button type="button" aria-label="Fechar" tabindex="-1" onClick="{{ fechar }}" style="position: absolute; inset: 0; width: 100%; border: 0; background: rgba(27,23,18,.36); animation: fundo 180ms; cursor: default"></button>
+<div role="dialog" aria-modal="true" aria-labelledby="t-det" style="position: relative; width: 100%; max-width: 460px; margin: 12px; box-sizing: border-box; padding: 28px; border-radius: 20px; background: #FFFFFF; box-shadow: 0 24px 64px -16px rgba(27,23,18,.32); animation: gaveta 320ms cubic-bezier(.22,1,.36,1); display: flex; flex-direction: column; gap: 22px; overflow-y: auto">
+<div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 12px"><h2 id="t-det" style="margin: 0; font-size: 26px; line-height: 1.2; font-weight: 600; letter-spacing: -0.035em">{{ d.nome }}</h2><button id="fecha-det" type="button" aria-label="Fechar" onClick="{{ fechar }}" style="flex: none; width: 44px; height: 44px; margin: -6px -10px 0 0; border: 0; border-radius: 12px; background: transparent; color: #57534B; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<p style="margin: -8px 0 0; font-size: 16px; color: #57534B; text-wrap: pretty">{{ d.desc }}</p>
+<dl style="margin: 0; display: flex; flex-direction: column">
+<sc-for list="{{ d.fatos }}" as="f" hint-placeholder-count="5"><div style="display: flex; gap: 16px; padding: 13px 0; border-top: 1px solid #ECEBE7"><dt style="flex: 0 0 132px; color: #6B665D">{{ f.k }}</dt><dd style="margin: 0; flex: 1; min-width: 0; overflow-wrap: anywhere">{{ f.v }}</dd></div></sc-for>
+</dl>
+<div style="display: flex; flex-direction: column; gap: 10px"><h3 style="margin: 0; font-size: 16px; font-weight: 600">O que mudou</h3>
+<sc-for list="{{ d.hist }}" as="h" hint-placeholder-count="2"><p style="margin: 0; font-size: 14px; color: #57534B"><span style="color: #1B1712; font-weight: 600">{{ h.q }}</span> {{ h.t }}</p></sc-for></div>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ modal }}" hint-placeholder-val="{{ false }}">
+<div style="position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; padding: 16px; opacity: {{ saiOp }}; transition: opacity 140ms">
+<button type="button" aria-label="Fechar" tabindex="-1" onClick="{{ fechar }}" style="position: absolute; inset: 0; width: 100%; border: 0; background: rgba(27,23,18,.36); animation: fundo 180ms; cursor: default"></button>
+<div role="dialog" aria-modal="true" aria-labelledby="t-mod" style="position: relative; width: 100%; max-width: 460px; box-sizing: border-box; padding: 28px; border-radius: 20px; background: #FFFFFF; box-shadow: 0 24px 64px -16px rgba(27,23,18,.32); animation: caixa 280ms cubic-bezier(.22,1,.36,1); display: flex; flex-direction: column; gap: 14px">
+<h2 id="t-mod" style="margin: 0; font-size: 24px; line-height: 1.2; font-weight: 600; letter-spacing: -0.03em">{{ mo.titulo }}</h2>
+<p style="margin: 0; font-size: 16px; color: #57534B; text-wrap: pretty">{{ mo.texto }}</p>
+<div style="display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 10px"><button id="seguro" type="button" onClick="{{ fechar }}" style="min-height: 48px; padding: 0 18px; border: 1px solid #D9D7D1; border-radius: 12px; background: #FFFFFF; color: #1B1712; font: inherit; font-weight: 600; cursor: pointer">Agora não</button><button type="button" onClick="{{ mo.sim }}" style="min-height: 48px; padding: 0 18px; border: 0; border-radius: 12px; background: #1B1712; color: #FFFFFF; font: inherit; font-weight: 600; cursor: pointer">{{ mo.acao }}</button></div>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ aviso }}" hint-placeholder-val="{{ false }}">
+<div role="status" style="position: fixed; left: 50%; top: 20px; z-index: 40; transform: translate(-50%, 0); display: flex; align-items: center; gap: 14px; max-width: calc(100vw - 32px); box-sizing: border-box; padding: 6px 8px 6px 20px; border-radius: 999px; background: #1B1712; color: #FFFFFF; font-weight: 500; animation: gota 360ms cubic-bezier(.22,1,.36,1)"><span style="padding: 9px 0">{{ aviso }}</span><button type="button" onClick="{{ desfazer }}" style="min-height: 44px; padding: 0 14px; border: 0; border-radius: 999px; background: rgba(255,255,255,.14); color: #FFFFFF; font: inherit; font-weight: 600; cursor: pointer">Desfazer</button></div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":960}}'>
+const GRUPOS = [['base', 'Essenciais'], ['agenda', 'Agenda e recepção'], ['atende', 'Atendimento'], ['paciente', 'Paciente'], ['relacao', 'Relacionamento'], ['dinheiro', 'Financeiro'], ['equipe', 'Equipe e operação'], ['seguro', 'Segurança e dados'], ['espec', 'Especialidades']];
+// estado: 1 ligado, 0 desligado, 't' em teste, 'b' em breve, 'f' fixo
+const MODULOS = [
+  ['base', 'agenda', 'Agenda', 'Dia, semana, profissionais, salas e lista de espera.', 'f'],
+  ['base', 'prontuario', 'Prontuário e evolução', 'O histórico do paciente e o atendimento de hoje.', 'f'],
+  ['base', 'documentos', 'Receitas e documentos', 'Receita, exame, atestado e termo com a marca da clínica.', 'f'],
+  ['base', 'permissoes', 'Permissões e auditoria', 'Quem pode o quê e quem fez o quê.', 'f'],
+  ['base', 'repasses', 'Repasses', 'O que cada profissional tem a receber, linha a linha.', 1],
+  ['base', 'whatsapp', 'WhatsApp da clínica', 'Confirmações e avisos saem do número da clínica.', 1],
+  ['base', 'recados', 'Equipe e recados', 'Conversas, tarefas e passagem do dia.', 1],
+  ['base', 'estoque', 'Estoque', 'Entrada, saída, lote e validade.', 1],
+
+  ['agenda', 'previsao_falta', 'Risco de falta', 'Mostra quem costuma faltar para a recepção ligar antes.', 't', 'whatsapp'],
+  ['agenda', 'atraso_ao_vivo', 'Atraso ao vivo', 'O médico atrasou, o próximo paciente recebe o novo horário.', 1, 'whatsapp'],
+  ['agenda', 'duracao_real', 'Duração real', 'Aprende quanto cada consulta demora e sugere ajustar a grade.', 'b'],
+  ['agenda', 'encaixe_certo', 'Encaixe certo', 'Diz onde cabe mais um sem atrasar os outros.', 'b'],
+  ['agenda', 'sinal_reserva', 'Sinal na reserva', 'O horário só fica garantido depois do Pix.', 0, 'pix'],
+  ['agenda', 'agendamento_online', 'Agendamento pelo link', 'O paciente escolhe entre os horários que a clínica abrir.', 0],
+  ['agenda', 'painel_chamada', 'Painel de chamada', 'A TV da recepção chama pelo primeiro nome ou por senha.', 'b'],
+  ['agenda', 'hora_do_lembrete', 'Lembrete na hora boa', 'Envia no horário em que cada pessoa costuma responder.', 'b', 'whatsapp'],
+
+  ['atende', 'resumo_antes', 'Resumo antes da consulta', 'O que mudou desde a última vez, em poucas linhas.', 't'],
+  ['atende', 'alergia_interacao', 'Alergia e interação na receita', 'Avisa antes de assinar, nunca decide sozinho.', 1],
+  ['atende', 'modelos_especialidade', 'Modelos por especialidade', 'Cada área com sua ficha, sem campos que ninguém usa.', 1],
+  ['atende', 'campos_proprios', 'Campos da sua clínica', 'Crie perguntas novas no prontuário sem pedir a ninguém.', 0],
+  ['atende', 'foto_comparada', 'Foto antes e depois', 'Mesma posição, mesma luz, com o termo de imagem assinado.', 'b', 'consentimentos'],
+  ['atende', 'exames_no_tempo', 'Exames no tempo', 'Cada resultado vira uma linha que mostra a direção.', 'b'],
+  ['atende', 'atalhos', 'Atalhos de escrita', 'Digite /retorno e o texto da clínica entra pronto.', 0],
+  ['atende', 'parecer', 'Parecer de colega', 'Peça opinião a outro profissional dentro do prontuário.', 'b'],
+
+  ['paciente', 'plano_cuidado', 'Plano de cuidado', 'O que fazer em casa, passo a passo, no celular.', 'b'],
+  ['paciente', 'lembrete_remedio', 'Lembrete de remédio', 'Horários tirados da receita, se o paciente quiser.', 'b', 'whatsapp'],
+  ['paciente', 'envio_exames', 'Envio de exames', 'O paciente fotografa e o exame chega ao prontuário certo.', 0],
+  ['paciente', 'familia', 'Família', 'Uma pessoa cuida dos horários dos filhos ou dos pais.', 0],
+  ['paciente', 'resumo_simples', 'Consulta em palavras simples', 'Um resumo fácil de entender, revisado pelo médico.', 'b'],
+  ['paciente', 'como_foi', 'Como foi a consulta', 'Uma pergunta depois. Nota baixa avisa a gerente.', 1, 'whatsapp'],
+  ['paciente', 'preferencias', 'Do jeito de cada um', 'Nome social, melhor horário, cadeira de rodas, intérprete.', 1],
+  ['paciente', 'acessivel', 'Letra grande e áudio', 'Mensagens e documentos que todo mundo consegue usar.', 'b'],
+
+  ['relacao', 'quem_sumiu', 'Quem sumiu', 'Pacientes que pararam no meio, com o motivo provável.', 't'],
+  ['relacao', 'retorno_no_prazo', 'Retorno no prazo', 'O médico pediu 30 dias. A recepção vê quem não marcou.', 1],
+  ['relacao', 'caixa_unica', 'Caixa de entrada única', 'Todas as mensagens num lugar, com um responsável.', 0, 'whatsapp'],
+  ['relacao', 'respostas_prontas', 'Respostas prontas', 'Preço, endereço e preparo sem digitar de novo.', 1],
+  ['relacao', 'novos_contatos', 'Novos contatos', 'Quem perguntou, quem marcou e quem ficou sem resposta.', 'b'],
+  ['relacao', 'indicacao', 'Quem indicou', 'Saiba de onde cada paciente veio e agradeça.', 0],
+  ['relacao', 'campanhas', 'Campanhas com permissão', 'Só recebe quem autorizou, e sair leva um toque.', 0, 'consentimentos'],
+  ['relacao', 'convite_avaliacao', 'Convite para avaliar', 'O pedido certo, sem insistir e sem escolher a nota.', 'b', 'whatsapp'],
+
+  ['dinheiro', 'pix', 'Pix e link de pagamento', 'Pagou, a conta fecha sozinha e o recibo sai.', 1],
+  ['dinheiro', 'caixa_conferido', 'Caixa conferido', 'A recepção conta primeiro, o sistema mostra a diferença depois.', 1],
+  ['dinheiro', 'margem', 'Margem por procedimento', 'Preço, material, repasse e tempo de sala numa conta só.', 'b'],
+  ['dinheiro', 'recurso_glosa', 'Recurso de glosa', 'Motivo, prazo e carta de recurso já montada.', 0],
+  ['dinheiro', 'previsao_caixa', 'Previsão de caixa', 'As próximas semanas a partir da agenda e das contas.', 'b'],
+  ['dinheiro', 'planos', 'Planos mensais', 'Assinatura do paciente com o que já foi usado.', 0, 'pix'],
+  ['dinheiro', 'aprovar_contas', 'Contas com aprovação', 'Acima de um valor, a direção aprova pelo celular.', 0],
+  ['dinheiro', 'pasta_contador', 'Pasta do contador', 'Todo mês, tudo pronto num link só.', 'b'],
+
+  ['equipe', 'escala', 'Escala e folgas', 'Troca de plantão pedida, aceita e refletida na agenda.', 0],
+  ['equipe', 'abrir_fechar', 'Abrir e fechar a clínica', 'A lista da manhã e a da noite, com quem fez.', 1],
+  ['equipe', 'equipamentos', 'Equipamentos', 'Manutenção vencendo bloqueia o uso na agenda.', 'b'],
+  ['equipe', 'treinamento', 'Treinamento no lugar certo', 'A explicação aparece na tela em que a dúvida nasce.', 'b'],
+  ['equipe', 'compras', 'Compras', 'O estoque pede, três cotações, uma aprovação.', 'b', 'estoque'],
+  ['equipe', 'metas', 'Metas às claras', 'Cada pessoa vê a sua, e a equipe vê a de todos.', 0],
+  ['equipe', 'esterilizacao', 'Esterilização rastreada', 'Do pacote ao paciente, com lote e validade.', 'b', 'estoque'],
+  ['equipe', 'consertos', 'Quebrou, avisou', 'Foto do problema, responsável e prazo.', 0],
+
+  ['seguro', 'consentimentos', 'Central de consentimentos', 'O que cada paciente autorizou, desde quando e como sair.', 1],
+  ['seguro', 'acesso_emergencia', 'Acesso de emergência', 'Abre o prontuário na urgência, com motivo e aviso à direção.', 0],
+  ['seguro', 'busca_geral', 'Busca de tudo', 'Ctrl K acha paciente, tela ou ação.', 1],
+  ['seguro', 'tela_discreta', 'Tela discreta', 'Um toque esconde os nomes quando alguém chega no balcão.', 0],
+  ['seguro', 'levar_dados', 'Levar os dados', 'A clínica baixa tudo o que é dela, quando quiser.', 0],
+  ['seguro', 'acesso_estranho', 'Acesso fora do comum', 'Prontuário aberto sem consulta vira pergunta, não acusação.', 't'],
+  ['seguro', 'assinar_lote', 'Assinar em lote', 'Confira a lista e assine tudo de uma vez.', 'b'],
+  ['seguro', 'api', 'Conexão com outros sistemas', 'Chaves próprias, limite por assunto e registro de uso.', 'b'],
+
+  ['espec', 'infusao', 'Infusão', 'Prescrição, sala, checagem e folha impressa.', 0],
+  ['espec', 'telemedicina', 'Telemedicina', 'Consulta por vídeo ligada ao prontuário.', 'b'],
+  ['espec', 'odontograma', 'Odontograma', 'Dente a dente: feito, planejado e orçado.', 'b'],
+  ['espec', 'mapa_aplicacao', 'Mapa de aplicação', 'Estética: ponto, produto, lote e quantidade no desenho.', 'b'],
+  ['espec', 'sessoes_fisio', 'Sessões de fisioterapia', 'Amplitude, força e dor a cada sessão.', 'b'],
+  ['espec', 'nota_sigilosa', 'Anotação sigilosa', 'Psicologia: um espaço que só o autor abre.', 'b'],
+  ['espec', 'crescimento', 'Curva de crescimento', 'Pediatria: peso, altura e perímetro no tempo.', 'b'],
+  ['espec', 'pre_natal', 'Pré-natal', 'Semanas, exames previstos e cartão da gestante.', 'b'],
+  ['espec', 'vacinas', 'Carteira de vacinas', 'Doses, lotes e o que vem depois.', 'b']
+].map(([g, id, nome, desc, estado, dep]) => ({ g, id, nome, desc, estado, dep }));
+const PORID = {};
+MODULOS.forEach((m) => { PORID[m.id] = m; });
+const CARGOS = ['Recepção', 'Profissional', 'Enfermagem', 'Financeiro', 'Gerência'];
+
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    const on = {}, quem = {};
+    MODULOS.forEach((m) => { on[m.id] = m.estado === 1 || m.estado === 't' || m.estado === 'f'; quem[m.id] = m.estado === 't' ? 'teste' : 'todos'; });
+    quem.caixa_conferido = 'cargo'; quem.abrir_fechar = 'cargo';
+    this.state = { on, quem, cargos: { caixa_conferido: ['Recepção', 'Financeiro'], abrir_fechar: ['Recepção', 'Enfermagem'] }, quis: {}, grupo: 'agenda', filtro: 'tudo', busca: '', pop: null, gav: null, modal: null, aviso: '', antes: null, saindo: false, hist: {} };
+  }
+  componentWillUnmount() { clearTimeout(this.t1); clearTimeout(this.t2); clearTimeout(this.t3); }
+  foco(id) { clearTimeout(this.t3); this.t3 = setTimeout(() => { const e = document.getElementById(id); if (e) e.focus(); }, 60); }
+  fechar() {
+    if (this.state.saindo) return;
+    this.setState({ saindo: true });
+    clearTimeout(this.t1);
+    this.t1 = setTimeout(() => this.setState({ pop: null, gav: null, modal: null, saindo: false }), 140);
+  }
+  abre(o, foco) { clearTimeout(this.t1); this.setState({ pop: null, gav: null, modal: null, saindo: false, ...o }); if (foco) this.foco(foco); }
+  usadoPor(id) { return MODULOS.filter((m) => m.dep === id && this.state.on[m.id]); }
+  muda(ids, valor, texto) {
+    const s = this.state, on = { ...s.on }, hist = { ...s.hist };
+    ids.forEach((i) => { on[i] = valor; hist[i] = [{ q: 'Sofia Lins', t: `${valor ? 'ligou' : 'desligou'} hoje, 10:20` }].concat(hist[i] || []); });
+    clearTimeout(this.t1); clearTimeout(this.t2);
+    this.setState({ on, hist, aviso: texto, antes: { on: s.on, hist: s.hist }, modal: null, pop: null, saindo: false });
+    this.t2 = setTimeout(() => this.setState({ aviso: '' }), 5000);
+  }
+  virar(m) {
+    const s = this.state;
+    if (!s.on[m.id]) {
+      if (m.dep && !s.on[m.dep]) return this.abre({ modal: { tipo: 'junto', id: m.id } }, 'seguro');
+      return this.muda([m.id], true, m.id === 'infusao' ? 'Infusão ligada. A sala já está no menu.' : `${m.nome}: ligado.`);
+    }
+    if (this.usadoPor(m.id).length || m.id === 'infusao') return this.abre({ modal: { tipo: 'desliga', id: m.id } }, 'seguro');
+    this.muda([m.id], false, `${m.nome}: desligado. Nada foi apagado.`);
+  }
+  renderVals() {
+    const s = this.state, chip = (on) => on ? { on: 'true', bg: '#E7F1F3', bd: '#0F6478', fg: '#0F6478' } : { on: 'false', bg: '#FFFFFF', bd: '#D9D7D1', fg: '#1B1712' };
+    const limpo = (t) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const teste = (m) => s.on[m.id] && s.quem[m.id] === 'teste';
+    const passa = { tudo: () => true, ligados: (m) => s.on[m.id], teste, desligados: (m) => !s.on[m.id] && m.estado !== 'b', breve: (m) => m.estado === 'b' }[s.filtro];
+    const q = limpo(s.busca.trim());
+    const lista = MODULOS.filter((m) => (q ? limpo(m.nome + ' ' + m.desc).includes(q) : s.filtro !== 'tudo' || m.g === s.grupo) && passa(m));
+    const quemTxt = (m) => ({ todos: 'Todos', teste: 'Em teste, 2 pessoas', cargo: (() => { const c = s.cargos[m.id] || []; return c.length ? (c.length === 1 ? c[0] : `${c.length} cargos`) : 'Escolha um cargo'; })() }[s.quem[m.id]]);
+    const ligados = MODULOS.filter((m) => s.on[m.id]).length, emTeste = MODULOS.filter(teste).length;
+    const linha = (m, i) => {
+      const on = s.on[m.id], breve = m.estado === 'b', fixo = m.estado === 'f', aberto = s.pop === m.id, sobe = i >= 4 && lista.length > 5, quis = !!s.quis[m.id];
+      const usar = (k) => () => this.setState({ quem: { ...s.quem, [m.id]: k }, cargos: k === 'cargo' && !s.cargos[m.id] ? { ...s.cargos, [m.id]: ['Recepção'] } : s.cargos });
+      return {
+        nome: m.nome, desc: m.desc, on: on ? 'true' : 'false', z: aberto ? 5 : 'auto', breve, fixo, troca: !breve && !fixo, temQuem: on && !fixo,
+        enche: on ? 'translateX(0)' : 'translateX(-101%)', anda: on ? 'translateX(22px)' : 'translateX(0)',
+        detalhe: () => this.abre({ gav: m.id }, 'fecha-det'), virar: () => this.virar(m),
+        quem: quemTxt(m), quemAria: `Quem usa ${m.nome}: ${quemTxt(m)}`, quemAberto: aberto, quemBd: aberto ? '#1B1712' : '#ECEBE7', quemFg: teste(m) ? '#A85800' : '#57534B',
+        popTop: sobe ? 'auto' : 'calc(100% + 6px)', popBot: sobe ? 'calc(100% + 6px)' : 'auto', popOrig: sobe ? 'bottom right' : 'top right',
+        abrirQuem: () => aberto ? this.fechar() : this.abre({ pop: m.id }),
+        opcoes: [['todos', 'Todos', 'quem tem permissão'], ['cargo', 'Por cargo', 'você escolhe'], ['teste', 'Em teste', 'Sofia e Bia']].map(([k, nome, apoio]) => ({ nome, apoio, ...chip(s.quem[m.id] === k), usar: usar(k) })),
+        porCargo: s.quem[m.id] === 'cargo',
+        cargos: CARGOS.map((c) => { const tem = (s.cargos[m.id] || []).includes(c); return { nome: c, ...chip(tem), usar: () => this.setState({ cargos: { ...s.cargos, [m.id]: tem ? s.cargos[m.id].filter((x) => x !== c) : (s.cargos[m.id] || []).concat(c) } }) }; }),
+        quis: quis ? 'true' : 'false', quisTxt: quis ? 'Avisaremos você' : 'Em breve, me avise', quisBd: quis ? '#E8F3EC' : '#ECEBE7', quisBg: quis ? '#E8F3EC' : '#FFFFFF', quisFg: quis ? '#1F7A4D' : '#57534B',
+        querer: () => this.setState({ quis: { ...s.quis, [m.id]: !quis } })
+      };
+    };
+    const dm = s.gav ? PORID[s.gav] : null;
+    let d = { nome: '', desc: '', fatos: [], hist: [] };
+    if (dm) {
+      const usa = this.usadoPor(dm.id).map((m) => m.nome).join(', ');
+      d = { nome: dm.nome, desc: dm.desc, fatos: [
+        { k: 'Situação', v: dm.estado === 'f' ? 'Sempre ligado, o sistema precisa dele' : dm.estado === 'b' ? 'Em breve' : s.on[dm.id] ? 'Ligado' : 'Desligado' },
+        { k: 'Quem usa', v: s.on[dm.id] ? (s.quem[dm.id] === 'cargo' ? (s.cargos[dm.id] || []).join(', ') || 'Nenhum cargo escolhido' : s.quem[dm.id] === 'teste' ? 'Sofia Lins e Bia Moura' : 'Todos que têm permissão') : 'Ninguém por enquanto' },
+        { k: 'Precisa de', v: dm.dep ? PORID[dm.dep].nome : 'Nada, funciona sozinho' },
+        ...(usa ? [{ k: 'Usado por', v: usa }] : []),
+        { k: 'Ao desligar', v: dm.estado === 'f' ? 'Não pode ser desligado' : 'Some das telas. Os dados ficam guardados e voltam ao religar.' },
+        { k: 'Chave', v: `${dm.g}.${dm.id}` }
+      ], hist: (s.hist[dm.id] || []).concat([{ q: 'Silvea', t: s.on[dm.id] || dm.estado === 1 || dm.estado === 't' ? 'veio ligado na criação da clínica' : 'veio desligado na criação da clínica' }]) };
+    }
+    let mo = { titulo: '', texto: '', acao: '', sim: () => {} };
+    if (s.modal) {
+      const m = PORID[s.modal.id], dep = m.dep ? PORID[m.dep] : null, usa = this.usadoPor(m.id);
+      mo = s.modal.tipo === 'junto'
+        ? { titulo: `${m.nome} precisa de mais um`, texto: `Para funcionar, ele usa "${dep.nome}", que está desligado. Posso ligar os dois.`, acao: 'Ligar os dois', sim: () => this.muda([dep.id, m.id], true, `${m.nome} e ${dep.nome}: ligados.`) }
+        : { titulo: `Desligar ${m.nome}?`, texto: usa.length ? `Isto também desliga: ${usa.map((x) => x.nome).join(', ')}. Nada é apagado, tudo volta ao religar.` : 'A sala sai do menu e ninguém cria folha nova. As folhas antigas continuam no prontuário.', acao: usa.length ? `Desligar os ${usa.length + 1}` : 'Desligar', sim: () => this.muda([m.id].concat(usa.map((x) => x.id)), false, `${m.nome}: desligado. Nada foi apagado.`) };
+    }
+    return {
+      infusao: !!s.on.infusao, resumo: `${ligados} ligados, ${emTeste} em teste. Desligar esconde, nunca apaga.`,
+      busca: s.busca, mudaBusca: (e) => this.setState({ busca: e.target.value, pop: null }),
+      grupos: GRUPOS.map(([k, nome]) => { const t = MODULOS.filter((m) => m.g === k), n = t.filter((m) => s.on[m.id]).length, on = !q && s.filtro === 'tudo' && s.grupo === k; return { nome, conta: n ? `${n} de ${t.length} ligados` : `${t.length} disponíveis`, nivel: `${n / t.length * 100}%`, on: on ? 'true' : 'false', bg: on ? '#E7F1F3' : 'transparent', fg: on ? '#0F6478' : '#1B1712', wt: on ? 600 : 500, abrir: () => this.setState({ grupo: k, busca: '', filtro: 'tudo', pop: null }) }; }),
+      titulo: q || s.filtro !== 'tudo' ? (lista.length === 1 ? '1 módulo' : `${lista.length} módulos`) : GRUPOS.find((g) => g[0] === s.grupo)[1],
+      filtros: [['tudo', 'Tudo'], ['ligados', 'Ligados'], ['teste', 'Em teste'], ['desligados', 'Desligados'], ['breve', 'Em breve']].map(([k, nome]) => ({ nome, on: s.filtro === k ? 'true' : 'false', bg: s.filtro === k ? '#FFFFFF' : 'transparent', bd: s.filtro === k ? '#D9D7D1' : 'transparent', fg: s.filtro === k ? '#1B1712' : '#57534B', usar: () => this.setState({ filtro: k, pop: null }) })),
+      vazio: !lista.length, lista: lista.map(linha),
+      gav: !!dm, d, modal: !!s.modal, mo, aviso: s.aviso,
+      saiOp: s.saindo ? 0 : 1, saiTr: s.saindo ? 'translateY(6px)' : 'none',
+      fechar: () => this.fechar(), tecla: (e) => { if (e.key === 'Escape' && (s.pop || s.gav || s.modal)) this.fechar(); },
+      desfazer: () => { clearTimeout(this.t2); if (s.antes) this.setState({ on: s.antes.on, hist: s.antes.hist, antes: null, aviso: '' }); }
+    };
+  }
+}
+</script>
+</body>
+</html>

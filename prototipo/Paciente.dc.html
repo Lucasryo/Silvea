@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Sua consulta na Lumiar</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#0F6478}
+button{-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:2px solid #0F6478;outline-offset:2px}
+@keyframes chega{from{opacity:0;transform:translateY(12px)}}
+@keyframes onda{to{transform:translateX(-390px)}}
+@keyframes sobe{from{transform:translateY(100%)}}
+@keyframes veu{from{opacity:0}}
+@media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
+</style>
+</helmet>
+<main onKeyDown="{{ tecla }}" style="position: relative; width: 100%; max-width: 390px; height: 844px; margin: 0 auto; box-sizing: border-box; overflow: hidden; background: #FFFFFF; font-family: Onest, system-ui, sans-serif; color: {{ tinta }}; transition: color 500ms; font-variant-numeric: tabular-nums">
+<div aria-hidden="true" style="position: absolute; left: 0; right: 0; bottom: 0; height: {{ mare }}; background: {{ agua }}; transition: height 1100ms cubic-bezier(.22,1,.36,1), background-color 700ms">
+<svg width="780" height="26" viewBox="0 0 780 26" style="position: absolute; left: 0; top: -25px; color: {{ agua }}; transition: color 700ms; animation: onda 9s linear infinite"><path fill="currentColor" d="M0 26V14C48 14 65 2 98 2s65 22 97 22S260 2 293 2s49 12 97 12 65-12 98-12 65 22 97 22S650 2 683 2s49 12 97 12v12z"></path></svg>
+</div>
+<div style="position: relative; height: 100%; box-sizing: border-box; padding: 24px 24px 10px; display: flex; flex-direction: column">
+<div style="display: flex; align-items: center; gap: 11px">
+<svg width="38" height="38" viewBox="0 0 40 40" aria-hidden="true" style="flex: none"><circle cx="20" cy="20" r="20" fill="{{ logoA }}"></circle><path d="M9 24a11 11 0 0 1 22 0z" fill="{{ logoB }}"></path><path d="M12 28.5h16M16 32.5h8" stroke="{{ logoB }}" stroke-width="2" stroke-linecap="round"></path></svg>
+<div style="display: flex; flex-direction: column; line-height: 1.2"><span style="font-size: 17px; font-weight: 600; letter-spacing: -0.02em">Lumiar</span><span style="font-size: 12px; color: {{ apoio }}">Clínica integrada</span></div>
+</div>
+
+<sc-if value="{{ caminho }}" hint-placeholder-val="{{ false }}"><div style="flex: 1; display: flex; flex-direction: column; animation: chega 500ms cubic-bezier(.22,1,.36,1)">
+<p style="margin: 72px 0 0; font-size: 17px; color: {{ apoio }}">Oi, Bruno. É hoje,</p>
+<h1 style="margin: 2px 0 0; font-size: 88px; line-height: 1; font-weight: 600; letter-spacing: -0.065em">11:00</h1>
+<p style="margin: 16px 0 0; font-size: 17px; line-height: 1.5; text-wrap: pretty">Consulta com a Dra. Marina Falcão, no consultório 1.</p>
+<sc-if value="{{ atraso }}" hint-placeholder-val="{{ false }}"><p role="status" style="margin: 20px 0 0; padding: 14px 16px; border-radius: 14px; background: #E8F3EC; color: #1F7A4D; font-size: 15px; font-weight: 600; animation: chega 350ms cubic-bezier(.22,1,.36,1)">{{ atraso }}</p></sc-if>
+<div style="margin-top: auto; display: flex; flex-direction: column; gap: 6px"><button type="button" onClick="{{ cheguei }}" style="width: 100%; min-height: 54px; box-sizing: border-box; border-radius: 14px; font: inherit; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; cursor: pointer; display: flex; align-items: center; justify-content: center; text-decoration: none; border: 0; background: #1B1712; color: #FFFFFF">Cheguei</button><button type="button" id="atrasar" onClick="{{ abrirFolha }}" style="width: 100%; min-height: 54px; box-sizing: border-box; border-radius: 14px; font: inherit; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; cursor: pointer; display: flex; align-items: center; justify-content: center; text-decoration: none; border: 0; background: transparent; color: #1B1712; font-size: 16px">Vou me atrasar</button></div>
+</div></sc-if>
+
+<sc-if value="{{ espera }}" hint-placeholder-val="{{ true }}"><div style="flex: 1; display: flex; flex-direction: column; animation: chega 500ms cubic-bezier(.22,1,.36,1)">
+<p style="margin: 72px 0 0; font-size: 17px; color: {{ apoio }}">Que bom que você chegou, Bruno.</p>
+<h1 style="margin: 10px 0 0; font-size: 46px; line-height: 1.04; font-weight: 600; letter-spacing: -0.05em; text-wrap: balance">Você é o próximo.</h1>
+<p style="margin: 16px 0 0; font-size: 17px; line-height: 1.5; text-wrap: pretty">A Dra. Marina está no horário. Chamamos você às 11:00, daqui a 40 minutos.</p>
+<div style="margin-top: 150px; display: flex; flex-direction: column"><p style="margin: 0 0 10px; font-size: 15px; font-weight: 600">Enquanto isso</p>
+<a href="PreConsulta.dc.html" style="display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 60px; border-top: 1px solid #BBD8DE; color: #1B1712; text-decoration: none"><span style="display: flex; flex-direction: column; line-height: 1.35"><span style="font-size: 16px; font-weight: 600">Adiantar a conversa</span><span style="font-size: 14px; color: #57534B">Conte o que está sentindo, em 2 minutos</span></span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0F6478" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M9 5l7 7-7 7"></path></svg></a>
+<div style="border-top: 1px solid #BBD8DE; min-height: 60px; display: flex; align-items: center" aria-live="polite"><sc-if value="{{ semAjuda }}" hint-placeholder-val="{{ true }}"><button type="button" onClick="{{ pedirAjuda }}" style="width: 100%; min-height: 60px; padding: 0; border: 0; background: transparent; color: #1B1712; font: inherit; text-align: left; cursor: pointer; display: flex; flex-direction: column; justify-content: center; line-height: 1.35"><span style="font-size: 16px; font-weight: 600">Preciso de ajuda</span><span style="font-size: 14px; color: #57534B">A recepção vem até você</span></button></sc-if><sc-if value="{{ ajuda }}" hint-placeholder-val="{{ false }}"><div style="flex: 1; display: flex; justify-content: space-between; align-items: center; gap: 12px; animation: chega 350ms cubic-bezier(.22,1,.36,1)"><span style="font-size: 16px; font-weight: 600; color: #1F7A4D">A Bia está indo até você</span><button type="button" onClick="{{ cancelarAjuda }}" style="min-height: 44px; padding: 0; border: 0; background: transparent; color: #1B1712; font: inherit; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer">Cancelar</button></div></sc-if></div></div>
+</div></sc-if>
+
+<sc-if value="{{ vez }}" hint-placeholder-val="{{ false }}"><div role="status" style="flex: 1; display: flex; flex-direction: column; animation: chega 900ms cubic-bezier(.22,1,.36,1)">
+<p style="margin: 180px 0 0; font-size: 19px">Bruno,</p>
+<h1 style="margin: 4px 0 0; font-size: 72px; line-height: .96; font-weight: 600; letter-spacing: -0.06em">é a sua vez.</h1>
+<p style="margin: 24px 0 0; font-size: 19px; line-height: 1.45">A Dra. Marina espera você no consultório 1.</p>
+<div style="margin-top: auto"><button type="button" onClick="{{ indo }}" style="width: 100%; min-height: 54px; box-sizing: border-box; border-radius: 14px; font: inherit; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; cursor: pointer; display: flex; align-items: center; justify-content: center; text-decoration: none; border: 0; background: #FFFFFF; color: #0F6478">{{ indoTxt }}</button></div>
+</div></sc-if>
+
+<sc-if value="{{ depois }}" hint-placeholder-val="{{ false }}"><div style="flex: 1; min-height: 0; display: flex; flex-direction: column; animation: chega 500ms cubic-bezier(.22,1,.36,1)">
+<h1 style="margin: 34px 0 0; font-size: 34px; line-height: 1.08; font-weight: 600; letter-spacing: -0.045em; text-wrap: balance">Para você não precisar lembrar de tudo.</h1>
+<h2 style="margin: 24px 0 4px; font-size: 15px; font-weight: 600">O que vocês combinaram</h2>
+<sc-for list="{{ combinados }}" as="c" hint-placeholder-count="3"><button type="button" role="checkbox" aria-checked="{{ c.on }}" onClick="{{ c.tocar }}" style="display: flex; align-items: center; gap: 14px; width: 100%; min-height: 52px; padding: 0; border: 0; border-top: 1px solid #ECEBE7; background: transparent; color: #1B1712; font: inherit; font-size: 16px; text-align: left; cursor: pointer"><span aria-hidden="true" style="flex: none; width: 24px; height: 24px; box-sizing: border-box; border-radius: 99px; border: 2px solid {{ c.bd }}; background: {{ c.bg }}; display: flex; align-items: center; justify-content: center; transition: background-color 200ms"><svg width="13" height="11" viewBox="0 0 52 44" fill="none" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 24C10 27 14 32 18 38C25 24 35 12 47 5"></path></svg></span><span>{{ c.t }}</span></button></sc-for>
+<h2 style="margin: 22px 0 4px; font-size: 15px; font-weight: 600">Seus papéis, já assinados</h2>
+<a href="Documentos.dc.html" style="display: flex; justify-content: space-between; align-items: center; min-height: 50px; border-top: 1px solid #ECEBE7; font-size: 16px; font-weight: 600; text-decoration: none"><span>Receita</span><span style="font-size: 14px">Abrir</span></a>
+<a href="Documentos.dc.html" style="display: flex; justify-content: space-between; align-items: center; min-height: 50px; border-top: 1px solid #ECEBE7; font-size: 16px; font-weight: 600; text-decoration: none"><span>Pedido de exame</span><span style="font-size: 14px">Abrir</span></a>
+<div aria-live="polite" style="margin-top: auto; background: #FFFFFF; border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; justify-content: space-between; align-items: baseline"><span style="font-size: 15px; color: #57534B">Seu retorno</span><span style="font-size: 17px; font-weight: 600; color: #0F6478">20 de janeiro, 11:00</span></div>
+<sc-if value="{{ semRetorno }}" hint-placeholder-val="{{ true }}"><button type="button" onClick="{{ marcar }}" style="width: 100%; min-height: 54px; box-sizing: border-box; border-radius: 14px; font: inherit; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; cursor: pointer; display: flex; align-items: center; justify-content: center; text-decoration: none; min-height: 50px; border: 0; background: #1B1712; color: #FFFFFF; font-size: 16px">Pode marcar</button></sc-if>
+<sc-if value="{{ marcado }}" hint-placeholder-val="{{ false }}"><p role="status" style="margin: 0; min-height: 50px; display: flex; align-items: center; justify-content: center; border-radius: 14px; background: #E8F3EC; color: #1F7A4D; font-size: 16px; font-weight: 600; animation: chega 350ms cubic-bezier(.22,1,.36,1)">Marcado. Avisamos na véspera.</p></sc-if>
+</div>
+</div></sc-if>
+
+<div style="flex: none; margin-top: 6px; display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: {{ rodape }}">
+<span style="display: flex; align-items: center; gap: 6px"><svg width="14" height="14" viewBox="3 6.4 40 40" aria-hidden="true"><g transform="rotate(42 24 26)"><path fill="#F9B52B" d="M24 2C24 2 41 17.5 41 29.5A17 17 0 0 1 7 29.5C7 17.5 24 2 24 2Z"></path><path d="M24 0C24 11 14.5 14 16 22.5S31 29 31.5 37C31.8 41.5 28 45 25 48" fill="none" stroke="{{ corte }}" stroke-width="4.4"></path></g></svg>feito com silvea</span>
+<button type="button" onClick="{{ avancar }}" style="min-height: 44px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; font-size: 12px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer">{{ demo }}</button>
+</div>
+</div>
+
+<sc-if value="{{ folha }}" hint-placeholder-val="{{ false }}"><div style="position: absolute; inset: 0; z-index: 5; display: flex; align-items: flex-end; color: #1B1712">
+<div aria-hidden="true" onClick="{{ fechar }}" style="position: absolute; inset: 0; background: rgba(27,23,18,.36); animation: veu 180ms"></div>
+<div role="dialog" aria-modal="true" aria-labelledby="t-atr" style="position: relative; width: 100%; box-sizing: border-box; padding: 26px 24px 20px; border-radius: 24px 24px 0 0; background: #FFFFFF; animation: sobe 320ms cubic-bezier(.22,1,.36,1); display: flex; flex-direction: column; gap: 8px">
+<h2 id="t-atr" style="margin: 0 0 8px; font-size: 24px; line-height: 1.2; font-weight: 600; letter-spacing: -0.03em">{{ folhaTit }}</h2>
+<sc-for list="{{ folhaOps }}" as="o" hint-placeholder-count="3"><button type="button" id="{{ o.id }}" onClick="{{ o.usar }}" style="width: 100%; min-height: 54px; box-sizing: border-box; border-radius: 14px; font: inherit; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; cursor: pointer; display: flex; align-items: center; justify-content: center; text-decoration: none; justify-content: flex-start; padding: 0 18px; border: 1px solid #D9D7D1; background: #FFFFFF; color: #1B1712; font-size: 16px">{{ o.t }}</button></sc-for>
+<button type="button" onClick="{{ fechar }}" style="width: 100%; min-height: 54px; box-sizing: border-box; border-radius: 14px; font: inherit; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; cursor: pointer; display: flex; align-items: center; justify-content: center; text-decoration: none; border: 0; background: transparent; color: #57534B; font-size: 16px">Voltar</button>
+</div></div></sc-if>
+</main>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"momento":{"editor":"enum","options":["caminho","espera","vez","depois"],"default":"espera"},"$preview":{"width":390,"height":844}}'>
+const MOMENTOS = ['caminho', 'espera', 'vez', 'depois'];
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { m: MOMENTOS.includes(p && p.momento) ? p.momento : 'espera', folha: '', atraso: '', ajuda: false, indo: false, feito: {}, marcado: false }; }
+  componentWillUnmount() { clearTimeout(this.t); clearTimeout(this.f); }
+  foco(id) { clearTimeout(this.f); this.f = setTimeout(() => { const e = document.getElementById(id); if (e) e.focus(); }, 40); }
+  renderVals() {
+    const s = this.state, m = s.m, vez = m === 'vez', vai = (k) => this.setState({ m: k, folha: '', indo: false });
+    const avisa = (t) => () => { this.setState({ folha: '', atraso: t }); this.foco('atrasar'); };
+    const ops = s.folha === 'dia'
+      ? ['Terça, 22, às 11:00', 'Quarta, 23, às 08:00', 'Quarta, 23, às 11:00'].map((t) => ({ t, usar: avisa(`Remarcado para ${t[0].toLowerCase()}${t.slice(1)}.`) }))
+      : [{ t: 'Uns 10 minutos', usar: avisa('Sem problema, a Bia já sabe. Venha com calma.') }, { t: 'Uns 20 minutos', usar: avisa('A Bia já sabe e vai ajustar a agenda.') }, { t: 'Não consigo ir hoje', usar: () => { this.setState({ folha: 'dia' }); this.foco('op0'); } }];
+    const tarefas = ['Caminhar 20 minutos por dia', 'Fazer o exame antes do retorno', 'Anotar os dias em que doer'];
+    return {
+      caminho: m === 'caminho', espera: m === 'espera', vez, depois: m === 'depois',
+      mare: { caminho: '27%', espera: '46%', vez: '104%', depois: '25%' }[m], agua: vez ? '#0F6478' : '#E7F1F3',
+      tinta: vez ? '#FFFFFF' : '#1B1712', apoio: vez ? '#FFFFFF' : '#57534B', rodape: vez ? '#FFFFFF' : '#57534B', logoA: vez ? '#FFFFFF' : '#0F6478', logoB: vez ? '#0F6478' : '#FFFFFF', corte: vez ? '#0F6478' : '#E7F1F3',
+      cheguei: () => vai('espera'), abrirFolha: () => { this.setState({ folha: 'tempo' }); this.foco('op0'); }, fechar: () => { this.setState({ folha: '' }); this.foco('atrasar'); },
+      tecla: (e) => { if (e.key === 'Escape' && s.folha) { this.setState({ folha: '' }); this.foco('atrasar'); } },
+      folha: !!s.folha, folhaTit: s.folha === 'dia' ? 'Qual fica melhor?' : 'Quanto tempo?', folhaOps: ops.map((o, i) => ({ ...o, id: 'op' + i })), atraso: s.atraso,
+      semAjuda: !s.ajuda, ajuda: s.ajuda, pedirAjuda: () => this.setState({ ajuda: true }), cancelarAjuda: () => this.setState({ ajuda: false }),
+      indoTxt: s.indo ? 'A Dra. Marina já sabe' : 'Estou indo', indo: () => this.setState({ indo: true }),
+      combinados: tarefas.map((t, i) => { const on = !!s.feito[i]; return { t, on: on ? 'true' : 'false', bd: on ? '#0F6478' : '#8A857B', bg: on ? '#0F6478' : '#FFFFFF', tocar: () => this.setState({ feito: { ...s.feito, [i]: !on } }) }; }),
+      semRetorno: !s.marcado, marcado: s.marcado, marcar: () => this.setState({ marcado: true }),
+      avancar: () => vai(MOMENTOS[(MOMENTOS.indexOf(m) + 1) % 4]), demo: { caminho: 'Ver quando chegar', espera: 'Ver quando chamarem', vez: 'Ver depois da consulta', depois: 'Voltar ao começo' }[m]
+    };
+  }
+}
+</script>
+</body>
+</html>

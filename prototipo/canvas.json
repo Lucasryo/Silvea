@@ -1,0 +1,388 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-21T22:15:25Z"
+ },
+ "title": "Sistema para clínicas: marca, design system e telas",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [
+  {
+   "id": "main",
+   "name": "Marca e telas"
+  },
+  {
+   "id": "comp",
+   "name": "Componentes"
+  }
+ ],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 1400,
+   "title": "Marca Silvea"
+  },
+  "DesignSystem.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 1280,
+   "h": 1640,
+   "title": "Design system"
+  },
+  "Painel.dc.html": {
+   "x": 0,
+   "y": 2140,
+   "w": 1440,
+   "h": 960,
+   "title": "Hoje na clínica",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Prontuario.dc.html": {
+   "x": 1520,
+   "y": 2140,
+   "w": 1440,
+   "h": 960,
+   "title": "Prontuário",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Agenda.dc.html": {
+   "x": 3040,
+   "y": 2140,
+   "w": 1440,
+   "h": 960,
+   "title": "Agenda",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Atendimento.dc.html": {
+   "x": 4560,
+   "y": 2140,
+   "w": 1440,
+   "h": 960,
+   "title": "Atender o paciente",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Receita.dc.html": {
+   "x": 6080,
+   "y": 2140,
+   "w": 1440,
+   "h": 960,
+   "title": "Receita",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Documentos.dc.html": {
+   "x": 7600,
+   "y": 2140,
+   "w": 1440,
+   "h": 960,
+   "title": "Documentos",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Modulos.dc.html": {
+   "x": 0,
+   "y": 3600,
+   "w": 1440,
+   "h": 960,
+   "title": "Módulos e feature flags",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "WhiteLabel.dc.html": {
+   "x": 1520,
+   "y": 3600,
+   "w": 1440,
+   "h": 960,
+   "title": "Marca da clínica (white label)",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Configuracoes.dc.html": {
+   "x": 3040,
+   "y": 3600,
+   "w": 1440,
+   "h": 960,
+   "title": "Configurações",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Regras.dc.html": {
+   "x": 4560,
+   "y": 3600,
+   "w": 1440,
+   "h": 960,
+   "title": "Regras da clínica",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Permissoes.dc.html": {
+   "x": 6080,
+   "y": 3600,
+   "w": 1440,
+   "h": 960,
+   "title": "Quem pode o quê",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Acessos.dc.html": {
+   "x": 7600,
+   "y": 3600,
+   "w": 1440,
+   "h": 960,
+   "title": "Logins e segurança",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Auditoria.dc.html": {
+   "x": 9120,
+   "y": 3600,
+   "w": 1440,
+   "h": 960,
+   "title": "Auditoria",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Paciente.dc.html": {
+   "x": 0,
+   "y": 5060,
+   "w": 390,
+   "h": 844,
+   "title": "No celular do paciente",
+   "is_interactive": true
+  },
+  "PreConsulta.dc.html": {
+   "x": 470,
+   "y": 5060,
+   "w": 390,
+   "h": 844,
+   "title": "Pré-consulta no celular",
+   "is_interactive": true
+  },
+  "Login.dc.html": {
+   "x": 940,
+   "y": 5060,
+   "w": 1440,
+   "h": 960,
+   "title": "Login",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Plataforma.dc.html": {
+   "x": 2460,
+   "y": 5060,
+   "w": 1440,
+   "h": 960,
+   "title": "Painel da Silvea",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "SalaInfusao.dc.html": {
+   "x": 0,
+   "y": 6520,
+   "w": 1440,
+   "h": 960,
+   "title": "Sala de infusão",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Prescricao.dc.html": {
+   "x": 1520,
+   "y": 6520,
+   "w": 1440,
+   "h": 960,
+   "title": "Prescrição de infusão",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Checagem.dc.html": {
+   "x": 3040,
+   "y": 6520,
+   "w": 1024,
+   "h": 1123,
+   "title": "Checagem no tablet",
+   "is_interactive": true
+  },
+  "DocumentoInfusao.dc.html": {
+   "x": 4144,
+   "y": 6520,
+   "w": 794,
+   "h": 1123,
+   "title": "Folha de infusão impressa (A4)",
+   "paper": "a4"
+  },
+  "PacienteInfusao.dc.html": {
+   "x": 5018,
+   "y": 6520,
+   "w": 390,
+   "h": 844,
+   "title": "No celular, durante a infusão",
+   "is_interactive": true
+  },
+  "Estoque.dc.html": {
+   "x": 0,
+   "y": 8140,
+   "w": 1440,
+   "h": 960,
+   "title": "Estoque",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Dono.dc.html": {
+   "x": 1520,
+   "y": 8140,
+   "w": 1440,
+   "h": 960,
+   "title": "Visão da direção",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Repasses.dc.html": {
+   "x": 3040,
+   "y": 8140,
+   "w": 1440,
+   "h": 960,
+   "title": "Repasses",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Orcamentos.dc.html": {
+   "x": 4560,
+   "y": 8140,
+   "w": 1440,
+   "h": 960,
+   "title": "Orçamentos e autorizações",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Interno.dc.html": {
+   "x": 6080,
+   "y": 8140,
+   "w": 1440,
+   "h": 960,
+   "title": "Equipe e recados",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Menu.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 232,
+   "h": 760,
+   "title": "Menu",
+   "page": "comp"
+  },
+  "Bolsa.dc.html": {
+   "x": 312,
+   "y": 0,
+   "w": 60,
+   "h": 100,
+   "title": "Bolsa de infusão",
+   "page": "comp"
+  },
+  "Corpo3D.dc.html": {
+   "x": 3980,
+   "y": 5060,
+   "w": 1440,
+   "h": 960,
+   "title": "Corpo em 3D",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Pessoa.dc.html": {
+   "x": 480,
+   "y": 0,
+   "w": 340,
+   "h": 320,
+   "title": "Cartão da pessoa",
+   "page": "comp"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "DesignSystem.dc.html",
+  "Painel.dc.html",
+  "Prontuario.dc.html",
+  "Agenda.dc.html",
+  "Atendimento.dc.html",
+  "Receita.dc.html",
+  "Documentos.dc.html",
+  "Modulos.dc.html",
+  "WhiteLabel.dc.html",
+  "Configuracoes.dc.html",
+  "Regras.dc.html",
+  "Permissoes.dc.html",
+  "Acessos.dc.html",
+  "Auditoria.dc.html",
+  "Paciente.dc.html",
+  "PreConsulta.dc.html",
+  "Login.dc.html",
+  "Plataforma.dc.html",
+  "SalaInfusao.dc.html",
+  "Prescricao.dc.html",
+  "Checagem.dc.html",
+  "DocumentoInfusao.dc.html",
+  "PacienteInfusao.dc.html",
+  "Estoque.dc.html",
+  "Dono.dc.html",
+  "Repasses.dc.html",
+  "Orcamentos.dc.html",
+  "Interno.dc.html",
+  "Menu.dc.html",
+  "Bolsa.dc.html",
+  "Corpo3D.dc.html",
+  "Pessoa.dc.html"
+ ],
+ "notes": {
+  "t1": {
+   "x": 0,
+   "y": -260,
+   "text": "Marca e design system",
+   "kind": "title1",
+   "maxW": 2640
+  },
+  "t2": {
+   "x": 0,
+   "y": 1880,
+   "text": "O dia na clínica",
+   "kind": "title1",
+   "maxW": 9040
+  },
+  "t3": {
+   "x": 0,
+   "y": 3340,
+   "text": "Configurar e proteger",
+   "kind": "title1",
+   "maxW": 10560
+  },
+  "t4": {
+   "x": 0,
+   "y": 4800,
+   "text": "Paciente, entrada e plataforma",
+   "kind": "title1",
+   "maxW": 3900
+  },
+  "t5": {
+   "x": 0,
+   "y": 6260,
+   "text": "Módulo opcional: infusão",
+   "kind": "title1",
+   "maxW": 5408
+  },
+  "t6": {
+   "x": 0,
+   "y": 7880,
+   "text": "Gestão",
+   "kind": "title1",
+   "maxW": 7520
+  }
+ },
+ "designSystems": []
+}

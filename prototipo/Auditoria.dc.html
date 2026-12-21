@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Auditoria: quem fez isso?</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#0F6478}a:hover{color:#1B1712}
+:focus-visible{outline:2px solid #0F6478;outline-offset:2px}
+input::placeholder{color:#6B665D;opacity:1}
+.tinta{background-color:#1B1712;color:#FFFFFF}.tinta:hover{background-color:#3A352D;color:#FFFFFF}
+.tinta:disabled{background-color:#ECEBE7;color:#6B665D;cursor:default !important}
+.linha{background-color:#FFFFFF;color:#1B1712}.linha:hover{background-color:#F7F7F5;color:#1B1712}
+.nu{background-color:transparent}.nu:hover{background-color:#F7F7F5}
+.fio:hover .expl{border-bottom-color:#1B1712 !important}
+@keyframes popa{from{opacity:0;transform:translateY(6px) scale(.97)}}
+@keyframes veu{from{opacity:0}}
+@keyframes caixa{from{opacity:0;transform:translateY(14px) scale(.98)}}
+@keyframes gaveta{from{opacity:0;transform:translateX(32px)}}
+@keyframes gota{from{opacity:0;transform:translate(-50%,-18px)}}
+@keyframes sai{to{opacity:0;transform:translateY(6px)}}
+@keyframes saiveu{to{opacity:0}}
+@keyframes traco{from{stroke-dashoffset:24}}
+@keyframes desce{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0 0 0 0)}}
+@keyframes novo{from{background-color:#E7F1F3}}
+@media (max-width:760px){.pg{padding:20px 16px !important}}
+@media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 960px; background: #FFFFFF; font-family: Onest, system-ui, sans-serif; font-size: 15px; line-height: 1.45; color: #1B1712; font-variant-numeric: tabular-nums">
+<div style="flex: 0 0 232px; border-right: 1px solid #ECEBE7; box-sizing: border-box"><dc-import name="Menu" ativo="marca" hint-size="232px,960px"></dc-import></div>
+<main class="pg" style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 24px; display: flex; flex-direction: column; gap: 20px">
+
+<header style="display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px 24px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h1 style="margin: 0; font-size: 40px; line-height: 1.1; font-weight: 600; letter-spacing: -0.04em">Quem fez isso?</h1>
+<p style="margin: 0; font-size: 16px; color: #57534B">Tudo que acontece no sistema fica escrito aqui. <span style="color: #1B1712; font-weight: 600"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align: -2px; margin: 0 5px 0 3px"><path d="M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3"></path></svg>Somente leitura:</span> ninguém edita nem apaga, nem a direção.</p>
+</div>
+<button type="button" class="linha" onClick="{{ exportar }}" disabled="{{ semNada }}" style="min-height: 44px; padding: 0 16px; border: 1px solid #D9D7D1; border-radius: 12px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; font-size: 15px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"></path></svg>Exportar</button>
+</header>
+
+<section aria-label="Filtros" style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 14px 0; border-top: 1px solid #ECEBE7; border-bottom: 1px solid #ECEBE7; font-size: 17px">
+<span>Mostrar</span><button type="button" onClick="{{ c.acao.abrir }}" aria-haspopup="dialog" style="min-height: 44px; padding: 0 10px 0 14px; border: 1px solid {{ c.acao.bd }}; border-radius: 12px; background: {{ c.acao.bg }}; color: {{ c.acao.fg }}; font: inherit; font-weight: 600; letter-spacing: -0.01em; cursor: pointer; display: inline-flex; align-items: center; gap: 4px"><span>{{ c.acao.rot }}</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M7 10l5 5 5-5"></path></svg></button>
+<span>de</span><button type="button" onClick="{{ c.quem.abrir }}" aria-haspopup="dialog" style="min-height: 44px; padding: 0 10px 0 14px; border: 1px solid {{ c.quem.bd }}; border-radius: 12px; background: {{ c.quem.bg }}; color: {{ c.quem.fg }}; font: inherit; font-weight: 600; letter-spacing: -0.01em; cursor: pointer; display: inline-flex; align-items: center; gap: 4px"><span>{{ c.quem.rot }}</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M7 10l5 5 5-5"></path></svg></button>
+<span>com</span><button type="button" onClick="{{ c.pac.abrir }}" aria-haspopup="dialog" style="min-height: 44px; padding: 0 10px 0 14px; border: 1px solid {{ c.pac.bd }}; border-radius: 12px; background: {{ c.pac.bg }}; color: {{ c.pac.fg }}; font: inherit; font-weight: 600; letter-spacing: -0.01em; cursor: pointer; display: inline-flex; align-items: center; gap: 4px"><span>{{ c.pac.rot }}</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M7 10l5 5 5-5"></path></svg></button>
+<button type="button" onClick="{{ c.per.abrir }}" aria-haspopup="dialog" style="min-height: 44px; padding: 0 10px 0 14px; border: 1px solid {{ c.per.bd }}; border-radius: 12px; background: {{ c.per.bg }}; color: {{ c.per.fg }}; font: inherit; font-weight: 600; letter-spacing: -0.01em; cursor: pointer; display: inline-flex; align-items: center; gap: 4px"><span>{{ c.per.rot }}</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M7 10l5 5 5-5"></path></svg></button>
+<sc-if value="{{ ativo }}" hint-placeholder-val="{{ false }}"><button type="button" class="nu" onClick="{{ limpar }}" style="min-height: 44px; padding: 0 10px; border: 0; border-radius: 12px; font: inherit; font-size: 14px; font-weight: 600; color: #0F6478; cursor: pointer; display: inline-flex; align-items: center; gap: 6px">Limpar</button></sc-if>
+<div style="flex: 1 1 200px; max-width: 280px; margin-left: auto; position: relative"><span aria-hidden="true" style="position: absolute; left: 13px; top: 12px; color: #6B665D; display: flex"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM16 16l4.5 4.5"></path></svg></span><input type="text" aria-label="Procurar uma palavra" autocomplete="off" value="{{ palavra }}" onChange="{{ setPalavra }}" placeholder="Palavra: guia, Pix" style="width: 100%; height: 48px; box-sizing: border-box; padding: 0 14px; border: 1px solid #D9D7D1; border-radius: 12px; background: #FFFFFF; color: #1B1712; font: inherit; font-size: 16px; height: 44px; padding-left: 42px; font-size: 15px"></div>
+</section>
+
+<div style="display: flex; flex-wrap: wrap; gap: 28px 56px; align-items: flex-start">
+<section aria-label="Trilha" style="flex: 999 1 480px; min-width: 0">
+
+<sc-if value="{{ temFoco }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; margin-bottom: 18px; padding: 16px 20px; border-radius: 16px; background: #F7F7F5"><div style="flex: 1 1 260px; min-width: 0"><h2 style="margin: 0; font-size: 22px; line-height: 1.25; font-weight: 600; letter-spacing: -0.03em">{{ foco.t }}</h2><p style="margin: 3px 0 0; font-size: 14px; color: #57534B; text-wrap: pretty">{{ foco.sub }}</p></div><div style="display: flex; flex-wrap: wrap; gap: 8px"><sc-if value="{{ foco.link }}" hint-placeholder-val="{{ false }}"><a class="linha" href="Prontuario.dc.html" style="min-height: 44px; padding: 0 16px; border: 1px solid #D9D7D1; border-radius: 12px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; text-decoration: none">Abrir prontuário</a></sc-if><button type="button" class="linha" onClick="{{ foco.fechar }}" style="min-height: 44px; padding: 0 16px; border: 1px solid #D9D7D1; border-radius: 12px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap">{{ foco.rotFechar }}</button></div></div>
+</sc-if>
+
+<sc-if value="{{ bateu }}" hint-placeholder-val="{{ false }}">
+<div role="note" style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 18px; padding: 14px 20px; border-radius: 16px; background: #FFF3DC"><div style="flex: 1 1 300px; min-width: 0"><p style="margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -0.01em">{{ contagem }}</p><p style="margin: 2px 0 0; font-size: 14px; color: #57534B; text-wrap: pretty">{{ limiteTxt }}</p></div><sc-if value="{{ podeMenos }}" hint-placeholder-val="{{ true }}"><button type="button" class="linha" onClick="{{ menosDias }}" style="min-height: 44px; padding: 0 16px; border: 1px solid #D9D7D1; border-radius: 12px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; flex: none">Ver só 7 dias</button></sc-if></div>
+</sc-if>
+
+<sc-if value="{{ temLista }}" hint-placeholder-val="{{ true }}">
+<div style="position: relative">
+<div aria-hidden="true" style="position: absolute; left: 60px; top: 6px; bottom: 0; width: 8px; border-radius: 4px 4px 0 0; background: #DCEBEE"></div>
+<sc-for list="{{ grupos }}" as="h" hint-placeholder-count="3">
+<section aria-label="{{ h.hora }}" style="position: relative">
+<sc-if value="{{ h.temDia }}" hint-placeholder-val="{{ false }}"><h2 style="margin: 0; font-size: 20px; line-height: 1.4; font-weight: 600; letter-spacing: -0.02em; background: #FFFFFF; padding: 10px 0 8px">{{ h.diaTxt }}</h2></sc-if>
+<div style="display: flex; align-items: baseline; min-height: 28px"><h3 style="margin: 0; flex: 0 0 60px; font-size: 18px; line-height: 1.4; font-weight: 600; letter-spacing: -0.02em">{{ h.hora }}</h3><span style="margin-left: 32px; font-size: 13px; color: #6B665D">{{ h.n }}</span></div>
+<ul style="margin: 0 0 8px; padding: 0; list-style: none">
+<sc-for list="{{ h.itens }}" as="e" hint-placeholder-count="4">
+<li><button type="button" class="nu" onClick="{{ e.abrir }}" aria-label="{{ e.fala }}" aria-haspopup="dialog" style="position: relative; width: 100%; min-height: 46px; box-sizing: border-box; padding: 5px 8px 5px 0; border: 0; border-radius: 12px; font: inherit; color: inherit; text-align: left; cursor: pointer; display: flex; align-items: center; animation: {{ e.anim }}">
+<span style="flex: 0 0 56px; font-size: 14px; color: #57534B">{{ e.hora }}</span>
+<span aria-hidden="true" style="flex: 0 0 16px; width: 16px; height: 16px; box-sizing: border-box; border: 2px solid {{ e.anel }}; border-radius: 999px; background: {{ e.miolo }}"></span>
+<span style="flex: 1; min-width: 0; margin-left: 20px; padding: 2px 0; border-bottom: 0; font-size: 16px; line-height: 1.4; text-wrap: pretty"><sc-for list="{{ e.partes }}" as="p" hint-placeholder-count="3"><span style="font-weight: {{ p.peso }}; white-space: pre-wrap">{{ p.t }}</span></sc-for><sc-if value="{{ e.temFato }}" hint-placeholder-val="{{ false }}"><span style="margin-left: 8px; font-size: 13px; color: #6B665D; white-space: nowrap">{{ e.fato }}</span></sc-if></span>
+<sc-if value="{{ e.olhar }}" hint-placeholder-val="{{ false }}"><span style="flex: none; margin-left: 10px; font-size: 13px; font-weight: 600; color: #A85800">{{ e.sinal }}</span></sc-if>
+<span style="flex: none; margin-left: 8px; color: #8A857B; display: flex"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M9 6l6 6-6 6"></path></svg></span>
+</button></li>
+</sc-for>
+</ul>
+</section>
+</sc-for>
+</div>
+<sc-if value="{{ temMais }}" hint-placeholder-val="{{ true }}"><button type="button" class="linha" onClick="{{ verMais }}" style="min-height: 44px; padding: 0 16px; border: 1px solid #D9D7D1; border-radius: 12px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; margin: 6px 0 0 92px">{{ rotMais }}</button></sc-if>
+<sc-if value="{{ fim }}" hint-placeholder-val="{{ false }}"><p style="margin: 8px 0 0 92px; font-size: 14px; color: #6B665D">{{ fimTxt }}</p></sc-if>
+<sc-if value="{{ fimLimite }}" hint-placeholder-val="{{ false }}"><p style="margin: 8px 0 0 92px; font-size: 14px; color: #A85800; text-wrap: pretty">A lista para aqui, mas a trilha não. {{ limiteTxt }}</p></sc-if>
+</sc-if>
+
+<sc-if value="{{ vazio }}" hint-placeholder-val="{{ false }}">
+<div style="padding: 72px 0; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px"><svg width="56" height="92" viewBox="0 0 56 92" fill="none" aria-hidden="true"><path d="M24 0v92" stroke="#DCEBEE" stroke-width="8"></path><circle cx="24" cy="46" r="8" fill="#FFFFFF" stroke="#8FB5BE" stroke-width="2" stroke-dasharray="3 4"></circle></svg><h2 style="margin: 8px 0 0; font-size: 22px; font-weight: 600; letter-spacing: -0.03em">{{ vazioT }}</h2><p style="margin: 0; max-width: 420px; color: #57534B; text-wrap: balance">{{ vazioS }}</p><button type="button" class="linha" onClick="{{ limpar }}" style="min-height: 44px; padding: 0 16px; border: 1px solid #D9D7D1; border-radius: 12px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; margin-top: 12px">Voltar para hoje</button></div>
+</sc-if>
+</section>
+
+<aside style="flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 28px">
+<section aria-labelledby="t-olhar">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px"><h2 id="t-olhar" style="margin: 0; font-size: 20px; line-height: 1.4; font-weight: 600; letter-spacing: -0.02em">Merece um olhar</h2><sc-if value="{{ podeSo }}" hint-placeholder-val="{{ true }}"><button type="button" class="nu" onClick="{{ soOlhar }}" style="min-height: 44px; padding: 0 10px; border: 0; border-radius: 12px; font: inherit; font-size: 14px; font-weight: 600; color: #0F6478; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; margin: -6px -10px">{{ rotSo }}</button></sc-if></div>
+<p style="margin: 2px 0 10px; font-size: 14px; color: #57534B; text-wrap: pretty">São lembretes, não acusações. Quase sempre existe uma boa explicação.</p>
+<ul style="margin: 0; padding: 0; list-style: none"><sc-for list="{{ olhar }}" as="o" hint-placeholder-count="4"><li style="border-top: 1px solid #ECEBE7"><button type="button" class="nu" onClick="{{ o.abrir }}" aria-label="{{ o.fala }}" aria-haspopup="dialog" style="width: 100%; padding: 11px 0; border: 0; border-radius: 0; font: inherit; color: inherit; line-height: 1.4; text-align: left; cursor: pointer"><span style="display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 14px"><span style="font-weight: 600; color: #A85800">{{ o.t }}</span><span style="flex: none; color: #6B665D">{{ o.h }}</span></span><span style="display: block; margin-top: 1px"><sc-for list="{{ o.partes }}" as="p" hint-placeholder-count="3"><span style="font-weight: {{ p.peso }}; white-space: pre-wrap">{{ p.t }}</span></sc-for></span></button></li></sc-for></ul>
+<sc-if value="{{ semOlhar }}" hint-placeholder-val="{{ false }}"><p style="margin: 0; padding: 14px 0; border-top: 1px solid #ECEBE7">Nada fora do comum neste recorte.</p></sc-if>
+</section>
+<sc-if value="{{ temGente }}" hint-placeholder-val="{{ true }}">
+<section aria-labelledby="t-gente">
+<h2 id="t-gente" style="margin: 0; font-size: 20px; line-height: 1.4; font-weight: 600; letter-spacing: -0.02em; margin-bottom: 8px">Quem aparece aqui</h2>
+<ul style="margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px"><sc-for list="{{ gente }}" as="q" hint-placeholder-count="6"><li style="border-top: 1px solid #ECEBE7"><button type="button" class="nu" onClick="{{ q.ir }}" aria-label="{{ q.fala }}" style="width: 100%; min-height: 44px; padding: 0; border: 0; border-radius: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 12px"><span>{{ q.nome }}</span><span style="color: #57534B">{{ q.n }}</span></button></li></sc-for></ul>
+</section>
+</sc-if>
+</aside>
+</div>
+</main>
+
+<sc-if value="{{ temG }}" hint-placeholder-val="{{ false }}">
+<div style="position: fixed; inset: 0; z-index: 10; display: flex; justify-content: flex-end">
+<button type="button" aria-label="Fechar gaveta" tabindex="-1" onClick="{{ fechaG }}" style="position: absolute; inset: 0; width: 100%; border: 0; padding: 0; cursor: default; background: rgba(27, 23, 18, 0.36); animation: {{ animVG }}"></button>
+<div role="dialog" aria-modal="true" aria-labelledby="t-gav" onKeyDown="{{ teclaG }}" style="position: relative; width: 100%; max-width: 500px; margin: 12px; box-sizing: border-box; border-radius: 20px; background: #FFFFFF; box-shadow: 0 24px 64px -16px rgba(27, 23, 18, 0.32); display: flex; flex-direction: column; overflow: hidden; animation: {{ animG }}">
+<div style="flex: 1; min-height: 0; overflow-y: auto; padding: 24px 28px 20px; display: flex; flex-direction: column; gap: 22px">
+<div><div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px"><span style="font-size: 14px; color: #57534B">{{ g.cat }}</span><button id="gav-x" type="button" class="nu" aria-label="Fechar" onClick="{{ fechaG }}" style="width: 44px; height: 44px; margin: -8px -12px -8px 0; flex: none; border: 0; border-radius: 12px; color: #57534B; display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<h2 id="t-gav" style="margin: 0; font-size: 26px; line-height: 1.25; font-weight: 500; letter-spacing: -0.03em; text-wrap: pretty"><sc-for list="{{ g.partes }}" as="p" hint-placeholder-count="3"><span style="font-weight: {{ p.peso }}; white-space: pre-wrap">{{ p.t }}</span></sc-for></h2></div>
+
+<div style="border-top: 1px solid #ECEBE7; border-bottom: 1px solid #ECEBE7; padding: 16px 0"><div style="display: flex; gap: 40px"><div><div style="font-size: 14px; color: #57534B">Aconteceu</div><div style="font-size: 34px; line-height: 1.15; font-weight: 600; letter-spacing: -0.04em">{{ g.fato }}</div></div><div style="border-left: 1px solid #ECEBE7; padding-left: 40px"><div style="font-size: 14px; color: #57534B">Foi registrado</div><div style="font-size: 34px; line-height: 1.15; font-weight: 600; letter-spacing: -0.04em; color: #57534B">{{ g.reg }}</div></div></div><p style="margin: 8px 0 0; font-size: 13px; color: #57534B; text-wrap: pretty">{{ g.dif }}</p></div>
+
+<sc-if value="{{ g.temSinal }}" hint-placeholder-val="{{ false }}"><div style="padding: 14px 18px; border-radius: 16px; background: #FFF3DC; display: flex; flex-direction: column; gap: 10px"><sc-for list="{{ g.sinais }}" as="n" hint-placeholder-count="1"><div><div style="font-size: 15px; font-weight: 600; color: #A85800">{{ n.curto }}</div><p style="margin: 1px 0 0; font-size: 14px; color: #57534B; text-wrap: pretty">{{ n.texto }}</p></div></sc-for></div></sc-if>
+
+<sc-if value="{{ g.temCampos }}" hint-placeholder-val="{{ true }}">
+<div role="table" aria-label="Antes e depois" style="font-size: 15px; line-height: 1.4">
+<div role="row" style="display: grid; grid-template-columns: 1.05fr 1fr 1.25fr; gap: 14px; padding-bottom: 8px; border-bottom: 1px solid #D9D7D1; font-size: 13px; color: #6B665D"><span role="columnheader">O que mudou</span><span role="columnheader">Antes</span><span role="columnheader">Depois</span></div>
+<sc-for list="{{ g.campos }}" as="c" hint-placeholder-count="2"><div role="row" style="display: grid; grid-template-columns: 1.05fr 1fr 1.25fr; gap: 14px; padding: 11px 0; border-bottom: 1px solid #ECEBE7"><span role="cell">{{ c.n }}</span><span role="cell" style="color: {{ c.corA }}; text-decoration: {{ c.risco }}; overflow-wrap: anywhere">{{ c.a }}</span><span role="cell" style="font-weight: 600; overflow-wrap: anywhere">{{ c.d }}<sc-if value="{{ c.igual }}" hint-placeholder-val="{{ false }}"><span style="display: block; font-size: 13px; font-weight: 400; color: #6B665D">{{ c.nota }}</span></sc-if></span></div></sc-for>
+</div>
+</sc-if>
+<sc-if value="{{ g.vazioC }}" hint-placeholder-val="{{ false }}"><p style="margin: 0; color: #57534B; text-wrap: pretty">{{ g.semMudanca }}</p></sc-if>
+
+<sc-if value="{{ g.temMotivo }}" hint-placeholder-val="{{ true }}"><div><div style="font-size: 14px; color: #57534B">Motivo escrito na hora</div><p style="margin: 3px 0 0; font-size: 18px; line-height: 1.4; font-weight: 500; letter-spacing: -0.015em; text-wrap: pretty">{{ g.motivo }}</p></div></sc-if>
+<sc-if value="{{ g.temAntes }}" hint-placeholder-val="{{ false }}"><div><div style="font-size: 14px; color: #57534B">Antes disso, no mesmo item</div><sc-for list="{{ g.antes }}" as="a" hint-placeholder-count="1"><p style="margin: 3px 0 0; display: flex; gap: 10px"><strong style="font-weight: 600">{{ a.h }}</strong><span>{{ a.t }}</span></p></sc-for></div></sc-if>
+
+<dl style="margin: 0; font-size: 14px; line-height: 1.45; display: grid; grid-template-columns: auto 1fr; gap: 6px 20px"><dt style="color: #6B665D">Quem</dt><dd style="margin: 0">{{ g.papel }}</dd><dt style="color: #6B665D">Onde</dt><dd style="margin: 0">{{ g.onde }}</dd><dt style="color: #6B665D">Registro</dt><dd style="margin: 0">{{ g.num }}, não se edita nem se apaga</dd></dl>
+</div>
+<div style="flex: none; border-top: 1px solid #ECEBE7; padding: 14px 28px 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px"><sc-if value="{{ g.temPac }}" hint-placeholder-val="{{ true }}"><button type="button" class="linha" onClick="{{ g.irPac }}" style="min-height: 44px; padding: 0 16px; border: 1px solid #D9D7D1; border-radius: 12px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap">{{ g.rotPac }}</button></sc-if><button type="button" class="linha" onClick="{{ g.irQuem }}" style="min-height: 44px; padding: 0 16px; border: 1px solid #D9D7D1; border-radius: 12px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap">{{ g.rotQuem }}</button><div style="margin-left: auto; display: flex"><button type="button" class="nu" aria-label="Registro mais recente" title="Mais recente" disabled="{{ g.semMais }}" onClick="{{ g.mais }}" style="width: 44px; height: 44px; padding: 0; border: 0; border-radius: 12px; color: {{ g.corMais }}; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M7 14l5-5 5 5"></path></svg></button><button type="button" class="nu" aria-label="Registro mais antigo" title="Mais antigo" disabled="{{ g.semMenos }}" onClick="{{ g.menos }}" style="width: 44px; height: 44px; padding: 0; border: 0; border-radius: 12px; color: {{ g.corMenos }}; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M7 10l5 5 5-5"></path></svg></button></div></div>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ temEx }}" hint-placeholder-val="{{ false }}">
+<div style="position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding: 16px; box-sizing: border-box">
+<button type="button" aria-label="Fechar janela" tabindex="-1" onClick="{{ fundoM }}" style="position: absolute; inset: 0; width: 100%; border: 0; padding: 0; cursor: default; background: rgba(27, 23, 18, 0.36); animation: {{ animVM }}"></button>
+<div role="dialog" aria-modal="true" aria-labelledby="t-ex" onKeyDown="{{ teclaM }}" style="position: relative; width: 100%; max-width: 480px; max-height: 100%; box-sizing: border-box; overflow-y: auto; padding: 28px; border-radius: 20px; background: #FFFFFF; box-shadow: 0 24px 64px -16px rgba(27, 23, 18, 0.32); display: flex; flex-direction: column; gap: 18px; animation: {{ animM }}">
+<div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 12px"><h2 id="t-ex" style="margin: 0; font-size: 24px; line-height: 1.2; font-weight: 600; letter-spacing: -0.03em">Exportar {{ ex.n }}?</h2><button type="button" class="nu" aria-label="Fechar" onClick="{{ fechaM }}" style="width: 44px; height: 44px; margin: -8px -12px -8px 0; flex: none; border: 0; border-radius: 12px; color: #57534B; display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<div style="font-size: 15px; color: #57534B"><p style="margin: 0; text-wrap: pretty">{{ ex.recorte }}</p><sc-if value="{{ ex.alem }}" hint-placeholder-val="{{ false }}"><p style="margin: 4px 0 0; color: #1B1712; font-weight: 500">{{ ex.alemTxt }}</p></sc-if></div>
+<div role="group" aria-label="Formato" style="display: flex; gap: 8px"><button type="button" onClick="{{ ex.usaCsv }}" aria-pressed="{{ ex.csv.on }}" style="flex: 1; min-height: 48px; border: 1px solid {{ ex.csv.bd }}; border-radius: 12px; background: {{ ex.csv.bg }}; color: {{ ex.csv.fg }}; font: inherit; font-weight: 600; cursor: pointer">Planilha, CSV</button><button type="button" onClick="{{ ex.usaPdf }}" aria-pressed="{{ ex.pdf.on }}" style="flex: 1; min-height: 48px; border: 1px solid {{ ex.pdf.bd }}; border-radius: 12px; background: {{ ex.pdf.bg }}; color: {{ ex.pdf.fg }}; font: inherit; font-weight: 600; cursor: pointer">Para imprimir, PDF</button></div>
+<div><label for="ex-m" style="display: block; margin-bottom: 6px; font-size: 14px; font-weight: 600">Para que serve este arquivo?</label><input id="ex-m" type="text" autocomplete="off" value="{{ ex.motivo }}" onChange="{{ ex.setMotivo }}" placeholder="Ex.: conferência com a direção" style="width: 100%; height: 48px; box-sizing: border-box; padding: 0 14px; border: 1px solid #D9D7D1; border-radius: 12px; background: #FFFFFF; color: #1B1712; font: inherit; font-size: 16px; height: 52px"></div>
+<div style="display: flex; align-items: flex-end; gap: 12px"><div style="flex: 0 0 148px"><label for="ex-pin" style="display: block; margin-bottom: 6px; font-size: 14px; font-weight: 600">Seu PIN</label><input id="ex-pin" type="password" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="4 dígitos" value="{{ ex.pin }}" onChange="{{ ex.setPin }}" style="width: 100%; height: 48px; box-sizing: border-box; padding: 0 14px; border: 1px solid #D9D7D1; border-radius: 12px; background: #FFFFFF; color: #1B1712; font: inherit; font-size: 16px; height: 52px"></div><button type="button" class="tinta" disabled="{{ ex.travado }}" onClick="{{ ex.ok }}" aria-describedby="n-ex" style="min-height: 44px; padding: 0 18px; border: 0; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; flex: 1; min-height: 52px; font-size: 16px">Exportar</button></div>
+<p id="n-ex" aria-live="polite" style="margin: -8px 0 0; font-size: 13px; color: #57534B">{{ ex.nota }}</p>
+<p style="margin: 0; padding-top: 14px; border-top: 1px solid #ECEBE7; font-size: 14px; color: #57534B; text-wrap: pretty">Exportar também deixa rastro: entra na trilha com seu nome, a hora e este motivo.</p>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ temPop }}" hint-placeholder-val="{{ false }}">
+<div style="position: fixed; inset: 0; z-index: 30">
+<button type="button" aria-label="Fechar opções" tabindex="-1" onClick="{{ pop.fechar }}" style="position: absolute; inset: 0; width: 100%; border: 0; background: transparent; cursor: default"></button>
+<div id="pop" tabindex="-1" role="dialog" aria-label="{{ pop.titulo }}" onKeyDown="{{ pop.tecla }}" style="position: absolute; left: {{ pop.x }}; top: {{ pop.y }}; width: {{ pop.larg }}; max-height: {{ pop.teto }}; box-sizing: border-box; overflow-y: auto; padding: 14px 10px 10px; border: 1px solid #ECEBE7; border-radius: 16px; background: #FFFFFF; box-shadow: 0 16px 40px -12px rgba(27, 23, 18, 0.22); outline: none; transform-origin: {{ pop.origem }}; animation: {{ pop.anim }}">
+<div style="padding: 0 10px 6px; font-size: 14px; color: #57534B">{{ pop.titulo }}</div>
+<sc-if value="{{ pop.temBusca }}" hint-placeholder-val="{{ false }}"><div style="padding: 0 4px 6px"><input id="pop-busca" type="text" aria-label="Procurar paciente" autocomplete="off" value="{{ pop.busca }}" onChange="{{ pop.setBusca }}" placeholder="Procurar pelo nome" style="width: 100%; height: 48px; box-sizing: border-box; padding: 0 14px; border: 1px solid #D9D7D1; border-radius: 12px; background: #FFFFFF; color: #1B1712; font: inherit; font-size: 16px; height: 44px; font-size: 15px"></div></sc-if>
+<sc-for list="{{ pop.ops }}" as="o" hint-placeholder-count="6"><button type="button" class="nu" onClick="{{ o.usar }}" aria-pressed="{{ o.on }}" style="width: 100%; min-height: 44px; padding: 5px 10px; border: 0; border-radius: 12px; font: inherit; line-height: 1.3; color: inherit; text-align: left; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 10px"><span><span style="display: block; font-weight: {{ o.peso }}">{{ o.t }}</span><sc-if value="{{ o.temSub }}" hint-placeholder-val="{{ false }}"><span style="display: block; font-size: 13px; color: #6B665D">{{ o.sub }}</span></sc-if></span><span style="color: {{ o.marca }}; display: flex"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></button></sc-for>
+<sc-if value="{{ pop.nada }}" hint-placeholder-val="{{ false }}"><p style="margin: 0; padding: 8px 10px; font-size: 14px; color: #57534B">Nenhum paciente com esse nome.</p></sc-if>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ temAviso }}" hint-placeholder-val="{{ false }}">
+<div role="status" style="position: fixed; z-index: 40; top: 20px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 32px); box-sizing: border-box; min-height: 52px; padding: 4px 18px; border-radius: 16px; background: #1B1712; color: #FFFFFF; box-shadow: 0 16px 40px -12px rgba(27, 23, 18, 0.5); display: flex; align-items: center; gap: 12px; animation: gota 360ms cubic-bezier(.22,1,.36,1)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M5 12.5l4.5 4.5L19 7.5" stroke-dasharray="24" style="animation: traco 360ms 120ms cubic-bezier(.22,1,.36,1) backwards"></path></svg><span style="padding: 6px 0; font-size: 15px; font-weight: 500">{{ aviso }}</span></div>
+</sc-if>
+</div>
+</x-dc>
+
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":960}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.t = {};
+    this.HOJE = '2026-12-21';
+    this.LIMITE = 300;
+    this.pessoas = {
+      marina: { nome: 'Marina Falcão', papel: 'Médica e direção', onde: 'Computador do consultório 1' }, davi: { nome: 'Davi Arantes', papel: 'Ortopedista', onde: 'Computador do consultório 2' },
+      paula: { nome: 'Paula Reis', papel: 'Enfermeira', onde: 'Tablet da enfermagem' }, bia: { nome: 'Bia Moura', papel: 'Recepção', onde: 'Computador da recepção' },
+      nico: { nome: 'Nico Tavares', papel: 'Financeiro', onde: 'Computador do financeiro' }, sofia: { nome: 'Sofia Lins', papel: 'Gerente', onde: 'Notebook da gerência' }
+    };
+    this.pacientes = ['Ângela Moura', 'Artur Lins', 'Bruno Lacerda', 'Caio Bastos', 'Helena Prado', 'Igor Matos', 'Joana Tavares', 'Lívia Monteiro', 'Nair Coelho', 'Otávio Senna', 'Pedro Vidal', 'Rosa Amaral', 'Rui Sampaio', 'Selma Duarte', 'Teresa Nunes'];
+    this.acoes = { agenda: 'agenda', pront: 'prontuário', receita: 'receitas e documentos', din: 'dinheiro', acesso: 'permissões e módulos', exp: 'exportações', entrada: 'entradas no sistema', olhar: 'o que merece um olhar' };
+    this.nomesCat = { agenda: 'Agenda', pront: 'Prontuário', receita: 'Receita e documento', din: 'Dinheiro', acesso: 'Permissão e módulo', exp: 'Exportação', entrada: 'Entrada no sistema' };
+    this.periodos = [['hoje', 'hoje', 'Segunda, 21/12', '2026-12-21', '2026-12-21'], ['sexta', 'na sexta, 18/12', '', '2026-12-18', '2026-12-18'], ['fds', 'no fim de semana', 'Sábado e domingo, 19 e 20/12', '2026-12-19', '2026-12-20'], ['sete', 'nos últimos 7 dias', 'De 15/12 até hoje', '2026-12-15', '2026-12-21'], ['trinta', 'nos últimos 30 dias', 'De 22/11 até hoje', '2026-11-22', '2026-12-21']];
+    this.sinais = {
+      hora: { curto: 'Fora do horário', texto: 'A clínica abre às 07:30. Pode ser só alguém adiantando o trabalho.' },
+      exp: { curto: 'Exportação', texto: 'Dados saíram do sistema num arquivo. O motivo está escrito logo abaixo.' },
+      pront: { curto: 'Sem atendimento', texto: 'Não há horário marcado entre os dois neste dia. Pode ser uma segunda opinião. Se tiver dúvida, pergunte.' },
+      est: { curto: 'Estorno', texto: 'Um valor que constava como recebido deixou de constar. O motivo está escrito logo abaixo.' }
+    };
+    this.base = this.montar();
+    this.state = { f: { acao: '', quem: '', pac: '', per: 'hoje' }, palavra: '', quantos: 12, feitos: [], aberto: null, modal: null, pop: null, saindo: '', aviso: null, novo: '' };
+  }
+  componentDidMount() { this.aoRolar = () => { if (this.state.pop) this.setState({ pop: null }); }; window.addEventListener('scroll', this.aoRolar); }
+  componentWillUnmount() { Object.values(this.t).forEach(clearTimeout); window.removeEventListener('scroll', this.aoRolar); }
+  // ---------- os registros ----------
+  montar() {
+    const H = this.HOJE, ls = [], V = 'vazio';
+    const ev = (dia, reg, quem, cat, frase, o = {}) => ls.push({ dia, reg, quem, cat, frase, fato: o.fato ?? reg, pac: o.pac ?? '', campos: o.campos ?? [], motivo: o.motivo ?? '', onde: o.onde ?? this.pessoas[quem].onde, sinais: o.sinais ?? [], semMudanca: o.semMudanca ?? '', antes: o.antes ?? [] });
+    const entrou = (dia, h, q, o) => ev(dia, h, q, 'entrada', `*${this.pessoas[q].nome}* entrou no sistema`, { semMudanca: 'Entrar não muda nenhum dado. Fica registrado quem entrou, quando e por onde.', ...o });
+    const abriu = (dia, h, q, p, o) => ev(dia, h, q, 'pront', `*${this.pessoas[q].nome}* abriu o prontuário de *${p}*`, { pac: p, semMudanca: 'Nada foi alterado. Abrir um prontuário também fica registrado.', ...o });
+    // dias anteriores: o mesmo roteiro de uma clínica, com quem foi atendido em cada dia
+    const at = { '11-25': { m: 'Otávio Senna' }, '11-27': { p: 'Otávio Senna' }, '12-02': { m: 'Nair Coelho', p: 'Helena Prado' }, '12-03': { d: 'Pedro Vidal' }, '12-04': { m: 'Bruno Lacerda' }, '12-07': { m: 'Teresa Nunes', p: 'Otávio Senna' }, '12-08': { d: 'Joana Tavares' }, '12-09': { m: 'Otávio Senna', p: 'Rui Sampaio' }, '12-10': { d: 'Igor Matos' }, '12-11': { m: 'Ângela Moura', p: 'Teresa Nunes' }, '12-14': { m: 'Helena Prado', p: 'Lívia Monteiro' }, '12-15': { d: 'Artur Lins' }, '12-16': { m: 'Selma Duarte', p: 'Nair Coelho' }, '12-17': { d: 'Ângela Moura' }, '12-18': { d: 'Rui Sampaio', p: 'Selma Duarte' } };
+    const dias = []; for (let d = 23; d <= 27; d += 1) dias.push(`11-${d}`); dias.push('11-30'); for (let d = 1; d <= 18; d += 1) if (![5, 6, 12, 13].includes(d)) dias.push(`12-${String(d).padStart(2, '0')}`);
+    dias.forEach((md, i) => {
+      const dia = `2026-${md}`, a = at[md] ?? {}, p = (n) => this.pacientes[(i * 4 + n) % 15], hm = (h, m) => `${h}:${String((m + i * 3) % 10 + m - m % 10).padStart(2, '0')}`;
+      entrou(dia, hm('07', 32), 'bia'); entrou(dia, hm('07', 43), 'paula'); entrou(dia, hm('07', 54), 'marina'); entrou(dia, hm('08', 21), 'davi'); entrou(dia, hm('08', 35), 'nico');
+      ev(dia, hm('08', 6), 'bia', 'agenda', `*Bia Moura* confirmou o horário de *${p(0)}*`, { pac: p(0), campos: [['Situação', 'A confirmar', 'Confirmado']] });
+      ev(dia, hm('08', 48), 'bia', 'agenda', `*Bia Moura* atualizou o telefone de *${p(3)}*`, { pac: p(3), campos: [['Telefone', '[TELEFONE ANTIGO]', '[TELEFONE NOVO]']] });
+      if (a.m) { abriu(dia, hm('09', 4), 'marina', a.m); ev(dia, hm('09', 41), 'marina', 'pront', `*Marina Falcão* concluiu a evolução de *${a.m}*`, { pac: a.m, campos: [['Evolução', 'Rascunho', 'Concluída']] }); }
+      if (a.d) { abriu(dia, hm('10', 2), 'davi', a.d); ev(dia, hm('10', 43), 'davi', 'pront', `*Davi Arantes* concluiu a evolução de *${a.d}*`, { pac: a.d, campos: [['Evolução', 'Rascunho', 'Concluída']] }); }
+      if (a.p) ev(dia, hm('14', 22), 'paula', 'pront', `*Paula Reis* registrou o ${a.p === 'Selma Duarte' ? 'procedimento' : 'curativo'} de *${a.p}*`, { pac: a.p, campos: [['Registro', V, 'Feito']] });
+      ev(dia, hm('11', 15), 'marina', 'receita', `*Marina Falcão* assinou a renovação da receita de *${p(5)}*`, { pac: p(5), campos: [['Situação', 'Rascunho', 'Assinada com ICP-Brasil']] });
+      ev(dia, hm('11', 38), 'nico', 'din', `*Nico Tavares* deu baixa na guia de *${p(7)}*`, { pac: p(7), campos: [['Situação', 'Enviada', 'Paga']] });
+      ev(dia, hm('13', 47), 'bia', 'agenda', `*Bia Moura* remarcou *${p(9)}*`, { pac: p(9), campos: [['Horário', '14:00', '15:30']], motivo: 'Paciente pediu por telefone' });
+      ev(dia, hm('15', 12), 'nico', 'din', '*Nico Tavares* conciliou os recebimentos do dia', { campos: [['Situação', 'A conferir', 'Conferido']] });
+      ev(dia, hm('16', 24), 'davi', 'receita', `*Davi Arantes* emitiu a segunda via do atestado de *${p(11)}*`, { pac: p(11), campos: [['Vias', '1', '2']] });
+      ev(dia, hm('17', 33), 'bia', 'agenda', '*Bia Moura* enviou os lembretes do dia seguinte', { campos: [['Lembretes', V, 'Enviados']] });
+      ev(dia, hm('17', 52), 'paula', 'pront', '*Paula Reis* conferiu a lista de materiais', { campos: [['Conferência', 'Aberta', 'Concluída']] });
+      if (md === '12-01') ev(dia, '17:10', 'nico', 'din', '*Nico Tavares* fechou os repasses de novembro', { campos: [['Competência', 'Em aberto', 'Fechada'], ['Total a repassar', V, 'R$ 1.445,00']] });
+      if (md === '12-15') ev(dia, '16:40', 'nico', 'din', '*Nico Tavares* ajustou o repasse de Davi Arantes', { campos: [['Ajuste', 'R$ 0,00', '+R$ 60,00']], motivo: 'Cobriu o plantão de 10/12, combinado com a direção' });
+      if (md === '12-04') ev(dia, '20:14', 'sofia', 'exp', '*Sofia Lins* exportou a lista de aniversariantes', { sinais: ['hora', 'exp'], motivo: 'Cartões de fim de ano', campos: [['Arquivo', V, 'aniversariantes-dezembro.csv']] });
+    });
+    // hoje, até 10:20
+    const casa = 'Notebook do Nico, fora da rede da clínica';
+    entrou(H, '03:12', 'nico', { onde: 'Celular novo, em [OUTRA CIDADE]', sinais: ['hora'] });
+    entrou(H, '06:48', 'nico', { onde: casa, sinais: ['hora'] });
+    ev(H, '06:52', 'nico', 'exp', '*Nico Tavares* exportou os recebimentos de dezembro', { onde: casa, sinais: ['exp', 'hora'], motivo: 'Adiantar em casa o fechamento do mês', campos: [['Arquivo', V, 'recebimentos-dezembro.csv'], ['Conteúdo', V, '20 atendimentos, com nome e valor']] });
+    entrou(H, '07:34', 'bia'); entrou(H, '07:41', 'paula');
+    ev(H, '07:52', 'bia', 'agenda', '*Bia Moura* registrou a chegada de *Rui Sampaio*', { pac: 'Rui Sampaio', fato: '07:50', campos: [['Situação', 'Confirmado', 'Na recepção']] });
+    entrou(H, '07:55', 'marina');
+    ev(H, '08:12', 'bia', 'agenda', '*Bia Moura* registrou a chegada de *Rosa Amaral*', { pac: 'Rosa Amaral', fato: '08:10', campos: [['Situação', 'Confirmado', 'Na recepção']] });
+    abriu(H, '08:16', 'marina', 'Rosa Amaral'); entrou(H, '08:24', 'davi'); abriu(H, '08:31', 'davi', 'Joana Tavares');
+    ev(H, '08:36', 'paula', 'pront', '*Paula Reis* registrou o curativo de *Rui Sampaio*', { pac: 'Rui Sampaio', fato: '08:25', campos: [['Curativo', V, 'Feito às 08:25'], ['Material', V, 'Kit de curativo, 1 unidade']] });
+    ev(H, '08:40', 'sofia', 'acesso', '*Sofia Lins* ligou o módulo Pix e link de pagamento para o Financeiro', { campos: [['Pix e link de pagamento', 'Desligado', 'Ligado'], ['Quem usa', V, 'Financeiro']], motivo: 'Receber no Pix a partir de hoje' });
+    ev(H, '08:47', 'nico', 'din', '*Nico Tavares* estornou a baixa da guia de *Ângela Moura*', { pac: 'Ângela Moura', sinais: ['est'], campos: [['Situação da guia', 'Paga', 'Glosada'], ['Valor recebido', 'R$ 160,00', 'R$ 0,00']], motivo: 'O Convênio Cedro recusou a guia, faltou a autorização' });
+    ev(H, '08:57', 'marina', 'receita', '*Marina Falcão* assinou a receita de *Rosa Amaral*', { pac: 'Rosa Amaral', campos: [['Situação', 'Rascunho', 'Assinada com ICP-Brasil']] });
+    abriu(H, '09:01', 'marina', 'Lívia Monteiro');
+    ev(H, '09:06', 'nico', 'din', '*Nico Tavares* recebeu R$ 400 de *Rosa Amaral*, no Pix', { pac: 'Rosa Amaral', fato: '09:04', campos: [['Consulta', 'A receber', 'Recebida'], ['Forma', V, 'Pix']] });
+    ev(H, '09:13', 'davi', 'pront', '*Davi Arantes* concluiu a evolução de *Joana Tavares*', { pac: 'Joana Tavares', campos: [['Evolução', 'Rascunho', 'Concluída']] });
+    abriu(H, '09:21', 'davi', 'Teresa Nunes', { sinais: ['pront'] });
+    ev(H, '09:34', 'paula', 'pront', '*Paula Reis* retificou a hora do eletro de *Helena Prado*', { pac: 'Helena Prado', fato: '09:32', campos: [['Hora do exame', '09:23', '09:32'], ['Situação', 'Feito', 'Feito']], motivo: 'Digitei 09:23, o certo é 09:32', antes: [['09:33', 'Paula Reis registrou o eletro, com a hora 09:23']] });
+    ev(H, '09:42', 'marina', 'receita', '*Marina Falcão* assinou o pedido de exame de *Lívia Monteiro*', { pac: 'Lívia Monteiro', campos: [['Situação', 'Rascunho', 'Assinado com ICP-Brasil']] });
+    abriu(H, '09:47', 'marina', 'Caio Bastos');
+    ev(H, '09:49', 'nico', 'din', '*Nico Tavares* recebeu R$ 400 de *Lívia Monteiro*, no cartão', { pac: 'Lívia Monteiro', campos: [['Consulta', 'A receber', 'Recebida'], ['Forma', V, 'Cartão'], ['Taxa', V, 'R$ 12,00']] });
+    abriu(H, '10:01', 'davi', 'Pedro Vidal');
+    ev(H, '10:06', 'bia', 'agenda', '*Bia Moura* remarcou *Bruno Lacerda* para as 11:00', { pac: 'Bruno Lacerda', campos: [['Horário', '10:30', '11:00']], motivo: 'Paciente avisou que ia atrasar' });
+    ev(H, '10:09', 'sofia', 'acesso', '*Sofia Lins* deixou Bia Moura dar desconto de até 5%', { campos: [['Desconto na recepção', 'Não pode', 'Até 5%']], motivo: 'Combinado na reunião de sexta' });
+    ev(H, '10:14', 'marina', 'receita', '*Marina Falcão* assinou a receita de *Caio Bastos*', { pac: 'Caio Bastos', campos: [['Situação', 'Rascunho', 'Assinada com ICP-Brasil']] });
+    abriu(H, '10:16', 'marina', 'Nair Coelho');
+    return ls.sort((a, b) => `${a.dia}${a.reg}` < `${b.dia}${b.reg}` ? -1 : 1).map((e, i) => ({ ...e, id: `e${i}`, num: 48100 + i }));
+  }
+  // ---------- texto ----------
+  limpa(t) { return t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
+  partes(frase) { return frase.split('*').map((t, i) => ({ t, peso: i % 2 ? 600 : 400 })).filter((x) => x.t); }
+  plano(frase) { return frase.replace(/\*/g, ''); }
+  data(d) { return `${d.slice(8)}/${d.slice(5, 7)}`; }
+  semana(d) { return ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'][new Date(`${d}T12:00:00`).getDay()]; }
+  plural(n, a, b) { return `${n} ${n === 1 ? a : b}`; }
+  min(h) { return Number(h.slice(0, 2)) * 60 + Number(h.slice(3)); }
+  filtrar() {
+    const { f, palavra, feitos } = this.state, per = this.periodos.find((p) => p[0] === f.per), w = this.limpa(palavra.trim());
+    return [...this.base, ...feitos].filter((e) => e.dia >= per[3] && e.dia <= per[4] && (!f.quem || e.quem === f.quem) && (!f.pac || e.pac === f.pac) && (!f.acao || (f.acao === 'olhar' ? e.sinais.length > 0 : e.cat === f.acao)) && (!w || this.limpa(`${this.plano(e.frase)} ${e.motivo} ${e.campos.flat().join(' ')} ${e.onde}`).includes(w))).reverse();
+  }
+  // ---------- camadas ----------
+  sair(o) {
+    if (this.state.saindo) return;
+    this.setState({ saindo: Object.keys(o)[0] });
+    clearTimeout(this.t.sai);
+    this.t.sai = setTimeout(() => { this.setState({ ...o, saindo: '' }); if (this.volta && this.volta.isConnected) this.volta.focus({ preventScroll: true }); this.volta = null; }, 140);
+  }
+  foco(id) { clearTimeout(this.t.foco); this.t.foco = setTimeout(() => { const e = document.getElementById(id); if (e) e.focus({ preventScroll: true }); }, 60); }
+  tecla(e, fechar) {
+    if (e.key === 'Escape') { e.stopPropagation(); return fechar(); }
+    if (e.key !== 'Tab') return;
+    const f = [...e.currentTarget.querySelectorAll('button:not([disabled]),input,a[href]')].filter((n) => n.tabIndex >= 0), a = document.activeElement;
+    if (!f.length) return;
+    if (e.shiftKey && (a === f[0] || a === e.currentTarget)) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && a === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
+  }
+  abrirPop(e, campo) {
+    const b = e.currentTarget.getBoundingClientRect(), W = window.innerWidth, w = Math.min(320, W - 24), x = Math.max(12, Math.min(b.left, W - w - 12));
+    this.volta = e.currentTarget;
+    this.setState({ pop: { campo, busca: '', x: `${Math.round(x)}px`, y: `${Math.round(b.bottom + 6)}px`, larg: `${w}px`, teto: `${Math.max(220, Math.round(window.innerHeight - b.bottom - 20))}px`, origem: `${Math.round(b.left + 40 - x)}px top` } });
+    this.foco(campo === 'pac' ? 'pop-busca' : 'pop');
+  }
+  filtro(o) { return { f: { ...this.state.f, ...o }, quantos: 12, novo: '' }; }
+  renderVals() {
+    const s = this.state, f = s.f, C = 'cubic-bezier(.22,1,.36,1)', todos = this.filtrar(), total = todos.length, bateu = total > this.LIMITE, lista = todos.slice(0, this.LIMITE), vis = lista.slice(0, s.quantos);
+    const per = this.periodos.find((p) => p[0] === f.per), umDia = per[3] === per[4], ativo = !!(f.acao || f.quem || f.pac || f.per !== 'hoje' || s.palavra);
+    const vai = (o) => () => { this.volta = null; this.setState({ ...this.filtro(o), aberto: null, pop: null }); window.scrollTo(0, 0); };
+    const ver = (id) => (e) => { this.volta = e.currentTarget; this.setState({ aberto: id }); this.foco('gav-x'); };
+    // ---- trilha por hora ----
+    const grupos = [];
+    vis.forEach((e) => {
+      const k = `${e.dia}${e.reg.slice(0, 2)}`; let g = grupos[grupos.length - 1];
+      if (!g || g.k !== k) { const novoDia = !g || g.dia !== e.dia; g = { k, dia: e.dia, hora: `${e.reg.slice(0, 2)}h`, diaTxt: `${e.dia === this.HOJE ? 'Hoje' : this.semana(e.dia)}, ${this.data(e.dia)}`, temDia: novoDia && !umDia, n: this.plural(lista.filter((x) => `${x.dia}${x.reg.slice(0, 2)}` === k).length, 'registro', 'registros'), itens: [] }; grupos.push(g); }
+      const sn = e.sinais[0];
+      g.itens.push({ hora: e.reg, partes: this.partes(e.frase), fato: e.fato !== e.reg ? `aconteceu às ${e.fato}` : '', temFato: e.fato !== e.reg, olhar: !!sn, sinal: sn ? this.sinais[sn].curto : '', anel: sn ? '#A85800' : '#8FB5BE', miolo: sn ? '#FFF3DC' : '#FFFFFF', fala: `${e.reg}, ${this.plano(e.frase)}. Abrir`, anim: s.novo === e.id ? `novo 2400ms ${C}` : 'none', abrir: ver(e.id) });
+    });
+    // ---- chips ----
+    const chip = (campo, rot, on) => ({ rot, bg: on ? '#E7F1F3' : '#F7F7F5', fg: on ? '#0F6478' : '#1B1712', bd: on ? '#0F6478' : '#D9D7D1', abrir: (e) => this.abrirPop(e, campo) });
+    // ---- cabeçalho da trilha de alguém ----
+    let foco = null;
+    if (f.pac || f.quem) {
+      const ult = lista[0], pri = lista[lista.length - 1], gente = [...new Set(lista.map((e) => e.quem))], idade = { 'Helena Prado': '52 anos', 'Otávio Senna': '67 anos', 'Lívia Monteiro': '34 anos', 'Caio Bastos': '41 anos' }[f.pac];
+      const faixa = !ult ? '' : umDia ? (ult === pri ? ` Às ${ult.reg}.` : ` O primeiro às ${pri.reg}, o último às ${ult.reg}.`) : ` De ${this.data(pri.dia)} a ${this.data(ult.dia)}.`;
+      foco = f.pac ? { t: `Trilha de ${f.pac}`, sub: `${idade ? `${idade}. ` : ''}${total ? `${this.plural(total, 'registro', 'registros')}, por ${this.lista(gente.map((g) => this.pessoas[g].nome.split(' ')[0]))}.${faixa}` : 'Ninguém mexeu em nada dela neste período.'}`, link: true } : { t: `Trilha de ${this.pessoas[f.quem].nome}`, sub: `${this.pessoas[f.quem].papel}. ${total ? `${this.plural(total, 'registro', 'registros')}.${faixa}` : 'Sem registro neste período.'}`, link: false };
+      if (f.pac && !total) foco.sub = `${idade ? `${idade}. ` : ''}Nenhum registro neste período.`;
+      foco.fechar = vai({ pac: '', quem: f.pac ? f.quem : '' });
+      foco.rotFechar = f.pac && f.quem ? 'Tirar paciente' : 'Voltar para todos';
+    }
+    // ---- merece um olhar ----
+    const olhar = lista.filter((e) => e.sinais.length), cont = {};
+    lista.forEach((e) => { cont[e.quem] = (cont[e.quem] ?? 0) + 1; });
+    // ---- gaveta ----
+    let g = null;
+    if (s.aberto) {
+      const e = [...this.base, ...s.feitos].find((x) => x.id === s.aberto), i = lista.findIndex((x) => x.id === e.id), dif = this.min(e.reg) - this.min(e.fato), q = this.pessoas[e.quem];
+      const mudar = (n) => () => { this.setState({ aberto: lista[n].id }); };
+      g = {
+        cat: `${this.nomesCat[e.cat]}, ${e.dia === this.HOJE ? 'hoje' : this.semana(e.dia).toLowerCase()}, ${this.data(e.dia)}`, partes: this.partes(e.frase), fato: e.fato, reg: e.reg,
+        dif: dif ? `Registrado ${this.plural(dif, 'minuto', 'minutos')} depois. A hora do fato é dita por quem fez; a do registro vem do relógio do sistema.` : 'Fato e registro no mesmo minuto. O próprio sistema marcou a hora.',
+        temSinal: e.sinais.length > 0, sinais: e.sinais.map((k) => this.sinais[k]), temCampos: e.campos.length > 0, semMudanca: e.semMudanca, vazioC: !e.campos.length,
+        campos: e.campos.map(([n, a, d]) => ({ n, a, d, corA: a === 'vazio' ? '#6B665D' : '#57534B', risco: a === 'vazio' || a === d ? 'none' : 'line-through', nota: a === d ? 'não mudou' : '', igual: a === d })),
+        temMotivo: !!e.motivo, motivo: e.motivo, temAntes: e.antes.length > 0, antes: e.antes.map(([h, t]) => ({ h, t })), onde: e.onde, papel: `${q.nome}, ${q.papel.toLowerCase()}`, num: String(e.num).replace(/(\d{2})(\d{3})/, '$1.$2'),
+        temPac: !!e.pac, rotPac: `Trilha de ${e.pac.split(' ')[0]}`, irPac: vai({ pac: e.pac, quem: '', acao: '' }), rotQuem: `Trilha de ${q.nome.split(' ')[0]}`, irQuem: vai({ quem: e.quem, pac: '', acao: '' }),
+        semMais: i <= 0, semMenos: i < 0 || i >= lista.length - 1, mais: i > 0 ? mudar(i - 1) : () => {}, menos: i >= 0 && i < lista.length - 1 ? mudar(i + 1) : () => {}, corMais: i <= 0 ? '#B9B6AE' : '#1B1712', corMenos: i < 0 || i >= lista.length - 1 ? '#B9B6AE' : '#1B1712'
+      };
+    }
+    // ---- popover de filtro ----
+    let pop = null;
+    if (s.pop) {
+      const p = s.pop, op = (v, t, sub) => ({ t, sub: sub ?? '', temSub: !!sub, on: f[p.campo] === v, peso: f[p.campo] === v ? 600 : 500, marca: f[p.campo] === v ? '#0F6478' : 'transparent', usar: () => { const nf = this.filtro({ [p.campo]: v }); this.sair({ pop: null, ...nf }); } });
+      const w = this.limpa(p.busca), ps = this.pacientes.filter((x) => this.limpa(x).includes(w));
+      pop = {
+        ...p, titulo: { acao: 'O que mostrar', quem: 'Quem fez', pac: 'Com qual paciente', per: 'Quando' }[p.campo], temBusca: p.campo === 'pac', setBusca: (e) => this.setState({ pop: { ...this.state.pop, busca: e.target.value } }), anim: s.saindo === 'pop' ? 'sai 140ms ease-in both' : `popa 220ms ${C}`, fechar: () => this.sair({ pop: null }), tecla: (e) => this.tecla(e, () => this.sair({ pop: null })), nada: p.campo === 'pac' && !ps.length,
+        ops: p.campo === 'acao' ? [op('', 'Tudo'), ...Object.entries(this.acoes).map(([k, t]) => op(k, t.charAt(0).toUpperCase() + t.slice(1)))] : p.campo === 'quem' ? [op('', 'Todo mundo'), ...Object.entries(this.pessoas).map(([k, x]) => op(k, x.nome, x.papel))] : p.campo === 'per' ? this.periodos.map((x) => op(x[0], x[1].charAt(0).toUpperCase() + x[1].slice(1), x[2])) : [...(w ? [] : [op('', 'Qualquer paciente')]), ...ps.map((x) => op(x, x))]
+      };
+    }
+    // ---- exportar ----
+    const m = s.modal, poe = (o) => this.setState((st) => ({ modal: { ...st.modal, ...o } })), fechaM = () => this.sair({ modal: null }), esc = (on) => ({ on, bg: on ? '#E7F1F3' : '#FFFFFF', bd: on ? '#0F6478' : '#D9D7D1', fg: on ? '#0F6478' : '#1B1712' });
+    const recorte = `${f.acao ? this.acoes[f.acao].charAt(0).toUpperCase() + this.acoes[f.acao].slice(1) : 'Tudo'} de ${f.quem ? this.pessoas[f.quem].nome : 'todo mundo'}${f.pac ? `, com ${f.pac}` : ''}, ${per[1]}${s.palavra.trim() ? `, com a palavra "${s.palavra.trim()}"` : ''}.`;
+    const ex = m ? {
+      n: this.plural(total, 'registro', 'registros'), recorte, alem: bateu, alemTxt: `O arquivo leva os ${total}, não só os ${this.LIMITE} da tela.`, motivo: m.motivo, setMotivo: (e) => poe({ motivo: e.target.value }), pin: m.pin, setPin: (e) => poe({ pin: e.target.value.replace(/\D/g, '').slice(0, 4) }), csv: esc(m.tipo === 'csv'), pdf: esc(m.tipo === 'pdf'), usaCsv: () => poe({ tipo: 'csv' }), usaPdf: () => poe({ tipo: 'pdf' }),
+      travado: m.motivo.trim().length < 5 || m.pin.length < 4, nota: m.motivo.trim().length < 5 ? 'Falta escrever o motivo.' : m.pin.length < 4 ? 'Falta o PIN.' : 'Pronto para exportar.',
+      ok: () => {
+        const id = `x${s.feitos.length + 1}`, novo = { id, num: 48100 + this.base.length + s.feitos.length, dia: this.HOJE, reg: '10:20', fato: '10:20', quem: 'sofia', cat: 'exp', frase: `*Sofia Lins* exportou ${this.plural(total, 'registro', 'registros')} desta trilha`, pac: f.pac, motivo: m.motivo.trim(), onde: this.pessoas.sofia.onde, sinais: ['exp'], semMudanca: '', antes: [], campos: [['Arquivo', 'vazio', `trilha-2026-12-21.${m.tipo}`], ['Conteúdo', 'vazio', recorte]] };
+        this.volta = null; this.sair({ modal: null, feitos: [...s.feitos, novo], novo: id });
+        clearTimeout(this.t.dep); this.t.dep = setTimeout(() => { window.scrollTo(0, 0); this.setState({ aviso: 'Arquivo pronto. A exportação já está na trilha.' }); clearTimeout(this.t.aviso); this.t.aviso = setTimeout(() => this.setState({ aviso: null }), 5000); }, 160);
+      }
+    } : null;
+    const fechaG = () => this.sair({ aberto: null }), resta = lista.length - vis.length;
+    return {
+      c: { acao: chip('acao', f.acao ? this.acoes[f.acao] : 'tudo', !!f.acao), quem: chip('quem', f.quem ? this.pessoas[f.quem].nome : 'todo mundo', !!f.quem), pac: chip('pac', f.pac || 'qualquer paciente', !!f.pac), per: chip('per', per[1], f.per !== 'hoje') },
+      palavra: s.palavra, setPalavra: (e) => this.setState({ palavra: e.target.value, quantos: 12 }), ativo, limpar: () => { this.setState({ f: { acao: '', quem: '', pac: '', per: 'hoje' }, palavra: '', quantos: 12 }); },
+      contagem: bateu ? `Os ${this.LIMITE} mais recentes, de ${total}` : total ? this.plural(total, 'registro', 'registros') : 'Nenhum registro', grupos, temLista: total > 0, vazio: total === 0,
+      vazioT: f.per === 'fds' && !f.quem && !f.pac && !f.acao && !s.palavra ? 'Ninguém entrou no sistema no fim de semana' : 'Nenhum registro com este recorte', vazioS: f.per === 'fds' ? 'Aqui o vazio é informação: não houve ação nenhuma nestes dois dias.' : 'Se a ação tivesse acontecido, estaria aqui. Tente outro período ou tire um dos filtros.',
+      temMais: resta > 0, rotMais: umDia ? `Ver mais cedo (${resta})` : `Mostrar mais (${resta})`, verMais: () => this.setState({ quantos: s.quantos + (umDia ? 40 : 60) }), fim: !resta && total > 0 && !bateu, fimLimite: !resta && bateu, fimTxt: 'Fim da lista. Não há registro mais cedo neste recorte.',
+      bateu, limiteTxt: `Faltam ${total - this.LIMITE} registros mais antigos. Eles existem, só não couberam nesta lista. Escolha uma pessoa, um paciente ou menos dias para ver tudo.`, menosDias: vai({ per: 'sete' }), podeMenos: f.per === 'trinta',
+      foco, temFoco: !!foco,
+      olhar: olhar.slice(0, 4).map((e) => ({ t: this.sinais[e.sinais[0]].curto, partes: this.partes(e.frase), h: umDia ? e.reg : `${this.data(e.dia)}, ${e.reg}`, abrir: ver(e.id), fala: `${this.sinais[e.sinais[0]].curto}: ${this.plano(e.frase)}` })), temOlhar: olhar.length > 0, semOlhar: !olhar.length, soOlhar: vai({ acao: 'olhar' }), podeSo: olhar.length > 0 && f.acao !== 'olhar', rotSo: olhar.length > 4 ? `Ver os ${olhar.length}` : 'Ver só estes',
+      gente: Object.entries(cont).sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ nome: this.pessoas[k].nome, n, fala: `Trilha de ${this.pessoas[k].nome}, ${this.plural(n, 'registro', 'registros')}`, ir: vai({ quem: k, pac: '' }) })), temGente: Object.keys(cont).length > 1,
+      exportar: (e) => { this.volta = e.currentTarget; this.setState({ modal: { motivo: '', pin: '', tipo: 'csv' } }); this.foco('ex-m'); }, semNada: total === 0,
+      g, temG: !!g, fechaG, teclaG: (e) => this.tecla(e, fechaG), animG: s.saindo === 'aberto' ? 'sai 140ms ease-in both' : `gaveta 320ms ${C}`, animVG: s.saindo === 'aberto' ? 'saiveu 140ms ease-in both' : 'veu 180ms ease-out',
+      pop, temPop: !!pop, ex, temEx: !!ex, fechaM, fundoM: () => { if (!m.motivo) fechaM(); }, teclaM: (e) => this.tecla(e, fechaM), animM: s.saindo === 'modal' ? 'sai 140ms ease-in both' : `caixa 280ms ${C}`, animVM: s.saindo === 'modal' ? 'saiveu 140ms ease-in both' : 'veu 180ms ease-out',
+      aviso: s.aviso ?? '', temAviso: !!s.aviso
+    };
+  }
+  lista(a) { return a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} e ${a[a.length - 1]}`; }
+}
+</script>
+</body>
+</html>

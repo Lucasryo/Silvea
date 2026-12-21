@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Estoque</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#0F6478}a:hover{color:#1B1712}
+:focus-visible{outline:2px solid #0F6478;outline-offset:2px}
+.tinta{background-color:#1B1712;color:#FFFFFF}.tinta:hover{background-color:#3A342B}
+.tinta:disabled{background-color:#ECEBE7;color:#6B665D;cursor:default !important}
+.linha{background-color:#FFFFFF;color:#1B1712}.linha:hover{background-color:#F7F7F5}
+.nu{background-color:transparent}.nu:hover{background-color:#F7F7F5}
+@keyframes veu{from{opacity:0}}
+@keyframes caixa{from{opacity:0;transform:translateY(14px) scale(.98)}}
+@keyframes gaveta{from{opacity:0;transform:translateX(32px)}}
+@keyframes gota{from{opacity:0;transform:translate(-50%,-18px)}}
+@keyframes popa{from{opacity:0;transform:translateY(6px)}}
+@media (max-width:760px){.meio{display:none}}
+@media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
+</style>
+</helmet>
+<div onKeyDown="{{ tecla }}" style="display: flex; flex-wrap: wrap; min-height: 960px; background: #FFFFFF; font-family: Onest, system-ui, sans-serif; font-size: 15px; line-height: 1.45; color: #1B1712; font-variant-numeric: tabular-nums">
+<div style="flex: 0 0 232px; border-right: 1px solid #ECEBE7; box-sizing: border-box"><dc-import name="Menu" ativo="est" hint-size="232px,960px"></dc-import></div>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px; display: flex; flex-direction: column; gap: 32px">
+<header style="display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 16px 24px">
+<div style="display: flex; flex-direction: column; gap: 8px; max-width: 820px"><h1 style="margin: 0; font-size: 36px; line-height: 1.12; font-weight: 600; letter-spacing: -0.04em; text-wrap: balance">{{ titulo }}</h1><p style="margin: 0; font-size: 16px; color: #57534B">{{ resumo }}</p></div>
+<button type="button" class="tinta" onClick="{{ abrirEntrada }}" style="min-height: 44px; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; box-sizing: border-box; padding: 0 18px; border: 0">Dar entrada</button>
+</header>
+<div style="display: flex; flex-wrap: wrap; gap: 40px 48px; align-items: flex-start">
+<section aria-label="Até quando cada item dura" style="flex: 999 1 560px; min-width: 0; position: relative">
+<div style="position: relative; height: 34px; margin: 0 118px 0 196px; font-size: 13px; color: #6B665D"><sc-for list="{{ marcas }}" as="k" hint-placeholder-count="5"><span class="{{ k.c }}" style="position: absolute; left: {{ k.x }}; top: 0; white-space: nowrap; transform: {{ k.tr }}">{{ k.t }}</span></sc-for></div>
+<div aria-hidden="true" style="position: absolute; left: 196px; right: 118px; top: 26px; bottom: 37px; pointer-events: none; z-index: 2"><div style="position: absolute; left: 15.556%; top: 0; bottom: 0; border-left: 1.5px dashed #1B1712"></div></div>
+<sc-for list="{{ itens }}" as="i" hint-placeholder-count="9">
+<button type="button" class="linha" onClick="{{ i.abrir }}" aria-label="{{ i.fala }}" style="display: grid; grid-template-columns: 184px minmax(0, 1fr) 106px; column-gap: 12px; align-items: center; width: 100%; min-height: 66px; padding: 0; border: 0; border-top: 1px solid #ECEBE7; font: inherit; text-align: left; cursor: pointer">
+<span style="display: flex; flex-direction: column; min-width: 0"><span style="font-weight: 600">{{ i.nome }}</span><span style="font-size: 14px; color: #57534B">{{ i.tem }}</span></span>
+<span style="position: relative; height: 16px; border-radius: 999px; background: #F7F7F5"><span style="position: absolute; left: 0; top: 0; bottom: 0; width: {{ i.w }}; min-width: 16px; border-radius: 999px 999px 999px 3px; background: {{ i.cor }}; transition: width 600ms cubic-bezier(.22,1,.36,1), background-color 600ms"></span></span>
+<span style="display: flex; flex-direction: column; align-items: flex-end; text-align: right"><span style="font-weight: 600; color: {{ i.fg }}">{{ i.ate }}</span><span style="font-size: 13px; color: {{ i.subFg }}">{{ i.sub }}</span></span>
+</button>
+</sc-for>
+<p style="margin: 0; padding-top: 14px; border-top: 1px solid #ECEBE7; display: flex; align-items: center; gap: 10px; font-size: 14px; color: #57534B"><span aria-hidden="true" style="width: 0; height: 18px; border-left: 1.5px dashed #1B1712"></span>Pedindo hoje, chega em 28 de dezembro. O que acaba antes dessa linha vai faltar.</p>
+</section>
+<aside style="flex: 1 1 292px; max-width: 380px; min-width: 0; display: flex; flex-direction: column; gap: 32px">
+<sc-if value="{{ falta }}" hint-placeholder-val="{{ true }}"><section style="background: #FFF3DC; border-radius: 20px; padding: 20px; display: flex; flex-direction: column; gap: 10px; animation: popa 280ms cubic-bezier(.22,1,.36,1)"><h2 style="margin: 0; font-size: 18px; line-height: 1.3; font-weight: 600; letter-spacing: -0.02em">Jardim tem luva sobrando</h2><p style="margin: 0; color: #57534B">São 14 caixas paradas lá. Seis cobrem a clínica até a entrega.</p><button type="button" class="tinta" onClick="{{ pedirJardim }}" style="min-height: 44px; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; box-sizing: border-box; padding: 0 18px; border: 0; margin-top: 4px">Pedir 6 caixas</button></section></sc-if>
+<section style="display: flex; flex-direction: column"><div style="display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-bottom: 12px"><h2 style="margin: 0; font-size: 18px; line-height: 1.3; font-weight: 600; letter-spacing: -0.02em">{{ pedTit }}</h2><span style="font-size: 14px; color: #57534B">para 45 dias</span></div>
+<sc-for list="{{ pedido }}" as="p" hint-placeholder-count="4"><div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 62px; border-top: 1px solid #ECEBE7"><span style="display: flex; flex-direction: column; min-width: 0"><span style="font-weight: 500">{{ p.nome }}</span><span style="font-size: 13px; color: #6B665D">{{ p.un }}</span></span><sc-if value="{{ p.monta }}" hint-placeholder-val="{{ true }}"><div style="display: flex; align-items: center; border: 1px solid #D9D7D1; border-radius: 12px; background: #FFFFFF"><button type="button" class="nu" aria-label="Menos {{ p.nome }}" onClick="{{ p.menos }}" style="width: 44px; height: 44px; border: 0; border-radius: 12px; font: inherit; font-size: 20px; color: #1B1712; cursor: pointer">−</button><span style="min-width: 34px; text-align: center; font-weight: 600">{{ p.n }}</span><button type="button" class="nu" aria-label="Mais {{ p.nome }}" onClick="{{ p.mais }}" style="width: 44px; height: 44px; border: 0; border-radius: 12px; font: inherit; font-size: 20px; color: #1B1712; cursor: pointer">+</button></div></sc-if><sc-if value="{{ p.foi }}" hint-placeholder-val="{{ false }}"><span style="font-weight: 600">{{ p.n }}</span></sc-if></div></sc-for>
+<div style="border-top: 1px solid #ECEBE7; padding-top: 16px"><sc-if value="{{ monta }}" hint-placeholder-val="{{ true }}"><button type="button" class="linha" onClick="{{ cotar }}" style="min-height: 44px; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; box-sizing: border-box; padding: 0 16px; border: 1px solid #D9D7D1; width: 100%">Pedir preço a 3 fornecedores</button></sc-if><sc-if value="{{ cotado }}" hint-placeholder-val="{{ false }}"><p role="status" style="margin: 0; padding: 14px 16px; border-radius: 12px; background: #E8F3EC; color: #1F7A4D; font-weight: 600; animation: popa 280ms cubic-bezier(.22,1,.36,1)">Esperando três preços. Depois a Sofia aprova.</p></sc-if></div>
+</section>
+</aside>
+</div>
+</main>
+
+<sc-if value="{{ gav }}" hint-placeholder-val="{{ false }}">
+<div style="position: fixed; inset: 0; z-index: 20; display: flex; justify-content: flex-end">
+<div aria-hidden="true" onClick="{{ fechar }}" style="position: absolute; inset: 0; background: rgba(27,23,18,.36); animation: veu 180ms; opacity: {{ saiOp }}; transition: opacity 140ms"></div>
+<div role="dialog" aria-modal="true" aria-labelledby="t-item" style="position: relative; width: 100%; max-width: 460px; margin: 12px; box-sizing: border-box; padding: 28px; border-radius: 20px; background: #FFFFFF; box-shadow: 0 24px 64px -16px rgba(27,23,18,.32); animation: gaveta 320ms cubic-bezier(.22,1,.36,1); opacity: {{ saiOp }}; transition: opacity 140ms; display: flex; flex-direction: column; gap: 26px; overflow-y: auto">
+<div style="display: flex; justify-content: space-between; gap: 16px"><div><h2 id="t-item" style="margin: 0; font-size: 24px; line-height: 1.2; font-weight: 600; letter-spacing: -0.03em">{{ d.nome }}</h2><p style="margin: 6px 0 0; color: #57534B">{{ d.frase }}</p></div><button type="button" class="nu" id="fecha-item" aria-label="Fechar" onClick="{{ fechar }}" style="flex: none; width: 44px; height: 44px; margin: -8px -10px 0 0; border: 0; border-radius: 12px; cursor: pointer; color: #1B1712"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<sc-if value="{{ d.normal }}" hint-placeholder-val="{{ true }}">
+<section><h3 style="margin: 0; font-size: 18px; line-height: 1.3; font-weight: 600; letter-spacing: -0.02em; padding-bottom: 10px">Lotes, o que vence primeiro sai primeiro</h3>
+<sc-for list="{{ d.lotes }}" as="l" hint-placeholder-count="2"><div style="display: flex; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid #ECEBE7"><span><span style="font-weight: 600">{{ l.q }}</span><br><span style="font-size: 14px; color: #57534B">Lote {{ l.lote }}</span></span><span style="text-align: right">{{ l.val }}<br><span style="font-size: 14px; font-weight: 500; color: #A85800">{{ l.sobra }}</span></span></div></sc-for></section>
+<section style="background: #F7F7F5; border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 14px"><div style="display: flex; align-items: center; justify-content: space-between; gap: 12px"><h3 style="margin: 0; font-size: 18px; line-height: 1.3; font-weight: 600; letter-spacing: -0.02em">Retirar</h3><div style="display: flex; align-items: center; border: 1px solid #D9D7D1; border-radius: 12px; background: #FFFFFF"><button type="button" class="nu" aria-label="Menos para retirar" onClick="{{ d.menos }}" style="width: 44px; height: 44px; border: 0; border-radius: 12px; font: inherit; font-size: 20px; color: #1B1712; cursor: pointer">−</button><span style="min-width: 34px; text-align: center; font-weight: 600">{{ d.n }}</span><button type="button" class="nu" aria-label="Mais para retirar" onClick="{{ d.mais }}" style="width: 44px; height: 44px; border: 0; border-radius: 12px; font: inherit; font-size: 20px; color: #1B1712; cursor: pointer">+</button></div></div>
+<div role="group" aria-label="Para onde vai" style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{ d.locais }}" as="c" hint-placeholder-count="3"><button type="button" aria-pressed="{{ c.on }}" onClick="{{ c.usar }}" style="min-height: 44px; padding: 0 14px; border: 1px solid {{ c.bd }}; border-radius: 999px; background: {{ c.bg }}; color: {{ c.fg }}; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer">{{ c.nome }}</button></sc-for></div>
+<button type="button" class="tinta" disabled="{{ d.semLocal }}" onClick="{{ d.retirar }}" style="min-height: 44px; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; box-sizing: border-box; padding: 0 18px; border: 0">{{ d.rotRetirar }}</button></section>
+<button type="button" class="linha" onClick="{{ d.contar }}" style="min-height: 44px; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; box-sizing: border-box; padding: 0 16px; border: 1px solid #D9D7D1">Contar a prateleira</button>
+<section><h3 style="margin: 0; font-size: 18px; line-height: 1.3; font-weight: 600; letter-spacing: -0.02em; padding-bottom: 10px">Quem mexeu</h3><sc-for list="{{ d.hist }}" as="h" hint-placeholder-count="2"><div style="display: flex; justify-content: space-between; gap: 16px; padding: 11px 0; border-top: 1px solid #ECEBE7"><span>{{ h.t }}</span><span style="flex: none; font-size: 14px; color: #57534B">{{ h.h }}</span></div></sc-for></section>
+</sc-if>
+<sc-if value="{{ d.contando }}" hint-placeholder-val="{{ false }}">
+<section style="display: flex; flex-direction: column; gap: 14px; animation: popa 280ms cubic-bezier(.22,1,.36,1)"><p style="margin: 0; font-size: 16px; color: #57534B">Conte o que está na prateleira e escreva aqui. O número do sistema fica escondido, para a contagem ser de verdade.</p>
+<label for="contei" style="font-weight: 600">Quantas {{ d.un }} você contou?</label><input id="contei" type="text" inputmode="numeric" autocomplete="off" onInput="{{ d.escreve }}" style="box-sizing: border-box; width: 100%; min-height: 44px; border: 1px solid #D9D7D1; border-radius: 12px; padding: 0 14px; background: #F7F7F5; color: #1B1712; font: inherit; font-size: 15px; min-height: 64px; font-size: 30px; font-weight: 600; letter-spacing: -0.03em">
+<sc-if value="{{ d.antes }}" hint-placeholder-val="{{ true }}"><button type="button" class="tinta" disabled="{{ d.semNum }}" onClick="{{ d.conferir }}" style="min-height: 44px; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; box-sizing: border-box; padding: 0 18px; border: 0">Conferir</button></sc-if>
+<sc-if value="{{ d.bateu }}" hint-placeholder-val="{{ false }}"><p role="status" style="margin: 0; padding: 14px 16px; border-radius: 12px; background: #E8F3EC; color: #1F7A4D; font-weight: 600">Bateu certinho.</p><button type="button" class="tinta" onClick="{{ d.guardar }}" style="min-height: 44px; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; box-sizing: border-box; padding: 0 18px; border: 0">Guardar contagem</button></sc-if>
+<sc-if value="{{ d.difere }}" hint-placeholder-val="{{ false }}"><p role="status" style="margin: 0; padding: 14px 16px; border-radius: 12px; background: #FFF3DC; font-weight: 600">{{ d.difTxt }}</p><p style="margin: 0; font-weight: 600">O que pode ter sido?</p><div style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{ d.motivos }}" as="c" hint-placeholder-count="4"><button type="button" aria-pressed="{{ c.on }}" onClick="{{ c.usar }}" style="min-height: 44px; padding: 0 14px; border: 1px solid {{ c.bd }}; border-radius: 999px; background: {{ c.bg }}; color: {{ c.fg }}; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer">{{ c.nome }}</button></sc-for></div><button type="button" class="tinta" disabled="{{ d.semMotivo }}" onClick="{{ d.guardar }}" style="min-height: 44px; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; box-sizing: border-box; padding: 0 18px; border: 0">Acertar o número</button></sc-if>
+<button type="button" class="nu" onClick="{{ d.voltar }}" style="min-height: 44px; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; box-sizing: border-box; padding: 0 16px; border: 0; color: #1B1712">Voltar</button></section>
+</sc-if>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ entrada }}" hint-placeholder-val="{{ false }}">
+<div style="position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding: 16px; box-sizing: border-box">
+<div aria-hidden="true" onClick="{{ fechar }}" style="position: absolute; inset: 0; background: rgba(27,23,18,.36); animation: veu 180ms; opacity: {{ saiOp }}; transition: opacity 140ms"></div>
+<div role="dialog" aria-modal="true" aria-labelledby="t-ent" style="position: relative; width: 100%; max-width: 520px; max-height: 100%; overflow-y: auto; box-sizing: border-box; padding: 28px; border-radius: 20px; background: #FFFFFF; box-shadow: 0 24px 64px -16px rgba(27,23,18,.32); animation: caixa 280ms cubic-bezier(.22,1,.36,1); opacity: {{ saiOp }}; transition: opacity 140ms; display: flex; flex-direction: column; gap: 18px">
+<div style="display: flex; justify-content: space-between; gap: 16px"><h2 id="t-ent" style="margin: 0; font-size: 24px; line-height: 1.2; font-weight: 600; letter-spacing: -0.03em">O que chegou?</h2><button type="button" class="nu" id="fecha-ent" aria-label="Fechar" onClick="{{ fechar }}" style="flex: none; width: 44px; height: 44px; margin: -8px -10px 0 0; border: 0; border-radius: 12px; cursor: pointer; color: #1B1712"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<div role="group" aria-label="Item" style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{ e.itens }}" as="c" hint-placeholder-count="9"><button type="button" aria-pressed="{{ c.on }}" onClick="{{ c.usar }}" style="min-height: 44px; padding: 0 14px; border: 1px solid {{ c.bd }}; border-radius: 999px; background: {{ c.bg }}; color: {{ c.fg }}; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer">{{ c.nome }}</button></sc-for></div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px"><div><label for="e-q" style="display: block; margin-bottom: 6px; font-size: 14px; font-weight: 600">{{ e.rotQ }}</label><input id="e-q" type="text" inputmode="numeric" autocomplete="off" onInput="{{ e.mudaQ }}" style="box-sizing: border-box; width: 100%; min-height: 44px; border: 1px solid #D9D7D1; border-radius: 12px; padding: 0 14px; background: #F7F7F5; color: #1B1712; font: inherit; font-size: 15px"></div><div><label for="e-l" style="display: block; margin-bottom: 6px; font-size: 14px; font-weight: 600">Lote</label><input id="e-l" type="text" autocomplete="off" onInput="{{ e.mudaL }}" style="box-sizing: border-box; width: 100%; min-height: 44px; border: 1px solid #D9D7D1; border-radius: 12px; padding: 0 14px; background: #F7F7F5; color: #1B1712; font: inherit; font-size: 15px"></div><div><label for="e-v" style="display: block; margin-bottom: 6px; font-size: 14px; font-weight: 600">Validade</label><input id="e-v" type="text" inputmode="numeric" autocomplete="off" placeholder="mm/aaaa" onInput="{{ e.mudaV }}" style="box-sizing: border-box; width: 100%; min-height: 44px; border: 1px solid #D9D7D1; border-radius: 12px; padding: 0 14px; background: #F7F7F5; color: #1B1712; font: inherit; font-size: 15px"></div></div>
+<p role="status" style="margin: 0; min-height: 22px; font-size: 14px; color: {{ e.cor }}">{{ e.dica }}</p>
+<button type="button" class="tinta" disabled="{{ e.nao }}" onClick="{{ e.guardar }}" style="min-height: 44px; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; box-sizing: border-box; padding: 0 18px; border: 0">Guardar na prateleira</button>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ aviso }}" hint-placeholder-val="{{ false }}"><div role="status" style="position: fixed; left: 50%; top: 20px; z-index: 40; transform: translate(-50%, 0); display: flex; align-items: center; gap: 14px; max-width: calc(100vw - 32px); box-sizing: border-box; padding: 6px 8px 6px 20px; border-radius: 999px; background: #1B1712; color: #FFFFFF; font-weight: 500; animation: gota 360ms cubic-bezier(.22,1,.36,1)"><span style="padding: 9px 0">{{ aviso }}</span><button type="button" onClick="{{ desfazer }}" style="min-height: 44px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: #F9B52B; font: inherit; font-weight: 600; cursor: pointer">Desfazer</button></div></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":960}}'>
+const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'], HORIZONTE = 45, ENTREGA = 7;
+const dia = (n) => new Date(2026, 11, 21 + n);
+const curto = (n) => { const d = dia(n); return `${d.getDate()} ${MES[d.getMonth()]}`; };
+const inteiro = (n) => { const d = dia(n), z = (x) => String(x).padStart(2, '0'); return `${z(d.getDate())}/${z(d.getMonth() + 1)}/${d.getFullYear()}`; };
+const I = (id, nome, um, un, uso, passo, lotes, hist) => ({ id, nome, um, un, uso, passo, lotes: lotes.map(([q, lote, v]) => ({ q, lote, v })), hist });
+const INICIO = [
+  I('luva', 'Luva M', 'caixa', 'caixas', .5, 5, [[2, 'LV-204', 300]], [['Paula levou 1 para o Consultório 1', 'hoje, 08:05'], ['Paula contou, bateu', '18/12']]),
+  I('gaze', 'Gaze estéril', 'pacote', 'pacotes', 9, 50, [[90, 'GZ-118', 210]], [['Paula levou 10 para procedimentos', 'hoje, 08:05']]),
+  I('alcool', 'Álcool 70%', 'frasco', 'frascos', .5, 6, [[9, 'AL-077', 400]], [['Bia levou 1 para a recepção', '18/12']]),
+  I('papel', 'Papel para maca', 'rolo', 'rolos', .5, 6, [[10, 'PM-031', 900]], [['Paula levou 1 para o Consultório 2', '18/12']]),
+  I('seringa', 'Seringa 5 mL', 'unidade', 'unidades', 8, 50, [[100, 'SR-412', 10], [140, 'SR-530', 500]], [['Paula levou 20 para procedimentos', '17/12'], ['Chegaram 140, lote SR-530', '10/12']]),
+  I('eletrodo', 'Eletrodo de eletro', 'unidade', 'unidades', 5, 50, [[155, 'EL-009', 360]], [['Paula levou 10 para procedimentos', 'hoje, 09:20']]),
+  I('curativo', 'Curativo adesivo', 'unidade', 'unidades', 5, 50, [[120, 'CA-260', 18], [80, 'CA-301', 420]], [['Paula levou 20 para procedimentos', '16/12']]),
+  I('agulha', 'Agulha 25x7', 'unidade', 'unidades', 8, 100, [[320, 'AG-155', 700]], [['Chegaram 200, lote AG-155', '10/12']]),
+  I('mascara', 'Máscara cirúrgica', 'caixa', 'caixas', .25, 4, [[12, 'MC-090', 600]], [['Bia levou 1 para a recepção', '15/12']])
+];
+const MOTIVOS = ['Usaram sem anotar', 'Estragou', 'Entrada errada', 'Não sei'], LOCAIS = ['Consultório 1', 'Consultório 2', 'Procedimentos', 'Recepção'];
+const total = (i) => i.lotes.reduce((a, l) => a + l.q, 0);
+const ordem = (i) => [...i.lotes].sort((a, b) => a.v - b.v);
+// quanto dura, usando sempre o lote que vence primeiro; o que passa da validade conta como sobra
+const conta = (i) => {
+  let t = 0; const sobra = {};
+  ordem(i).forEach((l) => { const usa = Math.min(l.q, Math.max(0, (l.v - t) * i.uso)); t += usa / i.uso; if (l.q - usa >= 1) sobra[l.lote] = Math.floor(l.q - usa); });
+  return { dias: Math.floor(t), sobra };
+};
+const num = (i, n) => `${n} ${n === 1 ? i.um : i.un}`;
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { itens: INICIO, ped: {}, cotado: false, jardim: false, gav: null, n: 1, local: '', cont: false, contei: '', conf: false, motivo: '', ent: null, aviso: '', antes: null, saindo: false }; }
+  componentWillUnmount() { [this.t1, this.t2, this.t3].forEach(clearTimeout); }
+  foco(id) { clearTimeout(this.t3); this.t3 = setTimeout(() => { const e = document.getElementById(id); if (e) e.focus(); }, 40); }
+  fechar() { if (this.state.saindo) return; this.setState({ saindo: true }); clearTimeout(this.t1); this.t1 = setTimeout(() => this.setState({ gav: null, ent: null, saindo: false }), 140); }
+  abre(o, foco) { clearTimeout(this.t1); this.setState({ gav: null, ent: null, saindo: false, n: 1, local: '', cont: false, contei: '', conf: false, motivo: '', ...o }); this.foco(foco); }
+  faz(o, aviso) {
+    const s = this.state; clearTimeout(this.t2);
+    this.setState({ ...o, gav: null, ent: null, aviso, antes: { itens: s.itens, cotado: s.cotado, jardim: s.jardim, ped: s.ped } });
+    this.t2 = setTimeout(() => this.setState({ aviso: '' }), 5000);
+  }
+  troca(id, f) { return this.state.itens.map((i) => i.id === id ? f(i) : i); }
+  tira(i, n) { let r = n; const l = ordem(i).map((x) => { const u = Math.min(x.q, r); r -= u; return { ...x, q: x.q - u }; }).filter((x) => x.q > 0); return l; }
+  renderVals() {
+    const s = this.state, chip = (on, nome, usar) => ({ nome, usar, on: on ? 'true' : 'false', bg: on ? '#E7F1F3' : '#FFFFFF', bd: on ? '#0F6478' : '#D9D7D1', fg: on ? '#0F6478' : '#1B1712' });
+    const todos = s.itens.map((i) => ({ i, c: conta(i) })), lista = [...todos].sort((a, b) => a.c.dias - b.c.dias);
+    const curta = lista.filter((x) => x.c.dias < ENTREGA), perde = lista.filter((x) => Object.keys(x.c.sobra).length).length;
+    const nomes = { luva: 'as luvas acabam', gaze: 'a gaze acaba', alcool: 'o álcool acaba', papel: 'o papel acaba', seringa: 'as seringas acabam', eletrodo: 'os eletrodos acabam', curativo: 'os curativos acabam', agulha: 'as agulhas acabam', mascara: 'as máscaras acabam' };
+    const compra = todos.filter((x) => { const b = INICIO.find((k) => k.id === x.i.id); return conta(b).dias < 21; });
+    const dm = s.gav ? s.itens.find((i) => i.id === s.gav) : null;
+    let d = { lotes: [], hist: [], locais: [], motivos: [] };
+    if (dm) {
+      const c = conta(dm), tem = total(dm), n = Math.min(s.n, tem), numero = parseInt(s.contei, 10), dif = numero - tem;
+      d = {
+        nome: dm.nome, un: dm.un, normal: !s.cont, contando: s.cont, n: String(n), frase: s.cont ? 'Contagem às cegas' : `Tem ${num(dm, tem)}. Dura até ${curto(c.dias)}.`,
+        lotes: ordem(dm).map((l) => ({ q: num(dm, l.q), lote: l.lote, val: `vence ${inteiro(l.v)}`, sobra: c.sobra[l.lote] ? `${c.sobra[l.lote]} vão sobrar` : '' })),
+        hist: dm.hist.map(([t, h]) => ({ t, h })), locais: LOCAIS.map((k) => chip(s.local === k, k, () => this.setState({ local: k }))),
+        menos: () => this.setState({ n: Math.max(1, n - 1) }), mais: () => this.setState({ n: Math.min(tem, n + 1) }),
+        semLocal: !s.local || !tem, rotRetirar: s.local ? `Retirar ${num(dm, n)}` : 'Escolha para onde vai',
+        retirar: () => { if (!s.local || !tem) return; this.faz({ itens: this.troca(dm.id, (i) => ({ ...i, lotes: this.tira(i, n), hist: [[`Paula levou ${n} para ${s.local}`, 'hoje, 10:20'], ...i.hist] })) }, `${num(dm, n)} para ${s.local}. Saiu do lote ${ordem(dm)[0].lote}.`); },
+        contar: () => { this.setState({ cont: true, contei: '', conf: false, motivo: '' }); this.foco('contei'); }, voltar: () => this.setState({ cont: false }),
+        escreve: (e) => this.setState({ contei: e.target.value.replace(/\D/g, ''), conf: false, motivo: '' }), semNum: !(numero >= 0), antes: !s.conf, conferir: () => { if (numero >= 0) this.setState({ conf: true }); },
+        bateu: s.conf && dif === 0, difere: s.conf && dif !== 0, difTxt: `${Math.abs(dif) === 1 ? (dif < 0 ? 'Falta' : 'Sobra') : (dif < 0 ? 'Faltam' : 'Sobram')} ${Math.abs(dif)}. O sistema esperava ${tem}.`,
+        motivos: MOTIVOS.map((k) => chip(s.motivo === k, k, () => this.setState({ motivo: k }))), semMotivo: !s.motivo,
+        guardar: () => {
+          if (dif && !s.motivo) return;
+          const l = ordem(dm), novo = dif < 0 ? this.tira(dm, -dif) : dif > 0 ? (l.length ? l.map((x, k) => k === l.length - 1 ? { ...x, q: x.q + dif } : x) : [{ q: dif, lote: 'a conferir', v: 30 }]) : dm.lotes;
+          this.faz({ itens: this.troca(dm.id, (i) => ({ ...i, lotes: novo, hist: [[dif ? `Paula contou ${numero}, eram ${tem}: ${s.motivo.toLowerCase()}` : 'Paula contou, bateu', 'hoje, 10:20'], ...i.hist] })) }, dif ? `${dm.nome}: agora são ${numero}.` : 'Contagem guardada.');
+        }
+      };
+    }
+    let e = { itens: [] };
+    if (s.ent) {
+      const x = s.ent, it = s.itens.find((i) => i.id === x.id), q = parseInt(x.q, 10), m = /^(\d{2})\/(\d{4})$/.exec(x.v.trim()), certo = m && +m[1] >= 1 && +m[1] <= 12;
+      const v = certo ? Math.round((new Date(+m[2], +m[1], 0) - dia(0)) / 864e5) : null, vencido = v !== null && v < 0, muda = (o) => this.setState({ ent: { ...x, ...o } });
+      const ok = it && q > 0 && x.l.trim() && v !== null && !vencido;
+      const depois = ok ? conta({ ...it, lotes: [...it.lotes, { q, lote: x.l.trim(), v }] }) : null;
+      e = {
+        itens: s.itens.map((i) => chip(x.id === i.id, i.nome, () => muda({ id: i.id }))), rotQ: it ? it.un[0].toUpperCase() + it.un.slice(1) : 'Quantidade',
+        mudaQ: (ev) => muda({ q: ev.target.value }), mudaL: (ev) => muda({ l: ev.target.value }), mudaV: (ev) => muda({ v: ev.target.value }),
+        cor: vencido ? '#B4232A' : '#57534B', dica: vencido ? 'Este lote já venceu. Devolva ao fornecedor.' : ok ? `Com isto, dura até ${curto(depois.dias)}.` : '', nao: !ok,
+        guardar: () => { if (ok) this.faz({ itens: this.troca(it.id, (i) => ({ ...i, lotes: [...i.lotes, { q, lote: x.l.trim(), v }], hist: [[`Chegaram ${q}, lote ${x.l.trim()}`, 'hoje, 10:20'], ...i.hist] })) }, `${num(it, q)} na prateleira.`); }
+      };
+    }
+    return {
+      titulo: !curta.length ? 'Tudo dura até a próxima entrega.' : curta.length === 1 ? `Só ${nomes[curta[0].i.id]} antes da entrega.` : `${curta.length} itens acabam antes da entrega.`,
+      resumo: `Conta feita pelo uso dos últimos 30 dias. ${perde ? `${perde} ${perde === 1 ? 'item tem lote que vai vencer' : 'itens têm lote que vai vencer'} antes do uso.` : 'Nenhum lote vai vencer antes do uso.'}`,
+      marcas: [0, 7, 14, 21, 28, 35, 42].map((n) => ({ c: n === 0 || n === 42 ? 'ponta' : 'meio', t: n ? curto(n) : 'hoje', x: `${n / HORIZONTE * 100}%`, tr: n ? 'translateX(-50%)' : 'none' })),
+      itens: lista.map(({ i, c }) => {
+        const ruim = c.dias < ENTREGA, sob = Object.values(c.sobra).reduce((a, b) => a + b, 0), ate = total(i) === 0 ? 'acabou' : curto(c.dias);
+        return { nome: i.nome, tem: num(i, total(i)), ate, w: `${Math.min(100, c.dias / HORIZONTE * 100)}%`, cor: ruim ? '#F2A20C' : '#BBD8DE', fg: ruim ? '#A85800' : '#1B1712', sub: sob ? `${sob} vão vencer` : ruim && total(i) ? `faltam ${c.dias} dias` : '', subFg: '#A85800', fala: `${i.nome}, ${num(i, total(i))}, dura até ${ate}`, abrir: () => this.abre({ gav: i.id }, 'fecha-item') };
+      }),
+      falta: !s.jardim && curta.some((x) => x.i.id === 'luva'),
+      pedirJardim: () => this.faz({ jardim: true, itens: this.troca('luva', (i) => ({ ...i, lotes: [...i.lotes, { q: 6, lote: 'LV-198', v: 260 }], hist: [['6 caixas vindo de Jardim', 'chegam amanhã'], ...i.hist] })) }, 'Jardim separa hoje. As 6 caixas chegam amanhã.'),
+      pedTit: s.cotado ? 'Pedido enviado' : 'Pedido pronto', monta: !s.cotado, cotado: s.cotado, cotar: () => this.faz({ cotado: true }, 'Pedido enviado a 3 fornecedores.'),
+      pedido: compra.map(({ i }) => { const b = INICIO.find((k) => k.id === i.id), sug = Math.ceil((HORIZONTE - conta(b).dias) * i.uso / i.passo) * i.passo, n = s.ped[i.id] ?? sug, poe = (v) => () => this.setState({ ped: { ...s.ped, [i.id]: Math.max(0, v) } }); return { nome: i.nome, un: i.un, n: String(n), menos: poe(n - i.passo), mais: poe(n + i.passo), monta: !s.cotado, foi: s.cotado }; }),
+      gav: !!dm, d, entrada: !!s.ent, e, abrirEntrada: () => this.abre({ ent: { id: '', q: '', l: '', v: '' } }, 'fecha-ent'),
+      aviso: s.aviso, saiOp: s.saindo ? 0 : 1, fechar: () => this.fechar(), tecla: (ev) => { if (ev.key === 'Escape' && (s.gav || s.ent)) this.fechar(); },
+      desfazer: () => { clearTimeout(this.t2); if (s.antes) this.setState({ ...s.antes, antes: null, aviso: '' }); }
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Componente: cartão da pessoa</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+.ps-nome{border-bottom:1.5px solid transparent;transition:border-color 160ms}
+.ps-nome:hover,.ps-nome:focus-visible{border-bottom-color:currentColor}
+.ps-ac{background-color:#FFFFFF;transition:transform 220ms cubic-bezier(.22,1,.36,1),background-color 160ms}.ps-ac:hover{background-color:#E7F1F3;transform:translateY(-2px)}
+@keyframes psAbre{from{opacity:0;transform:translateY(8px) scale(.94)}}
+@keyframes psSobe{from{opacity:0;transform:translateY(8px)}}
+@keyframes psAnel{from{stroke-dashoffset:151}}
+@keyframes psCanal{from{transform:scaleX(0)}}
+@media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
+</style>
+</helmet>
+<span onMouseEnter="{{ entra }}" onMouseLeave="{{ sai }}" onKeyDown="{{ tecla }}" style="position: relative; display: inline-block; font-family: Onest, system-ui, sans-serif; z-index: {{ z }}">
+<sc-if value="{{ temNome }}" hint-placeholder-val="{{ true }}"><button type="button" class="ps-nome" ref="{{ gatilho }}" aria-expanded="{{ abertoTxt }}" onClick="{{ alterna }}" style="padding: 0; border-width: 0 0 1.5px; background: transparent; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; cursor: pointer">{{ texto }}</button></sc-if>
+<sc-if value="{{ aberto }}" hint-placeholder-val="{{ false }}">
+<span role="dialog" aria-label="{{ p.nome }}" style="position: {{ pos }}; display: block; {{ lugarA }}: 0; {{ lugarB }}: {{ dist }}; padding: {{ vao }}; width: 304px; cursor: default; white-space: normal; text-align: left; letter-spacing: 0; line-height: 1.4; font-weight: 400; font-size: 15px; color: #1B1712">
+<span style="display: block; box-sizing: border-box; padding: 18px; border: 1px solid #ECEBE7; border-radius: 20px; background: #FFFFFF; box-shadow: 0 24px 56px -16px rgba(27,23,18,.28); transform-origin: {{ origem }}; animation: psAbre 260ms cubic-bezier(.22,1,.36,1)">
+<span style="display: flex; align-items: center; gap: 14px">
+<span style="position: relative; flex: none; width: 52px; height: 52px"><svg width="52" height="52" viewBox="0 0 52 52" aria-hidden="true" style="display: block; transform: rotate(-90deg)"><circle cx="26" cy="26" r="24" fill="#E7F1F3" stroke="#ECEBE7" stroke-width="3"></circle><circle cx="26" cy="26" r="24" fill="none" stroke="{{ p.cor }}" stroke-width="3" stroke-linecap="round" stroke-dasharray="151" stroke-dashoffset="{{ p.anel }}" style="animation: psAnel 900ms cubic-bezier(.22,1,.36,1)"></circle></svg><span aria-hidden="true" style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 600; color: #0F6478">{{ p.ini }}</span></span>
+<span style="display: flex; flex-direction: column; min-width: 0; animation: psSobe 360ms cubic-bezier(.22,1,.36,1)"><span style="font-size: 18px; font-weight: 600; letter-spacing: -0.02em">{{ p.nome }}</span><span style="font-size: 14px; color: #57534B">{{ p.sub }}</span></span>
+</span>
+<sc-if value="{{ p.alerta }}" hint-placeholder-val="{{ false }}"><span style="display: inline-flex; align-items: center; gap: 7px; margin-top: 14px; padding: 5px 12px 5px 9px; border-radius: 999px; background: #FDECEC; color: #B4232A; font-size: 14px; font-weight: 600; animation: psSobe 420ms cubic-bezier(.22,1,.36,1)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17v.01"></path></svg>{{ p.alerta }}</span></sc-if>
+<span style="display: block; margin-top: 14px; padding: 12px 14px; border-radius: 14px; background: #F7F7F5; animation: psSobe 460ms cubic-bezier(.22,1,.36,1)"><span style="display: block; font-weight: 600; color: {{ p.fg }}">{{ p.agora }}</span><span style="display: block; font-size: 14px; color: #57534B">{{ p.det }}</span><span aria-hidden="true" style="display: block; height: 6px; margin-top: 10px; border-radius: 99px; background: #ECEBE7; overflow: hidden"><span style="display: block; width: {{ p.pct }}; height: 100%; border-radius: 99px; background: {{ p.cor }}; transform-origin: left; animation: psCanal 800ms cubic-bezier(.22,1,.36,1)"></span></span></span>
+<span style="display: flex; gap: 8px; margin-top: 14px; animation: psSobe 520ms cubic-bezier(.22,1,.36,1)"><a class="ps-ac" href="{{ p.href }}" style="flex: 1; display: flex; align-items: center; justify-content: center; min-height: 44px; border: 1px solid #D9D7D1; border-radius: 12px; color: #1B1712; font-size: 14px; font-weight: 600; text-decoration: none">{{ p.ir }}</a><button type="button" class="ps-ac" onClick="{{ falar }}" style="flex: 1; min-height: 44px; padding: 0 8px; border: 1px solid {{ falaBd }}; border-radius: 12px; color: {{ falaFg }}; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">{{ falaTxt }}</button></span>
+</span></span>
+</sc-if>
+</span>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"nome":{"editor":"text","default":"Bruno Lacerda"},"texto":{"editor":"text","default":""},"fixo":{"editor":"boolean","default":false},"cartao":{"editor":"boolean","default":false},"$preview":{"width":340,"height":320}}'>
+const AZUL = '#0F6478', AMBAR = '#F2A20C', VERDE = '#1F7A4D';
+// nome: [apoio, alerta, agora, detalhe, % do dia da pessoa, cor]
+const GENTE = {
+  'Helena Prado': ['52 anos, com a Dra. Marina', 'Alergia a dipirona', 'Eletro feito às 09:32', 'Resultado esperando a Dra. Marina', 80, AZUL],
+  'Nair Coelho': ['58 anos, com a Dra. Marina', 'Alergia a penicilina', 'Em consulta', 'Consultório 1, desde 10:15', 50, AZUL],
+  'Otávio Senna': ['67 anos, com o Dr. Davi', '', 'Em exame', 'Enf. Paula, até 10:30', 67, AZUL],
+  'Lívia Monteiro': ['34 anos, com a Dra. Marina', '', 'Atendida às 09:00', 'Falta assinar um termo', 90, AMBAR],
+  'Caio Bastos': ['41 anos, com a Dra. Marina', '', 'Saiu sem marcar retorno', 'A Dra. pediu volta em 30 dias', 85, AMBAR],
+  'Bruno Lacerda': ['41 anos, com a Dra. Marina', '', 'Na recepção há 8 minutos', 'Consulta às 11:00', 30, AMBAR],
+  'Teresa Nunes': ['Com a Enf. Paula', '', 'Ainda não confirmou', 'Retirada de pontos às 11:00', 10, AMBAR],
+  'Pedro Vidal': ['Com o Dr. Davi', '', 'Em consulta', 'Consultório 2, desde 10:00', 55, AZUL],
+  'Ângela Moura': ['Com o Dr. Davi', '', 'Confirmou para 11:15', 'Ultrassom na quarta, falta autorizar', 20, AZUL],
+  'Rosa Amaral': ['Com a Dra. Marina', '', 'O exame chegou às 10:16', 'A Dra. Marina ainda não viu', 85, AMBAR],
+  'Joana Tavares': ['Com o Dr. Davi', '', 'Atendida às 08:30', 'Retorno já marcado', 100, VERDE],
+  'Rui Sampaio': ['Com a Enf. Paula', '', 'Curativo feito às 08:00', 'Volta amanhã às 08:30', 100, VERDE],
+  'Selma Duarte': ['Com a Dra. Marina', '', 'Confirmou para 14:00', 'Retorno', 5, AZUL],
+  'Artur Lins': ['Com a Dra. Marina', '', 'Confirmou para 14:45', 'Consulta por vídeo', 5, AZUL],
+  'Igor Matos': ['Com o Dr. Davi', '', 'Confirmou para 14:15', 'Procedimento', 5, AZUL]
+};
+const EQUIPE = {
+  'Marina Falcão': ['Médica, direção', 'Em consulta até 11:00', 'Com Nair Coelho, consultório 1', 45], 'Davi Arantes': ['Ortopedia', 'Em consulta até 10:45', 'Com Pedro Vidal, consultório 2', 45],
+  'Paula Reis': ['Enfermagem', 'Em exame até 10:30', 'Com Otávio Senna', 67], 'Bia Moura': ['Recepção', 'Na recepção', 'Um paciente esperando', 40],
+  'Nico Tavares': ['Financeiro', 'Disponível', 'Entrou às 08:31', 25], 'Sofia Lins': ['Gerência', 'Disponível', 'Entrou às 08:02', 25]
+};
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { aberto: false, cima: false, dir: false, falou: false }; this.el = null; this.gat = (e) => { this.el = e; }; }
+  componentWillUnmount() { clearTimeout(this.t); }
+  lugar() {
+    if (!this.el) return {};
+    const r = this.el.getBoundingClientRect();
+    return { cima: r.bottom + 330 > window.innerHeight && r.top > 330, dir: r.left + 320 > window.innerWidth };
+  }
+  abre(espera) { clearTimeout(this.t); this.t = setTimeout(() => this.setState({ aberto: true, ...this.lugar() }), espera); }
+  fecha(espera) { clearTimeout(this.t); this.t = setTimeout(() => this.setState({ aberto: false, falou: false }), espera); }
+  renderVals() {
+    const s = this.state, nome = String(this.props.nome || 'Bruno Lacerda'), limpo = nome.replace(/^(Dra?\.|Enf\.) /, '');
+    const eq = EQUIPE[limpo], g = eq ? [eq[0], '', eq[1], eq[2], eq[3], AZUL] : GENTE[nome] || ['Paciente da clínica', '', 'Sem horário hoje', 'Veja o prontuário', 0, AZUL];
+    const fixo = String(this.props.fixo ?? false) === 'true', so = String(this.props.cartao ?? false) === 'true', aberto = fixo || so || s.aberto, partes = limpo.split(' ');
+    return {
+      texto: this.props.texto || nome, temNome: !so, pos: so ? 'relative' : 'absolute', dist: so ? '0' : '100%', vao: so ? '0' : '8px 0', aberto, abertoTxt: aberto ? 'true' : 'false', z: aberto ? 30 : 'auto', gatilho: this.gat,
+      lugarA: s.dir ? 'right' : 'left', lugarB: s.cima ? 'bottom' : 'top', origem: `${s.dir ? 'right' : 'left'} ${s.cima ? 'bottom' : 'top'}`,
+      p: { nome, ini: partes[0][0] + (partes[1] || ' ')[0], sub: g[0], alerta: g[1], agora: g[2], det: g[3], pct: `${g[4]}%`, anel: String(151 - 151 * g[4] / 100), cor: g[5], fg: g[5] === AMBAR ? '#A85800' : '#1B1712', href: eq ? 'Interno.dc.html' : 'Prontuario.dc.html', ir: eq ? 'Mandar recado' : 'Prontuário' },
+      falaTxt: s.falou ? (eq ? 'Avisado' : 'Mensagem pronta') : eq ? 'Chamar aqui' : 'WhatsApp', falaBd: s.falou ? '#1F7A4D' : '#D9D7D1', falaFg: s.falou ? '#1F7A4D' : '#1B1712',
+      falar: (e) => { e.stopPropagation(); this.setState({ falou: true }); },
+      entra: () => this.abre(180), sai: () => this.fecha(160), alterna: (e) => { e.stopPropagation(); clearTimeout(this.t); this.setState({ aberto: !s.aberto, ...this.lugar() }); },
+      tecla: (e) => { if (e.key === 'Escape' && s.aberto) { e.stopPropagation(); this.fecha(0); } }
+    };
+  }
+}
+</script>
+</body>
+</html>

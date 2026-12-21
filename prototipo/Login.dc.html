@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Entrar na Lumiar</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#0F6478}a:hover{color:#1B1712}
+:focus-visible{outline:2px solid #0F6478;outline-offset:2px}
+input::placeholder{color:#6B665D}
+.tinta{background-color:#1B1712;color:#FFFFFF}.tinta:hover{background-color:#3A352D;color:#FFFFFF}
+.tinta:disabled{background-color:#ECEBE7;color:#6B665D;cursor:default}
+.linha{background-color:#FFFFFF;color:#1B1712}.linha:hover{background-color:#F7F7F5;color:#1B1712}
+.nada{background-color:transparent;color:#57534B}.nada:hover{background-color:#F7F7F5;color:#1B1712}
+@keyframes pop{from{opacity:0;transform:translateY(6px) scale(.97)}}
+@keyframes veu{from{opacity:0}}
+@keyframes modal{from{opacity:0;transform:translateY(14px) scale(.98)}}
+@keyframes gaveta{from{opacity:0;transform:translateX(32px)}}
+@keyframes gota{from{opacity:0;transform:translateY(-18px)}}
+@keyframes risco{from{stroke-dashoffset:30}}
+.pop{animation:pop .22s cubic-bezier(.22,1,.36,1)}.veu{animation:veu .18s ease-out}
+.modal{animation:modal .28s cubic-bezier(.22,1,.36,1)}.gaveta{animation:gaveta .32s cubic-bezier(.22,1,.36,1)}
+.gota{animation:gota .36s cubic-bezier(.22,1,.36,1)}.risco{stroke-dasharray:30;animation:risco .36s .1s cubic-bezier(.22,1,.36,1) backwards}
+@media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
+
+@keyframes sobe{from{opacity:0;transform:translateY(12px)}}
+@keyframes onda{from{transform:translateX(0)}to{transform:translateX(-600px)}}
+@keyframes ondavolta{from{transform:translateX(-600px)}to{transform:translateX(0)}}
+@keyframes respira{0%,100%{transform:scaleX(1)}50%{transform:scaleX(.86)}}
+.s1{animation:sobe .52s cubic-bezier(.22,1,.36,1) backwards}.s2{animation:sobe .52s .07s cubic-bezier(.22,1,.36,1) backwards}.s3{animation:sobe .6s .5s cubic-bezier(.22,1,.36,1) backwards}
+.col{width:400px;margin-left:96px;padding-top:40px}.topo{min-height:284px;padding-bottom:28px}.rodape{position:absolute;left:96px;right:96px;top:884px}
+.titulo{font-size:56px;margin-top:100px}.alem{display:block}
+@media (max-width:1240px){.cena{left:calc(100% - 1240px)!important}}
+@media (max-width:960px){.cena{left:100%!important;transform:translateX(-456px) scale(.36)}.mar{height:160px!important}
+.col{width:auto;max-width:440px;margin:0 20px;padding-top:24px}.topo{min-height:350px;padding-bottom:24px;max-width:184px}.titulo{font-size:32px;margin-top:36px}.sub{font-size:15px!important}.rodape{position:static;margin:32px 20px 24px}}
+</style>
+</helmet>
+<div style="position: relative; min-height: max(960px, 100vh); overflow: hidden; background: #FFFFFF; font-family: Onest, system-ui, sans-serif; font-size: 15px; line-height: 1.45; color: #1B1712; font-variant-numeric: tabular-nums">
+<div style="position: relative; max-width: 1440px; margin: 0 auto">
+
+<div class="cena" aria-hidden="true" style="position: absolute; left: 0; top: 0; width: 1240px; height: 960px; transform-origin: 0 0; pointer-events: none">
+<div style="position: absolute; left: -2400px; right: -2400px; top: -400px; height: 1230px; overflow: hidden">
+<div style="position: absolute; left: 3180px; top: 1006px; width: 420px; height: 420px; border-radius: 999px; background: #F4D35E; transform: translateY({{ sol }}); transition: transform {{ tempo }} cubic-bezier(.22,1,.36,1)"></div>
+</div>
+<div class="mar" style="position: absolute; left: -2400px; right: -2400px; top: 800px; height: 1600px; overflow: hidden"><div style="position: absolute; left: 0; right: 0; top: 158px; bottom: 0; background: #CFE3E8"></div>
+<svg width="7000" height="60" viewBox="0 0 7000 60" style="position: absolute; left: -200px; top: 0; animation: ondavolta 17s linear infinite"><path d="M0 12c100 0 200 14 300 14s200 -14 300 -14c100 0 200 14 300 14s200 -14 300 -14c100 0 200 14 300 14s200 -14 300 -14c100 0 200 14 300 14s200 -14 300 -14c100 0 200 14 300 14s200 -14 300 -14c100 0 200 14 300 14s200 -14 300 -14c100 0 200 14 300 14s200 -14 300 -14c100 0 200 14 300 14s200 -14 300 -14c100 0 200 14 300 14s200 -14 300 -14c100 0 200 14 300 14s200 -14 300 -14c100 0 200 14 300 14s200 -14 300 -14V60H0z" fill="#E7F1F3"></path></svg>
+<svg width="7000" height="160" viewBox="0 0 7000 160" style="position: absolute; left: 0; top: 0; animation: onda 11s linear infinite"><path d="M0 26c100 0 200 -14 300 -14s200 14 300 14c100 0 200 -14 300 -14s200 14 300 14c100 0 200 -14 300 -14s200 14 300 14c100 0 200 -14 300 -14s200 14 300 14c100 0 200 -14 300 -14s200 14 300 14c100 0 200 -14 300 -14s200 14 300 14c100 0 200 -14 300 -14s200 14 300 14c100 0 200 -14 300 -14s200 14 300 14c100 0 200 -14 300 -14s200 14 300 14c100 0 200 -14 300 -14s200 14 300 14c100 0 200 -14 300 -14s200 14 300 14V160H0z" fill="#CFE3E8"></path></svg>
+</div>
+<sc-for list="{{ reflexos }}" as="r" hint-placeholder-count="4"><div style="position: absolute; left: 790px; top: {{ r.y }}; width: 400px; height: 14px; display: flex; justify-content: center"><div style="width: {{ r.w }}; height: 14px; transition: width 1500ms {{ r.d }} cubic-bezier(.22,1,.36,1)"><div style="height: 14px; border-radius: 14px; background: {{ r.c }}; animation: respira 7s {{ r.d }} ease-in-out infinite"></div></div></div></sc-for>
+</div>
+
+<main class="col" style="position: relative; box-sizing: border-box">
+<div style="opacity: {{ op }}; transform: translateY({{ dy }}); transition: opacity 140ms ease-out, transform 140ms ease-out">
+<div class="topo" style="box-sizing: border-box">
+<div style="display: flex; align-items: center; gap: 13px"><svg width="44" height="44" viewBox="0 0 40 40" aria-hidden="true" style="flex: none"><circle cx="20" cy="20" r="20" fill="#0F6478"></circle><path d="M9 24a11 11 0 0 1 22 0z" fill="#FFFFFF"></path><path d="M12 28.5h16M16 32.5h8" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"></path></svg><div style="display: flex; flex-direction: column; line-height: 1.2"><span style="font-size: 19px; font-weight: 600; letter-spacing: -0.02em">Lumiar</span><span style="font-size: 13px; color: #6B665D">Clínica integrada</span></div></div>
+<h1 id="titulo" tabindex="-1" class="titulo" style="margin-bottom: 0; line-height: 1.06; font-weight: 600; letter-spacing: -0.045em; outline: none; text-wrap: balance">{{ titulo }}</h1>
+<p class="sub" style="margin: 12px 0 0; font-size: 18px; line-height: 1.4; color: #57534B; text-wrap: pretty">{{ sub }}</p>
+</div>
+
+<sc-if value="{{ t.entrar }}" hint-placeholder-val="{{ true }}">
+<form class="s1" onSubmit="{{ entrar }}" style="margin: 0; display: flex; flex-direction: column; gap: 18px">
+<div style="display: flex; flex-direction: column; gap: 8px"><label for="lg-email" style="font-weight: 600">E-mail</label><input id="lg-email" type="email" autocomplete="off" placeholder="nome@lumiar.example" value="{{ email }}" onChange="{{ mudaEmail }}" aria-invalid="{{ invEmail }}" aria-describedby="lg-e1" style="box-sizing: border-box; width: 100%; border-radius: 12px; background: #F7F7F5; color: #1B1712; font: inherit; font-size: 16px; height: 56px; padding: 0 16px; border: 1px solid {{ bEmail }}"><sc-if value="{{ eEmail }}" hint-placeholder-val="{{ false }}"><span id="lg-e1" role="alert" style="font-size: 14px; color: #B4232A">{{ eEmail }}</span></sc-if></div>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: center; justify-content: space-between"><label for="lg-senha" style="font-weight: 600">Senha</label><button type="button" onClick="{{ irEsqueci }}" class="nada" style="border: 0; border-radius: 12px; font: inherit; cursor: pointer; min-height: 44px; margin: -11px -10px -11px 0; padding: 0 10px; font-size: 14px; color: #0F6478; font-weight: 600">Esqueci a senha</button></div>
+<div style="position: relative"><input id="lg-senha" type="{{ tipoSenha }}" autocomplete="off" value="{{ senha }}" onChange="{{ mudaSenha }}" onKeyDown="{{ caps }}" aria-invalid="{{ invSenha }}" aria-describedby="lg-e2" style="box-sizing: border-box; width: 100%; border-radius: 12px; background: #F7F7F5; color: #1B1712; font: inherit; font-size: 16px; height: 56px; padding: 0 60px 0 16px; border: 1px solid {{ bSenha }}"><button type="button" onClick="{{ verSenha }}" aria-pressed="{{ mostra }}" aria-label="{{ rotVer }}" class="nada" style="border: 0; border-radius: 12px; font: inherit; cursor: pointer; position: absolute; right: 6px; top: 6px; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center"><sc-if value="{{ oculta }}" hint-placeholder-val="{{ true }}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; display: block"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"></path></svg></sc-if><sc-if value="{{ mostra }}" hint-placeholder-val="{{ false }}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; display: block"><path d="M4 4l16 16M9.5 5.800A9 9 0 0 1 12 5.500c6 0 9.5 6.5 9.5 6.500a17 17 0 0 1-3 3.700M6 7.700A16 16 0 0 0 2.5 12S6 18.5 12 18.500a9 9 0 0 0 4-1M10 10a3 3 0 0 0 4 4"></path></svg></sc-if></button></div>
+<p id="lg-e2" aria-live="polite" style="margin: 0; min-height: 20px; font-size: 14px; line-height: 1.4; color: {{ corDica }}">{{ dica }}</p>
+</div>
+<button type="submit" class="tinta" style="border: 0; border-radius: 12px; font: inherit; font-weight: 600; cursor: pointer; min-height: 56px; font-size: 17px">Entrar</button>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 10px">
+<button type="button" class="linha" onClick="{{ irTurno }}" style="border: 1px solid #D9D7D1; border-radius: 12px; font: inherit; font-weight: 600; cursor: pointer; min-height: 52px; padding: 0 8px; font-size: 15px; display: flex; align-items: center; justify-content: center; gap: 9px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; display: block"><path d="M5 5h.01M12 5h.01M19 5h.01M5 12h.01M12 12h.01M19 12h.01M12 19h.01"></path></svg>Entrar com PIN</button>
+<button type="button" class="linha" onClick="{{ irConvite }}" style="border: 1px solid #D9D7D1; border-radius: 12px; font: inherit; font-weight: 600; cursor: pointer; min-height: 52px; padding: 0 8px; font-size: 15px; display: flex; align-items: center; justify-content: center; gap: 9px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; display: block"><path d="M4 6h16v12H4zM4 7l8 6 8-6"></path></svg>Tenho convite</button>
+</div>
+</form>
+</sc-if>
+
+<sc-if value="{{ t.bloqueado }}" hint-placeholder-val="{{ false }}">
+<div class="s1" style="display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; align-items: baseline; gap: 12px"><span role="timer" style="font-size: 72px; line-height: 1; font-weight: 600; letter-spacing: -0.05em">{{ resta }}</span><span style="color: #57534B">até poder tentar de novo</span></div>
+<p style="margin: 0; font-size: 15px; color: #57534B; text-wrap: pretty">A pausa protege a sua conta de quem fica tentando adivinhar. Sofia Lins, da gerência, também foi avisada e pode liberar antes.</p>
+<div style="display: flex; flex-direction: column; gap: 10px"><button type="button" id="lg-bloq" class="tinta" onClick="{{ irEsqueci }}" style="border: 0; border-radius: 12px; font: inherit; font-weight: 600; cursor: pointer; min-height: 56px; font-size: 17px">Criar outra senha</button>
+<button type="button" class="linha" onClick="{{ irEntrar }}" style="border: 1px solid #D9D7D1; border-radius: 12px; font: inherit; font-weight: 600; cursor: pointer; min-height: 52px">Voltar</button></div>
+</div>
+</sc-if>
+
+<sc-if value="{{ t.codigo }}" hint-placeholder-val="{{ false }}">
+<div class="s1" style="display: flex; flex-direction: column; gap: 18px">
+<div style="position: relative"><label for="lg-cod" style="display: block; margin-bottom: 8px; font-weight: 600">Código de 6 números</label>
+<div style="position: relative"><div aria-hidden="true" style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px"><sc-for list="{{ casas }}" as="c" hint-placeholder-count="6"><span style="height: 68px; margin-left: {{ c.ml }}; box-sizing: border-box; border: {{ c.bw }} solid {{ c.bd }}; border-radius: 12px; background: {{ c.bg }}; display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 600; letter-spacing: -0.02em">{{ c.n }}</span></sc-for></div>
+<input id="lg-cod" type="text" inputmode="numeric" autocomplete="off" maxlength="6" value="{{ codigo }}" onChange="{{ mudaCodigo }}" aria-describedby="lg-e3" style="position: absolute; inset: 0; width: 100%; height: 100%; box-sizing: border-box; border: 0; border-radius: 12px; opacity: 0; font-size: 16px"></div>
+<p id="lg-e3" aria-live="polite" style="margin: 8px 0 0; min-height: 20px; font-size: 14px; color: {{ corCod }}">{{ dicaCod }}</p></div>
+<button type="button" role="checkbox" aria-checked="{{ lembrar }}" onClick="{{ mudaLembrar }}" class="nada" style="border: 0; border-radius: 12px; font: inherit; cursor: pointer; min-height: 44px; margin: 0 -8px; padding: 0 8px; display: flex; align-items: center; gap: 12px; text-align: left; color: #1B1712"><span style="flex: none; width: 24px; height: 24px; box-sizing: border-box; border: 1px solid {{ lemBd }}; border-radius: 7px; background: {{ lemBg }}; color: #FFFFFF; display: flex; align-items: center; justify-content: center"><sc-if value="{{ lembrar }}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; display: block"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></sc-if></span>Confiar neste computador por 30 dias</button>
+<button type="button" class="tinta" onClick="{{ confirmarCod }}" style="border: 0; border-radius: 12px; font: inherit; font-weight: 600; cursor: pointer; min-height: 56px; font-size: 17px">Confirmar</button>
+<div style="position: relative; display: flex; justify-content: space-between; gap: 8px"><button type="button" class="nada" onClick="{{ irEntrar }}" style="border: 0; border-radius: 12px; font: inherit; cursor: pointer; min-height: 44px; margin-left: -10px; padding: 0 12px 0 6px; font-weight: 600; display: flex; align-items: center; gap: 6px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; display: block"><path d="M15 5l-7 7 7 7"></path></svg>Voltar</button>
+<button type="button" class="nada" onClick="{{ outros }}" aria-expanded="{{ pop }}" style="border: 0; border-radius: 12px; font: inherit; cursor: pointer; min-height: 44px; margin-right: -10px; padding: 0 10px; font-weight: 600; color: #0F6478">Estou sem o celular</button>
+<sc-if value="{{ pop }}" hint-placeholder-val="{{ false }}"><button type="button" aria-label="Fechar opções" tabindex="-1" onClick="{{ fecharPop }}" style="position: fixed; inset: 0; z-index: 3; border: 0; background: transparent; cursor: default"></button>
+<div role="dialog" aria-labelledby="pop-t" onKeyDown="{{ escPop }}" class="pop" style="border: 1px solid #ECEBE7; border-radius: 16px; background: #FFFFFF; box-shadow: 0 16px 40px -12px rgba(27, 23, 18, 0.22); position: absolute; z-index: 4; right: 0; bottom: 52px; width: 352px; max-width: 100%; box-sizing: border-box; padding: 18px 12px 12px; transform-origin: 85% 100%; opacity: {{ opPop }}; transition: opacity 140ms">
+<p id="pop-t" style="margin: 0 8px 8px; font-weight: 600">Outro jeito de confirmar</p>
+<button type="button" id="pop-1" class="linha" onClick="{{ reserva }}" style="border: 0; border-radius: 12px; font: inherit; cursor: pointer; width: 100%; min-height: 60px; padding: 8px; text-align: left"><span style="display: block; font-weight: 600">Código de reserva</span><span style="font-size: 14px; color: #57534B">Um dos 8 que você guardou ao ativar.</span></button>
+<button type="button" class="linha" onClick="{{ pedirSofia }}" style="border: 0; border-radius: 12px; font: inherit; cursor: pointer; width: 100%; min-height: 60px; padding: 8px; text-align: left"><span style="display: block; font-weight: 600">Pedir à gerência</span><span style="font-size: 14px; color: #57534B">Sofia confirma que é você e libera uma vez.</span></button>
+</div></sc-if></div>
+</div>
+</sc-if>
+
+<sc-if value="{{ t.onde }}" hint-placeholder-val="{{ false }}">
+<div class="s1" style="display: flex; flex-direction: column; gap: 10px">
+<sc-for list="{{ lugares }}" as="l" hint-placeholder-count="3"><button type="button" class="linha" id="{{ l.id }}" onClick="{{ l.ir }}" style="border: 1px solid #D9D7D1; border-radius: 12px; font: inherit; font-weight: 600; cursor: pointer; min-height: 84px; padding: 12px 16px 12px 20px; text-align: left; display: flex; align-items: center; gap: 14px"><span style="flex: 1; min-width: 0"><span style="display: block; font-size: 18px; letter-spacing: -0.02em">{{ l.nome }}</span><span style="display: block; margin-top: 2px; font-size: 14px; font-weight: 400; color: #57534B">{{ l.sub }}</span></span><span style="flex: none; color: #6B665D"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; display: block"><path d="M9 5l7 7-7 7"></path></svg></span></button></sc-for>
+<p style="margin: 8px 0 0; font-size: 14px; color: #57534B">Dá para trocar depois, sem sair.</p>
+</div>
+</sc-if>
+
+<sc-if value="{{ t.esqueci }}" hint-placeholder-val="{{ false }}">
+<form class="s1" onSubmit="{{ mandarLink }}" style="margin: 0; display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; flex-direction: column; gap: 8px"><label for="lg-rec" style="font-weight: 600">E-mail</label><input id="lg-rec" type="email" autocomplete="off" placeholder="nome@lumiar.example" value="{{ email }}" onChange="{{ mudaEmail }}" aria-describedby="lg-e4" style="box-sizing: border-box; width: 100%; border-radius: 12px; background: #F7F7F5; color: #1B1712; font: inherit; font-size: 16px; height: 56px; padding: 0 16px; border: 1px solid {{ bEmail }}"><p id="lg-e4" aria-live="polite" style="margin: 0; min-height: 20px; font-size: 14px; color: #B4232A">{{ eEmail }}</p></div>
+<button type="submit" class="tinta" style="border: 0; border-radius: 12px; font: inherit; font-weight: 600; cursor: pointer; min-height: 56px; font-size: 17px">Mandar o link</button>
+<button type="button" class="nada" onClick="{{ irEntrar }}" style="border: 0; border-radius: 12px; font: inherit; cursor: pointer; align-self: flex-start; min-height: 44px; margin-left: -10px; padding: 0 12px 0 6px; font-weight: 600; display: flex; align-items: center; gap: 6px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; display: block"><path d="M15 5l-7 7 7 7"></path></svg>Voltar</button>
+</form>
+</sc-if>
+
+<sc-if value="{{ t.enviado }}" hint-placeholder-val="{{ false }}">
+<div class="s1" style="display: flex; flex-direction: column; gap: 20px">
+<div style="border-top: 1px solid #ECEBE7"><sc-for list="{{ passos }}" as="p" hint-placeholder-count="3"><div style="display: flex; gap: 16px; padding: 14px 0; border-bottom: 1px solid #ECEBE7"><span style="flex: 0 0 20px; font-weight: 600; color: #6B665D">{{ p.n }}</span><span>{{ p.t }}</span></div></sc-for></div>
+<button type="button" class="tinta" id="lg-env" onClick="{{ irEntrar }}" style="border: 0; border-radius: 12px; font: inherit; font-weight: 600; cursor: pointer; min-height: 56px; font-size: 17px">Voltar para a entrada</button>
+<p aria-live="polite" style="margin: 0; font-size: 14px; color: #57534B">{{ reenvio }} <sc-if value="{{ podeReenviar }}" hint-placeholder-val="{{ true }}"><button type="button" onClick="{{ reenviar }}" class="nada" style="border: 0; border-radius: 12px; font: inherit; cursor: pointer; min-height: 44px; margin: -12px 0; padding: 0 6px; font-size: 14px; font-weight: 600; color: #0F6478">Mandar de novo</button></sc-if></p>
+</div>
+</sc-if>
+
+<sc-if value="{{ t.convite }}" hint-placeholder-val="{{ false }}">
+<form class="s1" onSubmit="{{ criar }}" style="margin: 0; display: flex; flex-direction: column; gap: 18px">
+<div style="display: flex; align-items: center; gap: 14px; padding: 14px 0; border-top: 1px solid #ECEBE7; border-bottom: 1px solid #ECEBE7"><span aria-hidden="true" style="flex: none; width: 40px; height: 40px; border-radius: 999px; background: #F7F7F5; color: #57534B; font-size: 14px; font-weight: 600; display: flex; align-items: center; justify-content: center">LC</span><span style="line-height: 1.35"><span style="display: block; font-weight: 600">lia@lumiar.example</span><span style="font-size: 14px; color: #57534B">Enfermagem, a convite de Sofia Lins</span></span></div>
+<div style="display: flex; flex-direction: column; gap: 8px"><label for="lg-nova" style="font-weight: 600">Crie uma senha</label>
+<div style="position: relative"><input id="lg-nova" type="{{ tipoSenha }}" autocomplete="off" value="{{ nova }}" onChange="{{ mudaNova }}" aria-describedby="lg-e5" style="box-sizing: border-box; width: 100%; border-radius: 12px; background: #F7F7F5; color: #1B1712; font: inherit; font-size: 16px; height: 56px; padding: 0 60px 0 16px; border: 1px solid #D9D7D1"><button type="button" onClick="{{ verSenha }}" aria-pressed="{{ mostra }}" aria-label="{{ rotVer }}" class="nada" style="border: 0; border-radius: 12px; font: inherit; cursor: pointer; position: absolute; right: 6px; top: 6px; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center"><sc-if value="{{ oculta }}" hint-placeholder-val="{{ true }}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; display: block"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"></path></svg></sc-if><sc-if value="{{ mostra }}" hint-placeholder-val="{{ false }}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; display: block"><path d="M4 4l16 16M9.5 5.800A9 9 0 0 1 12 5.500c6 0 9.5 6.5 9.5 6.500a17 17 0 0 1-3 3.700M6 7.700A16 16 0 0 0 2.5 12S6 18.5 12 18.500a9 9 0 0 0 4-1M10 10a3 3 0 0 0 4 4"></path></svg></sc-if></button></div>
+<div aria-hidden="true" style="height: 8px; margin-top: 4px; border-radius: 8px; background: #ECEBE7; overflow: hidden"><div style="height: 8px; width: {{ forca.w }}; border-radius: 8px; background: {{ forca.cor }}; transition: width 600ms cubic-bezier(.22,1,.36,1)"></div></div>
+<p id="lg-e5" aria-live="polite" style="margin: 0; min-height: 42px; font-size: 14px; line-height: 1.5; color: #57534B"><span style="font-weight: 600; margin-right: {{ forca.mr }}; color: {{ forca.txt }}">{{ forca.nome }}</span><span>{{ forca.motivo }}</span></p></div>
+<button type="submit" class="tinta" disabled="{{ forca.nao }}" style="border: 0; border-radius: 12px; font: inherit; font-weight: 600; cursor: pointer; min-height: 56px; font-size: 17px">Criar senha e entrar</button>
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px"><button type="button" class="nada" onClick="{{ irEntrar }}" style="border: 0; border-radius: 12px; font: inherit; cursor: pointer; min-height: 44px; margin-left: -10px; padding: 0 12px 0 6px; font-weight: 600; display: flex; align-items: center; gap: 6px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; display: block"><path d="M15 5l-7 7 7 7"></path></svg>Voltar</button></div>
+</form>
+</sc-if>
+
+<sc-if value="{{ t.turno }}" hint-placeholder-val="{{ false }}">
+<div class="s1">
+<ul style="margin: 0; padding: 0; list-style: none; border-top: 1px solid #ECEBE7"><sc-for list="{{ turno }}" as="p" hint-placeholder-count="4"><li style="border-bottom: 1px solid #ECEBE7"><button type="button" id="{{ p.id }}" onClick="{{ p.ir }}" class="linha" style="border: 0; border-radius: 12px; font: inherit; cursor: pointer; width: 100%; min-height: 76px; margin: 4px 0; padding: 8px 12px 8px 8px; text-align: left; display: flex; align-items: center; gap: 16px"><span aria-hidden="true" style="flex: none; width: 52px; height: 52px; border-radius: 999px; background: #E7F1F3; color: #0F6478; font-size: 17px; font-weight: 600; display: flex; align-items: center; justify-content: center">{{ p.ini }}</span><span style="flex: 1; min-width: 0; line-height: 1.35"><span style="display: block; font-size: 18px; font-weight: 600; letter-spacing: -0.02em">{{ p.nome }}</span><span style="font-size: 14px; color: #57534B">{{ p.sub }}</span></span><span style="flex: none; color: #6B665D"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; display: block"><path d="M9 5l7 7-7 7"></path></svg></span></button></li></sc-for></ul>
+<button type="button" class="nada" onClick="{{ irEntrar }}" style="border: 0; border-radius: 12px; font: inherit; cursor: pointer; min-height: 48px; margin: 14px 0 0 -10px; padding: 0 12px 0 6px; font-weight: 600; display: flex; align-items: center; gap: 6px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; display: block"><path d="M15 5l-7 7 7 7"></path></svg>Entrar com e-mail e senha</button>
+</div>
+</sc-if>
+
+<sc-if value="{{ t.pin }}" hint-placeholder-val="{{ false }}">
+<div class="s1" id="lg-pin" tabindex="0" role="group" aria-label="PIN de 4 números, use o teclado" onKeyDown="{{ teclaPin }}" style="outline: none; border-radius: 12px">
+<div role="img" aria-label="{{ pinFala }}" style="display: flex; gap: 14px; height: 24px; align-items: center"><sc-for list="{{ bolas }}" as="b" hint-placeholder-count="4"><span style="width: 20px; height: 20px; box-sizing: border-box; border-radius: 999px; border: 2px solid {{ b.bd }}; background: {{ b.bg }}; transition: background-color 180ms"></span></sc-for></div>
+<p aria-live="polite" style="margin: 10px 0 14px; min-height: 20px; font-size: 14px; color: {{ corPin }}">{{ dicaPin }}</p>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px"><sc-for list="{{ teclas }}" as="k" hint-placeholder-count="10"><button type="button" class="linha" onClick="{{ k.ir }}" aria-label="{{ k.fala }}" style="border: 1px solid #D9D7D1; border-radius: 12px; font: inherit; font-weight: 600; cursor: pointer; grid-column: {{ k.gc }}; height: 68px; font-size: 26px; font-weight: 500; display: flex; align-items: center; justify-content: center">{{ k.n }}</button></sc-for><button type="button" class="nada" onClick="{{ apaga }}" aria-label="Apagar o último número" style="border: 0; border-radius: 12px; font: inherit; cursor: pointer; height: 68px; display: flex; align-items: center; justify-content: center"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; display: block"><path d="M9 6h11v12H9l-6-6zM12 10l4 4M16 10l-4 4"></path></svg></button></div>
+<button type="button" class="nada" onClick="{{ irTurno }}" style="border: 0; border-radius: 12px; font: inherit; cursor: pointer; min-height: 48px; margin: 14px 0 0 -10px; padding: 0 12px 0 6px; font-weight: 600; display: flex; align-items: center; gap: 6px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; display: block"><path d="M15 5l-7 7 7 7"></path></svg>{{ naoSou }}</button>
+</div>
+</sc-if>
+
+<sc-if value="{{ t.pronto }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 24px">
+<p class="s2" role="status" style="margin: 0; display: flex; align-items: center; gap: 10px; color: #1F7A4D; font-weight: 600"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="risco" d="M4 12.500l5 5L20 6.5"></path></svg>{{ entrou }}</p>
+<div class="s3" style="display: flex; flex-direction: column; gap: 10px"><a id="lg-abrir" href="Painel.dc.html" class="tinta" style="border: 0; border-radius: 12px; font: inherit; font-weight: 600; cursor: pointer; min-height: 60px; box-sizing: border-box; font-size: 18px; text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 10px">Abrir o painel<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; display: block"><path d="M9 5l7 7-7 7"></path></svg></a>
+<button type="button" class="nada" onClick="{{ sair }}" style="border: 0; border-radius: 12px; font: inherit; cursor: pointer; min-height: 48px; font-weight: 600">{{ naoSou }} Sair</button></div>
+<p class="s3" style="margin: 0; font-size: 14px; color: #57534B; text-wrap: pretty">{{ notaPronto }}</p>
+</div>
+</sc-if>
+</div>
+</main>
+
+<footer class="rodape" style="min-height: 44px; display: flex; flex-wrap: wrap; align-items: center; gap: 0 28px; font-size: 13px; color: #57534B">
+<span style="display: flex; align-items: center; gap: 7px"><svg width="14" height="14" viewBox="3 6.4 40 40" aria-hidden="true"><g transform="rotate(42 24 26)"><path fill="#F9B52B" d="M24 2C24 2 41 17.5 41 29.5A17 17 0 0 1 7 29.5C7 17.5 24 2 24 2Z"></path><path d="M24 0C24 11 14.5 14 16 22.5S31 29 31.5 37C31.8 41.5 28 45 25 48" fill="none" stroke="#FFFFFF" stroke-width="4.4"></path></g></svg>feito com silvea</span>
+<span style="display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px">Protótipo: qualquer valor entra.<sc-if value="{{ podeEncher }}" hint-placeholder-val="{{ false }}"><button type="button" class="nada" onClick="{{ encher }}" style="border: 0; border-radius: 12px; font: inherit; cursor: pointer; min-height: 44px; padding: 0 8px; font-size: 13px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px">Preencher exemplo</button></sc-if><sc-if value="{{ podeErrar }}" hint-placeholder-val="{{ true }}"><button type="button" class="nada" onClick="{{ simular }}" style="border: 0; border-radius: 12px; font: inherit; cursor: pointer; min-height: 44px; padding: 0 8px; font-size: 13px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px">Simular erro</button></sc-if></span>
+</footer>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":960}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { tela: 'entrar', saindo: false, email: 'marina@lumiar.example', senha: 'exemplo', mostra: false, capsOn: false, eEmail: '', eSenha: '', erros: 2, codigo: '', eCod: false, lembrar: false, pop: false, popSai: false, reserva: false, pedido: false, nova: '', quem: 'Marina', pin: '', ePin: '', errosPin: 0, unidade: '', reenviado: false, seg: 300 };
+    this.timers = [];
+  }
+  componentWillUnmount() { this.timers.forEach(clearTimeout); clearInterval(this.relogio); }
+  depois(ms, f) { this.timers.push(setTimeout(f, ms)); }
+  focar(id) { this.depois(60, () => { const e = document.getElementById(id); if (e) e.focus({ preventScroll: true }); }); }
+  ir(tela, extra) {
+    if (this.state.saindo) return;
+    this.setState({ saindo: true, pop: false });
+    this.depois(140, () => {
+      this.setState({ tela, saindo: false, mostra: false, eEmail: '', eSenha: '', ...extra });
+      this.focar({ entrar: 'lg-senha', codigo: 'lg-cod', onde: 'lugar-0', esqueci: 'lg-rec', enviado: 'lg-env', convite: 'lg-nova', turno: 'pes-0', pin: 'lg-pin', pronto: 'lg-abrir', bloqueado: 'lg-bloq' }[tela]);
+    });
+  }
+  bloquear() {
+    clearInterval(this.relogio);
+    this.ir('bloqueado', { seg: 300 });
+    this.relogio = setInterval(() => { const seg = this.state.seg - 1; if (seg <= 0) { clearInterval(this.relogio); this.ir('entrar', { erros: 0 }); } else this.setState({ seg }); }, 1000);
+  }
+  medir(s) {
+    const n = s.length, b = s.toLowerCase(), v = '#B4232A', a = '#A85800', g = '#1F7A4D';
+    const r = (w, cor, nome, motivo, nao) => ({ w: `${w}%`, cor, txt: cor, nome, motivo, nao, v: w, mr: nome ? '5px' : '0px' });
+    if (!n) return { ...r(0, '#57534B', '', 'Pelo menos 10 letras. Três ou quatro palavras soltas funcionam melhor que símbolos.', true) };
+    if (['lia', 'campos', 'lumiar', 'clinica'].some((p) => b.includes(p))) return r(12, v, 'Fácil de adivinhar.', 'Tem o seu nome ou o da clínica, que é o primeiro palpite de qualquer um.', true);
+    if (/(0123|1234|2345|3456|4567|5678|6789|abcd|qwer|asdf|senha|password)/.test(b)) return r(12, v, 'Fácil de adivinhar.', 'Tem uma sequência que está em toda lista de senhas comuns.', true);
+    if (new Set(b).size < Math.min(6, n * 0.5)) return r(18, v, 'Fácil de adivinhar.', 'Repete sempre os mesmos caracteres.', true);
+    if (n < 10) return r(10 + n * 4, a, 'Curta ainda.', n === 9 ? 'Falta 1 caractere. Tamanho protege mais que símbolo.' : `Faltam ${10 - n} caracteres. Tamanho protege mais que símbolo.`, true);
+    if (n < 16) return r(66, g, 'Boa.', 'Já pode usar. Mais uma palavra e ela fica forte.', false);
+    return r(100, g, 'Forte.', 'Comprida e sem nada óbvio. Só não use a mesma em outro lugar.', false);
+  }
+  renderVals() {
+    const s = this.state, T = {}, set = (o) => () => this.setState(o);
+    ['entrar', 'bloqueado', 'codigo', 'onde', 'esqueci', 'enviado', 'convite', 'turno', 'pin', 'pronto'].forEach((k) => { T[k] = k === s.tela; });
+    const emailOk = /^\S+@\S+\.\S+$/.test(s.email.trim()), forca = this.medir(s.nova), mm = `${Math.floor(s.seg / 60)}:${String(s.seg % 60).padStart(2, '0')}`;
+    const sol = { entrar: 90 - (emailOk ? 30 : 0) - (s.senha ? 30 : 0), bloqueado: 150, codigo: 6 - s.codigo.length * 14, onde: -112, esqueci: 84, enviado: 60, convite: 60 - forca.v * 1.4, turno: 40, pin: 10 - s.pin.length * 22, pronto: -330 }[s.tela];
+    const luz = Math.max(0.12, Math.min(1, (150 - sol) / 400));
+    const reflexos = [[340, 846], [250, 874], [160, 902], [84, 930]].map(([w, y], i) => ({ y: `${y - 7}px`, w: `${Math.round(w * (0.25 + 0.75 * Math.max(0, Math.min(1, luz * 1.6 - i * 0.2))) * (luz * 1.6 - i * 0.2 > 0.05 ? 1 : 0))}px`, d: `${i * 90}ms`, c: i ? '#FFFFFF' : '#F4D35E' }));
+    const pronto = (quem, via, unidade) => this.ir('pronto', { quem, via, unidade });
+    const mudaCod = (v) => { const c = v.replace(/\D/g, '').slice(0, 6); this.setState({ codigo: c, eCod: false }); if (c.length === 6) this.depois(420, () => { if (this.state.tela === 'codigo') this.ir('onde'); }); };
+    const digita = (n) => { if (s.pin.length > 3 || !T.pin) return; const p = this.state.pin + n; this.setState({ pin: p, ePin: '' }); if (p.length === 4) this.depois(380, () => pronto(s.quem, 'pin', 'Unidade Centro')); };
+    const apaga = () => this.setState({ pin: this.state.pin.slice(0, -1) });
+    const restam = 5 - s.erros, txt = {
+      entrar: ['Bom dia.', 'Entre e veja como a clínica amanheceu.'],
+      bloqueado: ['Uma pausa.', 'Foram 5 tentativas que não conferiram.'],
+      codigo: ['Só mais um passo.', s.reserva ? 'Digite um dos seus códigos de reserva.' : 'O código está no seu aplicativo autenticador.'],
+      onde: ['Onde você está hoje?', 'Marina, você entra em três lugares.'],
+      esqueci: ['Acontece.', 'Diga seu e-mail e mandamos um link para criar outra senha.'],
+      enviado: ['Olhe seu e-mail.', `Se ${s.email.trim() || 'esse e-mail'} tiver acesso aqui, o link já está a caminho.`],
+      convite: ['Que bom ter você, Lia.', 'Falta só uma senha que seja sua.'],
+      turno: ['Quem está no balcão?', 'Recepção 1. Toque no seu nome.'],
+      pin: [`Oi, ${s.quem}.`, 'Digite o seu PIN.'],
+      pronto: [`Bom dia, ${s.quem}.`, { Marina: 'Nair está na sala. Bruno Lacerda é o próximo, às 11:00.', Bia: 'Bruno Lacerda chega às 11:00 e Ângela Moura às 11:15.', Lia: 'A casa é sua. A equipe já sabe que você chega hoje.' }[s.quem] ?? 'A clínica já abriu. A próxima consulta é às 11:00.']
+    }[s.tela];
+    const equipe = [['Bia', 'Bia Moura', 'BM', 'Recepção, das 8h às 17h'], ['Sofia', 'Sofia Lins', 'SL', 'Gerência, das 9h às 18h'], ['Nico', 'Nico Tavares', 'NT', 'Financeiro, das 9h às 18h'], ['Paula', 'Paula Reis', 'PR', 'Enfermagem, das 7h às 16h']];
+    const casas = [0, 1, 2, 3, 4, 5].map((i) => { const n = s.codigo[i] ?? '', agora = i === s.codigo.length; return { n, ml: i === 3 ? '6px' : '0px', bw: agora ? '2px' : '1px', bd: s.eCod ? '#B4232A' : agora ? '#1B1712' : '#D9D7D1', bg: n ? '#FFFFFF' : '#F7F7F5' }; });
+    const usarExemplo = () => { this.setState({ codigo: '', eCod: false, curto: false }); [1, 2, 3, 4, 5, 6].forEach((k) => this.depois(k * 90, () => { if (this.state.codigo.length === k - 1) mudaCod('482615'.slice(0, k)); })); };
+    const tentar = (e) => { if (e && e.preventDefault) e.preventDefault(); };
+    return {
+      t: T, titulo: txt[0], sub: txt[1], op: s.saindo ? 0 : 1, dy: s.saindo ? '-6px' : '0px',
+      sol: `${sol.toFixed(0)}px`, tempo: T.pronto ? '2600ms' : '1500ms', reflexos,
+      email: s.email, senha: s.senha, mostra: s.mostra, oculta: !s.mostra, tipoSenha: s.mostra ? 'text' : 'password', rotVer: s.mostra ? 'Esconder a senha' : 'Mostrar a senha', verSenha: set({ mostra: !s.mostra }),
+      mudaEmail: (e) => this.setState({ email: e.target.value, eEmail: '' }), mudaSenha: (e) => this.setState({ senha: e.target.value, eSenha: '' }),
+      caps: (e) => { const c = !!(e.getModifierState && e.getModifierState('CapsLock')); if (c !== this.state.capsOn) this.setState({ capsOn: c }); },
+      eEmail: s.eEmail, invEmail: s.eEmail ? 'true' : 'false', invSenha: s.eSenha ? 'true' : 'false', bEmail: s.eEmail ? '#B4232A' : '#D9D7D1', bSenha: s.eSenha ? '#B4232A' : '#D9D7D1',
+      dica: s.eSenha || (s.capsOn ? 'O Caps Lock está ligado.' : 'Protótipo, não use sua senha.'), corDica: s.eSenha ? '#B4232A' : s.capsOn ? '#A85800' : '#6B665D',
+      entrar: (e) => { tentar(e); const eEmail = emailOk ? '' : 'Escreva o e-mail completo, com o arroba.', eSenha = s.senha ? '' : 'Falta a senha.'; if (eEmail || eSenha) { this.setState({ eEmail, eSenha }); return this.focar(eEmail ? 'lg-email' : 'lg-senha'); } this.ir('codigo', { codigo: '', eCod: false, curto: false, reserva: false, pedido: false }); },
+      irEntrar: () => { clearInterval(this.relogio); this.ir('entrar', { erros: 2 }); }, irEsqueci: () => this.ir('esqueci'), irTurno: () => this.ir('turno', { pin: '', ePin: '' }), irConvite: () => this.ir('convite', { nova: '' }),
+      resta: mm,
+      codigo: s.codigo, casas, mudaCodigo: (e) => mudaCod(e.target.value), podeEncher: T.codigo || T.convite, encher: T.convite ? set({ nova: 'janela trilho manga chuva' }) : usarExemplo, confirmarCod: () => { if (s.codigo.length === 6) return this.ir('onde'); this.setState({ curto: true }); this.focar('lg-cod'); },
+      dicaCod: s.curto && s.codigo.length < 6 ? (s.codigo.length === 5 ? 'Falta 1 número.' : `Faltam ${6 - s.codigo.length} números.`) : s.eCod ? 'Este código não conferiu ou já venceu. Olhe o número que está na tela agora.' : s.pedido ? 'Pedido enviado para Sofia. O código dela vale uma vez.' : s.reserva ? 'Cada código de reserva funciona uma vez só.' : 'Ele muda a cada 30 segundos.', corCod: s.eCod || (s.curto && s.codigo.length < 6) ? '#B4232A' : '#57534B',
+      lembrar: s.lembrar, mudaLembrar: set({ lembrar: !s.lembrar }), lemBd: s.lembrar ? '#1B1712' : '#8E897F', lemBg: s.lembrar ? '#1B1712' : '#FFFFFF',
+      pop: s.pop, opPop: s.popSai ? 0 : 1, outros: () => { this.setState({ pop: true, popSai: false }); this.focar('pop-1'); },
+      fecharPop: () => this.fecharPop(), escPop: (e) => { if (e.key === 'Escape') this.fecharPop(); },
+      reserva: () => { this.setState({ pop: false, reserva: true, pedido: false, codigo: '', eCod: false }); this.focar('lg-cod'); }, pedirSofia: () => { this.setState({ pop: false, pedido: true, reserva: false, codigo: '', eCod: false }); this.focar('lg-cod'); },
+      lugares: [['Unidade Centro', 'Consultório, como médica'], ['Unidade Jardim', 'Só às quintas, como médica'], ['As duas unidades', 'Direção: números e equipe']].map(([nome, sub], i) => ({ id: `lugar-${i}`, nome, sub, ir: () => pronto('Marina', 'senha', nome) })),
+      mandarLink: (e) => { tentar(e); if (!emailOk) { this.setState({ eEmail: 'Escreva o e-mail completo, com o arroba.' }); return this.focar('lg-rec'); } this.ir('enviado', { reenviado: false }); },
+      passos: [{ n: 1, t: 'Abra a mensagem da Lumiar.' }, { n: 2, t: 'Toque no link. Ele vale 30 minutos.' }, { n: 3, t: 'Crie outra senha. As sessões abertas se encerram.' }],
+      reenvio: s.reenviado ? 'Mandamos de novo. Só o link mais recente funciona.' : 'Não chegou? Veja no spam.', podeReenviar: !s.reenviado, reenviar: set({ reenviado: true }),
+      nova: s.nova, mudaNova: (e) => this.setState({ nova: e.target.value }), forca, criar: (e) => { tentar(e); if (!forca.nao) pronto('Lia', 'convite', 'Unidade Centro'); },
+      turno: equipe.map(([quem, nome, ini, sub], i) => ({ id: `pes-${i}`, nome, ini, sub, ir: () => this.ir('pin', { quem, pin: '', ePin: '', errosPin: 0 }) })),
+      bolas: [0, 1, 2, 3].map((i) => (s.pin.length > i ? { bd: '#1B1712', bg: '#1B1712' } : { bd: s.ePin ? '#B4232A' : '#B9B6AE', bg: '#FFFFFF' })), pinFala: `${s.pin.length} de 4 números digitados`,
+      dicaPin: s.ePin || 'Protótipo: qualquer número serve.', corPin: s.ePin ? '#B4232A' : '#6B665D',
+      teclas: [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map((n) => ({ n: String(n), fala: `Número ${n}`, gc: n === 0 ? '2' : 'auto', ir: () => digita(String(n)) })), apaga,
+      teclaPin: (e) => { if (/^\d$/.test(e.key)) digita(e.key); else if (e.key === 'Backspace') apaga(); },
+      naoSou: T.pin ? `Não sou ${s.quem}` : `Não é ${s.quem}?`,
+      entrou: `Confirmado às 10:20, ${s.unidade || 'Unidade Centro'}`,
+      notaPronto: s.via === 'pin' ? 'Este computador é de todos. Parado por 5 minutos, ele volta sozinho para a lista de nomes.' : s.via === 'convite' ? 'Seu próximo passo é ativar o segundo fator. O painel mostra como.' : s.lembrar ? 'Este computador fica confiável por 30 dias.' : 'Sua última entrada foi na sexta, às 17:42, neste computador.',
+      sair: () => (s.via === 'pin' ? this.ir('turno', { pin: '' }) : this.ir('entrar', { codigo: '', nova: '' })),
+      podeErrar: T.entrar || T.codigo || T.pin,
+      simular: () => {
+        if (T.entrar) { const erros = s.erros + 1; if (erros >= 5) { this.setState({ erros }); return this.bloquear(); } const r = 5 - erros; return this.setState({ erros, eSenha: `E-mail ou senha não conferem. ${r === 1 ? 'Resta 1 tentativa' : `Restam ${r} tentativas`} antes de uma pausa de 5 minutos.` }); }
+        if (T.codigo) return this.setState({ eCod: true, curto: false, codigo: '' });
+        this.setState({ pin: '', ePin: 'O PIN não conferiu. Tente mais uma vez.' });
+      }
+    };
+  }
+  fecharPop() { this.setState({ popSai: true }); this.depois(140, () => this.setState({ pop: false, popSai: false })); }
+}
+</script>
+</body>
+</html>

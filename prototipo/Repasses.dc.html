@@ -1,0 +1,650 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Repasses do mês</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#0F6478}a:hover{color:#1B1712}
+:focus-visible{outline:2px solid #0F6478;outline-offset:2px}
+input::placeholder{color:#6B665D;opacity:1}
+.tinta{background-color:#1B1712;color:#FFFFFF}.tinta:hover{background-color:#3A352D;color:#FFFFFF}
+.tinta:disabled{background-color:#ECEBE7;color:#6B665D;cursor:default !important}
+.linha{background-color:#FFFFFF;color:#1B1712}.linha:hover{background-color:#F7F7F5;color:#1B1712}
+.nu{background-color:transparent}.nu:hover{background-color:#F7F7F5}
+.fio:hover .expl{border-bottom-color:#1B1712 !important}
+@keyframes popa{from{opacity:0;transform:translateY(6px) scale(.97)}}
+@keyframes veu{from{opacity:0}}
+@keyframes caixa{from{opacity:0;transform:translateY(14px) scale(.98)}}
+@keyframes gaveta{from{opacity:0;transform:translateX(32px)}}
+@keyframes gota{from{opacity:0;transform:translate(-50%,-18px)}}
+@keyframes sai{to{opacity:0;transform:translateY(6px)}}
+@keyframes saiveu{to{opacity:0}}
+@keyframes traco{from{stroke-dashoffset:24}}
+@keyframes desce{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0 0 0 0)}}
+@keyframes novo{from{background-color:#E7F1F3}}
+@media (max-width:760px){.pg{padding:20px 16px !important}}
+@media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 960px; background: #FFFFFF; font-family: Onest, system-ui, sans-serif; font-size: 15px; line-height: 1.45; color: #1B1712; font-variant-numeric: tabular-nums">
+<div style="flex: 0 0 232px; border-right: 1px solid #ECEBE7; box-sizing: border-box"><dc-import name="Menu" ativo="fin" hint-size="232px,960px"></dc-import></div>
+<main class="pg" style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 28px 40px 24px; display: flex; flex-direction: column; gap: 26px">
+
+<header style="display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px">
+<button type="button" class="linha" onClick="{{ abrirMes }}" aria-haspopup="dialog" style="min-height: 44px; padding: 0 16px; border: 1px solid #D9D7D1; border-radius: 12px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; font-size: 15px; padding: 0 12px 0 16px"><span>{{ mesTxt }}</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M7 10l5 5 5-5"></path></svg></button>
+<sc-if value="{{ aberto }}" hint-placeholder-val="{{ true }}"><span style="font-size: 14px; color: #57534B">Em aberto</span></sc-if>
+<sc-if value="{{ travado }}" hint-placeholder-val="{{ false }}"><span style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px 4px 9px; border-radius: 999px; background: #F7F7F5; font-size: 14px; font-weight: 600; color: #57534B"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3"></path></svg>Travada</span></sc-if>
+</div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+<a href="Orcamentos.dc.html" style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; font-size: 14px; font-weight: 600; text-decoration: none; white-space: nowrap">Orçamentos</a>
+<div role="group" aria-label="O que ver" style="display: flex; padding: 2px; border-radius: 12px; background: #F7F7F5">
+<button type="button" onClick="{{ verCaminho }}" aria-pressed="{{ a1.on }}" style="min-height: 44px; padding: 0 16px; border: 1px solid {{ a1.bd }}; border-radius: 10px; background: {{ a1.bg }}; color: {{ a1.fg }}; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Caminho do dinheiro</button>
+<button type="button" onClick="{{ verRegras }}" aria-pressed="{{ a2.on }}" style="min-height: 44px; padding: 0 16px; border: 1px solid {{ a2.bd }}; border-radius: 10px; background: {{ a2.bg }}; color: {{ a2.fg }}; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Regras</button>
+</div>
+<sc-if value="{{ aberto }}" hint-placeholder-val="{{ true }}"><button type="button" class="tinta" onClick="{{ pedirFechar }}" style="min-height: 44px; padding: 0 18px; border: 0; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap">{{ rotFechar }}</button></sc-if>
+<sc-if value="{{ travado }}" hint-placeholder-val="{{ false }}"><button type="button" class="linha" onClick="{{ pedirReabrir }}" style="min-height: 44px; padding: 0 16px; border: 1px solid #D9D7D1; border-radius: 12px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; font-size: 15px">{{ rotReabrir }}</button></sc-if>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h1 style="margin: 0; font-size: 40px; line-height: 1.1; font-weight: 600; letter-spacing: -0.04em; text-wrap: balance">{{ titulo }}</h1>
+<p style="margin: 0; font-size: 16px; color: #57534B"><span>{{ resumo }}</span><span style="color: #6B665D"> Valores de exemplo.</span></p>
+</div>
+</header>
+
+<sc-if value="{{ caminho }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-wrap: wrap; gap: 36px 48px">
+<sc-for list="{{ colunas }}" as="c" hint-placeholder-count="3">
+<section aria-label="{{ c.nome }}" style="flex: 1 1 300px; min-width: 0; max-width: 480px; border-top: 1px solid #ECEBE7; padding-top: 14px">
+<div style="display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 14px"><h2 style="margin: 0; font-size: 18px; line-height: 1.3; font-weight: 600; letter-spacing: -0.02em">{{ c.nome }}</h2><span style="flex: none; font-size: 13px; color: #6B665D">{{ c.n }}</span></div>
+<div style="position: relative; height: 440px">
+<svg width="130" height="440" viewBox="0 0 130 440" role="img" aria-label="{{ c.fala }}" style="position: absolute; left: 0; top: 0; animation: {{ animC }}">
+<path d="{{ c.svg.claro }}" fill="#DCEBEE"></path>
+<path d="{{ c.svg.clin }}" fill="#DCEBEE"></path>
+<path d="{{ c.svg.preso }}" fill="#FFF3DC"></path>
+<path d="{{ c.svg.tampa }}" fill="none" stroke="#A85800" stroke-width="2.4" stroke-linecap="round"></path>
+<path d="{{ c.svg.desc }}" fill="#D9D7D1"></path>
+<path d="{{ c.svg.cheio }}" fill="#0F6478"></path>
+<path d="{{ c.svg.aj }}" fill="#1B1712"></path>
+</svg>
+<sc-for list="{{ c.etapas }}" as="e" hint-placeholder-count="6">
+<button type="button" class="nu fio" onClick="{{ e.abrir }}" aria-label="{{ e.aria }}" aria-haspopup="dialog" style="position: absolute; left: 132px; right: -8px; top: {{ e.y }}; min-height: 48px; padding: 4px 8px; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; border: 0; border-radius: 12px; font: inherit; line-height: 1.35; color: inherit; text-align: left; cursor: pointer">
+<span style="display: flex; align-items: baseline; justify-content: space-between; gap: 8px"><span style="font-size: 14px; color: #57534B">{{ e.r }}</span><span class="expl" style="font-size: 16px; font-weight: 600; letter-spacing: -0.015em; white-space: nowrap; color: {{ e.cor }}; border-bottom: 1px dotted #B9B6AE">{{ e.v }}</span></span>
+<span style="display: block; font-size: 13px; color: #6B665D">{{ e.sub }}</span>
+</button>
+</sc-for>
+<button type="button" class="nu fio" onClick="{{ c.abrirRec }}" aria-label="{{ c.falaRec }}" aria-haspopup="dialog" style="position: absolute; left: 132px; right: -8px; bottom: 0; min-height: 48px; padding: 4px 8px; border: 0; border-radius: 12px; font: inherit; line-height: 1.2; color: #0F6478; text-align: left; cursor: pointer; display: flex; align-items: baseline; justify-content: space-between; gap: 8px"><span style="font-size: 14px; font-weight: 600; white-space: nowrap">A receber</span><span class="expl" style="font-size: 30px; font-weight: 600; letter-spacing: -0.04em; white-space: nowrap; border-bottom: 1px dotted #8FB5BE">{{ c.receber }}</span></button>
+</div>
+<div style="display: flex; gap: 8px; margin-top: 16px"><button type="button" class="linha" onClick="{{ c.abrir }}" aria-label="{{ c.falaLinhas }}" style="min-height: 44px; padding: 0 16px; border: 1px solid #D9D7D1; border-radius: 12px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; flex: 1">Ver linha a linha</button><button type="button" class="linha" onClick="{{ c.abrirDoc }}" aria-label="{{ c.falaDoc }}" style="min-height: 44px; padding: 0 16px; border: 1px solid #D9D7D1; border-radius: 12px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap">{{ c.rotDoc }}</button></div>
+</section>
+</sc-for>
+</div>
+
+<sc-if value="{{ temPend }}" hint-placeholder-val="{{ true }}">
+<section aria-labelledby="t-pend">
+<h2 id="t-pend" style="margin: 0; font-size: 20px; line-height: 1.4; font-weight: 600; letter-spacing: -0.02em; margin-bottom: 8px">{{ tituloPend }}</h2>
+<ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 0 48px">
+<sc-for list="{{ pend }}" as="d" hint-placeholder-count="2">
+<li style="flex: 1 1 {{ basePend }}; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-height: 76px; box-sizing: border-box; padding: 12px 0; border-top: 1px solid #ECEBE7">
+<sc-if value="{{ d.ok }}" hint-placeholder-val="{{ false }}"><span style="flex: none; color: #1F7A4D; display: flex"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></sc-if>
+<div style="flex: 1 1 220px; min-width: 0"><p style="margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -0.01em">{{ d.t }}</p><p style="margin: 2px 0 0; font-size: 14px; color: #57534B; text-wrap: pretty">{{ d.s }}</p></div>
+<sc-if value="{{ d.b }}" hint-placeholder-val="{{ true }}"><button type="button" class="linha" onClick="{{ d.f }}" style="min-height: 44px; padding: 0 16px; border: 1px solid #D9D7D1; border-radius: 12px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; flex: none">{{ d.b }}</button></sc-if>
+</li>
+</sc-for>
+</ul>
+</section>
+</sc-if>
+</sc-if>
+
+<sc-if value="{{ regrasV }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-wrap: wrap; gap: 32px 48px; align-items: flex-start">
+<div style="flex: 999 1 460px; min-width: 0; display: flex; flex-direction: column; gap: 22px">
+<p style="margin: 0; font-size: 16px; color: #57534B; max-width: 620px; text-wrap: pretty">O atendimento desce a fila e para na <strong style="font-weight: 600; color: #1B1712">primeira regra que serve</strong>. A mais específica fica sempre em cima: procedimento e convênio, depois procedimento, depois convênio, depois o resto.</p>
+<sc-for list="{{ grupos }}" as="g" hint-placeholder-count="3">
+<section aria-label="{{ g.nome }}">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 2px"><h2 style="margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.02em">{{ g.nome }}</h2><button type="button" class="nu" onClick="{{ g.nova }}" aria-label="{{ g.falaNova }}" style="min-height: 44px; padding: 0 10px; border: 0; border-radius: 12px; font: inherit; font-size: 14px; font-weight: 600; color: #0F6478; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; margin-right: -10px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M12 5v14M5 12h14"></path></svg>Nova regra</button></div>
+<ol style="margin: 0; padding: 0; list-style: none">
+<sc-for list="{{ g.regras }}" as="r" hint-placeholder-count="3">
+<li style="border-top: 1px solid #ECEBE7"><button type="button" class="nu" onClick="{{ r.abrir }}" aria-label="{{ r.fala }}" style="width: 100%; min-height: 56px; padding: 7px 0; border: 0; border-radius: 0; font: inherit; line-height: 1.35; color: inherit; text-align: left; cursor: pointer; display: flex; align-items: center; gap: 14px"><span style="flex: 0 0 18px; font-size: 14px; font-weight: 600; color: #6B665D">{{ r.n }}</span><span style="flex: 1; min-width: 0"><span style="display: block; font-size: 16px; font-weight: 600; letter-spacing: -0.01em">{{ r.t }}</span><span style="display: block; font-size: 13px; color: #6B665D">{{ r.sub }}</span></span><span style="flex: none; font-size: 18px; font-weight: 600; letter-spacing: -0.02em">{{ r.v }}</span><span style="color: #6B665D; display: flex"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M9 6l6 6-6 6"></path></svg></span></button></li>
+</sc-for>
+<sc-if value="{{ g.semGeral }}" hint-placeholder-val="{{ false }}"><li style="border-top: 1px dashed #B9B6AE; min-height: 56px; box-sizing: border-box; padding: 7px 0; display: flex; align-items: center; gap: 14px; line-height: 1.35"><span style="flex: 0 0 18px"></span><span style="flex: 1; min-width: 0"><span style="display: block; font-size: 16px; font-weight: 500; color: #57534B">Nenhuma regra serve</span><span style="display: block; font-size: 13px; color: {{ g.corSobra }}">{{ g.sobra }}</span></span><span style="flex: none; font-size: 18px; font-weight: 600; letter-spacing: -0.02em; color: #57534B; margin-right: 32px">R$ 0</span></li></sc-if>
+</ol>
+</section>
+</sc-for>
+</div>
+
+<section aria-labelledby="t-sim" style="flex: 1 1 380px; min-width: 0; box-sizing: border-box; padding: 24px; border-radius: 20px; background: #F7F7F5; display: flex; flex-direction: column; gap: 18px">
+<div><h2 id="t-sim" style="margin: 0; font-size: 20px; line-height: 1.4; font-weight: 600; letter-spacing: -0.02em">E se fosse este atendimento?</h2><p style="margin: 2px 0 0; font-size: 14px; color: #57534B">Só simula. Nada é gravado.</p></div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+<div style="grid-column: 1 / -1"><span id="s1" style="display: block; margin-bottom: 6px; font-size: 14px; font-weight: 600">Quem atendeu</span><button type="button" class="linha" onClick="{{ sim.ab.prof }}" aria-labelledby="s1 s1v" aria-haspopup="dialog" style="width: 100%; height: 48px; box-sizing: border-box; padding: 0 14px; border: 1px solid #D9D7D1; border-radius: 12px; background: #FFFFFF; color: #1B1712; font: inherit; font-size: 16px; display: flex; align-items: center; justify-content: space-between; cursor: pointer; text-align: left"><span id="s1v">{{ sim.pessoa }}</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M7 10l5 5 5-5"></path></svg></button></div>
+<div><span id="s2" style="display: block; margin-bottom: 6px; font-size: 14px; font-weight: 600">Procedimento</span><button type="button" class="linha" onClick="{{ sim.ab.proc }}" aria-labelledby="s2 s2v" aria-haspopup="dialog" style="width: 100%; height: 48px; box-sizing: border-box; padding: 0 14px; border: 1px solid #D9D7D1; border-radius: 12px; background: #FFFFFF; color: #1B1712; font: inherit; font-size: 16px; display: flex; align-items: center; justify-content: space-between; cursor: pointer; text-align: left"><span id="s2v">{{ sim.proc }}</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M7 10l5 5 5-5"></path></svg></button></div>
+<div><span id="s3" style="display: block; margin-bottom: 6px; font-size: 14px; font-weight: 600">Quem paga</span><button type="button" class="linha" onClick="{{ sim.ab.conv }}" aria-labelledby="s3 s3v" aria-haspopup="dialog" style="width: 100%; height: 48px; box-sizing: border-box; padding: 0 14px; border: 1px solid #D9D7D1; border-radius: 12px; background: #FFFFFF; color: #1B1712; font: inherit; font-size: 16px; display: flex; align-items: center; justify-content: space-between; cursor: pointer; text-align: left; white-space: nowrap; font-size: 15px"><span id="s3v">{{ sim.conv }}</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M7 10l5 5 5-5"></path></svg></button></div>
+<div style="grid-column: 1 / -1"><label for="sim-v" style="display: block; margin-bottom: 6px; font-size: 14px; font-weight: 600">Valor, em reais</label><input id="sim-v" type="text" inputmode="decimal" autocomplete="off" value="{{ sim.valor }}" onChange="{{ sim.setValor }}" style="width: 100%; height: 48px; box-sizing: border-box; padding: 0 14px; border: 1px solid #D9D7D1; border-radius: 12px; background: #FFFFFF; color: #1B1712; font: inherit; font-size: 16px"></div>
+</div>
+<div aria-live="polite" style="position: relative; padding-top: 4px">
+<div style="position: relative">
+<div aria-hidden="true" style="position: absolute; left: 6px; top: 0; bottom: 20px; width: 8px; border-radius: 4px 4px 0 0; background: #DCEBEE"></div>
+<ol style="position: relative; margin: 0; padding: 0; list-style: none">
+<sc-for list="{{ sim.passos }}" as="q" hint-placeholder-count="2"><li style="display: flex; align-items: flex-start; gap: 14px; min-height: 58px; line-height: 1.35"><span aria-hidden="true" style="flex: 0 0 20px; width: 20px; height: 20px; box-sizing: border-box; border-radius: 999px; border: 2px solid {{ q.anel }}; background: {{ q.bola }}"></span><span style="flex: 1; min-width: 0"><span style="display: block; font-size: 15px; font-weight: {{ q.peso }}; color: {{ q.cor }}">{{ q.t }}</span><span style="display: block; font-size: 13px; color: #57534B">{{ q.porque }}</span></span><span style="flex: none; font-size: 15px; font-weight: 600; color: {{ q.cor }}">{{ q.v }}</span></li></sc-for>
+</ol>
+</div>
+<div style="border-top: 1px solid #D9D7D1; padding-top: 14px; display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 4px 16px"><div style="flex: 1 1 150px"><div style="font-size: 14px; font-weight: 600">{{ sim.quem }} receberia</div><div style="font-size: 13px; color: #57534B; text-wrap: pretty">{{ sim.conta }}</div></div><div style="font-size: 32px; line-height: 1.1; font-weight: 600; letter-spacing: -0.04em; color: #0F6478">{{ sim.res }}</div></div>
+</div>
+</section>
+</div>
+</sc-if>
+</main>
+
+<sc-if value="{{ temGav }}" hint-placeholder-val="{{ false }}">
+<div style="position: fixed; inset: 0; z-index: 10; display: flex; justify-content: flex-end">
+<button type="button" aria-label="Fechar gaveta" tabindex="-1" onClick="{{ fechaG }}" style="position: absolute; inset: 0; width: 100%; border: 0; padding: 0; cursor: default; background: rgba(27, 23, 18, 0.36); animation: {{ animVG }}"></button>
+<div role="dialog" aria-modal="true" aria-labelledby="t-gav" onKeyDown="{{ teclaG }}" style="position: relative; width: 100%; max-width: 520px; margin: 12px; box-sizing: border-box; border-radius: 20px; background: #FFFFFF; box-shadow: 0 24px 64px -16px rgba(27, 23, 18, 0.32); display: flex; flex-direction: column; overflow: hidden; animation: {{ animG }}">
+<div style="flex: none; padding: 24px 28px 14px; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px"><div><h2 id="t-gav" style="margin: 0; font-size: 24px; line-height: 1.2; font-weight: 600; letter-spacing: -0.03em">{{ gav.nome }}</h2><p style="margin: 4px 0 0; font-size: 14px; color: #57534B">{{ gav.sub }}</p></div><button id="gav-x" type="button" class="nu" aria-label="Fechar" onClick="{{ fechaG }}" style="width: 44px; height: 44px; margin: -8px -12px -8px 0; flex: none; border: 0; border-radius: 12px; color: #57534B; display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<div style="flex: 1; min-height: 0; overflow-y: auto; padding: 0 28px">
+<div role="table" aria-label="Linha a linha" style="font-size: 14px; line-height: 1.35">
+<div role="row" style="display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, .75fr) minmax(0, 1.2fr) minmax(0, .8fr); column-gap: 10px; align-items: center; border-bottom: 1px solid #D9D7D1; position: sticky; top: 0; z-index: 1; background: #FFFFFF; padding: 8px 0"><span role="columnheader" style="font-size: 13px; color: #6B665D">Atendimento</span><span role="columnheader" style="font-size: 13px; color: #6B665D">Valor</span><span role="columnheader" style="font-size: 13px; color: #6B665D">Regra</span><span role="columnheader" style="font-size: 13px; color: #6B665D; text-align: right">Repasse</span></div>
+<sc-for list="{{ gav.linhas }}" as="l" hint-placeholder-count="8"><div role="row" style="display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, .75fr) minmax(0, 1.2fr) minmax(0, .8fr); column-gap: 10px; align-items: center; border-bottom: 1px solid #ECEBE7; min-height: 54px">
+<div role="cell"><span style="display: block; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ l.pac }}</span><span style="font-size: 13px; color: #6B665D">{{ l.sub }}</span></div>
+<div role="cell"><span style="display: block; font-size: 15px; white-space: nowrap">{{ l.valor }}</span><span style="font-size: 13px; color: #6B665D">{{ l.paga }}</span></div>
+<div role="cell"><span style="display: block; font-size: 15px; color: {{ l.corRegra }}">{{ l.regra }}</span><span style="font-size: 13px; color: #6B665D">{{ l.regraSub }}</span></div>
+<div role="cell" style="text-align: right"><button type="button" class="nu fio" onClick="{{ l.abrir }}" aria-label="{{ l.fala }}" aria-haspopup="dialog" style="min-height: 44px; padding: 0 8px; margin-right: -8px; border: 0; border-radius: 12px; font: inherit; cursor: pointer; color: {{ l.corRes }}"><span class="expl" style="font-size: 15px; font-weight: 600; white-space: nowrap; border-bottom: 1px dotted #B9B6AE">{{ l.res }}</span></button></div>
+</div></sc-for>
+<sc-for list="{{ gav.ajustes }}" as="a" hint-placeholder-count="0"><div role="row" style="display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 54px; padding: 8px 0; box-sizing: border-box; border-bottom: 1px solid #ECEBE7">
+<div role="cell"><span style="display: inline-block; margin-right: 8px; padding: 1px 9px; border-radius: 999px; background: #1B1712; color: #FFFFFF; font-size: 12px; font-weight: 600">Ajuste</span><span style="font-size: 14px">{{ a.m }}</span><span style="display: block; margin-top: 2px; font-size: 13px; color: #6B665D">{{ a.q }}</span></div>
+<div role="cell" style="font-size: 15px; font-weight: 600; white-space: nowrap">{{ a.v }}</div>
+</div></sc-for>
+</div>
+<p style="margin: 14px 0 18px; font-size: 14px; color: #57534B">{{ gav.nota }}</p>
+</div>
+<div style="flex: none; border-top: 1px solid #ECEBE7; padding: 16px 28px 24px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 16px"><div style="font-size: 14px; line-height: 1.6; color: #57534B"><div>Pelas regras <strong style="font-weight: 600; color: #1B1712">{{ gav.regras }}</strong></div><sc-if value="{{ gav.temAjuste }}" hint-placeholder-val="{{ false }}"><div>Ajuste <strong style="font-weight: 600; color: #1B1712">{{ gav.ajuste }}</strong></div></sc-if></div><div style="text-align: right; line-height: 1.15; color: #0F6478"><div style="font-size: 14px; font-weight: 600">A receber</div><div style="font-size: 32px; font-weight: 600; letter-spacing: -0.04em">{{ gav.receber }}</div></div></div>
+<div style="display: flex; gap: 8px"><sc-if value="{{ gav.aberto }}" hint-placeholder-val="{{ true }}"><button type="button" class="linha" onClick="{{ gav.ajustar }}" style="min-height: 44px; padding: 0 16px; border: 1px solid #D9D7D1; border-radius: 12px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; flex: 1; min-height: 48px; font-size: 15px">Ajustar valor</button></sc-if><button type="button" class="tinta" onClick="{{ gav.doc }}" style="min-height: 44px; padding: 0 18px; border: 0; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; flex: 1; min-height: 48px">{{ gav.rotDoc }}</button></div>
+</div>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ temRf }}" hint-placeholder-val="{{ false }}">
+<div style="position: fixed; inset: 0; z-index: 10; display: flex; justify-content: flex-end">
+<button type="button" aria-label="Fechar gaveta" tabindex="-1" onClick="{{ fechaG }}" style="position: absolute; inset: 0; width: 100%; border: 0; padding: 0; cursor: default; background: rgba(27, 23, 18, 0.36); animation: {{ animVG }}"></button>
+<div role="dialog" aria-modal="true" aria-labelledby="t-rf" onKeyDown="{{ teclaG }}" style="position: relative; width: 100%; max-width: 480px; margin: 12px; box-sizing: border-box; border-radius: 20px; background: #FFFFFF; box-shadow: 0 24px 64px -16px rgba(27, 23, 18, 0.32); display: flex; flex-direction: column; overflow: hidden; animation: {{ animG }}">
+<div style="flex: none; padding: 24px 28px 16px; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px"><h2 id="t-rf" style="margin: 0; font-size: 24px; line-height: 1.2; font-weight: 600; letter-spacing: -0.03em">{{ rf.titulo }}</h2><button type="button" class="nu" aria-label="Fechar" onClick="{{ fechaG }}" style="width: 44px; height: 44px; margin: -8px -12px -8px 0; flex: none; border: 0; border-radius: 12px; color: #57534B; display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<div style="flex: 1; min-height: 0; overflow-y: auto; padding: 0 28px 20px; display: flex; flex-direction: column; gap: 18px">
+<div><span id="f1" style="display: block; margin-bottom: 6px; font-size: 14px; font-weight: 600">Profissional</span><button type="button" class="linha" onClick="{{ rf.abProf }}" aria-labelledby="f1 f1v" aria-haspopup="dialog" style="width: 100%; height: 48px; box-sizing: border-box; padding: 0 14px; border: 1px solid #D9D7D1; border-radius: 12px; background: #FFFFFF; color: #1B1712; font: inherit; font-size: 16px; display: flex; align-items: center; justify-content: space-between; cursor: pointer; text-align: left"><span id="f1v">{{ rf.prof }}</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M7 10l5 5 5-5"></path></svg></button></div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+<div><span id="f2" style="display: block; margin-bottom: 6px; font-size: 14px; font-weight: 600">Procedimento</span><button type="button" class="linha" onClick="{{ rf.abProc }}" aria-labelledby="f2 f2v" aria-haspopup="dialog" style="width: 100%; height: 48px; box-sizing: border-box; padding: 0 14px; border: 1px solid #D9D7D1; border-radius: 12px; background: #FFFFFF; color: #1B1712; font: inherit; font-size: 16px; display: flex; align-items: center; justify-content: space-between; gap: 4px; cursor: pointer; text-align: left; font-size: 15px; white-space: nowrap"><span id="f2v" style="overflow: hidden; text-overflow: ellipsis">{{ rf.proc }}</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M7 10l5 5 5-5"></path></svg></button></div>
+<div><span id="f3" style="display: block; margin-bottom: 6px; font-size: 14px; font-weight: 600">Quem paga</span><button type="button" class="linha" onClick="{{ rf.abConv }}" aria-labelledby="f3 f3v" aria-haspopup="dialog" style="width: 100%; height: 48px; box-sizing: border-box; padding: 0 14px; border: 1px solid #D9D7D1; border-radius: 12px; background: #FFFFFF; color: #1B1712; font: inherit; font-size: 16px; display: flex; align-items: center; justify-content: space-between; gap: 4px; cursor: pointer; text-align: left; font-size: 15px; white-space: nowrap"><span id="f3v">{{ rf.conv }}</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M7 10l5 5 5-5"></path></svg></button></div>
+</div>
+<div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px">
+<div role="group" aria-label="Como calcular" style="flex: 1 1 220px; display: flex; gap: 8px">
+<button type="button" onClick="{{ rf.usaPct }}" aria-pressed="{{ rf.pct.on }}" style="flex: 1; min-height: 48px; border: 1px solid {{ rf.pct.bd }}; border-radius: 12px; background: {{ rf.pct.bg }}; color: {{ rf.pct.fg }}; font: inherit; font-weight: 600; cursor: pointer">Percentual</button>
+<button type="button" onClick="{{ rf.usaFixo }}" aria-pressed="{{ rf.fixo.on }}" style="flex: 1; min-height: 48px; border: 1px solid {{ rf.fixo.bd }}; border-radius: 12px; background: {{ rf.fixo.bg }}; color: {{ rf.fixo.fg }}; font: inherit; font-weight: 600; cursor: pointer">Valor fixo</button>
+</div>
+<div style="flex: 0 1 164px"><label for="regra-v" style="display: block; margin-bottom: 6px; font-size: 14px; font-weight: 600">{{ rf.rotV }}</label><div style="position: relative"><input id="regra-v" type="text" inputmode="decimal" autocomplete="off" value="{{ rf.v }}" onChange="{{ rf.setV }}" aria-describedby="regra-sim" style="width: 100%; height: 48px; box-sizing: border-box; padding: 0 14px; border: 1px solid #D9D7D1; border-radius: 12px; background: #FFFFFF; color: #1B1712; font: inherit; font-size: 16px; padding-right: 44px; font-size: 18px; font-weight: 600"><span aria-hidden="true" style="position: absolute; right: 14px; top: 12px; color: #6B665D">{{ rf.unid }}</span></div></div>
+</div>
+<div><span style="display: block; margin-bottom: 6px; font-size: 14px; font-weight: 600">Vale desde</span><div role="group" aria-label="Vale desde" style="display: flex; gap: 8px">
+<button type="button" onClick="{{ rf.usaDez }}" disabled="{{ rf.fechado }}" aria-pressed="{{ rf.dez.on }}" style="flex: 1; min-height: 48px; border: 1px solid {{ rf.dez.bd }}; border-radius: 12px; background: {{ rf.dez.bg }}; color: {{ rf.dez.fg }}; font: inherit; font-weight: 600; cursor: pointer">01/12/2026</button>
+<button type="button" onClick="{{ rf.usaJan }}" aria-pressed="{{ rf.jan.on }}" style="flex: 1; min-height: 48px; border: 1px solid {{ rf.jan.bd }}; border-radius: 12px; background: {{ rf.jan.bg }}; color: {{ rf.jan.fg }}; font: inherit; font-weight: 600; cursor: pointer">01/01/2027</button>
+</div><p style="margin: 6px 0 0; font-size: 13px; color: #57534B">{{ rf.notaDesde }}</p></div>
+
+<div id="regra-sim" aria-live="polite" style="padding: 18px 20px; border-radius: 16px; background: #F7F7F5">
+<div style="font-size: 17px; font-weight: 600; letter-spacing: -0.02em; text-wrap: balance">{{ rf.simTit }}</div>
+<sc-if value="{{ rf.temDe }}" hint-placeholder-val="{{ false }}"><div style="display: flex; align-items: baseline; gap: 10px; margin-top: 6px"><span style="font-size: 18px; color: #57534B">{{ rf.de }}</span><span aria-label="passa para" style="color: #6B665D; display: flex; align-self: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M9 6l6 6-6 6"></path></svg></span><span style="font-size: 28px; line-height: 1.15; font-weight: 600; letter-spacing: -0.04em; color: #0F6478">{{ rf.para }}</span></div></sc-if>
+<p style="margin: 4px 0 0; font-size: 14px; color: {{ rf.corSim }}">{{ rf.simTudo }}</p>
+<sc-if value="{{ rf.temDe }}" hint-placeholder-val="{{ false }}"><ul style="margin: 10px 0 0; padding: 0; list-style: none"><sc-for list="{{ rf.muda }}" as="x" hint-placeholder-count="2"><li style="display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid #E3E1DB; font-size: 14px"><span>{{ x.t }}</span><span style="white-space: nowrap; color: #57534B">{{ x.de }} para <strong style="font-weight: 600; color: #1B1712">{{ x.para }}</strong></span></li></sc-for></ul><span style="font-size: 13px; color: #57534B">{{ rf.resto }}</span></sc-if>
+</div>
+</div>
+<div style="flex: none; border-top: 1px solid #ECEBE7; padding: 16px 28px 24px; display: flex; gap: 8px"><sc-if value="{{ rf.edita }}" hint-placeholder-val="{{ false }}"><button type="button" class="linha" onClick="{{ rf.encerrar }}" style="min-height: 44px; padding: 0 16px; border: 1px solid #D9D7D1; border-radius: 12px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; min-height: 48px; font-size: 15px">Encerrar regra</button></sc-if><button type="button" class="tinta" disabled="{{ rf.travado }}" onClick="{{ rf.salvar }}" style="min-height: 44px; padding: 0 18px; border: 0; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; flex: 1; min-height: 48px">Salvar regra</button></div>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ temModal }}" hint-placeholder-val="{{ false }}">
+<div style="position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding: 16px; box-sizing: border-box">
+<button type="button" aria-label="Fechar janela" tabindex="-1" onClick="{{ fundoM }}" style="position: absolute; inset: 0; width: 100%; border: 0; padding: 0; cursor: default; background: rgba(27, 23, 18, 0.36); animation: {{ animVM }}"></button>
+<div role="dialog" aria-modal="true" aria-labelledby="t-modal" onKeyDown="{{ teclaM }}" style="position: relative; width: 100%; max-width: 480px; max-height: 100%; box-sizing: border-box; overflow-y: auto; padding: 28px; border-radius: 20px; background: #FFFFFF; box-shadow: 0 24px 64px -16px rgba(27, 23, 18, 0.32); display: flex; flex-direction: column; gap: 18px; animation: {{ animM }}">
+
+<sc-if value="{{ temMf }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 12px"><h2 id="t-modal" style="margin: 0; font-size: 24px; line-height: 1.2; font-weight: 600; letter-spacing: -0.03em">Fechar dezembro em {{ mf.total }}?</h2><button type="button" class="nu" aria-label="Fechar" onClick="{{ fechaM }}" style="width: 44px; height: 44px; margin: -8px -12px -8px 0; flex: none; border: 0; border-radius: 12px; color: #57534B; display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<ul style="margin: 0; padding: 0; list-style: none; border-bottom: 1px solid #ECEBE7"><sc-for list="{{ mf.linhas }}" as="l" hint-placeholder-count="3"><li style="display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-top: 1px solid #ECEBE7; font-size: 16px"><span>{{ l.n }}</span><span style="font-weight: 600">{{ l.v }}</span></li></sc-for></ul>
+<div style="padding: 12px 16px; border-radius: 12px; background: #FFF3DC; color: #7A4100; font-size: 14px; line-height: 1.5">Hoje é dia 21. O que for atendido ou pago até o dia 31 fica fora deste fechamento.<sc-if value="{{ mf.temSem }}" hint-placeholder-val="{{ true }}"><span style="display: block">{{ mf.semRegra }}</span></sc-if></div>
+<p style="margin: 0; font-size: 15px; color: #57534B">Os valores travam e viram três saídas previstas no caixa. Para mudar depois, só reabrindo, com motivo.</p>
+<div style="display: flex; align-items: flex-end; gap: 12px"><div style="flex: 0 0 148px"><label for="pin-fechar" style="display: block; margin-bottom: 6px; font-size: 14px; font-weight: 600">Seu PIN</label><input id="pin-fechar" type="password" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="4 dígitos" value="{{ mf.pin }}" onChange="{{ mf.setPin }}" style="width: 100%; height: 48px; box-sizing: border-box; padding: 0 14px; border: 1px solid #D9D7D1; border-radius: 12px; background: #FFFFFF; color: #1B1712; font: inherit; font-size: 16px; height: 52px"></div><button type="button" class="tinta" disabled="{{ mf.travado }}" onClick="{{ mf.ok }}" style="min-height: 44px; padding: 0 18px; border: 0; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; flex: 1; min-height: 52px; font-size: 16px">Fechar e travar</button></div>
+</sc-if>
+
+<sc-if value="{{ temMr }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 12px"><h2 id="t-modal" style="margin: 0; font-size: 24px; line-height: 1.2; font-weight: 600; letter-spacing: -0.03em">{{ mr.titulo }}</h2><button type="button" class="nu" aria-label="Fechar" onClick="{{ fechaM }}" style="width: 44px; height: 44px; margin: -8px -12px -8px 0; flex: none; border: 0; border-radius: 12px; color: #57534B; display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<p style="margin: 0; font-size: 15px; color: #57534B">{{ mr.texto }}</p>
+<sc-if value="{{ mr.pago }}" hint-placeholder-val="{{ false }}"><p style="margin: 0; padding: 12px 16px; border-radius: 12px; background: #FFF3DC; color: #7A4100; font-size: 14px; line-height: 1.5">Se novembro já foi pago, prefira um ajuste em dezembro. Assim o recibo entregue continua valendo.</p></sc-if>
+<div><label for="mot-reabrir" style="display: block; margin-bottom: 6px; font-size: 14px; font-weight: 600">Por que reabrir?</label><input id="mot-reabrir" type="text" autocomplete="off" value="{{ mr.motivo }}" onChange="{{ mr.setMotivo }}" placeholder="Ex.: faltou lançar um pagamento" style="width: 100%; height: 48px; box-sizing: border-box; padding: 0 14px; border: 1px solid #D9D7D1; border-radius: 12px; background: #FFFFFF; color: #1B1712; font: inherit; font-size: 16px; height: 52px"></div>
+<div style="display: flex; align-items: flex-end; gap: 12px"><div style="flex: 0 0 148px"><label for="pin-reabrir" style="display: block; margin-bottom: 6px; font-size: 14px; font-weight: 600">Seu PIN</label><input id="pin-reabrir" type="password" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="4 dígitos" value="{{ mr.pin }}" onChange="{{ mr.setPin }}" style="width: 100%; height: 48px; box-sizing: border-box; padding: 0 14px; border: 1px solid #D9D7D1; border-radius: 12px; background: #FFFFFF; color: #1B1712; font: inherit; font-size: 16px; height: 52px"></div><button type="button" class="tinta" disabled="{{ mr.travado }}" onClick="{{ mr.ok }}" aria-describedby="n-reabrir" style="min-height: 44px; padding: 0 18px; border: 0; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; flex: 1; min-height: 52px; font-size: 16px">{{ rotReabrir }}</button></div>
+<p id="n-reabrir" aria-live="polite" style="margin: -8px 0 0; font-size: 13px; color: #57534B">{{ mr.nota }}</p>
+</sc-if>
+
+<sc-if value="{{ temMa }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 12px"><h2 id="t-modal" style="margin: 0; font-size: 24px; line-height: 1.2; font-weight: 600; letter-spacing: -0.03em">{{ ma.titulo }}</h2><button type="button" class="nu" aria-label="Fechar" onClick="{{ fechaM }}" style="width: 44px; height: 44px; margin: -8px -12px -8px 0; flex: none; border: 0; border-radius: 12px; color: #57534B; display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<p style="margin: 0; font-size: 15px; color: #57534B">A conta das regras não muda. O ajuste entra depois dela, à vista de todos.</p>
+<div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px">
+<div role="group" aria-label="Tipo de ajuste" style="flex: 1 1 220px; display: flex; gap: 8px"><button type="button" onClick="{{ ma.soma }}" aria-pressed="{{ ma.mais.on }}" style="flex: 1; min-height: 52px; border: 1px solid {{ ma.mais.bd }}; border-radius: 12px; background: {{ ma.mais.bg }}; color: {{ ma.mais.fg }}; font: inherit; font-weight: 600; cursor: pointer">Somar</button><button type="button" onClick="{{ ma.tira }}" aria-pressed="{{ ma.menos.on }}" style="flex: 1; min-height: 52px; border: 1px solid {{ ma.menos.bd }}; border-radius: 12px; background: {{ ma.menos.bg }}; color: {{ ma.menos.fg }}; font: inherit; font-weight: 600; cursor: pointer">Descontar</button></div>
+<div style="flex: 0 1 160px"><label for="aj-v" style="display: block; margin-bottom: 6px; font-size: 14px; font-weight: 600">Quanto, em reais</label><input id="aj-v" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" value="{{ ma.v }}" onChange="{{ ma.setV }}" style="width: 100%; height: 48px; box-sizing: border-box; padding: 0 14px; border: 1px solid #D9D7D1; border-radius: 12px; background: #FFFFFF; color: #1B1712; font: inherit; font-size: 16px; height: 52px; font-size: 18px; font-weight: 600"></div>
+</div>
+<div><label for="aj-m" style="display: block; margin-bottom: 6px; font-size: 14px; font-weight: 600">Por quê?</label><input id="aj-m" type="text" autocomplete="off" value="{{ ma.motivo }}" onChange="{{ ma.setMotivo }}" placeholder="O profissional vai ler este motivo" style="width: 100%; height: 48px; box-sizing: border-box; padding: 0 14px; border: 1px solid #D9D7D1; border-radius: 12px; background: #FFFFFF; color: #1B1712; font: inherit; font-size: 16px; height: 52px"></div>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-radius: 16px; background: #F7F7F5"><span style="font-size: 18px; color: #57534B">{{ ma.de }}</span><span aria-label="passa para" style="color: #6B665D; display: flex"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M9 6l6 6-6 6"></path></svg></span><span aria-live="polite" style="font-size: 28px; line-height: 1.15; font-weight: 600; letter-spacing: -0.04em; color: #0F6478">{{ ma.para }}</span></div>
+<p id="n-aj" aria-live="polite" style="margin: 0; font-size: 14px; color: {{ ma.corNota }}">{{ ma.nota }}</p>
+<button type="button" class="tinta" disabled="{{ ma.travado }}" onClick="{{ ma.ok }}" aria-describedby="n-aj" style="min-height: 44px; padding: 0 18px; border: 0; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; min-height: 52px; font-size: 16px">Registrar ajuste</button>
+</sc-if>
+
+<sc-if value="{{ temMd }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 12px"><h2 id="t-modal" style="margin: 0; font-size: 24px; line-height: 1.2; font-weight: 600; letter-spacing: -0.03em">{{ md.titulo }}</h2><button id="md-x" type="button" class="nu" aria-label="Fechar" onClick="{{ fechaM }}" style="width: 44px; height: 44px; margin: -8px -12px -8px 0; flex: none; border: 0; border-radius: 12px; color: #57534B; display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<div style="margin: 0 -28px; padding: 24px 32px; background: #F7F7F5">
+<div style="background: #FFFFFF; border: 1px solid #D9D7D1; padding: 24px 24px 22px">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 12px; border-bottom: 2px solid #0F6478"><div style="display: flex; align-items: center; gap: 10px"><svg width="34" height="34" viewBox="0 0 40 40" aria-hidden="true" style="flex: none"><circle cx="20" cy="20" r="20" fill="#0F6478"></circle><path d="M9 24a11 11 0 0 1 22 0z" fill="#FFFFFF"></path><path d="M12 28.5h16M16 32.5h8" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"></path></svg><div style="line-height: 1.2"><div style="font-size: 16px; font-weight: 600; letter-spacing: -0.02em; color: #0F6478">Lumiar</div><div style="font-size: 12px; color: #57534B">Clínica integrada</div></div></div><div style="text-align: right; font-size: 12px; line-height: 1.4; color: #57534B">{{ md.comp }}<br>Emitido em 21/12/2026</div></div>
+<div style="display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 16px 0 10px"><div style="font-size: 17px; font-weight: 600; letter-spacing: -0.02em">{{ md.nome }}</div><sc-if value="{{ md.parcial }}" hint-placeholder-val="{{ true }}"><span style="padding: 2px 10px; border-radius: 999px; background: #FFF3DC; color: #A85800; font-size: 13px; font-weight: 600; white-space: nowrap">Parcial</span></sc-if></div>
+<sc-if value="{{ md.ext }}" hint-placeholder-val="{{ true }}"><dl style="margin: 0"><sc-for list="{{ md.linhas }}" as="l" hint-placeholder-count="6"><div style="display: flex; justify-content: space-between; gap: 16px; padding: 7px 0; border-top: {{ l.topo }}; font-size: {{ l.px }}; font-weight: {{ l.peso }}"><dt>{{ l.r }}</dt><dd style="margin: 0; white-space: nowrap">{{ l.v }}</dd></div></sc-for></dl></sc-if>
+<sc-if value="{{ md.rec }}" hint-placeholder-val="{{ false }}"><div style="font-size: 30px; line-height: 1.2; font-weight: 600; letter-spacing: -0.04em; margin-bottom: 12px">{{ md.valor }}</div><p style="margin: 0; font-size: 15px; line-height: 1.6; text-wrap: pretty">{{ md.texto }}</p><div style="margin: 56px 0 0; border-top: 1px solid #1B1712; padding-top: 8px; font-size: 13px; line-height: 1.4"><div style="font-weight: 600">{{ md.nome }}</div><div style="color: #57534B">{{ md.reg }}</div></div></sc-if>
+<p style="margin: 16px 0 0; font-size: 12px; color: #6B665D">Lumiar, CNPJ [CNPJ DA CLÍNICA], [ENDEREÇO DA CLÍNICA]</p>
+</div>
+</div>
+<p style="margin: 0; font-size: 14px; color: #57534B">{{ md.nota }}</p>
+<div style="display: flex; flex-wrap: wrap; gap: 8px"><sc-if value="{{ md.podeTrocar }}" hint-placeholder-val="{{ false }}"><button type="button" class="linha" onClick="{{ md.troca }}" style="min-height: 44px; padding: 0 16px; border: 1px solid #D9D7D1; border-radius: 12px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; min-height: 52px; font-size: 15px">{{ md.rotTroca }}</button></sc-if><button type="button" class="tinta" onClick="{{ md.ok }}" style="min-height: 44px; padding: 0 18px; border: 0; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; flex: 1; min-height: 52px; font-size: 16px">{{ md.botao }}</button></div>
+</sc-if>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ temPop }}" hint-placeholder-val="{{ false }}">
+<div style="position: fixed; inset: 0; z-index: 30">
+<button type="button" aria-label="Fechar detalhe" tabindex="-1" onClick="{{ pop.fechar }}" style="position: absolute; inset: 0; width: 100%; border: 0; background: transparent; cursor: default"></button>
+<div id="pop" tabindex="-1" role="dialog" aria-label="{{ pop.titulo }}" onKeyDown="{{ pop.tecla }}" style="position: absolute; left: {{ pop.x }}; top: {{ pop.topo }}; bottom: {{ pop.base }}; width: {{ pop.larg }}; max-height: {{ pop.teto }}; box-sizing: border-box; overflow-y: auto; padding: 16px 18px; border: 1px solid #ECEBE7; border-radius: 16px; background: #FFFFFF; box-shadow: 0 16px 40px -12px rgba(27, 23, 18, 0.22); outline: none; transform-origin: {{ pop.origem }}; animation: {{ pop.anim }}">
+<div style="font-size: 15px; font-weight: 600; letter-spacing: -0.01em">{{ pop.titulo }}</div>
+<sc-if value="{{ pop.temLinhas }}" hint-placeholder-val="{{ true }}"><dl style="margin: 8px 0 0"><sc-for list="{{ pop.linhas }}" as="l" hint-placeholder-count="4"><div style="display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; border-top: {{ l.topo }}; font-size: 14px; line-height: 1.35; font-weight: {{ l.peso }}"><dt>{{ l.r }}<sc-if value="{{ l.temSub }}" hint-placeholder-val="{{ false }}"><span style="display: block; font-size: 13px; font-weight: 400; color: #6B665D">{{ l.sub }}</span></sc-if></dt><dd style="margin: 0; white-space: nowrap; color: {{ l.cor }}">{{ l.v }}</dd></div></sc-for></dl></sc-if>
+<sc-if value="{{ pop.temNota }}" hint-placeholder-val="{{ false }}"><p style="margin: 8px 0 0; font-size: 13px; line-height: 1.5; color: #57534B; text-wrap: pretty">{{ pop.nota }}</p></sc-if>
+<sc-for list="{{ pop.opcoes }}" as="o" hint-placeholder-count="0"><button type="button" class="nu" onClick="{{ o.usar }}" aria-pressed="{{ o.on }}" style="width: calc(100% + 20px); min-height: 44px; margin: 4px -10px 0; padding: 6px 10px; border: 0; border-radius: 12px; font: inherit; line-height: 1.3; color: inherit; text-align: left; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 10px"><span><span style="display: block; font-weight: {{ o.peso }}">{{ o.t }}</span><sc-if value="{{ o.temSub }}" hint-placeholder-val="{{ false }}"><span style="display: block; font-size: 13px; color: #6B665D">{{ o.sub }}</span></sc-if></span><span style="color: {{ o.marca }}; display: flex"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></button></sc-for>
+<sc-if value="{{ pop.temAcao }}" hint-placeholder-val="{{ false }}"><button type="button" class="nu" onClick="{{ pop.agir }}" style="min-height: 44px; padding: 0 10px; border: 0; border-radius: 12px; font: inherit; font-size: 14px; font-weight: 600; color: #0F6478; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; margin: 6px 0 -8px -10px">{{ pop.rotAcao }}</button></sc-if>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ temAviso }}" hint-placeholder-val="{{ false }}">
+<div role="status" style="position: fixed; z-index: 40; top: 20px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 32px); box-sizing: border-box; min-height: 52px; padding: 4px 8px 4px 18px; border-radius: 16px; background: #1B1712; color: #FFFFFF; box-shadow: 0 16px 40px -12px rgba(27, 23, 18, 0.5); display: flex; align-items: center; gap: 12px; animation: gota 360ms cubic-bezier(.22,1,.36,1)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M5 12.5l4.5 4.5L19 7.5" stroke-dasharray="24" style="animation: traco 360ms 120ms cubic-bezier(.22,1,.36,1) backwards"></path></svg><span style="padding: 6px 10px 6px 0; font-size: 15px; font-weight: 500">{{ aviso.txt }}</span><sc-if value="{{ aviso.desf }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ aviso.desfazer }}" style="min-height: 44px; padding: 0 14px; border: 0; border-radius: 12px; background: #3A352D; color: #FFFFFF; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Desfazer</button></sc-if></div>
+</sc-if>
+</div>
+</x-dc>
+
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":960}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.t = {};
+    this.HOJE = '2026-12-21';
+    this.pessoas = [
+      { id: 'marina', nome: 'Dra. Marina Falcão', curto: 'Marina', area: 'Clínica médica', email: 'marina@lumiar.example', reg: 'CRM [CRM]' },
+      { id: 'davi', nome: 'Dr. Davi Arantes', curto: 'Davi', area: 'Ortopedia', email: 'davi@lumiar.example', reg: 'CRM [CRM]' },
+      { id: 'paula', nome: 'Enf. Paula Reis', curto: 'Paula', area: 'Enfermagem', email: 'paula@lumiar.example', reg: 'COREN [COREN]' }
+    ];
+    this.procs = ['Consulta', 'Retorno', 'Infiltração', 'Ultrassom', 'Eletrocardiograma', 'Curativo', 'Retirada de pontos'];
+    this.convs = ['Particular', 'Convênio Cedro', 'Convênio Lavanda'];
+    const P = 'Particular', C = 'Convênio Cedro', L = 'Convênio Lavanda';
+    // [profissional, dia, paciente, procedimento, quem paga, valor, desconto, nome do desconto, situação, explicação]
+    this.linhas = [
+      ['marina', '12-02', 'Nair Coelho', 'Consulta', P, 400, 12, 'Taxa do cartão, 3%', 'ok'],
+      ['marina', '12-04', 'Bruno Lacerda', 'Consulta', C, 160, 0, '', 'ok'],
+      ['marina', '12-07', 'Teresa Nunes', 'Eletrocardiograma', P, 200, 0, '', 'ok'],
+      ['marina', '12-09', 'Otávio Senna', 'Retorno', L, 200, 0, '', 'ok'],
+      ['marina', '12-11', 'Ângela Moura', 'Consulta', C, 160, 0, '', 'glosa', 'O Convênio Cedro recusou a guia: faltou a autorização. Se o recurso for aceito, o valor entra no mês em que o dinheiro chegar.'],
+      ['marina', '12-14', 'Helena Prado', 'Consulta', P, 400, 12, 'Taxa do cartão, 3%', 'ok'],
+      ['marina', '12-16', 'Selma Duarte', 'Consulta', L, 200, 0, '', 'aguarda', 'O Convênio Lavanda ainda não pagou esta guia. Quando pagar, ela entra sozinha.'],
+      ['marina', '12-21', 'Rosa Amaral', 'Consulta', P, 400, 0, '', 'ok'],
+      ['marina', '12-21', 'Lívia Monteiro', 'Consulta', P, 400, 12, 'Taxa do cartão, 3%', 'ok'],
+      ['marina', '12-21', 'Caio Bastos', 'Consulta', C, 160, 0, '', 'aguarda', 'Atendimento de hoje. O Convênio Cedro ainda vai pagar. Quando pagar, ele entra sozinho.'],
+      ['davi', '12-03', 'Pedro Vidal', 'Consulta', P, 400, 0, '', 'ok'],
+      ['davi', '12-08', 'Joana Tavares', 'Infiltração', P, 600, 60, 'Material usado', 'ok'],
+      ['davi', '12-10', 'Igor Matos', 'Infiltração', C, 420, 60, 'Material usado', 'ok'],
+      ['davi', '12-15', 'Artur Lins', 'Retorno', P, 200, 0, '', 'ok'],
+      ['davi', '12-17', 'Ângela Moura', 'Ultrassom', P, 400, 0, '', 'ok'],
+      ['davi', '12-18', 'Rui Sampaio', 'Infiltração', C, 420, 60, 'Material usado', 'aguarda', 'O Convênio Cedro ainda não pagou esta guia. Quando pagar, ela entra sozinha.'],
+      ['davi', '12-21', 'Joana Tavares', 'Consulta', P, 400, 0, '', 'ok'],
+      ['paula', '12-02', 'Helena Prado', 'Curativo', P, 150, 30, 'Material usado', 'ok'],
+      ['paula', '12-07', 'Otávio Senna', 'Curativo', L, 120, 30, 'Material usado', 'ok'],
+      ['paula', '12-09', 'Rui Sampaio', 'Curativo', C, 120, 30, 'Material usado', 'ok'],
+      ['paula', '12-11', 'Teresa Nunes', 'Curativo', P, 150, 30, 'Material usado', 'ok'],
+      ['paula', '12-14', 'Lívia Monteiro', 'Curativo', P, 150, 30, 'Material usado', 'ok'],
+      ['paula', '12-16', 'Nair Coelho', 'Curativo', C, 120, 30, 'Material usado', 'aguarda', 'O Convênio Cedro ainda não pagou esta guia.'],
+      ['paula', '12-18', 'Selma Duarte', 'Retirada de pontos', P, 80, 0, '', 'ok'],
+      ['paula', '12-21', 'Rui Sampaio', 'Curativo', C, 120, 30, 'Material usado', 'aguarda', 'Atendimento de hoje. O Convênio Cedro ainda vai pagar.'],
+      ['marina', '11-04', 'Nair Coelho', 'Consulta', P, 400, 0, '', 'ok'],
+      ['marina', '11-11', 'Helena Prado', 'Consulta', P, 400, 12, 'Taxa do cartão, 3%', 'ok'],
+      ['marina', '11-18', 'Bruno Lacerda', 'Consulta', C, 160, 0, '', 'ok'],
+      ['marina', '11-25', 'Otávio Senna', 'Consulta', L, 200, 0, '', 'ok'],
+      ['davi', '11-05', 'Pedro Vidal', 'Consulta', P, 400, 0, '', 'ok'],
+      ['davi', '11-12', 'Igor Matos', 'Infiltração', C, 420, 60, 'Material usado', 'ok'],
+      ['davi', '11-19', 'Joana Tavares', 'Infiltração', P, 600, 60, 'Material usado', 'ok'],
+      ['paula', '11-06', 'Rui Sampaio', 'Curativo', C, 120, 30, 'Material usado', 'ok'],
+      ['paula', '11-13', 'Teresa Nunes', 'Curativo', P, 150, 30, 'Material usado', 'ok'],
+      ['paula', '11-20', 'Lívia Monteiro', 'Curativo', P, 150, 30, 'Material usado', 'ok'],
+      ['paula', '11-27', 'Otávio Senna', 'Curativo', L, 120, 30, 'Material usado', 'ok']
+    ].map((l, i) => ({ id: `l${i}`, prof: l[0], dia: `2026-${l[1]}`, pac: l[2], proc: l[3], conv: l[4], valor: l[5] * 100, desc: l[6] * 100, descTxt: l[7], sit: l[8], porque: l[9] ?? '' }));
+    const r = (id, prof, proc, conv, tipo, v) => ({ id, prof, proc, conv, tipo, v, desde: '2026-01-01', fim: '' });
+    this.state = {
+      vista: 'caminho', mes: '2026-12',
+      regras: [r('r1', 'marina', 'Consulta', C, 'pct', 40), r('r2', 'marina', '', L, 'pct', 45), r('r3', 'marina', '', '', 'pct', 50), r('r4', 'davi', 'Infiltração', C, 'pct', 50), r('r5', 'davi', 'Infiltração', '', 'pct', 55), r('r6', 'davi', '', '', 'pct', 60), r('r7', 'paula', 'Curativo', '', 'fixo', 4500)],
+      ajustes: [{ id: 'a1', prof: 'davi', mes: '2026-12', v: 6000, motivo: 'Cobriu o plantão de 10/12, combinado com a direção', quem: 'Nico Tavares', quando: '15/12 às 16:40' }],
+      fechado: { '2026-11': { quando: '01/12 às 17:10', regras: null } }, reaberturas: [], enviados: {},
+      gaveta: null, modal: null, pop: null, saindo: '', aviso: null, pronto: false,
+      sim: { prof: 'davi', proc: 'Infiltração', conv: P, valor: '600' }
+    };
+  }
+  componentDidMount() {
+    this.aoRolar = () => { if (this.state.pop) this.setState({ pop: null }); };
+    window.addEventListener('scroll', this.aoRolar);
+    this.t.desce = setTimeout(() => this.setState({ pronto: true }), 760);
+  }
+  componentWillUnmount() {
+    Object.values(this.t).forEach(clearTimeout);
+    window.removeEventListener('scroll', this.aoRolar);
+  }
+  // ---------- dinheiro e texto ----------
+  rs(c, sempre) {
+    const n = Math.abs(c), i = String(Math.floor(n / 100)).replace(/\B(?=(\d{3})+$)/g, '.'), d = String(n % 100).padStart(2, '0');
+    return `${c < 0 ? '−' : ''}R$ ${i}${sempre || d !== '00' ? ',' + d : ''}`;
+  }
+  cent(t) { const m = /^(\d{1,6})(?:,(\d{1,2}))?$/.exec(String(t).replace(/[.\s]/g, '')); return m ? Number(m[1]) * 100 + Number((m[2] ?? '0').padEnd(2, '0')) : 0; }
+  data(d) { return `${d.slice(8)}/${d.slice(5, 7)}`; }
+  nomeMes(m) { return { '2026-11': 'novembro', '2026-12': 'dezembro' }[m]; }
+  maiu(t) { return t.charAt(0).toUpperCase() + t.slice(1); }
+  lista(a) { return a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} e ${a[a.length - 1]}`; }
+  extenso(c) {
+    const u = ['', 'um', 'dois', 'três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove', 'dez', 'onze', 'doze', 'treze', 'quatorze', 'quinze', 'dezesseis', 'dezessete', 'dezoito', 'dezenove'];
+    const d = ['', '', 'vinte', 'trinta', 'quarenta', 'cinquenta', 'sessenta', 'setenta', 'oitenta', 'noventa'], h = ['', 'cento', 'duzentos', 'trezentos', 'quatrocentos', 'quinhentos', 'seiscentos', 'setecentos', 'oitocentos', 'novecentos'];
+    const ate999 = (n) => { if (n === 100) return 'cem'; const p = []; if (n >= 100) p.push(h[Math.floor(n / 100)]); const r = n % 100; if (r && r < 20) p.push(u[r]); else if (r) { p.push(d[Math.floor(r / 10)]); if (r % 10) p.push(u[r % 10]); } return p.join(' e '); };
+    const n = Math.floor(c / 100), k = c % 100, m = Math.floor(n / 1000), r = n % 1000, p = [];
+    if (m) p.push(m === 1 ? 'mil' : `${ate999(m)} mil`);
+    if (r) p.push(ate999(r));
+    let t = p.join(r && (r < 100 || r % 100 === 0) ? ' e ' : ' ');
+    t = n ? `${t} ${n === 1 ? 'real' : 'reais'}` : '';
+    return k ? `${t}${t ? ' e ' : ''}${ate999(k)} ${k === 1 ? 'centavo' : 'centavos'}` : t || 'zero real';
+  }
+  // ---------- regras: ganha a mais específica; no empate, a que começou por último ----------
+  peso(r) { return (r.proc ? 2 : 0) + (r.conv ? 1 : 0); }
+  ordem(rs) { return [...rs].sort((a, b) => this.peso(b) - this.peso(a) || (a.desde < b.desde ? 1 : a.desde > b.desde ? -1 : 0)); }
+  vale(r, dia) { return dia >= r.desde && (!r.fim || dia <= r.fim); }
+  serve(r, l) { return (!r.proc || r.proc === l.proc) && (!r.conv || r.conv === l.conv); }
+  acha(rs, l) { return this.ordem(rs.filter((r) => r.prof === l.prof && this.vale(r, l.dia) && this.serve(r, l)))[0]; }
+  nomeRegra(r) { return r.proc && r.conv ? `${r.proc}, ${r.conv === 'Particular' ? 'particular' : 'no ' + r.conv}` : r.proc ? r.proc : r.conv ? (r.conv === 'Particular' ? 'Tudo que for particular' : `Tudo do ${r.conv}`) : this.state.regras.some((x) => x.prof === r.prof && x !== r) ? 'Todo o resto' : 'Todos os atendimentos'; }
+  valorRegra(r) { return r.tipo === 'pct' ? `${String(r.v).replace('.', ',')}%` : `${this.rs(r.v)} fixo`; }
+  // ---------- a conta, linha por linha, em centavos ----------
+  conta(l, rs) {
+    const r = this.acha(rs, l), entrou = l.sit === 'ok', liquido = l.valor - l.desc;
+    const pct = (b) => Math.round(b * r.v / 100);
+    const res = !r ? 0 : r.tipo === 'fixo' ? r.v : entrou ? pct(liquido) : 0;
+    return { ...l, r, entrou, fora: entrou ? 0 : l.valor, tira: entrou ? l.desc : 0, base: entrou ? liquido : 0, res, preso: r && r.tipo === 'pct' && !entrou ? pct(liquido) : 0 };
+  }
+  apura(prof, mes, rs, ajustes) {
+    const ls = this.linhas.filter((l) => l.prof === prof && l.dia.startsWith(mes)).map((l) => this.conta(l, rs)), so = (k) => ls.reduce((a, l) => a + l[k], 0);
+    const aj = (ajustes ?? this.state.ajustes).filter((a) => a.prof === prof && a.mes === mes), ajuste = aj.reduce((a, x) => a + x.v, 0), regras = so('res');
+    return { ls, aj, produzido: so('valor'), fora: so('fora'), tira: so('tira'), base: so('base'), regras, clinica: so('base') - regras, ajuste, receber: regras + ajuste, preso: so('preso'), semRegra: ls.filter((l) => !l.r) };
+  }
+  regrasDoMes(mes) { const f = this.state.fechado[mes]; return f && f.regras ? f.regras : this.state.regras; }
+  // ---------- o canal: a largura é o dinheiro ----------
+  canal(a, k) {
+    const x = 126, g = 8, T = { ret: 60, desc: 124, clin: 234, aj: 314, fim: 440 }, w = (v) => v > 0 ? Math.max(2.5, v * k) : 0, f = (n) => Math.round(n * 10) / 10;
+    const sai = (dir, y, e) => e ? `M${f(dir)} ${y}q0 ${g} ${g} ${g}H${x}v${f(e)}H${f(dir + g)}q-${f(g + e)} 0 -${f(g + e)} -${f(g + e)}z` : 'M0 0';
+    const p = a.produzido * k, p1 = p - a.fora * k, p2 = p1 - a.tira * k, reg = Math.max(a.regras > 0 ? 3 : 0, a.regras * k), cl = Math.max(0, p2 - reg);
+    const aj = w(Math.abs(a.ajuste)), fim = Math.max(a.receber > 0 ? 3 : 0, reg + (a.ajuste < 0 ? -aj : aj)), ya = T.aj + 12, r = Math.min(10, fim / 2);
+    const entra = a.ajuste > 0 ? `M${x} ${ya}H${f(reg + g + aj)}q-${f(g + aj)} 0 -${f(g + aj)} ${f(g + aj)}V${ya + 30}H${f(reg + aj)}V${f(ya + g + aj)}q0 -${g} ${g} -${g}H${x}z` : a.ajuste < 0 ? sai(reg, T.aj, aj) : 'M0 0';
+    const largo = a.ajuste < 0 ? `V${T.aj}H${f(fim)}` : `V${ya + 30}H${f(fim)}`;
+    return {
+      claro: `M0 0H${f(p)}V${T.ret}H${f(p1)}V${T.desc}H${f(p2)}V${T.clin}H0z`,
+      cheio: fim ? `M0 ${T.clin}H${f(reg)}${largo}V${T.fim - r}q0 ${f(r)} -${f(r)} ${f(r)}H${f(r)}q-${f(r)} 0 -${f(r)} -${f(r)}z` : 'M0 0',
+      preso: sai(p, T.ret, w(a.fora)), tampa: a.fora ? `M${x} ${T.ret + g - 5}V${f(T.ret + g + w(a.fora) + 5)}` : 'M0 0',
+      desc: sai(p1, T.desc, w(a.tira)), clin: sai(p2, T.clin, cl), aj: entra
+    };
+  }
+  // ---------- camadas ----------
+  sair(o, depois) {
+    if (this.state.saindo) return;
+    this.setState({ saindo: Object.keys(o)[0] });
+    clearTimeout(this.t.sai);
+    this.t.sai = setTimeout(() => { this.setState({ ...o, saindo: '', ...(depois ?? {}) }); if (this.volta && this.volta.isConnected) this.volta.focus({ preventScroll: true }); this.volta = null; }, 140);
+  }
+  foco(id) { clearTimeout(this.t.foco); this.t.foco = setTimeout(() => { const e = document.getElementById(id); if (e) e.focus({ preventScroll: true }); }, 60); }
+  avisar(txt, desfazer) {
+    clearTimeout(this.t.aviso);
+    this.setState({ aviso: { txt, desfazer: desfazer ?? null } });
+    this.t.aviso = setTimeout(() => this.setState({ aviso: null }), 5000);
+  }
+  abrirPop(e, pop, w = 320, alto = 300) {
+    const b = e.currentTarget.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight, larg = Math.min(w, W - 24);
+    const x = Math.max(12, Math.min(pop.dir ? b.right - larg : b.left, W - larg - 12)), baixo = b.bottom + alto < H || b.top < alto;
+    this.volta = e.currentTarget;
+    this.setState({ pop: { ...pop, x: `${Math.round(x)}px`, topo: baixo ? `${Math.round(b.bottom + 6)}px` : 'auto', base: baixo ? 'auto' : `${Math.round(H - b.top + 6)}px`, origem: `${Math.round(b.left + Math.min(b.width / 2, 60) - x)}px ${baixo ? 'top' : 'bottom'}`, larg: `${larg}px`, teto: `${Math.round((baixo ? H - b.bottom : b.top) - 20)}px` } });
+    this.foco('pop');
+  }
+  tecla(e, fechar) {
+    if (e.key === 'Escape') { e.stopPropagation(); return fechar(); }
+    if (e.key !== 'Tab') return;
+    const f = [...e.currentTarget.querySelectorAll('button:not([disabled]),input,a[href]')].filter((n) => n.tabIndex >= 0);
+    if (!f.length) return;
+    const a = document.activeElement;
+    if (e.shiftKey && (a === f[0] || a === e.currentTarget)) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && a === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
+  }
+  // ---------- formulário de regra ----------
+  novasRegras(f) {
+    const v = f.tipo === 'pct' ? Number(String(f.v).replace(',', '.')) : this.cent(f.v), rs = this.state.regras;
+    const nova = { id: f.novoId, prof: f.prof, proc: f.proc, conv: f.conv, tipo: f.tipo, v, desde: f.desde, fim: '' }, vespera = f.desde === '2026-12-01' ? '2026-11-30' : '2026-12-31';
+    const resto = f.id ? rs.filter((r) => r.id !== f.id || r.desde < f.desde).map((r) => r.id === f.id ? { ...r, fim: vespera } : r) : rs;
+    return [...resto, nova];
+  }
+  erroRegra(f) {
+    const n = f.tipo === 'pct' ? Number(String(f.v).replace(',', '.')) : this.cent(f.v);
+    if (!f.v) return f.tipo === 'pct' ? 'Diga o percentual para ver o efeito.' : 'Diga o valor para ver o efeito.';
+    if (f.tipo === 'pct' && !(n > 0 && n <= 100)) return 'O percentual vai de 1 a 100.';
+    if (f.tipo === 'fixo' && !n) return 'Escreva um valor como 45 ou 45,50.';
+    const igual = this.state.regras.find((r) => r.id !== f.id && r.prof === f.prof && r.proc === f.proc && r.conv === f.conv && r.desde === f.desde && !r.fim) ?? this.state.regras.find((r) => !f.id && r.prof === f.prof && r.proc === f.proc && r.conv === f.conv && !r.fim);
+    return igual ? `Já existe uma regra assim, de ${this.valorRegra(igual)}. Altere aquela.` : '';
+  }
+  abrirRegra(f, e) {
+    this.volta = e ? e.currentTarget : null;
+    const fechado = !!this.state.fechado['2026-12'];
+    this.setState((s) => ({ pop: null, gaveta: { tipo: 'regra', f: { id: '', novoId: `n${s.regras.length + 1}`, prof: 'marina', proc: '', conv: '', tipo: 'pct', v: '', desde: fechado ? '2027-01-01' : '2026-12-01', ...f } } }));
+    this.foco('regra-v');
+  }
+  // ---------- popovers ----------
+  textoPop(p, ap) {
+    const R = (r, v, o = {}) => ({ r, v, sub: o.sub ?? '', temSub: !!o.sub, peso: o.forte ? 600 : 400, cor: o.cor ?? '#1B1712', topo: o.forte ? '1px solid #D9D7D1' : '0' });
+    const nada = { titulo: '', linhas: [], nota: '', opcoes: [], acao: null };
+    if (p.tipo === 'linha') {
+      const l = Object.values(ap).flatMap((a) => a.ls).find((x) => x.id === p.id), quem = this.pessoas.find((x) => x.id === l.prof).curto, outras = this.ordem(this.regrasDoMes(this.state.mes).filter((r) => r.prof === l.prof && this.vale(r, l.dia) && r !== l.r && l.r && this.peso(r) > this.peso(l.r)));
+      const ls = [R(`${l.proc}, ${l.conv === 'Particular' ? 'particular' : l.conv}`, this.rs(l.valor, 1))];
+      if (l.r && l.r.tipo === 'fixo') { ls.push(R('Valor fixo por atendimento', this.rs(l.r.v, 1), { sub: `Regra ${this.nomeRegra(l.r)}` }), R(`Repasse de ${quem}`, this.rs(l.res, 1), { forte: 1 })); return { ...nada, titulo: 'De onde veio esse valor', linhas: ls, nota: l.entrou ? 'O valor fixo não depende de quanto o atendimento custou.' : `${l.porque} Aqui isso não muda nada: o valor fixo é pago pelo atendimento feito.`, acao: 'regra', regra: l.r }; }
+      if (!l.r) return { ...nada, titulo: 'Por que deu zero', linhas: [...ls, R(`Repasse de ${quem}`, 'R$ 0,00', { forte: 1 })], nota: `Nenhuma regra de ${quem} serve para ${l.proc.toLowerCase()}. Sem regra, o sistema não inventa: mostra zero e avisa.`, acao: this.state.fechado[this.state.mes] ? null : 'criar', linha: l };
+      if (!l.entrou) return { ...nada, titulo: l.sit === 'glosa' ? 'Retido: guia glosada' : 'Retido: ainda não entrou', linhas: [...ls, R('Entrou no caixa', 'R$ 0,00'), R('Quando entrar, rende', this.rs(l.preso, 1), { forte: 1, sub: `${this.valorRegra(l.r)}${l.desc ? `, já sem ${this.rs(l.desc)} de material` : ''}` })], nota: l.porque };
+      if (l.desc) ls.push(R(l.descTxt, this.rs(-l.desc, 1)));
+      ls.push(R('Base', this.rs(l.base, 1)), R(`Regra: ${this.nomeRegra(l.r).toLowerCase()}`, this.valorRegra(l.r), { sub: `Vale desde ${this.data(l.r.desde)}/${l.r.desde.slice(0, 4)}` }), R(`Repasse de ${quem}`, this.rs(l.res, 1), { forte: 1 }));
+      return { ...nada, titulo: 'De onde veio esse valor', linhas: ls, nota: outras.length ? `Não valeu: ${this.lista(outras.map((o) => `${this.nomeRegra(o)} (${this.valorRegra(o)})`))}. Este atendimento é ${l.proc.toLowerCase()}, ${l.conv === 'Particular' ? 'particular' : 'pelo ' + l.conv}.` : '', acao: 'regra', regra: l.r };
+    }
+    if (p.tipo === 'etapa') {
+      const a = ap[p.prof], quem = this.pessoas.find((x) => x.id === p.prof).curto, soma = (chave, campo) => { const m = {}; a.ls.filter((l) => l[campo]).forEach((l) => { const k = chave(l); m[k] = m[k] ?? { n: 0, v: 0 }; m[k].n += 1; m[k].v += l[campo]; }); return Object.entries(m).map(([k, o]) => R(k, this.rs(o.v, 1), { sub: `${o.n} ${o.n === 1 ? 'atendimento' : 'atendimentos'}` })); };
+      if (p.et === 'prod') return { ...nada, titulo: 'Tudo que foi atendido', linhas: [...soma((l) => l.conv, 'valor'), R('Produzido', this.rs(a.produzido, 1), { forte: 1 })], nota: 'Conta o atendimento realizado, com quem atendeu na agenda.' };
+      if (p.et === 'ret') return { ...nada, titulo: 'O que ainda não entrou', linhas: a.fora ? [...a.ls.filter((l) => l.fora).map((l) => R(`${l.pac}, ${this.data(l.dia)}`, this.rs(l.valor, 1), { sub: `${l.conv}, ${l.sit === 'glosa' ? 'guia glosada' : 'aguardando'}` })), R('Fora da conta', this.rs(a.fora, 1), { forte: 1 })] : [], nota: !a.fora ? 'Todo atendimento deste mês já foi pago à clínica.' : a.preso ? `O repasse incide só sobre o que entrou. Quando esses valores chegarem, ${quem} recebe mais ${this.rs(a.preso)}.` : `${quem} recebe valor fixo, então isso não muda o repasse.` };
+      if (p.et === 'desc') return { ...nada, titulo: 'O que sai antes da divisão', linhas: a.tira ? [...soma((l) => l.descTxt, 'tira'), R('Descontos', this.rs(-a.tira, 1), { forte: 1 })] : [], nota: a.tira ? 'O desconto só conta nos atendimentos que já entraram.' : 'Nenhuma taxa ou material neste mês.' };
+      if (p.et === 'base') return { ...nada, titulo: 'Sobre quanto se divide', linhas: [R('Produzido', this.rs(a.produzido, 1)), R('Ainda não entrou', this.rs(-a.fora, 1)), R('Descontos', this.rs(-a.tira, 1)), R('Base', this.rs(a.base, 1), { forte: 1 })], nota: '' };
+      if (p.et === 'clin') { const m = {}; a.ls.filter((l) => l.res).forEach((l) => { m[l.r.id] = m[l.r.id] ?? { r: l.r, n: 0, v: 0, b: 0 }; m[l.r.id].n += 1; m[l.r.id].v += l.res; m[l.r.id].b += l.base; }); return { ...nada, titulo: 'Como a base se dividiu', linhas: [...this.ordem(Object.values(m).map((o) => o.r)).map((r) => { const o = m[r.id]; return R(this.nomeRegra(r), this.rs(o.v, 1), { sub: r.tipo === 'pct' ? `${this.valorRegra(r)} de ${this.rs(o.b)}` : `${o.n} vezes ${this.rs(r.v)}` }); }), R(`Parte de ${quem}`, this.rs(a.regras, 1), { forte: 1 }), R('Fica na clínica', this.rs(a.clinica, 1))], nota: a.semRegra.length ? `${a.semRegra.length} atendimento sem regra rendeu zero.` : '', acao: 'verregras' }; }
+      if (p.et === 'aj') return { ...nada, titulo: 'Ajuste feito à mão', linhas: a.aj.map((x) => R(x.motivo, `${x.v > 0 ? '+' : ''}${this.rs(x.v, 1)}`, { sub: `${x.quem}, ${x.quando}` })), nota: a.aj.length ? 'Ajuste não mexe na conta das regras: entra depois, com motivo e assinatura.' : 'Ninguém mexeu neste valor. Ele é só o resultado das regras.' };
+      return { ...nada, titulo: `O que ${quem} recebe`, linhas: [R('Parte pelas regras', this.rs(a.regras, 1)), R('Ajuste', `${a.ajuste > 0 ? '+' : ''}${this.rs(a.ajuste, 1)}`), R('A receber', this.rs(a.receber, 1), { forte: 1 })], nota: '' };
+    }
+    if (p.tipo === 'presos') {
+      const ls = Object.values(ap).flatMap((a) => a.ls.filter((l) => l.fora));
+      return { ...nada, titulo: 'Ainda não entraram', linhas: [...ls.map((l) => R(`${l.pac}, ${this.data(l.dia)}`, this.rs(l.valor, 1), { sub: `${l.conv}, ${l.sit === 'glosa' ? 'guia glosada' : 'aguardando'}` })), R('Total', this.rs(ls.reduce((x, l) => x + l.valor, 0), 1), { forte: 1 })] };
+    }
+    const op = (t, sub, on, usar) => ({ t, sub, temSub: !!sub, on, marca: on ? '#0F6478' : 'transparent', peso: on ? 600 : 500, bg: on ? '#E7F1F3' : 'transparent', usar });
+    if (p.tipo === 'mes') return { ...nada, titulo: 'Competência', opcoes: [['2026-12', this.state.fechado['2026-12'] ? 'Fechada' : 'Em aberto, até hoje'], ['2026-11', 'Fechada em 01/12']].map(([m, sub]) => op(`${this.maiu(this.nomeMes(m))} de 2026`, sub, this.state.mes === m, () => this.sair({ pop: null }, { mes: m }))) };
+    const naGaveta = p.onde === 'f', atual = naGaveta ? this.state.gaveta.f : this.state.sim;
+    const poe = (v) => () => this.sair({ pop: null }, naGaveta ? { gaveta: { ...this.state.gaveta, f: { ...atual, [p.campo]: v } } } : { sim: { ...atual, [p.campo]: v } });
+    const vs = p.campo === 'prof' ? this.pessoas.map((x) => [x.id, x.nome]) : [...(naGaveta ? [['', 'Qualquer um']] : []), ...(p.campo === 'proc' ? this.procs : this.convs).map((x) => [x, x])];
+    return { ...nada, titulo: { prof: 'Profissional', proc: 'Procedimento', conv: 'Quem paga' }[p.campo], opcoes: vs.map(([v, t]) => op(t, '', atual[p.campo] === v, poe(v))) };
+  }
+  renderVals() {
+    const s = this.state, mes = s.mes, nm = this.nomeMes(mes), trava = s.fechado[mes], rs = this.regrasDoMes(mes), aberto = !trava;
+    const ap = {}; this.pessoas.forEach((p) => { ap[p.id] = this.apura(p.id, mes, rs); });
+    const todos = Object.values(ap), so = (k) => todos.reduce((a, x) => a + x[k], 0), n = todos.reduce((a, x) => a + x.ls.length, 0), total = so('receber');
+    const k = 106 / Math.max(...todos.map((a) => a.produzido));
+    const plural = (q, a, b) => `${q} ${q === 1 ? a : b}`;
+    const presas = todos.flatMap((a) => a.ls.filter((l) => l.fora)), sem = todos.flatMap((a) => a.semRegra);
+    const abrirDoc = (tipo, prof) => (e) => { this.volta = e.currentTarget; this.setState({ modal: { tipo: 'doc', doc: tipo, prof } }); this.foco('md-x'); };
+    const colunas = this.pessoas.map((p) => {
+      const a = ap[p.id], usadas = this.ordem([...new Set(a.ls.filter((l) => l.res).map((l) => l.r))]);
+      const et = (et, r, v, sub, y, cor) => ({ r, v, sub, y: `${y}px`, cor: cor ?? '#1B1712', aria: `${r}, ${v}. De onde veio?`, abrir: (e) => this.abrirPop(e, { tipo: 'etapa', prof: p.id, et }, 340, 340) });
+      const env = s.enviados[`${mes}${p.id}`];
+      return {
+        nome: p.nome, area: p.area, n: plural(a.ls.length, 'atendimento', 'atendimentos'), svg: this.canal(a, k), fala: `De ${this.rs(a.produzido)} produzidos, ${this.rs(a.receber)} a receber`,
+        etapas: [
+          et('prod', 'Produzido', this.rs(a.produzido), 'tudo que foi atendido', 0),
+          et('ret', 'Ainda não entrou', this.rs(-a.fora), a.fora ? (a.preso ? `retém ${this.rs(a.preso)} do repasse` : 'não afeta o valor fixo') : 'tudo já foi pago', 62, a.fora ? '#A85800' : '#57534B'),
+          et('desc', 'Descontos', this.rs(-a.tira), a.tira ? this.lista([...new Set(a.ls.filter((l) => l.tira).map((l) => l.descTxt.split(',')[0].toLowerCase()))]) : 'nenhum', 124),
+          et('base', 'Base', this.rs(a.base), 'entrou, já sem descontos', 178),
+          et('clin', 'Fica na clínica', this.rs(-a.clinica), usadas.length ? `repasse de ${this.lista([...new Set(usadas.map((r) => r.tipo === 'pct' ? this.valorRegra(r) : `${this.rs(r.v)} fixos`))])}` : 'sem regra', 236),
+          et('aj', 'Ajuste', a.ajuste ? `${a.ajuste > 0 ? '+' : ''}${this.rs(a.ajuste)}` : 'nenhum', a.ajuste ? 'feito à mão, com motivo' : 'ninguém mexeu', 310, a.ajuste ? '#1B1712' : '#6B665D')
+        ],
+        receber: this.rs(a.receber), falaRec: `A receber, ${this.rs(a.receber)}. De onde veio?`, abrirRec: (e) => this.abrirPop(e, { tipo: 'etapa', prof: p.id, et: 'rec' }, 320, 240),
+        falaLinhas: `Linha a linha de ${p.nome}`, abrir: (e) => { this.volta = e.currentTarget; this.setState({ gaveta: { tipo: 'prof', prof: p.id } }); this.foco('gav-x'); },
+        rotDoc: trava ? 'Recibo' : env ? 'Extrato enviado' : 'Extrato', falaDoc: `${trava ? 'Recibo' : 'Extrato'} de ${p.nome}`, abrirDoc: abrirDoc(trava ? 'recibo' : 'extrato', p.id)
+      };
+    });
+    // ---- pendências ----
+    const pend = [];
+    if (aberto) {
+      sem.forEach((l) => pend.push({ ok: false, t: `${l.proc} de ${l.pac} está sem regra`, s: `${this.rs(l.valor)}, em ${this.data(l.dia)}. Sem regra, ${this.pessoas.find((p) => p.id === l.prof).curto} recebe zero por ele.`, b: 'Criar regra', f: (e) => this.abrirRegra({ prof: l.prof, proc: l.proc }, e) }));
+      if (presas.length) pend.push({ ok: false, t: `${plural(presas.length, 'atendimento ainda não entrou', 'atendimentos ainda não entraram')}`, s: `${this.rs(so('fora'))} parados, que retêm ${this.rs(so('preso'))} de repasse. Entram no mês em que o dinheiro chegar.`, b: 'Ver quais', f: (e) => this.abrirPop(e, { tipo: 'presos', dir: 1 }, 360, 440) });
+    } else {
+      pend.push({ ok: true, t: `Fechado em ${trava.quando}, por Nico Tavares`, s: 'Nada muda aqui: nem regra, nem ajuste, nem atendimento novo.', b: '', f: () => {} });
+      pend.push({ ok: true, t: `${this.rs(total)} no caixa, como saída prevista`, s: 'Três lançamentos, um por profissional. O pagamento se confirma no Caixa.', b: '', f: () => {} });
+    }
+    s.reaberturas.filter((r) => r.mes === mes).forEach((r) => pend.push({ ok: false, t: `${this.maiu(nm)} foi reaberto hoje, às 10:20`, s: `Motivo: ${r.motivo}. As saídas previstas foram canceladas no caixa.`, b: '', f: () => {} }));
+    // ---- gaveta do profissional ----
+    const gp = s.gaveta && s.gaveta.tipo === 'prof' ? this.pessoas.find((p) => p.id === s.gaveta.prof) : null, ga = gp ? ap[gp.id] : null;
+    const gav = gp ? {
+      nome: gp.nome, sub: `${this.maiu(nm)} de 2026, ${plural(ga.ls.length, 'atendimento', 'atendimentos')}${aberto ? ' até hoje' : ''}`,
+      linhas: ga.ls.map((l) => ({
+        pac: l.pac, sub: `${this.data(l.dia)}, ${l.proc.toLowerCase()}`, valor: this.rs(l.valor), paga: l.conv.replace('Convênio ', ''),
+        regra: l.r ? (l.r.tipo === 'pct' ? this.valorRegra(l.r) : 'Fixo') : 'Nenhuma', regraSub: l.r ? (l.r.proc && l.r.conv ? `${l.r.proc.toLowerCase()}, ${l.r.conv.replace('Convênio ', '')}` : l.r.proc ? l.r.proc.toLowerCase() : l.r.conv ? `tudo do ${l.r.conv.replace('Convênio ', '')}` : 'todo o resto') : 'falta cadastrar', corRegra: l.r ? '#1B1712' : '#A85800',
+        res: l.entrou || (l.r && l.r.tipo === 'fixo') ? this.rs(l.res) : l.sit === 'glosa' ? 'Glosado' : 'Retido', corRes: !l.r || (!l.entrou && l.r.tipo === 'pct') ? '#A85800' : '#1B1712',
+        fala: `Repasse de ${l.pac}, ${this.data(l.dia)}. De onde veio?`, abrir: (e) => this.abrirPop(e, { tipo: 'linha', id: l.id, dir: 1 }, 340, 360)
+      })),
+      ajustes: ga.aj.map((x) => ({ m: x.motivo, q: `${x.quem}, ${x.quando}`, v: `${x.v > 0 ? '+' : ''}${this.rs(x.v)}` })),
+      regras: this.rs(ga.regras), ajuste: `${ga.ajuste > 0 ? '+' : ''}${this.rs(ga.ajuste)}`, temAjuste: !!ga.aj.length, receber: this.rs(ga.receber), aberto,
+      nota: ga.preso ? `Fora da conta: ${this.rs(ga.preso)} de repasse, retidos até o dinheiro entrar.` : ga.fora ? 'O que ainda não entrou não muda o valor fixo.' : 'Tudo que foi atendido já entrou.',
+      ajustar: (e) => { this.volta = e.currentTarget; this.setState({ modal: { tipo: 'ajuste', prof: gp.id, sinal: 1, v: '', motivo: '' } }); this.foco('aj-v'); },
+      rotDoc: trava ? 'Gerar recibo' : 'Enviar extrato', doc: abrirDoc(trava ? 'recibo' : 'extrato', gp.id)
+    } : null;
+    // ---- regras ----
+    const vivas = s.regras.filter((r) => !r.fim || r.fim >= this.HOJE), dez = {}; this.pessoas.forEach((p) => { dez[p.id] = this.apura(p.id, '2026-12', this.regrasDoMes('2026-12')); });
+    const grupos = this.pessoas.map((p) => {
+      const rsP = this.ordem(vivas.filter((r) => r.prof === p.id)), geral = rsP.some((r) => !this.peso(r)), fora = dez[p.id].semRegra.length;
+      return {
+        nome: p.nome, nova: (e) => this.abrirRegra({ prof: p.id }, e), falaNova: `Nova regra para ${p.nome}`, semGeral: !geral, sobra: fora ? `${plural(fora, 'atendimento caiu', 'atendimentos caíram')} aqui em dezembro` : 'Nada caiu aqui em dezembro', corSobra: fora ? '#A85800' : '#6B665D',
+        regras: rsP.map((r, i) => { const q = dez[p.id].ls.filter((l) => l.r && l.r.id === r.id); return { n: i + 1, t: this.nomeRegra(r), v: this.valorRegra(r), sub: r.desde > this.HOJE ? 'começa em 01/01/2027' : q.length ? `${plural(q.length, 'atendimento', 'atendimentos')} em dezembro, ${this.rs(q.reduce((a, l) => a + l.res, 0))}` : 'não usada em dezembro', fala: `Alterar regra ${this.nomeRegra(r)} de ${p.nome}`, abrir: (e) => this.abrirRegra({ id: r.id, prof: r.prof, proc: r.proc, conv: r.conv, tipo: r.tipo, v: r.tipo === 'pct' ? String(r.v).replace('.', ',') : this.rs(r.v).replace('R$ ', '') }, e) }; })
+      };
+    });
+    // ---- simulador ----
+    const S = s.sim, sv = this.cent(S.valor), alvo = { prof: S.prof, dia: this.HOJE, proc: S.proc, conv: S.conv }, fila = this.ordem(s.regras.filter((r) => r.prof === S.prof && this.vale(r, this.HOJE))), ganha = this.acha(s.regras, alvo), gi = fila.indexOf(ganha);
+    const sr = ganha ? (ganha.tipo === 'pct' ? Math.round(sv * ganha.v / 100) : ganha.v) : 0;
+    const sim = {
+      pessoa: this.pessoas.find((p) => p.id === S.prof).nome, proc: S.proc, conv: S.conv, valor: S.valor, quem: this.pessoas.find((p) => p.id === S.prof).curto,
+      setValor: (e) => this.setState({ sim: { ...this.state.sim, valor: e.target.value.replace(/[^\d,]/g, '').slice(0, 8) } }),
+      ab: { prof: (e) => this.abrirPop(e, { tipo: 'op', onde: 's', campo: 'prof' }, 280), proc: (e) => this.abrirPop(e, { tipo: 'op', onde: 's', campo: 'proc' }, 240), conv: (e) => this.abrirPop(e, { tipo: 'op', onde: 's', campo: 'conv', dir: 1 }, 240) },
+      passos: fila.slice(0, gi < 0 ? fila.length : gi + 1).map((r) => { const v = r === ganha; return { t: this.nomeRegra(r), v: this.valorRegra(r), porque: v ? 'Serve. Para aqui.' : r.proc && r.proc !== S.proc ? `Não serve: é só para ${r.proc.toLowerCase()}` : `Não serve: é só do ${r.conv}`, cor: v ? '#1B1712' : '#6B665D', peso: v ? 600 : 500, bola: v ? '#0F6478' : '#FFFFFF', anel: v ? '#0F6478' : '#B9B6AE' }; }),
+      semRegra: !ganha, res: this.rs(sr), conta: !ganha ? 'Nenhuma regra serve. O repasse fica zero até alguém criar uma.' : ganha.tipo === 'pct' ? `${this.valorRegra(ganha)} de ${this.rs(sv)}, antes de descontos` : 'Valor fixo por atendimento feito',
+      altura: `${Math.max(0, fila.length ? 100 : 0)}%`
+    };
+    // ---- formulário de regra ----
+    let rf = null;
+    if (s.gaveta && s.gaveta.tipo === 'regra') {
+      const f = s.gaveta.f, muda = (o) => this.setState((st) => ({ gaveta: { ...st.gaveta, f: { ...st.gaveta.f, ...o } } })), erro = this.erroRegra(f), depois = erro ? s.regras : this.novasRegras(f), fechado = !!s.fechado['2026-12'];
+      const rsD = fechado ? this.regrasDoMes('2026-12') : depois, dA = dez[f.prof], dB = this.apura(f.prof, '2026-12', rsD), dif = dB.receber - dA.receber, quem = this.pessoas.find((p) => p.id === f.prof);
+      const mudou = dB.ls.map((l, i) => ({ l, a: dA.ls[i] })).filter((x) => x.l.res !== x.a.res);
+      const nova = { proc: f.proc, conv: f.conv, prof: f.prof }, pos = this.ordem(depois.filter((r) => r.prof === f.prof && !r.fim)).findIndex((r) => r.id === f.novoId) + 1, ativos = depois.filter((r) => r.prof === f.prof && !r.fim).length;
+      const botao = (on) => ({ on, bg: on ? '#E7F1F3' : '#FFFFFF', bd: on ? '#0F6478' : '#D9D7D1', fg: on ? '#0F6478' : '#1B1712' });
+      rf = {
+        titulo: f.id ? 'Alterar regra' : 'Nova regra', edita: !!f.id, prof: quem.nome, proc: f.proc || 'Qualquer um', conv: f.conv || 'Qualquer um', v: f.v, unid: f.tipo === 'pct' ? '%' : 'R$', rotV: f.tipo === 'pct' ? 'Percentual' : 'Valor por atendimento',
+        abProf: (e) => this.abrirPop(e, { tipo: 'op', onde: 'f', campo: 'prof' }, 300), abProc: (e) => this.abrirPop(e, { tipo: 'op', onde: 'f', campo: 'proc' }, 260), abConv: (e) => this.abrirPop(e, { tipo: 'op', onde: 'f', campo: 'conv', dir: 1 }, 260),
+        setV: (e) => muda({ v: e.target.value.replace(/[^\d,]/g, '').slice(0, 7) }),
+        pct: botao(f.tipo === 'pct'), fixo: botao(f.tipo === 'fixo'), usaPct: () => { muda({ tipo: 'pct', v: f.tipo === 'pct' ? f.v : '' }); this.foco('regra-v'); }, usaFixo: () => { muda({ tipo: 'fixo', v: f.tipo === 'fixo' ? f.v : '' }); this.foco('regra-v'); },
+        dez: fechado ? { on: false, bg: '#F7F7F5', bd: '#ECEBE7', fg: '#6B665D' } : botao(f.desde === '2026-12-01'), jan: botao(f.desde === '2027-01-01'), usaDez: () => muda({ desde: '2026-12-01' }), usaJan: () => muda({ desde: '2027-01-01' }), fechado,
+        notaDesde: fechado ? 'Dezembro está fechado, então só de janeiro em diante.' : f.desde === '2026-12-01' ? 'Recalcula dezembro, que está em aberto. Novembro não muda.' : 'Dezembro continua com as regras de hoje.',
+        posicao: erro ? '' : `Fica em ${pos}º na fila de ${quem.curto}, de ${ativos}.`,
+        simTit: erro ? 'O efeito aparece aqui' : f.desde > this.HOJE ? 'Dezembro não muda' : dif ? `${quem.curto} ${dif > 0 ? 'recebe mais' : 'recebe menos'} ${this.rs(Math.abs(dif))} em dezembro` : 'Dezembro não muda', simSub: erro || (f.desde > this.HOJE ? 'A regra só vale para atendimentos a partir de 01/01/2027.' : mudou.length ? `${plural(mudou.length, 'atendimento muda', 'atendimentos mudam')} de valor.` : 'Nenhum atendimento de dezembro muda de valor com esta regra.'),
+        get simTudo() { return `${this.simSub} ${this.posicao}`.trim(); },
+        corSim: erro && f.v ? '#B4232A' : '#57534B', temDe: !erro && !!dif, de: this.rs(dA.receber), para: this.rs(dB.receber),
+        muda: mudou.slice(0, 3).map((x) => ({ t: `${x.l.pac}, ${this.data(x.l.dia)}`, de: this.rs(x.a.res), para: this.rs(x.l.res) })), resto: mudou.length > 3 ? `e mais ${mudou.length - 3}` : '',
+        travado: !!erro, salvar: () => { const antes = s.regras; this.sair({ gaveta: null }, { regras: depois }); clearTimeout(this.t.dep); this.t.dep = setTimeout(() => this.avisar(f.id ? 'Regra alterada. A anterior fica guardada na história.' : `Regra criada para ${quem.nome}.`, () => this.setState({ regras: antes })), 160); },
+        encerrar: () => { const antes = s.regras, vesp = fechado ? '2026-12-31' : '2026-11-30'; this.sair({ gaveta: null }, { regras: antes.map((r) => r.id === f.id ? { ...r, fim: vesp } : r) }); clearTimeout(this.t.dep); this.t.dep = setTimeout(() => this.avisar(`Regra encerrada em ${this.data(vesp)}.`, () => this.setState({ regras: antes })), 160); }
+      };
+    }
+    // ---- modais ----
+    const m = s.modal, poeM = (o) => this.setState((st) => ({ modal: { ...st.modal, ...o } })), pin = (e) => poeM({ pin: e.target.value.replace(/\D/g, '').slice(0, 4) });
+    const fechaM = () => this.sair({ modal: null }), depoisM = (o, txt, desf) => { this.volta = null; this.sair({ modal: null }, o); clearTimeout(this.t.dep); this.t.dep = setTimeout(() => this.avisar(txt, desf), 160); };
+    const mf = m && m.tipo === 'fechar' ? {
+      pin: m.pin, setPin: pin, travado: m.pin.length < 4, total: this.rs(total), linhas: this.pessoas.map((p) => ({ n: p.nome, v: this.rs(ap[p.id].receber) })),
+      semRegra: sem.length ? `${sem.length === 1 ? 'Um atendimento está' : `${sem.length} atendimentos estão`} sem regra e ${sem.length === 1 ? 'vai' : 'vão'} valer zero.` : '', temSem: !!sem.length,
+      ok: () => depoisM({ fechado: { ...s.fechado, [mes]: { quando: '21/12 às 10:20', regras: s.regras } }, enviados: {} }, `Dezembro fechado em ${this.rs(total)}.`)
+    } : null;
+    const mr = m && m.tipo === 'reabrir' ? {
+      pin: m.pin, setPin: pin, motivo: m.motivo, setMotivo: (e) => poeM({ motivo: e.target.value }), travado: m.pin.length < 4 || m.motivo.trim().length < 5, titulo: `Reabrir ${nm}?`, texto: `As três saídas previstas, de ${this.rs(total)}, são canceladas no caixa. O motivo fica na trilha, com seu nome.`,
+      pago: mes === '2026-11', nota: m.motivo.trim().length < 5 ? 'Falta escrever o motivo.' : m.pin.length < 4 ? 'Falta o PIN.' : 'Pronto para reabrir.',
+      ok: () => { const f = { ...s.fechado }; delete f[mes]; depoisM({ fechado: f, reaberturas: [...s.reaberturas, { mes, motivo: m.motivo.trim().replace(/\.$/, '') }] }, `${this.maiu(nm)} reaberto. Lembre de fechar de novo.`); }
+    } : null;
+    let ma = null;
+    if (m && m.tipo === 'ajuste') {
+      const q = this.pessoas.find((p) => p.id === m.prof), v = this.cent(m.v) * m.sinal, hoje = ap[m.prof].receber, b = (on) => ({ on, bg: on ? '#E7F1F3' : '#FFFFFF', bd: on ? '#0F6478' : '#D9D7D1', fg: on ? '#0F6478' : '#1B1712' }), neg = hoje + v < 0;
+      ma = {
+        titulo: `Ajustar o valor de ${q.curto}`, v: m.v, setV: (e) => poeM({ v: e.target.value.replace(/[^\d,]/g, '').slice(0, 8) }), motivo: m.motivo, setMotivo: (e) => poeM({ motivo: e.target.value }), mais: b(m.sinal > 0), menos: b(m.sinal < 0), soma: () => poeM({ sinal: 1 }), tira: () => poeM({ sinal: -1 }),
+        de: this.rs(hoje), para: this.rs(hoje + v), nota: neg ? `Não dá para descontar mais do que ${this.rs(hoje)}.` : !v ? 'Escreva o valor do ajuste.' : m.motivo.trim().length < 5 ? 'Falta escrever o motivo.' : 'Aparece no extrato como ajuste, com o motivo.', corNota: neg ? '#B4232A' : '#57534B', travado: !v || neg || m.motivo.trim().length < 5,
+        ok: () => { const antes = s.ajustes; depoisM({ ajustes: [...antes, { id: `a${antes.length + 1}`, prof: m.prof, mes, v, motivo: m.motivo.trim(), quem: 'Nico Tavares', quando: 'hoje às 10:20' }] }, `Ajuste de ${v > 0 ? '+' : ''}${this.rs(v)} para ${q.curto}.`, () => this.setState({ ajustes: antes })); }
+      };
+    }
+    let md = null;
+    if (m && m.tipo === 'doc') {
+      const q = this.pessoas.find((p) => p.id === m.prof), a = ap[m.prof], ext = m.doc === 'extrato', lin = (r, v, f) => ({ r, v, peso: f ? 600 : 400, topo: f ? '1px solid #1B1712' : '1px solid #ECEBE7', px: f ? '16px' : '14px' });
+      md = {
+        titulo: ext ? 'Extrato de repasse' : 'Recibo de repasse', ext, rec: !ext, nome: q.nome, reg: q.reg, comp: `${this.maiu(nm)} de 2026`, parcial: ext && aberto, email: q.email,
+        linhas: [lin(`Produzido, ${plural(a.ls.length, 'atendimento', 'atendimentos')}`, this.rs(a.produzido, 1)), lin('Ainda não entrou', this.rs(-a.fora, 1)), lin('Descontos', this.rs(-a.tira, 1)), lin('Base', this.rs(a.base, 1)), lin('Repasse pelas regras', this.rs(a.regras, 1)), ...a.aj.map((x) => lin(`Ajuste: ${x.motivo}`, `${x.v > 0 ? '+' : ''}${this.rs(x.v, 1)}`)), lin(aberto ? 'A receber até hoje' : 'A receber', this.rs(a.receber, 1), 1)],
+        valor: this.rs(a.receber, 1), texto: `Recebi da Lumiar, Clínica integrada, a importância de ${this.rs(a.receber, 1)} (${this.extenso(a.receber)}), referente ao repasse de ${nm} de 2026, por ${plural(a.ls.length, 'atendimento', 'atendimentos')}.`,
+        nota: ext ? (aberto ? 'Vai com o linha a linha completo. Como o mês está aberto, sai marcado como parcial.' : 'Vai com o linha a linha completo.') : 'Sai em uma via, para assinar à caneta no pagamento.', botao: ext ? 'Enviar por e-mail' : 'Imprimir recibo',
+        troca: () => poeM({ doc: ext ? 'recibo' : 'extrato' }), rotTroca: ext ? 'Ver recibo' : 'Ver extrato', podeTrocar: !aberto,
+        ok: () => { const ch = `${mes}${q.id}`, antes = s.enviados; if (ext) depoisM({ enviados: { ...antes, [ch]: 1 } }, `Enviando o extrato para ${q.email}.`, () => this.setState({ enviados: antes })); else depoisM({}, `Recibo de ${q.nome} na impressora da recepção.`); }
+      };
+    }
+    // ---- camadas ----
+    const p = s.pop, tp = p ? this.textoPop(p, ap) : null, C = 'cubic-bezier(.22,1,.36,1)', fechaP = () => this.sair({ pop: null }), fechaG = () => this.sair({ gaveta: null });
+    const pop = tp ? {
+      ...p, titulo: tp.titulo, linhas: tp.linhas, temLinhas: tp.linhas.length > 0, nota: tp.nota, temNota: !!tp.nota, opcoes: tp.opcoes, anim: s.saindo === 'pop' ? 'sai 140ms ease-in both' : `popa 220ms ${C}`, fechar: fechaP, tecla: (e) => this.tecla(e, fechaP),
+      temAcao: !!tp.acao, rotAcao: tp.acao === 'criar' ? 'Criar a regra que falta' : 'Ver as regras', agir: () => { if (tp.acao === 'criar') return this.abrirRegra({ prof: tp.linha.prof, proc: tp.linha.proc }); this.volta = null; this.setState({ pop: null, gaveta: null, vista: 'regras' }); }
+    } : null;
+    const sujo = !!m && ((m.motivo ?? '') + (m.v ?? '')).length > 0, aba = (on) => on ? { on: true, bg: '#FFFFFF', bd: '#D9D7D1', fg: '#1B1712' } : { on: false, bg: 'transparent', bd: 'transparent', fg: '#57534B' };
+    const abreModal = (o, id) => (e) => { this.volta = e.currentTarget; this.setState({ modal: { pin: '', motivo: '', ...o } }); this.foco(id); };
+    return {
+      mesTxt: `${this.maiu(nm)} de 2026`, aberto, travado: !!trava, abrirMes: (e) => this.abrirPop(e, { tipo: 'mes' }, 280), nm,
+      titulo: aberto ? `${this.rs(total)} a repassar em ${nm}` : `${this.maiu(nm)} fechado em ${this.rs(total)}`,
+      resumo: aberto ? `${n} atendimentos ${mes === '2026-12' ? 'até hoje' : 'no mês'}. Toque em qualquer valor para ver de onde ele veio.` : `${n} atendimentos, ${this.pessoas.length} profissionais. Os valores não mudam mais.`,
+      caminho: s.vista === 'caminho', regrasV: s.vista === 'regras', a1: aba(s.vista === 'caminho'), a2: aba(s.vista === 'regras'), verCaminho: () => this.setState({ vista: 'caminho' }), verRegras: () => this.setState({ vista: 'regras' }),
+      pedirFechar: abreModal({ tipo: 'fechar' }, 'pin-fechar'), pedirReabrir: abreModal({ tipo: 'reabrir' }, 'mot-reabrir'), rotFechar: `Fechar ${nm}`, rotReabrir: `Reabrir ${nm}`,
+      animC: s.pronto ? 'none' : `desce 600ms ${C}`, colunas, pend, tituloPend: aberto ? 'Antes de fechar' : 'O que o fechamento fez', temPend: pend.length > 0, basePend: pend.length > 2 ? '300px' : '400px',
+      grupos, sim, novaRegra: (e) => this.abrirRegra({}, e),
+      gav, temGav: !!gav, rf, temRf: !!rf, fechaG, teclaG: (e) => this.tecla(e, fechaG), animG: s.saindo === 'gaveta' ? 'sai 140ms ease-in both' : `gaveta 320ms ${C}`, animVG: s.saindo === 'gaveta' ? 'saiveu 140ms ease-in both' : 'veu 180ms ease-out',
+      mf, temMf: !!mf, mr, temMr: !!mr, ma, temMa: !!ma, md, temMd: !!md, temModal: !!m, fechaM, fundoM: () => { if (!sujo) fechaM(); }, teclaM: (e) => this.tecla(e, fechaM), animM: s.saindo === 'modal' ? 'sai 140ms ease-in both' : `caixa 280ms ${C}`, animVM: s.saindo === 'modal' ? 'saiveu 140ms ease-in both' : 'veu 180ms ease-out',
+      pop, temPop: !!pop, aviso: s.aviso ? { txt: s.aviso.txt, desf: !!s.aviso.desfazer, desfazer: () => { const f = s.aviso.desfazer; clearTimeout(this.t.aviso); this.setState({ aviso: null }); if (f) f(); } } : null, temAviso: !!s.aviso
+    };
+  }
+}
+</script>
+</body>
+</html>

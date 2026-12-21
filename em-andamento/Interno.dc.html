@@ -1,0 +1,499 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Equipe e recados</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#0F6478}a:hover{color:#1B1712}
+:focus-visible{outline:2px solid #0F6478;outline-offset:2px}
+input::placeholder,textarea::placeholder{color:#6B665D;opacity:1}
+button,input,textarea{font-family:inherit}
+.tinta{background-color:#1B1712;color:#FFFFFF;transition:background-color .2s}
+.tinta:hover{background-color:#3A352D;color:#FFFFFF}
+.tinta:disabled{background-color:#ECEBE7;color:#6B665D;cursor:default}
+.linha{background-color:#FFFFFF;color:#1B1712;transition:background-color .2s}
+.linha:hover{background-color:#F7F7F5;color:#1B1712}
+.linha:disabled{color:#6B665D;cursor:default}
+.leve{background-color:transparent;transition:background-color .2s}
+.leve:hover{background-color:#F7F7F5}
+.tok{background-color:transparent;color:#0F6478;text-decoration:underline;text-decoration-color:#9CC3CB;text-decoration-thickness:1.5px;text-underline-offset:5px;transition:background-color .2s}
+.tok:hover{background-color:#E7F1F3}
+.pop{animation:pop .22s cubic-bezier(.22,1,.36,1)}
+.fundo{animation:fundo .18s ease-out}
+.caixa{animation:caixa .28s cubic-bezier(.22,1,.36,1)}
+.gaveta{animation:gaveta .32s cubic-bezier(.22,1,.36,1)}
+.gota{animation:avisoCai .36s cubic-bezier(.22,1,.36,1)}
+.entra{animation:pop .28s cubic-bezier(.22,1,.36,1) backwards}
+.traco{stroke-dasharray:26;stroke-dashoffset:0;animation:traco .36s cubic-bezier(.22,1,.36,1)}
+.sai{animation:sai .14s ease-in forwards}
+.saif{animation:saif .14s ease-in forwards}
+@keyframes pop{from{opacity:0;transform:translateY(6px) scale(.97)}}
+@keyframes fundo{from{opacity:0}}
+@keyframes caixa{from{opacity:0;transform:translateY(14px) scale(.98)}}
+@keyframes gaveta{from{opacity:0;transform:translateX(32px)}}
+@keyframes avisoCai{from{opacity:0;transform:translateY(-18px)}}
+@keyframes traco{from{stroke-dashoffset:26}}
+@keyframes sai{to{opacity:0;transform:translateY(6px)}}
+@keyframes saif{to{opacity:0}}
+@keyframes sobe{from{opacity:0;transform:translateY(14px)}}
+@keyframes sobeB{from{opacity:0;transform:translateY(14px)}}
+.ct{background-color:#FFFFFF;border:1px solid #ECEBE7;border-radius:18px;box-sizing:border-box;transition:transform .26s cubic-bezier(.22,1,.36,1),box-shadow .26s cubic-bezier(.22,1,.36,1),border-color .26s}
+.ct:hover{transform:translateY(-3px);box-shadow:0 18px 40px -18px rgba(27,23,18,.22);border-color:#D9D7D1}
+.ct:active{transform:scale(.985)}
+.ct.solto:active{transform:none}
+.nasce{animation:nasceGota 460ms cubic-bezier(.22,1,.36,1)}
+.nasce>*{animation:gotaDentro 520ms cubic-bezier(.22,1,.36,1)}
+@keyframes nasceGota{0%{opacity:0;transform:scale(.05) rotate(-45deg);border-radius:50% 50% 50% 6%;background-color:#F9B52B}30%{opacity:1;transform:scale(.16) rotate(-45deg);border-radius:50% 50% 50% 6%;background-color:#F9B52B}62%{background-color:#FFF6E3}}
+@keyframes gotaDentro{0%,45%{opacity:0;transform:translateY(8px)}}
+.volta{animation:volta .16s ease-in forwards}
+@keyframes volta{to{opacity:0;transform:scale(.72)}}
+.esp{animation:pop .22s cubic-bezier(.22,1,.36,1)}
+.esp>*{animation:gotaD .36s cubic-bezier(.22,1,.36,1)}
+@keyframes gotaD{from{opacity:0;transform:translateY(6px)}}
+.canal{transform-origin:left;animation:ex .8s cubic-bezier(.22,1,.36,1) backwards}
+.canalv{transform-origin:bottom;animation:ey .8s cubic-bezier(.22,1,.36,1) backwards}
+.pulso{animation:pulso 1.4s ease-out .5s 2}
+@keyframes pulso{from{box-shadow:0 0 0 0 rgba(15,100,120,.45)}to{box-shadow:0 0 0 14px rgba(15,100,120,0)}}
+.liq{animation:liq .9s cubic-bezier(.22,1,.36,1)}
+@keyframes liq{from{transform:translateY(100%)}}
+.liqb{transform-origin:left;animation:ex .56s linear}
+.traco2{stroke-dasharray:60;stroke-dashoffset:0;animation:traco2 .6s cubic-bezier(.22,1,.36,1) .24s backwards}
+@keyframes traco2{from{stroke-dashoffset:60}}
+.gt{position:absolute;left:50%;top:50%;width:10px;height:10px;margin:-5px;border-radius:0 50% 50% 50%;background:#F2A20C;opacity:0}
+.g0{animation:g0 .7s cubic-bezier(.22,1,.36,1) 0.30s}.g1{animation:g1 .7s cubic-bezier(.22,1,.36,1) 0.32s}.g2{animation:g2 .7s cubic-bezier(.22,1,.36,1) 0.34s}.g3{animation:g3 .7s cubic-bezier(.22,1,.36,1) 0.36s}.g4{animation:g4 .7s cubic-bezier(.22,1,.36,1) 0.30s}.g5{animation:g5 .7s cubic-bezier(.22,1,.36,1) 0.32s}.g6{animation:g6 .7s cubic-bezier(.22,1,.36,1) 0.34s}
+@keyframes g0{from{opacity:1;transform:translate(0,0) rotate(45deg) scale(.3)}70%{opacity:1}to{opacity:0;transform:translate(-78px,-30px) rotate(45deg) scale(1)}}
+@keyframes g1{from{opacity:1;transform:translate(0,0) rotate(45deg) scale(.3)}70%{opacity:1}to{opacity:0;transform:translate(-46px,-70px) rotate(45deg) scale(1)}}
+@keyframes g2{from{opacity:1;transform:translate(0,0) rotate(45deg) scale(.3)}70%{opacity:1}to{opacity:0;transform:translate(0px,-86px) rotate(45deg) scale(1)}}
+@keyframes g3{from{opacity:1;transform:translate(0,0) rotate(45deg) scale(.3)}70%{opacity:1}to{opacity:0;transform:translate(48px,-68px) rotate(45deg) scale(1)}}
+@keyframes g4{from{opacity:1;transform:translate(0,0) rotate(45deg) scale(.3)}70%{opacity:1}to{opacity:0;transform:translate(80px,-26px) rotate(45deg) scale(1)}}
+@keyframes g5{from{opacity:1;transform:translate(0,0) rotate(45deg) scale(.3)}70%{opacity:1}to{opacity:0;transform:translate(-66px,24px) rotate(45deg) scale(1)}}
+@keyframes g6{from{opacity:1;transform:translate(0,0) rotate(45deg) scale(.3)}70%{opacity:1}to{opacity:0;transform:translate(68px,30px) rotate(45deg) scale(1)}}
+.cn path{transform-box:fill-box;transform-origin:center}
+.cn .ex{transform-origin:left}.cn .ey{transform-origin:bottom}.cn .ds{stroke-dasharray:110}.cn .dg{stroke-dasharray:260}
+.apagada{filter:grayscale(1);opacity:.62;transition:filter .3s,opacity .3s}.ct:hover .apagada,.ct:focus-within .apagada{filter:none;opacity:1}
+@keyframes sb{from{opacity:0;transform:translateY(10px)}}@keyframes sbb{from{opacity:0;transform:translateY(10px)}}
+@keyframes cai{from{opacity:0;transform:translateY(-16px)}}@keyframes caib{from{opacity:0;transform:translateY(-16px)}}
+@keyframes de{from{opacity:0;transform:translateX(-20px)}}@keyframes deb{from{opacity:0;transform:translateX(-20px)}}
+@keyframes dd{from{opacity:0;transform:translateX(20px)}}@keyframes ddb{from{opacity:0;transform:translateX(20px)}}
+@keyframes pp{from{opacity:0;transform:scale(0)}}@keyframes ppb{from{opacity:0;transform:scale(0)}}
+@keyframes ex{from{transform:scaleX(0)}}@keyframes exb{from{transform:scaleX(0)}}
+@keyframes ey{from{transform:scaleY(0)}}@keyframes eyb{from{transform:scaleY(0)}}
+@keyframes gi{from{transform:rotate(-120deg)}}@keyframes gib{from{transform:rotate(-120deg)}}
+@keyframes ds{from{stroke-dashoffset:110}}@keyframes dsb{from{stroke-dashoffset:110}}
+@keyframes dg{from{stroke-dashoffset:260}}@keyframes dgb{from{stroke-dashoffset:260}}
+@keyframes pi{0%{opacity:0}30%{opacity:1}55%{opacity:.15}100%{opacity:1}}@keyframes pib{0%{opacity:0}30%{opacity:1}55%{opacity:.15}100%{opacity:1}}
+@keyframes bal{0%{transform:rotate(0)}25%{transform:rotate(14deg)}55%{transform:rotate(-10deg)}80%{transform:rotate(5deg)}100%{transform:rotate(0)}}@keyframes balb{0%{transform:rotate(0)}25%{transform:rotate(14deg)}55%{transform:rotate(-10deg)}80%{transform:rotate(5deg)}100%{transform:rotate(0)}}
+.cn .sb{animation:sb .7s cubic-bezier(.22,1,.36,1) backwards}
+.cn .cai{animation:cai .7s cubic-bezier(.22,1,.36,1) backwards}
+.cn .de{animation:de .7s cubic-bezier(.22,1,.36,1) backwards}
+.cn .dd{animation:dd .7s cubic-bezier(.22,1,.36,1) backwards}
+.cn .pp{animation:pp .7s cubic-bezier(.22,1,.36,1) backwards}
+.cn .ex{animation:ex .7s cubic-bezier(.22,1,.36,1) backwards}
+.cn .ey{animation:ey .7s cubic-bezier(.22,1,.36,1) backwards}
+.cn .gi{animation:gi .7s cubic-bezier(.22,1,.36,1) backwards}
+.cn .ds{animation:ds .7s cubic-bezier(.22,1,.36,1) backwards}
+.cn .dg{animation:dg .7s cubic-bezier(.22,1,.36,1) backwards}
+.cn .pi{animation:pi 1s ease-in-out backwards}
+.cn .bal{animation:bal 1s ease-in-out backwards}
+.ct:hover .cn .sb{animation-name:sbb}
+.ct:hover .cn .cai{animation-name:caib}
+.ct:hover .cn .de{animation-name:deb}
+.ct:hover .cn .dd{animation-name:ddb}
+.ct:hover .cn .pp{animation-name:ppb}
+.ct:hover .cn .ex{animation-name:exb}
+.ct:hover .cn .ey{animation-name:eyb}
+.ct:hover .cn .gi{animation-name:gib}
+.ct:hover .cn .ds{animation-name:dsb}
+.ct:hover .cn .dg{animation-name:dgb}
+.ct:hover .cn .pi{animation-name:pib}
+.ct:hover .cn .bal{animation-name:balb}
+@media (max-width:760px){.vivo{right:16px !important;left:16px !important;bottom:16px !important;width:auto !important}}
+.topo{display:none}
+@media (max-width:760px){.menu{display:none !important}.topo{display:flex !important}.pg{padding:12px 16px 28px !important}}
+@media (prefers-reduced-motion: reduce){*{animation:none !important;transition:none !important}}
+.nav{display:flex}
+@media (max-width:760px){.pg{padding:10px 16px 84px !important;gap:12px !important}.nav{position:fixed !important;left:0;right:0;bottom:0;z-index:15;margin:0 !important;padding:6px 8px 10px !important;border-radius:0 !important;background:#FFFFFF !important;border-top:1px solid #ECEBE7}.nav button{flex:1 !important;flex-direction:column;gap:2px !important;min-height:54px !important;padding:4px 2px !important;font-size:12px !important;border-color:transparent !important}.nav svg{display:block !important}.lado{display:none !important}.canais{flex:1 1 100% !important;border:0 !important;padding:0 !important}.canais ul{flex-direction:row !important;overflow-x:auto;gap:6px}.canais h2,.canais .previa{display:none !important}.canais li{flex:none}.canais button{border:1px solid #ECEBE7 !important;border-radius:999px !important;min-height:44px !important;padding:0 14px !important}.conversa{height:calc(100vh - 256px) !important;min-height:380px}.h1{font-size:24px !important}.nav svg{width:22px;height:22px}}
+.nav svg{display:none}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 960px; background: #FFFFFF; font-family: Onest, system-ui, sans-serif; font-size: 15px; line-height: 1.45; color: #1B1712; font-variant-numeric: tabular-nums">
+<div class="menu" style="flex: 0 0 232px; border-right: 1px solid #ECEBE7; box-sizing: border-box"><dc-import name="Menu" ativo="conv" hint-size="232px,960px"></dc-import></div>
+<main class="pg" style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 28px; display: flex; flex-direction: column; gap: 20px">
+<header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px">
+<h1 class="h1" style="margin: 0; font-size: 32px; line-height: 1.15; font-weight: 600; letter-spacing: -0.035em">Equipe e recados</h1>
+<div style="position: relative"><button type="button" id="quem-sou" class="leve" aria-haspopup="dialog" aria-label="{{ eu.fala }}" onClick="{{ eu.abrir }}" style="min-height: 48px; margin-right: -10px; padding: 4px 10px 4px 6px; border: 0; border-radius: 14px; color: #1B1712; font: inherit; text-align: left; cursor: pointer; display: flex; align-items: center; gap: 10px"><span aria-hidden="true" style="flex: none; width: 36px; height: 36px; border-radius: 50%; background: #0F6478; color: #FFFFFF; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center">{{ eu.ini }}</span><span style="line-height: 1.25"><span style="display: block; font-weight: 600">{{ eu.nome }}</span><span style="display: block; font-size: 13px; color: #57534B">{{ eu.papel }}</span></span><span aria-hidden="true" style="color: #6B665D; display: flex"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M7 10l5 5 5-5"></path></svg></span></button>
+<sc-if value="{{ eu.aberto }}" hint-placeholder-val="{{ false }}"><div onKeyDown="{{ teclaPop }}" class="{{ pop.cl }}" role="dialog" aria-label="Trocar de pessoa" style="padding: 8px; position: absolute; z-index: 30; left: {{ pop.x }}; top: {{ pop.topo }}; bottom: {{ pop.base }}; width: {{ pop.w }}; box-sizing: border-box; border: 1px solid #ECEBE7; border-radius: 16px; background: #FFFFFF; box-shadow: 0 16px 40px -12px rgba(27, 23, 18, 0.22); transform-origin: {{ pop.org }}; color: #1B1712; font-size: 15px; line-height: 1.4; font-weight: 400; letter-spacing: 0; text-align: left">
+<sc-if value="{{ eu.lista }}" hint-placeholder-val="{{ true }}"><span style="display: block; padding: 6px 10px 4px; font-size: 13px; color: #57534B">Quem está usando agora?</span><sc-for list="{{ eu.ops }}" as="o" hint-placeholder-count="6"><button type="button" id="{{ o.id }}" class="leve" aria-pressed="{{ o.on }}" onClick="{{ o.usar }}" style="width: 100%; min-height: 48px; padding: 6px 10px; border: 0; border-radius: 12px; color: #1B1712; font: inherit; font-weight: {{ o.peso }}; text-align: left; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 12px"><span>{{ o.t }}</span><span style="font-size: 13px; font-weight: 400; color: #57534B">{{ o.d }}</span></button></sc-for></sc-if>
+<sc-if value="{{ eu.pede }}" hint-placeholder-val="{{ false }}"><div style="padding: 10px; display: flex; flex-direction: column; gap: 10px"><label for="pin" style="font-weight: 600">PIN de {{ eu.novo }}</label><input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="4" value="{{ eu.pin }}" onChange="{{ eu.mudaPin }}" style="height: 56px; padding: 0 14px; text-align: center; letter-spacing: 0.5em; font-weight: 600; width: 100%; box-sizing: border-box; border: 1px solid #D9D7D1; border-radius: 12px; background: #F7F7F5; color: #1B1712; font: inherit; font-size: 16px"><span style="font-size: 13px; color: #57534B">Cada recado leva o nome de quem escreveu. No protótipo, valem quaisquer 4 números.</span></div></sc-if>
+</div></sc-if></div>
+</header>
+
+<div class="nav" role="tablist" aria-label="Partes" style="align-self: flex-start; padding: 2px; border-radius: 14px; background: #F7F7F5">
+<sc-for list="{{ abas }}" as="a" hint-placeholder-count="4"><button type="button" role="tab" aria-selected="{{ a.on }}" onClick="{{ a.ir }}" style="min-height: 46px; padding: 0 18px; border: 1px solid {{ a.bd }}; border-radius: 12px; background: {{ a.bg }}; color: {{ a.fg }}; font: inherit; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ a.ico }}"></path></svg><span>{{ a.t }}<sc-if value="{{ a.n }}" hint-placeholder-val="{{ false }}"><span style="margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: {{ a.bgN }}; color: {{ a.fgN }}; font-size: 13px">{{ a.n }}</span></sc-if></span></button></sc-for>
+</div>
+
+<sc-if value="{{ v.recados }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-wrap: wrap; gap: 12px 32px; align-items: stretch">
+<nav class="canais" aria-label="Conversas" style="flex: 0 0 256px; min-width: 0; box-sizing: border-box; border-right: 1px solid #ECEBE7; padding-right: 20px">
+<sc-for list="{{ blocos }}" as="b" hint-placeholder-count="2"><h2 style="margin: 0 0 2px; padding: {{ b.pad }}; font-size: 13px; font-weight: 500; color: #6B665D">{{ b.t }}</h2>
+<ul data-rola="1" style="margin: 0 0 0 -12px; padding: 0; list-style: none; display: flex; flex-direction: column"><sc-for list="{{ b.itens }}" as="k" hint-placeholder-count="4"><li><button type="button" class="leve" aria-current="{{ k.atual }}" onClick="{{ k.ir }}" style="width: 100%; min-height: 56px; padding: 6px 12px; border: 0; border-radius: 12px; {{ k.fundo }}color: {{ k.fg }}; font: inherit; text-align: left; cursor: pointer; display: flex; align-items: center; gap: 10px"><span style="flex: 1; min-width: 0"><span style="display: block; font-weight: 600">{{ k.t }}</span><span class="previa" style="display: block; font-size: 13px; color: {{ k.fg2 }}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ k.previa }}</span></span><sc-if value="{{ k.fechado }}" hint-placeholder-val="{{ false }}"><span style="color: #6B665D; display: flex"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3"></path></svg></span></sc-if><sc-if value="{{ k.n }}" hint-placeholder-val="{{ false }}"><span aria-label="{{ k.falaN }}" style="flex: none; min-width: 24px; height: 24px; box-sizing: border-box; padding: 0 7px; border-radius: 999px; background: #0F6478; color: #FFFFFF; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center">{{ k.n }}</span></sc-if></button></li></sc-for></ul></sc-for>
+</nav>
+
+<section class="conversa" aria-label="{{ cv.nome }}" style="flex: 999 1 420px; min-width: 0; height: 762px; display: flex; flex-direction: column">
+<div style="padding-bottom: 12px; border-bottom: 1px solid #ECEBE7"><h2 style="margin: 0; font-size: 20px; line-height: 1.3; font-weight: 600; letter-spacing: -0.02em">{{ cv.nome }}</h2><span style="font-size: 14px; color: #57534B">{{ cv.quem }}</span></div>
+<sc-if value="{{ cv.fechado }}" hint-placeholder-val="{{ false }}"><div style="flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 8px; max-width: 420px"><span style="color: #57534B; display: flex"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3"></path></svg></span><span style="font-size: 20px; font-weight: 600; letter-spacing: -0.02em">Você pode escrever, mas não ler.</span><span style="color: #57534B">{{ cv.porque }}</span></div></sc-if>
+<sc-if value="{{ cv.aberto }}" hint-placeholder-val="{{ true }}"><ol id="fio" tabindex="0" aria-label="Recados" style="flex: 1; min-height: 0; overflow-y: auto; margin: 0; padding: 16px 0; list-style: none; display: flex; flex-direction: column; gap: 18px">
+<li aria-hidden="true" style="margin-top: auto; align-self: center; font-size: 13px; color: #6B665D">{{ cv.dia }}</li>
+<sc-for list="{{ recados }}" as="m" hint-placeholder-count="4">
+<li id="{{ m.dom }}" style="display: flex; justify-content: {{ m.lado }}; gap: 12px; position: relative">
+<sc-if value="{{ m.deles }}" hint-placeholder-val="{{ true }}"><span aria-hidden="true" style="flex: none; width: 36px; height: 36px; border-radius: 50%; background: #ECEBE7; color: #1B1712; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center">{{ m.ini }}</span></sc-if>
+<div style="{{ m.caixa }}display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; max-width: 480px">
+<span style="font-size: 14px; line-height: 1.3"><strong style="font-weight: 600">{{ m.nome }}</strong><span style="margin-left: 8px; color: #6B665D">{{ m.h }}</span></span>
+<span style="font-size: 16px; line-height: 1.45; margin-top: -4px; overflow-wrap: anywhere">{{ m.t }}</span>
+<sc-if value="{{ m.temLig }}" hint-placeholder-val="{{ false }}"><sc-if value="{{ m.lig.abre }}" hint-placeholder-val="{{ true }}"><a href="{{ m.lig.href }}" class="linha" style="display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px 0 12px; border: 1px solid #D9D7D1; border-radius: 12px; font-size: 14px; font-weight: 600; text-decoration: none"><span style="display: flex; color: #0F6478"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3.500-6 8-6s8 2 8 6"></path></svg></span><span>{{ m.lig.nome }}</span><span style="font-weight: 400; color: #57534B">{{ m.lig.que }}</span></a></sc-if><sc-if value="{{ m.lig.fecha }}" hint-placeholder-val="{{ false }}"><span style="display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px 0 12px; border: 1px dashed #B9B6AE; border-radius: 12px; font-size: 14px; color: #57534B"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3"></path></svg><span><strong style="font-weight: 600; color: #1B1712">{{ m.lig.nome }}</strong>, {{ m.lig.que }}</span></span></sc-if></sc-if>
+<sc-if value="{{ m.nota }}" hint-placeholder-val="{{ false }}"><span style="display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 500; color: {{ m.corNota }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M5 5h14v14H5zM9 12l2.500 2.500L16 10"></path></svg>{{ m.nota }}</span></sc-if>
+<sc-if value="{{ m.visto }}" hint-placeholder-val="{{ false }}"><span style="font-size: 13px; color: #57534B">{{ m.visto }}</span></sc-if>
+</div>
+<sc-if value="{{ m.deles }}" hint-placeholder-val="{{ true }}"><span style="position: relative; margin: -6px 0 0 auto"><button type="button" id="{{ m.idMais }}" class="leve" aria-label="{{ m.falaMais }}" aria-haspopup="dialog" onClick="{{ m.mais }}" style="width: 44px; height: 44px; border: 0; border-radius: 12px; color: #57534B; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M6 12v.01M12 12v.01M18 12v.01"></path></svg></button><sc-if value="{{ m.maisAberto }}" hint-placeholder-val="{{ false }}"><div onKeyDown="{{ teclaPop }}" class="{{ pop.cl }}" role="dialog" aria-label="{{ pop.tit }}" style="padding: 8px; position: absolute; z-index: 30; left: {{ pop.x }}; top: {{ pop.topo }}; bottom: {{ pop.base }}; width: {{ pop.w }}; box-sizing: border-box; border: 1px solid #ECEBE7; border-radius: 16px; background: #FFFFFF; box-shadow: 0 16px 40px -12px rgba(27, 23, 18, 0.22); transform-origin: {{ pop.org }}; color: #1B1712; font-size: 15px; line-height: 1.4; font-weight: 400; letter-spacing: 0; text-align: left"><span style="display: block; padding: 6px 10px 4px; font-size: 13px; color: #57534B">{{ pop.tit }}</span><sc-for list="{{ pop.ops }}" as="o" hint-placeholder-count="4"><button type="button" id="{{ o.id }}" class="leve" aria-pressed="{{ o.on }}" onClick="{{ o.usar }}" style="width: 100%; min-height: 48px; padding: 6px 10px; border: 0; border-radius: 12px; color: #1B1712; font: inherit; font-weight: {{ o.peso }}; text-align: left; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 12px"><span>{{ o.t }}</span><span style="font-size: 13px; font-weight: 400; color: #57534B">{{ o.d }}</span></button></sc-for></div></sc-if></span></sc-if>
+</li>
+</sc-for>
+</ol></sc-if>
+<div style="border-top: 1px solid #ECEBE7; padding-top: 12px; display: flex; flex-direction: column; gap: 10px">
+<sc-if value="{{ cp.rapidas }}" hint-placeholder-val="{{ true }}"><div data-rola="1" role="group" aria-label="Respostas rápidas" style="display: flex; gap: 8px; overflow-x: auto; padding: 2px"><sc-for list="{{ cp.lista }}" as="q" hint-placeholder-count="4"><button type="button" class="linha" onClick="{{ q.usar }}" style="flex: none; min-height: 44px; padding: 0 16px; border: 1px solid #D9D7D1; border-radius: 999px; font: inherit; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 6px">{{ q.t }}</button></sc-for></div></sc-if>
+<sc-if value="{{ cp.temLig }}" hint-placeholder-val="{{ false }}"><div class="entra" style="display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 14px; border-radius: 12px; background: #E7F1F3; font-size: 14px"><span style="flex: 1; min-width: 0"><strong style="font-weight: 600; color: #0F6478">{{ cp.ligNome }}</strong><span style="display: block; color: #57534B">{{ cp.ligQuem }}</span></span><button type="button" aria-label="Tirar paciente do recado" onClick="{{ cp.tirarLig }}" style="flex: none; width: 44px; height: 44px; border: 0; background: transparent; color: #57534B; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div></sc-if>
+<sc-if value="{{ cp.cuidado }}" hint-placeholder-val="{{ false }}"><p role="alert" style="margin: 0; padding: 10px 14px; border-radius: 12px; background: #FFF3DC; color: #A85800; font-size: 14px; font-weight: 500">{{ cp.cuidadoTxt }}</p></sc-if>
+<form onSubmit="{{ cp.enviar }}" style="margin: 0; display: flex; align-items: center; gap: 8px">
+<span style="position: relative; flex: none"><button type="button" id="liga-pac" class="linha" aria-label="Ligar a um paciente" title="Ligar a um paciente" onClick="{{ cp.ligar }}" style="width: 52px; height: 52px; border: 1px solid #D9D7D1; border-radius: 14px; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3.500-6 8-6s8 2 8 6"></path></svg></button><sc-if value="{{ cp.ligAberto }}" hint-placeholder-val="{{ false }}"><div onKeyDown="{{ teclaPop }}" class="{{ pop.cl }}" role="dialog" aria-label="Ligar a um paciente" style="padding: 12px; position: absolute; z-index: 30; left: {{ pop.x }}; top: {{ pop.topo }}; bottom: {{ pop.base }}; width: {{ pop.w }}; box-sizing: border-box; border: 1px solid #ECEBE7; border-radius: 16px; background: #FFFFFF; box-shadow: 0 16px 40px -12px rgba(27, 23, 18, 0.22); transform-origin: {{ pop.org }}; color: #1B1712; font-size: 15px; line-height: 1.4; font-weight: 400; letter-spacing: 0; text-align: left; display: flex; flex-direction: column; gap: 8px"><div role="group" aria-label="O que ligar" style="display: flex; padding: 2px; border-radius: 12px; background: #F7F7F5"><sc-for list="{{ cp.tipos }}" as="t" hint-placeholder-count="2"><button type="button" aria-pressed="{{ t.on }}" onClick="{{ t.usar }}" style="flex: 1; min-height: 44px; border: 1px solid {{ t.bd }}; border-radius: 10px; background: {{ t.bg }}; color: {{ t.fg }}; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">{{ t.t }}</button></sc-for></div><span style="font-size: 13px; color: #57534B">{{ cp.regra }}</span><div style="max-height: 260px; overflow-y: auto; margin: 0 -6px"><sc-for list="{{ cp.pacientes }}" as="p" hint-placeholder-count="5"><button type="button" class="leve" onClick="{{ p.usar }}" style="width: 100%; min-height: 46px; padding: 0 10px; border: 0; border-radius: 12px; color: #1B1712; font: inherit; text-align: left; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 12px"><span style="font-weight: 600">{{ p.t }}</span><span style="font-size: 13px; color: #57534B">{{ p.d }}</span></button></sc-for></div></div></sc-if></span>
+<label for="recado" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)">Escrever recado</label>
+<input id="recado" type="text" autocomplete="off" placeholder="{{ cp.dica }}" value="{{ cp.txt }}" onChange="{{ cp.mudar }}" style="flex: 1; min-width: 0; height: 52px; padding: 0 16px; box-sizing: border-box; border: 1px solid #D9D7D1; border-radius: 14px; background: #F7F7F5; color: #1B1712; font: inherit; font-size: 16px">
+<button type="submit" class="tinta" aria-label="Enviar recado" disabled="{{ cp.vazio }}" style="flex: none; width: 60px; height: 52px; border: 0; border-radius: 14px; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M5 12h13M12 5l7 7-7 7"></path></svg></button>
+</form>
+</div>
+</section>
+
+<aside class="lado" aria-labelledby="t-lado" style="flex: 0 1 272px; min-width: 0; box-sizing: border-box"><div style="display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px"><h2 id="t-lado" style="margin: 0; font-size: 20px; line-height: 1.3; font-weight: 600; letter-spacing: -0.02em">Com você</h2><button type="button" onClick="{{ verTarefas }}" class="tok" style="min-height: 44px; margin: -10px 0; padding: 0 4px; border: 0; border-radius: 8px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Ver todas</button></div>
+<ul style="margin: 0; padding: 0; list-style: none"><sc-for list="{{ minhas }}" as="x" hint-placeholder-count="2"><li style="display: flex; align-items: flex-start; gap: 6px; padding: 8px 0; border-top: 1px solid #ECEBE7"><button type="button" class="leve" role="checkbox" aria-checked="{{ x.feita }}" aria-label="{{ x.fala }}" onClick="{{ x.marcar }}" style="flex: none; width: 48px; height: 48px; margin-left: -10px; border: 0; border-radius: 12px; padding: 0; display: flex; align-items: center; justify-content: center; cursor: pointer"><span style="width: 26px; height: 26px; box-sizing: border-box; border-radius: 50%; border: 1.7px solid {{ x.bd }}; background: {{ x.bg }}; display: flex; align-items: center; justify-content: center"><sc-if value="{{ x.feita }}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="traco" d="M5 12.500l4.500 4.500L19 7.500"></path></svg></sc-if></span></button><div style="flex: 1; min-width: 0; padding-top: 3px"><span style="display: block; font-size: 16px; line-height: 1.35; font-weight: 500; text-wrap: balance; color: {{ x.fg }}">{{ x.t }}</span><div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; font-size: 14px; color: #57534B"><span style="{{ x.selo }}">{{ x.prazo }}</span><sc-if value="{{ x.outro }}" hint-placeholder-val="{{ false }}"><span>{{ x.outro }}</span></sc-if><sc-if value="{{ x.temOrigem }}" hint-placeholder-val="{{ true }}"><button type="button" class="tok" onClick="{{ x.origem }}" style="min-height: 44px; margin: -6px 0; padding: 0 2px; border: 0; border-radius: 8px; font: inherit; cursor: pointer">ver recado</button></sc-if></div></div></li></sc-for></ul>
+<sc-if value="{{ semMinhas }}" hint-placeholder-val="{{ false }}"><p style="margin: 0; padding: 14px 0; border-top: 1px solid #ECEBE7; color: #57534B">Nada com você agora.</p></sc-if>
+</aside>
+</div>
+</sc-if>
+
+<sc-if value="{{ v.tarefas }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-wrap: wrap; gap: 28px 56px">
+<section aria-labelledby="t-suas" style="flex: 3 1 420px; min-width: 0"><div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px"><h2 id="t-suas" style="margin: 0; font-size: 26px; line-height: 1.2; font-weight: 600; letter-spacing: -0.03em">{{ tituloSuas }}</h2><button type="button" id="nova-tarefa" class="tinta" onClick="{{ novaTarefa }}" style="flex: none; min-height: 48px; padding: 0 18px 0 14px; border: 0; border-radius: 12px; font: inherit; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 8px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M12 5v14M5 12h14"></path></svg>Nova tarefa</button></div>
+<ul style="margin: 0; padding: 0; list-style: none; border-bottom: 1px solid #ECEBE7"><sc-for list="{{ minhas }}" as="x" hint-placeholder-count="2"><li style="display: flex; align-items: flex-start; gap: 6px; padding: 8px 0; border-top: 1px solid #ECEBE7"><button type="button" class="leve" role="checkbox" aria-checked="{{ x.feita }}" aria-label="{{ x.fala }}" onClick="{{ x.marcar }}" style="flex: none; width: 48px; height: 48px; margin-left: -10px; border: 0; border-radius: 12px; padding: 0; display: flex; align-items: center; justify-content: center; cursor: pointer"><span style="width: 26px; height: 26px; box-sizing: border-box; border-radius: 50%; border: 1.7px solid {{ x.bd }}; background: {{ x.bg }}; display: flex; align-items: center; justify-content: center"><sc-if value="{{ x.feita }}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="traco" d="M5 12.500l4.500 4.500L19 7.500"></path></svg></sc-if></span></button><div style="flex: 1; min-width: 0; padding-top: 3px"><span style="display: block; font-size: 16px; line-height: 1.35; font-weight: 500; text-wrap: balance; color: {{ x.fg }}">{{ x.t }}</span><div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; font-size: 14px; color: #57534B"><span style="{{ x.selo }}">{{ x.prazo }}</span><sc-if value="{{ x.outro }}" hint-placeholder-val="{{ false }}"><span>{{ x.outro }}</span></sc-if><sc-if value="{{ x.temOrigem }}" hint-placeholder-val="{{ true }}"><button type="button" class="tok" onClick="{{ x.origem }}" style="min-height: 44px; margin: -6px 0; padding: 0 2px; border: 0; border-radius: 8px; font: inherit; cursor: pointer">ver recado</button></sc-if></div></div></li></sc-for></ul></section>
+<div style="flex: 2 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 28px"><sc-for list="{{ outras }}" as="g" hint-placeholder-count="2"><section aria-label="{{ g.t }}"><h2 style="margin: 0 0 8px; font-size: 20px; line-height: 1.4; font-weight: 600; letter-spacing: -0.02em">{{ g.t }}</h2><ul style="margin: 0; padding: 0; list-style: none; border-bottom: 1px solid #ECEBE7"><sc-for list="{{ g.itens }}" as="x" hint-placeholder-count="2"><li style="display: flex; align-items: flex-start; gap: 6px; padding: 8px 0; border-top: 1px solid #ECEBE7"><button type="button" class="leve" role="checkbox" aria-checked="{{ x.feita }}" aria-label="{{ x.fala }}" onClick="{{ x.marcar }}" style="flex: none; width: 48px; height: 48px; margin-left: -10px; border: 0; border-radius: 12px; padding: 0; display: flex; align-items: center; justify-content: center; cursor: pointer"><span style="width: 26px; height: 26px; box-sizing: border-box; border-radius: 50%; border: 1.7px solid {{ x.bd }}; background: {{ x.bg }}; display: flex; align-items: center; justify-content: center"><sc-if value="{{ x.feita }}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="traco" d="M5 12.500l4.500 4.500L19 7.500"></path></svg></sc-if></span></button><div style="flex: 1; min-width: 0; padding-top: 3px"><span style="display: block; font-size: 16px; line-height: 1.35; font-weight: 500; text-wrap: balance; color: {{ x.fg }}">{{ x.t }}</span><div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; font-size: 14px; color: #57534B"><span style="{{ x.selo }}">{{ x.prazo }}</span><sc-if value="{{ x.outro }}" hint-placeholder-val="{{ false }}"><span>{{ x.outro }}</span></sc-if><sc-if value="{{ x.temOrigem }}" hint-placeholder-val="{{ true }}"><button type="button" class="tok" onClick="{{ x.origem }}" style="min-height: 44px; margin: -6px 0; padding: 0 2px; border: 0; border-radius: 8px; font: inherit; cursor: pointer">ver recado</button></sc-if></div></div></li></sc-for></ul><sc-if value="{{ g.vazio }}" hint-placeholder-val="{{ false }}"><p style="margin: 0; padding: 12px 0; color: #57534B">{{ g.vazio }}</p></sc-if></section></sc-for></div>
+</div>
+</sc-if>
+
+<sc-if value="{{ v.dia }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-wrap: wrap; gap: 28px 48px; align-items: flex-start">
+<div style="flex: 3 1 460px; min-width: 0">
+<h2 style="margin: 0; font-size: 26px; line-height: 1.2; font-weight: 600; letter-spacing: -0.03em">{{ pd.titulo }}</h2>
+<div style="display: flex; align-items: center; gap: 14px; margin: 12px 0 4px"><span role="img" aria-label="{{ pd.conta }}" style="flex: 1; height: 12px; border-radius: 6px; background: #ECEBE7; overflow: hidden; display: flex"><span style="width: {{ pd.nivel }}; border-radius: 6px; background: #0F6478; transition: width .6s cubic-bezier(.22,1,.36,1)"></span></span><span style="flex: none; font-size: 14px; color: #57534B">{{ pd.conta }}</span></div>
+<sc-for list="{{ pd.grupos }}" as="g" hint-placeholder-count="3"><section aria-label="{{ g.t }}"><h3 style="margin: 0; padding: 18px 0 8px; font-size: 15px; font-weight: 600">{{ g.t }}</h3><ul style="margin: 0; padding: 0; list-style: none"><sc-for list="{{ g.itens }}" as="x" hint-placeholder-count="2"><li style="display: flex; align-items: center; gap: 8px; min-height: 64px; padding: 6px 0; box-sizing: border-box; border-top: 1px solid #ECEBE7"><sc-if value="{{ x.mostraCheck }}" hint-placeholder-val="{{ true }}"><button type="button" class="leve" role="checkbox" aria-checked="{{ x.feita }}" aria-label="{{ x.fala }}" onClick="{{ x.marcar }}" style="flex: none; width: 48px; height: 48px; margin-left: -10px; border: 0; border-radius: 12px; padding: 0; display: flex; align-items: center; justify-content: center; cursor: pointer"><span style="width: 26px; height: 26px; box-sizing: border-box; border-radius: 50%; border: 1.7px solid {{ x.bd }}; background: {{ x.bg }}; display: flex; align-items: center; justify-content: center"><sc-if value="{{ x.feita }}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="traco" d="M5 12.500l4.500 4.500L19 7.500"></path></svg></sc-if></span></button></sc-if><div style="flex: 1; min-width: 0; color: {{ x.fg }}"><span style="display: block; font-size: 16px; font-weight: 600; letter-spacing: -0.01em">{{ x.t }}</span><span style="display: block; font-size: 14px; color: #57534B">{{ x.x }}</span></div><span style="position: relative; flex: none"><button type="button" id="{{ x.idDono }}" class="tok" aria-label="{{ x.falaDono }}" onClick="{{ x.trocaDono }}" disabled="{{ pd.preso }}" style="{{ pd.donoCss }}min-height: 44px; padding: 0 4px; border: 0; border-radius: 8px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">{{ x.dono }}</button><sc-if value="{{ x.donoAberto }}" hint-placeholder-val="{{ false }}"><div onKeyDown="{{ teclaPop }}" class="{{ pop.cl }}" role="dialog" aria-label="{{ pop.tit }}" style="padding: 8px; position: absolute; z-index: 30; left: {{ pop.x }}; top: {{ pop.topo }}; bottom: {{ pop.base }}; width: {{ pop.w }}; box-sizing: border-box; border: 1px solid #ECEBE7; border-radius: 16px; background: #FFFFFF; box-shadow: 0 16px 40px -12px rgba(27, 23, 18, 0.22); transform-origin: {{ pop.org }}; color: #1B1712; font-size: 15px; line-height: 1.4; font-weight: 400; letter-spacing: 0; text-align: left"><span style="display: block; padding: 6px 10px 4px; font-size: 13px; color: #57534B">{{ pop.tit }}</span><sc-for list="{{ pop.ops }}" as="o" hint-placeholder-count="4"><button type="button" id="{{ o.id }}" class="leve" aria-pressed="{{ o.on }}" onClick="{{ o.usar }}" style="width: 100%; min-height: 48px; padding: 6px 10px; border: 0; border-radius: 12px; color: #1B1712; font: inherit; font-weight: {{ o.peso }}; text-align: left; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 12px"><span>{{ o.t }}</span><span style="font-size: 13px; font-weight: 400; color: #57534B">{{ o.d }}</span></button></sc-for></div></sc-if></span></li></sc-for></ul></section></sc-for>
+</div>
+<section aria-labelledby="t-passa" style="flex: 2 1 340px; min-width: 0; box-sizing: border-box; padding: 24px; border-radius: 20px; background: #F7F7F5; display: flex; flex-direction: column; gap: 18px">
+<sc-if value="{{ pd.montando }}" hint-placeholder-val="{{ true }}">
+<h2 id="t-passa" style="margin: 0; font-size: 20px; line-height: 1.3; font-weight: 600; letter-spacing: -0.02em">Passar para quem continua</h2>
+<div role="group" aria-label="Quem recebe" style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{ pd.quem }}" as="c" hint-placeholder-count="3"><button type="button" aria-pressed="{{ c.on }}" onClick="{{ c.usar }}" style="min-height: 48px; padding: 0 16px; border: 1px solid {{ c.bd }}; border-radius: 999px; background: {{ c.bg }}; color: {{ c.fg }}; font: inherit; font-weight: 600; cursor: pointer">{{ c.t }}</button></sc-for></div>
+<div><label for="nota-dia" style="display: block; margin-bottom: 8px; font-weight: 600">Algo mais que a pessoa precisa saber?</label><textarea id="nota-dia" rows="4" placeholder="Escreva como falaria no corredor" value="{{ pd.nota }}" onChange="{{ pd.mudaNota }}" style="display: block; resize: none; padding: 12px 14px; line-height: 1.45; background: #FFFFFF; width: 100%; box-sizing: border-box; border: 1px solid #D9D7D1; border-radius: 12px; background: #F7F7F5; color: #1B1712; font: inherit; font-size: 16px; background: #FFFFFF"></textarea></div>
+<button type="button" class="tinta" disabled="{{ pd.semQuem }}" onClick="{{ pd.passar }}" style="min-height: 56px; border: 0; border-radius: 14px; font: inherit; font-size: 17px; font-weight: 600; cursor: pointer">{{ pd.botao }}</button>
+<span style="font-size: 14px; color: #57534B">Até a outra pessoa confirmar, tudo continua com você.</span>
+</sc-if>
+<sc-if value="{{ pd.esperando }}" hint-placeholder-val="{{ false }}">
+<div><h2 id="t-passa" style="margin: 0; font-size: 20px; line-height: 1.3; font-weight: 600; letter-spacing: -0.02em">{{ pd.chama }}</h2><p style="margin: 6px 0 0; color: #57534B">Pode ser aqui ou no próprio celular. Leia, marque e confirme com o PIN.</p></div>
+<ul style="margin: 0; padding: 0; list-style: none"><sc-for list="{{ pd.ler }}" as="l" hint-placeholder-count="3"><li style="border-top: 1px solid #E3E1DB"><button type="button" role="checkbox" aria-checked="{{ l.on }}" onClick="{{ l.usar }}" style="width: 100%; min-height: 52px; padding: 8px 0; border: 0; background: transparent; color: #1B1712; font: inherit; text-align: left; cursor: pointer; display: flex; align-items: center; gap: 12px"><span aria-hidden="true" style="flex: none; width: 26px; height: 26px; box-sizing: border-box; border-radius: 8px; border: 1.7px solid {{ l.bd }}; background: {{ l.bg }}; display: flex; align-items: center; justify-content: center"><sc-if value="{{ l.on }}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.500l4.500 4.500L19 7.500"></path></svg></sc-if></span><span>{{ l.t }}</span></button></li></sc-for></ul>
+<div style="display: flex; gap: 8px"><label for="pin-dia" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)">{{ pd.rotPin }}</label><input id="pin-dia" type="password" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="PIN" value="{{ pd.pin }}" onChange="{{ pd.mudaPin }}" style="flex: 0 0 116px; width: 116px; min-width: 0; height: 56px; padding: 0 12px; text-align: center; box-sizing: border-box; border: 1px solid #D9D7D1; border-radius: 14px; background: #FFFFFF; color: #1B1712; font: inherit; font-size: 18px; font-weight: 600"><button type="button" class="tinta" disabled="{{ pd.travado }}" onClick="{{ pd.receber }}" style="flex: 1; min-height: 56px; border: 0; border-radius: 14px; font: inherit; font-size: 17px; font-weight: 600; cursor: pointer">Recebi o dia</button></div>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px"><span role="status" style="font-size: 14px; color: #57534B">{{ pd.falta }}</span><button type="button" class="tok" onClick="{{ pd.voltar }}" style="flex: none; min-height: 44px; padding: 0 4px; border: 0; border-radius: 8px; font: inherit; font-weight: 600; cursor: pointer">Pegar de volta</button></div>
+</sc-if>
+<sc-if value="{{ pd.recebido }}" hint-placeholder-val="{{ false }}">
+<svg width="52" height="52" viewBox="0 0 52 52" fill="none" aria-hidden="true"><circle cx="26" cy="26" r="26" fill="#E8F3EC"></circle><path class="traco" d="M16 27l7 7 13-15" stroke="#1F7A4D" stroke-width="3.400" stroke-linecap="round" stroke-linejoin="round" style="stroke-dasharray: 40"></path></svg>
+<div><h2 id="t-passa" style="margin: 0; font-size: 26px; line-height: 1.2; font-weight: 600; letter-spacing: -0.03em">{{ pd.fim }}</h2><p style="margin: 8px 0 0; color: #57534B">{{ pd.fimTxt }}</p></div>
+<sc-if value="{{ pd.temNota }}" hint-placeholder-val="{{ false }}"><p style="margin: 0; padding: 12px 14px; border-radius: 12px; background: #FFFFFF; font-size: 15px">{{ pd.notaTxt }}</p></sc-if>
+<button type="button" class="linha" onClick="{{ pd.outra }}" style="min-height: 48px; border: 1px solid #D9D7D1; border-radius: 12px; font: inherit; font-weight: 600; cursor: pointer">Começar outra passagem</button>
+</sc-if>
+</section>
+</div>
+</sc-if>
+
+<sc-if value="{{ v.mural }}" hint-placeholder-val="{{ false }}">
+<div style="max-width: 860px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 12px"><h2 style="margin: 0; font-size: 26px; line-height: 1.2; font-weight: 600; letter-spacing: -0.03em">{{ mu.titulo }}</h2><sc-if value="{{ mu.publica }}" hint-placeholder-val="{{ false }}"><button type="button" id="novo-aviso" class="tinta" onClick="{{ mu.novo }}" style="min-height: 48px; padding: 0 18px 0 14px; border: 0; border-radius: 12px; font: inherit; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 8px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M12 5v14M5 12h14"></path></svg>Novo aviso</button></sc-if><sc-if value="{{ mu.soLe }}" hint-placeholder-val="{{ true }}"><span style="font-size: 14px; color: #57534B">Quem publica é a direção e a gerência</span></sc-if></div>
+<ul style="margin: 0; padding: 0; list-style: none; border-bottom: 1px solid #ECEBE7"><sc-for list="{{ mu.itens }}" as="a" hint-placeholder-count="3"><li style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px 32px; padding: 20px 0; border-top: 1px solid #ECEBE7"><div style="flex: 1 1 380px; min-width: 0"><span style="font-size: 14px; color: #57534B">{{ a.quem }}</span><h3 style="margin: 2px 0 4px; font-size: 20px; line-height: 1.3; font-weight: 600; letter-spacing: -0.02em">{{ a.t }}</h3><p style="margin: 0; font-size: 16px; color: #57534B; text-wrap: pretty">{{ a.x }}</p><div style="margin-top: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px"><span role="img" aria-label="{{ a.conta }}" style="width: 120px; height: 8px; border-radius: 4px; background: #ECEBE7; overflow: hidden; display: flex"><span style="width: {{ a.nivel }}; border-radius: 4px; background: #0F6478; transition: width .6s cubic-bezier(.22,1,.36,1)"></span></span><span style="font-size: 14px; color: #57534B">{{ a.conta }}</span></div></div>
+<div style="flex: 0 0 176px"><sc-if value="{{ a.falta }}" hint-placeholder-val="{{ true }}"><button type="button" class="tinta" onClick="{{ a.ler }}" style="width: 100%; min-height: 56px; border: 0; border-radius: 14px; font: inherit; font-size: 16px; font-weight: 600; cursor: pointer">Li e entendi</button></sc-if><sc-if value="{{ a.lido }}" hint-placeholder-val="{{ false }}"><span style="display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; border-radius: 999px; background: #E8F3EC; color: #1F7A4D; font-size: 14px; font-weight: 600"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="traco" d="M5 12.500l4.500 4.500L19 7.500"></path></svg>{{ a.quando }}</span></sc-if></div></li></sc-for></ul>
+</div>
+</sc-if>
+</main>
+
+<sc-if value="{{ popAberto }}" hint-placeholder-val="{{ false }}"><button type="button" tabindex="-1" aria-label="Fechar opções" onClick="{{ fecharPop }}" style="position: fixed; inset: 0; z-index: 20; width: 100%; border: 0; background: transparent; cursor: default"></button></sc-if>
+
+<sc-if value="{{ g.on }}" hint-placeholder-val="{{ false }}">
+<div onKeyDown="{{ teclaGav }}" style="position: fixed; inset: 0; z-index: 40; display: flex; justify-content: flex-end">
+<button type="button" class="{{ g.clF }}" tabindex="-1" aria-label="Fechar painel" onClick="{{ g.fundo }}" style="position: absolute; inset: 0; width: 100%; border: 0; background: rgba(27, 23, 18, 0.36); cursor: default"></button>
+<div class="{{ g.cl }}" role="dialog" aria-modal="true" aria-labelledby="t-gav" style="position: relative; width: 100%; max-width: 440px; margin: 12px; box-sizing: border-box; padding: 28px; border-radius: 20px; background: #FFFFFF; box-shadow: 0 24px 64px -16px rgba(27, 23, 18, 0.32); display: flex; flex-direction: column; gap: 22px; overflow-y: auto">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px"><h2 id="t-gav" style="margin: 0; font-size: 26px; line-height: 1.2; font-weight: 600; letter-spacing: -0.035em">{{ g.tit }}</h2><button type="button" class="leve" aria-label="Fechar" onClick="{{ fecharGav }}" style="flex: none; width: 44px; height: 44px; margin: -10px -12px -10px 0; border: 0; border-radius: 12px; color: #57534B; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<sc-if value="{{ g.tarefa }}" hint-placeholder-val="{{ true }}">
+<div><label for="ta-txt" style="display: block; margin-bottom: 8px; font-size: 14px; font-weight: 600">O que precisa ser feito</label><textarea id="ta-txt" rows="3" placeholder="Ex.: ligar para o paciente" value="{{ g.txt }}" onChange="{{ g.mudaTxt }}" style="display: block; resize: none; padding: 12px 14px; line-height: 1.45; width: 100%; box-sizing: border-box; border: 1px solid #D9D7D1; border-radius: 12px; background: #F7F7F5; color: #1B1712; font: inherit; font-size: 16px"></textarea></div>
+<div><span style="display: block; margin-bottom: 8px; font-size: 14px; font-weight: 600">Com quem fica</span><div role="group" aria-label="Com quem fica" style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{ g.donos }}" as="c" hint-placeholder-count="5"><button type="button" aria-pressed="{{ c.on }}" onClick="{{ c.usar }}" style="min-height: 48px; padding: 0 16px; border: 1px solid {{ c.bd }}; border-radius: 999px; background: {{ c.bg }}; color: {{ c.fg }}; font: inherit; font-weight: 600; cursor: pointer">{{ c.t }}</button></sc-for></div></div>
+<div><span style="display: block; margin-bottom: 8px; font-size: 14px; font-weight: 600">Até quando</span><div role="group" aria-label="Até quando" style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px"><sc-for list="{{ g.prazos }}" as="c" hint-placeholder-count="4"><button type="button" aria-pressed="{{ c.on }}" onClick="{{ c.usar }}" style="min-height: 48px; padding: 0 12px; border: 1px solid {{ c.bd }}; border-radius: 12px; background: {{ c.bg }}; color: {{ c.fg }}; font: inherit; font-weight: 600; cursor: pointer">{{ c.t }}</button></sc-for></div></div>
+<sc-if value="{{ g.lig }}" hint-placeholder-val="{{ false }}"><p style="margin: 0; padding: 12px 14px; border-radius: 12px; background: #F7F7F5; font-size: 14px; color: #57534B">{{ g.lig }}</p></sc-if>
+</sc-if>
+<sc-if value="{{ g.mural }}" hint-placeholder-val="{{ false }}">
+<div><label for="av-tit" style="display: block; margin-bottom: 8px; font-size: 14px; font-weight: 600">Título</label><input id="av-tit" type="text" autocomplete="off" placeholder="Curto, para ler de longe" value="{{ g.txt }}" onChange="{{ g.mudaTxt }}" style="min-height: 52px; padding: 0 14px; width: 100%; box-sizing: border-box; border: 1px solid #D9D7D1; border-radius: 12px; background: #F7F7F5; color: #1B1712; font: inherit; font-size: 16px"></div>
+<div><label for="av-txt" style="display: block; margin-bottom: 8px; font-size: 14px; font-weight: 600">O que muda para a equipe</label><textarea id="av-txt" rows="5" value="{{ g.corpo }}" onChange="{{ g.mudaCorpo }}" style="display: block; resize: none; padding: 12px 14px; line-height: 1.45; width: 100%; box-sizing: border-box; border: 1px solid #D9D7D1; border-radius: 12px; background: #F7F7F5; color: #1B1712; font: inherit; font-size: 16px"></textarea></div>
+<p style="margin: 0; font-size: 14px; color: #57534B">As seis pessoas recebem. Você acompanha quem já leu.</p>
+</sc-if>
+<div style="margin-top: auto; display: flex; gap: 8px"><button type="button" class="tinta" disabled="{{ g.travado }}" onClick="{{ g.salvar }}" style="flex: 1; min-height: 56px; border: 0; border-radius: 14px; font: inherit; font-size: 17px; font-weight: 600; cursor: pointer">{{ g.botao }}</button><button type="button" class="linha" onClick="{{ fecharGav }}" style="min-height: 56px; padding: 0 20px; border: 1px solid #D9D7D1; border-radius: 14px; font: inherit; font-size: 16px; font-weight: 500; cursor: pointer">Cancelar</button></div>
+</div>
+</div>
+</sc-if>
+<div role="status" aria-live="polite" style="position: fixed; left: 12px; right: 12px; top: 16px; z-index: 60; display: flex; justify-content: center; pointer-events: none">
+<sc-if value="{{ aviso.on }}" hint-placeholder-val="{{ false }}">
+<div class="{{ aviso.cl }}" style="pointer-events: auto; display: flex; align-items: center; gap: 12px; min-height: 48px; box-sizing: border-box; padding: 4px 8px 4px 16px; border-radius: 999px; background: #1B1712; color: #FFFFFF; font-size: 15px; font-weight: 500; box-shadow: 0 16px 40px -12px rgba(27, 23, 18, 0.4)">
+<svg width="20" height="24" viewBox="0 0 20 24" fill="none" aria-hidden="true" style="flex: none"><path d="M10 1.500C10 1.500 18.500 9.500 18.500 15a8.500 8 0 0 1-17 0C1.500 9.500 10 1.500 10 1.500z" fill="#FFFFFF" fill-opacity="0.18"></path><path class="traco" d="M6 15.200l3 3 5.200-6" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+<span style="padding: 6px 8px 6px 0">{{ aviso.txt }}</span>
+<sc-if value="{{ aviso.desf }}" hint-placeholder-val="{{ true }}"><button type="button" onClick="{{ desfazer }}" style="min-height: 44px; margin: -4px 0; padding: 0 14px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, 0.14); color: #FFFFFF; font: inherit; font-weight: 600; cursor: pointer">Desfazer</button></sc-if>
+</div>
+</sc-if>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":960}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.P = {
+      paula: { nome: 'Enf. Paula Reis', curto: 'Paula', ini: 'PR', papel: 'Enfermagem', clinico: true }, bia: { nome: 'Bia Moura', curto: 'Bia', ini: 'BM', papel: 'Recepção' },
+      marina: { nome: 'Dra. Marina Falcão', curto: 'Dra. Marina', ini: 'MF', papel: 'Médica, direção', clinico: true }, davi: { nome: 'Dr. Davi Arantes', curto: 'Dr. Davi', ini: 'DA', papel: 'Ortopedia', clinico: true },
+      nico: { nome: 'Nico Tavares', curto: 'Nico', ini: 'NT', papel: 'Financeiro' }, sofia: { nome: 'Sofia Lins', curto: 'Sofia', ini: 'SL', papel: 'Gerência' }
+    };
+    this.C = {
+      rec: { t: 'Recepção', m: ['bia', 'paula', 'marina', 'davi', 'sofia'] }, enf: { t: 'Enfermagem', m: ['paula', 'marina', 'davi'] },
+      fin: { t: 'Financeiro', m: ['nico', 'sofia'], pq: 'Este canal é do financeiro e da gerência. O recado chega lá com o seu nome, e a resposta vem em conversa direta.' },
+      dir: { t: 'Direção', m: ['marina', 'sofia'], pq: 'Este canal é da direção. O recado chega lá com o seu nome, e a resposta vem em conversa direta.' }
+    };
+    this.PAC = [['Joana Tavares', '08:30'], ['Rosa Amaral', '08:15'], ['Lívia Monteiro', '09:00'], ['Caio Bastos', '09:45'], ['Pedro Vidal', '10:00'], ['Nair Coelho', '10:15'], ['Bruno Lacerda', '11:00'], ['Teresa Nunes', '11:00'], ['Ângela Moura', '11:15']];
+    const m = (id, de, h, t, p, tipo, x) => ({ id, de, h, t, lig: p ? { p, tipo } : null, ok: [], ...x });
+    this.state = {
+      eu: 'paula', aba: 'recados', conv: 'rec', txt: '', lig: null, ligTipo: 'agenda', pop: null, gav: null, aviso: null,
+      msgs: {
+        rec: [m(1, 'davi', '09:18', 'Joana precisa voltar em 30 dias. Dá para marcar antes de ela sair?', 'Joana Tavares', 'agenda', { tar: 1 }), m(2, 'marina', '09:47', 'Quando o exame da Rosa chegar, me avisem.', 'Rosa Amaral', 'prontuario', { tar: 2, ok: ['bia'] }), m(3, 'paula', '10:04', 'Sala de procedimentos pronta para o Pedro.', null, null, { ok: ['davi', 'bia'] }), m(4, 'bia', '10:16', 'Chegou o exame da Rosa por e-mail. Paula, você confere?', 'Rosa Amaral', 'prontuario')],
+        enf: [m(5, 'marina', '09:46', 'Caio pode passar aí para o curativo.', 'Caio Bastos', 'prontuario', { ok: ['paula'] }), m(6, 'paula', '10:10', 'Curativo feito. Ele já saiu.', null, null, { ok: ['marina'] }), m(7, 'davi', '10:12', 'Vou precisar de você com o Pedro às 10:45.', 'Pedro Vidal', 'prontuario', { tar: 3 })],
+        fin: [m(8, 'nico', '09:30', 'Faltam dois recibos de sexta.', null, null, { tar: 6 })],
+        dir: [m(9, 'sofia', '08:20', 'O aviso do recesso já está no mural.', null, null, { ok: ['marina'] })],
+        'bia+paula': [m(10, 'bia', '08:05', 'Bom dia! Você almoça às 12:00 hoje?'), m(11, 'paula', '08:07', 'Sim. Volto às 13:00.', null, null, { ok: ['bia'] })],
+        'bia+nico': [m(12, 'nico', '09:55', 'O recibo da Joana já pode sair.', 'Joana Tavares', 'agenda')],
+        'marina+paula': [], 'davi+paula': [], 'nico+paula': [], 'paula+sofia': [], 'bia+marina': [], 'bia+davi': [], 'bia+sofia': [], 'davi+marina': [], 'marina+nico': [], 'marina+sofia': [], 'davi+nico': [], 'davi+sofia': [], 'nico+sofia': []
+      },
+      novas: { paula: { enf: 1 }, bia: { 'bia+nico': 1 }, marina: { rec: 1 }, davi: { rec: 1 }, nico: {}, sofia: { rec: 1, fin: 1 } },
+      tarefas: [
+        { id: 1, t: 'Marcar o retorno da Joana em 30 dias', dono: 'bia', por: 'davi', min: 570, de: ['rec', 1], feita: '09:26' }, { id: 2, t: 'Avisar a Dra. Marina quando o exame da Rosa chegar', dono: 'bia', por: 'marina', min: 720, de: ['rec', 2] },
+        { id: 3, t: 'Ajudar o Dr. Davi com o Pedro', dono: 'paula', por: 'davi', min: 645, de: ['enf', 7] }, { id: 4, t: 'Repor as luvas do Consultório 2', dono: 'paula', por: 'paula', min: 1080 },
+        { id: 5, t: 'Ligar para a Teresa e confirmar as 11:00', dono: 'bia', por: 'paula', min: 630 }, { id: 6, t: 'Achar os dois recibos de sexta', dono: 'nico', por: 'sofia', min: 1080, de: ['fin', 8] }
+      ],
+      dia: { fase: 'montar', para: '', nota: '', pin: '', lidos: {}, itens: [
+        { id: 'a', g: 0, t: 'Teresa Nunes', x: 'Não confirmou as 11:00. Ligamos às 09:40, sem resposta.', dono: 'bia' }, { id: 'b', g: 0, t: 'Lívia Monteiro', x: 'Quer mudar o dia do retorno. Ficou de dizer qual.', dono: 'bia' },
+        { id: 'c', g: 1, t: 'Exame da Rosa Amaral', x: 'Chegou às 10:16. A Dra. Marina ainda não viu.', dono: 'paula' },
+        { id: 'd', g: 2, t: 'Receita da Rosa Amaral', x: 'Está em rascunho desde 08:55. Falta a Dra. Marina assinar.', dono: 'marina' }, { id: 'e', g: 2, t: 'Luvas do Consultório 2', x: 'Acabaram de manhã.', dono: 'paula' }, { id: 'f', g: 2, t: 'Retorno da Joana Tavares', x: 'Marcado por Bia às 09:26.', dono: 'bia', feita: true }
+      ] },
+      mural: [
+        { id: 1, de: 'sofia', h: 'hoje, 08:15', t: 'Dias 24 e 31 fechamos ao meio-dia', x: 'Em 25 de dezembro e 1 de janeiro não abrimos. Se você tem paciente marcado nesses dias, fale com a Bia até quarta.', lidos: { sofia: '08:15', marina: '08:20', bia: '08:31', nico: '08:40' } },
+        { id: 2, de: 'sofia', h: 'sexta, 18/12', t: 'Recado de trabalho, só por aqui', x: 'Nada de paciente no WhatsApp pessoal. Aqui o recado fica guardado, e só vê quem pode.', lidos: { sofia: 'sexta', marina: 'sexta', paula: 'sexta', bia: 'sexta', nico: 'sábado' } },
+        { id: 3, de: 'marina', h: 'quinta, 17/12', t: 'Peça documento com foto na primeira vez', x: 'Vale para todos, até para quem a gente conhece.', lidos: { sofia: 'quinta', marina: 'quinta', paula: 'quinta', bia: 'quinta', nico: 'sexta', davi: 'sexta' } }
+      ]
+    };
+    this.nid = 100;
+  }
+  espera(k, fn, ms) { this.rel = this.rel || {}; clearTimeout(this.rel[k]); this.rel[k] = setTimeout(fn, ms); }
+  componentWillUnmount() { Object.values(this.rel || {}).forEach(clearTimeout); }
+  foco(id) { this.espera('foco', () => { const e = document.getElementById(id); if (e) e.focus({ preventScroll: true }); }, 60); }
+  ancora(el, w, alt, lado) {
+    const r = el.getBoundingClientRect(), vw = document.documentElement.clientWidth, vh = window.innerHeight, larg = Math.min(w, vw - 24);
+    const quero = lado === 'd' ? r.right - larg : r.left;
+    const dx = Math.round(Math.max(12, Math.min(quero, vw - larg - 12)) - r.left);
+    const falta = r.bottom + alt + 12 > vh, cima = falta && r.top - alt - 12 > 0;
+    return { x: `${dx}px`, w: `${larg}px`, topo: cima ? 'auto' : falta ? `${Math.round(Math.max(12 - r.top, Math.min(r.height + 6, vh - alt - 12 - r.top)))}px` : 'calc(100% + 6px)', base: cima ? 'calc(100% + 6px)' : 'auto', org: `${lado === 'd' ? 'right' : 'left'} ${cima ? 'bottom' : 'top'}` };
+  }
+  avisar(txt, volta) {
+    this.volta = volta || null;
+    this.setState({ aviso: { txt, desf: !!volta, cl: 'gota' } });
+    this.espera('aviso', () => this.fecharAviso(), 5000);
+  }
+  fecharAviso() {
+    this.setState((s) => ({ aviso: s.aviso ? { ...s.aviso, cl: 'sai' } : null }));
+    this.espera('aviso', () => this.setState({ aviso: null }), 140);
+  }
+  avisoVals() { const a = this.state.aviso; return { on: !!a, txt: a ? a.txt : '', desf: !!a && a.desf, cl: a ? a.cl : '' }; }
+  desfazer() { const v = this.volta; this.volta = null; if (v) v(); this.avisar('Voltou como estava.'); }
+  sw(on) { return { on: !!on, trilho: on ? '#1B1712' : '#8E897F', pino: on ? 'translateX(16px)' : 'translateX(0px)' }; }
+  /* movimento */
+  calmo() { return typeof window === 'undefined' || !window.matchMedia || window.matchMedia('(prefers-reduced-motion: reduce)').matches; }
+  cas(i) { return `${(this.state.vez || 0) % 2 ? 'sobeB' : 'sobe'} 520ms cubic-bezier(.22,1,.36,1) ${Math.min(i, 8) * 45}ms backwards`; }
+  contar() {
+    if (this.calmo()) return;
+    const t0 = Date.now(), passo = () => { const p = Math.min(1, (Date.now() - t0) / 700); this.setState({ k: 1 - Math.pow(1 - p, 3) }); if (p < 1) this.espera('k', passo, 60); };
+    passo();
+  }
+  nk(v) { return Math.round(v * (this.state.k === undefined ? 1 : this.state.k)); }
+  /* ponto de onde a gota nasce, dentro de um painel centrado de largura w que começa em topo */
+  nasce(el, w, topo) {
+    const vw = document.documentElement.clientWidth, larg = Math.min(w, vw - 32), r = el && el.getBoundingClientRect ? el.getBoundingClientRect() : { left: vw / 2, width: 0, top: topo + 200, height: 0 };
+    return `${Math.round(r.left + r.width / 2 - (vw - larg) / 2)}px ${Math.round(r.top + r.height / 2 - topo)}px`;
+  }
+  espiar(k, el, w, alt, lado, ms) { this.espera('esp', () => this.setState({ esp: { k, pos: this.ancora(el, w, alt, lado) } }), ms === undefined ? 180 : ms); }
+  largar() { this.espera('esp', () => this.setState({ esp: null }), 160); }
+  peek(k, w, alt, lado) {
+    const s = this.state, on = !!s.esp && s.esp.k === k;
+    return { on, z: on ? 24 : 'auto', ...(on ? s.esp.pos : { x: '0', w: '280px', topo: 'auto', base: 'auto', org: 'top' }), entra: (e) => this.espiar(k, e.currentTarget, w, alt, lado), sai: () => this.largar(), toca: (e) => { if (on) this.setState({ esp: null }); else this.espiar(k, e.currentTarget, w, alt, lado, 0); }, tecla: (e) => { if (e.key === 'Escape' && on) { e.stopPropagation(); this.setState({ esp: null }); } } };
+  }
+  chegaVivo() { this.espera('vivo', () => this.setState({ vivo: { f: 'novo', cl: 'nasce' } }), 1600); }
+  fechaVivo() { this.setState((s) => ({ vivo: s.vivo ? { ...s.vivo, cl: 'volta' } : null })); this.espera('vivo', () => this.setState({ vivo: null }), 160); }
+  vivoVals(o) {
+    const v = this.state.vivo;
+    if (!v) return { on: false, cl: '', bg: '', fg: '', ico: 'M0 0', tit: '', txt: '', acao: '', indo: false, feito: false, usar: () => {}, fechar: () => {} };
+    return { on: true, cl: v.cl, indo: v.f === 'indo', feito: v.f === 'feito', bg: '#E7F1F3', fg: '#0F6478', ...o, acao: v.f === 'feito' ? o.pronto : o.acao, fechar: () => this.fechaVivo(), usar: () => { if (v.f !== 'novo') return; this.setState({ vivo: { f: 'indo', cl: '' } }); this.espera('vivo', () => { this.setState({ vivo: { f: 'feito', cl: '' } }); o.usar(); this.espera('vivo', () => this.fechaVivo(), 1300); }, 560); } };
+  }
+  festejar(tit, txt, volta, acao, vai) { this.setState({ festa: { tit, txt, acao, vai, volta, cl: 'nasce' }, aviso: null }); this.espera('festa', () => this.fechaFesta(), 6500); }
+  fechaFesta() { this.setState((s) => ({ festa: s.festa ? { ...s.festa, cl: 'volta' } : null })); this.espera('festa', () => this.setState({ festa: null }), 160); }
+  festaVals() { const f = this.state.festa; return { on: !!f, cl: f ? f.cl : '', tit: f ? f.tit : '', txt: f ? f.txt : '', acao: f ? f.acao || 'Continuar' : '', volta: !!f && !!f.volta, usar: () => { const v = f && f.vai; this.fechaFesta(); if (v) v(); }, desfazer: () => { const v = f && f.volta; this.fechaFesta(); if (v) v(); this.avisar('Voltou como estava.'); } }; }
+
+  hm(m) { return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; }
+  junta(l) { return l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} e ${l[l.length - 1]}`; }
+  prazo(m) { return m >= 1440 ? `amanhã, ${this.hm(m - 1440)}` : m === 1080 ? 'até o fim do dia' : `até ${this.hm(m)}`; }
+  membros(c) { return this.C[c] ? this.C[c].m : c.split('+'); }
+  snap(txt, ch) { const a = {}; Object.keys(ch).forEach((k) => { a[k] = this.state[k]; }); this.setState(ch); this.avisar(txt, () => this.setState(a)); }
+  fim() { this.espera('fim', () => { const e = document.getElementById('fio'); if (e) e.scrollTop = e.scrollHeight; }, 60); }
+  componentDidMount() { this.fim(); }
+  /* popover */
+  abrirPop(k, el, w, alt, lado, x) { clearTimeout((this.rel || {}).pop); this.gatilho = el.id; this.setState({ pop: { k, cl: 'pop', pos: this.ancora(el, w, alt, lado), ...x } }); this.foco('op-0'); }
+  fecharPop(sem) { if (!this.state.pop) return; this.setState((s) => ({ pop: { ...s.pop, cl: 'sai' } })); this.espera('pop', () => { this.setState({ pop: null }); if (!sem) this.foco(this.gatilho); }, 140); }
+  /* gaveta */
+  abrirGav(x, foco) { clearTimeout((this.rel || {}).gav); this.setState({ pop: null, gav: { cl: 'gaveta', clF: 'fundo', ...x, ini: x.txt } }); this.foco(foco); }
+  mudaGav(x) { this.setState((s) => ({ gav: s.gav ? { ...s.gav, cl: '', clF: '', ...x } : null })); }
+  fecharGav() { this.setState((s) => ({ gav: s.gav ? { ...s.gav, cl: 'sai', clF: 'saif' } : null })); this.espera('gav', () => this.setState({ gav: null }), 140); }
+  /* recados */
+  irConv(c, msg) {
+    const s = this.state, n = { ...s.novas, [s.eu]: { ...s.novas[s.eu], [c]: 0 } };
+    this.setState({ aba: 'recados', conv: c, novas: n, txt: '', lig: null, pop: null, marca: msg || 0 });
+    if (msg) this.espera('fim', () => { const e = document.getElementById(`msg-${msg}`); if (e) e.scrollIntoView({ block: 'center' }); this.espera('marca', () => this.setState({ marca: 0 }), 2400); }, 80); else this.fim();
+  }
+  mandar(t, lig) {
+    const s = this.state, c = s.conv, nova = { id: this.nid += 1, de: s.eu, h: '10:20', t, lig: lig || null, ok: [] }, n = { ...s.novas };
+    this.membros(c).filter((p) => p !== s.eu).forEach((p) => { n[p] = { ...n[p], [c]: ((n[p] || {})[c] || 0) + 1 }; });
+    this.snap(this.membros(c).includes(s.eu) ? 'Recado enviado.' : `Recado enviado para ${this.C[c].t}.`, { msgs: { ...s.msgs, [c]: s.msgs[c].concat(nova) }, novas: n, txt: '', lig: null });
+    this.fim();
+  }
+  entendi(c, id) { const s = this.state; this.snap('Marcado como entendido.', { msgs: { ...s.msgs, [c]: s.msgs[c].map((m) => m.id === id ? { ...m, ok: m.ok.concat(s.eu) } : m) }, pop: null }); }
+  virar(c, m) { this.abrirGav({ tipo: 'tarefa', txt: m.t, dono: this.state.eu, min: 660, de: [c, m.id], lig: m.lig }, 'ta-txt'); }
+  marcar(id) { const s = this.state, t = s.tarefas.find((x) => x.id === id); this.snap(t.feita ? 'Tarefa aberta de novo.' : 'Feito.', { tarefas: s.tarefas.map((x) => x.id === id ? { ...x, feita: x.feita ? '' : '10:20' } : x) }); }
+  entrar(p) { this.setState({ eu: p, pop: null, txt: '', lig: null, ligTipo: 'agenda' }); const c = this.membros('rec').includes(p) ? 'rec' : 'fin'; if (this.state.aba === 'recados') this.irConv(c); else this.setState({ conv: c }); this.avisar(`Agora é ${this.P[p].curto} quem está usando.`); }
+  renderVals() {
+    const s = this.state, P = this.P, eu = s.eu, po = s.pop, pk = po ? po.k : '', d = s.dia;
+    const chip = (on) => on ? { on: true, bg: '#E7F1F3', bd: '#0F6478', fg: '#0F6478' } : { on: false, bg: '#FFFFFF', bd: '#D9D7D1', fg: '#1B1712' };
+    const seg = (on) => on ? { on: true, bg: '#FFFFFF', bd: '#D9D7D1', fg: '#1B1712' } : { on: false, bg: 'transparent', bd: 'transparent', fg: '#57534B' };
+    const nov = s.novas[eu] || {}, tarde = 620;
+    const liga = (l) => { if (!l) return { abre: false, fecha: false, href: '#', nome: '', que: '' }; const pode = l.tipo === 'agenda' || !!P[eu].clinico, h = (this.PAC.find((p) => p[0] === l.p) || [])[1]; return { abre: pode, fecha: !pode, nome: l.p, que: l.tipo === 'agenda' ? `hoje, ${h}` : pode ? 'prontuário' : 'você vê só o nome', href: l.tipo === 'agenda' ? 'Agenda.dc.html' : 'Prontuario.dc.html' }; };
+    const tv = (t) => {
+      const falta = t.min - tarde, urg = !t.feita && falta <= 30, meu = t.dono === eu;
+      return { t: t.t, feita: !!t.feita, fala: `${t.feita ? 'Reabrir' : 'Concluir'}: ${t.t}`, bd: t.feita ? '#1F7A4D' : '#8E897F', bg: t.feita ? '#1F7A4D' : '#FFFFFF', fg: t.feita ? '#57534B' : '#1B1712', prazo: t.feita ? `feito às ${t.feita}` : falta < 0 ? `atrasada desde ${this.hm(t.min)}` : urg ? `${this.prazo(t.min)}, faltam ${falta} min` : this.prazo(t.min), selo: urg ? 'color: #A85800; font-weight: 600' : t.feita ? 'color: #1F7A4D; font-weight: 500' : '', outro: !meu ? `com ${P[t.dono].curto}` : t.por !== eu ? `pedido de ${P[t.por].curto}` : '', temOrigem: !!t.de && this.membros(t.de[0]).includes(eu), origem: () => this.irConv(t.de[0], t.de[1]), marcar: () => this.marcar(t.id) };
+    };
+    const ab = s.tarefas.filter((t) => !t.feita).sort((a, b) => a.min - b.min), minhas = ab.filter((t) => t.dono === eu), pedi = ab.filter((t) => t.por === eu && t.dono !== eu), feitas = s.tarefas.filter((t) => t.feita && (t.dono === eu || t.por === eu));
+    const naoLidos = s.mural.filter((a) => !a.lidos[eu]), nn = Object.values(nov).reduce((a, b) => a + b, 0);
+    /* conversas */
+    const conv = (c) => {
+      const mem = this.membros(c).includes(eu), l = s.msgs[c] || [], u = l[l.length - 1], at = c === s.conv, outro = this.C[c] ? null : c.split('+').find((p) => p !== eu);
+      return { t: outro ? P[outro].curto : this.C[c].t, previa: !mem ? 'só escrever' : u ? `${u.de === eu ? 'Você' : P[u.de].curto}: ${u.t}` : P[outro] ? P[outro].papel : 'Sem recados', atual: at ? 'true' : 'false', fundo: at ? 'background-color: #E7F1F3; ' : '', fg: at ? '#0F6478' : '#1B1712', fg2: at ? '#0F6478' : '#57534B', fechado: !mem, n: mem && nov[c] ? String(nov[c]) : '', falaN: `${nov[c] || 0} sem ler`, ir: () => this.irConv(c) };
+    };
+    const c = s.conv, mem = this.membros(c).includes(eu), diretos = Object.keys(s.msgs).filter((k) => k.includes('+') && k.split('+').includes(eu)).sort((a, b) => s.msgs[b].length - s.msgs[a].length), outro = this.C[c] ? null : c.split('+').find((p) => p !== eu);
+    const lista = s.msgs[c] || [], ult = lista.filter((m) => m.de !== eu).slice(-1)[0], ultima = lista[lista.length - 1], respondeu = !!ultima && ultima.de === eu;
+    const recados = lista.map((m) => {
+      const t = m.tar && s.tarefas.find((x) => x.id === m.tar), meu = m.de === eu, quem = m.ok.map((p) => p === eu ? 'você' : P[p].curto);
+      return {
+        dom: `msg-${m.id}`, ini: P[m.de].ini, nome: meu ? 'Você' : P[m.de].curto, h: m.h, t: m.t, deles: !meu, lado: meu ? 'flex-end' : 'flex-start', caixa: meu ? 'padding: 12px 16px 14px; border-radius: 16px; background: #F7F7F5; ' : s.marca === m.id ? 'margin: -8px -12px; padding: 8px 12px; border-radius: 12px; background: #E7F1F3; ' : '',
+        temLig: !!m.lig, lig: liga(m.lig), nota: t ? `Tarefa ${t.dono === eu ? 'sua' : `de ${P[t.dono].curto}`}, ${t.feita ? `feita às ${t.feita}` : this.prazo(t.min)}` : '', corNota: t && t.feita ? '#1F7A4D' : '#57534B', visto: quem.length ? `${this.junta(quem).replace(/^./, (x) => x.toUpperCase())} ${quem.length > 1 ? 'entenderam' : quem[0] === 'você' ? 'entendeu' : 'entendeu'}` : '',
+        idMais: `mais-${m.id}`, falaMais: `Mais ações no recado de ${P[m.de].curto}`, maisAberto: pk === `m${m.id}`, mais: (e) => this.abrirPop(`m${m.id}`, e.currentTarget, 264, 210, 'd')
+      };
+    });
+    /* listas suspensas */
+    let L = { tit: '', ops: [] };
+    const op = (i, t, dd, usar, on) => ({ id: `op-${i}`, t, d: dd || '', usar, on: !!on, peso: on ? 600 : 500 });
+    if (po && pk[0] === 'm') {
+      const m = lista.find((x) => `m${x.id}` === pk);
+      if (m) L = { tit: `Recado de ${P[m.de].curto}`, ops: [m.tar ? op(0, 'Ver a tarefa', '', () => { this.setState({ aba: 'tarefas', pop: null }); }) : op(0, 'Virar tarefa', '', () => this.virar(c, m))].concat(m.ok.includes(eu) ? [] : [op(1, 'Entendi', 'avisa que você leu', () => this.entendi(c, m.id))], outro ? [] : [op(2, `Falar só com ${P[m.de].curto}`, '', () => this.irConv([eu, m.de].sort().join('+')))]) };
+    }
+    if (po && pk.indexOf('dono-') === 0) {
+      const id = pk.slice(5), it = d.itens.find((x) => x.id === id);
+      L = { tit: `${it.t} fica com`, ops: Object.keys(P).map((p, i) => op(i, P[p].curto, P[p].papel, () => { this.fecharPop(); this.snap(`${it.t} agora é com ${P[p].curto}.`, { dia: { ...d, itens: d.itens.map((x) => x.id === id ? { ...x, dono: p } : x) } }); }, it.dono === p)) };
+    }
+    const pop = { cl: po ? po.cl : '', x: '0', topo: 'auto', base: 'auto', w: '280px', org: 'top', ...(po ? po.pos : {}), ...L };
+    /* escrever */
+    const saude = /(al[eé]rgi|diagn[oó]stic|resultado deu|dipirona|antibi[oó]tic|rem[eé]dio|medicamento|medicação|\bdose|cirurgi|positiv|negativ)[a-zà-ú]*/i.exec(s.txt), semClin = this.membros(c).filter((p) => p !== eu && !P[p].clinico).map((p) => P[p].curto);
+    const quemVe = (tipo) => tipo === 'agenda' ? 'Todos daqui abrem o horário na agenda.' : semClin.length ? `${this.junta(semClin)} ${semClin.length > 1 ? 'veem' : 'vê'} só o nome. Quem cuida abre.` : 'Todos daqui podem abrir o prontuário.';
+    const envia = () => { const t = s.txt.trim(); if (t || s.lig) this.mandar(t || 'Veja, por favor.', s.lig); };
+    /* passagem do dia */
+    const N = ['Esperando retorno', 'Resultado que chegou', 'Falta resolver'], abertos = d.itens.filter((x) => !x.feita), nf = d.itens.length - abertos.length, preso = d.fase !== 'montar', mudaDia = (x) => this.setState((z) => ({ dia: { ...z.dia, ...x } }));
+    const ler = abertos.map((x) => ({ k: x.id, t: `${x.t}: ${x.x}` })).concat(d.nota.trim() ? [{ k: 'nota', t: d.nota.trim() }] : []), leu = ler.filter((l) => d.lidos[l.k]).length, pr = d.para ? P[d.para].curto : '';
+    /* gaveta */
+    const G = s.gav, prazos = [[660, 'Até 11:00'], [720, 'Até 12:00'], [1080, 'Fim do dia'], [1920, 'Amanhã, 08:00']];
+    let g = { on: !!G, cl: '', clF: '', tit: '', tarefa: false, mural: false, txt: '', corpo: '', donos: [], prazos: [], lig: '', travado: true, botao: '', salvar: () => {}, fundo: () => {}, mudaTxt: () => {}, mudaCorpo: () => {} };
+    if (G) {
+      const ta = G.tipo === 'tarefa';
+      g = {
+        on: true, cl: G.cl, clF: G.clF, tarefa: ta, mural: !ta, tit: ta ? (G.de ? 'Virar tarefa' : 'Nova tarefa') : 'Novo aviso', txt: G.txt, corpo: G.corpo || '', mudaTxt: (e) => this.mudaGav({ txt: e.target.value }), mudaCorpo: (e) => this.mudaGav({ corpo: e.target.value }), fundo: () => { if (G.txt === G.ini && !G.corpo) this.fecharGav(); },
+        donos: Object.keys(P).map((p) => ({ t: p === eu ? 'Eu' : P[p].curto, ...chip(G.dono === p), usar: () => this.mudaGav({ dono: p }) })), prazos: prazos.map(([m, t]) => ({ t, ...chip(G.min === m), usar: () => this.mudaGav({ min: m }) })),
+        lig: ta && G.lig ? `Ligada a ${G.lig.p}. ${G.lig.tipo === 'prontuario' && !P[G.dono].clinico ? `${G.dono === eu ? 'Você vê' : `${P[G.dono].curto} vê`} só o nome, sem o prontuário.` : 'Quem recebe abre direto.'}` : '',
+        travado: !G.txt.trim() || (!ta && !(G.corpo || '').trim()), botao: ta ? `Deixar com ${G.dono === eu ? 'você' : P[G.dono].curto}` : 'Publicar para todos',
+        salvar: () => {
+          this.fecharGav(); const id = this.nid += 1;
+          if (!ta) return this.snap('Aviso publicado.', { mural: [{ id, de: eu, h: 'hoje, 10:20', t: G.txt.trim(), x: G.corpo.trim(), lidos: { [eu]: '10:20' } }].concat(s.mural) });
+          const ch = { tarefas: s.tarefas.concat({ id, t: G.txt.trim(), dono: G.dono, por: eu, min: G.min, de: G.de }) };
+          if (G.de) ch.msgs = { ...s.msgs, [G.de[0]]: s.msgs[G.de[0]].map((m) => m.id === G.de[1] ? { ...m, tar: id } : m) };
+          this.snap(`Tarefa com ${G.dono === eu ? 'você' : P[G.dono].curto}, ${this.prazo(G.min)}.`, ch);
+        }
+      };
+    }
+    const icos = { recados: 'M4 5h16v11H10l-5 4v-4H4z', tarefas: 'M5 5h14v14H5zM9 12l2.5 2.5L16 10', dia: 'M4 8h13M13 4l4 4-4 4M20 16H7M11 12l-4 4 4 4', mural: 'M5 4h14v13H9l-4 4zM9 8.5h6M9 12h4' };
+    return {
+      eu: { nome: P[eu].nome, papel: P[eu].papel, ini: P[eu].ini, fala: `${P[eu].nome}. Trocar de pessoa`, aberto: pk === 'eu', abrir: (e) => this.abrirPop('eu', e.currentTarget, 300, 350, 'd', { quem: null, pin: '' }), lista: pk === 'eu' && !po.quem, pede: pk === 'eu' && !!po.quem, novo: po && po.quem ? P[po.quem].curto : '', pin: po ? po.pin || '' : '', ops: Object.keys(P).map((p, i) => op(i, P[p].nome, P[p].papel, () => { if (p === eu) return this.fecharPop(); this.setState((z) => ({ pop: { ...z.pop, cl: '', quem: p } })); this.foco('pin'); }, p === eu)), mudaPin: (e) => { const n = e.target.value.replace(/\D/g, '').slice(0, 4); if (n.length === 4) this.entrar(po.quem); else this.setState((z) => ({ pop: { ...z.pop, cl: '', pin: n } })); } },
+      abas: [['recados', 'Recados', nn], ['tarefas', 'Tarefas', minhas.length], ['dia', 'Passagem do dia', 0], ['mural', 'Mural', naoLidos.length]].map(([k, t, n]) => ({ t, n: n ? String(n) : '', ico: icos[k], ...seg(s.aba === k), fg: s.aba === k ? '#0F6478' : '#57534B', bgN: s.aba === k ? '#E7F1F3' : '#ECEBE7', fgN: s.aba === k ? '#0F6478' : '#1B1712', ir: () => { this.setState({ aba: k, pop: null }); if (k === 'recados') this.fim(); } })),
+      v: { recados: s.aba === 'recados', tarefas: s.aba === 'tarefas', dia: s.aba === 'dia', mural: s.aba === 'mural' },
+      blocos: [{ t: 'Canais', pad: '0', itens: Object.keys(this.C).map(conv) }, { t: 'Direto', pad: '16px 0 0', itens: diretos.map(conv) }],
+      cv: { nome: outro ? P[outro].nome : this.C[c].t, quem: outro ? P[outro].papel : this.junta(this.membros(c).map((p) => p === eu ? 'você' : P[p].curto)).replace(/^./, (x) => x.toUpperCase()), dia: lista.length ? 'Hoje, segunda' : 'Nenhum recado ainda. Escreva o primeiro.', aberto: mem, fechado: !mem, porque: !mem ? this.C[c].pq : '' },
+      recados, pop, popAberto: !!po, fecharPop: () => this.fecharPop(), teclaPop: (e) => { if (e.key === 'Escape') { e.stopPropagation(); this.fecharPop(); } },
+      cp: {
+        rapidas: mem && !!ult && !respondeu && !s.txt && !s.lig, lista: ult ? (ult.ok.includes(eu) ? [] : [{ t: 'Entendi', usar: () => this.entendi(c, ult.id) }]).concat(['Já vou', 'Feito', 'Em 10 minutos'].map((t) => ({ t, usar: () => this.mandar(`${t}.`) })), ult.tar ? [] : [{ t: 'Virar tarefa', usar: () => this.virar(c, ult) }]) : [],
+        txt: s.txt, dica: outro ? `Recado para ${P[outro].curto}` : `Recado para ${this.C[c].t}`, vazio: !s.txt.trim() && !s.lig, mudar: (e) => this.setState({ txt: e.target.value }), enviar: (e) => { e.preventDefault(); envia(); },
+        temLig: !!s.lig, ligNome: s.lig ? `${s.lig.p}, ${s.lig.tipo === 'agenda' ? 'horário' : 'prontuário'}` : '', ligQuem: s.lig ? quemVe(s.lig.tipo) : '', tirarLig: () => this.setState({ lig: null }),
+        cuidado: !!saude && semClin.length > 0, cuidadoTxt: saude ? `“${saude[0].trim()}” parece dado de saúde, e ${this.junta(semClin)} ${semClin.length > 1 ? 'vão' : 'vai'} ler. Ligue ao prontuário em vez de escrever aqui.` : '',
+        ligar: (e) => this.abrirPop('lig', e.currentTarget, 316, 420, 'e'), ligAberto: pk === 'lig', regra: quemVe(s.ligTipo),
+        tipos: [['agenda', 'Horário'], ['prontuario', 'Prontuário']].filter(([k]) => k === 'agenda' || P[eu].clinico).map(([k, t]) => ({ t, ...seg(s.ligTipo === k), usar: () => this.setState({ ligTipo: k }) })), pacientes: this.PAC.map(([p, h]) => ({ t: p, d: h, usar: () => { this.setState({ lig: { p, tipo: s.ligTipo } }); this.fecharPop(true); this.foco('recado'); } }))
+      },
+      minhas: minhas.map(tv), semMinhas: !minhas.length, verTarefas: () => this.setState({ aba: 'tarefas' }), tituloSuas: minhas.length ? `${minhas.length} ${minhas.length > 1 ? 'coisas' : 'coisa'} com você` : 'Nada com você agora',
+      outras: [{ t: 'Você pediu', itens: pedi.map(tv), vazio: pedi.length ? '' : 'Ninguém está devendo nada a você.' }, { t: 'Feitas hoje', itens: feitas.map(tv), vazio: feitas.length ? '' : 'As que você terminar aparecem aqui.' }],
+      novaTarefa: () => this.abrirGav({ tipo: 'tarefa', txt: '', dono: eu, min: 720 }, 'ta-txt'),
+      pd: {
+        titulo: abertos.length ? `${abertos.length} ${abertos.length > 1 ? 'coisas ficam' : 'coisa fica'} para depois` : 'Dia resolvido', conta: `${nf} de ${d.itens.length} resolvidas`, nivel: `${Math.round(nf / d.itens.length * 100)}%`, preso, donoCss: preso ? 'color: #57534B; text-decoration: none; ' : '',
+        grupos: N.map((t, i) => ({ t, itens: d.itens.filter((x) => x.g === i).map((x) => ({ t: x.t, x: x.x, feita: !!x.feita, mostraCheck: !preso || !!x.feita, fala: `${x.feita ? 'Reabrir' : 'Resolvido'}: ${x.t}`, bd: x.feita ? '#1F7A4D' : '#8E897F', bg: x.feita ? '#1F7A4D' : '#FFFFFF', fg: x.feita ? '#57534B' : '#1B1712', dono: P[x.dono].curto, idDono: `dono-${x.id}`, falaDono: `${x.t} com ${P[x.dono].curto}. Mudar`, donoAberto: pk === `dono-${x.id}`, trocaDono: (e) => { if (!preso) this.abrirPop(`dono-${x.id}`, e.currentTarget, 280, 340, 'd'); }, marcar: () => { if (!preso) this.snap(x.feita ? 'Voltou para a lista.' : `${x.t}: resolvido.`, { dia: { ...d, itens: d.itens.map((y) => y.id === x.id ? { ...y, feita: !y.feita } : y) } }); } })) })),
+        montando: d.fase === 'montar', esperando: d.fase === 'espera', recebido: d.fase === 'ok', quem: Object.keys(P).filter((p) => p !== eu).map((p) => ({ t: P[p].curto, ...chip(d.para === p), usar: () => mudaDia({ para: p }) })), nota: d.nota, mudaNota: (e) => mudaDia({ nota: e.target.value }),
+        semQuem: !d.para, botao: d.para ? `Passar para ${pr}` : 'Escolha quem recebe', passar: () => { if (!d.para) return; this.snap(`Esperando ${pr} confirmar.`, { dia: { ...d, fase: 'espera', de: eu, pin: '', lidos: {} } }); },
+        chama: `${pr}, confira e receba`, ler: ler.map((l) => ({ t: l.t, on: !!d.lidos[l.k], bd: d.lidos[l.k] ? '#1F7A4D' : '#8E897F', bg: d.lidos[l.k] ? '#1F7A4D' : '#FFFFFF', usar: () => mudaDia({ lidos: { ...d.lidos, [l.k]: !d.lidos[l.k] } }) })), rotPin: `PIN de ${pr}`, pin: d.pin, mudaPin: (e) => mudaDia({ pin: e.target.value.replace(/\D/g, '').slice(0, 4) }), travado: leu < ler.length || d.pin.length < 4, falta: leu < ler.length ? `Falta ler ${ler.length - leu} de ${ler.length}.` : d.pin.length < 4 ? `Falta o PIN de ${pr}.` : 'Tudo lido.',
+        receber: () => { mudaDia({ fase: 'ok', pin: '', itens: d.itens.map((x) => x.feita ? x : { ...x, dono: x.dono === d.de ? d.para : x.dono }) }); this.avisar(`${pr} recebeu o dia.`); }, voltar: () => { mudaDia({ fase: 'montar' }); this.avisar('A passagem voltou para você.'); },
+        fim: `${pr} recebeu às 10:20`, fimTxt: `${abertos.length ? `${abertos.length} ${abertos.length > 1 ? 'coisas seguem' : 'coisa segue'} com a equipe.` : 'Nada ficou para trás.'} ${d.de ? P[d.de].curto : ''} pode ir tranquila. O registro guarda os dois nomes.`.replace('tranquila', d.de === 'davi' || d.de === 'nico' ? 'tranquilo' : 'tranquila'), temNota: !!d.nota.trim(), notaTxt: d.nota.trim(), outra: () => mudaDia({ fase: 'montar', nota: '', para: '', lidos: {} })
+      },
+      mu: { titulo: naoLidos.length ? `${naoLidos.length} ${naoLidos.length > 1 ? 'avisos esperam' : 'aviso espera'} você ler` : 'Você leu tudo', publica: eu === 'sofia' || eu === 'marina', soLe: eu !== 'sofia' && eu !== 'marina', novo: () => this.abrirGav({ tipo: 'aviso', txt: '', corpo: '' }, 'av-tit'), itens: s.mural.map((a) => { const n = Object.keys(a.lidos).length, f = Object.keys(P).filter((p) => !a.lidos[p]).map((p) => p === eu ? 'você' : P[p].curto); return { quem: `${P[a.de].curto}, ${a.h}`, t: a.t, x: a.x, nivel: `${Math.round(n / 6 * 100)}%`, conta: f.length ? `${n} de 6 leram. Falta${f.length > 1 ? 'm' : ''} ${this.junta(f)}.` : 'Todos leram', falta: !a.lidos[eu], lido: !!a.lidos[eu], quando: a.de === eu ? 'Você publicou' : a.lidos[eu] ? `Você leu ${/\d/.test(a.lidos[eu]) ? `às ${a.lidos[eu]}` : `na ${a.lidos[eu]}`}`.replace('na sábado', 'no sábado') : '', ler: () => this.snap('Leitura registrada, 10:20.', { mural: s.mural.map((x) => x.id === a.id ? { ...x, lidos: { ...x.lidos, [eu]: '10:20' } } : x) }) }; }) },
+      g, fecharGav: () => this.fecharGav(), teclaGav: (e) => { if (e.key === 'Escape') this.fecharGav(); },
+      aviso: this.avisoVals(), desfazer: () => this.desfazer()
+    };
+  }
+}
+</script>
+</body>
+</html>

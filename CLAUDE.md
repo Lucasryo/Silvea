@@ -1,0 +1,64 @@
+# Silvea: regras do projeto
+
+Sistema white label para clínicas brasileiras. A logo da clínica aparece na tela e nos documentos. Responda em português do Brasil, curto e direto.
+
+## Regra principal: inovar sempre
+Antes de desenhar tela ou recurso, pesquise o design mais recente no mundo e escolha uma solução atual, não a padrão. Pergunta de corte: isso existe igual em qualquer SaaS? Se sim, repense. O cliente pede MUITOS pop-outs e cartões animados, 3D onde ele explica algo, e IA com controle.
+
+## Decisões tomadas
+- Nome: Silvea (antes Seiva). Falta análise de marca por advogado e registrar o domínio.
+- Infusão é módulo opcional, desligado por padrão. O centro é agenda, atendimento, paciente e gestão.
+- Funcionalidades entram por módulos com feature flags: por clínica, por cargo, em teste e por porcentagem.
+- Mapa do corpo é 3D de verdade, com seletor de órgãos e de regiões. O mapa plano antigo do Atendimento deve sair.
+- Arcada dentária em 3D virá como módulo para clínicas odontológicas.
+- Referência de nível: salte.app. Não copiar o visual dela.
+
+## Design system
+- Ação é tinta, cor é da clínica. Tinta #1B1712 (texto e botão primário), texto 2 #57534B, texto 3 #6B665D.
+- Fundo #FFFFFF, névoa #F7F7F5, linha #ECEBE7, linha forte #D9D7D1.
+- Clínica de exemplo (Lumiar): #0F6478, suave #E7F1F3. Só em seleção, link e papel.
+- Marca Silvea: âmbar #F9B52B, em forma de gota cortada por um canal em S. Aparece no selo, na IA e no nascimento dos pop-outs.
+- Estados: feito #1F7A4D em #E8F3EC, atenção #A85800 em #FFF3DC, crítico #B4232A em #FDECEC. Nunca só cor.
+- Fonte Onest. Raio: campo e botão 12, cartão 18 a 20, etiqueta 999. Alvo de toque mínimo 44px, contraste mínimo 4,5:1.
+- Texto sem travessão, sem jargão, sem emoji.
+
+## Movimento
+- Curva única `cubic-bezier(.22,1,.36,1)`: sai rápido, assenta devagar, como líquido.
+- Espiar 180 a 220ms, modal 280ms, gaveta 320ms, saída 140ms.
+- Nascer da gota: pop-out grande começa como a gota âmbar no ponto do clique e se abre em cartão. Ver `c3Gota` em `Corpo3D.dc.html`.
+- Cartões entram em cascata, levantam no hover e abrem a partir de si mesmos. Um cartão vivo por tela. Conclusão tem comemoração.
+- Esc fecha, foco visível, `prefers-reduced-motion` desliga tudo sem esconder nada.
+- Ação que não dá para desfazer pede PIN e motivo.
+
+## IA
+- Dentro da tela, no ponto da decisão, nunca um chat ao lado.
+- Mostra o que vai fazer, por quê e a certeza; a pessoa aprova, ajusta ou recusa, e pode desfazer.
+- Clínico: sugere, nunca diagnostica. Quem decide e assina é a pessoa. Pagamento sempre com confirmação humana.
+
+## Formato das telas (`.dc.html`)
+- `{{ caminho }}` é só busca pontilhada, nunca expressão. Calcule em `renderVals()`.
+- `<sc-if value>`, `<sc-for list as>`, `<dc-import name="Menu">`. Lógica em `class Component extends DCLogic`, JS clássico.
+- Componentes compartilhados: `Menu`, `Pessoa` (cartão ao passar o mouse no nome), `Bolsa`.
+- `Corpo3D.dc.html` é gerado: edite `ferramentas/*.py` e rode `python ferramentas/corpo3d.py` na raiz. Aceita `modo="peca"` para entrar em outra tela.
+- `prototipo/support.js` é só o visualizador local, simplificado. A prancha no claude.ai usa outro motor.
+- Tela de sistema: 1440x960 no estado inicial, sem rolagem lateral em 500px.
+
+## Dados fictícios
+Dia: segunda, 21/12/2026, 10:20. Equipe: Dra. Marina Falcão, Dr. Davi Arantes, Enf. Paula Reis, Bia Moura (recepção), Nico Tavares (financeiro), Sofia Lins (gerência). Nair Coelho, 58 anos, alergia a penicilina, em consulta. Nunca use dado de paciente real. Este repositório é público.
+
+## Ver e testar
+- `python -m http.server 8080` na raiz.
+- `node ferramentas/ver.js Corpo3D saida.png "Coração"` clica nos botões pelo texto e captura (precisa de Playwright e do servidor no ar).
+
+## Estado
+- Prontas, com mais pop-outs: Menu, Pessoa, Corpo3D, Dono, Orcamentos, Receita.
+- Em `em-andamento/`, sem revisão: Agenda, Atendimento, Configuracoes, Interno, Modulos, Regras. Compare com a de `prototipo/`, teste e só então substitua.
+- Ainda sem a nova rodada: Painel, Prontuario, Plataforma, Repasses, Estoque, Documentos, PreConsulta, Paciente, Permissoes, Acessos, Auditoria, WhiteLabel, Login.
+
+## Próximos passos
+1. Colocar o Corpo3D no Atendimento, no lugar do mapa plano, e pôr um link para ele.
+2. Suavizar a borda do 3D quando aproxima (o corpo corta reto nos lados).
+3. Arcada dentária 3D: 32 dentes, faces, raiz, estados, plano que vira orçamento, ditado por voz.
+4. Terminar a rodada de pop-outs nas telas que faltam.
+5. Acertar números de exemplo entre Dono e Orcamentos.
+6. Código de produção: login, agenda, atendimento e receita, com feature flags na base.

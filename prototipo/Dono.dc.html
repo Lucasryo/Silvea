@@ -1,0 +1,603 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Visão da direção</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#0F6478}a:hover{color:#1B1712}
+:focus-visible{outline:2px solid #0F6478;outline-offset:2px}
+.topo,.veu{display:none}
+.num:hover{border-bottom-color:#0F6478!important}
+@media (max-width:900px){
+.z{z-index:auto!important}
+.menu{display:none!important}.topo{display:flex!important}
+.pg{padding:8px 20px 40px!important;gap:32px!important}
+.pg h1{font-size:34px!important}
+.folha{position:fixed!important;left:8px!important;right:8px!important;top:auto!important;bottom:8px!important;width:auto!important;max-height:calc(100vh - 80px);overflow-y:auto;border-radius:20px!important;z-index:25!important}
+.veu{display:block!important}
+.gav{margin:8px!important}
+.dois{gap:36px!important}
+.linhaD{min-height:0!important;padding:14px 0!important}
+.linhaD .rot{flex:1 1 60%!important}.linhaD .val{order:2;flex:0 0 auto!important}.linhaD .canal{order:3;flex:1 1 100%!important}
+.dec{padding:16px 0!important;gap:12px!important}.dec>div:first-child{flex:1 1 100%!important}
+.sel{flex:1 1 auto!important}.sel button{padding:0 8px 0 12px!important}.sel>button{flex:1!important;justify-content:space-between!important;gap:4px!important}
+.lado{margin:0 0 0 -14px!important}
+}
+@keyframes pop{from{opacity:0;transform:translateY(6px) scale(.97)}}
+@keyframes caixa{from{opacity:0;transform:translateY(14px) scale(.98)}}
+@keyframes fundo{from{opacity:0}}
+@keyframes gaveta{from{opacity:0;transform:translateX(32px)}}
+@keyframes menuv{from{opacity:0;transform:translateX(-32px)}}
+@keyframes gota{from{opacity:0;transform:translate(-50%,-18px)}}
+@keyframes enche{from{transform:scaleX(.7)}}
+@keyframes risco{from{stroke-dashoffset:24}}
+@media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
+.kc{transition:transform 260ms cubic-bezier(.22,1,.36,1),box-shadow 260ms cubic-bezier(.22,1,.36,1),border-color 260ms}
+.kc:hover{transform:translateY(-3px);box-shadow:0 18px 40px -18px rgba(27,23,18,.22)}
+.kc:active{transform:scale(.985)}
+.kf:hover{background-color:#F7F7F5!important}
+.gd>*{animation:gotaDentro 520ms cubic-bezier(.22,1,.36,1) backwards}
+@keyframes gotaAbre{0%{opacity:0;transform:scale(.05) rotate(-45deg);border-radius:50% 50% 50% 6%;background-color:#F9B52B}30%{opacity:1;transform:scale(.16) rotate(-45deg);border-radius:50% 50% 50% 6%;background-color:#F9B52B}62%{background-color:#FFF6E3}}
+@keyframes gotaDentro{0%,45%{opacity:0;transform:translateY(8px)}}
+@keyframes sobeA{from{opacity:0;transform:translateY(14px)}}
+@keyframes sobeB{from{opacity:0;transform:translateY(14px)}}
+@keyframes volta{to{opacity:0;transform:scale(.3);border-radius:50% 50% 50% 6%}}
+@keyframes espia{from{opacity:0;transform:translateY(6px) scale(.95)}}
+@keyframes some{to{opacity:0;transform:translateY(6px) scale(.98)}}
+@keyframes somevu{to{opacity:0}}
+@keyframes surge{from{opacity:0}}
+@keyframes canal{from{transform:scaleX(0)}}
+@keyframes nivel{from{transform:translateY(101%)}}
+@keyframes cresce{from{transform:scaleY(0)}}
+@keyframes encheBt{from{transform:translateX(-101%)}}
+@keyframes pulso{50%{transform:scale(1.9);opacity:0}}
+@keyframes traca{from{stroke-dashoffset:24}}
+@keyframes corre{from{stroke-dashoffset:60}}
+@keyframes resp1{0%{opacity:0;transform:translate(0,0) scale(.3)}30%{opacity:1}100%{opacity:0;transform:translate(-58px,-46px) scale(1)}}
+@keyframes resp2{0%{opacity:0;transform:translate(0,0) scale(.3)}30%{opacity:1}100%{opacity:0;transform:translate(-20px,-70px) scale(1)}}
+@keyframes resp3{0%{opacity:0;transform:translate(0,0) scale(.3)}30%{opacity:1}100%{opacity:0;transform:translate(26px,-66px) scale(1)}}
+@keyframes resp4{0%{opacity:0;transform:translate(0,0) scale(.3)}30%{opacity:1}100%{opacity:0;transform:translate(62px,-34px) scale(1)}}
+@keyframes resp5{0%{opacity:0;transform:translate(0,0) scale(.3)}30%{opacity:1}100%{opacity:0;transform:translate(66px,14px) scale(1)}}
+@keyframes resp6{0%{opacity:0;transform:translate(0,0) scale(.3)}30%{opacity:1}100%{opacity:0;transform:translate(-68px,8px) scale(1)}}
+@keyframes resp7{0%{opacity:0;transform:translate(0,0) scale(.3)}30%{opacity:1}100%{opacity:0;transform:translate(4px,-86px) scale(1)}}
+@media (max-width:560px){.kpal{left:8px!important;right:8px!important;top:auto!important;bottom:8px!important;width:auto!important;max-height:calc(100vh - 56px)!important;transform-origin:bottom center!important}.kviv{right:12px!important;left:12px!important;bottom:12px!important;width:auto!important}}
+.pilha{perspective:1100px}
+.pc{transition:transform 420ms cubic-bezier(.22,1,.36,1),opacity 300ms,box-shadow 300ms}
+.p0{transform:none;z-index:4;box-shadow:0 18px 40px -22px rgba(27,23,18,.26)}
+.p1{transform:translate3d(0,12px,-60px);z-index:3}.p2{transform:translate3d(0,24px,-120px);z-index:2}
+.pilha:hover .p1{transform:translate3d(8px,16px,-50px) rotate(1.4deg)}.pilha:hover .p2{transform:translate3d(-8px,30px,-100px) rotate(-1.6deg)}
+.pfoi{transform:translate3d(90%,-30px,60px) rotate(12deg);opacity:0;visibility:hidden;z-index:5;transition:transform 480ms cubic-bezier(.4,0,.7,.2),opacity 420ms 60ms,visibility 0s 480ms}
+.alav{-webkit-appearance:none;appearance:none;width:100%;height:44px;margin:0;background:transparent;cursor:pointer}
+.alav::-webkit-slider-runnable-track{height:12px;border-radius:12px;background:#ECEBE7}
+.alav::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;margin-top:-8px;border-radius:50% 50% 50% 6px;transform:rotate(135deg);background:#F9B52B;border:3px solid #FFFFFF;box-shadow:0 2px 8px rgba(27,23,18,.3)}
+.alav::-moz-range-track{height:12px;border-radius:12px;background:#ECEBE7}
+.alav::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:#F9B52B;border:3px solid #FFFFFF;box-shadow:0 2px 8px rgba(27,23,18,.3)}
+.dedo{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize}
+.graf:focus-within{outline:2px solid #0F6478;outline-offset:6px;border-radius:8px}
+.perg:focus-within{border-color:#0F6478!important;box-shadow:0 0 0 4px #E7F1F3}
+.perg input:focus{outline:none}
+.g4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+@keyframes passa{from{transform:scaleX(0)}}
+@media (max-width:1180px){.g4{grid-template-columns:repeat(2,minmax(0,1fr))}.cima{grid-template-columns:minmax(0,1fr)!important}}
+@media (max-width:560px){.sug{flex:1 1 100%}.num2{font-size:23px!important}.kcp{padding:14px!important}.cab{flex-direction:column;gap:0!important}.pilha{min-height:326px!important}.pc{height:300px!important}.g2{gap:12px}.g4{gap:12px}}
+</style>
+</helmet>
+<div onKeyDown="{{ tecla }}" style="display: flex; flex-wrap: wrap; align-content: flex-start; min-height: 960px; background: #FFFFFF; font-family: Onest, system-ui, sans-serif; font-size: 15px; line-height: 1.45; color: #1B1712; font-variant-numeric: tabular-nums">
+<div class="menu" style="flex: 0 0 232px; min-height: 960px; border-right: 1px solid #ECEBE7; box-sizing: border-box"><dc-import name="Menu" ativo="dono" hint-size="232px,960px"></dc-import></div>
+<div class="topo" style="flex: 1 1 100%; box-sizing: border-box; align-items: center; justify-content: space-between; padding: 12px 12px 4px 20px">
+<div style="display: flex; align-items: center; gap: 10px"><svg width="34" height="34" viewBox="0 0 40 40" aria-hidden="true" style="flex: none"><circle cx="20" cy="20" r="20" fill="#0F6478"></circle><path d="M9 24a11 11 0 0 1 22 0z" fill="#FFFFFF"></path><path d="M12 28.5h16M16 32.5h8" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"></path></svg><span style="font-size: 17px; font-weight: 600; letter-spacing: -0.02em">Lumiar</span></div>
+<button type="button" aria-label="Abrir o menu" onClick="{{ abreMenu }}" style="width: 48px; height: 48px; padding: 0; border: 0; border-radius: 12px; background: transparent; color: #1B1712; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M4 7h16M4 12h16M4 17h16"></path></svg></button>
+</div>
+<main class="pg" style="flex: 999 1 560px; min-width: 0; max-width: 1360px; box-sizing: border-box; padding: 28px 40px 28px; display: flex; flex-direction: column; gap: 16px">
+
+<header style="display: flex; flex-direction: column; gap: 14px">
+<div class="z" style="position: relative; z-index: {{ zTopo }}; display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+<sc-for list="{{ escolhas }}" as="e" hint-placeholder-count="2">
+<div class="sel" style="position: relative; display: flex">
+<button type="button" onClick="{{ e.abrir }}" aria-haspopup="dialog" aria-expanded="{{ e.aria }}" aria-label="{{ e.rotulo }}" style="min-height: 44px; padding: 0 16px; border: 1px solid #D9D7D1; border-radius: 12px; background: #FFFFFF; color: #1B1712; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; padding: 0 12px 0 16px; border-color: {{ e.bd }}; white-space: nowrap">{{ e.nome }}<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M7 10l5 5 5-5"></path></svg></button>
+<sc-if value="{{ e.aberto }}" hint-placeholder-val="{{ false }}">
+<div class="folha" role="dialog" aria-label="{{ e.rotulo }}" style="box-sizing: border-box; border: 1px solid #ECEBE7; border-radius: 16px; background: #FFFFFF; box-shadow: 0 16px 40px -12px rgba(27,23,18,.22); animation: pop 220ms cubic-bezier(.22,1,.36,1); opacity: {{ saiOp }}; transform: {{ saiTr }}; transition: opacity 140ms, transform 140ms; position: absolute; z-index: 9; left: 0; top: calc(100% + 8px); width: 340px; transform-origin: top left; padding: 8px; display: flex; flex-direction: column; gap: 2px">
+<sc-for list="{{ e.opcoes }}" as="o" hint-placeholder-count="3"><button type="button" onClick="{{ o.usar }}" aria-pressed="{{ o.on }}" style="display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; padding: 8px 12px; border: 0; border-radius: 10px; background: {{ o.bg }}; color: {{ o.fg }}; font: inherit; text-align: left; cursor: pointer"><span><span style="display: block; font-weight: 600">{{ o.nome }}</span><span style="display: block; font-size: 13px; color: #57534B">{{ o.apoio }}</span></span><sc-if value="{{ o.sim }}" hint-placeholder-val="{{ false }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></sc-if></button></sc-for>
+</div>
+</sc-if>
+</div>
+</sc-for>
+<div class="lado" style="display: flex; align-items: center; gap: 8px; margin-left: auto">
+<button type="button" onClick="{{ esconde }}" aria-pressed="{{ ocultoAria }}" style="min-height: 44px; padding: 0 16px; border: 1px solid #D9D7D1; border-radius: 12px; background: #FFFFFF; color: #1B1712; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; padding: 0 14px; border-color: transparent; color: #57534B"><sc-if value="{{ aberto }}" hint-placeholder-val="{{ true }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M2.5 12S6 5.5 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"></path></svg></sc-if><sc-if value="{{ oculto }}" hint-placeholder-val="{{ false }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M4 4l16 16M9.500 5.900A9.600 9.600 0 0 1 12 5.500c6 0 9.500 6.500 9.500 6.500a17 17 0 0 1-3 3.700M6 7.600A16.500 16.500 0 0 0 2.500 12S6 18.500 12 18.500c1.500 0 2.800-.4 4-1"></path></svg></sc-if>{{ olhoTxt }}</button>
+<button type="button" onClick="{{ abreNoite }}" aria-haspopup="dialog" style="min-height: 44px; padding: 0 16px; border: 1px solid #D9D7D1; border-radius: 12px; background: #FFFFFF; color: #1B1712; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; padding: 0 14px; border-color: transparent; color: #57534B; white-space: nowrap"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M20 14.500A8 8 0 1 1 9.500 4a6.500 6.500 0 0 0 10.500 10.500z"></path></svg>{{ noiteTxt }}</button>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h1 aria-live="polite" style="margin: 0; font-size: 42px; line-height: 1.08; font-weight: 600; letter-spacing: -0.042em; text-wrap: balance">{{ frase }}</h1>
+<p style="margin: 0; max-width: 940px; font-size: 16px; line-height: 1.5; color: #57534B; text-wrap: pretty">{{ explica }} <button class="num" type="button" onClick="{{ abreComp }}" aria-haspopup="dialog" style="padding: 12px 0; margin: -12px 0 -12px 4px; border: 0; background: transparent; color: #0F6478; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer">Como comparamos</button></p>
+</div>
+<form onSubmit="{{ pergunta }}" style="margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+<div class="perg" style="flex: 1 1 380px; min-width: 0; display: flex; align-items: center; gap: 10px; height: 52px; box-sizing: border-box; padding: 0 4px 0 14px; border: 1px solid #D9D7D1; border-radius: 16px; background: #FFFFFF; transition: box-shadow 200ms, border-color 200ms"><svg width="24" height="24" viewBox="3 6.4 40 40" aria-hidden="true" style="flex: none; display: block"><g transform="rotate(42 24 26)"><path fill="#F9B52B" d="M24 2C24 2 41 17.5 41 29.5A17 17 0 0 1 7 29.5C7 17.5 24 2 24 2Z"></path><path fill="#EE9A07" d="M24 2C24 11 14.5 14 16 22.5S31 29 31.5 37C31.7 41 29 44 26.5 46.3A17 17 0 0 0 41 29.5C41 17.5 24 2 24 2Z"></path><path d="M24 0C24 11 14.5 14 16 22.5S31 29 31.5 37C31.8 41.5 28 45 25 48" fill="none" stroke="#FFFFFF" stroke-width="3.4"></path></g></svg><label for="perg" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)">Pergunte sobre a clínica</label><input id="perg" type="text" autocomplete="off" placeholder="Pergunte sobre a clínica" value="{{ perg }}" onChange="{{ mudaPerg }}" style="flex: 1; min-width: 0; height: 48px; border: 0; background: transparent; color: #1B1712; font: inherit; font-size: 16px"><button type="submit" aria-label="Perguntar" onClick="{{ pergunta }}" style="flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 12px; background: {{ pergBg }}; color: {{ pergFg }}; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: background-color 200ms"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M9 5l7 7-7 7"></path></svg></button></div>
+<sc-for list="{{ sugestoes }}" as="q" hint-placeholder-count="3"><button type="button" class="kf sug" onClick="{{ q.usar }}" style="min-height: 44px; padding: 0 16px; border: 1px solid #ECEBE7; border-radius: 999px; background: #FFFFFF; color: #1B1712; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; white-space: nowrap">{{ q.t }}</button></sc-for>
+</form>
+</header>
+
+<div class="cima" style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px">
+<section aria-labelledby="t-dec" class="pilha" style="position: relative; min-height: 238px">
+<sc-if value="{{ tudoFeito }}" hint-placeholder-val="{{ false }}"><div style="box-sizing: border-box; border: 1px solid #ECEBE7; border-radius: 18px; background: #FFFFFF; color: #1B1712; height: 238px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 20px; text-align: center; background: #FBFAF7; animation: surge 400ms 260ms backwards"><span aria-hidden="true" style="position: relative; flex: none; display: block; width: 84px; height: 84px"><span style="position: absolute; left: 50%; top: 42%; width: 12px; height: 12px; margin: -6px; border-radius: 50% 50% 50% 0; background: #F9B52B; opacity: 0; animation: resp1 700ms 560ms cubic-bezier(.22,1,.36,1)"></span><span style="position: absolute; left: 50%; top: 42%; width: 9px; height: 9px; margin: -4px; border-radius: 50% 50% 50% 0; background: #1F7A4D; opacity: 0; animation: resp2 700ms 578ms cubic-bezier(.22,1,.36,1)"></span><span style="position: absolute; left: 50%; top: 42%; width: 14px; height: 14px; margin: -7px; border-radius: 50% 50% 50% 0; background: #0F6478; opacity: 0; animation: resp3 700ms 596ms cubic-bezier(.22,1,.36,1)"></span><span style="position: absolute; left: 50%; top: 42%; width: 10px; height: 10px; margin: -5px; border-radius: 50% 50% 50% 0; background: #F9B52B; opacity: 0; animation: resp4 700ms 614ms cubic-bezier(.22,1,.36,1)"></span><span style="position: absolute; left: 50%; top: 42%; width: 8px; height: 8px; margin: -4px; border-radius: 50% 50% 50% 0; background: #0F6478; opacity: 0; animation: resp5 700ms 632ms cubic-bezier(.22,1,.36,1)"></span><span style="position: absolute; left: 50%; top: 42%; width: 11px; height: 11px; margin: -5px; border-radius: 50% 50% 50% 0; background: #1F7A4D; opacity: 0; animation: resp6 700ms 650ms cubic-bezier(.22,1,.36,1)"></span><span style="position: absolute; left: 50%; top: 42%; width: 9px; height: 9px; margin: -4px; border-radius: 50% 50% 50% 0; background: #F9B52B; opacity: 0; animation: resp7 700ms 668ms cubic-bezier(.22,1,.36,1)"></span><span style="position: absolute; inset: 0; border-radius: 50%; overflow: hidden; background: #E8F3EC"><span style="position: absolute; inset: 0; background: #1F7A4D; animation: nivel 800ms 120ms cubic-bezier(.22,1,.36,1) backwards"></span></span><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="position: absolute; left: 20px; top: 20px"><path d="M5 12.5l4.5 4.5L19 7.5" stroke-dasharray="24" style="animation: traca 420ms 520ms cubic-bezier(.22,1,.36,1) backwards"></path></svg></span><div><h2 id="t-dec" role="status" style="margin: 0; font-size: 22px; line-height: 1.2; font-weight: 600; letter-spacing: -0.03em; text-wrap: balance">Pronto, está tudo encaminhado</h2><p style="margin: 4px 0 0; color: #57534B; text-wrap: balance">{{ quemFicou }}</p></div></div></sc-if>
+<sc-if value="{{ semDec }}" hint-placeholder-val="{{ false }}"><div style="box-sizing: border-box; border: 1px solid #ECEBE7; border-radius: 18px; background: #FFFFFF; color: #1B1712; height: 238px; display: flex; align-items: center; justify-content: center; padding: 20px; background: #FBFAF7"><h2 id="t-dec" style="margin: 0; font-size: 22px; line-height: 1.2; font-weight: 600; letter-spacing: -0.03em; text-wrap: balance">Nesta unidade, nada pede você</h2></div></sc-if>
+<sc-for list="{{ pilha }}" as="d" hint-placeholder-count="3">
+<article class="pc {{ d.cls }}" aria-hidden="{{ d.escondido }}" style="box-sizing: border-box; border: 1px solid #ECEBE7; border-radius: 18px; background: #FFFFFF; color: #1B1712; position: absolute; left: 0; right: 0; top: 0; height: 212px; padding: 18px 20px; display: flex; flex-direction: column">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; color: #6B665D"><span id="{{ d.idT }}">{{ d.conta }}</span><span aria-hidden="true" style="display: flex; gap: 4px"><sc-for list="{{ d.pontos }}" as="o" hint-placeholder-count="3"><span style="width: 22px; height: 6px; border-radius: 6px; background: {{ o.c }}; transition: background-color 300ms"></span></sc-for></span></div>
+<h3 style="margin: 0; font-size: 22px; line-height: 1.2; font-weight: 600; letter-spacing: -0.03em; text-wrap: balance; margin-top: 6px">{{ d.titulo }}</h3>
+<p style="margin: 2px 0 0; color: #57534B; text-wrap: pretty">{{ d.texto }}</p>
+<div style="display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 14px; color: #57534B; min-width: 0"><svg width="18" height="18" viewBox="3 6.4 40 40" aria-hidden="true" style="flex: none; display: block"><g transform="rotate(42 24 26)"><path fill="#F9B52B" d="M24 2C24 2 41 17.5 41 29.5A17 17 0 0 1 7 29.5C7 17.5 24 2 24 2Z"></path><path fill="#EE9A07" d="M24 2C24 11 14.5 14 16 22.5S31 29 31.5 37C31.7 41 29 44 26.5 46.3A17 17 0 0 0 41 29.5C41 17.5 24 2 24 2Z"></path><path d="M24 0C24 11 14.5 14 16 22.5S31 29 31.5 37C31.8 41.5 28 45 25 48" fill="none" stroke="#FFFFFF" stroke-width="3.4"></path></g></svg><span style="min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">Recado pronto: {{ d.previa }}</span></div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: auto"><button type="button" tabindex="{{ d.tab }}" onClick="{{ d.passar }}" style="min-height: 48px; padding: 0 18px; border: 0; border-radius: 12px; background: #1B1712; color: #FFFFFF; font: inherit; font-weight: 600; cursor: pointer; min-height: 44px; position: relative; overflow: hidden; display: inline-flex; align-items: center; gap: 8px"><sc-if value="{{ d.bt.enche }}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="position: absolute; inset: 0; background: rgba(249,181,43,.55); animation: encheBt 700ms linear"></span></sc-if><sc-if value="{{ d.bt.ok }}" hint-placeholder-val="{{ false }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="position: relative; flex: none"><path d="M5 12.5l4.5 4.5L19 7.5" stroke-dasharray="24" style="animation: traca 360ms cubic-bezier(.22,1,.36,1)"></path></svg></sc-if><span style="position: relative">{{ d.botao }}</span></button><button type="button" class="kf" tabindex="{{ d.tab }}" onClick="{{ d.abrir }}" aria-haspopup="dialog" aria-label="{{ d.verAria }}" style="min-height: 44px; padding: 0 16px; border: 1px solid #D9D7D1; border-radius: 12px; background: #FFFFFF; color: #1B1712; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Ver o caso</button><button type="button" class="kf" tabindex="{{ d.tab }}" onClick="{{ d.depois }}" style="min-height: 44px; padding: 0 16px; border: 1px solid #D9D7D1; border-radius: 12px; background: #FFFFFF; color: #1B1712; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; border-color: transparent; color: #57534B; margin-left: auto">Depois</button></div>
+</article>
+</sc-for>
+</section>
+<section aria-label="Dinheiro" class="g2">
+<sc-for list="{{ dinheiro }}" as="m" hint-placeholder-count="4">
+<button type="button" class="kc kcp" onClick="{{ m.abrir }}" onMouseEnter="{{ m.e.entra }}" onMouseLeave="{{ m.e.sai }}" onFocus="{{ m.e.foca }}" onBlur="{{ m.e.borra }}" aria-haspopup="dialog" aria-label="{{ m.numAria }}" style="box-sizing: border-box; border: 1px solid #ECEBE7; border-radius: 18px; background: #FFFFFF; color: #1B1712; min-width: 0; padding: 16px 18px; font: inherit; text-align: left; cursor: pointer; animation: {{ m.sobe }}; min-height: 111px; display: flex; flex-direction: column"><span class="cab" style="display: flex; align-items: baseline; justify-content: space-between; gap: 8px"><span style="font-weight: 600">{{ m.nome }}</span><span style="font-size: 13px; color: #6B665D; white-space: nowrap">{{ m.apoio }}</span></span><span class="num2" style="margin-top: 4px; font-size: 28px; line-height: 1.2; font-weight: 600; letter-spacing: -0.04em; white-space: nowrap">{{ m.valor }}</span>
+<span aria-hidden="true" style="position: relative; display: block; height: 10px; margin-top: auto; border-radius: 10px; background: #F1F0EC"><span style="position: absolute; inset: 0; border-radius: 10px; overflow: hidden"><span style="position: absolute; top: 0; bottom: 0; left: {{ m.x }}; width: {{ m.w }}; border-radius: 10px; background: {{ m.cor }}; transform-origin: left; animation: canal 800ms 200ms cubic-bezier(.22,1,.36,1) backwards; transition: left 600ms cubic-bezier(.22,1,.36,1), width 600ms cubic-bezier(.22,1,.36,1)"></span></span><sc-if value="{{ m.temTraco }}" hint-placeholder-val="{{ true }}"><span style="position: absolute; top: -4px; bottom: -4px; left: {{ m.traco }}; width: 2px; background: #1B1712; box-shadow: 0 0 0 2px #FFFFFF; transition: left 600ms cubic-bezier(.22,1,.36,1)"></span></sc-if></span></button>
+</sc-for>
+</section>
+</div>
+<section aria-label="Agenda" class="g4">
+<sc-for list="{{ agenda }}" as="m" hint-placeholder-count="4">
+<button type="button" class="kc kcp" onClick="{{ m.abrir }}" onMouseEnter="{{ m.e.entra }}" onMouseLeave="{{ m.e.sai }}" onFocus="{{ m.e.foca }}" onBlur="{{ m.e.borra }}" aria-haspopup="dialog" aria-label="{{ m.numAria }}" style="box-sizing: border-box; border: 1px solid #ECEBE7; border-radius: 18px; background: #FFFFFF; color: #1B1712; min-width: 0; padding: 16px 18px; font: inherit; text-align: left; cursor: pointer; animation: {{ m.sobe }}; min-height: 108px; display: flex; align-items: stretch; justify-content: space-between; gap: 12px"><span style="display: flex; flex-direction: column; min-width: 0"><span style="font-weight: 600">{{ m.nome }}</span><span class="num2" style="margin-top: auto; font-size: 28px; line-height: 1.2; font-weight: 600; letter-spacing: -0.04em">{{ m.valor }}</span><span style="font-size: 13px; color: {{ m.corApoio }}">{{ m.apoio }}</span></span>
+<sc-if value="{{ m.canal }}" hint-placeholder-val="{{ true }}"><span aria-hidden="true" style="position: relative; flex: none; width: 40px; height: 74px"><span style="position: absolute; inset: 0; border-radius: 14px; overflow: hidden; background: #F1F0EC"><span style="position: absolute; left: 0; right: 0; bottom: 0; height: {{ m.w }}; border-radius: 10px 10px 0 0; background: {{ m.cor }}; animation: nivel 900ms 260ms cubic-bezier(.22,1,.36,1) backwards; transition: height 600ms cubic-bezier(.22,1,.36,1)"></span></span><span style="position: absolute; left: -4px; right: -4px; bottom: {{ m.traco }}; height: 2px; background: #1B1712; box-shadow: 0 0 0 2px #FFFFFF; transition: bottom 600ms cubic-bezier(.22,1,.36,1)"></span></span></sc-if></button>
+</sc-for>
+</section>
+<section aria-label="Parado agora e fim do mês" class="g4">
+<sc-for list="{{ parado }}" as="m" hint-placeholder-count="4">
+<button type="button" class="kc kcp" onClick="{{ m.abrir }}" onMouseEnter="{{ m.e.entra }}" onMouseLeave="{{ m.e.sai }}" onFocus="{{ m.e.foca }}" onBlur="{{ m.e.borra }}" aria-haspopup="dialog" aria-label="{{ m.numAria }}" style="box-sizing: border-box; border: 1px solid #ECEBE7; border-radius: 18px; background: #FFFFFF; color: #1B1712; min-width: 0; padding: 16px 18px; font: inherit; text-align: left; cursor: pointer; animation: {{ m.sobe }}; min-height: 104px; display: flex; flex-direction: column; background: {{ m.bg }}; border-color: {{ m.bd }}"><span style="font-weight: 600">{{ m.nome }}</span><span class="num2" style="margin-top: 2px; font-size: 28px; line-height: 1.2; font-weight: 600; letter-spacing: -0.04em; white-space: nowrap">{{ m.valor }}</span><span style="margin-top: auto; font-size: 13px; color: {{ m.fg }}; text-wrap: pretty">{{ m.apoio }}</span></button>
+</sc-for>
+</section>
+<p style="margin: -4px 0 0; font-size: 13px; color: #6B665D">O traço escuro é {{ legenda }}. Valores de exemplo.</p>
+</main>
+
+<sc-if value="{{ algumPop }}" hint-placeholder-val="{{ false }}"><button type="button" aria-label="Fechar" tabindex="-1" onClick="{{ fechar }}" style="position: fixed; inset: 0; z-index: 4; width: 100%; border: 0; background: transparent; cursor: default"></button><div class="veu" aria-hidden="true" style="position: fixed; inset: 0; z-index: 4; background: rgba(27,23,18,.36); pointer-events: none; opacity: {{ saiOp }}; transition: opacity 140ms; animation: fundo 180ms"></div></sc-if>
+
+<sc-if value="{{ menuAberto }}" hint-placeholder-val="{{ false }}">
+<div style="position: fixed; inset: 0; z-index: 20; display: flex; opacity: {{ saiOp }}; transition: opacity 140ms">
+<button type="button" aria-label="Fechar o menu" onClick="{{ fechar }}" style="position: absolute; inset: 0; width: 100%; border: 0; background: rgba(27,23,18,.36); animation: fundo 180ms; cursor: default"></button>
+<div style="position: relative; width: 264px; margin: 8px; border-radius: 20px; overflow-y: auto; background: #FFFFFF; animation: menuv 320ms cubic-bezier(.22,1,.36,1)"><dc-import name="Menu" ativo="dono" hint-size="264px,760px"></dc-import></div>
+</div>
+</sc-if>
+
+<sc-if value="{{ kTemPal }}" hint-placeholder-val="{{ false }}">
+<div style="position: fixed; inset: 0; z-index: 24"><button type="button" aria-label="Fechar" tabindex="-1" onClick="{{ kFecha }}" style="position: absolute; inset: 0; width: 100%; border: 0; padding: 0; background: rgba(27,23,18,.36); animation: {{ kPal.v }}; cursor: default"></button>
+<div class="kpal gd" role="dialog" aria-modal="true" aria-labelledby="t-pal" onKeyDown="{{ kTeclaPal }}" style="position: absolute; left: {{ kPal.x }}; top: {{ kPal.y }}; width: {{ kPal.w }}; max-height: {{ kPal.mh }}; box-sizing: border-box; overflow-y: auto; padding: 24px; border-radius: 22px; background: #FFFFFF; color: #1B1712; box-shadow: 0 32px 72px -20px rgba(27,23,18,.4); transform-origin: {{ kPal.o }}; animation: {{ kPal.a }}; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 12px"><div style="min-width: 0"><sc-if value="{{ ia }}" hint-placeholder-val="{{ false }}"><p style="margin: 0 0 6px; display: flex; align-items: center; gap: 6px; font-size: 13px; color: #57534B"><svg width="18" height="18" viewBox="3 6.4 40 40" aria-hidden="true" style="flex: none; display: block"><g transform="rotate(42 24 26)"><path fill="#F9B52B" d="M24 2C24 2 41 17.5 41 29.5A17 17 0 0 1 7 29.5C7 17.5 24 2 24 2Z"></path><path fill="#EE9A07" d="M24 2C24 11 14.5 14 16 22.5S31 29 31.5 37C31.7 41 29 44 26.5 46.3A17 17 0 0 0 41 29.5C41 17.5 24 2 24 2Z"></path><path d="M24 0C24 11 14.5 14 16 22.5S31 29 31.5 37C31.8 41.5 28 45 25 48" fill="none" stroke="#FFFFFF" stroke-width="3.4"></path></g></svg>Montado pela Silvea agora</p></sc-if><h2 id="t-pal" style="margin: 0; font-size: 22px; line-height: 1.2; font-weight: 600; letter-spacing: -0.03em; text-wrap: balance">{{ p.titulo }}</h2><p style="margin: 4px 0 0; color: #57534B; text-wrap: pretty">{{ p.sub }}</p></div><button id="k-x" type="button" class="kf" aria-label="Fechar" onClick="{{ kFecha }}" style="flex: none; width: 44px; height: 44px; margin: -6px -10px 0 0; border: 0; border-radius: 12px; background: transparent; color: #57534B; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+
+<sc-if value="{{ temDia }}" hint-placeholder-val="{{ false }}"><div>
+<div style="display: flex; align-items: baseline; justify-content: space-between; gap: 12px"><p aria-live="polite" style="margin: 0; font-size: 15px; color: #57534B">{{ g1.dia }}</p><p style="margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -0.035em">{{ g1.valor }}</p></div>
+<div class="graf" style="position: relative; height: 150px; margin-top: 8px" onMouseMove="{{ g1.mexe }}"><div aria-hidden="true" style="position: absolute; inset: 0; display: flex; align-items: flex-end; gap: 4px"><sc-for list="{{ g1.barras }}" as="b" hint-placeholder-count="17"><span style="flex: 1; height: {{ b.h }}; border-radius: 6px 6px 6px 2px; background: {{ b.c }}; transform-origin: bottom; animation: cresce 620ms {{ b.d }} cubic-bezier(.22,1,.36,1) backwards; transition: background-color 160ms"></span></sc-for></div><span aria-hidden="true" style="position: absolute; left: 0; right: 0; bottom: {{ g1.media }}; border-top: 1.5px dashed #1B1712"></span><span aria-hidden="true" style="position: absolute; top: -6px; bottom: 0; left: {{ g1.x }}; width: 2px; margin-left: -1px; background: #F2A20C; transition: left 160ms cubic-bezier(.22,1,.36,1)"><span style="position: absolute; left: -5px; top: -4px; width: 12px; height: 12px; border-radius: 50% 50% 50% 2px; transform: rotate(-45deg); background: #F2A20C"></span></span><input class="dedo" type="range" min="0" max="{{ g1.max }}" step="1" value="{{ g1.i }}" onChange="{{ g1.muda }}" aria-label="Escolher o dia" aria-valuetext="{{ g1.fala }}"></div>
+<p style="margin: 8px 0 0; font-size: 13px; color: #6B665D">{{ g1.leg }}</p></div></sc-if>
+
+<sc-if value="{{ temGrade }}" hint-placeholder-val="{{ false }}"><div><div role="img" aria-label="{{ gr.fala }}" style="display: grid; grid-template-columns: 52px repeat(6, minmax(0, 1fr)); gap: 6px; align-items: center; font-size: 13px; color: #6B665D"><span></span><sc-for list="{{ gr.dias }}" as="d" hint-placeholder-count="6"><span style="text-align: center">{{ d.t }}</span></sc-for><sc-for list="{{ gr.cel }}" as="c" hint-placeholder-count="14"><span style="position: relative; height: {{ c.h }}; border-radius: 12px; overflow: hidden; background: {{ c.bg }}; display: flex; align-items: center; justify-content: center; font-weight: 600; color: {{ c.fg }}; animation: sobeA 420ms {{ c.d }} cubic-bezier(.22,1,.36,1) backwards"><span aria-hidden="true" style="position: absolute; left: 0; right: 0; bottom: 0; height: {{ c.n }}; background: {{ c.cor }}; animation: nivel 700ms {{ c.d }} cubic-bezier(.22,1,.36,1) backwards"></span><span style="position: relative">{{ c.t }}</span></span></sc-for></div><p style="margin: 8px 0 0; font-size: 13px; color: #6B665D">Horas livres em cada turno. Quanto mais cheio, mais ocupado.</p></div></sc-if>
+
+<sc-if value="{{ temPrev }}" hint-placeholder-val="{{ false }}"><div style="display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 12px"><div><p style="margin: 0; font-size: 14px; color: #57534B">Sobraria no dia 31</p><p aria-live="polite" style="margin: 0; font-size: 40px; line-height: 1.1; font-weight: 600; letter-spacing: -0.045em; color: #0F6478">{{ pv.valor }}</p></div><sc-if value="{{ pv.bateu }}" hint-placeholder-val="{{ false }}"><div role="status" style="display: flex; align-items: center; gap: 12px; animation: surge 300ms"><p style="margin: 0; font-weight: 600; text-align: right; color: #1F7A4D">Passa da meta<br>de {{ pv.meta }}</p><span aria-hidden="true" style="position: relative; flex: none; display: block; width: 84px; height: 84px"><span style="position: absolute; left: 50%; top: 42%; width: 12px; height: 12px; margin: -6px; border-radius: 50% 50% 50% 0; background: #F9B52B; opacity: 0; animation: resp1 700ms 560ms cubic-bezier(.22,1,.36,1)"></span><span style="position: absolute; left: 50%; top: 42%; width: 9px; height: 9px; margin: -4px; border-radius: 50% 50% 50% 0; background: #1F7A4D; opacity: 0; animation: resp2 700ms 578ms cubic-bezier(.22,1,.36,1)"></span><span style="position: absolute; left: 50%; top: 42%; width: 14px; height: 14px; margin: -7px; border-radius: 50% 50% 50% 0; background: #0F6478; opacity: 0; animation: resp3 700ms 596ms cubic-bezier(.22,1,.36,1)"></span><span style="position: absolute; left: 50%; top: 42%; width: 10px; height: 10px; margin: -5px; border-radius: 50% 50% 50% 0; background: #F9B52B; opacity: 0; animation: resp4 700ms 614ms cubic-bezier(.22,1,.36,1)"></span><span style="position: absolute; left: 50%; top: 42%; width: 8px; height: 8px; margin: -4px; border-radius: 50% 50% 50% 0; background: #0F6478; opacity: 0; animation: resp5 700ms 632ms cubic-bezier(.22,1,.36,1)"></span><span style="position: absolute; left: 50%; top: 42%; width: 11px; height: 11px; margin: -5px; border-radius: 50% 50% 50% 0; background: #1F7A4D; opacity: 0; animation: resp6 700ms 650ms cubic-bezier(.22,1,.36,1)"></span><span style="position: absolute; left: 50%; top: 42%; width: 9px; height: 9px; margin: -4px; border-radius: 50% 50% 50% 0; background: #F9B52B; opacity: 0; animation: resp7 700ms 668ms cubic-bezier(.22,1,.36,1)"></span><span style="position: absolute; inset: 0; border-radius: 50%; overflow: hidden; background: #E8F3EC"><span style="position: absolute; inset: 0; background: #1F7A4D; animation: nivel 800ms 120ms cubic-bezier(.22,1,.36,1) backwards"></span></span><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="position: absolute; left: 20px; top: 20px"><path d="M5 12.5l4.5 4.5L19 7.5" stroke-dasharray="24" style="animation: traca 420ms 520ms cubic-bezier(.22,1,.36,1) backwards"></path></svg></span></div></sc-if><sc-if value="{{ pv.falta }}" hint-placeholder-val="{{ true }}"><p style="margin: 0 0 4px; color: #57534B; text-align: right">Faltam {{ pv.dif }}<br>para a meta de {{ pv.meta }}</p></sc-if></div>
+<div aria-hidden="true" style="position: relative; height: 18px; margin: 10px 0 8px; border-radius: 18px; background: #F1F0EC"><span style="position: absolute; left: 0; top: 0; bottom: 0; width: {{ pv.w }}; border-radius: 18px; background: {{ pv.cor }}; transition: width 420ms cubic-bezier(.22,1,.36,1), background-color 300ms"></span><span style="position: absolute; left: {{ pv.base }}; top: 0; bottom: 0; width: 2px; background: #FFFFFF"></span><span style="position: absolute; left: {{ pv.mx }}; top: -6px; bottom: -6px; width: 2px; background: #1B1712; box-shadow: 0 0 0 2px #FFFFFF"></span></div>
+<sc-for list="{{ pv.alav }}" as="a" hint-placeholder-count="3"><div style="border-top: 1px solid #ECEBE7; padding: 10px 0 0"><div style="display: flex; justify-content: space-between; gap: 12px"><label for="{{ a.id }}" style="font-weight: 600">{{ a.t }}</label><span style="font-weight: 600; color: {{ a.cor }}; white-space: nowrap">{{ a.v }}</span></div><p style="margin: 0; font-size: 13px; color: #57534B">{{ a.s }}</p><input class="alav" id="{{ a.id }}" type="range" min="0" max="{{ a.max }}" step="1" value="{{ a.n }}" onChange="{{ a.muda }}" aria-valuetext="{{ a.fala }}"></div></sc-for>
+</div></sc-if>
+
+<sc-if value="{{ temHist }}" hint-placeholder-val="{{ false }}"><div onClick="{{ hs.toca }}" style="position: relative; overflow: hidden; height: 300px; box-sizing: border-box; padding: 18px 22px 22px; border-radius: 18px; background: #0F6478; color: #FFFFFF; display: flex; flex-direction: column; cursor: pointer">
+<div aria-hidden="true" style="display: flex; gap: 5px"><sc-for list="{{ hs.barras }}" as="b" hint-placeholder-count="4"><span style="flex: 1; height: 5px; border-radius: 5px; overflow: hidden; background: rgba(255,255,255,.3)"><span style="display: block; height: 100%; border-radius: 5px; background: #F9B52B; transform: {{ b.tr }}; transform-origin: left; animation: {{ b.a }}"></span></span></sc-for></div>
+<div aria-live="polite" style="margin-top: auto; animation: {{ hs.a }}"><p style="margin: 0 0 6px; font-size: 14px; opacity: .85">{{ hs.k }}</p><p style="margin: 0; font-size: 28px; line-height: 1.15; font-weight: 600; letter-spacing: -0.035em; text-wrap: balance">{{ hs.t }}</p><p style="margin: 8px 0 0; font-size: 16px; line-height: 1.45; opacity: .92; text-wrap: pretty">{{ hs.s }}</p></div>
+<div style="display: flex; gap: 8px; margin-top: 16px"><button type="button" onClick="{{ hs.volta }}" aria-label="Cartão anterior" style="width: 44px; height: 44px; padding: 0; border: 0; border-radius: 12px; background: rgba(255,255,255,.16); color: #FFFFFF; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M15 5l-7 7 7 7"></path></svg></button><button type="button" onClick="{{ hs.vai }}" aria-label="Próximo cartão" style="width: 44px; height: 44px; padding: 0; border: 0; border-radius: 12px; background: rgba(255,255,255,.16); color: #FFFFFF; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M9 5l7 7-7 7"></path></svg></button></div></div>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px"><p style="margin: 0; font-weight: 600">Chega toda noite no seu WhatsApp</p><button type="button" role="switch" aria-checked="{{ noiteOn }}" aria-label="Receber o resumo da noite" onClick="{{ viraNoite }}" style="flex: none; display: flex; align-items: center; justify-content: center; width: 60px; height: 44px; margin: -6px -4px; padding: 0; border: 0; background: transparent; cursor: pointer"><span style="position: relative; display: block; width: 52px; height: 30px; border-radius: 999px; background: #D9D7D1; overflow: hidden"><span style="position: absolute; inset: 0; border-radius: 999px; background: #1B1712; transform: {{ noiteEnche }}; transition: transform 420ms cubic-bezier(.22,1,.36,1)"></span><span style="position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #FFFFFF; transform: {{ noiteAnda }}; transition: transform 320ms cubic-bezier(.22,1,.36,1)"></span></span></button></div>
+<div role="group" aria-label="A que horas" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px"><sc-for list="{{ horas }}" as="h" hint-placeholder-count="4"><button type="button" onClick="{{ h.usar }}" aria-pressed="{{ h.on }}" style="min-height: 44px; border: 1px solid {{ h.bd }}; border-radius: 12px; background: {{ h.bg }}; color: {{ h.fg }}; font: inherit; font-weight: 600; cursor: pointer">{{ h.t }}</button></sc-for></div>
+<p style="margin: 0; font-size: 13px; color: #6B665D; text-wrap: pretty">Nome de paciente e valor em dinheiro nunca vão na mensagem. Aqui dentro, você vê tudo.</p></sc-if>
+
+<sc-if value="{{ temResp }}" hint-placeholder-val="{{ false }}"><div style="display: flex; flex-direction: column; gap: 14px"><sc-for list="{{ rp.barras }}" as="b" hint-placeholder-count="3"><div style="animation: sobeA 420ms {{ b.d }} cubic-bezier(.22,1,.36,1) backwards"><div style="display: flex; justify-content: space-between; gap: 12px; margin-bottom: 5px"><span style="font-weight: {{ b.wt }}">{{ b.k }}</span><span style="font-weight: 600; white-space: nowrap">{{ b.v }}</span></div><div aria-hidden="true" style="height: 16px; border-radius: 16px; background: #F1F0EC; overflow: hidden"><span style="display: block; width: {{ b.w }}; height: 100%; border-radius: 16px; background: {{ b.c }}; transform-origin: left; animation: canal 900ms {{ b.d }} cubic-bezier(.22,1,.36,1) backwards"></span></div></div></sc-for>
+<sc-for list="{{ rp.ops }}" as="o" hint-placeholder-count="0"><button type="button" class="kf" onClick="{{ o.usar }}" style="min-height: 52px; padding: 0 16px; border: 1px solid #D9D7D1; border-radius: 14px; background: #FFFFFF; color: #1B1712; font: inherit; font-weight: 600; text-align: left; cursor: pointer">{{ o.t }}</button></sc-for>
+<sc-if value="{{ rp.certo }}" hint-placeholder-val="{{ true }}"><div style="border-top: 1px solid #ECEBE7; padding-top: 6px"><button type="button" onClick="{{ rp.abreDe }}" aria-expanded="{{ rp.deAria }}" style="min-height: 44px; padding: 0; border: 0; background: transparent; color: #0F6478; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 6px">De onde veio<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M7 10l5 5 5-5"></path></svg></button><sc-if value="{{ rp.de }}" hint-placeholder-val="{{ false }}"><p style="margin: 0; padding: 12px 14px; border-radius: 12px; background: #F7F7F5; font-size: 14px; color: #57534B; text-wrap: pretty; animation: sobeA 260ms cubic-bezier(.22,1,.36,1)">{{ rp.fonte }}</p></sc-if></div></sc-if></div></sc-if>
+
+<sc-if value="{{ temPlano }}" hint-placeholder-val="{{ false }}"><div style="padding: 14px 16px; border-radius: 16px; background: #FFF9EC"><div style="display: flex; align-items: center; justify-content: space-between; gap: 12px"><p style="margin: 0; display: flex; align-items: center; gap: 8px; font-weight: 600"><svg width="20" height="20" viewBox="3 6.4 40 40" aria-hidden="true" style="flex: none; display: block"><g transform="rotate(42 24 26)"><path fill="#F9B52B" d="M24 2C24 2 41 17.5 41 29.5A17 17 0 0 1 7 29.5C7 17.5 24 2 24 2Z"></path><path fill="#EE9A07" d="M24 2C24 11 14.5 14 16 22.5S31 29 31.5 37C31.7 41 29 44 26.5 46.3A17 17 0 0 0 41 29.5C41 17.5 24 2 24 2Z"></path><path d="M24 0C24 11 14.5 14 16 22.5S31 29 31.5 37C31.8 41.5 28 45 25 48" fill="none" stroke="#FFFFFF" stroke-width="3.4"></path></g></svg>O que vai acontecer</p><span style="font-size: 13px; color: #57534B">{{ pl.certeza }}</span></div><sc-for list="{{ pl.passos }}" as="q" hint-placeholder-count="3"><button type="button" role="checkbox" aria-checked="{{ q.on }}" onClick="{{ q.vira }}" style="width: 100%; min-height: 46px; display: flex; align-items: center; gap: 12px; padding: 4px 0; border: 0; background: transparent; color: {{ q.fg }}; font: inherit; text-align: left; cursor: pointer; text-decoration: {{ q.risco }}"><span aria-hidden="true" style="flex: none; width: 22px; height: 22px; box-sizing: border-box; border: 2px solid {{ q.bd }}; border-radius: 50% 50% 50% 6px; background: {{ q.bg }}; transition: background-color 200ms"></span>{{ q.t }}</button></sc-for></div></sc-if>
+
+<sc-if value="{{ temLinhas }}" hint-placeholder-val="{{ true }}"><dl style="margin: 0"><sc-for list="{{ p.linhas }}" as="l" hint-placeholder-count="4"><div style="padding: 9px 0; border-top: 1px solid {{ l.bd }}"><div style="display: flex; align-items: baseline; justify-content: space-between; gap: 16px"><dt style="min-width: 0; color: {{ l.fg }}; font-weight: {{ l.wt }}">{{ l.k }}<sc-if value="{{ l.temApoio }}" hint-placeholder-val="{{ false }}"><span style="display: block; font-size: 13px; font-weight: 400; color: #6B665D">{{ l.apoio }}</span></sc-if></dt><dd style="margin: 0; flex: none; font-weight: 600">{{ l.v }}</dd></div><sc-if value="{{ l.temW }}" hint-placeholder-val="{{ false }}"><div aria-hidden="true" style="height: 6px; margin-top: 6px; border-radius: 6px; background: #F1F0EC; overflow: hidden"><span style="display: block; width: {{ l.w }}; height: 100%; border-radius: 6px; background: #0F6478; transform-origin: left; animation: canal 800ms 240ms cubic-bezier(.22,1,.36,1) backwards"></span></div></sc-if></div></sc-for></dl></sc-if>
+<sc-if value="{{ p.temNota }}" hint-placeholder-val="{{ true }}"><p style="margin: 0; padding: 12px 14px; border-radius: 12px; background: #F7F7F5; font-size: 14px; color: #57534B; text-wrap: pretty">{{ p.nota }}</p></sc-if>
+<sc-if value="{{ p.fonte }}" hint-placeholder-val="{{ true }}"><p style="margin: 0; font-size: 13px; color: #6B665D">{{ p.fonte }}</p></sc-if>
+<sc-if value="{{ p.pe }}" hint-placeholder-val="{{ true }}"><div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+<sc-if value="{{ p.temAcao }}" hint-placeholder-val="{{ true }}"><button type="button" onClick="{{ p.agir }}" style="min-height: 48px; padding: 0 18px; border: 0; border-radius: 12px; background: #1B1712; color: #FFFFFF; font: inherit; font-weight: 600; cursor: pointer; min-height: 44px; font-size: 14px; position: relative; overflow: hidden; display: inline-flex; align-items: center; gap: 8px"><sc-if value="{{ p.bt.enche }}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="position: absolute; inset: 0; background: rgba(249,181,43,.55); animation: encheBt 700ms linear"></span></sc-if><sc-if value="{{ p.bt.ok }}" hint-placeholder-val="{{ false }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="position: relative; flex: none"><path d="M5 12.5l4.5 4.5L19 7.5" stroke-dasharray="24" style="animation: traca 360ms cubic-bezier(.22,1,.36,1)"></path></svg></sc-if><span style="position: relative">{{ p.acao }}</span></button></sc-if>
+<sc-if value="{{ p.temAjuste }}" hint-placeholder-val="{{ false }}"><button type="button" class="kf" onClick="{{ p.ajustar }}" style="min-height: 44px; padding: 0 16px; border: 1px solid #D9D7D1; border-radius: 12px; background: #FFFFFF; color: #1B1712; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Ajustar</button></sc-if>
+<sc-if value="{{ p.temFeito }}" hint-placeholder-val="{{ false }}"><span style="display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px 0 9px; border-radius: 999px; background: #E8F3EC; color: #1F7A4D; font-size: 14px; font-weight: 600"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>{{ p.feito }}</span></sc-if>
+<sc-if value="{{ p.temLink }}" hint-placeholder-val="{{ true }}"><a href="{{ p.href }}" style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px; font-size: 14px; font-weight: 600; text-decoration: none">{{ p.link }}</a></sc-if>
+</div></sc-if>
+</div></div></sc-if>
+<sc-if value="{{ gav }}" hint-placeholder-val="{{ false }}">
+<div style="position: fixed; inset: 0; z-index: 20; display: flex; justify-content: flex-end; opacity: {{ saiOp }}; transition: opacity 140ms">
+
+<button type="button" aria-label="Fechar" tabindex="-1" onClick="{{ fecharFundo }}" style="position: absolute; inset: 0; width: 100%; border: 0; background: rgba(27,23,18,.36); animation: fundo 180ms; cursor: default"></button>
+<div class="gav" role="dialog" aria-modal="true" aria-labelledby="t-gav" style="position: relative; width: 100%; max-width: 480px; margin: 12px; box-sizing: border-box; border-radius: 20px; background: #FFFFFF; box-shadow: 0 24px 64px -16px rgba(27,23,18,.32); animation: gaveta 320ms cubic-bezier(.22,1,.36,1); transform: {{ saiGav }}; transition: transform 140ms; display: flex; flex-direction: column; overflow: hidden">
+<div style="flex: 1; min-height: 0; overflow-y: auto; padding: 28px 28px 20px; display: flex; flex-direction: column; gap: 22px">
+<div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 12px"><h2 id="t-gav" style="margin: 0; font-size: 26px; line-height: 1.2; font-weight: 600; letter-spacing: -0.035em; text-wrap: balance">{{ g.titulo }}</h2><button type="button" aria-label="Fechar" onClick="{{ fechar }}" style="flex: none; width: 44px; height: 44px; margin: -6px -10px 0 0; border: 0; border-radius: 12px; background: transparent; color: #57534B; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<p style="margin: -10px 0 0; font-size: 16px; color: #57534B; text-wrap: pretty">{{ g.porque }}</p>
+<fieldset style="margin: 0; padding: 0; border: 0"><legend style="display: block; margin: 0 0 8px; padding: 0; font-size: 14px; font-weight: 600">Quem resolve</legend><div style="display: flex; flex-direction: column; gap: 8px"><sc-for list="{{ g.pessoas }}" as="q" hint-placeholder-count="3"><button type="button" onClick="{{ q.usar }}" aria-pressed="{{ q.on }}" style="display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 4px 14px; border: 1px solid {{ q.bd }}; border-radius: 12px; background: {{ q.bg }}; color: {{ q.fg }}; font: inherit; text-align: left; cursor: pointer"><span style="font-weight: 600">{{ q.nome }}</span><span style="font-size: 14px; color: #57534B">{{ q.area }}</span></button></sc-for></div></fieldset>
+<fieldset style="margin: 0; padding: 0; border: 0"><legend style="display: block; margin: 0 0 8px; padding: 0; font-size: 14px; font-weight: 600">Até quando</legend><div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px"><sc-for list="{{ g.prazos }}" as="q" hint-placeholder-count="3"><button type="button" onClick="{{ q.usar }}" aria-pressed="{{ q.on }}" style="min-height: 48px; border: 1px solid {{ q.bd }}; border-radius: 12px; background: {{ q.bg }}; color: {{ q.fg }}; font: inherit; font-weight: 600; cursor: pointer">{{ q.nome }}</button></sc-for></div></fieldset>
+<div><label for="g-msg" style="display: block; margin: 0 0 8px; padding: 0; font-size: 14px; font-weight: 600">Recado</label><textarea id="g-msg" rows="5" value="{{ g.msg }}" onChange="{{ g.muda }}" style="width: 100%; min-height: 48px; box-sizing: border-box; padding: 0 14px; border: 1px solid #D9D7D1; border-radius: 12px; background: #F7F7F5; color: #1B1712; font: inherit; font-size: 16px; display: block; padding: 12px 14px; line-height: 1.5; resize: vertical"></textarea></div>
+</div>
+<div style="padding: 16px 28px 28px; border-top: 1px solid #ECEBE7; display: flex; flex-direction: column; gap: 12px"><p style="margin: 0; font-size: 14px; color: #57534B">{{ g.resumo }}</p><button type="button" onClick="{{ g.enviar }}" style="min-height: 48px; padding: 0 18px; border: 0; border-radius: 12px; background: #1B1712; color: #FFFFFF; font: inherit; font-weight: 600; cursor: pointer; min-height: 52px; font-size: 16px">{{ g.botao }}</button></div>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{ aviso }}" hint-placeholder-val="{{ false }}">
+<div role="status" style="position: fixed; left: 50%; top: 20px; z-index: 40; transform: translate(-50%, 0); display: flex; align-items: center; gap: 14px; width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; padding: 6px 8px 6px 20px; border-radius: 24px; background: #1B1712; color: #FFFFFF; font-weight: 500; animation: gota 360ms cubic-bezier(.22,1,.36,1)"><span style="padding: 9px 0">{{ aviso }}</span><button type="button" onClick="{{ desfazer }}" style="flex: none; min-height: 44px; padding: 0 14px; border: 0; border-radius: 999px; background: rgba(255,255,255,.14); color: #FFFFFF; font: inherit; font-weight: 600; cursor: pointer">{{ avisoAcao }}</button></div>
+</sc-if>
+<sc-if value="{{ kTemEsp }}" hint-placeholder-val="{{ false }}">
+<div role="tooltip" style="position: fixed; left: {{ kEsp.x }}; top: {{ kEsp.y }}; bottom: {{ kEsp.b }}; width: {{ kEsp.w }}; z-index: 36; pointer-events: none; box-sizing: border-box; padding: 16px 18px; border: 1px solid #ECEBE7; border-radius: 18px; background: #FFFFFF; color: #1B1712; box-shadow: 0 24px 56px -16px rgba(27,23,18,.28); transform-origin: {{ kEsp.o }}; animation: {{ kEsp.a }}; font-size: 14px; line-height: 1.4; text-align: left">
+<p style="margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -0.015em">{{ kEsp.t }}</p>
+<sc-if value="{{ kEsp.temS }}" hint-placeholder-val="{{ true }}"><p style="margin: 2px 0 0; color: #57534B; text-wrap: pretty">{{ kEsp.s }}</p></sc-if>
+<sc-if value="{{ kEsp.temBarras }}" hint-placeholder-val="{{ false }}"><div aria-hidden="true" style="display: flex; align-items: flex-end; gap: 4px; height: 52px; margin-top: 12px"><sc-for list="{{ kEsp.barras }}" as="b" hint-placeholder-count="6"><span style="flex: 1; height: {{ b.h }}; border-radius: 5px 5px 5px 2px; background: {{ b.c }}; transform-origin: bottom; animation: cresce 520ms {{ b.d }} cubic-bezier(.22,1,.36,1) backwards"></span></sc-for></div></sc-if>
+<sc-for list="{{ kEsp.linhas }}" as="l" hint-placeholder-count="3"><div style="display: flex; justify-content: space-between; gap: 16px; margin-top: 8px; padding-top: 8px; border-top: 1px solid #ECEBE7; animation: sobeA 360ms {{ l.d }} cubic-bezier(.22,1,.36,1) backwards"><span style="color: #57534B">{{ l.k }}</span><span style="font-weight: 600; text-align: right; color: {{ l.c }}">{{ l.v }}</span></div></sc-for>
+<sc-if value="{{ kEsp.temPe }}" hint-placeholder-val="{{ false }}"><p style="margin: 10px 0 0; font-size: 13px; color: #6B665D">{{ kEsp.pe }}</p></sc-if>
+</div>
+</sc-if>
+<sc-if value="{{ kTemVivo }}" hint-placeholder-val="{{ false }}">
+<div class="kviv" role="status" style="position: fixed; right: 24px; bottom: 24px; width: 340px; z-index: 18; box-sizing: border-box; padding: 16px 16px 16px 18px; border: 1px solid #ECEBE7; border-radius: 20px; background: #FFFFFF; box-shadow: 0 24px 56px -16px rgba(27,23,18,.32); transform-origin: calc(100% - 24px) calc(100% - 24px); animation: {{ kVivo.a }}"><div class="gd">
+<div style="display: flex; align-items: flex-start; gap: 12px"><span aria-hidden="true" style="position: relative; flex: none; width: 40px; height: 40px; border-radius: 50%; background: {{ kVivo.bg }}; color: {{ kVivo.fg }}; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="{{ kVivo.ico }}"></path></svg><span style="position: absolute; right: 0; top: 0; width: 10px; height: 10px; border-radius: 50%; background: #F9B52B; animation: pulso 2600ms ease-out 3"></span><span style="position: absolute; right: 0; top: 0; width: 10px; height: 10px; border-radius: 50%; background: #F9B52B; box-shadow: 0 0 0 2px #FFFFFF"></span></span>
+<div style="flex: 1; min-width: 0"><p style="margin: 0; font-size: 13px; color: #6B665D">{{ kVivo.q }}</p><p style="margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -0.015em; text-wrap: pretty">{{ kVivo.t }}</p><p style="margin: 2px 0 0; font-size: 14px; color: #57534B; text-wrap: pretty">{{ kVivo.s }}</p></div>
+<button type="button" aria-label="Dispensar aviso" onClick="{{ kVivo.fechar }}" class="kf" style="flex: none; width: 44px; height: 44px; margin: -10px -10px 0 0; padding: 0; border: 0; border-radius: 12px; background: transparent; color: #57534B; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<button type="button" onClick="{{ kVivo.agir }}" class="kf" style="width: 100%; min-height: 44px; margin-top: 12px; border: 1px solid #D9D7D1; border-radius: 12px; background: #FFFFFF; color: #1B1712; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer">{{ kVivo.b }}</button>
+</div></div>
+</sc-if>
+<sc-if value="{{ kTemAl }}" hint-placeholder-val="{{ false }}">
+<div style="position: fixed; inset: 0; z-index: 34; display: flex; align-items: center; justify-content: center; padding: 16px; box-sizing: border-box">
+<button type="button" aria-label="Fechar" tabindex="-1" onClick="{{ kAl.fechar }}" style="position: absolute; inset: 0; width: 100%; border: 0; background: rgba(27,23,18,.36); animation: {{ kAl.av }}; cursor: default"></button>
+<div class="gd" role="dialog" aria-modal="true" aria-labelledby="k-al-t" onKeyDown="{{ kTecla }}" style="position: relative; width: 100%; max-width: 400px; box-sizing: border-box; padding: 40px 28px 28px; border-radius: 24px; background: #FFFFFF; box-shadow: 0 24px 64px -16px rgba(27,23,18,.36); display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; animation: {{ kAl.a }}">
+<span aria-hidden="true" style="position: relative; flex: none; display: block; width: 84px; height: 84px"><span style="position: absolute; left: 50%; top: 42%; width: 12px; height: 12px; margin: -6px; border-radius: 50% 50% 50% 0; background: #F9B52B; opacity: 0; animation: resp1 700ms 560ms cubic-bezier(.22,1,.36,1)"></span><span style="position: absolute; left: 50%; top: 42%; width: 9px; height: 9px; margin: -4px; border-radius: 50% 50% 50% 0; background: #1F7A4D; opacity: 0; animation: resp2 700ms 578ms cubic-bezier(.22,1,.36,1)"></span><span style="position: absolute; left: 50%; top: 42%; width: 14px; height: 14px; margin: -7px; border-radius: 50% 50% 50% 0; background: #0F6478; opacity: 0; animation: resp3 700ms 596ms cubic-bezier(.22,1,.36,1)"></span><span style="position: absolute; left: 50%; top: 42%; width: 10px; height: 10px; margin: -5px; border-radius: 50% 50% 50% 0; background: #F9B52B; opacity: 0; animation: resp4 700ms 614ms cubic-bezier(.22,1,.36,1)"></span><span style="position: absolute; left: 50%; top: 42%; width: 8px; height: 8px; margin: -4px; border-radius: 50% 50% 50% 0; background: #0F6478; opacity: 0; animation: resp5 700ms 632ms cubic-bezier(.22,1,.36,1)"></span><span style="position: absolute; left: 50%; top: 42%; width: 11px; height: 11px; margin: -5px; border-radius: 50% 50% 50% 0; background: #1F7A4D; opacity: 0; animation: resp6 700ms 650ms cubic-bezier(.22,1,.36,1)"></span><span style="position: absolute; left: 50%; top: 42%; width: 9px; height: 9px; margin: -4px; border-radius: 50% 50% 50% 0; background: #F9B52B; opacity: 0; animation: resp7 700ms 668ms cubic-bezier(.22,1,.36,1)"></span><span style="position: absolute; inset: 0; border-radius: 50%; overflow: hidden; background: #E8F3EC"><span style="position: absolute; inset: 0; background: #1F7A4D; animation: nivel 800ms 120ms cubic-bezier(.22,1,.36,1) backwards"></span></span><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="position: absolute; left: 20px; top: 20px"><path d="M5 12.5l4.5 4.5L19 7.5" stroke-dasharray="24" style="animation: traca 420ms 520ms cubic-bezier(.22,1,.36,1) backwards"></path></svg></span>
+<h2 id="k-al-t" style="margin: 18px 0 0; font-size: 26px; line-height: 1.15; font-weight: 600; letter-spacing: -0.035em; text-wrap: balance">{{ kAl.t }}</h2>
+<p style="margin: 4px 0 0; font-size: 16px; color: #57534B; text-wrap: pretty">{{ kAl.s }}</p>
+<div style="display: flex; flex-direction: column; align-self: stretch; gap: 8px; margin-top: 20px"><button id="k-al-b" type="button" onClick="{{ kAl.f1 }}" style="min-height: 48px; padding: 0 18px; border: 0; border-radius: 12px; background: #1B1712; color: #FFFFFF; font: inherit; font-weight: 600; cursor: pointer">{{ kAl.b1 }}</button><sc-if value="{{ kAl.b2 }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ kAl.f2 }}" class="kf" style="min-height: 44px; border: 0; border-radius: 12px; background: transparent; color: #0F6478; font: inherit; font-weight: 600; cursor: pointer">{{ kAl.b2 }}</button></sc-if></div>
+</div>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":960}}'>
+// Valores em milhares de reais. Tudo o que é total sai da soma das duas unidades.
+const UN = { centro: 'Centro', jardim: 'Jardim' };
+const PER = {
+  mes: { nome: 'Dezembro, até ontem', apoio: 'comparado com novembro, até o dia 20', quando: 'até ontem', ant: 'que em novembro até o mesmo dia', curto: 'nov.', mesAnt: 'Novembro', dias: [17, 15], agora: '1 a 20 de dezembro', antes: '1 a 20 de novembro', cat: 'Vai entrar', catApoio: 'até 31 de dezembro', bem: ['Está tudo bem', 'Está tudo bem, menos no ', 'O mês pede atenção'], um: ['A unidade ', ' vai bem', ' está abaixo de novembro'], leg: 'novembro no mesmo dia', nomeDias: 'Dezembro' },
+  sem: { nome: 'Semana passada', apoio: 'comparada com a semana anterior', quando: 'na semana passada', ant: 'que na semana anterior', curto: 'antes', mesAnt: 'Semana anterior', dias: [6, 6], agora: '14 a 19 de dezembro', antes: '7 a 12 de dezembro', cat: 'Falta entrar', catApoio: 'do que foi atendido', bem: ['A semana foi bem', 'A semana foi bem, menos no ', 'A semana ficou abaixo'], um: ['A semana no ', ' foi bem', ' ficou abaixo'], leg: 'semana anterior', nomeDias: 'A semana' },
+  nov: { nome: 'Novembro inteiro', apoio: 'comparado com outubro inteiro', quando: 'em novembro', ant: 'que em outubro', curto: 'out.', mesAnt: 'Outubro', dias: [23, 26], agora: '1 a 30 de novembro', antes: '1 a 31 de outubro', cat: 'Falta entrar', catApoio: 'do que foi atendido', bem: ['Novembro fechou bem', 'Novembro fechou bem, menos no ', 'Novembro fechou abaixo'], um: ['Novembro fechou bem no ', '', ''], leg: 'outubro inteiro', nomeDias: 'Novembro' }
+};
+const FORMAS = ['Pix', 'Cartão', 'Dinheiro', 'Convênio Cedro', 'Convênio Lavanda'], SAIDAS = ['Equipe e repasses', 'Aluguel e contas', 'Material', 'Impostos'];
+const DADOS = {
+  mes: {
+    centro: { entrou: [20, 20, 2, 8, 5], antes: 43, vai: [7, 6, 4], saiu: [19, 7, 4, 3], saiuAntes: 30, sai: 9, falta: [8, 150], faltaAntes: [10, 136] },
+    jardim: { entrou: [11, 10, 2, 4, 3], antes: 32, vai: [4, 3, 2], saiu: [11, 5, 2, 1], saiuAntes: 18, sai: 5, falta: [6, 86], faltaAntes: [7, 76] },
+    nomesVai: ['Consultas já marcadas', 'Convênios, com data', 'Parcelas de cartão'],
+    horas: { marina: { centro: [56, 50, 52, 46], jardim: [24, 20, 22, 19] }, davi: { centro: [40, 30, 37, 28], jardim: [32, 13, 30, 23] }, paula: { centro: [60, 48, 55, 44], jardim: [20, 16, 19, 15] } }
+  },
+  sem: {
+    centro: { entrou: [7, 6, 1, 3, 2], antes: 18, vai: [0, 3, 1], saiu: [3, 2, 2, 2], saiuAntes: 9, sai: 0, falta: [3, 53], faltaAntes: [3, 52] },
+    jardim: { entrou: [3, 3, 1, 1, 1], antes: 11, vai: [0, 2, 1], saiu: [1, 2, 1, 1], saiuAntes: 5, sai: 0, falta: [2, 30], faltaAntes: [3, 31] },
+    nomesVai: ['Particular', 'Convênios, com data', 'Parcelas de cartão'],
+    horas: { marina: { centro: [20, 18, 20, 18], jardim: [8, 7, 8, 7] }, davi: { centro: [14, 11, 14, 11], jardim: [11, 4, 11, 6] }, paula: { centro: [21, 17, 21, 17], jardim: [7, 6, 7, 5] } }
+  },
+  nov: {
+    centro: { entrou: [26, 25, 3, 10, 6], antes: 75, vai: [0, 3, 4], saiu: [26, 8, 6, 4], saiuAntes: 45, sai: 0, falta: [14, 199], faltaAntes: [17, 219] },
+    jardim: { entrou: [16, 15, 3, 6, 5], antes: 50, vai: [0, 1, 2], saiu: [16, 6, 4, 2], saiuAntes: 29, sai: 0, falta: [10, 111], faltaAntes: [12, 122] },
+    nomesVai: ['Particular', 'Convênios, em aberto', 'Parcelas de cartão'],
+    horas: { marina: { centro: [76, 67, 84, 73], jardim: [32, 27, 35, 30] }, davi: { centro: [54, 41, 60, 45], jardim: [44, 33, 48, 37] }, paula: { centro: [80, 64, 88, 70], jardim: [28, 22, 31, 25] } }
+  }
+};
+const ORC = [['centro', 'Joana Tavares', 'infiltração em série', 4, 24], ['centro', 'Rui Sampaio', 'curativos e revisão', 3, 19], ['centro', 'Teresa Nunes', 'exames do coração', 2, 17], ['centro', 'Nair Coelho', 'exames de rotina', 1, 22], ['centro', 'Bruno Lacerda', 'exames de rotina', 1, 16], ['jardim', 'Pedro Vidal', 'tratamento do joelho', 5, 31], ['jardim', 'Rosa Amaral', 'exames do coração', 2, 18], ['jardim', 'Otávio Senna', 'curativos', 1, 16]];
+const AUT = [['centro', 'Ângela Moura', 'Ultrassom, Convênio Cedro', '23/12', 9], ['jardim', 'Rui Sampaio', 'Infiltração, Convênio Cedro', '28/12', 6], ['centro', 'Selma Duarte', 'Consulta, Convênio Lavanda', '29/12', 5], ['centro', 'Caio Bastos', 'Exame, Convênio Cedro', '05/01', 3], ['jardim', 'Otávio Senna', 'Curativo, Convênio Lavanda', '06/01', 2]];
+const RET = { centro: [7, 5, 25, 5], jardim: [5, 2, 16, 4] }; // sem marcar, com WhatsApp autorizado, pedidos que venceram, sem marcar em 20/11
+ // dia a dia, em milhares; a soma de cada trecho é o total do período
+const DIAS = { centro: [3.6, 4, 3.4, 4.4, 2.6, 3.1, 3.5, 2.9, 3.2, 3.4, 1.9, 3.4, 3.6, 3.3, 3.5, 3.4, 1.8], jardim: [2.2, 2.4, 1.9, 2.3, 1.2, 2.1, 1.8, 2.2, 1.9, 2, 1, 1.9, 1.2, 1.8, 1.3, 1.9, .9] };
+const DATAS = [1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19];
+const NOVDIAS = [3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 16, 17, 18, 19, 21, 23, 24, 25, 26, 27, 28, 30];
+const SEMANA = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+// horas [abertas, com paciente] de dezembro por dia da semana e turno; a soma é a mesma de DADOS.mes.horas
+const GRADE = {
+  marina: { centro: { m: [[12, 11], [12, 11], [12, 10], [10, 9], [10, 9], 0], t: [0, 0, 0, 0, 0, 0] }, jardim: { m: [0, 0, 0, 0, 0, 0], t: [[8, 7], 0, [8, 7], 0, [8, 6], 0] } },
+  davi: { centro: { m: [[8, 7], [8, 6], [8, 6], [8, 6], 0, 0], t: [0, 0, 0, 0, [8, 5], 0] }, jardim: { m: [0, 0, 0, 0, [12, 9], 0], t: [0, [10, 2], 0, [10, 2], 0, 0] } },
+  paula: { centro: { m: [[12, 10], [12, 10], [12, 9], [12, 10], 0, [12, 9]], t: [0, 0, 0, 0, 0, 0] }, jardim: { m: [0, 0, 0, 0, 0, 0], t: [0, [10, 8], 0, 0, [10, 8], 0] } }
+};
+const META = { todas: 50, centro: 34, jardim: 16 };
+const PLANO = {
+  aut: ['Certeza alta', ['A Bia liga para o Cedro hoje', 'Se não sair até amanhã às 12h, ela remarca com a paciente', 'A resposta aparece aqui para você']],
+  davi: ['Certeza média', ['A Bia chama quem espera ortopedia no Centro', 'Quem aceitar recebe a confirmação', 'Amanhã você vê quantos aceitaram']],
+  pedro: ['Certeza média', ['A Sofia liga amanhã, sem desconto pronto', 'O Dr. Davi explica de novo, se ele quiser', 'Se a resposta for não, encerra com o motivo']]
+};
+const GENTE = [['bia', 'Bia Moura', 'Recepção', 'a Bia'], ['nico', 'Nico Tavares', 'Financeiro', 'o Nico'], ['sofia', 'Sofia Lins', 'Gerência', 'a Sofia']];
+const TAREFA = {
+  aut: { titulo: 'Cobrar a autorização da Ângela', porque: 'O ultrassom é depois de amanhã e o Convênio Cedro ainda não respondeu.', para: 'bia', ate: 'Hoje', msg: 'Bia, liga para o Convênio Cedro sobre o ultrassom da Ângela Moura, dia 23/12. Pedimos há 9 dias. Se não sair até amanhã, remarca com ela antes que venha à toa.' },
+  davi: { titulo: 'Preencher a agenda do Dr. Davi no Jardim', porque: '19 das 32 horas abertas em dezembro ficaram vazias. Em novembro foram 7 de 30.', para: 'bia', ate: 'Hoje', msg: 'Bia, oferece os horários vazios do Dr. Davi no Jardim para quem está na lista de espera de ortopedia no Centro. Me diz amanhã quantos aceitaram.' },
+  pedro: { titulo: 'Retomar o orçamento do Pedro', porque: 'Tratamento do joelho, R$ 5.000. Ele recebeu há 31 dias e ninguém voltou a falar.', para: 'sofia', ate: 'Amanhã', msg: 'Sofia, liga para o Pedro Vidal sobre o tratamento do joelho. Pergunta o que ficou em dúvida, sem pressa e sem desconto pronto. O Dr. Davi pode explicar de novo se ele quiser.' },
+  auts: { titulo: 'Cobrar os convênios', porque: 'Pedidos de autorização sem resposta, do atendimento mais próximo para o mais distante.', para: 'bia', ate: 'Hoje', msg: 'Bia, liga para os convênios e cobra as autorizações pendentes. Começa pela data mais próxima e anota o protocolo de cada ligação.' },
+  orcs: { titulo: 'Retomar os orçamentos parados', porque: 'Pacientes que receberam o orçamento há mais de 15 dias e não responderam.', para: 'sofia', ate: 'Quarta, 23', msg: 'Sofia, fala com quem está com orçamento parado há mais de 15 dias. Uma mensagem só, perguntando se ficou alguma dúvida. Quem disser que não quer, encerra e anota o motivo.' },
+  rets: { titulo: 'Chamar quem não voltou', porque: 'O retorno foi pedido na consulta, o prazo passou e ninguém marcou.', para: 'bia', ate: 'Quarta, 23', msg: 'Bia, convida para o retorno quem passou do prazo. WhatsApp para quem autorizou, telefone para os outros.' },
+  faltas: { titulo: 'Confirmar por telefone', porque: 'Quase todas as faltas são de quem não respondeu à confirmação.', para: 'bia', ate: 'Hoje', msg: 'Bia, liga hoje para quem ainda não confirmou as consultas de amanhã e de quarta. Quem não puder vir, oferece outro dia e passa o horário para a lista de espera.' },
+  vai: { titulo: 'Conferir o que falta entrar', porque: 'Pagamentos com data marcada que ainda não caíram na conta.', para: 'nico', ate: 'Amanhã', msg: 'Nico, confere com os convênios as datas de pagamento que faltam e me avisa se alguma mudou.' }
+};
+const PROF = [['marina', 'Dra. Marina'], ['davi', 'Dr. Davi'], ['paula', 'Enf. Paula']];
+
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { per: 'mes', un: 'todas', pop: null, gav: null, menu: false, kt: 1, kv: 0, kvivo: '', kpal: null, kesp: null, kal: null, kb: '', dia: null, alav: [0, 0, 0], hist: 0, perg: '', resp: null, de: false, fora: {}, ordem: ['aut', 'davi', 'pedro'], pago: false, passado: {}, para: '', ate: '', msg: '', mexeu: false, oculto: false, noite: true, hora: '21:00', aviso: '', avisoAcao: '', volta: null, saindo: false };
+    
+  }
+  componentDidMount() { this.kInicia(1600); }
+  componentWillUnmount() { this.kLimpa(); clearTimeout(this.t1); clearTimeout(this.t2); clearTimeout(this.t3); }
+  foco(id) { clearTimeout(this.t3); this.t3 = setTimeout(() => { const e = document.getElementById(id); if (e) e.focus({ preventScroll: true }); }, 60); }
+  fechar() {
+    const s = this.state;
+    if (s.saindo || !(s.pop || s.gav || s.menu)) return;
+    this.setState({ saindo: true });
+    clearTimeout(this.t1);
+    this.t1 = setTimeout(() => this.setState({ pop: null, gav: null, menu: false, saindo: false }), 140);
+  }
+  abre(o, foco) { clearTimeout(this.t1); this.setState({ pop: null, gav: null, menu: false, saindo: false, ...o }); if (foco) this.foco(foco); }
+  alterna(k, foco) { return () => this.state.pop === k ? this.fechar() : this.abre({ pop: k }, foco || 'fecha-pop'); }
+  avisar(aviso, avisoAcao, volta) { clearTimeout(this.t2); this.setState({ aviso, avisoAcao, volta }); this.t2 = setTimeout(() => this.setState({ aviso: '', volta: null }), 5000); }
+// ---------- movimento: contar, espiar, nascer da gota, cartão vivo, comemorar ----------
+  kCalmo() { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
+  kConta(ms = 700) {
+    clearInterval(this.kt1);
+    if (this.kCalmo()) return;
+    const i = Date.now(); this.setState({ kt: 0 });
+    this.kt1 = setInterval(() => { const p = Math.min(1, (Date.now() - i) / ms); if (p >= 1) clearInterval(this.kt1); this.setState({ kt: p >= 1 ? 1 : 1 - Math.pow(1 - p, 4) }); }, 40);
+  }
+  kN(n) { return n * (this.state.kt ?? 1); }
+  kSobe(i) { return `sobe${this.state.kv ? 'B' : 'A'} 520ms ${Math.min(i, 8) * 45}ms cubic-bezier(.22,1,.36,1) backwards`; }
+  kInicia(espera = 1600) { this.kConta(); this.kt2 = setTimeout(() => { if (!this.state.kvivo) { this.setState({ kvivo: 'on' }); if (this.aoChegar) this.aoChegar(); } }, espera); }
+  kLimpa() { [this.kt1, this.kt7].forEach(clearInterval); [this.kt2, this.kt3, this.kt4, this.kt5, this.kt6, this.kt8].forEach(clearTimeout); }
+  kFechaVivo() { this.setState({ kvivo: 'sai' }); clearTimeout(this.kt2); this.kt2 = setTimeout(() => this.setState({ kvivo: 'fim' }), 160); }
+  // espiar: passar o mouse ou chegar pelo teclado
+  kEspiar(id, w = 300, alto = 230) {
+    const mostra = (el) => { clearTimeout(this.kt3); this.kt3 = setTimeout(() => {
+      if (!el.isConnected || this.state.kpal) return;
+      const b = el.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight, x = Math.max(12, Math.min(b.left + b.width / 2 - w / 2, W - w - 12)), cima = b.bottom + alto > H && b.top > H - b.bottom;
+      this.setState({ kesp: { id, w, x, y: cima ? null : b.bottom + 10, b: cima ? H - b.top + 10 : null, o: `${Math.round(b.left + b.width / 2 - x)}px ${cima ? 'bottom' : 'top'}` } });
+    }, 180); };
+    return { entra: (e) => mostra(e.currentTarget), sai: () => this.kLarga(), foca: (e) => { if (e.currentTarget.matches(':focus-visible')) mostra(e.currentTarget); }, borra: () => this.kLarga() };
+  }
+  kLarga() { clearTimeout(this.kt3); if (!this.state.kesp) return; this.kt3 = setTimeout(() => { if (!this.state.kesp) return; this.setState({ kesp: { ...this.state.kesp, sai: true } }); this.kt3 = setTimeout(() => this.setState({ kesp: null }), 140); }, 160); }
+  // o painel nasce como gota no cartão tocado e volta para ele
+  kAbrir(id, w = 480, alto = 480, o = {}, foco = 'k-x') {
+    return (e) => {
+      const el = e && e.currentTarget && e.currentTarget.getBoundingClientRect ? e.currentTarget : null, W = window.innerWidth, H = window.innerHeight, b = el ? el.getBoundingClientRect() : { left: W / 2, top: H / 2, width: 0, height: 0 };
+      const l = Math.min(w, W - 24), x = Math.max(12, Math.min(b.left + b.width / 2 - l / 2, W - l - 12)), y = Math.max(12, Math.min(b.top + b.height / 2 - alto / 2, H - alto - 12));
+      [this.kt3, this.kt4].forEach(clearTimeout); this.kvolta = el;
+      this.setState({ kesp: null, kpal: { id, x, y, w: l, mh: H - y - 12, o: `${Math.round(b.left + b.width / 2 - x)}px ${Math.round(b.top + b.height / 2 - y)}px` }, ...o });
+      this.kFoco(foco);
+    };
+  }
+  kFechar(o) {
+    if (!this.state.kpal || this.state.kpal.sai) return;
+    this.setState({ kpal: { ...this.state.kpal, sai: true } }); clearTimeout(this.kt4); clearInterval(this.kt7);
+    this.kt4 = setTimeout(() => { this.setState({ kpal: null, ...(o || {}) }); if (this.kvolta && this.kvolta.isConnected) this.kvolta.focus({ preventScroll: true }); this.kvolta = null; }, 160);
+  }
+  kFoco(id) { clearTimeout(this.kt5); this.kt5 = setTimeout(() => { const e = document.getElementById(id); if (e) e.focus({ preventScroll: true }); }, 70); }
+  kPreso(e) {
+    if (e.key !== 'Tab') return;
+    const f = [...e.currentTarget.querySelectorAll('button:not([disabled]),input,textarea,a[href]')].filter((n) => n.tabIndex >= 0), a = document.activeElement;
+    if (!f.length) return;
+    if (e.shiftKey && a === f[0]) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && a === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
+  }
+  kFesta(o) { this.setState({ kal: o }); this.kFoco('k-al-b'); }
+  kFimFesta(f) { this.setState({ kal: { ...this.state.kal, sai: true } }); clearTimeout(this.kt6); this.kt6 = setTimeout(() => { this.setState({ kal: null }); if (f) f(); }, 160); }
+  // botão que enche enquanto trabalha e desenha o certo quando termina
+  kBotao(id, f, ms = 700) { return (e) => { if (this.state.kb) return; const calmo = this.kCalmo(), alvo = e && e.currentTarget; this.setState({ kb: id }); this.kt8 = setTimeout(() => { this.setState({ kb: `${id}!` }); this.kt8 = setTimeout(() => { this.setState({ kb: '' }); f({ currentTarget: alvo }); }, calmo ? 30 : 480); }, calmo ? 30 : ms); }; }
+  kBt(id) { return { enche: this.state.kb === id, ok: this.state.kb === `${id}!` }; }
+  // inclina até 4 graus com o mouse, direto no elemento
+  kInclina() { return { mexe: (e) => { if (this.kCalmo()) return; const el = e.currentTarget, b = el.getBoundingClientRect(), x = (e.clientX - b.left) / b.width - .5, y = (e.clientY - b.top) / b.height - .5; el.style.transform = `perspective(700px) rotateX(${(-y * 8).toFixed(1)}deg) rotateY(${(x * 8).toFixed(1)}deg) translateY(-3px)`; }, para: (e) => { e.currentTarget.style.transform = ''; } }; }
+  kVals(espia, vivo) {
+    const s = this.state, C = 'cubic-bezier(.22,1,.36,1)', px = (n) => n == null ? 'auto' : `${Math.round(n)}px`, E = s.kesp ? espia(s.kesp.id) : null, P = s.kpal, A = s.kal, mx = E && E.barras ? Math.max(...E.barras) : 1;
+    return {
+      kTemEsp: !!E, kEsp: E ? { x: px(s.kesp.x), y: px(s.kesp.y), b: px(s.kesp.b), w: px(s.kesp.w), o: s.kesp.o, a: s.kesp.sai ? 'some 140ms ease-in both' : `espia 220ms ${C}`, t: E.t, s: E.s || '', temS: !!E.s, linhas: (E.linhas || []).map((l, i) => ({ k: l[0], v: l[1], c: l[2] || '#1B1712', d: `${60 + i * 45}ms` })), temBarras: !!E.barras, barras: (E.barras || []).map((v, i, l) => ({ h: `${Math.max(4, v / mx * 100)}%`, c: i === l.length - 1 ? '#0F6478' : '#BBD8DE', d: `${i * 28}ms` })), temPe: !!E.pe, pe: E.pe || '' } : {},
+      kPal: P ? { x: px(P.x), y: px(P.y), w: px(P.w), mh: px(P.mh), o: P.o, a: P.sai ? 'volta 160ms ease-in both' : `gotaAbre 460ms ${C}`, v: P.sai ? 'somevu 160ms ease-in both' : 'surge 200ms ease-out' } : {},
+      kTemPal: !!P, kFecha: () => this.kFechar(), kTeclaPal: (e) => { if (e.key === 'Escape') { e.stopPropagation(); this.kFechar(); } else this.kPreso(e); },
+      kTemVivo: s.kvivo === 'on' || s.kvivo === 'sai', kVivo: { ...vivo, a: s.kvivo === 'sai' ? 'some 160ms ease-in both' : `gotaAbre 560ms ${C}`, fechar: () => this.kFechaVivo(), agir: (e) => { const el = e.currentTarget; this.kFechaVivo(); vivo.agir({ currentTarget: el }); } },
+      kTemAl: !!A, kAl: A ? { t: A.t, s: A.s, b1: A.b1 || 'Pronto', b2: A.b2 || '', a: A.sai ? 'some 160ms ease-in both' : `gotaAbre 460ms ${C}`, av: A.sai ? 'somevu 160ms ease-in both' : 'surge 200ms ease-out', f1: () => this.kFimFesta(A.f1), f2: () => this.kFimFesta(A.f2), fechar: () => this.kFimFesta() } : {},
+      kTecla: (e) => { if (e.key === 'Escape') { e.stopPropagation(); this.kFimFesta(); } else this.kPreso(e); }
+    };
+  }
+  aoChegar() { this.setState({ pago: true }); }
+  passa(k) {
+    const t = TAREFA[k], q = GENTE.find((g) => g[0] === t.para), antes = this.state.passado;
+    this.setState({ passado: { ...antes, [k]: { quem: t.para, ate: t.ate } } });
+    this.avisar(`${q[1].split(' ')[0]} recebeu a tarefa.`, 'Desfazer', { passado: antes });
+  }
+  historia(n) {
+    clearInterval(this.kt7); this.setState({ hist: n });
+    if (!this.kCalmo()) this.kt7 = setInterval(() => { const h = this.state.hist; if (h >= 3) clearInterval(this.kt7); else this.setState({ hist: h + 1 }); }, 3400);
+  }
+  responde(q, e) {
+    if (!q.trim()) { const i = document.getElementById('perg'); if (i) i.focus(); return; }
+    const x = q.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''), tem = (...l) => l.some((w) => x.includes(w));
+    const tipo = tem('vazi', 'livre', 'agenda', 'ocup', 'davi', 'marina', 'paula') ? 'vazias' : tem('convenio', 'cedro', 'lavanda', 'pix', 'cartao', 'dinheiro vivo', 'forma') ? 'formas' : tem('falt') ? 'faltas' : tem('dia', 'melhor', 'terca', 'segunda', 'quarta', 'quinta', 'sexta', 'sabado') ? 'dias' : tem('unidade', 'jardim', 'centro') ? 'unidades' : tem('gast', 'saiu', 'sai', 'custo', 'conta') ? 'saidas' : tem('entrou', 'fatur', 'receb', 'ganh') ? 'unidades' : 'duvida';
+    this.kAbrir('ia', 560, 480, { resp: tipo, perg: q, de: false })(e);
+  }
+  tarefa(k) { const t = TAREFA[k]; this.abre({ kpal: null, gav: k, para: t.para, ate: t.ate, msg: t.msg, mexeu: false }, 'g-msg'); }
+  renderVals() {
+    const s = this.state, pid = s.kpal ? s.kpal.id : '', P = PER[s.per], D = DADOS[s.per], us = s.un === 'todas' ? ['centro', 'jardim'] : [s.un];
+    const soma = (l) => l.reduce((a, b) => a + b, 0), por = (f) => soma(us.map((u) => f(D[u])));
+    const rs = (n) => s.oculto ? 'R$\u00a0••••' : `R$\u00a0${Math.round(n * 1000).toLocaleString('pt-BR')}`;
+    const nomeP = (n) => s.oculto ? n.split(' ').map((x) => `${x[0]}.`).join(' ') : n;
+    const chip = (on) => on ? { on: 'true', bg: '#E7F1F3', bd: '#0F6478', fg: '#0F6478' } : { on: 'false', bg: '#FFFFFF', bd: '#D9D7D1', fg: '#1B1712' };
+    const num = ['Nenhuma', 'Uma', 'Duas', 'Três', 'Quatro', 'Cinco'];
+    // comparação honesta: por dia aberto
+    const razaoDe = (per, us2) => (soma(us2.map((u) => soma(DADOS[per][u].entrou))) / PER[per].dias[0]) / (soma(us2.map((u) => DADOS[per][u].antes)) / PER[per].dias[1]);
+    const razao = (u) => razaoDe(s.per, [u]);
+    const fraseDe = (per, un) => {
+      const X = PER[per], mal = ['centro', 'jardim'].filter((u) => razaoDe(per, [u]) < 0.95);
+      if (un === 'todas') return razaoDe(per, ['centro', 'jardim']) < 0.95 ? X.bem[2] : mal.length ? X.bem[1] + UN[mal[0]] : X.bem[0];
+      return X.um[0] + UN[un] + (mal.includes(un) ? X.um[2] : X.um[1]);
+    };
+    const entrou = por((d) => soma(d.entrou)), antes = por((d) => d.antes), vai = por((d) => soma(d.vai)), saiu = por((d) => soma(d.saiu)), saiuAntes = por((d) => d.saiuAntes), aindaSai = por((d) => d.sai);
+    const r = (entrou / P.dias[0]) / (antes / P.dias[1]), ruins = ['centro', 'jardim'].filter((u) => razao(u) < 0.95);
+    const frase = fraseDe(s.per, s.un);
+    const dif = entrou - antes, dd = P.dias[0] - P.dias[1], pct = Math.round(Math.abs(r - 1) * 100);
+    const porDia = pct < 1 ? 'por dia, está igual' : `por dia, entrou ${pct}% a ${r > 1 ? 'mais' : 'menos'}`;
+    const qtd = ['', 'um dia aberto', 'dois dias abertos', 'três dias abertos'][Math.abs(dd)];
+    let explica = `Entraram ${rs(entrou)} ${P.quando}, ${dif === 0 ? 'o mesmo' : rs(Math.abs(dif)) + (dif > 0 ? ' a mais ' : ' a menos ')}${dif === 0 ? ' ' : ''}${P.ant}`;
+    if (!dd) explica += ', com os mesmos dias abertos.';
+    else if (dif < 0 && dd > 0) explica += `, mesmo com ${qtd} a mais. ${porDia[0].toUpperCase()}${porDia.slice(1)}.`;
+    else explica += `. ${P.nomeDias} teve ${qtd} a ${dd > 0 ? 'mais' : 'menos'}: ${porDia}.`;
+    if (s.un === 'todas' && ruins.length === 1 && s.per === 'mes') explica += ' O Centro subiu e cobriu a queda do Jardim.';
+
+    const feito = (k) => { const f = s.passado[k]; return f ? `Com ${GENTE.find((g) => g[0] === f.quem)[3]}, até ${f.ate.toLowerCase()}` : ''; };
+    // popover "de onde veio"
+    let p = { titulo: '', sub: '', linhas: [], nota: '', temNota: false, fonte: '', acao: '', agir: () => {}, temAcao: false, feito: '', temFeito: false, link: '', href: '#', temLink: false, left: 'auto', right: '0', top: 'calc(100% - 4px)', bottom: 'auto', orig: 'top right' };
+    const L = (k, v, apoio, total, w) => ({ temW: w > 0, w: `${(w || 0) * 100}%`, k, v, apoio: apoio || '', temApoio: !!apoio, bd: total ? '#1B1712' : '#ECEBE7', fg: total ? '#1B1712' : '#57534B', wt: total ? 600 : 400 });
+    const pop = (o) => { const t = o.tarefa, f = t ? feito(t) : ''; p = { ...p, ...o, temNota: !!o.nota, temLink: !!o.link, temAcao: !!t && !f, feito: f, temFeito: !!f, agir: () => this.tarefa(t) }; };
+    const esq = { left: '0', right: 'auto', orig: 'top left' }, cima = { top: 'auto', bottom: 'calc(100% - 4px)', orig: 'bottom right' };
+    const LARG = { entrou: [600, 720], prev: [560, 700], comp: [480, 480], noite: [460, 590] }, ab = (k) => ({ aberto: s.pop === k, aria: s.pop === k ? 'true' : 'false', z: s.pop === k ? 6 : 'auto', e: this.kEspiar(k), abrir: this.kAbrir(k, ...(LARG[k] || (k[0] === 'h' ? [540, 720] : k[1] === '-' ? [500, 640] : [460, 540])), { dia: null, de: false, alav: s.alav }) });
+    const unTxt = s.un === 'todas' ? 'As duas unidades' : `Unidade ${UN[s.un]}`;
+    const porUn = (f) => s.un === 'todas' ? ['centro', 'jardim'].map((u) => L(`Unidade ${UN[u]}`, f(D[u]))) : [];
+
+    if (pid === 'comp') pop({ ...esq, top: 'calc(100% + 8px)', titulo: 'Mesmo dia contra mesmo dia', sub: 'Mês cheio nunca é comparado com mês pela metade.', linhas: [
+      L(P.agora, `${P.dias[0]} dias abertos`), L(P.antes, `${P.dias[1]} dias abertos`),
+      L('Por dia aberto, agora', rs(Math.round(entrou / P.dias[0] * 100) / 100)), L('Por dia aberto, antes', rs(Math.round(antes / P.dias[1] * 100) / 100))],
+      nota: s.per === 'mes' ? 'Novembro perdeu dois dias com Finados e Consciência Negra. Hoje fica de fora porque ainda não acabou.' : s.per === 'nov' ? 'Outubro teve três dias abertos a mais. Por isso olhamos também o valor por dia.' : 'As duas semanas abriram de segunda a sábado, sem feriado.',
+      fonte: 'Dias abertos vêm de Configurações, em Agenda e horários.', link: 'Ver dias e feriados', href: 'Configuracoes.dc.html' });
+    if (pid === 'entrou') pop({ titulo: 'De onde entrou', sub: `${unTxt}, ${P.agora}`, linhas: FORMAS.map((f, i) => L(f, rs(por((d) => d.entrou[i])), '', false, por((d) => d.entrou[i]) / entrou)).concat([L('Entrou', rs(entrou), '', true)]), nota: s.per === 'mes' && s.un !== 'jardim' ? `Hoje, até ${s.pago ? "10:21" : "10:20"}, entraram mais ${rs(s.pago ? 1.2 : 0.8)}. Contam a partir de amanhã.` : '', fonte: 'Pagamentos confirmados, lidos às 10:18.', link: 'Abrir o financeiro', href: 'Repasses.dc.html' });
+    if (pid === 'vai') pop({ titulo: s.per === 'mes' ? 'O que ainda vai entrar' : 'O que falta entrar', sub: `${unTxt}, ${P.catApoio}`, linhas: D.nomesVai.map((f, i) => [f, por((d) => d.vai[i])]).filter((x) => x[1]).map((x) => L(x[0], rs(x[1]), '', false, x[1] / vai)).concat([L(P.cat, rs(vai), '', true)]), nota: s.per === 'mes' ? 'Consulta marcada não é dinheiro certo: quem faltar sai desta conta.' : '', fonte: 'Agenda, convênios e cartão, lidos às 10:18.', tarefa: 'vai', acao: 'Pedir para conferir', link: 'Abrir o financeiro', href: 'Repasses.dc.html' });
+    if (pid === 'saiu') pop({ titulo: 'Para onde foi', sub: `${unTxt}, ${P.agora}`, linhas: SAIDAS.map((f, i) => L(f, rs(por((d) => d.saiu[i])), '', false, por((d) => d.saiu[i]) / saiu)).concat([L('Saiu', rs(saiu), '', true)]), nota: `${P.mesAnt}${s.per === 'mes' ? ' no mesmo dia' : ''}: ${rs(saiuAntes)}.${aindaSai ? ` Até o dia 31 ainda saem ${rs(aindaSai)}, fora desta conta.` : ''}`, fonte: 'Contas pagas, lidas às 10:18.', link: 'Ver os repasses', href: 'Repasses.dc.html' });
+    const vagas = s.un === 'centro' ? D.horas.davi.centro : D.horas.davi.jardim, nV = Math.min(8, vagas[0] - vagas[1]), onde = s.un === 'centro' ? 'Centro' : 'Jardim';
+    const [a1, a2, a3] = s.per === 'mes' ? s.alav : [0, 0, 0], orcN = ORC.filter((o) => us.includes(o[0])).sort((a, b) => b[3] - a[3] || b[4] - a[4]), retN = soma(us.map((u) => RET[u][0]));
+    const g1v = a1 * .16, g2v = soma(orcN.slice(0, a2).map((o) => o[3])) / 2, g3v = a3 * .1, base31 = entrou - saiu + vai - aindaSai, fim = base31 + g1v + g2v + g3v, meta = META[s.un];
+    const mais = [[g1v, `${a1} ${a1 === 1 ? 'consulta' : 'consultas'} a mais do Dr. Davi`], [g2v, `${a2} ${a2 === 1 ? 'orçamento aceito' : 'orçamentos aceitos'}`], [g3v, `${a3} ${a3 === 1 ? 'retorno marcado' : 'retornos marcados'}`]].filter((x) => x[0]);
+    const poe = (i) => (e) => { const l = [...this.state.alav]; l[i] = Number(e.target.value); this.setState({ alav: l }); };
+    const teto31 = Math.max(meta, base31 + nV * .16 + soma(orcN.map((o) => o[3])) / 2 + retN * .1) * 1.03, p31 = (n) => `${(n / teto31 * 100).toFixed(1)}%`;
+    const pv = { valor: rs(fim), meta: rs(meta), bateu: fim >= meta, falta: fim < meta, dif: rs(meta - fim), w: p31(fim), base: p31(base31), mx: p31(meta), cor: fim >= meta ? '#1F7A4D' : '#0F6478', alav: [
+      { id: 'al1', t: `Se o Dr. Davi encher a agenda no ${onde}`, s: 'Consulta de R$\u00a0400, a clínica fica com 40%', v: `+${rs(g1v)}`, n: a1, max: nV, fala: `${a1} de ${nV} consultas`, i: 0 },
+      { id: 'al2', t: 'Se os orçamentos parados forem aceitos', s: a2 ? `${a2} de ${orcN.length}: ${orcN.slice(0, a2).map((o) => nomeP(o[1]).split(' ')[0]).slice(0, 3).join(', ')}${a2 > 3 ? ' e outros' : ''}. Metade vira custo` : 'Do maior para o menor. Metade vira custo e repasse', v: `+${rs(g2v)}`, n: a2, max: orcN.length, fala: `${a2} de ${orcN.length} orçamentos`, i: 1 },
+      { id: 'al3', t: 'Se quem não voltou marcar o retorno', s: 'Retorno de R$\u00a0200, a clínica fica com metade', v: `+${rs(g3v)}`, n: a3, max: retN, fala: `${a3} de ${retN} retornos`, i: 2 }
+    ].map((a) => ({ ...a, n: String(a.n), max: String(a.max), cor: a.n ? '#1F7A4D' : '#6B665D', muda: poe(a.i) })) };
+    if (pid === 'sobra' || pid === 'prev') pop({ ...cima, titulo: pid === 'prev' ? 'E se…' : 'A conta', sub: pid === 'prev' ? `Mexa e veja o mês mudar. ${unTxt}` : unTxt, linhas: [L('Entrou', rs(entrou)), L('Saiu', `− ${rs(saiu)}`), L(s.per === 'mes' ? 'Sobra até aqui' : 'Sobrou', rs(entrou - saiu), '', true), L(P.cat, `+ ${rs(vai)}`)].concat(aindaSai ? [L('Ainda vai sair', `− ${rs(aindaSai)}`)] : []).concat([L(s.per === 'mes' ? 'Se nada mudar, dia 31' : 'Quando tudo entrar', rs(base31), '', true)]), nota: pid === 'prev' ? 'É uma simulação com as contas de hoje, não uma promessa.' : 'Sobra é entrada menos saída, e não é lucro: falta o que o contador fecha.', fonte: '', link: 'Abrir o financeiro', href: 'Repasses.dc.html' });
+    if (pid === 'faltas') { const f = por((d) => d.falta[0]), sem = Math.ceil(f * .6), cima2 = Math.round((f - sem) * .6); pop({ ...cima, titulo: 'Quem faltou e por quê', sub: `${unTxt}, ${P.agora}`, linhas: [L('Não respondeu à confirmação', String(sem), '', false, sem / f), L('Avisou em cima da hora', String(cima2), '', false, cima2 / f), L('Confirmou e não veio', String(f - sem - cima2), '', false, (f - sem - cima2) / f), L('Faltas', `${f} de ${por((d) => d.falta[1])}`, '', true)], nota: `${P.mesAnt}${s.per === 'mes' ? ' no mesmo dia' : ''}: ${por((d) => d.faltaAntes[0])} de ${por((d) => d.faltaAntes[1])}.`, fonte: 'Conta como falta quem passou de 15 minutos sem chegar.', tarefa: 'faltas', acao: 'Confirmar por telefone', link: 'Abrir a agenda', href: 'Agenda.dc.html' }); }
+    PROF.forEach(([k, nome]) => { if (pid !== 'h-' + k) return; const h = (i) => soma(us.map((u) => D.horas[k][u][i])); pop({ ...cima, titulo: `Agenda d${k === 'davi' ? 'o' : 'a'} ${nome}`, sub: `${unTxt}, ${P.agora}`, linhas: [L('Horas abertas', `${h(0)} h`), L('Com paciente', `${h(1)} h`)].concat(s.un === 'todas' ? ['centro', 'jardim'].map((u) => L(`Vazias no ${UN[u]}`, `${D.horas[k][u][0] - D.horas[k][u][1]} h`)) : []).concat([L('Vazias', `${h(0) - h(1)} h`, '', true)]), nota: k === 'davi' && s.un !== 'centro' && s.per !== 'nov' ? 'No Jardim, o vazio se concentra em terça e quinta à tarde.' : '', fonte: 'Só conta hora aberta. Folga e bloqueio ficam de fora.', tarefa: k === 'davi' && s.un !== 'centro' && s.per !== 'nov' ? 'davi' : null, acao: 'Preencher a agenda', link: 'Abrir a agenda', href: 'Agenda.dc.html' }); });
+    const orc = ORC.filter((o) => us.includes(o[0])).sort((a, b) => b[3] - a[3] || b[4] - a[4]), aut = AUT.filter((o) => us.includes(o[0]));
+    const ret = us.reduce((a, u) => a.map((v, i) => v + RET[u][i]), [0, 0, 0, 0]), oT = soma(orc.map((o) => o[3]));
+    if (pid === 'orc') { const resto = orc.slice(3); pop({ ...cima, titulo: `${orc.length} orçamentos sem resposta`, sub: 'Enviados há mais de 15 dias, do maior para o menor', linhas: orc.slice(0, 3).map((o) => L(nomeP(o[1]), rs(o[3]), `${o[2]}, há ${o[4]} dias`, false, o[3] / oT)).concat(resto.length ? [L(`Mais ${resto.length}`, rs(soma(resto.map((o) => o[3]))), '', false, soma(resto.map((o) => o[3])) / oT)] : []).concat([L('Parado', rs(oT), '', true)]), fonte: 'Orçamento aceito ou recusado sai da lista sozinho.', tarefa: 'orcs', acao: 'Pedir para retomar', link: 'Ver os pacientes', href: 'Prontuario.dc.html' }); }
+    if (pid === 'aut') pop({ ...cima, titulo: 'Esperando o convênio', sub: 'Do atendimento mais próximo para o mais distante', linhas: aut.slice(0, 4).map((o) => L(nomeP(o[1]), o[3], `${o[2]}, pedida há ${o[4]} dias`)), nota: aut.length > 4 ? `Mais 1 para ${aut[4][3]}.` : '', fonte: 'Situação lida nos portais dos convênios às 9:40.', tarefa: 'auts', acao: 'Cobrar os convênios', link: 'Abrir a agenda', href: 'Agenda.dc.html' });
+    if (pid === 'ret') pop({ ...cima, titulo: 'Retornos que não voltaram', sub: 'O prazo pedido na consulta passou', linhas: [L('Retornos que venceram em 30 dias', String(ret[2])), L('Já marcaram ou vieram', String(ret[2] - ret[0]), '', false, (ret[2] - ret[0]) / ret[2]), L('Ainda não marcaram', String(ret[0]), `${ret[1]} aceitam WhatsApp, ${ret[0] - ret[1]} só telefone`, true, ret[0] / ret[2])], nota: `Em 20 de novembro eram ${ret[3]}.`, fonte: 'Prazo escrito por quem atendeu, no fim da consulta.', tarefa: 'rets', acao: 'Chamar de volta', link: 'Ver os pacientes', href: 'Prontuario.dc.html' });
+
+    const DEC = [
+      { k: 'aut', un: 'centro', titulo: `${s.oculto ? 'Um ultrassom' : 'O ultrassom da Ângela'} ainda não foi autorizado`, texto: 'É depois de amanhã, e o Cedro não respondeu em 9 dias.', acao: 'Cobrar o convênio' },
+      { k: 'davi', un: 'jardim', titulo: 'O Dr. Davi está com a agenda vazia no Jardim', texto: '19 das 32 horas abertas em dezembro ficaram sem paciente.', acao: 'Preencher a agenda' },
+      { k: 'pedro', un: 'jardim', titulo: `${s.oculto ? 'Um' : 'O'} orçamento de ${rs(5)} parou há 31 dias`, texto: `${s.oculto ? 'O paciente' : 'Pedro Vidal'} recebeu e ninguém voltou a falar.`, acao: 'Retomar' }
+    ].filter((d) => us.includes(d.un));
+    if (pid === 'd-aut') pop({ ...esq, titulo: 'Ultrassom, Convênio Cedro', sub: `${nomeP('Ângela Moura')}, 23/12, Unidade Centro`, linhas: [L('Pedido enviado', '12/12'), L('Sem resposta', '9 dias'), L('Atendimento', 'quarta, 23/12')], nota: 'Em 11/12 o Cedro recusou uma consulta dela por falta de autorização. Vale resolver antes.', fonte: 'Portal do convênio, lido às 9:40.', tarefa: 'aut', acao: 'Pode fazer', plano: 'aut', link: 'Abrir a agenda', href: 'Agenda.dc.html' });
+    if (pid === 'd-davi') pop({ ...esq, titulo: 'Dr. Davi no Jardim', sub: '1 a 20 de dezembro', linhas: [L('Horas abertas', '32 h'), L('Com paciente', '13 h'), L('Vazias', '19 h', 'terça e quinta à tarde', true), L('Novembro, no mesmo dia', '7 h de 30')], nota: 'No Centro ele está com 75% da agenda cheia. O problema é a unidade, não o médico.', fonte: 'Só conta hora aberta. Folga e bloqueio ficam de fora.', tarefa: 'davi', acao: 'Pode fazer', plano: 'davi', link: 'Abrir a agenda', href: 'Agenda.dc.html' });
+    if (pid === 'd-pedro') pop({ ...esq, titulo: 'Tratamento do joelho', sub: `${nomeP('Pedro Vidal')}, Unidade Jardim`, linhas: [L('Valor', rs(5)), L('Enviado', '20/11'), L('Último contato', 'nenhum depois do envio')], nota: 'Ele está em consulta com o Dr. Davi agora. Pode ser a hora de perguntar.', fonte: 'Orçamentos e mensagens da clínica.', tarefa: 'pedro', acao: 'Pode fazer', plano: 'pedro', link: 'Abrir o prontuário', href: 'Prontuario.dc.html' });
+    const pend = DEC.filter((d) => !s.passado[d.k]).length;
+
+    // ---------- dia a dia ----------
+    const reparte = (total, pesos) => { const q = pesos.map((x) => Math.round(total * 10 * x / soma(pesos))), d = Math.round(total * 10) - soma(q); q[0] += d; return q.map((x) => x / 10); };
+    const PN = [1.1, 1.05, 1, 1.15, .7, 1, 1.1, .95, 1.05, 1, .6, 1.05, 1, 1.1, .95], PN2 = [.6, 1.1, 1, 1.15, .95, 1.05, .65, 1];
+    const serieU = (u) => s.per === 'nov' ? reparte(DADOS.mes[u].antes, PN).concat(reparte(soma(D[u].entrou) - DADOS.mes[u].antes, PN2)) : s.per === 'sem' ? DIAS[u].slice(-6) : DIAS[u];
+    const datas = s.per === 'nov' ? NOVDIAS : s.per === 'sem' ? DATAS.slice(-6) : DATAS, mesN = s.per === 'nov' ? 10 : 11, serie = datas.map((_, i) => soma(us.map((u) => serieU(u)[i])));
+    const nomeDia = (i) => `${SEMANA[new Date(2026, mesN, datas[i]).getDay()]}, ${datas[i]} de ${mesN === 11 ? 'dezembro' : 'novembro'}`, media = antes / P.dias[1], mxS = Math.max(...serie, media) * 1.04, iD = s.dia == null ? serie.indexOf(Math.max(...serie)) : Math.min(s.dia, serie.length - 1);
+    const g1 = { dia: nomeDia(iD), valor: rs(serie[iD]), fala: `${nomeDia(iD)}, ${rs(serie[iD])}`, i: String(iD), max: String(serie.length - 1), x: `${(iD + .5) / serie.length * 100}%`, media: `${media / mxS * 100}%`, leg: `Tracejado: a média por dia aberto antes, ${rs(Math.round(media * 10) / 10)}. Passe o dedo pelos dias.`,
+      barras: serie.map((v, i) => ({ h: `${v / mxS * 100}%`, c: i === iD ? '#0F6478' : '#BBD8DE', d: `${240 + i * 22}ms` })), muda: (e) => this.setState({ dia: Number(e.target.value) }),
+      mexe: (e) => { const b = e.currentTarget.getBoundingClientRect(), i = Math.max(0, Math.min(serie.length - 1, Math.floor((e.clientX - b.left) / b.width * serie.length))); if (i !== this.state.dia) this.setState({ dia: i }); } };
+    // ---------- semana da agenda ----------
+    const kG = pid.startsWith('h-') && s.per === 'mes' ? pid.slice(2) : '', cels = [];
+    if (kG) ['m', 't'].forEach((tu, a) => { cels.push({ t: tu === 'm' ? 'Manhã' : 'Tarde', bg: 'transparent', cor: 'transparent', n: '0%', fg: '#57534B', h: '56px', d: `${200 + a * 40}ms` }); for (let d = 0; d < 6; d++) { const v = us.map((u) => GRADE[kG][u][tu][d]).filter(Boolean), ab2 = soma(v.map((x) => x[0])), oc = soma(v.map((x) => x[1])), c = ab2 ? oc / ab2 : 0, ruim = ab2 && c < .4; cels.push(ab2 ? { t: ab2 - oc ? `${ab2 - oc} h` : 'cheia', bg: ruim ? '#FFF3DC' : '#E7F1F3', cor: ruim ? '#F7C566' : '#A9CDD5', n: `${c * 100}%`, fg: '#1B1712', h: '56px', d: `${260 + (a * 6 + d) * 32}ms` } : { t: '', bg: '#F7F7F5', cor: 'transparent', n: '0%', fg: '#6B665D', h: '56px', d: `${260 + (a * 6 + d) * 32}ms` }); } });
+    const gr = { cel: cels, dias: ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'].map((t) => ({ t })), fala: 'Horas livres por dia da semana e turno em dezembro' };
+    // ---------- resumo em história ----------
+    const espera = ['aut', 'davi', 'pedro'].filter((k) => !s.passado[k]).length;
+    const HIST = [['20 de dezembro', `${fraseDe('mes', 'todas')}.`, 'Comparado com novembro, dia contra dia.'], ['Hoje, até agora', `${s.pago ? 'Três pagamentos' : 'Dois pagamentos'} confirmados`, `Somam ${rs(s.pago ? 1.2 : .8)}. Contam no mês a partir de amanhã.`], ['Vale olhar', 'O Dr. Davi está com horas livres no Jardim', '19 das 32 horas de dezembro, quase todas em terça e quinta à tarde.'], ['Para amanhã', espera ? `${num[espera]} ${espera === 1 ? 'coisa pede' : 'coisas pedem'} você` : 'Nada espera por você', espera ? 'Os recados já estão prontos para passar adiante.' : 'Está tudo com a equipe.']], hi = s.hist;
+    const hs = { k: HIST[hi][0], t: HIST[hi][1], s: HIST[hi][2], a: `sobe${hi % 2 ? 'B' : 'A'} 460ms cubic-bezier(.22,1,.36,1)`, barras: HIST.map((_, i) => ({ tr: i > hi ? 'scaleX(0)' : 'scaleX(1)', a: i === hi ? 'passa 3400ms linear' : 'none' })), toca: () => this.historia(Math.min(3, hi + 1)), vai: (e) => { e.stopPropagation(); this.historia(Math.min(3, hi + 1)); }, volta: (e) => { e.stopPropagation(); this.historia(Math.max(0, hi - 1)); } };
+    if (pid === 'noite') pop({ titulo: 'Seu dia em quatro cartões', sub: s.noite ? `É isto que chega às ${s.hora}.` : 'O envio está desligado.' });
+    // ---------- pergunta em português ----------
+    let rp = { barras: [], ops: [], certo: true, fonte: '' };
+    if (pid === 'ia') {
+      const bar = (l, f) => { const m = Math.max(...l.map((x) => x[1])); return l.map((x, i) => ({ k: x[0], v: f(x[1]), w: `${Math.max(2, x[1] / m * 100)}%`, c: i ? '#BBD8DE' : '#0F6478', wt: i ? 400 : 600, d: `${380 + i * 90}ms` })); }, ord = (l) => l.filter((x) => x[1]).sort((a, b) => b[1] - a[1]), onde2 = `${unTxt}, ${P.agora}`, art = (n) => n[0] === 'D' && n[1] === 'r' && n[2] === '.' ? 'O' : 'A';
+      const R = {
+        vazias: () => { const l = ord(PROF.map(([k, n]) => [n, soma(us.map((u) => D.horas[k][u][0] - D.horas[k][u][1]))])); return [`${art(l[0][0])} ${l[0][0]} tem ${l[0][1]} horas vazias`, bar(l, (v) => `${v} h`), 'Agenda da clínica: horas abertas menos horas com paciente. Folga e bloqueio ficam de fora. Lida às 10:18.']; },
+        formas: () => { const l = ord(FORMAS.map((f, i) => [f, por((d) => d.entrou[i])])), c = por((d) => d.entrou[3] + d.entrou[4]); return [`${Math.round(c / entrou * 100)}% do que entrou veio de convênio`, bar(l, rs), `${rs(c)} de ${rs(entrou)}. São os pagamentos já confirmados, lidos às 10:18.`]; },
+        faltas: () => { const l = ['centro', 'jardim'].map((u) => [`Unidade ${UN[u]}`, D[u].falta[0], D[u].falta[1]]).sort((a, b) => b[1] / b[2] - a[1] / a[2]); return [`Faltaram ${l[0][1] + l[1][1]} pessoas em ${l[0][2] + l[1][2]} horários`, bar(l, (v) => `${v} faltas`), 'Conta como falta quem passou de 15 minutos sem chegar. As duas unidades juntas.']; },
+        dias: () => { const l = ord(serie.map((v, i) => [nomeDia(i), v])).slice(0, 4); return [`O melhor dia foi ${l[0][0].toLowerCase()}`, bar(l, rs), 'Pagamentos confirmados em cada dia aberto. Hoje fica de fora porque ainda não acabou.']; },
+        unidades: () => { const l = ord(['centro', 'jardim'].map((u) => [`Unidade ${UN[u]}`, soma(D[u].entrou)])); return [`O ${UN.centro} trouxe ${Math.round(l[0][1] / (l[0][1] + l[1][1]) * 100)}% do que entrou`, bar(l, rs), 'Pagamentos confirmados nas duas unidades, lidos às 10:18.']; },
+        saidas: () => { const l = ord(SAIDAS.map((f, i) => [f, por((d) => d.saiu[i])])); return [`${Math.round(l[0][1] / saiu * 100)}% do que saiu foi para equipe e repasses`, bar(l, rs), 'Contas já pagas, lidas às 10:18.']; }
+      }[s.resp];
+      if (R) { const [a, b, c] = R(); rp = { ...rp, barras: b, fonte: c }; pop({ titulo: a, sub: `“${s.perg}” ${onde2}.` }); }
+      else { rp = { ...rp, certo: false, ops: [['Quanto entrou em cada unidade', 'unidades'], ['Quem tem mais horas vazias', 'vazias'], ['Para onde foi o dinheiro', 'saidas']].map((o) => ({ t: o[0], usar: () => { this.setState({ resp: o[1], perg: o[0] }); this.kFoco('k-x'); } })) }; pop({ titulo: 'Não entendi com certeza', sub: `“${s.perg}” pode ser mais de uma coisa. Qual delas?` }); }
+      rp.de = s.de; rp.deAria = s.de ? 'true' : 'false'; rp.abreDe = () => this.setState({ de: !s.de });
+    }
+    // ---------- intenção antes da ação ----------
+    const kP = p.plano && !s.passado[p.plano] ? p.plano : '', PL = kP ? PLANO[kP] : ['', []];
+    const pl = { certeza: PL[0], passos: PL[1].map((x, i) => { const c = kP + i, on = !s.fora[c]; return { t: x, on: on ? 'true' : 'false', bg: on ? '#F9B52B' : '#FFFFFF', bd: on ? '#C77D00' : '#8A847A', fg: on ? '#1B1712' : '#6B665D', risco: on ? 'none' : 'line-through', vira: () => { if (on && PL[1].filter((_, n) => !s.fora[kP + n]).length === 1) return; this.setState({ fora: { ...s.fora, [c]: on } }); } }; }) };
+    if (kP) { const f = () => { this.passa(kP); this.kFechar(); }; p.agir = this.kBotao('plano', f); p.bt = this.kBt('plano'); p.temAjuste = true; p.ajustar = () => this.tarefa(kP); } else p.bt = {};
+    p.pe = p.temAcao || p.temFeito || p.temLink;
+    // ---------- pilha ----------
+    const vivas = s.ordem.map((k) => DEC.find((d) => d.k === k)).filter((d) => d && !s.passado[d.k]), nD = DEC.length, feitas = nD - vivas.length;
+    const pilha = DEC.map((d) => { const pos = vivas.indexOf(d), foi = pos < 0, q = GENTE.find((g) => g[0] === TAREFA[d.k].para); return { ...d, ...ab('d-' + d.k), cls: foi ? 'pfoi' : `p${pos}`, escondido: pos === 0 ? 'false' : 'true', tab: pos === 0 ? '0' : '-1', idT: pos === 0 ? 't-dec' : `t-${d.k}`, conta: `Pede você, ${feitas + pos + 1} de ${nD}`, pontos: DEC.map((_, i) => ({ c: i < feitas ? '#1F7A4D' : i === feitas ? '#F9B52B' : '#ECEBE7' })), previa: s.oculto ? 'escondido' : TAREFA[d.k].msg, botao: `Passar para ${q[3]}`, passar: this.kBotao(d.k, () => this.passa(d.k)), bt: this.kBt(d.k), verAria: `Ver o caso: ${d.titulo}`, depois: () => this.setState({ ordem: this.state.ordem.filter((x) => x !== d.k).concat([d.k]) }) }; });
+    const quem = [...new Set(DEC.map((d) => s.passado[d.k]).filter(Boolean).map((f) => GENTE.find((g) => g[0] === f.quem)[1].split(' ')[0]))];
+    // ---------- espiar ----------
+    const espia = (id) => {
+      const h = (k, i) => soma(us.map((u) => D.horas[k][u][i]));
+      if (id === 'entrou') return { t: `${rs(entrou / P.dias[0])} por dia aberto`, s: `Melhor dia: ${nomeDia(serie.indexOf(Math.max(...serie))).toLowerCase()}`, barras: serie.slice(-12), linhas: porUn((d) => rs(soma(d.entrou))).map((x) => [x.k, x.v]), pe: 'Toque para andar pelos dias.' };
+      if (id === 'vai') return { t: 'De onde vem', linhas: D.nomesVai.map((f, i) => [f, por((d) => d.vai[i])]).filter((x) => x[1]).map((x) => [x[0], rs(x[1])]) };
+      if (id === 'saiu') return { t: 'O que mais pesou', linhas: SAIDAS.map((f, i) => [f, por((d) => d.saiu[i])]).slice(0, 3).map((x) => [x[0], rs(x[1])]), pe: `${P.mesAnt}: ${rs(saiuAntes)}` };
+      if (id === 'sobra') return { t: `${Math.round((entrou - saiu) / entrou * 100)}% do que entrou ficou`, linhas: porUn((d) => rs(soma(d.entrou) - soma(d.saiu))).map((x) => [x.k, x.v]), pe: 'Não é lucro: falta o que o contador fecha.' };
+      if (id === 'prev') return { t: 'Mexa em três alavancas', s: 'Agenda do Dr. Davi, orçamentos e retornos.', linhas: [['Se nada mudar', rs(base31)], ['Meta', rs(meta)]] };
+      if (id === 'orc') return { t: 'Os três maiores', linhas: orc.slice(0, 3).map((o) => [nomeP(o[1]), rs(o[3])]) };
+      if (id === 'aut') return { t: 'Por data de atendimento', linhas: aut.slice(0, 3).map((o) => [nomeP(o[1]), o[3], o[3] === '23/12' ? '#A85800' : '']) };
+      if (id === 'ret') return { t: `${ret[1]} aceitam WhatsApp`, linhas: [['Venceram em 30 dias', String(ret[2])], ['Já marcaram ou vieram', String(ret[2] - ret[0]), '#1F7A4D']] };
+      if (id === 'faltas') return { t: 'Onde faltam mais', linhas: us.map((u) => [`Unidade ${UN[u]}`, `${D[u].falta[0]} de ${D[u].falta[1]}`]) };
+      const k = id.slice(2); return { t: `${h(k, 0) - h(k, 1)} horas vazias`, linhas: us.map((u) => [`Vazias no ${UN[u]}`, `${D.horas[k][u][0] - D.horas[k][u][1]} h`, D.horas[k][u][1] / D.horas[k][u][0] < .5 ? '#A85800' : '']), pe: s.per === 'mes' ? 'Toque para ver a semana.' : '' };
+    };
+    const vivo = { bg: '#E8F3EC', fg: '#1F7A4D', ico: 'M3 7h18v11H3zM3 11h18M7 15h4', q: 'Agora, 10:21', t: `${rs(.4)} confirmados`, s: `${nomeP('Lívia Monteiro')}, no cartão. Hoje já são ${rs(1.2)}.`, b: 'Ver o que entrou', agir: ab('entrou').abrir };
+
+    const teto = Math.max(entrou + vai, antes, saiu, saiuAntes) * 1.02, pc = (n) => `${(n / teto * 100).toFixed(1)}%`;
+    const ORD = { entrou: 1, vai: 2, saiu: 3, sobra: 4, 'h-marina': 4, 'h-davi': 5, 'h-paula': 6, faltas: 7, prev: 5, orc: 6, aut: 7, ret: 8 };
+    const linhaD = (k, nome, apoio, v, x, cor, ant) => ({ ...ab(k), nome, apoio, valor: rs(this.kN(v)), sobe: this.kSobe(ORD[k]), numAria: `${nome}: ${rs(v)}. Ver de onde veio`, x: pc(x), w: pc(v), cor, temTraco: ant != null, traco: pc(ant || 0) });
+    const difTxt = (a, b) => a === b ? 'igual' : `${rs(Math.abs(a - b))} a ${a > b ? 'mais' : 'menos'}`;
+    const g0 = s.gav ? TAREFA[s.gav] : TAREFA.aut, gq = GENTE.find((g) => g[0] === s.para) || GENTE[0];
+    const esc = (k, rotulo, nome, ops) => ({ ...ab(k), rotulo: `${rotulo}: ${nome}`, nome, bd: s.pop === k ? '#1B1712' : '#D9D7D1', abrir: this.alterna(k, 'x'), opcoes: ops });
+    const op = (campo) => ([k, nome, apoio]) => { const on = s[campo] === k; return { nome, apoio, on: on ? 'true' : 'false', sim: on, bg: on ? '#E7F1F3' : 'transparent', fg: on ? '#0F6478' : '#1B1712', usar: () => { this.setState({ [campo]: k, dia: null, alav: [0, 0, 0], kv: 1 - s.kv }); this.fechar(); this.kConta(); } }; };
+    const topo = ['per', 'un', 'noite'].includes(s.pop), prox = pend ? `${num[pend]} ${pend === 1 ? 'coisa pede' : 'coisas pedem'} você` : 'Nada espera por você';
+    return {
+      escolhas: [esc('per', 'Período', P.nome, Object.keys(PER).map((k) => [k, PER[k].nome, PER[k].apoio]).map(op('per'))), esc('un', 'Unidade', s.un === 'todas' ? 'Toda a clínica' : UN[s.un], [['todas', 'Toda a clínica', 'Centro e Jardim somados'], ['centro', 'Centro', 'só a Unidade Centro'], ['jardim', 'Jardim', 'só a Unidade Jardim']].map(op('un')))],
+      zTopo: topo ? 6 : 'auto', zComp: s.pop === 'comp' ? 6 : 'auto', zMeio: ['entrou', 'vai', 'saiu', 'sobra'].includes(s.pop) || (s.pop || '').startsWith('d-') ? 6 : 'auto', zSobra: s.pop === 'sobra' ? 6 : 'auto', zBaixo: ['orc', 'aut', 'ret', 'faltas'].includes(s.pop) || (s.pop || '').startsWith('h-') ? 6 : 'auto',
+      oculto: s.oculto, aberto: !s.oculto, ocultoAria: s.oculto ? 'true' : 'false', olhoTxt: s.oculto ? 'Mostrar' : 'Esconder', esconde: () => this.setState({ oculto: !s.oculto }),
+      noiteTxt: s.noite ? `Resumo às ${s.hora.slice(0, 2)}h` : 'Resumo desligado', noiteBd: s.pop === 'noite' ? '#1B1712' : 'transparent', abreNoite: (e) => { this.kAbrir('noite', 460, 600)(e); this.historia(0); }, popNoite: s.pop === 'noite', noiteAria: s.pop === 'noite' ? 'true' : 'false', noiteOn: s.noite ? 'true' : 'false', viraNoite: () => this.setState({ noite: !s.noite }), noiteEnche: s.noite ? 'translateX(0)' : 'translateX(-101%)', noiteAnda: s.noite ? 'translateX(22px)' : 'translateX(0)',
+      horas: ['19:00', '20:00', '21:00', '22:00'].map((t) => ({ t, ...chip(s.noite && s.hora === t), usar: () => this.setState({ hora: t, noite: true }) })), previa: `${['aut', 'davi', 'pedro'].filter((k) => !s.passado[k]).length ? num[['aut', 'davi', 'pedro'].filter((k) => !s.passado[k]).length] + (['aut', 'davi', 'pedro'].filter((k) => !s.passado[k]).length === 1 ? ' coisa pede você' : ' coisas pedem você') : 'Nada espera por você'}. Toque para abrir.`,
+      frase: `${frase}.`, fraseNoite: `${fraseDe('mes', 'todas')}.`, explica, abreComp: ab('comp').abrir, popComp: s.pop === 'comp', compAria: s.pop === 'comp' ? 'true' : 'false',
+      tDec: DEC.length ? (pend ? prox : 'Tudo encaminhado') : 'Nada pede você', semDec: !DEC.length,
+      decisoes: DEC.map((d) => ({ ...d, ...ab('d-' + d.k), verAria: `Ver o caso: ${d.titulo}`, pendente: !s.passado[d.k], feito: !!s.passado[d.k], selo: feito(d.k), agir: () => this.tarefa(d.k) })),
+      dinheiro: [linhaD('entrou', 'Entrou', difTxt(entrou, antes), entrou, 0, '#0F6478', antes), linhaD('vai', P.cat, P.catApoio, vai, entrou, '#9CC3CB', null), linhaD('saiu', 'Saiu', difTxt(saiu, saiuAntes), saiu, 0, '#57534B', saiuAntes), linhaD('sobra', s.per === 'mes' ? 'Sobra' : 'Sobrou', s.per === 'mes' ? 'até aqui' : 'entrada menos saída', entrou - saiu, saiu, '#1F7A4D', null)],
+      legenda: P.leg, sobraTxt: s.per === 'mes' ? 'Sobra até aqui' : 'Sobrou', sobra: rs(entrou - saiu), sobraNum: `Sobra: ${rs(entrou - saiu)}. Ver a conta`, abreSobra: this.alterna('sobra'), popSobra: s.pop === 'sobra', sobraAria: s.pop === 'sobra' ? 'true' : 'false',
+      agenda: PROF.map(([k, nome]) => { const h = (i) => soma(us.map((u) => D.horas[k][u][i])), a = Math.round(h(1) / h(0) * 100), b = Math.round(h(3) / h(2) * 100), cai = b - a >= 10; return { ...ab('h-' + k), nome, canal: true, rotW: '148px', apoio: cai ? `caiu, era ${b}%` : `${P.mesAnt}, ${b}%`, corApoio: cai ? '#A85800' : '#6B665D', sobe: this.kSobe(ORD['h-' + k]), valor: `${Math.round(this.kN(a))}%`, numAria: `${nome}: ${a}% da agenda ocupada, antes ${b}%. Ver de onde veio`, w: `${a}%`, traco: `${b}%`, cor: cai ? '#F2A20C' : '#0F6478' }; })
+        .concat([(() => { const f = por((d) => d.falta[0]), t = por((d) => d.falta[1]), fa = por((d) => d.faltaAntes[0]), ta = por((d) => d.faltaAntes[1]), a = Math.round(f / t * 100), b = Math.round(fa / ta * 100); return { ...ab('faltas'), nome: 'Faltas', canal: false, rotW: '260px', w: '0%', traco: '0%', corApoio: '#6B665D', apoio: `${f} em ${t} horários, ${a === b ? `igual a antes` : `era ${b}%`}`, sobe: this.kSobe(7), cor: '#0F6478', valor: `${Math.round(this.kN(a))}%`, numAria: `Faltas: ${a}%. Ver de onde veio` }; })()]),
+      parado: [
+        { ...ab(s.per === 'mes' ? 'prev' : 'sobra'), nome: s.per === 'mes' ? 'E se…' : 'Quando tudo entrar', apoio: s.per === 'mes' ? `${fim >= meta ? 'passa da' : 'para a'} meta, ${rs(meta)}${mais.length ? ', com suas mudanças' : ''}` : 'somando o que falta receber', valor: rs(this.kN(fim)), numAria: `Sobraria no dia 31: ${rs(fim)}. Simular`, bg: '#E7F1F3', bd: '#E7F1F3', fg: '#0F6478', sobe: this.kSobe(5) },
+        { ...ab('orc'), nome: 'Orçamentos parados', apoio: feito('orcs') || `${orc.length} sem resposta, o maior é ${rs(orc[0][3])}`, valor: rs(this.kN(oT)), numAria: `Orçamentos parados: ${rs(oT)}. Ver de onde veio` },
+        { ...ab('aut'), nome: 'Autorizações', apoio: feito('auts') || `sem resposta, a próxima é ${aut[0][3]}`, valor: String(Math.round(this.kN(aut.length))), numAria: `Autorizações pendentes: ${aut.length}. Ver de onde veio` },
+        { ...ab('ret'), nome: 'Retornos que não voltaram', apoio: feito('rets') || `eram ${ret[3]} em 20/11`, valor: String(Math.round(this.kN(ret[0]))), numAria: `Retornos que não voltaram: ${ret[0]}. Ver de onde veio` }
+      ].map((m, i) => ({ bg: '#FFFFFF', bd: '#ECEBE7', fg: '#57534B', sobe: this.kSobe(5 + i), ...m })),
+      ...this.kVals(espia, vivo), pilha, tudoFeito: nD > 0 && !vivas.length, quemFicou: `${quem.join(' e ')} ${quem.length > 1 ? 'avisam' : 'avisa'} você quando terminar.`,
+      temDia: pid === 'entrou', g1, temGrade: !!kG, gr, temPrev: pid === 'prev', pv, temHist: pid === 'noite', hs, temResp: pid === 'ia', ia: pid === 'ia', rp, temPlano: !!kP, pl, temLinhas: !!p.linhas.length && pid !== 'prev',
+      perg: s.perg, mudaPerg: (e) => this.setState({ perg: e.target.value }), pergunta: (e) => { e.preventDefault(); this.responde(this.state.perg, e); }, pergBg: s.perg.trim() ? '#F9B52B' : '#F1F0EC', pergFg: s.perg.trim() ? '#1B1712' : '#57534B',
+      sugestoes: ['Qual foi o melhor dia?', 'Quem tem mais horas vazias?', 'Quanto vem de convênio?'].map((t) => ({ t, usar: (e) => this.responde(t, e) })),
+      p, algumPop: !!s.pop, menuAberto: s.menu, abreMenu: () => this.abre({ menu: true }),
+      gav: !!s.gav, g: { titulo: s.oculto ? 'Passar adiante' : g0.titulo, porque: s.oculto ? 'Os detalhes estão escondidos. Toque em Mostrar para ver.' : g0.porque, msg: s.msg, muda: (e) => this.setState({ msg: e.target.value, mexeu: true }),
+        pessoas: GENTE.map((q) => ({ nome: q[1], area: q[2], ...chip(s.para === q[0]), usar: () => { const de = gq[1].split(' ')[0], para = q[1].split(' ')[0]; this.setState({ para: q[0], msg: s.msg.startsWith(de + ',') ? para + s.msg.slice(de.length) : s.msg }); } })),
+        prazos: ['Hoje', 'Amanhã', 'Quarta, 23'].map((t) => ({ nome: t, ...chip(s.ate === t), usar: () => this.setState({ ate: t }) })),
+        resumo: `Vira tarefa em Equipe e recados. Você é avisada quando terminar.`, botao: `Passar para ${gq[3]}`,
+        enviar: () => { const k = s.gav, antes2 = s.passado; this.setState({ passado: { ...s.passado, [k]: { quem: s.para, ate: s.ate } } }); this.fechar(); this.avisar(`${gq[1].split(' ')[0]} recebeu a tarefa.`, 'Desfazer', { passado: antes2 }); } },
+      aviso: s.aviso, avisoAcao: s.avisoAcao, desfazer: () => { clearTimeout(this.t2); this.setState({ ...(s.volta || {}), aviso: '', volta: null }); },
+      saiOp: s.saindo ? 0 : 1, saiTr: s.saindo ? 'translateY(6px)' : 'none', saiGav: s.saindo ? 'translateX(6px)' : 'none',
+      fechar: () => this.fechar(), fecharFundo: () => { if (!this.state.mexeu) this.fechar(); }, tecla: (e) => { if (e.key === 'Escape') this.fechar(); }
+    };
+  }
+}
+</script>
+</body>
+</html>

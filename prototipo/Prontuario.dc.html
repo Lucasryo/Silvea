@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Prontuário de Helena Prado</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#0F6478}a:hover{color:#1B1712}
+:focus-visible{outline:2px solid #0F6478;outline-offset:2px}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 960px; background: #FFFFFF; font-family: Onest, system-ui, sans-serif; color: #1B1712">
+<div style="flex: 0 0 232px; border-right: 1px solid #ECEBE7"><dc-import name="Menu" ativo="pac" infusao="{{ infusao }}" hint-size="232px,960px"></dc-import></div>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px; display: flex; flex-direction: column; gap: 28px">
+<header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px">
+<div style="display: flex; flex-direction: column; gap: 10px">
+<h1 style="margin: 0; font-size: 32px; line-height: 1.1; font-weight: 600; letter-spacing: -0.035em">Helena Prado</h1>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; font-size: 15px; color: #57534B"><span>52 anos</span><span>Paciente da Dra. Marina Falcão</span><span style="padding: 5px 12px; border-radius: 999px; background: #FDECEC; color: #B4232A; font-weight: 600; font-size: 14px">Alergia a dipirona</span></div>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 12px">
+<button type="button" onClick="{{abrirNota}}" style="min-height: 48px; padding: 0 20px; border-radius: 12px; border: 1px solid #D9D7D1; background: #FFFFFF; color: #1B1712; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer">Registrar evolução</button>
+<a href="{{acao.href}}" style="min-height: 48px; padding: 0 20px; border-radius: 12px; background: #1B1712; color: #FFFFFF; font-size: 15px; font-weight: 600; text-decoration: none; display: inline-flex; align-items: center">{{acao.t}}</a>
+</div>
+</header>
+<div style="display: flex; flex-wrap: wrap; gap: 48px; align-items: flex-start">
+<section style="flex: 999 1 460px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+<h2 style="margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.02em">A história até aqui</h2>
+<div style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{filtros}}" as="k" hint-placeholder-count="3"><button type="button" aria-pressed="{{k.on}}" onClick="{{k.ir}}" style="min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid {{k.bd}}; background: {{k.bg}}; color: {{k.fg}}; font: inherit; font-size: 15px; font-weight: 500; cursor: pointer">{{k.t}}</button></sc-for></div>
+</div>
+<sc-if value="{{nota}}" hint-placeholder-val="{{false}}">
+<div style="background: #F7F7F5; border-radius: 20px; padding: 20px; display: flex; flex-direction: column; gap: 12px">
+<label for="evo" style="font-size: 15px; font-weight: 600">Evolução de hoje</label>
+<textarea id="evo" rows="3" onInput="{{escreve}}" placeholder="Como a paciente está, o que foi feito e o que vem depois." style="box-sizing: border-box; width: 100%; border: 1px solid #D9D7D1; border-radius: 12px; padding: 12px 14px; background: #FFFFFF; color: #1B1712; font: inherit; font-size: 15px; line-height: 1.5; resize: vertical"></textarea>
+<div style="display: flex; justify-content: flex-end; gap: 8px"><button type="button" onClick="{{fecharNota}}" style="min-height: 44px; padding: 0 18px; border-radius: 12px; border: 0; background: transparent; color: #1B1712; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer">Descartar</button><button type="button" disabled="{{vazia}}" onClick="{{guardar}}" style="min-height: 44px; padding: 0 18px; border-radius: 12px; border: 0; background: {{gBg}}; color: {{gFg}}; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer">Guardar rascunho</button></div>
+</div>
+</sc-if>
+<div style="position: relative; display: flex; flex-direction: column">
+<sc-for list="{{itens}}" as="i" hint-placeholder-count="4">
+<article style="display: grid; grid-template-columns: 64px minmax(0, 1fr); column-gap: 20px">
+<div style="display: flex; flex-direction: column; align-items: center">
+<sc-if value="{{i.correndo}}" hint-placeholder-val="{{false}}"><dc-import name="Bolsa" nivel="60" cor="#F2A20C" w="56" hint-size="56px,93px"></dc-import></sc-if>
+<sc-if value="{{i.passado}}" hint-placeholder-val="{{true}}"><span aria-hidden="true" style="flex: none; width: 14px; height: 14px; margin-top: 7px; border-radius: 999px 999px 2px 999px; transform: rotate(-90deg); background: {{i.cor}}"></span></sc-if>
+<span aria-hidden="true" style="flex: 1; width: 2px; background: {{i.fio}}"></span>
+</div>
+<div style="padding-bottom: 26px; display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; justify-content: space-between; align-items: baseline; gap: 16px"><h3 style="margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -0.01em">{{i.titulo}}</h3><span style="flex: none; font-size: 14px; color: #6B665D; font-variant-numeric: tabular-nums">{{i.data}}</span></div>
+<p style="margin: 0; font-size: 15px; line-height: 1.5; color: #57534B; text-wrap: pretty">{{i.texto}}</p>
+<sc-if value="{{i.aberto}}" hint-placeholder-val="{{false}}">
+<div style="margin-top: 6px; background: #F7F7F5; border-radius: 14px; padding: 6px 16px">
+<sc-for list="{{i.detalhes}}" as="d" hint-placeholder-count="3"><div style="display: flex; justify-content: space-between; gap: 16px; padding: 9px 0; font-size: 14px"><span>{{d.a}}</span><span style="color: #57534B; text-align: right; font-variant-numeric: tabular-nums">{{d.b}}</span></div></sc-for>
+</div>
+</sc-if>
+<div><button type="button" aria-expanded="{{i.aberto}}" onClick="{{i.alternar}}" style="min-height: 44px; padding: 0; border: 0; background: transparent; color: #0F6478; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer">{{i.acao}}</button></div>
+</div>
+</article>
+</sc-for>
+</div>
+</section>
+<aside style="flex: 1 1 320px; max-width: 420px; min-width: 0; display: flex; flex-direction: column; gap: 32px">
+<section style="display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-direction: column; gap: 4px"><h2 style="margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.02em">Dor, antes e depois</h2><p style="margin: 0; font-size: 14px; color: #57534B">Nota de 0 a 10, dita pela paciente</p></div>
+<svg viewBox="0 0 320 206" width="100%" role="img" aria-label="Dor antes e depois de cada {{vez}}: {{d1l}}, de 8 para 5. 14 de dezembro, de 7 para 4. 21 de dezembro, 6 ao chegar, falta a nota da saída." style="display: block; font-family: Onest, system-ui, sans-serif"><path d="M26 166H320" stroke="#ECEBE7"></path><text x="0" y="170" font-size="12" fill="#6B665D">0</text><path d="M26 91H320" stroke="#ECEBE7"></path><text x="0" y="95" font-size="12" fill="#6B665D">5</text><path d="M26 16H320" stroke="#ECEBE7"></path><text x="0" y="20" font-size="12" fill="#6B665D">10</text><text x="80" y="196" text-anchor="middle" font-size="13" fill="#57534B">{{d1}}</text><path d="M64 46L96 91" stroke="#0F6478" stroke-width="2.4"></path><circle cx="64" cy="46" r="6" fill="#FFFFFF" stroke="#6B665D" stroke-width="2"></circle><circle cx="96" cy="91" r="6.5" fill="#0F6478"></circle><text x="64" y="33" text-anchor="middle" font-size="14" font-weight="600" fill="#57534B">8</text><text x="96" y="115" text-anchor="middle" font-size="14" font-weight="600" fill="#0F6478">5</text><text x="173" y="196" text-anchor="middle" font-size="13" fill="#57534B">14 dez</text><path d="M157 61L189 106" stroke="#0F6478" stroke-width="2.4"></path><circle cx="157" cy="61" r="6" fill="#FFFFFF" stroke="#6B665D" stroke-width="2"></circle><circle cx="189" cy="106" r="6.5" fill="#0F6478"></circle><text x="157" y="48" text-anchor="middle" font-size="14" font-weight="600" fill="#57534B">7</text><text x="189" y="130" text-anchor="middle" font-size="14" font-weight="600" fill="#0F6478">4</text><text x="266" y="196" text-anchor="middle" font-size="13" fill="#57534B">hoje</text><circle cx="250" cy="76" r="6" fill="#FFFFFF" stroke="#6B665D" stroke-width="2"></circle><path d="M258 76H286" stroke="#D9D7D1" stroke-width="2" stroke-dasharray="3 4"></path><text x="250" y="63" text-anchor="middle" font-size="14" font-weight="600" fill="#57534B">6</text></svg>
+<div style="display: flex; gap: 20px; font-size: 14px; color: #57534B"><span style="display: flex; align-items: center; gap: 8px"><span aria-hidden="true" style="width: 9px; height: 9px; border-radius: 99px; border: 2px solid #6B665D"></span>Antes</span><span style="display: flex; align-items: center; gap: 8px"><span aria-hidden="true" style="width: 13px; height: 13px; border-radius: 99px; background: #0F6478"></span>Depois</span></div>
+</section>
+<section style="display: flex; flex-direction: column"><h2 style="margin: 0 0 12px; font-size: 20px; font-weight: 600; letter-spacing: -0.02em">Termos e documentos</h2>
+<sc-for list="{{docs}}" as="d" hint-placeholder-count="3"><div style="display: flex; justify-content: space-between; gap: 16px; padding: 11px 0; border-top: 1px solid #ECEBE7; font-size: 15px; line-height: 1.4"><span><sc-if value="{{d.href}}" hint-placeholder-val="{{false}}"><a href="{{d.href}}">{{d.a}}</a></sc-if><sc-if value="{{d.txt}}" hint-placeholder-val="{{true}}">{{d.a}}</sc-if></span><span style="color: #57534B; text-align: right; font-variant-numeric: tabular-nums">{{d.b}}</span></div></sc-for>
+</section>
+<section style="display: flex; flex-direction: column"><h2 style="margin: 0 0 12px; font-size: 20px; font-weight: 600; letter-spacing: -0.02em">Quem abriu este prontuário</h2>
+<sc-for list="{{abriu}}" as="q" hint-placeholder-count="2"><div style="display: flex; justify-content: space-between; gap: 16px; padding: 11px 0; border-top: 1px solid #ECEBE7; font-size: 15px; line-height: 1.4"><span>{{q.a}}</span><span style="color: #57534B; text-align: right; font-variant-numeric: tabular-nums">{{q.b}}</span></div></sc-for>
+<div style="padding-top: 6px"><a href="Auditoria.dc.html" style="display: inline-flex; align-items: center; min-height: 44px; font-size: 15px; font-weight: 600; text-decoration: none">Ver a trilha completa</a></div>
+</section>
+</aside>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"infusao":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":960}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { filtro: 'tudo', aberto: 1, nota: false, txt: '', extra: [] }; }
+  renderVals() {
+    const inf = String(this.props.infusao ?? false) === 'true', s = this.state;
+    const clinica = [
+      { id: 1, tipo: 'exame', titulo: 'Eletrocardiograma', data: 'hoje, 09:32', texto: 'Feito pela Enf. Paula. A Dra. Marina ainda não viu o resultado.', detalhes: [{ a: 'Quem fez', b: 'Enf. Paula Reis' }, { a: 'Pedido por', b: 'Dra. Marina Falcão, em 14/12' }, { a: 'Resultado', b: 'esperando a médica' }] },
+      { id: 2, tipo: 'consulta', titulo: 'Retorno', data: '14/12/2026', texto: 'Dormindo melhor. A dor foi de 7 para 4. Saiu com pedido de eletro.', detalhes: [{ a: 'Atendida por', b: 'Dra. Marina Falcão' }, { a: 'Próximo passo', b: 'eletro em uma semana' }] },
+      { id: 3, tipo: 'exame', titulo: 'Coleta de sangue', data: '02/12/2026', texto: 'Coleta feita sem dificuldade. O resultado chegou em dois dias.', detalhes: [{ a: 'Quem fez', b: 'Enf. Paula Reis' }, { a: 'Resultado', b: 'visto em 04/12' }] },
+      { id: 4, tipo: 'consulta', titulo: 'Primeira consulta', data: '30/11/2026', texto: 'Contou da dor e da reação à dipirona. Combinou exames e retorno com a Dra. Marina.', detalhes: [{ a: 'Alergia registrada', b: 'dipirona' }, { a: 'Uso de dados', b: 'autorizado' }] }
+    ];
+    const sala = [
+      { id: 1, tipo: 'infusao', correndo: true, titulo: 'Infusão em andamento', data: 'hoje, 09:32', texto: 'Complexo B correndo na poltrona 1. Termina às 10:56.', detalhes: [{ a: 'Cetoprofeno 100 mg', b: 'feito às 09:32' }, { a: 'Complexo B 2 mL', b: 'correndo desde 09:56' }, { a: 'Ondansetrona 8 mg', b: 'se necessário' }] },
+      { id: 2, tipo: 'infusao', titulo: 'Segunda infusão', data: '14/12/2026', texto: 'Dois itens feitos, sem intercorrências. Dor foi de 7 para 4.', detalhes: [{ a: 'Cetoprofeno 100 mg', b: 'feito às 14:05' }, { a: 'Complexo B 2 mL', b: 'feito às 14:30' }] },
+      { id: 3, tipo: 'infusao', titulo: 'Primeira infusão', data: '07/12/2026', texto: 'Um item feito e um não realizado, com motivo. Dor foi de 8 para 5.', detalhes: [{ a: 'Cetoprofeno 100 mg', b: 'feito às 10:10' }, { a: 'Complexo B 2 mL', b: 'não feito: paciente precisou sair' }] },
+      { id: 4, tipo: 'consulta', titulo: 'Primeira consulta', data: '30/11/2026', texto: 'Contou da dor e da reação à dipirona. Plano de três infusões combinado com a Dra. Marina.', detalhes: [{ a: 'Alergia registrada', b: 'dipirona' }, { a: 'Termo de infusão', b: 'assinado' }] }
+    ];
+    const base = [...s.extra, ...(inf ? sala : clinica)];
+    const f = this.state.filtro, vis = base.filter((x) => f === 'tudo' || x.tipo === f);
+    const itens = vis.map((x, n) => {
+      const aberto = this.state.aberto === x.id;
+      return { ...x, correndo: !!x.correndo, passado: !x.correndo, aberto, cor: x.tipo === 'consulta' ? '#1B1712' : x.tipo === 'exame' ? '#0F6478' : '#F2A20C', fio: n === vis.length - 1 ? 'transparent' : '#ECEBE7', acao: aberto ? 'Fechar detalhes' : 'Ver detalhes', alternar: () => this.setState({ aberto: aberto ? null : x.id }) };
+    });
+    const chip = ([k, nome]) => ({ t: nome, on: f === k ? 'true' : 'false', bg: f === k ? '#E7F1F3' : '#FFFFFF', fg: f === k ? '#0F6478' : '#57534B', bd: f === k ? '#E7F1F3' : '#D9D7D1', ir: () => this.setState({ filtro: k }) });
+    const vazia = !s.txt.trim(), doc = (a, b, href) => ({ a, b, href: href || '', txt: !href });
+    return {
+      itens, infusao: inf, filtros: [['tudo', 'Tudo'], ['consulta', 'Consultas'], inf ? ['infusao', 'Infusões'] : ['exame', 'Exames']].map(chip),
+      acao: inf ? { t: 'Prescrever infusão', href: 'Prescricao.dc.html' } : { t: 'Marcar retorno', href: 'Agenda.dc.html' },
+      vez: inf ? 'sessão' : 'consulta', d1: inf ? '7 dez' : '30 nov', d1l: inf ? '7 de dezembro' : '30 de novembro',
+      docs: inf ? [doc('Termo de infusão assinado', '30/11/2026'), doc('Uso de dados autorizado', '30/11/2026'), doc('Folha PRE 2026/0418', 'hoje', 'DocumentoInfusao.dc.html')] : [doc('Eletrocardiograma', 'hoje'), doc('Pedido de exame', '14/12/2026'), doc('Uso de dados autorizado', '30/11/2026')],
+      abriu: inf ? [{ a: 'Enf. Paula Reis', b: 'hoje, 09:28' }, { a: 'Dra. Marina Falcão', b: 'hoje, 09:12' }] : [{ a: 'Enf. Paula Reis', b: 'hoje, 09:34' }, { a: 'Dra. Marina Falcão', b: '14/12/2026' }],
+      nota: s.nota, vazia, gBg: vazia ? '#ECEBE7' : '#1B1712', gFg: vazia ? '#6B665D' : '#FFFFFF',
+      escreve: (e) => this.setState({ txt: e.target.value }), abrirNota: () => this.setState({ nota: true }), fecharNota: () => this.setState({ nota: false, txt: '' }),
+      guardar: () => { if (vazia) return; const id = 'r' + s.extra.length; this.setState({ nota: false, txt: '', filtro: 'tudo', aberto: null, extra: [{ id, tipo: 'consulta', titulo: 'Evolução em rascunho', data: 'hoje, 10:20', texto: s.txt.trim(), detalhes: [{ a: 'Situação', b: 'falta assinar' }] }, ...s.extra] }); }
+    };
+  }
+}
+</script>
+</body>
+</html>

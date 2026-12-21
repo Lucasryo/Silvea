@@ -1,0 +1,409 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Prescrição de infusão</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#0F6478}a:hover{color:#1B1712}
+:focus-visible{outline:2px solid #0F6478;outline-offset:2px}
+input::placeholder{color:#6B665D;opacity:1}
+@media (max-width:760px){.pg{padding:20px 16px !important}.some{display:none !important}}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 960px; background: #FFFFFF; font-family: Onest, system-ui, sans-serif; color: #1B1712; font-size: 15px; line-height: 1.4; font-variant-numeric: tabular-nums">
+<div style="flex: 0 0 232px; border-right: 1px solid #ECEBE7; box-sizing: border-box"><dc-import name="Menu" ativo="presc" hint-size="232px,960px"></dc-import></div>
+<main class="pg" style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 24px 40px 28px; display: flex; flex-direction: column; gap: 20px">
+
+<header style="position: sticky; top: 0; z-index: 5; background: #FFFFFF; padding: 8px 0 16px; border-bottom: 1px solid #ECEBE7; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<h1 style="margin: 0; font-size: 32px; line-height: 1.1; font-weight: 600; letter-spacing: -0.035em">Infusão da Helena Prado</h1>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 14px; color: #57534B"><span>52 anos</span><span aria-hidden="true">·</span><span>PRE 2026/0418</span><span aria-hidden="true">·</span><span>segunda, 21/12/2026</span><span style="display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; background: {{st.bg}}; color: {{st.fg}}">{{ st.txt }}</span></div>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; padding: 10px 18px 10px 14px; border-radius: 12px; background: #FDECEC; color: #B4232A">
+<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M12 3.5L22 20.5H2zM12 10v5M12 17.8v.2"></path></svg>
+<div style="line-height: 1.25"><div style="font-size: 18px; font-weight: 600; letter-spacing: -0.02em">Alergia a dipirona</div><div style="font-size: 13px">Registrada no prontuário</div></div>
+</div>
+</header>
+
+<div style="flex: 1; display: flex; flex-wrap: wrap; gap: 24px 40px; align-items: stretch">
+
+<sc-if value="{{ editando }}" hint-placeholder-val="{{ true }}">
+<div style="flex: 999 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+
+<section aria-labelledby="t-mod" style="display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 24px">
+<h2 id="t-mod" style="margin: 0; font-size: 15px; font-weight: 600">Modelos da clínica</h2>
+<div aria-live="polite" style="display: flex; align-items: center; gap: 4px; font-size: 14px; color: #57534B"><span>{{ aviso }}</span><sc-if value="{{ temDesfazer }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ desfazer }}" style="min-height: 44px; margin: -10px 0; padding: 0 8px; border: 0; background: transparent; font: inherit; font-weight: 600; color: #0F6478; cursor: pointer">Desfazer</button></sc-if></div>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<sc-for list="{{ modelos }}" as="m" hint-placeholder-count="4">
+<button type="button" disabled="{{ m.usado }}" onClick="{{ m.usar }}" style="flex: 1 1 auto; min-height: 56px; padding: 8px 14px; white-space: nowrap; border-radius: 12px; border: 1px solid {{m.bd}}; background: {{m.bg}}; font: inherit; text-align: left; color: #1B1712; cursor: {{m.cur}}; display: flex; align-items: center; justify-content: space-between; gap: 8px"><span style="line-height: 1.25"><span style="display: block; font-size: 15px; font-weight: 600; letter-spacing: -0.01em">{{ m.nome }}</span><span style="display: block; font-size: 13px; color: {{m.fg}}">{{ m.sub }}</span></span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{m.fg}}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="{{m.ico}}"></path></svg></button>
+</sc-for>
+</div>
+</section>
+
+<section aria-labelledby="t-itens" style="display: flex; flex-direction: column">
+<div style="display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; padding-bottom: 10px">
+<h2 id="t-itens" style="margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.02em">{{ tituloItens }}</h2>
+<div style="font-size: 14px; color: #57534B"><strong style="font-size: 20px; font-weight: 600; letter-spacing: -0.02em; color: #1B1712">{{ total.txt }}</strong> de poltrona{{ total.janela }}</div>
+</div>
+<div role="img" aria-label="{{ total.rotulo }}" style="display: flex; gap: 4px; height: 10px; margin-bottom: 12px">
+<sc-for list="{{ trechos }}" as="t" hint-placeholder-count="3"><div style="flex: {{t.min}} 1 0; min-width: 6px; box-sizing: border-box; border-radius: 999px; background: {{t.bg}}; border: 1px {{t.risco}} {{t.bd}}"></div></sc-for>
+</div>
+
+<sc-if value="{{ vazio }}" hint-placeholder-val="{{ false }}">
+<div style="border-top: 1px solid #ECEBE7; padding: 40px 0 36px; display: flex; flex-wrap: wrap; align-items: center; gap: 28px"><dc-import name="Bolsa" nivel="{{ 0 }}" cor="#D9D7D1" w="72" rotulo="Bolsa vazia" hint-size="72px,120px"></dc-import><div style="flex: 1 1 240px"><div style="font-size: 20px; font-weight: 600; letter-spacing: -0.02em">A folha está em branco</div><p style="margin: 6px 0 0; color: #57534B; max-width: 380px">Toque em um modelo da clínica ou adicione o primeiro medicamento. A ordem daqui é a ordem da poltrona.</p></div></div>
+</sc-if>
+
+<ol style="list-style: none; margin: 0; padding: 0">
+<sc-for list="{{ itens }}" as="i" hint-placeholder-count="3">
+<li style="border-top: 1px solid #ECEBE7">
+<sc-if value="{{ i.fechado }}" hint-placeholder-val="{{ true }}">
+<button type="button" aria-expanded="false" aria-label="{{ i.rotuloAbrir }}" onClick="{{ i.abrir }}" style="width: 100%; min-height: 64px; padding: 8px 4px; border: 0; background: transparent; font: inherit; color: inherit; text-align: left; cursor: pointer; display: flex; align-items: center; gap: 14px">
+<span style="width: 16px; flex: none; font-size: 15px; font-weight: 600; color: #6B665D">{{ i.n }}</span>
+<dc-import name="Bolsa" nivel="{{ i.nivel }}" cor="{{ i.cor }}" w="26" hint-size="26px,43px"></dc-import>
+<span style="flex: 1 1 0; min-width: 0; line-height: 1.35"><span style="display: block; font-size: 16px; font-weight: 600; letter-spacing: -0.01em">{{ i.titulo }}</span><span style="display: block; font-size: 14px; color: #57534B">{{ i.preparo }}</span></span>
+<sc-if value="{{ i.temAviso }}" hint-placeholder-val="{{ false }}"><span style="flex: none; max-width: 190px; padding: 4px 10px; border-radius: 999px; font-size: 13px; line-height: 1.3; font-weight: 600; background: {{i.avBg}}; color: {{i.avFg}}">{{ i.avCurto }}</span></sc-if>
+<span class="some" style="flex: none; width: 108px; text-align: right; font-size: 14px; line-height: 1.35"><span style="display: block; font-weight: 500">{{ i.tempoTxt }}</span><span style="display: block; color: #57534B">{{ i.gotasTxt }}</span></span>
+<span style="flex: none; width: 58px; text-align: right; font-size: 18px; font-weight: 600; letter-spacing: -0.02em">{{ i.hora }}</span>
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#6B665D" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M7 10l5 5 5-5"></path></svg>
+</button>
+</sc-if>
+<sc-if value="{{ i.aberto }}" hint-placeholder-val="{{ false }}">
+<div style="margin: 0 -16px 8px; border: 1px solid #D9D7D1; border-radius: 20px; padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 12px; background: #FFFFFF">
+<div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px">
+<div style="flex: 3 1 220px; min-width: 0"><label for="{{ i.idMed }}" style="display: block; margin-bottom: 4px; font-size: 13px; font-weight: 500; color: #57534B">Medicamento do item {{ i.n }}</label><input id="{{ i.idMed }}" type="text" autocomplete="off" value="{{ i.med }}" onChange="{{ i.setMed }}" placeholder="Nome do medicamento" style="width: 100%; height: 44px; box-sizing: border-box; padding: 0 12px; border-radius: 12px; border: 1px solid #D9D7D1; background: #FFFFFF; font: inherit; font-size: 15px; color: #1B1712; font-weight: 600"></div>
+<div style="flex: 1 1 96px; min-width: 0"><label for="{{ i.idDose }}" style="display: block; margin-bottom: 4px; font-size: 13px; font-weight: 500; color: #57534B">Dose</label><input id="{{ i.idDose }}" type="text" autocomplete="off" value="{{ i.dose }}" onChange="{{ i.setDose }}" placeholder="Ex.: 100 mg" style="width: 100%; height: 44px; box-sizing: border-box; padding: 0 12px; border-radius: 12px; border: 1px solid #D9D7D1; background: #FFFFFF; font: inherit; font-size: 15px; color: #1B1712"></div>
+<div style="display: flex; gap: 2px; flex: none">
+<button type="button" aria-label="Subir item" title="Subir" disabled="{{ i.primeiro }}" onClick="{{ i.subir }}" style="width: 44px; height: 44px; border: 0; border-radius: 12px; background: transparent; padding: 0; cursor: pointer; display: flex; align-items: center; justify-content: center; color: {{i.corSobe}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg></button>
+<button type="button" aria-label="Descer item" title="Descer" disabled="{{ i.ultimo }}" onClick="{{ i.descer }}" style="width: 44px; height: 44px; border: 0; border-radius: 12px; background: transparent; padding: 0; cursor: pointer; display: flex; align-items: center; justify-content: center; color: {{i.corDesce}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"></path></svg></button>
+<button type="button" aria-label="Tirar item da folha" title="Tirar da folha" onClick="{{ i.tirar }}" style="width: 44px; height: 44px; border: 0; border-radius: 12px; background: transparent; padding: 0; cursor: pointer; display: flex; align-items: center; justify-content: center; color: #57534B"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v5M14 11v5"></path></svg></button>
+<button type="button" aria-label="Fechar item" title="Fechar" aria-expanded="true" onClick="{{ i.abrir }}" style="width: 44px; height: 44px; border: 0; border-radius: 12px; background: transparent; padding: 0; cursor: pointer; display: flex; align-items: center; justify-content: center; color: #57534B"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 14l5-5 5 5"></path></svg></button>
+</div>
+</div>
+<sc-if value="{{ i.temAviso }}" hint-placeholder-val="{{ false }}">
+<div role="alert" style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 44px; box-sizing: border-box; padding: 6px 14px; border-radius: 12px; font-size: 14px; background: {{i.avBg}}; color: {{i.avFg}}"><strong style="font-weight: 600; flex: 1 1 200px">{{ i.avLongo }}</strong><sc-if value="{{ i.conflito }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ i.resolver }}" style="min-height: 44px; padding: 0 16px; border-radius: 12px; border: 0; background: #1B1712; color: #FFFFFF; font: inherit; font-weight: 600; cursor: pointer">Resolver</button></sc-if></div>
+</sc-if>
+<sc-if value="{{ i.ev }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-wrap: wrap; gap: 12px">
+<div style="flex: 1 1 200px; min-width: 0"><label for="{{ i.idDil }}" style="display: block; margin-bottom: 4px; font-size: 13px; font-weight: 500; color: #57534B">Diluente</label><input id="{{ i.idDil }}" type="text" autocomplete="off" value="{{ i.dil }}" onChange="{{ i.setDil }}" placeholder="Ex.: SF 0,9%" style="width: 100%; height: 44px; box-sizing: border-box; padding: 0 12px; border-radius: 12px; border: 1px solid #D9D7D1; background: #FFFFFF; font: inherit; font-size: 15px; color: #1B1712"></div>
+<div style="flex: 0 1 184px"><label for="{{ i.idVol }}" style="display: block; margin-bottom: 4px; font-size: 13px; font-weight: 500; color: #57534B">Volume, em mL</label><div style="height: 44px; box-sizing: border-box; border: 1px solid #D9D7D1; border-radius: 12px; display: flex; align-items: center"><button type="button" aria-label="Menos 50 mL" onClick="{{ i.volMenos }}" style="flex: none; width: 44px; height: 44px; border: 0; border-radius: 12px; background: transparent; padding: 0; cursor: pointer; display: flex; align-items: center; justify-content: center; color: #1B1712"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 12h12"></path></svg></button><input id="{{ i.idVol }}" type="text" inputmode="numeric" autocomplete="off" value="{{ i.vol }}" onChange="{{ i.setVol }}" style="flex: 1; min-width: 0; width: 40px; height: 42px; box-sizing: border-box; border: 0; border-radius: 8px; background: transparent; padding: 0; text-align: center; font: inherit; font-size: 17px; font-weight: 600; color: #1B1712"><button type="button" aria-label="Mais 50 mL" onClick="{{ i.volMais }}" style="flex: none; width: 44px; height: 44px; border: 0; border-radius: 12px; background: transparent; padding: 0; cursor: pointer; display: flex; align-items: center; justify-content: center; color: #1B1712"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 12h12M12 6v12"></path></svg></button></div></div>
+<div style="flex: 0 1 184px"><label for="{{ i.idTempo }}" style="display: block; margin-bottom: 4px; font-size: 13px; font-weight: 500; color: #57534B">Tempo, em minutos</label><div style="height: 44px; box-sizing: border-box; border: 1px solid #D9D7D1; border-radius: 12px; display: flex; align-items: center"><button type="button" aria-label="Menos 5 minutos" onClick="{{ i.tempoMenos }}" style="flex: none; width: 44px; height: 44px; border: 0; border-radius: 12px; background: transparent; padding: 0; cursor: pointer; display: flex; align-items: center; justify-content: center; color: #1B1712"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 12h12"></path></svg></button><input id="{{ i.idTempo }}" type="text" inputmode="numeric" autocomplete="off" value="{{ i.tempo }}" onChange="{{ i.setTempo }}" style="flex: 1; min-width: 0; width: 40px; height: 42px; box-sizing: border-box; border: 0; border-radius: 8px; background: transparent; padding: 0; text-align: center; font: inherit; font-size: 17px; font-weight: 600; color: #1B1712"><button type="button" aria-label="Mais 5 minutos" onClick="{{ i.tempoMais }}" style="flex: none; width: 44px; height: 44px; border: 0; border-radius: 12px; background: transparent; padding: 0; cursor: pointer; display: flex; align-items: center; justify-content: center; color: #1B1712"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 12h12M12 6v12"></path></svg></button></div></div>
+</div>
+</sc-if>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; padding: 10px 16px; border-radius: 12px; background: #F7F7F5">
+<dc-import name="Bolsa" nivel="{{ i.nivel }}" cor="{{ i.cor }}" w="38" hint-size="38px,63px"></dc-import>
+<div aria-live="polite" style="flex: 1 1 200px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 16px"><span style="font-size: 32px; line-height: 1.1; font-weight: 600; letter-spacing: -0.035em">{{ i.gotas }}</span><span style="font-size: 15px; color: #57534B">{{ i.unidade }}</span><span style="font-size: 15px; font-weight: 600">{{ i.mlh }}</span></div>
+<sc-if value="{{ i.temHora }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; align-items: center; gap: 2px"><button type="button" aria-label="Começar 5 minutos antes" disabled="{{ i.horaMin }}" onClick="{{ i.horaMenos }}" style="flex: none; width: 44px; height: 44px; border: 0; border-radius: 12px; background: transparent; padding: 0; cursor: pointer; display: flex; align-items: center; justify-content: center; color: #1B1712; color: {{i.corHora}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 12h12"></path></svg></button><span style="text-align: center; line-height: 1.2; min-width: 92px"><span style="display: block; font-size: 18px; font-weight: 600; letter-spacing: -0.02em">{{ i.hora }}</span><span style="display: block; font-size: 13px; color: #57534B">{{ i.fim }}</span></span><button type="button" aria-label="Começar 5 minutos depois" onClick="{{ i.horaMais }}" style="flex: none; width: 44px; height: 44px; border: 0; border-radius: 12px; background: transparent; padding: 0; cursor: pointer; display: flex; align-items: center; justify-content: center; color: #1B1712"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 12h12M12 6v12"></path></svg></button></div>
+</sc-if>
+<sc-if value="{{ i.sos }}" hint-placeholder-val="{{ false }}"><span style="font-size: 14px; color: #57534B">Sem hora marcada</span></sc-if>
+</div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+<div role="group" aria-label="Via" style="display: flex; padding: 0; border-radius: 12px; background: #F7F7F5">
+<sc-for list="{{ i.vias }}" as="v" hint-placeholder-count="4"><button type="button" aria-pressed="{{ v.on }}" aria-label="{{ v.nome }}" title="{{ v.nome }}" onClick="{{ v.usar }}" style="min-width: 46px; min-height: 44px; border: 1px solid {{v.bd}}; border-radius: 12px; background: {{v.bg}}; color: {{v.fg}}; font: inherit; font-weight: 600; cursor: pointer">{{ v.k }}</button></sc-for>
+</div>
+<button type="button" aria-pressed="{{ i.sos }}" onClick="{{ i.trocaSos }}" style="min-height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid {{i.sosBd}}; background: {{i.sosBg}}; color: {{i.sosFg}}; font: inherit; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 8px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{i.sosIco}}"></path></svg>Só se precisar (SOS)</button>
+<input type="text" aria-label="Observação do item" autocomplete="off" value="{{ i.obs }}" onChange="{{ i.setObs }}" placeholder="Observação" style="width: 100%; height: 44px; box-sizing: border-box; padding: 0 12px; border-radius: 12px; border: 1px solid #D9D7D1; background: #FFFFFF; font: inherit; font-size: 15px; color: #1B1712; flex: 1 1 140px; width: auto; min-width: 0">
+</div>
+</div>
+</sc-if>
+</li>
+</sc-for>
+</ol>
+
+<sc-if value="{{ catFechado }}" hint-placeholder-val="{{ true }}">
+<div style="border-top: 1px solid #ECEBE7; display: flex; flex-wrap: wrap">
+<button type="button" onClick="{{ abrirCat }}" style="min-height: 52px; padding: 0 4px; border: 0; background: transparent; font: inherit; font-weight: 600; color: #0F6478; cursor: pointer; display: flex; align-items: center; gap: 10px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>Adicionar medicamento</button>
+</div>
+</sc-if>
+<sc-if value="{{ catAberto }}" hint-placeholder-val="{{ false }}">
+<div style="margin: 0 -16px; border: 1px solid #D9D7D1; border-radius: 20px; padding: 14px 16px 10px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: flex-end; gap: 8px"><div style="flex: 1; min-width: 0"><label for="busca" style="display: block; margin-bottom: 4px; font-size: 13px; font-weight: 500; color: #57534B">{{ cat.titulo }}</label><input id="busca" type="text" autocomplete="off" value="{{ busca }}" onChange="{{ setBusca }}" onKeyDown="{{ teclaBusca }}" placeholder="Comece a escrever" style="width: 100%; height: 44px; box-sizing: border-box; padding: 0 12px; border-radius: 12px; border: 1px solid #D9D7D1; background: #FFFFFF; font: inherit; font-size: 15px; color: #1B1712"></div><button type="button" aria-label="Fechar busca" onClick="{{ fecharCat }}" style="width: 44px; height: 44px; border: 0; border-radius: 12px; background: transparent; padding: 0; cursor: pointer; display: flex; align-items: center; justify-content: center; color: #57534B"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 0 20px">
+<sc-for list="{{ cat.lista }}" as="c" hint-placeholder-count="6">
+<button type="button" onClick="{{ c.usar }}" style="min-height: 56px; padding: 6px 4px; border: 0; border-bottom: 1px solid #ECEBE7; background: transparent; font: inherit; color: inherit; text-align: left; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 10px"><span style="line-height: 1.3"><span style="display: block; font-weight: 600">{{ c.nome }}</span><span style="display: block; font-size: 13px; color: #57534B">{{ c.sub }}</span></span><sc-if value="{{ c.tag }}" hint-placeholder-val="{{ false }}"><span style="flex: none; padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; background: {{c.tBg}}; color: {{c.tFg}}">{{ c.tag }}</span></sc-if></button>
+</sc-for>
+</div>
+</div>
+</sc-if>
+</section>
+
+<section aria-label="Indicação e orientações" style="margin-top: auto; border-top: 1px solid #ECEBE7; padding-top: 14px; display: flex; flex-wrap: wrap; gap: 12px">
+<div style="flex: 1 1 200px; min-width: 0"><label for="indic" style="display: block; margin-bottom: 4px; font-size: 13px; font-weight: 500; color: #57534B">Indicação</label><input id="indic" type="text" autocomplete="off" value="{{ indicacao }}" onChange="{{ setIndicacao }}" style="width: 100%; height: 44px; box-sizing: border-box; padding: 0 12px; border-radius: 12px; border: 1px solid #D9D7D1; background: #FFFFFF; font: inherit; font-size: 15px; color: #1B1712"></div>
+<div style="flex: 2 1 300px; min-width: 0"><label for="orient" style="display: block; margin-bottom: 4px; font-size: 13px; font-weight: 500; color: #57534B">Orientações gerais para a sala</label><input id="orient" type="text" autocomplete="off" value="{{ orient }}" onChange="{{ setOrient }}" style="width: 100%; height: 44px; box-sizing: border-box; padding: 0 12px; border-radius: 12px; border: 1px solid #D9D7D1; background: #FFFFFF; font: inherit; font-size: 15px; color: #1B1712"></div>
+</section>
+</div>
+</sc-if>
+
+<sc-if value="{{ assinada }}" hint-placeholder-val="{{ false }}">
+<section aria-labelledby="t-ok" style="flex: 999 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 32px; padding-top: 12px">
+<div style="display: flex; align-items: flex-start; gap: 18px">
+<span style="flex: none; width: 52px; height: 52px; border-radius: 999px; background: #E8F3EC; color: #1F7A4D; display: flex; align-items: center; justify-content: center"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7"></path></svg></span>
+<div role="status"><h2 id="t-ok" tabindex="-1" style="margin: 0; font-size: 28px; line-height: 1.15; font-weight: 600; letter-spacing: -0.03em; outline: none">Assinada. A sala já recebeu.</h2><p style="margin: 8px 0 0; font-size: 16px; line-height: 1.5; color: #57534B; max-width: 560px; text-wrap: balance">A Enf. Paula Reis confere a folha com a Helena e assina à caneta, na via impressa.</p></div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px"><h3 style="margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.02em">O que vai correr</h3><div style="font-size: 14px; color: #57534B"><strong style="font-size: 20px; font-weight: 600; letter-spacing: -0.02em; color: #1B1712">{{ total.txt }}</strong> de poltrona{{ total.janela }}</div></div>
+<ol style="list-style: none; margin: 0; padding: 28px 24px; border-radius: 20px; background: #F7F7F5; display: flex; flex-wrap: wrap; gap: 28px 20px">
+<sc-for list="{{ itens }}" as="i" hint-placeholder-count="3">
+<li style="flex: 1 1 150px; min-width: 0; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 14px"><dc-import name="Bolsa" nivel="{{ i.nivel }}" cor="{{ i.cor }}" w="{{ larguraBolsa }}" hint-size="92px,153px"></dc-import><div style="line-height: 1.4"><div style="font-size: 20px; font-weight: 600; letter-spacing: -0.02em">{{ i.hora }}</div><div style="font-weight: 600">{{ i.titulo }}</div><div style="font-size: 14px; color: #57534B">{{ i.tempoTxt }}</div><div style="font-size: 14px; color: #57534B">{{ i.gotasTxt }}</div></div></li>
+</sc-for>
+</ol>
+</div>
+<div style="display: flex; gap: 12px; border-top: 1px solid #ECEBE7; padding-top: 20px; color: #57534B"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3"></path></svg><p style="margin: 0; max-width: 560px"><strong style="font-weight: 600; color: #1B1712">Esta prescrição não se edita mais.</strong> Se algo mudar, suspenda o item com motivo ou cancele a folha e assine outra.</p></div>
+</section>
+</sc-if>
+
+<aside aria-label="Prévia da folha" style="flex: 1 1 372px; min-width: 0; align-self: flex-start; position: sticky; top: 108px; min-height: min(800px, calc(100vh - 136px)); box-sizing: border-box; display: flex; flex-direction: column; gap: 14px">
+<div style="flex: 1; border-radius: 20px; background: #F7F7F5; padding: 14px 20px 20px; display: flex; flex-direction: column; align-items: center; gap: 10px">
+<div style="width: 100%; max-width: 420px; font-size: 14px; color: #57534B">{{ folha.titulo }}</div>
+<div style="width: 100%; max-width: 420px; flex: 1; min-height: 440px; box-sizing: border-box; padding: 20px 20px 16px; background: #FFFFFF; border: 1px solid #D9D7D1; border-radius: 4px; display: flex; flex-direction: column; gap: 12px; font-size: 12px; line-height: 1.35">
+<div style="display: flex; align-items: center; gap: 9px; padding-bottom: 11px; border-bottom: 2px solid #0F6478"><svg width="30" height="30" viewBox="0 0 40 40" aria-hidden="true" style="flex: none"><circle cx="20" cy="20" r="20" fill="#0F6478"></circle><path d="M9 24a11 11 0 0 1 22 0z" fill="#FFFFFF"></path><path d="M12 28.5h16M16 32.5h8" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"></path></svg><div style="line-height: 1.15"><div style="font-size: 15px; font-weight: 600; letter-spacing: -0.02em; color: #0F6478">Lumiar</div><div style="color: #57534B">Clínica integrada</div></div><div style="margin-left: auto; text-align: right; line-height: 1.3"><div style="font-weight: 600">PRE 2026/0418</div><div style="color: #57534B">21/12/2026</div></div></div>
+<div><div style="font-size: 15px; font-weight: 600; letter-spacing: -0.02em">Prescrição de execução interna</div><div style="margin-top: 5px"><strong style="font-weight: 600">Helena Prado</strong>, 52 anos</div><div style="color: #57534B">Indicação: {{ indicacaoTxt }}</div></div>
+<div style="border: 1.5px solid #B4232A; border-radius: 6px; padding: 5px 9px; font-size: 13px; font-weight: 700; color: #B4232A">Alergia a dipirona</div>
+<div style="border-top: 1.5px solid #0F6478">
+<sc-for list="{{ itens }}" as="i" hint-placeholder-count="3">
+<div style="display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 5px 0; box-sizing: border-box; border-bottom: 1px solid #D9D7D1"><span style="width: 10px; flex: none; font-weight: 600">{{ i.n }}</span><span style="flex: 1; min-width: 0"><span style="display: block; font-size: 13px; font-weight: 600">{{ i.titulo }}</span><span style="display: block; color: #57534B">{{ i.papel }}</span><sc-if value="{{ i.obsPapel }}" hint-placeholder-val="{{ false }}"><span style="display: block; font-weight: 500; color: {{i.obsCor}}">{{ i.obsPapel }}</span></sc-if></span><span style="flex: none; font-size: 13px; font-weight: 600">{{ i.hora }}</span><span aria-hidden="true" style="flex: none; width: 30px; height: 26px; border: 1px solid #D9D7D1; border-radius: 3px"></span></div>
+</sc-for>
+<sc-if value="{{ vazio }}" hint-placeholder-val="{{ false }}"><div style="padding: 24px 0; text-align: center; color: #6B665D">Os itens aparecem aqui</div></sc-if>
+</div>
+<sc-if value="{{ orient }}" hint-placeholder-val="{{ true }}"><div style="color: #57534B">{{ orient }}</div></sc-if>
+<div style="margin-top: auto; display: flex; gap: 16px"><div style="flex: 1; border-top: 1px solid {{folha.linha}}; padding-top: 5px; color: {{folha.fg}}"><strong style="display: block; font-weight: 600; color: #1B1712">Dra. Marina Falcão</strong>{{ folha.txt }}</div><div style="flex: 1; border-top: 1px solid #6B665D; padding-top: 5px; color: #57534B"><strong style="display: block; font-weight: 600; color: #1B1712">Enfermagem</strong>à caneta, na sala</div></div>
+</div>
+</div>
+<sc-if value="{{ editando }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<sc-if value="{{ falta }}" hint-placeholder-val="{{ false }}"><div role="status" style="display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 0 6px 0 14px; border-radius: 12px; font-size: 14px; font-weight: 500; background: {{falta.bg}}; color: {{falta.fg}}"><span>{{ falta.txt }}</span><sc-if value="{{ falta.ir }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ falta.ir }}" style="min-height: 44px; padding: 0 10px; border: 0; background: transparent; font: inherit; font-weight: 600; color: #1B1712; text-decoration: underline; text-underline-offset: 3px; cursor: pointer">Ver item</button></sc-if></div></sc-if>
+<button type="button" id="assinar" disabled="{{ bloqueada }}" onClick="{{ pedirAssinatura }}" style="min-height: 52px; border-radius: 12px; border: 1px solid {{prim.bd}}; background: {{prim.bg}}; color: {{prim.fg}}; font: inherit; font-size: 16px; font-weight: 600; cursor: {{prim.cur}}">Assinar e enviar para a sala</button>
+<button type="button" onClick="{{ salvar }}" style="min-height: 48px; border-radius: 12px; border: 1px solid #D9D7D1; background: #FFFFFF; color: #1B1712; font: inherit; font-weight: 600; cursor: pointer">Salvar rascunho</button>
+<div aria-live="polite" style="text-align: center; font-size: 13px; color: #57534B">{{ nota }}</div>
+</div>
+</sc-if>
+<sc-if value="{{ assinada }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<a href="SalaInfusao.dc.html" style="min-height: 52px; border-radius: 12px; background: #1B1712; color: #FFFFFF; font-size: 16px; font-weight: 600; text-decoration: none; display: flex; align-items: center; justify-content: center">Ver na sala de infusão</a>
+<a href="DocumentoInfusao.dc.html" style="min-height: 48px; box-sizing: border-box; border-radius: 12px; border: 1px solid #D9D7D1; color: #1B1712; font-weight: 600; text-decoration: none; display: flex; align-items: center; justify-content: center">Abrir a folha para imprimir</a>
+</div>
+</sc-if>
+</aside>
+</div>
+</main>
+
+<sc-if value="{{ dlgAlergia }}" hint-placeholder-val="{{ false }}">
+<div onKeyDown="{{ tecla }}" style="position: fixed; inset: 0; z-index: 20; background: rgba(27, 23, 18, 0.36); display: flex; align-items: center; justify-content: center; padding: 16px">
+<div id="dlg" role="alertdialog" aria-modal="true" aria-labelledby="d-t" aria-describedby="d-p" tabindex="-1" style="width: 480px; max-width: 100%; max-height: 100%; overflow: auto; box-sizing: border-box; border-radius: 20px; background: #FFFFFF; box-shadow: 0 24px 64px rgba(27, 23, 18, 0.22); outline: none">
+<div style="display: flex; align-items: center; gap: 14px; padding: 18px 24px; background: #FDECEC; color: #B4232A"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M12 3.5L22 20.5H2zM12 10v5M12 17.8v.2"></path></svg><h2 id="d-t" style="margin: 0; font-size: 22px; line-height: 1.2; font-weight: 600; letter-spacing: -0.025em">Helena tem alergia a dipirona</h2></div>
+<div style="padding: 20px 24px 24px; display: flex; flex-direction: column; gap: 18px">
+<p id="d-p" style="margin: 0; font-size: 16px; line-height: 1.5; color: #57534B"><strong style="font-weight: 600; color: #1B1712">{{ alvo }}</strong> não entra na folha assim. Troque o medicamento ou escreva por que ele é necessário.</p>
+<button type="button" onClick="{{ trocar }}" style="min-height: 52px; padding: 0 20px; border-radius: 12px; border: 0; background: #1B1712; color: #FFFFFF; font: inherit; font-size: 16px; font-weight: 600; cursor: pointer">Trocar o medicamento</button>
+<div style="border-top: 1px solid #ECEBE7; padding-top: 16px; display: flex; flex-direction: column; gap: 10px">
+<div><label for="justif" style="display: block; margin-bottom: 4px; font-size: 13px; font-weight: 500; color: #57534B">Ou justifique por escrito. O motivo sai impresso na folha.</label><input id="justif" type="text" autocomplete="off" value="{{ justif }}" onChange="{{ setJustif }}" placeholder="Motivo clínico" style="width: 100%; height: 44px; box-sizing: border-box; padding: 0 12px; border-radius: 12px; border: 1px solid #D9D7D1; background: #FFFFFF; font: inherit; font-size: 15px; color: #1B1712"></div>
+<button type="button" disabled="{{ justifCurta }}" onClick="{{ manter }}" style="min-height: 48px; border-radius: 12px; border: 1px solid {{mant.bd}}; background: #FFFFFF; color: {{mant.fg}}; font: inherit; font-weight: 600; cursor: {{mant.cur}}">Prescrever com justificativa</button>
+<div style="font-size: 13px; color: #57534B">{{ mant.dica }}</div>
+</div>
+<button type="button" onClick="{{ fechar }}" style="min-height: 44px; margin: -6px 0 -10px; border: 0; background: transparent; font: inherit; font-weight: 600; color: #57534B; cursor: pointer">Cancelar</button>
+</div>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ dlgAssinar }}" hint-placeholder-val="{{ false }}">
+<div onKeyDown="{{ tecla }}" style="position: fixed; inset: 0; z-index: 20; background: rgba(27, 23, 18, 0.36); display: flex; align-items: center; justify-content: center; padding: 16px">
+<div id="dlg" role="dialog" aria-modal="true" aria-labelledby="a-t" tabindex="-1" style="width: 480px; max-width: 100%; max-height: 100%; overflow: auto; box-sizing: border-box; border-radius: 20px; background: #FFFFFF; box-shadow: 0 24px 64px rgba(27, 23, 18, 0.22); outline: none; padding: 28px 28px 24px">
+<h2 id="a-t" style="margin: 0; font-size: 24px; line-height: 1.2; font-weight: 600; letter-spacing: -0.03em">Assinar e enviar para a sala?</h2>
+<p style="margin: 8px 0 20px; font-size: 16px; line-height: 1.5; color: #57534B; text-wrap: balance">Depois de assinada, a prescrição não se edita. Para mudar, será preciso suspender o item ou cancelar a folha.</p>
+<div style="border-top: 1px solid #ECEBE7">
+<div style="display: flex; justify-content: space-between; gap: 16px; padding: 11px 0; border-bottom: 1px solid #ECEBE7"><span style="color: #57534B">Paciente</span><strong style="font-weight: 600">Helena Prado, 52 anos</strong></div>
+<div style="display: flex; justify-content: space-between; gap: 16px; padding: 11px 0; border-bottom: 1px solid #ECEBE7"><span style="color: #57534B">Alergia</span><strong style="font-weight: 600; color: #B4232A">dipirona</strong></div>
+<div style="display: flex; justify-content: space-between; gap: 16px; padding: 11px 0; border-bottom: 1px solid #ECEBE7"><span style="color: #57534B">Na folha</span><strong style="font-weight: 600">{{ resumo }}</strong></div>
+<div style="display: flex; justify-content: space-between; gap: 16px; padding: 11px 0; border-bottom: 1px solid #ECEBE7"><span style="color: #57534B">Assinatura</span><strong style="font-weight: 600">Dra. Marina Falcão, ICP-Brasil</strong></div>
+</div>
+<sc-if value="{{ comJustif }}" hint-placeholder-val="{{ false }}"><div style="margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: #FDECEC; color: #B4232A; font-size: 14px; font-weight: 500">Você está prescrevendo um medicamento a que Helena tem alergia. A justificativa vai na folha.</div></sc-if>
+<div style="margin-top: 22px; display: flex; flex-wrap: wrap-reverse; gap: 10px"><button type="button" onClick="{{ fechar }}" style="flex: 1 1 150px; min-height: 52px; border-radius: 12px; border: 1px solid #D9D7D1; background: #FFFFFF; color: #1B1712; font: inherit; font-weight: 600; cursor: pointer">Voltar e revisar</button><button type="button" onClick="{{ assinar }}" style="min-height: 52px; padding: 0 20px; border-radius: 12px; border: 0; background: #1B1712; color: #FFFFFF; font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; flex: 1 1 190px">Assinar e enviar</button></div>
+</div>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":960}}'>
+class Component extends DCLogic {
+  state = {
+    itens: [
+      { id: 1, med: 'Cetoprofeno', dose: '100 mg', dil: 'SF 0,9%', vol: '100', tempo: '20', via: 'EV', sos: false, obs: '', justif: '', espera: 0 },
+      { id: 2, med: 'Complexo B', dose: '2 mL', dil: 'SF 0,9%', vol: '250', tempo: '60', via: 'EV', sos: false, obs: '', justif: '', espera: 0 },
+      { id: 3, med: 'Ondansetrona', dose: '8 mg', dil: 'SF 0,9%', vol: '50', tempo: '15', via: 'EV', sos: true, obs: '', justif: '', espera: 0 }
+    ],
+    prox: 4, aberto: 2, inicio: 570, cat: false, trocando: null, busca: '', dlg: null, alvo: null, justif: '',
+    indicacao: '[INDICAÇÃO]', orient: 'Administrar na ordem da folha, uma bolsa por vez.', salvo: false, assinada: false, antes: null, aviso: ''
+  };
+  renderVals() {
+    const s = this.state, TROCA = 5, ABRE = 560;
+    const set = (o) => this.setState(o);
+    const muda = (o) => set(Object.assign({ salvo: false, antes: null, aviso: '' }, o));
+    const num = (v) => parseInt(v, 10) || 0;
+    const digitos = (v) => String(v).replace(/\D/g, '').slice(0, 4);
+    const hm = (m) => String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+    const dur = (m) => m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : '');
+    const limpo = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    const alergico = (t) => /dipirona|metamizol|novalgina/.test(limpo(t));
+    const cor = (t) => { const k = limpo(t); return /complexo b/.test(k) ? '#F2A20C' : /ferro|ferrico/.test(k) ? '#8A3B1E' : /vitamina c/.test(k) ? '#F4D35E' : '#A9CDD6'; };
+    const focar = (id) => setTimeout(() => { const e = document.getElementById(id); if (e) e.focus(); }, 80);
+    const foto = () => ({ itens: s.itens, aberto: s.aberto, inicio: s.inicio });
+    const neutro = { obs: '', justif: '', espera: 0, via: 'EV' };
+
+    const CAT = [
+      { med: 'Cetoprofeno', dose: '100 mg', dil: 'SF 0,9%', vol: '100', tempo: '20', sos: false },
+      { med: 'Dipirona', dose: '1 g', dil: 'SF 0,9%', vol: '100', tempo: '20', sos: false },
+      { med: 'Ondansetrona', dose: '8 mg', dil: 'SF 0,9%', vol: '50', tempo: '15', sos: true },
+      { med: 'Complexo B', dose: '2 mL', dil: 'SF 0,9%', vol: '250', tempo: '60', sos: false },
+      { med: 'Sacarato de hidróxido férrico', dose: '200 mg', dil: 'SF 0,9%', vol: '200', tempo: '60', sos: false },
+      { med: 'Vitamina C', dose: '', dil: 'SF 0,9%', vol: '250', tempo: '60', sos: false }
+    ];
+    const MOD = [
+      { nome: 'Analgesia', usa: [0, 2] },
+      { nome: 'Complexo B', usa: [3] },
+      { nome: 'Reposição de ferro', usa: [4] },
+      { nome: 'Vitamina C', usa: [5] }
+    ];
+    const tem = (nome) => s.itens.some((i) => limpo(i.med) === limpo(nome));
+
+    // Só entra o que ainda não está na folha; SOS vai para o fim.
+    const modelos = MOD.map((m) => {
+      const novos = m.usa.map((k) => CAT[k]).filter((c) => !tem(c.med)), usado = !novos.length;
+      return {
+        nome: m.nome, usado, bg: usado ? '#F7F7F5' : '#FFFFFF', bd: usado ? '#F7F7F5' : '#D9D7D1', cur: usado ? 'default' : 'pointer', fg: usado ? '#1F7A4D' : '#57534B',
+        sub: usado ? 'Já na folha' : m.nome === 'Vitamina C' ? 'Dose a definir' : m.usa.length === 1 ? '1 item' : m.usa.length + ' itens',
+        ico: usado ? 'M5 12.5l4.5 4.5L19 7' : 'M12 6v12M6 12h12',
+        usar: () => {
+          const add = novos.map((c, k) => Object.assign({}, neutro, c, { id: s.prox + k }));
+          const falta = add.find((a) => !a.dose);
+          const itens = [...s.itens.filter((i) => !i.sos), ...add.filter((a) => !a.sos), ...s.itens.filter((i) => i.sos), ...add.filter((a) => a.sos)];
+          muda({ antes: foto(), aviso: m.nome + ' entrou na folha.', itens, prox: s.prox + add.length, aberto: falta ? falta.id : add[0].id, cat: false, trocando: null });
+          if (falta) focar('dose-' + falta.id);
+        }
+      };
+    });
+
+    // Horas encadeadas: cada bolsa começa 5 min depois da anterior. SOS fica fora da conta.
+    let livre = s.inicio, primeira = true, fimTudo = s.inicio, soro = 0, cont = 0;
+    const editar = (id, o) => muda({ itens: s.itens.map((x) => x.id === id ? Object.assign({}, x, o) : x) });
+    const itens = s.itens.map((i, k) => {
+      const ev = i.via === 'EV', vol = num(i.vol), min = num(i.tempo), ok = vol > 0 && min > 0, d = ev ? min : 0;
+      const gotas = ok ? Math.round(vol * 20 / min) : 0, mlh = ok ? Math.round(vol * 60 / min) : 0;
+      const ehPrimeira = !i.sos && primeira;
+      let ini = null;
+      if (!i.sos) { ini = livre + (ehPrimeira ? 0 : i.espera); fimTudo = ini + d; livre = fimTudo + TROCA; primeira = false; } else soro += d + TROCA;
+      if (!i.sos) cont++;
+      const conflito = alergico(i.med) && !i.justif;
+      const dup = i.med.trim() && s.itens.findIndex((x) => limpo(x.med) === limpo(i.med)) < k;
+      const nome = i.med.trim();
+      let av = null;
+      if (conflito) av = ['Alergia', 'Helena tem alergia a dipirona. Troque ou justifique por escrito.', 1];
+      else if (!nome) av = ['Sem nome', 'Falta o nome do medicamento.', 1];
+      else if (!i.dose.trim()) av = ['Falta a dose', 'Falta a dose.', 1];
+      else if (ev && !ok) av = ['Falta volume ou tempo', 'Informe volume e tempo para calcular o gotejamento.', 1];
+      else if (i.justif) av = ['Alergia justificada', 'Alergia justificada: ' + i.justif, 0];
+      else if (dup) av = ['Repetido', 'Este medicamento já está na folha. Confira se é para repetir.', 0];
+      else if (ev && gotas > 200) av = ['Rápido demais', 'Mais de 3 gotas por segundo. Confira o tempo ou use bomba de infusão.', 0];
+      const critico = conflito || !!i.justif, on = s.aberto === i.id && !s.cat;
+      const mv = (p) => { const l = s.itens.slice(), q = l[k + p]; l[k + p] = l[k]; l[k] = q; muda({ itens: l }); };
+      const passo = (campo, p, min0) => () => editar(i.id, { [campo]: String(Math.max(min0, Math.min(campo === 'vol' ? 1000 : 480, num(i[campo]) + p))) });
+      const bolsa = [50, 100, 250, 500, 1000].find((b) => b >= vol) || 1000;
+      const temHora = !i.sos;
+      return {
+        id: i.id, n: k + 1, ev, med: i.med, dose: i.dose, dil: i.dil, vol: i.vol, tempo: i.tempo, obs: i.obs, sos: i.sos, temHora,
+        aberto: on, fechado: !on, cor: cor(i.med), nivel: ok && ev ? Math.round(Math.min(100, vol / bolsa * 88)) : 0, min: d, conflito,
+        titulo: (nome || 'Medicamento sem nome') + (i.dose.trim() ? ' ' + i.dose.trim() : ''),
+        preparo: ev ? (i.dil || 'Sem diluente') + (vol ? ', ' + vol + ' mL' : '') + ', EV' : 'Via ' + i.via,
+        papel: ev ? (i.dil ? i.dil + ' ' : '') + (vol || '?') + ' mL, EV, ' + (min || '?') + ' min' : 'via ' + i.via,
+        obsCor: conflito ? '#B4232A' : av && av[2] ? '#A85800' : '#1B1712',
+        obsPapel: [i.obs.trim(), i.justif ? 'Alergia, justificado: ' + i.justif : conflito ? 'Alergia, falta justificar' : av && av[2] ? av[0] : ''].filter(Boolean).join('. '),
+        tempoTxt: ev ? (min ? min + ' min' : 'sem tempo') : 'via ' + i.via, gotasTxt: ev && ok ? gotas + ' gotas/min' : '',
+        gotas: ev ? (ok ? gotas : '?') : 'Via ' + i.via, unidade: ev ? 'gotas/min' : 'sem gotejamento', mlh: ev && ok ? mlh + ' mL/h' : '',
+        hora: i.sos ? 'SOS' : hm(ini), fim: !temHora ? '' : ev ? 'até ' + hm(ini + d) : 'horário',
+        temAviso: !!av, trava: !!(av && av[2]), avCurto: av ? av[0] : '', avLongo: av ? av[1] : '', avBg: critico ? '#FDECEC' : '#FFF3DC', avFg: critico ? '#B4232A' : '#A85800',
+        rotuloAbrir: 'Editar item ' + (k + 1) + ', ' + (nome || 'sem nome') + (av ? '. ' + av[1] : ''),
+        idMed: 'med-' + i.id, idDose: 'dose-' + i.id, idDil: 'dil-' + i.id, idVol: 'vol-' + i.id, idTempo: 'tempo-' + i.id,
+        abrir: () => set({ aberto: on ? null : i.id, cat: false, trocando: null }),
+        setMed: (e) => editar(i.id, { med: e.target.value, justif: '' }), setDose: (e) => editar(i.id, { dose: e.target.value }), setDil: (e) => editar(i.id, { dil: e.target.value }), setObs: (e) => editar(i.id, { obs: e.target.value }),
+        setVol: (e) => editar(i.id, { vol: digitos(e.target.value) }), setTempo: (e) => editar(i.id, { tempo: digitos(e.target.value) }),
+        volMenos: passo('vol', -50, 50), volMais: passo('vol', 50, 50), tempoMenos: passo('tempo', -5, 5), tempoMais: passo('tempo', 5, 5),
+        primeiro: k === 0, ultimo: k === s.itens.length - 1, corSobe: k === 0 ? '#D9D7D1' : '#57534B', corDesce: k === s.itens.length - 1 ? '#D9D7D1' : '#57534B', subir: () => mv(-1), descer: () => mv(1),
+        tirar: () => muda({ antes: foto(), aviso: (nome || 'Item') + ' saiu da folha.', itens: s.itens.filter((x) => x.id !== i.id), aberto: null }),
+        horaMin: ehPrimeira ? s.inicio <= ABRE : i.espera <= 0, corHora: (ehPrimeira ? s.inicio <= ABRE : i.espera <= 0) ? '#D9D7D1' : '#1B1712',
+        horaMenos: () => ehPrimeira ? muda({ inicio: s.inicio - 5 }) : editar(i.id, { espera: i.espera - 5 }), horaMais: () => ehPrimeira ? muda({ inicio: s.inicio + 5 }) : editar(i.id, { espera: i.espera + 5 }),
+        vias: [['EV', 'Endovenosa'], ['IM', 'Intramuscular'], ['SC', 'Subcutânea'], ['VO', 'Oral']].map(([v, nm]) => { const u = v === i.via; return { k: v, nome: nm, on: u, bg: u ? '#E7F1F3' : 'transparent', fg: u ? '#0F6478' : '#57534B', bd: u ? '#0F6478' : 'transparent', usar: () => editar(i.id, { via: v }) }; }),
+        trocaSos: () => editar(i.id, { sos: !i.sos, espera: 0 }), sosBg: i.sos ? '#E7F1F3' : '#FFFFFF', sosFg: i.sos ? '#0F6478' : '#57534B', sosBd: i.sos ? '#0F6478' : '#D9D7D1', sosIco: i.sos ? 'M5 12.5l4.5 4.5L19 7' : 'M5 5h14v14H5z',
+        resolver: () => { set({ dlg: 'alergia', alvo: { id: i.id }, justif: '' }); focar('dlg'); }
+      };
+    });
+
+    const total = cont ? fimTudo - s.inicio : 0;
+    const janela = cont ? ', ' + hm(s.inicio) + ' às ' + hm(fimTudo) + (soro ? '. Com SOS, até ' + hm(fimTudo + soro) : '') : '';
+    const trechos = itens.map((i) => ({ min: Math.max(i.min, 1), bg: i.sos ? '#FFFFFF' : i.cor, bd: i.sos ? '#6B665D' : i.cor, risco: i.sos ? 'dashed' : 'solid' }));
+
+    // Catálogo: escolher dipirona nunca entra direto na folha.
+    const incluir = (c, justif) => {
+      const alvo = s.trocando;
+      if (alvo) { const ant = s.itens.find((x) => x.id === alvo); muda({ antes: foto(), aviso: 'Medicamento trocado.', itens: s.itens.map((x) => x.id === alvo ? Object.assign({}, neutro, c, { id: alvo, espera: ant.espera, justif: justif || '' }) : x), aberto: alvo, cat: false, trocando: null, busca: '', dlg: null, alvo: null }); if (!c.dose) focar('dose-' + alvo); return; }
+      const novo = Object.assign({}, neutro, c, { id: s.prox, justif: justif || '' });
+      const lista = novo.sos ? [...s.itens, novo] : [...s.itens.filter((i) => !i.sos), novo, ...s.itens.filter((i) => i.sos)];
+      muda({ antes: foto(), aviso: (c.med || 'Item') + ' entrou na folha.', itens: lista, prox: s.prox + 1, aberto: novo.id, cat: false, busca: '', dlg: null, alvo: null });
+      if (!c.med) focar('med-' + novo.id); else if (!c.dose) focar('dose-' + novo.id);
+    };
+    const pedir = (c) => { if (alergico(c.med)) { set({ dlg: 'alergia', alvo: { cat: c }, justif: '' }); focar('dlg'); } else incluir(c); };
+    const achados = CAT.filter((c) => limpo(c.med).includes(limpo(s.busca)));
+    const lista = achados.map((c) => {
+      const al = alergico(c.med), ja = tem(c.med);
+      return { nome: c.med + (c.dose ? ' ' + c.dose : ''), sub: c.dil + ' ' + c.vol + ' mL, ' + c.tempo + ' min' + (c.sos ? ', SOS' : ''), tag: al ? 'Alergia' : ja ? 'Já na folha' : c.dose ? '' : 'Dose a definir', tBg: al ? '#FDECEC' : '#F7F7F5', tFg: al ? '#B4232A' : '#57534B', usar: () => pedir(c) };
+    });
+    const livreTxt = s.busca.trim();
+    if (livreTxt && !achados.some((c) => limpo(c.med) === limpo(livreTxt))) lista.push({ nome: 'Usar "' + livreTxt + '"', sub: 'Você preenche dose, volume e tempo', tag: alergico(livreTxt) ? 'Alergia' : '', tBg: '#FDECEC', tFg: '#B4232A', usar: () => pedir({ med: livreTxt, dose: '', dil: '', vol: '', tempo: '', sos: false }) });
+
+    const preso = itens.find((i) => i.trava && i.conflito) || itens.find((i) => i.trava);
+    const falta = !itens.length ? { txt: 'Adicione ao menos um item para assinar.', bg: '#F7F7F5', fg: '#57534B', ir: null }
+      : preso ? { txt: 'Item ' + preso.n + ': ' + (preso.conflito ? 'alergia sem justificativa' : preso.avCurto.toLowerCase()), bg: preso.avBg, fg: preso.avFg, ir: preso.aberto ? null : () => set({ aberto: preso.id, cat: false, trocando: null }) } : null;
+    const bloqueada = !!falta, curta = s.justif.trim().length < 10;
+    const alvoItem = s.alvo && (s.alvo.cat || s.itens.find((x) => x.id === s.alvo.id));
+    const fechar = () => { const era = s.dlg; set({ dlg: null, alvo: null, justif: '' }); if (era === 'assinar') focar('assinar'); };
+
+    return {
+      itens, modelos, trechos, falta, bloqueada, indicacao: s.indicacao, orient: s.orient, busca: s.busca, justif: s.justif, aviso: s.aviso,
+      editando: !s.assinada, assinada: s.assinada, vazio: !itens.length, tituloItens: itens.length === 1 ? '1 item, na ordem' : itens.length ? itens.length + ' itens, na ordem' : 'Itens da folha',
+      total: { txt: dur(total), janela, rotulo: 'Tempo de poltrona ' + dur(total) + janela }, larguraBolsa: itens.length > 4 ? 64 : itens.length > 3 ? 92 : 116,
+      indicacaoTxt: s.indicacao.trim() || 'não informada',
+      st: s.assinada ? { txt: 'Assinada às 09:20', bg: '#E8F3EC', fg: '#1F7A4D' } : { txt: 'Rascunho', bg: '#F7F7F5', fg: '#57534B' },
+      folha: s.assinada ? { titulo: 'Folha assinada', txt: 'ICP-Brasil, 09:20', fg: '#0F6478', linha: '#0F6478' } : { titulo: 'Prévia da folha, ao vivo', txt: 'falta assinar', fg: '#57534B', linha: '#6B665D' },
+      prim: bloqueada ? { bg: '#F7F7F5', fg: '#6B665D', bd: '#D9D7D1', cur: 'not-allowed' } : { bg: '#1B1712', fg: '#FFFFFF', bd: '#1B1712', cur: 'pointer' },
+      nota: s.salvo ? 'Rascunho salvo. A sala ainda não vê esta folha.' : 'A sala só vê depois de assinada.',
+      salvar: () => set({ salvo: true }), setIndicacao: (e) => muda({ indicacao: e.target.value }), setOrient: (e) => muda({ orient: e.target.value }),
+      temDesfazer: !!s.antes, desfazer: () => muda(Object.assign({}, s.antes, { antes: null, aviso: 'Desfeito.', cat: false, trocando: null })),
+      catAberto: s.cat, catFechado: !s.cat, cat: { titulo: s.trocando ? 'Trocar ' + ((s.itens.find((x) => x.id === s.trocando) || {}).med || 'item') + ' por qual medicamento?' : 'Qual medicamento?', lista },
+      abrirCat: () => { set({ cat: true, trocando: null, busca: '' }); focar('busca'); }, fecharCat: () => set({ cat: false, trocando: null, busca: '' }), setBusca: (e) => set({ busca: e.target.value }),
+      dlgAlergia: s.dlg === 'alergia', dlgAssinar: s.dlg === 'assinar', alvo: alvoItem ? alvoItem.med + (/dipirona/.test(limpo(alvoItem.med)) ? '' : ' (dipirona)') : '', justifCurta: curta, setJustif: (e) => set({ justif: e.target.value }),
+      mant: curta ? { fg: '#6B665D', bd: '#ECEBE7', cur: 'not-allowed', dica: 'Escreva ao menos 10 letras para liberar.' } : { fg: '#B4232A', bd: '#B4232A', cur: 'pointer', dica: 'Fica registrado no nome da Dra. Marina Falcão.' },
+      trocar: () => { set({ dlg: null, cat: true, trocando: (s.alvo && s.alvo.id) || s.trocando, busca: '', alvo: null, justif: '' }); focar('busca'); },
+      manter: () => { if (curta) return; if (s.alvo.cat) incluir(s.alvo.cat, s.justif.trim()); else muda({ itens: s.itens.map((x) => x.id === s.alvo.id ? Object.assign({}, x, { justif: s.justif.trim() }) : x), dlg: null, alvo: null, justif: '' }); },
+      fechar, teclaBusca: (e) => { if (e.key === 'Enter' && livreTxt && lista.length) lista[0].usar(); else if (e.key === 'Escape') set({ cat: false, trocando: null, busca: '' }); },
+      tecla: (e) => {
+        if (e.key === 'Escape') return fechar();
+        const d = document.getElementById('dlg'); if (e.key !== 'Tab' || !d) return;
+        const f = d.querySelectorAll('button:not([disabled]), input'), a = document.activeElement;
+        if (e.shiftKey && (a === f[0] || a === d)) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && a === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
+      },
+      pedirAssinatura: () => { if (bloqueada) return; set({ dlg: 'assinar' }); focar('dlg'); },
+      resumo: (itens.length === 1 ? '1 item' : itens.length + ' itens') + (total ? ', ' + dur(total) + ' de poltrona' : ''), comJustif: s.itens.some((i) => i.justif),
+      assinar: () => { set({ dlg: null, assinada: true, cat: false, salvo: false }); focar('t-ok'); }
+    };
+  }
+}
+</script>
+</body>
+</html>
