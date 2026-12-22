@@ -234,6 +234,12 @@ pub async fn painel(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Pain
                 and not exists (select 1 from lancamentos l where l.clinica_id = c.clinica_id \
                   and l.paciente_id = c.paciente_id and l.tipo = 'entrada' and l.situacao <> 'cancelado' \
                   and (l.compromisso_id = c.id or l.dia = (now() at time zone $1)::date)) \
+                and not exists (select 1 from clube_usos u where u.clinica_id = c.clinica_id and u.paciente_id = c.paciente_id \
+                  and u.desfeito_em is null and (u.compromisso_id = c.id or u.dia = (now() at time zone $1)::date)) \
+                and not exists (select 1 from orcamentos o where o.clinica_id = c.clinica_id and o.paciente_id = c.paciente_id \
+                  and o.situacao = 'fechado' and o.respondido_em > now() - interval '12 months' \
+                  and exists (select 1 from lancamentos l where l.clinica_id = o.clinica_id and l.orcamento_id = o.id \
+                    and l.situacao <> 'cancelado')) \
               order by c.inicio limit 20) x) as pagar"
     ))
     .bind(&s.clinica.fuso)

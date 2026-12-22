@@ -478,6 +478,27 @@ async fn quem_saiu_sem_pagar_aparece_para_quem_recebe(dono: PgPool) {
     assert_eq!(falta(&painel(&b, 0, Profissional).await), None);
     assert_eq!(falta(&painel(&b, 1, Gerencia).await), None);
 
+    // Quem fechou um pacote já tem a cobrança dele: não é esquecimento.
+    sqlx::query(
+        "with o as (insert into orcamentos (clinica_id, id, paciente_id, titulo, situacao, total, respondido_em, criado_por) \
+             select clinica_id, $1, paciente_id, 'Dez sessões', 'fechado', 90000, now(), criado_por from compromissos where id = $2 \
+             returning *) \
+         insert into lancamentos (clinica_id, id, tipo, descricao, categoria, valor, vence_em, dia, paciente_id, orcamento_id, criado_por) \
+         select clinica_id, gen_random_uuid(), 'entrada', 'Dez sessões', 'atendimentos', 90000, current_date - 9, current_date - 9, \
+             paciente_id, id, criado_por from o",
+    )
+    .bind(novo_id())
+    .bind(feito)
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    assert_eq!(falta(&painel(&b, 0, Recepcao).await), None, "pacote fechado");
+    sqlx::query("update orcamentos set situacao = 'recusado', motivo = 'preco'")
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    assert!(falta(&painel(&b, 0, Recepcao).await).is_some());
+
     sqlx::query(
         "insert into lancamentos (clinica_id, id, tipo, descricao, categoria, valor, vence_em, dia, paciente_id, compromisso_id, criado_por) \
          select clinica_id, $1, 'entrada', 'Consulta', 'atendimentos', 30000, inicio::date, inicio::date, paciente_id, id, criado_por \
