@@ -25,12 +25,17 @@
   let aberto = $state(false);
   let erro = $state('');
   let buscou = $state('');
+  /** Nome digitado não é pessoa escolhida: ao sair do campo sem tocar na lista, a tela avisa. */
+  // svelte-ignore state_referenced_locally
+  let pego = $state(Boolean(escolhido));
+  let saiu = $state(false);
   let t: ReturnType<typeof setTimeout> | undefined;
   let corta: AbortController | undefined;
   const nome = (p: PacienteCurto): string => p.nome_social ?? p.nome;
   const total = $derived(itens.length + (onnovo && buscou.length > 2 ? 1 : 0));
 
   function digita(): void {
+    pego = saiu = false;
     if (escolhido) onescolhe(null);
     clearTimeout(t);
     corta?.abort();
@@ -57,6 +62,7 @@
   }
   function escolhe(i: number): void {
     aberto = false;
+    pego = true;
     const p = itens[i];
     if (p) {
       texto = nome(p);
@@ -91,7 +97,8 @@
       bind:value={texto}
       oninput={digita}
       onkeydown={tecla}
-      onblur={() => setTimeout(() => (aberto = false), 150)}
+      onfocus={() => (aberto = !pego && itens.length > 0)}
+      onblur={() => setTimeout(() => { aberto = false; saiu = true; }, 150)}
       role="combobox"
       aria-expanded={aberto}
       aria-controls="{id}l"
@@ -99,7 +106,8 @@
       data-foco={foco || undefined}
     />
   </label>
-  {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
+  {#if erro}<p class="erro" role="alert">{erro}</p>
+  {:else if saiu && !pego && !aberto && texto.trim()}<p class="miudo" role="status">Ninguém escolhido ainda. Toque no nome na lista para ligar a pessoa.</p>{/if}
   <ul id="{id}l" role="listbox" aria-label="Pessoas encontradas" hidden={!aberto}>
     {#each itens as p, i (p.id)}
       <!-- svelte-ignore a11y_click_events_have_key_events -->
