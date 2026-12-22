@@ -1,0 +1,362 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import Grupo from '../config/Grupo.svelte';
+  import Semana from '../config/Semana.svelte';
+  import Traz from '../importar/Traz.svelte';
+  import { recado } from '../nucleo/api';
+  import { avisos, festa } from '../nucleo/avisos.svelte';
+  import { liga, rota } from '../nucleo/rota.svelte';
+  import { sessao } from '../nucleo/sessao.svelte';
+  import { alta, diaFalado, horaDe, partes } from '../nucleo/tempo';
+  import { lista } from '../nucleo/texto';
+  import type { Id } from '../nucleo/tipos';
+  import Icone from '../pecas/Icone.svelte';
+  import { origemDe, type Origem } from '../pecas/lugar';
+  import NovoPaciente from '../pecas/NovoPaciente.svelte';
+  import Osso from '../pecas/novas/Osso.svelte';
+  import Pop from '../pecas/Pop.svelte';
+  import { buscaCasa, primeiroMarcado } from '../primeiro/busca';
+  import Dados from '../primeiro/Dados.svelte';
+  import Equipe from '../primeiro/Equipe.svelte';
+  import Marcar from '../primeiro/Marcar.svelte';
+  import Nasce from '../primeiro/Nasce.svelte';
+  import { diz, ETAPAS, FEITO, feitas, proxima, VAZIA, type Casa, type Etapa } from '../primeiro/passos';
+  import Precos from '../primeiro/Precos.svelte';
+
+  /** Cinco passos da clínica vazia até o primeiro horário marcado. Cada um se marca sozinho, quando acontece de verdade. */
+  let casa = $state.raw<Casa>(VAZIA);
+  let veio = $state(false);
+  let erro = $state('');
+  let ficha = $state.raw<Origem | null>(null);
+  let planilha = $state<Id | null>(null);
+  const vivo = $state({ nome: '', lugar: '' });
+  const prontas = $derived(feitas(casa));
+  const pedida = $derived(ETAPAS.find((e) => e.v === rota.pedacos[1])?.v);
+  const falta = $derived(proxima(casa));
+  /** Sem passo no endereço: o que falta, ou o fim. */
+  const etapa = $derived<Etapa | null>(pedida ?? falta);
+  const n = $derived(ETAPAS.findIndex((e) => e.v === etapa));
+
+  async function busca(): Promise<void> {
+    try {
+      casa = await buscaCasa();
+      if (!vivo.nome) {
+        vivo.nome = (casa.dados?.nome as string) ?? '';
+        vivo.lugar = (casa.dados?.endereco as string) ?? '';
+      }
+      veio = true;
+      erro = '';
+    } catch (e) {
+      erro = recado(e);
+    }
+  }
+  onMount(() => void busca());
+  // Quem volta continua de onde parou, e guardar um passo não troca a tela antes da hora.
+  $effect(() => {
+    if (veio && !pedida && falta) rota.vai(`/comecar/${falta}`, true);
+  });
+  const vai = (e: Etapa | null): void => {
+    rota.vai(e ? `/comecar/${e}` : '/comecar');
+    scrollTo({ top: 0 });
+  };
+  const muda = (m: Partial<Casa>): void => void (casa = { ...casa, ...m });
+  const segue = (): void => vai(proxima(casa, etapa ?? undefined));
+  async function fechouHorario(): Promise<void> {
+    const antes = casa.marcado;
+    const m = await primeiroMarcado().catch(() => null);
+    if (!m || antes) return;
+    muda({ marcado: m, pacientes: Math.max(1, casa.pacientes) });
+    if (feitas(casa).length < ETAPAS.length) return;
+    vai(null);
+    festa.mostra(`${sessao.clinica!.nome} está funcionando`, `${m.paciente.nome} é o primeiro horário da agenda.`);
+  }
+  async function entrou(): Promise<void> {
+    const antes = casa.pacientes;
+    await busca();
+    if (!antes && casa.pacientes) avisos.mostra('Os pacientes já estão na clínica.');
+  }
+  const quando = $derived(casa.marcado ? `${diaFalado(partes(casa.marcado.inicio, sessao.fuso).dia, sessao.hoje)}, ${horaDe(casa.marcado.inicio, sessao.fuso)}` : '');
+  const AJUDA: Record<Etapa, string> = {
+    dados: 'Saem no alto e no pé de receita, atestado e recibo.',
+    equipe: 'Quem atende ganha uma coluna na agenda. Quem ajuda ganha só o acesso.',
+    horarios: 'Puxe a ponta da faixa para mudar a hora. O preço aparece no orçamento e no caixa.',
+    pacientes: 'Do sistema antigo ou do Excel. Você confere antes, e tudo que entra se desfaz.',
+    marcar: 'Toque numa vaga. Fica na agenda de verdade.',
+  };
+</script>
+
+{#if erro && !veio}<div class="pagina"><p class="erro" role="alert">{erro} <button class="bt link" onclick={busca}>Tentar de novo</button></p></div>
+{:else if !veio}<div class="pagina"><Osso n={6} alto={56} /></div>
+{:else}
+  <div class="pagina casa">
+    <nav aria-label="Os cinco passos">
+      <p class="conta"><b>{prontas.length} de {ETAPAS.length}</b> {prontas.length === 1 ? 'pronto' : 'prontos'}</p>
+      <ol>
+        {#each ETAPAS as e, i (e.v)}{const ok = $derived(FEITO[e.v](casa))}
+          <li class={{ ok, aqui: e.v === etapa }}><a href="/comecar/{e.v}" aria-current={e.v === etapa ? 'step' : undefined} {@attach liga}><i>{#if ok}<Icone nome="certo" t={14} />{:else}{i + 1}{/if}</i><span><b>{e.t}</b><small>{diz(e.v, casa)}</small></span><em>{e.curto}</em></a></li>
+        {/each}
+      </ol>
+      {#if falta}<a class="bt solto sai" href="/hoje" {@attach liga}>Continuar depois</a>{/if}
+    </nav>
+
+    <section aria-labelledby="passo">
+      {#key etapa}<div class="surge">
+        {#if etapa && casa.dados}
+          <h2 id="passo">{ETAPAS[n]!.t}</h2>
+          <p class="apoio ajuda">{AJUDA[etapa]}</p>
+          {#if etapa === 'dados'}<Dados f={casa.dados} {vivo} onguardou={(f) => { muda({ dados: f }); if (typeof f.nome === 'string') sessao.veste({ ...sessao.clinica!, nome: f.nome }); segue(); }} />
+          {:else if etapa === 'equipe'}<Equipe {casa} onatende={(a) => muda({ atendem: [...casa.atendem, a] })} onpessoa={(p) => muda({ equipe: [...casa.equipe, p] })} />
+          {:else if etapa === 'horarios'}
+            <div class="pilha">
+              <Grupo titulo="Quando abre"><div class="semana"><Semana v={casa.horarios!.dias} pode={sessao.pode('GerenciarEquipe')} onmudou={(h) => muda({ horarios: { ...casa.horarios!, dias: h.dias } })} /></div></Grupo>
+              <Grupo titulo="Quanto custa"><Precos precos={casa.precos} onmudou={(p) => muda({ precos: casa.precos.some((x) => x.id === p.id) ? casa.precos.map((x) => (x.id === p.id ? p : x)) : [...casa.precos, p] })} /></Grupo>
+            </div>
+          {:else if etapa === 'pacientes'}
+            {#if planilha}
+              <button class="bt solto volta" onclick={() => (planilha = null)}><Icone nome="esq" t={16} />Outra planilha</button>
+              {#await import('../importar/Uma.svelte')}<Osso n={5} />{:then { default: Uma }}<Uma id={planilha} onmudou={entrou} />{/await}
+            {:else}
+              <div class="pilha">
+                <Grupo titulo="De uma planilha"><Traz tipos={['pacientes', 'agenda']} onpronto={(id) => void (planilha = id)} /></Grupo>
+                <Grupo titulo="Um por um"><div class="um"><span class="cresce">{casa.pacientes ? diz('pacientes', casa) : 'O nome já basta para começar.'}</span><button class="bt" onclick={(e) => (ficha = origemDe(e))}><Icone nome="mais" t={16} />Cadastrar paciente</button></div></Grupo>
+              </div>
+            {/if}
+          {:else if casa.marcado}<div class="feito"><b>{casa.marcado.paciente.nome}</b><span>{alta(quando)}</span><a href="/agenda" {@attach liga}>Ver na agenda</a></div>
+          {:else}<Marcar onfechou={fechouHorario} />{/if}
+          {#if etapa !== 'dados'}<div class="pe"><button class="bt" onclick={() => vai(ETAPAS[n - 1]!.v)}>Voltar</button>{#if FEITO[etapa](casa)}<button class="bt tinta grande" onclick={segue}>{falta ? 'Seguir' : 'Terminar'}</button>{:else if etapa !== 'marcar'}<button class="bt solto" onclick={() => vai(ETAPAS[n + 1]!.v)}>Fazer depois</button>{/if}</div>
+          {:else if FEITO.dados(casa) && falta}<p class="apoio">Já está completo. <button class="bt link" onclick={segue}>Seguir sem mudar</button></p>{/if}
+        {:else}
+          <h2 id="passo">A clínica está funcionando</h2>
+          <p class="apoio ajuda">{casa.marcado!.paciente.nome} vem {quando.toLowerCase()}. O que foi feito aqui muda quando você quiser, em Configurações.</p>
+          <Grupo titulo="O que vale fazer agora">
+            <a class="agora" href="/equipe" {@attach liga}><span class="cresce"><b>Entregar o acesso à equipe</b><small>Cada pessoa troca a senha e cria o próprio PIN.</small></span><Icone nome="dir" t={16} /></a>
+            <a class="agora" href="/modulos" {@attach liga}><span class="cresce"><b>Escolher os módulos</b><small>Ligue só o que a clínica usa. O resto não aparece.</small></span><Icone nome="dir" t={16} /></a>
+            <a class="agora" href="/regras" {@attach liga}><span class="cresce"><b>Conferir as regras</b><small>O que o sistema avisa e o que ele não deixa passar.</small></span><Icone nome="dir" t={16} /></a>
+          </Grupo>
+          <div class="pe"><span></span><a class="bt tinta grande" href="/agenda" {@attach liga}>Abrir a agenda</a></div>
+        {/if}
+      </div>{/key}
+    </section>
+
+    <aside><Nasce {casa} {vivo} />{#if prontas.length && falta}<p class="miudo">Falta {lista(ETAPAS.filter((e) => !prontas.includes(e.v)).map((e) => e.curto.toLowerCase()))}.</p>{/if}</aside>
+  </div>
+{/if}
+{#if ficha}<Pop titulo="Ficha nova" sub="O nome já basta para começar." de={ficha} largura={420} onfecha={() => (ficha = null)}>{#snippet children(fecha)}<NovoPaciente onpronto={(p) => { muda({ pacientes: casa.pacientes + 1 }); avisos.mostra(`${p.nome} tem ficha.`); fecha(); }} />{/snippet}</Pop>{/if}
+
+<style>
+  .casa {
+    display: grid;
+    grid-template-columns: 236px minmax(0, 620px) minmax(280px, 340px);
+    gap: 36px;
+    align-items: start;
+    justify-content: space-between;
+  }
+  nav,
+  aside {
+    position: sticky;
+    top: 80px;
+  }
+  .conta {
+    margin-bottom: 10px;
+    color: var(--tinta-2);
+  }
+  b {
+    font-weight: 600;
+  }
+  .conta b {
+    color: var(--tinta);
+  }
+  li {
+    position: relative;
+  }
+  /* O fio que liga os passos enche de verde até onde a clínica já chegou. */
+  li:not(:last-child)::after {
+    content: '';
+    position: absolute;
+    top: 38px;
+    bottom: -8px;
+    left: 20px;
+    width: 2px;
+    background: linear-gradient(var(--cor), var(--cor)) no-repeat top / 100% 0 var(--linha);
+    transition: background-size 420ms var(--curva);
+  }
+  li.ok:not(:last-child)::after {
+    background-size: 100% 100%;
+  }
+  li a {
+    display: flex;
+    gap: 12px;
+    padding: 8px;
+    border-radius: var(--r);
+    color: inherit;
+    text-decoration: none;
+  }
+  li a:hover {
+    background: var(--nevoa);
+  }
+  .aqui a {
+    background: var(--suave);
+  }
+  li i {
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    flex: none;
+    border: 1.5px solid var(--linha-forte);
+    border-radius: 50%;
+    background: #fff;
+    font-size: 12.5px;
+    font-style: normal;
+    font-weight: 600;
+    transition: background-color 280ms, border-color 280ms;
+  }
+  .aqui i {
+    border-color: var(--cor);
+    color: var(--cor);
+  }
+  .ok i {
+    border-color: var(--cor);
+    background: var(--cor);
+    color: #fff;
+  }
+  li b,
+  li small {
+    display: block;
+  }
+  li small {
+    color: var(--tinta-2);
+    font-size: 12.5px;
+  }
+  em {
+    display: none;
+  }
+  .sai {
+    margin-top: 14px;
+  }
+  h2 {
+    font-size: 22px;
+    letter-spacing: -0.025em;
+  }
+  .ajuda {
+    margin: 4px 0 20px;
+  }
+  .semana {
+    padding: 14px 16px 10px;
+  }
+  .um {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 14px;
+  }
+  .volta {
+    margin-bottom: 12px;
+  }
+  .pe {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 22px;
+  }
+  .casa :global(.grande) {
+    min-height: var(--alvo-g);
+    padding-inline: 22px;
+  }
+  .feito {
+    display: grid;
+    gap: 2px;
+    padding: 16px;
+    border-radius: var(--r-g);
+    background: var(--feito-suave);
+  }
+  .feito a {
+    justify-self: start;
+    margin-top: 6px;
+    color: var(--link);
+    font-weight: 600;
+  }
+  .agora {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 58px;
+    padding: 9px 14px;
+    color: inherit;
+    text-decoration: none;
+  }
+  .agora + .agora {
+    border-top: 1px solid var(--linha);
+  }
+  .agora:hover {
+    background: var(--nevoa);
+  }
+  .agora b,
+  .agora small {
+    display: block;
+  }
+  .agora small {
+    color: var(--tinta-2);
+    font-size: 13px;
+  }
+  aside .miudo {
+    padding: 10px 4px;
+  }
+  @media (max-width: 1320px) {
+    .casa {
+      grid-template-columns: 220px minmax(0, 1fr);
+    }
+    aside {
+      position: static;
+      grid-column: 2;
+      max-width: 420px;
+    }
+  }
+  /* No celular os passos viram uma faixa no alto. */
+  @media (max-width: 900px) {
+    .casa {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 20px;
+    }
+    nav {
+      position: static;
+    }
+    .conta,
+    .sai,
+    li span {
+      display: none;
+    }
+    ol {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+    li a {
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      min-height: 60px;
+      padding: 6px 2px;
+    }
+    em {
+      display: block;
+      font-size: 11.5px;
+      font-style: normal;
+      font-weight: 550;
+    }
+    li:not(:last-child)::after {
+      top: 19px;
+      right: calc(-50% + 16px);
+      bottom: auto;
+      left: calc(50% + 16px);
+      width: auto;
+      height: 2px;
+      background-size: 0 100%;
+    }
+    aside {
+      grid-column: 1;
+      max-width: none;
+    }
+  }
+</style>

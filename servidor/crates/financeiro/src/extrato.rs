@@ -19,6 +19,8 @@ use crate::{
 
 const MUITAS: usize = 1000;
 const POR_VEZ: usize = 200;
+/// A última volta do `casa`, que responde por quem sobrou.
+const FIM: usize = 5;
 
 #[derive(Deserialize)]
 pub struct Linha {
@@ -106,6 +108,11 @@ fn tem_o_nome(t: &HashSet<&str>, nome: &str) -> bool {
     v.len() > 1 && t.contains(v[0]) && v[1..].iter().any(|p| t.contains(p))
 }
 
+/// Um sobrenome já é pista, não certeza: a conta pode ser da família ou da empresa.
+fn lembra(t: &HashSet<&str>, nome: &str) -> bool {
+    limpo(nome).split(' ').any(|p| p.len() > 3 && t.contains(p))
+}
+
 fn dias(a: Dia, b: Dia) -> i64 {
     (a.0 - b.0).whole_days().abs()
 }
@@ -126,7 +133,7 @@ fn casa(linhas: &[Linha], contas: &[Conta], vistas: &HashSet<String>) -> Vec<Par
         forma: forma(&textos[i]),
         opcoes,
     };
-    for volta in 0..5 {
+    for volta in 0..=FIM {
         for (i, l) in linhas.iter().enumerate() {
             if pares[i].is_some() {
                 continue;
@@ -140,42 +147,62 @@ fn casa(linhas: &[Linha], contas: &[Conta], vistas: &HashSet<String>) -> Vec<Par
             let livres =
                 por_valor.get(&l.valor).into_iter().flatten().filter(|c| !usada.contains(&c.id)).copied();
             let palavras: HashSet<&str> = textos[i].split([' ', '.', '-']).collect();
-            let nome =
-                |c: &Conta| [&c.nome, &c.outro_nome].into_iter().flatten().any(|n| tem_o_nome(&palavras, n));
+            let de = |c: &Conta, f: fn(&HashSet<&str>, &str) -> bool| {
+                [&c.nome, &c.outro_nome].into_iter().flatten().any(|n| f(&palavras, n))
+            };
+            let no_dia = |c: &Conta| !c.espera && dias(c.dia, l.dia) <= 3;
+            let perto = |c: &Conta| c.espera && dias(c.vence_em, l.dia) <= 45;
             let (jeito, porque, mut achou): (_, _, Vec<&Conta>) = match volta {
                 1 => (
                     Jeito::Certo,
                     "O código do Pix é desta cobrança",
                     livres.filter(|c| c.espera && textos[i].contains(&marca(c.id).to_lowercase())).collect(),
                 ),
+                // Antes das certezas: quem paga todo mês não pode casar com a parcela do mês que vem.
                 2 => (
-                    Jeito::Certo,
-                    "Mesmo nome e mesmo valor",
-                    livres.filter(|c| c.espera && nome(c)).collect(),
-                ),
-                // O que alguém já confirmou à mão naquele dia não espera de novo.
-                3 => (
                     Jeito::Ja,
                     "Já estava no caixa",
-                    livres.filter(|c| !c.espera && dias(c.dia, l.dia) <= 3).collect(),
+                    livres.filter(|c| no_dia(c) && (de(c, tem_o_nome) || de(c, lembra))).collect(),
                 ),
+                3 => (
+                    Jeito::Certo,
+                    "Mesmo nome e mesmo valor",
+                    livres.filter(|c| perto(c) && de(c, tem_o_nome)).collect(),
+                ),
+                // Sem nome que ajude. Se também há conta vencida igual, quem sabe é a pessoa.
+                4 => {
+                    let v: Vec<_> = livres.collect();
+                    let vencida = v.iter().any(|c| perto(c) && c.vence_em.0 <= l.dia.0);
+                    (
+                        Jeito::Ja,
+                        "Mesmo valor, no mesmo dia",
+                        v.into_iter().filter(|c| !vencida && no_dia(c)).collect(),
+                    )
+                }
                 _ => (
                     Jeito::Provavel,
                     "A única conta deste valor por perto",
-                    livres.filter(|c| c.espera && dias(c.vence_em, l.dia) <= 45).collect(),
+                    livres.filter(|c| perto(c)).collect(),
                 ),
             };
-            achou.sort_by_key(|c| (dias(if c.espera { c.vence_em } else { c.dia }, l.dia), c.id));
+            achou.sort_by_key(|c| {
+                (!de(c, lembra), dias(if c.espera { c.vence_em } else { c.dia }, l.dia), c.id)
+            });
             pares[i] = match achou.first() {
-                None if volta < 4 => None,
+                None if volta < FIM => None,
                 None => Some(par(i, Jeito::Sem, "Nenhuma conta com este valor", vec![])),
-                Some(_) if volta == 4 && achou.len() > 1 => {
+                Some(_) if jeito == Jeito::Provavel && achou.len() > 1 => {
                     let v = achou.iter().take(8).map(|c| (*c).clone()).collect();
-                    Some(par(i, Jeito::Duvida, "Mais de uma conta com este valor", v))
+                    let diz = if de(achou[0], lembra) {
+                        "A primeira tem o mesmo sobrenome"
+                    } else {
+                        "Mais de uma conta com este valor"
+                    };
+                    Some(par(i, Jeito::Duvida, diz, v))
                 }
                 Some(c) => {
                     usada.insert(c.id);
-                    Some(par(i, jeito, porque, if jeito == Jeito::Ja { vec![] } else { vec![(*c).clone()] }))
+                    Some(par(i, jeito, porque, vec![(*c).clone()]))
                 }
             };
         }
@@ -385,7 +412,7 @@ mod testes {
                 (Jeito::Certo, "pix", Some(c[0].id)),
                 (Jeito::Provavel, "transferencia", Some(c[2].id)),
                 (Jeito::Provavel, "boleto", Some(c[3].id)),
-                (Jeito::Ja, "transferencia", None),
+                (Jeito::Ja, "transferencia", Some(c[4].id)),
                 (Jeito::Sem, "transferencia", None),
                 (Jeito::Ja, "transferencia", None),
             ]
@@ -398,5 +425,25 @@ mod testes {
         let c = [conta("Nair Coelho", 40_000, d, true), conta("Rui Matos", 40_000, d, true)];
         let r = casa(&[linha("a", 40_000, "PIX JOANA COELHO")], &c, &HashSet::new());
         assert_eq!((r[0].jeito, r[0].opcoes.len()), (Jeito::Duvida, 2), "só o sobrenome não basta");
+        assert_eq!(r[0].opcoes[0].id, c[0].id, "mas ele vem primeiro");
+    }
+
+    #[test]
+    fn quem_paga_todo_mes_nao_troca_de_mes() {
+        let (hoje, depois) = (date!(2026 - 12 - 20), date!(2027 - 1 - 20));
+        let c = [
+            conta("Caio Bastos", 18_900, hoje, false),
+            conta("Caio Bastos", 18_900, depois, true),
+            conta("Úrsula Viana", 18_900, date!(2026 - 12 - 5), true),
+            conta("Olga Sarmento", 18_900, hoje, false),
+        ];
+        let l = [linha("a", 18_900, "PIX CAIO BASTOS"), linha("b", 18_900, "TED VIANA E FILHOS")];
+        let r = casa(&l, &c, &HashSet::new());
+        assert_eq!((r[0].jeito, r[0].opcoes[0].id), (Jeito::Ja, c[0].id), "o de dezembro já entrou");
+        assert_eq!(
+            (r[1].jeito, r[1].opcoes[0].id),
+            (Jeito::Duvida, c[2].id),
+            "a conta vencida não some atrás da de outra pessoa"
+        );
     }
 }

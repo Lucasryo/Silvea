@@ -1,32 +1,44 @@
-import { expect, test, vi } from 'vitest';
-import type { ClinicaDaPlataforma, RegistroPlataforma } from '../gestao/tipos';
-import { conta, noticia, slugDe, uso, type Somas } from './dados';
+import { expect, it } from 'vitest';
+import type { ClinicaDaPlataforma } from '../gestao/tipos';
+import { conta, convite, pior, saude, slugDe, usou } from './dados';
 
-vi.stubGlobal('location', { host: 'painel.localhost:8094' });
-const casa = (o: Partial<ClinicaDaPlataforma>): ClinicaDaPlataforma => ({ nome: 'Lumiar', situacao: 'ativa', usada_em: null, ...o }) as ClinicaDaPlataforma;
-const somas = (o: Partial<Somas>): Somas => ({ implantacao: 0, ativa: 0, atencao: 0, suspensa: 0, encerrada: 0, ...o });
-
-test('o título diz quem espera por você', () => {
-  expect(noticia(somas({ ativa: 1, atencao: 1 }), [casa({}), casa({ nome: 'Aroeira', situacao: 'atencao' })])).toEqual({ titulo: '2 clínicas. Aroeira precisa de você.', sub: '1 pedindo atenção e 1 ativa.' });
-  expect(noticia(somas({ ativa: 3 }), []).titulo).toBe('3 clínicas. Ninguém espera por você.');
-  expect(noticia(somas({}), []).titulo).toBe('Nenhuma clínica ainda.');
+const agora = Date.parse('2026-12-21T13:20:00Z');
+const c = (m: Partial<ClinicaDaPlataforma>): ClinicaDaPlataforma => ({ usada_em: '2026-12-21T12:00:00Z', situacao: 'ativa', desde: '2026-10-01', aviso: null, usuarios: 4, ...m }) as ClinicaDaPlataforma;
+it('a saúde diz o motivo mais grave', () => {
+  expect(saude(c({}), 10, agora)).toEqual({ nivel: 'bem', t: 'Vai bem' });
+  expect(saude(c({ usada_em: '2026-12-14T12:00:00Z', usuarios: 10 }), 10, agora)).toEqual({ nivel: 'mal', t: 'Ninguém entra há 7 dias' });
+  expect(saude(c({ usuarios: 10 }), 10, agora).nivel).toBe('olhar');
+  expect(saude(c({ usuarios: 10 }), null, agora).nivel).toBe('bem');
+  expect(saude(c({ usada_em: null, situacao: 'implantacao', desde: '2026-12-16' }), 5, agora)).toEqual({ nivel: 'olhar', t: 'Convite sem uso há 5 dias' });
+  expect(saude(c({ usada_em: null, situacao: 'implantacao', desde: '2026-12-21' }), 5, agora)).toEqual({ nivel: 'bem', t: 'Convite enviado' });
+  expect(saude(c({ situacao: 'atencao', aviso: 'Cobrança recusada' }), 5, agora)).toEqual({ nivel: 'mal', t: 'Cobrança recusada' });
+  expect(saude(c({ situacao: 'suspensa' }), 5, agora).nivel).toBe('fora');
 });
-test('clínica parada aparece; a que acabou de chegar não', () => {
-  const agora = Date.parse('2026-12-21T15:00:00Z');
-  expect(uso(casa({ usada_em: '2026-12-15T15:00:00Z' }), agora)).toEqual({ t: 'Parada há 6 dias', parada: true });
-  expect(uso(casa({ usada_em: '2026-12-21T12:00:00Z' }), agora).t).toBe('Usada hoje');
-  expect(uso(casa({}), agora).parada).toBe(false);
+it('quem está pior vem primeiro, e quem saiu fica no fim', () => {
+  const v = (['fora', 'bem', 'mal', 'olhar'] as const).map((nivel) => ({ nivel, t: '' })).sort(pior);
+  expect(v.map((x) => x.nivel)).toEqual(['mal', 'olhar', 'bem', 'fora']);
 });
-test('o endereço nasce do nome', () => {
-  expect(slugDe('Clínica Ipê Amarelo')).toBe('ipe-amarelo');
-  expect(slugDe('Aroeira & Filhos ')).toBe('aroeira-filhos');
+it('o último uso se lê como se fala', () => {
+  expect(usou({ usada_em: null }, agora)).toBe('Ninguém entrou');
+  expect(usou({ usada_em: '2026-12-21T12:00:00Z' }, agora)).toBe('Hoje');
+});
+it('o endereço nasce do nome', () => {
+  expect(slugDe('Clínica Ipê Sul')).toBe('ipe-sul');
+  expect(slugDe('  Olhos & Cia. ')).toBe('olhos-cia');
   expect(slugDe('Clínica')).toBe('clinica');
 });
-test('o histórico conta só o que mudou', () => {
-  const r = (de: object, para: object): RegistroPlataforma => ({ acao: 'mudou_contrato', detalhe: { de, para } }) as unknown as RegistroPlataforma;
-  const b = { plano: 'essencial', situacao: 'implantacao', passo: 2, aviso: null };
-  const planos = [{ id: 'essencial', nome: 'Essencial', preco: 1, usuarios_ate: 3 }, { id: 'rede', nome: 'Rede', preco: 2, usuarios_ate: 9 }];
-  expect(conta(r(b, { ...b, passo: 3 }), planos)).toBe('foi para o passo 3, dados do sistema antigo');
-  expect(conta(r(b, { ...b, passo: 5, situacao: 'ativa', plano: 'rede' }), planos)).toBe('passou de em implantação para ativa e trocou o plano Essencial por Rede');
-  expect(conta(r(b, b), planos)).toBe('mudou o cadastro');
+it('o convite leva endereço, e-mail e senha, sem travessão', () => {
+  const t = convite({ nome: 'Ipê', responsavel: 'Sofia Lins', endereco: 'https://ipe.exemplo', email: 'sofia@ipe.exemplo', senha: 'ab12-cd34' });
+  for (const x of ['Sofia, ', 'https://ipe.exemplo', 'sofia@ipe.exemplo', 'ab12-cd34']) expect(t).toContain(x);
+  expect(t).not.toMatch(/[—–]/);
+});
+it('o histórico diz só o que mudou', () => {
+  const r = (acao: string, detalhe: Record<string, unknown>) => ({ id: '1', quando: '', acao, quem: '', clinica: null, detalhe });
+  const planos = [{ id: 'a', nome: 'Um', preco: 1, usuarios_ate: 1 }, { id: 'b', nome: 'Dois', preco: 1, usuarios_ate: 9 }];
+  expect(conta(r('mudou_contrato', { de: { plano: 'a', situacao: 'ativa', passo: 5 }, para: { plano: 'b', situacao: 'ativa', passo: 5 } }), planos)).toBe('trocou o plano Um por Dois');
+  const b = { plano: 'a', situacao: 'implantacao', passo: 2, aviso: null };
+  const m = (para: object): string => conta(r('mudou_contrato', { de: b, para: { ...b, ...para } }), planos);
+  expect(m({ passo: 3 })).toBe('foi para o passo 3, dados do sistema antigo');
+  expect(m({ passo: 5, situacao: 'ativa', plano: 'b' })).toBe('passou de chegando para ativa e trocou o plano Um por Dois');
+  expect(m({})).toBe('mudou o cadastro');
 });

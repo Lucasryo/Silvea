@@ -2,6 +2,7 @@
   import { tick } from 'svelte';
   import type { Falta } from '../acesso/tipos';
   import { ErroApi, recado } from '../nucleo/api';
+  import { parado } from '../nucleo/parado.svelte';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { hora, saudacao } from '../nucleo/tempo';
@@ -86,7 +87,7 @@
   {#if falta}
     <div class="fator">
       {#await import('../acesso/Fator.svelte') then { default: Fator }}
-        <Fator veio={falta} base="/entrar" de="{clinica.nome}, {email}" confia={falta.falta === 'codigo'} onpassou={async () => { await sessao.abre(); vai(); }} onvolta={async (r) => { falta = null; erro = r ?? ''; await tick(); campoSenha?.focus(); }} />
+        <Fator veio={falta} base="/entrar" de="{clinica.nome}, {email}" confia={falta.falta === 'codigo'} onpassou={async () => { parado.entrou(); await sessao.abre(); vai(); }} onvolta={async (r) => { falta = null; erro = r ?? ''; await tick(); campoSenha?.focus(); }} />
       {/await}
     </div>
   {:else}

@@ -128,7 +128,7 @@ Sem sessão. O segredo vem do `#` do endereço e vai no cabeçalho `x-link`, com
 - `agendar`: `{tipos: [{id, nome, duracao_min, preparo, profissionais: [{id, nome}]}], marcados: [{id, inicio, tipo, profissional}]}`. Só tipos com `online: true`. O link sai de `POST /links {assunto: agendar, assunto_id: o paciente}` e vale 7 dias
 - `documento`: `{tipo, titulo, texto, situacao, emitido_em, resumo_hash, assinado_em, assinado_por, profissional}`
 - `receita`: `{assinada_em, resumo_hash, itens, profissional}`, sem os avisos da equipe
-- `orcamento`: `{titulo, situacao, total, desconto, parcelas, valido_ate, profissional, itens, resposta}`
+- `orcamento`: `{titulo, situacao, total, desconto, parcelas, valido_ate, profissional, itens, resposta, a_pagar}`. `a_pagar` só depois que a clínica fecha: a próxima parcela em aberto, `{valor, vence_em, parcela, parcelas, pix: {codigo, nome, qr} ou null}`
 - `preconsulta`: `{inicio, situacao, chegou_em, profissional, respostas, enviada_em, conferida, versao, cadastro: {nome, telefone_final, email, convenio}, termo}`, com o e-mail coberto
 - `chegada`: o mesmo de `POST /p/chegada`
 

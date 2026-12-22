@@ -102,13 +102,13 @@
     gap: 8px;
   }
   li,
-  label {
+  label:not(.campo) {
     display: flex;
     gap: 10px;
     line-height: 1.4;
   }
   li > span,
-  label > span {
+  label:not(.campo) > span {
     flex: 1;
   }
   small {

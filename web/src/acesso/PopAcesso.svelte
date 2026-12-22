@@ -24,7 +24,7 @@
   let novo = $state.raw<Acesso | null>(untrack(() => comeca));
   let busca = $state('');
   let indo = $state(false);
-  let pop = $state.raw<{ q: 'cargo' | 've' | 'nome' | 'sai' | 'fator' | 'papel'; de: Origem; atende?: Id } | null>(null);
+  let pop = $state.raw<{ q: 'cargo' | 've' | 'nome' | 'sai' | 'fator' | 'papel' | 'agenda' | 'mudou'; de: Origem; atende?: Id } | null>(null);
   let nome = $state('');
   const eu = $derived(sessao.eu!.usuario.id);
   const antes = $derived<Acesso>({ cargo: p.cargo, mais: p.mais, menos: p.menos });
@@ -62,7 +62,8 @@
       const l = (await le<{ itens: { id: Id; ativo: boolean; usuario: { id: Id } | null }[] }>('/profissionais')).itens;
       const x = l.find((y) => y.usuario?.id === quem);
       if (x) pop = { q: 'papel', de, atende: x.id };
-      else avisos.ruim('Esta pessoa ainda não atende na agenda.');
+      // Tem acesso e ainda não tem agenda: cria ali mesmo, e o carimbo abre em seguida.
+      else pop = { q: 'agenda', de };
     } catch (e) {
       avisos.ruim(recado(e));
     }
@@ -101,6 +102,7 @@
             <li class={e}><span class="cresce"><b>{x.nome}</b><small>{x.diz}</small></span>{#if e === 'mais'}<em class="etiqueta atencao">a mais</em>{:else if e === 'menos'}<em class="etiqueta">a menos</em>{/if}<Chave nome={x.nome} on={e === 'cargo' || e === 'mais'} onmuda={() => { if (travada) avisos.ruim(minha ? 'Ninguém muda o próprio acesso.' : 'Este acesso não muda por aqui.'); else muda(x.id); }} /></li>{/each}</ul>
         </section>
       {:else}<p class="apoio">Nenhuma permissão com "{busca.trim()}".</p>{/each}
+      <button class="bt solto" onclick={(e) => (pop = { q: 'mudou', de: origemDe(e) })}><Icone nome="historia" t={16} />O que mudou aqui</button>
       {#if !travada}<button class="bt critico sai" onclick={(e) => (pop = { q: 'sai', de: origemDe(e) })}>{primeiro(p.nome)} saiu da clínica</button>{/if}
     </div>
   {/snippet}
@@ -116,6 +118,10 @@
   <Pop titulo="Nome" de={pop.de} largura={360} onfecha={() => (pop = null)}>{#snippet children(fecha)}<form class="pilha" onsubmit={async (e) => { e.preventDefault(); if (await manda(p, { nome: nome.trim() })) fecha(); }}><input class="entrada" aria-label="Nome" maxlength="120" data-foco bind:value={nome} /><button class="bt tinta todo" disabled={indo || nome.trim().length < 2}>Guardar</button></form>{/snippet}</Pop>
 {:else if pop?.atende}
   <Pop titulo="{primeiro(p.nome)} no papel" sub="Toque em qualquer parte do carimbo para mudar." de={pop.de} largura={390} onfecha={() => (pop = null)}>{#snippet children()}<DoProfissional id={pop!.atende!} />{/snippet}</Pop>
+{:else if pop?.q === 'agenda'}
+  {#await import('../cadastro/PopAtende.svelte') then { default: PopAtende }}<PopAtende livres={[]} comeca={p} de={pop!.de} onfecha={() => pop?.q === 'agenda' && (pop = null)} onpronto={(x) => (pop = { q: 'papel', de: pop!.de, atende: x.id })} />{/await}
+{:else if pop?.q === 'mudou'}
+  <Pop titulo="O que mudou" sub={p.nome} tipo="gaveta" largura={460} de={pop.de} onfecha={() => (pop = null)}>{#snippet children()}{#await import('../desfazer/Historia.svelte') then { default: Historia }}<Historia filtro="alvo_id={p.id}" vazio="Nada mudou neste acesso ainda." />{/await}{/snippet}</Pop>
 {:else if pop?.q === 'fator'}
   <Desfazer titulo="Tirar a segunda chave de {primeiro(p.nome)}?" sub="Confirme com a pessoa, por voz ou ao vivo. Pedido por mensagem pode ser golpe." volta={['A entrada volta a ser só com a senha.']} junto={['Os aparelhos onde a pessoa está dentro fecham agora.', 'Os códigos de reserva param de valer.']} pede="pin" acao="Tirar a segunda chave" de={pop.de} onfecha={() => (pop = null)} onfaz={async (o) => { const alvo = p; await pede('POST', `/equipe/${alvo.id}/fator/zerar`, o); await onvelha(); avisos.mostra(`${primeiro(alvo.nome)} entra só com a senha e pode ligar outro celular.`); }} />
 {:else if pop?.q === 'sai'}

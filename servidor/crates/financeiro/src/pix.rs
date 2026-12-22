@@ -4,6 +4,7 @@
 use axum::{Json, extract::State};
 use nucleo::{
     App, Erro, Permissao, Resposta,
+    banco::Tx,
     erro::{Caminho, Corpo},
     registros::{cnpj_certo, cpf_certo},
     sessao::Quem,
@@ -15,7 +16,7 @@ use uuid::Uuid;
 
 use crate::{
     balcao, caixa,
-    tipos::{com_historico, escrita},
+    tipos::{Dia, com_historico, escrita},
 };
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -258,6 +259,34 @@ pub async fn cobra(
     let r = r.ok_or_else(|| Erro::conflito("sem_pix", "A clínica ainda não cadastrou a chave Pix."))?;
     let c = codigo(&r, l.valor, id);
     Ok(Json(json!({ "qr": desenho(&c)?, "codigo": c, "valor": l.valor, "nome": r.nome, "marca": marca(id) })))
+}
+
+/// A próxima parcela aberta de um orçamento fechado, com o Pix pronto. É o que o paciente vê no celular dele.
+/// Sem chave cadastrada vai só o valor e o dia: a clínica combina como recebe.
+///
+/// # Errors
+/// Banco fora do ar.
+pub async fn da_vez(tx: &mut Tx, orcamento: Uuid) -> Resposta<Option<Value>> {
+    let l: Option<(Uuid, i64, Dia, Option<i16>, Option<i16>)> = sqlx::query_as(
+        "select id, valor, vence_em, parcela, parcelas from lancamentos \
+         where orcamento_id = $1 and tipo = 'entrada' and situacao = 'previsto' order by vence_em, parcela, id limit 1",
+    )
+    .bind(orcamento)
+    .fetch_optional(&mut **tx)
+    .await?;
+    let Some((id, valor, vence_em, parcela, parcelas)) = l else { return Ok(None) };
+    let r: Option<Recebe> = sqlx::query_as("select tipo, chave, nome, cidade, versao from pix_recebe")
+        .fetch_optional(&mut **tx)
+        .await?;
+    let pix = r
+        .map(|r| {
+            let c = codigo(&r, valor, id);
+            Ok::<_, Erro>(json!({ "qr": desenho(&c)?, "codigo": c, "nome": r.nome }))
+        })
+        .transpose()?;
+    Ok(Some(
+        json!({ "valor": valor, "vence_em": vence_em, "parcela": parcela, "parcelas": parcelas, "pix": pix }),
+    ))
 }
 
 #[cfg(test)]

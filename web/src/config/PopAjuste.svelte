@@ -36,7 +36,6 @@
         <input class="entrada" aria-label={a.nome} maxlength={a.aceita.maximo} data-foco bind:value={v} />
         <button class="bt tinta todo" disabled={indo}>Guardar</button>
       {/if}
-      {#if !a.cumpre}<p class="miudo">A escolha fica guardada. Esta parte do sistema ainda não obedece a ela.</p>{/if}
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
     </form>
   {/snippet}

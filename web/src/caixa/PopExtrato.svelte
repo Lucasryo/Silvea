@@ -42,11 +42,13 @@
   }
   const da = (...j: string[]): Escolha[] => v.filter((e) => j.includes(e.p.jeito));
   const GRUPOS = $derived([
-    { t: 'Achei a conta', v: da('certo', 'provavel') },
+    { t: 'Achei a conta', v: da('certo') },
+    { t: 'Parece ser', v: da('provavel') },
     { t: 'Você escolhe', v: da('duvida') },
     { t: 'Ninguém esperava', v: da('sem') },
   ].filter((g) => g.v.length));
-  const ja = $derived(da('ja').length);
+  const jaVi = $derived(da('ja'));
+  const ja = $derived(jaVi.length);
   const vao = $derived(v.filter(resolvida));
   const entra = $derived(vao.reduce((s, e) => s + Math.max(e.l.valor, 0), 0));
   const sai = $derived(vao.reduce((s, e) => s + Math.max(-e.l.valor, 0), 0));
@@ -86,7 +88,7 @@
         <input class="entrada" aria-label="O que é {doBanco(e.l.texto)}" maxlength="200" placeholder={e.l.valor < 0 ? 'Lançar como, ex.: tarifa do banco' : 'Lançar como, ex.: aluguel da sala'} bind:value={e.novo} oninput={() => (e.sim = true)} />
       {:else if e.p.jeito === 'duvida'}
         {const v2 = $derived(livres(e, v))}
-        <select class="entrada" aria-label="De quem é {reais(Math.abs(e.l.valor))} em {diaCurto(e.l.dia)}" value={e.conta ?? ''} onchange={(x) => { e.conta = x.currentTarget.value || null; e.sim = Boolean(e.conta); }}><option value="">{v2.length ? 'De quem é?' : 'Sem conta livre'}</option>{#each v2 as o (o.id)}<option value={o.id}>{o.nome ?? o.descricao}, {o.nome ? `${o.descricao}, ` : ''}{diaCurto(o.vence_em)}</option>{/each}</select>
+        <select class="entrada" aria-label="De quem é {reais(Math.abs(e.l.valor))} em {diaCurto(e.l.dia)}" value={e.conta ?? ''} onchange={(x) => { e.conta = x.currentTarget.value || null; e.sim = Boolean(e.conta); }}><option value="">{v2.length ? 'De quem é?' : 'Sem conta livre'}</option>{#each v2 as o (o.id)}<option value={o.id}>{o.nome ?? o.descricao}, {o.nome ? `${o.descricao}, ` : ''}{diaCurto(o.vence_em)}</option>{/each}</select>{#if v2.length && e.p.porque.startsWith('A primeira') && !e.conta}<small>{e.p.porque}</small>{/if}
       {:else}
         {const o = $derived(e.p.opcoes[0]!)}
         <b class="corta">{o.nome ?? o.descricao}</b><small class={e.p.jeito}>{e.p.porque}</small>
@@ -109,6 +111,7 @@
         <h3>{g.t}<span>{g.v.length}</span></h3>
         <ul>{#each g.v as e, i (e.l.id)}{@render linha(e, i)}{/each}</ul>
       {:else}<p class="apoio nada">Tudo o que está neste extrato já estava no caixa.</p>{/each}
+      {#if ja}<details><summary>{plural(ja, 'linha que já estava', 'linhas que já estavam')} no caixa</summary><ul class="antes">{#each jaVi as e (e.l.id)}<li><span class="cresce corta">{diaCurto(e.l.dia)}, {doBanco(e.l.texto)}</span><span class="apoio corta">{e.p.opcoes[0]?.nome ?? e.p.opcoes[0]?.descricao ?? e.p.porque}</span><b>{reais(Math.abs(e.l.valor))}</b></li>{/each}</ul></details>{/if}
     {/if}
     {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
   {/snippet}
@@ -230,6 +233,20 @@
     from {
       transform: scaleX(0);
     }
+  }
+  details {
+    margin-top: 20px;
+    color: var(--tinta-2);
+  }
+  summary {
+    min-height: var(--alvo);
+    align-content: center;
+    cursor: pointer;
+  }
+  .antes li {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    min-height: 38px;
+    animation: none;
   }
   .soma {
     font-weight: 600;

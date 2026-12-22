@@ -136,7 +136,7 @@ async fn receita(tx: &mut Tx, l: &Aberto) -> Resposta<Conteudo> {
 
 /// Ver conta para a clínica saber que chegou, sem mexer na versão: a tela do financeiro não perde o que edita.
 async fn orcamento(tx: &mut Tx, l: &Aberto) -> Resposta<Conteudo> {
-    Ok(sqlx::query_as(concat!(
+    let c: Conteudo = sqlx::query_as(concat!(
         "with v as (update orcamentos set visto_em = now(), visto_vezes = visto_vezes + 1 \
              where id = $1 and situacao = 'enviado') \
          select ",
@@ -155,7 +155,13 @@ async fn orcamento(tx: &mut Tx, l: &Aberto) -> Resposta<Conteudo> {
     ))
     .bind(l.assunto_id)
     .fetch_optional(&mut **tx)
-    .await?)
+    .await?;
+    let Some((nome, mut v)) = c else { return Ok(None) };
+    // Só depois que a clínica fechou. Antes disso ninguém deve nada.
+    if v["situacao"] == "fechado" {
+        v["a_pagar"] = json!(financeiro::pix_da_vez(tx, l.assunto_id).await?);
+    }
+    Ok(Some((nome, v)))
 }
 
 /// Assinatura com o dedo ou com o nome escrito.

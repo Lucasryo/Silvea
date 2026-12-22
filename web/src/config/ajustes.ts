@@ -9,7 +9,7 @@ const vias = plural('via', 'vias');
 export const AJUSTES: Record<string, DizAjuste> = {
   desconto_livre: { nome: 'Desconto livre', diz: 'Acima disso, a gerência aprova o orçamento.', valor: (v) => `${(Number(v) / 100).toLocaleString('pt-BR')}%`, busca: 'dinheiro orcamento aprovar aprovacao', grupo: 'Rotina' },
   falta_min: { nome: 'Tempo até sugerir a falta', diz: 'Passou disso sem chegar, a agenda pergunta se a pessoa faltou.', valor: min, busca: 'atraso agenda', grupo: 'Rotina' },
-  parado_min: { nome: 'Tela travada sozinha', diz: 'Computador parado por esse tempo pede a senha de novo.', valor: min, busca: 'seguranca bloqueio computador senha', grupo: 'Rotina' },
+  parado_min: { nome: 'Tela travada sozinha', diz: 'Computador parado por esse tempo cobre tudo e pede o PIN de quem estava.', valor: min, busca: 'seguranca bloqueio computador senha', grupo: 'Rotina' },
   papel: { nome: 'Tamanho do papel', diz: 'Vale para receita, documento e recibo.', valor: (v) => String(v).toUpperCase(), busca: 'impressora impressao folha', grupo: 'Rotina' },
   horario_mensagens: { nome: 'Horário das mensagens', diz: 'Fora dele, a mensagem para o paciente espera.', valor: (v) => (v === '8a18' ? 'Das 8h às 18h' : v === '8a20' ? 'Das 8h às 20h' : String(v)), busca: 'whatsapp celular', grupo: 'Rotina' },
   receita_dias_simples: { nome: 'Validade da receita comum', diz: 'Sem prazo, a folha não escreve validade.', valor: (v) => (Number(v) ? dias(v) : 'Sem prazo'), busca: 'prazo vencimento', grupo: 'Receita' },
@@ -28,8 +28,8 @@ const PONTOS: (Achado & { busca: string })[] = [
   { t: 'Horário da clínica', para: '/configuracoes?em=semana', busca: 'abre fecha funciona segunda terca quarta quinta sexta sabado domingo expediente' },
   { t: 'Feriados e recessos', para: '/configuracoes?em=feriados', busca: 'folga natal fechar dia carnaval' },
 ];
-export function achaAjuste(texto: string): Achado[] {
+export function achaAjuste(texto: string, valem?: ReadonlySet<string>): Achado[] {
   if (!texto.trim()) return [];
-  const a = Object.entries(AJUSTES).map(([k, x]) => ({ t: x.nome, para: `/configuracoes?em=${k}`, busca: `${x.diz} ${x.busca}` }));
+  const a = Object.entries(AJUSTES).filter(([k]) => !valem || valem.has(k)).map(([k, x]) => ({ t: x.nome, para: `/configuracoes?em=${k}`, busca: `${x.diz} ${x.busca}` }));
   return [...PONTOS, ...a].filter((x) => casa(`${x.t} ${x.busca}`, texto)).map(({ t, para }) => ({ t, para }));
 }

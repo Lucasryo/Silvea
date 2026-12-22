@@ -8,6 +8,7 @@
   import { origemDe, type Origem } from '../pecas/lugar';
   import Acha from '../pecas/novas/Acha.svelte';
   import Pop from '../pecas/Pop.svelte';
+  import { parado } from '../nucleo/parado.svelte';
   import { achaAjuste } from './ajustes';
 
   /** A casa das configurações: o índice fica, a parte ao lado troca. Quem só tem uma parte não vê índice. */
@@ -23,7 +24,7 @@
   let folha = $state.raw<Origem | null>(null);
   const minhas = $derived(telas.filter((t) => t.raiz === 'configuracoes' || t.raiz === 'conta' || t.dentro === 'configuracoes'));
   const grupos = $derived(GRUPOS.map((g) => ({ t: g.t, v: g.v.flatMap((r) => minhas.filter((t) => t.raiz === r && casa(`${nome(t)} ${t.palavras ?? ''} ${t.diz ?? ''}`, texto))) })).filter((g) => g.v.length));
-  const pontos = $derived(sessao.pode('ConfigurarModulos') || sessao.pode('GerenciarEquipe') ? achaAjuste(texto) : []);
+  const pontos = $derived(sessao.pode('ConfigurarModulos') || sessao.pode('GerenciarEquipe') ? achaAjuste(texto, parado.valem) : []);
   const primeira = $derived(pontos[0]?.para ?? (grupos[0] && `/${grupos[0].v[0]!.raiz}`));
   const vez = $derived(minhas.find((t) => t.raiz === atual));
 </script>

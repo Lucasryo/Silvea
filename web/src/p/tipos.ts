@@ -54,6 +54,8 @@ export interface Orcamento {
   profissional: string | null;
   itens: { descricao: string; detalhe: string | null; quantidade: number; preco: Centavos }[];
   resposta: { resposta: Vontade; texto?: string | null } | null;
+  /** A próxima parcela, depois que a clínica fechou. Sem chave Pix cadastrada, só o valor e o dia. */
+  a_pagar?: { valor: Centavos; vence_em: Dia; parcela: number | null; parcelas: number | null; pix: { codigo: string; nome: string; qr: { lado: number; traco: string } } | null } | null;
 }
 export type Vontade = 'quero' | 'pensando' | 'nao_quero';
 export interface Receita { assinada_em: Instante; itens: ItemReceita[]; profissional: { nome: string; conselho: string | null } }
