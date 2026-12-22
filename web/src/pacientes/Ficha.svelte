@@ -501,4 +501,12 @@
       border-bottom: 1px solid var(--linha);
     }
   }
+  @media (max-width: 360px) {
+    .acoes {
+      padding-left: 0;
+    }
+    .acoes > :global(.bt:not(.so) svg) {
+      display: none;
+    }
+  }
 </style>

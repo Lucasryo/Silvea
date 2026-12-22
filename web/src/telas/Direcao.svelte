@@ -110,7 +110,7 @@
         <h2 id="t-resto">Mais do mês</h2>
         <table>
           <tbody>
-            {#each resto as r (r.t)}<tr onclick={naLinha((ev) => (pop = r.faz(origemDe(ev.target as Element))))}><th scope="row"><button onclick={(ev) => (pop = r.faz(origemDe(ev)))}>{r.t}</button><small class={r.tom}>{r.s}</small></th><td class="num">{r.v}</td></tr>{/each}
+            {#each resto as r (r.t)}<tr onclick={naLinha((ev) => (pop = r.faz(origemDe(ev.target as Element))))}><th scope="row"><button class="dedo" onclick={(ev) => (pop = r.faz(origemDe(ev)))}>{r.t}</button><small class={r.tom}>{r.s}</small></th><td class="num">{r.v}</td></tr>{/each}
           </tbody>
         </table>
       </section>

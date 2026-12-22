@@ -113,7 +113,7 @@
     align-items: center;
     gap: 12px;
     width: 100%;
-    min-height: 42px;
+    min-height: max(42px, var(--alvo));
     padding: 0 10px;
     border-radius: var(--r);
   }

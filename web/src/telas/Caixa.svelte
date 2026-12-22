@@ -315,10 +315,8 @@
   .quanto button.falta:hover {
     color: var(--cor);
   }
-  @media (pointer: coarse) {
-    .quanto button.falta {
-      min-height: 44px;
-    }
+  .quanto button.falta {
+    min-height: var(--alvo);
   }
   .falta {
     padding: 3px 0;
@@ -335,7 +333,7 @@
     align-items: center;
     gap: 8px;
     margin-bottom: 10px;
-    scroll-margin-top: 76px;
+    scroll-margin-top: 4px;
   }
   .dia {
     border-color: var(--cor);

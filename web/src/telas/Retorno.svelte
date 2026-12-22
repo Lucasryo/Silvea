@@ -228,7 +228,7 @@
   .dias {
     position: relative;
     display: grid;
-    grid-template-columns: repeat(var(--n), 1fr);
+    grid-template-columns: repeat(var(--n), minmax(0, 1fr));
     padding-top: calc(var(--alto) - 62px);
   }
   .dias button {
@@ -245,6 +245,8 @@
     opacity: 0.45;
   }
   .dias small {
+    /* Dois algarismos passam da coluna no celular: sobram por igual dos dois lados. */
+    margin-inline: -4px;
     padding: 5px 0 7px;
     border-top: 1px solid var(--linha);
     color: var(--tinta-3);

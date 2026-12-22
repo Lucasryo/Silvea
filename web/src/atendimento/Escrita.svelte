@@ -224,6 +224,10 @@
     min-height: 320px;
     transition: margin 0s;
   }
+  /* O cursor some numa folha comprida: a margem acesa diz que é aqui que se escreve. */
+  .escrita:focus-within {
+    box-shadow: -10px 0 0 #fff, -12px 0 0 var(--cor);
+  }
   .com .escrita {
     margin-right: 224px;
   }

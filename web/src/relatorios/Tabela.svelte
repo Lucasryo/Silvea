@@ -108,7 +108,7 @@
     display: flex;
     align-items: center;
     width: 100%;
-    min-height: 38px;
+    min-height: max(38px, var(--alvo));
     padding: 4px 12px;
     color: var(--tinta-2);
     font-size: 12.5px;

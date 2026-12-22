@@ -15,7 +15,7 @@
 </script>
 
 <button type="button" class={['data', { vazia: !valor }]} aria-label="{nome}: {diz}. Mudar" onclick={(e) => (de = origemDe(e))}><Icone nome="agenda" t={16} /><span>{diz}</span><Icone nome="baixo" t={14} /></button>
-{#if de}<Pop titulo={nome} {de} largura={300} onfecha={() => (de = null)}>{#snippet children(fecha)}<Calendario dia={valor} {min} {max} foca onescolhe={(d) => { fecha(); onmuda(d); }} />{/snippet}</Pop>{/if}
+{#if de}<Pop titulo={nome} {de} largura={matchMedia('(pointer: coarse)').matches ? 360 : 300} onfecha={() => (de = null)}>{#snippet children(fecha)}<Calendario dia={valor} {min} {max} foca onescolhe={(d) => { fecha(); onmuda(d); }} />{/snippet}</Pop>{/if}
 
 <style>
   .data {

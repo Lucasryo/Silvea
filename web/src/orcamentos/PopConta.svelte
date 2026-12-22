@@ -30,7 +30,8 @@
   .barras {
     display: flex;
     align-items: flex-end;
-    gap: 8px;
+    /* No celular estreito as seis colunas ainda têm a largura do dedo. */
+    gap: min(8px, 1.25vw);
     height: 164px;
     margin: 6px 0 14px;
   }

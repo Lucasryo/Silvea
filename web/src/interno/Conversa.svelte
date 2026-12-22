@@ -379,6 +379,7 @@
   textarea {
     flex: 1;
     min-width: 0;
+    min-height: var(--alvo);
     max-height: 160px;
     padding: 6px;
     border: 0;

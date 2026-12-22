@@ -11,6 +11,7 @@
   import { origemDe, type Origem } from '../pecas/lugar';
   import Pin from '../pecas/Pin.svelte';
   import Pop from '../pecas/Pop.svelte';
+  import Caixinha from '../pecas/novas/Caixinha.svelte';
 
   /** O que ficou sem assinar. A pessoa confere a lista, tira o que não quer, e um PIN só assina cada papel. */
   interface Papel { tipo: 'receita' | 'infusao' | 'documento'; id: Id; versao: number; titulo: string; dentro: string | null; quando: Instante; paciente: { id: Id; nome: string } }
@@ -57,7 +58,7 @@
           {const r = $derived(feito[x.id])}
           <li class={['sobe', { pronto: r?.assinado }]} style:--i={i}>
             {#if r?.assinado}<span class="ok"><Icone nome="certo" t={16} /></span>
-            {:else}<input type="checkbox" aria-label="Assinar {x.titulo} de {x.paciente.nome}" checked={!fora.has(x.id)} onchange={(e) => (e.currentTarget.checked ? fora.delete(x.id) : fora.add(x.id))} />{/if}
+            {:else}<Caixinha nome="Assinar {x.titulo} de {x.paciente.nome}" sim={!fora.has(x.id)} onmuda={() => void (fora.has(x.id) ? fora.delete(x.id) : fora.add(x.id))} />{/if}
             <button class="nome" onclick={() => { sai(); rota.vai(`${ONDE[x.tipo]}/${x.id}`); }}>
               <b>{x.paciente.nome}</b><span class="corta">{x.titulo}{x.dentro ? `: ${x.dentro}` : ''}</span>
               {#if r?.erro}<small class="ruim">{r.erro.mensagem}</small>{/if}
@@ -114,16 +115,11 @@
   }
   li {
     display: grid;
-    grid-template-columns: 20px 1fr auto;
-    gap: 14px;
+    grid-template-columns: var(--alvo) 1fr auto;
+    gap: 8px;
     align-items: center;
     min-height: 58px;
     border-bottom: 1px solid var(--linha);
-  }
-  input {
-    width: 17px;
-    height: 17px;
-    accent-color: var(--cor);
   }
   .nome {
     display: grid;
@@ -146,6 +142,7 @@
     place-items: center;
     width: 20px;
     height: 20px;
+    margin: auto;
     border-radius: 50%;
     background: var(--feito);
     color: #fff;

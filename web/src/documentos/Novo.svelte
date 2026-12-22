@@ -158,7 +158,7 @@
     margin: 10px -8px -6px;
   }
   .gente button {
-    min-height: 42px;
+    min-height: max(42px, var(--alvo));
     padding: 4px 8px;
     border-radius: var(--r);
     text-align: left;

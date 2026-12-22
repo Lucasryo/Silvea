@@ -56,7 +56,8 @@
   .apoio {
     margin-bottom: 14px;
   }
-  .faz {
+  /* Vence o "não quebra" que a tabela dá a toda célula. */
+  td.faz.faz {
     white-space: normal;
   }
   .mais {

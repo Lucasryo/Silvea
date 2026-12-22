@@ -168,6 +168,7 @@
     display: flex;
     align-items: center;
     gap: 10px;
+    min-height: var(--alvo);
     margin: -6px -8px 0;
     padding: 4px 8px;
     border-radius: var(--r);

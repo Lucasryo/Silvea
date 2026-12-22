@@ -10,7 +10,7 @@
 
 <style>
   button {
-    min-height: 32px;
+    min-height: var(--alvo);
     white-space: nowrap;
   }
   button:hover {
