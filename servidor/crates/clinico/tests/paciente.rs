@@ -169,13 +169,15 @@ async fn ficha_no_papel(dono: PgPool) {
     assert!(t.contains("Nair Coelho") && !t.contains("Penicilina") && !t.contains("Paracetamol"), "{t}");
     let (st, t) = b.papel(0, Recepcao, &format!("{rota}?modelo=atendimento")).await;
     assert!(st == 200 && !t.contains("Penicilina"), "{t}");
+    assert!(t.contains("não vê alergias"), "em branco pareceria que não há alergia: {t}");
     assert_eq!(conta(&b, leituras).await, antes);
 
     let (st, t) = b.papel(0, Enfermagem, &rota).await;
     assert_eq!(st, 200, "{t}");
     assert!(t.contains("Penicilina") && t.contains("Paracetamol") && !t.contains("Sertralina"), "{t}");
     espera_conta(&b, leituras, antes + 1).await;
-    assert!(b.papel(0, Enfermagem, &format!("{rota}?modelo=atendimento")).await.1.contains("Penicilina"));
+    let t = b.papel(0, Enfermagem, &format!("{rota}?modelo=atendimento")).await.1;
+    assert!(t.contains("Penicilina") && !t.contains("não vê alergias"), "{t}");
     assert_eq!(b.impressos(0, "paciente").await, 4);
 
     for (r, tem) in [("/pacientes/papel", "Nome completo"), ("/pacientes/papel?modelo=atendimento", "Queixa")]

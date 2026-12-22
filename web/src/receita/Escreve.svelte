@@ -21,7 +21,7 @@
   import AchaRemedio from './AchaRemedio.svelte';
   import Dia from './Dia.svelte';
   import { Receituario } from './estado.svelte';
-  import { diaDela, faltaDe, folhasProntas } from './leitura';
+  import { comoTomar, diaDela, faltaDe, folhasProntas } from './leitura';
   import { porQueAMao } from '../certificado/regra';
   import Papel from './Papel.svelte';
   import Remedio from './Remedio.svelte';
@@ -64,7 +64,7 @@
   const daUltima = $derived((ultima?.itens ?? []).slice(0, 3));
   const sobram = $derived(costumo.filter((c) => !tem(c.item) && !daUltima.some((u) => u.nome === c.item.nome)).slice(0, r.linhas.length ? 3 : 6));
   function repete(i: ItemReceita): string {
-    return r.poe({ id: i.medicamento_id, nome: i.nome, unidade: i.unidade, tipo: i.tipo }, i.instrucao, i.quantidade ?? 0);
+    return r.poe({ id: i.medicamento_id, nome: i.nome, unidade: i.unidade, tipo: i.tipo }, comoTomar(i), i.quantidade ?? 0);
   }
   const dela = $derived(diaDela(r.linhas, r.dados.assinada_em ? partes(r.dados.assinada_em, sessao.fuso).dia : sessao.hoje));
   const quando = $derived(r.dados.assinada_em ? partes(r.dados.assinada_em, sessao.fuso) : null);
@@ -122,7 +122,7 @@
             <div class="favs">
               {#each daUltima as i, n (i.nome)}
                 {const ja = $derived(tem(i))}
-                <button class="cartao carta linha sobe" style:--i={n} disabled={ja} onclick={() => repete(i)}><span class="cresce"><b class="corta">{i.nome}</b><small class={['corta', { ja }]}>{ja ? 'Já na receita' : i.instrucao}</small></span><Icone nome={ja ? 'certo' : 'mais'} t={18} /></button>
+                <button class="cartao carta linha sobe" style:--i={n} disabled={ja} onclick={() => repete(i)}><span class="cresce"><b class="corta">{i.nome}</b><small class={['corta', { ja }]}>{ja ? 'Já na receita' : comoTomar(i)}</small></span><Icone nome={ja ? 'certo' : 'mais'} t={18} /></button>
               {/each}
             </div>
           </section>
@@ -180,7 +180,7 @@
   </div>
 </div>
 
-{#if pop?.q === 'papel'}{#await import('../papel/VerPapel.svelte') then { default: VerPapel }}<VerPapel titulo="Receita de {nome}" folhas={prontas} de={pop.de} onfecha={() => (pop = null)} />{/await}
+{#if pop?.q === 'papel'}{const de = $derived(pop.de)}{#await import('../papel/VerPapel.svelte') then { default: VerPapel }}<VerPapel titulo="Receita de {nome}" folhas={prontas} {de} onfecha={() => (pop = null)} />{/await}
 {:else if pop?.q === 'alergia'}
   <PopAlergia paciente={p.id} alergias={alergias ?? []} de={pop.de} leitura={!sessao.pode('EditarProntuario')} onfecha={fecha} onmuda={async () => { await lerAlergias(); await r.recarrega(); }} />
 {:else if pop?.q === 'troca'}
@@ -223,7 +223,7 @@
       <div class="pilha">
         <div class="dois">
           {#each [{ t: 'Aqui', v: r.linhas as ItemReceita[] }, { t: 'No servidor', v: o.itens }] as l (l.t)}
-            <section><h3>{l.t}</h3><ul>{#each l.v as i, n (n)}<li><b>{i.nome}</b><small>{i.instrucao || 'sem como tomar'}</small></li>{:else}<li><small>vazia</small></li>{/each}</ul></section>
+            <section><h3>{l.t}</h3><ul>{#each l.v as i, n (n)}<li><b>{i.nome}</b><small>{comoTomar(i) || 'sem como tomar'}</small></li>{:else}<li><small>vazia</small></li>{/each}</ul></section>
           {/each}
         </div>
         {#if o.situacao === 'rascunho'}<div class="linha quebra"><button class="bt tinta cresce" data-foco onclick={() => r.resolve(true)}>Ficar com a daqui</button><button class="bt cresce" onclick={() => r.resolve(false)}>Usar a do servidor</button></div>

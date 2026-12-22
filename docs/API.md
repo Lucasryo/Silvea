@@ -39,7 +39,7 @@ O que cada ação volta está em `DESFAZER.md`. Toda escrita que muda dado da cl
 | `GET /eu/aparelhos` | `{telas: [{id, aparelho: {tipo, nome}, desde, visto_em, esta}], confiaveis: [{id, nome, desde, visto_em, expira_em}]}`. Onde a própria pessoa está dentro agora. Os de confiança se esquecem em `POST /eu/aparelhos/esquecer` |
 | `POST /eu/aparelhos/encerrar` `{id?}` | `{encerradas}`. Uma tela da própria pessoa, ou todas menos esta. A tela em que se está sai por `POST /sair` |
 | `POST /equipe/{id}/senha` `{pin, senha, motivo}` [GerenciarUsuarios] | 204. Senha provisória para quem esqueceu. A pessoa cai de todas as telas e dos aparelhos de confiança; PIN e segundo fator continuam. 409 `proprio_acesso`; 422 `falta_motivo`, `senha_fraca`, `pin_errado`; 403 quando quem pede não é Gerência e a pessoa manda na equipe |
-| `GET /auditoria?cursor&alvo_id&usuario_id&acao` [VerAuditoria] | `{itens: [{id, quando, usuario: {id, nome} ou null, acao, alvo, alvo_id, alvo_nome, paciente: {id, nome} ou null, detalhe}], cursor}`. `alvo_nome` é a coisa ou a pessoa em que se mexeu, nulo quando não há nome. Nome de paciente só para quem tem VerFichaPaciente |
+| `GET /auditoria?cursor&alvo_id&paciente_id&usuario_id&acao` [VerAuditoria] | `{itens: [{id, quando, usuario: {id, nome} ou null, acao, alvo, alvo_id, alvo_nome, paciente: {id, nome} ou null, detalhe}], cursor}`. `alvo_nome` é a coisa ou a pessoa em que se mexeu, nulo quando não há nome. Nome de paciente só para quem tem VerFichaPaciente |
 | `GET /auditoria/acoes` [VerAuditoria] | `{itens: [acao]}`, só as que já aconteceram nesta clínica, para o filtro |
 
 ## Pacientes
@@ -99,7 +99,7 @@ Situação: `marcado`, `confirmado`, `chegou`, `atendimento`, `finalizado`, `fal
 | `POST /atendimentos/{id}/mover` [EditarProntuario] `{versao, paciente_id, motivo}` | `{versao, paciente_id, compromisso_id, feito}`. Só antes de encerrar. 409 `encerrado`, `mesmo_paciente`, `tem_assinado`, `ja_aberto` |
 | `POST /atendimentos/{id}/engano` [EditarProntuario] `{versao, pin, motivo}` | Evolução encerrada no paciente errado. Continua legível em `GET /atendimentos/{id}`, com `enganado_em` e `enganado_motivo`, e sai da linha: `GET /pacientes/{id}/linha?enganos=true` traz só essas. 409 `aberto`, `ja_marcado` |
 | `POST /atendimentos/{id}/adendos` [EditarProntuario] `{id?, texto, pin}` | 201 `{id, texto, autor, criado_em}`. Só em atendimento encerrado: 409 `aberto` |
-| `GET /atendimentos/{id}/papel` [VerProntuario] | PDF da evolução, com os adendos. Aberto sai com "rascunho" atravessado. Entra no histórico de leitura |
+| `GET /atendimentos/{id}/papel` [VerProntuario] | PDF da evolução por partes, com o que foi marcado no corpo e os adendos. Aberto sai com "rascunho" atravessado. Entra no histórico de leitura |
 | `GET /pacientes/{id}/linha?cursor` [VerProntuario] | Linha do tempo, 30 por vez: `{itens: [{tipo: "atendimento" ou "receita", id, quando, profissional, resumo, situacao}], cursor}`. `profissional` é o nome |
 | `GET /pacientes/{id}/alergias`, `POST` `{id?, substancia, reacao?, gravidade?}`, `POST .../alergias/{id}/retirar` `{motivo}` | Ler [VerProntuario] `{itens: [{id, substancia, reacao, gravidade, registrada_em}]}`, mudar [EditarProntuario]: 201 o item, 204. 409 `alergia_repetida`. `gravidade`: `leve`, `moderada`, `grave`, `desconhecida` |
 | `GET /frases`, `PUT /frases/{atalho}` `{texto}`, `DELETE /frases/{atalho}` [EditarProntuario] | `{itens: [{atalho, texto, minha}]}`. As da pessoa ganham das da clínica. Gravar e apagar mexem só nas da pessoa: 204 |

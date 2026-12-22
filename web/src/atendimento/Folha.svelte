@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { comoTomar } from '../receita/leitura';
   import { onMount } from 'svelte';
   import { agenda } from '../agenda/estado.svelte';
   import type Corpo from '../corpo/Corpo.svelte';
@@ -214,7 +215,7 @@
     {:else}<div class="cel"><span><b>Primeira vez aqui</b><small>Sem consulta anterior</small></span></div>{/if}
     {#if contou}<button class={['cel', { contou: contou.situacao === 'enviada' }]} onclick={(e) => (pop = { q: 'contou', de: origemDe(e) })}><Icone nome="celular" /><span class="cresce"><b class="corta">Contou antes de chegar</b><small class="corta">{contou.respostas?.conta || contou.respostas?.motivo || 'Toque para ler'}</small></span></button>{/if}
     {#each remedios as r (r.nome)}
-      <button class="cel" disabled={!f.minha || !sessao.pode('Prescrever')} onclick={() => vaiReceita()}><span class="cresce"><b class="corta">{r.nome}</b><small class="corta">{r.instrucao || (r.continuo ? 'uso contínuo' : '')}</small></span></button>
+      <button class="cel" disabled={!f.minha || !sessao.pode('Prescrever')} onclick={() => vaiReceita()}><span class="cresce"><b class="corta">{r.nome}</b><small class="corta">{comoTomar(r) || (r.continuo ? 'uso contínuo' : '')}</small></span></button>
     {/each}
     <div class="cel"><span class="cresce"><b class="corta">{p.convenio ?? 'Particular'}</b><small>{f.dados.receitas.length ? `${f.dados.receitas.length} receita${f.dados.receitas.length > 1 ? 's' : ''} nesta consulta` : 'Sem receita ainda'}</small></span></div>
   </section>

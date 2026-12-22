@@ -17,7 +17,7 @@ use uuid::Uuid;
 use crate::{
     avisos::{Alergia, Uso, alergias_de, correndo, usos_de},
     leitura,
-    papel::posologia,
+    papel::item_no_papel,
 };
 
 const MEDIDAS: [&str; 6] = ["Pressão", "Batimentos", "Saturação", "Temperatura", "Peso", "Altura"];
@@ -140,6 +140,7 @@ pub async fn do_paciente(
             paciente: Some(paciente),
             profissional: l.profissional,
             alergias,
+            alergias_fora: !clinico,
             convenio: l.convenio,
             medidas: medidas(),
         }),
@@ -148,7 +149,10 @@ pub async fn do_paciente(
             let remedios = correndo(&usos)
                 .into_iter()
                 .map(|(i, dia)| {
-                    let como = if i.instrucao.is_empty() { posologia(i) } else { i.instrucao.clone() };
+                    // A mesma regra da receita: frase escrita sem a quantidade não esconde a dose.
+                    let p = item_no_papel(i, false);
+                    let como =
+                        [Some(p.instrucao), p.nota].into_iter().flatten().collect::<Vec<_>>().join(" ");
                     let como = como.trim().trim_end_matches('.');
                     if como.is_empty() {
                         format!("{}, receita de {dia}", i.nome)

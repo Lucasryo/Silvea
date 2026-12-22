@@ -59,6 +59,18 @@ class Passos {
       return false;
     }
   }
+  /** Volta o último passo de uma coisa só, como um recebimento. Devolve se havia o que voltar. */
+  async voltaDa(alvo: string, de?: Origem): Promise<boolean> {
+    try {
+      const { itens } = await le<{ itens: PassoNaLista[] }>(`/passos?alvo_id=${alvo}`);
+      const p = itens.find((x) => !x.desfaz && !x.desfeito);
+      if (!p?.pode_desfazer) return false;
+      await this.volta(p.id, false, de);
+      return true;
+    } catch {
+      return false;
+    }
+  }
   async confirma(id: string, refaz: boolean, p: Previa, o: { junto?: string[]; motivo?: string; pin?: string; em?: unknown }): Promise<void> {
     this.#calado = true;
     try {

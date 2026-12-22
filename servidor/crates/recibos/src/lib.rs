@@ -40,6 +40,7 @@ pub fn rotas(porta: Porta) -> Router<App> {
         .route("/pacientes/{id}/pagamentos", get(anual::pagamentos))
         .route("/pacientes/{id}/recibo-anual", get(anual::pdf))
         .route("/notas", get(notas::lista).post(notas::cria))
+        .route("/notas/por-fazer", get(notas::por_fazer))
         .route("/notas/configuracao", get(config::le).put(config::grava))
         .route("/notas/{id}", get(notas::um).put(notas::muda))
         .route("/notas/{id}/emitir", post(notas::emite))

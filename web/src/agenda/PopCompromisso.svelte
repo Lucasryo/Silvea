@@ -112,6 +112,7 @@
         </div>
 
         {#if parte}<div class="parte pilha" tabindex="-1" role="group" aria-label={PARTES[parte]}>
+        {#if parte === 'cancela' || parte === 'falta'}<Falta compromisso={c.id} so_veio />{/if}
         {#if parte === 'cancela'}
           <PorQue uso="cancelamento" onvolta={() => (parte = '')} onpronto={(m) => passa('cancelado', fecha, m)} />
         {:else if parte === 'falta'}
@@ -130,7 +131,7 @@
         {/if}</div>
         {:else}
           {#if anda}<NoPlano paciente={c.paciente.id} compromisso={c.id} />{/if}
-          {#if anda && c.situacao !== 'cancelado' && c.situacao !== 'faltou'}<Falta compromisso={c.id} />{/if}
+          {#if anda}<Falta compromisso={c.id} so_veio={c.situacao === 'cancelado' || c.situacao === 'faltou'} />{/if}
           {#if atraso}
             <div class="tarde sobe"><p><b>Avisou que atrasa {atraso} min.</b> Deve chegar perto das {horaDe(new Date(Date.parse(c.inicio) + atraso * 60_000).toISOString(), sessao.fuso)}.</p>
               {#if nolugar}<button class="bt" disabled={indo} onclick={() => troca(fecha)}><Icone nome="volta" t={16} />{primeiro(nolugar.paciente.nome)} já chegou: trocar os dois</button>{/if}</div>

@@ -22,7 +22,7 @@ Antes de desenhar tela ou recurso, pesquise o design mais recente no mundo e esc
 - Arcada dentária em 3D é módulo opcional para clínicas odontológicas, ao lado do Odontograma. A clínica de exemplo é a Aroeira.
 - Na arcada, a boca abre como um livro: fechada, aberta e mapa são três paradas do mesmo movimento. Tocar num dente mostra raiz, faces e caminhos com preço; o caminho aparece no dente antes de escolher. O plano é uma linha do tempo: arrastar muda a boca a cada visita. Sugestão de caminho e leitura do ditado são por regras (`caminhos` e `entende` em `arcada_dados.py`).
 - A UI se baseia na do salte.app: estrutura, densidade e padrões de peça. Cor, marca, texto e assinatura são nossos, em `docs/IDENTIDADE.md`. Nada de logo, imagem, texto ou arquivo deles no repositório.
-- Preço: R$ 2.500 de instalação e R$ 1.200 por mês. Cada recurso responde: quanto isto devolve para a clínica e quanto trabalho tira de alguém?
+- Preço não se escreve neste repositório, que é público. Cada recurso responde: quanto isto devolve para a clínica e quanto trabalho tira de alguém?
 
 ## Design system
 Vale `docs/IDENTIDADE.md`, com as variáveis em `web/src/app.css`. Em resumo:

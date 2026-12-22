@@ -13,6 +13,8 @@ pub struct Filtro {
     /// Id da última linha recebida. Ele cresce com o tempo, então serve de marcador.
     cursor: Option<Uuid>,
     alvo_id: Option<Uuid>,
+    /// A ficha e tudo o que é dela: horário, receita, pagamento, recibo.
+    paciente_id: Option<Uuid>,
     usuario_id: Option<Uuid>,
     /// Uma das que vêm em `/auditoria/acoes`.
     acao: Option<String>,
@@ -44,6 +46,9 @@ pub async fn acoes(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value
 
 pub async fn lista(State(app): State<App>, Quem(s): Quem, Busca(f): Busca<Filtro>) -> Resposta<Json<Value>> {
     s.exige(Permissao::VerAuditoria)?;
+    if f.paciente_id.is_some() {
+        s.exige(Permissao::VerFichaPaciente)?;
+    }
     // O texto muda com o filtro. Com "$1 is null or" num texto só, o Postgres guardaria um plano que não usa
     // o índice de nenhum dos dois.
     let mut q = QueryBuilder::<Postgres>::new(
@@ -54,6 +59,9 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem, Busca(f): Busca<Filtro
     q.push_bind(f.cursor.unwrap_or(Uuid::max()));
     if let Some(alvo) = f.alvo_id {
         q.push(" and alvo_id = ").push_bind(alvo);
+    }
+    if let Some(paciente) = f.paciente_id {
+        q.push(" and alvo_id = any (array(select coisas_da_pessoa(").push_bind(paciente).push(")))");
     }
     if let Some(usuario) = f.usuario_id {
         q.push(" and usuario_id = ").push_bind(usuario);

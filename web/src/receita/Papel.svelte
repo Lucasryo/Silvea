@@ -3,7 +3,7 @@
   import { anos, diaCheio, idade, partes } from '../nucleo/tempo';
   import type { Clinica, ItemReceita, Receita } from '../nucleo/tipos';
   import Logo from '../pecas/Logo.svelte';
-  import { extenso, folhas, unidades } from './leitura';
+  import { comoTomar, extenso, folhas, unidades } from './leitura';
 
   /** A folha com os dados da clínica. É só para conferir: o papel de verdade é o PDF. */
   interface Props { r: Receita; itens: ItemReceita[]; clinica: Clinica; papel?: boolean }
@@ -13,7 +13,7 @@
   const frase = (t: string): string => {
     const x = t.trim().replace(/\.$/, '');
     if (!x) return 'Falta dizer como tomar';
-    return /^(tomar|usar|aplicar|pingar|passar|inalar|colocar|dar|ingerir)/i.test(x) ? x[0]!.toUpperCase() + x.slice(1) : `Usar ${x}`;
+    return x[0]!.toUpperCase() + x.slice(1);
   };
 </script>
 
@@ -23,7 +23,7 @@
     <p class="quem"><b>{r.paciente.nome}</b>{#if r.paciente.nascimento}<span>{anos(idade(r.paciente.nascimento, dia))}</span>{/if}</p>
     <ol>
       {#each f.itens as i, k (k)}
-        <li><p class="nome"><b>{k + 1}. {i.nome}</b><i></i><b>{quanto(i, f.controlada)}</b></p><p class={['como', { vazia: !i.instrucao }]}>{frase(i.instrucao)}.</p></li>
+        <li><p class="nome"><b>{k + 1}. {i.nome}</b><i></i><b>{quanto(i, f.controlada)}</b></p><p class={['como', { vazia: !comoTomar(i) }]}>{frase(comoTomar(i))}.</p></li>
       {:else}<li class="nada">Os remédios aparecem aqui.</li>{/each}
     </ol>
     <footer>

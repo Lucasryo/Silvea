@@ -6,7 +6,7 @@
   import { origemDe, type Origem } from '../pecas/lugar';
   import Segmento from '../pecas/Segmento.svelte';
   import type { Linha } from './estado.svelte';
-  import { ate, completa, dicas, doseFalada, faltaDe, folhaDe, leInstrucao, unidades, deTalonario } from './leitura';
+  import { ate, comoTomar, completa, dicas, doseFalada, faltaDe, folhaDe, leInstrucao, unidades, deTalonario } from './leitura';
 
   /** Um remédio. Fechado é uma linha; aberto, a frase vira quanto, quando e até quando na frente da pessoa. */
   interface Props {
@@ -23,7 +23,8 @@
     ontira: () => void;
   }
   const { x, n, aberto, leitura, avisos, onabre, onescreve, onconta, onajusta, ontroca, ontira }: Props = $props();
-  const l = $derived(leInstrucao(x.instrucao));
+  const como = $derived(comoTomar(x));
+  const l = $derived(leInstrucao(como));
   const falta = $derived(faltaDe(x));
   const parte = $derived([x.dose, x.vezes || x.se_precisar, x.dias || x.continuo].filter(Boolean).length / 3);
   const total = $derived(x.quantidade ? `${x.quantidade} ${unidades(x.unidade, x.quantidade)}` : '');
@@ -40,7 +41,7 @@
   <div class="topo">
     <button class="abre" aria-expanded={aberto} disabled={leitura} onclick={onabre}>
       {#if !aberto}<span class="n">{n + 1}</span>{/if}
-      <span class="cresce"><b>{x.nome}</b><small>{aberto ? [x.unidade, FOLHA[folhaDe(x)]].filter(Boolean).join('. ') : x.instrucao || 'Falta dizer como tomar'}</small></span>
+      <span class="cresce"><b>{x.nome}</b><small>{aberto ? [x.unidade, FOLHA[folhaDe(x)]].filter(Boolean).join('. ') : como || 'Falta dizer como tomar'}</small></span>
       {#if !aberto}<span class={['total', { falta }]}>{falta ? `Falta ${falta}` : total}</span>{/if}
     </button>
     {#if aberto}
@@ -54,9 +55,9 @@
   {/each}
   {#if aberto && !leitura}
     <div class="dentro" transition:slide={{ duration: calmo ? 0 : 260 }}>
-      <label class="campo"><span>Como tomar, do seu jeito</span><input bind:this={campo} id="como-{x.chave}" class="entrada" value={x.instrucao} maxlength="500" placeholder="1 {x.unidade} de 8 em 8 horas por 5 dias" oninput={(e) => onescreve(e.currentTarget.value)} /></label>
+      <label class="campo"><span>Como tomar, do seu jeito</span><input bind:this={campo} id="como-{x.chave}" class="entrada" value={como} maxlength="500" placeholder="1 {x.unidade} de 8 em 8 horas por 5 dias" oninput={(e) => onescreve(e.currentTarget.value)} /></label>
       <div class="dicas" role="group" aria-label="Completar a frase">
-        {#each dicas(l, x.unidade) as d, i (d.t)}<button class="sobe" style:--i={i} onclick={() => { onescreve(completa(x.instrucao, d)); campo?.focus(); }}>{d.t}</button>{/each}
+        {#each dicas(l, x.unidade) as d, i (d.t)}<button class="sobe" style:--i={i} onclick={() => { onescreve(completa(como, d)); campo?.focus(); }}>{d.t}</button>{/each}
       </div>
       <div class="lido">
         <div class="tres">

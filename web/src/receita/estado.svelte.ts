@@ -4,7 +4,7 @@ import { copia, igual, type Copia } from '../nucleo/guarda';
 import { uuid7 } from '../nucleo/id';
 import { sessao } from '../nucleo/sessao.svelte';
 import type { AvisoReceita, Id, ItemReceita, Medicamento, Receita } from '../nucleo/tipos';
-import { faltaDe, itemDe } from './leitura';
+import { comoTomar, faltaDe, itemDe } from './leitura';
 
 /** Um item na tela. A chave não muda quando a ordem muda: é ela que liga o aviso ao remédio certo. */
 export interface Linha extends ItemReceita { chave: string; total: number }
@@ -114,7 +114,7 @@ export class Receituario {
   /** O mesmo lugar e o mesmo jeito de tomar, com outro remédio. */
   troca(k: string, m: Pick<Medicamento, 'nome' | 'unidade' | 'tipo'> & { id: Id | null }): void {
     this.avisos = this.avisos.filter((a) => a.chave !== k);
-    this.#muda(this.linhas.map((x) => (x.chave === k ? { ...itemDe(m, x.unidade === m.unidade ? x.instrucao : ''), chave: k, total: 0 } : x)));
+    this.#muda(this.linhas.map((x) => (x.chave === k ? { ...itemDe(m, x.unidade === m.unidade ? comoTomar(x) : ''), chave: k, total: 0 } : x)));
   }
   escreve(k: string, frase: string): void {
     this.#muda(this.linhas.map((x) => (x.chave === k ? { ...x, ...itemDe({ id: x.medicamento_id, nome: x.nome, unidade: x.unidade, tipo: x.tipo }, frase, x.total) } : x)));

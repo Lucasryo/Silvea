@@ -199,7 +199,7 @@
   if f.alergias.len() == 0 {
     risca(fio)
     v(6mm, weak: true)
-    ao-eixo(text(size: corpo - 0.4pt, weight: 700, "Alergias"), { v(3mm); risca(caneta) })
+    ao-eixo(text(size: corpo - 0.4pt, weight: 700, "Alergias"), if f.alergias_fora { text(size: corpo - 0.4pt, "Confira na ficha do sistema antes de atender. Quem imprimiu esta folha não vê alergias.") } else { v(3mm); risca(caneta) })
     v(5mm, weak: true)
   }
   if f.medidas.len() > 0 {

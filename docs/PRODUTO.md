@@ -139,27 +139,13 @@ O que não levamos: chat como tela principal, robôs com rosto, azul com brilho 
 
 **Vídeo.** Os deles vão de 35 a 70 segundos: problema em uma frase, a marca, três ou quatro cenas de tela real bem de perto, uma ação da IA aprovada por uma pessoa, a troca de sistema sem dor e o endereço. O nosso segue a gota: ela cai, abre em cartão e leva de uma cena à outra, seguindo a Nair da chegada ao recibo.
 
-## Migrações reservadas
+## Migrações
 
-| Número | Assunto | Quem |
-|---|---|---|
-| 0030 | desfazer | agenda |
-| 0031 | certificados e assinatura | clinico |
-| 0032 | papel e documentos | clinico |
-| 0033 | relatórios, RDO e opinião | alicerce |
-| 0046 | recibos e notas (a 0034 ficou livre) | agenda |
-| 0035 | cadastro completo, juntar, importar, anexos, exames, segundo fator | alicerce |
-| 0036 | contatos, funil, campanhas, plano da clínica (servidor pronto) | sessão principal |
-| 0037 | IA e consulta falada | clinico |
-| 0038 a 0041 | anotações do RDO, saída da marca da clínica, sala de espera, municípios | juntadas |
-| 0042 | ligações do desfazer com o que veio depois | agenda |
-| 0043 | cadastro com as tabelas novas | alicerce |
-| 0044 | Pix: a chave da clínica, para o QR com valor no balcão | principal |
-| 0045 | conferência do extrato do banco | principal |
+O próximo número livre é o que vem depois do último arquivo em `banco/migracoes/`. O que falta na sequência ficou livre e não se usa.
 
 
-## Por que vale R$ 2.500 e R$ 1.200 por mês
-Cada item precisa dar para mostrar em dois minutos de demonstração.
+## O que mostrar em dois minutos
+O que faz uma clínica trocar de sistema. Cada item cabe numa demonstração curta.
 1. **O retorno aparece sozinho.** Uma tela mostra, por mês, horário vago que foi preenchido pela espera, falta que virou remarcação, orçamento parado que fechou e retorno que voltou, cada linha com o caso atrás do número. Só conta o que saiu de uma ação feita no sistema, e a conta fica à vista.
 2. **Nada é para sempre.** Puxe a linha do dia para trás e veja tudo o que foi feito, por quem, e desfaça ali: chegada, cancelamento, estorno, troca, tipo, nota, recibo.
 3. **Instalação em um dia.** Traga a planilha do sistema antigo, confira o que entrou, desfaça se errou. A clínica vê o próprio dia montado antes de acabar a reunião.

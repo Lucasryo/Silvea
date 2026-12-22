@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
+  import { passos } from '../desfazer/passos.svelte';
   import { le } from '../nucleo/api';
   import { reais } from '../nucleo/dinheiro';
   import { sessao } from '../nucleo/sessao.svelte';
@@ -8,21 +10,29 @@
   import { contas, type Balcao } from './chave';
 
   /** No horário aberto: quanto falta receber desta visita, ou quanto já entrou. */
-  const { compromisso }: { compromisso: Id } = $props();
+  interface Props { compromisso: Id; /** Visita que não aconteceu, ou que se está cancelando: só aparece se já entrou dinheiro. */ so_veio?: boolean }
+  const { compromisso, so_veio = false }: Props = $props();
   let b = $state.raw<Balcao | null>(null);
   let pop = $state<Origem | null>(null);
   const ve = $derived(sessao.pode('ReceberNoBalcao'));
   const busca = (): void => void le<Balcao>(`/balcao/${compromisso}`).then((x) => (b = x), () => {});
+  // Todo passo dado ou desfeito pode mexer no que entrou.
   $effect(() => {
-    if (ve) busca();
+    void passos.vez;
+    if (ve) untrack(busca);
   });
+  /** Devolvendo um valor só, vai direto à pergunta do desfazer. Com vários, a pessoa escolhe qual. */
+  async function toca(o: Origem): Promise<void> {
+    const um = so_veio && b?.recebidas.length === 1 ? b.recebidas[0] : undefined;
+    if (!um || !(await passos.voltaDa(um.id, o))) pop = o;
+  }
   const falta = $derived(b ? contas(b).reduce((s, c) => s + c.valor, 0) : 0);
   const veio = $derived(b ? b.recebidas.reduce((s, r) => s + r.valor, 0) : 0);
   const venceu = $derived(b?.abertas.some((a) => a.atrasado) ?? false);
 </script>
 
-{#if b}
-  <button class={['falta sobe', { venceu }]} onclick={(e) => (pop = origemDe(e))}><Icone nome={falta || !veio ? 'carteira' : 'certo'} t={17} /><span class="cresce"><b>{falta ? `Receber ${reais(falta)}` : veio ? `${reais(veio)} recebidos hoje` : 'Receber um valor'}</b>{#if venceu}<small>Tem conta vencida</small>{:else if falta && veio}<small>{reais(veio)} já entraram hoje</small>{:else if !falta && !veio && b.convenio}<small>{b.convenio} paga esta visita</small>{/if}</span><Icone nome="dir" t={16} /></button>
+{#if b && (veio || !so_veio)}
+  <button class={['falta sobe', { venceu }]} onclick={(e) => void toca(origemDe(e))}><Icone nome={falta || !veio ? 'carteira' : 'certo'} t={17} /><span class="cresce"><b>{so_veio ? `${reais(veio)} já entraram por esta visita` : falta ? `Receber ${reais(falta)}` : veio ? `${reais(veio)} recebidos hoje` : 'Receber um valor'}</b>{#if so_veio}<small>Cancelar não devolve o dinheiro. Toque para devolver</small>{:else if venceu}<small>Tem conta vencida</small>{:else if falta && veio}<small>{reais(veio)} já entraram hoje</small>{:else if !falta && !veio && b.convenio}<small>{b.convenio} paga esta visita</small>{/if}</span><Icone nome="dir" t={16} /></button>
   {#if pop}{const de = $derived(pop)}{const x = $derived(b)}{#await import('./PopReceber.svelte') then { default: PopReceber }}<PopReceber {compromisso} b={x} {de} onfecha={() => (pop = null)} onmudou={busca} />{/await}{/if}
 {/if}
 

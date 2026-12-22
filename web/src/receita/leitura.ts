@@ -134,6 +134,18 @@ export function itemDe(
   };
 }
 
+/** A frase inteira de como tomar. Quando ela não diz a dose que está nos campos, a dose vem na frente, como no papel. */
+export function comoTomar(i: ItemReceita): string {
+  const t = (i.instrucao ?? '').trim();
+  const l = leInstrucao(t);
+  const falta = (i.dose && !l.dose) || (i.vezes && !l.vezes) || (i.se_precisar && !l.seNecessario) || (i.dias && !l.dias) || (i.continuo && !l.continuo);
+  if (!falta || !i.dose) return t;
+  const v = i.vezes;
+  const vezes = !v ? '' : v === 1 ? ' uma vez por dia' : i.se_precisar ? ` até ${v} vezes por dia` : v <= 12 && 24 % v === 0 ? ` de ${24 / v} em ${24 / v} horas` : ` ${v} vezes por dia`;
+  const ateQuando = i.dias ? `por ${i.dias} ${i.dias === 1 ? 'dia' : 'dias'}` : i.continuo ? 'uso contínuo' : '';
+  return [doseFalada(i.dose, i.unidade) + vezes, i.se_precisar ? 'se precisar' : '', ateQuando, t && t[0]!.toLowerCase() + t.slice(1)].filter(Boolean).join(', ');
+}
+
 /** O que falta dizer neste item, em palavras. Vazio quando está completo. */
 export function faltaDe(i: ItemReceita): string {
   if (!i.dose) return 'quanto tomar';
@@ -182,7 +194,7 @@ export function diaDela(itens: ItemReceita[], hoje: string): { horas: { h: numbe
   const por = new Map<number, string[]>();
   const notas: { nome: string; texto: string }[] = [];
   for (const i of itens) {
-    const l = leInstrucao(i.instrucao);
+    const l = leInstrucao(comoTomar(i));
     if (!l.dose || !l.vezes) {
       notas.push({ nome: i.nome, texto: 'falta dizer como tomar.' });
       continue;

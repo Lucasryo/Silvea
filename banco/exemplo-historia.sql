@@ -70,7 +70,7 @@ select clinica_atual(), md5('lumiar/pago/' || id)::uuid, 'entrada', 'confirmado'
        i + interval '50 minutes', md5('lumiar/bia')::uuid, pac, id, md5('lumiar/bia')::uuid, i + interval '50 minutes'
 from historia where situacao = 'finalizado' and s % 5 = 1 and i + interval '50 minutes' < now() on conflict do nothing;
 
--- As receitas dessas consultas. Cada um repete o que costuma receitar, e a tela de receita aprende com isso.
+-- As receitas dessas consultas. Cada pessoa tem uma queixa com cada profissional, e a receita acompanha: é a mesma escolha do texto do prontuário.
 insert into receitas (clinica_id, id, paciente_id, profissional_id, situacao, itens, criada_em, assinada_em, assinada_por, resumo_hash)
 select clinica_atual(), md5('lumiar/receita/' || h.id)::uuid, h.pac, md5('lumiar/prof/' || h.p)::uuid, 'assinada',
        jsonb_build_array(jsonb_build_object('medicamento_id', m.id, 'nome', m.nome, 'unidade', m.unidade, 'tipo', m.tipo, 'folha', m.tipo, 'dose', 1,
@@ -83,9 +83,71 @@ join (values ('marina', 0, 'Losartana 50 mg', 1, false, null, '1 comprimido de m
              ('marina', 3, 'Omeprazol 20 mg', 1, false, 28, '1 cápsula em jejum por 28 dias', 28),
              ('davi', 0, 'Ibuprofeno 400 mg', 3, false, 5, '1 comprimido de 8 em 8 horas por 5 dias', 15),
              ('davi', 1, 'Paracetamol 500 mg', 4, true, 5, '1 comprimido de 6 em 6 horas se tiver dor, por 5 dias', 20)) x(p, n, med, vezes, precisa, dias, como, qtd)
-  on x.p = h.p and x.n = h.s / 11 % case h.p when 'marina' then 4 else 2 end
+  on x.p = h.p and x.n = ('x' || substr(md5(h.p || h.pac), 1, 7))::bit(28)::int % case h.p when 'marina' then 4 else 2 end
 join medicamentos m on m.id = md5('med/' || x.med)::uuid
 where h.situacao = 'finalizado' and h.tipo <> 'Exame' and h.s % 3 < 2 on conflict do nothing;
+
+-- O que foi escrito nessas consultas. Uma história por pessoa e por profissional: a primeira vez, a volta e o acompanhamento.
+create temp table contado (p text, n int, vez int, queixa text, exame text, conduta text, orienta text, orgao jsonb, marca jsonb) on commit drop;
+insert into contado values
+('marina', 0, 1, 'Pressão alta medida em casa há duas semanas, sempre perto de 15 por 10. Sem dor no peito, sem falta de ar.', 'PA 150 x 96 mmHg nos dois braços. Ritmo regular, sem sopros. Sem inchaço nas pernas.', 'Hipertensão em início de tratamento. Pedidos creatinina, potássio e eletrocardiograma.', 'Medir a pressão em casa, de manhã e à noite, e anotar. Menos sal. Caminhar 30 minutos por dia.', '{"coracao": {"e": "alt", "t": ["Pressão alta"]}}', null),
+('marina', 0, 2, 'Trouxe o caderno de medidas, a maioria perto de 13 por 8. Sem tontura.', 'PA 132 x 84 mmHg. Ritmo regular. Exames de rim e potássio normais.', 'Resposta boa ao tratamento. Mantida a dose.', 'Seguir com o caderno, agora três vezes por semana.', '{"coracao": {"e": "olho", "t": ["Pressão alta"]}}', null),
+('marina', 0, 3, 'Esqueceu o remédio alguns dias na viagem. Teve dor de cabeça uma vez.', 'PA 138 x 88 mmHg. Exame do coração normal.', 'Mantida a dose. Combinado um lembrete no celular.', 'Tomar sempre no café da manhã. Voltar antes se passar de 16 por 10.', '{"coracao": {"e": "olho", "t": ["Pressão alta"]}}', null),
+('marina', 0, 0, 'Sem queixas. Voltou a caminhar quatro vezes por semana.', 'PA 126 x 80 mmHg. Peso 1,5 kg a menos.', 'Pressão controlada.', 'Continuar igual. Repetir os exames em seis meses.', '{"coracao": {"e": "ok", "t": []}}', null),
+('marina', 1, 1, 'Dor de cabeça no fim da tarde, três vezes por semana, há um mês. Aperta dos dois lados. Piora em dia de muito trabalho.', 'Força e reflexos preservados. Dor ao apertar a nuca e os ombros.', 'Dor de cabeça tensional.', 'Pausa de cinco minutos a cada hora de tela. Anotar os dias de dor.', '{"cerebro": {"e": "ok", "t": []}}', '[{"regiao": "testa", "lado": null, "tipo": "Aperta", "forca": 6}]'),
+('marina', 1, 2, 'Caiu para uma vez por semana. Dorme melhor.', 'Nuca menos tensa. Exame neurológico normal.', 'Boa evolução. Encaminhamento para fisioterapia do pescoço.', 'Seguir com as pausas. Remédio só no dia da dor, no máximo dois dias por semana.', '{"cerebro": {"e": "ok", "t": []}}', '[{"regiao": "nuca", "lado": null, "tipo": "Aperta", "forca": 3}]'),
+('marina', 1, 3, 'Voltou a doer na semana do balanço. Dormiu pouco.', 'Tensão no trapézio dos dois lados. Sem sinal de alerta.', 'Crise ligada a sono e postura. Sem necessidade de imagem agora.', 'Deitar no mesmo horário. Procurar atendimento se a dor for súbita e forte.', '{"cerebro": {"e": "ok", "t": []}}', '[{"regiao": "nuca", "lado": null, "tipo": "Aperta", "forca": 5}]'),
+('marina', 1, 0, 'Um episódio só no período, leve.', 'Exame normal.', 'Controle bom. Alta desta queixa.', 'Voltar se passar de uma vez por semana.', '{"cerebro": {"e": "ok", "t": []}}', null),
+('marina', 2, 1, 'Cansaço há dois meses, pior depois do almoço. Dorme sete horas. Sem perda de peso.', 'Corada, tireoide sem nódulos. Ritmo regular.', 'Pedidos hemograma, ferritina, TSH, B12 e vitamina D.', 'Trazer os resultados. Expor braços ao sol 15 minutos por dia, antes das 10h.', '{"tireoide": {"e": "ok", "t": []}}', null),
+('marina', 2, 2, 'Trouxe os exames. O cansaço continua.', 'Vitamina D em 17. TSH, hemograma e ferritina normais.', 'Falta de vitamina D.', 'Tomar junto com o almoço. Repetir o exame ao fim do tratamento.', '{"tireoide": {"e": "ok", "t": []}}', null),
+('marina', 2, 3, 'Mais disposta. Voltou à natação.', 'Exame normal.', 'Seguir até completar o tratamento.', 'Repetir a vitamina D no próximo retorno.', '{}', null),
+('marina', 2, 0, 'Sem queixas.', 'Vitamina D em 34.', 'Nível recuperado.', 'Manter sol e atividade. Exame de novo em um ano.', '{}', null),
+('marina', 3, 1, 'Queimação na boca do estômago há três semanas, pior à noite. Toma café forte e janta tarde.', 'Dor leve ao apertar a boca do estômago. Sem massas.', 'Refluxo provável. Sem sinal de alerta.', 'Jantar até três horas antes de deitar. Menos café. Levantar a cabeceira.', '{"estomago": {"e": "alt", "t": ["Azia"]}}', '[{"regiao": "boca do estômago", "lado": null, "tipo": "Queima", "forca": 5}]'),
+('marina', 3, 2, 'Melhorou bastante. Azia só quando janta pizza.', 'Abdome sem dor.', 'Boa resposta. Completar o tempo de tratamento.', 'Seguir com o horário do jantar.', '{"estomago": {"e": "olho", "t": ["Azia"]}}', null),
+('marina', 3, 3, 'Azia voltou depois de uma semana sem remédio.', 'Dor leve na boca do estômago.', 'Pedida endoscopia.', 'Jejum de oito horas antes do exame. Trazer o resultado.', '{"estomago": {"e": "alt", "t": ["Azia"]}}', '[{"regiao": "boca do estômago", "lado": null, "tipo": "Queima", "forca": 4}]'),
+('marina', 3, 0, 'Trouxe a endoscopia. Sem azia há dez dias.', 'Gastrite leve, sem úlcera. Pesquisa de bactéria negativa.', 'Reduzir o remédio aos poucos.', 'Voltar se a azia passar de duas vezes por semana.', '{"estomago": {"e": "olho", "t": ["Gastrite"]}}', null),
+('davi', 0, 1, 'Dor no joelho direito há um mês, pior ao descer escada. Começou depois de voltar a correr.', 'Dor na frente do joelho ao agachar. Sem inchaço. Ligamentos firmes.', 'Sobrecarga na frente do joelho. Fisioterapia, 10 sessões.', 'Trocar a corrida por bicicleta por quatro semanas. Gelo 15 minutos depois do exercício.', '{}', '[{"regiao": "joelho", "lado": "direito", "tipo": "Pontada", "forca": 6}]'),
+('davi', 0, 2, 'Fez quatro sessões. Desce escada quase sem dor.', 'Agacha até 60 graus sem dor. Coxa ainda fraca.', 'Seguir a fisioterapia, com foco em força.', 'Exercícios em casa três vezes por semana.', '{}', '[{"regiao": "joelho", "lado": "direito", "tipo": "Aperta", "forca": 3}]'),
+('davi', 0, 3, 'Voltou a correr 2 km. Dói no dia seguinte.', 'Sem inchaço. Força melhor que na última vez.', 'Volta à corrida em etapas. Sem imagem por enquanto.', 'Correr em dias alternados e parar se a dor passar de 3.', '{}', '[{"regiao": "joelho", "lado": "direito", "tipo": "Aperta", "forca": 3}]'),
+('davi', 0, 0, 'Corre 5 km sem dor.', 'Joelho estável, força igual dos dois lados.', 'Alta da fisioterapia.', 'Manter os exercícios de força duas vezes por semana.', '{}', null),
+('davi', 1, 1, 'Dor na lombar há dez dias, depois de carregar caixas. Não desce para a perna.', 'Dor ao dobrar o corpo para a frente. Força e sensibilidade normais nas pernas.', 'Lombalgia sem sinal de alerta. Não precisa de imagem agora.', 'Continuar se mexendo, sem peso. Calor local 20 minutos.', '{}', '[{"regiao": "lombar", "lado": null, "tipo": "Aperta", "forca": 7}]'),
+('davi', 1, 2, 'Bem melhor. Sente só ao ficar muito tempo sentado.', 'Movimento quase completo. Sem dor nas pernas.', 'Boa evolução. Fisioterapia para prevenir.', 'Levantar a cada 40 minutos. Exercícios de abdome.', '{}', '[{"regiao": "lombar", "lado": null, "tipo": "Aperta", "forca": 3}]'),
+('davi', 1, 3, 'Travou de novo ao pegar o neto no colo.', 'Musculatura da lombar tensa. Reflexos normais.', 'Nova crise, sem sinal de alerta. Reforçada a fisioterapia.', 'Agachar com os joelhos para pegar peso. Procurar atendimento se perder força na perna.', '{}', '[{"regiao": "lombar", "lado": null, "tipo": "Pontada", "forca": 6}]'),
+('davi', 1, 0, 'Sem dor há três semanas.', 'Exame normal.', 'Alta. Manter os exercícios.', 'Voltar se a dor durar mais de uma semana.', '{}', null);
+create temp table consulta_de on commit drop as
+select h.id, h.p, h.pac, h.i, 'Queixa' || e'\n' || t.queixa || e'\n\nExame\n' || t.exame || e'\n\nConduta\n' || t.conduta ||
+       coalesce(' ' || (select x ->> 'nome' || ': ' || (x ->> 'instrucao') || '.' from receitas r, jsonb_array_elements(r.itens) x where r.clinica_id = clinica_atual() and r.id = md5('lumiar/receita/' || h.id)::uuid limit 1), '') ||
+       e'\n\nOrientações\n' || t.orienta as texto, t.orgao,
+       coalesce((select jsonb_agg(m || jsonb_build_object('id', md5('lumiar/marca/' || h.id)::uuid, 'desde', null, 'nota', null)) from jsonb_array_elements(t.marca) m), '[]') as marcas
+from (select h.*, ('x' || substr(md5(h.p || h.pac), 1, 7))::bit(28)::int % case h.p when 'marina' then 4 else 2 end as n, row_number() over (partition by h.p, h.pac order by h.i) as v
+      from historia h join compromissos c on c.clinica_id = clinica_atual() and c.id = h.id
+      where h.p <> 'paula' and h.situacao = 'finalizado' and h.tipo <> 'Exame') h
+join contado t on t.p = h.p and t.n = h.n and t.vez = case when h.v < 4 then h.v else (array[0, 2, 3])[1 + (h.v - 4) % 3] end;
+insert into atendimentos (clinica_id, id, paciente_id, profissional_id, compromisso_id, situacao, texto, marcas, exame, comecou_em, encerrado_em, encerrado_por, resumo_hash)
+select clinica_atual(), md5('lumiar/atendimento/' || a.id)::uuid, a.pac, md5('lumiar/prof/' || a.p)::uuid, a.id, 'encerrado', a.texto, a.marcas, a.orgao,
+       c.comecou_em, c.terminou_em, md5('lumiar/' || a.p)::uuid, sha256(convert_to(a.texto, 'UTF8'))
+from consulta_de a join compromissos c on c.clinica_id = clinica_atual() and c.id = a.id on conflict do nothing;
+
+-- A Nair está na sala agora: a história dela é contada à mão, para o atendimento abrir com o que ler.
+insert into atendimentos (clinica_id, id, paciente_id, profissional_id, situacao, texto, marcas, exame, comecou_em, encerrado_em, encerrado_por, resumo_hash)
+select clinica_atual(), md5('lumiar/antes/' || quem || atras)::uuid, md5('lumiar/pac/' || quem)::uuid, md5('lumiar/prof/' || p)::uuid, 'encerrado', texto, marcas, orgao, i, i + interval '26 minutes',
+       md5('lumiar/' || p)::uuid, sha256(convert_to(texto, 'UTF8'))
+from (select x.*, ((now() at time zone 'America/Sao_Paulo')::date - atras - case extract(isodow from (now() at time zone 'America/Sao_Paulo')::date - atras) when 7 then 2 when 6 then 1 else 0 end + hora) at time zone 'America/Sao_Paulo' as i
+from (values
+ ('Nair Coelho', 'marina', 118, time '09:10', e'Queixa\nPressão alta há seis anos, em tratamento. Veio para renovar a receita e ver os exames.\n\nExame\nPA 138 x 86 mmHg. Ritmo regular. Glicose 98, creatinina normal.\n\nConduta\nMantida losartana 50 mg, 1 comprimido de manhã.\n\nOrientações\nMedir a pressão três vezes por semana. Voltar em dois meses.', '[]'::jsonb, '{"coracao": {"e": "olho", "t": ["Pressão alta"]}}'::jsonb),
+ ('Nair Coelho', 'marina', 47, time '10:05', e'Queixa\nDor no ombro direito há três semanas, depois de pendurar cortinas. Piora ao levantar o braço e à noite. Pressão boa em casa.\n\nExame\nPA 132 x 84 mmHg. Dor ao levantar o braço acima do ombro. Força preservada.\n\nConduta\nTendinite provável no ombro direito. Pedido ultrassom. Fisioterapia, 10 sessões. Sem anti-inflamatório por causa da pressão.\n\nOrientações\nEvitar peso acima da cabeça. Gelo 15 minutos, duas vezes por dia. Lembrar a alergia a penicilina em qualquer atendimento.', '[{"id": "7b6f0c1e-5b0a-4c53-9a52-0d1f3f6f1a01", "regiao": "ombro", "lado": "direito", "tipo": "Pontada", "forca": 7, "desde": null, "nota": null}]', '{"coracao": {"e": "ok", "t": []}}'),
+ ('Nair Coelho', 'marina', 19, time '10:15', e'Queixa\nFez seis sessões. O ombro dói menos de dia, mas ainda acorda à noite quando vira para o lado direito.\n\nExame\nPA 130 x 82 mmHg. Levanta o braço até 140 graus. Ultrassom com inflamação do tendão, sem ruptura.\n\nConduta\nSeguir a fisioterapia até completar. Reavaliar em três semanas.\n\nOrientações\nDormir do lado esquerdo com um travesseiro embaixo do braço.', '[{"id": "7b6f0c1e-5b0a-4c53-9a52-0d1f3f6f1a02", "regiao": "ombro", "lado": "direito", "tipo": "Aperta", "forca": 4, "desde": null, "nota": null}]', '{"coracao": {"e": "ok", "t": []}}')
+) x(quem, p, atras, hora, texto, marcas, orgao)) y on conflict do nothing;
+
+-- Quem ainda vai entrar hoje já contou pelo celular por que veio.
+insert into preconsultas (clinica_id, compromisso_id, respostas, enviada_em, termo)
+select clinica_atual(), c.id, jsonb_build_object('dados_certos', true, 'cadastro', '{}'::jsonb, 'motivo', v.motivo, 'conta', v.conta, 'alergia', v.alergia, 'alergias', v.alergias, 'sem_remedio', v.remedios = '[]',
+       'remedios', v.remedios, 'autorizacao', jsonb_build_object('nome', v.quem, 'traco', null), 'chamar', split_part(v.quem, ' ', 1), 'ajudas', '[]'::jsonb), least(now(), c.inicio - interval '14 hours'), null
+from (values ('Bruno Lacerda', 'Dor ou incômodo', 'Desde sexta sinto tontura quando levanto rápido da cama. Passa em um minuto. Queria saber se é o remédio.', 'nao', '[]'::jsonb, '["Losartana 50 mg"]'::jsonb),
+             ('Selma Duarte', 'Mostrar exames', 'Fiz os exames de sangue que a doutora pediu. Levo impresso.', 'sim', '[{"substancia": "Dipirona", "reacao": "Coceira"}]', '[]')) v(quem, motivo, conta, alergia, alergias, remedios)
+join compromissos c on c.clinica_id = clinica_atual() and c.paciente_id = md5('lumiar/pac/' || v.quem)::uuid and c.profissional_id = md5('lumiar/prof/marina')::uuid
+  and (c.inicio at time zone 'America/Sao_Paulo')::date = (now() at time zone 'America/Sao_Paulo')::date and c.situacao in ('chegou', 'confirmado', 'marcado')
+on conflict do nothing;
 
 insert into opinioes (clinica_id, id, compromisso_id, paciente_id, profissional_id, nota, texto, quando)
 select clinica_atual(), md5('lumiar/opiniao/' || c.id)::uuid, c.id, c.paciente_id, c.profissional_id, h.nota,
@@ -157,6 +219,9 @@ join procedimentos r on r.clinica_id = c.clinica_id and r.id = c.procedimento_id
 cross join lateral (select greatest(a.inicio, (now() at time zone 'America/Sao_Paulo')::date - (a.n % 9)::int) as dia) d
 where a.n % 2 = 0 and a.n < 23 on conflict do nothing;
 
+-- A lista vem na ordem do identificador, que carrega a hora: por isso ele é montado aqui, e não sorteado.
+create function pg_temp.na_hora(quando timestamptz, de text) returns uuid language sql immutable as $$
+  select (lpad(to_hex((extract(epoch from quando) * 1000)::bigint), 12, '0') || '7' || substr(md5(de), 1, 3) || '8' || substr(md5(de), 4, 15))::uuid $$;
 -- O último dia útil fechou com um pagamento em dobro, estornado na manhã seguinte: o relatório do dia mostra as duas coisas.
 create temp table fechado on commit drop as
 select max(dia) as dia, (max(dia) + 1 + time '00:05') at time zone 'America/Sao_Paulo' as em from historia;
@@ -167,7 +232,7 @@ select clinica_atual(), md5('lumiar/dobro/' || dia)::uuid, 'entrada', 'cancelado
        greatest(em + interval '1 minute', least(now(), em + interval '8 hours')), md5('lumiar/nico')::uuid, 'Lançado duas vezes'
 from fechado where not exists (select 1 from rdo_fechados r where r.clinica_id = clinica_atual() and r.dia = fechado.dia) on conflict do nothing;
 insert into auditoria (clinica_id, id, quando, usuario_id, acao, alvo, alvo_id, detalhe)
-select clinica_atual(), md5('lumiar/dobro/hist/' || fechado.dia)::uuid, l.cancelado_em, l.cancelado_por, 'cancelou', 'caixa', l.id, jsonb_build_object('motivo', l.cancelado_motivo)
+select clinica_atual(), pg_temp.na_hora(l.cancelado_em, 'lumiar/dobro/hist/' || fechado.dia), l.cancelado_em, l.cancelado_por, 'cancelou', 'caixa', l.id, jsonb_build_object('motivo', l.cancelado_motivo)
 from fechado join lancamentos l on l.clinica_id = clinica_atual() and l.id = md5('lumiar/dobro/' || fechado.dia)::uuid on conflict do nothing;
 insert into rdo_fechados (clinica_id, dia, numeros, fechado_em)
 select clinica_atual(), dia, jsonb_build_object('recebido', 40000 + (select coalesce(sum(valor), 0) from lancamentos l
@@ -238,9 +303,6 @@ from (select (now() at time zone 'America/Sao_Paulo')::date as hoje) h,
 where c.situacao = 'finalizado' and (c.inicio at time zone 'America/Sao_Paulo')::date = h.hoje on conflict do nothing;
 
 -- Recibos do que foi pago no balcão, na ordem do dinheiro. Um saiu no nome errado: foi cancelado e refeito.
--- A lista vem na ordem do identificador, que carrega a hora: por isso ele é montado aqui, e não sorteado.
-create function pg_temp.na_hora(quando timestamptz, de text) returns uuid language sql immutable as $$
-  select (lpad(to_hex((extract(epoch from quando) * 1000)::bigint), 12, '0') || '7' || substr(md5(de), 1, 3) || '8' || substr(md5(de), 4, 15))::uuid $$;
 create temp table recibo_de on commit drop as
 select l.*, p.nome as pagador, row_number() over (order by l.confirmado_em, l.id) as n, count(*) over () as todos,
        (select jsonb_build_array(q.nome, q.conselho) from compromissos c join profissionais q on q.clinica_id = c.clinica_id and q.id = c.profissional_id
@@ -255,11 +317,28 @@ select clinica_id, pg_temp.na_hora(confirmado_em + v.min * interval '1 minute' +
          'formas', jsonb_build_array(jsonb_build_array(case forma when 'pix' then 'Pix' when 'credito' then 'Cartão de crédito' when 'debito' then 'Cartão de débito' else 'Dinheiro' end, valor)),
          'profissional', quem, 'por', 'Bia Moura', 'de_que', null, 'motivo', null),
        case when v.k = '' and n = todos - 6 then pg_temp.na_hora(confirmado_em + interval '1 minute' + n * interval '1 millisecond', 'torto/' || id) end, md5('lumiar/bia')::uuid,
-       confirmado_em + v.min * interval '1 minute', case v.k when 'torto/' then confirmado_em + interval '6 minutes' end,
+       least(now(), confirmado_em + v.min * interval '1 minute'), case v.k when 'torto/' then confirmado_em + interval '6 minutes' end,
        case v.k when 'torto/' then md5('lumiar/bia')::uuid end, case v.k when 'torto/' then 'Saiu com o sobrenome errado' end
 from recibo_de cross join (values ('torto/', 1), ('', 7)) v(k, min)
 where v.k = '' or n = todos - 6 order by n, v.min;
 insert into recibo_lancamentos (clinica_id, recibo_id, lancamento_id, valor, vale)
 select d.clinica_id, r.id, d.id, d.valor, r.cancelado_em is null
 from recibo_de d join recibos r on r.clinica_id = d.clinica_id and r.id in (pg_temp.na_hora(d.confirmado_em + interval '7 minutes' + d.n * interval '1 millisecond', d.id::text), pg_temp.na_hora(d.confirmado_em + interval '1 minute' + d.n * interval '1 millisecond', 'torto/' || d.id));
+
+-- O Histórico de ontem e de hoje: quem marcou, quem recebeu na porta, quem atendeu, quem pegou o dinheiro e deu o recibo.
+insert into auditoria (clinica_id, id, quando, usuario_id, acao, alvo, alvo_id)
+select clinica_atual(), pg_temp.na_hora(quando, acao || alvo_id), quando, quem, acao, alvo, alvo_id
+from (select x.quando, x.quem, x.acao, 'compromisso' as alvo, c.id as alvo_id
+      from compromissos c join profissionais p on p.clinica_id = c.clinica_id and p.id = c.profissional_id,
+           lateral (values (c.chegou_em, md5('lumiar/bia')::uuid, 'chegou'), (c.comecou_em, p.usuario_id, 'comecou'), (c.terminou_em, p.usuario_id, 'finalizou'),
+                           (case when c.situacao = 'faltou' then c.inicio + interval '40 minutes' end, md5('lumiar/bia')::uuid, 'faltou')) x(quando, quem, acao)
+      where c.clinica_id = clinica_atual() and c.inicio > now() - interval '4 days'
+      union all
+      select l.confirmado_em, l.confirmado_por, 'confirmou', 'caixa', l.id from lancamentos l
+      where l.clinica_id = clinica_atual() and l.situacao = 'confirmado' and l.compromisso_id is not null and l.confirmado_em > now() - interval '4 days'
+      union all
+      select r.emitido_em, r.emitido_por, 'emitiu', 'recibo', r.id from recibos r where r.clinica_id = clinica_atual() and r.emitido_em > now() - interval '4 days'
+      union all
+      select r.assinada_em, r.assinada_por, 'assinou', 'receita', r.id from receitas r where r.clinica_id = clinica_atual() and r.assinada_em > now() - interval '4 days') t
+where quando < now() and quem is not null on conflict do nothing;
 commit;

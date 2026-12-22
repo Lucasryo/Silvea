@@ -16,6 +16,8 @@
   /** O que espera por quem abriu. Uma por vez fica viva, com o porquê e a ação ali mesmo. */
   interface Props { v: Decisao[]; onhorario: (c: Compromisso, de: Origem) => void; onreceber: (d: Decisao, de: Origem) => void; onmensagens: (de: Origem) => void; onmudou: () => void; vivo?: boolean }
   const { v, onhorario, onreceber, onmensagens, onmudou, vivo = true }: Props = $props();
+  /** Para quem atende, a ação cheia da tela é a pessoa da vez. */
+  const tinta = $derived(vivo ? 'bt tinta' : 'bt');
   let escolhida = $state('');
   let indo = $state('');
   let tudo = $state(false);
@@ -69,15 +71,15 @@
             <div class="acoes linha quebra">
               {#if (d.tipo === 'confirmar' || d.tipo === 'nao_chegou') && c && sessao.pode('MovimentarFila')}
                 {#if fone}<a class="bt" href="tel:{fone.replace(/\D/g, '')}"><Icone nome="telefone" t={18} />{fone}</a>{/if}
-                {#if d.tipo === 'confirmar'}<button class="bt tinta" disabled={indo === d.id} onclick={() => situacao(d, 'confirmado')}>Confirmou</button>
-                {:else}<button class="bt tinta" disabled={indo === d.id} onclick={() => situacao(d, 'chegou')}>Chegou</button><button class="bt" disabled={indo === d.id} onclick={() => situacao(d, 'faltou')}>Faltou</button>{/if}
+                {#if d.tipo === 'confirmar'}<button class={tinta} disabled={indo === d.id} onclick={() => situacao(d, 'confirmado')}>Confirmou</button>
+                {:else}<button class={tinta} disabled={indo === d.id} onclick={() => situacao(d, 'chegou')}>Chegou</button><button class="bt" disabled={indo === d.id} onclick={() => situacao(d, 'faltou')}>Faltou</button>{/if}
                 <button class="bt solto" onclick={(e) => onhorario(c, origemDe(e))}>{d.tipo === 'confirmar' ? 'Não vem ou quer mudar' : 'Outra coisa'}</button>
               {:else if d.tipo === 'tarefa' && d.acao.id}
-                <button class="bt tinta" disabled={indo === d.id} onclick={() => feita(d)}><Icone nome="certo" t={18} />Feita</button><button class="bt solto" onclick={() => leva(d)}>Ver a tarefa</button>
-              {:else if d.tipo === 'passagem' && d.acao.id}<button class="bt tinta" onclick={(e) => onreceber(d, origemDe(e))}>Ler e receber</button>
-              {:else if d.tipo === 'mensagem'}<button class="bt tinta" onclick={(e) => onmensagens(origemDe(e))}>{d.acao.texto}</button>
-              {:else if c}<button class="bt tinta" onclick={(e) => onhorario(c, origemDe(e))}>{d.acao.texto}</button>
-              {:else}<button class="bt tinta" onclick={() => leva(d)}>{d.acao.texto}</button>{/if}
+                <button class={tinta} disabled={indo === d.id} onclick={() => feita(d)}><Icone nome="certo" t={18} />Feita</button><button class="bt solto" onclick={() => leva(d)}>Ver a tarefa</button>
+              {:else if d.tipo === 'passagem' && d.acao.id}<button class={tinta} onclick={(e) => onreceber(d, origemDe(e))}>Ler e receber</button>
+              {:else if d.tipo === 'mensagem'}<button class={tinta} onclick={(e) => onmensagens(origemDe(e))}>{d.acao.texto}</button>
+              {:else if c}<button class={tinta} onclick={(e) => onhorario(c, origemDe(e))}>{d.acao.texto}</button>
+              {:else}<button class={tinta} onclick={() => leva(d)}>{d.acao.texto}</button>{/if}
             </div>
           </div>
         </div>
