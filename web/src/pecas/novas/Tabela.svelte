@@ -144,6 +144,9 @@
       grid-area: 2 / 3;
       text-align: right;
     }
+    .novas :global(td.acao) {
+      padding: 0;
+    }
     .novas :global(td.inteira) {
       display: block;
       grid-column: 1 / -1;

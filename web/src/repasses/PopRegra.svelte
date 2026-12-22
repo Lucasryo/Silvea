@@ -113,7 +113,7 @@
   .barra {
     display: flex;
     height: 30px;
-    border-radius: 999px;
+    border-radius: var(--r-p);
     overflow: hidden;
     font-size: 12.5px;
     font-weight: 600;

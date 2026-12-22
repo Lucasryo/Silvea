@@ -67,7 +67,7 @@
   <Partes />
   <span class="cresce"></span>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="acha" onkeydown={(e) => { if (e.key === 'Enter' && achados[0]) rota.vai(para(achados[0].id)); }}><Acha nome="Procurar relatório" dica="Faltas, Pix, convênio" bind:valor={texto} /></div>
+  <div class="acha" onkeydown={(e) => { if (e.key === 'Enter' && achados[0]) { e.preventDefault(); rota.vai(para(achados[0].id)); } }}><Acha nome="Procurar relatório" dica="Faltas, Pix, convênio" bind:valor={texto} /></div>
   {#if sessao.tem('ia_numeros') && ia.pronta}<button class="bt" aria-label="Perguntar" onclick={(e) => (pop = { q: 'pergunta', de: origemDe(e) })}><Gota t={17} /><span class="longo">Perguntar</span></button>{/if}
   <button class="bt" aria-label="Período: {dizPeriodo(p, sessao.hoje)}. Mudar" onclick={(e) => (pop = { q: 'quando', de: origemDe(e) })}><Icone nome="agenda" t={16} />{alta(dizPeriodo(p, sessao.hoje))}<Icone nome="baixo" t={14} /></button>
 </Faixa>
@@ -254,6 +254,7 @@
     }
     .quanto small {
       text-align: right;
+      text-wrap: balance;
       white-space: normal;
     }
     .nome small {

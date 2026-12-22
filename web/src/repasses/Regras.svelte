@@ -3,10 +3,12 @@
   import type { Convenio, Curto, Regra } from '../dinheiro/tipos';
   import { reais } from '../nucleo/dinheiro';
   import { sessao } from '../nucleo/sessao.svelte';
-  import { diaCheio } from '../nucleo/tempo';
+  import { diaCheio, diaCurto } from '../nucleo/tempo';
   import type { Centavos, Procedimento } from '../nucleo/tipos';
+  import { pasta } from '../agenda/pasta';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
+  import Tabela from '../pecas/novas/Tabela.svelte';
   import { acha, emPalavras, peso, rende } from './conta';
   /** As regras de cada pessoa, da mais específica ao resto, e um atendimento de mentira para ver qual delas ganha. */
   interface Props { quem: Curto[]; regras: Regra[]; procs: Procedimento[]; convs: Convenio[]; nome: (r: Regra) => string; onnova: (quem: string, de: Origem) => void; onencerra: (r: Regra, de: Origem) => void }
@@ -24,22 +26,29 @@
 </script>
 
 <div class="regras">
-  <div class="grupos">
-    {#each grupos as g, i (g.q.id)}
-      <section class="cartao sobe" style:--i={i}>
-        <div class="linha larga"><h2>{g.q.nome}</h2><button class="bt solto so" aria-label="Nova regra para {g.q.curto}" onclick={(e) => onnova(g.q.id, origemDe(e))}><Icone nome="mais" /></button></div>
-        <ul>
+  <div class="lista">
+    <Tabela nome="Regras de repasse" vez={regras}>
+      {#snippet alto()}<th>Quando vale</th><th class="larga">Vale desde</th><th class="num">Recebe</th><th class="acao"><span class="so-leitor">Ação</span></th>{/snippet}
+      {#snippet linhas()}
+        {#each grupos as g (g.q.id)}
+          <tr class="pessoa"><th colspan="4" scope="rowgroup"><span class="linha"><i style:background={pasta(g.q.id)}></i><b class="cresce">{g.q.nome}</b><button class="bt solto" aria-label="Nova regra para {g.q.curto}" onclick={(e) => onnova(g.q.id, origemDe(e))}><Icone nome="mais" t={16} />Regra</button></span></th></tr>
           {#each g.v as r (r.id)}
-            <li class={{ ganha: ganha?.id === r.id }}><span class="cresce"><b>{nome(r)}</b><small>{ganha?.id === r.id ? 'vale para o atendimento simulado' : r.ate ? `acaba em ${diaCheio(r.ate)}` : `desde ${diaCheio(r.de)}`}</small></span><b class="v">{emPalavras(r)}</b>
-              {#if !r.ate}<button class="bt solto so" aria-label="Encerrar: {nome(r)}" onclick={(e) => onencerra(r, origemDe(e))}><Icone nome="x" t={16} /></button>{:else}<span class="vao"></span>{/if}</li>
-          {:else}<li class="apoio">Nenhuma regra. Os atendimentos ficam sem repasse até alguém criar.</li>{/each}
-        </ul>
-      </section>
-    {/each}
+            <tr data-id={r.id} class={{ ganha: ganha?.id === r.id }}>
+              <td class="um"><span class="nome">{nome(r)}{#if ganha?.id === r.id}<em class="etiqueta cor">vale na simulação</em>{/if}</span></td>
+              <td class="larga apagado">{diaCheio(r.de)}{r.ate ? ` até ${diaCheio(r.ate)}` : ''}</td>
+              <td class="tres apagado celular">{r.ate ? `acaba em ${diaCheio(r.ate)}` : `desde ${diaCheio(r.de)}`}</td>
+              <td class="num dois">{emPalavras(r)}</td>
+              <td class="acao quatro">{#if !r.ate}<button class="bt solto" aria-label="Encerrar: {nome(r)}" onclick={(e) => onencerra(r, origemDe(e))}>Encerrar</button>{:else}<span class="etiqueta">Acaba {diaCurto(r.ate)}</span>{/if}</td>
+            </tr>
+          {:else}<tr><td colspan="4" class="um apagado">Nenhuma regra. Os atendimentos ficam sem repasse até alguém criar.</td></tr>{/each}
+        {/each}
+      {/snippet}
+    </Tabela>
+    <p class="miudo">A regra mais específica ganha: primeiro o procedimento, depois quem paga.</p>
   </div>
-  <section class="teste cartao sobe" style:--i={3} aria-label="Testar um atendimento">
-    <h2>E se fosse este atendimento?</h2>
-    <p class="apoio">Só simula, não grava nada.</p>
+  <section class="teste bandeja" aria-label="Testar um atendimento">
+    <header><h2 class="cresce">E se fosse este atendimento?</h2><span>Só simula</span></header>
+    <div class="miolo">
     <label class="campo"><span>Quem atende</span><select class="entrada" bind:value={prof}>{#each quem as q (q.id)}<option value={q.id}>{q.nome}</option>{/each}</select></label>
     <label class="campo"><span>O quê</span><select class="entrada" value={oque} onchange={(e) => { proc = e.currentTarget.value; valor = null; }}>{#each procs as p (p.id)}<option value={p.id}>{p.nome}</option>{/each}</select></label>
     <label class="campo"><span>Quem paga</span><select class="entrada" bind:value={conv}><option value="">Particular</option>{#each convs as c (c.id)}<option value={c.id}>{c.nome}</option>{/each}</select></label>
@@ -50,41 +59,54 @@
         <div><span>Repasse</span><strong>{reais(vem)}</strong><small>{nome(ganha)}: {emPalavras(ganha)}. {vem > preco ? `A clínica completa ${reais(vem - preco)}` : `Ficam ${reais(preco - vem)} na clínica`}.</small></div>
       {:else}<div><strong>Sem regra</strong><small>Este atendimento não teria repasse, e o mês não fecharia.</small></div>{/if}
     </div>
+    </div>
   </section>
 </div>
 
 <style>
   .regras {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 360px;
+    grid-template-columns: minmax(0, 1fr) 330px;
     align-items: start;
-    gap: 24px;
-  }
-  .grupos {
-    display: grid;
     gap: 16px;
   }
-  section {
-    padding: 14px 18px 12px;
+  .lista {
+    display: grid;
+    gap: 10px;
+    min-width: 0;
   }
   h2 {
-    font-size: 15px;
+    color: var(--tinta);
+    font-size: 14px;
   }
-  li {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-height: 50px;
-    margin-inline: -10px;
-    padding: 4px 0 4px 10px;
-    border-radius: var(--r);
+  .pessoa th {
+    height: 42px;
+    padding: 2px 8px 2px 12px;
+    background: #fff;
+    color: var(--tinta);
+    font-size: 14px;
+  }
+  .pessoa i {
+    width: 4px;
+    height: 16px;
+    border-radius: 2px;
+  }
+  .pessoa:hover th {
+    background: #fff;
+  }
+
+  .nome {
+    font-weight: 500;
+  }
+  em {
+    margin-left: 8px;
+    font-style: normal;
+  }
+  tr {
     transition: background-color 220ms;
   }
   .ganha {
     background: var(--suave);
-  }
-  .ganha .v {
-    color: var(--link);
   }
   b {
     font-weight: 600;
@@ -94,21 +116,13 @@
     font-size: 12.5px;
     color: var(--tinta-2);
   }
-  .v {
-    text-align: right;
-  }
-  .vao {
-    width: var(--alvo);
-  }
   .teste {
     position: sticky;
-    top: 24px;
-    display: grid;
-    gap: 14px;
-    padding: 18px;
+    top: 16px;
   }
-  .teste h2 + p {
-    margin-top: -12px;
+  .miolo {
+    display: grid;
+    gap: 12px;
   }
   .sai {
     display: flex;
@@ -134,12 +148,32 @@
     background: color-mix(in srgb, var(--cor) 17%, #fff);
     overflow: hidden;
   }
-  i {
+  .vaso i {
     display: block;
     height: 100%;
     background: var(--cor);
     transform-origin: bottom;
     transition: transform 520ms var(--curva);
+  }
+  @media (min-width: 761px) {
+    .celular {
+      display: none;
+    }
+    td.um {
+      padding-left: 26px;
+    }
+  }
+  @media (max-width: 760px) {
+    em {
+      display: none;
+    }
+    .pessoa th {
+      display: block;
+      grid-column: 1 / -1;
+      height: auto;
+      border: 0;
+      padding-right: 0;
+    }
   }
   @media (max-width: 1000px) {
     .regras {
