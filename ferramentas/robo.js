@@ -127,7 +127,7 @@ function olha({ dedo, dentro }) {
     // A linha inteira se toca: o nome dentro dela é só o endereço.
     for (let p = e.parentElement; p && p !== raiz && /^(TD|TR|LI|DIV|SPAN|P|LABEL)$/.test(p.tagName); p = p.parentElement) if (getComputedStyle(p).cursor === 'pointer') cobre(p);
     // Coluna de gráfico e dente no mapa: trinta e um dias numa tira não chegam a 44 de largura, e a altura compensa.
-    if (h >= 66 && w >= 22) w = Math.max(w, alvo);
+    if (h >= 66 && (w >= 22 || e.closest('.dias'))) w = Math.max(w, alvo);
     // Na agenda a altura é a duração: uma consulta de 20 minutos não pode parecer de 40.
     const minimo = e.closest('.lugar, .leito') ? 18 : alvo;
     // Sete dias lado a lado não chegam a 44 num celular de 320.
@@ -256,6 +256,11 @@ class Aba {
       });
     await this.p.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
   }
+  async foto(nome) {
+    if (!opcao('fotos')) return;
+    fs.mkdirSync(opcao('fotos'), { recursive: true });
+    await this.p.screenshot({ path: path.join(opcao('fotos'), `${nome}-${this.pessoa.quem}-${this.largura}.png`.replace(/[^\w.-]+/g, '_')) });
+  }
   async vai(caminho) {
     await this.p.evaluate((c) => {
       if (c.startsWith('#')) location.hash = c;
@@ -283,10 +288,7 @@ class Aba {
         torto = await ve();
       }
       for (const a of torto) anota(a.moldura ? (this.pessoa.casa === 'painel' ? 'moldura da plataforma' : 'moldura') : onde, a.tipo, a.onde, a.detalhe, this.pessoa.quem, w);
-      if (opcao('fotos') && achados.size > antes) {
-        fs.mkdirSync(opcao('fotos'), { recursive: true });
-        await this.p.screenshot({ path: path.join(opcao('fotos'), `${onde}-${this.pessoa.quem}-${w}.png`.replace(/[^\w.-]+/g, '_')) });
-      }
+      if (achados.size > antes) await this.foto(onde);
     }
     await this.p.setViewportSize({ width: larguras[0], height: ALTURA[larguras[0]] });
     this.largura = larguras[0];
@@ -350,6 +352,7 @@ async function abre(b, g, dedo, largura) {
 /** Os botões de agora, um de cada tipo: dez linhas iguais abrem a mesma coisa. */
 const botoes = (p) => p.evaluate((nao) => {
   const RE = new RegExp(nao, 'i');
+  for (const e of document.querySelectorAll('[data-robo]')) e.removeAttribute('data-robo');
   const vistos = new Set();
   let i = 0;
   const l = [];
@@ -388,14 +391,19 @@ async function pops(a, tela, dedo, larguras, achou = () => {}) {
       if (!outro) continue;
       b.i = outro.i;
     }
+    // A tela abriu uma gaveta por conta própria: o resto está atrás dela.
+    if (await quantosAbertos(a.p)) break;
     // Um clique de antes pode ter resolvido este.
     if (await a.p.$(`[data-robo="${b.i}"]:disabled`)) continue;
     a.tela = `${casa} > ${b.nome}`;
     const url = a.p.url();
+    // O recado que passa no pé some sozinho: não conta como coisa que cobre.
+    await a.p.evaluate(() => document.querySelector('.recado .fecha')?.click());
     try {
       await crono('clica', () => a.p.click(`[data-robo="${b.i}"]`, { timeout: 4000 }));
     } catch (e) {
-      a.anota('não dá para tocar', b.nome, /<[^>]+>[^\n]*intercepts[^\n]*/.exec(e.message)?.[0].slice(0, 140) ?? 'ele não para quieto ou sumiu');
+      a.anota('não dá para tocar', b.nome, /<[^>]+>[^\n]*intercepts[^\n]*/.exec(e.message)?.[0].replace(/ svelte-\w+|\x1b\[\d+m/g, '').slice(0, 140) ?? 'ele não para quieto ou sumiu');
+      await a.foto(`tocar-${b.nome}`);
       continue;
     }
     await a.assenta();

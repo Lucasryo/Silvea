@@ -66,9 +66,9 @@
 </script>
 
 <Faixa>
-  <Abas nome="Acessos" opcoes={[{ v: 'dentro', t: 'Dentro agora', n: v ? pessoas.length : undefined, ponto: estranhas.length > 0 }, { v: 'recusadas', t: 'Entradas recusadas', n: v?.recusadas.length }, { v: 'chave', t: 'Segunda chave' }]} valor={aba} onmuda={(x) => (aba = x)} naFaixa />
+  <Abas nome="Acessos" opcoes={[{ v: 'dentro', t: 'Dentro agora', n: v ? pessoas.length : undefined, ponto: estranhas.length > 0 }, { v: 'recusadas', t: 'Recusadas', n: v?.recusadas.length }, { v: 'chave', t: 'Segunda chave' }]} valor={aba} onmuda={(x) => (aba = x)} naFaixa />
   <span class="cresce"></span>
-  {#if aba === 'dentro' && v && v.sessoes.length > 1}<button class="bt" onclick={(e) => (pop = { q: 'todos', de: origemDe(e) })}>Encerrar todos, menos o meu</button>{/if}
+  {#if aba === 'dentro' && v && v.sessoes.length > 1}<button class="bt" onclick={(e) => (pop = { q: 'todos', de: origemDe(e) })}>Encerrar os outros</button>{/if}
 </Faixa>
 <div class="pagina">
   {#if erro}<p class="erro" role="alert">{erro} <button class="bt link" onclick={busca}>Tentar de novo</button></p>{/if}
