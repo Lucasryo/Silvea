@@ -239,7 +239,7 @@
   }
   .ano {
     display: grid;
-    grid-template-columns: repeat(12, 1fr);
+    grid-template-columns: repeat(6, 1fr);
     gap: 4px;
     margin-bottom: 8px;
   }

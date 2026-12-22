@@ -121,9 +121,11 @@
     if (vivo) pop = { q: 'resposta', o: vivo.o, de, r: vivo.r };
   }
   function largaVivo(): void {
-    if (!vivo) return;
-    vistos = [...vistos, vivo.id];
-    if (vivo.aviso) pede('POST', `/avisos/${vivo.aviso}/conferir`, { resultado: 'visto' }).catch(() => {});
+    // Guardado antes: marcado como visto, o destaque já é o próximo, e o aviso dado por lido seria o dele.
+    const este = vivo;
+    if (!este) return;
+    vistos = [...vistos, este.id];
+    if (este.aviso) pede('POST', `/avisos/${este.aviso}/conferir`, { resultado: 'visto' }).catch(() => {});
   }
   const cedo = $derived(g.dado?.filter((x) => x.situacao === 'negada' || (x.situacao === 'pedida' && x.dias >= 7)).length);
 </script>

@@ -112,6 +112,7 @@
   /* No mouse, as ações entram por cima do pé quando a mão chega; no dedo, têm a própria linha. */
   .acoes {
     display: flex;
+    align-items: center;
     gap: 6px;
   }
   .acoes .bt {

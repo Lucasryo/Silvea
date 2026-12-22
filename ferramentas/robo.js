@@ -387,9 +387,10 @@ async function pops(a, tela, dedo, larguras, achou = () => {}) {
     tocados.add(k);
     // A tela pode ter redesenhado: acha de novo pela mesma marca.
     if (!(await a.p.$(`[data-robo="${b.i}"]`))) {
-      const outro = (await botoes(a.p)).find((x) => x.marca === b.marca);
-      if (!outro) continue;
-      b.i = outro.i;
+      // A numeração é refeita inteira: os que ainda faltam também mudam de número.
+      const novos = new Map((await botoes(a.p)).map((x) => [x.marca, x.i]));
+      for (const x of alvo) x.i = novos.get(x.marca) ?? 0;
+      if (!b.i) continue;
     }
     // A tela abriu uma gaveta por conta própria: o resto está atrás dela.
     if (await quantosAbertos(a.p)) break;
@@ -400,6 +401,9 @@ async function pops(a, tela, dedo, larguras, achou = () => {}) {
     // O recado que passa no pé some sozinho: não conta como coisa que cobre.
     await a.p.evaluate(() => document.querySelector('.recado .fecha')?.click());
     try {
+      // Botão que só aparece com o mouse em cima: chega perto antes, como a pessoa faz.
+      const c = await (await a.p.$(`[data-robo="${b.i}"]`))?.boundingBox();
+      if (c) await a.p.mouse.move(c.x + c.width / 2, c.y + c.height / 2);
       await crono('clica', () => a.p.click(`[data-robo="${b.i}"]`, { timeout: 4000 }));
     } catch (e) {
       a.anota('não dá para tocar', b.nome, /<[^>]+>[^\n]*intercepts[^\n]*/.exec(e.message)?.[0].replace(/ svelte-\w+|\x1b\[\d+m/g, '').slice(0, 140) ?? 'ele não para quieto ou sumiu');
