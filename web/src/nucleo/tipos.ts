@@ -25,6 +25,8 @@ export interface Eu {
   clinica: Clinica;
   permissoes: string[];
   modulos: string[];
+  /** Entrou com a senha que outra pessoa deu: escolhe a própria antes de qualquer tela. */
+  senha_provisoria?: boolean;
 }
 export interface Lista<T> {
   itens: T[];

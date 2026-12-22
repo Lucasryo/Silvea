@@ -83,7 +83,7 @@
   </header>
 
   {#if !sessao.clinica?.suspensa && sessao.pode('ConfigurarModulos') && sessao.pode('GerenciarUsuarios')}<Chegada />{/if}
-  {#if sessao.eu?.usuario.tem_pin === false}<article class="mural sobe"><Icone nome="cadeado" /><div class="cresce"><b>Deixe o seu acesso pronto</b><p>Troque a senha que você recebeu e crie o PIN que assina e encerra.</p></div><button class="bt" onclick={() => rota.vai('/conta')}>Abrir Minha conta</button></article>{/if}
+  {#if sessao.eu?.usuario.tem_pin === false}<article class="mural sobe"><Icone nome="cadeado" /><div class="cresce"><b>Crie o seu PIN</b><p>É o número que assina, encerra e confirma por você. Se a senha ainda é a que você recebeu, troque também.</p></div><button class="bt" onclick={() => rota.vai('/conta')}>Abrir Minha conta</button></article>{/if}
   {#if p}
     {#each mural as a (a.id)}
       <article class="mural sobe"><Icone nome="alfinete" /><div class="cresce"><b>{a.titulo}</b><p>{a.texto}</p><small>{a.de.nome}</small></div><button class="bt" onclick={() => leu(a)}>Li</button></article>

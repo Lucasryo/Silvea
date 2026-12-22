@@ -23,7 +23,7 @@
       else {
         await sessao.abre();
         // Antes de desenhar: a aba que volta travada não mostra nada da clínica.
-        await parado.liga(sessao.eu!.usuario.id);
+        if (!sessao.eu!.senha_provisoria) await parado.liga(sessao.eu!.usuario.id);
       }
     } catch (e) {
       // Sem sessão, a rota já virou /entrar. Falta só a marca da clínica.
@@ -38,12 +38,13 @@
   }
   onMount(comeca);
 
+  /** Com a senha que outra pessoa deu, o servidor só aceita a troca: nada mais liga antes dela. */
+  const eu = $derived(sessao.eu?.senha_provisoria ? undefined : sessao.eu?.usuario.id);
   $effect(() => {
-    if (sessao.eu) aoVivo.liga();
+    if (eu) aoVivo.liga();
   });
   $effect(() => aoVivo.ouve('modulos', () => void sessao.abre().catch(() => {})));
 
-  const eu = $derived(sessao.eu?.usuario.id);
   $effect(() => {
     if (!eu) return;
     void parado.liga(eu);
@@ -66,6 +67,8 @@
 
 {#if pronto && rota.caminho === '/entrar' && sessao.clinica}
   <Entrar clinica={sessao.clinica} />
+{:else if pronto && sessao.eu?.senha_provisoria}
+  {#await import('./acesso/SenhaPropria.svelte') then { default: SenhaPropria }}<SenhaPropria eu={sessao.eu} />{/await}
 {:else if pronto && sessao.eu && sessao.clinica}
   {#if montou || !parado.travada}<Moldura telas={minhas} atual={tela} eu={sessao.eu} clinica={sessao.clinica} />{/if}
   {#if parado.travada}<Trava aberta={montou} />{/if}

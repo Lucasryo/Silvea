@@ -51,6 +51,12 @@ export function quandoPerderSessao(f: () => void): void {
   aoPerderSessao = f;
 }
 
+let aoPedirSenha: () => void = () => {};
+/** 403 `troque_a_senha`: a senha ainda é a que outra pessoa deu. */
+export function quandoPedirSenha(f: () => void): void {
+  aoPedirSenha = f;
+}
+
 let aoFazer: ((passo: string) => void) | null = null;
 /** Toda escrita diz no cabeçalho qual passo ela criou. Quem cuida do desfazer escuta aqui. */
 export function quandoFizer(f: ((passo: string) => void) | null): void {
@@ -103,6 +109,7 @@ export async function pede<T>(metodo: Metodo, caminho: string, corpo?: unknown, 
     } catch (e) {
       if (!(e instanceof ErroApi)) throw e;
       if (e.status === 401 && !o.publica) aoPerderSessao();
+      if (e.codigo === 'troque_a_senha') aoPedirSenha();
       const cheio = e.status === 503;
       const caiu = e.codigo === 'sem_conexao' && (metodo === 'GET' || o.repete);
       if (i + 1 >= vezes || !(cheio || caiu)) throw e;
