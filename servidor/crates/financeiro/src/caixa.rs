@@ -64,6 +64,10 @@ pub struct Lancamento {
 }
 
 impl Lancamento {
+    /// O valor do jeito que o banco escreve: saída é negativa.
+    pub fn do_extrato(&self) -> i64 {
+        if self.tipo == "entrada" { self.valor } else { -self.valor }
+    }
     /// Conta de paciente, que ele paga ali na frente. Convênio e saída são de quem cuida do caixa.
     pub fn do_balcao(&self) -> bool {
         self.tipo == "entrada"
@@ -307,17 +311,23 @@ pub async fn confirma(
     {
         return Err(Erro::SemAcesso);
     }
-    let l = confirma_em(&mut tx, &s, id, &c).await?;
+    let l = confirma_em(&mut tx, &s, id, &c, None).await?;
     tx.commit().await?;
     Ok(Json(l))
 }
 
-/// Marca que o dinheiro entrou, dentro de uma transação já aberta.
-pub async fn confirma_em(tx: &mut Tx, s: &Sessao, id: Uuid, c: &Confirmar) -> Resposta<Lancamento> {
+/// Marca que o dinheiro entrou, dentro de uma transação já aberta. Sem `dia`, conta hoje.
+pub async fn confirma_em(
+    tx: &mut Tx,
+    s: &Sessao,
+    id: Uuid,
+    c: &Confirmar,
+    dia: Option<Dia>,
+) -> Resposta<Lancamento> {
     let nova = escrita(
         concat!(
             "with m as (update lancamentos set situacao = 'confirmado', forma = $5, taxa = $6, confirmado_em = now(), \
-                          confirmado_por = $2, dia = (now() at time zone $7)::date, versao = versao + 1 \
+                          confirmado_por = $2, dia = coalesce($8, (now() at time zone $7)::date), versao = versao + 1 \
                         where id = $3 and versao = $4 and situacao = 'previsto' \
                         returning id, versao, jsonb_build_object('valor', valor, 'taxa', taxa, 'forma', forma) as detalhe)",
             com_historico!("confirmou", "caixa")
@@ -329,6 +339,7 @@ pub async fn confirma_em(tx: &mut Tx, s: &Sessao, id: Uuid, c: &Confirmar) -> Re
     .bind(&c.forma)
     .bind(c.taxa)
     .bind(&s.clinica.fuso)
+    .bind(dia)
     .fetch_optional(&mut **tx)
     .await
     .map_err(|e| traduz(e.into()))?;

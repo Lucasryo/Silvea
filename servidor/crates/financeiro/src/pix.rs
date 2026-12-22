@@ -80,7 +80,7 @@ fn chave(tipo: &str, t: &str) -> Resposta<String> {
 }
 
 /// O aplicativo do banco só mostra letra sem acento, e com tamanho certo.
-fn simples(t: &str, maior: usize) -> String {
+pub fn simples(t: &str, maior: usize) -> String {
     let limpo: String = t
         .chars()
         .filter_map(|c| match c {
@@ -124,7 +124,7 @@ fn conta(t: &str) -> u16 {
 }
 
 /// O número da cobrança em até 25 letras e números. Volta no extrato e diz de quem é o dinheiro.
-fn marca(id: Uuid) -> String {
+pub fn marca(id: Uuid) -> String {
     let mut n = id.as_u128();
     let mut v = Vec::with_capacity(25);
     while n > 0 {

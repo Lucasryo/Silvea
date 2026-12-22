@@ -5,6 +5,7 @@ mod caixa;
 mod comum;
 mod desfazer;
 mod direcao;
+mod extrato;
 mod orcamentos;
 mod pix;
 mod precos;

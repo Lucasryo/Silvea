@@ -139,7 +139,7 @@ pub async fn recebe(
         producao::cobre(&mut tx, id, r.valor, &r.feitos).await?;
     }
     let l = match entrou {
-        Some(c) => caixa::confirma_em(&mut tx, &s, id, &c).await?,
+        Some(c) => caixa::confirma_em(&mut tx, &s, id, &c, None).await?,
         None => caixa::le(&mut tx, &s.clinica.fuso, id).await?,
     };
     tx.commit().await?;

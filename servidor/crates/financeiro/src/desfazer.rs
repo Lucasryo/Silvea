@@ -29,6 +29,7 @@ const VENDE: &[Permissao] = &[VenderPacote];
 const ACOES: &[Acao] = &[
     Acao::nova("caixa", "lancou", "Lançamento no caixa", Motivo, BALCAO),
     Acao::nova("caixa", "confirmou", "Recebimento confirmado", Forte, BALCAO),
+    Acao::nova("caixa", "conciliou", "Extrato conferido", Forte, DINHEIRO),
     Acao::nova("caixa", "recebeu", "Recebido no balcão", Forte, BALCAO),
     Acao::nova("caixa", "cancelou", "Lançamento cancelado", Forte, DINHEIRO),
     Acao::nova("caixa", "devolveu", "Dinheiro devolvido", Forte, DINHEIRO)
@@ -195,6 +196,7 @@ const TABELAS: &[Tabela] = &[
             ("tipo", "", Tipo::Calado),
         ],
     ),
+    Tabela::nova("extrato_linhas", "a linha do extrato", &[]).frase(da_linha),
     Tabela::nova("repasse_regras", "a regra de repasse", &[("ate", "o fim", Tipo::Dia)]),
     Tabela::nova("repasse_ajustes", "o ajuste de repasse", &[]).frase(do_ajuste),
     Tabela::nova("repasse_fechamentos", "o repasse do mês", &[]).frase(do_fechamento),
@@ -297,6 +299,11 @@ fn da_autorizacao(l: &Linha, _: &Nomes) -> Option<String> {
     l.nasceu.then(|| format!("O pedido de autorização, {}, fica cancelado.", diz(l.v("descricao"))))
 }
 
+/// O lançamento ao lado já conta a história.
+fn da_linha(_: &Linha, _: &Nomes) -> Option<String> {
+    Some(String::new())
+}
+
 fn do_ajuste(l: &Linha, n: &Nomes) -> Option<String> {
     let com = n.nome(l.v("profissional_id")).unwrap_or("quem atende");
     let valor = reais(l, n, "valor");
@@ -346,6 +353,8 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("POST", "/repasses/ajustes", Passo(&["repasse.ajustou"])),
     ("POST", "/repasses/fechar", Passo(&["repasse.fechou"])),
     ("POST", "/repasses/reabrir", Passo(&["repasse.reabriu"])),
+    ("POST", "/caixa/extrato", Rota::Sem("Só lê: diz que conta cada linha do banco paga.")),
+    ("POST", "/caixa/extrato/confirmar", Passo(&["caixa.conciliou"])),
     ("PUT", "/pix", Passo(&["clinica.trocou_pix"])),
     ("PUT", "/metas/{mes}", Passo(&["meta.definiu"])),
 ];
