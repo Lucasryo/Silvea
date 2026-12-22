@@ -379,7 +379,11 @@ fn da_agenda(s: &Sessao, dia: &[DoDia], regras: &[Regra], r: &Resto) -> Vec<Deci
                 "confirmar",
                 2,
                 format!("{} ainda não confirmou", c.paciente),
-                format!("A consulta é às {hora}, daqui a {}, com {}.", tempo(n), c.profissional),
+                if n < 1 {
+                    format!("A consulta é agora, às {hora}, com {}.", c.profissional)
+                } else {
+                    format!("A consulta é às {hora}, daqui a {}, com {}.", tempo(n), c.profissional)
+                },
                 "Ligar para confirmar",
             ));
         }
