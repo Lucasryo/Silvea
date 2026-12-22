@@ -308,7 +308,7 @@ async fn segundo_fator_e_para_todos(dono: PgPool) {
     // O código muda a cada 30 segundos. Virando no meio do teste, o "mesmo código" seria outro, e valeria.
     let seg = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() % 30;
     if seg > 20 {
-        tokio::time::sleep(std::time::Duration::from_secs(30 - seg)).await;
+        std::thread::sleep(std::time::Duration::from_secs(30 - seg));
     }
     let b = banca(dono).await;
     let (_, r, segredo) = liga(&b).await;
