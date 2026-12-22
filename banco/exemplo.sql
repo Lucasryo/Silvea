@@ -577,3 +577,205 @@ values (clinica_atual(), md5('lumiar/papel/atestado')::uuid, md5('lumiar/pac/Cai
   'Atesto que Caio Bastos esteve em consulta nesta clínica e precisa de 2 dias de afastamento.', md5('lumiar/marina')::uuid, now() - interval '25 minutes')
 on conflict do nothing;
 commit;
+
+-- Aroeira inteira: um consultório de dentista em uso, com duas cadeiras, agenda do dia, a boca do Raul, orçamentos e
+-- caixa. Tudo inventado, e os dias andam com hoje.
+begin;
+select set_config('app.clinica', md5('aroeira')::uuid::text, true);
+insert into salas (clinica_id, id, nome, ordem) values (clinica_atual(), md5('aroeira/cadeira2')::uuid, 'Cadeira 2', 2) on conflict do nothing;
+insert into usuarios (clinica_id, id, nome, email, cargo, senha_hash, pin_hash)
+select clinica_atual(), md5('aroeira/' || k)::uuid, x.nome, k || '@aroeira.exemplo', x.cargo, g.senha_hash, g.pin_hash
+from (values ('breno', 'Dr. Breno Couto', 'Profissional'), ('iris', 'Íris Sales', 'Recepcao'), ('gil', 'Gil Barreto', 'Financeiro')) x(k, nome, cargo),
+     usuarios g where g.clinica_id = clinica_atual() and g.id = md5('aroeira/gerente')::uuid
+on conflict do nothing;
+insert into profissionais (clinica_id, id, usuario_id, nome, curto, conselho, sala_id, ordem) values
+  (clinica_atual(), md5('aroeira/prof/breno')::uuid, md5('aroeira/breno')::uuid, 'Dr. Breno Couto', 'Dr. Breno', 'CRO 54321 SP', md5('aroeira/cadeira2')::uuid, 2)
+on conflict do nothing;
+insert into profissionais_ficha (clinica_id, profissional_id, conselho, numero, uf, especialidades, telefone) values
+  (clinica_atual(), md5('aroeira/prof/breno')::uuid, 'CRO', '54321', 'SP', '[{"nome": "Endodontia", "rqe": null}]', '(11) 90000-0202')
+on conflict do nothing;
+insert into expedientes (clinica_id, id, profissional_id, dia, de_min, ate_min)
+select clinica_atual(), md5('aroeira/exp/breno/' || d)::uuid, md5('aroeira/prof/breno')::uuid, d, 480, 1080 from generate_series(1, 5) d on conflict do nothing;
+insert into horarios_clinica (clinica_id, dia, de_min, ate_min)
+select clinica_atual(), d, 480, 1080 from generate_series(1, 5) d on conflict do nothing;
+insert into feriados (clinica_id, dia, nome)
+select clinica_atual(), dia, nome from (values (date '2026-12-25', 'Natal'), (date '2027-01-01', 'Ano-novo')) x(dia, nome) on conflict do nothing;
+insert into bloqueios (clinica_id, id, inicio, fim, motivo, sobre_marcados, criado_por)
+select clinica_id, md5('feriado/' || clinica_id::text || '/' || dia::text)::uuid, dia::timestamp at time zone 'America/Sao_Paulo',
+       (dia + 1)::timestamp at time zone 'America/Sao_Paulo', nome, true, md5('aroeira/gerente')::uuid
+from feriados where clinica_id = clinica_atual() on conflict do nothing;
+
+insert into tipos_atendimento (clinica_id, id, nome, duracao_min, ordem)
+select clinica_atual(), md5('aroeira/' || nome)::uuid, nome, dura, ordem
+from (values ('Limpeza', 40, 2), ('Restauração', 50, 3), ('Canal', 90, 4), ('Implante', 80, 5), ('Retorno', 20, 6)) x(nome, dura, ordem)
+on conflict do nothing;
+update tipos_atendimento t set cor = x.cor, preparo = x.preparo, preco = x.preco, retorno_dias = x.volta, online = x.online
+from (values
+  ('Avaliação', '#566218', 'Traga a radiografia mais nova, se tiver.', 18000, null::int, true),
+  ('Limpeza', '#1F7A4D', 'Escove os dentes antes de vir.', 22000, 180, true),
+  ('Restauração', '#0F6478', 'Coma antes: a boca fica anestesiada por algumas horas.', 33000, 180, false),
+  ('Canal', '#7A5AA6', 'Coma antes e tome os remédios de costume.', 98000, 15, false),
+  ('Implante', '#A85800', 'Venha com alguém para acompanhar a volta.', 240000, 7, false),
+  ('Retorno', '#57534B', 'Traga o que foi pedido na última visita.', 0, null, true)) x(nome, cor, preparo, preco, volta, online)
+where t.clinica_id = clinica_atual() and t.id = md5('aroeira/' || x.nome)::uuid and t.cor is null;
+insert into profissional_tipos (clinica_id, profissional_id, tipo_id)
+select clinica_atual(), md5('aroeira/prof/' || p)::uuid, md5('aroeira/' || t)::uuid
+from unnest(array['taina', 'breno']) p, unnest(array['Avaliação', 'Limpeza', 'Restauração', 'Canal', 'Implante', 'Retorno']) t
+where not (p = 'breno' and t = 'Implante') on conflict do nothing;
+insert into motivos (clinica_id, id, uso, nome, ordem)
+select clinica_atual(), md5('aroeira/motivo/' || uso || nome)::uuid, uso, nome, ordem
+from (values ('cancelamento', 'O paciente desistiu', 1), ('cancelamento', 'O paciente quer outro dia', 2), ('cancelamento', 'Quem atende não pode vir', 3),
+             ('falta', 'Não avisou', 1), ('falta', 'Avisou em cima da hora', 2)) x(uso, nome, ordem)
+on conflict do nothing;
+
+insert into pacientes (clinica_id, id, nome, nascimento, telefone)
+select clinica_atual(), md5('aroeira/pac/' || nome)::uuid, nome, nasce, '(11) 90000-02' || (20 + n)
+from (values (1, 'Marta Vilela', date '1979-03-14'), (2, 'Cícero Brandão', date '1962-10-02'), (3, 'Yara Fonseca', date '1994-06-21'),
+             (4, 'Edson Prates', date '1988-01-09'), (5, 'Luana Teles', date '2001-11-30'), (6, 'Tomás Arruda', date '2015-04-17'),
+             (7, 'Zélia Campos', date '1955-07-25'), (8, 'Noel Farias', date '1970-12-05'), (9, 'Olga Pimenta', date '1990-02-11'),
+             (10, 'Benício Rocha', date '1983-09-08')) x(n, nome, nasce)
+on conflict do nothing;
+insert into alergias (clinica_id, id, paciente_id, substancia, reacao, gravidade, registrada_por)
+select clinica_atual(), md5('aroeira/alergia/' || pac)::uuid, md5('aroeira/pac/' || pac)::uuid, s, r, g, md5('aroeira/taina')::uuid
+from (values ('Zélia Campos', 'Látex', 'Coceira e vermelhidão', 'moderada'), ('Cícero Brandão', 'Dipirona', 'Falta de ar', 'grave')) x(pac, s, r, g)
+on conflict do nothing;
+
+insert into compromissos (clinica_id, id, paciente_id, profissional_id, sala_id, tipo_id, inicio, fim, situacao, chegou_em, comecou_em, terminou_em, criado_por)
+select clinica_atual(), md5('aroeira/comp/' || hoje || k)::uuid, pac, prof, sala, md5('aroeira/' || t)::uuid, i, f, st,
+       case when st in ('chegou', 'atendimento', 'finalizado') then i - interval '10 minutes' end,
+       case when st in ('atendimento', 'finalizado') then i end, case when st = 'finalizado' then f end, md5('aroeira/iris')::uuid
+from (select x.*, hoje, md5('aroeira/pac/' || n)::uuid pac, md5('aroeira/prof/' || p)::uuid prof,
+             md5('aroeira/' || case p when 'taina' then 'cadeira' else 'cadeira2' end)::uuid sala,
+             (hoje + d + de) at time zone 'America/Sao_Paulo' i, (hoje + d + ate) at time zone 'America/Sao_Paulo' f
+      from (values
+  ('a1', 0, 'taina', '08:20'::time, '09:00'::time, 'Marta Vilela', 'Limpeza', 'finalizado'),
+  ('a2', 0, 'taina', '09:00'::time, '09:50'::time, 'Edson Prates', 'Restauração', 'finalizado'),
+  ('a3', 0, 'taina', '10:00'::time, '10:40'::time, 'raul', 'Avaliação', 'atendimento'),
+  ('a4', 0, 'taina', '10:50'::time, '11:30'::time, 'Yara Fonseca', 'Avaliação', 'chegou'),
+  ('a5', 0, 'taina', '14:00'::time, '15:20'::time, 'Noel Farias', 'Implante', 'confirmado'),
+  ('a6', 0, 'taina', '15:40'::time, '16:00'::time, 'Zélia Campos', 'Retorno', 'marcado'),
+  ('b1', 0, 'breno', '08:30'::time, '10:00'::time, 'Cícero Brandão', 'Canal', 'finalizado'),
+  ('b2', 0, 'breno', '10:10'::time, '10:50'::time, 'Tomás Arruda', 'Limpeza', 'atendimento'),
+  ('b3', 0, 'breno', '11:00'::time, '11:50'::time, 'Luana Teles', 'Restauração', 'confirmado'),
+  ('b4', 0, 'breno', '14:30'::time, '15:10'::time, 'Benício Rocha', 'Limpeza', 'confirmado'),
+  ('c1', 1, 'taina', '09:00'::time, '09:50'::time, 'Yara Fonseca', 'Restauração', 'confirmado'),
+  ('c2', 1, 'taina', '10:30'::time, '11:10'::time, 'Olga Pimenta', 'Avaliação', 'marcado'),
+  ('c3', 1, 'breno', '09:30'::time, '11:00'::time, 'Benício Rocha', 'Canal', 'confirmado'),
+  ('d1', 2, 'taina', '08:40'::time, '09:30'::time, 'Luana Teles', 'Restauração', 'marcado'),
+  ('d2', 2, 'breno', '10:00'::time, '10:20'::time, 'Cícero Brandão', 'Retorno', 'marcado'),
+  ('e1', 7, 'taina', '09:00'::time, '09:20'::time, 'Noel Farias', 'Retorno', 'marcado'),
+  ('e2', 15, 'taina', '10:00'::time, '10:50'::time, 'raul', 'Restauração', 'marcado')
+      ) x(k, d, p, de, ate, n, t, st), (select (now() at time zone 'America/Sao_Paulo')::date hoje) h) y
+where not exists (select 1 from bloqueios b where b.inicio < f and b.fim > i)
+  and not exists (select 1 from compromissos c where c.clinica_id = clinica_atual() and not c.encaixe and c.situacao not in ('cancelado', 'faltou')
+        and (c.profissional_id = prof or c.sala_id = sala) and tstzrange(c.inicio, c.fim) && tstzrange(i, f))
+on conflict (clinica_id, id) do nothing;
+insert into espera (clinica_id, id, paciente_id, profissional_id, tipo_id, preferencia) values
+  (clinica_atual(), md5('aroeira/espera/1')::uuid, md5('aroeira/pac/Olga Pimenta')::uuid, md5('aroeira/prof/taina')::uuid, md5('aroeira/Limpeza')::uuid, 'Depois das 16h')
+on conflict do nothing;
+
+insert into procedimentos (clinica_id, id, nome, preco)
+select clinica_atual(), md5('aroeira/proc/' || n)::uuid, n, v * 100
+from (values ('Avaliação', 180), ('Limpeza', 220), ('Restauração', 330), ('Tratamento de canal', 980), ('Coroa', 1650), ('Canal e coroa', 2630),
+             ('Implante', 2400), ('Coroa do implante', 1650), ('Implante e coroa', 4050), ('Preparo da ponte', 1500), ('Ponte', 1950),
+             ('Ponte de três dentes', 3450), ('Extração', 420), ('Clareamento', 900)) x(n, v)
+on conflict do nothing;
+insert into repasse_regras (clinica_id, id, profissional_id, tipo, valor, de, criada_por)
+select clinica_atual(), md5('aroeira/regra/' || p)::uuid, md5('aroeira/prof/' || p)::uuid, 'percentual', v, date '2026-01-01', md5('aroeira/gerente')::uuid
+from (values ('taina', 5000), ('breno', 4500)) x(p, v) on conflict do nothing;
+
+-- A boca do Raul como a tela mostra: dois dentes pedem cuidado hoje, e o plano já virou orçamento.
+insert into orcamentos (clinica_id, id, paciente_id, profissional_id, titulo, origem, situacao, total, parcelas, valido_ate, chamar_em, motivo,
+                        enviado_em, visto_em, visto_vezes, respondido_em, criado_por, criado_em, versao)
+select clinica_atual(), md5('aroeira/orc/' || k)::uuid, md5('aroeira/pac/' || pac)::uuid, md5('aroeira/prof/' || p)::uuid, titulo, o, s, valor * 100, x,
+       case when env is not null then hoje + env + 30 end, hoje + chamar, mot, now() + make_interval(days => env), now() + make_interval(days => visto),
+       vezes, now() + make_interval(days => resp), md5('aroeira/iris')::uuid, now() + make_interval(days => coalesce(env, 0), mins => -10), v
+from (values (1, 'raul', 'taina', 'Duas restaurações', 'arcada', 660, 3, 'rascunho', null::int, null::int, 0, null::int, null::text, null::int, 1),
+             (2, 'Noel Farias', 'taina', 'Implante e coroa, dente 36', 'arcada', 4050, 10, 'fechado', -20, -20, 3, null, null, -18, 3),
+             (3, 'Zélia Campos', 'taina', 'Ponte de três dentes', 'balcao', 3450, 6, 'enviado', -6, -5, 4, 0, null, null, 2),
+             (4, 'Benício Rocha', 'breno', 'Canal e coroa, dente 46', 'arcada', 2630, 5, 'enviado', -3, -3, 1, 2, null, null, 2),
+             (5, 'Luana Teles', 'breno', 'Clareamento', 'balcao', 900, 2, 'recusado', -15, -14, 2, 20, 'Vai esperar', -9, 3))
+     q(k, pac, p, titulo, o, valor, x, s, env, visto, vezes, chamar, mot, resp, v),
+     (select (now() at time zone 'America/Sao_Paulo')::date as hoje) h
+on conflict do nothing;
+insert into orcamento_itens (clinica_id, orcamento_id, ordem, procedimento_id, descricao, detalhe, preco)
+select clinica_atual(), md5('aroeira/orc/' || k)::uuid, n, md5('aroeira/proc/' || proc)::uuid, d, j::jsonb, v * 100
+from (values (1, 1, 'Restauração', 'Restauração, dente 46', '{"dente": 46, "faces": ["O", "D"], "tratamento": "rest", "visita": 1}', 330),
+             (1, 2, 'Restauração', 'Restauração, dente 21', '{"dente": 21, "faces": [], "tratamento": "rest", "visita": 1}', 330),
+             (2, 1, 'Implante e coroa', 'Implante e coroa, dente 36', '{"dente": 36, "faces": [], "tratamento": "impl", "visita": 1}', 4050),
+             (3, 1, 'Ponte de três dentes', 'Ponte de três dentes', null, 3450),
+             (4, 1, 'Canal e coroa', 'Canal e coroa, dente 46', '{"dente": 46, "faces": ["O"], "tratamento": "canal", "visita": 1}', 2630),
+             (5, 1, 'Clareamento', 'Clareamento', null, 900)) x(k, n, proc, d, j, v)
+on conflict do nothing;
+insert into orcamento_contatos (clinica_id, id, orcamento_id, quando, usuario_id, resposta, texto, chamar_em)
+select clinica_atual(), md5('aroeira/contato/' || k)::uuid, md5('aroeira/orc/' || k)::uuid, now() + make_interval(days => em), md5('aroeira/iris')::uuid,
+       r, t, (now() at time zone 'America/Sao_Paulo')::date + chamar
+from (values (2, -18, 'fechou', null, null), (3, -3, 'pensando', 'Vai conversar com a filha', 0), (5, -9, 'recusou', 'Vai esperar', 20)) x(k, em, r, t, chamar)
+on conflict do nothing;
+insert into arcadas (clinica_id, paciente_id, dentes, plano, orcamento_id, mudada_por, mudada_em)
+select clinica_atual(), md5('aroeira/pac/' || pac)::uuid, d::jsonb, p::jsonb, md5('aroeira/orc/' || orc)::uuid, md5('aroeira/' || quem)::uuid, now() - make_interval(days => ha)
+from (values
+  ('raul', '{"21": {"trinca": 1, "nota": "Quebrou em novembro."}, "24": {"canal": 1, "coroa": 1, "nota": "Canal e coroa em 2019."}, "26": {"f": {"O": "rest"}, "nota": "Restaurado em 2021."}, "36": {"falta": 1, "nota": "Extraído em 2023."}, "46": {"f": {"O": "carie", "D": "carie"}, "nota": "Visto hoje no exame."}}',
+   '[{"id": 1, "n": 46, "k": "rest"}, {"id": 2, "n": 21, "k": "rest"}]', 1, 'taina', 0),
+  ('Noel Farias', '{"36": {"falta": 1}, "16": {"f": {"O": "rest"}}}', '[{"id": 1, "n": 36, "k": "impl"}]', 2, 'taina', 20),
+  ('Benício Rocha', '{"46": {"f": {"O": "carie"}, "polpa": 1}}', '[{"id": 1, "n": 46, "k": "canal"}]', 4, 'breno', 3)) x(pac, d, p, orc, quem, ha)
+on conflict do nothing;
+insert into arcada_versoes (clinica_id, paciente_id, versao, dentes, plano, usuario_id, quando)
+select clinica_id, paciente_id, versao, dentes, plano, mudada_por, mudada_em from arcadas where clinica_id = clinica_atual() and versao = 1 on conflict do nothing;
+
+-- Caixa: três atendimentos pagos por dia útil nos últimos 45 dias, os de hoje, as contas do mês e as parcelas do implante.
+-- Rodando de novo no mês seguinte, o que já entrou fica.
+create temp table exemplo_aroeira on commit drop as
+select d::date as dia, n, md5('aroeira/pago/' || d::date || '/' || n)::uuid as pago, md5('aroeira/prod/' || d::date || '/' || n)::uuid as id,
+       (array['taina', 'breno'])[1 + n % 2] as prof,
+       (array['Marta Vilela', 'Cícero Brandão', 'Yara Fonseca', 'Edson Prates', 'Luana Teles', 'Tomás Arruda', 'Zélia Campos', 'Noel Farias', 'Olga Pimenta', 'Benício Rocha'])[1 + (h * 3 + n * 7) % 10] as pac,
+       (array['Limpeza', 'Restauração', 'Avaliação', 'Tratamento de canal', 'Limpeza', 'Extração'])[1 + (h + n) % 6] as proc,
+       (array['pix', 'credito', 'debito', 'dinheiro'])[1 + (h + n * 3) % 4] as forma
+from (select (now() at time zone 'America/Sao_Paulo')::date as hoje) t, generate_series(hoje - 45, hoje, interval '1 day') d,
+     lateral (select d::date - date '2026-01-01' as h) x, generate_series(1, 3) n
+where extract(isodow from d) < 6 and not exists (select 1 from feriados f where f.clinica_id = clinica_atual() and f.dia = d::date);
+insert into lancamentos (clinica_id, id, tipo, situacao, descricao, categoria, valor, taxa, forma, vence_em, dia, confirmado_em, confirmado_por, paciente_id, criado_por)
+select clinica_atual(), pago, 'entrada', 'confirmado', proc || ', ' || pac, 'atendimentos', p.preco, case when forma = 'credito' then p.preco * 3 / 100 else 0 end, forma,
+       dia, dia, least(now(), (dia + time '09:30' + make_interval(hours => n)) at time zone 'America/Sao_Paulo'), md5('aroeira/iris')::uuid,
+       md5('aroeira/pac/' || pac)::uuid, md5('aroeira/iris')::uuid
+from exemplo_aroeira x join procedimentos p on p.id = md5('aroeira/proc/' || x.proc)::uuid on conflict do nothing;
+insert into producao (clinica_id, id, profissional_id, paciente_id, procedimento_id, lancamento_id, dia, valor, taxa, situacao, recebido_em)
+select clinica_atual(), x.id, md5('aroeira/prof/' || prof)::uuid, l.paciente_id, p.id, l.id, x.dia, l.valor, l.taxa, 'recebido', x.dia
+from exemplo_aroeira x join procedimentos p on p.id = md5('aroeira/proc/' || x.proc)::uuid join lancamentos l on l.id = x.pago
+where not exists (select 1 from repasse_fechamentos f where f.clinica_id = clinica_atual() and f.mes = date_trunc('month', x.dia)::date) on conflict do nothing;
+insert into lancamentos (clinica_id, id, tipo, descricao, categoria, valor, vence_em, dia, paciente_id, orcamento_id, parcela, parcelas, criado_por)
+select clinica_atual(), md5('aroeira/parcela/' || n)::uuid, 'entrada', o.titulo, 'orcamentos', o.total / o.parcelas, dia, dia, o.paciente_id, o.id, n, o.parcelas, o.criado_por
+from orcamentos o cross join lateral generate_series(1, o.parcelas) n,
+     lateral (select ((now() at time zone 'America/Sao_Paulo')::date + 5 + make_interval(months => n - 1))::date as dia) v
+where o.id = md5('aroeira/orc/2')::uuid on conflict do nothing;
+insert into lancamentos (clinica_id, id, tipo, descricao, categoria, valor, vence_em, dia, criado_por)
+select clinica_atual(), md5('aroeira/conta/' || mes || nome)::uuid, 'saida', nome, cat, v * 100, mes + d, mes + d, md5('aroeira/gil')::uuid
+from (select date_trunc('month', now() at time zone 'America/Sao_Paulo')::date as mes) m,
+     (values ('Aluguel da sala', 'aluguel', 3800, 9), ('Laboratório de prótese', 'materiais', 2150, 19), ('Resina e anestésico', 'materiais', 640, 22),
+             ('Energia', 'contas', 520, 24)) x(nome, cat, v, d)
+on conflict do nothing;
+insert into metas (clinica_id, mes, valor)
+select clinica_atual(), date_trunc('month', now() at time zone 'America/Sao_Paulo')::date, 3500000 on conflict do nothing;
+
+insert into estoque_itens (clinica_id, id, nome, unidade, unidades, passo, criado_em)
+select clinica_atual(), md5('aroeira/estoque/' || nome)::uuid, nome, um, muitos, passo, now() - interval '60 days'
+from (values ('Resina A2', 'seringa', 'seringas', 2), ('Anestésico', 'tubete', 'tubetes', 50), ('Luva P', 'caixa', 'caixas', 5),
+             ('Sugador', 'unidade', 'unidades', 40)) x(nome, um, muitos, passo)
+on conflict do nothing;
+insert into estoque_lotes (clinica_id, id, item_id, lote, vence_em)
+select clinica_atual(), md5('aroeira/lote/' || nome)::uuid, md5('aroeira/estoque/' || nome)::uuid, lote, (now() at time zone 'America/Sao_Paulo')::date + vence
+from (values ('Resina A2', 'RS-091', 24), ('Anestésico', 'AN-310', 400), ('Luva P', 'LV-118', 600), ('Sugador', 'SG-207', 900)) x(nome, lote, vence)
+on conflict do nothing;
+insert into estoque_movimentos (clinica_id, id, item_id, lote_id, pedido, tipo, quantidade, usuario_id, quando)
+select clinica_atual(), md5('aroeira/entrada/' || nome)::uuid, md5('aroeira/estoque/' || nome)::uuid, md5('aroeira/lote/' || nome)::uuid,
+       md5('aroeira/pedido/' || nome)::uuid, 'entrada', q, md5('aroeira/gerente')::uuid, now() - interval '20 days'
+from (values ('Resina A2', 7), ('Anestésico', 180), ('Luva P', 9), ('Sugador', 320)) x(nome, q) on conflict do nothing;
+insert into mensagens (clinica_id, id, paciente_id, texto, assunto, criada_em)
+select clinica_atual(), md5('aroeira/mensagem/' || nome)::uuid, md5('aroeira/pac/' || nome)::uuid, texto, assunto, now() - interval '20 minutes'
+from (values ('Zélia Campos', 'Oi, Zélia. Seu retorno na Aroeira é hoje, às 15:40. Você confirma?', 'confirmacao'),
+             ('Olga Pimenta', 'Oi, Olga. Sua avaliação na Aroeira é amanhã, às 10:30. Você confirma?', 'confirmacao')) x(nome, texto, assunto)
+on conflict do nothing;
+insert into modulos_clinica (clinica_id, modulo, estado) values
+  (clinica_atual(), 'agendamento_online', 'ligado'), (clinica_atual(), 'painel_chamada', 'ligado')
+on conflict do nothing;
+commit;

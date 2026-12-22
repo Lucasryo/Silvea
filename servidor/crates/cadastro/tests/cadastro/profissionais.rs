@@ -58,6 +58,28 @@ async fn quem_atende_nasce_muda_e_sai(dono: PgPool) {
         "{paula}"
     );
 
+    // Quem pode receitar não entra sem conselho: nem criando, nem ligando o acesso depois, nem apagando na ficha.
+    let medica = Uuid::now_v7();
+    sqlx::query("insert into usuarios (clinica_id, id, nome, email, cargo, senha_hash) values ($1, $2, 'Dra. Nova', 'nova@x.exemplo', 'Profissional', 'x')")
+        .bind(c.id).bind(medica).execute(&b.dono).await.unwrap();
+    let falta = (S::UNPROCESSABLE_ENTITY, "falta_conselho".to_owned());
+    let nova = json!({ "nome": "Dra. Nova", "usuario_id": medica });
+    assert_eq!(erro(&b, G, "POST", "/profissionais", Some(nova.clone())).await, falta);
+    let (_, solta) = b.pede(0, G, "POST", "/profissionais", Some(json!({ "nome": "Dra. Nova" }))).await;
+    let dela = format!("/profissionais/{}", solta["id"].as_str().unwrap());
+    let liga = Some(json!({ "versao": 1, "usuario_id": medica }));
+    assert_eq!(erro(&b, G, "PATCH", &dela, liga.clone()).await, falta);
+    let ficha = async |v: Value| {
+        let f = b.pede(0, G, "GET", &format!("{dela}/ficha"), None).await.1;
+        let mut m = v;
+        m["versao"] = f["versao"].clone();
+        erro(&b, G, "PATCH", &format!("{dela}/ficha"), Some(m)).await
+    };
+    assert_eq!(ficha(json!({ "conselho": "CRO", "numero": "1234", "uf": "SP" })).await.0, S::OK);
+    let (st, ligada) = b.pede(0, G, "PATCH", &dela, liga).await;
+    assert_eq!(st, S::OK, "{ligada}");
+    assert_eq!(ficha(json!({ "conselho": null, "numero": null, "uf": null })).await, falta);
+
     let rota = format!("/profissionais/{id}");
     let m = json!({ "versao": 1, "curto": "Lia", "sala_id": null, "tipos": [{ "id": t1, "duracao_min": 60 }],
         "expediente": [{ "dia": 2, "de_min": 780, "ate_min": 1080 }, { "dia": 2, "de_min": 480, "ate_min": 720 }] });
