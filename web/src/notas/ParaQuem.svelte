@@ -48,8 +48,8 @@
 </script>
 
 <div class="grade">
-  <label class="campo larga"><span>Para quem é a nota</span><input class="entrada" maxlength="160" autocomplete="off" data-foco bind:value={c.nome} /></label>
-  <label class="campo larga"><span>CPF ou CNPJ</span><input class="entrada" maxlength="18" autocomplete="off" aria-invalid={saiu && ruim ? 'true' : undefined} value={c.documento} oninput={(x) => { c.documento = documento(x.currentTarget.value.replace(/[^0-9a-z]/gi, '').toUpperCase()); x.currentTarget.value = c.documento; saiu = false; }} onblur={() => (saiu = true)} />{#if saiu && ruim}<small class="erro">Confira os números.</small>{/if}</label>
+  <label class="campo larga"><span>Para quem é a nota</span><input class="entrada" maxlength="160" autocomplete="off" data-foco={!valor || undefined} bind:value={c.nome} /></label>
+  <label class="campo larga"><span>CPF ou CNPJ</span><input class="entrada" maxlength="18" autocomplete="off" data-foco={Boolean(valor && !valor.documento) || undefined} aria-invalid={saiu && ruim ? 'true' : undefined} value={c.documento} oninput={(x) => { c.documento = documento(x.currentTarget.value.replace(/[^0-9a-z]/gi, '').toUpperCase()); x.currentTarget.value = c.documento; saiu = false; }} onblur={() => (saiu = true)} />{#if saiu && ruim}<small class="erro">Confira os números.</small>{/if}</label>
   {#if mostra}
     <label class="campo larga"><span>{empresa ? 'Endereço da empresa, numa linha' : 'Endereço, numa linha'}</span><input class="entrada" autocomplete="off" placeholder="Rua, número, bairro, cidade, estado e CEP" bind:value={linha} oninput={espalha} /></label>
     <label class="campo"><span>Rua</span><input class="entrada" maxlength="160" autocomplete="off" bind:value={e.rua} /></label>
