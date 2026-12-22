@@ -1,7 +1,7 @@
 /** Lê a frase de como tomar: quanto, quantas vezes e até quando. */
 import type { FolhaDaReceita, ItemReceita, Receita, TipoMedicamento } from '../nucleo/tipos';
 import { diaCurto, diaDaSemana, SEMANA, somaDias } from '../nucleo/tempo';
-import { semAcento } from '../nucleo/texto';
+import { lista, semAcento } from '../nucleo/texto';
 
 export interface Leitura {
   dose: number;
@@ -216,4 +216,22 @@ export function diaDela(itens: ItemReceita[], hoje: string): { horas: { h: numbe
 export function doTexto(frase: string): { nome: string; como: string } | null {
   const m = /\b(?:renovo|renovar|prescrevo|receito|in[ií]cio)\s+(?:o |a |uso de )?(\p{L}[\p{L}-]{3,}(?:\s+\p{L}(?=\s|$))?(?:\s+\d[\d.,]*\s*(?:mg|mcg|ui|ml|g)\b)?)[\s,:]*(.*)$/iu.exec(frase.trim());
   return m ? { nome: m[1]!.trim(), como: m[2]!.replace(/[.;]\s*$/, '').trim() } : null;
+}
+
+const EM_USO = / pela receita de (\S+)\.$/;
+/** Avisos de "já está em uso" iguais, só com a data da receita diferente, viram um. `ids` guarda todos, para a ciência valer por cada um. */
+export function juntaEmUso<A extends { id: string; chave: string; texto: string; trava: boolean }>(l: A[]): (A & { ids: string[] })[] {
+  const r: (A & { ids: string[]; datas: string[]; base: string })[] = [];
+  for (const a of l) {
+    const m = a.trava ? null : EM_USO.exec(a.texto);
+    const base = m ? a.texto.slice(0, m.index) : '';
+    const ja = m && r.find((x) => x.chave === a.chave && x.base === base);
+    if (!ja) r.push({ ...a, ids: [a.id], datas: m ? [m[1]!] : [], base });
+    else {
+      ja.ids.push(a.id);
+      if (!ja.datas.includes(m[1]!)) ja.datas.push(m[1]!);
+      if (ja.datas.length > 1) ja.texto = `${base} pelas receitas de ${lista(ja.datas)}.`;
+    }
+  }
+  return r;
 }

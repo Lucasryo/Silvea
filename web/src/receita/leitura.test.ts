@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { comoTomar, completa, deTalonario, diaDela, dicas, doseFalada, doTexto, extenso, folhas, folhasProntas, itemDe, leInstrucao, unidades } from './leitura';
+import { comoTomar, completa, deTalonario, diaDela, dicas, doseFalada, doTexto, extenso, folhas, folhasProntas, itemDe, juntaEmUso, leInstrucao, unidades } from './leitura';
 
 describe('como tomar', () => {
   it.each([
@@ -87,5 +87,14 @@ describe('papel da receita', () => {
   });
   it('pede o talonário só fora de C1 e C5', () => {
     expect([undefined, 'C1', 'B1', 'A3'].map((lista) => deTalonario(lista ? { lista } : {}))).toEqual([false, false, true, true]);
+  });
+});
+
+describe('avisos de já em uso', () => {
+  const a = (id: string, chave: string, texto: string, trava = false): { id: string; chave: string; texto: string; trava: boolean } => ({ id, chave, texto, trava });
+  it('viram um só por remédio, e a ciência vale por todos', () => {
+    const l = juntaEmUso([a('1', 'x', 'Losartana já está em uso pela receita de 21/12.'), a('2', 'x', 'Losartana já está em uso pela receita de 11/12.'), a('3', 'y', 'Losartana já está em uso pela receita de 11/12.'), a('4', 'x', 'Losartana aparece duas vezes nesta receita.'), a('5', 'x', 'Losartana: alergia registrada.', true)]);
+    expect(l.map((x) => x.ids)).toEqual([['1', '2'], ['3'], ['4'], ['5']]);
+    expect(l[0]!.texto).toBe('Losartana já está em uso pelas receitas de 21/12 e 11/12.');
   });
 });
