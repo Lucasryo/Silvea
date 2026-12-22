@@ -21,6 +21,7 @@
   let escolhida = $state('');
   let indo = $state('');
   let tudo = $state(false);
+  let volta = $state<{ id: string; de: Origem } | null>(null);
   const viva = $derived(v.some((d) => d.id === escolhida) ? escolhida : (v[0]?.id ?? ''));
   const CABEM = 6;
   const vistas = $derived(tudo || v.length <= CABEM + 1 ? v : v.slice(0, CABEM));
@@ -77,6 +78,7 @@
               {:else if d.tipo === 'tarefa' && d.acao.id}
                 <button class={tinta} disabled={indo === d.id} onclick={() => feita(d)}><Icone nome="certo" t={18} />Feita</button><button class="bt solto" onclick={() => leva(d)}>Ver a tarefa</button>
               {:else if d.tipo === 'passagem' && d.acao.id}<button class={tinta} onclick={(e) => onreceber(d, origemDe(e))}>Ler e receber</button>
+              {:else if d.tipo === 'devolver' && d.acao.id}<button class={tinta} onclick={(e) => (volta = { id: d.acao.id!, de: origemDe(e) })}>{d.acao.texto}</button>
               {:else if d.tipo === 'mensagem'}<button class={tinta} onclick={(e) => onmensagens(origemDe(e))}>{d.acao.texto}</button>
               {:else if c}<button class={tinta} onclick={(e) => onhorario(c, origemDe(e))}>{d.acao.texto}</button>
               {:else}<button class={tinta} onclick={() => leva(d)}>{d.acao.texto}</button>{/if}
@@ -88,6 +90,7 @@
   </ul>
   {#if vistas.length < v.length}<button class="bt solto todo" onclick={() => (tudo = true)}>Mais {v.length - vistas.length}</button>{/if}
 </section>
+{#each volta ? [volta] : [] as x (x.id)}{#await import('../pix/PopDevolver.svelte') then { default: PopDevolver }}<PopDevolver id={x.id} de={x.de} onfecha={() => (volta = null)} {onmudou} />{/await}{/each}
 
 <style>
   section {

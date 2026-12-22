@@ -193,10 +193,8 @@ export function barraEm(t: string, cursor: number): { de: number; ate: number; b
   return m ? { de: cursor - m[2]!.length - 1, ate: cursor, busca: m[2]! } : null;
 }
 
-const emFalta = (a: Achado): string => {
-  const x = a.texto[0]!.toLowerCase() + a.texto.slice(1);
-  return a.tipo === 'retorno' ? `Retorno ${x}` : a.tipo === 'atestado' ? `Atestado ${x}` : a.tipo === 'receita' ? `Receita de ${x}` : a.tipo === 'exame' ? `Pedido de ${x}` : a.tipo === 'alergia' ? `Registrar alergia a ${x}` : `${a.titulo}: ${x}`;
-};
+const PEDIDO: Partial<Record<Achado['tipo'], string>> = { retorno: 'Retorno', atestado: 'Atestado', receita: 'Receita de', exame: 'Pedido de', alergia: 'Registrar alergia a' };
+const emFalta = (a: Achado): string => `${PEDIDO[a.tipo] ?? `${a.titulo}:`} ${a.texto[0]!.toLowerCase()}${a.texto.slice(1)}`;
 export interface Falta { tipo: 'lacuna' | 'parte' | 'receita' | 'achado'; texto: string; acao: string; k?: ChaveParte; impede: boolean }
 /** O que falta para encerrar, na ordem em que importa. Só a conduta impede. */
 export function faltas(t: string, pendentes: Achado[], rascunhos = 0): Falta[] {

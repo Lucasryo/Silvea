@@ -13,6 +13,7 @@ export const CARA: Record<Decisao['tipo'], { icone: NomeIcone; tom: 'critico' | 
   confirmar: { icone: 'telefone', tom: 'atencao' },
   nao_chegou: { icone: 'pessoa', tom: 'atencao' },
   pagar: { icone: 'carteira', tom: 'atencao' },
+  devolver: { icone: 'carteira', tom: 'atencao' },
   receita: { icone: 'receita', tom: 'cor' },
   tarefa: { icone: 'lista', tom: 'cor' },
   orcamento: { icone: 'carteira', tom: 'cor' },
@@ -32,6 +33,8 @@ export function leva(d: Decisao): void {
       return rota.vai(id ? `/estoque?item=${id}` : '/estoque');
     case 'orcamentos':
       return rota.vai(id ? `/orcamentos?abre=${id}` : '/orcamentos');
+    case 'caixa':
+      return rota.vai('/caixa');
     case 'configuracoes':
       return rota.vai('/configuracoes');
     case 'interno':

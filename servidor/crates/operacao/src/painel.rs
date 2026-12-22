@@ -93,6 +93,7 @@ struct Resto {
     passagem: Option<Jsonb<Passou>>,
     receitas: Jsonb<Vec<Rascunho>>,
     pagar: Jsonb<Vec<SemPagar>>,
+    devolver: Jsonb<Vec<Devolver>>,
     mensagens: i64,
 }
 
@@ -142,6 +143,14 @@ struct SemPagar {
     inicio: Hora,
     paciente: String,
     tipo: String,
+}
+#[derive(Deserialize)]
+struct Devolver {
+    id: Uuid,
+    dia: String,
+    paciente: String,
+    tipo: String,
+    valor: i64,
 }
 #[derive(Deserialize)]
 struct Rascunho {
@@ -240,7 +249,24 @@ pub async fn painel(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Pain
                   and o.situacao = 'fechado' and o.respondido_em > now() - interval '12 months' \
                   and exists (select 1 from lancamentos l where l.clinica_id = o.clinica_id and l.orcamento_id = o.id \
                     and l.situacao <> 'cancelado')) \
-              order by c.inicio limit 20) x) as pagar"
+              order by c.inicio limit 20) x) as pagar, \
+           (select coalesce(json_agg(x order by x.inicio), '[]') from ( \
+              select l.id, c.inicio, to_char(c.inicio at time zone $1, 'DD/MM') as dia, \
+                     coalesce(p.nome_social, p.nome) as paciente, t.nome as tipo, l.valor - v.saiu as valor \
+              from (select * from compromissos where $13 and situacao = 'cancelado' \
+                      and inicio >= now() - interval '7 days') c \
+              join lancamentos l on l.clinica_id = c.clinica_id and l.compromisso_id = c.id \
+                and l.tipo = 'entrada' and l.situacao = 'confirmado' \
+              cross join lateral (select coalesce(sum(d.valor), 0)::bigint as saiu from lancamentos d \
+                where d.clinica_id = l.clinica_id and d.estorno_de = l.id and d.situacao <> 'cancelado') v \
+              join pacientes p on p.clinica_id = c.clinica_id and p.id = c.paciente_id \
+              join tipos_atendimento t on t.clinica_id = c.clinica_id and t.id = c.tipo_id \
+              where l.valor > v.saiu \
+                and not exists (select 1 from compromissos o where o.clinica_id = c.clinica_id \
+                  and o.paciente_id = c.paciente_id and o.tipo_id = c.tipo_id \
+                  and o.situacao not in ('cancelado', 'faltou') \
+                  and o.inicio >= least(c.inicio, date_trunc('day', now() at time zone $1) at time zone $1)) \
+              order by c.inicio limit 10) x) as devolver"
     ))
     .bind(&s.clinica.fuso)
     .bind(FALTA_MIN)
@@ -254,6 +280,7 @@ pub async fn painel(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Pain
     .bind(s.profissional.filter(|_| s.permissoes.tem(P::Prescrever)))
     .bind(s.permissoes.tem(P::GerenciarCampanhas))
     .bind(s.permissoes.tem(P::ReceberNoBalcao) || s.permissoes.tem(P::EditarFinanceiro))
+    .bind(s.permissoes.tem(P::EditarFinanceiro))
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -278,6 +305,7 @@ fn monta(s: &Sessao, dia: &[DoDia], mut r: Resto) -> Painel {
     let mut decisoes = da_agenda(s, dia, &regras, &r);
     decisoes.extend(r.pagar.0.iter().map(sem_pagar));
     let mut decisoes = junta(decisoes);
+    decisoes.extend(r.devolver.0.iter().map(devolver));
     decisoes.extend(do_resto(&r, &regras));
     let hoje = r.agora.0.to_offset(fuso(r.fuso_seg)).date();
     decisoes.extend(do_estoque(&itens, hoje));
@@ -415,6 +443,21 @@ fn sem_pagar(x: &SemPagar) -> Decisao {
         texto: format!("{} particular. O atendimento acabou e nada entrou no caixa hoje.", x.tipo),
         hora: Some(x.inicio),
         acao: Acao { texto: "Receber", tela: "agenda", id: Some(x.id) },
+        peso: 2,
+        quem: Some(x.paciente.clone()),
+    }
+}
+
+/// Pagou antes, desmarcou e não remarcou. Pelo celular ninguém da equipe vê, e o dinheiro fica esquecido no caixa.
+fn devolver(x: &Devolver) -> Decisao {
+    let valor = nucleo::desfazer::brl(x.valor);
+    Decisao {
+        id: format!("devolver-{}", x.id),
+        tipo: "devolver",
+        titulo: format!("{} desmarcou e já tinha pago", x.paciente),
+        texto: format!("{} de {}, {valor} no caixa. Devolva, ou combine outra data.", x.tipo, x.dia),
+        hora: None,
+        acao: Acao { texto: "Devolver", tela: "caixa", id: Some(x.id) },
         peso: 2,
         quem: Some(x.paciente.clone()),
     }

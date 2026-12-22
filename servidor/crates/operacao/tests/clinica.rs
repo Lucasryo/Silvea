@@ -511,3 +511,65 @@ async fn quem_saiu_sem_pagar_aparece_para_quem_recebe(dono: PgPool) {
     .unwrap();
     assert_eq!(falta(&painel(&b, 0, Recepcao).await), None, "ficou a receber, já tem dono");
 }
+
+/// O paciente desmarca pelo celular depois de pagar: ninguém da equipe viu, e o dinheiro ficaria esquecido no caixa.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn quem_pagou_e_desmarcou_aparece_para_quem_devolve(dono: PgPool) {
+    use Cargo::{Financeiro, Gerencia, Recepcao};
+    let b = Banca::com_motor(dono, operacao::rotas(), operacao::area()).await;
+    meio_dia(&b).await;
+    // A visita de três dias atrás não é remarcação desta.
+    marca(&b, 0, -4320, "finalizado", false).await;
+    let c = marca(&b, 0, 120, "cancelado", false).await;
+    let volta =
+        |p: &Value| p["decisoes"].as_array().unwrap().iter().find(|d| d["tipo"] == "devolver").cloned();
+    assert_eq!(volta(&painel(&b, 0, Financeiro).await), None, "não pagou, não há o que devolver");
+
+    let pago = novo_id();
+    sqlx::query(
+        "insert into lancamentos (clinica_id, id, tipo, situacao, descricao, categoria, valor, forma, vence_em, dia, confirmado_em, \
+             confirmado_por, paciente_id, compromisso_id, criado_por) \
+         select clinica_id, $1, 'entrada', 'confirmado', 'Consulta', 'atendimentos', 35000, 'pix', inicio::date, inicio::date, now(), \
+             criado_por, paciente_id, id, criado_por from compromissos where id = $2",
+    )
+    .bind(pago)
+    .bind(c)
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    let d = volta(&painel(&b, 0, Financeiro).await).unwrap();
+    assert_eq!((&d["acao"]["id"], &d["acao"]["tela"]), (&json!(pago), &json!("caixa")));
+    assert!(d["texto"].as_str().unwrap().contains("R$ 350"), "{d}");
+    // Só quem pode devolver recebe a decisão, e o vizinho não vê nada.
+    assert_eq!(volta(&painel(&b, 0, Recepcao).await), None);
+    assert_eq!(volta(&painel(&b, 1, Gerencia).await), None);
+
+    // Remarcou: o dinheiro já tem destino. Desmarcou a nova também: volta a aparecer.
+    let outra = marca(&b, 0, 2880, "confirmado", false).await;
+    assert_eq!(volta(&painel(&b, 0, Financeiro).await), None);
+    sqlx::query("update compromissos set situacao = 'cancelado' where id = $1")
+        .bind(outra)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    assert!(volta(&painel(&b, 0, Financeiro).await).is_some());
+
+    // Devolveu parte: falta o resto. Devolveu tudo: acabou.
+    for (valor, resta) in [(5000, Some("R$ 300")), (30000, None)] {
+        sqlx::query(
+            "insert into lancamentos (clinica_id, id, tipo, situacao, descricao, categoria, valor, forma, vence_em, dia, confirmado_em, \
+                 confirmado_por, estorno_de, criado_por) \
+             select clinica_id, $1, 'saida', 'confirmado', 'Devolução', 'atendimentos', $3, 'pix', dia, dia, now(), criado_por, id, criado_por \
+             from lancamentos where id = $2",
+        )
+        .bind(novo_id())
+        .bind(pago)
+        .bind(i64::from(valor))
+        .execute(&b.dono)
+        .await
+        .unwrap();
+        let d = volta(&painel(&b, 0, Financeiro).await);
+        assert_eq!(d.is_some(), resta.is_some());
+        assert!(resta.is_none_or(|r| d.unwrap()["texto"].as_str().unwrap().contains(r)));
+    }
+}
