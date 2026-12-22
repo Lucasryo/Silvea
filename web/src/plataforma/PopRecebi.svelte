@@ -4,6 +4,7 @@
 </script>
 
 <script lang="ts">
+  import { posso } from './posso.svelte';
   import { avisos } from '../nucleo/avisos.svelte';
   import { leReais, noCampo, reais } from '../nucleo/dinheiro';
   import { diaCheio } from '../nucleo/tempo';
@@ -33,16 +34,16 @@
   {#snippet children(fecha)}
     <div class="pilha">
       {#if f.situacao === 'aberta'}
-        <form class="pilha" onsubmit={(e) => { e.preventDefault(); if (v === null) return; fecha(); onmarca({ situacao: 'paga', valor: v, em, como }); }}>
+        {#if posso('cobranca')}<form class="pilha" onsubmit={(e) => { e.preventDefault(); if (v === null) return; fecha(); onmarca({ situacao: 'paga', valor: v, em, como }); }}>
           <div class="par"><label class="campo"><span>Quanto entrou</span><input class="entrada" inputmode="decimal" required data-foco bind:value={valor} aria-invalid={v === null || undefined} /></label><div class="campo"><span>Que dia</span><Data nome="Dia do pagamento" valor={em} max={hoje} curto onmuda={(d) => (em = d)} /></div></div>
           <div class="linha quebra" role="group" aria-label="Como pagou">{#each COMO as c (c)}<button type="button" class="pilula" aria-pressed={como === c} onclick={() => (como = c)}>{c}</button>{/each}</div>
           <button class="bt tinta todo" disabled={v === null}>Recebi {v === null ? '' : reais(v)}</button>
-        </form>
+        </form>{/if}
         <div class="lembra"><p>{texto}</p><div class="linha quebra">{#if f.telefone}<a class="bt" target="_blank" rel="noreferrer" href={conversa(f.telefone, texto)}>Abrir no WhatsApp</a>{/if}<button class="bt solto" onclick={copia}>Copiar o lembrete</button></div>{#if !f.telefone}<small>Sem telefone no cadastro. <button class="bt link" onclick={() => { fecha(); onclinica(f.id); }}>Pôr o telefone</button></small>{/if}</div>
-        <div class="linha quebra resto"><button class="bt solto" onclick={() => { fecha(); onmarca({ situacao: 'perdoada', valor: f.valor }); }}>Perdoar este mês</button>{#if atraso(f, hoje) > 0 && f.contrato !== 'suspensa'}<button class="bt solto" onclick={() => { fecha(); onclinica(f.id); }}>Suspender, na ficha</button>{:else}{@render ficha(fecha)}{/if}</div>
+        <div class="linha quebra resto">{#if posso('cobranca')}<button class="bt solto" onclick={() => { fecha(); onmarca({ situacao: 'perdoada', valor: f.valor }); }}>Perdoar este mês</button>{/if}{#if atraso(f, hoje) > 0 && f.contrato !== 'suspensa'}<button class="bt solto" onclick={() => { fecha(); onclinica(f.id); }}>Suspender, na ficha</button>{:else}{@render ficha(fecha)}{/if}</div>
       {:else}
         <p>{f.situacao === 'paga' ? `Recebida em ${diaCheio(f.em!)}${f.como ? `, ${f.como}` : ''}.` : 'Perdoada. Não entra na soma do mês.'}</p>
-        <button class="bt todo" data-foco onclick={() => { fecha(); onmarca({ situacao: 'aberta', valor: f.valor }); }}>Voltar para em aberto</button>
+        {#if posso('cobranca')}<button class="bt todo" data-foco onclick={() => { fecha(); onmarca({ situacao: 'aberta', valor: f.valor }); }}>Voltar para em aberto</button>{/if}
         <div class="resto">{@render ficha(fecha)}</div>
       {/if}
     </div>

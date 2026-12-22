@@ -15,6 +15,7 @@ use uuid::Uuid;
 use crate::{
     clinica::Clinica,
     cofre::Cofre,
+    diario::{Diario, Freio},
     eventos::{Corte, Eventos},
     limites::Limites,
     medidas::Medidas,
@@ -73,6 +74,9 @@ pub struct Dentro {
     pub eventos: Eventos,
     pub limites: Limites,
     pub medidas: Medidas,
+    pub diario: Diario,
+    /// Quanto cada um já mandou neste minuto: tropeço de tela, por clínica, e leitura de fora, por chave.
+    pub freios: Freio,
     pub(crate) clinicas: Cache<String, Option<Arc<Clinica>>>,
     pub(crate) sessoes: Cache<(Uuid, [u8; 32]), Arc<Sessao>>,
     pub(crate) ajustes: Cache<Uuid, Arc<Ajustes>>,
@@ -96,6 +100,8 @@ impl App {
             limites: Limites::novo(config.simultaneos),
             eventos: Eventos::default(),
             medidas: Medidas::default(),
+            diario: Diario::default(),
+            freios: Freio::default(),
             clinicas: Cache::builder().max_capacity(10_000).time_to_live(validade).build(),
             sessoes: Cache::builder().max_capacity(50_000).time_to_live(validade).build(),
             ajustes: Cache::builder().max_capacity(10_000).time_to_live(validade).build(),

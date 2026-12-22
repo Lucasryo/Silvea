@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { posso } from './posso.svelte';
   import { onMount } from 'svelte';
   import type { ClinicaDaPlataforma, Plano } from '../gestao/tipos';
   import Chave from '../modulos/Chave.svelte';
@@ -67,7 +68,7 @@
     <div class="pe">
       {#if saem.length && suas.length}<p class="surge"><b>{lista(suas.slice(0, 3).map((c) => c.nome))}{suas.length > 3 ? ` e mais ${suas.length - 3}` : ''}</b> {suas.length > 1 ? 'perdem' : 'perde'} {lista(saem.map((m) => todos?.find((r) => r.id === m)?.nome ?? m))} agora. O que já foi feito continua guardado, e quem ganhou à parte continua com ele.</p>{/if}
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
-      <button class="bt tinta todo" form="plano" disabled={indo || v === null || nome.trim().length < 2}>{p ? 'Guardar o plano' : 'Criar o plano'}</button>
+      {#if posso('cobranca')}<button class="bt tinta todo" form="plano" disabled={indo || v === null || nome.trim().length < 2}>{p ? 'Guardar o plano' : 'Criar o plano'}</button>{:else}<p class="apoio">Quem muda plano é o financeiro ou quem é dono.</p>{/if}
     </div>
   {/snippet}
 </Pop>

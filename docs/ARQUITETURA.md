@@ -24,7 +24,11 @@ Pessoa em clínica faz um pedido a cada 5 a 10 segundos. São 120 a 240 pedidos 
 O resultado medido está em `docs/CARGA.md`.
 
 ## Como se vigia
-Cada servidor escreve um pulso por minuto no banco: pedidos, falhas, recusas, tempo da maioria, telas e conexões. Só contas, nunca endereço pedido, pessoa ou texto. A falha leva o desenho da rota. Os roteiros de `entrega/` anotam a última cópia, a última prova, a vigia e a troca de versão. A tela Sistema do painel junta tudo. Quem avisa de fora quando a máquina cai continua sendo a batida da vigia.
+Cada servidor escreve um pulso por minuto no banco: pedidos, falhas, recusas, tempo da maioria, telas e conexões. Só contas, nunca endereço pedido, pessoa ou texto. A falha leva o desenho da rota. Os roteiros de `entrega/` anotam a última cópia, a última prova, a vigia e a troca de versão. A tela Sistema do painel junta tudo. 
+
+Fora do pulso, três coisas ficam escritas. Medida de cada rota por hora, em faixas de tempo, de todos os pedidos. Registro de cada pedido que falhou, demorou, foi recusado ou esbarrou em lotação, e um em cada tantos normais, por 14 dias. E o erro agrupado pela origem, pelo lugar e pelo texto já limpo. Antes de gravar, `nucleo::diario` tira do texto o que está entre aspas e os números, para nome, CPF e telefone não chegarem ao painel. Tudo isso junta na memória e vai ao banco em lote: o pedido da pessoa não espera, e se o banco cair a fila tem tamanho máximo.
+
+Um servidor só, o que pegar a vez no banco, confere as regras de alerta e avisa os canais. Quem avisa de fora quando a máquina cai continua sendo a batida da vigia.
 
 ## Quando crescer
 1. Até umas 5 mil pessoas: mais processador no banco e mais um servidor.

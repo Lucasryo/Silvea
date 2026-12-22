@@ -9,6 +9,7 @@ mod fichas;
 #[cfg(test)]
 mod juntos;
 mod online;
+mod ouvido;
 mod rotas;
 
 use std::{env, error::Error, path::Path, str::FromStr, time::Duration};
@@ -27,6 +28,7 @@ use tokio::{
     net::{TcpListener, TcpStream},
     signal::unix::{SignalKind, signal},
 };
+use tracing_subscriber::prelude::*;
 
 #[global_allocator]
 static MEMORIA: mimalloc::MiMalloc = mimalloc::MiMalloc;
@@ -40,11 +42,12 @@ fn le<T: FromStr>(nome: &str, padrao: T) -> Result<T, String> {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
-    tracing_subscriber::fmt()
-        .json()
-        .with_env_filter(
+    tracing_subscriber::registry()
+        .with(
             tracing_subscriber::EnvFilter::try_from_env("SILVEA_REGISTRO").unwrap_or_else(|_| "info".into()),
         )
+        .with(tracing_subscriber::fmt::layer().json())
+        .with(ouvido::Ouvido)
         .init();
     if env::args().nth(1).as_deref() == Some("pronto") {
         return pergunta_pronto().await;
@@ -141,7 +144,7 @@ async fn cria_da_plataforma(dono: &str) -> Result<(), Box<dyn Error>> {
     sqlx::query(
         "with u as (insert into plataforma_usuarios (id, nome, email, senha_hash) values ($1, $2, $3, $4) \
                     on conflict (email) do update set nome = excluded.nome, senha_hash = excluded.senha_hash, \
-                      ativo = true returning id), \
+                      ativo = true, papel = 'dono' returning id), \
               f as (delete from plataforma_fatores where usuario_id in (select id from u)) \
          delete from plataforma_sessoes where usuario_id in (select id from u)",
     )

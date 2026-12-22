@@ -2,7 +2,7 @@ import { reais } from '../nucleo/dinheiro';
 import { plural } from '../nucleo/texto';
 import type { Centavos, Dia, Id, Instante } from '../nucleo/tipos';
 
-export interface Alerta { nivel: 'mal' | 'olhar'; titulo: string; texto: string; recurso: string | null }
+export interface Alerta { nivel: 'mal' | 'olhar'; titulo: string; texto: string; recurso: string | null; regra: string; chave: string; erro_id: Id | null; incidente: Id | null }
 export interface Servidor { servidor: string; versao: string; calado_min: number; pedidos: number; falhas: number; recusas: number; p95_ms: number; banco_ms: number; telas: number; vagas_livres: number; conexoes: number; conexoes_livres: number; memoria_mb: number | null }
 /** Cinco minutos de todos os servidores somados. `i` vai de 1, há 24 horas, a 288, agora. */
 export interface Trecho { i: number; pedidos: number; falhas: number; recusas: number; p95_ms: number; telas: number }
@@ -21,15 +21,15 @@ export interface Sistema {
 }
 export type Medida = 'pedidos' | 'falhas' | 'p95_ms' | 'telas';
 export const PEDACOS = 288;
-/** Os 288 pedaços do dia, com zero onde ninguém contou. */
-export function inteira(linha: Trecho[]): Trecho[] {
+/** Todos os pedaços do período, com zero onde ninguém contou. */
+export function inteira(linha: Trecho[], pedacos = PEDACOS): Trecho[] {
   const m = new Map(linha.map((t) => [t.i, t]));
-  return Array.from({ length: PEDACOS }, (_, k) => m.get(k + 1) ?? { i: k + 1, pedidos: 0, falhas: 0, recusas: 0, p95_ms: 0, telas: 0 });
+  return Array.from({ length: pedacos }, (_, k) => m.get(k + 1) ?? { i: k + 1, pedidos: 0, falhas: 0, recusas: 0, p95_ms: 0, telas: 0 });
 }
-/** Em que pedaço do dia caiu um fato. Fora das 24 horas é nulo. */
-export function pedacoDe(quando: Instante, agora: Instante): number | null {
-  const i = PEDACOS - Math.round((Date.parse(agora) - Date.parse(quando)) / 300_000);
-  return i >= 1 && i <= PEDACOS ? i : null;
+/** Em que pedaço caiu um fato. Fora do período é nulo. */
+export function pedacoDe(quando: Instante, agora: Instante, pedacos = PEDACOS, passo = 300_000): number | null {
+  const i = pedacos - Math.round((Date.parse(agora) - Date.parse(quando)) / passo);
+  return i >= 1 && i <= pedacos ? i : null;
 }
 /** Uma linha que diz como está. Sem alerta, conta o que está acontecendo; com alerta, ele fala primeiro. */
 export function resume(s: Sistema): string {
@@ -39,6 +39,17 @@ export function resume(s: Sistema): string {
   return [vivos.length ? plural(vivos.length, 'servidor no ar', 'servidores no ar') : 'Nenhum servidor deu notícia', plural(telas, 'tela aberta', 'telas abertas'), ...(tempo ? [`a maioria das respostas em até ${tempoDe(tempo)}`] : [])].join(', ');
 }
 export const tempoDe = (ms: number): string => (ms >= 1000 ? `${(ms / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} s` : `${ms} ms`);
+/** Bytes contados pelo banco, da menor tabela à maior. */
+export const peso = (b: number): string => (b >= 1 << 20 ? tamanho(Math.round(b / (1 << 20))) : `${Math.ceil(b / 1024)} KB`);
+export interface SaudeInteira {
+  dias: { dia: Dia; bom: number; perdidos: number; pedidos: number; falhas: number; recusas: number; p95_ms: number | null; banco_mb: number | null; fora: number }[];
+  meta: { alvo: number; bom: number; gasto_min: number; cabe_min: number };
+  versoes: { versao: string; desde: Instante; ate: Instante; pedidos: number; falhas: number; p95_ms: number | null; erros_novos: number }[];
+  tarefas: { nome: string; servidor: string; ultima: Instante; certo: boolean; ms: number; cada_s: number; falhas: number; parada: boolean }[];
+  tabelas: { nome: string; bytes: number; indices: number; linhas: number; mortas: number; limpa_em: Instante | null }[];
+  banco: { acertos: number | null; travas: number; desfeitas: number; desde: Instante | null; esperando: number; mais_longa_s: number };
+  consultas: { texto: string; vezes: number; media_ms: number; total_ms: number; linhas: number }[] | null;
+}
 export const tamanho = (mb: number): string => (mb >= 1024 ? `${(mb / 1024).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} GB` : `${mb} MB`);
 
 export type SituacaoFatura = 'aberta' | 'paga' | 'perdoada';

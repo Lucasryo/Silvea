@@ -1,25 +1,36 @@
 //! O lado do Silvea: quem cria e cuida das clínicas. Vive só em `painel.<base>`, com outra sessão e outro papel no
 //! banco, que não enxerga paciente, prontuário nem agenda.
 
+mod alertas;
+mod auditoria;
+mod canais;
+mod chaves;
 mod clinicas;
 mod cobranca;
 mod entrar;
+mod erros;
 mod fator;
 mod gente;
+mod medidas;
 mod quem;
 mod recursos;
+mod registros;
+mod seguranca;
 mod sistema;
+mod situacao;
+mod tropecos;
+mod uso;
 
-pub use sistema::{bate_ja, bate_sempre};
+pub use sistema::{bate_ja, bate_sempre, confere_ja};
 
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 use axum::{
     Router,
     extract::{FromRef, Request, State},
     middleware::Next,
     response::{IntoResponse, Response},
-    routing::{get, patch, post, put},
+    routing::{delete, get, patch, post, put},
 };
 use nucleo::{App, Erro, Resposta, banco::Tx};
 use sqlx::{PgPool, postgres::PgPoolOptions};
@@ -90,8 +101,48 @@ pub fn rotas(app: &App) -> Router<App> {
         .route("/plataforma/comunicados", get(gente::recados).post(gente::avisa))
         .route("/plataforma/comunicados/{id}/recolher", post(gente::recolhe))
         .route("/plataforma/sistema", get(sistema::sistema))
-        .route("/plataforma/historico", get(clinicas::historico))
+        .route("/plataforma/resumo", get(medidas::resumo))
+        .route("/plataforma/medidas", get(medidas::linha))
+        .route("/plataforma/rotas", get(medidas::rotas))
+        .route("/plataforma/rotas/uma", get(medidas::rota))
+        .route("/plataforma/saude", get(medidas::saude))
+        .route("/plataforma/uso", get(uso::uso))
+        .route("/plataforma/erros", get(erros::lista))
+        .route("/plataforma/erros/{id}", get(erros::um).patch(erros::muda))
+        .route("/plataforma/registros", get(registros::lista))
+        .route("/plataforma/incidentes", get(alertas::incidentes).post(alertas::abre))
+        .route("/plataforma/incidentes/{id}", patch(alertas::muda))
+        .route("/plataforma/incidentes/{id}/notas", post(alertas::anota))
+        .route("/plataforma/regras/{id}", patch(alertas::muda_regra))
+        .route("/plataforma/canais", get(canais::lista).post(canais::cria))
+        .route("/plataforma/canais/{id}", patch(canais::muda).delete(canais::tira))
+        .route("/plataforma/canais/{id}/provar", post(canais::prova))
+        .route("/plataforma/historico", get(auditoria::lista))
+        .route("/plataforma/historico/conferir", get(auditoria::confere))
+        .route("/plataforma/exportar", post(auditoria::exporta))
+        .route("/plataforma/seguranca", get(seguranca::seguranca))
+        .route("/plataforma/sessoes/outras", delete(seguranca::encerra_outras))
+        .route("/plataforma/sessoes/{id}", delete(seguranca::encerra))
+        .route("/plataforma/chaves", get(chaves::lista).post(chaves::cria))
+        .route("/plataforma/chaves/{id}", delete(chaves::corta))
+        .route("/plataforma/leitura", get(chaves::eu))
+        .route("/plataforma/leitura/metricas", get(chaves::metricas))
+        .route("/plataforma/leitura/auditoria", get(chaves::auditoria))
+        .route("/plataforma/leitura/erros", get(chaves::erros))
+        .route("/plataforma/leitura/clinicas", get(chaves::clinicas))
+        .route("/plataforma/tropeco", post(tropecos::do_painel))
         .with_state(Casa { app: app.clone(), banco: banco(app) })
+}
+
+/// Fica no endereço da clínica: a tela dela conta que quebrou.
+pub fn rota_do_tropeco() -> Router<App> {
+    Router::new().route("/tropeco", post(tropecos::da_clinica))
+}
+
+/// Fora da API e sem sessão: a página que diz se está tudo bem.
+pub fn rota_publica(app: &App) -> Router<App> {
+    let p = situacao::Pagina { casa: Casa { app: app.clone(), banco: banco(app) }, pronta: Arc::default() };
+    Router::new().route("/situacao", get(situacao::pagina)).with_state(p)
 }
 
 /// Vai em volta de toda a API. No endereço `painel` só existe a plataforma; nos outros, ela não existe.

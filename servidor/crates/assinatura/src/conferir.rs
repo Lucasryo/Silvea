@@ -25,6 +25,7 @@ use nucleo::{
     App, Erro, Resposta,
     clinica::{Clinica, DoEndereco},
     erro::{Caminho, Corpo},
+    seguro,
     sessao::resume,
 };
 use serde::Deserialize;
@@ -285,22 +286,6 @@ enum Fase {
     Errou,
     Espera,
     Aberta(String),
-}
-
-/// Todo texto que alguém escreveu passa por aqui antes de entrar na página.
-fn seguro(t: &str) -> String {
-    let mut s = String::with_capacity(t.len());
-    for c in t.chars() {
-        match c {
-            '&' => s.push_str("&amp;"),
-            '<' => s.push_str("&lt;"),
-            '>' => s.push_str("&gt;"),
-            '"' => s.push_str("&quot;"),
-            '\'' => s.push_str("&#39;"),
-            c => s.push(c),
-        }
-    }
-    s
 }
 
 const NAO_ACHEI: &str = "<div class=\"selo cinza\"><b>Não achamos este papel</b>\

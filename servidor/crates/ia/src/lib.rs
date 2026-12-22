@@ -79,7 +79,10 @@ fn precos(t: &str) -> Option<(i64, i64)> {
 /// Corre enquanto o servidor viver: a conversa escrita não fica para sempre.
 pub async fn limpa_conversas(app: App) {
     loop {
-        match sqlx::query_scalar::<_, i64>("select apaga_conversas_velhas()").fetch_one(&app.banco).await {
+        let t = std::time::Instant::now();
+        let r = sqlx::query_scalar::<_, i64>("select apaga_conversas_velhas()").fetch_one(&app.banco).await;
+        nucleo::diario::rodou("Apagar conversa antiga", 3600, r.is_ok(), t.elapsed());
+        match r {
             Ok(0) => {}
             Ok(n) => tracing::info!(conversas = n, "conversas antigas apagadas"),
             Err(_) => tracing::error!("não deu para apagar as conversas antigas"),

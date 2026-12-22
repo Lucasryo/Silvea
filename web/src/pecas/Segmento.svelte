@@ -52,7 +52,7 @@
     white-space: nowrap;
     transition: background-color 180ms, color 180ms;
   }
-  @media (max-width: 360px) {
+  @media (max-width: 430px) {
     button {
       padding: 0 8px;
     }

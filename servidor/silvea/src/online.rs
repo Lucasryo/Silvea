@@ -30,6 +30,7 @@ const LONGE: Duration = Duration::days(60);
 const JUNTOS: i64 = 2;
 
 const DA_PLATAFORMA: &str = "É do painel da Silvea, fora de qualquer clínica. Fica no histórico de lá.";
+const SO_CONTA: &str = "Só conta que a tela quebrou. Não muda nada.";
 const ROTAS: &[(&str, &str, Rota)] = &[
     ("POST", "/p/vagas", Sem("Só mostra os horários livres.")),
     ("POST", "/p/agendar", Passo(&["compromisso.marcou_pelo_link"])),
@@ -64,6 +65,22 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("PATCH", "/plataforma/equipe/{id}", Sem(DA_PLATAFORMA)),
     ("POST", "/plataforma/comunicados", Sem(DA_PLATAFORMA)),
     ("POST", "/plataforma/comunicados/{id}/recolher", Sem(DA_PLATAFORMA)),
+    ("PATCH", "/plataforma/erros/{id}", Sem(DA_PLATAFORMA)),
+    ("PATCH", "/plataforma/regras/{id}", Sem(DA_PLATAFORMA)),
+    ("POST", "/plataforma/incidentes", Sem(DA_PLATAFORMA)),
+    ("PATCH", "/plataforma/incidentes/{id}", Sem(DA_PLATAFORMA)),
+    ("POST", "/plataforma/incidentes/{id}/notas", Sem(DA_PLATAFORMA)),
+    ("POST", "/plataforma/canais", Sem(DA_PLATAFORMA)),
+    ("PATCH", "/plataforma/canais/{id}", Sem(DA_PLATAFORMA)),
+    ("DELETE", "/plataforma/canais/{id}", Sem(DA_PLATAFORMA)),
+    ("POST", "/plataforma/canais/{id}/provar", Sem(DA_PLATAFORMA)),
+    ("POST", "/plataforma/exportar", Sem(DA_PLATAFORMA)),
+    ("DELETE", "/plataforma/sessoes/outras", Sem(DA_PLATAFORMA)),
+    ("DELETE", "/plataforma/sessoes/{id}", Sem(DA_PLATAFORMA)),
+    ("POST", "/plataforma/chaves", Sem(DA_PLATAFORMA)),
+    ("DELETE", "/plataforma/chaves/{id}", Sem(DA_PLATAFORMA)),
+    ("POST", "/plataforma/tropeco", Sem(SO_CONTA)),
+    ("POST", "/tropeco", Sem(SO_CONTA)),
 ];
 
 pub fn area() -> Area {

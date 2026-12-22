@@ -51,11 +51,15 @@ docker compose exec -T banco psql -U silvea_dono silvea < ../banco/exemplo.sql
 Abra `http://lumiar.localhost:8080`.
 
 ## Quem cuida das clínicas
-`https://painel.seudominio` é o painel da Silvea: clínicas, recursos, cobrança, saúde do sistema e equipe. Em Sistema aparecem os dois servidores, a última cópia, a última prova de que ela volta e o que a vigia achou: os roteiros daqui anotam isso no banco sozinhos. Clínica não pode ter esse endereço. A primeira pessoa nasce por aqui. A senha, de 14 letras ou mais, é digitada e não fica no histórico do terminal:
+`https://painel.seudominio` é o painel da Silvea: clínicas, recursos, cobrança, saúde do sistema, erros, registros, alertas, auditoria e equipe. Em Sistema aparecem os dois servidores, a última cópia, a última prova de que ela volta e o que a vigia achou: os roteiros daqui anotam isso no banco sozinhos. Clínica não pode ter esse endereço. A primeira pessoa nasce por aqui. A senha, de 14 letras ou mais, é digitada e não fica no histórico do terminal:
 ```
 sudo ./painel.sh voce@seudominio 'Seu Nome'
 ```
 Rodar de novo com o mesmo e-mail troca a senha, fecha as sessões dela e zera o segundo fator: é o caminho de quem perdeu o celular e os códigos de reserva. Quem entra aqui alcança todas as clínicas, menos os dados de paciente. O segundo fator é obrigatório: na primeira entrada a tela pede para ligar. Vale também liberar `painel` no nginx só para os endereços de rede da equipe.
+
+**Depois de entrar.** Em Alertas, Para onde avisa, ligue um canal do Slack ou do Discord e mande um teste: sem ele o alerta só aparece com o painel aberto. Em Equipe, ponha uma segunda pessoa como dono. Em Acessos, veja o que ainda falta fechar. `https://painel.seudominio/situacao` é pública e não pede senha: é o endereço para dar às clínicas.
+
+**Grafana ou Prometheus.** Crie uma chave em Chaves e aponte para `https://painel.seudominio/api/v1/plataforma/leitura/metricas`, com `Authorization: Bearer`. A chave só lê e tem prazo.
 
 **Cofre.** `SILVEA_COFRE` fecha os segredos do segundo fator e fica fora do banco. Gere com `openssl rand -hex 32` e guarde uma cópia longe do servidor e longe da cópia do banco. Sem ela ninguém entra na plataforma, e quem ligou o segundo fator na clínica precisa ligar de novo. Para trocar, ponha a nova na frente e a antiga depois, com vírgula: a nova fecha, e as duas abrem.
 

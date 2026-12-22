@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { posso } from './posso.svelte';
   import Grupo from '../config/Grupo.svelte';
   import type { ClinicaDaPlataforma, Plano, RegistroPlataforma, SituacaoClinica } from '../gestao/tipos';
   import { le, pede, recado } from '../nucleo/api';
@@ -115,8 +116,8 @@
         <div><dt>Endereço</dt><dd><span class="corta">{c.endereco}</span><button class="bt solto so" aria-label="Copiar o endereço" title="Copiar o endereço" onclick={copia}><Icone nome="copia" /></button></dd></div>
         <div><dt>Último uso</dt><dd>{usou(c, agora)}</dd></div>
         <div><dt>Pessoas</dt><dd>{plural(c.usuarios, 'pessoa usa', 'pessoas usam')}</dd></div>
-                <div><dt>Quem responde</dt><dd>{c.responsavel}{#if !edita}<button class="bt solto so" aria-label="Mudar o cadastro" title="Mudar o cadastro" onclick={() => (edita = true)}><Icone nome="lapis" /></button>{/if}</dd></div>
-        <div><dt>Telefone</dt><dd>{#if c.telefone}<a href={conversa(c.telefone, '')} target="_blank" rel="noreferrer">{c.telefone}</a>{:else}<button class="bt link" onclick={() => (edita = true)}>Pôr o telefone</button>{/if}</dd></div>
+                <div><dt>Quem responde</dt><dd>{c.responsavel}{#if !edita && posso('clientes')}<button class="bt solto so" aria-label="Mudar o cadastro" title="Mudar o cadastro" onclick={() => (edita = true)}><Icone nome="lapis" /></button>{/if}</dd></div>
+        <div><dt>Telefone</dt><dd>{#if c.telefone}<a href={conversa(c.telefone, '')} target="_blank" rel="noreferrer">{c.telefone}</a>{:else if posso('clientes')}<button class="bt link" onclick={() => (edita = true)}>Pôr o telefone</button>{:else}Sem telefone{/if}</dd></div>
         {#if c.email}<div><dt>E-mail</dt><dd><span class="corta">{c.email}</span></dd></div>{/if}
       </dl>
       {#if edita}<form class="pilha caixa surge" onsubmit={(e) => { e.preventDefault(); void vai(cadastro(resp, area, tel, mail), 'Cadastro mudado.', cadastro(c.responsavel, c.area, c.telefone, c.email)); }}><label class="campo"><span>Quem responde</span><input class="entrada" required minlength="2" maxlength="120" data-foco bind:value={resp} /></label><label class="campo"><span>O que a clínica atende</span><input class="entrada" maxlength="80" bind:value={area} /></label><label class="campo"><span>Telefone com DDD</span><input class="entrada" type="tel" maxlength="20" bind:value={tel} /></label><label class="campo"><span>E-mail</span><input class="entrada" type="email" maxlength="200" bind:value={mail} /></label><div class="linha"><button class="bt tinta" disabled={indo}>Guardar</button><button type="button" class="bt solto" onclick={() => (edita = false)}>Desistir</button></div></form>{/if}
@@ -127,22 +128,22 @@
       {:else if !c.usada_em && !parada}
         <Grupo titulo="Convite"><div class="dentro pilha">
           {#if chama}<form class="pilha surge" onsubmit={convida}><label class="campo"><span>E-mail de {c.responsavel}, o mesmo do primeiro convite</span><input class="entrada" type="email" required maxlength="200" autocomplete="off" data-foco bind:value={email} /></label>{#if erro}<p class="erro" role="alert">{erro}</p>{/if}<div class="linha"><button class="bt" disabled={indo}>Sortear senha e refazer</button><button type="button" class="bt solto" onclick={() => (chama = '')}>Desistir</button></div></form>
-          {:else}<div class="linha larga quebra"><span class="cresce">Ninguém entrou com a senha do convite ainda.</span><button class="bt" onclick={() => (chama = 'pede')}>Refazer o convite</button></div>{/if}
+          {:else}<div class="linha larga quebra"><span class="cresce">Ninguém entrou com a senha do convite ainda.</span>{#if posso('clientes')}<button class="bt" onclick={() => (chama = 'pede')}>Refazer o convite</button>{/if}</div>{/if}
         </div></Grupo>
       {/if}
 
       {#if c.situacao === 'implantacao'}
-        <Grupo titulo="A chegada"><ol>{#each PASSOS as p, i (p)}{const n = $derived(i + 1)}<li class={{ feito: n < c.passo, vez: n === c.passo }}><i>{#if n < c.passo}<Icone nome="certo" />{:else}{n}{/if}</i><span class="cresce">{p}</span>{#if n === c.passo}<button class="bt tinta" disabled={indo} onclick={async () => { indo = true; await passo(c); indo = false; }}>{n < 5 ? 'Pronto' : 'Pôr no ar'}</button>{:else if n === c.passo - 1}<button class="bt solto" disabled={indo} onclick={() => vai({ passo: n }, `Voltou para ${p.toLowerCase()}.`, { passo: c.passo })}>Voltar aqui</button>{/if}</li>{/each}</ol></Grupo>
+        <Grupo titulo="A chegada"><ol>{#each PASSOS as p, i (p)}{const n = $derived(i + 1)}<li class={{ feito: n < c.passo, vez: n === c.passo }}><i>{#if n < c.passo}<Icone nome="certo" />{:else}{n}{/if}</i><span class="cresce">{p}</span>{#if !posso('clientes')}{:else if n === c.passo}<button class="bt tinta" disabled={indo} onclick={async () => { indo = true; await passo(c); indo = false; }}>{n < 5 ? 'Pronto' : 'Pôr no ar'}</button>{:else if n === c.passo - 1}<button class="bt solto" disabled={indo} onclick={() => vai({ passo: n }, `Voltou para ${p.toLowerCase()}.`, { passo: c.passo })}>Voltar aqui</button>{/if}</li>{/each}</ol></Grupo>
       {/if}
 
-      <section><h2>Plano</h2><EscolhePlano {planos} valor={c.plano.id} usuarios={c.usuarios} parado={indo} onmuda={(p) => vai({ plano: p }, `${c.nome} agora está no plano ${planos.find((x) => x.id === p)?.nome}.`, { plano: c.plano.id })} />
-        {#if preco === null}<div class="linha larga quebra paga"><span class="cresce">Paga {reais(c.valor ?? doPlano)} por mês{c.valor === null ? ', o preço do plano' : ', valor combinado'}, no dia {c.dia_vence}.</span><button class="bt" onclick={() => { preco = noCampo(c.valor ?? doPlano); dia = c.dia_vence; }}>Combinar outro</button></div>
+      <section><h2>Plano</h2><EscolhePlano {planos} valor={c.plano.id} usuarios={c.usuarios} parado={indo || !posso('cobranca')} onmuda={(p) => vai({ plano: p }, `${c.nome} agora está no plano ${planos.find((x) => x.id === p)?.nome}.`, { plano: c.plano.id })} />
+        {#if preco === null}<div class="linha larga quebra paga"><span class="cresce">Paga {reais(c.valor ?? doPlano)} por mês{c.valor === null ? ', o preço do plano' : ', valor combinado'}, no dia {c.dia_vence}.</span>{#if posso('cobranca')}<button class="bt" onclick={() => { preco = noCampo(c.valor ?? doPlano); dia = c.dia_vence; }}>Combinar outro</button>{/if}</div>
         {:else}<form class="pilha caixa surge" onsubmit={(e) => { e.preventDefault(); void combina(); }}><div class="par"><label class="campo"><span>Por mês</span><input class="entrada" inputmode="decimal" data-foco bind:value={preco} /></label><label class="campo"><span>Vence no dia</span><input class="entrada" type="number" min="1" max="28" required bind:value={dia} /></label></div><div class="linha"><button class="bt tinta" disabled={indo}>Guardar</button>{#if c.valor !== null}<button type="button" class="bt" onclick={() => { preco = noCampo(doPlano); }}>Preço do plano</button>{/if}<button type="button" class="bt solto" onclick={() => (preco = null)}>Desistir</button></div></form>{/if}
       </section>
 
       {#if c.situacao !== 'encerrada'}<DaClinica {c} onmudou={() => { onmexeu(); void historia(); }} />{/if}
 
-      <section><h2>Situação</h2>
+      {#if posso('clientes', 'cobranca')}<section><h2>Situação</h2>
         {#if parar}
           {const q = $derived(parar)}
           <form class="pilha surge" onsubmit={(e) => { e.preventDefault(); void situa(q, `${c.nome}: ${SITUACAO[q].t.toLowerCase()}.`); }}>
@@ -157,10 +158,10 @@
             {#if !parada}<button class="bt critico" onclick={() => { aviso = ''; parar = 'suspensa'; }}>Suspender</button>{/if}
             {#if c.situacao !== 'encerrada'}<button class="bt solto" onclick={() => { aviso = ''; parar = 'encerrada'; }}>Encerrar o contrato</button>{/if}
           </div>
-        {/if}</section>
+        {/if}</section>{/if}
 
       <section><h2>Anotações e o que a Silvea fez</h2>
-        <form class="linha nota" onsubmit={(e) => { e.preventDefault(); void anota(); }}><input class="entrada cresce" aria-label="Anotar" placeholder="O que ficou combinado" maxlength="600" bind:value={nota} /><button class="bt" disabled={indo || nota.trim().length < 3}>Anotar</button></form>
+        {#if posso('clientes', 'cobranca')}<form class="linha nota" onsubmit={(e) => { e.preventDefault(); void anota(); }}><input class="entrada cresce" aria-label="Anotar" placeholder="O que ficou combinado" maxlength="600" bind:value={nota} /><button class="bt" disabled={indo || nota.trim().length < 3}>Anotar</button></form>{/if}
         {#if passou?.length}<ul class="passou">{#each passou as r (r.id)}<li><time>{alta(diaFalado(partes(r.quando, FUSO).dia, partes(agora, FUSO).dia))}, {horaDe(r.quando, FUSO)}</time><span>{r.quem ?? 'O servidor'} {conta(r, planos)}</span></li>{/each}</ul>{/if}</section>
     </div>
   {/snippet}

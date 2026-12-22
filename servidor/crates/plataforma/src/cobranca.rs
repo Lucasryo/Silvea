@@ -17,7 +17,7 @@ use uuid::Uuid;
 use crate::{
     Casa,
     clinicas::{historia, medido},
-    quem::Quem,
+    quem::{Cobra, Quem},
     recursos::{dia, hoje},
 };
 
@@ -56,7 +56,7 @@ pub struct MudaPlano {
 /// Cria ou muda um plano. O que sai do plano sai na hora de quem está nele, menos de quem ganhou à parte.
 pub async fn muda_plano(
     State(casa): State<Casa>,
-    q: Quem,
+    Cobra(q): Cobra,
     Caminho(id): Caminho<String>,
     Corpo(p): Corpo<MudaPlano>,
 ) -> Resposta<Json<Value>> {
@@ -174,7 +174,7 @@ pub struct MudaFatura {
 
 pub async fn marca(
     State(casa): State<Casa>,
-    q: Quem,
+    Cobra(q): Cobra,
     Caminho((clinica, mes)): Caminho<(Uuid, String)>,
     Corpo(m): Corpo<MudaFatura>,
 ) -> Resposta<Json<Value>> {

@@ -337,7 +337,10 @@ pub async fn fecha_ontem(app: &App, feitas: &mut HashMap<Uuid, Date>) -> Respost
 pub async fn fecha_os_dias(app: App) {
     let mut feitas = HashMap::new();
     loop {
-        match fecha_ontem(&app, &mut feitas).await {
+        let t = std::time::Instant::now();
+        let r = fecha_ontem(&app, &mut feitas).await;
+        nucleo::diario::rodou("Fechar o dia das clínicas", 300, r.is_ok(), t.elapsed());
+        match r {
             Ok(0) => {}
             Ok(n) => tracing::info!(clinicas = n, "dia fechado"),
             Err(e) => tracing::error!(erro = %e, "não deu para fechar o dia"),

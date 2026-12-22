@@ -16,6 +16,7 @@ use uuid::Uuid;
 
 use crate::{
     Casa,
+    clinicas::historia,
     quem::{COOKIE, Quem, no_painel},
 };
 
@@ -120,13 +121,16 @@ pub fn cookie(casa: &Casa, valor: &str, segundos: i64) -> Resposta<HeaderValue> 
 }
 
 pub async fn sair(State(casa): State<Casa>, q: Quem) -> Resposta<impl IntoResponse> {
+    let mut tx = casa.tx().await?;
     sqlx::query("delete from plataforma_sessoes where token_hash = $1")
         .bind(q.resumo.as_slice())
-        .execute(&casa.banco)
+        .execute(&mut *tx)
         .await?;
+    historia(&mut tx, &q, "saiu", None, json!({})).await?;
+    tx.commit().await?;
     Ok((StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie(&casa, "", 0)?)]))
 }
 
 pub async fn eu(q: Quem) -> Json<Value> {
-    Json(json!({ "id": q.id, "nome": q.nome, "email": q.email }))
+    Json(json!({ "id": q.id, "nome": q.nome, "email": q.email, "papel": q.papel.nome() }))
 }

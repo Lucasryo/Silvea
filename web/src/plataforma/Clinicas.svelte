@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { posso } from './posso.svelte';
   import type { ClinicaDaPlataforma, Plano } from '../gestao/tipos';
   import { recado } from '../nucleo/api';
   import { avisos, festa } from '../nucleo/avisos.svelte';
@@ -55,8 +56,8 @@
   <Abas nome="Quais clínicas" opcoes={[{ v: 'todas', t: 'Todas', n: casas.length }, { v: 'pedem', t: 'Precisam de você', n: quantas('pedem') }, { v: 'chegando', t: 'Chegando', n: quantas('chegando') }, { v: 'fora', t: 'Paradas', n: quantas('fora') }]} valor={aba} onmuda={(x) => (aba = x)} naFaixa />
   <span class="cresce"></span>
   <Acha bind:valor={busca} nome="Achar clínica ou pessoa" dica="Achar clínica" />
-  <button class="bt" onclick={(e) => (pop = { q: 'avisa', de: origemDe(e) })}>Avisar clínicas</button>
-  <button class="bt tinta" onclick={(e) => (pop = { q: 'nova', de: origemDe(e) })}>Criar clínica</button>
+  {#if posso('clientes')}<button class="bt" onclick={(e) => (pop = { q: 'avisa', de: origemDe(e) })}>Avisar clínicas</button>
+  <button class="bt tinta" onclick={(e) => (pop = { q: 'nova', de: origemDe(e) })}>Criar clínica</button>{/if}
 </Faixa>
 <div class="pagina-p">
   {#if vistas.length}
@@ -71,13 +72,13 @@
             <td class="dois">{#if p?.usuarios_ate}<span class="cabe">{c.usuarios} de {p.usuarios_ate}<i style:--p={Math.min(1, c.usuarios / p.usuarios_ate)} class={{ cheio: c.usuarios >= p.usuarios_ate }}></i></span>{:else}{c.usuarios}{/if}</td>
             <td class="larga">{c.plano.nome}<small>{reais(precoReal(c, planos))} por mês{c.valor === null ? '' : ', combinado'}</small></td>
             <td class="quatro apagado">{usou(c, agora)}</td>
-            <td class="acao">{#if c.situacao === 'implantacao'}<button class="bt" onclick={() => passo(c)}>{c.passo < 5 ? 'Passo pronto' : 'Pôr no ar'}</button>{/if}</td>
+            <td class="acao">{#if c.situacao === 'implantacao' && posso('clientes')}<button class="bt" onclick={() => passo(c)}>{c.passo < 5 ? 'Passo pronto' : 'Pôr no ar'}</button>{/if}</td>
           </tr>
         {/each}
       {/snippet}
     </Tabela>
     <p class="miudo">{plural(pagam.length, 'clínica paga', 'clínicas pagam')} {reais(pagam.reduce((t, l) => t + precoReal(l.c, planos), 0))} por mês. {plural(casas.reduce((t, c) => t + c.usuarios, 0), 'pessoa usa', 'pessoas usam')} a Silvea.</p>
-  {:else if !casas.length}<Vazio titulo="Nenhuma clínica ainda" texto="Nome, endereço e quem responde por ela. A agenda, o horário e a primeira pessoa já nascem prontos."><button class="bt tinta" onclick={(e) => (pop = { q: 'nova', de: origemDe(e) })}>Criar a primeira</button></Vazio>
+  {:else if !casas.length}<Vazio titulo="Nenhuma clínica ainda" texto="Nome, endereço e quem responde por ela. A agenda, o horário e a primeira pessoa já nascem prontos.">{#if posso('clientes')}<button class="bt tinta" onclick={(e) => (pop = { q: 'nova', de: origemDe(e) })}>Criar a primeira</button>{/if}</Vazio>
   {:else if busca.trim()}<Vazio titulo={`Nenhuma clínica com "${busca.trim()}"`} texto="Procure pelo nome, pelo endereço ou por quem responde."><button class="bt" onclick={() => { busca = ''; aba = 'todas'; }}>Ver todas</button></Vazio>
   {:else}<Vazio titulo={aba === 'pedem' ? 'Ninguém precisa de você agora' : aba === 'chegando' ? 'Nenhuma clínica chegando' : 'Nenhuma clínica parada'} texto={aba === 'pedem' ? 'Aparece aqui quem parou de entrar, quem encheu o plano e quem você marcou para acompanhar.' : ''} />{/if}
 </div>

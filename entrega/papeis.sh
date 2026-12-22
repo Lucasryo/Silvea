@@ -8,4 +8,6 @@ create role silvea_plataforma nologin nobypassrls;
 create role silvea_servidor login noinherit nobypassrls password :'senha' in role silvea_app, silvea_plataforma;
 revoke temporary on database silvea from public;
 create extension pg_stat_statements;
+-- O painel da Silvea mostra as consultas que mais pesam, sem os valores delas.
+grant pg_read_all_stats to silvea_plataforma;
 SQL

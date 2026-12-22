@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { posso } from './posso.svelte';
   import { onMount } from 'svelte';
   import Grupo from '../config/Grupo.svelte';
   import { ehErro, le, pede, recado } from '../nucleo/api';
@@ -100,8 +101,9 @@
       <div class="tudo">
         <section>
           <h2>Até onde vai</h2>
-          <Segmento nome="Até onde vai" opcoes={[{ v: 'todas', t: 'Em todas' }, { v: 'parte', t: 'Aos poucos' }, { v: 'nenhuma', t: 'Parar' }]} valor={quer} onmuda={(x) => (quer = x)} cheio />
-          {#if quer === 'parte'}
+          {#if posso('operacao')}<Segmento nome="Até onde vai" opcoes={[{ v: 'todas', t: 'Em todas' }, { v: 'parte', t: 'Aos poucos' }, { v: 'nenhuma', t: 'Parar' }]} valor={quer} onmuda={(x) => (quer = x)} cheio />
+          {:else}<p>{r.alcance === 'todas' ? 'Em todas as clínicas.' : r.alcance === 'nenhuma' ? 'Parado em todas.' : `Em ${r.porcentagem}% das clínicas.`}</p>{/if}
+          {#if quer === 'parte' && posso('operacao')}
             <label class="corre surge"><span><b>{por}%</b> das clínicas</span><input type="range" min="1" max="99" bind:value={por} style:--v="{por}%" aria-label="Porcentagem das clínicas" /></label>
           {/if}
           <div class="quem"><Fileira {mapa} nomes={fila.map((c) => c.nome)} grande /></div>
@@ -113,7 +115,7 @@
             <p class="muda surge" aria-live="polite">{#if ganham.length}<span><b>Passam a ter:</b> {diz(ganham)}.</span>{/if}{#if perdem.length}<span class="perde"><b>Perdem agora:</b> {diz(perdem)}. O que já fizeram continua guardado.</span>{/if}{#if !ganham.length && !perdem.length}<span>Com as clínicas de hoje, nada muda.</span>{/if}</p>
             <div class="linha"><button class="bt" onclick={() => recebe(r!)}>Desistir</button><button class={['bt cresce', quer === 'nenhuma' ? 'critico' : 'tinta']} disabled={indo || (quer === 'nenhuma' && motivo.trim().length < 3)} onclick={confirma}>{quer === 'nenhuma' ? 'Parar em todas agora' : quer === 'todas' ? 'Liberar em todas' : `Liberar para ${plural(depois.filter((x) => x.tem).length, 'clínica', 'clínicas')}`}</button></div>
           {:else if r.alcance === 'nenhuma'}<p class="apoio">As clínicas leem: {r.motivo}</p>
-          {:else}<p class="apoio">{quer === 'parte' ? 'Subir a porcentagem nunca tira de quem já tem.' : 'Cada clínica recebe conforme o plano dela, e a gerência liga e desliga.'}</p>{/if}
+          {:else if posso('operacao')}<p class="apoio">{quer === 'parte' ? 'Subir a porcentagem nunca tira de quem já tem.' : 'Cada clínica recebe conforme o plano dela, e a gerência liga e desliga.'}</p>{/if}
         </section>
         {#if r.saude && desde !== null}
           <p class={['saude', { mal: piorou }]}><b>{piorou ? 'Piorou desde a última mudança.' : 'Sem piora desde a última mudança.'}</b> {alta(mil(desde))} em cada mil pedidos de quem usa, desde {diaFalado(partes(r.saude.desde, FUSO).dia, partes(Date.now(), FUSO).dia)} às {horaDe(r.saude.desde, FUSO)}{antes === null ? '.' : `. No dia antes, ${mil(antes)}.`}</p>

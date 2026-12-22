@@ -1,37 +1,35 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
   import type { Plano } from '../gestao/tipos';
   import { le, recado } from '../nucleo/api';
   import { alta, diaFalado, horaDe, partes } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
+  import Abas from '../pecas/novas/Abas.svelte';
+  import Faixa from '../pecas/novas/Faixa.svelte';
   import Osso from '../pecas/novas/Osso.svelte';
   import Tabela from '../pecas/novas/Tabela.svelte';
+  import { deTempos } from '../pecas/novas/tempos.svelte';
+  import { lugar } from './console';
   import { FUSO } from './dados';
   import Dia24 from './Dia24.svelte';
-  import { resume, tamanho, tempoDe, type Marca, type Sistema } from './sistema';
+  import { resume, tamanho, tempoDe, type Marca, type SaudeInteira, type Sistema } from './sistema';
 
   /** Como está agora, o que aconteceu nas últimas 24 horas e o que segura o sistema de pé. Olha de novo a cada meio minuto. */
-  const { planos, onrecurso, onclinica }: { planos: Plano[]; onrecurso: (id: string) => void; onclinica: (id: string) => void } = $props();
+  type Aba = 'agora' | 'rotas' | 'disponibilidade' | 'maquina';
+  const { aba, planos, onclinica }: { aba: Aba; planos: Plano[]; onclinica: (id: string) => void } = $props();
   let s = $state.raw<Sistema | null>(null);
+  let sa = $state.raw<SaudeInteira | null>(null);
   let erro = $state('');
   async function olha(): Promise<void> {
+    if (aba === 'rotas') return;
     try {
-      s = await le<Sistema>('/plataforma/sistema');
+      if (aba === 'agora') s = await le<Sistema>('/plataforma/sistema');
+      else sa = await le<SaudeInteira>('/plataforma/saude');
       erro = '';
     } catch (e) {
       erro = recado(e);
     }
   }
-  onMount(() => {
-    void olha();
-    const t = setInterval(() => void (document.hidden || olha()), 30_000);
-    const volta = (): void => void (document.hidden || olha());
-    document.addEventListener('visibilitychange', volta);
-    return () => {
-      clearInterval(t);
-      document.removeEventListener('visibilitychange', volta);
-    };
-  });
+  deTempos(olha, 30_000);
   const quando = (t: string): string => `${alta(diaFalado(partes(t, FUSO).dia, partes(s!.agora, FUSO).dia))}, ${horaDe(t, FUSO)}`;
   const mal = $derived(s?.alertas.some((a) => a.nivel === 'mal'));
   const MARCAS: { v: keyof Sistema['marcas']; t: string; bem: (m: Marca) => string; falta: string }[] = [
@@ -42,7 +40,10 @@
   ];
 </script>
 
-<div class="pagina-p tudo">
+<Faixa><Abas nome="Sistema" opcoes={[{ v: 'agora', t: 'Agora' }, { v: 'rotas', t: 'Caminhos' }, { v: 'disponibilidade', t: 'Disponibilidade' }, { v: 'maquina', t: 'Banco e tarefas' }]} valor={aba} onmuda={(x) => (location.hash = x === 'agora' ? 'sistema' : `sistema/${x}`)} naFaixa /></Faixa>
+{#if aba === 'rotas'}<div class="pagina-p">{#await import('./Rotas.svelte') then { default: Rotas }}<Rotas />{/await}</div>
+{:else if aba !== 'agora'}<div class="pagina-p">{#if sa}{#if aba === 'maquina'}{#await import('./Maquina.svelte') then { default: Maquina }}<Maquina s={sa} />{/await}{:else}{#await import('./Disponibilidade.svelte') then { default: Disponibilidade }}<Disponibilidade s={sa} />{/await}{/if}{:else if erro}<p class="erro" role="alert">{erro} <button class="bt link" onclick={olha}>Tentar de novo</button></p>{:else}<Osso n={8} />{/if}</div>
+{:else}<div class="pagina-p tudo">
   {#if erro && !s}<p class="erro" role="alert">{erro} <button class="bt link" onclick={olha}>Tentar de novo</button></p>
   {:else if !s}<Osso n={8} />
   {:else}
@@ -50,9 +51,9 @@
       <h2 class={{ mal }}>{mal ? 'Precisa de alguém agora' : s.alertas.length ? 'No ar, com algo para olhar' : 'Tudo no ar'}</h2>
       <p class="apoio">{resume(s)}.{#if erro} <span class="erro">Sem notícia nova: {erro}</span>{/if}</p>
     </header>
-    {#if s.alertas.length}<ul class="alertas" aria-live="polite">{#each s.alertas as a (a.titulo)}<li class={['sobe', a.nivel]}><span class="cresce"><b>{a.titulo}</b>{a.texto}</span>{#if a.recurso}<button class="bt" onclick={() => onrecurso(a.recurso!)}>Ver o recurso</button>{/if}</li>{/each}</ul>{/if}
+    {#if s.alertas.length}<ul class="alertas" aria-live="polite">{#each s.alertas as a (a.regra + a.chave)}<li class={['sobe', a.nivel]}><span class="cresce"><b>{a.titulo}</b>{a.texto}</span>{#if a.incidente}<a class="bt" href="#alertas/{a.incidente}">Abrir</a>{:else if a.recurso}<a class="bt" href="#recursos/{a.recurso}">Ver o recurso</a>{/if}</li>{/each}</ul>{/if}
 
-    <Dia24 {s} {planos} />
+    <Dia24 {planos} />
 
     <section><h3>Servidores</h3>
       {#if s.servidores.length}<Tabela nome="Servidores">
@@ -67,7 +68,7 @@
         {#each MARCAS as m (m.v)}{const x = $derived(s!.marcas[m.v])}<div><dt>{m.t}</dt><dd class={{ ruim: x && !x.certo }}>{x ? (x.certo ? m.bem(x) : (x.detalhe ?? 'Falhou')) : m.falta}{#if x}<small>{quando(x.quando)}</small>{/if}</dd></div>{/each}
       </dl></div></section>
       <section class="bandeja"><header><h3>Onde falhou nas últimas 24 horas</h3></header><div class="miolo">
-        {#if s.falhas.length}<ul class="falhas">{#each s.falhas as f (f.rota)}<li><code class="corta" title={f.rota}>{f.rota}</code><span>{plural(f.quantas, 'vez', 'vezes')}</span><small>{horaDe(f.ultima, FUSO)}</small></li>{/each}</ul>
+        {#if s.falhas.length}<ul class="falhas">{#each s.falhas as f (f.rota)}<li><a class="corta" href={lugar('registros', { rota: f.rota, nivel: 'erro' })}>{f.rota}</a><span>{plural(f.quantas, 'vez', 'vezes')}</span><small>{horaDe(f.ultima, FUSO)}</small></li>{/each}</ul>
         {:else}<p class="vazia">Nenhum pedido falhou. Quando falhar, aparece aqui o caminho, sem dado de paciente.</p>{/if}
       </div></section>
     </div>
@@ -78,7 +79,7 @@
         {#snippet linhas()}{#each s!.movimento as m (m.id)}<tr><td class="um"><button class="trecho" onclick={() => onclinica(m.id)}>{m.nome}</button></td><td class="dois">{m.agora ? 'Em uso' : ''}</td><td class="num tres">{m.pessoas}</td><td class="num larga">{m.pedidos.toLocaleString('pt-BR')}</td><td class={['num quatro', { ruim: m.falhas }]}>{m.falhas || ''}</td></tr>{/each}{/snippet}
       </Tabela></section>{/if}
   {/if}
-</div>
+</div>{/if}
 
 <style>
   .tudo {
@@ -173,8 +174,9 @@
     color: var(--critico);
     font-weight: 550;
   }
-  code {
-    font: inherit;
+  .falhas a:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
   .bandeja > .miolo {
     padding: 0;

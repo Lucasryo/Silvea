@@ -221,6 +221,22 @@ Nenhum lançamento some. Se o mês de quem atendeu já fechou, o passo não volt
 | `PATCH /plataforma/equipe/{id}` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo, e fica no histórico de lá. |
 | `POST /plataforma/comunicados` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo, e fica no histórico de lá. |
 | `POST /plataforma/comunicados/{id}/recolher` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo, e fica no histórico de lá. |
+| `PATCH /plataforma/erros/{id}` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo, e fica no histórico de lá. |
+| `PATCH /plataforma/regras/{id}` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo, e fica no histórico de lá. |
+| `POST /plataforma/incidentes` | É do painel da Silvea, fora de qualquer clínica. Fecha com uma anotação de resolvido, e fica no histórico de lá. |
+| `PATCH /plataforma/incidentes/{id}` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo, e fica no histórico de lá. |
+| `POST /plataforma/incidentes/{id}/notas` | É do painel da Silvea, fora de qualquer clínica. Anotação não se apaga: errou, escreve outra. |
+| `POST /plataforma/canais` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo, e fica no histórico de lá. |
+| `PATCH /plataforma/canais/{id}` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo, e fica no histórico de lá. |
+| `DELETE /plataforma/canais/{id}` | É do painel da Silvea, fora de qualquer clínica. Põe o canal de novo. Fica no histórico de lá. |
+| `POST /plataforma/canais/{id}/provar` | É do painel da Silvea, fora de qualquer clínica. Só manda um aviso de teste. |
+| `POST /plataforma/exportar` | É do painel da Silvea, fora de qualquer clínica. Não muda nada, e fica escrito quem levou o quê. |
+| `DELETE /plataforma/sessoes/outras` | É do painel da Silvea, fora de qualquer clínica. Quem caiu entra de novo. |
+| `DELETE /plataforma/sessoes/{id}` | É do painel da Silvea, fora de qualquer clínica. Quem caiu entra de novo. |
+| `POST /plataforma/chaves` | É do painel da Silvea, fora de qualquer clínica. Cortar a chave é a volta. |
+| `DELETE /plataforma/chaves/{id}` | É do painel da Silvea, fora de qualquer clínica. Cortada não volta: cria outra. A tela pede confirmação. |
+| `POST /plataforma/tropeco` | Só conta que a tela quebrou. Não muda nada de ninguém. |
+| `POST /tropeco` | Só conta que a tela quebrou. Não muda nada da clínica. |
 | `POST /modulos/{id}/pedir` | Só avisa a Silvea que a clínica quer usar. Nada muda até a resposta. |
 | `POST /repetidos/recusar` | Dizer que são a mesma pessoa volta a comparar os dois. |
 | `POST /pacientes/{id}/anexos/enviar` | Tem volta própria: excluir traz de volta, com quem e quando. |

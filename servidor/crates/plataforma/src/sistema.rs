@@ -7,32 +7,53 @@ use std::{
 };
 
 use axum::{Json, extract::State};
-use nucleo::{App, Resposta, medidas::Minuto};
+use nucleo::{
+    App, Resposta,
+    banco::Tx,
+    medidas::{Minuto, Rota},
+};
 use serde::Serialize;
 use serde_json::{Value, json};
 use sqlx::{FromRow, types::Json as J};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use uuid::Uuid;
 
-use crate::{Casa, banco, quem::Quem};
+use crate::{
+    Casa,
+    alertas::{self, Regras, Sinal, sinal},
+    banco,
+    quem::Quem,
+    tropecos,
+};
 
 const BATIDA: Duration = Duration::from_secs(60);
-/// Sem notícia de um servidor por este tempo, ele não está bem.
-const SILENCIO_MIN: i64 = 3;
 
 /// Quem sou eu e que versão é esta. A versão vem da etiqueta da imagem: `ghcr.io/x/silvea:abc123` é `abc123`.
-fn nome() -> String {
+pub fn nome() -> String {
     env::var("SILVEA_SERVIDOR").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| "servidor".into())
 }
-fn versao() -> String {
+pub fn versao() -> String {
     let v = env::var("SILVEA_VERSAO").unwrap_or_default();
     let v = v.rsplit_once(':').map_or(v.as_str(), |(_, v)| v);
     if v.is_empty() { "desenvolvimento".into() } else { v.chars().take(40).collect() }
 }
 
-/// Corre enquanto o servidor viver.
+/// Corre enquanto o servidor viver: leva os tropeços a cada poucos segundos, e a cada minuto anota a saúde e confere
+/// se algo pede alguém.
 pub async fn bate_sempre(app: App) {
     let casa = Casa { banco: banco(&app), app };
+    let leva = async {
+        loop {
+            tokio::time::sleep(tropecos::LEVA).await;
+            if let Err(e) = tropecos::guarda(&casa).await {
+                tracing::warn!(erro = %e, "não deu para guardar os tropeços");
+            }
+        }
+    };
+    tokio::join!(leva, minuto_a_minuto(&casa));
+}
+
+async fn minuto_a_minuto(casa: &Casa) {
     let mut recusas = casa.app.limites.recusas();
     let mut relogio = tokio::time::interval(BATIDA);
     let mut n = 0u32;
@@ -40,22 +61,48 @@ pub async fn bate_sempre(app: App) {
         relogio.tick().await;
         let m = casa.app.medidas.tira();
         let agora = casa.app.limites.recusas();
-        if let Err(e) = bate(&casa, &m, agora - recusas).await {
-            tracing::warn!(erro = %e, "não deu para anotar a saúde deste minuto");
-        }
+        anda(
+            "Anotar a saúde",
+            60,
+            "não deu para anotar a saúde deste minuto",
+            bate(casa, &m, agora - recusas),
+        )
+        .await;
         recusas = agora;
-        if n.is_multiple_of(60)
-            && let Err(e) = limpa(&casa).await
-        {
-            tracing::warn!(erro = %e, "não deu para limpar as medidas antigas");
+        if n.is_multiple_of(10) {
+            anda("Fechar as contas do dia", 600, "não deu para fechar as contas do dia", fecha_dias(casa))
+                .await;
         }
+        if n.is_multiple_of(60) {
+            anda("Apagar medida antiga", 3600, "não deu para limpar as medidas antigas", limpa(casa)).await;
+        }
+        anda("Conferir os alertas", 60, "não deu para conferir os alertas", alertas::confere(casa)).await;
         n = n.wrapping_add(1);
+    }
+}
+
+/// Faz, mede e deixa dito que rodou.
+async fn anda(nome: &'static str, cada_s: u32, falhou: &'static str, f: impl Future<Output = Resposta<()>>) {
+    let t = Instant::now();
+    let r = f.await;
+    nucleo::diario::rodou(nome, cada_s, r.is_ok(), t.elapsed());
+    if let Err(e) = r {
+        tracing::warn!(erro = %e, "{falhou}");
     }
 }
 
 /// O que foi contado até agora, já. Ao parar, para o último minuto não se perder.
 pub async fn bate_ja(app: &App) -> Resposta<()> {
-    bate(&Casa { banco: banco(app), app: app.clone() }, &app.medidas.tira(), 0).await
+    let casa = Casa { banco: banco(app), app: app.clone() };
+    bate(&casa, &app.medidas.tira(), 0).await?;
+    tropecos::guarda(&casa).await
+}
+/// O que cada minuto confere, já. Para os testes não esperarem o relógio.
+#[doc(hidden)]
+pub async fn confere_ja(app: &App) -> Resposta<()> {
+    let casa = Casa { banco: banco(app), app: app.clone() };
+    fecha_dias(&casa).await?;
+    alertas::confere(&casa).await
 }
 
 fn conta(n: impl TryInto<i32>) -> i32 {
@@ -96,8 +143,44 @@ async fn bate(casa: &Casa, m: &Minuto, recusas: u64) -> Resposta<()> {
     .execute(&mut *tx)
     .await?;
     // Sempre na mesma ordem: dois servidores escrevendo juntos não se travam.
-    let mut rotas: Vec<(&String, i32)> = m.rotas.iter().map(|(r, n)| (r, conta(*n))).collect();
-    rotas.sort();
+    let mut todas: Vec<(&String, &Rota)> = m.rotas.iter().collect();
+    todas.sort_by_key(|r| r.0);
+    let col = |f: fn(&Rota) -> i64| todas.iter().map(|(_, r)| f(r)).collect::<Vec<_>>();
+    // Lista de listas não cabe num parâmetro: vai cada uma como texto, `{1,2,3}`.
+    let faixas = todas.iter().map(|(_, r)| format!("{:?}", r.faixas).replace('[', "{").replace(']', "}"));
+    sqlx::query(
+        "insert into plataforma_rotas_horas as h (hora, rota, pedidos, falhas, recusados, soma_ms, faixas) \
+         select date_trunc('hour', now()), left(r, 200), p, f, x, s, a::int[] \
+         from unnest($1::text[], $2::bigint[], $3::bigint[], $4::bigint[], $5::bigint[], $6::text[]) v(r, p, f, x, s, a) \
+         on conflict (hora, rota) do update set pedidos = h.pedidos + excluded.pedidos, falhas = h.falhas + excluded.falhas, \
+           recusados = h.recusados + excluded.recusados, soma_ms = h.soma_ms + excluded.soma_ms, \
+           faixas = (select array_agg(a + b order by i) from unnest(h.faixas, excluded.faixas) with ordinality z(a, b, i))",
+    )
+    .bind(todas.iter().map(|r| r.0.as_str()).collect::<Vec<_>>())
+    .bind(col(|r| r.pedidos.into()))
+    .bind(col(|r| r.falhas.into()))
+    .bind(col(|r| r.recusados.into()))
+    .bind(col(|r| r.soma_ms.try_into().unwrap_or(i64::MAX)))
+    .bind(faixas.collect::<Vec<_>>())
+    .execute(&mut *tx)
+    .await?;
+    let mut tarefas: Vec<_> = nucleo::diario::tira_tarefas().into_iter().collect();
+    tarefas.sort_by_key(|t| t.0);
+    sqlx::query(
+        "insert into plataforma_tarefas as t (nome, servidor, certo, ms, cada_s, falhas) \
+         select n, $1, c, m, s, (not c)::int from unnest($2::text[], $3::bool[], $4::int[], $5::int[]) x(n, c, m, s) \
+         on conflict (nome, servidor) do update set ultima = now(), certo = excluded.certo, ms = excluded.ms, \
+           cada_s = excluded.cada_s, falhas = case when excluded.certo then 0 else t.falhas + 1 end",
+    )
+    .bind(nome())
+    .bind(tarefas.iter().map(|t| t.0).collect::<Vec<_>>())
+    .bind(tarefas.iter().map(|t| t.1.certo).collect::<Vec<_>>())
+    .bind(tarefas.iter().map(|t| conta(t.1.ms)).collect::<Vec<_>>())
+    .bind(tarefas.iter().map(|t| conta(t.1.cada_s)).collect::<Vec<_>>())
+    .execute(&mut *tx)
+    .await?;
+    let rotas: Vec<(&String, i32)> =
+        todas.iter().filter(|r| r.1.falhas > 0).map(|(r, n)| (*r, conta(n.falhas))).collect();
     sqlx::query(
         "insert into plataforma_falhas as f (hora, rota, quantas) \
          select date_trunc('hour', now()), left(r, 200), n from unnest($1::text[], $2::int[]) x(r, n) \
@@ -139,7 +222,15 @@ async fn bate(casa: &Casa, m: &Minuto, recusas: u64) -> Resposta<()> {
 async fn limpa(casa: &Casa) -> Resposta<()> {
     let mut tx = casa.tx().await?;
     for sql in [
-        "delete from plataforma_pulsos where minuto < now() - interval '8 days'",
+        "delete from plataforma_pulsos where minuto < now() - interval '35 days'",
+        "delete from plataforma_rotas_horas where hora < now() - interval '35 days'",
+        // O pedido comum serve para ver como anda agora; o que falhou, para achar a causa depois.
+        "delete from plataforma_registros where (nivel = 'normal' and em < now() - interval '2 days') \
+           or (nivel in ('recusado', 'aviso') and em < now() - interval '14 days') or em < now() - interval '30 days'",
+        "delete from plataforma_erros_horas where hora < now() - interval '30 days'",
+        "delete from plataforma_erros where ultima < now() - interval '180 days' and estado <> 'ignorado'",
+        "delete from plataforma_tarefas where ultima < now() - interval '7 days'",
+        "delete from plataforma_dias where dia < current_date - 400",
         "delete from plataforma_falhas where hora < now() - interval '30 days'",
         "delete from plataforma_uso_horas where hora < now() - interval '60 days'",
         "delete from plataforma_uso_dias where dia < current_date - 400",
@@ -147,6 +238,36 @@ async fn limpa(casa: &Casa) -> Resposta<()> {
         sqlx::query(sql).execute(&mut *tx).await?;
     }
     tx.commit().await?;
+    Ok(())
+}
+
+/// Fecha hoje e ontem. Buraco de mais de dois minutos sem nenhum servidor dando notícia é tempo fora do ar.
+async fn fecha_dias(casa: &Casa) -> Resposta<()> {
+    sqlx::query(
+        "with d as (select dia, dia::timestamp at time zone 'America/Sao_Paulo' as abre, \
+                      (dia + 1)::timestamp at time zone 'America/Sao_Paulo' as fecha \
+                    from (select (now() at time zone 'America/Sao_Paulo')::date - g as dia from generate_series(0, 1) g) x), \
+              um as (select min(minuto) as em from plataforma_pulsos), \
+              p as (select d.dia, d.abre, d.fecha, p.minuto, sum(p.pedidos) as pedidos, sum(p.falhas) as falhas, \
+                      sum(p.recusas) as recusas, max(p.p95_ms) as p95 \
+                    from d join plataforma_pulsos p on p.minuto >= d.abre and p.minuto < d.fecha group by 1, 2, 3, 4), \
+              g as (select *, extract(epoch from minuto - coalesce(lag(minuto) over (partition by dia order by minuto), \
+                      greatest(abre, (select em from um)))) / 60 as pulo from p), \
+              s as (select dia, min(abre) as abre, min(fecha) as fecha, max(minuto) as fim, sum(pedidos)::bigint as pedidos, \
+                      sum(falhas)::bigint as falhas, sum(recusas)::bigint as recusas, \
+                      percentile_disc(0.95) within group (order by p95) filter (where pedidos > 0) as p95, \
+                      sum(greatest(0, pulo - 2)) as fora from g group by dia), \
+              c as (select *, extract(epoch from least(now(), fecha) - greatest(abre, (select em from um))) / 60 as esperados, \
+                      fora + case when fecha <= now() then greatest(0, extract(epoch from fecha - fim) / 60 - 2) else 0 end as total from s) \
+         insert into plataforma_dias (dia, pedidos, falhas, recusas, p95_ms, no_ar, esperados, banco_mb) \
+         select dia, pedidos, falhas, recusas, coalesce(p95, 0), greatest(0, ceil(esperados) - floor(total))::int, ceil(esperados)::int, \
+           (pg_database_size(current_database()) / 1048576)::int from c where esperados > 0 \
+         on conflict (dia) do update set pedidos = excluded.pedidos, falhas = excluded.falhas, recusas = excluded.recusas, \
+           p95_ms = excluded.p95_ms, no_ar = excluded.no_ar, esperados = excluded.esperados, \
+           banco_mb = case when excluded.dia < current_date then plataforma_dias.banco_mb else excluded.banco_mb end",
+    )
+    .execute(&casa.banco)
+    .await?;
     Ok(())
 }
 
@@ -162,6 +283,9 @@ async fn memoria_mb() -> Option<i32> {
 struct Servidor {
     servidor: String,
     versao: String,
+    /// Há quantos minutos está nesta versão. Mais de um dia não importa.
+    #[serde(skip)]
+    versao_ha: Option<i64>,
     calado_min: i64,
     pedidos: i32,
     falhas: i32,
@@ -205,117 +329,117 @@ struct Banco {
     parada: bool,
 }
 
-/// O que pede alguém agora. `mal` é para já; `olhar` é para hoje.
-#[derive(Serialize, Debug, PartialEq, Eq)]
-struct Alerta {
-    nivel: &'static str,
-    titulo: String,
-    texto: String,
-    /// O recurso que parece ter causado, quando é o caso: a tela oferece parar ali mesmo.
-    recurso: Option<String>,
-}
-
-fn alerta(nivel: &'static str, titulo: impl Into<String>, texto: impl Into<String>) -> Alerta {
-    Alerta { nivel, titulo: titulo.into(), texto: texto.into(), recurso: None }
-}
-
-fn dos_servidores(l: &[Servidor], ultimos: &[Trecho]) -> Vec<Alerta> {
+fn dos_servidores(l: &[Servidor], ultimos: &[Trecho], r: &Regras) -> Vec<Sinal> {
     let mut v = vec![];
-    for s in l.iter().filter(|s| s.calado_min >= SILENCIO_MIN) {
-        let outros = l.iter().any(|o| o.calado_min < SILENCIO_MIN);
-        v.push(alerta(
-            "mal",
-            format!("{} parou de dar notícia", s.servidor),
-            format!(
-                "Há {} minutos. {}",
-                s.calado_min,
-                if outros {
-                    "O outro está atendendo sozinho."
-                } else {
-                    "Nenhum outro está respondendo por ele."
-                }
-            ),
-        ));
+    let silencio = r.limite("servidor_calado");
+    for s in l.iter().filter(|s| s.calado_min >= silencio) {
+        let outros = l.iter().any(|o| o.calado_min < silencio);
+        v.push(Sinal {
+            chave: s.servidor.clone(),
+            ..sinal(
+                "servidor_calado",
+                format!("{} parou de dar notícia", s.servidor),
+                format!(
+                    "Há {} minutos. {}",
+                    s.calado_min,
+                    if outros {
+                        "O outro está atendendo sozinho."
+                    } else {
+                        "Nenhum outro está respondendo por ele."
+                    }
+                ),
+            )
+        });
     }
-    if l.iter().filter(|s| s.calado_min < SILENCIO_MIN).any(|s| s.versao != l[0].versao) {
-        v.push(alerta(
-            "olhar",
+    let vivos: Vec<&Servidor> = l.iter().filter(|s| s.calado_min < silencio).collect();
+    if vivos.iter().any(|s| s.versao != vivos[0].versao)
+        && vivos.iter().map(|s| s.versao_ha.unwrap_or(1440)).min().unwrap_or(0)
+            >= r.limite("versoes_misturadas")
+    {
+        v.push(sinal(
+            "versoes_misturadas",
             "Os servidores estão em versões diferentes",
-            "Normal durante uma troca. Se passar de dez minutos, a troca parou no meio.",
+            "Normal durante uma troca, que leva poucos minutos. Esta parou no meio.",
         ));
     }
     let soma = |f: fn(&Trecho) -> i64| ultimos.iter().map(f).sum::<i64>();
     let (pedidos, falhas, recusas) = (soma(|t| t.pedidos), soma(|t| t.falhas), soma(|t| t.recusas));
-    if recusas > 0 {
-        v.push(alerta(
-            "mal",
+    if recusas >= r.limite("lotacao") {
+        v.push(sinal(
+            "lotacao",
             "Teve gente recusada por lotação",
             format!("{recusas} pedidos nos últimos 15 minutos. Falta máquina para este movimento."),
         ));
     }
     // Uma falha solta é defeito para consertar; muitas são incêndio.
-    if falhas >= 5 && falhas * 100 >= pedidos {
-        v.push(alerta(
-            "mal",
+    if falhas >= 5 && falhas * 100 >= pedidos * r.limite("falhas") {
+        v.push(sinal(
+            "falhas",
             "Muitos pedidos falhando",
-            format!("{falhas} de {pedidos} nos últimos 15 minutos. Veja abaixo onde."),
+            format!("{falhas} de {pedidos} nos últimos 15 minutos. Em Erros está o que falhou."),
+        ));
+    }
+    let lento = ultimos.iter().map(|t| i64::from(t.p95_ms)).min().unwrap_or(0);
+    if pedidos >= 50 && ultimos.len() >= 2 && lento >= r.limite("lentidao") {
+        v.push(sinal(
+            "lentidao",
+            "O sistema está lento",
+            format!(
+                "Faz 15 minutos que uma de cada vinte respostas passa de {lento} ms. Em Rotas está qual."
+            ),
         ));
     }
     v
 }
 
-fn das_copias(marcas: &[Marca], b: &Banco, agora: OffsetDateTime) -> Vec<Alerta> {
+fn das_copias(marcas: &[Marca], b: &Banco, agora: OffsetDateTime, r: &Regras) -> Vec<Sinal> {
     let mut v = vec![];
     let idade = |n: &str| marcas.iter().find(|m| m.nome == n).map(|m| ((agora - m.em).whole_hours(), m));
     match idade("copia") {
-        Some((h, _)) if h > 26 => v.push(alerta(
-            "mal",
+        Some((h, _)) if h > r.limite("copia_atrasada") => v.push(sinal(
+            "copia_atrasada",
             "Sem cópia nova fora da máquina",
             format!("A última saiu há {h} horas. Toda noite deveria sair uma."),
         )),
         _ => {}
     }
     if b.parada {
-        v.push(alerta(
-            "mal",
+        v.push(sinal(
+            "copia_parada",
             "A cópia contínua travou",
             "O que está sendo escrito agora só existe nesta máquina. Confira o depósito e a chave dele.",
         ));
     }
     match idade("prova") {
-        Some((h, m)) if !m.certo => v.push(alerta(
-            "mal",
+        Some((h, m)) if !m.certo => v.push(sinal(
+            "prova_falhou",
             "A última cópia não voltou na prova",
             format!("Há {h} horas. Cópia que não volta não serve: rode a prova de novo."),
         )),
-        Some((h, _)) if h > 8 * 24 => v.push(alerta(
-            "olhar",
+        Some((h, _)) if h > r.limite("prova_velha") * 24 => v.push(sinal(
+            "prova_velha",
             "Faz mais de uma semana que ninguém prova a cópia",
             "A prova roda sozinha aos domingos. Ela pode ter parado.",
         )),
         _ => {}
     }
     match idade("vigia") {
-        Some((h, _)) if h >= 1 => v.push(alerta(
-            "olhar",
+        Some((h, _)) if h >= 1 => v.push(sinal(
+            "vigia_parada",
             "A vigia parou de olhar",
             format!("Ela olha a máquina a cada cinco minutos, e a última vez foi há {h} horas."),
         )),
         Some((_, m)) if !m.certo => {
-            v.push(alerta("mal", "A vigia achou um problema", m.detalhe.clone().unwrap_or_default()));
+            v.push(sinal("vigia_achou", "A vigia achou um problema", m.detalhe.clone().unwrap_or_default()));
         }
-        Some((_, Marca { numero: Some(n), .. })) if *n >= 75 => {
-            v.push(alerta(
-                "olhar",
-                format!("Disco com {n}% em uso"),
-                "Em 85% a vigia passa a avisar todo dia.",
-            ));
+        Some((_, Marca { numero: Some(n), .. })) if i64::from(*n) >= r.limite("disco") => {
+            v.push(sinal("disco", format!("Disco com {n}% em uso"), "Cheio, o banco para de gravar."));
         }
         _ => {}
     }
-    if b.abertas * 10 > i64::from(b.cabem) * 9 {
-        v.push(alerta(
-            "olhar",
+    if b.abertas * 100 > i64::from(b.cabem) * r.limite("conexoes") {
+        v.push(sinal(
+            "conexoes",
             "O banco está quase sem conexão livre",
             format!("{} de {} em uso.", b.abertas, b.cabem),
         ));
@@ -335,35 +459,63 @@ struct Suspeito {
     df: i64,
 }
 
-fn do_suspeito(s: &Suspeito) -> Option<Alerta> {
+fn do_suspeito(s: &Suspeito) -> Option<Sinal> {
     let nome = nucleo::modulos::acha(&s.modulo)?.nome;
     // Três vezes mais falhas por pedido, e pelo menos dez, para um tropeço sozinho não acusar ninguém.
     let piorou = s.df >= 10 && s.df * s.ap.max(1) > 3 * s.af.max(1) * s.dp.max(1);
-    piorou.then(|| Alerta {
-        nivel: "mal",
-        titulo: format!("As falhas subiram depois de liberar {nome}"),
-        texto: format!(
-            "Foi para {} e, desde então, {} de {} pedidos falharam. No dia antes, {} de {}. Pode ser coincidência.",
-            if s.alcance == "todas" { "todas as clínicas".into() } else { format!("{}% das clínicas", s.porcentagem) },
-            s.df,
-            s.dp,
-            s.af,
-            s.ap
-        ),
+    piorou.then(|| Sinal {
+        chave: s.modulo.clone(),
         recurso: Some(s.modulo.clone()),
+        ..sinal(
+            "recurso_suspeito",
+            format!("As falhas subiram depois de liberar {nome}"),
+            format!(
+                "Foi para {} e, desde então, {} de {} pedidos falharam. No dia antes, {} de {}. Pode ser coincidência.",
+                if s.alcance == "todas" {
+                    "todas as clínicas".into()
+                } else {
+                    format!("{}% das clínicas", s.porcentagem)
+                },
+                s.df,
+                s.dp,
+                s.af,
+                s.ap
+            ),
+        )
     })
 }
 
-pub async fn sistema(State(casa): State<Casa>, _q: Quem) -> Resposta<Json<Value>> {
-    let mut tx = casa.tx().await?;
-    let agora: OffsetDateTime = sqlx::query_scalar("select now()").fetch_one(&mut *tx).await?;
+/// O que os alertas e a tela olham.
+pub struct Foto {
+    pub agora: OffsetDateTime,
+    servidores: Vec<Servidor>,
+    linha: Vec<Trecho>,
+    marcas: Vec<Marca>,
+    banco: Banco,
+    suspeitos: Vec<Suspeito>,
+}
+
+impl Foto {
+    pub fn sinais(&self, r: &Regras) -> Vec<Sinal> {
+        let ultimos = &self.linha[self.linha.partition_point(|t| t.i <= 285)..];
+        let mut v = dos_servidores(&self.servidores, ultimos, r);
+        v.extend(das_copias(&self.marcas, &self.banco, self.agora, r));
+        v.extend(self.suspeitos.iter().filter_map(do_suspeito));
+        v
+    }
+}
+
+pub async fn foto(tx: &mut Tx) -> Resposta<Foto> {
+    let agora: OffsetDateTime = sqlx::query_scalar("select now()").fetch_one(&mut **tx).await?;
     let servidores: Vec<Servidor> = sqlx::query_as(
         "select distinct on (servidor) servidor, versao, \
            (extract(epoch from now() - minuto) / 60)::bigint as calado_min, pedidos, falhas, recusas, p95_ms, banco_ms, \
-           telas, vagas_livres, conexoes, conexoes_livres, memoria_mb \
-         from plataforma_pulsos where minuto > now() - interval '24 hours' order by servidor, minuto desc",
+           telas, vagas_livres, conexoes, conexoes_livres, memoria_mb, \
+           (extract(epoch from now() - (select max(x.minuto) from plataforma_pulsos x where x.servidor = p.servidor \
+              and x.versao <> p.versao and x.minuto > now() - interval '24 hours')) / 60)::bigint as versao_ha \
+         from plataforma_pulsos p where minuto > now() - interval '24 hours' order by servidor, minuto desc",
     )
-    .fetch_all(&mut *tx)
+    .fetch_all(&mut **tx)
     .await?;
     // 288 pedaços de cinco minutos. As telas são por servidor: soma a média de cada um.
     let linha: Vec<Trecho> = sqlx::query_as(
@@ -373,11 +525,11 @@ pub async fn sistema(State(casa): State<Casa>, _q: Quem) -> Resposta<Json<Value>
          select 288 - i as i, sum(pedidos)::bigint as pedidos, sum(falhas)::bigint as falhas, sum(recusas)::bigint as recusas, \
            max(p95_ms) as p95_ms, sum(telas)::bigint as telas from s where i < 288 group by i order by 1",
     )
-    .fetch_all(&mut *tx)
+    .fetch_all(&mut **tx)
     .await?;
     let marcas: Vec<Marca> =
         sqlx::query_as("select nome, quando, certo, detalhe, numero from plataforma_marcas")
-            .fetch_all(&mut *tx)
+            .fetch_all(&mut **tx)
             .await?;
     let b: Banco = sqlx::query_as(
         "select pg_database_size(current_database()) / 1048576 as tamanho_mb, \
@@ -387,8 +539,26 @@ pub async fn sistema(State(casa): State<Casa>, _q: Quem) -> Resposta<Json<Value>
            coalesce((select last_failed_time > coalesce(last_archived_time, 'epoch') \
               and last_failed_time > now() - interval '10 minutes' from pg_stat_archiver), false) as parada",
     )
-    .fetch_one(&mut *tx)
+    .fetch_one(&mut **tx)
     .await?;
+    let suspeitos: Vec<Suspeito> = sqlx::query_as(
+        "select r.modulo, r.alcance, r.porcentagem, \
+           coalesce(sum(p.pedidos) filter (where p.minuto < r.mudou_em), 0)::bigint as ap, \
+           coalesce(sum(p.falhas) filter (where p.minuto < r.mudou_em), 0)::bigint as af, \
+           coalesce(sum(p.pedidos) filter (where p.minuto >= r.mudou_em), 0)::bigint as dp, \
+           coalesce(sum(p.falhas) filter (where p.minuto >= r.mudou_em), 0)::bigint as df \
+         from recursos r join plataforma_pulsos p on p.minuto > r.mudou_em - interval '24 hours' \
+         where r.alcance <> 'nenhuma' and r.mudou_em > now() - interval '24 hours' \
+         group by r.modulo, r.alcance, r.porcentagem",
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    Ok(Foto { agora, servidores, linha, marcas, banco: b, suspeitos })
+}
+
+pub async fn sistema(State(casa): State<Casa>, _q: Quem) -> Resposta<Json<Value>> {
+    let mut tx = casa.tx().await?;
+    let f = foto(&mut tx).await?;
     let falhas: Vec<(String, i64, OffsetDateTime)> = sqlx::query_as(
         "select rota, sum(quantas)::bigint, max(ultima) from plataforma_falhas \
          where hora > now() - interval '24 hours' group by rota order by 2 desc, 1 limit 12",
@@ -422,27 +592,11 @@ pub async fn sistema(State(casa): State<Casa>, _q: Quem) -> Resposta<Json<Value>
     )
     .fetch_one(&mut *tx)
     .await?;
-    let suspeitos: Vec<Suspeito> = sqlx::query_as(
-        "select r.modulo, r.alcance, r.porcentagem, \
-           coalesce(sum(p.pedidos) filter (where p.minuto < r.mudou_em), 0)::bigint as ap, \
-           coalesce(sum(p.falhas) filter (where p.minuto < r.mudou_em), 0)::bigint as af, \
-           coalesce(sum(p.pedidos) filter (where p.minuto >= r.mudou_em), 0)::bigint as dp, \
-           coalesce(sum(p.falhas) filter (where p.minuto >= r.mudou_em), 0)::bigint as df \
-         from recursos r join plataforma_pulsos p on p.minuto > r.mudou_em - interval '24 hours' \
-         where r.alcance <> 'nenhuma' and r.mudou_em > now() - interval '24 hours' \
-         group by r.modulo, r.alcance, r.porcentagem",
-    )
-    .fetch_all(&mut *tx)
-    .await?;
+    let alertas = alertas::agora(&mut tx, &f).await?;
     tx.commit().await?;
-
-    let ultimos = &linha[linha.partition_point(|t| t.i <= 285)..];
-    let mut alertas = dos_servidores(&servidores, ultimos);
-    alertas.extend(das_copias(&marcas, &b, agora));
-    alertas.extend(suspeitos.iter().filter_map(do_suspeito));
-    alertas.sort_by_key(|a| a.nivel != "mal");
     let quando = |t: OffsetDateTime| t.format(&Rfc3339).ok();
-    let marcas: serde_json::Map<String, Value> = marcas
+    let marcas: serde_json::Map<String, Value> = f
+        .marcas
         .iter()
         .map(|m| {
             let v =
@@ -451,9 +605,9 @@ pub async fn sistema(State(casa): State<Casa>, _q: Quem) -> Resposta<Json<Value>
         })
         .collect();
     Ok(Json(json!({
-        "agora": quando(agora), "alertas": alertas, "servidores": servidores, "linha": linha, "fatos": fatos,
+        "agora": quando(f.agora), "alertas": alertas, "servidores": f.servidores, "linha": f.linha, "fatos": fatos,
         "marcas": marcas, "movimento": movimento,
-        "banco": { "tamanho_mb": b.tamanho_mb, "conexoes": b.abertas, "cabem": b.cabem, "copia_ligada": b.cresceu },
+        "banco": { "tamanho_mb": f.banco.tamanho_mb, "conexoes": f.banco.abertas, "cabem": f.banco.cabem, "copia_ligada": f.banco.cresceu },
         "falhas": falhas.into_iter().map(|(rota, n, t)| json!({ "rota": rota, "quantas": n, "ultima": quando(t) }))
             .collect::<Vec<_>>(),
     })))
@@ -468,6 +622,7 @@ mod testes {
         Servidor {
             servidor: nome.into(),
             versao: versao.into(),
+            versao_ha: Some(30),
             calado_min,
             pedidos: 10,
             falhas: 0,
@@ -487,19 +642,26 @@ mod testes {
 
     #[test]
     fn so_avisa_o_que_pede_alguem() {
+        let r = Regras::default();
         let bom = [servidor("silvea1", 0, "a"), servidor("silvea2", 1, "a")];
-        assert_eq!(dos_servidores(&bom, &[trecho(1000, 4, 0)]), []);
-        assert_eq!(dos_servidores(&[], &[]), []);
-        let v =
-            dos_servidores(&[servidor("silvea1", 0, "a"), servidor("silvea2", 9, "a")], &[trecho(100, 9, 2)]);
+        assert_eq!(dos_servidores(&bom, &[trecho(1000, 4, 0)], &r), []);
+        assert_eq!(dos_servidores(&[], &[], &r), []);
+        let v = dos_servidores(
+            &[servidor("silvea1", 0, "a"), servidor("silvea2", 9, "a")],
+            &[trecho(100, 9, 2)],
+            &r,
+        );
         assert_eq!(v.len(), 3, "{v:?}");
         assert!(v[0].titulo.starts_with("silvea2") && v[0].texto.contains("atendendo sozinho"));
-        assert_eq!(dos_servidores(&[servidor("a", 0, "a"), servidor("b", 0, "b")], &[])[0].nivel, "olhar");
+        assert_eq!(
+            dos_servidores(&[servidor("a", 0, "a"), servidor("b", 0, "b")], &[], &r)[0].regra,
+            "versoes_misturadas"
+        );
     }
 
     #[test]
     fn copia_velha_e_prova_que_falhou() {
-        let agora = OffsetDateTime::now_utc();
+        let (agora, r) = (OffsetDateTime::now_utc(), Regras::default());
         let marca = |nome: &str, horas, certo, numero| Marca {
             nome: nome.into(),
             em: agora - time::Duration::hours(horas),
@@ -513,11 +675,11 @@ mod testes {
             marca("prova", 30, true, None),
             marca("vigia", 0, true, Some(40)),
         ];
-        assert_eq!(das_copias(&bem, &b(false), agora), []);
-        assert_eq!(das_copias(&[], &b(false), agora), [], "máquina de quem desenvolve não tem cópia");
+        assert_eq!(das_copias(&bem, &b(false), agora, &r), []);
+        assert_eq!(das_copias(&[], &b(false), agora, &r), [], "máquina de quem desenvolve não tem cópia");
         let mal =
             [marca("copia", 40, true, None), marca("prova", 5, false, None), marca("vigia", 0, false, None)];
-        let v = das_copias(&mal, &b(true), agora);
+        let v = das_copias(&mal, &b(true), agora, &r);
         assert_eq!(v.len(), 4, "{v:?}");
         assert_eq!(v[3].texto, "silvea2 está fora do ar");
     }

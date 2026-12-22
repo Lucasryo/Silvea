@@ -1,70 +1,13 @@
 #![allow(clippy::unwrap_used)]
-use apoio::{Banca, codigo_de};
-use axum::http::{HeaderMap, StatusCode as S, header};
+use apoio::codigo_de;
+use axum::http::StatusCode as S;
 use nucleo::{Cargo, novo_id};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
-const SENHA: &str = "frase de teste da plataforma";
+mod comum;
+use comum::{SENHA, banca, codigo, com_codigo, contrata, entra, liga, senha_certa};
 
-/// As rotas daqui junto com as de quem entra na clínica, para provar que uma sessão não vale na outra.
-async fn banca(dono: PgPool) -> Banca {
-    let hash = nucleo::senha::embaralha(SENHA.into()).await.unwrap();
-    sqlx::query("insert into plataforma_usuarios (id, nome, email, senha_hash) values ($1, 'Sofia Lins', 'sofia@silvea.exemplo', $2)")
-        .bind(novo_id()).bind(hash).execute(&dono).await.unwrap();
-    Banca::nova_com(dono, |app| {
-        plataforma::rotas(&app)
-            .merge(identidade::rotas())
-            .merge(identidade::rota_de_entrar())
-            .layer(axum::middleware::from_fn_with_state(app.clone(), plataforma::separa))
-            .with_state(app)
-    })
-    .await
-}
-/// As clínicas da banca nascem sem contrato. Aqui elas viram clientes.
-async fn contrata(b: &Banca) {
-    sqlx::query(
-        "insert into contratos (clinica_id, plano_id, situacao, passo, responsavel) \
-         select id, 'essencial', 'ativa', 5, 'Sofia Lins' from clinicas",
-    )
-    .execute(&b.dono)
-    .await
-    .unwrap();
-}
-async fn senha_certa(b: &Banca) -> Value {
-    let c = json!({ "email": " Sofia@silvea.exemplo", "senha": SENHA });
-    let (st, h, r) = b.pede_cru("painel", None, "POST", "/plataforma/entrar", Some(c)).await;
-    assert_eq!(st, S::OK, "{r}");
-    assert!(!h.contains_key(header::SET_COOKIE), "só a senha não abre nada");
-    r
-}
-async fn com_codigo(b: &Banca, passe: &Value, codigo: &str) -> (S, HeaderMap, Value) {
-    let c = json!({ "passe": passe, "codigo": codigo });
-    b.pede_cru("painel", None, "POST", "/plataforma/entrar/codigo", Some(c)).await
-}
-/// Senha, liga o segundo fator, código.
-async fn liga(b: &Banca) -> (String, Value, Value) {
-    let r = senha_certa(b).await;
-    assert_eq!(r["falta"], "ligar");
-    let (st, _, l) = b
-        .pede_cru("painel", None, "POST", "/plataforma/entrar/ligar", Some(json!({ "passe": r["passe"] })))
-        .await;
-    assert_eq!(st, S::OK, "{l}");
-    let (st, h, e) = com_codigo(b, &r["passe"], &codigo_de(&l["segredo"], 0)).await;
-    assert_eq!(st, S::OK, "{e}");
-    let c = h[header::SET_COOKIE].to_str().unwrap();
-    assert!(
-        c.starts_with("silvea_plataforma=") && c.contains("HttpOnly") && c.contains("SameSite=Strict"),
-        "{c}"
-    );
-    (c.split(';').next().unwrap().to_owned(), e, l["segredo"].clone())
-}
-async fn entra(b: &Banca) -> String {
-    liga(b).await.0
-}
-fn codigo(v: &Value) -> &str {
-    v["erro"]["codigo"].as_str().unwrap_or("")
-}
 fn nova(slug: &str) -> Value {
     json!({ "id": novo_id(), "nome": "Ipê Fisioterapia", "slug": slug, "plano": "essencial", "area": "Fisioterapia",
         "responsavel": "Lia Fontes", "email": "lia@ipe.exemplo" })
@@ -218,9 +161,23 @@ async fn uma_sessao_nao_vale_na_outra(dono: PgPool) {
         "/plataforma/equipe",
         "/plataforma/comunicados",
         "/plataforma/sistema",
+        "/plataforma/resumo",
+        "/plataforma/medidas",
+        "/plataforma/medidas?periodo=7d",
+        "/plataforma/rotas",
+        "/plataforma/rotas/uma?rota=GET%20/eu",
+        "/plataforma/saude",
+        "/plataforma/uso",
+        "/plataforma/erros",
+        "/plataforma/registros",
+        "/plataforma/incidentes",
+        "/plataforma/canais",
+        "/plataforma/historico/conferir",
+        "/plataforma/seguranca",
+        "/plataforma/chaves",
     ] {
-        assert_eq!(sem("lumiar", c.clone(), rota).await, S::NOT_FOUND);
-        assert_eq!(sem("painel", c.clone(), rota).await, S::OK);
+        assert_eq!(sem("lumiar", c.clone(), rota).await, S::NOT_FOUND, "{rota}");
+        assert_eq!(sem("painel", c.clone(), rota).await, S::OK, "{rota}");
     }
     assert_eq!(sem("painel", format!("silvea_sessao={da_clinica}"), "/eu").await, S::NOT_FOUND);
     let sair = b.pede_cru("painel", Some(&c), "POST", "/plataforma/sair", None).await;
@@ -283,16 +240,28 @@ async fn papel_da_plataforma_nao_le_a_clinica(dono: PgPool) {
         "comunicados",
         "contratos",
         "planos",
+        "plataforma_canais",
+        "plataforma_chaves",
+        "plataforma_dias",
         "plataforma_entradas",
+        "plataforma_erros",
+        "plataforma_erros_clinicas",
+        "plataforma_erros_horas",
         "plataforma_falhas",
         "plataforma_fatores",
         "plataforma_faturas",
         "plataforma_historico",
+        "plataforma_incidentes",
+        "plataforma_incidentes_notas",
         "plataforma_marcas",
         "plataforma_passes",
         "plataforma_pulsos",
+        "plataforma_registros",
+        "plataforma_regras",
         "plataforma_reservas",
+        "plataforma_rotas_horas",
         "plataforma_sessoes",
+        "plataforma_tarefas",
         "plataforma_uso_dias",
         "plataforma_uso_horas",
         "plataforma_usuarios",
@@ -314,6 +283,8 @@ async fn papel_da_plataforma_nao_le_a_clinica(dono: PgPool) {
         // Conta quantas pessoas usaram, sem saber quem.
         "select usuario_id from plataforma_uso_dias",
         "delete from plataforma_faturas",
+        "delete from plataforma_incidentes",
+        "delete from plataforma_chaves",
     ] {
         assert!(sqlx::raw_sql(sql).execute(&mut *con).await.is_err(), "{sql}");
     }
@@ -327,7 +298,7 @@ async fn papel_da_plataforma_nao_le_a_clinica(dono: PgPool) {
     .fetch_all(&mut *con)
     .await
     .unwrap();
-    assert_eq!(f, ["modulos_das_clinicas", "prepara_clinica", "uso_da_clinica"]);
+    assert_eq!(f, ["contas_das_clinicas", "modulos_das_clinicas", "prepara_clinica", "uso_da_clinica"]);
     // E o caminho contrário: o papel das clínicas não alcança nada da plataforma.
     let mut tx = b.app.tx_da_clinica(b.casas[0].id).await.unwrap();
     assert!(sqlx::query("select * from plataforma_usuarios").fetch_optional(&mut *tx).await.is_err());
@@ -600,8 +571,11 @@ async fn cobra_avisa_e_cuida_da_equipe(dono: PgPool) {
     );
 
     // Equipe: sem o código não entra ninguém, e ninguém corta o próprio acesso.
-    let nova =
-        |codigo: &str| Some(json!({ "nome": "Ari Lopes", "email": "ari@silvea.exemplo", "codigo": codigo }));
+    let nova = |codigo: &str| {
+        Some(
+            json!({ "nome": "Ari Lopes", "email": "ari@silvea.exemplo", "papel": "leitura", "codigo": codigo }),
+        )
+    };
     let r = pede("POST", "/plataforma/equipe", nova("000000")).await;
     assert!(!r.0.is_success(), "{}", r.1);
     let r = pede("POST", "/plataforma/equipe", nova(&codigo_de(&segredo, 1))).await;
@@ -619,22 +593,7 @@ async fn cobra_avisa_e_cuida_da_equipe(dono: PgPool) {
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn conta_a_saude_sem_saber_de_quem(dono: PgPool) {
-    async fn quebra(nucleo::sessao::Quem(_): nucleo::sessao::Quem) -> S {
-        S::INTERNAL_SERVER_ERROR
-    }
-    let hash = nucleo::senha::embaralha(SENHA.into()).await.unwrap();
-    sqlx::query("insert into plataforma_usuarios (id, nome, email, senha_hash) values ($1, 'Sofia Lins', 'sofia@silvea.exemplo', $2)")
-        .bind(novo_id()).bind(hash).execute(&dono).await.unwrap();
-    let b = Banca::nova_com(dono, |app| {
-        let mede = axum::middleware::from_fn_with_state(app.clone(), nucleo::medidas::mede);
-        plataforma::rotas(&app)
-            .merge(identidade::rotas())
-            .route("/quebra/{id}", axum::routing::get(quebra))
-            .layer(axum::middleware::from_fn_with_state(app.clone(), plataforma::separa))
-            .layer(mede)
-            .with_state(app)
-    })
-    .await;
+    let b = banca(dono).await;
     contrata(&b).await;
     let c = entra(&b).await;
     for _ in 0..6 {
@@ -665,7 +624,10 @@ async fn conta_a_saude_sem_saber_de_quem(dono: PgPool) {
     assert!(linha.iter().all(|t| (1..=288).contains(&t["i"].as_i64().unwrap())));
     let titulos: Vec<&str> =
         r["alertas"].as_array().unwrap().iter().map(|a| a["titulo"].as_str().unwrap()).collect();
-    assert_eq!(titulos, ["Muitos pedidos falhando", "Sem cópia nova fora da máquina"]);
+    assert_eq!(
+        titulos,
+        ["Muitos pedidos falhando", "Sem cópia nova fora da máquina", "Erro novo, 6 vezes até agora"]
+    );
     let l = b.pede_cru("painel", Some(&c), "GET", "/plataforma/clinicas", None).await.2;
     assert_eq!(acha(&l["itens"], "id", &b.casas[0].id.to_string())["uso"][13], 2, "{l}");
 }

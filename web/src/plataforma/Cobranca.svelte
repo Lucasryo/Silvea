@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { posso } from './posso.svelte';
   import { onMount } from 'svelte';
   import type { ClinicaDaPlataforma, Plano } from '../gestao/tipos';
   import { ehErro, le, pede, recado } from '../nucleo/api';
@@ -68,7 +69,7 @@
 <Faixa>
   <Abas nome="Cobrança" opcoes={[{ v: 'mes', t: 'Mensalidades' }, { v: 'planos', t: 'Planos' }]} valor={aba} onmuda={(x) => (location.hash = x === 'mes' ? 'cobranca' : 'planos')} naFaixa />
   <span class="cresce"></span>
-  {#if aba === 'planos'}<button class="bt tinta" onclick={(e) => (novo = origemDe(e))}>Criar plano</button>{:else}<Acha bind:valor={busca} nome="Achar clínica" dica="Achar clínica" />{/if}
+  {#if aba === 'planos'}{#if posso('cobranca')}<button class="bt tinta" onclick={(e) => (novo = origemDe(e))}>Criar plano</button>{/if}{:else}<Acha bind:valor={busca} nome="Achar clínica" dica="Achar clínica" />{/if}
 </Faixa>
 {#if aba === 'planos'}<Planos {planos} {casas} {onplano} criar={novo} onfechou={() => (novo = null)} />
 {:else}
@@ -91,7 +92,7 @@
             <td class="larga">{diaCurto(f.vence)}</td>
             <td class="tres">{#if f.situacao === 'paga'}<span class="etiqueta feito">Paga em {diaCurto(f.em!)}</span>{#if f.como}<small>{f.como}</small>{/if}{:else if f.situacao === 'perdoada'}<span class="etiqueta">Perdoada</span>{:else if d}<span class="etiqueta critico">Atrasada há {plural(d, 'dia', 'dias')}</span>{:else}<span class="etiqueta">A vencer</span>{/if}</td>
             <td class="num dois">{reais(f.valor)}</td>
-            <td class="acao">{#if f.situacao === 'aberta'}<button class="bt" onclick={(e) => (pop = { id: f.id, de: origemDe(e) })}>Recebi</button>{/if}</td>
+            <td class="acao">{#if f.situacao === 'aberta' && posso('cobranca')}<button class="bt" onclick={(e) => (pop = { id: f.id, de: origemDe(e) })}>Recebi</button>{/if}</td>
           </tr>
         {/each}{/snippet}
       </Tabela>

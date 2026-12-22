@@ -18,7 +18,8 @@ no_banco() { docker compose exec -T banco psql -qAtX -v ON_ERROR_STOP=1 -U silve
 # Anota no banco o que aconteceu aqui, para o painel mostrar. Nunca derruba quem chamou.
 #   marca <copia|prova|vigia|troca> <true|false> [detalhe] [numero]
 marca() {
-  no_banco -v nome="$1" -v certo="$2" -v detalhe="${3:0:900}" -v numero="${4:-}" >/dev/null 2>&1 <<'SQL' || true
+  local detalhe=${3:-}
+  no_banco -v nome="$1" -v certo="$2" -v detalhe="${detalhe:0:900}" -v numero="${4:-}" >/dev/null 2>&1 <<'SQL' || true
 insert into plataforma_marcas (nome, quando, certo, detalhe, numero)
 values (:'nome', now(), :'certo', nullif(:'detalhe', ''), nullif(:'numero', '')::int)
 on conflict (nome) do update set quando = excluded.quando, certo = excluded.certo, detalhe = excluded.detalhe, numero = excluded.numero;

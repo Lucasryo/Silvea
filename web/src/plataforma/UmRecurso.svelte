@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { posso } from './posso.svelte';
   import Chave from '../modulos/Chave.svelte';
   import { alta, diaFalado, partes, somaDias } from '../nucleo/tempo';
   import { primeiro } from '../nucleo/texto';
@@ -23,7 +24,8 @@
 
 <div class={['um', { pede: n.pediu }]}>
   <span class="cresce"><b class="corta">{nome}</b><small class={{ fora: n.fora }}>{n.pediu ? `${primeiro(n.pediu.quem)} pediu, ${diaFalado(partes(n.pediu.em, FUSO).dia, hoje)}` : porque(n)}</small></span>
-  {#if n.pediu && n.fora !== 'parado'}<button class="bt" disabled={parado} onclick={() => onmuda({ estado: 'plano' })}>Agora não</button><button class="bt tinta" disabled={parado} onclick={() => onmuda({ estado: 'ligado', ate: em14 })}>Liberar 14 dias</button>
+  {#if !posso('clientes', 'operacao')}{#if n.pediu}<span class="etiqueta cor">Esperando</span>{/if}
+  {:else if n.pediu && n.fora !== 'parado'}<button class="bt" disabled={parado} onclick={() => onmuda({ estado: 'plano' })}>Agora não</button><button class="bt tinta" disabled={parado} onclick={() => onmuda({ estado: 'ligado', ate: em14 })}>Liberar 14 dias</button>
   {:else}
     {#if n.fora !== 'parado' && (n.fora || n.excecao === 'ligado')}<button class="bt solto" disabled={parado} aria-label="Prazo de {nome} em {de}" onclick={abre}>{n.ate ? 'Mudar o prazo' : n.fora ? 'Emprestar' : 'Pôr prazo'}</button>{/if}
     <Chave nome="{nome} em {de}" on={!n.fora} espera={parado || n.fora === 'parado'} onmuda={() => n.fora === 'parado' || onmuda(vira(n, regra))} />

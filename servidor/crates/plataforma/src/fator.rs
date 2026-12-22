@@ -12,6 +12,7 @@ use nucleo::{
     banco::Tx,
     erro::Corpo,
     fator::{self, Digitado, Guardado},
+    medidas::aparelho,
     novo_id,
     sessao::{exige_marca, novo_token, resume},
 };
@@ -23,7 +24,7 @@ use uuid::Uuid;
 use crate::{
     Casa,
     entrar::{HORAS, cookie},
-    quem::no_painel,
+    quem::{no_painel, origem},
 };
 
 fn assunto(usuario: Uuid) -> String {
@@ -172,10 +173,10 @@ pub async fn codigo(
     let restam: i64 = sqlx::query_scalar(
         "with gasto as (delete from plataforma_passes where usuario_id = $2), \
               limpa as (delete from plataforma_sessoes where expira_em < now()), \
-              s as (insert into plataforma_sessoes (token_hash, usuario_id, expira_em) \
-                    values ($1, $2, now() + make_interval(hours => $3)) returning usuario_id), \
-              h as (insert into plataforma_historico (id, usuario_id, acao) \
-                    select unnest($4::uuid[]), usuario_id, unnest($5::text[]) from s) \
+              s as (insert into plataforma_sessoes (token_hash, usuario_id, expira_em, origem, aparelho) \
+                    values ($1, $2, now() + make_interval(hours => $3), $6, $7) returning usuario_id), \
+              h as (insert into plataforma_historico (id, usuario_id, acao, origem, aparelho) \
+                    select unnest($4::uuid[]), usuario_id, unnest($5::text[]), $6, $7 from s) \
          select count(*) from plataforma_reservas where usuario_id = $2 and usada_em is null",
     )
     .bind(resumo.as_slice())
@@ -187,6 +188,8 @@ pub async fn codigo(
         (_, true) => vec!["entrou_com_reserva"],
         _ => vec!["entrou"],
     })
+    .bind(origem(&h))
+    .bind(aparelho(&h))
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;

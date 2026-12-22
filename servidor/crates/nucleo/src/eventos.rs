@@ -125,6 +125,7 @@ pub async fn ouve(app: App) {
     loop {
         if let Err(e) = ouve_uma_vez(&app).await {
             tracing::warn!(erro = %crate::Erro::from(e), "parou de ouvir o banco, tentando de novo");
+            ouviu(false);
         }
         app.esquece_tudo();
         app.eventos.todos();
@@ -132,10 +133,15 @@ pub async fn ouve(app: App) {
     }
 }
 
+fn ouviu(certo: bool) {
+    crate::diario::rodou("Avisar as telas ao vivo", 60, certo, Duration::ZERO);
+}
+
 async fn ouve_uma_vez(app: &App) -> Result<(), sqlx::Error> {
     // Conexão própria: não gasta vaga do grupo que atende pedidos.
     let mut l = PgListener::connect(&app.config.banco_url).await?;
     l.listen(CANAL).await?;
+    ouviu(true);
     app.esquece_tudo();
     app.eventos.todos();
     loop {
@@ -148,9 +154,11 @@ async fn ouve_uma_vez(app: &App) -> Result<(), sqlx::Error> {
                 tokio::time::timeout(Duration::from_secs(5), sqlx::query("select 1").execute(&mut l))
                     .await
                     .map_err(|_| sqlx::Error::PoolTimedOut)??;
+                ouviu(true);
                 continue;
             }
         };
+        ouviu(true);
         match serde_json::from_str::<Evento>(n.payload()) {
             // Clínica zerada é a Silvea falando com todas: módulo parado ou liberado, recado no alto da tela.
             Ok(e) if e.clinica.is_nil() => {

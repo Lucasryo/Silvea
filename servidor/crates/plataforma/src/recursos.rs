@@ -20,7 +20,7 @@ use uuid::Uuid;
 use crate::{
     Casa,
     clinicas::{historia, medido},
-    quem::Quem,
+    quem::{AtendeOuOpera, Opera, Quem},
 };
 
 /// O dia em Brasília, que é o do contrato. O Brasil não tem mais horário de verão.
@@ -336,7 +336,7 @@ pub struct MudaAlcance {
 /// Em todas, em parte delas ou em nenhuma. Vale na hora, em todas as telas abertas.
 pub async fn alcanca(
     State(casa): State<Casa>,
-    q: Quem,
+    Opera(q): Opera,
     Caminho(id): Caminho<String>,
     Corpo(c): Corpo<MudaAlcance>,
 ) -> Resposta<Json<Value>> {
@@ -429,7 +429,7 @@ pub fn dia(t: &str) -> Resposta<Date> {
 /// Dá, empresta ou tira um recurso de uma clínica só. Dar leva junto aquilo de que ele depende.
 pub async fn da(
     State(casa): State<Casa>,
-    q: Quem,
+    AtendeOuOpera(q): AtendeOuOpera,
     Caminho((id, modulo)): Caminho<(Uuid, String)>,
     Corpo(c): Corpo<MudaDada>,
 ) -> Resposta<Json<Value>> {

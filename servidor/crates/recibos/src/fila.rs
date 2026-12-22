@@ -30,6 +30,8 @@ pub async fn manda_sempre(app: App, porta: Porta) {
     }
     loop {
         tokio::time::sleep(PAUSA).await;
+        let t = std::time::Instant::now();
+        let rodou = |certo| nucleo::diario::rodou("Mandar as notas de serviço", 30, certo, t.elapsed());
         let espera: Vec<(Uuid, Uuid)> =
             match sqlx::query_as("select clinica_id, nota_id from notas_para_enviar()")
                 .fetch_all(&app.banco)
@@ -38,6 +40,7 @@ pub async fn manda_sempre(app: App, porta: Porta) {
                 Ok(l) => l,
                 Err(e) => {
                     tracing::warn!(erro = %Erro::from(e), "a fila das notas não abriu");
+                    rodou(false);
                     continue;
                 }
             };
@@ -46,6 +49,7 @@ pub async fn manda_sempre(app: App, porta: Porta) {
                 tracing::warn!(erro = %e, "a nota não andou");
             }
         }
+        rodou(true);
     }
 }
 

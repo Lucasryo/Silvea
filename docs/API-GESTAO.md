@@ -357,9 +357,41 @@ Só no endereço `painel.<base>`, com outra sessão (cookie `silvea_plataforma`,
 | `GET /plataforma/clinicas/{id}/recursos`, `PUT /plataforma/clinicas/{id}/recursos/{modulo}` `{versao, estado, ate?}` | `estado`: `ligado` dá mesmo fora do plano, `fora` tira, `plano` desfaz a exceção. `ate` empresta até o dia. Dar um leva junto aquilo de que ele depende, e responde o pedido. 409 `parado` |
 | `GET /plataforma/cobranca?mes=AAAA-MM`, `PUT /plataforma/cobranca/{clinica}/{AAAA-MM}` `{versao, situacao, valor, em?, como?}` | `aberta`, `paga` ou `perdoada`. Nada cobra nem suspende sozinho |
 | `GET /plataforma/sistema` | `{agora, alertas, servidores, linha, fatos, marcas, movimento, banco, falhas}`. `linha` são as últimas 24 horas em 288 pedaços de cinco minutos. A rota que falhou aparece pelo desenho, `GET /pacientes/{id}`, nunca pelo endereço pedido |
-| `GET`, `POST /plataforma/equipe` `{nome, email, codigo}`, `PATCH /plataforma/equipe/{id}` `{ativo, codigo}` | Pôr e tirar gente pede o código do aplicativo de quem faz. `senha_inicial` aparece uma vez. Ninguém tira o próprio acesso |
+| `GET`, `POST /plataforma/equipe` `{nome, email, papel, codigo}`, `PATCH /plataforma/equipe/{id}` `{ativo?, papel?, codigo}` | Pôr, tirar e mudar papel pede o código do aplicativo de quem faz. `senha_inicial` aparece uma vez. Ninguém muda o próprio acesso, e sempre sobra um dono |
 | `GET`, `POST /plataforma/comunicados` `{id?, texto, ate, clinica_id?}`, `POST /plataforma/comunicados/{id}/recolher` | Recado no alto da tela. Sem `clinica_id` vai para todas |
-| `GET /plataforma/historico?clinica_id&cursor` | `{itens: [{id, quando, acao, quem, clinica, detalhe}], cursor}` |
+| `GET /plataforma/historico?clinica_id&quem&assunto&de&ate&busca&cursor` | `{itens: [{id, n, quando, acao, quem, clinica, detalhe, origem, aparelho, elo}], cursor}`. `assunto`: `acesso`, `clientes`, `recursos`, `cobranca`, `equipe`, `operacao`, `saida` |
+| `GET /plataforma/historico/conferir` | `{total, quebrou, selo}`. Cada linha leva o resumo da anterior: `quebrou` é o número da primeira que não confere, ou nulo |
+| `POST /plataforma/exportar` `{o_que, filtro?}` | Planilha CSV de `auditoria`, `registros` ou `uso`, com o filtro da tela e até 20 mil linhas. Fica no histórico |
+| `GET /plataforma/resumo` | A primeira tela: hoje e a semana passada, erros, incidentes abertos, clientes, disponibilidade |
+| `GET /plataforma/medidas?periodo` | `periodo`: `1h`, `24h`, `7d` ou `30d`. `{passo_s, pedacos, linha, antes, fatos}`. `fatos` é o que a equipe mudou |
+| `GET /plataforma/rotas?periodo`, `GET /plataforma/rotas/uma?rota&periodo` | Cada caminho com pedidos, falhas, média, p50, p95 e p99, e o mesmo período de antes. Uma só vem hora a hora |
+| `GET /plataforma/saude` | `{dias, meta, versoes, tarefas, tabelas, banco, consultas}`. `meta` é 99,9% em 30 dias. `consultas` é nulo onde o banco não conta |
+| `GET /plataforma/uso` | Cada clínica com pessoas por dia, dias com uso, pedidos e espaço. Conta, nunca diz quem |
+| `GET /plataforma/erros?estado&origem&busca&ordem`, `GET`, `PATCH /plataforma/erros/{id}` `{versao, estado?, na_proxima?, dono?}` | O mesmo defeito é uma linha só. `estado`: `aberto`, `resolvido`, `ignorado`. Resolvido que acontece de novo volta sozinho; com `na_proxima`, só se for em outra versão |
+| `GET /plataforma/registros?periodo&de&ate&nivel&rota&clinica&servidor&versao&codigo&erro&busca&cursor&depois` | Tudo o que falhou, foi recusado ou demorou, e um em cada cinquenta dos normais. `busca` aceita o código de oito letras que a pessoa viu na tela. `depois` traz só o que chegou desde o último `topo` |
+| `GET`, `POST /plataforma/incidentes` `{id?, titulo, texto, nivel, publico?}`, `PATCH /plataforma/incidentes/{id}` `{versao, assumir?, publico?}`, `POST /plataforma/incidentes/{id}/notas` `{situacao, texto, publico?}` | As regras abrem e fecham sozinhas. O que uma pessoa abriu fecha com `situacao: resolvido`. 409 `fecha_sozinho` |
+| `PATCH /plataforma/regras/{id}` `{versao, ligada?, limite?, silencio_min?}` | `limite` negativo volta ao padrão. Silêncio cala o aviso, não o registro, por até sete dias |
+| `GET`, `POST /plataforma/canais` `{nome, tipo, endereco, nivel}`, `PATCH`, `DELETE /plataforma/canais/{id}`, `POST /plataforma/canais/{id}/provar` | `tipo`: `slack`, `discord`, `outro`. Só https e endereço público. O endereço fica cifrado e não volta |
+| `GET /plataforma/seguranca`, `DELETE /plataforma/sessoes/{id}`, `DELETE /plataforma/sessoes/outras` | Travas, sessões da equipe, entradas recusadas por rede e segundo fator das clínicas |
+| `GET`, `POST /plataforma/chaves` `{nome, alcance, dias, codigo}`, `DELETE /plataforma/chaves/{id}` | `alcance`: `metricas`, `auditoria`, `erros`, `clinicas`. De 1 a 366 dias. `chave` aparece uma vez |
+| `GET /plataforma/leitura`, `/leitura/metricas`, `/leitura/auditoria?depois`, `/leitura/erros`, `/leitura/clinicas` | Para outra ferramenta, com `Authorization: Bearer slv_...`. Só lê. `metricas` vem no texto do Prometheus. 120 por minuto |
+| `POST /plataforma/tropeco`, e `POST /tropeco` no endereço da clínica `{texto, onde?, pilha?}` | A tela conta que quebrou. Do texto sai tudo o que pode ser de alguém. Sempre 204 |
+
+### Papéis da equipe
+Todos veem tudo, porque aqui não há dado de paciente. Mudar depende do papel, e o servidor responde 403 `sem_acesso` a quem não pode.
+
+| Papel | Muda |
+|---|---|
+| `dono` | Tudo. Só ele mexe na equipe e nas chaves |
+| `operacao` | Recursos, erros, alertas, incidentes e canais |
+| `atendimento` | Clínicas, recados e o que cada uma ganha à parte |
+| `financeiro` | Planos, mensalidades e o que é de cobrança na clínica |
+| `leitura` | Nada |
+
+### Situação
+`GET /situacao`, em qualquer endereço e sem entrar: página pública com 90 dias de disponibilidade e os incidentes que a equipe publicou.
+
+Toda resposta da API leva `x-request-id`. Os oito primeiros são o código que a tela mostra quando algo falha.
 
 ### Quando uma clínica alcança um recurso
 Nesta ordem, e a primeira que responde vale: parado em todas, fora; exceção da clínica dentro do prazo, dada ou tirada; plano que não leva, fora; saindo aos poucos e ainda não chegou nela, fora; o resto, dentro. Dentro não é ligado: quem liga e desliga é a gerência da clínica. Está em `nucleo/src/modulos.rs`.

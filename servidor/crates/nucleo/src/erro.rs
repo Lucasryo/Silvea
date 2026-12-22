@@ -6,6 +6,8 @@ use axum::{
 };
 use serde_json::json;
 
+use crate::diario::{Codigo, Falha};
+
 pub type Resposta<T> = Result<T, Erro>;
 
 /// Todo erro que chega à tela. O texto é para a pessoa: curto, sem jargão e com saída.
@@ -138,6 +140,11 @@ impl IntoResponse for Erro {
         if let Some(s) = espera {
             r.headers_mut().insert(header::RETRY_AFTER, s.into());
         }
+        // Para quem mede, do lado de fora: a tela não vê.
+        r.extensions_mut().insert(Codigo(codigo));
+        if status == StatusCode::INTERNAL_SERVER_ERROR {
+            r.extensions_mut().insert(Falha(self.to_string()));
+        }
         r
     }
 }
@@ -146,9 +153,46 @@ impl IntoResponse for Erro {
 fn do_banco(e: &sqlx::Error) -> String {
     match e {
         sqlx::Error::Database(e) => {
-            format!("banco {:?} tabela {:?} regra {:?}", e.code(), e.table(), e.constraint())
+            let codigo = e.code().unwrap_or_default();
+            let mut t = format!("Banco: {}, código \"{codigo}\"", que_foi(&codigo));
+            for (nome, v) in [("tabela", e.table()), ("regra", e.constraint())] {
+                if let Some(v) = v {
+                    t += &format!(", {nome} {v}");
+                }
+            }
+            t
         }
-        e => format!("banco {}", tipo(e)),
+        e => format!("Banco: {}", tipo(e)),
+    }
+}
+
+/// O código do banco em palavras, para quem abre o erro no painel não precisar da tabela dele.
+fn que_foi(codigo: &str) -> &'static str {
+    match codigo {
+        "57014" => "a consulta demorou demais e parou",
+        "40P01" => "duas gravações se travaram",
+        "40001" => "duas gravações ao mesmo tempo",
+        "55P03" => "esperou demais por uma linha presa",
+        "23505" => "registro repetido",
+        "23503" => "aponta para algo que não existe",
+        "23514" => "valor fora da regra",
+        "23502" => "faltou um valor obrigatório",
+        "22001" => "texto maior que o campo",
+        "42501" => "sem permissão",
+        "42883" => "função ou tipo que não combina",
+        "42703" => "coluna que não existe",
+        "42P01" => "tabela que não existe",
+        "53300" => "sem conexão livre",
+        "53100" => "disco cheio",
+        "P0001" => "recusado por uma regra nossa",
+        c => match c.get(..2).unwrap_or_default() {
+            "08" => "caiu a conexão",
+            "22" => "valor que não serve",
+            "42" => "consulta escrita errada",
+            "53" => "sem recurso no servidor",
+            "57" => "banco fechando ou reiniciando",
+            _ => "recusou o pedido",
+        },
     }
 }
 
@@ -206,7 +250,7 @@ mod testes {
             index: "\"nota\"".into(),
             source: "Nair Coelho, penicilina".into(),
         });
-        assert_eq!(e.to_string(), "banco leitura da coluna \"nota\"");
-        assert_eq!(Erro::from(sqlx::Error::Decode("Nair".into())).to_string(), "banco leitura");
+        assert_eq!(e.to_string(), "Banco: leitura da coluna \"nota\"");
+        assert_eq!(Erro::from(sqlx::Error::Decode("Nair".into())).to_string(), "Banco: leitura");
     }
 }

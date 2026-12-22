@@ -1,4 +1,5 @@
 import { depoisDe, espera, pausa } from './espera';
+import { conta } from './tropeco';
 
 const BASE = '/api/v1';
 
@@ -26,6 +27,7 @@ export function recado(e: unknown): string {
   if (e instanceof ErroApi) return e.message;
   // Tropeço nosso, não do servidor: a pessoa lê o recado e o motivo fica no console para quem for consertar.
   console.error(e);
+  conta(e);
   return 'Algo falhou aqui. Tente de novo.';
 }
 
@@ -63,18 +65,24 @@ export function quandoFizer(f: ((passo: string) => void) | null): void {
   aoFazer = f;
 }
 
+/** Em falha nossa, o recado leva o código do pedido: a pessoa lê para o suporte, e o painel acha na hora. */
+function comCodigo(r: Response, m: string): string {
+  const id = r.status === 500 ? (r.headers.get('x-request-id') ?? '') : '';
+  return /^[0-9a-f]{8}/.test(id) ? `${m} Código ${`${id.slice(0, 4)}-${id.slice(4, 8)}`.toUpperCase()}.` : m;
+}
+
 async function leErro(r: Response): Promise<ErroApi> {
   const seg = Number(r.headers.get('retry-after')) || 0;
   try {
     const j = (await r.json()) as { erro?: { codigo?: string; mensagem?: string } };
-    if (j.erro?.codigo) return new ErroApi(r.status, j.erro.codigo, j.erro.mensagem ?? 'Algo falhou aqui.', seg, j);
+    if (j.erro?.codigo) return new ErroApi(r.status, j.erro.codigo, comCodigo(r, j.erro.mensagem ?? 'Algo falhou aqui.'), seg, j);
   } catch {
     /* corpo que não é nosso: um servidor no meio do caminho respondeu */
   }
   const cheio = r.status === 502 || r.status === 503 || r.status === 504;
   return cheio
     ? new ErroApi(503, 'cheio', 'Muita gente ao mesmo tempo. Tente de novo em instantes.', seg || 1)
-    : new ErroApi(r.status, 'interno', 'Algo falhou aqui. Tente de novo.', seg);
+    : new ErroApi(r.status, 'interno', comCodigo(r, 'Algo falhou aqui. Tente de novo.'), seg);
 }
 
 async function uma<T>(metodo: Metodo, caminho: string, corpo: unknown, o: Opcoes): Promise<T> {

@@ -19,11 +19,11 @@ use crate::{
     Casa,
     clinicas::{historia, medido, parece_email, sorteia},
     fator,
-    quem::Quem,
+    quem::{Atende, Manda, PAPEIS, Quem},
 };
 
 const PESSOAS: &str = "select coalesce(jsonb_agg(jsonb_build_object('id', u.id, 'nome', u.nome, 'email', u.email, \
-     'ativo', u.ativo, 'com_fator', exists (select from plataforma_fatores f where f.usuario_id = u.id and f.ligado_em is not null), \
+     'ativo', u.ativo, 'papel', u.papel, 'com_fator', exists (select from plataforma_fatores f where f.usuario_id = u.id and f.ligado_em is not null), \
      'entrou_em', (select max(h.quando) from plataforma_historico h where h.usuario_id = u.id \
         and h.acao in ('entrou', 'entrou_com_reserva'))) order by not u.ativo, u.nome), '[]') from plataforma_usuarios u";
 
@@ -33,7 +33,7 @@ pub async fn equipe(State(casa): State<Casa>, _q: Quem) -> Resposta<Json<Value>>
 }
 
 /// O código do aplicativo, na hora. Código errado conta e prende, como ao entrar.
-async fn exige_codigo(casa: &Casa, q: &Quem, codigo: &str) -> Resposta<()> {
+pub async fn exige_codigo(casa: &Casa, q: &Quem, codigo: &str) -> Resposta<()> {
     let mut tx = casa.tx().await?;
     let r = fator::confere(casa, &mut tx, q.id, codigo).await?;
     tx.commit().await?;
@@ -44,12 +44,21 @@ async fn exige_codigo(casa: &Casa, q: &Quem, codigo: &str) -> Resposta<()> {
 pub struct NovaPessoa {
     nome: String,
     email: String,
+    papel: String,
     codigo: String,
+}
+
+fn confere_papel(p: &str) -> Resposta<()> {
+    if PAPEIS.contains(&p) {
+        Ok(())
+    } else {
+        Err(Erro::invalido("papel_desconhecido", "Escolha um papel da lista."))
+    }
 }
 
 pub async fn poe(
     State(casa): State<Casa>,
-    q: Quem,
+    Manda(q): Manda,
     Corpo(n): Corpo<NovaPessoa>,
 ) -> Resposta<(StatusCode, Json<Value>)> {
     let nome = medido(&n.nome, 2, 120, "Nome")?;
@@ -57,24 +66,26 @@ pub async fn poe(
     if !parece_email(&email) {
         return Err(Erro::invalido("email_invalido", "Este e-mail não parece certo."));
     }
+    confere_papel(&n.papel)?;
     exige_codigo(&casa, &q, &n.codigo).await?;
     let inicial = sorteia()?;
     let hash = senha::embaralha(inicial.clone()).await?;
     let mut tx = casa.tx().await?;
     let id = novo_id();
     let fez = sqlx::query(
-        "insert into plataforma_usuarios (id, nome, email, senha_hash) values ($1, $2, $3, $4) on conflict do nothing",
+        "insert into plataforma_usuarios (id, nome, email, senha_hash, papel) values ($1, $2, $3, $4, $5) on conflict do nothing",
     )
     .bind(id)
     .bind(&nome)
     .bind(&email)
     .bind(hash)
+    .bind(&n.papel)
     .execute(&mut *tx)
     .await?;
     if fez.rows_affected() == 0 {
         return Err(Erro::conflito("email_repetido", "Esta pessoa já está na lista."));
     }
-    historia(&mut tx, &q, "pos_pessoa", None, json!({ "nome": nome })).await?;
+    historia(&mut tx, &q, "pos_pessoa", None, json!({ "nome": nome, "papel": n.papel })).await?;
     tx.commit().await?;
     Ok((
         StatusCode::CREATED,
@@ -84,14 +95,16 @@ pub async fn poe(
 
 #[derive(Deserialize)]
 pub struct MudaPessoa {
-    ativo: bool,
+    ativo: Option<bool>,
+    papel: Option<String>,
     codigo: String,
 }
 
-/// Corta na hora, com as telas abertas dela, ou deixa voltar com a senha que tinha.
+/// Corta na hora, com as telas abertas dela, ou deixa voltar com a senha que tinha. Também muda o papel. Ninguém mexe
+/// no próprio acesso, então sempre sobra quem mande: o dono que pediu.
 pub async fn corta(
     State(casa): State<Casa>,
-    q: Quem,
+    Manda(q): Manda,
     Caminho(id): Caminho<Uuid>,
     Corpo(m): Corpo<MudaPessoa>,
 ) -> Resposta<StatusCode> {
@@ -101,23 +114,45 @@ pub async fn corta(
             "Peça a outra pessoa da equipe para mudar o seu acesso.",
         ));
     }
+    if let Some(p) = &m.papel {
+        confere_papel(p)?;
+    }
     exige_codigo(&casa, &q, &m.codigo).await?;
     let mut tx = casa.tx().await?;
-    let mudou: Option<String> =
-        sqlx::query_scalar("update plataforma_usuarios set ativo = $2 where id = $1 returning nome")
-            .bind(id)
-            .bind(m.ativo)
-            .fetch_optional(&mut *tx)
-            .await?;
-    let nome = mudou.ok_or(Erro::NaoEncontrado)?;
-    if !m.ativo {
+    // Dois donos se tirando ao mesmo tempo: o segundo espera e descobre que já não manda.
+    let ainda: Vec<Uuid> = sqlx::query_scalar(
+        "select id from plataforma_usuarios where ativo and papel = 'dono' order by id for update",
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    if !ainda.contains(&q.id) {
+        return Err(Erro::SemAcesso);
+    }
+    let antes: (String, String) = sqlx::query_as("select nome, papel from plataforma_usuarios where id = $1")
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(Erro::NaoEncontrado)?;
+    sqlx::query("update plataforma_usuarios set ativo = coalesce($2, ativo), papel = coalesce($3, papel) where id = $1")
+        .bind(id)
+        .bind(m.ativo)
+        .bind(&m.papel)
+        .execute(&mut *tx)
+        .await?;
+    if m.ativo == Some(false) {
         sqlx::query("delete from plataforma_sessoes where usuario_id = $1")
             .bind(id)
             .execute(&mut *tx)
             .await?;
     }
-    let acao = if m.ativo { "voltou_pessoa" } else { "cortou_pessoa" };
-    historia(&mut tx, &q, acao, None, json!({ "nome": nome })).await?;
+    if let Some(ativo) = m.ativo {
+        let acao = if ativo { "voltou_pessoa" } else { "cortou_pessoa" };
+        historia(&mut tx, &q, acao, None, json!({ "nome": antes.0 })).await?;
+    }
+    if let Some(p) = m.papel.filter(|p| *p != antes.1) {
+        historia(&mut tx, &q, "mudou_papel", None, json!({ "nome": antes.0, "de": antes.1, "para": p }))
+            .await?;
+    }
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -147,7 +182,7 @@ async fn chama(tx: &mut Tx, clinica: Option<Uuid>, id: Uuid) -> Resposta<()> {
 /// Aparece na hora no alto da tela de quem está dentro, e some sozinho no fim do prazo.
 pub async fn avisa(
     State(casa): State<Casa>,
-    q: Quem,
+    Atende(q): Atende,
     Corpo(r): Corpo<Recado>,
 ) -> Resposta<(StatusCode, Json<Value>)> {
     let texto = medido(&r.texto, 5, 240, "Recado")?;
@@ -181,7 +216,11 @@ pub async fn avisa(
     Ok((StatusCode::CREATED, Json(json!({ "id": id }))))
 }
 
-pub async fn recolhe(State(casa): State<Casa>, q: Quem, Caminho(id): Caminho<Uuid>) -> Resposta<StatusCode> {
+pub async fn recolhe(
+    State(casa): State<Casa>,
+    Atende(q): Atende,
+    Caminho(id): Caminho<Uuid>,
+) -> Resposta<StatusCode> {
     let mut tx = casa.tx().await?;
     let l: Option<(Option<Uuid>, String)> = sqlx::query_as(
         "update comunicados set ate = now(), versao = versao + 1 \

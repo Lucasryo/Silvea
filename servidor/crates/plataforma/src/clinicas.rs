@@ -17,7 +17,7 @@ use uuid::Uuid;
 
 use crate::{
     Casa,
-    quem::Quem,
+    quem::{Atende, AtendeOuCobra, Papel, Quem},
     recursos::{Regua, hoje},
 };
 
@@ -221,7 +221,7 @@ fn confere_slug(s: &str) -> Resposta<()> {
 
 pub async fn cria(
     State(casa): State<Casa>,
-    q: Quem,
+    Atende(q): Atende,
     Corpo(n): Corpo<Nova>,
 ) -> Resposta<(StatusCode, Json<Value>)> {
     let nome = medido(&n.nome, 2, 80, "Nome")?;
@@ -297,13 +297,16 @@ pub async fn historia(
     detalhe: Value,
 ) -> Resposta<()> {
     sqlx::query(
-        "insert into plataforma_historico (id, usuario_id, acao, clinica_id, detalhe) values ($1, $2, $3, $4, $5)",
+        "insert into plataforma_historico (id, usuario_id, acao, clinica_id, detalhe, origem, aparelho) \
+         values ($1, $2, $3, $4, $5, $6, $7)",
     )
     .bind(novo_id())
     .bind(q.id)
     .bind(acao)
     .bind(clinica.into())
     .bind(detalhe)
+    .bind(&q.origem)
+    .bind(&q.aparelho)
     .execute(&mut **tx)
     .await?;
     Ok(())
@@ -328,10 +331,15 @@ pub struct Mudar {
 
 pub async fn muda(
     State(casa): State<Casa>,
-    q: Quem,
+    AtendeOuCobra(q): AtendeOuCobra,
     Caminho(id): Caminho<Uuid>,
     Corpo(m): Corpo<Mudar>,
 ) -> Resposta<Json<Value>> {
+    let de_cobranca = m.valor.is_some() || m.dia_vence.is_some() || m.plano.is_some();
+    let do_resto = m.passo.is_some() || m.area.is_some() || m.responsavel.is_some();
+    if (q.papel == Papel::Atendimento && de_cobranca) || (q.papel == Papel::Financeiro && do_resto) {
+        return Err(Erro::SemAcesso);
+    }
     if m.situacao.as_deref().is_some_and(|s| !SITUACOES.contains(&s)) {
         return Err(Erro::invalido("situacao_desconhecida", "Escolha uma situação da lista."));
     }
@@ -407,46 +415,6 @@ pub async fn muda(
 }
 
 #[derive(Deserialize)]
-pub struct DoHistorico {
-    clinica_id: Option<Uuid>,
-    cursor: Option<Uuid>,
-}
-
-pub async fn historico(
-    State(casa): State<Casa>,
-    _q: Quem,
-    Busca(f): Busca<DoHistorico>,
-) -> Resposta<Json<Value>> {
-    type Fato = (Uuid, OffsetDateTime, String, Option<String>, Option<Uuid>, Option<String>, Option<Value>);
-    const DE: &str = "select h.id, h.quando, h.acao, u.nome, h.clinica_id, c.nome, h.detalhe from (";
-    const ATE: &str = " order by id desc limit $3) h left join plataforma_usuarios u on u.id = h.usuario_id \
-        left join clinicas c on c.id = h.clinica_id order by h.id desc";
-    let filtro = if f.clinica_id.is_some() {
-        "select * from plataforma_historico where clinica_id = $1 and ($2::uuid is null or id < $2)"
-    } else {
-        "select * from plataforma_historico where $1::uuid is null and id < coalesce($2, 'ffffffff-ffff-ffff-ffff-ffffffffffff')"
-    };
-    // Só junta os pedaços fixos acima.
-    let mut l: Vec<Fato> = sqlx::query_as(sqlx::AssertSqlSafe(format!("{DE}{filtro}{ATE}")))
-        .bind(f.clinica_id)
-        .bind(f.cursor)
-        .bind(PAGINA as i64 + 1)
-        .fetch_all(&casa.banco)
-        .await?;
-    let mais = l.len() > PAGINA;
-    l.truncate(PAGINA);
-    let cursor = l.last().filter(|_| mais).map(|h| h.0);
-    let itens: Vec<Value> = l
-        .into_iter()
-        .map(|(id, quando, acao, quem, clinica, nome, detalhe)| {
-            json!({ "id": id, "quando": quando.format(&Rfc3339).ok(), "acao": acao, "quem": quem,
-                "clinica": clinica.map(|id| json!({ "id": id, "nome": nome })), "detalhe": detalhe })
-        })
-        .collect();
-    Ok(Json(json!({ "itens": itens, "cursor": cursor })))
-}
-
-#[derive(Deserialize)]
 pub struct Anotacao {
     texto: String,
 }
@@ -454,7 +422,7 @@ pub struct Anotacao {
 /// O que se combinou com a clínica, para o próximo que atender saber. Fica no histórico, que ninguém apaga.
 pub async fn anota(
     State(casa): State<Casa>,
-    q: Quem,
+    AtendeOuCobra(q): AtendeOuCobra,
     Caminho(id): Caminho<Uuid>,
     Corpo(a): Corpo<Anotacao>,
 ) -> Resposta<StatusCode> {

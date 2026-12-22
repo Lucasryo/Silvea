@@ -26,7 +26,7 @@ use tower_http::{
         CompressionLayer, CompressionLevel, DefaultPredicate, Predicate as _, predicate::NotForContentType,
     },
     limit::RequestBodyLimitLayer,
-    request_id::{MakeRequestUuid, SetRequestIdLayer},
+    request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer},
     services::{ServeDir, ServeFile, fs::ServeFileSystemResponseBody},
     set_header::SetResponseHeaderLayer,
     trace::TraceLayer,
@@ -78,6 +78,7 @@ pub fn todas(app: App, web: &str, ia: Ia) -> Router {
         .merge(online::rotas())
         .merge(desfazer::rotas(motor.clone()))
         .merge(plataforma::rotas(&app))
+        .merge(plataforma::rota_do_tropeco())
         .fallback(async || Erro::NaoEncontrado)
         .layer(from_fn_with_state((app.clone(), motor), desfazer::camada))
         .layer(from_fn_with_state(app.clone(), admite))
@@ -135,6 +136,7 @@ pub fn todas(app: App, web: &str, ia: Ia) -> Router {
         .nest("/api/v1", api)
         // O que o QR do papel abre: quem confere não tem sessão, então fica fora da API e da tela.
         .merge(assinatura::rotas_publicas().layer(from_fn_with_state(app.clone(), admite)))
+        .merge(plataforma::rota_publica(&app).layer(from_fn_with_state(app.clone(), admite)))
         .nest_service("/pecas", pecas)
         .fallback_service(telas)
         .with_state(app)
@@ -186,6 +188,8 @@ pub fn todas(app: App, web: &str, ia: Ia) -> Router {
                     },
                 ),
         )
+        // Volta na resposta: é o código que a pessoa lê para a equipe quando algo falha.
+        .layer(PropagateRequestIdLayer::x_request_id())
         // O número do pedido é sempre nosso: o que vem de fora poderia ser qualquer texto.
         .layer(SetRequestIdLayer::x_request_id(MakeRequestUuid))
         .layer(MapRequestLayer::new(|mut p: Request<Body>| {

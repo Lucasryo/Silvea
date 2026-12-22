@@ -6,6 +6,7 @@ pub mod banco;
 pub mod clinica;
 pub mod cofre;
 pub mod desfazer;
+pub mod diario;
 pub mod erro;
 pub mod estado;
 pub mod eventos;
@@ -29,4 +30,21 @@ pub use sessao::Sessao;
 #[must_use]
 pub fn novo_id() -> uuid::Uuid {
     uuid::Uuid::now_v7()
+}
+
+/// Todo texto que alguém escreveu passa por aqui antes de entrar na página.
+#[must_use]
+pub fn seguro(t: &str) -> String {
+    let mut s = String::with_capacity(t.len());
+    for c in t.chars() {
+        match c {
+            '&' => s.push_str("&amp;"),
+            '<' => s.push_str("&lt;"),
+            '>' => s.push_str("&gt;"),
+            '"' => s.push_str("&quot;"),
+            '\'' => s.push_str("&#39;"),
+            c => s.push(c),
+        }
+    }
+    s
 }

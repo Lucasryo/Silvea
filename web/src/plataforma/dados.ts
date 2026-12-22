@@ -2,7 +2,7 @@ import type { ClinicaDaPlataforma, Plano, RegistroPlataforma, SituacaoClinica } 
 import { pede } from '../nucleo/api';
 import { reais } from '../nucleo/dinheiro';
 import { diaCurto, MESES, partes } from '../nucleo/tempo';
-import { lista, primeiro, semAcento } from '../nucleo/texto';
+import { lista, plural, primeiro, semAcento } from '../nucleo/texto';
 import { contaAlcance } from './recursos';
 
 export const FUSO = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -88,7 +88,7 @@ export function conta(r: RegistroPlataforma, planos: Plano[]): string {
   if (r.acao === 'anotou') return `anotou: ${x.texto}`;
   if (r.acao === 'avisou') return `avisou ${r.clinica ? 'a clínica' : 'todas as clínicas'}: ${x.texto}`;
   if (r.acao === 'recolheu_aviso') return `recolheu o aviso: ${x.texto}`;
-  if (r.acao === 'pos_pessoa') return `pôs ${x.nome} na equipe Silvea`;
+  if (r.acao === 'pos_pessoa') return `pôs ${x.nome} na equipe Silvea${x.papel ? `, em ${NOME_DO_PAPEL[x.papel as string]}` : ''}`;
   if (r.acao === 'cortou_pessoa') return `tirou o acesso de ${x.nome}`;
   if (r.acao === 'voltou_pessoa') return `devolveu o acesso de ${x.nome}`;
   if (r.acao === 'mudou_contrato' && d.de && d.para) {
@@ -102,7 +102,45 @@ export function conta(r: RegistroPlataforma, planos: Plano[]): string {
     if (!m.length) m.push(de.aviso !== para.aviso ? 'mudou o aviso' : 'mudou o cadastro');
     return lista(m);
   }
-  return r.acao.replaceAll('_', ' ');
+  if (r.acao === 'subiu_versao') return `pôs no ar a versão ${String(x.versao).slice(0, 12)}`;
+  return daCasa(r.acao, x) ?? r.acao.replaceAll('_', ' ');
+}
+const LIDAS: Record<string, string> = { metricas: 'medidas', auditoria: 'auditoria', erros: 'erros', clinicas: 'clínicas' };
+const PLANILHA: Record<string, string> = { auditoria: 'a auditoria', registros: 'os registros', uso: 'o uso das clínicas' };
+const NOME_DO_PAPEL: Record<string, string> = { dono: 'dono', operacao: 'operação', atendimento: 'atendimento', financeiro: 'financeiro', leitura: 'leitura' };
+/** O que a equipe faz para cuidar do sistema: erros, alertas, chaves, papéis e o que saiu daqui. */
+function daCasa(acao: string, x: Record<string, unknown>): string | null {
+  const [nome, titulo] = [String(x.nome ?? ''), String(x.titulo ?? '')];
+  switch (acao) {
+    case 'mudou_papel': return `passou ${nome} de ${NOME_DO_PAPEL[x.de as string]} para ${NOME_DO_PAPEL[x.para as string]}`;
+    case 'exportou': return `baixou ${PLANILHA[x.o_que as string] ?? 'uma planilha'}, com ${plural(x.linhas as number, 'linha', 'linhas')}`;
+    case 'encerrou_sessao': return `encerrou a sessão de ${nome}`;
+    case 'encerrou_outras': return `saiu de ${plural(x.quantas as number, 'outro lugar', 'outros lugares')}`;
+    case 'criou_chave': return `criou a chave ${nome}, que lê ${lista((x.alcance as string[]).map((a) => LIDAS[a] ?? a))}`;
+    case 'cortou_chave': return `cortou a chave ${nome}`;
+    case 'resolveu_erro': return `resolveu o erro ${titulo}${x.na_proxima ? ', na próxima versão' : ''}`;
+    case 'ignorou_erro': return `ignorou o erro ${titulo}`;
+    case 'reabriu_erro': return `abriu de novo o erro ${titulo}`;
+    case 'assumiu_erro': return `pegou o erro ${titulo}`;
+    case 'largou_erro': return `largou o erro ${titulo}`;
+    case 'abriu_incidente': return `abriu o incidente ${titulo}${x.publico ? ' e contou às clínicas' : ''}`;
+    case 'assumiu_incidente': return `assumiu o incidente ${titulo}`;
+    case 'largou_incidente': return `largou o incidente ${titulo}`;
+    case 'publicou_incidente': return `pôs na página de situação o incidente ${titulo}`;
+    case 'recolheu_incidente': return `tirou da página de situação o incidente ${titulo}`;
+    case 'anotou_incidente': return x.situacao === 'resolvido' ? `deu por resolvido o incidente ${titulo}` : `escreveu no incidente ${titulo}: ${x.texto}`;
+    case 'pos_canal': return `ligou o canal ${nome}`;
+    case 'tirou_canal': return `tirou o canal ${nome}`;
+    case 'mudou_canal': return x.ativo === false ? `parou o canal ${nome}` : x.ativo ? `voltou a usar o canal ${nome}` : `mudou o que o canal ${nome} recebe`;
+    case 'mudou_regra': {
+      const s = x.silencio_min as number | null;
+      if (s != null) return s ? `calou a regra ${nome} por ${s < 1440 ? plural(s / 60, 'hora', 'horas') : plural(s / 1440, 'dia', 'dias')}` : `voltou a avisar da regra ${nome}`;
+      if (x.ligada != null) return `${x.ligada ? 'ligou' : 'desligou'} a regra ${nome}`;
+      const l = x.limite as number;
+      return l < 0 ? `voltou a regra ${nome} ao padrão` : `mudou a regra ${nome} para ${l}${x.unidade === '%' ? '%' : ` ${x.unidade}`}`;
+    }
+    default: return null;
+  }
 }
 /** Quem está no ar paga; quem está chegando, ainda não. */
 export const paga = (c: Pick<ClinicaDaPlataforma, 'situacao'>): boolean => c.situacao === 'ativa' || c.situacao === 'atencao';

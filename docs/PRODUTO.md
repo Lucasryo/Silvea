@@ -146,10 +146,20 @@ Para quem vende e cuida do sistema, em `painel.<domínio>`, com segundo fator ob
 - **Recursos:** cada recurso mostra uma gota por clínica: cheia usa, vazia pode e não usa, traço está fora. Dá para liberar em todas, aos poucos ou parar com motivo, e antes de confirmar aparece quem ganha e quem perde. Numa clínica só, dá para dar, tirar ou emprestar até um dia.
 - **Pedido:** a gerência toca em Quero usar no que o plano não leva, e o pedido chega aqui com um botão que libera 14 dias.
 - **Cobrança:** quem pagou, quem venceu e quanto entrou, com o lembrete pronto para o WhatsApp. Quem diz que recebeu é uma pessoa.
-- **Sistema:** as últimas 24 horas de cinco em cinco minutos, com uma gota em cada mudança que a equipe fez. Se piorou depois dela, dá para ver, e o aviso leva ao recurso suspeito.
+- **Visão geral:** abre dizendo se está tudo no ar e o que pede alguém, cada linha com o botão que resolve. A gota mostra quantos minutos de falha ainda cabem no mês para cumprir 99,9%.
+- **Sistema:** de uma hora a trinta dias, com uma gota em cada mudança que a equipe fez. Caminhos mostra o que pesa, o que falha e o que piorou contra a semana passada. Disponibilidade guarda noventa dias e cada versão. Banco e tarefas mostra o que roda sozinho e o que travou.
+- **Erros:** o mesmo defeito é uma linha só, venha do servidor, da tela de alguém ou de tarefa de fundo, com quantas vezes, em quais clínicas e desde que versão. Alguém pega, resolve ou ignora, e o resolvido que acontece de novo volta sozinho.
+- **Registros:** cada pedido que falhou, demorou ou foi recusado, e uma amostra dos normais, por 14 dias. Arrastar no gráfico recorta o tempo, e dá para ver ao vivo. A pessoa lê na tela dela um código de oito letras, e o código acha o pedido.
+- **Alertas:** o sistema confere as regras a cada minuto, abre o incidente, avisa no Slack, no Discord ou em outro sistema, e fecha quando o sinal some. A equipe escreve o que sabe, e escolhe o que as clínicas leem em `/situacao`.
+- **Auditoria:** cada linha leva o selo da anterior. Se alguém mexer no banco por fora, Conferir a corrente diz em qual linha. Levar planilha também fica escrito.
+- **Acessos:** as travas que faltam fechar, quem da Silvea está dentro agora, de onde vêm as senhas erradas e que clínicas usam o código no celular.
+- **Chaves:** ligam o Grafana, um cofre de auditoria ou uma planilha. Só leem, têm prazo e cortam na hora.
+- **Uso:** pessoas por dia em cada clínica, quem caiu, quem parou e quem está para passar do plano.
+- **Papéis:** dono, operação, atendimento, financeiro e leitura. Todos veem o painel, cada um muda só a sua parte.
+- **Ctrl K:** um campo acha tela, clínica, recurso, erro e código de pedido.
 - **Avisar:** recado no alto da tela de todas ou de uma, com prazo para sumir.
 
-Quanto devolve: vender o recurso a quem já pediu, e parar um defeito sem tirar o sistema do ar.
+Quanto devolve: vender o recurso a quem já pediu, parar um defeito sem tirar o sistema do ar, e saber do problema antes de a clínica ligar.
 
 ## Migrações
 
