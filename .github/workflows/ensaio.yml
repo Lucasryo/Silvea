@@ -34,4 +34,4 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - run: docker build --load -t silvea-banco:ensaio -f entrega/Dockerfile.banco entrega
-      - run: entrega/ensaio.sh silvea:ensaio silvea-banco:ensaio
+      - run: sudo entrega/ensaio.sh silvea:ensaio silvea-banco:ensaio
