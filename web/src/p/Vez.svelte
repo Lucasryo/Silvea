@@ -158,7 +158,7 @@
     margin-top: 16px;
     padding: 12px 14px;
     border-radius: var(--r);
-    background: #fff;
+    background: var(--suave);
   }
   .quanto {
     display: grid;
@@ -169,6 +169,22 @@
   }
   .dois {
     justify-content: center;
+  }
+  .dois .bt {
+    white-space: nowrap;
+  }
+  /* Celular pequeno: os minutos em duas fileiras, com folga para o dedo. */
+  @media (max-width: 350px) {
+    .quanto .linha {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+    }
+    .dois {
+      gap: 0;
+    }
+    .dois .bt {
+      padding-inline: 10px;
+    }
   }
   .depois {
     display: grid;
