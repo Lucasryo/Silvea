@@ -62,8 +62,8 @@
     return () => r.larga();
   });
   const tem = (i: ItemReceita): boolean => r.linhas.some((x) => (i.medicamento_id ? x.medicamento_id === i.medicamento_id : x.nome === i.nome));
-  const sobram = $derived(costumo.filter((c) => !tem(c.item)).slice(0, r.linhas.length ? 3 : 6));
   const daUltima = $derived((ultima?.itens ?? []).slice(0, 3));
+  const sobram = $derived(costumo.filter((c) => !tem(c.item) && !daUltima.some((u) => u.nome === c.item.nome)).slice(0, r.linhas.length ? 3 : 6));
   function repete(i: ItemReceita): string {
     return r.poe({ id: i.medicamento_id, nome: i.nome, unidade: i.unidade, tipo: i.tipo }, i.instrucao, i.quantidade ?? 0);
   }
