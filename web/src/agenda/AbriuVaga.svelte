@@ -71,7 +71,7 @@
             <div class="cresce">
               <h3><Pessoa id={x.paciente.id} nome={x.paciente.nome} /></h3>
               <p class="miudo">{x.porque}. {agenda.nomeTipo(x.tipo_id)}.</p>
-              {#if x.pede}<p class="pede">{x.pede}</p>{/if}
+              {#if x.pede}<p class="pede">Pediu: {x.pede[0]!.toLowerCase()}{x.pede.slice(1)}</p>{/if}
               {#if fone}<a class="fone" href="tel:{fone.replace(/\D/g, '')}">{fone}</a>{/if}
             </div>
             {#if fone}<a class="bt" href={zap(fone.replace(/\D/g, ''), convite(x.paciente.nome, v, curto, sessao.clinica?.nome ?? '', sessao.hoje, sessao.fuso))} target="_blank" rel="noopener noreferrer" onclick={() => (chamados = [...chamados, x.id])}><Icone nome={chamados.includes(x.id) ? 'certo' : 'mandar'} t={16} />{chamados.includes(x.id) ? 'Chamada' : 'Chamar'}</a>{/if}
@@ -95,7 +95,7 @@
   .vaga {
     position: fixed;
     right: 20px;
-    bottom: 20px;
+    bottom: 84px;
     z-index: 40;
     display: flex;
     align-items: center;
@@ -153,7 +153,7 @@
   @media (max-width: 760px) {
     .vaga {
       right: 12px;
-      bottom: calc(76px + env(safe-area-inset-bottom));
+      bottom: calc(136px + env(safe-area-inset-bottom));
     }
     li {
       flex-wrap: wrap;

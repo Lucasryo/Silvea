@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Atende, Direcao } from '../dinheiro/tipos';
-import { caiu, contra, decisoes, eSe, faltas, manchete, media, melhor, porque } from './leitura';
+import { caiu, contra, decisoes, eSe, faltas, insatisfeitos, manchete, media, melhor, porque } from './leitura';
 
 const reais = (v: number): string => `R$ ${v / 100}`;
 const h = (ocupacao: number, m = 0): { abertas_min: number; ocupadas_min: number; ocupacao: number; horarios: number; faltas: number } => ({ abertas_min: 1000, ocupadas_min: ocupacao / 10, ocupacao, horarios: 50, faltas: m });
@@ -37,6 +37,14 @@ describe('o que pede a pessoa', () => {
     const d = base({ meta: null, agenda: { ...h(1), antes: h(1), profissionais: [] } });
     expect(decisoes(d, { meta: true }, reais).map((x) => x.id)).toEqual(['sem-meta']);
     expect(decisoes(d, { meta: false }, reais)).toEqual([]);
+  });
+});
+describe('quem saiu insatisfeito', () => {
+  const um = { paciente: 'Joana Tavares', nota: 4, texto: 'Esperei demais.' };
+  it('vem com o nome, a nota e o que a pessoa escreveu', () => {
+    expect(insatisfeitos([])).toEqual([]);
+    expect(insatisfeitos([um])[0]).toMatchObject({ titulo: 'Joana deu nota 4', texto: '\u201cEsperei demais.\u201d' });
+    expect(insatisfeitos([{ ...um, texto: null }, um])[0]).toMatchObject({ titulo: '2 pessoas deram nota baixa', texto: 'Joana deu 4. Não escreveu o motivo.' });
   });
 });
 describe('contas de desenho', () => {

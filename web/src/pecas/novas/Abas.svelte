@@ -83,7 +83,7 @@
     background: var(--ambar);
   }
   @media (max-width: 900px) {
-    .naFaixa button {
+    .abas button {
       min-height: 44px;
     }
   }

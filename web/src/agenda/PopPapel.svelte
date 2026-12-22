@@ -1,0 +1,41 @@
+<script lang="ts">
+  import { sessao } from '../nucleo/sessao.svelte';
+  import { alta, diaCurto, diaFalado, segunda, somaDias } from '../nucleo/tempo';
+  import type { Id } from '../nucleo/tipos';
+  import type { Origem } from '../pecas/lugar';
+  import Segmento from '../pecas/Segmento.svelte';
+  import VerPapel from '../papel/VerPapel.svelte';
+  import { agenda } from './estado.svelte';
+  import { visao } from './visao.svelte';
+
+  /** A agenda no papel. Começa pelo que está na tela, e o papel muda junto com a escolha. */
+  const { de, onfecha }: { de: Origem | undefined; onfecha: () => void } = $props();
+  const dia = visao.dia || sessao.hoje;
+  let quanto = $state<'dia' | 'semana'>(visao.modo);
+  let quem = $state<Id | ''>(visao.modo === 'semana' ? (visao.profId ?? '') : '');
+  const desde = $derived(quanto === 'dia' ? dia : segunda(dia));
+  const caminho = $derived(`/agenda/papel?de=${desde}&dias=${quanto === 'dia' ? 1 : 7}${quem ? `&profissional_id=${quem}` : ''}`);
+  const sub = $derived(quanto === 'dia' ? alta(diaFalado(dia, sessao.hoje)) : `De ${diaCurto(desde)} a ${diaCurto(somaDias(desde, 6))}`);
+</script>
+
+<VerPapel titulo="Imprimir a agenda" {sub} folhas={[{ nome: 'Agenda', caminho }]} {de} {onfecha}>
+  {#snippet escolha()}
+    <div class="linha quebra">
+      <Segmento nome="Quanto imprimir" opcoes={[{ v: 'dia', t: 'O dia' }, { v: 'semana', t: 'A semana' }]} valor={quanto} onmuda={(v) => (quanto = v)} />
+      {#if agenda.profissionais.length > 1}<select class="entrada" aria-label="De quem" bind:value={quem}><option value="">Todos que atendem</option>{#each agenda.profissionais as p (p.id)}<option value={p.id}>{p.nome}</option>{/each}</select>{/if}
+    </div>
+  {/snippet}
+</VerPapel>
+
+<style>
+  select {
+    flex: 1 1 200px;
+    width: auto;
+    max-width: 320px;
+  }
+  @media (max-width: 760px) {
+    select {
+      max-width: none;
+    }
+  }
+</style>

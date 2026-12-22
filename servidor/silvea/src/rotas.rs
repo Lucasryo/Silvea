@@ -388,6 +388,14 @@ mod testes {
         let (st, h, _) = manda("ipe", None, "/entrar", e).await;
         assert_eq!(st, StatusCode::NO_CONTENT);
         let lia = biscoito(&h);
+        // A senha da estreia só serve para escolher a própria.
+        let (st, _, e) = manda("ipe", Some(&lia), "/pacientes", json!({ "nome": "Paciente Exemplo" })).await;
+        assert_eq!((st, &e["erro"]["codigo"]), (StatusCode::FORBIDDEN, &json!("troque_a_senha")));
+        let t = json!({ "atual": r["senha_inicial"], "nova": "a senha que Lia escolheu 7" });
+        assert_eq!(
+            b.pede_cru("ipe", Some(&lia), "PUT", "/api/v1/eu/senha", Some(t)).await.0,
+            StatusCode::NO_CONTENT
+        );
         let le =
             async |rota: &str| b.pede_cru("ipe", Some(&lia), "GET", &format!("/api/v1{rota}"), None).await.2;
         let p = json!({ "nome": "Dr. Caio Reis", "email": "caio@ipe.exemplo", "cargo": "Profissional", "senha": "outra senha de teste 9" });

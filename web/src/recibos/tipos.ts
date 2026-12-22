@@ -1,0 +1,28 @@
+import type { Centavos, Dia, Id, Instante } from '../nucleo/tipos';
+
+export interface Recibo {
+  id: Id;
+  tipo: 'recibo' | 'estorno';
+  /** Por clínica e por ano, sem buraco: `2026/00017`. */
+  numero: string;
+  paciente_id: Id | null;
+  paciente: string | null;
+  pagador: string;
+  pagador_cpf: string | null;
+  valor: Centavos;
+  pago_em: Dia;
+  emitido_em: Instante;
+  emitido_por: string | null;
+  cancelado_em: Instante | null;
+  cancelado_motivo: string | null;
+  refaz: Id | null;
+  refeito_por: Id | null;
+  lancamentos: Id[];
+  versao: number;
+}
+export interface Pagador { nome: string; cpf: string | null }
+export interface PagoNoAno { lancamento_id: Id; dia: Dia; descricao: string; profissional: string | null; recibo: string | null; valor: Centavos; pagador: string; cpf: string | null }
+export interface DoAno { ano: number; pagadores: (Pagador & { total: Centavos })[]; itens: PagoNoAno[] }
+
+/** O que o papel precisa saber de um pagamento. Serve ao caixa, ao balcão e à ficha. */
+export interface Pago { id: Id; valor: Centavos; dia: Dia; paciente: { id: Id; nome: string } | null; volta?: boolean }

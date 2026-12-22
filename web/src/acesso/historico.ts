@@ -19,16 +19,26 @@ const FEZ: Record<string, string> = {
   deu_senha: 'deu uma senha nova a alguém', ligou_certificado: 'ligou o certificado digital', tirou_certificado: 'tirou o certificado digital',
   vendeu_plano: 'pôs alguém num plano da clínica', renovou_plano: 'renovou um plano', cancelou_plano: 'cancelou um plano', reabriu_plano: 'reabriu um plano', usou_plano: 'usou uma consulta do plano', desfez_uso: 'devolveu um uso do plano', gravou_plano: 'mudou um plano da clínica',
   ligou_tela: 'ligou a tela de chamada', desligou_tela: 'desligou a tela de chamada', mudou_tela: 'mudou a tela de chamada', chamou: 'chamou na tela', tirou_da_tela: 'tirou o nome da tela',
-  mudou_etapa: 'mudou a etapa de um contato', virou_paciente: 'transformou o contato em paciente', soltou_paciente: 'separou o contato do paciente', gravou_origem: 'disse de onde veio o contato', gravou_gasto: 'anotou quanto gastou em divulgação', preparou: 'preparou uma campanha', recolheu: 'recolheu uma campanha',
+  mudou_etapa: 'mudou a etapa de um contato', virou_paciente: 'transformou o contato em paciente', soltou_paciente: 'separou o contato do paciente', gravou_origem: 'disse de onde veio o contato', gravou_gasto: 'anotou quanto gastou em divulgação', preparou: 'preparou uma campanha',
+
+  marcou_engano: 'disse que o registro era de outra pessoa', mudou_de_paciente: 'levou o atendimento para outra pessoa', deu_desconto: 'deu um desconto', trocou_a_forma: 'trocou a forma de pagamento', trocou_pix: 'trocou a chave Pix', conciliou: 'conferiu o extrato', dividiu: 'dividiu um pagamento em formas', recebeu: 'recebeu um pagamento', pediu: 'pediu uma autorização',
+  avisou_atraso: 'avisou de um atraso', comecou: 'começou um atendimento', faltou: 'marcou uma falta', finalizou: 'finalizou um atendimento', dispensou_retorno: 'dispensou o retorno', pediu_retorno: 'pediu um retorno', marcou_pelo_link: 'marcou pelo celular', mudou_a_nota: 'mudou a nota do horário', mudou_de_lugar: 'mudou o horário de lugar', mudou_o_convenio: 'trocou o convênio do horário', mudou_o_tipo: 'trocou o tipo de atendimento', voltou: 'voltou um passo no horário',
+  contagem: 'contou o estoque', entrada: 'deu entrada no estoque', perda: 'registrou uma perda no estoque', uso: 'deu saída no estoque', gravou: 'guardou uma frase', aprovou: 'aprovou uma mensagem', mandou_por_fora: 'marcou a mensagem como enviada', mudou_a_poltrona: 'trocou a poltrona', definiu: 'definiu uma meta', montou: 'montou um orçamento', respondeu: 'anotou a resposta do orçamento',
+  criou_regra: 'criou uma regra de repasse', encerrou_regra: 'encerrou uma regra de repasse', ajustou: 'ajustou um repasse', fechou: 'fechou o mês de repasse', fez: 'fez uma tarefa', mudou_nome: 'mudou o nome de alguém',
+  enfileirou: 'mandou emitir uma nota fiscal', descartou: 'descartou uma nota fiscal', configurou: 'mudou os dados da nota fiscal',
 };
-const COISA: Record<string, string> = { contato: 'um contato', profissional: 'quem atende', campanha: 'uma campanha', clube: 'um plano da clínica', rdo: 'o relatório do dia', sala: 'uma sala', tipo: 'um tipo de atendimento', anexo: 'um arquivo', compromisso: 'o horário', paciente: 'a ficha', orcamento: 'um orçamento', canal: 'uma conversa', estoque: 'um item do estoque', mensagem: 'uma mensagem', regra: 'uma regra', tarefa: 'uma tarefa', ajuste: 'um ajuste', mural: 'um aviso do mural', caixa: 'um lançamento do caixa', repasse: 'um repasse', procedimento: 'um preço', convenio: 'um convênio', autorizacao: 'uma autorização', producao: 'uma produção', meta: 'uma meta', glosa: 'uma glosa', usuario: 'o acesso de alguém', modelo_documento: 'um modelo de documento', receita: 'uma receita', documento: 'um documento', bloqueio: 'um bloqueio', passagem: 'a passagem do dia' };
+/** O mesmo verbo em coisas diferentes, quando a frase montada não soaria como gente fala. */
+const NA: Record<string, string> = { 'caixa.confirmou': 'confirmou um recebimento', 'caixa.devolveu': 'devolveu dinheiro', 'caixa.lancou': 'lançou no caixa', 'producao.lancou': 'lançou uma produção', 'compromisso.trocou': 'trocou dois horários de lugar', 'compromisso.marcou': 'marcou um horário', 'compromisso.cancelou': 'cancelou um horário', 'compromisso.confirmou': 'confirmou um horário', 'repasse.reabriu': 'reabriu o mês de repasse', 'paciente.criou': 'cadastrou um paciente', 'rdo.devolveu': 'trouxe de volta uma anotação do dia', 'rdo.tirou': 'tirou uma anotação do dia', 'recado.enviou': 'mandou um recado', 'recibo.emitiu': 'deu um recibo', 'nota.criou': 'começou uma nota fiscal', 'rdo.anotou': 'anotou no relatório do dia', 'contato.anotou': 'anotou na conversa com o contato', 'nota.recusada': 'recebeu a recusa de uma nota fiscal', 'nota.recolheu': 'tirou uma nota da fila', 'serie.cancelou': 'cancelou uma série de horários', 'serie.marcou': 'marcou uma série de horários', 'serie.mudou': 'mudou uma série de horários' };
+/** Verbos que o servidor escreve sem acento e valem para mais de uma coisa. */
+const GERAL: Record<string, string> = { lancou: 'lançou dinheiro ou produção', confirmou: 'confirmou horário ou recebimento', marcou: 'marcou horário', enviou: 'enviou orçamento ou recado', emitiu: 'deu um recibo', recolheu: 'recolheu campanha ou nota', anotou: 'anotou no dia ou num contato', recusada: 'recebeu a recusa de uma nota fiscal' };
+const COISA: Record<string, string> = { contato: 'um contato', profissional: 'quem atende', campanha: 'uma campanha', clube: 'um plano da clínica', rdo: 'o relatório do dia', sala: 'uma sala', equipamento: 'um equipamento', motivo: 'um motivo', frase: 'uma frase', recado: 'um recado', serie: 'uma série de horários', tipo: 'um tipo de atendimento', anexo: 'um arquivo', compromisso: 'o horário', paciente: 'a ficha', orcamento: 'um orçamento', canal: 'uma conversa', estoque: 'um item do estoque', mensagem: 'uma mensagem', regra: 'uma regra', tarefa: 'uma tarefa', ajuste: 'um ajuste', mural: 'um aviso do mural', caixa: 'um lançamento do caixa', repasse: 'um repasse', procedimento: 'um preço', convenio: 'um convênio', autorizacao: 'uma autorização', producao: 'uma produção', meta: 'uma meta', glosa: 'uma glosa', usuario: 'o acesso de alguém', modelo_documento: 'um modelo de documento', receita: 'uma receita', documento: 'um documento', bloqueio: 'um bloqueio', passagem: 'a passagem do dia', recibo: 'um recibo', nota: 'uma nota fiscal' };
 /** Verbo solto do servidor ("mudou", "criou") ganha a coisa. O que for novo ainda sai legível. */
 export function frase(r: Pick<Registro, 'acao' | 'alvo'>): string {
-  return FEZ[r.acao] ?? `${r.acao.replaceAll('_', ' ')}${COISA[r.alvo] && !r.acao.includes('_') ? ` ${COISA[r.alvo]}` : ''}`;
+  return NA[`${r.alvo}.${r.acao}`] ?? FEZ[r.acao] ?? `${r.acao.replaceAll('_', ' ')}${COISA[r.alvo] && !r.acao.includes('_') ? ` ${COISA[r.alvo]}` : ''}`;
 }
 /** As ações que já aconteceram, para escolher uma. O verbo solto vale para várias coisas, e o texto diz isso. */
 export const escolhas = (acoes: string[]): { id: string; texto: string }[] =>
-  acoes.map((a) => ({ id: a, texto: `Quem ${FEZ[a] ?? `${a.replaceAll('_', ' ')}${a.includes('_') ? '' : ' qualquer coisa'}`}` })).sort((a, b) => a.texto.localeCompare(b.texto, 'pt-BR'));
+  acoes.map((a) => ({ id: a, texto: `Quem ${FEZ[a] ?? GERAL[a] ?? `${a.replaceAll('_', ' ')}${a.includes('_') ? '' : ' qualquer coisa'}`}` })).sort((a, b) => a.texto.localeCompare(b.texto, 'pt-BR'));
 /** O que aparece ao lado: o paciente, ou o nome da coisa. Quem mexe em si mesmo não se repete. */
 export const sobreO = (r: Pick<Registro, 'usuario' | 'alvo_nome' | 'paciente'>): string => r.paciente?.nome ?? (r.alvo_nome === r.usuario?.nome ? '' : (r.alvo_nome ?? ''));
 /** Quem fez. Sem usuário, foi o paciente pelo celular, o link ou o próprio sistema. */
@@ -52,7 +62,7 @@ export const TIPOS: { v: Tipo; t: string }[] = [{ v: 'saude', t: 'prontuário e 
 export function tipo(r: Pick<Registro, 'acao' | 'alvo'>): Tipo {
   if (r.alvo === 'usuario') return 'acesso';
   if (/prontuario|alergia|receita|infusao|arcada|atendimento|conversa/.test(r.acao) || ['receita', 'infusao', 'atendimento', 'documento', 'link'].includes(r.alvo)) return 'saude';
-  if (['orcamento', 'caixa', 'repasse', 'procedimento', 'convenio', 'autorizacao', 'producao', 'glosa', 'meta', 'guia'].includes(r.alvo)) return 'dinheiro';
+  if (['orcamento', 'caixa', 'repasse', 'procedimento', 'convenio', 'autorizacao', 'producao', 'glosa', 'meta', 'guia', 'recibo', 'nota'].includes(r.alvo)) return 'dinheiro';
   if (['clinica', 'modulo', 'regra', 'ajuste', 'modelo_documento', 'horario', 'feriado', 'ia'].includes(r.alvo)) return 'ajuste';
   if (['canal', 'estoque', 'mensagem', 'tarefa', 'mural', 'passagem', 'opiniao', 'relatorio'].includes(r.alvo)) return 'rotina';
   return 'agenda';
@@ -63,7 +73,7 @@ export function olhar(r: Pick<Registro, 'acao' | 'alvo' | 'detalhe'>, minuto: nu
   if (/^(cancelou|suspendeu)_/.test(r.acao)) return 'Foi cancelado depois de assinado';
   if (r.acao === 'retirou_alergia') return 'Alergia a menos no prontuário';
   if (r.acao === 'link_encerrado_por_erros') return 'Alguém errou a data cinco vezes';
-  if (/estorn/.test(r.acao)) return 'Dinheiro que voltou';
+  if (/estorn/.test(r.acao) || (r.alvo === 'caixa' && r.acao === 'devolveu')) return 'Dinheiro que voltou';
   if (r.acao === 'deu_senha') return 'Senha dada por outra pessoa';
   if (r.alvo === 'usuario' && /^(mudou|criou)/.test(r.acao)) return 'Mudou quem pode o quê';
   if ((r.acao === 'leu_prontuario' || r.acao === 'entrou') && (minuto < 360 || minuto >= 1320)) return 'Fora do horário';

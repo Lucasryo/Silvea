@@ -21,7 +21,7 @@ export type Permissao =
   | 'EditarFinanceiro' | 'VerFaturamento' | 'ConfigurarFaturamento' | 'RegistrarGlosa' | 'VerIndicadores' | 'DefinirMetas'
   | 'GerenciarEquipe' | 'VerAuditoria' | 'DesfazerDosOutros' | 'ReceberNoBalcao' | 'GerenciarCampanhas';
 export interface Eu {
-  usuario: { id: Id; nome: string; email: string; cargo: Cargo; profissional_id: Id | null; /** Falso para quem nunca criou. Servidor antigo não diz. */ tem_pin?: boolean };
+  usuario: { id: Id; nome: string; email: string; cargo: Cargo; profissional_id: Id | null; /** Falso para quem nunca criou. Servidor antigo não diz. */ tem_pin?: boolean; /** Nulo para quem não atende. */ tem_conselho?: boolean | null };
   clinica: Clinica;
   permissoes: string[];
   modulos: string[];
@@ -355,6 +355,8 @@ export interface Infusao {
   encerrada_em: Instante | null;
   encerrada_por: string | null;
   suspensa_motivo: string | null;
+  /** O que foi assinado e guardado. */
+  papel: { digital: boolean } | null;
   versao: number;
 }
 export interface NaSala {

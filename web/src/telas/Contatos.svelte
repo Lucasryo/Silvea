@@ -354,6 +354,9 @@
       flex-basis: 100%;
       height: 46px;
     }
+    .ferramentas > .cresce {
+      display: none;
+    }
     .acha {
       flex: 1;
       order: 2;

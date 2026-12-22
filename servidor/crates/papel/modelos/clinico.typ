@@ -322,6 +322,7 @@
     resumo: "Uso interno. Feita aqui na clínica, pela equipe. Não vale na farmácia.",
     lado: { if not vazio(f.numero) { text(weight: 700, f.numero); linebreak() }; data-de-hoje() },
   )
+  if not vazio(f.suspensa) { aviso("Suspensa", texto: f.suspensa); v(3mm, weak: true) }
   if f.alergias.len() > 0 {
     aviso("Alergia a " + f.alergias.join(", ", last: " e "), texto: "Confira com o paciente antes de cada item.")
     v(5mm, weak: true)
@@ -364,8 +365,14 @@
     )
     v(4mm)
     text(weight: 600, "Motivo do que não foi feito")
-    text(fill: cinza)[ (número do item, hora e motivo)]
-    for _ in range(3) { v(7mm); risca(0.4pt + cinza) }
+    if f.nao_feitos.len() > 0 {
+      for m in f.nao_feitos { v(2.4mm, weak: true); text(m) }
+      if f.itens.any(i => i.feito == none) { v(7mm); risca(0.4pt + cinza) }
+      v(3mm)
+    } else {
+      text(fill: cinza)[ (número do item, hora e motivo)]
+      for _ in range(3) { v(7mm); risca(0.4pt + cinza) }
+    }
     set text(size: corpo)
     assinatura(f.assinatura, f.profissional, ao-lado: linha-para-assinar("Enfermagem", "Nome, COREN e assinatura"))
   })

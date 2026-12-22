@@ -1,10 +1,9 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { aplica, doEstado, filtra, oque, quem, somas, type Coluna, type Estado, type Feito, type Sentido } from '../caixa/lista';
   import PopCancelar from '../caixa/PopCancelar.svelte';
   import PopConfirmar from '../caixa/PopConfirmar.svelte';
   import PopLancamento from '../caixa/PopLancamento.svelte';
-  import PopLancar from '../caixa/PopLancar.svelte';
   import PopLote from '../caixa/PopLote.svelte';
   import PopOrigem from '../caixa/PopOrigem.svelte';
   import Rio from '../caixa/Rio.svelte';
@@ -17,6 +16,7 @@
   import { pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
   import { reais } from '../nucleo/dinheiro';
+  import { pedidos } from '../nucleo/pedidos.svelte';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { alta, diaCurto, diaDaSemana, diaFalado, SEMANA } from '../nucleo/tempo';
@@ -38,6 +38,7 @@
   import Valor from '../pecas/novas/Valor.svelte';
   import Segmento from '../pecas/Segmento.svelte';
   import Vazio from '../pecas/Vazio.svelte';
+  import { temPapel, voltou } from '../recibos/regra';
 
   // Quem vem da Direção já chega no mês, no dia ou na parte que tocou.
   const pedido = rota.parametros;
@@ -47,13 +48,16 @@
   /** O dia tocado no rio filtra a lista. Sem ele, a gota fica em hoje e a lista é o mês. */
   let so = $state<Dia | null>(diasDo(chega).find((d) => d === pedido.get('dia')) ?? null);
   const dia = $derived(so ?? diaDe(mes));
-  let estado = $state<Estado>(pedido.get('dia') ? 'tudo' : 'espera');
+  let estado = $state<Estado>(pedido.get('dia') || pedidos.caixa ? 'tudo' : 'espera');
   let sentido = $state<Sentido>('tudo');
-  let busca = $state('');
+  const veio = Boolean(pedidos.caixa);
+  let busca = $state(pedidos.caixa ?? '');
+  pedidos.caixa = null;
   let ordem = $state<{ por: Coluna; desce: boolean }>({ por: 'dia', desce: false });
   const PAGINA = 50;
   let quantos = $state(PAGINA);
   const marca = new Marca();
+  let controle = $state<HTMLElement>();
   const f = new Fonte(async () => {
     const m = mes;
     const r = await tudo<Lancamento, Lista<Lancamento> & { somas: SomasCaixa }>(`/caixa?de=${primeiroDia(m)}&ate=${ultimoDia(m)}`);
@@ -61,7 +65,12 @@
   });
   onMount(() => {
     const lado = pedido.get('ver') as Lado | null;
-    void f.busca().then(() => {
+    void f.busca().then(async () => {
+      // Quem veio atrás das parcelas de alguém já cai na lista.
+      if (veio) {
+        await tick();
+        controle?.scrollIntoView({ block: 'start' });
+      }
       if (lado && lado in LADOS && !pop) pop = { q: 'origem', lado, de: { x: innerWidth / 2, y: innerHeight / 3, w: 0, h: 0 } };
       if (f.dado && !so && !f.dado.itens.some((l) => l.situacao === 'previsto')) estado = 'tudo';
     });
@@ -115,7 +124,7 @@
   const temForma = $derived(vistos.some((l) => l.forma));
   const comCaixinha = $derived(edita && (estado === 'espera' || estado === 'tudo'));
 
-  type Aberto = { q: 'ver' | 'confirmar' | 'cancelar'; l: Lancamento; de: Origem } | { q: 'lancar' | 'extrato'; de: Origem } | { q: 'lote'; faz: 'confirmar' | 'cancelar'; v: Lancamento[]; de: Origem } | { q: 'origem'; lado: Lado; de: Origem };
+  type Aberto = { q: 'ver' | 'confirmar' | 'cancelar' | 'papel'; l: Lancamento; de: Origem } | { q: 'lancar' | 'extrato'; de: Origem } | { q: 'lote'; faz: 'confirmar' | 'cancelar'; v: Lancamento[]; de: Origem } | { q: 'origem'; lado: Lado; de: Origem };
   let pop = $state.raw<Aberto | null>(null);
   const some = (p: Aberto): void => void (pop === p && (pop = null));
   const ver = (l: Lancamento, de: Origem): void => void (pop = { q: 'ver', l, de });
@@ -167,7 +176,7 @@
       </section>
 
       <section aria-label="Lançamentos">
-        <div class="controle">
+        <div class="controle" bind:this={controle}>
           <Abas nome="Estado" opcoes={ABAS} valor={estado} onmuda={(e) => { estado = e; quantos = PAGINA; }} />
           <span class="cresce"></span>
           {#if so}<button class="bt dia surge" aria-label="Só {quando(so)}. Voltar ao mês" onclick={solta}><Icone nome="agenda" t={15} />{alta(quando(so))}<Icone nome="x" t={14} /></button>{/if}
@@ -181,7 +190,7 @@
               <Ordem v="dia" {ordem} onmuda={(o) => (ordem = o)}><Icone nome="agenda" t={14} />Data</Ordem>
               <Ordem v="quem" {ordem} onmuda={(o) => (ordem = o)}><Icone nome="pessoa" t={14} />De quem ou o quê</Ordem>
               <th class="larga">Categoria</th>{#if temForma}<th class="larga">Forma</th>{/if}<th>Estado</th>
-              <Ordem v="valor" class="num" {ordem} onmuda={(o) => (ordem = o)}>Valor</Ordem>{#if edita && estado !== 'feito' && estado !== 'cancelado'}<th class="acao"><span class="so-leitor">Ação</span></th>{/if}
+              <Ordem v="valor" class="num" {ordem} onmuda={(o) => (ordem = o)}>Valor</Ordem>{#if edita && estado !== 'cancelado'}<th class="acao"><span class="so-leitor">Ação</span></th>{/if}
             {/snippet}
             {#snippet linhas()}
               {#each vistos as l (l.id)}
@@ -194,7 +203,7 @@
                   {#if temForma}<td class="larga apagado">{l.forma ? formaDe(l.forma) : ''}</td>{/if}
                   <td class="quatro"><Selo {l} /></td>
                   <td class="num dois">{entra ? '' : '\u2212 '}{reais(l.valor)}</td>
-                  {#if edita && estado !== 'feito' && estado !== 'cancelado'}<td class="acao">{#if l.situacao === 'previsto'}<button class="bt" aria-label="{entra ? 'Entrou' : 'Saiu'}: {quem(l)}, {reais(l.valor)}" onclick={(e) => (pop = { q: 'confirmar', l, de: origemDe(e) })}>{entra ? 'Entrou' : 'Saiu'}</button>{/if}</td>{/if}
+                  {#if edita && estado !== 'cancelado'}<td class="acao">{#if l.situacao === 'previsto'}<button class="bt" aria-label="{entra ? 'Entrou' : 'Saiu'}: {quem(l)}, {reais(l.valor)}" onclick={(e) => (pop = { q: 'confirmar', l, de: origemDe(e) })}>{entra ? 'Entrou' : 'Saiu'}</button>{:else if temPapel(l)}<button class="bt solto" aria-label="{entra ? 'Recibo' : 'Comprovante'}: {quem(l)}, {reais(l.valor)}" onclick={(e) => (pop = { q: 'papel', l, de: origemDe(e) })}><Icone nome="papel" t={15} />{entra ? 'Recibo' : 'Papel'}</button>{/if}</td>{/if}
                 </tr>
               {/each}
             {/snippet}
@@ -235,8 +244,9 @@
     {#if p.q === 'ver'}<PopLancamento l={p.l} irmas={irmas(p.l)} de={p.de} onfecha={() => some(p)} onvai={(q, l, de) => (pop = { q, l, de })} />
     {:else if p.q === 'confirmar'}<PopConfirmar l={p.l} de={p.de} onfecha={() => some(p)} onmudou={f.busca} />
     {:else if p.q === 'cancelar'}<PopCancelar l={p.l} de={p.de} onfecha={() => some(p)} onmudou={f.busca} />
+    {:else if p.q === 'papel'}{#await import('../recibos/PopPago.svelte') then { default: PopPago }}<PopPago p={{ id: p.l.id, valor: p.l.valor, dia: p.l.dia, paciente: p.l.paciente, volta: voltou(p.l) }} titulo={p.l.descricao} de={p.de} onfecha={() => some(p)} />{/await}
     {:else if p.q === 'lote'}<PopLote v={p.v} faz={p.faz} de={p.de} onfecha={() => some(p)} onpronto={(x) => { marca.limpa(); lote.poe(x); }} />
-    {:else if p.q === 'lancar'}<PopLancar {dia} de={p.de} onfecha={() => some(p)} onmudou={(l) => { if (mesDe(l.dia) === mes) { so = null; estado = 'espera'; } void f.busca(); }} />
+    {:else if p.q === 'lancar'}{#await import('../caixa/PopLancar.svelte') then { default: PopLancar }}<PopLancar {dia} de={p.de} onfecha={() => some(p)} onmudou={(l) => { if (mesDe(l.dia) === mes) { so = null; estado = 'espera'; } void f.busca(); }} />{/await}
     {:else if p.q === 'extrato'}{#await import('../caixa/PopExtrato.svelte') then { default: PopExtrato }}<PopExtrato de={p.de} onfecha={() => some(p)} onmudou={f.busca} />{/await}
     {:else if p.q === 'origem' && d}<PopOrigem itens={d.itens} lado={p.lado} total={d.s[p.lado]} quando="Em {nome}. Toque numa parte para ver os lançamentos." de={p.de} onfecha={() => some(p)} onver={ver} />{/if}
   {/key}
@@ -305,6 +315,11 @@
   .quanto button.falta:hover {
     color: var(--cor);
   }
+  @media (pointer: coarse) {
+    .quanto button.falta {
+      min-height: 44px;
+    }
+  }
   .falta {
     padding: 3px 0;
     color: var(--tinta-2);
@@ -320,6 +335,7 @@
     align-items: center;
     gap: 8px;
     margin-bottom: 10px;
+    scroll-margin-top: 76px;
   }
   .dia {
     border-color: var(--cor);

@@ -71,7 +71,7 @@
           <td class="um"><button class="nome" onclick={(e) => onabre('ver', o, origemDe(e))}>{o.paciente.nome}<span>{o.titulo}</span></button></td>
           <td class="larga apagado">{o.enviado_em ? diaCurto(partes(o.enviado_em, sessao.fuso).dia) : ''}</td>
           <td class="larga">{#if o.chance !== null}<Chance v={o.chance} onabre={(e) => onabre('chance', o, origemDe(e))} />{/if}</td>
-          <td class="tres apagado"><span class={{ tarde: o.situacao === 'enviado' && k.tarde }}>{vivo?.o.id === o.id ? vivo.t : o.situacao === 'enviado' ? k.t : o.situacao === 'rascunho' ? 'Terminar e enviar' : o.situacao === 'recusado' && o.chamar_em ? `Chamar em ${diaCurto(o.chamar_em)}` : respondeu(o, sessao.fuso)}</span></td>
+          <td class="tres apagado"><span class={{ tarde: o.situacao === 'enviado' && k.tarde }}>{vivo?.o.id === o.id ? vivo.t : o.situacao === 'enviado' ? k.t : o.situacao === 'rascunho' ? 'Terminar e enviar' : o.situacao === 'recusado' && o.chamar_em ? `Chamar em ${diaCurto(o.chamar_em)}` : respondeu(o, sessao.fuso, sessao.hoje)}</span></td>
           <td class="quatro"><span class="etiqueta {selo[1]}">{selo[0]}</span></td>
           <td class="num dois">{reais(o.a_pagar)}</td>
           <td class="acao">{#if c === 'soltos'}<button class="bt" onclick={(e) => onabre('ver', o, origemDe(e))}>Continuar</button>{:else if o.situacao !== 'fechado'}<button class="bt" aria-label="Registrar a resposta de {o.paciente.nome}" onclick={(e) => onabre('resposta', o, origemDe(e))}>Resposta</button>{/if}</td>
