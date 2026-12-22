@@ -8,7 +8,7 @@
   import { sobra, type Inteira } from './regra';
 
   /** No balcão, antes de cobrar: esta pessoa já paga um plano, e isto é o que ela ainda pode usar. */
-  const { paciente, compromisso }: { paciente: Id; compromisso?: Id | undefined } = $props();
+  const { paciente, compromisso, onmudou }: { paciente: Id; compromisso?: Id | undefined; onmudou?: () => void } = $props();
   let d = $state.raw<Inteira | null>(null);
   let pop = $state<Origem | null>(null);
   const ve = $derived(sessao.tem('planos') && sessao.pode('VerFichaPaciente') && sessao.pode('VenderPacote'));
@@ -22,7 +22,7 @@
 
 {#if d}
   <button class={['plano sobe', { deve: d.adesao.atrasadas }]} onclick={(e) => (pop = origemDe(e))}><Icone nome="coracao" t={17} /><span class="cresce"><b>{d.adesao.contrato.nome}</b><small>{diz}</small></span><Icone nome="dir" t={16} /></button>
-  {#if pop}{const de = $derived(pop)}{#await import('./PopAdesao.svelte') then { default: PopAdesao }}<PopAdesao id={d.adesao.id} {compromisso} {de} onfecha={() => (pop = null)} onmudou={busca} />{/await}{/if}
+  {#if pop}{const de = $derived(pop)}{#await import('./PopAdesao.svelte') then { default: PopAdesao }}<PopAdesao id={d.adesao.id} {compromisso} {de} onfecha={() => (pop = null)} onmudou={() => { busca(); onmudou?.(); }} />{/await}{/if}
 {/if}
 
 <style>

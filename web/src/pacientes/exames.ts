@@ -20,6 +20,7 @@ export interface Exame {
 }
 export type TipoAnexo = 'exame' | 'laudo' | 'foto' | 'documento';
 export interface Anexo {
+  paciente_id: Id;
   id: Id;
   tipo: TipoAnexo;
   titulo: string;

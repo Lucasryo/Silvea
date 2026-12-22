@@ -10,6 +10,7 @@
   import Icone from '../pecas/Icone.svelte';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
+  import { enviados } from './enviados.svelte';
   import { doNome, type Anexo, type TipoAnexo } from './exames';
 
   /** O arquivo já chega com nome, tipo e data lidos do próprio nome. A pessoa confere e manda. */
@@ -31,7 +32,7 @@
   const pode = (t: TipoAnexo): boolean => (t === 'documento' ? sessao.pode('EditarPaciente') : sessao.pode('EditarProntuario') || sessao.pode('VerProntuario') || sessao.pode('EditarPaciente'));
   const volta = (v: Anexo[]) => async (): Promise<void> => {
     try {
-      for (const a of v) await pede('POST', `/anexos/${a.id}/excluir`, { versao: a.versao, motivo: 'Desfeito logo depois do envio' });
+      for (const a of v) enviados.guarda([await pede<Anexo>('POST', `/anexos/${a.id}/excluir`, { versao: a.versao, motivo: 'Desfeito logo depois do envio' })]);
       onpronto();
     } catch (e) {
       avisos.ruim(recado(e));
@@ -54,11 +55,10 @@
       }
     }
     indo = false;
+    enviados.guarda(foram);
     if (foram.length) onpronto();
     if (l.some((x) => x.erro && !x.fora)) return;
-    // Quem não abre o prontuário manda, mas não tira depois: não oferece o que não vai funcionar.
-    const desfaz = foram.every((a) => (a.tipo === 'documento' ? sessao.pode('EditarPaciente') : sessao.pode('VerProntuario')));
-    avisos.mostra(`${plural(foram.length, 'arquivo guardado', 'arquivos guardados')} em ${primeiro(nome)}.`, desfaz ? () => void volta(foram)() : undefined);
+    avisos.mostra(`${plural(foram.length, 'arquivo guardado', 'arquivos guardados')} em ${primeiro(nome)}.`, () => void volta(foram)());
     fecha();
   }
 </script>
