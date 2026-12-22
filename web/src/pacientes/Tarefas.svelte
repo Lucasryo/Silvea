@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
+  import { passos } from '../desfazer/passos.svelte';
   import type { Tarefa } from '../gestao/tipos';
   import { CARGOS, conclui, quandoVence } from '../interno/tarefas';
   import { le } from '../nucleo/api';
@@ -16,9 +17,16 @@
     const r = await le<Lista<Tarefa>>(`/tarefas?paciente_id=${x}`).catch(() => null);
     if (r && x === id) l = r.itens;
   }
+  let de = '';
   $effect(() => {
-    l = [];
-    void busca(id);
+    const x = id;
+    // Desfez o feito: a tarefa volta para a lista.
+    void passos.vez;
+    untrack(() => {
+      if (x !== de) l = [];
+      de = x;
+      void busca(x);
+    });
   });
   onMount(() => aoVivo.ouve('mudou', (d) => {
     if ((d as Mudou).tipo === 'tarefa') void busca(id);
