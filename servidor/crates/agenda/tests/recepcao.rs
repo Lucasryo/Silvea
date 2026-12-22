@@ -204,3 +204,53 @@ async fn vagas_respeitam_o_horario_da_clinica(dono: PgPool) {
     assert_eq!(vagas("2033-03-07").await, ["2033-03-07T11:00:00Z", "2033-03-07T11:30:00Z"]);
     assert!(vagas("2033-03-06").await.is_empty());
 }
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_recepcao_imprime(dono: PgPool) {
+    use Cargo::{Enfermagem, Financeiro, Recepcao};
+    let p = palco(dono).await;
+    let casa = &p.b.casas[0];
+    let c = p.marcado(comum::DEZ).await;
+    let id = c["id"].as_str().unwrap();
+    sqlx::query(
+        "insert into alergias (clinica_id, id, paciente_id, substancia, registrada_por) values ($1, $2, $3, 'Penicilina', $2)",
+    )
+    .bind(casa.id).bind(novo_id()).bind(casa.paciente).execute(&p.b.dono).await.unwrap();
+    let pdf = async |n: usize, quem: Cargo, rota: &str| {
+        let (st, h, b) = p.b.pede_arquivo(n, quem, "GET", rota, vec![]).await;
+        if st == StatusCode::OK {
+            assert_eq!(h["content-type"], "application/pdf", "{rota}");
+            assert!(b.starts_with(b"%PDF"), "{rota}");
+        }
+        if let Ok(onde) = std::env::var("SILVEA_AMOSTRAS") {
+            let nome: String = rota.chars().map(|c| if c.is_alphanumeric() { c } else { '-' }).collect();
+            std::fs::write(format!("{onde}/{nome}-{quem:?}.pdf"), &b).unwrap();
+        }
+        st
+    };
+    let leu = async || -> i64 {
+        sqlx::query_scalar("select count(*) from auditoria where acao = 'leu_prontuario'")
+            .fetch_one(&p.b.dono)
+            .await
+            .unwrap()
+    };
+    let do_dia = format!("/agenda/imprimir/dia?dia=2026-12-21&profissional_id={}", casa.profissional);
+    let da_semana = format!("/agenda/imprimir/semana?dia=2026-12-23&profissional_id={}", casa.profissional);
+    let ficha = format!("/agenda/compromissos/{id}/ficha");
+    let comprovante = format!("/agenda/compromissos/{id}/comprovante");
+    for rota in [&comprovante, &format!("{comprovante}?formato=bobina"), &do_dia, &da_semana, &ficha] {
+        assert_eq!(pdf(0, Recepcao, rota).await, StatusCode::OK, "{rota}");
+        assert_eq!(pdf(1, Recepcao, rota).await, StatusCode::NOT_FOUND, "{rota}");
+    }
+    for rota in ["/agenda/imprimir/dia?dia=2026-12-21", "/agenda/imprimir/ficha"] {
+        assert_eq!(pdf(0, Recepcao, rota).await, StatusCode::OK, "{rota}");
+    }
+    // A recepção não lê alergia, e o papel dela não a traz. Quem lê prontuário deixa registro.
+    assert_eq!(leu().await, 0);
+    assert_eq!(pdf(0, Enfermagem, &ficha).await, StatusCode::OK);
+    assert_eq!(leu().await, 1);
+    let mut quieto = json!({ "para": "cancelado", "versao": c["versao"], "motivo": "Paciente pediu" });
+    quieto["pin"] = json!(apoio::PIN);
+    assert_eq!(p.anda(&c, Recepcao, quieto).await.0, StatusCode::OK);
+    assert_eq!(codigo(&p.b.pede(0, Financeiro, "GET", &comprovante, None).await), "nao_vale");
+}

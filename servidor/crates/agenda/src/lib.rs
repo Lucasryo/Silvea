@@ -8,6 +8,7 @@ mod espera;
 mod grade;
 mod movimentos;
 mod pacientes;
+mod papel;
 mod retornos;
 mod series;
 mod situacao;
@@ -38,6 +39,11 @@ pub fn rotas() -> Router<App> {
         .route("/agenda/compromissos/{id}", patch(compromissos::move_).get(compromissos::um))
         .route("/agenda/compromissos/{id}/situacao", post(compromissos::situacao))
         .route("/agenda/compromissos/{id}/retorno", post(retornos::pede))
+        .route("/agenda/compromissos/{id}/comprovante", get(papel::comprovante))
+        .route("/agenda/compromissos/{id}/ficha", get(papel::ficha))
+        .route("/agenda/imprimir/dia", get(papel::dia))
+        .route("/agenda/imprimir/semana", get(papel::semana))
+        .route("/agenda/imprimir/ficha", get(papel::em_branco))
         .route("/agenda/trocar", post(troca::troca))
         .route("/agenda/encaixe", get(troca::encaixe))
         .route("/agenda/retornos", get(retornos::lista))

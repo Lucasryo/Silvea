@@ -147,7 +147,7 @@ O que não levamos: chat como tela principal, robôs com rosto, azul com brilho 
 | 0031 | certificados e assinatura | clinico |
 | 0032 | papel e documentos | clinico |
 | 0033 | relatórios, RDO e opinião | alicerce |
-| 0034 | recibos e notas | agenda |
+| 0046 | recibos e notas (a 0034 ficou livre) | agenda |
 | 0035 | cadastro completo, juntar, importar, anexos, exames, segundo fator | alicerce |
 | 0036 | contatos, funil, campanhas, plano da clínica (servidor pronto) | sessão principal |
 | 0037 | IA e consulta falada | clinico |
