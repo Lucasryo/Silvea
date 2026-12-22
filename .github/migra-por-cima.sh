@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Monta o banco com as migrações de antes desta mudança, põe os exemplos de antes e sobe as novas por cima.
-# É o que vai acontecer no servidor de verdade. Uso: ANTES=<commit> SILVEA_BANCO=... migra-por-cima.sh
+# Monta o banco com as migrações de antes desta mudança, enche com os exemplos de antes (o dia e os dois meses de
+# passado) e sobe as novas por cima. É o que vai acontecer no servidor de verdade: a migração chega com dado lá.
+# Uso: ANTES=<commit> DATABASE_URL=... SILVEA_BANCO=... migra-por-cima.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
+silvea=${SILVEA_PROGRAMA:-servidor/target/release/silvea}
 
 if ! git cat-file -e "${ANTES:-nada}^{commit}" 2>/dev/null; then
   echo "::notice::Ramo novo, sem commit de antes para comparar."
@@ -28,9 +30,39 @@ if [ "$editou_fora_do_ar" = sim ]; then
 fi
 
 pasta=$(mktemp -d)
+trap 'rm -rf "$pasta"' EXIT
 git archive "$ANTES" banco | tar x -C "$pasta"
+
+roda() { psql "$SILVEA_BANCO" -q -v ON_ERROR_STOP=1 -f "$1" >/dev/null; }
+linhas() {
+  psql "$SILVEA_BANCO" -At -F ' ' -v ON_ERROR_STOP=1 -c "select tablename, (xpath('/row/n/text()',
+    query_to_xml(format('select count(*) as n from %I', tablename), false, true, '')))[1]::text::bigint
+    from pg_tables where schemaname = 'public' and tablename <> '_sqlx_migrations' order by tablename collate \"C\""
+}
+
 psql "$DATABASE_URL" -c "create database ${SILVEA_BANCO##*/}"
-SILVEA_MIGRACOES="$pasta/banco/migracoes" servidor/target/release/silvea migrar
-psql "$SILVEA_BANCO" -q -v ON_ERROR_STOP=1 -f "$pasta/banco/exemplo.sql"
-servidor/target/release/silvea migrar
-echo "As migrações novas subiram por cima do banco de $ANTES."
+SILVEA_MIGRACOES="$pasta/banco/migracoes" "$silvea" migrar
+roda "$pasta/banco/exemplo.sql"
+[ ! -f "$pasta/banco/exemplo-historia.sql" ] || roda "$pasta/banco/exemplo-historia.sql"
+linhas > "$pasta/antes"
+
+SILVEA_MIGRACOES=banco/migracoes "$silvea" migrar
+linhas > "$pasta/depois"
+
+# Migração que tira linha de propósito diz de qual tabela, numa linha dela: `-- tira linhas de <tabela>`.
+novas=$(git diff --name-only --diff-filter=A "$ANTES" HEAD -- banco/migracoes)
+sumiu=nao
+while read -r tabela eram; do
+  sao=$(awk -v t="$tabela" '$1 == t { print $2 }' "$pasta/depois")
+  [ "${sao:-0}" -lt "$eram" ] || continue
+  # shellcheck disable=SC2086
+  [ -n "$novas" ] && grep -qx -- "-- tira linhas de $tabela" $novas && continue
+  echo "::error::A migração nova tirou linhas de $tabela: eram $eram, ficaram ${sao:-nenhuma, a tabela saiu}."
+  sumiu=sim
+done < "$pasta/antes"
+[ "$sumiu" = nao ] || exit 1
+
+# Os exemplos de agora também entram por cima dos de antes, como em quem já desenvolve com o banco cheio.
+roda banco/exemplo.sql
+roda banco/exemplo-historia.sql
+echo "As migrações novas subiram por cima do banco de $ANTES, com $(awk '{ n += $2 } END { print n }' "$pasta/antes") linhas dentro."

@@ -146,6 +146,10 @@ impl App {
     }
 }
 
+/// O que dá para fazer com a senha que outra pessoa deu: saber quem é, escolher a própria e sair.
+const COM_PROVISORIA: [(&Method, &str); 3] =
+    [(&Method::GET, "/eu"), (&Method::PUT, "/eu/senha"), (&Method::POST, "/sair")];
+
 /// Extrator das rotas com sessão: `Quem(s): Quem`.
 #[derive(Clone)]
 pub struct Quem(pub Arc<Sessao>);
@@ -156,7 +160,12 @@ impl FromRequestParts<App> for Quem {
         exige_marca(&p.method, &p.headers)?;
         let resumo = resume(token_do_cookie(&p.headers).ok_or(Erro::SemSessao)?);
         let DoEndereco(clinica) = DoEndereco::from_request_parts(p, app).await?;
-        app.acha_sessao(clinica, resumo).await.map(Self)
+        let s = app.acha_sessao(clinica, resumo).await?;
+        // Aqui passa todo pedido com sessão: rota nova já nasce fechada para a senha provisória.
+        if s.senha_provisoria && !COM_PROVISORIA.contains(&(&p.method, p.uri.path())) {
+            return Err(Erro::TroqueASenha);
+        }
+        Ok(Self(s))
     }
 }
 
