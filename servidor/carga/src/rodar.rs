@@ -94,6 +94,16 @@ pub async fn rodar(o: &Opcoes) -> Resultado<bool> {
             r
         });
     }
+    let celulares: u32 = o.pega("celulares", pessoas / 10)?;
+    for i in 0..celulares {
+        let t = t.clone();
+        let p = Pessoa::no_celular(i, clinicas);
+        gente.spawn(async move {
+            let mut s = Sorte::nova(1_000_000 + u64::from(i));
+            tokio::time::sleep(aquecer.mul_f64(s.ate(1000) as f64 / 500.0)).await;
+            espera_a_vez(&t, &p, &mut s).await
+        });
+    }
     let vigia = tokio::spawn(acompanha(t.clone()));
     while let Some(r) = gente.join_next().await {
         r??;
@@ -143,6 +153,10 @@ async fn acompanha(t: Arc<Turno>) -> (u64, u64, u64) {
 }
 
 impl Turno {
+    /// Um ou dois segundos para ler o que apareceu, antes do próximo toque.
+    async fn le(&self, s: &mut Sorte) {
+        tokio::time::sleep(Duration::from_millis(1000 + s.ate(1500)).div_f64(self.ritmo)).await;
+    }
     async fn pausa(&self, s: &mut Sorte) {
         let ms = 5000 + s.ate(5000);
         tokio::time::sleep(Duration::from_millis(ms).div_f64(self.ritmo)).await;
@@ -217,28 +231,99 @@ fn aviso(t: &Turno, p: &Pessoa, bloco: &str) {
     t.anota(p, &c);
 }
 
-/// O que cada cargo faz, em partes de 100. A sobra é olhar a agenda.
-struct Mistura {
-    busca: u64,
-    ficha: u64,
-    situacao: u64,
-    marca: u64,
-    escreve: u64,
-    linha: u64,
-    le: u64,
-    receita: u64,
+/// O que alguém faz quando olha de novo para a tela.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Faz {
+    Busca,
+    Ficha,
+    Movimentos,
+    Linha,
+    Situacao,
+    Marca,
+    Desfaz,
+    Balcao,
+    Link,
+    Escreve,
+    Le,
+    Receita,
+    Receitas,
+    Painel,
+    Caixa,
+    Relatorio,
+    Historico,
+    Agenda,
 }
 
-fn mistura(numero: u32) -> Mistura {
-    // Mesma divisão de cargos de `semear`.
-    let (busca, ficha, situacao, marca, escreve, linha, le, receita) = match numero {
-        1..=8 => (4, 6, 0, 0, 55, 9, 8, 8),
-        9..=14 => (15, 17, 23, 0, 0, 10, 10, 0),
-        15..=34 => (28, 17, 18, 12, 0, 0, 0, 0),
-        35..=37 => (30, 30, 0, 0, 0, 0, 0, 0),
-        _ => (20, 15, 5, 5, 0, 0, 0, 0),
-    };
-    Mistura { busca, ficha, situacao, marca, escreve, linha, le, receita }
+/// O que cada cargo faz, em partes de 100. O que sobra é olhar a agenda. Mesma divisão de cargos de `semear`.
+fn mistura(numero: u32) -> &'static [(Faz, u64)] {
+    use Faz::*;
+    match numero {
+        1..=8 => &[
+            (Escreve, 52),
+            (Linha, 8),
+            (Receita, 7),
+            (Le, 7),
+            (Ficha, 5),
+            (Painel, 4),
+            (Busca, 4),
+            (Receitas, 3),
+            (Movimentos, 2),
+        ],
+        9..=14 => &[
+            (Situacao, 22),
+            (Ficha, 15),
+            (Busca, 14),
+            (Linha, 9),
+            (Le, 9),
+            (Painel, 8),
+            (Desfaz, 2),
+            (Movimentos, 2),
+        ],
+        15..=34 => &[
+            (Busca, 24),
+            (Situacao, 17),
+            (Ficha, 14),
+            (Marca, 10),
+            (Balcao, 10),
+            (Painel, 6),
+            (Movimentos, 4),
+            (Desfaz, 2),
+            (Link, 2),
+        ],
+        35..=37 => &[
+            (Busca, 18),
+            (Caixa, 16),
+            (Ficha, 14),
+            (Relatorio, 10),
+            (Movimentos, 10),
+            (Balcao, 6),
+            (Painel, 6),
+        ],
+        _ => &[
+            (Painel, 16),
+            (Busca, 12),
+            (Relatorio, 10),
+            (Ficha, 10),
+            (Historico, 8),
+            (Caixa, 8),
+            (Movimentos, 4),
+            (Situacao, 4),
+            (Marca, 4),
+            (Balcao, 2),
+            (Desfaz, 1),
+        ],
+    }
+}
+
+/// `n` vai de 0 a 99.
+fn sorteia(mistura: &[(Faz, u64)], mut n: u64) -> Faz {
+    for (faz, partes) in mistura {
+        if n < *partes {
+            return *faz;
+        }
+        n -= partes;
+    }
+    Faz::Agenda
 }
 
 /// O que a pessoa tem aberto na mão.
@@ -246,6 +331,8 @@ fn mistura(numero: u32) -> Mistura {
 struct Mesa {
     etag: Option<String>,
     atendimento: Option<(Uuid, i64, String)>,
+    /// A última coisa que ela fez e que ainda dá para desfazer, e o horário que nasceu ali.
+    passo: Option<(Uuid, Option<Uuid>)>,
 }
 
 async fn trabalha(t: &Turno, p: &Pessoa, s: &mut Sorte) -> Resultado<()> {
@@ -256,36 +343,131 @@ async fn trabalha(t: &Turno, p: &Pessoa, s: &mut Sorte) -> Resultado<()> {
     // Cada uma num ponto diferente da pausa, senão as 1200 andariam juntas.
     tokio::time::sleep(Duration::from_millis(s.ate(7500)).div_f64(t.ritmo)).await;
     while Instant::now() < t.fim {
-        let mut n = s.ate(100);
-        let mut caiu_em = |parte: u64| {
-            let aqui = n < parte;
-            n = n.saturating_sub(parte).max(if aqui { 1000 } else { 0 });
-            aqui
-        };
-        if caiu_em(m.busca) {
-            let termo = s.um(&["mar", "ana", "silva", "ros lim", "jo", "vera co", "raf", "so pra"]).copied();
-            let caminho = format!("/pacientes?busca={}", termo.unwrap_or("mar").replace(' ', "%20"));
-            t.pedidor.pede(p, "buscar paciente", Method::GET, &caminho, None, None).await?;
-        } else if caiu_em(m.ficha) {
-            let caminho = format!("/pacientes/{}", p.id(5, 1 + s.ate(t.pacientes)));
-            t.pedidor.pede(p, "ficha", Method::GET, &caminho, None, None).await?;
-        } else if caiu_em(m.linha) {
-            let caminho = format!("/pacientes/{}/linha", p.id(5, 1 + s.ate(t.pacientes)));
-            t.pedidor.pede(p, "linha do tempo", Method::GET, &caminho, None, None).await?;
-        } else if caiu_em(m.le) {
-            le(t, p, s).await?;
-        } else if caiu_em(m.receita) {
-            receita(t, p, s).await?;
-        } else if caiu_em(m.situacao) {
-            situacao(t, p, s).await?;
-        } else if caiu_em(m.marca) {
-            marca(t, p, s).await?;
-        } else if caiu_em(m.escreve) {
-            escreve(t, p, s, &mut mesa).await?;
-        } else {
-            agenda(t, p, &mut mesa).await?;
+        let paciente = p.id(5, 1 + s.ate(t.pacientes));
+        match sorteia(m, s.ate(100)) {
+            Faz::Busca => {
+                let termo =
+                    s.um(&["mar", "ana", "silva", "ros lim", "jo", "vera co", "raf", "so pra"]).copied();
+                let caminho = format!("/pacientes?busca={}", termo.unwrap_or("mar").replace(' ', "%20"));
+                ve(t, p, "buscar paciente", &caminho).await?;
+            }
+            Faz::Ficha => {
+                ve(t, p, "ficha", &format!("/pacientes/{paciente}")).await?;
+            }
+            Faz::Movimentos => {
+                ve(t, p, "movimentos", &format!("/pacientes/{paciente}/movimentos")).await?;
+            }
+            Faz::Linha => {
+                ve(t, p, "linha do tempo", &format!("/pacientes/{paciente}/linha")).await?;
+            }
+            Faz::Receitas => {
+                ve(t, p, "minhas receitas", "/receitas").await?;
+            }
+            Faz::Painel => {
+                ve(t, p, "painel", "/painel").await?;
+            }
+            Faz::Historico => {
+                ve(t, p, "histórico da clínica", "/auditoria").await?;
+            }
+            Faz::Caixa => caixa(t, p, s).await?,
+            Faz::Relatorio => relatorio(t, p, s).await?,
+            Faz::Le => le(t, p, s).await?,
+            Faz::Receita => receita(t, p, s).await?,
+            Faz::Situacao => situacao(t, p, s, &mut mesa).await?,
+            Faz::Marca => marca(t, p, s, &mut mesa).await?,
+            Faz::Desfaz => desfaz(t, p, s, &mut mesa).await?,
+            Faz::Balcao => balcao(t, p, s).await?,
+            Faz::Link => link(t, p, s).await?,
+            Faz::Escreve => escreve(t, p, s, &mut mesa).await?,
+            Faz::Agenda => agenda(t, p, &mut mesa).await?,
         }
         t.pausa(s).await;
+    }
+    Ok(())
+}
+
+async fn ve(t: &Turno, p: &Pessoa, nome: &'static str, caminho: &str) -> Resultado<Value> {
+    Ok(t.pedidor.pede(p, nome, Method::GET, caminho, None, None).await?.corpo)
+}
+
+/// Do primeiro dia do mês até hoje.
+fn do_mes(t: &Turno) -> String {
+    format!("de={}&ate={}", t.hoje.replace_day(1).unwrap_or(t.hoje), t.hoje)
+}
+
+/// O mês no caixa e quem ainda deve dos últimos três meses.
+async fn caixa(t: &Turno, p: &Pessoa, s: &mut Sorte) -> Resultado<()> {
+    ve(t, p, "caixa do mês", &format!("/caixa?{}", do_mes(t))).await?;
+    t.le(s).await;
+    let de = t.hoje - time::Duration::days(90);
+    let caminho = format!("/caixa/maiores?de={de}&ate={}&tipo=entrada&situacao=previsto", t.hoje);
+    ve(t, p, "maiores do caixa", &caminho).await?;
+    Ok(())
+}
+
+async fn relatorio(t: &Turno, p: &Pessoa, s: &mut Sorte) -> Resultado<()> {
+    // Número de atendimento é da gerência. O dinheiro, dela e do financeiro.
+    let quais: &[&str] = if p.numero > 37 {
+        &["atendimentos", "faltas", "espera", "recebido"]
+    } else {
+        &["recebido", "a_receber", "saidas"]
+    };
+    let qual = s.um(quais).copied().unwrap_or("recebido");
+    ve(t, p, "relatório do mês", &format!("/relatorios/{qual}?{}", do_mes(t))).await?;
+    Ok(())
+}
+
+/// Vê o que falta receber de quem está na frente e recebe, se ainda não recebeu.
+async fn balcao(t: &Turno, p: &Pessoa, s: &mut Sorte) -> Resultado<()> {
+    let aqui = |c: &Cartao| matches!(c.situacao.as_str(), "chegou" | "atendimento" | "finalizado");
+    let Some((id, _)) = t.escolhe(p, s, aqui) else { return Ok(()) };
+    let caminho = format!("/balcao/{id}");
+    let v = ve(t, p, "ver o balcão", &caminho).await?;
+    let Some(valor) = v["preco"].as_i64() else { return Ok(()) };
+    t.le(s).await;
+    let forma = s.um(&["pix", "credito", "debito", "dinheiro"]).copied();
+    let corpo = json!({ "id": novo_id(), "valor": valor, "forma": forma });
+    t.pedidor.pede(p, "receber no balcão", Method::POST, &caminho, Some(&corpo), None).await?;
+    Ok(())
+}
+
+/// Manda a pré-consulta de um horário para o celular do paciente.
+async fn link(t: &Turno, p: &Pessoa, s: &mut Sorte) -> Resultado<()> {
+    let Some((id, _)) = t.escolhe(p, s, |c| matches!(c.situacao.as_str(), "marcado" | "confirmado")) else {
+        return Ok(());
+    };
+    let corpo = json!({ "assunto": "preconsulta", "assunto_id": id });
+    t.pedidor.pede(p, "link do paciente", Method::POST, "/links", Some(&corpo), None).await?;
+    Ok(())
+}
+
+/// Tocou no lugar errado: lê o que volta e desfaz.
+async fn desfaz(t: &Turno, p: &Pessoa, s: &mut Sorte, mesa: &mut Mesa) -> Resultado<()> {
+    let Some((passo, nasceu)) = mesa.passo.take() else { return Ok(()) };
+    let caminho = format!("/passos/{passo}/desfazer");
+    let v = ve(t, p, "prévia do desfazer", &caminho).await?;
+    if v["pode"] != true {
+        return Ok(());
+    }
+    t.le(s).await;
+    if let Some(id) = nasceu {
+        // Some da agenda de todos: ninguém mais toca nele.
+        tranca(&t.salas[p.clinica as usize]).cartoes.remove(&id);
+    }
+    let corpo = json!({ "versao": v["versao"], "motivo": "Toquei no horário errado.", "pin": crate::PIN });
+    t.pedidor.pede(p, "desfazer", Method::POST, &caminho, Some(&corpo), None).await?;
+    Ok(())
+}
+
+/// O paciente olha a vez dele na fila, de meio em meio minuto. De vez em quando avisa que vai atrasar.
+async fn espera_a_vez(t: &Turno, p: &Pessoa, s: &mut Sorte) -> Resultado<()> {
+    while Instant::now() < t.fim {
+        if s.ate(12) == 0 {
+            let corpo = json!({ "minutos": 5 + 5 * s.ate(4) });
+            t.pedidor.pede(p, "avisar atraso", Method::POST, "/p/atraso", Some(&corpo), None).await?;
+        }
+        t.pedidor.pede(p, "olhar a vez", Method::POST, "/p/abrir", Some(&json!({})), None).await?;
+        tokio::time::sleep(Duration::from_millis(25_000 + s.ate(10_000)).div_f64(t.ritmo)).await;
     }
     Ok(())
 }
@@ -302,7 +484,7 @@ async fn agenda(t: &Turno, p: &Pessoa, mesa: &mut Mesa) -> Resultado<()> {
     Ok(())
 }
 
-async fn situacao(t: &Turno, p: &Pessoa, s: &mut Sorte) -> Resultado<()> {
+async fn situacao(t: &Turno, p: &Pessoa, s: &mut Sorte, mesa: &mut Mesa) -> Resultado<()> {
     let Some((id, c)) = t.escolhe(p, s, |c| matches!(c.situacao.as_str(), "marcado" | "confirmado")) else {
         return Ok(());
     };
@@ -313,26 +495,29 @@ async fn situacao(t: &Turno, p: &Pessoa, s: &mut Sorte) -> Resultado<()> {
     let v = t.pedidor.pede(p, "mudar situação", Method::POST, &caminho, Some(&corpo), None).await?;
     if v.codigo < 300 {
         t.anota(p, &v.corpo);
+        mesa.passo = v.passo.map(|x| (x, None));
     }
     Ok(())
 }
 
-async fn marca(t: &Turno, p: &Pessoa, s: &mut Sorte) -> Resultado<()> {
+async fn marca(t: &Turno, p: &Pessoa, s: &mut Sorte, mesa: &mut Mesa) -> Resultado<()> {
     let (prof, tipo) = (p.id(2, 1 + s.ate(u64::from(PROFISSIONAIS))), p.id(4, 1 + s.ate(3)));
     let de = t.hoje + time::Duration::days(1 + i64::try_from(s.ate(20))?);
     let caminho = format!("/agenda/vagas?profissional_id={prof}&tipo_id={tipo}&de={de}&dias=7");
     let v = t.pedidor.pede(p, "procurar vaga", Method::GET, &caminho, None, None).await?;
     let vagas = v.corpo["itens"].as_array().cloned().unwrap_or_default();
     let Some(vaga) = s.um(&vagas) else { return Ok(()) };
-    // Lê as opções e toca numa.
-    tokio::time::sleep(Duration::from_millis(800 + s.ate(1500)).div_f64(t.ritmo)).await;
+    t.le(s).await;
     let id = novo_id();
     let corpo = json!({
         "id": id, "paciente_id": p.id(5, 1 + s.ate(t.pacientes)), "profissional_id": prof,
         "sala_id": vaga["sala_id"], "tipo_id": tipo, "inicio": vaga["inicio"],
     });
     t.vai_mudar(p, id, 1);
-    t.pedidor.pede(p, "marcar", Method::POST, "/agenda/compromissos", Some(&corpo), None).await?;
+    let v = t.pedidor.pede(p, "marcar", Method::POST, "/agenda/compromissos", Some(&corpo), None).await?;
+    if let Some(x) = v.passo {
+        mesa.passo = Some((x, Some(id)));
+    }
     Ok(())
 }
 
@@ -384,8 +569,9 @@ async fn le(t: &Turno, p: &Pessoa, s: &mut Sorte) -> Resultado<()> {
     Ok(())
 }
 
-/// Procura o remédio, grava o rascunho, ajusta, lê os avisos e assina com PIN.
+/// Vê o que costuma receitar, procura o remédio, grava o rascunho, ajusta, lê os avisos e assina com PIN.
 async fn receita(t: &Turno, p: &Pessoa, s: &mut Sorte) -> Resultado<()> {
+    ve(t, p, "o que costuma receitar", "/receitas/costumo").await?;
     let termo = s.um(&["amox", "para", "losa", "sert"]).copied().unwrap_or("para");
     let v = t
         .pedidor
@@ -393,16 +579,13 @@ async fn receita(t: &Turno, p: &Pessoa, s: &mut Sorte) -> Resultado<()> {
         .await?;
     let Some(m) = v.corpo["itens"].as_array().and_then(|l| l.first()).cloned() else { return Ok(()) };
     let mut item = json!({ "medicamento_id": m["id"], "nome": m["nome"], "unidade": m["unidade"], "tipo": m["tipo"], "instrucao": "" });
-    let pausa = async |s: &mut Sorte| {
-        tokio::time::sleep(Duration::from_millis(1000 + s.ate(1500)).div_f64(t.ritmo)).await;
-    };
-    pausa(s).await;
+    t.le(s).await;
     // Um em nove pacientes tem alergia a penicilina: o aviso que trava aparece de verdade.
     let corpo =
         json!({ "id": novo_id(), "paciente_id": p.id(5, 1 + s.ate(t.pacientes)), "itens": [item.clone()] });
     let r = t.pedidor.pede(p, "criar receita", Method::POST, "/receitas", Some(&corpo), None).await?;
     let Some(id) = uuid(&r.corpo["id"]) else { return Ok(()) };
-    pausa(s).await;
+    t.le(s).await;
     for (k, v) in [("dose", 1), ("vezes", 2), ("dias", 7), ("quantidade", 14)] {
         item[k] = json!(v);
     }
@@ -411,7 +594,7 @@ async fn receita(t: &Turno, p: &Pessoa, s: &mut Sorte) -> Resultado<()> {
         .pedidor
         .pede(p, "ajustar receita", Method::PUT, &format!("/receitas/{id}"), Some(&corpo), None)
         .await?;
-    pausa(s).await;
+    t.le(s).await;
     let cientes: Vec<Value> = r.corpo["avisos"]
         .as_array()
         .into_iter()
@@ -422,4 +605,21 @@ async fn receita(t: &Turno, p: &Pessoa, s: &mut Sorte) -> Resultado<()> {
     let caminho = format!("/receitas/{id}/assinar");
     t.pedidor.pede(p, "assinar com PIN", Method::POST, &caminho, Some(&corpo), None).await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn a_mistura_de_cada_cargo_cabe_em_cem() {
+        for n in 1..=crate::POR_CLINICA {
+            let m = mistura(n);
+            let soma: u64 = m.iter().map(|(_, p)| p).sum();
+            assert!(soma < 100, "a pessoa {n} nunca olha a agenda");
+            assert_eq!(sorteia(m, 0), m[0].0);
+            assert_eq!(sorteia(m, soma - 1), m[m.len() - 1].0);
+            assert_eq!(sorteia(m, 99), Faz::Agenda);
+        }
+    }
 }
