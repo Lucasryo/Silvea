@@ -24,6 +24,23 @@ async fn zip(b: &Banca, casa: usize) -> std::collections::BTreeMap<String, Strin
         .collect()
 }
 
+/// O que a pessoa contou na pré-consulta: um aviso de quem lê prontuário e outro da recepção.
+async fn aviso_de_alergia(b: &Banca) {
+    let c = &b.casas[0];
+    sqlx::query(
+        "with p as (update pacientes set alergia_perguntada_em = now(), alergia_perguntada_por = $3 where clinica_id = $1 and id = $2) \
+         insert into avisos_paciente (clinica_id, id, paciente_id, tipo, assunto_id, dados) \
+         select $1, gen_random_uuid(), $2, t, gen_random_uuid(), jsonb_build_object('substancia', case t when 'alergia' then 'Dipirona' end) \
+         from unnest(array['alergia','cadastro']) t",
+    )
+    .bind(c.id)
+    .bind(c.paciente)
+    .bind(c.pessoas[&P].id)
+    .execute(&b.dono)
+    .await
+    .unwrap();
+}
+
 /// Se falhou: tabela nova. Diga em `levar.rs` se ela vai no arquivo da clínica, e com que permissão, ou por que fica.
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn toda_tabela_foi_decidida(dono: PgPool) {
@@ -62,8 +79,12 @@ async fn a_clinica_leva_o_que_e_dela(dono: PgPool) {
         .unwrap();
     sqlx::query("insert into alergias (clinica_id, id, paciente_id, substancia, gravidade, registrada_por) values ($1, gen_random_uuid(), $2, 'Penicilina', 'grave', $3)")
         .bind(c.id).bind(c.paciente).bind(c.pessoas[&P].id).execute(&b.dono).await.unwrap();
+    aviso_de_alergia(&b).await;
     let z = zip(&b, 0).await;
+    let a = &z["avisos_paciente.csv"];
+    assert!(a.contains("cadastro") && !a.contains("Dipirona"), "gerência não lê o que a pessoa contou: {a}");
     let p = &z["pacientes.csv"];
+    assert!(!p.contains("alergia"), "{p}");
     assert!(
         p.starts_with("\u{feff}id;nome;") && p.contains("\"'=1+1;\"\"Nair\"\"\"") && p.contains("'+55 11"),
         "{p}"
@@ -104,7 +125,10 @@ async fn a_pessoa_leva_a_ficha_dela(dono: PgPool) {
         .bind(c.id).bind(c.paciente).bind(c.pessoas[&P].id).execute(&b.dono).await.unwrap();
     let rota = format!("/pacientes/{}/levar", c.paciente);
     let pin = || Some(json!({ "pin": PIN }));
+    aviso_de_alergia(&b).await;
     let (st, v) = b.pede(0, P, "POST", &rota, pin()).await;
+    assert_eq!(v["dados"]["avisos_paciente"].as_array().unwrap().len(), 2, "{v}");
+    assert!(v["dados"]["pacientes"][0]["alergia_perguntada_em"].is_string(), "{v}");
     assert_eq!(
         (st, &v["dados"]["alergias"][0]["substancia"], &v["dados"]["pacientes"][0]["nome"]),
         (S::OK, &json!("Penicilina"), &json!("Nair Coelho")),
@@ -117,6 +141,9 @@ async fn a_pessoa_leva_a_ficha_dela(dono: PgPool) {
             && v["aviso"].as_str().unwrap().contains("Sem o prontuário"),
         "{v}"
     );
+    assert_eq!(v["dados"]["avisos_paciente"].as_array().unwrap().len(), 1, "só o da recepção: {v}");
+    let d = v["dados"].to_string();
+    assert!(!d.contains("Dipirona") && !d.contains("alergia_perguntada"), "{v}");
     assert_eq!(erro(&b, P, "POST", &rota, Some(json!({ "pin": "0000" }))).await.1, "pin_errado");
     // Clínica suspensa não escreve, mas leva o que é dela.
     sqlx::query("insert into contratos (clinica_id, plano_id, situacao, aviso, responsavel) select $1, id, 'suspensa', 'Fale com a Silvea.', 'Exemplo' from planos limit 1")

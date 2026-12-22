@@ -430,5 +430,5 @@ Tipos: `exame`, `laudo` e `foto` são prontuário, `documento` não. Abrir pede 
 ### Levar os dados
 | Rota | O que faz |
 |---|---|
-| `POST /levar` `{pin}` [ConfigurarModulos], módulo `levar_dados` | Um zip com um CSV por tabela e um LEIA-ME. Vai só o que a pessoa pode ver: sem [VerProntuario], o prontuário fica de fora e o LEIA-ME diz. Senhas, sessões e conversas da equipe nunca saem. Os arquivos dos pacientes vão como lista. Um arquivo por clínica de cada vez: 409 `ja_levando`. Muitas clínicas ao mesmo tempo no servidor: 409 `levar_ocupado` |
+| `POST /levar` `{pin}` [ConfigurarModulos], módulo `levar_dados` | Um zip com um CSV por tabela e um LEIA-ME. Vai só o que a pessoa pode ver: sem [VerProntuario], o prontuário fica de fora e o LEIA-ME diz, junto com o aviso de alergia da pré-consulta e o registro de que alguém perguntou. Senhas, sessões e conversas da equipe nunca saem. Os arquivos dos pacientes vão como lista. Um arquivo por clínica de cada vez: 409 `ja_levando`. Muitas clínicas ao mesmo tempo no servidor: 409 `levar_ocupado` |
 | `POST /pacientes/{id}/levar` `{pin}` [VerFichaPaciente] | `{clinica, aviso, dados: {tabela: [linhas]}}`, para entregar à pessoa. Mesma regra do prontuário |

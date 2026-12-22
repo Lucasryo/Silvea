@@ -171,6 +171,16 @@ pub const FICA: &[(&str, &str)] = &[
 /// Coluna que não sai de jeito nenhum. Todo `bytea` também fica: é resumo ou segredo.
 const ESCONDE: &[&str] = &["clinica_id", "senha_hash", "pin_hash", "pin_erros", "pin_preso_ate"];
 
+/// O que é de saúde dentro de tabela que não é do prontuário. Quem não o lê leva a tabela sem isto.
+const COLUNA_DE_SAUDE: &[&str] = &["alergia_perguntada_em", "alergia_perguntada_por"];
+/// O mesmo para linhas: o aviso de alergia traz a substância que a pessoa contou na pré-consulta.
+fn linhas_que_vao(tabela: &str, ve: bool) -> &'static str {
+    if tabela == "avisos_paciente" && !ve { "x.tipo <> 'alergia'" } else { "true" }
+}
+fn escondidas(ve: bool) -> Vec<&'static str> {
+    if ve { ESCONDE.to_vec() } else { [ESCONDE, COLUNA_DE_SAUDE].concat() }
+}
+
 /// É a leitura mais pesada que existe aqui, e cada uma segura uma conexão do banco: poucas ao mesmo tempo no servidor.
 static VAGAS: Semaphore = Semaphore::const_new(4);
 /// E uma por clínica: quem baixa devagar não tranca as vizinhas.
@@ -233,11 +243,12 @@ pub async fn clinica(State(app): State<App>, Quem(s): Quem, Corpo(p): Corpo<Pedi
     let (manda, recebe) = mpsc::channel::<Result<Bytes, std::io::Error>>(4);
     let (clinica, nome) = (s.clinica.id, format!("silvea-{}.zip", s.clinica.slug));
     let leia = leia_me(&s);
+    let ve = s.permissoes.tem(P::VerProntuario);
     tokio::spawn(async move {
         let _vaga = vaga;
         let r = tokio::time::timeout(
             Duration::from_mins(15),
-            Box::pin(monta(&app, clinica, leia, &tabelas, &manda)),
+            Box::pin(monta(&app, clinica, leia, (&tabelas, ve), &manda)),
         )
         .await;
         if !matches!(r, Ok(Ok(()))) {
@@ -338,7 +349,7 @@ async fn monta(
     app: &App,
     clinica: Uuid,
     leia: String,
-    tabelas: &[&'static str],
+    (tabelas, ve): (&[&'static str], bool),
     manda: &Canal,
 ) -> Resposta<()> {
     let sai = Sai::default();
@@ -355,7 +366,7 @@ async fn monta(
         let mut tx = app.tx_da_clinica(clinica).await?;
         // Uma tabela grande passa dos 5 segundos dos pedidos comuns. Só lê: não prende ninguém.
         sqlx::query("select set_config('statement_timeout', '300s', true)").execute(&mut *tx).await?;
-        let sql = copia(&mut tx, t).await?;
+        let sql = copia(&mut tx, t, ve).await?;
         z = escreve(z, &sai, manda, move |z| {
             z.start_file(format!("{t}.csv"), como)?;
             z.write_all("\u{feff}".as_bytes())?;
@@ -380,21 +391,21 @@ async fn monta(
 }
 
 /// As colunas que podem sair, com o tipo.
-async fn colunas(tx: &mut Tx, tabela: &str) -> Resposta<Vec<(String, String)>> {
+async fn colunas(tx: &mut Tx, tabela: &str, ve: bool) -> Resposta<Vec<(String, String)>> {
     Ok(sqlx::query_as(
         "select a.attname::text, format_type(a.atttypid, null) from pg_attribute a \
          where a.attrelid = ('public.' || quote_ident($1))::regclass and a.attnum > 0 and not a.attisdropped \
            and a.atttypid <> 'bytea'::regtype and a.attname <> all($2) order by a.attnum",
     )
     .bind(tabela)
-    .bind(ESCONDE)
+    .bind(escondidas(ve))
     .fetch_all(&mut **tx)
     .await?)
 }
 
 /// Os nomes saem da lista fixa daqui e do catálogo do banco, sempre entre aspas: nada que alguém digitou entra no texto.
-async fn copia(tx: &mut Tx, tabela: &str) -> Resposta<String> {
-    let c: Vec<String> = colunas(tx, tabela)
+async fn copia(tx: &mut Tx, tabela: &str, ve: bool) -> Resposta<String> {
+    let c: Vec<String> = colunas(tx, tabela, ve)
         .await?
         .into_iter()
         .map(|(c, tipo)| match tipo.as_str() {
@@ -409,8 +420,9 @@ async fn copia(tx: &mut Tx, tabela: &str) -> Resposta<String> {
         })
         .collect();
     Ok(format!(
-        "copy (select {} from \"{tabela}\") to stdout with (format csv, header, delimiter ';')",
-        c.join(", ")
+        "copy (select {} from \"{tabela}\" x where {}) to stdout with (format csv, header, delimiter ';')",
+        c.join(", "),
+        linhas_que_vao(tabela, ve)
     ))
 }
 
@@ -444,10 +456,10 @@ pub async fn paciente(
             _ => None,
         })
         .map(|(t, onde)| {
-            format!("select '{t}' as t, (select jsonb_agg(jsonb_strip_nulls(to_jsonb(x) - $2::text[])) from \"{t}\" x where {onde}) as l")
+            format!("select '{t}' as t, (select jsonb_agg(jsonb_strip_nulls(to_jsonb(x) - $2::text[])) from \"{t}\" x where {onde} and {}) as l", linhas_que_vao(t, ve))
         })
         .collect();
-    let mut fora: Vec<&str> = ESCONDE.to_vec();
+    let mut fora = escondidas(ve);
     // Resumo, segredo e o que é da clínica, e não da pessoa.
     fora.extend(["resumo_hash", "sha256", "paciente_resumo", "onde", "pedacos", "explicacao"]);
     let v: Value = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
