@@ -102,6 +102,7 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("POST", "/sair", Sem("Para voltar, entre de novo.")),
     ("PUT", "/eu/pin", Sem("Segredo não se guarda para voltar. Troque de novo.")),
     ("PUT", "/eu/senha", Sem("Segredo não se guarda para voltar. Troque de novo.")),
+    ("POST", "/eu/conferir", Sem("Só destrava a tela. Não muda nada da clínica.")),
     ("PUT", "/modulos/{id}", Passo(&["modulo.mudou_modulo"])),
     ("POST", "/equipe", Passo(&["usuario.criou_pessoa"])),
     ("PATCH", "/equipe/{id}", Passo(&["usuario.mudou_acesso", "usuario.mudou_nome"])),
@@ -113,6 +114,12 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("POST", "/eu/fator/desligar", Sem(FATOR)),
     ("POST", "/eu/fator/reservas", Sem("Os códigos de antes deixam de valer. Peça outros quando quiser.")),
     ("POST", "/eu/aparelhos/esquecer", Sem("O aparelho volta a ser lembrado no próximo acesso.")),
+    ("POST", "/eu/aparelhos/encerrar", Sem("Para voltar naquele aparelho, entre de novo.")),
+    (
+        "POST",
+        "/equipe/{id}/senha",
+        Sem("Segredo não se guarda para voltar. Dê outra senha, ou a pessoa troca na conta dela."),
+    ),
     ("POST", "/equipe/{id}/fator/zerar", Sem("A pessoa liga de novo no próximo acesso, no aparelho dela.")),
     ("PUT", "/acessos/fator", Sem("A própria tela liga e desliga a exigência, por cargo.")),
 ];

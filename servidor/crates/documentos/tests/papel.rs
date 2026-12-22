@@ -364,7 +364,7 @@ async fn lote_assina_o_que_da_e_diz_o_que_nao_deu(dono: PgPool) {
     assert_eq!(tipos, ["documento", "receita", "receita"], "{fila}");
     assert!(fila["itens"][1]["dentro"].as_str().is_some_and(|d| !d.is_empty()), "{fila}");
     assert_eq!(m.pede(Recepcao, "GET", "/para-assinar", Value::Null).await.0, 403);
-    let (_, vizinha) = m.b.pede(1, Profissional, "GET", "/para-assinar", None).await;
+    let (_, vizinha) = m.b.pede(1, Profissional, "GET", "/api/v1/para-assinar", None).await;
     assert_eq!(vizinha["itens"], json!([]), "a vizinha não vê");
     let mut errado = lote.clone();
     errado["pin"] = json!("1111");

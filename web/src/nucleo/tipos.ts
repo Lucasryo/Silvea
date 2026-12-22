@@ -47,6 +47,8 @@ export interface Compromisso {
   chegou_em: Instante | null;
   comecou_em: Instante | null;
   terminou_em: Instante | null;
+  /** Quantos minutos o paciente avisou, pelo celular, que vai atrasar. */
+  atraso_min?: number;
   versao: number;
 }
 export interface Profissional {

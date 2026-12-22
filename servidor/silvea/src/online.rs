@@ -29,7 +29,7 @@ const LONGE: Duration = Duration::days(60);
 /// Horários futuros que a pessoa pode ter marcado sozinha ao mesmo tempo.
 const JUNTOS: i64 = 2;
 
-const DA_PLATAFORMA: &str = "É do painel do Silvea, fora de qualquer clínica. Fica no histórico de lá.";
+const DA_PLATAFORMA: &str = "É do painel da Silvea, fora de qualquer clínica. Fica no histórico de lá.";
 const ROTAS: &[(&str, &str, Rota)] = &[
     ("POST", "/p/vagas", Sem("Só mostra os horários livres.")),
     ("POST", "/p/agendar", Passo(&["compromisso.marcou_pelo_link"])),

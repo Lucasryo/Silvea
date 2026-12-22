@@ -287,3 +287,39 @@ async fn busca_medicamento(dono: PgPool) {
     );
     assert_eq!(b.pede(0, Enfermagem, "GET", "/medicamentos?busca=a", None).await.0, 403);
 }
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn cada_um_lista_as_suas(dono: PgPool) {
+    let b = banca(dono).await;
+    let r =
+        cria(&b, json!([{ "nome": "Dipirona 500 mg", "unidade": "comprimido", "tipo": "simples" }])).await;
+    let (st, l) = medica(&b, "GET", "/receitas", Value::Null).await;
+    assert_eq!(st, StatusCode::OK, "{l}");
+    assert_eq!((&l["itens"][0]["id"], &l["itens"][0]["remedios"]), (&r["id"], &json!(["Dipirona 500 mg"])));
+    assert_eq!(medica(&b, "GET", "/receitas?situacao=assinada", Value::Null).await.1["itens"], json!([]));
+    assert_eq!(
+        medica(&b, "GET", "/receitas?situacao=rasgada", Value::Null).await.0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(b.pede(0, nucleo::Cargo::Recepcao, "GET", "/receitas", None).await.0, StatusCode::FORBIDDEN);
+    let (_, vizinha) = b.pede(1, nucleo::Cargo::Profissional, "GET", "/receitas", None).await;
+    assert!(vizinha["itens"].as_array().is_none_or(Vec::is_empty), "vizinha vê: {vizinha}");
+    // O que ela mais assina do mesmo jeito. Rascunho e receita única não contam como costume.
+    let (st, v) = medica(&b, "GET", "/receitas/costumo", Value::Null).await;
+    assert_eq!((st, &v["itens"]), (StatusCode::OK, &json!([])), "{v}");
+    sqlx::query(
+        "insert into receitas (clinica_id, id, paciente_id, profissional_id, situacao, itens, assinada_em, assinada_por, resumo_hash) \
+         select r.clinica_id, gen_random_uuid(), r.paciente_id, r.profissional_id, 'assinada', \
+             jsonb_build_array(jsonb_build_object('nome', 'Dipirona 500 mg', 'instrucao', case when n = 3 then 'outra' else 'se tiver dor' end)), \
+             now(), u.id, '\\x00' from receitas r, lateral (select id from usuarios where clinica_id = r.clinica_id limit 1) u, \
+             generate_series(1, 3) n",
+    )
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    let v = medica(&b, "GET", "/receitas/costumo", Value::Null).await.1;
+    assert_eq!((v["itens"].as_array().unwrap().len(), &v["itens"][0]["vezes"]), (1, &json!(2)), "{v}");
+    assert_eq!(v["itens"][0]["item"]["instrucao"], json!("se tiver dor"));
+    let v = b.pede(1, nucleo::Cargo::Profissional, "GET", "/receitas/costumo", None).await.1;
+    assert!(v["itens"].as_array().is_none_or(Vec::is_empty), "vizinha vê: {v}");
+}

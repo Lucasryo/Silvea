@@ -68,6 +68,14 @@ async fn segredo_nao_fica_no_banco_e_vale_um_aparelho(dono: PgPool) {
     assert_eq!((st, &v["paciente"]), (StatusCode::OK, &json!("Nair")), "{v}");
     let k = h[header::SET_COOKIE].to_str().unwrap();
     assert!(k.contains("HttpOnly") && k.contains("SameSite=Strict") && k.contains("Path=/api/v1/p"), "{k}");
+    // Quem cuida dos dados aparece quando a clínica diz quem é.
+    assert_eq!(v["encarregado_dados"], Value::Null);
+    for (casa, nome) in [(0, "Sofia Lins, dados@lumiar.exemplo"), (1, "da vizinha")] {
+        sqlx::query("insert into ajustes (clinica_id, chave, valor) values ($1, 'encarregado_dados', to_jsonb($2::text))")
+            .bind(b.casas[casa].id).bind(nome).execute(&b.dono).await.unwrap();
+    }
+    let v = b.celular(&mut a, "POST", "/p/abrir", json!({})).await.1;
+    assert_eq!(v["encarregado_dados"], "Sofia Lins, dados@lumiar.exemplo");
     // Reabre sem a data no mesmo aparelho. Quem abre em outro tira o primeiro.
     assert_eq!(b.celular(&mut a, "POST", "/p/abrir", json!({})).await.0, StatusCode::OK);
     let mut outro = Celular { cookie: None, ..a.clone() };
@@ -301,6 +309,42 @@ async fn chegada_uma_vez_so_no_dia(dono: PgPool) {
     // Link de um assunto não faz o que é de outro.
     let r = b.celular(&mut cel, "POST", "/p/documento/assinar", json!({ "nome": "Nair Coelho" })).await;
     assert_eq!(codigo(&(r.0, r.1)), (422, "link_fechado"));
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn atraso_avisa_so_no_dia_e_da_para_voltar(dono: PgPool) {
+    let b = banca(dono).await;
+    let c = b.compromisso(0, "confirmado", "0").await;
+    let (mut cel, _) = b.aberto(Recepcao, "chegada", c).await;
+    for torto in [3, 91, -5] {
+        let r = b.celular(&mut cel, "POST", "/p/atraso", json!({ "minutos": torto })).await;
+        assert_eq!(codigo(&(r.0, r.1)), (422, "atraso_invalido"));
+    }
+    for _ in 0..2 {
+        let (st, v, _) = b.celular(&mut cel, "POST", "/p/atraso", json!({ "minutos": 20 })).await;
+        assert_eq!((st, &v["atraso_min"]), (StatusCode::OK, &json!(20)), "{v}");
+    }
+    assert_eq!(
+        b.conta("select count(*) from auditoria where acao = 'avisou_atraso'").await,
+        1,
+        "repetir não conta de novo"
+    );
+    let (st, v, _) = b.celular(&mut cel, "POST", "/p/atraso", json!({ "minutos": 0 })).await;
+    assert_eq!((st, &v["atraso_min"]), (StatusCode::OK, &json!(null)));
+    b.celular(&mut cel, "POST", "/p/atraso", json!({ "minutos": 30 })).await;
+    b.pelo_sql("update compromissos set inicio = inicio + interval '1 hour', fim = fim + interval '1 hour' where atraso_min = 30")
+        .await
+        .unwrap();
+    assert_eq!(
+        b.conta("select count(*) from compromissos where atraso_min is not null").await,
+        0,
+        "remarcou, o aviso cai"
+    );
+
+    let amanha = b.compromisso(0, "marcado", "1").await;
+    let (mut cel, _) = b.aberto(Recepcao, "preconsulta", amanha).await;
+    let r = b.celular(&mut cel, "POST", "/p/atraso", json!({ "minutos": 10 })).await;
+    assert_eq!(codigo(&(r.0, r.1)), (409, "ainda_nao"));
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]

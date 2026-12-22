@@ -164,7 +164,7 @@ fn traduz(e: sqlx::Error) -> Erro {
             Erro::conflito("slug_repetido", "Já existe uma clínica com este endereço.")
         }
         Some("slug_reservado") => {
-            Erro::invalido("slug_reservado", "Este endereço é do Silvea. Escolha outro.")
+            Erro::invalido("slug_reservado", "Este endereço é da Silvea. Escolha outro.")
         }
         Some("contratos_plano_id_fkey") => Erro::invalido("plano_desconhecido", "Escolha um plano da lista."),
         _ => e,

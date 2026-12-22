@@ -338,6 +338,8 @@ pub async fn eu(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> 
         .collect();
     Ok(Json(json!({
         "usuario": quem(&s),
+        // Outra pessoa deu esta senha: a tela pede para escolher a própria.
+        "senha_provisoria": s.senha_provisoria,
         "clinica": &*s.clinica,
         "permissoes": s.permissoes.nomes(),
         "modulos": ligados,
