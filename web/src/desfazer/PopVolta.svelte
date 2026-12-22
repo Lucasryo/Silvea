@@ -7,7 +7,7 @@
   import Pin from '../pecas/Pin.svelte';
   import Pop from '../pecas/Pop.svelte';
   import { passos, previaDe, type Aberto } from './passos.svelte';
-  import { lugarDe, oQuePede, type Previa } from './regra';
+  import { lugarDe, oQueFica, oQuePede, type Previa } from './regra';
 
   /** Antes de voltar um passo, a pessoa vê o que volta, o que vai junto e o que fica. Foi o servidor que experimentou: não é palpite. */
   const { a, onfecha }: { a: Aberto & { previa: Previa }; onfecha: () => void } = $props();
@@ -76,7 +76,7 @@
             </ul>
           </section>
         {/if}
-        {@render lista('O que fica', p.fica, 'fica', 2)}
+        {@render lista('O que fica', oQueFica(p, marcados), 'fica', 2)}
         {#if pede.motivo}<label class="campo sobe"><span>Por quê?</span><input class="entrada" maxlength="300" data-foco bind:value={motivo} /></label>
           <Chips nome="Motivos comuns" mostra={false} opcoes={MOTIVOS.map((m) => ({ v: m, t: m }))} valor={motivo} onmuda={(m) => (motivo = m)} />{/if}
         {#if erro}<p class="erro" role="alert">{erro}</p>{/if}

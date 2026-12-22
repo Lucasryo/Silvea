@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { leCabecalho, lugarDe, oQuePede, parte, semPergunta, type Previa, type PassoNaLista } from './regra';
+import { leCabecalho, lugarDe, oQueFica, oQuePede, parte, semPergunta, type Previa, type PassoNaLista } from './regra';
 
 const base: Previa = { versao: 'v', titulo: 'Chegada de Nair', quem: 'Bia', quando: 'hoje', peso: 'leve', pode: true, por_que_nao: null, no_lugar: null, volta: ['Volta para confirmado'], fica: [], junto: [], pede: { motivo: false, pin: false } };
 const junto = { id: 'j', frase: 'O pagamento de R$ 400,00', obrigatorio: false, pode: true, por_que_nao: null, pede: { motivo: true, pin: true } };
@@ -18,6 +18,11 @@ describe('desfazer', () => {
     expect(oQuePede(p, new Set())).toEqual({ motivo: false, pin: false });
     expect(oQuePede(p, new Set(['j']))).toEqual({ motivo: true, pin: true });
     expect(oQuePede({ ...p, junto: [{ ...junto, obrigatorio: true }] }, new Set())).toEqual({ motivo: true, pin: true });
+  });
+  it('dinheiro marcado para voltar junto não aparece no que fica', () => {
+    const p = { ...base, junto: [junto], fica: ['R$ 400,00 já recebido por esta visita continua no caixa. Para tirar, marque o recebimento para voltar junto.', 'A mensagem que já saiu.'] };
+    expect(oQueFica(p, new Set())).toHaveLength(2);
+    expect(oQueFica(p, new Set(['j']))).toEqual(['A mensagem que já saiu.']);
   });
   it('corta a história no ponto em que a pessoa soltou', () => {
     const l = [3, 2, 1].map((h) => ({ id: String(h), quando: `2026-12-21T1${h}:00:00Z` })) as PassoNaLista[];

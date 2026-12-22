@@ -54,6 +54,10 @@ export function oQuePede(p: Previa, marcados: ReadonlySet<string>): { motivo: bo
   return { motivo: p.pede.motivo || vai.some((j) => j.pede.motivo), pin: p.pede.pin || vai.some((j) => j.pede.pin) };
 }
 
+/** O que fica, já sem o "marque para voltar junto" de quem a pessoa acabou de marcar: com o dinheiro indo junto, ele não continua no caixa. */
+export const oQueFica = (p: Previa, marcados: ReadonlySet<string>): string[] =>
+  p.junto.every((j) => !j.pode || j.obrigatorio || marcados.has(j.id)) ? p.fica.filter((t) => !t.endsWith('marque o recebimento para voltar junto.')) : p.fica;
+
 const LUGARES: Record<string, string> = {
   adendo: '/atendimento', mover_atendimento: '/atendimento', abrir_atendimento: '/atendimento',
   marcar: '/agenda', ver_agenda: '/agenda',
