@@ -15,12 +15,22 @@ const FEZ: Record<string, string> = {
   mudou_marca: 'mudou o que sai no papel', mudou_modulo: 'mudou um módulo', passou_o_dia: 'passou o dia', recebeu_o_dia: 'recebeu o dia', publicou: 'pôs um aviso no mural', baixou: 'baixou uma planilha', tratou: 'respondeu a uma opinião', mudou_acesso: 'mudou o acesso de alguém', mudou_pessoa: 'mudou os dados de alguém da equipe',
   juntou_fichas: 'juntou duas fichas', separou_fichas: 'separou duas fichas', disse_pessoas_diferentes: 'disse que são pessoas diferentes', voltou_a_comparar: 'voltou a comparar duas fichas', levou_ficha: 'baixou a ficha inteira', levou_dados: 'baixou todos os dados da clínica',
   registrou_exame: 'registrou um exame', importou: 'trouxe uma planilha', desfez_importacao: 'desfez uma planilha', ligou_fator: 'ligou a segunda chave', desligou_fator: 'desligou a segunda chave', trocou_reservas: 'fez novos códigos de reserva', exigiu_fator: 'mudou quem precisa da segunda chave', zerou_fator: 'tirou a segunda chave de alguém', esqueceu_aparelho: 'pediu o código de novo num aparelho',
+  enviou_arquivo: 'guardou um arquivo na ficha', excluiu_arquivo: 'tirou um arquivo da ficha', trouxe_arquivo: 'trouxe de volta um arquivo', mudou_arquivo: 'mudou os dados de um arquivo', retirou_exame: 'retirou um exame', trouxe_exame: 'trouxe de volta um exame', ligou_paciente: 'ligou o contato à ficha',
+  deu_senha: 'deu uma senha nova a alguém', ligou_certificado: 'ligou o certificado digital', tirou_certificado: 'tirou o certificado digital',
+  vendeu_plano: 'pôs alguém num plano da clínica', renovou_plano: 'renovou um plano', cancelou_plano: 'cancelou um plano', reabriu_plano: 'reabriu um plano', usou_plano: 'usou uma consulta do plano', desfez_uso: 'devolveu um uso do plano', gravou_plano: 'mudou um plano da clínica',
+  ligou_tela: 'ligou a tela de chamada', desligou_tela: 'desligou a tela de chamada', mudou_tela: 'mudou a tela de chamada', chamou: 'chamou na tela', tirou_da_tela: 'tirou o nome da tela',
+  mudou_etapa: 'mudou a etapa de um contato', virou_paciente: 'transformou o contato em paciente', soltou_paciente: 'separou o contato do paciente', gravou_origem: 'disse de onde veio o contato', gravou_gasto: 'anotou quanto gastou em divulgação', preparou: 'preparou uma campanha', recolheu: 'recolheu uma campanha',
 };
-const COISA: Record<string, string> = { compromisso: 'o horário', paciente: 'a ficha', orcamento: 'um orçamento', canal: 'uma conversa', estoque: 'um item do estoque', mensagem: 'uma mensagem', regra: 'uma regra', tarefa: 'uma tarefa', ajuste: 'um ajuste', mural: 'um aviso do mural', caixa: 'um lançamento do caixa', repasse: 'um repasse', procedimento: 'um preço', convenio: 'um convênio', autorizacao: 'uma autorização', producao: 'uma produção', meta: 'uma meta', glosa: 'uma glosa', usuario: 'o acesso de alguém', modelo_documento: 'um modelo de documento', receita: 'uma receita', documento: 'um documento', bloqueio: 'um bloqueio', passagem: 'a passagem do dia' };
+const COISA: Record<string, string> = { contato: 'um contato', profissional: 'quem atende', campanha: 'uma campanha', clube: 'um plano da clínica', rdo: 'o relatório do dia', sala: 'uma sala', tipo: 'um tipo de atendimento', anexo: 'um arquivo', compromisso: 'o horário', paciente: 'a ficha', orcamento: 'um orçamento', canal: 'uma conversa', estoque: 'um item do estoque', mensagem: 'uma mensagem', regra: 'uma regra', tarefa: 'uma tarefa', ajuste: 'um ajuste', mural: 'um aviso do mural', caixa: 'um lançamento do caixa', repasse: 'um repasse', procedimento: 'um preço', convenio: 'um convênio', autorizacao: 'uma autorização', producao: 'uma produção', meta: 'uma meta', glosa: 'uma glosa', usuario: 'o acesso de alguém', modelo_documento: 'um modelo de documento', receita: 'uma receita', documento: 'um documento', bloqueio: 'um bloqueio', passagem: 'a passagem do dia' };
 /** Verbo solto do servidor ("mudou", "criou") ganha a coisa. O que for novo ainda sai legível. */
 export function frase(r: Pick<Registro, 'acao' | 'alvo'>): string {
-  return FEZ[r.acao] ?? `${r.acao.replaceAll('_', ' ')}${COISA[r.alvo] ? ` ${COISA[r.alvo]}` : ''}`;
+  return FEZ[r.acao] ?? `${r.acao.replaceAll('_', ' ')}${COISA[r.alvo] && !r.acao.includes('_') ? ` ${COISA[r.alvo]}` : ''}`;
 }
+/** As ações que já aconteceram, para escolher uma. O verbo solto vale para várias coisas, e o texto diz isso. */
+export const escolhas = (acoes: string[]): { id: string; texto: string }[] =>
+  acoes.map((a) => ({ id: a, texto: `Quem ${FEZ[a] ?? `${a.replaceAll('_', ' ')}${a.includes('_') ? '' : ' qualquer coisa'}`}` })).sort((a, b) => a.texto.localeCompare(b.texto, 'pt-BR'));
+/** O que aparece ao lado: o paciente, ou o nome da coisa. Quem mexe em si mesmo não se repete. */
+export const sobreO = (r: Pick<Registro, 'usuario' | 'alvo_nome' | 'paciente'>): string => r.paciente?.nome ?? (r.alvo_nome === r.usuario?.nome ? '' : (r.alvo_nome ?? ''));
 /** Quem fez. Sem usuário, foi o paciente pelo celular, o link ou o próprio sistema. */
 export const sujeito = (r: Pick<Registro, 'acao' | 'usuario'>): string => r.usuario?.nome ?? (r.acao.startsWith('paciente_') ? 'O paciente' : r.acao.startsWith('link_') ? 'O link' : 'O sistema');
 export interface Linha { r: Registro; n: number; quem: string }
@@ -54,6 +64,7 @@ export function olhar(r: Pick<Registro, 'acao' | 'alvo' | 'detalhe'>, minuto: nu
   if (r.acao === 'retirou_alergia') return 'Alergia a menos no prontuário';
   if (r.acao === 'link_encerrado_por_erros') return 'Alguém errou a data cinco vezes';
   if (/estorn/.test(r.acao)) return 'Dinheiro que voltou';
+  if (r.acao === 'deu_senha') return 'Senha dada por outra pessoa';
   if (r.alvo === 'usuario' && /^(mudou|criou)/.test(r.acao)) return 'Mudou quem pode o quê';
   if ((r.acao === 'leu_prontuario' || r.acao === 'entrou') && (minuto < 360 || minuto >= 1320)) return 'Fora do horário';
   return null;

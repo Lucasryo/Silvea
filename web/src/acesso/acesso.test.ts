@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
-import { expect, test } from 'vitest';
+import { describe, expect, it, test } from 'vitest';
 import type { Registro } from '../gestao/tipos';
-import { detalhes, frase, linhas, olhar, sujeito, tipo } from './historico';
+import { detalhes, escolhas, frase, linhas, olhar, sobreO, sujeito, tipo } from './historico';
 import { alertas, DO_CARGO, efetivas, estado, noCargo, PERMS, senhaNova, vira, type Acesso } from './permissoes';
+import { faltaNaSenha } from './senha';
 
 const bia: Acesso = { cargo: 'Recepcao', mais: [], menos: [] };
 test('liga e desliga sempre em relação ao cargo', () => {
@@ -44,4 +45,31 @@ test('entradas seguidas viram uma linha com os nomes, e o resto continua à vist
   const r = (acao: string, nome: string): Registro => ({ id: `${acao}${nome}`, quando: '2026-12-21T12:00:00Z', acao, alvo: 'usuario', alvo_id: null, detalhe: {}, usuario: { id: nome, nome } }) as unknown as Registro;
   const l = linhas([r('entrou', 'Bia'), r('entrou', 'Paula'), r('entrou', 'Bia'), r('saiu', 'Bia'), r('entrou', 'Nico')], () => 'd');
   expect(l.map((x) => [x.quem, x.n])).toEqual([['Bia e Paula', 3], ['Bia', 1], ['Nico', 1]]);
+});
+
+describe('senha própria', () => {
+  it('diz o que falta, uma coisa por vez', () => {
+    expect(faltaNaSenha('', 'x', 'a@b.c')).toMatch(/^Mais 10 letras/);
+    expect(faltaNaSenha('nove-letr', 'x', 'a@b.c')).toMatch(/^Mais 1 letra\./);
+    expect(faltaNaSenha('ponte-vela-123', 'ponte-vela-123', 'a@b.c')).toBe('É a mesma de agora.');
+    expect(faltaNaSenha('aaaaaaaaaaaa', 'x', 'a@b.c')).toMatch(/^Fácil/);
+    expect(faltaNaSenha('BIA@lumiar.exemplo', 'x', 'bia@lumiar.exemplo')).toMatch(/^Fácil/);
+    expect(faltaNaSenha('café com pão', 'x', 'a@b.c')).toBe('');
+  });
+});
+describe('histórico com nome', () => {
+  const pessoa = (nome: string): { id: string; nome: string } => ({ id: nome, nome });
+  it('prefere o paciente, depois a coisa, e não repete quem fez', () => {
+    expect(sobreO({ usuario: pessoa('Bia'), alvo_nome: 'Consulta', paciente: pessoa('Nair') })).toBe('Nair');
+    expect(sobreO({ usuario: pessoa('Bia'), alvo_nome: 'Consulta', paciente: null })).toBe('Consulta');
+    expect(sobreO({ usuario: pessoa('Bia'), alvo_nome: 'Bia', paciente: null })).toBe('');
+    expect(sobreO({ usuario: null, alvo_nome: null, paciente: null })).toBe('');
+  });
+  it('escreve cada ação para escolher', () => {
+    expect(escolhas(['mudou', 'entrou', 'acao_nova'])).toEqual([
+      { id: 'acao_nova', texto: 'Quem acao nova' },
+      { id: 'entrou', texto: 'Quem entrou no sistema' },
+      { id: 'mudou', texto: 'Quem mudou qualquer coisa' },
+    ]);
+  });
 });
