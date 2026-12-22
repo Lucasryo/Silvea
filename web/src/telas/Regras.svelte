@@ -37,9 +37,11 @@
   }
   onMount(() => void busca());
   const areaDe = (r: Regra): string => v!.pecas.quando.find((q) => q.id === r.quando)?.area ?? '';
-  const vista = $derived((v?.itens ?? []).filter((r) => !area || areaDe(r) === area));
-  const n = (id: Id): number => v!.itens.findIndex((r) => r.id === id) + 1;
-  const tem = $derived(new Set((v?.itens ?? []).map(areaDe)));
+  /** Só a regra que o sistema cumpre. A que ainda não vale não se mostra como ligada. */
+  const valem = $derived((v?.itens ?? []).filter((r) => r.cumpre));
+  const vista = $derived(valem.filter((r) => !area || areaDe(r) === area));
+  const n = (id: Id): number => valem.findIndex((r) => r.id === id) + 1;
+  const tem = $derived(new Set(valem.map(areaDe)));
   async function vira(r: Regra, volta = false): Promise<void> {
     indo = [...indo, r.id];
     try {
@@ -53,10 +55,13 @@
     indo = indo.filter((x) => x !== r.id);
   }
   async function ordena(ids: Id[], conta = true): Promise<void> {
-    const antes = v!.itens.map((r) => r.id);
-    v = { ...v!, itens: ids.map((i) => v!.itens.find((r) => r.id === i)!) };
+    const antes = valem.map((r) => r.id);
+    // As que não aparecem ficam no lugar em que estavam.
+    const fila = [...ids];
+    const todas = v!.itens.map((r) => (r.cumpre ? fila.shift()! : r.id));
+    v = { ...v!, itens: todas.map((i) => v!.itens.find((r) => r.id === i)!) };
     try {
-      await pede('PUT', '/regras/ordem', { ids });
+      await pede('PUT', '/regras/ordem', { ids: todas });
       if (conta) avisos.mostra('Ordem guardada.', () => void ordena(antes, false));
     } catch (e) {
       avisos.ruim(recado(e));
@@ -64,7 +69,7 @@
     await busca();
   }
   function move(id: Id, para: number, conta = true): void {
-    const ids = v!.itens.map((r) => r.id).filter((x) => x !== id);
+    const ids = valem.map((r) => r.id).filter((x) => x !== id);
     ids.splice(para, 0, id);
     void ordena(ids, conta);
   }
@@ -77,7 +82,7 @@
 </script>
 
 <Faixa>
-  <Abas nome="Assunto" opcoes={[{ v: '', t: 'Todas', n: v?.itens.length }, ...AREAS.filter((a) => tem.has(a.v))]} valor={area} onmuda={(x) => (area = x)} naFaixa />
+  <Abas nome="Assunto" opcoes={[{ v: '', t: 'Todas', n: v ? valem.length : undefined }, ...AREAS.filter((a) => tem.has(a.v))]} valor={area} onmuda={(x) => (area = x)} naFaixa />
   <span class="cresce"></span>
   <button class="bt tinta" disabled={!v} onclick={(e) => (aberta = { id: 'nova', de: origemDe(e) })}><Icone nome="mais" t={16} />Regra nova</button>
 </Faixa>
@@ -94,7 +99,7 @@
             <tr data-id={r.id} class={['toca', { off: !r.ligada, leva: leva === r.id }]} onclick={naLinha((e) => (aberta = { id: r.id, de: origemDe(e) }))}
               ondragover={(e) => { if (leva) e.preventDefault(); }} ondrop={(e) => { e.preventDefault(); if (leva && leva !== r.id) move(leva, n(r.id) - 1); leva = null; }}>
               <td class="marca ordem"><button class="punho" draggable="true" aria-label="Regra {n(r.id)}. Arraste ou use as setas para mudar a ordem" ondragstart={(e) => { leva = r.id; e.dataTransfer?.setData('text/plain', r.id); }} ondragend={() => (leva = null)}
-                onkeydown={(e) => { const d = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0; const para = n(r.id) - 1 + d; if (d && para >= 0 && para < v!.itens.length) { e.preventDefault(); move(r.id, para); } }}>{n(r.id)}</button></td>
+                onkeydown={(e) => { const d = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0; const para = n(r.id) - 1 + d; if (d && para >= 0 && para < valem.length) { e.preventDefault(); move(r.id, para); } }}>{n(r.id)}</button></td>
               <td class="um frase"><button onclick={(e) => (aberta = { id: r.id, de: origemDe(e) })}>{p[0]}<b>{p[1]}</b></button></td>
               <td class="larga">{#if r.vencida_por && r.ligada}<button class="bt solto briga" aria-label="A regra {n(r.vencida_por)} manda o contrário e vence. Pôr esta antes dela" onclick={() => move(r.id, n(r.vencida_por!) - 1)}><Icone nome="alerta" t={15} />A {n(r.vencida_por)} vence. Pôr antes</button>{:else if !r.cumpre}<span class="apoio">Ainda sem efeito</span>{:else if r.ligada}<span class="apoio">Valendo</span>{:else}<span class="apoio">Desligada</span>{/if}</td>
               <td class="acao dois"><Chave nome={r.frase} on={r.ligada} espera={indo.includes(r.id)} onmuda={() => vira(r)} /></td>

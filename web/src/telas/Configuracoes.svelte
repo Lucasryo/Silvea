@@ -9,6 +9,7 @@
   import type { Ajuste, Horarios } from '../gestao/tipos';
   import { ehErro, le, pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
+  import { parado } from '../nucleo/parado.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { diaFalado, MESES } from '../nucleo/tempo';
   import Icone from '../pecas/Icone.svelte';
@@ -34,7 +35,7 @@
   }
   onMount(() => void busca());
 
-  const grupos = $derived((['Rotina', 'Receita', 'Dados'] as const).map((g) => ({ g, v: (ajustes ?? []).filter((a) => dizAjuste(a.chave, a.nome).grupo === g) })).filter((x) => x.v.length));
+  const grupos = $derived((['Rotina', 'Receita', 'Dados'] as const).map((g) => ({ g, v: (ajustes ?? []).filter((a) => a.cumpre && dizAjuste(a.chave, a.nome).grupo === g) })).filter((x) => x.v.length));
   const TITULO = { Rotina: 'Rotina', Receita: 'Receita no papel', Dados: 'Dados pessoais' };
   async function guarda(a: Ajuste, valor: string | number): Promise<void> {
     const antes = a.valor;
@@ -42,6 +43,7 @@
     try {
       const n = await pede<Ajuste>('PUT', `/ajustes/${a.chave}`, { valor, versao: a.versao });
       troca(n);
+      if (a.chave === 'parado_min') void parado.le();
       const f = dizAjuste(a.chave, a.nome);
       avisos.mostra(`${f.nome}: ${f.valor(valor)}.`, () => void guarda({ ...a, ...n }, antes).catch((e: unknown) => avisos.ruim(recado(e))));
     } catch (e) {
@@ -82,7 +84,7 @@
     {#each grupos as x (x.g)}
       <Grupo titulo={TITULO[x.g]}>
         {#each x.v as a (a.chave)}{const f = $derived(dizAjuste(a.chave, a.nome))}
-          <Item id={a.chave} nome={f.nome} diz={a.cumpre ? f.diz : `${f.diz} Fica guardado, e ainda não tem efeito.`} onabre={configura ? (e) => (pop = { q: 'ajuste', a, de: origemDe(e) }) : undefined}><span class="agora">{f.valor(a.valor)}</span></Item>
+          <Item id={a.chave} nome={f.nome} diz={f.diz} onabre={configura ? (e) => (pop = { q: 'ajuste', a, de: origemDe(e) }) : undefined}><span class="agora">{f.valor(a.valor)}</span></Item>
         {/each}
       </Grupo>
     {/each}
