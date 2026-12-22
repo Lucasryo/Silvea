@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, untrack, type Snippet } from 'svelte';
-  import { recado } from '../nucleo/api';
+  import { ErroApi, recado } from '../nucleo/api';
   import { guardaNoAparelho, paraVer, pega } from '../nucleo/envio';
   import Icone from '../pecas/Icone.svelte';
   import type { Origem } from '../pecas/lugar';
@@ -11,11 +11,12 @@
    * O papel pronto, igual ao que sai na impressora. Com mais de uma folha, cada uma tem a sua aba. `escolha` é o que
    * muda o papel sem fechar: trocou o caminho, o papel chega de novo. `mais` é o que dá para fazer com ele depois.
    */
-  interface Props { titulo: string; sub?: string; folhas: { nome: string; caminho: string }[]; de: Origem | undefined; onfecha: () => void; escolha?: Snippet; mais?: Snippet; bobina?: boolean }
-  const { titulo, sub = '', folhas, de, onfecha, escolha, mais, bobina = false }: Props = $props();
+  interface Props { titulo: string; sub?: string; folhas: { nome: string; caminho: string }[]; de: Origem | undefined; onfecha: () => void; escolha?: Snippet; mais?: Snippet }
+  const { titulo, sub = '', folhas, de, onfecha, escolha, mais }: Props = $props();
   let vez = $state('0');
   let ver = $state.raw<{ url: string; blob: Blob; nome: string } | null>(null);
   let erro = $state('');
+  let tenta = $state(true);
   let quadro = $state<HTMLIFrameElement>();
   // Celular não mostra PDF dentro da página: ali o papel abre no leitor do aparelho.
   const cabe = navigator.pdfViewerEnabled !== false && !matchMedia('(max-width: 760px)').matches;
@@ -24,10 +25,16 @@
     ver = null;
   };
   onDestroy(solta);
+  /** De perto, a folha enche a largura. Bobina é estreita: assim ficaria enorme, então começa inteira. */
+  let inteira = $state<boolean | null>(null);
   const caminho = $derived((folhas[Number(vez)] ?? folhas[0]!).caminho);
+  const bobina = $derived(/[?&]papel=bobina/.test(caminho));
+  const deitada = $derived(/[?&]dias=[2-9]/.test(caminho));
+  const toda = $derived(inteira ?? bobina);
   async function abre(qual: string): Promise<void> {
     solta();
     erro = '';
+    tenta = true;
     try {
       const { blob, nome } = await pega(qual);
       const v = await paraVer(blob);
@@ -35,7 +42,10 @@
       if (v) ver = { url: v.url, blob, nome: nome || `${titulo}.pdf` };
       else erro = 'O papel não veio inteiro. Tente de novo.';
     } catch (e) {
-      if (caminho === qual) erro = recado(e);
+      if (caminho !== qual) return;
+      erro = recado(e);
+      // Papel cancelado ou apagado não volta por insistência.
+      tenta = !(e instanceof ErroApi) || e.status === 0 || e.status >= 500;
     }
   }
   // `abre` lê e troca `ver`: sem isto, cada papel que chega pede outro, sem fim.
@@ -64,19 +74,20 @@
   <div class="pilha">
     {@render escolha?.()}
     {#if folhas.length > 1}<Segmento nome="Folha" valor={vez} opcoes={folhas.map((f, i) => ({ v: String(i), t: f.nome }))} onmuda={(v) => (vez = v)} />{/if}
-    {#if erro}<p class="erro" role="alert">{erro} <button class="bt link" onclick={() => abre(caminho)}>Tentar de novo</button></p>
+    {#if erro}<p class="erro" role="alert">{erro}{#if tenta} <button class="bt link" onclick={() => abre(caminho)}>Tentar de novo</button>{/if}</p>
     {:else if !cabe}
-      <div class={['folha curta', { veio: ver }]}><Icone nome="papel" t={34} /><p>{ver ? 'O papel está pronto.' : 'Montando o papel'}</p></div>
-    {:else if ver}<iframe class="sobe" bind:this={quadro} src="{ver.url}#toolbar=0&navpanes=0&view=FitH" title={titulo}></iframe>
+      <div class={['folha curta', { veio: ver }]}><Icone nome={ver ? 'certo' : 'papel'} t={30} /><p>{ver ? 'O papel está pronto.' : 'Montando o papel'}</p></div>
+    {:else if ver}{#key toda}<iframe class={['surge', { toda: toda && !deitada, bobina }]} bind:this={quadro} src="{ver.url}#toolbar=0&navpanes=0&view={toda ? 'Fit' : 'FitH'}" title={titulo}></iframe>{/key}
     {:else}<div class="folha" role="status"><p>Montando o papel</p></div>{/if}
     {@render mais?.()}
   </div>
-  {#snippet pe()}
-    <div class="linha botoes">
-      {#if cabe}<button class="bt tinta cresce" disabled={!ver} onclick={imprime}><Icone nome="papel" t={18} />Imprimir</button>
+  {#snippet pe(fecha)}
+    {#if erro}<button class="bt" onclick={fecha}>Fechar</button>
+    {:else}<div class="linha pe">
+      {#if cabe}{#if !bobina}<button class="bt zoom" disabled={!ver} onclick={() => (inteira = !toda)}><Icone nome="busca" t={17} />{toda ? 'Ver de perto' : 'Folha inteira'}</button>{/if}<button class="bt tinta" disabled={!ver} onclick={imprime}><Icone nome="papel" t={18} />Imprimir</button>
       {:else}<a class={['bt tinta cresce', { parado: !ver }]} href={ver?.url} target="_blank" rel="noopener">Abrir o papel</a>{/if}
-      <button class="bt cresce" disabled={!ver} onclick={() => ver && guardaNoAparelho(ver.blob, ver.nome)}>Guardar no aparelho</button>
-    </div>
+      <button class={['bt', { cresce: !cabe }]} disabled={!ver} onclick={() => ver && guardaNoAparelho(ver.blob, ver.nome)}>Guardar{cabe ? ' no aparelho' : ''}</button>
+    </div>{/if}
   {/snippet}
 </Pop>
 
@@ -88,8 +99,13 @@
     border-radius: var(--r);
     background: var(--nevoa);
   }
-  .botoes {
-    width: 100%;
+  /* A moldura acompanha o papel: sem isto, o leitor enche os lados de cinza escuro. */
+  .toda {
+    width: min(100%, calc(min(66vh, 760px) * 0.72));
+    margin: 0 auto;
+  }
+  .toda.bobina {
+    width: min(100%, calc(min(66vh, 760px) * 0.56));
   }
   .folha {
     display: grid;
@@ -101,6 +117,19 @@
     background: linear-gradient(100deg, var(--nevoa) 40%, var(--linha) 50%, var(--nevoa) 60%) 0 0 / 300% 100%;
     color: var(--tinta-2);
     animation: passa 1.4s linear infinite;
+  }
+  .curta {
+    height: 168px;
+  }
+  .pe {
+    flex: 1;
+    flex-wrap: wrap;
+  }
+  .pe .bt {
+    white-space: nowrap;
+  }
+  .zoom {
+    margin-right: auto;
   }
   .veio {
     background: var(--suave);
@@ -118,9 +147,5 @@
     to {
       background-position: 0 0;
     }
-  }
-  /* Sem leitor de PDF na página: a folha é só o aviso de que está pronta. */
-  .curta {
-    height: 200px;
   }
 </style>

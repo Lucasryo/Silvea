@@ -23,7 +23,6 @@
   import { Receituario } from './estado.svelte';
   import { diaDela, faltaDe, folhasProntas } from './leitura';
   import { porQueAMao } from '../certificado/regra';
-  import VerPapel from '../papel/VerPapel.svelte';
   import Papel from './Papel.svelte';
   import Remedio from './Remedio.svelte';
 
@@ -181,7 +180,7 @@
   </div>
 </div>
 
-{#if pop?.q === 'papel'}<VerPapel titulo="Receita de {nome}" folhas={prontas} de={pop.de} onfecha={() => (pop = null)} />
+{#if pop?.q === 'papel'}{#await import('../papel/VerPapel.svelte') then { default: VerPapel }}<VerPapel titulo="Receita de {nome}" folhas={prontas} de={pop.de} onfecha={() => (pop = null)} />{/await}
 {:else if pop?.q === 'alergia'}
   <PopAlergia paciente={p.id} alergias={alergias ?? []} de={pop.de} leitura={!sessao.pode('EditarProntuario')} onfecha={fecha} onmuda={async () => { await lerAlergias(); await r.recarrega(); }} />
 {:else if pop?.q === 'troca'}
