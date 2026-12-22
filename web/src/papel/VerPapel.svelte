@@ -11,8 +11,8 @@
    * O papel pronto, igual ao que sai na impressora. Com mais de uma folha, cada uma tem a sua aba. `escolha` é o que
    * muda o papel sem fechar: trocou o caminho, o papel chega de novo. `mais` é o que dá para fazer com ele depois.
    */
-  interface Props { titulo: string; sub?: string; folhas: { nome: string; caminho: string }[]; de: Origem | undefined; onfecha: () => void; escolha?: Snippet; mais?: Snippet }
-  const { titulo, sub = '', folhas, de, onfecha, escolha, mais }: Props = $props();
+  interface Props { titulo: string; sub?: string; folhas: { nome: string; caminho: string }[]; de: Origem | undefined; onfecha: () => void; escolha?: Snippet; mais?: Snippet; bobina?: boolean }
+  const { titulo, sub = '', folhas, de, onfecha, escolha, mais, bobina = false }: Props = $props();
   let vez = $state('0');
   let ver = $state.raw<{ url: string; blob: Blob; nome: string } | null>(null);
   let erro = $state('');
@@ -60,19 +60,19 @@
 </script>
 
 <svelte:window onkeydown={tecla} />
-<Pop {titulo} {sub} tipo="centro" largura={cabe ? 860 : 420} {de} {onfecha}>
+<Pop {titulo} {sub} tipo="centro" largura={cabe && !bobina ? 860 : 440} {de} {onfecha}>
   <div class="pilha">
     {@render escolha?.()}
     {#if folhas.length > 1}<Segmento nome="Folha" valor={vez} opcoes={folhas.map((f, i) => ({ v: String(i), t: f.nome }))} onmuda={(v) => (vez = v)} />{/if}
     {#if erro}<p class="erro" role="alert">{erro} <button class="bt link" onclick={() => abre(caminho)}>Tentar de novo</button></p>
     {:else if !cabe}
-      <div class={['folha', { veio: ver }]}><Icone nome="papel" t={34} /><p>{ver ? 'O papel está pronto.' : 'Montando o papel'}</p></div>
-    {:else if ver}<iframe class="sobe" bind:this={quadro} src="{ver.url}#navpanes=0&view=FitH" title={titulo}></iframe>
+      <div class={['folha curta', { veio: ver }]}><Icone nome="papel" t={34} /><p>{ver ? 'O papel está pronto.' : 'Montando o papel'}</p></div>
+    {:else if ver}<iframe class="sobe" bind:this={quadro} src="{ver.url}#toolbar=0&navpanes=0&view=FitH" title={titulo}></iframe>
     {:else}<div class="folha" role="status"><p>Montando o papel</p></div>{/if}
     {@render mais?.()}
   </div>
   {#snippet pe()}
-    <div class="linha">
+    <div class="linha botoes">
       {#if cabe}<button class="bt tinta cresce" disabled={!ver} onclick={imprime}><Icone nome="papel" t={18} />Imprimir</button>
       {:else}<a class={['bt tinta cresce', { parado: !ver }]} href={ver?.url} target="_blank" rel="noopener">Abrir o papel</a>{/if}
       <button class="bt cresce" disabled={!ver} onclick={() => ver && guardaNoAparelho(ver.blob, ver.nome)}>Guardar no aparelho</button>
@@ -87,6 +87,9 @@
     border: 1px solid var(--linha);
     border-radius: var(--r);
     background: var(--nevoa);
+  }
+  .botoes {
+    width: 100%;
   }
   .folha {
     display: grid;
@@ -116,9 +119,8 @@
       background-position: 0 0;
     }
   }
-  @media (max-width: 760px) {
-    .folha {
-      height: 200px;
-    }
+  /* Sem leitor de PDF na página: a folha é só o aviso de que está pronta. */
+  .curta {
+    height: 200px;
   }
 </style>
