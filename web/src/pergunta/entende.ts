@@ -8,11 +8,15 @@ import type { Dia } from '../nucleo/tipos';
  */
 export type Tema = 'entrou' | 'saiu' | 'deve' | 'confirmar' | 'faltou' | 'atendidos' | 'livre' | 'esperando' | 'acabando' | 'quem_vem' | 'valeu';
 export interface Quando { de: Dia; ate: Dia; diz: string }
-export interface Pedido { tema: Tema; quando: Quando; quem: string }
+/** Parte do dia, em minutos. */
+export interface Turno { de: number; ate: number; diz: string }
+/** `aberto`: a pessoa não disse o dia. `texto` vai sem acento, para achar o tipo de atendimento. */
+export interface Pedido { tema: Tema; quando: Quando; quem: string; turno: Turno | null; aberto: boolean; texto: string }
 
 const TEMAS: [Tema, RegExp][] = [
   ['valeu', /\b(se pag\w+|vale a pena|valeu|silvea)\b/],
-  ['livre', /\b(livres?|vagas?|vago|cabe|encaix\w*|espaco)\b|\bproximo horario\b/],
+  // "Tem horário com a Marina?" pergunta por vaga; "tem horário marcado?" pergunta por quem vem.
+  ['livre', /\b(livres?|vagas?|vago|cabe|encaix\w*|espaco)\b|\bproximo horario\b(?! marcad)|\b(tem|ha|teria|sobrou|consegue|consigo) (algum |um |uma )?(horario|hora)s?\b(?! marcad)|\bquando\b.*\b(pode|atende)\b|\b(da|posso|quero) (para |pra )?(marcar|agendar)\b/],
   ['deve', /\b(dev\w+|atrasad\w+|vencid\w+|nao pag\w+|inadimpl\w+|receber)\b/],
   ['confirmar', /\b(confirm\w+)\b/],
   ['faltou', /\b(falt(ou|aram|as?|osos?)|nao veio|nao vieram)\b/],
@@ -62,12 +66,26 @@ function quando(t: string, hoje: Dia, frente: boolean, doMes: boolean): Quando {
   return semDia;
 }
 
+function turno(t: string): Turno | null {
+  const h = /\b(depois|a partir|antes) d[ae]s? (\d{1,2})(?:h|:(\d\d))?/.exec(t);
+  if (h && Number(h[2]) < 24) {
+    const min = Number(h[2]) * 60 + Number(h[3] ?? 0);
+    const diz = `${h[2]}${h[3] && h[3] !== '00' ? `:${h[3]}` : 'h'}`;
+    return h[1] === 'antes' ? { de: 0, ate: min, diz: `antes das ${diz}` } : { de: min, ate: 1440, diz: `depois das ${diz}` };
+  }
+  if (/\btarde\b/.test(t)) return { de: 720, ate: 1080, diz: 'à tarde' };
+  if (/\bnoite\b/.test(t)) return { de: 1080, ate: 1440, diz: 'à noite' };
+  if (/\bmanha\b/.test(t)) return { de: 0, ate: 720, diz: 'de manhã' };
+  return null;
+}
+
 export function entende(texto: string, hoje: Dia): Pedido | null {
   const t = semAcento(texto).replace(/[?!.,]/g, ' ').replace(/\s+/g, ' ').trim();
   const tema = TEMAS.find(([, r]) => r.test(t))?.[0];
   if (!tema) return null;
   // "Quantas vagas" e "quem falta confirmar" olham para a frente; o resto conta o que já foi.
   const frente = tema === 'livre' || tema === 'confirmar' || tema === 'quem_vem' || (tema === 'atendidos' && /\b(tem|temos|vem|vou|marcad\w+)\b/.test(t));
-  const quem = /\b(?:da|do|de|com)(?: [oa])? (?:dra?|enf|doutora?)? ?([a-z]{3,})\b/.exec(t.replace(/\b(da|do|de|com) (semana|mes|dia|hoje|amanha|ontem|manha|tarde|estoque|caixa|agenda)\b/g, ''))?.[1] ?? '';
-  return { tema: tema === 'atendidos' && frente ? 'quem_vem' : tema, quando: quando(t, hoje, frente, tema === 'valeu'), quem };
+  const quem = /\b(?:da|do|de|com)(?: [oa])? (?:dra?|enf|doutora?)? ?([a-z]{3,})\b/.exec(t.replace(/\bda (para|pra)\b|\b(da|do|de|com) (semana|mes|dia|hoje|amanha|ontem|manha|tarde|noite|estoque|caixa|agenda)\b/g, ''))?.[1] ?? /\b(?:dra?|enf|doutora?) ([a-z]{3,})\b/.exec(t)?.[1] ?? '';
+  const q = quando(t, hoje, frente, tema === 'valeu');
+  return { tema: tema === 'atendidos' && frente ? 'quem_vem' : tema, quando: q, quem, turno: turno(t), aberto: q.diz === 'hoje' && !/\b(hoje|agora)\b/.test(t), texto: t };
 }

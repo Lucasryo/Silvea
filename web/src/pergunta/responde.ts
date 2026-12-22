@@ -6,7 +6,7 @@ import { rota } from '../nucleo/rota.svelte';
 import { sessao } from '../nucleo/sessao.svelte';
 import { alta, diaCurto, diaFalado, horaDe, partes, somaDias } from '../nucleo/tempo';
 import { plural, semAcento } from '../nucleo/texto';
-import type { Compromisso, Dia, Id, Profissional } from '../nucleo/tipos';
+import type { Compromisso, Dia, Id, Profissional, TipoAtendimento } from '../nucleo/tipos';
 import type { ItemEstoque } from '../gestao/tipos';
 import type { Lancamento } from '../dinheiro/tipos';
 import { frase as fraseDo, TIPOS, type Retorno } from '../retorno/regra';
@@ -25,7 +25,7 @@ export interface Resposta {
   abre?: () => void;
 }
 
-interface Grade { profissionais: Profissional[]; compromissos: Compromisso[] }
+interface Grade { profissionais: Profissional[]; tipos: TipoAtendimento[]; compromissos: Compromisso[] }
 interface Vaga { profissional_id: Id; inicio: string }
 
 const PEDE: Record<Tema, () => boolean> = {
@@ -113,15 +113,38 @@ const FAZ: Record<Tema, (p: Pedido) => Promise<Resposta>> = {
     return Promise.resolve({ frase: v.length ? `${plural(v.length, 'pessoa espera', 'pessoas esperam')} na recepção.` : 'Ninguém esperando agora.', sub: '', ...corta(v.map((c) => ({ id: c.id, nome: c.paciente.nome, sub: `${agenda.prof(c.profissional_id)?.curto ?? ''}, às ${horaDe(c.inicio, sessao.fuso)}`, ...(c.chegou_em && { valor: `${Math.max(0, Math.round((sessao.agora - Date.parse(c.chegou_em)) / 60_000))} min` }), vai: ficha(c.paciente.id) }))), fonte: 'Agenda', abre: naAgenda(sessao.hoje) });
   },
   async livre(p) {
-    const g = await le<Grade>(`/agenda${busca({ de: p.quando.de, ate: p.quando.de })}`);
-    const profs = g.profissionais.filter((x) => x.tipos.length && (!p.quem || semAcento(x.nome).split(' ').some((n) => n.startsWith(p.quem)))).slice(0, 4);
-    const um = p.quando.de !== sessao.hoje && p.quando.de === p.quando.ate;
-    const dias = um ? 1 : Math.min(14, Math.max(7, Math.round((Date.parse(p.quando.ate) - Date.parse(p.quando.de)) / 86_400_000) + 1));
-    const achou = (await Promise.all(profs.map(async (x) => (await le<{ itens: Vaga[] }>(`/agenda/vagas${busca({ profissional_id: x.id, tipo_id: x.tipos[0]!.id, de: p.quando.de < sessao.hoje ? sessao.hoje : p.quando.de, dias: String(dias) })}`)).itens.slice(0, p.quem ? CABEM : 2).map((v) => ({ v, x }))))).flat().sort((a, b) => (a.v.inicio < b.v.inicio ? -1 : 1));
+    const de = p.quando.de < sessao.hoje ? sessao.hoje : p.quando.de;
+    const ate = p.aberto ? somaDias(de, 13) : p.quando.ate;
+    const g = await le<Grade>(`/agenda${busca({ de, ate: de })}`);
+    const nomes = new Map(g.tipos.map((x) => [x.id, x.nome]));
+    const atendem = g.profissionais.filter((x) => x.tipos.length);
+    const achei = p.quem ? atendem.filter((x) => semAcento(x.nome).split(' ').some((n) => n.startsWith(p.quem))) : [];
+    /** O tipo que a pessoa falou, ou o primeiro que cada um faz. */
+    const dito = g.tipos.find((x) => p.texto.includes(semAcento(x.nome)));
+    const profs = (achei.length ? achei : atendem).filter((x) => !dito || x.tipos.some((y) => y.id === dito.id)).slice(0, 4);
+    // Olha além do dia pedido: se ele encheu, a resposta já traz o próximo.
+    const dias = String(Math.min(42, Math.max(14, Math.round((Date.parse(ate) - Date.parse(de)) / 86_400_000) + 1)));
+    const serve = (v: Vaga): boolean => { const m = partes(v.inicio, sessao.fuso).min; return !p.turno || (m >= p.turno.de && m < p.turno.ate); };
+    const achou = (await Promise.all(profs.map(async (x) => {
+      const tipo = dito?.id ?? x.tipos[0]!.id;
+      const itens = (await le<{ itens: Vaga[] }>(`/agenda/vagas${busca({ profissional_id: x.id, tipo_id: tipo, de, dias })}`)).itens.filter(serve);
+      const no = itens.filter((v) => partes(v.inicio, sessao.fuso).dia <= ate);
+      return (no.length ? no : itens).slice(0, profs.length === 1 ? 20 : 3).map((v) => ({ v, x, tipo, no: no.length > 0 }));
+    }))).flat().sort((a, b) => (a.v.inicio < b.v.inicio ? -1 : 1));
+    const no = achou.filter((x) => x.no);
+    const lista = no.length ? no : achou;
+    const i = lista[0];
     const diz = (q: string): string => `${diaFalado(partes(q, sessao.fuso).dia, sessao.hoje)}, às ${horaDe(q, sessao.fuso)}`;
-    const abre = (v: Vaga, tipo: Id) => (): void => { pedidos.marcar = { paciente: null, tipo_id: tipo, vaga: { profissional_id: v.profissional_id, inicio: v.inicio } }; rota.vai('/agenda'); };
-    const i = achou[0];
-    return { frase: i ? `O próximo é ${diz(i.v.inicio)}, com ${i.x.curto}.` : `Nenhum horário livre ${um ? p.quando.diz : 'nos próximos dias'}.`, sub: i ? 'Toque num horário para marcar.' : '', ...corta(achou.map(({ v, x }) => ({ id: `${x.id}${v.inicio}`, nome: alta(diz(v.inicio)), sub: x.curto, vai: abre(v, x.tipos[0]!.id) }))), fonte: 'Agenda', abre: naAgenda(p.quando.de) };
+    // Um dia só já está na frase: a lista mostra a hora.
+    const pedido = [p.aberto ? '' : p.quando.diz, p.turno?.diz ?? ''].filter(Boolean).join(' ');
+    const cheio = `Nada livre ${pedido || 'nos próximos dias'}${achei.length === 1 ? ` com ${achei[0]!.curto}` : ''}.`;
+    const abre = (x: (typeof achou)[number]) => (): void => { pedidos.marcar = { paciente: null, tipo_id: x.tipo, vaga: { profissional_id: x.v.profissional_id, inicio: x.v.inicio } }; rota.vai('/agenda'); };
+    return {
+      frase: !i ? cheio : no.length ? `${p.aberto ? 'O próximo é' : 'Tem:'} ${diz(i.v.inicio)}, com ${i.x.curto}.` : cheio,
+      sub: [p.quem && !achei.length && !dito ? `Ninguém com o nome ${alta(p.quem)} na agenda, então olhei toda a equipe.` : '', !i ? '' : no.length ? 'Toque num horário para marcar.' : `O próximo é ${diz(i.v.inicio)}.`].filter(Boolean).join(' '),
+      ...corta(lista.map((x) => ({ id: `${x.x.id}${x.v.inicio}`, nome: no.length && de === ate ? horaDe(x.v.inicio, sessao.fuso) : alta(diz(x.v.inicio)), sub: `${x.x.curto}, ${nomes.get(x.tipo)?.toLowerCase() ?? ''}`, vai: abre(x) }))),
+      fonte: 'Agenda', abre: naAgenda(i ? partes(i.v.inicio, sessao.fuso).dia : de),
+    };
   },
   async valeu(p) {
     const d = await le<Retorno>(`/retorno${busca({ de: p.quando.de, ate: p.quando.ate })}`);
