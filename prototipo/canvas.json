@@ -30,12 +30,13 @@
    "x": 1360,
    "y": 0,
    "w": 1280,
-   "h": 1640,
-   "title": "Design system"
+   "h": 4190,
+   "title": "Design system",
+   "is_interactive": true
   },
   "Painel.dc.html": {
    "x": 0,
-   "y": 2140,
+   "y": 4690,
    "w": 1440,
    "h": 960,
    "title": "Hoje na clínica",
@@ -44,7 +45,7 @@
   },
   "Prontuario.dc.html": {
    "x": 1520,
-   "y": 2140,
+   "y": 4690,
    "w": 1440,
    "h": 960,
    "title": "Prontuário",
@@ -53,7 +54,7 @@
   },
   "Agenda.dc.html": {
    "x": 3040,
-   "y": 2140,
+   "y": 4690,
    "w": 1440,
    "h": 960,
    "title": "Agenda",
@@ -62,7 +63,7 @@
   },
   "Atendimento.dc.html": {
    "x": 4560,
-   "y": 2140,
+   "y": 4690,
    "w": 1440,
    "h": 960,
    "title": "Atender o paciente",
@@ -71,7 +72,7 @@
   },
   "Receita.dc.html": {
    "x": 6080,
-   "y": 2140,
+   "y": 4690,
    "w": 1440,
    "h": 960,
    "title": "Receita",
@@ -80,7 +81,7 @@
   },
   "Documentos.dc.html": {
    "x": 7600,
-   "y": 2140,
+   "y": 4690,
    "w": 1440,
    "h": 960,
    "title": "Documentos",
@@ -89,7 +90,7 @@
   },
   "Modulos.dc.html": {
    "x": 0,
-   "y": 3600,
+   "y": 6150,
    "w": 1440,
    "h": 960,
    "title": "Módulos e feature flags",
@@ -98,7 +99,7 @@
   },
   "WhiteLabel.dc.html": {
    "x": 1520,
-   "y": 3600,
+   "y": 6150,
    "w": 1440,
    "h": 960,
    "title": "Marca da clínica (white label)",
@@ -107,7 +108,7 @@
   },
   "Configuracoes.dc.html": {
    "x": 3040,
-   "y": 3600,
+   "y": 6150,
    "w": 1440,
    "h": 960,
    "title": "Configurações",
@@ -116,7 +117,7 @@
   },
   "Regras.dc.html": {
    "x": 4560,
-   "y": 3600,
+   "y": 6150,
    "w": 1440,
    "h": 960,
    "title": "Regras da clínica",
@@ -125,7 +126,7 @@
   },
   "Permissoes.dc.html": {
    "x": 6080,
-   "y": 3600,
+   "y": 6150,
    "w": 1440,
    "h": 960,
    "title": "Quem pode o quê",
@@ -134,7 +135,7 @@
   },
   "Acessos.dc.html": {
    "x": 7600,
-   "y": 3600,
+   "y": 6150,
    "w": 1440,
    "h": 960,
    "title": "Logins e segurança",
@@ -143,7 +144,7 @@
   },
   "Auditoria.dc.html": {
    "x": 9120,
-   "y": 3600,
+   "y": 6150,
    "w": 1440,
    "h": 960,
    "title": "Auditoria",
@@ -152,7 +153,7 @@
   },
   "Paciente.dc.html": {
    "x": 0,
-   "y": 5060,
+   "y": 7610,
    "w": 390,
    "h": 844,
    "title": "No celular do paciente",
@@ -160,7 +161,7 @@
   },
   "PreConsulta.dc.html": {
    "x": 470,
-   "y": 5060,
+   "y": 7610,
    "w": 390,
    "h": 844,
    "title": "Pré-consulta no celular",
@@ -168,7 +169,7 @@
   },
   "Login.dc.html": {
    "x": 940,
-   "y": 5060,
+   "y": 7610,
    "w": 1440,
    "h": 960,
    "title": "Login",
@@ -177,7 +178,7 @@
   },
   "Plataforma.dc.html": {
    "x": 2460,
-   "y": 5060,
+   "y": 7610,
    "w": 1440,
    "h": 960,
    "title": "Painel da Silvea",
@@ -186,7 +187,7 @@
   },
   "SalaInfusao.dc.html": {
    "x": 0,
-   "y": 6520,
+   "y": 9070,
    "w": 1440,
    "h": 960,
    "title": "Sala de infusão",
@@ -195,7 +196,7 @@
   },
   "Prescricao.dc.html": {
    "x": 1520,
-   "y": 6520,
+   "y": 9070,
    "w": 1440,
    "h": 960,
    "title": "Prescrição de infusão",
@@ -204,7 +205,7 @@
   },
   "Checagem.dc.html": {
    "x": 3040,
-   "y": 6520,
+   "y": 9070,
    "w": 1024,
    "h": 1123,
    "title": "Checagem no tablet",
@@ -212,7 +213,7 @@
   },
   "DocumentoInfusao.dc.html": {
    "x": 4144,
-   "y": 6520,
+   "y": 9070,
    "w": 794,
    "h": 1123,
    "title": "Folha de infusão impressa (A4)",
@@ -220,7 +221,7 @@
   },
   "PacienteInfusao.dc.html": {
    "x": 5018,
-   "y": 6520,
+   "y": 9070,
    "w": 390,
    "h": 844,
    "title": "No celular, durante a infusão",
@@ -228,7 +229,7 @@
   },
   "Estoque.dc.html": {
    "x": 0,
-   "y": 8140,
+   "y": 10690,
    "w": 1440,
    "h": 960,
    "title": "Estoque",
@@ -237,7 +238,7 @@
   },
   "Dono.dc.html": {
    "x": 1520,
-   "y": 8140,
+   "y": 10690,
    "w": 1440,
    "h": 960,
    "title": "Visão da direção",
@@ -246,7 +247,7 @@
   },
   "Repasses.dc.html": {
    "x": 3040,
-   "y": 8140,
+   "y": 10690,
    "w": 1440,
    "h": 960,
    "title": "Repasses",
@@ -255,7 +256,7 @@
   },
   "Orcamentos.dc.html": {
    "x": 4560,
-   "y": 8140,
+   "y": 10690,
    "w": 1440,
    "h": 960,
    "title": "Orçamentos e autorizações",
@@ -264,7 +265,7 @@
   },
   "Interno.dc.html": {
    "x": 6080,
-   "y": 8140,
+   "y": 10690,
    "w": 1440,
    "h": 960,
    "title": "Equipe e recados",
@@ -289,7 +290,7 @@
   },
   "Corpo3D.dc.html": {
    "x": 3980,
-   "y": 5060,
+   "y": 7610,
    "w": 1440,
    "h": 960,
    "title": "Corpo em 3D",
@@ -350,35 +351,35 @@
   },
   "t2": {
    "x": 0,
-   "y": 1880,
+   "y": 4430,
    "text": "O dia na clínica",
    "kind": "title1",
    "maxW": 9040
   },
   "t3": {
    "x": 0,
-   "y": 3340,
+   "y": 5890,
    "text": "Configurar e proteger",
    "kind": "title1",
    "maxW": 10560
   },
   "t4": {
    "x": 0,
-   "y": 4800,
+   "y": 7350,
    "text": "Paciente, entrada e plataforma",
    "kind": "title1",
    "maxW": 3900
   },
   "t5": {
    "x": 0,
-   "y": 6260,
+   "y": 8810,
    "text": "Módulo opcional: infusão",
    "kind": "title1",
    "maxW": 5408
   },
   "t6": {
    "x": 0,
-   "y": 7880,
+   "y": 10430,
    "text": "Gestão",
    "kind": "title1",
    "maxW": 7520

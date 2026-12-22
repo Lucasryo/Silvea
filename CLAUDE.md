@@ -9,7 +9,9 @@ Antes de desenhar tela ou recurso, pesquise o design mais recente no mundo e esc
 - Nome: Silvea (antes Seiva). Falta análise de marca por advogado e registrar o domínio.
 - Infusão é módulo opcional, desligado por padrão. O centro é agenda, atendimento, paciente e gestão.
 - Funcionalidades entram por módulos com feature flags: por clínica, por cargo, em teste e por porcentagem.
-- Mapa do corpo é 3D de verdade, com seletor de órgãos e de regiões. O mapa plano antigo do Atendimento deve sair.
+- Mapa do corpo é 3D de verdade, com modelo anatômico, seletor de órgãos e de regiões. Já está no Atendimento, no lugar do mapa plano.
+- Evolução é um texto só que cresce, com Queixa, Exame, Conduta e Orientações como títulos. Lacuna `___` anda com F2, `/` abre frases. A Silvea lê o texto por regras e liga a frase à ação na margem, sem fazer nada sozinha. O que falta aparece no rodapé, ao lado de Encerrar.
+- O corpo vem do BodyParts3D, licença CC BY-SA 2.1 JP. O crédito na tela é obrigatório. Ver `ferramentas/modelo/ORIGEM.md`.
 - Arcada dentária em 3D virá como módulo para clínicas odontológicas.
 - Referência de nível: salte.app. Não copiar o visual dela.
 
@@ -39,8 +41,10 @@ Antes de desenhar tela ou recurso, pesquise o design mais recente no mundo e esc
 - `{{ caminho }}` é só busca pontilhada, nunca expressão. Calcule em `renderVals()`.
 - `<sc-if value>`, `<sc-for list as>`, `<dc-import name="Menu">`. Lógica em `class Component extends DCLogic`, JS clássico.
 - Componentes compartilhados: `Menu`, `Pessoa` (cartão ao passar o mouse no nome), `Bolsa`.
-- `Corpo3D.dc.html` é gerado: edite `ferramentas/*.py` e rode `python ferramentas/corpo3d.py` na raiz. Aceita `modo="peca"` para entrar em outra tela.
-- `prototipo/support.js` é só o visualizador local, simplificado. A prancha no claude.ai usa outro motor.
+- `Corpo3D.dc.html` é gerado: edite `ferramentas/corpo3d.py`, `corpo3d.js` e `corpo_dados.py` e rode `python ferramentas/corpo3d.py` na raiz. `modelo3d.py` só refaz a malha.
+- Em outra tela: `<dc-import name="Corpo3D" modo="peca" altura marcas exame pedido avisa>`. `avisa(resumo)` conta dores e achados a cada mudança; `pedido` (objeto novo) aceita `{marcas, exame}`, `{abre}`, `{orgao}` ou `{grande: true}`. Não ponha `transform` em volta: o painel grande é fixo na janela. Exemplo em `Atendimento.dc.html`.
+- Nome de prop de `dc-import` é sempre uma palavra minúscula.
+- `prototipo/support.js` é só o visualizador local, simplificado. Redesenha só o que mudou: foco, texto digitado e animação ficam. A prancha no claude.ai usa outro motor.
 - Tela de sistema: 1440x960 no estado inicial, sem rolagem lateral em 500px.
 
 ## Dados fictícios
@@ -51,14 +55,13 @@ Dia: segunda, 21/12/2026, 10:20. Equipe: Dra. Marina Falcão, Dr. Davi Arantes, 
 - `node ferramentas/ver.js Corpo3D saida.png "Coração"` clica nos botões pelo texto e captura (precisa de Playwright e do servidor no ar).
 
 ## Estado
-- Prontas, com mais pop-outs: Menu, Pessoa, Corpo3D, Dono, Orcamentos, Receita.
-- Em `em-andamento/`, sem revisão: Agenda, Atendimento, Configuracoes, Interno, Modulos, Regras. Compare com a de `prototipo/`, teste e só então substitua.
+- Prontas, com mais pop-outs: DesignSystem, Atendimento, Menu, Pessoa, Corpo3D, Dono, Orcamentos, Receita.
+- Em `em-andamento/`, sem revisão: Agenda, Configuracoes, Interno, Modulos, Regras. Compare com a de `prototipo/`, teste e só então substitua.
 - Ainda sem a nova rodada: Painel, Prontuario, Plataforma, Repasses, Estoque, Documentos, PreConsulta, Paciente, Permissoes, Acessos, Auditoria, WhiteLabel, Login.
 
 ## Próximos passos
-1. Colocar o Corpo3D no Atendimento, no lugar do mapa plano, e pôr um link para ele.
-2. Suavizar a borda do 3D quando aproxima (o corpo corta reto nos lados).
-3. Arcada dentária 3D: 32 dentes, faces, raiz, estados, plano que vira orçamento, ditado por voz.
-4. Terminar a rodada de pop-outs nas telas que faltam.
-5. Acertar números de exemplo entre Dono e Orcamentos.
-6. Código de produção: login, agenda, atendimento e receita, com feature flags na base.
+1. Arcada dentária 3D: 32 dentes, faces, raiz, estados, plano que vira orçamento, ditado por voz.
+2. Terminar a rodada de pop-outs nas telas que faltam.
+3. Acertar números de exemplo entre Dono e Orcamentos.
+4. Código de produção: login, agenda, atendimento e receita, com feature flags na base.
+5. Confirmar com advogado o uso comercial do modelo do corpo (CompartilhaIgual).
