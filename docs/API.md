@@ -42,6 +42,7 @@ O que cada ação volta está em `DESFAZER.md`. Toda escrita que muda dado da cl
 |---|---|
 | `GET /pacientes?busca&cursor` [VerFichaPaciente] | Item curto `{id, nome, nome_social, nascimento, telefone, convenio, convenio_validade}`. Busca pelo começo de qualquer palavra, várias palavras juntas. Também por telefone (com ou sem DDD, ou os 4 últimos) e CPF |
 | `GET /pacientes/{id}` [VerFichaPaciente] | Item completo com `cpf`, `email`, `versao` e `proximo` (compromisso ou null) |
+| `GET /pacientes/{id}/movimentos?cursor` [VerFichaPaciente] | `{itens: [{tipo: horario, dinheiro ou mensagem, id, quando, titulo, texto, situacao, valor, por}], cursor}`, do mais novo ao mais antigo. Cada pessoa recebe só o que o cargo dela já vê: agenda, financeiro e mensagens. Quem lê prontuário não recebe o horário que já virou atendimento |
 | `POST /pacientes` [EditarPaciente] `{id?, nome, ...}` | 201 item completo. 409 `cpf_repetido`, 422 `cpf_invalido` |
 | `PATCH /pacientes/{id}` [EditarPaciente] `{versao, ...}` | Só os campos que vierem; `null` limpa. Item completo |
 

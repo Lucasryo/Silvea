@@ -34,7 +34,10 @@ async fn nenhuma_tabela_de_paciente_fica_de_fora(dono: PgPool) {
          where a.attname = 'paciente_id' and c.relkind in ('r','p') and c.relnamespace = 'public'::regnamespace and not a.attisdropped order by 1")
         .fetch_all(&dono).await.unwrap();
     let lista: Vec<(String, String, String)> =
-        sqlx::query_as("select * from tabelas_do_paciente() order by tabela").fetch_all(&dono).await.unwrap();
+        sqlx::query_as("select * from tabelas_do_paciente() order by tabela collate \"C\"")
+            .fetch_all(&dono)
+            .await
+            .unwrap();
     assert_eq!(do_banco, lista.iter().map(|l| l.0.clone()).collect::<Vec<_>>());
     // Toda tabela que troca de dono segue o cadastro que ficou, e nenhuma trava de linha dela barra a troca.
     let sem: Vec<String> = sqlx::query_scalar(
