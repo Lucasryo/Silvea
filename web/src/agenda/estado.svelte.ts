@@ -117,6 +117,7 @@ class Agenda {
       avisos.mostra(`${c.paciente.nome} desmarcou pelo celular: ${this.onde(c)}.`);
       this.#abriu(c);
     }
+    if (aoVivoMesmo && !ja && c.versao === 1 && c.marcou_sozinho) avisos.mostra(`${c.paciente.nome} marcou pelo celular: ${this.onde(c)}.`);
     if (aoVivoMesmo && c.situacao === 'confirmado' && ja && ja.situacao !== 'confirmado' && c.pelo_celular) avisos.mostra(`${c.paciente.nome} confirmou pelo celular: ${this.onde(c)}.`);
     if (aoVivoMesmo && c.situacao === 'chegou' && ja?.situacao !== 'chegou') {
       this.chegadas = [{ id: c.id, nome: c.paciente.nome, quando: c.chegou_em ?? new Date().toISOString() }, ...this.chegadas.filter((x) => x.id !== c.id)].slice(0, 20);
@@ -181,15 +182,21 @@ class Agenda {
     const c = this.comps.get(id);
     if (!c) return false;
     const agora = new Date(sessao.agora).toISOString();
+    // O servidor diz o que a pessoa pagou e continua na clínica.
+    let noCaixa = '';
     const ok = await this.#muda(
       id,
       () => ({ situacao: para, ...(para === 'chegou' && !c.chegou_em && { chegou_em: agora }), ...(para === 'atendimento' && { comecou_em: agora }), ...(para === 'finalizado' && { terminou_em: agora }) }),
-      (x) => pede<Compromisso>('POST', `/agenda/compromissos/${id}/situacao`, { versao: x.versao, para, ...porque }),
+      async (x) => {
+        const { fica, ...v } = await pede<Compromisso & { fica?: string[] }>('POST', `/agenda/compromissos/${id}/situacao`, { versao: x.versao, para, ...porque });
+        noCaixa = fica?.[0] ?? '';
+        return v;
+      },
       (x) => x.situacao === para,
     );
     if (ok) {
       const texto = { marcado: 'voltou para a confirmar', confirmado: 'confirmou', chegou: 'chegou', atendimento: 'entrou em atendimento', finalizado: 'atendimento feito', faltou: 'faltou', cancelado: 'saiu da agenda' }[para];
-      avisos.mostra(`${c.paciente.nome}: ${texto}.`); // O Desfazer é o do servidor: de "faltou" não se volta direto para "confirmou" por outro passo.
+      avisos.mostra(`${c.paciente.nome}: ${texto}.${noCaixa && ` ${noCaixa}`}`); // O Desfazer é o do servidor: de "faltou" não se volta direto para "confirmou" por outro passo.
       if (para === 'cancelado' && c.versao > 0) this.#abriu(c);
     }
     return ok;

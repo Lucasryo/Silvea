@@ -104,7 +104,7 @@
   <Pop titulo={c.paciente.nome} sub="{alta(diaFalado(partes(c.inicio, sessao.fuso).dia, sessao.hoje))}, {horaDe(c.inicio, sessao.fuso)} às {horaDe(c.fim, sessao.fuso)}" {de} largura={400} {onfecha}>
     {#snippet children(fecha)}
       <div class="pilha" bind:this={corpo}>
-        <p class="apoio">{agenda.nomeTipo(c.tipo_id)} com {agenda.prof(c.profissional_id)?.curto ?? ''}, {agenda.nomeSala(c.sala_id).toLowerCase()}{#if c.equipamento_id}, com {agenda.nomeAparelho(c.equipamento_id).toLowerCase()}{/if}{#if c.encaixe}. Encaixe{/if}</p>
+        <p class="apoio">{agenda.nomeTipo(c.tipo_id)} com {agenda.prof(c.profissional_id)?.curto ?? ''}, {agenda.nomeSala(c.sala_id).toLowerCase()}{#if c.equipamento_id}, com {agenda.nomeAparelho(c.equipamento_id).toLowerCase()}{/if}{#if c.encaixe}. Encaixe{/if}{#if c.marcou_sozinho}. Marcou pelo celular{/if}</p>
         <div class="via" aria-hidden="true">{#each [1, 2, 3, 4, 5] as n (n)}<i class={{ feito: n <= CAMINHO[c.situacao] }} style:--i={n}></i>{/each}</div>
         <div class="linha larga estado">
           <b class={c.situacao}>{NOME[c.situacao]}{c.situacao === 'chegou' && c.chegou_em ? ` às ${horaDe(c.chegou_em, sessao.fuso)}` : c.situacao === 'atendimento' && c.comecou_em ? ` desde ${horaDe(c.comecou_em, sessao.fuso)}` : ''}</b>

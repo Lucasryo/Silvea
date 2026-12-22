@@ -4,6 +4,7 @@
   import type { Compromisso } from '../nucleo/tipos';
   import { agenda } from './estado.svelte';
   import { espera, NOME } from './grade';
+  import Icone from '../pecas/Icone.svelte';
   import { pasta } from './pasta';
 
   /** Um compromisso na grade. Redesenha sozinho quando o aviso ao vivo troca só ele. */
@@ -27,6 +28,8 @@
   );
   const linha = $derived(alt < 42);
   const atraso = $derived(espera(c) ? c.atraso_min : 0);
+  /** Enquanto a pessoa não chega, a recepção vê que foi ela quem marcou. */
+  const sozinho = $derived(c.marcou_sozinho && espera(c));
   const h = $derived(horaDe(c.inicio, sessao.fuso));
 </script>
 
@@ -35,14 +38,14 @@
   style:--parte={parte}
   style:--p={pasta(c.profissional_id)}
   style:--t={dele?.cor}
-  aria-label="{c.paciente.nome}, {h}, {tipo}, {NOME[c.situacao]}{c.encaixe ? ', encaixe' : ''}{atraso ? `, avisou que atrasa ${atraso} minutos` : ''}"
+  aria-label="{c.paciente.nome}, {h}, {tipo}, {NOME[c.situacao]}{c.encaixe ? ', encaixe' : ''}{sozinho ? ', marcou pelo celular' : ''}{atraso ? `, avisou que atrasa ${atraso} minutos` : ''}"
   onclick={onabre}
   onpointerdown={onpega}
 >
   {#if c.situacao === 'atendimento'}<i></i>{/if}
   {#key c.situacao}<span class="muda"></span>{/key}
   <span class="a"><b class="corta">{c.paciente.nome}</b><small class="corta">{#if dele?.cor && !(largo && alt > 24)}<u></u>{/if}{c.situacao === 'atendimento' && !linha ? texto : atraso && !largo ? `${h}, atrasa ${atraso} min` : largo || !linha ? `${h}, ${texto}` : h}</small></span>
-  {#if largo && alt > 24}<span class="t">{#if atraso}<em class="tarde">Atrasa {atraso} min</em>{:else if c.encaixe}<em>Encaixe</em>{/if}{#if dele?.cor}<u></u>{/if}{tipo}</span>{/if}
+  {#if largo && alt > 24}<span class="t">{#if atraso}<em class="tarde">Atrasa {atraso} min</em>{:else if c.encaixe}<em>Encaixe</em>{:else if sozinho}<em class="cel" title="Marcou pelo celular"><Icone nome="celular" t={13} /></em>{/if}{#if dele?.cor}<u></u>{/if}{tipo}</span>{/if}
   <s></s>
 </button>
 
@@ -154,6 +157,10 @@
     font-style: normal;
     font-weight: 550;
     color: var(--tinta);
+  }
+  .cel {
+    display: grid;
+    padding: 3px;
   }
   .tarde {
     background: var(--atencao-suave);

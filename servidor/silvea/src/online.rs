@@ -121,8 +121,11 @@ struct Pedido {
 #[derive(sqlx::FromRow)]
 struct Antes {
     dia: Dia,
+    /// Hoje ou amanhã: quem marca agora já está dizendo que vem.
+    perto: bool,
     /// O mesmo pedido, repetido por queda de rede.
     feito: Option<OffsetDateTime>,
+    situacao: Option<String>,
     juntos: i64,
 }
 
@@ -141,7 +144,9 @@ async fn agenda(
         .await?;
     let a = sqlx::query_as::<_, Antes>(
         "select ($2 at time zone $3)::date as dia, \
+             ($2 at time zone $3)::date <= (now() at time zone $3)::date + 1 as perto, \
              (select c.inicio from compromissos c where c.id = $4 and c.paciente_id = p.id) as feito, \
+             (select c.situacao from compromissos c where c.id = $4 and c.paciente_id = p.id) as situacao, \
              (select count(*) from compromissos c join passos x on x.id = any(select s.passo_id from passo_sobre s where s.sobre = c.id) \
                   and x.acao = 'marcou_pelo_link' and x.desfeito_por is null \
               where c.paciente_id = p.id and c.inicio > now() and c.situacao in ('marcado', 'confirmado')) as juntos \
@@ -153,12 +158,13 @@ async fn agenda(
     .bind(id)
     .fetch_one(&mut *tx)
     .await?;
-    let pronto = |inicio: Hora| {
-        (StatusCode::CREATED, Json(json!({ "id": id, "inicio": inicio, "situacao": "marcado" })))
+    let pronto = |inicio: Hora, situacao: &str| {
+        (StatusCode::CREATED, Json(json!({ "id": id, "inicio": inicio, "situacao": situacao })))
     };
-    if let Some(i) = a.feito {
-        return Ok(pronto(Hora(i)));
+    if let (Some(i), Some(s)) = (a.feito, &a.situacao) {
+        return Ok(pronto(Hora(i), s));
     }
+    let situacao = if a.perto { "confirmado" } else { "marcado" };
     if a.juntos >= JUNTOS {
         return Err(Erro::conflito(
             "ja_marcou",
@@ -183,8 +189,8 @@ async fn agenda(
         .ok_or_else(ocupado)?;
     // Quem criou o link responde pelo horário; no histórico, quem marcou é o paciente.
     sqlx::query(
-        "with c as (insert into compromissos (clinica_id, id, paciente_id, profissional_id, sala_id, tipo_id, inicio, fim, criado_por) \
-             select $1, $2, $3, $4, $5, $6, $7, $8, k.criado_por from links k where k.token_hash = $9 returning id) \
+        "with c as (insert into compromissos (clinica_id, id, paciente_id, profissional_id, sala_id, tipo_id, inicio, fim, situacao, marcou_sozinho, criado_por) \
+             select $1, $2, $3, $4, $5, $6, $7, $8, $11, true, k.criado_por from links k where k.token_hash = $9 returning id) \
          insert into auditoria (clinica_id, id, acao, alvo, alvo_id) select $1, $10, 'marcou_pelo_link', 'compromisso', id from c",
     )
     .bind(b.clinica.id)
@@ -197,6 +203,7 @@ async fn agenda(
     .bind(v.fim)
     .bind(b.link_resumo().as_slice())
     .bind(novo_id())
+    .bind(situacao)
     .execute(&mut *tx)
     .await
     .map_err(|e| match traduz(e.into()) {
@@ -205,5 +212,5 @@ async fn agenda(
     })?;
     publica(&mut tx, b.clinica.id, "compromisso", id, 1).await?;
     tx.commit().await?;
-    Ok(pronto(v.inicio))
+    Ok(pronto(v.inicio, situacao))
 }
