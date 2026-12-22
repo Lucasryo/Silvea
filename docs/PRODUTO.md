@@ -138,7 +138,7 @@ O cliente mandou 18 vídeos e 60 imagens do Salte. Os arquivos ficam fora do rep
 
 O que não levamos: chat como tela principal, robôs com rosto, azul com brilho colorido, e a promessa de "piloto automático". Na clínica quem decide é a pessoa.
 
-**Vídeo.** Os deles vão de 35 a 70 segundos: problema em uma frase, a marca, três ou quatro cenas de tela real bem de perto, uma ação da IA aprovada por uma pessoa, a troca de sistema sem dor e o endereço. O nosso segue a gota: ela cai, abre em cartão e leva de uma cena à outra, seguindo a Nair da chegada ao recibo.
+**Vídeo.** Os deles vão de 35 a 70 segundos: problema em uma frase, a marca, três ou quatro cenas de tela real bem de perto, uma ação da IA aprovada por uma pessoa, a troca de sistema sem dor e o endereço. O nosso tem 48 segundos: o que hoje é uma clínica, um objeto por vez (a hora, o telefone, o carimbo, o café frio), tudo cabe numa gota, a gota abre no dia de quem atende, a pessoa fala e a Silvea escreve, ela sugere e a pessoa decide, o corpo e os dentes em 3D, o papel, as áreas, e o erro que se desfaz. Refaz-se em `ferramentas/filme`: `telas.js` captura o sistema, `cena3d.py` faz o 3D, `som.py` a trilha e `grava.js` junta (com `CORTE=em-pe` sai em pé).
 
 ## Migrações
 

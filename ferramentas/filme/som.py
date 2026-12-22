@@ -5,7 +5,7 @@ from pathlib import Path
 
 import numpy as np
 
-TAXA, DURA, BATE = 44100, 66.0, 0.6
+TAXA, DURA, BATE = 44100, 48.0, 0.6
 N = int(TAXA * DURA)
 rng = np.random.default_rng(7)
 seco = np.zeros((N + TAXA * 5, 2))
@@ -91,16 +91,81 @@ def telefone(em: float, dura: float) -> None:
     poe(em, s * np.clip(t / 0.01, 0, 1) * np.clip((dura - t) / 0.05, 0, 1), 0.2)
 
 
-# O dia que nasce: uma nota por horário, e o telefone por cima.
-for k, m in enumerate((60, 64, 67, 71, 74, 76, 79, 83)):
-    tecla(0.2 + k * 0.2, m, 0.15, (k - 3.5) / 7)
-cama(0.2, 2.2, [48, 55, 64], 0.2)
-telefone(2.4, 0.45)
-telefone(3.0, 0.42)
-sopro(3.35, 1.1, 0.13)
-pingo(3.75, 0.35)
-for k in range(8):
-    chia(4.2 + k * 0.075, 0.05 + k * 0.01)
+def sino(em: float, f: float, forca: float, cai: float = 3.0, lado: float = 0, partes=((1, 1), (2.76, 0.6), (5.4, 0.35), (8.93, 0.18))) -> None:
+    """Metal: parciais fora da série, cada um some mais depressa que o de baixo."""
+    t = tempo(2.6)
+    s = sum(a * np.sin(2 * np.pi * f * k * t) * np.exp(-cai * k**0.6 * t) for k, a in partes)
+    poe(em, s * np.clip(t / 0.0015, 0, 1), forca, lado)
+
+
+def tique(em: float, forca: float, alto: bool) -> None:
+    t = tempo(0.09)
+    f = 2900 if alto else 2250
+    s = np.sin(2 * np.pi * f * t) * np.exp(-190 * t) + 0.5 * np.sin(2 * np.pi * f * 0.37 * t) * np.exp(-120 * t) + 0.3 * rng.standard_normal(len(t)) * np.exp(-500 * t)
+    poe(em, s, forca, 0.2 if alto else -0.2)
+
+
+def baque(em: float, forca: float) -> None:
+    """O carimbo: madeira na mesa e o papel cedendo."""
+    t = tempo(0.4)
+    s = np.sin(2 * np.pi * (88 * t + 3.2 * (1 - np.exp(-40 * t)))) * np.exp(-17 * t) + 0.5 * np.convolve(rng.standard_normal(len(t)), np.ones(14) / 5, "same") * np.exp(-60 * t)
+    poe(em, s, forca)
+
+
+def papel(em: float, dura: float, forca: float) -> None:
+    """A bobina: o serrilhado do papel correndo."""
+    t = tempo(dura)
+    r = np.diff(rng.standard_normal(len(t) + 1)) * (0.35 + 0.65 * (np.sin(2 * np.pi * 46 * t) > 0.2))
+    poe(em, r * np.clip(t / 0.02, 0, 1) * np.clip((dura - t) / 0.05, 0, 1), forca)
+
+
+def coracao(em: float, forca: float) -> None:
+    for d, k in ((0, 1), (0.17, 0.65)):
+        bumbo(em + d, forca * k)
+
+
+def suga(em: float, dura: float, forca: float) -> None:
+    """Tudo puxado para um ponto: tom e vento sobem juntos e cortam."""
+    t = tempo(dura)
+    p = t / dura
+    f = 60 * 2 ** (3.6 * p**2.2)
+    s = np.sin(2 * np.pi * np.cumsum(f) / TAXA) * 0.5 + 0.3 * np.sin(2 * np.pi * np.cumsum(f * 1.5) / TAXA)
+    poe(em, s * p**2.4, forca)
+    sopro(em, dura, forca * 0.8)
+
+
+# 1. Cada coisa da clínica tem o seu som. Só o relógio e um chão baixo por baixo.
+cama(0, 7.0, [36, 48], 0.15, 2.5)
+for k in range(24):
+    tique(k * 0.3, 0.5 if k < 8 else 0.12, k % 2 == 0)
+telefone(2.4, 0.42)
+telefone(2.94, 0.42)
+coracao(3.6, 0.8)
+coracao(4.2, 0.8)
+sino(4.8, 1568, 0.3, 2.6)
+baque(5.4, 1.1)
+sopro(5.2, 0.22, 0.1)
+papel(6.0, 0.5, 0.14)
+for em, f, a in ((6.6, 3950, 0.16), (6.69, 4180, 0.12), (6.8, 3950, 0.07)):
+    sino(em, f, a, 5, 0.3, ((1, 1), (1.47, 0.6), (2.09, 0.35)))
+for em in (2.4, 3.6, 4.8, 5.4, 6.0, 6.6):
+    bumbo(em, 0.38)
+    baixo(em, 24, 0.3, 0.5)
+# O café frio: cala tudo, a xícara encosta no pires, e uma nota sozinha.
+for em, a in ((7.2, 0.14), (7.27, 0.05)):
+    sino(em, 2480, a, 9, -0.2, ((1, 1), (1.72, 0.5), (2.61, 0.3)))
+tecla(7.5, 57, 0.2, -0.2)
+tecla(7.95, 52, 0.15, 0.2)
+
+# 2. Tudo é puxado para a gota.
+cama(8.4, 3.0, [45, 52, 60, 64], 0.2, 1.2)
+for k in range(6):
+    tecla(8.4 + k * 0.3, (57, 60, 64, 69, 72, 76)[k], 0.1 + 0.012 * k, (k - 2.5) / 5)
+suga(9.0, 1.75, 0.42)
+pingo(10.8, 0.55, 0.7)
+bumbo(10.8, 0.5)
+cama(10.8, 0.9, [41, 57, 60, 65], 0.3, 0.15)
+sopro(11.3, 0.72, 0.2)
 
 ACORDES = [([36, 43], [60, 64, 67, 71]), ([33, 40], [60, 64, 69, 71]), ([29, 36], [60, 65, 69, 72]), ([31, 38], [59, 62, 67, 72])]
 FIGURA = [0, 2, 1, 3, 2, 1, 3, 2]
@@ -121,78 +186,72 @@ def compasso(em: float, k: int, forca: float, ritmo: float) -> None:
             chia(em + b * BATE, 0.16 * ritmo, 32, -0.2)
 
 
-# Do dia inteiro na linha até a pergunta. A consulta respira, com menos ritmo.
-for k in range(16):
-    em = 4.8 + k * 2.4
-    compasso(em, k, 1 if k < 9 or k > 13 else 0.8, [0.45, 0.8, 1, 1, 1, 1, 1, 1, 1, 0, 0.45, 0.6, 0.6, 0.8, 1, 1][k])
-MELODIA = [(9.6, 79), (10.5, 76), (11.4, 74), (14.4, 83), (15.3, 79), (16.2, 81), (17.4, 84), (19.2, 79), (20.4, 84), (22.8, 83), (24.0, 79), (25.0, 86), (34.4, 79), (35.4, 83), (36.0, 86), (38.4, 84), (39.6, 81), (40.8, 88)]
-for em, m in MELODIA:
+# 3. O produto: a música abre com a tela. Na fala ela dá espaço; do corpo em diante, tudo.
+for k, (forca, ritmo) in enumerate(((1, 0.7), (1, 0.8), (0.6, 0.25), (0.65, 0.35), (0.95, 0.6), (0.9, 0.5), (1, 0.9), (1, 1), (1, 1), (1, 1.1))):
+    compasso(12 + k * 2.4, k, forca, ritmo)
+bumbo(12, 0.6)
+sino(12, 1046, 0.08, 1.6)
+for em, m in ((12.6, 79), (13.5, 76), (14.4, 74), (15.0, 83), (24.0, 88), (25.8, 84), (26.4, 83), (28.8, 79), (29.4, 84), (30.0, 88), (31.2, 81), (32.25, 86), (33.6, 79), (34.2, 83), (34.8, 86), (35.4, 91)):
     tecla(em, m, 0.15, 0.15)
-
-# O que as mãos fazem.
-for em in (11.1, 12.3, 15.0, 16.2, 17.4, 22.8, 23.6, 24.2, 25.0, 32.7, 33.9):
-    toque(em)
+toque(16.2, 0.3)
+pingo(16.25, 0.4, 0.9)
+# As palavras caem na caixa enquanto a pessoa fala: mesma conta de filme.js.
+for k in range(35):
+    toque(17.4 + k * 3.75 / 35, 0.055 + 0.02 * float(rng.random()))
+sopro(21.4, 0.6, 0.1)
+pingo(21.6, 0.3, 1.1)
+pingo(21.75, 0.25, 1.4)
+toque(23.4, 0.3)
+suga(23.45, 0.55, 0.2)
+bumbo(24.0, 0.7)
+baixo(24.0, 24, 0.35, 1.6)
+for em in (25.8, 26.4, 27.0, 27.6):
+    coracao(em, 0.5)
 for k in range(9):
-    chia(28.95 + k * 0.22, 0.05, 160)
-sopro(12.75, 0.7, 0.1, False)
-pingo(12.95, 0.32, 0.8)
-pingo(17.6, 0.32, 1.2)
-toque(20.4)
-for k in range(5):
-    pingo(20.5 + k * 0.11, 0.16 + 0.03 * k, 0.7 + k * 0.14, (k - 2) * 0.25)
-for k, m in enumerate((79, 84, 88)):
-    tecla(25.05 + k * 0.08, m, 0.1, 0.3)
-pingo(31.3, 0.25, 1.1)
+    tique(29.0 + k * 0.15, 0.09, k % 2 == 0)
+sopro(31.0, 0.5, 0.12)
+papel(31.35, 0.22, 0.08)
+sino(32.3, 1318, 0.1, 5)
+sino(32.42, 1760, 0.1, 5)
 for k in range(4):
-    sopro(38.4 + k * 0.2, 0.4, 0.13, False)
-for em in (9.35, 14.1, 18.9, 26.1, 38.1):
-    sopro(em, 0.6, 0.07)
+    sopro(33.5 + k * BATE, 0.4, 0.16, False)
+    bumbo(33.6 + k * BATE, 0.3)
 
-# "Errou?" cala tudo: fica um pulso só.
+# 4. "Errou?" cala tudo: o vidro tomba, as cápsulas correm, e fica o silêncio.
 ANTES = seco.copy()
-i, j = int(43.2 * TAXA), int(43.5 * TAXA)
+i, j = int(36.0 * TAXA), int(36.12 * TAXA)
 seco[i:j] *= np.linspace(1, 0, j - i)[:, None] ** 2
 seco[j:] = 0
-for k in range(4):
-    bumbo(43.8 + k * 1.2, 0.3)
-    bumbo(44.0 + k * 1.2, 0.18)
-cama(43.8, 4.2, [45, 52], 0.16, 1.5)
-for em in (45.0, 46.0, *(47.1 + k * 0.15 for k in range(4))):
-    toque(em, 0.14)
-toque(48.0, 0.3)
+sino(36.62, 1180, 0.16, 8, 0, ((1, 1), (2.31, 0.5), (4.2, 0.3)))
+baque(36.62, 0.5)
+for k in range(46):
+    em = 36.55 + 1.35 * float(rng.random()) ** 1.5
+    sino(em, 2100 + 1500 * float(rng.random()), 0.045 * (1 - (em - 36.5) / 1.9), 34, float(rng.random()) - 0.4, ((1, 1), (1.6, 0.5)))
+cama(37.2, 1.2, [33, 45], 0.12, 0.8)
 
-# "Desfaz.": o próprio filme, tocado ao contrário, freando até parar.
-trilha = ANTES[int(33.6 * TAXA) : int(43.2 * TAXA)][::-1]
-p = np.arange(int(2.35 * TAXA)) / (2.35 * TAXA)
-onde = (1 - (1 - p) ** 2.4) * (len(trilha) - 1)
-fita = trilha[onde.astype(int)] * (np.clip(p / 0.08, 0, 1) * np.clip((1 - p) / 0.12, 0, 1))[:, None]
-j = int(50.15 * TAXA)
-seco[j : j + len(fita)] += fita * 0.85
-bumbo(48.6, 0.5)
-baixo(48.6, 33, 0.3, 1.8)
-cama(48.6, 1.4, [45, 57, 64], 0.2, 0.15)
-pingo(48.85, 0.2, 0.9)
-pingo(48.98, 0.2, 1.1)
-sopro(50.2, 2.2, 0.12)
-pingo(51.26, 0.25, 0.8)
-pingo(52, 0.25, 0.65)
+# "Desfaz.": o tombo e a própria música, tocados ao contrário, freando até parar.
+fonte = (seco + 0.55 * np.roll(ANTES, int(3.6 * TAXA), axis=0))[int(36.3 * TAXA) : int(39.6 * TAXA)][::-1]
+p = np.arange(int(1.62 * TAXA)) / (1.62 * TAXA)
+onde = (1 - (1 - p) ** 1.9) * (len(fonte) - 1)
+fita = fonte[onde.astype(int)] * (np.clip(p / 0.06, 0, 1) * np.clip((1 - p) / 0.12, 0, 1))[:, None]
+toque(38.68, 0.35)
+j = int(38.7 * TAXA)
+seco[j : j + len(fita)] += fita * 0.9
+bumbo(38.7, 0.5)
+sopro(38.8, 1.5, 0.14)
+pingo(40.25, 0.35, 0.8)
+sino(40.27, 2100, 0.07, 9)
 
-# Volta tudo, em paz, e o dia fecha.
-compasso(52.8, 0, 1, 0.6)
-pingo(53.3, 0.35)
-compasso(55.2, 2, 1, 1)
-compasso(57.6, 3, 1, 0.8)
-sopro(55.1, 1.0, 0.1)
-toque(56.8)
-toque(58.2, 0.26)
-for k, m in enumerate((72, 76, 79, 84, 88, 91)):
-    tecla(58.45 + k * 0.075, m, 0.17, (-1) ** k * 0.4)
-sopro(60.5, 1.0, 0.13)
-pingo(61.85, 0.45)
-cama(61.8, 4.4, [36, 48, 55, 64, 67, 71, 74], 0.5, 0.2)
-baixo(61.8, 36, 0.35, 2.5)
+# 5. A gota se junta, o acorde abre, e o filme termina quieto.
+sopro(40.8, 0.95, 0.16)
+pingo(41.8, 0.6, 0.75)
+bumbo(41.8, 0.6)
+baixo(41.8, 36, 0.35, 2.6)
+cama(41.8, 4.6, [36, 48, 55, 64, 67, 71, 74], 0.5, 0.2)
 for k, m in enumerate((72, 79, 83, 86, 91)):
-    tecla(62.4 + k * 0.15, m, 0.16, (-1) ** k * 0.4)
+    tecla(42.3 + k * 0.15, m, 0.16, (-1) ** k * 0.4)
+tecla(44.4, 84, 0.1, 0.2)
+tecla(45.0, 79, 0.08, -0.2)
 
 # Sala: ruído que some, sem grave nem agudo demais.
 t = tempo(2.2)
@@ -204,7 +263,7 @@ for c in (0, 1):
     n = len(seco) + len(r)
     molhado[:, c] = np.fft.irfft(np.fft.rfft(seco[:, c], n) * np.fft.rfft(r / np.sqrt(np.sum(r**2)), n), n)[: len(seco)]
 x = (seco + 0.3 * molhado)[:N]
-x[-int(1.4 * TAXA) :] *= np.linspace(1, 0, int(1.4 * TAXA))[:, None]
+x[-int(1.8 * TAXA) :] *= np.linspace(1, 0, int(1.8 * TAXA))[:, None]
 x = np.tanh(x / np.percentile(np.abs(x), 99.9) * 1.05) * 0.62
 
 
@@ -217,18 +276,3 @@ def grava(nome: str, som: np.ndarray) -> None:
 
 
 grava("som.wav", x)
-
-# O corte em pé usa a mesma trilha, emendada em começo de compasso: (de, até) no filme deitado.
-VIRA = int(0.03 * TAXA)
-sobe = np.linspace(0, 1, VIRA)[:, None]
-junto = np.zeros((0, 2))
-for de, ate in ((2.4, 4.8), (12.0, 19.2), (43.2, 55.2), (60.6, 66.0)):
-    n = round((ate - de) * TAXA) + VIRA
-    pedaco = x[round(de * TAXA) :][:n].copy()
-    pedaco = np.pad(pedaco, ((0, n - len(pedaco)), (0, 0)))
-    if len(junto):
-        junto[-VIRA:] = junto[-VIRA:] * (1 - sobe) + pedaco[:VIRA] * sobe
-        pedaco = pedaco[VIRA:]
-    junto = np.concatenate((junto, pedaco))
-junto[:VIRA] *= sobe
-grava("som-em-pe.wav", junto[: int(27 * TAXA)])

@@ -1,6 +1,6 @@
 /* O que serve aos dois cortes do filme: a curva da casa, o tempo e as fotos das telas. */
 const $ = (id) => document.getElementById(id);
-const L = window.LUGAR, R = window.ROLO;
+const L = window.LUGAR;
 
 // A curva do produto: sai rápido, assenta devagar.
 const f3 = (a, b, t) => 3 * a * t * (1 - t) ** 2 + 3 * b * t * t * (1 - t) + t ** 3;
@@ -21,4 +21,3 @@ const el = (cl, pai) => { const e = document.createElement('div'); e.className =
 
 const IMG = {};
 const pega = (n) => (IMG[n] ??= (() => { const i = new Image(); i.src = `telas/${n}${/\.jpg$/.test(n) ? '' : '.png'}`; return i; })());
-const rolo = (n) => R[n].map((_, i) => `${n}-${i}.jpg`);
