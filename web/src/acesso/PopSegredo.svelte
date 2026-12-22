@@ -4,6 +4,7 @@
   import { sessao } from '../nucleo/sessao.svelte';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
+  import { faltaNaSenha } from './senha';
 
   /** Trocar PIN ou senha. Sempre com a senha de agora: o computador do balcão pode estar aberto. */
   const { que, de, onfecha }: { que: 'pin' | 'senha'; de: Origem; onfecha: () => void } = $props();
@@ -16,7 +17,7 @@
   let indo = $state(false);
   const pin = $derived(que === 'pin');
   /** O que falta, dito enquanto se escreve. */
-  const falta = $derived(pin ? (/^\d{4,6}$/.test(novo) ? (/^(\d)\1+$/.test(novo) || '0123456789876543210'.includes(novo) ? 'Fácil de adivinhar. Evite repetir ou seguir a ordem.' : '') : 'De 4 a 6 números.') : [...novo].length < 10 ? `Mais ${10 - [...novo].length} ${10 - [...novo].length === 1 ? 'letra' : 'letras'}. Uma frase curta é fácil de lembrar.` : novo === atual ? 'É a mesma de agora.' : '');
+  const falta = $derived(pin ? (/^\d{4,6}$/.test(novo) ? (/^(\d)\1+$/.test(novo) || '0123456789876543210'.includes(novo) ? 'Fácil de adivinhar. Evite repetir ou seguir a ordem.' : '') : 'De 4 a 6 números.') : faltaNaSenha(novo, atual, sessao.eu!.usuario.email));
   async function manda(e: SubmitEvent, fecha: () => void): Promise<void> {
     e.preventDefault();
     if (falta) return;

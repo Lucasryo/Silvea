@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Compromisso, Espera, Profissional } from '../nucleo/tipos';
-import { convite, quemCabe, type Vaga } from './vaga';
+import { convite, pedido, quemCabe, type Vaga } from './vaga';
 
 const F = 'America/Sao_Paulo';
 const HOJE = '2026-12-21';
@@ -33,4 +33,9 @@ describe('quemCabe', () => {
 
 it('o convite diz o dia, a hora e quem atende', () => {
   expect(convite('Rosa Amaral', v, 'Dra. Marina', 'Lumiar', HOJE, F)).toBe('Oi, Rosa! Aqui é da Lumiar. Abriu um horário hoje às 15:00 com Dra. Marina. Quer ficar com ele? Me responda aqui que eu já separo.');
+});
+
+it('o pedido diz o dia, a hora e quem atende, e leva o endereço no fim', () => {
+  const c = { paciente: { nome: 'Rosa Amaral' }, inicio: '2026-12-22T18:00:00Z' } as Compromisso;
+  expect(pedido(c, 'Dra. Marina', 'Lumiar', 'https://x/p#1', '2026-12-21', 'America/Sao_Paulo')).toBe('Oi, Rosa! Aqui é da Lumiar. Você tem horário amanhã às 15:00 com Dra. Marina. Você vem? Responda por aqui: https://x/p#1');
 });

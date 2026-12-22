@@ -54,7 +54,7 @@ O que cada ação volta está em `DESFAZER.md`. Toda escrita que muda dado da cl
 | `GET /pacientes/papel?modelo` [VerFichaPaciente] | As mesmas duas fichas em branco |
 
 ## Agenda
-`Compromisso`: `{id, paciente: {id, nome}, profissional_id, sala_id, tipo_id, inicio, fim, situacao, encaixe, nota, chegou_em, comecou_em, terminou_em, convenio_id?, equipamento_id?, serie_id?, serie_n?, senha?, versao}`. Os que têm `?` só vêm quando existem. `paciente.nome` é o nome social, quando há.
+`Compromisso`: `{id, paciente: {id, nome}, profissional_id, sala_id, tipo_id, inicio, fim, situacao, encaixe, nota, chegou_em, comecou_em, terminou_em, convenio_id?, equipamento_id?, serie_id?, serie_n?, senha?, atraso_min?, pelo_celular?, versao}`. Os que têm `?` só vêm quando existem. `pelo_celular` diz que foi a própria pessoa quem confirmou ou desmarcou. `paciente.nome` é o nome social, quando há.
 Situação: `marcado`, `confirmado`, `chegou`, `atendimento`, `finalizado`, `faltou`, `cancelado`.
 
 | Rota | O que faz |

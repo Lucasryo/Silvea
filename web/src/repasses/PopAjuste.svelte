@@ -12,7 +12,7 @@
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
   import Segmento from '../pecas/Segmento.svelte';
-  /** Ajuste é à mão e fica escrito. Não se apaga: para desfazer, lança o contrário. */
+  /** Ajuste é à mão e fica escrito. */
   const { r, mes, aberto, de, onfecha, onmudou }: { r: Repasse; mes: Mes; aberto: boolean; de: Origem; onfecha: () => void; onmudou: () => void } = $props();
   const id = uuid7();
   let lado = $state<'soma' | 'tira'>('soma');
@@ -41,7 +41,7 @@
   }
 </script>
 
-<Pop titulo="Ajuste de {r.profissional.curto}" sub={aberto ? `No repasse de ${nomeMes(mes)}` : `${nomeMes(mes)} já fechou, e o ajuste não muda mais`} {de} largura={400} {onfecha}>
+<Pop titulo="Ajuste de {r.profissional.curto}" sub={aberto ? `No repasse de ${nomeMes(mes)}` : `${nomeMes(mes)} já fechou`} {de} largura={400} {onfecha}>
   {#snippet children(fecha)}
     {#if r.ajustes.length}<ul>{#each r.ajustes as a (a.id)}<li class="linha larga"><span><b>{a.motivo}</b><small>{[a.por, diaCurto(partes(a.em, sessao.fuso).dia)].filter(Boolean).join(', ')}</small></span><b class="v">{comSinal(a.valor)}</b></li>{/each}</ul>
     {:else if !pode}<p class="apoio">Ninguém mexeu neste repasse.</p>{/if}

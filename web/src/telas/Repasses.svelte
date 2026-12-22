@@ -134,7 +134,7 @@
         {const r = $derived(d.itens[0]!)}
         <section class="bandeja rio">
           <header><h2>{d.fechado ? `Seu repasse de ${nome}` : `O que você tem a receber em ${nome}`}</h2></header>
-          <div class="miolo"><RioPessoa {r} teto={alto} onver={ver(r)} onpapel={papel(r)} so />{#if d.fechado}<p class="miudo">Fechado {diaCurto(partes(d.fechado.em, sessao.fuso).dia)}. Não muda mais.</p>{/if}</div>
+          <div class="miolo"><RioPessoa {r} teto={alto} onver={ver(r)} onpapel={papel(r)} so />{#if d.fechado}<p class="miudo">Fechado {diaCurto(partes(d.fechado.em, sessao.fuso).dia)}.</p>{/if}</div>
         </section>
         <section class="bandeja"><header><h2>Linha a linha</h2></header><div class="miolo">{#if meu.dado}<Linhas linhas={meu.dado} qual="a_receber" />{:else if meu.erro}<p class="erro" role="alert">{meu.erro}</p>{/if}</div></section>
       {/if}

@@ -41,3 +41,7 @@ export function quemCabe(v: Vaga, esperam: Espera[], marcados: Compromisso[], pr
 /** O convite, pronto para a pessoa ler e mandar. */
 export const convite = (nome: string, v: Vaga, curto: string, clinica: string, hoje: Dia, fuso: string): string =>
   `Oi, ${primeiro(nome)}! Aqui é da ${clinica}. Abriu um horário ${diaFalado(partes(v.inicio, fuso).dia, hoje)} às ${horaDe(v.inicio, fuso)} com ${curto}. Quer ficar com ele? Me responda aqui que eu já separo.`;
+
+/** O pedido de confirmação, pronto para ler e mandar. O endereço confirma, desmarca, adianta as perguntas e avisa a chegada. */
+export const pedido = (c: Compromisso, curto: string, clinica: string, url: string, hoje: string, fuso: string): string =>
+  `Oi, ${primeiro(c.paciente.nome)}! Aqui é da ${clinica}. Você tem horário ${diaFalado(partes(c.inicio, fuso).dia, hoje)} às ${horaDe(c.inicio, fuso)}${curto ? ` com ${curto}` : ''}. Você vem? Responda por aqui: ${url}`;

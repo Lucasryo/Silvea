@@ -10,12 +10,14 @@ use crate::{
     links::Assunto,
     paciente::{Conteudo, apelido},
     porta::{Aberto, Batida, fechado},
+    presenca::{NAO_VEM, OUTRO_DIA},
 };
 
 #[derive(sqlx::FromRow)]
-struct Vez {
+pub struct Vez {
     apelido: String,
     situacao: String,
+    motivo: Option<String>,
     inicio: OffsetDateTime,
     chegou_em: Option<OffsetDateTime>,
     atraso_min: Option<i16>,
@@ -51,12 +53,16 @@ fn atraso_da_casa(v: &Vez) -> Option<i64> {
 
 impl Vez {
     /// Nada sobre os outros além de quantos são.
-    fn json(&self) -> Value {
+    pub fn json(&self) -> Value {
         let hora = |q: OffsetDateTime| q.format(&Rfc3339).ok();
         let espera = self.situacao == "chegou";
         json!({
             "situacao": self.situacao,
             "inicio": hora(self.inicio),
+            // Foi ela quem desmarcou, e o horário ainda não passou: dá para voltar atrás.
+            "pode_voltar": self.situacao == "cancelado" && self.inicio > self.agora
+                && matches!(self.motivo.as_deref(), Some(NAO_VEM | OUTRO_DIA)),
+            "quer_outro": self.motivo.as_deref() == Some(OUTRO_DIA),
             "profissional": self.profissional,
             "chegou_em": self.chegou_em.and_then(hora),
             "casa_atrasada_min": matches!(self.situacao.as_str(), "marcado" | "confirmado").then(|| atraso_da_casa(self)).flatten(),
@@ -74,7 +80,7 @@ macro_rules! vez {
         concat!(
             "select ",
             apelido!(),
-            " as apelido, c.situacao, c.inicio, c.chegou_em, c.atraso_min, now() as agora, \
+            " as apelido, c.situacao, c.motivo, c.inicio, c.chegou_em, c.atraso_min, now() as agora, \
                  (select f.nome from profissionais f where f.id = c.profissional_id) as profissional, \
                  now() >= date_trunc('day', c.inicio at time zone $2) at time zone $2 as e_hoje, \
                  q.livre_em, q.na_frente, q.minutos_na_frente, q.minutos_antes, h.quando as chamado_em, h.sala as chamado_para \
@@ -100,10 +106,10 @@ macro_rules! vez {
     };
 }
 
-async fn busca(tx: &mut Tx, clinica: &Clinica, l: &Aberto) -> Resposta<Option<Vez>> {
+pub async fn busca(tx: &mut Tx, clinica: &Clinica, l: &Aberto) -> Resposta<Option<Vez>> {
     Ok(sqlx::query_as::<_, Vez>(concat!(
         vez!("compromissos"),
-        "where c.id = $1 and c.situacao in ('marcado', 'confirmado', 'chegou', 'atendimento', 'finalizado')"
+        "where c.id = $1 and c.situacao in ('marcado', 'confirmado', 'chegou', 'atendimento', 'finalizado', 'cancelado')"
     ))
     .bind(l.assunto_id)
     .bind(&clinica.fuso)
@@ -143,6 +149,9 @@ pub async fn chega(State(app): State<App>, b: Batida) -> Resposta<Json<Value>> {
         Some(v) => v,
         None => busca(&mut tx, &b.clinica, &l).await?.ok_or_else(fechado)?,
     };
+    if v.situacao == "cancelado" {
+        return Err(desmarcado());
+    }
     // Já tinha chegado, por aqui ou pela recepção: devolve a mesma fila.
     if matches!(v.situacao.as_str(), "marcado" | "confirmado") {
         return Err(if v.e_hoje {
@@ -153,6 +162,14 @@ pub async fn chega(State(app): State<App>, b: Batida) -> Resposta<Json<Value>> {
     }
     tx.commit().await?;
     Ok(Json(v.json()))
+}
+
+pub fn passou() -> Erro {
+    Erro::conflito("passou", "Este horário já passou. Fale com a recepção.")
+}
+
+fn desmarcado() -> Erro {
+    Erro::conflito("desmarcado", "Este horário foi desmarcado. Fale com a recepção.")
 }
 
 #[derive(Deserialize)]
@@ -194,9 +211,12 @@ pub async fn atrasa(State(app): State<App>, b: Batida, Corpo(p): Corpo<Atraso>) 
         Some(v) => v,
         None => busca(&mut tx, &b.clinica, &l).await?.ok_or_else(fechado)?,
     };
+    if v.situacao == "cancelado" {
+        return Err(desmarcado());
+    }
     if v.atraso_min != minutos {
         return Err(if v.e_hoje {
-            Erro::conflito("passou", "Este horário já passou. Fale com a recepção.")
+            passou()
         } else {
             Erro::conflito("ainda_nao", "Avise o atraso no dia da consulta.")
         });
@@ -214,6 +234,7 @@ mod testes {
         Vez {
             apelido: "Nair".into(),
             situacao: "chegou".into(),
+            motivo: None,
             inicio: agora + Duration::minutes(10),
             chegou_em: Some(agora),
             atraso_min: None,

@@ -1,6 +1,6 @@
 <script lang="ts" generics="T extends string">
   /** As partes de uma mesma coisa. O traço anda até a aba escolhida; `ponto` avisa que há algo vivo ali. */
-  interface Props { nome: string; opcoes: { v: T; t: string; n?: number | undefined; ponto?: boolean }[]; valor: T; onmuda: (v: T) => void; naFaixa?: boolean }
+  interface Props { nome: string; opcoes: { v: T; t: string; n?: number | string | undefined; ponto?: boolean }[]; valor: T; onmuda: (v: T) => void; naFaixa?: boolean }
   const { nome, opcoes, valor, onmuda, naFaixa = false }: Props = $props();
   let caixa: HTMLDivElement;
   let traco = $state<{ x: number; w: number } | null>(null);

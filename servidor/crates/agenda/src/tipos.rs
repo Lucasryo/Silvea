@@ -87,6 +87,9 @@ pub struct Compromisso {
     /// Quantos minutos o paciente avisou que vai atrasar.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub atraso_min: Option<i16>,
+    /// Foi a própria pessoa quem confirmou ou desmarcou, no celular dela.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub pelo_celular: bool,
     pub versao: i32,
 }
 
@@ -95,7 +98,9 @@ macro_rules! colunas {
     () => {
         "c.id, c.paciente_id, coalesce(p.nome_social, p.nome) as paciente_nome, c.profissional_id, c.sala_id, \
          c.tipo_id, c.inicio, c.fim, c.situacao, c.encaixe, c.nota, c.chegou_em, c.comecou_em, c.terminou_em, \
-         c.convenio_id, c.equipamento_id, c.serie_id, c.serie_n, c.senha, c.atraso_min, c.versao"
+         c.convenio_id, c.equipamento_id, c.serie_id, c.serie_n, c.senha, c.atraso_min, \
+         coalesce(c.motivo in ('Confirmou pelo celular', 'Desmarcou pelo celular', 'Pediu outro dia pelo celular'), false) \
+         as pelo_celular, c.versao"
     };
 }
 pub(crate) use colunas;

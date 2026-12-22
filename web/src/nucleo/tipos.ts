@@ -25,6 +25,8 @@ export interface Eu {
   clinica: Clinica;
   permissoes: string[];
   modulos: string[];
+  /** Entrou com a senha que outra pessoa deu: escolhe a própria antes de qualquer tela. */
+  senha_provisoria?: boolean;
 }
 export interface Lista<T> {
   itens: T[];
@@ -49,6 +51,8 @@ export interface Compromisso {
   terminou_em: Instante | null;
   /** Quantos minutos o paciente avisou, pelo celular, que vai atrasar. */
   atraso_min?: number;
+  /** Foi a própria pessoa quem confirmou ou desmarcou, no celular. */
+  pelo_celular?: boolean;
   versao: number;
 }
 export interface Profissional {

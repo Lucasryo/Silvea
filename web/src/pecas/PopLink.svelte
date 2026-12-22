@@ -19,8 +19,8 @@
   const DIZ = {
     documento: ['Abrir no celular', 'ler e assinar o documento'],
     receita: ['Receita no celular', 'ver a receita e como tomar'],
-    orcamento: ['Orçamento no celular', 'ver o orçamento e responder'],
-    preconsulta: ['Antes da consulta', 'contar como está e avisar que chegou'],
+    orcamento: ['Orçamento no celular', 'ver o orçamento, responder e pagar'],
+    preconsulta: ['Antes da consulta', 'confirmar, contar como está e avisar que chegou'],
     chegada: ['Avisar que chegou', 'avisar que chegou e ver a vez'],
     opiniao: ['Como foi a consulta?', 'dar uma nota e, se quiser, contar por quê'],
     agendar: ['Marcar sozinho', 'escolher um horário livre'],

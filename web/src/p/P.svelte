@@ -75,7 +75,7 @@
         <div class="chao"><button class="bt tinta todo" disabled={!dia || indo}>{indo ? 'Abrindo' : 'Abrir'}</button></div>
       </form>
     {:else}{@render espera()}{/if}
-    <footer class="linha sem-papel"><Gota t={15} /><span>silvea</span>{#if aberto?.encarregado_dados}<span class="dados">Seus dados: {aberto.encarregado_dados}</span>{/if}</footer>
+    <footer class="linha sem-papel"><Gota t={15} /><span>silvea</span>{#if aberto?.telefone}<a href="tel:{aberto.telefone.replace(/\D/g, '')}">Ligar para a clínica</a>{/if}{#if aberto?.encarregado_dados}<span class="dados">Seus dados: {aberto.encarregado_dados}</span>{/if}</footer>
   {:else if erro}<div class="corpo"><h1>Não deu para abrir.</h1><p class="erro" role="alert">{erro}</p><button class="bt tinta" onclick={() => location.reload()}>Tentar de novo</button></div>
   {:else}{@render espera()}{/if}
 </main>
@@ -129,6 +129,14 @@
     gap: 6px;
     padding-top: 22px;
     font-size: 12.5px;
+  }
+  footer a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin-left: 8px;
+    font-weight: 600;
+    color: var(--link);
   }
   .dados {
     margin-left: auto;

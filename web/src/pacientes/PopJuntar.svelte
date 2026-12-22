@@ -5,6 +5,7 @@
   import { sessao } from '../nucleo/sessao.svelte';
   import { diaCheio, partes } from '../nucleo/tempo';
   import type { Id } from '../nucleo/tipos';
+  import NoPlano from '../clube/NoPlano.svelte';
   import AchaPaciente from '../pecas/AchaPaciente.svelte';
   import Icone from '../pecas/Icone.svelte';
   import type { Origem } from '../pecas/lugar';
@@ -54,7 +55,7 @@
       await pede('POST', `/pacientes/${x.sai.id}/juntar/${x.fica.id}`, { id, versao_sai: x.sai.versao, versao_fica: x.fica.versao, motivo: motivo.trim(), pin });
     } catch (e) {
       // Alguém mexeu numa das fichas enquanto se olhava: mostra como estão agora, sem juntar às cegas.
-      if (ehErro(e, 'versao_antiga')) await olha();
+      if (ehErro(e, 'versao_antiga', 'dois_planos', 'ja_saiu_do_plano', 'alergia_diferente', 'atendimento_aberto', 'ja_juntado')) await olha();
       throw e;
     }
     fecha();
@@ -85,6 +86,8 @@
         <p class="apoio">{#if p.vai_junto.length}Passam junto: {#each p.vai_junto as v, i (v.tabela)}{i ? ', ' : ''}<b>{v.quantos}</b> em {v.nome.toLowerCase()}{/each}.{:else}A ficha que sai não tem nada além do cadastro.{/if}</p>
         {#each p.avisos as a (a)}<p class="aviso"><Icone nome="alerta" t={18} />{a}</p>{/each}
         {#if p.impede}<p class="aviso para" role="alert"><Icone nome="alerta" t={18} />{p.impede.mensagem}</p>
+          {#if p.impede.codigo === 'ja_saiu_do_plano'}<button class="bt tinta todo" onclick={troca}><Icone nome="troca" t={17} />Juntar ao contrário</button>
+          {:else if p.impede.codigo === 'dois_planos'}{#key p}{#each [p.sai, p.fica] as x (x.id)}<div class="plano"><h3>{x.id === p.fica.id ? 'Na ficha que fica' : 'Na ficha que sai'}</h3><NoPlano paciente={x.id} onmudou={() => void olha()} /></div>{/each}{/key}{/if}
         {:else}
           <label class="campo"><span>Motivo</span><input class="entrada" maxlength="200" bind:value={motivo} /></label>
           <Pin acao="Juntar as fichas" pronto={motivo.trim().length > 4} onassina={(pin) => junta(pin, fecha)} />
@@ -164,6 +167,11 @@
   }
   .vazio {
     color: var(--link);
+  }
+  h3 {
+    margin-bottom: 6px;
+    color: var(--tinta-2);
+    font-size: 13px;
   }
   .aviso {
     display: flex;

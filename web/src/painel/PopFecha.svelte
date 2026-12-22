@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { agenda } from '../agenda/estado.svelte';
+  import Pede from '../agenda/Pede.svelte';
   import { espera, parado } from '../agenda/grade';
   import { formaDe } from '../caixa/rio';
   import CampoReais from '../dinheiro/CampoReais.svelte';
@@ -132,6 +133,7 @@
                     <div class="linha">
                       <span class="hora">{horaDe(c.inicio, sessao.fuso)}</span>
                       <span class="cresce corta"><b>{c.paciente.nome}</b>{#if fone}<a href="tel:{fone.replace(/\D/g, '')}">{fone}</a>{:else}<small>{agenda.prof(c.profissional_id)?.curto ?? ''}</small>{/if}</span>
+                      {#if fone}<Pede {c} {fone} />{/if}
                       <button class="bt" onclick={() => agenda.passa(c.id, 'confirmado')}>Confirmou</button>
                     </div>
                   {:else}<p class="apoio">{depois ? 'Todo mundo confirmou.' : 'Ninguém para confirmar.'}</p>{/each}
