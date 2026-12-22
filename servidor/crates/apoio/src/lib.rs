@@ -56,6 +56,11 @@ pub struct Banca {
 impl Banca {
     /// Chame de um `#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]` que recebe `PgPool`.
     pub async fn nova(dono: PgPool, rotas: Router<App>) -> Self {
+        Self::nova_com(dono, |app| rotas.with_state(app)).await
+    }
+
+    /// Para montar as rotas com o `App` na mão, como o programa inteiro faz.
+    pub async fn nova_com(dono: PgPool, rotas: impl FnOnce(App) -> Router) -> Self {
         let opcoes: PgConnectOptions = (*dono.connect_options()).clone();
         let url = format!(
             "postgres://silvea_admin:dev@{}:{}/{}",
@@ -66,7 +71,7 @@ impl Banca {
         let banco = conecta(opcoes, 5).await.unwrap();
         let app = App::novo(Config::de_teste(url), banco);
         let casas = [casa(&dono, "lumiar").await, casa(&dono, "aroeira").await];
-        Self { rotas: rotas.with_state(app.clone()), app, dono, casas }
+        Self { rotas: rotas(app.clone()), app, dono, casas }
     }
 
     /// Pedido de uma pessoa da casa `n`. Devolve o status e o corpo.

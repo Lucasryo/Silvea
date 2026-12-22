@@ -1,0 +1,85 @@
+# Homologação: o desenho de produção numa máquina só. Dois servidores, Postgres e balanceador.
+# Copie .env.exemplo para .env, troque as senhas e rode: docker compose up -d
+name: silvea
+
+x-silvea: &silvea
+  image: ${SILVEA_IMAGEM:-ghcr.io/lucasryo/silvea:main}
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  stop_grace_period: 15s
+  mem_limit: 768m
+  environment: &ambiente
+    # Entra com o papel que não é dono de nada. Quem altera tabela é só o serviço migrar.
+    SILVEA_BANCO: postgres://silvea_servidor:${SENHA_SERVIDOR:?falta no .env}@banco/silvea
+    SILVEA_DOMINIO: ${SILVEA_DOMINIO:-localhost}
+    SILVEA_COOKIE_SEGURO: ${SILVEA_COOKIE_SEGURO:-true}
+    SILVEA_CONEXOES: 20
+    SILVEA_SIMULTANEOS: 256
+  depends_on:
+    banco: { condition: service_healthy }
+    migrar: { condition: service_completed_successfully }
+
+services:
+  banco:
+    image: postgres:16-bookworm
+    restart: unless-stopped
+    shm_size: 256m
+    environment:
+      POSTGRES_USER: silvea_dono
+      POSTGRES_PASSWORD: ${SENHA_DONO:?falta no .env}
+      POSTGRES_DB: silvea
+      SENHA_SERVIDOR: ${SENHA_SERVIDOR:?falta no .env}
+    volumes:
+      - dados:/var/lib/postgresql/data
+      - ./papeis.sh:/docker-entrypoint-initdb.d/papeis.sh:ro
+    # Contas para 4 GB de memória e disco SSD. Com mais memória: um quarto em shared_buffers, metade em
+    # effective_cache_size. São 2 servidores x 20 conexões, mais os dois ouvintes e a manutenção.
+    command: >-
+      postgres
+      -c max_connections=60
+      -c shared_buffers=1GB
+      -c effective_cache_size=2GB
+      -c work_mem=8MB
+      -c maintenance_work_mem=256MB
+      -c wal_compression=on
+      -c max_wal_size=2GB
+      -c checkpoint_timeout=15min
+      -c random_page_cost=1.1
+      -c effective_io_concurrency=200
+      -c autovacuum_vacuum_scale_factor=0.05
+      -c jit=off
+      -c shared_preload_libraries=pg_stat_statements
+      -c log_min_duration_statement=500
+      -c log_parameter_max_length=0
+      -c log_parameter_max_length_on_error=0
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U silvea_dono -d silvea"]
+      interval: 3s
+      retries: 20
+
+  migrar:
+    <<: *silvea
+    restart: "no"
+    command: [migrar]
+    healthcheck: { disable: true }
+    environment:
+      SILVEA_BANCO: postgres://silvea_dono:${SENHA_DONO:?falta no .env}@banco/silvea
+    depends_on:
+      banco: { condition: service_healthy }
+
+  silvea1: *silvea
+  silvea2: *silvea
+
+  balanceador:
+    image: nginx:1.29-alpine
+    restart: unless-stopped
+    ports: ["${PORTA:-8080}:80"]
+    volumes: ["./nginx.conf:/etc/nginx/nginx.conf:ro"]
+    depends_on:
+      silvea1: { condition: service_healthy }
+      silvea2: { condition: service_healthy }
+
+volumes:
+  dados:

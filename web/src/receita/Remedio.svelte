@@ -1,0 +1,265 @@
+<script lang="ts">
+  import { slide } from 'svelte/transition';
+  import { sessao } from '../nucleo/sessao.svelte';
+  import type { AvisoReceita, TipoMedicamento } from '../nucleo/tipos';
+  import Icone from '../pecas/Icone.svelte';
+  import { origemDe, type Origem } from '../pecas/lugar';
+  import Segmento from '../pecas/Segmento.svelte';
+  import type { Linha } from './estado.svelte';
+  import { ate, completa, dicas, doseFalada, faltaDe, folhaDe, leInstrucao, unidades } from './leitura';
+
+  /** Um remédio. Fechado é uma linha; aberto, a frase vira quanto, quando e até quando na frente da pessoa. */
+  interface Props {
+    x: Linha;
+    n: number;
+    aberto: boolean;
+    leitura: boolean;
+    avisos: AvisoReceita[];
+    onabre: () => void;
+    onescreve: (t: string) => void;
+    onconta: (n: number) => void;
+    onajusta: (p: { unidade?: string; tipo?: TipoMedicamento }) => void;
+    ontroca: (de: Origem) => void;
+    ontira: () => void;
+  }
+  const { x, n, aberto, leitura, avisos, onabre, onescreve, onconta, onajusta, ontroca, ontira }: Props = $props();
+  const l = $derived(leInstrucao(x.instrucao));
+  const falta = $derived(faltaDe(x));
+  const parte = $derived([x.dose, x.vezes || x.se_precisar, x.dias || x.continuo].filter(Boolean).length / 3);
+  const total = $derived(x.quantidade ? `${x.quantidade} ${unidades(x.unidade, x.quantidade)}` : '');
+  const FOLHA: Record<TipoMedicamento, string> = { simples: '', antibiotico: 'Antibiótico', controlado: 'Controlado, folha separada' };
+  const UNIDADES = ['comprimido', 'cápsula', 'ml', 'gota', 'aplicação'];
+  const calmo = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let campo = $state<HTMLInputElement>();
+  $effect(() => {
+    if (aberto && !leitura) campo?.focus({ preventScroll: true });
+  });
+</script>
+
+<li class={['cartao sobe', { aberto, alerta: avisos.length }]} style:--i={n}>
+  <div class="topo">
+    <button class="abre" aria-expanded={aberto} disabled={leitura} onclick={onabre}>
+      {#if !aberto}<span class="n">{n + 1}</span>{/if}
+      <span class="cresce"><b>{x.nome}</b><small>{aberto ? [x.unidade, FOLHA[folhaDe(x)]].filter(Boolean).join('. ') : x.instrucao || 'Falta dizer como tomar'}</small></span>
+      {#if !aberto}<span class={['total', { falta }]}>{falta ? `Falta ${falta}` : total}</span>{/if}
+    </button>
+    {#if aberto}
+      <button class="bt so solto" aria-label="Trocar {x.nome}" title="Trocar" onclick={(e) => ontroca(origemDe(e))}><Icone nome="troca" t={18} /></button>
+      <button class="bt so solto" aria-label="Tirar {x.nome}" title="Tirar" onclick={ontira}><Icone nome="lixo" t={18} /></button>
+    {/if}
+    {#if !leitura}<button class="bt so solto" aria-label={aberto ? 'Fechar' : `Abrir ${x.nome}`} tabindex="-1" onclick={onabre}><Icone nome={aberto ? 'cima' : 'baixo'} t={18} /></button>{/if}
+  </div>
+  {#each avisos as a (a.id)}
+    <p class={['aviso sobe', { trava: a.trava }]}><Icone nome="alerta" /><span class="cresce"><b>{a.tipo === 'alergia' ? 'Alergia registrada.' : 'Já em uso.'}</b> {a.texto}{#if a.justificativa}<em>Justificativa: {a.justificativa}</em>{/if}</span>{#if a.trava && !leitura}<button class="bt" onclick={(e) => ontroca(origemDe(e))}>Trocar</button>{/if}</p>
+  {/each}
+  {#if aberto && !leitura}
+    <div class="dentro" transition:slide={{ duration: calmo ? 0 : 260 }}>
+      <label class="campo"><span>Como tomar, do seu jeito</span><input bind:this={campo} id="como-{x.chave}" class="entrada" value={x.instrucao} maxlength="500" placeholder="1 {x.unidade} de 8 em 8 horas por 5 dias" oninput={(e) => onescreve(e.currentTarget.value)} /></label>
+      <div class="dicas" role="group" aria-label="Completar a frase">
+        {#each dicas(l, x.unidade) as d, i (d.t)}<button class="sobe" style:--i={i} onclick={() => { onescreve(completa(x.instrucao, d)); campo?.focus(); }}>{d.t}</button>{/each}
+      </div>
+      <div class="lido">
+        <div class="tres">
+          <i class="nivel"><b style:transform="scaleX({parte})"></b></i>
+          <p><small>Quanto</small><b class={{ vazia: !x.dose }}>{x.dose ? doseFalada(x.dose, x.unidade) : 'falta'}</b></p>
+          <p><small>Quando</small><b class={{ vazia: !l.quando }}>{l.quando || 'falta'}</b></p>
+          <p><small>Até</small><b class={{ vazia: !x.dias && !x.continuo }}>{x.continuo ? 'uso contínuo' : x.dias ? ate(sessao.hoje, x.dias) : 'falta'}</b></p>
+        </div>
+        <div class="conta" role="group" aria-label="Total">
+          <button aria-label="Menos" disabled={!x.quantidade || x.quantidade < 2} onclick={() => onconta(x.quantidade! - 1)}><Icone nome="menos" t={18} /></button>
+          <label><small>Total</small><input inputmode="numeric" aria-label="Quantidade total de {x.nome}" value={x.quantidade ?? ''} onchange={(e) => { const q = Math.round(Number(e.currentTarget.value)); onconta(q > 0 && q <= 2000 ? q : 0); }} /></label>
+          <button aria-label="Mais" disabled={(x.quantidade ?? 0) >= 2000} onclick={() => onconta((x.quantidade ?? 0) + 1)}><Icone nome="mais" t={18} /></button>
+        </div>
+      </div>
+      {#if !x.medicamento_id}
+        <div class="fora"><p class="miudo">Fora do catálogo. Diga a unidade e o tipo de folha.</p>
+          <Segmento nome="Unidade" cheio opcoes={[...new Set([x.unidade, ...UNIDADES])].slice(0, 5).map((v) => ({ v, t: v }))} valor={x.unidade} onmuda={(unidade) => onajusta({ unidade })} />
+          <Segmento nome="Tipo" cheio opcoes={[{ v: 'simples', t: 'Simples' }, { v: 'antibiotico', t: 'Antibiótico' }, { v: 'controlado', t: 'Controlado' }]} valor={x.tipo} onmuda={(tipo) => onajusta({ tipo })} />
+        </div>
+      {/if}
+    </div>
+  {/if}
+</li>
+
+<style>
+  li {
+    transition: border-color 180ms;
+  }
+  .aberto {
+    border-color: var(--linha-forte);
+  }
+  .alerta {
+    border-color: var(--ambar);
+  }
+  .topo {
+    display: flex;
+    align-items: center;
+    padding-right: 8px;
+  }
+  .abre {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    min-height: 68px;
+    padding: 10px 8px 10px 18px;
+    border-radius: 18px;
+  }
+  .n {
+    color: var(--tinta-2);
+  }
+  .abre b {
+    display: block;
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+  }
+  small {
+    display: block;
+    font-size: 14px;
+    color: var(--tinta-2);
+  }
+  .total {
+    font-size: 14.5px;
+    font-weight: 600;
+    text-align: right;
+  }
+  .total.falta {
+    color: var(--atencao);
+  }
+  .aviso {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0 12px 12px;
+    padding: 10px 10px 10px 14px;
+    border-radius: 14px;
+    background: var(--atencao-suave);
+    color: #8a4800;
+    font-size: 14px;
+  }
+  .aviso b {
+    font-weight: 600;
+  }
+  .aviso em {
+    display: block;
+    font-style: normal;
+    font-size: 13px;
+  }
+  .trava {
+    background: var(--critico-suave);
+    color: var(--critico);
+  }
+  .dentro {
+    display: grid;
+    gap: 12px;
+    padding: 0 16px 16px;
+  }
+  .dentro .entrada {
+    min-height: 52px;
+    background: #fff;
+  }
+  .dicas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .dicas button {
+    min-height: 44px;
+    padding: 0 15px;
+    border: 1px solid var(--linha-forte);
+    border-radius: 999px;
+    font-size: 14px;
+    font-weight: 500;
+  }
+  .dicas button:hover {
+    border-color: var(--cor);
+    background: var(--suave);
+  }
+  .lido {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 24px;
+    padding: 14px 16px;
+    border-radius: 14px;
+    background: var(--nevoa);
+  }
+  .tres {
+    flex: 1 1 320px;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+  .nivel {
+    grid-column: 1 / -1;
+    height: 10px;
+    border-radius: 10px;
+    background: var(--linha-forte);
+    overflow: hidden;
+  }
+  .nivel b {
+    display: block;
+    height: 100%;
+    border-radius: 10px;
+    background: var(--cor);
+    transform-origin: left;
+    transition: transform 420ms var(--curva);
+  }
+  .tres p b {
+    font-weight: 600;
+  }
+  .tres .vazia {
+    color: var(--atencao);
+  }
+  .conta {
+    display: flex;
+    align-items: center;
+  }
+  .conta button {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 48px;
+    border-radius: 12px;
+  }
+  .conta button:hover:not(:disabled) {
+    background: var(--linha);
+  }
+  .conta label {
+    text-align: center;
+  }
+  .conta input {
+    width: 64px;
+    height: 34px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    text-align: center;
+    font-size: 22px;
+    font-weight: 600;
+  }
+  .fora {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+  }
+  @media (max-width: 560px) {
+    .abre {
+      flex-wrap: wrap;
+      gap: 2px 12px;
+    }
+    .total {
+      width: 100%;
+      padding-left: 24px;
+      text-align: left;
+    }
+    .aviso {
+      flex-wrap: wrap;
+    }
+    .fora {
+      overflow-x: auto;
+    }
+  }
+</style>

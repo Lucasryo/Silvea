@@ -1,0 +1,128 @@
+<script lang="ts">
+  import { sessao } from '../nucleo/sessao.svelte';
+  import { alta, diaFalado, duracao, hora, instante, somaDias } from '../nucleo/tempo';
+  import type { Dia, Id } from '../nucleo/tipos';
+  import AchaPaciente from '../pecas/AchaPaciente.svelte';
+  import type { Origem } from '../pecas/lugar';
+  import NovoPaciente from '../pecas/NovoPaciente.svelte';
+  import Passo from '../pecas/Passo.svelte';
+  import Pop from '../pecas/Pop.svelte';
+  import { agenda } from './estado.svelte';
+  import { visao } from './visao.svelte';
+
+  export interface Rascunho { paciente: { id: Id; nome: string } | null; profissional_id: Id; dia: Dia; min: number; tipo_id?: Id | undefined; sala_id?: Id | null | undefined; espera_id?: Id | null }
+  interface Props { r: Rascunho; de: Origem | undefined; onfecha: () => void; onsombra: (s: { chave: string; de: number; ate: number } | null) => void }
+  const { r, de, onfecha, onsombra }: Props = $props();
+
+  // O pop-out começa do que foi tocado e depois é da pessoa.
+  // svelte-ignore state_referenced_locally
+  const ini = r;
+  let paciente = $state(ini.paciente);
+  let prof = $state(ini.profissional_id);
+  let dia = $state(ini.dia);
+  let min = $state(ini.min);
+  let nova = $state<string | null>(null);
+  const tipos = $derived(agenda.prof(prof)?.tipos.map((t) => ({ ...t, nome: agenda.nomeTipo(t.id) })) ?? []);
+  let tipoQuer = $state<Id | undefined>(ini.tipo_id);
+  const tipo = $derived(tipos.some((t) => t.id === tipoQuer) ? tipoQuer! : (tipos[0]?.id ?? ''));
+  let durQuer = $state<number | null>(null);
+  const dur = $derived(durQuer ?? agenda.duracaoDe(prof, tipo));
+  let sala = $state<Id | null | undefined>(ini.sala_id);
+  let nota = $state('');
+  let encaixe = $state(false);
+  let erro = $state('');
+  let ocupado = $state(false);
+  let indo = $state(false);
+
+  $effect(() => {
+    onsombra(dia === visao.dia || visao.modo === 'semana' ? { chave: visao.modo === 'semana' ? dia : visao.por === 'prof' ? prof : (salaFinal ?? ''), de: min, ate: min + dur } : null);
+    return () => onsombra(null);
+  });
+  const salaFinal = $derived(sala === undefined ? (agenda.prof(prof)?.sala_id ?? null) : sala);
+
+  function mexe(): void {
+    erro = '';
+    ocupado = encaixe = false;
+  }
+  async function marca(e: SubmitEvent, fecha: () => void): Promise<void> {
+    e.preventDefault();
+    if (!paciente) return void (erro = 'Escolha quem vem.');
+    indo = true;
+    const x = await agenda.marca({ paciente, profissional_id: prof, sala_id: salaFinal, tipo_id: tipo, inicio: instante(dia, min, sessao.fuso), duracao_min: dur, encaixe, nota: nota.trim() || null, espera_id: ini.espera_id ?? null });
+    indo = false;
+    if (!x) return fecha();
+    erro = x.message;
+    ocupado = x.codigo === 'horario_ocupado' || x.codigo === 'sala_ocupada';
+  }
+</script>
+
+<Pop titulo={nova !== null ? 'Ficha nova' : `Marcar às ${hora(min)}`} sub={nova !== null ? 'O nome já basta para começar.' : `${alta(diaFalado(dia, sessao.hoje))}, ${agenda.prof(prof)?.curto ?? ''}, ${agenda.nomeSala(salaFinal).toLowerCase()}`} {de} largura={420} {onfecha}>
+  {#snippet children(fecha)}
+    {#if nova !== null}
+      <NovoPaciente nome={nova} onpronto={(p) => { paciente = { id: p.id, nome: p.nome_social ?? p.nome }; nova = null; }} />
+      <button class="bt solto todo" onclick={() => (nova = null)}>Voltar</button>
+    {:else}
+      <form class="pilha" onsubmit={(e) => marca(e, fecha)}>
+        {#key paciente?.id}
+          <AchaPaciente escolhido={paciente} foco={!paciente} onescolhe={(p) => { paciente = p && { id: p.id, nome: p.nome_social ?? p.nome }; erro = ''; }} onnovo={sessao.pode('EditarPaciente') ? (n) => (nova = n) : undefined} />
+        {/key}
+        {#if agenda.profissionais.length > 1}
+          <label class="campo"><span>Com quem</span><select class="entrada" bind:value={prof} onchange={() => { sala = undefined; mexe(); }}>{#each agenda.profissionais as p (p.id)}<option value={p.id}>{p.nome}</option>{/each}</select></label>
+        {/if}
+        <fieldset>
+          <legend class="rotulo">Tipo</legend>
+          <div class="tipos">{#each tipos as t (t.id)}<button type="button" class={{ sim: t.id === tipo }} aria-pressed={t.id === tipo} onclick={() => { tipoQuer = t.id; durQuer = null; mexe(); }}>{t.nome}</button>{/each}</div>
+        </fieldset>
+        <div class="dois">
+          <div class="campo"><span>Dia</span><input class="entrada" type="date" aria-label="Dia" min={sessao.hoje} bind:value={() => dia, (v) => { if (v) { dia = v; mexe(); } }} /></div>
+          <div class="campo"><span>Sala</span><select class="entrada" aria-label="Sala" value={salaFinal ?? ''} onchange={(e) => { sala = e.currentTarget.value || null; mexe(); }}><option value="">Sem sala</option>{#each agenda.salas as s (s.id)}<option value={s.id}>{s.nome}</option>{/each}</select></div>
+          <div class="campo"><span>Início</span><Passo nome="Início" texto={hora(min)} onmenos={() => { min -= 15; mexe(); }} onmais={() => { min += 15; mexe(); }} menos={min >= 15} mais={min + dur < 1425} /></div>
+          <div class="campo"><span>Duração</span><Passo nome="Duração" texto={duracao(dur)} onmenos={() => { durQuer = dur - 5; mexe(); }} onmais={() => { durQuer = dur + 5; mexe(); }} menos={dur > 5} mais={dur < 720} /></div>
+        </div>
+        <input class="entrada" aria-label="Recado para a equipe" placeholder="Recado para a equipe, se tiver" maxlength="500" bind:value={nota} />
+        {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
+        {#if ocupado}
+          <button type="submit" class="bt todo" onclick={() => (encaixe = true)}>Marcar como encaixe</button>
+        {:else}
+          <button class="bt tinta todo" disabled={indo}>Marcar às {hora(min)}</button>
+        {/if}
+        <p class="miudo fim">Termina às {hora(min + dur)}{dia < sessao.hoje ? '. Este dia já passou' : dia === somaDias(sessao.hoje, 0) && min + 15 < sessao.minuto ? '. Este horário já passou' : ''}.</p>
+      </form>
+    {/if}
+  {/snippet}
+</Pop>
+
+<style>
+  .tipos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 6px;
+  }
+  .tipos button {
+    flex: 1 1 auto;
+    min-height: 44px;
+    padding: 0 14px;
+    border: 1px solid var(--linha-forte);
+    border-radius: 12px;
+    font-size: 14px;
+    font-weight: 600;
+    text-align: center;
+  }
+  .tipos .sim {
+    border-color: var(--cor);
+    background: var(--suave);
+    color: var(--link);
+  }
+  .dois {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  .dois > * {
+    min-width: 0;
+  }
+  .fim {
+    text-align: center;
+  }
+</style>

@@ -1,0 +1,116 @@
+/** Contas da grade, sem tela: raias, vagas, choques e passos. Tudo em minutos do dia da clínica. */
+import type { Situacao } from '../nucleo/tipos';
+
+export interface Faixa { de: number; ate: number }
+export interface Bloco extends Faixa { id: string }
+
+/** Põe lado a lado o que se sobrepõe. Devolve, por id, em qual raia fica e quantas dividem a largura. */
+export function raias(blocos: Bloco[]): Map<string, { raia: number; de: number }> {
+  const r = new Map<string, { raia: number; de: number }>();
+  const ordem = [...blocos].sort((a, b) => a.de - b.de || b.ate - a.ate);
+  let grupo: { b: Bloco; raia: number }[] = [];
+  let fim = -1;
+  const fecha = (): void => {
+    const n = Math.max(0, ...grupo.map((g) => g.raia + 1));
+    for (const g of grupo) r.set(g.b.id, { raia: g.raia, de: n });
+    grupo = [];
+  };
+  for (const b of ordem) {
+    if (b.de >= fim) {
+      fecha();
+      fim = -1;
+    }
+    const usadas = new Set(grupo.filter((g) => g.b.ate > b.de).map((g) => g.raia));
+    let raia = 0;
+    while (usadas.has(raia)) raia++;
+    grupo.push({ b, raia });
+    fim = Math.max(fim, b.ate);
+  }
+  fecha();
+  return r;
+}
+
+export const cruza = (a: Faixa, b: Faixa): boolean => a.de < b.ate && b.de < a.ate;
+
+/** O que sobra das faixas abertas depois de tirar as ocupadas. */
+export function livres(abertas: Faixa[], ocupadas: Faixa[]): Faixa[] {
+  const o = ocupadas.filter((x) => x.ate > x.de).sort((a, b) => a.de - b.de);
+  const r: Faixa[] = [];
+  for (const a of [...abertas].sort((x, y) => x.de - y.de)) {
+    let de = a.de;
+    for (const x of o) {
+      if (x.ate <= de || x.de >= a.ate) continue;
+      if (x.de > de) r.push({ de, ate: x.de });
+      de = Math.max(de, x.ate);
+    }
+    if (de < a.ate) r.push({ de, ate: a.ate });
+  }
+  return r;
+}
+
+export const PASSO = 15;
+export const arredonda = (min: number, passo = PASSO): number => Math.round(min / passo) * passo;
+/** Sobe para o próximo quarto de hora. */
+export const sobe = (min: number, passo = PASSO): number => Math.ceil(min / passo) * passo;
+
+/** Primeiro começo possível para tantos minutos, a partir de uma hora. */
+export function primeiroLivre(vagas: Faixa[], dur: number, desde = 0): number | null {
+  for (const v of vagas) {
+    const de = sobe(Math.max(v.de, desde));
+    if (de + dur <= v.ate) return de;
+  }
+  return null;
+}
+
+/** Os buracos que ainda dá tempo de usar hoje, do mais cedo ao mais tarde. */
+export function buracos(vagas: Faixa[], desde: number, minimo = 30): Faixa[] {
+  return vagas
+    .map((v) => ({ de: Math.max(v.de, sobe(desde)), ate: v.ate }))
+    .filter((v) => v.ate - v.de >= minimo);
+}
+
+/** Começo e fim da régua: o expediente do dia, esticado para caber o que foi marcado fora dele. */
+export function regua(faixas: Faixa[], padrao: Faixa = { de: 480, ate: 1080 }): Faixa {
+  if (!faixas.length) return padrao;
+  const de = Math.min(...faixas.map((f) => f.de));
+  const ate = Math.max(...faixas.map((f) => f.ate));
+  return { de: Math.floor(de / 60) * 60, ate: Math.ceil(ate / 60) * 60 };
+}
+
+/** Os intervalos fechados da coluna, com o do meio do dia chamado de almoço. */
+export function fechados(abertas: Faixa[], r: Faixa): (Faixa & { nome: string })[] {
+  if (!abertas.length) return [{ ...r, nome: 'Não atende' }];
+  return livres([r], abertas).map((f) => ({
+    ...f,
+    nome: f.de > r.de && f.ate < r.ate && f.de >= 660 && f.ate <= 900 ? 'Almoço' : 'Fechado',
+  }));
+}
+
+/** Os passos que a tela oferece. Quem confere de verdade é o servidor. */
+export const PASSOS: Record<Situacao, Situacao[]> = {
+  marcado: ['confirmado', 'chegou', 'atendimento', 'faltou', 'cancelado'],
+  confirmado: ['chegou', 'atendimento', 'marcado', 'faltou', 'cancelado'],
+  chegou: ['atendimento', 'confirmado', 'marcado', 'faltou', 'cancelado'],
+  atendimento: ['finalizado', 'chegou'],
+  finalizado: [],
+  faltou: ['chegou', 'marcado', 'cancelado'],
+  cancelado: ['marcado'],
+};
+/** Cancelar e reabrir são só de quem edita a agenda. */
+export const passos = (s: Situacao, edita: boolean): Situacao[] => PASSOS[s].filter((p) => edita || (p !== 'cancelado' && s !== 'cancelado'));
+export const NOME: Record<Situacao, string> = {
+  marcado: 'A confirmar',
+  confirmado: 'Confirmou',
+  chegou: 'Já chegou',
+  atendimento: 'Em atendimento',
+  finalizado: 'Atendimento feito',
+  faltou: 'Faltou',
+  cancelado: 'Cancelado',
+};
+/** Quantos dos cinco trechos do caminho já foram andados. */
+export const CAMINHO: Record<Situacao, number> = {
+  marcado: 1, confirmado: 2, chegou: 3, atendimento: 4, finalizado: 5, faltou: 0, cancelado: 0,
+};
+export const parado = (s: Situacao): boolean => s === 'finalizado' || s === 'faltou' || s === 'cancelado';
+/** Só o que ainda não começou pode mudar de lugar. */
+export const movel = (s: Situacao): boolean => s === 'marcado' || s === 'confirmado' || s === 'chegou';

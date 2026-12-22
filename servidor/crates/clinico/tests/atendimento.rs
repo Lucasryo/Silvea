@@ -1,0 +1,352 @@
+#![allow(clippy::unwrap_used)]
+mod comum;
+
+use apoio::PIN;
+use comum::*;
+use nucleo::{eventos::Aviso, novo_id};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn da_chegada_ao_adendo(dono: PgPool) {
+    let b = banca(dono).await;
+    let ouvinte = tokio::spawn(nucleo::eventos::ouve(b.app.clone()));
+    let mut avisos = b.app.eventos.escuta(b.casas[0].id);
+    // O primeiro `recarregue` diz que o servidor já está ouvindo o banco.
+    avisos.recv().await.unwrap();
+
+    let c = compromisso(&b, 0, b.casas[0].profissional, "chegou").await;
+    let (st, a) = medica(&b, "POST", "/atendimentos", json!({ "compromisso_id": c })).await;
+    assert_eq!(st, 201, "{a}");
+    assert_eq!(
+        (&a["situacao"], &a["versao"], &a["compromisso_id"]),
+        (&json!("aberto"), &json!(1), &json!(c))
+    );
+    assert_eq!(
+        (&a["paciente"]["nome"], &a["profissional"]["nome"]),
+        (&json!("Nair Coelho"), &json!("Dra. Marina Falcão"))
+    );
+    let id = a["id"].as_str().unwrap().to_owned();
+    let mut tipos = vec![];
+    for _ in 0..2 {
+        if let Aviso::Mudou(e) = avisos.recv().await.unwrap() {
+            tipos.push((e.tipo.clone(), e.id.to_string(), e.versao));
+        }
+    }
+    tipos.sort();
+    assert_eq!(tipos, [("atendimento".into(), id.clone(), 1), ("compromisso".into(), c.to_string(), 2)]);
+    ouvinte.abort();
+
+    let rota = format!("/atendimentos/{id}");
+    let marcas = json!([{ "id": 1, "regiao": "lombar", "lado": "direito", "forca": 6, "ponto": [-0.05, 1.09, -0.15] }]);
+    let r = medica(&b, "PUT", &format!("{rota}/rascunho"), json!({ "versao": 1, "texto": TEXTO })).await;
+    assert_eq!(r, (axum::http::StatusCode::OK, json!({ "versao": 2 })));
+    let r = medica(
+        &b,
+        "PUT",
+        &format!("{rota}/rascunho"),
+        json!({ "versao": 2, "marcas": marcas, "exame": { "estomago": { "e": "olho" } } }),
+    )
+    .await;
+    assert_eq!(r.1["versao"], 3);
+
+    let (st, a) = b.pede(0, Enfermagem, "GET", &rota, None).await;
+    assert_eq!(
+        (st.as_u16(), &a["texto"], &a["marcas"]),
+        (200, &json!(TEXTO), &marcas),
+        "parte que não veio fica"
+    );
+    assert_eq!(a["exame"]["estomago"]["e"], "olho");
+
+    let r = medica(&b, "POST", &format!("{rota}/encerrar"), json!({ "versao": 3, "pin": PIN })).await;
+    assert_eq!((r.0.as_u16(), &r.1["versao"]), (200, &json!(4)), "{}", r.1);
+    let (sit, terminou, versao): (String, bool, i32) =
+        sqlx::query_as("select situacao, terminou_em is not null, versao from compromissos where id = $1")
+            .bind(c)
+            .fetch_one(&b.dono)
+            .await
+            .unwrap();
+    assert_eq!((sit.as_str(), terminou, versao), ("finalizado", true, 3));
+
+    let ad = json!({ "id": novo_id(), "texto": " Trouxe a radiografia. ", "pin": PIN });
+    let primeiro = medica(&b, "POST", &format!("{rota}/adendos"), ad.clone()).await;
+    assert_eq!((primeiro.0.as_u16(), &primeiro.1["texto"]), (201, &json!("Trouxe a radiografia.")));
+    assert_eq!(medica(&b, "POST", &format!("{rota}/adendos"), ad).await, primeiro, "repetir não duplica");
+
+    let (_, a) = medica(&b, "GET", &rota, Value::Null).await;
+    assert_eq!((&a["situacao"], a["adendos"].as_array().unwrap().len()), (&json!("encerrado"), 1));
+    assert_eq!((&a["resumo_hash"], &a["adendos"][0]["autor"]), (&r.1["resumo_hash"], &json!("Profissional")));
+    // Reabrir o horário finalizado mostra o que foi escrito, sem mexer em nada.
+    let (st, de_novo) = medica(&b, "POST", "/atendimentos", json!({ "compromisso_id": c })).await;
+    assert_eq!((st.as_u16(), &de_novo["id"], &de_novo["situacao"]), (200, &json!(id), &json!("encerrado")));
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn resumo_confere_com_o_que_esta_no_banco(dono: PgPool) {
+    let b = banca(dono).await;
+    let id = aberto(&b).await;
+    let corpo = json!({ "versao": 1, "texto": TEXTO, "marcas": [{ "z": 1.0, "a": 0.5 }], "exame": { "b": {}, "a": [1] } });
+    medica(&b, "PUT", &format!("/atendimentos/{id}/rascunho"), corpo).await;
+    let (_, r) =
+        medica(&b, "POST", &format!("/atendimentos/{id}/encerrar"), json!({ "versao": 2, "pin": PIN })).await;
+    let (texto, marcas, exame, quando, paciente): (String, Value, Value, time::OffsetDateTime, uuid::Uuid) =
+        sqlx::query_as(
+            "select texto, marcas, exame, encerrado_em, paciente_id from atendimentos where id::text = $1",
+        )
+        .bind(&id)
+        .fetch_one(&b.dono)
+        .await
+        .unwrap();
+    let d = clinico::resumo::Dono {
+        clinica: b.casas[0].id,
+        id: id.parse().unwrap(),
+        paciente,
+        profissional: b.casas[0].profissional,
+        quando,
+    };
+    let conta = clinico::resumo::de_atendimento(&d, &texto, &marcas, &exame);
+    assert_eq!(r["resumo_hash"], clinico::resumo::hexa(&conta));
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn dois_cliques_em_comecar_abrem_um_so(dono: PgPool) {
+    let b = banca(dono).await;
+    let c = compromisso(&b, 0, b.casas[0].profissional, "confirmado").await;
+    for corpo in [json!({ "compromisso_id": c }), json!({ "paciente_id": b.casas[0].paciente })] {
+        let faz = || medica(&b, "POST", "/atendimentos", corpo.clone());
+        let r = tokio::join!(faz(), faz(), faz(), faz());
+        let r = [r.0, r.1, r.2, r.3];
+        assert!(r.iter().all(|x| x.1["id"] == r[0].1["id"] && x.0.is_success()), "{r:?}");
+        assert!(r.iter().filter(|x| x.0 == 201).count() <= 1);
+    }
+    // O avulso achou o que já estava aberto pelo horário.
+    assert_eq!(conta(&b, "select count(*) from atendimentos").await, 1);
+    assert_eq!(conta(&b, "select count(*) from auditoria where acao = 'abriu_atendimento'").await, 1);
+    assert_eq!(conta(&b, "select versao::bigint from compromissos").await, 2);
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn dois_avulsos_ao_mesmo_tempo_abrem_um_so(dono: PgPool) {
+    let b = banca(dono).await;
+    let corpo = json!({ "paciente_id": b.casas[0].paciente });
+    let faz = || medica(&b, "POST", "/atendimentos", corpo.clone());
+    let r = tokio::join!(faz(), faz(), faz(), faz());
+    assert!([&r.1, &r.2, &r.3].iter().all(|x| x.1["id"] == r.0.1["id"]));
+    assert_eq!(conta(&b, "select count(*) from atendimentos").await, 1);
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn horario_fechado_ou_de_outro_nao_abre(dono: PgPool) {
+    let b = banca(dono).await;
+    for s in ["cancelado", "faltou", "finalizado"] {
+        let c = compromisso(&b, 0, b.casas[0].profissional, s).await;
+        let r = medica(&b, "POST", "/atendimentos", json!({ "compromisso_id": c })).await;
+        assert_eq!(codigo(&r), (409, "nao_abre"), "{s}");
+    }
+    let (davi, _) = colega(&b).await;
+    let c = compromisso(&b, 0, davi, "chegou").await;
+    let r = medica(&b, "POST", "/atendimentos", json!({ "compromisso_id": c })).await;
+    assert_eq!(codigo(&r), (409, "outro_profissional"));
+    for corpo in [json!({}), json!({ "compromisso_id": c, "paciente_id": c })] {
+        assert_eq!(codigo(&medica(&b, "POST", "/atendimentos", corpo).await), (422, "pedido_invalido"));
+    }
+    assert_eq!(conta(&b, "select count(*) from atendimentos").await, 0);
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn rascunho_antigo_nao_sobrescreve(dono: PgPool) {
+    let b = banca(dono).await;
+    let rota = format!("/atendimentos/{}/rascunho", aberto(&b).await);
+    let grava = |c: Value| medica(&b, "PUT", &rota, c);
+    assert_eq!(grava(json!({ "versao": 1, "texto": "da aba um" })).await.1["versao"], 2);
+    // A rede caiu e a tela mandou de novo: não é choque.
+    assert_eq!(grava(json!({ "versao": 1, "texto": "da aba um" })).await.1["versao"], 2);
+    assert_eq!(codigo(&grava(json!({ "versao": 1, "texto": "da aba dois" })).await), (409, "versao_antiga"));
+    // Mesmo texto, mas o último envio foi de outra parte: a aba perdeu as marcas e precisa saber.
+    assert_eq!(grava(json!({ "versao": 2, "marcas": [{}] })).await.1["versao"], 3);
+    assert_eq!(codigo(&grava(json!({ "versao": 2, "texto": "da aba um" })).await), (409, "versao_antiga"));
+    assert_eq!(codigo(&grava(json!({ "versao": 9, "texto": "x" })).await), (409, "versao_antiga"));
+    let (_, a) = medica(&b, "GET", rota.trim_end_matches("/rascunho"), Value::Null).await;
+    assert_eq!((&a["texto"], &a["marcas"], &a["versao"]), (&json!("da aba um"), &json!([{}]), &json!(3)));
+
+    assert_eq!(codigo(&grava(json!({ "versao": 3 })).await), (422, "pedido_invalido"));
+    assert_eq!(
+        codigo(&grava(json!({ "versao": 3, "texto": "a".repeat(50_001) })).await),
+        (422, "texto_longo")
+    );
+    assert_eq!(codigo(&grava(json!({ "versao": 3, "marcas": {} })).await), (422, "desenho_invalido"));
+    assert_eq!(grava(json!({ "versao": 3, "texto": "com \0 nulo" })).await.1["versao"], 4);
+    assert_eq!(
+        conta(&b, "select count(*) from auditoria where acao <> 'leu_prontuario'").await,
+        1,
+        "rascunho não enche o histórico"
+    );
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn dois_salvamentos_juntos_so_um_entra(dono: PgPool) {
+    let b = banca(dono).await;
+    let rota = format!("/atendimentos/{}/rascunho", aberto(&b).await);
+    let grava = |t: &str| medica(&b, "PUT", &rota, json!({ "versao": 1, "texto": t }));
+    let (x, y) = tokio::join!(grava("um"), grava("dois"));
+    let mut st = [x.0.as_u16(), y.0.as_u16()];
+    st.sort_unstable();
+    assert_eq!(st, [200, 409]);
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn encerrar_confere_tudo(dono: PgPool) {
+    let b = banca(dono).await;
+    let id = aberto(&b).await;
+    let fecha = |v: i32, pin: &'static str| {
+        let rota = format!("/atendimentos/{id}/encerrar");
+        let b = &b;
+        async move { medica(b, "POST", &rota, json!({ "versao": v, "pin": pin })).await }
+    };
+    let adendo =
+        medica(&b, "POST", &format!("/atendimentos/{id}/adendos"), json!({ "texto": "x", "pin": PIN })).await;
+    assert_eq!(codigo(&adendo), (409, "aberto"));
+    assert_eq!(codigo(&fecha(1, "0000").await), (422, "pin_errado"));
+    assert_eq!(codigo(&fecha(1, PIN).await), (422, "falta_conduta"));
+    let r =
+        medica(&b, "PUT", &format!("/atendimentos/{id}/rascunho"), json!({ "versao": 1, "texto": TEXTO }))
+            .await;
+    assert_eq!(r.0, 200);
+    assert_eq!(codigo(&fecha(1, PIN).await), (409, "versao_antiga"));
+    // Dois cliques em encerrar: um fecha, o outro ouve que já fechou.
+    let (x, y) = tokio::join!(fecha(2, PIN), fecha(2, PIN));
+    let mut r = [codigo(&x), codigo(&y)];
+    r.sort_unstable();
+    assert_eq!(r, [(200, ""), (409, "encerrado")]);
+    assert_eq!(conta(&b, "select count(*) from auditoria where acao = 'encerrou_atendimento'").await, 1);
+    let r =
+        medica(&b, "PUT", &format!("/atendimentos/{id}/rascunho"), json!({ "versao": 3, "texto": "outro" }))
+            .await;
+    assert_eq!(codigo(&r), (409, "encerrado"));
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn encerrado_nao_muda_nem_pelo_sql(dono: PgPool) {
+    let b = banca(dono).await;
+    let id = encerrado(&b).await;
+    medica(&b, "POST", &format!("/atendimentos/{id}/adendos"), json!({ "texto": "Emenda", "pin": PIN }))
+        .await;
+    for sql in [
+        "update atendimentos set texto = 'outro'",
+        "update atendimentos set situacao = 'aberto', encerrado_em = null, encerrado_por = null, resumo_hash = null",
+    ] {
+        assert!(pelo_sql(&b, sql).await.contains("não pode ser alterado"), "{sql}");
+    }
+    for sql in ["delete from atendimentos", "update adendos set texto = 'x'", "delete from adendos"] {
+        assert!(pelo_sql(&b, sql).await.contains("permission denied"), "{sql}");
+    }
+    // Nem o dono do banco.
+    for sql in [
+        "update atendimentos set texto = 'x'",
+        "delete from atendimentos",
+        "update adendos set texto = 'x'",
+        "delete from adendos",
+    ] {
+        assert!(
+            sqlx::query(sql)
+                .execute(&b.dono)
+                .await
+                .unwrap_err()
+                .to_string()
+                .contains("não pode ser alterado"),
+            "{sql}"
+        );
+    }
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn quem_nao_atende_nao_escreve_e_quem_nao_pode_nao_le(dono: PgPool) {
+    let b = banca(dono).await;
+    let id = aberto(&b).await;
+    let rota = format!("/atendimentos/{id}");
+    let p = b.casas[0].paciente;
+    for c in [Recepcao, Gerencia, Financeiro] {
+        for r in [rota.clone(), format!("/pacientes/{p}/linha"), format!("/pacientes/{p}/alergias")] {
+            assert_eq!(codigo(&b.pede(0, c, "GET", &r, None).await), (403, "sem_acesso"), "{c:?} {r}");
+        }
+    }
+    assert_eq!(b.pede(0, Enfermagem, "GET", &rota, None).await.0, 200);
+    for (m, r, c) in [
+        ("POST", "/atendimentos".into(), json!({ "paciente_id": p })),
+        ("PUT", format!("{rota}/rascunho"), json!({ "versao": 1, "texto": "x" })),
+        ("POST", format!("{rota}/encerrar"), json!({ "versao": 1, "pin": PIN })),
+        ("POST", format!("{rota}/adendos"), json!({ "texto": "x", "pin": PIN })),
+        ("POST", format!("/pacientes/{p}/alergias"), json!({ "substancia": "Dipirona" })),
+        ("PUT", "/frases/oi".into(), json!({ "texto": "x" })),
+        ("POST", "/receitas".into(), json!({ "paciente_id": p, "itens": [] })),
+    ] {
+        assert_eq!(codigo(&b.pede(0, Enfermagem, m, &r, Some(c)).await), (403, "sem_acesso"), "{r}");
+    }
+    // Colega lê, mas não escreve no que é de outro.
+    let (_, davi) = colega(&b).await;
+    assert_eq!(b.pede_com("lumiar", Some(&davi), "GET", &rota, None).await.0, 200);
+    let r = b
+        .pede_com(
+            "lumiar",
+            Some(&davi),
+            "PUT",
+            &format!("{rota}/rascunho"),
+            Some(json!({ "versao": 1, "texto": "x" })),
+        )
+        .await;
+    assert_eq!(codigo(&r), (403, "sem_acesso"));
+    let r = b
+        .pede_com(
+            "lumiar",
+            Some(&davi),
+            "POST",
+            &format!("{rota}/encerrar"),
+            Some(json!({ "versao": 1, "pin": PIN })),
+        )
+        .await;
+    assert_eq!(codigo(&r), (403, "sem_acesso"));
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn vizinho_recebe_404(dono: PgPool) {
+    let b = banca(dono).await;
+    let id = aberto(&b).await;
+    let c = compromisso(&b, 0, b.casas[0].profissional, "chegou").await;
+    for (m, r, c) in [
+        ("GET", format!("/atendimentos/{id}"), None),
+        ("PUT", format!("/atendimentos/{id}/rascunho"), Some(json!({ "versao": 1, "texto": "x" }))),
+        ("POST", format!("/atendimentos/{id}/encerrar"), Some(json!({ "versao": 1, "pin": PIN }))),
+        ("POST", format!("/atendimentos/{id}/adendos"), Some(json!({ "texto": "x", "pin": PIN }))),
+        ("POST", "/atendimentos".into(), Some(json!({ "compromisso_id": c }))),
+        ("POST", "/atendimentos".into(), Some(json!({ "paciente_id": b.casas[0].paciente }))),
+    ] {
+        assert_eq!(codigo(&b.pede(1, Profissional, m, &r, c).await), (404, "nao_encontrado"), "{m} {r}");
+    }
+    assert_eq!(conta(&b, "select count(*) from atendimentos").await, 1);
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn leitura_entra_no_historico_uma_vez_por_hora(dono: PgPool) {
+    let b = banca(dono).await;
+    let id = aberto(&b).await;
+    let (rota, linha) = (format!("/atendimentos/{id}"), format!("/pacientes/{}/linha", b.casas[0].paciente));
+    // Juntas e por caminhos diferentes: a chave da tabela é que segura.
+    let le = |r| b.pede(0, Enfermagem, "GET", r, None);
+    let r = tokio::join!(le(&rota), le(&rota), le(&linha), le(&linha));
+    assert!([r.0.0, r.1.0, r.2.0, r.3.0].iter().all(|s| *s == 200));
+    medica(&b, "GET", &rota, Value::Null).await;
+    const LEU: &str = "select count(*) from auditoria where acao = 'leu_prontuario'";
+    espera_conta(&b, LEU, 2).await;
+    medica(&b, "GET", &rota, Value::Null).await;
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    assert_eq!(conta(&b, LEU).await, 2);
+    let (u, p, d): (uuid::Uuid, uuid::Uuid, Option<Value>) = sqlx::query_as(
+        "select usuario_id, alvo_id, detalhe from auditoria where acao = 'leu_prontuario' and usuario_id = $1",
+    )
+    .bind(b.casas[0].pessoas[&Enfermagem].id).fetch_one(&b.dono).await.unwrap();
+    assert_eq!((u, p, d), (b.casas[0].pessoas[&Enfermagem].id, b.casas[0].paciente, None));
+    // Quem recebeu 404 não leu nada.
+    b.pede(1, Profissional, "GET", &rota, None).await;
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    assert_eq!(conta(&b, LEU).await, 2);
+}

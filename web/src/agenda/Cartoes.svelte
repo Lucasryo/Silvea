@@ -1,0 +1,162 @@
+<script lang="ts">
+  import { sessao } from '../nucleo/sessao.svelte';
+  import { alta, diaDaSemana, diaFalado, duracao, hora, horaDe, SEMANA } from '../nucleo/tempo';
+  import { lista, plural, primeiro } from '../nucleo/texto';
+  import type { Dia, Id, Situacao } from '../nucleo/tipos';
+  import Gota from '../pecas/Gota.svelte';
+  import { origemDe, type Origem } from '../pecas/lugar';
+  import { agenda } from './estado.svelte';
+  import { buracos } from './grade';
+  import { visao } from './visao.svelte';
+
+  /** O resumo do que está aberto. Cada cartão abre a lista de quem está nele. */
+  interface Props {
+    onlista: (l: { titulo: string; sub: string; ids: Id[]; passo: [Situacao, string] | null; telefone?: boolean; de: Origem }) => void;
+    onburaco: (b: { nome: string; ids: Id[]; prof: Id; dia: Dia; min: number; de: Origem }) => void;
+  }
+  const { onlista, onburaco }: Props = $props();
+
+  const todos = $derived(visao.modo === 'dia' ? agenda.doDia(visao.dia) : visao.dias.flatMap((d) => agenda.doDia(d).filter((c) => c.profissional_id === visao.profId)));
+  const de = (s: Situacao) => todos.filter((c) => c.situacao === s);
+  const feitos = $derived(de('finalizado'));
+  const agora = $derived(de('atendimento'));
+  const chegou = $derived(de('chegou'));
+  const falta = $derived(de('marcado'));
+  const espera = (c: { chegou_em: string | null }): number => Math.max(0, Math.round((sessao.agora - Date.parse(c.chegou_em ?? '')) / 60_000) || 0);
+
+  /** O primeiro buraco que serve para alguém da lista. Só soma e compara: nada é marcado sozinho. */
+  const buraco = $derived.by(() => {
+    for (const c of visao.colunas) {
+      if (!c.profissional_id || c.dia < sessao.hoje) continue;
+      const p = agenda.prof(c.profissional_id)!;
+      for (const b of buracos(c.livres, c.dia === sessao.hoje ? sessao.minuto : 0)) {
+        const cabe = agenda.espera.filter((e) => (!e.profissional_id || e.profissional_id === p.id) && p.tipos.some((t) => t.id === e.tipo_id && t.duracao_min <= b.ate - b.de));
+        if (cabe.length) return { b, c, p, cabe };
+      }
+    }
+    return null;
+  });
+  const parte = (n: number): number => (todos.length ? n / todos.length : 0);
+</script>
+
+<div class="cartoes">
+  <button class="cartao carta sobe" onclick={(e) => onlista({ titulo: 'Em atendimento', sub: `${plural(feitos.length, 'atendimento feito', 'atendimentos feitos')} de ${todos.length}.`, ids: agora.map((c) => c.id), passo: null, de: origemDe(e) })}>
+    <span class="bola cor" style:--p={parte(feitos.length)}><b>{visao.modo === 'dia' ? feitos.length : todos.length}</b></span>
+    <span class="cresce"><strong>{visao.modo === 'dia' ? `Atendidos de ${todos.length}` : 'Horários marcados'}</strong><small>{agora.length ? `${agora.length} em atendimento agora` : 'ninguém em atendimento'}</small></span>
+  </button>
+  <button class="cartao carta sobe" style:--i="1" onclick={(e) => onlista({ titulo: 'Na recepção', sub: chegou.length ? 'Quem já chegou e espera ser chamado.' : '', ids: chegou.map((c) => c.id), passo: null, de: origemDe(e) })}>
+    <span class="bola feito" style:--p={chegou.length ? 0.5 : 0}><b>{chegou.length}</b></span>
+    <span class="cresce"><strong>Na recepção</strong><small>{chegou[0] ? `${primeiro(chegou[0].paciente.nome)} espera há ${duracao(espera(chegou[0]))}` : 'ninguém esperando'}</small></span>
+  </button>
+  <button class="cartao carta sobe" style:--i="2" onclick={(e) => onlista({ titulo: 'A confirmar', sub: falta.length ? 'Ligue e marque quem confirmou.' : '', ids: falta.map((c) => c.id), passo: ['confirmado', 'Confirmou'], telefone: true, de: origemDe(e) })}>
+    <span class="bola atencao" style:--p={falta.length ? 0.55 : 0}><b>{falta.length}</b></span>
+    <span class="cresce"><strong>A confirmar</strong><small class={{ alerta: falta.length }}>{falta[0] ? `${falta[0].paciente.nome}, ${horaDe(falta[0].inicio, sessao.fuso)}` : 'todos confirmaram'}</small></span>
+  </button>
+  {#if buraco}
+    {const x = $derived(buraco)}
+    <button class="cartao carta sobe" style:--i="3" onclick={(e) => onburaco({ nome: `Cabem em ${alta(diaFalado(x.c.dia, sessao.hoje)).toLowerCase()} às ${hora(x.b.de)}`, ids: x.cabe.map((c) => c.id), prof: x.p.id, dia: x.c.dia, min: x.b.de, de: origemDe(e) })}>
+      <span class="bola cor" style:--p="0"><b>{x.b.ate - x.b.de}</b></span>
+      <span class="cresce"><strong>Buraco {x.c.dia === sessao.hoje ? '' : `${SEMANA[diaDaSemana(x.c.dia)]} `}às {hora(x.b.de)}</strong><small class="link">{x.cabe.length === 1 ? 'Cabe' : 'Cabem'} {lista(x.cabe.slice(0, 2).map((c) => primeiro(c.paciente.nome)))}</small></span>
+      <Gota t={22} />
+    </button>
+  {:else}
+    <div class="cartao sobe" style:--i="3"><span class="bola cor" style:--p="0"><b>{agenda.espera.length}</b></span><span class="cresce"><strong>Na lista de espera</strong><small>nenhum buraco serve agora</small></span></div>
+  {/if}
+</div>
+
+<style>
+  .cartoes {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .cartao {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 72px;
+    padding: 10px 14px 10px 12px;
+  }
+  strong,
+  small {
+    display: block;
+    font-size: 15px;
+    font-weight: 600;
+  }
+  small {
+    font-size: 13.5px;
+    font-weight: 400;
+    color: var(--tinta-2);
+  }
+  .alerta {
+    color: var(--atencao);
+  }
+  .link {
+    color: var(--link);
+  }
+  .bola {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    flex: none;
+    border-radius: 50%;
+    overflow: hidden;
+    font-size: 18px;
+  }
+  .bola::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    transform: translateY(calc(100% - var(--p) * 100%));
+    transition: transform 700ms var(--curva);
+  }
+  .bola b {
+    position: relative;
+    font-weight: 600;
+  }
+  .cor {
+    background: var(--suave);
+  }
+  .cor::before {
+    background: color-mix(in srgb, var(--cor) 26%, white);
+  }
+  .feito {
+    background: var(--feito-suave);
+  }
+  .feito::before {
+    background: #b3dcc3;
+  }
+  .atencao {
+    background: var(--atencao-suave);
+  }
+  .atencao::before {
+    background: #ffd98a;
+  }
+  @media (max-width: 1100px) {
+    .cartoes {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+  @media (max-width: 560px) {
+    .cartao {
+      gap: 9px;
+      padding: 8px 10px 8px 8px;
+    }
+    .bola {
+      width: 40px;
+      height: 40px;
+      font-size: 16px;
+    }
+    strong {
+      font-size: 14px;
+    }
+    small {
+      font-size: 12.5px;
+    }
+    .cartao :global(svg) {
+      display: none;
+    }
+  }
+</style>

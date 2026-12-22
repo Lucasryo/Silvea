@@ -1,0 +1,45 @@
+<script lang="ts">
+  import Icone from './Icone.svelte';
+  /** Menos, valor, mais. */
+  interface Props {
+    nome: string;
+    texto: string;
+    onmenos: () => void;
+    onmais: () => void;
+    menos?: boolean;
+    mais?: boolean;
+  }
+  const { nome, texto, onmenos, onmais, menos = true, mais = true }: Props = $props();
+</script>
+
+<div class="passo" role="group" aria-label={nome}>
+  <button aria-label="{nome}: menos" disabled={!menos} onclick={onmenos}><Icone nome="menos" t={18} /></button>
+  <output aria-live="polite">{texto}</output>
+  <button aria-label="{nome}: mais" disabled={!mais} onclick={onmais}><Icone nome="mais" t={18} /></button>
+</div>
+
+<style>
+  .passo {
+    display: flex;
+    align-items: center;
+    border: 1px solid var(--linha-forte);
+    border-radius: 12px;
+  }
+  button {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 46px;
+    flex: none;
+  }
+  button:disabled {
+    color: var(--linha-forte);
+  }
+  output {
+    flex: 1;
+    text-align: center;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+</style>

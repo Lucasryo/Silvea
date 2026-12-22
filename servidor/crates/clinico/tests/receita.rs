@@ -1,0 +1,289 @@
+#![allow(clippy::unwrap_used)]
+mod comum;
+
+use apoio::{Banca, PIN};
+use axum::http::StatusCode;
+use comum::*;
+use nucleo::novo_id;
+use serde_json::{Value, json};
+use sqlx::PgPool;
+
+fn item(m: u128) -> Value {
+    json!({ "medicamento_id": med(m), "dose": 1, "vezes": 3, "dias": 5, "quantidade": 15 })
+}
+fn mao(nome: &str) -> Value {
+    json!({ "nome": nome, "unidade": "comprimido", "dose": 0.5, "se_precisar": true, "continuo": true, "quantidade": 10 })
+}
+async fn cria(b: &Banca, itens: Value) -> Value {
+    let (st, r) =
+        medica(b, "POST", "/receitas", json!({ "paciente_id": b.casas[0].paciente, "itens": itens })).await;
+    assert_eq!(st, 201, "{r}");
+    r
+}
+async fn alergica(b: &Banca, substancia: &str) {
+    let rota = format!("/pacientes/{}/alergias", b.casas[0].paciente);
+    assert_eq!(medica(b, "POST", &rota, json!({ "substancia": substancia })).await.0, 201);
+}
+async fn assina(b: &Banca, r: &Value, cientes: Value) -> (StatusCode, Value) {
+    let rota = format!("/receitas/{}/assinar", r["id"].as_str().unwrap());
+    medica(b, "POST", &rota, json!({ "versao": r["versao"], "pin": PIN, "cientes": cientes })).await
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn do_rascunho_ao_cancelamento(dono: PgPool) {
+    let b = banca(dono).await;
+    let atendimento = aberto(&b).await;
+    let corpo = json!({ "id": novo_id(), "paciente_id": b.casas[0].paciente, "atendimento_id": atendimento,
+        "itens": [item(1), item(3), mao("Chá de camomila")] });
+    let (st, r) = medica(&b, "POST", "/receitas", corpo.clone()).await;
+    assert_eq!((st.as_u16(), &r["avisos"], &r["situacao"]), (201, &json!([]), &json!("rascunho")), "{r}");
+    let folhas: Vec<_> =
+        r["itens"].as_array().unwrap().iter().map(|i| i["folha"].as_str().unwrap()).collect();
+    assert_eq!(folhas, ["antibiotico", "controlado", "simples"]);
+    assert_eq!(r["itens"][0]["nome"], "Amoxicilina 500 mg", "nome vem do catálogo");
+    assert_eq!(medica(&b, "POST", "/receitas", corpo).await.1["id"], r["id"], "repetir não duplica");
+    let id = r["id"].as_str().unwrap();
+    let rota = format!("/receitas/{id}");
+
+    let grava = |v: i32, i: Value| medica(&b, "PUT", &rota, json!({ "versao": v, "itens": i }));
+    let g = grava(1, json!([item(2), { "nome": "Dipirona gotas" }])).await;
+    assert_eq!(
+        (g.0.as_u16(), &g.1["versao"], &g.1["itens"][1]["dose"]),
+        (200, &json!(2), &Value::Null),
+        "{}",
+        g.1
+    );
+    assert_eq!(
+        grava(1, json!([item(2), { "nome": "Dipirona gotas" }])).await.1["versao"],
+        2,
+        "envio repetido"
+    );
+    assert_eq!(codigo(&grava(1, json!([item(3)])).await), (409, "versao_antiga"));
+    assert_eq!(codigo(&assina(&b, &g.1, json!([])).await), (422, "falta_como_tomar"));
+    let g = grava(2, json!([])).await.1;
+    assert_eq!(codigo(&assina(&b, &g, json!([])).await), (422, "receita_vazia"));
+    let g = grava(3, json!([item(2)])).await.1;
+
+    let (st, a) = assina(&b, &g, json!([])).await;
+    assert_eq!((st.as_u16(), &a["situacao"], &a["versao"]), (200, &json!("assinada"), &json!(5)), "{a}");
+    assert_eq!(a["resumo_hash"].as_str().unwrap().len(), 64);
+    assert_eq!(
+        b.pede(0, Enfermagem, "GET", &rota, None).await.1,
+        a,
+        "ler devolve o mesmo que assinar devolveu"
+    );
+    assert_eq!(codigo(&assina(&b, &a, json!([])).await), (409, "assinada"));
+    assert_eq!(codigo(&grava(5, json!([item(3)])).await), (409, "assinada"));
+    let (_, at) = medica(&b, "GET", &format!("/atendimentos/{atendimento}"), Value::Null).await;
+    assert_eq!((&at["receitas"][0]["id"], &at["receitas"][0]["situacao"]), (&json!(id), &json!("assinada")));
+
+    let rc = format!("{rota}/cancelar");
+    let tenta = |v: i32, m: &'static str, pin: &'static str| {
+        medica(&b, "POST", &rc, json!({ "versao": v, "motivo": m, "pin": pin }))
+    };
+    assert_eq!(codigo(&tenta(5, " ", PIN).await), (422, "falta_motivo"));
+    assert_eq!(codigo(&tenta(5, "Dose errada", "1111").await), (422, "pin_errado"));
+    assert_eq!(codigo(&tenta(4, "Dose errada", PIN).await), (409, "versao_antiga"));
+    let (st, c) = tenta(5, "Dose errada", PIN).await;
+    assert_eq!(
+        (st.as_u16(), &c["situacao"], &c["cancelada_motivo"]),
+        (200, &json!("cancelada"), &json!("Dose errada"))
+    );
+    assert_eq!((&c["resumo_hash"], &c["itens"]), (&a["resumo_hash"], &a["itens"]));
+    assert_eq!(codigo(&tenta(6, "Dose errada", PIN).await), (409, "cancelada"));
+    let d: Option<String> =
+        sqlx::query_scalar("select string_agg(detalhe::text, ' ') from auditoria where alvo = 'receita'")
+            .fetch_one(&b.dono)
+            .await
+            .unwrap();
+    assert!(!d.unwrap().contains("Dose"), "motivo não vai para o histórico geral");
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn alergia_trava_ate_ter_justificativa(dono: PgPool) {
+    let b = banca(dono).await;
+    alergica(&b, "Penicilina").await;
+    let r = cria(&b, json!([item(1), mao("Cefalexina 500 mg")])).await;
+    let av = r["avisos"].as_array().unwrap();
+    assert_eq!(av.len(), 2);
+    assert_eq!(
+        (&av[0]["item"], &av[0]["tipo"], &av[0]["certeza"], &av[0]["trava"]),
+        (&json!(0), &json!("alergia"), &json!("alta"), &json!(true))
+    );
+    assert_eq!(
+        (&av[1]["item"], &av[1]["certeza"], &av[1]["trava"]),
+        (&json!(1), &json!("media"), &json!(false))
+    );
+    let (alta, media) = (&av[0]["id"], &av[1]["id"]);
+
+    assert_eq!(codigo(&assina(&b, &r, json!([])).await), (409, "aviso_sem_ciencia"));
+    assert_eq!(
+        codigo(&assina(&b, &r, json!([{ "id": alta }, { "id": media }])).await),
+        (409, "falta_justificativa")
+    );
+    assert_eq!(
+        codigo(&assina(&b, &r, json!([{ "id": alta, "justificativa": "curta" }, { "id": media }])).await),
+        (409, "falta_justificativa")
+    );
+    let porque = "Teste de provocação negativo";
+    assert_eq!(
+        codigo(&assina(&b, &r, json!([{ "id": alta, "justificativa": porque }])).await),
+        (409, "aviso_sem_ciencia")
+    );
+    let (st, a) = assina(&b, &r, json!([{ "id": alta, "justificativa": porque }, { "id": media }])).await;
+    assert_eq!((st.as_u16(), &a["avisos"][0]["justificativa"]), (200, &json!(porque)), "{a}");
+
+    // A justificativa entra no resumo: trocar uma letra dela muda a conta.
+    let (itens, mut vistos, quando, id): (Value, Value, time::OffsetDateTime, uuid::Uuid) =
+        sqlx::query_as("select itens, avisos_vistos, assinada_em, id from receitas")
+            .fetch_one(&b.dono)
+            .await
+            .unwrap();
+    let c = &b.casas[0];
+    let d = clinico::resumo::Dono {
+        clinica: c.id,
+        id,
+        paciente: c.paciente,
+        profissional: c.profissional,
+        quando,
+    };
+    let conta = |v: &Value| clinico::resumo::hexa(&clinico::resumo::de_receita(&d, &itens, v));
+    assert_eq!(a["resumo_hash"], conta(&vistos));
+    vistos[0]["justificativa"] = json!("Teste de provocação negativa");
+    assert_ne!(a["resumo_hash"], conta(&vistos));
+    // Retirar a alergia depois não apaga o que foi visto ao assinar.
+    sqlx::query("update alergias set retirada_em = now(), retirada_motivo = 'x'")
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    let (_, l) = medica(&b, "GET", &format!("/receitas/{id}"), Value::Null).await;
+    assert_eq!(l["avisos"], a["avisos"]);
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn alergia_registrada_depois_do_rascunho_tambem_trava(dono: PgPool) {
+    let b = banca(dono).await;
+    let r = cria(&b, json!([item(1)])).await;
+    assert_eq!(r["avisos"], json!([]));
+    alergica(&b, "Amoxicilina").await;
+    assert_eq!(codigo(&assina(&b, &r, json!([])).await), (409, "aviso_sem_ciencia"));
+    let (_, l) = medica(&b, "GET", &format!("/receitas/{}", r["id"].as_str().unwrap()), Value::Null).await;
+    assert_eq!(l["avisos"][0]["trava"], true);
+}
+
+/// A enfermeira está gravando a alergia no mesmo instante: a assinatura espera por ela e enxerga.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn assinatura_espera_alergia_em_andamento(dono: PgPool) {
+    let b = banca(dono).await;
+    let r = cria(&b, json!([item(1)])).await;
+    let c = &b.casas[0];
+    let mut tx = b.dono.begin().await.unwrap();
+    sqlx::query("insert into alergias (clinica_id, id, paciente_id, substancia, registrada_por) values ($1, $2, $3, 'Penicilina', $1)")
+        .bind(c.id).bind(novo_id()).bind(c.paciente).execute(&mut *tx).await.unwrap();
+    let solta = async {
+        tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+        tx.commit().await.unwrap();
+    };
+    let (a, ()) = tokio::join!(assina(&b, &r, json!([])), solta);
+    assert_eq!(codigo(&a), (409, "aviso_sem_ciencia"));
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn modulo_desliga_repeticao_e_nunca_alergia(dono: PgPool) {
+    let b = banca(dono).await;
+    alergica(&b, "Penicilina").await;
+    let antes = cria(&b, json!([item(2)])).await;
+    assert_eq!(assina(&b, &antes, json!([])).await.0, 200);
+    let itens = json!([item(1), item(2), mao("Paracetamol 750 mg")]);
+    let r = cria(&b, itens.clone()).await;
+    let tipos = |r: &Value| {
+        r["avisos"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|a| a["tipo"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    // Alergia, repetido dentro da receita, e os dois paracetamóis já em uso pela receita de antes.
+    assert_eq!(tipos(&r), ["alergia", "repetido", "repetido", "repetido"], "{r}");
+    sqlx::query("insert into modulos_clinica (clinica_id, modulo, estado) values ($1, 'alergia_interacao', 'desligado')")
+        .bind(b.casas[0].id).execute(&b.dono).await.unwrap();
+    // Outro servidor, com a memória limpa.
+    let b2 = nucleo::App::novo(b.app.config.clone(), b.app.banco.clone());
+    let r2 = pede_em(&b, b2, &format!("/receitas/{}", r["id"].as_str().unwrap())).await;
+    assert_eq!(tipos(&r2), ["alergia"]);
+}
+
+async fn pede_em(b: &Banca, app: nucleo::App, rota: &str) -> Value {
+    use tower::ServiceExt;
+    let p = axum::http::Request::builder()
+        .uri(rota)
+        .header("host", "lumiar.localhost:8081")
+        .header("cookie", format!("{}={}", nucleo::sessao::COOKIE, b.casas[0].pessoas[&Profissional].token))
+        .body(axum::body::Body::empty())
+        .unwrap();
+    let r = clinico::rotas().with_state(app).oneshot(p).await.unwrap();
+    serde_json::from_slice(&axum::body::to_bytes(r.into_body(), 1 << 20).await.unwrap()).unwrap()
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn so_quem_prescreveu_mexe_e_vizinho_nao_ve(dono: PgPool) {
+    let b = banca(dono).await;
+    let r = cria(&b, json!([item(2)])).await;
+    let rota = format!("/receitas/{}", r["id"].as_str().unwrap());
+    let pedidos = [
+        ("PUT", rota.clone(), json!({ "versao": 1, "itens": [] })),
+        ("POST", format!("{rota}/assinar"), json!({ "versao": 1, "pin": PIN })),
+        ("POST", format!("{rota}/cancelar"), json!({ "versao": 1, "pin": PIN, "motivo": "nada" })),
+    ];
+    let (_, davi) = colega(&b).await;
+    for (m, rota, c) in &pedidos {
+        let x = b.pede_com("lumiar", Some(&davi), m, rota, Some(c.clone())).await;
+        assert_eq!(codigo(&x), (403, "sem_acesso"), "colega {rota}");
+        let x = b.pede(1, Profissional, m, rota, Some(c.clone())).await;
+        assert_eq!(codigo(&x), (404, "nao_encontrado"), "vizinho {rota}");
+        assert_eq!(codigo(&b.pede(0, Gerencia, m, rota, Some(c.clone())).await), (403, "sem_acesso"));
+    }
+    assert_eq!(codigo(&b.pede(1, Profissional, "GET", &rota, None).await), (404, "nao_encontrado"));
+    assert_eq!(codigo(&b.pede(0, Recepcao, "GET", &rota, None).await), (403, "sem_acesso"));
+    // Paciente da vizinha, e atendimento de outro paciente.
+    let c = json!({ "paciente_id": b.casas[1].paciente, "itens": [] });
+    assert_eq!(medica(&b, "POST", "/receitas", c).await.0, 404);
+    let c = json!({ "paciente_id": b.casas[0].paciente, "atendimento_id": novo_id(), "itens": [] });
+    assert_eq!(medica(&b, "POST", "/receitas", c).await.0, 404);
+    let c = json!({ "paciente_id": b.casas[0].paciente, "itens": [{ "nome": "Xis", "dose": 5000 }] });
+    assert_eq!(codigo(&medica(&b, "POST", "/receitas", c).await), (422, "item_invalido"));
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn assinada_nao_muda_nem_pelo_sql(dono: PgPool) {
+    let b = banca(dono).await;
+    let r = cria(&b, json!([item(2)])).await;
+    let (x, y) = tokio::join!(assina(&b, &r, json!([])), assina(&b, &r, json!([])));
+    let mut s = [codigo(&x), codigo(&y)];
+    s.sort_unstable();
+    assert_eq!(s, [(200, ""), (409, "assinada")], "dois cliques assinam uma vez");
+    for sql in [
+        "update receitas set itens = '[]'",
+        "update receitas set situacao = 'rascunho'",
+        "update receitas set atendimento_id = null, versao = 9",
+        "update receitas set situacao = 'cancelada', cancelada_em = now(), cancelada_por = id, cancelada_motivo = 'x', itens = '[]'",
+    ] {
+        assert!(pelo_sql(&b, sql).await.contains("não pode ser alterada"), "{sql}");
+        assert!(sqlx::query(sql).execute(&b.dono).await.is_err(), "{sql}");
+    }
+    assert!(pelo_sql(&b, "delete from receitas").await.contains("não pode ser alterad"));
+    assert!(sqlx::query("delete from receitas").execute(&b.dono).await.is_err());
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn busca_medicamento(dono: PgPool) {
+    let b = banca(dono).await;
+    let (st, r) = medica(&b, "GET", "/medicamentos?busca=AMOX", Value::Null).await;
+    assert_eq!(st, 200);
+    assert_eq!(
+        r,
+        json!({ "itens": [{ "id": med(1), "nome": "Amoxicilina 500 mg", "unidade": "cápsula", "tipo": "antibiotico" }] })
+    );
+    assert_eq!(b.pede(0, Enfermagem, "GET", "/medicamentos?busca=a", None).await.0, 403);
+}

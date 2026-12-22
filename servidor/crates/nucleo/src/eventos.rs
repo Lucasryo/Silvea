@@ -17,12 +17,15 @@ use crate::{App, Resposta, banco::Tx};
 const CANAL: &str = "silvea";
 /// Quem atrasar mais que isto recebe `recarregue` em vez da fila inteira.
 const FILA: usize = 256;
+/// Sem novidade por este tempo, confere se a conexão que ouve ainda está viva.
+const SILENCIO: Duration = Duration::from_secs(20);
 
 /// Vai só o endereço da mudança, nunca o conteúdo: nome de paciente não passa por aqui.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Evento {
     pub clinica: Uuid,
-    /// `compromisso`, `espera`, `atendimento`, `modulos`, `cache`.
+    /// `compromisso`, `espera`, `atendimento` e `modulos` chegam às telas. `cache` limpa a memória da clínica
+    /// inteira e `sessao` a de uma pessoa, com o id dela: esses dois não saem do servidor.
     pub tipo: String,
     pub id: Uuid,
     #[serde(default)]
@@ -36,9 +39,24 @@ pub enum Aviso {
     Recarregue,
 }
 
-#[derive(Default)]
+/// Motivo para uma tela aberta conferir se ainda pode ficar.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Corte {
+    Pessoa(Uuid, Uuid),
+    /// O servidor vai parar: a tela volta sozinha em outro.
+    Parando,
+}
+
 pub struct Eventos {
     salas: Mutex<HashMap<Uuid, broadcast::Sender<Aviso>>>,
+    cortes: broadcast::Sender<Corte>,
+    pub(crate) por_pessoa: Mutex<HashMap<Uuid, u32>>,
+}
+
+impl Default for Eventos {
+    fn default() -> Self {
+        Self { salas: Mutex::default(), cortes: broadcast::channel(FILA).0, por_pessoa: Mutex::default() }
+    }
 }
 
 impl Eventos {
@@ -55,6 +73,18 @@ impl Eventos {
     #[must_use]
     pub fn telas(&self) -> usize {
         self.salas().values().map(broadcast::Sender::receiver_count).sum()
+    }
+
+    pub(crate) fn corta(&self, c: Corte) {
+        // Sem tela aberta não há quem ouça, e tudo bem.
+        let _ = self.cortes.send(c);
+    }
+    pub(crate) fn ouve_cortes(&self) -> broadcast::Receiver<Corte> {
+        self.cortes.subscribe()
+    }
+    /// Fecha todas as telas ao vivo. Use ao desligar, para não esperar o prazo inteiro.
+    pub fn fecha_telas(&self) {
+        self.corta(Corte::Parando);
     }
 
     fn entrega(&self, clinica: Uuid, a: Aviso) {
@@ -97,13 +127,28 @@ async fn ouve_uma_vez(app: &App) -> Result<(), sqlx::Error> {
     l.listen(CANAL).await?;
     app.esquece_tudo();
     app.eventos.todos();
-    while let Some(n) = l.try_recv().await? {
+    loop {
+        let n = match tokio::time::timeout(SILENCIO, l.try_recv()).await {
+            Ok(Ok(Some(n))) => n,
+            Ok(Ok(None)) => break,
+            Ok(Err(e)) => return Err(e),
+            Err(_) => {
+                // Rede que caiu sem avisar deixa a conexão muda, com cara de tranquila. Pergunta se está viva.
+                tokio::time::timeout(Duration::from_secs(5), sqlx::query("select 1").execute(&mut l))
+                    .await
+                    .map_err(|_| sqlx::Error::PoolTimedOut)??;
+                continue;
+            }
+        };
         match serde_json::from_str::<Evento>(n.payload()) {
             Ok(e) => {
-                if matches!(e.tipo.as_str(), "cache" | "modulos") {
-                    app.esquece(e.clinica).await;
+                match e.tipo.as_str() {
+                    "cache" => app.esquece(e.clinica).await,
+                    "sessao" => app.esquece_pessoa(e.clinica, e.id).await,
+                    "modulos" => app.esquece_modulos(e.clinica).await,
+                    _ => {}
                 }
-                if e.tipo != "cache" {
+                if !matches!(e.tipo.as_str(), "cache" | "sessao") {
                     app.eventos.entrega(e.clinica, Aviso::Mudou(Arc::new(e)));
                 }
             }

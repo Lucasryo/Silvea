@@ -1,0 +1,197 @@
+<script lang="ts">
+  import { avisos, festa } from '../nucleo/avisos.svelte';
+  import Icone from './Icone.svelte';
+  /** Fica sempre na página: o leitor de tela só anuncia região que já existia. */
+  let caixa: HTMLDivElement;
+  $effect(() => {
+    // Sobe para a camada de cima, senão o recado nasce atrás do pop-out aberto.
+    if (avisos.atual) {
+      if (caixa.matches(':popover-open')) caixa.hidePopover();
+      caixa.showPopover();
+    } else if (caixa.matches(':popover-open')) caixa.hidePopover();
+  });
+</script>
+
+<div role="status" aria-live="polite" class="so-leitor">{avisos.atual?.texto ?? ''}{festa.atual ? `${festa.atual.titulo}. ${festa.atual.texto}` : ''}</div>
+<div bind:this={caixa} popover="manual" class="recado">
+  {#if avisos.atual}
+    {#key avisos.atual.id}
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div class={['faixa', { saindo: avisos.saindo }]} onpointerenter={() => avisos.segura()} onpointerleave={() => avisos.segue()}>
+        {#if avisos.atual.tom === 'ruim'}<span class="ruim"><Icone nome="alerta" t={18} /></span>{/if}
+        <span>{avisos.atual.texto}</span>
+        {#if avisos.atual.acao}<button onclick={() => avisos.age()}>{avisos.atual.acao.nome}</button>{/if}
+        <button class="fecha" aria-label="Fechar recado" onclick={() => avisos.fecha()}><Icone nome="x" t={16} /></button>
+      </div>
+    {/key}
+  {/if}
+</div>
+
+{#if festa.atual}
+  {#key festa.atual}
+    <div class="festa" aria-hidden="true">
+      <div class="gotas">{#each Array.from({ length: 10 }, (_, i) => i) as i (i)}<i style:--a="{i * 36}deg" style:--d="{(i % 3) * 30}ms"></i>{/each}</div>
+      <span class="selo"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path pathLength="1" d="M5 12.5l4.5 4.5L19 7.5" /></svg></span>
+      <strong>{festa.atual.titulo}</strong>
+      <span>{festa.atual.texto}</span>
+    </div>
+  {/key}
+{/if}
+
+<style>
+  .recado {
+    position: fixed;
+    inset: auto 0 24px;
+    margin: 0 auto;
+    padding: 0;
+    border: 0;
+    background: none;
+    width: max-content;
+    max-width: calc(100vw - 24px);
+    overflow: visible;
+  }
+  .faixa {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 52px;
+    padding: 4px 4px 4px 18px;
+    border-radius: 16px;
+    background: var(--tinta);
+    color: #fff;
+    font-weight: 500;
+    box-shadow: var(--sombra-alta);
+    animation: chega 320ms var(--curva);
+  }
+  .faixa > span {
+    margin-right: 6px;
+  }
+  .saindo {
+    opacity: 0;
+    transform: translateY(8px);
+    transition: opacity 140ms, transform 140ms;
+  }
+  .ruim {
+    color: var(--ambar);
+  }
+  .faixa button {
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: 12px;
+    font-weight: 600;
+    color: var(--ambar);
+  }
+  .faixa button:hover {
+    background: rgb(255 255 255 / 0.1);
+  }
+  .faixa button:focus-visible {
+    outline-color: #fff;
+  }
+  .faixa .fecha {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    padding: 0;
+    color: #fff;
+  }
+  @keyframes chega {
+    from {
+      opacity: 0;
+      transform: translateY(20px) scale(0.96);
+    }
+  }
+  .festa {
+    position: fixed;
+    left: 50%;
+    top: 42%;
+    z-index: 50;
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+    width: 280px;
+    margin: -100px 0 0 -140px;
+    padding: 30px 24px 26px;
+    border-radius: 24px;
+    background: #fff;
+    box-shadow: var(--sombra-alta);
+    text-align: center;
+    color: var(--tinta-2);
+    pointer-events: none;
+    animation: festa 2800ms var(--curva) both;
+  }
+  .festa strong {
+    margin-top: 10px;
+    font-size: 20px;
+    letter-spacing: -0.02em;
+    color: var(--tinta);
+  }
+  .selo {
+    display: grid;
+    place-items: center;
+    width: 76px;
+    height: 76px;
+    border-radius: 50%;
+    background: var(--feito);
+    animation: pula 560ms var(--curva) both;
+  }
+  .selo path {
+    stroke-dasharray: 1;
+    animation: traca 420ms 260ms var(--curva) backwards;
+  }
+  .gotas {
+    position: absolute;
+    left: 50%;
+    top: 68px;
+  }
+  .gotas i {
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    margin: -5px;
+    border-radius: 50% 2px 50% 50%;
+    background: var(--ambar);
+    opacity: 0;
+    animation: respinga 900ms calc(120ms + var(--d)) var(--curva);
+  }
+  .gotas i:nth-child(even) {
+    background: var(--cor);
+  }
+  @keyframes festa {
+    from {
+      opacity: 0;
+      transform: scale(0.8);
+    }
+    14%,
+    88% {
+      opacity: 1;
+      transform: none;
+    }
+    to {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+  }
+  @keyframes pula {
+    from {
+      transform: scale(0.2);
+    }
+    60% {
+      transform: scale(1.12);
+    }
+  }
+  @keyframes traca {
+    from {
+      stroke-dashoffset: 1;
+    }
+  }
+  @keyframes respinga {
+    from {
+      opacity: 1;
+      transform: rotate(var(--a)) translateY(-20px) scale(0.4);
+    }
+    to {
+      opacity: 0;
+      transform: rotate(var(--a)) translateY(-104px) scale(1);
+    }
+  }
+</style>

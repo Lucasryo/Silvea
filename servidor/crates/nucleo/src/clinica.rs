@@ -30,6 +30,9 @@ impl FromRequestParts<App> for DoEndereco {
             .get(axum::http::header::HOST)
             .and_then(|h| h.to_str().ok())
             .map(|h| h.rsplit_once(':').map_or(h, |(nome, _)| nome).to_ascii_lowercase())
+            .filter(|h| {
+                h.len() <= 253 && h.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'))
+            })
             .ok_or(Erro::NaoEncontrado)?;
         app.clinica_do_endereco(endereco).await?.map(Self).ok_or(Erro::NaoEncontrado)
     }
@@ -40,6 +43,7 @@ impl App {
         if let Some(c) = self.clinicas.get(&endereco).await {
             return Ok(c);
         }
+        let epoca = self.epoca();
         let slug = endereco.strip_suffix(self.config.dominio_base.as_str()).and_then(|s| s.strip_suffix('.'));
         let achada: Option<Arc<Clinica>> = sqlx::query_as::<_, Clinica>(
             "select id, slug, nome, cor, suave, logo, fuso from clinica_por_endereco($1, $2)",
@@ -50,7 +54,7 @@ impl App {
         .await?
         .map(Arc::new);
         // Guarda também o "não existe": endereço inventado não pode virar carga no banco.
-        self.clinicas.insert(endereco, achada.clone()).await;
+        self.guarda(&self.clinicas, endereco, achada.clone(), epoca).await;
         Ok(achada)
     }
 }

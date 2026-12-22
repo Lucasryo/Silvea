@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest';
+import { barraEm, conteudo, diferenca, entende, faltas, FOLHA_EM_BRANCO, junta, juntaParte, lacunas, pedacos, poeParte, proximaLacuna } from './evolucao';
+
+const T = 'Queixa\nDor lombar voltou.\n\nExame\nPalpação lombar: ___\n\nConduta\nPeço radiografia lombar.\nRetorno em 30 dias.\n\nOrientações\n';
+
+describe('partes', () => {
+  it('separa pelos títulos e leva o solto para a queixa', () => {
+    const c = conteudo('Veio com dor\n' + T);
+    expect(c.queixa).toBe('Veio com dor\nDor lombar voltou.');
+    expect(c.conduta).toBe('Peço radiografia lombar.\nRetorno em 30 dias.');
+    expect(c.orienta).toBe('');
+  });
+  it('título no meio da frase não abre parte', () => {
+    expect(conteudo('Queixa\nExame de sangue ok').exame).toBe('');
+  });
+  it('trocar uma parte não mexe nas outras', () => {
+    const n = poeParte(T, 'exame', 'Normal.');
+    expect(conteudo(n)).toEqual({ ...conteudo(T), exame: 'Normal.' });
+    expect(conteudo(juntaParte(T, 'orienta', 'Caminhar.')).orienta).toBe('Caminhar.');
+    expect(conteudo(poeParte('', 'conduta', 'x')).conduta).toBe('x');
+  });
+});
+
+describe('lacunas', () => {
+  it('anda, dá a volta e volta para trás', () => {
+    const t = 'a ___ b ____ c';
+    expect(lacunas(t)).toEqual([[2, 5], [8, 12]]);
+    expect(proximaLacuna(t, 0)).toEqual([2, 5]);
+    expect(proximaLacuna(t, 5)).toEqual([8, 12]);
+    expect(proximaLacuna(t, 12)).toEqual([2, 5]);
+    expect(proximaLacuna(t, 12, true)).toEqual([2, 5]);
+    expect(proximaLacuna('nada', 0)).toBeNull();
+  });
+});
+
+describe('leitura por regras', () => {
+  const tipos = (t: string): string[] => entende(t).map((x) => `${x.tipo}:${x.texto}`);
+  it('liga a frase à ação e aponta o lugar certo', () => {
+    const a = entende(T, ['lombar']);
+    expect(a.map((x) => x.tipo)).toEqual(['exame', 'retorno']);
+    expect(a[0]?.texto).toBe('Radiografia lombar');
+    expect(T.slice(a[1]!.de, a[1]!.ate)).toBe('Retorno em 30 dias');
+    expect(a[1]?.dias).toBe(30);
+  });
+  it('não lê negação nem passado', () => {
+    expect(tipos('Nega dor no joelho')).toEqual([]);
+    expect(tipos('Trouxe exame, fez retorno em 10 dias')).toEqual([]);
+    expect(tipos('Não prescrevo dipirona')).toEqual([]);
+    expect(tipos('Sem alergia a dipirona')).toEqual([]);
+  });
+  it('conta semanas, meses e números por extenso', () => {
+    expect(entende('Reavaliar em duas semanas')[0]?.dias).toBe(14);
+    expect(entende('Volta em 2 meses')[0]?.dias).toBe(60);
+  });
+  it('acha remédio, alergia nova e dor com lado', () => {
+    expect(tipos('Prescrevo amoxicilina 500 mg de 8 em 8 horas')).toEqual(['receita:Amoxicilina 500 mg']);
+    expect(tipos('Conta alergia a dipirona desde criança')).toEqual(['alergia:Dipirona']);
+    expect(entende('alergia a penicilina', [], ['Penicilina'])).toEqual([]);
+    expect(entende('Dor no joelho esquerdo')[0]).toMatchObject({ tipo: 'corpo', regiao: 'joelho', lado: 'esquerdo' });
+    expect(entende('Dor no joelho', ['joelho'])).toEqual([]);
+  });
+  it('separa vários exames', () => {
+    expect(tipos('Solicito hemograma, glicose e exame de vitamina D para o retorno')).toEqual(['exame:Hemograma, Glicose, Vitamina D']);
+  });
+});
+
+describe('espelho', () => {
+  it('junta de volta no texto original', () => {
+    const p = pedacos(T, entende(T));
+    expect(p.map((x) => x.t).join('')).toBe(`${T}\u200b`);
+    expect(p.find((x) => x.tom === 'lacuna')?.t).toBe('___');
+    expect(p.filter((x) => x.dica).map((x) => x.t)).toEqual(['Orientações']);
+  });
+});
+
+describe('barra', () => {
+  it('abre no começo da palavra e não em data', () => {
+    expect(barraEm('oi /ret', 7)).toEqual({ de: 3, ate: 7, busca: 'ret' });
+    expect(barraEm('21/12', 5)).toBeNull();
+    expect(barraEm('/', 1)?.busca).toBe('');
+  });
+});
+
+describe('faltas', () => {
+  it('conduta vazia impede e vem primeiro', () => {
+    const f = faltas(FOLHA_EM_BRANCO, []);
+    expect(f[0]).toMatchObject({ k: 'conduta', impede: true });
+    expect(f).toHaveLength(4);
+    expect(faltas(T, []).map((x) => x.texto)).toEqual(['1 lacuna no texto', 'Orientações em branco']);
+    expect(faltas(T, [], 1).map((x) => x.tipo)).toContain('receita');
+  });
+});
+
+describe('dois textos', () => {
+  it('mostra o que é de cada um e junta sem perder nada', () => {
+    const d = diferenca('a\nmeu\nc', 'a\noutro\nc');
+    expect(d.map((x) => x.de)).toEqual(['igual', 'meu', 'outro', 'igual']);
+    expect(junta('a\nmeu\nc', 'a\noutro\nc')).toBe('a\nmeu\noutro\nc');
+  });
+});

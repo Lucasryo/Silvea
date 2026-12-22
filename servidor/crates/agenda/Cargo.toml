@@ -25,3 +25,4 @@ uuid.workspace = true
 
 [dev-dependencies]
 apoio.workspace = true
+tower.workspace = true

@@ -1,0 +1,173 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AoVivo, ESQUECIDA, type Fio } from './aovivo';
+import { contraste, legivel } from './cor';
+import { depoisDe, espera } from './espera';
+import { uuid7 } from './id';
+import { ErroApi, pede, quandoPerderSessao } from './api';
+import { idade, instante, partes, segunda, somaDias } from './tempo';
+import { iniciais, primeiro } from './texto';
+import { destino } from './volta';
+
+describe('uuid v7', () => {
+  it('tem a hora na frente, versão 7 e ordem', () => {
+    const a = uuid7(1_700_000_000_000);
+    expect(a).toMatch(/^018bcfe5-6800-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(uuid7(1_700_000_000_001) > a).toBe(true);
+    expect(uuid7()).not.toBe(uuid7());
+  });
+});
+
+describe('esperas', () => {
+  it('cresce, tem teto e espalha', () => {
+    expect(espera(0, 1000, 30_000, () => 0)).toBe(500);
+    expect(espera(0, 1000, 30_000, () => 1)).toBe(2000);
+    expect(espera(20, 1000, 30_000, () => 0)).toBe(15_000);
+    expect(depoisDe(2, () => 0)).toBe(2000);
+    expect(depoisDe(2, () => 1)).toBe(6000);
+  });
+});
+
+describe('tempo na hora da clínica', () => {
+  const SP = 'America/Sao_Paulo';
+  it('vai e volta', () => {
+    expect(partes('2026-12-21T13:20:00Z', SP)).toEqual({ dia: '2026-12-21', min: 620 });
+    expect(partes('2026-12-22T01:00:00Z', SP)).toEqual({ dia: '2026-12-21', min: 1320 });
+    expect(instante('2026-12-21', 620, SP)).toBe('2026-12-21T13:20:00Z');
+    expect(instante('2026-07-01', 0, 'America/New_York')).toBe('2026-07-01T04:00:00Z');
+    // Dia em que o relógio adianta.
+    expect(instante('2026-03-08', 600, 'America/New_York')).toBe('2026-03-08T14:00:00Z');
+  });
+  it('semana começa na segunda', () => {
+    expect(segunda('2026-12-27')).toBe('2026-12-21');
+    expect(segunda('2026-12-21')).toBe('2026-12-21');
+    expect(somaDias('2026-12-31', 1)).toBe('2027-01-01');
+  });
+  it('idade antes e depois do aniversário', () => {
+    expect(idade('1968-05-14', '2026-12-21')).toBe(58);
+    expect(idade('1968-12-22', '2026-12-21')).toBe(57);
+  });
+});
+
+describe('cor da clínica', () => {
+  it('mantém quem já dá leitura e escurece quem não dá', () => {
+    expect(legivel('#0F6478', '#E7F1F3')).toBe('#0f6478');
+    const c = legivel('#F9B52B');
+    expect(contraste(c, '#FFFFFF')).toBeGreaterThanOrEqual(4.5);
+    expect(legivel('url(x)')).toBe('#0F6478');
+  });
+});
+
+describe('texto', () => {
+  it('tira o título do nome', () => {
+    expect(primeiro('Dra. Marina Falcão')).toBe('Marina');
+    expect(iniciais('Enf. Paula Reis')).toBe('PR');
+  });
+  it('depois de entrar só volta para dentro', () => {
+    expect(destino('/agenda?dia=2026-12-21')).toBe('/agenda?dia=2026-12-21');
+    for (const ruim of ['//mal.exemplo', 'https://mal.exemplo', '/\\mal', '/entrar?volta=/x', null]) expect(destino(ruim)).toBe('/');
+  });
+});
+
+describe('cliente da API', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+  const resposta = (status: number, corpo: unknown, h: Record<string, string> = {}): Response => new Response(JSON.stringify(corpo), { status, headers: h });
+
+  it('escrita leva a marca e o corpo', async () => {
+    const f = vi.fn(async (_u: string, _i: RequestInit) => resposta(200, { ok: 1 }));
+    vi.stubGlobal('fetch', f);
+    await pede('POST', '/x', { a: 1 });
+    expect(f.mock.calls[0]?.[0]).toBe('/api/v1/x');
+    expect(f.mock.calls[0]?.[1].headers).toMatchObject({ 'x-silvea': '1', 'content-type': 'application/json' });
+  });
+  it('cheio espera o que o servidor pediu e repete', async () => {
+    const f = vi.fn().mockResolvedValueOnce(resposta(503, { erro: { codigo: 'cheio', mensagem: 'm' } }, { 'retry-after': '2' })).mockResolvedValue(resposta(200, 7));
+    vi.stubGlobal('fetch', f);
+    const p = pede<number>('GET', '/x');
+    await vi.advanceTimersByTimeAsync(1999);
+    expect(f).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(await p).toBe(7);
+  });
+  it('escrita que não sabe repetir falha na primeira queda', async () => {
+    const f = vi.fn().mockRejectedValue(new TypeError('rede'));
+    vi.stubGlobal('fetch', f);
+    await expect(pede('POST', '/x', {})).rejects.toMatchObject({ codigo: 'sem_conexao' });
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+  it('401 avisa que a sessão acabou, menos ao entrar', async () => {
+    const saiu = vi.fn();
+    quandoPerderSessao(saiu);
+    vi.stubGlobal('fetch', vi.fn(async () => resposta(401, { erro: { codigo: 'sem_sessao', mensagem: 'm' } })));
+    await expect(pede('GET', '/x')).rejects.toBeInstanceOf(ErroApi);
+    expect(saiu).toHaveBeenCalledTimes(1);
+    await expect(pede('POST', '/entrar', {}, { publica: true })).rejects.toBeInstanceOf(ErroApi);
+    expect(saiu).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ao vivo', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+  class Falso implements Fio {
+    onopen: Fio['onopen'] = null;
+    onerror: Fio['onerror'] = null;
+    fechado = false;
+    ouve = new Map<string, (e: MessageEvent<string>) => void>();
+    addEventListener(t: string, f: (e: MessageEvent<string>) => void): void {
+      this.ouve.set(t, f);
+    }
+    close(): void {
+      this.fechado = true;
+    }
+  }
+  function monta() {
+    const fios: Falso[] = [];
+    const confere = vi.fn(async () => {});
+    const vivo = new AoVivo({ abre: () => (fios.push(new Falso()), fios.at(-1)!), confere, sorte: () => 0.5 });
+    return { fios, vivo, confere };
+  }
+  const E = {} as Event;
+
+  it('entrega o aviso e para quando a pessoa larga', () => {
+    const { fios, vivo } = monta();
+    const f = vi.fn();
+    const larga = vivo.ouve('compromisso', f);
+    vivo.liga();
+    fios[0]!.ouve.get('compromisso')!({ data: '{"id":"a"}' } as MessageEvent<string>);
+    larga();
+    fios[0]!.ouve.get('compromisso')!({ data: '{"id":"b"}' } as MessageEvent<string>);
+    expect(f.mock.calls).toEqual([[{ id: 'a' }]]);
+  });
+  it('cai, volta sozinho com espera crescente e manda recarregar', async () => {
+    const { fios, vivo, confere } = monta();
+    const recarrega = vi.fn();
+    vivo.ouve('recarregue', recarrega);
+    vivo.liga();
+    fios[0]!.onopen?.(E);
+    expect(recarrega).not.toHaveBeenCalled();
+    for (let i = 0; i < 3; i++) {
+      fios.at(-1)!.onerror?.(E);
+      await vi.advanceTimersByTimeAsync(60_000);
+    }
+    expect(fios).toHaveLength(4);
+    expect(confere).toHaveBeenCalledTimes(1);
+    fios.at(-1)!.onopen?.(E);
+    expect(recarrega).toHaveBeenCalledTimes(1);
+  });
+  it('aba esquecida fecha e reabre ao voltar', async () => {
+    const { fios, vivo } = monta();
+    vivo.liga();
+    vivo.visivel(false);
+    await vi.advanceTimersByTimeAsync(ESQUECIDA - 1);
+    expect(fios[0]!.fechado).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fios[0]!.fechado).toBe(true);
+    vivo.visivel(true);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(fios).toHaveLength(2);
+  });
+});

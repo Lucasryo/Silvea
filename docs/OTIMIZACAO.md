@@ -27,7 +27,7 @@ Primeiro medir, depois mudar, depois medir de novo. Otimização sem número ant
 1. Sessão, clínica e módulos ficam em memória. Mudança avisa por evento `cache`; a validade de 60 segundos é só rede de segurança.
 2. Aviso ao vivo é um por mudança: cada servidor lê uma vez e entrega a todas as telas da clínica.
 3. Passou do limite, recusa rápido com 503 e `Retry-After`. Fila sem fim derruba todo mundo.
-4. Senha usa metade dos núcleos no máximo.
+4. Senha de quem está entrando usa metade dos núcleos no máximo e tem fila própria. PIN e senha de quem já entrou têm uma vaga separada.
 5. Resposta que não mudou: `ETag` e 304.
 6. Clonar `Arc` é livre. Clonar texto em caminho quente, não.
 

@@ -14,16 +14,19 @@ nucleo = { path = "crates/nucleo" }
 identidade = { path = "crates/identidade" }
 agenda = { path = "crates/agenda" }
 clinico = { path = "crates/clinico" }
+financeiro = { path = "crates/financeiro" }
+operacao = { path = "crates/operacao" }
+documentos = { path = "crates/documentos" }
 apoio = { path = "crates/apoio" }
 
 argon2 = "0.6"
-axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "query", "tokio", "macros"] }
+axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "matched-path", "query", "tokio", "macros"] }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 getrandom = "0.4"
 hdrhistogram = { version = "7.6", default-features = false }
 mimalloc = { version = "0.1", default-features = false }
 moka = { version = "0.12", features = ["future"] }
-reqwest = { version = "0.13", default-features = false, features = ["json", "stream"] }
+reqwest = { version = "0.13", default-features = false, features = ["brotli", "gzip", "json", "stream"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"
@@ -33,7 +36,7 @@ time = { version = "0.3", features = ["serde", "formatting", "parsing", "macros"
 tokio = { version = "1.55", features = ["rt-multi-thread", "macros", "signal", "sync", "time", "net"] }
 tokio-stream = { version = "0.1", features = ["sync"] }
 tower = { version = "0.5", features = ["util"] }
-tower-http = { version = "0.7", features = ["compression-br", "compression-gzip", "fs", "request-id", "set-header", "timeout", "trace", "limit"] }
+tower-http = { version = "0.7", features = ["catch-panic", "compression-br", "compression-gzip", "fs", "request-id", "set-header", "timeout", "trace", "limit"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 uuid = { version = "1.29", features = ["v7", "serde"] }
@@ -65,5 +68,6 @@ debug = false
 [profile.release]
 lto = "thin"
 codegen-units = 1
-panic = "abort"
+# Com "abort", um tropeço num pedido derrubaria as 1200 pessoas. Assim cai só o pedido.
+panic = "unwind"
 strip = "debuginfo"

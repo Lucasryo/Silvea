@@ -1,0 +1,66 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { ehErro, le, recado } from './nucleo/api';
+  import { rota } from './nucleo/rota.svelte';
+  import { aoVivo, sessao } from './nucleo/sessao.svelte';
+  import { TELAS } from './nucleo/telas';
+  import type { Clinica } from './nucleo/tipos';
+  import Moldura from './Moldura.svelte';
+  import Gota from './pecas/Gota.svelte';
+  import Recados from './pecas/Recados.svelte';
+  import Vazio from './pecas/Vazio.svelte';
+  import Entrar from './telas/Entrar.svelte';
+
+  let erro = $state('');
+  let pronto = $state(false);
+
+  async function comeca(): Promise<void> {
+    erro = '';
+    try {
+      if (rota.caminho === '/entrar') sessao.veste(await le<Clinica>('/clinica'));
+      else await sessao.abre();
+    } catch (e) {
+      // Sem sessão, a rota já virou /entrar. Falta só a marca da clínica.
+      if (!ehErro(e, 'sem_sessao')) return void (erro = recado(e));
+      try {
+        sessao.veste(await le<Clinica>('/clinica'));
+      } catch (x) {
+        return void (erro = recado(x));
+      }
+    }
+    pronto = true;
+  }
+  onMount(comeca);
+
+  $effect(() => {
+    if (sessao.eu) aoVivo.liga();
+  });
+  $effect(() => aoVivo.ouve('modulos', () => void sessao.abre().catch(() => {})));
+
+  const minhas = $derived(sessao.eu ? TELAS.filter((t) => t.pode()) : []);
+  const tela = $derived(minhas.find((t) => t.raiz === rota.pedacos[0]));
+  $effect(() => {
+    if (sessao.eu && !tela && minhas[0]) rota.vai(`/${minhas[0].raiz}`, true);
+  });
+</script>
+
+{#if pronto && rota.caminho === '/entrar' && sessao.clinica}
+  <Entrar clinica={sessao.clinica} />
+{:else if pronto && sessao.eu && sessao.clinica}
+  <Moldura telas={minhas} atual={tela} eu={sessao.eu} clinica={sessao.clinica} />
+{:else if erro}
+  <Vazio titulo="Não deu para abrir" texto={erro}><button class="bt tinta" onclick={comeca}>Tentar de novo</button></Vazio>
+{:else}
+  <div class="espera" role="status"><Gota t={40} /><span class="so-leitor">Abrindo</span></div>
+{/if}
+<Recados />
+
+<style>
+  .espera {
+    display: grid;
+    place-items: center;
+    height: 100dvh;
+    /* Só aparece se demorar: piscar um carregando cansa mais do que esperar. */
+    animation: surge 300ms 500ms backwards;
+  }
+</style>

@@ -82,15 +82,63 @@ create table bloqueios (
   sala_id uuid,
   inicio timestamptz not null,
   fim timestamptz not null,
-  motivo text not null,
+  motivo text not null check (length(motivo) between 1 and 200),
+  -- Quem bloqueou viu que já havia gente marcada e decidiu manter.
+  sobre_marcados boolean not null default false,
   criado_por uuid not null,
   primary key (clinica_id, id),
   check (fim > inicio),
   foreign key (clinica_id, profissional_id) references profissionais,
   foreign key (clinica_id, sala_id) references salas
 );
-create index bloqueios_do_dia on bloqueios (clinica_id, inicio);
+-- Pelo fim: quem pergunta quer o que ainda vale, e bloqueio velho fica todo para trás no índice.
+create index bloqueios_que_valem on bloqueios (clinica_id, fim);
 select proteger('bloqueios');
+
+-- Marcar, mudar de lugar e bloquear entram em fila, uma clínica por vez. A fila dura uma transação curta e
+-- resolve duas coisas: quem marca enxerga o bloqueio recém criado (e o contrário), e duas pessoas no mesmo
+-- horário recebem a resposta certa na hora, em vez de travarem uma à outra até o banco derrubar uma delas.
+create function fila_da_agenda(p_clinica uuid) returns void language sql volatile as $$
+  select pg_advisory_xact_lock(hashtextextended('agenda ' || p_clinica, 0))
+$$;
+
+-- Bloqueio vale para a pessoa, para a sala, ou para a clínica inteira quando não diz nenhum dos dois.
+create function barra_bloqueado() returns trigger language plpgsql as $$
+begin
+  perform fila_da_agenda(new.clinica_id);
+  if exists (select 1 from bloqueios b
+             where b.clinica_id = new.clinica_id and b.fim > new.inicio and b.inicio < new.fim
+               and (b.profissional_id = new.profissional_id or b.sala_id = new.sala_id
+                    or (b.profissional_id is null and b.sala_id is null))) then
+    raise exception 'horário bloqueado' using errcode = 'exclusion_violation', constraint = 'bloqueado';
+  end if;
+  return new;
+end $$;
+create trigger bloqueio_ao_marcar before insert on compromissos for each row
+  when (new.situacao not in ('cancelado','faltou')) execute function barra_bloqueado();
+-- Quem já estava marcado antes do bloqueio continua andando na fila: só confere quem muda de lugar ou volta.
+create trigger bloqueio_ao_mudar before update on compromissos for each row
+  when (new.situacao not in ('cancelado','faltou')
+        and (old.situacao in ('cancelado','faltou')
+             or old.encaixe is distinct from new.encaixe
+             or (old.inicio, old.fim, old.profissional_id) is distinct from (new.inicio, new.fim, new.profissional_id)
+             or old.sala_id is distinct from new.sala_id))
+  execute function barra_bloqueado();
+
+create function confere_marcados() returns trigger language plpgsql as $$
+begin
+  perform fila_da_agenda(new.clinica_id);
+  if not new.sobre_marcados and exists (
+      select 1 from compromissos c
+      where c.clinica_id = new.clinica_id and c.inicio > new.inicio - interval '12 hours' and c.inicio < new.fim
+        and c.fim > new.inicio and c.situacao in ('marcado','confirmado','chegou','atendimento')
+        and (c.profissional_id = new.profissional_id or c.sala_id = new.sala_id
+             or (new.profissional_id is null and new.sala_id is null))) then
+    raise exception 'há gente marcada' using errcode = 'exclusion_violation', constraint = 'tem_compromisso';
+  end if;
+  return new;
+end $$;
+create trigger marcados_ao_bloquear before insert on bloqueios for each row execute function confere_marcados();
 
 create table espera (
   clinica_id uuid not null references clinicas,
@@ -109,5 +157,5 @@ create table espera (
   foreign key (clinica_id, tipo_id) references tipos_atendimento,
   foreign key (clinica_id, compromisso_id) references compromissos
 );
-create index espera_aberta on espera (clinica_id, criado_em) where situacao = 'esperando';
+create index espera_aberta on espera (clinica_id, criado_em, id) where situacao = 'esperando';
 select proteger('espera', 'select, insert, update');

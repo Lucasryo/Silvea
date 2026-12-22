@@ -1,0 +1,167 @@
+#![allow(clippy::unwrap_used)]
+mod comum;
+
+use axum::http::StatusCode;
+use comum::{Palco, codigo, com, palco};
+use nucleo::{Cargo, novo_id};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+
+async fn cria(p: &Palco, corpo: Value) -> (StatusCode, Value) {
+    p.b.pede(0, Cargo::Recepcao, "POST", "/pacientes", Some(corpo)).await
+}
+
+async fn acha(p: &Palco, casa: usize, busca: &str) -> Vec<String> {
+    let rota = format!("/pacientes?busca={}", busca.replace(' ', "%20"));
+    let (st, l) = p.b.pede(casa, Cargo::Recepcao, "GET", &rota, None).await;
+    assert_eq!(st, StatusCode::OK, "{l}");
+    l["itens"].as_array().unwrap().iter().map(|i| i["nome"].as_str().unwrap().to_owned()).collect()
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn ficha_nasce_muda_e_mostra_o_proximo_horario(dono: PgPool) {
+    let p = palco(dono).await;
+    let nova = json!({ "id": novo_id(), "nome": "  Raul   Pimenta ", "cpf": "529.982.247-25", "nascimento": "1985-08-02",
+        "telefone": "(11) 90000-0001", "email": "Raul@Exemplo.com" });
+    let (st, r) = cria(&p, nova.clone()).await;
+    assert_eq!(st, StatusCode::CREATED, "{r}");
+    assert_eq!(
+        (&r["nome"], &r["cpf"], &r["email"]),
+        (&json!("Raul Pimenta"), &json!("52998224725"), &json!("raul@exemplo.com"))
+    );
+    assert_eq!(
+        (&r["nascimento"], &r["versao"], &r["proximo"]),
+        (&json!("1985-08-02"), &json!(1), &Value::Null)
+    );
+    assert_eq!(cria(&p, nova.clone()).await, (StatusCode::CREATED, r.clone()), "repetir devolve o mesmo");
+    assert_eq!(codigo(&cria(&p, com(nova.clone(), json!({ "id": novo_id() }))).await), "cpf_repetido");
+
+    let rota = format!("/pacientes/{}", r["id"].as_str().unwrap());
+    let marca = com(p.pedido("2036-12-22T13:00:00Z"), json!({ "paciente_id": r["id"] }));
+    let c = p.marca(marca).await.1;
+    let muda = async |m: Value| p.b.pede(0, Cargo::Recepcao, "PATCH", &rota, Some(m)).await;
+    let (st, m) = muda(json!({ "versao": 1, "telefone": null, "convenio": "Convênio Exemplo", "convenio_validade": "2027-01-31" })).await;
+    assert_eq!(st, StatusCode::OK, "{m}");
+    assert_eq!((&m["telefone"], &m["cpf"], &m["versao"]), (&Value::Null, &r["cpf"], &json!(2)));
+    assert_eq!(m["proximo"]["id"], c["id"]);
+    assert_eq!(p.b.pede(0, Cargo::Financeiro, "GET", &rota, None).await.1, m);
+    let velha = muda(json!({ "versao": 1, "nome": "Outro Nome" })).await;
+    assert_eq!((velha.0, codigo(&velha)), (StatusCode::CONFLICT, "versao_antiga"));
+    // O histórico diz quais campos mudaram, nunca o valor.
+    let d: Value =
+        sqlx::query_scalar("select detalhe from auditoria where alvo = 'paciente' and acao = 'mudou'")
+            .fetch_one(&p.b.dono)
+            .await
+            .unwrap();
+    assert_eq!(d["campos"], json!(["convenio", "convenio_validade", "telefone"]));
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn campo_errado_tem_recado_claro(dono: PgPool) {
+    let p = palco(dono).await;
+    for (campo, certo) in [
+        (json!({ "nome": "A" }), "nome_invalido"),
+        (json!({}), "nome_invalido"),
+        (json!({ "nome": "Ana Lima", "cpf": "52998224724" }), "cpf_invalido"),
+        (json!({ "nome": "Ana Lima", "cpf": "5299822472é" }), "cpf_invalido"),
+        (json!({ "nome": "Ana Lima", "email": "ana" }), "email_invalido"),
+        (json!({ "nome": "Ana Lima", "nascimento": "2999-01-01" }), "nascimento_invalido"),
+        (json!({ "nome": "Ana Lima", "nascimento": "31/12/1980" }), "pedido_invalido"),
+        (json!({ "nome": "Ana Lima", "convenio": "x".repeat(81) }), "texto_longo"),
+    ] {
+        let r = cria(&p, campo.clone()).await;
+        assert_eq!((r.0, codigo(&r)), (StatusCode::UNPROCESSABLE_ENTITY, certo), "{campo}");
+    }
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn busca_por_comeco_de_palavra_telefone_e_cpf(dono: PgPool) {
+    let p = palco(dono).await;
+    for (nome, social, tel, cpf) in [
+        ("Maria Marta Souza", None, Some("(11) 98888-1234"), None),
+        ("Ângela Moura", None, Some("+55 21 97777-5678"), None),
+        ("José da Silva", Some("Márcia Silva"), None, None),
+        ("Ana Maria Ávila", None, None, Some("52998224725")),
+    ] {
+        let r = cria(&p, json!({ "nome": nome, "nome_social": social, "telefone": tel, "cpf": cpf })).await;
+        assert_eq!(r.0, StatusCode::CREATED, "{}", r.1);
+    }
+    assert_eq!(
+        acha(&p, 0, "").await,
+        ["Ana Maria Ávila", "Ângela Moura", "José da Silva", "Maria Marta Souza", "Nair Coelho"]
+    );
+    assert_eq!(
+        acha(&p, 0, "mar").await,
+        ["José da Silva", "Ana Maria Ávila", "Maria Marta Souza"],
+        "uma vez cada"
+    );
+    assert_eq!(acha(&p, 0, "MARIA").await, ["Ana Maria Ávila", "Maria Marta Souza"]);
+    assert_eq!(acha(&p, 0, "mar sil").await, ["José da Silva"]);
+    assert_eq!(acha(&p, 0, "maria zzz").await, [""; 0]);
+    assert_eq!(acha(&p, 0, "avila ana").await, ["Ana Maria Ávila"]);
+    assert_eq!(acha(&p, 0, "arta").await, [""; 0], "meio de palavra não conta");
+    assert_eq!(acha(&p, 0, "%25").await, [""; 0]);
+    for numero in ["11988881234", "988881234", "(11) 9888", "1234"] {
+        assert_eq!(acha(&p, 0, numero).await, ["Maria Marta Souza"], "{numero}");
+    }
+    assert_eq!(acha(&p, 0, "21977775678").await, ["Ângela Moura"]);
+    assert_eq!(acha(&p, 0, "529.982.247-25").await, ["Ana Maria Ávila"]);
+    let l = p.b.pede(0, Cargo::Recepcao, "GET", "/pacientes?busca=avila", None).await.1;
+    assert!(
+        l["itens"][0].get("cpf").is_none() && l["itens"][0].get("email").is_none(),
+        "CPF não sai em lista"
+    );
+    // Mudou o nome, o telefone sai junto da busca velha.
+    let id = l["itens"][0]["id"].as_str().unwrap();
+    p.b.pede(
+        0,
+        Cargo::Recepcao,
+        "PATCH",
+        &format!("/pacientes/{id}"),
+        Some(json!({ "versao": 1, "nome": "Beatriz Lima", "cpf": null })),
+    )
+    .await;
+    assert!(acha(&p, 0, "avila").await.is_empty() && acha(&p, 0, "52998224725").await.is_empty());
+    assert_eq!(acha(&p, 0, "bea li").await, ["Beatriz Lima"]);
+    assert_eq!(acha(&p, 1, "").await, ["Nair Coelho"], "a clínica do lado só vê a dela");
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn paginas_nao_repetem_nem_pulam(dono: PgPool) {
+    let p = palco(dono).await;
+    sqlx::query("insert into pacientes (clinica_id, id, nome) select $1, gen_random_uuid(), 'Maria Marta ' || chr(65 + i % 7) || i from generate_series(1, 75) i")
+        .bind(p.b.casas[0].id).execute(&p.b.dono).await.unwrap();
+    for (busca, total) in [("mar", 75), ("", 76), ("mar mart", 75)] {
+        let (mut nomes, mut cursor, mut paginas) = (vec![], String::new(), 0);
+        loop {
+            let rota = format!("/pacientes?busca={}{cursor}", busca.replace(' ', "+"));
+            let l = p.b.pede(0, Cargo::Recepcao, "GET", &rota, None).await.1;
+            nomes.extend(
+                l["itens"].as_array().unwrap().iter().map(|i| i["nome"].as_str().unwrap().to_lowercase()),
+            );
+            paginas += 1;
+            let Some(c) = l["cursor"].as_str() else { break };
+            cursor = format!("&cursor={c}");
+        }
+        assert_eq!((nomes.len(), paginas), (total, 3), "{busca}");
+        assert!(nomes.windows(2).all(|n| n[0] < n[1]), "em ordem e sem repetir");
+    }
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn permissao_e_vizinho(dono: PgPool) {
+    let p = palco(dono).await;
+    let rota = format!("/pacientes/{}", p.b.casas[0].paciente);
+    assert_eq!(p.b.pede(1, Cargo::Gerencia, "GET", &rota, None).await.0, StatusCode::NOT_FOUND);
+    let m = json!({ "versao": 1, "nome": "Trocado" });
+    assert_eq!(p.b.pede(1, Cargo::Gerencia, "PATCH", &rota, Some(m.clone())).await.0, StatusCode::NOT_FOUND);
+    for quem in [Cargo::Profissional, Cargo::Enfermagem, Cargo::Financeiro] {
+        assert_eq!(p.b.pede(0, quem, "PATCH", &rota, Some(m.clone())).await.0, StatusCode::FORBIDDEN);
+        assert_eq!(p.b.pede(0, quem, "POST", "/pacientes", Some(m.clone())).await.0, StatusCode::FORBIDDEN);
+        assert_eq!(p.b.pede(0, quem, "GET", &rota, None).await.0, StatusCode::OK);
+    }
+    sqlx::query("update usuarios set permissoes_menos = 8").execute(&p.b.dono).await.unwrap();
+    for r in ["/pacientes", rota.as_str()] {
+        assert_eq!(p.b.pede(1, Cargo::Recepcao, "GET", r, None).await.0, StatusCode::FORBIDDEN);
+    }
+}

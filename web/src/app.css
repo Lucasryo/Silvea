@@ -1,0 +1,358 @@
+@font-face {
+  font-family: Onest;
+  src: url('./fontes/onest.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+:root {
+  --tinta: #1b1712;
+  --tinta-2: #57534b;
+  --tinta-3: #6b665d;
+  --nevoa: #f7f7f5;
+  --linha: #ecebe7;
+  --linha-forte: #d9d7d1;
+  --cor: #0f6478;
+  --suave: #e7f1f3;
+  --link: #0f6478;
+  --ambar: #f9b52b;
+  --feito: #1f7a4d;
+  --feito-suave: #e8f3ec;
+  --atencao: #a85800;
+  --atencao-suave: #fff3dc;
+  --critico: #b4232a;
+  --critico-suave: #fdecec;
+  --curva: cubic-bezier(0.22, 1, 0.36, 1);
+  --sombra: 0 16px 40px -12px rgb(27 23 18 / 0.22);
+  --sombra-alta: 0 24px 56px -16px rgb(27 23 18 / 0.28);
+  color-scheme: light;
+}
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html {
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  margin: 0;
+  background: #fff;
+  color: var(--tinta);
+  font: 400 15px/1.45 Onest, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+dl,
+dd,
+fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+ul,
+ol {
+  list-style: none;
+}
+h1 {
+  font-size: 32px;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 1.15;
+}
+h2 {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+h3 {
+  font-size: 15px;
+  font-weight: 600;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+}
+button {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-align: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+button:disabled {
+  cursor: default;
+}
+svg {
+  display: block;
+  flex: none;
+}
+:focus-visible {
+  outline: 2px solid var(--cor);
+  outline-offset: 2px;
+}
+[hidden] {
+  display: none !important;
+}
+.so-leitor {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Botões */
+.bt {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 8px 18px;
+  border-radius: 12px;
+  border: 1px solid var(--linha-forte);
+  background: #fff;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  transition: transform 180ms var(--curva), background-color 180ms, border-color 180ms;
+}
+.bt:hover:not(:disabled) {
+  background: var(--nevoa);
+}
+.bt:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.bt.tinta {
+  background: var(--tinta);
+  border-color: var(--tinta);
+  color: #fff;
+}
+.bt.tinta:hover:not(:disabled) {
+  background: #3a352d;
+}
+.bt.tinta:disabled {
+  background: var(--linha);
+  border-color: var(--linha);
+  color: var(--tinta-3);
+}
+.bt.critico {
+  color: var(--critico);
+}
+.bt.solto {
+  border-color: transparent;
+  background: none;
+}
+.bt.solto:hover:not(:disabled) {
+  background: var(--nevoa);
+}
+.bt.link {
+  border-color: transparent;
+  background: none;
+  color: var(--link);
+  padding-inline: 10px;
+}
+.bt.so {
+  width: 44px;
+  padding: 0;
+  flex: none;
+}
+.bt.todo {
+  width: 100%;
+}
+
+/* Campos */
+.campo {
+  display: grid;
+  gap: 6px;
+}
+.campo > span,
+.campo > label,
+.rotulo {
+  font-size: 14px;
+  font-weight: 600;
+}
+.entrada {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 1px solid var(--linha-forte);
+  border-radius: 12px;
+  background: var(--nevoa);
+  font-size: 16px;
+  transition: border-color 180ms, box-shadow 180ms, background-color 180ms;
+}
+.entrada::placeholder {
+  color: var(--tinta-3);
+}
+.entrada:focus {
+  outline: none;
+  background: #fff;
+  border-color: var(--cor);
+  box-shadow: 0 0 0 1px var(--cor);
+}
+.entrada[aria-invalid='true'] {
+  border-color: var(--critico);
+}
+.erro {
+  color: var(--critico);
+  font-size: 14px;
+}
+.apoio {
+  color: var(--tinta-2);
+  font-size: 14px;
+}
+.miudo {
+  color: var(--tinta-3);
+  font-size: 13px;
+}
+
+/* Cartões */
+.cartao {
+  border: 1px solid var(--linha);
+  border-radius: 18px;
+  background: #fff;
+}
+.carta {
+  transition: transform 220ms var(--curva), border-color 220ms;
+}
+a.carta:hover,
+button.carta:hover:not(:disabled) {
+  transform: translateY(-3px);
+  border-color: var(--linha-forte);
+}
+.etiqueta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 24px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--nevoa);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.etiqueta.feito {
+  background: var(--feito-suave);
+  color: var(--feito);
+}
+.etiqueta.atencao {
+  background: var(--atencao-suave);
+  color: #8a4800;
+}
+.etiqueta.critico {
+  background: var(--critico-suave);
+  color: var(--critico);
+}
+.etiqueta.cor {
+  background: var(--suave);
+  color: var(--link);
+}
+.linha {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.linha.larga {
+  justify-content: space-between;
+}
+.linha.quebra {
+  flex-wrap: wrap;
+}
+.pilha {
+  display: grid;
+  gap: 14px;
+}
+.cresce {
+  flex: 1;
+  min-width: 0;
+}
+.corta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rola {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+/* Movimento: nasce, assenta e sai */
+@keyframes sobe {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@keyframes surge {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes roda {
+  to {
+    transform: rotate(1turn);
+  }
+}
+.sobe {
+  animation: sobe 420ms var(--curva) calc(var(--i, 0) * 45ms) backwards;
+}
+.surge {
+  animation: surge 220ms ease-out backwards;
+}
+.girando {
+  animation: roda 900ms linear infinite;
+}
+
+.pagina {
+  padding: 28px 40px 40px;
+}
+@media (max-width: 900px) {
+  .pagina {
+    padding: 20px 16px 32px;
+  }
+  h1 {
+    font-size: 26px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::backdrop,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+@page {
+  size: A4;
+  margin: 18mm;
+}
+@media print {
+  .pula,
+  .sem-papel {
+    display: none !important;
+  }
+}

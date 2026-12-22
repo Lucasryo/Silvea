@@ -1,0 +1,180 @@
+<script lang="ts">
+  import { pede, recado } from '../nucleo/api';
+  import { avisos, festa } from '../nucleo/avisos.svelte';
+  import { uuid7 } from '../nucleo/id';
+  import { rota } from '../nucleo/rota.svelte';
+  import { sessao } from '../nucleo/sessao.svelte';
+  import { alta, diaFalado, horaDe, partes, duracao } from '../nucleo/tempo';
+  import { primeiro } from '../nucleo/texto';
+  import type { Atendimento, Id, Situacao } from '../nucleo/tipos';
+  import Icone from '../pecas/Icone.svelte';
+  import type { Origem } from '../pecas/lugar';
+  import Pop from '../pecas/Pop.svelte';
+  import { agenda } from './estado.svelte';
+  import { CAMINHO, movel, NOME, passos } from './grade';
+
+  const { id, de, onfecha, onmuda }: { id: Id; de: Origem; onfecha: () => void; onmuda: (id: Id) => void } = $props();
+  const c = $derived(agenda.comps.get(id));
+  const edita = $derived(sessao.pode('EditarAgenda'));
+  const anda = $derived(edita || sessao.pode('MovimentarFila'));
+  const meu = $derived(sessao.pode('EditarProntuario') && c?.profissional_id === sessao.eu?.usuario.profissional_id);
+  const pode = $derived(c && anda ? passos(c.situacao, edita) : []);
+  let parte = $state<'' | 'cancela' | 'nota'>('');
+  let motivo = $state('');
+  let nota = $state('');
+  let indo = $state(false);
+
+  /** O passo que quase sempre vem agora. Quem atende abre o atendimento, não muda a situação à mão. */
+  const PROXIMO: Partial<Record<Situacao, [Situacao, string]>> = {
+    marcado: ['confirmado', 'Confirmou presença'], confirmado: ['chegou', 'Chegou'], chegou: ['atendimento', 'Chamar para atender'], faltou: ['chegou', 'Chegou atrasada'], cancelado: ['marcado', 'Reabrir'],
+  };
+  const primeiroPasso = $derived.by(() => {
+    const p = c && PROXIMO[c.situacao];
+    return p && pode.includes(p[0]) && !(meu && p[0] === 'atendimento') ? p : undefined;
+  });
+  function nomeDo(p: Situacao): string {
+    if (c?.situacao === 'chegou' && p === 'confirmado') return 'Desfazer chegada';
+    if (c?.situacao === 'atendimento' && p === 'chegou') return 'Voltar à recepção';
+    return { chegou: 'Já chegou', faltou: 'Faltou', confirmado: 'Confirmou', marcado: 'Ainda não confirmou', atendimento: 'Já entrou', finalizado: 'Atendimento feito', cancelado: 'Cancelar' }[p];
+  }
+  const outros = $derived(pode.filter((p) => p !== primeiroPasso?.[0] && p !== 'cancelado' && !(meu && p === 'atendimento') && !(p === 'marcado' && c?.situacao === 'chegou')));
+
+  async function passa(p: Situacao, fecha: () => void, m?: string): Promise<void> {
+    if (!c) return;
+    const nome = c.paciente.nome;
+    fecha();
+    if ((await agenda.passa(id, p, m)) && p === 'finalizado') festa.mostra('Atendimento feito', nome);
+  }
+  async function atende(fecha: () => void): Promise<void> {
+    indo = true;
+    try {
+      const a = await pede<Atendimento>('POST', '/atendimentos', { id: uuid7(), compromisso_id: id }, { repete: true });
+      fecha();
+      rota.vai(`/atendimento/${a.id}`);
+    } catch (e) {
+      indo = false;
+      avisos.ruim(recado(e));
+    }
+  }
+</script>
+
+{#if c}
+  <Pop titulo={c.paciente.nome} sub="{alta(diaFalado(partes(c.inicio, sessao.fuso).dia, sessao.hoje))}, {horaDe(c.inicio, sessao.fuso)} às {horaDe(c.fim, sessao.fuso)}" {de} largura={400} {onfecha}>
+    {#snippet children(fecha)}
+      <div class="pilha">
+        <p class="apoio">{agenda.nomeTipo(c.tipo_id)} com {agenda.prof(c.profissional_id)?.curto ?? ''}, {agenda.nomeSala(c.sala_id).toLowerCase()}{#if c.encaixe}. Encaixe{/if}</p>
+        <div class="via" aria-hidden="true">{#each [1, 2, 3, 4, 5] as n (n)}<i class={{ feito: n <= CAMINHO[c.situacao] }} style:--i={n}></i>{/each}</div>
+        <div class="linha larga estado">
+          <b class={c.situacao}>{NOME[c.situacao]}{c.situacao === 'chegou' && c.chegou_em ? ` às ${horaDe(c.chegou_em, sessao.fuso)}` : c.situacao === 'atendimento' && c.comecou_em ? ` desde ${horaDe(c.comecou_em, sessao.fuso)}` : ''}</b>
+          {#if c.situacao === 'chegou' && c.chegou_em}<span class="miudo">espera há {duracao(Math.max(0, Math.round((sessao.agora - Date.parse(c.chegou_em)) / 60_000)))}</span>{/if}
+        </div>
+
+        {#if parte === 'cancela'}
+          <form class="pilha sobe" onsubmit={(e) => { e.preventDefault(); if (motivo.trim()) void passa('cancelado', fecha, motivo.trim()); }}>
+            <p class="rotulo">Por que cancelar?</p>
+            <div class="linha quebra">{#each ['Paciente pediu', 'Profissional não vem', 'Marcado por engano'] as m (m)}<button type="button" class={['pilula', { sim: motivo === m }]} aria-pressed={motivo === m} onclick={() => (motivo = m)}>{m}</button>{/each}</div>
+            <input class="entrada" aria-label="Outro motivo" placeholder="Outro motivo" maxlength="200" bind:value={motivo} />
+            <div class="linha"><button type="button" class="bt cresce" onclick={() => (parte = '')}>Voltar</button><button class="bt critico cresce" disabled={!motivo.trim()}>Tirar da agenda</button></div>
+          </form>
+        {:else if parte === 'nota'}
+          <form class="pilha sobe" onsubmit={(e) => { e.preventDefault(); parte = ''; void agenda.anota(id, nota.trim() || null); }}>
+            <label class="campo"><span>Recado para a equipe</span><textarea class="entrada" rows="3" maxlength="500" bind:value={nota}></textarea></label>
+            <div class="linha"><button type="button" class="bt cresce" onclick={() => (parte = '')}>Voltar</button><button class="bt tinta cresce">Guardar</button></div>
+          </form>
+        {:else}
+          {#if c.nota}<p class="nota"><Icone nome="nota" t={18} />{c.nota}</p>{/if}
+          {#if meu && (c.situacao === 'atendimento' || c.situacao === 'chegou' || c.situacao === 'confirmado' || c.situacao === 'marcado')}
+            <button class="bt tinta todo" data-foco disabled={indo} onclick={() => atende(fecha)}>{c.situacao === 'atendimento' ? 'Voltar ao atendimento' : `Atender ${primeiro(c.paciente.nome)}`}</button>
+          {/if}
+          {#if primeiroPasso}<button class={['bt todo', { tinta: !meu }]} data-foco={!meu || undefined} onclick={() => passa(primeiroPasso[0], fecha)}>{primeiroPasso[1]}</button>{/if}
+          {#if outros.length || edita}
+            <div class="outros">
+              {#each outros as p (p)}<button class="bt" onclick={() => passa(p, fecha)}>{nomeDo(p)}</button>{/each}
+              {#if edita && movel(c.situacao)}<button class="bt" onclick={() => { const [faz, qual] = [onmuda, id]; fecha(); setTimeout(() => faz(qual), 150); }}>Mudar horário</button>{/if}
+              {#if edita && movel(c.situacao)}<button class="bt" onclick={() => { nota = c.nota ?? ''; parte = 'nota'; }}>{c.nota ? 'Mudar recado' : 'Deixar recado'}</button>{/if}
+              {#if pode.includes('cancelado')}<button class="bt critico" onclick={() => { motivo = ''; parte = 'cancela'; }}>Cancelar</button>{/if}
+            </div>
+          {/if}
+        {/if}
+      </div>
+    {/snippet}
+  </Pop>
+{/if}
+
+<style>
+  .via {
+    display: flex;
+    gap: 5px;
+  }
+  .via i {
+    flex: 1;
+    height: 4px;
+    border-radius: 4px;
+    background: var(--linha);
+    overflow: hidden;
+  }
+  .via .feito::after {
+    content: '';
+    display: block;
+    height: 100%;
+    background: var(--feito);
+    transform-origin: left;
+    animation: canal 420ms calc(120ms + var(--i) * 70ms) var(--curva) backwards;
+  }
+  @keyframes canal {
+    from {
+      transform: scaleX(0);
+    }
+  }
+  .estado {
+    margin-top: -6px;
+  }
+  .estado b {
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .chegou,
+  .confirmado,
+  .finalizado {
+    color: var(--feito);
+  }
+  .marcado {
+    color: var(--atencao);
+  }
+  .faltou,
+  .cancelado {
+    color: var(--critico);
+  }
+  .atendimento {
+    color: var(--link);
+  }
+  .outros {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .outros > :last-child:nth-child(odd) {
+    grid-column: span 2;
+  }
+  .nota {
+    display: flex;
+    gap: 9px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: var(--nevoa);
+    font-size: 14.5px;
+  }
+  .pilula {
+    min-height: 44px;
+    padding: 0 14px;
+    border: 1px solid var(--linha-forte);
+    border-radius: 999px;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .sim {
+    border-color: var(--cor);
+    background: var(--suave);
+    color: var(--link);
+  }
+</style>

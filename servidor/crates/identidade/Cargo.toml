@@ -12,9 +12,6 @@ workspace = true
 [dependencies]
 nucleo.workspace = true
 axum.workspace = true
-moka.workspace = true
-futures-util.workspace = true
-tokio-stream.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
@@ -25,3 +22,4 @@ uuid.workspace = true
 
 [dev-dependencies]
 apoio.workspace = true
+futures-util.workspace = true

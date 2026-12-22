@@ -1,0 +1,176 @@
+//! O que as rotas da agenda dividem: datas, o compromisso e a escrita do histórico.
+
+use nucleo::{Erro, Resposta, Sessao, banco::Tx, novo_id};
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::Value;
+use sqlx::FromRow;
+use time::{Date, OffsetDateTime};
+use uuid::Uuid;
+
+use crate::situacao::Situacao;
+
+time::serde::format_description!(dia, Date, "[year]-[month]-[day]");
+
+/// Dia puro da clínica: `2026-12-21`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, sqlx::Type)]
+#[serde(transparent)]
+#[sqlx(transparent)]
+pub struct Dia(#[serde(with = "dia")] pub Date);
+
+/// Instante com fuso: `2026-12-21T10:15:00Z`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, sqlx::Type)]
+#[serde(transparent)]
+#[sqlx(transparent)]
+pub struct Hora(#[serde(with = "time::serde::rfc3339")] pub OffsetDateTime);
+
+/// Separa "não veio" (`None`) de "veio vazio" (`Some(None)`): o segundo limpa o campo.
+///
+/// # Errors
+/// Quando o valor não é do tipo certo.
+#[allow(clippy::option_option)]
+pub fn veio<'de, T: Deserialize<'de>, D: Deserializer<'de>>(d: D) -> Result<Option<Option<T>>, D::Error> {
+    Option::deserialize(d).map(Some)
+}
+
+#[derive(Serialize)]
+pub struct Lista<T> {
+    pub itens: Vec<T>,
+    pub cursor: Option<Uuid>,
+}
+
+impl<T> Lista<T> {
+    /// Quem busca pede um a mais: se ele veio, há outra página.
+    pub fn corta(mut itens: Vec<T>, limite: usize, id: impl Fn(&T) -> Uuid) -> Self {
+        let tem_mais = itens.len() > limite;
+        itens.truncate(limite);
+        let cursor = itens.last().filter(|_| tem_mais).map(id);
+        Self { itens, cursor }
+    }
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct Pessoa {
+    #[sqlx(rename = "paciente_id")]
+    pub id: Uuid,
+    #[sqlx(rename = "paciente_nome")]
+    pub nome: String,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct Compromisso {
+    pub id: Uuid,
+    #[sqlx(flatten)]
+    pub paciente: Pessoa,
+    pub profissional_id: Uuid,
+    pub sala_id: Option<Uuid>,
+    pub tipo_id: Uuid,
+    pub inicio: Hora,
+    pub fim: Hora,
+    pub situacao: Situacao,
+    pub encaixe: bool,
+    pub nota: Option<String>,
+    pub chegou_em: Option<Hora>,
+    pub comecou_em: Option<Hora>,
+    pub terminou_em: Option<Hora>,
+    pub versao: i32,
+}
+
+/// Colunas do `Compromisso`, com `c` compromissos e `p` pacientes.
+macro_rules! colunas {
+    () => {
+        "c.id, c.paciente_id, coalesce(p.nome_social, p.nome) as paciente_nome, c.profissional_id, c.sala_id, \
+         c.tipo_id, c.inicio, c.fim, c.situacao, c.encaixe, c.nota, c.chegou_em, c.comecou_em, c.terminou_em, \
+         c.versao"
+    };
+}
+pub(crate) use colunas;
+
+pub async fn le_compromisso(tx: &mut Tx, id: Uuid) -> Resposta<Option<Compromisso>> {
+    Ok(sqlx::query_as(concat!(
+        "select ",
+        colunas!(),
+        " from compromissos c join pacientes p on p.clinica_id = c.clinica_id and p.id = c.paciente_id \
+          where c.id = $1"
+    ))
+    .bind(id)
+    .fetch_optional(&mut **tx)
+    .await?)
+}
+
+/// Uma mudança: o que vai para o histórico e o aviso que sai para as telas.
+pub struct Mudanca {
+    pub acao: &'static str,
+    /// Serve de alvo no histórico e de tipo no aviso.
+    pub alvo: &'static str,
+    pub id: Uuid,
+    pub versao: i32,
+    pub detalhe: Value,
+    pub avisa: bool,
+}
+
+/// Faz `auditoria::registra` e `eventos::publica` numa ida só ao banco: sem isto, marcar um horário custaria
+/// cinco idas, e a regra é quatro. `avisa` é a função do banco com o mesmo recado do núcleo.
+pub async fn registra_e_avisa(tx: &mut Tx, s: &Sessao, m: Mudanca) -> Resposta<()> {
+    sqlx::query(
+        "with h as (insert into auditoria (clinica_id, id, usuario_id, acao, alvo, alvo_id, detalhe) \
+                    values ($1, $2, $3, $4, $5, $6, $7)) \
+         select avisa($5, $6, $8) where $9",
+    )
+    .bind(s.clinica.id)
+    .bind(novo_id())
+    .bind(s.usuario)
+    .bind(m.acao)
+    .bind(m.alvo)
+    .bind(m.id)
+    .bind(m.detalhe)
+    .bind(m.versao)
+    .bind(m.avisa)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+/// Troca a regra do banco que barrou por um recado claro.
+pub fn traduz(e: Erro) -> Erro {
+    match e.regra() {
+        Some("sem_choque_profissional") => Erro::conflito(
+            "horario_ocupado",
+            "Este horário já tem alguém. Escolha outro ou marque como encaixe.",
+        ),
+        Some("sem_choque_sala") => Erro::conflito(
+            "sala_ocupada",
+            "A sala está ocupada neste horário. Escolha outra sala ou outro horário.",
+        ),
+        Some("bloqueado") => {
+            Erro::conflito("bloqueado", "Este horário está bloqueado. Escolha outro ou tire o bloqueio.")
+        }
+        Some("tem_compromisso") => Erro::conflito(
+            "tem_compromisso",
+            "Já há gente marcada neste período. Remarque antes ou bloqueie assim mesmo.",
+        ),
+        Some("paciente_cpf") => Erro::conflito(
+            "cpf_repetido",
+            "Este CPF já está em outra ficha. Procure a pessoa antes de criar.",
+        ),
+        // Id que não existe ou é de outra clínica dá no mesmo: não contamos qual dos dois.
+        Some(r) if r.ends_with("_fkey") => Erro::NaoEncontrado,
+        _ => e,
+    }
+}
+
+/// Tira espaço das pontas, vazio vira nada, e recusa o que passa do limite.
+pub fn texto(t: Option<String>, limite: usize, campo: &str) -> Resposta<Option<String>> {
+    let t = t.map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
+    if t.as_ref().is_some_and(|t| t.chars().count() > limite) {
+        return Err(Erro::invalido("texto_longo", format!("{campo}: use até {limite} letras.")));
+    }
+    Ok(t)
+}
+
+/// Período com pé no chão: erro de digitação no ano não vira linha no banco.
+pub fn confere_periodo(inicio: Hora, fim: Hora) -> Resposta<()> {
+    if fim <= inicio || !(2000..2200).contains(&inicio.0.year()) || !(2000..2200).contains(&fim.0.year()) {
+        return Err(Erro::invalido("periodo_invalido", "Confira a data e a hora."));
+    }
+    Ok(())
+}

@@ -1,0 +1,224 @@
+/** Lê a evolução por regras simples. Não decide nada: só aponta a frase e o que dá para adiantar. */
+import { semAcento } from '../nucleo/texto';
+
+export type ChaveParte = 'queixa' | 'exame' | 'conduta' | 'orienta';
+export const PARTES: { k: ChaveParte; nome: string; dica: string }[] = [
+  { k: 'queixa', nome: 'Queixa', dica: 'O que a pessoa conta, com as palavras dela' },
+  { k: 'exame', nome: 'Exame', dica: 'O que você viu e examinou' },
+  { k: 'conduta', nome: 'Conduta', dica: 'O que ficou decidido' },
+  { k: 'orienta', nome: 'Orientações', dica: 'O que a pessoa leva para casa' },
+];
+export const FOLHA_EM_BRANCO = PARTES.map((p) => `${p.nome}\n`).join('\n\n');
+export const nomeDa = (k: ChaveParte): string => PARTES.find((p) => p.k === k)!.nome;
+
+export interface Parte { k: ChaveParte; ini: number; fimTitulo: number; corpo: number; fim: number }
+/** Acha as partes pelos títulos sozinhos na linha. */
+export function partesDe(t: string): Parte[] {
+  const l: Parte[] = [];
+  for (const m of t.matchAll(/^(Queixa|Exame|Conduta|Orientações)[ \t]*$/gm)) {
+    const fimTitulo = m.index + m[0].length;
+    l.push({ k: PARTES.find((p) => p.nome === m[1])!.k, ini: m.index, fimTitulo, corpo: Math.min(t.length, fimTitulo + 1), fim: t.length });
+  }
+  l.forEach((p, i) => (p.fim = l[i + 1]?.ini ?? t.length));
+  return l;
+}
+
+/** O texto de cada parte. O que ficou solto antes do primeiro título é queixa. */
+export function conteudo(t: string): Record<ChaveParte, string> {
+  const o: Record<ChaveParte, string> = { queixa: '', exame: '', conduta: '', orienta: '' };
+  const p = partesDe(t);
+  const solto = t.slice(0, p[0]?.ini ?? t.length).trim();
+  for (const x of p) o[x.k] = [o[x.k], t.slice(x.corpo, x.fim).trim()].filter(Boolean).join('\n');
+  if (solto) o.queixa = [solto, o.queixa].filter(Boolean).join('\n');
+  return o;
+}
+
+/** Troca o texto de uma parte sem mexer nas outras. */
+export function poeParte(t: string, k: ChaveParte, novo: string): string {
+  const p = partesDe(t).find((x) => x.k === k);
+  if (!p) return `${t.trimEnd()}${t.trim() ? '\n\n' : ''}${nomeDa(k)}\n${novo}`;
+  return `${t.slice(0, p.fimTitulo)}\n${novo}${p.fim < t.length ? '\n\n' : ''}${t.slice(p.fim)}`;
+}
+export function juntaParte(t: string, k: ChaveParte, mais: string): string {
+  const a = conteudo(t)[k];
+  return poeParte(t, k, a ? `${a}\n${mais}` : mais);
+}
+
+export type Trecho = [de: number, ate: number];
+export const lacunas = (t: string): Trecho[] => [...t.matchAll(/_{3,}/g)].map((m) => [m.index, m.index + m[0].length]);
+/** A próxima lacuna depois do cursor, dando a volta no fim. */
+export function proximaLacuna(t: string, cursor: number, volta = false): Trecho | null {
+  const l = lacunas(t);
+  if (!l.length) return null;
+  if (volta) return [...l].reverse().find((x) => x[1] < cursor) ?? l[l.length - 1]!;
+  return l.find((x) => x[0] >= cursor && x[1] !== cursor) ?? l[0]!;
+}
+
+export type TipoAchado = 'receita' | 'retorno' | 'corpo' | 'alergia' | 'exame' | 'atestado' | 'encaminha';
+export interface Achado {
+  chave: string;
+  tipo: TipoAchado;
+  de: number;
+  ate: number;
+  titulo: string;
+  texto: string;
+  /** Dias do retorno ou do atestado. */
+  dias?: number;
+  regiao?: string;
+  lado?: string | null;
+}
+
+const N: Record<string, number> = {
+  um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, dez: 10, quinze: 15, vinte: 20, trinta: 30, sessenta: 60, noventa: 90,
+};
+const NUM = `(\\d{1,3}|${Object.keys(N).join('|')})`;
+const NEGA = /\b(nao|sem|nem|nega|negou|nenhum|nenhuma|dispenso|suspendo|cancelo|recusa|recusou|evitar)\b/;
+const RELATO = /\b(veio|trouxe|teve|recebeu|fez|ultimo|ultima|anterior|ja tem|pede|pediu|quer|perguntou|usava|tomava)\b/;
+const LUGARES: [RegExp, string, boolean][] = [
+  [/\bjoelhos?\b/, 'joelho', true], [/\bombros?\b/, 'ombro', true], [/\bquadril\b/, 'quadril', true], [/\bcoxas?\b/, 'coxa', true],
+  [/\bpanturrilhas?\b/, 'panturrilha', true], [/\btornozelos?\b/, 'tornozelo', true], [/\bcotovelos?\b/, 'cotovelo', true], [/\bpunhos?\b/, 'punho', true],
+  [/\blombar\b/, 'lombar', true], [/\b(nuca|pescoco)\b/, 'nuca', false], [/\bpeito\b/, 'peito', true], [/\b(barriga|abdome)\b/, 'barriga', false], [/\bvirilha\b/, 'virilha', true],
+];
+const alta = (t: string): string => (t ? t[0]!.toUpperCase() + t.slice(1) : t);
+const numero = (t: string): number => N[t] ?? Number(t);
+
+/**
+ * Pula frase negada e relato do passado: "nega dor no joelho" e "trouxe exame" não viram pedido.
+ * `marcadas` são as regiões que já estão no corpo; `alergias`, as que a ficha já tem.
+ */
+export function entende(t: string, marcadas: string[] = [], alergias: string[] = []): Achado[] {
+  const r: Achado[] = [];
+  for (const f of t.matchAll(/[^.;!?\n]+/g)) {
+    const cru = f[0];
+    const b = semAcento(cru);
+    // Letra com acento solto muda o tamanho e tiraria o sublinhado do lugar.
+    if (b.length !== cru.length) continue;
+    const poe = (m: RegExpExecArray, a: Omit<Achado, 'chave' | 'de' | 'ate'>): void => {
+      const de = f.index + m.index;
+      const x: Achado = { ...a, de, ate: de + m[0].trimEnd().length, chave: `${a.tipo}:${semAcento(a.texto)}` };
+      if (!r.some((q) => q.chave === x.chave)) r.push(x);
+    };
+    const nega = NEGA.test(b);
+    let m: RegExpExecArray | null;
+    if ((m = /\b(?:alergia|alergic[oa])\s+(?:a|ao|aos|as|à)\s+([a-z][a-z-]{2,}(?:\s+[a-z]{4,})?)/.exec(b)) && !nega) {
+      const i = m.index + m[0].length - m[1]!.length;
+      const sub = cru.slice(i, i + m[1]!.length).replace(/\s+(desde|quando|com|e|na|no|em|que).*$/i, '');
+      m[0] = m[0].slice(0, m[0].length - m[1]!.length + sub.length);
+      if (!alergias.some((q) => semAcento(q).includes(semAcento(sub)) || semAcento(sub).includes(semAcento(q)))) {
+        poe(m, { tipo: 'alergia', titulo: 'Registrar alergia', texto: alta(sub) });
+      }
+    }
+    if (!nega && !RELATO.test(b)) {
+      if ((m = /\b(solicito|peco|requisito)\s+(.+)$/.exec(b))) {
+        const ini = m.index + m[0].length - m[2]!.length;
+        const itens: string[] = [];
+        let p = 0;
+        for (const q of m[2]!.split(/(\s*,\s*|\s*\+\s*|\s+e\s+)/)) {
+          if (!/^(\s*,\s*|\s*\+\s*|\s+e\s+)$/.test(q)) {
+            const c = /^(?:(?:os|as|o|a|um|uma|novo|nova|exames?(?: de)?)\s+)*(.*?)(?:\s+(?:para|pois|porque|com|em|antes|ate)\b.*)?$/.exec(q)?.[1] ?? '';
+            if (c.length > 2 && !/^(que|retorno|atestado|avaliacao|parecer|encaminhamento|desculpa)/.test(c)) {
+              const i = ini + p + q.indexOf(c);
+              itens.push(alta(cru.slice(i, i + c.length)));
+            }
+          }
+          p += q.length;
+        }
+        if (itens.length) poe(m, { tipo: 'exame', titulo: 'Pedir exame', texto: itens.join(', ') });
+      }
+      if ((m = /\b(?:encaminho|encaminhar)\b.*?\b(?:ao|para o|para a|para|a)\s+([^\s,][^,]*)/.exec(b))) {
+        const i = m.index + m[0].length - m[1]!.length;
+        poe(m, { tipo: 'encaminha', titulo: 'Encaminhar', texto: alta(cru.slice(i, i + m[1]!.length).trim()) });
+      }
+      if ((m = new RegExp(`\\b(?:atestado|afastamento|afasto)\\b[^\\d]*?\\b${NUM}\\s+dias?`).exec(b))) {
+        const n = numero(m[1]!);
+        poe(m, { tipo: 'atestado', titulo: 'Fazer atestado', texto: `De ${n} ${n === 1 ? 'dia' : 'dias'}`, dias: n });
+      }
+      if ((m = new RegExp(`\\b(?:retorno|reavaliar|reavalio|volta|voltar|revejo)\\b.*?\\b(?:em|daqui a)\\s+${NUM}\\s+(dias?|semanas?|mes|meses)`).exec(b))) {
+        const n = numero(m[1]!) * (m[2]!.startsWith('sem') ? 7 : m[2]!.startsWith('mes') ? 30 : 1);
+        if (n > 0 && n < 400) poe(m, { tipo: 'retorno', titulo: 'Retorno', texto: `Em ${n} ${n === 1 ? 'dia' : 'dias'}`, dias: n });
+      }
+      if ((m = /\b(?:renovo|renovar|prescrevo|receito|inicio)\s+(?:o |a |uso de )?([a-z][a-z-]{3,}(?:\s+[a-z])?(?:\s+\d[\d.,]*\s*(?:mg|mcg|ui|ml|g)\b)?)(.*)$/.exec(b))) {
+        const ini = m.index + m[0].length - m[1]!.length - m[2]!.length;
+        const nome = cru.slice(ini, ini + m[1]!.length).trim();
+        m[0] = m[0].slice(0, m[0].length - m[2]!.length);
+        poe(m, { tipo: 'receita', titulo: 'Abrir a receita', texto: alta(nome) });
+      }
+    }
+    if (!nega && /\b(dor|dores|doi|doendo|dolorid[oa])\b/.test(b)) {
+      for (const [re, regiao, temLado] of LUGARES) {
+        const q = re.exec(b);
+        if (!q || marcadas.some((x) => semAcento(x).includes(regiao))) continue;
+        const lado = !temLado ? null : /esquerd/.test(b) ? 'esquerdo' : 'direito';
+        poe(q, { tipo: 'corpo', titulo: 'Marcar no corpo', texto: lado ? `${alta(regiao)}, lado ${lado}` : alta(regiao), regiao, lado });
+      }
+    }
+  }
+  return r.sort((a, b) => a.de - b.de).filter((x, i, v) => !i || x.de >= v[i - 1]!.ate);
+}
+
+export interface Pedaco { t: string; tom: 'texto' | 'titulo' | 'lacuna' | 'achado' | 'feito'; dica: string }
+/** O espelho do texto: corta em título, lacuna, frase entendida e texto corrido. */
+export function pedacos(t: string, achados: (Achado & { feito?: boolean })[]): Pedaco[] {
+  const v: { de: number; ate: number; tom: Pedaco['tom']; dica: string }[] = [];
+  for (const p of partesDe(t)) {
+    v.push({ de: p.ini, ate: p.fimTitulo, tom: 'titulo', dica: t.slice(p.corpo, p.fim).trim() ? '' : PARTES.find((x) => x.k === p.k)!.dica });
+  }
+  for (const [de, ate] of lacunas(t)) v.push({ de, ate, tom: 'lacuna', dica: '' });
+  for (const a of achados) v.push({ de: a.de, ate: a.ate, tom: a.feito ? 'feito' : 'achado', dica: '' });
+  v.sort((x, y) => x.de - y.de);
+  const o: Pedaco[] = [];
+  let p = 0;
+  for (const x of v) {
+    if (x.de < p) continue;
+    if (x.de > p) o.push({ t: t.slice(p, x.de), tom: 'texto', dica: '' });
+    o.push({ t: t.slice(x.de, x.ate), tom: x.tom, dica: x.dica });
+    p = x.ate;
+  }
+  // Sem este espaço invisível a última linha vazia não ganha altura.
+  o.push({ t: `${t.slice(p)}\u200b`, tom: 'texto', dica: '' });
+  return o;
+}
+
+/** A barra que a pessoa abriu com `/`: onde começa e o que já digitou. */
+export function barraEm(t: string, cursor: number): { de: number; ate: number; busca: string } | null {
+  const m = /(^|\s)\/([^\s/]*)$/.exec(t.slice(0, cursor));
+  return m ? { de: cursor - m[2]!.length - 1, ate: cursor, busca: m[2]! } : null;
+}
+
+export interface Falta { tipo: 'lacuna' | 'parte' | 'receita' | 'achado'; texto: string; acao: string; k?: ChaveParte; impede: boolean }
+/** O que falta para encerrar, na ordem em que importa. Só a conduta impede. */
+export function faltas(t: string, pendentes: Achado[], rascunhos = 0): Falta[] {
+  const l: Falta[] = [];
+  const c = conteudo(t);
+  const n = lacunas(t).length;
+  if (n) l.push({ tipo: 'lacuna', texto: n === 1 ? '1 lacuna no texto' : `${n} lacunas no texto`, acao: 'Completar', impede: false });
+  for (const p of PARTES) if (!c[p.k]) l.push({ tipo: 'parte', texto: `${p.nome} em branco`, acao: 'Escrever', k: p.k, impede: p.k === 'conduta' });
+  if (rascunhos) l.push({ tipo: 'receita', texto: 'Receita sem assinar', acao: 'Abrir', impede: false });
+  const a = pendentes.filter((x) => x.tipo !== 'corpo');
+  if (a.length) l.push({ tipo: 'achado', texto: a.length === 1 ? `${a[0]!.titulo}: ${a[0]!.texto}` : `${a.length} pedidos escritos e não preparados`, acao: 'Ver', impede: false });
+  return l.sort((x, y) => Number(y.impede) - Number(x.impede));
+}
+
+/** Compara linha a linha, para mostrar o que mudou quando duas pessoas mexeram no mesmo texto. */
+export function diferenca(meu: string, outro: string): { t: string; de: 'igual' | 'meu' | 'outro' }[] {
+  const a = meu.split('\n');
+  const b = outro.split('\n');
+  const m = Array.from({ length: a.length + 1 }, () => new Uint16Array(b.length + 1));
+  for (let i = a.length - 1; i >= 0; i--) {
+    for (let j = b.length - 1; j >= 0; j--) m[i]![j] = a[i] === b[j] ? m[i + 1]![j + 1]! + 1 : Math.max(m[i + 1]![j]!, m[i]![j + 1]!);
+  }
+  const r: { t: string; de: 'igual' | 'meu' | 'outro' }[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < a.length || j < b.length) {
+    if (i < a.length && j < b.length && a[i] === b[j]) {
+      r.push({ t: a[i]!, de: 'igual' });
+      i++;
+      j++;
+    } else if (j >= b.length || (i < a.length && m[i + 1]![j]! >= m[i]![j + 1]!)) r.push({ t: a[i++]!, de: 'meu' });
+    else r.push({ t: b[j++]!, de: 'outro' });
+  }
+  return r;
+}
+/** Fica com as linhas dos dois lados. */
+export const junta = (meu: string, outro: string): string => diferenca(meu, outro).map((x) => x.t).join('\n');

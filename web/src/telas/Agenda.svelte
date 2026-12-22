@@ -1,0 +1,362 @@
+<script lang="ts">
+  import { untrack } from 'svelte';
+  import Cartoes from '../agenda/Cartoes.svelte';
+  import { agenda, type Lugar } from '../agenda/estado.svelte';
+  import Grade from '../agenda/Grade.svelte';
+  import { primeiroLivre } from '../agenda/grade';
+  import PopCalendario from '../agenda/PopCalendario.svelte';
+  import PopCompromisso from '../agenda/PopCompromisso.svelte';
+  import PopEspera from '../agenda/PopEspera.svelte';
+  import PopFechar from '../agenda/PopFechar.svelte';
+  import PopLinha from '../agenda/PopLinha.svelte';
+  import PopLista from '../agenda/PopLista.svelte';
+  import PopMarcar, { type Rascunho } from '../agenda/PopMarcar.svelte';
+  import { visao, type Coluna } from '../agenda/visao.svelte';
+  import { avisos } from '../nucleo/avisos.svelte';
+  import { pedidos } from '../nucleo/pedidos.svelte';
+  import { rota } from '../nucleo/rota.svelte';
+  import { sessao } from '../nucleo/sessao.svelte';
+  import { hora, horaDe, instante } from '../nucleo/tempo';
+  import type { Bloqueio, Compromisso, Espera, Id, Situacao } from '../nucleo/tipos';
+  import Icone from '../pecas/Icone.svelte';
+  import { origemDe, type Origem } from '../pecas/lugar';
+  import Pop from '../pecas/Pop.svelte';
+  import Segmento from '../pecas/Segmento.svelte';
+  import Vazio from '../pecas/Vazio.svelte';
+
+  // O dia mora no endereço: atualizar a página ou mandar o link abre no mesmo dia.
+  const doLink = rota.parametros.get('dia');
+  untrack(() => visao.vai(doLink && /^\d{4}-\d\d-\d\d$/.test(doLink) ? doLink : visao.dia || sessao.hoje));
+  $effect(() => {
+    if (rota.pedacos[0] === 'agenda') rota.vai(visao.dia === sessao.hoje ? '/agenda' : `/agenda?dia=${visao.dia}`, true);
+  });
+
+  const edita = $derived(sessao.pode('EditarAgenda'));
+  type Aberto =
+    | { q: 'comp'; id: Id; de: Origem }
+    | { q: 'marcar'; r: Rascunho; de?: Origem | undefined }
+    | { q: 'dia' | 'linha' | 'fechar'; de: Origem }
+    | { q: 'espera'; de: Origem; cabe: { nome: string; ids: Id[]; marca: (e: Espera) => void } | null }
+    | { q: 'lista'; titulo: string; sub: string; ids: Id[]; passo: [Situacao, string] | null; telefone?: boolean; de: Origem }
+    | { q: 'bloqueio'; b: Bloqueio; de: Origem }
+    | { q: 'encaixe'; c: Compromisso; l: Lugar; choca: Compromisso; de: Origem };
+  let pop = $state.raw<Aberto | null>(null);
+  let sombra = $state<{ chave: string; de: number; ate: number } | null>(null);
+  /** Quem está sendo posto num horário novo: um compromisso que muda ou alguém da espera. */
+  let pondo = $state.raw<{ nome: string; dur: number; id: Id | null; prof?: Id | null; espera?: Espera; paciente?: { id: Id; nome: string }; tipo_id?: Id | undefined } | null>(null);
+  const fecha = (): void => void (pop = null);
+
+  function muda(id: Id): void {
+    const c = agenda.comps.get(id);
+    if (c) avisos.fecha();
+    if (c) pondo = { nome: c.paciente.nome, dur: (Date.parse(c.fim) - Date.parse(c.inicio)) / 60_000, id };
+  }
+  function acha(e: Espera): void {
+    avisos.fecha();
+    pondo = { nome: e.paciente.nome, dur: agenda.duracaoDe(e.profissional_id ?? '', e.tipo_id), id: null, prof: e.profissional_id, espera: e, paciente: e.paciente, tipo_id: e.tipo_id };
+    if (visao.modo === 'semana' && e.profissional_id) visao.prof = e.profissional_id;
+  }
+  function poe(col: Coluna, min: number, de: Origem): void {
+    const p = pondo;
+    if (!p) return;
+    pondo = null;
+    if (p.id) {
+      const c = agenda.comps.get(p.id);
+      if (c) void agenda.move(p.id, { inicio: instante(col.dia, min, sessao.fuso), profissional_id: col.profissional_id ?? c.profissional_id, sala_id: col.profissional_id === c.profissional_id ? c.sala_id : col.sala_id });
+    } else pop = { q: 'marcar', de, r: { paciente: p.paciente ?? null, profissional_id: col.profissional_id ?? p.prof ?? agenda.profissionais[0]!.id, dia: col.dia, min, tipo_id: p.tipo_id, espera_id: p.espera?.id ?? null, ...(col.profissional_id === null && { sala_id: col.sala_id }) } };
+  }
+  function vazio(col: Coluna, min: number, de: Origem): void {
+    const prof = col.profissional_id ?? agenda.profissionais.find((p) => p.sala_id === col.sala_id)?.id ?? agenda.profissionais[0]?.id;
+    if (prof) pop = { q: 'marcar', de, r: { paciente: null, profissional_id: prof, dia: col.dia, min, ...(col.profissional_id === null && { sala_id: col.sala_id }) } };
+  }
+  /** Sem horário dito, sugere o primeiro livre do dia aberto. */
+  function novo(de?: Origem, paciente: { id: Id; nome: string } | null = null, tipo_id?: Id): void {
+    const dia = visao.dia < sessao.hoje ? sessao.hoje : visao.dia;
+    const desde = dia === sessao.hoje ? sessao.minuto : 0;
+    const op = visao.colunas.filter((c) => c.profissional_id && c.dia === dia).map((c) => ({ c, m: primeiroLivre(c.livres, 30, desde) })).filter((x) => x.m !== null).sort((a, b) => a.m! - b.m!)[0];
+    const prof = op?.c.profissional_id ?? agenda.profissionais[0]?.id;
+    if (prof) pop = { q: 'marcar', de, r: { paciente, profissional_id: prof, dia, min: op?.m ?? Math.ceil(desde / 15) * 15, tipo_id } };
+  }
+  function solta(c: Compromisso, l: Lugar, choca: Compromisso | null, de: Origem): void {
+    if (c.inicio === l.inicio && c.profissional_id === l.profissional_id && c.sala_id === l.sala_id) return;
+    if (choca) pop = { q: 'encaixe', c, l, choca, de };
+    else void agenda.move(c.id, l);
+  }
+  // Outra tela pediu para marcar.
+  $effect(() => {
+    const m = pedidos.marcar;
+    if (!m || !agenda.pronta || !visao.colunas.length) return;
+    untrack(() => {
+      pedidos.marcar = null;
+      if (m.desde) visao.vai(m.desde);
+      novo(undefined, m.paciente, m.tipo_id);
+    });
+  });
+  const pessoas = $derived(agenda.profissionais.map((p) => ({ v: p.id, t: p.curto })));
+</script>
+
+<svelte:window
+  onkeydown={(e) => {
+    if (e.key === 'Escape' && pondo && !document.querySelector('dialog[open]')) pondo = null;
+  }}
+/>
+
+<div class="pagina" {@attach () => {
+  const m = matchMedia('(max-width: 760px)');
+  const f = () => (visao.estreita = m.matches);
+  f();
+  m.addEventListener('change', f);
+  return () => m.removeEventListener('change', f);
+}}>
+  <header class="topo">
+    <h1><button class="titulo" aria-label="{visao.titulo}. Escolher outro dia" onclick={(e) => (pop = { q: 'dia', de: origemDe(e) })}>{visao.titulo}<Icone nome="baixo" t={22} /></button></h1>
+    <div class="linha setas">
+      <button class="bt so" aria-label={visao.modo === 'dia' ? 'Dia anterior' : 'Semana anterior'} onclick={() => visao.anda(-1)}><Icone nome="esq" /></button>
+      <button class="bt so" aria-label={visao.modo === 'dia' ? 'Próximo dia' : 'Próxima semana'} onclick={() => visao.anda(1)}><Icone nome="dir" /></button>
+      {#if visao.dia !== sessao.hoje}<button class="bt surge" onclick={() => visao.vai(sessao.hoje)}>Hoje</button>{/if}
+    </div>
+    {#if edita}
+      <button class="ligou" onclick={(e) => (pop = { q: 'linha', de: origemDe(e) })}><Icone nome="telefone" />Quem está na linha?</button>
+      <button class="bt tinta" onclick={(e) => novo(origemDe(e))}><Icone nome="mais" t={18} />Novo agendamento</button>
+    {/if}
+  </header>
+
+  <div class="barra linha quebra">
+    <Segmento nome="Ver" opcoes={[{ v: 'dia', t: 'Dia' }, { v: 'semana', t: 'Semana' }]} valor={visao.modo} onmuda={(v) => { visao.modo = v; visao.coluna = 0; }} />
+    {#if visao.modo === 'semana'}
+      {#if pessoas.length > 1 && visao.profId}<div class="rolagem"><Segmento nome="Profissional" opcoes={pessoas} valor={visao.profId} onmuda={(v) => (visao.prof = v)} /></div>{/if}
+    {:else}
+      <Segmento nome="Colunas" opcoes={[{ v: 'prof', t: 'Por profissional' }, { v: 'sala', t: 'Por sala' }]} valor={visao.por} onmuda={(v) => { visao.por = v; visao.coluna = 0; }} />
+    {/if}
+    <span class="cresce"></span>
+    <button class="bt solto" onclick={(e) => (pop = { q: 'espera', de: origemDe(e), cabe: null })}><Icone nome="relogio" />Lista de espera{#if agenda.espera.length}<b class="n">{agenda.espera.length}</b>{/if}</button>
+    {#if edita}<button class="bt solto" onclick={(e) => (pop = { q: 'fechar', de: origemDe(e) })}><Icone nome="cadeado" />Fechar horário</button>{/if}
+  </div>
+
+  {#if !agenda.pronta && agenda.erro}
+    <Vazio titulo="A agenda não abriu" texto={agenda.erro}><button class="bt tinta" onclick={() => agenda.recarrega()}>Tentar de novo</button></Vazio>
+  {:else if agenda.pronta && !agenda.profissionais.length}
+    <Vazio titulo="Falta quem atende" texto="Quando a gerência cadastrar os profissionais, as colunas aparecem aqui." />
+  {:else if agenda.pronta}
+    {#if !sessao.ligado || agenda.erro}<p class="fora sobe" role="status"><Icone nome="semrede" t={18} />Sem conexão ao vivo. O que você vê pode estar atrasado.</p>{/if}
+    <Cartoes onlista={(l) => (pop = { q: 'lista', ...l })} onburaco={(b) => (pop = { q: 'espera', de: b.de, cabe: { nome: b.nome, ids: b.ids, marca: (e) => (pop = { q: 'marcar', r: { paciente: e.paciente, profissional_id: b.prof, dia: b.dia, min: b.min, tipo_id: e.tipo_id, espera_id: e.id } }) } })} />
+    {#if visao.estreita && visao.colunas.length > 1}
+      <div class="rolagem fichas" role="tablist" aria-label={visao.modo === 'semana' ? 'Dia' : 'Coluna'}>
+        {#each visao.colunas as c, i (c.chave)}<button role="tab" aria-selected={i === visao.coluna} onclick={() => (visao.coluna = i)}><b>{agenda.prof(visao.modo === 'dia' ? c.profissional_id : null)?.curto ?? c.nome}</b><small>{c.sub}</small></button>{/each}
+      </div>
+    {/if}
+    <Grade
+      {pondo}
+      {sombra}
+      podeMover={edita}
+      podeMarcar={edita}
+      onabre={(c, de) => (pop = { q: 'comp', id: c.id, de })}
+      onvazio={vazio}
+      onbloqueio={(b, de) => (pop = { q: 'bloqueio', b, de })}
+      onpoe={poe}
+      onmove={solta}
+    />
+  {:else}
+    <div class="ossos" aria-hidden="true">{#each [0, 1, 2, 3] as i (i)}<i style:--i={i}></i>{/each}</div>
+    <p class="so-leitor" role="status">Abrindo a agenda</p>
+  {/if}
+</div>
+
+{#if pondo}
+  <div class="pondo" role="status">
+    <span>Toque no horário novo de <b>{pondo.nome}</b></span>
+    <button class="bt" onclick={() => (pondo = null)}>Desistir</button>
+  </div>
+{/if}
+
+{#if pop?.q === 'comp'}
+  {const p = $derived(pop)}
+  {#key p}<PopCompromisso id={p.id} de={p.de} onfecha={fecha} onmuda={muda} />{/key}
+{:else if pop?.q === 'marcar'}
+  {#key pop}<PopMarcar r={pop.r} de={pop.de} onfecha={fecha} onsombra={(s) => (sombra = s)} />{/key}
+{:else if pop?.q === 'dia'}
+  <PopCalendario dia={visao.dia} de={pop.de} onfecha={fecha} onescolhe={(d) => visao.vai(d)} />
+{:else if pop?.q === 'espera'}
+  <PopEspera de={pop.de} cabe={pop.cabe} onfecha={fecha} onacha={acha} />
+{:else if pop?.q === 'linha'}
+  <PopLinha de={pop.de} onfecha={fecha} onmarca={(x) => novo(undefined, x)} onmuda={muda} />
+{:else if pop?.q === 'fechar'}
+  <PopFechar dia={visao.dia} de={pop.de} onfecha={fecha} />
+{:else if pop?.q === 'lista'}
+  <PopLista {...pop} onfecha={fecha} onabre={(c) => (pop = { q: 'comp', id: c.id, de: { x: innerWidth / 2, y: 260, w: 0, h: 0 } })} />
+{:else if pop?.q === 'bloqueio'}
+  {const p = $derived(pop)}
+  <Pop titulo={p.b.motivo} sub="Das {horaDe(p.b.inicio, sessao.fuso)} às {horaDe(p.b.fim, sessao.fuso)}, {agenda.prof(p.b.profissional_id)?.curto ?? (p.b.sala_id ? agenda.nomeSala(p.b.sala_id) : 'clínica inteira')}" de={p.de} largura={340} onfecha={fecha}>
+    {#snippet children(f)}{#if edita}<button class="bt todo" data-foco onclick={() => { f(); void agenda.abreHorario(p.b.id); }}>Abrir este horário</button>{:else}<p class="apoio">Só quem cuida da agenda abre de novo.</p>{/if}{/snippet}
+  </Pop>
+{:else if pop?.q === 'encaixe'}
+  {const p = $derived(pop)}
+  <Pop titulo="Já tem alguém às {horaDe(p.l.inicio, sessao.fuso)}" sub="{p.choca.paciente.nome}, {horaDe(p.choca.inicio, sessao.fuso)} às {horaDe(p.choca.fim, sessao.fuso)}." de={p.de} largura={360} onfecha={fecha}>
+    {#snippet children(f)}
+      <div class="pilha">
+        <p>Quer pôr {p.c.paciente.nome} como encaixe? Os dois ficam lado a lado.</p>
+        <button class="bt tinta todo" data-foco onclick={() => { f(); void agenda.move(p.c.id, { ...p.l, encaixe: true }); }}>Encaixar às {hora(Math.round((Date.parse(p.l.inicio) - Date.parse(instante(visao.dia, 0, sessao.fuso))) / 60_000) % 1440)}</button>
+        <button class="bt todo" onclick={f}>Deixar onde estava</button>
+      </div>
+    {/snippet}
+  </Pop>
+{/if}
+
+<style>
+  .topo {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .titulo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    border-radius: 12px;
+    font-weight: 600;
+  }
+  .setas {
+    margin-right: auto;
+    padding-left: 10px;
+  }
+  .ligou {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 250px;
+    min-height: 44px;
+    padding: 0 14px;
+    border: 1px solid var(--linha-forte);
+    border-radius: 12px;
+    background: var(--nevoa);
+    color: var(--tinta-2);
+  }
+  .barra {
+    margin: 14px 0;
+    gap: 14px;
+  }
+  .barra .bt {
+    padding-inline: 10px;
+  }
+  .n {
+    min-width: 22px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--nevoa);
+    border: 1px solid var(--linha);
+    font-size: 12.5px;
+    text-align: center;
+  }
+  .rolagem {
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .fichas {
+    display: flex;
+    gap: 8px;
+    margin: 14px -16px 10px;
+    padding: 2px 16px;
+  }
+  .fichas button {
+    flex: 1 0 auto;
+    min-height: 54px;
+    padding: 6px 14px;
+    border: 1px solid var(--linha);
+    border-radius: 14px;
+  }
+  .fichas b,
+  .fichas small {
+    display: block;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .fichas small {
+    font-size: 12.5px;
+    font-weight: 400;
+    color: var(--tinta-2);
+  }
+  .fichas [aria-selected='true'] {
+    border-color: var(--cor);
+    background: var(--suave);
+  }
+  .fora {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+    padding: 10px 14px;
+    border-radius: 12px;
+    background: var(--atencao-suave);
+    color: #8a4800;
+    font-size: 14px;
+    font-weight: 500;
+  }
+  .pondo {
+    position: fixed;
+    left: 50%;
+    bottom: 24px;
+    z-index: 9;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: max-content;
+    max-width: calc(100vw - 24px);
+    padding: 8px 8px 8px 20px;
+    border-radius: 16px;
+    background: var(--tinta);
+    color: #fff;
+    box-shadow: var(--sombra-alta);
+    translate: -50% 0;
+    animation: sobe 320ms var(--curva);
+  }
+  .pondo .bt {
+    color: var(--tinta);
+  }
+  .ossos {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    animation: surge 300ms 400ms backwards;
+  }
+  .ossos i {
+    height: 72px;
+    border-radius: 18px;
+    background: var(--nevoa);
+    animation: respira 1.4s calc(var(--i) * 120ms) ease-in-out infinite alternate;
+  }
+  @keyframes respira {
+    to {
+      opacity: 0.4;
+    }
+  }
+  @media (max-width: 1240px) {
+    .ligou {
+      width: auto;
+    }
+  }
+  @media (max-width: 900px) {
+    .topo {
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .topo h1 {
+      flex: 1 1 auto;
+    }
+    .setas {
+      padding: 0;
+      margin: 0;
+    }
+    .ligou,
+    .topo .tinta {
+      flex: 1 1 200px;
+    }
+    .barra {
+      gap: 8px;
+    }
+    .pondo {
+      bottom: calc(80px + env(safe-area-inset-bottom));
+    }
+  }
+</style>

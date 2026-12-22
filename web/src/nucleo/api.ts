@@ -1,0 +1,105 @@
+import { depoisDe, espera, pausa } from './espera';
+
+const BASE = '/api/v1';
+
+/** Todo erro da API chega assim. `mensagem` já é o texto para a pessoa. */
+export class ErroApi extends Error {
+  readonly codigo: string;
+  readonly status: number;
+  /** Quanto o servidor pediu para esperar, em segundos. */
+  readonly segundos: number;
+  constructor(status: number, codigo: string, mensagem: string, segundos = 0) {
+    super(mensagem);
+    this.name = 'ErroApi';
+    this.status = status;
+    this.codigo = codigo;
+    this.segundos = segundos;
+  }
+}
+
+export const semConexao = (e: unknown): boolean => e instanceof ErroApi && e.codigo === 'sem_conexao';
+export const ehErro = (e: unknown, ...codigos: string[]): boolean => e instanceof ErroApi && codigos.includes(e.codigo);
+export const recado = (e: unknown): string => (e instanceof ErroApi ? e.message : 'Algo falhou aqui. Tente de novo.');
+
+type Metodo = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+export interface Opcoes {
+  sinal?: AbortSignal;
+  /** Quantas vezes tentar quando o servidor está cheio ou, se `repete`, quando a rede cai. */
+  tentativas?: number;
+  /** O pedido pode ir de novo sem duplicar: leva `id` nosso ou `versao`. */
+  repete?: boolean;
+  /** Continua mesmo que a aba feche. */
+  segura?: boolean;
+  /** 401 aqui não é sessão vencida. */
+  publica?: boolean;
+  /** Etiqueta da última resposta. Se nada mudou, o servidor diz 304 e aqui volta `undefined`. */
+  etiqueta?: { v: string };
+}
+
+let aoPerderSessao: () => void = () => {};
+export function quandoPerderSessao(f: () => void): void {
+  aoPerderSessao = f;
+}
+
+async function leErro(r: Response): Promise<ErroApi> {
+  const seg = Number(r.headers.get('retry-after')) || 0;
+  try {
+    const j = (await r.json()) as { erro?: { codigo?: string; mensagem?: string } };
+    if (j.erro?.codigo) return new ErroApi(r.status, j.erro.codigo, j.erro.mensagem ?? 'Algo falhou aqui.', seg);
+  } catch {
+    /* corpo que não é nosso: um servidor no meio do caminho respondeu */
+  }
+  const cheio = r.status === 502 || r.status === 503 || r.status === 504;
+  return cheio
+    ? new ErroApi(503, 'cheio', 'Muita gente ao mesmo tempo. Tente de novo em instantes.', seg || 1)
+    : new ErroApi(r.status, 'interno', 'Algo falhou aqui. Tente de novo.', seg);
+}
+
+async function uma<T>(metodo: Metodo, caminho: string, corpo: unknown, o: Opcoes): Promise<T> {
+  const h: Record<string, string> = { accept: 'application/json' };
+  if (metodo !== 'GET') h['x-silvea'] = '1';
+  if (corpo !== undefined) h['content-type'] = 'application/json';
+  if (o.etiqueta?.v) h['if-none-match'] = o.etiqueta.v;
+  const init: RequestInit = { method: metodo, headers: h, credentials: 'same-origin' };
+  if (corpo !== undefined) init.body = JSON.stringify(corpo);
+  if (o.sinal) init.signal = o.sinal;
+  if (o.segura) init.keepalive = true;
+  let r: Response;
+  try {
+    r = await fetch(BASE + caminho, init);
+  } catch (e) {
+    if (o.sinal?.aborted) throw e;
+    throw new ErroApi(0, 'sem_conexao', 'Sem conexão com o servidor. Confira a internet.');
+  }
+  if (o.etiqueta && r.status === 304) return undefined as T;
+  if (!r.ok) throw await leErro(r);
+  if (o.etiqueta) o.etiqueta.v = r.headers.get('etag') ?? '';
+  return (r.status === 204 ? undefined : await r.json()) as T;
+}
+
+export async function pede<T>(metodo: Metodo, caminho: string, corpo?: unknown, o: Opcoes = {}): Promise<T> {
+  const vezes = o.tentativas ?? 3;
+  for (let i = 0; ; i++) {
+    try {
+      return await uma<T>(metodo, caminho, corpo, o);
+    } catch (e) {
+      if (!(e instanceof ErroApi)) throw e;
+      if (e.status === 401 && !o.publica) aoPerderSessao();
+      const cheio = e.status === 503;
+      const caiu = e.codigo === 'sem_conexao' && (metodo === 'GET' || o.repete);
+      if (i + 1 >= vezes || !(cheio || caiu)) throw e;
+      await pausa(cheio ? depoisDe(e.segundos) : espera(i, 400));
+      if (o.sinal?.aborted) throw e;
+    }
+  }
+}
+
+export const le = <T>(caminho: string, o?: Opcoes): Promise<T> => pede<T>('GET', caminho, undefined, o);
+
+/** Monta `?a=1&b=2` sem os vazios. */
+export function busca(p: Record<string, string | number | null | undefined>): string {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(p)) if (v !== null && v !== undefined && v !== '') q.set(k, String(v));
+  const s = q.toString();
+  return s ? `?${s}` : '';
+}

@@ -23,6 +23,9 @@ pub enum Erro {
     VersaoAntiga,
     #[error("sistema cheio")]
     Cheio,
+    /// Muita gente entrando ao mesmo tempo. Leva o tempo para tentar de novo.
+    #[error("fila cheia")]
+    FilaCheia { segundos: i64 },
     #[error("muitas tentativas")]
     MuitasTentativas { segundos: i64 },
     /// Pedido errado. `codigo` é estável, a tela usa para decidir o que mostrar.
@@ -77,6 +80,11 @@ impl IntoResponse for Erro {
                 "cheio",
                 "Muita gente ao mesmo tempo. Tentando de novo em instantes.".into(),
             ),
+            Self::FilaCheia { segundos } => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "cheio",
+                format!("Muita gente entrando agora. Tentando de novo em {segundos} segundos."),
+            ),
             Self::MuitasTentativas { segundos } => (
                 StatusCode::TOO_MANY_REQUESTS,
                 "muitas_tentativas",
@@ -103,7 +111,7 @@ impl IntoResponse for Erro {
         let mut r =
             (status, Json(json!({ "erro": { "codigo": codigo, "mensagem": mensagem } }))).into_response();
         let espera = match &self {
-            Self::MuitasTentativas { segundos } => Some((*segundos).max(1)),
+            Self::MuitasTentativas { segundos } | Self::FilaCheia { segundos } => Some((*segundos).max(1)),
             _ if status == StatusCode::SERVICE_UNAVAILABLE => Some(1),
             _ => None,
         };
@@ -121,14 +129,30 @@ impl Erro {
             Self::Banco(sqlx::Error::Database(e)) => {
                 format!("banco {:?} tabela {:?} regra {:?}", e.code(), e.table(), e.constraint())
             }
+            // Erro de leitura de coluna pode repetir o valor da linha.
+            Self::Banco(e) => format!("banco {}", tipo(e)),
             outro => outro.to_string(),
         }
     }
 }
 
+fn tipo(e: &sqlx::Error) -> String {
+    match e {
+        sqlx::Error::Io(e) => format!("sem conexão: {}", e.kind()),
+        sqlx::Error::ColumnDecode { index, .. } => format!("leitura da coluna {index}"),
+        sqlx::Error::ColumnNotFound(c) => format!("coluna {c} não existe"),
+        sqlx::Error::PoolClosed => "grupo fechado".into(),
+        sqlx::Error::Decode(_) => "leitura".into(),
+        sqlx::Error::Protocol(_) => "protocolo".into(),
+        sqlx::Error::Tls(_) => "tls".into(),
+        _ => "outro".into(),
+    }
+}
+
 impl From<JsonRejection> for Erro {
     fn from(r: JsonRejection) -> Self {
-        tracing::debug!(motivo = %r, "corpo recusado");
+        // Só o tipo do erro: o texto completo repete o valor que veio, que pode ser nome ou CPF.
+        tracing::debug!(motivo = r.status().as_u16(), "corpo recusado");
         Self::invalido("pedido_invalido", "O pedido veio incompleto.")
     }
 }

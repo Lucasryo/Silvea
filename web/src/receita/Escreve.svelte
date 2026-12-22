@@ -1,0 +1,448 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import PopAlergia from '../atendimento/PopAlergia.svelte';
+  import { linhaDe } from '../atendimento/linha';
+  import { le, recado } from '../nucleo/api';
+  import { avisos, festa } from '../nucleo/avisos.svelte';
+  import { rota } from '../nucleo/rota.svelte';
+  import { sessao } from '../nucleo/sessao.svelte';
+  import { anos, diaFalado, horaDe, idade, partes } from '../nucleo/tempo';
+  import { plural, primeiro } from '../nucleo/texto';
+  import type { Alergia, ItemReceita, Receita } from '../nucleo/tipos';
+  import Espia from '../pecas/Espia.svelte';
+  import Icone from '../pecas/Icone.svelte';
+  import { origemDe, type Origem } from '../pecas/lugar';
+  import Pessoa from '../pecas/Pessoa.svelte';
+  import Pin from '../pecas/Pin.svelte';
+  import Pop from '../pecas/Pop.svelte';
+  import Segmento from '../pecas/Segmento.svelte';
+  import AchaRemedio from './AchaRemedio.svelte';
+  import Dia from './Dia.svelte';
+  import { Receituario } from './estado.svelte';
+  import { diaDela } from './leitura';
+  import Papel from './Papel.svelte';
+  import PopAssina from './PopAssina.svelte';
+  import Remedio from './Remedio.svelte';
+
+  const { inicial }: { inicial: Receita } = $props();
+  // svelte-ignore state_referenced_locally
+  const r = new Receituario(inicial);
+  const p = $derived(r.dados.paciente);
+  const nome = $derived(p.nome_social ?? p.nome);
+  const clinica = $derived(sessao.clinica!);
+  const situacao = $derived(r.dados.situacao);
+  let aberto = $state<string | null>(null);
+  let alergias = $state.raw<Alergia[] | null>(null);
+  let ultima = $state.raw<Receita | null>(null);
+  let aba = $state<'folha' | 'dela'>('folha');
+  let motivo = $state('');
+  type Aberto = { q: 'alergia' | 'assina' | 'cancela' | 'descarta'; de: Origem } | { q: 'troca'; k: string; de: Origem };
+  let pop = $state.raw<Aberto | null>(null);
+  const fecha = (): void => void (pop = null);
+
+  /** O pop-out devolve o foco a quem o abriu. Aqui quem segue é o campo do remédio: vai para lá depois. */
+  function escreveNele(k: string): void {
+    aberto = k;
+    setTimeout(() => document.getElementById(`como-${k}`)?.focus(), 170);
+  }
+  const lerAlergias = (): Promise<void> => le<{ itens: Alergia[] }>(`/pacientes/${p.id}/alergias`).then((x) => void (alergias = x.itens));
+  onMount(() => {
+    const incompleto = r.minha && (r.faltando[0] ?? (r.linhas.length === 1 ? r.linhas[0] : undefined));
+    aberto = incompleto ? incompleto.chave : null;
+    lerAlergias().catch(() => {});
+    linhaDe(p.id).then((l) => {
+      const u = l.find((x) => x.tipo === 'receita' && x.situacao === 'assinada' && x.id !== r.id);
+      if (u) le<Receita>(`/receitas/${u.id}`).then((x) => (ultima = x)).catch(() => {});
+    }).catch(() => {});
+    return () => r.larga();
+  });
+  const tem = (i: ItemReceita): boolean => r.linhas.some((x) => (i.medicamento_id ? x.medicamento_id === i.medicamento_id : x.nome === i.nome));
+  const daUltima = $derived((ultima?.itens ?? []).slice(0, 3));
+  function repete(i: ItemReceita): string {
+    return r.poe({ id: i.medicamento_id, nome: i.nome, unidade: i.unidade, tipo: i.tipo }, i.instrucao, i.quantidade ?? 0);
+  }
+  const dela = $derived(diaDela(r.linhas, r.dados.assinada_em ? partes(r.dados.assinada_em, sessao.fuso).dia : sessao.hoje));
+  const quando = $derived(r.dados.assinada_em ? partes(r.dados.assinada_em, sessao.fuso) : null);
+  const salvo = $derived({ salvo: `Rascunho salvo às ${horaDe(r.salvoEm, sessao.fuso)}`, salvando: 'Salvando', sem_conexao: 'Sem conexão. Guardado neste computador', conflito: 'A receita mudou em outro lugar', recusado: r.recusa || 'Não foi salva' }[r.estado]);
+  const fora = $derived(r.linhas.filter((x) => !x.medicamento_id));
+  const confere = $derived([
+    { ok: alergias !== null && !r.avisos.some((a) => a.tipo === 'alergia'), t: 'Alergias da ficha', s: alergias === null ? 'buscando' : alergias.length ? alergias.map((a) => a.substancia).join(', ') : 'nenhuma registrada' },
+    { ok: !r.avisos.some((a) => a.tipo === 'repetido'), t: 'Remédio repetido', s: r.avisos.find((a) => a.tipo === 'repetido')?.texto ?? 'nada igual em uso' },
+    { ok: r.linhas.length > 0 && !r.faltando.length, t: 'Como tomar', s: r.faltando.length ? `falta em ${r.faltando[0]!.nome}` : r.linhas.length ? 'quanto, quando e até quando' : 'nenhum remédio ainda' },
+    ...(fora.length ? [{ ok: false, t: 'Fora do catálogo', s: `confira você: ${fora.map((x) => x.nome).join(', ')}` }] : []),
+  ]);
+  const certos = $derived(confere.filter((x) => x.ok).length);
+  const controlado = $derived(r.linhas.some((x) => (x.folha ?? x.tipo) === 'controlado'));
+  const volta = (): void => rota.vai(r.dados.atendimento_id ? `/atendimento/${r.dados.atendimento_id}` : '/receita', true);
+  async function descarta(fechaPop: () => void): Promise<void> {
+    try {
+      await r.descarta();
+      fechaPop();
+      volta();
+      avisos.mostra('Rascunho descartado');
+    } catch (e) {
+      fechaPop();
+      avisos.ruim(recado(e));
+    }
+  }
+</script>
+
+<svelte:window onbeforeunload={(e) => r.pendente && e.preventDefault()} onpagehide={() => r.despede()} ononline={() => r.acorda()} />
+
+<div class="pagina sem-papel">
+  <header class="linha larga quebra">
+    <div>
+      <h1>Receita de <Pessoa id={p.id} {nome} /></h1>
+      <p class="linha quebra sub"><span>{[anos(idade(p.nascimento, sessao.hoje)), `com ${r.dados.profissional.nome}`].filter(Boolean).join(', ')}</span>{#if situacao === 'rascunho'}<span class="etiqueta">Rascunho</span>{:else if situacao === 'assinada'}<span class="etiqueta feito"><Icone nome="certo" t={14} />Assinada {quando ? `${diaFalado(quando.dia, sessao.hoje)}, ${horaDe(r.dados.assinada_em!, sessao.fuso)}` : ''}</span>{:else}<span class="etiqueta critico">Cancelada</span>{/if}</p>
+    </div>
+    {#if alergias}
+      <button class={['cartao carta alergia sobe', { tem: alergias.length }]} onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}><Icone nome={alergias.length ? 'alerta' : 'certo'} t={24} /><span><b>{alergias.length ? `Alergia a ${alergias.map((a) => a.substancia.toLowerCase()).join(', ')}` : 'Nenhuma alergia registrada'}</b><small>{alergias.length ? 'Confiro cada remédio com ela' : 'Toque para registrar'}</small></span></button>
+    {/if}
+  </header>
+
+  {#if situacao === 'cancelada'}<p class="cancelada">Cancelada: {r.dados.cancelada_motivo}. Fica no histórico e não vale mais.</p>{/if}
+
+  <div class="meio">
+    <div class="esq">
+      {#if r.minha}
+        <div class="linha busca">
+          <AchaRemedio ja={r.linhas.flatMap((x) => (x.medicamento_id ? [x.medicamento_id] : []))} onescolhe={(m) => (aberto = r.poe(m))} />
+          {#if daUltima.length}<button class="bt" disabled={daUltima.every(tem)} onclick={() => { const n = daUltima.filter((i) => !tem(i)).map(repete); avisos.mostra(plural(n.length, 'remédio da última receita entrou', 'remédios da última receita entraram')); }}><Icone nome="historia" t={18} />Repetir a última</button>{/if}
+        </div>
+        {#if daUltima.length}
+          <section aria-label="Da última receita">
+            <h3>Da última receita</h3>
+            <div class="favs">
+              {#each daUltima as i, n (i.nome)}
+                {const ja = $derived(tem(i))}
+                <button class="cartao carta linha sobe" style:--i={n} disabled={ja} onclick={() => repete(i)}><span class="cresce"><b class="corta">{i.nome}</b><small class={['corta', { ja }]}>{ja ? 'Já na receita' : i.instrucao}</small></span><Icone nome={ja ? 'certo' : 'mais'} t={18} /></button>
+              {/each}
+            </div>
+          </section>
+        {/if}
+      {/if}
+      <section aria-label="Remédios">
+        <div class="linha larga"><h2>{r.linhas.length ? plural(r.linhas.length, 'remédio', 'remédios') : 'Nenhum remédio ainda'}</h2>{#if r.minha}<span class={['miudo', { ruim: r.estado !== 'salvo' && r.estado !== 'salvando' }]} role="status">{salvo}</span>{/if}</div>
+        <ul class="lista">
+          {#each r.linhas as x, n (x.chave)}
+            <Remedio {x} {n} aberto={aberto === x.chave} leitura={!r.minha} avisos={r.avisos.filter((a) => a.chave === x.chave)}
+              onabre={() => (aberto = aberto === x.chave ? null : x.chave)} onescreve={(t) => r.escreve(x.chave, t)} onconta={(q) => r.conta(x.chave, q)} onajusta={(m) => r.ajusta(x.chave, m)}
+              ontroca={(de) => (pop = { q: 'troca', k: x.chave, de })} ontira={() => avisos.mostra(`${x.nome} saiu da receita`, r.tira(x.chave))} />
+          {:else}<li class="vazia"><p class="apoio">Busque o remédio e escreva como fala: "1 comprimido de 8 em 8 horas por 5 dias".</p></li>{/each}
+        </ul>
+      </section>
+      <Dia itens={r.linhas} hoje={sessao.hoje} nome={primeiro(nome)} />
+    </div>
+
+    <aside>
+      <div class="mesa">
+        <Segmento nome="O que ver" opcoes={[{ v: 'folha', t: 'Folha' }, { v: 'dela', t: `Para ${primeiro(nome)}` }]} valor={aba} onmuda={(v) => (aba = v)} />
+        {#if aba === 'folha'}<div class="rola papelada" role="region" aria-label="Como a folha sai"><Papel r={r.dados} itens={r.linhas} {clinica} /></div>
+        {:else}
+          <div class="dela surge">
+            <h3>{primeiro(nome)}, é assim que você toma</h3>
+            {#each dela.horas as h (h.h)}<div class="hora"><b>{h.h === 24 ? '0' : h.h}h</b><ul>{#each h.toma as t (t)}<li>{t}</li>{/each}</ul></div>{/each}
+            {#if dela.notas.length}<ul class="notas">{#each dela.notas as n (n.nome)}<li><b>{n.nome}</b> {n.texto}</li>{/each}</ul>{/if}
+            {#if !r.linhas.length}<p class="apoio">Aparece conforme você escreve.</p>{/if}
+          </div>
+        {/if}
+      </div>
+      {#if r.minha}
+        <div class="linha">
+          <button class="bt tinta cresce assinar" disabled={!r.linhas.length} onclick={(e) => { const de = origemDe(e); void r.guardaTudo().then(() => (pop = { q: 'assina', de })); }}>Assinar receita</button>
+          <Espia>
+            <button class={['bt assinar', { certo: certos === confere.length }]} aria-label="{certos} de {confere.length} conferidos">{#if certos === confere.length}<Icone nome="certo" t={18} />{/if}{certos} de {confere.length}</button>
+            {#snippet cartao()}<h3>Conferi enquanto você escrevia</h3><ul class="conf">{#each confere as c (c.t)}<li class="linha"><span class={['bola', { ok: c.ok }]}>{#if c.ok}<Icone nome="certo" t={14} />{:else}!{/if}</span><span><b>{c.t}</b><small>{c.s}</small></span></li>{/each}</ul>{/snippet}
+          </Espia>
+        </div>
+        <p class="miudo">Só você pode assinar. Os avisos cobrem uma lista curta de remédios e não substituem a sua conferência.</p>
+      {:else if situacao === 'assinada'}
+        <button class="bt tinta todo assinar" onclick={() => print()}><Icone nome="papel" />Imprimir</button>
+        <p class="miudo">A folha impressa leva a assinatura à mão.{controlado ? ' Medicamento controlado sai em folha separada: confira quantas vias e o prazo antes de entregar.' : ''}</p>
+      {/if}
+      <div class="linha quebra">
+        {#if r.dados.atendimento_id}<button class="bt cresce" onclick={volta}><Icone nome="esq" t={18} />Voltar ao atendimento</button>{/if}
+        {#if r.minha}<button class="bt solto" onclick={(e) => (pop = { q: 'descarta', de: origemDe(e) })}>Descartar</button>
+        {:else if situacao === 'assinada' && r.dados.profissional.id === sessao.eu?.usuario.profissional_id}<button class="bt critico" onclick={(e) => (pop = { q: 'cancela', de: origemDe(e) })}>Cancelar receita</button>{/if}
+      </div>
+    </aside>
+  </div>
+</div>
+{#if situacao === 'assinada'}<div class="impressa" aria-hidden="true"><Papel r={r.dados} itens={r.linhas} {clinica} papel /></div>{/if}
+
+{#if pop?.q === 'alergia'}
+  <PopAlergia paciente={p.id} alergias={alergias ?? []} de={pop.de} leitura={!sessao.pode('EditarProntuario')} onfecha={fecha} onmuda={async () => { await lerAlergias(); await r.recarrega(); }} />
+{:else if pop?.q === 'troca'}
+  <!-- svelte-ignore state_referenced_locally -->
+  {const k = pop.k}
+  {const x = $derived(r.linhas.find((y) => y.chave === k))}
+  <Pop titulo="Trocar {x?.nome ?? 'o remédio'}" sub="O jeito de tomar fica, se a unidade for a mesma." de={pop.de} largura={420} onfecha={fecha}>
+    {#snippet children(fechaPop)}
+      <div class="pilha">
+        {#each r.avisos.filter((a) => a.chave === k) as a (a.id)}<p class="erro">{a.texto}</p>{/each}
+        <AchaRemedio solta foco onescolhe={(m) => { fechaPop(); r.troca(k, m); escreveNele(k); }} />
+      </div>
+    {/snippet}
+  </Pop>
+{:else if pop?.q === 'assina'}
+  <!-- svelte-ignore state_referenced_locally -->
+  {const de = pop.de}
+  <PopAssina {r} {de} onfecha={fecha} onabre={escreveNele} ontroca={(k) => (pop = { q: 'troca', k, de })} onpronto={() => { aberto = null; festa.mostra('Receita assinada', 'É só imprimir e assinar à mão'); }} />
+{:else if pop?.q === 'descarta'}
+  <Pop titulo="Descartar este rascunho?" sub="Ele some da ficha. Não dá para desfazer." de={pop.de} onfecha={fecha}>
+    {#snippet children(fechaPop)}<div class="linha"><button class="bt cresce" data-foco onclick={fechaPop}>Continuar escrevendo</button><button class="bt critico cresce" onclick={() => descarta(fechaPop)}>Descartar</button></div>{/snippet}
+  </Pop>
+{:else if pop?.q === 'cancela'}
+  <Pop titulo="Cancelar a receita" sub="Não dá para desfazer. Ela fica no histórico como cancelada." de={pop.de} onfecha={fecha}>
+    {#snippet children(fechaPop)}
+      <div class="pilha">
+        <label class="campo"><span>Por que cancelar?</span><input class="entrada" maxlength="500" data-foco bind:value={motivo} /></label>
+        <Pin acao="Cancelar receita" pronto={motivo.trim().length >= 3} onassina={async (pin) => { await r.cancela(pin, motivo.trim()); fechaPop(); avisos.mostra('Receita cancelada'); }} />
+      </div>
+    {/snippet}
+  </Pop>
+{:else if r.outro}
+  {const o = r.outro}
+  <Pop titulo={o.situacao === 'rascunho' ? 'A receita mudou em outro lugar' : `Esta receita já foi ${o.situacao}`} sub="Pode ser outra aba ou outro computador seu." tipo="centro" largura={620} onfecha={() => {}}>
+    {#snippet children()}
+      <div class="pilha">
+        <div class="dois">
+          {#each [{ t: 'Aqui', v: r.linhas as ItemReceita[] }, { t: 'No servidor', v: o.itens }] as l (l.t)}
+            <section><h3>{l.t}</h3><ul>{#each l.v as i, n (n)}<li><b>{i.nome}</b><small>{i.instrucao || 'sem como tomar'}</small></li>{:else}<li><small>vazia</small></li>{/each}</ul></section>
+          {/each}
+        </div>
+        {#if o.situacao === 'rascunho'}<div class="linha quebra"><button class="bt tinta cresce" data-foco onclick={() => r.resolve(true)}>Ficar com a daqui</button><button class="bt cresce" onclick={() => r.resolve(false)}>Usar a do servidor</button></div>
+        {:else}<button class="bt tinta todo" data-foco onclick={() => r.resolve(false)}>Ver a receita {o.situacao}</button>{/if}
+      </div>
+    {/snippet}
+  </Pop>
+{/if}
+
+<style>
+  .pagina {
+    display: grid;
+    gap: 16px;
+    align-content: start;
+  }
+  .sub {
+    margin-top: 6px;
+    color: var(--tinta-2);
+  }
+  .alergia {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-height: 58px;
+    padding: 8px 18px 9px 14px;
+    border-radius: 14px;
+  }
+  .alergia.tem {
+    border-color: var(--critico-suave);
+    background: var(--critico-suave);
+    color: var(--critico);
+  }
+  .alergia b {
+    display: block;
+    font-weight: 600;
+    font-size: 16px;
+  }
+  .alergia.tem small {
+    color: inherit;
+  }
+  .cancelada {
+    padding: 12px 16px;
+    border-radius: 14px;
+    background: var(--critico-suave);
+    color: var(--critico);
+    font-weight: 600;
+  }
+  .meio {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 420px;
+    align-items: start;
+    gap: 24px 40px;
+  }
+  .esq {
+    display: grid;
+    gap: 18px;
+  }
+  .busca {
+    align-items: flex-start;
+  }
+  .busca .bt {
+    min-height: 52px;
+  }
+  .favs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 10px;
+  }
+  .favs button {
+    min-height: 62px;
+    padding: 8px 14px 9px 16px;
+    border-radius: 16px;
+  }
+  .favs button:disabled {
+    background: var(--nevoa);
+    color: var(--feito);
+  }
+  .favs b {
+    display: block;
+    font-weight: 600;
+    color: var(--tinta);
+  }
+  small {
+    display: block;
+    font-size: 13px;
+    color: var(--tinta-2);
+  }
+  .favs .ja {
+    color: var(--feito);
+  }
+  .lista {
+    display: grid;
+    gap: 10px;
+    margin-top: 12px;
+  }
+  .vazia {
+    padding: 26px 20px;
+    border: 1.5px dashed var(--linha-forte);
+    border-radius: 18px;
+    text-align: center;
+  }
+  .ruim {
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: var(--atencao-suave);
+    color: #8a4800;
+    font-weight: 600;
+  }
+  aside {
+    position: sticky;
+    top: 16px;
+    display: grid;
+    gap: 12px;
+  }
+  .mesa {
+    display: grid;
+    gap: 12px;
+    padding: 12px 20px 18px;
+    border-radius: 18px;
+    background: var(--nevoa);
+  }
+  .papelada {
+    max-height: 520px;
+  }
+  .assinar {
+    min-height: 52px;
+    font-size: 16px;
+  }
+  .certo {
+    color: var(--feito);
+  }
+  .dela {
+    min-height: 476px;
+    padding: 20px;
+    border: 1px solid var(--linha);
+    border-radius: 14px;
+    background: #fff;
+    font-size: 16px;
+  }
+  .dela h3 {
+    font-size: 18px;
+    margin-bottom: 14px;
+  }
+  .hora {
+    display: grid;
+    grid-template-columns: 52px 1fr;
+    padding: 10px 0;
+    border-top: 1px solid var(--linha);
+  }
+  .hora b {
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--link);
+  }
+  .notas {
+    display: grid;
+    gap: 6px;
+    padding-top: 12px;
+    border-top: 1px solid var(--linha);
+    font-size: 14px;
+  }
+  .notas b,
+  .conf b,
+  .dois b {
+    font-weight: 600;
+  }
+  .conf {
+    display: grid;
+    margin-top: 8px;
+  }
+  .conf li {
+    padding: 9px 0;
+    border-top: 1px solid var(--linha);
+  }
+  .bola {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: var(--atencao-suave);
+    color: var(--atencao);
+    font-weight: 600;
+  }
+  .bola.ok {
+    background: var(--feito-suave);
+    color: var(--feito);
+  }
+  .dois {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  .dois section {
+    padding: 14px;
+    border-radius: 14px;
+    background: var(--nevoa);
+  }
+  .dois li {
+    padding-top: 8px;
+  }
+  .impressa {
+    display: none;
+  }
+  @media (max-width: 1180px) {
+    .meio {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    aside {
+      position: static;
+    }
+  }
+  @media (max-width: 620px) {
+    .favs {
+      grid-template-columns: 1fr;
+    }
+    .busca {
+      flex-wrap: wrap;
+    }
+    .busca :global(.acha) {
+      flex-basis: 100%;
+    }
+    .busca .bt {
+      width: 100%;
+    }
+    .mesa {
+      padding: 12px;
+    }
+  }
+  @media print {
+    .impressa {
+      display: block;
+    }
+  }
+</style>

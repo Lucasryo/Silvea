@@ -12,6 +12,7 @@ pub mod modulos;
 pub mod permissao;
 pub mod senha;
 pub mod sessao;
+pub mod vigia;
 
 pub use erro::{Erro, Resposta};
 pub use estado::{App, Config};

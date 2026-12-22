@@ -1,0 +1,85 @@
+<script lang="ts">
+  import { pede, recado } from '../nucleo/api';
+  import { avisos } from '../nucleo/avisos.svelte';
+  import { uuid7 } from '../nucleo/id';
+  import type { Alergia, Gravidade, Id } from '../nucleo/tipos';
+  import Icone from '../pecas/Icone.svelte';
+  import type { Origem } from '../pecas/lugar';
+  import Pop from '../pecas/Pop.svelte';
+  import Segmento from '../pecas/Segmento.svelte';
+
+  /** Ver, registrar e retirar alergia. Retirar pede motivo: a receita depende disto. */
+  interface Props { paciente: Id; alergias: Alergia[]; substancia?: string; de: Origem; leitura: boolean; onfecha: () => void; onmuda: () => Promise<void> }
+  const { paciente, alergias, substancia = '', de, leitura, onfecha, onmuda }: Props = $props();
+  // svelte-ignore state_referenced_locally
+  let nova = $state(Boolean(substancia) || (!alergias.length && !leitura));
+  // svelte-ignore state_referenced_locally
+  let sub = $state(substancia);
+  let reacao = $state('');
+  let gravidade = $state<Gravidade>('desconhecida');
+  let tirando = $state<Alergia | null>(null);
+  let motivo = $state('');
+  let erro = $state('');
+  let indo = $state(false);
+  const NOME: Record<Gravidade, string> = { leve: 'Leve', moderada: 'Moderada', grave: 'Grave', desconhecida: 'Não sei' };
+
+  async function faz(f: () => Promise<unknown>, diz: string, fecha: () => void): Promise<void> {
+    if (indo) return;
+    indo = true;
+    erro = '';
+    try {
+      await f();
+      await onmuda();
+      fecha();
+      avisos.mostra(diz);
+    } catch (e) {
+      erro = recado(e);
+    }
+    indo = false;
+  }
+</script>
+
+<Pop titulo="Alergias" sub={alergias.length ? 'O aviso aparece na receita antes de assinar.' : 'Nenhuma registrada até agora.'} {de} {onfecha}>
+  {#snippet children(fecha)}
+    <div class="pilha">
+      {#if tirando}
+        <form class="pilha" onsubmit={(e) => { e.preventDefault(); const t = tirando!; void faz(() => pede('POST', `/pacientes/${paciente}/alergias/${t.id}/retirar`, { motivo: motivo.trim() }), `Alergia a ${t.substancia.toLowerCase()} retirada`, fecha); }}>
+          <label class="campo"><span>Por que retirar {tirando.substancia}?</span><input class="entrada" bind:value={motivo} data-foco placeholder="Teste negativo, engano" maxlength="300" /></label>
+          <div class="linha"><button type="button" class="bt cresce" onclick={() => (tirando = null)}>Voltar</button><button class="bt critico cresce" disabled={motivo.trim().length < 3 || indo}>Retirar</button></div>
+        </form>
+      {:else}
+        {#each alergias as a, i (a.id)}
+          <div class="al linha sobe" style:--i={i}>
+            <span class="cresce"><b>{a.substancia}</b><small>{[a.reacao, a.gravidade === 'desconhecida' ? '' : NOME[a.gravidade].toLowerCase()].filter(Boolean).join(', ') || 'reação não informada'}</small></span>
+            {#if !leitura}<button class="bt so solto" aria-label="Retirar {a.substancia}" onclick={() => (tirando = a)}><Icone nome="lixo" t={18} /></button>{/if}
+          </div>
+        {/each}
+        {#if nova}
+          <form class="pilha" onsubmit={(e) => { e.preventDefault(); void faz(() => pede('POST', `/pacientes/${paciente}/alergias`, { id: uuid7(), substancia: sub.trim(), reacao: reacao.trim() || null, gravidade }, { repete: true }), `Alergia a ${sub.trim().toLowerCase()} registrada`, fecha); }}>
+            <label class="campo"><span>A que</span><input class="entrada" bind:value={sub} data-foco={!substancia || undefined} placeholder="Penicilina, dipirona, látex" maxlength="120" /></label>
+            <label class="campo"><span>O que aconteceu</span><input class="entrada" bind:value={reacao} data-foco={substancia ? true : undefined} placeholder="Se a pessoa souber dizer" maxlength="200" /></label>
+            <Segmento nome="Gravidade" cheio opcoes={(['leve', 'moderada', 'grave', 'desconhecida'] as const).map((v) => ({ v, t: NOME[v] }))} valor={gravidade} onmuda={(v) => (gravidade = v)} />
+            <button class="bt tinta todo" disabled={sub.trim().length < 2 || indo}>Registrar</button>
+          </form>
+        {:else if !leitura}<button class="bt todo" onclick={() => (nova = true)}><Icone nome="mais" t={18} />Registrar outra</button>{/if}
+      {/if}
+      {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
+    </div>
+  {/snippet}
+</Pop>
+
+<style>
+  .al {
+    padding: 10px 6px 10px 16px;
+    border-radius: 14px;
+    background: var(--critico-suave);
+    color: var(--critico);
+  }
+  .al b {
+    font-weight: 600;
+  }
+  .al small {
+    display: block;
+    font-size: 13px;
+  }
+</style>

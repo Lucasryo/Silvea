@@ -1,0 +1,644 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { agenda } from '../agenda/estado.svelte';
+  import type Corpo from '../corpo/Corpo.svelte';
+  import { ESTADOS, mesmoLugar, nomeDaMarca, orgaoDe, textoDaForca } from '../corpo/dados';
+  import { le, pede } from '../nucleo/api';
+  import { avisos, festa } from '../nucleo/avisos.svelte';
+  import { uuid7 } from '../nucleo/id';
+  import { pedidos } from '../nucleo/pedidos.svelte';
+  import { rota } from '../nucleo/rota.svelte';
+  import { aoVivo, sessao } from '../nucleo/sessao.svelte';
+  import { alta, anos, diaCheio, diaLongo, horaDe, idade, partes, somaDias, duracao } from '../nucleo/tempo';
+  import { primeiro } from '../nucleo/texto';
+  import type { Atendimento, Frase, PassoDaLinha } from '../nucleo/tipos';
+  import Gota from '../pecas/Gota.svelte';
+  import Icone from '../pecas/Icone.svelte';
+  import { origemDe, type Origem } from '../pecas/lugar';
+  import Pessoa from '../pecas/Pessoa.svelte';
+  import Pin from '../pecas/Pin.svelte';
+  import Pop from '../pecas/Pop.svelte';
+  import Escrita from './Escrita.svelte';
+  import { conteudo, entende, faltas, juntaParte, lacunas, PARTES, type Achado, type Falta } from './evolucao';
+  import { Ficha } from './ficha.svelte';
+  import { atendimento, linhaDe } from './linha';
+  import { FRASES } from './modelos';
+  import PopAlergia from './PopAlergia.svelte';
+  import PopConflito from './PopConflito.svelte';
+  import PopRetorno from './PopRetorno.svelte';
+  import PopTexto from './PopTexto.svelte';
+  import PopUltima from './PopUltima.svelte';
+
+  const { a }: { a: Atendimento } = $props();
+  // svelte-ignore state_referenced_locally
+  const f = new Ficha(a);
+  const p = $derived(f.dados.paciente);
+  const nome = $derived(p.nome_social ?? p.nome);
+  const aberta = $derived(f.dados.situacao === 'aberto');
+
+  let escrita = $state<Escrita>();
+  let corpo = $state<Corpo>();
+  let Corpo3d = $state.raw<typeof Corpo | null>(null);
+  let corpoFalhou = $state(false);
+  let frases = $state.raw<Frase[]>([]);
+  let passos = $state.raw<PassoDaLinha[]>([]);
+  let ultima = $state.raw<Atendimento | null>(null);
+  let ignorados = $state<string[]>([]);
+  let feitos = $state<string[]>([]);
+  type Aberto =
+    | { q: 'alergia'; sub?: string; de: Origem }
+    | { q: 'retorno'; a: Achado | null; dias: number; de: Origem }
+    | { q: 'modelos' | 'frases' | 'ultima' | 'encerrar' | 'falta' | 'adendo'; de: Origem }
+    | { q: 'conflito' };
+  let pop = $state.raw<Aberto | null>(null);
+  const fecha = (): void => void (pop = null);
+
+  const lerFrases = (): Promise<void> => le<{ itens: Frase[] }>('/frases').then((r) => void (frases = r.itens));
+  function buscaCorpo(): void {
+    corpoFalhou = false;
+    import('../corpo/Corpo.svelte').then((m) => (Corpo3d = m.default), () => (corpoFalhou = true));
+  }
+  onMount(() => {
+    if (f.minha) lerFrases().catch(() => {});
+    linhaDe(a.paciente.id).then((l) => {
+      passos = l.filter((x) => x.tipo === 'atendimento' && x.id !== a.id && x.situacao === 'encerrado');
+      if (passos[0]) atendimento(passos[0].id).then((x) => (ultima = x)).catch(() => {});
+    }).catch(() => {});
+    // O corpo vem depois da folha: escrever não espera o modelo.
+    const t = setTimeout(buscaCorpo, 60);
+    if (f.recuperou && !f.outro) avisos.mostra('Seu texto que não tinha subido voltou');
+    // Quem escreve já sabe o que mudou; quem só lê vê chegar.
+    const rele = (): void => void (f.minha || f.pendente || f.recarrega().catch(() => {}));
+    const soltas = [aoVivo.ouve('atendimento', (d) => (d as { id: string }).id === a.id && rele()), aoVivo.ouve('recarregue', rele)];
+    return () => {
+      clearTimeout(t);
+      for (const s of soltas) s();
+      f.larga();
+    };
+  });
+  $effect(() => {
+    if (f.outro) pop = { q: 'conflito' };
+  });
+
+  const achados = $derived(entende(f.texto, f.marcas.map((m) => `${m.regiao} ${m.lado ?? ''}`), f.dados.alergias.map((x) => x.substancia)));
+  /** Só vai para a margem o que a Silvea consegue adiantar hoje. O resto continua no texto. */
+  const naMargem = $derived(
+    f.minha
+      ? achados
+          .filter((x) => ['receita', 'retorno', 'corpo', 'alergia'].includes(x.tipo) && !ignorados.includes(x.chave) && (x.tipo !== 'receita' || sessao.pode('Prescrever')))
+          .map((x) => ({ ...x, feito: feitos.includes(x.chave) || (x.tipo === 'receita' && f.dados.receitas.some((r) => r.situacao !== 'cancelada' && r.itens.some((i) => i.nome.toLowerCase().startsWith(x.texto.toLowerCase().split(' ')[0]!)))), sub: x.tipo === 'retorno' ? alta(diaLongo(somaDias(sessao.hoje, x.dias!))) : x.texto }))
+      : [],
+  );
+  const falta = $derived(faltas(f.texto, naMargem.filter((x) => !x.feito), f.dados.receitas.filter((r) => r.situacao === 'rascunho').length));
+  const nLacunas = $derived(lacunas(f.texto).length);
+  const parte = $derived(conteudo(f.texto));
+  const idadeDela = $derived(anos(idade(p.nascimento, sessao.hoje)));
+  const minutos = $derived(Math.max(0, Math.floor((sessao.agora - Date.parse(f.dados.comecou_em)) / 60_000)));
+  const doDia = (q: string): string => partes(q, sessao.fuso).dia;
+  const sub = $derived(
+    aberta
+      ? [idadeDela, `${f.minha ? 'Consulta' : `Com ${f.dados.profissional.nome}`} ${doDia(f.dados.comecou_em) === sessao.hoje ? `desde as ${horaDe(f.dados.comecou_em, sessao.fuso)}` : `de ${diaCheio(doDia(f.dados.comecou_em))}`}`].filter(Boolean).join('. ')
+      : [idadeDela, `${doDia(f.dados.comecou_em) === sessao.hoje ? 'Atendimento de hoje' : `Atendimento de ${diaCheio(doDia(f.dados.comecou_em))}`}, com ${f.dados.profissional.nome}`].filter(Boolean).join('. '),
+  );
+  const salvo = $derived(
+    { salvo: `Salvo às ${horaDe(f.salvoEm, sessao.fuso)}`, salvando: 'Salvando', sem_conexao: 'Sem conexão. Guardado neste computador', conflito: 'O texto mudou em outro lugar', recusado: f.recusa || 'Não foi salvo' }[f.estado],
+  );
+  /** Remédios das receitas assinadas da última vez: o que ela já toma. */
+  const remedios = $derived((ultima?.receitas ?? []).filter((r) => r.situacao === 'assinada').flatMap((r) => r.itens).slice(0, 2));
+
+  function age(x: Achado, de: Origem): void {
+    if (x.tipo === 'corpo') return corpo?.novaEm(x.regiao!, x.lado ?? null);
+    if (x.tipo === 'alergia') return void (pop = { q: 'alergia', sub: x.texto, de });
+    if (x.tipo === 'retorno') return void (pop = { q: 'retorno', a: x, dias: x.dias ?? 30, de });
+    if (x.tipo === 'receita') vaiReceita();
+  }
+  async function vaiReceita(): Promise<void> {
+    await f.guardaTudo();
+    const ja = f.dados.receitas.find((r) => r.situacao === 'rascunho');
+    if (ja) return rota.vai(`/receita/${ja.id}`);
+    // As frases ditas na conduta já entram como itens, para conferir lá.
+    const ditas = f.texto.split(/[.;\n]/).filter((l) => /\b(renovo|prescrevo|receito|inicio|início)\b/i.test(l)).map((l) => l.trim());
+    pedidos.receita = { paciente: { id: p.id, nome }, atendimento_id: a.id, frases: ditas };
+    rota.vai('/receita');
+  }
+  function resolve(x: Falta, de: Origem): void {
+    if (x.tipo === 'lacuna') escrita?.lacuna();
+    else if (x.tipo === 'receita') void vaiReceita();
+    else if (x.k) void escrita?.vaiPara(x.k);
+    else {
+      const q = naMargem.find((n) => !n.feito && n.tipo !== 'corpo');
+      if (q) age(q, de);
+    }
+  }
+  function puxaMarcas(de: Atendimento): void {
+    const novas = de.marcas.filter((m) => !f.marcas.some((x) => mesmoLugar(x, m))).map((m) => ({ ...m, id: uuid7() }));
+    if (novas.length) f.marca([...f.marcas, ...novas]);
+    avisos.mostra(novas.length ? 'As marcas da outra consulta estão no corpo' : 'Essas marcas já estão no corpo');
+  }
+  const proximo = $derived(agenda.doDia(sessao.hoje).find((c) => c.situacao === 'chegou' && c.profissional_id === f.dados.profissional.id));
+  let adendo = $state('');
+
+  function sai(e: BeforeUnloadEvent): void {
+    if (f.pendente) e.preventDefault();
+  }
+</script>
+
+<svelte:window
+  onbeforeunload={sai}
+  onpagehide={() => f.despede()}
+  ononline={() => f.acorda()}
+  onkeydown={(e) => {
+    if (e.key === 'F2' && f.minha && !document.querySelector('dialog[open]')) {
+      e.preventDefault();
+      escrita?.lacuna(e.shiftKey);
+    }
+  }}
+/>
+
+<div class={['pagina', { com: f.minha }]}>
+  <header class="linha larga quebra">
+    <div class="linha titulo">
+      {#if !aberta}<span class="ok sobe"><Icone nome="certo" t={28} /></span>{/if}
+      <div><h1><Pessoa id={p.id} {nome} /></h1><p class="sub">{sub}</p></div>
+    </div>
+    {#if aberta && doDia(f.dados.comecou_em) === sessao.hoje}<p class="tempo linha" aria-label="{duracao(minutos)} de consulta"><i class="gota" style:--v="{Math.min(100, minutos * 4)}%"></i>{duracao(minutos)}</p>
+    {:else if !aberta && sessao.pode('EditarProntuario') && sessao.eu?.usuario.profissional_id}<button class="bt" onclick={(e) => (pop = { q: 'adendo', de: origemDe(e) })}><Icone nome="mais" t={18} />Escrever adendo</button>{/if}
+  </header>
+
+  {#if aberta && doDia(f.dados.comecou_em) !== sessao.hoje}
+    <p class="antigo sobe"><Icone nome="relogio" /><span class="cresce"><b>Este atendimento é de {diaLongo(doDia(f.dados.comecou_em))}.</b> Ficou aberto desde aquele dia. Se já acabou, encerre antes de abrir outro.</span></p>
+  {/if}
+  <section class="agora" aria-label="O que importa agora">
+    <button class={['cartao carta sobe', { alergia: f.dados.alergias.length }]} onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}>
+      <Icone nome={f.dados.alergias.length ? 'alerta' : 'certo'} /><span class="cresce"><b class="corta">{f.dados.alergias[0] ? `Alergia a ${f.dados.alergias.map((x) => x.substancia.toLowerCase()).join(', ')}` : 'Nenhuma alergia registrada'}</b><small>{f.dados.alergias[0]?.reacao ?? (f.dados.alergias.length ? 'Toque para ver' : 'Toque para registrar')}</small></span>
+    </button>
+    {#if passos[0]}
+      <button class="cartao carta sobe" style:--i={1} onclick={(e) => (pop = { q: 'ultima', de: origemDe(e) })}>
+        <span class="cresce"><b class="corta">{alta(diaLongo(doDia(passos[0].quando)).split(', ')[1]!)}</b><small class="corta">{ultima?.marcas[0] ? `${nomeDaMarca(ultima.marcas[0])}, dor ${ultima.marcas[0].forca}` : (passos[0].resumo ?? `Com ${passos[0].profissional ?? ''}`)}</small></span>
+      </button>
+    {:else}<div class="cartao sobe" style:--i={1}><span><b>Primeira vez aqui</b><small>Sem consulta anterior</small></span></div>{/if}
+    {#each remedios as r, i (r.nome)}
+      <button class="cartao carta sobe" style:--i={i + 2} disabled={!f.minha || !sessao.pode('Prescrever')} onclick={() => vaiReceita()}><span class="cresce"><b class="corta">{r.nome}</b><small class="corta">{r.instrucao || (r.continuo ? 'uso contínuo' : '')}</small></span></button>
+    {/each}
+    <div class="cartao sobe" style:--i={4}><span class="cresce"><b class="corta">{p.convenio ?? 'Particular'}</b><small>{f.dados.receitas.length ? `${f.dados.receitas.length} receita${f.dados.receitas.length > 1 ? 's' : ''} nesta consulta` : 'Sem receita ainda'}</small></span></div>
+  </section>
+
+  <div class="meio">
+    <div class="esq">
+      {#if f.minha}
+        <section class="cartao folha" aria-label="Evolução de hoje">
+          <div class="ajuda" role="toolbar" aria-label="Ajuda para escrever">
+            {#if passos.length}<button class="bt solto" onclick={(e) => (pop = { q: 'ultima', de: origemDe(e) })}><Icone nome="copia" t={18} />Copiar a última</button>{/if}
+            <button class="bt solto" onclick={(e) => (pop = { q: 'modelos', de: origemDe(e) })}><Icone nome="receita" t={18} />Modelos</button>
+            <button class="bt solto" title="Ou digite / no texto" onclick={(e) => (pop = { q: 'frases', de: origemDe(e) })}><b>/</b>Frases</button>
+            <span class={['salvo', f.estado]} role="status">{#if f.estado === 'sem_conexao'}<Icone nome="semrede" t={16} />{/if}{salvo}{#if f.outro && !pop}<button class="bt link" onclick={() => (pop = { q: 'conflito' })}>Resolver</button>{/if}</span>
+            {#if nLacunas}<button class="bt lac sobe" title="F2 leva para a próxima" onclick={() => escrita?.lacuna()}>{nLacunas === 1 ? '1 lacuna' : `${nLacunas} lacunas`}<kbd>F2</kbd></button>{/if}
+          </div>
+          <div class="fichas" role="group" aria-label="Marcado no corpo">
+            {#each f.marcas as m (m.id)}
+              <button class="cartao carta sobe" onclick={() => corpo?.abreMarca(m.id)}><b class="n" style:color={textoDaForca(m.forca)}>{m.forca}</b><span><b>{nomeDaMarca(m)}</b>{m.tipo ? `, ${m.tipo.toLowerCase()}` : ''}</span></button>
+            {/each}
+            {#each Object.entries(f.exame) as [k, x] (k)}
+              <button class="cartao carta sobe" onclick={() => corpo?.abreOrgao(k)}><span style:color="var(--{ESTADOS[x.e].tom})"><Icone nome={ESTADOS[x.e].icone} t={18} /></span><span><b>{orgaoDe(k)?.nome ?? k}</b>{x.t[0] ? `: ${x.t[0].toLowerCase()}` : ''}</span></button>
+            {/each}
+            {#if !f.marcas.length && !Object.keys(f.exame).length}<p class="apoio">Toque no corpo para marcar onde dói. Entra aqui sozinho.</p>{/if}
+          </div>
+          <Escrita bind:this={escrita} texto={f.texto} achados={naMargem} frases={[...frases, ...FRASES.filter((x) => !frases.some((y) => y.atalho === x.atalho))]} onescreve={(t) => f.escreve(t)} onachado={age} onignora={(x) => { ignorados.push(x.chave); avisos.mostra('Deixado de lado. O texto fica como está', () => (ignorados = ignorados.filter((k) => k !== x.chave))); }} />
+        </section>
+      {:else}
+        <section class="cartao folha lida" aria-label="Evolução">
+          <div class="linha larga quebra"><h2>Evolução de {diaCheio(doDia(f.dados.comecou_em))}</h2>{#if f.dados.encerrado_em}<span class="etiqueta feito"><Icone nome="cadeado" t={14} />Encerrada às {horaDe(f.dados.encerrado_em, sessao.fuso)}</span>{:else}<span class="etiqueta atencao">Em andamento</span>{/if}</div>
+          <dl>
+            {#each PARTES as x (x.k)}<div class="parte"><dt>{x.nome}</dt><dd class={{ vazia: !parte[x.k] }}>{parte[x.k] || 'em branco'}</dd></div>{/each}
+            {#if f.marcas.length || Object.keys(f.exame).length}<div class="parte"><dt>No corpo</dt><dd>{[...f.marcas.map((m) => `${nomeDaMarca(m)}, dor ${m.forca}`), ...Object.entries(f.exame).map(([k, x]) => `${orgaoDe(k)?.nome ?? k}: ${x.t.join(', ').toLowerCase() || ESTADOS[x.e].nome.toLowerCase()}`)].join('\n')}</dd></div>{/if}
+          </dl>
+          {#each f.dados.adendos as d (d.id)}
+            <div class="parte sobe"><div><b>Adendo</b><p class="miudo">{diaCheio(doDia(d.criado_em))}, {horaDe(d.criado_em, sessao.fuso)}</p></div><div><p class="lido">{d.texto}</p><p class="miudo">{typeof d.autor === 'string' ? d.autor : (d.autor?.nome ?? '')}</p></div></div>
+          {/each}
+          {#if !aberta}<p class="miudo fim">Atendimento encerrado não se edita. O que faltou entra como adendo.</p>{/if}
+        </section>
+      {/if}
+      {#if !aberta && f.minha === false && proximo && f.dados.profissional.id === sessao.eu?.usuario.profissional_id}
+        <a class="cartao carta seguir sobe" href="/atendimento" onclick={(e) => { e.preventDefault(); rota.vai('/atendimento'); }}><Gota t={30} /><span class="cresce"><small>A seguir</small><b>{proximo.paciente.nome}, às {horaDe(proximo.inicio, sessao.fuso)}</b></span><Icone nome="dir" /></a>
+      {/if}
+    </div>
+    <aside>
+      {#if Corpo3d}<Corpo3d bind:this={corpo} marcas={f.marcas} exame={f.exame} leitura={!f.minha} onmarcas={(m) => f.marca(m)} onexame={(x) => f.examina(x)} />
+      {:else if corpoFalhou}<div class="pilha"><h2>Onde dói</h2><p class="apoio">O corpo não carregou. Pode ser a internet.</p><button class="bt" onclick={buscaCorpo}>Tentar de novo</button></div>
+      {:else}<div class="espera"><h2>Onde dói</h2></div>{/if}
+    </aside>
+  </div>
+</div>
+
+{#if f.minha}
+  <footer class="pe">
+    <div class="linha" role="group" aria-label="Preparar para a saída">
+      {#if sessao.pode('Prescrever')}<button class="bt solto" onclick={() => vaiReceita()}>Receita{#if f.dados.receitas.some((r) => r.situacao === 'assinada')}<span class="certo"><Icone nome="certo" t={16} /></span>{/if}</button>{/if}
+      <button class="bt solto" onclick={(e) => (pop = { q: 'retorno', a: null, dias: 30, de: origemDe(e) })}>Retorno{#if feitos.some((x) => x.startsWith('retorno'))}<span class="certo"><Icone nome="certo" t={16} /></span>{/if}</button>
+      <button class="bt solto" onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}>Alergia</button>
+    </div>
+    <div class="linha fecho">
+      {#if falta[0]}<button class="bt solto falta" onclick={(e) => (falta.length > 1 ? (pop = { q: 'falta', de: origemDe(e) }) : resolve(falta[0]!, origemDe(e)))}><i></i>Falta: {falta[0].texto.toLowerCase()}{falta.length > 1 ? ` e mais ${falta.length - 1}` : ''}</button>
+      {:else}<span class="linha certo tudo"><Icone nome="certo" t={18} />Tudo no lugar</span>{/if}
+      <button class="bt tinta" onclick={(e) => (pop = { q: 'encerrar', de: origemDe(e) })}>Encerrar atendimento</button>
+    </div>
+  </footer>
+{/if}
+
+{#if pop?.q === 'alergia'}
+  <PopAlergia paciente={p.id} alergias={f.dados.alergias} substancia={pop.sub ?? ''} de={pop.de} leitura={!sessao.pode('EditarProntuario')} onfecha={fecha} onmuda={() => f.recarrega()} />
+{:else if pop?.q === 'retorno'}
+  {const x = $derived(pop.a)}
+  <PopRetorno a={f.dados} dias={pop.dias} de={pop.de} onfecha={fecha} onescreve={(t, d) => { feitos.push(x?.chave ?? `retorno:${d}`); f.escreve(juntaParte(f.texto, 'orienta', t)); }} />
+{:else if pop?.q === 'ultima'}
+  <PopUltima {passos} de={pop.de} leitura={!f.minha} onfecha={fecha} onpuxa={(k, t) => f.escreve(juntaParte(f.texto, k, t))} onmarcas={puxaMarcas} />
+{:else if pop?.q === 'modelos' || pop?.q === 'frases'}
+  <PopTexto q={pop.q} de={pop.de} {frases} prontas={FRASES} selecao={escrita?.selecao() ?? ''} temTexto={Object.values(parte).some(Boolean)} onfecha={fecha} onmudou={lerFrases} onfrase={(t) => escrita?.insere(t)}
+    onmodelo={(t) => { const m = conteudo(t); let n = f.texto; for (const x of PARTES) if (m[x.k]) n = juntaParte(n, x.k, m[x.k]); escrita?.tudo(n); setTimeout(() => escrita?.lacuna(), 50); }} />
+{:else if pop?.q === 'conflito' && f.outro}
+  <PopConflito {f} onfecha={fecha} />
+{:else if pop?.q === 'falta'}
+  <Pop titulo="O que falta" sub="Só a conduta é obrigatória." de={pop.de} onfecha={fecha}>
+    {#snippet children(fechaPop)}
+      <div class="lista">{#each falta as x, i (x.texto)}<button class="item linha sobe" style:--i={i} data-foco={i === 0 || undefined} onclick={(e) => { const de = origemDe(e); fechaPop(); setTimeout(() => resolve(x, de), 150); }}><i class={{ forte: x.impede }}></i><span class="cresce"><b>{x.texto}</b>{#if x.impede}<small>Sem ela não dá para encerrar</small>{/if}</span><span class="acao">{x.acao}</span></button>{/each}</div>
+    {/snippet}
+  </Pop>
+{:else if pop?.q === 'encerrar'}
+  {const trava = $derived(falta.find((x) => x.impede))}
+  <Pop titulo="Encerrar o atendimento" sub="Depois disso o texto não muda. O que faltar entra como adendo." de={pop.de} largura={420} onfecha={fecha}>
+    {#snippet children(fechaPop)}
+      <div class="pilha">
+        <dl class="resumo">{#each PARTES as x, i (x.k)}<div class="sobe" style:--i={i}><dt>{x.nome}</dt><dd class={{ vazia: !parte[x.k] }}>{parte[x.k] || 'em branco'}</dd></div>{/each}</dl>
+        {#if trava}<p class="aviso">Falta a conduta. <button class="bt link" onclick={() => { fechaPop(); setTimeout(() => escrita?.vaiPara('conduta'), 150); }}>Escrever</button></p>
+        {:else if nLacunas}<p class="aviso">{nLacunas === 1 ? 'Uma lacuna ficou' : `${nLacunas} lacunas ficaram`} em aberto no texto. <button class="bt link" onclick={() => { fechaPop(); setTimeout(() => escrita?.lacuna(), 150); }}>Completar</button></p>{/if}
+        <Pin acao="Assinar e encerrar" pronto={!trava} foco={!trava} onassina={async (pin) => { await f.encerra(pin); fechaPop(); festa.mostra('Atendimento encerrado', `${primeiro(nome)} já pode ir para a recepção`); }} />
+      </div>
+    {/snippet}
+  </Pop>
+{:else if pop?.q === 'adendo'}
+  <Pop titulo="Adendo" sub="O texto encerrado fica como está. O adendo entra logo abaixo." de={pop.de} largura={440} onfecha={fecha}>
+    {#snippet children(fechaPop)}
+      <div class="pilha">
+        <label class="campo"><span>O que faltou dizer?</span><textarea class="entrada" rows="4" maxlength="10000" data-foco bind:value={adendo}></textarea></label>
+        <Pin acao="Assinar o adendo" pronto={adendo.trim().length > 2} onassina={async (pin) => { await pede('POST', `/atendimentos/${a.id}/adendos`, { id: uuid7(), texto: adendo.trim(), pin }); await f.recarrega(); adendo = ''; fechaPop(); avisos.mostra('Adendo assinado'); }} />
+      </div>
+    {/snippet}
+  </Pop>
+{/if}
+
+<style>
+  .pagina {
+    display: grid;
+    gap: 16px;
+    align-content: start;
+    min-height: calc(100dvh - 79px);
+  }
+  .antigo {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+    border-radius: 14px;
+    background: var(--atencao-suave);
+    color: #8a4800;
+  }
+  .titulo {
+    gap: 16px;
+  }
+  .sub {
+    margin-top: 4px;
+    color: var(--tinta-2);
+  }
+  .ok {
+    display: grid;
+    place-items: center;
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    background: var(--feito-suave);
+    color: var(--feito);
+  }
+  .tempo {
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .gota {
+    width: 22px;
+    height: 22px;
+    border-radius: 50% 50% 50% 8%;
+    transform: rotate(135deg);
+    background: linear-gradient(45deg, #ffe2a6 calc(100% - var(--v)), #f2a20c calc(100% - var(--v)));
+  }
+  .agora {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(172px, 1fr));
+    gap: 10px;
+  }
+  .agora > * {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-width: 0;
+    min-height: 66px;
+    padding: 9px 15px 10px;
+    border-radius: 16px;
+    font-size: 15px;
+  }
+  .agora span {
+    min-width: 0;
+  }
+  .agora b,
+  .agora small {
+    display: block;
+  }
+  .agora b {
+    font-weight: 600;
+  }
+  .agora small {
+    font-size: 13px;
+    color: var(--tinta-2);
+  }
+  .agora .alergia {
+    border-color: var(--critico-suave);
+    background: var(--critico-suave);
+    color: var(--critico);
+  }
+  .agora .alergia small {
+    color: inherit;
+  }
+  .meio {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 380px;
+    align-items: start;
+    gap: 20px 36px;
+  }
+  .esq {
+    display: grid;
+    gap: 14px;
+  }
+  aside {
+    position: sticky;
+    top: 16px;
+  }
+  .espera {
+    min-height: 620px;
+  }
+  .folha {
+    border-radius: 22px;
+    padding: 8px 24px 22px 28px;
+  }
+  .ajuda {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 2px;
+    margin: 0 -10px 6px -12px;
+  }
+  .ajuda .bt {
+    padding: 0 12px;
+    font-size: 14px;
+  }
+  .salvo {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    margin-left: auto;
+    padding: 0 12px;
+    font-size: 13px;
+    color: var(--tinta-2);
+  }
+  .salvo.sem_conexao,
+  .salvo.conflito,
+  .salvo.recusado {
+    border-radius: 12px;
+    background: var(--atencao-suave);
+    color: #8a4800;
+    font-weight: 600;
+  }
+  .ajuda .lac {
+    border-color: transparent;
+    background: var(--atencao-suave);
+    color: #8a4800;
+  }
+  kbd {
+    padding: 1px 7px;
+    border-radius: 6px;
+    background: #fff;
+    font: inherit;
+    font-size: 13px;
+  }
+  .fichas {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    margin-bottom: 14px;
+  }
+  .fichas button {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 44px;
+    padding: 0 14px 0 11px;
+    border-radius: 14px;
+    font-size: 14px;
+  }
+  .fichas b {
+    font-weight: 600;
+  }
+  .fichas .n {
+    font-size: 20px;
+    letter-spacing: -0.03em;
+  }
+  .lida {
+    padding: 22px 32px 20px;
+  }
+  .lida dl {
+    margin-top: 16px;
+  }
+  .parte {
+    display: grid;
+    grid-template-columns: 110px minmax(0, 1fr);
+    gap: 20px;
+    padding: 13px 0;
+    border-top: 1px solid var(--linha);
+  }
+  dt,
+  .parte b {
+    font-weight: 600;
+  }
+  .parte dd,
+  .lido {
+    font-size: 16px;
+    line-height: 1.55;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+  .vazia {
+    color: var(--tinta-3);
+  }
+  .fim {
+    padding-top: 14px;
+    border-top: 1px solid var(--linha);
+  }
+  .seguir {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    min-height: 76px;
+    padding: 12px 22px;
+  }
+  .seguir small {
+    display: block;
+    color: var(--tinta-2);
+  }
+  .seguir b {
+    font-size: 17px;
+    font-weight: 600;
+  }
+  .pe {
+    position: sticky;
+    bottom: 0;
+    z-index: 4;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    padding: 14px 40px 16px;
+    border-top: 1px solid var(--linha);
+    background: #fff;
+  }
+  .pe .linha {
+    gap: 4px;
+  }
+  .pe .solto {
+    min-height: 48px;
+    padding: 0 10px;
+  }
+  .pe .tinta {
+    min-height: 48px;
+    padding: 0 22px;
+    font-size: 16px;
+  }
+  .pe > :first-child {
+    margin-left: -10px;
+  }
+  .pe .fecho {
+    gap: 8px 14px;
+    margin-left: auto;
+  }
+  .certo {
+    color: var(--feito);
+  }
+  .tudo {
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .falta {
+    color: var(--atencao);
+    font-size: 14px;
+  }
+  .falta i,
+  .item i {
+    flex: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 50% 50% 50% 8%;
+    background: var(--ambar);
+    transform: rotate(135deg);
+  }
+  .item {
+    width: 100%;
+    min-height: 56px;
+    padding: 6px 12px;
+    border-radius: 12px;
+    gap: 14px;
+  }
+  .item:hover {
+    background: var(--nevoa);
+  }
+  .item b {
+    font-weight: 600;
+  }
+  .item small {
+    display: block;
+    color: var(--tinta-2);
+  }
+  .item .forte {
+    background: var(--critico);
+  }
+  .acao {
+    color: var(--link);
+    font-weight: 600;
+    font-size: 14px;
+  }
+  .lista {
+    margin: 0 -8px;
+  }
+  .resumo {
+    display: grid;
+    gap: 8px;
+    padding: 14px 16px;
+    border-radius: 14px;
+    background: var(--nevoa);
+    font-size: 14px;
+  }
+  .resumo dd {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    color: var(--tinta-2);
+  }
+  .aviso {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 6px 6px 14px;
+    border-radius: 12px;
+    background: var(--atencao-suave);
+    color: #8a4800;
+    font-size: 14px;
+  }
+  textarea {
+    resize: vertical;
+  }
+  @media (max-width: 1180px) {
+    .meio {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    aside {
+      position: static;
+    }
+  }
+  @media (max-width: 760px) {
+    .folha {
+      padding: 6px 16px 18px;
+    }
+    .agora {
+      grid-template-columns: 1fr 1fr;
+    }
+    .parte {
+      grid-template-columns: 1fr;
+      gap: 2px;
+    }
+    .pe {
+      position: static;
+      padding: 12px 16px;
+    }
+    .pe .fecho {
+      width: 100%;
+      flex-wrap: wrap;
+    }
+    .pe .tinta {
+      flex: 1;
+    }
+    .salvo {
+      margin-left: 0;
+    }
+  }
+</style>

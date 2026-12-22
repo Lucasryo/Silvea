@@ -1,0 +1,87 @@
+import { lista, plural, semAcento } from '../nucleo/texto';
+import type { Cargo, Id, Modulo } from '../nucleo/tipos';
+
+/** As mesmas regras do servidor, para a tela explicar antes de pedir. Quem decide é ele. */
+export const GRUPOS: { v: string; t: string }[] = [
+  { v: 'base', t: 'Essenciais' },
+  { v: 'agenda', t: 'Agenda e recepção' },
+  { v: 'atende', t: 'Atendimento' },
+  { v: 'paciente', t: 'Paciente' },
+  { v: 'relacao', t: 'Relacionamento' },
+  { v: 'dinheiro', t: 'Financeiro' },
+  { v: 'equipe', t: 'Equipe e operação' },
+  { v: 'seguro', t: 'Segurança e dados' },
+  { v: 'espec', t: 'Especialidades' },
+];
+export const CARGOS: { v: Cargo; t: string }[] = [
+  { v: 'Recepcao', t: 'Recepção' },
+  { v: 'Profissional', t: 'Quem atende' },
+  { v: 'Enfermagem', t: 'Enfermagem' },
+  { v: 'Financeiro', t: 'Financeiro' },
+  { v: 'Gerencia', t: 'Gerência' },
+];
+/** Os que já mudam alguma coisa no sistema de hoje. Os outros guardam a escolha até a tela deles chegar. */
+export const NO_AR = new Set(['agenda', 'prontuario', 'documentos', 'permissoes', 'alergia_interacao', 'atalhos', 'busca_geral']);
+
+export type Filtro = 'tudo' | 'ligados' | 'teste' | 'desligados' | 'breve';
+export type Quem = 'todos' | 'cargo' | 'teste';
+export interface Uso { estado: Modulo['estado']; cargos: Cargo[]; usuarios: Id[]; porcentagem: number }
+
+export const breve = (m: Modulo): boolean => m.padrao === 'em_breve';
+export const fixo = (m: Modulo): boolean => m.padrao === 'fixo';
+export const escolhido = (m: Modulo): boolean => !breve(m) && m.estado !== 'desligado';
+export const acha = (v: Modulo[], id: string | null): Modulo | undefined => v.find((m) => m.id === id);
+
+/** Do que ele precisa e está desligado, do mais fundo para o mais perto: é a ordem de ligar. */
+export function faltam(v: Modulo[], m: Modulo): Modulo[] {
+  const r: Modulo[] = [];
+  for (let d = acha(v, m.depende); d && !r.includes(d); d = acha(v, d.depende)) if (!escolhido(d)) r.unshift(d);
+  return r;
+}
+/** Quem para junto se este desligar. O servidor guarda a escolha deles e tudo volta ao religar. */
+export function param(v: Modulo[], m: Modulo): Modulo[] {
+  const r: Modulo[] = [];
+  const desce = (x: Modulo): void => {
+    for (const f of v) if (f.depende === x.id && escolhido(f) && !r.includes(f)) (r.push(f), desce(f));
+  };
+  desce(m);
+  return r;
+}
+export const funciona = (v: Modulo[], m: Modulo): boolean => escolhido(m) && !faltam(v, m).length;
+
+export function quemDe(m: Uso): Quem {
+  return m.estado === 'teste' ? 'teste' : m.cargos.length ? 'cargo' : 'todos';
+}
+/** Troca de modo sem levar sobra do anterior: "todos" com um cargo esquecido não é todos. */
+export function usoDe(q: Quem, m: Uso, eu: Id): Uso {
+  if (q === 'todos') return { estado: 'ligado', cargos: [], usuarios: [], porcentagem: 100 };
+  if (q === 'cargo') return { estado: 'ligado', cargos: m.cargos.length ? m.cargos : ['Recepcao'], usuarios: [], porcentagem: 100 };
+  return { estado: 'teste', cargos: [], usuarios: m.usuarios.length ? m.usuarios : [eu], porcentagem: m.usuarios.length ? m.porcentagem : 0 };
+}
+export function dizQuem(m: Uso, nome: (id: Id) => string): string {
+  const cargos = m.cargos.map((c) => CARGOS.find((x) => x.v === c)?.t ?? c);
+  if (m.estado === 'teste') {
+    const partes = [
+      m.usuarios.length ? (m.usuarios.length <= 2 ? lista(m.usuarios.map(nome)) : `${m.usuarios.length} pessoas`) : '',
+      m.porcentagem >= 100 ? 'todos' : m.porcentagem > 0 ? `${m.porcentagem}% da equipe` : '',
+    ].filter(Boolean);
+    return m.porcentagem >= 100 && !cargos.length ? 'Em teste, todos' : partes.length ? `Em teste, ${lista(partes)}` : 'Em teste, ninguém ainda';
+  }
+  return cargos.length ? (cargos.length > 2 ? `${cargos.length} cargos` : lista(cargos)) : 'Todos';
+}
+export function filtra(v: Modulo[], grupo: string, filtro: Filtro, busca: string): Modulo[] {
+  const b = semAcento(busca.trim());
+  const passa: Record<Filtro, (m: Modulo) => boolean> = {
+    tudo: () => true,
+    ligados: escolhido,
+    teste: (m) => escolhido(m) && m.estado === 'teste',
+    desligados: (m) => !escolhido(m) && !breve(m),
+    breve,
+  };
+  return v.filter((m) => passa[filtro](m) && (b ? semAcento(`${m.nome} ${m.texto}`).includes(b) : filtro !== 'tudo' || m.grupo === grupo));
+}
+export function resumo(v: Modulo[]): string {
+  const l = v.filter(escolhido);
+  const t = l.filter((m) => m.estado === 'teste').length;
+  return `${plural(l.length, 'ligado', 'ligados')}${t ? `, ${t} em teste` : ''}. Desligar esconde, nunca apaga.`;
+}

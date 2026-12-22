@@ -1,13 +1,10 @@
 //! Módulos ligam e desligam por clínica, cargo, pessoa e porcentagem. O padrão mora aqui; o banco só guarda
 //! o que cada clínica mudou.
 
-use std::{
-    collections::HashMap,
-    hash::{DefaultHasher, Hash, Hasher},
-    sync::Arc,
-};
+use std::{collections::HashMap, sync::Arc};
 
 use serde::Serialize;
+use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::{App, Cargo, Resposta};
@@ -143,11 +140,25 @@ pub fn acha(id: &str) -> Option<&'static Modulo> {
     MODULOS.iter().find(|m| m.id == id)
 }
 
-/// Porcentagem estável: a mesma pessoa cai sempre do mesmo lado, e cada módulo sorteia de novo.
+/// Porcentagem estável: a mesma pessoa cai sempre do mesmo lado, e cada módulo sorteia de novo. SHA-256 e não
+/// o `Hasher` do Rust, que pode mudar de uma versão para outra e trocaria todo mundo de lado na entrega.
 fn dentro(clinica: Uuid, modulo: &str, usuario: Uuid, porcentagem: i16) -> bool {
-    let mut h = DefaultHasher::new();
-    (clinica, modulo, usuario).hash(&mut h);
-    (h.finish() % 100) < u64::try_from(porcentagem).unwrap_or(0)
+    if porcentagem >= 100 {
+        return true;
+    }
+    let h = Sha256::new().chain_update(clinica).chain_update(modulo).chain_update(usuario).finalize();
+    (u32::from_le_bytes([h[0], h[1], h[2], h[3]]) % 100) < u32::try_from(porcentagem).unwrap_or(0)
+}
+
+/// O estado na clínica, sem olhar cargo nem pessoa: `ligado`, `teste` ou `desligado`.
+#[must_use]
+pub fn estado<'a>(ajustes: &'a Ajustes, m: &Modulo) -> &'a str {
+    match (m.padrao, ajustes.get(m.id)) {
+        (Fixo, _) | (Ligado, None) => "ligado",
+        (EmBreve, _) | (Desligado, None) => "desligado",
+        (_, Some(a)) => &a.estado,
+        (Teste, None) => "teste",
+    }
 }
 
 #[must_use]
@@ -175,6 +186,7 @@ impl App {
         if let Some(a) = self.ajustes.get(&clinica).await {
             return Ok(a);
         }
+        let epoca = self.epoca();
         let mut tx = self.tx_da_clinica(clinica).await?;
         let lista = sqlx::query_as::<_, Ajuste>(
             "select modulo, estado, cargos, usuarios, porcentagem, versao from modulos_clinica",
@@ -183,7 +195,7 @@ impl App {
         .await?;
         tx.commit().await?;
         let a = Arc::new(lista.into_iter().map(|a| (a.modulo.clone(), a)).collect::<Ajustes>());
-        self.ajustes.insert(clinica, a.clone()).await;
+        self.guarda(&self.ajustes, clinica, a.clone(), epoca).await;
         Ok(a)
     }
 }

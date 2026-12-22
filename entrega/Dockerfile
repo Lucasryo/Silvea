@@ -1,0 +1,29 @@
+# syntax=docker/dockerfile:1
+# Uma imagem só: o programa e as telas prontas, sem código, sem compilador e sem terminal.
+# Montar na raiz do repositório: docker build -f entrega/Dockerfile -t silvea .
+
+FROM node:22-bookworm-slim AS web
+WORKDIR /obra/web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY ferramentas/modelo /obra/ferramentas/modelo
+COPY web ./
+RUN npm run build
+
+FROM rust:1.97.0-slim-bookworm AS rust
+WORKDIR /obra/servidor
+COPY banco/migracoes /obra/banco/migracoes
+COPY servidor ./
+# As dependências ficam guardadas entre uma montagem e outra. O programa sai do guardado com a cópia.
+RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/obra/servidor/target \
+    cargo build --release --locked -p silvea && cp target/release/silvea /silvea
+
+FROM gcr.io/distroless/cc-debian12:nonroot
+COPY --from=rust /silvea /silvea
+COPY --from=web /obra/web/dist /web
+ENV SILVEA_WEB=/web SILVEA_PORTA=8081
+USER nonroot
+EXPOSE 8081
+HEALTHCHECK --interval=5s --timeout=4s --start-period=5s CMD ["/silvea", "pronto"]
+# SIGTERM fecha as telas ao vivo, termina o que começou e sai em até 10 segundos.
+ENTRYPOINT ["/silvea"]

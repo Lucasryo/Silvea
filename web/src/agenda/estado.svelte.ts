@@ -1,0 +1,271 @@
+import { SvelteMap } from 'svelte/reactivity';
+import { ehErro, ErroApi, le, pede, recado } from '../nucleo/api';
+import { avisos } from '../nucleo/avisos.svelte';
+import { uuid7 } from '../nucleo/id';
+import { aoVivo, sessao } from '../nucleo/sessao.svelte';
+import { diaFalado, horaDe, partes, segunda, somaDias } from '../nucleo/tempo';
+import type { AgendaResposta, Bloqueio, Compromisso, Dia, Espera, Id, Lista, Profissional, Sala, Situacao, TipoAtendimento } from '../nucleo/tipos';
+import { NOME } from './grade';
+
+export interface Lugar { inicio: string; profissional_id: Id; sala_id: Id | null; encaixe?: boolean }
+export interface Marcacao { paciente: { id: Id; nome: string }; profissional_id: Id; sala_id: Id | null; tipo_id: Id; inicio: string; duracao_min: number; encaixe: boolean; nota: string | null; espera_id: Id | null }
+
+/** A agenda na memória. O menu, a grade e os pop-outs leem daqui, e o aviso ao vivo troca só o cartão que mudou. */
+class Agenda {
+  comps = new SvelteMap<Id, Compromisso>();
+  bloqueios = new SvelteMap<Id, Bloqueio>();
+  profissionais = $state.raw<Profissional[]>([]);
+  salas = $state.raw<Sala[]>([]);
+  tipos = $state.raw<TipoAtendimento[]>([]);
+  espera = $state.raw<Espera[]>([]);
+  carregando = $state(false);
+  pronta = $state(false);
+  erro = $state('');
+  /** Quem chegou desde que esta página abriu. */
+  chegadas = $state.raw<{ id: Id; nome: string; quando: string }[]>([]);
+  #semanas = new Map<Dia, { v: string }>();
+  #vista: Dia = '';
+  #fila = new Map<Id, Promise<unknown>>();
+  #solta: (() => void)[] = [];
+
+  liga(): void {
+    if (this.#solta.length) return;
+    this.#solta = [
+      aoVivo.ouve('compromisso', (d) => this.aplica(d as Compromisso, true)),
+      aoVivo.ouve('espera', () => void this.buscaEspera()),
+      aoVivo.ouve('recarregue', () => void this.recarrega()),
+    ];
+    void this.mostra(sessao.hoje);
+    void this.buscaEspera();
+  }
+  desliga(): void {
+    for (const f of this.#solta) f();
+    this.#solta = [];
+  }
+
+  async mostra(dia: Dia): Promise<void> {
+    this.#vista = segunda(dia);
+    if (!this.#semanas.has(this.#vista)) await this.#busca(this.#vista);
+  }
+  async recarrega(): Promise<void> {
+    // A semana aberta e a de hoje. As outras são buscadas de novo quando alguém abrir.
+    const fica = new Set([this.#vista, segunda(sessao.hoje)]);
+    for (const s of this.#semanas.keys()) if (!fica.has(s)) this.#semanas.delete(s);
+    await Promise.all([...[...fica].filter(Boolean).map((s) => this.#busca(s)), this.buscaEspera()]);
+  }
+  async #busca(sem: Dia): Promise<void> {
+    const etiqueta = this.#semanas.get(sem) ?? { v: '' };
+    this.carregando = true;
+    try {
+      const r = await le<AgendaResposta | undefined>(`/agenda?de=${sem}&ate=${somaDias(sem, 6)}`, { etiqueta });
+      this.#semanas.set(sem, etiqueta);
+      this.erro = '';
+      if (!r) return;
+      sessao.acerta(r.agora);
+      this.profissionais = r.profissionais;
+      this.salas = r.salas;
+      this.tipos = r.tipos;
+      const veio = new Set(r.compromissos.map((c) => c.id));
+      const dentro = (inicio: string): boolean => {
+        const d = partes(inicio, sessao.fuso).dia;
+        return d >= sem && d <= somaDias(sem, 6);
+      };
+      for (const [id, c] of this.comps) if (c.versao > 0 && !veio.has(id) && dentro(c.inicio)) this.comps.delete(id);
+      for (const c of r.compromissos) this.aplica(c);
+      const bs = new Set(r.bloqueios.map((b) => b.id));
+      for (const [id, b] of this.bloqueios) if (!bs.has(id) && dentro(b.inicio)) this.bloqueios.delete(id);
+      for (const b of r.bloqueios) this.bloqueios.set(b.id, b);
+      this.pronta = true;
+    } catch (e) {
+      if (!ehErro(e, 'sem_sessao')) this.erro = recado(e);
+    } finally {
+      this.carregando = false;
+    }
+  }
+  async buscaEspera(): Promise<void> {
+    try {
+      this.espera = (await le<Lista<Espera>>('/agenda/espera')).itens;
+    } catch {
+      /* a lista de espera não pode derrubar a agenda */
+    }
+  }
+
+  /** Só entra o que é mais novo do que já está na tela. */
+  aplica(c: Compromisso, aoVivoMesmo = false): void {
+    const ja = this.comps.get(c.id);
+    if (ja && ja.versao >= c.versao) return;
+    this.comps.set(c.id, c);
+    if (aoVivoMesmo && c.situacao === 'chegou' && ja?.situacao !== 'chegou') {
+      this.chegadas = [{ id: c.id, nome: c.paciente.nome, quando: c.chegou_em ?? new Date().toISOString() }, ...this.chegadas.filter((x) => x.id !== c.id)].slice(0, 20);
+    }
+  }
+  doDia(dia: Dia): Compromisso[] {
+    return [...this.comps.values()].filter((c) => partes(c.inicio, sessao.fuso).dia === dia && c.situacao !== 'cancelado').sort((a, b) => a.inicio.localeCompare(b.inicio));
+  }
+  prof(id: Id | null): Profissional | undefined {
+    return this.profissionais.find((p) => p.id === id);
+  }
+  nomeTipo(id: Id): string {
+    return this.tipos.find((t) => t.id === id)?.nome ?? '';
+  }
+  nomeSala(id: Id | null): string {
+    return this.salas.find((s) => s.id === id)?.nome ?? 'sem sala';
+  }
+  duracaoDe(prof: Id, tipo: Id): number {
+    return this.prof(prof)?.tipos.find((t) => t.id === tipo)?.duracao_min ?? this.tipos.find((t) => t.id === tipo)?.duracao_min ?? 30;
+  }
+  onde(c: { inicio: string; profissional_id: Id }): string {
+    return `${diaFalado(partes(c.inicio, sessao.fuso).dia, sessao.hoje)} às ${horaDe(c.inicio, sessao.fuso)}, ${this.prof(c.profissional_id)?.curto ?? ''}`;
+  }
+
+  /**
+   * Muda na tela na hora e confere depois. Se o servidor recusar, o cartão volta para onde estava.
+   * Mudanças no mesmo cartão andam em fila: a segunda usa a versão que a primeira trouxe.
+   */
+  async #muda(id: Id, faz: (c: Compromisso) => Partial<Compromisso>, manda: (c: Compromisso) => Promise<Compromisso>, igual: (c: Compromisso) => boolean): Promise<boolean> {
+    const vez = (this.#fila.get(id) ?? Promise.resolve()).then(async () => {
+      const antes = this.comps.get(id);
+      if (!antes) return false;
+      const novo = { ...antes, ...faz(antes) };
+      this.comps.set(id, novo);
+      try {
+        this.aplica(await manda(antes));
+        return true;
+      } catch (e) {
+        if (this.comps.get(id) === novo) this.comps.set(id, antes);
+        if (ehErro(e, 'versao_antiga', 'passo_invalido', 'nao_encontrado')) {
+          const atual = await le<Compromisso>(`/agenda/compromissos/${id}`).catch(() => null);
+          if (atual) {
+            this.aplica(atual);
+            // Um clique repetido ou a resposta que se perdeu: já está como a pessoa queria.
+            if (igual(atual)) return true;
+            avisos.ruim(`Outra pessoa mexeu antes. ${atual.paciente.nome} agora: ${this.onde(atual)}, ${NOME[atual.situacao].toLowerCase()}.`);
+            return false;
+          }
+        }
+        if (!ehErro(e, 'sem_sessao')) avisos.ruim(recado(e));
+        return false;
+      }
+    });
+    this.#fila.set(id, vez);
+    return vez;
+  }
+
+  async passa(id: Id, para: Situacao, motivo?: string): Promise<boolean> {
+    const c = this.comps.get(id);
+    if (!c) return false;
+    const de = c.situacao;
+    const agora = new Date(sessao.agora).toISOString();
+    const ok = await this.#muda(
+      id,
+      () => ({ situacao: para, ...(para === 'chegou' && !c.chegou_em && { chegou_em: agora }), ...(para === 'atendimento' && { comecou_em: agora }), ...(para === 'finalizado' && { terminou_em: agora }) }),
+      (x) => pede<Compromisso>('POST', `/agenda/compromissos/${id}/situacao`, { versao: x.versao, para, ...(motivo && { motivo }) }),
+      (x) => x.situacao === para,
+    );
+    if (ok) {
+      const volta = para === 'finalizado' || (para === 'cancelado' && de !== 'marcado') ? null : de;
+      const texto = { marcado: 'voltou para a confirmar', confirmado: 'confirmou', chegou: 'chegou', atendimento: 'entrou em atendimento', finalizado: 'foi atendido, atendimento feito', faltou: 'faltou', cancelado: 'saiu da agenda' }[para];
+      avisos.mostra(`${c.paciente.nome}: ${texto}.`, volta ? () => void this.passaCalado(id, volta) : para === 'cancelado' ? () => void this.reabre(id, de) : undefined);
+    }
+    return ok;
+  }
+  async passaCalado(id: Id, para: Situacao): Promise<boolean> {
+    return this.#muda(id, () => ({ situacao: para }), (x) => pede<Compromisso>('POST', `/agenda/compromissos/${id}/situacao`, { versao: x.versao, para }), (x) => x.situacao === para);
+  }
+  /** Do cancelado só se volta para marcado. O resto do caminho é outro passo. */
+  async reabre(id: Id, ate: Situacao): Promise<void> {
+    if ((await this.passaCalado(id, 'marcado')) && ate !== 'marcado') await this.passaCalado(id, ate);
+  }
+
+  async move(id: Id, l: Lugar): Promise<boolean> {
+    const c = this.comps.get(id);
+    if (!c) return false;
+    const antes: Lugar = { inicio: c.inicio, profissional_id: c.profissional_id, sala_id: c.sala_id, encaixe: c.encaixe };
+    const ok = await this.#leva(id, l);
+    if (ok) avisos.mostra(`${c.paciente.nome} foi para ${this.onde(l)}.`, () => void this.#leva(id, antes));
+    return ok;
+  }
+  #leva(id: Id, l: Lugar): Promise<boolean> {
+    return this.#muda(
+      id,
+      (x) => ({ ...l, encaixe: l.encaixe ?? x.encaixe, fim: new Date(Date.parse(l.inicio) + Date.parse(x.fim) - Date.parse(x.inicio)).toISOString() }),
+      (x) => pede<Compromisso>('PATCH', `/agenda/compromissos/${id}`, { versao: x.versao, ...l }),
+      (x) => Date.parse(x.inicio) === Date.parse(l.inicio) && x.profissional_id === l.profissional_id,
+    );
+  }
+  async anota(id: Id, nota: string | null): Promise<boolean> {
+    return this.#muda(id, () => ({ nota }), (x) => pede<Compromisso>('PATCH', `/agenda/compromissos/${id}`, { versao: x.versao, nota }), (x) => x.nota === nota);
+  }
+
+  async marca(m: Marcacao): Promise<ErroApi | null> {
+    const id = uuid7();
+    const { paciente, ...resto } = m;
+    const vez: Compromisso = {
+      id, paciente, profissional_id: m.profissional_id, sala_id: m.sala_id, tipo_id: m.tipo_id, inicio: m.inicio, fim: new Date(Date.parse(m.inicio) + m.duracao_min * 60_000).toISOString(),
+      situacao: 'marcado', encaixe: m.encaixe, nota: m.nota, chegou_em: null, comecou_em: null, terminou_em: null, versao: 0,
+    };
+    this.comps.set(id, vez);
+    const envia = { id, paciente_id: paciente.id, ...resto };
+    try {
+      this.aplica(await pede<Compromisso>('POST', '/agenda/compromissos', envia, { repete: true }));
+      if (m.espera_id) this.espera = this.espera.filter((e) => e.id !== m.espera_id);
+      avisos.mostra(`Marcado: ${paciente.nome}, ${this.onde(m)}.`, () => void this.passa(id, 'cancelado', 'Marcado por engano'));
+      return null;
+    } catch (e) {
+      if (this.comps.get(id) === vez) this.comps.delete(id);
+      return e instanceof ErroApi ? e : new ErroApi(0, 'interno', recado(e));
+    }
+  }
+
+  async fechaHorario(b: Omit<Bloqueio, 'id'> & { manter?: boolean }): Promise<ErroApi | null> {
+    const id = uuid7();
+    try {
+      const r = await pede<Bloqueio>('POST', '/agenda/bloqueios', { id, ...b }, { repete: true });
+      this.bloqueios.set(id, r);
+      avisos.mostra(`Horário fechado: ${b.motivo}.`, () => void this.abreHorario(id));
+      return null;
+    } catch (e) {
+      return e instanceof ErroApi ? e : new ErroApi(0, 'interno', recado(e));
+    }
+  }
+  async abreHorario(id: Id): Promise<void> {
+    const b = this.bloqueios.get(id);
+    if (!b) return;
+    this.bloqueios.delete(id);
+    try {
+      await pede('DELETE', `/agenda/bloqueios/${id}`, undefined, { repete: true });
+      const { id: _, ...resto } = b;
+      avisos.mostra('Horário aberto de novo.', () => void this.fechaHorario({ ...resto, manter: true }));
+    } catch (e) {
+      if (!ehErro(e, 'nao_encontrado')) {
+        this.bloqueios.set(id, b);
+        avisos.ruim(recado(e));
+      }
+    }
+  }
+
+  async poeNaEspera(e: { paciente: { id: Id; nome: string }; profissional_id: Id | null; tipo_id: Id; preferencia: string | null }): Promise<ErroApi | null> {
+    const { paciente, ...resto } = e;
+    try {
+      const r = await pede<Espera>('POST', '/agenda/espera', { id: uuid7(), paciente_id: paciente.id, ...resto }, { repete: true });
+      this.espera = [...this.espera.filter((x) => x.id !== r.id), r];
+      avisos.mostra(`${paciente.nome} entrou na lista de espera.`, () => void this.tiraDaEspera(r, false));
+      return null;
+    } catch (x) {
+      return x instanceof ErroApi ? x : new ErroApi(0, 'interno', recado(x));
+    }
+  }
+  async tiraDaEspera(e: Espera, avisa = true): Promise<void> {
+    const antes = this.espera;
+    this.espera = antes.filter((x) => x.id !== e.id);
+    try {
+      await pede('DELETE', `/agenda/espera/${e.id}`, undefined, { repete: true });
+      if (avisa) avisos.mostra(`${e.paciente.nome} saiu da lista de espera.`, () => void this.poeNaEspera(e));
+    } catch (x) {
+      if (ehErro(x, 'nao_encontrado')) return;
+      this.espera = antes;
+      avisos.ruim(recado(x));
+    }
+  }
+}
+export const agenda = new Agenda();

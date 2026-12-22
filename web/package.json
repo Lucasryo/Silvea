@@ -1,0 +1,27 @@
+{
+  "name": "silvea-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "modelo": "node ferramentas/modelo.mjs",
+    "dev": "node ferramentas/modelo.mjs && vite",
+    "falso": "node falso/servidor.mjs",
+    "check": "node ferramentas/modelo.mjs && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
+    "test": "vitest run",
+    "build": "node ferramentas/modelo.mjs && vite build && node ferramentas/comprime.mjs",
+    "peso": "node ferramentas/peso.mjs"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
+    "@types/node": "^22.20.8",
+    "svelte": "^5.63.0",
+    "svelte-check": "^4.8.2",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}

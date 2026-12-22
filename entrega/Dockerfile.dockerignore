@@ -1,0 +1,9 @@
+*
+!banco/migracoes
+!ferramentas/modelo
+!servidor
+!web
+servidor/target
+web/node_modules
+web/dist
+**/.env*

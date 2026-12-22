@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use sqlx::{
-    AssertSqlSafe, PgPool, Postgres, Transaction,
+    AssertSqlSafe, Connection, PgPool, Postgres, Transaction,
     migrate::Migrator,
     postgres::{PgConnectOptions, PgPoolOptions},
 };
@@ -24,6 +24,17 @@ pub async fn conecta(opcoes: PgConnectOptions, conexoes: u32) -> Result<PgPool, 
         .min_connections(conexoes.min(4))
         // Sem conexão em 2 segundos é sinal de banco cheio: melhor avisar do que empilhar.
         .acquire_timeout(Duration::from_secs(2))
+        // Sem isto, cada pedido paga uma ida ao banco só para perguntar se a conexão está viva. Conexão que
+        // caiu sai do grupo ao ser devolvida; a que ficou parada é conferida antes do uso.
+        .test_before_acquire(false)
+        .before_acquire(|con, m| {
+            Box::pin(async move {
+                if m.idle_for > Duration::from_secs(30) {
+                    con.ping().await?;
+                }
+                Ok(true)
+            })
+        })
         .after_connect(|con, _| {
             Box::pin(async move {
                 sqlx::raw_sql(

@@ -1,0 +1,163 @@
+<script lang="ts">
+  import { le, recado } from '../nucleo/api';
+  import { sessao } from '../nucleo/sessao.svelte';
+  import { anos, idade } from '../nucleo/tempo';
+  import type { Lista, PacienteCurto } from '../nucleo/tipos';
+  import Rosto from './Rosto.svelte';
+  import { andou } from './lugar';
+
+  /** Busca de paciente com setas e Enter. */
+  interface Props {
+    rotulo?: string;
+    dica?: string;
+    escolhido?: { id: string; nome: string } | null;
+    onescolhe: (p: PacienteCurto | null) => void;
+    /** Se puder cadastrar, oferece o nome digitado. */
+    onnovo?: ((nome: string) => void) | undefined;
+    foco?: boolean;
+  }
+  const { rotulo = 'Paciente', dica = 'Nome, telefone ou CPF', escolhido = null, onescolhe, onnovo, foco = false }: Props = $props();
+  const id = $props.id();
+  // svelte-ignore state_referenced_locally
+  let texto = $state(escolhido?.nome ?? '');
+  let itens = $state<PacienteCurto[]>([]);
+  let vez = $state(0);
+  let aberto = $state(false);
+  let erro = $state('');
+  let buscou = $state('');
+  let t: ReturnType<typeof setTimeout> | undefined;
+  let corta: AbortController | undefined;
+  const nome = (p: PacienteCurto): string => p.nome_social ?? p.nome;
+  const total = $derived(itens.length + (onnovo && buscou.length > 2 ? 1 : 0));
+
+  function digita(): void {
+    if (escolhido) onescolhe(null);
+    clearTimeout(t);
+    corta?.abort();
+    erro = '';
+    const b = texto.trim();
+    if (b.length < 2) {
+      itens = [];
+      aberto = false;
+      buscou = '';
+      return;
+    }
+    t = setTimeout(async () => {
+      const c = (corta = new AbortController());
+      try {
+        const r = await le<Lista<PacienteCurto>>(`/pacientes?busca=${encodeURIComponent(b)}`, { sinal: c.signal });
+        itens = r.itens.slice(0, 6);
+        buscou = b;
+        vez = 0;
+        aberto = true;
+      } catch (e) {
+        if (!c.signal.aborted) erro = recado(e);
+      }
+    }, 220);
+  }
+  function escolhe(i: number): void {
+    aberto = false;
+    const p = itens[i];
+    if (p) {
+      texto = nome(p);
+      onescolhe(p);
+    } else if (i === itens.length) onnovo?.(buscou);
+  }
+  function tecla(e: KeyboardEvent): void {
+    if (!aberto || !total) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      vez = (vez + (e.key === 'ArrowDown' ? 1 : -1) + total) % total;
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      escolhe(vez);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      aberto = false;
+    }
+  }
+</script>
+
+<div class="acha">
+  <label class="campo">
+    <span>{rotulo}</span>
+    <input
+      class="entrada"
+      type="text"
+      autocomplete="off"
+      spellcheck="false"
+      placeholder={dica}
+      bind:value={texto}
+      oninput={digita}
+      onkeydown={tecla}
+      onblur={() => setTimeout(() => (aberto = false), 150)}
+      role="combobox"
+      aria-expanded={aberto}
+      aria-controls="{id}l"
+      aria-activedescendant={aberto && total ? `${id}${vez}` : undefined}
+      data-foco={foco || undefined}
+    />
+  </label>
+  {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
+  <ul id="{id}l" role="listbox" aria-label="Pessoas encontradas" hidden={!aberto}>
+    {#each itens as p, i (p.id)}
+      <!-- svelte-ignore a11y_click_events_have_key_events -->
+      <li class={{ vez: i === vez }} id="{id}{i}" role="option" aria-selected={i === vez} onclick={() => escolhe(i)} onpointermove={(e) => andou(e) && (vez = i)}>
+        <Rosto nome={nome(p)} t={34} />
+        <span class="cresce"><b class="corta">{nome(p)}</b><small class="corta">{[anos(idade(p.nascimento, sessao.hoje)), p.telefone].filter(Boolean).join(', ')}</small></span>
+      </li>
+    {:else}
+      <li class="nada" role="option" aria-selected="false" aria-disabled="true">Ninguém com esse nome.</li>
+    {/each}
+    {#if onnovo && buscou.length > 2}
+      <!-- svelte-ignore a11y_click_events_have_key_events -->
+      <li id="{id}{itens.length}" role="option" aria-selected={vez === itens.length} class={['novo', { vez: vez === itens.length }]} onclick={() => escolhe(itens.length)} onpointermove={(e) => andou(e) && (vez = itens.length)}>Criar a ficha de {buscou}</li>
+    {/if}
+  </ul>
+</div>
+
+<style>
+  .acha {
+    position: relative;
+  }
+  ul {
+    margin-top: 6px;
+    padding: 6px;
+    border: 1px solid var(--linha);
+    border-radius: 14px;
+    box-shadow: 0 8px 24px -12px rgb(27 23 18 / 0.2);
+    animation: sobe 200ms var(--curva);
+  }
+  li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 48px;
+    padding: 5px 8px;
+    border-radius: 10px;
+    cursor: pointer;
+  }
+  li.vez {
+    background: var(--suave);
+  }
+  b,
+  small {
+    display: block;
+    font-size: 14.5px;
+    font-weight: 600;
+  }
+  small {
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--tinta-2);
+  }
+  .nada {
+    color: var(--tinta-2);
+    cursor: default;
+  }
+  .novo {
+    color: var(--link);
+    font-weight: 600;
+  }
+</style>

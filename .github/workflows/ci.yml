@@ -1,0 +1,144 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Mudou de novo, o que estava correndo para. Na main cada commit vai até o fim: é dele que sai a imagem.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  # Senha só do Postgres descartável destes trabalhos.
+  DATABASE_URL: postgres://silvea_admin:dev@localhost/postgres
+
+jobs:
+  rust:
+    name: Rust
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: silvea_admin, POSTGRES_PASSWORD: dev, POSTGRES_DB: postgres }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U silvea_admin" --health-interval 2s --health-timeout 3s --health-retries 15
+    defaults: { run: { working-directory: servidor } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: rustup toolchain install
+      - run: cargo fmt --all --check
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with: { workspaces: servidor }
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+
+  web:
+    name: Web
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults: { run: { working-directory: web } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: npm run build
+      - run: npm run peso
+
+  programa:
+    name: Migrações e carga
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: silvea_admin, POSTGRES_PASSWORD: dev, POSTGRES_DB: postgres }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U silvea_admin" --health-interval 2s --health-timeout 3s --health-retries 15
+    defaults: { run: { working-directory: servidor } }
+    env:
+      SILVEA_COOKIE_SEGURO: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with: { workspaces: servidor }
+      - run: cargo build --release --locked -p silvea -p carga
+
+      - name: Banco do zero, com os exemplos duas vezes
+        env: { SILVEA_BANCO: "postgres://silvea_admin:dev@localhost/zero" }
+        run: |
+          psql "$DATABASE_URL" -c 'create database zero'
+          target/release/silvea migrar
+          target/release/silvea migrar
+          psql "$SILVEA_BANCO" -q -v ON_ERROR_STOP=1 -f ../banco/exemplo.sql
+          psql "$SILVEA_BANCO" -q -v ON_ERROR_STOP=1 -f ../banco/exemplo.sql
+
+      - name: Por cima do banco de antes
+        env:
+          SILVEA_BANCO: "postgres://silvea_admin:dev@localhost/antes"
+          ANTES: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: ../.github/migra-por-cima.sh
+
+      - name: Carga curta
+        env: { SILVEA_BANCO: "postgres://silvea_admin:dev@localhost/carga" }
+        run: |
+          psql "$DATABASE_URL" -c 'create database carga'
+          target/release/silvea migrar
+          target/release/carga semear --clinicas 6 --pacientes 2000 --meses 3
+          target/release/silvea > servidor.log &
+          sleep 2
+          # Máquina de CI é fraca e dividida: a meta aqui pega piora grande. A medida de verdade é a de 1200.
+          target/release/carga rodar --clinicas 6 --pessoas 240 --pacientes 2000 --segundos 30 --limite-p95-ms 100
+          target/release/carga rodar --so entrar --clinicas 6 --pessoas 240 --dentro 60 --limite-p95-ms 200
+      - name: Registro do servidor
+        if: failure()
+        run: tail -n 100 servidor.log || true
+
+  seguranca:
+    name: Segurança
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - name: Dependência do Rust com falha conhecida
+        uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+        with: { tool: cargo-audit@0.22.2 }
+      - run: cargo audit --file servidor/Cargo.lock --deny warnings
+      - name: Dependência das telas com falha conhecida
+        run: npm audit --audit-level=high
+        working-directory: web
+      - name: Segredo no código e no histórico
+        run: |
+          curl -sSfL -o gitleaks.tgz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tgz" | sha256sum -c
+          tar xzf gitleaks.tgz gitleaks
+          ./gitleaks git --no-banner --redact .
+
+  verde:
+    name: Tudo verde
+    if: always()
+    needs: [rust, web, programa, seguranca]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      # Uma conferência só para proteger a main. Trabalho pulado ou cancelado também não passa.
+      - run: test "$RESULTADOS" = "success success success success"
+        env:
+          RESULTADOS: ${{ join(needs.*.result, ' ') }}

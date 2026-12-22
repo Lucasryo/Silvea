@@ -4,7 +4,7 @@ Sistema white label para clínicas brasileiras. A logo da clínica aparece na te
 
 ## O sistema (em construção)
 - `servidor/` em Rust, `banco/` em Postgres, `web/` em Svelte 5. O `prototipo/` é a referência visual, não vai para o produto.
-- Antes de mexer, leia `docs/CONSTRUCAO.md` (regras e CI), `docs/OTIMIZACAO.md` (metas), `docs/API.md` (contrato) e `docs/ARQUITETURA.md`.
+- Antes de mexer, leia `docs/CONSTRUCAO.md` (regras e CI), `docs/OTIMIZACAO.md` (metas), `docs/API.md` e `docs/API-GESTAO.md` (contrato), `docs/PLANO.md` (ondas) e `docs/ARQUITETURA.md`.
 - Muitas clínicas no mesmo banco: `clinica_id` em toda tabela, `proteger()` e `App::tx`. Rota nova tem teste de vizinho.
 - Quatro agentes em `.claude/agents/`: `alicerce`, `agenda`, `clinico`, `telas`. Cada um só edita a própria área; a sessão principal junta e faz o commit.
 - Rodar: Postgres 16 no ar, `cd servidor`, `cargo run -p silvea -- migrar`, `psql < ../banco/exemplo.sql`, `cargo run -p silvea`. Endereço `http://lumiar.localhost:8081`, senha dos exemplos em `banco/exemplo.sql`.

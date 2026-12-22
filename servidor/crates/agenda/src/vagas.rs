@@ -1,0 +1,247 @@
+//! Horários livres. O banco traduz o expediente para instantes no fuso da clínica, porque é ele quem conhece
+//! as regras de horário de verão. Daqui para a frente é conta de intervalos, pura e testada.
+
+use axum::{Json, extract::State};
+use nucleo::{App, Erro, Permissao, Resposta, erro::Busca, sessao::Quem};
+use serde::{Deserialize, Serialize};
+use sqlx::FromRow;
+use time::{Duration, OffsetDateTime};
+use uuid::Uuid;
+
+use crate::tipos::{Dia, Hora, Lista};
+
+const MAXIMO: usize = 60;
+/// Vaga começa em minuto redondo, contado da abertura: depois de um encaixe que acabou às 10:14 vem 10:15.
+const GRADE: Duration = Duration::minutes(5);
+
+/// Um turno de um profissional num dia, já em instantes.
+#[derive(Debug, Clone, FromRow)]
+pub struct Turno {
+    profissional_id: Uuid,
+    sala_id: Option<Uuid>,
+    duracao_min: i32,
+    de: OffsetDateTime,
+    ate: OffsetDateTime,
+}
+
+/// Compromisso ou bloqueio. Sem pessoa e sem sala, fecha a clínica.
+#[derive(Debug, Clone, FromRow)]
+pub struct Ocupado {
+    profissional_id: Option<Uuid>,
+    sala_id: Option<Uuid>,
+    inicio: OffsetDateTime,
+    fim: OffsetDateTime,
+}
+
+impl Ocupado {
+    fn toca(&self, t: &Turno) -> bool {
+        self.profissional_id == Some(t.profissional_id)
+            || (self.sala_id.is_some() && self.sala_id == t.sala_id)
+            || (self.profissional_id.is_none() && self.sala_id.is_none())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Vaga {
+    profissional_id: Uuid,
+    sala_id: Option<Uuid>,
+    inicio: Hora,
+    fim: Hora,
+}
+
+fn redondo(t: OffsetDateTime, abre: OffsetDateTime) -> OffsetDateTime {
+    let (passou, passo) = ((t - abre).whole_seconds(), GRADE.whole_seconds());
+    abre + Duration::seconds((passou + passo - 1).div_euclid(passo) * passo)
+}
+
+/// `turnos` em ordem de abertura, `ocupados` em ordem de início. Devolve as primeiras `maximo` vagas.
+pub fn livres(agora: OffsetDateTime, turnos: &[Turno], ocupados: &[Ocupado], maximo: usize) -> Vec<Vaga> {
+    let mut vagas: Vec<Vaga> = Vec::new();
+    for t in turnos {
+        // Já há vagas que bastam, e daqui para a frente todas começam depois delas.
+        if vagas.len() >= maximo && vagas.iter().all(|v| v.inicio.0 <= t.de) {
+            break;
+        }
+        let dura = Duration::minutes(t.duracao_min.max(5).into());
+        let mut inicio = redondo(t.de.max(agora), t.de);
+        let mut no_turno =
+            ocupados.iter().filter(|o| o.inicio < t.ate && o.fim > t.de && o.toca(t)).peekable();
+        while inicio + dura <= t.ate {
+            // Em ordem de início: quem já acabou não volta a atrapalhar, e o primeiro que sobra decide.
+            while no_turno.next_if(|o| o.fim <= inicio).is_some() {}
+            match no_turno.peek() {
+                Some(o) if o.inicio < inicio + dura => inicio = redondo(o.fim, t.de),
+                _ => {
+                    vagas.push(Vaga {
+                        profissional_id: t.profissional_id,
+                        sala_id: t.sala_id,
+                        inicio: Hora(inicio),
+                        fim: Hora(inicio + dura),
+                    });
+                    inicio += dura;
+                }
+            }
+        }
+    }
+    vagas.sort_by_key(|v| (v.inicio, v.profissional_id));
+    vagas.dedup();
+    vagas.truncate(maximo);
+    vagas
+}
+
+#[derive(Deserialize)]
+pub struct Pedido {
+    profissional_id: Option<Uuid>,
+    tipo_id: Uuid,
+    de: Dia,
+    dias: Option<i32>,
+}
+
+pub async fn vagas(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Busca(q): Busca<Pedido>,
+) -> Resposta<Json<Lista<Vaga>>> {
+    s.exige(Permissao::VerAgenda)?;
+    let dias = q.dias.unwrap_or(7);
+    if !(1..=42).contains(&dias) {
+        return Err(Erro::invalido("periodo_invalido", "Procure em até 42 dias."));
+    }
+    let mut tx = app.tx(&s).await?;
+    let turnos: Vec<Turno> = sqlx::query_as(
+        "select d.id as profissional_id, d.sala_id, coalesce(pt.duracao_min, t.duracao_min)::int as duracao_min, \
+                (x.dia + make_interval(mins => e.de_min)) at time zone $5 as de, \
+                (x.dia + make_interval(mins => e.ate_min)) at time zone $5 as ate \
+         from generate_series($1::date::timestamp, $1::date::timestamp + make_interval(days => $2 - 1), '1 day') x(dia) \
+         join expedientes e on e.dia = extract(dow from x.dia)::int \
+         join profissionais d on d.id = e.profissional_id and d.ativo \
+         join profissional_tipos pt on pt.profissional_id = d.id and pt.tipo_id = $3 \
+         join tipos_atendimento t on t.id = pt.tipo_id and t.ativo \
+         where ($4::uuid is null or d.id = $4) order by de",
+    )
+    .bind(q.de)
+    .bind(dias)
+    .bind(q.tipo_id)
+    .bind(q.profissional_id)
+    .bind(&s.clinica.fuso)
+    .fetch_all(&mut *tx)
+    .await?;
+    let (Some(abre), Some(fecha)) = (turnos.first().map(|t| t.de), turnos.iter().map(|t| t.ate).max()) else {
+        tx.commit().await?;
+        return Ok(Json(Lista { itens: vec![], cursor: None }));
+    };
+    let ocupados: Vec<Ocupado> = sqlx::query_as(
+        "select profissional_id, sala_id, inicio, fim from compromissos \
+         where inicio > $1 - interval '12 hours' and inicio < $2 and fim > $1 \
+           and situacao not in ('cancelado','faltou') \
+         union all \
+         select profissional_id, sala_id, inicio, fim from bloqueios where fim > $1 and inicio < $2 \
+         order by inicio",
+    )
+    .bind(abre)
+    .bind(fecha)
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    let itens = livres(OffsetDateTime::now_utc(), &turnos, &ocupados, MAXIMO);
+    Ok(Json(Lista { itens, cursor: None }))
+}
+
+#[cfg(test)]
+mod testes {
+    use time::macros::datetime;
+
+    use super::*;
+
+    const EU: Uuid = Uuid::from_u128(1);
+    const SALA: Uuid = Uuid::from_u128(2);
+    const ANTES: OffsetDateTime = datetime!(2026-01-01 00:00 UTC);
+
+    fn turno(de: OffsetDateTime, ate: OffsetDateTime, duracao_min: i32) -> Turno {
+        Turno { profissional_id: EU, sala_id: Some(SALA), duracao_min, de, ate }
+    }
+    fn ocupa(p: Option<Uuid>, s: Option<Uuid>, inicio: OffsetDateTime, fim: OffsetDateTime) -> Ocupado {
+        Ocupado { profissional_id: p, sala_id: s, inicio, fim }
+    }
+    fn horas(v: &[Vaga]) -> Vec<(u8, u8)> {
+        v.iter().map(|v| (v.inicio.0.hour(), v.inicio.0.minute())).collect()
+    }
+
+    #[test]
+    fn pula_o_ocupado_e_recomeca_em_minuto_redondo() {
+        let t = turno(datetime!(2026-12-21 08:00 -3), datetime!(2026-12-21 12:00 -3), 45);
+        let o = [
+            ocupa(Some(EU), None, datetime!(2026-12-21 09:45 -3), datetime!(2026-12-21 10:14 -3)),
+            ocupa(
+                Some(Uuid::from_u128(9)),
+                None,
+                datetime!(2026-12-21 08:00 -3),
+                datetime!(2026-12-21 12:00 -3),
+            ),
+        ];
+        assert_eq!(horas(&livres(ANTES, &[t], &o, 60)), [(8, 0), (8, 45), (10, 15), (11, 0)]);
+    }
+
+    #[test]
+    fn sala_de_outro_e_clinica_fechada_tambem_ocupam() {
+        let t = turno(datetime!(2026-12-21 08:00 -3), datetime!(2026-12-21 12:00 -3), 60);
+        let o = [
+            ocupa(
+                Some(Uuid::from_u128(9)),
+                Some(SALA),
+                datetime!(2026-12-21 08:00 -3),
+                datetime!(2026-12-21 09:00 -3),
+            ),
+            ocupa(None, None, datetime!(2026-12-21 10:00 -3), datetime!(2026-12-21 11:00 -3)),
+        ];
+        assert_eq!(horas(&livres(ANTES, &[t], &o, 60)), [(9, 0), (11, 0)]);
+    }
+
+    #[test]
+    fn um_longo_por_cima_de_um_curto_nao_solta_vaga_no_meio() {
+        let t = turno(datetime!(2026-12-21 08:00 -3), datetime!(2026-12-21 12:00 -3), 30);
+        let o = [
+            ocupa(Some(EU), None, datetime!(2026-12-21 08:00 -3), datetime!(2026-12-21 11:30 -3)),
+            ocupa(Some(EU), None, datetime!(2026-12-21 08:30 -3), datetime!(2026-12-21 09:00 -3)),
+        ];
+        assert_eq!(horas(&livres(ANTES, &[t], &o, 60)), [(11, 30)]);
+    }
+
+    #[test]
+    fn nao_oferece_o_que_ja_passou() {
+        let t = turno(datetime!(2026-12-21 08:00 -3), datetime!(2026-12-21 12:00 -3), 60);
+        let agora = datetime!(2026-12-21 10:21 -3);
+        assert_eq!(horas(&livres(agora, &[t], &[], 60)), [(10, 25)]);
+    }
+
+    /// Nova York, 8/3/2026: às 2h o relógio pula para 3h. O turno de 0h às 6h tem 5 horas de verdade.
+    /// 1/11/2026: a 1h acontece duas vezes, e são 7 horas.
+    #[test]
+    fn dia_que_muda_o_relogio_tem_o_tanto_de_vagas_que_cabe() {
+        let curto = turno(datetime!(2026-03-08 00:00 -5), datetime!(2026-03-08 06:00 -4), 60);
+        let v = livres(ANTES, &[curto], &[], 60);
+        assert_eq!(v.len(), 5);
+        assert!(v.windows(2).all(|p| p[0].fim == p[1].inicio));
+        let longo = turno(datetime!(2026-11-01 00:00 -4), datetime!(2026-11-01 06:00 -5), 60);
+        assert_eq!(livres(ANTES, &[longo], &[], 60).len(), 7);
+    }
+
+    #[test]
+    fn turno_que_acaba_a_meia_noite_nao_passa_dela() {
+        let t = turno(datetime!(2026-12-21 22:00 -3), datetime!(2026-12-22 00:00 -3), 50);
+        let o = [ocupa(Some(EU), None, datetime!(2026-12-21 21:30 -3), datetime!(2026-12-21 22:10 -3))];
+        assert_eq!(horas(&livres(ANTES, &[t], &o, 60)), [(22, 10), (23, 0)]);
+    }
+
+    #[test]
+    fn para_no_maximo_e_devolve_as_primeiras() {
+        let dia = |d: i64| {
+            let de = datetime!(2026-12-21 08:00 -3) + Duration::days(d);
+            turno(de, de + Duration::hours(4), 30)
+        };
+        let outra = Turno { profissional_id: Uuid::from_u128(3), ..dia(0) };
+        let v = livres(ANTES, &[dia(0), outra, dia(1), dia(2)], &[], 10);
+        assert_eq!(v.len(), 10);
+        assert_eq!(v[9].inicio.0, datetime!(2026-12-21 10:00 -3));
+    }
+}

@@ -1,13 +1,26 @@
-use std::{sync::Arc, time::Duration};
+use std::{
+    hash::Hash,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering::SeqCst},
+    },
+    time::Duration,
+};
 
 use axum::extract::FromRef;
 use moka::future::Cache;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::{clinica::Clinica, eventos::Eventos, limites::Limites, modulos::Ajustes, sessao::Sessao};
+use crate::{
+    clinica::Clinica,
+    eventos::{Corte, Eventos},
+    limites::Limites,
+    modulos::Ajustes,
+    sessao::Sessao,
+};
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Config {
     pub banco_url: String,
     /// Fim do endereço das clínicas: `lumiar.silvea.app` tem base `silvea.app`.
@@ -17,6 +30,18 @@ pub struct Config {
     pub simultaneos: usize,
     /// Cookie só em https. Desligue apenas no computador de quem desenvolve.
     pub cookie_seguro: bool,
+}
+
+// Escrito à mão para a senha do banco nunca sair num registro.
+impl std::fmt::Debug for Config {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Config")
+            .field("dominio_base", &self.dominio_base)
+            .field("conexoes", &self.conexoes)
+            .field("simultaneos", &self.simultaneos)
+            .field("cookie_seguro", &self.cookie_seguro)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Config {
@@ -44,6 +69,8 @@ pub struct Dentro {
     pub(crate) clinicas: Cache<String, Option<Arc<Clinica>>>,
     pub(crate) sessoes: Cache<(Uuid, [u8; 32]), Arc<Sessao>>,
     pub(crate) ajustes: Cache<Uuid, Arc<Ajustes>>,
+    /// Sobe a cada limpeza da memória. Ver `App::guarda`.
+    epoca: AtomicU64,
 }
 
 impl std::ops::Deref for App {
@@ -62,31 +89,82 @@ impl App {
             limites: Limites::novo(config.simultaneos),
             eventos: Eventos::default(),
             clinicas: Cache::builder().max_capacity(10_000).time_to_live(validade).build(),
-            sessoes: Cache::builder()
-                .max_capacity(50_000)
-                .time_to_live(validade)
-                .support_invalidation_closures()
-                .build(),
+            sessoes: Cache::builder().max_capacity(50_000).time_to_live(validade).build(),
             ajustes: Cache::builder().max_capacity(10_000).time_to_live(validade).build(),
+            epoca: AtomicU64::new(0),
             config,
             banco,
         }))
     }
 
-    /// Tira uma sessão da memória deste servidor na hora. Os outros recebem pelo evento `cache`.
-    pub async fn esquece_sessao(&self, s: &Sessao) {
-        self.sessoes.invalidate(&(s.clinica.id, s.resumo_token)).await;
+    pub(crate) fn epoca(&self) -> u64 {
+        self.epoca.load(SeqCst)
     }
 
-    /// Esquece tudo o que está em memória de uma clínica.
-    pub(crate) async fn esquece(&self, clinica: Uuid) {
-        self.ajustes.invalidate(&clinica).await;
-        if self.sessoes.invalidate_entries_if(move |(c, _), _| *c == clinica).is_err() {
-            self.sessoes.invalidate_all();
+    /// Guarda o que veio do banco, mas só se nada foi limpo desde a leitura. Sem isto, quem leu antes de um
+    /// acesso ser cortado devolveria o acesso antigo à memória logo depois do corte.
+    /// `antes` é a `epoca` lida antes de ir ao banco.
+    pub(crate) async fn guarda<K, V>(&self, onde: &Cache<K, V>, chave: K, valor: V, antes: u64)
+    where
+        K: Hash + Eq + Clone + Send + Sync + 'static,
+        V: Clone + Send + Sync + 'static,
+    {
+        onde.insert(chave.clone(), valor).await;
+        if self.epoca() != antes {
+            onde.invalidate(&chave).await;
         }
-        self.clinicas.invalidate_all();
     }
+
+    /// Tira uma sessão da memória deste servidor na hora. Os outros recebem pelo evento `sessao`.
+    pub async fn esquece_sessao(&self, s: &Sessao) {
+        self.epoca.fetch_add(1, SeqCst);
+        self.sessoes.invalidate(&(s.clinica.id, s.resumo_token)).await;
+        self.eventos.corta(Corte::Pessoa(s.clinica.id, s.usuario));
+    }
+
+    /// Esquece as sessões de uma pessoa e confere de novo as telas dela. Chame depois de fechar a transação
+    /// que mudou o acesso; aos outros servidores, publique o evento `sessao` com o id da pessoa.
+    pub async fn esquece_pessoa(&self, clinica: Uuid, usuario: Uuid) {
+        self.epoca.fetch_add(1, SeqCst);
+        let dela: Vec<_> = self
+            .sessoes
+            .iter()
+            .filter(|(k, s)| k.0 == clinica && s.usuario == usuario)
+            .map(|(k, _)| *k)
+            .collect();
+        for k in dela {
+            self.sessoes.invalidate(&k).await;
+        }
+        self.eventos.corta(Corte::Pessoa(clinica, usuario));
+    }
+
+    /// Esquece os módulos de uma clínica. Aos outros servidores, publique o evento `modulos`.
+    pub async fn esquece_modulos(&self, clinica: Uuid) {
+        self.epoca.fetch_add(1, SeqCst);
+        self.ajustes.invalidate(&clinica).await;
+    }
+
+    /// Esquece tudo o que está em memória de uma clínica. Só dela: as outras seguem sem ir ao banco.
+    pub(crate) async fn esquece(&self, clinica: Uuid) {
+        self.esquece_modulos(clinica).await;
+        let sessoes: Vec<_> = self.sessoes.iter().filter(|(k, _)| k.0 == clinica).map(|(k, _)| *k).collect();
+        for k in sessoes {
+            self.sessoes.invalidate(&k).await;
+        }
+        // `None` também sai: a clínica pode ter acabado de nascer nesse endereço.
+        let enderecos: Vec<_> = self
+            .clinicas
+            .iter()
+            .filter(|(_, c)| c.as_ref().is_none_or(|c| c.id == clinica))
+            .map(|(k, _)| k)
+            .collect();
+        for k in enderecos {
+            self.clinicas.invalidate(&*k).await;
+        }
+    }
+
     pub(crate) fn esquece_tudo(&self) {
+        self.epoca.fetch_add(1, SeqCst);
         self.ajustes.invalidate_all();
         self.sessoes.invalidate_all();
         self.clinicas.invalidate_all();
@@ -96,5 +174,32 @@ impl App {
 impl FromRef<App> for PgPool {
     fn from_ref(a: &App) -> Self {
         a.banco.clone()
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    /// Quem leu o banco antes de um corte não pode devolver o acesso antigo à memória depois dele.
+    #[tokio::test]
+    async fn leitura_velha_nao_volta_para_a_memoria() {
+        let banco = PgPool::connect_lazy("postgres://ninguem@localhost/nada").unwrap();
+        let app = App::novo(Config::de_teste(String::new()), banco);
+        let c = crate::novo_id();
+        let antes = app.epoca();
+        app.guarda(&app.ajustes, c, Arc::default(), antes).await;
+        assert!(app.ajustes.get(&c).await.is_some());
+
+        let antes = app.epoca();
+        app.esquece_modulos(c).await;
+        app.guarda(&app.ajustes, c, Arc::default(), antes).await;
+        assert!(app.ajustes.get(&c).await.is_none());
+    }
+
+    #[test]
+    fn senha_do_banco_nao_sai_no_registro() {
+        let c = Config::de_teste("postgres://a:segredo@b/c".into());
+        assert!(!format!("{c:?}").contains("segredo"));
     }
 }

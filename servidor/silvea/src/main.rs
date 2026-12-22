@@ -1,17 +1,21 @@
-//! O programa que vai para o servidor. `silvea migrar` atualiza o banco, `silvea` atende.
+//! O programa que vai para o servidor. `silvea migrar` atualiza o banco, `silvea` atende e
+//! `silvea pronto` diz se já dá para mandar gente.
 
 mod rotas;
 
-use std::{env, error::Error, str::FromStr, time::Duration};
+use std::{env, error::Error, path::Path, str::FromStr, time::Duration};
 
+use axum::serve::{Listener, ListenerExt};
 use nucleo::{
     App, Config,
     banco::{MIGRACOES, conecta},
     eventos,
+    limites::avisa_recusas,
 };
-use sqlx::{Connection, PgConnection, postgres::PgConnectOptions};
+use sqlx::{Connection, PgConnection, migrate::Migrator, postgres::PgConnectOptions};
 use tokio::{
-    net::TcpListener,
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::{TcpListener, TcpStream},
     signal::unix::{SignalKind, signal},
 };
 
@@ -33,13 +37,20 @@ async fn main() -> Result<(), Box<dyn Error>> {
             tracing_subscriber::EnvFilter::try_from_env("SILVEA_REGISTRO").unwrap_or_else(|_| "info".into()),
         )
         .init();
+    if env::args().nth(1).as_deref() == Some("pronto") {
+        return pergunta_pronto().await;
+    }
     let banco_url = env::var("SILVEA_BANCO").map_err(|_| "falta SILVEA_BANCO")?;
 
     if env::args().nth(1).as_deref() == Some("migrar") {
         // Migração usa o dono do esquema. O servidor nunca precisa desta senha.
         let dono = env::var("SILVEA_BANCO_DONO").unwrap_or(banco_url);
         let mut con = PgConnection::connect(&dono).await?;
-        MIGRACOES.run(&mut con).await?;
+        // O CI usa a pasta para montar o banco como estava antes e subir as novas por cima.
+        match env::var("SILVEA_MIGRACOES") {
+            Ok(pasta) => Migrator::new(Path::new(&pasta)).await?.run(&mut con).await?,
+            Err(_) => MIGRACOES.run(&mut con).await?,
+        }
         tracing::info!("banco em dia");
         return Ok(());
     }
@@ -54,18 +65,37 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let banco = conecta(PgConnectOptions::from_str(&config.banco_url)?, config.conexoes).await?;
     let app = App::novo(config, banco);
     tokio::spawn(eventos::ouve(app.clone()));
+    tokio::spawn(avisa_recusas(app.clone()));
 
-    let porta = TcpListener::bind(("0.0.0.0", le("SILVEA_PORTA", 8081)?)).await?;
+    // Resposta curta sai na hora, sem esperar encher um pacote.
+    let porta = TcpListener::bind(("0.0.0.0", le("SILVEA_PORTA", 8081)?)).await?.tap_io(|c| {
+        let _ = c.set_nodelay(true);
+    });
     tracing::info!(endereco = %porta.local_addr()?, "no ar");
     let web = env::var("SILVEA_WEB").unwrap_or_else(|_| "../web/dist".into());
-    axum::serve(porta, rotas::todas(app.clone(), &web)).with_graceful_shutdown(ate_parar()).await?;
+    // `into_make_service` importa: sem ele o axum copia a tabela de rotas inteira a cada conexão, uns 100 KB por
+    // tela aberta, e piora a cada rota nova.
+    let servico = rotas::todas(app.clone(), &web).into_make_service();
+    axum::serve(porta, servico).with_graceful_shutdown(ate_parar(app.clone())).await?;
     app.banco.close().await;
     Ok(())
 }
 
-/// Parou de aceitar gente nova e termina o que começou. Tela com evento aberto é cortada em 10 segundos e
-/// volta sozinha em outro servidor.
-async fn ate_parar() {
+/// `silvea pronto`: a imagem final não tem `curl`, então o próprio programa pergunta se está atendendo.
+async fn pergunta_pronto() -> Result<(), Box<dyn Error>> {
+    let pergunta = async {
+        let mut c = TcpStream::connect(("127.0.0.1", le("SILVEA_PORTA", 8081)?)).await?;
+        c.write_all(b"GET /pronto HTTP/1.0\r\n\r\n").await?;
+        let mut r = [0u8; 12];
+        c.read_exact(&mut r).await?;
+        if r.ends_with(b" 200") { Ok(()) } else { Err("ainda não está pronto".into()) }
+    };
+    tokio::time::timeout(Duration::from_secs(3), pergunta).await?
+}
+
+/// Parou de aceitar gente nova e termina o que começou. Tela ao vivo fecha na hora e volta sozinha em outro
+/// servidor. O que passar de 10 segundos é cortado.
+async fn ate_parar(app: App) {
     let mut term = match signal(SignalKind::terminate()) {
         Ok(t) => t,
         Err(_) => return std::future::pending().await,
@@ -75,6 +105,7 @@ async fn ate_parar() {
         _ = tokio::signal::ctrl_c() => {}
     }
     tracing::info!("parando");
+    app.eventos.fecha_telas();
     tokio::spawn(async {
         tokio::time::sleep(Duration::from_secs(10)).await;
         std::process::exit(0);

@@ -103,19 +103,23 @@ impl App {
         if self.modulo_ligado(s, id).await? { Ok(()) } else { Err(Erro::ModuloDesligado) }
     }
 
-    async fn acha_sessao(&self, clinica: Arc<Clinica>, resumo: [u8; 32]) -> Resposta<Arc<Sessao>> {
+    pub(crate) async fn acha_sessao(&self, clinica: Arc<Clinica>, resumo: [u8; 32]) -> Resposta<Arc<Sessao>> {
         let chave = (clinica.id, resumo);
         if let Some(s) = self.sessoes.get(&chave).await {
             return Ok(s);
         }
+        let epoca = self.epoca();
         let mut tx = self.tx_da_clinica(clinica.id).await?;
         let l = sqlx::query_as::<_, Linha>(
-            "update sessoes s set vista_em = now() from usuarios u \
+            // Anota a visita de cinco em cinco minutos. A cada leitura, os pedidos juntos de quem acabou de
+            // abrir a tela esperariam um pelo outro para escrever na mesma linha.
+            "with v as (update sessoes set vista_em = now() \
+                        where token_hash = $1 and vista_em < now() - interval '5 minutes') \
+             select s.usuario_id, u.nome, u.email, u.cargo, u.permissoes_mais, u.permissoes_menos, \
+                    p.id as profissional_id \
+             from sessoes s join usuarios u on u.clinica_id = s.clinica_id and u.id = s.usuario_id and u.ativo \
              left join profissionais p on p.clinica_id = u.clinica_id and p.usuario_id = u.id and p.ativo \
-             where s.token_hash = $1 and s.expira_em > now() \
-               and u.clinica_id = s.clinica_id and u.id = s.usuario_id and u.ativo \
-             returning s.usuario_id, u.nome, u.email, u.cargo, u.permissoes_mais, u.permissoes_menos, \
-                       p.id as profissional_id",
+             where s.token_hash = $1 and s.expira_em > now()",
         )
         .bind(resumo.as_slice())
         .fetch_optional(&mut *tx)
@@ -132,7 +136,7 @@ impl App {
             profissional: l.profissional_id,
             resumo_token: resumo,
         });
-        self.sessoes.insert(chave, s.clone()).await;
+        self.guarda(&self.sessoes, chave, s.clone(), epoca).await;
         Ok(s)
     }
 }

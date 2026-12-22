@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest';
+import { arredonda, buracos, cruza, fechados, livres, primeiroLivre, raias, regua } from './grade';
+
+describe('raias', () => {
+  it('sozinho usa a largura toda', () => {
+    expect(raias([{ id: 'a', de: 0, ate: 30 }]).get('a')).toEqual({ raia: 0, de: 1 });
+  });
+  it('divide só quem se cruza e reaproveita a raia que vagou', () => {
+    const r = raias([
+      { id: 'a', de: 600, ate: 660 },
+      { id: 'b', de: 610, ate: 625 },
+      { id: 'c', de: 630, ate: 650 },
+      { id: 'd', de: 660, ate: 700 },
+    ]);
+    expect(r.get('a')).toEqual({ raia: 0, de: 2 });
+    expect(r.get('b')).toEqual({ raia: 1, de: 2 });
+    expect(r.get('c')).toEqual({ raia: 1, de: 2 });
+    expect(r.get('d')).toEqual({ raia: 0, de: 1 });
+  });
+});
+
+describe('livres', () => {
+  const dia = [{ de: 480, ate: 720 }, { de: 840, ate: 1080 }];
+  it('tira o ocupado das duas metades do dia', () => {
+    expect(livres(dia, [{ de: 495, ate: 540 }, { de: 700, ate: 860 }])).toEqual([
+      { de: 480, ate: 495 }, { de: 540, ate: 700 }, { de: 860, ate: 1080 },
+    ]);
+  });
+  it('aguenta ocupação sobreposta por encaixe', () => {
+    expect(livres([{ de: 480, ate: 600 }], [{ de: 480, ate: 560 }, { de: 500, ate: 520 }])).toEqual([{ de: 560, ate: 600 }]);
+  });
+  it('dia cheio não tem vaga', () => {
+    expect(livres([{ de: 480, ate: 600 }], [{ de: 400, ate: 700 }])).toEqual([]);
+  });
+  it('acha a primeira que cabe, já arredondada', () => {
+    const v = livres(dia, [{ de: 480, ate: 614 }]);
+    expect(primeiroLivre(v, 45, 0)).toBe(615);
+    expect(primeiroLivre(v, 45, 690)).toBe(840);
+    expect(primeiroLivre(v, 600)).toBeNull();
+  });
+  it('buraco pequeno demais não conta', () => {
+    expect(buracos([{ de: 600, ate: 640 }, { de: 700, ate: 800 }], 620)).toEqual([{ de: 700, ate: 800 }]);
+  });
+});
+
+describe('régua', () => {
+  it('estica até a hora cheia', () => {
+    expect(regua([{ de: 495, ate: 1010 }])).toEqual({ de: 480, ate: 1020 });
+    expect(regua([])).toEqual({ de: 480, ate: 1080 });
+  });
+  it('chama de almoço só o intervalo do meio', () => {
+    expect(fechados([{ de: 480, ate: 720 }, { de: 840, ate: 1020 }], { de: 480, ate: 1080 })).toEqual([
+      { de: 720, ate: 840, nome: 'Almoço' }, { de: 1020, ate: 1080, nome: 'Fechado' },
+    ]);
+    expect(fechados([], { de: 480, ate: 1080 })[0]?.nome).toBe('Não atende');
+  });
+  it('encostar não é cruzar', () => {
+    expect(cruza({ de: 0, ate: 30 }, { de: 30, ate: 60 })).toBe(false);
+    expect(arredonda(607)).toBe(600);
+    expect(arredonda(608)).toBe(615);
+  });
+});

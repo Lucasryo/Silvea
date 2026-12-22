@@ -1,0 +1,412 @@
+//! Ficha do paciente, sem dado clínico.
+
+use axum::{Json, extract::State, http::StatusCode};
+use nucleo::{
+    App, Erro, Permissao, Resposta, Sessao,
+    banco::Tx,
+    erro::{Busca, Caminho, Corpo},
+    novo_id,
+    sessao::Quem,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sqlx::FromRow;
+use time::{Date, Duration, Month, OffsetDateTime};
+use uuid::Uuid;
+
+use crate::tipos::{Dia, Lista, Mudanca, registra_e_avisa, texto, traduz, veio};
+
+const PAGINA: u8 = 30;
+
+#[derive(Serialize, FromRow)]
+pub struct Curto {
+    id: Uuid,
+    nome: String,
+    nome_social: Option<String>,
+    nascimento: Option<Dia>,
+    telefone: Option<String>,
+    convenio: Option<String>,
+    convenio_validade: Option<Dia>,
+}
+
+#[derive(Serialize, FromRow)]
+pub struct Completo {
+    #[serde(flatten)]
+    #[sqlx(flatten)]
+    curto: Curto,
+    cpf: Option<String>,
+    email: Option<String>,
+    versao: i32,
+    proximo: Option<Value>,
+}
+
+#[derive(Deserialize)]
+pub struct Procura {
+    #[serde(default)]
+    busca: String,
+    cursor: Option<Uuid>,
+}
+
+/// Divide a busca em começos de palavra. Só número, com ponto, traço ou parêntese, é telefone ou CPF: vira
+/// uma palavra só. A mais longa vem primeiro: é ela que percorre o índice, e costuma ser a mais rara.
+fn palavras(busca: &str) -> Vec<String> {
+    if !busca.chars().any(char::is_alphabetic) {
+        let n: String = busca.chars().filter(char::is_ascii_digit).collect();
+        return if n.is_empty() { vec![] } else { vec![n] };
+    }
+    let mut p: Vec<String> = busca
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|p| !p.is_empty())
+        .take(8)
+        .map(str::to_lowercase)
+        .collect();
+    p.sort_by_key(|p| std::cmp::Reverse(p.chars().count()));
+    // Letra solta no meio, como em D'Ávila, não está no índice.
+    if p.first().is_some_and(|p| p.chars().count() > 1) {
+        p.retain(|p| p.chars().count() > 1);
+    }
+    p.dedup();
+    p
+}
+
+/// Mais uma palavra que precisa bater. O banco junta uma vez quem tem a palavra e depois só confere: procurar
+/// paciente por paciente custava quatro vezes mais quando a combinação é rara.
+macro_rules! tambem {
+    ($n:literal) => {
+        concat!(
+            " and ($",
+            $n,
+            " = '' or w.paciente_id in (select a.paciente_id from paciente_palavras a \
+                where a.palavra >= sem_acento($",
+            $n,
+            ") and a.palavra < sem_acento($",
+            $n,
+            ") || chr(1114111)))"
+        )
+    };
+}
+
+/// Percorre o índice já em ordem de palavra e nome, e para na página cheia. Quem tem duas palavras que batem
+/// (Maria Marta, busca `mar`) só entra na primeira. `sem_acento` do texto fixo vira constante no plano.
+macro_rules! busca {
+    ($depois:literal) => {
+        concat!(
+            "select c.id, c.nome, c.nome_social, c.nascimento, c.telefone, c.convenio, c.convenio_validade \
+             from paciente_palavras w join pacientes c on c.clinica_id = w.clinica_id and c.id = w.paciente_id \
+             where w.palavra >= sem_acento($1) \
+               and w.palavra < sem_acento($1) || chr(case when $1 = '' then 1 else 1114111 end) \
+               and not exists (select 1 from paciente_palavras a \
+                               where a.clinica_id = w.clinica_id and a.paciente_id = w.paciente_id \
+                                 and $1 <> '' and a.palavra >= sem_acento($1) and a.palavra < w.palavra)",
+            tambem!(4),
+            tambem!(5),
+            tambem!(6),
+            tambem!(7),
+            $depois,
+            " order by w.palavra, w.nome, w.paciente_id limit $2"
+        )
+    };
+}
+
+pub async fn lista(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Busca(q): Busca<Procura>,
+) -> Resposta<Json<Lista<Curto>>> {
+    s.exige(Permissao::VerFichaPaciente)?;
+    if q.busca.len() > 200 {
+        return Err(Erro::invalido("busca_longa", "Use menos palavras na busca."));
+    }
+    let p = palavras(&q.busca);
+    if p.is_empty() && !q.busca.trim().is_empty() {
+        return Ok(Json(Lista { itens: vec![], cursor: None }));
+    }
+    // Palavra vazia é a lista inteira, na primeira, e não filtra nada, nas outras. Da sexta em diante sobram
+    // as mais curtas, como "da" e "dos".
+    let palavra = |i: usize| p.get(i).map_or("", String::as_str);
+    // O cursor é só o id: nome de paciente não vai parar no endereço. O lugar na lista sai do banco.
+    let sql = if q.cursor.is_some() {
+        busca!(
+            " and (w.palavra, w.nome, w.paciente_id) > \
+                 (select x.palavra, x.nome, x.paciente_id from paciente_palavras x \
+                  where x.paciente_id = $3 and x.palavra >= sem_acento($1) order by x.palavra limit 1)"
+        )
+    } else {
+        busca!(" and $3::uuid is null")
+    };
+    let mut tx = app.tx(&s).await?;
+    let itens = sqlx::query_as::<_, Curto>(sql)
+        .bind(palavra(0))
+        .bind(i64::from(PAGINA) + 1)
+        .bind(q.cursor)
+        .bind(palavra(1))
+        .bind(palavra(2))
+        .bind(palavra(3))
+        .bind(palavra(4))
+        .fetch_all(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(Json(Lista::corta(itens, PAGINA.into(), |c| c.id)))
+}
+
+/// Colunas do `Completo`. O próximo horário vem junto: uma ida só ao banco.
+macro_rules! completo {
+    () => {
+        "c.id, c.nome, c.nome_social, c.nascimento, c.telefone, c.convenio, c.convenio_validade, c.cpf, c.email, \
+         c.versao, (select jsonb_build_object('id', a.id, 'paciente', \
+               jsonb_build_object('id', c.id, 'nome', coalesce(c.nome_social, c.nome)), \
+               'profissional_id', a.profissional_id, 'sala_id', a.sala_id, 'tipo_id', a.tipo_id, \
+               'inicio', a.inicio, 'fim', a.fim, 'situacao', a.situacao, 'encaixe', a.encaixe, 'nota', a.nota, \
+               'chegou_em', a.chegou_em, 'comecou_em', a.comecou_em, 'terminou_em', a.terminou_em, \
+               'versao', a.versao) \
+             from compromissos a where a.clinica_id = c.clinica_id and a.paciente_id = c.id \
+               and a.inicio > now() - interval '12 hours' and a.fim > now() \
+               and a.situacao in ('marcado','confirmado','chegou','atendimento') \
+             order by a.inicio limit 1) as proximo"
+    };
+}
+
+impl Completo {
+    /// Quem não vê a agenda não fica sabendo do horário pela ficha.
+    fn para(mut self, s: &Sessao) -> Json<Self> {
+        if s.exige(Permissao::VerAgenda).is_err() {
+            self.proximo = None;
+        }
+        Json(self)
+    }
+}
+
+async fn le(tx: &mut Tx, id: Uuid) -> Resposta<Option<Completo>> {
+    Ok(sqlx::query_as(concat!("select ", completo!(), " from pacientes c where c.id = $1"))
+        .bind(id)
+        .fetch_optional(&mut **tx)
+        .await?)
+}
+
+pub async fn um(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Caminho(id): Caminho<Uuid>,
+) -> Resposta<Json<Completo>> {
+    s.exige(Permissao::VerFichaPaciente)?;
+    let mut tx = app.tx(&s).await?;
+    let c = le(&mut tx, id).await?.ok_or(Erro::NaoEncontrado)?;
+    tx.commit().await?;
+    Ok(c.para(&s))
+}
+
+/// Os campos que a pessoa pode mudar. O que não veio não vai para o banco e fica como está.
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+#[allow(clippy::option_option)]
+pub struct Ficha {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    nome: Option<String>,
+    #[serde(deserialize_with = "veio", skip_serializing_if = "Option::is_none")]
+    nome_social: Option<Option<String>>,
+    #[serde(deserialize_with = "veio", skip_serializing_if = "Option::is_none")]
+    nascimento: Option<Option<Dia>>,
+    #[serde(deserialize_with = "veio", skip_serializing_if = "Option::is_none")]
+    cpf: Option<Option<String>>,
+    #[serde(deserialize_with = "veio", skip_serializing_if = "Option::is_none")]
+    telefone: Option<Option<String>>,
+    #[serde(deserialize_with = "veio", skip_serializing_if = "Option::is_none")]
+    email: Option<Option<String>>,
+    #[serde(deserialize_with = "veio", skip_serializing_if = "Option::is_none")]
+    convenio: Option<Option<String>>,
+    #[serde(deserialize_with = "veio", skip_serializing_if = "Option::is_none")]
+    convenio_validade: Option<Option<Dia>>,
+}
+
+/// Confere os dois últimos números do CPF. Todos iguais passam na conta, mas não existem.
+fn cpf_certo(cpf: &str) -> bool {
+    let n: Vec<u32> = cpf.chars().filter_map(|c| c.to_digit(10)).collect();
+    if n.len() != 11 || n.iter().all(|d| *d == n[0]) {
+        return false;
+    }
+    [9usize, 10].into_iter().all(|k| {
+        let soma: u32 = n[..k].iter().zip((2..=11).rev().skip(10 - k)).map(|(d, peso)| d * peso).sum();
+        soma * 10 % 11 % 10 == n[k]
+    })
+}
+
+impl Ficha {
+    fn arruma(&mut self) -> Resposta<()> {
+        if let Some(n) = self.nome.take() {
+            let n = n.split_whitespace().collect::<Vec<_>>().join(" ");
+            if !(2..=160).contains(&n.chars().count()) {
+                return Err(Erro::invalido("nome_invalido", "Escreva o nome completo."));
+            }
+            self.nome = Some(n);
+        }
+        for (campo, limite, nome) in [
+            (&mut self.nome_social, 160, "Nome social"),
+            (&mut self.telefone, 30, "Telefone"),
+            (&mut self.email, 160, "E-mail"),
+            (&mut self.convenio, 80, "Convênio"),
+        ] {
+            if let Some(t) = campo.take() {
+                *campo = Some(texto(t, limite, nome)?);
+            }
+        }
+        if let Some(Some(e)) = &mut self.email {
+            *e = e.to_lowercase();
+            if !e.split_once('@').is_some_and(|(a, b)| !a.is_empty() && b.contains('.')) {
+                return Err(Erro::invalido("email_invalido", "Confira o e-mail."));
+            }
+        }
+        if let Some(Some(c)) = &mut self.cpf {
+            c.retain(|c| !matches!(c, '.' | '-' | ' '));
+            if c.is_empty() {
+                self.cpf = Some(None);
+            } else if c.len() != 11 || !cpf_certo(c) {
+                return Err(Erro::invalido("cpf_invalido", "Este CPF não existe. Confira os números."));
+            }
+        }
+        if let Some(Some(Dia(d))) = self.nascimento {
+            // Um dia de folga: o servidor está em outro fuso.
+            let amanha = OffsetDateTime::now_utc().date().saturating_add(Duration::DAY);
+            if d > amanha || Date::from_calendar_date(1900, Month::January, 1).is_ok_and(|a| d < a) {
+                return Err(Erro::invalido("nascimento_invalido", "Confira a data de nascimento."));
+            }
+        }
+        Ok(())
+    }
+
+    /// Nome dos campos que vieram, para o histórico. O valor não vai: seria dado pessoal copiado.
+    fn campos(&self) -> Resposta<(Value, Vec<String>)> {
+        let v = serde_json::to_value(self).map_err(|e| Erro::Interno(e.to_string()))?;
+        let nomes = v.as_object().map(|o| o.keys().cloned().collect()).unwrap_or_default();
+        Ok((v, nomes))
+    }
+}
+
+#[derive(Deserialize)]
+pub struct Novo {
+    id: Option<Uuid>,
+    #[serde(flatten)]
+    ficha: Ficha,
+}
+
+pub async fn cria(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Corpo(mut n): Corpo<Novo>,
+) -> Resposta<(StatusCode, Json<Completo>)> {
+    s.exige(Permissao::EditarPaciente)?;
+    n.ficha.arruma()?;
+    if n.ficha.nome.is_none() {
+        return Err(Erro::invalido("nome_invalido", "Escreva o nome completo."));
+    }
+    let id = n.id.unwrap_or_else(novo_id);
+    let (valores, campos) = n.ficha.campos()?;
+    let mut tx = app.tx(&s).await?;
+    let novo = sqlx::query_as::<_, Completo>(
+        "insert into pacientes as c (clinica_id, id, nome, nome_social, nascimento, cpf, telefone, email, convenio, \
+                                     convenio_validade) \
+         select $1, $2, r.nome, r.nome_social, r.nascimento, r.cpf, r.telefone, r.email, r.convenio, \
+                r.convenio_validade \
+         from jsonb_populate_record(null::pacientes, $3) r \
+         on conflict (clinica_id, id) do nothing \
+         returning id, nome, nome_social, nascimento, telefone, convenio, convenio_validade, cpf, email, versao, \
+                   null::jsonb as proximo",
+    )
+    .bind(s.clinica.id)
+    .bind(id)
+    .bind(valores)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|e| traduz(e.into()))?;
+    let c = if let Some(c) = novo {
+        let detalhe = json!({ "campos": campos });
+        // Ninguém está vendo este paciente ainda: não há tela para avisar.
+        let m = Mudanca { acao: "criou", alvo: "paciente", id, versao: 1, detalhe, avisa: false };
+        registra_e_avisa(&mut tx, &s, m).await?;
+        c
+    } else {
+        le(&mut tx, id).await?.ok_or(Erro::NaoEncontrado)?
+    };
+    tx.commit().await?;
+    Ok((StatusCode::CREATED, c.para(&s)))
+}
+
+#[derive(Deserialize)]
+pub struct Mudar {
+    versao: i32,
+    #[serde(flatten)]
+    ficha: Ficha,
+}
+
+pub async fn muda(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Caminho(id): Caminho<Uuid>,
+    Corpo(mut m): Corpo<Mudar>,
+) -> Resposta<Json<Completo>> {
+    s.exige(Permissao::EditarPaciente)?;
+    m.ficha.arruma()?;
+    // Só o nome aparece na agenda. Mudou outra coisa, nenhuma tela precisa buscar de novo.
+    let avisa = m.ficha.nome.is_some() || m.ficha.nome_social.is_some();
+    let (valores, campos) = m.ficha.campos()?;
+    let mut tx = app.tx(&s).await?;
+    // O registro começa igual ao que está no banco e só troca o que veio.
+    let mudado = sqlx::query_as::<_, Completo>(concat!(
+        "update pacientes c set (nome, nome_social, nascimento, cpf, telefone, email, convenio, convenio_validade) = \
+             (select r.nome, r.nome_social, r.nascimento, r.cpf, r.telefone, r.email, r.convenio, r.convenio_validade \
+              from jsonb_populate_record(c, $3) r), versao = c.versao + 1 \
+         where c.id = $1 and c.versao = $2 returning ",
+        completo!()
+    ))
+    .bind(id)
+    .bind(m.versao)
+    .bind(valores)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|e| traduz(e.into()))?;
+    let Some(c) = mudado else {
+        let existe =
+            sqlx::query("select 1 from pacientes where id = $1").bind(id).fetch_optional(&mut *tx).await?;
+        return Err(if existe.is_some() { Erro::VersaoAntiga } else { Erro::NaoEncontrado });
+    };
+    let detalhe = json!({ "campos": campos });
+    let m = Mudanca { acao: "mudou", alvo: "paciente", id, versao: c.versao, detalhe, avisa };
+    registra_e_avisa(&mut tx, &s, m).await?;
+    tx.commit().await?;
+    Ok(c.para(&s))
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn cpf_confere_o_digito() {
+        for certo in ["52998224725", "11144477735", "00000000191"] {
+            assert!(cpf_certo(certo), "{certo}");
+        }
+        for errado in ["52998224724", "11111111111", "5299822472", ""] {
+            assert!(!cpf_certo(errado), "{errado}");
+        }
+    }
+
+    #[test]
+    fn busca_vira_palavras() {
+        assert_eq!(palavras("mar silva"), ["silva", "mar"]);
+        assert_eq!(palavras("D'Ávila"), ["ávila"]);
+        assert_eq!(palavras("(11) 90000-0001"), ["11900000001"]);
+        assert_eq!(palavras("529.982"), ["529982"]);
+        assert_eq!(palavras("a"), ["a"]);
+        assert!(palavras(" %_ ").is_empty());
+    }
+
+    #[test]
+    fn campo_ausente_fica_e_nulo_limpa() {
+        let mut f: Ficha =
+            serde_json::from_value(json!({ "telefone": null, "email": "  ", "nome": " Nair  Coelho " }))
+                .unwrap();
+        f.arruma().unwrap();
+        let (v, campos) = f.campos().unwrap();
+        assert_eq!(v, json!({ "telefone": null, "email": null, "nome": "Nair Coelho" }));
+        assert_eq!(campos.len(), 3);
+    }
+}

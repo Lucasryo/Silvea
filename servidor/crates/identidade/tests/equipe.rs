@@ -1,0 +1,188 @@
+#![allow(clippy::unwrap_used)]
+use apoio::Banca;
+use axum::http::StatusCode as S;
+use nucleo::{Cargo, novo_id};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+
+async fn banca(dono: PgPool) -> Banca {
+    Banca::nova(dono, identidade::rotas().merge(identidade::rota_de_entrar())).await
+}
+fn codigo(v: &Value) -> &str {
+    v["erro"]["codigo"].as_str().unwrap_or("")
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn cria_lista_e_a_pessoa_entra(dono: PgPool) {
+    let b = banca(dono).await;
+    let nova = json!({ "id": novo_id(), "nome": " Lia Prado ", "email": "Lia@Lumiar.exemplo", "cargo": "Recepcao", "senha": "uma frase boa" });
+    let (st, p) = b.pede(0, Cargo::Gerencia, "POST", "/equipe", Some(nova.clone())).await;
+    assert_eq!(
+        (st, p["nome"].as_str(), p["email"].as_str()),
+        (S::CREATED, Some("Lia Prado"), Some("lia@lumiar.exemplo"))
+    );
+    assert_eq!(p["tem_pin"], false);
+    // Repetir o pedido devolve a mesma pessoa. Mudar o corpo com o mesmo id, não.
+    assert_eq!(
+        b.pede(0, Cargo::Gerencia, "POST", "/equipe", Some(nova.clone())).await,
+        (S::CREATED, p.clone())
+    );
+    let mut outra = nova.clone();
+    outra["nome"] = json!("Outra Pessoa");
+    let (st, e) = b.pede(0, Cargo::Gerencia, "POST", "/equipe", Some(outra.clone())).await;
+    assert_eq!((st, codigo(&e)), (S::CONFLICT, "id_repetido"));
+    outra["id"] = json!(novo_id());
+    let (st, e) = b.pede(0, Cargo::Gerencia, "POST", "/equipe", Some(outra)).await;
+    assert_eq!((st, codigo(&e)), (S::CONFLICT, "email_repetido"));
+
+    let (st, l) = b.pede(0, Cargo::Gerencia, "GET", "/equipe", None).await;
+    assert_eq!((st, l["itens"].as_array().unwrap().len()), (S::OK, 6));
+    assert!(!l.to_string().contains("argon2"), "resumo de senha não sai");
+    let entra = json!({ "email": "lia@lumiar.exemplo", "senha": "uma frase boa" });
+    assert_eq!(b.pede_com("lumiar", None, "POST", "/entrar", Some(entra)).await.0, S::NO_CONTENT);
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn dados_errados_sao_recusados(dono: PgPool) {
+    let b = banca(dono).await;
+    for (campo, valor, espera) in [
+        ("nome", json!(" x "), "nome_invalido"),
+        ("email", json!("sem arroba"), "email_invalido"),
+        ("senha", json!("curta"), "senha_fraca"),
+        ("cargo", json!("Rei"), "pedido_invalido"),
+    ] {
+        let mut c = json!({ "nome": "Lia Prado", "email": "lia@lumiar.exemplo", "cargo": "Recepcao", "senha": "uma frase boa" });
+        c[campo] = valor;
+        let (st, e) = b.pede(0, Cargo::Gerencia, "POST", "/equipe", Some(c)).await;
+        assert_eq!((st, codigo(&e)), (S::UNPROCESSABLE_ENTITY, espera));
+    }
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn sem_permissao_e_vizinho(dono: PgPool) {
+    let b = banca(dono).await;
+    let recepcao = b.casas[0].pessoas[&Cargo::Recepcao].id;
+    let rota = format!("/equipe/{recepcao}");
+    let muda = json!({ "versao": 1, "cargo": "Financeiro" });
+    for c in [Cargo::Recepcao, Cargo::Profissional, Cargo::Enfermagem, Cargo::Financeiro] {
+        assert_eq!(b.pede(0, c, "GET", "/equipe", None).await.0, S::FORBIDDEN);
+        let nova = json!({ "nome": "Lia Prado", "email": "l@x.exemplo", "cargo": "Recepcao", "senha": "uma frase boa" });
+        assert_eq!(b.pede(0, c, "POST", "/equipe", Some(nova)).await.0, S::FORBIDDEN);
+        assert_eq!(b.pede(0, c, "PATCH", &rota, Some(muda.clone())).await.0, S::FORBIDDEN);
+    }
+    // A gerente da Aroeira não alcança ninguém da Lumiar.
+    assert_eq!(b.pede(1, Cargo::Gerencia, "PATCH", &rota, Some(muda)).await.0, S::NOT_FOUND);
+    let l = b.pede(1, Cargo::Gerencia, "GET", "/equipe", None).await.1;
+    assert!(!l.to_string().contains("lumiar"));
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn trocar_cargo_derruba_a_sessao_na_hora(dono: PgPool) {
+    let b = banca(dono).await;
+    let alvo = b.casas[0].pessoas[&Cargo::Recepcao].id;
+    let rota = format!("/equipe/{alvo}");
+    // Sessão quente na memória do servidor: é o caso que daria errado.
+    assert_eq!(b.pede(0, Cargo::Recepcao, "GET", "/eu", None).await.0, S::OK);
+    let (st, p) =
+        b.pede(0, Cargo::Gerencia, "PATCH", &rota, Some(json!({ "versao": 1, "cargo": "Financeiro", "mais": ["VerIndicadores"], "menos": ["VerAgenda"] }))).await;
+    assert_eq!((st, p["cargo"].as_str(), p["versao"].as_i64()), (S::OK, Some("Financeiro"), Some(2)));
+    let tem = |n: &str| p["permissoes"].as_array().unwrap().contains(&json!(n));
+    assert!(tem("VerIndicadores") && tem("VerFinanceiro") && !tem("VerAgenda") && !tem("EditarAgenda"));
+    assert_eq!(b.pede(0, Cargo::Recepcao, "GET", "/eu", None).await.0, S::UNAUTHORIZED);
+    // Versão velha não passa por cima de quem mudou antes.
+    let (st, e) =
+        b.pede(0, Cargo::Gerencia, "PATCH", &rota, Some(json!({ "versao": 1, "ativo": false }))).await;
+    assert_eq!((st, codigo(&e)), (S::CONFLICT, "versao_antiga"));
+    let l = b.pede(0, Cargo::Gerencia, "GET", &format!("/auditoria?alvo_id={alvo}"), None).await.1;
+    assert_eq!(l["itens"][0]["acao"], "mudou_acesso");
+    assert_eq!(l["itens"][0]["detalhe"]["de"]["cargo"], "Recepcao");
+    assert_eq!(l["itens"][0]["usuario"]["nome"], "Gerencia");
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn mudar_so_o_nome_nao_derruba(dono: PgPool) {
+    let b = banca(dono).await;
+    let rota = format!("/equipe/{}", b.casas[0].pessoas[&Cargo::Recepcao].id);
+    assert_eq!(b.pede(0, Cargo::Recepcao, "GET", "/eu", None).await.0, S::OK);
+    let c = json!({ "versao": 1, "nome": "Bia Moura" });
+    assert_eq!(b.pede(0, Cargo::Gerencia, "PATCH", &rota, Some(c)).await.0, S::OK);
+    let (st, eu) = b.pede(0, Cargo::Recepcao, "GET", "/eu", None).await;
+    assert_eq!((st, eu["usuario"]["nome"].as_str()), (S::OK, Some("Bia Moura")));
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn ninguem_mexe_no_proprio_acesso(dono: PgPool) {
+    let b = banca(dono).await;
+    let rota = format!("/equipe/{}", b.casas[0].pessoas[&Cargo::Gerencia].id);
+    for c in [
+        json!({ "versao": 1, "mais": ["VerProntuario"] }),
+        json!({ "versao": 1, "cargo": "Recepcao" }),
+        json!({ "versao": 1, "ativo": false }),
+    ] {
+        let (st, e) = b.pede(0, Cargo::Gerencia, "PATCH", &rota, Some(c)).await;
+        assert_eq!((st, codigo(&e)), (S::CONFLICT, "proprio_acesso"));
+    }
+    assert_eq!(
+        b.pede(0, Cargo::Gerencia, "PATCH", &rota, Some(json!({ "versao": 1, "nome": "Sofia Lins" })))
+            .await
+            .0,
+        S::OK
+    );
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn quem_so_cuida_da_equipe_nao_vira_gerente_nem_tira_a_gerente(dono: PgPool) {
+    let b = banca(dono).await;
+    sqlx::query("update usuarios set permissoes_mais = 1 << 25 where cargo = 'Recepcao'")
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    let nova = json!({ "nome": "Conta Extra", "email": "extra@lumiar.exemplo", "cargo": "Gerencia", "senha": "uma frase boa" });
+    assert_eq!(b.pede(0, Cargo::Recepcao, "POST", "/equipe", Some(nova)).await.0, S::FORBIDDEN);
+    let casa = &b.casas[0];
+    for (alvo, c) in [
+        (Cargo::Financeiro, json!({ "versao": 1, "cargo": "Gerencia" })),
+        (Cargo::Financeiro, json!({ "versao": 1, "mais": ["GerenciarUsuarios"] })),
+        (Cargo::Gerencia, json!({ "versao": 1, "ativo": false })),
+    ] {
+        let rota = format!("/equipe/{}", casa.pessoas[&alvo].id);
+        assert_eq!(b.pede(0, Cargo::Recepcao, "PATCH", &rota, Some(c)).await.0, S::FORBIDDEN);
+    }
+    // O resto ela pode.
+    let rota = format!("/equipe/{}", casa.pessoas[&Cargo::Financeiro].id);
+    assert_eq!(
+        b.pede(0, Cargo::Recepcao, "PATCH", &rota, Some(json!({ "versao": 1, "ativo": false }))).await.0,
+        S::OK
+    );
+}
+
+/// Duas gerentes se tiram no mesmo instante. Uma ganha, a outra descobre que já não pode.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_clinica_nunca_fica_sem_gerencia(dono: PgPool) {
+    let b = banca(dono).await;
+    let casa = &b.casas[0];
+    sqlx::query("update usuarios set cargo = 'Gerencia' where cargo = 'Financeiro'")
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    let (a, f) = (&casa.pessoas[&Cargo::Gerencia], &casa.pessoas[&Cargo::Financeiro]);
+    let fora = || Some(json!({ "versao": 1, "ativo": false }));
+    let (ra, rf) = (format!("/equipe/{}", f.id), format!("/equipe/{}", a.id));
+    let (x, y) = tokio::join!(
+        b.pede_com("lumiar", Some(&a.token), "PATCH", &ra, fora()),
+        b.pede_com("lumiar", Some(&f.token), "PATCH", &rf, fora()),
+    );
+    let mut st = [x.0, y.0];
+    st.sort_unstable();
+    assert_eq!(st, [S::OK, S::UNAUTHORIZED]);
+
+    // Sobrou exatamente uma, e ela não consegue sair sozinha.
+    let n: i64 = sqlx::query_scalar(
+        "select count(*) from usuarios where ativo and cargo = 'Gerencia' and clinica_id = $1",
+    )
+    .bind(casa.id)
+    .fetch_one(&b.dono)
+    .await
+    .unwrap();
+    assert_eq!(n, 1);
+}

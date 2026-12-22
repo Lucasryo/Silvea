@@ -14,6 +14,9 @@ nucleo.workspace = true
 identidade.workspace = true
 agenda.workspace = true
 clinico.workspace = true
+financeiro.workspace = true
+operacao.workspace = true
+documentos.workspace = true
 axum.workspace = true
 mimalloc.workspace = true
 serde_json.workspace = true
@@ -25,3 +28,7 @@ tower-http.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 uuid.workspace = true
+
+[dev-dependencies]
+apoio.workspace = true
+futures-util.workspace = true

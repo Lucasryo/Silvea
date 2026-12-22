@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest';
+import { completa, diaDela, dicas, doseFalada, doTexto, extenso, folhas, itemDe, leInstrucao, unidades } from './leitura';
+
+describe('como tomar', () => {
+  it.each([
+    ['1 comprimido de 8 em 8 horas por 5 dias, depois de comer', 1, 3, 5, 15],
+    ['1 comprimido uma vez por dia, uso contínuo', 1, 1, 30, 30],
+    ['meio comprimido à noite por 2 semanas', 0.5, 1, 14, 7],
+    ['2 cápsulas 2x ao dia por sete dias', 2, 2, 7, 28],
+    ['20 gotas a cada 6 horas por 3 dias', 20, 4, 3, 240],
+    ['um comprimido de manhã e à noite por 10 dias', 1, 2, 10, 20],
+    ['1 comprimido e meio 1x ao dia por 2 dias', 1.5, 1, 2, 3],
+    ['5 ml duas vezes por dia por 1 mês', 5, 2, 30, 300],
+  ])('%s', (f, dose, vezes, dias, q) => {
+    expect(leInstrucao(f)).toMatchObject({ dose, vezes, dias, quantidade: q, completa: true });
+  });
+  it('de 8 em 8 horas não vira dose', () => {
+    expect(leInstrucao('de 8 em 8 horas').dose).toBe(0);
+  });
+  it('se necessário não entra no relógio', () => {
+    const l = leInstrucao('1 comprimido se tiver dor, de 6 em 6 horas por 3 dias');
+    expect(l).toMatchObject({ seNecessario: true, vezes: 4 });
+  });
+  it('mostra sempre o pedaço que falta', () => {
+    let f = '';
+    for (const e of ['1 comprimido', 'de 8 em 8 horas', 'por 5 dias']) {
+      const d = dicas(leInstrucao(f), 'comprimido')[0]!;
+      expect(d.t).toBe(e);
+      f = completa(f, d);
+    }
+    expect(leInstrucao(f).completa).toBe(true);
+    expect(dicas(leInstrucao(f), 'comprimido').map((x) => x.t)).toContain('depois de comer');
+  });
+});
+
+describe('folha', () => {
+  const med = (nome: string, tipo: 'simples' | 'antibiotico' | 'controlado') => itemDe({ id: null, nome, unidade: 'comprimido', tipo }, '1 comprimido à noite por 30 dias');
+  it('controlado vai sozinho, e vale a folha que o servidor disse', () => {
+    expect(folhas([med('A', 'antibiotico'), med('B', 'controlado')]).map((f) => f.itens.map((i) => i.nome))).toEqual([['A'], ['B']]);
+    expect(folhas([{ ...med('A', 'simples'), folha: 'controlado' }])).toMatchObject([{ controlada: true }]);
+    expect(folhas([])).toHaveLength(1);
+  });
+  it('manda contínuo sem último dia e se precisar sem horário', () => {
+    const m = { id: null, nome: 'X', unidade: 'comprimido', tipo: 'simples' as const };
+    expect(itemDe(m, '1 comprimido uma vez por dia, uso contínuo')).toMatchObject({ dias: null, continuo: true, vezes: 1, quantidade: 30 });
+    expect(itemDe(m, '1 comprimido se tiver dor por 3 dias')).toMatchObject({ vezes: null, se_precisar: true, dias: 3 });
+    expect(itemDe(m, '')).toMatchObject({ dose: null, vezes: null, dias: null, quantidade: null });
+  });
+  it('escreve por extenso', () => {
+    expect([15, 30, 45, 100, 120].map(extenso)).toEqual(['quinze', 'trinta', 'quarenta e cinco', 'cem', 'cento e vinte']);
+  });
+  it('plural e gênero', () => {
+    expect(doseFalada(0.5, 'cápsula')).toBe('meia cápsula');
+    expect(doseFalada(2, 'comprimido')).toBe('2 comprimidos');
+    expect(unidades('ml', 5)).toBe('ml');
+    expect(unidades('aplicação', 2)).toBe('aplicações');
+  });
+  it('monta o dia da pessoa', () => {
+    const d = diaDela([itemDe({ id: null, nome: 'X', unidade: 'comprimido', tipo: 'simples' }, '1 comprimido de 8 em 8 horas por 5 dias')], '2026-12-21');
+    expect(d.horas.map((h) => h.h)).toEqual([6, 14, 22]);
+    expect(d.notas[0]?.texto).toBe('até sexta, 25/12.');
+  });
+  it('tira remédio e jeito da frase da evolução', () => {
+    expect(doTexto('Prescrevo amoxicilina 500 mg, 1 cápsula de 8 em 8 horas por 7 dias.')).toEqual({ nome: 'amoxicilina 500 mg', como: '1 cápsula de 8 em 8 horas por 7 dias' });
+    expect(doTexto('Renovo losartana')).toEqual({ nome: 'losartana', como: '' });
+    expect(doTexto('Caminhar')).toBeNull();
+  });
+});
