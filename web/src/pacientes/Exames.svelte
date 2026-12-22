@@ -74,7 +74,7 @@
             <svg viewBox="0 0 100 100" aria-hidden="true" preserveAspectRatio="none"><polyline points={caminho(s)} /></svg>
             {#each s.pontos as q, j (q.exame_id + j)}<i class={{ fora: foraDe(q), palavra: h[j] === null, vez: q === p && dia }} style:left="{x(q.feito_em)}%" style:top="{100 - (h[j] ?? 50)}%"></i>{/each}
           </span>
-          <span class={['valor', { apagado: dia && p.feito_em !== dia }]}><b>{dizValor(p)}<small>{s.unidade ?? ''}</small></b>
+          <span class={['quanto', { apagado: dia && p.feito_em !== dia }]}><b>{dizValor(p)}<small>{s.unidade ?? ''}</small></b>
             {#if foraDe(p)}<em><Icone nome={p.fora === 'acima' ? 'cima' : 'baixo'} t={14} />{p.fora}</em>{:else if p.fora}<small>na faixa</small>{:else if dizFaixa(p)}<small>{dizFaixa(p)}</small>{/if}</span>
         </button></li>
       {/each}
@@ -93,7 +93,7 @@
     min-height: var(--alvo);
   }
   header .bt {
-    margin-right: -18px;
+    margin-right: -8px;
     color: var(--link);
   }
   .topo,
@@ -200,24 +200,24 @@
   .risco i.vez {
     transform: scale(1.5);
   }
-  .valor {
+  .quanto {
     line-height: 1.25;
     font-variant-numeric: tabular-nums;
   }
-  .valor.apagado {
+  .quanto.apagado {
     opacity: 0.45;
   }
-  .valor b {
+  .quanto b {
     display: block;
     font-size: 15px;
     font-weight: 600;
   }
-  .valor small {
+  .quanto small {
     color: var(--tinta-2);
     font-size: 12px;
     font-weight: 400;
   }
-  .valor b small {
+  .quanto b small {
     margin-left: 4px;
   }
   em {

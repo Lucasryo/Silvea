@@ -1,0 +1,27 @@
+import { describe, expect, it } from 'vitest';
+import { pagina } from './levar';
+
+const t = (dados: Record<string, Record<string, unknown>[]>) => pagina({ clinica: 'Lumiar', aviso: 'Tudo.', dados }, 'Nair Coelho', 'America/Sao_Paulo', Date.parse('2026-12-21T13:20:00Z'));
+
+describe('levar tudo da ficha', () => {
+  it('nada do que alguém escreveu vira código', () => {
+    const h = t({ alergias: [{ substancia: '<img src=x onerror=alert(1)>', '<b>x</b>': 'y"&' }] });
+    expect(h).not.toContain('<img');
+    expect(h).not.toContain('<b>x');
+    expect(h).toContain('&#60;img');
+    expect(h).toContain('y&#34;&#38;');
+  });
+  it('fala a língua de gente: data, dinheiro, sim e não', () => {
+    const h = t({ pacientes: [{ id: 'abc', versao: 3, nascimento: '1968-05-14', criado_em: '2026-12-21T13:20:00Z', assinada_por: 'zz' }], lancamentos: [{ valor: 35000 }], receitas: [{ itens: [{ nome: 'Losartana', continuo: true, medicamento_id: null }] }] });
+    expect(h).toContain('14/05/1968');
+    expect(h).toContain('21/12/2026, 10:20');
+    expect(h).toMatch(/R\$\s350/);
+    expect(h).toContain('<dt>Uso contínuo</dt><dd>Sim</dd>');
+    expect(h).not.toContain('abc');
+    expect(h).not.toContain('zz');
+  });
+  it('tabela que a tela não conhece ainda sai, com o nome dela, no fim', () => {
+    const h = t({ coisa_nova: [{ oi: 'olá' }], pacientes: [{ nome: 'Nair' }] });
+    expect(h.indexOf('Coisa nova')).toBeGreaterThan(h.indexOf('Cadastro'));
+  });
+});
