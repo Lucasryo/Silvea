@@ -79,14 +79,14 @@ export function dizAntes(p: Periodo): string {
   if (p.de === primeiroDia(m) && mesDe(p.ate) === m) return `até ${Number(p.ate.slice(8))} de ${MESES[Number(m.slice(5)) - 1]}`;
   return `de ${diaCurto(p.de)} a ${diaCurto(p.ate)}`;
 }
-/** `12% a mais que`, `3% a menos que`, `igual a`. Sem antes não há comparação. Porcentagem e nota comparam por diferença. */
+/** `12% a mais que`, `3% a menos que`, `4 vezes o que foi`, `igual a`. Sem antes não há comparação. Porcentagem e nota comparam por diferença. */
 export function contra(f: Forma, agora: Celula, antes: Celula): string {
   if (typeof agora !== 'number' || typeof antes !== 'number') return '';
   if (agora === antes) return 'igual a';
   if (f === 'porcento') return `era ${mostra(f, antes)}`;
   if (antes <= 0) return '';
   const p = Math.round((Math.abs(agora - antes) / antes) * 100);
-  return p === 0 ? 'quase igual a' : p >= 300 ? `${UMA.format(agora / antes)} vezes` : `${p}% a ${agora > antes ? 'mais' : 'menos'} que`;
+  return p === 0 ? 'quase igual a' : p >= 300 ? `${UMA.format(agora / antes)} vezes o que foi` : `${p}% a ${agora > antes ? 'mais' : 'menos'} que`;
 }
 
 /** As primeiras colunas de texto dizem de quem é a linha. */
@@ -139,6 +139,9 @@ export function vitrine(id: string, t: Tabela): Vitrine {
     const x = i < 0 ? null : t.total ? t.total[i] : somaDe(t.linhas, i);
     if (typeof x === 'number') return { tipo: t.colunas[i]!.tipo, valor: x, nome: v?.nome ?? cabeca(t.colunas[i]!).toLowerCase().replace('nps', 'NPS'), i };
   }
+  // A margem apresenta o que ficou, mas só quando se sabe de todos. A média vezes a quantidade, em reais inteiros.
+  if (id === 'margem' && !t.cortada && t.linhas.length && t.linhas.every((l) => typeof l[6] === 'number'))
+    return { tipo: 'dinheiro', valor: Math.round(t.linhas.reduce((s, l) => s + Number(l[1]) * Number(l[6]), 0) / 100) * 100, nome: 'de sobra', i: 6 };
   const n = t.linhas.length;
   return { tipo: 'numero', valor: n, nome: `${(v?.linhas ?? ['linha', 'linhas'])[n === 1 ? 0 : 1]}${t.cortada ? ' ou mais' : ''}`, i: -1 };
 }

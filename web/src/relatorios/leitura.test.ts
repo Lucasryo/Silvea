@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { antesDe, apoioDoDia, cabe, contra, filtraveis, dizAntes, dizPeriodo, gotas, grupos, mancheteDaOpiniao, mancheteDoDia, mostra, ordena, perfil, periodo, principal, recorta, vitrine } from './leitura';
-import { fitas } from './margem';
+import { fitas, porHora } from './margem';
 import type { Forma, Rdo, Tabela } from './tipos';
 
 const HOJE = '2026-12-21';
@@ -36,6 +36,7 @@ describe('valores', () => {
   it('compara sem inventar', () => {
     expect(contra('dinheiro', 112, 100)).toBe('12% a mais que');
     expect(contra('numero', 97, 100)).toBe('3% a menos que');
+    expect(contra('numero', 400, 100)).toBe('4 vezes o que foi');
     expect(contra('numero', 5, 0)).toBe('');
     expect(contra('porcento', 6000, 5500)).toBe('era 55%');
   });
@@ -56,6 +57,12 @@ describe('valores', () => {
     // "sem dado" fica no fim nos dois sentidos.
     expect([true, false].map((d) => ordena(m, 6, d).at(-1)![0])).toEqual(['Exame', 'Exame']);
     expect(vitrine('margem', m)).toMatchObject({ valor: 3, nome: 'procedimentos' });
+    // Com a sobra de todos conhecida, o número do alto é dinheiro.
+    expect(vitrine('margem', { ...m, linhas: [m.linhas[0]!, m.linhas[2]!] })).toMatchObject({ tipo: 'dinheiro', valor: 22700 });
+    expect(porHora(m, String)).toBe('');
+    const outra = [...m.linhas[0]!];
+    [outra[0], outra[9]] = ['Curativo', -1200];
+    expect(porHora({ ...m, linhas: [outra, m.linhas[0]!] }, String)).toBe('Uma hora de sala com Consulta deixa 17600. Com Curativo, tira 1200.');
   });
   it('escolhe a coluna que vira água e ordena com vazio no fim', () => {
     expect(principal(t)).toBe(2);

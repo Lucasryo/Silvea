@@ -5,7 +5,7 @@
   import { sessao } from '../nucleo/sessao.svelte';
   import { plural } from '../nucleo/texto';
   import { mostra } from './leitura';
-  import { fitas } from './margem';
+  import { fitas, porHora } from './margem';
   import type { Periodo, Tabela } from './tipos';
 
   /** De cada atendimento, para onde vai o preço. A fita tem o tamanho do preço, e a parte verde é o que fica. */
@@ -15,6 +15,7 @@
   const v = $derived(todas.slice(0, CABE));
   const teto = $derived(Math.max(1, ...v.map((f) => f.tamanho)));
   const abertas = $derived(todas.filter((f) => f.sobra === null).length);
+  const hora = $derived(porHora(t, reais));
   const tem = (k: string): boolean => v.some((f) => f.pedacos.some((x) => x.v === k));
   const LEGENDA = [{ v: 'sobra', t: 'Sobra' }, { v: 'repasse', t: 'Repasse' }, { v: 'material', t: 'Material' }, { v: 'taxa', t: 'Taxa' }, { v: 'aberto', t: 'Falta saber' }];
 </script>
@@ -22,6 +23,7 @@
 <section class="bandeja sem-papel" aria-label="De cada atendimento, o que fica">
   <header><h3 class="cresce">De cada atendimento, o que fica</h3><ul class="legenda" aria-hidden="true">{#each LEGENDA.filter((x) => tem(x.v)) as x (x.v)}<li><i class={x.v}></i>{x.t}</li>{/each}</ul></header>
   <div class="miolo">
+    {#if hora}<p class="hora">{hora}</p>{/if}
     <ul>
       {#each v as f, i (f.nome)}
         <li>
@@ -60,6 +62,12 @@
   }
   .miolo {
     padding: 4px 14px 10px;
+  }
+  .hora {
+    padding: 10px 0;
+    border-bottom: 1px solid var(--linha);
+    font-size: 15px;
+    font-weight: 600;
   }
   .miolo li {
     display: grid;
