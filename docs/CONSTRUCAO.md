@@ -44,6 +44,7 @@ Valem para gente e para agente. Quem quebrar uma regra explica no pedido de muda
 - Regra pura tem teste de unidade ao lado do código.
 - Defeito corrigido ganha teste que falhava antes.
 - Teste que falha às vezes é defeito. Não se pula nem se desliga.
+- Mexeu em tela: `NODE_PATH=$(npm root -g) node ferramentas/robo.js --telas=agenda` anda por ela como cada cargo, nas cinco larguras e só com o teclado, num banco só dele, e sai com 1 se achar algo torto. Sem `--telas` vê o sistema inteiro. Fica fora da CI.
 
 ## CI
 Nada entra na `main` com vermelho. `.github/workflows/ci.yml` corre em paralelo:
