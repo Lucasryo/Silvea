@@ -85,6 +85,15 @@
     max-width: calc(100vw - 24px);
     overflow: visible;
   }
+  /* Com linhas marcadas, a barra delas ocupa o pé: o recado sobe, e os dois se leem. */
+  :global(body:has(.lote[role='toolbar'])) .recado:not(:global(.alto)) {
+    bottom: 88px;
+  }
+  @media (max-width: 760px) {
+    :global(body:has(.lote[role='toolbar'])) .recado:not(:global(.alto)) {
+      bottom: 204px;
+    }
+  }
   .recado:global(.alto) {
     inset: 12px 0 auto;
   }
