@@ -42,8 +42,8 @@
 <Pop titulo={m.nome ? `Modelo de ${m.nome.toLowerCase()}` : 'Modelo novo'} sub={m.mudado_em ? `Mudado em ${diaCheio(partes(m.mudado_em, sessao.fuso).dia)}${m.mudado_por ? ` por ${m.mudado_por}` : ''}.` : ''} {de} tipo="gaveta" largura={520} {onfecha}>
   {#snippet children()}
     <div class="pilha">
-      <label class="campo"><span>Nome</span><input class="entrada" maxlength="80" bind:value={f.nome} /></label>
-      <label class="campo"><span>Texto</span><textarea class="entrada" rows="8" maxlength="20000" bind:this={campo} bind:value={f.texto} data-foco></textarea></label>
+      <label class="campo"><span>Nome</span><input class="entrada" maxlength="80" data-foco={!m.nome || undefined} bind:value={f.nome} /></label>
+      <label class="campo"><span>Texto</span><textarea class="entrada" rows="8" maxlength="20000" bind:this={campo} bind:value={f.texto} data-foco={m.nome ? true : undefined}></textarea></label>
       <section>
         <h3><i class="cor"></i>O sistema preenche</h3>
         <p class="miudo">Toque para pôr onde o cursor está.</p>
@@ -62,11 +62,11 @@
         <h3>Como fica</h3>
         <p class="previa">{#each pedacos(f.texto) as p, i (i)}{#if 't' in p}{p.t}{:else}<span class={{ cor: sozinho(p.campo) }}>{sozinho(p.campo) ? p.campo : exemplo(p.campo)}</span>{/if}{/each}</p>
       </section>
-      <label class="linha usa"><input type="checkbox" bind:checked={f.ativo} />Mostrar este modelo para a equipe</label>
+      {#if m.nome}<label class="linha usa"><input type="checkbox" bind:checked={f.ativo} />Mostrar este modelo para a equipe</label>{/if}
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
     </div>
   {/snippet}
-  {#snippet pe(fecha)}<button class="bt" onclick={fecha}>Voltar</button><button class="bt tinta cresce" disabled={igual || indo || !f.nome.trim() || !f.texto.trim()} onclick={() => salva(fecha)}>Guardar modelo</button>{/snippet}
+  {#snippet pe(fecha)}<button class="bt tinta todo" disabled={igual || indo || !f.nome.trim() || !f.texto.trim()} onclick={() => salva(fecha)}>Guardar modelo</button>{/snippet}
 </Pop>
 
 <style>
