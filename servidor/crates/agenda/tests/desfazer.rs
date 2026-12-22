@@ -314,6 +314,12 @@ async fn quem_pode_desfazer(dono: PgPool) {
     let (_, l) =
         p.b.pede(1, Gerencia, "GET", &format!("/passos?alvo_id={}", c["id"].as_str().unwrap()), None).await;
     assert_eq!(l["itens"], json!([]));
+    // A lista da clínica toda é de quem desfaz passo dos outros, e para na porta da casa.
+    let todos = |casa, c| p.b.pede(casa, c, "GET", "/passos?todos=true", None);
+    let (_, l) = todos(0, Gerencia).await;
+    assert!(l["itens"].as_array().unwrap().iter().any(|i| i["id"] == json!(passo)), "{l}");
+    assert_eq!(todos(0, Recepcao).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(todos(1, Gerencia).await.1["itens"], json!([]));
     // De ontem, nem quem fez. A gerência volta.
     sqlx::query("update passos set quando = quando - interval '2 days' where id = $1")
         .bind(passo)

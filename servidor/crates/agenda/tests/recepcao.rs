@@ -3,15 +3,11 @@
 
 mod comum;
 
-use axum::{
-    body::{Body, to_bytes},
-    http::{Request, StatusCode, header},
-};
+use axum::http::StatusCode;
 use comum::{codigo, com, palco};
 use nucleo::{Cargo, novo_id};
 use serde_json::{Value, json};
 use sqlx::PgPool;
-use tower::ServiceExt;
 
 async fn liga(p: &comum::Palco, modulo: &str) {
     sqlx::query("insert into modulos_clinica (clinica_id, modulo, estado) values ($1, $2, 'ligado') on conflict do nothing")

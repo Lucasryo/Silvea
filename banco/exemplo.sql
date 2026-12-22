@@ -550,3 +550,27 @@ insert into modulos_clinica (clinica_id, modulo, estado) values
   (clinica_atual(), 'agendamento_online', 'ligado'), (clinica_atual(), 'painel_chamada', 'ligado')
 on conflict do nothing;
 commit;
+
+-- Papéis que a Dra. Marina começou de manhã e ainda não assinou: receita simples, controlada e atestado.
+begin;
+select set_config('app.clinica', md5('lumiar')::uuid::text, true);
+insert into receitas (clinica_id, id, paciente_id, profissional_id, itens, criada_em)
+select clinica_atual(), md5('lumiar/papel/receita/' || pac)::uuid, md5('lumiar/pac/' || pac)::uuid, md5('lumiar/prof/marina')::uuid,
+  jsonb_agg(jsonb_build_object('medicamento_id', md5('med/' || med)::uuid, 'nome', med, 'unidade', m.unidade, 'tipo', m.tipo, 'folha', m.tipo,
+    'dose', 1, 'vezes', vezes, 'se_precisar', precisa, 'dias', case when dias = 0 then null else dias end, 'continuo', dias = 0,
+    'instrucao', instrucao, 'quantidade', qtd) || case when m.lista is null then '{}' else jsonb_build_object('lista', m.lista) end order by n),
+  now() - interval '1 minute' * (90 - 20 * min(ordem))
+from (values
+  (1, 1, 'Rosa Amaral', 'Losartana 50 mg', 1, false, 0, 'De manhã, com água.', 60),
+  (1, 2, 'Rosa Amaral', 'Vitamina D 1.000 UI', 1, false, 60, 'Junto do almoço.', 60),
+  (2, 1, 'Lívia Monteiro', 'Sertralina 50 mg', 1, false, 30, 'De manhã. Não pare por conta própria.', 30),
+  (3, 1, 'Caio Bastos', 'Paracetamol 500 mg', 3, true, 5, 'Se tiver dor. No máximo três por dia.', 15)
+) x(ordem, n, pac, med, vezes, precisa, dias, instrucao, qtd) join medicamentos m on m.id = md5('med/' || med)::uuid
+group by pac on conflict do nothing;
+insert into documentos (clinica_id, id, paciente_id, profissional_id, tipo, assina, titulo, base, campos, texto, criado_por, criado_em)
+values (clinica_atual(), md5('lumiar/papel/atestado')::uuid, md5('lumiar/pac/Caio Bastos')::uuid, md5('lumiar/prof/marina')::uuid, 'atestado', 'profissional', 'Atestado',
+  'Atesto que [nome do paciente] esteve em consulta nesta clínica e precisa de [dias de afastamento] de afastamento.',
+  '{"respostas": {"dias de afastamento": "2 dias"}, "sozinhos": {"nome do paciente": "Caio Bastos"}}',
+  'Atesto que Caio Bastos esteve em consulta nesta clínica e precisa de 2 dias de afastamento.', md5('lumiar/marina')::uuid, now() - interval '25 minutes')
+on conflict do nothing;
+commit;

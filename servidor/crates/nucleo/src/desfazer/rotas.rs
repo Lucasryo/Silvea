@@ -33,6 +33,8 @@ struct Procura {
     paciente_id: Option<Uuid>,
     #[serde(default)]
     meus: bool,
+    #[serde(default)]
+    todos: bool,
     cursor: Option<Uuid>,
 }
 
@@ -45,6 +47,10 @@ async fn lista(
     let f = match (q.compromisso_id.or(q.alvo_id).or(q.paciente_id), q.meus) {
         (Some(x), _) => Filtro::Sobre(x),
         (None, true) => Filtro::De(s.usuario),
+        _ if q.todos => {
+            s.exige(Permissao::DesfazerDosOutros)?;
+            Filtro::Todos(s.clinica.id)
+        }
         _ => return Err(Erro::invalido("pedido_invalido", "Diga de que horário, paciente ou lançamento.")),
     };
     if q.paciente_id.is_some() {

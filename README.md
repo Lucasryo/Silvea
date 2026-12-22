@@ -1,22 +1,29 @@
 # Silvea
 
-Sistema para clínicas. Esta fase é o protótipo clicável: 31 telas, dados fictícios, nada é salvo.
+Sistema para clínicas brasileiras: agenda, recepção, atendimento, documentos assinados, dinheiro e gestão. Muitas clínicas no mesmo sistema, cada uma isolada das outras no banco.
 
-## O sistema
+| Pasta | O que é |
+|---|---|
+| `servidor/` | Rust. Um programa só, dividido por assunto em `crates/` |
+| `banco/` | Postgres 16: migrações e dados de exemplo |
+| `web/` | Telas em Svelte 5, servidas pelo próprio servidor |
+| `docs/` | Produto, contrato das rotas, regras de construção, metas e medidas |
+| `prototipo/`, `em-andamento/` | O desenho de antes. Vale pelo comportamento, não pela aparência |
+| `ferramentas/` | Geradores do corpo e da arcada em 3D. Modelos do BodyParts3D, CC BY-SA 2.1 JP: `ferramentas/modelo/ORIGEM.md` |
 
-Em construção: servidor em Rust (`servidor/`), banco Postgres (`banco/`) e telas (`web/`). Comece por `docs/ARQUITETURA.md` e `docs/CONSTRUCAO.md`.
+## Rodar
 
-## Ver as telas
+Com o Postgres 16 no ar e as variáveis de `servidor/.env.exemplo`:
 
+```bash
+cd web && npm ci && npm run build && cd ../servidor
+cargo run -p silvea -- migrar
+psql "$SILVEA_BANCO" -f ../banco/exemplo.sql -f ../banco/exemplo-historia.sql
+cargo run -p silvea
 ```
-python -m http.server 8080
-```
 
-Abra http://localhost:8080. Abrir o arquivo direto, sem servidor, não funciona.
+Abra http://lumiar.localhost:8081. As pessoas de exemplo e a senha estão em `banco/exemplo.sql`. Todos os dados são inventados.
 
-## O que tem aqui
+## Antes de mexer
 
-- `prototipo/`: as telas (`.dc.html`), os componentes compartilhados e `canvas.json`, que posiciona tudo na prancha.
-- `em-andamento/`: versões novas de cinco telas, com mais pop-outs, paradas no meio e ainda sem revisão.
-- `ferramentas/`: geradores do corpo e da arcada em 3D e captura de tela. Os dois modelos vêm do BodyParts3D (CC BY-SA 2.1 JP), veja `ferramentas/modelo/ORIGEM.md`.
-- `CLAUDE.md`: regras do projeto, design system e próximos passos.
+`CLAUDE.md` (regras), `docs/PRODUTO.md` (o que faz e por quê), `docs/IDENTIDADE.md` (visual), `docs/API.md` e `docs/API-GESTAO.md` (contrato), `docs/DESFAZER.md` (o que volta e como), `docs/CONSTRUCAO.md` (CI).
