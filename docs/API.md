@@ -106,6 +106,7 @@ Situação: `marcado`, `confirmado`, `chegou`, `atendimento`, `finalizado`, `fal
 | `GET /medicamentos?busca` [Prescrever] | Até 20: `{itens: [{id, nome, unidade, tipo}]}`. Começo de qualquer palavra, sem ligar para acento |
 | `POST /receitas` [Prescrever] `{id?, paciente_id, atendimento_id?, itens}` | 201 receita com `avisos` |
 | `GET /receitas?situacao&cursor` [VerProntuario] | `{itens: [{id, paciente_id, paciente, situacao, remedios: [nome], criada_em, assinada_em}], cursor}`. Só as de quem pede, da mais nova à mais antiga. 403 para quem não atende |
+| `GET /receitas/costumo` [Prescrever] | `{itens: [{item, vezes}]}`: até seis remédios que esta pessoa mais assina do mesmo jeito, das últimas duzentas receitas dela. Sem paciente. `item` tem a forma de um item da receita |
 | `GET /receitas/{id}` [VerProntuario] | `{id, paciente: {id, nome, nome_social, nascimento}, profissional: {id, nome, conselho}, atendimento_id, situacao, itens, avisos, criada_em, assinada_em, resumo_hash, cancelada_em, cancelada_motivo, versao}`. Rascunho recalcula os avisos; assinada mostra os que foram vistos |
 | `PUT /receitas/{id}` [Prescrever] `{versao, itens}` | Receita com `avisos`. O rascunho grava com qualquer aviso. 409 `assinada` |
 | `DELETE /receitas/{id}` [Prescrever] | 204. Só rascunho, e só de quem escreveu. 409 `assinada`. O histórico guarda que houve |

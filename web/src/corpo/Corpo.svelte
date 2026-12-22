@@ -425,6 +425,14 @@
     overflow: auto;
     padding-right: 6px;
   }
+  @media (max-width: 480px) {
+    .vistas {
+      gap: 4px;
+    }
+    .vistas .bt:not(.so) {
+      padding-inline: 8px;
+    }
+  }
   @media (max-width: 760px) {
     .grande {
       grid-template-columns: 1fr;

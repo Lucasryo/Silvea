@@ -28,11 +28,16 @@
   let durQuer = $state<number | null>(null);
   const dur = $derived(durQuer ?? agenda.duracaoDe(prof, tipo));
   let sala = $state<Id | null | undefined>(ini.sala_id);
+  let aparelho = $state<Id>('');
   let nota = $state('');
   let encaixe = $state(false);
   let erro = $state('');
   let ocupado = $state(false);
   let indo = $state(false);
+
+  /** O que a pessoa precisa ouvir ao telefone, antes de desligar. */
+  void agenda.buscaCatalogo();
+  const preparo = $derived(agenda.catalogo?.tipos.find((t) => t.id === tipo)?.preparo);
 
   $effect(() => {
     onsombra(dia === visao.dia || visao.modo === 'semana' ? { chave: visao.modo === 'semana' ? dia : visao.por === 'prof' ? prof : (salaFinal ?? ''), de: min, ate: min + dur } : null);
@@ -48,7 +53,7 @@
     e.preventDefault();
     if (!paciente) return void (erro = 'Escolha quem vem.');
     indo = true;
-    const x = await agenda.marca({ paciente, profissional_id: prof, sala_id: salaFinal, tipo_id: tipo, inicio: instante(dia, min, sessao.fuso), duracao_min: dur, encaixe, nota: nota.trim() || null, espera_id: ini.espera_id ?? null });
+    const x = await agenda.marca({ paciente, profissional_id: prof, sala_id: salaFinal, tipo_id: tipo, inicio: instante(dia, min, sessao.fuso), duracao_min: dur, encaixe, nota: nota.trim() || null, espera_id: ini.espera_id ?? null, ...(aparelho && { equipamento_id: aparelho }) });
     indo = false;
     if (!x) return fecha();
     erro = x.message;
@@ -78,7 +83,9 @@
           <div class="campo"><span>Sala</span><select class="entrada" aria-label="Sala" value={salaFinal ?? ''} onchange={(e) => { sala = e.currentTarget.value || null; mexe(); }}><option value="">Sem sala</option>{#each agenda.salas as s (s.id)}<option value={s.id}>{s.nome}</option>{/each}</select></div>
           <div class="campo"><span>Início</span><Passo nome="Início" texto={hora(min)} onmenos={() => { min -= 15; mexe(); }} onmais={() => { min += 15; mexe(); }} menos={min >= 15} mais={min + dur < 1425} /></div>
           <div class="campo"><span>Duração</span><Passo nome="Duração" texto={duracao(dur)} onmenos={() => { durQuer = dur - 5; mexe(); }} onmais={() => { durQuer = dur + 5; mexe(); }} menos={dur > 5} mais={dur < 720} /></div>
+          {#if agenda.equipamentos.length}<div class="campo tudo"><span>Aparelho</span><select class="entrada" aria-label="Aparelho" bind:value={aparelho} onchange={mexe}><option value="">Nenhum</option>{#each agenda.equipamentos as x (x.id)}<option value={x.id}>{x.nome}</option>{/each}</select></div>{/if}
         </div>
+        {#if preparo}<p class="preparo"><b>Avise antes de desligar</b>{preparo}</p>{/if}
         <input class="entrada" aria-label="Recado para a equipe" placeholder="Recado para a equipe, se tiver" maxlength="500" bind:value={nota} />
         {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
         {#if ocupado}
@@ -121,6 +128,20 @@
   }
   .dois > * {
     min-width: 0;
+  }
+  .tudo {
+    grid-column: 1 / -1;
+  }
+  .preparo {
+    padding-left: 11px;
+    border-left: 2px solid var(--linha-forte);
+    color: var(--tinta-2);
+    font-size: 13px;
+  }
+  .preparo b {
+    display: block;
+    color: var(--tinta);
+    font-weight: 550;
   }
   .fim {
     text-align: center;

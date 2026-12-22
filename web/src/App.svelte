@@ -59,7 +59,8 @@
   const minhas = $derived(sessao.eu ? TELAS.filter((t) => t.pode()) : []);
   const tela = $derived(minhas.find((t) => t.raiz === rota.pedacos[0]));
   $effect(() => {
-    if (sessao.eu && !tela && minhas[0]) rota.vai(`/${minhas[0].raiz}`, true);
+    // Quem está entrando sai da porta por ela mesma, no fim do movimento: ir antes daqui levaria a pessoa duas vezes.
+    if (sessao.eu && rota.caminho !== '/entrar' && !tela && minhas[0]) rota.vai(`/${minhas[0].raiz}`, true);
   });
 </script>
 

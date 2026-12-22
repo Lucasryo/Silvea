@@ -14,7 +14,8 @@
   import { andou, type Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
   import Rosto from '../pecas/Rosto.svelte';
-  import { casa, pedido, type Verbo } from './frase';
+  import type { Resposta } from '../pergunta/responde';
+  import { casa, pareceP, pedido, type Verbo } from './frase';
 
   export interface Acao { nome: string; icone: NomeIcone; faz: () => void }
   interface Props { telas: Tela[]; acoes: Acao[]; de: Origem | undefined; onfecha: () => void }
@@ -29,6 +30,10 @@
   let lista = $state<HTMLElement>();
   const p = $derived(pedido(texto));
   const vazio = $derived(!texto.trim());
+  /** Pergunta tem resposta aqui mesmo, sem sair da tela. Nulo enquanto não sabe responder. */
+  const pergunta = $derived(pareceP(texto));
+  let resposta = $state.raw<Resposta | null>(null);
+  let campo = $state<HTMLInputElement>();
   const meu = $derived(sessao.eu?.usuario.profissional_id);
   const atende = $derived(sessao.pode('EditarProntuario') && Boolean(meu));
 
@@ -71,7 +76,7 @@
           ...telas.filter((x) => casa(`${x.nome} ${x.palavras ?? ''}`, texto)).map((x) => ({ k: x.raiz, nome: x.nome, sub: x.dentro ? 'Configurações' : 'Tela', icone: x.icone, faz: () => rota.vai(`/${x.raiz}`) })),
         ],
   );
-  const pilulas = $derived(itens[vez]?.quem && !p.verbo ? (['marcar', 'atender', 'receita', 'recado'] as Verbo[]).filter((v) => FAZ[v].pode()) : []);
+  const pilulas = $derived(!pergunta && itens[vez]?.quem && !p.verbo ? (['marcar', 'atender', 'receita', 'recado'] as Verbo[]).filter((v) => FAZ[v].pode()) : []);
 
   function digita(): void {
     vez = 0;
@@ -79,7 +84,7 @@
     corta?.abort();
     const b = p.verbo ? p.nome : texto.trim();
     procurando = false;
-    if (b.length < 2 || !sessao.pode('VerFichaPaciente')) return void (pessoas = []);
+    if (b.length < 2 || pergunta || !sessao.pode('VerFichaPaciente')) return void (pessoas = []);
     procurando = true;
     t = setTimeout(async () => {
       const c = (corta = new AbortController());
@@ -96,6 +101,9 @@
       e.preventDefault();
       vez = (vez + (e.key === 'ArrowDown' ? 1 : -1) + itens.length) % Math.max(1, itens.length);
       lista?.children[vez]?.scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Enter' && pergunta) {
+      e.preventDefault();
+      if (resposta?.abre) escolhe(resposta.abre, fecha);
     } else if (e.key === 'Enter' && itens[vez]) {
       e.preventDefault();
       escolhe(itens[vez]!.faz, fecha);
@@ -113,10 +121,11 @@
       <Icone nome="busca" t={22} />
       <input
         bind:value={texto}
+        bind:this={campo}
         oninput={digita}
         onkeydown={(e) => tecla(e, fecha)}
-        placeholder="Nome, tela ou um pedido: marcar Nair"
-        aria-label="Buscar paciente, tela ou ação"
+        placeholder="Nome, tela ou pergunta: quanto entrou hoje?"
+        aria-label="Buscar paciente ou tela, ou perguntar"
         role="combobox"
         aria-expanded="true"
         aria-controls="achados"
@@ -127,21 +136,28 @@
       />
       <kbd>Esc</kbd>
     </div>
+    {#if vazio || pergunta}
+      {#await import('../pergunta/Responde.svelte') then { default: Responde }}
+        <Responde texto={pergunta ? texto : ''} onpronta={(r) => (resposta = r)} vai={(faz) => escolhe(faz, fecha)} onexemplo={(x) => { texto = x; digita(); campo?.focus(); }} />
+      {/await}
+    {/if}
+    {#if !pergunta}
     {#if vazio && deAgora.length}<p class="miudo rotulo-lista">{meu ? 'Suas pessoas de agora' : 'Na clínica e a seguir'}</p>{/if}
-    <ul id="achados" role="listbox" aria-label="Resultados" bind:this={lista}>
-      {#each itens as i, n (i.k)}
-        <!-- svelte-ignore a11y_click_events_have_key_events -->
-        <li class={{ vez: n === vez }} id="ach{n}" role="option" aria-selected={n === vez} onclick={() => escolhe(i.faz, fecha)} onpointermove={(e) => andou(e) && (vez = n)}>
-          {#if i.quem}<Rosto nome={i.quem.nome} />{:else}<span class="ico"><Icone nome={i.icone!} /></span>{/if}
-          <b class="cresce corta">{i.nome}</b><span class="miudo">{i.sub}</span>
-        </li>
-      {:else}
-        <li class="apoio nada" role="option" aria-selected="false">{procurando ? 'Procurando' : p.verbo && !p.nome ? 'Agora diga o nome da pessoa.' : 'Nada com esse nome. Tente o telefone ou os quatro últimos números.'}</li>
-      {/each}
-    </ul>
+      <ul id="achados" role="listbox" aria-label="Resultados" bind:this={lista}>
+        {#each itens as i, n (i.k)}
+          <!-- svelte-ignore a11y_click_events_have_key_events -->
+          <li class={{ vez: n === vez }} id="ach{n}" role="option" aria-selected={n === vez} onclick={() => escolhe(i.faz, fecha)} onpointermove={(e) => andou(e) && (vez = n)}>
+            {#if i.quem}<Rosto nome={i.quem.nome} />{:else}<span class="ico"><Icone nome={i.icone!} /></span>{/if}
+            <b class="cresce corta">{i.nome}</b><span class="miudo">{i.sub}</span>
+          </li>
+        {:else}
+          <li class="apoio nada" role="option" aria-selected="false">{procurando ? 'Procurando' : p.verbo && !p.nome ? 'Agora diga o nome da pessoa.' : 'Nada com esse nome. Tente o telefone ou os quatro últimos números.'}</li>
+        {/each}
+      </ul>
+    {/if}
     <div class="pe" aria-label="Fazer com esta pessoa" role="group">
       {#each pilulas as v (v)}<button class="surge" onclick={() => { const q = itens[vez]!.quem!; escolhe(() => FAZ[v].vai(q), fecha); }}><Icone nome={FAZ[v].icone} t={17} />{FAZ[v].curto}</button>{/each}
-      {#if !pilulas.length}<span class="miudo">Setas escolhem, Enter abre.</span>{/if}
+      {#if pergunta}<span class="miudo">{#if resposta?.abre}<span class="tecla">Enter abre {resposta.fonte}. </span>{/if}A Silvea responde só com os dados da clínica.</span>{:else if !pilulas.length}<span class="miudo">Setas escolhem, Enter abre.</span>{/if}
     </div>
   {/snippet}
 </Pop>
@@ -229,7 +245,8 @@
     background: var(--nevoa);
   }
   @media (max-width: 760px) {
-    kbd {
+    kbd,
+    .tecla {
       display: none;
     }
     li .miudo {

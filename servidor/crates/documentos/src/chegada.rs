@@ -1,7 +1,8 @@
 //! "Já cheguei", do celular do paciente. Faz o mesmo que o toque da recepção, e só no dia.
 
 use axum::{Json, extract::State};
-use nucleo::{App, Erro, Resposta, banco::Tx, clinica::Clinica, novo_id};
+use nucleo::{App, Erro, Resposta, banco::Tx, clinica::Clinica, erro::Corpo, novo_id};
+use serde::Deserialize;
 use serde_json::{Value, json};
 use time::{Duration, OffsetDateTime, format_description::well_known::Rfc3339};
 
@@ -17,6 +18,7 @@ struct Vez {
     situacao: String,
     inicio: OffsetDateTime,
     chegou_em: Option<OffsetDateTime>,
+    atraso_min: Option<i16>,
     profissional: String,
     e_hoje: bool,
     agora: OffsetDateTime,
@@ -25,6 +27,8 @@ struct Vez {
     /// Quem chegou antes para o mesmo profissional, e quanto tempo está marcado para eles juntos.
     na_frente: i64,
     minutos_na_frente: i64,
+    /// O que ainda vem antes dele no dia, de quem chegou e de quem está para chegar.
+    minutos_antes: i64,
     /// A recepção ou quem atende chamou, e para qual sala.
     chamado_em: Option<OffsetDateTime>,
     chamado_para: Option<String>,
@@ -34,6 +38,15 @@ struct Vez {
 fn previsao(v: &Vez) -> OffsetDateTime {
     let livre = v.livre_em.map_or(v.agora, |q| q.max(v.agora));
     (livre + Duration::minutes(v.minutos_na_frente)).max(v.inicio)
+}
+
+/// Quanto a agenda corre atrasada para quem ainda não saiu de casa. Só diz quando há alguém em atendimento, porque
+/// aí a conta é de verdade, e só para quem é das próximas horas.
+fn atraso_da_casa(v: &Vez) -> Option<i64> {
+    let perto = v.inicio - v.agora <= Duration::hours(3) && v.inicio > v.agora;
+    let livre = v.livre_em.filter(|_| v.e_hoje && perto)?.max(v.agora);
+    let sobra = (livre + Duration::minutes(v.minutos_antes) - v.inicio).whole_minutes();
+    (sobra >= 10).then_some(sobra / 5 * 5)
 }
 
 impl Vez {
@@ -46,6 +59,8 @@ impl Vez {
             "inicio": hora(self.inicio),
             "profissional": self.profissional,
             "chegou_em": self.chegou_em.and_then(hora),
+            "casa_atrasada_min": matches!(self.situacao.as_str(), "marcado" | "confirmado").then(|| atraso_da_casa(self)).flatten(),
+            "atraso_min": self.atraso_min,
             "posicao": espera.then_some(self.na_frente + 1),
             "previsao": espera.then(|| hora(previsao(self))),
             "chamado": self.chamado_em.and_then(hora).map(|q| json!({ "quando": q, "sala": self.chamado_para })),
@@ -59,22 +74,25 @@ macro_rules! vez {
         concat!(
             "select ",
             apelido!(),
-            " as apelido, c.situacao, c.inicio, c.chegou_em, now() as agora, \
+            " as apelido, c.situacao, c.inicio, c.chegou_em, c.atraso_min, now() as agora, \
                  (select f.nome from profissionais f where f.id = c.profissional_id) as profissional, \
                  now() >= date_trunc('day', c.inicio at time zone $2) at time zone $2 as e_hoje, \
-                 q.livre_em, q.na_frente, q.minutos_na_frente, h.quando as chamado_em, h.sala as chamado_para \
+                 q.livre_em, q.na_frente, q.minutos_na_frente, q.minutos_antes, h.quando as chamado_em, h.sala as chamado_para \
              from ",
             $origem,
             " c join pacientes p on p.id = c.paciente_id cross join lateral ( \
                  select max(k.comecou_em + (k.fim - k.inicio)) filter (where k.situacao = 'atendimento') as livre_em, \
-                     count(*) filter (where k.situacao = 'chegou') as na_frente, \
-                     coalesce(sum(extract(epoch from k.fim - k.inicio) / 60) filter (where k.situacao = 'chegou'), 0)::bigint \
-                         as minutos_na_frente \
+                     count(*) filter (where k.situacao = 'chegou' and (k.chegou_em, k.id) < (c.chegou_em, c.id)) as na_frente, \
+                     coalesce(sum(extract(epoch from k.fim - k.inicio) / 60) filter (where k.situacao = 'chegou' \
+                         and (k.chegou_em, k.id) < (c.chegou_em, c.id)), 0)::bigint \
+                         as minutos_na_frente, \
+                     coalesce(sum(extract(epoch from k.fim - k.inicio) / 60) filter (where k.inicio < c.inicio \
+                         and (k.situacao = 'chegou' or k.situacao in ('marcado', 'confirmado') and k.inicio > now())), 0)::bigint \
+                         as minutos_antes \
                  from compromissos k where k.profissional_id = c.profissional_id and k.id <> c.id \
                      and k.inicio >= date_trunc('day', c.inicio at time zone $2) at time zone $2 \
                      and k.inicio < (date_trunc('day', c.inicio at time zone $2) + interval '1 day') at time zone $2 \
-                     and (k.situacao = 'atendimento' \
-                         or (k.situacao = 'chegou' and (k.chegou_em, k.id) < (c.chegou_em, c.id)))) q \
+                     and k.situacao in ('atendimento', 'chegou', 'marcado', 'confirmado')) q \
              left join lateral (select x.quando, s.nome as sala from chamadas x left join salas s on s.id = x.sala_id \
                  where x.compromisso_id = c.id and x.tirada_em is null and x.quando >= c.chegou_em \
                  order by x.quando desc limit 1) h on true "
@@ -137,6 +155,56 @@ pub async fn chega(State(app): State<App>, b: Batida) -> Resposta<Json<Value>> {
     Ok(Json(v.json()))
 }
 
+#[derive(Deserialize)]
+pub struct Atraso {
+    /// Zero desfaz o aviso: a pessoa vai chegar na hora.
+    minutos: i16,
+}
+
+/// "Vou me atrasar". Só no dia, e só enquanto a clínica ainda espera por ela.
+pub async fn atrasa(State(app): State<App>, b: Batida, Corpo(p): Corpo<Atraso>) -> Resposta<Json<Value>> {
+    let minutos = match p.minutos {
+        0 => None,
+        m @ 5..=90 => Some(m),
+        _ => return Err(Erro::invalido("atraso_invalido", "Escolha de 5 a 90 minutos.")),
+    };
+    let (mut tx, l) = b.para_mudar(&app, &[Assunto::Chegada, Assunto::Preconsulta]).await?;
+    let mudou = sqlx::query_as::<_, Vez>(concat!(
+        "with m as ( \
+             update compromissos set atraso_min = $5, versao = versao + 1 \
+             where id = $1 and situacao in ('marcado', 'confirmado') and atraso_min is distinct from $5 \
+                 and now() >= date_trunc('day', inicio at time zone $2) at time zone $2 \
+                 and now() < inicio + interval '90 minutes' returning *), \
+         hist as ( \
+             insert into auditoria (clinica_id, id, acao, alvo, alvo_id, detalhe) \
+             select $3, $4, 'avisou_atraso', 'compromisso', m.id, jsonb_build_object('por', 'celular', 'minutos', $5) \
+             from m), \
+         aviso as materialized (select avisa('compromisso', m.id, m.versao) as v from m) ",
+        vez!("m"),
+        "cross join aviso where aviso.v is not null"
+    ))
+    .bind(l.assunto_id)
+    .bind(&b.clinica.fuso)
+    .bind(b.clinica.id)
+    .bind(novo_id())
+    .bind(minutos)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let v = match mudou {
+        Some(v) => v,
+        None => busca(&mut tx, &b.clinica, &l).await?.ok_or_else(fechado)?,
+    };
+    if v.atraso_min != minutos {
+        return Err(if v.e_hoje {
+            Erro::conflito("passou", "Este horário já passou. Fale com a recepção.")
+        } else {
+            Erro::conflito("ainda_nao", "Avise o atraso no dia da consulta.")
+        });
+    }
+    tx.commit().await?;
+    Ok(Json(v.json()))
+}
+
 #[cfg(test)]
 mod testes {
     use super::*;
@@ -148,17 +216,27 @@ mod testes {
             situacao: "chegou".into(),
             inicio: agora + Duration::minutes(10),
             chegou_em: Some(agora),
+            atraso_min: None,
             profissional: String::new(),
             e_hoje: true,
             agora,
             livre_em: livre.map(|m| agora + Duration::minutes(m)),
             na_frente: 0,
             minutos_na_frente: minutos,
+            minutos_antes: minutos,
             chamado_em: None,
             chamado_para: None,
         }
     }
 
+    #[test]
+    fn so_diz_que_a_casa_atrasou_quando_sabe() {
+        assert_eq!(atraso_da_casa(&vez(None, 60)), None, "ninguém em atendimento: não dá para saber");
+        assert_eq!(atraso_da_casa(&vez(Some(15), 0)), None, "cinco minutos não é atraso");
+        assert_eq!(atraso_da_casa(&vez(Some(20), 18)), Some(25), "arredonda para baixo, de cinco em cinco");
+        let longe = Vez { inicio: OffsetDateTime::UNIX_EPOCH + Duration::hours(4), ..vez(Some(400), 0) };
+        assert_eq!(atraso_da_casa(&longe), None, "até lá muda tudo");
+    }
     #[test]
     fn ninguem_e_chamado_antes_da_hora_nem_da_fila() {
         let em = |v: Vez| (previsao(&v) - v.agora).whole_minutes();

@@ -33,7 +33,7 @@
   const estado = (x: Compromisso): string =>
     x.situacao === 'atendimento' ? (x.comecou_em ? `com você há ${duracao(minutos(x.comecou_em))}` : 'com você agora')
     : x.situacao === 'chegou' ? `na recepção há ${duracao(minutos(chegou(x)))}`
-    : `às ${horaDe(x.inicio, sessao.fuso)}, ${x.situacao === 'confirmado' ? 'confirmou' : 'ainda não confirmou'}`;
+    : `às ${horaDe(x.inicio, sessao.fuso)}, ${x.atraso_min ? `avisou que atrasa ${x.atraso_min} min` : x.situacao === 'confirmado' ? 'confirmou' : 'ainda não confirmou'}`;
   async function atende(x: Compromisso): Promise<void> {
     indo = true;
     try {

@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import Icone from './Icone.svelte';
-  import { recado } from '../nucleo/api';
+  import { ehErro, pede, recado } from '../nucleo/api';
+  import { sessao } from '../nucleo/sessao.svelte';
 
   /** PIN de quem assina. Um campo só, para teclado, colar e leitor de tela funcionarem sem truque. */
   interface Props {
@@ -19,7 +20,11 @@
   let erro = $state('');
   let treme = $state(0);
   let campo = $state<HTMLInputElement>();
-  const vale = $derived(pronto && /^\d{4,6}$/.test(pin) && !indo);
+  let campoSenha = $state<HTMLInputElement>();
+  /** Quem nunca criou um PIN cria aqui mesmo, com a senha de entrar, e segue. Só vale para quem está na tela. */
+  let cria = $state(untrack(() => rotulo === 'Seu PIN' && sessao.eu?.usuario.tem_pin === false));
+  let senha = $state('');
+  const vale = $derived((!cria || senha.length > 0) && pronto && /^\d{4,6}$/.test(pin) && !indo);
 
   async function manda(e: SubmitEvent): Promise<void> {
     e.preventDefault();
@@ -27,22 +32,39 @@
     indo = true;
     erro = '';
     try {
+      if (cria) {
+        await pede('PUT', '/eu/pin', { senha, pin });
+        if (sessao.eu) sessao.eu = { ...sessao.eu, usuario: { ...sessao.eu.usuario, tem_pin: true } };
+        cria = false;
+        senha = '';
+      }
       await onassina(pin);
     } catch (x) {
-      erro = recado(x);
-      treme++;
+      if (ehErro(x, 'sem_pin') && rotulo === 'Seu PIN') cria = true;
+      else {
+        erro = recado(x);
+        treme++;
+      }
+      // Senha errada ao criar: o PIN escolhido fica, e só a senha se escreve de novo.
+      if (cria && ehErro(x, 'senha_errada')) {
+        senha = '';
+        indo = false;
+        await tick();
+        return campoSenha?.focus();
+      }
     }
     pin = '';
     indo = false;
     // O campo renasce para tremer: o foco vai para o novo.
     await tick();
-    if (erro) campo?.focus();
+    if (erro || cria) campo?.focus();
   }
 </script>
 
 <form onsubmit={manda} class="pilha">
+  {#if cria}<p class="novo surge"><b>Você ainda não tem PIN.</b> Escolha um agora, de 4 a 6 números. É ele que confirma daqui para a frente.</p>{/if}
   <label class="campo">
-    <span>{rotulo}</span>
+    <span>{cria ? 'PIN novo' : rotulo}</span>
     {#key treme}
       <span class={['casas', { treme: treme > 0, apagado: !pronto }]}>
         <input
@@ -62,20 +84,30 @@
       </span>
     {/key}
   </label>
+  {#if cria}<label class="campo surge"><span>A senha com que você entra</span><input bind:this={campoSenha} class="entrada" type="password" autocomplete="current-password" bind:value={senha} disabled={indo} /></label>{/if}
   <p class="erro" role="alert">{erro}</p>
   <button class="bt tinta todo" disabled={!vale}>
-    {#if indo}<span class="girando"><Icone nome="historia" t={18} /></span>{/if}{acao}
+    {#if indo}<span class="girando"><Icone nome="historia" t={18} /></span>{/if}{cria ? `Criar o PIN e ${acao.charAt(0).toLowerCase()}${acao.slice(1)}` : acao}
   </button>
 </form>
 
 <style>
+  .novo {
+    padding: 11px 13px;
+    border-radius: var(--r);
+    background: var(--suave);
+    font-size: 13.5px;
+  }
+  .novo b {
+    font-weight: 600;
+  }
   .casas {
     position: relative;
     display: flex;
     gap: 10px;
     min-height: 46px;
   }
-  input {
+  .casas input {
     position: absolute;
     inset: 0;
     width: 100%;

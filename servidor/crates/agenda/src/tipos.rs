@@ -84,6 +84,9 @@ pub struct Compromisso {
     /// A senha que a pessoa recebeu ao chegar.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub senha: Option<i16>,
+    /// Quantos minutos o paciente avisou que vai atrasar.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub atraso_min: Option<i16>,
     pub versao: i32,
 }
 
@@ -92,7 +95,7 @@ macro_rules! colunas {
     () => {
         "c.id, c.paciente_id, coalesce(p.nome_social, p.nome) as paciente_nome, c.profissional_id, c.sala_id, \
          c.tipo_id, c.inicio, c.fim, c.situacao, c.encaixe, c.nota, c.chegou_em, c.comecou_em, c.terminou_em, \
-         c.convenio_id, c.equipamento_id, c.serie_id, c.serie_n, c.senha, c.versao"
+         c.convenio_id, c.equipamento_id, c.serie_id, c.serie_n, c.senha, c.atraso_min, c.versao"
     };
 }
 pub(crate) use colunas;

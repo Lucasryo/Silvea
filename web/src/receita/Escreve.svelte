@@ -36,6 +36,7 @@
   const situacao = $derived(r.dados.situacao);
   let aberto = $state<string | null>(null);
   let alergias = $state.raw<Alergia[] | null>(null);
+  let costumo = $state.raw<{ item: ItemReceita; vezes: number }[]>([]);
   let ultima = $state.raw<Receita | null>(null);
   let aba = $state<'folha' | 'dela'>('folha');
   let motivo = $state('');
@@ -52,6 +53,7 @@
   onMount(() => {
     const incompleto = r.minha && (r.faltando[0] ?? (r.linhas.length === 1 ? r.linhas[0] : undefined));
     aberto = incompleto ? incompleto.chave : null;
+    if (r.minha) le<{ itens: typeof costumo }>('/receitas/costumo').then((x) => (costumo = x.itens), () => {});
     lerAlergias().catch(() => {});
     linhaDe(p.id).then((l) => {
       const u = l.find((x) => x.tipo === 'receita' && x.situacao === 'assinada' && x.id !== r.id);
@@ -60,6 +62,7 @@
     return () => r.larga();
   });
   const tem = (i: ItemReceita): boolean => r.linhas.some((x) => (i.medicamento_id ? x.medicamento_id === i.medicamento_id : x.nome === i.nome));
+  const sobram = $derived(costumo.filter((c) => !tem(c.item)).slice(0, r.linhas.length ? 3 : 6));
   const daUltima = $derived((ultima?.itens ?? []).slice(0, 3));
   function repete(i: ItemReceita): string {
     return r.poe({ id: i.medicamento_id, nome: i.nome, unidade: i.unidade, tipo: i.tipo }, i.instrucao, i.quantidade ?? 0);
@@ -135,6 +138,9 @@
               ontroca={(de) => (pop = { q: 'troca', k: x.chave, de })} ontira={() => avisos.mostra(`${x.nome} saiu da receita`, r.tira(x.chave))} />
           {:else}<li class="vazia"><p class="apoio">Busque o remédio e escreva como fala: "1 comprimido de 8 em 8 horas por 5 dias".</p></li>{/each}
         </ul>
+        {#if r.minha && sobram.length}
+          <div class="linha quebra costumo" role="group" aria-label="O que você mais receita"><span class="miudo">Você costuma receitar</span>{#each sobram as c, n (`${c.item.nome}${c.item.instrucao}`)}<button class="bt sobe" style:--i={n} title={c.item.instrucao} onclick={() => { const k = repete(c.item); avisos.mostra(`${c.item.nome}: ${c.item.instrucao}`, () => void r.tira(k)); }}><Icone nome="mais" t={16} />{c.item.nome}</button>{/each}</div>
+        {/if}
       </section>
       <Dia itens={r.linhas} hoje={sessao.hoje} nome={primeiro(nome)} />
     </div>
@@ -229,6 +235,10 @@
 {/if}
 
 <style>
+  .costumo {
+    gap: 8px;
+    margin-top: 12px;
+  }
   .pagina {
     display: grid;
     gap: 16px;

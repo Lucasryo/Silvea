@@ -10,7 +10,7 @@
   const { casa, vivo }: { casa: Casa; vivo: { nome: string; lugar: string } } = $props();
   const atendem = $derived(casa.atendem.filter((a) => a.ativo).slice(0, 3));
   const sobra = $derived(casa.atendem.filter((a) => a.ativo).length - atendem.length);
-  const precos = $derived(casa.precos.filter((p) => p.ativo !== false));
+  const precos = $derived(casa.tipos.filter((t) => t.ativo && t.preco !== null));
   const quando = $derived(casa.marcado ? partes(casa.marcado.inicio, sessao.fuso) : null);
   // Sem horário marcado, o próximo dia em que a clínica abre.
   const dia = $derived(quando?.dia ?? [0, 1, 2, 3, 4, 5, 6].map((n) => somaDias(sessao.hoje, n)).find((d) => casa.horarios?.dias.some((a) => a.dia === diaDaSemana(d))) ?? sessao.hoje);
@@ -41,7 +41,7 @@
         {#if cartao}<div class="cartao-novo" style:--pasta="var(--pasta-{(cartao.c % 8) + 1})" style:top="{cartao.y}%" style:min-height="{cartao.h}%" style:left="{(cartao.c / atendem.length) * 100}%" style:width="{100 / atendem.length}%"><span><b class="corta">{cartao.nome}</b>{cartao.hora}</span></div>{/if}
       </div>
     </div>
-    <footer><span class={{ falta: !precos.length }}>{precos.length ? `${precos[0]!.nome} ${reais(precos[0]!.preco)}${precos.length > 1 ? ` e mais ${precos.length - 1}` : ''}` : 'Preços'}</span><span class={{ falta: !casa.pacientes }}>{casa.pacientes ? `${casa.mais ? 'Mais de ' : ''}${plural(casa.pacientes, 'paciente', 'pacientes')}` : 'Pacientes'}</span></footer>
+    <footer><span class={{ falta: !precos.length }}>{precos.length ? `${precos[0]!.nome} ${reais(precos[0]!.preco!)}${precos.length > 1 ? ` e mais ${precos.length - 1}` : ''}` : 'Preços'}</span><span class={{ falta: !casa.pacientes }}>{casa.pacientes ? `${casa.mais ? 'Mais de ' : ''}${plural(casa.pacientes, 'paciente', 'pacientes')}` : 'Pacientes'}</span></footer>
   </div>
   {#if sobra > 0}<p class="miudo">E mais {sobra} na agenda.</p>{/if}
 </div>

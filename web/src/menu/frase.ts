@@ -26,3 +26,6 @@ export function casa(alvo: string, digitado: string): boolean {
   const palavras = semAcento(alvo).split(/[\s,]+/);
   return semAcento(digitado).split(/\s+/).filter(Boolean).every((b) => palavras.some((p) => p.startsWith(b)));
 }
+
+/** Barato e no ar sempre: decide se vale buscar o resto do módulo. */
+export const pareceP = (t: string): boolean => /^(quant[oa]s?|quem|qual|quando|que horas|o que|tem|ha|proxim[oa]s?|cabe)\b/.test(semAcento(t.trim())) || t.trim().endsWith('?');

@@ -403,7 +403,7 @@
     padding: 0 7px 0 10px;
     border-radius: var(--r);
     background: var(--bandeja);
-    color: var(--tinta-3);
+    color: var(--tinta-2);
     font-size: 13.5px;
     transition: background-color 140ms;
   }
