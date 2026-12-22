@@ -148,3 +148,24 @@ async fn a_pessoa_leva_a_ficha_dela(dono: PgPool) {
         ]
     );
 }
+
+/// A vaga já foi uma só para o servidor inteiro: uma clínica com a rede lenta trancava todas as outras.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn quem_baixa_devagar_nao_tranca_a_vizinha(dono: PgPool) {
+    let b = banca(dono).await;
+    let corpo = || json!({ "pin": PIN }).to_string().into_bytes();
+    let parada = b.abre(0, G, "POST", "/levar", corpo(), &[]).await;
+    assert_eq!(parada.status(), S::OK);
+    let pin = || Some(json!({ "pin": PIN }));
+    assert_eq!(erro(&b, G, "POST", "/levar", pin()).await, (S::CONFLICT, "ja_levando".to_owned()));
+    assert!(!zip(&b, 1).await.is_empty());
+    // Fechou a aba: a vaga volta sozinha.
+    drop(parada);
+    for _ in 0..100 {
+        if b.pede_arquivo(0, G, "POST", "/levar", corpo()).await.0 == S::OK {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("a vaga não voltou");
+}

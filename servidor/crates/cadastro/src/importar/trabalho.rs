@@ -14,10 +14,10 @@ const LOTE: i64 = 500;
 /// Cada paciente que entra também entra na busca, palavra por palavra: lote menor, transação curta.
 const LOTE_ENTRA: i64 = 250;
 /// Marcar passa pela fila da agenda, a mesma do balcão: lote menor para ninguém esperar.
-/// Linhas repetidas marcadas de cada vez.
-const LOTE_REPETE: usize = 1000;
 const LOTE_AGENDA: i64 = 100;
 const LOTE_DESFAZ: i32 = 200;
+/// Linhas repetidas marcadas de cada vez.
+const LOTE_REPETE: usize = 1000;
 const RESPIRO: Duration = Duration::from_millis(15);
 
 pub fn comeca(app: App, clinica: Arc<Clinica>, id: Uuid) {
@@ -56,7 +56,12 @@ async fn passo(app: &App, c: &Clinica, id: Uuid) -> Resposta<bool> {
     let Some((tipo, situacao, J(colunas), quem)) = i else { return Ok(false) };
     let feitas = match situacao.as_str() {
         "conferindo" => confere(&mut tx, c, id, &tipo, &colunas).await?,
-        "entrando" => entra(&mut tx, c, id, &tipo, quem).await?,
+        "entrando" => {
+            // O banco guarda na conexão o plano com que confere cada chave estrangeira. Na primeira importação de uma
+            // instalação ele nasce com as tabelas quase vazias, varrendo tudo, e cada lote sairia mais lento que o outro.
+            sqlx::raw_sql("discard plans").execute(&mut *tx).await?;
+            entra(&mut tx, c, id, &tipo, quem).await?
+        }
         "desfazendo" => {
             let n: i32 = sqlx::query_scalar("select tira_importados($1, $2)")
                 .bind(id)
