@@ -14,6 +14,7 @@
   import Abas from '../pecas/novas/Abas.svelte';
   import Osso from '../pecas/novas/Osso.svelte';
   import Trecho from '../pecas/Trecho.svelte';
+  import Chave from '../pix/Chave.svelte';
   import { telefone } from '../pacientes/diz';
 
   /** Os dados da empresa em linhas, e ao lado o papel onde eles saem. Os dois se tocam para mudar. */
@@ -56,6 +57,7 @@
             {/each}
           </Grupo>
         {/each}
+        <Chave nome={s('nome') || clinica.nome} cidade={s('cidade')} />
       </div>
       <aside>
         <Abas nome="Como sai no papel" opcoes={[{ v: 'documento', t: 'Folha' }, { v: 'nota', t: 'Nota fiscal' }]} valor={papel} onmuda={(x) => (papel = x)} />

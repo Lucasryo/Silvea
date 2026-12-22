@@ -480,6 +480,9 @@ begin;
 select set_config('app.clinica', md5('lumiar')::uuid::text, true);
 update clinicas set cnpj = '11222333000181', cnes = '1234567', endereco = 'Rua das Acácias Azuis, 120, Jardim Exemplo, São Paulo SP, CEP 01000-000'
   where id = clinica_atual() and cnpj is null;
+-- A chave é inventada e não existe em banco nenhum: o QR de exemplo abre, mas não recebe.
+insert into pix_recebe (clinica_id, tipo, chave, nome, cidade)
+values (clinica_atual(), 'aleatoria', '00000000-0000-4000-8000-000000000000', 'Clinica Lumiar', 'Sao Paulo') on conflict do nothing;
 insert into clinica_ficha (clinica_id, razao_social, inscricao_municipal, telefone, email, cep, rua, numero, bairro, cidade, uf, ibge, responsavel_nome, responsavel_registro)
 values (clinica_atual(), 'Lumiar Clínica Integrada Ltda.', '1234567', '(11) 90000-0100', 'contato@lumiar.exemplo', '01000000', 'Rua das Acácias Azuis', '120',
         'Jardim Exemplo', 'São Paulo', 'SP', '3550308', 'Marina Falcão', 'CRM 123456 SP')

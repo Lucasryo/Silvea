@@ -1,0 +1,186 @@
+<script lang="ts">
+  import { formaDe } from '../caixa/rio';
+  import CampoReais from '../dinheiro/CampoReais.svelte';
+  import Chips from '../dinheiro/Chips.svelte';
+  import type { Forma, Lancamento } from '../dinheiro/tipos';
+  import { ehErro, pede, recado } from '../nucleo/api';
+  import { festa } from '../nucleo/avisos.svelte';
+  import { reais } from '../nucleo/dinheiro';
+  import { uuid7 } from '../nucleo/id';
+  import { sessao } from '../nucleo/sessao.svelte';
+  import { horaDe } from '../nucleo/tempo';
+  import { primeiro } from '../nucleo/texto';
+  import type { Centavos, Id } from '../nucleo/tipos';
+  import Icone from '../pecas/Icone.svelte';
+  import type { Origem } from '../pecas/lugar';
+  import Pop from '../pecas/Pop.svelte';
+  import { contas, troco, type Balcao, type Conta } from './chave';
+  import Codigo from './Codigo.svelte';
+
+  /** Receber de quem está na frente: o que ela deve, como vai pagar, pronto. Quem confirma viu o dinheiro. */
+  const { compromisso, b, de, onfecha, onmudou }: { compromisso: Id; b: Balcao; de: Origem; onfecha: () => void; onmudou: () => void } = $props();
+  const FORMAS: { v: Forma; t: string }[] = [{ v: 'pix', t: 'Pix' }, { v: 'credito', t: 'Crédito' }, { v: 'debito', t: 'Débito' }, { v: 'dinheiro', t: 'Dinheiro' }];
+  const todas = $derived(contas(b));
+  // svelte-ignore state_referenced_locally
+  let k = $state(contas(b)[0]?.k ?? 'outro');
+  const conta = $derived<Conta | undefined>(todas.find((c) => c.k === k));
+  let livre = $state<Centavos | null>(null);
+  let que = $state('');
+  let forma = $state<Forma | null>(null);
+  let veio = $state<Centavos | null>(null);
+  /** A cobrança que o QR mostra. Nasce quando a pessoa pede o código. */
+  let cobranca = $state.raw<{ id: Id; versao: number; valor: Centavos } | null>(null);
+  let id = uuid7();
+  let erro = $state('');
+  let indo = $state(false);
+  const valor = $derived(cobranca?.valor ?? conta?.valor ?? livre);
+  const volta = $derived(forma === 'dinheiro' && valor ? troco(valor, veio) : null);
+  const vale = $derived(Boolean(valor) && !indo && (forma !== 'dinheiro' || veio === null || veio >= valor!));
+  const novo = $derived({ valor, ...(conta ? { ...(conta.feitos && { feitos: conta.feitos, descricao: conta.nome }) } : que.trim().length > 1 ? { descricao: que.trim() } : {}) });
+
+  async function faz(f: () => Promise<void>): Promise<void> {
+    indo = true;
+    erro = '';
+    try {
+      await f();
+    } catch (e) {
+      erro = recado(e);
+      if (ehErro(e, 'versao_antiga', 'passo_invalido')) onmudou();
+    } finally {
+      indo = false;
+    }
+  }
+  const mostraQr = (): Promise<void> =>
+    faz(async () => {
+      if (conta?.aberta) cobranca = conta.aberta;
+      else {
+        cobranca = await pede<Lancamento>('POST', `/balcao/${compromisso}`, { id, ...novo }, { repete: true });
+        id = uuid7();
+        onmudou();
+      }
+    });
+  const recebe = (fecha: () => void): Promise<void> =>
+    faz(async () => {
+      const ja = cobranca ?? conta?.aberta;
+      const quanto = valor!;
+      if (ja) await pede('POST', `/caixa/${ja.id}/confirmar`, { versao: ja.versao, forma }, { repete: true });
+      else await pede('POST', `/balcao/${compromisso}`, { id, ...novo, forma }, { repete: true });
+      fecha();
+      onmudou();
+      festa.mostra(`${reais(quanto)} recebidos`, volta ? `Troco de ${reais(volta)} para ${primeiro(b.paciente.nome)}` : `${primeiro(b.paciente.nome)}, ${formaDe(forma).toLowerCase()}`);
+    });
+</script>
+
+<Pop titulo="Receber de {primeiro(b.paciente.nome)}" sub={b.convenio ? `${b.tipo}, ${b.convenio}` : b.tipo} {de} largura={430} {onfecha}>
+  {#snippet children(fecha)}
+    <form class="pilha" onsubmit={(e) => { e.preventDefault(); if (vale && forma) void recebe(fecha); }}>
+      {#if !cobranca}
+        <div class="contas" role="radiogroup" aria-label="O que vai pagar">
+          {#each todas as c (c.k)}
+            <label class={['conta', { sim: k === c.k }]}><input type="radio" name="conta" value={c.k} bind:group={k} /><span class="cresce"><b>{c.nome}</b>{#if c.diz}<small class={{ venceu: c.aberta?.atrasado }}>{c.diz}</small>{/if}</span><span class="quanto">{reais(c.valor)}</span></label>
+          {/each}
+          <label class={['conta', { sim: k === 'outro' }]}><input type="radio" name="conta" value="outro" bind:group={k} /><span class="cresce"><b>Outro valor</b></span></label>
+        </div>
+        {#if k === 'outro'}
+          <div class="linha sobe livre"><div class="quanto-campo"><CampoReais rotulo="Quanto" valor={livre} onmuda={(v) => (livre = v)} foco={!todas.length} /></div><label class="campo cresce"><span>Do que é</span><input class="entrada" maxlength="200" placeholder={b.tipo} bind:value={que} /></label></div>
+        {/if}
+      {/if}
+      <Chips nome="Como vai pagar" opcoes={FORMAS} valor={forma} onmuda={(f) => (forma = f)} />
+      {#if forma === 'pix' && b.tem_pix}
+        {#if cobranca}<Codigo id={cobranca.id} />
+        {:else}<button type="button" class="bt todo" disabled={!vale} onclick={mostraQr}><Icone nome="celular" t={17} />Mostrar o QR{valor ? ` de ${reais(valor)}` : ''}</button>{/if}
+      {:else if forma === 'dinheiro'}
+        <div class="linha sobe troco"><div class="quanto-campo"><CampoReais rotulo="Entregou" valor={veio} onmuda={(v) => (veio = v)} foco /></div><p class="cresce" role="status">{#if volta}<small>Troco</small><b>{reais(volta)}</b>{:else if veio !== null && valor && veio < valor}<small>Ainda falta</small><b class="venceu">{reais(valor - veio)}</b>{/if}</p></div>
+      {/if}
+      {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
+      <button class="bt tinta todo" disabled={!vale || !forma}>{forma === 'pix' ? 'Vi o Pix cair, receber' : `Receber${valor ? ` ${reais(valor)}` : ''}`}</button>
+      {#if b.recebidas.length}
+        <ul class="ja">{#each b.recebidas as r (r.id)}<li><Icone nome="certo" t={15} /><span class="cresce">{r.descricao}, {formaDe(r.forma).toLowerCase()} às {horaDe(r.quando, sessao.fuso)}</span>{reais(r.valor)}</li>{/each}</ul>
+      {/if}
+    </form>
+  {/snippet}
+</Pop>
+
+<style>
+  .contas {
+    border: 1px solid var(--linha);
+    border-radius: var(--r-g);
+    overflow: hidden;
+  }
+  .conta {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-height: 48px;
+    padding: 7px 14px;
+    cursor: pointer;
+    transition: background 160ms;
+  }
+  .conta + .conta {
+    border-top: 1px solid var(--linha);
+  }
+  .conta:hover {
+    background: var(--nevoa);
+  }
+  .sim {
+    background: var(--suave);
+  }
+  .conta:has(:focus-visible) {
+    outline: 2px solid var(--cor);
+    outline-offset: -2px;
+  }
+  input[type='radio'] {
+    accent-color: var(--cor);
+    width: 16px;
+    height: 16px;
+  }
+  .conta b {
+    display: block;
+    font-weight: 550;
+  }
+  small {
+    display: block;
+    color: var(--tinta-2);
+    font-size: 12.5px;
+  }
+  .quanto,
+  .ja {
+    font-variant-numeric: tabular-nums;
+  }
+  .quanto {
+    font-weight: 600;
+  }
+  .livre,
+  .troco {
+    align-items: flex-end;
+    gap: 12px;
+  }
+  .quanto-campo {
+    width: 140px;
+  }
+  .troco p b {
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: -0.03em;
+    line-height: 1.2;
+  }
+  .venceu {
+    color: var(--critico);
+  }
+  .ja {
+    display: grid;
+    gap: 6px;
+    padding-top: 12px;
+    border-top: 1px solid var(--linha);
+    color: var(--tinta-2);
+    font-size: 13px;
+  }
+  .ja li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .ja :global(svg) {
+    color: var(--feito);
+  }
+</style>

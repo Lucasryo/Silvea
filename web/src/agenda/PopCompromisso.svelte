@@ -11,6 +11,7 @@
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
   import NoPlano from '../clube/NoPlano.svelte';
+  import Falta from '../pix/Falta.svelte';
   import Chamar from '../sala/Chamar.svelte';
   import { agenda } from './estado.svelte';
   import { CAMINHO, movel, NOME, passos } from './grade';
@@ -91,6 +92,7 @@
           <button class="bt todo" onclick={() => (parte = '')}>Voltar ao horário</button>
         {:else}
           {#if anda}<NoPlano paciente={c.paciente.id} compromisso={c.id} />{/if}
+          {#if anda && c.situacao !== 'cancelado' && c.situacao !== 'faltou'}<Falta compromisso={c.id} />{/if}
           {#if c.nota}<p class="nota"><Icone nome="nota" t={18} />{c.nota}</p>{/if}
           {#if meu && (c.situacao === 'atendimento' || c.situacao === 'chegou' || c.situacao === 'confirmado' || c.situacao === 'marcado')}
             <button class="bt tinta todo" data-foco disabled={indo} onclick={() => atende(fecha)}>{c.situacao === 'atendimento' ? 'Voltar ao atendimento' : `Atender ${primeiro(c.paciente.nome)}`}</button>

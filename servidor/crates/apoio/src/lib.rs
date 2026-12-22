@@ -9,6 +9,7 @@ use axum::{
     body::Body,
     http::{HeaderMap, HeaderName, Request, StatusCode, header},
     middleware::from_fn_with_state,
+    response::Response,
 };
 use futures_util::StreamExt as _;
 use nucleo::{
@@ -267,6 +268,19 @@ impl Banca {
         corpo: Vec<u8>,
         mais: &[(HeaderName, &str)],
     ) -> (StatusCode, HeaderMap, Vec<u8>) {
+        le(self.abre(n, c, metodo, rota, corpo, mais).await).await
+    }
+
+    /// Manda o pedido e devolve a resposta sem ler o corpo: serve para fazer de conta que a rede de quem baixa é lenta.
+    pub async fn abre(
+        &self,
+        n: usize,
+        c: Cargo,
+        metodo: &str,
+        rota: &str,
+        corpo: Vec<u8>,
+        mais: &[(HeaderName, &str)],
+    ) -> Response {
         let casa = &self.casas[n];
         let mut p = Request::builder()
             .method(metodo)
@@ -281,21 +295,24 @@ impl Banca {
         for (k, v) in mais {
             p = p.header(k, *v);
         }
-        self.manda(p.body(Body::from(corpo)).unwrap()).await
+        self.rotas.clone().oneshot(p.body(Body::from(corpo)).unwrap()).await.unwrap()
     }
 
     async fn manda(&self, p: Request<Body>) -> (StatusCode, HeaderMap, Vec<u8>) {
-        let r = self.rotas.clone().oneshot(p).await.unwrap();
-        let (status, cabeca) = (r.status(), r.headers().clone());
-        let (mut partes, mut tudo) = (r.into_body().into_data_stream(), vec![]);
-        while let Some(p) = partes.next().await {
-            tudo.extend_from_slice(&p.unwrap());
-            assert!(tudo.len() <= 64 << 20, "resposta sem fim");
-        }
-        // A compressão lê de novo depois do fim. Resposta que entra em pânico aí chega cortada no navegador.
-        assert!(partes.next().await.is_none());
-        (status, cabeca, tudo)
+        le(self.rotas.clone().oneshot(p).await.unwrap()).await
     }
+}
+
+async fn le(r: Response) -> (StatusCode, HeaderMap, Vec<u8>) {
+    let (status, cabeca) = (r.status(), r.headers().clone());
+    let (mut partes, mut tudo) = (r.into_body().into_data_stream(), vec![]);
+    while let Some(p) = partes.next().await {
+        tudo.extend_from_slice(&p.unwrap());
+        assert!(tudo.len() <= 64 << 20, "resposta sem fim");
+    }
+    // A compressão lê de novo depois do fim. Resposta que entra em pânico aí chega cortada no navegador.
+    assert!(partes.next().await.is_none());
+    (status, cabeca, tudo)
 }
 
 /// Compara duas fotos e mostra só a tabela que mudou.

@@ -1,0 +1,19 @@
+import { expect, test } from 'vitest';
+import { adivinha, contas, troco, type Balcao } from './chave';
+
+test('a chave colada diz o que é', () => {
+  const v: [string, string | null][] = [
+    ['11.222.333/0001-81', 'cnpj'], ['contato@lumiar.com.br', 'email'], ['529.982.247-25', 'cpf'], ['(11) 98888-0000', 'telefone'],
+    ['11988880000', 'telefone'], ['+5511988880000', 'telefone'], ['1133330000', 'telefone'], ['123e4567-e12b-12d1-a456-426655440000', 'aleatoria'], ['12AB', null],
+  ];
+  for (const [t, q] of v) expect(adivinha(t), t).toBe(q);
+});
+test('o que foi feito vem antes do preço da tabela', () => {
+  const b: Balcao = { paciente: { id: 'p', nome: 'Nair' }, tipo: 'Consulta', convenio: null, tem_pix: true, preco: 40_000, abertas: [], recebidas: [], feitos: [] };
+  expect(contas(b).map((c) => [c.k, c.valor])).toEqual([['preco', 40_000]]);
+  expect(contas({ ...b, feitos: [{ id: 'a', nome: 'Consulta', valor: 40_000 }, { id: 'b', nome: 'Infiltração', valor: 60_000 }] }).map((c) => [c.k, c.valor])).toEqual([['feitos', 100_000]]);
+  expect(contas({ ...b, convenio: 'Cedro' })).toEqual([]);
+});
+test('troco só quando sobra', () => {
+  expect([troco(40_000, 50_000), troco(40_000, 40_000), troco(40_000, null)]).toEqual([10_000, null, null]);
+});

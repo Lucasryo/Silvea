@@ -25,6 +25,7 @@ export const PERMS: Perm[] = [
   { ...p('Prescrever', 'clin', 'Prescrever', 'Receita, atestado e pedido de exame, com a própria assinatura.'), saude: true },
   { ...p('ChecarInfusao', 'clin', 'Checar a infusão', 'Afirma que o prescrito foi feito.'), saude: true },
   p('VenderPacote', 'fin', 'Fazer orçamento', 'Montar, enviar e fechar com o paciente.'),
+  p('ReceberNoBalcao', 'agenda', 'Receber no balcão', 'Cobrar e receber de quem está na frente, sem ver o caixa da clínica.'),
   p('VerFinanceiro', 'fin', 'Ver o caixa', 'Entradas, saídas, contas e repasses.'),
   p('EditarFinanceiro', 'fin', 'Lançar no caixa', 'Lançar, confirmar e cancelar.'),
   p('VerFaturamento', 'fat', 'Ver os convênios', 'Guias, pendências e lotes. Só leitura.'),
@@ -42,16 +43,16 @@ export const PERMS: Perm[] = [
   p('GerenciarEquipe', 'dir', 'Cuidar da rotina', 'Horários, feriados, mural, estoque e tarefas de todos.'),
   p('GerenciarUsuarios', 'dir', 'Dar e tirar acessos', 'Criar pessoa, mudar cargo e encerrar acesso.'),
   p('VerAuditoria', 'dir', 'Ler o histórico', 'Quem fez o quê, e a que horas.'),
-  p('DesfazerDosOutros', 'dir', 'Desfazer o que outra pessoa fez', 'Volta passos de toda a equipe, inclusive de outros dias.'),
+  p('DesfazerDosOutros', 'dir', 'Desfazer o que outra pessoa fez', 'Também o que ficou de outro dia. O próprio passo, no dia, cada um desfaz.'),
   p('ConfigurarModulos', 'dir', 'Configurar o sistema', 'Módulos, regras e ajustes da clínica.'),
 ];
 const A = ['VerAgenda', 'MovimentarFila', 'VerFichaPaciente'];
 /** O ponto de partida de cada cargo, igual ao servidor. */
 export const DO_CARGO: Record<Cargo, string[]> = {
-  Recepcao: [...A, 'EditarAgenda', 'EditarPaciente', 'VerDocumentos', 'VenderPacote', 'LancarAtendimento', 'ColherAssinaturaPaciente', 'GerenciarCampanhas'],
+  Recepcao: [...A, 'EditarAgenda', 'EditarPaciente', 'VerDocumentos', 'VenderPacote', 'LancarAtendimento', 'ColherAssinaturaPaciente', 'GerenciarCampanhas', 'ReceberNoBalcao'],
   Profissional: [...A, 'VerProntuario', 'EditarProntuario', 'VerDocumentos', 'ColherAssinaturaPaciente', 'Prescrever'],
   Enfermagem: [...A, 'VerProntuario', 'ColherAssinaturaPaciente', 'ChecarInfusao'],
-  Financeiro: ['VerAgenda', 'VerFichaPaciente', 'VerDocumentos', 'VenderPacote', 'VerFinanceiro', 'EditarFinanceiro'],
+  Financeiro: ['VerAgenda', 'VerFichaPaciente', 'VerDocumentos', 'VenderPacote', 'VerFinanceiro', 'EditarFinanceiro', 'ReceberNoBalcao'],
   Gerencia: PERMS.filter((x) => !x.saude).map((x) => x.id),
 };
 export const DIZ_CARGO: Record<Cargo, string> = {
