@@ -14,7 +14,7 @@
    * Leva algo para o celular do paciente. O endereço tem um segredo que só aparece aqui, uma vez:
    * vive na memória deste cartão e some com ele. O sistema não manda nada sozinho, e a tela diz isso.
    */
-  interface Props { assunto: 'documento' | 'receita' | 'orcamento' | 'preconsulta' | 'chegada' | 'opiniao'; id: Id; nome: string; de: Origem; onfecha: () => void; onpronto?: () => void }
+  interface Props { assunto: 'documento' | 'receita' | 'orcamento' | 'preconsulta' | 'chegada' | 'opiniao' | 'agendar'; id: Id; nome: string; de: Origem; onfecha: () => void; onpronto?: () => void }
   const { assunto, id, nome, de, onfecha, onpronto }: Props = $props();
   const DIZ = {
     documento: ['Abrir no celular', 'ler e assinar o documento'],
@@ -23,6 +23,7 @@
     preconsulta: ['Antes da consulta', 'contar como está e avisar que chegou'],
     chegada: ['Avisar que chegou', 'avisar que chegou e ver a vez'],
     opiniao: ['Como foi a consulta?', 'dar uma nota e, se quiser, contar por quê'],
+    agendar: ['Marcar sozinho', 'escolher um horário livre'],
   };
   let link = $state.raw<{ url: string; expira_em: string } | null>(null);
   let erro = $state('');
@@ -53,7 +54,7 @@
         <svg class="qr" viewBox="-3 -3 {quadro.length + 6} {quadro.length + 6}" role="img" aria-label="Código para a câmera do celular"><path d={desenhoQr(quadro)} /></svg>
         <button class="bt todo" data-foco onclick={() => navigator.clipboard.writeText(link!.url).then(() => (copiou = true), () => (erro = 'Não deu para copiar. Use o código.'))}><Icone nome={copiou ? 'certo' : 'copia'} t={18} />{copiou ? 'Copiado' : 'Copiar o endereço'}</button>
         <p class="apoio">Vale até {ate}. Na primeira vez, o celular pede a data de nascimento.</p>
-        <p class="miudo">Nada foi enviado. Se copiar, mande só para o próprio paciente. Abrir este cartão de novo cria outro endereço, e este para de valer.</p>
+        <p class="miudo">Nada foi enviado. Mande só para o próprio paciente. Abrir de novo cria outro endereço, e este para de valer.</p>
       {:else if erro}
         <p class="erro" role="alert">{erro}</p><button class="bt" onclick={cria}>Tentar de novo</button>
       {:else}<div class="qr vazio" role="status"><span class="apoio">Criando o endereço</span></div>{/if}
