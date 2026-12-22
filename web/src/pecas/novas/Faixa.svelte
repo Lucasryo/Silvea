@@ -45,4 +45,12 @@
       padding-inline: 6px;
     }
   }
+  @media (max-width: 560px) {
+    .faixa > :global(.cresce) {
+      display: none;
+    }
+    .faixa > :global(.bt) {
+      flex: 1 1 auto;
+    }
+  }
 </style>
