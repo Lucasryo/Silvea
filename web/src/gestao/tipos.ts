@@ -131,7 +131,6 @@ export interface ClinicaDaPlataforma {
   nome: string;
   slug: string;
   endereco: string;
-  cor: string;
   area: string | null;
   situacao: SituacaoClinica;
   passo: number;

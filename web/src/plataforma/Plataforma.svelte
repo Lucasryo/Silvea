@@ -2,40 +2,39 @@
   import { onMount } from 'svelte';
   import type { ClinicaDaPlataforma, Plano } from '../gestao/tipos';
   import { ehErro, le, pede, quandoPerderSessao, recado } from '../nucleo/api';
-  import { primeiro } from '../nucleo/texto';
   import type { Lista } from '../nucleo/tipos';
   import Gota from '../pecas/Gota.svelte';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
+  import Logo from '../pecas/Logo.svelte';
   import Pop from '../pecas/Pop.svelte';
   import Recados from '../pecas/Recados.svelte';
   import Rosto from '../pecas/Rosto.svelte';
   import Vazio from '../pecas/Vazio.svelte';
-  import Clinicas from './Clinicas.svelte';
-  import type { Somas } from './dados';
-  import Entra from './Entra.svelte';
 
-  /** A casa da Silvea: outra porta, outra sessão e outro papel no banco. Aqui nada fala com as telas da clínica. */
+  /** A casa da equipe Silvea: outra porta, outra sessão e outro papel no banco. Aqui nada fala com as telas da clínica. */
   let eu = $state.raw<{ id: string; nome: string; email: string } | null>(null);
   let estado = $state<'abre' | 'entra' | 'dentro'>('abre');
   let erro = $state('');
   let casas = $state.raw<ClinicaDaPlataforma[]>([]);
-  let cursor = $state<string | null>(null);
-  let somas = $state.raw<Somas>({ implantacao: 0, ativa: 0, atencao: 0, suspensa: 0, encerrada: 0 });
   let planos = $state.raw<Plano[]>([]);
   let onde = $state(location.hash.slice(1) || 'clinicas');
-  let pop = $state<Origem | null>(null);
-  let eupop = $state<Origem | null>(null);
-  const MENU = [{ v: 'clinicas', t: 'Clínicas', i: 'casa' }, { v: 'planos', t: 'Planos', i: 'carteira' }, { v: 'historico', t: 'Histórico', i: 'historia' }] as const;
+  let pop = $state.raw<{ q: 've' | 'eu'; de: Origem } | null>(null);
+  const MENU = [{ v: 'clinicas', t: 'Clínicas', i: 'predio' }, { v: 'planos', t: 'Planos', i: 'carteira' }, { v: 'historico', t: 'Histórico', i: 'historia' }] as const;
+  const aqui = $derived(MENU.find((m) => m.v === onde) ?? MENU[0]);
   quandoPerderSessao(() => {
     if (estado === 'dentro') estado = 'entra';
   });
-  type Pagina = Lista<ClinicaDaPlataforma> & { somas: Somas };
-  async function carrega(mais = false): Promise<void> {
-    const r = await le<Pagina>(`/plataforma/clinicas${mais && cursor ? `?cursor=${cursor}` : ''}`);
-    casas = mais ? [...casas, ...r.itens] : r.itens;
-    cursor = r.cursor ?? null;
-    somas = r.somas;
+  /** Todas as páginas: a tabela ordena por saúde e soma os planos, e metade da lista daria conta errada. */
+  async function carrega(): Promise<void> {
+    const todas: ClinicaDaPlataforma[] = [];
+    let cursor: string | null = null;
+    do {
+      const r: Lista<ClinicaDaPlataforma> = await le(`/plataforma/clinicas${cursor ? `?cursor=${cursor}` : ''}`);
+      todas.push(...r.itens);
+      cursor = r.cursor ?? null;
+    } while (cursor);
+    casas = todas;
   }
   async function abre(): Promise<void> {
     erro = '';
@@ -58,29 +57,33 @@
     await pede('POST', '/plataforma/sair').catch(() => {});
     location.reload();
   }
+  function mudou(c: ClinicaDaPlataforma): void {
+    casas = casas.some((x) => x.id === c.id) ? casas.map((x) => (x.id === c.id ? c : x)) : [...casas, c];
+  }
 </script>
 
-{#if erro}<main class="meio"><Vazio titulo="Não abriu" texto={erro} /><button class="bt tinta" onclick={abre}>Tentar de novo</button></main>
-{:else if estado === 'entra'}<Entra onentrou={abre} />
+{#if erro}<main class="meio"><Vazio titulo="Não abriu" texto={erro}><button class="bt tinta" onclick={abre}>Tentar de novo</button></Vazio></main>
+{:else if estado === 'entra'}{#await import('./Entra.svelte') then { default: Entra }}<Entra onentrou={abre} />{/await}
 {:else if estado === 'dentro' && eu}
   <div class="casca">
-    <nav aria-label="Plataforma">
-      <span class="marca"><Gota t={30} /><b>silvea</b></span>
-      <div class="itens">{#each MENU as m (m.v)}<a href="#{m.v}" aria-current={onde === m.v ? 'page' : undefined}><Icone nome={m.i} />{m.t}</a>{/each}</div>
-      <button class="promessa" onclick={(e) => (pop = origemDe(e))}><Icone nome="escudo" /><span><b>Sem dado de paciente</b><small>O que aparece aqui</small></span></button>
-      <button class="eu" aria-label="{eu.nome}, sua conta" onclick={(e) => (eupop = origemDe(e))}><Rosto nome={eu.nome} t={36} /><span class="cresce corta">{eu.nome}</span></button>
+    <nav aria-label="Menu">
+      <span class="marca"><Logo t={22} /></span>
+      <p class="casa"><Icone nome="escudo" t={16} />Equipe Silvea</p>
+      <div class="itens">{#each MENU as m (m.v)}<a href="#{m.v}" aria-current={aqui.v === m.v ? 'page' : undefined}><Icone nome={m.i} t={18} />{m.t}</a>{/each}</div>
+      <button class="eu" aria-label="{eu.nome}, sua conta" onclick={(e) => (pop = { q: 'eu', de: origemDe(e) })}><Rosto nome={eu.nome} t={32} /><span class="cresce"><b class="corta">{eu.nome}</b><small class="corta">{eu.email}</small></span></button>
     </nav>
+    <header><h1>{aqui.t}</h1><button class="bt solto" onclick={(e) => (pop = { q: 've', de: origemDe(e) })}><Icone nome="cadeado" t={16} />Sem dado de paciente</button><button class="bt so conta" aria-label="Sua conta" onclick={(e) => (pop = { q: 'eu', de: origemDe(e) })}><Rosto nome={eu.nome} t={26} /></button></header>
     <main>
-      {#key onde}
-        {#if onde === 'planos'}{#await import('./Planos.svelte') then { default: Planos }}<Planos {planos} {casas} inteiro={!cursor} />{/await}
-        {:else if onde === 'historico'}{#await import('./Historico.svelte') then { default: Historico }}<Historico {planos} />{/await}
-        {:else}<Clinicas {casas} {somas} {planos} mais={cursor ? () => carrega(true) : null} onmudou={(c) => { casas = casas.some((x) => x.id === c.id) ? casas.map((x) => (x.id === c.id ? c : x)) : [...casas, c]; void carrega().catch(() => {}); }} onvelha={() => void carrega().catch(() => {})} />{/if}
+      {#key aqui.v}
+        {#if aqui.v === 'planos'}{#await import('./Planos.svelte') then { default: Planos }}<Planos {planos} {casas} />{/await}
+        {:else if aqui.v === 'historico'}{#await import('./Historico.svelte') then { default: Historico }}<Historico {planos} />{/await}
+        {:else}{#await import('./Clinicas.svelte') then { default: Clinicas }}<Clinicas {casas} {planos} onmudou={mudou} onvelha={() => void carrega().catch(() => {})} />{/await}{/if}
       {/key}
     </main>
   </div>
 {:else}<main class="meio"><Gota t={44} /></main>{/if}
-{#if pop}<Pop titulo="O que a Silvea vê" de={pop} largura={400} onfecha={() => (pop = null)}>{#snippet children()}<ul class="ve"><li><Icone nome="certo" t={18} />Nome, endereço, plano e situação da clínica</li><li><Icone nome="certo" t={18} />Quantas pessoas usam e quando usaram</li><li><Icone nome="certo" t={18} />Quais módulos estão ligados</li><li class="nao"><Icone nome="cadeado" t={18} />Paciente, prontuário, agenda e dinheiro da clínica não chegam aqui. O banco recusa, mesmo se alguém tentar.</li></ul>{/snippet}</Pop>{/if}
-{#if eupop && eu}<Pop titulo={eu.nome} sub={eu.email} de={eupop} largura={320} onfecha={() => (eupop = null)}>{#snippet children()}<button class="bt todo" data-foco onclick={sai}><Icone nome="sair" t={18} />{primeiro(eu!.nome)} vai sair</button>{/snippet}</Pop>{/if}
+{#if pop?.q === 've'}<Pop titulo="O que a Silvea vê" de={pop.de} largura={400} onfecha={() => (pop = null)}>{#snippet children()}<ul class="ve"><li><Icone nome="certo" t={18} />Nome, endereço, plano e situação da clínica</li><li><Icone nome="certo" t={18} />Quantas pessoas usam e quando usaram</li><li><Icone nome="certo" t={18} />Quais módulos estão ligados</li><li class="nao"><Icone nome="cadeado" t={18} />Paciente, prontuário, agenda e dinheiro da clínica não chegam aqui. O banco recusa, mesmo se alguém tentar.</li></ul>{/snippet}</Pop>
+{:else if pop && eu}<Pop titulo={eu.nome} sub={eu.email} de={pop.de} largura={320} onfecha={() => (pop = null)}>{#snippet children()}<button class="bt todo" data-foco onclick={sai}><Icone nome="sair" t={18} />Sair da plataforma</button>{/snippet}</Pop>{/if}
 <Recados />
 
 <style>
@@ -88,143 +91,190 @@
     display: grid;
     place-content: center;
     justify-items: center;
-    gap: 16px;
     min-height: 100dvh;
   }
   .casca {
     display: grid;
-    grid-template-columns: 232px minmax(0, 1fr);
+    grid-template: 60px minmax(0, 1fr) / 224px minmax(0, 1fr);
     min-height: 100dvh;
   }
   nav {
+    grid-row: 1 / 3;
     position: sticky;
     top: 0;
     display: flex;
     flex-direction: column;
-    gap: 6px;
     height: 100dvh;
-    padding: 22px 16px 16px;
     border-right: 1px solid var(--linha);
   }
   .marca {
     display: flex;
     align-items: center;
-    gap: 9px;
-    margin: 0 8px 20px;
-    font-size: 19px;
-    letter-spacing: -0.04em;
+    height: 60px;
+    padding: 0 20px;
+    border-bottom: 1px solid var(--linha);
   }
-  .itens {
-    display: grid;
-    gap: 2px;
-  }
-  a {
+  .casa {
     display: flex;
     align-items: center;
-    gap: 13px;
-    min-height: var(--alvo);
-    padding: 0 14px;
+    gap: 9px;
+    min-height: 38px;
+    margin: 12px 12px 14px;
+    padding: 0 11px;
     border-radius: var(--r);
-    color: inherit;
+    background: var(--tinta);
+    color: #fff;
+    font-size: 13.5px;
+    font-weight: 600;
+  }
+  .itens {
+    flex: 1;
+    padding: 0 12px;
+  }
+  a {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: var(--alvo);
+    padding: 0 11px;
+    border-radius: var(--r);
+    color: var(--tinta-2);
+    font-size: 13.5px;
     font-weight: 500;
-    text-decoration: none;
   }
   a:hover {
     background: var(--nevoa);
+    color: var(--tinta);
   }
-  [aria-current] {
-    background: var(--nevoa);
+  a[aria-current] {
+    color: var(--tinta);
     font-weight: 600;
+  }
+  a[aria-current] :global(svg) {
+    color: var(--cor);
+  }
+  a[aria-current]::before {
+    content: '';
+    position: absolute;
+    left: -12px;
+    top: calc(50% - 8px);
+    width: 3px;
+    height: 16px;
+    border-radius: 0 3px 3px 0;
+    background: var(--ambar);
+  }
+  .eu {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 58px;
+    padding: 8px 18px;
+    border-top: 1px solid var(--linha);
+    font-size: 13px;
+    text-align: left;
+  }
+  .eu:hover {
+    background: var(--nevoa);
+  }
+  b,
+  small {
+    display: block;
   }
   b {
     font-weight: 600;
   }
   small {
-    display: block;
-    font-size: 12.5px;
     color: var(--tinta-2);
+    font-size: 12.5px;
   }
-  .promessa,
-  .eu {
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 6;
     display: flex;
     align-items: center;
-    gap: 12px;
-    min-height: 44px;
-    padding: 8px 12px;
-    border-radius: var(--r);
-    text-align: left;
+    gap: 8px;
+    padding: 0 24px;
+    border-bottom: 1px solid var(--linha);
+    background: #fff;
   }
-  .promessa {
-    margin-top: auto;
-    background: var(--nevoa);
-    font-size: 13px;
+  h1 {
+    margin-right: auto;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.014em;
   }
-  .eu:hover {
-    background: var(--nevoa);
+  .conta {
+    display: none;
   }
-  main:not(.meio) {
-    width: 100%;
-    max-width: 1240px;
-    padding: 34px 40px 60px;
+  main {
+    min-width: 0;
   }
   .ve {
     display: grid;
-    gap: 12px;
+    gap: 10px;
   }
   .ve li {
     display: flex;
-    gap: 12px;
+    gap: 10px;
   }
-  .ve li :global(svg) {
+  .ve :global(svg) {
     flex: none;
-    margin-top: 2px;
+    margin-top: 1px;
     color: var(--feito);
   }
   .ve .nao {
-    padding: 14px;
-    border-radius: var(--r);
-    background: var(--nevoa);
+    padding-top: 12px;
+    border-top: 1px solid var(--linha);
   }
   .ve .nao :global(svg) {
-    color: var(--tinta);
+    color: var(--tinta-2);
   }
-  @media (max-width: 860px) {
+  @media (max-width: 900px) {
     .casca {
-      display: block;
+      grid-template: 54px minmax(0, 1fr) / minmax(0, 1fr);
+      padding-bottom: calc(62px + env(safe-area-inset-bottom));
     }
     nav {
-      z-index: 5;
-      flex-direction: row;
-      align-items: center;
+      position: fixed;
+      inset: auto 0 0;
+      z-index: 10;
+      grid-row: auto;
       height: auto;
-      padding: 8px 12px;
+      padding-bottom: env(safe-area-inset-bottom);
       border: 0;
-      border-bottom: 1px solid var(--linha);
+      border-top: 1px solid var(--linha);
       background: #fff;
     }
-    .marca {
-      margin: 0 auto 0 4px;
-    }
-    .marca b,
-    .promessa,
-    .eu span {
+    .marca,
+    .casa,
+    .eu {
       display: none;
+    }
+    .conta {
+      display: inline-flex;
     }
     .itens {
       display: flex;
+      padding: 0;
     }
     a {
-      min-height: var(--alvo);
-      padding: 0 12px;
+      flex: 1;
+      flex-direction: column;
+      justify-content: center;
+      gap: 3px;
+      min-height: 58px;
+      font-size: 11px;
     }
-    a :global(svg) {
-      display: none;
+    a[aria-current]::before {
+      left: calc(50% - 13px);
+      top: 0;
+      width: 26px;
+      height: 2px;
     }
-    .eu {
-      padding: 4px;
-    }
-    main:not(.meio) {
-      padding: 24px 16px 60px;
+    header {
+      padding: 0 12px 0 16px;
     }
   }
 </style>

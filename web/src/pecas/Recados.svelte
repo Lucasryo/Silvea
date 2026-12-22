@@ -1,5 +1,6 @@
 <script lang="ts">
   import { avisos, festa } from '../nucleo/avisos.svelte';
+  import { parado } from '../nucleo/parado.svelte';
   import Icone from './Icone.svelte';
   import { palco } from './palco';
   /** Fica sempre na página: o leitor de tela só anuncia região que já existia. */
@@ -15,8 +16,16 @@
     caixa.showPopover();
     foco?.focus({ preventScroll: true });
   }
+  /** Com a tela travada o recado espera: ele pode ter nome de paciente. */
+  const atual = $derived(parado.travada ? null : avisos.atual);
   $effect(() => {
-    if (!avisos.atual) return;
+    if (!parado.travada) return;
+    void avisos.atual;
+    avisos.segura();
+    return () => avisos.segue();
+  });
+  $effect(() => {
+    if (!atual) return;
     if (caixa.matches(':popover-open')) caixa.hidePopover();
     aloja();
     // Janela que abre ou fecha com o recado na tela leva o recado junto.
@@ -30,22 +39,22 @@
   });
 </script>
 
-<div role="status" aria-live="polite" class="so-leitor">{avisos.atual?.texto ?? ''}{festa.atual ? `${festa.atual.titulo}. ${festa.atual.texto}` : ''}</div>
+<div role="status" aria-live="polite" class="so-leitor">{atual?.texto ?? ''}{!parado.travada && festa.atual ? `${festa.atual.titulo}. ${festa.atual.texto}` : ''}</div>
 <div bind:this={casa}><div bind:this={caixa} popover="manual" class="recado">
-  {#if avisos.atual}
-    {#key avisos.atual.id}
+  {#if atual}
+    {#key atual.id}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div class={['faixa', { saindo: avisos.saindo }]} onpointerenter={() => avisos.segura()} onpointerleave={() => avisos.segue()}>
-        {#if avisos.atual.tom === 'ruim'}<span class="ruim"><Icone nome="alerta" t={18} /></span>{/if}
-        <span>{avisos.atual.texto}</span>
-        {#if avisos.atual.acao}<button onclick={() => avisos.age()}>{avisos.atual.acao.nome}</button>{/if}
+        {#if atual.tom === 'ruim'}<span class="ruim"><Icone nome="alerta" t={18} /></span>{/if}
+        <span>{atual.texto}</span>
+        {#if atual.acao}<button onclick={() => avisos.age()}>{atual.acao.nome}</button>{/if}
         <button class="fecha" aria-label="Fechar recado" onclick={() => avisos.fecha()}><Icone nome="x" t={16} /></button>
       </div>
     {/key}
   {/if}
 </div></div>
 
-{#if festa.atual}
+{#if festa.atual && !parado.travada}
   {#key festa.atual}
     <!-- Na camada de cima, senão a comemoração passa por trás do cartão aberto. -->
     <div class="festa" aria-hidden="true" popover="manual" {@attach (no) => (no as HTMLElement).showPopover()}>

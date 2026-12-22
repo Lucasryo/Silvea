@@ -1,7 +1,7 @@
 <script lang="ts">
   import { ErroApi, pede, recado } from '../nucleo/api';
   import type { Falta } from '../acesso/tipos';
-  import Gota from '../pecas/Gota.svelte';
+  import Logo from '../pecas/Logo.svelte';
   const { onentrou }: { onentrou: () => Promise<void> } = $props();
   let email = $state('');
   let senha = $state('');
@@ -42,9 +42,8 @@
     </div>
   {:else}
   <form class="sobe" onsubmit={entra}>
-    <span class="gota"><Gota t={64} /></span>
-    <h1>A casa das clínicas.</h1>
-    <p class="apoio">Só para a equipe da Silvea. Nenhum dado de paciente chega até aqui.</p>
+    <Logo t={26} />
+    <div><h1>Equipe Silvea</h1><p class="apoio">Clínicas, planos e convites. Nenhum dado de paciente chega até aqui.</p></div>
     <label class="campo"><span>E-mail</span><input class="entrada" type="email" autocomplete="username" required bind:value={email} /></label>
     <label class="campo"><span>Senha</span><input class="entrada" type="password" autocomplete="current-password" required bind:value={senha} bind:this={campo} /></label>
     {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
@@ -70,18 +69,10 @@
     width: min(360px, 100%);
   }
   h1 {
-    font-size: 24px;
+    margin-top: 14px;
+    font-size: 22px;
   }
   .apoio {
-    margin: -8px 0 8px;
-  }
-  .gota {
-    animation: cai 720ms var(--curva);
-  }
-  @keyframes cai {
-    from {
-      opacity: 0;
-      transform: translateY(-60px) scale(0.6);
-    }
+    margin: 4px 0 8px;
   }
 </style>

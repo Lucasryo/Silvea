@@ -3,7 +3,7 @@
   import Chave from '../modulos/Chave.svelte';
   import PopModulo from '../modulos/PopModulo.svelte';
   import PopQuem from '../modulos/PopQuem.svelte';
-  import { breve, dizQuem, escolhido, faltam, filtra, fixo, funciona, GRUPOS, param, type Uso } from '../modulos/regra';
+  import { breve, dizQuem, escolhido, faltam, filtra, fixo, funciona, GRUPOS, NO_AR, param, type Uso } from '../modulos/regra';
   import { ehErro, le, pede, recado } from '../nucleo/api';
   import { avisos, festa } from '../nucleo/avisos.svelte';
   import { aoVivo } from '../nucleo/sessao.svelte';
@@ -34,7 +34,8 @@
   const eu = $derived(sessao.eu!.usuario.id);
   const alvo = $derived(pop && todos.find((m) => m.id === pop!.id));
   // "Disponíveis" é o que dá para ligar hoje. O que ainda vem mora na aba dele, sem encher a lista.
-  const vistos = $derived(filtra(todos, '', filtro === 'tudo' ? 'usar' : filtro, busca));
+  const mostra = $derived(todos.filter((m) => breve(m) || NO_AR.has(m.id)));
+  const vistos = $derived(filtra(mostra, '', filtro === 'tudo' ? 'usar' : filtro, busca));
   const grupos = $derived(GRUPOS.map((g) => { const m = vistos.filter((x) => x.grupo === g.v); return { ...g, m, on: m.filter(escolhido).length }; }).filter((g) => g.m.length));
   const nome = (id: string): string => primeiro(equipe?.find((p) => p.id === id)?.nome ?? (id === eu ? sessao.eu!.usuario.nome : 'uma pessoa'));
   const emTeste = $derived(todos.find((m) => m.estado === 'teste' && m.versao > 0 && funciona(todos, m)));

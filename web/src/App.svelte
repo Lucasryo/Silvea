@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { ehErro, le, recado } from './nucleo/api';
+  import { parado } from './nucleo/parado.svelte';
   import { rota } from './nucleo/rota.svelte';
   import { aoVivo, sessao } from './nucleo/sessao.svelte';
   import { TELAS } from './nucleo/telas';
@@ -8,6 +9,7 @@
   import Moldura from './Moldura.svelte';
   import Gota from './pecas/Gota.svelte';
   import Recados from './pecas/Recados.svelte';
+  import Trava from './pecas/Trava.svelte';
   import Vazio from './pecas/Vazio.svelte';
   import Entrar from './telas/Entrar.svelte';
 
@@ -18,7 +20,11 @@
     erro = '';
     try {
       if (rota.caminho === '/entrar') sessao.veste(await le<Clinica>('/clinica'));
-      else await sessao.abre();
+      else {
+        await sessao.abre();
+        // Antes de desenhar: a aba que volta travada não mostra nada da clínica.
+        await parado.liga(sessao.eu!.usuario.id);
+      }
     } catch (e) {
       // Sem sessão, a rota já virou /entrar. Falta só a marca da clínica.
       if (!ehErro(e, 'sem_sessao')) return void (erro = recado(e));
@@ -37,6 +43,19 @@
   });
   $effect(() => aoVivo.ouve('modulos', () => void sessao.abre().catch(() => {})));
 
+  const eu = $derived(sessao.eu?.usuario.id);
+  $effect(() => {
+    if (!eu) return;
+    void parado.liga(eu);
+    return parado.vigia();
+  });
+  /** Depois de montada, a tela fica embaixo da trava como estava. */
+  let montou = $state(false);
+  $effect(() => {
+    if (!eu) montou = false;
+    else if (pronto && !parado.travada) montou = true;
+  });
+
   const minhas = $derived(sessao.eu ? TELAS.filter((t) => t.pode()) : []);
   const tela = $derived(minhas.find((t) => t.raiz === rota.pedacos[0]));
   $effect(() => {
@@ -47,7 +66,8 @@
 {#if pronto && rota.caminho === '/entrar' && sessao.clinica}
   <Entrar clinica={sessao.clinica} />
 {:else if pronto && sessao.eu && sessao.clinica}
-  <Moldura telas={minhas} atual={tela} eu={sessao.eu} clinica={sessao.clinica} />
+  {#if montou || !parado.travada}<Moldura telas={minhas} atual={tela} eu={sessao.eu} clinica={sessao.clinica} />{/if}
+  {#if parado.travada}<Trava aberta={montou} />{/if}
 {:else if erro}
   <Vazio titulo="Não deu para abrir" texto={erro}><button class="bt tinta" onclick={comeca}>Tentar de novo</button></Vazio>
 {:else}

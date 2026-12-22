@@ -1,6 +1,7 @@
 import type { Falta } from '../acesso/tipos';
 import { AoVivo } from './aovivo';
 import { le, pede, quandoPerderSessao } from './api';
+import { parado } from './parado.svelte';
 import { rota } from './rota.svelte';
 import { partes } from './tempo';
 import type { Clinica, Eu, Permissao } from './tipos';
@@ -66,6 +67,7 @@ class Sessao {
   async entra(email: string, senha: string): Promise<Falta | null> {
     const falta = await pede<Falta | undefined>('POST', '/entrar', { email, senha }, { publica: true });
     if (falta) return falta;
+    parado.entrou();
     await this.abre();
     return null;
   }

@@ -1,16 +1,23 @@
 <script lang="ts">
-  import type { ClinicaDaPlataforma, Plano, SituacaoClinica } from '../gestao/tipos';
+  import Grupo from '../config/Grupo.svelte';
+  import type { ClinicaDaPlataforma, Plano, RegistroPlataforma, SituacaoClinica } from '../gestao/tipos';
+  import { le, pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
-  import { diaCheio } from '../nucleo/tempo';
+  import { alta, diaCheio, diaFalado, horaDe, partes } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
+  import type { Lista } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
-  import { PASSOS, precoDe, SITUACAO, uso, type Mudanca } from './dados';
+  import Convite from './Convite.svelte';
+  import { conta, FUSO, linkDe, PASSOS, saude, SITUACAO, usou, type Mudanca } from './dados';
+  import EscolhePlano from './EscolhePlano.svelte';
+  import Saude from './Saude.svelte';
 
   /** Tudo de uma clínica num lugar. Parar mostra antes o que a gerência vai ler. */
-  interface Props { c: ClinicaDaPlataforma; planos: Plano[]; de: Origem; onfecha: () => void; faz: (c: ClinicaDaPlataforma, m: Mudanca, texto: string, volta: Mudanca) => Promise<boolean>; passo: (c: ClinicaDaPlataforma) => Promise<boolean> }
-  const { c, planos, de, onfecha, faz, passo }: Props = $props();
+  interface Props { c: ClinicaDaPlataforma; planos: Plano[]; de: Origem; onfecha: () => void; faz: (c: ClinicaDaPlataforma, m: Mudanca, texto: string, volta: Mudanca) => Promise<boolean>; passo: (c: ClinicaDaPlataforma) => Promise<boolean>; onmudou: (c: ClinicaDaPlataforma) => void }
+  const { c, planos, de, onfecha, faz, passo, onmudou }: Props = $props();
+  const agora = Date.now();
   let indo = $state(false);
   let parar = $state<'suspensa' | 'encerrada' | 'atencao' | null>(null);
   let aviso = $state('');
@@ -20,11 +27,17 @@
   // svelte-ignore state_referenced_locally
   let area = $state(c.area ?? '');
   const parada = $derived(c.situacao === 'suspensa' || c.situacao === 'encerrada');
+  const s = $derived(saude(c, planos.find((p) => p.id === c.plano.id)?.usuarios_ate ?? null, agora));
   const MOLDES: Record<'suspensa' | 'encerrada' | 'atencao', string[]> = {
     atencao: ['Cobrança recusada', 'Pediram ajuda com a impressora', 'Equipe parou de entrar'],
     suspensa: ['A cobrança do mês não passou. Atualize a forma de pagamento para voltar a escrever.', 'Suspensa a pedido da clínica. É só avisar para voltar.'],
     encerrada: ['Contrato encerrado a pedido da clínica. Os dados seguem disponíveis para leitura e cópia.'],
   };
+  let passou = $state.raw<RegistroPlataforma[] | null>(null);
+  $effect(() => {
+    void c.versao;
+    le<Lista<RegistroPlataforma>>(`/plataforma/historico?clinica_id=${c.id}`).then((r) => (passou = r.itens.slice(0, 6)), () => (passou = []));
+  });
   /** Voltar para suspensa pede o aviso de novo: vai o mesmo que estava. */
   const volta = (): Mudanca => ({ situacao: c.situacao, ...(c.aviso && { aviso: c.aviso }) });
   async function vai(m: Mudanca, texto: string, de: Mudanca): Promise<void> {
@@ -35,27 +48,59 @@
     }
     indo = false;
   }
-  const situa = (s: SituacaoClinica, texto: string): Promise<void> => vai({ situacao: s, ...(parar && aviso.trim() && { aviso: aviso.trim() }) }, texto, volta());
-  const copia = (): Promise<void> => navigator.clipboard.writeText(`${location.protocol}//${c.endereco}${location.port ? `:${location.port}` : ''}`).then(() => avisos.mostra('Endereço copiado.'), () => avisos.ruim('O navegador não deixou copiar.'));
+  const situa = (q: SituacaoClinica, texto: string): Promise<void> => vai({ situacao: q, ...(parar && aviso.trim() && { aviso: aviso.trim() }) }, texto, volta());
+  const copia = (): Promise<void> => navigator.clipboard.writeText(linkDe(c.slug)).then(() => avisos.mostra('Endereço copiado.'), () => avisos.ruim('O navegador não deixou copiar.'));
+
+  /** Enquanto ninguém entrou, dá para sortear outra senha e refazer o convite. */
+  let chama = $state<'' | 'pede' | 'pronto'>('');
+  let email = $state('');
+  let senha = $state<string | null>(null);
+  let erro = $state('');
+  async function convida(e: SubmitEvent): Promise<void> {
+    e.preventDefault();
+    indo = true;
+    erro = '';
+    try {
+      const n = await pede<ClinicaDaPlataforma & { senha_inicial: string | null }>('POST', '/plataforma/clinicas', { id: c.id, nome: c.nome, slug: c.slug, plano: c.plano.id, area: c.area, responsavel: c.responsavel, email: email.trim() }, { repete: true });
+      onmudou(n);
+      senha = n.senha_inicial;
+      if (senha) chama = 'pronto';
+      else erro = 'Este não é o e-mail do primeiro convite, ou alguém já entrou.';
+    } catch (x) {
+      erro = recado(x);
+    }
+    indo = false;
+  }
 </script>
 
-<Pop titulo={c.nome} sub="{c.area ? `${c.area}. ` : ''}Aqui desde {diaCheio(c.desde)}" tipo="gaveta" {de} largura={460} {onfecha}>
+<Pop titulo={c.nome} sub="{c.area ? `${c.area}. ` : ''}Cliente desde {diaCheio(c.desde)}" tipo="gaveta" {de} largura={560} {onfecha}>
   {#snippet children()}
     <div class="tudo">
-      <div class="linha quebra"><span class={['etiqueta', SITUACAO[c.situacao].tom]}>{SITUACAO[c.situacao].t}</span><span class="apoio">{uso(c, Date.now()).t}</span></div>
-      {#if c.aviso}<blockquote><small>{parada ? 'A gerência lê isto no lugar da tela de escrever' : 'Aviso'}</small>{c.aviso}</blockquote>{/if}
-      <button class="end" onclick={copia}><span class="cresce corta">{c.endereco}</span><Icone nome="copia" t={18} /></button>
+      <div class="linha quebra"><span class={['etiqueta', SITUACAO[c.situacao].tom]}>{SITUACAO[c.situacao].t}</span>{#if s.t !== c.aviso}<Saude {s} />{/if}</div>
+      {#if c.aviso}<blockquote><small>{parada ? 'A gerência lê isto no lugar da tela de escrever' : 'Por que pede atenção'}</small>{c.aviso}</blockquote>{/if}
 
-      {#if c.situacao === 'implantacao'}
-        <section><h2>A chegada</h2><ol>{#each PASSOS as p, i (p)}{const n = $derived(i + 1)}<li class={{ feito: n < c.passo, vez: n === c.passo }}><i>{#if n < c.passo}<Icone nome="certo" t={14} />{:else}{n}{/if}</i><span class="cresce">{p}</span>{#if n === c.passo}<button class="bt tinta" disabled={indo} onclick={async () => { indo = true; await passo(c); indo = false; }}>{n < 5 ? 'Pronto' : 'Pôr no ar'}</button>{:else if n === c.passo - 1}<button class="bt solto" disabled={indo} onclick={() => vai({ passo: n }, `Voltou para ${p.toLowerCase()}.`, { passo: c.passo })}>Voltar aqui</button>{/if}</li>{/each}</ol></section>
+      <dl>
+        <div><dt>Endereço</dt><dd><span class="corta">{c.endereco}</span><button class="bt solto so" aria-label="Copiar o endereço" title="Copiar o endereço" onclick={copia}><Icone nome="copia" t={16} /></button></dd></div>
+        <div><dt>Último uso</dt><dd>{usou(c, agora)}</dd></div>
+        <div><dt>Pessoas</dt><dd>{plural(c.usuarios, 'pessoa usa', 'pessoas usam')}</dd></div>
+        <div><dt>Módulos</dt><dd>{plural(c.modulos.length, 'ligado', 'ligados')} pela clínica</dd></div>
+        <div><dt>Quem responde</dt><dd>{c.responsavel}{#if !edita}<button class="bt solto so" aria-label="Mudar quem responde e a área" title="Mudar quem responde e a área" onclick={() => (edita = true)}><Icone nome="lapis" t={16} /></button>{/if}</dd></div>
+      </dl>
+      {#if edita}<form class="pilha caixa surge" onsubmit={(e) => { e.preventDefault(); void vai({ responsavel: resp.trim(), ...(area.trim().length > 1 && { area: area.trim() }) }, 'Cadastro mudado.', { responsavel: c.responsavel, ...(c.area && { area: c.area }) }); }}><label class="campo"><span>Quem responde</span><input class="entrada" required minlength="2" maxlength="120" data-foco bind:value={resp} /></label><label class="campo"><span>O que a clínica atende</span><input class="entrada" maxlength="80" bind:value={area} /></label><div class="linha"><button class="bt tinta" disabled={indo}>Guardar</button><button type="button" class="bt solto" onclick={() => (edita = false)}>Desistir</button></div></form>{/if}
+
+      {#if chama === 'pronto'}<div class="pilha surge"><Convite nome={c.nome} slug={c.slug} responsavel={c.responsavel} email={email.trim()} {senha} /></div>
+      {:else if !c.usada_em && !parada}
+        <Grupo titulo="Convite"><div class="dentro pilha">
+          {#if chama}<form class="pilha surge" onsubmit={convida}><label class="campo"><span>E-mail de {c.responsavel}, o mesmo do primeiro convite</span><input class="entrada" type="email" required maxlength="200" autocomplete="off" data-foco bind:value={email} /></label>{#if erro}<p class="erro" role="alert">{erro}</p>{/if}<div class="linha"><button class="bt" disabled={indo}>Sortear senha e refazer</button><button type="button" class="bt solto" onclick={() => (chama = '')}>Desistir</button></div></form>
+          {:else}<div class="linha larga quebra"><span class="cresce">Ninguém entrou com a senha do convite ainda.</span><button class="bt" onclick={() => (chama = 'pede')}>Refazer o convite</button></div>{/if}
+        </div></Grupo>
       {/if}
 
-      <section><h2>Plano</h2><div class="planos" role="radiogroup" aria-label="Plano">{#each planos as p (p.id)}{const cabe = $derived(p.usuarios_ate === null || c.usuarios <= p.usuarios_ate)}<button role="radio" aria-checked={c.plano.id === p.id} disabled={indo || !cabe} onclick={() => c.plano.id === p.id || vai({ plano: p.id }, `${c.nome} agora está no plano ${p.nome}.`, { plano: c.plano.id })}><b>{p.nome}</b><span>{precoDe(p)}</span><small>{cabe ? (p.usuarios_ate === null ? 'sem limite de pessoas' : `até ${plural(p.usuarios_ate, 'pessoa', 'pessoas')}`) : `não cabe: já são ${c.usuarios}`}</small></button>{/each}</div>
-        <p class="miudo">{plural(c.usuarios, 'pessoa usa', 'pessoas usam')}, com {plural(c.modulos.length, 'módulo ligado', 'módulos ligados')}. Quem liga e desliga é a clínica.</p></section>
+      {#if c.situacao === 'implantacao'}
+        <Grupo titulo="A chegada"><ol>{#each PASSOS as p, i (p)}{const n = $derived(i + 1)}<li class={{ feito: n < c.passo, vez: n === c.passo }}><i>{#if n < c.passo}<Icone nome="certo" t={14} />{:else}{n}{/if}</i><span class="cresce">{p}</span>{#if n === c.passo}<button class="bt tinta" disabled={indo} onclick={async () => { indo = true; await passo(c); indo = false; }}>{n < 5 ? 'Pronto' : 'Pôr no ar'}</button>{:else if n === c.passo - 1}<button class="bt solto" disabled={indo} onclick={() => vai({ passo: n }, `Voltou para ${p.toLowerCase()}.`, { passo: c.passo })}>Voltar aqui</button>{/if}</li>{/each}</ol></Grupo>
+      {/if}
 
-      <section><div class="linha larga"><h2>Quem responde</h2>{#if !edita}<button class="bt solto" onclick={() => (edita = true)}><Icone nome="lapis" t={16} />Mudar</button>{/if}</div>
-        {#if edita}<form class="pilha surge" onsubmit={(e) => { e.preventDefault(); void vai({ responsavel: resp.trim(), ...(area.trim().length > 1 && { area: area.trim() }) }, 'Cadastro mudado.', { responsavel: c.responsavel, ...(c.area && { area: c.area }) }); }}><label class="campo"><span>Responsável</span><input class="entrada" required minlength="2" maxlength="120" bind:value={resp} /></label><label class="campo"><span>Área</span><input class="entrada" maxlength="80" bind:value={area} /></label><button class="bt tinta" disabled={indo}>Guardar</button></form>
-        {:else}<p>{c.responsavel}</p>{/if}</section>
+      <section><h2>Plano</h2><EscolhePlano {planos} valor={c.plano.id} usuarios={c.usuarios} parado={indo} onmuda={(p) => vai({ plano: p }, `${c.nome} agora está no plano ${planos.find((x) => x.id === p)?.nome}.`, { plano: c.plano.id })} /></section>
 
       <section><h2>Situação</h2>
         {#if parar}
@@ -68,12 +113,13 @@
           </form>
         {:else}
           <div class="linha quebra">
-            {#if parada || c.situacao === 'atencao'}<button class="bt tinta" disabled={indo} onclick={() => situa('ativa', `${c.nome} está ativa.`)}>{parada ? 'Voltar a funcionar' : 'Resolvido'}</button>{/if}
-            {#if !parada && c.situacao !== 'atencao'}<button class="bt" onclick={() => { aviso = ''; parar = 'atencao'; }}>Pede atenção</button>{/if}
-            {#if c.situacao !== 'suspensa' && c.situacao !== 'encerrada'}<button class="bt critico" onclick={() => { aviso = ''; parar = 'suspensa'; }}>Suspender</button>{/if}
-            {#if c.situacao !== 'encerrada'}<button class="bt solto" onclick={() => { aviso = ''; parar = 'encerrada'; }}>Encerrar</button>{/if}
+            {#if parada || c.situacao === 'atencao'}<button class="bt tinta" disabled={indo} onclick={() => situa('ativa', `${c.nome} está ativa.`)}>{parada ? 'Voltar a funcionar' : 'Resolvido'}</button>{:else}<button class="bt" onclick={() => { aviso = ''; parar = 'atencao'; }}>Pede atenção</button>{/if}
+            {#if !parada}<button class="bt critico" onclick={() => { aviso = ''; parar = 'suspensa'; }}>Suspender</button>{/if}
+            {#if c.situacao !== 'encerrada'}<button class="bt solto" onclick={() => { aviso = ''; parar = 'encerrada'; }}>Encerrar o contrato</button>{/if}
           </div>
         {/if}</section>
+
+      {#if passou?.length}<section><h2>O que a Silvea fez</h2><ul class="passou">{#each passou as r (r.id)}<li><time>{alta(diaFalado(partes(r.quando, FUSO).dia, partes(agora, FUSO).dia))}, {horaDe(r.quando, FUSO)}</time><span>{r.quem ?? 'O servidor'} {conta(r, planos)}</span></li>{/each}</ul></section>{/if}
     </div>
   {/snippet}
 </Pop>
@@ -81,124 +127,126 @@
 <style>
   .tudo {
     display: grid;
-    gap: 18px;
-  }
-  section {
-    padding-top: 18px;
-    border-top: 1px solid var(--linha);
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
   }
   h2 {
-    margin-bottom: 10px;
-    font-size: 15px;
-  }
-  .larga h2 {
-    margin: 0;
+    margin-bottom: 8px;
+    font-size: 14px;
+    font-weight: 600;
   }
   blockquote {
     margin: 0;
-    padding: 12px 16px;
+    padding: 12px 14px;
     border-radius: var(--r);
     background: var(--atencao-suave);
   }
-  small {
+  blockquote small {
     display: block;
+    margin-bottom: 2px;
+    color: var(--atencao);
     font-size: 12.5px;
+    font-weight: 550;
+  }
+  dl > div {
+    display: grid;
+    grid-template-columns: 130px minmax(0, 1fr);
+    align-items: center;
+    min-height: 38px;
+    border-bottom: 1px solid var(--linha);
+  }
+  dl > div:last-child {
+    border: 0;
+  }
+  dt {
     color: var(--tinta-2);
   }
-  .end {
+  dd {
     display: flex;
     align-items: center;
-    gap: 10px;
-    min-height: var(--alvo-g);
-    padding: 0 14px;
-    border-radius: var(--r);
-    background: var(--nevoa);
-    font-weight: 600;
-    text-align: left;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 0;
+    min-width: 0;
+  }
+  .caixa {
+    padding: 14px;
+    border: 1px solid var(--linha);
+    border-radius: var(--r-g);
+  }
+  .dentro {
+    padding: 12px 14px;
   }
   ol li {
     display: flex;
     align-items: center;
     gap: 12px;
-    min-height: 44px;
+    min-height: 48px;
+    padding: 6px 14px;
     color: var(--tinta-2);
+  }
+  ol li + li {
+    border-top: 1px solid var(--linha);
   }
   ol i {
     display: grid;
     place-items: center;
-    width: 26px;
-    height: 26px;
+    width: 24px;
+    height: 24px;
     flex: none;
+    border: 1.5px solid var(--linha-forte);
     border-radius: 50%;
-    background: var(--nevoa);
-    font-size: 12.5px;
+    font-size: 12px;
     font-style: normal;
     font-weight: 600;
-  }
-  .feito i {
-    background: var(--ambar);
-    color: var(--tinta);
   }
   .vez {
     color: var(--tinta);
     font-weight: 600;
   }
   .vez i {
-    background: var(--tinta);
+    border-color: var(--cor);
+    color: var(--cor);
+  }
+  .feito i {
+    border-color: var(--cor);
+    background: var(--cor);
     color: #fff;
   }
-  .planos {
-    display: grid;
-    gap: 8px;
-    margin-bottom: 10px;
-  }
-  .planos button {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    gap: 0 12px;
-    padding: 11px 16px;
-    border: 1px solid var(--linha);
-    border-radius: var(--r);
-    text-align: left;
-  }
-  .planos button:hover:not(:disabled) {
-    border-color: var(--linha-forte);
-  }
-  .planos [aria-checked='true'] {
-    border-color: var(--tinta);
-    box-shadow: inset 0 0 0 1px var(--tinta);
-  }
-  b {
-    font-weight: 600;
-  }
-  textarea {
-    height: auto;
-    padding-block: 12px;
-    resize: vertical;
-  }
   .moldes {
-    display: grid;
+    display: flex;
+    flex-wrap: wrap;
     gap: 6px;
-    justify-items: start;
   }
   .moldes button {
     height: auto;
-    padding: 10px 14px;
-    border-radius: var(--r);
-    font-size: 13px;
+    padding-block: 6px;
     text-align: left;
     white-space: normal;
   }
   .efeito {
     display: grid;
-    gap: 8px;
+    gap: 6px;
   }
   .efeito li {
     display: flex;
-    gap: 10px;
+    gap: 8px;
   }
   .efeito :global(svg) {
     flex: none;
-    margin-top: 3px;
+    margin-top: 2px;
+    color: var(--tinta-2);
+  }
+  .passou {
+    display: grid;
+    gap: 8px;
+  }
+  .passou li {
+    display: grid;
+    grid-template-columns: 130px minmax(0, 1fr);
+  }
+  time {
+    color: var(--tinta-2);
+    font-size: 13px;
   }
 </style>
