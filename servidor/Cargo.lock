@@ -3726,6 +3726,7 @@ dependencies = [
  "plataforma",
  "relatorios",
  "sala",
+ "serde",
  "serde_json",
  "sqlx",
  "time",

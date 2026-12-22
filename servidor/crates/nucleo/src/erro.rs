@@ -34,6 +34,9 @@ pub enum Erro {
     /// O estado atual não permite: horário ocupado, já assinado.
     #[error("{codigo}: {mensagem}")]
     Conflito { codigo: &'static str, mensagem: String },
+    /// Algo mudou entre a prévia do desfazer e o sim. Leva a prévia nova, para a pessoa conferir ali mesmo.
+    #[error("prévia velha")]
+    PreviaVelha(Box<serde_json::Value>),
     #[error(transparent)]
     Banco(#[from] sqlx::Error),
     #[error("interno: {0}")]
@@ -94,6 +97,11 @@ impl IntoResponse for Erro {
                 (StatusCode::UNPROCESSABLE_ENTITY, *codigo, mensagem.clone())
             }
             Self::Conflito { codigo, mensagem } => (StatusCode::CONFLICT, *codigo, mensagem.clone()),
+            Self::PreviaVelha(_) => (
+                StatusCode::CONFLICT,
+                "previa_velha",
+                "Isto mudou enquanto você olhava. Confira de novo.".into(),
+            ),
             Self::Banco(sqlx::Error::PoolTimedOut) => (
                 StatusCode::SERVICE_UNAVAILABLE,
                 "cheio",
@@ -108,8 +116,11 @@ impl IntoResponse for Erro {
                 (StatusCode::INTERNAL_SERVER_ERROR, "interno", "Algo falhou aqui. Nada foi salvo.".into())
             }
         };
-        let mut r =
-            (status, Json(json!({ "erro": { "codigo": codigo, "mensagem": mensagem } }))).into_response();
+        let mut corpo = json!({ "erro": { "codigo": codigo, "mensagem": mensagem } });
+        if let Self::PreviaVelha(p) = &self {
+            corpo["previa"] = (**p).clone();
+        }
+        let mut r = (status, Json(corpo)).into_response();
         let espera = match &self {
             Self::MuitasTentativas { segundos } | Self::FilaCheia { segundos } => Some((*segundos).max(1)),
             _ if status == StatusCode::SERVICE_UNAVAILABLE => Some(1),

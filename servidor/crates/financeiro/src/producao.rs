@@ -13,7 +13,7 @@ use sqlx::FromRow;
 use uuid::Uuid;
 
 use crate::{
-    dinheiro::{TETO, reparte_taxa},
+    dinheiro::{TETO, reparte, reparte_taxa},
     tipos::{Dia, Mes, com_historico, confere_dia, escrita, motivo, texto, traduz, veio},
 };
 
@@ -116,18 +116,167 @@ pub async fn estorna(tx: &mut Tx, s: &Sessao, lancamento: Uuid, porque: &str) ->
     // A fila vem num comando só dela: o comando seguinte já enxerga o mês que outra pessoa acabou de fechar.
     sqlx::query("select fila_do_repasse($1)").bind(s.clinica.id).execute(&mut **tx).await?;
     sqlx::query(
-        "with a as (insert into repasse_ajustes (clinica_id, id, profissional_id, mes, valor, motivo, producao_id, criado_por) \
+        "insert into repasse_ajustes (clinica_id, id, profissional_id, mes, valor, motivo, producao_id, criado_por) \
            select $1, id_em_ordem(), p.profissional_id, mes_aberto($1, (now() at time zone $3)::date), -l.repasse, \
                   'Pagamento estornado: ' || $4, p.id, $2 \
            from producao p join repasse_linhas l on l.fechamento_id = p.fechamento_id and l.producao_id = p.id \
-           where p.lancamento_id = $5 and not p.repasse_fixo and l.repasse <> 0) \
-         update producao set situacao = 'aguarda', recebido_em = null, taxa = 0, lancamento_id = null, versao = versao + 1 \
-         where lancamento_id = $5 and (fechamento_id is null or repasse_fixo) and situacao <> 'cancelado'",
+           where p.lancamento_id = $5 and not p.repasse_fixo and l.repasse <> 0",
     )
     .bind(s.clinica.id)
     .bind(s.usuario)
     .bind(&s.clinica.fuso)
     .bind(porque)
+    .bind(lancamento)
+    .execute(&mut **tx)
+    .await?;
+    solta(tx, lancamento).await
+}
+
+/// Uma linha ligada ao pagamento que mudou.
+#[derive(FromRow)]
+struct Coberta {
+    id: Uuid,
+    valor: i64,
+    desconto: i64,
+    abatido: i64,
+    taxa: i64,
+    recebida: bool,
+    /// O que ela rendeu no mês fechado, menos o que já foi descontado por devolução.
+    repassado: Option<i64>,
+    descontado: i64,
+    fechada: bool,
+}
+
+/// O pagamento mudou por dentro: devolveu uma parte, ganhou desconto, trocou de forma ou foi dividido. Cada
+/// atendimento fica com a parte dele do abatimento e da taxa. Mês fechado não muda: a diferença vira ajuste no
+/// primeiro mês aberto. Devolveu tudo, as linhas voltam a esperar pagamento.
+///
+/// `raiz` é o primeiro lançamento do pagamento, já preso por quem chama. `devolucao` é a saída que devolveu.
+pub async fn acerta(
+    tx: &mut Tx,
+    s: &Sessao,
+    raiz: Uuid,
+    devolucao: Option<Uuid>,
+    taxa_mudou: bool,
+    porque: &str,
+) -> Resposta<()> {
+    let tem: bool = sqlx::query_scalar(
+        "select exists (select 1 from producao where lancamento_id = $1 and situacao <> 'cancelado')",
+    )
+    .bind(raiz)
+    .fetch_one(&mut **tx)
+    .await?;
+    if !tem {
+        return Ok(());
+    }
+    sqlx::query("select fila_do_repasse($1)").bind(s.clinica.id).execute(&mut **tx).await?;
+    let (pago, desconto, taxa, devolvido): (i64, i64, i64, i64) = sqlx::query_as(
+        "select sum(l.valor)::bigint, sum(l.desconto)::bigint, sum(l.taxa)::bigint, \
+            coalesce(sum((select sum(d.valor) from lancamentos d where d.estorno_de = l.id and d.situacao <> 'cancelado')), 0)::bigint \
+         from lancamentos l where (l.id = $1 or l.parte_de = $1) and l.situacao <> 'cancelado'",
+    )
+    .bind(raiz)
+    .fetch_one(&mut **tx)
+    .await?;
+    let linhas: Vec<Coberta> = sqlx::query_as(
+        "select p.id, p.valor, p.desconto, p.abatido, p.taxa, p.situacao = 'recebido' as recebida, \
+            p.fechamento_id is not null as fechada, \
+            (select l.repasse from repasse_linhas l where l.fechamento_id = p.fechamento_id and l.producao_id = p.id \
+               and not p.repasse_fixo) as repassado, \
+            (select coalesce(sum(a.valor), 0)::bigint from repasse_ajustes a where a.producao_id = p.id \
+               and a.estorno_id is not null and a.desfeito_em is null) as descontado \
+         from producao p where p.lancamento_id = $1 and p.situacao <> 'cancelado' order by p.id",
+    )
+    .bind(raiz)
+    .fetch_all(&mut **tx)
+    .await?;
+    let tudo = devolvido > 0 && devolvido >= pago;
+    let cheio = pago + desconto;
+    let valores: Vec<i64> = linhas.iter().map(|l| l.valor).collect();
+    let abatidos = reparte(desconto + devolvido, cheio, &valores);
+    let contas: Vec<_> = linhas.iter().map(|l| (l.valor, l.desconto - l.abatido.min(l.desconto))).collect();
+    let taxas = reparte_taxa(taxa, cheio, (0, 0), &contas);
+    let (mut ids, mut descontos, mut partes, mut novas) = (vec![], vec![], vec![], vec![]);
+    let (mut de_quem, mut ajustes) = (vec![], vec![]);
+    for (i, l) in linhas.iter().enumerate() {
+        let (_, proprio) = contas[i];
+        if l.fechada {
+            if let Some(rendeu) = l.repassado {
+                if taxa_mudou && taxas[i] != l.taxa {
+                    return Err(Erro::conflito(
+                        "mes_fechado",
+                        "O repasse deste pagamento já foi fechado, e a taxa mudaria a conta. Reabra o mês antes.",
+                    ));
+                }
+                let certo = -reparte(devolvido, pago, &[rendeu]).first().copied().unwrap_or(0);
+                if certo != l.descontado {
+                    de_quem.push(l.id);
+                    ajustes.push(certo - l.descontado);
+                }
+            }
+            continue;
+        }
+        if l.descontado != 0 {
+            return Err(Erro::conflito(
+                "mes_fechado",
+                "Este pagamento já teve uma devolução descontada em outro mês. Lance um ajuste no repasse.",
+            ));
+        }
+        let taxa = if taxa_mudou && l.recebida { taxas[i] } else { l.taxa };
+        let abatido = abatidos[i].clamp(0, (l.valor - proprio - taxa).max(0));
+        if (abatido, taxa) != (l.abatido, l.taxa) {
+            ids.push(l.id);
+            descontos.push(proprio + abatido);
+            partes.push(abatido);
+            novas.push(taxa);
+        }
+    }
+    if !ajustes.is_empty() {
+        sqlx::query(
+            "insert into repasse_ajustes (clinica_id, id, profissional_id, mes, valor, motivo, producao_id, estorno_id, criado_por) \
+             select $1, id_em_ordem(), p.profissional_id, mes_aberto($1, (now() at time zone $3)::date), x.valor, \
+                    'Pagamento devolvido: ' || $4, p.id, $5, $2 \
+             from unnest($6::uuid[], $7::bigint[]) x(id, valor) join producao p on p.id = x.id",
+        )
+        .bind(s.clinica.id)
+        .bind(s.usuario)
+        .bind(&s.clinica.fuso)
+        .bind(porque)
+        .bind(devolucao)
+        .bind(de_quem)
+        .bind(ajustes)
+        .execute(&mut **tx)
+        .await?;
+    }
+    if tudo {
+        solta(tx, raiz).await
+    } else if ids.is_empty() {
+        Ok(())
+    } else {
+        sqlx::query(
+            "update producao p set desconto = x.desconto, abatido = x.abatido, taxa = x.taxa, versao = p.versao + 1, \
+                desconto_nome = case when x.abatido > 0 then coalesce(p.desconto_nome, 'Abatido no pagamento') \
+                                     else nullif(p.desconto_nome, 'Abatido no pagamento') end \
+             from unnest($1::uuid[], $2::bigint[], $3::bigint[], $4::bigint[]) x(id, desconto, abatido, taxa) where p.id = x.id",
+        )
+        .bind(ids)
+        .bind(descontos)
+        .bind(partes)
+        .bind(novas)
+        .execute(&mut **tx)
+        .await?;
+        Ok(())
+    }
+}
+
+/// O pagamento não vale mais: as linhas largam ele e voltam a esperar, sem o abatimento que veio dele.
+async fn solta(tx: &mut Tx, lancamento: Uuid) -> Resposta<()> {
+    sqlx::query(
+        "update producao set situacao = 'aguarda', recebido_em = null, taxa = 0, lancamento_id = null, \
+            desconto = greatest(desconto - abatido, 0), abatido = 0, \
+            desconto_nome = nullif(desconto_nome, 'Abatido no pagamento'), versao = versao + 1 \
+         where lancamento_id = $1 and (fechamento_id is null or repasse_fixo) and situacao <> 'cancelado'",
+    )
     .bind(lancamento)
     .execute(&mut **tx)
     .await?;
@@ -145,7 +294,12 @@ struct Ligada {
 /// também prende o pagamento primeiro, e a ordem trocada travaria um ao outro.
 async fn liga(tx: &mut Tx, lancamento: Uuid, linha: Uuid, valor: i64, desconto: i64) -> Resposta<Ligada> {
     let (tipo, situacao, total, taxa, dia): (String, String, i64, i64, Dia) =
-        sqlx::query_as("select tipo, situacao, valor, taxa, dia from lancamentos where id = $1 for update")
+        sqlx::query_as(
+            "select l.tipo, l.situacao, l.valor + l.desconto + coalesce(p.valor, 0), l.taxa + coalesce(p.taxa, 0), l.dia \
+             from lancamentos l left join lateral (select sum(x.valor + x.desconto)::bigint as valor, sum(x.taxa)::bigint as taxa \
+               from lancamentos x where x.parte_de = l.id and x.situacao <> 'cancelado') p on true \
+             where l.id = $1 and l.parte_de is null and l.estorno_de is null for update of l",
+        )
             .bind(lancamento)
             .fetch_optional(&mut **tx)
             .await?

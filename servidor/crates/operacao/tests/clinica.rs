@@ -67,7 +67,7 @@ fn tipos(p: &Value) -> Vec<&str> {
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn painel_mostra_o_que_e_verdade_e_so_para_quem_pode(dono: PgPool) {
     use Cargo::{Enfermagem, Financeiro, Gerencia, Profissional, Recepcao};
-    let b = Banca::nova(dono, operacao::rotas()).await;
+    let b = Banca::com_motor(dono, operacao::rotas(), operacao::area()).await;
     meio_dia(&b).await;
     let vazio = painel(&b, 0, Recepcao).await;
     assert_eq!((&vazio["frase"], &vazio["decisoes"]), (&json!("Ninguém marcado para hoje."), &json!([])));
@@ -142,7 +142,7 @@ async fn painel_mostra_o_que_e_verdade_e_so_para_quem_pode(dono: PgPool) {
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn regra_nasce_muda_e_testa_sem_fazer(dono: PgPool) {
     use Cargo::{Gerencia, Recepcao};
-    let b = Banca::nova(dono, operacao::rotas()).await;
+    let b = Banca::com_motor(dono, operacao::rotas(), operacao::area()).await;
     meio_dia(&b).await;
     let nova = json!({ "id": novo_id(), "quando": "cart", "acao": "naomarca", "exceto": "partic" });
     let (st, a) = b.pede(0, Gerencia, "POST", "/regras", Some(nova.clone())).await;
@@ -237,7 +237,7 @@ async fn regra_nasce_muda_e_testa_sem_fazer(dono: PgPool) {
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn ajuste_de_lista_fechada(dono: PgPool) {
-    let b = Banca::nova(dono, operacao::rotas()).await;
+    let b = Banca::com_motor(dono, operacao::rotas(), operacao::area()).await;
     let muda = async |casa, c, chave: &str, valor: Value, versao: i32| {
         b.pede(
             casa,
@@ -273,7 +273,7 @@ async fn ajuste_de_lista_fechada(dono: PgPool) {
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn feriado_fecha_a_agenda(dono: PgPool) {
-    let b = Banca::nova(dono, operacao::rotas()).await;
+    let b = Banca::com_motor(dono, operacao::rotas(), operacao::area()).await;
     let g = Cargo::Gerencia;
     let dias = json!({ "dias": [{ "dia": 1, "de_min": 480, "ate_min": 1080 }, { "dia": 6, "de_min": 480, "ate_min": 720 }] });
     assert_eq!(b.pede(0, Cargo::Recepcao, "PUT", "/horarios", Some(dias.clone())).await.0, S::FORBIDDEN);
@@ -328,7 +328,7 @@ async fn feriado_fecha_a_agenda(dono: PgPool) {
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn mensagem_fica_pronta_e_nao_sai(dono: PgPool) {
     use Cargo::{Enfermagem, Gerencia, Recepcao};
-    let b = Banca::nova(dono, operacao::rotas()).await;
+    let b = Banca::com_motor(dono, operacao::rotas(), operacao::area()).await;
     let c = json!({ "id": novo_id(), "paciente_id": b.casas[0].paciente, "texto": "Sua consulta é amanhã.", "assunto": "confirmacao" });
     assert_eq!(b.pede(0, Enfermagem, "POST", "/mensagens", Some(c.clone())).await.0, S::FORBIDDEN);
     let (st, m) = b.pede(0, Recepcao, "POST", "/mensagens", Some(c.clone())).await;
@@ -388,7 +388,7 @@ async fn mensagem_fica_pronta_e_nao_sai(dono: PgPool) {
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn suspensa_le_e_nao_escreve(dono: PgPool) {
-    let b = Banca::nova(dono, operacao::rotas()).await;
+    let b = Banca::com_motor(dono, operacao::rotas(), operacao::area()).await;
     sqlx::query("insert into contratos (clinica_id, plano_id, situacao, aviso, responsavel) values ($1, 'clinica', 'suspensa', 'Falta o pagamento.', 'Sofia Lins')")
         .bind(b.casas[0].id).execute(&b.dono).await.unwrap();
     b.app.esquece(b.casas[0].id).await;

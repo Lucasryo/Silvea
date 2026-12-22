@@ -22,7 +22,7 @@ async fn canal(b: &Banca, pessoas: &[Cargo]) -> String {
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn so_quem_esta_no_canal_le(dono: PgPool) {
     use Cargo::{Enfermagem, Financeiro, Gerencia, Profissional, Recepcao};
-    let b = Banca::nova(dono, operacao::rotas()).await;
+    let b = Banca::com_motor(dono, operacao::rotas(), operacao::area()).await;
     let ouvinte = tokio::spawn(nucleo::eventos::ouve(b.app.clone()));
     let mut avisos = b.app.eventos.escuta(b.casas[0].id);
     avisos.recv().await.unwrap();
@@ -101,7 +101,7 @@ async fn so_quem_esta_no_canal_le(dono: PgPool) {
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn nome_de_paciente_so_para_quem_ve_ficha(dono: PgPool) {
-    let b = Banca::nova(dono, operacao::rotas()).await;
+    let b = Banca::com_motor(dono, operacao::rotas(), operacao::area()).await;
     let ficha = Permissoes::de(&[Permissao::VerFichaPaciente]).0;
     sqlx::query("update usuarios set permissoes_menos = $1 where cargo = 'Financeiro'")
         .bind(ficha)
@@ -121,7 +121,7 @@ async fn nome_de_paciente_so_para_quem_ve_ficha(dono: PgPool) {
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn conversa_direta_e_uma_so(dono: PgPool) {
-    let b = Banca::nova(dono, operacao::rotas()).await;
+    let b = Banca::com_motor(dono, operacao::rotas(), operacao::area()).await;
     let com = |c: Cargo| Some(json!({ "usuario_id": id(&b, c) }));
     let (st, a) = b.pede(0, Cargo::Recepcao, "POST", "/recados/direta", com(Cargo::Enfermagem)).await;
     let c = b.pede(0, Cargo::Enfermagem, "POST", "/recados/direta", com(Cargo::Recepcao)).await.1;
@@ -142,7 +142,7 @@ async fn conversa_direta_e_uma_so(dono: PgPool) {
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn recados_continuam_na_pagina_seguinte(dono: PgPool) {
-    let b = Banca::nova(dono, operacao::rotas()).await;
+    let b = Banca::com_motor(dono, operacao::rotas(), operacao::area()).await;
     let c = canal(&b, &[Cargo::Recepcao]).await;
     sqlx::query(
         "insert into recados (clinica_id, id, canal_id, de, texto, enviado_em) \
@@ -167,7 +167,7 @@ async fn recados_continuam_na_pagina_seguinte(dono: PgPool) {
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn tarefa_de_quem_e_de_quem(dono: PgPool) {
     use Cargo::{Enfermagem, Financeiro, Gerencia, Profissional, Recepcao};
-    let b = Banca::nova(dono, operacao::rotas()).await;
+    let b = Banca::com_motor(dono, operacao::rotas(), operacao::area()).await;
     let nova = json!({ "id": novo_id(), "texto": "Repor as luvas do Consultório 2", "para_cargo": "Enfermagem", "prazo": "2036-12-21T21:00:00Z" });
     let (st, t) = b.pede(0, Profissional, "POST", "/tarefas", Some(nova.clone())).await;
     assert_eq!(
@@ -199,7 +199,7 @@ async fn tarefa_de_quem_e_de_quem(dono: PgPool) {
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn passagem_leva_as_tarefas_com_pin(dono: PgPool) {
     use Cargo::{Enfermagem, Financeiro, Gerencia, Profissional, Recepcao};
-    let b = Banca::nova(dono, operacao::rotas()).await;
+    let b = Banca::com_motor(dono, operacao::rotas(), operacao::area()).await;
     let t =
         b.pede(0, Enfermagem, "POST", "/tarefas", Some(json!({ "texto": "Conferir a geladeira" }))).await.1;
     let g = json!({ "para": id(&b, Recepcao), "texto": "Ficou a geladeira.", "tarefas": [t["id"]] });
@@ -234,7 +234,7 @@ async fn passagem_leva_as_tarefas_com_pin(dono: PgPool) {
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn mural_conta_quem_leu(dono: PgPool) {
-    let b = Banca::nova(dono, operacao::rotas()).await;
+    let b = Banca::com_motor(dono, operacao::rotas(), operacao::area()).await;
     let a = json!({ "titulo": "Dias 24 e 31 fechamos ao meio-dia" });
     assert_eq!(b.pede(0, Cargo::Recepcao, "POST", "/mural", Some(a.clone())).await.0, S::FORBIDDEN);
     let (st, a) = b.pede(0, Cargo::Gerencia, "POST", "/mural", Some(a)).await;

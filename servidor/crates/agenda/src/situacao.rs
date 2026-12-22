@@ -33,7 +33,8 @@ impl Situacao {
     }
 }
 
-/// Todo toque errado no balcão se desfaz com um passo para trás. Só `finalizado` não volta.
+/// Todo toque errado no balcão se desfaz com um passo para trás. `finalizado` volta enquanto não houver evolução
+/// encerrada: isso quem confere é o banco, no mesmo comando.
 /// `edita` é quem tem `EditarAgenda`: só essa pessoa cancela e reabre o cancelado.
 pub fn pode(de: Situacao, para: Situacao, edita: bool) -> bool {
     match (de, para) {
@@ -41,10 +42,25 @@ pub fn pode(de: Situacao, para: Situacao, edita: bool) -> bool {
         | (Confirmado, Marcado | Chegou | Atendimento | Faltou)
         | (Chegou, Marcado | Confirmado | Atendimento | Faltou)
         | (Atendimento, Chegou | Finalizado)
+        | (Finalizado, Atendimento)
         // Chegou atrasado, ou a falta foi engano.
         | (Faltou, Marcado | Chegou) => true,
         (Marcado | Confirmado | Chegou | Faltou, Cancelado) | (Cancelado, Marcado) => edita,
         _ => false,
+    }
+}
+
+/// O nome do que a pessoa fez, para o histórico e para o desfazer.
+pub fn acao(de: Situacao, para: Situacao) -> &'static str {
+    match (de, para) {
+        (Cancelado, _) => "reabriu",
+        (Atendimento, Chegou) | (Finalizado, _) | (_, Marcado) => "voltou",
+        (_, Confirmado) => "confirmou",
+        (_, Chegou) => "chegou",
+        (_, Atendimento) => "comecou",
+        (_, Finalizado) => "finalizou",
+        (_, Faltou) => "faltou",
+        (_, Cancelado) => "cancelou",
     }
 }
 
@@ -67,9 +83,9 @@ mod testes {
     }
 
     #[test]
-    fn finalizado_nao_volta_e_ninguem_vai_para_onde_ja_esta() {
+    fn finalizado_so_volta_para_o_atendimento_e_ninguem_vai_para_onde_ja_esta() {
         for s in Situacao::TODAS {
-            assert!(!pode(Finalizado, s, true), "{s:?}");
+            assert_eq!(pode(Finalizado, s, true), s == Atendimento, "{s:?}");
             assert!(!pode(s, s, true), "{s:?}");
         }
     }
@@ -77,6 +93,8 @@ mod testes {
     #[test]
     fn nao_pula_o_atendimento_nem_cancela_no_meio_dele() {
         assert_eq!(origens(Finalizado, true), ["atendimento"]);
+        assert_eq!(acao(Atendimento, Chegou), "voltou");
+        assert_eq!(acao(Marcado, Chegou), "chegou");
         assert!(!pode(Atendimento, Cancelado, true) && !pode(Atendimento, Faltou, true));
     }
 

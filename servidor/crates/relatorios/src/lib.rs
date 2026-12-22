@@ -3,6 +3,7 @@
 
 mod anotacoes;
 mod arquivo;
+mod desfazer;
 mod forma;
 mod lista;
 mod modelos;
@@ -14,6 +15,7 @@ use axum::{
     Router,
     routing::{get, patch, post},
 };
+pub use desfazer::area;
 use nucleo::App;
 pub use rdo::{fecha_ontem, fecha_os_dias};
 

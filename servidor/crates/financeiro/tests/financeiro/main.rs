@@ -2,6 +2,7 @@
 
 mod caixa;
 mod comum;
+mod desfazer;
 mod direcao;
 mod orcamentos;
 mod precos;

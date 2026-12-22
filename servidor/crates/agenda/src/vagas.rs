@@ -2,13 +2,16 @@
 //! as regras de horário de verão. Daqui para a frente é conta de intervalos, pura e testada.
 
 use axum::{Json, extract::State};
-use nucleo::{App, Erro, Permissao, Resposta, erro::Busca, sessao::Quem};
+use nucleo::{App, Erro, Permissao, Resposta, banco::Tx, erro::Busca, sessao::Quem};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
-use crate::tipos::{Dia, Hora, Lista};
+use crate::{
+    compromissos::confere_duracao,
+    tipos::{Dia, Hora, Lista},
+};
 
 const MAXIMO: usize = 60;
 /// Vaga começa em minuto redondo, contado da abertura: depois de um encaixe que acabou às 10:14 vem 10:15.
@@ -43,10 +46,10 @@ impl Ocupado {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Vaga {
-    profissional_id: Uuid,
-    sala_id: Option<Uuid>,
-    inicio: Hora,
-    fim: Hora,
+    pub profissional_id: Uuid,
+    pub sala_id: Option<Uuid>,
+    pub inicio: Hora,
+    pub fim: Hora,
 }
 
 fn redondo(t: OffsetDateTime, abre: OffsetDateTime) -> OffsetDateTime {
@@ -89,12 +92,76 @@ pub fn livres(agora: OffsetDateTime, turnos: &[Turno], ocupados: &[Ocupado], max
     vagas
 }
 
+/// O que procurar. Serve à recepção, ao link do paciente, à série e ao desfazer.
+#[derive(Debug, Clone, Copy)]
+pub struct Procura {
+    pub profissional_id: Option<Uuid>,
+    pub tipo_id: Uuid,
+    pub de: Dia,
+    pub dias: i32,
+    /// Outra duração que não a do tipo.
+    pub duracao_min: Option<i32>,
+    /// Só o que o paciente pode marcar sozinho.
+    pub online: bool,
+    pub maximo: usize,
+}
+
+/// Expediente de cada pessoa, dentro do horário da clínica, menos o que já está ocupado ou bloqueado. Feriado
+/// é um bloqueio como outro. Clínica que ainda não disse o horário dela não limita ninguém.
+///
+/// # Errors
+/// Quando o banco não responde.
+pub async fn procura(tx: &mut Tx, fuso: &str, p: Procura, agora: OffsetDateTime) -> Resposta<Vec<Vaga>> {
+    let turnos: Vec<Turno> = sqlx::query_as(
+        "select d.id as profissional_id, d.sala_id, \
+                coalesce($6, pt.duracao_min, t.duracao_min)::int as duracao_min, \
+                (x.dia + make_interval(mins => greatest(e.de_min, coalesce(h.de_min, 0)))) at time zone $5 as de, \
+                (x.dia + make_interval(mins => least(e.ate_min, coalesce(h.ate_min, 1440)))) at time zone $5 as ate \
+         from generate_series($1::date::timestamp, $1::date::timestamp + make_interval(days => $2 - 1), '1 day') x(dia) \
+         join expedientes e on e.dia = extract(dow from x.dia)::int \
+         join profissionais d on d.id = e.profissional_id and d.ativo \
+         join profissional_tipos pt on pt.profissional_id = d.id and pt.tipo_id = $3 \
+         join tipos_atendimento t on t.id = pt.tipo_id and t.ativo and (t.online or not $7) \
+         left join horarios_clinica h on h.dia = e.dia \
+         where ($4::uuid is null or d.id = $4) and e.ate_min > coalesce(h.de_min, 0) \
+           and e.de_min < coalesce(h.ate_min, 1440) \
+           and (h.dia is not null or not exists (select 1 from horarios_clinica)) \
+         order by de",
+    )
+    .bind(p.de)
+    .bind(p.dias)
+    .bind(p.tipo_id)
+    .bind(p.profissional_id)
+    .bind(fuso)
+    .bind(p.duracao_min)
+    .bind(p.online)
+    .fetch_all(&mut **tx)
+    .await?;
+    let (Some(abre), Some(fecha)) = (turnos.first().map(|t| t.de), turnos.iter().map(|t| t.ate).max()) else {
+        return Ok(vec![]);
+    };
+    let ocupados: Vec<Ocupado> = sqlx::query_as(
+        "select profissional_id, sala_id, inicio, fim from compromissos \
+         where inicio > $1 - interval '12 hours' and inicio < $2 and fim > $1 \
+           and situacao not in ('cancelado','faltou') \
+         union all \
+         select profissional_id, sala_id, inicio, fim from bloqueios where fim > $1 and inicio < $2 \
+         order by inicio",
+    )
+    .bind(abre)
+    .bind(fecha)
+    .fetch_all(&mut **tx)
+    .await?;
+    Ok(livres(agora, &turnos, &ocupados, p.maximo))
+}
+
 #[derive(Deserialize)]
 pub struct Pedido {
     profissional_id: Option<Uuid>,
     tipo_id: Uuid,
     de: Dia,
     dias: Option<i32>,
+    duracao_min: Option<i32>,
 }
 
 pub async fn vagas(
@@ -107,43 +174,19 @@ pub async fn vagas(
     if !(1..=42).contains(&dias) {
         return Err(Erro::invalido("periodo_invalido", "Procure em até 42 dias."));
     }
-    let mut tx = app.tx(&s).await?;
-    let turnos: Vec<Turno> = sqlx::query_as(
-        "select d.id as profissional_id, d.sala_id, coalesce(pt.duracao_min, t.duracao_min)::int as duracao_min, \
-                (x.dia + make_interval(mins => e.de_min)) at time zone $5 as de, \
-                (x.dia + make_interval(mins => e.ate_min)) at time zone $5 as ate \
-         from generate_series($1::date::timestamp, $1::date::timestamp + make_interval(days => $2 - 1), '1 day') x(dia) \
-         join expedientes e on e.dia = extract(dow from x.dia)::int \
-         join profissionais d on d.id = e.profissional_id and d.ativo \
-         join profissional_tipos pt on pt.profissional_id = d.id and pt.tipo_id = $3 \
-         join tipos_atendimento t on t.id = pt.tipo_id and t.ativo \
-         where ($4::uuid is null or d.id = $4) order by de",
-    )
-    .bind(q.de)
-    .bind(dias)
-    .bind(q.tipo_id)
-    .bind(q.profissional_id)
-    .bind(&s.clinica.fuso)
-    .fetch_all(&mut *tx)
-    .await?;
-    let (Some(abre), Some(fecha)) = (turnos.first().map(|t| t.de), turnos.iter().map(|t| t.ate).max()) else {
-        tx.commit().await?;
-        return Ok(Json(Lista { itens: vec![], cursor: None }));
+    confere_duracao(q.duracao_min)?;
+    let p = Procura {
+        profissional_id: q.profissional_id,
+        tipo_id: q.tipo_id,
+        de: q.de,
+        dias,
+        duracao_min: q.duracao_min,
+        online: false,
+        maximo: MAXIMO,
     };
-    let ocupados: Vec<Ocupado> = sqlx::query_as(
-        "select profissional_id, sala_id, inicio, fim from compromissos \
-         where inicio > $1 - interval '12 hours' and inicio < $2 and fim > $1 \
-           and situacao not in ('cancelado','faltou') \
-         union all \
-         select profissional_id, sala_id, inicio, fim from bloqueios where fim > $1 and inicio < $2 \
-         order by inicio",
-    )
-    .bind(abre)
-    .bind(fecha)
-    .fetch_all(&mut *tx)
-    .await?;
+    let mut tx = app.tx(&s).await?;
+    let itens = procura(&mut tx, &s.clinica.fuso, p, OffsetDateTime::now_utc()).await?;
     tx.commit().await?;
-    let itens = livres(OffsetDateTime::now_utc(), &turnos, &ocupados, MAXIMO);
     Ok(Json(Lista { itens, cursor: None }))
 }
 

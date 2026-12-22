@@ -290,8 +290,7 @@ async fn chegada_uma_vez_so_no_dia(dono: PgPool) {
     let (st, de_novo, _) = b.celular(&mut cel, "POST", "/p/chegada", json!({})).await;
     assert_eq!((st, &de_novo["chegou_em"]), (StatusCode::OK, &v["chegou_em"]), "não chega duas vezes");
     assert_eq!(
-        b.conta("select count(*) from auditoria where acao = 'mudou_a_situacao' and usuario_id is null")
-            .await,
+        b.conta("select count(*) from auditoria where acao = 'chegou' and usuario_id is null").await,
         1
     );
 

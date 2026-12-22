@@ -1,0 +1,209 @@
+//! O paciente marca o próprio horário pelo link. Junta a porta dos documentos com as vagas da agenda, que não se
+//! conhecem: por isso mora aqui. Módulo `agendamento_online`.
+
+use agenda::{
+    Dia, Hora, traduz,
+    vagas::{Procura, Vaga, procura},
+};
+use axum::{Json, Router, extract::State, http::StatusCode, middleware::map_response, routing::post};
+use documentos::{links::Assunto, nao_guarda, porta::Batida};
+use nucleo::{
+    App, Erro, Resposta,
+    clinica::Clinica,
+    desfazer::{
+        Area,
+        Rota::{self, Passo, Sem},
+    },
+    erro::Corpo,
+    eventos::publica,
+    modulos, novo_id,
+};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use time::{Duration, OffsetDateTime};
+use uuid::Uuid;
+
+/// Ninguém marca para daqui a pouco sem a recepção saber, nem para daqui a meio ano.
+const ANTES: Duration = Duration::hours(2);
+const LONGE: Duration = Duration::days(60);
+/// Horários futuros que a pessoa pode ter marcado sozinha ao mesmo tempo.
+const JUNTOS: i64 = 2;
+
+const DA_PLATAFORMA: &str = "É do painel do Silvea, fora de qualquer clínica. Fica no histórico de lá.";
+const ROTAS: &[(&str, &str, Rota)] = &[
+    ("POST", "/p/vagas", Sem("Só mostra os horários livres.")),
+    ("POST", "/p/agendar", Passo(&["compromisso.marcou_pelo_link"])),
+    ("PUT", "/ia/acordo", Sem("A própria tela liga e desliga, com PIN. O que já saiu não volta.")),
+    ("POST", "/ia/perguntas", Sem("Só responde. Não muda nada da clínica.")),
+    (
+        "POST",
+        "/ia/pedidos/{id}/decidir",
+        Sem("Só anota o que foi aceito. O texto muda na evolução, enquanto aberta."),
+    ),
+    ("POST", "/atendimentos/{id}/organizar", Sem("Só sugere. O texto muda quando a pessoa aceita.")),
+    (
+        "POST",
+        "/atendimentos/{id}/gravacoes",
+        Sem("Pare ou apague a conversa. O sim do paciente muda na ficha."),
+    ),
+    ("PUT", "/gravacoes/{id}/pedacos/{n}", Sem("Vai com a conversa, que se apaga inteira.")),
+    ("POST", "/gravacoes/{id}/parar", Sem("Comece a ouvir de novo quando quiser.")),
+    ("DELETE", "/gravacoes/{id}", Sem("A conversa apagada não volta: foi o que o paciente pediu.")),
+    ("POST", "/plataforma/entrar", Sem(DA_PLATAFORMA)),
+    ("POST", "/plataforma/entrar/ligar", Sem(DA_PLATAFORMA)),
+    ("POST", "/plataforma/entrar/codigo", Sem(DA_PLATAFORMA)),
+    ("POST", "/plataforma/sair", Sem(DA_PLATAFORMA)),
+    ("POST", "/plataforma/clinicas", Sem(DA_PLATAFORMA)),
+    ("PATCH", "/plataforma/clinicas/{id}", Sem(DA_PLATAFORMA)),
+];
+
+pub fn area() -> Area {
+    Area::nova("programa", &[], &[], ROTAS)
+}
+
+pub fn rotas() -> Router<App> {
+    Router::new()
+        .route("/p/vagas", post(vagas))
+        .route("/p/agendar", post(agenda))
+        .layer(map_response(nao_guarda))
+}
+
+async fn exige_ligado(app: &App, c: &Clinica) -> Resposta<()> {
+    let a = app.ajustes(c.id).await?;
+    if modulos::acha("agendamento_online").is_some_and(|m| modulos::estado(&a, m) != "desligado") {
+        Ok(())
+    } else {
+        Err(Erro::ModuloDesligado)
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Busca {
+    tipo_id: Uuid,
+    profissional_id: Option<Uuid>,
+    de: Dia,
+}
+
+/// Uma semana por vez, com no máximo 60 horários. Diz o que está livre, nunca o que ocupa o resto.
+async fn vagas(State(app): State<App>, b: Batida, Corpo(q): Corpo<Busca>) -> Resposta<Json<Value>> {
+    exige_ligado(&app, &b.clinica).await?;
+    let (mut tx, _) = b.para(&app, &[Assunto::Agendar]).await?;
+    let agora = OffsetDateTime::now_utc();
+    let p = Procura {
+        profissional_id: q.profissional_id,
+        tipo_id: q.tipo_id,
+        de: q.de,
+        dias: 7,
+        duracao_min: None,
+        online: true,
+        maximo: 60,
+    };
+    let mut l = procura(&mut tx, &b.clinica.fuso, p, agora + ANTES).await?;
+    tx.commit().await?;
+    l.retain(|v| v.inicio.0 <= agora + LONGE);
+    let itens: Vec<_> = l
+        .iter()
+        .map(|v| json!({ "profissional_id": v.profissional_id, "inicio": v.inicio, "fim": v.fim }))
+        .collect();
+    Ok(Json(json!({ "itens": itens })))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Pedido {
+    id: Option<Uuid>,
+    tipo_id: Uuid,
+    profissional_id: Uuid,
+    inicio: Hora,
+}
+
+#[derive(sqlx::FromRow)]
+struct Antes {
+    dia: Dia,
+    /// O mesmo pedido, repetido por queda de rede.
+    feito: Option<OffsetDateTime>,
+    juntos: i64,
+}
+
+async fn agenda(
+    State(app): State<App>,
+    b: Batida,
+    Corpo(e): Corpo<Pedido>,
+) -> Resposta<(StatusCode, Json<Value>)> {
+    exige_ligado(&app, &b.clinica).await?;
+    let id = e.id.unwrap_or_else(novo_id);
+    let (mut tx, l) = b.para_mudar(&app, &[Assunto::Agendar]).await?;
+    // Trava a ficha antes de contar, em outro comando: dois toques juntos não passam do limite.
+    sqlx::query("select 1 from pacientes where id = $1 for no key update")
+        .bind(l.paciente_id)
+        .execute(&mut *tx)
+        .await?;
+    let a = sqlx::query_as::<_, Antes>(
+        "select ($2 at time zone $3)::date as dia, \
+             (select c.inicio from compromissos c where c.id = $4 and c.paciente_id = p.id) as feito, \
+             (select count(*) from compromissos c join passos x on x.id = any(select s.passo_id from passo_sobre s where s.sobre = c.id) \
+                  and x.acao = 'marcou_pelo_link' and x.desfeito_por is null \
+              where c.paciente_id = p.id and c.inicio > now() and c.situacao in ('marcado', 'confirmado')) as juntos \
+         from pacientes p where p.id = $1",
+    )
+    .bind(l.paciente_id)
+    .bind(e.inicio)
+    .bind(&b.clinica.fuso)
+    .bind(id)
+    .fetch_one(&mut *tx)
+    .await?;
+    let pronto = |inicio: Hora| {
+        (StatusCode::CREATED, Json(json!({ "id": id, "inicio": inicio, "situacao": "marcado" })))
+    };
+    if let Some(i) = a.feito {
+        return Ok(pronto(Hora(i)));
+    }
+    if a.juntos >= JUNTOS {
+        return Err(Erro::conflito(
+            "ja_marcou",
+            "Você já tem horários marcados por aqui. Para mais um, fale com a clínica.",
+        ));
+    }
+    let agora = OffsetDateTime::now_utc();
+    let p = Procura {
+        profissional_id: Some(e.profissional_id),
+        tipo_id: e.tipo_id,
+        de: a.dia,
+        dias: 1,
+        duracao_min: None,
+        online: true,
+        maximo: 288,
+    };
+    let ocupado = || Erro::conflito("horario_ocupado", "Alguém acabou de pegar este horário. Escolha outro.");
+    let v: Vaga = procura(&mut tx, &b.clinica.fuso, p, agora + ANTES)
+        .await?
+        .into_iter()
+        .find(|v| v.inicio == e.inicio && v.inicio.0 <= agora + LONGE)
+        .ok_or_else(ocupado)?;
+    // Quem criou o link responde pelo horário; no histórico, quem marcou é o paciente.
+    sqlx::query(
+        "with c as (insert into compromissos (clinica_id, id, paciente_id, profissional_id, sala_id, tipo_id, inicio, fim, criado_por) \
+             select $1, $2, $3, $4, $5, $6, $7, $8, k.criado_por from links k where k.token_hash = $9 returning id) \
+         insert into auditoria (clinica_id, id, acao, alvo, alvo_id) select $1, $10, 'marcou_pelo_link', 'compromisso', id from c",
+    )
+    .bind(b.clinica.id)
+    .bind(id)
+    .bind(l.paciente_id)
+    .bind(v.profissional_id)
+    .bind(v.sala_id)
+    .bind(e.tipo_id)
+    .bind(v.inicio)
+    .bind(v.fim)
+    .bind(b.link_resumo().as_slice())
+    .bind(novo_id())
+    .execute(&mut *tx)
+    .await
+    .map_err(|e| match traduz(e.into()) {
+        Erro::Conflito { .. } => ocupado(),
+        e => e,
+    })?;
+    publica(&mut tx, b.clinica.id, "compromisso", id, 1).await?;
+    tx.commit().await?;
+    Ok(pronto(v.inicio))
+}

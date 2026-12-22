@@ -32,6 +32,8 @@ pub struct Marcar {
     #[allow(clippy::option_option)]
     sala_id: Option<Option<Uuid>>,
     tipo_id: Uuid,
+    convenio_id: Option<Uuid>,
+    equipamento_id: Option<Uuid>,
     inicio: Hora,
     duracao_min: Option<i32>,
     #[serde(default)]
@@ -40,7 +42,7 @@ pub struct Marcar {
     espera_id: Option<Uuid>,
 }
 
-fn confere_duracao(d: Option<i32>) -> Resposta<()> {
+pub fn confere_duracao(d: Option<i32>) -> Resposta<()> {
     if d.is_some_and(|d| !(5..=720).contains(&d)) {
         return Err(Erro::invalido("duracao_invalida", "A duração vai de 5 minutos a 12 horas."));
     }
@@ -92,9 +94,9 @@ async fn insere(app: &App, s: &Sessao, m: Marcar) -> Resposta<Compromisso> {
     let mut tx = app.tx(s).await?;
     let novo = sqlx::query_as::<_, Compromisso>(concat!(
         "with c as (insert into compromissos (clinica_id, id, paciente_id, profissional_id, sala_id, tipo_id, \
-                                              inicio, fim, encaixe, nota, criado_por) \
+                                              inicio, fim, encaixe, nota, criado_por, convenio_id, equipamento_id) \
            select $1, $2, $3, d.id, case when $5 then $6 else d.sala_id end, t.id, $8, \
-                  $8 + make_interval(mins => coalesce($9, pt.duracao_min, t.duracao_min)), $10, $11, $12 \
+                  $8 + make_interval(mins => coalesce($9, pt.duracao_min, t.duracao_min)), $10, $11, $12, $13, $14 \
            from profissionais d join tipos_atendimento t on t.id = $7 and t.ativo \
            left join profissional_tipos pt on pt.profissional_id = d.id and pt.tipo_id = t.id \
            where d.id = $4 and d.ativo \
@@ -115,6 +117,8 @@ async fn insere(app: &App, s: &Sessao, m: Marcar) -> Resposta<Compromisso> {
     .bind(m.encaixe)
     .bind(nota)
     .bind(s.usuario)
+    .bind(m.convenio_id)
+    .bind(m.equipamento_id)
     .fetch_optional(&mut *tx)
     .await?;
     let Some(c) = novo else {
@@ -123,6 +127,9 @@ async fn insere(app: &App, s: &Sessao, m: Marcar) -> Resposta<Compromisso> {
         tx.commit().await?;
         return feito;
     };
+    let detalhe = json!({ "inicio": c.inicio, "profissional_id": c.profissional_id, "encaixe": c.encaixe });
+    // Primeiro o horário: é ele que dá nome ao passo, e a espera volta junto quando se desfaz.
+    registra_e_avisa(&mut tx, s, mudanca("marcou", &c, detalhe)).await?;
     if let Some(espera) = m.espera_id {
         let saiu = sqlx::query(
             "update espera set situacao = 'marcado', compromisso_id = $2, versao = versao + 1 \
@@ -147,26 +154,28 @@ async fn insere(app: &App, s: &Sessao, m: Marcar) -> Resposta<Compromisso> {
         };
         registra_e_avisa(&mut tx, s, m).await?;
     }
-    let detalhe = json!({ "inicio": c.inicio, "profissional_id": c.profissional_id, "encaixe": c.encaixe });
-    fecha(tx, s, "marcou", &c, detalhe).await?;
+    tx.commit().await?;
     Ok(c)
 }
 
-async fn fecha(
+pub fn mudanca(acao: &'static str, c: &Compromisso, detalhe: serde_json::Value) -> Mudanca {
+    Mudanca { acao, alvo: "compromisso", id: c.id, versao: c.versao, detalhe, avisa: true }
+}
+
+pub async fn fecha(
     mut tx: Tx,
     s: &Sessao,
     acao: &'static str,
     c: &Compromisso,
     detalhe: serde_json::Value,
 ) -> Resposta<()> {
-    let m = Mudanca { acao, alvo: "compromisso", id: c.id, versao: c.versao, detalhe, avisa: true };
-    registra_e_avisa(&mut tx, s, m).await?;
+    registra_e_avisa(&mut tx, s, mudanca(acao, c, detalhe)).await?;
     tx.commit().await?;
     Ok(())
 }
 
 /// Nenhuma linha mudou. Diz por quê.
-async fn por_que(tx: &mut Tx, id: Uuid, versao: i32) -> Erro {
+pub async fn por_que(tx: &mut Tx, id: Uuid, versao: i32, para: Option<Situacao>) -> Erro {
     let r = sqlx::query_as::<_, (Situacao, i32)>("select situacao, versao from compromissos where id = $1")
         .bind(id)
         .fetch_optional(&mut **tx)
@@ -175,6 +184,11 @@ async fn por_que(tx: &mut Tx, id: Uuid, versao: i32) -> Erro {
         Err(e) => e.into(),
         Ok(None) => Erro::NaoEncontrado,
         Ok(Some((_, v))) if v != versao => Erro::VersaoAntiga,
+        // A versão está certa e o passo existe: só a evolução encerrada segura quem já terminou.
+        Ok(Some((Situacao::Finalizado, _))) if para == Some(Situacao::Atendimento) => Erro::conflito(
+            "tem_evolucao",
+            "A evolução deste atendimento já foi encerrada. Para completar, use o adendo no prontuário.",
+        ),
         Ok(Some((de, _))) => Erro::conflito(
             "passo_invalido",
             format!("Este horário está como {}. Não dá para fazer isto.", de.nome()),
@@ -192,6 +206,14 @@ pub struct Mover {
     #[allow(clippy::option_option)]
     sala_id: Option<Option<Uuid>>,
     encaixe: Option<bool>,
+    /// Trocar o tipo não muda o tempo reservado: quem quer outro tempo manda `duracao_min`.
+    tipo_id: Option<Uuid>,
+    #[serde(default, deserialize_with = "veio")]
+    #[allow(clippy::option_option)]
+    convenio_id: Option<Option<Uuid>>,
+    #[serde(default, deserialize_with = "veio")]
+    #[allow(clippy::option_option)]
+    equipamento_id: Option<Option<Uuid>>,
     #[serde(default, deserialize_with = "veio")]
     #[allow(clippy::option_option)]
     nota: Option<Option<String>>,
@@ -215,7 +237,9 @@ pub async fn move_(
         || m.duracao_min.is_some()
         || m.profissional_id.is_some()
         || m.sala_id.is_some()
+        || m.equipamento_id.is_some()
         || m.encaixe.is_some();
+    let muda_como = m.tipo_id.is_some() || m.convenio_id.is_some();
     let mut tx = app.tx(&s).await?;
     let c = sqlx::query_as::<_, Compromisso>(concat!(
         "with c as (update compromissos a set \
@@ -226,9 +250,14 @@ pub async fn move_(
                             when $5 <> a.profissional_id then (select d.sala_id from profissionais d where d.id = $5) \
                             else a.sala_id end, \
              encaixe = coalesce($8, a.encaixe), nota = case when $9 then $10 else a.nota end, \
+             tipo_id = coalesce($12, a.tipo_id), convenio_id = case when $13 then $14 else a.convenio_id end, \
+             equipamento_id = case when $15 then $16 else a.equipamento_id end, \
              versao = a.versao + 1 \
            where a.id = $1 and a.versao = $2 \
-             and (not $11 or a.situacao in ('marcado','confirmado','chegou')) returning *) \
+             and (not $11 or a.situacao in ('marcado','confirmado','chegou')) \
+             and (not $17 or a.situacao not in ('faltou','cancelado')) \
+             and ($12 is null or exists (select 1 from tipos_atendimento t where t.id = $12 and t.ativo)) \
+           returning *) \
          select ",
         colunas!(),
         " from c join pacientes p on p.clinica_id = c.clinica_id and p.id = c.paciente_id"
@@ -244,13 +273,25 @@ pub async fn move_(
     .bind(muda_nota)
     .bind(nota)
     .bind(muda_lugar)
+    .bind(m.tipo_id)
+    .bind(m.convenio_id.is_some())
+    .bind(m.convenio_id.flatten())
+    .bind(m.equipamento_id.is_some())
+    .bind(m.equipamento_id.flatten())
+    .bind(muda_como)
     .fetch_optional(&mut *tx)
     .await
     .map_err(|e| traduz(e.into()))?;
-    let Some(c) = c else { return Err(por_que(&mut tx, id, m.versao).await) };
+    let Some(c) = c else { return Err(por_que(&mut tx, id, m.versao, None).await) };
     let detalhe = json!({ "inicio": c.inicio, "fim": c.fim, "profissional_id": c.profissional_id,
-        "sala_id": c.sala_id, "encaixe": c.encaixe });
-    fecha(tx, &s, if muda_lugar { "mudou_de_lugar" } else { "mudou_a_nota" }, &c, detalhe).await?;
+        "sala_id": c.sala_id, "encaixe": c.encaixe, "tipo_id": c.tipo_id, "convenio_id": c.convenio_id });
+    let acao = match (muda_lugar, m.tipo_id.is_some(), m.convenio_id.is_some()) {
+        (true, ..) => "mudou_de_lugar",
+        (_, true, _) => "mudou_o_tipo",
+        (_, _, true) => "mudou_o_convenio",
+        _ => "mudou_a_nota",
+    };
+    fecha(tx, &s, acao, &c, detalhe).await?;
     memoria.esquece(s.clinica.id).await;
     Ok(Json(c))
 }
@@ -260,6 +301,15 @@ pub struct Passo {
     versao: i32,
     para: Situacao,
     motivo: Option<String>,
+    /// Um dos motivos da lista da clínica, para virar relatório.
+    motivo_id: Option<Uuid>,
+}
+
+#[derive(sqlx::FromRow)]
+struct Andou {
+    de: Situacao,
+    #[sqlx(flatten)]
+    c: Compromisso,
 }
 
 pub async fn situacao(
@@ -276,34 +326,70 @@ pub async fn situacao(
     let motivo = texto(p.motivo, 300, "Motivo")?;
     if p.para == Situacao::Cancelado {
         s.exige(Permissao::EditarAgenda)?;
-        if motivo.is_none() {
+        if motivo.is_none() && p.motivo_id.is_none() {
             return Err(Erro::invalido("falta_motivo", "Diga o motivo do cancelamento."));
         }
     }
+    let uso = match p.para {
+        Situacao::Cancelado => "cancelamento",
+        _ => "falta",
+    };
+    // A senha é para chamar no balcão sem dizer o nome.
+    let da_senha = p.para == Situacao::Chegou && app.modulo_ligado(&s, "painel_chamada").await?;
     let mut tx = app.tx(&s).await?;
     // Voltar um passo apaga a hora do passo desfeito. Cancelar guarda o que já aconteceu.
-    let c = sqlx::query_as::<_, Compromisso>(concat!(
-        "with c as (update compromissos a set situacao = $3, versao = a.versao + 1, motivo = $5, \
+    let r = sqlx::query_as::<_, Andou>(concat!(
+        "with o as (select id, situacao from compromissos where id = $1), \
+         c as (update compromissos a set situacao = $3, versao = a.versao + 1, \
+             motivo = coalesce($5, (select m.nome from motivos m where m.id = $6)), \
+             motivo_id = case when $3 in ('cancelado','faltou') then $6 end, \
              chegou_em = case when $3 in ('chegou','atendimento') then coalesce(a.chegou_em, now()) \
                               when $3 in ('finalizado','cancelado') then a.chegou_em end, \
-             comecou_em = case when $3 = 'atendimento' then now() \
-                               when $3 in ('finalizado','cancelado') then a.comecou_em end, \
-             terminou_em = case when $3 = 'finalizado' then now() end \
-           where a.id = $1 and a.versao = $2 and a.situacao = any($4) returning *) \
-         select ",
+             comecou_em = case when $3 = 'atendimento' and o.situacao <> 'finalizado' then now() \
+                               when $3 in ('finalizado','cancelado','atendimento') then a.comecou_em end, \
+             terminou_em = case when $3 = 'finalizado' then now() end, \
+             retorno_em = case when $3 = 'finalizado' then coalesce(a.retorno_em, (now() at time zone $9)::date + \
+                 (select t.retorno_dias from tipos_atendimento t where t.id = a.tipo_id)) else a.retorno_em end, \
+             senha = case when $8 and a.senha is null then proxima_senha(a.clinica_id, (now() at time zone $9)::date) \
+                          else a.senha end \
+           from o where a.id = o.id and a.versao = $2 and a.situacao = any($4) \
+             and ($6::uuid is null or exists (select 1 from motivos m where m.id = $6 and m.uso = $7)) \
+             and not (a.situacao = 'finalizado' and exists (select 1 from atendimentos t \
+                      where t.compromisso_id = $1 and t.situacao = 'encerrado' and t.enganado_em is null)) \
+           returning a.*) \
+         select o.situacao as de, ",
         colunas!(),
-        " from c join pacientes p on p.clinica_id = c.clinica_id and p.id = c.paciente_id"
+        " from c join o on o.id = c.id join pacientes p on p.clinica_id = c.clinica_id and p.id = c.paciente_id"
     ))
     .bind(id)
     .bind(p.versao)
     .bind(p.para.nome())
     .bind(situacao::origens(p.para, edita))
     .bind(&motivo)
+    .bind(p.motivo_id)
+    .bind(uso)
+    .bind(da_senha)
+    .bind(&s.clinica.fuso)
     .fetch_optional(&mut *tx)
     .await
     .map_err(|e| traduz(e.into()))?;
-    let Some(c) = c else { return Err(por_que(&mut tx, id, p.versao).await) };
-    fecha(tx, &s, "mudou_a_situacao", &c, json!({ "para": p.para, "motivo": motivo })).await?;
+    let Some(Andou { de, c }) = r else {
+        let e = por_que(&mut tx, id, p.versao, Some(p.para)).await;
+        if p.motivo_id.is_some() && matches!(e, Erro::Conflito { codigo: "passo_invalido", .. }) {
+            let da_lista: bool =
+                sqlx::query_scalar("select exists (select 1 from motivos where id = $1 and uso = $2)")
+                    .bind(p.motivo_id)
+                    .bind(uso)
+                    .fetch_one(&mut *tx)
+                    .await?;
+            if !da_lista {
+                return Err(Erro::NaoEncontrado);
+            }
+        }
+        return Err(e);
+    };
+    let detalhe = json!({ "de": de, "para": p.para, "motivo": motivo, "motivo_id": p.motivo_id });
+    fecha(tx, &s, situacao::acao(de, p.para), &c, detalhe).await?;
     memoria.esquece(s.clinica.id).await;
     Ok(Json(c))
 }

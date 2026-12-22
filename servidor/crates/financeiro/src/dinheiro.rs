@@ -47,6 +47,21 @@ pub fn reparte_taxa(taxa: i64, pagamento: i64, ja: (i64, i64), linhas: &[(i64, i
         .collect()
 }
 
+/// Reparte `quanto` pelas linhas na proporção de cada uma dentro de `total`. As partes somam certo: a conta anda
+/// pelo acumulado, então nenhum centavo some nem aparece.
+pub fn reparte(quanto: i64, total: i64, linhas: &[i64]) -> Vec<i64> {
+    let ate = |soma: i128| i64::try_from(i128::from(quanto) * soma / i128::from(total.max(1))).unwrap_or(0);
+    let mut soma = 0_i128;
+    linhas
+        .iter()
+        .map(|&v| {
+            let antes = ate(soma);
+            soma += i128::from(v);
+            ate(soma) - antes
+        })
+        .collect()
+}
+
 /// O desconto passa do que a pessoa pode dar sozinha? Compara sem dividir, para não perder centavo.
 pub fn desconto_pede_aprovacao(total: i64, desconto: i64, livre: i64) -> bool {
     desconto * CEM > total * livre

@@ -121,7 +121,9 @@ from (select x.*, hoje, (hoje + d + de) at time zone 'America/Sao_Paulo' i, (hoj
       ) x(k, d, p, s, de, ate, n, t, st, e), (select (now() at time zone 'America/Sao_Paulo')::date hoje) h) y
 -- Feriado que já fechou a agenda fica fechado: sem isto, rodar de novo na semana do Natal para no meio.
 where not exists (select 1 from bloqueios b where b.inicio < f and b.fim > i)
-on conflict do nothing;
+  and (e or not exists (select 1 from compromissos c where c.clinica_id = clinica_atual() and not c.encaixe and c.situacao not in ('cancelado','faltou')
+        and (c.profissional_id = md5('lumiar/prof/' || p)::uuid or c.sala_id = md5('lumiar/' || s)::uuid) and tstzrange(c.inicio, c.fim) && tstzrange(i, f)))
+on conflict (clinica_id, id) do nothing;
 insert into espera (clinica_id, id, paciente_id, profissional_id, tipo_id, preferencia) values
   (clinica_atual(), md5('lumiar/espera/1')::uuid, md5('lumiar/pac/Dalva Pires')::uuid, md5('lumiar/prof/marina')::uuid, md5('lumiar/Consulta')::uuid, 'De manhã'),
   (clinica_atual(), md5('lumiar/espera/2')::uuid, md5('lumiar/pac/Odete Ramos')::uuid, null, md5('lumiar/Retorno')::uuid, 'Qualquer dia depois das 15h')
@@ -520,4 +522,31 @@ insert into medicamentos (id, nome, busca, unidade, tipo, substancias, lista) va
   (md5('med/Morfina 10 mg')::uuid, 'Morfina 10 mg', sem_acento('Morfina 10 mg'), 'comprimido', 'controlado', '{morfina}', 'A1')
 on conflict do nothing;
 update medicamentos set lista = 'C1' where substancias[1] in ('sertralina', 'amitriptilina') and lista is null;
+
+commit;
+
+-- Recepção da Lumiar: cor e preparo de cada tipo, equipamento com agenda própria e os motivos de quem não veio.
+begin;
+select set_config('app.clinica', md5('lumiar')::uuid::text, true);
+update tipos_atendimento t set cor = x.cor, preparo = x.preparo, preco = x.preco, retorno_dias = x.volta, online = x.online
+from (values
+  ('Consulta', '#0F6478', 'Traga os exames que já fez e a lista dos remédios que toma.', 35000, 30, true),
+  ('Retorno', '#1F7A4D', 'Traga os exames pedidos na última consulta.', 0, null, true),
+  ('Exame', '#7A5AA6', 'Use roupa confortável. Não passe creme no peito no dia.', 12050, null, false),
+  ('Procedimento', '#A85800', 'Venha com alguém para acompanhar a volta.', 60000, 15, false)) x(nome, cor, preparo, preco, volta, online)
+where t.clinica_id = clinica_atual() and t.id = md5('lumiar/' || x.nome)::uuid and t.cor is null;
+insert into equipamentos (clinica_id, id, nome, ordem) values
+  (clinica_atual(), md5('lumiar/eq/eletro')::uuid, 'Eletrocardiógrafo', 1),
+  (clinica_atual(), md5('lumiar/eq/ultrassom')::uuid, 'Ultrassom', 2)
+on conflict do nothing;
+insert into motivos (clinica_id, id, uso, nome, ordem)
+select clinica_atual(), md5('lumiar/motivo/' || uso || nome)::uuid, uso, nome, ordem
+from (values
+  ('cancelamento', 'O paciente desistiu', 1), ('cancelamento', 'O paciente quer outro dia', 2),
+  ('cancelamento', 'Convênio não autorizou', 3), ('cancelamento', 'Quem atende não pode vir', 4),
+  ('falta', 'Não avisou', 1), ('falta', 'Avisou em cima da hora', 2), ('falta', 'Não conseguiu chegar', 3)) x(uso, nome, ordem)
+on conflict do nothing;
+insert into modulos_clinica (clinica_id, modulo, estado) values
+  (clinica_atual(), 'agendamento_online', 'ligado'), (clinica_atual(), 'painel_chamada', 'ligado')
+on conflict do nothing;
 commit;

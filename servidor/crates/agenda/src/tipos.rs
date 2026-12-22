@@ -72,6 +72,18 @@ pub struct Compromisso {
     pub chegou_em: Option<Hora>,
     pub comecou_em: Option<Hora>,
     pub terminou_em: Option<Hora>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub convenio_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub equipamento_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub serie_id: Option<Uuid>,
+    /// Qual da série é este: o 3 de "3 de 10".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub serie_n: Option<i16>,
+    /// A senha que a pessoa recebeu ao chegar.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub senha: Option<i16>,
     pub versao: i32,
 }
 
@@ -80,7 +92,7 @@ macro_rules! colunas {
     () => {
         "c.id, c.paciente_id, coalesce(p.nome_social, p.nome) as paciente_nome, c.profissional_id, c.sala_id, \
          c.tipo_id, c.inicio, c.fim, c.situacao, c.encaixe, c.nota, c.chegou_em, c.comecou_em, c.terminou_em, \
-         c.versao"
+         c.convenio_id, c.equipamento_id, c.serie_id, c.serie_n, c.senha, c.versao"
     };
 }
 pub(crate) use colunas;
@@ -141,6 +153,11 @@ pub fn traduz(e: Erro) -> Erro {
             "sala_ocupada",
             "A sala está ocupada neste horário. Escolha outra sala ou outro horário.",
         ),
+        Some("sem_choque_equipamento") => Erro::conflito(
+            "equipamento_ocupado",
+            "O equipamento está em uso neste horário. Escolha outro horário ou outro equipamento.",
+        ),
+        Some("motivo_repetido") => Erro::conflito("nome_repetido", "Já existe um com este nome."),
         Some("bloqueado") => {
             Erro::conflito("bloqueado", "Este horário está bloqueado. Escolha outro ou tire o bloqueio.")
         }

@@ -5,6 +5,7 @@ pub mod auditoria;
 pub mod banco;
 pub mod clinica;
 pub mod cofre;
+pub mod desfazer;
 pub mod erro;
 pub mod estado;
 pub mod eventos;

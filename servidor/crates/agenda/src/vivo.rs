@@ -149,7 +149,8 @@ impl Tela {
     async fn traduz(&self, e: &Evento) -> Option<Bytes> {
         match e.tipo.as_str() {
             "compromisso" => match self.prontos.compromisso(&self.app, e).await {
-                Ok(b) => b,
+                // Marcação desfeita: o horário não existe mais, e a tela que o mostra busca o dia de novo.
+                Ok(b) => Some(b.unwrap_or(RECARREGUE)),
                 Err(erro) => {
                     tracing::warn!(%erro, "aviso sem leitura");
                     Some(RECARREGUE)

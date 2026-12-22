@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 
 async fn banca(dono: PgPool) -> Banca {
-    Banca::nova(dono, identidade::rotas().merge(identidade::rota_de_entrar())).await
+    Banca::com_motor(dono, identidade::rotas().merge(identidade::rota_de_entrar()), identidade::area()).await
 }
 fn codigo(v: &Value) -> &str {
     v["erro"]["codigo"].as_str().unwrap_or("")
