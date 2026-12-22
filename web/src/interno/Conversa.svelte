@@ -19,7 +19,8 @@
   import Pop from '../pecas/Pop.svelte';
   import PopTarefa from './PopTarefa.svelte';
 
-  const { canal, onvolta }: { canal: Canal; onvolta: () => void } = $props();
+  interface Props { canal: Canal; onvolta: () => void; oncitados: (v: { id: Id; nome: string }[]) => void; onquem: (id: Id) => void; onequipe?: ((de: Origem) => void) | undefined; deQuem?: string | undefined; onsobre: (de: Origem) => void }
+  const { canal, onvolta, oncitados, onquem, onequipe, deQuem, onsobre }: Props = $props();
   // svelte-ignore state_referenced_locally
   const id = canal.id;
   type Meu = Recado & { estado?: 'indo' | 'falhou' };
@@ -125,6 +126,17 @@
       avisos.ruim(recadoErro(e));
     }
   }
+  /** O próximo recado fala desta pessoa. */
+  export function cita(p: { id: Id; nome: string }): void {
+    sobre = p;
+    setTimeout(() => campo?.focus(), 170);
+  }
+  $effect(() => {
+    const m = new Map<Id, { id: Id; nome: string }>();
+    if (sobre) m.set(sobre.id, sobre);
+    for (const { paciente: p } of v ?? []) if (p?.id && p.nome && !m.has(p.id)) m.set(p.id, { id: p.id, nome: p.nome });
+    oncitados([...m.values()]);
+  });
   const emOrdem = $derived([...(v ?? [])].reverse());
   const dia = (q: string): string => partes(q, sessao.fuso).dia;
   function agrupa(r: Meu): string[] {
@@ -140,6 +152,8 @@
   <header>
     <button class="bt solto so voltar" aria-label="Ver as conversas" onclick={onvolta}><Icone nome="esq" /></button>
     <div class="cresce"><h2>{conversas.nome(canal)}</h2><p class="miudo corta">{canal.direta ? 'Só vocês dois leem' : junta(canal.pessoas.map((p) => (p.id === eu.id ? 'você' : primeiro(p.nome))))}</p></div>
+    {#if onequipe}<button class="bt solto so" aria-label="Quem está em {conversas.nome(canal)}" onclick={(e) => onequipe(origemDe(e))}><Icone nome="gente" t={18} /></button>{/if}
+    {#if deQuem}<button class="bt sobrequem" onclick={(e) => onsobre(origemDe(e))}><Icone nome="pessoa" t={16} />{primeiro(deQuem)}</button>{/if}
   </header>
   <div class="mensagens" bind:this={caixa} role="log" aria-label="Recados">
     {#if mais}<button class="bt solto" onclick={async () => { const l = await le<Lista<Recado>>(`/recados/${id}?cursor=${encodeURIComponent(mais!)}`); const alto = caixa!.scrollHeight; v = [...v!, ...l.itens]; mais = l.cursor ?? null; await tick(); caixa!.scrollTop += caixa!.scrollHeight - alto; }}>Ver mais antigos</button>{/if}
@@ -152,7 +166,7 @@
       <article class={{ meu, junto, falhou: r.estado === 'falhou', aceso: (tocado || ultimoDeles) === r.id }}>
         {#if !junto && !meu}<p class="quem">{r.de.nome}</p>{/if}
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-        <div class="balao" onclick={() => (tocado = r.id)}>
+        <div class="balao" onclick={() => { tocado = r.id; if (r.paciente?.id) onquem(r.paciente.id); }}>
           {#if r.paciente}<p class="sobre"><Icone nome="pessoa" t={15} />{#if r.paciente.id && r.paciente.nome}<Pessoa id={r.paciente.id} nome={r.paciente.nome} />{:else}Um paciente{/if}</p>{/if}
           <p class="texto">{r.texto}</p>
           <time datetime={r.enviado_em}>{r.estado === 'indo' ? 'enviando' : r.estado === 'falhou' ? 'não foi' : horaDe(r.enviado_em, sessao.fuso)}</time>
@@ -184,7 +198,7 @@
 {#if pop?.q === 'tarefa'}<PopTarefa texto={pop.r.texto} recado_id={pop.r.id} paciente={pop.r.paciente?.id ? { id: pop.r.paciente.id, nome: pop.r.paciente.nome ?? '' } : null} de={pop.de} onfecha={() => (pop = null)} oncriou={() => void busca()} />
 {:else if pop}
   <Pop titulo="Citar um paciente" sub="Quem não pode ver a ficha não vê o nome." de={pop.de} onfecha={() => { pop = null; campo?.focus(); }}>
-    {#snippet children(fecha)}<div class="alto"><AchaPaciente foco onescolhe={(p) => { if (p) { sobre = { id: p.id, nome: p.nome_social ?? p.nome }; fecha(); } }} /></div>{/snippet}
+    {#snippet children(fecha)}<div class="alto"><AchaPaciente foco onescolhe={(p) => { if (p) { sobre = { id: p.id, nome: p.nome_social ?? p.nome }; onquem(p.id); fecha(); } }} /></div>{/snippet}
   </Pop>
 {/if}
 
@@ -200,13 +214,19 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 16px 24px 12px;
+    min-height: 54px;
+    padding: 6px 12px 6px 22px;
     border-bottom: 1px solid var(--linha);
   }
   header div {
     min-width: 0;
   }
-  .voltar {
+  h2 {
+    font-size: 15px;
+    line-height: 1.3;
+  }
+  .voltar,
+  .sobrequem {
     display: none;
   }
   .mensagens {
@@ -223,7 +243,7 @@
   }
   .dia span {
     padding: 4px 12px;
-    border-radius: 999px;
+    border-radius: 6px;
     background: var(--nevoa);
     font-size: 12.5px;
     color: var(--tinta-2);
@@ -326,7 +346,7 @@
     opacity: 1;
   }
   form {
-    padding: 10px 20px 18px;
+    padding: 8px 18px 16px;
   }
   .anexo {
     margin-bottom: 4px;
@@ -348,7 +368,7 @@
     flex: 1;
     min-width: 0;
     max-height: 160px;
-    padding: 11px 6px;
+    padding: 6px;
     border: 0;
     outline: 0;
     background: none;
@@ -368,12 +388,17 @@
   .alto {
     min-height: 260px;
   }
+  @media (max-width: 1240px) {
+    .sobrequem {
+      display: inline-flex;
+    }
+  }
   @media (max-width: 900px) {
     .voltar {
       display: inline-grid;
     }
     header {
-      padding: 8px 12px;
+      padding: 6px 12px;
     }
     .mensagens {
       padding: 8px 16px 14px;

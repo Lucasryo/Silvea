@@ -27,7 +27,7 @@
     position: absolute;
     inset: 0;
     overflow: hidden;
-    border-radius: 999px;
+    border-radius: 4px;
     background: var(--linha);
   }
   .em .agua {
@@ -37,7 +37,7 @@
     position: absolute;
     top: 0;
     height: 100%;
-    border-radius: 999px;
+    border-radius: 4px;
     transform-origin: left;
     animation: enche 900ms var(--curva) backwards;
   }

@@ -119,7 +119,7 @@
               {/each}
             {/snippet}
           </Tabela>
-          <p class="legenda miudo"><i></i>Pedindo hoje, chega {diaFalado(somaDias(sessao.hoje, entrega), sessao.hoje)}. O que acaba antes dessa linha vai faltar.{#if conta('vence')}<i class="v"></i>Um lote vence antes de ser usado.{/if}</p>
+          <p class="legenda miudo"><span><i></i>Pedindo hoje, chega {diaFalado(somaDias(sessao.hoje, entrega), sessao.hoje)}. O que acaba antes dessa linha vai faltar.</span>{#if conta('vence')}<span><i class="v"></i>Um lote vence antes de ser usado.</span>{/if}</p>
         {:else}<div class="nada"><p>{texto ? 'Nenhum item com esse nome aqui.' : parte === 'falta' ? 'Nada acaba antes da entrega.' : 'Nenhum lote vence antes de ser usado.'}</p><button class="bt" onclick={() => { texto = ''; parte = 'tudo'; }}>Ver todos os itens</button></div>{/if}
       </div>
       <aside>
@@ -271,16 +271,19 @@
   .legenda {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
-    gap: 4px 10px;
+    gap: 4px 18px;
     margin-top: 10px;
+  }
+  .legenda span {
+    display: flex;
+    align-items: center;
+    gap: 10px;
   }
   .legenda i {
     height: 16px;
     border-left: 2px dashed var(--tinta);
   }
   .legenda .v {
-    margin-left: 8px;
     border: 0;
     width: 3px;
     border-radius: 2px;

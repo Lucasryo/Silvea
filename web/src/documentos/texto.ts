@@ -50,7 +50,7 @@ export function situacao(d: Pick<DocumentoCurto, 'situacao' | 'visto_em' | 'paci
   };
   return S[d.situacao];
 }
-/** A miniatura do modelo: cada palavra vira um traço. Cor da clínica é o que se preenche sozinho, âmbar é o que pergunta. */
+/** A miniatura do modelo: cada palavra vira um traço. Cor da clínica é o que se preenche sozinho, atenção é o que pergunta. */
 export function tracos(texto: string, linhas = 5, largura = 100): { w: number; tom: '' | 'cor' | 'ambar' }[][] {
   const r: { w: number; tom: '' | 'cor' | 'ambar' }[][] = [[]];
   let x = 0;

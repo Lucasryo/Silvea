@@ -83,7 +83,7 @@
     width: 10px;
     height: 10px;
     border-radius: 50%;
-    background: var(--ambar);
+    background: color-mix(in srgb, var(--atencao) 55%, #fff);
   }
   h3 i.cor {
     background: var(--cor);
@@ -98,7 +98,7 @@
     min-height: var(--alvo);
     padding: 0 14px;
     border: 1px solid var(--linha-forte);
-    border-radius: 999px;
+    border-radius: var(--r);
     font-size: 13px;
     font-weight: 500;
   }

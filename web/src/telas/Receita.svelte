@@ -11,9 +11,12 @@
   import type { ItemReceita, Medicamento, Receita } from '../nucleo/tipos';
   import AchaPaciente from '../pecas/AchaPaciente.svelte';
   import Icone from '../pecas/Icone.svelte';
-  import Rosto from '../pecas/Rosto.svelte';
+  import { origemDe, type Origem } from '../pecas/lugar';
+  import { naLinha } from '../pecas/novas/linha';
+  import Tabela from '../pecas/novas/Tabela.svelte';
   import Vazio from '../pecas/Vazio.svelte';
   import Escreve from '../receita/Escreve.svelte';
+  import PopReceitas from '../receita/PopReceitas.svelte';
   import { doTexto, itemDe } from '../receita/leitura';
 
   const id = $derived(rota.pedacos[0] === 'receita' ? rota.pedacos[1] : undefined);
@@ -22,13 +25,15 @@
   let vez = $state(0);
   let abrindo = $state(false);
   const ORDEM = { atendimento: 0, chegou: 1, finalizado: 2, confirmado: 3, marcado: 4 } as Record<string, number>;
-  const JA = { atendimento: 'Com você agora', chegou: 'Na recepção', finalizado: 'Consulta encerrada', confirmado: 'Vem hoje', marcado: 'Vem hoje' } as Record<string, string>;
+  let quem = $state.raw<{ p: { id: string; nome: string }; de: Origem } | null>(null);
+  let campo = $state<HTMLElement>();
+  const comecaCom = (p: { id: string; nome: string }): Promise<void> => comeca({ paciente: { id: p.id, nome: p.nome }, atendimento_id: null, frases: [] });
+  const JA = { atendimento: { t: 'Com você agora', tom: 'cor' }, chegou: { t: 'Na recepção', tom: 'atencao' }, finalizado: { t: 'Consulta encerrada', tom: 'feito' }, confirmado: { t: 'Confirmou', tom: '' }, marcado: { t: 'A confirmar', tom: '' } } as Record<string, { t: string; tom: string }>;
   const deHoje = $derived(
     agenda
       .doDia(sessao.hoje)
       .filter((c) => c.profissional_id === sessao.eu?.usuario.profissional_id && c.situacao in ORDEM)
       .sort((a, b) => ORDEM[a.situacao]! - ORDEM[b.situacao]! || (a.inicio < b.inicio ? -1 : 1))
-      .slice(0, 9),
   );
   $effect(() => {
     void vez;
@@ -82,58 +87,71 @@
 {:else if erro && id}<Vazio titulo="Não abriu" texto={erro}><div class="linha"><button class="bt" onclick={() => rota.vai('/receita')}>Fazer outra</button><button class="bt tinta" onclick={() => vez++}>Tentar de novo</button></div></Vazio>
 {:else if id || abrindo}<p class="pagina apoio surge" role="status">Abrindo a receita</p>
 {:else if sessao.eu?.usuario.profissional_id}
-  <div class="pagina quem">
-    <div><h1>Para quem é a receita?</h1><p class="apoio">Escreva como fala. A dose, as vezes e os dias se arrumam sozinhos.</p></div>
-    <AchaPaciente rotulo="Paciente" escolhido={null} onescolhe={(p) => p && comeca({ paciente: { id: p.id, nome: p.nome }, atendimento_id: null, frases: [] })} />
-    {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
-    {#if deHoje.length}
-      <section>
-        <h2>Suas pessoas de hoje</h2>
-        <div class="grade">
-          {#each deHoje as c, i (c.id)}
-            <button class={['cartao carta linha sobe', { vivo: c.situacao === 'atendimento' }]} style:--i={i} onclick={() => comeca({ paciente: { id: c.paciente.id, nome: c.paciente.nome }, atendimento_id: null, frases: [] })}><Rosto nome={c.paciente.nome} t={40} vivo={c.situacao === 'atendimento'} /><span class="cresce"><b class="corta">{c.paciente.nome}</b><small>{JA[c.situacao]}, {horaDe(c.inicio, sessao.fuso)}</small></span><Icone nome="receita" t={18} /></button>
-          {/each}
-        </div>
-      </section>
-    {/if}
+  <h1 class="so-leitor">Receitas</h1>
+  <div class="pagina duas">
+    <section aria-labelledby="t-hoje">
+      <h2 id="t-hoje">Suas pessoas de hoje</h2>
+      {#if deHoje.length}
+        <Tabela nome="Suas pessoas de hoje" vez={deHoje}>
+          {#snippet alto()}<th>Paciente</th><th>Horário</th><th class="larga">Consulta</th><th>Situação</th><th class="acao"><span class="so-leitor">Ação</span></th>{/snippet}
+          {#snippet linhas()}
+            {#each deHoje as c (c.id)}
+              {const p = $derived({ id: c.paciente.id, nome: c.paciente.nome })}
+              <tr data-id={c.id} class="toca" onclick={naLinha((e) => (quem = { p, de: origemDe(e.target as Element) }))}>
+                <td class="um"><button class="nome" aria-label="Ver as receitas de {p.nome}" onclick={(e) => (quem = { p, de: origemDe(e) })}>{p.nome}</button></td>
+                <td class="dois hora">{horaDe(c.inicio, sessao.fuso)}</td>
+                <td class="larga apagado">{agenda.nomeTipo(c.tipo_id)}</td>
+                <td class="tres"><span class={['etiqueta', JA[c.situacao]!.tom]}>{JA[c.situacao]!.t}</span></td>
+                <td class="acao quatro"><button class={['bt', { tinta: c === deHoje[0] && c.situacao === 'atendimento' }]} aria-label="Escrever receita para {p.nome}" onclick={() => comecaCom(p)}><Icone nome="receita" t={16} />Escrever</button></td>
+              </tr>
+            {/each}
+          {/snippet}
+        </Tabela>
+      {:else}<p class="nada">Ninguém na sua agenda hoje. Procure a pessoa pelo nome.</p>{/if}
+      {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
+    </section>
+    <aside class="bandeja" aria-labelledby="t-outra">
+      <header><h2 id="t-outra">Outra pessoa</h2></header>
+      <div class="miolo pilha" bind:this={campo}>
+        {#key quem}<AchaPaciente rotulo="Paciente" escolhido={null} onescolhe={(p) => p && (quem = { p: { id: p.id, nome: p.nome_social ?? p.nome }, de: origemDe(campo) })} />{/key}
+        <p class="miudo">Abre as receitas que ela já tem. Escreva como fala: a dose, as vezes e os dias se arrumam sozinhos.</p>
+      </div>
+    </aside>
   </div>
+  {#if quem}<PopReceitas p={quem.p} de={quem.de} onfecha={() => (quem = null)} onescreve={comecaCom} />{/if}
 {:else}<Vazio titulo="Só quem atende faz receita" texto="O seu usuário não está ligado a um profissional." />{/if}
 
 <style>
-  .quem {
+  .duas {
     display: grid;
-    gap: 22px;
-    max-width: 1000px;
+    grid-template-columns: minmax(0, 1fr) 320px;
+    gap: 16px;
+    align-items: start;
   }
-  .quem > :global(.campo),
-  .quem > :global(.acha) {
-    max-width: 620px;
+  h2 {
+    margin-bottom: 10px;
+    font-size: 16px;
   }
-  .grade {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-    gap: 12px;
-    margin-top: 12px;
+  aside h2 {
+    margin: 0;
+    color: var(--tinta);
+    font-size: 14px;
   }
-  .grade button {
-    gap: 14px;
-    min-height: 76px;
-    padding: 12px 18px 12px 14px;
+  .hora {
+    font-variant-numeric: tabular-nums;
+  }
+  .nada {
+    padding: 22px 18px;
+    border: 1px solid var(--linha);
     border-radius: var(--r-g);
-  }
-  .vivo {
-    border-color: var(--ambar);
-  }
-  b {
-    display: block;
-    font-weight: 600;
-  }
-  small {
-    display: block;
-    font-size: 13px;
     color: var(--tinta-2);
   }
-  h1 {
-    margin-bottom: 6px;
+  @media (max-width: 1000px) {
+    .duas {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    aside {
+      order: -1;
+    }
   }
 </style>

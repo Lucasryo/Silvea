@@ -89,7 +89,11 @@
     return semAcento(busca).split(/\s+/).every((p) => t.includes(p));
   };
   // Veio por link, do Hoje ou do caixa: abre o orçamento por cima do quadro.
-  const alvo = $derived(/^[0-9a-f-]{36}$/.test(rota.pedacos[1] ?? '') ? rota.pedacos[1]! : '');
+  const alvo = $derived.by(() => {
+    // `/orcamentos/<id>` e `/orcamentos?abre=<id>` abrem o mesmo cartão. As outras telas usam o segundo.
+    const x = rota.pedacos[1] ?? rota.parametros.get('abre') ?? '';
+    return /^[0-9a-f-]{36}$/.test(x) ? x : '';
+  });
   $effect(() => {
     const id = alvo;
     if (!id || !vende) return;

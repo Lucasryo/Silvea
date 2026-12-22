@@ -202,7 +202,7 @@
   }
   .falta {
     padding: 14px 16px 8px;
-    border-color: var(--ambar);
+    border-color: color-mix(in srgb, var(--atencao) 55%, #fff);
   }
   .falta button {
     display: flex;
@@ -224,7 +224,7 @@
     width: 10px;
     height: 10px;
     border-radius: 50% 2px 50% 50%;
-    background: var(--ambar);
+    background: color-mix(in srgb, var(--atencao) 55%, #fff);
     transform: rotate(-45deg);
   }
   .falta .miudo {
@@ -239,7 +239,7 @@
   }
   .vivo {
     padding: 16px;
-    border-color: var(--ambar);
+    border-color: color-mix(in srgb, var(--atencao) 55%, #fff);
   }
   ol {
     display: grid;

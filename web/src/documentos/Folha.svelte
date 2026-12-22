@@ -103,7 +103,7 @@
     vertical-align: top;
     border-radius: 6px;
     background: var(--atencao-suave);
-    box-shadow: inset 0 -2px 0 var(--ambar);
+    box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--atencao) 55%, #fff);
     transition: background-color 220ms, box-shadow 220ms;
   }
   .lacuna.cheia {
