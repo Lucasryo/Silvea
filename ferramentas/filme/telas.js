@@ -21,6 +21,7 @@ const relogio = ([h, m]) => {
   const anda = (x, k) => {
     if (typeof x === 'string') {
       if (/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3,}/.test(x)) { const q = Date.parse(x), n = Date.now(); return q > n - 54e5 && q < n + 6e4 ? new Date(q + d).toISOString() : x; }
+      if (h >= 17 && x.startsWith('Ninguém mais marcado por enquanto.')) return x.replace('Ninguém mais marcado por enquanto.', 'O dia terminou.');
       if (['quando', 'frase'].includes(k)) return x.replace(/(\d\d):(\d\d)/, (_, a, b) => { const t = (+a * 60 + +b + min + 1440) % 1440; return `${String(t / 60 | 0).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; });
       return x;
     }
@@ -128,11 +129,16 @@ const relogio = ([h, m]) => {
       const viu = await p.onde('viu', p.getByRole('button', { name: /receber$/ }).last());
       await viu.click(); await p.waitForTimeout(1500); await p.foto('recebeu');
     },
-    async consulta() {
+    async antes() {
       sql(`update compromissos set situacao = 'finalizado' where id = '${sql(`select c.id from compromissos c join pacientes p on p.id = c.paciente_id where p.nome = 'Nair Coelho' and c.situacao = 'atendimento' and c.${CASA} limit 1`)}'`);
+      const davi = await entra('davi', [10, 52]);
+      const disse = await davi.api('POST', `/pacientes/${sql(`select id from pacientes where nome = 'Bruno Lacerda' and ${CASA}`)}/alergias/nenhuma`);
+      if (disse?.erro) console.log('alergia', JSON.stringify(disse));
       const p = await entra('marina', [10, 58]);
-      await p.vai('/hoje', 3500); await p.foto('bruno'); await p.onde('bruno', p.locator('section, article, aside, div').filter({ hasText: /^Antes de Bruno/ }).last());
-      const bruno = (await p.api('GET', '/pacientes?busca=Bruno')).itens.find((x) => x.nome === 'Bruno Lacerda');
+      await p.vai('/hoje', 3500); await p.foto('bruno');
+    },
+    async consulta() {
+      const p = await entra('marina', [10, 58]);
       const [comp] = doDia('Bruno Lacerda');
       const a = await p.api('POST', '/atendimentos', { id: crypto.randomUUID(), compromisso_id: comp });
       if (!a.id) return console.log('atendimento', JSON.stringify(a));
@@ -150,12 +156,15 @@ const relogio = ([h, m]) => {
       const tela = p.locator('canvas').first(), r = await tela.boundingBox();
       lugar.corpo = [r.x, r.y, r.width, r.height];
       // Uma volta inteira, começando fora do corpo para nada acender debaixo da mão. A aproximação vai junto.
-      const [x, y] = [r.x + r.width - 6, r.y + r.height - 60];
+      // Dois avisos no mesmo instante zeram o embalo, e o ângulo sai exato mesmo em máquina lenta.
+      const [x, y] = [r.x + r.width - 6, r.y + r.height - 60], N = 112;
       await tela.evaluate((c) => { c.style.outline = 'none'; c.focus(); }); await p.mouse.move(x, y); await p.mouse.down();
+      const vira = (dx) => tela.evaluate((c, [x, y]) => { for (const k of [1, 2]) c.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y, pointerType: 'mouse', bubbles: true })); }, [x + dx, y]);
+      await vira(-7);
       rolos.corpo = [];
-      for (let i = 0; i < 112; i++) {
+      for (let i = 0; i < N; i++) {
         if (i === 2 || i === 8) await p.keyboard.press('+');
-        await p.mouse.move(x - i * 2.57, y); await p.waitForTimeout(40);
+        const q = i / (N - 1); await vira(-2 * Math.PI / 0.011 * q * q * (3 - 2 * q)); await p.waitForTimeout(40);
         await p.screenshot({ path: `${pasta}/corpo-${i}.jpg`, type: 'jpeg', quality: 93, clip: r }); rolos.corpo.push(+(i / 30).toFixed(3));
       }
       await p.mouse.up();
@@ -179,6 +188,8 @@ const relogio = ([h, m]) => {
       await bia.pdf(`/orcamentos/${sql(`select id from orcamentos where ${CASA} and situacao = 'enviado' limit 1`)}/papel`, 'orcamento');
     },
     async volta() {
+      sql(`update compromissos set situacao = 'atendimento' where ${CASA} and inicio::date = current_date and situacao = 'chegou' and paciente_id = (select id from pacientes where nome = 'Bruno Lacerda' and ${CASA})`);
+      sql(`update compromissos set situacao = 'finalizado' where ${CASA} and inicio::date = current_date and situacao = 'atendimento' and paciente_id = (select id from pacientes where nome = 'Nair Coelho' and ${CASA})`);
       const p = await entra('bia', [11, 6]);
       await p.vai('/agenda'); await p.foto('antes'); const cartao = await p.onde('angela2', p.locator('button', { hasText: /Ângela Moura.*chegou/ }).first());
       await cartao.click(); await p.waitForTimeout(1300); await p.foto('pagou');
@@ -201,6 +212,12 @@ const relogio = ([h, m]) => {
     async fecha() {
       sql(`update compromissos set situacao = 'finalizado' where ${CASA} and inicio::date = current_date and situacao not in ('cancelado', 'faltou')`);
       sql(`update compromissos set situacao = 'confirmado' where ${CASA} and inicio::date = current_date + 1 and situacao = 'marcado'`);
+      // Na história, quem saiu já acertou: o dia fecha sem ninguém devendo.
+      sql(`insert into lancamentos (clinica_id, id, tipo, situacao, descricao, categoria, valor, taxa, forma, vence_em, dia, confirmado_em, confirmado_por, paciente_id, criado_por)
+        select c.clinica_id, gen_random_uuid(), 'entrada', 'confirmado', 'Consulta, ' || p.nome, 'atendimentos', 35000, 0, 'pix', current_date, current_date, now(), u.id, p.id, u.id
+        from compromissos c join pacientes p on p.id = c.paciente_id join usuarios u on u.clinica_id = c.clinica_id and u.nome = 'Nico Tavares'
+        where c.${CASA} and c.inicio::date = current_date and c.situacao = 'finalizado'
+          and not exists (select 1 from lancamentos l where l.paciente_id = p.id and l.dia = current_date and l.situacao = 'confirmado' and l.tipo = 'entrada')`);
       const p = await entra('bia', [17, 56]);
       await p.vai('/hoje'); await p.linhas('dia5'); await p.foto('noite');
       const f = p.locator('button:visible', { hasText: 'Fechar o dia' }).first();

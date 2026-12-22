@@ -13,7 +13,9 @@ const pasta = __dirname + '/quadros';
   const tipos = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2' };
   const s = http.createServer((q, r) => fs.readFile(path.join(raiz, path.normalize(decodeURI(q.url.split('?')[0]))), (e, d) => { r.writeHead(e ? 404 : 200, { 'content-type': tipos[path.extname(q.url)] || '' }); r.end(d); })).listen(0, '127.0.0.1');
   await new Promise((f) => s.once('listening', f));
-  fs.rmSync(pasta, { recursive: true, force: true }); fs.mkdirSync(pasta);
+  // CONTINUA=1 retoma uma gravação parada: os quadros que já existem ficam.
+  if (!process.env.CONTINUA) fs.rmSync(pasta, { recursive: true, force: true });
+  fs.mkdirSync(pasta, { recursive: true });
   const b = await chromium.launch({ args: ['--no-proxy-server'] });
   const abre = async () => {
     const p = await b.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: escala });
@@ -30,8 +32,10 @@ const pasta = __dirname + '/quadros';
   let n = 0;
   await Promise.all(paginas.map(async (p) => {
     for (let i = n++; i < lista.length; i = n++) {
+      const arq = `${pasta}/${String(i).padStart(5, '0')}.jpg`;
+      if (process.env.CONTINUA && fs.existsSync(arq)) continue;
       await p.evaluate((t) => { window.quadro(t); return new Promise((f) => requestAnimationFrame(() => f())); }, lista[i]);
-      await p.screenshot({ path: `${pasta}/${String(i).padStart(5, '0')}.jpg`, type: 'jpeg', quality: 95 });
+      await p.screenshot({ path: arq, type: 'jpeg', quality: 95 });
     }
   }));
   await b.close(); s.close();
