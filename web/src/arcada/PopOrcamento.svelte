@@ -14,9 +14,12 @@
   const { a, de, onfecha }: { a: Arcada; de: Origem; onfecha: () => void } = $props();
   const itens = $derived(a.plano.filter((p) => p.k !== 'espera'));
   const vai = $derived(itens.filter((p) => !p.fora));
+  /** Já existe rascunho: a ação atualiza, e o texto diz isso. */
+  const ja = $derived(a.orcamento?.situacao === 'rascunho');
   let indo = $state(false);
   let erro = $state('');
   async function vira(fecha: () => void): Promise<void> {
+    const atualizou = ja;
     indo = true;
     erro = '';
     try {
@@ -24,7 +27,7 @@
       const r = await pede<OrcamentoDaArcada>('POST', `/pacientes/${a.paciente}/arcada/orcamento`, { versao: a.versao });
       a.orcamento = r.orcamento;
       fecha();
-      festa.mostra('Orçamento em rascunho', r.sem_preco ? `${r.sem_preco === 1 ? 'Um item está' : `${r.sem_preco} itens estão`} sem preço. O balcão completa antes de enviar.` : `${reais(r.total)}. O balcão combina o pagamento e envia.`);
+      festa.mostra(atualizou ? 'Orçamento atualizado' : 'Orçamento em rascunho', r.sem_preco ? `${r.sem_preco === 1 ? 'Um item está' : `${r.sem_preco} itens estão`} sem preço. O balcão completa antes de enviar.` : `${reais(r.total)}. O balcão combina o pagamento e envia.`);
     } catch (e) {
       erro = a.pendente ? 'O plano ainda não foi salvo. Espere a conexão voltar.' : recado(e);
     }
@@ -32,7 +35,7 @@
   }
 </script>
 
-<Pop titulo="Virar orçamento" sub="Escolha o que entra. Vai como rascunho, e nada é enviado ao paciente." {de} tipo="centro" largura={480} {onfecha}>
+<Pop titulo={ja ? 'Atualizar o orçamento' : 'Virar orçamento'} sub="Escolha o que entra. {ja ? 'O rascunho que já existe muda' : 'Vai como rascunho'}, e nada é enviado ao paciente." {de} tipo="centro" largura={480} {onfecha}>
   {#snippet children()}
     <div class="itens" role="group" aria-label="Itens">
       {#each itens as p, i (p.n)}
@@ -45,13 +48,12 @@
       {/each}
     </div>
     {#if a.vePreco}<p class="linha larga total"><span>Total</span><strong>{reais(a.total)}</strong></p>{/if}
-    {#if !a.vePreco}<p class="apoio">Os preços saem da tabela da clínica quando o rascunho for criado.</p>
+    {#if !a.vePreco}<p class="apoio">Os preços saem da tabela da clínica quando você confirmar.</p>
     {:else if a.semPreco}<p class="aviso linha"><Gota />Falta preço na tabela para {a.semPreco === 1 ? 'um item' : `${a.semPreco} itens`}. Ele entra com zero, e o balcão completa.</p>{/if}
     {#if a.semCaminho.length}<p class="apoio">{lista(a.semCaminho.map(String))} {a.semCaminho.length === 1 ? 'ainda espera uma escolha e não entra' : 'ainda esperam uma escolha e não entram'} aqui.</p>{/if}
-    {#if a.orcamento?.situacao === 'rascunho'}<p class="apoio">O rascunho que já existe é atualizado.</p>{/if}
     {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
   {/snippet}
-  {#snippet pe(fecha)}<button class="bt" onclick={fecha}>Voltar</button><button class="bt tinta cresce" data-foco disabled={!vai.length || indo} onclick={() => vira(fecha)}>{indo ? 'Criando' : 'Criar rascunho'}</button>{/snippet}
+  {#snippet pe(fecha)}<button class="bt" onclick={fecha}>Voltar</button><button class="bt tinta cresce" data-foco disabled={!vai.length || indo} onclick={() => vira(fecha)}>{ja ? (indo ? 'Atualizando' : 'Atualizar rascunho') : indo ? 'Criando' : 'Criar rascunho'}</button>{/snippet}
 </Pop>
 
 <style>
