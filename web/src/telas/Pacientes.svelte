@@ -3,7 +3,6 @@
   import { agenda } from '../agenda/estado.svelte';
   import { NOME } from '../agenda/grade';
   import { pasta } from '../agenda/pasta';
-  import PopCompromisso from '../agenda/PopCompromisso.svelte';
   import { recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
   import { pedidos } from '../nucleo/pedidos.svelte';
@@ -28,7 +27,6 @@
   import Osso from '../pecas/novas/Osso.svelte';
   import Tabela from '../pecas/novas/Tabela.svelte';
   import Pop from '../pecas/Pop.svelte';
-  import PopLink from '../pecas/PopLink.svelte';
   import Vazio from '../pecas/Vazio.svelte';
 
   /** A lista toda da clínica, e a ficha em página inteira. O telefone toca, três letras, Enter, e a pessoa está na tela. */
@@ -221,8 +219,8 @@
       <Pop titulo="Nova ficha" sub="O nome já basta para começar." de={x.de} tipo="gaveta" largura={440} onfecha={() => some(x)}>
         {#snippet children(fecha)}<NovoPaciente nome={/\d/.test(l.texto) ? '' : l.texto.trim()} onpronto={(n) => { fecha(); l.texto = ''; void l.busca(); rota.vai(`/pacientes/${n.id}`); }} />{/snippet}
       </Pop>
-    {:else if x.q === 'horario'}<PopCompromisso id={x.id} de={x.de} onfecha={() => some(x)} onmuda={(c) => { pedidos.muda = c; rota.vai('/agenda'); }} oncelular={(c) => (pop = { q: 'celular', c, de: x.de })} />
-    {:else if x.q === 'celular'}<PopLink assunto="preconsulta" id={x.c.id} nome={x.c.paciente.nome} de={x.de} onfecha={() => some(x)} />
+    {:else if x.q === 'horario'}{#await import('../agenda/PopCompromisso.svelte') then { default: PopCompromisso }}<PopCompromisso id={x.id} de={x.de} onfecha={() => some(x)} onmuda={(c) => { pedidos.muda = c; rota.vai('/agenda'); }} oncelular={(c) => (pop = { q: 'celular', c, de: x.de })} />{/await}
+    {:else if x.q === 'celular'}{#await import('../pecas/PopLink.svelte') then { default: PopLink }}<PopLink assunto="preconsulta" id={x.c.id} nome={x.c.paciente.nome} de={x.de} onfecha={() => some(x)} />{/await}
     {:else if x.q === 'mensagem'}{#await import('../pacientes/PopLote.svelte') then { default: PopLote }}<PopLote quem={x.quem} de={x.de} onfecha={() => some(x)} onfoi={() => marca.limpa()} />{/await}
     {:else}{#await import('../pacientes/PopJuntar.svelte') then { default: PopJuntar }}<PopJuntar sai={x.sai} fica={x.fica} de={x.de} onfecha={() => some(x)} onjuntou={(f) => { marca.limpa(); void l.busca(); l.contaRepetidos(); rota.vai(`/pacientes/${f}`); }} />{/await}{/if}
   {/key}

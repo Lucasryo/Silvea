@@ -22,7 +22,6 @@
   import { historiaDe } from './historia.svelte';
   import LinhaDaVida from './LinhaDaVida.svelte';
   import { pacientes } from './lista.svelte';
-  import Mais from './Mais.svelte';
   import Rio from './Rio.svelte';
   import Solta from './Solta.svelte';
   import Tarefas from './Tarefas.svelte';
@@ -237,7 +236,7 @@
   {/if}
 </div>
 
-{#if pop?.q === 'mais'}<Mais {p} {nome} de={pop.de} onfecha={some} {onmudou} />
+{#if pop?.q === 'mais'}{const de = $derived(pop.de)}{#await import('./Mais.svelte') then { default: Mais }}<Mais {p} {nome} {de} onfecha={some} {onmudou} />{/await}
 {:else if pop?.q === 'alergia'}{#await import('../atendimento/PopAlergia.svelte') then { default: PopAlergia }}<PopAlergia paciente={p.id} alergias={h.alergias} perguntada={h.perguntada} de={pop!.de} leitura={!sessao.pode('EditarProntuario')} onfecha={some} onmuda={h.buscaAlergias} />{/await}
 {:else if pop?.q === 'consulta'}{const x = $derived(pop)}{#await import('../atendimento/PopUltima.svelte') then { default: PopUltima }}<PopUltima passos={consultas.slice(x.i)} de={x.de} leitura onfecha={some} onpuxa={() => {}} onmarcas={() => {}} />{/await}
 {:else if pop?.q === 'arquivo'}{const x = $derived(pop)}{#await import('./PopArquivo.svelte') then { default: PopArquivo }}<PopArquivo paciente={p.id} itens={h.arquivos} i={x.i} de={x.de} onfecha={some} onmudou={chegou} />{/await}
