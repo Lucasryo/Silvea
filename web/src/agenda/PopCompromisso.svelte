@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import { pede, recado } from '../nucleo/api';
   import { avisos, festa } from '../nucleo/avisos.svelte';
   import { uuid7 } from '../nucleo/id';
@@ -27,6 +28,16 @@
   const pode = $derived(c && anda ? passos(c.situacao, edita) : []);
   let parte = $state<'' | 'cancela' | 'falta' | 'ajusta' | 'nota' | 'historia'>('');
   let nota = $state('');
+  const PARTES = { cancela: 'Por que cancelar', falta: 'Por que faltou', ajusta: 'Trocar tipo ou sala', nota: 'Recado para a equipe', historia: 'O que já aconteceu aqui' };
+  let corpo = $state<HTMLElement>();
+  let trocou = false;
+  /** Trocar de parte tira da tela o botão tocado: o foco segue para a parte nova, e volta ao horário na saída. */
+  $effect(() => {
+    const p = parte;
+    if (!p && !trocou) return;
+    trocou = true;
+    void tick().then(() => corpo?.querySelector<HTMLElement>(p === 'nota' ? 'textarea' : p ? '.parte' : '[data-foco], button')?.focus({ preventScroll: true }));
+  });
   let indo = $state(false);
 
   /** O passo que quase sempre vem agora. Quem atende abre o atendimento, não muda a situação à mão. */
@@ -66,7 +77,7 @@
 {#if c}
   <Pop titulo={c.paciente.nome} sub="{alta(diaFalado(partes(c.inicio, sessao.fuso).dia, sessao.hoje))}, {horaDe(c.inicio, sessao.fuso)} às {horaDe(c.fim, sessao.fuso)}" {de} largura={400} {onfecha}>
     {#snippet children(fecha)}
-      <div class="pilha">
+      <div class="pilha" bind:this={corpo}>
         <p class="apoio">{agenda.nomeTipo(c.tipo_id)} com {agenda.prof(c.profissional_id)?.curto ?? ''}, {agenda.nomeSala(c.sala_id).toLowerCase()}{#if c.equipamento_id}, com {agenda.nomeAparelho(c.equipamento_id).toLowerCase()}{/if}{#if c.encaixe}. Encaixe{/if}</p>
         <div class="via" aria-hidden="true">{#each [1, 2, 3, 4, 5] as n (n)}<i class={{ feito: n <= CAMINHO[c.situacao] }} style:--i={n}></i>{/each}</div>
         <div class="linha larga estado">
@@ -74,6 +85,7 @@
           {#if c.situacao === 'chegou' && c.chegou_em}<span class="miudo">espera há {duracao(Math.max(0, Math.round((sessao.agora - Date.parse(c.chegou_em)) / 60_000)))}</span>{/if}
         </div>
 
+        {#if parte}<div class="parte pilha" tabindex="-1" role="group" aria-label={PARTES[parte]}>
         {#if parte === 'cancela'}
           <PorQue uso="cancelamento" onvolta={() => (parte = '')} onpronto={(m) => passa('cancelado', fecha, m)} />
         {:else if parte === 'falta'}
@@ -89,6 +101,7 @@
             {#await import('../desfazer/Historia.svelte') then { default: Historia }}<Historia filtro="compromisso_id={c.id}" vazio="Nada mudou neste horário desde que ele foi marcado." />{/await}
           </div>
           <button class="bt todo" onclick={() => (parte = '')}>Voltar ao horário</button>
+        {/if}</div>
         {:else}
           {#if anda}<NoPlano paciente={c.paciente.id} compromisso={c.id} />{/if}
           {#if anda && c.situacao !== 'cancelado' && c.situacao !== 'faltou'}<Falta compromisso={c.id} />{/if}
@@ -116,6 +129,9 @@
 {/if}
 
 <style>
+  .parte:focus {
+    outline: none;
+  }
   .via {
     display: flex;
     gap: 5px;
