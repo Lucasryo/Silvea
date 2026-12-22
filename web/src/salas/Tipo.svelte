@@ -122,6 +122,12 @@
     height: var(--alvo);
     border-radius: var(--r-p);
   }
+  /* As nove numa linha só, ao lado da tabela. */
+  @media (min-width: 1400px) {
+    .cores button {
+      width: 32px;
+    }
+  }
   .cores i {
     display: grid;
     place-items: center;
