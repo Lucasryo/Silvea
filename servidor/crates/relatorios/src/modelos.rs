@@ -40,6 +40,13 @@ macro_rules! forma {
     };
 }
 
+/// Número inteiro ou a frase: conta que falta uma parte não vira zero.
+macro_rules! sem_dado {
+    ($e:literal) => {
+        concat!("coalesce(to_jsonb(round(", $e, ")::bigint), '\"sem dado\"')")
+    };
+}
+
 /// `$1` a `$6` entram com tipo aqui, então a consulta usa só o que precisa. Um a mais que o limite diz se cortou.
 macro_rules! consulta {
     ($($sql:tt)+) => {
@@ -383,6 +390,68 @@ pub const MODELOS: &[Modelo] = &[
              group by f.id, f.ordem, f.nome, q.nome order by f.ordem, f.nome, 4 desc, 2"
         ),
         definicoes: &["O período é o do dia do atendimento, mesmo que o dinheiro entre depois."],
+    },
+    Modelo {
+        id: "margem",
+        grupo: "Dinheiro",
+        nome: "Margem por procedimento",
+        diz: "O que cada um deixa, depois de material, taxa e repasse.",
+        pede: &[VerFinanceiro],
+        por_profissional: true,
+        tem_paciente: false,
+        colunas: &[
+            c("Procedimento", Texto, Nada),
+            c("Quantos", Numero, Soma),
+            c("Preço", Dinheiro, Nada),
+            c("Material", Dinheiro, Nada),
+            c("Taxa", Dinheiro, Nada),
+            c("Repasse", Dinheiro, Nada),
+            c("Sobra", Dinheiro, Nada),
+            c("Margem", Porcento, Nada),
+            c("Sala, em minutos", Minutos, Nada),
+            c("Sobra por hora", Dinheiro, Nada),
+        ],
+        // Cada valor é a média por atendimento. A sobra sai das somas e se arredonda uma vez só.
+        sql: consulta!(
+            "select x.nome as a, x.n::bigint as b, round(x.preco / x.n)::bigint as c, ",
+            sem_dado!("x.material / x.n"),
+            " as d, \
+               round(x.taxa / x.n)::bigint as e, ",
+            sem_dado!("x.repasse / x.n"),
+            " as f, ",
+            sem_dado!("x.sobra / x.n"),
+            " as g, \
+               ",
+            sem_dado!("10000 * x.sobra / nullif(x.preco, 0)"),
+            " as h, ",
+            sem_dado!("x.minutos"),
+            " as i, \
+               ",
+            sem_dado!("x.sobra / x.n * 60 / nullif(x.minutos, 0)"),
+            " as j \
+             from (select y.*, y.preco - coalesce(y.material, 0) - y.taxa - y.repasse as sobra from ( \
+               select q.id, q.nome, count(*)::numeric as n, sum(d.valor - d.abatido)::numeric as preco, \
+                 nullif(sum(d.desconto - d.abatido), 0)::numeric as material, sum(d.taxa)::numeric as taxa, \
+                 case when bool_and(d.fechamento_id is not null) then sum(coalesce(r.repasse, 0)) end::numeric as repasse, \
+                 avg(extract(epoch from s.terminou_em - s.comecou_em) / 60) as minutos \
+               from p join producao d on d.situacao = 'recebido' and d.recebido_em between p.de and p.ate \
+                 and (p.prof is null or d.profissional_id = p.prof) \
+               join procedimentos q on q.id = d.procedimento_id \
+               left join lateral (select sum(l.repasse) as repasse from repasse_linhas l \
+                 join repasse_fechamentos f on f.id = l.fechamento_id and f.reaberto_em is null where l.producao_id = d.id) r on true \
+               left join compromissos s on s.id = d.compromisso_id and s.terminou_em > s.comecou_em \
+                 and not exists (select 1 from producao o where o.compromisso_id = s.id and o.id <> d.id and o.situacao <> 'cancelado') \
+               group by q.id, q.nome) y) x order by x.preco desc, x.nome, x.id"
+        ),
+        definicoes: &[
+            "Cada valor é a média por atendimento. O período é o do dia em que o dinheiro entrou.",
+            "Preço: o que foi recebido, já sem desconto e sem o que foi devolvido.",
+            "Margem: quanto do preço sobra.",
+            "Material: o que foi lançado junto do atendimento. Se diz sem dado, ninguém lançou, e a sobra está maior do que deve.",
+            "Repasse: só depois que o mês da pessoa fecha. Antes disso não há como saber a sobra.",
+            "Sala: do começo ao fim marcados na agenda, quando a pessoa fez só esse procedimento na visita.",
+            "Aluguel, equipe e impostos não entram nesta conta.",
+        ],
     },
     Modelo {
         id: "convenios",

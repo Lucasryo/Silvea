@@ -29,16 +29,22 @@ pub fn pode(s: &Sessao, m: &Modelo) -> bool {
     m.pede.iter().all(|p| s.permissoes.tem(*p))
 }
 
+/// O relatório que é um módulo. Os outros vêm com o sistema.
+fn modulo(m: &Modelo) -> Option<&'static str> {
+    (m.id == "margem").then_some("margem")
+}
+
 /// Só os que a pessoa pode abrir. Sem nenhum, a tela nem aparece no menu.
-pub async fn quais(Quem(s): Quem) -> Json<Value> {
+pub async fn quais(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> {
+    let com_margem = app.modulo_ligado(&s, "margem").await?;
     let itens: Vec<Value> = MODELOS
         .iter()
-        .filter(|m| pode(&s, m))
+        .filter(|m| pode(&s, m) && (com_margem || modulo(m).is_none()))
         .map(|m| {
             json!({ "id": m.id, "grupo": m.grupo, "nome": m.nome, "diz": m.diz, "por_profissional": m.por_profissional })
         })
         .collect();
-    Json(json!({ "itens": itens }))
+    Ok(Json(json!({ "itens": itens })))
 }
 
 #[derive(Deserialize, Clone, Copy, PartialEq, Eq)]
@@ -121,6 +127,7 @@ pub struct Achado {
 
 /// Procura o relatório, confere quem pode ver e roda. `leva` é quando o resultado sai do sistema.
 pub async fn acha(
+    app: &App,
     tx: &mut Tx,
     s: &Sessao,
     id: &str,
@@ -131,6 +138,9 @@ pub async fn acha(
     let modelo = MODELOS.iter().find(|m| m.id == id).ok_or(Erro::NaoEncontrado)?;
     for p in modelo.pede {
         s.exige(*p)?;
+    }
+    if let Some(id) = modulo(modelo) {
+        app.exige_modulo(s, id).await?;
     }
     let t = trecho(tx, &s.clinica.fuso, b.de, b.ate).await?;
     let quem: Option<String> = match b.profissional_id.filter(|_| modelo.por_profissional) {
@@ -162,7 +172,7 @@ pub async fn um(
     let limite = if b.formato.is_some() { NO_ARQUIVO } else { NA_TELA };
     let mut tx = app.tx(&s).await?;
     let Achado { modelo: m, tabela, quem, hoje } =
-        acha(&mut tx, &s, &id, &b, limite, b.formato.map(|_| "baixou")).await?;
+        acha(&app, &mut tx, &s, &id, &b, limite, b.formato.map(|_| "baixou")).await?;
     tx.commit().await?;
 
     let Some(formato) = b.formato else {
