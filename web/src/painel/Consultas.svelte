@@ -134,6 +134,12 @@
     .prox {
       flex-wrap: wrap;
     }
+    /* O nome não se corta: quem chama precisa ler inteiro. */
+    .prox button.corta {
+      flex: 1 0 100%;
+      min-height: var(--alvo);
+      white-space: normal;
+    }
     .prox .bt {
       flex: 1 0 100%;
     }

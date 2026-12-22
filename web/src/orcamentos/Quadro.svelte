@@ -58,7 +58,7 @@
       </button>
       <div class="lista">
         {#if puxa && aceita(c.v)}<p class="dica">{DICA[c.v]}</p>{/if}
-        {#if estreito.current}<button class="bt link dentro" onclick={(e) => oncoluna(c.v, origemDe(e))}>Por dentro de {reais(q.somas[c.v].valor)}</button>{/if}
+        {#if estreito.current}<button class="bt link dentro dedo" onclick={(e) => oncoluna(c.v, origemDe(e))}>Por dentro de {reais(q.somas[c.v].valor)}</button>{/if}
         {#if c.v === 'hoje' && q.hoje.length}<button class="bt todo fila" onclick={(e) => onfila(origemDe(e))}><Icone nome="conversa" t={16} />{q.hoje.length === 1 ? 'Ler a mensagem de hoje' : `Ler as ${q.hoje.length} mensagens de hoje`}</button>{/if}
         {#each v as o (o.id)}
           <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -103,7 +103,7 @@
     white-space: nowrap;
   }
   .cabeca b {
-    color: var(--tinta-3);
+    color: var(--tinta-2);
     font-weight: 550;
   }
   .soma {
