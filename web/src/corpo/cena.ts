@@ -38,6 +38,8 @@ export class Cena {
   #g = 0;
   #gA = 0;
   #vel = 0;
+  /** O dedo está no corpo: o embalo só vale depois de soltar. */
+  #preso = false;
   #inc = 0.05;
   #incA = 0.05;
   #dist = LONGE;
@@ -239,6 +241,7 @@ export class Cena {
       b = { x: e.clientX, y: e.clientY, g: this.#gA, i: this.#incA, m: 0 };
       c.setPointerCapture(e.pointerId);
       this.#vel = 0;
+      this.#preso = true;
       this.#ouve.sobre(null);
     });
     c.addEventListener('pointermove', (e) => {
@@ -270,6 +273,7 @@ export class Cena {
     const solta = (e: PointerEvent): void => {
       const toque = b && b.m <= 5 && e.type === 'pointerup';
       b = null;
+      this.#preso = false;
       if (toque) {
         const h = this.#acha(e);
         if (h?.o) this.#ouve.orgao(h.o, { x: e.clientX, y: e.clientY });
@@ -320,7 +324,7 @@ export class Cena {
     const dt = Math.min(0.05, (agora - this.#ult) / 1000);
     this.#ult = agora;
     const k = parado() ? 1 : 1 - Math.exp(-dt * 7);
-    if (Math.abs(this.#vel) > 0.0004) {
+    if (!this.#preso && Math.abs(this.#vel) > 0.0004) {
       this.#gA += this.#vel;
       this.#vel *= Math.exp(-dt * 4.5);
     }
