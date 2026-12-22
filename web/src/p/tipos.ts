@@ -1,4 +1,4 @@
-import type { Centavos, Dia, Instante, ItemReceita, Situacao } from '../nucleo/tipos';
+import type { Centavos, Dia, Id, Instante, ItemReceita, Situacao } from '../nucleo/tipos';
 
 export interface Assinatura { nome: string; traco?: string }
 export interface Alergia { substancia: string; reacao?: string }
@@ -63,11 +63,16 @@ export interface Orcamento {
 export type Vontade = 'quero' | 'pensando' | 'nao_quero';
 export interface Receita { assinada_em: Instante; itens: ItemReceita[]; profissional: { nome: string; conselho: string | null } }
 export interface Opiniao { profissional: string; quando: Instante; nota: number | null; texto: string | null }
-export type Aberto = { expira_em: Instante; paciente: string } & (
+export type Aberto = { expira_em: Instante; paciente: string; encarregado_dados?: string | null } & (
   | { assunto: 'documento'; documento: Papel }
   | { assunto: 'receita'; receita: Receita }
   | { assunto: 'orcamento'; orcamento: Orcamento }
   | { assunto: 'preconsulta'; preconsulta: Pre }
   | { assunto: 'chegada'; chegada: Vez }
   | { assunto: 'opiniao'; opiniao: Opiniao }
+  | { assunto: 'agendar'; agendar: Marcar }
 );
+export interface Marcar {
+  tipos: { id: Id; nome: string; duracao_min: number; preparo: string | null; profissionais: { id: Id; nome: string }[] }[];
+  marcados: { id: Id; inicio: Instante; tipo: string; profissional: string }[];
+}
