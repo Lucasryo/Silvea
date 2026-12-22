@@ -170,7 +170,10 @@ async fn chega_pelo_codigo_da_tela_e_quem_erra_nao_descobre_nada(dono: PgPool) {
         "a mesma resposta para tudo que não bate"
     );
     assert_eq!(manda(1, &porta, "Rosa", "1980-03-02").await.1, errada);
-    assert_eq!(manda(0, &json!("0000000000000000"), "Rosa", "1980-03-02").await.1["erro"]["codigo"], "porta_velha");
+    assert_eq!(
+        manda(0, &json!("0000000000000000"), "Rosa", "1980-03-02").await.1["erro"]["codigo"],
+        "porta_velha"
+    );
 
     let (st, r) = manda(0, &porta, "rosa amaral", "1980-03-02").await;
     assert_eq!(st, S::OK, "{r}");

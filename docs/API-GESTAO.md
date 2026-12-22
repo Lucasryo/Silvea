@@ -234,7 +234,7 @@ As rotas que mostram ou mudam uma adesão devolvem `{adesao, saldo: [{procedimen
 
 | Rota | O que faz |
 |---|---|
-| `GET /clube/planos` [VenderPacote] | `{itens: [{id, nome, texto, preco, carencia_dias, dependentes, desconto, ativo, versao, inclui, na_tabela, pessoas}], aviso}` |
+| `GET /clube/planos` [VenderPacote] | `{itens: [{id, nome, texto, preco, carencia_dias, dependentes, desconto, ativo, versao, inclui, na_tabela, pessoas, por_mes, titulares}], aviso}`. `por_mes` soma as mensalidades de quem está dentro, pelo preço contratado |
 | `PUT /clube/planos/{id}` [EditarFinanceiro] | `{versao?, nome, texto?, preco, carencia_dias?, dependentes?, desconto?, ativo?, inclui: [{procedimento_id, vezes, cada}]}` |
 | `GET /clube/adesoes?situacao&cursor` [VenderPacote] | `ativa` (padrão), `atrasada` ou `cancelada` |
 | `POST /clube/adesoes` `{id?, plano_id, paciente_id, dia_vence, dependentes?}` [VenderPacote] | Doze mensalidades previstas no caixa. 409 `ja_tem_plano` |

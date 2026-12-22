@@ -65,6 +65,50 @@ insert into orcamento_itens (clinica_id, orcamento_id, ordem, procedimento_id, d
   (clinica_atual(), md5('lumiar/orc/esquecido')::uuid, 1, md5('lumiar/proc/Fisioterapia, 1 sessão')::uuid, 'Fisioterapia, 1 sessão', 20, 12000)
 on conflict do nothing;
 
+-- O plano que a clínica vende, com quem já está dentro: mensalidades pagas, duas atrasadas e uma pessoa que saiu.
+insert into clube_planos (clinica_id, id, nome, texto, preco, carencia_dias, dependentes, desconto)
+values (clinica_atual(), md5('lumiar/clube/cuidado')::uuid, 'Cuidado contínuo', 'Uma consulta a cada mês e o eletro do ano.', 18900, 0, 2, 10),
+       (clinica_atual(), md5('lumiar/clube/movimento')::uuid, 'Movimento', 'Fisioterapia toda semana.', 39900, 15, 0, 10) on conflict do nothing;
+insert into clube_inclui (clinica_id, plano_id, procedimento_id, vezes, cada)
+select clinica_atual(), md5('lumiar/clube/' || p)::uuid, md5('lumiar/proc/' || n)::uuid, v, c
+from (values ('cuidado', 'Consulta', 1, 'mes'), ('cuidado', 'Eletrocardiograma', 1, 'ano'), ('movimento', 'Fisioterapia, 1 sessão', 4, 'mes')) x(p, n, v, c)
+on conflict do nothing;
+create temp table no_plano on commit drop as
+select p.id, p.nome, n, case when n % 3 = 0 then 'movimento' else 'cuidado' end as plano, (array[5, 10, 15, 20])[1 + (n % 4)::int] as vence,
+       ((now() at time zone 'America/Sao_Paulo')::date - (12 + (n * 23) % 260)::int) as inicio
+from (select id, nome, row_number() over (order by md5(nome)) as n from pacientes
+      where clinica_id = clinica_atual()) p where n <= 23;
+insert into clube_adesoes (clinica_id, id, plano_id, paciente_id, contrato, inicio, dia_vence, criada_por, criada_em, situacao, cancelada_em, motivo)
+select clinica_atual(), md5('lumiar/adesao/' || a.id)::uuid, k.id, a.id,
+       jsonb_build_object('nome', k.nome, 'preco', k.preco, 'carencia_dias', k.carencia_dias, 'dependentes', k.dependentes, 'desconto', k.desconto,
+         'inclui', (select jsonb_agg(jsonb_build_object('procedimento_id', r.id, 'nome', r.nome, 'vezes', c.vezes, 'cada', c.cada) order by r.nome)
+                    from clube_inclui c join procedimentos r on r.clinica_id = c.clinica_id and r.id = c.procedimento_id where c.plano_id = k.id and c.clinica_id = k.clinica_id)),
+       a.inicio, a.vence, md5('lumiar/bia')::uuid, (a.inicio + time '10:00') at time zone 'America/Sao_Paulo',
+       case n when 23 then 'cancelada' else 'ativa' end, case n when 23 then now() - interval '6 days' end, case n when 23 then 'Vai mudar de cidade' end
+from no_plano a join clube_planos k on k.clinica_id = clinica_atual() and k.id = md5('lumiar/clube/' || a.plano)::uuid on conflict do nothing;
+insert into clube_pessoas (clinica_id, adesao_id, paciente_id, titular, desde, saiu_em)
+select clinica_atual(), md5('lumiar/adesao/' || id)::uuid, id, true, inicio, case n when 23 then (now() at time zone 'America/Sao_Paulo')::date - 6 end from no_plano on conflict do nothing;
+create temp table do_plano on commit drop as
+select md5('lumiar/mensal/' || a.id || '/' || m)::uuid as id, md5('lumiar/adesao/' || a.id)::uuid as adesao, a.id as paciente, a.n, m, k.nome, k.preco,
+       case m when 1 then a.inicio else (date_trunc('month', a.inicio) + make_interval(months => m - 1, days => a.vence - 1))::date end as vence
+from no_plano a join clube_planos k on k.clinica_id = clinica_atual() and k.id = md5('lumiar/clube/' || a.plano)::uuid cross join generate_series(1, 12) m;
+insert into lancamentos (clinica_id, id, tipo, situacao, descricao, categoria, valor, forma, vence_em, dia, confirmado_em, confirmado_por, paciente_id,
+                         criado_por, criado_em, cancelado_em, cancelado_por, cancelado_motivo)
+select clinica_atual(), d.id, 'entrada', d.s, 'Plano ' || nome || ', mês ' || m, 'plano', preco, case d.s when 'confirmado' then 'pix' end, vence, vence,
+       case d.s when 'confirmado' then least(now(), (vence + time '09:20') at time zone 'America/Sao_Paulo') end, case d.s when 'confirmado' then md5('lumiar/nico')::uuid end,
+       paciente, md5('lumiar/bia')::uuid, now() - interval '200 days',
+       case d.s when 'cancelado' then now() - interval '6 days' end, case d.s when 'cancelado' then md5('lumiar/bia')::uuid end, case d.s when 'cancelado' then 'Saiu do plano' end
+from (select *, case when vence > (now() at time zone 'America/Sao_Paulo')::date - 1 then case n when 23 then 'cancelado' else 'previsto' end
+                     when n in (4, 11) and vence > (now() at time zone 'America/Sao_Paulo')::date - 31 then 'previsto' else 'confirmado' end as s from do_plano) d
+on conflict do nothing;
+insert into clube_mensalidades (clinica_id, adesao_id, numero, lancamento_id) select clinica_atual(), adesao, m, id from do_plano on conflict do nothing;
+insert into clube_usos (clinica_id, id, adesao_id, paciente_id, procedimento_id, dia, valor, por, criado_em)
+select clinica_atual(), md5('lumiar/uso/' || a.id || r.id)::uuid, md5('lumiar/adesao/' || a.id)::uuid, a.id, r.id, d.dia, r.preco, md5('lumiar/bia')::uuid, (d.dia + time '11:00') at time zone 'America/Sao_Paulo'
+from no_plano a join clube_inclui c on c.clinica_id = clinica_atual() and c.plano_id = md5('lumiar/clube/' || a.plano)::uuid
+join procedimentos r on r.clinica_id = c.clinica_id and r.id = c.procedimento_id
+cross join lateral (select greatest(a.inicio, (now() at time zone 'America/Sao_Paulo')::date - (a.n % 9)::int) as dia) d
+where a.n % 2 = 0 and a.n < 23 on conflict do nothing;
+
 -- O último dia útil fechou com um pagamento em dobro, estornado na manhã seguinte: o relatório do dia mostra as duas coisas.
 create temp table fechado on commit drop as
 select max(dia) as dia, (max(dia) + 1 + time '00:05') at time zone 'America/Sao_Paulo' as em from historia;
@@ -122,14 +166,6 @@ where n % 2 = 0 on conflict do nothing;
 insert into campanhas (clinica_id, id, nome, publico, dias, texto, criada_por)
 values (clinica_atual(), md5('lumiar/campanha/parabens')::uuid, 'Parabéns do mês', 'aniversario', 30,
         'Oi, {nome}! A equipe da {clinica} deseja um feliz aniversário.', md5('lumiar/bia')::uuid) on conflict do nothing;
-
-insert into clube_planos (clinica_id, id, nome, texto, preco, carencia_dias, dependentes, desconto)
-values (clinica_atual(), md5('lumiar/clube/cuidado')::uuid, 'Cuidado contínuo', 'Uma consulta a cada mês e o eletro do ano.', 18900, 0, 2, 10),
-       (clinica_atual(), md5('lumiar/clube/movimento')::uuid, 'Movimento', 'Fisioterapia toda semana.', 39900, 15, 0, 10) on conflict do nothing;
-insert into clube_inclui (clinica_id, plano_id, procedimento_id, vezes, cada)
-select clinica_atual(), md5('lumiar/clube/' || p)::uuid, md5('lumiar/proc/' || n)::uuid, v, c
-from (values ('cuidado', 'Consulta', 1, 'mes'), ('cuidado', 'Eletrocardiograma', 1, 'ano'), ('movimento', 'Fisioterapia, 1 sessão', 4, 'mes')) x(p, n, v, c)
-on conflict do nothing;
 
 -- Quem voltou porque alguém foi atrás: vaga aberta que a espera ocupou, e mensagem de retorno que virou consulta.
 create temp table voltou on commit drop as

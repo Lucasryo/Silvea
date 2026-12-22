@@ -45,7 +45,7 @@
     return { linha: p, area: `${p} V100 Z` };
   });
   const y = (v: number): number => 100 - (v / teto) * 100;
-  const abre = (c: Caso): void => rota.vai(c.paciente_id ? `/pacientes/${c.paciente_id}` : `/agenda?dia=${partes(c.quando, sessao.fuso).dia}`);
+  const abre = (c: Caso): void => rota.vai(c.orcamento_id && sessao.pode('VenderPacote') ? `/orcamentos/${c.orcamento_id}` : c.paciente_id ? `/pacientes/${c.paciente_id}` : `/agenda?dia=${partes(c.quando, sessao.fuso).dia}`);
 </script>
 
 <div class="pagina">
