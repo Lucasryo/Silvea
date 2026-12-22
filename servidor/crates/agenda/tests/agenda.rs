@@ -301,8 +301,10 @@ async fn lista_de_espera_entra_marca_e_sai(dono: PgPool) {
     assert_eq!(lista(1).await["itens"], json!([]));
     let rota = format!("/agenda/espera/{}", e["id"].as_str().unwrap());
     assert_eq!(p.b.pede(1, Cargo::Recepcao, "DELETE", &rota, None).await.0, StatusCode::NOT_FOUND);
-    let marca = com(p.pedido(DEZ), json!({ "espera_id": e["id"] }));
-    assert_eq!(p.marca(marca).await.0, StatusCode::CREATED);
+    // Aceitou a vaga na hora: já entra confirmado.
+    let marca = com(p.pedido(DEZ), json!({ "espera_id": e["id"], "confirmado": true }));
+    let (st, c) = p.marca(marca).await;
+    assert_eq!((st, &c["situacao"]), (StatusCode::CREATED, &json!("confirmado")));
     assert_eq!(lista(0).await["itens"], json!([]));
     // Outra pessoa tentou marcar o mesmo paciente da lista logo depois.
     let de_novo = com(p.pedido("2026-12-21T16:00:00Z"), json!({ "espera_id": e["id"] }));

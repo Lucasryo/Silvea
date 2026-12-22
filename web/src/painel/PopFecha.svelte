@@ -85,7 +85,7 @@
   function encerra(fecha: () => void): void {
     fecha();
     const foram = hoje.filter((c) => c.situacao === 'finalizado').length;
-    festa.mostra('Dia fechado', [`${plural(foram, 'pessoa atendida', 'pessoas atendidas')}`, g?.conferida ? `gaveta: ${bate(g.conferida.contado - g.conferida.esperado).toLowerCase()}` : '', amanha.length ? `${amanha.length - calados.length} de ${amanha.length} confirmadas ${quando}` : ''].filter(Boolean).join(', ') + '.');
+    festa.mostra('Dia fechado', [`${plural(foram, 'pessoa atendida', 'pessoas atendidas')}`, g?.conferida ? `na gaveta ${bate(g.conferida.contado - g.conferida.esperado).replace(/^./, (l) => l.toLowerCase())}` : '', amanha.length ? `${amanha.length - calados.length} de ${amanha.length} confirmadas ${quando}` : ''].filter(Boolean).join('. ').replace(/\. ./g, (t) => t.toUpperCase()) + '.');
   }
 </script>
 
