@@ -18,7 +18,7 @@
     (
       [
         [sessao.pode('Prescrever'), 'receita', 'Fazer uma receita', () => { pedidos.receita = { paciente: eu, atendimento_id: null, frases: [] }; rota.vai('/receita'); }],
-        [sessao.pode('VerDocumentos'), 'documento', 'Fazer um documento', () => rota.vai('/documentos')],
+        [sessao.pode('VerDocumentos'), 'documento', 'Fazer um documento', () => rota.vai(`/documentos/novo?paciente=${p.id}`)],
         [sessao.tem('recados'), 'conversa', 'Mandar recado à equipe', () => { pedidos.recado = eu; rota.vai('/interno'); }],
         [sessao.tem('recados'), 'certo', 'Criar uma tarefa', 'tarefa'],
         [sessao.pode('EditarPaciente') && !p.junto_de, 'gente', 'Juntar com outra ficha', 'juntar'],
