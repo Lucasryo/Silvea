@@ -11,8 +11,12 @@ workspace = true
 
 [dependencies]
 nucleo.workspace = true
+assinatura.workspace = true
+# Assinar em lote junta documento, receita e folha de infusão num PIN só.
+clinico.workspace = true
 axum.workspace = true
 moka.workspace = true
+papel.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 # Resumo do documento assinado. Já vem com o núcleo: não acrescenta nada ao programa.
@@ -25,4 +29,7 @@ uuid.workspace = true
 
 [dev-dependencies]
 apoio.workspace = true
+assinatura = { workspace = true, features = ["teste"] }
+base64 = "0.23"
+identidade.workspace = true
 tower.workspace = true

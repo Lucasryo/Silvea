@@ -362,6 +362,8 @@ async fn vendido(dono: PgPool, carencia: i16) -> Vendido {
     // Dois cliques: a segunda venda encontra a primeira.
     let r = certo(&b, RECEPCAO, "POST", "/clube/adesoes", Some(v)).await;
     assert_eq!(r["mensalidades"].as_array().unwrap().len(), 12);
+    let l = certo(&b, RECEPCAO, "GET", "/clube/planos", None).await;
+    assert_eq!((&l["itens"][0]["por_mes"], &l["itens"][0]["titulares"]), (&json!(8900), &json!(1)));
     Vendido { b, adesao, procedimento }
 }
 

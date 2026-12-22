@@ -13,6 +13,8 @@ const FEZ: Record<string, string> = {
   registrou_consentimento: 'anotou o que o paciente autorizou', conferiu_aviso: 'conferiu um aviso do paciente', conferiu_preconsulta: 'conferiu a preparação da consulta', mudou_a_situacao: 'mudou a situação do horário', chegou: 'registrou a chegada',
   bloqueou: 'bloqueou um horário', tirou_o_bloqueio: 'liberou um horário', entrou_na_espera: 'pôs alguém na espera', saiu_da_espera: 'tirou alguém da espera', criou_feriado: 'fechou um dia', tirou_feriado: 'reabriu um dia', mudou_o_horario: 'mudou o horário da clínica', mudou_a_ordem: 'mudou a ordem das regras',
   mudou_marca: 'mudou a marca da clínica', mudou_modulo: 'mudou um módulo', passou_o_dia: 'passou o dia', recebeu_o_dia: 'recebeu o dia', publicou: 'pôs um aviso no mural', baixou: 'baixou uma planilha', tratou: 'respondeu a uma opinião', mudou_acesso: 'mudou o acesso de alguém', mudou_pessoa: 'mudou os dados de alguém da equipe',
+  juntou_fichas: 'juntou duas fichas', separou_fichas: 'separou duas fichas', disse_pessoas_diferentes: 'disse que são pessoas diferentes', voltou_a_comparar: 'voltou a comparar duas fichas', levou_ficha: 'baixou a ficha inteira', levou_dados: 'baixou todos os dados da clínica',
+  registrou_exame: 'registrou um exame', importou: 'trouxe uma planilha', desfez_importacao: 'desfez uma planilha', ligou_fator: 'ligou a segunda chave', desligou_fator: 'desligou a segunda chave', trocou_reservas: 'fez novos códigos de reserva', exigiu_fator: 'mudou quem precisa da segunda chave', zerou_fator: 'tirou a segunda chave de alguém', esqueceu_aparelho: 'pediu o código de novo num aparelho',
 };
 const COISA: Record<string, string> = { compromisso: 'o horário', paciente: 'a ficha', orcamento: 'um orçamento', canal: 'uma conversa', estoque: 'um item do estoque', mensagem: 'uma mensagem', regra: 'uma regra', tarefa: 'uma tarefa', ajuste: 'um ajuste', mural: 'um aviso do mural', caixa: 'um lançamento do caixa', repasse: 'um repasse', procedimento: 'um preço', convenio: 'um convênio', autorizacao: 'uma autorização', producao: 'uma produção', meta: 'uma meta', glosa: 'uma glosa', usuario: 'o acesso de alguém', modelo_documento: 'um modelo de documento', receita: 'uma receita', documento: 'um documento', bloqueio: 'um bloqueio', passagem: 'a passagem do dia' };
 /** Verbo solto do servidor ("mudou", "criou") ganha a coisa. O que for novo ainda sai legível. */
@@ -47,7 +49,7 @@ export function tipo(r: Pick<Registro, 'acao' | 'alvo'>): Tipo {
 }
 /** O que merece um segundo olhar, e por quê. São lembretes: quase sempre há uma boa explicação. */
 export function olhar(r: Pick<Registro, 'acao' | 'alvo' | 'detalhe'>, minuto: number): string | null {
-  if (r.acao === 'baixou') return 'Saiu do sistema em planilha';
+  if (/^(baixou|levou)/.test(r.acao)) return 'Saiu do sistema em planilha';
   if (/^(cancelou|suspendeu)_/.test(r.acao)) return 'Foi cancelado depois de assinado';
   if (r.acao === 'retirou_alergia') return 'Alergia a menos no prontuário';
   if (r.acao === 'link_encerrado_por_erros') return 'Alguém errou a data cinco vezes';
@@ -62,6 +64,6 @@ export function detalhes(d: Registro['detalhe']): { nome: string; valor: string 
   const min = (v: unknown): string => (typeof v === 'number' ? hora(v) : '');
   const diz = (v: unknown): string => (v === true ? 'sim' : v === false ? 'não' : v === null || v === '' ? 'vazio' : Array.isArray(v) ? v.map(diz).filter(Boolean).join(', ') : typeof v === 'object' ? 'de_min' in v && 'ate_min' in v ? `${'dia' in v && typeof v.dia === 'number' ? `${SEMANA[v.dia]} ` : ''}das ${min(v.de_min)} às ${min(v.ate_min)}` : Object.entries(v as object).map(([k, x]) => `${(CAMPO[k] ?? k.replaceAll('_', ' ')).toLowerCase()} ${diz(x)}`).join(', ') : String(v));
   return Object.entries(d ?? {})
-    .filter(([k, v]) => !/(^|_)id$|^versao$/.test(k) && !/^[0-9a-f]{8}-[0-9a-f]{4}-/.test(String(v)))
+    .filter(([k, v]) => !/(^|_)id$|^versao$/.test(k) && !/^[0-9a-f]{8}-[0-9a-f]{4}-/.test(String(v)) && !(Array.isArray(v) && !v.length))
     .map(([k, v]) => ({ nome: CAMPO[k] ?? (k[0]!.toUpperCase() + k.slice(1)).replaceAll('_', ' '), valor: /_min$/.test(k) && typeof v === 'number' ? hora(v) : diz(v) }));
 }

@@ -1,21 +1,9 @@
 import type { Finalidade } from '../gestao/tipos';
-import type { Dia, Id, Instante, PassoDaLinha } from '../nucleo/tipos';
+import type { Dia } from '../nucleo/tipos';
 import { MESES } from '../nucleo/tempo';
 
 /** O começo do texto da consulta, sem os títulos das partes. */
 export const semTitulos = (t: string | null): string => (t ?? '').replace(/(^|\s)(Queixa|Exame|Conduta|Orientações)(?=\s|$)/g, '$1').replace(/\s+/g, ' ').trim();
-
-export type Marco = { tipo: 'atendimento' | 'receita' | 'documento'; id: Id; quando: Instante; quem: string | null; texto: string; situacao: string };
-export const marcos = (l: PassoDaLinha[]): Marco[] => l.map((p) => ({ tipo: p.tipo, id: p.id, quando: p.quando, quem: p.profissional, texto: p.tipo === 'atendimento' ? semTitulos(p.resumo) : (p.resumo ?? ''), situacao: p.situacao }));
-
-/**
- * O que é novo para quem abriu: tudo o que outra pessoa fez depois da última consulta dela, antes de hoje.
- * Sem consulta anterior desta pessoa, nada é marcado: para ela tudo é novo, e marcar tudo não ajuda.
- */
-export function novos(m: Marco[], eu: string | null, hoje: Dia, dia: (q: Instante) => Dia): { ultima: Marco | null; ids: Set<Id> } {
-  const ultima = eu ? (m.find((x) => x.tipo === 'atendimento' && x.quem === eu && dia(x.quando) < hoje) ?? null) : null;
-  return { ultima, ids: new Set(ultima ? m.filter((x) => x.quando > ultima.quando && x.quem !== eu).map((x) => x.id) : []) };
-}
 
 /** "há 3 dias", "há 2 meses", "há 1 ano". */
 export function faz(dia: Dia, hoje: Dia): string {

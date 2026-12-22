@@ -14,6 +14,7 @@ use uuid::Uuid;
 
 use crate::{
     clinica::Clinica,
+    cofre::Cofre,
     eventos::{Corte, Eventos},
     limites::Limites,
     modulos::Ajustes,
@@ -30,6 +31,8 @@ pub struct Config {
     pub simultaneos: usize,
     /// Cookie só em https. Desligue apenas no computador de quem desenvolve.
     pub cookie_seguro: bool,
+    /// Chave dos segredos guardados, de `SILVEA_COFRE`. Sem ela, o que precisa de segredo não liga.
+    pub cofre: Option<Cofre>,
 }
 
 // Escrito à mão para a senha do banco nunca sair num registro.
@@ -40,6 +43,7 @@ impl std::fmt::Debug for Config {
             .field("conexoes", &self.conexoes)
             .field("simultaneos", &self.simultaneos)
             .field("cookie_seguro", &self.cookie_seguro)
+            .field("cofre", &self.cofre)
             .finish_non_exhaustive()
     }
 }
@@ -53,6 +57,7 @@ impl Config {
             conexoes: 5,
             simultaneos: 64,
             cookie_seguro: false,
+            cofre: Cofre::sorteado().ok(),
         }
     }
 }

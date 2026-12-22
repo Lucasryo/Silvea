@@ -2,7 +2,12 @@
 //! Módulo `infusao`. O sistema faz a conta do gotejamento a partir do volume e do tempo que a pessoa escreveu.
 //! Não escolhe dose, diluição nem tempo.
 
-use axum::{Json, extract::State, http::StatusCode};
+use assinatura::{
+    Caneta,
+    papeis::{self, Papel, Rascunho},
+    saude::Documento,
+};
+use axum::{Json, extract::State, http::StatusCode, response::Response};
 use nucleo::{
     App, Erro, Permissao, Resposta, Sessao,
     banco::Tx,
@@ -10,6 +15,7 @@ use nucleo::{
     novo_id,
     sessao::Quem,
 };
+use papel::Peca;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::types::Json as Jsonb;
@@ -22,6 +28,7 @@ use crate::{
     catalogo::Catalogo,
     leitura,
     pacientes::{Pagina, cursor, le_cursor},
+    papel::Partes,
     receitas::Regra,
     resumo::{self, Dono},
     texto::aceita,
@@ -227,7 +234,11 @@ macro_rules! colunas {
             alergias_de!("i.paciente_id"),
             " as alergias, case when i.situacao = 'rascunho' then ",
             usos_de!("i.paciente_id"),
-            " end as usos "
+            " end as usos, \
+             (select jsonb_build_object('id', k.id, 'tipo', k.tipo, 'titulo', k.titulo, 'ordem', k.ordem, \
+                 'digital', k.certificado_id is not null, 'codigo', k.codigo, 'emitido_em', k.emitido_em, \
+                 'cancelado_em', k.cancelado_em) \
+                 from papeis k where k.alvo = 'infusao' and k.alvo_id = i.id order by k.emitido_em desc limit 1) as papel "
         )
     };
 }
@@ -263,6 +274,7 @@ struct Linha {
     checagens: Jsonb<Vec<Checagem>>,
     alergias: Option<Jsonb<Vec<Alergia>>>,
     usos: Option<Jsonb<Vec<Uso>>>,
+    papel: Option<Jsonb<Papel>>,
     /// Só na gravação do rascunho: a versão nova, quando gravou.
     #[sqlx(default)]
     nova: Option<i32>,
@@ -330,6 +342,10 @@ pub struct Folha {
     encerrada_em: Option<OffsetDateTime>,
     encerrada_por: Option<String>,
     suspensa_motivo: Option<String>,
+    papel: Option<Papel>,
+    /// Só na resposta de assinar: por que saiu para assinar à mão mesmo havendo certificado.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    aviso_certificado: Option<&'static str>,
     versao: i32,
 }
 
@@ -341,6 +357,8 @@ impl Folha {
             _ => l.avisos_vistos.0,
         };
         Self {
+            papel: l.papel.map(|p| p.0),
+            aviso_certificado: None,
             faltam: faltam(&l.itens, &l.checagens),
             itens: na_tela(l.inicio, l.itens.0),
             checagens: l.checagens.0,
@@ -631,26 +649,28 @@ pub async fn assina(
     Corpo(e): Corpo<Assinatura>,
 ) -> Resposta<Json<Folha>> {
     s.exige(Permissao::Prescrever)?;
-    let profissional = s.exige_profissional()?;
+    s.exige_profissional()?;
     app.exige_modulo(&s, MODULO).await?;
     app.exige_pin(&s, &e.pin).await?;
-    let regra = Regra::nova(&app, &s).await?;
-    let mut tx = app.tx(&s).await?;
-    // Trava o paciente antes de reler as alergias, como na receita: a que está sendo registrada agora também vale.
-    sqlx::query(
-        "select from infusoes i join pacientes p on p.id = i.paciente_id where i.id = $1 for update of p, i",
-    )
-    .bind(id)
-    .execute(&mut *tx)
-    .await?;
-    let mut l = busca(&mut tx, &s, id).await?.ok_or(Erro::NaoEncontrado)?;
+    let caneta = Caneta::da_pessoa(&app, &s, &e.pin).await?;
+    Box::pin(assina_com(&app, &s, id, e.versao, &e.cientes, &caneta)).await.map(Json)
+}
+
+/// O que impede de assinar agora, ou os avisos já com a justificativa.
+fn confere(
+    l: &Linha,
+    regra: &Regra,
+    profissional: Uuid,
+    versao: i32,
+    cientes: &[Ciente],
+) -> Resposta<Vec<Aviso>> {
     if l.profissional_id != profissional {
         return Err(Erro::SemAcesso);
     }
     if l.situacao != "rascunho" {
         return Err(ja_assinada());
     }
-    if l.versao != e.versao {
+    if l.versao != versao {
         return Err(Erro::VersaoAntiga);
     }
     if l.itens.is_empty() {
@@ -660,37 +680,159 @@ pub async fn assina(
         let m = format!("Item {}: diga a dose e, na veia, o volume e o tempo.", n + 1);
         return Err(Erro::invalido("falta_completar", m));
     }
-    let mut vistos = l.avisos(&regra);
-    avisos::confere(&mut vistos, &e.cientes)?;
+    let mut vistos = l.avisos(regra);
+    avisos::confere(&mut vistos, cientes)?;
+    Ok(vistos)
+}
+
+/// Como na receita: desenha e assina sem transação aberta, e confere de novo na hora de gravar.
+pub async fn assina_com(
+    app: &App,
+    s: &Sessao,
+    id: Uuid,
+    versao: i32,
+    cientes: &[Ciente],
+    caneta: &Caneta,
+) -> Resposta<Folha> {
+    s.exige(Permissao::Prescrever)?;
+    let profissional = s.exige_profissional()?;
+    app.exige_modulo(s, MODULO).await?;
+    let regra = Regra::nova(app, s).await?;
+    let mut tx = app.tx(s).await?;
+    let l = busca(&mut tx, s, id).await?.ok_or(Erro::NaoEncontrado)?;
+    confere(&l, &regra, profissional, versao, cientes)?;
+    let partes = Partes::busca(&mut tx, app, s, l.paciente_id, profissional).await?;
+    tx.commit().await?;
+    let quando = partes.casa.agora;
+    let folha = Rascunho {
+        tipo: "infusao",
+        titulo: "Folha de infusão".into(),
+        alvo: ("infusao", id),
+        ordem: 0,
+        clinico: true,
+        paciente: Some(partes.doente.papel.nome.clone()),
+        emissor: partes.medico.por_escrito(),
+        marcas: partes.marcas(Documento::RegistroDeAtendimento),
+        peca: no_papel(&l, &partes, caneta.assinatura(quando)),
+    };
+    let prontos = papeis::prepara(&partes.casa, caneta, vec![folha]).await?;
+
+    let mut tx = app.tx(s).await?;
+    // Trava o paciente antes de reler as alergias, como na receita: a que está sendo registrada agora também vale.
+    sqlx::query(
+        "select from infusoes i join pacientes p on p.id = i.paciente_id where i.id = $1 for update of p, i",
+    )
+    .bind(id)
+    .execute(&mut *tx)
+    .await?;
+    let l = busca(&mut tx, s, id).await?.ok_or(Erro::NaoEncontrado)?;
+    let vistos = confere(&l, &regra, profissional, versao, cientes)?;
     let json = |r: Result<Value, serde_json::Error>| r.map_err(|e| Erro::Interno(e.to_string()));
     let (itens, avisos) = (json(serde_json::to_value(&l.itens.0))?, json(serde_json::to_value(&vistos))?);
-    let dono = Dono { clinica: s.clinica.id, id, paciente: l.paciente_id, profissional, quando: l.agora };
+    let dono = Dono { clinica: s.clinica.id, id, paciente: l.paciente_id, profissional, quando };
     let r = resumo::de_infusao(&dono, (&l.indicacao, &l.orientacao), l.inicio, &itens, &avisos);
-    let (versao, _): (i32, i32) = sqlx::query_as(
+    sqlx::query(
         "with assina as ( \
              update infusoes set situacao = 'assinada', avisos_vistos = $4, assinada_em = $5, assinada_por = $3, \
                  resumo_hash = $6, versao = versao + 1 where id = $2 returning versao), \
          hist as ( \
              insert into auditoria (clinica_id, id, usuario_id, acao, alvo, alvo_id, detalhe) \
-             values ($1, $7, $3, 'assinou_infusao', 'infusao', $2, jsonb_build_object('avisos', $8::int))) \
-         select versao, avisa('infusao', $2, versao) from assina",
+             values ($1, $7, $3, 'assinou_infusao', 'infusao', $2, \
+                 jsonb_build_object('avisos', $8::int, 'certificado', $9::boolean))) \
+         select avisa('infusao', $2, versao) from assina",
     )
     .bind(s.clinica.id)
     .bind(id)
     .bind(s.usuario)
     .bind(&avisos)
-    .bind(l.agora)
+    .bind(quando)
     .bind(r.as_slice())
     .bind(novo_id())
     .bind(i32::try_from(vistos.len()).unwrap_or(i32::MAX))
-    .fetch_one(&mut *tx)
+    .bind(caneta.digital())
+    .execute(&mut *tx)
     .await?;
+    papeis::grava(&mut tx, s, &prontos).await?;
+    let l = busca(&mut tx, s, id).await?.ok_or(Erro::NaoEncontrado)?;
     tx.commit().await?;
-    (l.situacao, l.versao) = ("assinada".into(), versao);
-    l.assinada_em = Some(l.agora);
-    l.resumo_hash = Some(resumo::hexa(&r));
-    l.avisos_vistos = Jsonb(vistos);
-    Ok(Json(Folha::de(l, None)))
+    Ok(Folha { aviso_certificado: caneta.aviso, ..Folha::de(l, None) })
+}
+
+/// "1 h 25 min, das 09:30 às 10:55."
+fn quanto_dura(horas: &[Option<(String, String)>], minutos: i64, tem_se_precisar: bool) -> Option<String> {
+    let correndo: Vec<_> = horas.iter().flatten().collect();
+    let (a, b) = correndo.first().zip(correndo.last())?;
+    let quanto = match (minutos / 60, minutos % 60) {
+        (0, m) => format!("{m} min"),
+        (h, 0) => format!("{h} h"),
+        (h, m) => format!("{h} h {m} min"),
+    };
+    let sem = if tem_se_precisar { ", sem o que é só se precisar" } else { "" };
+    Some(format!("{quanto}, das {} às {}{sem}.", a.0, b.1))
+}
+
+fn no_papel(l: &Linha, partes: &Partes, assinatura: papel::Assinatura) -> Peca {
+    let aqui = |t: OffsetDateTime| papel::escrita::em_hora(t.to_offset(partes.casa.agora.offset()).time());
+    let previstas = horarios(l.inicio, &l.itens);
+    let correndo: Vec<_> = previstas.iter().flatten().collect();
+    let minutos = correndo.first().zip(correndo.last()).map_or(0, |(a, b)| (b.1 - a.0).whole_minutes());
+    let horas: Vec<_> = previstas.iter().map(|h| h.map(|h| (aqui(h.0), aqui(h.1)))).collect();
+    let cheio = |t: &str| (!t.is_empty()).then(|| t.to_owned());
+    let item = |(i, h): (&Item, &Option<(String, String)>)| {
+        let volume = i.volume_ml.map(|v| format!("{} mL", (v * 10.0).round() / 10.0).replace('.', ","));
+        let preparo: Vec<String> =
+            [cheio(&i.diluente).map(|d| format!("em {d}")), volume, cheio(&i.observacao)]
+                .into_iter()
+                .flatten()
+                .collect();
+        let via = match i.via {
+            Via::Ev => "EV",
+            Via::Im => "IM",
+            Via::Sc => "SC",
+            Via::Vo => "VO",
+        };
+        papel::ItemInfusao {
+            nome: format!("{}, {}", i.medicamento, i.dose),
+            preparo: cheio(&preparo.join(", ")),
+            via: i.minutos.map_or_else(|| via.to_owned(), |m| format!("{via}, {m} min")),
+            ritmo: i.gotas_min().map(|g| format!("{} gotas/min", g.round())),
+            previsto: h.as_ref().map(|h| h.0.clone()),
+            feito: None,
+        }
+    };
+    let alergia = |a: &Alergia| {
+        if a.informada { format!("{} (dita pelo paciente)", a.substancia) } else { a.substancia.clone() }
+    };
+    Peca::Infusao(papel::Infusao {
+        numero: None,
+        paciente: partes.doente.papel.clone(),
+        profissional: partes.medico.papel.clone(),
+        alergias: l.alergias.iter().flat_map(|a| &a.0).map(alergia).collect(),
+        indicacao: cheio(&l.indicacao),
+        orientacao: cheio(&l.orientacao),
+        tempo: quanto_dura(&horas, minutos, l.itens.iter().any(|i| i.se_necessario)),
+        itens: l.itens.iter().zip(&horas).map(item).collect(),
+        assinatura,
+    })
+}
+
+/// `GET /infusoes/{id}/papel`: o que saiu, ou como sairia, com "rascunho" atravessado.
+pub async fn papel(State(app): State<App>, Quem(s): Quem, Caminho(id): Caminho<Uuid>) -> Resposta<Response> {
+    s.exige(Permissao::VerProntuario)?;
+    app.exige_modulo(&s, MODULO).await?;
+    let mut tx = app.tx(&s).await?;
+    let l = busca(&mut tx, &s, id).await?.ok_or(Erro::NaoEncontrado)?;
+    sqlx::query("select anota_leitura($1, $2)").bind(s.usuario).bind(l.paciente_id).execute(&mut *tx).await?;
+    let pronto = papeis::bytes(&mut tx, "infusao", id, 0).await?;
+    let partes = Partes::busca(&mut tx, &app, &s, l.paciente_id, l.profissional_id).await?;
+    tx.commit().await?;
+    let peca = || no_papel(&l, &partes, papel::Assinatura::AMao);
+    let b = match pronto {
+        Some(b) => b,
+        None if l.situacao == "rascunho" => partes.casa.rascunho(peca()).await?,
+        None => partes.casa.imprime(peca()).await?,
+    };
+    Ok(papeis::resposta(b, "infusao"))
 }
 
 #[derive(Debug, Clone, Copy, Deserialize)]
@@ -831,7 +973,7 @@ pub async fn poltrona(
             "with muda as ( \
                  update infusoes set poltrona = $3, versao = versao + 1 \
                  where id = $1 and versao = $2 and situacao in ('assinada', 'em_curso') returning versao) \
-             select avisa('infusao', $1, versao) from muda",
+             select avisa('infusao', $1, versao) from muda, lateral nomeia_passo('mudou_a_poltrona', 'infusao', $1)",
         )
         .bind(id)
         .bind(e.versao)
@@ -944,6 +1086,9 @@ pub async fn suspende(
                  update infusoes set situacao = 'suspensa', encerrada_em = now(), encerrada_por = $4, suspensa_motivo = $5, \
                      versao = versao + 1 \
                  where id = $2 and versao = $3 and situacao in ('assinada', 'em_curso') returning versao), \
+             papel as ( \
+                 update papeis k set cancelado_em = now() from fim \
+                 where k.alvo = 'infusao' and k.alvo_id = $2 and k.cancelado_em is null), \
              hist as ( \
                  insert into auditoria (clinica_id, id, usuario_id, acao, alvo, alvo_id) \
                  select $1, $6, $4, 'suspendeu_infusao', 'infusao', $2 from fim) \

@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used)]
-use apoio::Banca;
-use axum::http::{StatusCode as S, header};
+use apoio::{Banca, codigo_de};
+use axum::http::{HeaderMap, StatusCode as S, header};
 use nucleo::{Cargo, novo_id};
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -21,16 +21,36 @@ async fn banca(dono: PgPool) -> Banca {
     })
     .await
 }
-async fn entra(b: &Banca) -> String {
+async fn senha_certa(b: &Banca) -> Value {
     let c = json!({ "email": " Sofia@silvea.exemplo", "senha": SENHA });
-    let (st, h, e) = b.pede_cru("painel", None, "POST", "/plataforma/entrar", Some(c)).await;
-    assert_eq!(st, S::NO_CONTENT, "{e}");
+    let (st, h, r) = b.pede_cru("painel", None, "POST", "/plataforma/entrar", Some(c)).await;
+    assert_eq!(st, S::OK, "{r}");
+    assert!(!h.contains_key(header::SET_COOKIE), "só a senha não abre nada");
+    r
+}
+async fn com_codigo(b: &Banca, passe: &Value, codigo: &str) -> (S, HeaderMap, Value) {
+    let c = json!({ "passe": passe, "codigo": codigo });
+    b.pede_cru("painel", None, "POST", "/plataforma/entrar/codigo", Some(c)).await
+}
+/// Senha, liga o segundo fator, código.
+async fn liga(b: &Banca) -> (String, Value, Value) {
+    let r = senha_certa(b).await;
+    assert_eq!(r["falta"], "ligar");
+    let (st, _, l) = b
+        .pede_cru("painel", None, "POST", "/plataforma/entrar/ligar", Some(json!({ "passe": r["passe"] })))
+        .await;
+    assert_eq!(st, S::OK, "{l}");
+    let (st, h, e) = com_codigo(b, &r["passe"], &codigo_de(&l["segredo"], 0)).await;
+    assert_eq!(st, S::OK, "{e}");
     let c = h[header::SET_COOKIE].to_str().unwrap();
     assert!(
         c.starts_with("silvea_plataforma=") && c.contains("HttpOnly") && c.contains("SameSite=Strict"),
         "{c}"
     );
-    c.split(';').next().unwrap().to_owned()
+    (c.split(';').next().unwrap().to_owned(), e, l["segredo"].clone())
+}
+async fn entra(b: &Banca) -> String {
+    liga(b).await.0
 }
 fn codigo(v: &Value) -> &str {
     v["erro"]["codigo"].as_str().unwrap_or("")
@@ -100,7 +120,7 @@ async fn cria_clinica_e_a_gerencia_entra(dono: PgPool) {
     let h = pede("GET", "/plataforma/historico", None).await.1;
     let acoes: Vec<&str> =
         h["itens"].as_array().unwrap().iter().map(|h| h["acao"].as_str().unwrap()).collect();
-    assert_eq!(acoes, ["trocou_senha_inicial", "criou_clinica", "entrou"]);
+    assert_eq!(acoes, ["trocou_senha_inicial", "criou_clinica", "entrou", "ligou_fator"]);
     assert!(!h.to_string().contains(&senha));
 }
 
@@ -129,7 +149,7 @@ async fn suspender_deixa_ler_e_nunca_apaga(dono: PgPool) {
     // Vale no pedido seguinte, sem esperar a memória vencer.
     assert_eq!(codigo(&escreve(0).await.1), "clinica_suspensa");
     assert_ne!(codigo(&escreve(1).await.1), "clinica_suspensa");
-    for rota in ["/eu", "/equipe", "/auditoria", "/marca"] {
+    for rota in ["/eu", "/equipe", "/auditoria", "/acessos/fator"] {
         assert_eq!(b.pede(0, g, "GET", rota, None).await.0, S::OK, "{rota}");
     }
     let r = muda(json!({ "versao": 2, "situacao": "ativa" })).await.1;
@@ -242,7 +262,10 @@ async fn papel_da_plataforma_nao_le_a_clinica(dono: PgPool) {
         "contratos",
         "planos",
         "plataforma_entradas",
+        "plataforma_fatores",
         "plataforma_historico",
+        "plataforma_passes",
+        "plataforma_reservas",
         "plataforma_sessoes",
         "plataforma_usuarios",
     ];
@@ -277,5 +300,57 @@ async fn papel_da_plataforma_nao_le_a_clinica(dono: PgPool) {
     let mut tx = b.app.tx_da_clinica(b.casas[0].id).await.unwrap();
     assert!(
         sqlx::query("select uso_da_clinica($1)").bind(b.casas[1].id).fetch_optional(&mut *tx).await.is_err()
+    );
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn segundo_fator_e_para_todos(dono: PgPool) {
+    let b = banca(dono).await;
+    let (_, r, segredo) = liga(&b).await;
+    let reservas = r["reservas"].as_array().unwrap().clone();
+    assert_eq!((reservas.len(), &r["restam"]), (10, &json!(10)));
+
+    let p = senha_certa(&b).await;
+    assert_eq!(p["falta"], "codigo");
+    let pede = async |rota: &str, c: Value| b.pede_cru("painel", None, "POST", rota, Some(c)).await;
+    // Já ligado: a senha sozinha não troca o segredo de ninguém.
+    let (st, _, v) = pede("/plataforma/entrar/ligar", json!({ "passe": p["passe"] })).await;
+    assert_eq!((st, codigo(&v)), (S::CONFLICT, "fator_ligado"));
+    // O código que ligou não entra de novo.
+    let (st, _, v) = com_codigo(&b, &p["passe"], &codigo_de(&segredo, 0)).await;
+    assert_eq!((st, codigo(&v)), (S::UNPROCESSABLE_ENTITY, "codigo_errado"));
+    // Reserva entra uma vez.
+    let (st, _, v) = com_codigo(&b, &p["passe"], reservas[0].as_str().unwrap()).await;
+    assert_eq!((st, &v["restam"], &v["reservas"]), (S::OK, &json!(9), &Value::Null));
+    let (st, _, v) = com_codigo(&b, &p["passe"], reservas[1].as_str().unwrap()).await;
+    assert_eq!((st, codigo(&v)), (S::UNPROCESSABLE_ENTITY, "passe_vencido"), "o passe já serviu");
+    let p = senha_certa(&b).await;
+    let mut l = vec![];
+    for _ in 0..6 {
+        l.push(com_codigo(&b, &p["passe"], reservas[0].as_str().unwrap()).await.0);
+    }
+    let errado = S::UNPROCESSABLE_ENTITY;
+    let preso = S::TOO_MANY_REQUESTS;
+    assert_eq!(l, [errado, errado, errado, errado, preso, preso]);
+    // Preso, nem o certo entra.
+    assert_eq!(com_codigo(&b, &p["passe"], reservas[1].as_str().unwrap()).await.0, preso);
+    assert_eq!(com_codigo(&b, &json!("x"), "123456").await.0, errado);
+    assert_eq!(
+        b.pede_com(
+            "lumiar",
+            None,
+            "POST",
+            "/plataforma/entrar/codigo",
+            Some(json!({ "passe": "x", "codigo": "1" }))
+        )
+        .await
+        .0,
+        S::NOT_FOUND
+    );
+    let guardado: Vec<u8> =
+        sqlx::query_scalar("select segredo from plataforma_fatores").fetch_one(&b.dono).await.unwrap();
+    assert!(
+        guardado.len() > 40
+            && !guardado.windows(4).any(|j| segredo.as_str().unwrap().as_bytes().starts_with(j))
     );
 }

@@ -18,22 +18,32 @@ financeiro = { path = "crates/financeiro" }
 operacao = { path = "crates/operacao" }
 documentos = { path = "crates/documentos" }
 plataforma = { path = "crates/plataforma" }
+assinatura = { path = "crates/assinatura" }
+papel = { path = "crates/papel" }
 relatorios = { path = "crates/relatorios" }
 comercial = { path = "crates/comercial" }
 sala = { path = "crates/sala" }
+cadastro = { path = "crates/cadastro" }
 ia = { path = "crates/ia" }
 apoio = { path = "crates/apoio" }
 
+# Cofre dos segredos que precisam voltar (segundo fator, certificado): AES-256-GCM da mesma família do sha2.
+aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc"] }
 argon2 = "0.6"
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "matched-path", "query", "tokio", "macros"] }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 getrandom = "0.4"
+hmac = "0.13"
 hdrhistogram = { version = "7.6", default-features = false }
 mimalloc = { version = "0.1", default-features = false }
 moka = { version = "0.12", features = ["future"] }
+# Lê o XML de dentro da planilha. Já vinha junto de outra dependência, e não abre entidade externa.
+quick-xml = { version = "0.42", default-features = false }
 reqwest = { version = "0.13", default-features = false, features = ["brotli", "gzip", "json", "stream"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# SHA-1 só por causa do RFC 6238: é o que os aplicativos de código usam.
+sha1 = "0.11"
 sha2 = "0.11"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-webpki", "postgres", "macros", "migrate", "uuid", "time", "json"] }
@@ -46,6 +56,8 @@ tower-http = { version = "0.7", features = ["catch-panic", "compression-br", "co
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 uuid = { version = "1.29", features = ["v7", "serde"] }
+# Abre planilha e monta o arquivo de levar embora. Já vinha junto da que escreve planilha.
+zip = { version = "9.10", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

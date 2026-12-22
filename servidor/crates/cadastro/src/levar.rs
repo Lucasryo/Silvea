@@ -1,0 +1,451 @@
+//! Tudo que é da clínica num arquivo só, e a ficha de uma pessoa a pedido dela. Vai o que quem pede pode ver: sem
+//! acesso ao prontuário, ele fica de fora, e o LEIA-ME diz isso com todas as letras.
+
+use std::{
+    io::Write as _,
+    sync::{Arc, Mutex, PoisonError},
+    time::Duration,
+};
+
+use axum::{
+    Json,
+    body::{Body, Bytes},
+    extract::State,
+    http::{HeaderValue, header},
+    response::{IntoResponse, Response},
+};
+use futures_util::{StreamExt as _, stream};
+use nucleo::{
+    App, Erro, Permissao, Resposta, Sessao,
+    banco::Tx,
+    erro::{Caminho, Corpo},
+    sessao::Quem,
+};
+use serde::Deserialize;
+use serde_json::{Map, Value, json};
+use tokio::sync::{Semaphore, mpsc};
+use uuid::Uuid;
+use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions, write::StreamWriter};
+
+use crate::comum::{Mudanca, registra};
+
+use Permissao as P;
+
+/// Toda tabela com `clinica_id` está em `VAI` ou em `FICA`, e um teste compara com o catálogo do banco: tabela nova
+/// não some do arquivo sem ninguém saber.
+pub const VAI: &[(&str, P)] = &[
+    ("adendos", P::VerProntuario),
+    ("alergias", P::VerProntuario),
+    ("anexos", P::VerProntuario),
+    ("arcada_versoes", P::VerProntuario),
+    ("arcadas", P::VerProntuario),
+    ("atendimentos", P::VerProntuario),
+    ("auditoria", P::VerAuditoria),
+    ("autorizacoes", P::VerFichaPaciente),
+    ("avisos_paciente", P::VerFichaPaciente),
+    ("bloqueios", P::VerAgenda),
+    ("checagens", P::VerProntuario),
+    ("chamadas", P::VerAgenda),
+    ("campanhas", P::GerenciarCampanhas),
+    ("contatos", P::GerenciarCampanhas),
+    ("contato_passos", P::GerenciarCampanhas),
+    ("origens", P::GerenciarCampanhas),
+    ("origem_gastos", P::VerIndicadores),
+    ("clube_adesoes", P::VenderPacote),
+    ("clube_inclui", P::VenderPacote),
+    ("clube_mensalidades", P::VenderPacote),
+    ("clube_pessoas", P::VenderPacote),
+    ("clube_planos", P::VenderPacote),
+    ("clube_usos", P::VenderPacote),
+    ("clinica_ficha", P::VerAgenda),
+    ("compromissos", P::VerAgenda),
+    ("consentimentos", P::VerFichaPaciente),
+    ("convenios", P::VerAgenda),
+    // Atestado e exame dizem do que a pessoa trata.
+    ("documentos", P::VerProntuario),
+    ("equipamentos", P::VerAgenda),
+    ("espera", P::VerAgenda),
+    ("estoque_itens", P::VerAgenda),
+    ("estoque_lotes", P::VerAgenda),
+    ("estoque_movimentos", P::VerAgenda),
+    ("exame_itens", P::VerProntuario),
+    ("exames", P::VerProntuario),
+    ("expedientes", P::VerAgenda),
+    ("feriados", P::VerAgenda),
+    ("horarios_clinica", P::VerAgenda),
+    // A resposta da IA traz o que a pessoa contou na consulta.
+    ("ia_pedidos", P::VerProntuario),
+    ("infusoes", P::VerProntuario),
+    ("juncao_linhas", P::EditarPaciente),
+    ("juncoes", P::EditarPaciente),
+    ("lancamentos", P::VerFinanceiro),
+    ("mensagens", P::VerFichaPaciente),
+    ("metas", P::VerIndicadores),
+    ("modelos_documento", P::VerDocumentos),
+    ("motivos", P::VerAgenda),
+    ("mural", P::VerAgenda),
+    ("opinioes", P::VerIndicadores),
+    ("orcamento_contatos", P::VenderPacote),
+    ("orcamento_itens", P::VenderPacote),
+    ("orcamentos", P::VenderPacote),
+    ("pacientes", P::VerFichaPaciente),
+    ("pacientes_ficha", P::VerFichaPaciente),
+    ("papeis", P::VerProntuario),
+    ("preconsultas", P::VerProntuario),
+    ("procedimentos", P::VerAgenda),
+    ("producao", P::VerFinanceiro),
+    ("profissionais", P::VerAgenda),
+    ("profissionais_ficha", P::GerenciarEquipe),
+    ("profissional_tipos", P::VerAgenda),
+    ("rdo_anotacoes", P::VerIndicadores),
+    ("rdo_fechados", P::VerIndicadores),
+    ("receitas", P::VerProntuario),
+    ("regra_versoes", P::VerFinanceiro),
+    ("regras", P::VerFinanceiro),
+    ("repasse_ajustes", P::VerFinanceiro),
+    ("repasse_fechamentos", P::VerFinanceiro),
+    ("repasse_linhas", P::VerFinanceiro),
+    ("repasse_regras", P::VerFinanceiro),
+    ("salas", P::VerAgenda),
+    ("series", P::VerAgenda),
+    ("tipos_atendimento", P::VerAgenda),
+    ("usuarios", P::GerenciarUsuarios),
+];
+
+/// O que nunca sai, e por quê. Vai escrito no LEIA-ME.
+pub const FICA: &[(&str, &str)] = &[
+    ("ajustes", "configuração do sistema"),
+    (
+        "anexo_pedacos",
+        "os arquivos dos pacientes: baixe cada um na ficha da pessoa. A lista deles está em anexos.csv",
+    ),
+    ("aparelhos_confiaveis", "segurança do acesso"),
+    ("canais", "conversa interna da equipe"),
+    ("canal_pessoas", "conversa interna da equipe"),
+    ("certificados", "certificado digital: a chave só abre com o PIN do dono"),
+    ("contratos", "o contrato da clínica com a Silvea"),
+    ("entradas", "segurança do acesso"),
+    ("fator_exigido", "segurança do acesso"),
+    ("fator_passes", "segurança do acesso"),
+    ("fator_reservas", "segurança do acesso"),
+    ("fatores", "segurança do acesso"),
+    ("gravacao_pedacos", "conversa ouvida: apaga sozinha em poucos dias, e o que valeu está no atendimento"),
+    ("gravacoes", "conversa ouvida: apaga sozinha em poucos dias"),
+    ("ia_acordos", "limites do uso da IA"),
+    ("frases", "atalhos de escrita de cada pessoa"),
+    ("importacao_linhas", "cópia de planilha que a própria clínica enviou"),
+    ("importacoes", "cópia de planilha que a própria clínica enviou"),
+    ("juncao_recusas", "pares de fichas que a clínica disse serem de pessoas diferentes"),
+    ("links", "segurança dos links enviados"),
+    ("modulos_clinica", "configuração do sistema"),
+    ("mural_leituras", "conversa interna da equipe"),
+    ("paciente_palavras", "índice da busca, refeito a partir das fichas"),
+    ("papel_bytes", "o PDF de cada papel: baixe na ficha da pessoa. A lista está em papeis.csv"),
+    ("passagens", "conversa interna da equipe"),
+    (
+        "passo_linhas",
+        "guarda interna do desfazer: o que valeu está em cada arquivo, e quem fez, em auditoria",
+    ),
+    ("passo_sobre", "guarda interna do desfazer"),
+    ("passos", "guarda interna do desfazer: quem fez está em auditoria"),
+    ("plataforma_historico", "registro da Silvea"),
+    ("recado_respostas", "conversa interna da equipe"),
+    ("recados", "conversa interna da equipe"),
+    ("senhas_do_dia", "contador da senha de chegada"),
+    ("sessoes", "segurança do acesso"),
+    ("tarefas", "conversa interna da equipe"),
+    ("telas_sala", "segurança do acesso das televisões"),
+];
+
+/// Coluna que não sai de jeito nenhum. Todo `bytea` também fica: é resumo ou segredo.
+const ESCONDE: &[&str] = &["clinica_id", "senha_hash", "pin_hash", "pin_erros", "pin_preso_ate"];
+
+/// Um pedido por vez em cada servidor: é a leitura mais pesada que existe aqui.
+static LEVANDO: Semaphore = Semaphore::const_new(1);
+/// Quem baixa e para no meio não pode segurar a conexão do banco.
+const PACIENCIA: Duration = Duration::from_secs(20);
+const PEDACO: usize = 64 << 10;
+
+#[derive(Deserialize)]
+pub struct Pedido {
+    pin: String,
+}
+
+fn vao(s: &Sessao) -> impl Iterator<Item = &'static str> {
+    let p = s.permissoes;
+    VAI.iter().filter(move |t| p.tem(t.1)).map(|t| t.0)
+}
+
+pub async fn clinica(State(app): State<App>, Quem(s): Quem, Corpo(p): Corpo<Pedido>) -> Resposta<Response> {
+    s.exige(P::ConfigurarModulos)?;
+    app.exige_modulo(&s, "levar_dados").await?;
+    app.exige_pin(&s, &p.pin).await?;
+    let vaga = LEVANDO.try_acquire().map_err(|_| {
+        Erro::conflito("ja_levando", "Outro pedido igual está saindo agora. Tente em alguns minutos.")
+    })?;
+    let tabelas: Vec<&'static str> = vao(&s).collect();
+    let mut tx = app.tx(&s).await?;
+    let m = Mudanca {
+        acao: "levou_dados",
+        alvo: "clinica",
+        id: s.clinica.id,
+        detalhe: json!({ "tabelas": tabelas.len(), "com_prontuario": s.permissoes.tem(P::VerProntuario) }),
+        avisa: None,
+    };
+    registra(&mut tx, &s, m).await?;
+    tx.commit().await?;
+
+    let (manda, recebe) = mpsc::channel::<Result<Bytes, std::io::Error>>(4);
+    let (clinica, nome) = (s.clinica.id, format!("silvea-{}.zip", s.clinica.slug));
+    let leia = leia_me(&s);
+    tokio::spawn(async move {
+        let _vaga = vaga;
+        let r = tokio::time::timeout(
+            Duration::from_mins(15),
+            Box::pin(monta(&app, clinica, leia, &tabelas, &manda)),
+        )
+        .await;
+        if !matches!(r, Ok(Ok(()))) {
+            tracing::warn!(%clinica, "o arquivo da clínica saiu pela metade");
+            // O navegador precisa saber que veio pela metade: a conexão cai em vez de terminar.
+            let _ = manda.try_send(Err(std::io::Error::other("arquivo incompleto")));
+        }
+    });
+    // O `fuse` é porque a compressão lê de novo depois do fim.
+    let corpo = Body::from_stream(stream::unfold(recebe, async |mut r| Some((r.recv().await?, r))).fuse());
+    Ok((
+        [
+            (header::CONTENT_TYPE, HeaderValue::from_static("application/zip")),
+            (
+                header::CONTENT_DISPOSITION,
+                HeaderValue::from_str(&format!("attachment; filename=\"{nome}\""))
+                    .map_err(|_| Erro::Interno("nome do arquivo".into()))?,
+            ),
+        ],
+        corpo,
+    )
+        .into_response())
+}
+
+fn leia_me(s: &Sessao) -> String {
+    let mut t = String::from(
+        "Dados da clínica\r\n\r\nCada arquivo é uma tabela, com ponto e vírgula entre as colunas e acentos em UTF-8.\r\n\
+         Dinheiro está em centavos e horário em UTC. As colunas que terminam em _id ligam uma tabela à outra.\r\n\
+         Texto que começa com sinal de conta leva um apóstrofo na frente, para a planilha não rodar como fórmula.\r\n",
+    );
+    let faltam: Vec<&str> = VAI.iter().filter(|x| !s.permissoes.tem(x.1)).map(|x| x.0).collect();
+    if !faltam.is_empty() {
+        t.push_str("\r\nFicou de fora porque quem pediu não tem acesso:\r\n");
+        for f in faltam {
+            t.push_str(&format!("- {f}\r\n"));
+        }
+    }
+    t.push_str("\r\nNunca sai por aqui:\r\n");
+    for (f, porque) in FICA {
+        t.push_str(&format!("- {f}: {porque}\r\n"));
+    }
+    t
+}
+
+/// O que o zip já escreveu e ainda não saiu pela rede.
+#[derive(Clone, Default)]
+struct Sai(Arc<Mutex<Vec<u8>>>);
+
+impl std::io::Write for Sai {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).extend_from_slice(b);
+        Ok(b.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+impl Sai {
+    fn tira(&self) -> Bytes {
+        std::mem::take(&mut *self.0.lock().unwrap_or_else(PoisonError::into_inner)).into()
+    }
+}
+
+type Zip = Box<ZipWriter<StreamWriter<Sai>>>;
+type Canal = mpsc::Sender<Result<Bytes, std::io::Error>>;
+
+fn quebrou(e: impl std::fmt::Display) -> Erro {
+    Erro::Interno(format!("zip: {e}"))
+}
+
+/// Comprime fora das linhas que atendem pedidos e manda o que ficou pronto.
+async fn escreve(
+    mut z: Zip,
+    sai: &Sai,
+    manda: &Canal,
+    faz: impl FnOnce(&mut Zip) -> Result<(), zip::result::ZipError> + Send + 'static,
+) -> Resposta<Zip> {
+    let (z, r) = tokio::task::spawn_blocking(move || {
+        let r = faz(&mut z);
+        (z, r)
+    })
+    .await
+    .map_err(quebrou)?;
+    r.map_err(quebrou)?;
+    envia(sai, manda).await?;
+    Ok(z)
+}
+
+async fn envia(sai: &Sai, manda: &Canal) -> Resposta<()> {
+    let b = sai.tira();
+    if !b.is_empty() {
+        manda.send_timeout(Ok(b), PACIENCIA).await.map_err(|_| Erro::Interno("quem baixava parou".into()))?;
+    }
+    Ok(())
+}
+
+async fn monta(
+    app: &App,
+    clinica: Uuid,
+    leia: String,
+    tabelas: &[&'static str],
+    manda: &Canal,
+) -> Resposta<()> {
+    let sai = Sai::default();
+    let como = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated).large_file(true);
+    let mut z = Box::new(ZipWriter::new_stream(sai.clone()));
+    z = escreve(z, &sai, manda, move |z| {
+        z.start_file("LEIA-ME.txt", como)?;
+        z.write_all("\u{feff}".as_bytes())?;
+        z.write_all(leia.as_bytes())?;
+        Ok(())
+    })
+    .await?;
+    for &t in tabelas {
+        let mut tx = app.tx_da_clinica(clinica).await?;
+        // Uma tabela grande passa dos 5 segundos dos pedidos comuns. Só lê: não prende ninguém.
+        sqlx::query("select set_config('statement_timeout', '300s', true)").execute(&mut *tx).await?;
+        let sql = copia(&mut tx, t).await?;
+        z = escreve(z, &sai, manda, move |z| {
+            z.start_file(format!("{t}.csv"), como)?;
+            z.write_all("\u{feff}".as_bytes())?;
+            Ok(())
+        })
+        .await?;
+        let mut linhas = tx.copy_out_raw(&sql).await?;
+        let mut junto = Vec::with_capacity(PEDACO * 2);
+        while let Some(l) = linhas.next().await {
+            junto.extend_from_slice(&l?);
+            if junto.len() >= PEDACO {
+                let b = std::mem::replace(&mut junto, Vec::with_capacity(PEDACO * 2));
+                z = escreve(z, &sai, manda, move |z| Ok(z.write_all(&b)?)).await?;
+            }
+        }
+        z = escreve(z, &sai, manda, move |z| Ok(z.write_all(&junto)?)).await?;
+        drop(linhas);
+        tx.commit().await?;
+    }
+    tokio::task::spawn_blocking(move || z.finish().map(|_| ())).await.map_err(quebrou)?.map_err(quebrou)?;
+    envia(&sai, manda).await
+}
+
+/// As colunas que podem sair, com o tipo.
+async fn colunas(tx: &mut Tx, tabela: &str) -> Resposta<Vec<(String, String)>> {
+    Ok(sqlx::query_as(
+        "select a.attname::text, format_type(a.atttypid, null) from pg_attribute a \
+         where a.attrelid = ('public.' || quote_ident($1))::regclass and a.attnum > 0 and not a.attisdropped \
+           and a.atttypid <> 'bytea'::regtype and a.attname <> all($2) order by a.attnum",
+    )
+    .bind(tabela)
+    .bind(ESCONDE)
+    .fetch_all(&mut **tx)
+    .await?)
+}
+
+/// Os nomes saem da lista fixa daqui e do catálogo do banco, sempre entre aspas: nada que alguém digitou entra no texto.
+async fn copia(tx: &mut Tx, tabela: &str) -> Resposta<String> {
+    let c: Vec<String> = colunas(tx, tabela)
+        .await?
+        .into_iter()
+        .map(|(c, tipo)| match tipo.as_str() {
+            // Texto que começa como fórmula rodaria no computador de quem abre a planilha.
+            "text" => format!(
+                "case when \"{c}\" ~ '^[=+@\\t\\r-]' then '''' || \"{c}\" else \"{c}\" end as \"{c}\""
+            ),
+            "timestamp with time zone" => {
+                format!("to_char(\"{c}\" at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') as \"{c}\"")
+            }
+            _ => format!("\"{c}\""),
+        })
+        .collect();
+    Ok(format!(
+        "copy (select {} from \"{tabela}\") to stdout with (format csv, header, delimiter ';')",
+        c.join(", ")
+    ))
+}
+
+/// A ficha de uma pessoa, a pedido dela. Direito de acesso e de portabilidade da LGPD.
+pub async fn paciente(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Caminho(id): Caminho<Uuid>,
+    Corpo(p): Corpo<Pedido>,
+) -> Resposta<Response> {
+    s.exige(P::VerFichaPaciente)?;
+    app.exige_pin(&s, &p.pin).await?;
+    let ve = s.permissoes.tem(P::VerProntuario);
+    let mut tx = app.tx(&s).await?;
+    let ha = sqlx::query("select 1 from pacientes where id = $1").bind(id).fetch_optional(&mut *tx).await?;
+    ha.ok_or(Erro::NaoEncontrado)?;
+    // Uma ida só: cada tabela que ela tem, com a coluna que diz de quem é a linha.
+    let do_paciente: Vec<String> =
+        sqlx::query_scalar("select tabela from tabelas_do_paciente() order by tabela")
+            .fetch_all(&mut *tx)
+            .await?;
+    let partes: Vec<String> = vao(&s)
+        .filter_map(|t| match t {
+            "pacientes" => Some((t, "x.id = $1".to_owned())),
+            "exame_itens" => Some((t, "x.exame_id in (select id from exames where paciente_id = $1)".into())),
+            "adendos" => Some((t, "x.atendimento_id in (select id from atendimentos where paciente_id = $1)".into())),
+            "checagens" => Some((t, "x.infusao_id in (select id from infusoes where paciente_id = $1)".into())),
+            "preconsultas" => Some((t, "x.compromisso_id in (select id from compromissos where paciente_id = $1)".into())),
+            "orcamento_itens" => Some((t, "x.orcamento_id in (select id from orcamentos where paciente_id = $1)".into())),
+            t if do_paciente.iter().any(|d| d == t) => Some((t, "x.paciente_id = $1".into())),
+            _ => None,
+        })
+        .map(|(t, onde)| {
+            format!("select '{t}' as t, (select jsonb_agg(jsonb_strip_nulls(to_jsonb(x) - $2::text[])) from \"{t}\" x where {onde}) as l")
+        })
+        .collect();
+    let mut fora: Vec<&str> = ESCONDE.to_vec();
+    // Resumo, segredo e o que é da clínica, e não da pessoa.
+    fora.extend(["resumo_hash", "sha256", "paciente_resumo", "onde", "pedacos", "explicacao"]);
+    let v: Value = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "select coalesce(jsonb_object_agg(t, l) filter (where l is not null), '{{}}') from ({}) x",
+        partes.join(" union all ")
+    )))
+    .bind(id)
+    .bind(&fora)
+    .fetch_one(&mut *tx)
+    .await?;
+    if ve {
+        sqlx::query("select anota_leitura($1, $2)").bind(s.usuario).bind(id).execute(&mut *tx).await?;
+    }
+    let m = Mudanca {
+        acao: "levou_ficha",
+        alvo: "paciente",
+        id,
+        detalhe: json!({ "com_prontuario": ve }),
+        avisa: None,
+    };
+    registra(&mut tx, &s, m).await?;
+    tx.commit().await?;
+    let mut r = Map::new();
+    r.insert("clinica".into(), json!(s.clinica.nome));
+    r.insert(
+        "aviso".into(),
+        json!(if ve {
+            "Tudo que a clínica guarda desta pessoa. Os arquivos estão na lista de anexos e são baixados um a um."
+        } else {
+            "Sem o prontuário: quem pediu não tem acesso a ele. Peça a quem atende."
+        }),
+    );
+    r.insert("dados".into(), v);
+    let nome = HeaderValue::from_static("attachment; filename=\"ficha.json\"");
+    Ok(([(header::CONTENT_DISPOSITION, nome)], Json(r)).into_response())
+}

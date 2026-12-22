@@ -31,7 +31,7 @@
   const dias = $derived(diasDo(mes));
   const e = $derived(d ? escada(d, dias, sessao.hoje, sessao.fuso) : null);
   const temValor = $derived(d?.total.recebido !== null && d?.total.recebido !== undefined);
-  const teto = $derived(Math.max(1, d?.total.recebido ?? 0, (d?.mensalidade ?? 0) * 1.35));
+  const teto = $derived(Math.max(1, (d?.total.recebido ?? 0) * 1.08, (d?.mensalidade ?? 0) * 1.35));
   const maisCasos = $derived(Math.max(1, ...(e?.degraus.map((x) => x.casos.length) ?? [1])));
   const vezes = $derived(d?.mensalidade && d.total.recebido ? Math.floor(d.total.recebido / d.mensalidade) : 0);
   const lista = $derived((d?.casos ?? []).filter((c) => (!tipo || c.tipo === tipo) && (dia === null || partes(c.quando, sessao.fuso).dia === dias[dia])));
@@ -45,7 +45,7 @@
     return { linha: p, area: `${p} V100 Z` };
   });
   const y = (v: number): number => 100 - (v / teto) * 100;
-  const abre = (c: Caso): void => rota.vai(c.paciente_id ? `/pacientes/${c.paciente_id}` : `/agenda?dia=${partes(c.quando, sessao.fuso).dia}`);
+  const abre = (c: Caso): void => rota.vai(c.orcamento_id && sessao.pode('VenderPacote') ? `/orcamentos/${c.orcamento_id}` : c.paciente_id ? `/pacientes/${c.paciente_id}` : `/agenda?dia=${partes(c.quando, sessao.fuso).dia}`);
 </script>
 
 <div class="pagina">
@@ -63,7 +63,7 @@
         {#key mes}
           {#if temValor}
             <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="area" d={traco.area} /><path class="linha-soma" d={traco.linha} /></svg>
-            {#if d.mensalidade}<p class="mensal" style:top="calc({y(d.mensalidade)} * var(--alto) / 100)"><span>Mensalidade do Silvea, {reais(d.mensalidade)}</span></p>{/if}
+            {#if d.mensalidade}<p class={['mensal', { longe: e.pagou >= 0 && e.pagou < dias.length / 2 }]} style:top="calc({y(d.mensalidade)} * var(--alto) / 100)"><span>Mensalidade do Silvea, {reais(d.mensalidade)}</span></p>{/if}
             {#if e.pagou >= 0}<p class="pagou" style:left="{((e.pagou + 0.5) / dias.length) * 100}%" style:top="calc({y(e.degraus[e.pagou]!.soma)} * var(--alto) / 100)"><i></i><span class={{ vira: e.pagou > dias.length * 0.6 }}>Pagou o mês no dia {Number(dias[e.pagou]!.slice(8))}</span></p>{/if}
           {/if}
         {/key}
@@ -163,6 +163,9 @@
     from {
       opacity: 0;
     }
+  }
+  .longe {
+    text-align: right;
   }
   .mensal {
     position: absolute;

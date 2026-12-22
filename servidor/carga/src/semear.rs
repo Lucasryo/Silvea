@@ -30,8 +30,8 @@ create function pg_temp.sorte(n bigint, ate int) returns int language sql immuta
 
 /// `{c}` é o número da clínica, `{pac}` os pacientes, `{antes}` e `{depois}` os dias de agenda.
 const CLINICA: &str = "
-insert into clinicas (id, slug, nome, cor, suave)
-  values (pg_temp.cid({c}, 0, 0), 'carga-' || lpad('{c}', 3, '0'), 'Clínica de carga {c}', '#0F6478', '#E7F1F3');
+insert into clinicas (id, slug, nome)
+  values (pg_temp.cid({c}, 0, 0), 'carga-' || lpad('{c}', 3, '0'), 'Clínica de carga {c}');
 select set_config('app.clinica', pg_temp.cid({c}, 0, 0)::text, true);
 insert into salas (clinica_id, id, nome, ordem)
   select clinica_atual(), pg_temp.cid({c}, 3, n), 'Consultório ' || n, n from generate_series(1, {prof}) n;

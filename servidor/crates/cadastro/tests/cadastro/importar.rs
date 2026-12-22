@@ -1,0 +1,345 @@
+use std::time::Duration;
+
+use apoio::{Banca, PIN};
+use axum::http::StatusCode as S;
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use uuid::Uuid;
+
+use crate::{E, F, G, P, R, banca, codigo, erro};
+
+pub async fn envia(b: &Banca, tipo: &str, csv: &str) -> Value {
+    let rota = format!("/importacoes/enviar?tipo={tipo}&nome=lista.csv");
+    let (st, _, v) = b.pede_arquivo(0, G, "POST", &rota, csv.as_bytes().to_vec()).await;
+    let v: Value = serde_json::from_slice(&v).unwrap();
+    assert_eq!(st, S::CREATED, "{v}");
+    v
+}
+/// Espera o trabalho de fundo parar numa situação.
+async fn ate(b: &Banca, id: &Value, situacao: &str) -> Value {
+    // Olhar também conta as linhas: devagar no começo já basta para o teste pequeno, e não atrapalha a medida.
+    for i in 0..600 {
+        let v = b.pede(0, G, "GET", &format!("/importacoes/{}", id.as_str().unwrap()), None).await.1;
+        if v["situacao"] == situacao {
+            return v;
+        }
+        tokio::time::sleep(Duration::from_millis(if i < 50 { 10 } else { 500 })).await;
+    }
+    panic!("não chegou em {situacao}");
+}
+async fn passo(b: &Banca, v: &Value, qual: &str, mut corpo: Value, ate_: &str) -> Value {
+    corpo["versao"] = v["versao"].clone();
+    let rota = format!("/importacoes/{}/{qual}", v["id"].as_str().unwrap());
+    let (st, r) = b.pede(0, G, "POST", &rota, Some(corpo)).await;
+    assert_eq!(st, S::ACCEPTED, "{r}");
+    ate(b, &v["id"], ate_).await
+}
+async fn linhas(b: &Banca, v: &Value, situacao: &str) -> Vec<(i64, String)> {
+    let rota = format!("/importacoes/{}/linhas?situacao={situacao}", v["id"].as_str().unwrap());
+    let l = b.pede(0, G, "GET", &rota, None).await.1;
+    l["itens"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| (l["linha"].as_i64().unwrap(), l["porque"].as_str().unwrap_or("").to_owned()))
+        .collect()
+}
+async fn conta(b: &Banca, sql: &'static str) -> i64 {
+    sqlx::query_scalar(sql).fetch_one(&b.dono).await.unwrap()
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn pacientes_do_arquivo_ate_desfazer(dono: PgPool) {
+    let b = banca(dono).await;
+    let id = b.casas[0].paciente;
+    sqlx::query("update pacientes set cpf = '11144477735' where id = $1")
+        .bind(id)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    let csv = "Nome;CPF;Nascimento;Celular;Endereço;xyz\n\
+        Ana Souza;529.982.247-25;01/02/1980;(11) 90000-0001;Rua A;1\n\
+        Nair C.;111.444.777-35;;;;\n\
+        ;1;;;;\n\
+        Bia Lima;123;03/04/1990;11 90000-0002;Rua B;2\n\
+        bia lima;;03/04/1990;;;\n\
+        Caio Reis;52998224725;;;;\n";
+    let v = envia(&b, "pacientes", csv).await;
+    let mapa: Vec<Option<&str>> =
+        v["colunas"].as_array().unwrap().iter().map(|c| c["campo"].as_str()).collect();
+    assert_eq!(mapa, [Some("nome"), Some("cpf"), Some("nascimento"), Some("telefone"), Some("rua"), None]);
+    assert_eq!((&v["situacao"], &v["total"], &v["faltam"]), (&json!("lida"), &json!(6), &json!([])));
+    assert_eq!(conta(&b, "select count(*) from pacientes").await, 2, "nada entra antes de confirmar");
+
+    // A pessoa corrige as colunas, e o que não faz sentido é recusado.
+    let rota = format!("/importacoes/{}/conferir", v["id"].as_str().unwrap());
+    for (c, cod) in [
+        (json!([null, "cpf", null, null, null, null]), "falta_coluna"),
+        (json!(["nome", "nome", null, null, null, null]), "coluna_repetida"),
+        (json!(["nome", "clinica_id", null, null, null, null]), "colunas_erradas"),
+        (json!(["nome"]), "colunas_erradas"),
+    ] {
+        assert_eq!(
+            erro(&b, G, "POST", &rota, Some(json!({ "versao": 1, "colunas": c }))).await,
+            (S::UNPROCESSABLE_ENTITY, cod.into())
+        );
+    }
+    let v = passo(
+        &b,
+        &v,
+        "conferir",
+        json!({ "colunas": ["nome", "cpf", "nascimento", "telefone", "rua", "conheceu"] }),
+        "conferida",
+    )
+    .await;
+    let c = &v["contas"];
+    assert_eq!(
+        (&c["nova"], &c["repete"], &c["erro"], &c["com_aviso"]),
+        (&json!(2), &json!(3), &json!(1), &json!(1)),
+        "{c}"
+    );
+    assert_eq!(
+        linhas(&b, &v, "repete").await,
+        [
+            (3, "Já existe ficha com este CPF: Nair Coelho.".to_owned()),
+            (6, "Repete a linha 5.".into()),
+            (7, "Repete a linha 2.".into())
+        ]
+    );
+    assert_eq!(linhas(&b, &v, "erro").await, [(4, "Falta nome.".to_owned())]);
+    assert_eq!(
+        linhas(&b, &v, "nova").await[1],
+        (5, "Este CPF não existe. Confira os números. Ficou em branco.".to_owned())
+    );
+
+    let v = passo(&b, &v, "confirmar", json!({}), "pronta").await;
+    assert_eq!((&v["contas"]["entrou"], &v["contas"]["repete"]), (&json!(2), &json!(3)));
+    let (cpf, rua, conheceu): (String, String, String) = sqlx::query_as(
+        "select p.cpf, f.rua, f.conheceu from pacientes p join pacientes_ficha f on f.paciente_id = p.id where p.nome = 'Ana Souza'")
+        .fetch_one(&b.dono).await.unwrap();
+    assert_eq!((cpf.as_str(), rua.as_str(), conheceu.as_str()), ("52998224725", "Rua A", "1"));
+    assert_eq!(conta(&b, "select count(*) from importacao_linhas where situacao = 'entrou' and (dados is not null or celulas is not null)").await, 0,
+        "o que entrou não fica copiado");
+    assert_eq!(
+        erro(
+            &b,
+            G,
+            "POST",
+            &format!("/importacoes/{}/confirmar", v["id"].as_str().unwrap()),
+            Some(json!({ "versao": v["versao"] }))
+        )
+        .await
+        .1,
+        "passo_errado"
+    );
+
+    // Alguém mexeu na Ana. A Bia ninguém tocou.
+    sqlx::query("update pacientes set versao = 2 where nome = 'Ana Souza'").execute(&b.dono).await.unwrap();
+    let rota = format!("/importacoes/{}/desfazer", v["id"].as_str().unwrap());
+    let d = |pin: &str, m: &str| Some(json!({ "versao": v["versao"], "pin": pin, "motivo": m }));
+    assert_eq!(erro(&b, G, "POST", &rota, d("0000", "lista errada")).await.1, "pin_errado");
+    assert_eq!(erro(&b, G, "POST", &rota, d(PIN, "x")).await.1, "falta_motivo");
+    let v = passo(&b, &v, "desfazer", json!({ "pin": PIN, "motivo": "lista errada" }), "desfeita").await;
+    assert_eq!((&v["contas"]["voltou"], &v["contas"]["ficou"]), (&json!(1), &json!(1)));
+    assert_eq!(linhas(&b, &v, "ficou").await, [(2, "mudou depois".to_owned())]);
+    assert_eq!(conta(&b, "select count(*) from pacientes where nome = 'Bia Lima'").await, 0);
+    assert_eq!(conta(&b, "select count(*) from pacientes where nome = 'Ana Souza'").await, 1);
+    let h: String = sqlx::query_scalar(
+        "select string_agg(acao || detalhe::text, ' ') from auditoria where alvo = 'importacao'",
+    )
+    .fetch_one(&b.dono)
+    .await
+    .unwrap();
+    assert!(h.contains("importou") && h.contains("desfez_importacao") && !h.contains("Ana"), "{h}");
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn so_quem_pode_e_so_na_propria_casa(dono: PgPool) {
+    let b = banca(dono).await;
+    let v =
+        envia(&b, "procedimentos", "Procedimento;Valor\nLimpeza;R$ 1.234,50\nlimpeza;10\nConsulta;x\n").await;
+    let id = v["id"].as_str().unwrap();
+    for c in [R, P, E, F] {
+        let (st, ..) =
+            b.pede_arquivo(0, c, "POST", "/importacoes/enviar?tipo=pacientes", b"Nome\nAna".to_vec()).await;
+        assert_eq!(st, S::FORBIDDEN);
+        for (m, rota) in [
+            ("GET", "/importacoes".to_owned()),
+            ("GET", format!("/importacoes/{id}")),
+            ("GET", format!("/importacoes/{id}/linhas")),
+            ("POST", format!("/importacoes/{id}/conferir")),
+            ("POST", format!("/importacoes/{id}/confirmar")),
+        ] {
+            let corpo = (m == "POST").then(|| json!({ "versao": 1 }));
+            assert_eq!(b.pede(0, c, m, &rota, corpo).await.0, S::FORBIDDEN, "{rota}");
+        }
+    }
+    // A casa ao lado não vê, não anda e não desfaz.
+    assert_eq!(b.pede(1, G, "GET", "/importacoes", None).await.1["itens"], json!([]));
+    assert_eq!(b.pede(1, G, "GET", &format!("/importacoes/{id}"), None).await.0, S::NOT_FOUND);
+    assert_eq!(b.pede(1, G, "GET", &format!("/importacoes/{id}/linhas"), None).await.1["itens"], json!([]));
+    for (r, c) in [
+        ("conferir", json!({ "versao": 1 })),
+        ("confirmar", json!({ "versao": 1 })),
+        ("desfazer", json!({ "versao": 1, "pin": PIN, "motivo": "lista errada" })),
+    ] {
+        assert_eq!(b.pede(1, G, "POST", &format!("/importacoes/{id}/{r}"), Some(c)).await.0, S::NOT_FOUND);
+    }
+    let v = passo(&b, &v, "conferir", json!({}), "conferida").await;
+    assert_eq!(
+        (&v["contas"]["nova"], &v["contas"]["repete"], &v["contas"]["erro"]),
+        (&json!(1), &json!(1), &json!(1)),
+        "{v}"
+    );
+    let v = passo(&b, &v, "confirmar", json!({}), "pronta").await;
+    assert_eq!(conta(&b, "select preco from procedimentos").await, 123_450);
+    passo(&b, &v, "desfazer", json!({ "pin": PIN, "motivo": "tabela velha" }), "desfeita").await;
+    assert_eq!(conta(&b, "select count(*) from procedimentos").await, 0);
+
+    for (corpo, cod) in [
+        (&b"Nome\n"[..], "planilha_vazia"),
+        (b"%PDF-1", "planilha_estragada"),
+        (b"PK\x03\x04", "planilha_estragada"),
+    ] {
+        let (st, _, r) =
+            b.pede_arquivo(0, G, "POST", "/importacoes/enviar?tipo=pacientes", corpo.to_vec()).await;
+        assert_eq!((st, codigo(&serde_json::from_slice(&r).unwrap())), (S::UNPROCESSABLE_ENTITY, cod));
+    }
+    let (st, ..) =
+        b.pede_arquivo(0, G, "POST", "/importacoes/enviar?tipo=pacientes", vec![b'a'; (10 << 20) + 1]).await;
+    assert_eq!(st, S::UNPROCESSABLE_ENTITY);
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn agenda_futura(dono: PgPool) {
+    let b = banca(dono).await;
+    let c = &b.casas[0];
+    let tipo = Uuid::now_v7();
+    sqlx::query(
+        "insert into tipos_atendimento (clinica_id, id, nome, duracao_min) values ($1, $2, 'Retorno', 30)",
+    )
+    .bind(c.id)
+    .bind(tipo)
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    sqlx::query("insert into pacientes (clinica_id, id, nome, cpf) values ($1, $2, 'Ana Souza', '52998224725'), ($1, $3, 'Ana Souza', null)")
+        .bind(c.id).bind(Uuid::now_v7()).bind(Uuid::now_v7()).execute(&b.dono).await.unwrap();
+    let dia = (time::OffsetDateTime::now_utc() + time::Duration::days(20)).date();
+    let d = format!("{:02}/{:02}/{}", dia.day(), u8::from(dia.month()), dia.year());
+    // O dia seguinte está fechado.
+    let depois = dia.next_day().unwrap();
+    let d2 = format!("{:02}/{:02}/{}", depois.day(), u8::from(depois.month()), depois.year());
+    let csv = format!(
+        "Data;Hora;Paciente;CPF;Médico;Tipo;Duração\n\
+        {d};09:00;Nair Coelho;;Marina Falcão;retorno;45\n\
+        {d};09:30;Ana Souza;529.982.247-25;Dra. Marina;Retorno;\n\
+        {d};10h;Ana Souza;;Dra. Marina;Retorno;\n\
+        {d};10h;Ana Souza;52998224725;Dra. Marina;Retorno;\n\
+        {d};11h;Ninguém Aqui;;Dra. Marina;Retorno;\n\
+        01/02/2020;11h;Nair Coelho;;Dra. Marina;Retorno;\n\
+        {d};12h;Nair Coelho;;Dr. Outro;Retorno;\n\
+        {d};12h;Nair Coelho;;Dra. Marina;Cirurgia;\n\
+        {d2};12h;Nair Coelho;;Dra. Marina;Retorno;\n"
+    );
+    let v = envia(&b, "agenda", &csv).await;
+    let v = passo(&b, &v, "conferir", json!({}), "conferida").await;
+    let erros = linhas(&b, &v, "erro").await;
+    assert_eq!(erros.iter().map(|e| e.0).collect::<Vec<_>>(), [4, 6, 7, 8, 9], "{erros:?}");
+    assert!(
+        erros[0].1.contains("mais de uma")
+            && erros[1].1.contains("Não achei este")
+            && erros[2].1.contains("Já passou"),
+        "{erros:?}"
+    );
+    // Entre a prévia e o sim, a clínica fechou o dia seguinte: o banco barra, e só essa linha fica.
+    sqlx::query("insert into bloqueios (clinica_id, id, inicio, fim, motivo, criado_por) select $1, $2, $3::date, $3::date + 1, 'Feriado', $4")
+        .bind(c.id).bind(Uuid::now_v7()).bind(depois).bind(c.pessoas[&G].id).execute(&b.dono).await.unwrap();
+    let v = passo(&b, &v, "confirmar", json!({}), "pronta").await;
+    assert_eq!(v["contas"]["entrou"], 2, "{v}");
+    let erros = linhas(&b, &v, "erro").await;
+    // 09:30 bate com 09:00 de 45 minutos.
+    assert!(
+        erros.iter().any(|e| e.0 == 3 && e.1.contains("Já há alguém"))
+            && erros.iter().any(|e| e.0 == 10 && e.1.contains("bloqueado")),
+        "{erros:?}"
+    );
+    let hora: String = sqlx::query_scalar(
+        "select to_char(min(inicio) at time zone 'America/Sao_Paulo', 'HH24:MI') from compromissos",
+    )
+    .fetch_one(&b.dono)
+    .await
+    .unwrap();
+    assert_eq!(hora, "09:00", "no fuso da clínica");
+
+    // O mesmo arquivo de novo não marca em dobro.
+    let w = envia(&b, "agenda", &csv).await;
+    let w = passo(&b, &w, "conferir", json!({}), "conferida").await;
+    assert_eq!(w["contas"]["repete"], 2, "{w}");
+
+    // Uma pessoa já chegou: esse horário fica, o outro sai.
+    sqlx::query("update compromissos set situacao = 'chegou', versao = 2 where inicio = (select min(inicio) from compromissos)")
+        .execute(&b.dono).await.unwrap();
+    let v = passo(&b, &v, "desfazer", json!({ "pin": PIN, "motivo": "semana errada" }), "desfeita").await;
+    assert_eq!((&v["contas"]["voltou"], &v["contas"]["ficou"]), (&json!(1), &json!(1)));
+}
+
+/// Paciente importado que já tem horário não some quando a importação é desfeita.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn desfazer_nao_leva_quem_ja_esta_em_uso(dono: PgPool) {
+    let b = banca(dono).await;
+    let c = &b.casas[0];
+    let v = envia(&b, "pacientes", "Nome\nAna Souza\nBia Lima\n").await;
+    let v = passo(&b, &v, "conferir", json!({}), "conferida").await;
+    let v = passo(&b, &v, "confirmar", json!({}), "pronta").await;
+    sqlx::query(
+        "insert into alergias (clinica_id, id, paciente_id, substancia, gravidade, registrada_por) \
+        select $1, $2, id, 'Dipirona', 'grave', $3 from pacientes where nome = 'Ana Souza'",
+    )
+    .bind(c.id)
+    .bind(Uuid::now_v7())
+    .bind(c.pessoas[&P].id)
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    let v = passo(&b, &v, "desfazer", json!({ "pin": PIN, "motivo": "lista errada" }), "desfeita").await;
+    assert_eq!(linhas(&b, &v, "ficou").await, [(2, "já está em uso".to_owned())]);
+    assert_eq!(conta(&b, "select count(*) from pacientes where nome = 'Bia Lima'").await, 0);
+}
+
+/// Vinte mil linhas, com os números na tela: `cargo test --release -p cadastro vinte_mil -- --ignored --nocapture`.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+#[ignore = "demora, é para medir"]
+async fn vinte_mil_linhas(dono: PgPool) {
+    use std::fmt::Write as _;
+    let b = banca(dono).await;
+    let mut csv = String::from("Nome;Nascimento;Celular;Rua;Cidade;UF\n");
+    for i in 0..20_000 {
+        writeln!(
+            csv,
+            "Pessoa {} Sobrenome {i};{:02}/{:02}/19{:02};(11) 9{:04}-{:04};Rua {i};São Paulo;SP",
+            i % 97,
+            i % 28 + 1,
+            i % 12 + 1,
+            i % 90 + 10,
+            i / 1000,
+            i % 1000
+        )
+        .unwrap();
+    }
+    let t = std::time::Instant::now();
+    let conta_tempo = |o_que: &str| eprintln!("{o_que}: {:.1} s", t.elapsed().as_secs_f32());
+    let v = envia(&b, "pacientes", &csv).await;
+    conta_tempo("recebida");
+    let v = passo(&b, &v, "conferir", json!({}), "conferida").await;
+    conta_tempo("conferida");
+    // Já passou de dois minutos uma vez, quando o banco errava o plano por falta de estatística.
+    assert!(t.elapsed().as_secs() < 45, "conferir ficou lento de novo");
+    assert_eq!(v["contas"]["nova"], 20_000, "{}", v["contas"]);
+    let v = passo(&b, &v, "confirmar", json!({}), "pronta").await;
+    conta_tempo("dentro");
+    assert_eq!(v["contas"]["entrou"], 20_000);
+    let v = passo(&b, &v, "desfazer", json!({ "pin": PIN, "motivo": "era só medida" }), "desfeita").await;
+    conta_tempo("desfeita");
+    assert_eq!(v["contas"]["voltou"], 20_000);
+}

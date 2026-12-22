@@ -1,19 +1,37 @@
 <script lang="ts">
   import { avisos, festa } from '../nucleo/avisos.svelte';
   import Icone from './Icone.svelte';
+  import { palco } from './palco';
   /** Fica sempre na página: o leitor de tela só anuncia região que já existia. */
+  let casa: HTMLDivElement;
   let caixa: HTMLDivElement;
+  /** Sobe para a camada de cima, dentro da janela aberta: fora dela o recado aparece, mas não aceita toque. */
+  function aloja(): void {
+    const onde = palco(document.querySelectorAll('dialog'), document.activeElement) ?? casa;
+    if (caixa.parentElement === onde && caixa.matches(':popover-open')) return;
+    const foco = caixa.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
+    if (caixa.matches(':popover-open')) caixa.hidePopover();
+    onde.append(caixa);
+    caixa.showPopover();
+    foco?.focus({ preventScroll: true });
+  }
   $effect(() => {
-    // Sobe para a camada de cima, senão o recado nasce atrás do pop-out aberto.
-    if (avisos.atual) {
+    if (!avisos.atual) return;
+    if (caixa.matches(':popover-open')) caixa.hidePopover();
+    aloja();
+    // Janela que abre ou fecha com o recado na tela leva o recado junto.
+    const olho = new MutationObserver(aloja);
+    olho.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] });
+    return () => {
+      olho.disconnect();
       if (caixa.matches(':popover-open')) caixa.hidePopover();
-      caixa.showPopover();
-    } else if (caixa.matches(':popover-open')) caixa.hidePopover();
+      casa?.append(caixa);
+    };
   });
 </script>
 
 <div role="status" aria-live="polite" class="so-leitor">{avisos.atual?.texto ?? ''}{festa.atual ? `${festa.atual.titulo}. ${festa.atual.texto}` : ''}</div>
-<div bind:this={caixa} popover="manual" class="recado">
+<div bind:this={casa}><div bind:this={caixa} popover="manual" class="recado">
   {#if avisos.atual}
     {#key avisos.atual.id}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -25,7 +43,7 @@
       </div>
     {/key}
   {/if}
-</div>
+</div></div>
 
 {#if festa.atual}
   {#key festa.atual}

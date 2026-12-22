@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 
 async fn banca(dono: PgPool) -> Banca {
-    Banca::nova(dono, identidade::rotas().merge(identidade::rota_de_entrar())).await
+    Banca::com_motor(dono, identidade::rotas().merge(identidade::rota_de_entrar()), identidade::area()).await
 }
 fn codigo(v: &Value) -> &str {
     v["erro"]["codigo"].as_str().unwrap_or("")
@@ -67,58 +67,9 @@ async fn ve_quem_esta_dentro_e_tira(dono: PgPool) {
     assert_eq!(b.pede(1, Recepcao, "GET", "/eu", None).await.0, S::OK, "a vizinha nem percebe");
 }
 
-fn marca(versao: i32) -> Value {
-    json!({ "versao": versao, "nome": "Lumiar Clínica", "subtitulo": "Dermatologia", "cor": "#0f6478", "suave": "#E7F1F3",
-        "logo": r##"<svg viewBox="0 0 4 4" onload="alert(1)"><script>alert(1)</script><path d="M0 0h4v4z" fill="#0F6478"/></svg>"##,
-        "selo": false, "endereco": "", "cnpj": "11.222.333/0001-81", "cnes": "1234567" })
-}
-
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
-async fn marca_limpa_e_legivel(dono: PgPool) {
+async fn servidor_so_alcanca_a_propria_clinica(dono: PgPool) {
     let b = banca(dono).await;
-    let g = Cargo::Gerencia;
-    let grava = async |casa, c, m: Value| b.pede(casa, c, "PUT", "/marca", Some(m)).await;
-    let antes = b.pede(1, g, "GET", "/marca", None).await.1;
-    for c in CARGOS.into_iter().filter(|c| *c != g) {
-        assert_eq!(b.pede(0, c, "GET", "/marca", None).await.0, S::FORBIDDEN);
-        assert_eq!(grava(0, c, marca(1)).await.0, S::FORBIDDEN);
-    }
-    b.pede(0, g, "GET", "/clinica", None).await;
-    let (st, m) = grava(0, g, marca(1)).await;
-    assert_eq!(
-        (st, &m["versao"], &m["cnpj"], &m["endereco"]),
-        (S::OK, &json!(2), &json!("11222333000181"), &Value::Null),
-        "{m}"
-    );
-    assert_eq!((&m["tirado"], &m["cor"]), (&json!(["onload", "script"]), &json!("#0F6478")));
-    let logo = m["logo"].as_str().unwrap();
-    assert!(
-        logo.starts_with("data:image/svg+xml,%3Csvg") && !logo.contains("alert") && !logo.contains("script")
-    );
-    let c = b.pede(0, g, "GET", "/clinica", None).await.1;
-    assert_eq!((&c["nome"], &c["logo"]), (&json!("Lumiar Clínica"), &m["logo"]), "a memória foi trocada");
-    assert_eq!(codigo(&grava(0, g, marca(1)).await.1), "versao_antiga");
-    // O que a tela leu, ela manda de volta.
-    assert_eq!(grava(0, g, m.clone()).await.1["logo"], m["logo"]);
-
-    for (campo, valor, cod) in [
-        ("cor", json!("#F9B52B"), "contraste_baixo"),
-        ("suave", json!("#5E9AA8"), "contraste_baixo"),
-        ("cor", json!("red"), "cor_invalida"),
-        ("cor", json!("#0F647é"), "cor_invalida"),
-        ("logo", json!("<svg><foreignObject/></svg>"), "logo_invalida"),
-        ("logo", json!("https://mal.exemplo/x.svg"), "logo_invalida"),
-        ("cnpj", json!("11222333000182"), "cnpj_invalido"),
-        ("cnes", json!("12"), "cnes_invalido"),
-        ("nome", json!(" "), "nome_invalido"),
-        ("subtitulo", json!("x".repeat(81)), "texto_longo"),
-    ] {
-        let mut m = marca(3);
-        m[campo] = valor;
-        let (st, r) = grava(0, g, m).await;
-        assert_eq!((st, codigo(&r)), (S::UNPROCESSABLE_ENTITY, cod), "{campo}");
-    }
-    assert_eq!(b.pede(1, g, "GET", "/marca", None).await.1, antes, "a vizinha não muda");
     // O papel do servidor não alcança o endereço, a situação nem a linha da vizinha.
     for sql in [
         "update clinicas set slug = 'outra'",
@@ -145,7 +96,10 @@ async fn suspensa_so_cuida_do_proprio_acesso(dono: PgPool) {
     let g = Cargo::Gerencia;
     assert_eq!(b.pede(0, g, "GET", "/clinica", None).await.1["suspensa"], true);
     assert_eq!(b.pede(0, g, "GET", "/eu", None).await.1["clinica"]["suspensa"], true);
-    assert_eq!(codigo(&b.pede(0, g, "PUT", "/marca", Some(marca(1))).await.1), "clinica_suspensa");
+    assert_eq!(
+        codigo(&b.pede(0, g, "PUT", "/acessos/fator", Some(json!({ "exigido": true }))).await.1),
+        "clinica_suspensa"
+    );
     assert_eq!(
         b.pede(0, g, "POST", "/acessos/encerrar", Some(json!({ "todos_menos_eu": true }))).await.0,
         S::OK

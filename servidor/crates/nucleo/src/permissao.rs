@@ -25,7 +25,7 @@ permissoes! {
     DispensarRodadaPendencias = 19, ColherAssinaturaPaciente = 20, GerenciarCampanhas = 21,
     VerIndicadores = 22, DefinirMetas = 23, GerenciarEquipe = 24, GerenciarUsuarios = 25,
     VerAuditoria = 26, AnonimizarDados = 27, Prescrever = 28, ConfigurarModulos = 29,
-    ChecarInfusao = 30,
+    ChecarInfusao = 30, DesfazerDosOutros = 31,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -145,6 +145,7 @@ impl Cargo {
                 P::VerAuditoria,
                 P::AnonimizarDados,
                 P::ConfigurarModulos,
+                P::DesfazerDosOutros,
             ]),
         }
     }

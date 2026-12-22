@@ -1,0 +1,150 @@
+use std::io::Read as _;
+
+use apoio::{Banca, PIN};
+use axum::http::StatusCode as S;
+use serde_json::{Value, json};
+use sqlx::PgPool;
+
+use crate::{E, F, G, P, R, banca, erro};
+
+async fn zip(b: &Banca, casa: usize) -> std::collections::BTreeMap<String, String> {
+    let corpo = json!({ "pin": PIN }).to_string().into_bytes();
+    let (st, h, v) = b.pede_arquivo(casa, G, "POST", "/levar", corpo).await;
+    assert_eq!(st, S::OK, "{}", String::from_utf8_lossy(&v));
+    assert_eq!(h["content-type"], "application/zip");
+    let mut z = zip::ZipArchive::new(std::io::Cursor::new(v)).unwrap();
+    (0..z.len())
+        .map(|i| {
+            let mut a = z.by_index(i).unwrap();
+            let mut t = String::new();
+            a.read_to_string(&mut t).unwrap();
+            let nome = a.name().unwrap().into_owned();
+            (nome, t)
+        })
+        .collect()
+}
+
+/// Se falhou: tabela nova. Diga em `levar.rs` se ela vai no arquivo da clínica, e com que permissão, ou por que fica.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn toda_tabela_foi_decidida(dono: PgPool) {
+    let do_banco: Vec<String> = sqlx::query_scalar(
+        "select c.relname::text from pg_attribute a join pg_class c on c.oid = a.attrelid \
+         where a.attname = 'clinica_id' and c.relkind in ('r','p') and c.relnamespace = 'public'::regnamespace and not a.attisdropped order by 1")
+        .fetch_all(&dono).await.unwrap();
+    assert_eq!(cadastro::tabelas_decididas(), do_banco);
+    // Coluna com cara de segredo, em tabela que sai, precisa estar escondida.
+    let suspeitas: Vec<String> = sqlx::query_scalar(
+        "select c.relname || '.' || a.attname from pg_attribute a join pg_class c on c.oid = a.attrelid \
+         where c.relkind = 'r' and c.relname = any($1) and a.attname ~ '(senha|pin_|hash|token|segredo|_passe|^passe|resumo)' and a.atttypid <> 'bytea'::regtype order by 1")
+        .bind(cadastro::tabelas_que_saem()).fetch_all(&dono).await.unwrap();
+    assert_eq!(
+        suspeitas,
+        [
+            // É o número da fila, que a TV mostra.
+            "compromissos.senha",
+            "repasse_fechamentos.resumo",
+            "usuarios.pin_erros",
+            "usuarios.pin_hash",
+            "usuarios.pin_preso_ate",
+            "usuarios.senha_hash"
+        ]
+    );
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_clinica_leva_o_que_e_dela(dono: PgPool) {
+    let b = banca(dono).await;
+    let c = &b.casas[0];
+    sqlx::query("update pacientes set nome = '=1+1;\"Nair\"', telefone = '+55 11 90000-0001' where id = $1")
+        .bind(c.paciente)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    sqlx::query("insert into alergias (clinica_id, id, paciente_id, substancia, gravidade, registrada_por) values ($1, gen_random_uuid(), $2, 'Penicilina', 'grave', $3)")
+        .bind(c.id).bind(c.paciente).bind(c.pessoas[&P].id).execute(&b.dono).await.unwrap();
+    let z = zip(&b, 0).await;
+    let p = &z["pacientes.csv"];
+    assert!(
+        p.starts_with("\u{feff}id;nome;") && p.contains("\"'=1+1;\"\"Nair\"\"\"") && p.contains("'+55 11"),
+        "{p}"
+    );
+    assert_eq!(p.lines().count(), 2, "só os da casa");
+    let u = &z["usuarios.csv"];
+    assert!(!u.contains("argon2") && !u.contains("senha_hash") && !u.contains("pin_hash"), "{u}");
+    let tudo: String = z.values().cloned().collect();
+    assert!(!tudo.contains(&c.id.to_string()) || !z.contains_key("sessoes.csv"));
+    assert!(!tudo.contains(&b.casas[1].paciente.to_string()), "nada da casa ao lado");
+    // Gerência não lê prontuário, e o papel diz isso.
+    assert!(!z.contains_key("alergias.csv") && z["LEIA-ME.txt"].contains("- alergias\r\n"));
+    // Com o acesso dado, vai.
+    sqlx::query("update usuarios set permissoes_mais = 1 << 6 where id = $1")
+        .bind(c.pessoas[&G].id)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    let banca2 = zip(&b, 1).await;
+    assert!(!banca2.contains_key("alergias.csv"));
+    let n: i64 = sqlx::query_scalar("select count(*) from auditoria where acao = 'levou_dados'")
+        .fetch_one(&b.dono)
+        .await
+        .unwrap();
+    assert_eq!(n, 2);
+
+    assert_eq!(erro(&b, G, "POST", "/levar", Some(json!({ "pin": "0000" }))).await.1, "pin_errado");
+    for cargo in [R, P, E, F] {
+        assert_eq!(b.pede(0, cargo, "POST", "/levar", Some(json!({ "pin": PIN }))).await.0, S::FORBIDDEN);
+    }
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_pessoa_leva_a_ficha_dela(dono: PgPool) {
+    let b = banca(dono).await;
+    let c = &b.casas[0];
+    sqlx::query("insert into alergias (clinica_id, id, paciente_id, substancia, gravidade, registrada_por) values ($1, gen_random_uuid(), $2, 'Penicilina', 'grave', $3)")
+        .bind(c.id).bind(c.paciente).bind(c.pessoas[&P].id).execute(&b.dono).await.unwrap();
+    let rota = format!("/pacientes/{}/levar", c.paciente);
+    let pin = || Some(json!({ "pin": PIN }));
+    let (st, v) = b.pede(0, P, "POST", &rota, pin()).await;
+    assert_eq!(
+        (st, &v["dados"]["alergias"][0]["substancia"], &v["dados"]["pacientes"][0]["nome"]),
+        (S::OK, &json!("Penicilina"), &json!("Nair Coelho")),
+        "{v}"
+    );
+    assert!(v["dados"]["alergias"][0].get("clinica_id").is_none());
+    let v = b.pede(0, R, "POST", &rota, pin()).await.1;
+    assert!(
+        v["dados"].get("alergias").is_none_or(Value::is_null)
+            && v["aviso"].as_str().unwrap().contains("Sem o prontuário"),
+        "{v}"
+    );
+    assert_eq!(erro(&b, P, "POST", &rota, Some(json!({ "pin": "0000" }))).await.1, "pin_errado");
+    // Clínica suspensa não escreve, mas leva o que é dela.
+    sqlx::query("insert into contratos (clinica_id, plano_id, situacao, aviso, responsavel) select $1, id, 'suspensa', 'Fale com a Silvea.', 'Exemplo' from planos limit 1")
+        .bind(c.id).execute(&b.dono).await.unwrap();
+    b.app.esquece(c.id).await;
+    assert_eq!(
+        erro(&b, R, "POST", "/repetidos/recusar", Some(json!({ "um": c.id, "outro": c.paciente }))).await.1,
+        "clinica_suspensa"
+    );
+    assert_eq!(b.pede(0, R, "POST", &rota, pin()).await.0, S::OK);
+    assert!(!zip(&b, 0).await.is_empty());
+    assert_eq!(b.pede(1, P, "POST", &rota, pin()).await.0, S::NOT_FOUND);
+    sqlx::query("update usuarios set permissoes_menos = 1 << 3 where id = $1")
+        .bind(c.pessoas[&F].id)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    let h: Vec<Value> =
+        sqlx::query_scalar("select detalhe from auditoria where acao = 'levou_ficha' order by quando")
+            .fetch_all(&b.dono)
+            .await
+            .unwrap();
+    assert_eq!(
+        h,
+        [
+            json!({ "com_prontuario": true }),
+            json!({ "com_prontuario": false }),
+            json!({ "com_prontuario": false })
+        ]
+    );
+}

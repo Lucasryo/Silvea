@@ -47,6 +47,9 @@ pub struct Plano {
     /// Quanto custaria por mês, na tabela, usar tudo que tem limite.
     na_tabela: i64,
     pessoas: i64,
+    /// O que as mensalidades de quem está dentro somam, pelo preço que cada um contratou.
+    por_mes: i64,
+    titulares: i64,
 }
 
 macro_rules! plano {
@@ -55,8 +58,11 @@ macro_rules! plano {
             "select k.id, k.nome, k.texto, k.preco, k.carencia_dias, k.dependentes, k.desconto, k.ativo, k.versao, \
                     coalesce(i.inclui, '[]') as inclui, coalesce(i.na_tabela, 0)::bigint as na_tabela, \
                     (select count(*) from clube_pessoas x join clube_adesoes a on a.clinica_id = x.clinica_id and a.id = x.adesao_id \
-                      where a.plano_id = k.id and a.situacao = 'ativa' and x.saiu_em is null) as pessoas \
-             from clube_planos k left join lateral ( \
+                      where a.plano_id = k.id and a.situacao = 'ativa' and x.saiu_em is null) as pessoas, \
+                    q.por_mes, q.titulares \
+             from clube_planos k cross join lateral ( \
+                 select coalesce(sum((a.contrato->>'preco')::bigint), 0)::bigint as por_mes, count(*) as titulares \
+                 from clube_adesoes a where a.plano_id = k.id and a.situacao = 'ativa') q left join lateral ( \
                  select jsonb_agg(jsonb_build_object('procedimento_id', p.id, 'nome', p.nome, 'vezes', c.vezes, 'cada', c.cada) \
                                   order by p.nome) as inclui, \
                         sum(p.preco * coalesce(c.vezes, 0) / case c.cada when 'ano' then 12 else 1 end) as na_tabela \

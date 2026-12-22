@@ -16,10 +16,11 @@ use uuid::Uuid;
 use crate::senha::exige_forte;
 
 const COLUNAS: &str = "select id, nome, email, cargo, permissoes_mais as mais, permissoes_menos as menos, ativo, \
-     pin_hash is not null as tem_pin, versao from usuarios";
+     pin_hash is not null as tem_pin, versao, \
+     exists (select 1 from fatores f where f.usuario_id = usuarios.id and f.ligado_em is not null) as fator from usuarios";
 
 #[derive(sqlx::FromRow, Clone)]
-struct Pessoa {
+pub struct Pessoa {
     id: Uuid,
     nome: String,
     email: String,
@@ -28,6 +29,8 @@ struct Pessoa {
     menos: i64,
     ativo: bool,
     tem_pin: bool,
+    /// Segundo fator ligado.
+    pub fator: bool,
     versao: i32,
 }
 
@@ -35,12 +38,16 @@ impl Pessoa {
     fn permissoes(&self) -> Permissoes {
         Permissoes((self.cargo.padrao().0 | self.mais) & !self.menos)
     }
+    /// Mexe na equipe. Só a gerência faz, desfaz ou destranca quem manda.
+    pub fn manda(&self) -> bool {
+        self.cargo == Cargo::Gerencia || self.permissoes().tem(Permissao::GerenciarUsuarios)
+    }
     fn json(&self) -> Value {
         json!({
             "id": self.id, "nome": self.nome, "email": self.email, "cargo": self.cargo,
             "permissoes": self.permissoes().nomes(),
             "mais": Permissoes(self.mais).nomes(), "menos": Permissoes(self.menos).nomes(),
-            "ativo": self.ativo, "tem_pin": self.tem_pin, "versao": self.versao,
+            "ativo": self.ativo, "tem_pin": self.tem_pin, "fator": self.fator, "versao": self.versao,
         })
     }
 }
@@ -57,7 +64,7 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value
     Ok(Json(json!({ "itens": l.iter().map(Pessoa::json).collect::<Vec<_>>() })))
 }
 
-async fn pega(tx: &mut Tx, id: Uuid) -> Resposta<Option<Pessoa>> {
+pub async fn pega(tx: &mut Tx, id: Uuid) -> Resposta<Option<Pessoa>> {
     // Texto fixo, montado só com a lista de colunas acima.
     Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!("{COLUNAS} where id = $1 for update")))
         .bind(id)
@@ -68,7 +75,7 @@ async fn pega(tx: &mut Tx, id: Uuid) -> Resposta<Option<Pessoa>> {
 /// Uma mudança de equipe por vez em cada clínica, e só de quem ainda pode. É isto que garante que a clínica não
 /// fica sem gerência: só gerente tira gerente, ninguém tira a si mesma, e duas que se tiram ao mesmo tempo
 /// passam uma de cada vez, com a segunda já sem sessão.
-async fn tranca(tx: &mut Tx, s: &Sessao) -> Resposta<()> {
+pub async fn tranca(tx: &mut Tx, s: &Sessao) -> Resposta<()> {
     sqlx::query("select pg_advisory_xact_lock(hashtextextended('equipe/' || $1::text, 0))")
         .bind(s.clinica.id)
         .execute(&mut **tx)
@@ -187,9 +194,7 @@ pub async fn muda(
         }
         // Quem ganhou só a permissão de cuidar da equipe não faz nem desfaz gerente: senão bastaria criar uma
         // conta de gerência para virar gerente.
-        let manda =
-            |p: &Pessoa| p.cargo == Cargo::Gerencia || p.permissoes().tem(Permissao::GerenciarUsuarios);
-        if s.cargo != Cargo::Gerencia && (manda(&antes) || manda(&p)) {
+        if s.cargo != Cargo::Gerencia && (antes.manda() || p.manda()) {
             return Err(Erro::SemAcesso);
         }
     }

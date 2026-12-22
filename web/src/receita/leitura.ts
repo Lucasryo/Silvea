@@ -1,5 +1,5 @@
 /** Lê a frase de como tomar: quanto, quantas vezes e até quando. */
-import type { ItemReceita, TipoMedicamento } from '../nucleo/tipos';
+import type { FolhaDaReceita, ItemReceita, Receita, TipoMedicamento } from '../nucleo/tipos';
 import { diaCurto, diaDaSemana, SEMANA, somaDias } from '../nucleo/tempo';
 import { semAcento } from '../nucleo/texto';
 
@@ -145,6 +145,17 @@ export function faltaDe(i: ItemReceita): string {
 /** A folha que o item pede. O servidor manda a mais cuidadosa; antes dele responder, vale o que a pessoa disse. */
 export const folhaDe = (i: ItemReceita): TipoMedicamento => i.folha ?? i.tipo;
 /** Controlado vai em folha sozinha. Vias e validade não aparecem: ainda dependem de conferência. */
+/** Listas A e B da Portaria 344: só no talonário oficial. A receita impressa não serve na farmácia. */
+export const deTalonario = (i: Pick<ItemReceita, 'lista'>): boolean => Boolean(i.lista && !['C1', 'C5'].includes(i.lista));
+const TIPO_FOLHA: Record<FolhaDaReceita['tipo'], string> = { simples: 'Receita', antimicrobiano: 'Antibiótico', controle_especial: 'Controle especial', notificacao: 'Talonário' };
+/** As folhas que saem em PDF, na ordem do servidor. A de talonário fica de fora: é escrita à mão. */
+export function folhasProntas(r: Pick<Receita, 'id' | 'folhas'>): { nome: string; caminho: string }[] {
+  const l = (r.folhas ?? []).map((f, i) => ({ f, i })).filter(({ f }) => f.tipo !== 'notificacao');
+  return l.map(({ f, i }) => {
+    const iguais = l.filter((x) => x.f.tipo === f.tipo);
+    return { nome: TIPO_FOLHA[f.tipo] + (iguais.length > 1 ? ` ${iguais.findIndex((x) => x.i === i) + 1}` : ''), caminho: `/receitas/${r.id}/papel?folha=${i}` };
+  });
+}
 export function folhas(itens: ItemReceita[]): { controlada: boolean; itens: ItemReceita[] }[] {
   const c = itens.filter((i) => folhaDe(i) === 'controlado');
   const s = itens.filter((i) => folhaDe(i) !== 'controlado');

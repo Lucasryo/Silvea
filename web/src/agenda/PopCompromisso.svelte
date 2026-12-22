@@ -10,6 +10,7 @@
   import Icone from '../pecas/Icone.svelte';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
+  import NoPlano from '../clube/NoPlano.svelte';
   import Chamar from '../sala/Chamar.svelte';
   import { agenda } from './estado.svelte';
   import { CAMINHO, movel, NOME, passos } from './grade';
@@ -21,7 +22,7 @@
   const anda = $derived(edita || sessao.pode('MovimentarFila'));
   const meu = $derived(sessao.pode('EditarProntuario') && c?.profissional_id === sessao.eu?.usuario.profissional_id);
   const pode = $derived(c && anda ? passos(c.situacao, edita) : []);
-  let parte = $state<'' | 'cancela' | 'nota'>('');
+  let parte = $state<'' | 'cancela' | 'nota' | 'historia'>('');
   let motivo = $state('');
   let nota = $state('');
   let indo = $state(false);
@@ -83,7 +84,13 @@
             <label class="campo"><span>Recado para a equipe</span><textarea class="entrada" rows="3" maxlength="500" bind:value={nota}></textarea></label>
             <div class="linha"><button type="button" class="bt cresce" onclick={() => (parte = '')}>Voltar</button><button class="bt tinta cresce">Guardar</button></div>
           </form>
+        {:else if parte === 'historia'}
+          <div class="sobe">
+            {#await import('../desfazer/Historia.svelte') then { default: Historia }}<Historia filtro="compromisso_id={c.id}" vazio="Nada mudou neste horário desde que ele foi marcado." />{/await}
+          </div>
+          <button class="bt todo" onclick={() => (parte = '')}>Voltar ao horário</button>
         {:else}
+          {#if anda}<NoPlano paciente={c.paciente.id} compromisso={c.id} />{/if}
           {#if c.nota}<p class="nota"><Icone nome="nota" t={18} />{c.nota}</p>{/if}
           {#if meu && (c.situacao === 'atendimento' || c.situacao === 'chegou' || c.situacao === 'confirmado' || c.situacao === 'marcado')}
             <button class="bt tinta todo" data-foco disabled={indo} onclick={() => atende(fecha)}>{c.situacao === 'atendimento' ? 'Voltar ao atendimento' : `Atender ${primeiro(c.paciente.nome)}`}</button>
@@ -99,6 +106,7 @@
               {#if pode.includes('cancelado')}<button class="bt critico" onclick={() => { motivo = ''; parte = 'cancela'; }}>Cancelar</button>{/if}
             </div>
           {/if}
+          <button class="bt solto todo" onclick={() => (parte = 'historia')}><Icone nome="historia" t={16} />O que já aconteceu aqui</button>
         {/if}
       </div>
     {/snippet}

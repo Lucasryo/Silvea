@@ -178,8 +178,10 @@ async fn le(app: &App, s: &Sessao, de: Dia, ate: Dia) -> Resposta<Arc<Pronta>> {
                 order by d.ordem, d.id), '[]') from profissionais d where d.ativo or d.id = any($1)), \
            'salas', (select coalesce(json_agg(json_build_object('id', id, 'nome', nome) order by ordem, id), '[]') \
                      from salas where ativa), \
-           'tipos', (select coalesce(json_agg(json_build_object('id', id, 'nome', nome, 'duracao_min', duracao_min) \
-                     order by ordem, id), '[]') from tipos_atendimento where ativo), \
+           'tipos', (select coalesce(json_agg(json_build_object('id', id, 'nome', nome, 'duracao_min', duracao_min, \
+                     'cor', cor) order by ordem, id), '[]') from tipos_atendimento where ativo), \
+           'equipamentos', (select coalesce(json_agg(json_build_object('id', id, 'nome', nome) order by ordem, id), '[]') \
+                     from equipamentos where ativo), \
            'bloqueios', (select coalesce(json_agg(json_build_object('id', id, 'profissional_id', profissional_id, \
                      'sala_id', sala_id, 'inicio', inicio, 'fim', fim, 'motivo', motivo) order by inicio, id), '[]') \
                      from bloqueios where fim > ($2::date::timestamp at time zone $4) \

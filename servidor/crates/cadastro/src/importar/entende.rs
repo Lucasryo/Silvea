@@ -1,0 +1,589 @@
+//! Descobre o que é cada coluna e entende cada linha. O que não der para entender é dito em português, com a linha.
+
+use std::collections::HashMap;
+
+use nucleo::registros::{cpf_certo, so_letras};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value, json};
+use time::{Date, Month, OffsetDateTime};
+
+use super::planilha::{Numerada, dia_do_excel};
+use crate::campos::{Campo, Tipo, c, escreve_dia};
+
+/// O que a planilha pode trazer, e por que nomes cada coluna costuma ser chamada.
+pub struct Coluna {
+    pub campo: Campo,
+    pub obrigatorio: bool,
+    nomes: &'static [&'static str],
+}
+
+const fn col(campo: Campo, obrigatorio: bool, nomes: &'static [&'static str]) -> Coluna {
+    Coluna { campo, obrigatorio, nomes }
+}
+
+const SEXO: &[&str] = &["feminino", "masculino", "intersexo"];
+
+pub const PACIENTES: &[Coluna] = &[
+    col(
+        c("nome", "Nome", Tipo::Nome),
+        true,
+        &["nome", "paciente", "nome completo", "nome do paciente", "cliente", "nome paciente"],
+    ),
+    col(c("nome_social", "Nome social", Tipo::Nome), false, &["nome social", "apelido"]),
+    col(c("cpf", "CPF", Tipo::Cpf), false, &["cpf", "cpf do paciente", "cpf cnpj", "documento"]),
+    col(
+        c("nascimento", "Nascimento", Tipo::Passado),
+        false,
+        &[
+            "nascimento",
+            "data de nascimento",
+            "data nascimento",
+            "dt nascimento",
+            "data nasc",
+            "dt nasc",
+            "nasc",
+            "aniversario",
+        ],
+    ),
+    col(
+        c("telefone", "Telefone", Tipo::Telefone),
+        false,
+        &[
+            "telefone",
+            "celular",
+            "whatsapp",
+            "fone",
+            "tel",
+            "telefone celular",
+            "telefone 1",
+            "contato",
+            "telefone principal",
+        ],
+    ),
+    col(c("email", "E-mail", Tipo::Email), false, &["email", "e mail", "correio eletronico"]),
+    col(
+        c("convenio", "Convênio", Tipo::Texto(80)),
+        false,
+        &["convenio", "plano", "plano de saude", "operadora"],
+    ),
+    col(
+        c("convenio_validade", "Validade do convênio", Tipo::Dia),
+        false,
+        &["validade", "validade do convenio", "validade da carteirinha", "validade carteira"],
+    ),
+    col(
+        c("carteirinha", "Carteirinha", Tipo::Texto(40)),
+        false,
+        &["carteirinha", "numero da carteirinha", "carteira", "matricula", "numero do convenio"],
+    ),
+    col(c("cep", "CEP", Tipo::Cep), false, &["cep"]),
+    col(c("rua", "Rua", Tipo::Texto(160)), false, &["rua", "endereco", "logradouro"]),
+    col(c("numero", "Número", Tipo::Texto(20)), false, &["numero", "n", "num", "no", "numero da casa"]),
+    col(c("complemento", "Complemento", Tipo::Texto(80)), false, &["complemento", "compl"]),
+    col(c("bairro", "Bairro", Tipo::Texto(80)), false, &["bairro"]),
+    col(c("cidade", "Cidade", Tipo::Texto(80)), false, &["cidade", "municipio"]),
+    col(c("uf", "Estado", Tipo::Uf), false, &["uf", "estado"]),
+    col(c("mae", "Nome da mãe", Tipo::Nome), false, &["mae", "nome da mae", "filiacao"]),
+    col(c("sexo", "Sexo de registro", Tipo::Opcao(SEXO)), false, &["sexo", "genero"]),
+    col(
+        c("responsavel_nome", "Responsável", Tipo::Nome),
+        false,
+        &["responsavel", "nome do responsavel", "responsavel legal"],
+    ),
+    col(
+        c("responsavel_cpf", "CPF do responsável", Tipo::Cpf),
+        false,
+        &["cpf do responsavel", "cpf responsavel"],
+    ),
+    col(
+        c("emergencia_nome", "Contato de emergência", Tipo::Nome),
+        false,
+        &["contato de emergencia", "emergencia"],
+    ),
+    col(
+        c("emergencia_telefone", "Telefone de emergência", Tipo::Telefone),
+        false,
+        &["telefone de emergencia", "telefone emergencia"],
+    ),
+    col(
+        c("conheceu", "Como conheceu", Tipo::Texto(80)),
+        false,
+        &["como conheceu", "origem", "indicacao", "como nos conheceu"],
+    ),
+    col(
+        c("observacao", "Observação da recepção", Tipo::Texto(500)),
+        false,
+        &["observacao", "observacoes", "obs", "anotacoes"],
+    ),
+];
+
+pub const AGENDA: &[Coluna] = &[
+    col(
+        c("dia", "Dia", Tipo::Dia),
+        true,
+        &[
+            "data",
+            "dia",
+            "data da consulta",
+            "data e hora",
+            "inicio",
+            "data hora",
+            "agendamento",
+            "data do agendamento",
+        ],
+    ),
+    col(
+        c("hora", "Hora", Tipo::Texto(20)),
+        false,
+        &["hora", "horario", "hora inicio", "hora de inicio", "hora inicial"],
+    ),
+    col(
+        c("paciente", "Paciente", Tipo::Nome),
+        true,
+        &["paciente", "nome", "nome do paciente", "cliente", "nome paciente"],
+    ),
+    col(c("cpf", "CPF", Tipo::Cpf), false, &["cpf", "cpf do paciente"]),
+    col(c("telefone", "Telefone", Tipo::Telefone), false, &["telefone", "celular", "whatsapp"]),
+    col(
+        c("profissional", "Profissional", Tipo::Nome),
+        true,
+        &["profissional", "medico", "dentista", "doutor", "agenda", "atendente", "medica"],
+    ),
+    col(
+        c("tipo", "Tipo de atendimento", Tipo::Texto(80)),
+        true,
+        &["tipo", "procedimento", "servico", "tipo de atendimento", "tipo de consulta", "atendimento"],
+    ),
+    col(
+        c("duracao", "Duração em minutos", Tipo::Texto(20)),
+        false,
+        &["duracao", "duracao min", "minutos", "tempo"],
+    ),
+    col(c("nota", "Observação", Tipo::Texto(500)), false, &["observacao", "observacoes", "obs", "nota"]),
+];
+
+pub const PROCEDIMENTOS: &[Coluna] = &[
+    col(c("nome", "Nome", Tipo::Texto(120)), true, &["nome", "procedimento", "servico", "descricao"]),
+    col(
+        c("preco", "Preço", Tipo::Texto(40)),
+        true,
+        &["preco", "valor", "preco particular", "valor particular", "preco de venda", "valor r"],
+    ),
+];
+
+pub fn campos(tipo: &str) -> &'static [Coluna] {
+    match tipo {
+        "agenda" => AGENDA,
+        "procedimentos" => PROCEDIMENTOS,
+        _ => PACIENTES,
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Achada {
+    pub nome: String,
+    pub exemplos: Vec<String>,
+    pub campo: Option<String>,
+}
+
+/// Minúscula, sem acento e sem sinal, com um espaço só. Serve para comparar nome de coluna.
+pub fn limpo(t: &str) -> String {
+    let mut s = String::with_capacity(t.len());
+    for l in t.chars().flat_map(char::to_lowercase) {
+        let l = match l {
+            'á' | 'à' | 'â' | 'ã' | 'ä' => 'a',
+            'é' | 'è' | 'ê' | 'ë' => 'e',
+            'í' | 'ì' | 'î' | 'ï' => 'i',
+            'ó' | 'ò' | 'ô' | 'õ' | 'ö' => 'o',
+            'ú' | 'ù' | 'û' | 'ü' => 'u',
+            'ç' => 'c',
+            'ñ' => 'n',
+            // Letra sobrescrita: "nº".
+            'º' | 'ª' => continue,
+            l if l.is_alphanumeric() => l,
+            _ => ' ',
+        };
+        if l != ' ' || (!s.is_empty() && !s.ends_with(' ')) {
+            s.push(l);
+        }
+    }
+    s.truncate(s.trim_end().len());
+    s
+}
+
+fn numeros(t: &str) -> String {
+    t.chars().filter(char::is_ascii_digit).collect()
+}
+
+/// O Excel come o zero da frente: 05299822472 vira 5299822472.
+fn com_zeros(t: &str, n: usize, menos: usize) -> String {
+    let d = so_letras(t);
+    if d.len() < n && d.len() + menos >= n && d.bytes().all(|b| b.is_ascii_digit()) {
+        format!("{d:0>n$}")
+    } else {
+        d
+    }
+}
+
+/// Esta célula tem jeito de quê?
+fn parece(t: &str) -> Option<&'static str> {
+    let d = numeros(t);
+    if t.contains('@') && t.contains('.') && !t.contains(' ') {
+        return Some("email");
+    }
+    if cpf_certo(&com_zeros(t, 11, 2)) {
+        return Some("cpf");
+    }
+    if t.len() == 9 && t.as_bytes()[5] == b'-' && d.len() == 8 {
+        return Some("cep");
+    }
+    if dia_e_hora(t).is_some_and(|(_, _)| !t.bytes().all(|b| b.is_ascii_digit())) {
+        return Some("dia");
+    }
+    if hora(t).is_some() && t.contains(':') {
+        return Some("hora");
+    }
+    if (10..=13).contains(&d.len()) && t.chars().all(|c| c.is_ascii_digit() || " ()+-.".contains(c)) {
+        return Some("telefone");
+    }
+    let l = limpo(t);
+    if l.split(' ').count() >= 2 && l.chars().all(|c| c.is_alphabetic() || c == ' ') && l.len() < 80 {
+        return Some("nome");
+    }
+    None
+}
+
+/// Tira o cabeçalho e diz o que é cada coluna: primeiro pelo nome, depois pelo que está escrito nela.
+pub fn reconhece(tipo: &str, mut t: Numerada) -> (Vec<Achada>, Numerada) {
+    let campos = campos(tipo);
+    let primeira = t.first().map(|l| l.1.clone()).unwrap_or_default();
+    // Cabeçalho não tem CPF, e-mail nem data. Se tem, a planilha começa direto nos dados.
+    let conhece = |l: &str| campos.iter().any(|c| c.nomes.contains(&limpo(l).as_str()));
+    let com_nome = primeira.iter().any(|l| conhece(l))
+        || !primeira.iter().any(|l| matches!(parece(l), Some("cpf" | "email" | "dia" | "telefone" | "cep")));
+    let nomes: Vec<String> =
+        if com_nome { t.remove(0).1 } else { (1..=primeira.len()).map(|n| format!("Coluna {n}")).collect() };
+    let mut usados: Vec<&str> = vec![];
+    let mut achadas: Vec<Achada> = nomes
+        .into_iter()
+        .enumerate()
+        .map(|(i, nome)| {
+            let exemplos: Vec<String> = t
+                .iter()
+                .filter_map(|l| l.1.get(i).filter(|v| !v.is_empty()))
+                .take(3)
+                .map(|v| v.chars().take(60).collect())
+                .collect();
+            let chave = limpo(&nome);
+            let campo =
+                campos.iter().find(|c| c.nomes.contains(&chave.as_str()) && !usados.contains(&c.campo.id));
+            usados.extend(campo.map(|c| c.campo.id));
+            Achada {
+                nome: nome.chars().take(80).collect(),
+                exemplos,
+                campo: campo.map(|c| c.campo.id.to_owned()),
+            }
+        })
+        .collect();
+    for (i, a) in achadas.iter_mut().enumerate().filter(|(_, a)| a.campo.is_none()) {
+        let (mut total, mut jeitos) = (0u32, HashMap::<&str, u32>::new());
+        for v in t.iter().filter_map(|l| l.1.get(i).filter(|v| !v.is_empty())).take(50) {
+            total += 1;
+            if let Some(j) = parece(v) {
+                *jeitos.entry(j).or_default() += 1;
+            }
+        }
+        let Some((jeito, n)) = jeitos.into_iter().max_by_key(|(_, n)| *n) else { continue };
+        if n * 10 < total * 8 {
+            continue;
+        }
+        let campo = match (tipo, jeito) {
+            ("procedimentos", _) => continue,
+            // Data sem nome numa lista de pacientes pode ser a última consulta: a pessoa escolhe.
+            ("pacientes", "dia" | "hora") => continue,
+            ("agenda", "nome") => "paciente",
+            (_, j) => j,
+        };
+        if campos.iter().any(|c| c.campo.id == campo) && !usados.contains(&campo) {
+            usados.push(campo);
+            a.campo = Some(campo.to_owned());
+        }
+    }
+    (achadas, t)
+}
+
+fn mes(t: &str) -> Option<u8> {
+    const M: [&str; 12] =
+        ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+    t.parse()
+        .ok()
+        .or_else(|| M.iter().position(|m| t.get(..3) == Some(m)).and_then(|i| u8::try_from(i + 1).ok()))
+}
+
+/// `21/12/2026`, `21-12-26`, `2026-12-21`, `21.12.2026 10:30`, `21 de dezembro de 2026` ou o número do Excel.
+pub fn dia_e_hora(t: &str) -> Option<(Date, Option<(u8, u8)>)> {
+    let t = t.trim();
+    if t.len() == 5 && t.bytes().all(|b| b.is_ascii_digit()) {
+        let n: f64 = t.parse().ok()?;
+        return dia_do_excel(n, false).filter(|_| n > 3000.0).map(|d| (d.date(), None));
+    }
+    let limpa = t.to_lowercase().replace(" de ", "/");
+    let (dia, resto) = limpa.split_once([' ', 't']).map_or((limpa.as_str(), ""), |(a, b)| (a, b.trim()));
+    let p: Vec<&str> = dia.split(['/', '-', '.']).collect();
+    let [a, b, z] = p.as_slice() else { return None };
+    let (d, m, ano) = if a.len() == 4 { (*z, *b, *a) } else { (*a, *b, *z) };
+    let ano: i32 = match ano.len() {
+        4 => ano.parse().ok()?,
+        // 26 é 2026, 58 é 1958: dez anos à frente é o teto.
+        2 => {
+            let n: i32 = ano.parse().ok()?;
+            let agora = OffsetDateTime::now_utc().year();
+            if 2000 + n > agora + 10 { 1900 + n } else { 2000 + n }
+        }
+        _ => return None,
+    };
+    let data = Date::from_calendar_date(ano, Month::try_from(mes(m)?).ok()?, d.parse().ok()?).ok()?;
+    let h = resto.trim_start_matches(|c: char| !c.is_ascii_digit());
+    if h.is_empty() { Some((data, None)) } else { hora(h).map(|h| (data, Some(h))) }
+}
+
+/// `10:30`, `10h30`, `10h`, `10:30:00`, `9`.
+fn hora(t: &str) -> Option<(u8, u8)> {
+    let t = t.trim().to_lowercase().replace("hs", "h").replace("min", "");
+    let mut p = t.trim_end_matches('h').split([':', 'h']);
+    let h: u8 = p.next()?.trim().parse().ok()?;
+    let m: u8 = p.next().map_or(Some(0), |m| m.trim().parse().ok())?;
+    let segundos = p.next().is_none_or(|s| s.trim().parse::<f32>().is_ok());
+    (h < 24 && m < 60 && segundos).then_some((h, m))
+}
+
+/// `R$ 1.234,56`, `1234.56`, `1.234` ou `80`, em centavos.
+fn reais(t: &str) -> Option<i64> {
+    let t: String =
+        t.chars().filter(|c| !c.is_whitespace()).collect::<String>().replace("R$", "").replace("r$", "");
+    if t.is_empty() || !t.chars().all(|c| c.is_ascii_digit() || ",.".contains(c)) {
+        return None;
+    }
+    // O último sinal seguido de um ou dois números separa os centavos. Os outros são de milhar.
+    let (inteiro, cent) = match t.rfind([',', '.']) {
+        Some(i) if (1..=2).contains(&(t.len() - i - 1)) => (&t[..i], &t[i + 1..]),
+        Some(i) if t.len() - i - 1 != 3 => return None,
+        _ => (t.as_str(), ""),
+    };
+    let i: i64 = numeros(inteiro).parse().ok().filter(|i| *i < 10_000_000)?;
+    let c: i64 = if cent.is_empty() { 0 } else { format!("{cent:0<2}").parse().ok()? };
+    Some(i * 100 + c)
+}
+
+/// Uma linha entendida. `erro` não deixa entrar; `avisos` conta o que ficou de fora.
+#[derive(Debug, Default)]
+pub struct Linha {
+    pub dados: Map<String, Value>,
+    pub avisos: Vec<String>,
+    pub erro: Option<String>,
+}
+
+/// O valor do jeito que a ficha espera, antes de passar pela mesma regra da tela.
+fn ajeita(campo: &Campo, v: &str) -> Value {
+    match campo.tipo {
+        Tipo::Cpf => json!(com_zeros(v, 11, 2)),
+        Tipo::Cep => json!(com_zeros(v, 8, 1)),
+        Tipo::Passado | Tipo::Dia => {
+            json!(dia_e_hora(v).map_or_else(|| v.to_owned(), |(d, _)| escreve_dia(d)))
+        }
+        Tipo::Opcao(_) => json!(match limpo(v).as_str() {
+            "f" | "fem" | "feminino" | "mulher" => "feminino",
+            "m" | "masc" | "masculino" | "homem" => "masculino",
+            "intersexo" => "intersexo",
+            _ => v,
+        }),
+        // Duas vezes o mesmo telefone na célula, ou um com o nome da pessoa ao lado: fica o primeiro.
+        Tipo::Telefone => json!(v.split(['/', ';', ',']).next().unwrap_or(v).trim()),
+        _ => json!(v),
+    }
+}
+
+fn recado(e: &nucleo::Erro) -> String {
+    match e {
+        nucleo::Erro::Invalido { mensagem, .. } => mensagem.clone(),
+        _ => "não deu para entender.".into(),
+    }
+}
+
+/// `mapa` diz, para cada coluna do arquivo, que campo ela é. Campo opcional que não serve fica de fora com aviso:
+/// perder um telefone torto é melhor que perder o paciente. O obrigatório vira erro.
+pub fn entende(tipo: &str, mapa: &[Option<&Coluna>], celulas: &[String]) -> Linha {
+    let mut l = Linha::default();
+    for (c, v) in mapa.iter().zip(celulas).filter_map(|(c, v)| c.map(|c| (c, v.trim()))) {
+        let campo = &c.campo;
+        if v.is_empty() || v == "-" {
+            continue;
+        }
+        if tipo == "agenda" && campo.id == "dia" {
+            match dia_e_hora(v) {
+                Some((d, h)) => {
+                    l.dados.insert("dia".into(), json!(escreve_dia(d)));
+                    if let Some((h, m)) = h {
+                        l.dados.entry("hora").or_insert(json!(format!("{h:02}:{m:02}")));
+                    }
+                }
+                None => l.erro = Some("Não entendi a data. Use 21/12/2026.".into()),
+            }
+            continue;
+        }
+        if tipo == "agenda" && campo.id == "hora" {
+            // A coluna de hora manda na hora que veio junto da data.
+            match hora(v).or_else(|| dia_e_hora(v).and_then(|x| x.1)) {
+                Some((h, m)) => {
+                    l.dados.insert("hora".into(), json!(format!("{h:02}:{m:02}")));
+                }
+                None => l.erro = Some("Não entendi a hora. Use 10:30.".into()),
+            }
+            continue;
+        }
+        if campo.id == "duracao" {
+            match numeros(v).parse::<i32>().ok().filter(|n| (5..=720).contains(n)) {
+                Some(n) => {
+                    l.dados.insert("duracao".into(), json!(n));
+                }
+                None => l.avisos.push("Duração fora do comum: vale a do tipo de atendimento.".into()),
+            }
+            continue;
+        }
+        if campo.id == "preco" {
+            match reais(v) {
+                Some(n) => {
+                    l.dados.insert("preco".into(), json!(n));
+                }
+                None => l.erro = Some("Não entendi o preço. Use 1234,56.".into()),
+            }
+            continue;
+        }
+        if campo.id == "convenio"
+            && matches!(limpo(v).as_str(), "particular" | "nenhum" | "nao tem" | "sem convenio")
+        {
+            continue;
+        }
+        match campo.arruma(&ajeita(campo, v)) {
+            Ok(Value::Null) => {}
+            Ok(v) => {
+                l.dados.insert(campo.id.into(), v);
+            }
+            Err(e) if c.obrigatorio => l.erro = Some(recado(&e)),
+            Err(e) => l.avisos.push(format!("{} Ficou em branco.", recado(&e))),
+        }
+    }
+    if l.erro.is_none()
+        && let Some(c) = campos(tipo).iter().find(|c| c.obrigatorio && !l.dados.contains_key(c.campo.id))
+    {
+        l.erro = Some(format!("Falta {}.", c.campo.nome.to_lowercase()));
+    }
+    if tipo == "agenda" && l.erro.is_none() && !l.dados.contains_key("hora") {
+        l.erro = Some("Falta a hora.".into());
+    }
+    l
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    fn tabela(t: &[&[&str]]) -> Numerada {
+        t.iter().map(|l| (1, l.iter().map(|c| (*c).to_owned()).collect())).collect()
+    }
+    fn mapa(l: &[Achada]) -> Vec<Option<&str>> {
+        l.iter().map(|a| a.campo.as_deref()).collect()
+    }
+
+    #[test]
+    fn reconhece_por_nome_e_por_conteudo() {
+        let (a, l) = reconhece(
+            "pacientes",
+            tabela(&[
+                &["Nome do Paciente", "C.P.F.", "Dt. Nasc.", "Nº", "xyz", "Contato 2", "Última consulta"],
+                &[
+                    "Ana Souza",
+                    "529.982.247-25",
+                    "01/02/1980",
+                    "10",
+                    "ana@x.exemplo",
+                    "(11) 90000-0000",
+                    "01/02/2024",
+                ],
+            ]),
+        );
+        assert_eq!(
+            mapa(&a),
+            [
+                Some("nome"),
+                Some("cpf"),
+                Some("nascimento"),
+                Some("numero"),
+                Some("email"),
+                Some("telefone"),
+                None
+            ]
+        );
+        assert_eq!((l.len(), a[0].exemplos[0].as_str()), (1, "Ana Souza"));
+        // Sem cabeçalho.
+        let (a, l) =
+            reconhece("pacientes", tabela(&[&["Ana Souza", "52998224725"], &["Bia Lima", "11144477735"]]));
+        assert_eq!((mapa(&a), l.len(), a[0].nome.as_str()), (vec![Some("nome"), Some("cpf")], 2, "Coluna 1"));
+        let (a, _) = reconhece(
+            "agenda",
+            tabela(&[&["Data", "Hora", "Paciente", "Médico", "Tipo"], &["", "", "", "", ""]]),
+        );
+        assert_eq!(
+            mapa(&a),
+            [Some("dia"), Some("hora"), Some("paciente"), Some("profissional"), Some("tipo")]
+        );
+    }
+
+    #[test]
+    fn dia_hora_e_dinheiro() {
+        let d = |t: &str| dia_e_hora(t).map(|(d, h)| (escreve_dia(d), h));
+        for t in ["21/12/2026", "21-12-26", "2026-12-21", "21.12.2026", "46377", "21 de dezembro de 2026"] {
+            assert_eq!(d(t), Some(("2026-12-21".into(), None)), "{t}");
+        }
+        assert_eq!(d("21/12/2026 10h30"), Some(("2026-12-21".into(), Some((10, 30)))));
+        assert_eq!(d("2026-12-21T10:30:00"), Some(("2026-12-21".into(), Some((10, 30)))));
+        assert_eq!(d("01/02/58").unwrap().0, "1958-02-01");
+        for t in ["31/02/2020", "21/13/2026", "abc", "", "1/2", "21/12/2026 25:00"] {
+            assert_eq!(d(t), None, "{t}");
+        }
+        assert_eq!(
+            [hora("9h"), hora("09:05:00"), hora("10h30min"), hora("24:00"), hora("x")],
+            [Some((9, 0)), Some((9, 5)), Some((10, 30)), None, None]
+        );
+        for (t, n) in [
+            ("R$ 1.234,56", 123_456),
+            ("1234.56", 123_456),
+            ("1.234", 123_400),
+            ("80", 8000),
+            ("80,5", 8050),
+            ("1,234.50", 123_450),
+        ] {
+            assert_eq!(reais(t), Some(n), "{t}");
+        }
+        assert!(["", "-10", "dez", "1.2345", "R$"].iter().all(|t| reais(t).is_none()));
+    }
+
+    #[test]
+    fn linha_torta_entra_com_aviso_e_sem_nome_nao_entra() {
+        let campos: Vec<Option<&Coluna>> = ["nome", "cpf", "telefone", "sexo", "convenio", "cep"]
+            .iter()
+            .map(|id| PACIENTES.iter().find(|c| c.campo.id == *id))
+            .collect();
+        let l = |v: [&str; 6]| entende("pacientes", &campos, &v.map(str::to_owned));
+        let a = l(["Ana Souza", "191", "(11) 90000-0000 / 3333", "F", "Particular", "1310100"]);
+        assert!(a.erro.is_none() && a.avisos.len() == 1, "{a:?}");
+        assert_eq!(
+            Value::Object(a.dados),
+            json!({ "nome": "Ana Souza", "telefone": "(11) 90000-0000", "sexo": "feminino", "cep": "01310100" })
+        );
+        assert_eq!(l(["Ana Souza", "529982247-25", "", "", "", ""]).dados["cpf"], "52998224725");
+        assert_eq!(l(["", "52998224725", "", "", "", ""]).erro.unwrap(), "Falta nome.");
+        assert_eq!(com_zeros("0191", 11, 2), "0191");
+        assert_eq!(com_zeros("1234567890", 11, 2), "01234567890");
+    }
+}

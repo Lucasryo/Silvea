@@ -155,6 +155,13 @@ pub fn traduz(e: Erro) -> Erro {
             Erro::invalido("desconto_maior", "Os descontos passam do valor do atendimento.")
         }
         Some("sessoes_demais") => Erro::invalido("sessoes_demais", "Passou das sessões autorizadas."),
+        Some("estorno_maior") => {
+            Erro::invalido("estorno_maior", "A devolução passa do que ainda resta deste pagamento.")
+        }
+        Some("ja_devolvido") => Erro::conflito(
+            "ja_devolvido",
+            "Parte deste dinheiro já foi devolvida. Desfaça a devolução, ou devolva o que falta.",
+        ),
         Some("uma_regra_por_vez") => Erro::conflito(
             "regra_repetida",
             "Já existe uma regra assim valendo neste período. Encerre aquela antes.",

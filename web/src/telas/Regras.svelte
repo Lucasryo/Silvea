@@ -1,9 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { flip } from 'svelte/animate';
   import Frase from '../config/Frase.svelte';
   import { AREAS } from '../config/frase';
-  import Topo from '../config/Topo.svelte';
+  import Grupo from '../config/Grupo.svelte';
+  import Item from '../config/Item.svelte';
   import type { Regra, Regras } from '../gestao/tipos';
   import Chave from '../modulos/Chave.svelte';
   import { ehErro, le, pede, recado } from '../nucleo/api';
@@ -11,17 +11,22 @@
   import type { Id } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
+  import Abas from '../pecas/novas/Abas.svelte';
+  import Faixa from '../pecas/novas/Faixa.svelte';
+  import { naLinha } from '../pecas/novas/linha';
+  import Osso from '../pecas/novas/Osso.svelte';
+  import Tabela from '../pecas/novas/Tabela.svelte';
   import Pop from '../pecas/Pop.svelte';
+  import Vazio from '../pecas/Vazio.svelte';
 
   /** As regras em ordem: quando duas mandam o contrário, vence a de cima. */
   let v = $state.raw<Regras | null>(null);
   let erro = $state('');
-  let aberta = $state<Id | 'nova' | null>(null);
+  let aberta = $state.raw<{ id: Id | 'nova'; de: Origem } | null>(null);
   let area = $state('');
   let indo = $state<string[]>([]);
   let leva = $state<Id | null>(null);
   let fixa = $state.raw<{ r: Regras['fixas'][number]; de: Origem } | null>(null);
-  let painel = $state<HTMLElement>();
   async function busca(): Promise<void> {
     try {
       v = await le<Regras>('/regras');
@@ -30,18 +35,11 @@
       erro = recado(e);
     }
   }
-  onMount(async () => {
-    await busca();
-    if (innerWidth > 1100) aberta = v?.itens[0]?.id ?? null;
-  });
+  onMount(() => void busca());
   const areaDe = (r: Regra): string => v!.pecas.quando.find((q) => q.id === r.quando)?.area ?? '';
   const vista = $derived((v?.itens ?? []).filter((r) => !area || areaDe(r) === area));
   const n = (id: Id): number => v!.itens.findIndex((r) => r.id === id) + 1;
   const tem = $derived(new Set((v?.itens ?? []).map(areaDe)));
-  function abre(id: Id | 'nova'): void {
-    aberta = id;
-    if (innerWidth <= 1100) requestAnimationFrame(() => painel?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }));
-  }
   async function vira(r: Regra, volta = false): Promise<void> {
     indo = [...indo, r.id];
     try {
@@ -75,157 +73,99 @@
     const i = r.frase.indexOf(', ');
     return [r.frase.slice(0, i + 2), r.frase.slice(i + 2)];
   };
-  const atual = $derived(v?.itens.find((r) => r.id === aberta) ?? null);
+  const atual = $derived(v?.itens.find((r) => r.id === aberta?.id) ?? null);
 </script>
 
+<Faixa>
+  <Abas nome="Assunto" opcoes={[{ v: '', t: 'Todas', n: v?.itens.length }, ...AREAS.filter((a) => tem.has(a.v))]} valor={area} onmuda={(x) => (area = x)} naFaixa />
+  <span class="cresce"></span>
+  <button class="bt tinta" disabled={!v} onclick={(e) => (aberta = { id: 'nova', de: origemDe(e) })}><Icone nome="mais" t={16} />Regra nova</button>
+</Faixa>
 <div class="pagina">
-  <Topo titulo="Regras da clínica" sub="Frases que o sistema segue. Toque numa delas para mudar ou testar."><button class="bt tinta" disabled={!v} onclick={() => abre('nova')}><Icone nome="mais" t={18} />Regra nova</button></Topo>
   {#if erro}<p class="erro" role="alert">{erro} <button class="bt link" onclick={busca}>Tentar de novo</button></p>{/if}
-  {#if v}
-    <div class="duas">
-      <div>
-        <div class="linha quebra" role="group" aria-label="Assunto"><button class="pilula" aria-pressed={!area} onclick={() => (area = '')}>Todas</button>{#each AREAS.filter((a) => tem.has(a.v)) as a (a.v)}<button class="pilula" aria-pressed={area === a.v} onclick={() => (area = area === a.v ? '' : a.v)}>{a.t}</button>{/each}</div>
-        <div class="linha larga tit"><h2>Escritas pela clínica</h2><small>a de cima vence</small></div>
-        <ol>
-          {#each vista as r, i (r.id)}
+  {#if !v}{#if !erro}<Osso n={8} />{/if}
+  {:else}
+    {#if vista.length}
+      <Tabela nome="Regras escritas pela clínica" vez={v}>
+        {#snippet alto()}<th class="ordem">Ordem</th><th>Regra</th><th class="larga">Situação</th><th class="acao">Ligada</th>{/snippet}
+        {#snippet linhas()}
+          {#each vista as r (r.id)}
             {const p = $derived(parte(r))}
-            <li class={['sobe', { vez: aberta === r.id, off: !r.ligada, leva: leva === r.id }]} style:--i={Math.min(i, 8)} animate:flip={{ duration: 300 }}
+            <tr data-id={r.id} class={['toca', { off: !r.ligada, leva: leva === r.id }]} onclick={naLinha((e) => (aberta = { id: r.id, de: origemDe(e) }))}
               ondragover={(e) => { if (leva) e.preventDefault(); }} ondrop={(e) => { e.preventDefault(); if (leva && leva !== r.id) move(leva, n(r.id) - 1); leva = null; }}>
-              <button class="punho" draggable="true" aria-label="Regra {n(r.id)}. Arraste ou use as setas para mudar a ordem" ondragstart={(e) => { leva = r.id; e.dataTransfer?.setData('text/plain', r.id); }} ondragend={() => (leva = null)}
-                onkeydown={(e) => { const d = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0; const para = n(r.id) - 1 + d; if (d && para >= 0 && para < v!.itens.length) { e.preventDefault(); move(r.id, para); } }}>{n(r.id)}</button>
-              <button class="abre" aria-pressed={aberta === r.id} onclick={() => abre(r.id)}>{p[0]}<b>{p[1]}</b>{#if !r.cumpre}<small>escrita, ainda sem efeito</small>{/if}</button>
-              <Chave nome={r.frase} on={r.ligada} espera={indo.includes(r.id)} onmuda={() => vira(r)} />
-              {#if r.vencida_por && r.ligada}<p class="briga"><Icone nome="alerta" t={17} /><span class="cresce">A {n(r.vencida_por)} manda o contrário e vem antes, então vence.</span><button class="bt link" onclick={() => move(r.id, n(r.vencida_por!) - 1)}>Pôr esta antes</button></p>{/if}
-            </li>
-          {:else}<li class="apoio nada">Nenhuma regra ainda. A primeira pode ser avisar quem atende quando a espera passa de 20 minutos.</li>{/each}
-        </ol>
-        {#if !area}
-          <div class="linha larga tit"><h2>Protegem o paciente</h2><small>sempre ligadas</small></div>
-          <ul>{#each v.fixas as f (f.id)}{const p = $derived(parte(f))}<li><button class="abre fixa" onclick={(e) => (fixa = { r: f, de: origemDe(e) })}><Icone nome="cadeado" t={17} /><span>{p[0]}<b>{p[1]}</b></span></button></li>{/each}</ul>
-        {/if}
-      </div>
-      <div class="lado" bind:this={painel}>
-        {#if aberta && (aberta === 'nova' || atual)}{#key `${aberta} ${atual?.versao}`}<div class="surge"><Frase regra={atual} pecas={v.pecas} numero={atual ? n(atual.id) : 0} onsai={() => (aberta = null)} onvelha={busca} onpronto={(r) => { void busca().then(() => (aberta = r.id)); }} /></div>{/key}{/if}
-      </div>
-    </div>
+              <td class="marca ordem"><button class="punho" draggable="true" aria-label="Regra {n(r.id)}. Arraste ou use as setas para mudar a ordem" ondragstart={(e) => { leva = r.id; e.dataTransfer?.setData('text/plain', r.id); }} ondragend={() => (leva = null)}
+                onkeydown={(e) => { const d = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0; const para = n(r.id) - 1 + d; if (d && para >= 0 && para < v!.itens.length) { e.preventDefault(); move(r.id, para); } }}>{n(r.id)}</button></td>
+              <td class="um frase"><button onclick={(e) => (aberta = { id: r.id, de: origemDe(e) })}>{p[0]}<b>{p[1]}</b></button></td>
+              <td class="larga">{#if r.vencida_por && r.ligada}<button class="bt solto briga" aria-label="A regra {n(r.vencida_por)} manda o contrário e vence. Pôr esta antes dela" onclick={() => move(r.id, n(r.vencida_por!) - 1)}><Icone nome="alerta" t={15} />A {n(r.vencida_por)} vence. Pôr antes</button>{:else if !r.cumpre}<span class="apoio">Ainda sem efeito</span>{:else if r.ligada}<span class="apoio">Valendo</span>{:else}<span class="apoio">Desligada</span>{/if}</td>
+              <td class="acao dois"><Chave nome={r.frase} on={r.ligada} espera={indo.includes(r.id)} onmuda={() => vira(r)} /></td>
+            </tr>
+          {/each}
+        {/snippet}
+      </Tabela>
+      <p class="miudo pe">Quando duas mandam o contrário, vale a de cima. Arraste pelo número para mudar a ordem.</p>
+    {:else}<Vazio titulo="Nenhuma regra aqui" texto="A primeira pode ser avisar quem atende quando a espera passa de 20 minutos." />{/if}
+    {#if !area}
+      <div class="fixas"><Grupo titulo="Protegem o paciente" sub="Sempre ligadas">{#each v.fixas as f (f.id)}<Item nome={f.frase.replace(/\.$/, '')} onabre={(e) => (fixa = { r: f, de: origemDe(e) })} />{/each}</Grupo></div>
+    {/if}
   {/if}
 </div>
+{#if aberta && v && (aberta.id === 'nova' || atual)}
+  <Pop titulo={atual ? `Regra ${n(atual.id)}` : 'Regra nova'} sub="Toque no que está sublinhado para mudar." de={aberta.de} tipo="gaveta" largura={500} onfecha={() => (aberta = null)}>
+    {#snippet children()}{#key `${aberta!.id} ${atual?.versao}`}<Frase regra={atual} pecas={v!.pecas} onvelha={busca} onpronto={(r) => { const de = aberta?.de; void busca().then(() => { if (de) aberta = { id: r.id, de }; }); }} />{/key}{/snippet}
+  </Pop>
+{/if}
 {#if fixa}<Pop titulo="Esta não desliga" de={fixa.de} largura={360} onfecha={() => (fixa = null)}>{#snippet children()}<p>{fixa!.r.frase}</p><p class="apoio porque">{fixa!.r.porque}</p>{/snippet}</Pop>{/if}
 
 <style>
-  .duas {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 420px;
-    gap: 32px;
-    align-items: start;
+  .ordem {
+    width: 64px;
   }
-  .lado {
-    position: sticky;
-    top: 20px;
-    scroll-margin-top: 12px;
-  }
-  .tit {
-    margin: 22px 0 6px;
-  }
-  .tit h2 {
-    font-size: 14px;
-  }
-  small {
-    font-size: 12.5px;
-    font-weight: 400;
-    color: var(--tinta-2);
-  }
-  ol li,
-  ul li {
-    border-top: 1px solid var(--linha);
-  }
-  ol li {
-    display: grid;
-    grid-template-columns: 44px minmax(0, 1fr) auto;
-    align-items: center;
-    margin: 0 -10px;
-    padding: 0 6px 0 2px;
-    border-radius: 2px;
-    background: #fff;
-    transition: background-color 180ms;
-  }
-  ol li.vez {
-    border-radius: var(--r);
-    background: var(--suave);
-  }
-  .leva {
-    opacity: 0.5;
+  td.ordem {
+    padding: 0 0 0 6px;
   }
   .punho {
-    align-self: stretch;
+    min-width: var(--alvo);
     min-height: var(--alvo);
     border-radius: var(--r-p);
     color: var(--tinta-2);
     font-weight: 600;
+    text-align: center;
     cursor: grab;
   }
-  .abre {
-    min-height: 50px;
-    padding: 8px 0;
-    text-align: left;
+  .punho:hover {
+    background: var(--linha);
+  }
+  .leva {
+    opacity: 0.5;
+  }
+  td.frase {
+    white-space: normal;
+  }
+  .frase button {
+    padding: 5px 0;
     line-height: 1.4;
+    text-align: left;
   }
-  .abre small {
-    display: block;
-  }
-  .off .abre {
+  .off .frase {
     color: var(--tinta-2);
   }
   b {
     font-weight: 600;
   }
-  .fixa {
-    display: flex;
-    gap: 14px;
-    align-items: center;
-    width: 100%;
-  }
-  .fixa :global(svg) {
-    flex: none;
-    color: var(--tinta-3);
-  }
-  .fixa:hover,
-  ol li:not(.vez) .abre:hover {
-    color: var(--link);
-  }
   .briga {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    grid-column: 1 / -1;
-    margin: 0 -4px 8px 0;
-    padding: 2px 4px 2px 14px;
-    border-radius: var(--r);
-    background: var(--atencao-suave);
-    color: var(--atencao);
-    font-size: 13px;
-    font-weight: 500;
-  }
-  .briga .bt {
+    margin-left: -13px;
     color: var(--atencao);
   }
-  .nada {
-    display: block;
-    padding: 18px 10px;
+  .acao :global(button) {
+    margin-left: auto;
+  }
+  .pe {
+    margin: 12px 0 0;
+  }
+  .fixas {
+    margin-top: 22px;
   }
   .porque {
     margin-top: 10px;
-  }
-  @media (max-width: 1100px) {
-    .duas {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .lado {
-      position: static;
-      order: -1;
-    }
-    .lado:empty {
-      display: none;
-    }
   }
 </style>

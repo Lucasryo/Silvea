@@ -1,0 +1,260 @@
+# Desfazer
+
+O que cada ação do Silvea faz quando a pessoa volta atrás. A especificação está em `docs/PRODUTO.md`; o contrato das rotas, em `docs/API.md`.
+
+## Como funciona
+- O banco anota sozinho, linha por linha, o que cada pedido mudou, na mesma transação da mudança (`banco/migracoes/0030_desfazer.sql`). Voltar é aplicar o contrário dessas linhas, também numa transação só: tudo ou nada.
+- A prévia não é um palpite. O banco desfaz de verdade, conta o que aconteceu e devolve a transação.
+- Nada se apaga. Dinheiro, estoque, recado e chamada ficam guardados como desfeitos, com quem, quando e por quê. O próprio desfazer é um passo, e se refaz.
+- O que veio depois sobre a mesma coisa volta junto, com a frase na prévia. Se uma parte não pode voltar, nada volta, e a tela mostra o caminho.
+- Prévia velha não executa: volta 409 com a prévia nova.
+
+## Quem pode
+- Quem fez desfaz o próprio passo no mesmo dia, se ainda tem a permissão da ação.
+- O que o paciente fez pelo celular, quem cuida daquilo desfaz no mesmo dia.
+- Passo de outra pessoa ou de outro dia pede também `DesfazerDosOutros`, que a Gerência tem.
+- Se vão passos juntos, a regra vale para cada um deles.
+
+## Pesos
+- **Leve**: um toque.
+- **Motivo**: pede uma frase.
+- **Forte**: pede PIN e motivo. O maior peso do que vai junto vale para o conjunto.
+
+## Agenda e recepção
+| Ação | Nome | Peso | O que volta | O que fica | Quando não dá, e o que fazer |
+|---|---|---|---|---|---|
+| Marcar | `compromisso.marcou` | Leve | O horário sai da agenda, e a pessoa volta para a lista de espera se veio de lá | Mensagem que já saiu | Já há atendimento escrito: leve o texto para a pessoa certa |
+| Mudar dia, hora, profissional, sala ou encaixe | `compromisso.mudou_de_lugar` | Leve | O horário volta ao lugar de antes | Mensagem que já saiu | O lugar foi ocupado: oferece os livres mais perto |
+| Trocar o tipo | `compromisso.mudou_o_tipo` | Leve | O tipo de antes | | |
+| Trocar o convênio | `compromisso.mudou_o_convenio` | Leve | O convênio de antes | | |
+| Mudar a nota | `compromisso.mudou_a_nota` | Leve | A nota de antes | | |
+| Confirmar | `compromisso.confirmou` | Leve | Volta para marcado | | |
+| Chegada, no balcão ou pelo celular | `compromisso.chegou` | Leve | Volta para marcado ou confirmado. Pagamento e atendimento da chegada aparecem para voltar junto | | Evolução encerrada: adendo |
+| Chamar na televisão | `compromisso.chamou`, `compromisso.tirou_da_tela` | Leve | A chamada sai da televisão, ou volta | Quem ouviu, ouviu | |
+| Começar | `compromisso.comecou` | Leve | Volta para a fila | | Evolução encerrada: adendo |
+| Finalizar | `compromisso.finalizou` | Motivo | Volta para atendimento | | Evolução encerrada: adendo, ou "registrada no paciente errado" |
+| Falta | `compromisso.faltou` | Leve | O horário volta | | Lugar ocupado: oferece os livres mais perto |
+| Cancelar | `compromisso.cancelou` | Motivo | O horário volta, com tudo o que tinha | Mensagem que já saiu | Lugar ocupado: oferece os livres mais perto. Dia que passou: marcar de novo |
+| Reabrir | `compromisso.reabriu` | Leve | Volta a ficar cancelado ou com falta | | |
+| Dar um passo atrás | `compromisso.voltou` | Leve | A situação de antes | | |
+| Trocar dois de lugar | `compromisso.trocou` | Leve | Os dois, juntos | Mensagem que já saiu | Um dos lugares foi ocupado: ver a agenda |
+| Pedir retorno | `compromisso.pediu_retorno` | Leve | O prazo de antes | | |
+| Dispensar retorno | `compromisso.dispensou_retorno` | Leve | Volta para a lista de quem precisa voltar | | |
+| Paciente marcou pelo link | `compromisso.marcou_pelo_link` | Motivo | O horário sai da agenda | O paciente viu a confirmação: avise | Já há atendimento escrito |
+| Marcar série | `serie.marcou` | Motivo | A série inteira sai | Mensagem que já saiu | Uma das visitas já aconteceu: cancele as próximas |
+| Mudar série | `serie.mudou` | Leve | Todas as visitas que mudaram | | Um dos lugares foi ocupado |
+| Cancelar série | `serie.cancelou` | Motivo | Todas as visitas canceladas | | Um dos lugares foi ocupado |
+| Bloquear | `bloqueio.bloqueou` | Leve | O horário fica livre | | |
+| Tirar bloqueio | `bloqueio.tirou_o_bloqueio` | Leve | O bloqueio volta | | Alguém foi marcado ali: remarque antes |
+| Entrar na espera | `espera.entrou_na_espera` | Leve | Sai da lista | | |
+| Sair da espera | `espera.saiu_da_espera` | Leve | Volta ao mesmo lugar da lista | | |
+| Cadastrar paciente | `paciente.criou` | Motivo | O cadastro sai da lista | | Já tem história: corrija os dados |
+| Mudar cadastro | `paciente.mudou` | Leve | Os dados de antes | | |
+| Sala | `sala.criou`, `sala.mudou` | Leve | Como era antes | | Já tem horário nela: tire de uso |
+| Equipamento | `equipamento.criou`, `equipamento.mudou` | Leve | Como era antes | | Já tem horário: tire de uso |
+| Tipo de atendimento | `tipo.criou`, `tipo.mudou` | Leve | Como era antes, com quem atende | | Já tem horário: tire de uso |
+| Motivo da lista | `motivo.criou`, `motivo.mudou` | Leve | Como era antes | | Já foi usado: tire de uso |
+
+## Prontuário
+Por lei, o que foi encerrado ou assinado não se apaga.
+
+| Ação | Nome | Peso | O que volta | O que fica | Quando não dá, e o que fazer |
+|---|---|---|---|---|---|
+| Abrir atendimento | `atendimento.abriu_atendimento` | Motivo | O atendimento sai, e a pessoa volta para a fila | | Já há texto: leve para a pessoa certa |
+| Levar o rascunho para a pessoa certa | `atendimento.mudou_de_paciente` | Motivo | Texto, marcas, exame, receita em rascunho e os dois horários | | Já encerrado |
+| Encerrar | `atendimento.encerrou_atendimento` | Forte | Nada | Tudo | Sempre: adendo, ou marcar como registrada no paciente errado |
+| Marcar como registrada no paciente errado | `atendimento.marcou_engano` | Forte | Volta para a linha do paciente, sem a marca | Texto, assinatura e resumo nunca mudam | |
+| Registrar alergia | `paciente.registrou_alergia` | Motivo | Sai da ficha | A história de que foi registrada e retirada | |
+| Retirar alergia | `paciente.retirou_alergia` | Leve | Volta para a ficha e para os avisos | | Já foi registrada de novo |
+| Começar receita | `receita.criou_receita` | Leve | O rascunho sai | | |
+| Apagar rascunho de receita | `receita.apagou_receita` | Leve | O rascunho volta, com os itens | | |
+| Assinar receita | `receita.assinou_receita` | Forte | Nada | Tudo | Sempre: cancelar e refazer, já preenchida |
+| Cancelar receita | `receita.cancelou_receita` | Forte | Nada | Tudo | Sempre: fazer outra igual e assinar |
+| Arcada | `paciente.mudou_arcada` | Leve | A versão anterior, gravada como nova | Todas as versões | |
+| Orçamento da arcada | `orcamento.orcou_arcada` | Leve | O orçamento fica como era, ou é cancelado se nasceu ali | | |
+| Começar folha de infusão | `infusao.criou_infusao` | Leve | O rascunho sai | | |
+| Assinar folha | `infusao.assinou_infusao` | Forte | Nada | Tudo | Sempre: suspender e fazer outra |
+| Checar | `infusao.checou_infusao`, `infusao.corrigiu_checagem` | Leve | Nada | Tudo | Sempre: corrigir a checagem |
+| Poltrona | `infusao.mudou_a_poltrona` | Leve | A poltrona de antes | | Já está com outra pessoa |
+| Encerrar folha | `infusao.encerrou_infusao` | Forte | A folha volta a correr | As checagens | A poltrona já está com outra pessoa |
+| Suspender folha | `infusao.suspendeu_infusao` | Forte | A folha volta a correr | As checagens | A poltrona já está com outra pessoa |
+| Frase pronta | `frase.gravou`, `frase.apagou` | Leve | A frase de antes | | |
+
+## Documentos e pré-consulta
+| Ação | Nome | Peso | O que volta | O que fica | Quando não dá, e o que fazer |
+|---|---|---|---|---|---|
+| Começar documento | `documento.criou_documento` | Leve | O rascunho sai | | |
+| Apagar rascunho | `documento.apagou_rascunho` | Leve | O rascunho volta inteiro | | |
+| Emitir | `documento.emitiu_documento` | Forte | Nada | Tudo | Sempre: cancelar e refazer, já preenchido |
+| Cancelar | `documento.cancelou_documento` | Forte | Nada | Tudo | Sempre: fazer outro igual e emitir |
+| Modelo | `modelo_documento.mudou_modelo` | Leve | O modelo de antes | O que já saiu com ele | |
+| Conferir pré-consulta | `compromisso.conferiu_preconsulta` | Leve | Volta a esperar conferência | | |
+| Conferir aviso | `aviso.conferiu_aviso` | Leve | Volta para a lista | | |
+
+## Dinheiro
+Nenhum lançamento some. Se o mês de quem atendeu já fechou, o passo não volta sozinho: reabra o mês, ou acerte no seguinte.
+
+| Ação | Nome | Peso | O que volta | O que fica | Quando não dá, e o que fazer |
+|---|---|---|---|---|---|
+| Lançar no caixa | `caixa.lancou` | Motivo | O lançamento fica cancelado | A linha, riscada | Mês fechado |
+| Confirmar recebimento | `caixa.confirmou` | Forte | Volta a previsto, e a produção volta a esperar | | Já devolvido: desfaça a devolução antes. Mês fechado |
+| Cancelar | `caixa.cancelou` | Forte | O lançamento volta como estava | | Mês fechado |
+| Devolver, tudo ou parte | `caixa.devolveu` | Forte | A devolução fica cancelada, e o pagamento volta a valer inteiro | As duas linhas | Mês fechado |
+| Trocar a forma | `caixa.trocou_a_forma` | Motivo | A forma e a taxa de antes | | Mês fechado |
+| Dividir em formas | `caixa.dividiu` | Motivo | As partes saem, e fica o pagamento único | | Uma parte já foi devolvida |
+| Dar desconto | `caixa.deu_desconto` | Forte | O valor de antes | | Já recebido: devolva a diferença |
+| Lançar atendimento | `producao.lancou` | Motivo | O atendimento lançado fica cancelado | A linha, riscada | Mês fechado |
+| Mudar atendimento lançado | `producao.mudou` | Motivo | Como era antes | | Mês fechado |
+| Montar orçamento | `orcamento.montou` | Leve | O orçamento fica cancelado | | |
+| Mudar orçamento | `orcamento.mudou` | Leve | Itens, desconto e parcelas de antes | | |
+| Enviar orçamento | `orcamento.enviou` | Motivo | Volta a rascunho | O paciente pode já ter visto | |
+| Fechou ou recusou | `orcamento.respondeu` | Motivo | Volta a enviado, e as parcelas previstas saem do caixa | | Uma parcela já foi recebida: volte o recebimento antes |
+| Pedir autorização | `autorizacao.pediu` | Leve | O pedido fica cancelado | | |
+| Mudar autorização | `autorizacao.mudou` | Leve | A situação de antes | | |
+| Criar regra de repasse | `repasse.criou_regra` | Motivo | A regra sai, e a anterior volta a valer | | Mês já fechado com ela |
+| Encerrar regra de repasse | `repasse.encerrou_regra` | Motivo | A regra volta a valer | | Já há outra no lugar |
+| Ajustar repasse | `repasse.ajustou` | Motivo | O ajuste deixa de contar | A linha, riscada | Mês fechado |
+| Fechar o mês | `repasse.fechou` | Forte | O mês reabre, e as saídas previstas saem do caixa | O fechamento antigo, como versão | Repasse já pago: volte o pagamento, ou lance um ajuste. O mês seguinte já fechou |
+| Reabrir o mês | `repasse.reabriu` | Forte | O fechamento volta a valer | | Algo entrou no mês depois: feche de novo |
+| Preço de procedimento | `procedimento.criou`, `procedimento.mudou` | Leve | O preço de antes | O que já foi cobrado | |
+| Convênio | `convenio.criou`, `convenio.mudou` | Leve | Como era antes | O que já foi cobrado | |
+| Meta | `meta.definiu` | Leve | A meta de antes | | |
+
+## O dia da clínica
+| Ação | Nome | Peso | O que volta | O que fica | Quando não dá, e o que fazer |
+|---|---|---|---|---|---|
+| Item de estoque | `estoque.criou`, `estoque.mudou` | Leve | Como era antes | | Já teve movimento: tire de uso |
+| Entrada | `estoque.entrada` | Motivo | Um movimento contrário, ligado ao original | Os dois movimentos | Parte já foi usada: faça uma contagem |
+| Uso, perda e contagem | `estoque.uso`, `estoque.perda`, `estoque.contagem` | Motivo | Volta para o mesmo lote | Os dois movimentos | |
+| Canal | `canal.criou`, `canal.mudou` | Leve | O nome e as pessoas de antes | | Já há conversa: tire as pessoas |
+| Recado | `recado.enviou` | Leve | Some para todos | A marca de que houve um recado | Passou uma hora, ou é de outra pessoa: escreva corrigindo |
+| Tarefa | `tarefa.criou`, `tarefa.fez`, `tarefa.reabriu` | Leve | Como estava antes | | |
+| Passar o dia | `passagem.passou_o_dia` | Leve | A passagem sai | | Já recebida: volta junto |
+| Receber o dia | `passagem.recebeu_o_dia` | Motivo | As tarefas voltam para quem passou | | |
+| Mural | `mural.publicou`, `mural.tirou` | Leve | O aviso sai, ou volta com quem já leu | | |
+| Ajuste | `ajuste.mudou` | Leve | O valor de antes | | |
+| Horário de funcionamento | `clinica.mudou_o_horario` | Leve | Os dias e horas de antes | | |
+| Feriado | `bloqueio.criou_feriado`, `bloqueio.tirou_feriado` | Leve | Como era antes | | Alguém foi marcado no dia: remarque antes |
+| Regra | `regra.criou`, `regra.mudou`, `regra.mudou_a_ordem` | Leve | A regra de antes | O que ela já fez | |
+| Mensagem | `mensagem.criou`, `mensagem.aprovou`, `mensagem.cancelou` | Leve | Como estava antes | A que já saiu | Já enviada: mande outra corrigindo |
+| Marcar mensagem como enviada | `mensagem.mandou_por_fora` | Leve | Volta para a lista | Se saiu de verdade, não volta | |
+| Anotação no dia | `rdo.anotou`, `rdo.tirou`, `rdo.devolveu` | Leve | Sai da folha do dia, ou volta para ela | A linha, com quem escreveu. Os números do dia não mudam | |
+| Tratar opinião | `opiniao.tratou` | Leve | Volta a esperar resposta | A nota e o texto do paciente | |
+
+## Equipe e clínica
+| Ação | Nome | Peso | O que volta | O que fica | Quando não dá, e o que fazer |
+|---|---|---|---|---|---|
+| Incluir pessoa | `usuario.criou_pessoa` | Motivo | Perde o acesso na hora | O cadastro e o que ela já fez | |
+| Mudar cargo, permissão, ou desligar | `usuario.mudou_acesso` | Forte | O acesso de antes, com a mesma senha | Ela entra de novo | O próprio acesso, ou o de quem manda sem ser gerente: peça a outra pessoa |
+| Mudar o nome | `usuario.mudou_nome` | Leve | O nome de antes | | |
+| Módulo | `modulo.mudou_modulo` | Leve | Ligado, desligado ou em teste, como antes | O que foi feito com ele | Outro módulo depende: mude aquele antes |
+| Dados da clínica | `clinica.mudou_dados` | Leve | Nome, endereço, CNPJ, CNES e contato de antes | O papel que já saiu | |
+| Quem atende | `profissional.criou`, `profissional.mudou`, `profissional.desligou`, `profissional.religou` | Leve | O cadastro, a agenda e a ficha de antes | O papel que já saiu | Já há horário marcado: remarque antes |
+| Juntar cadastros | `paciente.juntou_fichas` | Forte | Nada por aqui | Tudo | Sempre: abra os cadastros juntados e separe. Cada coisa volta para quem era |
+| Separar cadastros | `paciente.separou_fichas` | Forte | Nada | Tudo | Sempre: junte de novo |
+
+## O que não vira passo
+| Rota | Por quê |
+|---|---|
+| `POST /agenda/series/ver` | Só confere os horários, não grava nada. |
+| `PUT /atendimentos/{id}/rascunho` | Grava a cada pausa de quem escreve. A volta é o desfazer do próprio texto, na tela. |
+| `POST /atendimentos/{id}/adendos` | Adendo é parte do prontuário e não se apaga. Errou, escreva outro. |
+| `PUT /receitas/{id}` | Rascunho: a volta é o desfazer da própria tela, antes de assinar. |
+| `PUT /infusoes/{id}` | Rascunho: a volta é o desfazer da própria tela, antes de assinar. |
+| `PUT /documentos/{id}` | Rascunho: a volta é o desfazer da própria tela, antes de emitir. |
+| `POST /links` | Criar outro link já fecha o de antes. O link fecha sozinho no prazo. |
+| `POST /pacientes/{id}/consentimentos` | Cada resposta fica guardada com a data. Errou, registre a certa: vale a última. |
+| `POST /p/abrir` | Só abre o link no celular do paciente. |
+| `PUT /p/preconsulta` | O paciente muda as próprias respostas quantas vezes quiser, até alguém conferir. |
+| `POST /p/preconsulta/enviar` | É a palavra do paciente, e a equipe não a desfaz. |
+| `POST /p/documento/assinar` | Assinatura do paciente não se desfaz. A equipe cancela o documento e faz outro. |
+| `POST /p/opiniao` | É a palavra do paciente, e a equipe não a desfaz. |
+| `POST /p/orcamento/resposta` | Vira aviso, e quem confirma é a equipe. O que ela confirmar se desfaz. |
+| `POST /recados/direta` | Abre a conversa entre duas pessoas, sempre a mesma. Não há o que voltar. |
+| `POST /recados/{id}/lido` | Só marca até onde a pessoa leu. |
+| `PUT /recados/{id}/resposta` | Tocar na mesma resposta de novo já tira. |
+| `POST /mural/{id}/lido` | Só marca que a pessoa leu. |
+| `POST /regras/testar` | Só simula, não grava nada. |
+| `POST /entrar` | Entrar não muda nada da clínica. |
+| `POST /sair` | Para voltar, entre de novo. |
+| `PUT /eu/pin` | Segredo não se guarda para voltar. Troque de novo. |
+| `PUT /eu/senha` | Segredo não se guarda para voltar. Troque de novo. |
+| `POST /acessos/encerrar` | A pessoa entra de novo com a senha dela. |
+| `POST /p/vagas` | Só mostra os horários livres. |
+| `PUT /ia/acordo` | A própria tela liga e desliga, com PIN. O que já saiu não volta. |
+| `POST /ia/perguntas` | Só responde. Não muda nada da clínica. |
+| `POST /ia/pedidos/{id}/decidir` | Só anota o que foi aceito. O texto muda na evolução, enquanto aberta. |
+| `POST /atendimentos/{id}/organizar` | Só sugere. O texto muda quando a pessoa aceita. |
+| `POST /atendimentos/{id}/gravacoes` | Pare ou apague a conversa. O sim do paciente muda na ficha. |
+| `PUT /gravacoes/{id}/pedacos/{n}` | Vai com a conversa, que se apaga inteira. |
+| `POST /gravacoes/{id}/parar` | Comece a ouvir de novo quando quiser. |
+| `DELETE /gravacoes/{id}` | A conversa apagada não volta: foi o que o paciente pediu. |
+| `POST /plataforma/entrar` | É do painel do Silvea, fora de qualquer clínica. Fica no histórico de lá. |
+| `POST /plataforma/sair` | É do painel do Silvea, fora de qualquer clínica. Fica no histórico de lá. |
+| `POST /plataforma/clinicas` | É do painel do Silvea, fora de qualquer clínica. Fica no histórico de lá. |
+| `PATCH /plataforma/clinicas/{id}` | É do painel do Silvea, fora de qualquer clínica. Fica no histórico de lá. |
+| `POST /repetidos/recusar` | Dizer que são a mesma pessoa volta a comparar os dois. |
+| `POST /pacientes/{id}/anexos/enviar` | Tem volta própria: excluir traz de volta, com quem e quando. |
+| `PATCH /anexos/{id}` | O nome e o tipo do arquivo mudam de novo quando quiser. O arquivo não muda. |
+| `POST /anexos/{id}/excluir` | Tem volta própria: excluir traz de volta, com quem e quando. |
+| `POST /anexos/{id}/voltar` | Tem volta própria: excluir traz de volta, com quem e quando. |
+| `POST /pacientes/{id}/exames` | Resultado não se apaga: retire com motivo e registre o certo. |
+| `POST /exames/{id}/retirar` | Tem volta própria: o resultado retirado volta para a ficha. |
+| `POST /exames/{id}/voltar` | Tem volta própria: retire de novo. |
+| `POST /importacoes/enviar` | Só lê a planilha. Nada entra antes de confirmar. |
+| `POST /importacoes/{id}/conferir` | Só confere a planilha. Nada entra antes de confirmar. |
+| `POST /importacoes/{id}/confirmar` | A planilha inteira volta em /importacoes/{id}/desfazer. |
+| `POST /importacoes/{id}/desfazer` | Já é a volta. Para trazer de novo, envie a planilha. |
+| `POST /pacientes/{id}/levar` | Só copia para um arquivo. Fica no histórico quem levou. |
+| `POST /levar` | Só copia para um arquivo. Fica no histórico quem levou. |
+| `POST /entrar/ligar` | Segredo não se guarda para voltar. A pessoa liga e desliga na conta dela. |
+| `POST /entrar/codigo` | Entrar não muda nada da clínica. |
+| `POST /eu/fator` | Segredo não se guarda para voltar. A pessoa liga e desliga na conta dela. |
+| `POST /eu/fator/confirmar` | Segredo não se guarda para voltar. A pessoa liga e desliga na conta dela. |
+| `POST /eu/fator/desligar` | Segredo não se guarda para voltar. A pessoa liga e desliga na conta dela. |
+| `POST /eu/fator/reservas` | Os códigos de antes deixam de valer. Peça outros quando quiser. |
+| `POST /eu/aparelhos/esquecer` | O aparelho volta a ser lembrado no próximo acesso. |
+| `POST /equipe/{id}/fator/zerar` | A pessoa liga de novo no próximo acesso, no aparelho dela. |
+| `PUT /acessos/fator` | A própria tela liga e desliga a exigência, por cargo. |
+| `POST /plataforma/entrar/ligar` | É do painel do Silvea, fora de qualquer clínica. Fica no histórico de lá. |
+| `POST /plataforma/entrar/codigo` | É do painel do Silvea, fora de qualquer clínica. Fica no histórico de lá. |
+| `POST /eu/certificado` | Só confere o arquivo. Nada muda antes de confirmar. |
+| `POST /clinica/certificado` | Só confere o arquivo. Nada muda antes de confirmar. |
+| `POST /eu/certificado/confirmar` | A chave não se guarda para voltar. Envie o arquivo de novo. |
+| `POST /clinica/certificado/confirmar` | A chave não se guarda para voltar. Envie o arquivo de novo. |
+| `DELETE /eu/certificado` | A chave não se guarda para voltar. Envie o arquivo de novo. |
+| `DELETE /clinica/certificado` | A chave não se guarda para voltar. Envie o arquivo de novo. |
+| `POST /c/{codigo}` | Só confere o papel. Não muda nada da clínica. |
+| `POST /contatos` | Entrou por engano: apague, com o motivo. |
+| `PUT /contatos/{id}` | O contato volta de etapa, de texto e de responsável na própria ficha. A história dele fica. |
+| `POST /contatos/{id}/etapa` | O contato volta de etapa, de texto e de responsável na própria ficha. A história dele fica. |
+| `POST /contatos/{id}/passos` | A anotação faz parte da história. Errou, escreva outra. |
+| `POST /contatos/{id}/paciente` | Tem volta própria: soltar separa o contato do paciente. |
+| `POST /contatos/{id}/soltar` | Ligue de novo ao mesmo paciente. |
+| `POST /contatos/{id}/apagar` | A pessoa pediu para sair: os dados dela somem de vez. |
+| `PUT /origens/{id}` | O nome e o uso mudam de novo quando quiser. |
+| `PUT /origens/{id}/gastos/{mes}` | O valor do mês muda de novo quando quiser. |
+| `PUT /campanhas/{id}` | Rascunho: muda de novo até preparar. |
+| `POST /campanhas/{id}/preparar` | Recolher tira da fila o que ainda não saiu. O que já saiu não volta. |
+| `POST /campanhas/{id}/recolher` | Prepare de novo. |
+| `PUT /clube/planos/{id}` | O plano muda de novo quando quiser. Quem já entrou fica com o preço que assinou. |
+| `POST /clube/adesoes` | Tem volta própria, que cuida das mensalidades: cancelar e reabrir. |
+| `PUT /clube/adesoes/{id}/pessoas/{paciente_id}` | Tire ou ponha a pessoa de novo. |
+| `POST /clube/adesoes/{id}/renovar` | Tem volta própria, que cuida das mensalidades: cancelar e reabrir. |
+| `POST /clube/adesoes/{id}/cancelar` | Tem volta própria, que cuida das mensalidades: cancelar e reabrir. |
+| `POST /clube/adesoes/{id}/reabrir` | Tem volta própria, que cuida das mensalidades: cancelar e reabrir. |
+| `POST /clube/adesoes/{id}/usos` | Tem volta própria: o uso desfeito volta para o saldo. |
+| `POST /clube/usos/{id}/desfazer` | Já é a volta. Registre o uso de novo. |
+| `POST /telas/ligar` | Desligue ou ligue de novo na lista de televisões. |
+| `PATCH /telas/{id}` | O nome e o recado mudam de novo quando quiser. |
+| `POST /telas/{id}/desligar` | Desligue ou ligue de novo na lista de televisões. |
+| `POST /tv` | Só mostra o código na televisão. Nada muda antes de alguém ligar. |
+| `POST /p/aqui` | Só abre o link de chegada. A chegada volta na agenda. |
+
+## Rota nova
+1. A escrita passa por `App::tx` e deixa uma linha em `auditoria`. Sem histórico, o banco recusa a mudança (`sem_historico`).
+2. Tabela nova com dado de clínica: `select captura('tabela', ...)` na migração, ou uma linha com o porquê em `FORA_DO_DIARIO`.
+3. Na `Area` da sua área: a ação com nome e peso, a frase da tabela e a rota.
+4. Uma linha aqui e um `vai_e_volta` no teste.
+
+O teste em `servidor/silvea/src/cobertura.rs` lê o código, o banco e este arquivo, e falha se faltar uma dessas partes.

@@ -2,6 +2,10 @@
 
 use std::sync::Arc;
 
+use assinatura::{
+    Caneta,
+    papeis::{self, Papel},
+};
 use axum::{Json, extract::State, http::StatusCode};
 use nucleo::{
     App, Erro, Permissao, Resposta, Sessao,
@@ -20,6 +24,7 @@ use crate::{
     avisos::{self, Alergia, Aviso, Ciente, Item, Uso, alergias_de, usos_de},
     catalogo::{self, Catalogo},
     leitura,
+    papel::{self, FolhaDaReceita, Partes},
     resumo::{self, Dono},
     texto::aceita,
 };
@@ -30,14 +35,18 @@ macro_rules! colunas {
         concat!(
             "r.id, r.paciente_id, r.profissional_id, r.atendimento_id, r.situacao, r.itens, r.avisos_vistos, r.criada_em, \
          r.assinada_em, encode(r.resumo_hash, 'hex') as resumo_hash, r.cancelada_em, r.cancelada_motivo, r.versao, \
-         now() as agora, \
          jsonb_build_object('id', p.id, 'nome', p.nome, 'nome_social', p.nome_social, 'nascimento', p.nascimento) as paciente, \
          jsonb_build_object('id', f.id, 'nome', f.nome, 'conselho', f.conselho) as profissional, \
          case when r.situacao = 'rascunho' then ",
             alergias_de!("r.paciente_id"),
             " end as alergias, case when r.situacao = 'rascunho' then ",
             usos_de!("r.paciente_id"),
-            " end as usos "
+            " end as usos, (select coalesce(jsonb_object_agg(j.chave, j.valor), '{}') from ajustes j \
+                 where j.chave like 'receita%') as ajustes, \
+             (select coalesce(jsonb_agg(jsonb_build_object('id', k.id, 'tipo', k.tipo, 'titulo', k.titulo, 'ordem', k.ordem, \
+                 'digital', k.certificado_id is not null, 'codigo', k.codigo, 'emitido_em', k.emitido_em, \
+                 'cancelado_em', k.cancelado_em) order by k.ordem), '[]') \
+                 from papeis k where k.alvo = 'receita' and k.alvo_id = r.id) as papeis "
         )
     };
 }
@@ -62,11 +71,13 @@ struct Linha {
     cancelada_em: Option<OffsetDateTime>,
     cancelada_motivo: Option<String>,
     versao: i32,
-    agora: OffsetDateTime,
     paciente: Value,
     profissional: Value,
     alergias: Option<Jsonb<Vec<Alergia>>>,
     usos: Option<Jsonb<Vec<Uso>>>,
+    /// Vias e validade, no que a clínica mudou.
+    ajustes: Value,
+    papeis: Jsonb<Vec<Papel>>,
     /// Só na gravação do rascunho: a versão nova, quando gravou.
     #[sqlx(default)]
     nova: Option<i32>,
@@ -89,6 +100,11 @@ pub struct Receita {
     #[serde(with = "rfc3339::option")]
     cancelada_em: Option<OffsetDateTime>,
     cancelada_motivo: Option<String>,
+    /// Uma receita misturada sai em mais de uma folha.
+    folhas: Vec<FolhaDaReceita>,
+    /// Só na resposta de assinar: por que saiu para assinar à mão mesmo havendo certificado.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    aviso_certificado: Option<&'static str>,
     versao: i32,
 }
 
@@ -120,6 +136,8 @@ impl Receita {
             _ => l.avisos_vistos.0,
         };
         Self {
+            folhas: papel::na_tela(&l.itens, &l.ajustes, &l.papeis, l.situacao == "rascunho"),
+            aviso_certificado: None,
             id: l.id,
             paciente: l.paciente,
             profissional: l.profissional,
@@ -347,37 +365,27 @@ pub async fn assina(
     Corpo(e): Corpo<Assinatura>,
 ) -> Resposta<Json<Receita>> {
     s.exige(Permissao::Prescrever)?;
-    let profissional = s.exige_profissional()?;
+    s.exige_profissional()?;
     app.exige_pin(&s, &e.pin).await?;
-    let regra = Regra::nova(&app, &s).await?;
-    let mut tx = app.tx(&s).await?;
-    // Travar o paciente espera quem estiver registrando alergia nele e segura a próxima até a assinatura fechar.
-    // Vai num comando à parte porque só o comando seguinte enxerga o que acabou de ser gravado.
-    sqlx::query(
-        "select from receitas r join pacientes p on p.id = r.paciente_id where r.id = $1 for update of p, r",
-    )
-    .bind(id)
-    .execute(&mut *tx)
-    .await?;
-    let mut l = sqlx::query_as::<_, Linha>(concat!(
-        "select ",
-        colunas!(),
-        "from receitas r",
-        gente!(),
-        "where r.id = $2"
-    ))
-    .bind(&s.clinica.fuso)
-    .bind(id)
-    .fetch_optional(&mut *tx)
-    .await?
-    .ok_or(Erro::NaoEncontrado)?;
+    let caneta = Caneta::da_pessoa(&app, &s, &e.pin).await?;
+    Box::pin(assina_com(&app, &s, id, e.versao, &e.cientes, &caneta)).await.map(Json)
+}
+
+/// O que impede de assinar agora, ou os avisos já com a justificativa.
+fn confere(
+    l: &Linha,
+    regra: &Regra,
+    profissional: Uuid,
+    versao: i32,
+    cientes: &[Ciente],
+) -> Resposta<Vec<Aviso>> {
     if l.profissional_id != profissional {
         return Err(Erro::SemAcesso);
     }
     if l.situacao != "rascunho" {
         return Err(ja_assinada());
     }
-    if l.versao != e.versao {
+    if l.versao != versao {
         return Err(Erro::VersaoAntiga);
     }
     if l.itens.is_empty() {
@@ -387,38 +395,79 @@ pub async fn assina(
         let m = format!("Item {}: diga quanto, quando, até quando e a quantidade.", n + 1);
         return Err(Erro::invalido("falta_como_tomar", m));
     }
-    let mut vistos = regra.avisos(&l);
-    avisos::confere(&mut vistos, &e.cientes)?;
+    if let Some(n) = l.itens.iter().position(|i| i.pede_notificacao() && i.talonario.is_none()) {
+        let m = format!(
+            "Item {}: este remédio pede notificação. Preencha o talonário à mão e escreva aqui o número dele.",
+            n + 1
+        );
+        return Err(Erro::invalido("falta_talonario", m));
+    }
+    let mut vistos = regra.avisos(l);
+    avisos::confere(&mut vistos, cientes)?;
+    Ok(vistos)
+}
+
+/// O PIN já passou. Lê e confere, desenha e assina os papéis sem transação aberta, e confere tudo de novo na hora de
+/// gravar: a alergia registrada nesse meio-tempo também trava.
+pub async fn assina_com(
+    app: &App,
+    s: &Sessao,
+    id: Uuid,
+    versao: i32,
+    cientes: &[Ciente],
+    caneta: &Caneta,
+) -> Resposta<Receita> {
+    s.exige(Permissao::Prescrever)?;
+    let profissional = s.exige_profissional()?;
+    let regra = Regra::nova(app, s).await?;
+    let mut tx = app.tx(s).await?;
+    let l = busca(&mut tx, s, id).await?.ok_or(Erro::NaoEncontrado)?;
+    confere(&l, &regra, profissional, versao, cientes)?;
+    let partes = Partes::busca(&mut tx, app, s, l.paciente_id, profissional).await?;
+    tx.commit().await?;
+    let prontos = papeis::prepara(&partes.casa, caneta, partes.da_receita(id, &l.itens, caneta)).await?;
+    // A hora que está no papel é a que fica na receita e no resumo.
+    let quando = partes.casa.agora;
+
+    let mut tx = app.tx(s).await?;
+    // Travar o paciente espera quem estiver registrando alergia nele e segura a próxima até a assinatura fechar.
+    // Vai num comando à parte porque só o comando seguinte enxerga o que acabou de ser gravado.
+    sqlx::query(
+        "select from receitas r join pacientes p on p.id = r.paciente_id where r.id = $1 for update of p, r",
+    )
+    .bind(id)
+    .execute(&mut *tx)
+    .await?;
+    let l = busca(&mut tx, s, id).await?.ok_or(Erro::NaoEncontrado)?;
+    let vistos = confere(&l, &regra, profissional, versao, cientes)?;
     let json = |r: Result<Value, serde_json::Error>| r.map_err(|e| Erro::Interno(e.to_string()));
     let (itens, avisos) = (json(serde_json::to_value(&l.itens.0))?, json(serde_json::to_value(&vistos))?);
-    let dono = Dono { clinica: s.clinica.id, id, paciente: l.paciente_id, profissional, quando: l.agora };
+    let dono = Dono { clinica: s.clinica.id, id, paciente: l.paciente_id, profissional, quando };
     let r = resumo::de_receita(&dono, &itens, &avisos);
-    l.versao = sqlx::query_scalar(
+    sqlx::query(
         "with assina as ( \
              update receitas set situacao = 'assinada', itens = $4, avisos_vistos = $5, assinada_em = $6, \
-                 assinada_por = $3, resumo_hash = $7, versao = versao + 1 where id = $2 returning versao), \
-         hist as ( \
-             insert into auditoria (clinica_id, id, usuario_id, acao, alvo, alvo_id, detalhe) \
-             values ($1, $8, $3, 'assinou_receita', 'receita', $2, jsonb_build_object('avisos', $9::int))) \
-         select versao from assina",
+                 assinada_por = $3, resumo_hash = $7, versao = versao + 1 where id = $2) \
+         insert into auditoria (clinica_id, id, usuario_id, acao, alvo, alvo_id, detalhe) \
+         values ($1, $8, $3, 'assinou_receita', 'receita', $2, \
+             jsonb_build_object('avisos', $9::int, 'certificado', $10::boolean))",
     )
     .bind(s.clinica.id)
     .bind(id)
     .bind(s.usuario)
     .bind(&itens)
     .bind(&avisos)
-    .bind(l.agora)
+    .bind(quando)
     .bind(r.as_slice())
     .bind(novo_id())
     .bind(i32::try_from(vistos.len()).unwrap_or(i32::MAX))
-    .fetch_one(&mut *tx)
+    .bind(caneta.digital())
+    .execute(&mut *tx)
     .await?;
+    papeis::grava(&mut tx, s, &prontos).await?;
+    let l = busca(&mut tx, s, id).await?.ok_or(Erro::NaoEncontrado)?;
     tx.commit().await?;
-    l.situacao = "assinada".into();
-    l.assinada_em = Some(l.agora);
-    l.resumo_hash = Some(resumo::hexa(&r));
-    l.avisos_vistos = Jsonb(vistos);
-    Ok(Json(Receita::de(l, None)))
+    Ok(Receita { aviso_certificado: caneta.aviso, ..Receita::de(l, None) })
 }
 
 #[derive(Deserialize)]
@@ -462,6 +511,9 @@ pub async fn cancela(
     .bind(novo_id())
     .fetch_optional(&mut *tx)
     .await?;
+    if cancelou.is_some() {
+        papeis::cancela(&mut tx, "receita", id).await?;
+    }
     let l = busca(&mut tx, &s, id).await?.ok_or(Erro::NaoEncontrado)?;
     if cancelou.is_none() {
         return Err(if l.profissional_id != profissional {

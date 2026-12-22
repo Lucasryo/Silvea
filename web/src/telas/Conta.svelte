@@ -2,7 +2,10 @@
   import Frases from '../acesso/Frases.svelte';
   import Chaves from '../acesso/Chaves.svelte';
   import PopSegredo from '../acesso/PopSegredo.svelte';
+  import Certificado from '../certificado/Certificado.svelte';
   import DoProfissional from '../cadastro/DoProfissional.svelte';
+  import Grupo from '../config/Grupo.svelte';
+  import Item from '../config/Item.svelte';
   import { CARGOS } from '../modulos/regra';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
@@ -18,110 +21,55 @@
   let pop = $state.raw<{ q: 'pin' | 'senha'; de: Origem } | null>(null);
 </script>
 
-<div class="pagina">
-  <header><Rosto nome={eu.nome} t={64} /><div class="cresce"><h1>{eu.nome}</h1><p class="apoio">{CARGOS.find((c) => c.v === eu.cargo)?.t} na {clinica.nome}, {eu.email}</p></div><button class="bt" onclick={() => sessao.sai()}><Icone nome="sair" t={18} />Sair</button></header>
-  <div class="cartas">
-    <button class="cartao carta sobe" onclick={(e) => (pop = { q: 'pin', de: origemDe(e) })}><i><Icone nome="cadeado" /></i><b>PIN</b><span>{assina ? 'Assina receita e documento, e confirma o que não tem volta.' : 'Confirma o que não tem volta, como passar o dia e estornar.'}</span><em>Criar ou trocar</em></button>
-    <button class="cartao carta sobe" style:--i={1} onclick={(e) => (pop = { q: 'senha', de: origemDe(e) })}><i><Icone nome="escudo" /></i><b>Senha</b><span>Para entrar. Trocar tira você dos outros aparelhos na hora.</span><em>Trocar</em></button>
-    {#if sessao.pode('GerenciarUsuarios')}<button class="cartao carta sobe" style:--i={2} onclick={() => rota.vai('/acessos')}><i><Icone nome="celular" /></i><b>Aparelhos</b><span>Onde você e a equipe estão dentro agora.</span><em>Ver</em></button>{/if}
-  </div>
-  <Chaves />
+<div class="pagina pilha">
+  <header class="linha"><Rosto nome={eu.nome} t={44} /><div class="cresce"><b>{eu.nome}</b><p class="apoio corta">{CARGOS.find((c) => c.v === eu.cargo)?.t} na {clinica.nome}, {eu.email}</p></div><button class="bt" onclick={() => sessao.sai()}><Icone nome="sair" t={16} />Sair</button></header>
+  <Grupo titulo="Como você entra e confirma">
+    <Item id="senha" nome="Senha" diz="Trocar tira você dos outros aparelhos na hora."><button class="bt" aria-label="Trocar a senha" onclick={(e) => (pop = { q: 'senha', de: origemDe(e) })}>Trocar</button></Item>
+    <Item id="pin" nome="PIN" diz={assina ? 'Assina receita e documento, e confirma o que não tem volta.' : 'Confirma o que não tem volta, como passar o dia e estornar.'}><button class="bt" aria-label="Criar ou trocar o PIN" onclick={(e) => (pop = { q: 'pin', de: origemDe(e) })}>Criar ou trocar</button></Item>
+    <Chaves />
+    {#if sessao.pode('GerenciarUsuarios')}<Item nome="Aparelhos" diz="Onde você e a equipe estão dentro agora." onabre={() => rota.vai('/acessos')} />{/if}
+  </Grupo>
   {#if assina}
-    <section class="assina sobe" style:--i={4}>
-      <div><DoProfissional id={eu.profissional_id!} /></div>
-      <div class="texto"><h2>O seu nome no papel</h2>
-        <p>Toque em qualquer parte do carimbo para mudar.</p>
-        <p>Hoje a folha sai com a linha para assinar à mão. O PIN registra aqui dentro quem assinou e quando, e não substitui a assinatura no papel.</p>
-        <div class="cert"><Icone nome="escudo" t={22} /><div><b>Certificado digital A1</b><span class="etiqueta atencao">ainda não disponível</span><p>Quando chegar, você envia o arquivo uma vez, aqui. Ele fica trancado com o seu PIN: ninguém assina por você, nem a clínica, nem nós.</p></div></div></div>
-    </section>
+    <Grupo titulo="O seu nome no papel" sub="Toque no carimbo para mudar">
+      <div class="assina">
+        <div class="folha"><DoProfissional id={eu.profissional_id!} /></div>
+        <div class="texto">
+          <p>Com o certificado, o papel sai em PDF assinado por você e a farmácia confere pelo código. Sem ele, sai com a linha para assinar à mão.</p>
+          <Certificado />
+        </div>
+      </div>
+    </Grupo>
   {/if}
   {#if sessao.pode('EditarProntuario')}<Frases />{/if}
 </div>
 {#if pop}<PopSegredo que={pop.q} de={pop.de} onfecha={() => (pop = null)} />{/if}
 
 <style>
-  header {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 14px 18px;
-    margin-bottom: 26px;
-  }
-  .cartas {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-    gap: 14px;
-  }
-  .carta {
-    display: grid;
-    gap: 5px;
-    padding: 20px;
-    text-align: left;
-    align-content: start;
-  }
-  .carta i {
-    display: grid;
-    place-items: center;
-    width: 42px;
-    height: var(--alvo);
-    margin-bottom: 8px;
-    border-radius: var(--r);
-    background: var(--suave);
-    color: var(--link);
-  }
-  .carta span {
-    color: var(--tinta-2);
-  }
-  em {
-    margin-top: 6px;
-    color: var(--link);
-    font-style: normal;
-    font-weight: 600;
+  .pilha {
+    max-width: 900px;
   }
   b {
     font-weight: 600;
   }
   .assina {
     display: grid;
-    grid-template-columns: 330px minmax(0, 1fr);
-    gap: 36px;
+    grid-template-columns: 300px minmax(0, 1fr);
+    gap: 24px;
     align-items: center;
-    margin: 34px 0;
-    padding: 28px;
-    border-radius: var(--r-g);
-    background: var(--nevoa);
+    padding: 16px;
+  }
+  .folha {
+    padding: 14px;
+    border-radius: var(--r);
+    background: var(--bandeja);
   }
   .texto {
     display: grid;
-    gap: 10px;
-    max-width: 62ch;
-  }
-  .cert {
-    display: flex;
-    gap: 14px;
-    margin-top: 8px;
-    padding-top: 16px;
-    border-top: 1px solid var(--linha-forte);
-  }
-  .cert .etiqueta {
-    white-space: nowrap;
-  }
-  .cert > :global(svg) {
-    flex: none;
-    color: var(--tinta-2);
-  }
-  .cert b {
-    margin-right: 10px;
-  }
-  .cert p {
-    margin-top: 6px;
-    color: var(--tinta-2);
+    gap: 12px;
   }
   @media (max-width: 800px) {
     .assina {
       grid-template-columns: minmax(0, 1fr);
-      gap: 26px;
-      padding: 24px 20px;
     }
   }
 </style>

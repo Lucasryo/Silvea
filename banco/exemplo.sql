@@ -24,9 +24,9 @@ insert into medicamentos (id, nome, busca, unidade, tipo, substancias) values
   (md5('med/Amitriptilina 25 mg')::uuid, 'Amitriptilina 25 mg', sem_acento('Amitriptilina 25 mg'), 'comprimido', 'controlado', '{amitriptilina}')
 on conflict do nothing;
 
-insert into clinicas (id, slug, nome, cor, suave) values
-  (md5('lumiar')::uuid, 'lumiar', 'Lumiar', '#0F6478', '#E7F1F3'),
-  (md5('aroeira')::uuid, 'aroeira', 'Aroeira Odontologia', '#566218', '#F0F2E4')
+insert into clinicas (id, slug, nome) values
+  (md5('lumiar')::uuid, 'lumiar', 'Lumiar'),
+  (md5('aroeira')::uuid, 'aroeira', 'Aroeira Odontologia')
 on conflict do nothing;
 
 -- Lumiar
@@ -121,7 +121,9 @@ from (select x.*, hoje, (hoje + d + de) at time zone 'America/Sao_Paulo' i, (hoj
       ) x(k, d, p, s, de, ate, n, t, st, e), (select (now() at time zone 'America/Sao_Paulo')::date hoje) h) y
 -- Feriado que já fechou a agenda fica fechado: sem isto, rodar de novo na semana do Natal para no meio.
 where not exists (select 1 from bloqueios b where b.inicio < f and b.fim > i)
-on conflict do nothing;
+  and (e or not exists (select 1 from compromissos c where c.clinica_id = clinica_atual() and not c.encaixe and c.situacao not in ('cancelado','faltou')
+        and (c.profissional_id = md5('lumiar/prof/' || p)::uuid or c.sala_id = md5('lumiar/' || s)::uuid) and tstzrange(c.inicio, c.fim) && tstzrange(i, f)))
+on conflict (clinica_id, id) do nothing;
 insert into espera (clinica_id, id, paciente_id, profissional_id, tipo_id, preferencia) values
   (clinica_atual(), md5('lumiar/espera/1')::uuid, md5('lumiar/pac/Dalva Pires')::uuid, md5('lumiar/prof/marina')::uuid, md5('lumiar/Consulta')::uuid, 'De manhã'),
   (clinica_atual(), md5('lumiar/espera/2')::uuid, md5('lumiar/pac/Odete Ramos')::uuid, null, md5('lumiar/Retorno')::uuid, 'Qualquer dia depois das 15h')
@@ -325,12 +327,11 @@ insert into metas (clinica_id, mes, valor)
 select clinica_atual(), date_trunc('month', now() at time zone 'America/Sao_Paulo')::date, 5000000 on conflict do nothing;
 commit;
 
--- Operação, marca e plataforma. Tudo aqui é da Lumiar, com os números das telas aprovadas. `dia` é hoje, ou ontem
+-- Operação e plataforma. Tudo aqui é da Lumiar, com os números das telas aprovadas. `dia` é hoje, ou ontem
 -- quando a clínica ainda não chegou na hora do último recado.
 begin;
 select set_config('app.clinica', md5('lumiar')::uuid::text, true);
-update clinicas set subtitulo = 'Clínica integrada',
-  logo = 'data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2040%2040%22%3E%3Ccircle%20cx=%2220%22%20cy=%2220%22%20r=%2220%22%20fill=%22%230F6478%22/%3E%3Cpath%20d=%22M9%2024a11%2011%200%200%201%2022%200z%22%20fill=%22%23fff%22/%3E%3Cpath%20d=%22M12%2028.5h16M16%2032.5h8%22%20stroke=%22%23fff%22%20stroke-width=%222%22%20stroke-linecap=%22round%22/%3E%3C/svg%3E'
+update clinicas set subtitulo = 'Clínica integrada'
 where id = clinica_atual() and versao = 1;
 
 insert into estoque_itens (clinica_id, id, nome, unidade, unidades, passo, criado_em)
@@ -469,7 +470,83 @@ values (md5('plataforma/equipe')::uuid, 'Equipe Silvea', 'equipe@silvea.exemplo'
 update planos set preco = x.preco, usuarios_ate = x.ate
 from (values ('essencial', 69000, 3), ('clinica', 120000, 25), ('rede', 240000, 60)) x(id, preco, ate) where planos.id = x.id and planos.preco = 0;
 insert into contratos (clinica_id, plano_id, situacao, passo, area, responsavel, desde) values
-  (md5('lumiar')::uuid, 'rede', 'ativa', 5, 'Clínica integrada', 'Sofia Lins', '2026-03-02'),
+  (md5('lumiar')::uuid, 'clinica', 'ativa', 5, 'Clínica integrada', 'Sofia Lins', '2026-03-02'),
   (md5('aroeira')::uuid, 'clinica', 'implantacao', 2, 'Odontologia', 'Dra. Tainá Rocha', '2026-12-01')
+on conflict do nothing;
+commit;
+
+-- Fichas completas. Os CPF e CNPJ são os que todo exemplo da internet usa, e as ruas não existem.
+begin;
+select set_config('app.clinica', md5('lumiar')::uuid::text, true);
+update clinicas set cnpj = '11222333000181', cnes = '1234567', endereco = 'Rua das Acácias Azuis, 120, Jardim Exemplo, São Paulo SP, CEP 01000-000'
+  where id = clinica_atual() and cnpj is null;
+insert into clinica_ficha (clinica_id, razao_social, inscricao_municipal, telefone, email, cep, rua, numero, bairro, cidade, uf, ibge, responsavel_nome, responsavel_registro)
+values (clinica_atual(), 'Lumiar Clínica Integrada Ltda.', '1234567', '(11) 90000-0100', 'contato@lumiar.exemplo', '01000000', 'Rua das Acácias Azuis', '120',
+        'Jardim Exemplo', 'São Paulo', 'SP', '3550308', 'Marina Falcão', 'CRM 123456 SP')
+on conflict do nothing;
+insert into profissionais_ficha (clinica_id, profissional_id, conselho, numero, uf, especialidades, cpf, telefone, endereco) values
+  (clinica_atual(), md5('lumiar/prof/marina')::uuid, 'CRM', '123456', 'SP', '[{"nome": "Clínica médica", "rqe": "11111"}]', '12345678909', '(11) 90000-0101', 'Rua das Acácias Azuis, 120, São Paulo SP'),
+  (clinica_atual(), md5('lumiar/prof/davi')::uuid, 'CRM', '654321', 'SP', '[{"nome": "Ortopedia e traumatologia", "rqe": "22222"}]', '98765432100', '(11) 90000-0102', 'Rua das Acácias Azuis, 120, São Paulo SP'),
+  (clinica_atual(), md5('lumiar/prof/paula')::uuid, 'COREN', '112233', 'SP', '[]', '11122233396', '(11) 90000-0103', 'Rua das Acácias Azuis, 120, São Paulo SP')
+on conflict do nothing;
+update pacientes set cpf = '52998224725', email = 'nair@paciente.exemplo'
+  where id = md5('lumiar/pac/Nair Coelho')::uuid and cpf is null and not exists (select 1 from pacientes where cpf = '52998224725');
+insert into pacientes_ficha (clinica_id, paciente_id, cep, rua, numero, complemento, bairro, cidade, uf, ibge, mae, sexo, tratamento,
+  emergencia_nome, emergencia_parentesco, emergencia_telefone, carteirinha, conheceu, observacao)
+values (clinica_atual(), md5('lumiar/pac/Nair Coelho')::uuid, '01000000', 'Rua dos Ipês Roxos', '45', 'Apto 32', 'Jardim Exemplo', 'São Paulo', 'SP', '3550308',
+        'Alzira Coelho', 'feminino', 'Dona Nair', 'Lia Coelho', 'Filha', '(11) 90000-0199', '000111222333', 'Indicação de amiga', 'Prefere horário de manhã.')
+on conflict do nothing;
+
+select set_config('app.clinica', md5('aroeira')::uuid::text, true);
+update clinicas set cnpj = '11444777000161', endereco = 'Avenida das Aroeiras, 800, Vila Exemplo, São Paulo SP, CEP 02000-000'
+  where id = clinica_atual() and cnpj is null;
+insert into clinica_ficha (clinica_id, razao_social, inscricao_municipal, telefone, email, cep, rua, numero, bairro, cidade, uf, ibge, responsavel_nome, responsavel_registro)
+values (clinica_atual(), 'Aroeira Odontologia Ltda.', '7654321', '(11) 90000-0200', 'contato@aroeira.exemplo', '02000000', 'Avenida das Aroeiras', '800',
+        'Vila Exemplo', 'São Paulo', 'SP', '3550308', 'Tainá Rocha', 'CRO 98765 SP')
+on conflict do nothing;
+insert into profissionais_ficha (clinica_id, profissional_id, conselho, numero, uf, especialidades, cpf, telefone, endereco)
+values (clinica_atual(), md5('aroeira/prof/taina')::uuid, 'CRO', '98765', 'SP', '[{"nome": "Implantodontia", "rqe": null}]', '12345678909', '(11) 90000-0201', 'Avenida das Aroeiras, 800, São Paulo SP')
+on conflict do nothing;
+update pacientes set cpf = '11144477735', telefone = '(11) 90000-0210', email = 'raul@paciente.exemplo'
+  where id = md5('aroeira/pac/raul')::uuid and cpf is null and not exists (select 1 from pacientes where cpf = '11144477735');
+insert into pacientes_ficha (clinica_id, paciente_id, cep, rua, numero, bairro, cidade, uf, ibge, mae, sexo, emergencia_nome, emergencia_parentesco, emergencia_telefone, conheceu)
+values (clinica_atual(), md5('aroeira/pac/raul')::uuid, '02000000', 'Rua dos Jacarandás Brancos', '210', 'Vila Exemplo', 'São Paulo', 'SP', '3550308',
+        'Inês Pimenta', 'masculino', 'Olga Pimenta', 'Irmã', '(11) 90000-0211', 'Busca na internet')
+on conflict do nothing;
+commit;
+
+-- Listas da Portaria 344 dos remédios de exemplo, e um de cada talonário para ver a receita se separar.
+begin;
+insert into medicamentos (id, nome, busca, unidade, tipo, substancias, lista) values
+  (md5('med/Clonazepam 2 mg')::uuid, 'Clonazepam 2 mg', sem_acento('Clonazepam 2 mg'), 'comprimido', 'controlado', '{clonazepam}', 'B1'),
+  (md5('med/Morfina 10 mg')::uuid, 'Morfina 10 mg', sem_acento('Morfina 10 mg'), 'comprimido', 'controlado', '{morfina}', 'A1')
+on conflict do nothing;
+update medicamentos set lista = 'C1' where substancias[1] in ('sertralina', 'amitriptilina') and lista is null;
+
+commit;
+
+-- Recepção da Lumiar: cor e preparo de cada tipo, equipamento com agenda própria e os motivos de quem não veio.
+begin;
+select set_config('app.clinica', md5('lumiar')::uuid::text, true);
+update tipos_atendimento t set cor = x.cor, preparo = x.preparo, preco = x.preco, retorno_dias = x.volta, online = x.online
+from (values
+  ('Consulta', '#0F6478', 'Traga os exames que já fez e a lista dos remédios que toma.', 35000, 30, true),
+  ('Retorno', '#1F7A4D', 'Traga os exames pedidos na última consulta.', 0, null, true),
+  ('Exame', '#7A5AA6', 'Use roupa confortável. Não passe creme no peito no dia.', 12050, null, false),
+  ('Procedimento', '#A85800', 'Venha com alguém para acompanhar a volta.', 60000, 15, false)) x(nome, cor, preparo, preco, volta, online)
+where t.clinica_id = clinica_atual() and t.id = md5('lumiar/' || x.nome)::uuid and t.cor is null;
+insert into equipamentos (clinica_id, id, nome, ordem) values
+  (clinica_atual(), md5('lumiar/eq/eletro')::uuid, 'Eletrocardiógrafo', 1),
+  (clinica_atual(), md5('lumiar/eq/ultrassom')::uuid, 'Ultrassom', 2)
+on conflict do nothing;
+insert into motivos (clinica_id, id, uso, nome, ordem)
+select clinica_atual(), md5('lumiar/motivo/' || uso || nome)::uuid, uso, nome, ordem
+from (values
+  ('cancelamento', 'O paciente desistiu', 1), ('cancelamento', 'O paciente quer outro dia', 2),
+  ('cancelamento', 'Convênio não autorizou', 3), ('cancelamento', 'Quem atende não pode vir', 4),
+  ('falta', 'Não avisou', 1), ('falta', 'Avisou em cima da hora', 2), ('falta', 'Não conseguiu chegar', 3)) x(uso, nome, ordem)
+on conflict do nothing;
+insert into modulos_clinica (clinica_id, modulo, estado) values
+  (clinica_atual(), 'agendamento_online', 'ligado'), (clinica_atual(), 'painel_chamada', 'ligado')
 on conflict do nothing;
 commit;

@@ -1,18 +1,19 @@
-//! Quem entra e o que pode: sessão, equipe, módulos, histórico, acessos e marca.
+//! Quem entra e o que pode: sessão, equipe, módulos, histórico, e acessos.
 
 mod acessos;
 mod auditoria;
+mod desfazer;
 mod entrar;
 mod equipe;
-mod marca;
+mod fator;
 mod modulos;
 mod senha;
-mod svg;
 
 use axum::{
     Router,
     routing::{get, patch, post, put},
 };
+pub use desfazer::area;
 use nucleo::App;
 
 pub fn rotas() -> Router<App> {
@@ -29,7 +30,15 @@ pub fn rotas() -> Router<App> {
         .route("/auditoria", get(auditoria::lista))
         .route("/acessos", get(acessos::lista))
         .route("/acessos/encerrar", post(acessos::encerra))
-        .route("/marca", get(marca::le).put(marca::grava))
+        .route("/entrar/ligar", post(entrar::liga))
+        .route("/entrar/codigo", post(entrar::codigo))
+        .route("/eu/fator", get(fator::meu).post(fator::comeca))
+        .route("/eu/fator/confirmar", post(fator::confirma))
+        .route("/eu/fator/desligar", post(fator::desliga))
+        .route("/eu/fator/reservas", post(fator::novas_reservas))
+        .route("/eu/aparelhos/esquecer", post(fator::esquece))
+        .route("/equipe/{id}/fator/zerar", post(fator::zera))
+        .route("/acessos/fator", get(fator::regra).put(fator::muda_regra))
 }
 
 /// Separada das outras porque tem fila própria: não passa pelo limite geral.

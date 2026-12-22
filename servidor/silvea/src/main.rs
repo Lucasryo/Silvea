@@ -1,6 +1,13 @@
 //! O programa que vai para o servidor. `silvea migrar` atualiza o banco, `silvea` atende, `silvea pronto` diz se já
 //! dá para mandar gente e `silvea plataforma` cria quem cuida das clínicas.
 
+#[cfg(test)]
+mod cobertura;
+mod comercio;
+mod fichas;
+#[cfg(test)]
+mod juntos;
+mod online;
 mod rotas;
 
 use std::{env, error::Error, path::Path, str::FromStr, time::Duration};
@@ -9,6 +16,7 @@ use axum::serve::{Listener, ListenerExt};
 use nucleo::{
     App, Config,
     banco::{MIGRACOES, conecta},
+    cofre::Cofre,
     eventos,
     limites::avisa_recusas,
 };
@@ -64,11 +72,29 @@ async fn main() -> Result<(), Box<dyn Error>> {
         conexoes: le("SILVEA_CONEXOES", 20)?,
         simultaneos: le("SILVEA_SIMULTANEOS", 256)?,
         cookie_seguro: le("SILVEA_COOKIE_SEGURO", true)?,
+        cofre: env::var("SILVEA_COFRE")
+            .ok()
+            .filter(|v| !v.is_empty())
+            .map(|v| Cofre::novo(&v))
+            .transpose()?,
         banco_url,
     };
+    if config.cofre.is_none() {
+        tracing::warn!("sem SILVEA_COFRE: segundo fator desligado, e ninguém entra na plataforma");
+    }
     let ia = ia::do_ambiente()?;
+    if let Ok(pem) = env::var("SILVEA_RAIZ_DE_TESTE") {
+        // Certificado inventado assinando receita de gente seria falsidade: em servidor de verdade nem sobe.
+        if config.cookie_seguro {
+            return Err("SILVEA_RAIZ_DE_TESTE só vale no computador de quem desenvolve".into());
+        }
+        assinatura::aceita_raiz_de_teste(&std::fs::read_to_string(pem)?);
+        tracing::warn!("aceitando certificado de teste");
+    }
     let banco = conecta(PgConnectOptions::from_str(&config.banco_url)?, config.conexoes).await?;
     let app = App::novo(config, banco);
+    // O primeiro papel do dia não paga a abertura das letras.
+    tokio::task::spawn_blocking(papel::aquece);
     tokio::spawn(eventos::ouve(app.clone()));
     tokio::spawn(avisa_recusas(app.clone()));
     tokio::spawn(relatorios::fecha_os_dias(app.clone()));
@@ -89,7 +115,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
 }
 
 /// `silvea plataforma <e-mail> <nome>`, com a senha na entrada padrão: cria quem entra em `painel.<base>`, ou troca
-/// a senha e fecha as sessões dela. Não há rota para isto: quem alcança a plataforma alcança todas as clínicas.
+/// a senha, zera o segundo fator e fecha as sessões dela. Não há rota para isto: quem alcança a plataforma alcança
+/// todas as clínicas.
 async fn cria_da_plataforma(dono: &str) -> Result<(), Box<dyn Error>> {
     let email = env::args().nth(2).unwrap_or_default().trim().to_lowercase();
     let nome = env::args().skip(3).collect::<Vec<_>>().join(" ");
@@ -107,7 +134,8 @@ async fn cria_da_plataforma(dono: &str) -> Result<(), Box<dyn Error>> {
     sqlx::query(
         "with u as (insert into plataforma_usuarios (id, nome, email, senha_hash) values ($1, $2, $3, $4) \
                     on conflict (email) do update set nome = excluded.nome, senha_hash = excluded.senha_hash, \
-                      ativo = true returning id) \
+                      ativo = true returning id), \
+              f as (delete from plataforma_fatores where usuario_id in (select id from u)) \
          delete from plataforma_sessoes where usuario_id in (select id from u)",
     )
     .bind(nucleo::novo_id())

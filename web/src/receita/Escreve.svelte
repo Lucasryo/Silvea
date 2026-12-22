@@ -21,7 +21,9 @@
   import AchaRemedio from './AchaRemedio.svelte';
   import Dia from './Dia.svelte';
   import { Receituario } from './estado.svelte';
-  import { diaDela, faltaDe } from './leitura';
+  import { diaDela, faltaDe, folhasProntas } from './leitura';
+  import { porQueAMao } from '../certificado/regra';
+  import VerPapel from '../papel/VerPapel.svelte';
   import Papel from './Papel.svelte';
   import Remedio from './Remedio.svelte';
 
@@ -37,7 +39,7 @@
   let ultima = $state.raw<Receita | null>(null);
   let aba = $state<'folha' | 'dela'>('folha');
   let motivo = $state('');
-  type Aberto = { q: 'alergia' | 'assina' | 'cancela' | 'descarta' | 'celular'; de: Origem } | { q: 'troca'; k: string; de: Origem };
+  type Aberto = { q: 'alergia' | 'papel' | 'assina' | 'cancela' | 'descarta' | 'celular'; de: Origem } | { q: 'troca'; k: string; de: Origem };
   let pop = $state.raw<Aberto | null>(null);
   const fecha = (): void => void (pop = null);
 
@@ -73,6 +75,8 @@
     ...(fora.length ? [{ ok: false, t: 'Fora do catálogo', s: `confira você: ${fora.map((x) => x.nome).join(', ')}` }] : []),
   ]);
   const certos = $derived(confere.filter((x) => x.ok).length);
+  const prontas = $derived(folhasProntas(r.dados));
+  const digital = $derived(prontas.length > 0 && (r.dados.folhas ?? []).every((f) => f.tipo === 'notificacao' || f.papel?.digital));
   const controlado = $derived(r.linhas.some((x) => (x.folha ?? x.tipo) === 'controlado'));
   const volta = (): void => rota.vai(r.dados.atendimento_id ? `/atendimento/${r.dados.atendimento_id}` : '/receita', true);
   async function descarta(fechaPop: () => void): Promise<void> {
@@ -158,9 +162,9 @@
         </div>
         <p class="miudo">Só você pode assinar. Os avisos cobrem uma lista curta de remédios e não substituem a sua conferência.</p>
       {:else if situacao === 'assinada'}
-        <button class="bt tinta todo assinar" onclick={() => print()}><Icone nome="papel" />Imprimir</button>
+        <button class="bt tinta todo assinar" disabled={!prontas.length} onclick={(e) => (pop = { q: 'papel', de: origemDe(e) })}><Icone nome="papel" />Ver e imprimir</button>
         {#if sessao.pode('VerDocumentos')}<button class="bt todo" onclick={(e) => (pop = { q: 'celular', de: origemDe(e) })}><Icone nome="celular" t={18} />Mostrar no celular do paciente</button>{/if}
-        <p class="miudo">A folha impressa leva a assinatura à mão.{controlado ? ' Medicamento controlado sai em folha separada: confira quantas vias e o prazo antes de entregar.' : ''}</p>
+        <p class={['miudo', { aviso: porQueAMao(r.dados.aviso_certificado) }]}>{porQueAMao(r.dados.aviso_certificado) || (digital ? 'Assinada com o seu certificado digital. A farmácia confere pelo código do papel.' : 'O papel sai com a linha para assinar à mão.')}{controlado && !digital ? ' O controlado sai em folha separada, com as vias que a farmácia pede.' : ''}</p>
       {/if}
       <div class="linha quebra">
         {#if r.dados.atendimento_id}<button class="bt cresce" onclick={volta}><Icone nome="esq" t={18} />Voltar ao atendimento</button>{/if}
@@ -170,9 +174,9 @@
     </aside>
   </div>
 </div>
-{#if situacao === 'assinada'}<div class="impressa" aria-hidden="true"><Papel r={r.dados} itens={r.linhas} {clinica} papel /></div>{/if}
 
-{#if pop?.q === 'alergia'}
+{#if pop?.q === 'papel'}<VerPapel titulo="Receita de {nome}" folhas={prontas} de={pop.de} onfecha={() => (pop = null)} />
+{:else if pop?.q === 'alergia'}
   <PopAlergia paciente={p.id} alergias={alergias ?? []} de={pop.de} leitura={!sessao.pode('EditarProntuario')} onfecha={fecha} onmuda={async () => { await lerAlergias(); await r.recarrega(); }} />
 {:else if pop?.q === 'troca'}
   <!-- svelte-ignore state_referenced_locally -->
@@ -191,7 +195,7 @@
   {const de = pop.de}
   <PopAssina titulo="Assinar a receita" sub="{plural(r.linhas.length, 'remédio', 'remédios')} para {nome}" {de} vazia={!r.linhas.length} fora={fora.map((x) => x.nome)}
     faltas={r.faltando.map((x) => ({ chave: x.chave, texto: `${x.nome}: falta ${faltaDe(x)}` }))} avisos={r.avisos.map((a) => ({ ...a, nome: r.linhas.find((x) => x.chave === a.chave)?.nome ?? '' }))}
-    ok="Nenhum aviso para esta receita" nota="O PIN registra a receita aqui no sistema. A folha impressa leva a sua assinatura à mão." onassina={(pin, cientes) => r.assina(pin, cientes)} onfecha={fecha} onabre={escreveNele} ontroca={(k) => (pop = { q: 'troca', k, de })} onpronto={() => { aberto = null; festa.mostra('Receita assinada', 'É só imprimir e assinar à mão'); }} />
+    ok="Nenhum aviso para esta receita" nota="Com certificado digital, o papel já sai assinado. Sem ele, sai com a linha para assinar à mão." onassina={(pin, cientes) => r.assina(pin, cientes)} onfecha={fecha} onabre={escreveNele} ontroca={(k) => (pop = { q: 'troca', k, de })} onpronto={() => { aberto = null; festa.mostra('Receita assinada', r.dados.folhas?.some((f) => f.papel?.digital) ? 'O papel já saiu assinado por você' : 'É só imprimir e assinar à mão'); }} />
 {:else if pop?.q === 'celular'}
   <PopLink assunto="receita" id={r.id} {nome} de={pop.de} onfecha={fecha} />
 {:else if pop?.q === 'descarta'}
@@ -418,9 +422,6 @@
   .dois li {
     padding-top: 8px;
   }
-  .impressa {
-    display: none;
-  }
   @media (max-width: 1180px) {
     .meio {
       grid-template-columns: minmax(0, 1fr);
@@ -444,11 +445,6 @@
     }
     .mesa {
       padding: 12px;
-    }
-  }
-  @media print {
-    .impressa {
-      display: block;
     }
   }
 </style>

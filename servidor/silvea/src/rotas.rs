@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 use axum::{
     Json, Router,
@@ -10,13 +10,20 @@ use axum::{
     routing::get,
 };
 use ia::Ia;
-use nucleo::{App, Erro, limites::admite, vigia::vigia};
+use nucleo::{
+    App, Erro,
+    desfazer::{self, Motor},
+    limites::admite,
+    vigia::vigia,
+};
 use serde_json::{Value, json};
 use tower::{ServiceBuilder, util::MapRequestLayer};
 use tower_http::{
     catch_panic::CatchPanicLayer,
     classify::ServerErrorsFailureClass,
-    compression::{CompressionLayer, CompressionLevel},
+    compression::{
+        CompressionLayer, CompressionLevel, DefaultPredicate, Predicate as _, predicate::NotForContentType,
+    },
     limit::RequestBodyLimitLayer,
     request_id::{MakeRequestUuid, SetRequestIdLayer},
     services::{ServeDir, ServeFile, fs::ServeFileSystemResponseBody},
@@ -24,10 +31,29 @@ use tower_http::{
     trace::TraceLayer,
 };
 
+use crate::{comercio, fichas, online};
+
 const CSP: &str = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; \
     frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 
+/// Como cada área volta atrás. Área nova entra aqui, e o teste em `cobertura` cobra o que faltar.
+pub fn motor() -> Arc<Motor> {
+    Motor::novo(vec![
+        agenda::area(),
+        clinico::area(),
+        financeiro::area(),
+        operacao::area(),
+        documentos::area(),
+        identidade::area(),
+        relatorios::area(),
+        fichas::area(),
+        comercio::area(),
+        online::area(),
+    ])
+}
+
 pub fn todas(app: App, web: &str, ia: Ia) -> Router {
+    let motor = motor();
     let api = Router::new()
         .merge(identidade::rotas())
         .merge(agenda::rotas())
@@ -35,19 +61,26 @@ pub fn todas(app: App, web: &str, ia: Ia) -> Router {
         .merge(financeiro::rotas())
         .merge(operacao::rotas())
         .merge(documentos::rotas())
+        .merge(assinatura::rotas())
         .merge(relatorios::rotas())
         .merge(comercial::rotas())
         .merge(sala::rotas())
+        .merge(cadastro::rotas())
         .merge(ia::rotas(ia))
+        .merge(online::rotas())
+        .merge(desfazer::rotas(motor.clone()))
         .merge(plataforma::rotas(&app))
         .fallback(async || Erro::NaoEncontrado)
+        .layer(from_fn_with_state((app.clone(), motor), desfazer::camada))
         .layer(from_fn_with_state(app.clone(), admite))
         // Fora da conta de simultâneos: entrar tem fila própria, e a tela ao vivo fica aberta o dia inteiro.
         .merge(identidade::rota_de_entrar())
         .merge(agenda::rotas_ao_vivo().layer(from_fn_with_state(app.clone(), vigia)))
+        .layer(RequestBodyLimitLayer::new(512 * 1024))
+        // Arquivo passa dos 512 KB e demora: cada rota destas tem o próprio teto e a própria fila.
+        .merge(cadastro::rotas_de_arquivo())
         // No endereço `painel` só a plataforma responde, e só lá ela responde.
         .layer(from_fn_with_state(app.clone(), plataforma::separa))
-        .layer(RequestBodyLimitLayer::new(512 * 1024))
         // Resposta da API pode ter dado de saúde: ninguém no caminho guarda.
         .layer(SetResponseHeaderLayer::if_not_present(
             header::CACHE_CONTROL,
@@ -89,15 +122,28 @@ pub fn todas(app: App, web: &str, ia: Ia) -> Router {
         .route("/saude", get(async || "ok"))
         .route("/pronto", get(pronto))
         .nest("/api/v1", api)
+        // O que o QR do papel abre: quem confere não tem sessão, então fica fora da API e da tela.
+        .merge(assinatura::rotas_publicas().layer(from_fn_with_state(app.clone(), admite)))
         .nest_service("/pecas", pecas)
         .fallback_service(telas)
         .with_state(app)
-        .layer(CompressionLayer::new().quality(CompressionLevel::Fastest))
+        // PDF e zip já vêm apertados: apertar de novo só gasta máquina e esconde o tamanho de quem baixa.
+        .layer(
+            CompressionLayer::new().quality(CompressionLevel::Fastest).compress_when(
+                DefaultPredicate::new()
+                    .and(NotForContentType::const_new("application/pdf"))
+                    .and(NotForContentType::const_new("application/zip")),
+            ),
+        )
         // Tropeço num pedido vira resposta de erro, sem derrubar a conexão de quem está junto.
         .layer(CatchPanicLayer::custom(|_: Box<dyn std::any::Any + Send>| {
             Erro::Interno("tropeço no código".into()).into_response()
         }))
-        .layer(fixo(header::CONTENT_SECURITY_POLICY, CSP))
+        // Arquivo de paciente traz a própria regra, mais dura que esta.
+        .layer(SetResponseHeaderLayer::if_not_present(
+            header::CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static(CSP),
+        ))
         .layer(fixo(header::X_CONTENT_TYPE_OPTIONS, "nosniff"))
         .layer(fixo(header::REFERRER_POLICY, "same-origin"))
         .layer(fixo(HeaderName::from_static("cross-origin-opener-policy"), "same-origin"))
@@ -259,6 +305,119 @@ mod testes {
         assert!(cortada.is_ok(), "a tela de quem saiu precisa fechar");
         assert!(outra.is_err(), "a tela dos outros continua");
         ouvinte.abort();
+    }
+
+    #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+    async fn arquivo_passa_e_o_resto_continua_curto(dono: PgPool) {
+        let b = Banca::nova_com(dono, |app| todas(app, "/nao-existe", Ia::nova(None, None))).await;
+        let nair = b.casas[0].paciente;
+        let mut pdf = b"%PDF-1.7\n".to_vec();
+        pdf.resize(2 << 20, b'x');
+        let rota = format!("/api/v1/pacientes/{nair}/anexos/enviar?tipo=laudo&titulo=Raio%20X");
+        let (st, _, r) = b.pede_arquivo(0, Cargo::Profissional, "POST", &rota, pdf.clone()).await;
+        assert_eq!(st, StatusCode::CREATED);
+        let id = serde_json::from_slice::<Value>(&r).unwrap()["id"].as_str().unwrap().to_owned();
+        let rota = format!("/api/v1/anexos/{id}/arquivo");
+        let (st, h, r) = b.pede_arquivo(0, Cargo::Profissional, "GET", &rota, vec![]).await;
+        assert!(st == StatusCode::OK && r == pdf);
+        assert_eq!(h[header::CONTENT_SECURITY_POLICY], "default-src 'none'; sandbox");
+        assert_eq!(h[header::CACHE_CONTROL], "no-store");
+        // Como o navegador pede: arquivo chega inteiro e com o tamanho, e JSON chega apertado.
+        let gzip = [(header::ACCEPT_ENCODING, "gzip, br")];
+        let (_, h, r) = b.pede_como(0, Cargo::Profissional, "GET", &rota, vec![], &gzip).await;
+        assert!(r == pdf && !h.contains_key(header::CONTENT_ENCODING));
+        assert_eq!(h[header::CONTENT_LENGTH], pdf.len().to_string());
+        let pin = serde_json::to_vec(&json!({ "pin": apoio::PIN })).unwrap();
+        let (st, h, r) = b.pede_como(0, Cargo::Gerencia, "POST", "/api/v1/levar", pin, &gzip).await;
+        assert_eq!(
+            (st, &h[header::CONTENT_TYPE]),
+            (StatusCode::OK, &HeaderValue::from_static("application/zip"))
+        );
+        // O fim do zip é o índice dele: se veio, veio tudo.
+        assert!(r.starts_with(b"PK") && r[r.len() - 22..].starts_with(b"PK\x05\x06"));
+        let (_, h, r) =
+            b.pede_como(0, Cargo::Gerencia, "GET", "/api/v1/municipios?uf=MG", vec![], &gzip).await;
+        assert!(h.contains_key(header::CONTENT_ENCODING) && r.len() < 20_000, "{}", r.len());
+        // O mesmo pedido passa curto (404: é uma ficha só) e para no teto quando vem com 600 KB de enchimento.
+        let par = |n: usize| Some(json!({ "um": nair, "outro": nair, "enche": "x".repeat(n) }));
+        for (n, espera) in [(10, StatusCode::NOT_FOUND), (600 << 10, StatusCode::UNPROCESSABLE_ENTITY)] {
+            let r = b.pede(0, Cargo::Gerencia, "POST", "/api/v1/repetidos/recusar", par(n)).await;
+            assert_eq!(r.0, espera, "só as rotas de arquivo aceitam corpo grande");
+        }
+        // No endereço da plataforma nada disto existe.
+        let token = &b.casas[0].pessoas[&Cargo::Gerencia].token;
+        for r in [rota.as_str(), "/api/v1/importacoes", "/api/v1/repetidos"] {
+            assert_eq!(
+                b.pede_com("painel", Some(token), "GET", r, None).await.0,
+                StatusCode::NOT_FOUND,
+                "{r}"
+            );
+        }
+    }
+
+    /// Da Plataforma ao primeiro horário marcado, só pelas rotas, como uma clínica de verdade.
+    #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+    async fn clinica_nova_chega_ao_primeiro_horario(dono: PgPool) {
+        let b = Banca::nova_com(dono, |app| todas(app, "/nao-existe", Ia::nova(None, None))).await;
+        let hash = nucleo::senha::embaralha("senha só deste teste".into()).await.unwrap();
+        sqlx::query("insert into plataforma_usuarios (id, nome, email, senha_hash) values ($1, 'Equipe', 'equipe@silvea.exemplo', $2)")
+            .bind(nucleo::novo_id()).bind(hash).execute(&b.dono).await.unwrap();
+        let manda = async |onde: &str, cookie: Option<&str>, rota: &str, corpo: Value| {
+            b.pede_cru(onde, cookie, "POST", &format!("/api/v1{rota}"), Some(corpo)).await
+        };
+        let biscoito = |h: &axum::http::HeaderMap| {
+            h[header::SET_COOKIE].to_str().unwrap().split(';').next().unwrap().to_owned()
+        };
+        let e = json!({ "email": "equipe@silvea.exemplo", "senha": "senha só deste teste" });
+        let passe = manda("painel", None, "/plataforma/entrar", e).await.2["passe"].clone();
+        let l = manda("painel", None, "/plataforma/entrar/ligar", json!({ "passe": passe })).await.2;
+        let c = json!({ "passe": passe, "codigo": apoio::codigo_de(&l["segredo"], 0) });
+        let painel = biscoito(&manda("painel", None, "/plataforma/entrar/codigo", c).await.1);
+        let nova = json!({ "nome": "Ipê Fisioterapia", "slug": "ipe", "plano": "essencial", "responsavel": "Lia Fontes", "email": "lia@ipe.exemplo" });
+        let (st, _, r) = manda("painel", Some(&painel), "/plataforma/clinicas", nova).await;
+        assert_eq!(st, StatusCode::CREATED, "{r}");
+
+        let e = json!({ "email": "lia@ipe.exemplo", "senha": r["senha_inicial"] });
+        let (st, h, _) = manda("ipe", None, "/entrar", e).await;
+        assert_eq!(st, StatusCode::NO_CONTENT);
+        let lia = biscoito(&h);
+        let le =
+            async |rota: &str| b.pede_cru("ipe", Some(&lia), "GET", &format!("/api/v1{rota}"), None).await.2;
+        let p = json!({ "nome": "Dr. Caio Reis", "email": "caio@ipe.exemplo", "cargo": "Profissional", "senha": "outra senha de teste 9" });
+        let (st, _, caio) = manda("ipe", Some(&lia), "/equipe", p).await;
+        assert_eq!(st, StatusCode::CREATED, "{caio}");
+        let (st, _, quem) = manda(
+            "ipe",
+            Some(&lia),
+            "/profissionais",
+            json!({ "nome": "Dr. Caio Reis", "usuario_id": caio["id"] }),
+        )
+        .await;
+        assert_eq!(st, StatusCode::CREATED, "{quem}");
+        let (st, _, nair) =
+            manda("ipe", Some(&lia), "/pacientes", json!({ "nome": "Paciente Exemplo" })).await;
+        assert_eq!(st, StatusCode::CREATED, "{nair}");
+        let d = json!({ "versao": 1, "nome": "Ipê Movimento", "endereco": "Rua dos Ipês, 10" });
+        let cru = async |metodo: &str, rota: &str, corpo| {
+            b.pede_cru("ipe", Some(&lia), metodo, &format!("/api/v1{rota}"), corpo).await.2
+        };
+        assert_eq!(cru("GET", "/clinica", None).await["nome"], "Ipê Fisioterapia");
+        assert_eq!(cru("PUT", "/clinica/dados", Some(d)).await["versao"], 2);
+        let c = b.pede_com("ipe", None, "GET", "/api/v1/clinica", None).await.1;
+        assert_eq!(c["nome"], "Ipê Movimento", "a memória foi trocada");
+        assert_eq!(c.as_object().unwrap().len(), 5, "sem marca nem registro para quem não entrou: {c}");
+        // A primeira vaga já aparece: tipos e horário vieram do que a clínica nasceu tendo.
+        let hoje = time::OffsetDateTime::now_utc().date();
+        let vagas = le(&format!(
+            "/agenda/vagas?tipo_id={}&de={hoje}&dias=14",
+            quem["tipos"][0]["id"].as_str().unwrap()
+        ))
+        .await;
+        let vaga = &vagas["itens"][0];
+        assert_eq!(vaga["profissional_id"], quem["id"], "{vagas}");
+        let c = json!({ "paciente_id": nair["id"], "profissional_id": quem["id"], "tipo_id": quem["tipos"][0]["id"], "inicio": vaga["inicio"] });
+        let (st, _, c) = manda("ipe", Some(&lia), "/agenda/compromissos", c).await;
+        assert_eq!((st, &c["situacao"]), (StatusCode::CREATED, &json!("marcado")), "{c}");
     }
 
     #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]

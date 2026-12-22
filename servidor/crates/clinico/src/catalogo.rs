@@ -33,6 +33,9 @@ pub struct Remedio {
     pub nome: String,
     pub unidade: String,
     pub tipo: Folha,
+    /// Da Portaria 344: `C1`, `B1`. Vazio no que não é controlado, ou quando o catálogo ainda não diz.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lista: Option<String>,
     /// A primeira é o remédio; as outras são companheiras ou a família.
     #[serde(skip)]
     pub substancias: Vec<String>,
@@ -110,9 +113,10 @@ pub async fn do_banco(app: &App, s: &Sessao) -> Resposta<Arc<Catalogo>> {
         return Ok(c);
     }
     let mut tx = app.tx(s).await?;
-    let lista = sqlx::query_as::<_, Remedio>("select id, nome, unidade, tipo, substancias from medicamentos")
-        .fetch_all(&mut *tx)
-        .await?;
+    let lista =
+        sqlx::query_as::<_, Remedio>("select id, nome, unidade, tipo, lista, substancias from medicamentos")
+            .fetch_all(&mut *tx)
+            .await?;
     tx.commit().await?;
     let c = Arc::new(Catalogo::novo(lista));
     CATALOGOS.insert(app.config.banco_url.clone(), c.clone()).await;
@@ -139,6 +143,7 @@ pub mod testes {
 
     pub fn remedio(n: u128, nome: &str, tipo: Folha, substancias: &[&str]) -> Remedio {
         Remedio {
+            lista: None,
             id: Uuid::from_u128(n),
             nome: nome.into(),
             unidade: "comprimido".into(),

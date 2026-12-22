@@ -7,7 +7,9 @@ use sqlx::PgPool;
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn entra_com_senha_certa_e_prende_depois_de_cinco_erros(dono: PgPool) {
-    let b = Banca::nova(dono, identidade::rotas().merge(identidade::rota_de_entrar())).await;
+    let b =
+        Banca::com_motor(dono, identidade::rotas().merge(identidade::rota_de_entrar()), identidade::area())
+            .await;
     let h = senha::embaralha("senha certa".into()).await.unwrap();
     sqlx::query("update usuarios set senha_hash = $1").bind(h).execute(&b.dono).await.unwrap();
     let tenta = async |s: &str| {
@@ -32,7 +34,9 @@ async fn entra_com_senha_certa_e_prende_depois_de_cinco_erros(dono: PgPool) {
 /// Se só e-mail com cadastro fosse preso, bastariam seis tentativas para saber quem trabalha na clínica.
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn email_que_nao_existe_responde_igual(dono: PgPool) {
-    let b = Banca::nova(dono, identidade::rotas().merge(identidade::rota_de_entrar())).await;
+    let b =
+        Banca::com_motor(dono, identidade::rotas().merge(identidade::rota_de_entrar()), identidade::area())
+            .await;
     let h = senha::embaralha("senha certa".into()).await.unwrap();
     sqlx::query("update usuarios set senha_hash = $1").bind(h).execute(&b.dono).await.unwrap();
     let mut respostas = Vec::new();
@@ -52,7 +56,9 @@ async fn email_que_nao_existe_responde_igual(dono: PgPool) {
 /// Tentativas mandadas todas juntas não podem passar pela trava antes de o primeiro erro ser anotado.
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn tentativas_juntas_tambem_prendem(dono: PgPool) {
-    let b = Banca::nova(dono, identidade::rotas().merge(identidade::rota_de_entrar())).await;
+    let b =
+        Banca::com_motor(dono, identidade::rotas().merge(identidade::rota_de_entrar()), identidade::area())
+            .await;
     let h = senha::embaralha("senha certa".into()).await.unwrap();
     sqlx::query("update usuarios set senha_hash = $1").bind(h).execute(&b.dono).await.unwrap();
     let r = futures_util::future::join_all((0..20).map(|i| {
@@ -70,7 +76,9 @@ async fn tentativas_juntas_tambem_prendem(dono: PgPool) {
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn sessao_de_uma_clinica_nao_abre_a_outra(dono: PgPool) {
-    let b = Banca::nova(dono, identidade::rotas().merge(identidade::rota_de_entrar())).await;
+    let b =
+        Banca::com_motor(dono, identidade::rotas().merge(identidade::rota_de_entrar()), identidade::area())
+            .await;
     let (st, eu) = b.pede(0, Cargo::Profissional, "GET", "/eu", None).await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(eu["clinica"]["slug"], "lumiar");
@@ -83,7 +91,9 @@ async fn sessao_de_uma_clinica_nao_abre_a_outra(dono: PgPool) {
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn sair_encerra_na_hora(dono: PgPool) {
-    let b = Banca::nova(dono, identidade::rotas().merge(identidade::rota_de_entrar())).await;
+    let b =
+        Banca::com_motor(dono, identidade::rotas().merge(identidade::rota_de_entrar()), identidade::area())
+            .await;
     assert_eq!(b.pede(0, Cargo::Recepcao, "GET", "/eu", None).await.0, StatusCode::OK);
     assert_eq!(b.pede(0, Cargo::Recepcao, "POST", "/sair", None).await.0, StatusCode::NO_CONTENT);
     assert_eq!(b.pede(0, Cargo::Recepcao, "GET", "/eu", None).await.0, StatusCode::UNAUTHORIZED);
@@ -91,7 +101,9 @@ async fn sair_encerra_na_hora(dono: PgPool) {
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn pin_errado_cinco_vezes_prende_ate_o_certo(dono: PgPool) {
-    let b = Banca::nova(dono, identidade::rotas().merge(identidade::rota_de_entrar())).await;
+    let b =
+        Banca::com_motor(dono, identidade::rotas().merge(identidade::rota_de_entrar()), identidade::area())
+            .await;
     let s = quem_assina(&b);
     assert!(b.app.exige_pin(&s, apoio::PIN).await.is_ok());
     for _ in 0..5 {
@@ -110,9 +122,6 @@ fn quem_assina(b: &Banca) -> nucleo::Sessao {
             id: c.id,
             slug: String::new(),
             nome: String::new(),
-            cor: String::new(),
-            suave: String::new(),
-            logo: None,
             fuso: String::new(),
             suspensa: false,
         }),

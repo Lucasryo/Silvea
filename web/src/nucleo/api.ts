@@ -8,12 +8,15 @@ export class ErroApi extends Error {
   readonly status: number;
   /** Quanto o servidor pediu para esperar, em segundos. */
   readonly segundos: number;
-  constructor(status: number, codigo: string, mensagem: string, segundos = 0) {
+  /** O corpo inteiro, para o erro que traz algo além do recado. */
+  readonly corpo: unknown;
+  constructor(status: number, codigo: string, mensagem: string, segundos = 0, corpo?: unknown) {
     super(mensagem);
     this.name = 'ErroApi';
     this.status = status;
     this.codigo = codigo;
     this.segundos = segundos;
+    this.corpo = corpo;
   }
 }
 
@@ -48,11 +51,17 @@ export function quandoPerderSessao(f: () => void): void {
   aoPerderSessao = f;
 }
 
+let aoFazer: ((passo: string) => void) | null = null;
+/** Toda escrita diz no cabeçalho qual passo ela criou. Quem cuida do desfazer escuta aqui. */
+export function quandoFizer(f: ((passo: string) => void) | null): void {
+  aoFazer = f;
+}
+
 async function leErro(r: Response): Promise<ErroApi> {
   const seg = Number(r.headers.get('retry-after')) || 0;
   try {
     const j = (await r.json()) as { erro?: { codigo?: string; mensagem?: string } };
-    if (j.erro?.codigo) return new ErroApi(r.status, j.erro.codigo, j.erro.mensagem ?? 'Algo falhou aqui.', seg);
+    if (j.erro?.codigo) return new ErroApi(r.status, j.erro.codigo, j.erro.mensagem ?? 'Algo falhou aqui.', seg, j);
   } catch {
     /* corpo que não é nosso: um servidor no meio do caminho respondeu */
   }
@@ -80,6 +89,8 @@ async function uma<T>(metodo: Metodo, caminho: string, corpo: unknown, o: Opcoes
   }
   if (o.etiqueta && r.status === 304) return undefined as T;
   if (!r.ok) throw await leErro(r);
+  const passo = metodo === 'GET' ? null : r.headers.get('x-passo');
+  if (passo) aoFazer?.(passo);
   if (o.etiqueta) o.etiqueta.v = r.headers.get('etag') ?? '';
   return (r.status === 204 ? undefined : await r.json()) as T;
 }

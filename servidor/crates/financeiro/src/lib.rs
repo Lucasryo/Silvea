@@ -5,6 +5,8 @@ mod autorizacoes;
 mod caixa;
 mod chance;
 mod conta;
+mod corrige;
+mod desfazer;
 mod dinheiro;
 mod direcao;
 mod ocupacao;
@@ -20,6 +22,8 @@ use axum::{
     routing::{get, patch, post, put},
 };
 use nucleo::App;
+
+pub use desfazer::area;
 
 pub fn rotas() -> Router<App> {
     Router::new()
@@ -37,6 +41,10 @@ pub fn rotas() -> Router<App> {
         .route("/caixa", get(caixa::lista).post(caixa::lanca))
         .route("/caixa/{id}/confirmar", post(caixa::confirma))
         .route("/caixa/{id}/cancelar", post(caixa::cancela))
+        .route("/caixa/{id}/devolver", post(corrige::devolve))
+        .route("/caixa/{id}/forma", post(corrige::troca_forma))
+        .route("/caixa/{id}/dividir", post(corrige::divide))
+        .route("/caixa/{id}/desconto", post(corrige::desconta))
         .route("/producao", post(producao::lanca))
         .route("/producao/{id}", patch(producao::muda))
         .route("/repasses", get(repasses::resumo))
@@ -45,6 +53,7 @@ pub fn rotas() -> Router<App> {
         .route("/repasses/regras/{id}/encerrar", post(regras::encerra))
         .route("/repasses/ajustes", post(regras::ajusta))
         .route("/repasses/fechar", post(repasses::fecha))
+        .route("/repasses/reabrir", post(repasses::reabre))
         .route("/direcao", get(direcao::direcao))
         .route("/metas/{mes}", put(direcao::define_meta))
 }

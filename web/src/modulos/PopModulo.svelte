@@ -22,7 +22,7 @@
   };
 </script>
 
-<Pop titulo={m.nome} sub={m.texto} {de} largura={440} {onfecha}>
+<Pop titulo={m.nome} sub={m.texto} {de} tipo="gaveta" largura={460} {onfecha}>
   {#snippet children(fecha)}
     <div class="pilha">
       {#if dep || filhos.length}

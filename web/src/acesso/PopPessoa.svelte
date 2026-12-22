@@ -41,7 +41,7 @@
   }
 </script>
 
-<Pop titulo={pronta ? `Entregue a ${primeiro(pronta.nome)}` : 'Pessoa nova'} sub={pronta ? 'A senha aparece só agora.' : ''} {de} largura={440} {onfecha}>
+<Pop titulo={pronta ? `Entregue a ${primeiro(pronta.nome)}` : 'Pessoa nova'} sub={pronta ? 'A senha aparece só agora.' : ''} {de} tipo="gaveta" largura={440} {onfecha}>
   {#snippet children(fecha)}
     {#if pronta}
       <dl><dt>Endereço</dt><dd>{location.host}</dd><dt>E-mail</dt><dd>{pronta.email}</dd><dt>Senha</dt><dd class="senha">{senha}</dd></dl>

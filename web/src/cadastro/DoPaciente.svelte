@@ -112,11 +112,9 @@
     display: grid;
     place-items: center;
     flex: none;
-    width: 32px;
-    height: 32px;
-    border-radius: var(--r-p);
-    background: var(--suave);
-    color: var(--link);
+    width: 20px;
+    height: 24px;
+    color: var(--tinta-3);
   }
   .ver > :global(svg) {
     color: var(--tinta-3);

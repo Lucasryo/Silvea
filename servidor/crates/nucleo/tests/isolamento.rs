@@ -36,8 +36,13 @@ async fn toda_tabela_de_clinica_tem_seguranca_por_linha(dono: PgPool) {
             "_sqlx_migrations",
             "clinicas",
             "medicamentos",
+            "municipios",
+            "passo_tabelas",
             "planos",
             "plataforma_entradas",
+            "plataforma_fatores",
+            "plataforma_passes",
+            "plataforma_reservas",
             "plataforma_sessoes",
             "plataforma_usuarios"
         ]
@@ -58,14 +63,12 @@ async fn consulta_sem_filtro_so_ve_a_propria_clinica(dono: PgPool) {
     let app = app(&dono).await;
     let (a, b) = (novo_id(), novo_id());
     for (id, slug) in [(a, "uma"), (b, "outra")] {
-        sqlx::query(
-            "insert into clinicas (id, slug, nome, cor, suave) values ($1, $2, $2, '#000000', '#FFFFFF')",
-        )
-        .bind(id)
-        .bind(slug)
-        .execute(&dono)
-        .await
-        .unwrap();
+        sqlx::query("insert into clinicas (id, slug, nome) values ($1, $2, $2)")
+            .bind(id)
+            .bind(slug)
+            .execute(&dono)
+            .await
+            .unwrap();
         sqlx::query("insert into pacientes (clinica_id, id, nome) values ($1, $2, $3)")
             .bind(id)
             .bind(novo_id())

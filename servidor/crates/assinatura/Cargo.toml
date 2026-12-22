@@ -1,0 +1,58 @@
+[package]
+name = "assinatura"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Cadeia inventada, feita na hora com o `openssl` da máquina. Só para teste: nunca entra no programa.
+teste = []
+
+[dependencies]
+nucleo.workspace = true
+# Cifra do cofre, a mesma do núcleo.
+aes-gcm = { version = "0.11", features = ["zeroize"] }
+argon2.workspace = true
+# `form`: a página de conferência funciona sem JavaScript.
+axum = { workspace = true, features = ["form"] }
+base64 = "0.23"
+getrandom.workspace = true
+moka.workspace = true
+papel.workspace = true
+# Assina com RSA e confere a cadeia. Já vem com a conexão do banco. A crate `rsa` vaza a chave pelo tempo
+# (RUSTSEC-2023-0071), então não entra.
+ring = "0.17"
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sqlx.workspace = true
+thiserror.workspace = true
+time.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+# Compara o nome do certificado com o do cadastro sem tropeçar em acento. Já vem com o papel.
+unicode-normalization = "0.1"
+uuid.workspace = true
+# Lê os certificados. O `verify` usa o `ring`.
+x509-parser = { version = "0.18", features = ["verify"] }
+# Apaga da memória a chave, a senha e o PIN quando acabam de servir.
+zeroize = "1.8"
+
+# Só para abrir o arquivo .pfx: cada emissora usa uma cifra, e as antigas são estas.
+aes = "0.9"
+cbc = { version = "0.2", features = ["alloc", "zeroize"] }
+des = { version = "0.9", features = ["zeroize"] }
+hmac = "0.13"
+pbkdf2 = "0.13"
+rc2 = { version = "0.9", features = ["zeroize"] }
+sha1 = "0.11"
+
+[dev-dependencies]
+apoio.workspace = true
+assinatura = { path = ".", features = ["teste"] }
+tower.workspace = true

@@ -4,13 +4,17 @@
 pub mod auditoria;
 pub mod banco;
 pub mod clinica;
+pub mod cofre;
+pub mod desfazer;
 pub mod erro;
 pub mod estado;
 pub mod eventos;
+pub mod fator;
 pub mod limites;
 pub mod modulos;
 pub mod ordem;
 pub mod permissao;
+pub mod registros;
 pub mod senha;
 pub mod sessao;
 pub mod vigia;

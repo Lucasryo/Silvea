@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cep, cnpj, nomeDoCampo, numaLinha, quemE } from './campos';
+import { pedidoDe } from './grava';
 import { leEndereco } from './endereco';
 
 describe('endereço numa linha', () => {
@@ -28,4 +29,10 @@ describe('fichas', () => {
     expect(nomeDoCampo('ibge')).toBe('código do município');
     expect(nomeDoCampo('cep')).toBe('CEP');
   });
+});
+it('mudar o nome da clínica leva o papel inteiro, para não apagar o resto', () => {
+  const f = { versao: 4, nome: 'Lumiar', subtitulo: 'Clínica integrada', endereco: 'Rua Exemplo, 1', cnpj: '11222333000181', cnes: null, telefone: '(11) 90000-0100', rua: 'Rua Exemplo', faltam: {} };
+  expect(pedidoDe('/clinica/dados', f, { nome: 'Lumiar Sul' })).toEqual({ metodo: 'PUT', corpo: { versao: 4, nome: 'Lumiar Sul', subtitulo: 'Clínica integrada', endereco: 'Rua Exemplo, 1', cnpj: '11222333000181', cnes: null, telefone: '(11) 90000-0100' } });
+  expect(pedidoDe('/clinica/dados', f, { cnes: '1234567' })).toEqual({ metodo: 'PATCH', corpo: { versao: 4, cnes: '1234567' } });
+  expect(pedidoDe('/pacientes/x/ficha', f, { nome: 'Ana' }).metodo).toBe('PATCH');
 });
