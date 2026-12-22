@@ -145,8 +145,7 @@
   .citados {
     display: flex;
     gap: 6px;
-    margin-bottom: -4px;
-    padding-bottom: 2px;
+    margin-bottom: 12px;
     overflow-x: auto;
     scrollbar-width: none;
   }

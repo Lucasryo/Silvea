@@ -25,7 +25,7 @@ class Avisos {
       if (!a.acao && a.tom === 'normal') {
         this.atual = { ...a, acao: { nome: 'Desfazer', faz } };
         this.segue();
-      }
+      } else this.#oferta = { ate: Date.now() + 1500, faz }; // O recado na tela é do passo anterior: este fica para o próximo.
       return;
     }
     const n = this.#n;

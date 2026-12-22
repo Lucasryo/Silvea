@@ -91,7 +91,7 @@
   <h1 class="so-leitor">Receitas</h1>
   <div class="pagina duas">
     <section aria-labelledby="t-hoje">
-      <Assinar />
+      {#if sessao.pode('Prescrever')}<div class="falta"><Assinar /></div>{/if}
       <h2 id="t-hoje">Suas pessoas de hoje</h2>
       {#if deHoje.length}
         <Tabela nome="Suas pessoas de hoje" vez={deHoje}>
@@ -124,6 +124,9 @@
 {:else}<Vazio titulo="Só quem atende faz receita" texto="O seu usuário não está ligado a um profissional." />{/if}
 
 <style>
+  .falta:not(:empty) {
+    margin-bottom: 18px;
+  }
   .duas {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 320px;

@@ -96,7 +96,7 @@
   }
   // Voltar um passo pode desfazer o próprio documento.
   $effect(() => {
-    if (passos.vez) untrack(() => void p.recarrega().catch((e: unknown) => e instanceof ErroApi && e.status === 404 && rota.vai('/documentos', true)));
+    if (passos.vez) untrack(() => !trocando && void p.recarrega().catch((e: unknown) => e instanceof ErroApi && e.status === 404 && rota.vai('/documentos', true)));
   });
   const vaiAte = (campo: string): void => document.getElementById(`campo-${chave(campo)}`)?.focus();
   const ESTADO = $derived({ salvo: 'Salvo', salvando: 'Salvando', sem_conexao: 'Sem conexão, guardado aqui', conflito: 'Conferindo com o servidor', recusado: p.recusa || 'Não salvou' }[p.estado]);
