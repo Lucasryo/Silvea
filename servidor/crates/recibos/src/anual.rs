@@ -72,7 +72,7 @@ async fn busca(tx: &mut Tx, s: &Sessao, paciente: Uuid, ano: i32) -> Resposta<(D
          left join recibos r on r.id = k.recibo_id \
          left join compromissos c on c.id = l.compromisso_id \
          left join profissionais d on d.id = coalesce((select x.profissional_id from producao x \
-             where x.lancamento_id = coalesce(l.parte_de, l.id) order by x.id limit 1), c.profissional_id) \
+             where x.lancamento_id = case when l.parte_de is null then l.id else l.parte_de end order by x.id limit 1), c.profissional_id) \
          where l.paciente_id = $1 and l.tipo = 'entrada' and l.situacao = 'confirmado' and l.convenio_id is null \
            and l.forma <> 'convenio' and l.dia between make_date($2, 1, 1) and make_date($2, 12, 31) \
            and l.valor > v.voltou order by l.dia, l.id limit 1000",

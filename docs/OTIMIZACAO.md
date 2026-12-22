@@ -22,7 +22,7 @@ Primeiro medir, depois mudar, depois medir de novo. Otimização sem número ant
 4. Não leia o que não vai usar: nada de `select *` em rota. Texto clínico só na tela dele.
 5. Junte as escritas de uma ação num comando só, com `with`, quando não atrapalhar a leitura do código.
 6. A conexão é o recurso mais caro. Poucas (20 por servidor), usadas por pouco tempo.
-7. Ainda por causa da segurança por linha: `coalesce` num filtro também desliga o índice. Escreva `case when a is null then b else a end`.
+7. Ainda por causa da segurança por linha: `coalesce` num filtro também desliga o índice. Escreva `case when a is null then b else a end`. E nunca `case` com um filtro em cada braço: faça uma subconsulta para cada braço.
 8. Parte da consulta que só vale para certo cargo entra como `(select $6)`, não `$6`. Um "não" solto apaga os outros filtros do plano, e o Postgres se prepara para ler a tabela toda.
 9. Tamanho de página vai escrito no texto (`limit 51`), não como `$n`. Com `$n` o plano não é guardado, e em consulta grande montar o plano custa mais que rodar.
 10. Função SQL que devolve um valor roda à parte para cada linha. Se vai numa lista, faça uma que devolve tabela e use `left join lateral`: ela entra no plano de quem chama. Exemplo: `alvo_do_historico`.
@@ -75,6 +75,8 @@ Uma clínica com 105 mil horários, 81 mil lançamentos, 211 mil linhas de hist�
 | `GET /passos?paciente_id` | 54 ms | 3 ms |
 | `GET /pacientes/{id}/movimentos`, recepção | 29 ms | 4 ms |
 | `GET /caixa/maiores`, um ano recebido | 203 ms | 44 ms |
+| `GET /retorno`, de setembro a dezembro | caía aos 5 s | 113 a 360 ms |
+| `GET /pacientes/{id}/pagamentos` | 437 ms | 10 ms |
 | `GET /relatorios/producao`, o mês | 137 ms | 4 ms |
 | `GET /relatorios/convenios`, o mês | 71 ms | 4 ms |
 | `GET /relatorios/equipe`, o mês | 81 ms | 8 ms |
