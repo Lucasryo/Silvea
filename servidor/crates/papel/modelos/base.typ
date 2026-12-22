@@ -4,9 +4,9 @@
 // lê. O que separa é fio, peso e espaço. Sem caixa, sem ícone e sem cor: a gota da marca é a única.
 
 #let dados = json("dados.json")
-#let tinta = rgb("#1B1712")
-#let cinza = rgb("#57534B")
-#let linha = rgb("#C9C6BE")
+#let tinta = rgb("#17181A")
+#let cinza = rgb("#54565A")
+#let linha = rgb("#C9C9C6")
 
 #let formato = dados.formato
 #let bobina = formato == "bobina"
@@ -169,7 +169,7 @@
       rotate(if bobina { -90deg } else { -52deg }, text(
         size: if bobina { 34pt } else if a5 { 74pt } else { 104pt },
         weight: 700,
-        fill: rgb("#EFEDE9"),
+        fill: rgb("#EFEFED"),
         upper(dados.marca),
       ))
     },
