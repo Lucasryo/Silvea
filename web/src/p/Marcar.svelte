@@ -18,6 +18,9 @@
    * O paciente marca sozinho. Cada dia é uma linha com os espaços livres no lugar deles, para ver de relance onde há
    * vaga antes de abrir. A hora tocada cresce até virar a consulta.
    */
+  /** O horário que a pessoa está soltando, e os que ela já soltou e ainda podem voltar. */
+  let solta = $state<Id | null>(null);
+  let soltos = $state<Id[]>([]);
   const { clinica, nome, inicial }: { clinica: Clinica; nome: string; inicial: Marcar } = $props();
   // svelte-ignore state_referenced_locally
   const hoje = partes(Date.now(), clinica.fuso).dia;
@@ -109,21 +112,39 @@
     }
     indo = false;
   }
+  async function responde(m: Marcar['marcados'][number], resposta: 'nao_vou' | 'vou'): Promise<void> {
+    if (indo) return;
+    indo = true;
+    erro = '';
+    try {
+      await insiste(() => chama('POST', '/presenca', { compromisso_id: m.id, resposta }), (e) => (tela.semRede = e));
+      soltos = resposta === 'vou' ? soltos.filter((x) => x !== m.id) : [...soltos, m.id];
+      solta = null;
+    } catch (e) {
+      erro = recado(e);
+    }
+    indo = false;
+  }
   onMount(() => void (tipo && busca(hoje)));
 
   /** O dia da clínica, das 7 às 20: o bastante para comparar um dia com o outro. */
   const lugar = (min: number): number => Math.max(0, Math.min(100, ((min - 420) / 780) * 100));
+  const antes = $derived(marcados.filter((m) => m.id !== feito?.id));
   const falado = (d: Dia): string => alta(diaFalado(d, hoje));
 </script>
 
-{#snippet marcado(m: Marcar['marcados'][number])}{const p = $derived(partes(m.inicio, clinica.fuso))}<li><b>{falado(p.dia)}, {hora(p.min)}</b><span class="apoio">{m.tipo}, com {quem(m.profissional)}</span></li>{/snippet}
+{#snippet marcado(m: Marcar['marcados'][number])}{const p = $derived(partes(m.inicio, clinica.fuso))}<li><b>{falado(p.dia)}, {hora(p.min)}</b><span class="apoio">{m.tipo}, com {quem(m.profissional)}</span>
+    {#if soltos.includes(m.id)}<p class="sobe" role="status">Desmarcado. <button class="bt link" disabled={indo} onclick={() => responde(m, 'vou')}>Mudei de ideia, eu vou</button></p>
+    {:else if solta === m.id}<div class="sai sobe" role="group" aria-label="Desmarcar {falado(p.dia).toLowerCase()}, {hora(p.min)}"><button class="bt cresce" disabled={indo} onclick={() => responde(m, 'nao_vou')}>{indo ? 'Avisando' : 'Sim, desmarcar'}</button><button class="bt link" onclick={() => (solta = null)}>Deixar como está</button></div>
+    {:else}<button class="bt link" onclick={() => (solta = m.id)}>Desmarcar</button>{/if}</li>{/snippet}
 
 {#if feito && tipo}
   {const p = $derived(partes(feito.inicio, clinica.fuso))}
   <div class="corpo" role="status">
     <div class="sobe"><p class="diz">Marcado, {nome}.</p><h1 class="grande">{falado(p.dia)}, {hora(p.min)}</h1><p class="diz">{tipo.nome}, com {quem(feito.quem)}. A {clinica.nome} já sabe.</p></div>
     {#if tipo.preparo}<p class="preparo sobe" style:--i={2}><b>Para esse dia</b>{tipo.preparo}</p>{/if}
-    <div class="chao sobe" style:--i={3}><Guarda id={feito.id} inicio={feito.inicio} min={tipo.duracao_min} titulo="{tipo.nome} na {clinica.nome}" nota={[`Com ${feito.quem}.`, tipo.preparo].filter(Boolean).join(' ')} /><p class="apoio">Se precisar mudar, fale com a {clinica.nome}.</p></div>
+    {#if antes.length}<section class="sobe" style:--i={3} aria-labelledby="t-antes"><h2 id="t-antes">Você também tem</h2>{#if erro}<p class="erro" role="alert">{erro}</p>{/if}<ul>{#each antes as m (m.id)}{@render marcado(m)}{/each}</ul></section>{/if}
+    <div class="chao sobe" style:--i={3}><Guarda id={feito.id} inicio={feito.inicio} min={tipo.duracao_min} titulo="{tipo.nome} na {clinica.nome}" nota={[`Com ${feito.quem}.`, tipo.preparo].filter(Boolean).join(' ')} /><p class="apoio">Se precisar mudar, abra este mesmo endereço.</p></div>
   </div>
 {:else if escolha && tipo}
   <div class="corpo">
@@ -165,7 +186,7 @@
   <div class="corpo">
     <div class="sobe"><h1 bind:this={titulo} tabindex="-1">{inicial.tipos.length ? `${nome}, vamos marcar.` : `Oi, ${nome}.`}</h1><p class="diz">{inicial.tipos.length ? 'O que você precisa?' : `Agora não dá para marcar por aqui. Fale com a ${clinica.nome}.`}</p></div>
     <div class="tipos">{#each inicial.tipos as t, i (t.id)}<button class="op sobe" style:--i={i + 1} onclick={() => escolheTipo(t)}><span><b>{t.nome}</b><span class="apoio">{duracao(t.duracao_min)}, com {t.profissionais.length > 3 ? plural(t.profissionais.length, 'profissional', 'profissionais') : lista(t.profissionais.map((p) => p.nome)).replace(/ e (?=[^ ]+ [^,]*$)/, ' ou ')}</span></span><Icone nome="dir" /></button>{/each}</div>
-    {#if marcados.length}<section class="sobe" style:--i={4} aria-labelledby="t-ja"><h2 id="t-ja">Já está marcado</h2><ul>{#each marcados as m (m.id)}{@render marcado(m)}{/each}</ul></section>{/if}
+    {#if marcados.length}<section class="sobe" style:--i={4} aria-labelledby="t-ja"><h2 id="t-ja">Já está marcado</h2>{#if erro}<p class="erro" role="alert">{erro}</p>{/if}<ul>{#each marcados as m (m.id)}{@render marcado(m)}{/each}</ul></section>{/if}
   </div>
 {/if}
 
@@ -197,6 +218,15 @@
   ul li {
     padding: 12px 0;
     border-top: 1px solid var(--linha-forte);
+  }
+  ul .link {
+    margin-left: -12px;
+  }
+  .sai {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
   }
   .volta {
     align-self: flex-start;

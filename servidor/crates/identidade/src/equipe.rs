@@ -145,6 +145,13 @@ pub async fn cria(
         return Err(Erro::conflito("email_repetido", "Já existe uma pessoa com este e-mail."));
     };
     if criou {
+        // Quem cadastra escolhe a primeira senha. No primeiro acesso a pessoa troca pela dela.
+        sqlx::query("insert into senhas_provisorias (clinica_id, usuario_id, dada_por) values ($1, $2, $3)")
+            .bind(s.clinica.id)
+            .bind(id)
+            .bind(s.usuario)
+            .execute(&mut *tx)
+            .await?;
         let detalhe = json!({ "cargo": p.cargo });
         auditoria::registra(&mut tx, &s, "criou_pessoa", "usuario", Some(id), Some(detalhe)).await?;
     } else if p.email != email || p.nome != nome || p.cargo != c.cargo {
