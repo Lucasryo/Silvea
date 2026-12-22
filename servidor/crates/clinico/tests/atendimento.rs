@@ -58,15 +58,19 @@ async fn da_chegada_ao_adendo(dono: PgPool) {
     );
     assert_eq!(a["exame"]["estomago"]["e"], "olho");
 
+    sqlx::query("update tipos_atendimento set retorno_dias = 30").execute(&b.dono).await.unwrap();
     let r = medica(&b, "POST", &format!("{rota}/encerrar"), json!({ "versao": 3, "pin": PIN })).await;
     assert_eq!((r.0.as_u16(), &r.1["versao"]), (200, &json!(4)), "{}", r.1);
-    let (sit, terminou, versao): (String, bool, i32) =
-        sqlx::query_as("select situacao, terminou_em is not null, versao from compromissos where id = $1")
-            .bind(c)
-            .fetch_one(&b.dono)
-            .await
-            .unwrap();
+    let (sit, terminou, versao, volta): (String, bool, i32, Option<i32>) = sqlx::query_as(
+        "select situacao, terminou_em is not null, versao, \
+             retorno_em - (terminou_em at time zone 'America/Sao_Paulo')::date from compromissos where id = $1",
+    )
+    .bind(c)
+    .fetch_one(&b.dono)
+    .await
+    .unwrap();
     assert_eq!((sit.as_str(), terminou, versao), ("finalizado", true, 3));
+    assert_eq!(volta, Some(30), "o prazo de volta nasce também quando quem atende encerra");
 
     let ad = json!({ "id": novo_id(), "texto": " Trouxe a radiografia. ", "pin": PIN });
     let primeiro = medica(&b, "POST", &format!("{rota}/adendos"), ad.clone()).await;

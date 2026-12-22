@@ -370,7 +370,9 @@ pub async fn encerra(
              update atendimentos set situacao = 'encerrado', encerrado_em = $3, encerrado_por = $4, \
                  resumo_hash = $5, versao = versao + 1 where id = $2 returning id, versao, compromisso_id), \
          comp as ( \
-             update compromissos k set situacao = 'finalizado', terminou_em = $3, versao = k.versao + 1 \
+             update compromissos k set situacao = 'finalizado', terminou_em = $3, versao = k.versao + 1, \
+                 retorno_em = coalesce(k.retorno_em, ($3 at time zone $7)::date + \
+                     (select t.retorno_dias from tipos_atendimento t where t.id = k.tipo_id)) \
              from fecha where k.id = fecha.compromisso_id and k.situacao not in ('finalizado', 'cancelado', 'faltou') \
              returning k.id, k.versao), \
          hist as ( \
@@ -385,6 +387,7 @@ pub async fn encerra(
     .bind(s.usuario)
     .bind(r.as_slice())
     .bind(novo_id())
+    .bind(&s.clinica.fuso)
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;
