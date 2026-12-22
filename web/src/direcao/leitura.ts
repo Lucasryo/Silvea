@@ -63,6 +63,15 @@ export function decisoes(d: Direcao, pode: { meta: boolean }, reais: Reais): Dec
   return v;
 }
 
+/** Quem deu nota até 6 e ninguém ligou. Vem na frente: um telefonema hoje ainda resolve. */
+export function insatisfeitos(v: { paciente: string | null; nota: number; texto: string | null }[]): Decisao[] {
+  const u = v[0];
+  if (!u) return [];
+  const quem = u.paciente ? primeiro(u.paciente) : 'Alguém';
+  const disse = !u.texto ? 'Não escreveu o motivo.' : `\u201c${u.texto.length > 140 ? `${u.texto.slice(0, 138).trimEnd()}\u2026` : u.texto}\u201d`;
+  return [{ id: 'insatisfeitos', titulo: v.length > 1 ? `${v.length} pessoas deram nota baixa` : `${quem} deu nota ${u.nota}`, texto: v.length > 1 ? `${quem} deu ${u.nota}. ${disse}` : disse, acao: { nome: 'Ver e ligar', vai: '/relatorios/opiniao' } }];
+}
+
 /** "E se": prévia da sobra do mês. As duas partes são porcentagens inteiras. */
 export const eSe = (d: Direcao, entra: number, fecha: number): Centavos => d.previsao - Math.round((d.vai_entrar.valor * (100 - entra)) / 100) + Math.round((d.orcamentos_parados.valor * fecha) / 100);
 export const media = (v: { entrou: Centavos }[]): Centavos => (v.length ? Math.round(v.reduce((s, x) => s + x.entrou, 0) / v.length) : 0);
