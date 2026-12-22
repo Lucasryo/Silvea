@@ -40,7 +40,8 @@ pub struct UmPasso {
     pub acao: String,
     pub alvo: String,
     pub alvo_id: Option<Uuid>,
-    pub paciente: Option<String>,
+    /// O paciente, ou a coisa em que se mexeu.
+    pub de_que: Option<String>,
     pub compromisso_id: Option<Uuid>,
     pub desfaz: Option<Uuid>,
     pub refaz: Option<Uuid>,
@@ -208,7 +209,15 @@ pub(super) struct Previa {
 
 const PASSO: &str = "select p.id, p.quando, to_char(p.quando at time zone $2, 'DD/MM \"às\" HH24:MI') as hora, \
     (p.quando at time zone $2)::date = (now() at time zone $2)::date as e_hoje, p.usuario_id, u.nome as quem, \
-    p.acao, p.alvo, p.alvo_id, coalesce(c.nome_social, c.nome) as paciente, p.compromisso_id, p.desfaz, p.refaz, \
+    p.acao, p.alvo, p.alvo_id, case when p.alvo = 'repasse' then null else coalesce(c.nome_social, c.nome, case p.alvo \
+        when 'estoque' then (select i.nome from estoque_itens i where i.id = p.alvo_id) \
+        when 'sala' then (select i.nome from salas i where i.id = p.alvo_id) \
+        when 'tipo' then (select i.nome from tipos_atendimento i where i.id = p.alvo_id) \
+        when 'equipamento' then (select i.nome from equipamentos i where i.id = p.alvo_id) \
+        when 'procedimento' then (select i.nome from procedimentos i where i.id = p.alvo_id) \
+        when 'profissional' then (select i.nome from profissionais i where i.id = p.alvo_id) \
+        when 'usuario' then (select i.nome from usuarios i where i.id = p.alvo_id) \
+        when 'caixa' then (select i.descricao from lancamentos i where i.id = p.alvo_id) end) end as de_que, p.compromisso_id, p.desfaz, p.refaz, \
     p.previa, p.desfeito_por, to_char(p.desfeito_em at time zone $2, 'DD/MM \"às\" HH24:MI') as desfeito_hora, \
     (select v.nome from passos d join usuarios v on v.id = d.usuario_id where d.id = p.desfeito_por) as desfeito_quem \
     from passos p left join usuarios u on u.id = p.usuario_id left join pacientes c on c.id = p.paciente_id";
@@ -260,7 +269,7 @@ fn resumo(partes: &[&str]) -> String {
 
 fn titulo(motor: &Motor, p: &UmPasso) -> String {
     let t = motor.acao(&p.alvo, &p.acao).map_or("Mudança", |a| a.titulo);
-    match &p.paciente {
+    match &p.de_que {
         Some(n) => format!("{t}, {n}"),
         None => t.to_owned(),
     }
