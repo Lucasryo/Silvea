@@ -56,6 +56,37 @@ Repasse, uma vez só por atendimento e nunca para cancelado:
 | `GET /caixa/{id}/pix` [ReceberNoBalcao ou EditarFinanceiro] | O código desta cobrança: `{codigo, qr: {lado, traco}, valor, nome, marca}`. `traco` é o desenho para um `path`. `marca` volta no extrato e aponta o lançamento. 409 `sem_pix`, `passo_invalido` |
 | `PUT /metas/{mes}` [DefinirMetas] `{versao, valor}` | Quanto a clínica quer que sobre. `versao` 0 cria |
 
+## Recibos e notas (`servidor/crates/recibos`)
+Tudo sai com a marca Silvea. Dinheiro em centavos. No balcão é quem tem ReceberNoBalcao ou EditarFinanceiro.
+
+`Recibo`: `{id, tipo, numero, paciente_id, paciente, pagador, pagador_cpf, valor, pago_em, emitido_em, emitido_por, cancelado_em, cancelado_motivo, refaz, refeito_por, lancamentos, versao}`. `tipo` é `recibo` ou `estorno`, na mesma contagem. `numero` é `2026/00017`: por clínica e por ano, sem buraco, e o cancelado continua na lista. Enquanto o recibo vale, o pagamento dele não muda: 409 `tem_recibo` no caixa.
+
+| Rota | O que faz |
+|---|---|
+| `GET /recibos?paciente_id&lancamento_id&de&ate&cursor` [balcão com paciente ou lançamento, VerFinanceiro sem] | Lista. `de` e `ate` são o dia do dinheiro |
+| `POST /recibos` [balcão] `{id?, lancamentos: [ids], pagador?: {nome, cpf?}}` | Sem `pagador`, é o paciente, ou o responsável quando ele é menor. De pagamento dividido em formas, basta uma parte. Com a devolução, sai recibo de estorno. 409 `nao_entrou`, `ja_tem_recibo` |
+| `GET /recibos/{id}` [balcão ou VerFinanceiro], `GET /recibos/{id}/pdf?via` | PDF. `via=2` diz segunda via. O cancelado sai com "cancelado" atravessado |
+| `POST /recibos/{id}/cancelar` [EditarFinanceiro] `{versao, motivo, pin, refazer?: {id?, pagador?}}` | `{recibo, novo}`. Com `refazer`, o novo nasce na mesma hora, com os mesmos pagamentos e outro número |
+| `GET /pacientes/{id}/pagamentos?ano` [balcão ou VerFinanceiro] | `{ano, pagadores, itens}`: o que entrou no ano, já sem as devoluções, um total para cada pessoa que pagou |
+| `GET /pacientes/{id}/recibo-anual?ano&cpf` [balcão ou VerFinanceiro] | PDF para o imposto de renda. Com mais de um pagador, pede `cpf`: 409 `mais_de_um_pagador` |
+
+### Nota de serviço, módulo `nota_fiscal`
+Padrão nacional, leiaute 1.02. `Nota`: `{id, situacao, ambiente, serie, numero, paciente_id, paciente, tomador: {nome, documento, email?, telefone?, endereco?: {ibge, cep, rua, numero, complemento?, bairro}}, valor, competencia, descricao, substitui, substitui_codigo, substituida_por, chave, numero_nfse, emitida_em, recusa_codigo, recusa_texto, cancelada_em, cancelada_motivo, saindo, criada_em, lancamentos, versao}`. `situacao`: `rascunho`, `na_fila`, `emitida`, `recusada`, `cancelada`, `substituida`. `numero` é o da clínica, dado na primeira ida à fila; `numero_nfse` é o do governo. `saindo` quer dizer que já foi mandada e a resposta não veio: ninguém tira da fila. A resposta chega pelo aviso `nota`.
+
+O envio ao governo ainda não existe neste servidor: a nota é montada, numerada, assinada quando há certificado, e fica `na_fila`.
+
+| Rota | O que faz |
+|---|---|
+| `GET /notas/configuracao` [VerFinanceiro ou ConfigurarFaturamento], `PUT` [ConfigurarFaturamento] `{versao, ambiente, serie, simples, simples_apuracao?, regime_especial?, servico, servico_municipal?, aliquota?, tributos_federais?, tributos_estaduais?, tributos_municipais?, leva_inscricao?, descricao?}` | `{config, falta: [{o_que, texto, acao}], servicos: [{codigo, nome}]}`. `falta` vazia é pronto para emitir. `ambiente` 1 é de verdade, 2 é teste. `simples`: `nao`, `mei` ou `me_epp`. Alíquota e impostos em centésimos de por cento. São respostas do contador. `versao` 0 cria |
+| `GET /notas?situacao&paciente_id&lancamento_id&cursor` [VerFinanceiro], `GET /notas/{id}` | Lista e uma |
+| `POST /notas` [EditarFinanceiro] `{id?, lancamentos: [ids], tomador?, descricao?, competencia?}` | Rascunho. Sem `tomador`, é quem pagou, pelo cadastro. CNPJ pede endereço: 422 `falta_endereco`. Sem CPF: 422 `falta_cpf`. 409 `ja_tem_nota`. Sem `descricao`, a da configuração, ou "Serviços de saúde": não diga o procedimento sem precisar |
+| `PUT /notas/{id}` `{versao, tomador?, descricao?, competencia?}` | Só `rascunho` e `recusada`. O valor é a soma dos pagamentos |
+| `POST /notas/{id}/emitir` [EditarFinanceiro] `{versao, pin}` | Vai para a fila com número. Com o envio ligado, espera até 6 s e já devolve `emitida` ou `recusada`. 409 `falta_configurar`, `falta_cadastro`, `falta_certificado`, `pagamento_mudou` |
+| `POST /notas/{id}/recolher` `{versao}` | Da fila para rascunho. 409 `nota_saindo` |
+| `POST /notas/{id}/cancelar` [EditarFinanceiro] `{versao, motivo, codigo?, pin?}` | O que não saiu é descartado aqui. `emitida` pede PIN, motivo de 15 letras e `codigo`: 1 erro na emissão, 2 serviço não prestado, 9 outros. Só cancela com o sim do governo: 409 `governo_recusou`, `governo_fora_do_ar`, `emissor_desligado` |
+| `POST /notas/{id}/substituir` `{id?, codigo}` | Rascunho que troca uma `emitida`. Códigos 01 a 05 e 99. A antiga vale até a nova sair |
+| `GET /notas/{id}/xml?qual` [VerFinanceiro] | `nfse`, `dps`, `pedido_cancelamento` ou `cancelamento`. Sem `qual`, o do governo, ou a declaração |
+
 ## Operação (`servidor/crates/operacao`)
 Nome de paciente em recado, tarefa e mensagem vem em `paciente: {id, nome}` para quem tem `VerFichaPaciente` e `{oculto: true}` para os outros. O que a pessoa escreve no texto livre aparece para todo o canal. Eventos ao vivo, só com o id: `estoque` (o item), `recado` (o canal), `tarefa` (também na passagem), `mural`, `mensagem` e `bloqueio` (horário ou feriado mudou, chega como `recarregue`).
 

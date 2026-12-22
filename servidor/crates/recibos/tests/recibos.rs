@@ -1,0 +1,571 @@
+#![allow(clippy::unwrap_used)]
+//! Recibos e notas pelo caminho de verdade, com o governo de mentira do outro lado.
+
+use std::{
+    process::Command,
+    sync::{Arc, Mutex},
+};
+
+use apoio::{Banca, PIN};
+use assinatura::teste::{SENHA, cadeia};
+use axum::http::StatusCode;
+use base64::{Engine as _, engine::general_purpose::STANDARD};
+use nucleo::{Cargo, desfazer::Motor, novo_id};
+use recibos::emissor::{Emissor, Emitida, Envio, Falha, Futuro, Volta};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+/// Responde o que o teste mandar, na ordem. Sem ordem nenhuma, aceita.
+#[derive(Default)]
+struct Governo {
+    respostas: Mutex<Vec<Falha>>,
+    recebeu: Mutex<Vec<Envio>>,
+    cancelou: Mutex<Vec<Volta>>,
+}
+
+const CHAVE: &str = "35503082212345678000195";
+
+impl Emissor for Governo {
+    fn ligado(&self) -> bool {
+        true
+    }
+    fn emite<'a>(&'a self, e: &'a Envio) -> Futuro<'a, Result<Emitida, Falha>> {
+        Box::pin(async move {
+            self.recebeu.lock().unwrap().push(e.clone());
+            if let Some(f) = self.respostas.lock().unwrap().pop() {
+                return Err(f);
+            }
+            let n = self.recebeu.lock().unwrap().len();
+            Ok(Emitida {
+                chave: format!("{CHAVE}{n:027}"),
+                numero: n.to_string(),
+                xml: "<NFSe>arquivo do governo</NFSe>".into(),
+                em: OffsetDateTime::now_utc(),
+            })
+        })
+    }
+    fn cancela<'a>(&'a self, v: &'a Volta) -> Futuro<'a, Result<String, Falha>> {
+        Box::pin(async move {
+            self.cancelou.lock().unwrap().push(v.clone());
+            match self.respostas.lock().unwrap().pop() {
+                Some(f) => Err(f),
+                None => Ok("<evento>cancelada no governo</evento>".into()),
+            }
+        })
+    }
+}
+
+struct Palco {
+    b: Banca,
+    governo: Arc<Governo>,
+    hoje: String,
+}
+
+impl Palco {
+    async fn novo(dono: PgPool, ligado: bool) -> Self {
+        let governo = Arc::new(Governo::default());
+        let porta: recibos::Porta = if ligado { governo.clone() } else { Arc::new(recibos::Desligado) };
+        let b = Banca::nova_com(dono, |app| {
+            let motor = Motor::novo(vec![financeiro::area(), recibos::area()]);
+            financeiro::rotas()
+                .merge(recibos::rotas(porta))
+                .merge(assinatura::rotas())
+                .merge(nucleo::desfazer::rotas(motor.clone()))
+                .layer(axum::middleware::from_fn_with_state((app.clone(), motor), nucleo::desfazer::camada))
+                .with_state(app)
+        })
+        .await;
+        let hoje = sqlx::query_scalar("select to_char(now() at time zone 'America/Sao_Paulo', 'YYYY-MM-DD')")
+            .fetch_one(&b.dono)
+            .await
+            .unwrap();
+        let p = Self { b, governo, hoje };
+        p.sql(&format!("update pacientes set cpf = '11144477735' where id = '{}'", p.paciente())).await;
+        p
+    }
+    fn paciente(&self) -> Uuid {
+        self.b.casas[0].paciente
+    }
+    async fn sql(&self, sql: &str) {
+        sqlx::raw_sql(sqlx::AssertSqlSafe(sql.to_owned())).execute(&self.b.dono).await.unwrap();
+    }
+    async fn certo(&self, c: Cargo, metodo: &str, rota: &str, corpo: Value) -> Value {
+        let (st, v) = self.b.pede(0, c, metodo, rota, (!corpo.is_null()).then_some(corpo)).await;
+        assert!(st.is_success(), "{metodo} {rota}: {st} {v}");
+        v
+    }
+    async fn erro(&self, c: Cargo, metodo: &str, rota: &str, corpo: Value) -> (u16, String) {
+        let (st, v) = self.b.pede(0, c, metodo, rota, (!corpo.is_null()).then_some(corpo)).await;
+        (st.as_u16(), v["erro"]["codigo"].as_str().unwrap_or("nenhum").to_owned())
+    }
+    /// Um pagamento já recebido.
+    async fn pago(&self, valor: i64, mais: Value) -> Value {
+        let mut c = json!({ "tipo": "entrada", "descricao": "Consulta", "valor": valor, "vence_em": self.hoje,
+            "paciente_id": self.paciente() });
+        c.as_object_mut().unwrap().extend(mais.as_object().unwrap().clone());
+        let l = self.certo(Cargo::Financeiro, "POST", "/caixa", c).await["itens"][0].clone();
+        let corpo = json!({ "versao": l["versao"], "forma": "pix" });
+        self.certo(Cargo::Financeiro, "POST", &format!("/caixa/{}/confirmar", s(&l["id"])), corpo).await
+    }
+    async fn recibo(&self, l: &Value) -> Value {
+        self.certo(Cargo::Recepcao, "POST", "/recibos", json!({ "lancamentos": [l["id"]] })).await
+    }
+    async fn abre_pdf(&self, rota: &str) -> Vec<u8> {
+        let (st, h, b) = self.b.pede_arquivo(0, Cargo::Recepcao, "GET", rota, vec![]).await;
+        assert_eq!(st, StatusCode::OK, "{rota}: {}", String::from_utf8_lossy(&b));
+        assert_eq!(h["content-type"], "application/pdf");
+        assert!(b.starts_with(b"%PDF"));
+        b
+    }
+    /// Deixa a clínica pronta para emitir.
+    async fn configura(&self) {
+        let c = self.b.casas[0].id;
+        self.sql(&format!(
+            "update clinicas set cnpj = '12345678000195' where id = '{c}'; \
+             insert into clinica_ficha (clinica_id, ibge) values ('{c}', '3550308') on conflict (clinica_id) do update set ibge = '3550308'; \
+             insert into modulos_clinica (clinica_id, modulo, estado) values ('{c}', 'nota_fiscal', 'ligado')"
+        ))
+        .await;
+        self.b.app.esquece_modulos(c).await;
+        let corpo = json!({ "ambiente": 2, "serie": 1, "simples": "me_epp", "simples_apuracao": 1, "servico": "040303",
+            "tributos_federais": 600, "versao": 0 });
+        self.certo(Cargo::Gerencia, "PUT", "/notas/configuracao", corpo).await;
+    }
+    async fn certifica(&self) {
+        let c = cadeia();
+        let corpo = json!({ "arquivo": STANDARD.encode(&c.empresa), "senha": SENHA, "pin": PIN });
+        self.certo(Cargo::Gerencia, "POST", "/clinica/certificado/confirmar", corpo).await;
+    }
+    async fn nota(&self, l: &Value) -> Value {
+        self.certo(Cargo::Financeiro, "POST", "/notas", json!({ "lancamentos": [l["id"]] })).await
+    }
+    async fn emite(&self, n: &Value) -> Value {
+        let corpo = json!({ "versao": n["versao"], "pin": PIN });
+        self.certo(Cargo::Financeiro, "POST", &format!("/notas/{}/emitir", s(&n["id"])), corpo).await
+    }
+    async fn quantos(&self, sql: &str) -> i64 {
+        sqlx::query_scalar(sqlx::AssertSqlSafe(sql.to_owned())).fetch_one(&self.b.dono).await.unwrap()
+    }
+}
+
+fn s(v: &Value) -> &str {
+    v.as_str().unwrap()
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn numero_nao_pula_nem_repete(dono: PgPool) {
+    let p = Palco::novo(dono, false).await;
+    let ano = &p.hoje[..4];
+    let mut l = vec![];
+    for _ in 0..6 {
+        l.push(p.pago(10_000, json!({})).await);
+    }
+    // Um pedido que não termina não gasta número.
+    let ruim =
+        json!({ "lancamentos": [l[0]["id"]], "pagador": { "nome": "Nair Coelho", "cpf": "11111111111" } });
+    assert_eq!(p.erro(Cargo::Recepcao, "POST", "/recibos", ruim).await, (422, "cpf_invalido".into()));
+    p.recibo(&l[0]).await;
+    let de_novo = json!({ "lancamentos": [l[0]["id"], l[1]["id"]] });
+    assert_eq!(p.erro(Cargo::Recepcao, "POST", "/recibos", de_novo).await, (409, "ja_tem_recibo".into()));
+    // Cinco ao mesmo tempo.
+    let (a, b, c, d, e) =
+        tokio::join!(p.recibo(&l[1]), p.recibo(&l[2]), p.recibo(&l[3]), p.recibo(&l[4]), p.recibo(&l[5]));
+    let mut n: Vec<_> = [a, b, c, d, e].iter().map(|r| s(&r["numero"]).to_owned()).collect();
+    n.sort();
+    assert_eq!(n, (2..=6).map(|i| format!("{ano}/{i:05}")).collect::<Vec<_>>());
+    // A outra clínica tem a própria série, e não vê esta.
+    assert_eq!(p.quantos("select count(*) from numeradores").await, 1);
+    let r = p.certo(Cargo::Financeiro, "GET", "/recibos", Value::Null).await;
+    let id = s(&r["itens"][0]["id"]);
+    for (m, rota, corpo) in [
+        ("GET", format!("/recibos/{id}"), None),
+        ("GET", format!("/recibos/{id}/pdf"), None),
+        (
+            "POST",
+            format!("/recibos/{id}/cancelar"),
+            Some(json!({ "versao": 1, "motivo": "Não é meu", "pin": PIN })),
+        ),
+        ("POST", "/recibos".into(), Some(json!({ "lancamentos": [l[0]["id"]] }))),
+        ("GET", format!("/pacientes/{}/pagamentos?ano={ano}", p.paciente()), None),
+        ("GET", format!("/pacientes/{}/recibo-anual?ano={ano}", p.paciente()), None),
+    ] {
+        let (st, v) = p.b.pede(1, Cargo::Gerencia, m, &rota, corpo).await;
+        assert_eq!(st, StatusCode::NOT_FOUND, "{m} {rota}: {v}");
+    }
+    assert_eq!(
+        p.erro(Cargo::Recepcao, "GET", "/recibos", Value::Null).await.0,
+        403,
+        "a lista toda é do financeiro"
+    );
+    // Nem o dono do banco muda o que está escrito.
+    for ruim in [
+        "update recibos set valor = 1",
+        "delete from recibos",
+        "update recibos set numero = 90 where numero = 2",
+    ] {
+        assert!(sqlx::query(ruim).execute(&p.b.dono).await.is_err(), "{ruim}");
+    }
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn cancela_e_refaz_com_outro_nome(dono: PgPool) {
+    let p = Palco::novo(dono, false).await;
+    let l = p.pago(48_050, json!({})).await;
+    let r = p.recibo(&l).await;
+    assert_eq!((&r["pagador"], &r["pagador_cpf"]), (&json!("Nair Coelho"), &json!("11144477735")));
+    let rota = format!("/recibos/{}", s(&r["id"]));
+    let um = p.abre_pdf(&format!("{rota}/pdf")).await;
+    assert_eq!(um, p.abre_pdf(&format!("{rota}/pdf")).await, "o mesmo arquivo");
+    assert_ne!(um, p.abre_pdf(&format!("{rota}/pdf?via=2")).await);
+    assert_eq!(p.quantos("select count(*) from papeis where cancelado_em is null").await, 2);
+
+    // O recibo segura o dinheiro.
+    let muda = json!({ "versao": l["versao"], "forma": "credito", "motivo": "Foi no cartão" });
+    let de_forma = format!("/caixa/{}/forma", s(&l["id"]));
+    assert_eq!(p.erro(Cargo::Financeiro, "POST", &de_forma, muda.clone()).await, (409, "tem_recibo".into()));
+    let passo: Uuid = sqlx::query_scalar("select id from passos where acao = 'confirmou'")
+        .fetch_one(&p.b.dono)
+        .await
+        .unwrap();
+    let v = p.certo(Cargo::Gerencia, "GET", &format!("/passos/{passo}/desfazer"), Value::Null).await;
+    assert_eq!((&v["pode"], &v["no_lugar"]["acao"]), (&json!(false), &json!("cancelar_recibo")), "{v}");
+
+    let id = novo_id();
+    let corpo = json!({ "versao": 1, "motivo": "O nome saiu errado", "pin": PIN,
+        "refazer": { "id": id, "pagador": { "nome": "Raul Pimenta", "cpf": "529.982.247-25" } } });
+    let rota_c = format!("{rota}/cancelar");
+    assert_eq!(p.erro(Cargo::Recepcao, "POST", &rota_c, corpo.clone()).await.0, 403);
+    let v = p.certo(Cargo::Financeiro, "POST", &rota_c, corpo.clone()).await;
+    assert_eq!(v["novo"]["refaz"], r["id"]);
+    assert_eq!(
+        (&v["novo"]["pagador"], &v["novo"]["paciente"]),
+        (&json!("Raul Pimenta"), &json!("Nair Coelho"))
+    );
+    assert_eq!(v["recibo"]["refeito_por"], json!(id));
+    let dois = p.certo(Cargo::Financeiro, "POST", &rota_c, corpo).await;
+    assert_eq!(dois["novo"]["id"], json!(id), "dois cliques, um recibo");
+    assert_eq!(p.quantos("select count(*) from recibos").await, 2);
+    assert_eq!(p.quantos("select count(*) from papeis where cancelado_em is null").await, 0);
+    p.abre_pdf(&format!("{rota}/pdf")).await;
+    assert_eq!(p.quantos("select count(*) from papeis").await, 2, "o cancelado não ganha papel novo");
+
+    // Cancelou sem refazer: o dinheiro fica livre.
+    let corpo = json!({ "versao": 1, "motivo": "Pagou de outro jeito", "pin": PIN });
+    p.certo(Cargo::Financeiro, "POST", &format!("/recibos/{id}/cancelar"), corpo).await;
+    p.certo(Cargo::Financeiro, "POST", &de_forma, muda).await;
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn estorno_e_ano_contam_o_que_ficou(dono: PgPool) {
+    let p = Palco::novo(dono, false).await;
+    let ano = p.hoje[..4].to_owned();
+    let l = p.pago(50_000, json!({})).await;
+    p.recibo(&l).await;
+    let corpo = json!({ "versao": l["versao"], "valor": 20_000, "forma": "pix", "pin": PIN, "motivo": "Exame não foi feito" });
+    let v = p.certo(Cargo::Financeiro, "POST", &format!("/caixa/{}/devolver", s(&l["id"])), corpo).await;
+    let e = p.recibo(&v["devolucao"]).await;
+    assert_eq!((&e["tipo"], &e["valor"]), (&json!("estorno"), &json!(20_000)));
+    assert_eq!(e["numero"], json!(format!("{ano}/00002")));
+    p.abre_pdf(&format!("/recibos/{}/pdf", s(&e["id"]))).await;
+    let escrito: Value = sqlx::query_scalar("select dados from recibos where tipo = 'estorno'")
+        .fetch_one(&p.b.dono)
+        .await
+        .unwrap();
+    assert_eq!(escrito["motivo"], "Exame não foi feito");
+    assert!(s(&escrito["de_que"]).starts_with(&format!("ao recibo {ano}/00001")), "{escrito}");
+
+    // Outra pessoa pagou outro. E dinheiro que não entrou não conta.
+    let outro = p.pago(7_000, json!({})).await;
+    let corpo =
+        json!({ "lancamentos": [outro["id"]], "pagador": { "nome": "Raul Pimenta", "cpf": "52998224725" } });
+    p.certo(Cargo::Recepcao, "POST", "/recibos", corpo).await;
+    let previsto = json!({ "tipo": "entrada", "descricao": "Retorno", "valor": 9_000, "vence_em": p.hoje, "paciente_id": p.paciente() });
+    let previsto = p.certo(Cargo::Financeiro, "POST", "/caixa", previsto).await;
+    let corpo = json!({ "lancamentos": [previsto["itens"][0]["id"]] });
+    assert_eq!(p.erro(Cargo::Recepcao, "POST", "/recibos", corpo).await, (409, "nao_entrou".into()));
+
+    let rota = format!("/pacientes/{}", p.paciente());
+    let v = p.certo(Cargo::Recepcao, "GET", &format!("{rota}/pagamentos?ano={ano}"), Value::Null).await;
+    let total = |cpf: &str| {
+        v["pagadores"].as_array().unwrap().iter().find(|x| x["cpf"] == cpf).unwrap()["total"].clone()
+    };
+    assert_eq!((total("11144477735"), total("52998224725")), (json!(30_000), json!(7_000)), "{v}");
+    let pdf = format!("{rota}/recibo-anual?ano={ano}");
+    assert_eq!(p.erro(Cargo::Recepcao, "GET", &pdf, Value::Null).await, (409, "mais_de_um_pagador".into()));
+    p.abre_pdf(&format!("{pdf}&cpf=11144477735")).await;
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn menor_paga_pelo_responsavel_e_formas_somam(dono: PgPool) {
+    let p = Palco::novo(dono, false).await;
+    p.sql(&format!(
+        "update pacientes set nascimento = current_date - 3000 where id = '{0}'; \
+         insert into pacientes_ficha (clinica_id, paciente_id, responsavel_nome, responsavel_cpf) \
+           values ('{1}', '{0}', 'Sofia Lins', '52998224725')",
+        p.paciente(),
+        p.b.casas[0].id
+    ))
+    .await;
+    let l = p.pago(30_000, json!({})).await;
+    let corpo = json!({ "versao": l["versao"], "motivo": "Pagou de dois jeitos",
+        "partes": [{ "forma": "pix", "valor": 10_000 }, { "forma": "debito", "valor": 20_000 }] });
+    let v = p.certo(Cargo::Financeiro, "POST", &format!("/caixa/{}/dividir", s(&l["id"])), corpo).await;
+    // Pediu pela parte: vem o pagamento inteiro.
+    let r = p.recibo(&v["itens"][1]).await;
+    assert_eq!((&r["valor"], &r["pagador"]), (&json!(30_000), &json!("Sofia Lins")));
+    let d: Value = sqlx::query_scalar("select dados from recibos").fetch_one(&p.b.dono).await.unwrap();
+    assert_eq!(d["formas"], json!([["Pix", 10_000], ["Cartão de débito", 20_000]]));
+    assert_eq!(d["itens"], json!([["Consulta", 30_000]]));
+}
+
+/// Confere com os esquemas do governo, quando a pasta deles está em `SILVEA_XSD`, e a assinatura com o `openssl`.
+fn confere_xml(xml: &str, esquema: &str) {
+    let dir = std::env::temp_dir().join(novo_id().to_string());
+    std::fs::create_dir(&dir).unwrap();
+    let arquivo = dir.join("nota.xml");
+    std::fs::write(&arquivo, xml).unwrap();
+    if let Ok(x) = std::env::var("SILVEA_XSD") {
+        let s = Command::new("xmllint")
+            .arg("--noout")
+            .arg("--schema")
+            .arg(format!("{x}/{esquema}"))
+            .arg(&arquivo)
+            .output()
+            .unwrap();
+        assert!(s.status.success(), "{}\n{xml}", String::from_utf8_lossy(&s.stderr));
+    }
+    let entre = |a: &str, b: &str| xml.split_once(a).unwrap().1.split_once(b).unwrap().0.to_owned();
+    // O resumo é o do corpo canônico; a assinatura, a do SignedInfo canônico.
+    let corpo = if xml.contains("<infDPS") { "infDPS" } else { "infPedReg" };
+    let canonico = format!(
+        "<{corpo} xmlns=\"http://www.sped.fazenda.gov.br/nfse\"{}</{corpo}>",
+        entre(&format!("<{corpo}"), &format!("</{corpo}>"))
+    );
+    let resumo = ring::digest::digest(&ring::digest::SHA256, canonico.as_bytes());
+    assert_eq!(entre("<DigestValue>", "</DigestValue>"), STANDARD.encode(resumo));
+    let info = format!(
+        "<SignedInfo xmlns=\"http://www.w3.org/2000/09/xmldsig#\">{}</SignedInfo>",
+        entre("<SignedInfo>", "</SignedInfo>")
+    );
+    let (i, a, c, k) =
+        (dir.join("info"), dir.join("assinatura"), dir.join("folha.der"), dir.join("chave.pem"));
+    std::fs::write(&i, info).unwrap();
+    std::fs::write(&a, STANDARD.decode(entre("<SignatureValue>", "</SignatureValue>")).unwrap()).unwrap();
+    std::fs::write(&c, STANDARD.decode(entre("<X509Certificate>", "</X509Certificate>")).unwrap()).unwrap();
+    let r = Command::new("openssl")
+        .args(["x509", "-inform", "DER", "-pubkey", "-noout", "-in"])
+        .arg(&c)
+        .output()
+        .unwrap();
+    std::fs::write(&k, r.stdout).unwrap();
+    let r = Command::new("openssl")
+        .args(["dgst", "-sha256", "-verify"])
+        .arg(&k)
+        .arg("-signature")
+        .arg(&a)
+        .arg(&i)
+        .output()
+        .unwrap();
+    assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stdout));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn nota_vai_volta_e_e_trocada(dono: PgPool) {
+    use Cargo::{Financeiro, Gerencia, Recepcao};
+    let p = Palco::novo(dono, true).await;
+    let l = p.pago(48_050, json!({})).await;
+    let pede = json!({ "lancamentos": [l["id"]] });
+    assert_eq!(p.erro(Financeiro, "POST", "/notas", pede.clone()).await.0, 403, "módulo desligado");
+    p.configura().await;
+    let falta = p.certo(Gerencia, "GET", "/notas/configuracao", Value::Null).await;
+    assert_eq!(falta["falta"].as_array().unwrap().len(), 1, "só o certificado: {falta}");
+    assert_eq!(p.erro(Recepcao, "POST", "/notas", pede).await.0, 403);
+
+    let n = p.nota(&l).await;
+    assert_eq!(
+        (&n["situacao"], &n["numero"], &n["descricao"]),
+        (&json!("rascunho"), &json!(null), &json!("Serviços de saúde"))
+    );
+    let rota = format!("/notas/{}", s(&n["id"]));
+    let emitir = json!({ "versao": 1, "pin": PIN });
+    assert_eq!(
+        p.erro(Financeiro, "POST", &format!("{rota}/emitir"), emitir).await,
+        (409, "falta_certificado".into())
+    );
+    assert_eq!(
+        p.quantos("select count(*) from numeradores where serie like 'nota%'").await,
+        0,
+        "sem gastar número"
+    );
+    p.certifica().await;
+
+    // O governo recusa: volta com o motivo, e sai de novo com o mesmo número.
+    p.governo
+        .respostas
+        .lock()
+        .unwrap()
+        .push(Falha::Recusada { codigo: "E0207".into(), texto: "CPF não encontrado".into() });
+    let r = p.emite(&n).await;
+    assert_eq!(
+        (&r["situacao"], &r["recusa_codigo"], &r["numero"]),
+        (&json!("recusada"), &json!("E0207"), &json!(1)),
+        "{r}"
+    );
+    let muda = json!({ "versao": r["versao"], "tomador": { "nome": "Cedro & Filhos Ltda", "documento": "11.444.777/0001-61",
+        "endereco": { "ibge": "3550308", "cep": "01310-100", "rua": "Avenida Paulista", "numero": "1000", "bairro": "Bela Vista" } } });
+    let r = p.certo(Financeiro, "PUT", &rota, muda).await;
+    let r = p.emite(&r).await;
+    assert_eq!(
+        (&r["situacao"], &r["numero"], &r["numero_nfse"]),
+        (&json!("emitida"), &json!(1), &json!("2")),
+        "{r}"
+    );
+    let xml = p.governo.recebeu.lock().unwrap()[1].clone();
+    assert_eq!((&*xml.id_dps, xml.de_novo), ("DPS355030821234567800019500001000000000000001", true));
+    confere_xml(&xml.xml, "DPS_v1.02.xsd");
+    let (_, _, b) = p.b.pede_arquivo(0, Financeiro, "GET", &format!("{rota}/xml"), vec![]).await;
+    assert!(String::from_utf8(b).unwrap().contains("arquivo do governo"));
+
+    // Emitida segura o dinheiro, e não se desfaz.
+    let corpo = json!({ "versao": l["versao"], "motivo": "Era outra pessoa", "pin": PIN });
+    assert_eq!(
+        p.erro(Financeiro, "POST", &format!("/caixa/{}/cancelar", s(&l["id"])), corpo).await,
+        (409, "tem_nota".into())
+    );
+    let passo: Uuid =
+        sqlx::query_scalar("select id from passos where acao = 'enfileirou' order by id desc limit 1")
+            .fetch_one(&p.b.dono)
+            .await
+            .unwrap();
+    let v = p.certo(Gerencia, "GET", &format!("/passos/{passo}/desfazer"), Value::Null).await;
+    assert_eq!((&v["pode"], &v["no_lugar"]["acao"]), (&json!(false), &json!("cancelar_nota")), "{v}");
+
+    // Troca: a velha vale até a nova sair.
+    let t = p.certo(Financeiro, "POST", &format!("{rota}/substituir"), json!({ "codigo": "99" })).await;
+    let outra = p.erro(Financeiro, "POST", &format!("{rota}/substituir"), json!({ "codigo": "99" })).await;
+    assert_eq!(outra, (409, "ja_tem_substituta".into()));
+    let t = p.emite(&t).await;
+    assert_eq!((&t["situacao"], &t["lancamentos"]), (&json!("emitida"), &json!([l["id"]])), "{t}");
+    confere_xml(&p.governo.recebeu.lock().unwrap()[2].xml.clone(), "DPS_v1.02.xsd");
+    let velha = p.certo(Financeiro, "GET", &rota, Value::Null).await;
+    assert_eq!((&velha["situacao"], &velha["substituida_por"]), (&json!("substituida"), &t["id"]));
+
+    // Cancelar é com o governo: o não dele deixa a nota como estava.
+    p.governo
+        .respostas
+        .lock()
+        .unwrap()
+        .push(Falha::Recusada { codigo: "E1".into(), texto: "Fora do prazo".into() });
+    let corpo =
+        json!({ "versao": t["versao"], "codigo": 2, "motivo": "O serviço não aconteceu", "pin": PIN });
+    let rota_t = format!("/notas/{}/cancelar", s(&t["id"]));
+    assert_eq!(p.erro(Financeiro, "POST", &rota_t, corpo.clone()).await, (409, "governo_recusou".into()));
+    let c = p.certo(Financeiro, "POST", &rota_t, corpo).await;
+    assert_eq!(c["situacao"], "cancelada");
+    confere_xml(&p.governo.cancelou.lock().unwrap()[1].xml.clone(), "pedRegEvento_v1.02.xsd");
+    // Livre para outra.
+    p.nota(&l).await;
+    for (m, r, corpo) in [
+        ("GET", rota.clone(), None),
+        ("GET", format!("{rota}/xml"), None),
+        ("POST", rota_t, Some(json!({ "versao": 1, "motivo": "Não é minha", "pin": PIN }))),
+    ] {
+        assert_eq!(p.b.pede(1, Gerencia, m, &r, corpo).await.0, StatusCode::NOT_FOUND, "{m} {r}");
+    }
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn sem_resposta_ninguem_tira_da_fila(dono: PgPool) {
+    let p = Palco::novo(dono, true).await;
+    p.configura().await;
+    p.certifica().await;
+    let l = p.pago(10_000, json!({})).await;
+    let n = p.nota(&l).await;
+    p.governo.respostas.lock().unwrap().push(Falha::SemResposta("caiu".into()));
+    let n = p.emite(&n).await;
+    assert_eq!((&n["situacao"], &n["saindo"]), (&json!("na_fila"), &json!(true)));
+    let rota = format!("/notas/{}", s(&n["id"]));
+    let r = p
+        .erro(Cargo::Financeiro, "POST", &format!("{rota}/recolher"), json!({ "versao": n["versao"] }))
+        .await;
+    assert_eq!(r, (409, "nota_saindo".into()));
+    // A fila tenta sozinha, e avisa que já tinha mandado.
+    p.sql("update notas set tentar_em = now()").await;
+    let fila: Vec<(Uuid, Uuid)> = sqlx::query_as("select clinica_id, nota_id from notas_para_enviar()")
+        .fetch_all(&p.b.app.banco)
+        .await
+        .unwrap();
+    assert_eq!(fila.len(), 1);
+    let porta: recibos::Porta = p.governo.clone();
+    let (a, b) = tokio::join!(
+        recibos::manda(&p.b.app, &porta, fila[0].0, fila[0].1),
+        recibos::manda(&p.b.app, &porta, fila[0].0, fila[0].1)
+    );
+    a.unwrap();
+    b.unwrap();
+    let recebeu: Vec<bool> = p.governo.recebeu.lock().unwrap().iter().map(|e| e.de_novo).collect();
+    assert_eq!(recebeu, [false, true], "dois juntos, um envio");
+    assert_eq!(p.certo(Cargo::Financeiro, "GET", &rota, Value::Null).await["situacao"], "emitida");
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn sem_emissor_a_nota_espera_e_tudo_volta(dono: PgPool) {
+    use Cargo::{Financeiro, Gerencia};
+    let p = Palco::novo(dono, false).await;
+    p.configura().await;
+    let l = p.pago(10_000, json!({})).await;
+    p.b.vai_e_volta(Financeiro, "POST", "/notas", json!({ "lancamentos": [l["id"]] })).await;
+    let n = p.nota(&l).await;
+    let rota = format!("/notas/{}", s(&n["id"]));
+    let corpo = json!({ "versao": 1, "descricao": "Consulta e retorno" });
+    let (feito, v) = p.b.vai_e_volta(Financeiro, "PUT", &rota, corpo).await;
+    assert_eq!(feito["descricao"], "Consulta e retorno");
+    assert!(s(&v["volta"][0]).contains("descrição"), "{v}");
+
+    // O pagamento do rascunho está solto. Se mudou, a nota não sai.
+    let c = json!({ "versao": l["versao"], "motivo": "Era de outra pessoa", "pin": PIN });
+    p.certo(Financeiro, "POST", &format!("/caixa/{}/cancelar", s(&l["id"])), c).await;
+    let emitir = format!("{rota}/emitir");
+    let corpo = json!({ "versao": versao(&p, &rota).await, "pin": PIN });
+    assert_eq!(p.erro(Financeiro, "POST", &emitir, corpo).await, (409, "pagamento_mudou".into()));
+    let cancelou = p.b.passo(0).await;
+    assert_eq!(p.b.volta(0, Financeiro, cancelou, "desfazer").await.0, StatusCode::OK);
+
+    // Na fila, com número. Desfazer tira de lá; refazer não, porque o arquivo teria de ser outro.
+    let corpo = json!({ "versao": versao(&p, &rota).await, "pin": PIN });
+    let n = p.certo(Financeiro, "POST", &emitir, corpo).await;
+    assert_eq!((&n["situacao"], &n["numero"], &n["saindo"]), (&json!("na_fila"), &json!(1), &json!(false)));
+    let na_fila = p.b.passo(0).await;
+    assert_eq!(p.b.volta(0, Financeiro, na_fila, "desfazer").await.0, StatusCode::OK);
+    let n = p.certo(Financeiro, "GET", &rota, Value::Null).await;
+    assert_eq!((&n["situacao"], &n["numero"]), (&json!("rascunho"), &json!(1)));
+    let (_, v) = p.b.volta(0, Financeiro, na_fila, "refazer").await;
+    assert_eq!((&v["pode"], &v["no_lugar"]["acao"]), (&json!(false), &json!("emitir_nota")), "{v}");
+    let n = p.emite(&n).await;
+    assert_eq!(n["numero"], json!(1), "o mesmo número");
+    let n = p.certo(Financeiro, "POST", &format!("{rota}/recolher"), json!({ "versao": n["versao"] })).await;
+    let corpo = json!({ "versao": n["versao"], "motivo": "Não quis nota" });
+    p.b.vai_e_volta(Financeiro, "POST", &format!("{rota}/cancelar"), corpo).await;
+
+    let corpo = json!({ "ambiente": 2, "serie": 2, "simples": "nao", "servico": "041201", "versao": 1 });
+    p.b.vai_e_volta(Gerencia, "PUT", "/notas/configuracao", corpo).await;
+    for ruim in [
+        json!({ "simples": "mei", "aliquota": 200 }),
+        json!({ "simples": "me_epp" }),
+        json!({ "servico": "010101" }),
+    ] {
+        let mut c = json!({ "ambiente": 2, "serie": 2, "simples": "nao", "servico": "041201", "versao": 9 });
+        c.as_object_mut().unwrap().extend(ruim.as_object().unwrap().clone());
+        assert_eq!(
+            p.erro(Gerencia, "PUT", "/notas/configuracao", c).await,
+            (422, "configuracao_invalida".into())
+        );
+    }
+}
+
+async fn versao(p: &Palco, rota: &str) -> Value {
+    p.certo(Cargo::Financeiro, "GET", rota, Value::Null).await["versao"].clone()
+}

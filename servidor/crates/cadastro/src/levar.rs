@@ -85,6 +85,12 @@ pub const VAI: &[(&str, P)] = &[
     ("mensagens", P::VerFichaPaciente),
     ("metas", P::VerIndicadores),
     ("modelos_documento", P::VerDocumentos),
+    ("nota_arquivos", P::VerFinanceiro),
+    ("nota_config", P::ConfigurarFaturamento),
+    ("nota_lancamentos", P::VerFinanceiro),
+    ("notas", P::VerFinanceiro),
+    ("recibo_lancamentos", P::VerFinanceiro),
+    ("recibos", P::VerFinanceiro),
     ("motivos", P::VerAgenda),
     ("mural", P::VerAgenda),
     ("opinioes", P::VerIndicadores),
@@ -158,6 +164,7 @@ pub const FICA: &[(&str, &str)] = &[
     ("senhas_provisorias", "segurança do acesso"),
     ("sessoes", "segurança do acesso"),
     ("tarefas", "conversa interna da equipe"),
+    ("numeradores", "contagem interna: cada recibo e cada nota já levam o próprio número"),
     ("telas_sala", "segurança do acesso das televisões"),
 ];
 
