@@ -71,9 +71,10 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem, Busca(f): Busca<Filtro
     }
     // O tamanho da página vai escrito: com `$n` ali o Postgres não guarda o plano, e montar este leva mais que rodar.
     q.push(" order by id desc limit ").push(PAGINA + 1);
+    // `offset 0` calcula o paciente antes de procurar. Sem ele, a conta entra no filtro e o índice de pacientes não serve.
     q.push(
         ") a left join usuarios u on u.clinica_id = a.clinica_id and u.id = a.usuario_id \
-         left join lateral alvo_do_historico(a.alvo, a.alvo_id) x on true \
+         left join lateral (select * from alvo_do_historico(a.alvo, a.alvo_id) offset 0) x on true \
          left join pacientes p on p.clinica_id = a.clinica_id and p.id = x.paciente_id order by a.id desc",
     );
     let mut tx = app.tx(&s).await?;
