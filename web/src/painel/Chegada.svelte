@@ -1,99 +1,76 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import type { PessoaDaEquipe } from '../gestao/tipos';
   import { le } from '../nucleo/api';
-  import { liga } from '../nucleo/rota.svelte';
+  import { liga, rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
-  import { plural } from '../nucleo/texto';
-  import Icone from '../pecas/Icone.svelte';
+  import type { Lista, Paciente } from '../nucleo/tipos';
+  import type { Casa } from '../primeiro/passos';
 
-  /** Os primeiros passos da clínica nova. Cada gota enche quando o passo acontece de verdade, e o cartão some no fim. */
-  const CHAVE = 'silvea.chegada';
-  interface Passo { t: string; diz: string; para: string; feito: boolean }
-  let v = $state.raw<Passo[] | null>(null);
-  let fechou = $state(localStorage.getItem(CHAVE) === sessao.clinica?.id);
+  /** Enquanto a clínica não marca o primeiro horário, a tela Hoje chama para os cinco passos. Na primeira vez, leva direto. */
+  const CHAVE = 'silvea.comecou';
+  let casa = $state.raw<Casa | null>(null);
+  let p = $state.raw<typeof import('../primeiro/passos') | null>(null);
   onMount(async () => {
-    if (fechou) return;
+    if (localStorage.getItem(CHAVE) === sessao.clinica!.id) return;
     try {
-      const [m, e, p] = await Promise.all([le<{ endereco: string | null }>('/clinica/dados'), le<{ itens: PessoaDaEquipe[] }>('/equipe'), le<{ itens: unknown[] }>('/pacientes?busca=')]);
-      v = [
-        { t: 'Diga onde a clínica fica', diz: 'Endereço e registro saem em todo papel', para: '/clinica', feito: Boolean(m.endereco) },
-        { t: 'Traga a equipe', diz: 'Cada pessoa com o próprio acesso', para: '/equipe', feito: e.itens.length > 1 },
-        { t: 'Cadastre o primeiro paciente', diz: 'Nome e telefone já bastam', para: '/pacientes', feito: p.itens.length > 0 },
-      ];
+      const { primeiroMarcado, buscaCasa } = await import('../primeiro/busca');
+      if (await primeiroMarcado()) return void localStorage.setItem(CHAVE, sessao.clinica!.id);
+      const vista = `${CHAVE}.${sessao.clinica!.id}`;
+      if (!localStorage.getItem(vista) && !(await le<Lista<Paciente>>('/pacientes')).itens.length) {
+        localStorage.setItem(vista, '1');
+        return rota.vai('/comecar', true);
+      }
+      [casa, p] = await Promise.all([buscaCasa(), import('../primeiro/passos')]);
     } catch {
-      /* sem resposta o cartão não aparece: nada depende dele */
+      /* sem resposta a faixa não aparece: nada depende dela */
     }
   });
-  const falta = $derived(v?.filter((p) => !p.feito) ?? []);
-  function some(): void {
-    localStorage.setItem(CHAVE, sessao.clinica!.id);
-    fechou = true;
-  }
+  const proxima = $derived(casa && p ? p.proxima(casa) : null);
+  const n = $derived(casa && p ? p.feitas(casa).length : 0);
 </script>
 
-{#if v && falta.length && !fechou}
-  <section class="sobe" aria-label="Primeiros passos">
-    <div class="linha larga"><div><h2>A casa é nova. {falta.length === 1 ? 'Falta uma coisa.' : `Faltam ${falta.length} coisas.`}</h2><p class="apoio">{plural(v.length - falta.length, 'passo pronto', 'passos prontos')} de {v.length}. Em qualquer ordem, no seu tempo.</p></div><button class="bt solto" onclick={some}>Esconder</button></div>
-    <ol>{#each v as p, i (p.para)}<li class="sobe" style:--i={i + 1}><a href={p.para} class={{ feito: p.feito, vez: p === falta[0] }} {@attach liga}><i></i><span class="cresce"><b>{p.t}</b><small>{p.feito ? 'Pronto' : p.diz}</small></span><Icone nome={p.feito ? 'certo' : 'dir'} t={18} /></a></li>{/each}</ol>
-  </section>
+{#if p && casa && proxima}
+  <a class="surge" href="/comecar" {@attach liga}>
+    <span class="barra" aria-hidden="true">{#each p.ETAPAS as _, i (i)}<i class={{ sim: i < n }}></i>{/each}</span>
+    <span class="cresce"><b>Primeiro dia: {n} de {p.ETAPAS.length}</b><small>A seguir, {p.ETAPAS.find((e) => e.v === proxima)!.t.toLowerCase()}</small></span>
+    <span class="bt tinta">Continuar</span>
+  </a>
 {/if}
 
 <style>
-  section {
-    margin-bottom: 26px;
-    padding: 24px;
-    border-radius: var(--r-g);
-    background: var(--nevoa);
-  }
-  ol {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-    gap: 12px;
-    margin-top: 18px;
-  }
   a {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 16px;
-    height: 100%;
-    min-height: 84px;
-    padding: 14px 18px;
+    gap: 10px 18px;
+    padding: 12px 14px;
     border: 1px solid var(--linha);
     border-radius: var(--r-g);
-    background: #fff;
     color: inherit;
     text-decoration: none;
-    transition: transform 220ms var(--curva), border-color 220ms;
   }
   a:hover {
-    transform: translateY(-3px);
     border-color: var(--linha-forte);
   }
-  .vez {
-    border-color: var(--ambar);
-    box-shadow: 0 0 0 3px var(--atencao-suave);
+  .barra {
+    display: flex;
+    gap: 4px;
   }
-  i {
-    width: 22px;
-    height: 22px;
-    flex: none;
-    border: 2px solid var(--ambar);
-    border-radius: 0 50% 50% 50%;
-    transform: rotate(45deg);
+  .barra i {
+    width: 26px;
+    height: 5px;
+    border-radius: 3px;
+    background: var(--linha);
   }
-  .feito i {
-    background: var(--ambar);
+  .barra .sim {
+    background: var(--cor);
   }
   b {
+    display: block;
     font-weight: 600;
   }
-  .feito b {
-    color: var(--tinta-2);
-  }
   small {
-    display: block;
-    font-size: 13px;
     color: var(--tinta-2);
+    font-size: 13px;
   }
 </style>
