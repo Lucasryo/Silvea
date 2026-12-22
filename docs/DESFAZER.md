@@ -1,6 +1,6 @@
 # Desfazer
 
-O que cada ação do Silvea faz quando a pessoa volta atrás. A especificação está em `docs/PRODUTO.md`; o contrato das rotas, em `docs/API.md`.
+O que cada ação da Silvea faz quando a pessoa volta atrás. A especificação está em `docs/PRODUTO.md`; o contrato das rotas, em `docs/API.md`.
 
 ## Como funciona
 - O banco anota sozinho, linha por linha, o que cada pedido mudou, na mesma transação da mudança (`banco/migracoes/0030_desfazer.sql`). Voltar é aplicar o contrário dessas linhas, também numa transação só: tudo ou nada.
@@ -207,10 +207,10 @@ Nenhum lançamento some. Se o mês de quem atendeu já fechou, o passo não volt
 | `PUT /gravacoes/{id}/pedacos/{n}` | Vai com a conversa, que se apaga inteira. |
 | `POST /gravacoes/{id}/parar` | Comece a ouvir de novo quando quiser. |
 | `DELETE /gravacoes/{id}` | A conversa apagada não volta: foi o que o paciente pediu. |
-| `POST /plataforma/entrar` | É do painel do Silvea, fora de qualquer clínica. Fica no histórico de lá. |
-| `POST /plataforma/sair` | É do painel do Silvea, fora de qualquer clínica. Fica no histórico de lá. |
-| `POST /plataforma/clinicas` | É do painel do Silvea, fora de qualquer clínica. Fica no histórico de lá. |
-| `PATCH /plataforma/clinicas/{id}` | É do painel do Silvea, fora de qualquer clínica. Fica no histórico de lá. |
+| `POST /plataforma/entrar` | É do painel da Silvea, fora de qualquer clínica. Fica no histórico de lá. |
+| `POST /plataforma/sair` | É do painel da Silvea, fora de qualquer clínica. Fica no histórico de lá. |
+| `POST /plataforma/clinicas` | É do painel da Silvea, fora de qualquer clínica. Fica no histórico de lá. |
+| `PATCH /plataforma/clinicas/{id}` | É do painel da Silvea, fora de qualquer clínica. Fica no histórico de lá. |
 | `POST /repetidos/recusar` | Dizer que são a mesma pessoa volta a comparar os dois. |
 | `POST /pacientes/{id}/anexos/enviar` | Tem volta própria: excluir traz de volta, com quem e quando. |
 | `PATCH /anexos/{id}` | O nome e o tipo do arquivo mudam de novo quando quiser. O arquivo não muda. |
@@ -235,8 +235,8 @@ Nenhum lançamento some. Se o mês de quem atendeu já fechou, o passo não volt
 | `POST /eu/aparelhos/esquecer` | O aparelho volta a ser lembrado no próximo acesso. |
 | `POST /equipe/{id}/fator/zerar` | A pessoa liga de novo no próximo acesso, no aparelho dela. |
 | `PUT /acessos/fator` | A própria tela liga e desliga a exigência, por cargo. |
-| `POST /plataforma/entrar/ligar` | É do painel do Silvea, fora de qualquer clínica. Fica no histórico de lá. |
-| `POST /plataforma/entrar/codigo` | É do painel do Silvea, fora de qualquer clínica. Fica no histórico de lá. |
+| `POST /plataforma/entrar/ligar` | É do painel da Silvea, fora de qualquer clínica. Fica no histórico de lá. |
+| `POST /plataforma/entrar/codigo` | É do painel da Silvea, fora de qualquer clínica. Fica no histórico de lá. |
 | `POST /eu/certificado` | Só confere o arquivo. Nada muda antes de confirmar. |
 | `POST /clinica/certificado` | Só confere o arquivo. Nada muda antes de confirmar. |
 | `POST /eu/certificado/confirmar` | A chave não se guarda para voltar. Envie o arquivo de novo. |
