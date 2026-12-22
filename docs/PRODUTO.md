@@ -151,3 +151,7 @@ O que faz uma clínica trocar de sistema. Cada item cabe numa demonstração cur
 3. **Instalação em um dia.** Traga a planilha do sistema antigo, confira o que entrou, desfaça se errou. A clínica vê o próprio dia montado antes de acabar a reunião.
 4. **A recepção para de digitar.** Paciente faz a ficha no celular, chega lendo um código e a sala é chamada na televisão, sem mostrar nome completo.
 5. **O médico sai com tudo pronto.** Fala, revisa, assina uma vez com o certificado dele, e receita, atestado e pedido saem juntos.
+6. **Quanto cada atendimento deixa.** Preço menos taxa, repasse e material, por hora de sala. A dona descobre em uma tela qual procedimento paga a conta e qual só ocupa horário.
+7. **O contador recebe uma pasta só.** Notas, recibos e movimento do mês num arquivo, com a lista do que ainda falta para fechar.
+8. **Clínica pequena não é clínica pela metade.** A dona que também atende tem agenda, prontuário e dinheiro no mesmo acesso, e receita no primeiro dia: os remédios já vêm da lista da Anvisa, com a folha certa de cada um.
+9. **Ninguém sai sem pagar por esquecimento.** Quem foi atendido e não tem nada no caixa aparece no Hoje de quem recebe.
