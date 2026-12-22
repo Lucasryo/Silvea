@@ -117,3 +117,54 @@ async fn no_balcao_so_entra_conta_do_paciente(dono: PgPool) {
     assert_eq!(p.erro(Gerencia, "POST", &balcao, curto).await, e(409, "pagamento_menor"));
     assert_eq!(p.conta("select count(*) from lancamentos where valor = 100").await, 0);
 }
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn cada_um_confere_a_gaveta_que_mexeu(dono: PgPool) {
+    let p = palco(dono).await;
+    let h = horario(&p).await;
+    p.barrados(&[Enfermagem, Profissional], "GET", "/caixa/gaveta", Value::Null).await;
+    p.barrados(&[Enfermagem, Profissional], "POST", "/caixa/gaveta", json!({ "contado": 0 })).await;
+    for (valor, forma) in [(30_000, "dinheiro"), (10_000, "pix")] {
+        p.certo(Recepcao, "POST", &format!("/balcao/{h}"), json!({ "valor": valor, "forma": forma })).await;
+    }
+    // Outra pessoa também recebeu em dinheiro: a recepção não vê essa parte, e o caixa vê tudo.
+    let l = p
+        .certo(Financeiro, "POST", &format!("/balcao/{h}"), json!({ "valor": 5_000, "forma": "dinheiro" }))
+        .await;
+    let g = p.certo(Recepcao, "GET", "/caixa/gaveta", Value::Null).await;
+    assert_eq!(
+        (&g["so_minha"], &g["dinheiro"], &g["conferida"]),
+        (&json!(true), &json!(30_000), &Value::Null)
+    );
+    assert_eq!(g["formas"][0], json!({ "forma": "dinheiro", "quantos": 1, "soma": 30_000 }));
+    let g = p.certo(Financeiro, "GET", "/caixa/gaveta", Value::Null).await;
+    assert_eq!((&g["so_minha"], &g["dinheiro"]), (&json!(false), &json!(35_000)));
+
+    // Devolver em dinheiro tira da gaveta.
+    let devolve =
+        json!({ "versao": l["versao"], "motivo": "Cobrado a mais", "forma": "dinheiro", "pin": apoio::PIN });
+    p.certo(Financeiro, "POST", &format!("/caixa/{}/devolver", l["id"].as_str().unwrap()), devolve).await;
+    assert_eq!(p.certo(Financeiro, "GET", "/caixa/gaveta", Value::Null).await["dinheiro"], 30_000);
+
+    // Contar de novo troca a conta, e a folha do dia fica só com a última.
+    p.certo(Recepcao, "POST", "/caixa/gaveta", json!({ "contado": 25_000 })).await;
+    let g = p.certo(Recepcao, "POST", "/caixa/gaveta", json!({ "contado": 30_000 })).await;
+    assert_eq!((&g["conferida"]["contado"], &g["conferida"]["esperado"]), (&json!(30_000), &json!(30_000)));
+    let textos: Vec<String> =
+        sqlx::query_scalar("select texto from rdo_anotacoes order by tirada_em nulls last")
+            .fetch_all(&p.b.dono)
+            .await
+            .unwrap();
+    assert_eq!(
+        textos,
+        [
+            "Gaveta conferida: R$ 250, para R$ 300 no sistema. Faltaram R$ 50.",
+            "Gaveta conferida: R$ 300. Bateu."
+        ]
+    );
+    assert_eq!(p.erro(Recepcao, "POST", "/caixa/gaveta", json!({ "contado": -1 })).await.0, 422);
+
+    // A vizinha tem a própria gaveta, vazia.
+    let (_, v) = p.b.pede(1, Gerencia, "GET", "/caixa/gaveta", None).await;
+    assert_eq!((&v["dinheiro"], &v["formas"], &v["conferida"]), (&json!(0), &json!([]), &Value::Null));
+}

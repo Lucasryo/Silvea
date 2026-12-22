@@ -26,9 +26,9 @@
   <p class="valor">{reais(a.valor)}</p>
   {#if a.pix}
     <button class="bt tinta todo" onclick={copia}><Icone nome={copiou ? 'certo' : 'copia'} />{copiou ? 'Copiado' : 'Copiar o Pix'}</button>
-    <p class="apoio" role="status">{copiou ? `Agora abra o seu banco, escolha Pix copia e cola e confira o nome: ${a.pix.nome}.` : `Vai direto para ${a.pix.nome}, sem taxa.`}</p>
-    {#if erro}<p class="erro" role="alert">{erro}</p><input bind:this={campo} class="entrada" aria-label="Código do Pix" readonly value={a.pix.codigo} onfocus={(e) => e.currentTarget.select()} />{/if}
-    <details><summary>Pagar com outro celular</summary><svg viewBox="-2 -2 {a.pix.qr.lado + 4} {a.pix.qr.lado + 4}" role="img" aria-label="QR do Pix de {reais(a.valor)}" shape-rendering="crispEdges"><path d={a.pix.qr.traco} /></svg></details>
+    <p class="apoio" role="status">{copiou ? `Agora abra o seu banco, escolha Pix copia e cola e confira o nome: ${a.pix.nome}.` : `Vai direto para ${a.pix.nome}.`}</p>
+    {#if erro}<p class="dica" role="alert">{erro}</p><input bind:this={campo} class="entrada" aria-label="Código do Pix" readonly value={a.pix.codigo} onfocus={(e) => e.currentTarget.select()} />{/if}
+    <details><summary>Pagar com outro celular<Icone nome="baixo" t={18} /></summary><svg viewBox="-2 -2 {a.pix.qr.lado + 4} {a.pix.qr.lado + 4}" role="img" aria-label="QR do Pix de {reais(a.valor)}" shape-rendering="crispEdges"><path d={a.pix.qr.traco} /></svg></details>
     <p class="miudo">Depois de pagar, a {clinica} confere e esta parcela sai daqui.</p>
   {:else}<p class="apoio">A {clinica} combina com você como pagar.</p>{/if}
 </section>
@@ -50,10 +50,26 @@
     line-height: 1.1;
     font-variant-numeric: tabular-nums;
   }
+  .dica {
+    font-weight: 600;
+  }
   summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
     min-height: 44px;
-    align-content: center;
     cursor: pointer;
+  }
+  summary :global(svg) {
+    width: 18px;
+    margin: 0;
+    transition: transform 220ms var(--curva);
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  [open] > summary :global(svg) {
+    transform: rotate(180deg);
   }
   svg {
     display: block;

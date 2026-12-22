@@ -5,16 +5,16 @@
   import Logo from '../pecas/Logo.svelte';
   import { gotas, horarios, preparo, valeDe } from './conta';
 
-  /** A folha A4 da sala. A assinatura e a rubrica são à mão: o PIN só registra aqui dentro. */
-  interface Props { d: Infusao; itens: ItemInfusao[]; inicio: Instante | null; indicacao: string; orientacao: string; alergias: string[]; clinica: Clinica; papel?: boolean }
-  const { d, itens, inicio, indicacao, orientacao, alergias, clinica, papel = false }: Props = $props();
+  /** A prévia da folha, enquanto se escreve. A de verdade é o PDF do servidor. */
+  interface Props { d: Infusao; itens: ItemInfusao[]; inicio: Instante | null; indicacao: string; orientacao: string; alergias: string[]; clinica: Clinica }
+  const { d, itens, inicio, indicacao, orientacao, alergias, clinica }: Props = $props();
   const dia = $derived(partes(d.assinada_em ?? inicio ?? sessao.agora, sessao.fuso).dia);
   const h = $derived(horarios(inicio, itens));
   const hora = (q: number | string): string => horaDe(q, sessao.fuso);
 </script>
 
-<article class={['folha', { papel }]} aria-label="Folha de infusão">
-  <header><Logo t={papel ? 24 : 18} /><b>{clinica.nome}</b><span>{diaCheio(dia)}</span></header>
+<article class="folha" aria-label="Folha de infusão">
+  <header><Logo t={18} /><b>{clinica.nome}</b><span>{diaCheio(dia)}</span></header>
   <h3>Prescrição de infusão, uso interno</h3>
   <p><b>{d.paciente.nome}</b>{d.paciente.nascimento ? `, ${anos(idade(d.paciente.nascimento, dia))}` : ''}{#if d.poltrona}, poltrona {d.poltrona}{/if}</p>
   {#if indicacao}<p>Indicação: {indicacao}</p>{/if}
@@ -123,11 +123,5 @@
   footer b,
   footer span {
     display: block;
-  }
-  .papel {
-    min-height: 262mm;
-    padding: 0;
-    border: 0;
-    font-size: 11.5pt;
   }
 </style>

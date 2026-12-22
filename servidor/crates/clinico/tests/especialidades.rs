@@ -128,6 +128,14 @@ async fn infusao_do_rascunho_ao_encerramento(dono: PgPool) {
         (StatusCode::OK, &json!("encerrada")),
         "o que é só se precisar não trava: {v}"
     );
+
+    // A via da sala leva o que foi registrado; a prescrição fica como saiu.
+    let (st, papel) = b.papel(0, Enfermagem, &rota(&f, "/papel?via=sala")).await;
+    assert_eq!(st, StatusCode::OK, "{papel}");
+    assert!(papel.contains("1. Cetoprofeno: Paciente recusou"), "{papel}");
+    let (_, limpa) = b.papel(0, Enfermagem, &rota(&f, "/papel")).await;
+    assert!(limpa.contains("Cetoprofeno") && !limpa.contains("recusou"), "{limpa}");
+    b.papel_do_vizinho(&rota(&f, "/papel?via=sala")).await;
     assert_eq!(
         codigo(&checa(&b, &f, json!({ "item_id": i2, "tipo": "feito" })).await),
         (409, "folha_fechada")

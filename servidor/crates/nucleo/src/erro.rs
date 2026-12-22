@@ -15,6 +15,9 @@ pub enum Erro {
     SemSessao,
     #[error("sem acesso")]
     SemAcesso,
+    /// Entrou com a senha que outra pessoa deu: antes de tudo, escolhe a própria.
+    #[error("senha provisória")]
+    TroqueASenha,
     #[error("módulo desligado")]
     ModuloDesligado,
     #[error("não encontrado")]
@@ -69,6 +72,11 @@ impl IntoResponse for Erro {
             Self::SemAcesso => {
                 (StatusCode::FORBIDDEN, "sem_acesso", "Seu acesso não inclui esta ação.".into())
             }
+            Self::TroqueASenha => (
+                StatusCode::FORBIDDEN,
+                "troque_a_senha",
+                "Escolha a sua senha para continuar. A de agora foi dada por outra pessoa.".into(),
+            ),
             Self::ModuloDesligado => {
                 (StatusCode::FORBIDDEN, "modulo_desligado", "A clínica não usa este módulo.".into())
             }

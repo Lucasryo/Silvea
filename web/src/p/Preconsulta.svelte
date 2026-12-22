@@ -22,9 +22,9 @@
   let conferida = $state(inicial.conferida);
   // svelte-ignore state_referenced_locally
   let vez = $state.raw(inicial);
-  /** 0 é a entrada, 1 a 6 as perguntas, 7 o fim. */
+  /** 0 é a entrada, 1 a 6 as perguntas, 7 o horário. Antes do dia, a primeira pergunta é se a pessoa vem. */
   // svelte-ignore state_referenced_locally
-  let n = $state(enviada || conferida ? 7 : 0);
+  let n = $state(enviada || conferida || inicial.situacao === 'cancelado' || (['marcado', 'confirmado'].includes(inicial.situacao) && partes(inicial.inicio, clinica.fuso).dia !== partes(Date.now(), clinica.fuso).dia) ? 7 : 0);
   let volta = $state(false);
   let edita = $state('');
   let outra = $state('');
@@ -344,7 +344,7 @@
     border-bottom: 1px solid var(--linha-forte);
   }
   .esq {
-    justify-self: start;
+    align-self: flex-start;
     margin-left: -10px;
   }
   .termo {

@@ -170,7 +170,7 @@ fn decimal(n: f64) -> String {
 }
 
 /// A frase a partir dos campos, para quando a pessoa não escreveu a dela.
-fn posologia(i: &Item) -> String {
+pub fn posologia(i: &Item) -> String {
     let mut t = String::new();
     if let Some(d) = i.dose {
         let quanto = decimal(d);

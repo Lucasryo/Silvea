@@ -1,8 +1,19 @@
 //! O que o paciente vê e faz pelo link. Cada assunto traz só o que a tela dele mostra: nada de prontuário, de
 //! aviso da equipe nem de outro assunto.
 
-use axum::{Json, extract::State, http::header, response::IntoResponse};
-use nucleo::{App, Erro, Resposta, banco::Tx, erro::Corpo, novo_id};
+use assinatura::papeis;
+use axum::{
+    Json,
+    extract::State,
+    http::header,
+    response::{IntoResponse, Response},
+};
+use nucleo::{
+    App, Erro, Resposta,
+    banco::Tx,
+    erro::{Busca, Corpo},
+    novo_id,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use time::{Date, OffsetDateTime, format_description::well_known::Rfc3339};
@@ -47,15 +58,16 @@ pub async fn abre(
     // Cancelado ou trocado depois do envio: para quem está de fora, é um link que não abre.
     .ok_or_else(fechado)?;
     // Quem o paciente procura para falar dos dados dele. A lei pede que esteja à vista.
-    let encarregado: Option<String> = sqlx::query_scalar(
-        "select nullif(btrim(valor #>> '{}'), '') from ajustes where chave = 'encarregado_dados'",
+    let (encarregado, telefone): (Option<String>, Option<String>) = sqlx::query_as(
+        "select (select nullif(btrim(valor #>> '{}'), '') from ajustes where chave = 'encarregado_dados'), \
+             (select nullif(btrim(telefone), '') from clinica_ficha)",
     )
-    .fetch_optional(&mut *tx)
-    .await?
-    .flatten();
+    .fetch_one(&mut *tx)
+    .await?;
     tx.commit().await?;
     let corpo = json!({
         "encarregado_dados": encarregado,
+        "telefone": telefone,
         "assunto": l.assunto,
         "expira_em": l.expira_em.format(&Rfc3339).ok(),
         // Só como a pessoa é chamada.
@@ -72,6 +84,19 @@ macro_rules! apelido {
     };
 }
 pub(crate) use apelido;
+
+/// Os arquivos com assinatura digital, com `alvo` e o id do assunto em `$1`. O que saiu para assinar à mão só vale no
+/// papel, então não vem.
+macro_rules! pdfs {
+    ($alvo:literal) => {
+        concat!(
+            "'pdfs', (select coalesce(jsonb_agg(jsonb_build_object('folha', x.ordem, 'titulo', x.titulo) order by x.ordem), '[]') \
+                 from papeis x where x.alvo = '",
+            $alvo,
+            "' and x.alvo_id = $1 and x.certificado_id is not null and x.cancelado_em is null), "
+        )
+    };
+}
 
 pub type Conteudo = Option<(String, Value)>;
 
@@ -112,7 +137,9 @@ async fn documento(tx: &mut Tx, l: &Aberto) -> Resposta<Conteudo> {
              where id = $1 and visto_em is null and situacao in ('emitido', 'aguarda_paciente', 'assinado')) \
          select ",
         apelido!(),
-        ", jsonb_build_object('tipo', d.tipo, 'titulo', d.titulo, 'texto', d.texto, 'situacao', d.situacao, \
+        ", jsonb_build_object(",
+        pdfs!("documento"),
+        "'tipo', d.tipo, 'titulo', d.titulo, 'texto', d.texto, 'situacao', d.situacao, \
              'emitido_em', d.emitido_em, 'resumo_hash', encode(d.resumo_hash, 'hex'), \
              'assinado_em', d.paciente_assinou_em, 'assinado_por', d.paciente_assinatura ->> 'nome', \
              'profissional', (select jsonb_build_object('nome', f.nome, 'conselho', f.conselho) \
@@ -125,12 +152,37 @@ async fn documento(tx: &mut Tx, l: &Aberto) -> Resposta<Conteudo> {
     .await?)
 }
 
+#[derive(Deserialize)]
+pub struct Folha {
+    #[serde(default)]
+    folha: i16,
+}
+
+/// `GET /p/papel`: o arquivo exato que saiu, com a assinatura digital dentro. É ele que a farmácia confere.
+pub async fn papel(State(app): State<App>, b: Batida, Busca(q): Busca<Folha>) -> Resposta<Response> {
+    let (mut tx, l) = b.para(&app, &[Assunto::Documento, Assunto::Receita]).await?;
+    let (titulo, bytes): (String, Vec<u8>) = sqlx::query_as(
+        "select p.titulo, b.bytes from papeis p join papel_bytes b on b.papel_id = p.id \
+         where p.alvo = $1 and p.alvo_id = $2 and p.ordem = $3 and p.certificado_id is not null and p.cancelado_em is null",
+    )
+    .bind(l.assunto.nome())
+    .bind(l.assunto_id)
+    .bind(q.folha)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(Erro::NaoEncontrado)?;
+    tx.commit().await?;
+    Ok(papeis::resposta(bytes, &titulo))
+}
+
 /// Os avisos que o médico viu e o que ele justificou ficam só com a equipe.
 async fn receita(tx: &mut Tx, l: &Aberto) -> Resposta<Conteudo> {
     Ok(sqlx::query_as(concat!(
         "select ",
         apelido!(),
-        ", jsonb_build_object('assinada_em', r.assinada_em, 'resumo_hash', encode(r.resumo_hash, 'hex'), \
+        ", jsonb_build_object(",
+        pdfs!("receita"),
+        "'assinada_em', r.assinada_em, 'resumo_hash', encode(r.resumo_hash, 'hex'), \
              'itens', (select coalesce(jsonb_agg(i.v - 'medicamento_id' order by i.n), '[]') \
                  from jsonb_array_elements(r.itens) with ordinality i(v, n)), \
              'profissional', (select jsonb_build_object('nome', f.nome, 'conselho', f.conselho) \

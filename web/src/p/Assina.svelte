@@ -11,6 +11,14 @@
   let traco = new Traco();
   let riscando = false;
   let caixa = $state<SVGSVGElement>();
+  // O toque aqui é só desenho. Sem isto, o navegador às vezes trata o fim do traço como gesto e engole o próximo toque no botão.
+  $effect(() => {
+    const c = caixa;
+    if (!c) return;
+    const para = (e: Event): void => e.preventDefault();
+    c.addEventListener('touchstart', para, { passive: false });
+    return () => c.removeEventListener('touchstart', para);
+  });
   const diz = (): void => onmuda(!nomeInteiro(escrito) || (dedo && !traco.vale) ? null : { nome: escrito.trim(), ...(dedo && { traco: traco.d }) });
   function ponto(e: PointerEvent): [number, number] {
     const r = caixa!.getBoundingClientRect();
@@ -30,7 +38,7 @@
       <svg bind:this={caixa} viewBox="0 0 320 120" role="img" aria-label={d ? 'Sua assinatura' : 'Espaço para assinar com o dedo'}
         onpointerdown={(e) => { e.preventDefault(); caixa!.setPointerCapture(e.pointerId); riscando = true; traco.comeca(...ponto(e)); }}
         onpointermove={(e) => { if (!riscando) return; for (const x of e.getCoalescedEvents?.() ?? [e]) traco.anda(...ponto(x)); d = traco.d; }}
-        onpointerup={() => { riscando = false; diz(); }} onpointercancel={() => { riscando = false; diz(); }}><path {d} /></svg>
+        onpointerup={() => { riscando = false; diz(); }} onpointercancel={() => { riscando = false; diz(); }}><line x1="24" x2="296" y1="80" y2="80" /><path {d} /></svg>
       {#if !d}<span>Assine com o dedo aqui</span>{/if}
     </div>
   {:else}<p class="apoio">Seu nome escrito vale como assinatura na clínica.</p>{/if}
@@ -44,7 +52,7 @@
   }
   .caixa {
     position: relative;
-    border: 1.5px dashed #9aa39e;
+    border: 1.5px solid #87938c;
     border-radius: var(--r-g);
     background: #fff;
   }
@@ -58,6 +66,10 @@
     touch-action: none;
     cursor: crosshair;
   }
+  line {
+    stroke: #9aa39e;
+    stroke-width: 1;
+  }
   path {
     fill: none;
     stroke: var(--tinta);
@@ -67,7 +79,8 @@
   }
   .caixa span {
     position: absolute;
-    inset: auto 0 18px;
+    inset: auto 0 6px;
+    font-size: 0.94em;
     text-align: center;
     color: var(--tinta-2);
     pointer-events: none;

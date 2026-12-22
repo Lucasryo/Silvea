@@ -1,4 +1,4 @@
-import type { Centavos, Dia, Instante, ItemReceita, Situacao } from '../nucleo/tipos';
+import type { Centavos, Dia, Id, Instante, ItemReceita, Situacao } from '../nucleo/tipos';
 
 export interface Assinatura { nome: string; traco?: string }
 export interface Alergia { substancia: string; reacao?: string }
@@ -26,6 +26,9 @@ export interface Vez {
   casa_atrasada_min?: number | null;
   posicao?: number | null;
   previsao?: Instante | null;
+  /** Foi a própria pessoa quem desmarcou, e o horário ainda não passou. */
+  pode_voltar?: boolean;
+  quer_outro?: boolean;
   /** Chamaram na televisão da sala. */
   chamado?: { quando: Instante; sala: string | null } | null;
 }
@@ -46,6 +49,7 @@ export interface Papel {
   assinado_em: Instante | null;
   assinado_por: string | null;
   profissional: { nome: string; conselho: string | null } | null;
+  pdfs?: Pdf[];
 }
 export interface Orcamento {
   titulo: string;
@@ -61,13 +65,20 @@ export interface Orcamento {
   a_pagar?: { valor: Centavos; vence_em: Dia; parcela: number | null; parcelas: number | null; pix: { codigo: string; nome: string; qr: { lado: number; traco: string } } | null } | null;
 }
 export type Vontade = 'quero' | 'pensando' | 'nao_quero';
-export interface Receita { assinada_em: Instante; itens: ItemReceita[]; profissional: { nome: string; conselho: string | null } }
+/** Folha com assinatura digital, que a farmácia ou a empresa confere no próprio arquivo. */
+export interface Pdf { folha: number; titulo: string }
+export interface Receita { assinada_em: Instante; itens: ItemReceita[]; profissional: { nome: string; conselho: string | null }; pdfs?: Pdf[] }
 export interface Opiniao { profissional: string; quando: Instante; nota: number | null; texto: string | null }
-export type Aberto = { expira_em: Instante; paciente: string } & (
+export type Aberto = { expira_em: Instante; paciente: string; encarregado_dados?: string | null; telefone?: string | null } & (
   | { assunto: 'documento'; documento: Papel }
   | { assunto: 'receita'; receita: Receita }
   | { assunto: 'orcamento'; orcamento: Orcamento }
   | { assunto: 'preconsulta'; preconsulta: Pre }
   | { assunto: 'chegada'; chegada: Vez }
   | { assunto: 'opiniao'; opiniao: Opiniao }
+  | { assunto: 'agendar'; agendar: Marcar }
 );
+export interface Marcar {
+  tipos: { id: Id; nome: string; duracao_min: number; preparo: string | null; profissionais: { id: Id; nome: string }[] }[];
+  marcados: { id: Id; inicio: Instante; tipo: string; profissional: string }[];
+}

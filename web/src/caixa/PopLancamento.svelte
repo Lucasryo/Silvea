@@ -43,7 +43,6 @@
     {/if}
     {#if l.orcamento_id && sessao.pode('VenderPacote')}<button class="bt todo" onclick={() => rota.vai(`/orcamentos/${l.orcamento_id}`)}><Icone nome="carteira" t={17} />Abrir o orçamento de onde veio</button>{/if}
     <Aconteceu alvo={l.id} />
-    {#if l.situacao === 'confirmado' && pode}<p class="miudo nota">Já contou como dinheiro. Para cancelar, vai pedir motivo e PIN.</p>{/if}
   {/snippet}
   {#snippet pe(fecha)}
     {#if pode}
@@ -119,8 +118,5 @@
   }
   b {
     font-weight: 600;
-  }
-  .nota {
-    margin-top: 14px;
   }
 </style>

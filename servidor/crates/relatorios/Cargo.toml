@@ -11,6 +11,9 @@ workspace = true
 
 [dependencies]
 nucleo.workspace = true
+# O RDO e os relatórios em PDF, com o timbre da clínica.
+assinatura.workspace = true
+papel.workspace = true
 axum.workspace = true
 # Planilha de verdade: o contador soma sem consertar vírgula e ponto. Só escreve, não lê arquivo de ninguém.
 rust_xlsxwriter = "0.107"

@@ -198,6 +198,7 @@
   }
   footer {
     display: flex;
+    align-items: center;
     justify-content: flex-end;
     gap: 8px;
     padding: 12px 18px;

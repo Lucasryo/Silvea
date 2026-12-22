@@ -29,11 +29,11 @@
   }
 </script>
 
-<Pop titulo="Encerrar esta regra?" sub="{nome}. Regra não se muda: esta acaba, e outra pode começar." {de} largura={400} {onfecha}>
+<Pop titulo="Encerrar esta regra?" sub={nome} {de} largura={400} {onfecha}>
   {#snippet children(fecha)}
     <div class="pilha">
       <Quando nome="Último dia em que vale" min={r.de} opcoes={[{ v: sessao.hoje, t: 'Hoje' }, { v: ultimoDia(mesDe(sessao.hoje)), t: 'Fim do mês' }]} valor={ate} onmuda={(d) => d && (ate = d)} />
-      <p class="apoio">O que foi atendido até esse dia continua com ela. Depois, vale a próxima que servir. Se nenhuma servir, o mês não fecha.</p>
+      <p class="apoio">Depois desse dia vale a próxima que servir. Se nenhuma servir, o mês não fecha.</p>
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
       <button class="bt tinta todo" disabled={indo} onclick={() => vai(fecha)}>Encerrar em {diaCheio(ate)}</button>
     </div>

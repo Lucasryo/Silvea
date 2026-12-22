@@ -40,6 +40,7 @@
     | { q: 'comp'; id: Id; de: Origem }
     | { q: 'marcar'; r: Rascunho; de?: Origem | undefined }
     | { q: 'dia' | 'linha' | 'fechar' | 'ver' | 'telas'; de: Origem }
+    | { q: 'papel'; de?: Origem }
     | { q: 'espera'; de: Origem; cabe: { nome: string; ids: Id[]; marca: (e: Espera) => void } | null }
     | { q: 'lista'; titulo: string; sub: string; ids: Id[]; passo: [Situacao, string] | null; telefone?: boolean; de: Origem }
     | { q: 'bloqueio'; b: Bloqueio; de: Origem }
@@ -134,7 +135,13 @@
 
 <svelte:window
   onkeydown={(e) => {
-    if (e.key === 'Escape' && pondo && !document.querySelector('dialog[open]')) pondo = null;
+    if (document.querySelector('dialog[open]')) return;
+    if (e.key === 'Escape' && pondo) pondo = null;
+    // A tela não cabe numa folha: quem pede para imprimir quer a agenda no papel.
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p' && agenda.pronta) {
+      e.preventDefault();
+      pop = { q: 'papel' };
+    }
   }}
 />
 
@@ -160,6 +167,7 @@
         <Segmento nome="Colunas" opcoes={[{ v: 'prof', t: 'Profissional' }, { v: 'sala', t: 'Sala' }]} valor={visao.por} onmuda={(v) => { visao.por = v; visao.coluna = 0; }} />
       {/if}
       <span class="cresce"></span>
+      <button class="bt solto so" aria-label="Imprimir a agenda" title="Imprimir a agenda" onclick={(e) => (pop = { q: 'papel', de: origemDe(e) })}><Icone nome="papel" t={18} /></button>
       {#if edita}<button class="bt solto so" aria-label="Fechar horário" title="Fechar horário" onclick={(e) => (pop = { q: 'fechar', de: origemDe(e) })}><Icone nome="cadeado" t={18} /></button>{/if}
       {#if sessao.pode('MovimentarFila')}<button class="bt solto so" aria-label="Tela da sala" title="Tela da sala" onclick={(e) => (pop = { q: 'telas', de: origemDe(e) })}><Icone nome="tela" t={18} /></button>{/if}
       <button class="bt" onclick={(e) => (pop = { q: 'espera', de: origemDe(e), cabe: null })}>Espera{#if agenda.espera.length}<b class="n">{agenda.espera.length}</b>{/if}</button>
@@ -231,7 +239,7 @@
   <PopVer
     de={pop.de}
     onfecha={() => pop?.q === 'ver' && fecha()}
-    acoes={edita ? [{ nome: 'Quem está na linha?', icone: 'telefone', faz: (de) => (pop = { q: 'linha', de }) }, { nome: 'Fechar horário', icone: 'cadeado', faz: (de) => (pop = { q: 'fechar', de }) }] : []}
+    acoes={[...(edita ? [{ nome: 'Quem está na linha?', icone: 'telefone', faz: (de: Origem) => (pop = { q: 'linha', de }) }, { nome: 'Fechar horário', icone: 'cadeado', faz: (de: Origem) => (pop = { q: 'fechar', de }) }] as const : []), { nome: 'Imprimir a agenda', icone: 'papel', faz: (de) => (pop = { q: 'papel', de }) }]}
   />
 {:else if pop?.q === 'espera'}
   <PopEspera de={pop.de} cabe={pop.cabe} onfecha={fecha} onacha={acha} />
@@ -242,6 +250,9 @@
 {:else if pop?.q === 'telas'}
   {const de = $derived(pop.de)}
   {#await import('../sala/PopTelas.svelte') then { default: PopTelas }}<PopTelas {de} onfecha={fecha} />{/await}
+{:else if pop?.q === 'papel'}
+  {const de = $derived(pop.de)}
+  {#await import('../agenda/PopPapel.svelte') then { default: PopPapel }}<PopPapel {de} onfecha={fecha} />{/await}
 {:else if pop?.q === 'lista'}
   <PopLista {...pop} onfecha={fecha} onabre={(c) => (pop = { q: 'comp', id: c.id, de: { x: innerWidth / 2, y: 260, w: 0, h: 0 } })} />
 {:else if pop?.q === 'celular'}<PopLink assunto="preconsulta" id={pop.c.id} nome={pop.c.paciente.nome} de={pop.de} onfecha={fecha} />

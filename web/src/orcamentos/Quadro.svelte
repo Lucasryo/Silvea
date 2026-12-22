@@ -27,7 +27,9 @@
   }
   const { q, passa, vivo, onabre, oncoluna, onfila, onsolta, onresolve, onlarga }: Props = $props();
   const estreito = new MediaQuery('max-width: 1000px');
-  let mostra = $state<Coluna>('hoje');
+  // No celular abre na primeira coluna que tem alguém.
+  // svelte-ignore state_referenced_locally
+  let mostra = $state<Coluna>(COLUNAS.find((c) => q.somas[c.v].n)?.v ?? 'hoje');
   const dura = $derived(prefersReducedMotion.current ? 0 : 380);
   const [manda, recebe] = crossfade({ duration: () => dura, easing: cubicOut });
   const RESP: Record<Coluna, Resposta> = { hoje: 'pensando', adiante: 'pensando', fecharam: 'fechou', recusaram: 'recusou' };
@@ -58,7 +60,7 @@
       </button>
       <div class="lista">
         {#if puxa && aceita(c.v)}<p class="dica">{DICA[c.v]}</p>{/if}
-        {#if estreito.current}<button class="bt link dentro dedo" onclick={(e) => oncoluna(c.v, origemDe(e))}>Por dentro de {reais(q.somas[c.v].valor)}</button>{/if}
+        {#if estreito.current && q.somas[c.v].n > 1}<button class="bt link dentro dedo" onclick={(e) => oncoluna(c.v, origemDe(e))}>Por dentro de {reais(q.somas[c.v].valor)}</button>{/if}
         {#if c.v === 'hoje' && q.hoje.length}<button class="bt todo fila" onclick={(e) => onfila(origemDe(e))}><Icone nome="conversa" t={16} />{q.hoje.length === 1 ? 'Ler a mensagem de hoje' : `Ler as ${q.hoje.length} mensagens de hoje`}</button>{/if}
         {#each v as o (o.id)}
           <!-- svelte-ignore a11y_no_static_element_interactions -->

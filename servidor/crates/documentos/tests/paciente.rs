@@ -332,9 +332,12 @@ async fn atraso_avisa_so_no_dia_e_da_para_voltar(dono: PgPool) {
     let (st, v, _) = b.celular(&mut cel, "POST", "/p/atraso", json!({ "minutos": 0 })).await;
     assert_eq!((st, &v["atraso_min"]), (StatusCode::OK, &json!(null)));
     b.celular(&mut cel, "POST", "/p/atraso", json!({ "minutos": 30 })).await;
-    b.pelo_sql("update compromissos set inicio = inicio + interval '1 hour', fim = fim + interval '1 hour' where atraso_min = 30")
-        .await
-        .unwrap();
+    sqlx::query(
+        "update compromissos set inicio = inicio + interval '1 hour', fim = fim + interval '1 hour' where atraso_min = 30",
+    )
+    .execute(&b.dono)
+    .await
+    .unwrap();
     assert_eq!(
         b.conta("select count(*) from compromissos where atraso_min is not null").await,
         0,
@@ -345,6 +348,72 @@ async fn atraso_avisa_so_no_dia_e_da_para_voltar(dono: PgPool) {
     let (mut cel, _) = b.aberto(Recepcao, "preconsulta", amanha).await;
     let r = b.celular(&mut cel, "POST", "/p/atraso", json!({ "minutos": 10 })).await;
     assert_eq!(codigo(&(r.0, r.1)), (409, "ainda_nao"));
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn confirma_desmarca_e_volta_pelo_celular(dono: PgPool) {
+    let b = banca(dono).await;
+    let c = b.compromisso(0, "marcado", "2").await;
+    sqlx::query("update compromissos set encaixe = false where id = $1")
+        .bind(c)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    let (mut cel, v) = b.aberto(Recepcao, "chegada", c).await;
+    assert_eq!(v["chegada"]["pode_voltar"], false);
+    let mut diz = async |r: &str| {
+        let (st, v, _) = b.celular(&mut cel, "POST", "/p/presenca", json!({ "resposta": r })).await;
+        (st, v)
+    };
+    let espera = "select count(*) from espera where situacao = 'esperando'";
+    let passos = "select count(*) from auditoria where alvo = 'compromisso'";
+    for _ in 0..2 {
+        let (st, v) = diz("vou").await;
+        assert_eq!((st, &v["situacao"]), (StatusCode::OK, &json!("confirmado")), "{v}");
+    }
+    assert_eq!(b.conta(passos).await, 1, "tocar duas vezes não conta de novo");
+    // Quer outro dia: solta o horário e entra na lista. Mudou de ideia: volta, e sai da lista.
+    for _ in 0..2 {
+        let (st, v) = diz("outro_dia").await;
+        assert_eq!(
+            (st, &v["pode_voltar"], &v["quer_outro"]),
+            (StatusCode::OK, &json!(true), &json!(true)),
+            "{v}"
+        );
+        assert_eq!(b.conta(espera).await, 1);
+    }
+    assert_eq!(diz("vou").await.1["situacao"], "confirmado");
+    assert_eq!(b.conta(espera).await, 0);
+    assert_eq!(diz("nao_vou").await.1["situacao"], "cancelado");
+    assert_eq!(b.conta(espera).await, 0, "só desmarcou, não pediu outro");
+
+    // Outra pessoa ficou com o horário que ela soltou.
+    sqlx::query(
+        "insert into compromissos (clinica_id, id, paciente_id, profissional_id, tipo_id, inicio, fim, criado_por) \
+         select clinica_id, $2, paciente_id, profissional_id, tipo_id, inicio, fim, criado_por from compromissos where id = $1",
+    )
+    .bind(c)
+    .bind(nucleo::novo_id())
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    assert_eq!(codigo(&diz("vou").await), (409, "horario_ocupado"));
+    // Quem a clínica cancelou não se marca de novo sozinho.
+    let outro = b.compromisso(0, "marcado", "3").await;
+    let (mut cel, _) = b.aberto(Recepcao, "chegada", outro).await;
+    sqlx::query("update compromissos set situacao = 'cancelado', motivo = 'A doutora viajou' where id = $1")
+        .bind(outro)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    let r = b.celular(&mut cel, "POST", "/p/presenca", json!({ "resposta": "vou" })).await;
+    assert_eq!(codigo(&(r.0, r.1)), (409, "mudou"));
+    let r = b.celular(&mut cel, "POST", "/p/chegada", json!({})).await;
+    assert_eq!(codigo(&(r.0, r.1)), (409, "desmarcado"));
+    let ontem = b.compromisso(0, "marcado", "0").await;
+    let (mut cel, _) = b.aberto(Recepcao, "chegada", ontem).await;
+    let r = b.celular(&mut cel, "POST", "/p/presenca", json!({ "resposta": "nao_vou" })).await;
+    assert_eq!(codigo(&(r.0, r.1)), (409, "passou"));
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
@@ -377,6 +446,9 @@ async fn resposta_do_orcamento_avisa_e_nao_fecha(dono: PgPool) {
     sqlx::query("update orcamentos set situacao = 'fechado'").execute(&b.dono).await.unwrap();
     let r = b.celular(&mut c, "POST", "/p/orcamento/resposta", json!({ "resposta": "nao_quero" })).await;
     assert_eq!(codigo(&(r.0, r.1)), (409, "orcamento_fechado"));
+    // Fechado também vai para o celular, mesmo com a validade da proposta vencida: é por ali que se paga.
+    sqlx::query("update orcamentos set valido_ate = current_date - 9").execute(&b.dono).await.unwrap();
+    let (mut c, _) = b.aberto(Recepcao, "orcamento", o).await;
 
     // Fechou: o mesmo endereço mostra a próxima parcela, e com a chave cadastrada, o Pix dela.
     for (n, situacao, dia) in

@@ -16,7 +16,6 @@
   import Bolsa from './Bolsa.svelte';
   import { agoraNa, corDa, gotas, horarios, leHora, quandoFoi, valeDe, VIAS } from './conta';
   import type { Folha } from './estado.svelte';
-  import Papel from './Papel.svelte';
   import PopPoltrona from './PopPoltrona.svelte';
   import Varal from './Varal.svelte';
 
@@ -29,7 +28,7 @@
   const agora = $derived(agoraNa(d, sessao.agora));
   const hm = (q: string | number): string => horaDe(q, sessao.fuso);
   let alergias = $state.raw<string[] | null>(null);
-  let pop = $state.raw<{ q: 'encerra' | 'suspende' | 'poltrona'; de: Origem } | null>(null);
+  let pop = $state.raw<{ q: 'encerra' | 'suspende' | 'poltrona' | 'papel'; de: Origem } | null>(null);
   let motivoFim = $state('');
   /** O registro aberto. O `id` nasce com ele: tentar de novo não checa duas vezes. */
   let f = $state<{ id: string; item: string; corrige: Checagem | null; tipo: 'feito' | 'nao_feito'; hora: string; motivo: string; correcao: string } | null>(null);
@@ -73,7 +72,7 @@
   const ordem = $derived([...d.itens].sort((a, b) => Number(a.se_necessario) - Number(b.se_necessario)));
 </script>
 
-<div class="pagina sem-papel checa">
+<div class="pagina checa">
   <button class="bt solto volta" onclick={() => rota.vai('/infusao')}><Icone nome="esq" t={18} />Sala de infusão</button>
   <header class="linha larga quebra">
     <div><h1><Pessoa id={d.paciente.id} {nome} /></h1><p class="apoio">{[anos(idade(d.paciente.nascimento, sessao.hoje)), `prescrita por ${d.profissional.nome}`, d.assinada_em ? `assinada às ${hm(d.assinada_em)}` : ''].filter(Boolean).join(', ')}</p></div>
@@ -141,12 +140,14 @@
       {#if sessao.pode('Prescrever') && sessao.eu?.usuario.profissional_id}<button class="bt critico" onclick={(e) => { motivoFim = ''; pop = { q: 'suspende', de: origemDe(e) }; }}>Suspender</button>{/if}
       {#if !p.dono}<button class="bt tinta" disabled={Boolean(d.faltam) || Boolean(f)} onclick={(e) => (pop = { q: 'encerra', de: origemDe(e) })}>Encerrar a folha</button>{/if}
     {:else}<div class="cresce"><b>{d.situacao === 'encerrada' ? 'Agora falta a caneta.' : 'Folha suspensa.'}</b><small>Imprima a via, confira cada hora e assine à mão, com o registro profissional.</small></div>{/if}
-    <button class={['bt', { tinta: !aberta }]} onclick={() => print()}><Icone nome="papel" t={18} />Imprimir</button>
+    <button class={['bt', { tinta: !aberta }]} onclick={(e) => (pop = { q: 'papel', de: origemDe(e) })}><Icone nome="papel" t={18} />Imprimir</button>
   </footer>
 </div>
-<div class="impressa" aria-hidden="true"><Papel {d} itens={d.itens} inicio={d.inicio} indicacao={d.indicacao} orientacao={d.orientacao} alergias={alergias ?? []} clinica={sessao.clinica!} papel /></div>
 
-{#if pop?.q === 'poltrona'}
+{#if pop?.q === 'papel'}
+  {const de = $derived(pop.de)}
+  {#await import('../papel/VerPapel.svelte') then { default: VerPapel }}<VerPapel titulo="Folha de infusão" sub={nome} folhas={[{ nome: 'Folha da sala', caminho: `/infusoes/${d.id}/papel?via=sala` }, ...(d.papel?.digital ? [{ nome: 'Prescrição assinada', caminho: `/infusoes/${d.id}/papel` }] : [])]} {de} onfecha={() => (pop = null)} />{/await}
+{:else if pop?.q === 'poltrona'}
   <PopPoltrona atual={d.poltrona} {nome} de={pop.de} onfecha={() => (pop = null)} onescolhe={(poltrona) => p.passo('poltrona', { poltrona }, 'PUT')} />
 {:else if pop?.q === 'encerra'}
   <Pop titulo="Encerrar a folha de {primeiro(nome)}?" sub="Depois, nada mais se registra nem se corrige aqui." de={pop.de} tipo="centro" largura={420} onfecha={() => (pop = null)}>
@@ -366,14 +367,6 @@
   .resumo li {
     min-height: var(--alvo);
     border-bottom: 1px solid var(--linha);
-  }
-  .impressa {
-    display: none;
-  }
-  @media print {
-    .impressa {
-      display: block;
-    }
   }
   @media (max-width: 760px) {
     ol > li {

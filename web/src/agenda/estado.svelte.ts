@@ -8,9 +8,10 @@ import { primeiro } from '../nucleo/texto';
 import type { Tudo } from '../salas/catalogo';
 import type { AgendaResposta, Bloqueio, Compromisso, Dia, Espera, Id, Lista, Profissional, Sala, Situacao, TipoAtendimento } from '../nucleo/tipos';
 import { espera, NOME } from './grade';
+import type { Vaga } from './vaga';
 
 export interface Lugar { inicio: string; profissional_id: Id; sala_id: Id | null; encaixe?: boolean }
-export interface Marcacao { paciente: { id: Id; nome: string }; profissional_id: Id; sala_id: Id | null; tipo_id: Id; inicio: string; duracao_min: number; encaixe: boolean; nota: string | null; espera_id: Id | null; equipamento_id?: Id | null }
+export interface Marcacao { paciente: { id: Id; nome: string }; profissional_id: Id; sala_id: Id | null; tipo_id: Id; inicio: string; duracao_min: number; encaixe: boolean; nota: string | null; espera_id: Id | null; equipamento_id?: Id | null; confirmado?: boolean }
 
 /** A agenda na memória. O menu, a grade e os pop-outs leem daqui, e o aviso ao vivo troca só o cartão que mudou. */
 class Agenda {
@@ -26,6 +27,8 @@ class Agenda {
   carregando = $state(false);
   pronta = $state(false);
   erro = $state('');
+  /** O horário que acabou de abrir porque alguém saiu dele. */
+  vaga = $state.raw<Vaga | null>(null);
   /** Quem chegou desde que esta página abriu. */
   chegadas = $state.raw<{ id: Id; nome: string; quando: string }[]>([]);
   #semanas = new Map<Dia, { v: string }>();
@@ -110,6 +113,11 @@ class Agenda {
     if (ja && ja.versao >= c.versao) return;
     this.comps.set(c.id, c);
     if (aoVivoMesmo && c.atraso_min && c.atraso_min !== ja?.atraso_min && espera(c)) avisos.mostra(`${primeiro(c.paciente.nome)} avisou: atrasa ${c.atraso_min} min.`);
+    if (aoVivoMesmo && c.situacao === 'cancelado' && ja && ja.situacao !== 'cancelado' && c.pelo_celular) {
+      avisos.mostra(`${c.paciente.nome} desmarcou pelo celular: ${this.onde(c)}.`);
+      this.#abriu(c);
+    }
+    if (aoVivoMesmo && c.situacao === 'confirmado' && ja && ja.situacao !== 'confirmado' && c.pelo_celular) avisos.mostra(`${c.paciente.nome} confirmou pelo celular: ${this.onde(c)}.`);
     if (aoVivoMesmo && c.situacao === 'chegou' && ja?.situacao !== 'chegou') {
       this.chegadas = [{ id: c.id, nome: c.paciente.nome, quando: c.chegou_em ?? new Date().toISOString() }, ...this.chegadas.filter((x) => x.id !== c.id)].slice(0, 20);
     }
@@ -182,6 +190,7 @@ class Agenda {
     if (ok) {
       const texto = { marcado: 'voltou para a confirmar', confirmado: 'confirmou', chegou: 'chegou', atendimento: 'entrou em atendimento', finalizado: 'atendimento feito', faltou: 'faltou', cancelado: 'saiu da agenda' }[para];
       avisos.mostra(`${c.paciente.nome}: ${texto}.`); // O Desfazer é o do servidor: de "faltou" não se volta direto para "confirmou" por outro passo.
+      if (para === 'cancelado' && c.versao > 0) this.#abriu(c);
     }
     return ok;
   }
@@ -191,7 +200,13 @@ class Agenda {
     const antes: Lugar = { inicio: c.inicio, profissional_id: c.profissional_id, sala_id: c.sala_id, encaixe: c.encaixe };
     const ok = await this.#leva(id, l);
     if (ok) avisos.mostra(`${c.paciente.nome} foi para ${this.onde(l)}.`, () => void this.#leva(id, antes));
+    if (ok && partes(l.inicio, sessao.fuso).dia !== partes(c.inicio, sessao.fuso).dia) this.#abriu(c);
     return ok;
+  }
+  /** Vale para os próximos dias: a vaga de daqui a um mês se preenche sozinha. */
+  #abriu(c: Compromisso): void {
+    const falta = Date.parse(c.inicio) - sessao.agora;
+    if (sessao.pode('EditarAgenda') && falta > 0 && falta < 8 * 86_400_000) this.vaga = { inicio: c.inicio, fim: c.fim, profissional_id: c.profissional_id, sala_id: c.sala_id, de: c.id };
   }
   #leva(id: Id, l: Lugar): Promise<boolean> {
     return this.#muda(
@@ -215,7 +230,7 @@ class Agenda {
     const { paciente, ...resto } = m;
     const vez: Compromisso = {
       id, paciente, profissional_id: m.profissional_id, sala_id: m.sala_id, tipo_id: m.tipo_id, inicio: m.inicio, fim: new Date(Date.parse(m.inicio) + m.duracao_min * 60_000).toISOString(),
-      situacao: 'marcado', encaixe: m.encaixe, nota: m.nota, chegou_em: null, comecou_em: null, terminou_em: null, versao: 0,
+      situacao: m.confirmado ? 'confirmado' : 'marcado', encaixe: m.encaixe, nota: m.nota, chegou_em: null, comecou_em: null, terminou_em: null, versao: 0,
     };
     this.comps.set(id, vez);
     const envia = { id, paciente_id: paciente.id, ...resto };

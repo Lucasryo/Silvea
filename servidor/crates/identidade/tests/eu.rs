@@ -237,9 +237,37 @@ async fn gerencia_da_senha_provisoria(dono: PgPool) {
     let dela =
         async |m: &str, rota: &str, c: Option<Value>| b.pede_com("lumiar", Some(&token), m, rota, c).await;
     assert_eq!(dela("GET", "/eu", None).await.1["senha_provisoria"], true);
+    // O servidor recusa o resto, de leitura e de escrita, até ela escolher a própria. Errar a troca não abre nada.
+    let ruim = json!({ "atual": "lagoa clara 82", "nova": "lagoa clara 82" });
+    assert_eq!(codigo(&dela("PUT", "/eu/senha", Some(ruim)).await.1), "senha_igual");
+    for (m, rota, c) in [
+        ("GET", "/modulos", None),
+        ("GET", "/eu/aparelhos", None),
+        ("PUT", "/eu/pin", Some(json!({ "senha": "lagoa clara 82", "pin": "8642" }))),
+        ("POST", "/eu/conferir", Some(json!({ "pin": apoio::PIN }))),
+        ("POST", "/eu/fator", Some(json!({ "senha": "lagoa clara 82" }))),
+    ] {
+        let (st, v) = dela(m, rota, c).await;
+        assert_eq!((st, codigo(&v)), (S::FORBIDDEN, "troque_a_senha"), "{m} {rota}");
+    }
+    assert_eq!(
+        b.pede(1, Cargo::Recepcao, "GET", "/eu/aparelhos", None).await.0,
+        S::OK,
+        "a vizinha não tem nada com isso"
+    );
     let troca = json!({ "atual": "lagoa clara 82", "nova": "a minha de verdade" });
     assert_eq!(dela("PUT", "/eu/senha", Some(troca)).await.0, S::NO_CONTENT);
     assert_eq!(dela("GET", "/eu", None).await.1["senha_provisoria"], false);
+    assert_eq!(dela("GET", "/eu/aparelhos", None).await.0, S::OK);
+    assert_eq!(pede(0, g, &rota, bom()).await.0, 204);
+    let resumo = novo_token().unwrap();
+    sqlx::query("insert into sessoes (clinica_id, token_hash, usuario_id, expira_em) values ($1, $2, $3, now() + interval '1 hour')")
+        .bind(b.casas[0].id).bind(resumo.1.as_slice()).bind(r.id).execute(&b.dono).await.unwrap();
+    assert_eq!(
+        b.pede_com("lumiar", Some(&resumo.0), "POST", "/sair", None).await.0,
+        S::NO_CONTENT,
+        "sair sempre pode"
+    );
 
     // Quem cuida da equipe sem ser gerência não toma o acesso de quem manda.
     let f = b.casas[0].pessoas[&Cargo::Financeiro].id;
@@ -292,4 +320,19 @@ async fn meus_aparelhos(dono: PgPool) {
     assert_eq!(b.pede(0, r, "GET", "/eu", None).await.0, S::OK);
     assert_eq!(lista(r).await["telas"].as_array().unwrap().len(), 1);
     assert_eq!(lista(Cargo::Gerencia).await["telas"].as_array().unwrap().len(), 1);
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn eu_diz_o_que_falta_para_assinar(dono: PgPool) {
+    let b = banca(dono).await;
+    let falta = async |c: Cargo| {
+        let u = b.pede(0, c, "GET", "/eu", None).await.1["usuario"].clone();
+        (u["tem_pin"].clone(), u["tem_conselho"].clone())
+    };
+    assert_eq!(falta(Cargo::Recepcao).await, (json!(true), Value::Null), "quem não atende não tem conselho");
+    sqlx::query("update profissionais set conselho = null").execute(&b.dono).await.unwrap();
+    sqlx::query("update usuarios set pin_hash = null").execute(&b.dono).await.unwrap();
+    assert_eq!(falta(Cargo::Profissional).await, (json!(false), json!(false)));
+    sqlx::query("update profissionais set conselho = 'CRM 123456 SP'").execute(&b.dono).await.unwrap();
+    assert_eq!(falta(Cargo::Profissional).await.1, json!(true));
 }

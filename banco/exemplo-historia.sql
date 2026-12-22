@@ -42,6 +42,27 @@ where not exists (select 1 from compromissos c where c.clinica_id = clinica_atua
         and (c.profissional_id = md5('lumiar/prof/' || p)::uuid or c.sala_id = md5('lumiar/' || sala)::uuid) and tstzrange(c.inicio, c.fim) && tstzrange(i, i + interval '45 minutes'))
 on conflict (clinica_id, id) do nothing;
 
+-- As próximas três semanas, mais vazias quanto mais longe: é daqui que sai quem pode adiantar quando uma vaga abre.
+insert into compromissos (clinica_id, id, paciente_id, profissional_id, sala_id, tipo_id, inicio, fim, situacao, criado_por, criado_em)
+select clinica_atual(), id, pac, md5('lumiar/prof/' || p)::uuid, md5('lumiar/' || sala)::uuid, md5('lumiar/' || tipo)::uuid, i, i + interval '45 minutes',
+       case when s % 5 < 2 and dia < hoje + 8 then 'confirmado' else 'marcado' end, md5('lumiar/bia')::uuid, now() - make_interval(days => 1 + s % 9)
+from (select md5('lumiar/vem/' || d.dia || p || de)::uuid as id, d.dia, d.hoje, p, sala, x.s, (array['Consulta', 'Retorno'])[1 + x.s % 2] as tipo,
+             (d.dia + make_interval(mins => de)) at time zone 'America/Sao_Paulo' as i,
+             (select id from pacientes where clinica_id = clinica_atual() and md5('lumiar/pac/' || nome)::uuid = id and nome in (select unnest(array['Alice Bandeira','Breno Siqueira',
+                'Clara Figueira','Danilo Porto','Elisa Campelo','Fábio Aragão','Gilda Nogueira','Heitor Valadares','Inês Carrasco','Jonas Peixoto','Karina Brandão','Leandro Cury',
+                'Mirela Assunção','Nelson Prates','Olga Sarmento','Paulo Cordeiro'])) order by md5(nome || d.dia || p || de) limit 1) as pac
+      from (select g::date as dia, a.hoje from (select (now() at time zone 'America/Sao_Paulo')::date as hoje) a,
+              generate_series(hoje + 2, hoje + 21, interval '1 day') g where extract(isodow from g) < 6) d
+        cross join (values ('marina', 'c1', 62), ('davi', 'c2', 50)) q(p, sala, cheia)
+        cross join unnest(array[480, 540, 600, 660, 840, 900, 960, 1020]) de
+        cross join lateral (select ('x' || substr(md5('s' || d.dia || p || de), 1, 7))::bit(28)::int as s) x
+      where x.s % 100 < cheia - (d.dia - d.hoje) * 2 and to_char(d.dia, 'MMDD') not in ('1225', '0101')) f
+where not exists (select 1 from bloqueios b where b.clinica_id = clinica_atual() and (b.profissional_id = md5('lumiar/prof/' || p)::uuid or b.sala_id = md5('lumiar/' || sala)::uuid
+          or (b.profissional_id is null and b.sala_id is null)) and tstzrange(b.inicio, b.fim) && tstzrange(i, i + interval '45 minutes'))
+  and not exists (select 1 from compromissos c where c.clinica_id = clinica_atual() and not c.encaixe and c.situacao not in ('cancelado','faltou')
+        and (c.profissional_id = md5('lumiar/prof/' || p)::uuid or c.sala_id = md5('lumiar/' || sala)::uuid) and tstzrange(c.inicio, c.fim) && tstzrange(i, i + interval '45 minutes'))
+on conflict (clinica_id, id) do nothing;
+
 -- Parte das consultas foi paga no balcão, com o pagamento ligado ao horário: é o que a tela Retorno soma.
 insert into lancamentos (clinica_id, id, tipo, situacao, descricao, categoria, valor, forma, vence_em, dia, confirmado_em, confirmado_por, paciente_id, compromisso_id, criado_por, criado_em)
 select clinica_atual(), md5('lumiar/pago/' || id)::uuid, 'entrada', 'confirmado', case tipo when 'Retorno' then 'Retorno' when 'Exame' then 'Exame' else 'Consulta' end, 'atendimentos',

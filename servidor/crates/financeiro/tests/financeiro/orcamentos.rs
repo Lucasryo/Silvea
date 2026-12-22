@@ -222,3 +222,30 @@ async fn orcamento_tem_dono(dono: PgPool) {
     }
     assert_eq!(p.conta("select count(*) from lancamentos").await, 0);
 }
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn orcamento_no_papel(dono: PgPool) {
+    let p = palco(dono).await;
+    let o = p.monta(Value::Null).await;
+    let r = rota("/orcamentos/{}/papel", &o);
+    let (st, t) = p.b.papel(0, Recepcao, &r).await;
+    assert_eq!(st, 200, "{t}");
+    for tem in [
+        "Nair Coelho",
+        "Fisioterapia",
+        "Palmilha",
+        "R$ 200,01",
+        "R$ 1.000,01",
+        "3 vezes",
+        "Impresso para conferir",
+    ] {
+        assert!(t.contains(tem), "falta {tem}: {t}");
+    }
+    let env = json!({ "versao": 1 });
+    p.certo(Recepcao, "POST", &rota("/orcamentos/{}/enviar", &o), env).await;
+    let (st, t) = p.b.papel(0, Recepcao, &r).await;
+    assert!(st == 200 && !t.contains("Impresso para conferir"), "{t}");
+    assert_eq!(p.b.impressos(0, "orcamento").await, 2);
+    p.barrados(&[Enfermagem], "GET", &r, Value::Null).await;
+    p.b.papel_do_vizinho(&r).await;
+}

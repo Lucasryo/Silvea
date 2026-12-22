@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Guia, OrcamentoCurto } from '../dinheiro/tipos';
-import { chamar, conversa, faixa, prazo, quandoCurto, urgencia } from './regra';
+import { chamar, conversa, faixa, prazo, quandoCurto, respondeu, urgencia } from './regra';
 
 const HOJE = '2026-12-21';
 const orc = (m: Partial<OrcamentoCurto> = {}): OrcamentoCurto => ({
@@ -54,5 +54,15 @@ describe('guias', () => {
   it('põe na frente o que está para acabar', () => {
     const v = [guia({ id: 'nova', dias: 1 }), guia({ id: 'velha', dias: 30 }), guia({ id: 'recurso', situacao: 'negada', recurso_ate: HOJE })];
     expect(v.sort((a, b) => urgencia(b, HOJE) - urgencia(a, HOJE)).map((g) => g.id)).toEqual(['recurso', 'velha', 'nova']);
+  });
+});
+
+describe('quando respondeu', () => {
+  const o = { situacao: 'fechado' as const, respondido_em: '2026-12-21T18:00:00Z' };
+  it('hoje e ontem saem por extenso, e o resto com o dia', () => {
+    expect(respondeu(o, 'America/Sao_Paulo', '2026-12-21')).toBe('Fechou hoje');
+    expect(respondeu(o, 'America/Sao_Paulo', '2026-12-22')).toBe('Fechou ontem');
+    expect(respondeu(o, 'America/Sao_Paulo', '2026-12-28')).toBe('Fechou segunda, 21/12');
+    expect(respondeu({ ...o, respondido_em: null }, 'America/Sao_Paulo', '2026-12-21')).toBe('');
   });
 });

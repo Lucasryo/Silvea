@@ -417,6 +417,8 @@ pub fn infusao() -> Folha {
             i("Ondansetrona 8 mg", "em SF 0,9%, 50 mL", "EV, 15 min", "67 gotas/min", None),
         ],
         tempo: t("1 h 25 min, das 09:30 às 10:55, sem o que é só se precisar."),
+        nao_feitos: vec![],
+        suspensa: None,
         assinatura: digital(),
     }))
 }
@@ -458,12 +460,12 @@ fn marcados() -> Vec<Marcado> {
         marcado(time!(8:00), "Teresa Nunes", "71 anos, (19) 95555-0112", "Retorno", "Atendida"),
         marcado(time!(8:30), "Caio Brandão", "34 anos, (19) 95555-0178", "Consulta", "Atendido"),
         marcado(time!(9:15), "Horário livre", "", "", ""),
-        marcado(time!(9:45), "Nair Coelho", "58 anos, alergia a penicilina", "Consulta", "Em consulta"),
+        marcado(time!(9:45), "Nair Coelho", "58 anos, (19) 95555-0101", "Consulta", "Em consulta"),
         marcado(time!(10:30), "Ivo Sampaio", "45 anos, primeira vez", "Consulta", "Chegou"),
         marcado(time!(11:15), "Lia Monteiro", "29 anos, (19) 95555-0190", "Exame", "Confirmada"),
         marcado(time!(13:30), "Otávio Coelho", "31 anos, (19) 95555-0146", "Consulta", "Confirmado"),
         marcado(time!(14:15), "Bloqueado", "Reunião da equipe", "", ""),
-        marcado(time!(15:00), "Helena Prado", "52 anos, alergia a dipirona", "Procedimento", "A confirmar"),
+        marcado(time!(15:00), "Helena Prado", "52 anos, (19) 95555-0125", "Procedimento", "A confirmar"),
         marcado(time!(16:00), "Raul Pimenta", "41 anos, (19) 95555-0133", "Retorno", "Confirmado"),
     ]
 }
@@ -475,6 +477,7 @@ pub fn agenda_dia() -> Folha {
         agendas: vec![AgendaDe {
             profissional: "Dra. Marina Falcão".into(),
             sala: t("Consultório 1"),
+            recado: None,
             marcados: marcados(),
         }],
     }))
@@ -502,22 +505,35 @@ pub fn agenda_semana() -> Folha {
         .collect();
     Folha {
         formato: Formato::A4Deitado,
-        ..folha(Peca::AgendaSemana(AgendaSemana { profissional: "Dra. Marina Falcão".into(), dias }))
+        ..folha(Peca::AgendaSemana(AgendaSemana {
+            agendas: vec![SemanaDe {
+                profissional: "Dra. Marina Falcão".into(),
+                sala: t("Consultório 1"),
+                dias,
+            }],
+        }))
     }
 }
 
 #[must_use]
 pub fn ficha_paciente() -> Folha {
     folha(Peca::FichaPaciente(FichaPaciente {
-        paciente: paciente(),
+        paciente: Some(paciente()),
         email: t("nair@correio.exemplo"),
         convenio: t("Particular"),
         contato: t("Otávio Coelho, filho, (19) 95555-0146"),
-        alergias: lista(&["penicilina"]),
-        remedios: lista(&["Losartana 50 mg, duas vezes ao dia", "Vitamina D 1.000 UI, uma vez ao dia"]),
-        problemas: lista(&["Pressão alta, desde fevereiro de 2024"]),
+        saude: Some(Saude {
+            alergias: lista(&["penicilina"]),
+            remedios: lista(&["Losartana 50 mg, duas vezes ao dia", "Vitamina D 1.000 UI, uma vez ao dia"]),
+        }),
         outros: vec![Par::novo("Paciente desde", "14/02/2024"), Par::novo("Como conheceu", "Indicação")],
     }))
+}
+
+/// Em branco, para a pessoa preencher na sala de espera.
+#[must_use]
+pub fn ficha_paciente_vazia() -> Folha {
+    folha(Peca::FichaPaciente(FichaPaciente::default()))
 }
 
 #[must_use]
@@ -613,7 +629,8 @@ pub fn orcamento() -> Folha {
     ];
     let soma: i64 = itens.iter().map(|i| i.total).sum();
     folha(Peca::Orcamento(Orcamento {
-        numero: "2026/0231".into(),
+        numero: t("2026/0231"),
+        situacao: t("Enviado em 21/12/2026"),
         paciente: paciente(),
         profissional: t("Dra. Marina Falcão"),
         itens,
@@ -654,6 +671,9 @@ pub fn repasse() -> Folha {
         ajustes: vec![valor("Material usado", -4_500), valor("Taxa de cartão", -2_310)],
         total: produzido - 6_810,
         situacao: t("Previsto para 05/01/2027, por Pix"),
+        notas: lista(&[
+            "R$ 350,00 de 1 atendimento ainda não entraram na conta. Entram no repasse do mês em que forem pagos.",
+        ]),
     }))
 }
 
@@ -869,6 +889,7 @@ pub fn todas() -> Vec<(&'static str, Folha)> {
         ("agenda-dia", agenda_dia()),
         ("agenda-semana", agenda_semana()),
         ("ficha-paciente", ficha_paciente()),
+        ("ficha-paciente-vazia", ficha_paciente_vazia()),
         ("ficha-atendimento", ficha_atendimento()),
         ("ficha-atendimento-vazia", ficha_atendimento_vazia()),
         ("recibo", recibo()),
