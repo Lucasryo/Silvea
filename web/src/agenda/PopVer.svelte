@@ -28,7 +28,7 @@
       {/if}
       {#if acoes.length}
         <div class="mais">
-          {#each acoes as a (a.nome)}<button onclick={() => { fecha(); setTimeout(() => a.faz(de), 160); }}><Icone nome={a.icone} />{a.nome}</button>{/each}
+          {#each acoes as a (a.nome)}<button onclick={() => { const daqui = de; fecha(); setTimeout(() => a.faz(daqui), 160); }}><Icone nome={a.icone} />{a.nome}</button>{/each}
         </div>
       {/if}
     </div>

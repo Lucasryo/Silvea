@@ -367,6 +367,7 @@
     text(weight: 600, "Motivo do que não foi feito")
     if f.nao_feitos.len() > 0 {
       for m in f.nao_feitos { v(2.4mm, weak: true); text(m) }
+      if f.itens.any(i => i.feito == none) { v(7mm); risca(0.4pt + cinza) }
       v(3mm)
     } else {
       text(fill: cinza)[ (número do item, hora e motivo)]

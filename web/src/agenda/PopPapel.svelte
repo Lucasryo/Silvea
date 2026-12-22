@@ -33,4 +33,9 @@
     width: auto;
     max-width: 320px;
   }
+  @media (max-width: 760px) {
+    select {
+      max-width: none;
+    }
+  }
 </style>
