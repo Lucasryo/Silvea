@@ -119,7 +119,7 @@
       {/key}
     {/if}
   {:else if t && !t.ligada}
-    <section class="liga"><Logo t={34} /><h1>{t.codigo.slice(0, 3)} {t.codigo.slice(3)}</h1><p>No Silvea, abra a Agenda, toque em Tela da sala e escreva este número.</p></section>
+    <section class="liga"><Logo t={34} /><h1>{t.codigo.slice(0, 3)} {t.codigo.slice(3)}</h1><p>Na Silvea, abra a Agenda, toque em Tela da sala e escreva este número.</p></section>
   {:else}<section class="liga"><Logo t={34} /></section>{/if}
   {#if d && !som}<button class="som" onclick={liga}>Ligar o som e encher a tela</button>{/if}
   {#if semRede}<p class="rede" role="status">Sem internet. Volta sozinho.</p>{/if}

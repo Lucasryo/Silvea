@@ -98,7 +98,7 @@ pub async fn relatorio(
     Busca(b): Busca<Pedido>,
 ) -> Resposta<Response> {
     let mut tx = app.tx(&s).await?;
-    let a = lista::acha(&mut tx, &s, &id, &b, NO_PAPEL, Some("imprimiu")).await?;
+    let a = lista::acha(&app, &mut tx, &s, &id, &b, NO_PAPEL, Some("imprimiu")).await?;
     let casa = Casa::busca(&mut tx, &app, &s).await?.em(Formato::A4Deitado);
     tx.commit().await?;
     let m = a.modelo;

@@ -3,6 +3,7 @@
   import type { PessoaDaEquipe } from '../gestao/tipos';
   import { CARGOS } from '../modulos/regra';
   import { sessao } from '../nucleo/sessao.svelte';
+  import { primeiro, semAcento } from '../nucleo/texto';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Rosto from '../pecas/Rosto.svelte';
@@ -11,11 +12,18 @@
   /** Duas listas: quem tem agenda e quem entra no sistema. Quase sempre a mesma pessoa está nas duas, e uma puxa a outra. */
   interface Props { casa: Casa; onatende: (a: Atende) => void; onpessoa: (p: PessoaDaEquipe) => void }
   const { casa, onatende, onpessoa }: Props = $props();
-  let pop = $state.raw<{ q: 'pessoa'; de: Origem } | { q: 'atende'; de: Origem; quem: PessoaDaEquipe | null } | null>(null);
+  let pop = $state.raw<{ q: 'pessoa'; de: Origem } | { q: 'atende'; de: Origem; quem: PessoaDaEquipe | null; pronto?: { nome: string; registro: string } | null } | null>(null);
   let veio = $state.raw<PessoaDaEquipe | null>(null);
   const atendem = $derived(casa.atendem.filter((a) => a.ativo));
   const dentro = $derived(casa.equipe.filter((p) => p.ativo));
   const livres = $derived(dentro.filter((p) => (p.cargo === 'Profissional' || p.cargo === 'Enfermagem') && !casa.atendem.some((a) => a.usuario?.id === p.id)));
+  /** A dona que também atende é o caso mais comum. Quem já disse nome e registro no primeiro passo não digita de novo. */
+  const eu = $derived(dentro.find((p) => p.id === sessao.eu?.usuario.id && p.cargo === 'Gerencia' && !casa.atendem.some((a) => a.usuario?.id === p.id)) ?? null);
+  const tecnico = $derived({ nome: String(casa.dados?.responsavel_nome ?? '').trim(), registro: String(casa.dados?.responsavel_registro ?? '') });
+  const partesDe = (n: string): string[] => semAcento(n).split(/\s+/).filter((x) => x && !x.endsWith('.'));
+  const mesma = (a: string, b: string): boolean => { const [x, y] = [partesDe(a), partesDe(b)]; return x.length > 0 && x[0] === y[0] && x.at(-1) === y.at(-1); };
+  const souEu = $derived(Boolean(eu && mesma(eu.nome, tecnico.nome)));
+  const falta = $derived(tecnico.nome && !souEu && !casa.atendem.some((a) => mesma(a.nome, tecnico.nome)) ? tecnico : null);
   const cargo = (c: string): string => CARGOS.find((x) => x.v === c)?.t ?? c;
 </script>
 
@@ -24,6 +32,10 @@
     {#snippet acao()}<button class="bt" onclick={(e) => (pop = { q: 'atende', de: origemDe(e), quem: livres[0] ?? null })}><Icone nome="mais" t={16} />Pôr na agenda</button>{/snippet}
     {#each atendem as a, i (a.id)}<div class="gente surge"><i style:background="var(--pasta-{(i % 8) + 1})"></i><span class="cresce"><b>{a.nome}</b><small>{a.conselho ?? 'Sem registro no conselho ainda'}</small></span>{#if !a.usuario}<small>Não entra no sistema</small>{/if}</div>
     {:else}<p class="nada">Ninguém ainda. Sem isto a agenda não tem onde marcar.</p>{/each}
+    {#if eu || falta}<div class="atalho surge">
+      {#if eu}<button class={['bt', { tinta: !atendem.length }]} onclick={(e) => (pop = { q: 'atende', de: origemDe(e), quem: eu, pronto: souEu ? tecnico : null })}>Eu também atendo</button>{/if}
+      {#if falta}<button class={['bt', { tinta: !eu && !atendem.length }]} onclick={(e) => (pop = { q: 'atende', de: origemDe(e), quem: null, pronto: falta })}>Pôr {primeiro(falta.nome)} na agenda</button>{/if}
+    </div>{/if}
   </Grupo>
   <Grupo titulo="Quem entra no sistema" sub="Cada um com a própria senha">
     {#snippet acao()}<button class="bt" onclick={(e) => (pop = { q: 'pessoa', de: origemDe(e) })}><Icone nome="mais" t={16} />Dar acesso</button>{/snippet}
@@ -31,7 +43,7 @@
   </Grupo>
 </div>
 
-{#if pop?.q === 'atende'}{#await import('../cadastro/PopAtende.svelte') then { default: PopAtende }}<PopAtende {livres} comeca={pop.quem} de={pop.de} onfecha={() => (pop = null)} onpronto={onatende} />{/await}
+{#if pop?.q === 'atende'}{#await import('../cadastro/PopAtende.svelte') then { default: PopAtende }}<PopAtende livres={pop.quem?.cargo === 'Gerencia' ? [] : livres} comeca={pop.quem} pronto={pop.pronto ?? null} de={pop.de} onfecha={() => (pop = null)} onpronto={onatende} />{/await}
 {:else if pop}
   {const de = $derived(pop.de)}
   <!-- Deu acesso a quem atende: a próxima pergunta é a agenda dessa pessoa. -->
@@ -39,6 +51,12 @@
 {/if}
 
 <style>
+  .atalho {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 4px 14px 14px;
+  }
   .gente {
     display: flex;
     align-items: center;

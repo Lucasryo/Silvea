@@ -79,14 +79,14 @@ export function dizAntes(p: Periodo): string {
   if (p.de === primeiroDia(m) && mesDe(p.ate) === m) return `até ${Number(p.ate.slice(8))} de ${MESES[Number(m.slice(5)) - 1]}`;
   return `de ${diaCurto(p.de)} a ${diaCurto(p.ate)}`;
 }
-/** `12% a mais que`, `3% a menos que`, `igual a`. Sem antes não há comparação. Porcentagem e nota comparam por diferença. */
+/** `12% a mais que`, `3% a menos que`, `4 vezes o que foi`, `igual a`. Sem antes não há comparação. Porcentagem e nota comparam por diferença. */
 export function contra(f: Forma, agora: Celula, antes: Celula): string {
   if (typeof agora !== 'number' || typeof antes !== 'number') return '';
   if (agora === antes) return 'igual a';
   if (f === 'porcento') return `era ${mostra(f, antes)}`;
   if (antes <= 0) return '';
   const p = Math.round((Math.abs(agora - antes) / antes) * 100);
-  return p === 0 ? 'quase igual a' : p >= 300 ? `${UMA.format(agora / antes)} vezes` : `${p}% a ${agora > antes ? 'mais' : 'menos'} que`;
+  return p === 0 ? 'quase igual a' : p >= 300 ? `${UMA.format(agora / antes)} vezes o que foi` : `${p}% a ${agora > antes ? 'mais' : 'menos'} que`;
 }
 
 /** As primeiras colunas de texto dizem de quem é a linha. */
@@ -102,11 +102,15 @@ export function principal(t: Tabela): number {
   const d = tem('dinheiro');
   return d >= 0 ? d : tem('numero');
 }
+/** A conta que faltou uma parte. O servidor manda a frase no lugar do número. */
+export const SEM_DADO = 'sem dado';
+/** As colunas em que ninguém tem número. Uma parede de "sem dado" não informa: a coluna sai e o rodapé diz o nome dela. */
+export const vazias = (t: Tabela): number[] => (t.linhas.length ? t.colunas.flatMap((_, i) => (t.linhas.every((l) => l[i] === SEM_DADO) ? [i] : [])) : []);
 export function ordena(t: Tabela, i: number, desce: boolean): Celula[][] {
   if (i < 0) return t.linhas;
   const s = desce ? -1 : 1;
   // "22/12/2026 09:30" em ordem de letra não é ordem de tempo.
-  const v = (c: Celula | undefined): Celula => (t.colunas[i]!.tipo === 'hora' && typeof c === 'string' ? c.replace(/^(\d\d)\/(\d\d)\/(\d{4})/, '$3-$2-$1') : (c ?? null));
+  const v = (c: Celula | undefined): Celula => (c === SEM_DADO ? null : t.colunas[i]!.tipo === 'hora' && typeof c === 'string' ? c.replace(/^(\d\d)\/(\d\d)\/(\d{4})/, '$3-$2-$1') : (c ?? null));
   return t.linhas.toSorted((a, b) => {
     const [x, y] = [v(a[i]), v(b[i])];
     if (x === y) return 0;
@@ -125,7 +129,18 @@ const VITRINE: Record<string, { coluna?: string; nome?: string; linhas?: [string
 };
 const somaDe = (v: Celula[][], i: number): number => v.reduce((s, l) => s + (typeof l[i] === 'number' ? l[i] : 0), 0);
 export interface Vitrine { tipo: Forma; valor: number; nome: string; i: number }
+/** A margem apresenta quem deixa mais: por hora de sala, senão por atendimento, senão o que sobra antes do repasse. */
+function melhor(t: Tabela): Vitrine | null {
+  for (const [i, diz] of [[9, 'por hora com '], [6, 'em cada '], [2, 'antes do repasse, com ']] as const) {
+    const de = (l: Celula[]): number => (i === 2 ? Number(l[2]) - (typeof l[3] === 'number' ? l[3] : 0) - Number(l[4]) : Number(l[i]));
+    const l = t.linhas.filter((x) => typeof x[i] === 'number').sort((a, b) => de(b) - de(a))[0];
+    if (l) return { tipo: 'dinheiro', valor: Math.round(de(l) / 100) * 100, nome: `${diz}${l[0]}`, i };
+  }
+  return null;
+}
 export function vitrine(id: string, t: Tabela): Vitrine {
+  const topo = id === 'margem' && melhor(t);
+  if (topo) return topo;
   const v = VITRINE[id];
   if (!v?.linhas) {
     const posta = v?.coluna ? t.colunas.findIndex((c) => c.nome === v.coluna && t.total) : -1;

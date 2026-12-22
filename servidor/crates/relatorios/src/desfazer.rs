@@ -5,7 +5,7 @@ use nucleo::{
     desfazer::{
         Acao, Area, Linha, Nomes,
         Peso::Leve,
-        Rota::{self, Passo},
+        Rota::{self, Passo, Sem},
         Tabela,
     },
 };
@@ -53,6 +53,7 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("POST", "/opinioes/{id}/tratar", Passo(&["opiniao.tratou"])),
     ("POST", "/rdo/anotacoes", Passo(&["rdo.anotou"])),
     ("PATCH", "/rdo/anotacoes/{id}", Passo(&["rdo.tirou", "rdo.devolveu"])),
+    ("POST", "/contador", Sem("Só copia para um arquivo. Fica no histórico quem levou.")),
 ];
 
 pub fn area() -> Area {

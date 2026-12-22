@@ -1,13 +1,14 @@
-"""O som do filme, feito por conta: nenhuma gravação de terceiros. python som.py escreve som.wav (precisa de numpy)."""
+"""O som do filme, feito por conta: nenhuma gravação de terceiros. python som.py escreve som.wav (precisa de numpy).
+100 batidas por minuto: um compasso dura 2,4 s, e todo corte do filme cai num compasso."""
 import wave
 from pathlib import Path
 
 import numpy as np
 
-TAXA, DURA = 44100, 51.8
+TAXA, DURA, BATE = 44100, 64.0, 0.6
 N = int(TAXA * DURA)
 rng = np.random.default_rng(7)
-seco = np.zeros((N + TAXA * 4, 2))
+seco = np.zeros((N + TAXA * 5, 2))
 
 
 def nota(meio: float) -> float:
@@ -21,82 +22,185 @@ def poe(em: float, som: np.ndarray, forca: float, lado: float = 0) -> None:
     seco[i : i + f, 1] += som[:f] * forca * (1 + lado) ** 0.5
 
 
-def cama(em: float, dura: float, notas: list[int], forca: float) -> None:
-    t = np.arange(int((dura + 1.6) * TAXA)) / TAXA
-    vai = np.clip(t / 1.4, 0, 1) ** 2 * np.clip((dura + 1.6 - t) / 1.8, 0, 1) ** 2
+def tempo(dura: float) -> np.ndarray:
+    return np.arange(int(dura * TAXA)) / TAXA
+
+
+def cama(em: float, dura: float, notas: list[int], forca: float, sobe: float = 0.5) -> None:
+    t = tempo(dura + 1.4)
+    vai = np.clip(t / sobe, 0, 1) ** 2 * np.clip((dura + 1.4 - t) / 1.5, 0, 1) ** 2
     for k, m in enumerate(notas):
         f = nota(m)
-        s = sum(np.sin(2 * np.pi * f * d * t + k) / 3 for d in (0.9985, 1, 1.0016))
-        s += 0.18 * np.sin(4 * np.pi * f * t) + 0.05 * np.sin(6 * np.pi * f * t)
+        s = sum(np.sin(2 * np.pi * f * d * t + k) / 3 for d in (0.9982, 1, 1.0019))
+        s += 0.2 * np.sin(4 * np.pi * f * t) + 0.06 * np.sin(6 * np.pi * f * t)
         poe(em, s * vai, forca / len(notas), (k % 3 - 1) * 0.5)
 
 
 def tecla(em: float, m: float, forca: float, lado: float = 0) -> None:
-    t = np.arange(int(1.8 * TAXA)) / TAXA
+    """Piano de feltro: ataque macio, corpo que some, um sopro do martelo."""
+    t = tempo(2.2)
     f = nota(m)
-    s = np.sin(2 * np.pi * f * t) * np.exp(-3.2 * t) + 0.35 * np.sin(2 * np.pi * f * 2.01 * t) * np.exp(-6 * t)
-    poe(em, s * np.clip(t / 0.004, 0, 1), forca, lado)
+    s = np.sin(2 * np.pi * f * t) * np.exp(-2.6 * t) + 0.4 * np.sin(2 * np.pi * f * 2.003 * t) * np.exp(-4.5 * t) + 0.12 * np.sin(2 * np.pi * f * 3.01 * t) * np.exp(-8 * t)
+    s += 0.05 * rng.standard_normal(len(t)) * np.exp(-90 * t)
+    poe(em, s * np.clip(t / 0.006, 0, 1), forca, lado)
 
 
-def pingo(em: float, forca: float) -> None:
-    t = np.arange(int(0.5 * TAXA)) / TAXA
-    f = 420 + 900 * np.exp(-((t - 0.05) / 0.05) ** 2) * (t < 0.05) + 900 * (t >= 0.05) * np.exp(-(t - 0.05) * 9)
-    poe(em, np.sin(2 * np.pi * np.cumsum(f) / TAXA) * np.exp(-11 * t) * np.clip(t / 0.003, 0, 1), forca)
+def baixo(em: float, m: float, forca: float, dura: float = 0.5) -> None:
+    t = tempo(dura)
+    f = nota(m)
+    s = np.sin(2 * np.pi * f * t) + 0.3 * np.sin(4 * np.pi * f * t) + 0.1 * np.sin(6 * np.pi * f * t)
+    poe(em, s * np.clip(t / 0.008, 0, 1) * np.clip((dura - t) / 0.12, 0, 1) * np.exp(-1.6 * t), forca)
 
 
-def toque(em: float) -> None:
-    t = np.arange(int(0.05 * TAXA)) / TAXA
-    poe(em, (np.sin(2 * np.pi * 1500 * t) + 0.4 * rng.standard_normal(len(t))) * np.exp(-110 * t), 0.16)
+def bumbo(em: float, forca: float) -> None:
+    t = tempo(0.32)
+    poe(em, np.sin(2 * np.pi * (46 * t + 5.5 * (1 - np.exp(-26 * t)))) * np.exp(-11 * t), forca)
 
 
-ACORDES = [[45, 57, 64, 67, 72], [41, 53, 60, 64, 69], [48, 55, 60, 64, 71], [43, 55, 59, 62, 69]]
-for i in range(9):
-    cama(4.0 + i * 3.8, 3.8, ACORDES[i % 4], 0.30)
-# Um arpejo leve, que entra depois da agenda.
-passo = 3.8 / 8
-for i in range(int((39.0 - 7.8) / passo)):
-    a = ACORDES[int(1 + i // 8) % 4]
-    tecla(7.8 + i * passo, a[1 + (i * 3) % 4] + 12, 0.075 if i % 8 else 0.12, [-0.5, 0.3, -0.2, 0.5][i % 4])
-pingo(3.74, 0.5)
-for em in (8.15, 9.95):
+def chia(em: float, forca: float, cai: float = 70, lado: float = 0.2) -> None:
+    t = tempo(0.12)
+    r = np.diff(rng.standard_normal(len(t) + 1))
+    poe(em, r * np.exp(-cai * t), forca, lado)
+
+
+def pingo(em: float, forca: float, tom: float = 1, lado: float = 0) -> None:
+    t = tempo(0.5)
+    f = tom * (420 + 900 * np.exp(-(((t - 0.05) / 0.05) ** 2)) * (t < 0.05) + 900 * (t >= 0.05) * np.exp(-(t - 0.05) * 9))
+    poe(em, np.sin(2 * np.pi * np.cumsum(f) / TAXA) * np.exp(-11 * t) * np.clip(t / 0.003, 0, 1), forca, lado)
+
+
+def toque(em: float, forca: float = 0.2) -> None:
+    t = tempo(0.06)
+    poe(em, (np.sin(2 * np.pi * 1350 * t) + 0.35 * rng.standard_normal(len(t))) * np.exp(-100 * t), forca)
+
+
+def sopro(em: float, dura: float, forca: float, sobe: bool = True) -> None:
+    """Vento curto para o que corre na tela: ruído que abre e fecha."""
+    t = tempo(dura)
+    r = np.cumsum(rng.standard_normal(len(t)))
+    r -= np.convolve(r, np.ones(70) / 70, "same")
+    r /= np.max(np.abs(r))
+    p = t / dura
+    poe(em, r * (p**2 * (1 - p) if sobe else p * (1 - p) ** 2) * 6.75, forca)
+
+
+def telefone(em: float, dura: float) -> None:
+    t = tempo(dura)
+    s = (np.sin(2 * np.pi * 1046 * t) + 0.7 * np.sin(2 * np.pi * 1318 * t)) * (0.5 + 0.5 * np.sign(np.sin(2 * np.pi * 21 * t)))
+    s = np.convolve(s, np.ones(12) / 12, "same")
+    poe(em, s * np.clip(t / 0.01, 0, 1) * np.clip((dura - t) / 0.05, 0, 1), 0.2)
+
+
+# O dia que nasce: uma nota por horário, e o telefone por cima.
+for k, m in enumerate((60, 64, 67, 71, 74, 76, 79, 83)):
+    tecla(0.2 + k * 0.2, m, 0.15, (k - 3.5) / 7)
+cama(0.2, 2.2, [48, 55, 64], 0.2)
+telefone(2.4, 0.45)
+telefone(3.0, 0.42)
+sopro(3.35, 1.1, 0.13)
+pingo(3.75, 0.35)
+for k in range(8):
+    chia(4.2 + k * 0.075, 0.05 + k * 0.01)
+
+ACORDES = [([36, 43], [60, 64, 67, 71]), ([33, 40], [60, 64, 69, 71]), ([29, 36], [60, 65, 69, 72]), ([31, 38], [59, 62, 67, 72])]
+FIGURA = [0, 2, 1, 3, 2, 1, 3, 2]
+
+
+def compasso(em: float, k: int, forca: float, ritmo: float) -> None:
+    grave, cima = ACORDES[k % 4]
+    cama(em, 2.4, [grave[1] + 12, *cima[:3]], 0.26 * forca)
+    for i, j in enumerate(FIGURA):
+        tecla(em + i * BATE / 2, cima[j] + 12, (0.12 if i % 4 else 0.17) * forca, [-0.5, 0.3, -0.2, 0.5][i % 4])
+    if ritmo:
+        for b in (0, 1.5, 2, 3.5):
+            baixo(em + b * BATE, grave[0] + (12 if b == 3.5 else 0), 0.3 * ritmo)
+        for b in range(4):
+            bumbo(em + b * BATE, 0.42 * ritmo)
+            chia(em + (b + 0.5) * BATE, 0.1 * ritmo)
+        for b in (1, 3):
+            chia(em + b * BATE, 0.16 * ritmo, 32, -0.2)
+
+
+# Do dia inteiro na linha até a pergunta. A consulta respira, com menos ritmo.
+for k in range(16):
+    em = 4.8 + k * 2.4
+    compasso(em, k, 1 if k < 9 or k > 13 else 0.8, [0.45, 0.8, 1, 1, 1, 1, 1, 1, 1, 0, 0.45, 0.6, 0.6, 0.8, 1, 1][k])
+MELODIA = [(9.6, 79), (10.5, 76), (11.4, 74), (14.4, 83), (15.3, 79), (16.2, 81), (17.4, 84), (19.2, 79), (20.4, 84), (22.8, 83), (24.0, 79), (25.0, 86), (34.4, 79), (35.4, 83), (36.0, 86), (38.4, 84), (39.6, 81), (40.8, 88)]
+for em, m in MELODIA:
+    tecla(em, m, 0.15, 0.15)
+
+# O que as mãos fazem.
+for em in (11.1, 12.3, 15.0, 16.2, 17.4, 22.8, 23.6, 24.2, 25.0, 32.7, 33.9):
     toque(em)
-tecla(10.1, 84, 0.16)
-for i, em in enumerate((14.0, 14.8, 15.6, 16.4)):
-    tecla(em, [76, 79, 81, 84][i], 0.07)
-
-# As folhas subindo, e o selo da assinatura.
+for k in range(9):
+    chia(28.95 + k * 0.22, 0.05, 160)
+sopro(12.75, 0.7, 0.1, False)
+pingo(12.95, 0.32, 0.8)
+pingo(17.6, 0.32, 1.2)
+toque(20.4)
 for k in range(5):
-    tecla(31.95 + k * 0.1, [64, 67, 72, 76, 79][k], 0.09, (k - 2) * 0.3)
-pingo(34.35, 0.3)
+    pingo(20.5 + k * 0.11, 0.16 + 0.03 * k, 0.7 + k * 0.14, (k - 2) * 0.25)
+for k, m in enumerate((79, 84, 88)):
+    tecla(25.05 + k * 0.08, m, 0.1, 0.3)
+pingo(31.3, 0.25, 1.1)
+for k in range(4):
+    sopro(38.4 + k * 0.2, 0.4, 0.13, False)
+for em in (9.35, 14.1, 18.9, 26.1, 38.1):
+    sopro(em, 0.6, 0.07)
 
-# "Errou?" cala tudo; "Desfaz" toca o filme ao contrário.
-i, j = int(37.8 * TAXA), int(39.3 * TAXA)
+# "Errou?" cala tudo: fica um pulso só.
+ANTES = seco.copy()
+i, j = int(43.2 * TAXA), int(43.5 * TAXA)
 seco[i:j] *= np.linspace(1, 0, j - i)[:, None] ** 2
 seco[j:] = 0
-trilha = seco[int(11.6 * TAXA) : int(31.8 * TAXA)][::-1]
-p = np.arange(int(3.1 * TAXA)) / (3.1 * TAXA)
-onde = (1 - (1 - p) ** 2.6) * (len(trilha) - 1)
-fita = trilha[onde.astype(int)] * (np.sin(np.pi * np.clip(p * 1.02, 0, 1)) ** 0.5)[:, None]
-seco[j : j + len(fita)] += fita * 0.75
-tecla(42.45, 79, 0.2)
-tecla(42.55, 84, 0.16)
-cama(43.4, 4.0, ACORDES[1], 0.3)
-pingo(47.3, 0.4)
-cama(47.4, 3.4, [36, 48, 55, 64, 67, 74], 0.42)
-for k, m in enumerate((72, 76, 79, 86)):
-    tecla(48.3 + k * 0.13, m, 0.13, (-1) ** k * 0.4)
+for k in range(4):
+    bumbo(43.8 + k * 1.2, 0.3)
+    bumbo(44.0 + k * 1.2, 0.18)
+cama(43.8, 4.2, [45, 52], 0.16, 1.5)
+for em in (45.0, 46.0, *(47.1 + k * 0.15 for k in range(4))):
+    toque(em, 0.14)
+toque(48.0, 0.3)
+
+# "Desfaz.": o próprio filme, tocado ao contrário, freando até parar.
+trilha = ANTES[int(33.6 * TAXA) : int(43.2 * TAXA)][::-1]
+p = np.arange(int(2.1 * TAXA)) / (2.1 * TAXA)
+onde = (1 - (1 - p) ** 2.4) * (len(trilha) - 1)
+fita = trilha[onde.astype(int)] * (np.clip(p / 0.08, 0, 1) * np.clip((1 - p) / 0.12, 0, 1))[:, None]
+j = int(48.3 * TAXA)
+seco[j : j + len(fita)] += fita * 0.85
+sopro(48.5, 1.8, 0.12)
+pingo(49.78, 0.25, 0.8)
+pingo(50.18, 0.25, 0.65)
+
+# Volta tudo, em paz, e o dia fecha.
+compasso(50.4, 0, 1, 0.6)
+pingo(50.9, 0.35)
+compasso(52.8, 2, 1, 1)
+compasso(55.2, 3, 1, 0.8)
+sopro(52.7, 1.0, 0.1)
+toque(54.4)
+toque(55.8, 0.26)
+for k, m in enumerate((72, 76, 79, 84, 88, 91)):
+    tecla(56.05 + k * 0.075, m, 0.17, (-1) ** k * 0.4)
+sopro(58.1, 1.0, 0.13)
+pingo(59.45, 0.45)
+cama(59.4, 4.4, [36, 48, 55, 64, 67, 71, 74], 0.5, 0.2)
+baixo(59.4, 36, 0.35, 2.5)
+for k, m in enumerate((72, 79, 83, 86, 91)):
+    tecla(60.0 + k * 0.15, m, 0.16, (-1) ** k * 0.4)
 
 # Sala: ruído que some, sem grave nem agudo demais.
-t = np.arange(int(2.4 * TAXA)) / TAXA
+t = tempo(2.2)
 molhado = np.zeros_like(seco)
 for c in (0, 1):
-    r = rng.standard_normal(len(t)) * np.exp(-2.6 * t)
+    r = rng.standard_normal(len(t)) * np.exp(-3 * t)
     r = np.convolve(r, np.ones(9) / 9, "same")
+    r -= np.convolve(r, np.ones(200) / 200, "same")
     n = len(seco) + len(r)
     molhado[:, c] = np.fft.irfft(np.fft.rfft(seco[:, c], n) * np.fft.rfft(r / np.sqrt(np.sum(r**2)), n), n)[: len(seco)]
-x = (seco + 0.32 * molhado)[:N]
-x[-TAXA:] *= np.linspace(1, 0, TAXA)[:, None]
-x = np.tanh(x / np.max(np.abs(x)) * 1.25) * 0.72
+x = (seco + 0.3 * molhado)[:N]
+x[-int(1.4 * TAXA) :] *= np.linspace(1, 0, int(1.4 * TAXA))[:, None]
+x = np.tanh(x / np.percentile(np.abs(x), 99.9) * 1.05) * 0.62
 with wave.open(str(Path(__file__).with_name("som.wav")), "wb") as w:
     w.setnchannels(2)
     w.setsampwidth(2)

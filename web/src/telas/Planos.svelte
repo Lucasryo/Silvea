@@ -32,9 +32,12 @@
     cursor = r.cursor ?? null;
     return r;
   });
+  /** Quem deve aparece no topo e na aba, sem precisar procurar linha por linha. */
+  const devem = new Fonte<Lista<Adesao>>(() => le('/clube/adesoes?situacao=atrasada'));
   const busca = (): void => {
     void planos.busca();
     void lista.busca();
+    void devem.busca();
   };
   $effect(() => {
     void parte;
@@ -42,6 +45,7 @@
   });
   onMount(() => {
     void planos.busca();
+    void devem.busca();
     const id = rota.parametros.get('abre');
     if (id) pop = { q: 'adesao', id, de: { x: innerWidth, y: 160, w: 0, h: 0 } };
     return vigia(['clube', 'caixa'], busca);
@@ -59,13 +63,16 @@
   const venda = $derived(p.filter((x) => x.ativo));
   const gente = $derived([...(lista.dado?.itens ?? []), ...mais]);
   const dentro = $derived(p.reduce((t, x) => t + x.pessoas, 0));
+  const deve = $derived(devem.dado?.itens ?? []);
+  const quantosDevem = $derived(deve.length ? `${deve.length}${devem.dado?.cursor ? ' ou mais' : ''}` : '');
   const cuida = $derived(sessao.pode('EditarFinanceiro'));
   const VAZIO = { ativa: ['Ninguém em um plano ainda', 'Quem volta todo mês costuma gostar de pagar um valor só. Comece por essas pessoas.'], atrasada: ['Nenhuma mensalidade atrasada', 'Quando uma vencer sem entrar no caixa, a pessoa aparece aqui.'], cancelada: ['Ninguém saiu', 'Quem sair aparece aqui, com o motivo, e pode voltar.'] } as const;
 </script>
 
 <div class="pagina">
-  <header class="linha larga quebra">
+  <header class="linha larga quebra topo">
     <div class="cresce"><h1>{planos.dado ? frase(p) : 'Planos'}</h1>{#if dentro}<p class="apoio">{plural(dentro, 'pessoa está', 'pessoas estão')} em {plural(p.filter((x) => x.pessoas).length, 'plano', 'planos')}. Esse dinheiro já está combinado antes de o mês começar.</p>{/if}</div>
+    {#if deve.length}<button class="bt deve" onclick={() => (parte = 'atrasada')}>Ver {quantosDevem} em atraso</button>{/if}
     {#if venda.length}<button class="bt tinta" onclick={(e) => (pop = { q: 'vende', plano: null, de: origemDe(e) })}>Pôr no plano</button>{/if}
   </header>
   {#if planos.erro}<p class="erro" role="alert">{planos.erro} <button class="bt link" onclick={busca}>Tentar de novo</button></p>{/if}
@@ -84,18 +91,18 @@
       {/each}
       {#if cuida}<button class="novo" onclick={(e) => (pop = { q: 'plano', p: null, de: origemDe(e) })}><b>Montar um plano</b><span>Preço por mês, o que inclui e o desconto no resto.</span></button>{/if}
     </div>
-    <Abas nome="Quem está no plano" valor={parte} onmuda={(v) => (parte = v)} opcoes={[{ v: 'ativa', t: 'Quem está' }, { v: 'atrasada', t: 'Em atraso' }, { v: 'cancelada', t: 'Quem saiu' }]} />
+    <Abas nome="Quem está no plano" valor={parte} onmuda={(v) => (parte = v)} opcoes={[{ v: 'ativa', t: 'Quem está' }, { v: 'atrasada', t: 'Em atraso', n: quantosDevem || undefined }, { v: 'cancelada', t: 'Quem saiu' }]} />
     {#if lista.erro}<p class="erro" role="alert">{lista.erro}</p>
     {:else if gente.length}
       <Tabela nome="Pessoas no plano" vez={gente}>
-        {#snippet alto()}<th>Pessoa</th><th>Plano</th><th class="larga">Desde</th><th>{parte === 'cancelada' ? 'Motivo' : 'Próxima'}</th><th class="num">Por mês</th>{/snippet}
+        {#snippet alto()}<th>Pessoa</th><th>Plano</th><th class="larga">Desde</th><th>{parte === 'cancelada' ? 'Motivo' : 'Próxima mensalidade'}</th><th class="num">Por mês</th>{/snippet}
         {#snippet linhas()}
           {#each gente as a (a.id)}
             <tr class="toca" data-id={a.id} onclick={(e) => (pop = { q: 'adesao', id: a.id, de: origemDe(e) })}>
               <td class="um"><button class="nome">{a.titular.nome}{#if a.pessoas.length > 1}<span>e mais {a.pessoas.length - 1}</span>{/if}</button></td>
               <td class="tres">{a.contrato.nome}</td>
               <td class="larga">{diaCheio(a.inicio)}</td>
-              <td class="quatro">{#if a.situacao === 'cancelada'}{a.motivo}{:else if a.atrasadas}<span class="etiqueta critico">{plural(a.atrasadas, 'atrasada', 'atrasadas')}</span>{:else if renova(a, sessao.hoje)}<span class="etiqueta atencao">hora de renovar</span>{:else if a.proxima}{diaCurto(a.proxima)}{/if}</td>
+              <td class="quatro">{#if a.situacao === 'cancelada'}{a.motivo}{:else if a.atrasadas}<span class="etiqueta critico">{plural(a.atrasadas, 'atrasada', 'atrasadas')}</span>{:else if renova(a, sessao.hoje)}<span class="etiqueta atencao">hora de renovar</span>{:else if a.proxima}<span class="rotulo">vence</span>{diaCurto(a.proxima)}{/if}</td>
               <td class="num dois">{reais(a.contrato.preco)}</td>
             </tr>
           {/each}
@@ -118,9 +125,16 @@
     align-content: start;
     grid-template-columns: minmax(0, 1fr);
   }
+  .deve {
+    color: var(--atencao);
+  }
+  .rotulo {
+    display: none;
+    color: var(--tinta-2);
+  }
   .planos {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
     gap: 14px;
   }
   .fora .miolo {
@@ -182,5 +196,18 @@
   .novo span {
     color: var(--tinta-2);
     font-size: 13.5px;
+  }
+  /* Sem cabeçalho no celular, a data precisa dizer o que é. */
+  @media (max-width: 760px) {
+    .rotulo {
+      display: inline;
+      margin-right: 4px;
+    }
+    .topo > .cresce {
+      flex-basis: 100%;
+    }
+    .novo {
+      min-height: 0;
+    }
   }
 </style>

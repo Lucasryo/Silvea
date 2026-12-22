@@ -206,7 +206,7 @@
   {/if}
   <section class="agora" aria-label="O que importa agora">
     <button class={['cel', { alergia: f.dados.alergias.length || contada }]} onclick={(e) => (pop = { q: 'alergia', ...(contada && { sub: contada }), de: origemDe(e) })}>
-      <Icone nome={f.dados.alergias.length || contada ? 'alerta' : 'certo'} /><span class="cresce"><b class="inteiro">{f.dados.alergias[0] ? `Alergia a ${f.dados.alergias.map((x) => x.substancia.toLowerCase()).join(', ')}` : 'Nenhuma alergia registrada'}</b><small>{contada ? `Contou alergia a ${contada}. Confira` : f.dados.alergias[0]?.reacao ?? (f.dados.alergias.length ? 'Toque para ver' : 'Toque para registrar')}</small></span>
+      <Icone nome={f.dados.alergias.length || contada ? 'alerta' : 'duvida'} /><span class="cresce"><b class="inteiro">{f.dados.alergias[0] ? `Alergia a ${f.dados.alergias.map((x) => x.substancia.toLowerCase()).join(', ')}` : 'Sem alergia no registro'}</b><small>{contada ? `Contou alergia a ${contada}. Confira` : f.dados.alergias[0]?.reacao ?? (f.dados.alergias.length ? 'Toque para ver' : 'Toque para registrar')}</small></span>
     </button>
     {#if passos[0]}
       <button class="cel" onclick={(e) => (pop = { q: 'ultima', de: origemDe(e) })}>

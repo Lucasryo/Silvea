@@ -17,6 +17,7 @@ use crate::senha::exige_forte;
 
 const COLUNAS: &str = "select id, nome, email, cargo, permissoes_mais as mais, permissoes_menos as menos, ativo, \
      pin_hash is not null as tem_pin, versao, \
+     exists (select 1 from profissionais p where p.usuario_id = usuarios.id and p.ativo) as atende, \
      exists (select 1 from fatores f where f.usuario_id = usuarios.id and f.ligado_em is not null) as fator from usuarios";
 
 #[derive(sqlx::FromRow, Clone)]
@@ -29,6 +30,8 @@ pub struct Pessoa {
     menos: i64,
     ativo: bool,
     tem_pin: bool,
+    /// Tem agenda ligada ao próprio acesso.
+    atende: bool,
     /// Segundo fator ligado.
     pub fator: bool,
     versao: i32,
@@ -36,7 +39,7 @@ pub struct Pessoa {
 
 impl Pessoa {
     fn permissoes(&self) -> Permissoes {
-        Permissoes((self.cargo.padrao().0 | self.mais) & !self.menos)
+        self.cargo.permissoes(self.mais, self.menos, self.atende)
     }
     /// Mexe na equipe. Só a gerência faz, desfaz ou destranca quem manda.
     pub fn manda(&self) -> bool {
@@ -47,7 +50,7 @@ impl Pessoa {
             "id": self.id, "nome": self.nome, "email": self.email, "cargo": self.cargo,
             "permissoes": self.permissoes().nomes(),
             "mais": Permissoes(self.mais).nomes(), "menos": Permissoes(self.menos).nomes(),
-            "ativo": self.ativo, "tem_pin": self.tem_pin, "fator": self.fator, "versao": self.versao,
+            "ativo": self.ativo, "tem_pin": self.tem_pin, "atende": self.atende, "fator": self.fator, "versao": self.versao,
         })
     }
 }

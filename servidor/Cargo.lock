@@ -3270,6 +3270,7 @@ dependencies = [
  "apoio",
  "assinatura",
  "axum",
+ "financeiro",
  "nucleo",
  "papel",
  "rust_xlsxwriter",
@@ -3280,6 +3281,7 @@ dependencies = [
  "tokio",
  "tracing",
  "uuid",
+ "zip",
 ]
 
 [[package]]

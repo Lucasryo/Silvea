@@ -100,7 +100,10 @@
   const s = $derived(d?.s);
   const v = $derived(d ? rio(d.itens, d.mes, sessao.hoje) : []);
   const fila = $derived(d ? esperando(d.itens) : []);
-  const atraso = $derived(fila.filter((l) => l.dia < sessao.hoje).length);
+  const atrasados = $derived(fila.filter((l) => l.dia < sessao.hoje));
+  const atraso = $derived(atrasados.length);
+  /** Dinheiro que já devia ter entrado vem antes do que devia ter saído: é o que dá para cobrar hoje. */
+  const cobra = $derived(atrasados.filter((l) => l.tipo === 'entrada'));
   const deHoje = $derived(v.find((x) => x.dia === sessao.hoje));
   const nome = $derived(mesFalado(mes, sessao.hoje));
   const passou = $derived(mes < mesDe(sessao.hoje));
@@ -110,6 +113,7 @@
     if (!s) return '';
     if (passou) return `${alta(nome)} ${sobra >= 0 ? `deixou ${reais(sobra)}` : `faltou ${reais(-sobra)}`}`;
     if (deHoje?.entrou) return `${reais(deHoje.entrou)} ${deHoje.entrou === 100 ? 'entrou' : 'entraram'} hoje`;
+    if (!d?.itens.length) return `${alta(nome)} ainda não tem lançamento`;
     return s.a_entrar ? `Faltam ${reais(s.a_entrar)} para entrar` : 'Tudo o que era para entrar entrou';
   });
   const lista = $derived(d ? filtra(d.itens, { estado, sentido, dia: so, busca, ordem }) : []);
@@ -138,6 +142,11 @@
     so = null;
     estado = fila.length ? 'espera' : 'tudo';
   }
+  function vaiCobrar(): void {
+    so = null;
+    [estado, sentido, busca, ordem, quantos] = ['espera', 'entrada', '', { por: 'dia', desce: false }, PAGINA];
+    void tick().then(() => controle?.scrollIntoView({ block: 'start' }));
+  }
   const quando = (x: Dia): string => { const t = diaFalado(x, sessao.hoje); return t.includes(',') ? `${SEMANA[diaDaSemana(x)]!.slice(0, 3)}, ${diaCurto(x)}` : `${t}, ${diaCurto(x)}`; };
   const feitoAgora = $derived(lote.itens.length ? lote.itens[0]!.faz : null);
 </script>
@@ -163,7 +172,7 @@
   {#if d && s}
     <div class={['corpo', { indo: d.mes !== mes }]}>
       <section class="bandeja" aria-labelledby="t-mes">
-        <header><h2 id="t-mes" class="cresce">{manchete}</h2><span class="nota"><i class="listra"></i>Previsto, em listras</span></header>
+        <header><h2 id="t-mes" class="cresce">{manchete}</h2>{#if cobra.length && !passou}<button class="bt atraso" onclick={vaiCobrar}>{reais(cobra.reduce((t, l) => t + l.valor, 0))} em atraso, {plural(cobra.length, 'conta', 'contas')}</button>{/if}<span class="nota"><i class="listra"></i>Previsto, em listras</span></header>
         <div class="miolo">
           <div class="numeros">
             {@render numero('entrou', 'a_entrar', 'var(--cor)')}
@@ -282,6 +291,9 @@
     width: 9px;
     height: 9px;
     border-radius: 3px;
+  }
+  .atraso {
+    color: var(--atencao);
   }
   .listra {
     border: 1px solid var(--cor);

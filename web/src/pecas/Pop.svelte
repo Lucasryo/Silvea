@@ -55,9 +55,16 @@
     return () => {
       olho.disconnect();
       clearTimeout(t);
+      // O botão daqui levou para outra tela, e a janela sumiu antes de fechar.
+      setTimeout(recolhe);
     };
   });
 
+  function recolhe(): void {
+    if (document.activeElement !== document.body) return;
+    const embaixo = [...document.querySelectorAll<HTMLElement>('dialog[open] .carta-pop')].at(-1);
+    (embaixo ?? document.getElementById('tela'))?.focus({ preventScroll: true });
+  }
   export function fecha(): void {
     if (saindo) return;
     saindo = true;
@@ -65,11 +72,7 @@
       dlg?.close();
       onfecha();
       // O navegador devolve o foco a quem abriu. Se essa pessoa mudou de tela ou o botão sumiu, ele cai na tela, não no vazio.
-      void tick().then(() => {
-        if (document.activeElement !== document.body) return;
-        const embaixo = [...document.querySelectorAll<HTMLElement>('dialog[open] .carta-pop')].at(-1);
-        (embaixo ?? document.getElementById('tela'))?.focus({ preventScroll: true });
-      });
+      void tick().then(recolhe);
     }, 140);
   }
 </script>

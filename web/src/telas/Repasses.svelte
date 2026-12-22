@@ -37,7 +37,7 @@
   /** Quem vê o dinheiro da clínica vê todos. O profissional vê só o próprio rio, com as linhas ao lado. */
   const todos = sessao.pode('VerFinanceiro');
   const edita = sessao.pode('EditarFinanceiro');
-  let mes = $state<Mes>(mesDe(sessao.hoje));
+  let mes = $state<Mes>(/^\d{4}-(0[1-9]|1[0-2])$/.test(rota.parametros.get('mes') ?? '') ? rota.parametros.get('mes')! : mesDe(sessao.hoje));
   const aba = $derived(edita && rota.pedacos[1] === 'regras' ? 'regras' : 'caminho');
   const f = new Fonte(() => le<Repasses>(`/repasses?mes=${mes}`));
   const meu = new Fonte(async () => {

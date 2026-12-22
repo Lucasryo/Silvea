@@ -79,7 +79,7 @@
     {#if aberta}<button class="bt" onclick={(e) => (pop = { q: 'poltrona', de: origemDe(e) })}>{d.poltrona ? `Poltrona ${d.poltrona}` : 'Escolher poltrona'}<Icone nome="baixo" t={16} /></button>
     {:else}<span class={['etiqueta', d.situacao === 'encerrada' ? 'feito' : 'critico']}><Icone nome={d.situacao === 'encerrada' ? 'certo' : 'x'} t={14} />{d.situacao === 'encerrada' ? 'Encerrada' : 'Suspensa'} às {hm(d.encerrada_em!)}</span>{/if}
   </header>
-  {#if alergias?.length}<p class="alergia" role="note"><Icone nome="alerta" t={26} />Alergia a {alergias.join(', ')}</p>{:else if alergias}<p class="apoio linha"><Icone nome="certo" t={18} />Nenhuma alergia registrada</p>{/if}
+  {#if alergias?.length}<p class="alergia" role="note"><Icone nome="alerta" t={26} />Alergia a {alergias.join(', ')}</p>{:else if alergias}<p class="apoio linha"><Icone nome="duvida" t={18} />Sem alergia no registro</p>{/if}
   {#if d.situacao === 'suspensa'}<p class="aviso">Suspensa: {d.suspensa_motivo}. O que já foi registrado fica como está.</p>{/if}
   {#each d.avisos.filter((a) => a.justificativa) as a (a.id)}<p class="aviso">{a.texto} Mantido porque: {a.justificativa}</p>{/each}
   {#if d.orientacao}<p class="orienta">{d.orientacao}</p>{/if}
