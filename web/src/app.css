@@ -445,6 +445,7 @@ button.carta:hover:not(:disabled) {
 }
 .pilha {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
 }
 .cresce {

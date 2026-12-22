@@ -2,7 +2,6 @@
   import { onMount, untrack } from 'svelte';
   import { detalhes, frase, linhas, olhar, sujeito, tipo, TIPOS, type Tipo } from '../acesso/historico';
   import PopPeca from '../config/PopPeca.svelte';
-  import Topo from '../config/Topo.svelte';
   import type { PessoaDaEquipe, Registro } from '../gestao/tipos';
   import { le, recado } from '../nucleo/api';
   import { sessao } from '../nucleo/sessao.svelte';
@@ -12,11 +11,16 @@
   import { fichas } from '../pecas/fichas.svelte';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
+  import Abas from '../pecas/novas/Abas.svelte';
+  import Faixa from '../pecas/novas/Faixa.svelte';
+  import { naLinha } from '../pecas/novas/linha';
+  import Osso from '../pecas/novas/Osso.svelte';
+  import Tabela from '../pecas/novas/Tabela.svelte';
   import Pessoa from '../pecas/Pessoa.svelte';
   import Pop from '../pecas/Pop.svelte';
-  import Trecho from '../pecas/Trecho.svelte';
+  import Vazio from '../pecas/Vazio.svelte';
 
-  /** A pergunta é uma frase; a resposta, uma linha do tempo. Só se lê: ninguém edita nem apaga. */
+  /** Quem fez o quê, a que horas e com quem. Só se lê: ninguém edita nem apaga. */
   let v = $state.raw<Registro[]>([]);
   let cursor = $state<string | null>(null);
   let erro = $state('');
@@ -62,9 +66,11 @@
   });
   const min = (r: Registro): number => partes(r.quando, sessao.fuso).min;
   const dia = (r: Registro): string => partes(r.quando, sessao.fuso).dia;
-  const vista = $derived(que ? v.filter((r) => tipo(r) === que) : v);
+  let aba = $state<'tudo' | 'olhar'>('tudo');
+  const doTipo = $derived(que ? v.filter((r) => tipo(r) === que) : v);
+  const olhares = $derived(doTipo.filter((r) => olhar(r, min(r))));
+  const vista = $derived(aba === 'olhar' ? olhares : doTipo);
   const vistas = $derived(linhas(vista, dia));
-  const olhares = $derived(v.map((r) => ({ r, porque: olhar(r, min(r)) })).filter((x) => x.porque).slice(0, 6));
   const contas = $derived.by(() => {
     const m = new Map<string, { id: Id | null; n: number }>();
     for (const r of v) m.set(sujeito(r), { id: r.usuario?.id ?? null, n: (m.get(sujeito(r))?.n ?? 0) + 1 });
@@ -80,32 +86,41 @@
   const abre = (q: 'que' | 'quem' | 'sobre') => (e: Event): void => void (pop = { q, de: origemDe(e) });
 </script>
 
+<Faixa>
+  <Abas nome="Quais registros" opcoes={[{ v: 'tudo', t: 'Tudo' }, { v: 'olhar', t: 'Merece um olhar', n: olhares.length }]} valor={aba} onmuda={(x) => (aba = x)} naFaixa />
+  <span class="cresce"></span>
+  <button class={['bt', { posto: que }]} onclick={abre('que')}>{que ? alta(TIPOS.find((t) => t.v === que)!.t) : 'Assunto'}<Icone nome="baixo" t={15} /></button>
+  <button class={['bt', { posto: quem }]} onclick={abre('quem')}>{quem ? (lista.find((g) => g.id === quem)?.nome ?? 'Uma pessoa') : 'Pessoa'}<Icone nome="baixo" t={15} /></button>
+  <button class={['bt', { posto: sobre }]} onclick={abre('sobre')}>{sobre?.nome ?? 'Paciente'}<Icone nome="baixo" t={15} /></button>
+  {#if que || quem || sobre}<button class="bt solto" onclick={() => { que = null; quem = null; sobre = null; }}>Limpar</button>{/if}
+</Faixa>
 <div class="pagina">
-  <Topo titulo="Quem fez isso?" sub="Tudo que acontece fica escrito aqui. Ninguém muda nem apaga, nem a direção." />
-  <p class="pergunta">Mostrar <Trecho onabre={abre('que')}>{TIPOS.find((t) => t.v === que)?.t ?? 'tudo'}</Trecho> de <Trecho onabre={abre('quem')}>{lista.find((g) => g.id === quem)?.nome ?? 'todo mundo'}</Trecho> sobre <Trecho onabre={abre('sobre')}>{sobre?.nome ?? 'qualquer paciente'}</Trecho>. {#if que || quem || sobre}<button class="bt solto" onclick={() => { que = null; quem = null; sobre = null; }}>Limpar</button>{/if}</p>
   {#if erro}<p class="erro" role="alert">{erro} <button class="bt link" onclick={() => busca()}>Tentar de novo</button></p>{/if}
-  <div class="duas">
-    <section aria-busy={indo}>
-      <ol>
-        {#each vistas as { r, n, quem: q }, i (r.id)}
-          {const porque = $derived(olhar(r, min(r)))}
-          {#if i === 0 || dia(r) !== dia(vistas[i - 1]!.r)}<li class="dia">{alta(diaFalado(dia(r), sessao.hoje))}</li>{/if}
-          <li class={['sobe', { luz: porque }]} style:--i={Math.min(i, 10)}>
-            <time>{horaDe(r.quando, sessao.fuso)}</time><i></i>
-            <div><p><b>{q}</b> {q === sujeito(r) ? frase(r) : 'entraram no sistema'}{#if nomeDe(r)}{' de '}<Pessoa id={r.alvo_id!} nome={nomeDe(r)!} />{/if}{n > 1 ? `, ${n} vezes` : ''}</p>{#if porque}<small>{porque}</small>{/if}</div>
-            <button class="bt solto so" aria-label="Ver o registro das {horaDe(r.quando, sessao.fuso)}" onclick={(e) => (pop = { q: 'ver', r, de: origemDe(e) })}><Icone nome="dir" t={18} /></button>
-          </li>
-        {:else}{#if !indo}<li class="apoio nada">Nada com esta pergunta. Tente tirar um dos filtros.</li>{/if}{/each}
-      </ol>
-      {#if cursor}<button class="bt todo" disabled={indo} onclick={() => busca(true)}>Ver mais cedo</button>{/if}
-    </section>
-    <aside>
-      <h2>Merece um olhar</h2>
-      <p class="miudo">São lembretes, não acusações. Quase sempre existe uma boa explicação.</p>
-      <ul>{#each olhares as { r, porque }, i (r.id)}<li class="sobe" style:--i={i}><button onclick={(e) => (pop = { q: 'ver', r, de: origemDe(e) })}><span class="linha larga"><b class="pq">{porque}</b><time>{horaDe(r.quando, sessao.fuso)}</time></span>{sujeito(r)} {frase(r)}</button></li>{:else}<li class="apoio">Nada fora do comum no que está na tela.</li>{/each}</ul>
-      {#if contas.length > 1}<h2>Quem aparece aqui</h2><ul class="contas">{#each contas as c (c.nome)}<li><button disabled={!c.id} aria-pressed={Boolean(quem) && c.id === quem} onclick={() => (quem = quem === c.id ? null : c.id)}>{c.nome}<span>{c.n}</span></button></li>{/each}</ul>{/if}
-    </aside>
-  </div>
+  {#if !vistas.length && indo}<Osso n={12} />
+  {:else if !vistas.length && !erro}<Vazio titulo={aba === 'olhar' ? 'Nada fora do comum' : 'Nada com estes filtros'} texto={aba === 'olhar' ? 'Aqui entra o que foi cancelado depois de assinado, planilha que saiu do sistema, prontuário aberto fora do horário e mudança de acesso.' : 'Tire um dos filtros ou procure mais cedo.'} />
+  {:else if vistas.length}
+    <div aria-busy={indo}>
+      <Tabela nome="Histórico">
+        {#snippet alto()}<th>Hora</th><th>Quem</th><th>O que fez</th><th>Paciente</th><th><span class="so-leitor">Aviso</span></th>{/snippet}
+        {#snippet linhas()}
+          {#each vistas as { r, n, quem: q }, i (r.id)}
+            {const porque = $derived(olhar(r, min(r)))}
+            {const f = $derived(alta(q === sujeito(r) ? frase(r) : 'entraram no sistema'))}
+            {#if i === 0 || dia(r) !== dia(vistas[i - 1]!.r)}<tr class="dia"><td class="inteira" colspan="5">{alta(diaFalado(dia(r), sessao.hoje))}</td></tr>{/if}
+            <tr class="toca" onclick={naLinha((e) => (pop = { q: 'ver', r, de: origemDe(e) }))}>
+              <td class="dois apagado">{horaDe(r.quando, sessao.fuso)}</td>
+              <td class="tres pessoa">{q}</td>
+              <td class="um"><button class="nome" onclick={(e) => (pop = { q: 'ver', r, de: origemDe(e) })}>{f}{#if n > 1}<span>{n} vezes</span>{/if}</button></td>
+              <td>{#if nomeDe(r)}<Pessoa id={r.alvo_id!} nome={nomeDe(r)!} />{/if}</td>
+              <td class="quatro">{#if porque}<span class="etiqueta atencao">{porque}</span>{/if}</td>
+            </tr>
+          {/each}
+        {/snippet}
+      </Tabela>
+    </div>
+  {/if}
+  {#if cursor}<button class="bt mais" disabled={indo} onclick={() => busca(true)}>{indo ? 'Buscando' : 'Ver mais cedo'}</button>{/if}
+  <p class="miudo pe">Tudo que acontece fica escrito aqui. Ninguém muda nem apaga, nem a direção.{aba === 'olhar' ? ' São lembretes, não acusações: quase sempre existe uma boa explicação.' : ''}</p>
 </div>
 
 {#if pop?.q === 'que'}<PopPeca titulo="Mostrar" de={pop.de} valor={que} opcoes={[{ id: null, texto: 'Tudo' }, ...TIPOS.map((t) => ({ id: t.v, texto: alta(t.t) }))]} onfecha={() => (pop = null)} onescolhe={(x) => (que = x as Tipo | null)} />
@@ -113,7 +128,7 @@
 {:else if pop?.q === 'sobre'}<Pop titulo="Sobre qual paciente" de={pop.de} onfecha={() => (pop = null)}>{#snippet children(fecha)}<div class="alto"><AchaPaciente foco onescolhe={(p) => { if (p) { sobre = { id: p.id, nome: p.nome_social ?? p.nome }; fecha(); } }} />{#if sobre}<button class="bt solto" onclick={() => { sobre = null; fecha(); }}>Qualquer paciente</button>{/if}</div>{/snippet}</Pop>
 {:else if pop?.q === 'ver'}
   {const r = $derived(pop.r)}
-  <Pop titulo="{sujeito(r)} {frase(r)}" sub="{alta(diaFalado(dia(r), sessao.hoje))}, {horaDe(r.quando, sessao.fuso)}" de={pop.de} largura={420} onfecha={() => (pop = null)}>
+  <Pop titulo="{sujeito(r)} {frase(r)}" sub="{alta(diaFalado(dia(r), sessao.hoje))}, {horaDe(r.quando, sessao.fuso)}" de={pop.de} tipo="gaveta" largura={440} onfecha={() => (pop = null)}>
     {#snippet children(fecha)}
       <dl>{#if nomeDe(r)}<dt>Paciente</dt><dd>{nomeDe(r)}</dd>{/if}{#each detalhes(r.detalhe) as d (d.nome)}<dt>{d.nome}</dt><dd>{d.valor}</dd>{/each}<dt>Registro</dt><dd class="miudo">{r.id}</dd></dl>
       <div class="linha quebra">{#if r.usuario}<button class="bt" onclick={() => { quem = r.usuario!.id; fecha(); }}>Tudo de {r.usuario.nome}</button>{/if}{#if r.alvo_id && nomeDe(r)}<button class="bt" onclick={() => { sobre = { id: r.alvo_id!, nome: nomeDe(r)! }; fecha(); }}>Tudo sobre {nomeDe(r)}</button>{/if}</div>
@@ -122,107 +137,40 @@
 {/if}
 
 <style>
-  .pergunta {
-    margin-bottom: 26px;
-    font-size: 17px;
-    font-weight: 500;
-    line-height: 1.7;
-    letter-spacing: -0.015em;
+  .posto {
+    border-color: var(--cor);
+    background: var(--suave);
+    color: var(--link);
   }
-  .duas {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 300px;
-    gap: 56px;
-    align-items: start;
+  .bt {
+    max-width: 210px;
+    overflow: hidden;
+    white-space: nowrap;
   }
-  .dia {
-    padding: 20px 0 6px;
-    font-weight: 600;
-  }
-  li.dia:first-child {
-    padding-top: 0;
-  }
-  ol li:not(.dia, .nada) {
-    display: grid;
-    grid-template-columns: 48px 20px minmax(0, 1fr) 44px;
-    align-items: center;
-    gap: 10px;
-    min-height: var(--alvo);
-  }
-  time {
-    font-size: 13px;
-    color: var(--tinta-2);
-    font-variant-numeric: tabular-nums;
-  }
-  ol i {
-    position: relative;
-    align-self: stretch;
-    background: linear-gradient(var(--suave), var(--suave)) center / 6px 100% no-repeat;
-  }
-  ol i::after {
-    content: '';
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: 13px;
-    height: 13px;
-    border: 2px solid color-mix(in srgb, var(--cor) 55%, #fff);
-    border-radius: 50%;
-    background: #fff;
-    transform: translate(-50%, -50%);
-  }
-  .luz i::after {
-    border-color: var(--atencao);
-    background: var(--ambar);
-  }
-  b {
-    font-weight: 600;
-  }
-  small,
-  .pq {
-    font-size: 12.5px;
-    font-weight: 600;
-    color: var(--atencao);
-  }
-  aside h2 {
-    font-size: 15px;
-  }
-  aside ul {
-    margin: 10px 0 28px;
-  }
-  aside li {
-    border-top: 1px solid var(--linha);
-  }
-  aside li.apoio {
-    padding: 12px 0;
-  }
-  aside button {
-    display: block;
-    width: 100%;
-    min-height: var(--alvo);
-    padding: 10px 0;
+  .nome {
     text-align: left;
+    white-space: nowrap;
   }
-  aside button:hover:not(:disabled) {
-    color: var(--link);
+  td.um .nome {
+    font-weight: 500;
   }
-  .contas button {
+  .pessoa {
+    max-width: 200px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .mais {
     display: flex;
-    justify-content: space-between;
+    margin: 14px auto 0;
   }
-  .contas [aria-pressed='true'] {
-    color: var(--link);
-    font-weight: 600;
-  }
-  .contas button:disabled {
-    opacity: 1;
-    cursor: default;
+  .pe {
+    margin-top: 14px;
   }
   dl {
     display: grid;
     grid-template-columns: auto 1fr;
-    gap: 8px 18px;
-    margin-bottom: 18px;
+    gap: 10px 20px;
+    margin-bottom: 20px;
   }
   dt {
     color: var(--tinta-2);
@@ -231,21 +179,7 @@
     margin: 0;
     overflow-wrap: anywhere;
   }
-  .nada {
-    padding: 20px 0;
-  }
   .alto {
     min-height: 260px;
-  }
-  @media (max-width: 1100px) {
-    .duas {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 32px;
-    }
-  }
-  @media (max-width: 560px) {
-    ol li:not(.dia, .nada) {
-      gap: 6px;
-    }
   }
 </style>

@@ -59,7 +59,7 @@
 </script>
 
 <svelte:window onpointermove={anda} onpointerup={() => segura && solta()} onpointercancel={() => { segura = null; puxa = null; }} />
-<h2 class="frase">{fraseDaSemana(agora)}</h2>
+<p class="frase">{fraseDaSemana(agora)}</p>
 <div class="regua" aria-hidden="true">{#each [8, 10, 12, 14, 16, 18, 20] as h (h)}<span style:left="{x(h * 60)}%">{h}h</span>{/each}</div>
 <ul>
   {#each ORDEM as d, i (d)}
@@ -84,17 +84,13 @@
 
 <style>
   .frase {
-    max-width: 640px;
-    margin-bottom: 14px;
-    font-size: 19px;
-    line-height: 1.25;
-    letter-spacing: -0.02em;
-    text-wrap: balance;
+    margin-bottom: 10px;
+    color: var(--tinta-2);
   }
   .regua {
     position: relative;
     height: 22px;
-    margin: 0 222px 0 96px;
+    margin: 0 190px 0 80px;
     font-size: 12.5px;
     color: var(--tinta-2);
   }
@@ -104,21 +100,18 @@
   }
   li {
     display: grid;
-    grid-template-columns: 80px 1fr 118px 72px;
+    grid-template-columns: 68px 1fr 104px 62px;
     align-items: center;
-    gap: 16px;
+    gap: 12px;
     min-height: var(--alvo-g);
     border-top: 1px solid var(--linha);
-  }
-  li:last-child {
-    border-bottom: 1px solid var(--linha);
   }
   b {
     font-weight: 600;
   }
   .trilho {
     position: relative;
-    height: 16px;
+    height: 14px;
     border-radius: var(--r-p);
     background: var(--nevoa);
     touch-action: none;
@@ -134,14 +127,14 @@
     top: 50%;
     width: var(--alvo);
     height: var(--alvo);
-    margin: -22px;
+    margin: calc(var(--alvo) / -2);
     border-radius: var(--r);
     cursor: ew-resize;
   }
   .ponta::before {
     content: '';
     position: absolute;
-    inset: 9px 19px;
+    inset: 7px calc(50% - 3px);
     border-radius: 3px;
     background: var(--cor);
     transition: inset 200ms var(--curva);
@@ -149,7 +142,7 @@
   .ponta:hover::before,
   .ponta:focus-visible::before,
   .indo::before {
-    inset: 5px 17px;
+    inset: 4px calc(50% - 4px);
   }
   em {
     position: absolute;

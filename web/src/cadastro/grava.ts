@@ -2,15 +2,28 @@ import { ehErro, le, pede, recado } from '../nucleo/api';
 import { avisos } from '../nucleo/avisos.svelte';
 import type { FichaBase, Valores } from './campos';
 
+/** O nome e a linha de baixo só mudam pelo papel, que o servidor recebe sempre inteiro: o que não for, fica vazio. */
+const DO_PAPEL = ['nome', 'subtitulo', 'endereco', 'cnpj', 'cnes', 'telefone'];
+export function pedidoDe(rota: string, base: FichaBase, mudou: Valores): { metodo: 'PATCH' | 'PUT'; corpo: Valores } {
+  const papel = rota === '/clinica/dados' && Object.keys(mudou).some((k) => k === 'nome' || k === 'subtitulo');
+  return papel
+    ? { metodo: 'PUT', corpo: { ...Object.fromEntries(DO_PAPEL.map((k) => [k, base[k] ?? null])), ...mudou, versao: base.versao } }
+    : { metodo: 'PATCH', corpo: { ...mudou, versao: base.versao } };
+}
+const manda = <F extends FichaBase>(rota: string, base: F, mudou: Valores): Promise<F> => {
+  const { metodo, corpo } = pedidoDe(rota, base, mudou);
+  return pede<F>(metodo, rota, corpo);
+};
+
 /** Grava só o que mudou. Se outra pessoa mexeu em outro campo, junta; se mexeu no mesmo, avisa e devolve a nova. */
 export async function grava<F extends FichaBase>(rota: string, antes: F, mudou: Valores): Promise<F> {
   try {
-    return await pede<F>('PATCH', rota, { versao: antes.versao, ...mudou });
+    return await manda(rota, antes, mudou);
   } catch (e) {
     if (!ehErro(e, 'versao_antiga')) throw e;
     const nova = await le<F>(rota);
     if (Object.keys(mudou).some((k) => JSON.stringify(nova[k]) !== JSON.stringify(antes[k]))) throw e;
-    return pede<F>('PATCH', rota, { versao: nova.versao, ...mudou });
+    return manda(rota, nova, mudou);
   }
 }
 /** Grava e deixa o Desfazer no pé da tela, com os valores que estavam. */

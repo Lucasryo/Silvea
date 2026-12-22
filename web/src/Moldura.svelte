@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Component } from 'svelte';
+  import type { Component, Snippet } from 'svelte';
   import { agenda } from './agenda/estado.svelte';
   import { liga, rota } from './nucleo/rota.svelte';
   import { conversas } from './nucleo/conversas.svelte';
@@ -26,14 +26,18 @@
 
   let Atual = $state.raw<Component | null>(null);
   let raiz = $state('');
+  /** O índice das configurações só baixa para quem entra nelas. */
+  let Casa = $state.raw<Component<{ telas: Tela[]; atual: string; children: Snippet }> | null>(null);
+  const daCasa = (t: Tela | undefined): boolean => t?.raiz === 'configuracoes' || t?.raiz === 'conta' || t?.dentro === 'configuracoes';
   let falhou = $state(false);
   $effect(() => {
     const t = atual;
     if (!t) return;
     falhou = false;
-    t.carrega().then(
-      (m) => {
+    Promise.all([t.carrega(), daCasa(t) ? import('./config/Casa.svelte') : null]).then(
+      ([m, c]) => {
         if (t !== atual) return;
+        if (c) Casa = c.default;
         Atual = m.default;
         raiz = t.raiz;
       },
@@ -143,6 +147,7 @@
     {#if clinica.suspensa}<p class="so-leitura sem-papel" role="status"><Icone nome="cadeado" t={18} />A clínica está só para leitura. Nada se perdeu: dá para ler, imprimir e baixar.</p>{/if}
     {#if falhou}
       <Vazio titulo="A tela não abriu" texto="Pode ser a internet."><button class="bt tinta" onclick={() => location.reload()}>Tentar de novo</button></Vazio>
+    {:else if Casa && daCasa(atual)}<Casa {telas} atual={atual!.raiz}>{#if Atual && raiz === atual!.raiz}{#key raiz}<Atual />{/key}{/if}</Casa>
     {:else if Atual && raiz === atual?.raiz}{#key raiz}<Atual />{/key}{/if}
   </main>
 
@@ -481,6 +486,14 @@
     display: none;
   }
   @media (max-width: 900px) {
+    /* A parte aberta já aparece logo embaixo, no seletor da casa. */
+    .onde a ~ :global(*) {
+      display: none;
+    }
+    .onde a {
+      color: var(--tinta);
+      font-weight: 600;
+    }
     .moldura {
       display: block;
       padding-bottom: calc(62px + env(safe-area-inset-bottom));

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import Grupo from '../config/Grupo.svelte';
   import { le, pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
   import { semAcento } from '../nucleo/texto';
@@ -55,11 +56,11 @@
   }
 </script>
 
-<section>
-  <div class="linha larga"><div><h2>Frases prontas</h2><p class="apoio">No atendimento, digite / e a palavra.</p></div><button class="bt" onclick={(e) => abre(e, null)}><Icone nome="mais" t={18} />Frase</button></div>
+<Grupo titulo="Frases prontas" sub="No atendimento, digite / e a palavra">
+  {#snippet acao()}<button class="bt solto" onclick={(e) => abre(e, null)}><Icone nome="mais" t={16} />Frase nova</button>{/snippet}
   {#if erro}<p class="erro" role="alert">{erro} <button class="bt link" onclick={busca}>Tentar de novo</button></p>{/if}
-  <ul>{#each v as f, i (f.atalho)}<li class="sobe" style:--i={i}><button onclick={(e) => abre(e, f)}><b>/{f.atalho}</b><span class="corta">{f.texto}</span><small>{f.minha ? 'sua' : 'da clínica'}</small></button></li>{/each}</ul>
-</section>
+  <ul>{#each v as f (f.atalho)}<li><button onclick={(e) => abre(e, f)}><b>/{f.atalho}</b><span class="corta">{f.texto}</span><small>{f.minha ? 'Sua' : 'Da clínica'}</small></button></li>{:else}{#if !erro}<li class="apoio nada">Nenhuma ainda. Crie a primeira com o que você escreve todo dia.</li>{/if}{/each}</ul>
+</Grupo>
 
 {#if pop}
   {const f = $derived(pop.f)}
@@ -77,8 +78,9 @@
 {/if}
 
 <style>
-  ul {
-    margin-top: 12px;
+  .nada,
+  .erro {
+    padding: 14px;
   }
   li button {
     display: grid;
@@ -87,8 +89,11 @@
     gap: 14px;
     width: 100%;
     min-height: 44px;
-    border-top: 1px solid var(--linha);
+    padding: 0 14px;
     text-align: left;
+  }
+  li + li {
+    border-top: 1px solid var(--linha);
   }
   li button:hover {
     background: var(--nevoa);

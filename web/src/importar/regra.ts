@@ -14,6 +14,11 @@ export interface Importacao extends Resumo {
 }
 export interface Linha { linha: number; situacao: SituacaoLinha; porque: string | null; alvo_id: Id | null; nome: string | null; celulas: string[] | null }
 
+export const PLANILHAS: { v: TipoPlanilha; t: string; d: string }[] = [
+  { v: 'pacientes', t: 'Pacientes', d: 'Nome, telefone, CPF, convênio e endereço. Comece por aqui.' },
+  { v: 'agenda', t: 'Agenda', d: 'Dia, hora, paciente e quem atende. Precisa dos pacientes já aqui.' },
+  { v: 'procedimentos', t: 'Procedimentos', d: 'O nome e o preço de cada um, para os orçamentos.' },
+];
 const NOMES: Record<TipoPlanilha, [string, string]> = { pacientes: ['paciente', 'pacientes'], agenda: ['horário', 'horários'], procedimentos: ['procedimento', 'procedimentos'] };
 export const quantos = (n: number, t: TipoPlanilha): string => plural(n, ...NOMES[t]);
 export const andando = (p: Passo): boolean => p.endsWith('ndo');
@@ -35,17 +40,17 @@ export function dizPasso(r: Resumo): string {
   switch (r.situacao) {
     case 'lida':
     case 'conferida':
-      return 'esperando você confirmar';
+      return 'Espera você confirmar';
     case 'conferindo':
-      return 'conferindo';
+      return 'Conferindo';
     case 'entrando':
-      return 'entrando agora';
+      return 'Entrando agora';
     case 'pronta':
-      return 'entrou';
+      return 'Entrou';
     case 'desfazendo':
-      return 'desfazendo';
+      return 'Desfazendo';
     case 'desfeita':
-      return 'desfeita';
+      return 'Desfeita';
   }
 }
 /** Trocar o campo de uma coluna tira da outra: dois donos para o mesmo campo o servidor recusa. */

@@ -87,7 +87,7 @@
     </div>
   {:else if f.erro}<Vazio titulo="Não deu para buscar" texto={f.erro}><button class="bt tinta" onclick={f.busca}>Tentar de novo</button></Vazio>{/if}
 {:else if lista.erro}<Vazio titulo="Não deu para buscar" texto={lista.erro}><button class="bt tinta" onclick={lista.busca}>Tentar de novo</button></Vazio>
-{:else if lista.dado}<Vazio titulo="Nenhum relatório para o seu cargo" texto="Quem cuida da clínica pode abrir para você em Quem pode o quê." />{/if}
+{:else if lista.dado}<Vazio titulo="Nenhum relatório para o seu cargo" texto="Quem cuida da clínica pode abrir para você em Equipe." />{/if}
 
 {#if pop && m}
   {#key pop}

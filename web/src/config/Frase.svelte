@@ -17,8 +17,8 @@
   import PopPeca from './PopPeca.svelte';
 
   /** A regra aberta: cada trecho se troca, e embaixo dela está o que aconteceria hoje, antes de guardar. */
-  interface Props { regra: Regra | null; pecas: Regras['pecas']; numero: number; onpronto: (r: Regra, nova: boolean) => void; onvelha: () => void; onsai: () => void }
-  const { regra, pecas, numero, onpronto, onvelha, onsai }: Props = $props();
+  interface Props { regra: Regra | null; pecas: Regras['pecas']; onpronto: (r: Regra, nova: boolean) => void; onvelha: () => void }
+  const { regra, pecas, onpronto, onvelha }: Props = $props();
   type Corpo = Pick<DadosRegra, 'quando' | 'limite' | 'acao' | 'exceto' | 'profissional_id'>;
   const so = (r: Corpo): Corpo => ({ quando: r.quando, limite: r.limite, acao: r.acao, exceto: r.exceto, profissional_id: r.profissional_id });
   // svelte-ignore state_referenced_locally
@@ -79,9 +79,7 @@
   }
 </script>
 
-<section class="painel" aria-label={regra ? `Regra ${numero}` : 'Regra nova'}>
-  <div class="linha larga"><span class="apoio">{regra ? `Regra ${numero}` : 'Regra nova'}</span>
-    <span class="linha">{#if regra && regra.historico.length > 1}<button class="bt solto" onclick={abre('historia')}><Icone nome="historia" t={16} />Versão {regra.versao}</button>{/if}<button class="bt solto so fecha" aria-label="Fechar" onclick={onsai}><Icone nome="x" t={18} /></button></span></div>
+<section class="painel">
   <p class="frase">Quando <Trecho onabre={abre('quando')}>{comLimite(q, d.limite)}</Trecho>, <Trecho onabre={abre('acao')}>{acao?.texto}</Trecho>, {exceto ? 'exceto se ' : ''}<Trecho fraco={!exceto} onabre={abre('exceto')}>{exceto?.texto ?? 'sem exceção'}</Trecho>, para <Trecho onabre={abre('quem')}>{quem}</Trecho>.</p>
   {#if q.faixa && d.limite !== null}
     {const f = $derived(q.faixa)}
@@ -99,6 +97,7 @@
   </div>
   {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
   {#if mudou}<div class="linha surge"><button class="bt tinta cresce" disabled={indo} onclick={guarda}>{regra ? 'Guardar a mudança' : 'Criar a regra'}</button>{#if regra}<button class="bt" onclick={() => (d = so(regra))}>Voltar</button>{/if}</div>{/if}
+  {#if regra && regra.historico.length > 1}<button class="bt solto versao" onclick={abre('historia')}><Icone nome="historia" t={16} />Versão {regra.versao}, ver como já foi</button>{/if}
 </section>
 
 {#if pop?.q === 'quando'}<PopPeca titulo="Quando acontecer" de={pop.de} valor={d.quando} opcoes={AREAS.flatMap((a) => pecas.quando.filter((x) => x.area === a.v).map((x) => ({ id: x.id, texto: alta(x.texto), grupo: area(x.area), miudo: x.cumpre ? undefined : 'ainda sem efeito' })))} onfecha={() => (pop = null)} onescolhe={escolheQuando} />
@@ -115,21 +114,15 @@
   .painel {
     display: grid;
     gap: 18px;
-    padding: 18px 22px 22px;
-    border-radius: var(--r-g);
-    background: var(--nevoa);
   }
-  .linha .bt.solto {
-    font-size: 13px;
-  }
-  .fecha {
-    margin-right: -10px;
+  .versao {
+    justify-self: start;
+    margin-left: -13px;
   }
   .frase {
-    font-size: 18px;
+    font-size: 16px;
     font-weight: 500;
-    line-height: 1.75;
-    letter-spacing: -0.02em;
+    line-height: 1.8;
   }
   .numero {
     display: flex;
@@ -165,7 +158,7 @@
     gap: 12px;
     padding: 10px 12px;
     border-radius: var(--r);
-    background: #fff;
+    background: var(--nevoa);
   }
   ul li + li {
     margin-top: 6px;

@@ -42,7 +42,7 @@ export const PERMS: Perm[] = [
   p('GerenciarEquipe', 'dir', 'Cuidar da rotina', 'Horários, feriados, mural, estoque e tarefas de todos.'),
   p('GerenciarUsuarios', 'dir', 'Dar e tirar acessos', 'Criar pessoa, mudar cargo e encerrar acesso.'),
   p('VerAuditoria', 'dir', 'Ler o histórico', 'Quem fez o quê, e a que horas.'),
-  p('ConfigurarModulos', 'dir', 'Configurar o sistema', 'Módulos, regras, marca e ajustes.'),
+  p('ConfigurarModulos', 'dir', 'Configurar o sistema', 'Módulos, regras e ajustes da clínica.'),
 ];
 const A = ['VerAgenda', 'MovimentarFila', 'VerFichaPaciente'];
 /** O ponto de partida de cada cargo, igual ao servidor. */
