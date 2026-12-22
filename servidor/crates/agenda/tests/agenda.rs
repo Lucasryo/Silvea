@@ -180,6 +180,18 @@ async fn muda_de_lugar_e_recusa_versao_antiga(dono: PgPool) {
     assert_eq!((r.0, codigo(&r)), (StatusCode::UNPROCESSABLE_ENTITY, "duracao_invalida"));
 }
 
+/// Chegou, e a consulta passou para outro dia: a pessoa não pode aparecer amanhã como quem já espera na recepção.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn quem_chegou_e_mudou_de_dia_deixa_de_estar_na_recepcao(dono: PgPool) {
+    let p = palco(dono).await;
+    let c = p.marcado(DEZ).await;
+    p.anda(&c, Cargo::Enfermagem, json!({ "versao": 1, "para": "chegou" })).await;
+    let (_, m) = p.move_(&c, json!({ "versao": 2, "inicio": "2026-12-21T14:00:00Z" })).await;
+    assert_eq!(m["situacao"], "chegou", "outra hora do mesmo dia: continua na recepção");
+    let (_, m) = p.move_(&c, json!({ "versao": 3, "inicio": "2026-12-22T14:00:00Z" })).await;
+    assert_eq!((&m["situacao"], &m["chegou_em"]), (&json!("confirmado"), &Value::Null), "{m}");
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn dia_do_paciente_guarda_as_horas(dono: PgPool) {
     let p = palco(dono).await;

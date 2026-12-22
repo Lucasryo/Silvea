@@ -258,6 +258,9 @@ pub async fn move_(
              encaixe = coalesce($8, a.encaixe), nota = case when $9 then $10 else a.nota end, \
              tipo_id = coalesce($12, a.tipo_id), convenio_id = case when $13 then $14 else a.convenio_id end, \
              equipamento_id = case when $15 then $16 else a.equipamento_id end, \
+             situacao = case when a.situacao = 'chegou' and ($3::timestamptz at time zone $18)::date <> (a.inicio at time zone $18)::date then 'confirmado' else a.situacao end, \
+             chegou_em = case when a.situacao = 'chegou' and ($3::timestamptz at time zone $18)::date <> (a.inicio at time zone $18)::date then null else a.chegou_em end, \
+             senha = case when a.situacao = 'chegou' and ($3::timestamptz at time zone $18)::date <> (a.inicio at time zone $18)::date then null else a.senha end, \
              versao = a.versao + 1 \
            where a.id = $1 and a.versao = $2 \
              and (not $11 or a.situacao in ('marcado','confirmado','chegou')) \
@@ -285,6 +288,7 @@ pub async fn move_(
     .bind(m.equipamento_id.is_some())
     .bind(m.equipamento_id.flatten())
     .bind(muda_como)
+    .bind(&s.clinica.fuso)
     .fetch_optional(&mut *tx)
     .await
     .map_err(|e| traduz(e.into()))?;
