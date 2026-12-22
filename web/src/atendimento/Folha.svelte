@@ -787,9 +787,17 @@
       position: static;
       padding: 12px 16px;
     }
+    .pe .linha {
+      flex-wrap: wrap;
+    }
+    .pe .solto {
+      padding: 0 8px;
+    }
+    .pe > :first-child {
+      margin-left: -8px;
+    }
     .pe .fecho {
       width: 100%;
-      flex-wrap: wrap;
     }
     .pe .tinta {
       flex: 1;
