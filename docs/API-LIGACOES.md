@@ -18,7 +18,7 @@ Regras que valem para todas:
 | `POST /ligacoes/{id}/desligar` `{versao}` | Apaga o segredo |
 | `GET /ligacoes/registro?ligacao&situacao&cursor` | `{itens: [{id, quando, ligacao, sentido: saiu | entrou, o_que, situacao: certa | errada | espera, status, ms, tentativa, erro, proxima_em}], cursor}`, 30 dias |
 
-Do começo: `chaves`, `avisos`, `calendario`, `botao_no_site`, `whatsapp_oficial` (Cloud API da Meta), `asaas` (cobrança com Pix e aviso de pago), `automacao` (receitas para n8n, Make e Zapier, que usam chaves e avisos). `espera_contrato`: `tiss`, `laboratorio`.
+Do começo: `chaves`, `avisos`, `calendario`, `botao_no_site`, `whatsapp_oficial` (Cloud API da Meta), `automacao` (receitas para n8n, Make e Zapier, que usam chaves e avisos). `espera_contrato`: `banco` (receber com baixa automática), `tiss`, `laboratorio`. O banco fica por último, e a instituição ainda não foi escolhida: nenhum código, campo ou nome de banco entra antes disso. O Pix da própria chave, que já existe, continua.
 
 ## Chaves
 `GET`, `POST /ligacoes/chaves` `{id?, nome, alcance: [..], dias, pin}`, `DELETE /ligacoes/chaves/{id}` `{motivo}`. A chave (`slc_...`) aparece uma vez. `alcance`: `agenda.ler`, `agenda.marcar`, `pacientes.ler`, `pacientes.gravar`, `contatos.gravar`, `dinheiro.ler`, `opinioes.ler`. Item: `{id, nome, comeco, alcance, quem, criada_em, expira_em, usada_em, usos_hoje, cortada_em, versao}`.
@@ -55,8 +55,7 @@ Assinatura no padrão Standard Webhooks: `webhook-id`, `webhook-timestamp`, `web
 `GET /ligacoes/botao` devolve o trecho para colar: um arquivo nosso, sem rastreio, que abre o agendamento pelo link. Depende de `agendamento_online`.
 
 ## O que chega
-`POST /chega/{ligacao}/{segredo}`: confirmação de quem está do outro lado (WhatsApp, Asaas). Confere a assinatura ou o segredo, responde 200 na hora, grava e trata depois, uma vez por id do evento.
-- **Asaas:** pagamento recebido **propõe** a baixa no caixa, com o lançamento já achado. Quem confirma é gente, a não ser que a clínica ligue `baixa_sozinha`, com PIN.
+`POST /chega/{ligacao}/{segredo}`: confirmação de quem está do outro lado. Hoje, só o WhatsApp. Confere a assinatura ou o segredo, responde 200 na hora, grava e trata depois, uma vez por id do evento.
 - **WhatsApp:** entregue, lida, falhou, e a resposta da pessoa vai para a caixa de entrada. "Confirmo" ou "Não vou" vira sugestão na agenda.
 
 ## Limites
@@ -88,7 +87,6 @@ Tudo em `/plataforma/...`, com os papéis de `API-GESTAO.md`. Banco na `0074_emp
 | `GET /plataforma/financeiro/movimentos?mes&tipo&cursor` | De onde veio cada número: `{quando, clinica, tipo, de, para, motivo}` |
 | `GET`, `POST /plataforma/gastos` `{id?, nome, valor, mes, todo_mes, tipo: servidor | ferramenta | gente | imposto | venda | outro}`, `PATCH`, `DELETE` | [financeiro] |
 | `POST /plataforma/clinicas/{id}/desconto` `{versao, valor, ate, motivo}`, `DELETE` | [financeiro]. Acaba sozinho no dia |
-| `POST /plataforma/cobranca/{clinica}/{mes}/gerar` | [financeiro]. Cria a cobrança com Pix no Asaas da Silvea. Pessoa toca, nunca sozinho. 409 `sem_provedor` |
 
 A tabela `plataforma_receita` guarda cada mudança (entrou, mudou de valor, suspendeu, voltou, saiu) por gatilho em `contratos`: a conta de um mês passado não muda.
 
@@ -110,7 +108,7 @@ A tabela `plataforma_receita` guarda cada mudança (entrou, mudou de valor, susp
 | `GET /plataforma/limites/perto` | Quem passou de 80%: é conversa de venda, não bloqueio |
 | `GET /plataforma/ligacoes` | Cada ligação com quantas clínicas usam, certas e erradas em 24 h, e as que estão com problema |
 | `POST /plataforma/ligacoes/{id}/parar` `{motivo}`, `/voltar` | [operacao]. Para em todas |
-| `GET`, `PUT /plataforma/provedores/{id}` | [dono]. As nossas: `asaas`, `email` |
+| `GET`, `PUT /plataforma/provedores/{id}` | [dono]. As nossas. Hoje, só `email` |
 
 ## Desenvolvedor e estrutura
 | Rota | O que faz |

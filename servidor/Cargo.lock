@@ -3829,6 +3829,7 @@ dependencies = [
  "tracing-subscriber",
  "uuid",
  "veterinaria",
+ "vigilancia",
 ]
 
 [[package]]
@@ -5293,6 +5294,22 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "veterinaria"
+version = "0.1.0"
+dependencies = [
+ "apoio",
+ "axum",
+ "nucleo",
+ "papel",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "time",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "vigilancia"
 version = "0.1.0"
 dependencies = [
  "apoio",

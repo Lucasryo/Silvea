@@ -29,6 +29,7 @@ ia = { path = "crates/ia" }
 areas = { path = "crates/areas" }
 nutricao = { path = "crates/nutricao" }
 veterinaria = { path = "crates/veterinaria" }
+vigilancia = { path = "crates/vigilancia" }
 ligacoes = { path = "crates/ligacoes" }
 apoio = { path = "crates/apoio" }
 
