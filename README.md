@@ -1,6 +1,6 @@
 # Silvea
 
-Sistema white label para clínicas. Esta fase é o protótipo clicável: 30 telas, dados fictícios, nada é salvo.
+Sistema white label para clínicas. Esta fase é o protótipo clicável: 31 telas, dados fictícios, nada é salvo.
 
 ## Ver as telas
 
@@ -14,5 +14,5 @@ Abra http://localhost:8080. Abrir o arquivo direto, sem servidor, não funciona.
 
 - `prototipo/`: as telas (`.dc.html`), os componentes compartilhados e `canvas.json`, que posiciona tudo na prancha.
 - `em-andamento/`: versões novas de cinco telas, com mais pop-outs, paradas no meio e ainda sem revisão.
-- `ferramentas/`: gerador do corpo em 3D e captura de tela. O corpo vem do BodyParts3D (CC BY-SA 2.1 JP), veja `ferramentas/modelo/ORIGEM.md`.
+- `ferramentas/`: geradores do corpo e da arcada em 3D e captura de tela. Os dois modelos vêm do BodyParts3D (CC BY-SA 2.1 JP), veja `ferramentas/modelo/ORIGEM.md`.
 - `CLAUDE.md`: regras do projeto, design system e próximos passos.

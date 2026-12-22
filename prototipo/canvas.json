@@ -304,6 +304,15 @@
    "h": 320,
    "title": "Cartão da pessoa",
    "page": "comp"
+  },
+  "Arcada3D.dc.html": {
+   "x": 5500,
+   "y": 7610,
+   "w": 1440,
+   "h": 960,
+   "title": "Arcada em 3D",
+   "is_interactive": true,
+   "expand": "fill"
   }
  },
  "order": [
@@ -339,6 +348,7 @@
   "Menu.dc.html",
   "Bolsa.dc.html",
   "Corpo3D.dc.html",
+  "Arcada3D.dc.html",
   "Pessoa.dc.html"
  ],
  "notes": {

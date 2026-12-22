@@ -12,7 +12,8 @@ Antes de desenhar tela ou recurso, pesquise o design mais recente no mundo e esc
 - Mapa do corpo é 3D de verdade, com modelo anatômico, seletor de órgãos e de regiões. Já está no Atendimento, no lugar do mapa plano.
 - Evolução é um texto só que cresce, com Queixa, Exame, Conduta e Orientações como títulos. Lacuna `___` anda com F2, `/` abre frases. A Silvea lê o texto por regras e liga a frase à ação na margem, sem fazer nada sozinha. O que falta aparece no rodapé, ao lado de Encerrar.
 - O corpo vem do BodyParts3D, licença CC BY-SA 2.1 JP. O crédito na tela é obrigatório. Ver `ferramentas/modelo/ORIGEM.md`.
-- Arcada dentária em 3D virá como módulo para clínicas odontológicas.
+- Arcada dentária em 3D é módulo opcional para clínicas odontológicas, ao lado do Odontograma. A clínica de exemplo é a Aroeira (#566218, suave #F0F2E4), sem o Menu da Lumiar.
+- Na arcada, a boca abre como um livro: fechada, aberta e mapa são três paradas do mesmo movimento. Tocar num dente mostra raiz, faces e caminhos com preço; o caminho aparece no dente antes de escolher. O plano é uma linha do tempo: arrastar muda a boca a cada visita. Sugestão de caminho e leitura do ditado são por regras (`caminhos` e `entende` em `arcada_dados.py`).
 - Referência de nível: salte.app. Não copiar o visual dela.
 
 ## Design system
@@ -42,26 +43,27 @@ Antes de desenhar tela ou recurso, pesquise o design mais recente no mundo e esc
 - `<sc-if value>`, `<sc-for list as>`, `<dc-import name="Menu">`. Lógica em `class Component extends DCLogic`, JS clássico.
 - Componentes compartilhados: `Menu`, `Pessoa` (cartão ao passar o mouse no nome), `Bolsa`.
 - `Corpo3D.dc.html` é gerado: edite `ferramentas/corpo3d.py`, `corpo3d.js` e `corpo_dados.py` e rode `python ferramentas/corpo3d.py` na raiz. `modelo3d.py` só refaz a malha.
+- `Arcada3D.dc.html` é gerado: edite `ferramentas/arcada3d.py`, `arcada3d.js` e `arcada_dados.py` e rode `python ferramentas/arcada3d.py` na raiz. `dentes3d.py` só refaz a malha. `lib3d.py` serve às duas peças: mudou nela, rode os dois geradores. Aceita `cor` e `suave` da clínica.
 - Em outra tela: `<dc-import name="Corpo3D" modo="peca" altura marcas exame pedido avisa>`. `avisa(resumo)` conta dores e achados a cada mudança; `pedido` (objeto novo) aceita `{marcas, exame}`, `{abre}`, `{orgao}` ou `{grande: true}`. Não ponha `transform` em volta: o painel grande é fixo na janela. Exemplo em `Atendimento.dc.html`.
 - Nome de prop de `dc-import` é sempre uma palavra minúscula.
 - `prototipo/support.js` é só o visualizador local, simplificado. Redesenha só o que mudou: foco, texto digitado e animação ficam. A prancha no claude.ai usa outro motor.
 - Tela de sistema: 1440x960 no estado inicial, sem rolagem lateral em 500px.
 
 ## Dados fictícios
-Dia: segunda, 21/12/2026, 10:20. Equipe: Dra. Marina Falcão, Dr. Davi Arantes, Enf. Paula Reis, Bia Moura (recepção), Nico Tavares (financeiro), Sofia Lins (gerência). Nair Coelho, 58 anos, alergia a penicilina, em consulta. Nunca use dado de paciente real. Este repositório é público.
+Dia: segunda, 21/12/2026, 10:20. Equipe: Dra. Marina Falcão, Dr. Davi Arantes, Enf. Paula Reis, Bia Moura (recepção), Nico Tavares (financeiro), Sofia Lins (gerência). Nair Coelho, 58 anos, alergia a penicilina, em consulta. Na Aroeira: Dra. Tainá Rocha e Raul Pimenta, 41 anos; preços da arcada são exemplo. Nunca use dado de paciente real. Este repositório é público.
 
 ## Ver e testar
 - `python -m http.server 8080` na raiz.
 - `node ferramentas/ver.js Corpo3D saida.png "Coração"` clica nos botões pelo texto e captura (precisa de Playwright e do servidor no ar).
 
 ## Estado
-- Prontas, com mais pop-outs: DesignSystem, Atendimento, Menu, Pessoa, Corpo3D, Dono, Orcamentos, Receita.
+- Prontas, com mais pop-outs: DesignSystem, Atendimento, Menu, Pessoa, Corpo3D, Arcada3D, Dono, Orcamentos, Receita.
 - Em `em-andamento/`, sem revisão: Agenda, Configuracoes, Interno, Modulos, Regras. Compare com a de `prototipo/`, teste e só então substitua.
 - Ainda sem a nova rodada: Painel, Prontuario, Plataforma, Repasses, Estoque, Documentos, PreConsulta, Paciente, Permissoes, Acessos, Auditoria, WhiteLabel, Login.
 
 ## Próximos passos
-1. Arcada dentária 3D: 32 dentes, faces, raiz, estados, plano que vira orçamento, ditado por voz.
-2. Terminar a rodada de pop-outs nas telas que faltam.
-3. Acertar números de exemplo entre Dono e Orcamentos.
-4. Código de produção: login, agenda, atendimento e receita, com feature flags na base.
-5. Confirmar com advogado o uso comercial do modelo do corpo (CompartilhaIgual).
+1. Terminar a rodada de pop-outs nas telas que faltam.
+2. Acertar números de exemplo entre Dono e Orcamentos.
+3. Código de produção: login, agenda, atendimento e receita, com feature flags na base.
+4. Confirmar com advogado o uso comercial dos modelos do corpo e dos dentes (CompartilhaIgual).
+5. Ligar a Arcada3D a Orcamentos de verdade: hoje o orçamento enviado só vive na tela da arcada.

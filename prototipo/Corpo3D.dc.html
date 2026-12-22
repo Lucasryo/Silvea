@@ -146,7 +146,7 @@ const abreModelo = () => {
   return C.vem = (async () => {
     const t = atob(MODELO), u = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) u[i] = t.charCodeAt(i);
     const b = new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()), n = b[0] | b[1] << 8 | b[2] << 16, cab = JSON.parse(new TextDecoder().decode(b.subarray(4, 4 + n)));
-    let j = 4 + n; C.m = {}; for (const [nome, nv, nf, lo, lado] of cab) { C.m[nome] = { nv, nf, lo, lado, de: j }; j += nv * 7 + nf * 9; } C.b = b; return C;
+    let j = 4 + n; C.m = {}; for (const [nome, nv, nf, lo, lado, x] of cab) { C.m[nome] = { nv, nf, lo, lado, x, de: j }; j += nv * 7 + nf * 9; } C.b = b; return C;
   })();
 };
 function camada(nome) {
