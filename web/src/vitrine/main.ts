@@ -28,7 +28,7 @@ const nos = (): No[] => {
   return [...n, { min: DIA.ate, topo: document.documentElement.scrollHeight - innerHeight * 0.58 }];
 };
 /** As cenas da Nair acontecem na hora em que o visitante a deixou. */
-const minuto = (c: HTMLElement): number => (c.dataset.nair === undefined ? Number(c.dataset.min) : dia.nair.de + Number(c.dataset.nair || 0));
+const minuto = (c: HTMLElement): number => (c.dataset.nair === undefined ? Number(c.dataset.min) : Math.max(Number(c.dataset.apos || 0), dia.nair.de + Number(c.dataset.nair || 0)));
 
 let pede = 0;
 function relogio(): void {
@@ -71,6 +71,7 @@ const PECAS: Record<string, () => Promise<{ default: Component }>> = {
   consulta: () => import('./Consulta.svelte'),
   corpo: () => import('./Onde.svelte'),
   balcao: () => import('./Balcao.svelte'),
+  pergunte: () => import('./Pergunte.svelte'),
   extrato: () => import('./Extrato.svelte'),
   fim: () => import('./Fim.svelte'),
 };
