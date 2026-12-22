@@ -4,6 +4,8 @@
   import { le, recado } from '../nucleo/api';
   import { alta, diaFalado, horaDe, partes } from '../nucleo/tempo';
   import type { Id, Lista } from '../nucleo/tipos';
+  import Tabela from '../pecas/novas/Tabela.svelte';
+  import Vazio from '../pecas/Vazio.svelte';
   import { conta, FUSO } from './dados';
 
   const { planos }: { planos: Plano[] } = $props();
@@ -36,62 +38,28 @@
   const dia = (r: RegistroPlataforma): string => partes(r.quando, FUSO).dia;
 </script>
 
-<h1>O que a Silvea fez</h1>
-<p class="apoio">Toda mudança em contrato de clínica fica aqui, com o nome de quem fez.{#if casa} Só {casa.nome}. <button class="bt link" onclick={() => so(null)}>Ver todas</button>{/if}</p>
-{#if erro}<p class="erro" role="alert">{erro} <button class="bt link" onclick={() => busca()}>Tentar de novo</button></p>{/if}
-<ol aria-busy={indo}>{#each v as r, i (r.id)}
-  {#if i === 0 || dia(r) !== dia(v[i - 1]!)}<li class="dia">{alta(diaFalado(dia(r), hoje))}</li>{/if}
-  <li class="sobe" style:--i={Math.min(i, 10)}><time>{horaDe(r.quando, FUSO)}</time><i></i><p><b>{r.quem ?? 'O servidor'}</b> {conta(r, planos)}{#if r.clinica}<button class="trecho" onclick={() => so(r.clinica)}>{r.clinica.nome}</button>{/if}</p></li>
-{:else}{#if !indo}<li class="dia apoio">Nada por aqui ainda.</li>{/if}{/each}</ol>
-{#if cursor}<button class="bt" disabled={indo} onclick={() => busca(true)}>Ver mais cedo</button>{/if}
+<div class="pagina-p">
+  <p class="apoio">{casa ? `Só o que foi feito em ${casa.nome}.` : 'Toda mudança em contrato de clínica, com o nome de quem fez.'} {#if casa}<button class="bt link" onclick={() => so(null)}>Ver todas</button>{/if}</p>
+  {#if erro}<p class="erro" role="alert">{erro} <button class="bt link" onclick={() => busca()}>Tentar de novo</button></p>
+  {:else if !v.length}{#if !indo}<Vazio titulo="Nada feito ainda" texto="Criar, suspender, trocar plano e avançar um passo aparecem aqui." />{/if}
+  {:else}<Tabela nome="Histórico da equipe Silvea">
+      {#snippet alto()}<th>Hora</th><th>O que foi feito</th><th class="larga">Quem</th><th>Clínica</th>{/snippet}
+      {#snippet linhas()}{#each v as r, i (r.id)}
+        {#if i === 0 || dia(r) !== dia(v[i - 1]!)}<tr class="dia"><td class="um" colspan="4">{alta(diaFalado(dia(r), hoje))}</td></tr>{/if}
+        <tr><td class="dois apagado">{horaDe(r.quando, FUSO)}</td><td class="um faz">{alta(conta(r, planos))}</td><td class="larga">{r.quem ?? 'O servidor'}</td><td class="tres">{#if r.clinica}<button class="trecho" onclick={() => so(r.clinica)}>{r.clinica.nome}</button>{:else}<span class="miudo">{r.quem ?? 'O servidor'}</span>{/if}</td></tr>
+      {/each}{/snippet}
+    </Tabela>{/if}
+  {#if cursor}<button class="bt mais" disabled={indo} onclick={() => busca(true)}>Ver mais cedo</button>{/if}
+</div>
 
 <style>
-  h1 {
-    font-size: clamp(27px, 3.2vw, 40px);
-    letter-spacing: -0.035em;
+  .apoio {
+    margin-bottom: 14px;
   }
-  ol {
-    max-width: 760px;
-    margin: 24px 0;
+  .faz {
+    white-space: normal;
   }
-  .dia {
-    padding: 16px 0 6px;
-    font-weight: 600;
-  }
-  li:not(.dia) {
-    display: grid;
-    grid-template-columns: 48px 20px minmax(0, 1fr);
-    align-items: center;
-    gap: 10px;
-    min-height: var(--alvo-g);
-  }
-  time {
-    font-size: 13px;
-    color: var(--tinta-2);
-    font-variant-numeric: tabular-nums;
-  }
-  i {
-    position: relative;
-    align-self: stretch;
-    background: linear-gradient(var(--linha), var(--linha)) center / 2px 100% no-repeat;
-  }
-  i::after {
-    content: '';
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: 11px;
-    height: 11px;
-    border: 2px solid var(--ambar);
-    border-radius: 50%;
-    background: #fff;
-    transform: translate(-50%, -50%);
-  }
-  b {
-    font-weight: 600;
-  }
-  .trecho {
-    min-height: var(--alvo);
-    margin-left: 8px;
+  .mais {
+    margin-top: 14px;
   }
 </style>
