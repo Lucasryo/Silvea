@@ -4,7 +4,6 @@
   import PopCancelar from '../caixa/PopCancelar.svelte';
   import PopConfirmar from '../caixa/PopConfirmar.svelte';
   import PopLancamento from '../caixa/PopLancamento.svelte';
-  import PopLancar from '../caixa/PopLancar.svelte';
   import PopLote from '../caixa/PopLote.svelte';
   import PopOrigem from '../caixa/PopOrigem.svelte';
   import Rio from '../caixa/Rio.svelte';
@@ -38,6 +37,7 @@
   import Valor from '../pecas/novas/Valor.svelte';
   import Segmento from '../pecas/Segmento.svelte';
   import Vazio from '../pecas/Vazio.svelte';
+  import { temPapel, voltou } from '../recibos/regra';
 
   // Quem vem da Direção já chega no mês, no dia ou na parte que tocou.
   const pedido = rota.parametros;
@@ -115,7 +115,7 @@
   const temForma = $derived(vistos.some((l) => l.forma));
   const comCaixinha = $derived(edita && (estado === 'espera' || estado === 'tudo'));
 
-  type Aberto = { q: 'ver' | 'confirmar' | 'cancelar'; l: Lancamento; de: Origem } | { q: 'lancar' | 'extrato'; de: Origem } | { q: 'lote'; faz: 'confirmar' | 'cancelar'; v: Lancamento[]; de: Origem } | { q: 'origem'; lado: Lado; de: Origem };
+  type Aberto = { q: 'ver' | 'confirmar' | 'cancelar' | 'papel'; l: Lancamento; de: Origem } | { q: 'lancar' | 'extrato'; de: Origem } | { q: 'lote'; faz: 'confirmar' | 'cancelar'; v: Lancamento[]; de: Origem } | { q: 'origem'; lado: Lado; de: Origem };
   let pop = $state.raw<Aberto | null>(null);
   const some = (p: Aberto): void => void (pop === p && (pop = null));
   const ver = (l: Lancamento, de: Origem): void => void (pop = { q: 'ver', l, de });
@@ -181,7 +181,7 @@
               <Ordem v="dia" {ordem} onmuda={(o) => (ordem = o)}><Icone nome="agenda" t={14} />Data</Ordem>
               <Ordem v="quem" {ordem} onmuda={(o) => (ordem = o)}><Icone nome="pessoa" t={14} />De quem ou o quê</Ordem>
               <th class="larga">Categoria</th>{#if temForma}<th class="larga">Forma</th>{/if}<th>Estado</th>
-              <Ordem v="valor" class="num" {ordem} onmuda={(o) => (ordem = o)}>Valor</Ordem>{#if edita && estado !== 'feito' && estado !== 'cancelado'}<th class="acao"><span class="so-leitor">Ação</span></th>{/if}
+              <Ordem v="valor" class="num" {ordem} onmuda={(o) => (ordem = o)}>Valor</Ordem>{#if edita && estado !== 'cancelado'}<th class="acao"><span class="so-leitor">Ação</span></th>{/if}
             {/snippet}
             {#snippet linhas()}
               {#each vistos as l (l.id)}
@@ -194,7 +194,7 @@
                   {#if temForma}<td class="larga apagado">{l.forma ? formaDe(l.forma) : ''}</td>{/if}
                   <td class="quatro"><Selo {l} /></td>
                   <td class="num dois">{entra ? '' : '\u2212 '}{reais(l.valor)}</td>
-                  {#if edita && estado !== 'feito' && estado !== 'cancelado'}<td class="acao">{#if l.situacao === 'previsto'}<button class="bt" aria-label="{entra ? 'Entrou' : 'Saiu'}: {quem(l)}, {reais(l.valor)}" onclick={(e) => (pop = { q: 'confirmar', l, de: origemDe(e) })}>{entra ? 'Entrou' : 'Saiu'}</button>{/if}</td>{/if}
+                  {#if edita && estado !== 'cancelado'}<td class="acao">{#if l.situacao === 'previsto'}<button class="bt" aria-label="{entra ? 'Entrou' : 'Saiu'}: {quem(l)}, {reais(l.valor)}" onclick={(e) => (pop = { q: 'confirmar', l, de: origemDe(e) })}>{entra ? 'Entrou' : 'Saiu'}</button>{:else if temPapel(l)}<button class="bt solto" aria-label="{entra ? 'Recibo' : 'Comprovante'}: {quem(l)}, {reais(l.valor)}" onclick={(e) => (pop = { q: 'papel', l, de: origemDe(e) })}><Icone nome="papel" t={15} />{entra ? 'Recibo' : 'Papel'}</button>{/if}</td>{/if}
                 </tr>
               {/each}
             {/snippet}
@@ -235,8 +235,9 @@
     {#if p.q === 'ver'}<PopLancamento l={p.l} irmas={irmas(p.l)} de={p.de} onfecha={() => some(p)} onvai={(q, l, de) => (pop = { q, l, de })} />
     {:else if p.q === 'confirmar'}<PopConfirmar l={p.l} de={p.de} onfecha={() => some(p)} onmudou={f.busca} />
     {:else if p.q === 'cancelar'}<PopCancelar l={p.l} de={p.de} onfecha={() => some(p)} onmudou={f.busca} />
+    {:else if p.q === 'papel'}{#await import('../recibos/PopPago.svelte') then { default: PopPago }}<PopPago p={{ id: p.l.id, valor: p.l.valor, dia: p.l.dia, paciente: p.l.paciente, volta: voltou(p.l) }} titulo={p.l.descricao} de={p.de} onfecha={() => some(p)} />{/await}
     {:else if p.q === 'lote'}<PopLote v={p.v} faz={p.faz} de={p.de} onfecha={() => some(p)} onpronto={(x) => { marca.limpa(); lote.poe(x); }} />
-    {:else if p.q === 'lancar'}<PopLancar {dia} de={p.de} onfecha={() => some(p)} onmudou={(l) => { if (mesDe(l.dia) === mes) { so = null; estado = 'espera'; } void f.busca(); }} />
+    {:else if p.q === 'lancar'}{#await import('../caixa/PopLancar.svelte') then { default: PopLancar }}<PopLancar {dia} de={p.de} onfecha={() => some(p)} onmudou={(l) => { if (mesDe(l.dia) === mes) { so = null; estado = 'espera'; } void f.busca(); }} />{/await}
     {:else if p.q === 'extrato'}{#await import('../caixa/PopExtrato.svelte') then { default: PopExtrato }}<PopExtrato de={p.de} onfecha={() => some(p)} onmudou={f.busca} />{/await}
     {:else if p.q === 'origem' && d}<PopOrigem itens={d.itens} lado={p.lado} total={d.s[p.lado]} quando="Em {nome}. Toque numa parte para ver os lançamentos." de={p.de} onfecha={() => some(p)} onver={ver} />{/if}
   {/key}

@@ -3,7 +3,7 @@
   import Chips from '../dinheiro/Chips.svelte';
   import type { Forma, Lancamento } from '../dinheiro/tipos';
   import { ehErro, pede, recado } from '../nucleo/api';
-  import { avisos, festa } from '../nucleo/avisos.svelte';
+  import { avisos } from '../nucleo/avisos.svelte';
   import { parteDe, reais } from '../nucleo/dinheiro';
   import { sessao } from '../nucleo/sessao.svelte';
   import { diaCheio } from '../nucleo/tempo';
@@ -11,6 +11,7 @@
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
   import Codigo from '../pix/Codigo.svelte';
+  import Recebido from '../recibos/Recebido.svelte';
   import { FORMAS, temTaxa } from './rio';
 
   /** Quem confirma é sempre uma pessoa que viu o dinheiro. */
@@ -22,6 +23,7 @@
   let erro = $state('');
   let indo = $state(false);
   let semChave = $state(false);
+  let entrou = $state(false);
   const cobra = $derived(entra && temTaxa(forma));
   const tira = $derived(cobra ? (taxa ?? 0) : 0);
   const vale = $derived(Boolean(forma) && !indo && (!cobra || (taxa !== null && taxa <= l.valor)));
@@ -31,10 +33,11 @@
     erro = '';
     try {
       await pede<Lancamento>('POST', `/caixa/${l.id}/confirmar`, { versao: l.versao, forma, ...(tira && { taxa: tira }) }, { repete: true });
-      fecha();
       onmudou();
-      if (entra) festa.mostra(`${reais(l.valor - tira)} no caixa`, tira ? `${reais(tira)} ficaram na taxa` : (l.paciente?.nome ?? l.descricao));
-      else avisos.mostra(`${l.descricao}: pagamento confirmado, ${reais(l.valor)}`);
+      // O que o convênio paga não leva recibo para o paciente.
+      if (entra && forma !== 'convenio') return void (entrou = true);
+      fecha();
+      avisos.mostra(`${l.descricao}: ${entra ? 'recebimento' : 'pagamento'} confirmado, ${reais(l.valor)}`);
     } catch (e) {
       erro = recado(e);
       if (ehErro(e, 'versao_antiga', 'passo_invalido')) onmudou();
@@ -44,9 +47,10 @@
   }
 </script>
 
-<Pop titulo={entra ? 'O dinheiro entrou?' : 'O pagamento saiu?'} sub="{l.descricao}{l.paciente ? `, ${l.paciente.nome}` : ''}" {de} largura={420} {onfecha}>
+<Pop titulo={entrou ? 'Dinheiro no caixa' : entra ? 'O dinheiro entrou?' : 'O pagamento saiu?'} sub="{l.descricao}{l.paciente ? `, ${l.paciente.nome}` : ''}" {de} largura={420} {onfecha}>
   {#snippet children(fecha)}
-    <form class="pilha" onsubmit={(e) => { e.preventDefault(); void confirma(fecha); }}>
+    {#if entrou}<Recebido p={{ id: l.id, valor: l.valor, dia: sessao.hoje, paciente: l.paciente }} diz={[l.paciente?.nome ?? l.descricao, tira ? `${reais(l.valor - tira)} no caixa, ${reais(tira)} de taxa` : ''].filter(Boolean).join('. ')} {fecha} />
+    {:else}<form class="pilha" onsubmit={(e) => { e.preventDefault(); void confirma(fecha); }}>
       <p class="valor">{reais(l.valor)}<small>{l.vence_em < sessao.hoje ? 'venceu' : 'vence'} em {diaCheio(l.vence_em)}{l.parcelas && l.parcelas > 1 ? `, parcela ${l.parcela} de ${l.parcelas}` : ''}</small></p>
       <Chips nome={entra ? 'Como entrou' : 'Como saiu'} opcoes={entra ? FORMAS : FORMAS.filter((f) => f.v !== 'convenio')} valor={forma} onmuda={(f) => (forma = f)} />
       {#if cobra}
@@ -63,7 +67,7 @@
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
       <button class="bt tinta todo" disabled={!vale}>{entra ? 'Vi o dinheiro, confirmar' : 'Paguei, confirmar'}</button>
       <p class="miudo">Conta no caixa de hoje. Se errar, dá para cancelar com motivo e PIN.</p>
-    </form>
+    </form>{/if}
   {/snippet}
 </Pop>
 

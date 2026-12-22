@@ -16,7 +16,7 @@ const FEZ: Record<string, string> = {
   juntou_fichas: 'juntou duas fichas', separou_fichas: 'separou duas fichas', disse_pessoas_diferentes: 'disse que são pessoas diferentes', voltou_a_comparar: 'voltou a comparar duas fichas', levou_ficha: 'baixou a ficha inteira', levou_dados: 'baixou todos os dados da clínica',
   registrou_exame: 'registrou um exame', importou: 'trouxe uma planilha', desfez_importacao: 'desfez uma planilha', ligou_fator: 'ligou a segunda chave', desligou_fator: 'desligou a segunda chave', trocou_reservas: 'fez novos códigos de reserva', exigiu_fator: 'mudou quem precisa da segunda chave', zerou_fator: 'tirou a segunda chave de alguém', esqueceu_aparelho: 'pediu o código de novo num aparelho',
 };
-const COISA: Record<string, string> = { compromisso: 'o horário', paciente: 'a ficha', orcamento: 'um orçamento', canal: 'uma conversa', estoque: 'um item do estoque', mensagem: 'uma mensagem', regra: 'uma regra', tarefa: 'uma tarefa', ajuste: 'um ajuste', mural: 'um aviso do mural', caixa: 'um lançamento do caixa', repasse: 'um repasse', procedimento: 'um preço', convenio: 'um convênio', autorizacao: 'uma autorização', producao: 'uma produção', meta: 'uma meta', glosa: 'uma glosa', usuario: 'o acesso de alguém', modelo_documento: 'um modelo de documento', receita: 'uma receita', documento: 'um documento', bloqueio: 'um bloqueio', passagem: 'a passagem do dia' };
+const COISA: Record<string, string> = { compromisso: 'o horário', paciente: 'a ficha', orcamento: 'um orçamento', canal: 'uma conversa', estoque: 'um item do estoque', mensagem: 'uma mensagem', regra: 'uma regra', tarefa: 'uma tarefa', ajuste: 'um ajuste', mural: 'um aviso do mural', caixa: 'um lançamento do caixa', recibo: 'um recibo', nota: 'uma nota de serviço', repasse: 'um repasse', procedimento: 'um preço', convenio: 'um convênio', autorizacao: 'uma autorização', producao: 'uma produção', meta: 'uma meta', glosa: 'uma glosa', usuario: 'o acesso de alguém', modelo_documento: 'um modelo de documento', receita: 'uma receita', documento: 'um documento', bloqueio: 'um bloqueio', passagem: 'a passagem do dia' };
 /** Verbo solto do servidor ("mudou", "criou") ganha a coisa. O que for novo ainda sai legível. */
 export function frase(r: Pick<Registro, 'acao' | 'alvo'>): string {
   return FEZ[r.acao] ?? `${r.acao.replaceAll('_', ' ')}${COISA[r.alvo] ? ` ${COISA[r.alvo]}` : ''}`;
@@ -42,7 +42,7 @@ export const TIPOS: { v: Tipo; t: string }[] = [{ v: 'saude', t: 'prontuário e 
 export function tipo(r: Pick<Registro, 'acao' | 'alvo'>): Tipo {
   if (r.alvo === 'usuario') return 'acesso';
   if (/prontuario|alergia|receita|infusao|arcada|atendimento|conversa/.test(r.acao) || ['receita', 'infusao', 'atendimento', 'documento', 'link'].includes(r.alvo)) return 'saude';
-  if (['orcamento', 'caixa', 'repasse', 'procedimento', 'convenio', 'autorizacao', 'producao', 'glosa', 'meta', 'guia'].includes(r.alvo)) return 'dinheiro';
+  if (['orcamento', 'caixa', 'repasse', 'procedimento', 'convenio', 'autorizacao', 'producao', 'glosa', 'meta', 'guia', 'recibo', 'nota'].includes(r.alvo)) return 'dinheiro';
   if (['clinica', 'modulo', 'regra', 'ajuste', 'modelo_documento', 'horario', 'feriado', 'ia'].includes(r.alvo)) return 'ajuste';
   if (['canal', 'estoque', 'mensagem', 'tarefa', 'mural', 'passagem', 'opiniao', 'relatorio'].includes(r.alvo)) return 'rotina';
   return 'agenda';

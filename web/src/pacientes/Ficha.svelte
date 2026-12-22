@@ -37,6 +37,8 @@
   const lePront = $derived(sessao.pode('VerProntuario'));
   const edita = $derived(sessao.pode('EditarPaciente'));
   const atende = $derived(sessao.pode('EditarProntuario') && Boolean(sessao.eu?.usuario.profissional_id));
+  /** Quem recebe ou cuida do dinheiro vê o que foi pago e dá o recibo daqui. */
+  const recebe = $derived(sessao.pode('ReceberNoBalcao') || sessao.pode('EditarFinanceiro') || sessao.pode('VerFinanceiro'));
   const vencido = $derived(Boolean(p.convenio_validade && p.convenio_validade < sessao.hoje));
   const hoje = $derived(agenda.doDia(sessao.hoje).find((c) => c.paciente.id === p.id && (c.situacao === 'chegou' || c.situacao === 'atendimento')));
   const proximo = $derived(h.eventos.filter((e) => e.tipo === 'horario' && Date.parse(e.quando) > sessao.agora && !['Cancelado', 'Faltou'].includes(e.etiqueta?.t ?? '')).at(-1));
@@ -66,7 +68,7 @@
     poe('receitas', 'Receitas', lePront);
     poe('exames', 'Exames', lePront);
     poe('documentos', 'Documentos', true);
-    poe('dinheiro', 'Dinheiro', sessao.pode('VenderPacote'));
+    poe('dinheiro', 'Dinheiro', sessao.pode('VenderPacote') || recebe);
     poe('mensagens', 'Mensagens', false);
     l.push({ v: 'cadastro', t: 'Cadastro' });
     return l;
@@ -83,7 +85,7 @@
     receitas: 'Nenhuma receita até hoje.',
     exames: 'Nenhum resultado digitado. Arraste o laudo para a ficha ou digite o resultado.',
     documentos: 'Nenhum papel até hoje. Arraste um arquivo para cá.',
-    dinheiro: `Nenhum orçamento ou pagamento de ${primeiro(nome)}.`,
+    dinheiro: `Nenhum orçamento ${recebe ? '' : 'ou pagamento '}de ${primeiro(nome)}.`,
     mensagens: 'Nenhuma mensagem.',
     cadastro: '',
   });
@@ -127,7 +129,7 @@
     rota.vai('/agenda');
   };
 
-  type Aberto = { q: 'mais' | 'alergia'; de: Origem } | { q: 'consulta' | 'arquivo'; i: number; de: Origem } | { q: 'mensagem'; e: Evento; de: Origem };
+  type Aberto = { q: 'mais' | 'alergia'; de: Origem } | { q: 'consulta' | 'arquivo'; i: number; de: Origem } | { q: 'mensagem' | 'pago'; e: Evento; de: Origem };
   let pop = $state.raw<Aberto | null>(null);
   const some = (): void => void (pop = null);
   const consultas = $derived(h.passos.filter((x) => x.tipo === 'atendimento'));
@@ -137,7 +139,10 @@
     else if (e.tipo === 'receita') rota.vai(`/receita/${e.id}`);
     else if (e.tipo === 'documento') rota.vai(`/documentos/${e.id}`);
     else if (e.tipo === 'orcamento') rota.vai(`/orcamentos/${e.id}`);
-    else if (e.tipo === 'dinheiro') rota.vai('/caixa');
+    else if (e.tipo === 'dinheiro') {
+      if (e.etiqueta || !e.valor || e.valor < 0) rota.vai(`/caixa?mes=${e.dia.slice(0, 7)}&dia=${e.dia}`);
+      else pop = { q: 'pago', e, de };
+    }
     else if (e.tipo === 'exame') vaiAba('exames');
     else if (e.tipo === 'arquivo') pop = { q: 'arquivo', i: h.arquivos.findIndex((a) => a.id === e.id), de };
     else if (e.tipo === 'mensagem') pop = { q: 'mensagem', e, de };
@@ -197,6 +202,7 @@
       {/if}
       {#if aba === '' && h.eventos.length > 2}<LinhaDaVida eventos={h.eventos} onvai={(d) => rio?.vai(d)} />{/if}
       {#if aba === 'exames' && h.aberto}{#await import('./Exames.svelte') then { default: Exames }}<div class="cartao mesa"><Exames id={p.id} {vez} onmudou={chegou} /></div>{/await}{/if}
+      {#if aba === 'dinheiro' && recebe}{#await import('../recibos/DaPessoa.svelte') then { default: DaPessoa }}<DaPessoa id={p.id} {nome} />{/await}{/if}
       {#if aba === 'documentos'}{#await import('./Arquivos.svelte') then { default: Arquivos }}<Arquivos id={p.id} {nome} {vez} onmudou={chegou} />{/await}{/if}
       {#if !(falta && (aba === 'receitas' || aba === 'exames'))}<Rio bind:this={rio} {h} {nome} so={aba ? DA_ABA[aba] : null} vazio={falta && aba === '' ? 'Nada fora do prontuário.' : VAZIO[aba]} {fixo} onabre={toca} />{/if}
     </div>
@@ -231,6 +237,7 @@
 {:else if pop?.q === 'alergia'}{#await import('../atendimento/PopAlergia.svelte') then { default: PopAlergia }}<PopAlergia paciente={p.id} alergias={h.alergias} de={pop!.de} leitura={!sessao.pode('EditarProntuario')} onfecha={some} onmuda={h.buscaAlergias} />{/await}
 {:else if pop?.q === 'consulta'}{const x = $derived(pop)}{#await import('../atendimento/PopUltima.svelte') then { default: PopUltima }}<PopUltima passos={consultas.slice(x.i)} de={x.de} leitura onfecha={some} onpuxa={() => {}} onmarcas={() => {}} />{/await}
 {:else if pop?.q === 'arquivo'}{const x = $derived(pop)}{#await import('./PopArquivo.svelte') then { default: PopArquivo }}<PopArquivo paciente={p.id} itens={h.arquivos} i={x.i} de={x.de} onfecha={some} onmudou={chegou} />{/await}
+{:else if pop?.q === 'pago'}{const x = $derived(pop)}{#await import('../recibos/PopPago.svelte') then { default: PopPago }}<PopPago p={{ id: x.e.id, valor: x.e.valor ?? 0, dia: x.e.dia, paciente: eu }} titulo={x.e.titulo} caixa de={x.de} onfecha={some} />{/await}
 {:else if pop?.q === 'mensagem'}{const x = $derived(pop)}{#await import('../pecas/Pop.svelte') then { default: Pop }}<Pop titulo={x.e.titulo} sub="{diaCheio(x.e.dia)}, {horaDe(x.e.quando, sessao.fuso)}" de={x.de} largura={400} onfecha={some}>{#snippet children()}<p class="carta-dela">{x.e.texto}</p>{/snippet}</Pop>{/await}{/if}
 
 <style>
