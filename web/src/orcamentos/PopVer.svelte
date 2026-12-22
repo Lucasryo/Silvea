@@ -3,6 +3,7 @@
   import { Fonte, vigia } from '../dinheiro/fonte.svelte';
   import type { Orcamento, OrcamentoCurto } from '../dinheiro/tipos';
   import { le } from '../nucleo/api';
+  import { pedidos } from '../nucleo/pedidos.svelte';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { alta, diaCheio, diaCurto, diaFalado, horaDe, partes } from '../nucleo/tempo';
@@ -33,16 +34,18 @@
     c
       ? [
           ...(c.situacao === 'enviado' ? [{ q: '', t: chamar(c, sessao.hoje).t, s: 'próximo passo', vez: true }] : []),
-          ...[...c.contatos].reverse().map((x) => ({ q: x.quando, t: DISSE[x.resposta] ?? x.resposta, s: [x.texto, x.usuario && `anotado por ${primeiro(x.usuario.nome)}`].filter(Boolean).join(', '), vez: false })),
-          ...(c.visto_em ? [{ q: c.visto_em, t: c.visto_vezes > 1 ? `Abriu ${c.visto_vezes} vezes` : 'Abriu', s: 'pelo celular', vez: false }] : []),
-          ...(c.enviado_em ? [{ q: c.enviado_em, t: 'Enviado', s: '', vez: false }] : []),
-          { q: c.criado_em, t: 'Montado', s: c.origem === 'arcada' ? 'pela arcada' : '', vez: false },
+          ...[
+            ...c.contatos.map((x) => ({ q: x.quando, t: DISSE[x.resposta] ?? x.resposta, s: [x.texto, x.usuario && `anotado por ${primeiro(x.usuario.nome)}`].filter(Boolean).join(', '), vez: false })),
+            ...(c.visto_em ? [{ q: c.visto_em, t: c.visto_vezes > 1 ? `Abriu ${c.visto_vezes} vezes` : 'Abriu', s: 'pelo celular', vez: false }] : []),
+            ...(c.enviado_em ? [{ q: c.enviado_em, t: 'Enviado', s: '', vez: false }] : []),
+            { q: c.criado_em, t: 'Montado', s: c.origem === 'arcada' ? 'pela arcada' : '', vez: false },
+          ].sort((a, b) => Date.parse(b.q) - Date.parse(a.q)),
         ]
       : [],
   );
 </script>
 
-<Pop titulo={o.titulo} sub="{o.paciente.nome}{o.valido_ate ? `, vale até ${diaCheio(o.valido_ate)}` : ''}" tipo="gaveta" largura={480} {de} {onfecha}>
+<Pop titulo={o.titulo} sub="{o.paciente.nome}{o.valido_ate && o.situacao !== 'fechado' && o.situacao !== 'recusado' ? `, vale até ${diaCheio(o.valido_ate)}` : ''}" tipo="gaveta" largura={480} {de} {onfecha}>
   {#snippet children()}
     {#if c}
       <Itens o={c} />
@@ -53,7 +56,6 @@
       {/if}
       {#if TEM_PAPEL}<button class="bt todo" onclick={(e) => (papel = origemDe(e))}><Icone nome="papel" t={17} />Ver no papel</button>{/if}
       <Aconteceu titulo="Desfazer um passo" vazio="Nada para desfazer." alvo={c.id} />
-      {#if c.situacao === 'fechado' && sessao.pode('VerFinanceiro')}<button class="bt todo" onclick={() => rota.vai('/caixa')}>Ver as parcelas no caixa</button>{/if}
     {:else if f.erro}<p class="erro" role="alert">{f.erro}</p><button class="bt" onclick={f.busca}>Tentar de novo</button>
     {:else}<p class="apoio" role="status">Buscando a conta</p>{/if}
   {/snippet}
@@ -65,7 +67,8 @@
       <button class="bt so" aria-label="Levar para o celular da pessoa" onclick={(e) => onvai('celular', c, origemDe(e))}><Icone nome="celular" /></button>
       <button class="bt tinta cresce" onclick={(e) => onvai('resposta', c, origemDe(e))}>Registrar resposta</button>
     {:else if c?.situacao === 'recusado'}<button class="bt tinta cresce" onclick={(e) => onvai('resposta', c, origemDe(e))}>Registrar nova resposta</button>
-    {:else}<span class="etiqueta feito"><Icone nome="certo" t={14} />{c ? 'Fechado' : 'Abrindo'}</span>{/if}
+    {:else if c && sessao.pode('VerFinanceiro')}<button class="bt todo" onclick={() => { pedidos.caixa = `${c.paciente.nome} orçamentos`; rota.vai('/caixa'); }}>Ver as parcelas no caixa</button>
+    {:else if c}<span class="etiqueta feito"><Icone nome="certo" t={14} />Fechado</span>{/if}
   {/snippet}
 </Pop>
 {#if papel}{#await import('../papel/VerPapel.svelte') then { default: VerPapel }}<VerPapel titulo={o.titulo} sub="Para {o.paciente.nome}" folhas={[{ nome: 'Orçamento', caminho: `/orcamentos/${id}/papel` }]} de={papel!} onfecha={() => (papel = null)} />{/await}{/if}
