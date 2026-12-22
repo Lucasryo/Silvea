@@ -97,7 +97,7 @@ pub const MODULOS: &[Modulo] = &[
     m("dinheiro", "previsao_caixa", "Previsão de caixa", "As próximas semanas a partir da agenda e das contas.", EmBreve, None),
     m("dinheiro", "planos", "Planos mensais", "Assinatura do paciente com o que já foi usado.", Desligado, Some("pix")),
     m("dinheiro", "aprovar_contas", "Contas com aprovação", "Acima de um valor, a direção aprova pelo celular.", Desligado, None),
-    m("dinheiro", "pasta_contador", "Pasta do contador", "Todo mês, tudo pronto num link só.", EmBreve, None),
+    m("dinheiro", "pasta_contador", "Pasta do contador", "O dinheiro do mês num arquivo só, conferido antes de sair.", Ligado, None),
     m("equipe", "escala", "Escala e folgas", "Troca de plantão pedida, aceita e refletida na agenda.", Desligado, None),
     m("equipe", "abrir_fechar", "Abrir e fechar a clínica", "A lista da manhã e a da noite, com quem fez.", Ligado, None),
     m("equipe", "equipamentos", "Equipamentos", "Manutenção vencendo bloqueia o uso na agenda.", EmBreve, None),

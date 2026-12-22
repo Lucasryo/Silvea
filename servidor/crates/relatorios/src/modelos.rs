@@ -27,11 +27,10 @@ pub struct Modelo {
     pub definicoes: &'static [&'static str],
 }
 
-const fn c(nome: &'static str, tipo: Tipo, total: Total) -> Coluna {
+pub const fn c(nome: &'static str, tipo: Tipo, total: Total) -> Coluna {
     Coluna { nome, tipo, total }
 }
 
-/// `$1` a `$6` entram com tipo aqui, então a consulta usa só o que precisa. Um a mais que o limite diz se cortou.
 /// A forma de pagamento como se fala. Nula fica nula.
 macro_rules! forma {
     () => {
@@ -41,6 +40,7 @@ macro_rules! forma {
     };
 }
 
+/// `$1` a `$6` entram com tipo aqui, então a consulta usa só o que precisa. Um a mais que o limite diz se cortou.
 macro_rules! consulta {
     ($($sql:tt)+) => {
         concat!(
@@ -51,6 +51,8 @@ macro_rules! consulta {
         )
     };
 }
+
+pub(crate) use {consulta, forma};
 
 const SITUACAO: &str =
     "Falta e cancelamento contam o que está registrado agora. O que foi desfeito não entra.";
