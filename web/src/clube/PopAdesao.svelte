@@ -143,16 +143,16 @@
           </form>
         {:else}
           <section>
-            <h2>Pode usar</h2>
+            <h2>O que o plano inclui</h2>
             {#if a.pessoas.length > 1 && ativa}<div class="quem"><Chips nome="Quem vai usar" opcoes={a.pessoas.map((p) => ({ v: p.id, t: primeiro(p.nome) }))} valor={pessoa} onmuda={(v) => (quem = v)} /></div>{/if}
             <ul>
               {#each c.inclui as i (i.procedimento_id)}
                 {const s = $derived(d.saldo.find((x) => x.procedimento_id === i.procedimento_id))}
                 {const resta = $derived(s ? sobra(s) : 0)}
                 <li>
-                  <span class="cresce"><b>{i.nome}</b><small>{quantas(i)}{#if s && resta === 0}. Volta em {diaCurto(s.volta_em)}{/if}</small></span>
+                  <span class="cresce"><b>{i.nome}</b><small>{quantas(i)}{#if s && resta === 0}. Já usou, volta em {diaCurto(s.volta_em)}{/if}</small></span>
                   {#if s && s.vezes !== null && s.vezes <= 8}<span class="gotas" role="img" aria-label="{s.usadas} de {s.vezes} usadas">{#each { length: s.vezes }, n (n)}<i class={{ usada: n < s.usadas }}></i>{/each}</span>{:else if s}<small>{plural(s.usadas, 'vez', 'vezes')}</small>{/if}
-                  {#if ativa}<button class="bt" disabled={indo || (resta === 0 && !cuida)} onclick={() => usa(i.procedimento_id, i.nome)}>Usar</button>{/if}
+                  {#if ativa}<button class="bt" disabled={indo || (resta === 0 && !cuida)} onclick={() => usa(i.procedimento_id, i.nome)}>{resta === 0 ? 'Usar a mais' : 'Usar'}</button>{/if}
                 </li>
               {/each}
               {#if c.desconto}<li><span class="cresce"><b>{c.desconto}% a menos</b><small>em tudo que o plano não inclui</small></span></li>{/if}

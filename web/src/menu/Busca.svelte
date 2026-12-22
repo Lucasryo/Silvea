@@ -157,7 +157,7 @@
     {/if}
     <div class="pe" aria-label="Fazer com esta pessoa" role="group">
       {#each pilulas as v (v)}<button class="surge" onclick={() => { const q = itens[vez]!.quem!; escolhe(() => FAZ[v].vai(q), fecha); }}><Icone nome={FAZ[v].icone} t={17} />{FAZ[v].curto}</button>{/each}
-      {#if pergunta}<span class="miudo">{#if resposta?.abre}<span class="tecla">Enter abre {resposta.fonte}. </span>{/if}A Silvea responde só com os dados da clínica.</span>{:else if !pilulas.length}<span class="miudo">Setas escolhem, Enter abre.</span>{/if}
+      {#if pergunta}<span class="miudo">{#if resposta?.abre}<span class="tecla">Enter abre {resposta.fonte}.{' '}</span>{/if}A Silvea responde só com os dados da clínica.</span>{:else if !pilulas.length}<span class="miudo">Setas escolhem, Enter abre.</span>{/if}
     </div>
   {/snippet}
 </Pop>
