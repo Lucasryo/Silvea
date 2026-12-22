@@ -117,7 +117,7 @@ class Agenda {
       avisos.mostra(`${c.paciente.nome} desmarcou pelo celular: ${this.onde(c)}.`);
       this.#abriu(c);
     }
-    if (aoVivoMesmo && c.situacao === 'confirmado' && ja?.situacao === 'marcado' && c.pelo_celular) avisos.mostra(`${c.paciente.nome} confirmou pelo celular: ${this.onde(c)}.`);
+    if (aoVivoMesmo && c.situacao === 'confirmado' && ja && ja.situacao !== 'confirmado' && c.pelo_celular) avisos.mostra(`${c.paciente.nome} confirmou pelo celular: ${this.onde(c)}.`);
     if (aoVivoMesmo && c.situacao === 'chegou' && ja?.situacao !== 'chegou') {
       this.chegadas = [{ id: c.id, nome: c.paciente.nome, quando: c.chegou_em ?? new Date().toISOString() }, ...this.chegadas.filter((x) => x.id !== c.id)].slice(0, 20);
     }
