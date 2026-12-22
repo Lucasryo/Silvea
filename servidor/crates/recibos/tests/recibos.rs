@@ -578,6 +578,91 @@ async fn sem_emissor_a_nota_espera_e_tudo_volta(dono: PgPool) {
     }
 }
 
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn nota_da_fila_nunca_sai_sem_assinar(dono: PgPool) {
+    use Cargo::Financeiro;
+    let p = Palco::novo(dono, false).await;
+    p.configura().await;
+    let (a, b) = (p.pago(10_000, json!({})).await, p.pago(20_000, json!({})).await);
+    // Envio desligado e sem certificado: ficam na fila, sem assinatura.
+    let (a, b) = (p.emite(&p.nota(&a).await).await, p.emite(&p.nota(&b).await).await);
+    assert_eq!((&a["situacao"], &b["situacao"]), (&json!("na_fila"), &json!("na_fila")));
+
+    // Ligaram o envio. Sem certificado, volta para a mão com o motivo, e nada chega ao governo.
+    let porta: recibos::Porta = p.governo.clone();
+    let c = p.b.casas[0].id;
+    let id = |n: &Value| s(&n["id"]).parse::<Uuid>().unwrap();
+    recibos::manda(&p.b.app, &porta, c, id(&a)).await.unwrap();
+    let rota = format!("/notas/{}", s(&a["id"]));
+    let v = p.certo(Financeiro, "GET", &rota, Value::Null).await;
+    assert_eq!(
+        (&v["situacao"], &v["recusa_codigo"], &v["numero"]),
+        (&json!("rascunho"), &json!("sem_assinatura"), &json!(1))
+    );
+    assert!(s(&v["recusa_texto"]).contains("certificado A1"), "{v}");
+    assert!(p.governo.recebeu.lock().unwrap().is_empty());
+
+    // Com certificado, a outra é assinada na saída.
+    p.certifica().await;
+    recibos::manda(&p.b.app, &porta, c, id(&b)).await.unwrap();
+    let v = p.certo(Financeiro, "GET", &format!("/notas/{}", s(&b["id"])), Value::Null).await;
+    assert_eq!(v["situacao"], "emitida", "{v}");
+    let foi = p.governo.recebeu.lock().unwrap()[0].xml.clone();
+    assert!(foi.contains("<Signature "));
+    confere_xml(&foi, "DPS_v1.02.xsd");
+
+    // A que voltou é emitida de novo, com o mesmo número e sem o recado velho.
+    let v = p.certo(Financeiro, "GET", &rota, Value::Null).await;
+    let v = p.emite(&v).await;
+    assert_eq!(
+        (&v["situacao"], &v["numero"], &v["recusa_texto"]),
+        (&json!("na_fila"), &json!(1), &Value::Null)
+    );
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn antes_de_devolver_diz_do_recibo_e_da_nota(dono: PgPool) {
+    use Cargo::{Financeiro, Recepcao};
+    let p = Palco::novo(dono, false).await;
+    p.configura().await;
+    let l = p.pago(30_000, json!({})).await;
+    let rota = format!("/caixa/{}/devolver", s(&l["id"]));
+    let v = p.certo(Financeiro, "GET", &rota, Value::Null).await;
+    assert_eq!((&v["resta"], &v["recibo"], &v["nota"]), (&json!(30_000), &Value::Null, &Value::Null), "{v}");
+    assert_eq!(v["fica"].as_array().unwrap().len(), 1);
+    assert_eq!(p.erro(Recepcao, "GET", &rota, Value::Null).await.0, 403);
+    assert_eq!(p.b.pede(1, Financeiro, "GET", &rota, None).await.0, StatusCode::NOT_FOUND);
+
+    let r = p.recibo(&l).await;
+    let n = p.nota(&l).await;
+    let v = p.certo(Financeiro, "GET", &rota, Value::Null).await;
+    assert_eq!((&v["recibo"]["numero"], &v["nota"]["situacao"]), (&r["numero"], &json!("rascunho")), "{v}");
+    assert!(s(&v["fica"][1]).contains(s(&r["numero"])) && s(&v["fica"][2]).contains("descarte"), "{v}");
+    let n = p.emite(&n).await;
+    let v = p.certo(Financeiro, "GET", &rota, Value::Null).await;
+    assert!(s(&v["fica"][2]).contains("tire a nota da fila"), "{v}");
+
+    // Devolve com os dois papéis de pé: a devolução ganha o recibo dela.
+    let corpo = json!({ "versao": v["pagamento"]["versao"], "forma": "pix", "motivo": "Consulta cancelada", "pin": PIN });
+    let d = p.certo(Financeiro, "POST", &rota, corpo).await;
+    let e = p.recibo(&d["devolucao"]).await;
+    assert_eq!((&e["tipo"], &e["valor"]), (&json!("estorno"), &json!(30_000)));
+    assert!(
+        p.certo(Financeiro, "GET", &format!("/recibos/{}", s(&r["id"])), Value::Null).await["cancelado_em"]
+            .is_null()
+    );
+    let v = p.certo(Financeiro, "GET", &rota, Value::Null).await;
+    assert_eq!(v["resta"], json!(0));
+    // Nota de dinheiro que voltou inteiro não sai.
+    let nota = format!("/notas/{}", s(&n["id"]));
+    let n = p.certo(Financeiro, "POST", &format!("{nota}/recolher"), json!({ "versao": n["versao"] })).await;
+    let corpo = json!({ "versao": n["versao"], "pin": PIN });
+    assert_eq!(
+        p.erro(Financeiro, "POST", &format!("{nota}/emitir"), corpo).await,
+        (409, "ja_devolvido".into())
+    );
+}
+
 async fn versao(p: &Palco, rota: &str) -> Value {
     p.certo(Cargo::Financeiro, "GET", rota, Value::Null).await["versao"].clone()
 }

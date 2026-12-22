@@ -115,6 +115,8 @@
       <p class="alto"><b class="valor">{reais(n.valor)}</b><span class={['etiqueta', estado.tom]}>{estado.t}</span>{#if teste}<span class="etiqueta atencao">Teste, não vale</span>{/if}</p>
       {#if n.situacao === 'recusada'}
         <div class="quadro ruim" role="status"><b>O governo recusou{n.recusa_codigo ? ` (${n.recusa_codigo})` : ''}</b><p>{n.recusa_texto}</p><small>Corrija aqui e emita de novo. O número continua o mesmo.</small></div>
+      {:else if n.situacao === 'rascunho' && n.recusa_codigo === 'sem_assinatura'}
+        <div class="quadro ruim" role="status"><b>Voltou da fila sem sair</b><p>{n.recusa_texto}</p></div>
       {:else if n.situacao === 'na_fila'}
         <div class="quadro espera" role="status"><b>{n.saindo ? 'Enviada, esperando a resposta' : 'Esperando para sair'}</b><p>{n.saindo ? 'O governo ainda não respondeu. Esta tela muda sozinha quando ele responder.' : semEnvio ? 'O envio ao governo ainda não está ligado. O número está guardado.' : 'Sai sozinha em instantes. Dá para tirar da fila antes disso.'}</p></div>
       {:else if n.situacao === 'cancelada' && n.cancelada_motivo}

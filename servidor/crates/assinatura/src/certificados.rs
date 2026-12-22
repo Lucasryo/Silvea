@@ -255,7 +255,7 @@ async fn confirma(app: &App, s: &Sessao, f: Finalidade, e: Arquivo) -> Resposta<
         json!({ "finalidade": f.nome(), "serie": lido.serie, "vale_ate": lido.vale_ate.date().to_string() });
     auditoria::registra(&mut tx, s, "ligou_certificado", "certificado", Some(id), Some(detalhe)).await?;
     eventos::publica(&mut tx, s.clinica.id, "certificado", id, 1).await?;
-    let l = busca(&mut tx, s, f).await?;
+    let l = busca(&mut tx, f.dono(s), f).await?;
     tx.commit().await?;
     Ok((StatusCode::CREATED, Json(mostra(app, l.as_ref()))))
 }
@@ -315,7 +315,7 @@ impl Linha {
     }
 }
 
-async fn busca(tx: &mut Tx, s: &Sessao, f: Finalidade) -> Resposta<Option<Linha>> {
+async fn busca(tx: &mut Tx, dono: Option<Uuid>, f: Finalidade) -> Resposta<Option<Linha>> {
     Ok(sqlx::query_as(
         "select c.id, c.titular, c.documento, c.emissor, c.serie, c.vale_de, c.vale_ate, c.cadeia, c.sal, c.embrulho, \
              c.cifrada, c.posto_em, c.versao, \
@@ -324,7 +324,7 @@ async fn busca(tx: &mut Tx, s: &Sessao, f: Finalidade) -> Resposta<Option<Linha>
          where c.finalidade = $1 and c.usuario_id is not distinct from $2 and c.retirado_em is null",
     )
     .bind(f.nome())
-    .bind(f.dono(s))
+    .bind(dono)
     .fetch_optional(&mut **tx)
     .await?)
 }
@@ -344,7 +344,7 @@ fn mostra(app: &App, l: Option<&Linha>) -> Value {
 async fn ve(app: &App, s: &Sessao, f: Finalidade) -> Resposta<Json<Value>> {
     f.exige(s)?;
     let mut tx = app.tx(s).await?;
-    let l = busca(&mut tx, s, f).await?;
+    let l = busca(&mut tx, f.dono(s), f).await?;
     tx.commit().await?;
     Ok(Json(mostra(app, l.as_ref())))
 }
@@ -429,7 +429,7 @@ impl Caneta {
             return Ok(Self::default());
         }
         let mut tx = app.tx(s).await?;
-        let l = busca(&mut tx, s, Finalidade::Pessoa).await?;
+        let l = busca(&mut tx, Some(s.usuario), Finalidade::Pessoa).await?;
         tx.commit().await?;
         let Some(l) = l else { return Ok(Self::default()) };
         let sem = |aviso| Ok(Self { assinante: None, aviso: Some(aviso) });
@@ -475,15 +475,15 @@ impl Caneta {
 ///
 /// # Errors
 /// `certificado_travado` quando a chave do servidor não é mais a que fechou, `certificado_vencido`.
-pub async fn da_empresa(app: &App, s: &Sessao) -> Resposta<Option<(Zeroizing<Vec<u8>>, Vec<Vec<u8>>)>> {
-    let mut tx = app.tx(s).await?;
-    let l = busca(&mut tx, s, Finalidade::Nota).await?;
+pub async fn da_empresa(app: &App, clinica: Uuid) -> Resposta<Option<(Zeroizing<Vec<u8>>, Vec<Vec<u8>>)>> {
+    let mut tx = app.tx_da_clinica(clinica).await?;
+    let l = busca(&mut tx, None, Finalidade::Nota).await?;
     tx.commit().await?;
     let Some(l) = l else { return Ok(None) };
     if l.situacao() == "vencido" {
         return Err(Erro::conflito("certificado_vencido", "O certificado da empresa venceu. Ponha o novo."));
     }
-    let dona = Dona { clinica: s.clinica.id, pessoa: None, certificado: l.id };
+    let dona = Dona { clinica, pessoa: None, certificado: l.id };
     let (de_novo, g) = (app.clone(), l.guardada());
     let aberta = chave::na_vaga(move || chave::usa(chave::cofre(&de_novo)?, dona, None, &g)).await?;
     let ruim = |_| Erro::conflito("certificado_travado", "Ponha o certificado da empresa de novo.");
@@ -507,7 +507,7 @@ pub async fn leva_para_o_pin(app: &App, s: &Sessao, antigo: &str, novo: &str) ->
         return Ok(None);
     }
     let mut tx = app.tx(s).await?;
-    let l = busca(&mut tx, s, Finalidade::Pessoa).await?.filter(|l| !l.travado);
+    let l = busca(&mut tx, Some(s.usuario), Finalidade::Pessoa).await?.filter(|l| !l.travado);
     tx.commit().await?;
     let Some(l) = l else { return Ok(None) };
     let dona = Dona { clinica: s.clinica.id, pessoa: Some(s.usuario), certificado: l.id };

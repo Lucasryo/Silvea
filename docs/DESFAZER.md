@@ -31,12 +31,12 @@ O que cada ação do Silvea faz quando a pessoa volta atrás. A especificação 
 | Confirmar | `compromisso.confirmou` | Leve | Volta para marcado | | |
 | Presença pelo celular: vou, não vou, quero outro dia | `compromisso.confirmou`, `cancelou`, `reabriu` | O mesmo da recepção | O horário volta como estava, e o pedido de outro dia sai da lista de espera | | A pessoa muda a própria resposta no celular, enquanto o horário estiver livre |
 | Aviso de atraso, pelo celular | `compromisso.avisou_atraso` | Leve | O aviso sai do horário | | A pessoa muda ou tira o próprio aviso no celular |
-| Chegada, no balcão ou pelo celular | `compromisso.chegou` | Leve | Volta para marcado ou confirmado. Pagamento e atendimento da chegada aparecem para voltar junto | | Evolução encerrada: adendo |
+| Chegada, no balcão ou pelo celular | `compromisso.chegou` | Leve | Volta para marcado ou confirmado. Pagamento e atendimento da chegada aparecem para voltar junto | O dinheiro que a pessoa não marcar para voltar | Evolução encerrada: adendo |
 | Chamar na televisão | `compromisso.chamou`, `compromisso.tirou_da_tela` | Leve | A chamada sai da televisão, ou volta | Quem ouviu, ouviu | |
 | Começar | `compromisso.comecou` | Leve | Volta para a fila | | Evolução encerrada: adendo |
 | Finalizar | `compromisso.finalizou` | Motivo | Volta para atendimento | | Evolução encerrada: adendo, ou "registrada no paciente errado" |
-| Falta | `compromisso.faltou` | Leve | O horário volta | | Lugar ocupado: oferece os livres mais perto |
-| Cancelar | `compromisso.cancelou` | Motivo | O horário volta, com tudo o que tinha | Mensagem que já saiu | Lugar ocupado: oferece os livres mais perto. Dia que passou: marcar de novo |
+| Falta | `compromisso.faltou` | Leve | O horário volta | O que já entrou por esta visita, ou o que foi devolvido | Lugar ocupado: oferece os livres mais perto |
+| Cancelar | `compromisso.cancelou` | Motivo | O horário volta, com tudo o que tinha | Mensagem que já saiu. O que já entrou por esta visita, ou o que foi devolvido | Lugar ocupado: oferece os livres mais perto. Dia que passou: marcar de novo |
 | Reabrir | `compromisso.reabriu` | Leve | Volta a ficar cancelado ou com falta | | |
 | Dar um passo atrás | `compromisso.voltou` | Leve | A situação de antes | | |
 | Trocar dois de lugar | `compromisso.trocou` | Leve | Os dois, juntos | Mensagem que já saiu | Um dos lugares foi ocupado: ver a agenda |
