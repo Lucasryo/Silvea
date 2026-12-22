@@ -174,7 +174,7 @@
   @media (max-width: 1000px) {
     .cols {
       overflow: visible;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 8px;
     }
     section {
@@ -182,14 +182,18 @@
     }
     .cabeca {
       display: grid;
-      grid-template-columns: auto auto auto 1fr;
-      gap: 0 7px;
+      grid-template-columns: auto minmax(0, auto) auto 1fr;
+      gap: 0 6px;
       align-items: center;
       min-height: 58px;
-      padding: 8px 12px;
+      padding: 8px 10px;
       border: 1px solid var(--linha);
       border-radius: var(--r-g);
       background: #fff;
+    }
+    .cabeca h2 {
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .cabeca u {
       justify-self: start;
@@ -217,6 +221,16 @@
     }
     .aqui .lista > :not(.ficha) {
       grid-column: 1 / -1;
+    }
+  }
+  @media (max-width: 350px) {
+    .cabeca {
+      gap: 0 5px;
+      padding-inline: 9px;
+    }
+    .cabeca h2 {
+      font-size: 13px;
+      letter-spacing: -0.01em;
     }
   }
 </style>
