@@ -2,17 +2,18 @@
   import { pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
   import { uuid7 } from '../nucleo/id';
-  import type { Alergia, Gravidade, Id } from '../nucleo/tipos';
+  import { naoTem } from './alergia';
+  import type { Alergia, Gravidade, Id, Perguntada } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
   import Segmento from '../pecas/Segmento.svelte';
 
   /** Ver, registrar e retirar alergia. Retirar pede motivo: a receita depende disto. */
-  interface Props { paciente: Id; alergias: Alergia[]; substancia?: string; de: Origem; leitura: boolean; onfecha: () => void; onmuda: () => Promise<void> }
-  const { paciente, alergias, substancia = '', de, leitura, onfecha, onmuda }: Props = $props();
+  interface Props { paciente: Id; alergias: Alergia[]; perguntada?: Perguntada | null; substancia?: string; de: Origem; leitura: boolean; onfecha: () => void; onmuda: () => Promise<void> }
+  const { paciente, alergias, perguntada = null, substancia = '', de, leitura, onfecha, onmuda }: Props = $props();
   // svelte-ignore state_referenced_locally
-  let nova = $state(Boolean(substancia) || (!alergias.length && !leitura));
+  let nova = $state(Boolean(substancia) || (!alergias.length && !perguntada && !leitura));
   // svelte-ignore state_referenced_locally
   let sub = $state(substancia);
   let reacao = $state('');
@@ -39,7 +40,7 @@
   }
 </script>
 
-<Pop titulo="Alergias" sub={alergias.length ? 'O aviso aparece na receita antes de assinar.' : 'Nenhuma registrada até agora.'} {de} {onfecha}>
+<Pop titulo="Alergias" sub={alergias.length ? 'O aviso aparece na receita antes de assinar.' : perguntada ? naoTem(perguntada) : 'Nenhuma registrada até agora.'} {de} {onfecha}>
   {#snippet children(fecha)}
     <div class="pilha">
       {#if tirando}
@@ -54,6 +55,9 @@
             {#if !leitura}<button class="bt so solto" aria-label="Retirar {a.substancia}" onclick={() => (tirando = a)}><Icone nome="lixo" t={18} /></button>{/if}
           </div>
         {/each}
+        {#if !alergias.length && !leitura && !substancia}
+          <button class="bt todo" disabled={indo} onclick={() => void faz(() => pede('POST', `/pacientes/${paciente}/alergias/nenhuma`), 'Guardado: perguntei, e não tem alergia', fecha)}><Icone nome="certo" t={18} />{perguntada ? 'Perguntei de novo, e não tem' : 'Perguntei, e não tem'}</button>
+        {/if}
         {#if nova}
           <form class="pilha" onsubmit={(e) => { e.preventDefault(); void faz(() => pede('POST', `/pacientes/${paciente}/alergias`, { id: uuid7(), substancia: sub.trim(), reacao: reacao.trim() || null, gravidade }, { repete: true }), `Alergia a ${sub.trim().toLowerCase()} registrada`, fecha); }}>
             <label class="campo"><span>A que</span><input class="entrada" bind:value={sub} data-foco={!substancia || undefined} placeholder="Penicilina, dipirona, látex" maxlength="120" /></label>
@@ -61,7 +65,7 @@
             <Segmento nome="Gravidade" cheio opcoes={(['leve', 'moderada', 'grave', 'desconhecida'] as const).map((v) => ({ v, t: NOME[v] }))} valor={gravidade} onmuda={(v) => (gravidade = v)} />
             <button class="bt tinta todo" disabled={sub.trim().length < 2 || indo}>Registrar</button>
           </form>
-        {:else if !leitura}<button class="bt todo" onclick={() => (nova = true)}><Icone nome="mais" t={18} />Registrar outra</button>{/if}
+        {:else if !leitura}<button class="bt todo" onclick={() => (nova = true)}><Icone nome="mais" t={18} />{alergias.length ? 'Registrar outra' : 'Registrar uma alergia'}</button>{/if}
       {/if}
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
     </div>

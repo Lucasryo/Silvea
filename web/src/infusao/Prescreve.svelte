@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { naoTem } from '../atendimento/alergia';
   import PopAlergia from '../atendimento/PopAlergia.svelte';
   import { busca, le } from '../nucleo/api';
   import { avisos, festa } from '../nucleo/avisos.svelte';
@@ -7,7 +8,7 @@
   import { sessao } from '../nucleo/sessao.svelte';
   import { anos, diaFalado, duracao, hora, horaDe, idade, instante, partes } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
-  import type { Alergia, Infusao, ItemInfusao, Lista } from '../nucleo/tipos';
+  import type { Alergia, Perguntada, Infusao, ItemInfusao, Lista } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Pessoa from '../pecas/Pessoa.svelte';
@@ -33,12 +34,13 @@
   const passou = $derived(Boolean(p.f.inicio) && Date.parse(p.f.inicio!) < sessao.agora - 10 * 60_000);
   let aberto = $state<string | null>(null);
   let alergias = $state.raw<Alergia[] | null>(null);
+  let perguntada = $state.raw<Perguntada | null>(null);
   let antes = $state.raw<ItemInfusao[]>([]);
   let pop = $state.raw<{ q: 'alergia' | 'assina'; de: Origem } | { q: 'troca'; k: string; de: Origem } | null>(null);
   const fecha = (): void => void (pop = null);
   const primeira = $derived(itens.find((i) => !i.se_necessario)?.id);
 
-  const lerAlergias = (): Promise<void> => le<{ itens: Alergia[] }>(`/pacientes/${d.paciente.id}/alergias`).then((x) => void (alergias = x.itens));
+  const lerAlergias = (): Promise<void> => le<{ itens: Alergia[]; perguntada?: Perguntada | null }>(`/pacientes/${d.paciente.id}/alergias`).then((x) => void ((alergias = x.itens), (perguntada = x.perguntada ?? null)));
   onMount(() => {
     aberto = p.faltando[0]?.id ?? null;
     lerAlergias().catch(() => {});
@@ -70,7 +72,7 @@
       <h1>Infusão de <Pessoa id={d.paciente.id} {nome} /></h1>
       <p class="linha quebra apoio">{[anos(idade(d.paciente.nascimento, sessao.hoje)), `com ${d.profissional.nome}`].filter(Boolean).join(', ')}<span class="etiqueta">Rascunho</span></p>
     </div>
-    {#if alergias}<button class={['cartao carta alergia sobe', { tem: alergias.length }]} onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}><Icone nome={alergias.length ? 'alerta' : 'duvida'} t={24} /><span><b>{alergias.length ? `Alergia a ${alergias.map((a) => a.substancia.toLowerCase()).join(', ')}` : 'Sem alergia no registro'}</b><small>{alergias.length ? 'Confiro cada bolsa com ela, e o diluente também' : 'Pergunte, e toque para registrar'}</small></span></button>{/if}
+    {#if alergias}<button class={['cartao carta alergia sobe', { tem: alergias.length }]} onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}><Icone nome={alergias.length ? 'alerta' : perguntada ? 'certo' : 'duvida'} t={24} /><span><b>{alergias.length ? `Alergia a ${alergias.map((a) => a.substancia.toLowerCase()).join(', ')}` : perguntada ? 'Diz não ter alergia' : 'Sem alergia no registro'}</b><small>{alergias.length ? 'Confiro cada bolsa com ela, e o diluente também' : perguntada ? naoTem(perguntada) : 'Pergunte, e toque para guardar'}</small></span></button>{/if}
   </header>
   <div class="meio">
     <div class="esq">
@@ -114,7 +116,7 @@
 </div>
 
 {#if pop?.q === 'alergia'}
-  <PopAlergia paciente={d.paciente.id} alergias={alergias ?? []} de={pop.de} leitura={!sessao.pode('EditarProntuario')} onfecha={fecha} onmuda={async () => { await lerAlergias(); await p.recarrega(); }} />
+  <PopAlergia paciente={d.paciente.id} alergias={alergias ?? []} {perguntada} de={pop.de} leitura={!sessao.pode('EditarProntuario')} onfecha={fecha} onmuda={async () => { await lerAlergias(); await p.recarrega(); }} />
 {:else if pop?.q === 'troca'}
   {const k = $derived(pop.k)}
   <Pop titulo="Trocar {itens.find((i) => i.id === k)?.medicamento ?? 'o medicamento'}" sub="A dose e o preparo começam em branco: são de outro remédio." de={pop.de} largura={420} onfecha={fecha}>

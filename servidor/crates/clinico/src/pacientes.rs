@@ -2,7 +2,7 @@
 
 use axum::{Json, extract::State, http::StatusCode};
 use nucleo::{
-    App, Erro, Permissao, Resposta,
+    App, Erro, Permissao, Resposta, auditoria,
     erro::{Busca, Caminho, Corpo},
     novo_id,
     sessao::Quem,
@@ -14,6 +14,7 @@ use uuid::Uuid;
 
 use crate::{
     atendimentos::id_repetido,
+    avisos::perguntou_de,
     leitura,
     texto::{aceita, aceita_opcional, primeira_linha},
 };
@@ -145,14 +146,14 @@ pub async fn alergias(
     s.exige(Permissao::VerProntuario)?;
     let leitura = leitura::comeca(&s, id).await;
     let mut tx = app.tx(&s).await?;
-    let (itens, _): (Value, Option<i32>) = sqlx::query_as(
+    let (itens, perguntada, _): (Value, Option<Value>, Option<i32>) = sqlx::query_as(concat!(
         "select (select coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'substancia', l.substancia, \
                  'reacao', l.reacao, 'gravidade', l.gravidade, 'registrada_em', l.registrada_em) \
                  order by l.registrada_em), '[]') \
-             from alergias l where l.paciente_id = p.id and l.retirada_em is null), \
-             case when $2 then anota_leitura($3, p.id) end \
-         from pacientes p where p.id = $1",
-    )
+             from alergias l where l.paciente_id = p.id and l.retirada_em is null), ",
+        perguntou_de!(),
+        ", case when $2 then anota_leitura($3, p.id) end from pacientes p where p.id = $1",
+    ))
     .bind(id)
     .bind(leitura.nova)
     .bind(s.usuario)
@@ -160,7 +161,7 @@ pub async fn alergias(
     .await?
     .ok_or(Erro::NaoEncontrado)?;
     leitura.fecha(tx).await?;
-    Ok(Json(json!({ "itens": itens })))
+    Ok(Json(json!({ "itens": itens, "perguntada": perguntada })))
 }
 
 #[derive(Deserialize)]
@@ -231,6 +232,40 @@ async fn existe_paciente(tx: &mut nucleo::banco::Tx, paciente: Uuid) -> Resposta
         .fetch_one(&mut **tx)
         .await?;
     Ok(if existe { id_repetido() } else { Erro::NaoEncontrado })
+}
+
+/// "Perguntei, e não tem": fica com quem e quando. Vale até alguém registrar uma alergia.
+pub async fn sem_alergia(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Caminho(paciente): Caminho<Uuid>,
+) -> Resposta<StatusCode> {
+    s.exige(Permissao::EditarProntuario)?;
+    let mut tx = app.tx(&s).await?;
+    let tem: bool = sqlx::query_scalar(
+        "select exists (select from alergias a where a.paciente_id = p.id and a.retirada_em is null) \
+         from pacientes p where p.id = $1 for update of p",
+    )
+    .bind(paciente)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(Erro::NaoEncontrado)?;
+    if tem {
+        return Err(Erro::conflito(
+            "tem_alergia",
+            "Há alergia registrada. Se foi engano, retire antes, com o motivo.",
+        ));
+    }
+    auditoria::registra(&mut tx, &s, "perguntou_alergia", "paciente", Some(paciente), None).await?;
+    sqlx::query(
+        "update pacientes set alergia_perguntada_em = now(), alergia_perguntada_por = $2 where id = $1",
+    )
+    .bind(paciente)
+    .bind(s.usuario)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Deserialize)]

@@ -118,6 +118,8 @@ export interface Paciente extends PacienteCurto {
 
 export type Gravidade = 'leve' | 'moderada' | 'grave' | 'desconhecida';
 export interface Alergia { id: Id; substancia: string; reacao: string | null; gravidade: Gravidade }
+/** Alguém perguntou e a pessoa disse que não tem. Some quando uma alergia é registrada. */
+export interface Perguntada { em: Instante; por: string }
 export interface Marca {
   id: Id;
   regiao: string;
@@ -192,6 +194,7 @@ export interface Atendimento {
   situacao: 'aberto' | 'encerrado';
   paciente: { id: Id; nome: string; nome_social: string | null; nascimento: Dia | null; convenio: string | null };
   alergias: Alergia[];
+  alergia_perguntada?: Perguntada | null;
   profissional: { id: Id; nome: string };
   compromisso_id: Id | null;
   texto: string;

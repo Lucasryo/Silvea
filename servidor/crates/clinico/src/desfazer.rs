@@ -31,6 +31,7 @@ const ACOES: &[Acao] = &[
     Acao::nova("paciente", "registrou_alergia", "Alergia registrada", Motivo, ESCREVE)
         .fica(&["Fica na história que ela foi registrada e retirada."]),
     Acao::nova("paciente", "retirou_alergia", "Alergia retirada", Leve, ESCREVE),
+    Acao::nova("paciente", "perguntou_alergia", "Pergunta sobre alergia", Leve, ESCREVE),
     Acao::nova("receita", "criou_receita", "Receita começada", Leve, RECEITA),
     Acao::nova("receita", "apagou_receita", "Rascunho de receita apagado", Leve, RECEITA),
     Acao::nova("receita", "assinou_receita", "Receita assinada", Forte, RECEITA).nao(
@@ -183,6 +184,7 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("POST", "/atendimentos/{id}/engano", Passo(&["atendimento.marcou_engano"])),
     ("POST", "/pacientes/{id}/alergias", Passo(&["paciente.registrou_alergia"])),
     ("POST", "/pacientes/{id}/alergias/{alergia}/retirar", Passo(&["paciente.retirou_alergia"])),
+    ("POST", "/pacientes/{id}/alergias/nenhuma", Passo(&["paciente.perguntou_alergia"])),
     ("PUT", "/frases/{atalho}", Passo(&["frase.gravou"])),
     ("DELETE", "/frases/{atalho}", Passo(&["frase.apagou"])),
     ("POST", "/receitas", Passo(&["receita.criou_receita"])),

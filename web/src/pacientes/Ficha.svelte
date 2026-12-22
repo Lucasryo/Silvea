@@ -174,7 +174,7 @@
       <p class="corta">{[p.nome_social && `registro: ${p.nome}`, anos(idade(p.nascimento, sessao.hoje)), p.convenio ?? 'Particular'].filter(Boolean).join(', ')}{#if p.telefone}<span class="fone">{telefone(p.telefone)}</span>{/if}</p>
     </div>
     <div class="avisos">
-      {#if h.aberto}<button class={['etiqueta', { critico: grave, atencao: h.alergias.length && !grave }]} onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}>{#if h.alergias.length}<Icone nome="alerta" t={14} />Alergia a {lista(h.alergias.map((a) => a.substancia.toLowerCase()))}{:else}Sem alergia registrada{/if}</button>{/if}
+      {#if h.aberto}<button class={['etiqueta', { critico: grave, atencao: h.alergias.length && !grave }]} onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}>{#if h.alergias.length}<Icone nome="alerta" t={14} />Alergia a {lista(h.alergias.map((a) => a.substancia.toLowerCase()))}{:else}{h.perguntada ? 'Diz não ter alergia' : 'Sem alergia registrada'}{/if}</button>{/if}
       {#if vencido}<button class="etiqueta critico" onclick={() => vaiAba('cadastro')}>Convênio venceu em {diaCheio(p.convenio_validade!)}</button>{/if}
     </div>
     <div class="acoes">
@@ -238,7 +238,7 @@
 </div>
 
 {#if pop?.q === 'mais'}<Mais {p} {nome} de={pop.de} onfecha={some} {onmudou} />
-{:else if pop?.q === 'alergia'}{#await import('../atendimento/PopAlergia.svelte') then { default: PopAlergia }}<PopAlergia paciente={p.id} alergias={h.alergias} de={pop!.de} leitura={!sessao.pode('EditarProntuario')} onfecha={some} onmuda={h.buscaAlergias} />{/await}
+{:else if pop?.q === 'alergia'}{#await import('../atendimento/PopAlergia.svelte') then { default: PopAlergia }}<PopAlergia paciente={p.id} alergias={h.alergias} perguntada={h.perguntada} de={pop!.de} leitura={!sessao.pode('EditarProntuario')} onfecha={some} onmuda={h.buscaAlergias} />{/await}
 {:else if pop?.q === 'consulta'}{const x = $derived(pop)}{#await import('../atendimento/PopUltima.svelte') then { default: PopUltima }}<PopUltima passos={consultas.slice(x.i)} de={x.de} leitura onfecha={some} onpuxa={() => {}} onmarcas={() => {}} />{/await}
 {:else if pop?.q === 'arquivo'}{const x = $derived(pop)}{#await import('./PopArquivo.svelte') then { default: PopArquivo }}<PopArquivo paciente={p.id} itens={h.arquivos} i={x.i} de={x.de} onfecha={some} onmudou={chegou} />{/await}
 {:else if pop?.q === 'pago'}{const x = $derived(pop)}{#await import('../recibos/PopPago.svelte') then { default: PopPago }}<PopPago p={{ id: x.e.id, valor: x.e.valor ?? 0, dia: x.e.dia, paciente: eu }} titulo={x.e.titulo} caixa de={x.de} onfecha={some} />{/await}

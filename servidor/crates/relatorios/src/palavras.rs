@@ -202,6 +202,7 @@ pub fn fez(alvo: &str, acao: &str) -> String {
         (_, "paciente_respondeu") => "paciente respondeu ao orçamento",
         (_, "passou_o_dia") => "passou o dia",
         (_, "pediu_retorno") => "pediu um retorno",
+        (_, "perguntou_alergia") => "perguntou de alergia",
         (_, "publicou") => "pôs um aviso no mural",
         (_, "reabriu_plano") => "reabriu um plano",
         (_, "recebeu_o_dia") => "recebeu o dia",

@@ -142,6 +142,15 @@ pub struct Alergia {
     pub informada: bool,
 }
 
+/// Quem perguntou e ouviu que não tem alergia, em JSON. Some se uma alergia foi registrada depois, mesmo que já retirada.
+macro_rules! perguntou_de {
+    () => {
+        "(select jsonb_build_object('em', p.alergia_perguntada_em, 'por', u.nome) from usuarios u \
+            where u.id = p.alergia_perguntada_por and not exists (select from alergias y where y.paciente_id = p.id \
+                and (y.retirada_em is null or y.retirada_em > p.alergia_perguntada_em)))"
+    };
+}
+
 /// Alergias do paciente em JSON: as registradas e as que ele informou e esperam conferência.
 macro_rules! alergias_de {
     ($paciente:literal) => {
@@ -174,7 +183,7 @@ macro_rules! usos_de {
         )
     };
 }
-pub(crate) use {alergias_de, usos_de};
+pub(crate) use {alergias_de, perguntou_de, usos_de};
 
 /// Receita assinada do mesmo paciente.
 #[derive(Debug, Clone, Deserialize)]

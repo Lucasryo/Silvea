@@ -157,7 +157,7 @@ export class Ficha {
   }
   async recarrega(): Promise<void> {
     const a = await le<Atendimento>(`/atendimentos/${this.id}`);
-    if (this.pendente) return void (this.dados = { ...this.dados, alergias: a.alergias, receitas: a.receitas });
+    if (this.pendente) return void (this.dados = { ...this.dados, alergias: a.alergias, alergia_perguntada: a.alergia_perguntada, receitas: a.receitas });
     this.#recebe(a);
     this.#fila.resolve(a.versao, null);
   }

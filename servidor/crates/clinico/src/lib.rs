@@ -39,6 +39,7 @@ pub fn rotas() -> Router<App> {
         .route("/atendimentos/{id}/engano", post(engano::marca))
         .route("/pacientes/{id}/linha", get(pacientes::linha))
         .route("/pacientes/{id}/alergias", get(pacientes::alergias).post(pacientes::registra_alergia))
+        .route("/pacientes/{id}/alergias/nenhuma", post(pacientes::sem_alergia))
         .route("/pacientes/{id}/alergias/{alergia}/retirar", post(pacientes::retira_alergia))
         .route("/frases", get(frases::lista))
         .route("/frases/{atalho}", put(frases::grava).delete(frases::apaga))

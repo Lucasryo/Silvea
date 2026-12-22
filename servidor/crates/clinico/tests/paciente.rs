@@ -73,7 +73,7 @@ async fn alergia_registra_uma_vez_e_retira_com_motivo(dono: PgPool) {
         codigo(&medica(&b, "POST", &tira, json!({ "motivo": "De novo" })).await),
         (409, "ja_retirada")
     );
-    assert_eq!(medica(&b, "GET", &rota, Value::Null).await.1, json!({ "itens": [] }));
+    assert_eq!(medica(&b, "GET", &rota, Value::Null).await.1, json!({ "itens": [], "perguntada": null }));
     assert_eq!(medica(&b, "POST", &rota, json!({ "substancia": "Penicilina" })).await.0, 201, "pode voltar");
     // O histórico sabe que mexeu, sem dizer em quê.
     let d: Vec<String> = sqlx::query_scalar("select detalhe::text from auditoria where acao like '%alergia'")
@@ -84,6 +84,27 @@ async fn alergia_registra_uma_vez_e_retira_com_motivo(dono: PgPool) {
         d.len() == 3 && !d.iter().any(|d| d.to_lowercase().contains("penic") || d.contains("negativo")),
         "{d:?}"
     );
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn perguntei_e_nao_tem_vale_ate_registrarem_uma(dono: PgPool) {
+    let b = banca(dono).await;
+    let rota = format!("/pacientes/{}/alergias", b.casas[0].paciente);
+    let nenhuma = format!("{rota}/nenhuma");
+    assert_eq!(medica(&b, "GET", &rota, Value::Null).await.1, json!({ "itens": [], "perguntada": null }));
+    assert_eq!(medica(&b, "POST", &nenhuma, Value::Null).await.0, 204);
+    let p = medica(&b, "GET", &rota, Value::Null).await.1["perguntada"].clone();
+    assert!(p["em"].is_string() && p["por"].is_string(), "{p}");
+    // Apareceu uma alergia: a resposta antiga não vale mais, nem depois de retirada.
+    let a = medica(&b, "POST", &rota, json!({ "substancia": "Dipirona" })).await.1;
+    assert_eq!(medica(&b, "GET", &rota, Value::Null).await.1["perguntada"], Value::Null);
+    assert_eq!(codigo(&medica(&b, "POST", &nenhuma, Value::Null).await), (409, "tem_alergia"));
+    let tira = format!("{rota}/{}/retirar", a["id"].as_str().unwrap());
+    assert_eq!(medica(&b, "POST", &tira, json!({ "motivo": "Teste negativo" })).await.0, 204);
+    assert_eq!(medica(&b, "GET", &rota, Value::Null).await.1["perguntada"], Value::Null);
+    assert_eq!(medica(&b, "POST", &nenhuma, Value::Null).await.0, 204);
+    let vizinho = format!("/pacientes/{}/alergias/nenhuma", b.casas[1].paciente);
+    assert_eq!(medica(&b, "POST", &vizinho, Value::Null).await.0, 404);
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]

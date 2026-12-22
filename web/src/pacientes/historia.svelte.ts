@@ -3,7 +3,7 @@ import type { OrcamentoCurto } from '../dinheiro/tipos';
 import { ehErro, le } from '../nucleo/api';
 import { sessao } from '../nucleo/sessao.svelte';
 import { partes } from '../nucleo/tempo';
-import type { Alergia, Dia, DocumentoCurto, Id, Instante, Lista, Paciente, PassoDaLinha } from '../nucleo/tipos';
+import type { Alergia, Perguntada, Dia, DocumentoCurto, Id, Instante, Lista, Paciente, PassoDaLinha } from '../nucleo/tipos';
 import type { Anexo, Exame } from './exames';
 import { daLinha, dosArquivos, dosExames, dosHorarios, dosMovimentos, dosOrcamentos, dosPapeis, junta, type Evento, type Fonte, type Movimento } from './historia';
 
@@ -23,6 +23,7 @@ export class Historia {
   abrindo = $state(false);
   erro = $state('');
   alergias = $state.raw<Alergia[]>([]);
+  perguntada = $state.raw<Perguntada | null>(null);
   passos = $state.raw<PassoDaLinha[]>([]);
   arquivos = $state.raw<Anexo[]>([]);
   #f = $state.raw<Partial<Record<NomeFonte, Fonte & { cursor: string | null }>>>({});
@@ -104,7 +105,11 @@ export class Historia {
       this.abrindo = false;
     }
   }
-  readonly buscaAlergias = async (): Promise<void> => void (this.alergias = (await le<{ itens: Alergia[] }>(`/pacientes/${this.id}/alergias`)).itens);
+  readonly buscaAlergias = async (): Promise<void> => {
+    const a = await le<{ itens: Alergia[]; perguntada?: Perguntada | null }>(`/pacientes/${this.id}/alergias`);
+    this.alergias = a.itens;
+    this.perguntada = a.perguntada ?? null;
+  };
   async maisAntigos(): Promise<void> {
     const l = Object.entries(this.#f).filter(([, f]) => f.mais);
     await Promise.all(l.map(([n, f]) => this.#busca[n as NomeFonte](f.cursor)));

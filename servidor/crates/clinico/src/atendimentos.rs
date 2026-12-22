@@ -27,6 +27,7 @@ pub struct Atendimento {
     situacao: String,
     paciente: Value,
     alergias: Value,
+    alergia_perguntada: Option<Value>,
     profissional: Value,
     compromisso_id: Option<Uuid>,
     texto: String,
@@ -57,7 +58,9 @@ macro_rules! tela {
                 jsonb_build_object('id', f.id, 'nome', f.nome) as profissional, \
                 (select coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'substancia', l.substancia, \
                         'reacao', l.reacao, 'gravidade', l.gravidade) order by l.registrada_em), '[]') \
-                    from alergias l where l.paciente_id = a.paciente_id and l.retirada_em is null) as alergias, \
+                    from alergias l where l.paciente_id = a.paciente_id and l.retirada_em is null) as alergias, ",
+            crate::avisos::perguntou_de!(),
+            " as alergia_perguntada, \
                 (select coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'texto', d.texto, 'autor', u.nome, \
                         'criado_em', d.criado_em) order by d.criado_em, d.id), '[]') \
                     from adendos d left join usuarios u on u.id = d.usuario_id where d.atendimento_id = a.id) as adendos, \

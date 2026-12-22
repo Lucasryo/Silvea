@@ -4,10 +4,11 @@
   import { atendimento, linhaDe } from '../atendimento/linha';
   import PopUltima from '../atendimento/PopUltima.svelte';
   import { le } from '../nucleo/api';
+  import { naoTem } from '../atendimento/alergia';
   import { sessao } from '../nucleo/sessao.svelte';
   import { alta, diaFalado, diaLongo, horaDe, partes } from '../nucleo/tempo';
   import { primeiro } from '../nucleo/texto';
-  import type { Alergia, Atendimento, Compromisso, PassoDaLinha, RespostasDele } from '../nucleo/tipos';
+  import type { Alergia, Perguntada, Atendimento, Compromisso, PassoDaLinha, RespostasDele } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
 
@@ -17,7 +18,7 @@
   const c = $derived(agenda.doDia(sessao.hoje).filter((x) => x.profissional_id === meu && x.situacao === 'chegou').sort((a, b) => (chegou(a) < chegou(b) ? -1 : 1))[0]);
   const id = $derived(c?.id);
 
-  interface Lido { alergias: Alergia[] | null; passos: PassoDaLinha[]; ultima: Atendimento | null; contou: RespostasDele | null; falhou: boolean }
+  interface Lido { alergias: Alergia[] | null; perguntada: Perguntada | null; passos: PassoDaLinha[]; ultima: Atendimento | null; contou: RespostasDele | null; falhou: boolean }
   let lido = $state.raw<Lido | null>(null);
   $effect(() => {
     if (!id) return;
@@ -27,13 +28,13 @@
     let falhou = false;
     const ou = <T, R>(q: Promise<T>, r: R): Promise<T | R> => q.catch(() => ((falhou = true), r));
     void Promise.all([
-      ou(le<{ itens: Alergia[] }>(`/pacientes/${p}/alergias`).then((r) => r.itens), null),
+      ou(le<{ itens: Alergia[]; perguntada?: Perguntada | null }>(`/pacientes/${p}/alergias`), null),
       ou(linhaDe(p).then(async (l) => {
         const passos = l.filter((x) => x.tipo === 'atendimento' && x.situacao === 'encerrado');
         return { passos, ultima: passos[0] ? await atendimento(passos[0].id) : null };
       }), { passos: [], ultima: null }),
       ou(le<RespostasDele>(`/preconsultas/${h}`), null),
-    ]).then(([alergias, l, contou]) => id === h && (lido = { alergias, ...l, contou, falhou }));
+    ]).then(([alergias, l, contou]) => id === h && (lido = { alergias: alergias?.itens ?? null, perguntada: alergias?.perguntada ?? null, ...l, contou, falhou }));
   });
   const nome = $derived(primeiro(c?.paciente.nome ?? ''));
   const r = $derived(lido?.contou?.respostas ?? null);
@@ -53,6 +54,7 @@
         <dd>
           {#if lido.alergias === null}Não deu para ver. Confira na ficha.
           {:else if lido.alergias.length}<b><Icone nome="alerta" t={18} />{lido.alergias.map((a) => a.substancia + (a.reacao ? `, ${a.reacao.toLowerCase()}` : '')).join('. ')}</b>
+          {:else if lido.perguntada}Diz não ter <small>{naoTem(lido.perguntada)}</small>
           {:else}Nenhuma registrada{/if}
           {#if novas.length}<small>Contou no celular: {novas.map((n) => n.substancia).join(', ')}. Falta registrar.</small>{/if}
         </dd>
