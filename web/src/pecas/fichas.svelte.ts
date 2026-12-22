@@ -9,6 +9,14 @@ class Fichas {
   de(id: Id): Paciente | undefined {
     return this.#m.get(id);
   }
+  poe(p: Paciente): void {
+    this.#m.set(p.id, p);
+  }
+  async traz(id: Id): Promise<Paciente> {
+    const p = await le<Paciente>(`/pacientes/${id}`);
+    this.poe(p);
+    return p;
+  }
   busca(id: Id): void {
     if (this.#indo.has(id)) return;
     this.#indo.add(id);

@@ -1,0 +1,99 @@
+<script lang="ts">
+  import { untrack } from 'svelte';
+  import DoPaciente from '../cadastro/DoPaciente.svelte';
+  import { ehErro, le, pede, recado } from '../nucleo/api';
+  import { avisos } from '../nucleo/avisos.svelte';
+  import { sessao } from '../nucleo/sessao.svelte';
+  import { diaCheio } from '../nucleo/tempo';
+  import { primeiro } from '../nucleo/texto';
+  import type { Paciente } from '../nucleo/tipos';
+  import Autoriza from './Autoriza.svelte';
+  import Campo from './Campo.svelte';
+  import { cpf, telefone } from './diz';
+
+  /** A aba Cadastro: o que a clínica sabe da pessoa e o que ela autorizou. Cada linha se edita no lugar. */
+  type Chave = 'nome' | 'nome_social' | 'nascimento' | 'telefone' | 'email' | 'cpf' | 'convenio' | 'convenio_validade';
+  const { p, nome, completa, onmudou }: { p: Paciente; nome: string; completa?: string | null; onmudou: (p: Paciente) => void } = $props();
+  const edita = $derived(sessao.pode('EditarPaciente'));
+  const vencido = $derived(Boolean(p.convenio_validade && p.convenio_validade < sessao.hoje));
+  const campos = $state<Partial<Record<Chave, ReturnType<typeof Campo>>>>({});
+  $effect(() => {
+    const k = completa as Chave | null;
+    // Só o pedido abre o campo: o que se digita nele não pode abrir de novo.
+    if (k) untrack(() => void campos[k]?.abre());
+  });
+
+  async function manda(k: Chave, v: string | null, de: Paciente): Promise<Paciente> {
+    try {
+      return await pede<Paciente>('PATCH', `/pacientes/${de.id}`, { versao: de.versao, [k]: v });
+    } catch (e) {
+      // Outra pessoa mexeu em outro campo: com a ficha nova, este ainda vale.
+      if (!ehErro(e, 'versao_antiga')) throw e;
+      const nova = await le<Paciente>(`/pacientes/${de.id}`);
+      if (nova[k] !== de[k]) {
+        onmudou(nova);
+        throw new Error('Outra pessoa mudou isto agora. Confira e tente de novo.');
+      }
+      return pede<Paciente>('PATCH', `/pacientes/${de.id}`, { versao: nova.versao, [k]: v });
+    }
+  }
+  const DIZ: Record<Chave, string> = { nome: 'Nome', nome_social: 'Nome social', nascimento: 'Nascimento', telefone: 'Telefone', email: 'E-mail', cpf: 'CPF', convenio: 'Convênio', convenio_validade: 'Validade' };
+  const guarda = (k: Chave) => async (v: string | null): Promise<string> => {
+    const antes = p[k];
+    try {
+      const n = await manda(k, v, p);
+      onmudou(n);
+      avisos.mostra(`${DIZ[k]} guardado.`, () => void manda(k, antes, n).then(onmudou, (e: unknown) => avisos.ruim(recado(e))));
+      return '';
+    } catch (e) {
+      return e instanceof Error && !('codigo' in e) ? e.message : recado(e);
+    }
+  };
+</script>
+
+<div class="duas">
+  <section class="cartao" aria-label="Dados de {primeiro(nome)}">
+    {#each Object.keys(DIZ) as Chave[] as k (k)}
+      {#if edita ? k !== 'convenio_validade' || p.convenio : p[k]}
+        <Campo
+          bind:this={campos[k]}
+          nome={DIZ[k]}
+          valor={p[k]}
+          pode={edita}
+          tipo={k === 'nascimento' || k === 'convenio_validade' ? 'date' : k === 'telefone' || k === 'cpf' ? 'tel' : k === 'email' ? 'email' : 'text'}
+          mostra={k === 'nascimento' || k === 'convenio_validade' ? (p[k] ? diaCheio(p[k]!) : '') : k === 'telefone' && p.telefone ? telefone(p.telefone) : k === 'cpf' && p.cpf ? cpf(p.cpf) : undefined}
+          vazio={k === 'nome_social' ? 'Usar outro nome' : k === 'convenio' ? 'Particular' : 'Completar'}
+          maximo={k === 'telefone' ? 16 : k === 'cpf' ? 14 : k === 'convenio' ? 80 : 160}
+          arruma={k === 'telefone' ? telefone : k === 'cpf' ? cpf : undefined}
+          ruim={k === 'convenio_validade' && vencido}
+          onguarda={guarda(k)}
+        />
+      {/if}
+    {/each}
+  </section>
+  <div class="lado">
+    <section class="cartao"><h2>Endereço, contatos e recados</h2><DoPaciente id={p.id} {nome} /></section>
+    {#if sessao.tem('consentimentos')}<section class="cartao"><h2>O que {primeiro(nome)} autorizou</h2><Autoriza paciente={p.id} {nome} /></section>{/if}
+  </div>
+</div>
+
+<style>
+  .duas {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+    gap: 16px;
+    align-items: start;
+  }
+  .lado {
+    display: grid;
+    gap: 16px;
+    min-width: 0;
+  }
+  .cartao {
+    min-width: 0;
+    padding: 14px 18px;
+  }
+  h2 {
+    margin-bottom: 6px;
+  }
+</style>

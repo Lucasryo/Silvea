@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest';
+import { daLinha, desdeAUltima, dosExames, dosMovimentos, junta, porDia, regua, type Evento, type TipoEvento } from './historia';
+
+const dia = (q: string): string => q.slice(0, 10);
+const e = (tipo: TipoEvento, d: string, o: Partial<Evento> = {}): Evento => ({ chave: `${tipo}:${o.id ?? d}`, tipo, id: d, dia: d, quando: `${d}T12:00:00Z`, titulo: tipo, texto: '', quem: null, prof: null, ...o });
+
+describe('a linha do tempo única', () => {
+  it('põe tudo em ordem, sem repetir', () => {
+    const l = junta([{ eventos: [e('consulta', '2026-11-20'), e('consulta', '2026-09-18')], mais: false }, { eventos: [e('receita', '2026-11-20', { quando: '2026-11-20T15:00:00Z' }), e('consulta', '2026-09-18')], mais: false }]);
+    expect(l.map((x) => x.chave)).toEqual(['receita:2026-11-20', 'consulta:2026-11-20', 'consulta:2026-09-18']);
+  });
+  it('não mostra buraco: abaixo do que uma fonte trouxe, espera a próxima página', () => {
+    const consultas = { eventos: [e('consulta', '2026-11-20'), e('consulta', '2026-06-01')], mais: true };
+    const papeis = { eventos: [e('documento', '2026-10-01'), e('documento', '2024-01-01')], mais: false };
+    expect(junta([consultas, papeis]).map((x) => x.dia)).toEqual(['2026-11-20', '2026-10-01', '2026-06-01']);
+    expect(junta([{ ...consultas, mais: false }, papeis])).toHaveLength(4);
+  });
+  it('o horário atendido some quando a consulta dele já está na linha, a falta não', () => {
+    const c = e('consulta', '2026-11-20', { prof: 'davi' });
+    const veio = e('horario', '2026-11-20', { prof: 'davi' });
+    const falta = e('horario', '2026-11-20', { id: 'f', prof: 'davi', etiqueta: { t: 'Faltou', tom: 'atencao' } });
+    expect(junta([{ eventos: [c, veio, falta], mais: false }]).map((x) => x.chave).sort()).toEqual(['consulta:2026-11-20', 'horario:f']);
+    expect(junta([{ eventos: [veio], mais: false }])).toHaveLength(1);
+  });
+  it('agrupa a visita pelo dia', () => {
+    expect(porDia([e('receita', '2026-11-20'), e('consulta', '2026-11-20'), e('consulta', '2026-09-18')]).map((d) => d.itens.length)).toEqual([2, 1]);
+  });
+  it('marca o que os outros fizeram desde a última consulta de quem abriu', () => {
+    const l = [e('receita', '2026-11-20', { quem: 'Dr. Davi' }), e('dinheiro', '2026-11-20'), e('consulta', '2026-09-18', { quem: 'Dra. Marina' }), e('consulta', '2026-01-02', { quem: 'Dr. Davi' })];
+    const r = desdeAUltima(l, { id: 'm', nomes: ['Dra. Marina'] }, '2026-12-22');
+    expect([...r.novos]).toEqual(['receita:2026-11-20']);
+    expect(desdeAUltima(l, null, '2026-12-22').novos.size).toBe(0);
+  });
+  it('a consulta sem texto diz isso, e a receita cancelada leva a palavra', () => {
+    const l = daLinha([{ tipo: 'atendimento', id: 'a', quando: '2026-12-21T10:00:00Z', profissional: 'Dra. Marina', resumo: 'Queixa Dor de cabeça', situacao: 'encerrado' }, { tipo: 'receita', id: 'r', quando: '2026-12-21T10:00:00Z', profissional: null, resumo: 'Dipirona', situacao: 'cancelada' }], dia);
+    expect(l[0]!.texto).toBe('Dor de cabeça');
+    expect(l[1]!.etiqueta?.t).toBe('cancelada');
+  });
+  it('exame com valor fora da faixa conta quais', () => {
+    const i = (nome: string, fora: 'acima' | 'dentro') => ({ nome, valor: 4.9, texto: null, unidade: null, faixa_min: null, faixa_max: null, faixa_texto: null, fora });
+    const [x] = dosExames([{ id: 'x', nome: 'Hemograma', feito_em: '2026-12-03', laboratorio: null, anexo_id: null, registrado_por: '', registrado_em: '2026-12-04T10:00:00Z', retirado_em: null, retirado_motivo: null, versao: 1, itens: [i('TSH', 'acima'), i('Glicose', 'dentro')] }]);
+    expect(x!.texto).toBe('TSH 4,9');
+    expect(x!.etiqueta?.t).toBe('1 fora da faixa');
+  });
+  it('dinheiro, mensagem e horário vêm do mesmo lugar com a etiqueta certa', () => {
+    const m = (tipo: 'horario' | 'dinheiro' | 'mensagem', situacao: string) => ({ tipo, id: situacao, quando: '2026-12-01T10:00:00Z', titulo: 'x', texto: null, situacao, valor: tipo === 'dinheiro' ? 35000 : null, por: null });
+    expect(dosMovimentos([m('dinheiro', 'previsto'), m('mensagem', 'enviada'), m('horario', 'finalizado'), m('horario', 'faltou')], dia).map((x) => x.etiqueta?.t)).toEqual(['a receber', undefined, undefined, 'Faltou']);
+  });
+  it('a régua cobre ao menos um ano e deixa o futuro à direita do agora', () => {
+    const r = regua([e('consulta', '2026-11-20'), e('horario', '2027-02-10')], '2026-12-22');
+    expect(r.em('2026-11-20')).toBeLessThan(r.em('2026-12-22'));
+    expect(r.em('2027-02-10')).toBeGreaterThan(r.em('2026-12-22'));
+    expect(r.anos.map((a) => a.a)).toEqual(['2026', '2027']);
+    expect(regua([e('consulta', '2026-11-20')], '2026-12-22').anos.map((a) => a.a)).toEqual(['2026']);
+  });
+});

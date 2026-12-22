@@ -1,93 +1,118 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { agenda } from '../agenda/estado.svelte';
-  import { NOME } from '../agenda/grade';
-  import DoPaciente from '../cadastro/DoPaciente.svelte';
-  import type { OrcamentoCurto } from '../dinheiro/tipos';
-  import { ehErro, le, pede, recado } from '../nucleo/api';
+  import { pasta } from '../agenda/pasta';
+  import { le, pede, recado } from '../nucleo/api';
+  import type { Mudou } from '../nucleo/aovivo';
   import { avisos } from '../nucleo/avisos.svelte';
-  import { reais } from '../nucleo/dinheiro';
   import { uuid7 } from '../nucleo/id';
   import { pedidos } from '../nucleo/pedidos.svelte';
-  import { rota } from '../nucleo/rota.svelte';
-  import type { Mudou } from '../nucleo/aovivo';
+  import { liga, rota } from '../nucleo/rota.svelte';
   import { aoVivo, sessao } from '../nucleo/sessao.svelte';
   import { alta, anos, diaCheio, diaFalado, horaDe, idade, partes } from '../nucleo/tempo';
   import { lista, primeiro } from '../nucleo/texto';
-  import type { Atendimento, Compromisso, DocumentoCurto, Id, Lista, Paciente } from '../nucleo/tipos';
+  import type { Atendimento, Compromisso, Paciente } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
+  import Abas from '../pecas/novas/Abas.svelte';
   import Rosto from '../pecas/Rosto.svelte';
-  import Autoriza from './Autoriza.svelte';
-  import Campo from './Campo.svelte';
-  import { cpf, telefone } from './diz';
+  import { faz, telefone } from './diz';
+  import { DA_ABA, type Aba, type Evento } from './historia';
+  import { historiaDe } from './historia.svelte';
+  import LinhaDaVida from './LinhaDaVida.svelte';
+  import { pacientes } from './lista.svelte';
+  import Mais from './Mais.svelte';
+  import Rio from './Rio.svelte';
   import Solta from './Solta.svelte';
-  import PopQuemViu from './PopQuemViu.svelte';
-  import Arquivos from './Arquivos.svelte';
-  import Prontuario from './Prontuario.svelte';
 
-  const { paciente, onmudou, onhorario }: { paciente: Paciente; onmudou: (p: Paciente) => void; onhorario: (c: Compromisso, de: Origem) => void } = $props();
-  const p = $derived(paciente);
+  /**
+   * A pessoa inteira numa página: quem ela é fica preso no alto, e embaixo corre a história dela.
+   * O prontuário vem fechado: abrir é um gesto, porque fica no histórico com nome e hora.
+   */
+  const { paciente: p, onmudou, onhorario }: { paciente: Paciente; onmudou: (p: Paciente) => void; onhorario: (c: Compromisso, de: Origem) => void } = $props();
   const nome = $derived(p.nome_social ?? p.nome);
-  const edita = $derived(sessao.pode('EditarPaciente'));
-  const vencido = $derived(Boolean(p.convenio_validade && p.convenio_validade < sessao.hoje));
-  type Chave = 'nome' | 'nome_social' | 'nascimento' | 'telefone' | 'email' | 'cpf' | 'convenio' | 'convenio_validade';
-  const campos = $state<Partial<Record<Chave, ReturnType<typeof Campo>>>>({});
-  const FALTA: Partial<Record<Chave, string>> = { telefone: 'telefone', nascimento: 'nascimento', cpf: 'CPF', email: 'e-mail' };
-  const faltam = $derived((Object.keys(FALTA) as Chave[]).filter((k) => !p[k]));
-
-  async function manda(k: Chave, v: string | null, de: Paciente): Promise<Paciente> {
-    try {
-      return await pede<Paciente>('PATCH', `/pacientes/${de.id}`, { versao: de.versao, [k]: v });
-    } catch (e) {
-      // Outra pessoa mexeu em outro campo: com a ficha nova, este ainda vale.
-      if (!ehErro(e, 'versao_antiga')) throw e;
-      const nova = await le<Paciente>(`/pacientes/${de.id}`);
-      if (nova[k] !== de[k]) {
-        onmudou(nova);
-        throw new Error('Outra pessoa mudou isto agora. Confira e tente de novo.');
-      }
-      return pede<Paciente>('PATCH', `/pacientes/${de.id}`, { versao: nova.versao, [k]: v });
-    }
-  }
-  const DIZ: Record<Chave, string> = { nome: 'Nome', nome_social: 'Nome social', nascimento: 'Nascimento', telefone: 'Telefone', email: 'E-mail', cpf: 'CPF', convenio: 'Convênio', convenio_validade: 'Validade' };
-  const guarda = (k: Chave) => async (v: string | null): Promise<string> => {
-    const antes = p[k];
-    try {
-      const n = await manda(k, v, p);
-      onmudou(n);
-      avisos.mostra(`${DIZ[k]} guardado.`, () => void manda(k, antes, n).then(onmudou, (e: unknown) => avisos.ruim(recado(e))));
-      return '';
-    } catch (e) {
-      return e instanceof Error && !('codigo' in e) ? e.message : recado(e);
-    }
-  };
-
-  // Os horários desta pessoa que já estão na memória da agenda, e o próximo, que a ficha traz.
-  const horarios = $derived.by(() => {
-    const m = new Map<Id, Compromisso>();
-    if (p.proximo) m.set(p.proximo.id, p.proximo);
-    for (const c of agenda.comps.values()) if (c.paciente.id === p.id && c.situacao !== 'cancelado') m.set(c.id, c);
-    return [...m.values()].sort((a, b) => a.inicio.localeCompare(b.inicio));
-  });
-  let papeis = $state.raw<DocumentoCurto[] | null>(null);
-  let orcamentos = $state.raw<OrcamentoCurto[] | null>(null);
-  let quem = $state<Origem | null>(null);
-  let indo = $state(false);
-  /** Sobe a cada arquivo ou exame que chega, daqui ou de outra tela. */
-  let chegou = $state(0);
+  const eu = $derived({ id: p.id, nome });
+  // svelte-ignore state_referenced_locally
+  const h = historiaDe(p.id);
   const lePront = $derived(sessao.pode('VerProntuario'));
+  const edita = $derived(sessao.pode('EditarPaciente'));
+  const atende = $derived(sessao.pode('EditarProntuario') && Boolean(sessao.eu?.usuario.profissional_id));
+  const vencido = $derived(Boolean(p.convenio_validade && p.convenio_validade < sessao.hoje));
+  const hoje = $derived(agenda.doDia(sessao.hoje).find((c) => c.paciente.id === p.id && (c.situacao === 'chegou' || c.situacao === 'atendimento')));
+  const proximo = $derived(h.eventos.filter((e) => e.tipo === 'horario' && Date.parse(e.quando) > sessao.agora && !['Cancelado', 'Faltou'].includes(e.etiqueta?.t ?? '')).at(-1));
+  const grave = $derived(h.alergias.some((a) => a.gravidade === 'grave'));
+  /** O último de cada, para quem só quer saber como a pessoa está sem ler a história toda. */
+  const ultimos = $derived(
+    h.aberto
+      ? ([
+          ['Consulta', h.eventos.find((e) => e.tipo === 'consulta' && e.texto && e.dia < sessao.hoje)],
+          ['Receita', h.eventos.find((e) => e.tipo === 'receita' && !e.etiqueta)],
+          ['Exame alterado', h.eventos.find((e) => e.tipo === 'exame' && e.etiqueta)],
+        ] as [string, Evento | undefined][]).filter((x): x is [string, Evento] => Boolean(x[1]))
+      : [],
+  );
+  const FALTA = { telefone: 'telefone', nascimento: 'nascimento', cpf: 'CPF', email: 'e-mail' } as const;
+  const faltam = $derived((Object.keys(FALTA) as (keyof typeof FALTA)[]).filter((k) => !p[k]));
+
+  // Abas: só as que esta pessoa pode ver, com o tanto que há dentro.
+  const conta = (a: keyof typeof DA_ABA): number => h.eventos.filter((e) => DA_ABA[a].includes(e.tipo)).length;
+  const abas = $derived.by(() => {
+    const l: { v: Aba; t: string; n?: number | undefined }[] = [{ v: '', t: 'Tudo' }];
+    const poe = (v: keyof typeof DA_ABA, t: string, sempre: boolean): void => {
+      const n = conta(v);
+      if (sempre || n) l.push({ v, t, n: n || undefined });
+    };
+    poe('consultas', 'Consultas', true);
+    poe('receitas', 'Receitas', lePront);
+    poe('exames', 'Exames', lePront);
+    poe('documentos', 'Documentos', true);
+    poe('dinheiro', 'Dinheiro', sessao.pode('VenderPacote'));
+    poe('mensagens', 'Mensagens', false);
+    l.push({ v: 'cadastro', t: 'Cadastro' });
+    return l;
+  });
+  const aba = $derived<Aba>(abas.find((a) => a.v === rota.parametros.get('aba'))?.v ?? '');
+  function vaiAba(a: Aba): void {
+    completa = null;
+    rota.vai(`/pacientes/${p.id}${a ? `?aba=${a}` : ''}`, true);
+  }
+  let completa = $state<string | null>(null);
+  const VAZIO: Record<Aba, string> = $derived({
+    '': `Ainda não há nada aqui. O primeiro horário de ${primeiro(nome)} começa a história.`,
+    consultas: 'Nenhuma consulta até hoje.',
+    receitas: 'Nenhuma receita até hoje.',
+    exames: 'Nenhum resultado digitado. Arraste o laudo para a ficha ou digite o resultado.',
+    documentos: 'Nenhum papel até hoje. Arraste um arquivo para cá.',
+    dinheiro: `Nenhum orçamento ou pagamento de ${primeiro(nome)}.`,
+    mensagens: 'Nenhuma mensagem.',
+    cadastro: '',
+  });
+  /** O que ainda está trancado nesta aba. */
+  const falta = $derived(lePront && !h.aberto && !['dinheiro', 'mensagens', 'cadastro'].includes(aba));
+
+  let vez = $state(0);
+  const chegou = (): void => {
+    vez++;
+    void h.refaz();
+  };
   onMount(() => aoVivo.ouve('mudou', (d) => {
     const m = d as Mudou;
-    if ((m.tipo === 'anexo' || m.tipo === 'exame') && m.id === p.id) chegou++;
+    if ((m.tipo === 'anexo' || m.tipo === 'exame') && m.id === p.id) chegou();
   }));
-  onMount(() => {
-    if (sessao.pode('VerDocumentos') && !lePront) void le<Lista<DocumentoCurto>>(`/documentos?paciente_id=${p.id}`).then((r) => (papeis = r.itens), () => {});
-    if (sessao.pode('VenderPacote')) void le<Lista<OrcamentoCurto>>(`/orcamentos?paciente_id=${p.id}`).then((r) => (orcamentos = r.itens), () => {});
+  onMount(() => void h.fora());
+  $effect(() => {
+    void [...agenda.comps.values()].length;
+    const x = p;
+    untrack(() => h.daAgenda(x));
   });
-  const SITU: Record<OrcamentoCurto['situacao'], string> = { rascunho: 'rascunho', enviado: 'sem resposta', fechado: 'fechou', recusado: 'não quis' };
-  const eu = $derived({ id: p.id, nome });
-  async function atende(): Promise<void> {
+  let erro = $state('');
+  async function abre(): Promise<void> {
+    erro = '';
+    await h.abre().catch((e: unknown) => (erro = recado(e)));
+  }
+
+  let indo = $state(false);
+  async function comeca(): Promise<void> {
     indo = true;
     try {
       const a = await pede<Atendimento>('POST', '/atendimentos', { id: uuid7(), paciente_id: p.id }, { repete: true });
@@ -97,186 +122,374 @@
       indo = false;
     }
   }
+  const marca = (): void => {
+    pedidos.marcar = { paciente: eu };
+    rota.vai('/agenda');
+  };
+
+  type Aberto = { q: 'mais' | 'alergia'; de: Origem } | { q: 'consulta' | 'arquivo'; i: number; de: Origem } | { q: 'mensagem'; e: Evento; de: Origem };
+  let pop = $state.raw<Aberto | null>(null);
+  const some = (): void => void (pop = null);
+  const consultas = $derived(h.passos.filter((x) => x.tipo === 'atendimento'));
+  const fixo = (e: Evento): boolean => (e.tipo === 'receita' && !sessao.pode('Prescrever')) || (e.tipo === 'dinheiro' && !sessao.pode('VerFinanceiro'));
+  async function toca(e: Evento, de: Origem): Promise<void> {
+    if (e.tipo === 'consulta') pop = { q: 'consulta', i: consultas.findIndex((c) => c.id === e.id), de };
+    else if (e.tipo === 'receita') rota.vai(`/receita/${e.id}`);
+    else if (e.tipo === 'documento') rota.vai(`/documentos/${e.id}`);
+    else if (e.tipo === 'orcamento') rota.vai(`/orcamentos/${e.id}`);
+    else if (e.tipo === 'dinheiro') rota.vai('/caixa');
+    else if (e.tipo === 'exame') vaiAba('exames');
+    else if (e.tipo === 'arquivo') pop = { q: 'arquivo', i: h.arquivos.findIndex((a) => a.id === e.id), de };
+    else if (e.tipo === 'mensagem') pop = { q: 'mensagem', e, de };
+    else {
+      const c = agenda.comps.get(e.id) ?? (await le<Compromisso>(`/agenda/compromissos/${e.id}`).catch((x: unknown) => void avisos.ruim(recado(x))));
+      if (c) onhorario(c, de);
+    }
+  }
+  let rio = $state<ReturnType<typeof Rio>>();
+  const antes = $derived(pacientes.vizinho(p.id, -1));
+  const depois = $derived(pacientes.vizinho(p.id, 1));
+  const vaiPara = (id: string | null): void => void (id && rota.vai(`/pacientes/${id}${aba ? `?aba=${aba}` : ''}`, true));
+  function tecla(e: KeyboardEvent): void {
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]') || (e.target as Element).matches?.('input, textarea, select, [contenteditable]')) return;
+    if (e.key === 'j' || e.key === 'k') vaiPara(e.key === 'j' ? depois : antes);
+    else if (e.key === 'Escape') rota.vai('/pacientes');
+  }
 </script>
 
-<article>
-  <header class="sobe">
-    <Rosto {nome} t={76} />
-    <div class="cresce">
-      <h1>{nome}</h1>
-      <p class="apoio">{[p.nome_social && `registro: ${p.nome}`, anos(idade(p.nascimento, sessao.hoje)), p.convenio ?? 'particular'].filter(Boolean).join(', ')}</p>
-      {#if vencido}<p class="etiqueta critico"><Icone nome="alerta" t={15} />Convênio venceu em {diaCheio(p.convenio_validade!)}</p>{/if}
+<svelte:window onkeydown={tecla} />
+<div class="preso sem-papel">
+  <div class="quem">
+    <a class="bt solto so" href="/pacientes" aria-label="Voltar para a lista" {@attach liga}><Icone nome="esq" t={18} /></a>
+    <Rosto {nome} t={40} vivo={Boolean(hoje)} />
+    <div class="nome">
+      <h1 class="corta">{nome}</h1>
+      <p class="corta">{[p.nome_social && `registro: ${p.nome}`, anos(idade(p.nascimento, sessao.hoje)), p.convenio ?? 'Particular'].filter(Boolean).join(', ')}{#if p.telefone}<span class="fone">{telefone(p.telefone)}</span>{/if}</p>
     </div>
-  </header>
-  <div class="acoes sobe" style:--i={1}>
-    {#if sessao.pode('EditarProntuario') && sessao.eu?.usuario.profissional_id}<button class="bt tinta" disabled={indo} onclick={atende}><Icone nome="corpo" t={18} />Atender</button>{/if}
-    {#if sessao.pode('EditarAgenda')}<button class="bt tinta" onclick={() => { pedidos.marcar = { paciente: eu }; rota.vai('/agenda'); }}><Icone nome="agenda" t={18} />Marcar horário</button>{/if}
-    {#if p.telefone}<a class="bt" href="tel:{p.telefone.replace(/\D/g, '')}"><Icone nome="telefone" t={18} />{telefone(p.telefone)}</a>{/if}
-    {#if sessao.pode('Prescrever')}<button class="bt" onclick={() => { pedidos.receita = { paciente: eu, atendimento_id: null, frases: [] }; rota.vai('/receita'); }}><Icone nome="receita" t={18} />Receita</button>{/if}
-    {#if sessao.tem('recados')}<button class="bt" onclick={() => { pedidos.recado = eu; rota.vai('/interno'); }}><Icone nome="conversa" t={18} />Recado</button>{/if}
-    {#if edita || lePront}<Solta id={p.id} {nome} onpronto={() => chegou++} />{/if}
+    <div class="avisos">
+      {#if h.aberto}<button class={['etiqueta', { critico: grave, atencao: h.alergias.length && !grave }]} onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}>{#if h.alergias.length}<Icone nome="alerta" t={14} />Alergia a {lista(h.alergias.map((a) => a.substancia.toLowerCase()))}{:else}Sem alergia registrada{/if}</button>{/if}
+      {#if vencido}<button class="etiqueta critico" onclick={() => vaiAba('cadastro')}>Convênio venceu em {diaCheio(p.convenio_validade!)}</button>{/if}
+    </div>
+    <div class="acoes">
+      {#if p.telefone}<a class="bt so liga" href="tel:{p.telefone.replace(/\D/g, '')}" aria-label="Ligar para {primeiro(nome)}"><Icone nome="telefone" t={18} /></a>{/if}
+      {#if antes || depois}<span class="passa"><button class="bt solto so" aria-label="Pessoa anterior da lista" title="Anterior (K)" disabled={!antes} onclick={() => vaiPara(antes)}><Icone nome="cima" t={17} /></button><button class="bt solto so" aria-label="Próxima pessoa da lista" title="Próxima (J)" disabled={!depois} onclick={() => vaiPara(depois)}><Icone nome="baixo" t={17} /></button></span>{/if}
+      {#if edita || lePront}<Solta id={p.id} {nome} onpronto={chegou} />{/if}
+      <button class="bt so" aria-label="Mais ações" onclick={(e) => (pop = { q: 'mais', de: origemDe(e) })}><Icone nome="tres" t={18} /></button>
+      {#if sessao.pode('EditarAgenda')}<button class={['bt', { tinta: !atende }]} onclick={marca}><Icone nome="agenda" t={17} />Marcar</button>{/if}
+      {#if atende}<button class="bt tinta" disabled={indo} onclick={comeca}>{hoje?.situacao === 'atendimento' ? 'Voltar à consulta' : 'Atender'}</button>{/if}
+    </div>
   </div>
+  <div class="abas-daqui"><Abas nome="Partes da ficha" opcoes={abas} valor={aba} onmuda={vaiAba} /></div>
+</div>
 
-  {#if edita && faltam.length}
-    <p class="falta sobe" style:--i={2}><Icone nome="lapis" t={18} /><span>Falta {lista(faltam.map((k) => FALTA[k]!))}. Aproveite que {primeiro(nome)} está por perto.</span><button class="bt link" onclick={() => campos[faltam[0]!]?.abre()}>Completar</button></p>
+<div class={['corpo', { so: aba === 'cadastro' }]}>
+  {#if p.junto_de}<p class="junta"><Icone nome="alerta" t={18} /><span class="cresce">Esta ficha foi juntada à de {p.junto_de.nome}. O que era dela está lá.</span><a class="bt" href="/pacientes/{p.junto_de.id}" {@attach liga}>Abrir a que vale</a></p>{/if}
+  {#if aba === 'cadastro'}{#await import('./DoCadastro.svelte') then { default: DoCadastro }}<DoCadastro {p} {nome} {completa} {onmudou} />{/await}
+  {:else}
+    <div class="meio">
+      {#if falta}
+        <div class="tranca sobe">
+          <Icone nome="cadeado" t={18} />
+          <p class="cresce"><b>O prontuário está fechado.</b> Abrir fica registrado com o seu nome e a hora.</p>
+          <button class="bt" disabled={h.abrindo} onclick={abre}>{h.abrindo ? 'Abrindo' : 'Abrir o prontuário'}</button>
+        </div>
+        {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
+      {/if}
+      {#if aba === '' && h.eventos.length > 2}<LinhaDaVida eventos={h.eventos} onvai={(d) => rio?.vai(d)} />{/if}
+      {#if aba === 'exames' && h.aberto}{#await import('./Exames.svelte') then { default: Exames }}<div class="cartao mesa"><Exames id={p.id} {vez} onmudou={chegou} /></div>{/await}{/if}
+      {#if aba === 'documentos'}{#await import('./Arquivos.svelte') then { default: Arquivos }}<Arquivos id={p.id} {nome} {vez} onmudou={chegou} />{/await}{/if}
+      {#if !(falta && (aba === 'receitas' || aba === 'exames'))}<Rio bind:this={rio} {h} {nome} so={aba ? DA_ABA[aba] : null} vazio={falta && aba === '' ? 'Nada fora do prontuário.' : VAZIO[aba]} {fixo} onabre={toca} />{/if}
+    </div>
+    <aside aria-label="Resumo de {primeiro(nome)}">
+      <section>
+        <h2>{hoje ? 'Agora' : 'Próximo horário'}</h2>
+        {#if hoje}
+          <button class="item agora" onclick={(e) => onhorario(hoje!, origemDe(e))}><b>{hoje.situacao === 'atendimento' ? `Em consulta desde ${horaDe(hoje.comecou_em ?? hoje.inicio, sessao.fuso)}` : `Na recepção desde ${horaDe(hoje.chegou_em ?? hoje.inicio, sessao.fuso)}`}</b><small>{agenda.nomeTipo(hoje.tipo_id) || 'Horário'} das {horaDe(hoje.inicio, sessao.fuso)} com {agenda.prof(hoje.profissional_id)?.curto ?? 'a equipe'}</small></button>
+        {:else if proximo}
+          <button class="item" style:--p={pasta(proximo.prof)} onclick={(e) => toca(proximo!, origemDe(e))}><b>{alta(diaFalado(partes(proximo.quando, sessao.fuso).dia, sessao.hoje))}, {horaDe(proximo.quando, sessao.fuso)}</b><small>{proximo.titulo}{proximo.prof ? ` com ${agenda.prof(proximo.prof)?.curto ?? ''}` : ''}</small></button>
+        {:else}<p class="apoio">Nada marcado daqui para a frente.</p>{/if}
+      </section>
+      {#if ultimos.length}
+        <section class="sobe">
+          <h2>Da última vez</h2>
+          {#each ultimos as [t, e] (t)}<button class="item" style:--p={pasta(e.prof)} disabled={fixo(e)} onclick={(x) => toca(e, origemDe(x))}><small>{t}, {faz(e.dia, sessao.hoje)}</small><span class="duas">{e.texto}</span></button>{/each}
+        </section>
+      {/if}
+      <section class="contato">
+        <h2>Contato</h2>
+        {#if p.telefone}<a class="dado" href="tel:{p.telefone.replace(/\D/g, '')}"><span>Telefone</span>{telefone(p.telefone)}</a>{/if}
+        {#if p.email}<a class="dado" href="mailto:{p.email}"><span>E-mail</span><i class="corta">{p.email}</i></a>{/if}
+        <p class="dado"><span>Convênio</span><i class="corta">{p.convenio ?? 'Particular'}</i></p>
+        {#if p.nascimento}<p class="dado"><span>Nascimento</span>{diaCheio(p.nascimento)}</p>{/if}
+        {#if edita && faltam.length}<p class="faltam">Falta {lista(faltam.map((k) => FALTA[k]))}. <button class="trecho" onclick={() => { const k = faltam[0]!; vaiAba('cadastro'); completa = k; }}>Completar</button></p>{/if}
+      </section>
+    </aside>
   {/if}
+</div>
 
-  {#if lePront}{#key p.id}<Prontuario id={p.id} {nome} vez={chegou} onmudou={() => chegou++} />{/key}{/if}
-
-  <div class="grade">
-    <section class="cartao sobe" style:--i={3}>
-      <h2>Horários</h2>
-      {#if horarios.length}
-        <ul class="linhas">{#each horarios as c (c.id)}
-          <li><button onclick={(e) => onhorario(c, origemDe(e))}><span class="cresce"><b>{alta(diaFalado(partes(c.inicio, sessao.fuso).dia, sessao.hoje))}, {horaDe(c.inicio, sessao.fuso)}</b><small>{agenda.nomeTipo(c.tipo_id) || 'Horário'} com {agenda.prof(c.profissional_id)?.curto ?? 'a equipe'}</small></span><span class={['etiqueta', { feito: c.situacao === 'chegou', cor: c.situacao === 'atendimento' || c.situacao === 'confirmado', atencao: c.situacao === 'faltou' }]}>{NOME[c.situacao]}</span></button></li>
-        {/each}</ul>
-      {:else}<p class="apoio">Nada marcado daqui para a frente.</p>{/if}
-    </section>
-
-    {#if orcamentos}
-      <section class="cartao sobe" style:--i={4}>
-        <h2>Orçamentos</h2>
-        {#if orcamentos.length}
-          <ul class="linhas">{#each orcamentos.slice(0, 5) as o (o.id)}<li><button onclick={() => rota.vai('/orcamentos')}><span class="cresce"><b class="corta">{o.titulo}</b><small>{reais(o.a_pagar)}{o.parcelas > 1 ? ` em ${o.parcelas} vezes` : ''}</small></span><span class={['etiqueta', { feito: o.situacao === 'fechado', atencao: o.situacao === 'enviado' }]}>{SITU[o.situacao]}</span></button></li>{/each}</ul>
-        {:else}<p class="apoio">Nenhum orçamento para {primeiro(nome)}.</p>{/if}
-      </section>
-    {/if}
-
-    <section class="cartao sobe" style:--i={4}>
-      <h2>Cadastro</h2>
-      {#each Object.keys(DIZ) as Chave[] as k (k)}
-        {#if edita ? k !== 'convenio_validade' || p.convenio : p[k]}
-          <Campo
-            bind:this={campos[k]}
-            nome={DIZ[k]}
-            valor={p[k]}
-            pode={edita}
-            tipo={k === 'nascimento' || k === 'convenio_validade' ? 'date' : k === 'telefone' || k === 'cpf' ? 'tel' : k === 'email' ? 'email' : 'text'}
-            mostra={k === 'nascimento' || k === 'convenio_validade' ? (p[k] ? diaCheio(p[k]!) : '') : k === 'telefone' && p.telefone ? telefone(p.telefone) : k === 'cpf' && p.cpf ? cpf(p.cpf) : undefined}
-            vazio={k === 'nome_social' ? 'Usar outro nome' : k === 'convenio' ? 'Particular' : 'Completar'}
-            maximo={k === 'telefone' ? 16 : k === 'cpf' ? 14 : k === 'convenio' ? 80 : 160}
-            arruma={k === 'telefone' ? telefone : k === 'cpf' ? cpf : undefined}
-            ruim={k === 'convenio_validade' && vencido}
-            onguarda={guarda(k)}
-          />
-        {/if}
-      {/each}
-      {#key p.id}<DoPaciente id={p.id} {nome} />{/key}
-    </section>
-
-    {#if sessao.tem('consentimentos')}<section class="cartao sobe" style:--i={5}><h2>O que {primeiro(nome)} autorizou</h2>{#key p.id}<Autoriza paciente={p.id} {nome} />{/key}</section>{/if}
-
-    {#if !lePront}<div class="cartao"><Arquivos id={p.id} {nome} vez={chegou} onmudou={() => chegou++} /></div>{/if}
-    {#if papeis}
-      <section class="cartao sobe" style:--i={6}>
-        <h2>Documentos</h2>
-        {#if papeis.length}<ul class="linhas">{#each papeis.slice(0, 6) as d (d.id)}<li><button onclick={() => rota.vai(`/documentos/${d.id}`)}><span class="cresce"><b class="corta">{d.titulo}</b><small>{diaCheio(partes(d.quando, sessao.fuso).dia)}{d.por ? `, ${d.por}` : ''}</small></span><Icone nome="dir" t={18} /></button></li>{/each}</ul>
-        {:else}<p class="apoio">Nenhum papel ainda. <button class="trecho" onclick={() => rota.vai('/documentos')}>Fazer uma declaração</button></p>{/if}
-      </section>
-    {/if}
-  </div>
-  {#if sessao.pode('VerAuditoria')}<button class="bt solto quem" onclick={(e) => (quem = origemDe(e))}><Icone nome="olho" t={18} />Quem abriu o prontuário de {primeiro(nome)}</button>{/if}
-</article>
-{#if quem}<PopQuemViu id={p.id} {nome} de={quem} onfecha={() => (quem = null)} />{/if}
+{#if pop?.q === 'mais'}<Mais {p} {nome} de={pop.de} onfecha={some} {onmudou} />
+{:else if pop?.q === 'alergia'}{#await import('../atendimento/PopAlergia.svelte') then { default: PopAlergia }}<PopAlergia paciente={p.id} alergias={h.alergias} de={pop!.de} leitura={!sessao.pode('EditarProntuario')} onfecha={some} onmuda={h.buscaAlergias} />{/await}
+{:else if pop?.q === 'consulta'}{const x = $derived(pop)}{#await import('../atendimento/PopUltima.svelte') then { default: PopUltima }}<PopUltima passos={consultas.slice(x.i)} de={x.de} leitura onfecha={some} onpuxa={() => {}} onmarcas={() => {}} />{/await}
+{:else if pop?.q === 'arquivo'}{const x = $derived(pop)}{#await import('./PopArquivo.svelte') then { default: PopArquivo }}<PopArquivo paciente={p.id} itens={h.arquivos} i={x.i} de={x.de} onfecha={some} onmudou={chegou} />{/await}
+{:else if pop?.q === 'mensagem'}{const x = $derived(pop)}{#await import('../pecas/Pop.svelte') then { default: Pop }}<Pop titulo={x.e.titulo} sub="{diaCheio(x.e.dia)}, {horaDe(x.e.quando, sessao.fuso)}" de={x.de} largura={400} onfecha={some}>{#snippet children()}<p class="carta-dela">{x.e.texto}</p>{/snippet}</Pop>{/await}{/if}
 
 <style>
-  article {
-    display: grid;
-    gap: 18px;
-    align-content: start;
-    min-width: 0;
+  /* Quem é a pessoa nunca sai da vista: a faixa prende logo abaixo do cabeçalho. */
+  .preso {
+    position: sticky;
+    top: 60px;
+    z-index: 5;
+    border-bottom: 1px solid var(--linha);
+    background: #fff;
   }
-  header {
-    display: flex;
-    align-items: center;
-    gap: 18px;
-  }
-  h1 {
-    overflow-wrap: anywhere;
-  }
-  header .apoio {
-    font-size: 14px;
-  }
-  header .etiqueta {
-    margin-top: 8px;
-  }
-  .acoes {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-  .falta {
+  .quem {
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 4px 8px 4px 16px;
-    border-radius: var(--r);
-    background: var(--nevoa);
+    min-height: 64px;
+    padding: 8px 24px 2px 14px;
+  }
+  .nome {
+    min-width: 0;
+    flex: 0 1 auto;
+  }
+  h1 {
+    font-size: 17px;
+  }
+  .nome p {
     color: var(--tinta-2);
+    font-size: 13px;
   }
-  .falta span {
+  .fone {
+    margin-left: 12px;
+  }
+  .avisos {
+    display: flex;
     flex: 1;
+    gap: 6px;
+    min-width: 0;
+    overflow: hidden;
   }
-  .grade {
-    columns: 2;
-    column-gap: 16px;
+  .acoes {
+    display: flex;
+    gap: 8px;
   }
-  .grade > section {
-    break-inside: avoid;
-    margin-bottom: 16px;
-    padding: 18px 20px;
+  .passa {
+    display: flex;
+    margin-right: 2px;
   }
-  h2 {
-    margin-bottom: 8px;
-    font-size: 15px;
+  .liga {
+    display: none;
   }
-  .linhas button {
+  .abas-daqui {
+    padding: 0 24px;
+    margin-bottom: -1px;
+  }
+  .abas-daqui :global(.abas) {
+    margin-left: -11px;
+  }
+  .corpo {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 272px;
+    gap: 20px 36px;
+    align-items: start;
+    max-width: 1240px;
+    padding: 20px 24px 60px;
+  }
+  .so {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .meio {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+  .mesa {
+    padding: 8px 18px;
+  }
+  .tranca,
+  .junta {
     display: flex;
     align-items: center;
-    gap: 10px;
-    width: calc(100% + 20px);
-    min-height: 46px;
-    margin: 0 -10px;
-    padding: 4px 10px;
+    gap: 12px;
+    min-height: 50px;
+    padding: 7px 8px 7px 16px;
+    border-radius: var(--r-g);
+    background: var(--bandeja);
+    color: var(--tinta-2);
+  }
+  .tranca b {
+    color: var(--tinta);
+    font-weight: 600;
+  }
+  .junta {
+    grid-column: 1 / -1;
+    background: var(--atencao-suave);
+    color: var(--atencao);
+  }
+  aside {
+    position: sticky;
+    top: 186px;
+    display: grid;
+    gap: 22px;
+  }
+  aside h2 {
+    margin-bottom: 8px;
+    color: var(--tinta-3);
+    font-size: 12.5px;
+    font-weight: 550;
+    letter-spacing: 0;
+  }
+  .item {
+    position: relative;
+    display: block;
+    width: calc(100% + 12px);
+    margin-left: -12px;
+    padding: 6px 8px 6px 12px;
     border-radius: var(--r);
     text-align: left;
   }
-  .linhas button:hover {
+  .item:hover {
     background: var(--nevoa);
   }
-  .linhas .cresce {
-    min-width: 0;
+  .item::before {
+    content: '';
+    position: absolute;
+    inset: 8px auto 8px 0;
+    width: 3px;
+    border-radius: 2px;
+    background: var(--p);
   }
-  b {
+  .agora::before {
+    background: var(--ambar);
+  }
+  .item b,
+  .item small {
     display: block;
+  }
+  .item b {
     font-weight: 600;
   }
-  small {
-    display: block;
-    font-size: 12.5px;
+  .item small {
     color: var(--tinta-2);
+    font-size: 13px;
   }
-  .quem {
-    justify-self: start;
-    margin-top: -10px;
+  .duas {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+  }
+  .dado {
+    display: flex;
+    gap: 10px;
+    min-height: 30px;
+    align-items: center;
+  }
+  .dado span {
+    width: 82px;
+    flex: none;
     color: var(--tinta-2);
+    font-size: 13px;
   }
-  @media (max-width: 1240px) {
-    .grade {
-      columns: 1;
+  .dado i {
+    min-width: 0;
+    font-style: normal;
+  }
+  a.dado:hover {
+    color: var(--link);
+  }
+  .faltam {
+    margin-top: 6px;
+    color: var(--tinta-2);
+    font-size: 13px;
+    line-height: 1.7;
+  }
+  .carta-dela {
+    padding: 12px 14px;
+    border-radius: var(--r);
+    background: var(--suave);
+    white-space: pre-wrap;
+  }
+  @media (max-width: 1180px) {
+    .corpo {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    aside {
+      position: static;
+      order: -1;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
     }
   }
-  @media (max-width: 760px) {
-    header {
+  @media (max-width: 900px) {
+    .preso {
+      top: 54px;
+    }
+    .quem {
+      flex-wrap: wrap;
+      gap: 6px 10px;
+      padding: 8px 16px 4px 6px;
+    }
+    .nome {
+      flex: 1;
+    }
+    .avisos {
+      order: 3;
+      flex: 1 1 100%;
+      padding-left: 10px;
+    }
+    .avisos:empty {
+      display: none;
+    }
+    .acoes {
+      order: 4;
+      flex: 1 1 100%;
+      padding-left: 10px;
+    }
+    .acoes > :global(.bt:not(.so)) {
+      flex: 1;
+    }
+    .passa {
+      display: none;
+    }
+    .liga {
+      display: inline-flex;
+    }
+    .fone {
+      display: none;
+    }
+    .abas-daqui {
+      padding: 0 8px;
+    }
+    .abas-daqui :global(.abas) {
+      margin-left: 0;
+    }
+    .corpo {
+      padding: 14px 16px 40px;
+    }
+    .tranca {
+      flex-wrap: wrap;
+      padding: 10px;
+    }
+    .tranca p {
+      flex: 1 1 70%;
+    }
+    .tranca .bt {
+      flex: 1 1 100%;
+    }
+  }
+  @media (max-width: 560px) {
+    /* No bolso, o telefone virou botão e o resto do contato está em Cadastro. */
+    .contato {
+      display: none;
+    }
+    aside {
+      grid-template-columns: minmax(0, 1fr);
       gap: 14px;
-    }
-    header :global(.rosto) {
-      width: 56px !important;
-      height: 56px !important;
-      font-size: 16px !important;
-    }
-    .acoes .bt {
-      flex: 1 1 auto;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--linha);
     }
   }
 </style>

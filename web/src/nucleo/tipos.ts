@@ -95,11 +95,15 @@ export interface PacienteCurto {
   convenio: string | null;
   convenio_validade: Dia | null;
 }
+/** Uma linha da lista. O servidor antigo não manda as duas datas: aí as colunas não aparecem. */
+export interface PacienteDaLista extends PacienteCurto { ultima?: Instante | null; proximo?: Instante | null }
 export interface Paciente extends PacienteCurto {
   cpf: string | null;
   email: string | null;
   versao: number;
   proximo: Compromisso | null;
+  /** Esta ficha foi juntada a outra: é a outra que vale. */
+  junto_de?: { id: Id; nome: string } | null;
 }
 
 export type Gravidade = 'leve' | 'moderada' | 'grave' | 'desconhecida';
