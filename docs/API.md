@@ -35,6 +35,7 @@ O que cada ação volta está em `DESFAZER.md`. Toda escrita que muda dado da cl
 | `PATCH /equipe/{id}` [GerenciarUsuarios] `{versao, nome?, cargo?, mais?, menos?, ativo?}` | Devolve o item. Ninguém muda o próprio acesso: 409 `proprio_acesso`. Só a Gerência mexe em quem é da Gerência ou pode gerenciar pessoas: 403. Por isso a clínica nunca fica sem gerência. Mudar o acesso encerra as sessões da pessoa e fecha as telas dela na hora; mudar só o nome, não |
 | `PUT /eu/pin` `{senha, pin, pin_antigo?}` | 204. PIN de 4 a 6 números. `pin_antigo` leva o certificado digital junto; sem ele o certificado fica travado até a pessoa pôr o arquivo de novo. 422 `senha_errada`, `pin_invalido` ou `pin_errado`, 429 |
 | `PUT /eu/senha` `{atual, nova}` | 204. Encerra as outras sessões e esquece os aparelhos confiáveis. 422 `senha_errada`, `senha_fraca` ou `senha_igual`, 429 |
+| `POST /eu/conferir` `{pin}` ou `{senha}` | 204. A tela travou e a mesma pessoa voltou: só confere, a sessão é a de antes. 422 `pin_errado`, `sem_pin`, `senha_errada` ou `pedido_invalido` (os dois ou nenhum). 429 `muitas_tentativas`, com a mesma conta de assinar (PIN) e de entrar (senha) |
 | `GET /auditoria?cursor&alvo_id&usuario_id` [VerAuditoria] | `{itens: [{id, quando, usuario: {id, nome} ou null, acao, alvo, alvo_id, detalhe}], cursor}` |
 
 ## Pacientes

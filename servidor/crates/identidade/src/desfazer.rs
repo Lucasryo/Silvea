@@ -102,6 +102,7 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("POST", "/sair", Sem("Para voltar, entre de novo.")),
     ("PUT", "/eu/pin", Sem("Segredo não se guarda para voltar. Troque de novo.")),
     ("PUT", "/eu/senha", Sem("Segredo não se guarda para voltar. Troque de novo.")),
+    ("POST", "/eu/conferir", Sem("Só destrava a tela. Não muda nada da clínica.")),
     ("PUT", "/modulos/{id}", Passo(&["modulo.mudou_modulo"])),
     ("POST", "/equipe", Passo(&["usuario.criou_pessoa"])),
     ("PATCH", "/equipe/{id}", Passo(&["usuario.mudou_acesso", "usuario.mudou_nome"])),

@@ -107,3 +107,52 @@ async fn historico_em_paginas_filtros_e_vizinho(dono: PgPool) {
         assert_eq!(b.pede(0, c, "GET", "/auditoria", None).await.0, S::FORBIDDEN);
     }
 }
+
+/// A trava da tela: confere a pessoa da sessão, e mais ninguém.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn destrava_a_tela(dono: PgPool) {
+    let b = banca(dono).await;
+    let r = Cargo::Recepcao;
+    let confere = async |casa: usize, c: Cargo, corpo: Value| {
+        let (st, v) = b.pede(casa, c, "POST", "/eu/conferir", Some(corpo)).await;
+        (st.as_u16(), codigo(&v).to_owned())
+    };
+    let certo = (204, String::new());
+    assert_eq!(confere(0, r, json!({ "pin": apoio::PIN })).await, certo);
+    assert_eq!(confere(0, r, json!({ "senha": "senha de antes" })).await, certo);
+    for ruim in [json!({}), json!({ "pin": apoio::PIN, "senha": "senha de antes" })] {
+        assert_eq!(confere(0, r, ruim).await, (422, "pedido_invalido".into()));
+    }
+    assert_eq!(
+        b.pede_com("lumiar", None, "POST", "/eu/conferir", Some(json!({ "pin": apoio::PIN }))).await.0,
+        S::UNAUTHORIZED
+    );
+    // A sessão de uma clínica não vale no endereço da outra.
+    let token = &b.casas[0].pessoas[&r].token;
+    assert_eq!(
+        b.pede_com("aroeira", Some(token), "POST", "/eu/conferir", Some(json!({ "pin": apoio::PIN })))
+            .await
+            .0,
+        S::UNAUTHORIZED
+    );
+
+    // Acertar zera a conta: quatro erros e um acerto, duas vezes, não prendem.
+    for (campo, bom, erro) in [("pin", apoio::PIN, "pin_errado"), ("senha", "senha de antes", "senha_errada")]
+    {
+        for _ in 0..2 {
+            for _ in 0..4 {
+                assert_eq!(confere(0, r, json!({ (campo): "0000" })).await, (422, erro.into()));
+            }
+            assert_eq!(confere(0, r, json!({ (campo): bom })).await, certo);
+        }
+        for _ in 0..5 {
+            assert_eq!(confere(0, r, json!({ (campo): "0000" })).await, (422, erro.into()));
+        }
+        assert_eq!(confere(0, r, json!({ (campo): bom })).await, (429, "muitas_tentativas".into()));
+        // Preso é a pessoa: a colega e a vizinha seguem.
+        assert_eq!(confere(0, Cargo::Financeiro, json!({ (campo): bom })).await, certo);
+        assert_eq!(confere(1, r, json!({ (campo): bom })).await, certo);
+    }
+    sqlx::query("update usuarios set pin_hash = null").execute(&b.dono).await.unwrap();
+    assert_eq!(confere(1, r, json!({ "pin": "1111" })).await, (422, "sem_pin".into()));
+}

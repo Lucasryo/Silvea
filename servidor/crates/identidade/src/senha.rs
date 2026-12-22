@@ -11,6 +11,8 @@ use nucleo::{
 use serde::Deserialize;
 use uuid::Uuid;
 
+use crate::fator::esquece_erros;
+
 pub const SENHA_MAX: usize = 200;
 const SENHA_MIN: usize = 10;
 /// Erros seguidos até prender, e por quanto tempo.
@@ -206,6 +208,32 @@ pub async fn senha(
     publica(&mut tx, s.clinica.id, "sessao", s.usuario, 0).await?;
     tx.commit().await?;
     app.esquece_pessoa(s.clinica.id, s.usuario).await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+pub struct Conferir {
+    pin: Option<String>,
+    senha: Option<String>,
+}
+
+/// A tela travou sozinha e a mesma pessoa voltou. Só confere: a sessão é a de antes, e errar conta nas mesmas travas
+/// de assinar e de entrar.
+pub async fn confere(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Corpo(c): Corpo<Conferir>,
+) -> Resposta<StatusCode> {
+    match (c.pin, c.senha) {
+        (Some(pin), None) => app.exige_pin(&s, &pin).await?,
+        (None, Some(senha)) => {
+            exige_senha(&app, &s, senha).await?;
+            let mut tx = app.tx(&s).await?;
+            esquece_erros(&mut tx, &s).await?;
+            tx.commit().await?;
+        }
+        _ => return Err(Erro::invalido("pedido_invalido", "Mande o PIN ou a senha.")),
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 

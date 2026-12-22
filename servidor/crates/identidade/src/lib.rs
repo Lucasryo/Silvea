@@ -23,6 +23,7 @@ pub fn rotas() -> Router<App> {
         .route("/eu", get(entrar::eu))
         .route("/eu/pin", put(senha::pin))
         .route("/eu/senha", put(senha::senha))
+        .route("/eu/conferir", post(senha::confere))
         .route("/modulos", get(modulos::lista))
         .route("/modulos/{id}", put(modulos::muda))
         .route("/equipe", get(equipe::lista).post(equipe::cria))

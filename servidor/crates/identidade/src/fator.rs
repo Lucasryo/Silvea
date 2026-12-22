@@ -205,7 +205,7 @@ pub async fn comeca(
 }
 
 /// Acertou a senha: a conta de tentativas dela volta ao zero.
-async fn esquece_erros(tx: &mut Tx, s: &Sessao) -> Resposta<()> {
+pub async fn esquece_erros(tx: &mut Tx, s: &Sessao) -> Resposta<()> {
     sqlx::query("delete from entradas where chave = $1")
         .bind(nucleo::sessao::resume(&s.email).as_slice())
         .execute(&mut **tx)

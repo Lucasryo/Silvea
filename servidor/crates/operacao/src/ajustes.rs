@@ -69,7 +69,7 @@ const AJUSTES: &[Ajuste] = &[
     // Em centésimos de por cento: 1000 é 10%. Quem lê é o orçamento, em financeiro.
     a("desconto_livre", "Desconto que não pede aprovação", Numero { min: 0, max: 10_000, passo: 100, padrao: 1000 }, true),
     a(FALTA_MIN, "Minutos de atraso até sugerir a falta", Numero { min: 5, max: 60, passo: 5, padrao: FALTA_MIN_PADRAO }, true),
-    a("parado_min", "Minutos parado até a tela travar", Numero { min: 5, max: 60, passo: 5, padrao: 10 }, false),
+    a("parado_min", "Minutos parado até a tela travar", Numero { min: 5, max: 60, passo: 5, padrao: 10 }, true),
     a("papel", "Folha impressa", Opcao { opcoes: &["a4", "a5"], padrao: "a4" }, true),
     // Quem lê estes é `clinico::papel` e `assinatura::dados`, com os mesmos padrões. Zero dia não escreve validade.
     a("receita_dias_simples", "Validade da receita comum, em dias. Zero não escreve", Numero { min: 0, max: 365, passo: 30, padrao: 0 }, true),
