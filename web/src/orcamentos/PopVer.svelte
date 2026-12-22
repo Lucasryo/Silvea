@@ -52,7 +52,7 @@
         <ol>{#each passos as p, i (i)}<li class={['sobe', { vez: p.vez }]} style:--i={i}><span class="cresce"><b>{p.t}</b>{#if p.s}<small>{p.s}</small>{/if}</span><small>{p.q ? dia(p.q) : ''}</small></li>{/each}</ol>
       {/if}
       {#if TEM_PAPEL}<button class="bt todo" onclick={(e) => (papel = origemDe(e))}><Icone nome="papel" t={17} />Ver no papel</button>{/if}
-      <Aconteceu alvo={c.id} />
+      <Aconteceu titulo="Desfazer um passo" vazio="Nada para desfazer." alvo={c.id} />
       {#if c.situacao === 'fechado' && sessao.pode('VerFinanceiro')}<button class="bt todo" onclick={() => rota.vai('/caixa')}>Ver as parcelas no caixa</button>{/if}
     {:else if f.erro}<p class="erro" role="alert">{f.erro}</p><button class="bt" onclick={f.busca}>Tentar de novo</button>
     {:else}<p class="apoio" role="status">Buscando a conta</p>{/if}

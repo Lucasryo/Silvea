@@ -184,7 +184,7 @@
     {/each}
     {#if erro}<p class="erro" role="alert">{erro} <button class="bt link" onclick={busca}>Tentar de novo</button></p>{/if}
   </div>
-  <form onsubmit={(e) => { e.preventDefault(); manda(); }}>
+  <form data-fala onsubmit={(e) => { e.preventDefault(); manda(); }}>
     {#if sobre}<p class="sobre anexo surge"><Icone nome="pessoa" t={15} />Sobre {sobre.nome}<button type="button" class="bt solto so" aria-label="Tirar {sobre.nome} do recado" onclick={() => (sobre = null)}><Icone nome="x" t={16} /></button></p>{/if}
     <div class="escreve">
       {#if sessao.pode('VerFichaPaciente')}<button type="button" class="bt solto so" aria-label="Citar um paciente" onclick={(e) => (pop = { q: 'paciente', de: origemDe(e) })}><Icone nome="pessoa" /></button>{/if}
@@ -203,6 +203,15 @@
 {/if}
 
 <style>
+  /* O recado com Desfazer sobe: quem conversa manda um atrás do outro, e ele não pode tapar o campo. */
+  :global(body:has(form[data-fala]) .recado[popover]) {
+    bottom: 84px;
+  }
+  @media (max-width: 760px) {
+    :global(body:has(form[data-fala]) .recado[popover]) {
+      bottom: 142px;
+    }
+  }
   section {
     display: flex;
     flex-direction: column;
