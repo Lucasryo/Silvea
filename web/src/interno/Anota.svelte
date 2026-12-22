@@ -7,7 +7,7 @@
   import { cria, lida, quandoVence } from './tarefas';
 
   /** Um campo só, sempre à mão: o telefone tocou, escreve, Enter. O prazo sai da própria frase. */
-  const { oncriou, dica = 'Anote: ligar para Nair às 15h' }: { oncriou?: (t: Tarefa) => void; dica?: string } = $props();
+  const { oncriou, dica = 'Anote: ligar para o laboratório às 15h' }: { oncriou?: (t: Tarefa) => void; dica?: string } = $props();
   const rascunho = copia<string>('anota', () => 0);
   let texto = $state(rascunho.le() ?? '');
   let indo = $state(false);

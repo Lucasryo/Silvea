@@ -110,6 +110,7 @@
     if (!s) return '';
     if (passou) return `${alta(nome)} ${sobra >= 0 ? `deixou ${reais(sobra)}` : `faltou ${reais(-sobra)}`}`;
     if (deHoje?.entrou) return `${reais(deHoje.entrou)} ${deHoje.entrou === 100 ? 'entrou' : 'entraram'} hoje`;
+    if (!d?.itens.length) return `${alta(nome)} ainda não tem lançamento`;
     return s.a_entrar ? `Faltam ${reais(s.a_entrar)} para entrar` : 'Tudo o que era para entrar entrou';
   });
   const lista = $derived(d ? filtra(d.itens, { estado, sentido, dia: so, busca, ordem }) : []);

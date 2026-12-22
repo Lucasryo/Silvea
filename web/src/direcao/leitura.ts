@@ -25,7 +25,7 @@ export function manchete(d: Direcao, reais: Reais): string {
   const v = d.entrou.variacao;
   const cai = d.agenda.profissionais.filter(caiu);
   const porem = cai.length === 1 ? `, menos a agenda ${daPessoa(cai[0]!.curto)}` : cai.length ? ', mas a agenda esvaziou' : '';
-  if (v === null) return d.acabou ? `${m} ${d.sobra.valor < 0 ? `ficou devendo ${reais(-d.sobra.valor)}` : `deixou ${reais(d.sobra.valor)}`}` : `${m} já tem ${reais(d.entrou.valor)}`;
+  if (v === null) return d.acabou ? `${m} ${d.sobra.valor < 0 ? `ficou devendo ${reais(-d.sobra.valor)}` : `deixou ${reais(d.sobra.valor)}`}` : d.entrou.valor ? `${m} já tem ${reais(d.entrou.valor)}` : `${m} ainda não tem entrada`;
   const verbo = d.acabou ? 'foi' : 'está';
   if (v >= 300) return `${m} ${verbo} melhor que ${a}${porem}`;
   if (v <= -300) return `${m} ${verbo} atrás de ${a}`;
