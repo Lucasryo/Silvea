@@ -5,6 +5,7 @@ mod adesoes;
 mod campanhas;
 mod contatos;
 mod origens;
+mod papel;
 mod planos;
 mod tipos;
 mod usos;
@@ -39,6 +40,7 @@ pub fn rotas() -> Router<App> {
         .route("/clube/planos/{id}", put(planos::grava))
         .route("/clube/adesoes", get(adesoes::lista).post(adesoes::vende))
         .route("/clube/adesoes/{id}", get(adesoes::uma))
+        .route("/clube/adesoes/{id}/papel", get(papel::contrato))
         .route("/clube/adesoes/{id}/conta", get(adesoes::conta))
         .route("/clube/adesoes/{id}/pessoas/{paciente_id}", put(adesoes::pessoa))
         .route("/clube/adesoes/{id}/renovar", post(adesoes::renova))

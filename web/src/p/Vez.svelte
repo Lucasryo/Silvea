@@ -24,7 +24,7 @@
   const vez = $derived(v.situacao === 'atendimento' || (v.situacao === 'chegou' && Boolean(v.chamado)));
   /** Quem está na frente. A água sobe um tanto a cada pessoa que entra. */
   const frente = $derived(Math.max(0, (v.posicao ?? 1) - 1));
-  $effect(() => tela.agua(vez ? 1.06 : v.situacao === 'chegou' ? Math.max(0.22, 0.56 - frente * 0.08) : 0.27));
+  $effect(() => tela.agua(vez ? 1.06 : v.situacao === 'chegou' ? Math.max(0.22, 0.56 - frente * 0.08) : v.situacao === 'confirmado' ? 0.4 : v.situacao === 'cancelado' ? 0.08 : 0.27));
   async function busca(): Promise<void> {
     const antes = vez;
     v = { ...v, ...(await chama<Vez>('POST', '/chegada')) };
@@ -53,6 +53,22 @@
     try {
       v = { ...v, ...(await insiste(() => chama<Vez>('POST', '/atraso', { minutos }), (e) => (tela.semRede = e))) };
       escolhe = false;
+      navigator.vibrate?.(30);
+      onmuda?.(v);
+    } catch (e) {
+      erro = recado(e);
+    }
+    indo = false;
+  }
+  /** Antes da hora: vem, não vem ou prefere outro dia. Dá para trocar a resposta enquanto o horário estiver livre. */
+  let sai = $state(false);
+  async function presenca(resposta: 'vou' | 'nao_vou' | 'outro_dia'): Promise<void> {
+    if (indo) return;
+    indo = true;
+    erro = '';
+    try {
+      v = { ...v, ...(await insiste(() => chama<Vez>('POST', '/presenca', { resposta }), (e) => (tela.semRede = e))) };
+      sai = false;
       navigator.vibrate?.(30);
       onmuda?.(v);
     } catch (e) {
@@ -97,11 +113,19 @@
       </div>
     {:else if v.situacao === 'finalizado'}
       <div class="sobe"><h1>Consulta feita, {nome}.</h1><p class="diz">Obrigado por vir. Ficou alguma dúvida? Fale com a {clinica.nome}.</p></div>
+    {:else if v.situacao === 'cancelado'}
+      <div class="sobe">
+        <h1 class="grande">{v.pode_voltar ? 'Tudo bem, desmarcamos.' : 'Este horário foi desmarcado.'}</h1>
+        <p class="diz">{#if v.quer_outro}A {clinica.nome} já sabe que você quer outro dia, e chama você para combinar.{:else if v.pode_voltar}Obrigado por avisar, {nome}. Outra pessoa pode usar este horário.{:else}Fale com a {clinica.nome} para marcar outro.{/if}</p>
+      </div>
+      {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
+      {#if v.pode_voltar}<div class="chao"><button class="bt todo" disabled={indo} onclick={() => presenca('vou')}>Mudei de ideia, eu vou</button><p class="apoio">Era {diaFalado(dia, hoje)}, às {h(v.inicio)}. Vale enquanto ninguém ficar com ele.</p></div>{/if}
     {:else}
       <div class="sobe">
         <p class="diz">Oi, {nome}. É {diaFalado(dia, hoje)},</p>
         <h1 class="grande">{h(v.inicio)}</h1>
         <p class="diz">Consulta com {quem(v.profissional)}.</p>
+        {#if v.situacao === 'confirmado' && dia !== hoje}<p class="tarde sobe" role="status"><Icone nome="certo" t={18} /><span><b>Presença confirmada.</b> Esperamos você.</span></p>{/if}
         {#if v.casa_atrasada_min && !v.atraso_min}<p class="tarde sobe"><Icone nome="relogio" t={18} /><span>Hoje a agenda corre uns <b>{v.casa_atrasada_min} minutos atrasada</b>. Pode vir com calma: avisamos aqui a sua vez.</span></p>{/if}
         {#if v.atraso_min}<p class="tarde sobe" role="status"><Icone nome="certo" t={18} /><span>A recepção já sabe: você chega perto das <b>{h(new Date(Date.parse(v.inicio) + v.atraso_min * 60_000).toISOString())}</b>.</span></p>{/if}
       </div>
@@ -112,7 +136,15 @@
             <div class="sobe quanto" role="group" aria-labelledby="t-quanto"><h2 id="t-quanto">Quanto você atrasa?</h2>
               <div class="linha">{#each [10, 20, 30, 45] as m (m)}<button class="bt cresce" aria-pressed={v.atraso_min === m} disabled={indo} onclick={() => atrasa(m)}>{m} min</button>{/each}</div></div>
           {:else}<div class="linha dois"><button class="bt link" onclick={() => (escolhe = true)}>{v.atraso_min ? 'Mudar o atraso' : 'Vou me atrasar'}</button>{#if v.atraso_min}<button class="bt link" disabled={indo} onclick={() => atrasa(0)}>Chego na hora</button>{/if}</div>{/if}
-        {:else}<Guarda id="{v.inicio}-{clinica.slug}" inicio={v.inicio} titulo="Consulta na {clinica.nome}" nota="Com {v.profissional}. Abra o link da clínica quando chegar." /><p class="apoio">No dia, abra este mesmo endereço na clínica e avise que chegou.</p>{/if}
+        {:else}
+          {#if v.situacao === 'marcado'}<button class="bt tinta todo" disabled={indo} onclick={() => presenca('vou')}>{indo ? 'Avisando' : 'Vou sim'}</button>{/if}
+          <Guarda id="{v.inicio}-{clinica.slug}" inicio={v.inicio} titulo="Consulta na {clinica.nome}" nota="Com {v.profissional}. Abra o link da clínica quando chegar." /><p class="apoio">No dia, abra este mesmo endereço na clínica e avise que chegou.</p>{/if}
+        {#if sai}
+          <div class="sobe quanto" role="group" aria-labelledby="t-sai"><h2 id="t-sai">O que é melhor para você?</h2>
+            <button class="bt todo" disabled={indo} onclick={() => presenca('outro_dia')}>Quero outro dia</button>
+            <button class="bt todo" disabled={indo} onclick={() => presenca('nao_vou')}>Só desmarcar</button>
+            <button class="bt link" onclick={() => (sai = false)}>Deixar como está</button></div>
+        {:else if Date.parse(v.inicio) > Date.now()}<button class="bt link" onclick={() => (sai = true)}>Não vou conseguir ir</button>{/if}
         {#if onadianta}<button class="bt todo" onclick={onadianta}>Adiantar a conversa</button>
         {:else if onrevisa}<button class="bt link" onclick={onrevisa}>Ver minhas respostas</button>{/if}
       </div>

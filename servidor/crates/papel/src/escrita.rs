@@ -24,6 +24,29 @@ fn dia_da_semana(d: Date) -> &'static str {
     DIAS.get(usize::from(d.weekday().number_days_from_monday())).copied().unwrap_or_default()
 }
 
+/// segunda-feira, 21/12/2026
+#[must_use]
+pub fn com_semana(d: Date) -> String {
+    format!("{}, {}", dia_da_semana(d), em_data(d))
+}
+
+/// dezembro de 2026
+#[must_use]
+pub fn em_mes(d: Date) -> String {
+    let mes = MESES.get(usize::from(d.month() as u8 - 1)).copied().unwrap_or_default();
+    format!("{mes} de {}", d.year())
+}
+
+/// 45 min, 2 h, 12 h 30
+#[must_use]
+pub fn em_minutos(m: i64) -> String {
+    match (m / 60, m % 60) {
+        (0, m) => format!("{m} min"),
+        (h, 0) => format!("{} h", inteiro(h)),
+        (h, m) => format!("{} h {:02}", inteiro(h), m.abs()),
+    }
+}
+
 /// 21/12/2026
 #[must_use]
 pub fn em_data(d: Date) -> String {
@@ -274,6 +297,17 @@ pub(crate) fn cnpj<S: Serializer>(t: &Option<String>, s: S) -> Result<S::Ok, S::
 mod testes {
     use super::*;
     use time::macros::date;
+
+    #[test]
+    fn dia_mes_e_tempo_como_se_fala() {
+        let d = date!(2026 - 12 - 21);
+        assert_eq!(
+            (com_semana(d).as_str(), em_mes(d).as_str()),
+            ("segunda-feira, 21/12/2026", "dezembro de 2026")
+        );
+        let m = [5, 60, 65, 750, 60_030].map(em_minutos);
+        assert_eq!(m.each_ref().map(String::as_str), ["5 min", "1 h", "1 h 05", "12 h 30", "1.000 h 30"]);
+    }
 
     #[test]
     fn escreve_por_extenso() {

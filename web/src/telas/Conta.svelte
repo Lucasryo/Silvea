@@ -1,6 +1,7 @@
 <script lang="ts">
   import Frases from '../acesso/Frases.svelte';
   import Chaves from '../acesso/Chaves.svelte';
+  import Dentro from '../acesso/Dentro.svelte';
   import PopSegredo from '../acesso/PopSegredo.svelte';
   import Certificado from '../certificado/Certificado.svelte';
   import DoProfissional from '../cadastro/DoProfissional.svelte';
@@ -27,8 +28,9 @@
     <Item id="senha" nome="Senha" diz="Trocar tira você dos outros aparelhos na hora."><button class="bt" aria-label="Trocar a senha" onclick={(e) => (pop = { q: 'senha', de: origemDe(e) })}>Trocar</button></Item>
     <Item id="pin" nome="PIN" diz={assina ? 'Assina receita e documento, e confirma o que não tem volta.' : 'Confirma o que não tem volta, como passar o dia e estornar.'}><button class="bt" aria-label="Criar ou trocar o PIN" onclick={(e) => (pop = { q: 'pin', de: origemDe(e) })}>Criar ou trocar</button></Item>
     <Chaves />
-    {#if sessao.pode('GerenciarUsuarios')}<Item nome="Aparelhos" diz="Onde você e a equipe estão dentro agora." onabre={() => rota.vai('/acessos')} />{/if}
+    {#if sessao.pode('GerenciarUsuarios')}<Item nome="Aparelhos da equipe" diz="Quem está dentro agora, e onde." onabre={() => rota.vai('/acessos')} />{/if}
   </Grupo>
+  <Dentro />
   {#if assina}
     <Grupo titulo="O seu nome no papel" sub="Toque no carimbo para mudar">
       <div class="assina">

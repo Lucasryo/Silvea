@@ -3,7 +3,7 @@
 use nucleo::{Erro, Resposta, banco::Tx};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use time::{Date, OffsetDateTime};
+use time::{Date, OffsetDateTime, UtcOffset};
 
 time::serde::format_description!(dia, Date, "[year]-[month]-[day]");
 
@@ -101,6 +101,17 @@ pub struct Trecho {
     pub hoje: Dia,
     pub i_de: OffsetDateTime,
     pub i_ate: OffsetDateTime,
+}
+
+impl Trecho {
+    /// Quanto a hora da clínica anda longe de Londres. `de` é o primeiro dia do trecho.
+    pub fn deslocamento(&self, de: Dia) -> UtcOffset {
+        let d = de.0.midnight().assume_utc() - self.i_de;
+        i32::try_from(d.whole_seconds())
+            .ok()
+            .and_then(|s| UtcOffset::from_whole_seconds(s).ok())
+            .unwrap_or(UtcOffset::UTC)
+    }
 }
 
 /// Pouco mais de um ano: compara dezembro com dezembro sem deixar ninguém somar a vida inteira da clínica.

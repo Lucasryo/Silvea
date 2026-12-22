@@ -50,10 +50,12 @@ name = "agenda"
 version = "0.1.0"
 dependencies = [
  "apoio",
+ "assinatura",
  "axum",
  "futures-util",
  "moka",
  "nucleo",
+ "papel",
  "serde",
  "serde_json",
  "sqlx",
@@ -797,8 +799,10 @@ name = "comercial"
 version = "0.1.0"
 dependencies = [
  "apoio",
+ "assinatura",
  "axum",
  "nucleo",
+ "papel",
  "serde",
  "serde_json",
  "sqlx",
@@ -1237,8 +1241,10 @@ name = "financeiro"
 version = "0.1.0"
 dependencies = [
  "apoio",
+ "assinatura",
  "axum",
  "nucleo",
+ "papel",
  "qrcodegen",
  "serde",
  "serde_json",
@@ -3196,6 +3202,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "recibos"
+version = "0.1.0"
+dependencies = [
+ "apoio",
+ "assinatura",
+ "axum",
+ "base64 0.23.1",
+ "financeiro",
+ "nucleo",
+ "papel",
+ "ring",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sqlx",
+ "time",
+ "tokio",
+ "tracing",
+ "uuid",
+ "zeroize",
+]
+
+[[package]]
 name = "redox_syscall"
 version = "0.5.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3238,8 +3267,10 @@ name = "relatorios"
 version = "0.1.0"
 dependencies = [
  "apoio",
+ "assinatura",
  "axum",
  "nucleo",
+ "papel",
  "rust_xlsxwriter",
  "serde",
  "serde_json",
@@ -3726,6 +3757,7 @@ dependencies = [
  "operacao",
  "papel",
  "plataforma",
+ "recibos",
  "relatorios",
  "sala",
  "serde",

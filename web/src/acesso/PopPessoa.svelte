@@ -2,14 +2,14 @@
   import type { PessoaDaEquipe } from '../gestao/tipos';
   import { CARGOS } from '../modulos/regra';
   import { pede, recado } from '../nucleo/api';
-  import { avisos, festa } from '../nucleo/avisos.svelte';
+  import { festa } from '../nucleo/avisos.svelte';
   import { uuid7 } from '../nucleo/id';
   import { sessao } from '../nucleo/sessao.svelte';
   import { primeiro } from '../nucleo/texto';
   import type { Cargo } from '../nucleo/tipos';
-  import Icone from '../pecas/Icone.svelte';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
+  import Entrega from './Entrega.svelte';
   import { DIZ_CARGO, senhaNova } from './permissoes';
 
   /** Pessoa nova em três respostas. No fim, um recado pronto com o que ela precisa para entrar. */
@@ -36,16 +36,12 @@
     }
     indo = false;
   }
-  async function copia(): Promise<void> {
-    await navigator.clipboard.writeText(`${primeiro(pronta!.nome)}, seu acesso na ${sessao.clinica!.nome}:\n${location.origin}\nE-mail: ${pronta!.email}\nSenha: ${senha}\nTroque a senha e crie o seu PIN em Minha conta.`).then(() => avisos.mostra('Copiado. Mande só para a pessoa.'), () => avisos.ruim('O navegador não deixou copiar.'));
-  }
 </script>
 
 <Pop titulo={pronta ? `Entregue a ${primeiro(pronta.nome)}` : 'Pessoa nova'} sub={pronta ? 'A senha aparece só agora.' : ''} {de} tipo="gaveta" largura={440} {onfecha}>
   {#snippet children(fecha)}
     {#if pronta}
-      <dl><dt>Endereço</dt><dd>{location.host}</dd><dt>E-mail</dt><dd>{pronta.email}</dd><dt>Senha</dt><dd class="senha">{senha}</dd></dl>
-      <div class="pilha"><button class="bt tinta todo" data-foco onclick={copia}><Icone nome="copia" t={18} />Copiar o recado pronto</button><button class="bt todo" onclick={() => { fecha(); festa.mostra(`${primeiro(pronta!.nome)} é da equipe`, 'O primeiro acesso já está a caminho.'); }}>Já entreguei</button></div>
+      <Entrega nome={pronta.nome} email={pronta.email} {senha} onentregue={() => { fecha(); festa.mostra(`${primeiro(pronta!.nome)} é da equipe`, 'O primeiro acesso já está a caminho.'); }} />
     {:else}
       <form class="pilha" onsubmit={cria}>
         <label class="campo"><span>Nome</span><input class="entrada" maxlength="120" autocomplete="off" required data-foco bind:value={nome} placeholder="Como aparece para o paciente" /></label>
@@ -89,26 +85,5 @@
   small {
     font-size: 12.5px;
     color: var(--tinta-2);
-  }
-  dl {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    gap: 10px 20px;
-    margin-bottom: 20px;
-    padding: 18px;
-    border-radius: var(--r-g);
-    background: var(--nevoa);
-  }
-  dt {
-    color: var(--tinta-2);
-  }
-  dd {
-    margin: 0;
-    font-weight: 600;
-    overflow-wrap: anywhere;
-  }
-  .senha {
-    font-size: 16px;
-    letter-spacing: 0.01em;
   }
 </style>

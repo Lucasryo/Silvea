@@ -67,8 +67,10 @@
       <button class="bt so" aria-label="Levar para o celular da pessoa" onclick={(e) => onvai('celular', c, origemDe(e))}><Icone nome="celular" /></button>
       <button class="bt tinta cresce" onclick={(e) => onvai('resposta', c, origemDe(e))}>Registrar resposta</button>
     {:else if c?.situacao === 'recusado'}<button class="bt tinta cresce" onclick={(e) => onvai('resposta', c, origemDe(e))}>Registrar nova resposta</button>
-    {:else if c && sessao.pode('VerFinanceiro')}<button class="bt todo" onclick={() => { pedidos.caixa = `${c.paciente.nome} orçamentos`; rota.vai('/caixa'); }}>Ver as parcelas no caixa</button>
-    {:else if c}<span class="etiqueta feito"><Icone nome="certo" t={14} />Fechado</span>{/if}
+    {:else if c}
+      {#if sessao.pode('VerFinanceiro')}<button class="bt cresce" onclick={() => { pedidos.caixa = `${c.paciente.nome} orçamentos`; rota.vai('/caixa'); }}>Ver no caixa</button>{/if}
+      <button class="bt cresce" onclick={(e) => onvai('celular', c, origemDe(e))}><Icone nome="celular" t={17} />Parcela e Pix no celular</button>
+    {/if}
   {/snippet}
 </Pop>
 {#if papel}{#await import('../papel/VerPapel.svelte') then { default: VerPapel }}<VerPapel titulo={o.titulo} sub="Para {o.paciente.nome}" folhas={[{ nome: 'Orçamento', caminho: `/orcamentos/${id}/papel` }]} de={papel!} onfecha={() => (papel = null)} />{/await}{/if}

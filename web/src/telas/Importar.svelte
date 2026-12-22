@@ -5,7 +5,7 @@
   import { dizPasso, PLANILHAS, quantos, type Resumo } from '../importar/regra';
   import Traz from '../importar/Traz.svelte';
   import Uma from '../importar/Uma.svelte';
-  import { le, recado } from '../nucleo/api';
+  import { ehErro, le, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
   import { guardaNoAparelho, pega, tamanho } from '../nucleo/envio';
   import { liga, rota } from '../nucleo/rota.svelte';
@@ -23,13 +23,23 @@
   let l = $state.raw<Resumo[]>([]);
   let erro = $state('');
   let leva = $state.raw<Origem | null>(null);
+  let cheio = $state('');
   const id = $derived(rota.pedacos[1] ?? null);
   const vista = $derived(l.find((x) => x.id === id));
   const busca = (): Promise<void> => le<{ itens: Resumo[] }>('/importacoes').then((r) => { l = r.itens; erro = ''; }, (e: unknown) => void (erro = recado(e)));
   onMount(() => void busca());
   const nome = (r: Resumo): string => PLANILHAS.find((c) => c.v === r.tipo)!.t;
   async function baixa(pin: string, fecha: () => void): Promise<void> {
-    const { blob, nome } = await pega('/levar', { pin });
+    cheio = '';
+    let saiu: Awaited<ReturnType<typeof pega>>;
+    try {
+      saiu = await pega('/levar', { pin });
+    } catch (e) {
+      // Não é o PIN: é a vez. O recado fica calmo e diz que nada se perdeu.
+      if (!ehErro(e, 'levar_ocupado', 'ja_levando')) throw e;
+      return void (cheio = recado(e));
+    }
+    const { blob, nome } = saiu;
     guardaNoAparelho(blob, nome || 'dados-da-clinica.zip');
     avisos.mostra(`Pronto: ${tamanho(blob.size)} baixados. Guarde em lugar seguro.`);
     fecha();
@@ -59,11 +69,16 @@
     {/if}
   </div>
 {/if}
-{#if leva}<Pop titulo="Baixar todos os dados?" sub="O arquivo tem nome, telefone e saúde de todo mundo. Quem tiver o arquivo lê tudo." de={leva} largura={380} onfecha={() => (leva = null)}>{#snippet children(fecha)}<div class="pilha"><p class="apoio">Vai o que o seu acesso permite ver. O download fica no histórico com o seu nome.{#if !sessao.pode('VerProntuario')} Sem acesso ao prontuário, ele não vai junto.{/if}</p><Pin acao="Baixar agora" foco onassina={(pin) => baixa(pin, fecha)} /></div>{/snippet}</Pop>{/if}
+{#if leva}<Pop titulo="Baixar todos os dados?" sub="O arquivo tem nome, telefone e saúde de todo mundo. Quem tiver o arquivo lê tudo." de={leva} largura={380} onfecha={() => { leva = null; cheio = ''; }}>{#snippet children(fecha)}<div class="pilha"><p class="apoio">Vai o que o seu acesso permite ver. O download fica no histórico com o seu nome.{sessao.pode('VerProntuario') ? '' : ' Sem acesso ao prontuário, ele não vai junto.'}</p>{#if cheio}<p class="espera surge" role="status"><b>O PIN está certo.</b> {cheio}</p>{/if}<Pin acao={cheio ? 'Tentar de novo' : 'Baixar agora'} foco onassina={(pin) => baixa(pin, fecha)} /></div>{/snippet}</Pop>{/if}
 
 <style>
   .volta {
     margin-left: -10px;
+  }
+  .espera {
+    padding: 10px 14px;
+    border-radius: var(--r);
+    background: var(--atencao-suave);
   }
   b {
     font-weight: 600;

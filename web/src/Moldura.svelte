@@ -86,6 +86,10 @@
   $effect(() => {
     if (!Camada && (passos.historia || passos.aberto)) import('./desfazer/Camada.svelte').then((m) => (Camada = m.default), () => {});
   });
+  let Vaga = $state.raw<Component<{ v: NonNullable<typeof agenda.vaga> }> | null>(null);
+  $effect(() => {
+    if (!Vaga && agenda.vaga) import('./agenda/AbriuVaga.svelte').then((m) => (Vaga = m.default), () => {});
+  });
   const escreve = (e: Event): boolean => !!(e.target as Element | null)?.closest?.('input, textarea, select, [contenteditable]');
   function tecla(e: KeyboardEvent): void {
     if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'z' && !e.defaultPrevented && !escreve(e) && !document.querySelector('dialog[open]')) {
@@ -164,6 +168,7 @@
 </div>
 
 {#if Camada}<Camada />{/if}
+{#if Vaga && agenda.vaga}{#key agenda.vaga}<Vaga v={agenda.vaga} />{/key}{/if}
 {#if pop?.q === 'busca'}
   <Busca {telas} {acoes} de={pop.de} onfecha={() => pop?.q === 'busca' && (pop = null)} />
 {:else if pop?.q === 'mais'}

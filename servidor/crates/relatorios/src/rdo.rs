@@ -16,6 +16,7 @@ use uuid::Uuid;
 
 use crate::{
     anotacoes::{self, Anotacao},
+    desfeito::{self, Desfeito},
     forma::{Dia, Hora, Tabela, Tipo, trecho},
     lista::{NO_ARQUIVO, Periodo, pode, roda},
     modelos::{MODELOS, Modelo},
@@ -149,28 +150,28 @@ pub struct Pedido {
 }
 
 #[derive(Serialize)]
-struct Numero {
-    chave: &'static str,
-    grupo: &'static str,
-    nome: &'static str,
-    diz: &'static str,
-    tipo: Tipo,
-    dia: Option<i64>,
+pub struct Numero {
+    pub chave: &'static str,
+    pub grupo: &'static str,
+    pub nome: &'static str,
+    pub diz: &'static str,
+    pub tipo: Tipo,
+    pub dia: Option<i64>,
     /// Do primeiro dia do mês até este.
-    acumulado: Option<i64>,
+    pub acumulado: Option<i64>,
 }
 
 #[derive(Serialize)]
-struct Mudou {
-    chave: &'static str,
-    nome: &'static str,
-    tipo: Tipo,
-    era: Option<i64>,
-    agora: Option<i64>,
+pub struct Mudou {
+    pub chave: &'static str,
+    pub nome: &'static str,
+    pub tipo: Tipo,
+    pub era: Option<i64>,
+    pub agora: Option<i64>,
 }
 
 #[derive(Serialize, FromRow)]
-struct Mexida {
+pub struct Mexida {
     quando: Hora,
     quem: Option<String>,
     acao: String,
@@ -181,36 +182,45 @@ struct Mexida {
 
 #[derive(Serialize)]
 pub struct Rdo {
-    dia: Dia,
-    hoje: Dia,
+    pub dia: Dia,
+    pub hoje: Dia,
     /// Vazio enquanto o dia corre, ou se o sistema estava fora do ar na madrugada.
-    fechado_em: Option<Hora>,
-    numeros: Vec<Numero>,
-    tabelas: BTreeMap<&'static str, Tabela>,
+    pub fechado_em: Option<Hora>,
+    pub numeros: Vec<Numero>,
+    pub tabelas: BTreeMap<&'static str, Tabela>,
     /// O que é diferente da foto, e quem mexeu depois dela.
-    mudou: Vec<Mudou>,
-    por_quem: Vec<Mexida>,
+    pub mudou: Vec<Mudou>,
+    pub por_quem: Vec<Mexida>,
+    /// O que voltou atrás durante o dia: falta desfeita, dinheiro cancelado.
+    pub desfeito: Vec<Desfeito>,
     /// O que nenhum número conta, por quem estava lá.
-    anotacoes: Vec<Anotacao>,
+    pub anotacoes: Vec<Anotacao>,
 }
 
 pub async fn le(State(app): State<App>, Quem(s): Quem, Busca(b): Busca<Pedido>) -> Resposta<Json<Rdo>> {
     anotacoes::pode(&s)?;
-    let fuso = &s.clinica.fuso;
     let mut tx = app.tx(&s).await?;
+    let r = monta(&mut tx, &s, b.dia).await?;
+    tx.commit().await?;
+    Ok(Json(r))
+}
+
+/// O dia inteiro, do jeito que esta pessoa pode ver. Tela e papel saem daqui.
+pub async fn monta(tx: &mut Tx, s: &Sessao, dia: Option<Dia>) -> Resposta<Rdo> {
+    let fuso = &s.clinica.fuso;
     let hoje: Dia =
-        sqlx::query_scalar("select (now() at time zone $1)::date").bind(fuso).fetch_one(&mut *tx).await?;
-    let dia = b.dia.unwrap_or(hoje);
+        sqlx::query_scalar("select (now() at time zone $1)::date").bind(fuso).fetch_one(&mut **tx).await?;
+    let dia = dia.unwrap_or(hoje);
     if dia > hoje {
         return Err(Erro::invalido("dia_futuro", "Este dia ainda não aconteceu."));
     }
     let primeiro = Dia(dia.0.replace_day(1).unwrap_or(dia.0));
-    let mut do_dia = conta(&mut tx, Some(&s), fuso, dia, dia).await?;
-    let mes = conta(&mut tx, Some(&s), fuso, primeiro, dia).await?;
+    let mut do_dia = conta(tx, Some(s), fuso, dia, dia).await?;
+    let mes = conta(tx, Some(s), fuso, primeiro, dia).await?;
     let foto: Option<(Jsonb<Map<String, Value>>, Hora)> =
         sqlx::query_as("select numeros, fechado_em from rdo_fechados where dia = $1")
             .bind(dia)
-            .fetch_optional(&mut *tx)
+            .fetch_optional(&mut **tx)
             .await?;
 
     let (mut numeros, mut mudou) = (vec![], vec![]);
@@ -236,13 +246,13 @@ pub async fn le(State(app): State<App>, Quem(s): Quem, Busca(b): Busca<Pedido>) 
         });
     }
     let por_quem = match &foto {
-        Some((_, em)) if !mudou.is_empty() => quem_mexeu(&mut tx, fuso, dia, *em).await?,
+        Some((_, em)) if !mudou.is_empty() => quem_mexeu(tx, fuso, dia, *em).await?,
         _ => vec![],
     };
-    let anotacoes = anotacoes::do_dia(&mut tx, &s, dia).await?;
-    tx.commit().await?;
+    let desfeito = desfeito::do_dia(tx, s, dia).await?;
+    let anotacoes = anotacoes::do_dia(tx, s, dia).await?;
     do_dia.tabelas.retain(|k, _| TABELAS.contains(k));
-    Ok(Json(Rdo {
+    Ok(Rdo {
         dia,
         hoje,
         fechado_em: foto.map(|f| f.1),
@@ -250,8 +260,9 @@ pub async fn le(State(app): State<App>, Quem(s): Quem, Busca(b): Busca<Pedido>) 
         tabelas: do_dia.tabelas,
         mudou,
         por_quem,
+        desfeito,
         anotacoes,
-    }))
+    })
 }
 
 /// O histórico, depois do fechamento, do que era deste dia.

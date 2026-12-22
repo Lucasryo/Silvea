@@ -97,6 +97,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     tokio::task::spawn_blocking(papel::aquece);
     tokio::spawn(eventos::ouve(app.clone()));
     tokio::spawn(avisa_recusas(app.clone()));
+    tokio::spawn(recibos::manda_sempre(app.clone(), rotas::emissor()));
     tokio::spawn(relatorios::fecha_os_dias(app.clone()));
     tokio::spawn(ia::limpa_conversas(app.clone()));
 

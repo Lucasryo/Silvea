@@ -58,6 +58,8 @@
     },
   )
   let c = coluna
+  if not vazio(g.recado) { block(below: 5mm, text(size: corpo + 1pt, weight: 700, g.recado)) }
+  if g.marcados.len() == 0 { if vazio(g.recado) { text(fill: cinza, "Nada marcado neste dia.") }; continue }
   set text(size: corpo - 0.5pt)
   set par(leading: 0.5em)
   table(
@@ -85,14 +87,17 @@
       )
     }).flatten()
   )
-  if g.marcados.len() == 0 { text(fill: cinza, "Nada marcado neste dia.") }
 }
 
-#let agenda-semana(a) = {
+#let semana(a) = {
   let dias = a.dias
   let de-ate = if dias.len() > 0 { "De " + dias.first().dia.data + " a " + dias.last().dia.data } else { "" }
   let total = dias.map(d => d.marcados.filter(m => not m.apagado).len()).sum(default: 0)
-  abertura(a.profissional, a.profissional, resumo: "Agenda da semana. " + de-ate, lado: text(weight: 700, str(total) + if total == 1 { " marcado" } else { " marcados" }))
+  abertura(a.profissional, a.profissional, resumo: "Agenda. " + de-ate, lado: {
+    set par(leading: 0.5em)
+    text(weight: 700, str(total) + if total == 1 { " marcado" } else { " marcados" })
+    if not vazio(a.sala) { linebreak(); fino(a.sala) }
+  })
   if dias.len() == 0 { return }
   set text(size: 8.3pt)
   set par(leading: 0.45em)
@@ -124,10 +129,35 @@
   )
 }
 
+#let agenda-semana(a) = for (n, g) in a.agendas.enumerate() {
+  if n > 0 { pagebreak() }
+  semana(g)
+}
+
+// Em branco, para a sala de espera: o que a tela pede, com espaço para letra de gente.
+#let ficha-em-branco() = {
+  abertura("Ficha do paciente", none, resumo: "Preencha com letra de forma. O que não souber, deixe em branco.")
+  let vago(t) = { v(7.2mm); risca(0.4pt + cinza); v(1.4mm, weak: true); rotulo(t) }
+  let grupo(titulo, traco: fio, colunas: (1fr, 1fr), ..campos) = secao(titulo, traco: traco, {
+    v(-4mm)
+    grid(columns: colunas, column-gutter: 6mm, row-gutter: 1.5mm, ..campos.pos())
+  })
+  let largo(t) = grid.cell(colspan: 2, vago(t))
+  grupo("Paciente", traco: fio-forte, largo("Nome completo, como no documento"), largo("Como prefere ser chamado"), vago("Nascimento"), vago("CPF"), vago("Sexo"), vago("Profissão"))
+  grupo("Contato", vago("Telefone com DDD"), vago("E-mail"), largo("Rua, número e complemento"), vago("Bairro e CEP"), vago("Cidade e estado"))
+  grupo("Convênio", vago("Qual convênio"), vago("Número da carteirinha"))
+  grupo("Emergência", vago("Quem avisar e o que é seu"), vago("Telefone"))
+  grupo("Saúde", largo("Alergia a remédio, alimento ou látex"), largo("Remédios que toma"), largo("Doença ou cirurgia que precisamos saber"))
+  v(1fr)
+  no-eixo(grid(columns: (1.6fr, 1fr), column-gutter: 7mm, linha-para-assinar(none, "Paciente ou responsável"), linha-para-assinar(none, "Data")))
+}
+
 #let ficha-paciente(f) = {
+  if f.paciente == none { return ficha-em-branco() }
   let p = f.paciente
+  let alergias = if f.saude != none { f.saude.alergias } else { () }
   abertura("Ficha do paciente", p.nome, lado: data-de-hoje())
-  if f.alergias.len() > 0 { aviso("Alergia a " + f.alergias.join(", ", last: " e ")); v(5mm, weak: true) }
+  if alergias.len() > 0 { aviso("Alergia a " + alergias.join(", ", last: " e ")); v(5mm, weak: true) }
   let nascido = if p.nascimento != none { p.nascimento + if p.idade != none { " (" + anos(p) + ")" } else { "" } }
   faixa("Paciente", traco: fio-forte, desce: 1.9mm, text(size: corpo + 6pt, weight: 600, tracking: -0.02em, p.nome))
   let campo(x) = {
@@ -142,9 +172,10 @@
   let listinha(titulo, itens, nada) = secao(titulo, if itens.len() == 0 { text(fill: cinza, nada) } else {
     for x in itens { block(above: 0pt, below: 2.5mm, desenha-linha("- " + x)) }
   })
-  if f.alergias.len() == 0 { listinha("Alergias", (), "Nenhuma registrada.") }
-  listinha("Remédios em uso", f.remedios, "Nenhum registrado.")
-  listinha("Acompanhamento", f.problemas, "Nada registrado.")
+  if f.saude != none {
+    if alergias.len() == 0 { listinha("Alergias", (), "Nenhuma registrada.") }
+    listinha("Receitado aqui, em uso", f.saude.remedios, "Nenhum registrado.")
+  }
   block(breakable: false, width: 100%, no-eixo({
     fino[Confira os dados. Se algo mudou, corrija aqui à mão e avise a recepção.]
     grid(columns: (1.6fr, 1fr), column-gutter: 7mm, linha-para-assinar(p.nome, "Paciente ou responsável"), linha-para-assinar(none, "Data"))

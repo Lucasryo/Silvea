@@ -29,6 +29,7 @@ O que cada ação do Silvea faz quando a pessoa volta atrás. A especificação 
 | Trocar o convênio | `compromisso.mudou_o_convenio` | Leve | O convênio de antes | | |
 | Mudar a nota | `compromisso.mudou_a_nota` | Leve | A nota de antes | | |
 | Confirmar | `compromisso.confirmou` | Leve | Volta para marcado | | |
+| Presença pelo celular: vou, não vou, quero outro dia | `compromisso.confirmou`, `cancelou`, `reabriu` | O mesmo da recepção | O horário volta como estava, e o pedido de outro dia sai da lista de espera | | A pessoa muda a própria resposta no celular, enquanto o horário estiver livre |
 | Aviso de atraso, pelo celular | `compromisso.avisou_atraso` | Leve | O aviso sai do horário | | A pessoa muda ou tira o próprio aviso no celular |
 | Chegada, no balcão ou pelo celular | `compromisso.chegou` | Leve | Volta para marcado ou confirmado. Pagamento e atendimento da chegada aparecem para voltar junto | | Evolução encerrada: adendo |
 | Chamar na televisão | `compromisso.chamou`, `compromisso.tirou_da_tela` | Leve | A chamada sai da televisão, ou volta | Quem ouviu, ouviu | |
@@ -120,6 +121,14 @@ Nenhum lançamento some. Se o mês de quem atendeu já fechou, o passo não volt
 | Ajustar repasse | `repasse.ajustou` | Motivo | O ajuste deixa de contar | A linha, riscada | Mês fechado |
 | Fechar o mês | `repasse.fechou` | Forte | O mês reabre, e as saídas previstas saem do caixa | O fechamento antigo, como versão | Repasse já pago: volte o pagamento, ou lance um ajuste. O mês seguinte já fechou |
 | Reabrir o mês | `repasse.reabriu` | Forte | O fechamento volta a valer | | Algo entrou no mês depois: feche de novo |
+| Dar recibo, também o de estorno | `recibo.emitiu` | Forte | Não volta | O recibo pode estar com a pessoa | Cancele e refaça, com PIN e motivo. O número antigo fica na lista, dizendo que não vale |
+| Cancelar recibo | `recibo.cancelou` | Forte | Não volta | O recibo riscado | Dê outro para o mesmo pagamento |
+| Começar nota, ou mudar o rascunho | `nota.criou`, `nota.mudou` | Leve | O rascunho some, ou volta ao texto de antes | | Está na fila: tire de lá. Já tem número: descarte |
+| Mandar emitir | `nota.enfileirou` | Forte | Sai da fila e volta a rascunho | O número, com a mesma nota | Já foi mandada: espere a resposta. Emitida: cancele ou troque. Recusada: corrija. Não se refaz: mande emitir de novo |
+| Tirar da fila | `nota.recolheu` | Leve | Não volta | | Mande emitir de novo |
+| Descartar nota que não saiu | `nota.descartou` | Leve | O rascunho volta, com o pagamento | | O pagamento já tem outra nota. Foi descartada na fila: faça outra |
+| Cancelar nota emitida | `nota.cancelou` | Forte | Não volta | A nota, cancelada no governo | Faça outra para o mesmo pagamento |
+| Configurar a nota | `nota.configurou` | Leve | As respostas de antes | As notas que já saíram | |
 | Preço de procedimento | `procedimento.criou`, `procedimento.mudou` | Leve | O preço de antes | O que já foi cobrado | |
 | Convênio | `convenio.criou`, `convenio.mudou` | Leve | Como era antes | O que já foi cobrado | |
 | Chave Pix | `clinica.trocou_pix` | Forte | A chave de antes, ou nenhuma | O que já foi pago na chave de agora | |

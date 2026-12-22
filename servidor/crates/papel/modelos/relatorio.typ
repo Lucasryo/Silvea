@@ -75,7 +75,10 @@
       columns: if a5 { (1fr,) } else { (1fr, 1fr) },
       column-gutter: 7mm,
       row-gutter: 2.6mm,
-      ..r.definicoes.map(d => block(breakable: false)[*#d.rotulo.* #text(fill: cinza, d.valor)])
+      ..r.definicoes.map(d => block(breakable: false, {
+        if d.rotulo != "" { text(weight: 700, d.rotulo + ". ") }
+        text(fill: cinza, d.valor)
+      }))
     )
   }
 }

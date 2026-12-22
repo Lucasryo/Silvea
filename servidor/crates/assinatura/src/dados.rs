@@ -1,12 +1,40 @@
 //! O que todo papel precisa e já está no banco: a clínica, quem assina e o paciente. Qualquer área usa.
 //!
-//! ```ignore
+//! Recibo, recibo anual e estorno já têm peça pronta. Quem guarda o número e as linhas chama assim, e a rota
+//! devolve o que sai daqui:
+//!
+//! ```no_run
+//! use assinatura::{Casa, dados, papeis};
+//! use papel::{ItemDinheiro, Peca, Recibo};
+//!
+//! # async fn f(app: nucleo::App, s: nucleo::Sessao, paciente: uuid::Uuid) -> nucleo::Resposta<axum::response::Response> {
 //! let mut tx = app.tx(&s).await?;
 //! let casa = Casa::busca(&mut tx, &app, &s).await?;
-//! let paciente = dados::paciente(&mut tx, id, casa.hoje()).await?;
+//! let quem = dados::paciente(&mut tx, paciente, casa.hoje()).await?.papel;
 //! tx.commit().await?; // antes de desenhar: papel demora, e a conexão faz falta aos outros
-//! let pdf = casa.imprime(Peca::Comprovante(..)).await?;
+//! let recibo = Recibo {
+//!     numero: "2026/00418".into(),
+//!     segunda_via: false,
+//!     de: quem.nome,
+//!     cpf: quem.cpf,
+//!     paciente: None,
+//!     valor: 35_000, // tudo em centavos; o papel escreve por extenso
+//!     itens: vec![ItemDinheiro { nome: "Consulta".into(), valor: 35_000 }],
+//!     formas: vec![ItemDinheiro { nome: "Pix".into(), valor: 35_000 }],
+//!     pago_em: casa.hoje(),
+//!     profissional: None,
+//!     por: s.nome.clone(),
+//! };
+//! // Na bobina do balcão: `casa.em(papel::Formato::Bobina)`. Cancelado: `imprime_com(Some("cancelado"), ..)`.
+//! let pdf = casa.imprime(Peca::Recibo(recibo)).await?;
+//! Ok(papeis::resposta(pdf, "recibo 2026/00418"))
+//! // casa.imprime(Peca::ReciboAnual(papel::ReciboAnual { ano: 2026, pagamentos, total, .. })).await?
+//! // casa.imprime(Peca::Estorno(papel::Estorno { de_que: "Recibo 2026/00418, de 21/12/2026".into(), .. })).await?
+//! # }
 //! ```
+//!
+//! [`papel::exemplos`] tem as três preenchidas. Papel com QR de conferência fica guardado: aí é `papeis::prepara`
+//! e `papeis::grava`, como faz a receita.
 
 use nucleo::{App, Erro, Resposta, Sessao, banco::Tx};
 use papel::{Folha, Formato, Paciente, Peca, Profissional, Timbre};
@@ -103,12 +131,27 @@ impl Casa {
         }
     }
 
+    /// Em outro formato, quando a peça pede: deitado para tabela larga, bobina para o balcão.
+    #[must_use]
+    pub fn em(mut self, formato: Formato) -> Self {
+        self.formato = formato;
+        self
+    }
+
     /// Desenha uma peça que não fica guardada, como agenda, ficha e comprovante.
     ///
     /// # Errors
     /// Letra que não sai no papel, ou servidor cheio.
     pub async fn imprime(&self, peca: Peca) -> Resposta<Vec<u8>> {
-        desenha(self.folha(peca)).await
+        self.imprime_com(None, peca).await
+    }
+
+    /// Com uma palavra atravessada, como "cancelado". O rodapé passa a dizer que não vale como documento.
+    ///
+    /// # Errors
+    /// Os mesmos de [`Self::imprime`].
+    pub async fn imprime_com(&self, marca: Option<&str>, peca: Peca) -> Resposta<Vec<u8>> {
+        desenha(Folha { marca: marca.map(Into::into), ..self.folha(peca) }).await
     }
 
     /// Como sairia, com "rascunho" atravessado.
@@ -116,7 +159,7 @@ impl Casa {
     /// # Errors
     /// Os mesmos de [`Self::imprime`].
     pub async fn rascunho(&self, peca: Peca) -> Resposta<Vec<u8>> {
-        desenha(Folha { marca: Some("rascunho".into()), ..self.folha(peca) }).await
+        self.imprime_com(Some("rascunho"), peca).await
     }
 }
 

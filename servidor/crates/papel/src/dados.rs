@@ -107,6 +107,7 @@ pub struct Linha {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Par {
+    /// Vazio sai só o valor.
     pub rotulo: String,
     pub valor: String,
 }
@@ -403,12 +404,21 @@ pub struct AgendaDia {
 pub struct AgendaDe {
     pub profissional: String,
     pub sala: Option<String>,
+    /// "Feriado: Natal". Sai antes da lista.
+    pub recado: Option<String>,
     pub marcados: Vec<Marcado>,
 }
 
 #[derive(Debug, Clone, Serialize)]
 pub struct AgendaSemana {
+    /// Uma semana por profissional. Cada uma começa em folha nova.
+    pub agendas: Vec<SemanaDe>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SemanaDe {
     pub profissional: String,
+    pub sala: Option<String>,
     pub dias: Vec<DiaDaSemana>,
 }
 
@@ -421,19 +431,26 @@ pub struct DiaDaSemana {
     pub marcados: Vec<Marcado>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+/// Sem paciente sai em branco, com linha para escrever à mão.
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct FichaPaciente {
-    pub paciente: Paciente,
+    pub paciente: Option<Paciente>,
     pub email: Option<String>,
     pub convenio: Option<String>,
     pub contato: Option<String>,
-    pub alergias: Vec<String>,
-    pub remedios: Vec<String>,
-    pub problemas: Vec<String>,
+    /// Vazio quando quem imprime não pode ver: o papel não fala do assunto. "Nenhuma registrada" seria mentira.
+    pub saude: Option<Saude>,
     pub outros: Vec<Par>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct Saude {
+    pub alergias: Vec<String>,
+    pub remedios: Vec<String>,
+}
+
+/// Sem paciente sai em branco.
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct FichaAtendimento {
     pub paciente: Option<Paciente>,
     pub profissional: Option<String>,
@@ -500,7 +517,9 @@ pub struct Pagamento {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Orcamento {
-    pub numero: String,
+    pub numero: Option<String>,
+    /// "Aceito em 21/12/2026". Fica embaixo do título.
+    pub situacao: Option<String>,
     pub paciente: Paciente,
     pub profissional: Option<String>,
     pub itens: Vec<ItemOrcamento>,
@@ -545,6 +564,8 @@ pub struct Repasse {
     pub total: i64,
     /// "Pago em 28/12/2026 por Pix".
     pub situacao: Option<String>,
+    /// O que ainda não está na conta, como dinheiro que não entrou.
+    pub notas: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -660,16 +681,24 @@ impl From<&str> for Celula {
     }
 }
 
+impl Celula {
+    /// Como sai no papel.
+    #[must_use]
+    pub fn por_escrito(&self) -> String {
+        match self {
+            Self::Vazio => String::new(),
+            Self::Texto(t) => t.clone(),
+            Self::Inteiro(n) => escrita::inteiro(*n),
+            Self::Dinheiro(c) => escrita::em_reais(*c),
+            Self::PorCento(d) => escrita::por_cento(*d),
+            Self::Data(d) => escrita::em_data(*d),
+            Self::Hora(h) => escrita::em_hora(*h),
+        }
+    }
+}
+
 impl Serialize for Celula {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        match self {
-            Self::Vazio => s.serialize_str(""),
-            Self::Texto(t) => s.serialize_str(t),
-            Self::Inteiro(n) => s.serialize_str(&escrita::inteiro(*n)),
-            Self::Dinheiro(c) => s.serialize_str(&escrita::em_reais(*c)),
-            Self::PorCento(d) => s.serialize_str(&escrita::por_cento(*d)),
-            Self::Data(d) => s.serialize_str(&escrita::em_data(*d)),
-            Self::Hora(h) => s.serialize_str(&escrita::em_hora(*h)),
-        }
+        s.serialize_str(&self.por_escrito())
     }
 }

@@ -23,6 +23,7 @@ Repasse, uma vez só por atendimento e nunca para cancelado:
 | `GET /orcamentos/quadro` [VenderPacote] | `{hoje: [...], adiante: [...], fecharam: [...], recusaram: [...], somas: {hoje: {n, valor, esperado}, ...}}` numa ida. Até 100 por coluna, `somas` conta todos. Quem respondeu fica 30 dias. `esperado` é valor vezes chance, só em `hoje` e `adiante` |
 | `POST /orcamentos` [VenderPacote] `{id?, paciente_id, profissional_id?, titulo, origem?, itens, desconto?, parcelas?, valido_ate?}` | O servidor soma. Preço vem da tabela quando há `procedimento_id`. Vale 30 dias se não disser |
 | `GET /orcamentos/{id}`, `PUT /orcamentos/{id}` `{versao, ...}` | Só rascunho muda. 409 `passo_invalido` |
+| `GET /orcamentos/{id}/papel` [VenderPacote] | PDF para o paciente: itens, desconto, formas de pagar e validade. Rascunho, recusado e cancelado saem com a palavra atravessada. Entra no histórico |
 | `POST /orcamentos/{id}/enviar` `{versao, aprovado_por?, aprovado_por_pin?}` | Desconto acima do ajuste `desconto_livre` (centésimos, padrão 1000) pede PIN de quem tem `EditarFinanceiro`: 422 `falta_aprovacao`. `aprovado_por` é um id de `aprovacao.quem`; sem ele, o PIN é de quem está na tela. Devolve o orçamento e `mensagem` pronta, não manda |
 | `POST /orcamentos/{id}/resposta` `{versao, resposta, texto?, chamar_em?, primeira_em?}` | `fechou`, `pensando`, `sem_resposta` ou `recusou`. `fechou` cria as parcelas previstas no caixa, a primeira em `primeira_em` ou hoje. `recusou` pede texto. Quem recusou pode fechar depois |
 | `GET /autorizacoes?situacao&paciente_id&cursor` [VerFaturamento ou LancarAtendimento] | Sem `situacao`, traz `pedida`, `autorizada` e `negada`. Autorizada que passou da data já vem `vencida` |
@@ -40,6 +41,7 @@ Repasse, uma vez só por atendimento e nunca para cancelado:
 | `PATCH /producao/{id}` `{versao, ...}` | Também `situacao`: `aguarda`, `glosa` ou `cancelado`, as duas últimas com `explicacao`. `recebido` só vem de pagamento confirmado. Glosa pede RegistrarGlosa ou EditarFinanceiro. 409 `ja_recebido`, `mes_fechado`. Na resposta, `fechado` é já repassada. Com `repasse_fixo` ela ainda aceita `lancamento_id`, `aguarda` e `glosa`, e mais nada |
 | `GET /repasses?mes` [VerFinanceiro, ou o próprio profissional, que só vê a sua linha] [módulo `repasses`] | `{mes, fechado: {id, em, por} ou null, total, itens}`. Cada item: `{profissional: {id, nome, curto}, produzido, nao_entrou, retido, descontos, base, repasse, fica, ajuste, a_receber, linhas: n, ajustes: [{id, valor, motivo, por, em}], sem_regra: [{id, dia, paciente, procedimento_id, procedimento, convenio_id, valor}]}` |
 | `GET /repasses/{profissional_id}/linhas?mes&cursor` [VerFinanceiro, ou o próprio profissional] | Cada linha com `regra: {id, nome, tipo, valor, de}`, `base`, `repasse`, `retido` e `conta`, a conta em palavras. `conta_em` diz o mês, quando entrou mas conta depois. A página pode vir com menos linhas do que cabe: siga o `cursor` até ele ser `null` |
+| `GET /repasses/{profissional_id}/papel?mes` [VerFinanceiro, ou o próprio profissional] | PDF do mês: cada linha com a conta, os ajustes, as regras em palavras, o que ficou de fora e se o mês está fechado. Até 1000 linhas; passou disso, o papel diz quantas faltam. Entra no histórico |
 | `GET /repasses/regras?profissional_id&encerradas&cursor`, `POST` `{id?, profissional_id, procedimento_id?, convenio_id?, particular?, tipo, valor, de, ate?}`, `POST /repasses/regras/{id}/encerrar` `{ate}` [EditarFinanceiro] | `tipo` é `percentual` ou `fixo`. Procedimento pesa mais que quem paga, e vale a regra do dia do atendimento, mesmo que ela mude antes do pagamento. 409 `regra_repetida`, `ja_encerrada` |
 | `POST /repasses/ajustes` [EditarFinanceiro] `{id?, profissional_id, mes, valor, motivo}` | Negativo tira. 409 `mes_fechado` |
 | `POST /repasses/fechar` [EditarFinanceiro] `{mes, pin, conferido: o total que a tela mostrou}` | Fecha a clínica toda. Devolve o mesmo que `GET /repasses`. Cria uma saída prevista no caixa para cada pessoa, e saldo negativo passa para o mês seguinte. 409 `total_mudou`, `sem_regra`, `nada_a_fechar`, `mes_fechado` |
@@ -55,6 +57,37 @@ Repasse, uma vez só por atendimento e nunca para cancelado:
 | `PUT /pix` [ConfigurarFaturamento] `{versao, tipo, chave, nome, cidade, pin}` | A chave da clínica. `versao` 0 cria. `tipo`: cpf, cnpj, telefone, email, aleatoria. A chave entra como a pessoa cola. 422 `pix_invalido`, `falta_pin` |
 | `GET /caixa/{id}/pix` [ReceberNoBalcao ou EditarFinanceiro] | O código desta cobrança: `{codigo, qr: {lado, traco}, valor, nome, marca}`. `traco` é o desenho para um `path`. `marca` volta no extrato e aponta o lançamento. 409 `sem_pix`, `passo_invalido` |
 | `PUT /metas/{mes}` [DefinirMetas] `{versao, valor}` | Quanto a clínica quer que sobre. `versao` 0 cria |
+
+## Recibos e notas (`servidor/crates/recibos`)
+Tudo sai com a marca Silvea. Dinheiro em centavos. No balcão é quem tem ReceberNoBalcao ou EditarFinanceiro.
+
+`Recibo`: `{id, tipo, numero, paciente_id, paciente, pagador, pagador_cpf, valor, pago_em, emitido_em, emitido_por, cancelado_em, cancelado_motivo, refaz, refeito_por, lancamentos, versao}`. `tipo` é `recibo` ou `estorno`, na mesma contagem. `numero` é `2026/00017`: por clínica e por ano, sem buraco, e o cancelado continua na lista. Enquanto o recibo vale, o pagamento dele não muda: 409 `tem_recibo` no caixa.
+
+| Rota | O que faz |
+|---|---|
+| `GET /recibos?paciente_id&lancamento_id&de&ate&cursor` [balcão com paciente ou lançamento, VerFinanceiro sem] | Lista. `de` e `ate` são o dia do dinheiro |
+| `POST /recibos` [balcão] `{id?, lancamentos: [ids], pagador?: {nome, cpf?}}` | Sem `pagador`, é o paciente, ou o responsável quando ele é menor. De pagamento dividido em formas, basta uma parte. Com a devolução, sai recibo de estorno. 409 `nao_entrou`, `ja_tem_recibo` |
+| `GET /recibos/{id}` [balcão ou VerFinanceiro], `GET /recibos/{id}/pdf?via` | PDF. `via=2` diz segunda via. O cancelado sai com "cancelado" atravessado |
+| `POST /recibos/{id}/cancelar` [EditarFinanceiro] `{versao, motivo, pin, refazer?: {id?, pagador?}}` | `{recibo, novo}`. Com `refazer`, o novo nasce na mesma hora, com os mesmos pagamentos e outro número |
+| `GET /pacientes/{id}/pagamentos?ano` [balcão ou VerFinanceiro] | `{ano, pagadores, itens}`: o que entrou no ano, já sem as devoluções, um total para cada pessoa que pagou |
+| `GET /pacientes/{id}/recibo-anual?ano&cpf` [balcão ou VerFinanceiro] | PDF para o imposto de renda. Com mais de um pagador, pede `cpf`: 409 `mais_de_um_pagador` |
+
+### Nota de serviço, módulo `nota_fiscal`
+Padrão nacional, leiaute 1.02. `Nota`: `{id, situacao, ambiente, serie, numero, paciente_id, paciente, tomador: {nome, documento, email?, telefone?, endereco?: {ibge, cep, rua, numero, complemento?, bairro}}, valor, competencia, descricao, substitui, substitui_codigo, substituida_por, chave, numero_nfse, emitida_em, recusa_codigo, recusa_texto, cancelada_em, cancelada_motivo, saindo, criada_em, lancamentos, versao}`. `situacao`: `rascunho`, `na_fila`, `emitida`, `recusada`, `cancelada`, `substituida`. `numero` é o da clínica, dado na primeira ida à fila; `numero_nfse` é o do governo. `saindo` quer dizer que já foi mandada e a resposta não veio: ninguém tira da fila. A resposta chega pelo aviso `nota`.
+
+O envio ao governo ainda não existe neste servidor: a nota é montada, numerada, assinada quando há certificado, e fica `na_fila`.
+
+| Rota | O que faz |
+|---|---|
+| `GET /notas/configuracao` [VerFinanceiro ou ConfigurarFaturamento], `PUT` [ConfigurarFaturamento] `{versao, ambiente, serie, simples, simples_apuracao?, regime_especial?, servico, servico_municipal?, aliquota?, tributos_federais?, tributos_estaduais?, tributos_municipais?, leva_inscricao?, descricao?}` | `{config, falta: [{o_que, texto, acao}], servicos: [{codigo, nome}]}`. `falta` vazia é pronto para emitir. `ambiente` 1 é de verdade, 2 é teste. `simples`: `nao`, `mei` ou `me_epp`. Alíquota e impostos em centésimos de por cento. São respostas do contador. `versao` 0 cria |
+| `GET /notas?situacao&paciente_id&lancamento_id&cursor` [VerFinanceiro], `GET /notas/{id}` | Lista e uma |
+| `POST /notas` [EditarFinanceiro] `{id?, lancamentos: [ids], tomador?, descricao?, competencia?}` | Rascunho. Sem `tomador`, é quem pagou, pelo cadastro. CNPJ pede endereço: 422 `falta_endereco`. Sem CPF: 422 `falta_cpf`. 409 `ja_tem_nota`. Sem `descricao`, a da configuração, ou "Serviços de saúde": não diga o procedimento sem precisar |
+| `PUT /notas/{id}` `{versao, tomador?, descricao?, competencia?}` | Só `rascunho` e `recusada`. O valor é a soma dos pagamentos |
+| `POST /notas/{id}/emitir` [EditarFinanceiro] `{versao, pin}` | Vai para a fila com número. Com o envio ligado, espera até 6 s e já devolve `emitida` ou `recusada`. 409 `falta_configurar`, `falta_cadastro`, `falta_certificado`, `pagamento_mudou` |
+| `POST /notas/{id}/recolher` `{versao}` | Da fila para rascunho. 409 `nota_saindo` |
+| `POST /notas/{id}/cancelar` [EditarFinanceiro] `{versao, motivo, codigo?, pin?}` | O que não saiu é descartado aqui. `emitida` pede PIN, motivo de 15 letras e `codigo`: 1 erro na emissão, 2 serviço não prestado, 9 outros. Só cancela com o sim do governo: 409 `governo_recusou`, `governo_fora_do_ar`, `emissor_desligado` |
+| `POST /notas/{id}/substituir` `{id?, codigo}` | Rascunho que troca uma `emitida`. Códigos 01 a 05 e 99. A antiga vale até a nova sair |
+| `GET /notas/{id}/xml?qual` [VerFinanceiro] | `nfse`, `dps`, `pedido_cancelamento` ou `cancelamento`. Sem `qual`, o do governo, ou a declaração |
 
 ## Operação (`servidor/crates/operacao`)
 Nome de paciente em recado, tarefa e mensagem vem em `paciente: {id, nome}` para quem tem `VerFichaPaciente` e `{oculto: true}` para os outros. O que a pessoa escreve no texto livre aparece para todo o canal. Eventos ao vivo, só com o id: `estoque` (o item), `recado` (o canal), `tarefa` (também na passagem), `mural`, `mensagem` e `bloqueio` (horário ou feriado mudou, chega como `recarregue`).
@@ -118,11 +151,12 @@ Sem sessão. O segredo vem do `#` do endereço e vai no cabeçalho `x-link`, com
 
 | Rota | O que faz |
 |---|---|
-| `POST /p/abrir` `{nascimento?}` | `{assunto, expira_em, paciente, [assunto]: {...}}`. `paciente` é só como a pessoa é chamada. `encarregado_dados` é o texto do ajuste de mesmo nome, ou nulo: mostre no rodapé |
+| `POST /p/abrir` `{nascimento?}` | `{assunto, expira_em, paciente, [assunto]: {...}}`. `paciente` é só como a pessoa é chamada. `encarregado_dados` é o texto do ajuste de mesmo nome, ou nulo: mostre no rodapé. `telefone` é o da clínica, ou nulo |
 | `PUT /p/preconsulta` `{versao, respostas}` | `{versao, faltam}`. Pode vir pela metade. Mudar depois de enviar volta a rascunho. 409 `ja_conferida` |
 | `POST /p/preconsulta/enviar` | `{versao, enviada}`. 422 `falta_responder`. Alergia nova, cadastro mudado e alergia registrada que o paciente nega viram aviso, nunca registro |
 | `POST /p/chegada` | Com link de `chegada` ou de `preconsulta`: `{situacao, inicio, profissional, chegou_em, posicao, previsao}`. Marca `chegou`; repetir devolve a mesma chegada. 409 `ainda_nao` antes do dia |
 | `POST /p/atraso` `{minutos}` | "Vou me atrasar", com os mesmos links. De 5 a 90, e 0 tira o aviso. Devolve o mesmo de `/p/chegada`, com `atraso_min` e, para quem ainda não chegou, `casa_atrasada_min` (quanto a agenda corre atrasada, a partir de 10 minutos). A agenda recebe na hora, e remarcar apaga o aviso. 409 `ainda_nao`, `passou` |
+| `POST /p/presenca` `{resposta: vou, nao_vou ou outro_dia}` | Antes da hora, com os mesmos links. `vou` confirma, `nao_vou` desmarca, `outro_dia` desmarca e põe a pessoa na lista de espera. Devolve o mesmo de `/p/chegada`; desmarcado por ela vem com `pode_voltar`, e `vou` traz de volta enquanto o horário estiver livre: senão, 409 `horario_ocupado`. 409 `passou`, `mudou`. A chegada e o atraso de horário desmarcado dão 409 `desmarcado` |
 | `POST /p/documento/assinar` `{nome, traco?}` | `{situacao, assinado_em, assinado_por}`. `traco` é o caminho do desenho (`M10 20 L30 40`); sem ele vale o nome escrito. 422 `falta_nome`, `falta_assinar`, `desenho_invalido`. 409 `ja_assinado`, `so_leitura` |
 | `POST /p/orcamento/resposta` `{resposta: quero, pensando ou nao_quero, texto?}` | Vira aviso para a equipe, não fecha sozinho. 409 `orcamento_fechado` |
 | `POST /p/vagas` `{tipo_id, profissional_id?, de}` [módulo `agendamento_online`] | Sete dias a partir de `de`: `{itens: [{profissional_id, inicio, fim}]}`, até 60, de daqui a duas horas até 60 dias |
@@ -145,7 +179,9 @@ Todo número tem uma conta só: o RDO, a tela e a planilha saem da mesma consult
 |---|---|
 | `GET /relatorios` | Só os que o cargo abre: `{itens: [{id, grupo, nome, diz, por_profissional}]}`. Grupos: Agenda, Dinheiro, Pacientes, Clínica |
 | `GET /relatorios/{id}?de&ate&profissional_id&formato` | `{id, nome, de, ate, colunas: [{nome, tipo}], linhas: [[...]], total, cortada, definicoes}`. `tipo` é `texto`, `numero`, `dinheiro` (centavos), `porcento` (centésimos), `minutos`, `dia` ou `hora` (já escrita na hora da clínica). Até 400 dias e 500 linhas na tela. `formato=csv` ou `xlsx` baixa até 20 mil linhas; com nome de paciente, fica no histórico |
-| `GET /rdo?dia` [VerIndicadores ou VerFinanceiro] | `{dia, hoje, fechado_em, numeros: [{chave, grupo, nome, diz, tipo, dia, acumulado}], tabelas: {atendimentos, recebido, producao}, mudou: [{chave, nome, tipo, era, agora}], por_quem: [{quando, quem, acao, alvo, alvo_id, motivo}]}`. `acumulado` vai do dia 1 até o dia pedido. O dia fecha sozinho depois de 0h05, e a foto não muda. `mudou` compara a foto com agora. Cada cargo vê só as linhas que pode |
+| `GET /relatorios/{id}/papel?de&ate&profissional_id` | O mesmo relatório em PDF deitado, com o cartão "O que cada número quer dizer". Até 300 linhas: passou disso, o papel diz que foi cortado e manda baixar o arquivo. Relatório com nome de paciente entra no histórico |
+| `GET /rdo?dia` [VerIndicadores ou VerFinanceiro] | `{dia, hoje, fechado_em, numeros: [{chave, grupo, nome, diz, tipo, dia, acumulado}], tabelas: {atendimentos, recebido, producao}, mudou: [{chave, nome, tipo, era, agora}], por_quem: [{quando, quem, acao, alvo, alvo_id, motivo}], desfeito: [{quando, quem, o_que, motivo}]}`. `desfeito` é o que alguém voltou atrás naquele dia, sem nome de paciente. `acumulado` vai do dia 1 até o dia pedido. O dia fecha sozinho depois de 0h05, e a foto não muda. `mudou` compara a foto com agora. Cada cargo vê só as linhas que pode |
+| `GET /rdo/{dia}/papel` [VerIndicadores ou VerFinanceiro] | O dia em PDF, com o que mudou depois do fechamento, o que foi desfeito e as anotações. Dia fechado usa os números guardados |
 | `POST /rdo/anotacoes` `{id?, dia, texto}`, `PATCH /rdo/anotacoes/{id}` `{tirada}` | O que aconteceu no dia e nenhum número conta. As duas devolvem as anotações do dia, que também vêm em `GET /rdo`: `anotacoes: [{id, texto, de, criado_em, minha}]`. Tirar volta com `tirada: false`; cada um mexe nas suas, a gerência em todas |
 | `GET /retorno?de&ate` [VerIndicadores] | O que voltou porque alguém foi atrás: `{total: {quantos, recebido}, grupos: [{tipo, quantos, recebido}], casos: [{tipo, compromisso_id, orcamento_id, paciente_id, paciente, profissional, desde, quando, recebido}], cortada, mensalidade}`. Tipos, na ordem em que valem: `espera` (veio de quem esperava vaga), `campanha` (marcou até 30 dias depois de mensagem de retorno ou campanha), `falta` (remarcou até 30 dias depois de faltar), `contato` (primeira consulta de quem procurou a clínica) e `orcamento` (fechou depois de alguém chamar). Só consulta finalizada, cada uma uma vez, e só o primeiro horário depois do que foi feito. `recebido` e `mensalidade` só com VerFinanceiro |
 | `GET /opinioes?de&ate&profissional_id&abertas&cursor` [VerIndicadores, ou o próprio profissional] | `{respostas, nps, notas: [quantas de 0 a 10], so_a_nota, itens: [{id, quando, nota, texto, paciente_id, paciente, telefone, profissional, tratada_em, tratada_por, tratamento, versao}], cursor}`. Quem atende vê só as contas, com `so_a_nota`. `abertas` são as notas até 6 sem tratamento |
@@ -260,6 +296,7 @@ As rotas que mostram ou mudam uma adesão devolvem `{adesao, saldo: [{procedimen
 | `GET /clube/adesoes?situacao&cursor` [VenderPacote] | `ativa` (padrão), `atrasada` ou `cancelada` |
 | `POST /clube/adesoes` `{id?, plano_id, paciente_id, dia_vence, dependentes?}` [VenderPacote] | Doze mensalidades previstas no caixa. 409 `ja_tem_plano` |
 | `GET /clube/adesoes/{id}` [VenderPacote], `GET /pacientes/{id}/clube` [VerFichaPaciente] | A segunda devolve `{clube}`, nulo para quem não está em nenhum |
+| `GET /clube/adesoes/{id}/papel` [VenderPacote] | Contrato da adesão em PDF, com o aviso de que não é plano de saúde e linha para o titular e a clínica assinarem. Usa o combinado no dia da venda. Cancelada sai com a palavra atravessada. Entra no histórico |
 | `PUT /clube/adesoes/{id}/pessoas/{paciente_id}` `{versao, dentro}` | Dependente entra e sai |
 | `POST /clube/adesoes/{id}/usos` `{id?, paciente_id, procedimento_id, compromisso_id?, liberado?}` | 409 `na_espera`, `em_atraso`, `limite_usado`, `nao_inclui`, `fora_do_plano`. `liberado` é o motivo de quem passa por cima dos três primeiros [EditarFinanceiro] |
 | `POST /clube/usos/{id}/desfazer` `{versao}` | Devolve a vez |

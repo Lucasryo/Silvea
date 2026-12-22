@@ -439,3 +439,34 @@ async fn regra_fixa_que_nasce_depois_de_fechar(dono: PgPool) {
     assert_eq!(p.fecha(&p.mes(), &json!(9000)).await.0.as_u16(), 200);
     assert_eq!(p.repasses(&p.outro_mes()).await["itens"], json!([]));
 }
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn demonstrativo_no_papel(dono: PgPool) {
+    let p = palco(dono).await;
+    let mes = p.mes();
+    let r = format!("/repasses/{}/papel?mes={mes}", p.marina());
+    let (st, t) = p.b.papel(0, Financeiro, &r).await;
+    assert!(st == 200 && t.contains("Nada neste mês"), "{t}");
+    p.regra(Value::Null).await;
+    let a = p.atende(Value::Null).await;
+    p.paga(&[&a], 40_000, 0).await;
+    let ajuste =
+        json!({ "profissional_id": p.marina(), "mes": mes, "valor": 6000, "motivo": "Cobriu o plantão" });
+    p.certo(Financeiro, "POST", "/repasses/ajustes", ajuste).await;
+    let tela = p.repasses(&mes).await;
+    assert_eq!(tela["total"], 26_000);
+    let (st, t) = p.b.papel(0, Financeiro, &r).await;
+    assert_eq!(st, 200, "{t}");
+    for tem in
+        ["Dra. Marina Falcão", "Nair Coelho", "Consulta", "Cobriu o plantão", "R$ 260,00", "Mês aberto"]
+    {
+        assert!(t.contains(tem), "falta {tem}: {t}");
+    }
+    assert_eq!(p.fecha(&mes, &tela["total"]).await.0, 200);
+    let (_, t) = p.b.papel(0, Profissional, &r).await;
+    assert!(t.contains("Mês fechado em") && t.contains("R$ 260,00"), "quem recebe tira o seu: {t}");
+    p.barrados(&[Profissional], "GET", &format!("/repasses/{}/papel?mes={mes}", p.davi), Value::Null).await;
+    p.barrados(&[Recepcao, Enfermagem], "GET", &r, Value::Null).await;
+    assert_eq!(p.b.impressos(0, "repasse").await, 3);
+    p.b.papel_do_vizinho(&r).await;
+}

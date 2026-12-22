@@ -779,3 +779,11 @@ insert into modulos_clinica (clinica_id, modulo, estado) values
   (clinica_atual(), 'agendamento_online', 'ligado'), (clinica_atual(), 'painel_chamada', 'ligado')
 on conflict do nothing;
 commit;
+
+-- Nota de serviço da Lumiar no ambiente de teste do governo. Nada sai daqui: o envio está desligado.
+begin;
+select set_config('app.clinica', md5('lumiar')::uuid::text, true);
+insert into modulos_clinica (clinica_id, modulo, estado) values (clinica_atual(), 'nota_fiscal', 'ligado') on conflict do nothing;
+insert into nota_config (clinica_id, simples, simples_apuracao, servico, tributos_federais, descricao)
+values (clinica_atual(), 'me_epp', 1, '040303', 600, 'Serviços de saúde') on conflict do nothing;
+commit;
