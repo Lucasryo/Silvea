@@ -17,6 +17,7 @@
   import Faixa from '../pecas/novas/Faixa.svelte';
   import Osso from '../pecas/novas/Osso.svelte';
   import Vazio from '../pecas/Vazio.svelte';
+  import { dizMesDaMargem, mesDaMargem, type MesDaMargem } from './fechado';
   import { compara, dizAntes, antesDe, dizPeriodo, mostra, periodo, periodoDoEndereco } from './leitura';
   import Partes from './Partes.svelte';
   import PopPeriodo from './PopPeriodo.svelte';
@@ -24,14 +25,23 @@
   import type { Modelo, Periodo } from './tipos';
 
   /** Todos os relatórios que a pessoa pode abrir, cada um já com o número dele e o desenho do período. */
-  const p = $derived<Periodo>(periodoDoEndereco(rota.parametros) ?? periodo('mes', sessao.hoje));
+  const posto = $derived(periodoDoEndereco(rota.parametros));
+  const p = $derived<Periodo>(posto ?? periodo('mes', sessao.hoje));
+  /** Sem período escolhido, a margem mostra o último mês com repasse fechado: no mês corrente ainda não há sobra. */
+  let mes = $state.raw<MesDaMargem | null>(null);
+  const outro = $derived<Record<string, Periodo>>(!posto && mes ? { margem: mes } : {});
+  const renova = (): void => {
+    const ids = (f.dado?.itens ?? []).map((m) => m.id);
+    if (posto || mes || !ids.includes('margem')) return void previas.busca(ids, p, outro);
+    void mesDaMargem(sessao.hoje).then((x) => (mes = x));
+  };
   const f = new Fonte(() => le<Lista<Modelo>>('/relatorios'));
   onMount(() => {
     void f.busca();
     if (sessao.tem('ia_numeros')) ia.busca().catch(() => {});
     const para = vigia(['caixa', 'producao', 'orcamento', 'opiniao', 'estoque'], () => {
       previas.limpa();
-      if (f.dado) void previas.busca(f.dado.itens.map((m) => m.id), p);
+      renova();
     });
     return () => {
       para();
@@ -39,8 +49,7 @@
     };
   });
   $effect(() => {
-    const [v, q] = [f.dado?.itens, p];
-    if (v) void previas.busca(v.map((m) => m.id), q);
+    if (f.dado) renova();
   });
   let texto = $state('');
   const comPasta = sessao.tem('pasta_contador') && sessao.pode('VerFinanceiro');
@@ -60,7 +69,7 @@
     }
     return v;
   });
-  const para = (id: string): string => `/relatorios/${id}${busca({ ...p })}`;
+  const para = (id: string): string => `/relatorios/${id}${id === 'margem' && !posto ? '' : busca({ ...p })}`;
   let pop = $state.raw<{ q: 'quando' | 'pergunta'; de: Origem } | null>(null);
 </script>
 
@@ -85,12 +94,12 @@
                 <header><h2>{x.g}</h2></header>
                 <ul class="miolo">
                   {#each x.v as m (m.id)}
-                    {const y = $derived(previas.de(m.id, p))}
+                    {const y = $derived(previas.de(m.id, outro[m.id] ?? p))}
                     {const diz = $derived(y?.v.valor ? compara(y.v, y.antes).replace(/ (que|a)$/, '') : '')}
                     <!-- Salto grande é melhor lido pelo número de antes. -->
                     {const muda = $derived(diz.endsWith('foi') ? `era ${mostra(y!.v.tipo, y!.antes!.valor)}` : diz)}
                     <li><a href={para(m.id)} {@attach liga}>
-                      <span class="nome"><b>{m.nome}</b><small>{m.diz}</small></span>
+                      <span class="nome"><b>{m.nome}</b><small>{m.id === 'margem' && !posto && mes ? dizMesDaMargem(mes, true) : m.diz}</small></span>
                       <span class="desenho" aria-hidden="true">{#each y?.perfil ?? [] as h, i (i)}<i style:--h={Math.max(0.05, h)} style:--i={i}></i>{/each}</span>
                       <span class="quanto">{#if y}<strong class={{ nada: !y.v.valor }}>{mostra(y.v.tipo, y.v.valor)}</strong><small>{y.v.nome}{muda ? `, ${muda}` : ''}</small>{:else}<i class="osso"></i>{/if}</span>
                     </a></li>
@@ -101,7 +110,7 @@
           </div>
         {/each}
       </div>
-      <p class="miudo">Números de {dizPeriodo(p, sessao.hoje)}, comparados com {dizAntes(antesDe(p)).replace(/^(no|em|de) /, '').replace(/^até/, 'o mês anterior até')}.</p>
+      <p class="miudo">Números {`de ${dizPeriodo(p, sessao.hoje)}`.replace(/^de (est[ae])/, 'd$1').replace('de mês', 'do mês').replace('de últimos', 'dos últimos').replace('de dia', 'do dia').replace('de de', 'de')}, comparados com {dizAntes(antesDe(p)).replace(/^(no|em|de) /, '').replace(/^até/, 'o mês anterior até')}.</p>
     {:else if texto}<Vazio titulo="Nenhum relatório fala disso" texto="Tente outra palavra, como faltas, Pix ou convênio."><button class="bt" onclick={() => (texto = '')}>Ver todos</button></Vazio>
     {:else}<Vazio titulo="Nenhum relatório para o seu cargo" texto="Quem cuida da clínica pode abrir para você em Quem pode o quê." />{/if}
   {:else if f.erro}<Vazio titulo="Não deu para buscar" texto={f.erro}><button class="bt tinta" onclick={f.busca}>Tentar de novo</button></Vazio>

@@ -17,7 +17,7 @@
   const abertas = $derived(todas.filter((f) => f.sobra === null).length);
   const hora = $derived(porHora(t, reais));
   const tem = (k: string): boolean => v.some((f) => f.pedacos.some((x) => x.v === k));
-  const LEGENDA = [{ v: 'sobra', t: 'Sobra' }, { v: 'repasse', t: 'Repasse' }, { v: 'material', t: 'Material' }, { v: 'taxa', t: 'Taxa' }, { v: 'aberto', t: 'Falta saber' }];
+  const LEGENDA = [{ v: 'sobra', t: 'Sobra' }, { v: 'repasse', t: 'Repasse' }, { v: 'material', t: 'Material' }, { v: 'taxa', t: 'Taxa' }, { v: 'aberto', t: 'A dividir no repasse' }];
 </script>
 
 <section class="bandeja sem-papel" aria-label="De cada atendimento, o que fica">
@@ -29,7 +29,7 @@
         <li>
           <span class="nome"><b>{f.nome}</b><small>{plural(f.quantos, 'vez', 'vezes')}</small></span>
           <span class="meio"><span class="fita" aria-hidden="true" style:width="{(f.tamanho / teto) * 100}%" style:--i={i}>{#each f.pedacos as x (x.v)}<i class={x.v} style:flex-grow={x.valor} title="{x.t} {reais(x.valor)}"></i>{/each}</span><small>{f.diz}</small></span>
-          <span class="fica">{#if f.sobra === null}<strong class="nada">sem dado</strong><small>falta o repasse</small>{:else}<strong class={{ falta: f.sobra < 0 }}>{reais(f.sobra)}</strong><small>{f.sobra < 0 ? 'cada um dá prejuízo' : f.margem === null ? 'fica' : `fica, ${mostra('porcento', f.margem)}`}</small>{/if}</span>
+          <span class="fica">{#if f.sobra === null}<strong class="nada">{reais(f.resto)}</strong><small>antes do repasse</small>{:else}<strong class={{ falta: f.sobra < 0 }}>{reais(f.sobra)}</strong><small>{f.sobra < 0 ? 'cada um dá prejuízo' : f.margem === null ? 'fica' : `fica, ${mostra('porcento', f.margem)}`}</small>{/if}</span>
         </li>
       {/each}
     </ul>

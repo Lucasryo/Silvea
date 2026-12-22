@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { antesDe, apoioDoDia, cabe, contra, filtraveis, dizAntes, dizPeriodo, gotas, grupos, mancheteDaOpiniao, mancheteDoDia, mostra, ordena, perfil, periodo, principal, recorta, vitrine } from './leitura';
+import { antesDe, apoioDoDia, cabe, contra, filtraveis, dizAntes, dizPeriodo, gotas, grupos, mancheteDaOpiniao, mancheteDoDia, mostra, ordena, perfil, periodo, principal, recorta, vazias, vitrine } from './leitura';
 import { fitas, porHora } from './margem';
 import type { Forma, Rdo, Tabela } from './tipos';
 
@@ -52,13 +52,17 @@ describe('valores', () => {
     const f = fitas(m, String);
     for (const x of f) expect(x.pedacos.reduce((s, q) => s + q.valor, 0)).toBe(x.tamanho);
     expect(f[1]!.pedacos.map((x) => [x.v, x.valor])).toEqual([['aberto', 9000]]);
-    expect(f[1]!.diz).toBe('Preço 9000, repasse sem dado, material sem dado, taxa 0');
+    expect(f[1]!.diz).toBe('Preço 9000, material não lançado, taxa 0');
+    expect(f[1]!.resto).toBe(9000);
     expect([f[2]!.sobra, f[2]!.tamanho]).toEqual([-700, 1700]);
     // "sem dado" fica no fim nos dois sentidos.
     expect([true, false].map((d) => ordena(m, 6, d).at(-1)![0])).toEqual(['Exame', 'Exame']);
-    expect(vitrine('margem', m)).toMatchObject({ valor: 3, nome: 'procedimentos' });
-    // Com a sobra de todos conhecida, o número do alto é dinheiro.
-    expect(vitrine('margem', { ...m, linhas: [m.linhas[0]!, m.linhas[2]!] })).toMatchObject({ tipo: 'dinheiro', valor: 22700 });
+    // O número do alto diz qual deixa mais, com o melhor dado que houver.
+    expect(vitrine('margem', m)).toMatchObject({ tipo: 'dinheiro', valor: 17600, nome: 'por hora com Consulta' });
+    expect(vitrine('margem', { ...m, linhas: [[...m.linhas[0]!.slice(0, 9), 'sem dado']] })).toMatchObject({ valor: 11700, nome: 'em cada Consulta' });
+    expect(vitrine('margem', { ...m, linhas: [m.linhas[1]!] })).toMatchObject({ valor: 9000, nome: 'antes do repasse, com Exame' });
+    expect(vazias(m)).toEqual([]);
+    expect(vazias({ ...m, linhas: [m.linhas[1]!] })).toEqual([3, 5, 6, 7, 8, 9]);
     expect(porHora(m, String)).toBe('');
     const outra = [...m.linhas[0]!];
     [outra[0], outra[9]] = ['Curativo', -1200];

@@ -21,7 +21,8 @@
   import Vazio from '../pecas/Vazio.svelte';
   import { arruma } from './arruma';
   import Equipe from './Equipe.svelte';
-  import { antesDe, compara, dizAntes, dizPeriodo, filtraveis, mostra, periodo, periodoDoEndereco, recorta, vitrine } from './leitura';
+  import { dizMesDaMargem, mesDaMargem, type MesDaMargem } from './fechado';
+  import { antesDe, cabeca, compara, dizAntes, dizPeriodo, filtraveis, mostra, periodo, periodoDoEndereco, recorta, vazias, vitrine } from './leitura';
   import Partes from './Partes.svelte';
   import PopEscolhe from './PopEscolhe.svelte';
   import PopFiltro from './PopFiltro.svelte';
@@ -32,7 +33,11 @@
 
   /** Um relatório aberto: o número, a tabela que o explica e o filtro. O endereço guarda qual, quando e de quem. */
   const { id }: { id: string } = $props();
-  const p = $derived<Periodo>(periodoDoEndereco(rota.parametros) ?? periodo('mes', sessao.hoje));
+  const posto = $derived(periodoDoEndereco(rota.parametros));
+  /** Sem período escolhido, a margem abre no último mês com repasse fechado: no mês corrente ainda não há sobra. */
+  let mes = $state.raw<MesDaMargem | null>(null);
+  const sozinha = $derived(id === 'margem' && !posto);
+  const p = $derived<Periodo>(posto ?? (sozinha ? (mes ?? periodo('passado', sessao.hoje)) : periodo('mes', sessao.hoje)));
   const quem = $derived(rota.parametros.get('quem') ?? '');
   const lista = new Fonte(() => le<Lista<Modelo>>('/relatorios'));
   const modelos = $derived(lista.dado?.itens ?? []);
@@ -52,6 +57,7 @@
   $effect(() => {
     void [p.de, p.ate, quem];
     if (!m) return;
+    if (sozinha && !mes) return void mesDaMargem(sessao.hoje).then((x) => (mes = x));
     // O filtro vale para as colunas deste relatório: trocou, começa de novo.
     if (limpo !== m.id) [limpo, texto, so] = [m.id, '', {}];
     void f.busca().then(() => a.busca());
@@ -60,12 +66,13 @@
   const t = $derived(r && recorta(r, texto, so));
   const filtrado = $derived(Boolean(r && t !== r));
   const filtros = $derived(r ? filtraveis(r) : []);
+  const fora = $derived(r ? vazias(r) : []);
   const antes = $derived(a.dado && r && a.dado.id === r.id && a.dado.p.de === antesDe({ de: r.de, ate: r.ate }).de ? a.dado : null);
   const v = $derived(r && t && t.linhas.length ? vitrine(r.id, t) : null);
-  const inteiro = $derived(r && v && filtrado ? mostra(v.tipo, v.i < 0 ? r.linhas.length : (r.total?.[v.i] ?? null)) : '');
+  const inteiro = $derived(r && v && filtrado && r.id !== 'margem' ? mostra(v.tipo, v.i < 0 ? r.linhas.length : (r.total?.[v.i] ?? null)) : '');
   const deAntes = $derived(r && antes?.r.linhas.length ? vitrine(r.id, antes.r) : null);
   const muda = $derived(v && !filtrado ? compara(v, deAntes) : '');
-  const vai = (outro: string, x: Periodo, k: string): void => rota.vai(`/relatorios/${outro}${busca({ de: x.de, ate: x.ate, quem: k })}`, true);
+  const vai = (outro: string, x: Periodo | null, k: string): void => rota.vai(`/relatorios/${outro}${busca({ de: x?.de, ate: x?.ate, quem: k })}`, true);
   const nomeDe = $derived(m?.por_profissional ? agenda.profissionais.find((x) => x.id === quem)?.nome : undefined);
   const dizFiltro = $derived([...filtros.filter((x) => so[x.i]?.length).map((x) => `${x.nome}: ${so[x.i]!.join(', ')}`), ...(texto.trim() ? [`com "${texto.trim()}"`] : [])].join('. '));
   function semFiltro(): void {
@@ -88,7 +95,7 @@
   <Partes />
   <span class="cresce"></span>
   {#if sessao.tem('ia_numeros') && ia.pronta}<button class="bt" aria-label="Perguntar" onclick={abre('pergunta')}><Gota t={17} /><span class="longo">Perguntar</span></button>{/if}
-  {#if m?.por_profissional}<Equipe {quem} onmuda={(k) => vai(id, p, k)} />{/if}
+  {#if m?.por_profissional}<Equipe {quem} onmuda={(k) => vai(id, posto, k)} />{/if}
   <button class="bt" aria-label="Período: {dizPeriodo(p, sessao.hoje)}. Mudar" onclick={abre('quando')}><Icone nome="agenda" t={16} />{alta(dizPeriodo(p, sessao.hoje))}<Icone nome="baixo" t={14} /></button>
   <button class="bt tinta" disabled={!t?.linhas.length} onclick={abre('leva')}><Icone nome="baixa" t={17} />Levar</button>
 </Faixa>
@@ -97,8 +104,8 @@
   {#if m}
     <div class="so-papel"><AltoDoPapel titulo={m.nome} sub="De {diaCheio(p.de)} a {diaCheio(p.ate)}{nomeDe ? `, só ${nomeDe}` : ''}" /></div>
     <header class="nome">
-      <a class="bt so solto sem-papel" aria-label="Todos os relatórios" href="/relatorios/lista{busca({ ...p })}" {@attach liga}><Icone nome="esq" t={18} /></a>
-      <h2 class="sem-papel"><button class="dedo" onclick={abre('qual')}>{m.nome}<Icone nome="baixo" t={16} /></button><small>{m.diz}</small></h2>
+      <a class="bt so solto sem-papel" aria-label="Todos os relatórios" href="/relatorios/lista{posto ? busca({ ...posto }) : ''}" {@attach liga}><Icone nome="esq" t={18} /></a>
+      <h2 class="sem-papel"><button class="dedo" onclick={abre('qual')}>{m.nome}<Icone nome="baixo" t={16} /></button><small>{sozinha && mes ? dizMesDaMargem(mes) : m.diz}</small></h2>
       {#if v}
         <p class="fato"><strong>{mostra(v.tipo, v.valor)}</strong><small>{v.nome}{muda && antes ? `, ${muda} ${dizAntes(antes.p)}` : inteiro ? `, de ${inteiro}` : ''}</small></p>
       {/if}
@@ -115,10 +122,11 @@
         </div>
         <div class={['corpo', { indo: f.indo }]}>
           {#if r.id === 'margem' && t.linhas.length}{#await import('./Margem.svelte') then { default: Margem }}<Margem {t} p={{ de: r.de, ate: r.ate }} />{/await}{/if}
-          {#if t.linhas.length}{#key r.id}<TabelaViva {t} antes={filtrado ? null : (antes?.r ?? null)} />{/key}
+          {#if t.linhas.length}{#key r.id}<TabelaViva {t} {fora} antes={filtrado ? null : (antes?.r ?? null)} />{/key}
           {:else}<Vazio titulo="Nenhuma linha com esse filtro" texto="O período tem {r.linhas.length}. Tire o filtro para ver todas."><button class="bt" onclick={semFiltro}>Tirar o filtro</button></Vazio>{/if}
           <p class="pe miudo">
             <span>{filtrado ? `${t.linhas.length} de ` : ''}{r.linhas.length} {r.linhas.length === 1 ? 'linha' : 'linhas'}</span>
+            {#if fora.length}<span>Sem dado ainda: {fora.map((i) => cabeca(r.colunas[i]!).toLowerCase()).join(', ')}.</span>{/if}
             {#if r.cortada}<span class="corte"><Icone nome="alerta" t={15} />Só as primeiras 500, e a soma é delas. A planilha leva até 20 mil.</span>
             {:else if antes?.r.total && r.total && !filtrado && r.colunas[0]?.tipo === 'texto'}<span class="sem-papel">O traço escuro é o valor {dizAntes(antes.p)}.</span>{/if}
           </p>
@@ -142,7 +150,7 @@
   {#key pop}
     <!-- svelte-ignore state_referenced_locally -->
     {const x = pop}
-    {#if x.q === 'qual'}<PopEscolhe itens={modelos} atual={m.id} de={x.de} onescolhe={(outro) => vai(outro, p, quem)} onfecha={() => some(x)} />
+    {#if x.q === 'qual'}<PopEscolhe itens={modelos} atual={m.id} de={x.de} onescolhe={(outro) => vai(outro, posto, quem)} onfecha={() => some(x)} />
     {:else if x.q === 'quando'}<PopPeriodo {p} de={x.de} onescolhe={(n) => vai(m.id, n, quem)} onfecha={() => some(x)} />
     {:else if x.q === 'filtro'}
       {const c = $derived(filtros.find((k) => k.i === x.i))}
