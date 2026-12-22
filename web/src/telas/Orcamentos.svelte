@@ -163,7 +163,7 @@
     {const p = pop}
     {#if p.q === 'montar'}{#await import('../orcamentos/PopMontar.svelte') then { default: PopMontar }}<PopMontar o={p.o} de={p.de} onfecha={() => pop === p && some()} onpronto={(o, segue, de) => { buscaTudo(); pop = segue ? { q: 'enviar', o, de } : null; }} />{/await}
     {:else if p.q === 'enviar'}<PopEnviar curto={p.o} de={p.de} onfecha={() => pop === p && some()} onmudou={buscaTudo} oncelular={(o, de) => (pop = { q: 'celular', o, de })} />
-    {:else if p.q === 'celular'}<PopLink assunto="orcamento" id={p.o.id} nome={p.o.paciente.nome} de={p.de} onfecha={() => pop === p && some()} />
+    {:else if p.q === 'celular'}<PopLink assunto="orcamento" paga={p.o.situacao === 'fechado'} id={p.o.id} nome={p.o.paciente.nome} de={p.de} onfecha={() => pop === p && some()} />
     {:else if p.q === 'ver'}<PopVer o={p.o} de={p.de} onfecha={() => pop === p && some()} onvai={(x, o, de) => (pop = { q: x, o, de })} />
     {:else if p.q === 'resposta'}<PopResposta o={p.o} de={p.de} inicial={p.r ?? null} onfecha={() => pop === p && some()} onmudou={() => { if (vivo?.o.id === p.o.id) largaVivo(); buscaTudo(); }} />
     {:else if p.q === 'chance'}<PopChance o={p.o} de={p.de} onfecha={() => pop === p && some()} onresposta={() => setTimeout(() => (pop = { q: 'resposta', o: p.o, de: p.de }), 160)} />
