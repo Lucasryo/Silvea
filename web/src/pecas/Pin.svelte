@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick, untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import Icone from './Icone.svelte';
   import { ehErro, pede, recado } from '../nucleo/api';
   import { sessao } from '../nucleo/sessao.svelte';
@@ -25,6 +25,11 @@
   let cria = $state(untrack(() => rotulo === 'Seu PIN' && sessao.eu?.usuario.tem_pin === false));
   let senha = $state('');
   const vale = $derived((!cria || senha.length > 0) && pronto && /^\d{4,6}$/.test(pin) && !indo);
+
+  // Quando o PIN entra no lugar de outro formulário, o cursor ainda está no campo que saiu, e o foco automático não vem.
+  onMount(() => {
+    if (foco) void tick().then(() => campo?.focus());
+  });
 
   async function manda(e: SubmitEvent): Promise<void> {
     e.preventDefault();
