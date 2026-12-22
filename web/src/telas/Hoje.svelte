@@ -110,7 +110,7 @@
     {#if !atende}<div class={['numeros', { um: !sessao.pode('VerFinanceiro') }]}><Consultas so={null} onabre={horario} />{#if sessao.pode('VerFinanceiro')}<Dinheiro />{/if}</div>{/if}
     <div class="colunas">
       {#if atende && meu}
-        <div class="pilha"><Proxima {meu} onabre={horario} /><Faixas so={meu} onabre={horario} /></div>
+        <div class="pilha"><Proxima {meu} onabre={horario} />{#if sessao.pode('VerProntuario')}{#await import('../painel/Antes.svelte') then { default: Antes }}<Antes {meu} />{:catch}{''}{/await}{/if}<Faixas so={meu} onabre={horario} /></div>
         <div class="pilha">{#if sessao.pode('Prescrever')}<Assinar />{/if}{@render decide()}{@render anota()}</div>
       {:else}
         <div class="pilha">{@render decide()}</div>

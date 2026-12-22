@@ -31,8 +31,8 @@
   let indo = $state(false);
   const minutos = (q: string): number => Math.max(0, Math.round((sessao.agora - Date.parse(q)) / 60_000));
   const estado = (x: Compromisso): string =>
-    x.situacao === 'atendimento' ? (x.comecou_em ? `com você há ${duracao(minutos(x.comecou_em))}` : 'com você agora')
-    : x.situacao === 'chegou' ? `na recepção há ${duracao(minutos(chegou(x)))}`
+    x.situacao === 'atendimento' ? (x.comecou_em && minutos(x.comecou_em) ? `com você há ${duracao(minutos(x.comecou_em))}` : 'com você agora')
+    : x.situacao === 'chegou' ? (minutos(chegou(x)) ? `na recepção há ${duracao(minutos(chegou(x)))}` : 'acabou de chegar')
     : `às ${horaDe(x.inicio, sessao.fuso)}, ${x.atraso_min ? `avisou que atrasa ${x.atraso_min} min` : x.situacao === 'confirmado' ? 'confirmou' : 'ainda não confirmou'}`;
   async function atende(x: Compromisso): Promise<void> {
     indo = true;
