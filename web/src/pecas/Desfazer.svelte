@@ -72,7 +72,7 @@
 <style>
   h3 {
     margin-bottom: 8px;
-    font-size: 14px;
+    font-size: 13px;
   }
   ul {
     display: grid;
@@ -90,7 +90,7 @@
     width: 26px;
     height: 26px;
     margin-top: -2px;
-    border-radius: 9px;
+    border-radius: var(--r-p);
     background: var(--suave);
     color: var(--link);
   }
@@ -106,7 +106,7 @@
     display: flex;
     gap: 12px;
     padding: 14px 16px;
-    border-radius: 14px;
+    border-radius: var(--r);
     background: var(--atencao-suave);
   }
 </style>

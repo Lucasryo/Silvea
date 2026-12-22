@@ -85,9 +85,9 @@
 <style>
   .balao {
     padding: 14px 16px;
-    border-radius: 18px 18px 18px 4px;
+    border-radius: var(--r-g) var(--r-g) var(--r-g) 4px;
     background: var(--suave);
-    font-size: 16px;
+    font-size: 14px;
     user-select: text;
   }
   b {

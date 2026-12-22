@@ -114,18 +114,18 @@
     box-shadow: 0 0 0 1.5px var(--ambar), var(--sombra);
   }
   h2 {
-    font-size: 19px;
+    font-size: 16px;
     text-wrap: balance;
   }
   small {
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
   footer {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    min-height: 48px;
+    min-height: var(--alvo-g);
   }
   footer .apoio {
     display: flex;

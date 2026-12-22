@@ -49,6 +49,6 @@
   }
   small {
     color: var(--tinta-2);
-    font-size: 13px;
+    font-size: 12.5px;
   }
 </style>

@@ -36,7 +36,7 @@
     gap: 12px;
     margin-bottom: 16px;
     padding: 14px 16px;
-    border-radius: 14px;
+    border-radius: var(--r);
     background: var(--atencao-suave);
   }
   b {
@@ -44,7 +44,7 @@
     font-weight: 600;
   }
   small {
-    font-size: 13px;
+    font-size: 12.5px;
     color: #6b4a1a;
   }
   dl {

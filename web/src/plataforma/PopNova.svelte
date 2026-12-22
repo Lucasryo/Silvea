@@ -39,7 +39,7 @@
     indo = false;
   }
   const convite = (): Promise<void> =>
-    navigator.clipboard.writeText(`${primeiro(responsavel.trim())}, a ${pronta!.nome} já tem endereço:\n${location.protocol}//${enderecoDe(pronta!.slug)}\nE-mail: ${email.trim()}\nSenha: ${pronta!.senha_inicial}\nTroque a senha e crie o seu PIN em Minha conta. Depois, ponha a logo e a cor em Configurações.`).then(() => avisos.mostra('Copiado. Mande só para a pessoa.'), () => avisos.ruim('O navegador não deixou copiar.'));
+    navigator.clipboard.writeText(`${primeiro(responsavel.trim())}, a ${pronta!.nome} já tem endereço:\n${location.protocol}//${enderecoDe(pronta!.slug)}\nE-mail: ${email.trim()}\nSenha: ${pronta!.senha_inicial}\nTroque a senha e crie o seu PIN em Minha conta. Depois, confira os dados da clínica em Configurações.`).then(() => avisos.mostra('Copiado. Mande só para a pessoa.'), () => avisos.ruim('O navegador não deixou copiar.'));
 </script>
 
 <Pop titulo={pronta ? `Entregue a ${primeiro(responsavel.trim())}` : 'Clínica nova'} sub={pronta?.senha_inicial ? 'A senha aparece só agora.' : ''} {de} largura={500} {onfecha}>
@@ -67,10 +67,10 @@
   .juntos {
     display: flex;
     align-items: center;
-    min-height: 48px;
+    min-height: var(--alvo-g);
     padding: 0 14px;
     border: 1px solid var(--linha-forte);
-    border-radius: 12px;
+    border-radius: var(--r);
     background: var(--nevoa);
   }
   .juntos:focus-within {
@@ -83,7 +83,7 @@
   .juntos input {
     flex: 1;
     min-width: 0;
-    height: 46px;
+    height: var(--alvo);
     padding: 0;
     border: 0;
     outline: 0;
@@ -104,7 +104,7 @@
   .planos button {
     padding: 12px;
     border: 1px solid var(--linha);
-    border-radius: 14px;
+    border-radius: var(--r);
     text-align: left;
   }
   [aria-checked='true'] {
@@ -116,7 +116,7 @@
   }
   small {
     display: block;
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
   dl {
@@ -124,7 +124,7 @@
     grid-template-columns: auto 1fr;
     gap: 10px 20px;
     padding: 18px;
-    border-radius: 16px;
+    border-radius: var(--r-g);
     background: var(--nevoa);
   }
   dt {
@@ -136,7 +136,7 @@
     overflow-wrap: anywhere;
   }
   .senha {
-    font-size: 19px;
+    font-size: 16px;
   }
   .diz {
     margin: 14px 0 18px;

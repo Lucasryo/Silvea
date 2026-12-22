@@ -67,7 +67,7 @@
   }
   small {
     display: block;
-    font-size: 13.5px;
+    font-size: 13px;
     color: var(--tinta-2);
   }
   h1 {

@@ -1,11 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { ehErro, pede, recado } from '../nucleo/api';
-  import { vesteCor } from '../nucleo/cor';
   import type { Clinica } from '../nucleo/tipos';
   import Gota from '../pecas/Gota.svelte';
   import Icone from '../pecas/Icone.svelte';
-  import Selo from '../pecas/Selo.svelte';
+  import Logo from '../pecas/Logo.svelte';
   import { chama, insiste } from './porta';
   import { leData, mascaraData } from './respostas';
   import { tela } from './tela.svelte';
@@ -36,7 +35,7 @@
   onMount(() => {
     void insiste(() => pede<Clinica>('GET', '/clinica', undefined, { publica: true }), (e) => (tela.semRede = e)).then((c) => {
       clinica = c;
-      vesteCor(c);
+      document.title = c.nome;
     }, (e) => (erro = recado(e)));
     if (tem) void abre();
   });
@@ -48,7 +47,7 @@
 <div class={['agua', { cheia: tela.nivel >= 1 }]} aria-hidden="true" style:transform="translateY({Math.round((1 - tela.nivel) * 100)}%)"><svg viewBox="0 0 760 28" preserveAspectRatio="none" style:transform="translateX({tela.vira ? -8 : 0}%)"><path d="M0 28V15C63 0 127 0 190 13S317 27 380 14 507 0 570 13 697 27 760 14V28Z" /></svg></div>
 <main class={['p', { letra: tela.letra, cheia: tela.nivel >= 1 }]}>
   {#if clinica}
-    {#if !tela.passo}<header class="linha"><Selo {clinica} t={38} /><b>{clinica.nome}</b></header>{/if}
+    {#if !tela.passo}<header class="linha"><Logo t={22} nome={false} /><b>{clinica.nome}</b></header>{/if}
     {#if aberto?.assunto === 'preconsulta'}{#await import('./Preconsulta.svelte')}{@render espera()}{:then m}<m.default {clinica} nome={aberto.paciente} inicial={aberto.preconsulta} />{:catch}{@render caiu()}{/await}
     {:else if aberto?.assunto === 'chegada'}{#await import('./Vez.svelte')}{@render espera()}{:then m}<m.default {clinica} nome={aberto.paciente} inicial={aberto.chegada} />{:catch}{@render caiu()}{/await}
     {:else if aberto?.assunto === 'documento'}{#await import('./Documento.svelte')}{@render espera()}{:then m}<m.default {clinica} inicial={aberto.documento} />{:catch}{@render caiu()}{/await}
@@ -67,7 +66,7 @@
         <div class="chao"><button class="bt tinta todo" disabled={!dia || indo}>{indo ? 'Abrindo' : 'Abrir'}</button></div>
       </form>
     {:else}{@render espera()}{/if}
-    <footer class="linha sem-papel"><Gota t={15} /><span>feito com silvea</span></footer>
+    <footer class="linha sem-papel"><Gota t={15} /><span>silvea</span></footer>
   {:else if erro}<div class="corpo"><h1>Não deu para abrir.</h1><p class="erro" role="alert">{erro}</p><button class="bt tinta" onclick={() => location.reload()}>Tentar de novo</button></div>
   {:else}{@render espera()}{/if}
 </main>
@@ -113,7 +112,7 @@
   footer {
     gap: 6px;
     padding-top: 22px;
-    font-size: 13px;
+    font-size: 12.5px;
   }
   .rede {
     position: fixed;
@@ -128,10 +127,10 @@
     max-width: 456px;
     margin: 0 auto;
     padding: 12px 16px;
-    border-radius: 14px;
+    border-radius: var(--r);
     background: var(--tinta);
     color: #fff;
-    font-size: 15px;
+    font-size: 14px;
     animation: sobe 320ms var(--curva);
   }
   @media print {

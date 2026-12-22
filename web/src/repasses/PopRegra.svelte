@@ -106,7 +106,7 @@
     gap: 16px;
   }
   input[type='range'] {
-    height: 48px;
+    height: var(--alvo-g);
     accent-color: var(--cor);
     min-width: 0;
   }
@@ -115,7 +115,7 @@
     height: 30px;
     border-radius: 999px;
     overflow: hidden;
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 600;
     line-height: 30px;
   }
@@ -140,15 +140,15 @@
     display: grid;
     gap: 4px;
     padding: 14px 16px;
-    border-radius: 14px;
+    border-radius: var(--r);
     background: var(--suave);
-    font-size: 14.5px;
+    font-size: 13.5px;
   }
   b {
     font-weight: 600;
   }
   small {
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
 </style>

@@ -78,14 +78,14 @@
   }
   .pref {
     margin-top: 2px;
-    font-size: 13.5px;
+    font-size: 13px;
     font-weight: 500;
     color: var(--link);
   }
   .bt {
     flex: none;
     padding-inline: 13px;
-    font-size: 14px;
+    font-size: 13px;
   }
   .so {
     margin-right: -10px;

@@ -12,13 +12,13 @@
   import Busca, { type Acao } from './menu/Busca.svelte';
   import Perfil from './menu/Perfil.svelte';
   import Espia from './pecas/Espia.svelte';
-  import Gota from './pecas/Gota.svelte';
+  import LinhaDoDia from './pecas/LinhaDoDia.svelte';
+  import Logo from './pecas/Logo.svelte';
   import Icone from './pecas/Icone.svelte';
   import { origemDe, type Origem } from './pecas/lugar';
   import NovoPaciente from './pecas/NovoPaciente.svelte';
   import Pop from './pecas/Pop.svelte';
   import Rosto from './pecas/Rosto.svelte';
-  import Selo from './pecas/Selo.svelte';
   import Vazio from './pecas/Vazio.svelte';
 
   const { telas, atual, eu, clinica }: { telas: Tela[]; atual: Tela | undefined; eu: Eu; clinica: Clinica } = $props();
@@ -69,6 +69,9 @@
   /** No celular cabem poucos: o que passar vai para Mais, para o alvo não encolher. */
   const noMenu = $derived(telas.filter((t) => t.dentro === undefined));
   const aqui = (t: Tela): 'page' | undefined => (t === atual || (atual?.dentro && atual.dentro === t.raiz) ? 'page' : undefined);
+  const SECOES = ['', 'Clínica', 'Dinheiro', 'Gestão'] as const;
+  const secoes = $derived(SECOES.map((s) => ({ s, itens: noMenu.filter((t) => (t.secao ?? '') === s) })).filter((x) => x.itens.length));
+  const mae = $derived(atual?.dentro ? telas.find((t) => t.raiz === atual.dentro) : undefined);
   const naBarra = $derived(noMenu.length > 4 ? noMenu.slice(0, 3) : noMenu);
   const resto = $derived(noMenu.slice(naBarra.length));
   function tecla(e: KeyboardEvent): void {
@@ -83,41 +86,45 @@
 <a class="pula" href="#tela">Pular para a tela</a>
 <div class="moldura">
   <nav class="menu sem-papel" aria-label="Menu">
-    <div class="marca linha"><Selo {clinica} /><strong class={{ longo: clinica.nome.length > 13 }}>{clinica.nome}</strong></div>
-    {#if busca}<button class="busca" onclick={(e) => abre('busca', e)}><Icone nome="busca" /><span class="cresce">Buscar</span><kbd>Ctrl K</kbd></button>{/if}
-    <ul>
-      {#each noMenu as t (t.raiz)}
-        {const n = $derived(conta(t.raiz))}
-        <li>
-          <Espia>
-            <a href="/{t.raiz}" {@attach liga} aria-current={aqui(t)}>
-              <Icone nome={t.icone} /><span class="cresce">{t.nome}</span>{#if n}<b class="n" aria-label={t.raiz === 'interno' ? plural(n, 'recado novo', 'recados novos') : `${plural(n, 'pessoa', 'pessoas')} na recepção`}>{n}</b>{/if}
-            </a>
-            {#snippet cartao()}
-              {#if t.raiz === 'agenda' || t.raiz === 'atendimento'}
-                <h3>{esperando[0] ? `${primeiro(esperando[0].paciente.nome)} já está na recepção` : proximos[0] ? `${primeiro(proximos[0].paciente.nome)} é a próxima pessoa` : 'Ninguém esperando'}</h3>
-                <ul class="prox">
-                  {#each proximos as c, i (c.id)}<li class="linha sobe" style:--i={i}><Rosto nome={c.paciente.nome} t={34} /><span><b>{c.paciente.nome}</b><small>{horaDe(c.inicio, sessao.fuso)}, {c.situacao === 'chegou' ? 'já chegou' : c.situacao === 'confirmado' ? 'confirmou' : 'a confirmar'}</small></span></li>{/each}
-                </ul>
-              {:else if t.raiz === 'receita'}<h3>Receita por escrito do seu jeito</h3><p class="apoio">Escreva como fala, e a dose, as vezes e os dias se arrumam sozinhos.</p>
-              {:else if t.diz}<h3>{t.nome}</h3><p class="apoio">{t.diz}</p>
-              {:else}<h3>{plural(eu.modulos.length, 'módulo ligado', 'módulos ligados')} para você</h3><p class="apoio">Ligue só o que a clínica usa.</p>{/if}
-            {/snippet}
-          </Espia>
-        </li>
+    <a class="marca" href="/{noMenu[0]?.raiz ?? ''}" {@attach liga} aria-label="Silvea"><Logo t={22} /></a>
+    <p class="casa corta" title={clinica.nome}><Icone nome="predio" t={16} /><span class="corta">{clinica.nome}</span></p>
+    <div class="indice">
+      {#each secoes as g (g.s)}
+        {#if g.s}<h2>{g.s}</h2>{/if}
+        <ul>
+          {#each g.itens as t (t.raiz)}
+            {const n = $derived(conta(t.raiz))}
+            <li>
+              <Espia>
+                <a href="/{t.raiz}" {@attach liga} aria-current={aqui(t)}>
+                  <Icone nome={t.icone} t={18} /><span class="cresce">{t.nome}</span>{#if n}<b class="n" aria-label={t.raiz === 'interno' ? plural(n, 'recado novo', 'recados novos') : `${plural(n, 'pessoa', 'pessoas')} na recepção`}>{n}</b>{/if}
+                </a>
+                {#snippet cartao()}
+                  {#if t.raiz === 'agenda' || t.raiz === 'atendimento'}
+                    <h3>{esperando[0] ? `${primeiro(esperando[0].paciente.nome)} já está na recepção` : proximos[0] ? `${primeiro(proximos[0].paciente.nome)} é a próxima pessoa` : 'Ninguém esperando'}</h3>
+                    <ul class="prox">
+                      {#each proximos as c, i (c.id)}<li class="linha sobe" style:--i={i}><Rosto nome={c.paciente.nome} t={30} /><span><b>{c.paciente.nome}</b><small>{horaDe(c.inicio, sessao.fuso)}, {c.situacao === 'chegou' ? 'já chegou' : c.situacao === 'confirmado' ? 'confirmou' : 'a confirmar'}</small></span></li>{/each}
+                    </ul>
+                  {:else}<h3>{t.nome}</h3><p class="apoio">{t.diz ?? 'Escreva como fala, e a dose, as vezes e os dias se arrumam sozinhos.'}</p>{/if}
+                {/snippet}
+              </Espia>
+            </li>
+          {/each}
+        </ul>
       {/each}
-    </ul>
-    <div class="base">
-      <div class="linha">
-        {#if acoes.length}<button class="bt tinta cresce" onclick={(e) => abre('criar', e)}><Icone nome="mais" t={18} />Criar</button>{/if}
-        <button class={['bt so sino', { cresce: !acoes.length }]} aria-label={sinos ? `Avisos: ${sinos}` : 'Avisos'} onclick={(e) => abre('sino', e)}><Icone nome="sino" />{#if sinos}<b>{sinos}</b>{/if}</button>
-      </div>
-      <button class="eu linha" onclick={(e) => abre('perfil', e)}>
-        <Rosto nome={eu.usuario.nome} vivo={sessao.ligado} /><span class="cresce"><b class="corta">{eu.usuario.nome}</b><small>{sessao.ligado ? 'Ao vivo' : 'Reconectando'}</small></span>
-      </button>
-      <p class="feito linha"><Gota t={14} />feito com silvea</p>
     </div>
+    <button class="eu" onclick={(e) => abre('perfil', e)}>
+      <Rosto nome={eu.usuario.nome} t={32} vivo={sessao.ligado} /><span class="cresce"><b class="corta">{eu.usuario.nome}</b><small>{sessao.ligado ? 'Ao vivo' : 'Reconectando'}</small></span><Icone nome="tres" t={16} />
+    </button>
   </nav>
+
+  <header class="cabeca sem-papel">
+    <p class="onde">{#if mae}<a href="/{mae.raiz}" {@attach liga}>{mae.nome}</a><Icone nome="dir" t={14} />{/if}<b>{atual?.nome ?? ''}</b></p>
+    {#if busca}<button class="busca" onclick={(e) => abre('busca', e)}><Icone nome="busca" t={17} /><span class="cresce">Buscar ou fazer</span><kbd>Ctrl K</kbd></button>{/if}
+    <button class="bt so sino" aria-label={sinos ? `Avisos: ${sinos}` : 'Avisos'} onclick={(e) => abre('sino', e)}><Icone nome="sino" t={18} />{#if sinos}<b>{sinos}</b>{/if}</button>
+    {#if acoes.length}<button class="bt criar" onclick={(e) => abre('criar', e)}><Icone nome="mais" t={16} />Criar</button>{/if}
+    {#if sessao.pode('VerAgenda')}<LinhaDoDia />{/if}
+  </header>
 
   <main id="tela" tabindex="-1">
     {#if clinica.suspensa}<p class="so-leitura sem-papel" role="status"><Icone nome="cadeado" t={18} />A clínica está só para leitura. Nada se perdeu: dá para ler, imprimir e baixar.</p>{/if}
@@ -185,7 +192,7 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 10px 24px;
+    padding: 9px 24px;
     background: var(--atencao-suave);
     color: var(--atencao);
     font-weight: 600;
@@ -194,9 +201,9 @@
     position: fixed;
     left: 12px;
     top: -60px;
-    z-index: 20;
-    padding: 12px 18px;
-    border-radius: 12px;
+    z-index: 40;
+    padding: 10px 16px;
+    border-radius: var(--r);
     background: var(--tinta);
     color: #fff;
     font-weight: 600;
@@ -206,123 +213,121 @@
   }
   .moldura {
     display: grid;
-    grid-template-columns: 232px minmax(0, 1fr);
+    grid-template: 60px minmax(0, 1fr) / 224px minmax(0, 1fr);
     min-height: 100dvh;
   }
   .menu {
+    grid-row: 1 / 3;
     position: sticky;
     top: 0;
     display: flex;
     flex-direction: column;
     height: 100dvh;
-    padding: 26px 16px 18px;
     border-right: 1px solid var(--linha);
-    overflow-y: auto;
-  }
-  .longo {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    overflow: hidden;
-    font-size: 15px;
-    line-height: 1.2;
   }
   .marca {
-    padding: 0 8px 20px;
-    font-size: 17px;
+    display: flex;
+    align-items: center;
+    flex: none;
+    height: 60px;
+    padding: 0 20px;
+    border-bottom: 1px solid var(--linha);
   }
-  .busca {
+  .casa {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 38px;
+    flex: none;
+    margin: 12px 12px 4px;
+    padding: 0 11px;
+    border-radius: var(--r);
+    background: var(--bandeja);
+    font-size: 13.5px;
+    font-weight: 600;
+  }
+  .indice {
+    flex: 1;
+    min-height: 0;
+    padding: 8px 12px 16px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--linha-forte) transparent;
+  }
+  .indice h2 {
+    padding: 14px 11px 5px;
+    color: var(--tinta-3);
+    font-size: 11.5px;
+    font-weight: 550;
+    letter-spacing: 0;
+  }
+  .indice a {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 10px;
-    min-height: 44px;
-    flex: none;
-    margin-bottom: 14px;
-    padding: 0 8px 0 12px;
-    border: 1px solid var(--linha);
-    border-radius: 12px;
+    min-height: var(--alvo);
+    padding: 0 11px;
+    border-radius: var(--r);
     color: var(--tinta-2);
-  }
-  .busca:hover {
-    border-color: var(--linha-forte);
-  }
-  kbd {
-    padding: 3px 7px;
-    border-radius: 8px;
-    background: var(--nevoa);
-    font: 500 12px Onest, sans-serif;
-  }
-  .menu > ul {
-    display: grid;
-    gap: 2px;
-  }
-  .menu a {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-height: 44px;
-    padding: 0 12px;
-    border-radius: 12px;
-    color: var(--tinta-2);
+    font-size: 13.5px;
     font-weight: 500;
-    transition: background-color 180ms;
+    transition: color 140ms, background-color 140ms;
   }
-  .menu a:hover {
+  .indice a :global(svg) {
+    color: var(--tinta-3);
+    transition: color 140ms;
+  }
+  .indice a:hover {
     background: var(--nevoa);
+    color: var(--tinta);
   }
-  .menu a[aria-current] {
-    background: var(--suave);
-    color: var(--link);
+  .indice a[aria-current] {
+    color: var(--tinta);
     font-weight: 600;
+  }
+  .indice a[aria-current] :global(svg) {
+    color: var(--cor);
+  }
+  /* Onde você está: um fio de âmbar, não uma mancha. */
+  .indice a[aria-current]::before {
+    content: '';
+    position: absolute;
+    left: -12px;
+    top: 50%;
+    width: 3px;
+    height: 16px;
+    border-radius: 0 3px 3px 0;
+    background: var(--ambar);
+    translate: 0 -50%;
+    animation: cresce 260ms var(--curva);
+  }
+  @keyframes cresce {
+    from {
+      height: 0;
+    }
   }
   .n {
     display: grid;
     place-items: center;
-    min-width: 21px;
-    height: 21px;
-    padding: 0 6px;
-    border-radius: 999px;
-    background: var(--feito-suave);
-    color: var(--feito);
-    font-size: 12px;
+    min-width: 19px;
+    height: 19px;
+    padding: 0 5px;
+    border-radius: 6px;
+    background: var(--suave);
+    color: var(--cor);
+    font-size: 11.5px;
     font-weight: 600;
   }
-  .base {
-    display: grid;
-    gap: 12px;
-    margin-top: auto;
-    padding-top: 20px;
-  }
-  .sino {
-    position: relative;
-  }
-  .sino b {
-    position: absolute;
-    right: -5px;
-    top: -5px;
-    display: grid;
-    place-items: center;
-    min-width: 20px;
-    height: 20px;
-    padding: 0 5px;
-    border-radius: 999px;
-    background: var(--ambar);
-    font-size: 12px;
-    animation: pulo 480ms var(--curva);
-  }
-  @keyframes pulo {
-    from {
-      transform: scale(0.2);
-    }
-    55% {
-      transform: scale(1.25);
-    }
-  }
   .eu {
-    min-height: 48px;
-    padding: 4px 8px;
-    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: none;
+    min-height: 58px;
+    padding: 8px 18px;
+    border-top: 1px solid var(--linha);
+    font-size: 13px;
   }
   .eu:hover {
     background: var(--nevoa);
@@ -338,13 +343,88 @@
   small {
     display: block;
     color: var(--tinta-2);
-    font-size: 13px;
+    font-size: 12.5px;
   }
-  .feito {
-    padding: 0 10px;
-    gap: 7px;
+  .cabeca {
+    position: sticky;
+    top: 0;
+    z-index: 6;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 60px;
+    padding: 0 24px 6px;
+    border-bottom: 1px solid var(--linha);
+    background: #fff;
+  }
+  .onde {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-right: auto;
+    min-width: 0;
+    color: var(--tinta-3);
+    font-size: 15px;
+    white-space: nowrap;
+  }
+  .onde a:hover {
+    color: var(--tinta);
+  }
+  .onde b {
+    color: var(--tinta);
+    font-weight: 600;
+    letter-spacing: -0.014em;
+  }
+  .busca {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 260px;
+    min-height: var(--alvo);
+    padding: 0 7px 0 10px;
+    border-radius: var(--r);
+    background: var(--bandeja);
+    color: var(--tinta-3);
+    font-size: 13.5px;
+    transition: background-color 140ms;
+  }
+  .busca:hover {
+    background: #eaeeeb;
+  }
+  kbd {
+    padding: 2px 6px;
+    border: 1px solid var(--linha-forte);
+    border-radius: 5px;
+    background: #fff;
     color: var(--tinta-2);
-    font-size: 13px;
+    font: 500 11px Inter, sans-serif;
+  }
+  .sino {
+    position: relative;
+  }
+  .sino b {
+    position: absolute;
+    right: -5px;
+    top: -5px;
+    display: grid;
+    place-items: center;
+    min-width: 9px;
+    height: 17px;
+    padding: 0 4px;
+    border: 2px solid #fff;
+    border-radius: 999px;
+    box-sizing: content-box;
+    background: var(--ambar);
+    font-size: 11px;
+    animation: pulo 480ms var(--curva);
+  }
+  @keyframes pulo {
+    from {
+      transform: scale(0.2);
+    }
+    55% {
+      transform: scale(1.25);
+    }
   }
   .prox {
     display: grid;
@@ -352,17 +432,20 @@
     margin-top: 12px;
   }
   .lista {
-    margin: 4px -10px -10px;
+    margin: 2px -10px -10px;
   }
   .lista button {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 11px;
     width: 100%;
-    min-height: 50px;
-    padding: 0 12px;
-    border-radius: 12px;
-    font-weight: 600;
+    min-height: 40px;
+    padding: 0 11px;
+    border-radius: var(--r);
+    font-weight: 550;
+  }
+  .lista button :global(svg) {
+    color: var(--tinta-3);
   }
   .novos {
     margin: 0 -10px 10px;
@@ -386,9 +469,17 @@
   @media (max-width: 900px) {
     .moldura {
       display: block;
-      padding-bottom: calc(66px + env(safe-area-inset-bottom));
+      padding-bottom: calc(62px + env(safe-area-inset-bottom));
     }
     .menu {
+      display: none;
+    }
+    .cabeca {
+      height: 54px;
+      padding: 0 12px 4px 16px;
+    }
+    .cabeca .busca,
+    .cabeca .criar {
       display: none;
     }
     .barra {
@@ -396,7 +487,7 @@
       inset: auto 0 0;
       z-index: 10;
       display: flex;
-      padding: 4px 4px env(safe-area-inset-bottom);
+      padding: 3px 4px env(safe-area-inset-bottom);
       border-top: 1px solid var(--linha);
       background: #fff;
     }
@@ -409,23 +500,29 @@
       justify-items: center;
       align-content: center;
       gap: 3px;
-      min-height: 60px;
+      min-height: 56px;
       min-width: 0;
-      border-radius: 12px;
-      color: var(--tinta-2);
-      font-size: 11.5px;
-      font-weight: 600;
+      color: var(--tinta-3);
+      font-size: 11px;
+      font-weight: 550;
     }
     .barra [aria-current] {
-      color: var(--link);
-      background: var(--suave);
+      color: var(--cor);
+      font-weight: 650;
+    }
+    .barra [aria-current]::before {
+      content: '';
+      position: absolute;
+      top: -4px;
+      width: 26px;
+      height: 2px;
+      border-radius: 2px;
+      background: var(--ambar);
     }
     .barra .n {
       position: absolute;
-      top: 4px;
-      left: calc(50% + 8px);
-      min-width: 18px;
-      height: 18px;
+      top: 3px;
+      left: calc(50% + 7px);
     }
   }
   @media print {

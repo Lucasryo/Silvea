@@ -17,6 +17,7 @@
   import type { Compromisso, Id } from '../nucleo/tipos';
   import Balanco from '../painel/Balanco.svelte';
   import Chegada from '../painel/Chegada.svelte';
+  import Consultas from '../painel/Consultas.svelte';
   import Clinica from '../painel/Clinica.svelte';
   import Decisoes from '../painel/Decisoes.svelte';
   import Dinheiro from '../painel/Dinheiro.svelte';
@@ -76,8 +77,8 @@
 
 <div class="pagina">
   <header>
-    <p class="apoio">{alta(saudacao(sessao.minuto))}, {primeiro(sessao.eu?.usuario.nome ?? '')}. {alta(diaLongo(sessao.hoje))}.</p>
     <h1>{p?.frase ?? 'Vendo como está o dia'}</h1>
+    <p class="apoio">{alta(saudacao(sessao.minuto))}, {primeiro(sessao.eu?.usuario.nome ?? '')}. {alta(diaLongo(sessao.hoje))}.</p>
   </header>
 
   {#if !sessao.clinica?.suspensa && sessao.pode('ConfigurarModulos') && sessao.pode('GerenciarUsuarios')}<Chegada />{/if}
@@ -87,16 +88,16 @@
     {/each}
     {#snippet decide()}<Decisoes v={p.decisoes} vivo={!atende} onhorario={horario} onreceber={(d, de) => (pop = { q: 'receber', id: d.acao.id!, de })} onmensagens={(de) => (pop = { q: 'mensagens', de })} onmudou={f.busca} />{/snippet}
     {#snippet anota()}{#if sessao.tem('recados')}<Anota oncriou={() => void f.busca()} />{/if}{/snippet}
+    {#if !atende}<div class={['numeros', { um: !sessao.pode('VerFinanceiro') }]}><Consultas so={null} onabre={horario} />{#if sessao.pode('VerFinanceiro')}<Dinheiro />{/if}</div>{/if}
     <div class="colunas">
       {#if atende && meu}
         <div class="pilha"><Proxima {meu} onabre={horario} /><Faixas so={meu} onabre={horario} /></div>
         <div class="pilha">{@render decide()}{@render anota()}</div>
       {:else}
         <div class="pilha">{@render decide()}</div>
-        <div class="pilha">{@render anota()}<Clinica v={p.na_clinica} {veio} onabre={horario} />{#if sessao.pode('VerFinanceiro')}<Dinheiro />{/if}{#if sessao.pode('VerIndicadores')}<Balanco />{/if}</div>
+        <div class="pilha"><Clinica v={p.na_clinica} {veio} onabre={horario} />{#if sessao.pode('VerIndicadores')}<Balanco />{/if}{@render anota()}</div>
       {/if}
     </div>
-    {#if !atende}<Faixas so={null} onabre={horario} />{/if}
   {:else if f.erro}<Vazio titulo="Não deu para ver o dia" texto={f.erro}><button class="bt tinta" onclick={f.busca}>Tentar de novo</button></Vazio>{/if}
 </div>
 
@@ -114,25 +115,32 @@
 <style>
   .pagina {
     display: grid;
-    gap: 22px;
+    gap: 16px;
     align-content: start;
     grid-template-columns: minmax(0, 1fr);
   }
   header h1 {
-    margin-top: 4px;
     text-wrap: balance;
   }
   header .apoio {
-    font-size: 16px;
+    font-size: 14px;
+  }
+  .numeros {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    gap: 16px;
+  }
+  .um {
+    grid-template-columns: minmax(0, 1fr);
   }
   .colunas {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 372px;
-    gap: 22px;
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    gap: 16px;
     align-items: start;
   }
   .colunas > .pilha {
-    gap: 18px;
+    gap: 16px;
     min-width: 0;
   }
   .mural {
@@ -140,7 +148,7 @@
     gap: 14px;
     align-items: center;
     padding: 14px 14px 14px 18px;
-    border-radius: 18px;
+    border-radius: var(--r-g);
     background: var(--suave);
     color: var(--link);
   }
@@ -154,7 +162,8 @@
     font-weight: 600;
   }
   @media (max-width: 1100px) {
-    .colunas {
+    .colunas,
+    .numeros {
       grid-template-columns: minmax(0, 1fr);
     }
   }

@@ -106,7 +106,7 @@
     display: flex;
     align-items: center;
     width: 100%;
-    min-height: 64px;
+    min-height: 52px;
     padding: 10px 0;
     border-block: 1px solid color-mix(in srgb, var(--link) 25%, transparent);
   }

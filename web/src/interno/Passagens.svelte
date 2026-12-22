@@ -137,7 +137,7 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    min-height: 44px;
+    min-height: var(--alvo);
   }
   .vai input {
     width: 20px;
@@ -169,7 +169,7 @@
   }
   small {
     display: block;
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
   @media (max-width: 1100px) {

@@ -9,7 +9,7 @@
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
-  import Selo from '../pecas/Selo.svelte';
+  import Logo from '../pecas/Logo.svelte';
 
   const { clinica }: { clinica: Clinica } = $props();
   let email = $state('');
@@ -75,7 +75,7 @@
     </div>
   </div>
 
-  <div class="marca linha sobe"><Selo {clinica} t={44} /><strong>{clinica.nome}</strong></div>
+  <div class="marca linha sobe"><Logo t={30} /><strong>{clinica.nome}</strong></div>
 
   <form onsubmit={entra} novalidate>
     <div class="sobe" style:--i="1">
@@ -132,7 +132,7 @@
   }
   .marca {
     gap: 13px;
-    font-size: 18px;
+    font-size: 15px;
   }
   form {
     display: grid;
@@ -150,22 +150,22 @@
     transition: opacity 260ms, transform 420ms var(--curva);
   }
   h1 {
-    font-size: 56px;
+    font-size: 42px;
     line-height: 1.1;
   }
   .chama {
     margin: 8px 0 14px;
     color: var(--tinta-2);
-    font-size: 17px;
+    font-size: 15px;
   }
   .entrada {
-    min-height: 56px;
+    min-height: 46px;
   }
   .ajuda {
     margin: -12px 0;
-    min-height: 44px;
+    min-height: var(--alvo);
     color: var(--link);
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 600;
   }
   .com-olho {
@@ -183,14 +183,14 @@
   .erro {
     min-height: 22px;
     margin: -8px 0;
-    font-size: 15px;
+    font-size: 14px;
   }
   .pausa {
     color: var(--atencao);
   }
   .bt.todo {
-    min-height: 56px;
-    font-size: 16px;
+    min-height: 46px;
+    font-size: 14px;
   }
   footer {
     position: absolute;
@@ -198,7 +198,7 @@
     bottom: 40px;
     gap: 7px;
     color: var(--tinta-2);
-    font-size: 13px;
+    font-size: 12.5px;
   }
   .cena {
     position: absolute;
@@ -280,7 +280,7 @@
       bottom: 22px;
     }
     h1 {
-      font-size: 42px;
+      font-size: 32px;
     }
     form {
       margin: 0;

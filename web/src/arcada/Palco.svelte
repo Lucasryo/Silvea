@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount, type Snippet } from 'svelte';
-  import { sessao } from '../nucleo/sessao.svelte';
   import type { FaceDente } from '../nucleo/tipos';
   import { parado } from '../corpo/placa';
   import Icone from '../pecas/Icone.svelte';
@@ -41,7 +40,7 @@
   let fio = $state<SVGPathElement>();
 
   const cor = $derived.by((): [number, number, number] => {
-    const c = sessao.clinica?.cor ?? '#0F6478';
+    const c = '#0F5C46';
     return [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255) as [number, number, number];
   });
   const alvo = $derived<Alvo>({ boca, aberto, dentro, raizes, brilha, cor });
@@ -182,7 +181,7 @@
   .casa {
     position: relative;
     height: max(420px, calc(100dvh - 424px));
-    border-radius: 18px;
+    border-radius: var(--r-g);
     touch-action: pan-y;
   }
   .simples .casa {
@@ -246,13 +245,13 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    min-height: 46px;
+    min-height: var(--alvo);
     max-width: 230px;
     padding: 6px 14px 6px 7px;
     border: 1px solid var(--linha);
-    border-radius: 14px;
+    border-radius: var(--r);
     background: #fff;
-    box-shadow: 0 8px 20px -10px rgb(27 23 18 / 0.3);
+    box-shadow: 0 8px 20px -10px rgb(20 32 27 / 0.3);
     animation: sobe 420ms calc(500ms + var(--i) * 70ms) var(--curva) backwards;
     transition: transform 220ms var(--curva), border-color 220ms;
   }
@@ -266,7 +265,7 @@
     width: 32px;
     height: 32px;
     flex: none;
-    border-radius: 9px;
+    border-radius: var(--r-p);
     background: var(--nevoa);
     color: var(--tinta-2);
   }
@@ -283,16 +282,16 @@
     color: var(--feito);
   }
   .rot b {
-    font-size: 19px;
+    font-size: 16px;
     font-weight: 600;
   }
   .rot small {
-    font-size: 13.5px;
+    font-size: 13px;
     line-height: 1.25;
     color: var(--tinta-2);
   }
   .simples .rot small {
-    font-size: 16px;
+    font-size: 14px;
     color: var(--tinta);
     font-weight: 600;
   }
@@ -304,13 +303,13 @@
     position: absolute;
     left: 0;
     top: 0;
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 600;
     color: var(--tinta-2);
   }
   .dica {
     padding: 3px 9px;
-    border-radius: 8px;
+    border-radius: var(--r-p);
     background: var(--tinta);
     color: #fff;
     transform: translate(12px, -34px);
@@ -361,7 +360,7 @@
     .rot span {
       gap: 6px;
       max-width: 128px;
-      min-height: 44px;
+      min-height: var(--alvo);
       padding: 4px 9px 4px 5px;
     }
     .rot i {
@@ -369,13 +368,13 @@
       height: 26px;
     }
     .rot b {
-      font-size: 16px;
+      font-size: 14px;
     }
     .rot small {
-      font-size: 12.5px;
+      font-size: 12px;
     }
     .simples .rot small {
-      font-size: 14px;
+      font-size: 13px;
     }
   }
 </style>

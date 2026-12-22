@@ -54,11 +54,11 @@
     display: grid;
     justify-items: center;
     min-width: 0;
-    min-height: 62px;
+    min-height: 50px;
     align-content: center;
     padding: 4px;
     border: 1px solid var(--linha-forte);
-    border-radius: 14px;
+    border-radius: var(--r);
   }
   .grade button:not(:disabled):hover {
     background: var(--nevoa);
@@ -73,12 +73,12 @@
     color: var(--link);
   }
   b {
-    font-size: 18px;
+    font-size: 15px;
     font-weight: 600;
   }
   small {
     max-width: 100%;
-    font-size: 12.5px;
+    font-size: 12px;
     color: var(--tinta-2);
   }
 </style>

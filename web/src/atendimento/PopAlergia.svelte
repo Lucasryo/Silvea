@@ -71,7 +71,7 @@
 <style>
   .al {
     padding: 10px 6px 10px 16px;
-    border-radius: 14px;
+    border-radius: var(--r);
     background: var(--critico-suave);
     color: var(--critico);
   }
@@ -80,6 +80,6 @@
   }
   .al small {
     display: block;
-    font-size: 13px;
+    font-size: 12.5px;
   }
 </style>

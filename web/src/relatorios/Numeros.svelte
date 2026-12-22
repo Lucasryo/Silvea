@@ -142,19 +142,19 @@
     opacity: 0.55;
   }
   strong {
-    font-size: 30px;
+    font-size: 23px;
     font-weight: 600;
     letter-spacing: -0.03em;
   }
   .fato .apoio {
-    font-size: 16px;
+    font-size: 14px;
   }
   .corte {
     padding: 12px 16px;
-    border-radius: 14px;
+    border-radius: var(--r);
     background: var(--atencao-suave);
-    color: #8a4800;
-    font-size: 14px;
+    color: var(--atencao);
+    font-size: 13px;
   }
   .so-papel {
     display: none;
@@ -170,9 +170,9 @@
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    min-height: 44px;
+    min-height: var(--alvo);
     padding: 8px 10px;
-    border-radius: 12px;
+    border-radius: var(--r);
     font-weight: 500;
   }
   .lista :is(button, a):hover,
@@ -185,7 +185,7 @@
   }
   small {
     display: block;
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 400;
     color: var(--tinta-2);
   }
@@ -195,7 +195,7 @@
   }
   @media (max-width: 760px) {
     h1 {
-      font-size: 24px;
+      font-size: 19px;
     }
   }
   @media print {
@@ -204,7 +204,7 @@
       font-size: 11px;
     }
     h1 {
-      font-size: 20px;
+      font-size: 16px;
     }
     h1 .trecho {
       color: inherit;
@@ -212,7 +212,7 @@
       padding: 0;
     }
     strong {
-      font-size: 18px;
+      font-size: 15px;
     }
   }
 </style>

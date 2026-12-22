@@ -77,12 +77,12 @@
     gap: 10px;
     width: 100%;
     padding: 14px;
-    border-radius: 16px;
-    font-size: 14.5px;
+    border-radius: var(--r-g);
+    font-size: 13.5px;
   }
   .cx.linha {
     display: flex;
-    min-height: 52px;
+    min-height: 44px;
   }
   .cx p {
     align-items: flex-start;
@@ -92,7 +92,7 @@
   }
   .atencao {
     background: var(--atencao-suave);
-    color: #8a4800;
+    color: var(--atencao);
   }
   .critico {
     background: var(--critico-suave);
@@ -110,13 +110,13 @@
     resize: vertical;
   }
   .conta {
-    font-size: 13px;
+    font-size: 12.5px;
   }
   .ciente {
     display: flex;
     align-items: center;
     gap: 12px;
-    min-height: 44px;
+    min-height: var(--alvo);
     font-weight: 600;
     cursor: pointer;
   }
@@ -127,7 +127,7 @@
   }
   .ok {
     padding: 12px 14px;
-    border-radius: 14px;
+    border-radius: var(--r);
     background: var(--feito-suave);
     color: var(--feito);
     font-weight: 600;

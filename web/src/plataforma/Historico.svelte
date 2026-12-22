@@ -63,10 +63,10 @@
     grid-template-columns: 48px 20px minmax(0, 1fr);
     align-items: center;
     gap: 10px;
-    min-height: 48px;
+    min-height: var(--alvo-g);
   }
   time {
-    font-size: 14px;
+    font-size: 13px;
     color: var(--tinta-2);
     font-variant-numeric: tabular-nums;
   }
@@ -91,7 +91,7 @@
     font-weight: 600;
   }
   .trecho {
-    min-height: 44px;
+    min-height: var(--alvo);
     margin-left: 8px;
   }
 </style>

@@ -125,17 +125,17 @@
     margin-top: 6px;
     padding: 6px;
     border: 1px solid var(--linha);
-    border-radius: 14px;
-    box-shadow: 0 8px 24px -12px rgb(27 23 18 / 0.2);
+    border-radius: var(--r);
+    box-shadow: 0 8px 24px -12px rgb(20 32 27 / 0.2);
     animation: sobe 200ms var(--curva);
   }
   li {
     display: flex;
     align-items: center;
     gap: 10px;
-    min-height: 48px;
+    min-height: var(--alvo-g);
     padding: 5px 8px;
-    border-radius: 10px;
+    border-radius: var(--r-p);
     cursor: pointer;
   }
   li.vez {
@@ -144,11 +144,11 @@
   b,
   small {
     display: block;
-    font-size: 14.5px;
+    font-size: 13.5px;
     font-weight: 600;
   }
   small {
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 400;
     color: var(--tinta-2);
   }

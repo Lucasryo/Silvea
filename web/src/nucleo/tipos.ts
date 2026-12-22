@@ -9,9 +9,6 @@ export interface Clinica {
   id: Id;
   slug: string;
   nome: string;
-  cor: string;
-  suave: string;
-  logo: string | null;
   fuso: string;
   /** Contrato parado: tudo se lê, nada se grava. */
   suspensa?: boolean;

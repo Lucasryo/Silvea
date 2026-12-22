@@ -58,10 +58,10 @@
     display: flex;
     justify-content: space-between;
     margin: 10px 2px 14px;
-    font-size: 15px;
+    font-size: 14px;
   }
   h2 b {
-    font-size: 22px;
+    font-size: 18px;
     font-weight: 600;
     line-height: 1;
   }
@@ -77,7 +77,7 @@
   }
   .conv {
     margin-bottom: 10px;
-    font-size: 14px;
+    font-size: 13px;
   }
   .sess {
     display: flex;
@@ -99,12 +99,12 @@
   }
   .bt {
     margin-top: 12px;
-    font-size: 14px;
+    font-size: 13px;
   }
   .vazia {
     padding: 14px 2px;
     color: var(--tinta-2);
-    font-size: 14px;
+    font-size: 13px;
   }
   @media (max-width: 1100px) {
     .cols {

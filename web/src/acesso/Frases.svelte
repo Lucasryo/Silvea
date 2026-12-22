@@ -86,7 +86,7 @@
     align-items: center;
     gap: 14px;
     width: 100%;
-    min-height: 52px;
+    min-height: 44px;
     border-top: 1px solid var(--linha);
     text-align: left;
   }
@@ -101,7 +101,7 @@
     font-weight: 600;
   }
   small {
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 400;
     color: var(--tinta-2);
   }

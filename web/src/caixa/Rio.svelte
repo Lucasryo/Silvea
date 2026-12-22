@@ -106,7 +106,7 @@
   .toque {
     position: relative;
     height: 308px;
-    border-radius: 14px;
+    border-radius: var(--r);
     cursor: ew-resize;
     touch-action: pan-y;
     user-select: none;
@@ -130,7 +130,7 @@
   }
   text {
     fill: var(--tinta-3);
-    font: 500 12px Onest, sans-serif;
+    font: 500 12px Inter, sans-serif;
   }
   .n {
     fill: var(--tinta);
@@ -148,7 +148,7 @@
     border-radius: 999px;
     background: var(--tinta);
     color: #fff;
-    font-size: 13px;
+    font-size: 12.5px;
     white-space: nowrap;
     transform: translateX(-50%);
     pointer-events: none;

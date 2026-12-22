@@ -1,6 +1,6 @@
 # Silvea
 
-Sistema white label para clínicas. Esta fase é o protótipo clicável: 31 telas, dados fictícios, nada é salvo.
+Sistema para clínicas. Esta fase é o protótipo clicável: 31 telas, dados fictícios, nada é salvo.
 
 ## O sistema
 

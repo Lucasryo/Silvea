@@ -46,9 +46,9 @@
   blockquote {
     margin: 0;
     padding: 16px 18px;
-    border-radius: 6px 20px 20px 20px;
+    border-radius: 6px var(--r-g) var(--r-g) var(--r-g);
     background: var(--suave);
-    font-size: 17px;
+    font-size: 15px;
     line-height: 1.5;
   }
   ul {
@@ -57,7 +57,7 @@
     margin: 0;
     padding: 0;
     list-style: none;
-    font-size: 14px;
+    font-size: 13px;
     color: var(--tinta-2);
   }
   li {

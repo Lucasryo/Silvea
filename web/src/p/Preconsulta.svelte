@@ -313,7 +313,7 @@
     align-items: center;
     gap: 12px;
     width: 100%;
-    min-height: 64px;
+    min-height: 52px;
     padding: 8px 0;
   }
   .dados {
@@ -340,7 +340,7 @@
     line-height: 1.5;
   }
   li {
-    min-height: 60px;
+    min-height: 50px;
     border-bottom: 1px solid var(--linha-forte);
   }
   .esq {
@@ -351,7 +351,7 @@
     display: grid;
     gap: 10px;
     padding: 18px;
-    border-radius: 18px;
+    border-radius: var(--r-g);
     background: #fff;
     border: 1px solid var(--linha-forte);
   }
@@ -360,7 +360,7 @@
     align-items: center;
     gap: 10px;
     padding: 14px 16px;
-    border-radius: 16px;
+    border-radius: var(--r-g);
     background: var(--feito-suave);
     color: var(--feito);
     font-weight: 600;
@@ -373,8 +373,8 @@
     width: 52px;
     height: 30px;
     flex: none;
-    border-radius: 15px;
-    background: #8a857b;
+    border-radius: var(--r);
+    background: var(--tinta-3);
     transition: background-color 220ms;
   }
   .chave::after {

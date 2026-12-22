@@ -83,7 +83,7 @@
     gap: 16px;
     margin-top: 8px;
     padding: 16px;
-    border-radius: 16px;
+    border-radius: var(--r-g);
     background: var(--atencao-suave);
   }
   .aprova b {

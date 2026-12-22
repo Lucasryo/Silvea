@@ -7,6 +7,7 @@
   import Cartao from './Cartao.svelte';
   import type { Lugar } from './estado.svelte';
   import { arredonda, cruza, movel } from './grade';
+  import { pasta } from './pasta';
   import { opcoes, visao, type Coluna } from './visao.svelte';
 
   interface Props {
@@ -24,7 +25,9 @@
   }
   const { pondo, sombra, podeMover, podeMarcar, onabre, onvazio, onbloqueio, onpoe, onmove }: Props = $props();
 
-  const PX = 1.15;
+  /** O dia inteiro cabe na janela quando ela é alta; quando não é, a grade rola. */
+  let alto = $state(innerHeight);
+  const PX = $derived(visao.estreita ? 1.15 : Math.max(1.15, Math.min(1.7, (alto - 172) / (visao.regua.ate - visao.regua.de))));
   const r = $derived(visao.regua);
   const y = (m: number): number => (m - r.de) * PX;
   const horas = $derived(Array.from({ length: (r.ate - r.de) / 60 + 1 }, (_, i) => r.de + i * 60));
@@ -107,11 +110,12 @@
   }
 </script>
 
+<svelte:window onresize={() => (alto = innerHeight)} />
 <div class="grade" style:--n={cols.length}>
   <div class="cab">
     <span></span>
     {#each cols as c (c.chave)}
-      <div class={{ hoje: visao.modo === 'semana' && c.dia === sessao.hoje }}><h3 class="corta">{c.nome}</h3><p class="corta">{c.sub}&nbsp;</p></div>
+      <div class={{ hoje: visao.modo === 'semana' && c.dia === sessao.hoje }} style:--p={c.profissional_id ? pasta(c.profissional_id) : 'var(--tinta-3)'}><h3 class="corta">{c.nome}</h3><p class="corta">{c.sub}&nbsp;</p></div>
     {/each}
   </div>
   <div class="corpo" bind:this={corpo} style:height="{y(r.ate)}px">
@@ -163,7 +167,7 @@
 
 <style>
   .grade {
-    --eixo: 56px;
+    --eixo: 60px;
   }
   .cab,
   .corpo {
@@ -172,20 +176,34 @@
   }
   .cab {
     position: sticky;
-    top: 0;
+    top: 60px;
     z-index: 4;
-    padding: 12px 0 8px;
     border-bottom: 1px solid var(--linha-forte);
     background: #fff;
   }
   .cab > div {
-    padding: 0 9px;
+    position: relative;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
     min-width: 0;
+    padding: 11px 12px 11px 16px;
+    border-left: 1px solid var(--linha);
+  }
+  .cab > div::before {
+    content: '';
+    position: absolute;
+    left: 6px;
+    top: 12px;
+    bottom: 12px;
+    width: 3px;
+    border-radius: 3px;
+    background: var(--p);
   }
   .cab p {
-    font-size: 13.5px;
-    color: var(--link);
-    font-weight: 500;
+    margin-left: auto;
+    color: var(--tinta-3);
+    font-size: 12.5px;
   }
   .cab .hoje h3 {
     color: var(--link);
@@ -195,7 +213,7 @@
   }
   .horas {
     position: relative;
-    font-size: 13.5px;
+    font-size: 13px;
     color: var(--tinta-2);
     font-variant-numeric: tabular-nums;
   }
@@ -214,14 +232,15 @@
     position: absolute;
     left: 0;
     right: 0;
-    top: -11px;
-    height: 22px;
-    border-radius: 999px 0 0 999px;
-    background: var(--tinta);
-    color: #fff;
-    font-size: 13px;
+    left: 8px;
+    top: -9px;
+    height: 18px;
+    border-radius: 5px 0 0 5px;
+    background: var(--ambar);
+    color: var(--tinta);
+    font-size: 12.5px;
     font-weight: 600;
-    line-height: 22px;
+    line-height: 18px;
     text-align: center;
     z-index: 3;
     transition: transform 600ms var(--curva);
@@ -244,8 +263,8 @@
     right: 0;
     top: -1px;
     height: 2px;
-    background: var(--tinta);
-    z-index: 3;
+    background: var(--ambar);
+    z-index: 0;
     pointer-events: none;
     transition: transform 600ms var(--curva);
   }
@@ -254,9 +273,9 @@
     left: 0;
     right: 0;
     padding: 6px 14px;
-    background: repeating-linear-gradient(135deg, #f7f7f5 0 7px, #eeede9 7px 8px);
+    background: repeating-linear-gradient(135deg, var(--nevoa) 0 7px, #e9eeea 7px 8px);
     color: var(--tinta-2);
-    font-size: 13.5px;
+    font-size: 13px;
     font-weight: 500;
     overflow: hidden;
     cursor: default;
@@ -267,11 +286,11 @@
     align-items: flex-start;
     justify-content: flex-start;
     cursor: pointer;
-    border-radius: 12px;
+    border-radius: var(--r);
     border: 1px solid var(--linha-forte);
   }
   .motivo small {
-    font-size: 12.5px;
+    font-size: 12px;
     font-weight: 400;
   }
   .lugar {
@@ -289,10 +308,10 @@
     z-index: 2;
     padding: 4px 10px;
     border: 1px dashed var(--cor);
-    border-radius: 12px;
+    border-radius: var(--r);
     background: color-mix(in srgb, var(--suave) 88%, transparent);
     color: var(--link);
-    font-size: 13px;
+    font-size: 12.5px;
     pointer-events: none;
     overflow: hidden;
   }
@@ -307,10 +326,10 @@
     right: 5px;
     z-index: 3;
     border: 1px dashed var(--cor);
-    border-radius: 12px;
+    border-radius: var(--r);
     background: var(--suave);
     color: var(--link);
-    font-size: 13.5px;
+    font-size: 13px;
     font-weight: 600;
     text-align: center;
     animation: vaga 320ms calc(var(--i) * 22ms) var(--curva) backwards;
@@ -331,11 +350,11 @@
     top: 0;
     z-index: 30;
     padding: 6px 10px;
-    border-radius: 12px;
+    border-radius: var(--r);
     background: #fff;
     box-shadow: var(--sombra-alta);
     pointer-events: none;
-    font-size: 14px;
+    font-size: 13px;
     cursor: grabbing;
   }
   .fantasma small {

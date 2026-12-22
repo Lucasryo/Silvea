@@ -127,7 +127,7 @@
     gap: 12px;
     width: 280px;
     flex: none;
-    min-height: 72px;
+    min-height: 58px;
     padding: 10px 16px 10px 12px;
   }
   .faixa .vivo {
@@ -137,9 +137,9 @@
     display: grid;
     place-items: center;
     width: 42px;
-    height: 42px;
+    height: var(--alvo);
     flex: none;
-    border-radius: 13px;
+    border-radius: var(--r);
   }
   i.critico {
     background: var(--critico-suave);
@@ -161,7 +161,7 @@
     font-weight: 600;
   }
   small {
-    font-size: 13.5px;
+    font-size: 13px;
     color: var(--tinta-2);
   }
   dl {

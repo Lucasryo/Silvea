@@ -39,7 +39,7 @@
     right: 0;
     top: 8px;
     height: 12px;
-    border-radius: 12px;
+    border-radius: var(--r);
     background: var(--suave);
   }
   i {
@@ -56,14 +56,14 @@
   button {
     position: absolute;
     top: 0;
-    width: 44px;
-    min-height: 58px;
+    width: var(--alvo);
+    min-height: 48px;
     margin-left: -22px;
     display: grid;
     justify-items: center;
     align-content: start;
     gap: 9px;
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 600;
   }
   button b {

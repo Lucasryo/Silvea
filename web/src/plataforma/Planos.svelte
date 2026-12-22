@@ -37,13 +37,13 @@
     padding: 24px;
   }
   .preco {
-    font-size: 30px;
+    font-size: 23px;
     font-weight: 600;
     letter-spacing: -0.03em;
   }
   small {
     margin-left: 8px;
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 400;
     letter-spacing: 0;
     color: var(--tinta-2);
@@ -63,7 +63,7 @@
     border: 2px solid #fff;
     border-radius: 50%;
     color: #fff;
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 600;
   }
   .quem .apoio:not(:first-child) {
@@ -77,7 +77,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 4px 12px;
-    min-height: 52px;
+    min-height: 44px;
     border-top: 1px solid var(--linha);
   }
   b {

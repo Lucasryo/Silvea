@@ -18,20 +18,20 @@
   const diz = $derived(!o ? 'O que os pacientes acharam' : o.itens.length ? `${plural(o.itens.length, 'pessoa saiu triste e espera', 'pessoas saíram tristes e esperam')} resposta` : o.respostas ? `${plural(o.respostas, 'resposta', 'respostas')} em 30 dias, ninguém esperando` : 'Ninguém respondeu nos últimos 30 dias');
 </script>
 
-<nav class="cartao sobe" style:--i={3} aria-label="Relatórios do dia">
-  <a href="/relatorios/dia" {@attach liga}><i><Icone nome="papel" t={18} /></i><span class="cresce"><b>O dia numa folha</b><small>Para fechar, conferir e imprimir</small></span><Icone nome="dir" t={18} /></a>
-  <a href="/relatorios/opiniao" {@attach liga}><i class={{ triste: o?.itens.length }}><Icone nome="coracao" t={18} /></i><span class="cresce"><b>Opinião</b><small>{diz}</small></span><Icone nome="dir" t={18} /></a>
+<nav class="cartao" aria-label="Relatórios do dia">
+  <a href="/relatorios/dia" {@attach liga}><Icone nome="papel" t={18} /><span class="cresce"><b>O dia numa folha</b><small>Para fechar, conferir e imprimir</small></span><Icone nome="dir" t={18} /></a>
+  <a href="/relatorios/opiniao" {@attach liga}><Icone nome="coracao" t={18} /><span class="cresce"><b>Opinião</b><small>{diz}</small></span><Icone nome="dir" t={18} /></a>
 </nav>
 
 <style>
   nav {
-    padding: 6px 20px;
+    padding: 2px 16px;
   }
   a {
     display: flex;
     align-items: center;
-    gap: 14px;
-    min-height: 66px;
+    gap: 12px;
+    min-height: 54px;
     color: inherit;
     text-decoration: none;
   }
@@ -41,26 +41,15 @@
   a:hover b {
     color: var(--link);
   }
-  i {
-    display: grid;
-    place-items: center;
-    width: 38px;
-    height: 38px;
-    flex: none;
-    border-radius: 12px;
-    background: var(--suave);
-    color: var(--link);
-  }
-  .triste {
-    background: var(--atencao-suave);
-    color: var(--atencao);
+  a > :global(svg) {
+    color: var(--tinta-3);
   }
   b {
     font-weight: 600;
   }
   small {
     display: block;
-    font-size: 13.5px;
+    font-size: 13px;
     color: var(--tinta-2);
   }
 </style>

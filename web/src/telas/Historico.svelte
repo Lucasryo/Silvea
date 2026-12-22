@@ -124,7 +124,7 @@
 <style>
   .pergunta {
     margin-bottom: 26px;
-    font-size: 21px;
+    font-size: 17px;
     font-weight: 500;
     line-height: 1.7;
     letter-spacing: -0.015em;
@@ -147,10 +147,10 @@
     grid-template-columns: 48px 20px minmax(0, 1fr) 44px;
     align-items: center;
     gap: 10px;
-    min-height: 46px;
+    min-height: var(--alvo);
   }
   time {
-    font-size: 14px;
+    font-size: 13px;
     color: var(--tinta-2);
     font-variant-numeric: tabular-nums;
   }
@@ -180,12 +180,12 @@
   }
   small,
   .pq {
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 600;
     color: var(--atencao);
   }
   aside h2 {
-    font-size: 17px;
+    font-size: 15px;
   }
   aside ul {
     margin: 10px 0 28px;
@@ -199,7 +199,7 @@
   aside button {
     display: block;
     width: 100%;
-    min-height: 44px;
+    min-height: var(--alvo);
     padding: 10px 0;
     text-align: left;
   }

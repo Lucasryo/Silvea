@@ -86,15 +86,15 @@
   .carta {
     display: grid;
     gap: 1px;
-    min-height: 62px;
+    min-height: 50px;
     padding: 9px 14px;
     border: 1px solid var(--linha-forte);
-    border-radius: 14px;
-    font-size: 13px;
+    border-radius: var(--r);
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
   .carta b {
-    font-size: 17px;
+    font-size: 15px;
     font-weight: 600;
     color: var(--tinta);
   }

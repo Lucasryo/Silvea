@@ -56,7 +56,7 @@
     width: min(360px, 100%);
   }
   h1 {
-    font-size: 32px;
+    font-size: 24px;
   }
   .apoio {
     margin: -8px 0 8px;

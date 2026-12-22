@@ -2,7 +2,7 @@
   import { sessao } from '../nucleo/sessao.svelte';
   import { anos, diaCheio, idade, partes } from '../nucleo/tempo';
   import type { Clinica, ItemReceita, Receita } from '../nucleo/tipos';
-  import Selo from '../pecas/Selo.svelte';
+  import Logo from '../pecas/Logo.svelte';
   import { extenso, folhas, unidades } from './leitura';
 
   /** A folha com a marca da clínica. A assinatura é à mão: o PIN só registra aqui dentro. */
@@ -19,7 +19,7 @@
 
 {#each folhas(itens) as f, n (f.controlada)}
   <article class={['folha', { papel }]} aria-label={f.controlada ? 'Folha do controlado' : 'Folha da receita'}>
-    <header><Selo {clinica} t={papel ? 44 : 32} /><b>{clinica.nome}</b><span><b>{f.controlada ? 'Receita, medicamento controlado' : 'Receita'}</b>{diaCheio(dia)}</span></header>
+    <header><Logo t={papel ? 24 : 18} /><b>{clinica.nome}</b><span><b>{f.controlada ? 'Receita, medicamento controlado' : 'Receita'}</b>{diaCheio(dia)}</span></header>
     <p class="quem"><b>{r.paciente.nome}</b>{#if r.paciente.nascimento}<span>{anos(idade(r.paciente.nascimento, dia))}</span>{/if}</p>
     <ol>
       {#each f.itens as i, k (k)}
@@ -43,7 +43,7 @@
     border: 1px solid var(--linha-forte);
     border-radius: 4px;
     background: #fff;
-    font-size: 12.5px;
+    font-size: 12px;
     line-height: 1.4;
     animation: surge 220ms;
   }
@@ -59,7 +59,7 @@
   }
   header > b {
     flex: 1;
-    font-size: 17px;
+    font-size: 15px;
     color: var(--link);
     letter-spacing: -0.02em;
   }
@@ -75,7 +75,7 @@
   }
   .quem b {
     display: block;
-    font-size: 15px;
+    font-size: 14px;
   }
   ol {
     display: grid;

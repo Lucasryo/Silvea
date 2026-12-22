@@ -41,12 +41,12 @@
     gap: 8px;
     min-width: 40px;
     height: 100%;
-    border-radius: 12px;
+    border-radius: var(--r);
     text-align: center;
   }
   i {
     display: block;
-    border-radius: 12px;
+    border-radius: var(--r);
     background: var(--suave);
     transition: background-color 180ms;
   }
@@ -58,11 +58,11 @@
     background: var(--cor);
   }
   b {
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 600;
   }
   .grande {
-    font-size: 21px;
+    font-size: 17px;
     font-weight: 600;
     letter-spacing: -0.02em;
   }

@@ -67,7 +67,7 @@
   .notas .op {
     justify-content: center;
     padding: 0;
-    min-height: 52px;
+    min-height: 44px;
     font-size: 1.15em;
   }
   .pontas {

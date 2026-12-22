@@ -42,10 +42,10 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    min-height: 52px;
+    min-height: 44px;
     padding: 3px 4px 3px 16px;
     border: 1px solid var(--linha);
-    border-radius: 16px;
+    border-radius: var(--r-g);
     background: #fff;
     color: var(--tinta-2);
     transition: border-color 180ms, box-shadow 180ms;
@@ -57,7 +57,7 @@
   input {
     flex: 1;
     min-width: 0;
-    height: 44px;
+    height: var(--alvo);
     border: 0;
     outline: 0;
     background: none;

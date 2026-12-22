@@ -4,6 +4,7 @@ export const ICONES = {
   pessoa: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3.5-6 8-6s8 2 8 6',
   receita: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5',
   marca: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4',
+  predio: 'M5 21V4h10v17M15 9h4v12M3 21h18M8.5 8h3M8.5 12h3M8.5 16h3',
   busca: 'M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5L20 20',
   mais: 'M12 5v14M5 12h14',
   menos: 'M5 12h14',

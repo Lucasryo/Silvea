@@ -70,7 +70,7 @@
   }
   small {
     display: block;
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
   .v {
@@ -78,7 +78,7 @@
   }
   .previa {
     padding: 12px 14px;
-    border-radius: 12px;
+    border-radius: var(--r);
     background: var(--suave);
   }
 </style>

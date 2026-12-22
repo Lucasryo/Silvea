@@ -111,11 +111,13 @@
     overflow: hidden;
   }
   dialog::backdrop {
-    background: rgb(27 23 18 / 0.28);
+    background: rgb(16 32 26 / 0.32);
+    backdrop-filter: blur(5px);
     animation: surge 220ms ease-out;
   }
   dialog.solto::backdrop {
-    background: rgb(27 23 18 / 0.06);
+    background: rgb(16 32 26 / 0.05);
+    backdrop-filter: none;
   }
   .saindo::backdrop {
     opacity: 0;
@@ -127,7 +129,7 @@
     flex-direction: column;
     width: min(var(--largura), calc(100vw - 24px));
     max-height: calc(100dvh - 24px);
-    border-radius: 20px;
+    border-radius: var(--r-g);
     background: #fff;
     box-shadow: var(--sombra-alta);
     outline: none;
@@ -141,9 +143,10 @@
     translate: -50% -50%;
   }
   .gaveta .carta-pop {
-    right: 12px;
-    top: 12px;
-    bottom: 12px;
+    right: 8px;
+    top: 8px;
+    bottom: 8px;
+    max-height: none;
     animation: desliza 320ms var(--curva);
   }
   .saindo .carta-pop {
@@ -155,8 +158,8 @@
     position: absolute;
     left: var(--gx);
     top: var(--gy);
-    width: 44px;
-    height: 44px;
+    width: var(--alvo);
+    height: var(--alvo);
     margin: -22px 0 0 -22px;
     border-radius: 50% 6px 50% 50%;
     background: var(--ambar);
@@ -168,22 +171,24 @@
     display: flex;
     align-items: flex-start;
     gap: 12px;
-    padding: 18px 12px 4px 22px;
+    padding: 11px 9px 9px 18px;
+    border-bottom: 1px solid var(--linha);
   }
   header > div {
-    padding-top: 6px;
+    padding-top: 5px;
   }
   .miolo {
     flex: 1;
     min-height: 0;
-    padding: 10px 22px 22px;
+    padding: 16px 18px 18px;
     overflow: auto;
     overscroll-behavior: contain;
   }
   footer {
     display: flex;
-    gap: 10px;
-    padding: 14px 22px 20px;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 12px 18px;
     border-top: 1px solid var(--linha);
   }
   @keyframes abre {
@@ -224,7 +229,7 @@
       width: 100%;
       max-height: 90dvh;
       translate: none !important;
-      border-radius: 20px 20px 0 0;
+      border-radius: var(--r-g) var(--r-g) 0 0;
       animation-name: sobe-folha;
       animation-duration: 320ms;
     }

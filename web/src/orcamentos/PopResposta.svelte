@@ -100,10 +100,10 @@
     grid-template-columns: auto 1fr;
     gap: 0 10px;
     align-items: center;
-    min-height: 66px;
+    min-height: 54px;
     padding: 10px 14px;
     border: 1px solid var(--linha-forte);
-    border-radius: 16px;
+    border-radius: var(--r-g);
     transition: transform 220ms var(--curva), border-color 180ms, background-color 180ms;
   }
   .quatro button:hover {
@@ -125,14 +125,14 @@
     font-weight: 600;
   }
   small {
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
   .previa {
     display: grid;
     gap: 3px;
     padding: 14px 16px;
-    border-radius: 14px;
+    border-radius: var(--r);
     background: var(--feito-suave);
   }
 </style>

@@ -51,7 +51,7 @@
 <style>
   .caixa {
     border: 1px solid var(--linha);
-    border-radius: 18px;
+    border-radius: var(--r-g);
     max-height: max(420px, calc(100dvh - 330px));
   }
   table {
@@ -83,9 +83,9 @@
   }
   thead button {
     width: 100%;
-    min-height: 44px;
+    min-height: var(--alvo);
     padding: 8px 14px;
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 600;
     line-height: 1.25;
     color: var(--tinta-2);

@@ -73,11 +73,11 @@
     margin: 0;
     padding: 16px 18px;
     border: 1px solid var(--linha);
-    border-radius: 18px;
+    border-radius: var(--r-g);
     background: #fff;
     color: var(--tinta);
     box-shadow: var(--sombra);
-    font-size: 14px;
+    font-size: 13px;
     pointer-events: none;
     animation: nasce 200ms var(--curva);
   }

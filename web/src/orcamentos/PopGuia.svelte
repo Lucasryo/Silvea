@@ -126,11 +126,11 @@
     background: var(--critico);
   }
   b {
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 600;
   }
   small {
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
 </style>

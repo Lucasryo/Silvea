@@ -68,7 +68,7 @@
     aspect-ratio: 1;
     margin: 4px auto;
     border: 1px solid var(--linha);
-    border-radius: 18px;
+    border-radius: var(--r-g);
     animation: surge 320ms;
   }
   .vazio {

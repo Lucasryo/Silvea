@@ -132,7 +132,7 @@
     margin-top: -6px;
   }
   .estado b {
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 600;
   }
   .chegou,
@@ -162,16 +162,16 @@
     display: flex;
     gap: 9px;
     padding: 12px 14px;
-    border-radius: 12px;
+    border-radius: var(--r);
     background: var(--nevoa);
-    font-size: 14.5px;
+    font-size: 13.5px;
   }
   .pilula {
-    min-height: 44px;
+    min-height: var(--alvo);
     padding: 0 14px;
     border: 1px solid var(--linha-forte);
     border-radius: 999px;
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 600;
   }
   .sim {

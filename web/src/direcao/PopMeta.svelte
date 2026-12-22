@@ -71,7 +71,7 @@
     display: grid;
     gap: 12px;
     padding: 18px 16px 14px;
-    border-radius: 16px;
+    border-radius: var(--r-g);
     background: var(--suave);
   }
   b {
@@ -81,7 +81,7 @@
     padding: 2px 10px;
     border-radius: 999px;
     background: #fff;
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 600;
   }
   h3 {
@@ -93,11 +93,11 @@
   }
   .se input {
     width: 100%;
-    height: 44px;
+    height: var(--alvo);
     accent-color: var(--cor);
   }
   small {
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
   .link {
@@ -130,6 +130,6 @@
     margin-top: 24px;
   }
   form .bt {
-    min-height: 50px;
+    min-height: 44px;
   }
 </style>

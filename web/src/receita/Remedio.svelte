@@ -102,26 +102,26 @@
     display: flex;
     align-items: center;
     gap: 16px;
-    min-height: 68px;
+    min-height: 54px;
     padding: 10px 8px 10px 18px;
-    border-radius: 18px;
+    border-radius: var(--r-g);
   }
   .n {
     color: var(--tinta-2);
   }
   .abre b {
     display: block;
-    font-size: 17px;
+    font-size: 15px;
     font-weight: 600;
     letter-spacing: -0.015em;
   }
   small {
     display: block;
-    font-size: 14px;
+    font-size: 13px;
     color: var(--tinta-2);
   }
   .total {
-    font-size: 14.5px;
+    font-size: 13.5px;
     font-weight: 600;
     text-align: right;
   }
@@ -134,10 +134,10 @@
     gap: 12px;
     margin: 0 12px 12px;
     padding: 10px 10px 10px 14px;
-    border-radius: 14px;
+    border-radius: var(--r);
     background: var(--atencao-suave);
-    color: #8a4800;
-    font-size: 14px;
+    color: var(--atencao);
+    font-size: 13px;
   }
   .aviso b {
     font-weight: 600;
@@ -145,7 +145,7 @@
   .aviso em {
     display: block;
     font-style: normal;
-    font-size: 13px;
+    font-size: 12.5px;
   }
   .trava {
     background: var(--critico-suave);
@@ -157,7 +157,7 @@
     padding: 0 16px 16px;
   }
   .dentro .entrada {
-    min-height: 52px;
+    min-height: 44px;
     background: #fff;
   }
   .dicas {
@@ -166,11 +166,11 @@
     gap: 8px;
   }
   .dicas button {
-    min-height: 44px;
+    min-height: var(--alvo);
     padding: 0 15px;
     border: 1px solid var(--linha-forte);
     border-radius: 999px;
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 500;
   }
   .dicas button:hover {
@@ -183,7 +183,7 @@
     align-items: center;
     gap: 12px 24px;
     padding: 14px 16px;
-    border-radius: 14px;
+    border-radius: var(--r);
     background: var(--nevoa);
   }
   .tres {
@@ -195,14 +195,14 @@
   .nivel {
     grid-column: 1 / -1;
     height: 10px;
-    border-radius: 10px;
+    border-radius: var(--r-p);
     background: var(--linha-forte);
     overflow: hidden;
   }
   .nivel b {
     display: block;
     height: 100%;
-    border-radius: 10px;
+    border-radius: var(--r-p);
     background: var(--cor);
     transform-origin: left;
     transition: transform 420ms var(--curva);
@@ -220,9 +220,9 @@
   .conta button {
     display: grid;
     place-items: center;
-    width: 44px;
-    height: 48px;
-    border-radius: 12px;
+    width: var(--alvo);
+    height: var(--alvo-g);
+    border-radius: var(--r);
   }
   .conta button:hover:not(:disabled) {
     background: var(--linha);
@@ -234,10 +234,10 @@
     width: 64px;
     height: 34px;
     border: 0;
-    border-radius: 8px;
+    border-radius: var(--r-p);
     background: none;
     text-align: center;
-    font-size: 22px;
+    font-size: 18px;
     font-weight: 600;
   }
   .fora {

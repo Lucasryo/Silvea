@@ -45,7 +45,7 @@
 <style>
   input[type='range'] {
     width: 100%;
-    height: 44px;
+    height: var(--alvo);
     accent-color: var(--cor);
   }
 </style>

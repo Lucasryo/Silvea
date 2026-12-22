@@ -99,7 +99,7 @@
     color: var(--tinta-2);
   }
   .entrada {
-    min-height: 52px;
+    min-height: 44px;
     padding-left: 48px;
   }
   ul {
@@ -110,7 +110,7 @@
     margin-top: 6px;
     padding: 6px;
     border: 1px solid var(--linha);
-    border-radius: 16px;
+    border-radius: var(--r-g);
     background: #fff;
     box-shadow: var(--sombra);
     animation: sobe 200ms var(--curva);
@@ -122,9 +122,9 @@
   li {
     display: grid;
     align-content: center;
-    min-height: 50px;
+    min-height: 44px;
     padding: 5px 12px;
-    border-radius: 11px;
+    border-radius: var(--r);
     cursor: pointer;
   }
   li[aria-selected='true'] {
@@ -134,7 +134,7 @@
     font-weight: 600;
   }
   small {
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
 </style>

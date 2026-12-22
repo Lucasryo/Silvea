@@ -53,7 +53,7 @@
   .porque {
     display: flex;
     gap: 9px;
-    font-size: 14px;
+    font-size: 13px;
     color: var(--tinta-2);
   }
   b {

@@ -94,7 +94,7 @@
   }
   h2 small {
     margin-left: 10px;
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 400;
     letter-spacing: 0;
   }
@@ -107,7 +107,7 @@
   .nomes li {
     display: grid;
     align-content: center;
-    height: 48px;
+    height: var(--alvo-g);
     min-width: 0;
     padding-right: 12px;
   }
@@ -115,7 +115,7 @@
     font-weight: 600;
   }
   small {
-    font-size: 12.5px;
+    font-size: 12px;
     color: var(--tinta-2);
   }
   .rola-dia {
@@ -140,7 +140,7 @@
     bottom: 0;
     padding-left: 5px;
     border-left: 1px solid var(--linha);
-    font-size: 12.5px;
+    font-size: 12px;
     line-height: 18px;
     color: var(--tinta-3);
   }
@@ -153,8 +153,8 @@
   }
   .leito {
     position: relative;
-    height: 48px;
-    border-radius: 14px;
+    height: var(--alvo-g);
+    border-radius: var(--r);
     background: color-mix(in srgb, var(--nevoa) 80%, transparent);
     overflow: hidden;
   }
@@ -170,9 +170,9 @@
     padding: 0;
     container-type: size;
     border: 1px solid transparent;
-    border-radius: 11px;
+    border-radius: var(--r);
     overflow: hidden;
-    font-size: 13.5px;
+    font-size: 13px;
     font-weight: 600;
     white-space: nowrap;
     animation: sobe 460ms calc(var(--i) * 34ms) var(--curva) backwards;
@@ -187,7 +187,7 @@
   @container (max-width: 62px) {
     .bloco span {
       padding: 0 4px;
-      font-size: 12.5px;
+      font-size: 12px;
       letter-spacing: -0.02em;
       text-overflow: clip;
     }
@@ -213,9 +213,9 @@
     color: var(--atencao);
   }
   .chegou {
-    background: var(--feito-suave);
-    border-color: var(--feito);
-    color: var(--feito);
+    background: var(--tinta);
+    border-color: var(--tinta);
+    color: #fff;
   }
   .atendimento {
     background: var(--suave);
@@ -249,7 +249,7 @@
     width: 2px;
     margin-left: -1px;
     border-radius: 2px;
-    background: rgb(27 23 18 / 0.38);
+    background: var(--ambar);
     pointer-events: none;
     transition: left 1s var(--curva);
   }
@@ -259,10 +259,10 @@
     left: 50%;
     translate: -50% 0;
     padding: 1px 7px;
-    border-radius: 999px;
-    background: var(--tinta);
-    color: #fff;
-    font-size: 12px;
+    border-radius: 5px;
+    background: var(--ambar);
+    color: var(--tinta);
+    font-size: 11.5px;
     font-weight: 600;
   }
   .legenda {
@@ -291,8 +291,8 @@
     border: 1px dashed var(--tinta-3);
   }
   .legenda .chegou::before {
-    border-color: var(--feito);
-    background: var(--feito-suave);
+    border-color: var(--tinta);
+    background: var(--tinta);
   }
   .legenda .atendimento::before {
     border-color: var(--cor);

@@ -39,7 +39,7 @@
     top: 13px;
     font-style: normal;
     font-weight: 400;
-    font-size: 16px;
+    font-size: 14px;
     color: var(--tinta-2);
   }
   input {

@@ -1,6 +1,5 @@
 import { AoVivo } from './aovivo';
 import { le, pede, quandoPerderSessao } from './api';
-import { vesteCor } from './cor';
 import { rota } from './rota.svelte';
 import { partes } from './tempo';
 import type { Clinica, Eu, Permissao } from './tipos';
@@ -55,7 +54,7 @@ class Sessao {
   }
   veste(c: Clinica): void {
     this.clinica = c;
-    vesteCor(c);
+    document.title = 'Silvea';
   }
   async abre(): Promise<void> {
     const eu = await le<Eu>('/eu');

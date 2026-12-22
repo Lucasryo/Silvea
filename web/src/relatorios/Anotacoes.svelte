@@ -64,7 +64,7 @@
   }
   small {
     display: block;
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
   form {

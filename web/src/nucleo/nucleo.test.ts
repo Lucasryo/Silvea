@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AoVivo, ESQUECIDA, type Fio } from './aovivo';
-import { contraste, legivel } from './cor';
 import { depoisDe, espera } from './espera';
 import { uuid7 } from './id';
 import { ErroApi, pede, quandoPerderSessao } from './api';
@@ -45,15 +44,6 @@ describe('tempo na hora da clínica', () => {
   it('idade antes e depois do aniversário', () => {
     expect(idade('1968-05-14', '2026-12-21')).toBe(58);
     expect(idade('1968-12-22', '2026-12-21')).toBe(57);
-  });
-});
-
-describe('cor da clínica', () => {
-  it('mantém quem já dá leitura e escurece quem não dá', () => {
-    expect(legivel('#0F6478', '#E7F1F3')).toBe('#0f6478');
-    const c = legivel('#F9B52B');
-    expect(contraste(c, '#FFFFFF')).toBeGreaterThanOrEqual(4.5);
-    expect(legivel('url(x)')).toBe('#0F6478');
   });
 });
 

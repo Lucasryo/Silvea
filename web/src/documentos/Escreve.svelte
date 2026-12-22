@@ -179,7 +179,7 @@
   .papelada {
     container-type: inline-size;
     padding: 28px;
-    border-radius: 20px;
+    border-radius: var(--r-g);
     background: var(--nevoa);
   }
   aside {
@@ -192,7 +192,7 @@
   }
   h1 {
     margin-bottom: 4px;
-    font-size: 26px;
+    font-size: 20px;
   }
   aside .quebra {
     margin-top: 8px;
@@ -209,7 +209,7 @@
     align-items: center;
     gap: 10px;
     width: 100%;
-    min-height: 44px;
+    min-height: var(--alvo);
     text-transform: lowercase;
     font-weight: 500;
   }
@@ -232,7 +232,7 @@
   }
   p.ok {
     padding: 12px 14px;
-    border-radius: 14px;
+    border-radius: var(--r);
     background: var(--feito-suave);
     color: var(--feito);
     font-weight: 600;
@@ -255,7 +255,7 @@
     top: 5px;
     width: 11px;
     height: 11px;
-    border: 2px solid #a9a498;
+    border: 2px solid #9aa39e;
     border-radius: 50%;
     background: #fff;
     z-index: 1;
@@ -275,14 +275,14 @@
   }
   small {
     display: block;
-    font-size: 13.5px;
+    font-size: 13px;
     color: var(--tinta-2);
   }
   .cid {
     display: flex;
     gap: 12px;
     padding: 14px;
-    border-radius: 14px;
+    border-radius: var(--r);
     background: var(--atencao-suave);
     cursor: pointer;
   }

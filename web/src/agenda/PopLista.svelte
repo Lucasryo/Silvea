@@ -49,14 +49,14 @@
     border: 0;
   }
   .bt {
-    font-size: 14px;
+    font-size: 13px;
     padding-inline: 14px;
   }
   .fone {
     display: inline-block;
     padding: 4px 0;
     color: var(--link);
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 600;
   }
   .ok {
@@ -64,7 +64,7 @@
     align-items: center;
     gap: 6px;
     color: var(--feito);
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 600;
     animation: sobe 320ms var(--curva);
   }

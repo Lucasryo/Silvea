@@ -116,24 +116,24 @@
     min-height: 112px;
     padding: 18px 24px;
     border-color: var(--ambar);
-    border-radius: 20px;
+    border-radius: var(--r-g);
   }
   .viva b {
     display: block;
-    font-size: 24px;
+    font-size: 19px;
     font-weight: 600;
     letter-spacing: -0.03em;
   }
   small {
     display: block;
-    font-size: 14px;
+    font-size: 13px;
     color: var(--tinta-2);
   }
   h2 {
     margin-bottom: 10px;
   }
   li {
-    min-height: 68px;
+    min-height: 54px;
     padding: 8px 14px 8px 16px;
     gap: 14px;
   }

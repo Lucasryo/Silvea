@@ -24,9 +24,9 @@
     align-items: center;
     gap: 12px;
     width: 100%;
-    min-height: 60px;
+    min-height: 50px;
     padding: 8px 10px;
-    border-radius: 12px;
+    border-radius: var(--r);
   }
   button:hover {
     background: var(--nevoa);
@@ -55,7 +55,7 @@
   }
   small {
     display: block;
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
   .fim {

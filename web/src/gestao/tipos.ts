@@ -119,7 +119,6 @@ export interface PessoaDaEquipe { id: Id; nome: string; email: string; cargo: Ca
 export interface Registro { id: Id; quando: Instante; usuario: Alguem | null; acao: string; alvo: string; alvo_id: Id | null; detalhe: Record<string, unknown> | null }
 export interface SessaoAberta { id: Id; pessoa: Alguem & { cargo: Cargo }; aparelho: { tipo: 'pc' | 'cel' | 'tab' | 'outro'; nome: string }; desde: Instante; visto_em: Instante; minha: boolean; sinais: { id: 'aparelho_novo' | 'hora'; texto: string }[] }
 export interface Acessos { sessoes: SessaoAberta[]; recusadas: { pessoa: Alguem | null; tentativas: number; presa: boolean; ultima_em: Instante }[] }
-export interface Marca { nome: string; subtitulo: string | null; cor: string; suave: string; logo: string | null; selo: boolean; endereco: string | null; cnpj: string | null; cnes: string | null; versao: number; tirado?: string[] }
 
 export type Finalidade = 'mensagens' | 'campanhas' | 'imagem' | 'pesquisa' | 'gravacao';
 export interface Consentimento { id: Id; finalidade: Finalidade; aceita: boolean; origem: string; usuario: string | null; quando: Instante }

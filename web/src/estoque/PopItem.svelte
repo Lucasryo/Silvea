@@ -152,7 +152,7 @@
     outline: 0;
     background: none;
     color: var(--tinta);
-    font-size: 36px;
+    font-size: 27px;
     font-weight: 600;
     letter-spacing: -0.03em;
     text-align: center;
@@ -180,7 +180,7 @@
   }
   h3 {
     margin: 4px 0;
-    font-size: 14px;
+    font-size: 13px;
     color: var(--tinta-2);
   }
   ul + h3 {
@@ -190,14 +190,14 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    min-height: 50px;
+    min-height: 44px;
   }
   b {
     font-weight: 600;
   }
   small {
     display: block;
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 400;
     color: var(--tinta-2);
   }

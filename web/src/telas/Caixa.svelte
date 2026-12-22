@@ -149,7 +149,7 @@
   }
   h1 + p {
     margin-top: 6px;
-    font-size: 16px;
+    font-size: 14px;
   }
   .titulo {
     min-width: min(320px, 100%);
@@ -165,8 +165,8 @@
     padding: 14px 18px 18px;
   }
   .numeros button {
-    min-height: 44px;
-    border-radius: 10px;
+    min-height: var(--alvo);
+    border-radius: var(--r-p);
   }
   .numeros button:hover strong,
   .numeros button:hover b {
@@ -174,7 +174,7 @@
   }
   .numeros span {
     display: block;
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 600;
   }
   .falta {
@@ -186,7 +186,7 @@
   }
   strong {
     display: block;
-    font-size: 28px;
+    font-size: 22px;
     font-weight: 600;
     letter-spacing: -0.03em;
     line-height: 1.2;
@@ -196,7 +196,7 @@
     font-weight: 600;
   }
   .falta b {
-    font-size: 18px;
+    font-size: 15px;
   }
   .dois {
     position: relative;
@@ -211,7 +211,7 @@
   .sobra small,
   .fila small {
     display: block;
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
   .leito {
@@ -235,7 +235,7 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    min-height: 68px;
+    min-height: 54px;
     padding: 8px 10px 8px 16px;
   }
   .fila li.carta:hover {
@@ -252,13 +252,13 @@
     font-weight: 500;
   }
   .fila button.cresce {
-    min-height: 44px;
+    min-height: var(--alvo);
   }
   .mais {
     margin-top: 10px;
   }
   .quanto {
-    font-size: 17px;
+    font-size: 15px;
     font-weight: 600;
     letter-spacing: -0.01em;
     font-variant-numeric: tabular-nums;

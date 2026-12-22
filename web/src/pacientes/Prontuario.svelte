@@ -159,20 +159,20 @@
     width: 56px;
     height: 56px;
     flex: none;
-    border-radius: 18px;
+    border-radius: var(--r-g);
     background: var(--cor);
     color: #fff;
   }
   .lacre strong {
     display: block;
-    font-size: 19px;
+    font-size: 16px;
     font-weight: 600;
     letter-spacing: -0.02em;
   }
   small {
     display: block;
     color: var(--tinta-2);
-    font-size: 13.5px;
+    font-size: 13px;
   }
   .abriu {
     display: grid;
@@ -193,9 +193,9 @@
     align-items: center;
     gap: 14px;
     width: 100%;
-    min-height: 62px;
+    min-height: 50px;
     padding: 10px 18px;
-    border-radius: 18px;
+    border-radius: var(--r-g);
     background: var(--feito-suave);
     color: var(--feito);
     text-align: left;
@@ -209,7 +209,7 @@
     color: var(--critico);
   }
   .alergia b {
-    font-size: 16.5px;
+    font-size: 14.5px;
   }
   b {
     font-weight: 600;
@@ -219,7 +219,7 @@
   }
   .novo {
     padding: 12px 16px;
-    border-radius: 14px;
+    border-radius: var(--r);
     background: var(--atencao-suave);
   }
   ol {
@@ -244,7 +244,7 @@
   }
   .ano {
     padding: 6px 0 2px 42px;
-    font-size: 13.5px;
+    font-size: 13px;
     font-weight: 600;
     color: var(--tinta-3);
   }
@@ -270,7 +270,7 @@
     flex: 1;
     min-width: 0;
     padding: 12px 14px;
-    border-radius: 14px;
+    border-radius: var(--r);
     text-align: left;
   }
   li button:hover:not(:disabled) {

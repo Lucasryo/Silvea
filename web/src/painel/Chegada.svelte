@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import type { Marca, PessoaDaEquipe } from '../gestao/tipos';
+  import type { PessoaDaEquipe } from '../gestao/tipos';
   import { le } from '../nucleo/api';
   import { liga } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
@@ -15,9 +15,9 @@
   onMount(async () => {
     if (fechou) return;
     try {
-      const [m, e, p] = await Promise.all([le<Marca>('/marca'), le<{ itens: PessoaDaEquipe[] }>('/equipe'), le<{ itens: unknown[] }>('/pacientes?busca=')]);
+      const [m, e, p] = await Promise.all([le<{ endereco: string | null }>('/clinica/dados'), le<{ itens: PessoaDaEquipe[] }>('/equipe'), le<{ itens: unknown[] }>('/pacientes?busca=')]);
       v = [
-        { t: 'Vista o sistema com a sua marca', diz: 'Logo, cor e o rodapé do papel', para: '/marca', feito: Boolean(m.logo || m.endereco) },
+        { t: 'Diga onde a clínica fica', diz: 'Endereço e registro saem em todo papel', para: '/clinica', feito: Boolean(m.endereco) },
         { t: 'Traga a equipe', diz: 'Cada pessoa com o próprio acesso', para: '/equipe', feito: e.itens.length > 1 },
         { t: 'Cadastre o primeiro paciente', diz: 'Nome e telefone já bastam', para: '/pacientes', feito: p.itens.length > 0 },
       ];
@@ -43,7 +43,7 @@
   section {
     margin-bottom: 26px;
     padding: 24px;
-    border-radius: 22px;
+    border-radius: var(--r-g);
     background: var(--nevoa);
   }
   ol {
@@ -60,7 +60,7 @@
     min-height: 84px;
     padding: 14px 18px;
     border: 1px solid var(--linha);
-    border-radius: 18px;
+    border-radius: var(--r-g);
     background: #fff;
     color: inherit;
     text-decoration: none;
@@ -93,7 +93,7 @@
   }
   small {
     display: block;
-    font-size: 13.5px;
+    font-size: 13px;
     color: var(--tinta-2);
   }
 </style>

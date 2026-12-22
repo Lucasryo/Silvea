@@ -136,20 +136,20 @@
   .nome {
     display: block;
     padding-right: 74px;
-    font-size: 17px;
+    font-size: 15px;
     font-weight: 600;
     letter-spacing: -0.02em;
   }
   strong {
     display: block;
     margin: 18px 0 2px;
-    font-size: 22px;
+    font-size: 18px;
     font-weight: 600;
     letter-spacing: -0.03em;
     line-height: 1.2;
   }
   strong.atencao {
-    color: #8a4800;
+    color: var(--atencao);
   }
   strong.feito {
     color: var(--feito);
@@ -160,7 +160,7 @@
     color: var(--tinta-2);
   }
   small {
-    font-size: 13.5px;
+    font-size: 13px;
   }
   .etiqueta {
     margin-top: 8px;
@@ -171,12 +171,12 @@
     right: 12px;
     top: 12px;
     min-width: 48px;
-    height: 48px;
+    height: var(--alvo-g);
     padding: 0 12px;
-    border-radius: 14px;
+    border-radius: var(--r);
     background: var(--suave);
     color: var(--link);
-    font-size: 17px;
+    font-size: 15px;
     font-weight: 600;
     text-align: center;
   }
@@ -200,7 +200,7 @@
     align-items: center;
     gap: 24px;
     padding: 36px;
-    border-radius: 20px;
+    border-radius: var(--r-g);
     background: var(--nevoa);
   }
   @media (max-width: 760px) {

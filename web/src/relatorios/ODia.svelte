@@ -121,7 +121,7 @@
   }
   h1 + p {
     margin-top: 6px;
-    font-size: 16px;
+    font-size: 14px;
   }
   .semana {
     gap: 6px;
@@ -133,14 +133,14 @@
     flex: 0 1 64px;
     min-width: 0;
     padding: 7px 0;
-    border-radius: 14px;
-    font-size: 17px;
+    border-radius: var(--r);
+    font-size: 15px;
     font-weight: 600;
     line-height: 1.25;
     transition: background-color 180ms;
   }
   .d small {
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 500;
     color: var(--tinta-2);
   }
@@ -149,7 +149,7 @@
   }
   .d:disabled,
   .d:disabled small {
-    color: #a9a498;
+    color: #9aa39e;
   }
   .d[aria-current],
   .d[aria-current]:hover,
@@ -161,8 +161,8 @@
     margin-left: auto;
   }
   .qual .entrada {
-    min-height: 44px;
-    font-size: 15px;
+    min-height: var(--alvo);
+    font-size: 14px;
   }
   .tudo {
     display: grid;
@@ -175,7 +175,7 @@
   .mudou {
     width: 100%;
     padding: 12px 16px;
-    border-radius: 16px;
+    border-radius: var(--r-g);
     background: var(--atencao-suave);
     color: #6b3a00;
   }
@@ -202,7 +202,7 @@
     grid-row: span 2;
   }
   h2 {
-    font-size: 17px;
+    font-size: 15px;
   }
   .gotas {
     display: flex;
@@ -250,7 +250,7 @@
     flex-wrap: wrap;
     gap: 6px 16px;
     margin-bottom: 8px;
-    font-size: 14px;
+    font-size: 13px;
   }
   .leg li {
     display: flex;
@@ -269,7 +269,7 @@
     margin: 6px -10px 0;
   }
   .num {
-    border-radius: 12px;
+    border-radius: var(--r);
     transition: background-color 180ms;
   }
   .num:hover {
@@ -282,11 +282,11 @@
   }
   .grande .nome,
   .mes {
-    font-size: 13.5px;
+    font-size: 13px;
     color: var(--tinta-2);
   }
   .grande .v {
-    font-size: 22px;
+    font-size: 18px;
     font-weight: 600;
     letter-spacing: -0.03em;
     white-space: nowrap;
@@ -299,7 +299,7 @@
     margin-right: 8px;
   }
   s {
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 500;
     letter-spacing: 0;
     color: var(--atencao);
@@ -308,7 +308,7 @@
     display: grid;
     gap: 12px;
     margin: 12px 0 14px;
-    font-size: 14px;
+    font-size: 13px;
   }
   .formas li {
     display: grid;
@@ -328,7 +328,7 @@
     padding: 0 10px;
   }
   .cab {
-    font-size: 12.5px;
+    font-size: 12px;
     color: var(--tinta-3);
     text-align: right;
   }
@@ -336,7 +336,7 @@
     grid-column: 2;
   }
   .linhas .num {
-    min-height: 44px;
+    min-height: var(--alvo);
     border-top: 1px solid var(--linha);
     border-radius: 0;
   }
@@ -393,7 +393,7 @@
       border-bottom: 1.5px solid var(--cor);
     }
     .folha header strong {
-      font-size: 17px;
+      font-size: 15px;
       font-weight: 600;
     }
     .folha header span {
@@ -401,11 +401,11 @@
     }
     .folha header b {
       grid-column: 1 / -1;
-      font-size: 12.5px;
+      font-size: 12px;
     }
     .folha h3 {
       margin: 9px 0 2px;
-      font-size: 11.5px;
+      font-size: 11px;
       break-after: avoid;
     }
     .folha table {
@@ -425,7 +425,7 @@
       padding: 2px 5px 2px 0;
       text-align: left;
       font-weight: 400;
-      border-bottom: 0.5px solid #d9d7d1;
+      border-bottom: 0.5px solid var(--linha-forte);
     }
     .folha thead th,
     .folha .gr th,
@@ -457,9 +457,9 @@
     }
     .folha footer {
       margin-top: 10px;
-      font-size: 9px;
+      font-size: 9.5px;
       break-before: avoid;
-      color: #57534b;
+      color: var(--tinta-2);
     }
   }
 </style>

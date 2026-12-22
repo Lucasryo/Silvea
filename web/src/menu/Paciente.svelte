@@ -56,13 +56,13 @@
     display: grid;
     gap: 10px;
     padding: 14px 16px;
-    border-radius: 14px;
+    border-radius: var(--r);
     background: var(--nevoa);
   }
   .dados p {
     display: flex;
     align-items: center;
     gap: 10px;
-    font-size: 15px;
+    font-size: 14px;
   }
 </style>

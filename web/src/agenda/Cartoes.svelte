@@ -74,17 +74,17 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    min-height: 72px;
+    min-height: 58px;
     padding: 10px 14px 10px 12px;
   }
   strong,
   small {
     display: block;
-    font-size: 15px;
+    font-size: 14px;
     font-weight: 600;
   }
   small {
-    font-size: 13.5px;
+    font-size: 13px;
     font-weight: 400;
     color: var(--tinta-2);
   }
@@ -98,12 +98,12 @@
     position: relative;
     display: grid;
     place-items: center;
-    width: 48px;
-    height: 48px;
+    width: var(--alvo-g);
+    height: var(--alvo-g);
     flex: none;
     border-radius: 50%;
     overflow: hidden;
-    font-size: 18px;
+    font-size: 15px;
   }
   .bola::before {
     content: '';
@@ -154,23 +154,23 @@
     .cartao {
       flex: none;
       gap: 9px;
-      min-height: 52px;
+      min-height: 44px;
       max-width: 78vw;
       padding: 5px 14px 5px 6px;
-      border-radius: 14px;
+      border-radius: var(--r);
       scroll-snap-align: start;
     }
     .bola {
       width: 38px;
       height: 38px;
-      font-size: 15px;
+      font-size: 14px;
     }
     strong {
-      font-size: 14px;
+      font-size: 13px;
       line-height: 1.25;
     }
     small {
-      font-size: 12.5px;
+      font-size: 12px;
       line-height: 1.3;
       white-space: nowrap;
     }

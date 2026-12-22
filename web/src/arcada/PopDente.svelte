@@ -111,7 +111,7 @@
     max-height: max(400px, calc(100dvh - 440px));
     padding: 16px 18px 18px;
     border: 1px solid var(--linha);
-    border-radius: 20px;
+    border-radius: var(--r-g);
     background: #fff;
     box-shadow: var(--sombra-alta);
     outline: none;
@@ -121,7 +121,7 @@
   @keyframes abre {
     from {
       opacity: 0;
-      border-radius: 50% 8px 50% 50%;
+      border-radius: 50% var(--r-p) 50% 50%;
       background: var(--ambar);
       transform: scale(0.16);
     }
@@ -135,13 +135,13 @@
   }
   header .bt:not(.so) {
     padding-inline: 12px;
-    font-size: 14px;
+    font-size: 13px;
   }
   h2 {
-    font-size: 17px;
+    font-size: 15px;
   }
   h2 span {
-    font-size: 24px;
+    font-size: 19px;
   }
   .ligado {
     border-color: var(--cor);
@@ -156,10 +156,10 @@
   .faces button {
     display: grid;
     align-content: center;
-    min-height: 52px;
+    min-height: 44px;
     padding: 4px 1px;
     border: 1px solid var(--linha-forte);
-    border-radius: 11px;
+    border-radius: var(--r);
     text-align: center;
     transition: border-color 180ms, background-color 180ms;
   }
@@ -168,11 +168,11 @@
     box-shadow: 0 0 0 1px var(--ambar);
   }
   .faces b {
-    font-size: 12.5px;
+    font-size: 12px;
     font-weight: 600;
   }
   .faces small {
-    font-size: 11.5px;
+    font-size: 11px;
     color: var(--tinta-3);
   }
   .faces .carie {
@@ -184,7 +184,7 @@
   }
   .faces .rest {
     border-color: var(--tinta-2);
-    background: #f1f0ec;
+    background: var(--nevoa);
   }
   .marcas {
     display: flex;
@@ -200,7 +200,7 @@
     padding: 0 12px;
     border: 1px solid var(--linha-forte);
     border-radius: 999px;
-    font-size: 13.5px;
+    font-size: 13px;
     font-weight: 600;
   }
   .marcas button::after {
@@ -222,7 +222,7 @@
     gap: 10px;
     padding: 11px 13px;
     border: 1px solid var(--linha);
-    border-radius: 14px;
+    border-radius: var(--r);
     transition: border-color 180ms, transform 220ms var(--curva), background-color 180ms;
   }
   .caminho:hover:not(:disabled) {
@@ -242,7 +242,7 @@
     width: 20px;
     height: 20px;
     flex: none;
-    border: 1.5px solid #a9a498;
+    border: 1.5px solid #9aa39e;
     border-radius: 50%;
     color: #fff;
   }
@@ -251,7 +251,7 @@
     background: var(--cor);
   }
   .caminho b {
-    font-size: 14.5px;
+    font-size: 13.5px;
     font-weight: 600;
   }
   .val {
@@ -259,7 +259,7 @@
   }
   .caminho small {
     display: block;
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
   .caminho .sug {

@@ -45,7 +45,7 @@
   .total {
     padding-top: 10px;
     border-top: 1px solid var(--linha);
-    font-size: 19px;
+    font-size: 16px;
     font-weight: 600;
     color: var(--link);
   }

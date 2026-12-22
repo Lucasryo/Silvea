@@ -51,14 +51,14 @@
     display: grid;
     gap: 10px;
     padding: 16px;
-    border-radius: 16px;
+    border-radius: var(--r-g);
     background: var(--nevoa);
   }
   .prox {
     padding: 12px 14px;
-    border-radius: 12px;
+    border-radius: var(--r);
     background: #fff;
-    font-size: 14px;
+    font-size: 13px;
     color: var(--tinta-2);
   }
   .prox b {

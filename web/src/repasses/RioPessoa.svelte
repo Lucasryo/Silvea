@@ -49,7 +49,7 @@
     border-top: 1px solid var(--linha);
   }
   h2 {
-    font-size: 19px;
+    font-size: 16px;
   }
   .quadro {
     position: relative;
@@ -100,9 +100,9 @@
     position: absolute;
     left: 134px;
     right: 0;
-    min-height: 48px;
+    min-height: var(--alvo-g);
     padding: 2px 6px;
-    border-radius: 10px;
+    border-radius: var(--r-p);
   }
   .valor:hover,
   .recebe:hover {
@@ -112,11 +112,11 @@
     display: flex;
     justify-content: space-between;
     gap: 8px;
-    font-size: 14.5px;
+    font-size: 13.5px;
     white-space: nowrap;
   }
   .cima b {
-    font-size: 16px;
+    font-size: 14px;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     text-decoration: underline dotted var(--tinta-3) 1px;
@@ -124,7 +124,7 @@
   }
   small {
     display: block;
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
   .atencao b {
@@ -138,11 +138,11 @@
     justify-content: space-between;
     gap: 0 8px;
     color: var(--link);
-    font-size: 14.5px;
+    font-size: 13.5px;
     font-weight: 600;
   }
   strong {
-    font-size: 30px;
+    font-size: 23px;
     font-weight: 600;
     letter-spacing: -0.03em;
     line-height: 1.3;

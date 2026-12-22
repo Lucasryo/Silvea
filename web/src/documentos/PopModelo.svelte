@@ -95,11 +95,11 @@
   .chip {
     display: inline-flex;
     align-items: center;
-    min-height: 44px;
+    min-height: var(--alvo);
     padding: 0 14px;
     border: 1px solid var(--linha-forte);
     border-radius: 999px;
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 500;
   }
   .chip[aria-checked='true'] {
@@ -112,13 +112,13 @@
     min-height: 34px;
     border-color: transparent;
     background: var(--atencao-suave);
-    color: #8a4800;
+    color: var(--atencao);
   }
   .previa {
     margin-top: 8px;
     padding: 18px;
     border: 1px solid var(--linha);
-    border-radius: 14px;
+    border-radius: var(--r);
     line-height: 1.7;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
@@ -133,7 +133,7 @@
     color: var(--link);
   }
   .usa {
-    min-height: 44px;
+    min-height: var(--alvo);
     cursor: pointer;
   }
   .usa input {

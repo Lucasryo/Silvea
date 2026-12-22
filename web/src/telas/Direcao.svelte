@@ -102,13 +102,13 @@
   h1 + p {
     max-width: 72ch;
     margin-top: 6px;
-    font-size: 16px;
+    font-size: 14px;
   }
   .como {
     display: inline;
     padding: 12px 4px;
     margin: -12px 0;
-    border-radius: 8px;
+    border-radius: var(--r-p);
     color: var(--link);
     font-weight: 600;
   }
@@ -161,14 +161,14 @@
   }
   strong {
     display: block;
-    font-size: 28px;
+    font-size: 22px;
     font-weight: 600;
     letter-spacing: -0.03em;
     line-height: 1.25;
     white-space: nowrap;
   }
   small {
-    font-size: 13.5px;
+    font-size: 13px;
     color: var(--tinta-2);
   }
   .falta {
@@ -201,7 +201,7 @@
       gap: 0;
     }
     strong {
-      font-size: 23px;
+      font-size: 18px;
     }
     .grade button.vaso {
       gap: 8px;

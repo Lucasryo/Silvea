@@ -30,15 +30,15 @@
   }
   .grupo {
     padding: 12px 12px 2px;
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 600;
     color: var(--tinta-3);
   }
   button {
     width: 100%;
-    min-height: 46px;
+    min-height: var(--alvo);
     padding: 8px 12px;
-    border-radius: 12px;
+    border-radius: var(--r);
     font-weight: 500;
     text-align: left;
   }
@@ -51,7 +51,7 @@
   }
   small {
     display: block;
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 400;
     color: var(--tinta-2);
   }

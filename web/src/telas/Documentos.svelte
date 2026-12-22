@@ -219,14 +219,14 @@
   .mod {
     display: block;
     width: 100%;
-    border-radius: 16px;
+    border-radius: var(--r-g);
   }
   .fundo {
     display: grid;
     place-items: end center;
     height: 138px;
     margin-bottom: 10px;
-    border-radius: 16px;
+    border-radius: var(--r-g);
     background: var(--nevoa);
     overflow: hidden;
     transition: background-color 220ms;
@@ -266,10 +266,10 @@
   .folhinha i {
     height: 4px;
     border-radius: 2px;
-    background: #d9d7d1;
+    background: var(--linha-forte);
   }
   .folhinha .cor {
-    background: color-mix(in srgb, var(--cor) 45%, white);
+    background: var(--cor);
   }
   .folhinha .ambar {
     background: var(--ambar);
@@ -297,7 +297,7 @@
     font-weight: 600;
   }
   small {
-    font-size: 13.5px;
+    font-size: 13px;
     color: var(--tinta-2);
   }
   .dia {
@@ -320,17 +320,17 @@
     display: flex;
     align-items: center;
     gap: 16px;
-    min-height: 62px;
+    min-height: 50px;
     padding: 6px 10px;
     margin: 0 -10px;
-    border-radius: 12px;
+    border-radius: var(--r);
     transition: background-color 180ms;
   }
   li a:hover {
     background: var(--nevoa);
   }
   time {
-    width: 46px;
+    width: var(--alvo);
     font-variant-numeric: tabular-nums;
     color: var(--tinta-2);
   }
@@ -352,9 +352,9 @@
     display: grid;
   }
   .hoje button {
-    min-height: 54px;
+    min-height: 46px;
     padding: 4px 8px;
-    border-radius: 12px;
+    border-radius: var(--r);
   }
   .hoje button:hover {
     background: var(--nevoa);

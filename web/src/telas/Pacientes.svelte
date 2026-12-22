@@ -157,10 +157,10 @@
     gap: 10px;
     flex: 1;
     min-width: 0;
-    height: 48px;
+    height: var(--alvo-g);
     padding: 0 12px;
     border: 1px solid var(--linha-forte);
-    border-radius: 14px;
+    border-radius: var(--r);
     color: var(--tinta-2);
   }
   label:focus-within {
@@ -170,15 +170,15 @@
   input {
     flex: 1;
     min-width: 0;
-    height: 44px;
+    height: var(--alvo);
     border: 0;
     outline: 0;
     background: none;
     color: var(--tinta);
-    font-size: 16px;
+    font-size: 14px;
   }
   .busca .bt {
-    height: 48px;
+    height: var(--alvo-g);
   }
   .lista {
     flex: 1;
@@ -189,7 +189,7 @@
   }
   .lista h2 {
     padding: 14px 10px 4px;
-    font-size: 13.5px;
+    font-size: 13px;
     font-weight: 600;
     letter-spacing: 0;
     color: var(--tinta-3);
@@ -199,9 +199,9 @@
     align-items: center;
     gap: 12px;
     width: 100%;
-    min-height: 56px;
+    min-height: 46px;
     padding: 6px 10px;
-    border-radius: 14px;
+    border-radius: var(--r);
     text-align: left;
   }
   .um:hover {
@@ -219,7 +219,7 @@
   }
   small {
     display: block;
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
   .nada {
@@ -230,7 +230,7 @@
   }
   .nada .bt {
     height: auto;
-    min-height: 44px;
+    min-height: var(--alvo);
     white-space: normal;
   }
   .miolo {

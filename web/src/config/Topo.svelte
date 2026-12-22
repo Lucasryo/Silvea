@@ -26,11 +26,11 @@
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    min-height: 44px;
+    min-height: var(--alvo);
     margin: -14px 0 -4px -4px;
     padding: 0 8px 0 0;
     color: var(--link);
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 500;
   }
   .volta:hover {

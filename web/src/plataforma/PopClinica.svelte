@@ -89,7 +89,7 @@
   }
   h2 {
     margin-bottom: 10px;
-    font-size: 17px;
+    font-size: 15px;
   }
   .larga h2 {
     margin: 0;
@@ -97,21 +97,21 @@
   blockquote {
     margin: 0;
     padding: 12px 16px;
-    border-radius: 14px;
+    border-radius: var(--r);
     background: var(--atencao-suave);
   }
   small {
     display: block;
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
   .end {
     display: flex;
     align-items: center;
     gap: 10px;
-    min-height: 48px;
+    min-height: var(--alvo-g);
     padding: 0 14px;
-    border-radius: 12px;
+    border-radius: var(--r);
     background: var(--nevoa);
     font-weight: 600;
     text-align: left;
@@ -120,7 +120,7 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    min-height: 50px;
+    min-height: 44px;
     color: var(--tinta-2);
   }
   ol i {
@@ -131,7 +131,7 @@
     flex: none;
     border-radius: 50%;
     background: var(--nevoa);
-    font-size: 13px;
+    font-size: 12.5px;
     font-style: normal;
     font-weight: 600;
   }
@@ -158,7 +158,7 @@
     gap: 0 12px;
     padding: 11px 16px;
     border: 1px solid var(--linha);
-    border-radius: 14px;
+    border-radius: var(--r);
     text-align: left;
   }
   .planos button:hover:not(:disabled) {
@@ -184,8 +184,8 @@
   .moldes button {
     height: auto;
     padding: 10px 14px;
-    border-radius: 14px;
-    font-size: 14px;
+    border-radius: var(--r);
+    font-size: 13px;
     text-align: left;
     white-space: normal;
   }

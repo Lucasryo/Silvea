@@ -29,7 +29,7 @@
   }
   small {
     display: block;
-    font-size: 13.5px;
+    font-size: 13px;
     font-weight: 400;
     color: var(--tinta-2);
   }
@@ -40,7 +40,7 @@
     font-weight: 600;
   }
   strong {
-    font-size: 24px;
+    font-size: 19px;
     font-weight: 600;
     letter-spacing: -0.02em;
   }

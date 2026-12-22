@@ -44,7 +44,7 @@
     gap: 7px;
     width: 100%;
     padding: 12px;
-    border-radius: 14px;
+    border-radius: var(--r);
   }
   .partes button:hover {
     background: var(--nevoa);
@@ -53,7 +53,7 @@
     font-weight: 600;
   }
   small {
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
   .volta {

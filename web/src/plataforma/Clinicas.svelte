@@ -104,7 +104,7 @@
   .acha input {
     flex: 1;
     min-width: 0;
-    height: 44px;
+    height: var(--alvo);
     border: 0;
     outline: 0;
     background: none;
@@ -125,7 +125,7 @@
     min-height: 88px;
     margin-left: -12px;
     padding: 10px 12px;
-    border-radius: 16px;
+    border-radius: var(--r-g);
     text-align: left;
   }
   .casa:hover {
@@ -137,11 +137,11 @@
   .selo {
     display: grid;
     place-items: center;
-    width: 44px;
-    height: 44px;
+    width: var(--alvo);
+    height: var(--alvo);
     border-radius: 50%;
     color: #fff;
-    font-size: 19px;
+    font-size: 16px;
     font-weight: 600;
   }
   b {
@@ -149,11 +149,11 @@
     font-weight: 600;
   }
   .nome b {
-    font-size: 17px;
+    font-size: 15px;
   }
   small {
     display: block;
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
   small.alerta {

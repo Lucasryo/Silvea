@@ -47,7 +47,7 @@
 <style>
   .gente {
     padding: 12px 14px;
-    border-radius: 12px;
+    border-radius: var(--r);
     background: var(--atencao-suave);
   }
 </style>

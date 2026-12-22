@@ -63,17 +63,17 @@
   [role='radio'] {
     display: grid;
     width: 100%;
-    min-height: 56px;
+    min-height: 46px;
     padding: 8px 14px;
     border: 1px solid var(--linha);
     text-align: left;
     align-content: center;
   }
   [role='radio']:first-child {
-    border-radius: 14px 14px 0 0;
+    border-radius: var(--r) var(--r) 0 0;
   }
   [role='radio']:last-child {
-    border-radius: 0 0 14px 14px;
+    border-radius: 0 0 var(--r) var(--r);
   }
   [role='radio'] + [role='radio'] {
     margin-top: -1px;
@@ -87,7 +87,7 @@
     font-weight: 600;
   }
   small {
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
   dl {
@@ -96,7 +96,7 @@
     gap: 10px 20px;
     margin-bottom: 20px;
     padding: 18px;
-    border-radius: 16px;
+    border-radius: var(--r-g);
     background: var(--nevoa);
   }
   dt {
@@ -108,7 +108,7 @@
     overflow-wrap: anywhere;
   }
   .senha {
-    font-size: 19px;
+    font-size: 16px;
     letter-spacing: 0.01em;
   }
 </style>

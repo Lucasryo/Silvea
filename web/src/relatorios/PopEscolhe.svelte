@@ -43,7 +43,7 @@
     display: flex;
     gap: 10px;
     padding: 10px 12px;
-    border-radius: 12px;
+    border-radius: var(--r);
     transition: background-color 180ms;
   }
   button:hover {
@@ -60,7 +60,7 @@
   }
   small {
     display: block;
-    font-size: 13px;
+    font-size: 12.5px;
     line-height: 1.4;
     color: var(--tinta-2);
   }

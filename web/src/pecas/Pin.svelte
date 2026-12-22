@@ -73,14 +73,14 @@
     position: relative;
     display: flex;
     gap: 10px;
-    min-height: 56px;
+    min-height: 46px;
   }
   input {
     position: absolute;
     inset: 0;
     width: 100%;
     opacity: 0;
-    font-size: 16px;
+    font-size: 14px;
     z-index: 1;
   }
   i {
@@ -88,7 +88,7 @@
     display: grid;
     place-items: center;
     border: 1px solid var(--linha-forte);
-    border-radius: 12px;
+    border-radius: var(--r);
     background: var(--nevoa);
   }
   i::after {

@@ -59,7 +59,7 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    min-height: 58px;
+    min-height: 48px;
     border-bottom: 1px solid var(--linha);
     cursor: pointer;
   }
@@ -77,14 +77,14 @@
   }
   small {
     display: block;
-    font-size: 13.5px;
+    font-size: 13px;
     color: var(--tinta-2);
   }
   .total {
     padding: 14px 0 6px;
   }
   .total strong {
-    font-size: 26px;
+    font-size: 20px;
     letter-spacing: -0.03em;
   }
   .apoio {
@@ -93,8 +93,8 @@
   .aviso {
     margin-top: 10px;
     padding: 12px 14px;
-    border-radius: 14px;
+    border-radius: var(--r);
     background: var(--atencao-suave);
-    font-size: 14px;
+    font-size: 13px;
   }
 </style>

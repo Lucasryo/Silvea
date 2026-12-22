@@ -45,7 +45,7 @@
     gap: 8px;
   }
   .op {
-    min-height: 44px;
+    min-height: var(--alvo);
     padding: 0 16px;
     border: 1px solid var(--linha-forte);
     border-radius: 999px;
@@ -61,9 +61,9 @@
     align-items: center;
     gap: 12px;
     width: 100%;
-    min-height: 48px;
+    min-height: var(--alvo-g);
     padding: 4px 10px;
-    border-radius: 12px;
+    border-radius: var(--r);
   }
   .gente button:hover {
     background: var(--nevoa);
@@ -73,8 +73,8 @@
     place-items: center;
     width: 24px;
     height: 24px;
-    border: 1.5px solid #8e897f;
-    border-radius: 8px;
+    border: 1.5px solid var(--tinta-3);
+    border-radius: var(--r-p);
   }
   [aria-pressed='true'] i {
     border-color: var(--cor);

@@ -47,9 +47,9 @@
 <style>
   .texto {
     padding: 16px 18px;
-    border-radius: 16px;
+    border-radius: var(--r-g);
     background: var(--nevoa);
-    font-size: 16px;
+    font-size: 14px;
     white-space: pre-line;
   }
   ul {

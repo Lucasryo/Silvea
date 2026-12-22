@@ -61,9 +61,9 @@
     margin: 0 -10px;
   }
   .ideias button {
-    min-height: 44px;
+    min-height: var(--alvo);
     padding: 0 10px;
-    border-radius: 12px;
+    border-radius: var(--r);
     text-align: left;
     color: var(--tinta-2);
   }

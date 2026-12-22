@@ -173,7 +173,7 @@
   }
   h1 + p {
     margin-top: 6px;
-    font-size: 16px;
+    font-size: 14px;
   }
   .titulo {
     min-width: min(320px, 100%);
@@ -188,11 +188,11 @@
     display: flex;
     align-items: center;
     gap: 14px;
-    min-height: 64px;
+    min-height: 52px;
     padding: 8px 16px;
     border: 1px solid color-mix(in srgb, var(--ambar) 45%, #fff);
-    border-radius: 18px;
-    background: #fffaf0;
+    border-radius: var(--r-g);
+    background: #fffbf0;
     transition: transform 220ms var(--curva), border-color 220ms;
   }
   .prontas:hover {
@@ -209,7 +209,7 @@
     display: grid;
     place-items: center;
     width: 42px;
-    height: 42px;
+    height: var(--alvo);
     flex: none;
     border-radius: 50%;
     background: var(--suave);
@@ -243,7 +243,7 @@
     display: block;
   }
   small {
-    font-size: 13.5px;
+    font-size: 13px;
     color: var(--tinta-2);
   }
   .soltos {
@@ -253,7 +253,7 @@
     min-width: 0;
   }
   .soltos h2 {
-    font-size: 15px;
+    font-size: 14px;
     white-space: nowrap;
   }
   .soltos ul {
@@ -265,11 +265,11 @@
     display: flex;
     gap: 8px;
     align-items: center;
-    min-height: 44px;
+    min-height: var(--alvo);
     padding: 0 16px;
     border: 1px dashed var(--linha-forte);
     border-radius: 999px;
-    font-size: 14px;
+    font-size: 13px;
     white-space: nowrap;
   }
   .soltos button:hover {
@@ -297,11 +297,11 @@
     flex: 1;
   }
   .cabeca h2 {
-    font-size: 15px;
+    font-size: 14px;
     letter-spacing: -0.01em;
   }
   strong {
-    font-size: 25px;
+    font-size: 20px;
     font-weight: 600;
     letter-spacing: -0.03em;
     line-height: 1.2;
@@ -317,7 +317,7 @@
   .vazia {
     padding: 14px 2px;
     color: var(--tinta-2);
-    font-size: 14px;
+    font-size: 13px;
   }
   /* No celular as quatro somas ficam no alto e escolhem qual lista aparece. */
   @media (max-width: 1000px) {
@@ -336,7 +336,7 @@
       margin: 0;
       align-items: stretch;
       border: 1px solid var(--linha);
-      border-radius: 16px;
+      border-radius: var(--r-g);
     }
     .aqui .cabeca {
       border-color: var(--cor);
@@ -351,7 +351,7 @@
       margin: 0;
     }
     strong {
-      font-size: 20px;
+      font-size: 16px;
     }
     .cols ul {
       display: none;

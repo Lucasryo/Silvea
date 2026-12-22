@@ -38,7 +38,7 @@
   li {
     padding: 18px 20px;
     border: 1px solid var(--linha-forte);
-    border-radius: 20px;
+    border-radius: var(--r-g);
     background: #fff;
   }
   li b {
@@ -51,7 +51,7 @@
   }
   .aviso {
     padding: 14px 18px;
-    border-radius: 16px;
+    border-radius: var(--r-g);
     background: var(--atencao-suave);
   }
 </style>

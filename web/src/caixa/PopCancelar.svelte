@@ -50,8 +50,8 @@
 <style>
   .aviso {
     padding: 12px 14px;
-    border-radius: 12px;
+    border-radius: var(--r);
     background: var(--atencao-suave);
-    font-size: 14px;
+    font-size: 13px;
   }
 </style>

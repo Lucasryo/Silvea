@@ -40,7 +40,7 @@
   blockquote {
     margin: 0 0 16px;
     padding: 12px 16px;
-    border-radius: 14px;
+    border-radius: var(--r);
     background: var(--nevoa);
   }
   textarea {

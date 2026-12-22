@@ -134,7 +134,7 @@
     height: 54px;
     padding: 0 16px;
     border: 1px solid var(--linha-forte);
-    border-radius: 16px;
+    border-radius: var(--r-g);
     background: var(--nevoa);
     color: var(--tinta-2);
   }
@@ -146,12 +146,12 @@
   input {
     flex: 1;
     min-width: 0;
-    height: 46px;
+    height: var(--alvo);
     border: 0;
     outline: 0;
     background: none;
     color: var(--tinta);
-    font-size: 16.5px;
+    font-size: 14.5px;
   }
   nav {
     display: grid;
@@ -172,9 +172,9 @@
     display: grid;
     place-items: center;
     grid-row: 1 / 3;
-    width: 44px;
-    height: 44px;
-    border-radius: 14px;
+    width: var(--alvo);
+    height: var(--alvo);
+    border-radius: var(--r);
     background: var(--suave);
     color: var(--link);
   }
@@ -194,7 +194,7 @@
     font-weight: 600;
   }
   small {
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
   .dias {
@@ -207,9 +207,9 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    min-height: 44px;
+    min-height: var(--alvo);
     padding: 0 0 0 16px;
-    border-radius: 14px;
+    border-radius: var(--r);
     background: var(--nevoa);
   }
   .dias li:not(:has(button)) {
@@ -221,7 +221,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 2px 16px;
-    min-height: 60px;
+    min-height: 50px;
     padding: 6px 0;
     border-top: 1px solid var(--linha);
   }
@@ -229,6 +229,6 @@
     border-bottom: 1px solid var(--linha);
   }
   .frases p {
-    font-size: 17px;
+    font-size: 15px;
   }
 </style>

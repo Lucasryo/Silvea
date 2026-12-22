@@ -153,7 +153,7 @@
   }
   .acha input {
     width: 100%;
-    height: 44px;
+    height: var(--alvo);
     border: 0;
     outline-offset: 2px;
     background: none;
@@ -162,7 +162,7 @@
   .dias {
     position: relative;
     height: 24px;
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
   .dias span {
@@ -201,7 +201,7 @@
     grid-template-columns: var(--nome) 1fr var(--fim);
     align-items: center;
     width: 100%;
-    min-height: 64px;
+    min-height: 52px;
     text-align: left;
   }
   .nome {
@@ -219,7 +219,7 @@
     font-weight: 600;
   }
   small {
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
   .alerta {
@@ -234,7 +234,7 @@
   .trilha {
     position: relative;
     height: 16px;
-    border-radius: 3px 8px 8px 3px;
+    border-radius: 3px var(--r-p) var(--r-p) 3px;
     background: var(--nevoa);
   }
   .agua {
@@ -242,7 +242,7 @@
     inset: 0 auto 0 0;
     width: calc(var(--d) / var(--j) * 100%);
     min-width: 4px;
-    border-radius: 3px 8px 8px 3px;
+    border-radius: 3px var(--r-p) var(--r-p) 3px;
     background: color-mix(in srgb, var(--cor) 32%, #fff);
     transform-origin: left;
     animation: enche 800ms var(--curva) backwards;
@@ -271,7 +271,7 @@
     align-items: center;
     gap: 12px;
     margin-top: 14px;
-    font-size: 14px;
+    font-size: 13px;
     color: var(--tinta-2);
   }
   .legenda i {
@@ -288,7 +288,7 @@
     padding: 18px;
   }
   aside h2 {
-    font-size: 17px;
+    font-size: 15px;
   }
   aside li {
     display: flex;

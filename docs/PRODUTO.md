@@ -45,7 +45,7 @@ Quem fez desfaz o próprio passo no mesmo dia. Passo de outra pessoa ou de outro
 
 Todo documento sai do servidor em PDF, igual na tela, no e-mail, na impressora e na assinatura.
 - Uma casa só: `servidor/crates/papel`, com Typst dentro do servidor. Texto de pessoa entra como **dado**, nunca como código do modelo.
-- Timbre com logo e cor da clínica, nome, CNPJ, CNES, endereço, telefone. Rodapé com página, código e QR de conferência. Fonte embutida, PDF marcado para leitor de tela, bom em preto e branco e em papel já timbrado.
+- Timbre com a marca Silvea e, da clínica, nome, CNPJ, CNES, endereço, telefone. Rodapé com página, código e QR de conferência. Fonte embutida, PDF marcado para leitor de tela, bom em preto e branco e em papel já timbrado.
 - A4, A5 e bobina de 80 mm onde fizer sentido (comprovante, recibo, senha).
 - Documento emitido é o arquivo guardado, com o hash dele. Reimprimir devolve o mesmo arquivo.
 
@@ -92,7 +92,7 @@ Importar pacientes, agenda e procedimentos de planilha, com prévia, duplicados 
 
 ## Régua de recursos
 
-O cliente escolheu o salte.app como referência de recurso e acabamento. Lido no site deles em 22/12/2026. Usamos como régua, com desenho, texto e marca nossos: nada de lá é copiado.
+O cliente escolheu o salte.app como referência de recurso e acabamento. Lido no site deles em 22/12/2026. A estrutura da UI segue a deles; cor, texto e marca são nossos, e nenhum arquivo ou imagem de lá entra aqui.
 
 | Lá existe | Aqui | Onde queremos passar na frente |
 |---|---|---|
@@ -100,8 +100,8 @@ O cliente escolheu o salte.app como referência de recurso e acabamento. Lido no
 | Painel de chamadas, recepção | em construção (agenda) | chega pelo celular, sem totem |
 | Caixa, cobrança, boleto, Pix, nota, repasse | caixa e repasse prontos, nota na 0034 | conta do repasse aberta linha a linha, mês reaberto com registro |
 | Prontuário, consulta transcrita, hipóteses durante a consulta | corpo e arcada em 3D prontos, consulta falada na 0037 | a frase vira ação na margem, e a pessoa vê de onde saiu cada linha |
-| Funil, retorno, campanhas, caixa de entrada, automações | 0036 | a mesma pessoa do contato à consulta, sem recadastrar |
-| Plano da clínica com carteirinha | 0036 | cálculo do que foi usado, à vista do paciente |
+| Funil, retorno, campanhas, caixa de entrada, automações | funil e campanhas na 0036, telas a fazer | a mesma pessoa do contato à consulta, sem recadastrar |
+| Plano da clínica com carteirinha | plano na 0036, carteirinha a fazer | cálculo do que foi usado, à vista do paciente |
 | Pedido de exame e laudo pronto | 0032 e 0035 | resultado vira linha no tempo |
 | Tudo que a IA fez, com motivo, demora e custo | 0037 | desfazer também o que a IA fez |
 | Segundo fator, aparelhos, PIN, permissão por cargo | acessos e PIN prontos, segundo fator na 0035 | certificado A1 que nem nós conseguimos usar |
@@ -130,7 +130,7 @@ O cliente mandou 18 vídeos e 60 imagens do Salte. Os arquivos ficam fora do rep
 - **Documento já rascunhado no fim da consulta.** Evolução, receita, atestado, encaminhamento e pedido de exame em rascunho, marcados para revisar, e um lugar só para entregar: celular do paciente, imprimir ou baixar.
 - **Resposta clínica com fonte.** Sem fonte, ela diz que não sabe. Bula e protocolo abrem no trecho citado.
 - **Automação em palavras.** A pessoa escreve o que quer e o caminho se desenha, com teste no passado antes de ligar.
-- **Recibo e mensagem com a cara da clínica.** Modelo, marca e acabamento, vendo o papel de verdade ao lado.
+- **Recibo e mensagem do jeito da clínica.** Texto e acabamento, vendo o papel de verdade ao lado.
 - **Repasse em três passos.** Escolher, conferir sozinho e confirmar com código, com comprovante para cada pessoa.
 - **Vários de uma vez.** Marcar linhas abre uma barra com as ações e o desfazer do conjunto.
 - **Primeiro dia guiado.** Tela vazia que ensina, com dado de exemplo marcado como exemplo e fácil de tirar.
@@ -149,5 +149,14 @@ O que não levamos: chat como tela principal, robôs com rosto, azul com brilho 
 | 0033 | relatórios, RDO e opinião | alicerce |
 | 0034 | recibos e notas | agenda |
 | 0035 | cadastro completo, juntar, importar, anexos, exames, segundo fator | alicerce |
-| 0036 | contatos, funil, campanhas, plano da clínica | agenda |
+| 0036 | contatos, funil, campanhas, plano da clínica (servidor pronto) | sessão principal |
 | 0037 | IA e consulta falada | clinico |
+
+
+## Por que vale R$ 2.500 e R$ 1.200 por mês
+Cada item precisa dar para mostrar em dois minutos de demonstração.
+1. **O retorno aparece sozinho.** Uma tela mostra, por mês, horário vago que foi preenchido pela espera, falta que virou remarcação, orçamento parado que fechou e retorno que voltou, cada linha com o caso atrás do número. Só conta o que saiu de uma ação feita no sistema, e a conta fica à vista.
+2. **Nada é para sempre.** Puxe a linha do dia para trás e veja tudo o que foi feito, por quem, e desfaça ali: chegada, cancelamento, estorno, troca, tipo, nota, recibo.
+3. **Instalação em um dia.** Traga a planilha do sistema antigo, confira o que entrou, desfaça se errou. A clínica vê o próprio dia montado antes de acabar a reunião.
+4. **A recepção para de digitar.** Paciente faz a ficha no celular, chega lendo um código e a sala é chamada na televisão, sem mostrar nome completo.
+5. **O médico sai com tudo pronto.** Fala, revisa, assina uma vez com o certificado dele, e receita, atestado e pedido saem juntos.

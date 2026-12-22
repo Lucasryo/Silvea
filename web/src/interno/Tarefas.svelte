@@ -112,12 +112,12 @@
     margin-bottom: 8px;
   }
   .topo .bt {
-    min-height: 52px;
+    min-height: 44px;
   }
   h3 {
     margin: 18px 0 4px;
     color: var(--tinta-2);
-    font-size: 14px;
+    font-size: 13px;
   }
   h3.ruim {
     color: var(--atencao);
@@ -126,7 +126,7 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    min-height: 58px;
+    min-height: 48px;
     padding: 6px 10px 6px 0;
     border-bottom: 1px solid var(--linha);
     background: #fff;
@@ -138,18 +138,18 @@
   .caixa {
     display: grid;
     place-items: center;
-    width: 46px;
-    height: 46px;
+    width: var(--alvo);
+    height: var(--alvo);
     flex: none;
     margin-left: -8px;
-    border-radius: 14px;
+    border-radius: var(--r);
     color: transparent;
   }
   .caixa :global(svg) {
     box-sizing: content-box;
     padding: 3px;
     border: 2px solid var(--linha-forte);
-    border-radius: 9px;
+    border-radius: var(--r-p);
     transition: all 220ms var(--curva);
   }
   .caixa:hover :global(svg) {
@@ -193,7 +193,7 @@
   }
   small {
     display: block;
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
   @media (max-width: 760px) {

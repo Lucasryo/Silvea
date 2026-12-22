@@ -31,7 +31,7 @@
     background: var(--linha);
   }
   .em .agua {
-    border-radius: 14px;
+    border-radius: var(--r);
   }
   i {
     position: absolute;
@@ -43,7 +43,7 @@
   }
   .em i {
     inset: 0;
-    border-radius: 12px 12px 0 0;
+    border-radius: var(--r) var(--r) 0 0;
     animation-name: sobe-agua;
     transition: transform 520ms var(--curva);
   }

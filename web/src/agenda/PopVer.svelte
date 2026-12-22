@@ -48,9 +48,9 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    min-height: 48px;
+    min-height: var(--alvo-g);
     padding: 0 8px;
-    border-radius: 12px;
+    border-radius: var(--r);
     font-weight: 600;
   }
   button:hover,

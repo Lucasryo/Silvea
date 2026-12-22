@@ -152,7 +152,7 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    min-height: 60px;
+    min-height: 50px;
     padding: 8px 18px;
   }
   .alergia.tem {
@@ -169,7 +169,7 @@
   }
   small {
     display: block;
-    font-size: 13.5px;
+    font-size: 13px;
     color: var(--tinta-2);
   }
   section > .linha.larga {
@@ -179,7 +179,7 @@
     color: var(--tinta-2);
   }
   .tempo strong {
-    font-size: 20px;
+    font-size: 16px;
     color: var(--tinta);
   }
   .vazio {
@@ -187,7 +187,7 @@
     align-items: center;
     gap: 22px;
     padding: 22px;
-    border-radius: 20px;
+    border-radius: var(--r-g);
     background: var(--nevoa);
   }
   .favs {
@@ -196,7 +196,7 @@
     gap: 10px;
   }
   .favs button {
-    min-height: 62px;
+    min-height: 50px;
     padding: 8px 14px;
   }
   .favs b {
@@ -215,7 +215,7 @@
     padding-bottom: 14px;
   }
   .comeca strong {
-    font-size: 28px;
+    font-size: 22px;
     text-align: center;
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.03em;
@@ -227,16 +227,16 @@
     display: grid;
     gap: 8px;
     padding: 14px;
-    border-radius: 20px;
+    border-radius: var(--r-g);
     background: var(--nevoa);
   }
   .falta {
     width: 100%;
-    min-height: 48px;
+    min-height: var(--alvo-g);
     padding: 10px 14px;
-    border-radius: 14px;
+    border-radius: var(--r);
     background: var(--atencao-suave);
-    color: #8a4800;
+    color: var(--atencao);
   }
   .meio-texto {
     text-align: center;

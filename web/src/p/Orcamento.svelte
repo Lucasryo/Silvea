@@ -73,7 +73,7 @@
     padding: 8px 20px 18px;
     margin: 0 -8px;
     border: 1px solid var(--linha-forte);
-    border-radius: 20px;
+    border-radius: var(--r-g);
     background: #fff;
   }
   li {

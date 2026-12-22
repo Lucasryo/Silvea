@@ -63,14 +63,14 @@
 
 <style>
   .valor {
-    font-size: 32px;
+    font-size: 24px;
     font-weight: 600;
     letter-spacing: -0.03em;
     line-height: 1.2;
   }
   small {
     display: block;
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 400;
     letter-spacing: 0;
     color: var(--tinta-2);

@@ -280,7 +280,7 @@
     position: relative;
     height: 516px;
     overflow: hidden;
-    border-radius: 18px;
+    border-radius: var(--r-g);
   }
   .palco::before {
     content: '';
@@ -290,7 +290,7 @@
     bottom: 46px;
     height: 34px;
     border-radius: 50%;
-    background: radial-gradient(closest-side, rgb(27 23 18 / 0.13), transparent);
+    background: radial-gradient(closest-side, rgb(20 32 27 / 0.13), transparent);
     pointer-events: none;
     transition: opacity 220ms;
   }
@@ -324,12 +324,12 @@
     align-items: center;
     gap: 7px;
     max-width: 118px;
-    min-height: 44px;
+    min-height: var(--alvo);
     padding: 5px 11px;
     border: 1px solid var(--linha);
-    border-radius: 14px;
+    border-radius: var(--r);
     background: rgb(255 255 255 / 0.94);
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 600;
     line-height: 1.2;
   }
@@ -338,17 +338,17 @@
     right: 0;
   }
   .et b {
-    font-size: 18px;
+    font-size: 15px;
   }
   .dica {
     position: absolute;
     left: 0;
     top: 0;
     padding: 5px 11px;
-    border-radius: 10px;
+    border-radius: var(--r-p);
     background: var(--tinta);
     color: #fff;
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 500;
     white-space: nowrap;
     pointer-events: none;
@@ -364,13 +364,13 @@
   }
   .vistas .bt {
     padding-inline: 12px;
-    font-size: 14px;
+    font-size: 13px;
   }
   .vistas .so {
     padding: 0;
   }
   .credito {
-    font-size: 12px;
+    font-size: 11.5px;
     text-align: center;
     color: var(--tinta-3);
   }
@@ -388,11 +388,11 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    min-height: 44px;
+    min-height: var(--alvo);
     padding: 0 14px;
     border: 1px solid var(--linha-forte);
     border-radius: 999px;
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 500;
   }
   .ficha:hover:not(:disabled) {
@@ -405,7 +405,7 @@
     border-radius: 50%;
   }
   .ficha b {
-    font-size: 12.5px;
+    font-size: 12px;
     font-weight: 600;
   }
   .sem {
@@ -413,7 +413,7 @@
     gap: 14px;
     padding: 18px;
     border: 1px solid var(--linha);
-    border-radius: 18px;
+    border-radius: var(--r-g);
   }
   .grande {
     display: grid;

@@ -234,7 +234,7 @@
     margin: 0;
     padding: 0;
     border: 0;
-    font: 400 17px/1.68 Onest, system-ui, sans-serif;
+    font: 400 17px/1.68 Inter, system-ui, sans-serif;
     letter-spacing: 0;
     white-space: pre-wrap;
     overflow-wrap: break-word;
@@ -265,7 +265,7 @@
     border-radius: 6px;
     background: var(--atencao-suave);
     box-shadow: 0 0 0 3px var(--atencao-suave);
-    color: #8a4800;
+    color: var(--atencao);
   }
   .achado,
   .feito {
@@ -314,7 +314,7 @@
     display: flex;
     align-items: center;
     border: 1px solid var(--linha);
-    border-radius: 14px;
+    border-radius: var(--r);
     background: #fff;
     translate: 0 var(--y);
     transition: translate 280ms var(--curva), border-color 180ms;
@@ -337,17 +337,17 @@
   .faz {
     flex: 1;
     min-width: 0;
-    min-height: 52px;
+    min-height: 44px;
     display: flex;
     align-items: center;
     gap: 10px;
     padding: 5px 4px 5px 11px;
-    font-size: 13.5px;
+    font-size: 13px;
     line-height: 1.3;
   }
   .faz small {
     display: block;
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
   .faz b {
@@ -361,8 +361,8 @@
     place-items: center;
     align-self: stretch;
     width: 32px;
-    min-height: 44px;
-    border-radius: 12px;
+    min-height: var(--alvo);
+    border-radius: var(--r);
     color: var(--tinta-3);
   }
   .nao:hover {
@@ -378,7 +378,7 @@
     margin-top: 6px;
     padding: 8px;
     border: 1px solid var(--linha);
-    border-radius: 16px;
+    border-radius: var(--r-g);
     background: #fff;
     box-shadow: var(--sombra);
     transform-origin: 20px 0;
@@ -397,18 +397,18 @@
   .frases button {
     display: grid;
     width: 100%;
-    min-height: 48px;
+    min-height: var(--alvo-g);
     align-content: center;
     padding: 6px 12px;
-    border-radius: 12px;
-    font-size: 14px;
+    border-radius: var(--r);
+    font-size: 13px;
   }
   .frases b {
     font-weight: 600;
   }
   .frases span {
     color: var(--tinta-2);
-    font-size: 13px;
+    font-size: 12.5px;
   }
   .frases [aria-selected='true'] {
     background: var(--suave);

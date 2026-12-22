@@ -157,17 +157,17 @@
   input {
     flex: 1;
     min-width: 0;
-    height: 44px;
+    height: var(--alvo);
     border: 0;
     outline: 0;
     background: none;
-    font-size: 19px;
+    font-size: 16px;
   }
   kbd {
     padding: 3px 7px;
-    border-radius: 8px;
+    border-radius: var(--r-p);
     background: var(--nevoa);
-    font: 500 12px Onest, sans-serif;
+    font: 500 12px Inter, sans-serif;
   }
   .rotulo-lista {
     padding: 12px 2px 0;
@@ -182,9 +182,9 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    min-height: 54px;
+    min-height: 46px;
     padding: 6px 12px;
-    border-radius: 12px;
+    border-radius: var(--r);
     cursor: pointer;
   }
   .nada {
@@ -208,7 +208,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    min-height: 58px;
+    min-height: 48px;
     margin: 0 -22px -22px;
     padding: 7px 18px;
     border-top: 1px solid var(--linha);
@@ -218,11 +218,11 @@
     display: flex;
     align-items: center;
     gap: 7px;
-    min-height: 44px;
+    min-height: var(--alvo);
     padding: 0 14px;
     border: 1px solid var(--linha-forte);
     border-radius: 999px;
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 600;
   }
   .pe button:hover {

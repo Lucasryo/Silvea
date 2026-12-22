@@ -42,9 +42,9 @@
     align-items: center;
     gap: 14px;
     width: 100%;
-    min-height: 54px;
+    min-height: 46px;
     padding: 6px 12px;
-    border-radius: 12px;
+    border-radius: var(--r);
     font-weight: 600;
   }
   .lista button:hover {
@@ -52,7 +52,7 @@
   }
   small {
     display: block;
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 400;
     color: var(--tinta-2);
   }

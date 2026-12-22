@@ -61,9 +61,9 @@
     align-items: center;
     gap: 12px;
     width: 100%;
-    min-height: 62px;
+    min-height: 50px;
     padding: 9px 10px;
-    border-radius: 12px;
+    border-radius: var(--r);
   }
   button:not(.bt):hover {
     background: var(--nevoa);
@@ -75,7 +75,7 @@
   small,
   .dia {
     display: block;
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
   .fim {
@@ -96,9 +96,9 @@
   .conta {
     margin: 0 10px 12px;
     padding: 14px 16px;
-    border-radius: 14px;
+    border-radius: var(--r);
     background: var(--nevoa);
-    font-size: 14.5px;
+    font-size: 13.5px;
   }
   dl {
     display: grid;

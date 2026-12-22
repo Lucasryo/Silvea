@@ -86,7 +86,7 @@
   .frase {
     max-width: 640px;
     margin-bottom: 14px;
-    font-size: 24px;
+    font-size: 19px;
     line-height: 1.25;
     letter-spacing: -0.02em;
     text-wrap: balance;
@@ -95,7 +95,7 @@
     position: relative;
     height: 22px;
     margin: 0 222px 0 96px;
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
   .regua span {
@@ -107,7 +107,7 @@
     grid-template-columns: 80px 1fr 118px 72px;
     align-items: center;
     gap: 16px;
-    min-height: 48px;
+    min-height: var(--alvo-g);
     border-top: 1px solid var(--linha);
   }
   li:last-child {
@@ -119,23 +119,23 @@
   .trilho {
     position: relative;
     height: 16px;
-    border-radius: 8px;
+    border-radius: var(--r-p);
     background: var(--nevoa);
     touch-action: none;
   }
   .agua {
     position: absolute;
     inset-block: 0;
-    border-radius: 8px;
+    border-radius: var(--r-p);
     background: color-mix(in srgb, var(--cor) 28%, #fff);
   }
   .ponta {
     position: absolute;
     top: 50%;
-    width: 44px;
-    height: 44px;
+    width: var(--alvo);
+    height: var(--alvo);
     margin: -22px;
-    border-radius: 14px;
+    border-radius: var(--r);
     cursor: ew-resize;
   }
   .ponta::before {
@@ -157,10 +157,10 @@
     left: 50%;
     z-index: 2;
     padding: 4px 10px;
-    border-radius: 10px;
+    border-radius: var(--r-p);
     background: var(--tinta);
     color: #fff;
-    font-size: 14px;
+    font-size: 13px;
     font-style: normal;
     font-weight: 600;
     transform: translateX(-50%);
@@ -172,7 +172,7 @@
   }
   li .bt {
     padding: 0 8px;
-    font-size: 14px;
+    font-size: 13px;
   }
   .igual {
     margin-top: 6px;

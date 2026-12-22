@@ -54,9 +54,9 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    min-height: 52px;
+    min-height: 44px;
     padding: 4px 4px 4px 18px;
-    border-radius: 16px;
+    border-radius: var(--r-g);
     background: var(--tinta);
     color: #fff;
     font-weight: 500;
@@ -75,9 +75,9 @@
     color: var(--ambar);
   }
   .faixa button {
-    min-height: 44px;
+    min-height: var(--alvo);
     padding: 0 14px;
-    border-radius: 12px;
+    border-radius: var(--r);
     font-weight: 600;
     color: var(--ambar);
   }
@@ -90,7 +90,7 @@
   .faixa .fecha {
     display: grid;
     place-items: center;
-    width: 44px;
+    width: var(--alvo);
     padding: 0;
     color: #fff;
   }
@@ -111,7 +111,7 @@
     width: 280px;
     margin: -100px 0 0 -140px;
     padding: 30px 24px 26px;
-    border-radius: 24px;
+    border-radius: var(--r-g);
     background: #fff;
     box-shadow: var(--sombra-alta);
     text-align: center;
@@ -121,7 +121,7 @@
   }
   .festa strong {
     margin-top: 10px;
-    font-size: 20px;
+    font-size: 16px;
     letter-spacing: -0.02em;
     color: var(--tinta);
   }

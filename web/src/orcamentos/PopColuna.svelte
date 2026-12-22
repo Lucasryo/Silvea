@@ -37,7 +37,7 @@
     gap: 4px;
     width: 100%;
     padding: 8px 10px 12px;
-    border-radius: 12px;
+    border-radius: var(--r);
   }
   button:hover {
     background: var(--nevoa);
@@ -47,7 +47,7 @@
     white-space: nowrap;
   }
   small {
-    font-size: 13.5px;
+    font-size: 13px;
     color: var(--tinta-2);
   }
 </style>

@@ -2,7 +2,7 @@
   import { sessao } from '../nucleo/sessao.svelte';
   import { diaCheio, horaDe, partes } from '../nucleo/tempo';
   import type { Clinica, Documento } from '../nucleo/tipos';
-  import Selo from '../pecas/Selo.svelte';
+  import Logo from '../pecas/Logo.svelte';
   import { chave, exemplo, fixo, pedacos } from './texto';
 
   /**
@@ -26,7 +26,7 @@
 </script>
 
 <article class={['folha', { papel, cancelada: d.situacao === 'cancelado' }]} aria-label="Folha do documento">
-  <header><Selo {clinica} t={papel ? 44 : 38} /><b>{clinica.nome}</b><span>{diaCheio(dia)}</span></header>
+  <header><Logo t={papel ? 24 : 18} /><b>{clinica.nome}</b><span>{diaCheio(dia)}</span></header>
   <h2>{titulo}</h2>
   {#if rascunho}
     <p class="texto">
@@ -62,7 +62,7 @@
     border-radius: 6px;
     background: #fff;
     box-shadow: var(--sombra);
-    font-size: 16px;
+    font-size: 14px;
     line-height: 1.75;
   }
   header {
@@ -74,13 +74,13 @@
   }
   header b {
     flex: 1;
-    font-size: 19px;
+    font-size: 16px;
     color: var(--link);
     letter-spacing: -0.02em;
   }
   h2 {
     margin: 34px 0 18px;
-    font-size: 22px;
+    font-size: 18px;
   }
   .texto {
     white-space: pre-wrap;
@@ -94,7 +94,7 @@
     padding: 1px 6px;
     border-radius: 6px;
     background: var(--atencao-suave);
-    color: #8a4800;
+    color: var(--atencao);
   }
   /* O texto invisível dá o tamanho, e o campo cobre exatamente esse espaço. */
   .lacuna {
@@ -137,7 +137,7 @@
     overflow: hidden;
   }
   textarea::placeholder {
-    color: #8a4800;
+    color: var(--atencao);
     opacity: 1;
   }
   footer {
@@ -155,7 +155,7 @@
     border-top: 1px solid var(--tinta);
     padding-top: 6px;
     text-align: center;
-    font-size: 14px;
+    font-size: 13px;
     line-height: 1.4;
     position: relative;
   }
@@ -179,7 +179,7 @@
   }
   .resumo {
     margin-top: 22px;
-    font-size: 11.5px;
+    font-size: 11px;
     color: var(--tinta-3);
     text-align: center;
   }
@@ -193,9 +193,9 @@
     top: 46%;
     padding: 6px 22px;
     border: 3px solid var(--critico);
-    border-radius: 12px;
+    border-radius: var(--r);
     color: var(--critico);
-    font-size: 30px;
+    font-size: 23px;
     transform: translate(-50%, -50%) rotate(-14deg);
   }
   .papel {

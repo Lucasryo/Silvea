@@ -174,7 +174,7 @@
 <style>
   .vazio {
     padding: 12px 0 20px;
-    font-size: 17px;
+    font-size: 15px;
   }
   .lendo {
     display: grid;
@@ -235,7 +235,7 @@
   }
   h3 {
     margin: 18px 0 4px;
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 600;
     color: var(--link);
   }
@@ -245,7 +245,7 @@
   h3 small {
     margin-left: 8px;
     font-weight: 400;
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
   ol {
@@ -260,8 +260,8 @@
   }
   .ditos li {
     padding: 8px 14px;
-    border-radius: 12px;
-    font-size: 15px;
+    border-radius: var(--r);
+    font-size: 14px;
     line-height: 1.45;
     color: var(--tinta-2);
     transition: background 180ms, color 180ms;
@@ -272,7 +272,7 @@
   }
   .ditos small {
     display: block;
-    font-size: 13px;
+    font-size: 12.5px;
     font-variant-numeric: tabular-nums;
     color: var(--tinta-3);
   }
@@ -282,7 +282,7 @@
   .item {
     display: flex;
     align-items: flex-start;
-    border-radius: 14px;
+    border-radius: var(--r);
     transition: background 180ms;
   }
   .item:hover,
@@ -293,8 +293,8 @@
     flex: none;
     display: grid;
     place-items: center;
-    width: 44px;
-    height: 44px;
+    width: var(--alvo);
+    height: var(--alvo);
   }
   .marca span {
     display: grid;
@@ -315,10 +315,10 @@
   }
   .texto {
     width: 100%;
-    min-height: 44px;
+    min-height: var(--alvo);
     padding: 10px 0;
     text-align: left;
-    font-size: 16px;
+    font-size: 14px;
     line-height: 1.5;
   }
   .fora .texto {
@@ -332,15 +332,15 @@
     gap: 7px;
     align-items: center;
     margin: -4px 0 10px;
-    font-size: 13.5px;
+    font-size: 13px;
     color: var(--atencao);
   }
   .lapis {
     flex: none;
     display: grid;
     place-items: center;
-    width: 44px;
-    height: 44px;
+    width: var(--alvo);
+    height: var(--alvo);
     color: var(--tinta-3);
   }
   .fonte {
@@ -351,7 +351,7 @@
     gap: 9px;
     align-items: center;
     padding: 7px 0;
-    font-size: 15px;
+    font-size: 14px;
   }
   .fios {
     position: absolute;
@@ -398,7 +398,7 @@
       padding: 8px 12px;
       border-left: 3px solid var(--ambar);
       list-style: none;
-      font-size: 14px;
+      font-size: 13px;
       color: var(--tinta-2);
     }
   }

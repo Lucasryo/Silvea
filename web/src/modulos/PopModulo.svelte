@@ -53,9 +53,9 @@
     display: flex;
     align-items: center;
     gap: 14px;
-    min-height: 54px;
+    min-height: 46px;
     padding: 6px 14px;
-    border-radius: 14px;
+    border-radius: var(--r);
     background: var(--nevoa);
   }
   .rede button:hover {
@@ -64,7 +64,7 @@
   .rede i {
     width: 8px;
     height: 30px;
-    border-radius: 8px;
+    border-radius: var(--r-p);
     background: var(--linha-forte);
   }
   .rede .on i {
@@ -75,7 +75,7 @@
     font-weight: 600;
   }
   small {
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
   dl {
@@ -98,9 +98,9 @@
     display: flex;
     gap: 10px;
     padding: 12px 14px;
-    border-radius: 14px;
+    border-radius: var(--r);
     background: var(--atencao-suave);
-    color: #8a4800;
-    font-size: 14px;
+    color: var(--atencao);
+    font-size: 13px;
   }
 </style>

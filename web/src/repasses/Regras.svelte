@@ -68,16 +68,16 @@
     padding: 14px 18px 12px;
   }
   h2 {
-    font-size: 18px;
+    font-size: 15px;
   }
   li {
     display: flex;
     align-items: center;
     gap: 10px;
-    min-height: 60px;
+    min-height: 50px;
     margin-inline: -10px;
     padding: 4px 0 4px 10px;
-    border-radius: 12px;
+    border-radius: var(--r);
     transition: background-color 220ms;
   }
   .ganha {
@@ -91,14 +91,14 @@
   }
   small {
     display: block;
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
   .v {
     text-align: right;
   }
   .vao {
-    width: 44px;
+    width: var(--alvo);
   }
   .teste {
     position: sticky;
@@ -116,12 +116,12 @@
     gap: 16px;
     min-height: 104px;
     padding: 14px;
-    border-radius: 14px;
+    border-radius: var(--r);
     background: var(--nevoa);
   }
   strong {
     display: block;
-    font-size: 28px;
+    font-size: 22px;
     font-weight: 600;
     letter-spacing: -0.03em;
     line-height: 1.2;
@@ -130,7 +130,7 @@
     flex: none;
     width: 34px;
     height: 76px;
-    border-radius: 12px;
+    border-radius: var(--r);
     background: color-mix(in srgb, var(--cor) 17%, #fff);
     overflow: hidden;
   }

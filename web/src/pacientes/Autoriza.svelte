@@ -79,10 +79,10 @@
     align-items: center;
     gap: 12px;
     width: calc(100% + 20px);
-    min-height: 56px;
+    min-height: 46px;
     margin: 0 -10px;
     padding: 4px 10px;
-    border-radius: 12px;
+    border-radius: var(--r);
     text-align: left;
   }
   ul button:hover:not(:disabled) {
@@ -114,14 +114,14 @@
   }
   small {
     display: block;
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
   .fala {
     padding: 14px 16px;
-    border-radius: 18px 18px 18px 4px;
+    border-radius: var(--r-g) var(--r-g) var(--r-g) 4px;
     background: var(--suave);
-    font-size: 17px;
+    font-size: 15px;
   }
   .como {
     display: flex;

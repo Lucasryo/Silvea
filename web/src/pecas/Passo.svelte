@@ -23,13 +23,13 @@
     display: flex;
     align-items: center;
     border: 1px solid var(--linha-forte);
-    border-radius: 12px;
+    border-radius: var(--r);
   }
   button {
     display: grid;
     place-items: center;
-    width: 44px;
-    height: 46px;
+    width: var(--alvo);
+    height: var(--alvo);
     flex: none;
   }
   button:disabled {

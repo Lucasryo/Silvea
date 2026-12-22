@@ -42,10 +42,10 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    min-height: 48px;
+    min-height: var(--alvo-g);
     padding: 0 14px;
     border: 1px solid var(--linha-forte);
-    border-radius: 12px;
+    border-radius: var(--r);
     font-weight: 600;
   }
   .sim.feito {
@@ -69,11 +69,11 @@
     gap: 8px;
   }
   .fichas button {
-    min-height: 44px;
+    min-height: var(--alvo);
     padding: 0 14px;
     border: 1px solid var(--linha-forte);
     border-radius: 999px;
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 500;
   }
   .fichas .sim {
@@ -83,8 +83,8 @@
   }
   .frase {
     padding: 12px 14px;
-    border-radius: 12px;
+    border-radius: var(--r);
     background: var(--nevoa);
-    font-size: 14.5px;
+    font-size: 13.5px;
   }
 </style>

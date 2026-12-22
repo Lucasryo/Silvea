@@ -43,7 +43,7 @@
     max-height: 46dvh;
     padding: 14px 16px;
     border: 1px solid var(--linha);
-    border-radius: 14px;
+    border-radius: var(--r);
     line-height: 1.6;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
@@ -52,7 +52,7 @@
   .outro {
     margin: 2px -8px;
     padding: 1px 8px;
-    border-radius: 8px;
+    border-radius: var(--r-p);
   }
   .meu {
     background: var(--suave);

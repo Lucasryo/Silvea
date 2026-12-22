@@ -113,7 +113,7 @@
     align-items: center;
     gap: 9px;
     margin: 0 8px 20px;
-    font-size: 24px;
+    font-size: 19px;
     letter-spacing: -0.04em;
   }
   .itens {
@@ -124,9 +124,9 @@
     display: flex;
     align-items: center;
     gap: 13px;
-    min-height: 46px;
+    min-height: var(--alvo);
     padding: 0 14px;
-    border-radius: 12px;
+    border-radius: var(--r);
     color: inherit;
     font-weight: 500;
     text-decoration: none;
@@ -143,7 +143,7 @@
   }
   small {
     display: block;
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
   .promessa,
@@ -151,15 +151,15 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    min-height: 52px;
+    min-height: 44px;
     padding: 8px 12px;
-    border-radius: 14px;
+    border-radius: var(--r);
     text-align: left;
   }
   .promessa {
     margin-top: auto;
     background: var(--nevoa);
-    font-size: 14px;
+    font-size: 13px;
   }
   .eu:hover {
     background: var(--nevoa);
@@ -184,7 +184,7 @@
   }
   .ve .nao {
     padding: 14px;
-    border-radius: 14px;
+    border-radius: var(--r);
     background: var(--nevoa);
   }
   .ve .nao :global(svg) {
@@ -216,7 +216,7 @@
       display: flex;
     }
     a {
-      min-height: 44px;
+      min-height: var(--alvo);
       padding: 0 12px;
     }
     a :global(svg) {

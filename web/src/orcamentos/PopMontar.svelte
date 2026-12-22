@@ -170,7 +170,7 @@
   }
   small {
     display: block;
-    font-size: 13.5px;
+    font-size: 13px;
     font-weight: 400;
     color: var(--tinta-2);
   }
@@ -191,9 +191,9 @@
     align-items: center;
     gap: 12px;
     width: 100%;
-    min-height: 46px;
+    min-height: var(--alvo);
     padding: 0 12px;
-    border-radius: 12px;
+    border-radius: var(--r);
     color: var(--tinta);
     font-variant-numeric: tabular-nums;
   }
@@ -224,7 +224,7 @@
     font-weight: 600;
   }
   strong {
-    font-size: 28px;
+    font-size: 22px;
     font-weight: 600;
     letter-spacing: -0.03em;
     font-variant-numeric: tabular-nums;

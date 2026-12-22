@@ -343,9 +343,9 @@
     align-items: center;
     gap: 12px;
     padding: 12px 16px;
-    border-radius: 14px;
+    border-radius: var(--r);
     background: var(--atencao-suave);
-    color: #8a4800;
+    color: var(--atencao);
   }
   .titulo {
     gap: 16px;
@@ -364,7 +364,7 @@
     color: var(--feito);
   }
   .tempo {
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 600;
   }
   .gota {
@@ -384,10 +384,10 @@
     align-items: center;
     gap: 11px;
     min-width: 0;
-    min-height: 66px;
+    min-height: 54px;
     padding: 9px 15px 10px;
-    border-radius: 16px;
-    font-size: 15px;
+    border-radius: var(--r-g);
+    font-size: 14px;
   }
   .agora span {
     min-width: 0;
@@ -400,7 +400,7 @@
     font-weight: 600;
   }
   .agora small {
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
   .agora .contou {
@@ -433,7 +433,7 @@
     min-height: 620px;
   }
   .folha {
-    border-radius: 22px;
+    border-radius: var(--r-g);
     padding: 8px 24px 22px 28px;
   }
   .ajuda {
@@ -445,60 +445,60 @@
   }
   .ajuda .bt {
     padding: 0 12px;
-    font-size: 14px;
+    font-size: 13px;
   }
   .salvo {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    min-height: 44px;
+    min-height: var(--alvo);
     margin-left: auto;
     padding: 0 12px;
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
   .salvo.sem_conexao,
   .salvo.conflito,
   .salvo.recusado {
-    border-radius: 12px;
+    border-radius: var(--r);
     background: var(--atencao-suave);
-    color: #8a4800;
+    color: var(--atencao);
     font-weight: 600;
   }
   .ajuda .lac {
     border-color: transparent;
     background: var(--atencao-suave);
-    color: #8a4800;
+    color: var(--atencao);
   }
   kbd {
     padding: 1px 7px;
     border-radius: 6px;
     background: #fff;
     font: inherit;
-    font-size: 13px;
+    font-size: 12.5px;
   }
   .fichas {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 6px;
-    min-height: 44px;
+    min-height: var(--alvo);
     margin-bottom: 14px;
   }
   .fichas button {
     display: inline-flex;
     align-items: center;
     gap: 9px;
-    min-height: 44px;
+    min-height: var(--alvo);
     padding: 0 14px 0 11px;
-    border-radius: 14px;
-    font-size: 14px;
+    border-radius: var(--r);
+    font-size: 13px;
   }
   .fichas b {
     font-weight: 600;
   }
   .fichas .n {
-    font-size: 20px;
+    font-size: 16px;
     letter-spacing: -0.03em;
   }
   .lida {
@@ -520,7 +520,7 @@
   }
   .parte dd,
   .lido {
-    font-size: 16px;
+    font-size: 14px;
     line-height: 1.55;
     white-space: pre-line;
     overflow-wrap: anywhere;
@@ -544,7 +544,7 @@
     color: var(--tinta-2);
   }
   .seguir b {
-    font-size: 17px;
+    font-size: 15px;
     font-weight: 600;
   }
   .pe {
@@ -564,13 +564,13 @@
     gap: 4px;
   }
   .pe .solto {
-    min-height: 48px;
+    min-height: var(--alvo-g);
     padding: 0 10px;
   }
   .pe .tinta {
-    min-height: 48px;
+    min-height: var(--alvo-g);
     padding: 0 22px;
-    font-size: 16px;
+    font-size: 14px;
   }
   .pe > :first-child {
     margin-left: -10px;
@@ -583,12 +583,12 @@
     color: var(--feito);
   }
   .tudo {
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 600;
   }
   .falta {
     color: var(--atencao);
-    font-size: 14px;
+    font-size: 13px;
   }
   .falta i,
   .item i {
@@ -601,9 +601,9 @@
   }
   .item {
     width: 100%;
-    min-height: 56px;
+    min-height: 46px;
     padding: 6px 12px;
-    border-radius: 12px;
+    border-radius: var(--r);
     gap: 14px;
   }
   .item:hover {
@@ -622,7 +622,7 @@
   .acao {
     color: var(--link);
     font-weight: 600;
-    font-size: 14px;
+    font-size: 13px;
   }
   .lista {
     margin: 0 -8px;
@@ -631,9 +631,9 @@
     display: grid;
     gap: 8px;
     padding: 14px 16px;
-    border-radius: 14px;
+    border-radius: var(--r);
     background: var(--nevoa);
-    font-size: 14px;
+    font-size: 13px;
   }
   .resumo dd {
     display: -webkit-box;
@@ -648,10 +648,10 @@
     align-items: center;
     justify-content: space-between;
     padding: 6px 6px 6px 14px;
-    border-radius: 12px;
+    border-radius: var(--r);
     background: var(--atencao-suave);
-    color: #8a4800;
-    font-size: 14px;
+    color: var(--atencao);
+    font-size: 13px;
   }
   textarea {
     resize: vertical;

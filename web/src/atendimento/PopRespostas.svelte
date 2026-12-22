@@ -60,16 +60,16 @@
     gap: 12px;
     justify-items: start;
     padding: 16px;
-    border-radius: 16px;
+    border-radius: var(--r-g);
     background: var(--nevoa);
-    font-size: 17px;
+    font-size: 15px;
   }
   dl {
     display: grid;
     gap: 12px;
   }
   dt {
-    font-size: 13.5px;
+    font-size: 13px;
     color: var(--tinta-2);
   }
   dd {

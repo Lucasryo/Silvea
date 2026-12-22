@@ -132,7 +132,7 @@
   }
   h1 + p {
     margin-top: 6px;
-    font-size: 16px;
+    font-size: 14px;
   }
   .titulo {
     min-width: min(340px, 100%);
@@ -153,7 +153,7 @@
   }
   .so h2 {
     margin-bottom: 10px;
-    font-size: 19px;
+    font-size: 16px;
   }
   .indo {
     opacity: 0.55;
@@ -179,7 +179,7 @@
   small {
     display: block;
     margin-top: 2px;
-    font-size: 13.5px;
+    font-size: 13px;
     color: var(--tinta-2);
   }
   @media (max-width: 1000px) {

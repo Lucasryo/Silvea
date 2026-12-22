@@ -116,17 +116,17 @@
     display: grid;
     gap: 18px;
     padding: 18px 22px 22px;
-    border-radius: 20px;
+    border-radius: var(--r-g);
     background: var(--nevoa);
   }
   .linha .bt.solto {
-    font-size: 14px;
+    font-size: 13px;
   }
   .fecha {
     margin-right: -10px;
   }
   .frase {
-    font-size: 22px;
+    font-size: 18px;
     font-weight: 500;
     line-height: 1.75;
     letter-spacing: -0.02em;
@@ -148,10 +148,10 @@
     border-top: 1px solid var(--linha-forte);
   }
   h3 {
-    font-size: 15.5px;
+    font-size: 14px;
   }
   small {
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
   .teste .pilula {
@@ -164,7 +164,7 @@
     display: flex;
     gap: 12px;
     padding: 10px 12px;
-    border-radius: 12px;
+    border-radius: var(--r);
     background: #fff;
   }
   ul li + li {
@@ -193,7 +193,7 @@
   .aviso {
     display: flex;
     gap: 10px;
-    font-size: 14px;
+    font-size: 13px;
     color: var(--tinta-2);
   }
   ol li {
@@ -204,6 +204,6 @@
     border-bottom: 1px solid var(--linha);
   }
   ol span {
-    font-size: 14px;
+    font-size: 13px;
   }
 </style>

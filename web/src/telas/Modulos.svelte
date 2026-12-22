@@ -220,9 +220,9 @@
     align-items: center;
     gap: 12px;
     width: 100%;
-    min-height: 52px;
+    min-height: 44px;
     padding: 6px 12px;
-    border-radius: 14px;
+    border-radius: var(--r);
   }
   .grupo:hover {
     background: var(--nevoa);
@@ -235,14 +235,14 @@
   .grupo i {
     width: 8px;
     height: 28px;
-    border-radius: 8px;
+    border-radius: var(--r-p);
     background: var(--linha);
     overflow: hidden;
   }
   .grupo i b {
     display: block;
     height: 100%;
-    border-radius: 8px;
+    border-radius: var(--r-p);
     background: var(--cor);
     transition: transform 520ms var(--curva);
   }
@@ -255,7 +255,7 @@
   }
   small {
     display: block;
-    font-size: 13.5px;
+    font-size: 13px;
     color: var(--tinta-2);
   }
   .ligados li {
@@ -266,14 +266,14 @@
     color: var(--atencao);
   }
   .topo {
-    min-height: 48px;
+    min-height: var(--alvo-g);
     margin-bottom: 12px;
   }
   section > ul > li {
     display: flex;
     align-items: center;
     gap: 12px;
-    min-height: 68px;
+    min-height: 54px;
     border-top: 1px solid var(--linha);
   }
   .diz {
@@ -284,7 +284,7 @@
   }
   .diz b {
     display: block;
-    font-size: 16px;
+    font-size: 14px;
   }
   .diz:hover b {
     color: var(--link);
@@ -295,12 +295,12 @@
   .quem {
     border-color: var(--linha);
     color: var(--tinta-2);
-    font-size: 14px;
+    font-size: 13px;
   }
   .quem.teste,
   .parado {
     color: var(--atencao);
-    font-size: 14px;
+    font-size: 13px;
   }
   .cadeia {
     display: grid;
@@ -309,7 +309,7 @@
   .cadeia li {
     position: relative;
     padding: 12px 16px;
-    border-radius: 14px;
+    border-radius: var(--r);
     background: var(--suave);
   }
   .cadeia li + li::before {

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
+  import Agora from '../agenda/Agora.svelte';
   import Cartoes from '../agenda/Cartoes.svelte';
   import { agenda, type Lugar } from '../agenda/estado.svelte';
   import Grade from '../agenda/Grade.svelte';
@@ -11,6 +12,7 @@
   import PopLinha from '../agenda/PopLinha.svelte';
   import PopLista from '../agenda/PopLista.svelte';
   import PopVer from '../agenda/PopVer.svelte';
+  import { pega } from '../agenda/mao';
   import PopMarcar, { type Rascunho } from '../agenda/PopMarcar.svelte';
   import { visao, type Coluna } from '../agenda/visao.svelte';
   import { avisos } from '../nucleo/avisos.svelte';
@@ -48,6 +50,8 @@
   let sombra = $state<{ chave: string; de: number; ate: number } | null>(null);
   /** Quem está sendo posto num horário novo: um compromisso que muda ou alguém da espera. */
   let pondo = $state.raw<{ nome: string; dur: number; id: Id | null; prof?: Id | null; espera?: Espera; paciente?: { id: Id; nome: string }; tipo_id?: Id | undefined } | null>(null);
+  const trazido = pega();
+  if (trazido && sessao.pode('EditarAgenda')) pondo = { nome: trazido.nome, dur: 30, id: null, paciente: trazido };
   const fecha = (): void => void (pop = null);
 
   function muda(id: Id): void {
@@ -138,15 +142,26 @@
   return () => m.removeEventListener('change', f);
 }}>
   <header class="topo">
-    <h1><button class="titulo" aria-label="{visao.titulo}. Escolher outro dia" onclick={(e) => (pop = { q: 'dia', de: origemDe(e) })}>{visao.estreita ? curto : visao.titulo}<Icone nome="baixo" t={22} /></button></h1>
+    {#if !visao.estreita}<Segmento nome="Ver" opcoes={[{ v: 'dia', t: 'Dia' }, { v: 'semana', t: 'Semana' }]} valor={visao.modo} onmuda={(v) => { visao.modo = v; visao.coluna = 0; }} />{/if}
     <div class="linha setas">
-      <button class="bt so" aria-label={visao.modo === 'dia' ? 'Dia anterior' : 'Semana anterior'} onclick={() => visao.anda(-1)}><Icone nome="esq" /></button>
-      <button class="bt so" aria-label={visao.modo === 'dia' ? 'Próximo dia' : 'Próxima semana'} onclick={() => visao.anda(1)}><Icone nome="dir" /></button>
+      <button class="bt solto so" aria-label={visao.modo === 'dia' ? 'Dia anterior' : 'Semana anterior'} onclick={() => visao.anda(-1)}><Icone nome="esq" t={18} /></button>
+      <h1><button class="titulo" aria-label="{visao.titulo}. Escolher outro dia" onclick={(e) => (pop = { q: 'dia', de: origemDe(e) })}>{visao.estreita ? curto : visao.titulo}<Icone nome="baixo" t={16} /></button></h1>
+      <button class="bt solto so" aria-label={visao.modo === 'dia' ? 'Próximo dia' : 'Próxima semana'} onclick={() => visao.anda(1)}><Icone nome="dir" t={18} /></button>
       {#if visao.dia !== sessao.hoje && !visao.estreita}<button class="bt surge" onclick={() => visao.vai(sessao.hoje)}>Hoje</button>{/if}
     </div>
-    {#if edita && !visao.estreita}
-      <button class="ligou" onclick={(e) => (pop = { q: 'linha', de: origemDe(e) })}><Icone nome="telefone" />Quem está na linha?</button>
-      <button class="bt tinta" onclick={(e) => novo(origemDe(e))}><Icone nome="mais" t={18} />Novo agendamento</button>
+    {#if !visao.estreita}
+      {#if visao.modo === 'semana'}
+        {#if pessoas.length > 1 && visao.profId}<div class="rolagem"><Segmento nome="Profissional" opcoes={pessoas} valor={visao.profId} onmuda={(v) => (visao.prof = v)} /></div>{/if}
+      {:else}
+        <Segmento nome="Colunas" opcoes={[{ v: 'prof', t: 'Profissional' }, { v: 'sala', t: 'Sala' }]} valor={visao.por} onmuda={(v) => { visao.por = v; visao.coluna = 0; }} />
+      {/if}
+      <span class="cresce"></span>
+      {#if edita}<button class="bt solto so" aria-label="Fechar horário" title="Fechar horário" onclick={(e) => (pop = { q: 'fechar', de: origemDe(e) })}><Icone nome="cadeado" t={18} /></button>{/if}
+      <button class="bt" onclick={(e) => (pop = { q: 'espera', de: origemDe(e), cabe: null })}>Espera{#if agenda.espera.length}<b class="n">{agenda.espera.length}</b>{/if}</button>
+      {#if edita}
+        <button class="bt" title="Alguém ligou? Comece pelo nome ou pelo telefone" onclick={(e) => (pop = { q: 'linha', de: origemDe(e) })}><Icone nome="telefone" t={17} />Na linha</button>
+        <button class="bt tinta" onclick={(e) => novo(origemDe(e))}>Marcar</button>
+      {/if}
     {/if}
   </header>
 
@@ -157,18 +172,6 @@
       <button class="bt" aria-label="Lista de espera: {agenda.espera.length}" onclick={(e) => (pop = { q: 'espera', de: origemDe(e), cabe: null })}><Icone nome="relogio" />{#if agenda.espera.length}<b class="n">{agenda.espera.length}</b>{/if}</button>
     </div>
     {#if edita && !pondo}<button class="bt tinta polegar sem-papel" onclick={(e) => novo(origemDe(e))}><Icone nome="mais" t={20} />Novo agendamento</button>{/if}
-  {:else}
-  <div class="barra linha quebra">
-    <Segmento nome="Ver" opcoes={[{ v: 'dia', t: 'Dia' }, { v: 'semana', t: 'Semana' }]} valor={visao.modo} onmuda={(v) => { visao.modo = v; visao.coluna = 0; }} />
-    {#if visao.modo === 'semana'}
-      {#if pessoas.length > 1 && visao.profId}<div class="rolagem"><Segmento nome="Profissional" opcoes={pessoas} valor={visao.profId} onmuda={(v) => (visao.prof = v)} /></div>{/if}
-    {:else}
-      <Segmento nome="Colunas" opcoes={[{ v: 'prof', t: 'Por profissional' }, { v: 'sala', t: 'Por sala' }]} valor={visao.por} onmuda={(v) => { visao.por = v; visao.coluna = 0; }} />
-    {/if}
-    <span class="cresce"></span>
-    <button class="bt solto" onclick={(e) => (pop = { q: 'espera', de: origemDe(e), cabe: null })}><Icone nome="relogio" />Lista de espera{#if agenda.espera.length}<b class="n">{agenda.espera.length}</b>{/if}</button>
-    {#if edita}<button class="bt solto" onclick={(e) => (pop = { q: 'fechar', de: origemDe(e) })}><Icone nome="cadeado" />Fechar horário</button>{/if}
-  </div>
   {/if}
 
   {#if !agenda.pronta && agenda.erro}
@@ -177,12 +180,13 @@
     <Vazio titulo="Falta quem atende" texto="Quando a gerência cadastrar os profissionais, as colunas aparecem aqui." />
   {:else if agenda.pronta}
     {#if !sessao.ligado || agenda.erro}<p class="fora sobe" role="status"><Icone nome="semrede" t={18} />Sem conexão ao vivo. O que você vê pode estar atrasado.</p>{/if}
-    <Cartoes onlista={(l) => (pop = { q: 'lista', ...l })} onburaco={(b) => (pop = { q: 'espera', de: b.de, cabe: { nome: b.nome, ids: b.ids, marca: (e) => (pop = { q: 'marcar', r: { paciente: e.paciente, profissional_id: b.prof, dia: b.dia, min: b.min, tipo_id: e.tipo_id, espera_id: e.id } }) } })} />
+    {#if visao.estreita}<Cartoes onlista={(l) => (pop = { q: 'lista', ...l })} onburaco={(b) => (pop = { q: 'espera', de: b.de, cabe: { nome: b.nome, ids: b.ids, marca: (e) => (pop = { q: 'marcar', r: { paciente: e.paciente, profissional_id: b.prof, dia: b.dia, min: b.min, tipo_id: e.tipo_id, espera_id: e.id } }) } })} />{/if}
     {#if visao.estreita && visao.colunas.length > 1}
       <div class="rolagem fichas" role="tablist" aria-label={visao.modo === 'semana' ? 'Dia' : 'Coluna'}>
         {#each visao.colunas as c, i (c.chave)}<button role="tab" aria-selected={i === visao.coluna} onclick={() => (visao.coluna = i)}><b>{agenda.prof(visao.modo === 'dia' ? c.profissional_id : null)?.curto ?? c.nome}</b><small>{c.sub}</small></button>{/each}
       </div>
     {/if}
+    <div class="mesa">
     <Grade
       {pondo}
       {sombra}
@@ -194,6 +198,10 @@
       onpoe={poe}
       onmove={solta}
     />
+    {#if !visao.estreita && visao.modo === 'dia'}
+      <Agora onabre={(c, de) => (pop = { q: 'comp', id: c.id, de })} onlista={(l) => (pop = { q: 'lista', ...l })} onburaco={(b) => (pop = { q: 'espera', de: b.de, cabe: { nome: b.nome, ids: b.ids, marca: (e) => (pop = { q: 'marcar', r: { paciente: e.paciente, profissional_id: b.prof, dia: b.dia, min: b.min, tipo_id: e.tipo_id, espera_id: e.id } }) } })} />
+    {/if}
+    </div>
   {:else}
     <div class="ossos" aria-hidden="true">{#each [0, 1, 2, 3] as i (i)}<i style:--i={i}></i>{/each}</div>
     <p class="so-leitor" role="status">Abrindo a agenda</p>
@@ -266,54 +274,53 @@
     display: flex;
     gap: 10px;
     padding: 12px 14px;
-    border-radius: 12px;
+    border-radius: var(--r);
     background: var(--atencao-suave);
-    color: #8a4800;
+    color: var(--atencao);
+  }
+  .pagina {
+    padding: 0;
   }
   .topo {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 8px;
+    min-height: 54px;
+    padding: 8px 24px;
+    border-bottom: 1px solid var(--linha);
   }
   .titulo {
     display: flex;
     align-items: center;
-    gap: 10px;
-    min-height: 44px;
-    border-radius: 12px;
+    gap: 6px;
+    min-height: var(--alvo);
+    padding: 0 4px;
+    border-radius: var(--r);
+    font-size: 15px;
     font-weight: 600;
+    letter-spacing: -0.012em;
+    white-space: nowrap;
+  }
+  .titulo:hover {
+    background: var(--nevoa);
   }
   .setas {
-    margin-right: auto;
-    padding-left: 10px;
+    gap: 2px;
+    margin: 0 6px;
   }
-  .ligou {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    width: 250px;
-    min-height: 44px;
-    padding: 0 14px;
-    border: 1px solid var(--linha-forte);
-    border-radius: 12px;
-    background: var(--nevoa);
-    color: var(--tinta-2);
+  .mesa {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
   }
-  .barra {
-    margin: 14px 0;
-    gap: 14px;
-  }
-  .barra .bt {
-    padding-inline: 10px;
+  .mesa :global(aside) {
+    width: 288px;
   }
   .n {
-    min-width: 22px;
-    padding: 1px 6px;
-    border-radius: 999px;
-    background: var(--nevoa);
-    border: 1px solid var(--linha);
-    font-size: 12.5px;
-    text-align: center;
+    padding: 0 6px;
+    border-radius: 6px;
+    background: var(--bandeja);
+    font-size: 12px;
+    font-weight: 600;
   }
   .rolagem {
     max-width: 100%;
@@ -328,19 +335,19 @@
   }
   .fichas button {
     flex: 1 0 auto;
-    min-height: 54px;
+    min-height: 46px;
     padding: 6px 14px;
     border: 1px solid var(--linha);
-    border-radius: 14px;
+    border-radius: var(--r);
   }
   .fichas b,
   .fichas small {
     display: block;
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 600;
   }
   .fichas small {
-    font-size: 12.5px;
+    font-size: 12px;
     font-weight: 400;
     color: var(--tinta-2);
   }
@@ -354,10 +361,10 @@
     gap: 8px;
     margin-bottom: 12px;
     padding: 10px 14px;
-    border-radius: 12px;
+    border-radius: var(--r);
     background: var(--atencao-suave);
-    color: #8a4800;
-    font-size: 14px;
+    color: var(--atencao);
+    font-size: 13px;
     font-weight: 500;
   }
   .pondo {
@@ -371,7 +378,7 @@
     width: max-content;
     max-width: calc(100vw - 24px);
     padding: 8px 8px 8px 20px;
-    border-radius: 16px;
+    border-radius: var(--r-g);
     background: var(--tinta);
     color: #fff;
     box-shadow: var(--sombra-alta);
@@ -389,7 +396,7 @@
   }
   .ossos i {
     height: 72px;
-    border-radius: 18px;
+    border-radius: var(--r-g);
     background: var(--nevoa);
     animation: respira 1.4s calc(var(--i) * 120ms) ease-in-out infinite alternate;
   }
@@ -398,71 +405,56 @@
       opacity: 0.4;
     }
   }
-  @media (max-width: 1240px) {
-    .ligou {
-      width: auto;
+  @media (max-width: 1180px) {
+    .mesa {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .mesa :global(aside) {
+      display: none;
+    }
+    .topo {
+      flex-wrap: wrap;
+      padding-inline: 16px;
     }
   }
   @media (max-width: 760px) {
     .pagina {
-      padding: 10px 16px 76px;
+      padding: 0 16px 76px;
     }
     .topo {
-      gap: 0;
-    }
-    .topo h1 {
-      flex: 1;
-      min-width: 0;
-      font-size: 21px;
-    }
-    .titulo {
-      gap: 6px;
+      padding: 6px 0;
+      border: 0;
     }
     .setas {
-      gap: 6px;
-      padding: 0;
+      width: 100%;
+      margin: 0;
+    }
+    .setas h1 {
+      flex: 1;
+    }
+    .titulo {
+      margin: 0 auto;
     }
     .controle {
-      margin: 8px 0;
+      margin: 0 0 8px;
       gap: 8px;
     }
     .controle .bt {
-      padding-inline: 12px;
       text-align: left;
     }
     .polegar {
       position: fixed;
       right: 14px;
-      bottom: calc(76px + env(safe-area-inset-bottom));
+      bottom: calc(74px + env(safe-area-inset-bottom));
       z-index: 8;
-      min-height: 52px;
-      border-radius: 999px;
       box-shadow: var(--sombra-alta);
-      animation: sobe 420ms 300ms var(--curva) backwards;
+      animation: sobe 320ms 300ms var(--curva) backwards;
     }
     .fichas {
       margin-block: 8px;
     }
   }
   @media (max-width: 900px) {
-    .topo {
-      flex-wrap: wrap;
-      gap: 10px;
-    }
-    .topo h1 {
-      flex: 1 1 auto;
-    }
-    .setas {
-      padding: 0;
-      margin: 0;
-    }
-    .ligou,
-    .topo .tinta {
-      flex: 1 1 200px;
-    }
-    .barra {
-      gap: 8px;
-    }
     .pondo {
       bottom: calc(80px + env(safe-area-inset-bottom));
     }

@@ -12,15 +12,15 @@
     place-items: center;
     flex: none;
     width: 60px;
-    height: 48px;
-    border-radius: 14px;
+    height: var(--alvo-g);
+    border-radius: var(--r);
   }
   .trilho {
     position: relative;
     width: 52px;
     height: 30px;
     border-radius: 999px;
-    background: #8e897f;
+    background: var(--tinta-3);
     overflow: hidden;
   }
   i {

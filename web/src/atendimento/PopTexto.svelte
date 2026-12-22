@@ -99,25 +99,25 @@
   pre {
     margin: 0;
     padding: 14px 16px;
-    border-radius: 14px;
+    border-radius: var(--r);
     background: var(--nevoa);
-    font: 400 13px/1.55 Onest, system-ui, sans-serif;
+    font: 400 13px/1.55 Inter, system-ui, sans-serif;
     white-space: pre-wrap;
   }
   .item {
     display: grid;
     align-content: center;
     width: 100%;
-    min-height: 56px;
+    min-height: 46px;
     padding: 8px 12px;
-    border-radius: 12px;
-    font-size: 15px;
+    border-radius: var(--r);
+    font-size: 14px;
   }
   .item b {
     font-weight: 600;
   }
   .item small {
-    font-size: 13.5px;
+    font-size: 13px;
     color: var(--tinta-2);
   }
   .item:hover,
@@ -128,7 +128,7 @@
     display: grid;
     gap: 8px;
     padding: 14px;
-    border-radius: 16px;
+    border-radius: var(--r-g);
     background: var(--nevoa);
   }
   .nova .entrada {
@@ -137,7 +137,7 @@
   .citado {
     max-height: 72px;
     overflow: hidden;
-    font-size: 14px;
+    font-size: 13px;
   }
   .frs {
     display: grid;

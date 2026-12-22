@@ -30,11 +30,11 @@
     gap: 8px;
   }
   button {
-    min-height: 44px;
+    min-height: var(--alvo);
     padding: 0 16px;
     border: 1px solid var(--linha-forte);
     border-radius: 999px;
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 600;
     transition: background-color 180ms, border-color 180ms;
   }

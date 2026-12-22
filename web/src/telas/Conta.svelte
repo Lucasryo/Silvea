@@ -8,7 +8,7 @@
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Rosto from '../pecas/Rosto.svelte';
-  import Selo from '../pecas/Selo.svelte';
+  import Logo from '../pecas/Logo.svelte';
 
   /** O que é da pessoa, não da clínica: como ela entra, como ela assina e o que ela sempre escreve. */
   const eu = $derived(sessao.eu!.usuario);
@@ -26,7 +26,7 @@
   </div>
   {#if assina}
     <section class="assina sobe" style:--i={3}>
-      <div class="papel" aria-hidden="true"><span class="linha"><Selo {clinica} t={28} /><b>{clinica.nome}</b></span><i></i><i></i><i class="curta"></i><p>{eu.nome}</p></div>
+      <div class="papel" aria-hidden="true"><span class="linha"><Logo t={14} /><b>{clinica.nome}</b></span><i></i><i></i><i class="curta"></i><p>{eu.nome}</p></div>
       <div class="texto"><h2>A sua assinatura</h2>
         <p>Hoje a folha sai com a linha para assinar à mão. O PIN registra aqui dentro quem assinou e quando, e não substitui a assinatura no papel.</p>
         <div class="cert"><Icone nome="escudo" t={22} /><div><b>Certificado digital A1</b><span class="etiqueta atencao">ainda não disponível</span><p>Quando chegar, você envia o arquivo uma vez, aqui. Ele fica trancado com o seu PIN: ninguém assina por você, nem a clínica, nem nós.</p></div></div></div>
@@ -60,9 +60,9 @@
     display: grid;
     place-items: center;
     width: 42px;
-    height: 42px;
+    height: var(--alvo);
     margin-bottom: 8px;
-    border-radius: 13px;
+    border-radius: var(--r);
     background: var(--suave);
     color: var(--link);
   }
@@ -85,7 +85,7 @@
     align-items: center;
     margin: 34px 0;
     padding: 28px;
-    border-radius: 22px;
+    border-radius: var(--r-g);
     background: var(--nevoa);
   }
   .papel {
@@ -95,7 +95,7 @@
     border-radius: 4px;
     background: #fff;
     box-shadow: var(--sombra);
-    font-size: 13px;
+    font-size: 12.5px;
     transform: rotate(-2deg);
   }
   .papel .linha {

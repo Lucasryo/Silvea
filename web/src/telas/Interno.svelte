@@ -124,9 +124,9 @@
     align-items: center;
     gap: 12px;
     width: 100%;
-    min-height: 66px;
+    min-height: 54px;
     padding: 8px 10px;
-    border-radius: 14px;
+    border-radius: var(--r);
     text-align: left;
   }
   li button:hover {
@@ -142,9 +142,9 @@
     display: grid;
     place-items: center;
     width: 42px;
-    height: 42px;
+    height: var(--alvo);
     flex: none;
-    border-radius: 14px;
+    border-radius: var(--r);
     background: var(--nevoa);
     color: var(--tinta-2);
   }
@@ -155,7 +155,7 @@
     font-weight: 600;
   }
   small {
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
   i {
@@ -166,7 +166,7 @@
     padding: 0 6px;
     border-radius: 999px;
     background: var(--ambar);
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 600;
     font-style: normal;
   }

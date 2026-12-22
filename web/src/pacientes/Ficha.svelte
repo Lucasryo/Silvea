@@ -182,7 +182,7 @@
     overflow-wrap: anywhere;
   }
   header .apoio {
-    font-size: 16px;
+    font-size: 14px;
   }
   header .etiqueta {
     margin-top: 8px;
@@ -197,7 +197,7 @@
     align-items: center;
     gap: 12px;
     padding: 4px 8px 4px 16px;
-    border-radius: 14px;
+    border-radius: var(--r);
     background: var(--nevoa);
     color: var(--tinta-2);
   }
@@ -215,17 +215,17 @@
   }
   h2 {
     margin-bottom: 8px;
-    font-size: 17px;
+    font-size: 15px;
   }
   .linhas button {
     display: flex;
     align-items: center;
     gap: 10px;
     width: calc(100% + 20px);
-    min-height: 54px;
+    min-height: 46px;
     margin: 0 -10px;
     padding: 4px 10px;
-    border-radius: 12px;
+    border-radius: var(--r);
     text-align: left;
   }
   .linhas button:hover {
@@ -240,7 +240,7 @@
   }
   small {
     display: block;
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
   .quem {
@@ -260,7 +260,7 @@
     header :global(.rosto) {
       width: 56px !important;
       height: 56px !important;
-      font-size: 20px !important;
+      font-size: 16px !important;
     }
     .acoes .bt {
       flex: 1 1 auto;

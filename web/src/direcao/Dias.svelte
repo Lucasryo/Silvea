@@ -36,7 +36,7 @@
 
 <style>
   .cima {
-    min-height: 48px;
+    min-height: var(--alvo-g);
   }
   b {
     display: block;
@@ -46,7 +46,7 @@
     white-space: nowrap;
   }
   .cima small {
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
   .dias {
@@ -54,7 +54,7 @@
     display: flex;
     align-items: flex-end;
     height: 146px;
-    border-radius: 12px;
+    border-radius: var(--r);
     cursor: ew-resize;
     touch-action: pan-y;
     user-select: none;
@@ -68,7 +68,7 @@
   }
   .dia small {
     height: 18px;
-    font-size: 12px;
+    font-size: 11.5px;
     color: var(--tinta-3);
   }
   i {

@@ -143,7 +143,7 @@
     align-items: start;
   }
   .topo {
-    min-height: 62px;
+    min-height: 50px;
     margin-bottom: 12px;
   }
   .busca {
@@ -164,7 +164,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    min-height: 56px;
+    min-height: 46px;
     padding: 4px 8px 4px 10px;
     transition: opacity 180ms;
   }
@@ -173,9 +173,9 @@
   }
   .nome,
   .preco {
-    min-height: 44px;
+    min-height: var(--alvo);
     padding: 0 10px;
-    border-radius: 10px;
+    border-radius: var(--r-p);
   }
   span.nome,
   span.preco {
@@ -201,7 +201,7 @@
     opacity: 0.6;
   }
   small {
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 400;
   }
   .novo {

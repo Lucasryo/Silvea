@@ -1,6 +1,6 @@
 # Silvea: regras do projeto
 
-Sistema white label para clínicas brasileiras. A logo da clínica aparece na tela e nos documentos. Responda em português do Brasil, curto e direto.
+Sistema multi-clínica para clínicas brasileiras, com a marca Silvea na tela e no papel. Não há white label: da clínica entra só texto (nome, endereço, registros). Responda em português do Brasil, curto e direto.
 
 ## O sistema (em construção)
 - `servidor/` em Rust, `banco/` em Postgres, `web/` em Svelte 5. O `prototipo/` é a referência visual, não vai para o produto.
@@ -19,18 +19,19 @@ Antes de desenhar tela ou recurso, pesquise o design mais recente no mundo e esc
 - Mapa do corpo é 3D de verdade, com modelo anatômico, seletor de órgãos e de regiões. Já está no Atendimento, no lugar do mapa plano.
 - Evolução é um texto só que cresce, com Queixa, Exame, Conduta e Orientações como títulos. Lacuna `___` anda com F2, `/` abre frases. A Silvea lê o texto por regras e liga a frase à ação na margem, sem fazer nada sozinha. O que falta aparece no rodapé, ao lado de Encerrar.
 - O corpo vem do BodyParts3D, licença CC BY-SA 2.1 JP. O crédito na tela é obrigatório. Ver `ferramentas/modelo/ORIGEM.md`.
-- Arcada dentária em 3D é módulo opcional para clínicas odontológicas, ao lado do Odontograma. A clínica de exemplo é a Aroeira (#566218, suave #F0F2E4), sem o Menu da Lumiar.
+- Arcada dentária em 3D é módulo opcional para clínicas odontológicas, ao lado do Odontograma. A clínica de exemplo é a Aroeira.
 - Na arcada, a boca abre como um livro: fechada, aberta e mapa são três paradas do mesmo movimento. Tocar num dente mostra raiz, faces e caminhos com preço; o caminho aparece no dente antes de escolher. O plano é uma linha do tempo: arrastar muda a boca a cada visita. Sugestão de caminho e leitura do ditado são por regras (`caminhos` e `entende` em `arcada_dados.py`).
-- Referência de nível: salte.app. Não copiar o visual dela.
+- A UI se baseia na do salte.app: estrutura, densidade e padrões de peça. Cor, marca, texto e assinatura são nossos, em `docs/IDENTIDADE.md`. Nada de logo, imagem, texto ou arquivo deles no repositório.
+- Preço: R$ 2.500 de instalação e R$ 1.200 por mês. Cada recurso responde: quanto isto devolve para a clínica e quanto trabalho tira de alguém?
 
 ## Design system
-- Ação é tinta, cor é da clínica. Tinta #1B1712 (texto e botão primário), texto 2 #57534B, texto 3 #6B665D.
-- Fundo #FFFFFF, névoa #F7F7F5, linha #ECEBE7, linha forte #D9D7D1.
-- Clínica de exemplo (Lumiar): #0F6478, suave #E7F1F3. Só em seleção, link e papel.
-- Marca Silvea: âmbar #F9B52B, em forma de gota cortada por um canal em S. Aparece no selo, na IA e no nascimento dos pop-outs.
-- Estados: feito #1F7A4D em #E8F3EC, atenção #A85800 em #FFF3DC, crítico #B4232A em #FDECEC. Nunca só cor.
-- Fonte Onest. Raio: campo e botão 12, cartão 18 a 20, etiqueta 999. Alvo de toque mínimo 44px, contraste mínimo 4,5:1.
+Vale `docs/IDENTIDADE.md`, com as variáveis em `web/src/app.css`. Em resumo:
+- Ação e seleção em verde-mata #0F5C46. Âmbar #F9B52B é só o agora, a marca e a mão da Silvea. Cada profissional tem a cor da sua pasta (`--pasta-1` a `--pasta-8`).
+- Tinta #10201A, texto 2 #4B5852, texto 3 #66736D. Névoa #F5F7F5, bandeja #F2F4F2, linha #E9EDEA, linha forte #D6DDD8.
+- Estados: feito #157347, atenção #935200, crítico #BD2130, cada um com o fundo suave. Nunca só cor.
+- Fonte Inter, 14 no corpo. Raio 7, 9 e 14. Alvo de 34px no mouse e 44px no dedo, contraste mínimo 4,5:1.
 - Texto sem travessão, sem jargão, sem emoji.
+- O `prototipo/` ficou com o visual antigo: vale pelo comportamento, não pela aparência.
 
 ## Movimento
 - Curva única `cubic-bezier(.22,1,.36,1)`: sai rápido, assenta devagar, como líquido.

@@ -11,7 +11,7 @@
   import { origemDe, type Origem } from '../pecas/lugar';
   import PessoaNome from '../pecas/Pessoa.svelte';
   import Pop from '../pecas/Pop.svelte';
-  import Selo from '../pecas/Selo.svelte';
+  import Logo from '../pecas/Logo.svelte';
   import type { Vista } from './cena';
   import { alta, aplica, bocaDe, conversa, DIZ, faceNome, icone, manchete, nomeVisita, nVisitas, preco, queixa, resumo, simples, sinal, TRAT, type Boca } from './dados';
   import Ditado from './Ditado.svelte';
@@ -147,7 +147,7 @@
 <div class={['arcada', { mostra }]} bind:this={raiz}>
   <div class="esq">
     <header class="linha">
-      {#if mostra && sessao.clinica}<Selo clinica={sessao.clinica} />{/if}
+      {#if mostra && sessao.clinica}<Logo t={18} />{/if}
       <div class="cresce">
         {#if mostra}<p class="apoio">{passo ? nomeVisita(passo) : 'Como está hoje'}</p>
         {:else}<p class="apoio"><b><PessoaNome id={p.id} {nome} /></b>{p.nascimento ? anos(idade(p.nascimento, sessao.hoje)) : ''}<span class={['estado', a.estado]} role="status">{ESTADO}</span></p>{/if}
@@ -245,7 +245,7 @@
     row-gap: 6px;
   }
   h1 {
-    font-size: 30px;
+    font-size: 23px;
   }
   .estado {
     margin-left: 10px;
@@ -263,7 +263,7 @@
     font-weight: 600;
   }
   .credito {
-    font-size: 12px;
+    font-size: 11.5px;
     color: var(--tinta-3);
   }
   .credito a {
@@ -296,13 +296,13 @@
   }
   article small {
     flex: none;
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 400;
     color: var(--tinta-2);
   }
   .porque {
     align-items: flex-start;
-    font-size: 14px;
+    font-size: 13px;
     color: var(--tinta-2);
   }
   .porque b {
@@ -319,7 +319,7 @@
   .visita small {
     display: block;
     margin-top: 2px;
-    font-size: 14px;
+    font-size: 13px;
     color: var(--tinta-2);
   }
   .visita path {
@@ -336,9 +336,9 @@
     background: var(--suave);
   }
   .depois {
-    min-height: 44px;
+    min-height: var(--alvo);
     padding: 6px 4px;
-    font-size: 14px;
+    font-size: 13px;
     color: var(--tinta-2);
   }
   .depois:hover {
@@ -355,7 +355,7 @@
     background: linear-gradient(transparent, var(--nevoa) 12px);
   }
   .pe strong {
-    font-size: 28px;
+    font-size: 22px;
     letter-spacing: -0.03em;
   }
   .mostra {
@@ -379,16 +379,16 @@
   .frases li {
     min-width: 220px;
     padding: 14px 20px;
-    border-radius: 18px;
+    border-radius: var(--r-g);
     background: var(--nevoa);
   }
   .frases b {
     display: block;
-    font-size: 18px;
+    font-size: 15px;
   }
   .frases span {
     color: var(--tinta-2);
-    font-size: 16px;
+    font-size: 14px;
   }
   @media (max-width: 1180px) {
     .arcada {
@@ -406,7 +406,7 @@
       padding: 14px 16px;
     }
     h1 {
-      font-size: 24px;
+      font-size: 19px;
     }
     header .cresce {
       flex-basis: 100%;

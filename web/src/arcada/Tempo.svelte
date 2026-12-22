@@ -31,7 +31,7 @@
     align-items: center;
     gap: 20px;
     padding: 10px 20px 12px 14px;
-    border-radius: 18px;
+    border-radius: var(--r-g);
     background: var(--nevoa);
   }
   .toca {
@@ -49,7 +49,7 @@
     transform: scale(1.06);
   }
   b {
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 600;
   }
   .apoio {
@@ -69,7 +69,7 @@
     top: 13px;
     height: 10px;
     border-radius: 5px;
-    background: #e2e0da;
+    background: var(--linha-forte);
   }
   i {
     right: auto;
@@ -83,7 +83,7 @@
     top: 0;
     margin-left: -15px;
     pointer-events: none;
-    filter: drop-shadow(0 3px 5px rgb(27 23 18 / 0.25));
+    filter: drop-shadow(0 3px 5px rgb(20 32 27 / 0.25));
     transition: left 420ms var(--curva);
   }
   input {
@@ -91,7 +91,7 @@
     z-index: 1;
     inset: -5px -15px;
     width: calc(100% + 30px);
-    height: 46px;
+    height: var(--alvo);
     margin: 0;
     opacity: 0;
     cursor: grab;
@@ -99,7 +99,7 @@
   input:focus-visible ~ svg {
     outline: 2px solid var(--cor);
     outline-offset: 2px;
-    border-radius: 12px;
+    border-radius: var(--r);
   }
   ol {
     position: relative;
@@ -109,7 +109,7 @@
   li {
     position: absolute;
     transform: translateX(-50%);
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-3);
     white-space: nowrap;
   }
@@ -129,8 +129,8 @@
       padding-right: 14px;
     }
     .toca {
-      width: 46px;
-      height: 46px;
+      width: var(--alvo);
+      height: var(--alvo);
     }
     .linha {
       display: block;

@@ -40,7 +40,7 @@
     position: absolute;
     inset: 40px 14px -7px;
     border: 1px solid var(--linha);
-    border-radius: 18px;
+    border-radius: var(--r-g);
     background: #fff;
   }
   .funda::before {
@@ -54,9 +54,9 @@
     gap: 14px;
     padding: 18px 20px;
     border: 1px solid var(--linha);
-    border-radius: 18px;
+    border-radius: var(--r-g);
     background: #fff;
-    box-shadow: 0 10px 28px rgb(27 23 18 / 0.08);
+    box-shadow: 0 10px 28px rgb(20 32 27 / 0.08);
     animation: chega 380ms var(--curva);
   }
   @keyframes chega {
@@ -66,7 +66,7 @@
     }
   }
   h2 {
-    font-size: 22px;
+    font-size: 18px;
     line-height: 1.25;
     text-wrap: balance;
   }

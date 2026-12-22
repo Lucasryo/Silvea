@@ -72,8 +72,18 @@
 <style>
   section {
     overflow: hidden;
-    border-color: transparent;
-    box-shadow: 0 0 0 1.5px var(--ambar), var(--sombra);
+    position: relative;
+  }
+  /* O fio de âmbar é sempre o agora. */
+  section:not(.livre)::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 20px;
+    height: 72px;
+    width: 3px;
+    border-radius: 0 3px 3px 0;
+    background: var(--ambar);
   }
   .livre {
     padding: 22px 24px;
@@ -87,7 +97,7 @@
     padding: 22px 24px;
   }
   h2 {
-    font-size: 26px;
+    font-size: 20px;
     letter-spacing: -0.03em;
   }
   .nota {
@@ -101,9 +111,9 @@
     gap: 4px;
   }
   .acoes .tinta {
-    min-height: 52px;
+    min-height: 44px;
     padding: 0 26px;
-    font-size: 16px;
+    font-size: 14px;
   }
   ul {
     display: grid;
@@ -116,7 +126,7 @@
     align-items: center;
     gap: 10px;
     width: 100%;
-    min-height: 62px;
+    min-height: 50px;
     padding: 8px 18px;
     text-align: left;
   }
@@ -132,7 +142,7 @@
   }
   small {
     display: block;
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
   @media (max-width: 760px) {

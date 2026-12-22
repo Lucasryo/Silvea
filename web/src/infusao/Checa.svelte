@@ -175,7 +175,7 @@
     gap: 18px;
     align-content: start;
     max-width: 1040px;
-    font-size: 16px;
+    font-size: 14px;
   }
   .checa > :global(*) {
     min-width: 0;
@@ -185,28 +185,28 @@
     margin: -8px 0 -8px -14px;
   }
   h1 {
-    font-size: 36px;
+    font-size: 27px;
   }
   .alergia {
     display: flex;
     align-items: center;
     gap: 14px;
     padding: 16px 20px;
-    border-radius: 16px;
+    border-radius: var(--r-g);
     background: var(--critico-suave);
     color: var(--critico);
-    font-size: 22px;
+    font-size: 18px;
     font-weight: 600;
     letter-spacing: -0.02em;
   }
   .aviso {
     padding: 12px 16px;
-    border-radius: 14px;
+    border-radius: var(--r);
     background: var(--atencao-suave);
-    color: #8a4800;
+    color: var(--atencao);
   }
   .orienta {
-    font-size: 17px;
+    font-size: 15px;
   }
   ol > li {
     display: grid;
@@ -219,7 +219,7 @@
     margin: 0 -20px;
     padding-inline: 20px;
     border: 1px solid var(--ambar);
-    border-radius: 20px;
+    border-radius: var(--r-g);
   }
   .lado {
     display: grid;
@@ -228,7 +228,7 @@
     text-align: center;
   }
   .lado strong {
-    font-size: 25px;
+    font-size: 20px;
     font-weight: 600;
     letter-spacing: -0.03em;
     line-height: 1.15;
@@ -238,7 +238,7 @@
     font-weight: 600;
   }
   .lado .atrasa {
-    color: #8a4800;
+    color: var(--atencao);
   }
   .feito {
     color: var(--feito) !important;
@@ -267,7 +267,7 @@
     gap: 12px;
   }
   h2 {
-    font-size: 25px;
+    font-size: 20px;
     letter-spacing: -0.03em;
   }
   dl {
@@ -285,11 +285,11 @@
   }
   dt,
   small {
-    font-size: 14px;
+    font-size: 13px;
     color: var(--tinta-2);
   }
   dd {
-    font-size: 18px;
+    font-size: 15px;
     font-weight: 600;
   }
   small {
@@ -299,7 +299,7 @@
     font-weight: 600;
   }
   .velha {
-    font-size: 14px;
+    font-size: 13px;
     color: var(--tinta-2);
   }
   .acoes {
@@ -308,15 +308,15 @@
   }
   .acoes .bt {
     flex: 1;
-    min-height: 60px;
+    min-height: 50px;
     max-width: 380px;
-    font-size: 17px;
+    font-size: 15px;
   }
   .registro {
     display: grid;
     gap: 14px;
     padding: 18px;
-    border-radius: 18px;
+    border-radius: var(--r-g);
     background: var(--nevoa);
   }
   .registro .entrada {
@@ -324,8 +324,8 @@
   }
   .horas .entrada {
     width: 130px;
-    min-height: 56px;
-    font-size: 24px;
+    min-height: 46px;
+    font-size: 19px;
     font-weight: 600;
     text-align: center;
     font-variant-numeric: tabular-nums;
@@ -351,7 +351,7 @@
     box-shadow: var(--sombra);
   }
   footer .bt {
-    min-height: 52px;
+    min-height: 44px;
   }
   footer .cresce {
     min-width: 220px;
@@ -364,7 +364,7 @@
     border-color: var(--ambar);
   }
   .resumo li {
-    min-height: 44px;
+    min-height: var(--alvo);
     border-bottom: 1px solid var(--linha);
   }
   .impressa {
@@ -385,7 +385,7 @@
       padding-inline: 8px;
     }
     .lado strong {
-      font-size: 19px;
+      font-size: 16px;
     }
     .acoes {
       flex-wrap: wrap;

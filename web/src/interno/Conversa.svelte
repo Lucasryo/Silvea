@@ -218,7 +218,7 @@
     padding: 4px 12px;
     border-radius: 999px;
     background: var(--nevoa);
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
   article {
@@ -235,17 +235,17 @@
     justify-items: end;
   }
   .quem {
-    font-size: 13.5px;
+    font-size: 13px;
     font-weight: 600;
   }
   .balao {
     max-width: min(560px, 86%);
     padding: 10px 14px;
-    border-radius: 18px 18px 18px 5px;
+    border-radius: var(--r-g) var(--r-g) var(--r-g) 5px;
     background: var(--nevoa);
   }
   .meu .balao {
-    border-radius: 18px 18px 5px 18px;
+    border-radius: var(--r-g) var(--r-g) 5px var(--r-g);
     background: var(--suave);
   }
   .falhou .balao {
@@ -258,7 +258,7 @@
   time {
     display: block;
     margin-top: 2px;
-    font-size: 12px;
+    font-size: 11.5px;
     color: var(--tinta-2);
     text-align: right;
   }
@@ -266,19 +266,19 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    font-size: 13.5px;
+    font-size: 13px;
     font-weight: 600;
     color: var(--link);
   }
   .disse {
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
   .tarefa {
     display: flex;
     align-items: center;
     gap: 6px;
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 600;
     color: var(--feito);
   }
@@ -292,10 +292,10 @@
     display: flex;
     align-items: center;
     gap: 5px;
-    min-height: 44px;
+    min-height: var(--alvo);
     padding: 0 10px;
-    border-radius: 12px;
-    font-size: 13px;
+    border-radius: var(--r);
+    font-size: 12.5px;
     font-weight: 500;
     color: var(--tinta-2);
   }
@@ -331,7 +331,7 @@
     gap: 4px;
     padding: 4px;
     border: 1px solid var(--linha-forte);
-    border-radius: 18px;
+    border-radius: var(--r-g);
   }
   .escreve:focus-within {
     border-color: var(--cor);
@@ -346,13 +346,13 @@
     outline: 0;
     background: none;
     font: inherit;
-    font-size: 16px;
+    font-size: 14px;
     line-height: 22px;
     resize: none;
     field-sizing: content;
   }
   .escreve .tinta {
-    border-radius: 14px;
+    border-radius: var(--r);
   }
   .nada {
     padding: 40px 0;

@@ -63,7 +63,7 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    min-height: 44px;
+    min-height: var(--alvo);
     cursor: pointer;
   }
   label + label {
@@ -79,7 +79,7 @@
     accent-color: var(--cor);
   }
   b {
-    font-size: 17px;
+    font-size: 15px;
   }
   small {
     display: block;

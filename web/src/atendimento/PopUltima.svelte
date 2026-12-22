@@ -60,11 +60,11 @@
     gap: 6px;
   }
   .etiqueta {
-    border-radius: 8px;
+    border-radius: var(--r-p);
   }
   section {
     padding: 4px 8px 14px 16px;
-    border-radius: 14px;
+    border-radius: var(--r);
     background: var(--nevoa);
   }
   section p {

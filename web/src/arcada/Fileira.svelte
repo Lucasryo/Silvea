@@ -56,9 +56,9 @@
     flex-direction: column;
     align-items: center;
     gap: 2px;
-    min-height: 62px;
+    min-height: 50px;
     padding: 3px 0;
-    border-radius: 12px;
+    border-radius: var(--r);
     color: var(--tinta-2);
     transition: background-color 180ms;
   }
@@ -70,7 +70,7 @@
     background: var(--nevoa);
   }
   svg {
-    height: 42px;
+    height: var(--alvo);
     width: 100%;
     max-width: 34px;
     transition: transform 220ms var(--curva);
@@ -80,7 +80,7 @@
   }
   path {
     fill: #fff;
-    stroke: #a9a498;
+    stroke: #9aa39e;
     stroke-width: 0.8;
     transition: fill 320ms, stroke 320ms;
   }
@@ -88,7 +88,7 @@
     display: flex;
     align-items: center;
     gap: 2px;
-    font-size: 12.5px;
+    font-size: 12px;
     font-weight: 600;
     line-height: 16px;
     font-variant-numeric: tabular-nums;
@@ -144,7 +144,7 @@
       row-gap: 4px;
     }
     button {
-      min-height: 66px;
+      min-height: 54px;
     }
   }
 </style>

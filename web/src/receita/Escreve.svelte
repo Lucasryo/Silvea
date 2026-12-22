@@ -238,9 +238,9 @@
     display: flex;
     align-items: center;
     gap: 14px;
-    min-height: 58px;
+    min-height: 48px;
     padding: 8px 18px 9px 14px;
-    border-radius: 14px;
+    border-radius: var(--r);
   }
   .alergia.tem {
     border-color: var(--critico-suave);
@@ -250,14 +250,14 @@
   .alergia b {
     display: block;
     font-weight: 600;
-    font-size: 16px;
+    font-size: 14px;
   }
   .alergia.tem small {
     color: inherit;
   }
   .cancelada {
     padding: 12px 16px;
-    border-radius: 14px;
+    border-radius: var(--r);
     background: var(--critico-suave);
     color: var(--critico);
     font-weight: 600;
@@ -276,7 +276,7 @@
     align-items: flex-start;
   }
   .busca .bt {
-    min-height: 52px;
+    min-height: 44px;
   }
   .favs {
     display: grid;
@@ -285,9 +285,9 @@
     margin-top: 10px;
   }
   .favs button {
-    min-height: 62px;
+    min-height: 50px;
     padding: 8px 14px 9px 16px;
-    border-radius: 16px;
+    border-radius: var(--r-g);
   }
   .favs button:disabled {
     background: var(--nevoa);
@@ -300,7 +300,7 @@
   }
   small {
     display: block;
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
   .favs .ja {
@@ -314,14 +314,14 @@
   .vazia {
     padding: 26px 20px;
     border: 1.5px dashed var(--linha-forte);
-    border-radius: 18px;
+    border-radius: var(--r-g);
     text-align: center;
   }
   .ruim {
     padding: 4px 12px;
     border-radius: 999px;
     background: var(--atencao-suave);
-    color: #8a4800;
+    color: var(--atencao);
     font-weight: 600;
   }
   aside {
@@ -334,15 +334,15 @@
     display: grid;
     gap: 12px;
     padding: 12px 20px 18px;
-    border-radius: 18px;
+    border-radius: var(--r-g);
     background: var(--nevoa);
   }
   .papelada {
     max-height: 520px;
   }
   .assinar {
-    min-height: 52px;
-    font-size: 16px;
+    min-height: 44px;
+    font-size: 14px;
   }
   .certo {
     color: var(--feito);
@@ -351,12 +351,12 @@
     min-height: 476px;
     padding: 20px;
     border: 1px solid var(--linha);
-    border-radius: 14px;
+    border-radius: var(--r);
     background: #fff;
-    font-size: 16px;
+    font-size: 14px;
   }
   .dela h3 {
-    font-size: 18px;
+    font-size: 15px;
     margin-bottom: 14px;
   }
   .hora {
@@ -366,7 +366,7 @@
     border-top: 1px solid var(--linha);
   }
   .hora b {
-    font-size: 18px;
+    font-size: 15px;
     font-weight: 600;
     color: var(--link);
   }
@@ -375,7 +375,7 @@
     gap: 6px;
     padding-top: 12px;
     border-top: 1px solid var(--linha);
-    font-size: 14px;
+    font-size: 13px;
   }
   .notas b,
   .conf b,
@@ -412,7 +412,7 @@
   }
   .dois section {
     padding: 14px;
-    border-radius: 14px;
+    border-radius: var(--r);
     background: var(--nevoa);
   }
   .dois li {

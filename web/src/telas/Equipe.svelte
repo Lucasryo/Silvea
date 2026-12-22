@@ -150,9 +150,9 @@
     align-items: center;
     gap: 12px;
     width: 100%;
-    min-height: 62px;
+    min-height: 50px;
     padding: 8px 10px;
-    border-radius: 14px;
+    border-radius: var(--r);
     text-align: left;
   }
   .gente button:hover {
@@ -171,7 +171,7 @@
   .gente i {
     padding: 2px 7px;
     border-radius: 999px;
-    font-size: 12px;
+    font-size: 11.5px;
     font-style: normal;
     font-weight: 600;
   }
@@ -187,7 +187,7 @@
   }
   small {
     display: block;
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
   .quem {
@@ -204,12 +204,12 @@
   h2 {
     display: flex;
     align-items: center;
-    font-size: 24px;
+    font-size: 19px;
   }
   .nota,
   .alerta {
     padding: 12px 16px;
-    border-radius: 14px;
+    border-radius: var(--r);
     background: var(--nevoa);
   }
   .alerta {
@@ -239,7 +239,7 @@
   }
   .acha input {
     flex: 1;
-    height: 46px;
+    height: var(--alvo);
     border: 0;
     outline: 0;
     background: none;
@@ -258,7 +258,7 @@
     align-items: center;
     justify-content: space-between;
     min-height: 40px;
-    font-size: 16px;
+    font-size: 14px;
   }
   .bolas {
     display: flex;
@@ -287,7 +287,7 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    min-height: 60px;
+    min-height: 50px;
     margin-left: -4px;
     padding: 4px 0;
     border-top: 1px solid var(--linha);
@@ -313,7 +313,7 @@
     align-items: center;
     gap: 10px;
     padding: 12px 12px 12px 20px;
-    border-radius: 18px;
+    border-radius: var(--r-g);
     background: var(--tinta);
     color: #fff;
     box-shadow: var(--sombra-alta);
@@ -340,9 +340,9 @@
     margin: 0 -10px;
   }
   .cargos button {
-    min-height: 58px;
+    min-height: 48px;
     padding: 8px 12px;
-    border-radius: 14px;
+    border-radius: var(--r);
     text-align: left;
   }
   .cargos button:hover {
@@ -355,13 +355,13 @@
     display: flex;
     align-items: center;
     gap: 14px;
-    min-height: 42px;
+    min-height: var(--alvo);
     font-weight: 500;
   }
   .menu .filha {
     min-height: 34px;
     padding-left: 34px;
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 400;
     color: var(--tinta-2);
   }

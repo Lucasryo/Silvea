@@ -88,15 +88,15 @@
   li {
     display: grid;
     padding: 9px 12px;
-    border-radius: 12px;
+    border-radius: var(--r);
     background: var(--suave);
   }
   small {
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
   b {
-    font-size: 14.5px;
+    font-size: 13.5px;
     font-weight: 600;
   }
 </style>

@@ -29,23 +29,23 @@
   .seg {
     display: inline-flex;
     padding: 2px;
-    border-radius: 14px;
-    background: #f3f3f0;
+    border-radius: var(--r);
+    background: var(--bandeja);
   }
   .cheio {
     display: flex;
   }
   button {
     flex: 1;
-    min-height: 44px;
+    min-height: calc(var(--alvo) - 4px);
     /* A área de toque passa da borda para dar os 44 pontos. */
     position: relative;
-    padding: 0 16px;
-    border-radius: 12px;
+    padding: 0 13px;
+    border-radius: 7px;
     border: 1px solid transparent;
     color: var(--tinta-2);
-    font-size: 14px;
-    font-weight: 600;
+    font-size: 13px;
+    font-weight: 550;
     text-align: center;
     white-space: nowrap;
     transition: background-color 180ms, color 180ms;
@@ -57,7 +57,8 @@
   }
   [aria-checked='true'] {
     background: #fff;
-    border-color: var(--linha-forte);
+    border-color: var(--linha);
+    box-shadow: var(--sombra-p);
     color: var(--tinta);
   }
 </style>

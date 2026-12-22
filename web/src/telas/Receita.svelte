@@ -119,7 +119,7 @@
     gap: 14px;
     min-height: 76px;
     padding: 12px 18px 12px 14px;
-    border-radius: 18px;
+    border-radius: var(--r-g);
   }
   .vivo {
     border-color: var(--ambar);
@@ -130,7 +130,7 @@
   }
   small {
     display: block;
-    font-size: 13.5px;
+    font-size: 13px;
     color: var(--tinta-2);
   }
   h1 {

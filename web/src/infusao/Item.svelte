@@ -81,14 +81,14 @@
     margin: 6px -16px;
     padding: 0 16px;
     border: 1px solid var(--linha-forte);
-    border-radius: 20px;
+    border-radius: var(--r-g);
   }
   .topo {
     display: flex;
     align-items: center;
     gap: 14px;
     width: 100%;
-    min-height: 72px;
+    min-height: 58px;
   }
   .n {
     width: 14px;
@@ -101,7 +101,7 @@
   }
   small {
     display: block;
-    font-size: 13.5px;
+    font-size: 13px;
     color: var(--tinta-2);
     font-weight: 400;
   }
@@ -110,7 +110,7 @@
   }
   .hora {
     min-width: 58px;
-    font-size: 17px;
+    font-size: 15px;
     text-align: right;
     font-variant-numeric: tabular-nums;
   }
@@ -131,16 +131,16 @@
     display: flex;
     gap: 2px;
     padding: 2px;
-    border-radius: 13px;
+    border-radius: var(--r);
     background: var(--nevoa);
   }
   .vias button {
     flex: 1;
-    min-height: 44px;
+    min-height: var(--alvo);
     padding: 0 8px;
     border: 1px solid transparent;
-    border-radius: 11px;
-    font-size: 14px;
+    border-radius: var(--r);
+    font-size: 13px;
     font-weight: 600;
     text-align: center;
     color: var(--tinta-2);
@@ -153,11 +153,11 @@
   .conta {
     gap: 18px;
     padding: 12px 18px;
-    border-radius: 16px;
+    border-radius: var(--r-g);
     background: var(--nevoa);
   }
   .conta strong {
-    font-size: 34px;
+    font-size: 26px;
     letter-spacing: -0.03em;
     font-variant-numeric: tabular-nums;
   }
@@ -169,13 +169,13 @@
   }
   .quando b {
     margin: 0 !important;
-    font-size: 19px;
+    font-size: 16px;
   }
   .aviso {
     padding: 10px 14px;
-    border-radius: 14px;
+    border-radius: var(--r);
     background: var(--atencao-suave);
-    color: #8a4800;
+    color: var(--atencao);
     font-weight: 500;
   }
   .trava {
@@ -212,7 +212,7 @@
     color: var(--tinta-2);
   }
   .acoes .bt:disabled {
-    color: #a9a498;
+    color: #9aa39e;
   }
   @media (max-width: 760px) {
     .grade,

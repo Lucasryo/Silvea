@@ -132,7 +132,7 @@
   }
   h1 + p {
     margin-top: 6px;
-    font-size: 16px;
+    font-size: 14px;
   }
   .grade {
     display: grid;
@@ -156,7 +156,7 @@
     gap: 12px;
     margin: -4px -8px 0;
     padding: 4px 8px;
-    border-radius: 12px;
+    border-radius: var(--r);
     font-weight: 600;
     line-height: 1.3;
   }
@@ -167,7 +167,7 @@
     color: var(--link);
   }
   strong {
-    font-size: 46px;
+    font-size: 34px;
     font-weight: 600;
     letter-spacing: -0.04em;
     line-height: 1.1;
@@ -185,9 +185,9 @@
     align-content: end;
     gap: 6px;
     height: 100%;
-    border-radius: 10px;
+    border-radius: var(--r-p);
     cursor: default;
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
   .col:hover {
@@ -210,7 +210,7 @@
     background: var(--atencao);
   }
   i.meio {
-    background: #bdb9af;
+    background: #aeb6b1;
   }
   i.bom {
     background: var(--cor);
@@ -222,7 +222,7 @@
     gap: 10px;
     padding-top: 14px;
     border-top: 1px solid var(--linha);
-    font-size: 14px;
+    font-size: 13px;
   }
   .faixas li {
     display: flex;
@@ -239,7 +239,7 @@
   }
   small {
     display: block;
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 400;
     color: var(--tinta-2);
   }
@@ -271,10 +271,10 @@
     flex: none;
     width: 38px;
     height: 38px;
-    border-radius: 12px;
+    border-radius: var(--r);
     background: var(--atencao-suave);
-    color: #8a4800;
-    font-size: 18px;
+    color: var(--atencao);
+    font-size: 15px;
   }
   .tristes a {
     color: var(--link);
@@ -299,10 +299,10 @@
     align-items: flex-start;
     margin-top: 12px;
     padding: 8px 12px;
-    border-radius: 12px;
+    border-radius: var(--r);
     background: var(--feito-suave);
     color: var(--feito);
-    font-size: 13.5px;
+    font-size: 13px;
   }
   .mais {
     margin-top: 6px;
@@ -317,9 +317,9 @@
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    min-height: 48px;
+    min-height: var(--alvo-g);
     padding: 6px 10px;
-    border-radius: 12px;
+    border-radius: var(--r);
     font-weight: 500;
   }
   .lista button:hover,

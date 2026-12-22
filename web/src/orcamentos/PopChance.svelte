@@ -32,14 +32,14 @@
   .vidro {
     width: 40px;
     min-height: 150px;
-    border-radius: 14px;
+    border-radius: var(--r);
     background: var(--linha);
     overflow: hidden;
   }
   i {
     display: block;
     height: 100%;
-    border-radius: 12px 12px 0 0;
+    border-radius: var(--r) var(--r) 0 0;
     background: var(--cor);
     animation: enche 900ms var(--curva) 120ms backwards;
   }
@@ -72,7 +72,7 @@
     flex: none;
     border-radius: 50%;
     background: var(--atencao-suave);
-    color: #8a4800;
+    color: var(--atencao);
     font-weight: 600;
   }
   .mais {

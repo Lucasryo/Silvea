@@ -35,35 +35,66 @@
   const falta = $derived(s ? s.a_entrar - s.a_sair : 0);
 </script>
 
+{#snippet dinheiro(v: number)}{#if esconde}R$ •••{:else}<small>R$</small> {reais(v).replace(/^R\$\s*/, '')}{/if}{/snippet}
+
 {#if s}
-  <a class="cartao carta sobe" style:--i={2} href={sessao.pode('VerIndicadores') ? '/direcao' : '/caixa'} {@attach liga}>
-    <span class="linha larga"><h2>Dinheiro de hoje</h2><Icone nome="dir" t={18} /></span>
-    <span class="dois"><span><small>Entrou</small><strong>{R(s.entrou)}</strong></span><span><small>Saiu</small><strong>{R(s.saiu)}</strong></span></span>
-    {#if s.a_entrar || s.a_sair}<small>Falta confirmar {[s.a_entrar && `${R(s.a_entrar)} de entrada`, s.a_sair && `${R(s.a_sair)} de saída`].filter(Boolean).join(' e ')}{falta < 0 ? '. Hoje sai mais do que entra.' : '.'}</small>{/if}
-    {#if meta}<Tubo p={entrouMes / meta.valor} cor={meta.falta > 0 ? 'var(--cor)' : 'var(--feito)'} /><small>{meta.falta > 0 ? `Este mês deve fechar a ${R(meta.falta)} da meta.` : 'Este mês deve passar da meta.'}</small>{/if}
-  </a>
+  <section class="bandeja" aria-labelledby="t-din">
+    <header><h2 id="t-din" class="cresce">Dinheiro de hoje</h2><a href={sessao.pode('VerIndicadores') ? '/direcao' : '/caixa'} {@attach liga}>{sessao.pode('VerIndicadores') ? 'Direção' : 'Caixa'}<Icone nome="dir" t={14} /></a></header>
+    <div class="miolo">
+      <div class="dois">
+        <p><span>Entrou</span><strong class="valor">{@render dinheiro(s.entrou)}</strong></p>
+        <p><span>Saiu</span><strong class="valor">{@render dinheiro(s.saiu)}</strong></p>
+      </div>
+      {#if s.a_entrar || s.a_sair}<p class="nota">Falta confirmar {[s.a_entrar && `${R(s.a_entrar)} de entrada`, s.a_sair && `${R(s.a_sair)} de saída`].filter(Boolean).join(' e ')}{falta < 0 ? '. Hoje sai mais do que entra.' : '.'}</p>{/if}
+      {#if meta}
+        <div class="meta"><Tubo p={entrouMes / meta.valor} cor={meta.falta > 0 ? 'var(--cor)' : 'var(--feito)'} />
+          <p class="nota"><b>{Math.round((entrouMes / meta.valor) * 100)}% da meta</b> no fim do mês{meta.falta > 0 ? `, faltam ${R(meta.falta)}` : ''}</p></div>
+      {/if}
+    </div>
+  </section>
 {/if}
 
 <style>
-  a {
+  h2 {
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: 0;
+  }
+  header a {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    padding: 4px;
+    color: var(--tinta-2);
+    font-size: 12.5px;
+  }
+  header a:hover {
+    color: var(--cor);
+  }
+  .miolo {
     display: grid;
-    gap: 10px;
-    padding: 18px 20px;
+    align-content: space-between;
+    gap: 12px;
   }
   .dois {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 12px;
   }
-  small {
+  .dois span,
+  .nota {
     display: block;
-    font-size: 13.5px;
     color: var(--tinta-2);
+    font-size: 13px;
   }
-  strong {
-    font-size: 22px;
+  .meta {
+    display: grid;
+    gap: 8px;
+    padding-top: 13px;
+    border-top: 1px solid var(--linha);
+  }
+  b {
+    color: var(--tinta);
     font-weight: 600;
-    letter-spacing: -0.03em;
-    white-space: nowrap;
   }
 </style>

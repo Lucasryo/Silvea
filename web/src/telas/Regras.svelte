@@ -128,10 +128,10 @@
     margin: 22px 0 6px;
   }
   .tit h2 {
-    font-size: 16px;
+    font-size: 14px;
   }
   small {
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 400;
     color: var(--tinta-2);
   }
@@ -150,7 +150,7 @@
     transition: background-color 180ms;
   }
   ol li.vez {
-    border-radius: 14px;
+    border-radius: var(--r);
     background: var(--suave);
   }
   .leva {
@@ -158,14 +158,14 @@
   }
   .punho {
     align-self: stretch;
-    min-height: 44px;
-    border-radius: 10px;
+    min-height: var(--alvo);
+    border-radius: var(--r-p);
     color: var(--tinta-2);
     font-weight: 600;
     cursor: grab;
   }
   .abre {
-    min-height: 60px;
+    min-height: 50px;
     padding: 8px 0;
     text-align: left;
     line-height: 1.4;
@@ -200,10 +200,10 @@
     grid-column: 1 / -1;
     margin: 0 -4px 8px 0;
     padding: 2px 4px 2px 14px;
-    border-radius: 12px;
+    border-radius: var(--r);
     background: var(--atencao-suave);
     color: var(--atencao);
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 500;
   }
   .briga .bt {

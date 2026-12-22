@@ -22,27 +22,34 @@
 {#snippet gente(x: NaClinica, i: number)}
   {const c = $derived(agenda.comps.get(x.compromisso_id))}
   <li class="sobe" style:--i={i}>
-    <span class={['copo', { passou: passou(x), sala: x.situacao === 'atendimento' }]} style:--nivel={nivel(x)}><Rosto nome={x.nome} t={42} /></span>
+    <span class={['copo', { passou: passou(x), sala: x.situacao === 'atendimento' }]} style:--nivel={nivel(x)}><Rosto nome={x.nome} t={30} /></span>
     <span class="cresce"><b><Pessoa id={x.paciente_id} nome={x.nome} /></b>
       <small>{x.situacao === 'atendimento' ? `${x.profissional}, ${x.sala ?? 'sem sala'}` : `${horaDe(x.inicio, sessao.fuso)} com ${x.profissional}`}</small></span>
     <button class={['tempo', { passou: passou(x) }]} disabled={!c} aria-label="{x.nome}: {x.situacao === 'atendimento' ? 'na sala' : 'espera'} há {duracao(ha(x))}. Abrir o horário" onclick={(e) => c && onabre(c, origemDe(e))}><strong>{duracao(ha(x))}</strong><small>{x.situacao === 'atendimento' ? `de ${duracao(x.dura_min)}` : 'de espera'}</small></button>
   </li>
 {/snippet}
 
-<section class="cartao sobe" style:--i={1} aria-labelledby="t-cli">
-  <h2 id="t-cli">Na clínica agora</h2>
+<section class="bandeja" aria-labelledby="t-cli">
+  <header><h2 id="t-cli">Na clínica agora</h2></header>
+  <div class="miolo">
   {#if espera.length}<h3>{plural(espera.length, 'pessoa espera', 'pessoas esperam')}</h3><ul>{#each espera as x, i (x.compromisso_id)}{@render gente(x, i)}{/each}</ul>{/if}
   {#if salas.length}<h3>{salas.length === 1 ? 'Em atendimento' : `${salas.length} em atendimento`}</h3><ul>{#each salas as x, i (x.compromisso_id)}{@render gente(x, espera.length + i)}{/each}</ul>{/if}
   {#if !v.length}<p class="apoio">Ninguém por aqui neste momento.</p>{/if}
+  </div>
 </section>
 
 <style>
-  section {
-    padding: 18px 12px 14px 20px;
+  h2 {
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: 0;
+  }
+  .miolo {
+    padding: 6px 6px 8px 14px;
   }
   h3 {
-    margin: 12px 0 2px;
-    font-size: 13.5px;
+    margin: 8px 0 2px;
+    font-size: 13px;
     font-weight: 500;
     color: var(--tinta-2);
   }
@@ -50,7 +57,7 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    min-height: 58px;
+    min-height: 46px;
   }
   li > span {
     min-width: 0;
@@ -60,14 +67,14 @@
   }
   small {
     display: block;
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
   .copo {
     display: grid;
     place-items: center;
-    width: 50px;
-    height: 50px;
+    width: 36px;
+    height: 36px;
     flex: none;
     border-radius: 50%;
     background: conic-gradient(var(--feito) calc(var(--nivel) * 1turn), var(--linha) 0);
@@ -79,16 +86,16 @@
     background: var(--atencao);
   }
   .copo :global(.rosto) {
-    outline: 2.5px solid #fff;
+    outline: 2px solid #fff;
   }
   .tempo {
     display: grid;
     justify-items: end;
     min-width: 72px;
-    min-height: 48px;
+    min-height: var(--alvo-g);
     align-content: center;
     padding: 0 10px;
-    border-radius: 12px;
+    border-radius: var(--r);
   }
   .tempo:hover:not(:disabled) {
     background: var(--nevoa);

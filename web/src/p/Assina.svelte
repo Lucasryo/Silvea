@@ -44,8 +44,8 @@
   }
   .caixa {
     position: relative;
-    border: 1.5px dashed #a9a498;
-    border-radius: 18px;
+    border: 1.5px dashed #9aa39e;
+    border-radius: var(--r-g);
     background: #fff;
   }
   .tem {

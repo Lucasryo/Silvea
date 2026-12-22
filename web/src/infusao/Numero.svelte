@@ -19,7 +19,7 @@
   .num {
     display: flex;
     border: 1px solid var(--linha-forte);
-    border-radius: 12px;
+    border-radius: var(--r);
     background: #fff;
   }
   .num:focus-within {
@@ -29,12 +29,12 @@
   button {
     display: grid;
     place-items: center;
-    width: 44px;
-    height: 46px;
+    width: var(--alvo);
+    height: var(--alvo);
     flex: none;
   }
   button:disabled {
-    color: #a9a498;
+    color: #9aa39e;
   }
   .campo {
     min-width: 0;
@@ -47,7 +47,7 @@
     outline: 0;
     background: none;
     text-align: center;
-    font-size: 17px;
+    font-size: 15px;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
   }

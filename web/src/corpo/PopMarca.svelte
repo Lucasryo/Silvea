@@ -40,7 +40,7 @@
   }
   output {
     min-width: 46px;
-    font-size: 40px;
+    font-size: 30px;
     font-weight: 600;
     letter-spacing: -0.04em;
     line-height: 1;
@@ -49,7 +49,7 @@
   }
   input[type='range'] {
     flex: 1;
-    height: 44px;
+    height: var(--alvo);
     margin: 0;
     appearance: none;
     background: none;
@@ -57,12 +57,12 @@
   }
   input[type='range']::-webkit-slider-runnable-track {
     height: 10px;
-    border-radius: 10px;
+    border-radius: var(--r-p);
     background: linear-gradient(90deg, var(--c) var(--v), var(--linha) var(--v));
   }
   input[type='range']::-moz-range-track {
     height: 10px;
-    border-radius: 10px;
+    border-radius: var(--r-p);
     background: linear-gradient(90deg, var(--c) var(--v), var(--linha) var(--v));
   }
   input[type='range']::-webkit-slider-thumb {
@@ -73,7 +73,7 @@
     border: 3px solid var(--c);
     border-radius: 50%;
     background: #fff;
-    box-shadow: 0 2px 8px rgb(27 23 18 / 0.2);
+    box-shadow: 0 2px 8px rgb(20 32 27 / 0.2);
   }
   input[type='range']::-moz-range-thumb {
     width: 22px;
@@ -88,17 +88,17 @@
     gap: 8px;
   }
   .fichas button {
-    min-height: 44px;
+    min-height: var(--alvo);
     padding: 0 10px;
     border: 1px solid var(--linha-forte);
-    border-radius: 12px;
-    font-size: 14px;
+    border-radius: var(--r);
+    font-size: 13px;
     font-weight: 600;
     text-align: center;
   }
   .miuda button {
     font-weight: 500;
-    font-size: 13.5px;
+    font-size: 13px;
   }
   .fichas .sim {
     border-color: var(--cor);

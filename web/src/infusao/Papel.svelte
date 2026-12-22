@@ -2,7 +2,7 @@
   import { sessao } from '../nucleo/sessao.svelte';
   import { anos, diaCheio, horaDe, idade, partes } from '../nucleo/tempo';
   import type { Clinica, Infusao, Instante, ItemInfusao } from '../nucleo/tipos';
-  import Selo from '../pecas/Selo.svelte';
+  import Logo from '../pecas/Logo.svelte';
   import { gotas, horarios, preparo, valeDe } from './conta';
 
   /** A folha A4 da sala. A assinatura e a rubrica são à mão: o PIN só registra aqui dentro. */
@@ -14,7 +14,7 @@
 </script>
 
 <article class={['folha', { papel }]} aria-label="Folha de infusão">
-  <header><Selo {clinica} t={papel ? 44 : 30} /><b>{clinica.nome}</b><span>{diaCheio(dia)}</span></header>
+  <header><Logo t={papel ? 24 : 18} /><b>{clinica.nome}</b><span>{diaCheio(dia)}</span></header>
   <h3>Prescrição de infusão, uso interno</h3>
   <p><b>{d.paciente.nome}</b>{d.paciente.nascimento ? `, ${anos(idade(d.paciente.nascimento, dia))}` : ''}{#if d.poltrona}, poltrona {d.poltrona}{/if}</p>
   {#if indicacao}<p>Indicação: {indicacao}</p>{/if}
@@ -46,7 +46,7 @@
     border: 1px solid var(--linha-forte);
     border-radius: 5px;
     background: #fff;
-    font-size: 12.5px;
+    font-size: 12px;
   }
   header {
     display: flex;
@@ -57,7 +57,7 @@
   }
   header b {
     flex: 1;
-    font-size: 15px;
+    font-size: 14px;
     color: var(--link);
   }
   b {
@@ -102,7 +102,7 @@
     min-width: 4.4em;
     height: 2.4em;
     flex: none;
-    border: 1px solid #a9a498;
+    border: 1px solid #9aa39e;
     border-radius: 4px;
     font-weight: 600;
   }

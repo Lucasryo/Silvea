@@ -46,14 +46,14 @@
     gap: 8px;
   }
   h3 {
-    font-size: 15.5px;
+    font-size: 14px;
   }
   .titulo {
     display: block;
     max-width: 100%;
     min-height: 26px;
     color: var(--tinta-2);
-    font-size: 14px;
+    font-size: 13px;
     text-decoration: underline transparent;
     transition: text-decoration-color 180ms;
   }
@@ -64,12 +64,12 @@
     display: flex;
     align-items: center;
     gap: 7px;
-    min-height: 44px;
+    min-height: var(--alvo);
     margin: -8px -8px 0 0;
     padding: 0 8px;
-    border-radius: 12px;
+    border-radius: var(--r);
     color: var(--link);
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
@@ -79,19 +79,19 @@
   .chance i {
     width: 9px;
     height: 27px;
-    border-radius: 9px;
+    border-radius: var(--r-p);
     background: var(--linha);
     overflow: hidden;
   }
   .chance b {
     display: block;
     height: 100%;
-    border-radius: 9px;
+    border-radius: var(--r-p);
     background: var(--cor);
     transition: transform 520ms var(--curva);
   }
   .baixa {
-    color: #8a4800;
+    color: var(--atencao);
   }
   .baixa b {
     background: var(--ambar);
@@ -101,9 +101,9 @@
   }
   .valor {
     display: block;
-    min-height: 44px;
+    min-height: var(--alvo);
     margin: 2px 0 4px;
-    font-size: 23px;
+    font-size: 18px;
     font-weight: 600;
     letter-spacing: -0.02em;
   }
@@ -111,7 +111,7 @@
     color: var(--link);
   }
   p {
-    font-size: 14px;
+    font-size: 13px;
   }
   .tarde {
     color: var(--atencao);
@@ -125,7 +125,7 @@
     margin-left: auto;
   }
   .pe .bt {
-    font-size: 14px;
+    font-size: 13px;
     padding-inline: 10px;
   }
 </style>

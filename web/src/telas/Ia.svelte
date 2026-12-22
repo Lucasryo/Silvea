@@ -179,7 +179,7 @@
   small {
     display: block;
     margin-top: 2px;
-    font-size: 13px;
+    font-size: 12.5px;
     line-height: 1.4;
     color: var(--tinta-2);
   }
@@ -203,7 +203,7 @@
   }
   .dia h2 {
     margin-bottom: 8px;
-    font-size: 17px;
+    font-size: 15px;
   }
   ul {
     margin: 0;
@@ -228,7 +228,7 @@
   }
   .fim {
     text-align: right;
-    font-size: 15px;
+    font-size: 14px;
   }
   .ruim {
     color: var(--atencao);
@@ -243,9 +243,9 @@
   }
   .lados > div {
     padding: 14px 16px;
-    border-radius: 16px;
+    border-radius: var(--r-g);
     background: var(--atencao-suave);
-    font-size: 14px;
+    font-size: 13px;
     line-height: 1.45;
   }
   .lados .fica {

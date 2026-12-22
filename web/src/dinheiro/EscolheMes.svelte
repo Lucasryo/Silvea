@@ -19,14 +19,14 @@
     display: inline-flex;
     align-items: center;
     border: 1px solid var(--linha-forte);
-    border-radius: 12px;
+    border-radius: var(--r);
   }
   button {
     display: grid;
     place-items: center;
-    width: 44px;
-    height: 44px;
-    border-radius: 12px;
+    width: var(--alvo);
+    height: var(--alvo);
+    border-radius: var(--r);
   }
   button:hover:not(:disabled) {
     background: var(--nevoa);

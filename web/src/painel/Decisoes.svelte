@@ -47,19 +47,19 @@
   }
 </script>
 
-<section aria-labelledby="t-dec">
-  <h2 id="t-dec">{v.length ? 'Espera por você' : 'Nada espera por você'}</h2>
+<section class="cartao" aria-labelledby="t-dec">
+  <h2 id="t-dec">{v.length ? 'Espera por você' : 'Nada espera por você'}{#if v.length}<span>{v.length}</span>{/if}</h2>
   {#if !v.length}
-    <div class="cartao calma sobe"><Gota t={34} /><p><b>Tudo em dia.</b> <span class="apoio">Quando algo precisar de você, aparece aqui com o motivo.</span></p></div>
+    <div class="calma"><Gota t={34} /><p><b>Tudo em dia.</b> <span class="apoio">Quando algo precisar de você, aparece aqui com o motivo.</span></p></div>
   {/if}
   <ul>
     {#each vistas as d, i (d.id)}
       {const cara = $derived(CARA[d.tipo] ?? { icone: 'sino', tom: 'cor' })}
       {const c = $derived(horario(d))}
       {const fone = $derived(c && fichas.de(c.paciente.id)?.telefone)}
-      <li class={['cartao sobe', { viva: d.id === viva, luz: vivo }]} style:--i={i}>
+      <li class={['sobe', { viva: d.id === viva, luz: vivo }]} style:--i={i}>
         <button class="topo" aria-expanded={d.id === viva} onclick={() => (escolhida = d.id)}>
-          <i class={cara.tom}><Icone nome={cara.icone} /></i>
+          <i class={cara.tom}><Icone nome={cara.icone} t={18} /></i>
           <span class="cresce"><b>{d.titulo}</b></span>
           {#if d.hora && d.id !== viva}<small>{hora(partes(d.hora, sessao.fuso).min)}</small>{/if}
         </button>
@@ -88,68 +88,85 @@
 </section>
 
 <style>
-  h2 {
-    margin-bottom: 12px;
+  section {
+    overflow: hidden;
   }
-  ul {
-    display: grid;
+  h2 {
+    display: flex;
+    align-items: center;
     gap: 8px;
+    padding: 13px 16px;
+    border-bottom: 1px solid var(--linha);
+    font-size: 14px;
+  }
+  h2 span {
+    min-width: 20px;
+    padding: 0 6px;
+    border-radius: 6px;
+    background: var(--bandeja);
+    color: var(--tinta-2);
+    font-size: 12px;
+    line-height: 20px;
+    text-align: center;
   }
   li {
+    position: relative;
     min-width: 0;
-    transition: box-shadow 320ms var(--curva), border-color 320ms;
+    transition: background-color 200ms;
   }
-  li.viva.luz {
-    border-color: transparent;
-    box-shadow: 0 0 0 1.5px var(--ambar), var(--sombra);
+  li + li {
+    border-top: 1px solid var(--linha);
+  }
+  .viva {
+    background: var(--nevoa);
+  }
+  /* Uma por vez fica viva: o fio de âmbar diz qual. */
+  .viva.luz::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 12px;
+    bottom: 12px;
+    width: 3px;
+    border-radius: 0 3px 3px 0;
+    background: var(--ambar);
   }
   .topo {
     display: flex;
     align-items: center;
-    gap: 14px;
+    gap: 12px;
     width: 100%;
-    min-height: 58px;
-    padding: 8px 18px 8px 10px;
-    border-radius: 18px;
+    min-height: 46px;
+    padding: 6px 16px;
     text-align: left;
   }
   li:not(.viva) .topo:hover {
     background: var(--nevoa);
   }
   b {
-    font-weight: 600;
+    font-weight: 550;
   }
   .viva b {
-    font-size: 17px;
-    letter-spacing: -0.015em;
+    font-weight: 600;
   }
   small {
     color: var(--tinta-2);
-    font-size: 13.5px;
+    font-size: 12.5px;
   }
   i {
-    display: grid;
-    place-items: center;
-    width: 40px;
-    height: 40px;
-    flex: none;
-    border-radius: 13px;
-    background: var(--suave);
-    color: var(--link);
+    color: var(--tinta-3);
   }
   i.atencao {
-    background: var(--atencao-suave);
     color: var(--atencao);
   }
   i.critico {
-    background: var(--critico-suave);
     color: var(--critico);
   }
   .corpo {
     display: grid;
     grid-template-rows: 0fr;
     opacity: 0;
-    transition: grid-template-rows 320ms var(--curva), opacity 200ms;
+    transition: grid-template-rows 280ms var(--curva), opacity 200ms;
   }
   .viva .corpo {
     grid-template-rows: 1fr;
@@ -159,27 +176,25 @@
     min-height: 0;
     overflow: hidden;
     margin-top: -6px;
-    padding: 0 18px 0 64px;
+    padding: 0 16px 0 46px;
   }
   .viva .corpo > div {
     overflow: visible;
-    padding-bottom: 16px;
+    padding-bottom: 14px;
   }
   .acoes {
-    margin-top: 14px;
+    margin-top: 10px;
+    gap: 8px;
   }
   .calma {
     display: flex;
     align-items: center;
-    gap: 16px;
-    padding: 20px;
-  }
-  .calma p {
-    font-size: 16px;
+    gap: 14px;
+    padding: 18px 16px;
   }
   @media (max-width: 760px) {
     .corpo > div {
-      padding: 0 14px;
+      padding: 0 16px;
     }
     .acoes .bt {
       flex: 1 1 auto;

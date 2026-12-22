@@ -68,7 +68,7 @@
   .motivo {
     margin: 8px 0 0;
     padding: 12px 14px;
-    border-radius: 12px;
+    border-radius: var(--r);
     background: var(--nevoa);
   }
   h3 {
@@ -115,7 +115,7 @@
     font-weight: 600;
   }
   small {
-    font-size: 13.5px;
+    font-size: 13px;
     color: var(--tinta-2);
   }
 </style>

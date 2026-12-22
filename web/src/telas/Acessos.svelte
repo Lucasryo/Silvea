@@ -95,7 +95,7 @@
     gap: 14px 18px;
     margin-bottom: 14px;
     padding: 18px 20px;
-    border-radius: 18px;
+    border-radius: var(--r-g);
     background: var(--critico-suave);
   }
   .estranha > :global(svg) {
@@ -107,7 +107,7 @@
   }
   .estranha h2 {
     color: var(--critico);
-    font-size: 17px;
+    font-size: 15px;
   }
   .duas {
     display: grid;
@@ -135,7 +135,7 @@
     animation: surge 280ms var(--curva);
   }
   .aps li {
-    min-height: 46px;
+    min-height: var(--alvo);
   }
   .ap {
     display: grid;
@@ -143,7 +143,7 @@
     width: 36px;
     height: 36px;
     flex: none;
-    border-radius: 11px;
+    border-radius: var(--r);
     background: var(--nevoa);
     color: var(--tinta-2);
   }
@@ -160,7 +160,7 @@
   }
   small {
     display: block;
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
   .recusa {

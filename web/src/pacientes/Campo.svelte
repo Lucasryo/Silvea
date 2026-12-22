@@ -75,10 +75,10 @@
     align-items: center;
     gap: 10px;
     width: calc(100% + 20px);
-    min-height: 46px;
+    min-height: var(--alvo);
     margin: 0 -10px;
     padding: 4px 10px;
-    border-radius: 12px;
+    border-radius: var(--r);
     text-align: left;
   }
   button.ver:hover {
@@ -118,7 +118,7 @@
     animation: sobe 220ms var(--curva);
   }
   label {
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 500;
   }
   input {

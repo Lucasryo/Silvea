@@ -35,9 +35,9 @@
     width: 100%;
     padding: 14px 16px;
     border: 1px solid transparent;
-    border-radius: 18px 18px 18px 4px;
+    border-radius: var(--r-g) var(--r-g) var(--r-g) 4px;
     background: var(--suave);
-    font-size: 16px;
+    font-size: 14px;
     line-height: 1.5;
     resize: vertical;
     animation: sobe 320ms var(--curva);

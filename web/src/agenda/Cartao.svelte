@@ -4,6 +4,7 @@
   import type { Compromisso } from '../nucleo/tipos';
   import { agenda } from './estado.svelte';
   import { NOME } from './grade';
+  import { pasta } from './pasta';
 
   /** Um compromisso na grade. Redesenha sozinho quando o aviso ao vivo troca só ele. */
   interface Props {
@@ -28,6 +29,7 @@
 <button
   class={['c', c.situacao, { linha, movel, levando }]}
   style:--parte={parte}
+  style:--p={pasta(c.profissional_id)}
   aria-label="{c.paciente.nome}, {h}, {tipo}, {NOME[c.situacao]}{c.encaixe ? ', encaixe' : ''}"
   onclick={onabre}
   onpointerdown={onpega}
@@ -36,30 +38,44 @@
   {#key c.situacao}<span class="muda"></span>{/key}
   <span class="a"><b class="corta">{c.paciente.nome}</b><small class="corta">{c.situacao === 'atendimento' && !linha ? texto : largo || !linha ? `${h}, ${texto}` : h}</small></span>
   {#if largo && alt > 24}<span class="t">{#if c.encaixe}<em>Encaixe</em>{/if}{tipo}</span>{/if}
+  <s></s>
 </button>
 
 <style>
   .c {
+    --f: color-mix(in srgb, var(--p) 11%, #fff);
     position: absolute;
     inset: 0;
     display: flex;
     justify-content: space-between;
     gap: 8px;
-    padding: 5px 10px;
-    border: 1px solid var(--linha-forte);
-    border-radius: 12px;
-    background: #fff;
+    padding: 5px 9px 5px 15px;
+    border: 1px solid color-mix(in srgb, var(--p) 13%, #fff);
+    border-radius: 8px;
+    background: linear-gradient(90deg, var(--f), color-mix(in srgb, var(--p) 4%, #fff));
     overflow: hidden;
-    line-height: 1.3;
-    font-size: 14px;
-    transition: transform 200ms var(--curva), box-shadow 200ms;
+    line-height: 1.35;
+    font-size: 13.5px;
+    transition: transform 180ms var(--curva), box-shadow 180ms, border-color 180ms;
     user-select: none;
     -webkit-user-select: none;
   }
+  /* A lombada da pasta de quem atende. */
+  .c::before {
+    content: '';
+    position: absolute;
+    left: 5px;
+    top: 6px;
+    bottom: 6px;
+    width: 3px;
+    border-radius: 3px;
+    background: var(--p);
+  }
   .c:hover,
   .c:focus-visible {
-    transform: translateY(-2px);
-    box-shadow: 0 10px 22px -12px rgb(27 23 18 / 0.35);
+    border-color: color-mix(in srgb, var(--p) 40%, #fff);
+    transform: translateY(-1px);
+    box-shadow: var(--sombra);
     z-index: 2;
   }
   .movel {
@@ -69,21 +85,20 @@
     opacity: 0.35;
   }
   .a {
+    position: relative;
     min-width: 0;
     flex: 1;
   }
   .linha .a {
     display: flex;
     align-items: baseline;
-    gap: 9px;
+    gap: 8px;
   }
   .linha {
-    padding-block: 2px;
+    padding-block: 0;
     align-items: center;
   }
-  .linha small {
-    flex: 0 1 auto;
-  }
+  .linha small,
   .linha b {
     flex: 0 1 auto;
   }
@@ -93,38 +108,71 @@
   }
   small {
     display: block;
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
   .t {
+    position: relative;
     display: flex;
     align-items: center;
-    gap: 7px;
-    height: 20px;
-    font-size: 13px;
+    gap: 6px;
+    height: 19px;
+    padding-right: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
     white-space: nowrap;
   }
   em {
-    padding: 1px 8px;
-    border: 1px solid var(--linha-forte);
-    border-radius: 999px;
+    padding: 0 6px;
+    border-radius: 5px;
     background: #fff;
-    font-size: 12px;
+    box-shadow: 0 0 0 1px var(--linha-forte);
+    font-size: 11.5px;
     font-style: normal;
-    font-weight: 600;
+    font-weight: 550;
     color: var(--tinta);
   }
-  .finalizado {
-    border-color: transparent;
-    background: var(--nevoa);
+  /* O ponto diz a situação; o texto ao lado da hora diz a mesma coisa por escrito. */
+  s {
+    position: absolute;
+    right: 9px;
+    top: 11px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--p);
   }
-  .finalizado b {
-    color: var(--tinta-2);
+  .linha s {
+    top: 50%;
+    translate: 0 -50%;
+  }
+  .confirmado s {
+    background: none;
+    box-shadow: inset 0 0 0 1.5px var(--p);
+  }
+  .finalizado {
+    border-color: var(--linha);
+    background: #fff;
+  }
+  .finalizado::before {
+    opacity: 0.3;
+  }
+  .finalizado b,
+  .finalizado small,
+  .finalizado .t {
+    color: var(--tinta-3);
+    font-weight: 500;
+  }
+  .finalizado s {
+    background: var(--feito);
   }
   .faltou {
     border-color: transparent;
     background: var(--critico-suave);
+  }
+  .faltou::before,
+  .faltou s {
+    background: var(--critico);
   }
   .faltou small,
   .faltou .t {
@@ -134,44 +182,66 @@
     text-decoration: line-through;
     text-decoration-thickness: 1px;
   }
+  /* Quem está na recepção é a única coisa escura da grade: alguém espera de verdade. */
   .chegou {
-    border-color: #bfe0cc;
-    background: var(--feito-suave);
+    border-color: var(--tinta);
+    background: var(--tinta);
+    color: #fff;
   }
-  .chegou small,
+  .chegou small {
+    color: var(--ambar);
+    font-weight: 550;
+  }
   .chegou .t {
-    color: var(--feito);
+    color: #d5ddd9;
+  }
+  .chegou s {
+    background: var(--ambar);
+    animation: bate 1.8s ease-in-out infinite alternate;
+  }
+  @keyframes bate {
+    to {
+      box-shadow: 0 0 0 4px rgb(249 181 43 / 0.25);
+    }
   }
   .marcado {
-    border: 1px dashed #c26a10;
+    border: 1px dashed color-mix(in srgb, var(--p) 55%, #fff);
+    background: #fff;
   }
-  .marcado small,
-  .marcado .t {
+  .marcado small {
     color: var(--atencao);
+    font-weight: 550;
+  }
+  .marcado s {
+    background: var(--ambar);
   }
   .atendimento {
-    border-color: color-mix(in srgb, var(--cor) 45%, white);
-    background: color-mix(in srgb, var(--suave) 55%, white);
+    border-color: color-mix(in srgb, var(--p) 34%, #fff);
+    background: color-mix(in srgb, var(--p) 7%, #fff);
   }
-  .atendimento b,
-  .atendimento small,
+  .atendimento s {
+    display: none;
+  }
   .atendimento .t {
-    position: relative;
-    color: var(--link);
+    padding-right: 0;
   }
+  /* A consulta enche como um copo: o âmbar é o agora. */
   i {
     position: absolute;
     inset: 0;
-    background: color-mix(in srgb, var(--cor) 12%, white);
-    transform: scaleY(var(--parte));
-    transform-origin: top;
-    transition: transform 600ms var(--curva);
+    background: linear-gradient(0deg, var(--ambar) 1.5px, color-mix(in srgb, var(--p) 20%, #fff) 1.5px);
+    clip-path: inset(0);
+    height: calc(var(--parte) * 100%);
+    transition: height 600ms var(--curva);
+  }
+  .atendimento::before {
+    z-index: 1;
   }
   /* Onda que passa quando a situação muda, inclusive por outra tela. */
   .muda {
     position: absolute;
     inset: 0;
-    background: currentColor;
+    background: var(--p);
     opacity: 0;
     transform-origin: left;
     animation: onda 620ms var(--curva);
@@ -179,7 +249,7 @@
   }
   @keyframes onda {
     from {
-      opacity: 0.14;
+      opacity: 0.22;
       transform: scaleX(0);
     }
     to {

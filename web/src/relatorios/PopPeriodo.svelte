@@ -45,7 +45,7 @@
   }
   .entrada {
     padding-inline: 10px;
-    font-size: 15px;
+    font-size: 14px;
   }
   form .bt,
   .erro {

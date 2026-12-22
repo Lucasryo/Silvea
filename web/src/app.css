@@ -1,30 +1,60 @@
 @font-face {
-  font-family: Onest;
-  src: url('./fontes/onest.woff2') format('woff2');
-  font-weight: 100 900;
+  font-family: Inter;
+  src: url('./fontes/inter.woff2') format('woff2');
+  font-weight: 400 700;
   font-display: swap;
 }
 :root {
-  --tinta: #1b1712;
-  --tinta-2: #57534b;
-  --tinta-3: #6b665d;
-  --nevoa: #f7f7f5;
-  --linha: #ecebe7;
-  --linha-forte: #d9d7d1;
-  --cor: #0f6478;
-  --suave: #e7f1f3;
-  --link: #0f6478;
+  /* Tinta: quatro forças de texto, da leitura à dica. */
+  --tinta: #10201a;
+  --tinta-2: #4b5852;
+  --tinta-3: #66736d;
+  /* Papel: branco no trabalho, névoa na bandeja e no campo. */
+  --nevoa: #f5f7f5;
+  --bandeja: #f2f4f2;
+  --linha: #e9edea;
+  --linha-forte: #d6ddd8;
+  /* Mata: a cor da Silvea. Ação, seleção e link. */
+  --cor: #0f5c46;
+  --cor-funda: #0b4937;
+  --suave: #e6f2ed;
+  --link: #0f5c46;
+  /* Âmbar: só o agora, a marca e a mão da Silvea. */
   --ambar: #f9b52b;
-  --feito: #1f7a4d;
-  --feito-suave: #e8f3ec;
-  --atencao: #a85800;
-  --atencao-suave: #fff3dc;
-  --critico: #b4232a;
-  --critico-suave: #fdecec;
+  --ambar-suave: #fff6e2;
+  --feito: #157347;
+  --feito-suave: #e5f5ec;
+  --atencao: #935200;
+  --atencao-suave: #fff4dd;
+  --critico: #bd2130;
+  --critico-suave: #fdecee;
+  /* Pastas: a cor de cada profissional, como na estante de prontuários. Fundo e traço. */
+  --pasta-1: #2563c9;
+  --pasta-2: #c02f6b;
+  --pasta-3: #6b4fd0;
+  --pasta-4: #0b7f8c;
+  --pasta-5: #b4530a;
+  --pasta-6: #4d7c0f;
+  --pasta-7: #8a3fb0;
+  --pasta-8: #50606b;
   --curva: cubic-bezier(0.22, 1, 0.36, 1);
-  --sombra: 0 16px 40px -12px rgb(27 23 18 / 0.22);
-  --sombra-alta: 0 24px 56px -16px rgb(27 23 18 / 0.28);
+  /* Cantos: controle, miolo e bandeja. */
+  --r-p: 7px;
+  --r: 9px;
+  --r-g: 14px;
+  /* Alvo: compacto no mouse, 44 no dedo. */
+  --alvo: 34px;
+  --alvo-g: 40px;
+  --sombra-p: 0 1px 2px rgb(16 32 26 / 0.06);
+  --sombra: 0 1px 2px rgb(16 32 26 / 0.05), 0 12px 32px -10px rgb(16 32 26 / 0.18);
+  --sombra-alta: 0 2px 4px rgb(16 32 26 / 0.05), 0 28px 64px -18px rgb(16 32 26 / 0.3);
   color-scheme: light;
+}
+@media (pointer: coarse) {
+  :root {
+    --alvo: 44px;
+    --alvo-g: 48px;
+  }
 }
 *,
 *::before,
@@ -38,7 +68,9 @@ body {
   margin: 0;
   background: #fff;
   color: var(--tinta);
-  font: 400 15px/1.45 Onest, system-ui, sans-serif;
+  font: 400 14px/1.45 Inter, system-ui, sans-serif;
+  letter-spacing: -0.006em;
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
 }
 h1,
@@ -59,19 +91,19 @@ ol {
   list-style: none;
 }
 h1 {
-  font-size: 32px;
+  font-size: 21px;
   font-weight: 600;
-  letter-spacing: -0.035em;
-  line-height: 1.15;
+  letter-spacing: -0.022em;
+  line-height: 1.25;
 }
 h2 {
-  font-size: 20px;
+  font-size: 15px;
   font-weight: 600;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.012em;
   line-height: 1.25;
 }
 h3 {
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
 }
 a {
@@ -123,16 +155,17 @@ svg {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 9px;
-  min-height: 44px;
-  padding: 8px 18px;
-  border-radius: 12px;
+  gap: 7px;
+  min-height: var(--alvo);
+  padding: 5px 13px;
+  border-radius: var(--r);
   border: 1px solid var(--linha-forte);
   background: #fff;
-  font-weight: 600;
+  font-weight: 550;
+  box-shadow: var(--sombra-p);
   line-height: 1.2;
   text-align: center;
-  transition: transform 180ms var(--curva), background-color 180ms, border-color 180ms;
+  transition: transform 160ms var(--curva), background-color 140ms, border-color 140ms, box-shadow 140ms;
 }
 .bt:hover:not(:disabled) {
   background: var(--nevoa);
@@ -141,24 +174,32 @@ svg {
   transform: scale(0.98);
 }
 .bt.tinta {
-  background: var(--tinta);
-  border-color: var(--tinta);
+  background: var(--cor);
+  border-color: var(--cor);
   color: #fff;
 }
 .bt.tinta:hover:not(:disabled) {
-  background: #3a352d;
+  background: var(--cor-funda);
 }
 .bt.tinta:disabled {
-  background: var(--linha);
+  background: var(--bandeja);
   border-color: var(--linha);
+  box-shadow: none;
   color: var(--tinta-3);
 }
 .bt.critico {
+  border-color: transparent;
+  background: var(--critico-suave);
+  box-shadow: none;
   color: var(--critico);
+}
+.bt.critico:hover:not(:disabled) {
+  background: #fadde0;
 }
 .bt.solto {
   border-color: transparent;
   background: none;
+  box-shadow: none;
 }
 .bt.solto:hover:not(:disabled) {
   background: var(--nevoa);
@@ -166,11 +207,12 @@ svg {
 .bt.link {
   border-color: transparent;
   background: none;
+  box-shadow: none;
   color: var(--link);
   padding-inline: 10px;
 }
 .bt.so {
-  width: 44px;
+  width: var(--alvo);
   padding: 0;
   flex: none;
 }
@@ -186,17 +228,17 @@ svg {
 .campo > span,
 .campo > label,
 .rotulo {
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 550;
 }
 .entrada {
   width: 100%;
-  min-height: 48px;
-  padding: 10px 14px;
+  min-height: var(--alvo-g);
+  padding: 7px 12px;
   border: 1px solid var(--linha-forte);
-  border-radius: 12px;
-  background: var(--nevoa);
-  font-size: 16px;
+  border-radius: var(--r);
+  background: #fff;
+  font-size: 14px;
   transition: border-color 180ms, box-shadow 180ms, background-color 180ms;
 }
 .entrada::placeholder {
@@ -206,48 +248,56 @@ svg {
   outline: none;
   background: #fff;
   border-color: var(--cor);
-  box-shadow: 0 0 0 1px var(--cor);
+  box-shadow: 0 0 0 3px rgb(15 92 70 / 0.14);
 }
 .entrada[aria-invalid='true'] {
   border-color: var(--critico);
 }
 .erro {
   color: var(--critico);
-  font-size: 14px;
+  font-size: 13px;
 }
 .apoio {
   color: var(--tinta-2);
-  font-size: 14px;
+  font-size: 13px;
 }
 .miudo {
   color: var(--tinta-3);
-  font-size: 13px;
+  font-size: 12.5px;
+}
+
+/* No dedo, 16 de letra: abaixo disso o iPhone aproxima a tela sozinho. */
+@media (pointer: coarse) {
+  .entrada {
+    font-size: 16px;
+  }
 }
 
 /* Cartões */
 .cartao {
   border: 1px solid var(--linha);
-  border-radius: 18px;
+  border-radius: var(--r-g);
   background: #fff;
 }
 .carta {
-  transition: transform 220ms var(--curva), border-color 220ms;
+  transition: transform 200ms var(--curva), border-color 160ms, box-shadow 200ms;
 }
 a.carta:hover,
 button.carta:hover:not(:disabled) {
-  transform: translateY(-3px);
+  transform: translateY(-1px);
   border-color: var(--linha-forte);
+  box-shadow: var(--sombra);
 }
 .etiqueta {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  min-height: 24px;
-  padding: 2px 10px;
-  border-radius: 999px;
+  min-height: 22px;
+  padding: 1px 8px;
+  border-radius: 6px;
   background: var(--nevoa);
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 550;
   white-space: nowrap;
 }
 .etiqueta.feito {
@@ -256,7 +306,7 @@ button.carta:hover:not(:disabled) {
 }
 .etiqueta.atencao {
   background: var(--atencao-suave);
-  color: #8a4800;
+  color: var(--atencao);
 }
 .etiqueta.critico {
   background: var(--critico-suave);
@@ -265,6 +315,122 @@ button.carta:hover:not(:disabled) {
 .etiqueta.cor {
   background: var(--suave);
   color: var(--link);
+}
+/* Bandeja: o nome por fora, o conteúdo num miolo branco. É o cartão de número e de grupo do sistema. */
+.bandeja {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0 5px 5px;
+  border: 1px solid var(--linha);
+  border-radius: var(--r-g);
+  background: var(--bandeja);
+}
+.bandeja > header,
+.bandeja > .cabeca {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 4px 6px 4px 10px;
+  color: var(--tinta-2);
+  font-size: 13px;
+  font-weight: 500;
+}
+.bandeja > .miolo {
+  flex: 1;
+  min-width: 0;
+  padding: 14px 15px;
+  border: 1px solid var(--linha);
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: var(--sombra-p);
+}
+.valor {
+  font-size: 23px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+}
+/* O cifrão recua: quem lê procura o número. */
+.valor small {
+  color: var(--tinta-3);
+  font-size: inherit;
+  font-weight: 500;
+}
+/* Tabela de trabalho: cabeçalho na névoa, linha inteira tocável. */
+.tabela {
+  width: 100%;
+  border: 1px solid var(--linha);
+  border-radius: var(--r-g);
+  border-spacing: 0;
+  background: #fff;
+  overflow: hidden;
+}
+.tabela th {
+  height: 38px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--linha);
+  background: var(--nevoa);
+  color: var(--tinta-2);
+  font-size: 12.5px;
+  font-weight: 550;
+  text-align: left;
+  white-space: nowrap;
+}
+.tabela td {
+  height: 48px;
+  padding: 5px 12px;
+  border-bottom: 1px solid var(--linha);
+}
+.tabela tr:last-child td {
+  border-bottom: 0;
+}
+.tabela tbody tr {
+  transition: background-color 120ms;
+}
+.tabela tbody tr:hover {
+  background: var(--nevoa);
+}
+.tabela .num {
+  text-align: right;
+}
+/* Abas de uma tela: tinta e um traço, sem mancha. */
+.abas {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--linha);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.abas > * {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 11px;
+  color: var(--tinta-3);
+  font-size: 13.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.abas > *:hover {
+  color: var(--tinta);
+}
+.abas > [aria-selected='true'],
+.abas > [aria-current] {
+  color: var(--tinta);
+  font-weight: 600;
+}
+.abas > [aria-selected='true']::after,
+.abas > [aria-current]::after {
+  content: '';
+  position: absolute;
+  inset: auto 6px -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--cor);
 }
 .linha {
   display: flex;
@@ -297,11 +463,11 @@ button.carta:hover:not(:disabled) {
 
 /* Escolha curta entre poucas. */
 .pilula {
-  min-height: 44px;
-  padding: 0 16px;
+  min-height: var(--alvo);
+  padding: 0 12px;
   border: 1px solid var(--linha-forte);
-  border-radius: 999px;
-  font-size: 14px;
+  border-radius: var(--r);
+  font-size: 13px;
   font-weight: 500;
   white-space: nowrap;
   transition: background-color 180ms, border-color 180ms;
@@ -320,8 +486,8 @@ button.carta:hover:not(:disabled) {
 /* Palavra que se toca para mudar: a frase é o próprio controle. */
 .trecho {
   display: inline;
-  padding: 9px 2px;
-  margin: -9px 0;
+  padding: 4px 2px;
+  margin: -4px 0;
   border-radius: 6px;
   color: var(--link);
   font-weight: 600;
@@ -341,7 +507,7 @@ button.carta:hover:not(:disabled) {
 @keyframes sobe {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(6px);
   }
 }
 @keyframes surge {
@@ -355,7 +521,7 @@ button.carta:hover:not(:disabled) {
   }
 }
 .sobe {
-  animation: sobe 420ms var(--curva) calc(var(--i, 0) * 45ms) backwards;
+  animation: sobe 320ms var(--curva) calc(min(var(--i, 0), 8) * 28ms) backwards;
 }
 .surge {
   animation: surge 220ms ease-out backwards;
@@ -365,14 +531,14 @@ button.carta:hover:not(:disabled) {
 }
 
 .pagina {
-  padding: 28px 40px 40px;
+  padding: 20px 24px 32px;
 }
 @media (max-width: 900px) {
   .pagina {
-    padding: 20px 16px 32px;
+    padding: 16px 16px 32px;
   }
   h1 {
-    font-size: 26px;
+    font-size: 19px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

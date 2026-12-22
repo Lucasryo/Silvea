@@ -67,7 +67,7 @@
   }
   small {
     display: block;
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tinta-2);
   }
   .total {
@@ -75,21 +75,21 @@
     border-top: 1.5px solid var(--tinta);
   }
   strong {
-    font-size: 28px;
+    font-size: 22px;
     font-weight: 600;
     letter-spacing: -0.03em;
   }
   .aviso {
     padding: 12px 14px;
-    border-radius: 12px;
+    border-radius: var(--r);
     background: var(--atencao-suave);
-    font-size: 14px;
+    font-size: 13px;
   }
   .confere {
     display: flex;
     align-items: center;
     gap: 12px;
-    min-height: 48px;
+    min-height: var(--alvo-g);
     font-weight: 600;
     cursor: pointer;
   }

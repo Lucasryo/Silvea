@@ -54,7 +54,7 @@
     letter-spacing: 0.4em;
   }
   .ver {
-    min-height: 44px;
+    min-height: var(--alvo);
   }
   input[type='checkbox'] {
     width: 20px;
