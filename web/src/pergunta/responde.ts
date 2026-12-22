@@ -1,0 +1,148 @@
+import { agenda } from '../agenda/estado.svelte';
+import { busca, le } from '../nucleo/api';
+import { reais } from '../nucleo/dinheiro';
+import { pedidos } from '../nucleo/pedidos.svelte';
+import { rota } from '../nucleo/rota.svelte';
+import { sessao } from '../nucleo/sessao.svelte';
+import { alta, diaCurto, diaFalado, horaDe, partes, somaDias } from '../nucleo/tempo';
+import { plural, semAcento } from '../nucleo/texto';
+import type { Compromisso, Dia, Id, Profissional } from '../nucleo/tipos';
+import type { ItemEstoque } from '../gestao/tipos';
+import type { Lancamento } from '../dinheiro/tipos';
+import { frase as fraseDo, TIPOS, type Retorno } from '../retorno/regra';
+import { entende, type Pedido, type Tema } from './entende';
+
+export interface Linha { id: string; nome: string; sub: string; valor?: string; vai?: () => void }
+export interface Resposta {
+  /** O que a pessoa quer saber, numa frase. */
+  frase: string;
+  sub: string;
+  linhas: Linha[];
+  /** Quantas ficaram de fora da lista. */
+  mais: number;
+  /** De onde veio, e a tela que mostra tudo. */
+  fonte: string;
+  abre?: () => void;
+}
+
+interface Grade { profissionais: Profissional[]; compromissos: Compromisso[] }
+interface Vaga { profissional_id: Id; inicio: string }
+
+const PEDE: Record<Tema, () => boolean> = {
+  entrou: () => sessao.pode('VerFinanceiro'), saiu: () => sessao.pode('VerFinanceiro'), deve: () => sessao.pode('VerFinanceiro'),
+  confirmar: () => sessao.pode('VerAgenda'), faltou: () => sessao.pode('VerAgenda'), atendidos: () => sessao.pode('VerAgenda'),
+  livre: () => sessao.pode('VerAgenda'), esperando: () => sessao.pode('VerAgenda'), quem_vem: () => sessao.pode('VerAgenda'),
+  acabando: () => sessao.tem('estoque'), valeu: () => sessao.pode('VerIndicadores'),
+};
+/** Exemplos do que esta pessoa pode perguntar. */
+export function exemplos(): string[] {
+  const v: [Tema, string][] = [['valeu', 'A Silvea se pagou?'], ['confirmar', 'Quem falta confirmar amanhã?'], ['livre', 'Próximo horário livre'], ['entrou', 'Quanto entrou ontem?'], ['deve', 'Quem está devendo?'], ['faltou', 'Quem faltou nesta semana?'], ['acabando', 'O que está acabando?']];
+  return v.filter(([t]) => PEDE[t]()).map(([, x]) => x).slice(0, 4);
+}
+
+const CABEM = 5;
+const corta = (l: Linha[]): Pick<Resposta, 'linhas' | 'mais'> => ({ linhas: l.slice(0, CABEM), mais: Math.max(0, l.length - CABEM) });
+const ficha = (id: Id) => (): void => rota.vai(`/pacientes/${id}`);
+const naAgenda = (dia: Dia) => (): void => rota.vai(`/agenda${dia === sessao.hoje ? '' : `?dia=${dia}`}`);
+
+async function daAgenda(p: Pedido): Promise<{ v: Compromisso[]; prof: (id: Id) => string; nota: string }> {
+  // A agenda abre até 42 dias de uma vez: um mês cabe, um ano não.
+  const g = await le<Grade>(`/agenda${busca({ de: p.quando.de, ate: p.quando.ate })}`);
+  const dela = p.quem ? g.profissionais.filter((x) => semAcento(x.nome).split(' ').some((n) => n.startsWith(p.quem))) : [];
+  const ids = new Set(dela.map((x) => x.id));
+  const nomes = new Map(g.profissionais.map((x) => [x.id, x.curto]));
+  return { v: g.compromissos.filter((c) => !ids.size || ids.has(c.profissional_id)).sort((a, b) => (a.inicio < b.inicio ? -1 : 1)), prof: (id) => nomes.get(id) ?? '', nota: dela.length ? ` com ${dela.map((x) => x.curto).join(' e ')}` : '' };
+}
+const quandoFoi = (c: Compromisso, um: boolean): string => `${um ? '' : `${diaCurto(partes(c.inicio, sessao.fuso).dia)}, `}${horaDe(c.inicio, sessao.fuso)}`;
+
+interface Conta { quantos: number; soma: number; itens: Lancamento[] }
+const conta = (de: Dia, ate: Dia, tipo: Lancamento['tipo'], situacao: Lancamento['situacao']): Promise<Conta> => le<Conta>(`/caixa/maiores${busca({ de, ate, tipo, situacao })}`);
+
+async function caixa(p: Pedido): Promise<Resposta> {
+  const entra = p.tema === 'entrou';
+  const { de, ate } = p.quando;
+  const [foi, falta] = await Promise.all((['confirmado', 'previsto'] as const).map((s) => conta(de, ate, entra ? 'entrada' : 'saida', s))) as [Conta, Conta];
+  return {
+    frase: foi.soma ? `${entra ? 'Entraram' : 'Saíram'} ${reais(foi.soma)} ${p.quando.diz}.` : `Nada ${entra ? 'entrou' : 'saiu'} ${p.quando.diz}.`,
+    sub: falta.soma ? `Ainda ${entra ? 'faltam entrar' : 'faltam sair'} ${reais(falta.soma)}.` : '',
+    linhas: foi.itens.map((x) => ({ id: x.id, nome: x.paciente?.nome ?? x.descricao, sub: x.paciente ? x.descricao : x.categoria, valor: reais(x.valor) })),
+    mais: foi.quantos - foi.itens.length, fonte: 'Caixa', abre: () => rota.vai('/caixa'),
+  };
+}
+
+const FAZ: Record<Tema, (p: Pedido) => Promise<Resposta>> = {
+  entrou: caixa,
+  saiu: caixa,
+  async deve() {
+    const { quantos, soma, itens } = await conta(somaDias(sessao.hoje, -365), somaDias(sessao.hoje, -1), 'entrada', 'previsto');
+    return {
+      frase: quantos ? `${plural(quantos, 'conta venceu', 'contas venceram')} sem pagar: ${reais(soma)}.` : 'Ninguém está devendo.',
+      sub: 'No último ano, até ontem.',
+      linhas: itens.map((x) => ({ id: x.id, nome: x.paciente?.nome ?? x.convenio?.nome ?? x.descricao, sub: `venceu em ${diaCurto(x.vence_em)}`, valor: reais(x.valor), ...(x.paciente && { vai: ficha(x.paciente.id) }) })),
+      mais: quantos - itens.length, fonte: 'Caixa', abre: () => rota.vai('/caixa'),
+    };
+  },
+  async confirmar(p) {
+    const { v, prof, nota } = await daAgenda(p);
+    const f = v.filter((c) => c.situacao === 'marcado');
+    const um = p.quando.de === p.quando.ate;
+    return { frase: f.length ? `${plural(f.length, 'pessoa ainda não confirmou', 'pessoas ainda não confirmaram')} ${p.quando.diz}${nota}.` : `Todo mundo confirmou ${p.quando.diz}${nota}.`, sub: '', ...corta(f.map((c) => ({ id: c.id, nome: c.paciente.nome, sub: `${quandoFoi(c, um)}, ${prof(c.profissional_id)}`, vai: ficha(c.paciente.id) }))), fonte: 'Agenda', abre: naAgenda(p.quando.de) };
+  },
+  async faltou(p) {
+    const { v, prof, nota } = await daAgenda(p);
+    const f = v.filter((c) => c.situacao === 'faltou');
+    const foram = v.filter((c) => c.situacao === 'finalizado').length;
+    const um = p.quando.de === p.quando.ate;
+    return { frase: f.length ? `${plural(f.length, 'pessoa faltou', 'pessoas faltaram')} ${p.quando.diz}${nota}.` : `Ninguém faltou ${p.quando.diz}${nota}.`, sub: foram ? `${plural(foram, 'pessoa foi atendida', 'pessoas foram atendidas')}.` : '', ...corta(f.map((c) => ({ id: c.id, nome: c.paciente.nome, sub: `${quandoFoi(c, um)}, ${prof(c.profissional_id)}`, vai: ficha(c.paciente.id) }))), fonte: 'Agenda', abre: naAgenda(p.quando.de) };
+  },
+  async atendidos(p) {
+    const { v, prof, nota } = await daAgenda(p);
+    const f = v.filter((c) => c.situacao === 'finalizado');
+    const cada = [...Map.groupBy(f, (c) => c.profissional_id)].sort((a, b) => b[1].length - a[1].length);
+    return { frase: f.length ? `${plural(f.length, 'pessoa atendida', 'pessoas atendidas')} ${p.quando.diz}${nota}.` : `Ninguém foi atendido ${p.quando.diz}${nota}.`, sub: '', ...corta(cada.map(([id, x]) => ({ id, nome: prof(id), sub: '', valor: String(x.length) }))), fonte: 'Agenda', abre: naAgenda(p.quando.de) };
+  },
+  async quem_vem(p) {
+    const { v, prof, nota } = await daAgenda(p);
+    const f = v.filter((c) => c.situacao !== 'cancelado' && c.situacao !== 'faltou');
+    const falta = f.filter((c) => c.situacao === 'marcado').length;
+    const um = p.quando.de === p.quando.ate;
+    return { frase: f.length ? `${plural(f.length, 'horário marcado', 'horários marcados')} ${p.quando.diz}${nota}.` : `Ninguém marcado ${p.quando.diz}${nota}.`, sub: falta ? `${plural(falta, 'ainda não confirmou', 'ainda não confirmaram')}.` : '', ...corta(f.map((c) => ({ id: c.id, nome: c.paciente.nome, sub: `${quandoFoi(c, um)}, ${prof(c.profissional_id)}`, vai: ficha(c.paciente.id) }))), fonte: 'Agenda', abre: naAgenda(p.quando.de) };
+  },
+  async esperando() {
+    const v = agenda.doDia(sessao.hoje).filter((c) => c.situacao === 'chegou').sort((a, b) => ((a.chegou_em ?? '') < (b.chegou_em ?? '') ? -1 : 1));
+    return Promise.resolve({ frase: v.length ? `${plural(v.length, 'pessoa espera', 'pessoas esperam')} na recepção.` : 'Ninguém esperando agora.', sub: '', ...corta(v.map((c) => ({ id: c.id, nome: c.paciente.nome, sub: `${agenda.prof(c.profissional_id)?.curto ?? ''}, às ${horaDe(c.inicio, sessao.fuso)}`, ...(c.chegou_em && { valor: `${Math.max(0, Math.round((sessao.agora - Date.parse(c.chegou_em)) / 60_000))} min` }), vai: ficha(c.paciente.id) }))), fonte: 'Agenda', abre: naAgenda(sessao.hoje) });
+  },
+  async livre(p) {
+    const g = await le<Grade>(`/agenda${busca({ de: p.quando.de, ate: p.quando.de })}`);
+    const profs = g.profissionais.filter((x) => x.tipos.length && (!p.quem || semAcento(x.nome).split(' ').some((n) => n.startsWith(p.quem)))).slice(0, 4);
+    const um = p.quando.de !== sessao.hoje && p.quando.de === p.quando.ate;
+    const dias = um ? 1 : Math.min(14, Math.max(7, Math.round((Date.parse(p.quando.ate) - Date.parse(p.quando.de)) / 86_400_000) + 1));
+    const achou = (await Promise.all(profs.map(async (x) => (await le<{ itens: Vaga[] }>(`/agenda/vagas${busca({ profissional_id: x.id, tipo_id: x.tipos[0]!.id, de: p.quando.de < sessao.hoje ? sessao.hoje : p.quando.de, dias: String(dias) })}`)).itens.slice(0, p.quem ? CABEM : 2).map((v) => ({ v, x }))))).flat().sort((a, b) => (a.v.inicio < b.v.inicio ? -1 : 1));
+    const diz = (q: string): string => `${diaFalado(partes(q, sessao.fuso).dia, sessao.hoje)}, às ${horaDe(q, sessao.fuso)}`;
+    const abre = (v: Vaga, tipo: Id) => (): void => { pedidos.marcar = { paciente: null, tipo_id: tipo, vaga: { profissional_id: v.profissional_id, inicio: v.inicio } }; rota.vai('/agenda'); };
+    const i = achou[0];
+    return { frase: i ? `O próximo é ${diz(i.v.inicio)}, com ${i.x.curto}.` : `Nenhum horário livre ${um ? p.quando.diz : 'nos próximos dias'}.`, sub: i ? 'Toque num horário para marcar.' : '', ...corta(achou.map(({ v, x }) => ({ id: `${x.id}${v.inicio}`, nome: alta(diz(v.inicio)), sub: x.curto, vai: abre(v, x.tipos[0]!.id) }))), fonte: 'Agenda', abre: naAgenda(p.quando.de) };
+  },
+  async valeu(p) {
+    const d = await le<Retorno>(`/retorno${busca({ de: p.quando.de, ate: p.quando.ate })}`);
+    const vezes = d.mensalidade && d.total.recebido ? Math.floor(d.total.recebido / d.mensalidade) : 0;
+    return {
+      frase: vezes ? `A Silvea se pagou ${vezes > 1 ? `${vezes} vezes ` : ''}${p.quando.diz}.` : fraseDo(d),
+      sub: d.total.recebido ? `${reais(d.total.recebido)} de ${plural(d.total.quantos, 'pessoa que voltou', 'pessoas que voltaram')} porque alguém foi atrás.` : '',
+      ...corta(d.grupos.filter((g) => g.quantos).map((g) => ({ id: g.tipo, nome: TIPOS[g.tipo].t, sub: plural(g.quantos, 'pessoa', 'pessoas'), ...(g.recebido && { valor: reais(g.recebido) }) }))),
+      fonte: 'Retorno', abre: () => rota.vai('/retorno'),
+    };
+  },
+  async acabando() {
+    const { itens } = await le<{ itens: ItemEstoque[] }>('/estoque');
+    const v = itens.filter((x) => x.ativo && x.pedir).sort((a, b) => (a.falta_dias ?? 0) - (b.falta_dias ?? 0));
+    return { frase: v.length ? `${plural(v.length, 'material precisa', 'materiais precisam')} de compra.` : 'Nada acabando no estoque.', sub: v.length ? 'Acabam antes de uma entrega chegar.' : '', ...corta(v.map((x) => ({ id: x.id, nome: x.nome, sub: `${x.saldo} ${x.saldo === 1 ? x.unidade : x.unidades}`, ...(x.falta_dias !== null && { valor: x.falta_dias > 0 ? `${x.falta_dias} ${x.falta_dias === 1 ? 'dia' : 'dias'}` : 'acabou' }) }))), fonte: 'Estoque', abre: () => rota.vai('/estoque') };
+  },
+};
+
+/** Nulo quando a pergunta não é uma das que o sistema sabe, ou quando o cargo não vê aquilo. */
+export async function responde(texto: string): Promise<Resposta | 'sem_acesso' | null> {
+  const p = entende(texto, sessao.hoje);
+  if (!p) return null;
+  return PEDE[p.tema]() ? FAZ[p.tema](p) : 'sem_acesso';
+}

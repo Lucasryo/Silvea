@@ -114,6 +114,19 @@ async fn caixa_confere_o_pedido_e_pagina(dono: PgPool) {
     ids.dedup();
     assert_eq!(ids.len(), 150);
     assert_eq!(um["itens"][0]["atrasado"], true);
+    let conta = "/caixa/maiores?de=2026-05-01&ate=2026-05-31&tipo=entrada&situacao=previsto";
+    let m = p.certo(Financeiro, "GET", conta, Value::Null).await;
+    assert_eq!(
+        (&m["quantos"], &m["soma"], m["itens"].as_array().unwrap().len()),
+        (&json!(150), &json!(150), 5)
+    );
+    assert_eq!(p.erro(Recepcao, "GET", conta, Value::Null).await, e(403, "sem_acesso"));
+    let torta = conta.replace("previsto", "tudo");
+    assert_eq!(p.erro(Financeiro, "GET", &torta, Value::Null).await, e(422, "pedido_invalido"));
+    let vizinha = p.b.pede(1, Financeiro, "GET", conta, None).await.1;
+    assert_eq!(vizinha["quantos"], json!(0), "a vizinha não conta o dinheiro daqui");
+    let de_um = p.certo(Financeiro, "GET", &format!("{r}&paciente_id={}", novo_id()), Value::Null).await;
+    assert_eq!((&de_um["itens"], &de_um["somas"]["a_entrar"]), (&json!([]), &json!(0)));
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]

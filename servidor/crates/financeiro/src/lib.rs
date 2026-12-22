@@ -43,6 +43,7 @@ pub fn rotas() -> Router<App> {
         .route("/autorizacoes", get(autorizacoes::lista).post(autorizacoes::pede))
         .route("/autorizacoes/{id}", patch(autorizacoes::muda))
         .route("/caixa", get(caixa::lista).post(caixa::lanca))
+        .route("/caixa/maiores", get(caixa::maiores))
         .route("/caixa/{id}/confirmar", post(caixa::confirma))
         .route("/caixa/{id}/cancelar", post(caixa::cancela))
         .route("/caixa/{id}/devolver", post(corrige::devolve))

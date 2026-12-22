@@ -97,6 +97,8 @@ pub struct Periodo {
     de: Dia,
     ate: Dia,
     cursor: Option<Uuid>,
+    /// Só o que é deste paciente, nas linhas e nas somas.
+    paciente_id: Option<Uuid>,
 }
 
 #[derive(Serialize, FromRow)]
@@ -127,6 +129,7 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem, Busca(q): Busca<Period
     let itens = sqlx::query_as::<_, Lancamento>(concat!(
         colunas!(),
         "where l.dia between $2 and $3 \
+           and ($6::uuid is null or l.paciente_id = $6) \
            and ($4::uuid is null or (l.dia, l.id) > (select x.dia, x.id from lancamentos x where x.id = $4)) \
          order by l.dia, l.id limit $5"
     ))
@@ -135,6 +138,7 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem, Busca(q): Busca<Period
     .bind(q.ate)
     .bind(q.cursor)
     .bind(i64::from(PAGINA) + 1)
+    .bind(q.paciente_id)
     .fetch_all(&mut *tx)
     .await?;
     let somas = sqlx::query_as::<_, Somas>(
@@ -143,14 +147,74 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem, Busca(q): Busca<Period
                 coalesce(sum(valor) filter (where tipo = 'entrada' and situacao = 'previsto'), 0)::bigint as a_entrar, \
                 coalesce(sum(valor) filter (where tipo = 'saida' and situacao = 'previsto'), 0)::bigint as a_sair, \
                 coalesce(sum(taxa) filter (where situacao = 'confirmado'), 0)::bigint as taxas \
-         from lancamentos where dia between $1 and $2",
+         from lancamentos where dia between $1 and $2 and ($3::uuid is null or paciente_id = $3)",
     )
     .bind(q.de)
     .bind(q.ate)
+    .bind(q.paciente_id)
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;
     Ok(Json(Caixa { lista: Lista::corta(itens, PAGINA.into(), |l| l.id), somas }))
+}
+
+#[derive(Deserialize)]
+pub struct Quais {
+    de: Dia,
+    ate: Dia,
+    tipo: String,
+    situacao: String,
+}
+
+#[derive(Serialize)]
+pub struct Maiores {
+    quantos: i64,
+    soma: i64,
+    itens: Vec<Lancamento>,
+}
+
+/// A conta inteira de um período e as cinco maiores linhas dela. Quem pergunta "quem está devendo" precisa do
+/// total de verdade, não do que coube na primeira página.
+pub async fn maiores(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Busca(q): Busca<Quais>,
+) -> Resposta<Json<Maiores>> {
+    s.exige(Permissao::VerFinanceiro)?;
+    confere_dia(Some(q.de))?;
+    confere_dia(Some(q.ate))?;
+    if !(0..=366).contains(&(q.ate.0 - q.de.0).whole_days()) {
+        return Err(Erro::invalido("periodo_invalido", "Escolha um período de até um ano."));
+    }
+    if !matches!(q.tipo.as_str(), "entrada" | "saida")
+        || !matches!(q.situacao.as_str(), "previsto" | "confirmado")
+    {
+        return Err(Erro::invalido("pedido_invalido", "O endereço veio incompleto."));
+    }
+    let mut tx = app.tx(&s).await?;
+    let itens = sqlx::query_as::<_, Lancamento>(concat!(
+        colunas!(),
+        "where l.dia between $2 and $3 and l.tipo = $4 and l.situacao = $5 order by l.valor desc, l.id limit 5"
+    ))
+    .bind(&s.clinica.fuso)
+    .bind(q.de)
+    .bind(q.ate)
+    .bind(&q.tipo)
+    .bind(&q.situacao)
+    .fetch_all(&mut *tx)
+    .await?;
+    let (quantos, soma) = sqlx::query_as(
+        "select count(*), coalesce(sum(valor), 0)::bigint from lancamentos \
+         where dia between $1 and $2 and tipo = $3 and situacao = $4",
+    )
+    .bind(q.de)
+    .bind(q.ate)
+    .bind(&q.tipo)
+    .bind(&q.situacao)
+    .fetch_one(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(Maiores { quantos, soma, itens }))
 }
 
 pub async fn le(tx: &mut Tx, fuso: &str, id: Uuid) -> Resposta<Lancamento> {
