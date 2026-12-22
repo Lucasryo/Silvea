@@ -140,7 +140,9 @@ async fn regra_e_mensagem_voltam(dono: PgPool) {
         sqlx::query_scalar("select id from regras order by ordem desc").fetch_all(&b.dono).await.unwrap();
     b.vai_e_volta(G, "PUT", "/regras/ordem", json!({ "ids": regras })).await;
 
-    let msg = json!({ "id": novo_id(), "paciente_id": b.casas[0].paciente, "texto": "Seu horário mudou", "assunto": "aviso" });
+    // Hora marcada, dentro do horário de mensagens: com "agora", cada aprovação teria a sua, e refazer não daria igual.
+    let msg = json!({ "id": novo_id(), "paciente_id": b.casas[0].paciente, "texto": "Seu horário mudou", "assunto": "aviso",
+        "sair_em": "2040-01-09T15:00:00Z" });
     b.vai_e_volta(G, "POST", "/mensagens", msg.clone()).await;
     let mut msg = msg;
     msg["id"] = json!(novo_id());
