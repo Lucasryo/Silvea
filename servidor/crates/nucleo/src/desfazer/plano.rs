@@ -42,6 +42,8 @@ pub struct UmPasso {
     pub alvo_id: Option<Uuid>,
     /// O paciente, ou a coisa em que se mexeu.
     pub de_que: Option<String>,
+    /// Quanto, quando o passo é do caixa.
+    pub valor: Option<i64>,
     pub compromisso_id: Option<Uuid>,
     pub desfaz: Option<Uuid>,
     pub refaz: Option<Uuid>,
@@ -217,7 +219,8 @@ const PASSO: &str = "select p.id, p.quando, to_char(p.quando at time zone $2, 'D
         when 'procedimento' then (select i.nome from procedimentos i where i.id = p.alvo_id) \
         when 'profissional' then (select i.nome from profissionais i where i.id = p.alvo_id) \
         when 'usuario' then (select i.nome from usuarios i where i.id = p.alvo_id) \
-        when 'caixa' then (select i.descricao from lancamentos i where i.id = p.alvo_id) end) end as de_que, p.compromisso_id, p.desfaz, p.refaz, \
+        when 'caixa' then (select i.descricao from lancamentos i where i.id = p.alvo_id) end) end as de_que, case when p.alvo = 'caixa' then (select i.valor from lancamentos i where i.id = p.alvo_id) end as valor, \
+    p.compromisso_id, p.desfaz, p.refaz, \
     p.previa, p.desfeito_por, to_char(p.desfeito_em at time zone $2, 'DD/MM \"às\" HH24:MI') as desfeito_hora, \
     (select v.nome from passos d join usuarios v on v.id = d.usuario_id where d.id = p.desfeito_por) as desfeito_quem \
     from passos p left join usuarios u on u.id = p.usuario_id left join pacientes c on c.id = p.paciente_id";
@@ -278,6 +281,15 @@ fn titulo(motor: &Motor, p: &UmPasso) -> String {
 fn frase_do_junto(motor: &Motor, p: &UmPasso) -> String {
     let por = p.quem.as_deref().unwrap_or("paciente, pelo celular");
     format!("{}, em {}, por {por}", motor.acao(&p.alvo, &p.acao).map_or("Mudança", |a| a.titulo), p.hora)
+}
+
+/// Com o valor na frente, para quem cuida do dinheiro saber o que está marcando.
+fn frase_da_escolha(motor: &Motor, s: &Sessao, p: &UmPasso) -> String {
+    let frase = frase_do_junto(motor, p);
+    match p.valor.filter(|_| motor.acao(&p.alvo, &p.acao).is_some_and(|a| pode_fazer(a, s))) {
+        Some(v) => format!("{}. {frase}", frases::brl(v)),
+        None => frase,
+    }
 }
 
 /// Quem fez volta o próprio passo no mesmo dia. O do paciente, pelo celular, quem cuida disso volta no dia.
@@ -523,7 +535,7 @@ async fn opcionais(tx: &mut Tx, s: &Sessao, motor: &Arc<Motor>, plano: &Plano) -
         });
         sai.push(Junto {
             id,
-            frase: frase_do_junto(motor, p),
+            frase: frase_da_escolha(motor, s, p),
             obrigatorio: false,
             pode: nega.is_none(),
             por_que_nao: nega,

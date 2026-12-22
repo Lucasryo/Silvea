@@ -18,6 +18,7 @@
   import Vazio from '../pecas/Vazio.svelte';
   import Escreve from '../receita/Escreve.svelte';
   import PopReceitas from '../receita/PopReceitas.svelte';
+  import Ultimas from '../receita/Ultimas.svelte';
   import { doTexto, itemDe } from '../receita/leitura';
 
   const id = $derived(rota.pedacos[0] === 'receita' ? rota.pedacos[1] : undefined);
@@ -111,6 +112,7 @@
         </Tabela>
       {:else}<p class="nada">Ninguém na sua agenda hoje. Procure a pessoa pelo nome.</p>{/if}
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
+      {#if sessao.pode('VerProntuario')}<Ultimas />{/if}
     </section>
     <aside class="bandeja" aria-labelledby="t-outra">
       <header><h2 id="t-outra">Outra pessoa</h2></header>

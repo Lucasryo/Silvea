@@ -338,8 +338,9 @@ pub async fn eu(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> 
         .collect();
     let mut tx = app.tx(&s).await?;
     // O que falta para assinar. A tela avisa antes, e não na hora em que o paciente está esperando o papel.
-    let (tem_pin, tem_conselho): (bool, Option<bool>) = sqlx::query_as(
-        "select pin_hash is not null, (select nullif(trim(conselho), '') is not null from profissionais where id = $2) \
+    let (tem_pin, tem_conselho, provisoria): (bool, Option<bool>, bool) = sqlx::query_as(
+        "select pin_hash is not null, (select nullif(trim(conselho), '') is not null from profissionais where id = $2), \
+             exists (select 1 from senhas_provisorias where usuario_id = $1) \
          from usuarios where id = $1",
     )
     .bind(s.usuario)
@@ -352,6 +353,8 @@ pub async fn eu(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> 
     usuario["tem_conselho"] = tem_conselho.into();
     Ok(Json(json!({
         "usuario": usuario,
+        // Outra pessoa deu esta senha: a tela pede para escolher a própria.
+        "senha_provisoria": provisoria,
         "clinica": &*s.clinica,
         "permissoes": s.permissoes.nomes(),
         "modulos": ligados,

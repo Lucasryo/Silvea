@@ -267,7 +267,8 @@ pub async fn cobra(
 /// # Errors
 /// Banco fora do ar.
 pub async fn da_vez(tx: &mut Tx, orcamento: Uuid) -> Resposta<Option<Value>> {
-    let l: Option<(Uuid, i64, Dia, Option<i16>, Option<i16>)> = sqlx::query_as(
+    type Parcela = (Uuid, i64, Dia, Option<i16>, Option<i16>);
+    let l: Option<Parcela> = sqlx::query_as(
         "select id, valor, vence_em, parcela, parcelas from lancamentos \
          where orcamento_id = $1 and tipo = 'entrada' and situacao = 'previsto' order by vence_em, parcela, id limit 1",
     )

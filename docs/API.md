@@ -27,7 +27,7 @@ O que cada ação volta está em `DESFAZER.md`. Toda escrita que muda dado da cl
 | `GET /clinica` | Público. `{id, slug, nome, fuso, suspensa}` |
 | `POST /entrar` `{email, senha}` | 204 e o cookie, quando a pessoa não tem segundo fator ou está num aparelho confiável. Senão 200 `{falta: codigo ou ligar, passe, segundos}`, sem cookie: o resto está em `API-GESTAO.md`, em Segundo fator. 422 `entrada_errada`, 429 depois de 5 erros. 503 `cheio` quando muita gente entra junto, com a espera certa em `Retry-After` |
 | `POST /sair` | 204 |
-| `GET /eu` | `{usuario: {id, nome, email, cargo, profissional_id, tem_pin, tem_conselho}, clinica, permissoes: [nome], modulos: [id ligado para esta pessoa]}`. `tem_conselho` é null para quem não atende. Sem PIN ou sem conselho a pessoa não assina: avise antes |
+| `GET /eu` | `{usuario: {id, nome, email, cargo, profissional_id, tem_pin, tem_conselho}, clinica, permissoes: [nome], modulos: [id ligado para esta pessoa], senha_provisoria}`. `tem_conselho` é null para quem não atende. Sem PIN ou sem conselho a pessoa não assina: avise antes. `senha_provisoria: true` é senha que outra pessoa deu: a tela pede para escolher a própria em `PUT /eu/senha`, e o aviso some |
 | `GET /modulos` [ConfigurarModulos] | `{itens: [{grupo, id, nome, texto, padrao, depende, estado, cargos, usuarios, porcentagem, versao}]}`. `padrao`: `fixo`, `ligado`, `teste`, `desligado`, `em_breve` |
 | `PUT /modulos/{id}` [ConfigurarModulos] `{estado, cargos, usuarios, porcentagem, versao}` | `versao` 0 quando a clínica nunca mexeu. Devolve o item e vale na hora para todos. 409 `fixo`, `em_breve`, ou `depende` se o módulo de que precisa está desligado. 422 `pessoa_desconhecida` |
 | `GET /equipe` [GerenciarUsuarios] | `{itens: [{id, nome, email, cargo, permissoes, mais, menos, ativo, tem_pin, fator, versao}]}`. `fator` diz se o segundo fator está ligado |
@@ -35,7 +35,12 @@ O que cada ação volta está em `DESFAZER.md`. Toda escrita que muda dado da cl
 | `PATCH /equipe/{id}` [GerenciarUsuarios] `{versao, nome?, cargo?, mais?, menos?, ativo?}` | Devolve o item. Ninguém muda o próprio acesso: 409 `proprio_acesso`. Só a Gerência mexe em quem é da Gerência ou pode gerenciar pessoas: 403. Por isso a clínica nunca fica sem gerência. Mudar o acesso encerra as sessões da pessoa e fecha as telas dela na hora; mudar só o nome, não |
 | `PUT /eu/pin` `{senha, pin, pin_antigo?}` | 204. PIN de 4 a 6 números. `pin_antigo` leva o certificado digital junto; sem ele o certificado fica travado até a pessoa pôr o arquivo de novo. 422 `senha_errada`, `pin_invalido` ou `pin_errado`, 429 |
 | `PUT /eu/senha` `{atual, nova}` | 204. Encerra as outras sessões e esquece os aparelhos confiáveis. 422 `senha_errada`, `senha_fraca` ou `senha_igual`, 429 |
-| `GET /auditoria?cursor&alvo_id&usuario_id` [VerAuditoria] | `{itens: [{id, quando, usuario: {id, nome} ou null, acao, alvo, alvo_id, detalhe}], cursor}` |
+| `POST /eu/conferir` `{pin}` ou `{senha}` | 204. A tela travou e a mesma pessoa voltou: só confere, a sessão é a de antes. 422 `pin_errado`, `sem_pin`, `senha_errada` ou `pedido_invalido` (os dois ou nenhum). 429 `muitas_tentativas`, com a mesma conta de assinar (PIN) e de entrar (senha) |
+| `GET /eu/aparelhos` | `{telas: [{id, aparelho: {tipo, nome}, desde, visto_em, esta}], confiaveis: [{id, nome, desde, visto_em, expira_em}]}`. Onde a própria pessoa está dentro agora. Os de confiança se esquecem em `POST /eu/aparelhos/esquecer` |
+| `POST /eu/aparelhos/encerrar` `{id?}` | `{encerradas}`. Uma tela da própria pessoa, ou todas menos esta. A tela em que se está sai por `POST /sair` |
+| `POST /equipe/{id}/senha` `{pin, senha, motivo}` [GerenciarUsuarios] | 204. Senha provisória para quem esqueceu. A pessoa cai de todas as telas e dos aparelhos de confiança; PIN e segundo fator continuam. 409 `proprio_acesso`; 422 `falta_motivo`, `senha_fraca`, `pin_errado`; 403 quando quem pede não é Gerência e a pessoa manda na equipe |
+| `GET /auditoria?cursor&alvo_id&usuario_id&acao` [VerAuditoria] | `{itens: [{id, quando, usuario: {id, nome} ou null, acao, alvo, alvo_id, alvo_nome, paciente: {id, nome} ou null, detalhe}], cursor}`. `alvo_nome` é a coisa ou a pessoa em que se mexeu, nulo quando não há nome. Nome de paciente só para quem tem VerFichaPaciente |
+| `GET /auditoria/acoes` [VerAuditoria] | `{itens: [acao]}`, só as que já aconteceram nesta clínica, para o filtro |
 
 ## Pacientes
 | Rota | O que faz |
@@ -100,6 +105,7 @@ Situação: `marcado`, `confirmado`, `chegou`, `atendimento`, `finalizado`, `fal
 | `GET /frases`, `PUT /frases/{atalho}` `{texto}`, `DELETE /frases/{atalho}` [EditarProntuario] | `{itens: [{atalho, texto, minha}]}`. As da pessoa ganham das da clínica. Gravar e apagar mexem só nas da pessoa: 204 |
 | `GET /medicamentos?busca` [Prescrever] | Até 20: `{itens: [{id, nome, unidade, tipo}]}`. Começo de qualquer palavra, sem ligar para acento |
 | `POST /receitas` [Prescrever] `{id?, paciente_id, atendimento_id?, itens}` | 201 receita com `avisos` |
+| `GET /receitas?situacao&cursor` [VerProntuario] | `{itens: [{id, paciente_id, paciente, situacao, remedios: [nome], criada_em, assinada_em}], cursor}`. Só as de quem pede, da mais nova à mais antiga. 403 para quem não atende |
 | `GET /receitas/{id}` [VerProntuario] | `{id, paciente: {id, nome, nome_social, nascimento}, profissional: {id, nome, conselho}, atendimento_id, situacao, itens, avisos, criada_em, assinada_em, resumo_hash, cancelada_em, cancelada_motivo, versao}`. Rascunho recalcula os avisos; assinada mostra os que foram vistos |
 | `PUT /receitas/{id}` [Prescrever] `{versao, itens}` | Receita com `avisos`. O rascunho grava com qualquer aviso. 409 `assinada` |
 | `DELETE /receitas/{id}` [Prescrever] | 204. Só rascunho, e só de quem escreveu. 409 `assinada`. O histórico guarda que houve |

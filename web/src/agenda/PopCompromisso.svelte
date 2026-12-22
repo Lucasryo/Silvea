@@ -14,6 +14,7 @@
   import Falta from '../pix/Falta.svelte';
   import Chamar from '../sala/Chamar.svelte';
   import { agenda } from './estado.svelte';
+  import { passos as feitos } from '../desfazer/passos.svelte';
   import { CAMINHO, movel, NOME, passos } from './grade';
 
   interface Props { id: Id; de: Origem; onfecha: () => void; onmuda: (id: Id) => void; oncelular: (c: Compromisso) => void }
@@ -39,14 +40,20 @@
   function nomeDo(p: Situacao): string {
     if (c?.situacao === 'chegou' && p === 'confirmado') return 'Desfazer chegada';
     if (c?.situacao === 'atendimento' && p === 'chegou') return 'Voltar à recepção';
+    if (c?.situacao === 'finalizado' && p === 'atendimento') return 'Reabrir o atendimento';
     return { chegou: 'Já chegou', faltou: 'Faltou', confirmado: 'Confirmou', marcado: 'Ainda não confirmou', atendimento: 'Já entrou', finalizado: 'Atendimento feito', cancelado: 'Cancelar' }[p];
   }
   const outros = $derived(pode.filter((p) => p !== primeiroPasso?.[0] && p !== 'cancelado' && !(meu && p === 'atendimento') && !(p === 'marcado' && c?.situacao === 'chegou')));
 
+  /** Os botões que andam para trás, e o passo que cada um desfaz. */
+  const ATRAS: Partial<Record<`${Situacao}>${Situacao}`, string>> = { 'chegou>confirmado': 'chegou', 'atendimento>chegou': 'comecou', 'finalizado>atendimento': 'finalizou', 'faltou>marcado': 'faltou' };
+
   async function passa(p: Situacao, fecha: () => void, m?: string): Promise<void> {
     if (!c) return;
     const nome = c.paciente.nome;
+    const atras = ATRAS[`${c.situacao}>${p}`];
     fecha();
+    if (atras && (await feitos.voltaDe(id, atras, de))) return;
     if ((await agenda.passa(id, p, m)) && p === 'finalizado') festa.mostra('Atendimento feito', nome);
   }
   async function atende(fecha: () => void): Promise<void> {

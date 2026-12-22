@@ -44,6 +44,21 @@ class Passos {
       else avisos.ruim(recado(e));
     }
   }
+  /**
+   * O botão que anda para trás no cartão de um horário é o mesmo desfazer, para perguntar do dinheiro que entrou
+   * junto. Devolve se achou o passo; sem ele, ou sem direito sobre ele, a tela segue pelo caminho simples.
+   */
+  async voltaDe(compromisso: string, acao: string, de?: Origem): Promise<boolean> {
+    try {
+      const { itens } = await le<{ itens: PassoNaLista[] }>(`/passos?compromisso_id=${compromisso}`);
+      const p = itens.find((x) => x.alvo === 'compromisso' && x.acao === acao && !x.desfaz && !x.desfeito);
+      if (!p?.pode_desfazer) return false;
+      await this.volta(p.id, false, de);
+      return true;
+    } catch {
+      return false;
+    }
+  }
   async confirma(id: string, refaz: boolean, p: Previa, o: { junto?: string[]; motivo?: string; pin?: string; em?: unknown }): Promise<void> {
     this.#calado = true;
     try {

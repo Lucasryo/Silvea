@@ -74,6 +74,8 @@ pub struct Item {
 
 #[derive(Serialize, Deserialize, Clone)]
 pub struct Fechado {
+    /// Um dos fechamentos do mês: é por ele que a tela acha o passo para desfazer.
+    id: Uuid,
     pub em: Hora,
     pub por: String,
 }
@@ -132,7 +134,7 @@ async fn mesa(tx: &mut Tx, s: &Sessao, mes: Mes, so: Option<Uuid>) -> Resposta<M
     Ok(sqlx::query_as(
         "select (now() at time zone $1)::date as hoje, \
             exists (select 1 from repasse_fechamentos f where f.mes = $2 and f.reaberto_em is null) as esta_fechado, \
-            (select coalesce(jsonb_agg(jsonb_build_object('profissional_id', f.profissional_id, 'em', f.fechado_em, \
+            (select coalesce(jsonb_agg(jsonb_build_object('id', f.id, 'profissional_id', f.profissional_id, 'em', f.fechado_em, \
                 'por', u.nome, 'guardado', f.resumo)), '[]') \
              from repasse_fechamentos f join usuarios u on u.id = f.fechado_por \
              where f.mes = $2 and f.reaberto_em is null and ($3::uuid is null or f.profissional_id = $3)) as fechamentos, \
@@ -638,11 +640,11 @@ pub async fn fecha(
     if total != f.conferido {
         return Err(total_mudou());
     }
-    let em = guarda(&mut tx, &s, f.mes, hoje, &itens, &contas).await.map_err(traduz)?;
+    let (em, id) = guarda(&mut tx, &s, f.mes, hoje, &itens, &contas).await.map_err(traduz)?;
     tx.commit().await?;
     Ok(Json(Repasses {
         mes: f.mes,
-        fechado: Some(Fechado { em, por: s.nome.clone() }),
+        fechado: Some(Fechado { id, em, por: s.nome.clone() }),
         total,
         itens,
         reabertos,
@@ -658,7 +660,7 @@ async fn guarda(
     hoje: Dia,
     itens: &[Item],
     contas: &[Conta],
-) -> Resposta<Hora> {
+) -> Resposta<(Hora, Uuid)> {
     let mut por_pessoa: BTreeMap<Uuid, Vec<&Conta>> = BTreeMap::new();
     for c in contas {
         por_pessoa.entry(c.linha.profissional_id).or_default().push(c);
@@ -709,7 +711,7 @@ async fn guarda(
             );
         }
     }
-    let em: Hora = sqlx::query_scalar(
+    let feito: (Hora, Uuid) = sqlx::query_as(
         "with f as (insert into repasse_fechamentos (clinica_id, id, profissional_id, mes, total, resumo, resumo_hash, \
                       fechado_por) \
                     select $1, x.id, x.profissional_id, $3, x.total, x.resumo, decode(x.hash, 'hex'), $2 \
@@ -718,7 +720,7 @@ async fn guarda(
               h as (insert into auditoria (clinica_id, id, usuario_id, acao, alvo, alvo_id, detalhe) \
                     select $1, id_em_ordem(), $2, 'fechou', 'repasse', f.id, \
                       jsonb_build_object('mes', $3::date, 'profissional_id', f.profissional_id, 'total', f.total) from f) \
-         select now() from (select avisa('repasse', f.id, 1) from f) a limit 1",
+         select now(), a.id from (select f.id, avisa('repasse', f.id, 1) from f) a limit 1",
     )
     .bind(s.clinica.id)
     .bind(s.usuario)
@@ -783,7 +785,7 @@ async fn guarda(
         .fetch_all(&mut **tx)
         .await?;
     }
-    Ok(em)
+    Ok(feito)
 }
 
 #[derive(Deserialize)]

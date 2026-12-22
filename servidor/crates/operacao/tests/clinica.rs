@@ -419,3 +419,43 @@ async fn suspensa_le_e_nao_escreve(dono: PgPool) {
     assert!(!tipos(&painel(&b, 0, Cargo::Recepcao).await).contains(&"contrato"));
     assert_eq!(b.pede(1, g, "POST", "/tarefas", Some(c)).await.0, S::CREATED, "a outra clínica segue normal");
 }
+
+/// Aprovar de noite não acorda ninguém: a mensagem espera a hora que a clínica escolheu.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn mensagem_espera_a_hora_da_clinica(dono: PgPool) {
+    let b = Banca::com_motor(dono, operacao::rotas(), operacao::area()).await;
+    let g = Cargo::Gerencia;
+    let hora = async |casa: usize, quando: &str| -> String {
+        sqlx::query_scalar(
+            "select to_char(hora_de_mandar(c.id, $2::text::timestamp at time zone c.fuso) at time zone c.fuso, 'DD HH24:MI') \
+             from clinicas c where c.id = $1",
+        )
+        .bind(b.casas[casa].id)
+        .bind(quando)
+        .fetch_one(&b.dono)
+        .await
+        .unwrap()
+    };
+    for (entra, sai) in
+        [("06:10", "21 08:00"), ("08:00", "21 08:00"), ("17:59", "21 17:59"), ("18:00", "22 08:00")]
+    {
+        assert_eq!(hora(0, &format!("2036-12-21 {entra}")).await, sai);
+    }
+    let l = b.pede(0, g, "GET", "/ajustes", None).await.1;
+    let a =
+        l["itens"].as_array().unwrap().iter().find(|a| a["chave"] == "horario_mensagens").unwrap().clone();
+    assert_eq!(a["cumpre"], true, "{a}");
+    let muda = json!({ "valor": "8a20", "versao": a["versao"] });
+    let (st, v) = b.pede(0, g, "PUT", "/ajustes/horario_mensagens", Some(muda)).await;
+    assert!(st.is_success(), "{v}");
+    assert_eq!(hora(0, "2036-12-21 19:30").await, "21 19:30");
+    assert_eq!(hora(1, "2036-12-21 19:30").await, "22 08:00", "a vizinha não mudou");
+
+    // De ponta a ponta: marcada para as 23h, aprovada, fica para as 8h do outro dia.
+    let c = json!({ "id": novo_id(), "paciente_id": b.casas[0].paciente, "texto": "Sua consulta é amanhã.",
+        "assunto": "confirmacao", "sair_em": "2036-12-22T02:00:00Z" });
+    let (_, m) = b.pede(0, Cargo::Recepcao, "POST", "/mensagens", Some(c)).await;
+    let rota = format!("/mensagens/{}/aprovar", m["id"].as_str().unwrap());
+    let (st, m) = b.pede(0, Cargo::Recepcao, "POST", &rota, Some(json!({ "versao": 1 }))).await;
+    assert_eq!((st, m["sair_em"].as_str().unwrap().get(..16)), (S::OK, Some("2036-12-22T11:00")), "{m}");
+}

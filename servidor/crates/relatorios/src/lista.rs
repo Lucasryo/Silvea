@@ -18,6 +18,7 @@ use crate::{
     arquivo::{self, Capa},
     forma::{Dia, Tabela, Trecho, totais, trecho},
     modelos::{MODELOS, Modelo},
+    palavras,
 };
 
 /// Na tela e no arquivo. Acima disto ninguém lê, e o servidor não monta um ano inteiro na memória.
@@ -97,6 +98,15 @@ pub async fn roda(
         .collect();
     let cortada = linhas.len() > limite;
     linhas.truncate(limite);
+    if m.id == "equipe" {
+        // O histórico guarda códigos. Quem lê o relatório recebe a frase.
+        for l in &mut linhas {
+            if let [_, Value::String(alvo), Value::String(acao), ..] = &mut l[..] {
+                *acao = palavras::fez(alvo, acao);
+                *alvo = palavras::onde(alvo);
+            }
+        }
+    }
     Ok(Tabela { colunas: m.colunas, total: totais(m.colunas, &linhas), linhas, cortada })
 }
 

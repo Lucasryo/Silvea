@@ -8,7 +8,10 @@ use sqlx::FromRow;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::forma::{Dia, Hora, trecho};
+use crate::{
+    forma::{Dia, Hora, trecho},
+    palavras::fez,
+};
 
 const NO_MAXIMO: i64 = 200;
 
@@ -69,7 +72,7 @@ fn pelo_botao(alvo: &str, acao: &str) -> String {
         ("orcamento", "enviou") => "Envio do orçamento desfeito",
         ("orcamento", "respondeu") => "Resposta do orçamento desfeita",
         ("bloqueio", "bloqueou") => "Bloqueio da agenda desfeito",
-        _ => return format!("Desfeito: {}", acao.replace('_', " ")),
+        _ => return format!("Desfeito: {}", fez(alvo, acao)),
     };
     t.into()
 }
@@ -202,7 +205,7 @@ mod testes {
         assert_eq!(passo(Some("cancelado"), "marcado").as_deref(), Some("Cancelamento desfeito"));
         assert_eq!(nome(&linha("tarefa", "reabriu", None, json!({}))), None);
         let d = nome(&linha("orcamento", "desfez", None, json!({ "acao": "mudou" })));
-        assert_eq!(d.as_deref(), Some("Desfeito: mudou"));
+        assert_eq!(d.as_deref(), Some("Desfeito: Mudou um orçamento"));
         let d = nome(&linha("compromisso", "desfez", None, json!({ "acao": "chegou" })));
         assert_eq!(d.as_deref(), Some("Chegada desfeita"));
     }

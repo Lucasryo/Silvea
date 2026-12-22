@@ -68,6 +68,14 @@ async fn segredo_nao_fica_no_banco_e_vale_um_aparelho(dono: PgPool) {
     assert_eq!((st, &v["paciente"]), (StatusCode::OK, &json!("Nair")), "{v}");
     let k = h[header::SET_COOKIE].to_str().unwrap();
     assert!(k.contains("HttpOnly") && k.contains("SameSite=Strict") && k.contains("Path=/api/v1/p"), "{k}");
+    // Quem cuida dos dados aparece quando a clínica diz quem é.
+    assert_eq!(v["encarregado_dados"], Value::Null);
+    for (casa, nome) in [(0, "Sofia Lins, dados@lumiar.exemplo"), (1, "da vizinha")] {
+        sqlx::query("insert into ajustes (clinica_id, chave, valor) values ($1, 'encarregado_dados', to_jsonb($2::text))")
+            .bind(b.casas[casa].id).bind(nome).execute(&b.dono).await.unwrap();
+    }
+    let v = b.celular(&mut a, "POST", "/p/abrir", json!({})).await.1;
+    assert_eq!(v["encarregado_dados"], "Sofia Lins, dados@lumiar.exemplo");
     // Reabre sem a data no mesmo aparelho. Quem abre em outro tira o primeiro.
     assert_eq!(b.celular(&mut a, "POST", "/p/abrir", json!({})).await.0, StatusCode::OK);
     let mut outro = Celular { cookie: None, ..a.clone() };

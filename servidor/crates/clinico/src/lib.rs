@@ -6,9 +6,9 @@ pub mod assinar;
 mod atendimentos;
 pub mod avisos;
 mod catalogo;
-mod ficha;
 mod desfazer;
 mod engano;
+mod ficha;
 mod frases;
 mod infusao;
 mod leitura;
@@ -43,7 +43,7 @@ pub fn rotas() -> Router<App> {
         .route("/frases", get(frases::lista))
         .route("/frases/{atalho}", put(frases::grava).delete(frases::apaga))
         .route("/medicamentos", get(catalogo::busca))
-        .route("/receitas", post(receitas::cria))
+        .route("/receitas", get(receitas::minhas).post(receitas::cria))
         .route("/receitas/{id}", get(receitas::le).put(receitas::grava).delete(receitas::apaga))
         .route("/receitas/{id}/papel", get(papel::receita))
         .route("/receitas/{id}/assinar", post(receitas::assina))

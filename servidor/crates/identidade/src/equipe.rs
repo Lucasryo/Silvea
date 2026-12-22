@@ -23,7 +23,7 @@ const COLUNAS: &str = "select id, nome, email, cargo, permissoes_mais as mais, p
 pub struct Pessoa {
     id: Uuid,
     nome: String,
-    email: String,
+    pub email: String,
     cargo: Cargo,
     mais: i64,
     menos: i64,

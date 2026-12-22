@@ -30,7 +30,7 @@ export function leva(d: Decisao): void {
     case 'estoque':
       return rota.vai(id ? `/estoque?item=${id}` : '/estoque');
     case 'orcamentos':
-      return rota.vai('/orcamentos');
+      return rota.vai(id ? `/orcamentos?abre=${id}` : '/orcamentos');
     case 'configuracoes':
       return rota.vai('/configuracoes');
     case 'interno':

@@ -9,12 +9,12 @@ use assinatura::{
 use axum::{Json, extract::State, http::StatusCode};
 use nucleo::{
     App, Erro, Permissao, Resposta, Sessao,
-    erro::{Caminho, Corpo},
+    erro::{Busca, Caminho, Corpo},
     novo_id,
     sessao::Quem,
 };
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 use sqlx::types::Json as Jsonb;
 use time::{OffsetDateTime, serde::rfc3339};
 use uuid::Uuid;
@@ -227,6 +227,57 @@ async fn busca(tx: &mut nucleo::banco::Tx, s: &Sessao, id: Uuid) -> Resposta<Opt
     .bind(id)
     .fetch_optional(&mut **tx)
     .await?)
+}
+
+#[derive(Deserialize)]
+pub struct Filtro {
+    situacao: Option<String>,
+    cursor: Option<Uuid>,
+}
+
+/// O que a lista mostra: os nomes, sem a dose. Para ler inteira, abre-se a receita.
+#[derive(sqlx::FromRow, Serialize)]
+struct NaLista {
+    id: Uuid,
+    paciente_id: Uuid,
+    paciente: String,
+    situacao: String,
+    remedios: Vec<String>,
+    #[serde(with = "rfc3339")]
+    criada_em: OffsetDateTime,
+    #[serde(with = "rfc3339::option")]
+    assinada_em: Option<OffsetDateTime>,
+}
+
+const PAGINA: usize = 20;
+
+/// As receitas de quem escreve, da mais nova para a mais antiga. As dos colegas ficam no prontuário do paciente.
+pub async fn minhas(State(app): State<App>, Quem(s): Quem, Busca(f): Busca<Filtro>) -> Resposta<Json<Value>> {
+    s.exige(Permissao::VerProntuario)?;
+    let profissional = s.exige_profissional()?;
+    if f.situacao.as_deref().is_some_and(|x| !["rascunho", "assinada", "cancelada"].contains(&x)) {
+        return Err(Erro::invalido("pedido_invalido", "Escolha rascunho, assinada ou cancelada."));
+    }
+    let mut tx = app.tx(&s).await?;
+    let mut itens: Vec<NaLista> = sqlx::query_as(
+        "select r.id, r.paciente_id, coalesce(p.nome_social, p.nome) as paciente, r.situacao, r.criada_em, r.assinada_em, \
+             array(select i ->> 'nome' from jsonb_array_elements(r.itens) i) as remedios \
+         from receitas r join pacientes p on p.id = r.paciente_id \
+         where r.profissional_id = $1 and ($2::text is null or r.situacao = $2) \
+             and ($3::uuid is null or (r.criada_em, r.id) < (select u.criada_em, u.id from receitas u where u.id = $3)) \
+         order by r.criada_em desc, r.id desc limit $4",
+    )
+    .bind(profissional)
+    .bind(f.situacao)
+    .bind(f.cursor)
+    .bind(i64::try_from(PAGINA + 1).unwrap_or(21))
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    let mais = itens.len() > PAGINA;
+    itens.truncate(PAGINA);
+    let cursor = itens.last().filter(|_| mais).map(|r| r.id);
+    Ok(Json(json!({ "itens": itens, "cursor": cursor })))
 }
 
 pub async fn le(

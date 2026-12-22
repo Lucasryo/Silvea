@@ -3,12 +3,13 @@
 
 mod anotacoes;
 mod arquivo;
-mod desfeito;
 mod desfazer;
+mod desfeito;
 mod forma;
 mod lista;
 mod modelos;
 mod opinioes;
+mod palavras;
 mod papel;
 mod rdo;
 mod retorno;

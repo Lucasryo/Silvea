@@ -46,8 +46,16 @@ pub async fn abre(
     }
     // Cancelado ou trocado depois do envio: para quem está de fora, é um link que não abre.
     .ok_or_else(fechado)?;
+    // Quem o paciente procura para falar dos dados dele. A lei pede que esteja à vista.
+    let encarregado: Option<String> = sqlx::query_scalar(
+        "select nullif(btrim(valor #>> '{}'), '') from ajustes where chave = 'encarregado_dados'",
+    )
+    .fetch_optional(&mut *tx)
+    .await?
+    .flatten();
     tx.commit().await?;
     let corpo = json!({
+        "encarregado_dados": encarregado,
         "assunto": l.assunto,
         "expira_em": l.expira_em.format(&Rfc3339).ok(),
         // Só como a pessoa é chamada.
