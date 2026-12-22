@@ -27,6 +27,7 @@
     erro = '';
     try {
       await pede('PUT', pin ? '/eu/pin' : '/eu/senha', pin ? { senha: atual, pin: novo, pin_antigo: antigo || undefined } : { atual, nova: novo });
+      if (pin && sessao.eu) sessao.eu = { ...sessao.eu, usuario: { ...sessao.eu.usuario, tem_pin: true } };
       festa.mostra(pin ? 'PIN pronto' : 'Senha trocada', pin ? 'É ele que assina e confirma por você.' : 'Os seus outros aparelhos saíram.');
       if (!primeiro) avisos.mostra(pin ? 'O PIN novo já vale.' : 'A senha nova já vale.');
       fecha();
