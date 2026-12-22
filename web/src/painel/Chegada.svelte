@@ -65,6 +65,14 @@
   .barra .sim {
     background: var(--cor);
   }
+  @media (max-width: 560px) {
+    .barra {
+      flex: 1 0 100%;
+    }
+    .barra i {
+      flex: 1;
+    }
+  }
   b {
     display: block;
     font-weight: 600;

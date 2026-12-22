@@ -36,7 +36,8 @@
     display: flex;
   }
   button {
-    flex: 1;
+    /* Cada opção parte do tamanho do próprio nome: dividir por igual jogava o nome comprido para fora. */
+    flex: 1 1 auto;
     min-width: var(--alvo);
     min-height: calc(var(--alvo) - 4px);
     /* A área de toque passa da borda para dar os 44 pontos. */
