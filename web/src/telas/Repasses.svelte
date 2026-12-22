@@ -10,9 +10,10 @@
   import { reais } from '../nucleo/dinheiro';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
-  import { diaCurto, partes } from '../nucleo/tempo';
+  import { alta, diaCurto, partes } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
   import type { AgendaResposta, Procedimento } from '../nucleo/tipos';
+  import { TEM_PAPEL } from '../pecas/novas/papel';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Abas from '../pecas/novas/Abas.svelte';
@@ -81,10 +82,11 @@
   const uma = $derived(d?.itens.find((r) => r.profissional.id === escolhida) ?? d?.itens[0]);
   type Aberto =
     | { q: 'linhas'; r: Repasse; qual: Qual; de: Origem } | { q: 'ajuste'; r: Repasse; de: Origem } | { q: 'fechar'; de: Origem }
-    | { q: 'regra'; para?: { quem: string; falta?: SemRegra }; de: Origem } | { q: 'encerrar'; r: Regra; de: Origem } | { q: 'rio'; id: string; de: Origem };
+    | { q: 'regra'; para?: { quem: string; falta?: SemRegra }; de: Origem } | { q: 'encerrar'; r: Regra; de: Origem } | { q: 'rio'; id: string; de: Origem } | { q: 'papel'; r: Repasse; de: Origem };
   let pop = $state.raw<Aberto | null>(null);
   const some = (p: Aberto): void => void (pop === p && (pop = null));
   const ver = (r: Repasse) => (q: Qual | 'ajuste', de: Origem): void => void (pop = q === 'ajuste' ? { q, r, de } : { q: 'linhas', r, qual: q, de });
+  const papel = (r: Repasse) => (TEM_PAPEL ? (de: Origem): void => void (pop = { q: 'papel', r, de }) : undefined);
 </script>
 
 <h1 class="so-leitor">Repasses</h1>
@@ -123,14 +125,14 @@
         {#if uma && !estreita.current}
           <section class="bandeja rio" aria-label="Caminho do dinheiro de {uma.profissional.nome}">
             <header><i style:background={pasta(uma.profissional.id)}></i><h2 class="corta">{uma.profissional.nome}</h2></header>
-            <div class="miolo">{#key uma.profissional.id}<RioPessoa r={uma} teto={alto} onver={ver(uma)} />{/key}</div>
+            <div class="miolo">{#key uma.profissional.id}<RioPessoa r={uma} teto={alto} onver={ver(uma)} onpapel={papel(uma)} />{/key}</div>
           </section>
         {/if}
       {:else}
         {const r = $derived(d.itens[0]!)}
         <section class="bandeja rio">
           <header><h2>{d.fechado ? `Seu repasse de ${nome}` : `O que você tem a receber em ${nome}`}</h2></header>
-          <div class="miolo"><RioPessoa {r} teto={alto} onver={ver(r)} so />{#if d.fechado}<p class="miudo">Fechado {diaCurto(partes(d.fechado.em, sessao.fuso).dia)}. Não muda mais.</p>{/if}</div>
+          <div class="miolo"><RioPessoa {r} teto={alto} onver={ver(r)} onpapel={papel(r)} so />{#if d.fechado}<p class="miudo">Fechado {diaCurto(partes(d.fechado.em, sessao.fuso).dia)}. Não muda mais.</p>{/if}</div>
         </section>
         <section class="bandeja"><header><h2>Linha a linha</h2></header><div class="miolo">{#if meu.dado}<Linhas linhas={meu.dado} qual="a_receber" />{:else if meu.erro}<p class="erro" role="alert">{meu.erro}</p>{/if}</div></section>
       {/if}
@@ -146,7 +148,8 @@
     {const p = pop}
     {#if p.q === 'rio'}
       {const r = $derived(d?.itens.find((x) => x.profissional.id === p.id))}
-      {#if r}<Pop titulo={r.profissional.nome} sub="O caminho do dinheiro em {nome}" tipo="gaveta" largura={420} de={p.de} onfecha={() => some(p)}>{#snippet children()}<RioPessoa {r} teto={alto} onver={ver(r)} />{/snippet}</Pop>{/if}
+      {#if r}<Pop titulo={r.profissional.nome} sub="O caminho do dinheiro em {nome}" tipo="gaveta" largura={420} de={p.de} onfecha={() => some(p)}>{#snippet children()}<RioPessoa {r} teto={alto} onver={ver(r)} onpapel={papel(r)} />{/snippet}</Pop>{/if}
+    {:else if p.q === 'papel'}{#await import('../papel/VerPapel.svelte') then { default: VerPapel }}<VerPapel titulo="Repasse de {p.r.profissional.nome}" sub={alta(nome)} folhas={[{ nome: 'Repasse', caminho: `/repasses/${p.r.profissional.id}/papel?mes=${mes}` }]} de={p.de} onfecha={() => some(p)} />{/await}
     {:else if p.q === 'linhas'}<PopLinhas r={p.r} {mes} qual={p.qual} de={p.de} onfecha={() => some(p)} />
     {:else if p.q === 'ajuste'}<PopAjuste r={p.r} {mes} aberto={!d?.fechado} de={p.de} onfecha={() => some(p)} onmudou={busca} />
     {:else if p.q === 'fechar' && d}<PopFechar {d} de={p.de} onfecha={() => some(p)} onmudou={f.busca} />

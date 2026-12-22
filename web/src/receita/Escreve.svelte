@@ -323,7 +323,7 @@
   }
   .ruim {
     padding: 4px 12px;
-    border-radius: 999px;
+    border-radius: 6px;
     background: var(--atencao-suave);
     color: var(--atencao);
     font-weight: 600;

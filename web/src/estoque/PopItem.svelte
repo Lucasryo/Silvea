@@ -11,6 +11,7 @@
   import Icone from '../pecas/Icone.svelte';
   import type { Origem } from '../pecas/lugar';
   import { leValidade } from './conta';
+  import Aconteceu from '../pecas/novas/Aconteceu.svelte';
   import Pop from '../pecas/Pop.svelte';
   import Segmento from '../pecas/Segmento.svelte';
 
@@ -44,27 +45,8 @@
   }
   // A frase mostra o resultado antes de confirmar.
   const depois = $derived(n === null ? null : tipo === 'entrada' ? item.saldo + n : tipo === 'contagem' ? (lote ? item.saldo - (conhecido?.saldo ?? 0) + n : n) : item.saldo - n);
-  const dizDia = (q: string): string => `${alta(diaFalado(partes(q, sessao.fuso).dia, sessao.hoje))}, ${horaDe(q, sessao.fuso)}`;
 
-  /** O item já mudado, com o que saiu ou entrou de cada lote. */
-  type Movido = ItemEstoque & { movimentos: { lote: string; quantidade: number }[] };
-  // Daqui para baixo o cartão pode já ter fechado, e com ele o `item`: tudo sai da resposta do servidor.
-  /** Desfazer conta de novo o lote mexido. O histórico guarda os dois passos. */
-  async function volta(m: Movido): Promise<void> {
-    try {
-      const { itens } = await le<{ itens: ItemEstoque[] }>('/estoque');
-      const agora = itens.find((i) => i.id === m.id);
-      let ultimo: ItemEstoque | undefined;
-      for (const x of m.movimentos) {
-        const tem = agora?.lotes.find((l) => l.lote === x.lote)?.saldo ?? 0;
-        ultimo = await pede<Movido>('POST', '/estoque/movimentos', { id: uuid7(), item_id: m.id, tipo: 'contagem', quantidade: Math.max(0, tem - x.quantidade), lote: x.lote, motivo: 'Desfeito logo depois de lançar' }, { repete: true });
-      }
-      if (ultimo) onmudou(ultimo);
-      avisos.mostra(`${m.nome} voltou como estava.`);
-    } catch (e) {
-      avisos.ruim(recado(e));
-    }
-  }
+  const dizDia = (q: string): string => `${alta(diaFalado(partes(q, sessao.fuso).dia, sessao.hoje))}, ${horaDe(q, sessao.fuso)}`;
   async function guarda(e: SubmitEvent, fecha: () => void): Promise<void> {
     e.preventDefault();
     if (n === null || (tipo !== 'contagem' && n < 1)) return void (erro = 'Diga a quantidade.');
@@ -74,10 +56,10 @@
     indo = true;
     erro = '';
     try {
-      const m = await pede<Movido>('POST', '/estoque/movimentos', { id, item_id: item.id, tipo, quantidade: n, ...(lote.trim() && { lote: lote.trim() }), ...(tipo === 'entrada' && leu && !conhecido && { vence_em: leu }), ...(tipo === 'uso' && destino && { destino }), ...(motivo.trim() && { motivo: motivo.trim() }) }, { repete: true });
+      const m = await pede<ItemEstoque>('POST', '/estoque/movimentos', { id, item_id: item.id, tipo, quantidade: n, ...(lote.trim() && { lote: lote.trim() }), ...(tipo === 'entrada' && leu && !conhecido && { vence_em: leu }), ...(tipo === 'uso' && destino && { destino }), ...(motivo.trim() && { motivo: motivo.trim() }) }, { repete: true });
       const q = plural(n, m.unidade, m.unidades);
       const diz = tipo === 'uso' ? `Saíram ${q}` : tipo === 'entrada' ? `Entraram ${q}` : tipo === 'perda' ? `Perda de ${q}` : 'Contagem guardada';
-      avisos.mostra(`${diz}. ${plural(m.saldo, m.unidade, m.unidades)} de ${m.nome} na prateleira.`, m.movimentos.length ? () => void volta(m) : undefined);
+      avisos.mostra(`${diz}. ${plural(m.saldo, m.unidade, m.unidades)} de ${m.nome} na prateleira.`);
       onmudou(m);
       fecha();
     } catch (x) {
@@ -134,10 +116,11 @@
       <h3>Na prateleira</h3>
       <ul>{#each vivos as l (l.id)}<li><span class="cresce"><b>{l.lote}</b><small class={{ ruim: l.vencido }}>{validade(l)}</small></span><b>{l.saldo}</b></li>{:else}<li class="apoio">Nada agora.</li>{/each}</ul>
       {#if historia}
-        <h3>O que aconteceu</h3>
+        <h3>Movimentos</h3>
         <ul>{#each historia as m, i (m.id)}<li class="sobe" style:--i={Math.min(i, 8)}><span class="cresce"><b>{FEZ[m.tipo]}{m.destino ? `, ${m.destino}` : ''}</b><small>{dizDia(m.quando)}. {m.por}{m.motivo ? `. ${m.motivo}` : ''}</small></span><b>{m.quantidade > 0 ? '+' : ''}{m.quantidade}</b></li>{:else}<li class="apoio">Nada lançado ainda.</li>{/each}</ul>
       {/if}
-      <div class="linha quebra pe">{#if !historia}<button class="bt solto" onclick={verHistoria}><Icone nome="historia" t={18} />Histórico</button>{/if}{#if onajusta}<button class="bt solto" onclick={() => { fecha(); onajusta(); }}><Icone nome="marca" t={18} />Nome, embalagem e entrega</button>{/if}</div>
+      <Aconteceu titulo="Desfazer um passo" alvo={item.id} vazio="Nada lançado ainda." />
+      <div class="linha quebra pe">{#if !historia}<button class="bt solto" onclick={verHistoria}><Icone nome="historia" t={18} />Movimentos</button>{/if}{#if onajusta}<button class="bt solto" onclick={() => { fecha(); onajusta(); }}><Icone nome="marca" t={18} />Nome, embalagem e entrega</button>{/if}</div>
     </section>
   {/snippet}
 </Pop>

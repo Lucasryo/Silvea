@@ -77,8 +77,9 @@
     {#each esperam as p, i (p.id)}
       <button class="cartao carta vivo sobe" style:--i={i} onclick={(e) => (abre = { p, de: origemDe(e) })}><Rosto nome={p.de.nome} t={44} /><span class="cresce"><b>{p.de.nome} passou o dia para você</b><small class="corta">{p.texto}</small></span><span class="bt tinta">Ler e receber</span></button>
     {/each}
-    <form class="cartao sobe" style:--i={1} onsubmit={passa}>
-      <h2>Passar o seu dia</h2>
+    <form class="bandeja sobe" style:--i={1} onsubmit={passa}>
+      <header><h2>Passar o seu dia</h2></header>
+      <div class="miolo">
       <label class="campo"><span>Como ficou</span><textarea class="entrada" rows="5" maxlength="2000" bind:this={campo} bind:value={texto} oninput={() => rascunho.poe(texto)} placeholder="O que a próxima pessoa precisa saber"></textarea></label>
       <div class="linha quebra">{#each SUGERE as s (s)}<button type="button" class="pilula" onclick={() => { texto = `${texto}${texto && !texto.endsWith('\n') ? '\n' : ''}${s}`; rascunho.poe(texto); campo?.focus(); }}>{s.trim()}</button>{/each}</div>
       {#if minhas.length}
@@ -88,11 +89,13 @@
       {/if}
       <div class="campo"><span>Quem recebe</span><Quem valor={para ? { para } : {}} cargos={false} eu={false} onmuda={(a) => (para = a.para)} /></div>
       {#if falta}<p class="erro" role="alert">{falta}</p>{/if}
-      <button class="bt tinta" disabled={indo}><Icone nome="passa" t={18} />Passar o dia</button>
+      <button class={['bt', { tinta: !esperam.length }]} disabled={indo}><Icone nome="passa" t={18} />Passar o dia</button>
+      </div>
     </form>
   </div>
-  <section aria-labelledby="t-ante">
-    <h2 id="t-ante">As últimas</h2>
+  <section class="bandeja" aria-labelledby="t-ante">
+    <header><h2 id="t-ante">As últimas</h2></header>
+    <div class="miolo">
     {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
     <ol>{#each outras as p, i (p.id)}
       <li class="sobe" style:--i={Math.min(i, 8)}><button onclick={(e) => (abre = { p, de: origemDe(e) })} disabled={p.para.id !== eu || Boolean(p.lida_em)}>
@@ -101,6 +104,7 @@
         <small>{alta(diaFalado(p.dia, sessao.hoje))}. {p.lida_em ? `Recebida às ${horaDe(p.lida_em, sessao.fuso)}` : 'Ainda não foi lida'}{p.tarefas.length ? `. ${plural(p.tarefas.length, 'tarefa', 'tarefas')}, ${plural(p.tarefas.filter((t) => t.feita_em).length, 'feita', 'feitas')}` : ''}</small>
       </button></li>
     {:else}{#if v}<li class="apoio">Nenhuma passagem ainda. A primeira aparece aqui, com quem recebeu e a que horas.</li>{/if}{/each}</ol>
+    </div>
   </section>
 </div>
 {#if abre}<PopReceber id={abre.p.id} p={abre.p} de={abre.de} onfecha={() => (abre = null)} onpronto={busca} />{/if}
@@ -109,15 +113,19 @@
   .duas {
     display: grid;
     grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-    gap: 32px;
+    gap: 16px;
     align-items: start;
   }
-  form {
+  h2 {
+    color: var(--tinta);
+    font-size: 14px;
+  }
+  form .miolo {
     display: grid;
     gap: 16px;
-    padding: 22px 24px;
+    padding: 18px;
   }
-  form > .bt {
+  form .miolo > .bt {
     justify-self: start;
   }
   .vivo {
@@ -126,8 +134,8 @@
     gap: 14px;
     width: 100%;
     padding: 14px 16px;
-    border-color: transparent;
-    box-shadow: 0 0 0 1.5px var(--ambar), var(--sombra);
+    border-color: var(--cor);
+    background: color-mix(in srgb, var(--suave) 45%, #fff);
     text-align: left;
   }
   .vivo .cresce {
@@ -145,16 +153,19 @@
     accent-color: var(--cor);
   }
   ol {
-    margin-top: 8px;
+    margin: -10px 0;
   }
-  li:not(.apoio) {
+  li.apoio {
+    padding: 10px 0;
+  }
+  li:not(.apoio, :last-child) {
     border-bottom: 1px solid var(--linha);
   }
   li button {
     display: grid;
     gap: 3px;
     width: 100%;
-    padding: 14px 0;
+    padding: 12px 0;
     text-align: left;
   }
   li button:disabled {
@@ -183,9 +194,6 @@
     }
     .vivo .bt {
       width: 100%;
-    }
-    form {
-      padding: 18px;
     }
   }
 </style>

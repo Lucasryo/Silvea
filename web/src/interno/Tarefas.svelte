@@ -6,10 +6,12 @@
   import { le, recado } from '../nucleo/api';
   import { avisos, festa } from '../nucleo/avisos.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
-  import { diaFalado, horaDe, partes } from '../nucleo/tempo';
+  import { alta, diaFalado, horaDe, partes } from '../nucleo/tempo';
   import type { Lista } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
+  import Osso from '../pecas/novas/Osso.svelte';
+  import Tabela from '../pecas/novas/Tabela.svelte';
   import Pessoa from '../pecas/Pessoa.svelte';
   import Rosto from '../pecas/Rosto.svelte';
   import Vazio from '../pecas/Vazio.svelte';
@@ -18,13 +20,12 @@
   import { CARGOS, conclui, marca } from './tarefas';
 
   /** As tarefas da pessoa por ordem do relógio, e o que ela pediu para os outros. */
-  const { curta = false }: { curta?: boolean } = $props();
+  let { curta = false, nova = $bindable(null) }: { curta?: boolean; nova?: Origem | null } = $props();
   let v = $state.raw<Tarefa[] | null>(null);
   let feitas = $state.raw<Tarefa[] | null>(null);
   let mais = $state<string | null>(null);
   let erro = $state('');
   let indo = $state<string[]>([]);
-  let nova = $state<Origem | null>(null);
   const eu = $derived(sessao.eu?.usuario.id);
 
   async function busca(): Promise<void> {
@@ -58,6 +59,8 @@
   const cargo = (t: Tarefa): string => CARGOS.find((c) => c.v === t.para_cargo)?.t ?? '';
   const quem = (t: Tarefa): string =>
     [t.prazo && `${diaFalado(partes(t.prazo, sessao.fuso).dia, sessao.hoje).toLowerCase()}, ${horaDe(t.prazo, sessao.fuso)}`, !t.minha && (t.para?.nome ?? cargo(t)), t.minha && t.para_cargo && `da ${cargo(t).toLowerCase()}`, t.de.id !== eu && `pediu ${t.de.nome}`].filter(Boolean).join('. ');
+  const prazo = (q: string): string => `${alta(diaFalado(partes(q, sessao.fuso).dia, sessao.hoje))}, ${horaDe(q, sessao.fuso)}`;
+  const comQuem = (t: Tarefa): string => (t.para ? (t.para.id === eu ? 'Você' : t.para.nome) : t.para_cargo ? cargo(t) : 'Você');
   async function feita(t: Tarefa): Promise<void> {
     indo = [...indo, t.id];
     // O traço corre antes de a linha sair: a pessoa vê o que marcou.
@@ -79,40 +82,104 @@
   }
 </script>
 
+{#snippet caixa(t: Tarefa)}<button class="caixa" role="checkbox" aria-checked={indo.includes(t.id)} aria-label="Marcar como feita: {t.texto}" onclick={() => feita(t)}><Icone nome="certo" t={16} /></button>{/snippet}
 <section class={{ curta }} aria-label="Tarefas">
-  {#if curta}<header class="linha larga"><h2>Com você</h2><button class="bt solto so" aria-label="Nova tarefa para alguém" onclick={(e) => (nova = origemDe(e))}><Icone nome="mais" /></button></header>{:else}<div class="linha topo"><div class="cresce"><Anota oncriou={() => void busca()} /></div><button class="bt" onclick={(e) => (nova = origemDe(e))}><Icone nome="gente" t={18} />Pedir a alguém</button></div>{/if}
-  {#if v && !grupos.length}
-    {#if curta}<p class="apoio">Nada em aberto.</p>{:else}<Vazio titulo="Nenhuma tarefa em aberto" texto="Escreva acima o que não pode esquecer. O prazo sai da própria frase." />{/if}
+  {#if curta}
+    <header class="linha larga"><h2>Com você</h2><button class="bt solto so" aria-label="Nova tarefa para alguém" onclick={(e) => (nova = origemDe(e))}><Icone nome="mais" t={18} /></button></header>
+    {#if v && !grupos.length}<p class="apoio">Nada em aberto.</p>{/if}
+    {#each grupos as g (g.t)}
+      <h3 class={{ ruim: g.t === 'Passou da hora' }}>{g.t}</h3>
+      <ul>
+        {#each g.v as t, i (t.id)}
+          <li class={['sobe', { indo: indo.includes(t.id) }]} style:--i={Math.min(i, 8)} animate:flip={{ duration: 280 }}>
+            {@render caixa(t)}
+            <div class="cresce"><p><span class="risca">{t.texto}</span></p><small>{quem(t)}{#if t.paciente?.id && t.paciente.nome}{quem(t) ? '. ' : ''}Sobre <Pessoa id={t.paciente.id} nome={t.paciente.nome} />{/if}</small></div>
+          </li>
+        {/each}
+      </ul>
+    {/each}
+  {:else}
+    <div class="anota"><Anota oncriou={() => void busca()} /></div>
+    {#if v && !grupos.length}<Vazio titulo="Nenhuma tarefa em aberto" texto="Escreva acima o que não pode esquecer. O prazo sai da própria frase." />{/if}
+    {#if grupos.length}
+      <Tabela nome="Tarefas em aberto" vez={v}>
+        {#snippet alto()}<th class="marca"><span class="so-leitor">Feita</span></th><th>O que fazer</th><th>Com quem</th><th class="larga">Quem pediu</th><th class="num">Prazo</th>{/snippet}
+        {#snippet linhas()}
+          {#each grupos as g (g.t)}
+            <tr class="grupo"><th colspan="5" class={{ ruim: g.t === 'Passou da hora' }}>{g.t} <span>{g.v.length}</span></th></tr>
+            {#each g.v as t (t.id)}
+              <tr data-id={t.id} class={{ indo: indo.includes(t.id) }}>
+                <td class="marca">{@render caixa(t)}</td>
+                <td class="um"><span class="nome"><b class="risca">{t.texto}</b></span>{#if t.paciente?.id && t.paciente.nome}<small>sobre <Pessoa id={t.paciente.id} nome={t.paciente.nome} /></small>{/if}</td>
+                <td class="tres"><span class="gente">{#if t.para}<Rosto nome={t.para.nome} t={24} />{:else}<Icone nome={t.para_cargo ? 'gente' : 'pessoa'} t={17} />{/if}{comQuem(t)}</span></td>
+                <td class="larga apagado">{t.de.id === eu ? 'Você' : t.de.nome}</td>
+                <td class={['dois num prazo', { ruim: passou(t) }]}>{t.prazo ? prazo(t.prazo) : ''}</td>
+              </tr>
+            {/each}
+          {/each}
+        {/snippet}
+      </Tabela>
+    {:else if !v && !erro}<Osso n={5} />{/if}
   {/if}
-  {#each grupos as g (g.t)}
-    <h3 class={{ ruim: g.t === 'Passou da hora' }}>{g.t}</h3>
-    <ul>
-      {#each g.v as t, i (t.id)}
-        <li class={['sobe', { indo: indo.includes(t.id) }]} style:--i={Math.min(i, 8)} animate:flip={{ duration: 280 }}>
-          <button class="caixa" role="checkbox" aria-checked={indo.includes(t.id)} aria-label="Marcar como feita: {t.texto}" onclick={() => feita(t)}><Icone nome="certo" t={18} /></button>
-          <div class="cresce"><p><span class="risca">{t.texto}</span></p><small>{quem(t)}{#if t.paciente?.id && t.paciente.nome}{quem(t) ? '. ' : ''}Sobre <Pessoa id={t.paciente.id} nome={t.paciente.nome} />{/if}</small></div>
-          {#if !t.minha && t.para}<Rosto nome={t.para.nome} t={32} />{/if}
-        </li>
-      {/each}
-    </ul>
-  {/each}
   {#if mais && !curta}<button class="bt solto" onclick={async () => { const l = await le<Lista<Tarefa>>(`/tarefas?cursor=${encodeURIComponent(mais!)}`); v = [...v!, ...l.itens]; mais = l.cursor ?? null; }}>Mostrar mais</button>{/if}
   {#if erro}<p class="erro" role="alert">{erro}</p><button class="bt" onclick={busca}>Tentar de novo</button>{/if}
   {#if !curta && v}
     {#if feitas}
       <h3>Já feitas</h3>
-      <ul>{#each feitas as t, i (t.id)}<li class="sobe feita" style:--i={Math.min(i, 8)}><button class="caixa cheia" aria-label="Voltar para a lista: {t.texto}" onclick={() => volta(t)}><Icone nome="certo" t={18} /></button><div class="cresce"><p>{t.texto}</p><small>{t.feita_por ?? ''}{t.feita_em ? `, ${diaFalado(partes(t.feita_em, sessao.fuso).dia, sessao.hoje)} às ${horaDe(t.feita_em, sessao.fuso)}` : ''}</small></div></li>{:else}<li class="apoio">Nada por enquanto.</li>{/each}</ul>
-    {:else}<button class="bt solto" onclick={() => { feitas = []; void busca(); }}><Icone nome="historia" t={18} />Ver as já feitas</button>{/if}
+      <ul>{#each feitas as t, i (t.id)}<li class="sobe feita" style:--i={Math.min(i, 8)}><button class="caixa cheia" aria-label="Voltar para a lista: {t.texto}" onclick={() => volta(t)}><Icone nome="certo" t={16} /></button><div class="cresce"><p>{t.texto}</p><small>{t.feita_por ?? ''}{t.feita_em ? `, ${diaFalado(partes(t.feita_em, sessao.fuso).dia, sessao.hoje)} às ${horaDe(t.feita_em, sessao.fuso)}` : ''}</small></div></li>{:else}<li class="apoio">Nada por enquanto.</li>{/each}</ul>
+    {:else}<button class="bt solto antigas" onclick={() => { feitas = []; void busca(); }}><Icone nome="historia" t={18} />Ver as já feitas</button>{/if}
   {/if}
 </section>
 {#if nova}<PopTarefa de={nova} onfecha={() => (nova = null)} oncriou={() => void busca()} />{/if}
 
 <style>
-  .topo {
-    margin-bottom: 8px;
+  .anota {
+    max-width: 720px;
+    margin-bottom: 14px;
   }
-  .topo .bt {
-    min-height: 44px;
+  .antigas {
+    margin: 10px 0 0 -8px;
+  }
+  .grupo th {
+    height: 32px;
+    padding: 10px 14px 4px;
+    background: #fff;
+    color: var(--tinta-2);
+    font-size: 12.5px;
+    font-weight: 600;
+    text-align: left;
+  }
+  .grupo th span {
+    font-weight: 500;
+    color: var(--tinta-3);
+  }
+  .grupo th.ruim,
+  td.prazo.ruim {
+    color: var(--atencao);
+  }
+  td.prazo.num {
+    font-weight: 500;
+  }
+  b {
+    font-weight: 600;
+  }
+  td small {
+    margin-top: -2px;
+  }
+  .gente {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .gente > :global(svg) {
+    width: 24px;
+    color: var(--tinta-3);
+  }
+  tr.indo {
+    color: var(--tinta-3);
+  }
+  .curta header h2 {
+    font-size: 14px;
   }
   h3 {
     margin: 18px 0 4px;
@@ -125,7 +192,7 @@
   li {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     min-height: 48px;
     padding: 6px 10px 6px 0;
     border-bottom: 1px solid var(--linha);
@@ -141,7 +208,6 @@
     width: var(--alvo);
     height: var(--alvo);
     flex: none;
-    margin-left: -8px;
     border-radius: var(--r);
     color: transparent;
   }
@@ -184,8 +250,11 @@
     font-weight: 500;
     line-height: 1.35;
   }
+  .curta .caixa {
+    margin-left: -8px;
+  }
   .curta .cresce {
-    padding-top: 10px;
+    padding-top: 6px;
   }
   .feita p {
     color: var(--tinta-2);
@@ -197,11 +266,22 @@
     color: var(--tinta-2);
   }
   @media (max-width: 760px) {
-    .topo {
-      flex-wrap: wrap;
+    tr.grupo.grupo {
+      display: block;
+      padding: 0;
     }
-    .topo .cresce {
-      flex-basis: 100%;
+    .grupo th {
+      display: block;
+      height: auto;
+      padding: 10px 12px 5px;
+      border: 0;
+    }
+    .um .nome {
+      white-space: normal;
+    }
+    .gente > :global(.rosto),
+    .gente > :global(svg) {
+      display: none;
     }
   }
 </style>

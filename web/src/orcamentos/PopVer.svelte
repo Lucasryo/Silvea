@@ -7,8 +7,10 @@
   import { sessao } from '../nucleo/sessao.svelte';
   import { alta, diaCheio, diaCurto, diaFalado, horaDe, partes } from '../nucleo/tempo';
   import { primeiro } from '../nucleo/texto';
+  import { TEM_PAPEL } from '../pecas/novas/papel';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
+  import Aconteceu from '../pecas/novas/Aconteceu.svelte';
   import Pop from '../pecas/Pop.svelte';
   import Itens from './Itens.svelte';
   import { chamar } from './regra';
@@ -23,6 +25,7 @@
     return vigia(['orcamento'], f.busca);
   });
   const c = $derived(f.dado);
+  let papel = $state.raw<Origem | null>(null);
   const DISSE: Record<string, string> = { fechou: 'Fechou', pensando: 'Está pensando', sem_resposta: 'Não respondeu', recusou: 'Não quis' };
   const dia = (q: string): string => { const p = partes(q, sessao.fuso).dia; return alta(p === sessao.hoje ? `hoje, ${horaDe(q, sessao.fuso)}` : diaCurto(p)); };
   /** O caminho do orçamento, do mais novo para o mais antigo. */
@@ -48,6 +51,8 @@
         <h3>O caminho até aqui</h3>
         <ol>{#each passos as p, i (i)}<li class={['sobe', { vez: p.vez }]} style:--i={i}><span class="cresce"><b>{p.t}</b>{#if p.s}<small>{p.s}</small>{/if}</span><small>{p.q ? dia(p.q) : ''}</small></li>{/each}</ol>
       {/if}
+      {#if TEM_PAPEL}<button class="bt todo" onclick={(e) => (papel = origemDe(e))}><Icone nome="papel" t={17} />Ver no papel</button>{/if}
+      <Aconteceu alvo={c.id} />
       {#if c.situacao === 'fechado' && sessao.pode('VerFinanceiro')}<button class="bt todo" onclick={() => rota.vai('/caixa')}>Ver as parcelas no caixa</button>{/if}
     {:else if f.erro}<p class="erro" role="alert">{f.erro}</p><button class="bt" onclick={f.busca}>Tentar de novo</button>
     {:else}<p class="apoio" role="status">Buscando a conta</p>{/if}
@@ -63,6 +68,7 @@
     {:else}<span class="etiqueta feito"><Icone nome="certo" t={14} />{c ? 'Fechado' : 'Abrindo'}</span>{/if}
   {/snippet}
 </Pop>
+{#if papel}{#await import('../papel/VerPapel.svelte') then { default: VerPapel }}<VerPapel titulo={o.titulo} sub="Para {o.paciente.nome}" folhas={[{ nome: 'Orçamento', caminho: `/orcamentos/${id}/papel` }]} de={papel!} onfecha={() => (papel = null)} />{/await}{/if}
 
 <style>
   .motivo {

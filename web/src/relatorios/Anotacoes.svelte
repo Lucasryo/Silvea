@@ -30,7 +30,7 @@
   async function muda(a: Anotacao, tirada: boolean): Promise<void> {
     try {
       onmudou(await pede<Anotacao[]>('PATCH', `/rdo/anotacoes/${a.id}`, { tirada }, { repete: true }));
-      if (tirada) avisos.mostra('Anotação tirada da folha', () => void muda(a, false));
+      if (tirada) avisos.mostra('Anotação tirada da folha');
     } catch (e) {
       avisos.ruim(recado(e), () => void muda(a, tirada));
     }

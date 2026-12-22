@@ -7,6 +7,7 @@
   import { SEMANA, alta, diaCheio, diaCurto, diaDaSemana, diaFalado, diaLongo, horaDe, partes, segunda, somaDias } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
   import type { Dia } from '../nucleo/tipos';
+  import { TEM_PAPEL } from '../pecas/novas/papel';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import AltoDoPapel from '../pecas/novas/AltoDoPapel.svelte';
@@ -40,6 +41,7 @@
   const desenho = $derived(g ? ORDEM.flatMap((k) => Array.from({ length: g[k] }, () => k)) : []);
   const grupos = $derived(r ? [...new Set(r.numeros.map((n) => n.grupo))].map((x) => ({ x, v: r.numeros.filter((n) => n.grupo === x) })) : []);
   const era = (n: NumeroDoDia) => r?.mudou.find((m) => m.chave === n.chave);
+  let papel = $state.raw<Origem | null>(null);
   let pop = $state.raw<{ n: NumeroDoDia; de: Origem } | null>(null);
   const NOME_TABELA: Record<string, string> = { atendimentos: 'Agenda de cada profissional', recebido: 'Recebido por forma', producao: 'Produção' };
   const folhas = $derived<[string, Tabela][]>(r ? Object.entries(r.tabelas).filter((x): x is [string, Tabela] => Boolean(x[1]?.linhas.length)) : []);
@@ -61,7 +63,7 @@
     <Data nome="Dia da folha" curto valor={dia} max={sessao.hoje} onmuda={vai} />
     <button class="bt so" aria-label="Dia seguinte" disabled={dia >= sessao.hoje} onclick={() => vai(somaDias(dia, 1))}><Icone nome="dir" t={16} /></button>
   </div>
-  <button class="bt tinta" disabled={!r} onclick={() => print()}><Icone nome="papel" t={17} />Imprimir<span class="longo">para assinar</span></button>
+  <button class="bt tinta" disabled={!r} onclick={(e) => (TEM_PAPEL ? (papel = origemDe(e)) : print())}><Icone nome="papel" t={17} />Imprimir<span class="longo">para assinar</span></button>
 </Faixa>
 
 <div class="pagina">
@@ -133,6 +135,7 @@
 </div>
 
 {#if pop && r}{#key pop}<!-- svelte-ignore state_referenced_locally -->{const p = pop}<PopDia {r} n={p.n} de={p.de} onfecha={() => pop === p && (pop = null)} />{/key}{/if}
+{#if papel}{#await import('../papel/VerPapel.svelte') then { default: VerPapel }}<VerPapel titulo="Folha do dia" sub={diaCheio(dia)} folhas={[{ nome: 'Folha do dia', caminho: `/rdo/${dia}/papel` }]} de={papel!} onfecha={() => (papel = null)} />{/await}{/if}
 
 <style>
   .dias {

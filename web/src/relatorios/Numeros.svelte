@@ -10,6 +10,7 @@
   import type { Lista } from '../nucleo/tipos';
   import { agenda } from '../agenda/estado.svelte';
   import Gota from '../pecas/Gota.svelte';
+  import { TEM_PAPEL } from '../pecas/novas/papel';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Acha from '../pecas/novas/Acha.svelte';
@@ -71,11 +72,13 @@
     texto = '';
     so = {};
   }
-  async function imprime(): Promise<void> {
+  /** O PDF leva o relatório inteiro. Com filtro, sai a folha da tela, só com o que ficou nela. */
+  async function imprime(de: Origem): Promise<void> {
+    if (TEM_PAPEL && !filtrado) return void (pop = { q: 'papel', de });
     await tick();
     print();
   }
-  type Aberto = { q: 'qual' | 'quando' | 'leva' | 'como' | 'pergunta'; de: Origem } | { q: 'filtro'; i: number; de: Origem };
+  type Aberto = { q: 'qual' | 'quando' | 'leva' | 'como' | 'pergunta' | 'papel'; de: Origem } | { q: 'filtro'; i: number; de: Origem };
   let pop = $state.raw<Aberto | null>(null);
   const abre = (x: 'qual' | 'quando' | 'leva' | 'como' | 'pergunta') => (e: MouseEvent): void => void (pop = { q: x, de: origemDe(e) });
   const some = (x: Aberto): void => void (pop === x && (pop = null));
@@ -154,7 +157,8 @@
       {/await}
     {:else if x.q === 'como' && r}
       <Pop titulo="Como contamos" de={x.de} onfecha={() => some(x)}>{#snippet children()}<ul class="como">{#each r.definicoes as d (d)}<li>{d}</li>{/each}</ul>{/snippet}</Pop>
-    {:else if x.q === 'leva' && t}<PopLeva linhas={t.linhas.length} {filtrado} arquivo={(k) => `/api/v1${chama(p, { formato: k })}`} de={x.de} onimprime={imprime} onfecha={() => some(x)} />{/if}
+    {:else if x.q === 'papel' && r}{#await import('../papel/VerPapel.svelte') then { default: VerPapel }}<VerPapel titulo={r.nome} sub={alta(dizPeriodo(p, sessao.hoje))} folhas={[{ nome: r.nome, caminho: `/relatorios/${id}/papel${busca({ de: p.de, ate: p.ate, profissional_id: quem })}` }]} de={x.de} onfecha={() => some(x)} />{/await}
+    {:else if x.q === 'leva' && t}<PopLeva linhas={t.linhas.length} {filtrado} arquivo={(k) => `/api/v1${chama(p, { formato: k })}`} de={x.de} onimprime={() => void imprime(x.de)} onfecha={() => some(x)} />{/if}
   {/key}
 {/if}
 

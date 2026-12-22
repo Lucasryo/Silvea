@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
-  import { ehErro, pede, recado } from '../nucleo/api';
+  import { onMount, untrack } from 'svelte';
+  import { ehErro, ErroApi, pede, recado } from '../nucleo/api';
   import type { Mudou } from '../nucleo/aovivo';
   import { avisos, festa } from '../nucleo/avisos.svelte';
   import { rota } from '../nucleo/rota.svelte';
@@ -8,6 +8,7 @@
   import { alta, diaFalado, horaDe, partes } from '../nucleo/tempo';
   import { primeiro } from '../nucleo/texto';
   import type { Documento } from '../nucleo/tipos';
+  import { passos } from '../desfazer/passos.svelte';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Pessoa from '../pecas/Pessoa.svelte';
@@ -18,7 +19,8 @@
   import VerPapel from '../papel/VerPapel.svelte';
   import { Papelada } from './estado.svelte';
   import Folha from './Folha.svelte';
-  import { chave, pedacos, situacao, sozinho } from './texto';
+  import Mesa from './Mesa.svelte';
+  import { chave, fixo, junta, pedacos, situacao, sozinho, sugere } from './texto';
 
   const { inicial }: { inicial: Documento } = $props();
   // svelte-ignore state_referenced_locally
@@ -28,7 +30,7 @@
   const clinica = $derived(sessao.clinica!);
   const h = (q: string): string => horaDe(q, sessao.fuso);
   const quando = (q: string): string => `${alta(diaFalado(partes(q, sessao.fuso).dia, sessao.hoje))}, ${h(q)}`;
-  let pop = $state<{ q: 'emite' | 'papel' | 'link' | 'cancela' | 'descarta'; de: Origem } | null>(null);
+  let pop = $state<{ q: 'emite' | 'papel' | 'link' | 'cancela'; de: Origem } | null>(null);
   let mexeTexto = $state(false);
   let cid = $state(false);
   let pedeCid = $state(false);
@@ -37,6 +39,7 @@
   /** Lacuna sem resposta na tela, mesmo antes de o servidor confirmar. */
   const campos = $derived([...new Map(pedacos(p.folha.base).flatMap((x) => ('campo' in x ? [[chave(x.campo), x.campo] as const] : []))).entries()]);
   const falta = $derived(campos.filter(([c]) => !p.folha.campos[c]?.trim() && !p.sozinhos[c]).map(([, n]) => n));
+  const perguntas = $derived(campos.filter(([c, n]) => !fixo(n) && (!p.sozinhos[c] || p.folha.campos[c])).map(([, n]) => n));
   const citaCid = $derived(pedeCid || /\bcid(-?1[01])?\b/i.test(p.folha.base.replace(/\[[^\]]*\]/g, '') + Object.values(p.folha.campos).join(' ')));
   const paciente = $derived(d.assina === 'paciente' || d.assina === 'os_dois');
   const s = $derived(situacao(d, h));
@@ -50,7 +53,7 @@
   onMount(() => {
     const volta = (): void => p.acorda();
     const some = (): void => void (document.hidden && p.despede());
-    const larga = aoVivo.ouve('mudou', (x) => {
+    const para = aoVivo.ouve('mudou', (x) => {
       const m = x as Mudou;
       if (m.tipo !== 'documento' || m.id !== d.id || m.versao <= d.versao) return;
       const antes = d.situacao;
@@ -65,8 +68,10 @@
     addEventListener('online', volta);
     document.addEventListener('visibilitychange', some);
     addEventListener('pagehide', some);
+    // Folha recém-aberta: o cursor já espera na primeira lacuna. No dedo, não: o teclado taparia a folha.
+    if (p.escreve && vazio && falta[0] && matchMedia('(hover: hover)').matches) vaiAte(falta[0]);
     return () => {
-      larga();
+      para();
       de_novo();
       removeEventListener('online', volta);
       document.removeEventListener('visibilitychange', some);
@@ -74,36 +79,66 @@
       p.larga();
     };
   });
+  /** Sem nenhuma resposta, trocar de modelo é começar de novo com a mesma pessoa. */
+  const vazio = $derived(p.folha.base === inicial.base && !Object.values(p.folha.campos).some((v) => v.trim()));
+  let trocando = $state(false);
+  /** Rascunho largado volta pelo Desfazer do recado. */
+  async function larga(para: string): Promise<void> {
+    trocando = true;
+    try {
+      await pede('DELETE', `/documentos/${d.id}`);
+      rota.vai(para, true);
+      if (para === '/documentos') avisos.mostra('Rascunho descartado');
+    } catch (e) {
+      avisos.ruim(recado(e));
+      trocando = false;
+    }
+  }
+  // Voltar um passo pode desfazer o próprio documento.
+  $effect(() => {
+    if (passos.vez) untrack(() => !trocando && void p.recarrega().catch((e: unknown) => e instanceof ErroApi && e.status === 404 && rota.vai('/documentos', true)));
+  });
   const vaiAte = (campo: string): void => document.getElementById(`campo-${chave(campo)}`)?.focus();
   const ESTADO = $derived({ salvo: 'Salvo', salvando: 'Salvando', sem_conexao: 'Sem conexão, guardado aqui', conflito: 'Conferindo com o servidor', recusado: p.recusa || 'Não salvou' }[p.estado]);
 </script>
 
-<div class="pagina mesa sem-papel">
-  <div class="papelada"><Folha {d} {clinica} base={p.folha.base} titulo={p.folha.titulo} campos={p.folha.campos} sozinhos={p.sozinhos} onresponde={p.escreve ? (c, v) => p.responde(c, v) : undefined} /></div>
-  <aside class="pilha">
+<Mesa>
+  {#snippet folha()}<Folha {d} {clinica} base={p.folha.base} titulo={p.folha.titulo} campos={p.folha.campos} sozinhos={p.sozinhos} onresponde={p.escreve ? (c, v) => p.responde(c, v) : undefined} />{/snippet}
+  {#snippet lado()}
     <div><button class="bt solto volta" onclick={() => rota.vai('/documentos')}><Icone nome="esq" t={18} />Documentos</button></div>
-    <div>
+    <div class="alto">
       <h1>{p.folha.titulo}</h1>
       <p class="apoio">para <b><Pessoa id={d.paciente.id} {nome} /></b></p>
       <p class="linha quebra"><span class={['etiqueta', s.tom]}><Icone nome={s.icone} t={14} />{s.t}</span>{#if p.escreve}<span class={['miudo', { erro: p.estado === 'recusado' }]} role="status">{ESTADO}</span>{/if}</p>
     </div>
 
     {#if p.escreve}
-      {#if falta.length}
-        <section class="cartao falta">
-          <h3>Falta preencher</h3>
-          {#each falta as c, i (c)}<button class="sobe" style:--i={i} onclick={() => vaiAte(c)}><i></i>{c}<Icone nome="dir" t={16} /></button>{/each}
-          {#if falta.some(sozinho)}<p class="miudo">A hora aparece sozinha quando a visita de hoje está na agenda.</p>{/if}
+      {#if perguntas.length}
+        <section class="bandeja">
+          <header><h2 class="cresce">{falta.length ? 'Falta preencher' : 'Tudo preenchido'}</h2><small>{perguntas.length - falta.length} de {perguntas.length}</small></header>
+          <ul class="miolo">
+            {#each perguntas as c, i (c)}
+              {const v = $derived(p.folha.campos[chave(c)]?.trim() ?? '')}
+              <li class={['sobe', { ok: v }]} style:--i={i}>
+                <button class="vai" onclick={() => vaiAte(c)}><i>{#if v}<Icone nome="certo" t={12} />{/if}</i><span class="cresce corta">{v || c}</span></button>
+                {const toque = $derived(sozinho(c) && !v ? [h(new Date(sessao.agora).toISOString())] : sugere(c, v))}
+                {#if toque.length}<p class="linha quebra">{#each toque as x (x)}<button class="bt pequeno" onclick={() => p.responde(c, junta(c, v, x))}>{x}</button>{/each}</p>{/if}
+              </li>
+            {/each}
+          </ul>
         </section>
-      {:else}<p class="ok linha sobe"><Icone nome="certo" />Tudo preenchido</p>{/if}
+        {#if falta.some(sozinho)}<p class="miudo">A hora aparece sozinha quando a visita de hoje está na agenda.</p>{/if}
+      {:else}<p class="ok linha sobe"><Icone nome="certo" />Nada a preencher</p>{/if}
       <button class="bt tinta todo" disabled={Boolean(falta.length)} onclick={(e) => (pop = { q: 'emite', de: origemDe(e) })}>Emitir</button>
       {#if mexeTexto}
         <label class="campo sobe"><span>Texto só deste documento</span><textarea class="entrada" rows="8" maxlength="20000" value={p.folha.base} oninput={(e) => p.poe({ base: e.currentTarget.value })}></textarea></label>
         <p class="miudo">O que está entre colchetes vira lacuna na folha. O modelo da clínica não muda.</p>
       {/if}
-      <div class="linha quebra">
-        {#if !mexeTexto}<button class="bt cresce" onclick={() => (mexeTexto = true)}>Mudar o texto</button>{/if}
-        <button class="bt solto" onclick={(e) => (pop = { q: 'descarta', de: origemDe(e) })}>Descartar</button>
+      <div class="menores">
+        <button class="bt" onclick={(e) => { const de = origemDe(e); void p.guardaTudo().then(() => (pop = { q: 'papel', de }), (x: unknown) => avisos.ruim(recado(x))); }}><Icone nome="olho" t={16} />Ver no papel</button>
+        {#if !mexeTexto}<button class="bt" onclick={() => (mexeTexto = true)}><Icone nome="lapis" t={16} />Mudar o texto</button>{/if}
+        {#if vazio}<button class="bt" disabled={trocando} onclick={() => larga(`/documentos/novo?paciente=${d.paciente.id}`)}><Icone nome="troca" t={16} />Trocar modelo</button>{/if}
+        <button class="bt" disabled={trocando} onclick={() => larga('/documentos')}><Icone nome="lixo" t={16} />Descartar</button>
       </div>
     {:else if d.situacao === 'rascunho'}
       <p class="apoio">Só {d.profissional?.nome ?? d.por} pode terminar este documento.</p>
@@ -125,8 +160,8 @@
         </div>
       {/if}
     {/if}
-  </aside>
-</div>
+  {/snippet}
+</Mesa>
 
 {#if pop?.q === 'papel'}<VerPapel titulo={d.titulo} sub="Para {nome}" folhas={[{ nome: d.titulo, caminho: `/documentos/${d.id}/papel` }]} de={pop.de} onfecha={() => (pop = null)} />
 {:else if pop?.q === 'emite'}
@@ -160,34 +195,9 @@
       </div>
     {/snippet}
   </Pop>
-{:else if pop?.q === 'descarta'}
-  <Pop titulo="Descartar o rascunho?" sub="Ele ainda não foi emitido e some de vez." de={pop.de} largura={340} onfecha={() => (pop = null)}>
-    {#snippet children(fecha)}
-      <div class="linha">
-        <button class="bt cresce" data-foco onclick={fecha}>Ficar</button>
-        <button class="bt critico cresce" onclick={async () => { try { await pede('DELETE', `/documentos/${d.id}`); fecha(); rota.vai('/documentos', true); avisos.mostra('Rascunho descartado'); } catch (e) { avisos.ruim(recado(e)); } }}>Descartar</button>
-      </div>
-    {/snippet}
-  </Pop>
 {/if}
 
 <style>
-  .mesa {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 320px;
-    gap: 36px;
-    align-items: start;
-  }
-  .papelada {
-    container-type: inline-size;
-    padding: 28px;
-    border-radius: var(--r-g);
-    background: var(--nevoa);
-  }
-  aside {
-    position: sticky;
-    top: 26px;
-  }
   .volta {
     margin-left: -14px;
     padding-inline: 12px;
@@ -196,41 +206,64 @@
     margin-bottom: 4px;
     font-size: 20px;
   }
-  aside .quebra {
+  .alto .quebra {
     margin-top: 8px;
   }
   b {
     font-weight: 600;
   }
-  .falta {
-    padding: 14px 16px 8px;
-    border-color: var(--ambar);
+  .menores {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
   }
-  .falta button {
+  .menores .bt {
+    padding-inline: 8px;
+  }
+  h2 {
+    color: var(--tinta);
+    font-size: 14px;
+  }
+  ul.miolo {
+    padding: 4px 6px 8px;
+  }
+  ul li + li {
+    border-top: 1px solid var(--linha);
+  }
+  .vai {
     display: flex;
     align-items: center;
     gap: 10px;
     width: 100%;
-    min-height: var(--alvo);
-    text-transform: lowercase;
-    font-weight: 500;
+    min-height: var(--alvo-g);
+    padding: 0 8px;
+    font-weight: 550;
+    text-align: left;
   }
-  .falta button::first-letter {
+  .vai span::first-letter {
     text-transform: uppercase;
   }
-  .falta button :global(svg) {
-    margin-left: auto;
-    color: var(--tinta-3);
+  .vai i {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 18px;
+    height: 18px;
+    border: 1.5px solid color-mix(in srgb, var(--atencao) 65%, #fff);
+    border-radius: 50%;
+    color: #fff;
+    transition: background-color 200ms, border-color 200ms;
   }
-  .falta i {
-    width: 10px;
-    height: 10px;
-    border-radius: 50% 2px 50% 50%;
-    background: var(--ambar);
-    transform: rotate(-45deg);
+  ul .ok i {
+    border-color: var(--feito);
+    background: var(--feito);
   }
-  .falta .miudo {
-    padding-bottom: 8px;
+  ul .ok .vai {
+    font-weight: 400;
+  }
+  li .quebra {
+    gap: 6px;
+    padding: 0 8px 10px 36px;
   }
   p.ok {
     padding: 12px 14px;
@@ -241,16 +274,16 @@
   }
   .vivo {
     padding: 16px;
-    border-color: var(--ambar);
+    border-color: color-mix(in srgb, var(--atencao) 55%, #fff);
   }
   ol {
     display: grid;
   }
-  li {
+  ol li {
     position: relative;
     padding: 0 0 16px 24px;
   }
-  li::before {
+  ol li::before {
     content: '';
     position: absolute;
     left: 2px;
@@ -262,11 +295,11 @@
     background: #fff;
     z-index: 1;
   }
-  li.ok::before {
+  ol li.ok::before {
     border-color: var(--cor);
     background: var(--cor);
   }
-  li:not(:last-child)::after {
+  ol li:not(:last-child)::after {
     content: '';
     position: absolute;
     left: 7px;
@@ -293,21 +326,5 @@
     height: 22px;
     flex: none;
     accent-color: var(--tinta);
-  }
-  @media (max-width: 1100px) {
-    .mesa {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 20px;
-    }
-    aside {
-      position: static;
-      order: -1;
-    }
-  }
-  @media (max-width: 760px) {
-    .papelada {
-      padding: 0;
-      background: none;
-    }
   }
 </style>

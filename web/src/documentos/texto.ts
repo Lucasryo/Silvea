@@ -36,6 +36,23 @@ export function valores(base: string, texto: string): Record<string, string> {
 const EXEMPLO: Record<string, string> = { 'dias de afastamento': '1 dia', exames: 'hemograma completo', motivo: 'acompanhamento', procedimento: 'retirada de pontos', especialidade: 'fisioterapia', resumo: 'em uma ou duas frases', validade: '30 dias', 'hora de chegada': '08:00', 'hora de saida': '09:00' };
 export const exemplo = (campo: string): string => EXEMPLO[chave(campo)] ?? campo;
 
+/** Respostas de um toque para o que mais se pergunta. As marcadas com `varias` somam. */
+const RESPOSTAS: Record<string, { v: string[]; varias?: true }> = {
+  'dias de afastamento': { v: ['1 dia', '2 dias', '3 dias', '7 dias'] },
+  exames: { v: ['hemograma completo', 'glicemia em jejum', 'colesterol total e frações', 'TSH', 'urina tipo 1'], varias: true },
+  motivo: { v: ['acompanhamento', 'exame de rotina', 'antes de um procedimento'] },
+  validade: { v: ['30 dias', '60 dias', '90 dias'] },
+  especialidade: { v: ['fisioterapia', 'nutrição', 'psicologia', 'cardiologia'] },
+};
+/** O que ainda dá para responder com um toque, dado o que já está escrito. */
+export function sugere(campo: string, valor: string): string[] {
+  const r = RESPOSTAS[chave(campo)];
+  if (!r || (valor && !r.varias)) return [];
+  const tem = valor.split(',').map((x) => semAcento(x.trim()));
+  return r.v.filter((x) => !tem.includes(semAcento(x)));
+}
+export const junta = (campo: string, valor: string, x: string): string => (valor && RESPOSTAS[chave(campo)]?.varias ? `${valor.replace(/[,\s]+$/, '')}, ${x}` : x);
+
 export const ASSINA: Record<QuemAssina, string> = { profissional: 'Profissional', recepcao: 'Recepção', paciente: 'Paciente', os_dois: 'Profissional e paciente' };
 export const clinico = (m: Pick<ModeloDocumento, 'assina' | 'tipo'>): boolean => m.assina === 'profissional' || m.assina === 'os_dois' || ['atestado', 'exame', 'encaminhamento'].includes(m.tipo);
 
@@ -50,7 +67,7 @@ export function situacao(d: Pick<DocumentoCurto, 'situacao' | 'visto_em' | 'paci
   };
   return S[d.situacao];
 }
-/** A miniatura do modelo: cada palavra vira um traço. Cor da clínica é o que se preenche sozinho, âmbar é o que pergunta. */
+/** A miniatura do modelo: cada palavra vira um traço. Cor da clínica é o que se preenche sozinho, atenção é o que pergunta. */
 export function tracos(texto: string, linhas = 5, largura = 100): { w: number; tom: '' | 'cor' | 'ambar' }[][] {
   const r: { w: number; tom: '' | 'cor' | 'ambar' }[][] = [[]];
   let x = 0;

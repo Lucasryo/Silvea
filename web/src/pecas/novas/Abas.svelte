@@ -7,6 +7,8 @@
   const botoes = (): NodeListOf<HTMLElement> => caixa.querySelectorAll<HTMLElement>('[role=tab]');
   function mede(): void {
     const b = botoes()[opcoes.findIndex((o) => o.v === valor)];
+    // No celular as abas rolam: a escolhida nunca fica fora da vista.
+    if (b && caixa.scrollWidth > caixa.clientWidth) caixa.scrollLeft = b.offsetLeft - (caixa.clientWidth - b.offsetWidth) / 2;
     traco = b ? { x: b.offsetLeft + 8, w: b.offsetWidth - 16 } : null;
   }
   $effect(() => {

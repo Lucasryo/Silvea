@@ -6,6 +6,7 @@
   import { alta, diaCheio, diaCurto, diaFalado, horaDe } from '../nucleo/tempo';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
+  import Aconteceu from '../pecas/novas/Aconteceu.svelte';
   import Valor from '../pecas/novas/Valor.svelte';
   import Pessoa from '../pecas/Pessoa.svelte';
   import Pop from '../pecas/Pop.svelte';
@@ -41,6 +42,7 @@
       <ul>{#each irmas as x (x.id)}<li><button onclick={(e) => onvai('ver', x, origemDe(e))}><span>{diaCurto(x.dia)}</span><span class="cresce apoio">{x.parcela} de {x.parcelas}</span><Selo l={x} /><b>{reais(x.valor)}</b></button></li>{/each}</ul>
     {/if}
     {#if l.orcamento_id && sessao.pode('VenderPacote')}<button class="bt todo" onclick={() => rota.vai(`/orcamentos/${l.orcamento_id}`)}><Icone nome="carteira" t={17} />Abrir o orçamento de onde veio</button>{/if}
+    <Aconteceu alvo={l.id} />
     {#if l.situacao === 'confirmado' && pode}<p class="miudo nota">Já contou como dinheiro. Para cancelar, vai pedir motivo e PIN.</p>{/if}
   {/snippet}
   {#snippet pe(fecha)}
