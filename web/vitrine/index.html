@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#FFFFFF" />
+    <title>Silvea, sistema para clínicas</title>
+    <meta name="description" content="Agenda, prontuário, receita, caixa e fechamento do dia em um sistema só para clínicas. Mexa em um dia inteiro antes de pedir para ver." />
+    <meta property="og:title" content="Silvea, sistema para clínicas" />
+    <meta property="og:description" content="Um dia inteiro de clínica, aberto para você mexer." />
+    <meta property="og:locale" content="pt_BR" />
+    <link rel="icon" href="/gota.svg" type="image/svg+xml" />
+    <link rel="preload" href="/src/fontes/inter.woff2" as="font" type="font/woff2" crossorigin />
+    <script type="module" src="/src/vitrine/main.ts"></script>
+  </head>
+  <body>
+    <a class="pula" href="#dia">Ir para o conteúdo</a>
+    <header class="alto">
+      <div class="faixa">
+        <a class="marca" href="#dia" aria-label="Silvea, voltar ao começo">
+          <svg width="22" height="22" viewBox="3 6.4 40 40" aria-hidden="true"><g transform="rotate(42 24 26)"><path d="M24 2C24 2 41 17.5 41 29.5A17 17 0 0 1 7 29.5C7 17.5 24 2 24 2Z" fill="#F9B52B" /><path d="M24 0C24 11 14.5 14 16 22.5S31 29 31.5 37C31.8 41.5 28 45 25 48" fill="none" stroke="#fff" stroke-width="4.4" /></g></svg>
+          silvea
+        </a>
+        <a class="bt" href="/" data-contato>Quero ver funcionando</a>
+        <a class="entrar" href="/">Entrar</a>
+      </div>
+      <div data-peca="linha"></div>
+    </header>
+
+    <main id="dia">
+      <section class="abre" data-min="460">
+        <div class="fala">
+          <h1>O sistema da clínica, aberto para você mexer</h1>
+          <div>
+            <p class="guia">Agenda, prontuário, receita, caixa e fechamento do dia. Aqui está a segunda-feira de uma clínica inventada, do primeiro paciente ao caixa conferido. Role e o relógio anda. O que você mudar de manhã continua mudado à noite.</p>
+            <p class="acoes"><a class="bt tinta" href="/" data-contato>Quero ver funcionando</a><a class="bt" href="#agenda">Começar o dia</a></p>
+          </div>
+        </div>
+      </section>
+
+      <section id="agenda" class="cena larga" data-min="480">
+        <p class="hora">08:00</p>
+        <div class="fala">
+          <h2>A agenda abre com o dia inteiro na tela</h2>
+          <p>Nair pediu para vir em outra hora. Puxe o cartão dela, ou toque nele e escolha um horário livre. Cada cor é de um profissional, e dois pacientes não cabem no mesmo lugar.</p>
+        </div>
+        <div data-peca="agenda"></div>
+      </section>
+
+      <section id="consulta" class="cena" data-min="615" data-nair>
+        <p class="hora">10:15</p>
+        <div class="fala">
+          <h2>A consulta é um texto só</h2>
+          <p>Quem atende escreve como sempre escreveu. A Silvea lê, sublinha o que virou pedido e deixa pronto na margem: a receita, o retorno, o lugar da dor.</p>
+          <p>Ela não faz nada sozinha. Você toca, confere e assina.</p>
+        </div>
+        <div data-peca="consulta"></div>
+      </section>
+
+      <section id="corpo" class="cena" data-min="630" data-nair="15">
+        <p class="hora">10:30</p>
+        <div class="fala">
+          <h2>Onde dói fica marcado no corpo</h2>
+          <p>Gire, aproxime e toque no lugar. Diga como é a dor e a força dela. Na próxima vez, a marca está lá para comparar.</p>
+          <p>Órgãos, vasos e ossos abrem pelas camadas.</p>
+          <p class="credito">Modelo do corpo: <a href="https://lifesciencedb.jp/bp3d/" target="_blank" rel="noreferrer">BodyParts3D</a>, © DBCLS, <a href="https://creativecommons.org/licenses/by-sa/2.1/jp/deed.pt" target="_blank" rel="noreferrer">CC BY-SA 2.1 JP</a>.</p>
+        </div>
+        <div data-peca="corpo"></div>
+      </section>
+
+      <section id="balcao" class="cena" data-min="650" data-nair="35">
+        <p class="hora">10:50</p>
+        <div class="fala">
+          <h2>Na saída, receber leva dois toques</h2>
+          <p>A recepção já sabe o que Nair fez. Escolha como ela paga: o Pix mostra o código na hora e o dinheiro calcula o troco. Quem confirma é sempre uma pessoa que viu o pagamento.</p>
+        </div>
+        <div data-peca="balcao"></div>
+      </section>
+
+      <section id="tarde" class="cena" data-min="780">
+        <p class="hora">13:00</p>
+        <div class="fala">
+          <h2>O resto do dia também mora aqui</h2>
+          <p>Cada parte liga e desliga por clínica e por cargo. Quem não usa não vê.</p>
+        </div>
+        <table class="tabela tarde">
+          <thead><tr><th scope="col">Parte</th><th scope="col">O que faz no dia</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Celular do paciente</th><td>Responde antes da consulta, avisa que chegou, assina com o dedo e vê o orçamento. Sem instalar nada.</td></tr>
+            <tr><th scope="row">Televisão da sala</th><td>Chama pelo nome, mostra a sala e fala em voz alta.</td></tr>
+            <tr><th scope="row">Recados</th><td>A equipe conversa citando o paciente, e um recado vira tarefa com dono e hora.</td></tr>
+            <tr><th scope="row">Documentos</th><td>Atestado, declaração e termo saem preenchidos com o que já está na ficha.</td></tr>
+            <tr><th scope="row">Orçamentos</th><td>Mostra quem chamar hoje, com a mensagem pronta para mandar.</td></tr>
+            <tr><th scope="row">Retorno</th><td>Aponta quem devia ter voltado e não marcou.</td></tr>
+            <tr><th scope="row">Estoque</th><td>Diz que dia cada material acaba, pelo uso da própria clínica.</td></tr>
+            <tr><th scope="row">Repasses</th><td>Mostra, linha a linha, de onde veio o valor de cada profissional.</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="extrato" class="cena" data-min="1050">
+        <p class="hora">17:30</p>
+        <div class="fala">
+          <h2>O extrato do banco acha as contas</h2>
+          <p>Solte o arquivo que o banco exporta. Cada linha procura a conta dela e diz por que escolheu. Quando há dúvida, ela pergunta.</p>
+        </div>
+        <div data-peca="extrato"></div>
+      </section>
+
+      <section id="fim" class="noite" data-min="1110">
+        <div class="cena">
+          <p class="hora">18:30</p>
+          <div class="fala">
+            <h2>O dia fecha, e tudo tem volta</h2>
+            <p>Cada passo fica guardado com a hora e o nome de quem fez. Errou, desfaz. O que é sério pede PIN e motivo.</p>
+          </div>
+          <div data-peca="fim"></div>
+        </div>
+        <div class="chamada">
+          <h2>Falta ver com a rotina da sua clínica</h2>
+          <p><a class="bt claro" href="/" data-contato>Quero ver funcionando</a></p>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <p>Silvea, sistema para clínicas.</p>
+      <p>As pessoas, as contas e os valores desta página são inventados. O que você mexe aqui fica só na sua tela e some ao fechar.</p>
+      <p>Modelo do corpo: <a href="https://lifesciencedb.jp/bp3d/" target="_blank" rel="noreferrer">BodyParts3D</a>, © DBCLS, <a href="https://creativecommons.org/licenses/by-sa/2.1/jp/deed.pt" target="_blank" rel="noreferrer">CC BY-SA 2.1 JP</a>.</p>
+    </footer>
+    <div data-peca="aviso"></div>
+    <noscript><p class="semjs">Com o JavaScript ligado, as partes deste dia se mexem.</p></noscript>
+  </body>
+</html>

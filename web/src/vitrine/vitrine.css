@@ -1,0 +1,366 @@
+/* A página é um dia: o texto à esquerda, a peça à direita e a hora de cada cena na margem, como na agenda. */
+html {
+  scroll-padding-top: 124px;
+}
+body {
+  font-size: 15px;
+}
+.pula {
+  position: fixed;
+  left: 12px;
+  top: -60px;
+  z-index: 60;
+  padding: 10px 14px;
+  border-radius: var(--r);
+  background: var(--tinta);
+  color: #fff;
+}
+.pula:focus {
+  top: 12px;
+}
+.alto {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  border-bottom: 1px solid var(--linha);
+  background: rgb(255 255 255 / 0.98);
+  backdrop-filter: blur(14px);
+}
+.faixa {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 58px;
+  padding: 0 24px;
+}
+.marca {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-right: auto;
+  font-size: 20px;
+  font-weight: 680;
+  letter-spacing: -0.045em;
+}
+.entrar {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  color: var(--tinta-2);
+  font-weight: 500;
+}
+.entrar:hover {
+  color: var(--tinta);
+}
+.viva [data-peca='linha'] {
+  min-height: 42px;
+}
+.faixa .bt {
+  transition: opacity 200ms, transform 200ms var(--curva), visibility 200ms;
+}
+.faixa .some {
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(-6px);
+}
+main a.bt,
+.faixa .bt {
+  min-height: 40px;
+  padding-inline: 16px;
+}
+section {
+  position: relative;
+}
+.abre .fala,
+.cena {
+  max-width: 1328px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+.abre .fala {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: 24px 64px;
+  align-items: end;
+  padding-block: 52px 44px;
+}
+.abre h1 {
+  font-size: clamp(32px, 4.3vw, 56px);
+  letter-spacing: -0.04em;
+  line-height: 1.04;
+  text-wrap: balance;
+}
+.guia {
+  max-width: 54ch;
+  color: var(--tinta-2);
+  font-size: 17px;
+  line-height: 1.55;
+}
+.acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 20px;
+}
+.cena {
+  display: grid;
+  grid-template-columns: 88px 264px minmax(0, 1fr);
+  gap: 0 32px;
+  align-items: start;
+  padding-block: 28px 96px;
+}
+.cena::before {
+  content: '';
+  grid-column: 1 / -1;
+  height: 1px;
+  margin-bottom: 28px;
+  background: var(--linha-forte);
+}
+.hora {
+  position: sticky;
+  top: 124px;
+  color: var(--tinta-3);
+  font-size: 22px;
+  font-weight: 550;
+  letter-spacing: -0.03em;
+  line-height: 30px;
+}
+.cena > .fala {
+  position: sticky;
+  top: 124px;
+  display: grid;
+  gap: 12px;
+  color: var(--tinta-2);
+  line-height: 1.55;
+}
+.cena h2,
+.chamada h2 {
+  color: var(--tinta);
+  font-size: 25px;
+  letter-spacing: -0.03em;
+  line-height: 1.14;
+  text-wrap: balance;
+}
+/* A agenda usa a largura toda: a grade é o começo do dia. */
+.larga .fala {
+  position: static;
+  grid-column: 2 / -1;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.2fr);
+  gap: 12px 40px;
+  align-items: start;
+  margin-bottom: 20px;
+}
+.larga [data-peca] {
+  grid-column: 2 / -1;
+}
+.credito,
+footer {
+  color: var(--tinta-3);
+  font-size: 13px;
+}
+.credito a,
+footer a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+/* Guarda o lugar de cada peça para a página não pular quando ela chega. */
+.viva [data-peca='agenda'] {
+  min-height: 463px;
+}
+.viva [data-peca='consulta'] {
+  min-height: 620px;
+}
+.viva [data-peca='corpo'] {
+  min-height: 660px;
+}
+.viva [data-peca='balcao'] {
+  min-height: 470px;
+}
+.viva [data-peca='extrato'] {
+  min-height: 480px;
+}
+.viva [data-peca='fim'] {
+  min-height: 300px;
+}
+.tarde {
+  font-size: 14px;
+}
+.tarde tbody th {
+  width: 190px;
+  height: 52px;
+  background: none;
+  color: var(--tinta);
+  font-size: 14px;
+  font-weight: 600;
+  border-bottom: 1px solid var(--linha);
+}
+.tarde tr:last-child th {
+  border-bottom: 0;
+}
+.tarde td {
+  height: 52px;
+  color: var(--tinta-2);
+}
+/* A noite: o mesmo verde da mata, sem luz. */
+.noite {
+  background: #0d2a21;
+  color: #fff;
+}
+.noite .cena {
+  padding-block: 44px 56px;
+}
+.noite .cena::before {
+  background: rgb(255 255 255 / 0.16);
+}
+.noite .hora {
+  color: #9db3a9;
+}
+.noite .fala {
+  color: #c3d2cb;
+}
+.noite h2 {
+  color: #fff;
+}
+.chamada {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px 32px;
+  max-width: 1328px;
+  margin: 0 auto;
+  padding: 40px 24px 72px;
+}
+.chamada h2 {
+  font-size: clamp(27px, 3vw, 38px);
+}
+main .bt.claro {
+  min-height: 48px;
+  padding-inline: 22px;
+  border-color: #fff;
+  background: #fff;
+  color: var(--cor);
+  font-size: 16px;
+}
+.noite :focus-visible {
+  outline-color: #fff;
+}
+footer {
+  display: grid;
+  gap: 6px;
+  max-width: 1328px;
+  margin: 0 auto;
+  padding: 28px 24px 88px;
+}
+.semjs {
+  max-width: 1328px;
+  margin: 0 auto;
+  padding: 0 24px 32px;
+  color: var(--tinta-3);
+}
+@media (max-width: 1120px) {
+  .cena {
+    grid-template-columns: 72px minmax(0, 1fr);
+    gap: 20px 16px;
+  }
+  .cena::before {
+    margin-bottom: 4px;
+  }
+  .hora,
+  .cena > .fala {
+    position: static;
+  }
+  .cena > .fala {
+    max-width: 640px;
+  }
+  .larga .fala {
+    grid-template-columns: 1fr;
+  }
+  .cena > [data-peca],
+  .cena > .tarde {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 760px) {
+  html {
+    scroll-padding-top: 108px;
+  }
+  .faixa {
+    height: 54px;
+    padding: 0 12px 0 16px;
+  }
+  .faixa .bt {
+    min-height: 40px;
+    padding-inline: 12px;
+    font-size: 13.5px;
+  }
+  .abre .fala {
+    grid-template-columns: 1fr;
+    gap: 16px;
+    padding: 28px 16px 28px;
+  }
+  .guia {
+    font-size: 16px;
+  }
+  .acoes .bt {
+    min-height: 48px;
+  }
+  .cena {
+    display: block;
+    padding: 20px 16px 72px;
+  }
+  .cena::before {
+    display: block;
+    margin-bottom: 18px;
+  }
+  .hora {
+    margin-bottom: 4px;
+    font-size: 17px;
+  }
+  .cena > .fala {
+    margin-bottom: 20px;
+  }
+  .larga {
+    padding-inline: 8px;
+  }
+  .larga .hora,
+  .larga .fala {
+    padding-inline: 8px;
+  }
+  .tarde,
+  .tarde tbody,
+  .tarde tr,
+  .tarde th,
+  .tarde td {
+    display: block;
+    width: auto;
+    height: auto;
+  }
+  .tarde thead {
+    display: none;
+  }
+  .tarde tbody th {
+    height: auto;
+    width: auto;
+    padding: 12px 14px 0;
+    border: 0;
+  }
+  .tarde td {
+    height: auto;
+    padding: 2px 14px 12px;
+  }
+  .chamada {
+    padding: 24px 16px 56px;
+  }
+  main .bt.claro {
+    width: 100%;
+  }
+  .chamada p {
+    width: 100%;
+  }
+  footer {
+    padding-inline: 16px;
+  }
+}

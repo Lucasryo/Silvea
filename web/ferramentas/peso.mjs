@@ -44,6 +44,11 @@ for (const chave of Object.keys(m).filter((k) => m[k].isDynamicEntry && k !== 's
 linha('celular do paciente, inteiro', pesa('p/index.html') + soma(junto('p/index.html')), CADA);
 linha('televisão da sala, inteira', pesa('tv/index.html') + soma(junto('tv/index.html')), CADA);
 linha('plataforma, inteira', pesa('plataforma/index.html') + soma(junto('plataforma/index.html')), CADA);
+// A vitrine abre leve e traz cada parte do dia quando a pessoa chega nela. O corpo em 3D fica fora da conta: só vem no fim do caminho.
+const vitrine = junto('vitrine/index.html');
+linha('vitrine, para abrir', pesa('vitrine/index.html') + soma(vitrine), CADA);
+for (const k of m['vitrine/index.html'].dynamicImports) junto(k, vitrine);
+linha('vitrine, rolada até o fim sem o corpo', pesa('vitrine/index.html') + soma(vitrine), 70 * KB);
 for (const e of Object.values(m)) {
   if (e.file.endsWith('.woff2')) linha('fonte', pesa(e.file), FONTE);
   if (e.file.endsWith('.bin')) linha(`modelo ${e.src}`, pesa(e.file), e.src?.includes('pele') ? PELE : 0);
