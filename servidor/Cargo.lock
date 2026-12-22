@@ -1238,6 +1238,7 @@ dependencies = [
  "apoio",
  "axum",
  "nucleo",
+ "qrcodegen",
  "serde",
  "serde_json",
  "sha2",

@@ -27,8 +27,9 @@ const FILA: &[nucleo::Permissao] = &[MovimentarFila, EditarAgenda];
 const EDITA: &[nucleo::Permissao] = &[EditarAgenda];
 const CUIDA: &[nucleo::Permissao] = &[GerenciarEquipe];
 /// O que costuma nascer com a chegada e com o atendimento, em outras áreas.
-const DINHEIRO: &[&str] = &["caixa.lancou", "caixa.confirmou", "producao.lancou"];
-const DA_CHEGADA: &[&str] = &["caixa.lancou", "caixa.confirmou", "producao.lancou", "compromisso.chamou"];
+const DINHEIRO: &[&str] = &["caixa.lancou", "caixa.confirmou", "caixa.recebeu", "producao.lancou"];
+const DA_CHEGADA: &[&str] =
+    &["caixa.lancou", "caixa.confirmou", "caixa.recebeu", "producao.lancou", "compromisso.chamou"];
 
 const ACOES: &[Acao] = &[
     Acao::nova("compromisso", "marcou", "Horário marcado", Leve, EDITA),

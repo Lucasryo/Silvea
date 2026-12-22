@@ -1,0 +1,317 @@
+//! Pix sem provedor: a clínica diz a chave dela e cada cobrança vira um código com valor (BR Code do Banco Central,
+//! o mesmo do "copia e cola"). O dinheiro cai direto na conta da clínica. Quem confirma que caiu é uma pessoa.
+
+use axum::{Json, extract::State};
+use nucleo::{
+    App, Erro, Permissao, Resposta,
+    erro::{Caminho, Corpo},
+    registros::{cnpj_certo, cpf_certo},
+    sessao::Quem,
+};
+use qrcodegen::{QrCode, QrCodeEcc};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+use crate::{
+    balcao, caixa,
+    tipos::{com_historico, escrita},
+};
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct Recebe {
+    tipo: String,
+    chave: String,
+    nome: String,
+    cidade: String,
+    versao: i32,
+}
+
+#[derive(Deserialize)]
+pub struct Troca {
+    /// 0 quando ainda não há chave.
+    versao: i32,
+    tipo: String,
+    chave: String,
+    nome: String,
+    cidade: String,
+    pin: Option<String>,
+}
+
+fn ruim(diz: &'static str) -> Erro {
+    Erro::invalido("pix_invalido", diz)
+}
+
+/// A chave do jeito que o Banco Central guarda. O que a pessoa cola vem com ponto, traço e espaço.
+fn chave(tipo: &str, t: &str) -> Resposta<String> {
+    let t = t.trim();
+    let numeros = || t.chars().filter(char::is_ascii_digit).collect::<String>();
+    match tipo {
+        "cpf" => Some(numeros()).filter(|c| cpf_certo(c)).ok_or_else(|| ruim("Este CPF não confere.")),
+        "cnpj" => {
+            Some(t.chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_ascii_uppercase())
+                .filter(|c| cnpj_certo(c))
+                .ok_or_else(|| ruim("Este CNPJ não confere."))
+        }
+        "telefone" => {
+            let n = numeros();
+            let n = if n.len() > 11 { n.strip_prefix("55").unwrap_or(&n).to_owned() } else { n };
+            if (10..=11).contains(&n.len()) && !n.starts_with('0') {
+                Ok(format!("+55{n}"))
+            } else {
+                Err(ruim("Telefone com DDD, como 11 90000-0000."))
+            }
+        }
+        "email" => {
+            let e = t.to_lowercase();
+            let certo = e.len() <= 77
+                && e.is_ascii()
+                && !e.contains(char::is_whitespace)
+                && e.split_once('@')
+                    .is_some_and(|(a, d)| !a.is_empty() && d.contains('.') && !d.contains('@'));
+            if certo { Ok(e) } else { Err(ruim("Confira o e-mail da chave.")) }
+        }
+        "aleatoria" => t
+            .parse::<Uuid>()
+            .map(|u| u.to_string())
+            .map_err(|_| ruim("A chave aleatória tem 32 letras e números. Copie do aplicativo do banco.")),
+        _ => Err(ruim("Escolha o tipo da chave.")),
+    }
+}
+
+/// O aplicativo do banco só mostra letra sem acento, e com tamanho certo.
+fn simples(t: &str, maior: usize) -> String {
+    let limpo: String = t
+        .chars()
+        .filter_map(|c| match c {
+            'á' | 'à' | 'â' | 'ã' | 'ä' => Some('a'),
+            'é' | 'ê' | 'è' | 'ë' => Some('e'),
+            'í' | 'ì' | 'î' | 'ï' => Some('i'),
+            'ó' | 'ô' | 'õ' | 'ò' | 'ö' => Some('o'),
+            'ú' | 'ü' | 'ù' | 'û' => Some('u'),
+            'ç' => Some('c'),
+            'ñ' => Some('n'),
+            'Á' | 'À' | 'Â' | 'Ã' | 'Ä' => Some('A'),
+            'É' | 'Ê' | 'È' | 'Ë' => Some('E'),
+            'Í' | 'Ì' | 'Î' | 'Ï' => Some('I'),
+            'Ó' | 'Ô' | 'Õ' | 'Ò' | 'Ö' => Some('O'),
+            'Ú' | 'Ü' | 'Ù' | 'Û' => Some('U'),
+            'Ç' => Some('C'),
+            'Ñ' => Some('N'),
+            c if c.is_ascii_alphanumeric() || " .-".contains(c) => Some(c),
+            c if c.is_whitespace() => Some(' '),
+            _ => None,
+        })
+        .collect();
+    let junto = limpo.split_whitespace().collect::<Vec<_>>().join(" ");
+    junto.chars().take(maior).collect::<String>().trim_end().to_owned()
+}
+
+/// Um campo do código: número, tamanho e conteúdo. Tudo aqui é ASCII, e nada passa de 99.
+fn campo(id: &str, v: &str) -> String {
+    format!("{id}{:02}{v}", v.len())
+}
+
+/// A conta de conferência do código (CRC-16, a do padrão EMV).
+fn conta(t: &str) -> u16 {
+    t.bytes().fold(0xFFFF, |mut c, b| {
+        c ^= u16::from(b) << 8;
+        for _ in 0..8 {
+            c = if c & 0x8000 == 0 { c << 1 } else { (c << 1) ^ 0x1021 };
+        }
+        c
+    })
+}
+
+/// O número da cobrança em até 25 letras e números. Volta no extrato e diz de quem é o dinheiro.
+fn marca(id: Uuid) -> String {
+    let mut n = id.as_u128();
+    let mut v = Vec::with_capacity(25);
+    while n > 0 {
+        // O resto por 36 cabe em um byte.
+        #[allow(clippy::cast_possible_truncation)]
+        let d = (n % 36) as u8;
+        v.push(char::from(if d < 10 { b'0' + d } else { b'A' + d - 10 }));
+        n /= 36;
+    }
+    v.iter().rev().collect()
+}
+
+fn codigo(r: &Recebe, centavos: i64, id: Uuid) -> String {
+    let conta_da_clinica = campo("00", "br.gov.bcb.pix") + &campo("01", &r.chave);
+    let mut t = [
+        campo("00", "01"),
+        campo("26", &conta_da_clinica),
+        campo("52", "0000"),
+        campo("53", "986"),
+        campo("54", &format!("{}.{:02}", centavos / 100, centavos % 100)),
+        campo("58", "BR"),
+        campo("59", &r.nome),
+        campo("60", &r.cidade),
+        campo("62", &campo("05", &marca(id))),
+    ]
+    .concat();
+    t.push_str("6304");
+    let c = conta(&t);
+    t + &format!("{c:04X}")
+}
+
+/// O desenho do QR em um traço só, para a tela pintar do tamanho que quiser.
+fn desenho(t: &str) -> Resposta<Value> {
+    use std::fmt::Write as _;
+    let q = QrCode::encode_text(t, QrCodeEcc::Medium).map_err(|e| Erro::Interno(format!("qr: {e:?}")))?;
+    let lado = q.size();
+    let mut d = String::new();
+    for y in 0..lado {
+        let mut x = 0;
+        while x < lado {
+            let comeco = x;
+            while x < lado && q.get_module(x, y) {
+                x += 1;
+            }
+            if x > comeco {
+                let n = x - comeco;
+                let _ = write!(d, "M{comeco} {y}h{n}v1h-{n}z");
+            }
+            x += 1;
+        }
+    }
+    Ok(json!({ "lado": lado, "traco": d }))
+}
+
+/// `GET /pix`: a chave da clínica, ou nulo.
+pub async fn ve(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Option<Recebe>>> {
+    balcao::exige(&s).or_else(|_| s.exige(Permissao::ConfigurarFaturamento))?;
+    let mut tx = app.tx(&s).await?;
+    let r = sqlx::query_as("select tipo, chave, nome, cidade, versao from pix_recebe")
+        .fetch_optional(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(Json(r))
+}
+
+/// `PUT /pix`: liga ou troca a chave.
+pub async fn troca(State(app): State<App>, Quem(s): Quem, Corpo(e): Corpo<Troca>) -> Resposta<Json<Recebe>> {
+    s.exige(Permissao::ConfigurarFaturamento)?;
+    let r = Recebe {
+        chave: chave(&e.tipo, &e.chave)?,
+        nome: simples(&e.nome, 25),
+        cidade: simples(&e.cidade, 15),
+        tipo: e.tipo,
+        versao: e.versao + 1,
+    };
+    if r.nome.len() < 2 || r.cidade.len() < 2 {
+        return Err(ruim("Diga o nome de quem recebe e a cidade."));
+    }
+    let pin = e.pin.ok_or_else(|| Erro::invalido("falta_pin", "Trocar a chave Pix pede o PIN."))?;
+    app.exige_pin(&s, &pin).await?;
+    let sql = if e.versao == 0 {
+        concat!(
+            "with n as (insert into pix_recebe (clinica_id, tipo, chave, nome, cidade) values ($1, $3, $4, $5, $6) \
+                on conflict do nothing returning chave, versao), \
+               m as (select $1::uuid as id, n.versao, jsonb_build_object('de', null, 'para', n.chave) as detalhe \
+                 from n where $7::int = 0)",
+            com_historico!("trocou_pix", "clinica")
+        )
+    } else {
+        concat!(
+            "with o as (select chave from pix_recebe where versao = $7), \
+               n as (update pix_recebe p set tipo = $3, chave = $4, nome = $5, cidade = $6, versao = p.versao + 1 \
+                 from o where p.versao = $7 returning p.chave, p.versao, o.chave as de), \
+               m as (select $1::uuid as id, n.versao, jsonb_build_object('de', n.de, 'para', n.chave) as detalhe from n)",
+            com_historico!("trocou_pix", "clinica")
+        )
+    };
+    let mut tx = app.tx(&s).await?;
+    escrita(sql, &s)
+        .bind(&r.tipo)
+        .bind(&r.chave)
+        .bind(&r.nome)
+        .bind(&r.cidade)
+        .bind(e.versao)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(Erro::VersaoAntiga)?;
+    tx.commit().await?;
+    Ok(Json(r))
+}
+
+/// `GET /caixa/{id}/pix`: o código desta cobrança, com o valor e o número dela dentro.
+pub async fn cobra(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Caminho(id): Caminho<Uuid>,
+) -> Resposta<Json<Value>> {
+    balcao::exige(&s)?;
+    let mut tx = app.tx(&s).await?;
+    let l = caixa::le(&mut tx, &s.clinica.fuso, id).await?;
+    if !s.permissoes.tem(Permissao::EditarFinanceiro) && !l.do_balcao() {
+        return Err(Erro::SemAcesso);
+    }
+    let r: Option<Recebe> = sqlx::query_as("select tipo, chave, nome, cidade, versao from pix_recebe")
+        .fetch_optional(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    if l.tipo != "entrada" || l.situacao != "previsto" {
+        return Err(Erro::conflito("passo_invalido", "Só se cobra o que ainda não entrou."));
+    }
+    let r = r.ok_or_else(|| Erro::conflito("sem_pix", "A clínica ainda não cadastrou a chave Pix."))?;
+    let c = codigo(&r, l.valor, id);
+    Ok(Json(json!({ "qr": desenho(&c)?, "codigo": c, "valor": l.valor, "nome": r.nome, "marca": marca(id) })))
+}
+
+#[cfg(test)]
+mod testes {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+
+    #[test]
+    fn a_conta_e_a_do_banco_central() {
+        // Valor de conferência do CRC-16/CCITT-FALSE, e o exemplo do manual do BR Code.
+        assert_eq!(conta("123456789"), 0x29B1);
+        let manual = "00020126580014br.gov.bcb.pix0136123e4567-e12b-12d1-a456-4266554400005204000053039865802BR5913Fulano de Tal6008BRASILIA62070503***6304";
+        assert_eq!(format!("{:04X}", conta(manual)), "1D3D");
+    }
+
+    #[test]
+    fn o_codigo_leva_valor_e_dono() {
+        let r = Recebe {
+            tipo: "email".into(),
+            chave: "caixa@lumiar.exemplo".into(),
+            nome: simples("Clínica São João & Cia, atenção", 25),
+            cidade: simples("São Paulo", 15),
+            versao: 1,
+        };
+        assert_eq!(r.nome, "Clinica Sao Joao Cia aten");
+        let id = Uuid::from_u128(u128::MAX);
+        let c = codigo(&r, 40_005, id);
+        assert!(
+            c.contains("5406400.05") && c.contains("6009Sao Paulo") && c.contains("0120caixa@lumiar.exemplo"),
+            "{c}"
+        );
+        assert_eq!(marca(id).len(), 25);
+        assert_eq!(
+            u128::from_str_radix(&marca(id), 36).unwrap(),
+            id.as_u128(),
+            "do extrato volta ao lançamento"
+        );
+        assert_eq!(format!("{:04X}", conta(&c[..c.len() - 4])), c[c.len() - 4..]);
+    }
+
+    #[test]
+    fn a_chave_entra_como_a_pessoa_cola() {
+        assert_eq!(chave("cnpj", "11.222.333/0001-81").unwrap(), "11222333000181");
+        assert_eq!(chave("telefone", "+55 (11) 90000-0000").unwrap(), "+5511900000000");
+        assert_eq!(chave("telefone", "(55) 90000-0000").unwrap(), "+5555900000000", "DDD 55 não é o país");
+        assert_eq!(chave("email", " Caixa@Lumiar.exemplo ").unwrap(), "caixa@lumiar.exemplo");
+        for (t, c) in [
+            ("cpf", "111.111.111-11"),
+            ("telefone", "90000"),
+            ("email", "a@b@c.d"),
+            ("aleatoria", "x"),
+            ("outra", "x"),
+        ] {
+            assert!(chave(t, c).is_err(), "{t} {c}");
+        }
+    }
+}

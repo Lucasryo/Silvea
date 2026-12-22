@@ -10,6 +10,7 @@
   import type { Centavos } from '../nucleo/tipos';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
+  import Codigo from '../pix/Codigo.svelte';
   import { FORMAS, temTaxa } from './rio';
 
   /** Quem confirma é sempre uma pessoa que viu o dinheiro. */
@@ -20,6 +21,7 @@
   let taxa = $state<Centavos | null>(0);
   let erro = $state('');
   let indo = $state(false);
+  let semChave = $state(false);
   const cobra = $derived(entra && temTaxa(forma));
   const tira = $derived(cobra ? (taxa ?? 0) : 0);
   const vale = $derived(Boolean(forma) && !indo && (!cobra || (taxa !== null && taxa <= l.valor)));
@@ -53,6 +55,10 @@
           <div class="linha atalhos">{#each [200, 300, 400] as p (p)}<button type="button" class="bt" onclick={() => (taxa = parteDe(l.valor, p))}>{p / 100}%</button>{/each}</div>
         </div>
         {#if taxa}<p class="apoio">Prévia: {taxa > l.valor ? 'a taxa passou do valor' : `ficam ${reais(l.valor - taxa)} para a clínica`}.</p>{/if}
+      {/if}
+      {#if entra && forma === 'pix'}
+        {#if semChave}<p class="miudo sobe">Com a chave Pix da clínica cadastrada, o QR aparece aqui.{#if sessao.pode('ConfigurarFaturamento')} <a href="/clinica?em=chave-pix">Cadastrar a chave</a>{/if}</p>
+        {:else}<Codigo id={l.id} onsem={() => (semChave = true)} />{/if}
       {/if}
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
       <button class="bt tinta todo" disabled={!vale}>{entra ? 'Vi o dinheiro, confirmar' : 'Paguei, confirmar'}</button>

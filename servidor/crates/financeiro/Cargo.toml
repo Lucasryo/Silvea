@@ -12,6 +12,8 @@ workspace = true
 [dependencies]
 nucleo.workspace = true
 axum.workspace = true
+# O QR do Pix. O papel já usa.
+qrcodegen = "1.8"
 serde.workspace = true
 serde_json.workspace = true
 # Resumo do mês fechado. Já vem com o núcleo: não acrescenta nada ao programa.

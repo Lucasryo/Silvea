@@ -2,6 +2,7 @@
 //! Contrato em `docs/API-GESTAO.md`.
 
 mod autorizacoes;
+mod balcao;
 mod caixa;
 mod chance;
 mod conta;
@@ -11,6 +12,7 @@ mod dinheiro;
 mod direcao;
 mod ocupacao;
 mod orcamentos;
+mod pix;
 mod precos;
 mod producao;
 mod regras;
@@ -45,6 +47,9 @@ pub fn rotas() -> Router<App> {
         .route("/caixa/{id}/forma", post(corrige::troca_forma))
         .route("/caixa/{id}/dividir", post(corrige::divide))
         .route("/caixa/{id}/desconto", post(corrige::desconta))
+        .route("/caixa/{id}/pix", get(pix::cobra))
+        .route("/balcao/{compromisso_id}", get(balcao::ve).post(balcao::recebe))
+        .route("/pix", get(pix::ve).put(pix::troca))
         .route("/producao", post(producao::lanca))
         .route("/producao/{id}", patch(producao::muda))
         .route("/repasses", get(repasses::resumo))

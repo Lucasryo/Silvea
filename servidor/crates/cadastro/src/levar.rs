@@ -79,6 +79,7 @@ pub const VAI: &[(&str, P)] = &[
     ("juncao_linhas", P::EditarPaciente),
     ("juncoes", P::EditarPaciente),
     ("lancamentos", P::VerFinanceiro),
+    ("pix_recebe", P::VerFinanceiro),
     ("mensagens", P::VerFichaPaciente),
     ("metas", P::VerIndicadores),
     ("modelos_documento", P::VerDocumentos),

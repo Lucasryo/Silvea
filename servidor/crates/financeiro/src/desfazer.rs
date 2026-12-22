@@ -3,7 +3,8 @@
 
 use nucleo::{
     Permissao::{
-        self, ConfigurarFaturamento, DefinirMetas, EditarFinanceiro, LancarAtendimento, VenderPacote,
+        self, ConfigurarFaturamento, DefinirMetas, EditarFinanceiro, LancarAtendimento, ReceberNoBalcao,
+        VenderPacote,
     },
     Sessao,
     banco::Tx,
@@ -19,13 +20,16 @@ use serde_json::Value;
 use uuid::Uuid;
 
 const DINHEIRO: &[Permissao] = &[EditarFinanceiro];
+/// O que a recepção faz com o dinheiro de quem está na frente dela.
+const BALCAO: &[Permissao] = &[ReceberNoBalcao, EditarFinanceiro];
 const LANCA: &[Permissao] = &[LancarAtendimento, EditarFinanceiro];
 const PRECOS: &[Permissao] = &[ConfigurarFaturamento];
 const VENDE: &[Permissao] = &[VenderPacote];
 
 const ACOES: &[Acao] = &[
-    Acao::nova("caixa", "lancou", "Lançamento no caixa", Motivo, DINHEIRO),
-    Acao::nova("caixa", "confirmou", "Recebimento confirmado", Forte, DINHEIRO),
+    Acao::nova("caixa", "lancou", "Lançamento no caixa", Motivo, BALCAO),
+    Acao::nova("caixa", "confirmou", "Recebimento confirmado", Forte, BALCAO),
+    Acao::nova("caixa", "recebeu", "Recebido no balcão", Forte, BALCAO),
     Acao::nova("caixa", "cancelou", "Lançamento cancelado", Forte, DINHEIRO),
     Acao::nova("caixa", "devolveu", "Dinheiro devolvido", Forte, DINHEIRO)
         .fica(&["O sistema não busca o dinheiro de volta. Confira com quem recebeu a devolução."]),
@@ -50,6 +54,8 @@ const ACOES: &[Acao] = &[
     Acao::nova("procedimento", "mudou", "Procedimento mudado", Leve, PRECOS),
     Acao::nova("convenio", "criou", "Convênio criado", Leve, PRECOS),
     Acao::nova("convenio", "mudou", "Convênio mudado", Leve, PRECOS),
+    Acao::nova("clinica", "trocou_pix", "Chave Pix trocada", Forte, PRECOS)
+        .fica(&["O que já foi pago na chave de agora continua na conta dela."]),
     Acao::nova("meta", "definiu", "Meta do mês", Leve, &[DefinirMetas]),
 ];
 
@@ -179,6 +185,16 @@ const TABELAS: &[Tabela] = &[
         &[("nome", "o nome", Tipo::Texto), ("ativo", "em uso", Tipo::SimNao)],
     ),
     Tabela::nova("metas", "a meta", &[("valor", "a meta", Tipo::Reais)]),
+    Tabela::nova(
+        "pix_recebe",
+        "a chave Pix",
+        &[
+            ("chave", "a chave", Tipo::Texto),
+            ("nome", "quem recebe", Tipo::Texto),
+            ("cidade", "a cidade", Tipo::Texto),
+            ("tipo", "", Tipo::Calado),
+        ],
+    ),
     Tabela::nova("repasse_regras", "a regra de repasse", &[("ate", "o fim", Tipo::Dia)]),
     Tabela::nova("repasse_ajustes", "o ajuste de repasse", &[]).frase(do_ajuste),
     Tabela::nova("repasse_fechamentos", "o repasse do mês", &[]).frase(do_fechamento),
@@ -317,6 +333,7 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("PATCH", "/autorizacoes/{id}", Passo(&["autorizacao.mudou"])),
     ("POST", "/caixa", Passo(&["caixa.lancou"])),
     ("POST", "/caixa/{id}/confirmar", Passo(&["caixa.confirmou"])),
+    ("POST", "/balcao/{compromisso_id}", Passo(&["caixa.recebeu", "caixa.lancou"])),
     ("POST", "/caixa/{id}/cancelar", Passo(&["caixa.cancelou"])),
     ("POST", "/caixa/{id}/devolver", Passo(&["caixa.devolveu"])),
     ("POST", "/caixa/{id}/forma", Passo(&["caixa.trocou_a_forma"])),
@@ -329,6 +346,7 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("POST", "/repasses/ajustes", Passo(&["repasse.ajustou"])),
     ("POST", "/repasses/fechar", Passo(&["repasse.fechou"])),
     ("POST", "/repasses/reabrir", Passo(&["repasse.reabriu"])),
+    ("PUT", "/pix", Passo(&["clinica.trocou_pix"])),
     ("PUT", "/metas/{mes}", Passo(&["meta.definiu"])),
 ];
 

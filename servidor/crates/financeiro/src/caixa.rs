@@ -3,7 +3,7 @@
 
 use axum::{Json, extract::State, http::StatusCode};
 use nucleo::{
-    App, Erro, Permissao, Resposta,
+    App, Erro, Permissao, Resposta, Sessao,
     banco::Tx,
     erro::{Busca, Caminho, Corpo},
     novo_id,
@@ -15,6 +15,7 @@ use sqlx::FromRow;
 use uuid::Uuid;
 
 use crate::{
+    balcao,
     dinheiro::{TETO, divide, id_da_parcela, soma_meses},
     producao,
     tipos::{
@@ -60,6 +61,16 @@ pub struct Lancamento {
     confirmado_por: Option<Uuid>,
     #[serde(skip)]
     cancelado_por: Option<Uuid>,
+}
+
+impl Lancamento {
+    /// Conta de paciente, que ele paga ali na frente. Convênio e saída são de quem cuida do caixa.
+    pub fn do_balcao(&self) -> bool {
+        self.tipo == "entrada"
+            && self.paciente.is_some()
+            && self.convenio.is_none()
+            && self.parte_de.is_none()
+    }
 }
 
 /// `$1` é o fuso da clínica.
@@ -261,6 +272,19 @@ pub struct Confirmar {
     taxa: i64,
 }
 
+impl Confirmar {
+    pub fn nova(versao: i32, forma: String, taxa: i64) -> Self {
+        Self { versao, forma, taxa }
+    }
+    pub fn confere(&self) -> Resposta<()> {
+        confere_forma(Some(&self.forma))?;
+        if !(0..=TETO).contains(&self.taxa) {
+            return Err(Erro::invalido("taxa_maior", "Confira a taxa."));
+        }
+        Ok(())
+    }
+}
+
 /// Por que o lançamento não mudou.
 pub fn barra(l: &Lancamento, versao: i32) -> Erro {
     if l.versao != versao {
@@ -276,12 +300,20 @@ pub async fn confirma(
     Caminho(id): Caminho<Uuid>,
     Corpo(c): Corpo<Confirmar>,
 ) -> Resposta<Json<Lancamento>> {
-    s.exige(Permissao::EditarFinanceiro)?;
-    confere_forma(Some(&c.forma))?;
-    if !(0..=TETO).contains(&c.taxa) {
-        return Err(Erro::invalido("taxa_maior", "Confira a taxa."));
-    }
+    balcao::exige(&s)?;
+    c.confere()?;
     let mut tx = app.tx(&s).await?;
+    if !s.permissoes.tem(Permissao::EditarFinanceiro) && !le(&mut tx, &s.clinica.fuso, id).await?.do_balcao()
+    {
+        return Err(Erro::SemAcesso);
+    }
+    let l = confirma_em(&mut tx, &s, id, &c).await?;
+    tx.commit().await?;
+    Ok(Json(l))
+}
+
+/// Marca que o dinheiro entrou, dentro de uma transação já aberta.
+pub async fn confirma_em(tx: &mut Tx, s: &Sessao, id: Uuid, c: &Confirmar) -> Resposta<Lancamento> {
     let nova = escrita(
         concat!(
             "with m as (update lancamentos set situacao = 'confirmado', forma = $5, taxa = $6, confirmado_em = now(), \
@@ -290,17 +322,17 @@ pub async fn confirma(
                         returning id, versao, jsonb_build_object('valor', valor, 'taxa', taxa, 'forma', forma) as detalhe)",
             com_historico!("confirmou", "caixa")
         ),
-        &s,
+        s,
     )
     .bind(id)
     .bind(c.versao)
     .bind(&c.forma)
     .bind(c.taxa)
     .bind(&s.clinica.fuso)
-    .fetch_optional(&mut *tx)
+    .fetch_optional(&mut **tx)
     .await
     .map_err(|e| traduz(e.into()))?;
-    let l = le(&mut tx, &s.clinica.fuso, id).await?;
+    let l = le(tx, &s.clinica.fuso, id).await?;
     if nova.is_none() {
         // Dois cliques: o segundo encontra o que o primeiro fez.
         let repetido = l.situacao == "confirmado"
@@ -311,10 +343,9 @@ pub async fn confirma(
             return Err(barra(&l, c.versao));
         }
     } else if l.tipo == "entrada" {
-        producao::recebe(&mut tx, id, l.valor + l.desconto, l.taxa, l.dia).await?;
+        producao::recebe(tx, id, l.valor + l.desconto, l.taxa, l.dia).await?;
     }
-    tx.commit().await?;
-    Ok(Json(l))
+    Ok(l)
 }
 
 #[derive(Deserialize)]
