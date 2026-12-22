@@ -126,6 +126,7 @@
     letter-spacing: 0.04em;
   }
   footer {
+    flex-wrap: wrap;
     gap: 6px;
     padding-top: 22px;
     font-size: 12.5px;
@@ -134,13 +135,16 @@
     display: inline-flex;
     align-items: center;
     min-height: 44px;
-    margin-left: 8px;
+    margin-left: auto;
     font-weight: 600;
     color: var(--link);
   }
+  /* Com o telefone na linha da marca, os dados descem para a de baixo. */
   .dados {
     margin-left: auto;
-    text-align: right;
+  }
+  a ~ .dados {
+    flex-basis: 100%;
   }
   .rede {
     position: fixed;

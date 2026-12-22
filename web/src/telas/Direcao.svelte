@@ -74,7 +74,7 @@
         <div class="miolo">
           <button class="principal" onclick={num('entrou')}><span class="rotulinho">Entrou{d.acabou ? '' : ' até ontem'}</span><Valor v={d.entrou.valor} {esconde} />
             {#if d.entrou.variacao !== null}<span class={['etiqueta', d.entrou.variacao >= 100 ? 'feito' : d.entrou.variacao <= -100 ? 'atencao' : '']}>{Math.abs(d.entrou.variacao) < 100 ? 'Igual' : `${centoCheio(Math.abs(d.entrou.variacao))} a ${d.entrou.variacao > 0 ? 'mais' : 'menos'}`} por dia aberto</span>{/if}</button>
-          <p class="porque">{porque(d, R)} <button class="como" onclick={num('como')}>Como comparamos</button></p>
+          <p class="porque">{porque(d, R)} <button class="como dedo" onclick={num('como')}>Como comparamos</button></p>
           {#if d.dias.length}<Dias v={d.dias} reais={R} />{/if}
           <div class="tres">
             <button onclick={num('saiu')}><span class="rotulinho">Saiu</span><Valor v={d.saiu.valor} {esconde} /><small>{contra(d.saiu, R) || 'até aqui'}</small></button>

@@ -26,7 +26,10 @@ export function quemCabe(v: Vaga, esperam: Espera[], marcados: Compromisso[], pr
     fora.add(x.paciente.id);
     lista.push(x);
   };
-  for (const e of [...esperam].sort((a, b) => a.criado_em.localeCompare(b.criado_em))) {
+  const h = partes(v.inicio, fuso).min / 60;
+  // Quem pediu outra parte do dia continua na lista, mas depois de quem serve.
+  const contra = (e: Espera): number => Number(/manh/i.test(e.preferencia ?? '') ? h >= 12 : /tarde/i.test(e.preferencia ?? '') ? h < 12 : /noite/i.test(e.preferencia ?? '') && h < 18);
+  for (const e of [...esperam].sort((a, b) => contra(a) - contra(b) || a.criado_em.localeCompare(b.criado_em))) {
     if ((e.profissional_id && e.profissional_id !== v.profissional_id) || dura(e.tipo_id) > cabe) continue;
     poe({ id: e.id, paciente: e.paciente, tipo_id: e.tipo_id, minutos: dura(e.tipo_id), porque: `Na espera desde ${diaFalado(partes(e.criado_em, fuso).dia, hoje)}`, pede: e.preferencia, espera: e });
   }

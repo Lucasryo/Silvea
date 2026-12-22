@@ -64,6 +64,12 @@
     t = setTimeout(() => {
       dlg?.close();
       onfecha();
+      // O navegador devolve o foco a quem abriu. Se essa pessoa mudou de tela ou o botão sumiu, ele cai na tela, não no vazio.
+      void tick().then(() => {
+        if (document.activeElement !== document.body) return;
+        const embaixo = [...document.querySelectorAll<HTMLElement>('dialog[open] .carta-pop')].at(-1);
+        (embaixo ?? document.getElementById('tela'))?.focus({ preventScroll: true });
+      });
     }, 140);
   }
 </script>

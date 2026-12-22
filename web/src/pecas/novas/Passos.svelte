@@ -4,7 +4,7 @@
 </script>
 
 <ol aria-label="Passo {vez + 1} de {passos.length}">
-  {#each passos as p, i (p)}<li class={{ foi: i < vez, aqui: i === vez }} aria-current={i === vez ? 'step' : undefined}><button type="button" disabled={i >= vez} onclick={() => onvai(i)}><span>{p}</span></button></li>{/each}
+  {#each passos as p, i (p)}<li class={{ foi: i < vez, aqui: i === vez }} aria-current={i === vez ? 'step' : undefined}><button type="button" class="dedo" disabled={i >= vez} onclick={() => onvai(i)}><span>{p}</span></button></li>{/each}
 </ol>
 
 <style>

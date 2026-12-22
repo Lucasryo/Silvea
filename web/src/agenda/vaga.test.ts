@@ -26,6 +26,9 @@ describe('quemCabe', () => {
   it('não oferece a vaga para quem acabou de sair dela, nem repete quem está nas duas listas', () => {
     expect(nomes([e('1', 'Nair'), e('2', 'Rosa')], [c('saiu', 'Nair', v.inicio, { situacao: 'cancelado' }), c('9', 'Rosa', '2026-12-30T18:00:00Z')])).toEqual(['Rosa']);
   });
+  it('passa para depois quem pediu outra parte do dia', () => {
+    expect(nomes([e('1', 'De manhã', { preferencia: 'De manhã' }), e('2', 'Tanto faz', { criado_em: '2026-12-20T12:00:00Z' })], [])).toEqual(['Tanto faz', 'De manhã']);
+  });
   it('diz o porquê em dias', () => {
     expect(quemCabe(v, [], [c('3', 'Igor', '2026-12-28T18:00:00Z')], marina, HOJE, F)[0]!.porque).toContain('Adianta 7 dias');
   });

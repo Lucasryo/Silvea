@@ -8,6 +8,8 @@ class Pedidos {
   receita = $state<ReceitaPedida | null>(null);
   /** Abrir o fechamento do dia assim que a tela de hoje aparecer. */
   fecha = $state(false);
+  /** O caixa já filtrado pelas parcelas desta pessoa. */
+  caixa = $state<string | null>(null);
   /** Escrever um recado citando este paciente. */
   recado = $state<QuemMarcar | null>(null);
 }
