@@ -130,4 +130,16 @@ insert into clube_inclui (clinica_id, plano_id, procedimento_id, vezes, cada)
 select clinica_atual(), md5('lumiar/clube/' || p)::uuid, md5('lumiar/proc/' || n)::uuid, v, c
 from (values ('cuidado', 'Consulta', 1, 'mes'), ('cuidado', 'Eletrocardiograma', 1, 'ano'), ('movimento', 'Fisioterapia, 1 sessão', 4, 'mes')) x(p, n, v, c)
 on conflict do nothing;
+
+-- Quem voltou porque alguém foi atrás: vaga aberta que a espera ocupou, e mensagem de retorno que virou consulta.
+create temp table voltou on commit drop as
+select c.*, row_number() over (order by md5(c.id::text)) as n from compromissos c
+where c.clinica_id = clinica_atual() and c.situacao = 'finalizado' and c.inicio < now() - interval '1 day';
+insert into espera (clinica_id, id, paciente_id, profissional_id, tipo_id, situacao, compromisso_id, criado_em)
+select clinica_id, md5('lumiar/veio-da-espera/' || id)::uuid, paciente_id, profissional_id, tipo_id, 'marcado', id, criado_em - interval '3 days'
+from voltou where n % 9 = 0 on conflict do nothing;
+insert into mensagens (clinica_id, id, paciente_id, texto, assunto, situacao, aprovada_por, enviada_em, sair_em, criada_em)
+select clinica_id, md5('lumiar/veio-da-mensagem/' || id)::uuid, paciente_id, 'Oi! Está na hora do seu retorno. Quer que a gente veja um horário?', 'retorno', 'enviada',
+       md5('lumiar/bia')::uuid, criado_em - interval '2 days', criado_em - interval '2 days', criado_em - interval '3 days'
+from voltou where n % 9 = 4 on conflict do nothing;
 commit;

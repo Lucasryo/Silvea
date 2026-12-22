@@ -295,6 +295,7 @@
   }
   .lugar {
     position: absolute;
+    z-index: 1;
     min-height: 20px;
     transition: opacity 220ms;
   }

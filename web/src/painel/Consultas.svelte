@@ -59,6 +59,7 @@
   }
   .miolo {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     align-content: space-between;
     gap: 12px;
   }
@@ -121,6 +122,21 @@
   }
   .prox span {
     color: var(--tinta-2);
+  }
+  @media (max-width: 760px) {
+    .alto {
+      display: grid;
+      gap: 6px;
+    }
+    ul {
+      justify-content: flex-start;
+    }
+    .prox {
+      flex-wrap: wrap;
+    }
+    .prox .bt {
+      flex: 1 0 100%;
+    }
   }
   .prox .agora {
     color: var(--atencao);

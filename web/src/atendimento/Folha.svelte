@@ -195,7 +195,7 @@
       {#if !aberta}<span class="ok sobe"><Icone nome="certo" t={28} /></span>{/if}
       <div><h1><Pessoa id={p.id} {nome} /></h1><p class="sub">{sub}</p></div>
     </div>
-    {#if aberta && doDia(f.dados.comecou_em) === sessao.hoje}<p class="tempo linha" aria-label="{duracao(minutos)} de consulta"><i class="gota" style:--v="{Math.min(100, minutos * 4)}%"></i>{duracao(minutos)}</p>
+    {#if aberta && doDia(f.dados.comecou_em) === sessao.hoje}<p class="tempo" aria-label="{duracao(minutos)} de consulta"><i></i>{duracao(minutos)}</p>
     {:else if !aberta && sessao.pode('EditarProntuario') && sessao.eu?.usuario.profissional_id}<button class="bt" onclick={(e) => (pop = { q: 'adendo', de: origemDe(e) })}><Icone nome="mais" t={18} />Escrever adendo</button>{/if}
   </header>
 
@@ -203,19 +203,19 @@
     <p class="antigo sobe"><Icone nome="relogio" /><span class="cresce"><b>Este atendimento é de {diaLongo(doDia(f.dados.comecou_em))}.</b> Ficou aberto desde aquele dia. Se já acabou, encerre antes de abrir outro.</span></p>
   {/if}
   <section class="agora" aria-label="O que importa agora">
-    <button class={['cartao carta sobe', { alergia: f.dados.alergias.length || contada }]} onclick={(e) => (pop = { q: 'alergia', ...(contada && { sub: contada }), de: origemDe(e) })}>
+    <button class={['cel', { alergia: f.dados.alergias.length || contada }]} onclick={(e) => (pop = { q: 'alergia', ...(contada && { sub: contada }), de: origemDe(e) })}>
       <Icone nome={f.dados.alergias.length || contada ? 'alerta' : 'certo'} /><span class="cresce"><b class="corta">{f.dados.alergias[0] ? `Alergia a ${f.dados.alergias.map((x) => x.substancia.toLowerCase()).join(', ')}` : 'Nenhuma alergia registrada'}</b><small>{contada ? `Contou alergia a ${contada}. Confira` : f.dados.alergias[0]?.reacao ?? (f.dados.alergias.length ? 'Toque para ver' : 'Toque para registrar')}</small></span>
     </button>
     {#if passos[0]}
-      <button class="cartao carta sobe" style:--i={1} onclick={(e) => (pop = { q: 'ultima', de: origemDe(e) })}>
+      <button class="cel" onclick={(e) => (pop = { q: 'ultima', de: origemDe(e) })}>
         <span class="cresce"><b class="corta">{alta(diaLongo(doDia(passos[0].quando)).split(', ')[1]!)}</b><small class="corta">{ultima?.marcas[0] ? `${nomeDaMarca(ultima.marcas[0])}, dor ${ultima.marcas[0].forca}` : (passos[0].resumo ?? `Com ${passos[0].profissional ?? ''}`)}</small></span>
       </button>
-    {:else}<div class="cartao sobe" style:--i={1}><span><b>Primeira vez aqui</b><small>Sem consulta anterior</small></span></div>{/if}
-    {#if contou}<button class={['cartao carta sobe', { contou: contou.situacao === 'enviada' }]} style:--i={2} onclick={(e) => (pop = { q: 'contou', de: origemDe(e) })}><Icone nome="celular" /><span class="cresce"><b class="corta">Contou antes de chegar</b><small class="corta">{contou.respostas?.conta || contou.respostas?.motivo || 'Toque para ler'}</small></span></button>{/if}
-    {#each remedios as r, i (r.nome)}
-      <button class="cartao carta sobe" style:--i={i + 2} disabled={!f.minha || !sessao.pode('Prescrever')} onclick={() => vaiReceita()}><span class="cresce"><b class="corta">{r.nome}</b><small class="corta">{r.instrucao || (r.continuo ? 'uso contínuo' : '')}</small></span></button>
+    {:else}<div class="cel"><span><b>Primeira vez aqui</b><small>Sem consulta anterior</small></span></div>{/if}
+    {#if contou}<button class={['cel', { contou: contou.situacao === 'enviada' }]} onclick={(e) => (pop = { q: 'contou', de: origemDe(e) })}><Icone nome="celular" /><span class="cresce"><b class="corta">Contou antes de chegar</b><small class="corta">{contou.respostas?.conta || contou.respostas?.motivo || 'Toque para ler'}</small></span></button>{/if}
+    {#each remedios as r (r.nome)}
+      <button class="cel" disabled={!f.minha || !sessao.pode('Prescrever')} onclick={() => vaiReceita()}><span class="cresce"><b class="corta">{r.nome}</b><small class="corta">{r.instrucao || (r.continuo ? 'uso contínuo' : '')}</small></span></button>
     {/each}
-    <div class="cartao sobe" style:--i={4}><span class="cresce"><b class="corta">{p.convenio ?? 'Particular'}</b><small>{f.dados.receitas.length ? `${f.dados.receitas.length} receita${f.dados.receitas.length > 1 ? 's' : ''} nesta consulta` : 'Sem receita ainda'}</small></span></div>
+    <div class="cel"><span class="cresce"><b class="corta">{p.convenio ?? 'Particular'}</b><small>{f.dados.receitas.length ? `${f.dados.receitas.length} receita${f.dados.receitas.length > 1 ? 's' : ''} nesta consulta` : 'Sem receita ainda'}</small></span></div>
   </section>
 
   <div class="meio">
@@ -234,10 +234,10 @@
           </div>
           <div class="fichas" role="group" aria-label="Marcado no corpo">
             {#each f.marcas as m (m.id)}
-              <button class="cartao carta sobe" onclick={() => corpo?.abreMarca(m.id)}><b class="n" style:color={textoDaForca(m.forca)}>{m.forca}</b><span><b>{nomeDaMarca(m)}</b>{m.tipo ? `, ${m.tipo.toLowerCase()}` : ''}</span></button>
+              <button class="ficha sobe" onclick={() => corpo?.abreMarca(m.id)}><b class="n" style:color={textoDaForca(m.forca)}>{m.forca}</b><span><b>{nomeDaMarca(m)}</b>{m.tipo ? `, ${m.tipo.toLowerCase()}` : ''}</span></button>
             {/each}
             {#each Object.entries(f.exame) as [k, x] (k)}
-              <button class="cartao carta sobe" onclick={() => corpo?.abreOrgao(k)}><span style:color="var(--{ESTADOS[x.e].tom})"><Icone nome={ESTADOS[x.e].icone} t={18} /></span><span><b>{orgaoDe(k)?.nome ?? k}</b>{x.t[0] ? `: ${x.t[0].toLowerCase()}` : ''}</span></button>
+              <button class="ficha sobe" onclick={() => corpo?.abreOrgao(k)}><span style:color="var(--{ESTADOS[x.e].tom})"><Icone nome={ESTADOS[x.e].icone} t={18} /></span><span><b>{orgaoDe(k)?.nome ?? k}</b>{x.t[0] ? `: ${x.t[0].toLowerCase()}` : ''}</span></button>
             {/each}
             {#if !f.marcas.length && !Object.keys(f.exame).length}<p class="apoio">Toque no corpo para marcar onde dói. Entra aqui sozinho.</p>{/if}
           </div>
@@ -336,7 +336,7 @@
     display: grid;
     gap: 16px;
     align-content: start;
-    min-height: calc(100dvh - 79px);
+    min-height: calc(100dvh - 121px);
   }
   .antigo {
     display: flex;
@@ -364,84 +364,116 @@
     color: var(--feito);
   }
   .tempo {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 28px;
+    padding: 0 11px;
+    border-radius: 7px;
+    background: var(--ambar-suave);
+    color: var(--atencao);
     font-size: 13px;
     font-weight: 600;
   }
-  .gota {
-    width: 22px;
-    height: 22px;
-    border-radius: 50% 50% 50% 8%;
-    transform: rotate(135deg);
-    background: linear-gradient(45deg, #ffe2a6 calc(100% - var(--v)), #f2a20c calc(100% - var(--v)));
+  .tempo i {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--ambar);
+    animation: pulsa 1.8s ease-in-out infinite alternate;
   }
+  @keyframes pulsa {
+    to {
+      box-shadow: 0 0 0 4px rgb(249 181 43 / 0.28);
+    }
+  }
+  /* Uma faixa só, lida da esquerda para a direita: o risco vem primeiro. */
   .agora {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(172px, 1fr));
-    gap: 10px;
-  }
-  .agora > * {
     display: flex;
-    align-items: center;
-    gap: 11px;
-    min-width: 0;
-    min-height: 54px;
-    padding: 9px 15px 10px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    border: 1px solid var(--linha);
     border-radius: var(--r-g);
-    font-size: 14px;
   }
-  .agora span {
+  .cel {
+    display: flex;
+    flex: 1 1 172px;
+    align-items: center;
+    gap: 10px;
+    min-width: 172px;
+    min-height: 52px;
+    padding: 7px 16px;
+    line-height: 1.35;
+    text-align: left;
+    transition: background-color 140ms;
+  }
+  .cel + .cel {
+    border-left: 1px solid var(--linha);
+  }
+  button.cel:hover:not(:disabled) {
+    background: var(--nevoa);
+  }
+  .cel span {
     min-width: 0;
   }
-  .agora b,
-  .agora small {
+  .cel b,
+  .cel small {
     display: block;
   }
-  .agora b {
+  .cel b {
     font-weight: 600;
   }
-  .agora small {
+  .cel small {
     font-size: 12.5px;
     color: var(--tinta-2);
   }
-  .agora .contou {
-    border-color: var(--cor);
+  .cel.contou {
     background: var(--suave);
   }
-  .agora .alergia {
-    border-color: var(--critico-suave);
+  .cel.alergia,
+  .cel.alergia:hover:not(:disabled) {
     background: var(--critico-suave);
     color: var(--critico);
   }
-  .agora .alergia small {
+  .cel.alergia small {
     color: inherit;
   }
   .meio {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 380px;
-    align-items: start;
-    gap: 20px 36px;
+    grid-template-columns: minmax(0, 1fr) 392px;
+    gap: 16px;
   }
   .esq {
     display: grid;
+    grid-template-rows: 1fr;
+    grid-auto-rows: auto;
     gap: 14px;
+    min-width: 0;
   }
   aside {
     position: sticky;
-    top: 16px;
+    top: 76px;
+    align-self: start;
+    padding: 14px 16px 12px;
+    border: 1px solid var(--linha);
+    border-radius: var(--r-g);
+    background: linear-gradient(var(--nevoa), #fff 40%);
   }
   .espera {
     min-height: 620px;
   }
   .folha {
     border-radius: var(--r-g);
-    padding: 8px 24px 22px 28px;
+    padding: 0 24px 22px 28px;
   }
   .ajuda {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 0 2px;
-    margin: 0 -10px 6px -12px;
+    margin: 0 -24px 14px -28px;
+    padding: 6px 12px 6px 16px;
+    border-bottom: 1px solid var(--linha);
   }
   .ajuda .bt {
     padding: 0 12px;
@@ -485,20 +517,22 @@
     min-height: var(--alvo);
     margin-bottom: 14px;
   }
-  .fichas button {
+  .ficha {
     display: inline-flex;
     align-items: center;
     gap: 9px;
-    min-height: var(--alvo);
-    padding: 0 14px 0 11px;
-    border-radius: var(--r);
+    min-height: 30px;
+    padding: 0 11px 0 9px;
+    border: 1px solid var(--linha-forte);
+    border-radius: var(--r-p);
+    background: #fff;
     font-size: 13px;
   }
   .fichas b {
     font-weight: 600;
   }
   .fichas .n {
-    font-size: 16px;
+    font-size: 14px;
     letter-spacing: -0.03em;
   }
   .lida {
@@ -556,7 +590,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px 12px;
-    padding: 14px 40px 16px;
+    padding: 10px 24px;
     border-top: 1px solid var(--linha);
     background: #fff;
   }

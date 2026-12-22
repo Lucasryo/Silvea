@@ -313,3 +313,65 @@ async fn anotacao_do_dia_vai_e_volta(dono: PgPool) {
     assert_eq!(muda(0, Cargo::Gerencia, true).await, (S::OK, json!([])));
     assert_eq!(muda(0, Cargo::Financeiro, false).await.1.as_array().unwrap().len(), 1, "e volta");
 }
+
+/// Quatro consultas feitas em dezembro: uma da espera, duas depois da mesma mensagem e uma depois de falta; e dois
+/// orçamentos fechados, um deles sem ninguém ter ido atrás.
+async fn quem_voltou(b: &Banca, n: usize) {
+    let c = &b.casas[n];
+    let i = [c.id, c.profissional, c.paciente, novo_id(), c.pessoas[&Cargo::Financeiro].id, novo_id()];
+    for sql in [
+        "insert into pacientes (clinica_id, id, nome) select $1, $6, 'Otto Prado' where num_nonnulls($2::uuid, $3::uuid, $4::uuid, $5::uuid) = 4",
+        "insert into tipos_atendimento (clinica_id, id, nome, duracao_min) select $1, $4, 'Consulta', 30 where num_nonnulls($2::uuid, $3::uuid, $5::uuid, $6::uuid) = 4",
+        "insert into compromissos (clinica_id, id, paciente_id, profissional_id, tipo_id, inicio, fim, situacao, encaixe, criado_por, criado_em) \
+         select $1, gen_random_uuid(), case when p then $3 else $6 end, $2, $4, h::timestamptz, h::timestamptz + interval '30 minutes', s, true, $5, m::timestamptz \
+         from (values (true, '2026-12-07 08:00-03', 'finalizado', '2026-12-01 10:00-03'), (true, '2026-12-08 08:00-03', 'finalizado', '2026-12-05 10:00-03'), \
+           (true, '2026-12-09 08:00-03', 'finalizado', '2026-12-06 10:00-03'), (false, '2026-12-02 08:00-03', 'faltou', '2026-11-20 10:00-03'), \
+           (false, '2026-12-10 08:00-03', 'finalizado', '2026-12-03 10:00-03')) x(p, h, s, m)",
+        "insert into espera (clinica_id, id, paciente_id, tipo_id, situacao, compromisso_id, criado_em) \
+         select $1, gen_random_uuid(), $3, $4, 'marcado', c.id, '2026-11-30 10:00-03' from compromissos c \
+         where c.clinica_id = $1 and c.inicio = '2026-12-07 08:00-03' and num_nonnulls($2::uuid, $5::uuid, $6::uuid) = 3",
+        "insert into mensagens (clinica_id, id, paciente_id, texto, situacao, aprovada_por, enviada_em, assunto) \
+         select $1, gen_random_uuid(), $3, 'Quer marcar?', 'enviada', $5, '2026-12-04 10:00-03', 'campanha' where num_nonnulls($2::uuid, $4::uuid, $6::uuid) = 3",
+        "insert into orcamentos (clinica_id, id, paciente_id, titulo, situacao, total, enviado_em, respondido_em, criado_por) \
+         select $1, i, $3, 'Plano', 'fechado', 90000, '2026-12-01 10:00-03', '2026-12-11 10:00-03', $5 \
+         from unnest(array[$4::uuid, $6::uuid]) i where $2::uuid is not null",
+        "insert into orcamento_contatos (clinica_id, id, orcamento_id, quando, usuario_id, resposta) \
+         select $1, gen_random_uuid(), $4, '2026-12-05 10:00-03', $5, 'pensando' where num_nonnulls($2::uuid, $3::uuid, $6::uuid) = 3",
+        "insert into lancamentos (clinica_id, id, tipo, situacao, descricao, valor, forma, vence_em, dia, confirmado_em, confirmado_por, \
+           paciente_id, compromisso_id, orcamento_id, criado_por) \
+         select $1, gen_random_uuid(), 'entrada', 'confirmado', 'Consulta', v, 'pix', '2026-12-07', '2026-12-07', now(), $5, $3, c, o, $5 \
+         from (select 25000, id, null::uuid from compromissos where clinica_id = $1 and inicio = '2026-12-07 08:00-03' \
+           union all values (90000, null::uuid, $4::uuid)) x(v, c, o) where num_nonnulls($2::uuid, $6::uuid) = 2",
+    ] {
+        roda(b, sql, &i).await;
+    }
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn retorno_conta_cada_consulta_uma_vez_e_abre_nos_casos(dono: PgPool) {
+    let b = Banca::nova(dono, relatorios::rotas()).await;
+    quem_voltou(&b, 0).await;
+    quem_voltou(&b, 1).await;
+    let rota = "/retorno?de=2026-12-01&ate=2026-12-31";
+    let (st, r) = b.pede(0, Cargo::Gerencia, "GET", rota, None).await;
+    assert_eq!(st, S::OK, "{r}");
+    let quantos: Vec<i64> =
+        r["grupos"].as_array().unwrap().iter().map(|g| g["quantos"].as_i64().unwrap()).collect();
+    // A segunda consulta depois da mesma mensagem não conta, nem o orçamento que ninguém acompanhou.
+    assert_eq!(quantos, [1, 1, 1, 0, 1], "{r}");
+    assert_eq!(r["total"]["quantos"], 4);
+    assert_eq!(r["casos"].as_array().unwrap().len(), 4);
+    let ve = b.casas[0].pessoas[&Cargo::Gerencia].id;
+    assert!(!ve.is_nil());
+    if r["total"]["recebido"].is_i64() {
+        assert_eq!(r["total"]["recebido"], 115_000);
+        assert_eq!(r["grupos"][0]["recebido"], 25_000);
+        assert_eq!(r["grupos"][4]["recebido"], 90_000);
+    }
+    let (_, vazio) = b.pede(0, Cargo::Gerencia, "GET", "/retorno?de=2026-10-01&ate=2026-10-31", None).await;
+    assert_eq!(vazio["total"]["quantos"], 0);
+    for c in CARGOS.into_iter().filter(|c| *c != Cargo::Gerencia) {
+        let (st, _) = b.pede(0, c, "GET", rota, None).await;
+        assert_eq!(st, S::FORBIDDEN, "{c:?}");
+    }
+}

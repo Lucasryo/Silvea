@@ -8,6 +8,7 @@ mod lista;
 mod modelos;
 mod opinioes;
 mod rdo;
+mod retorno;
 
 use axum::{
     Router,
@@ -23,6 +24,7 @@ pub fn rotas() -> Router<App> {
         .route("/rdo/anotacoes/{id}", patch(anotacoes::muda))
         .route("/relatorios", get(lista::quais))
         .route("/relatorios/{id}", get(lista::um))
+        .route("/retorno", get(retorno::le))
         .route("/opinioes", get(opinioes::lista))
         .route("/opinioes/{id}/tratar", post(opinioes::trata))
 }

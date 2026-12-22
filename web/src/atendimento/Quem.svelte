@@ -59,12 +59,12 @@
 {#snippet fila(titulo: string, v: Compromisso[])}
   {#if v.length}
     <section>
-      <h2>{titulo}</h2>
-      <ul class="cartao">
+      <h2>{titulo}<span>{v.length}</span></h2>
+      <ul>
         {#each v as c, i (c.id)}
           <li class="linha sobe" style:--i={i}>
-            <Rosto nome={c.paciente.nome} t={40} />
-            <span class="cresce"><b><Pessoa id={c.paciente.id} nome={c.paciente.nome} /></b><small>{horaDe(c.inicio, sessao.fuso)}, {agenda.nomeTipo(c.tipo_id).toLowerCase()}{c.situacao === 'chegou' ? `. Espera há ${duracao(minutos(chegou(c)))}` : c.situacao === 'confirmado' ? '. Confirmou' : ''}</small></span>
+            <time>{horaDe(c.inicio, sessao.fuso)}</time><Rosto nome={c.paciente.nome} t={32} />
+            <span class="cresce"><b><Pessoa id={c.paciente.id} nome={c.paciente.nome} /></b><small>{agenda.nomeTipo(c.tipo_id)}{c.situacao === 'chegou' ? `. Espera há ${duracao(minutos(chegou(c)))}` : c.situacao === 'confirmado' ? '. Confirmou' : ''}</small></span>
             <button class="bt solto" onclick={(e) => historico(c.paciente.id, origemDe(e))}>Antes</button>
             {#if atende && c.situacao !== 'finalizado'}<button class="bt" disabled={indo === c.id} onclick={() => abre({ compromisso_id: c.id }, c.id)}>{c.situacao === 'atendimento' ? 'Continuar' : 'Atender'}</button>{/if}
           </li>
@@ -80,8 +80,8 @@
     <button class="bt" onclick={(e) => (busca = origemDe(e))}><Icone nome="busca" t={18} />Outra pessoa</button>
   </header>
   {#if viva}
-    <button class="cartao viva carta sobe" disabled={!atende || indo === viva.id} onclick={() => abre({ compromisso_id: viva.id }, viva.id)}>
-      <Rosto nome={viva.paciente.nome} t={64} vivo />
+    <button class="viva sobe" disabled={!atende || indo === viva.id} onclick={() => abre({ compromisso_id: viva.id }, viva.id)}>
+      <Rosto nome={viva.paciente.nome} t={48} vivo />
       <span class="cresce"><b>{viva.paciente.nome}</b><small>{agenda.nomeTipo(viva.tipo_id)} das {horaDe(viva.inicio, sessao.fuso)}{viva.situacao === 'atendimento' ? `, há ${duracao(minutos(viva.comecou_em ?? viva.inicio))} com você` : `. Chegou às ${horaDe(chegou(viva), sessao.fuso)}`}</small></span>
       {#if atende}<span class="bt tinta">{viva.situacao === 'atendimento' ? 'Continuar' : 'Atender'}</span>{/if}
     </button>
@@ -105,43 +105,80 @@
 <style>
   .pagina {
     display: grid;
-    gap: 22px;
+    gap: 16px;
     align-content: start;
-    max-width: 920px;
+    max-width: 960px;
   }
   .viva {
+    position: relative;
     display: flex;
     align-items: center;
-    gap: 20px;
-    min-height: 112px;
-    padding: 18px 24px;
-    border-color: var(--ambar);
+    gap: 16px;
+    min-height: 84px;
+    padding: 14px 20px;
+    border: 1px solid var(--linha);
     border-radius: var(--r-g);
+    background: #fff;
+    text-align: left;
+    transition: border-color 160ms, box-shadow 160ms;
+  }
+  .viva::before {
+    content: '';
+    position: absolute;
+    left: -1px;
+    top: 16px;
+    bottom: 16px;
+    width: 3px;
+    border-radius: 0 3px 3px 0;
+    background: var(--ambar);
+  }
+  .viva:hover:not(:disabled) {
+    border-color: var(--linha-forte);
+    box-shadow: var(--sombra);
   }
   .viva b {
     display: block;
-    font-size: 19px;
+    font-size: 17px;
     font-weight: 600;
-    letter-spacing: -0.03em;
+    letter-spacing: -0.02em;
   }
   small {
     display: block;
     font-size: 13px;
     color: var(--tinta-2);
   }
+  section {
+    border: 1px solid var(--linha);
+    border-radius: var(--r-g);
+  }
   h2 {
-    margin-bottom: 10px;
+    display: flex;
+    gap: 8px;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--linha);
+    border-radius: var(--r-g) var(--r-g) 0 0;
+    background: var(--nevoa);
+    font-size: 13px;
+  }
+  h2 span {
+    color: var(--tinta-3);
+    font-weight: 500;
   }
   li {
-    min-height: 54px;
-    padding: 8px 14px 8px 16px;
-    gap: 14px;
+    min-height: 52px;
+    padding: 7px 12px 7px 16px;
+    gap: 12px;
   }
   li + li {
     border-top: 1px solid var(--linha);
   }
   li b {
     font-weight: 600;
+  }
+  time {
+    width: 46px;
+    color: var(--tinta-2);
+    font-size: 13px;
   }
   @media (max-width: 560px) {
     .viva {

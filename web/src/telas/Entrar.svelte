@@ -2,10 +2,9 @@
   import { ErroApi, recado } from '../nucleo/api';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
-  import { saudacao } from '../nucleo/tempo';
+  import { hora, saudacao } from '../nucleo/tempo';
   import type { Clinica } from '../nucleo/tipos';
   import { destino } from '../nucleo/volta';
-  import Gota from '../pecas/Gota.svelte';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
@@ -28,8 +27,15 @@
     { 'Bom dia': 'Entre e veja como a clínica amanheceu.', 'Boa tarde': 'Entre e veja como está o dia.', 'Boa noite': 'Entre e deixe o amanhã pronto.' }[oi],
   );
   const volta = $derived(rota.parametros.get('volta'));
-  /** O sol sobe a cada campo preenchido. */
-  const sol = $derived(entrou ? -330 : 90 - (/\S+@\S+\.\S+/.test(email) ? 60 : 0) - (senha.length > 5 ? 60 : 0));
+  /** O dia de uma clínica qualquer, em cinco estantes: começo, tamanho e pasta. O âmbar é a hora de verdade. */
+  const DIA = [
+    [[2, 9, 1], [13, 6, 1], [21, 11, 1], [46, 8, 1], [57, 12, 1], [78, 9, 1]],
+    [[5, 12, 2], [20, 8, 2], [31, 6, 2], [50, 11, 2], [66, 7, 2], [76, 13, 2]],
+    [[0, 7, 3], [9, 10, 3], [24, 13, 3], [48, 6, 3], [57, 9, 3], [71, 11, 3], [86, 8, 3]],
+    [[7, 8, 5], [18, 12, 5], [33, 5, 5], [52, 13, 5], [69, 6, 5], [82, 10, 5]],
+    [[3, 6, 6], [12, 9, 6], [26, 11, 6], [47, 9, 6], [60, 6, 6], [70, 12, 6]],
+  ] as const;
+  const agora = $derived(Math.max(3, Math.min(97, ((sessao.minuto - 420) / 720) * 100)));
 
   $effect(() => {
     if (!espera) return;
@@ -66,15 +72,6 @@
 </script>
 
 <main class={{ entrou }}>
-  <div class="cena" aria-hidden="true">
-    <div class="sol" style:transform="translateY({sol}px)"></div>
-    <svg class="onda atras" viewBox="0 0 2880 40" preserveAspectRatio="none"><path d="M0 20C120 0 240 0 360 20S600 40 720 20C840 0 960 0 1080 20S1320 40 1440 20C1560 0 1680 0 1800 20S2040 40 2160 20C2280 0 2400 0 2520 20S2760 40 2880 20V40H0Z" /></svg>
-    <div class="mar">
-      <svg class="onda" viewBox="0 0 2880 40" preserveAspectRatio="none"><path d="M0 20C120 0 240 0 360 20S600 40 720 20C840 0 960 0 1080 20S1320 40 1440 20C1560 0 1680 0 1800 20S2040 40 2160 20C2280 0 2400 0 2520 20S2760 40 2880 20V41H0Z" /></svg>
-      <i style:--l="183px"></i><i style:--l="102px"></i><i style:--l="44px"></i>
-    </div>
-  </div>
-
   <div class="marca linha sobe"><Logo t={30} /><strong>{clinica.nome}</strong></div>
 
   <form onsubmit={entra} novalidate>
@@ -105,7 +102,14 @@
       {#if indo}<span class="girando"><Icone nome="historia" t={18} /></span>Entrando{:else}Entrar{/if}
     </button>
   </form>
-  <footer class="linha"><Gota t={14} /> feito com silvea</footer>
+  <div class="dia" aria-hidden="true">
+    <div class="estantes">
+      {#each DIA as linha, i (i)}
+        <div>{#each linha as [x, l, p], k (k)}<i class={{ foi: x + l < agora, vez: x <= agora && x + l >= agora }} style:left="{x}%" style:width="{l - 0.8}%" style:--p="var(--pasta-{p})" style:--i={i + k * 2}></i>{/each}</div>
+      {/each}
+      <b style:left="{agora}%"><span>{hora(sessao.minuto)}</span></b>
+    </div>
+  </div>
 </main>
 
 {#if ajuda}
@@ -122,62 +126,69 @@
 
 <style>
   main {
-    position: relative;
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template: auto 1fr / minmax(420px, 5fr) 7fr;
     min-height: 100dvh;
-    padding: 40px 96px 40px;
-    overflow: hidden;
-    isolation: isolate;
+    padding: 12px;
+    background: #fff;
   }
   .marca {
-    gap: 13px;
-    font-size: 15px;
+    gap: 12px;
+    padding: 24px 28px;
+    color: var(--tinta-2);
+    font-size: 14px;
+  }
+  .marca strong {
+    padding-left: 12px;
+    border-left: 1px solid var(--linha-forte);
+    font-weight: 500;
   }
   form {
     display: grid;
+    align-content: center;
     gap: 18px;
-    width: min(400px, 100%);
-    margin: auto 0;
-    padding: 32px 0 calc(15vh + 20px);
+    width: min(368px, 100% - 48px);
+    margin: 0 auto;
+    padding-bottom: 12vh;
+  }
+  form,
+  .marca {
     transition: opacity 260ms, transform 420ms var(--curva);
   }
   .entrou form,
-  .entrou .marca,
-  .entrou footer {
+  .entrou .marca {
     opacity: 0;
     transform: translateY(-10px);
-    transition: opacity 260ms, transform 420ms var(--curva);
   }
   h1 {
-    font-size: 42px;
-    line-height: 1.1;
+    font-size: 28px;
+    line-height: 1.15;
   }
   .chama {
-    margin: 8px 0 14px;
+    margin: 6px 0 12px;
     color: var(--tinta-2);
     font-size: 15px;
   }
   .entrada {
-    min-height: 46px;
+    min-height: 44px;
   }
   .ajuda {
     margin: -12px 0;
     min-height: var(--alvo);
     color: var(--link);
     font-size: 13px;
-    font-weight: 600;
+    font-weight: 550;
   }
   .com-olho {
     position: relative;
   }
   .com-olho input {
-    padding-right: 56px;
+    padding-right: 52px;
   }
   .com-olho button {
     position: absolute;
-    right: 6px;
-    top: 6px;
+    right: 5px;
+    top: 5px;
     color: var(--tinta-2);
   }
   .erro {
@@ -189,111 +200,133 @@
     color: var(--atencao);
   }
   .bt.todo {
-    min-height: 46px;
-    font-size: 14px;
+    min-height: 44px;
   }
-  footer {
-    position: absolute;
-    left: 96px;
-    bottom: 40px;
-    gap: 7px;
-    color: var(--tinta-2);
-    font-size: 12.5px;
+  /* A estante da clínica: o dia passa por trás de quem entra. */
+  .dia {
+    grid-area: 1 / 2 / 3 / 3;
+    position: relative;
+    overflow: hidden;
+    border-radius: 18px;
+    background: var(--cor-funda);
   }
-  .cena {
+  .estantes {
     position: absolute;
     inset: 0;
-    z-index: -1;
-    overflow: hidden;
+    display: grid;
+    grid-template-rows: repeat(5, 1fr);
+    gap: 14px;
+    padding: 56px 0 14px;
   }
-  .sol {
+  .estantes > div {
+    position: relative;
+    border-top: 1px solid rgb(255 255 255 / 0.09);
+  }
+  i {
     position: absolute;
-    left: 69%;
-    bottom: calc(15vh - 270px);
-    width: 418px;
-    height: 418px;
-    margin-left: -209px;
-    border-radius: 50%;
-    background: #f4d35e;
-    transition: transform 900ms var(--curva);
+    inset-block: 14px 0;
+    border-radius: 9px;
+    background: linear-gradient(90deg, var(--p) 5px, transparent 5px), color-mix(in srgb, var(--p) 34%, #0d3f32);
+    animation: chega 700ms calc(var(--i) * 38ms) var(--curva) backwards;
+    transition: background-color 600ms, opacity 600ms;
   }
-  .mar {
+  /* Nome e motivo, só no gesto: ninguém aqui é de verdade. */
+  i::before,
+  i::after {
+    content: '';
     position: absolute;
-    inset: auto 0 0;
-    height: 15vh;
-    background: color-mix(in srgb, var(--cor) 20%, white);
+    left: 17px;
+    top: 14px;
+    width: min(62%, 74px);
+    height: 6px;
+    border-radius: 3px;
+    background: rgb(255 255 255 / 0.3);
   }
-  .onda {
+  i::after {
+    top: 27px;
+    width: min(38%, 44px);
+    background: rgb(255 255 255 / 0.14);
+  }
+  i.vez::before {
+    background: var(--tinta);
+  }
+  i.vez::after {
+    background: var(--linha-forte);
+  }
+  i.foi {
+    background: rgb(255 255 255 / 0.05);
+  }
+  i.vez {
+    background: linear-gradient(90deg, var(--p) 5px, transparent 5px), #fdfefd;
+  }
+  b {
     position: absolute;
-    left: 0;
-    bottom: calc(100% - 1px);
-    width: 200%;
-    min-width: 2400px;
-    height: 14px;
-    fill: color-mix(in srgb, var(--cor) 20%, white);
-    animation: vaga 26s linear infinite;
+    inset-block: 0;
+    width: 2px;
+    margin-left: -1px;
+    background: var(--ambar);
+    transition: left 1s var(--curva);
   }
-  .atras {
-    bottom: calc(15vh - 6px);
-    height: 20px;
-    fill: var(--suave);
-    animation-duration: 38s;
-    animation-direction: reverse;
-  }
-  .mar i {
+  b span {
     position: absolute;
-    left: 69%;
-    top: 20px;
-    width: var(--l);
-    height: 14px;
-    margin-left: calc(var(--l) / -2);
+    top: 18px;
+    left: 50%;
+    padding: 2px 9px;
     border-radius: 7px;
-    background: #f4d35e;
-    animation: brilha 5s ease-in-out infinite alternate;
+    background: var(--ambar);
+    color: var(--tinta);
+    font-size: 14px;
+    font-weight: 650;
+    translate: -50% 0;
   }
-  .mar i:nth-of-type(2) {
-    top: 48px;
-    background: #fff;
-    animation-delay: -1.6s;
+  .entrou b {
+    box-shadow: 0 0 0 200vmax var(--cor-funda);
+    transition: box-shadow 620ms var(--curva);
   }
-  .mar i:nth-of-type(3) {
-    top: 76px;
-    background: #fff;
-    animation-delay: -3.1s;
-  }
-  @keyframes vaga {
-    to {
-      transform: translateX(-50%);
-    }
-  }
-  @keyframes brilha {
-    to {
-      transform: scaleX(0.86);
+  @keyframes chega {
+    from {
+      opacity: 0;
+      transform: scaleX(0.4);
+      transform-origin: left;
     }
   }
   @media (max-width: 900px) {
     main {
-      padding: 28px 24px;
+      grid-template: auto auto 1fr / minmax(0, 1fr);
+      padding: 0;
     }
-    footer {
-      left: 24px;
-      bottom: 22px;
+    .marca {
+      padding: 20px 24px;
     }
-    h1 {
-      font-size: 32px;
+    .dia {
+      grid-area: 2 / 1;
+      height: 132px;
+      margin: 0 12px;
+      border-radius: var(--r-g);
+    }
+    .estantes {
+      grid-template-rows: repeat(3, 1fr);
+      gap: 6px;
+      padding: 30px 0 8px;
+    }
+    .estantes > div:nth-child(n + 4) {
+      display: none;
+    }
+    i {
+      inset-block: 6px 0;
+      border-radius: 5px;
+    }
+    i::before,
+    i::after {
+      display: none;
+    }
+    b span {
+      top: 6px;
+      font-size: 12px;
     }
     form {
-      margin: 0;
-      padding-top: 8vh;
-    }
-    .sol {
-      width: 260px;
-      height: 260px;
-      margin-left: -130px;
-      bottom: calc(15vh - 130px);
-    }
-    .mar i {
-      scale: 0.7 1;
+      align-content: start;
+      padding: 28px 0;
     }
   }
 </style>
