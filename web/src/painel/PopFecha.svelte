@@ -59,11 +59,13 @@
     if (aberta === 'amanha') for (const c of calados.slice(0, 12)) fichas.busca(c.paciente.id);
   });
 
+  /** Mexeram no dinheiro depois de contar, como num recebimento desfeito: a conferência não vale mais. */
+  const mudou = $derived(Boolean(g?.conferida && g.conferida.esperado !== g.dinheiro));
   const bate = (d: number): string => (d === 0 ? 'Bateu' : d > 0 ? `Sobraram ${reais(d)}` : `Faltaram ${reais(-d)}`);
   type Parada = 'soltos' | 'gaveta' | 'amanha';
   const paradas = $derived<{ id: Parada; ok: boolean; titulo: string; diz: string }[]>([
     { id: 'soltos', ok: !soltos.length, titulo: 'Quem ficou sem desfecho', diz: soltos.length ? `${plural(soltos.length, 'horário já passou e segue', 'horários já passaram e seguem')} em aberto` : 'Todo horário que passou tem desfecho' },
-    ...(recebe ? [{ id: 'gaveta' as const, ok: Boolean(g?.conferida), titulo: g && !g.so_minha ? 'A gaveta do dia' : 'O que você recebeu', diz: g?.conferida ? bate(g.conferida.contado - g.conferida.esperado) : g ? `${reais(g.dinheiro)} em dinheiro para conferir` : '' }] : []),
+    ...(recebe ? [{ id: 'gaveta' as const, ok: Boolean(g?.conferida) && !mudou, titulo: g && !g.so_minha ? 'A gaveta do dia' : 'O que você recebeu', diz: mudou ? 'O dinheiro mudou depois da contagem' : g?.conferida ? bate(g.conferida.contado - g.conferida.esperado) : g ? `${reais(g.dinheiro)} em dinheiro para conferir` : '' }] : []),
     { id: 'amanha', ok: !calados.length, titulo: depois ? `Quem vem ${quando}` : 'Quem vem nos próximos dias', diz: !depois ? 'Ninguém marcado nos próximos cinco dias' : calados.length ? `${plural(calados.length, 'pessoa ainda não confirmou', 'pessoas ainda não confirmaram')}, de ${amanha.length}` : `${plural(amanha.length, 'pessoa confirmada', 'pessoas confirmadas')}` },
   ]);
   const feitas = $derived(paradas.filter((x) => x.ok).length);
@@ -126,7 +128,8 @@
                   </form>
                   {#if erro}<p class="erro" role="alert">{erro}</p>
                   {:else if sobra !== null}<p class={['conta', { bateu: sobra === 0 }]} role="status"><Icone nome={sobra === 0 ? 'certo' : 'alerta'} t={16} />{bate(sobra)}.{sobra ? ' Vai escrito na folha do dia, e nenhum lançamento muda.' : ''}</p>
-                  {:else if g.conferida}<p class={['conta', { bateu: g.conferida.contado === g.conferida.esperado }]}><Icone nome="certo" t={16} />Conferida às {horaDe(g.conferida.quando, sessao.fuso)}: {reais(g.conferida.contado)}. {bate(g.conferida.contado - g.conferida.esperado)}.</p>{/if}
+                  {:else if mudou && g.conferida}<p class="conta"><Icone nome="alerta" t={16} />Às {horaDe(g.conferida.quando, sessao.fuso)} você contou {reais(g.conferida.contado)}. Agora deve haver {reais(g.dinheiro)}. Conte de novo.</p>
+                  {:else if g.conferida}<p class={['conta', { bateu: g.conferida.contado === g.conferida.esperado }]}><Icone nome={g.conferida.contado === g.conferida.esperado ? 'certo' : 'alerta'} t={16} />Conferida às {horaDe(g.conferida.quando, sessao.fuso)}: {reais(g.conferida.contado)}. {bate(g.conferida.contado - g.conferida.esperado)}.</p>{/if}
                 {:else}
                   {#each calados as c (c.id)}
                     {const fone = $derived(fichas.de(c.paciente.id)?.telefone)}

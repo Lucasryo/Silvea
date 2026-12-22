@@ -542,6 +542,7 @@ pub fn ficha_atendimento() -> Folha {
         paciente: Some(paciente()),
         profissional: t("Dra. Marina Falcão"),
         alergias: lista(&["penicilina"]),
+        alergias_fora: false,
         convenio: t("Particular"),
         medidas: lista(&["Pressão", "Batimentos", "Saturação", "Temperatura", "Peso", "Altura"]),
     }))
@@ -554,6 +555,7 @@ pub fn ficha_atendimento_vazia() -> Folha {
         paciente: None,
         profissional: None,
         alergias: vec![],
+        alergias_fora: false,
         convenio: None,
         medidas: lista(&["Pressão", "Batimentos", "Saturação", "Temperatura", "Peso", "Altura"]),
     }))

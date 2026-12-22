@@ -232,7 +232,7 @@ fn frase(t: &str) -> String {
     format!("{}{}{fim}", p.to_uppercase(), c.as_str())
 }
 
-fn item_no_papel(i: &Item, por_extenso: bool) -> ItemReceita {
+pub fn item_no_papel(i: &Item, por_extenso: bool) -> ItemReceita {
     let (instrucao, nota) = if i.instrucao.is_empty() {
         (frase(&posologia(i)), None)
     } else if diz_tudo(i) {
