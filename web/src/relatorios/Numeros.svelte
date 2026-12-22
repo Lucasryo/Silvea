@@ -100,7 +100,7 @@
   <button class="bt tinta" disabled={!t?.linhas.length} onclick={abre('leva')}><Icone nome="baixa" t={17} />Levar</button>
 </Faixa>
 
-<div class={['pagina', { deitada: (r?.colunas.length ?? 0) > 7 }]}>
+<div class={['pagina', { deitada: (r?.colunas.length ?? 0) - fora.length > 7 }]}>
   {#if m}
     <div class="so-papel"><AltoDoPapel titulo={m.nome} sub="De {diaCheio(p.de)} a {diaCheio(p.ate)}{nomeDe ? `, só ${nomeDe}` : ''}" /></div>
     <header class="nome">
@@ -191,7 +191,9 @@
     align-items: center;
     gap: 6px;
     max-width: 100%;
-    margin: 0 -6px;
+    /* Alvo inteiro sem empurrar o nome nem a frase de baixo. */
+    min-height: var(--alvo);
+    margin: calc((25px - var(--alvo)) / 2) -6px;
     padding: 1px 6px;
     border-radius: var(--r-p);
     font: inherit;

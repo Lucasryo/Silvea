@@ -116,7 +116,7 @@
   .dia {
     position: absolute;
     inset: auto 0 -1px;
-    height: 20px;
+    height: var(--alvo);
     cursor: pointer;
   }
   i {
