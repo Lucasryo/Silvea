@@ -507,6 +507,12 @@ async fn agenda_no_papel(dono: PgPool) {
     assert_eq!(st, StatusCode::OK, "{t}");
     assert!(t.contains("Nair Coelho") && !t.contains("Horário livre"), "{t}");
     assert_eq!(b.impressos(0, "agenda").await, 3);
+    // A observação só sai quando quem imprime pede, no dia e na semana.
+    for q in ["&notas=true", "&notas=true&dias=7"] {
+        let (st, t) = b.papel(0, Recepcao, &format!("{dia}{q}")).await;
+        assert!(st == StatusCode::OK && t.contains("Assunto delicado"), "{t}");
+        assert!(!b.papel(1, Gerencia, &format!("{dia}{q}")).await.1.contains("Assunto"));
+    }
 
     for q in ["&dias=0", "&dias=8"] {
         assert_eq!(b.papel(0, Recepcao, &format!("{dia}{q}")).await.0, StatusCode::UNPROCESSABLE_ENTITY);

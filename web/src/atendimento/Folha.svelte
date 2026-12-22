@@ -1,21 +1,22 @@
 <script lang="ts">
   import { comoTomar } from '../receita/leitura';
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { agenda } from '../agenda/estado.svelte';
   import type Corpo from '../corpo/Corpo.svelte';
   import { ESTADOS, mesmoLugar, nomeDaMarca, orgaoDe, textoDaForca } from '../corpo/dados';
-  import { le, pede } from '../nucleo/api';
+  import { ErroApi, le, pede, recado } from '../nucleo/api';
   import { avisos, festa } from '../nucleo/avisos.svelte';
   import { uuid7 } from '../nucleo/id';
   import { pedidos } from '../nucleo/pedidos.svelte';
   import { rota } from '../nucleo/rota.svelte';
   import { aoVivo, sessao } from '../nucleo/sessao.svelte';
+  import { passos as desfaz } from '../desfazer/passos.svelte';
   import { alta, anos, diaCheio, diaLongo, horaDe, idade, partes, somaDias, duracao } from '../nucleo/tempo';
-  import { primeiro, semAcento } from '../nucleo/texto';
+  import { primeiro } from '../nucleo/texto';
   import { ia } from '../ia/pede.svelte';
   import { semTitulos } from '../ia/rascunho';
   import type { OGravador } from '../ia/gravador.svelte';
-  import type { Atendimento, Frase, PassoDaLinha, RespostasDele } from '../nucleo/tipos';
+  import type { Atendimento, Frase, Compromisso, DocumentoCurto, ModeloDocumento, PassoDaLinha, RespostasDele } from '../nucleo/tipos';
   import Gota from '../pecas/Gota.svelte';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
@@ -25,16 +26,16 @@
   import Escrita from './Escrita.svelte';
   import { conteudo, entende, faltas, juntaParte, lacunas, PARTES, type Achado, type Falta } from './evolucao';
   import { Ficha } from './ficha.svelte';
-  import { atendimento, linhaDe } from './linha';
+  import { criaPapel, daConsulta, modelosDeQuemAtende, papeisDeHoje, tipoDoPapel, viraPapel } from './documento';
+  import { alergiaContada, atendimento, linhaDe, respostasDe } from './linha';
   import { FRASES } from './modelos';
   import PopAlergia from './PopAlergia.svelte';
   import PopConflito from './PopConflito.svelte';
   import PopRespostas from './PopRespostas.svelte';
-  import PopRetorno from './PopRetorno.svelte';
-  import PopTexto from './PopTexto.svelte';
   import PopUltima from './PopUltima.svelte';
 
-  const { a }: { a: Atendimento } = $props();
+  /** `onoutra`: a consulta mudou de pessoa. A tela inteira nasce de novo, para não sobrar nada da anterior. */
+  const { a, onoutra }: { a: Atendimento; onoutra: () => Promise<void> } = $props();
   // svelte-ignore state_referenced_locally
   const f = new Ficha(a);
   const p = $derived(f.dados.paciente);
@@ -49,12 +50,17 @@
   let passos = $state.raw<PassoDaLinha[]>([]);
   let ultima = $state.raw<Atendimento | null>(null);
   let contou = $state.raw<RespostasDele | null>(null);
-  let ignorados = $state<string[]>([]);
-  let feitos = $state<string[]>([]);
+  /** O que já foi resolvido na margem continua resolvido quando a pessoa vai à receita ou ao atestado e volta. */
+  // svelte-ignore state_referenced_locally
+  const margem = daConsulta(a.id);
+  let ignorados = $state<string[]>(margem.ignorados);
+  let feitos = $state<string[]>(margem.feitos);
+  $effect(() => void Object.assign(margem, { ignorados: [...ignorados], feitos: [...feitos] }));
   type Aberto =
     | { q: 'alergia'; sub?: string; de: Origem }
     | { q: 'retorno'; a: Achado | null; dias: number; de: Origem }
     | { q: 'modelos' | 'frases' | 'ultima' | 'contou' | 'encerrar' | 'falta' | 'adendo'; de: Origem }
+    | { q: 'documento' | 'engano'; de: Origem }
     | { q: 'ouvir'; de: Origem }
     | { q: 'organiza'; gravacao?: string; de?: Origem }
     | { q: 'papel'; de: Origem }
@@ -62,10 +68,23 @@
   let pop = $state.raw<Aberto | null>(null);
   const fecha = (): void => void (pop = null);
 
+  const prescreve = sessao.pode('Prescrever');
+  let papeis = $state.raw<DocumentoCurto[]>([]);
+  const lerPapeis = (): void => void (f.minha && prescreve && papeisDeHoje(a.paciente.id).then((l) => (papeis = l), () => {}));
+  let indo = $state(false);
+  async function atende(c: Compromisso): Promise<void> {
+    indo = true;
+    try {
+      rota.vai(`/atendimento/${(await pede<Atendimento>('POST', '/atendimentos', { id: uuid7(), compromisso_id: c.id }, { repete: true })).id}`);
+    } catch (e) {
+      avisos.ruim(recado(e));
+    }
+    indo = false;
+  }
   const lerFrases = (): Promise<void> => le<{ itens: Frase[] }>('/frases').then((r) => void (frases = r.itens));
   /** O que a pessoa respondeu no celular. Sem consulta marcada ou sem resposta, o cartão nem aparece. */
   function lerContou(): void {
-    if (a.compromisso_id) le<RespostasDele>(`/preconsultas/${a.compromisso_id}`).then((x) => (contou = x.respostas && x.enviada_em ? x : null), () => {});
+    if (a.compromisso_id) respostasDe(a.compromisso_id).then((x) => (contou = x), () => {});
   }
   function buscaCorpo(): void {
     corpoFalhou = false;
@@ -94,6 +113,7 @@
     }
     if (f.minha) lerFrases().catch(() => {});
     lerContou();
+    lerPapeis();
     linhaDe(a.paciente.id).then((l) => {
       passos = l.filter((x) => x.tipo === 'atendimento' && x.id !== a.id && x.situacao === 'encerrado');
       if (passos[0]) atendimento(passos[0].id).then((x) => (ultima = x)).catch(() => {});
@@ -115,12 +135,13 @@
   });
 
   const achados = $derived(entende(f.texto, f.marcas.map((m) => `${m.regiao} ${m.lado ?? ''}`), f.dados.alergias.map((x) => x.substancia)));
-  /** Só vai para a margem o que a Silvea consegue adiantar hoje. O resto continua no texto. */
+  const papelDe = (x: Achado): DocumentoCurto | undefined => papeis.find((d) => d.tipo === tipoDoPapel(x));
+  /** Vai para a margem o que a pessoa pode fazer daqui. O resto continua no texto. */
   const naMargem = $derived(
     f.minha
       ? achados
-          .filter((x) => ['receita', 'retorno', 'corpo', 'alergia'].includes(x.tipo) && !ignorados.includes(x.chave) && (x.tipo !== 'receita' || sessao.pode('Prescrever')))
-          .map((x) => ({ ...x, feito: feitos.includes(x.chave) || (x.tipo === 'receita' && f.dados.receitas.some((r) => r.situacao !== 'cancelada' && r.itens.some((i) => i.nome.toLowerCase().startsWith(x.texto.toLowerCase().split(' ')[0]!)))), sub: x.tipo === 'retorno' ? alta(diaLongo(somaDias(sessao.hoje, x.dias!))) : x.texto }))
+          .filter((x) => !ignorados.includes(x.chave) && (prescreve || (x.tipo !== 'receita' && !viraPapel(x))))
+          .map((x) => ({ ...x, feito: feitos.includes(x.chave) || (x.tipo === 'retorno' && feitos.some((q) => q.startsWith('retorno'))) || (viraPapel(x) && papelDe(x) !== undefined && papelDe(x)!.situacao !== 'rascunho') || (x.tipo === 'receita' && f.dados.receitas.some((r) => r.situacao !== 'cancelada' && r.itens.some((i) => i.nome.toLowerCase().startsWith(x.texto.toLowerCase().split(' ')[0]!)))), sub: x.tipo === 'retorno' ? alta(diaLongo(somaDias(sessao.hoje, x.dias!))) : viraPapel(x) && papelDe(x)?.situacao === 'rascunho' ? 'Começado, falta emitir' : x.texto }))
       : [],
   );
   const falta = $derived(faltas(f.texto, naMargem.filter((x) => !x.feito), f.dados.receitas.filter((r) => r.situacao === 'rascunho').length));
@@ -138,16 +159,41 @@
     { salvo: `Salvo às ${horaDe(f.salvoEm, sessao.fuso)}`, salvando: 'Salvando', sem_conexao: 'Sem conexão. Guardado neste computador', conflito: 'O texto mudou em outro lugar', recusado: f.recusa || 'Não foi salvo' }[f.estado],
   );
   /** Remédios das receitas assinadas da última vez: o que ela já toma. */
-  /** Alergia que a pessoa contou e ainda não está na ficha. A tela aponta; quem registra é quem atende. */
-  const contada = $derived(contou?.respostas?.alergia === 'sim' ? contou.respostas.alergias?.find((x) => !f.dados.alergias.some((y) => semAcento(y.substancia) === semAcento(x.substancia)))?.substancia : undefined);
+  const contada = $derived(alergiaContada(contou, f.dados.alergias));
   const remedios = $derived((ultima?.receitas ?? []).filter((r) => r.situacao === 'assinada').flatMap((r) => r.itens).slice(0, 2));
 
   function age(x: Achado, de: Origem): void {
     if (x.tipo === 'corpo') return corpo?.novaEm(x.regiao!, x.lado ?? null);
     if (x.tipo === 'alergia') return void (pop = { q: 'alergia', sub: x.texto, de });
     if (x.tipo === 'retorno') return void (pop = { q: 'retorno', a: x, dias: x.dias ?? 30, de });
-    if (x.tipo === 'receita') vaiReceita();
+    if (x.tipo === 'receita') return void vaiReceita();
+    // A frase já disse qual papel é: abre a folha com ela respondida, ou a que já estava começada.
+    const ja = papelDe(x);
+    if (ja) return rota.vai(`/documentos/${ja.id}`);
+    modelosDeQuemAtende().then((l) => {
+      const m = l.find((q) => q.tipo === tipoDoPapel(x));
+      if (m) return fazPapel(m, x);
+      pop = { q: 'documento', de };
+    }).catch((e: unknown) => avisos.ruim(recado(e)));
   }
+  async function fazPapel(m: ModeloDocumento, x: Achado | null): Promise<void> {
+    await f.guardaTudo();
+    const d = await criaPapel(a.id, p.id, m, x);
+    rota.vai(`/documentos/${d.id}`);
+  }
+  // A arcada e outras telas sabem de qual consulta a pessoa saiu, e devolvem para ela.
+  $effect(() => void (pedidos.consulta = f.minha ? { id: a.id, paciente: a.paciente.id } : null));
+  // Voltar um passo pode levar a consulta para outra pessoa, reabrir o que foi encerrado ou desfazer a própria consulta.
+  $effect(() => {
+    if (!desfaz.vez) return;
+    untrack(() => {
+      lerPapeis();
+      atendimento(a.id).then(async (x) => {
+        if (x.paciente.id !== a.paciente.id) await onoutra();
+        else if (x.versao !== f.dados.versao) await f.recarrega();
+      }).catch((e: unknown) => void (e instanceof ErroApi && e.status === 404 && rota.vai('/atendimento', true)));
+    });
+  });
   async function vaiReceita(): Promise<void> {
     await f.guardaTudo();
     const ja = f.dados.receitas.find((r) => r.situacao === 'rascunho');
@@ -171,7 +217,7 @@
     if (novas.length) f.marca([...f.marcas, ...novas]);
     avisos.mostra(novas.length ? 'As marcas da outra consulta estão no corpo' : 'Essas marcas já estão no corpo');
   }
-  const proximo = $derived(agenda.doDia(sessao.hoje).find((c) => c.situacao === 'chegou' && c.profissional_id === f.dados.profissional.id));
+  const proximo = $derived(agenda.doDia(sessao.hoje).filter((c) => c.situacao === 'chegou' && c.profissional_id === f.dados.profissional.id).sort((x, y) => ((x.chegou_em ?? x.inicio) < (y.chegou_em ?? y.inicio) ? -1 : 1))[0]);
   let adendo = $state('');
 
   function sai(e: BeforeUnloadEvent): void {
@@ -197,9 +243,14 @@
       {#if !aberta}<span class="ok sobe"><Icone nome="certo" t={28} /></span>{/if}
       <div><h1><Pessoa id={p.id} {nome} /></h1><p class="sub">{sub}</p></div>
     </div>
+    <div class="linha quebra">
+    {#if sessao.tem('arcada_3d')}<button class="bt" onclick={() => rota.vai(`/arcada/${p.id}`)}><Icone nome="dente" t={18} />Arcada</button>{/if}
+    {#if f.minha || (!aberta && !f.dados.enganado_em && sessao.pode('EditarProntuario') && f.dados.profissional.id === sessao.eu?.usuario.profissional_id)}<button class="bt solto" onclick={(e) => (pop = { q: 'engano', de: origemDe(e) })}><Icone nome="troca" t={16} />Paciente errado</button>{/if}
     {#if aberta && doDia(f.dados.comecou_em) === sessao.hoje}<p class="tempo" aria-label="{duracao(minutos)} de consulta"><i></i>{duracao(minutos)}</p>
     {:else if !aberta && sessao.pode('EditarProntuario') && sessao.eu?.usuario.profissional_id}<button class="bt" onclick={(e) => (pop = { q: 'adendo', de: origemDe(e) })}><Icone nome="mais" t={18} />Escrever adendo</button>{/if}
+    </div>
   </header>
+  {#if f.dados.enganado_em}<p class="antigo sobe"><Icone nome="alerta" /><span class="cresce"><b>Este registro não é de {nome}.</b> Marcado como engano em {diaCheio(doDia(f.dados.enganado_em))}: {f.dados.enganado_motivo}</span></p>{/if}
 
   {#if aberta && doDia(f.dados.comecou_em) !== sessao.hoje}
     <p class="antigo sobe"><Icone nome="relogio" /><span class="cresce"><b>Este atendimento é de {diaLongo(doDia(f.dados.comecou_em))}.</b> Ficou aberto desde aquele dia. Se já acabou, encerre antes de abrir outro.</span></p>
@@ -250,7 +301,7 @@
           <div class="linha larga quebra"><h2>Evolução de {diaCheio(doDia(f.dados.comecou_em))}</h2>{#if f.dados.encerrado_em}<span class="etiqueta feito"><Icone nome="cadeado" t={14} />Encerrada às {horaDe(f.dados.encerrado_em, sessao.fuso)}</span>{:else}<span class="etiqueta atencao">Em andamento</span>{/if}<button class="bt solto" onclick={(e) => (pop = { q: 'papel', de: origemDe(e) })}><Icone nome="papel" t={16} />Ver o papel</button></div>
           <dl>
             {#each PARTES as x (x.k)}<div class="parte"><dt>{x.nome}</dt><dd class={{ vazia: !parte[x.k] }}>{parte[x.k] || 'em branco'}</dd></div>{/each}
-            {#if f.marcas.length || Object.keys(f.exame).length}<div class="parte"><dt>No corpo</dt><dd>{[...f.marcas.map((m) => `${nomeDaMarca(m)}, dor ${m.forca}`), ...Object.entries(f.exame).map(([k, x]) => `${orgaoDe(k)?.nome ?? k}: ${x.t.join(', ').toLowerCase() || ESTADOS[x.e].nome.toLowerCase()}`)].join('\n')}</dd></div>{/if}
+            {#if f.marcas.length || Object.keys(f.exame).length}<div class="parte"><dt>No corpo</dt><dd>{[...f.marcas.map((m) => [nomeDaMarca(m), `dor ${m.forca}`, m.tipo?.toLowerCase(), m.desde].filter(Boolean).join(', ')), ...Object.entries(f.exame).map(([k, x]) => `${orgaoDe(k)?.nome ?? k}: ${x.t.join(', ').toLowerCase() || ESTADOS[x.e].nome.toLowerCase()}`)].join('\n')}</dd></div>{/if}
           </dl>
           {#each f.dados.adendos as d (d.id)}
             <div class="parte sobe"><div><b>Adendo</b><p class="miudo">{diaCheio(doDia(d.criado_em))}, {horaDe(d.criado_em, sessao.fuso)}</p></div><div><p class="lido">{d.texto}</p><p class="miudo">{typeof d.autor === 'string' ? d.autor : (d.autor?.nome ?? '')}</p></div></div>
@@ -258,8 +309,8 @@
           {#if !aberta}<p class="miudo fim">Atendimento encerrado não se edita. O que faltou entra como adendo.</p>{/if}
         </section>
       {/if}
-      {#if !aberta && f.minha === false && proximo && f.dados.profissional.id === sessao.eu?.usuario.profissional_id}
-        <a class="cartao carta seguir sobe" href="/atendimento" onclick={(e) => { e.preventDefault(); rota.vai('/atendimento'); }}><Gota t={30} /><span class="cresce"><small>A seguir</small><b>{proximo.paciente.nome}, às {horaDe(proximo.inicio, sessao.fuso)}</b></span><Icone nome="dir" /></a>
+      {#if !aberta && proximo && sessao.pode('EditarProntuario') && f.dados.profissional.id === sessao.eu?.usuario.profissional_id}
+        <button class="cartao carta seguir sobe" disabled={indo} onclick={() => atende(proximo)}><Gota t={30} /><span class="cresce"><small>Atender a seguir</small><b>{proximo.paciente.nome}, às {horaDe(proximo.inicio, sessao.fuso)}</b></span><Icone nome="dir" /></button>
       {/if}
     </div>
     <aside>
@@ -274,8 +325,9 @@
   <footer class="pe">
     <div class="linha" role="group" aria-label="Preparar para a saída">
       {#if sessao.pode('Prescrever')}<button class="bt solto" onclick={() => vaiReceita()}>Receita{#if f.dados.receitas.some((r) => r.situacao === 'assinada')}<span class="certo"><Icone nome="certo" t={16} /></span>{/if}</button>{/if}
-      <button class="bt solto" onclick={(e) => (pop = { q: 'retorno', a: null, dias: 30, de: origemDe(e) })}>Retorno{#if feitos.some((x) => x.startsWith('retorno'))}<span class="certo"><Icone nome="certo" t={16} /></span>{/if}</button>
+      <button class="bt solto" onclick={(e) => { const x = naMargem.find((q) => q.tipo === 'retorno') ?? null; pop = { q: 'retorno', a: x, dias: x?.dias ?? 30, de: origemDe(e) }; }}>Retorno{#if feitos.some((x) => x.startsWith('retorno'))}<span class="certo"><Icone nome="certo" t={16} /></span>{/if}</button>
       <button class="bt solto" onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}>Alergia</button>
+      {#if prescreve}<button class="bt solto" onclick={(e) => (pop = { q: 'documento', de: origemDe(e) })}>Documento{#if papeis.length}<span class="certo"><Icone nome="certo" t={16} /></span>{/if}</button>{/if}
     </div>
     <div class="linha fecho">
       {#if falta[0]}<button class="bt solto falta" onclick={(e) => (falta.length > 1 ? (pop = { q: 'falta', de: origemDe(e) }) : resolve(falta[0]!, origemDe(e)))}><i></i>Falta: {falta[0].texto.toLowerCase()}{falta.length > 1 ? ` e mais ${falta.length - 1}` : ''}</button>
@@ -291,14 +343,22 @@
   <PopAlergia paciente={p.id} alergias={f.dados.alergias} substancia={pop.sub ?? ''} de={pop.de} leitura={!sessao.pode('EditarProntuario')} onfecha={fecha} onmuda={() => f.recarrega()} />
 {:else if pop?.q === 'retorno'}
   {const x = $derived(pop.a)}
-  <PopRetorno a={f.dados} dias={pop.dias} de={pop.de} onfecha={fecha} onescreve={(t, d) => { feitos.push(x?.chave ?? `retorno:${d}`); f.escreve(juntaParte(f.texto, 'orienta', t)); }} />
+  {const dias = $derived(pop.dias)}{const de = $derived(pop.de)}
+  {#await import('./PopRetorno.svelte') then { default: PopRetorno }}<PopRetorno a={f.dados} {dias} {de} onfecha={fecha} onescreve={(t, d) => { feitos.push(x?.chave ?? `retorno:${d}`); f.escreve(juntaParte(f.texto, 'orienta', t)); }} />{/await}
+{:else if pop?.q === 'documento'}
+  {const de = $derived(pop.de)}
+  {#await import('./PopDocumento.svelte') then { default: PopDocumento }}<PopDocumento nome={primeiro(nome)} feitos={papeis} {de} onfecha={fecha} oncria={(m) => fazPapel(m, null)} onabre={(d) => rota.vai(`/documentos/${d.id}`)} />{/await}
+{:else if pop?.q === 'engano'}
+  {const de = $derived(pop.de)}
+  {#await import('./PopEngano.svelte') then { default: PopEngano }}<PopEngano a={f.dados} {de} guarda={() => f.guardaTudo()} onfecha={fecha} onmudou={() => (f.dados.situacao === 'aberto' ? onoutra() : f.recarrega())} />{/await}
 {:else if pop?.q === 'ultima'}
   <PopUltima {passos} de={pop.de} leitura={!f.minha} onfecha={fecha} onpuxa={(k, t) => f.escreve(juntaParte(f.texto, k, t))} onmarcas={puxaMarcas} />
 {:else if pop?.q === 'contou' && contou}
   <PopRespostas x={contou} de={pop.de} leitura={!f.minha} onfecha={fecha} onpuxa={(t) => f.escreve(juntaParte(f.texto, 'queixa', t))} onconfere={lerContou} />
 {:else if pop?.q === 'modelos' || pop?.q === 'frases'}
-  <PopTexto q={pop.q} de={pop.de} {frases} prontas={FRASES} selecao={escrita?.selecao() ?? ''} temTexto={Object.values(parte).some(Boolean)} onfecha={fecha} onmudou={lerFrases} onfrase={(t) => escrita?.insere(t)}
-    onmodelo={(t) => { const m = conteudo(t); let n = f.texto; for (const x of PARTES) if (m[x.k]) n = juntaParte(n, x.k, m[x.k]); escrita?.tudo(n); setTimeout(() => escrita?.lacuna(), 50); }} />
+  {const q = $derived(pop.q)}{const de = $derived(pop.de)}
+  {#await import('./PopTexto.svelte') then { default: PopTexto }}<PopTexto {q} {de} {frases} prontas={FRASES} selecao={escrita?.selecao() ?? ''} temTexto={Object.values(parte).some(Boolean)} onfecha={fecha} onmudou={lerFrases} onfrase={(t) => escrita?.insere(t)}
+    onmodelo={(t) => { const m = conteudo(t); let n = f.texto; for (const x of PARTES) if (m[x.k]) n = juntaParte(n, x.k, m[x.k]); escrita?.tudo(n); setTimeout(() => escrita?.lacuna(), 50); }} />{/await}
 {:else if pop?.q === 'ouvir'}
   {#await import('../ia/PopOuvir.svelte') then { default: PopOuvir }}<PopOuvir atendimento={a.id} nome={primeiro(nome)} de={(pop as { de: Origem }).de} onfecha={fecha} />{/await}
 {:else if pop?.q === 'organiza'}
@@ -320,6 +380,7 @@
         <dl class="resumo">{#each PARTES as x, i (x.k)}<div class="sobe" style:--i={i}><dt>{x.nome}</dt><dd class={{ vazia: !parte[x.k] }}>{parte[x.k] || 'em branco'}</dd></div>{/each}</dl>
         {#if trava}<p class="aviso">Falta a conduta. <button class="bt link" onclick={() => { fechaPop(); setTimeout(() => escrita?.vaiPara('conduta'), 150); }}>Escrever</button></p>
         {:else if nLacunas}<p class="aviso">{nLacunas === 1 ? 'Uma lacuna ficou' : `${nLacunas} lacunas ficaram`} em aberto no texto. <button class="bt link" onclick={() => { fechaPop(); setTimeout(() => escrita?.lacuna(), 150); }}>Completar</button></p>{/if}
+        {#each falta.filter((x) => x.tipo === 'receita' || x.tipo === 'achado') as x (x.tipo)}<p class="aviso">{x.texto}. <button class="bt link" onclick={(e) => { const de = origemDe(e); fechaPop(); setTimeout(() => resolve(x, de), 150); }}>{x.acao}</button></p>{/each}
         <Pin acao="Assinar e encerrar" pronto={!trava} foco={!trava} onassina={async (pin) => { await f.encerra(pin); fechaPop(); scrollTo(0, 0); festa.mostra('Atendimento encerrado', `${primeiro(nome)} já pode ir para a recepção`); }} />
       </div>
     {/snippet}

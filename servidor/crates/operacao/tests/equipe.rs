@@ -192,6 +192,22 @@ async fn tarefa_de_quem_e_de_quem(dono: PgPool) {
     let volta = b.pede(0, Enfermagem, "POST", &rota, Some(json!({ "versao": 2, "feita": false }))).await.1;
     assert_eq!((&volta["feita_em"], &volta["versao"]), (&Value::Null, &json!(3)));
     // Não dá para pendurar tarefa em recado de canal alheio, nem em gente de fora.
+    // Na ficha da pessoa aparecem só as dela, e só para quem já podia ver.
+    let paciente = b.casas[0].paciente;
+    let dela = json!({ "texto": "Ligar com o resultado", "para_cargo": "Recepcao", "paciente_id": paciente });
+    assert_eq!(b.pede(0, Enfermagem, "POST", "/tarefas", Some(dela)).await.0, S::CREATED);
+    let ficha = format!("/tarefas?paciente_id={paciente}");
+    let (_, l) = b.pede(0, Enfermagem, "GET", &ficha, None).await;
+    assert_eq!(
+        (l["itens"].as_array().unwrap().len(), &l["itens"][0]["texto"]),
+        (1, &json!("Ligar com o resultado"))
+    );
+    assert_eq!(b.pede(0, Profissional, "GET", &ficha, None).await.1["itens"], json!([]));
+    assert_eq!(
+        b.pede(0, Enfermagem, "GET", &format!("{ficha}&feitas=true"), None).await.1["itens"],
+        json!([])
+    );
+    assert_eq!(b.pede(1, Gerencia, "GET", &ficha, None).await.1["itens"], json!([]));
     let alheia = json!({ "texto": "x y", "para": b.casas[1].pessoas[&Recepcao].id });
     assert_eq!(b.pede(0, Recepcao, "POST", "/tarefas", Some(alheia)).await.0, S::NOT_FOUND);
 }

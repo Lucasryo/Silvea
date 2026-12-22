@@ -68,7 +68,7 @@
         </div>
       {/if}
       {#if sessao.pode('EditarAgenda')}
-        <button class="bt tinta todo" onclick={() => { pedidos.marcar = { paciente: { id: a.paciente.id, nome: a.paciente.nome }, ...(tipo && { tipo_id: tipo.id }), desde: qual ? partes(qual.inicio, sessao.fuso).dia : alvo }; fecha(); rota.vai('/agenda'); }}><Icone nome="agenda" t={18} />Marcar na agenda</button>
+        <button class="bt tinta todo" onclick={() => { pedidos.marcar = { paciente: { id: a.paciente.id, nome: a.paciente.nome }, ...(tipo && { tipo_id: tipo.id }), desde: qual ? partes(qual.inicio, sessao.fuso).dia : alvo, ...(qual && { vaga: { profissional_id: a.profissional.id, inicio: qual.inicio } }) }; fecha(); rota.vai('/agenda'); }}><Icone nome="agenda" t={18} />Marcar na agenda</button>
       {:else}
         <button class="bt tinta todo" onclick={() => { const t = qual ? `Retorno sugerido: ${fala(qual)}.` : `Retorno por volta de ${diaLongo(alvo)}.`; fecha(); setTimeout(() => onescreve(t, dias), 150); }}>Escrever nas orientações</button>
         <p class="miudo">Isto não reserva o horário. A recepção marca na saída.</p>

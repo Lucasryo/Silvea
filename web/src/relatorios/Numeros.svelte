@@ -10,7 +10,6 @@
   import type { Lista } from '../nucleo/tipos';
   import { agenda } from '../agenda/estado.svelte';
   import Gota from '../pecas/Gota.svelte';
-  import { TEM_PAPEL } from '../pecas/novas/papel';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Acha from '../pecas/novas/Acha.svelte';
@@ -19,7 +18,6 @@
   import Osso from '../pecas/novas/Osso.svelte';
   import Pop from '../pecas/Pop.svelte';
   import Vazio from '../pecas/Vazio.svelte';
-  import { arruma } from './arruma';
   import Equipe from './Equipe.svelte';
   import { dizMesDaMargem, mesDaMargem, type MesDaMargem } from './fechado';
   import { antesDe, cabeca, compara, dizAntes, dizPeriodo, filtraveis, mostra, periodo, periodoDoEndereco, recorta, vazias, vitrine } from './leitura';
@@ -43,9 +41,9 @@
   const modelos = $derived(lista.dado?.itens ?? []);
   const m = $derived(modelos.find((x) => x.id === id));
   const chama = (x: Periodo, mais: Record<string, string> = {}): string => `/relatorios/${id}${busca({ ...x, profissional_id: m?.por_profissional ? quem : '', ...mais })}`;
-  const f = new Fonte(async () => (m ? arruma(await le<Relatorio>(chama(p))) : null));
+  const f = new Fonte(async () => (m ? await le<Relatorio>(chama(p)) : null));
   /** O mesmo pedaço de antes chega depois, sem segurar a tela. Se falhar, a tela só não compara. */
-  const a = new Fonte(async () => (m ? { id: m.id, p: antesDe(p), r: arruma(await le<Relatorio>(chama(antesDe(p)))) } : null));
+  const a = new Fonte(async () => (m ? { id: m.id, p: antesDe(p), r: await le<Relatorio>(chama(antesDe(p))) } : null));
   onMount(() => {
     void lista.busca();
     if (sessao.tem('ia_numeros')) ia.busca().catch(() => {});
@@ -81,7 +79,7 @@
   }
   /** O PDF leva o relatório inteiro. Com filtro, sai a folha da tela, só com o que ficou nela. */
   async function imprime(de: Origem): Promise<void> {
-    if (TEM_PAPEL && !filtrado) return void (pop = { q: 'papel', de });
+    if (!filtrado) return void (pop = { q: 'papel', de });
     await tick();
     print();
   }

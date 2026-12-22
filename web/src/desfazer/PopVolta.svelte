@@ -2,6 +2,7 @@
   import { SvelteSet } from 'svelte/reactivity';
   import { recado } from '../nucleo/api';
   import { rota } from '../nucleo/rota.svelte';
+  import Chips from '../dinheiro/Chips.svelte';
   import Icone from '../pecas/Icone.svelte';
   import Pin from '../pecas/Pin.svelte';
   import Pop from '../pecas/Pop.svelte';
@@ -10,6 +11,8 @@
 
   /** Antes de voltar um passo, a pessoa vê o que volta, o que vai junto e o que fica. Foi o servidor que experimentou: não é palpite. */
   const { a, onfecha }: { a: Aberto & { previa: Previa }; onfecha: () => void } = $props();
+  /** O motivo é obrigatório, digitar não: um toque responde o de sempre. */
+  const MOTIVOS = ['Toquei sem querer', 'Era outra pessoa', 'A pessoa mudou de ideia'];
   let nova = $state.raw<Previa | null>(null);
   const p = $derived(nova ?? a.previa);
   const marcados = new SvelteSet<string>();
@@ -74,7 +77,8 @@
           </section>
         {/if}
         {@render lista('O que fica', p.fica, 'fica', 2)}
-        {#if pede.motivo}<label class="campo sobe"><span>Por quê?</span><input class="entrada" maxlength="300" data-foco bind:value={motivo} /></label>{/if}
+        {#if pede.motivo}<label class="campo sobe"><span>Por quê?</span><input class="entrada" maxlength="300" data-foco bind:value={motivo} /></label>
+          <Chips nome="Motivos comuns" mostra={false} opcoes={MOTIVOS.map((m) => ({ v: m, t: m }))} valor={motivo} onmuda={(m) => (motivo = m)} />{/if}
         {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
         {#if pede.pin}<Pin {acao} {pronto} onassina={(pin) => faz(fecha, pin)} />
         {:else}<button class="bt tinta todo" data-foco={!pede.motivo || undefined} disabled={!pronto || indo} onclick={() => faz(fecha)}><Icone nome="historia" t={18} />{acao}</button>{/if}

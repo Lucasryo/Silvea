@@ -1,5 +1,5 @@
 //! A agenda e o comprovante em PDF. A folha fica no balcão, à vista de quem passa: leva nome, hora e telefone, e
-//! nunca a nota do horário nem dado de saúde.
+//! nunca dado de saúde. A nota do horário só sai quando quem imprime pede.
 
 use std::collections::HashMap;
 
@@ -30,6 +30,8 @@ pub struct Pedido {
     de: Dia,
     dias: Option<i64>,
     profissional_id: Option<Uuid>,
+    #[serde(default)]
+    notas: bool,
 }
 
 #[derive(FromRow)]
@@ -53,6 +55,7 @@ struct Horario {
     sala: Option<String>,
     situacao: Situacao,
     encaixe: bool,
+    nota: Option<String>,
 }
 
 #[derive(Clone, FromRow)]
@@ -114,6 +117,7 @@ fn sem_gente(hora: OffsetDateTime, fim: OffsetDateTime, nome: &str, detalhe: Opt
         detalhe,
         tipo: None,
         situacao: None,
+        nota: None,
         apagado: true,
     }
 }
@@ -159,6 +163,7 @@ impl Livro {
             detalhe: Some(detalhe.join(", ")).filter(|d| !d.is_empty()),
             tipo: Some(h.tipo.clone()),
             situacao: Some(situacao(h.situacao).into()),
+            nota: h.nota.clone(),
             apagado: false,
         }
     }
@@ -235,7 +240,8 @@ pub async fn agenda(State(app): State<App>, Quem(s): Quem, Busca(q): Busca<Pedid
     // Compromisso tem até 12 horas, mas a folha é de quem começa no dia.
     let horarios: Vec<Horario> = sqlx::query_as(
         "select c.profissional_id, c.inicio, c.fim, coalesce(p.nome_social, p.nome) as paciente, p.telefone, p.nascimento, \
-                t.nome as tipo, case when c.sala_id is distinct from d.sala_id then l.nome end as sala, c.situacao, c.encaixe \
+                t.nome as tipo, case when c.sala_id is distinct from d.sala_id then l.nome end as sala, c.situacao, c.encaixe, \
+                case when $5 then nullif(btrim(c.nota), '') end as nota \
          from compromissos c join pacientes p on p.id = c.paciente_id join tipos_atendimento t on t.id = c.tipo_id \
          join profissionais d on d.id = c.profissional_id left join salas l on l.id = c.sala_id \
          where c.inicio >= ($1::date::timestamp at time zone $3) and c.inicio < (($2::date + 1)::timestamp at time zone $3) \
@@ -245,6 +251,7 @@ pub async fn agenda(State(app): State<App>, Quem(s): Quem, Busca(q): Busca<Pedid
     .bind(ate)
     .bind(&s.clinica.fuso)
     .bind(q.profissional_id)
+    .bind(q.notas)
     .fetch_all(&mut *tx)
     .await?;
     let donos: Vec<Uuid> = horarios.iter().map(|h| h.profissional_id).collect();
@@ -293,7 +300,7 @@ pub async fn agenda(State(app): State<App>, Quem(s): Quem, Busca(q): Busca<Pedid
             .bind(ate)
             .fetch_all(&mut *tx)
             .await?;
-    let d = json!({ "de": q.de, "dias": dias, "profissional_id": q.profissional_id });
+    let d = json!({ "de": q.de, "dias": dias, "profissional_id": q.profissional_id, "notas": q.notas });
     auditoria::registra(&mut tx, &s, "imprimiu", "agenda", None, Some(d)).await?;
     tx.commit().await?;
 
@@ -523,6 +530,7 @@ mod testes {
             sala: None,
             situacao,
             encaixe: false,
+            nota: None,
         };
         Livro {
             medicos: vec![Medico {

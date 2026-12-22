@@ -8,7 +8,6 @@
   import { sessao } from '../nucleo/sessao.svelte';
   import { alta, diaCheio, diaCurto, diaFalado, horaDe, partes } from '../nucleo/tempo';
   import { primeiro } from '../nucleo/texto';
-  import { TEM_PAPEL } from '../pecas/novas/papel';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Aconteceu from '../pecas/novas/Aconteceu.svelte';
@@ -54,7 +53,7 @@
         <h3>O caminho até aqui</h3>
         <ol>{#each passos as p, i (i)}<li class={['sobe', { vez: p.vez }]} style:--i={i}><span class="cresce"><b>{p.t}</b>{#if p.s}<small>{p.s}</small>{/if}</span><small>{p.q ? dia(p.q) : ''}</small></li>{/each}</ol>
       {/if}
-      {#if TEM_PAPEL}<button class="bt todo" onclick={(e) => (papel = origemDe(e))}><Icone nome="papel" t={17} />Ver no papel</button>{/if}
+      <button class="bt todo" onclick={(e) => (papel = origemDe(e))}><Icone nome="papel" t={17} />Ver no papel</button>
       <Aconteceu titulo="Desfazer um passo" vazio="Nada para desfazer." alvo={c.id} />
     {:else if f.erro}<p class="erro" role="alert">{f.erro}</p><button class="bt" onclick={f.busca}>Tentar de novo</button>
     {:else}<p class="apoio" role="status">Buscando a conta</p>{/if}

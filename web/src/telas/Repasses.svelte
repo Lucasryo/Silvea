@@ -14,7 +14,6 @@
   import { plural } from '../nucleo/texto';
   import type { AgendaResposta, Procedimento } from '../nucleo/tipos';
   import Aconteceu from '../pecas/novas/Aconteceu.svelte';
-  import { TEM_PAPEL } from '../pecas/novas/papel';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Abas from '../pecas/novas/Abas.svelte';
@@ -87,7 +86,7 @@
   let pop = $state.raw<Aberto | null>(null);
   const some = (p: Aberto): void => void (pop === p && (pop = null));
   const ver = (r: Repasse) => (q: Qual | 'ajuste', de: Origem): void => void (pop = q === 'ajuste' ? { q, r, de } : { q: 'linhas', r, qual: q, de });
-  const papel = (r: Repasse) => (TEM_PAPEL ? (de: Origem): void => void (pop = { q: 'papel', r, de }) : undefined);
+  const papel = (r: Repasse) => (de: Origem): void => void (pop = { q: 'papel', r, de });
 </script>
 
 <h1 class="so-leitor">Repasses</h1>

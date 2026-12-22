@@ -18,6 +18,7 @@
   let erro = $state('');
   // svelte-ignore state_referenced_locally
   let hoje = $state(partes(Date.now(), clinica.fuso).dia);
+  const tempo = (m: number): string => (m < 60 ? `${m} minutos` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`);
   const h = (q: string): string => horaDe(q, clinica.fuso);
   const dia = $derived(partes(v.inicio, clinica.fuso).dia);
   const dentro = $derived(v.situacao === 'chegou' || v.situacao === 'atendimento');
@@ -124,7 +125,8 @@
       <div class="sobe">
         <p class="diz">Oi, {nome}. É {diaFalado(dia, hoje)},</p>
         <h1 class="grande">{h(v.inicio)}</h1>
-        <p class="diz">Consulta com {quem(v.profissional)}.</p>
+        <p class="diz">{v.tipo} com {quem(v.profissional)}. Reserve {tempo(v.duracao_min)}.</p>
+        {#if v.preparo}<p class="preparo sobe" style:--i={1}><b>Para esse dia</b>{v.preparo}</p>{/if}
         {#if v.situacao === 'confirmado' && dia !== hoje}<p class="tarde sobe" role="status"><Icone nome="certo" t={18} /><span><b>Presença confirmada.</b> Esperamos você.</span></p>{/if}
         {#if v.casa_atrasada_min && !v.atraso_min}<p class="tarde sobe"><Icone nome="relogio" t={18} /><span>Hoje a agenda corre uns <b>{v.casa_atrasada_min} minutos atrasada</b>. Pode vir com calma: avisamos aqui a sua vez.</span></p>{/if}
         {#if v.atraso_min}<p class="tarde sobe" role="status"><Icone nome="certo" t={18} /><span>A recepção já sabe: você chega perto das <b>{h(new Date(Date.parse(v.inicio) + v.atraso_min * 60_000).toISOString())}</b>.</span></p>{/if}
@@ -144,7 +146,7 @@
             {:else}<div class="linha dois"><button class="bt link" onclick={() => (escolhe = true)}>{v.atraso_min ? 'Mudar o atraso' : 'Vou me atrasar'}</button>{#if v.atraso_min}<button class="bt link" disabled={indo} onclick={() => atrasa(0)}>Chego na hora</button>{/if}</div>{/if}
           {:else}
             {#if v.situacao === 'marcado'}<button class="bt tinta todo" disabled={indo} onclick={() => presenca('vou')}>{indo ? 'Avisando' : 'Vou sim'}</button>
-            {:else}<Guarda id="{v.inicio}-{clinica.slug}" inicio={v.inicio} titulo="Consulta na {clinica.nome}" nota="Com {v.profissional}. Abra o link da clínica quando chegar." /><p class="apoio">No dia, abra este mesmo endereço na clínica e avise que chegou.</p>{/if}{/if}
+            {:else}<Guarda id="{v.inicio}-{clinica.slug}" inicio={v.inicio} titulo="{v.tipo} na {clinica.nome}" min={v.duracao_min} nota={[`Com ${v.profissional}.`, v.preparo, 'Abra o link da clínica quando chegar.'].filter(Boolean).join(' ')} /><p class="apoio">No dia, abra este mesmo endereço na clínica e avise que chegou.</p>{/if}{/if}
           {#if Date.parse(v.inicio) > Date.now()}<button class="bt link" onclick={() => (sai = true)}>Não vou conseguir ir</button>{/if}
           {#if onadianta}<button class="bt todo" onclick={onadianta}>Adiantar a conversa</button>
           {:else if onrevisa}<button class="bt link" onclick={onrevisa}>Ver minhas respostas</button>{/if}
@@ -193,6 +195,16 @@
     padding: 12px 14px;
     border-radius: var(--r);
     background: var(--suave);
+  }
+  .preparo {
+    margin-top: 16px;
+    padding: 14px 18px;
+    border: 1px solid var(--linha-forte);
+    border-radius: var(--r-g);
+    background: #fff;
+  }
+  .preparo b {
+    display: block;
   }
   .quanto {
     display: grid;

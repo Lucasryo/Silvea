@@ -12,6 +12,7 @@ export const CARA: Record<Decisao['tipo'], { icone: NomeIcone; tom: 'critico' | 
   aviso: { icone: 'celular', tom: 'atencao' },
   confirmar: { icone: 'telefone', tom: 'atencao' },
   nao_chegou: { icone: 'pessoa', tom: 'atencao' },
+  pagar: { icone: 'carteira', tom: 'atencao' },
   receita: { icone: 'receita', tom: 'cor' },
   tarefa: { icone: 'lista', tom: 'cor' },
   orcamento: { icone: 'carteira', tom: 'cor' },

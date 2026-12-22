@@ -36,13 +36,13 @@
     const nada = { itens: [] };
     // Três perguntas curtas. A que a pessoa não pode fazer nem sai daqui.
     void Promise.all([
-      le<Lista<Tarefa>>('/tarefas').catch(() => nada),
+      le<Lista<Tarefa>>(`/tarefas?paciente_id=${x}`).catch(() => nada),
       sessao.pode('VenderPacote') ? le<Lista<OrcamentoCurto>>(`/orcamentos?paciente_id=${x}`).catch(() => nada) : nada,
       sessao.pode('VerDocumentos') ? le<Lista<DocumentoCurto>>(`/documentos?paciente_id=${x}&situacao=aguarda_paciente`).catch(() => nada) : nada,
     ]).then(([t, o, d]) => {
       if (x !== id) return;
       abertos = [
-        ...(t as Lista<Tarefa>).itens.filter((k) => k.paciente?.id === x).map((k) => ({ k: k.id, icone: 'lista' as const, t: k.texto, s: [k.para && `com ${k.para.nome}`, k.prazo && `${diaFalado(partes(k.prazo, sessao.fuso).dia, sessao.hoje)}, ${horaDe(k.prazo, sessao.fuso)}`].filter(Boolean).join('. '), faz: () => rota.vai('/interno/tarefas') })),
+        ...(t as Lista<Tarefa>).itens.map((k) => ({ k: k.id, icone: 'lista' as const, t: k.texto, s: [k.para && `com ${k.para.nome}`, k.prazo && `${diaFalado(partes(k.prazo, sessao.fuso).dia, sessao.hoje)}, ${horaDe(k.prazo, sessao.fuso)}`].filter(Boolean).join('. '), faz: () => rota.vai('/interno/tarefas') })),
         ...(o as Lista<OrcamentoCurto>).itens.filter((k) => k.situacao === 'enviado').map((k) => ({ k: k.id, icone: 'carteira' as const, t: k.titulo, s: `Orçamento de ${reais(k.a_pagar)}${k.chamar_em ? `, chamar ${diaFalado(k.chamar_em, sessao.hoje).toLowerCase()}` : ', sem resposta'}`, faz: () => rota.vai(`/orcamentos/${k.id}`) })),
         ...(d as Lista<DocumentoCurto>).itens.map((k) => ({ k: k.id, icone: 'documento' as const, t: k.titulo, s: 'Espera a assinatura do paciente', faz: () => rota.vai(`/documentos/${k.id}`) })),
       ];

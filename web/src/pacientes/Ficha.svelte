@@ -25,6 +25,7 @@
   import Mais from './Mais.svelte';
   import Rio from './Rio.svelte';
   import Solta from './Solta.svelte';
+  import Tarefas from './Tarefas.svelte';
 
   /**
    * A pessoa inteira numa página: quem ela é fica preso no alto, e embaixo corre a história dela.
@@ -217,6 +218,7 @@
           <button class="item" style:--p={pasta(proximo.prof)} onclick={(e) => toca(proximo!, origemDe(e))}><b>{alta(diaFalado(partes(proximo.quando, sessao.fuso).dia, sessao.hoje))}, {horaDe(proximo.quando, sessao.fuso)}</b><small>{proximo.titulo}{proximo.prof ? ` com ${agenda.prof(proximo.prof)?.curto ?? ''}` : ''}</small></button>
         {:else}<p class="apoio">Nada marcado daqui para a frente.</p>{/if}
       </section>
+      <Tarefas id={p.id} />
       {#if ultimos.length}
         <section class="sobe">
           <h2>Da última vez</h2>

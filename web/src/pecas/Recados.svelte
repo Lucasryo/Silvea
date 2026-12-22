@@ -89,6 +89,18 @@
   :global(body:has(.lote[role='toolbar'])) .recado:not(:global(.alto)) {
     bottom: 88px;
   }
+  /* No celular, a barra de baixo é o caminho de saída: o recado fica acima dela. */
+  @media (max-width: 900px) {
+    :global(body:has(nav.barra)) .recado:not(:global(.alto)) {
+      bottom: calc(74px + env(safe-area-inset-bottom));
+    }
+  }
+  /* Na consulta, o pé tem Receita, Documento e Encerrar: o recado fica acima deles. */
+  @media (min-width: 761px) {
+    :global(body:has(footer.pe)) .recado:not(:global(.alto)) {
+      bottom: 76px;
+    }
+  }
   @media (max-width: 760px) {
     :global(body:has(.lote[role='toolbar'])) .recado:not(:global(.alto)) {
       bottom: 204px;

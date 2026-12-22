@@ -81,6 +81,8 @@
   });
   /** Sem nenhuma resposta, trocar de modelo é começar de novo com a mesma pessoa. */
   const vazio = $derived(p.folha.base === inicial.base && !Object.values(p.folha.campos).some((v) => v.trim()));
+  /** Papel que nasceu na consulta devolve para ela. */
+  const saida = $derived(d.atendimento_id ? `/atendimento/${d.atendimento_id}` : '/documentos');
   let trocando = $state(false);
   /** Rascunho largado volta pelo Desfazer do recado. */
   async function larga(para: string): Promise<void> {
@@ -88,7 +90,7 @@
     try {
       await pede('DELETE', `/documentos/${d.id}`);
       rota.vai(para, true);
-      if (para === '/documentos') avisos.mostra('Rascunho descartado');
+      if (para === saida) avisos.mostra('Rascunho descartado');
     } catch (e) {
       avisos.ruim(recado(e));
       trocando = false;
@@ -96,7 +98,7 @@
   }
   // Voltar um passo pode desfazer o próprio documento.
   $effect(() => {
-    if (passos.vez) untrack(() => !trocando && void p.recarrega().catch((e: unknown) => e instanceof ErroApi && e.status === 404 && rota.vai('/documentos', true)));
+    if (passos.vez) untrack(() => !trocando && void p.recarrega().catch((e: unknown) => e instanceof ErroApi && e.status === 404 && rota.vai(saida, true)));
   });
   const vaiAte = (campo: string): void => document.getElementById(`campo-${chave(campo)}`)?.focus();
   const ESTADO = $derived({ salvo: 'Salvo', salvando: 'Salvando', sem_conexao: 'Sem conexão, guardado aqui', conflito: 'Conferindo com o servidor', recusado: p.recusa || 'Não salvou' }[p.estado]);
@@ -105,7 +107,7 @@
 <Mesa>
   {#snippet folha()}<Folha {d} {clinica} base={p.folha.base} titulo={p.folha.titulo} campos={p.folha.campos} sozinhos={p.sozinhos} onresponde={p.escreve ? (c, v) => p.responde(c, v) : undefined} />{/snippet}
   {#snippet lado()}
-    <div><button class="bt solto volta" onclick={() => rota.vai('/documentos')}><Icone nome="esq" t={18} />Documentos</button></div>
+    <div><button class="bt solto volta" onclick={() => rota.vai(saida)}><Icone nome="esq" t={18} />{d.atendimento_id ? 'Voltar ao atendimento' : 'Documentos'}</button></div>
     <div class="alto">
       <h1>{p.folha.titulo}</h1>
       <p class="apoio">para <b><Pessoa id={d.paciente.id} {nome} /></b></p>
@@ -136,8 +138,8 @@
       <div class="menores">
         <button class="bt" onclick={(e) => { const de = origemDe(e); void p.guardaTudo().then(() => (pop = { q: 'papel', de }), (x: unknown) => avisos.ruim(recado(x))); }}><Icone nome="olho" t={16} />Ver no papel</button>
         {#if !mexeTexto}<button class="bt" onclick={() => (mexeTexto = true)}><Icone nome="lapis" t={16} />Mudar o texto</button>{/if}
-        {#if vazio}<button class="bt" disabled={trocando} onclick={() => larga(`/documentos/novo?paciente=${d.paciente.id}`)}><Icone nome="troca" t={16} />Trocar modelo</button>{/if}
-        <button class="bt" disabled={trocando} onclick={() => larga('/documentos')}><Icone nome="lixo" t={16} />Descartar</button>
+        {#if vazio && !d.atendimento_id}<button class="bt" disabled={trocando} onclick={() => larga(`/documentos/novo?paciente=${d.paciente.id}`)}><Icone nome="troca" t={16} />Trocar modelo</button>{/if}
+        <button class="bt" disabled={trocando} onclick={() => larga(saida)}><Icone nome="lixo" t={16} />Descartar</button>
       </div>
     {:else if d.situacao === 'rascunho'}
       <p class="apoio">Só {d.profissional?.nome ?? d.por} pode terminar este documento.</p>

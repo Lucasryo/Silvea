@@ -20,6 +20,10 @@ export interface Vez {
   situacao: Situacao;
   inicio: Instante;
   profissional: string;
+  tipo: string;
+  duracao_min: number;
+  /** O que fazer antes de vir. Vem nulo depois da chegada. */
+  preparo: string | null;
   chegou_em: Instante | null;
   atraso_min?: number | null;
   /** A agenda corre atrasada, e a pessoa ainda não saiu de casa. */

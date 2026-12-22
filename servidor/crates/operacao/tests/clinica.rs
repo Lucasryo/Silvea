@@ -459,3 +459,26 @@ async fn mensagem_espera_a_hora_da_clinica(dono: PgPool) {
     let (st, m) = b.pede(0, Cargo::Recepcao, "POST", &rota, Some(json!({ "versao": 1 }))).await;
     assert_eq!((st, m["sair_em"].as_str().unwrap().get(..16)), (S::OK, Some("2036-12-22T11:00")), "{m}");
 }
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn quem_saiu_sem_pagar_aparece_para_quem_recebe(dono: PgPool) {
+    use Cargo::{Gerencia, Profissional, Recepcao};
+    let b = Banca::nova(dono).await;
+    meio_dia(&b).await;
+    let feito = marca(&b, 0, -90, "finalizado", false).await;
+    let falta = |p: &Value| p["decisoes"].as_array().unwrap().iter().find(|d| d["tipo"] == "pagar").cloned();
+
+    // Sem preço, como um retorno, não há o que cobrar.
+    assert_eq!(falta(&painel(&b, 0, Recepcao).await), None);
+    sqlx::query("update tipos_atendimento set preco = 30000").execute(&b.dono).await.unwrap();
+    let d = falta(&painel(&b, 0, Recepcao).await).unwrap();
+    assert_eq!(d["acao"]["id"], json!(feito));
+    assert!(d["titulo"].as_str().unwrap().starts_with("Falta receber de "));
+    // Quem não mexe em dinheiro não vê, e o vizinho também não.
+    assert_eq!(falta(&painel(&b, 0, Profissional).await), None);
+    assert_eq!(falta(&painel(&b, 1, Gerencia).await), None);
+
+    let r = b.pede(0, Recepcao, "POST", &format!("/balcao/{feito}"), Some(json!({ "valor": 30000 }))).await;
+    assert_eq!(r.0, S::CREATED, "{r:?}");
+    assert_eq!(falta(&painel(&b, 0, Recepcao).await), None, "ficou a receber, já tem dono");
+}
