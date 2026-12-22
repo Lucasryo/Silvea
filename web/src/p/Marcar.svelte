@@ -133,18 +133,21 @@
   const falado = (d: Dia): string => alta(diaFalado(d, hoje));
 </script>
 
-{#snippet marcado(m: Marcar['marcados'][number])}{const p = $derived(partes(m.inicio, clinica.fuso))}<li><b>{falado(p.dia)}, {hora(p.min)}</b><span class="apoio">{m.tipo}, com {quem(m.profissional)}</span>
+{#snippet volta(m: Marcar['marcados'][number])}{const p = $derived(partes(m.inicio, clinica.fuso))}
     {#if soltos.includes(m.id)}<p class="sobe" role="status">Desmarcado. <button class="bt link" disabled={indo} onclick={() => responde(m, 'vou')}>Mudei de ideia, eu vou</button></p>
     {:else if solta === m.id}<div class="sai sobe" role="group" aria-label="Desmarcar {falado(p.dia).toLowerCase()}, {hora(p.min)}"><button class="bt cresce" disabled={indo} onclick={() => responde(m, 'nao_vou')}>{indo ? 'Avisando' : 'Sim, desmarcar'}</button><button class="bt link" onclick={() => (solta = null)}>Deixar como está</button></div>
-    {:else}<button class="bt link" onclick={() => (solta = m.id)}>Desmarcar</button>{/if}</li>{/snippet}
+    {:else}<button class="bt link" onclick={() => (solta = m.id)}>Desmarcar</button>{/if}{/snippet}
+{#snippet marcado(m: Marcar['marcados'][number])}{const p = $derived(partes(m.inicio, clinica.fuso))}<li><b>{falado(p.dia)}, {hora(p.min)}</b><span class="apoio">{m.tipo}, com {quem(m.profissional)}</span>{@render volta(m)}</li>{/snippet}
 
 {#if feito && tipo}
   {const p = $derived(partes(feito.inicio, clinica.fuso))}
-  <div class="corpo" role="status">
-    <div class="sobe"><p class="diz">Marcado, {nome}.</p><h1 class="grande">{falado(p.dia)}, {hora(p.min)}</h1><p class="diz">{tipo.nome}, com {quem(feito.quem)}. A {clinica.nome} já sabe.</p></div>
-    {#if tipo.preparo}<p class="preparo sobe" style:--i={2}><b>Para esse dia</b>{tipo.preparo}</p>{/if}
+  {const novo = $derived(marcados.find((m) => m.id === feito?.id))}
+  {const saiu = $derived(soltos.includes(feito.id))}
+  <div class="corpo claro" role="status">
+    <div class="sobe"><p class="diz">{saiu ? 'Desmarcado' : 'Marcado'}, {nome}.</p><h1 class={['grande', { saiu }]}>{falado(p.dia)}, {hora(p.min)}</h1><p class="diz">{tipo.nome}, com {quem(feito.quem)}. A {clinica.nome} já sabe.</p>{#if novo}{@render volta(novo)}{/if}</div>
+    {#if tipo.preparo && !saiu}<p class="preparo sobe" style:--i={2}><b>Para esse dia</b>{tipo.preparo}</p>{/if}
     {#if antes.length}<section class="sobe" style:--i={3} aria-labelledby="t-antes"><h2 id="t-antes">Você também tem</h2>{#if erro}<p class="erro" role="alert">{erro}</p>{/if}<ul>{#each antes as m (m.id)}{@render marcado(m)}{/each}</ul></section>{/if}
-    <div class="chao sobe" style:--i={3}><Guarda id={feito.id} inicio={feito.inicio} min={tipo.duracao_min} titulo="{tipo.nome} na {clinica.nome}" nota={[`Com ${feito.quem}.`, tipo.preparo].filter(Boolean).join(' ')} /><p class="apoio">Se precisar mudar, abra este mesmo endereço.</p></div>
+    {#if !saiu}<div class="chao sobe" style:--i={3}><Guarda id={feito.id} inicio={feito.inicio} min={tipo.duracao_min} titulo="{tipo.nome} na {clinica.nome}" nota={[`Com ${feito.quem}.`, tipo.preparo].filter(Boolean).join(' ')} /><p class="apoio">Se precisar mudar, abra este mesmo endereço.</p></div>{/if}
   </div>
 {:else if escolha && tipo}
   <div class="corpo">
@@ -334,4 +337,7 @@
     gap: 10px;
     padding: 20px 0;
   }
+  /* Sobre o verde do "Marcado", o link é da cor do texto. */
+  .claro .bt.link { color: inherit; padding-inline: 0; }
+  .saiu { text-decoration: line-through; text-decoration-thickness: 3px; }
 </style>
