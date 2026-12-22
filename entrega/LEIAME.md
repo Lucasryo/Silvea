@@ -37,7 +37,9 @@ Abra `http://lumiar.localhost:8080`.
 ```
 docker compose run --rm -T migrar plataforma voce@seudominio 'Seu Nome' < arquivo-com-a-senha
 ```
-Rodar de novo com o mesmo e-mail troca a senha e fecha as sessões dela. Quem entra aqui alcança todas as clínicas, menos os dados de paciente. Ainda não há segundo fator: até existir, libere `painel` no nginx só para os endereços de rede da equipe.
+Rodar de novo com o mesmo e-mail troca a senha, fecha as sessões dela e zera o segundo fator: é o caminho de quem perdeu o celular e os códigos de reserva. Quem entra aqui alcança todas as clínicas, menos os dados de paciente. O segundo fator é obrigatório: na primeira entrada a tela pede para ligar. Vale também liberar `painel` no nginx só para os endereços de rede da equipe.
+
+**Cofre.** `SILVEA_COFRE` fecha os segredos do segundo fator e fica fora do banco. Gere com `openssl rand -hex 32` e guarde uma cópia longe do servidor e longe da cópia do banco. Sem ela ninguém entra na plataforma, e quem ligou o segundo fator na clínica precisa ligar de novo. Para trocar, ponha a nova na frente e a antiga depois, com vírgula: a nova fecha, e as duas abrem.
 
 Banco que já existia antes desta versão precisa do papel novo, uma vez, com o dono: `grant silvea_plataforma to silvea_servidor;` depois de migrar.
 

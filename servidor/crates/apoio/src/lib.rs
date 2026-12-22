@@ -6,9 +6,10 @@ use std::collections::HashMap;
 
 use axum::{
     Router,
-    body::{Body, to_bytes},
-    http::{HeaderMap, Request, StatusCode, header},
+    body::Body,
+    http::{HeaderMap, HeaderName, Request, StatusCode, header},
 };
+use futures_util::StreamExt as _;
 use nucleo::{
     App, Cargo, Config,
     banco::conecta,
@@ -28,6 +29,21 @@ const PIN_HASH: &str =
 
 pub const CARGOS: [Cargo; 5] =
     [Cargo::Recepcao, Cargo::Profissional, Cargo::Enfermagem, Cargo::Financeiro, Cargo::Gerencia];
+
+/// O que o aplicativo de códigos mostraria daqui a `passos` de 30 segundos. O segredo vem em base32, como a tela dá.
+pub fn codigo_de(segredo: &Value, passos: i64) -> String {
+    let (mut bits, mut n, mut s) = (0u32, 0, vec![]);
+    for c in segredo.as_str().unwrap().bytes() {
+        bits = (bits << 5) | u32::from(if c.is_ascii_digit() { c - b'2' + 26 } else { c - b'A' });
+        n += 5;
+        if n >= 8 {
+            n -= 8;
+            s.push(u8::try_from(bits >> n).unwrap());
+            bits &= (1 << n) - 1;
+        }
+    }
+    nucleo::fator::codigo_de(&s, time::OffsetDateTime::now_utc().unix_timestamp() + passos * 30)
+}
 
 pub struct Pessoa {
     pub id: Uuid,
@@ -120,28 +136,72 @@ impl Banca {
         if let Some(c) = cookie {
             p = p.header(header::COOKIE, c);
         }
-        let r = self
-            .rotas
-            .clone()
-            .oneshot(p.body(corpo.map_or_else(Body::empty, |c| Body::from(c.to_string()))).unwrap())
-            .await
-            .unwrap();
-        let (status, cabeca) = (r.status(), r.headers().clone());
-        let bruto = to_bytes(r.into_body(), 10 << 20).await.unwrap();
+        let p = p.body(corpo.map_or_else(Body::empty, |c| Body::from(c.to_string()))).unwrap();
+        let (status, cabeca, bruto) = self.manda(p).await;
         (status, cabeca, serde_json::from_slice(&bruto).unwrap_or(Value::Null))
+    }
+
+    /// Pedido de uma pessoa da casa `n` com qualquer corpo, e a resposta como veio: serve para arquivo.
+    pub async fn pede_arquivo(
+        &self,
+        n: usize,
+        c: Cargo,
+        metodo: &str,
+        rota: &str,
+        corpo: Vec<u8>,
+    ) -> (StatusCode, HeaderMap, Vec<u8>) {
+        self.pede_como(n, c, metodo, rota, corpo, &[]).await
+    }
+
+    /// Igual a `pede_arquivo`, com mais cabeçalhos: serve para pedir como o navegador pede.
+    pub async fn pede_como(
+        &self,
+        n: usize,
+        c: Cargo,
+        metodo: &str,
+        rota: &str,
+        corpo: Vec<u8>,
+        mais: &[(HeaderName, &str)],
+    ) -> (StatusCode, HeaderMap, Vec<u8>) {
+        let casa = &self.casas[n];
+        let mut p = Request::builder()
+            .method(metodo)
+            .uri(rota)
+            .header(header::HOST, format!("{}.localhost:8081", casa.slug))
+            .header("x-silvea", "1")
+            .header(
+                header::CONTENT_TYPE,
+                if corpo.starts_with(b"{") { "application/json" } else { "application/octet-stream" },
+            )
+            .header(header::COOKIE, format!("{COOKIE}={}", casa.pessoas[&c].token));
+        for (k, v) in mais {
+            p = p.header(k, *v);
+        }
+        self.manda(p.body(Body::from(corpo)).unwrap()).await
+    }
+
+    async fn manda(&self, p: Request<Body>) -> (StatusCode, HeaderMap, Vec<u8>) {
+        let r = self.rotas.clone().oneshot(p).await.unwrap();
+        let (status, cabeca) = (r.status(), r.headers().clone());
+        let (mut partes, mut tudo) = (r.into_body().into_data_stream(), vec![]);
+        while let Some(p) = partes.next().await {
+            tudo.extend_from_slice(&p.unwrap());
+            assert!(tudo.len() <= 64 << 20, "resposta sem fim");
+        }
+        // A compressão lê de novo depois do fim. Resposta que entra em pânico aí chega cortada no navegador.
+        assert!(partes.next().await.is_none());
+        (status, cabeca, tudo)
     }
 }
 
 async fn casa(dono: &PgPool, slug: &'static str) -> Casa {
     let (id, sala, profissional, paciente) = (novo_id(), novo_id(), novo_id(), novo_id());
-    sqlx::query(
-        "insert into clinicas (id, slug, nome, cor, suave) values ($1, $2, $2, '#0F6478', '#E7F1F3')",
-    )
-    .bind(id)
-    .bind(slug)
-    .execute(dono)
-    .await
-    .unwrap();
+    sqlx::query("insert into clinicas (id, slug, nome) values ($1, $2, $2)")
+        .bind(id)
+        .bind(slug)
+        .execute(dono)
+        .await
+        .unwrap();
     sqlx::query("insert into salas (clinica_id, id, nome) values ($1, $2, 'Consultório 1')")
         .bind(id)
         .bind(sala)

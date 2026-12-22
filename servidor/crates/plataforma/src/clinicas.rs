@@ -18,16 +18,12 @@ use crate::{Casa, quem::Quem};
 
 const PAGINA: usize = 50;
 const SITUACOES: [&str; 5] = ["implantacao", "ativa", "atencao", "suspensa", "encerrada"];
-/// Neutra até a clínica escolher a dela, em `/marca`.
-const COR: &str = "#57534B";
-const SUAVE: &str = "#F7F7F5";
 
 #[derive(FromRow)]
 struct Linha {
     id: Uuid,
     slug: String,
     nome: String,
-    cor: String,
     plano_id: String,
     plano: String,
     area: Option<String>,
@@ -63,7 +59,7 @@ impl Linha {
     fn json(&self, base: &str) -> Value {
         json!({
             "id": self.id, "nome": self.nome, "slug": self.slug, "endereco": format!("{}.{base}", self.slug),
-            "cor": self.cor, "area": self.area, "situacao": self.situacao, "passo": self.passo, "aviso": self.aviso,
+            "area": self.area, "situacao": self.situacao, "passo": self.passo, "aviso": self.aviso,
             "plano": { "id": self.plano_id, "nome": self.plano }, "responsavel": self.responsavel,
             "desde": self.desde.to_string(), "usuarios": self.usuarios, "modulos": ligados(&self.modulos),
             "usada_em": self.usada_em.and_then(|t| t.format(&Rfc3339).ok()), "versao": self.versao,
@@ -74,9 +70,9 @@ impl Linha {
 macro_rules! clinicas {
     ($filtro:literal) => {
         concat!(
-            "select c.id, c.slug, c.nome, c.cor, k.plano_id, p.nome as plano, k.area, k.situacao, k.passo, k.aviso, \
+            "select c.id, c.slug, c.nome, k.plano_id, p.nome as plano, k.area, k.situacao, k.passo, k.aviso, \
                     k.responsavel, k.desde, k.versao, u.usuarios, u.modulos, u.usada_em \
-             from (select c.id, c.slug, c.nome, c.cor from clinicas c join contratos k on k.clinica_id = c.id ",
+             from (select c.id, c.slug, c.nome from clinicas c join contratos k on k.clinica_id = c.id ",
             $filtro,
             ") c join contratos k on k.clinica_id = c.id join planos p on p.id = k.plano_id \
              cross join lateral uso_da_clinica(c.id) u order by c.nome, c.id"
@@ -225,19 +221,16 @@ pub async fn cria(
     let hash = senha::embaralha(inicial.clone()).await?;
 
     let mut tx = casa.tx().await?;
-    let criou = sqlx::query(
-        "insert into clinicas (id, slug, nome, cor, suave) values ($1, $2, $3, $4, $5) on conflict (id) do nothing",
-    )
-    .bind(id)
-    .bind(&slug)
-    .bind(&nome)
-    .bind(COR)
-    .bind(SUAVE)
-    .execute(&mut *tx)
-    .await
-    .map_err(traduz)?
-    .rows_affected()
-        == 1;
+    let criou =
+        sqlx::query("insert into clinicas (id, slug, nome) values ($1, $2, $3) on conflict (id) do nothing")
+            .bind(id)
+            .bind(&slug)
+            .bind(&nome)
+            .execute(&mut *tx)
+            .await
+            .map_err(traduz)?
+            .rows_affected()
+            == 1;
     if criou {
         sqlx::query(
             "insert into contratos (clinica_id, plano_id, area, responsavel) values ($1, $2, $3, $4)",

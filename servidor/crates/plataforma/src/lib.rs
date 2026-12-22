@@ -3,6 +3,7 @@
 
 mod clinicas;
 mod entrar;
+mod fator;
 mod quem;
 
 use std::time::Duration;
@@ -63,6 +64,8 @@ fn banco(app: &App) -> PgPool {
 pub fn rotas(app: &App) -> Router<App> {
     Router::new()
         .route("/plataforma/entrar", post(entrar::entrar))
+        .route("/plataforma/entrar/ligar", post(fator::liga))
+        .route("/plataforma/entrar/codigo", post(fator::codigo))
         .route("/plataforma/sair", post(entrar::sair))
         .route("/plataforma/eu", get(entrar::eu))
         .route("/plataforma/planos", get(clinicas::planos))

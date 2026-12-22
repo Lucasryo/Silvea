@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { agenda } from '../agenda/estado.svelte';
   import { NOME } from '../agenda/grade';
+  import DoPaciente from '../cadastro/DoPaciente.svelte';
   import type { OrcamentoCurto } from '../dinheiro/tipos';
   import { ehErro, le, pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
@@ -9,7 +10,8 @@
   import { uuid7 } from '../nucleo/id';
   import { pedidos } from '../nucleo/pedidos.svelte';
   import { rota } from '../nucleo/rota.svelte';
-  import { sessao } from '../nucleo/sessao.svelte';
+  import type { Mudou } from '../nucleo/aovivo';
+  import { aoVivo, sessao } from '../nucleo/sessao.svelte';
   import { alta, anos, diaCheio, diaFalado, horaDe, idade, partes } from '../nucleo/tempo';
   import { lista, primeiro } from '../nucleo/texto';
   import type { Atendimento, Compromisso, DocumentoCurto, Id, Lista, Paciente } from '../nucleo/tipos';
@@ -19,7 +21,9 @@
   import Autoriza from './Autoriza.svelte';
   import Campo from './Campo.svelte';
   import { cpf, telefone } from './diz';
+  import Solta from './Solta.svelte';
   import PopQuemViu from './PopQuemViu.svelte';
+  import Arquivos from './Arquivos.svelte';
   import Prontuario from './Prontuario.svelte';
 
   const { paciente, onmudou, onhorario }: { paciente: Paciente; onmudou: (p: Paciente) => void; onhorario: (c: Compromisso, de: Origem) => void } = $props();
@@ -70,7 +74,13 @@
   let orcamentos = $state.raw<OrcamentoCurto[] | null>(null);
   let quem = $state<Origem | null>(null);
   let indo = $state(false);
+  /** Sobe a cada arquivo ou exame que chega, daqui ou de outra tela. */
+  let chegou = $state(0);
   const lePront = $derived(sessao.pode('VerProntuario'));
+  onMount(() => aoVivo.ouve('mudou', (d) => {
+    const m = d as Mudou;
+    if ((m.tipo === 'anexo' || m.tipo === 'exame') && m.id === p.id) chegou++;
+  }));
   onMount(() => {
     if (sessao.pode('VerDocumentos') && !lePront) void le<Lista<DocumentoCurto>>(`/documentos?paciente_id=${p.id}`).then((r) => (papeis = r.itens), () => {});
     if (sessao.pode('VenderPacote')) void le<Lista<OrcamentoCurto>>(`/orcamentos?paciente_id=${p.id}`).then((r) => (orcamentos = r.itens), () => {});
@@ -104,13 +114,14 @@
     {#if p.telefone}<a class="bt" href="tel:{p.telefone.replace(/\D/g, '')}"><Icone nome="telefone" t={18} />{telefone(p.telefone)}</a>{/if}
     {#if sessao.pode('Prescrever')}<button class="bt" onclick={() => { pedidos.receita = { paciente: eu, atendimento_id: null, frases: [] }; rota.vai('/receita'); }}><Icone nome="receita" t={18} />Receita</button>{/if}
     {#if sessao.tem('recados')}<button class="bt" onclick={() => { pedidos.recado = eu; rota.vai('/interno'); }}><Icone nome="conversa" t={18} />Recado</button>{/if}
+    {#if edita || lePront}<Solta id={p.id} {nome} onpronto={() => chegou++} />{/if}
   </div>
 
   {#if edita && faltam.length}
     <p class="falta sobe" style:--i={2}><Icone nome="lapis" t={18} /><span>Falta {lista(faltam.map((k) => FALTA[k]!))}. Aproveite que {primeiro(nome)} está por perto.</span><button class="bt link" onclick={() => campos[faltam[0]!]?.abre()}>Completar</button></p>
   {/if}
 
-  {#if lePront}{#key p.id}<Prontuario id={p.id} {nome} />{/key}{/if}
+  {#if lePront}{#key p.id}<Prontuario id={p.id} {nome} vez={chegou} onmudou={() => chegou++} />{/key}{/if}
 
   <div class="grade">
     <section class="cartao sobe" style:--i={3}>
@@ -150,10 +161,12 @@
           />
         {/if}
       {/each}
+      {#key p.id}<DoPaciente id={p.id} {nome} />{/key}
     </section>
 
     {#if sessao.tem('consentimentos')}<section class="cartao sobe" style:--i={5}><h2>O que {primeiro(nome)} autorizou</h2>{#key p.id}<Autoriza paciente={p.id} {nome} />{/key}</section>{/if}
 
+    {#if !lePront}<div class="cartao"><Arquivos id={p.id} {nome} vez={chegou} onmudou={() => chegou++} /></div>{/if}
     {#if papeis}
       <section class="cartao sobe" style:--i={6}>
         <h2>Documentos</h2>

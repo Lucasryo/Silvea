@@ -70,7 +70,13 @@ const AJUSTES: &[Ajuste] = &[
     a("desconto_livre", "Desconto que não pede aprovação", Numero { min: 0, max: 10_000, passo: 100, padrao: 1000 }, true),
     a(FALTA_MIN, "Minutos de atraso até sugerir a falta", Numero { min: 5, max: 60, passo: 5, padrao: FALTA_MIN_PADRAO }, true),
     a("parado_min", "Minutos parado até a tela travar", Numero { min: 5, max: 60, passo: 5, padrao: 10 }, false),
-    a("papel", "Folha impressa", Opcao { opcoes: &["a4", "a5"], padrao: "a4" }, false),
+    a("papel", "Folha impressa", Opcao { opcoes: &["a4", "a5"], padrao: "a4" }, true),
+    // Quem lê estes é `clinico::papel` e `assinatura::dados`, com os mesmos padrões. Zero dia não escreve validade.
+    a("receita_dias_simples", "Validade da receita comum, em dias. Zero não escreve", Numero { min: 0, max: 365, passo: 30, padrao: 0 }, true),
+    a("receita_dias_antibiotico", "Validade da receita de antibiótico, em dias. Confira com seu farmacêutico", Numero { min: 1, max: 30, passo: 1, padrao: 10 }, true),
+    a("receita_dias_controle", "Validade da receita de controle especial, em dias. Confira com seu farmacêutico", Numero { min: 1, max: 30, passo: 1, padrao: 30 }, true),
+    a("receita_vias_antibiotico", "Vias da receita de antibiótico, no papel. Confira com seu farmacêutico", Numero { min: 1, max: 2, passo: 1, padrao: 2 }, true),
+    a("receita_vias_controle", "Vias da receita de controle especial, no papel. Confira com seu farmacêutico", Numero { min: 1, max: 2, passo: 1, padrao: 2 }, true),
     a("horario_mensagens", "Horário para mandar mensagem", Opcao { opcoes: &["8a18", "8a20"], padrao: "8a18" }, false),
     a("encarregado_dados", "Quem cuida dos dados pessoais", Texto { maximo: 120 }, false),
 ];

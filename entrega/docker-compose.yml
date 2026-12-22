@@ -15,6 +15,8 @@ x-silvea: &silvea
     SILVEA_BANCO: postgres://silvea_servidor:${SENHA_SERVIDOR:?falta no .env}@banco/silvea
     SILVEA_DOMINIO: ${SILVEA_DOMINIO:-localhost}
     SILVEA_COOKIE_SEGURO: ${SILVEA_COOKIE_SEGURO:-true}
+    # Fecha os segredos do segundo fator. Os dois servidores usam a mesma.
+    SILVEA_COFRE: ${SILVEA_COFRE:?falta no .env}
     SILVEA_CONEXOES: 20
     SILVEA_SIMULTANEOS: 256
     SILVEA_IA_CHAVE: ${SILVEA_IA_CHAVE:-}

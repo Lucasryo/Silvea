@@ -1,0 +1,33 @@
+[package]
+name = "papel"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# Memória das contas repetidas do Typst. Só para mandar esquecer: sem isso ela cresce para sempre.
+comemo = "0.5"
+# Desenho do QR. Sem dependência nenhuma por baixo.
+qrcodegen = "1.8"
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+time.workspace = true
+tokio.workspace = true
+# Montam o papel e geram o PDF, dentro do programa: sem navegador e sem outro processo para vigiar. Marcam o PDF
+# para leitor de tela, embutem a fonte e quebram página direito.
+typst = "0.15"
+typst-layout = "0.15"
+typst-pdf = "0.15"
+# Lê a tabela de letras das fontes: letra que a fonte não tem é recusada antes de virar quadradinho no papel.
+ttf-parser = "0.25"
+# Acento separado da letra (texto colado do Mac) volta a ser uma letra só.
+unicode-normalization = "0.1"
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }

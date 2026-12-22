@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { flip } from 'svelte/animate';
+  import QuemPrecisa from '../acesso/QuemPrecisa.svelte';
   import Topo from '../config/Topo.svelte';
   import type { Acessos, SessaoAberta } from '../gestao/tipos';
   import { le, pede, recado } from '../nucleo/api';
@@ -81,7 +82,8 @@
           </li>{/each}</ul></section>
       <section><h2>Entradas recusadas</h2>
         <ul>{#each v.recusadas as r, i (i)}<li class="recusa sobe" style:--i={i}><b>{r.pessoa?.nome ?? 'E-mail que não é da equipe'}</b><small>Errou {plural(r.tentativas, 'vez', 'vezes')}, {dia(r.ultima_em)}</small>{#if r.presa}<span class="etiqueta atencao">em pausa por alguns minutos</span>{/if}</li>{:else}<li class="recusa apoio">Ninguém errou a senha de forma repetida.</li>{/each}</ul>
-        <p class="miudo pausa">Cinco erros seguidos pausam a entrada por alguns minutos, para ninguém entrar por insistência.</p></section>
+        <p class="miudo pausa">Cinco erros seguidos pausam a entrada por alguns minutos, para ninguém entrar por insistência.</p>
+        <QuemPrecisa /></section>
     </div>
   {/if}
 </div>

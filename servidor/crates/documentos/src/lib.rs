@@ -9,6 +9,7 @@ mod chegada;
 mod consentimentos;
 mod documentos;
 mod links;
+mod lote;
 mod modelos;
 mod opiniao;
 mod paciente;
@@ -41,6 +42,8 @@ pub fn rotas() -> Router<App> {
         .route("/documentos/modelos", get(modelos::lista))
         .route("/documentos/modelos/{id}", put(modelos::grava))
         .route("/documentos/{id}", get(documentos::le).put(documentos::grava).delete(documentos::apaga))
+        .route("/documentos/{id}/papel", get(documentos::papel))
+        .route("/assinar-lote", post(lote::assina))
         .route("/documentos/{id}/emitir", post(documentos::emite))
         .route("/documentos/{id}/cancelar", post(documentos::cancela))
         .route("/links", post(links::cria))

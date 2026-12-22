@@ -62,7 +62,7 @@ Nome de paciente em recado, tarefa e mensagem vem em `paciente: {id, nome}` para
 | `GET /passagem?dia`, `POST /passagem` `{id?, para, texto, tarefas: [ids]}` | Quem passou, quem recebe e a gerência veem. 422 `tarefa_de_outro` |
 | `POST /passagem/{id}/lida` `{pin}` | Só quem recebe. As tarefas abertas da lista passam a ser dela |
 | `GET /mural`, `POST /mural` `{id?, titulo, texto?, ate?}`, `DELETE /mural/{id}` [GerenciarEquipe para escrever], `POST /mural/{id}/lido` | `leram` é a conta; `faltam`, com nomes, só para quem publica |
-| `GET /ajustes`, `PUT /ajustes/{chave}` [ConfigurarModulos para mudar] `{valor, versao}` | `{itens: [{chave, nome, aceita, padrao, valor, cumpre, versao}]}`. `versao` 0 é nunca mexido. `aceita` diz o tipo e os limites. Chaves: `desconto_livre`, `falta_min`, `parado_min`, `papel`, `horario_mensagens`, `encarregado_dados`. `cumpre: false` é ajuste guardado que nenhuma parte obedece ainda |
+| `GET /ajustes`, `PUT /ajustes/{chave}` [ConfigurarModulos para mudar] `{valor, versao}` | `{itens: [{chave, nome, aceita, padrao, valor, cumpre, versao}]}`. `versao` 0 é nunca mexido. `aceita` diz o tipo e os limites. Chaves: `desconto_livre`, `falta_min`, `parado_min`, `papel`, `receita_dias_simples`, `receita_dias_antibiotico`, `receita_dias_controle`, `receita_vias_antibiotico`, `receita_vias_controle`, `horario_mensagens`, `encarregado_dados`. `cumpre: false` é ajuste guardado que nenhuma parte obedece ainda |
 | `GET /horarios` [VerAgenda], `PUT /horarios` [GerenciarEquipe] `{dias: [{dia, de_min, ate_min}]}` | A semana inteira de uma vez; dia que não vem fica fechado. O `GET` traz também `feriados: [{dia, nome}]` de hoje em diante |
 | `PUT /feriados/{dia}` `{nome, manter?}`, `DELETE /feriados/{dia}` [GerenciarEquipe] | Cria um bloqueio do dia inteiro, que a agenda respeita. Com gente marcada, 409 `tem_compromisso`, e `manter: true` fecha assim mesmo sem desmarcar |
 | `GET /regras` [ConfigurarModulos] | `{itens: [{id, frase, quando, limite, acao, exceto, profissional_id, ligada, fixa, cumpre, vencida_por, historico, versao}], fixas: [{id, frase, porque, fixa}], pecas: {quando, acoes, exceto}}`. `pecas` é a lista fechada do que dá para escolher; peça serve quando a `area` do gatilho está em `areas`. `cumpre: true` é regra que o painel já aplica (`conf`, `espera`, `passa`, `semass`); as outras ficam escritas até a tela dona obedecer. `vencida_por` é a regra de cima que manda o contrário |
@@ -83,7 +83,8 @@ Nome de paciente em recado, tarefa e mensagem vem em `paciente: {id, nome}` para
 | `GET /documentos/{id}` | Documento: `{id, tipo, titulo, assina, situacao, paciente, profissional, por, atendimento_id, modelo_id, base, campos, faltam, texto, emitido_em, resumo_hash, visto_em, paciente_assinou_em, paciente_assinatura: {nome, modo, traco?}, paciente_resumo, cancelado_em, cancelado_motivo, link: {expira_em, aberto_em}, criado_em, versao}`. `base` tem os colchetes, `texto` é o que sai no papel |
 | `PUT /documentos/{id}` `{versao, titulo?, base?, campos?}` | Documento com `faltam` refeito. `campos` vai inteiro. 409 `emitido` |
 | `DELETE /documentos/{id}` | 204, só rascunho. 409 `emitido` |
-| `POST /documentos/{id}/emitir` `{versao, pin, cid_autorizado?}` | `emitido`, ou `aguarda_paciente` quando o paciente assina. 422 `falta_preencher`, 422 `falta_autorizacao_cid` quando há CID: a tela pergunta ao paciente e manda de novo com `cid_autorizado: true` |
+| `GET /documentos/{id}/papel` | PDF: o que saiu, ou o rascunho com a marca. Assinado pelo paciente no celular, sai com o registro dessa assinatura. 409 `cancelado` |
+| `POST /documentos/{id}/emitir` `{versao, pin, cid_autorizado?}` | Gera e guarda o PDF, com o certificado se houver: a resposta traz `papel` e, se for o caso, `aviso_certificado` (ver Papel em `API.md`). `emitido`, ou `aguarda_paciente` quando o paciente assina. 422 `falta_preencher`, 422 `falta_autorizacao_cid` quando há CID: a tela pergunta ao paciente e manda de novo com `cid_autorizado: true` |
 | `POST /documentos/{id}/cancelar` `{versao, pin, motivo}` | O texto e a assinatura ficam, e o link para de abrir |
 | `POST /links` `{assunto, assunto_id}` | 201 `{url, expira_em}`. O segredo aparece uma vez, depois do `#`. Link novo encerra o anterior do mesmo assunto. 422 `falta_nascimento`, 409 `sem_link` quando ainda não é hora ou já passou |
 | `GET /pacientes/{id}/consentimentos` [VerFichaPaciente] | `{atual: {mensagens, campanhas, imagem, pesquisa, gravacao}, itens}`. Nulo é que ninguém perguntou, e não vale como sim |
@@ -156,6 +157,7 @@ O preço vem de Procedimentos: o `procedimento_id` escolhido, o de mesmo nome (R
 | `GET /infusoes/{id}` [VerProntuario] | Folha: o que foi escrito, mais `checagens`, `faltam`, `avisos`, `resumo_hash`, `poltrona`, `encerrada_em`, `encerrada_por`, `suspensa_motivo`, `versao` |
 | `PUT /infusoes/{id}` [Prescrever] `{versao, indicacao, orientacao, inicio?, itens}` | Só rascunho, e só de quem escreveu. 409 `assinada` |
 | `POST /infusoes/{id}/assinar` [Prescrever] `{versao, pin, cientes}` | `cientes` igual à receita, e alergia registrada trava igual. 422 `folha_vazia`, `falta_completar` |
+| `GET /infusoes/{id}/papel` [VerProntuario] | PDF da folha: a guardada, ou o rascunho com a marca. A folha traz `papel` e, ao assinar, `aviso_certificado` |
 | `POST /infusoes/{id}/checagens` [VerProntuario] `{id?, item_id, tipo: feito ou nao_feito, hora?, motivo?, corrige?, correcao?}` | 201 Folha. 409 `duas_pessoas` (quem prescreve não checa), `ja_checado`, `ja_corrigido`, `folha_fechada`. 422 `falta_motivo`, `hora_futura`, `hora_antiga` (mais de um dia) |
 | `PUT /infusoes/{id}/poltrona` [VerProntuario] `{versao, poltrona}` | De 1 a 200, ou nulo. 409 `poltrona_ocupada` |
 | `POST /infusoes/{id}/encerrar` [VerProntuario] `{versao, pin}` | 409 `falta_checar`. O que é só se precisar não impede |
@@ -188,25 +190,105 @@ Erros: `ia_fora` (sem fornecedor), `sem_acordo`, `teto_da_ia`, `ia_ocupada`, `so
 
 No servidor: `SILVEA_IA_CHAVE` e `SILVEA_IA_MODELO` andam juntas; `SILVEA_IA_PRECOS` é `entrada,saída` em dólares por milhão, para a conta do custo; `SILVEA_OUVIDO` é o endereço de um whisper-server. Sem elas, o sistema funciona e a IA não aparece.
 
-## Identidade, acessos e marca (`servidor/crates/identidade`)
+## Identidade e acessos (`servidor/crates/identidade`)
 | Rota | O que faz |
 |---|---|
 | `GET /acessos` [GerenciarUsuarios] | `{sessoes: [{id, pessoa: {id, nome, cargo}, aparelho: {tipo, nome}, desde, visto_em, minha, sinais: [{id, texto}]}], recusadas: [{pessoa, tentativas, presa, ultima_em}]}`. Aparelho é `pc`, `cel`, `tab` ou `outro`. Sinais: `aparelho_novo` (não está nas 30 entradas anteriores da pessoa) e `hora` (entrou entre 22:00 e 06:00). `pessoa` nula em `recusadas` é e-mail que não é da equipe; o e-mail não sai |
 | `POST /acessos/encerrar` `{sessao_id}`, `{usuario_id}` ou `{todos_menos_eu: true}` | Cai na hora. A tela de quem pede nunca cai junto. Devolve `{encerradas}` |
-| `GET /marca`, `PUT /marca` [ConfigurarModulos] `{versao, nome, subtitulo, cor, suave, logo, selo, endereco, cnpj, cnes}` | Sempre a marca inteira. 422 `contraste_baixo` quando a cor fica abaixo de 4,5 para 1 sobre o branco ou sobre a suave. `logo` é o texto do SVG ou um endereço de dados SVG ou PNG, até 48 KB; volta sempre como endereço de dados. O SVG é escrito de novo só com desenho, e `tirado` conta o que saiu. CNPJ com ou sem pontos, com letra também |
 
 `Clinica`, em `/clinica` e `/eu`, traz `suspensa`. Com ela, toda escrita responde 409 `clinica_suspensa`, menos entrar, sair, trocar a senha e encerrar acessos. Ler e baixar continuam.
 
 ## Plataforma (`servidor/crates/plataforma`)
 Só no endereço `painel.<base>`, com outra sessão (cookie `silvea_plataforma`, 8 horas) e outro papel no banco, que não enxerga paciente, prontuário nem agenda. Nos outros endereços `/plataforma/*` é 404, e em `painel` todo o resto da API é 404. A primeira pessoa nasce no servidor: `silvea plataforma <e-mail> <nome>`, com a senha na entrada padrão.
 
-`ClinicaDaPlataforma`: `{id, nome, slug, endereco, cor, area, situacao, passo, aviso, plano: {id, nome}, responsavel, desde, usuarios, modulos: [ids ligados], usada_em, versao}`. Situações: `implantacao`, `ativa`, `atencao`, `suspensa`, `encerrada`. A implantação tem 5 passos.
+`ClinicaDaPlataforma`: `{id, nome, slug, endereco, area, situacao, passo, aviso, plano: {id, nome}, responsavel, desde, usuarios, modulos: [ids ligados], usada_em, versao}`. Situações: `implantacao`, `ativa`, `atencao`, `suspensa`, `encerrada`. A implantação tem 5 passos.
 
 | Rota | O que faz |
 |---|---|
-| `POST /plataforma/entrar` `{email, senha}`, `POST /plataforma/sair`, `GET /plataforma/eu` | Cinco erros prendem por 5 minutos |
+| `POST /plataforma/entrar` `{email, senha}`, `POST /plataforma/sair`, `GET /plataforma/eu` | Cinco erros prendem por 5 minutos. A senha certa nunca entra sozinha: 200 `{falta: codigo ou ligar, passe, segundos}`, e segue como em Segundo fator, com `/plataforma/entrar/ligar` e `/plataforma/entrar/codigo`. Sem aparelho confiável. 409 `sem_cofre` quando o servidor subiu sem a chave |
 | `GET /plataforma/planos` | `{itens: [{id, nome, preco, usuarios_ate}]}` |
 | `GET /plataforma/clinicas?situacao&busca&cursor` | `{itens: [ClinicaDaPlataforma], cursor, somas: {situação: n}}` |
 | `POST /plataforma/clinicas` `{id?, nome, slug, plano, area?, responsavel, email}` | Cria a clínica, o contrato, a primeira gerência e as listas iniciais numa transação. `senha_inicial` aparece só nesta resposta; repetir com o mesmo `id` antes de alguém entrar sorteia outra, depois vem nula. 409 `slug_repetido`, 422 `slug_reservado` |
 | `PATCH /plataforma/clinicas/{id}` `{versao, plano?, situacao?, passo?, area?, responsavel?, aviso?}` | Suspender e encerrar pedem `aviso`, que a gerência lê no painel. Nunca apaga |
 | `GET /plataforma/historico?clinica_id&cursor` | `{itens: [{id, quando, acao, quem, clinica, detalhe}], cursor}` |
+
+## Cadastro (`servidor/crates/cadastro`)
+Eventos ao vivo: `paciente` (junção e importação no fim), `anexo` e `exame`, só com o id. Motivo tem de 5 a 200 letras (422 `falta_motivo`). O histórico guarda o nome dos campos que mudaram, nunca o valor.
+
+### Fichas
+| Rota | O que faz |
+|---|---|
+| `GET /pacientes/{id}/ficha` [VerFichaPaciente], `PATCH` [EditarPaciente] `{versao, ...}` | `cep, rua, numero, complemento, bairro, cidade, uf, ibge, mae, sexo, tratamento, responsavel_nome, responsavel_cpf, responsavel_parentesco, responsavel_telefone, emergencia_nome, emergencia_parentesco, emergencia_telefone, carteirinha, conheceu, observacao, ativo, falecido_em, versao`, mais `idade`, `menor`, `junto_de: {id, nome}` e `faltam: {documento, nota, menor}`, listas de campos vazios para cada uso. Só os campos que vierem; `null` limpa. Quem nunca teve ficha vem vazia, com `versao` 0. `observacao` é recado de balcão, não é prontuário. 409 `ja_juntado` |
+| `GET /municipios?busca&uf` [quem entrou] | `{itens: [{ibge, nome, uf}]}`, sem ligar para acento, os 20 mais parecidos. Só com `uf`, o estado inteiro. Lista do IBGE de 22/12/2026, igual para todas as clínicas; o navegador guarda por um dia |
+| `GET /profissionais` e `GET /profissionais/{id}` [GerenciarUsuarios] | `{itens: [{id, nome, curto, conselho, sala_id, ordem, ativo, versao, usuario: {id, nome, cargo, ativo} ou null, tipos: [{id, duracao_min}], expediente: [{dia, de_min, ate_min}], horarios_futuros}]}`. Vêm também os desligados, no fim. `dia` 0 é domingo; minutos desde a meia-noite, hora da clínica |
+| `POST /profissionais` `{id?, nome, curto?, usuario_id?, sala_id?, duracao_min?, tipos?, expediente?, conselho?, numero?, uf?, especialidades?, cpf?, telefone?, endereco?}` [GerenciarUsuarios] | 201. Repetir com o mesmo `id` devolve o que já existe. Sem `usuario_id`: atende e não entra no sistema. Sem `tipos`: todos os da clínica. Sem `expediente`: o horário da clínica (com lista vazia ele não aparece nas vagas, mas dá para marcar direto na grade). `duracao_min` vale para o tipo que não disser a sua. 422 `pessoa_nao_atende` (só cargo Profissional ou Enfermagem), `falta_conselho` (conselho, número e UF vão juntos), `expediente_invalido`, `duracao_invalida`, `tipo_repetido`, `nome_invalido`; 409 `pessoa_ja_atende`, `pessoa_desligada` |
+| `PATCH /profissionais/{id}` `{versao, nome?, curto?, ordem?, usuario_id?, sala_id?, duracao_min?, tipos?, expediente?}` [GerenciarUsuarios] | `usuario_id` e `sala_id` nulos tiram. `tipos` e `expediente` trocam a lista inteira. Conselho e especialidades mudam na ficha, abaixo |
+| `POST /profissionais/{id}/desligar` e `/religar` `{versao}` [GerenciarUsuarios] | Nada se apaga. 409 `tem_horarios` com a quantidade na mensagem (e em `horarios_futuros` do `GET`) quando há horário marcado ou confirmado daqui para frente; 409 `passo_errado` se já estava assim |
+| `GET /profissionais/{id}/ficha`, `PATCH` `{versao, ...}` [GerenciarEquipe, ou a própria pessoa] | `conselho, numero, uf, especialidades: [{nome, rqe}], cpf, telefone, endereco, versao` e `faltam: {documento}`. Gravar atualiza também o `conselho` que já sai nos papéis |
+| `GET /clinica/dados`, `PATCH` `{versao, ...}` [ConfigurarModulos] | `razao_social, inscricao_municipal, telefone, email`, o endereço em partes, `responsavel_nome, responsavel_registro, cnpj, cnes, versao` e `faltam: {documento, nota}`. Também `nome`, `subtitulo` e `endereco` numa linha. Só o que vier muda |
+| `PUT /clinica/dados` `{versao, nome, subtitulo, endereco, cnpj, cnes, telefone}` [ConfigurarModulos] | O que sai no alto e no pé do papel, sempre inteiro: o que não vier fica vazio. Mesma resposta e mesma `versao` do `GET`. `endereco` é a linha pronta; mudar as partes pelo `PATCH` monta a linha de novo. CNPJ com letra vale. 422 `nome_invalido`, `cnpj_invalido`, `campo_invalido`. A clínica não tem logo, cor nem selo: tela e papel levam a marca Silvea |
+
+422 `campo_invalido`, com a frase dizendo qual campo.
+
+### Segundo fator (em `identidade`)
+Depois de `POST /entrar` com 200, `passe` vale 5 minutos e serve só para isto. `falta: ligar` é cargo que a clínica obriga e ainda não ligou.
+
+| Rota | O que faz |
+|---|---|
+| `POST /entrar/ligar` `{passe}` | `{otpauth, segredo}`. A tela desenha o QR do `otpauth`; `segredo` é para digitar à mão |
+| `POST /entrar/codigo` `{passe, codigo, confiar?}` | 200 `{reservas, restam}` e o cookie. `codigo` são os 6 números do aplicativo ou um código de reserva. `reservas` traz os 10 códigos só quando acabou de ligar, uma vez. `confiar: true` não pede de novo neste aparelho por 30 dias. 422 `codigo_errado` ou `passe_vencido`, 429 |
+| `GET /eu/fator` | `{ligado, desde, exigido, reservas: quantas restam, aparelhos: [{id, nome, desde, visto_em, expira_em}], disponivel}` |
+| `POST /eu/fator` `{senha}`, `POST /eu/fator/confirmar` `{codigo}` | O QR, e depois `{reservas: [10 códigos]}`. Confirmar fecha as outras telas da pessoa. 409 `fator_ligado` ou `sem_cofre` |
+| `POST /eu/fator/reservas` `{codigo}` | 10 códigos novos. Os antigos param de valer |
+| `POST /eu/fator/desligar` `{senha, codigo}` | 204. 409 `fator_obrigatorio` |
+| `POST /eu/aparelhos/esquecer` `{id?}` | `{esquecidos}`. Sem `id`, todos |
+| `POST /equipe/{id}/fator/zerar` `{pin, motivo}` [GerenciarUsuarios] | 204. Para quem perdeu o celular. Fecha as telas da pessoa. 409 `proprio_acesso` ou `fator_desligado` |
+| `GET /acessos/fator` [GerenciarUsuarios], `PUT` `{versao, cargos}` | `{cargos, versao, faltam_ligar}`. Só a Gerência muda |
+
+### Juntar fichas repetidas [EditarPaciente]
+| Rota | O que faz |
+|---|---|
+| `GET /repetidos` | Até 50 pares: `{itens: [{iguais: [nome, nascimento, telefone], fichas: [{id, nome, nascimento, telefone, com_cpf, criada_em, versao, horarios}]}]}`, a mais antiga primeiro. CPF igual não aparece: o banco já não aceita a segunda ficha |
+| `POST /repetidos/recusar` `{um, outro, diferentes?}` | 204. São pessoas diferentes: o par não volta. `diferentes: false` desfaz |
+| `GET /pacientes/{id}/juntar/{outro}` | Prévia. `id` sai e `outro` fica: `{sai, fica, vai_junto: [{tabela, nome, quantos}], avisos, impede: {codigo, mensagem} ou null}`. Quem não lê prontuário vê dele só a soma |
+| `POST /pacientes/{id}/juntar/{outro}` `{id?, versao_sai, versao_fica, motivo, pin}` | 201 Junção. Campo vazio da ficha que fica é completado; nada dela é trocado. 409 `ja_juntado`, `alergia_diferente`, `atendimento_aberto` |
+| `GET /juncoes` | As 100 últimas: `{itens: [{id, sai, fica, motivo, levou, completou, feita_por, feita_em, desfeita_em, desfeita_motivo, versao}]}` |
+| `POST /juncoes/{id}/desfazer` `{versao, motivo, pin}` | Cada linha volta para a ficha de antes. O que nasceu depois da junção fica onde está. 409 `ja_separado`, `junto_depois`, `cpf_repetido` |
+
+### Importar planilha [ConfigurarModulos]
+Passos: `lida`, `conferindo`, `conferida`, `entrando`, `pronta`, `desfazendo`, `desfeita`. Os que terminam em "ndo" andam sozinhos no servidor: a tela pergunta de novo a cada segundo e mostra `andou` de `total`.
+
+| Rota | O que faz |
+|---|---|
+| `POST /importacoes/enviar?tipo&nome&id` com o arquivo no corpo | `tipo`: `pacientes`, `agenda`, `procedimentos`. CSV ou XLSX, até 10 MB e 20 mil linhas. 201 Importação. 422 `arquivo_grande`, `planilha_estragada`, `planilha_vazia` e outros, com a frase certa |
+| `GET /importacoes`, `GET /importacoes/{id}` | `{id, tipo, arquivo, situacao, total, andou, colunas: [{nome, campo, exemplos}], campos: [{id, nome, obrigatorio}], faltam, contas: {situação: n, com_aviso}, versao, ...}`. A lista vem sem colunas |
+| `GET /importacoes/{id}/linhas?situacao&cursor` | 100 por vez: `{itens: [{linha, situacao, porque, alvo_id, nome, celulas}], cursor}`. `linha` é o número no Excel. Situações: `nova`, `repete`, `erro`, `entrou`, `voltou`, `ficou` |
+| `POST /importacoes/{id}/conferir` `{versao, colunas?}` | 202. `colunas` é um campo ou nulo para cada coluna do arquivo, na ordem. Pode repetir. 422 `falta_coluna`, `coluna_repetida`, `colunas_erradas` |
+| `POST /importacoes/{id}/confirmar` `{versao}` | 202. Só agora entra. 409 `nada_para_entrar` |
+| `POST /importacoes/{id}/desfazer` `{versao, motivo, pin}` | 202. Sai tudo que ninguém tocou. O que mudou ou já está em uso fica, na lista `ficou`, com o porquê |
+
+409 `passo_errado` quando a importação não está no passo. Quem envia e não confirma em 7 dias perde a cópia.
+
+### Arquivos do paciente
+Tipos: `exame`, `laudo` e `foto` são prontuário, `documento` não. Abrir pede [VerProntuario] ou, no documento, [VerFichaPaciente]. Enviar exame pode quem edita o prontuário, quem o lê ou quem edita a ficha: a recepção recebe o papel, mas não o abre depois.
+
+| Rota | O que faz |
+|---|---|
+| `POST /pacientes/{id}/anexos/enviar?tipo&titulo&feito_em&id` com o arquivo no corpo | PDF, JPG, PNG ou WebP até 15 MB, conferido pelo conteúdo. 201 `{id, paciente_id, tipo, titulo, feito_em, situacao, formato, tamanho, enviado_por, enviado_por_nome, enviado_em, excluido_em, excluido_motivo, versao}`. 422 `arquivo_nao_serve`, `arquivo_grande`, `envio_cortado`, `falta_titulo` |
+| `GET /pacientes/{id}/anexos?cursor&excluidos` | `{itens, cursor}`, 50 por vez, só os que a pessoa pode abrir |
+| `GET /anexos/{id}/arquivo` | O arquivo, sempre para baixar. Para mostrar na tela: buscar, e abrir como `blob:` num quadro isolado |
+| `PATCH /anexos/{id}` `{versao, tipo?, titulo?, feito_em?}` | Tirar do prontuário pede [EditarProntuario] |
+| `POST /anexos/{id}/excluir` `{versao, motivo}`, `POST /anexos/{id}/voltar` `{versao}` | Excluir é marcar: volta inteiro. Quem enviou pode tirar e trazer de volta por 15 minutos contados de `enviado_em`, mesmo sem poder abrir; guarde o `id` e a `versao` da resposta do envio. Depois, só quem escreve no prontuário, ou quem enviou e pode ver |
+
+### Resultados de exame
+| Rota | O que faz |
+|---|---|
+| `GET /pacientes/{id}/exames?cursor` [VerProntuario], `POST` [EditarProntuario] `{id?, nome, feito_em, laboratorio?, anexo_id?, itens}` | Item: `{nome, valor?, texto?, unidade?, faixa_min?, faixa_max?, faixa_texto?}`, com `valor` ou `texto`. Número pode vir `"5,6"`. A resposta soma `fora`: `abaixo`, `acima` ou `dentro` da faixa escrita no laudo, e nulo sem faixa. É conta, não interpretação. Registrado não muda: retire e registre de novo |
+| `GET /pacientes/{id}/exames/no-tempo` [VerProntuario] | `{itens: [{nome, unidade, pontos: [{exame_id, feito_em, valor, texto, faixa_min, faixa_max, faixa_texto, fora}]}]}`, do mais antigo ao mais novo, 100 por item. Unidade diferente é outra linha |
+| `POST /exames/{id}/retirar` `{versao, motivo}`, `POST /exames/{id}/voltar` `{versao}` [EditarProntuario] | Sai da linha do tempo e fica na lista, marcado |
+
+### Levar os dados
+| Rota | O que faz |
+|---|---|
+| `POST /levar` `{pin}` [ConfigurarModulos], módulo `levar_dados` | Um zip com um CSV por tabela e um LEIA-ME. Vai só o que a pessoa pode ver: sem [VerProntuario], o prontuário fica de fora e o LEIA-ME diz. Senhas, sessões e conversas da equipe nunca saem. Os arquivos dos pacientes vão como lista. 409 `ja_levando` |
+| `POST /pacientes/{id}/levar` `{pin}` [VerFichaPaciente] | `{clinica, aviso, dados: {tabela: [linhas]}}`, para entregar à pessoa. Mesma regra do prontuário |

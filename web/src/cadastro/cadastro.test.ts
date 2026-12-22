@@ -1,0 +1,31 @@
+import { describe, expect, it } from 'vitest';
+import { cep, cnpj, nomeDoCampo, numaLinha, quemE } from './campos';
+import { leEndereco } from './endereco';
+
+describe('endereço numa linha', () => {
+  it('lê do jeito que se fala e do jeito que se cola', () => {
+    expect(leEndereco('Rua das Acácias 120 ap 4, Centro, São Paulo SP, 01310-100')).toEqual({ rua: 'Rua das Acácias', numero: '120', complemento: 'ap 4', bairro: 'Centro', cidade: 'São Paulo', uf: 'SP', cep: '01310100' });
+    expect(leEndereco('Av. Brasil, 2000, sala 12, Jardim América, Campinas/SP CEP 13000000')).toEqual({ rua: 'Av. Brasil', numero: '2000', complemento: 'sala 12', bairro: 'Jardim América', cidade: 'Campinas', uf: 'SP', cep: '13000000' });
+    expect(leEndereco('Rua 7, 45\nVila Nova\nRecife - PE')).toEqual({ rua: 'Rua 7', numero: '45', bairro: 'Vila Nova', cidade: 'Recife', uf: 'PE' });
+  });
+  it('não inventa: o que não veio fica de fora', () => {
+    expect(leEndereco('Rua do Sol s/n')).toEqual({ rua: 'Rua do Sol', numero: 'S/N' });
+    expect(leEndereco('Rua do Sol, 10, Boa Vista')).toEqual({ rua: 'Rua do Sol', numero: '10', bairro: 'Boa Vista' });
+    expect(leEndereco('')).toEqual({});
+    expect(leEndereco('Rua Bela, 3, Santos, sp')).toMatchObject({ cidade: 'Santos', uf: 'SP' });
+  });
+  it('não toma palavra de duas letras por estado', () => {
+    expect(leEndereco('Rua Marquês de Sá, 10')).toEqual({ rua: 'Rua Marquês de Sá', numero: '10' });
+  });
+});
+describe('fichas', () => {
+  it('escreve como no papel', () => {
+    expect(cep('01310100')).toBe('01310-100');
+    expect(cnpj('12abc34501de35')).toBe('12.ABC.345/01DE-35');
+    expect(numaLinha({ rua: 'Rua do Sol', numero: '10', cidade: 'Recife', uf: 'PE', cep: '50000000' })).toBe('Rua do Sol, 10, Recife PE, CEP 50000-000');
+    expect(numaLinha({ cep: '50000000' })).toBe('');
+    expect(quemE({ emergencia_nome: 'Lia Coelho', emergencia_parentesco: 'Filha' }, 'emergencia')).toBe('Lia Coelho, filha');
+    expect(nomeDoCampo('ibge')).toBe('código do município');
+    expect(nomeDoCampo('cep')).toBe('CEP');
+  });
+});

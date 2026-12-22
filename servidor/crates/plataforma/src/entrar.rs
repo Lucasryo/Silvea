@@ -8,7 +8,6 @@ use nucleo::{
     Erro, Resposta,
     banco::Tx,
     erro::Corpo,
-    novo_id,
     sessao::{exige_marca, novo_token, resume},
 };
 use serde::Deserialize;
@@ -72,7 +71,7 @@ pub async fn entrar(
     State(casa): State<Casa>,
     h: HeaderMap,
     Corpo(e): Corpo<Entrada>,
-) -> Resposta<impl IntoResponse> {
+) -> Resposta<Json<Value>> {
     no_painel(&casa, &h)?;
     exige_marca(&Method::POST, &h)?;
     if e.senha.len() > 200 || e.email.len() > 200 {
@@ -89,32 +88,31 @@ pub async fn entrar(
     let errada = || Erro::invalido("entrada_errada", "E-mail ou senha não conferem.");
     let (id, senha_hash) = p.filter(|_| certa).ok_or_else(errada)?;
 
-    let (token, resumo) = novo_token()?;
+    // Sem a chave do servidor não há segundo fator, e sem segundo fator ninguém entra aqui.
+    casa.app.cofre()?;
+    let (passe, resumo) = novo_token()?;
     let mut tx = casa.tx().await?;
-    let entrou = sqlx::query(
+    let ligado: Option<bool> = sqlx::query_scalar(
         "with zera as (delete from plataforma_entradas where chave = $4), \
-              limpa as (delete from plataforma_sessoes where expira_em < now()), \
-              s as (insert into plataforma_sessoes (token_hash, usuario_id, expira_em) \
-                    select $1, id, now() + make_interval(hours => $5) from plataforma_usuarios \
-                    where id = $2 and ativo and senha_hash = $3 returning usuario_id) \
-         insert into plataforma_historico (id, usuario_id, acao) select $6, usuario_id, 'entrou' from s",
+              limpa as (delete from plataforma_passes where expira_em < now()) \
+         insert into plataforma_passes (token_hash, usuario_id, senha_resumo, expira_em) \
+         select $1, id, sha256(convert_to(senha_hash, 'UTF8')), now() + interval '5 minutes' from plataforma_usuarios \
+         where id = $2 and ativo and senha_hash = $3 \
+         returning exists (select 1 from plataforma_fatores f where f.usuario_id = plataforma_passes.usuario_id \
+                             and f.ligado_em is not null)",
     )
     .bind(resumo.as_slice())
     .bind(id)
     .bind(senha_hash)
     .bind(chave.as_slice())
-    .bind(HORAS)
-    .bind(novo_id())
-    .execute(&mut *tx)
+    .fetch_optional(&mut *tx)
     .await?;
-    if entrou.rows_affected() == 0 {
-        return Err(errada());
-    }
+    let ligado = ligado.ok_or_else(errada)?;
     tx.commit().await?;
-    Ok((StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie(&casa, &token, i64::from(HORAS) * 3600)?)]))
+    Ok(Json(json!({ "falta": if ligado { "codigo" } else { "ligar" }, "passe": passe, "segundos": 300 })))
 }
 
-fn cookie(casa: &Casa, valor: &str, segundos: i64) -> Resposta<HeaderValue> {
+pub fn cookie(casa: &Casa, valor: &str, segundos: i64) -> Resposta<HeaderValue> {
     let seguro = if casa.app.config.cookie_seguro { "; Secure" } else { "" };
     format!("{COOKIE}={valor}; Path=/; HttpOnly; SameSite=Strict; Max-Age={segundos}{seguro}")
         .parse()

@@ -1,3 +1,4 @@
+import type { Falta } from '../acesso/tipos';
 import { AoVivo } from './aovivo';
 import { le, pede, quandoPerderSessao } from './api';
 import { vesteCor } from './cor';
@@ -62,9 +63,12 @@ class Sessao {
     this.eu = eu;
     this.veste(eu.clinica);
   }
-  async entra(email: string, senha: string): Promise<void> {
-    await pede('POST', '/entrar', { email, senha }, { publica: true });
+  /** Com segundo fator ligado, a senha certa ainda não abre: volta o que falta. */
+  async entra(email: string, senha: string): Promise<Falta | null> {
+    const falta = await pede<Falta | undefined>('POST', '/entrar', { email, senha }, { publica: true });
+    if (falta) return falta;
     await this.abre();
+    return null;
   }
   async sai(): Promise<void> {
     await pede('POST', '/sair').catch(() => {});

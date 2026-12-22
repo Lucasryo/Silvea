@@ -1,6 +1,8 @@
 <script lang="ts">
   import Frases from '../acesso/Frases.svelte';
+  import Chaves from '../acesso/Chaves.svelte';
   import PopSegredo from '../acesso/PopSegredo.svelte';
+  import DoProfissional from '../cadastro/DoProfissional.svelte';
   import { CARGOS } from '../modulos/regra';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
@@ -8,7 +10,6 @@
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Rosto from '../pecas/Rosto.svelte';
-  import Selo from '../pecas/Selo.svelte';
 
   /** O que é da pessoa, não da clínica: como ela entra, como ela assina e o que ela sempre escreve. */
   const eu = $derived(sessao.eu!.usuario);
@@ -24,10 +25,12 @@
     <button class="cartao carta sobe" style:--i={1} onclick={(e) => (pop = { q: 'senha', de: origemDe(e) })}><i><Icone nome="escudo" /></i><b>Senha</b><span>Para entrar. Trocar tira você dos outros aparelhos na hora.</span><em>Trocar</em></button>
     {#if sessao.pode('GerenciarUsuarios')}<button class="cartao carta sobe" style:--i={2} onclick={() => rota.vai('/acessos')}><i><Icone nome="celular" /></i><b>Aparelhos</b><span>Onde você e a equipe estão dentro agora.</span><em>Ver</em></button>{/if}
   </div>
+  <Chaves />
   {#if assina}
-    <section class="assina sobe" style:--i={3}>
-      <div class="papel" aria-hidden="true"><span class="linha"><Selo {clinica} t={28} /><b>{clinica.nome}</b></span><i></i><i></i><i class="curta"></i><p>{eu.nome}</p></div>
-      <div class="texto"><h2>A sua assinatura</h2>
+    <section class="assina sobe" style:--i={4}>
+      <div><DoProfissional id={eu.profissional_id!} /></div>
+      <div class="texto"><h2>O seu nome no papel</h2>
+        <p>Toque em qualquer parte do carimbo para mudar.</p>
         <p>Hoje a folha sai com a linha para assinar à mão. O PIN registra aqui dentro quem assinou e quando, e não substitui a assinatura no papel.</p>
         <div class="cert"><Icone nome="escudo" t={22} /><div><b>Certificado digital A1</b><span class="etiqueta atencao">ainda não disponível</span><p>Quando chegar, você envia o arquivo uma vez, aqui. Ele fica trancado com o seu PIN: ninguém assina por você, nem a clínica, nem nós.</p></div></div></div>
     </section>
@@ -80,40 +83,13 @@
   }
   .assina {
     display: grid;
-    grid-template-columns: 250px minmax(0, 1fr);
+    grid-template-columns: 330px minmax(0, 1fr);
     gap: 36px;
     align-items: center;
     margin: 34px 0;
     padding: 28px;
     border-radius: 22px;
     background: var(--nevoa);
-  }
-  .papel {
-    display: grid;
-    gap: 11px;
-    padding: 22px 20px 16px;
-    border-radius: 4px;
-    background: #fff;
-    box-shadow: var(--sombra);
-    font-size: 13px;
-    transform: rotate(-2deg);
-  }
-  .papel .linha {
-    gap: 9px;
-    margin-bottom: 8px;
-  }
-  .papel i {
-    height: 6px;
-    border-radius: 3px;
-    background: var(--linha);
-  }
-  .papel .curta {
-    width: 60%;
-  }
-  .papel p {
-    margin: 46px auto 0;
-    padding: 6px 16px 0;
-    border-top: 1px solid var(--tinta);
   }
   .texto {
     display: grid;
@@ -146,10 +122,6 @@
       grid-template-columns: minmax(0, 1fr);
       gap: 26px;
       padding: 24px 20px;
-    }
-    .papel {
-      width: 230px;
-      justify-self: center;
     }
   }
 </style>
