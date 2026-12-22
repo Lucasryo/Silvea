@@ -166,6 +166,7 @@ pub fn fez(alvo: &str, acao: &str) -> String {
         (_, "juntou_fichas") => "juntou duas fichas",
         (_, "leu_documento") => "abriu um documento clínico",
         (_, "leu_prontuario") => "abriu o prontuário",
+        (_, "baixou_pasta") => "baixou a pasta do contador",
         (_, "levou_dados") => "baixou todos os dados da clínica",
         (_, "levou_ficha") => "baixou a ficha inteira",
         (_, "ligou_fator") => "ligou a segunda chave",

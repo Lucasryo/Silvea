@@ -14,9 +14,17 @@ use crate::{App, Erro, Resposta};
 /// `painel.<base>` é a plataforma. Nenhuma clínica pode ter este endereço, e o banco também recusa.
 pub const PAINEL: &str = "painel";
 /// O que a equipe ainda faz com a clínica suspensa, além de ler: entrar, sair, cuidar do próprio acesso e levar os
-/// dados, que são dela. Levar é `POST` só porque pede o PIN.
-const LIVRES: [&str; 7] =
-    ["/entrar", "/entrar/ligar", "/entrar/codigo", "/sair", "/eu/senha", "/acessos/encerrar", "/levar"];
+/// dados, que são dela, inclusive a pasta do contador. Levar é `POST` só porque pede o PIN.
+const LIVRES: [&str; 8] = [
+    "/entrar",
+    "/entrar/ligar",
+    "/entrar/codigo",
+    "/sair",
+    "/eu/senha",
+    "/acessos/encerrar",
+    "/levar",
+    "/contador",
+];
 
 fn livre(rota: &str) -> bool {
     LIVRES.contains(&rota) || (rota.starts_with("/pacientes/") && rota.ends_with("/levar"))

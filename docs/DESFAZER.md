@@ -225,6 +225,7 @@ Nenhum lançamento some. Se o mês de quem atendeu já fechou, o passo não volt
 | `POST /importacoes/{id}/desfazer` | Já é a volta. Para trazer de novo, envie a planilha. |
 | `POST /pacientes/{id}/levar` | Só copia para um arquivo. Fica no histórico quem levou. |
 | `POST /levar` | Só copia para um arquivo. Fica no histórico quem levou. |
+| `POST /contador` | Só copia para um arquivo. Fica no histórico quem levou. |
 | `POST /entrar/ligar` | Segredo não se guarda para voltar. A pessoa liga e desliga na conta dela. |
 | `POST /entrar/codigo` | Entrar não muda nada da clínica. |
 | `POST /eu/fator` | Segredo não se guarda para voltar. A pessoa liga e desliga na conta dela. |

@@ -98,7 +98,7 @@
     <div class="so-papel"><AltoDoPapel titulo={m.nome} sub="De {diaCheio(p.de)} a {diaCheio(p.ate)}{nomeDe ? `, só ${nomeDe}` : ''}" /></div>
     <header class="nome">
       <a class="bt so solto sem-papel" aria-label="Todos os relatórios" href="/relatorios/lista{busca({ ...p })}" {@attach liga}><Icone nome="esq" t={18} /></a>
-      <h2 class="sem-papel"><button onclick={abre('qual')}>{m.nome}<Icone nome="baixo" t={16} /></button><small>{m.diz}</small></h2>
+      <h2 class="sem-papel"><button class="dedo" onclick={abre('qual')}>{m.nome}<Icone nome="baixo" t={16} /></button><small>{m.diz}</small></h2>
       {#if v}
         <p class="fato"><strong>{mostra(v.tipo, v.valor)}</strong><small>{v.nome}{muda && antes ? `, ${muda} ${dizAntes(antes.p)}` : inteiro ? `, de ${inteiro}` : ''}</small></p>
       {/if}
@@ -114,6 +114,7 @@
           {#if r.definicoes.length}<button class="bt solto" onclick={abre('como')}><Icone nome="duvida" t={17} />Como contamos</button>{/if}
         </div>
         <div class={['corpo', { indo: f.indo }]}>
+          {#if r.id === 'margem' && t.linhas.length}{#await import('./Margem.svelte') then { default: Margem }}<Margem {t} p={{ de: r.de, ate: r.ate }} />{/await}{/if}
           {#if t.linhas.length}{#key r.id}<TabelaViva {t} antes={filtrado ? null : (antes?.r ?? null)} />{/key}
           {:else}<Vazio titulo="Nenhuma linha com esse filtro" texto="O período tem {r.linhas.length}. Tire o filtro para ver todas."><button class="bt" onclick={semFiltro}>Tirar o filtro</button></Vazio>{/if}
           <p class="pe miudo">

@@ -95,7 +95,7 @@ async fn todo_relatorio_roda_e_so_abre_para_quem_pode(dono: PgPool) {
     let todos = b.pede(0, Cargo::Gerencia, "GET", "/relatorios", None).await.1;
     let ids: Vec<&str> =
         todos["itens"].as_array().unwrap().iter().map(|i| i["id"].as_str().unwrap()).collect();
-    assert_eq!(ids.len(), 19, "a gerência vê todos");
+    assert_eq!(ids.len(), 20, "a gerência vê todos");
     for id in &ids {
         for mais in ["", "&formato=csv", "&formato=xlsx"] {
             let r = um(&b, Cargo::Gerencia, id, mais).await;

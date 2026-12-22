@@ -24,6 +24,10 @@ time.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 uuid.workspace = true
+# A pasta do contador. Já vinha junto da planilha.
+zip.workspace = true
 
 [dev-dependencies]
 apoio.workspace = true
+# O total da pasta é conferido contra o caixa de verdade.
+financeiro.workspace = true
