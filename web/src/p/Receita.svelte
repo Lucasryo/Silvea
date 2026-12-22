@@ -3,7 +3,7 @@
   import { plural } from '../nucleo/texto';
   import type { Clinica } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
-  import { unidades } from '../receita/leitura';
+  import { comoTomar, unidades } from '../receita/leitura';
   import { MOMENTOS, momentos } from './marca';
   import { por } from './respostas';
   import { tela } from './tela.svelte';
@@ -26,8 +26,8 @@
         {#each d.itens as i (i)}
           <div class="item">
             <b>{i.nome}</b>
-            <p>{i.instrucao ? alta(i.instrucao) : 'Veja como tomar na folha assinada.'}</p>
-            <span class="apoio">{[i.continuo ? 'Uso contínuo' : i.dias ? `Por ${plural(i.dias, 'dia', 'dias')}` : '', i.quantidade ? `${i.quantidade} ${unidades(i.unidade, i.quantidade)} no total` : ''].filter(Boolean).join('. ')}</span>
+            <p>{comoTomar(i) ? alta(comoTomar(i)) : 'Veja como tomar na folha assinada.'}</p>
+            <span class="apoio">{[i.dose ? '' : i.continuo ? 'Uso contínuo' : i.dias ? `Por ${plural(i.dias, 'dia', 'dias')}` : '', i.quantidade ? `${i.quantidade} ${unidades(i.unidade, i.quantidade)} no total` : ''].filter(Boolean).join('. ')}</span>
           </div>
         {/each}
       </li>
