@@ -45,7 +45,7 @@ const PIOR: Nivel[] = ['mal', 'olhar', 'bem', 'fora'];
 export const pior = (a: Saude, b: Saude): number => PIOR.indexOf(a.nivel) - PIOR.indexOf(b.nivel);
 /** O recado que a primeira pessoa da clínica recebe. Tudo que ela precisa para entrar, e nada além. */
 export function convite(d: { nome: string; responsavel: string; endereco: string; email: string; senha: string }): string {
-  return `${primeiro(d.responsavel)}, a Silvea da ${d.nome} está pronta.\n\nEntre em ${d.endereco}\nE-mail: ${d.email}\nSenha: ${d.senha}\n\nNa primeira vez, cinco passos montam a sua agenda: dados da clínica, quem atende, horários, pacientes e o primeiro horário marcado. Dá para parar e continuar depois.\n\nTroque a senha em Minha conta assim que entrar.`;
+  return `${primeiro(d.responsavel)}, a Silvea da ${d.nome} está pronta.\n\nEntre em ${d.endereco}\nE-mail: ${d.email}\nSenha: ${d.senha}\n\nNa primeira vez, seis passos montam a sua agenda: dados da clínica, salas, quem atende, preços, pacientes e o primeiro horário marcado. Dá para parar e continuar depois.\n\nTroque a senha em Minha conta assim que entrar.`;
 }
 export const slugDe = (nome: string): string => semAcento(nome).replace(/^(clinica|consultorio) (?=\S)/, '').replace(/[^a-z0-9]+/g, '-').slice(0, 40).replace(/^-+|-+$/g, '');
 /** O endereço das clínicas é o deste painel, sem o `painel`. */

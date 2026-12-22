@@ -12,11 +12,11 @@
   const dia = $derived(agenda.doDia(sessao.hoje).filter((c) => !so || c.profissional_id === so));
   const n = (...s: string[]): number => dia.filter((c) => s.includes(c.situacao)).length;
   const partes = $derived([
-    { t: 'feitas', n: n('finalizado'), c: 'var(--cor)' },
+    { t: n('finalizado') === 1 ? 'feita' : 'feitas', n: n('finalizado'), c: 'var(--cor)' },
     { t: 'em consulta', n: n('atendimento'), c: 'color-mix(in srgb, var(--cor) 55%, #fff)' },
     { t: 'na recepção', n: n('chegou'), c: 'var(--ambar)' },
     { t: 'pela frente', n: n('confirmado', 'marcado'), c: 'var(--linha-forte)' },
-    { t: 'faltaram', n: n('faltou'), c: 'var(--critico)' },
+    { t: n('faltou') === 1 ? 'faltou' : 'faltaram', n: n('faltou'), c: 'var(--critico)' },
   ].filter((p) => p.n));
   const prox = $derived(dia.find((c) => c.situacao === 'chegou') ?? dia.find((c) => (c.situacao === 'confirmado' || c.situacao === 'marcado') && Date.parse(c.fim) > sessao.agora));
   const espera = $derived(prox?.chegou_em ? Math.max(0, Math.round((sessao.agora - Date.parse(prox.chegou_em)) / 60_000)) : 0);

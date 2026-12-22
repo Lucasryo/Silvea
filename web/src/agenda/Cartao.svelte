@@ -16,9 +16,12 @@
     levando: boolean;
     onabre: (e: MouseEvent) => void;
     onpega: (e: PointerEvent) => void;
+    /** Na prévia das configurações, o tipo como está sendo escrito. */
+    tipo?: { nome: string; cor: string | null } | undefined;
   }
-  const { c, alt, largo, parte, movel, levando, onabre, onpega }: Props = $props();
-  const tipo = $derived(agenda.nomeTipo(c.tipo_id));
+  const { c, alt, largo, parte, movel, levando, onabre, onpega, tipo: escrito }: Props = $props();
+  const dele = $derived(escrito ?? agenda.tipos.find((t) => t.id === c.tipo_id));
+  const tipo = $derived(dele?.nome ?? agenda.nomeTipo(c.tipo_id));
   const texto = $derived(
     { marcado: 'a confirmar', confirmado: 'confirmou', chegou: 'já chegou', atendimento: 'em atendimento', finalizado: 'feito', faltou: 'faltou', cancelado: 'cancelado' }[c.situacao],
   );
@@ -31,14 +34,15 @@
   class={['c', c.situacao, { linha, movel, levando }]}
   style:--parte={parte}
   style:--p={pasta(c.profissional_id)}
+  style:--t={dele?.cor}
   aria-label="{c.paciente.nome}, {h}, {tipo}, {NOME[c.situacao]}{c.encaixe ? ', encaixe' : ''}{atraso ? `, avisou que atrasa ${atraso} minutos` : ''}"
   onclick={onabre}
   onpointerdown={onpega}
 >
   {#if c.situacao === 'atendimento'}<i></i>{/if}
   {#key c.situacao}<span class="muda"></span>{/key}
-  <span class="a"><b class="corta">{c.paciente.nome}</b><small class="corta">{c.situacao === 'atendimento' && !linha ? texto : atraso && !largo ? `${h}, atrasa ${atraso} min` : largo || !linha ? `${h}, ${texto}` : h}</small></span>
-  {#if largo && alt > 24}<span class="t">{#if atraso}<em class="tarde">Atrasa {atraso} min</em>{:else if c.encaixe}<em>Encaixe</em>{/if}{tipo}</span>{/if}
+  <span class="a"><b class="corta">{c.paciente.nome}</b><small class="corta">{#if dele?.cor && !(largo && alt > 24)}<u></u>{/if}{c.situacao === 'atendimento' && !linha ? texto : atraso && !largo ? `${h}, atrasa ${atraso} min` : largo || !linha ? `${h}, ${texto}` : h}</small></span>
+  {#if largo && alt > 24}<span class="t">{#if atraso}<em class="tarde">Atrasa {atraso} min</em>{:else if c.encaixe}<em>Encaixe</em>{/if}{#if dele?.cor}<u></u>{/if}{tipo}</span>{/if}
   <s></s>
 </button>
 
@@ -122,6 +126,24 @@
     font-size: 12.5px;
     color: var(--tinta-2);
     white-space: nowrap;
+  }
+  /* O quadradinho é o tipo de atendimento. Quem atende é a lombada. */
+  u {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    flex: none;
+    border-radius: 2.5px;
+    background: var(--t);
+  }
+  small u {
+    margin-right: 5px;
+  }
+  .chegou u {
+    background: color-mix(in srgb, var(--t) 55%, #fff);
+  }
+  .finalizado u {
+    opacity: 0.45;
   }
   em {
     padding: 0 6px;

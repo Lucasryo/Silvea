@@ -13,9 +13,11 @@
   import NoPlano from '../clube/NoPlano.svelte';
   import Falta from '../pix/Falta.svelte';
   import Chamar from '../sala/Chamar.svelte';
+  import Ajusta from './Ajusta.svelte';
   import { agenda } from './estado.svelte';
   import { passos as feitos } from '../desfazer/passos.svelte';
   import { CAMINHO, espera, movel, NOME, passos } from './grade';
+  import PorQue from './PorQue.svelte';
 
   interface Props { id: Id; de: Origem; onfecha: () => void; onmuda: (id: Id) => void; oncelular: (c: Compromisso) => void }
   const { id, de, onfecha, onmuda, oncelular }: Props = $props();
@@ -24,8 +26,7 @@
   const anda = $derived(edita || sessao.pode('MovimentarFila'));
   const meu = $derived(sessao.pode('EditarProntuario') && c?.profissional_id === sessao.eu?.usuario.profissional_id);
   const pode = $derived(c && anda ? passos(c.situacao, edita) : []);
-  let parte = $state<'' | 'cancela' | 'nota' | 'historia'>('');
-  let motivo = $state('');
+  let parte = $state<'' | 'cancela' | 'falta' | 'ajusta' | 'nota' | 'historia'>('');
   let nota = $state('');
   let indo = $state(false);
 
@@ -48,7 +49,7 @@
   /** Os botões que andam para trás, e o passo que cada um desfaz. */
   const ATRAS: Partial<Record<`${Situacao}>${Situacao}`, string>> = { 'chegou>confirmado': 'chegou', 'atendimento>chegou': 'comecou', 'finalizado>atendimento': 'finalizou', 'faltou>marcado': 'faltou' };
 
-  async function passa(p: Situacao, fecha: () => void, m?: string): Promise<void> {
+  async function passa(p: Situacao, fecha: () => void, m?: { motivo?: string; motivo_id?: Id }): Promise<void> {
     if (!c) return;
     const nome = c.paciente.nome;
     const atras = ATRAS[`${c.situacao}>${p}`];
@@ -90,7 +91,7 @@
   <Pop titulo={c.paciente.nome} sub="{alta(diaFalado(partes(c.inicio, sessao.fuso).dia, sessao.hoje))}, {horaDe(c.inicio, sessao.fuso)} às {horaDe(c.fim, sessao.fuso)}" {de} largura={400} {onfecha}>
     {#snippet children(fecha)}
       <div class="pilha">
-        <p class="apoio">{agenda.nomeTipo(c.tipo_id)} com {agenda.prof(c.profissional_id)?.curto ?? ''}, {agenda.nomeSala(c.sala_id).toLowerCase()}{#if c.encaixe}. Encaixe{/if}</p>
+        <p class="apoio">{agenda.nomeTipo(c.tipo_id)} com {agenda.prof(c.profissional_id)?.curto ?? ''}, {agenda.nomeSala(c.sala_id).toLowerCase()}{#if c.equipamento_id}, com {agenda.nomeAparelho(c.equipamento_id).toLowerCase()}{/if}{#if c.encaixe}. Encaixe{/if}</p>
         <div class="via" aria-hidden="true">{#each [1, 2, 3, 4, 5] as n (n)}<i class={{ feito: n <= CAMINHO[c.situacao] }} style:--i={n}></i>{/each}</div>
         <div class="linha larga estado">
           <b class={c.situacao}>{NOME[c.situacao]}{c.situacao === 'chegou' && c.chegou_em ? ` às ${horaDe(c.chegou_em, sessao.fuso)}` : c.situacao === 'atendimento' && c.comecou_em ? ` desde ${horaDe(c.comecou_em, sessao.fuso)}` : ''}</b>
@@ -98,12 +99,10 @@
         </div>
 
         {#if parte === 'cancela'}
-          <form class="pilha sobe" onsubmit={(e) => { e.preventDefault(); if (motivo.trim()) void passa('cancelado', fecha, motivo.trim()); }}>
-            <p class="rotulo">Por que cancelar?</p>
-            <div class="linha quebra">{#each ['Paciente pediu', 'Profissional não vem', 'Marcado por engano'] as m (m)}<button type="button" class={['pilula', { sim: motivo === m }]} aria-pressed={motivo === m} onclick={() => (motivo = m)}>{m}</button>{/each}</div>
-            <input class="entrada" aria-label="Outro motivo" placeholder="Outro motivo" maxlength="200" bind:value={motivo} />
-            <div class="linha"><button type="button" class="bt cresce" onclick={() => (parte = '')}>Voltar</button><button class="bt critico cresce" disabled={!motivo.trim()}>Tirar da agenda</button></div>
-          </form>
+          <PorQue uso="cancelamento" onvolta={() => (parte = '')} onpronto={(m) => passa('cancelado', fecha, m)} />
+        {:else if parte === 'falta'}
+          <PorQue uso="falta" onvolta={() => (parte = '')} onpronto={(m) => passa('faltou', fecha, m)} />
+        {:else if parte === 'ajusta'}<Ajusta {c} onvolta={() => (parte = '')} />
         {:else if parte === 'nota'}
           <form class="pilha sobe" onsubmit={(e) => { e.preventDefault(); parte = ''; void agenda.anota(id, nota.trim() || null); }}>
             <label class="campo"><span>Recado para a equipe</span><textarea class="entrada" rows="3" maxlength="500" bind:value={nota}></textarea></label>
@@ -129,11 +128,12 @@
           {#if primeiroPasso}<button class={['bt todo', { tinta: !meu }]} data-foco={!meu || undefined} onclick={() => passa(primeiroPasso[0], fecha)}>{primeiroPasso[1]}</button>{/if}
           {#if outros.length || edita}
             <div class="outros">
-              {#each outros as p (p)}<button class="bt" onclick={() => passa(p, fecha)}>{nomeDo(p)}</button>{/each}
+              {#each outros as p (p)}<button class="bt" onclick={() => (p === 'faltou' ? (parte = 'falta') : passa(p, fecha))}>{nomeDo(p)}</button>{/each}
               {#if edita && movel(c.situacao)}<button class="bt" onclick={() => { const [faz, qual] = [onmuda, id]; fecha(); setTimeout(() => faz(qual), 150); }}>Mudar horário</button>{/if}
+              {#if edita && c.situacao !== 'faltou' && c.situacao !== 'cancelado'}<button class="bt" onclick={() => (parte = 'ajusta')}>{movel(c.situacao) ? 'Trocar tipo ou sala' : 'Trocar o tipo'}</button>{/if}
               {#if edita && movel(c.situacao)}<button class="bt" onclick={() => { nota = c.nota ?? ''; parte = 'nota'; }}>{c.nota ? 'Mudar recado' : 'Deixar recado'}</button>{/if}
               {#if anda && sessao.pode('VerDocumentos') && (c.situacao === 'marcado' || c.situacao === 'confirmado') && c.fim > new Date(sessao.agora).toISOString()}<button class="bt" onclick={() => { const [faz, qual] = [oncelular, c]; fecha(); setTimeout(() => faz(qual), 150); }}>Pré-consulta</button>{/if}
-              {#if pode.includes('cancelado')}<button class="bt critico" onclick={() => { motivo = ''; parte = 'cancela'; }}>Cancelar</button>{/if}
+              {#if pode.includes('cancelado')}<button class="bt critico" onclick={() => (parte = 'cancela')}>Cancelar</button>{/if}
             </div>
           {/if}
           <button class="bt solto todo" onclick={() => (parte = 'historia')}><Icone nome="historia" t={16} />O que já aconteceu aqui</button>
@@ -213,18 +213,5 @@
     border-radius: var(--r);
     background: var(--nevoa);
     font-size: 13.5px;
-  }
-  .pilula {
-    min-height: var(--alvo);
-    padding: 0 14px;
-    border: 1px solid var(--linha-forte);
-    border-radius: 999px;
-    font-size: 13px;
-    font-weight: 600;
-  }
-  .sim {
-    border-color: var(--cor);
-    background: var(--suave);
-    color: var(--link);
   }
 </style>

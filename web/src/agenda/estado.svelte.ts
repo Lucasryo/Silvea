@@ -5,11 +5,12 @@ import { uuid7 } from '../nucleo/id';
 import { aoVivo, sessao } from '../nucleo/sessao.svelte';
 import { diaFalado, horaDe, partes, segunda, somaDias } from '../nucleo/tempo';
 import { primeiro } from '../nucleo/texto';
+import type { Tudo } from '../salas/catalogo';
 import type { AgendaResposta, Bloqueio, Compromisso, Dia, Espera, Id, Lista, Profissional, Sala, Situacao, TipoAtendimento } from '../nucleo/tipos';
 import { espera, NOME } from './grade';
 
 export interface Lugar { inicio: string; profissional_id: Id; sala_id: Id | null; encaixe?: boolean }
-export interface Marcacao { paciente: { id: Id; nome: string }; profissional_id: Id; sala_id: Id | null; tipo_id: Id; inicio: string; duracao_min: number; encaixe: boolean; nota: string | null; espera_id: Id | null }
+export interface Marcacao { paciente: { id: Id; nome: string }; profissional_id: Id; sala_id: Id | null; tipo_id: Id; inicio: string; duracao_min: number; encaixe: boolean; nota: string | null; espera_id: Id | null; equipamento_id?: Id | null }
 
 /** A agenda na memória. O menu, a grade e os pop-outs leem daqui, e o aviso ao vivo troca só o cartão que mudou. */
 class Agenda {
@@ -18,6 +19,9 @@ class Agenda {
   profissionais = $state.raw<Profissional[]>([]);
   salas = $state.raw<Sala[]>([]);
   tipos = $state.raw<TipoAtendimento[]>([]);
+  equipamentos = $state.raw<Sala[]>([]);
+  /** Motivos e preparo: só quem abre um horário precisa, e só então busca. */
+  catalogo = $state.raw<Tudo | null>(null);
   espera = $state.raw<Espera[]>([]);
   carregando = $state(false);
   pronta = $state(false);
@@ -48,7 +52,11 @@ class Agenda {
     this.#vista = segunda(dia);
     if (!this.#semanas.has(this.#vista)) await this.#busca(this.#vista);
   }
+  async buscaCatalogo(): Promise<void> {
+    if (!this.catalogo) this.catalogo = await le<Tudo>('/agenda/catalogo').catch(() => null);
+  }
   async recarrega(): Promise<void> {
+    this.catalogo = null;
     // A semana aberta e a de hoje. As outras são buscadas de novo quando alguém abrir.
     const fica = new Set([this.#vista, segunda(sessao.hoje)]);
     for (const s of this.#semanas.keys()) if (!fica.has(s)) this.#semanas.delete(s);
@@ -63,9 +71,12 @@ class Agenda {
       this.erro = '';
       if (!r) return;
       sessao.acerta(r.agora);
-      this.profissionais = r.profissionais;
+      // Na ordem que a clínica escolheu: o primeiro é o que vem marcado.
+      const ordem = new Map(r.tipos.map((t, i) => [t.id, i]));
+      this.profissionais = r.profissionais.map((p) => ({ ...p, tipos: [...p.tipos].sort((a, b) => (ordem.get(a.id) ?? 99) - (ordem.get(b.id) ?? 99)) }));
       this.salas = r.salas;
       this.tipos = r.tipos;
+      this.equipamentos = r.equipamentos ?? [];
       const veio = new Set(r.compromissos.map((c) => c.id));
       const dentro = (inicio: string): boolean => {
         const d = partes(inicio, sessao.fuso).dia;
@@ -77,6 +88,8 @@ class Agenda {
       for (const [id, b] of this.bloqueios) if (!bs.has(id) && dentro(b.inicio)) this.bloqueios.delete(id);
       for (const b of r.bloqueios) this.bloqueios.set(b.id, b);
       this.pronta = true;
+      // O que saiu de uso não vem na agenda, mas o horário já marcado continua com nome.
+      if (r.compromissos.some((c) => !r.tipos.some((t) => t.id === c.tipo_id) || (c.sala_id && !r.salas.some((s) => s.id === c.sala_id)))) void this.buscaCatalogo();
     } catch (e) {
       if (!ehErro(e, 'sem_sessao')) this.erro = recado(e);
     } finally {
@@ -108,10 +121,13 @@ class Agenda {
     return this.profissionais.find((p) => p.id === id);
   }
   nomeTipo(id: Id): string {
-    return this.tipos.find((t) => t.id === id)?.nome ?? '';
+    return (this.tipos.find((t) => t.id === id) ?? this.catalogo?.tipos.find((t) => t.id === id))?.nome ?? '';
   }
   nomeSala(id: Id | null): string {
-    return this.salas.find((s) => s.id === id)?.nome ?? 'sem sala';
+    return (this.salas.find((s) => s.id === id) ?? this.catalogo?.salas.find((s) => s.id === id))?.nome ?? 'sem sala';
+  }
+  nomeAparelho(id: Id | null | undefined): string {
+    return this.equipamentos.find((s) => s.id === id)?.nome ?? '';
   }
   duracaoDe(prof: Id, tipo: Id): number {
     return this.prof(prof)?.tipos.find((t) => t.id === tipo)?.duracao_min ?? this.tipos.find((t) => t.id === tipo)?.duracao_min ?? 30;
@@ -153,32 +169,22 @@ class Agenda {
     return vez;
   }
 
-  async passa(id: Id, para: Situacao, motivo?: string): Promise<boolean> {
+  async passa(id: Id, para: Situacao, porque: { motivo?: string; motivo_id?: Id } = {}): Promise<boolean> {
     const c = this.comps.get(id);
     if (!c) return false;
-    const de = c.situacao;
     const agora = new Date(sessao.agora).toISOString();
     const ok = await this.#muda(
       id,
       () => ({ situacao: para, ...(para === 'chegou' && !c.chegou_em && { chegou_em: agora }), ...(para === 'atendimento' && { comecou_em: agora }), ...(para === 'finalizado' && { terminou_em: agora }) }),
-      (x) => pede<Compromisso>('POST', `/agenda/compromissos/${id}/situacao`, { versao: x.versao, para, ...(motivo && { motivo }) }),
+      (x) => pede<Compromisso>('POST', `/agenda/compromissos/${id}/situacao`, { versao: x.versao, para, ...porque }),
       (x) => x.situacao === para,
     );
     if (ok) {
-      const volta = para === 'finalizado' || (para === 'cancelado' && de !== 'marcado') ? null : de;
-      const texto = { marcado: 'voltou para a confirmar', confirmado: 'confirmou', chegou: 'chegou', atendimento: 'entrou em atendimento', finalizado: 'foi atendido, atendimento feito', faltou: 'faltou', cancelado: 'saiu da agenda' }[para];
-      avisos.mostra(`${c.paciente.nome}: ${texto}.`, volta ? () => void this.passaCalado(id, volta) : para === 'cancelado' ? () => void this.reabre(id, de) : undefined);
+      const texto = { marcado: 'voltou para a confirmar', confirmado: 'confirmou', chegou: 'chegou', atendimento: 'entrou em atendimento', finalizado: 'atendimento feito', faltou: 'faltou', cancelado: 'saiu da agenda' }[para];
+      avisos.mostra(`${c.paciente.nome}: ${texto}.`); // O Desfazer é o do servidor: de "faltou" não se volta direto para "confirmou" por outro passo.
     }
     return ok;
   }
-  async passaCalado(id: Id, para: Situacao): Promise<boolean> {
-    return this.#muda(id, () => ({ situacao: para }), (x) => pede<Compromisso>('POST', `/agenda/compromissos/${id}/situacao`, { versao: x.versao, para }), (x) => x.situacao === para);
-  }
-  /** Do cancelado só se volta para marcado. O resto do caminho é outro passo. */
-  async reabre(id: Id, ate: Situacao): Promise<void> {
-    if ((await this.passaCalado(id, 'marcado')) && ate !== 'marcado') await this.passaCalado(id, ate);
-  }
-
   async move(id: Id, l: Lugar): Promise<boolean> {
     const c = this.comps.get(id);
     if (!c) return false;
@@ -194,6 +200,11 @@ class Agenda {
       (x) => pede<Compromisso>('PATCH', `/agenda/compromissos/${id}`, { versao: x.versao, ...l }),
       (x) => Date.parse(x.inicio) === Date.parse(l.inicio) && x.profissional_id === l.profissional_id,
     );
+  }
+  /** Tipo, sala e aparelho sem mudar a hora. O Desfazer vem do passo do servidor. */
+  async ajusta(id: Id, m: { tipo_id?: Id; sala_id?: Id | null; equipamento_id?: Id | null }, diz: string): Promise<void> {
+    const igual = (x: Compromisso): boolean => Object.entries(m).every(([k, v]) => (x[k as keyof Compromisso] ?? null) === v);
+    if (await this.#muda(id, () => m, (x) => pede<Compromisso>('PATCH', `/agenda/compromissos/${id}`, { versao: x.versao, ...m }), igual)) avisos.mostra(diz);
   }
   async anota(id: Id, nota: string | null): Promise<boolean> {
     return this.#muda(id, () => ({ nota }), (x) => pede<Compromisso>('PATCH', `/agenda/compromissos/${id}`, { versao: x.versao, nota }), (x) => x.nota === nota);
@@ -211,7 +222,7 @@ class Agenda {
     try {
       this.aplica(await pede<Compromisso>('POST', '/agenda/compromissos', envia, { repete: true }));
       if (m.espera_id) this.espera = this.espera.filter((e) => e.id !== m.espera_id);
-      avisos.mostra(`Marcado: ${paciente.nome}, ${this.onde(m)}.`, () => void this.passa(id, 'cancelado', 'Marcado por engano'));
+      avisos.mostra(`Marcado: ${paciente.nome}, ${this.onde(m)}.`, () => void this.passa(id, 'cancelado', { motivo: 'Marcado por engano' }));
       return null;
     } catch (e) {
       if (this.comps.get(id) === vez) this.comps.delete(id);
