@@ -77,7 +77,7 @@
     <div class="linha larga quebra topo"><p class="apoio">Ligam o Grafana, um cofre de auditoria ou a sua planilha. Só leem, com prazo, e nenhuma alcança dado de paciente.</p>{#if manda}<button class="bt tinta" onclick={(e) => abre('nova', e)}>Criar chave</button>{/if}</div>
     {#if !v.length}<Vazio titulo="Nenhuma chave" texto={manda ? '' : 'Só quem é dono cria chave.'} />
     {:else}<ul>{#each v as c (c.id)}<li class={{ fora: !c.vale }}><span class="cresce"><b>{c.nome}</b><small>{c.comeco}…, lê {lista(c.alcance.map((a) => ALCANCES[a].t.toLowerCase()))}. Criada por {c.quem} em {dia(c.criada_em)}.</small></span>
-        <span class="lado"><b>{c.cortada_em ? `Cortada em ${dia(c.cortada_em)}` : faltam(c) <= 0 ? `Venceu em ${dia(c.expira_em)}` : faltam(c) <= 14 ? `Vence em ${faltam(c)} dias` : `Vale até ${dia(c.expira_em)}`}</b><small>{c.usada_em ? `${milhar(c.usos)} usos, o último ${ha(c.usada_em)}` : 'Nunca foi usada'}</small></span>
+        <span class="lado"><b>{c.cortada_em ? `Cortada em ${dia(c.cortada_em)}` : faltam(c) <= 0 ? `Venceu em ${dia(c.expira_em)}` : faltam(c) <= 14 ? `Vence em ${faltam(c)} dias` : `Vale até ${dia(c.expira_em)}`}</b><small>{c.usada_em ? `${c.usos === 1 ? '1 uso' : `${milhar(c.usos)} usos`}, o último ${ha(c.usada_em)}` : 'Nunca foi usada'}</small></span>
         {#if manda && c.vale}<button class="bt solto" onclick={(e) => abre(c, e)}>Cortar</button>{/if}</li>{/each}</ul>{/if}
   {/if}
 </div>
@@ -165,6 +165,7 @@
   }
   @media (max-width: 620px) {
     .lado {
+      flex: 1;
       text-align: left;
     }
   }
