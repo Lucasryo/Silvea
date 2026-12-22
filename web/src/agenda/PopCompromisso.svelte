@@ -39,6 +39,7 @@
     trocou = true;
     void tick().then(() => corpo?.querySelector<HTMLElement>(p === 'nota' ? 'textarea' : p ? '.parte' : '[data-foco], button')?.focus({ preventScroll: true }));
   });
+  let papel = $state(false);
   let indo = $state(false);
 
   /** O passo que quase sempre vem agora. Quem atende abre o atendimento, não muda a situação à mão. */
@@ -98,7 +99,8 @@
   }
 </script>
 
-{#if c}
+{#if c && papel}{#await import('./PopComprovante.svelte') then { default: PopComprovante }}<PopComprovante {c} {de} {onfecha} />{/await}
+{:else if c}
   <Pop titulo={c.paciente.nome} sub="{alta(diaFalado(partes(c.inicio, sessao.fuso).dia, sessao.hoje))}, {horaDe(c.inicio, sessao.fuso)} às {horaDe(c.fim, sessao.fuso)}" {de} largura={400} {onfecha}>
     {#snippet children(fecha)}
       <div class="pilha" bind:this={corpo}>
@@ -149,7 +151,10 @@
               {#if pode.includes('cancelado')}<button class="bt critico" onclick={() => (parte = 'cancela')}>Cancelar</button>{/if}
             </div>
           {/if}
-          <button class="bt solto todo" onclick={() => (parte = 'historia')}><Icone nome="historia" t={16} />O que já aconteceu aqui</button>
+          <div class="linha pe">
+            {#if c.situacao !== 'cancelado'}<button class="bt solto cresce" onclick={() => (papel = true)}><Icone nome="papel" t={16} />{c.chegou_em ? 'Declaração' : 'Comprovante'}</button>{/if}
+            <button class="bt solto cresce" onclick={() => (parte = 'historia')}><Icone nome="historia" t={16} />O que já aconteceu</button>
+          </div>
         {/if}
       </div>
     {/snippet}
@@ -213,6 +218,9 @@
   }
   .outros > :last-child:nth-child(odd) {
     grid-column: span 2;
+  }
+  .pe {
+    gap: 6px;
   }
   .tarde {
     display: grid;

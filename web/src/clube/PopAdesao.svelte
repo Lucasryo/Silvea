@@ -13,7 +13,7 @@
   import type { Id } from '../nucleo/tipos';
   import AchaPaciente from '../pecas/AchaPaciente.svelte';
   import Icone from '../pecas/Icone.svelte';
-  import type { Origem } from '../pecas/lugar';
+  import { origemDe, type Origem } from '../pecas/lugar';
   import Pessoa from '../pecas/Pessoa.svelte';
   import Pop from '../pecas/Pop.svelte';
   import Carteirinha from './Carteirinha.svelte';
@@ -26,6 +26,7 @@
   let conta = $state.raw<Conta | null>(null);
   let parte = $state<'' | 'sai' | 'dependente' | 'libera'>('');
   let motivo = $state<string | null>(null);
+  let papel = $state.raw<Origem | null>(null);
   let quem = $state<Id | null>(null);
   let libera = $state<{ procedimento_id: Id; nome: string; porque: string } | null>(null);
   let texto = $state('');
@@ -186,12 +187,14 @@
         {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
         {#if !parte}
           <div class="linha">{#if sessao.pode('VerFichaPaciente')}<button class="bt cresce" onclick={() => { fecha(); rota.vai(`/pacientes/${a.titular.id}`); }}>Abrir a ficha</button>{/if}{#if ativa}<button class="bt critico cresce" onclick={abreSaida}>Tirar do plano</button>{:else}<button class="bt tinta cresce" disabled={indo} onclick={volta}>Voltar para o plano</button>{/if}</div>
+          {#if sessao.pode('VenderPacote')}<button class="bt todo" onclick={(e) => (papel = origemDe(e))}><Icone nome="papel" t={17} />Imprimir o contrato</button>{/if}
           <p class="apoio">{d.aviso}</p>
         {/if}
       </div>
     {:else if erro}<p class="erro" role="alert">{erro}</p>{/if}
   {/snippet}
 </Pop>
+{#if papel && a}{#await import('../papel/VerPapel.svelte') then { default: VerPapel }}<VerPapel titulo="Contrato do plano" sub={a.titular.nome} folhas={[{ nome: 'Contrato', caminho: `${base}/papel` }]} de={papel!} onfecha={() => (papel = null)} />{/await}{/if}
 
 <style>
   h2 {

@@ -417,6 +417,8 @@ pub fn infusao() -> Folha {
             i("Ondansetrona 8 mg", "em SF 0,9%, 50 mL", "EV, 15 min", "67 gotas/min", None),
         ],
         tempo: t("1 h 25 min, das 09:30 às 10:55, sem o que é só se precisar."),
+        nao_feitos: vec![],
+        suspensa: None,
         assinatura: digital(),
     }))
 }

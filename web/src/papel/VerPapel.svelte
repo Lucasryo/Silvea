@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, untrack } from 'svelte';
+  import { onDestroy, untrack, type Snippet } from 'svelte';
   import { recado } from '../nucleo/api';
   import { guardaNoAparelho, paraVer, pega } from '../nucleo/envio';
   import Icone from '../pecas/Icone.svelte';
@@ -7,9 +7,12 @@
   import Pop from '../pecas/Pop.svelte';
   import Segmento from '../pecas/Segmento.svelte';
 
-  /** O papel pronto, igual ao que sai na impressora. Com mais de uma folha, cada uma tem a sua aba. */
-  interface Props { titulo: string; sub?: string; folhas: { nome: string; caminho: string }[]; de: Origem; onfecha: () => void }
-  const { titulo, sub = '', folhas, de, onfecha }: Props = $props();
+  /**
+   * O papel pronto, igual ao que sai na impressora. Com mais de uma folha, cada uma tem a sua aba. `escolha` é o que
+   * muda o papel sem fechar: trocou o caminho, o papel chega de novo.
+   */
+  interface Props { titulo: string; sub?: string; folhas: { nome: string; caminho: string }[]; de: Origem | undefined; onfecha: () => void; escolha?: Snippet }
+  const { titulo, sub = '', folhas, de, onfecha, escolha }: Props = $props();
   let vez = $state('0');
   let ver = $state.raw<{ url: string; blob: Blob; nome: string } | null>(null);
   let erro = $state('');
@@ -21,23 +24,24 @@
     ver = null;
   };
   onDestroy(solta);
-  async function abre(i: number): Promise<void> {
+  const caminho = $derived((folhas[Number(vez)] ?? folhas[0]!).caminho);
+  async function abre(qual: string): Promise<void> {
     solta();
     erro = '';
     try {
-      const { blob, nome } = await pega(folhas[i]!.caminho);
+      const { blob, nome } = await pega(qual);
       const v = await paraVer(blob);
-      if (vez !== String(i)) return void (v && URL.revokeObjectURL(v.url));
+      if (caminho !== qual) return void (v && URL.revokeObjectURL(v.url));
       if (v) ver = { url: v.url, blob, nome: nome || `${titulo}.pdf` };
       else erro = 'O papel não veio inteiro. Tente de novo.';
     } catch (e) {
-      erro = recado(e);
+      if (caminho === qual) erro = recado(e);
     }
   }
   // `abre` lê e troca `ver`: sem isto, cada papel que chega pede outro, sem fim.
   $effect(() => {
-    const i = Number(vez);
-    untrack(() => void abre(i));
+    const qual = caminho;
+    untrack(() => void abre(qual));
   });
   function imprime(): void {
     try {
@@ -47,12 +51,20 @@
       window.open(ver!.url, '_blank');
     }
   }
+  /** Ctrl+P aqui é este papel, e não a tela que está atrás. */
+  function tecla(e: KeyboardEvent): void {
+    if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'p') return;
+    e.preventDefault();
+    if (ver && cabe) imprime();
+  }
 </script>
 
+<svelte:window onkeydown={tecla} />
 <Pop {titulo} {sub} tipo="centro" largura={cabe ? 860 : 420} {de} {onfecha}>
   <div class="pilha">
+    {@render escolha?.()}
     {#if folhas.length > 1}<Segmento nome="Folha" valor={vez} opcoes={folhas.map((f, i) => ({ v: String(i), t: f.nome }))} onmuda={(v) => (vez = v)} />{/if}
-    {#if erro}<p class="erro" role="alert">{erro} <button class="bt link" onclick={() => abre(Number(vez))}>Tentar de novo</button></p>
+    {#if erro}<p class="erro" role="alert">{erro} <button class="bt link" onclick={() => abre(caminho)}>Tentar de novo</button></p>
     {:else if !cabe}
       <div class={['folha', { veio: ver }]}><Icone nome="papel" t={34} /><p>{ver ? 'O papel está pronto.' : 'Montando o papel'}</p></div>
     {:else if ver}<iframe class="sobe" bind:this={quadro} src="{ver.url}#navpanes=0&view=FitH" title={titulo}></iframe>
