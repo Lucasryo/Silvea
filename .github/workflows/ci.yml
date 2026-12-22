@@ -123,7 +123,14 @@ jobs:
       - name: Dependência do Rust com falha conhecida
         uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with: { tool: cargo-audit@0.22.2 }
-      - run: cargo audit --file servidor/Cargo.lock --deny warnings
+      # Dentro de `servidor/`, onde estão as exceções, uma a uma e com motivo: `.cargo/audit.toml`.
+      - run: cargo audit --deny warnings
+        working-directory: servidor
+      - name: Modelo de papel não usa o que as exceções dizem que não usa
+        run: |
+          if grep -nE 'bibliography|cite\(|csl|(yaml|xml|toml|raw|eval|plugin)\(|```' servidor/crates/papel/modelos/*.typ; then
+            echo "Este modelo liga uma parte do Typst com aviso aberto. Veja servidor/.cargo/audit.toml."; exit 1
+          fi
       - name: Dependência das telas com falha conhecida
         run: npm audit --audit-level=high
         working-directory: web

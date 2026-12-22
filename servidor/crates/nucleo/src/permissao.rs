@@ -25,7 +25,7 @@ permissoes! {
     DispensarRodadaPendencias = 19, ColherAssinaturaPaciente = 20, GerenciarCampanhas = 21,
     VerIndicadores = 22, DefinirMetas = 23, GerenciarEquipe = 24, GerenciarUsuarios = 25,
     VerAuditoria = 26, AnonimizarDados = 27, Prescrever = 28, ConfigurarModulos = 29,
-    ChecarInfusao = 30, DesfazerDosOutros = 31,
+    ChecarInfusao = 30, DesfazerDosOutros = 31, ReceberNoBalcao = 32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -89,6 +89,7 @@ impl Cargo {
                 P::LancarAtendimento,
                 P::ColherAssinaturaPaciente,
                 P::GerenciarCampanhas,
+                P::ReceberNoBalcao,
             ]),
             Self::Profissional => Permissoes::de(&[
                 P::VerAgenda,
@@ -115,6 +116,7 @@ impl Cargo {
                 P::VenderPacote,
                 P::VerFinanceiro,
                 P::EditarFinanceiro,
+                P::ReceberNoBalcao,
             ]),
             // Gerência cuida da casa, mas não lê prontuário: dado de saúde é de quem atende.
             Self::Gerencia => Permissoes::de(&[
@@ -146,6 +148,7 @@ impl Cargo {
                 P::AnonimizarDados,
                 P::ConfigurarModulos,
                 P::DesfazerDosOutros,
+                P::ReceberNoBalcao,
             ]),
         }
     }

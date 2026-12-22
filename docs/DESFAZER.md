@@ -98,6 +98,8 @@ Nenhum lançamento some. Se o mês de quem atendeu já fechou, o passo não volt
 |---|---|---|---|---|---|
 | Lançar no caixa | `caixa.lancou` | Motivo | O lançamento fica cancelado | A linha, riscada | Mês fechado |
 | Confirmar recebimento | `caixa.confirmou` | Forte | Volta a previsto, e a produção volta a esperar | | Já devolvido: desfaça a devolução antes. Mês fechado |
+| Receber no balcão | `caixa.recebeu` | Forte | O recebimento fica cancelado, e o atendimento volta a esperar | A linha, riscada. Devolva o dinheiro à pessoa | Já devolvido: desfaça a devolução antes. Mês fechado |
+| Conferir o extrato | `caixa.conciliou` | Forte | Todas as contas confirmadas ali voltam a previstas, e o que nasceu fica cancelado | | Algo foi devolvido depois. Mês fechado |
 | Cancelar | `caixa.cancelou` | Forte | O lançamento volta como estava | | Mês fechado |
 | Devolver, tudo ou parte | `caixa.devolveu` | Forte | A devolução fica cancelada, e o pagamento volta a valer inteiro | As duas linhas | Mês fechado |
 | Trocar a forma | `caixa.trocou_a_forma` | Motivo | A forma e a taxa de antes | | Mês fechado |
@@ -118,6 +120,7 @@ Nenhum lançamento some. Se o mês de quem atendeu já fechou, o passo não volt
 | Reabrir o mês | `repasse.reabriu` | Forte | O fechamento volta a valer | | Algo entrou no mês depois: feche de novo |
 | Preço de procedimento | `procedimento.criou`, `procedimento.mudou` | Leve | O preço de antes | O que já foi cobrado | |
 | Convênio | `convenio.criou`, `convenio.mudou` | Leve | Como era antes | O que já foi cobrado | |
+| Chave Pix | `clinica.trocou_pix` | Forte | A chave de antes, ou nenhuma | O que já foi pago na chave de agora | |
 | Meta | `meta.definiu` | Leve | A meta de antes | | |
 
 ## O dia da clínica

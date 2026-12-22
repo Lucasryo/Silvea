@@ -26,8 +26,12 @@ pub const NOMES: &[(&str, &str, bool)] = &[
     ("atendimentos", "Atendimentos", true),
     ("autorizacoes", "Autorizações do convênio", false),
     ("avisos_paciente", "Avisos do paciente", false),
+    ("clube_adesoes", "Planos contratados", false),
+    ("clube_pessoas", "Lugar em plano da clínica", false),
+    ("clube_usos", "Usos do plano", false),
     ("compromissos", "Horários na agenda", false),
     ("consentimentos", "Autorizações de uso de dados", false),
+    ("contatos", "Contatos antes de virar paciente", false),
     ("documentos", "Documentos", false),
     ("espera", "Lista de espera", false),
     ("exames", "Exames", true),
@@ -40,6 +44,7 @@ pub const NOMES: &[(&str, &str, bool)] = &[
     ("producao", "Produção", false),
     ("recados", "Recados da equipe", false),
     ("receitas", "Receitas", true),
+    ("series", "Séries de horários", false),
     ("tarefas", "Tarefas", false),
 ];
 
@@ -190,15 +195,8 @@ pub async fn previa(
         return Err(regra("ja_juntado"));
     }
     let levou = contas(&mut tx, de).await?;
-    let alergia: bool = sqlx::query_scalar(
-        "select exists (select 1 from alergias x join alergias y on y.paciente_id = $2 and y.retirada_em is null \
-           and sem_acento(y.substancia) = sem_acento(x.substancia) and y.gravidade <> x.gravidade \
-         where x.paciente_id = $1 and x.retirada_em is null)",
-    )
-    .bind(de)
-    .bind(para)
-    .fetch_one(&mut *tx)
-    .await?;
+    let impede: Option<String> =
+        sqlx::query_scalar("select impede_juntar($1, $2)").bind(de).bind(para).fetch_one(&mut *tx).await?;
     tx.commit().await?;
     let mut avisos = vec![];
     if a.4.is_some() && b.4.is_some() {
@@ -207,8 +205,8 @@ pub async fn previa(
     if a.3.is_some() && b.3.is_some() && a.3 != b.3 {
         avisos.push("As datas de nascimento são diferentes. Confira se é a mesma pessoa.");
     }
-    let impede = match regra("alergia_diferente") {
-        Erro::Conflito { codigo, mensagem } if alergia => json!({ "codigo": codigo, "mensagem": mensagem }),
+    let impede = match impede.as_deref().map(regra) {
+        Some(Erro::Conflito { codigo, mensagem }) => json!({ "codigo": codigo, "mensagem": mensagem }),
         _ => Value::Null,
     };
     Ok(Json(json!({
@@ -238,6 +236,14 @@ fn regra(r: &str) -> Erro {
             "atendimento_aberto",
             "Há um atendimento aberto em cada ficha, com o mesmo profissional. Encerre um deles antes.",
         ),
+        "dois_planos" => Erro::conflito(
+            "dois_planos",
+            "As duas fichas estão em um plano da clínica. Tire uma delas do plano, ou cancele o plano dela, e junte de novo.",
+        ),
+        "ja_saiu_do_plano" => Erro::conflito(
+            "ja_saiu_do_plano",
+            "A ficha que fica já saiu do plano em que a outra está. Junte ao contrário: fique com a que ainda está no plano.",
+        ),
         "ja_separado" => Erro::conflito("ja_separado", "Esta junção já foi desfeita."),
         "junto_depois" => Erro::conflito(
             "junto_depois",
@@ -251,7 +257,8 @@ fn traduz(e: sqlx::Error) -> Erro {
     let e = Erro::from(e);
     match e.regra() {
         Some(
-            r @ ("ja_juntado" | "alergia_diferente" | "atendimento_aberto" | "ja_separado" | "junto_depois"),
+            r @ ("ja_juntado" | "alergia_diferente" | "atendimento_aberto" | "dois_planos"
+            | "ja_saiu_do_plano" | "ja_separado" | "junto_depois"),
         ) => regra(r),
         Some("paciente_cpf") => Erro::conflito(
             "cpf_repetido",
