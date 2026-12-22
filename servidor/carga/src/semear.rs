@@ -43,8 +43,10 @@ insert into usuarios (clinica_id, id, nome, email, cargo, senha_hash, pin_hash)
 insert into profissionais (clinica_id, id, usuario_id, nome, curto, sala_id, ordem)
   select clinica_atual(), pg_temp.cid({c}, 2, n), pg_temp.cid({c}, 1, n), 'Dra. Pessoa ' || n, 'Dra. ' || n, pg_temp.cid({c}, 3, n), n
   from generate_series(1, {prof}) n;
-insert into tipos_atendimento (clinica_id, id, nome, duracao_min, ordem)
-  select clinica_atual(), pg_temp.cid({c}, 4, n), (array['Consulta','Retorno','Exame'])[n], 30, n from generate_series(1, 3) n;
+insert into tipos_atendimento (clinica_id, id, nome, duracao_min, ordem, preco)
+  select clinica_atual(), pg_temp.cid({c}, 4, n), (array['Consulta','Retorno','Exame'])[n], 30, n, 15000 + n * 5000 from generate_series(1, 3) n;
+insert into procedimentos (clinica_id, id, nome, preco)
+  select clinica_atual(), pg_temp.cid({c}, 12, n), (array['Consulta','Retorno','Exame'])[n], 15000 + n * 5000 from generate_series(1, 3) n;
 insert into profissional_tipos (clinica_id, profissional_id, tipo_id)
   select clinica_atual(), pg_temp.cid({c}, 2, p), pg_temp.cid({c}, 4, t) from generate_series(1, {prof}) p, generate_series(1, 3) t;
 insert into expedientes (clinica_id, id, profissional_id, dia, de_min, ate_min)
@@ -69,6 +71,8 @@ create temp table vagas on commit drop as
          ((now() at time zone 'America/Sao_Paulo')::date + d + make_interval(mins => 480 + s * 30 + (s / 8) * 120)) at time zone 'America/Sao_Paulo' inicio
   from generate_series(-{antes}, {depois}) d, generate_series(1, {prof}) p, generate_series(0, 15) s
   where d = 0 or extract(dow from (now() at time zone 'America/Sao_Paulo')::date + d) <> 0;
+-- As tabelas acabaram de encher e ninguém contou as linhas: sem isto o Postgres junta uma a uma, e leva minutos.
+set local enable_nestloop = off;
 delete from vagas where pg_temp.sorte(n, 100) >= case when d <= 0 then 85 when d <= 14 then 60 else 30 end;
 insert into compromissos (clinica_id, id, paciente_id, profissional_id, sala_id, tipo_id, inicio, fim, situacao,
                           chegou_em, comecou_em, terminou_em, motivo, criado_por, criado_em)
@@ -93,13 +97,38 @@ insert into atendimentos (clinica_id, id, paciente_id, profissional_id, compromi
         from compromissos c join vagas v on c.id = pg_temp.cid({c}, 6, v.n) where c.situacao = 'finalizado') x;
 insert into receitas (clinica_id, id, paciente_id, profissional_id, atendimento_id, situacao, itens, assinada_em, assinada_por, resumo_hash, criada_em)
   select clinica_id, pg_temp.cid({c}, 8, n), paciente_id, profissional_id, a.id, 'assinada',
-         '[{\"nome\":\"Paracetamol 500 mg\",\"unidade\":\"comprimido\",\"tipo\":\"simples\",\"dose\":1,\"vezes\":3,\"se_precisar\":false,\"dias\":5,\"continuo\":false,\"folha\":\"simples\",\"instrucao\":\"\",\"quantidade\":15}]',
+         '[{\"nome\":\"Paracetamol 500 mg\",\"unidade\":\"comprimido\",\"tipo\":\"simples\",\"dose\":1,\"vezes\":3,\"se_precisar\":false,\"dias\":5,\"continuo\":false,\"folha\":\"simples\",\"instrucao\":\"1 comprimido a cada 8 horas, por 5 dias\",\"quantidade\":15}]',
          encerrado_em, encerrado_por, resumo_hash, comecou_em
   from vagas v join atendimentos a on a.id = pg_temp.cid({c}, 7, v.n) where v.n % 3 = 0;
 insert into auditoria (clinica_id, id, quando, usuario_id, acao, alvo, alvo_id)
   select clinica_atual(), pg_temp.cid({c}, 9, n * 2 + a), inicio - interval '9 days', pg_temp.cid({c}, 1, 15 + n % 20),
          case a when 0 then 'marcou' else 'confirmou' end, 'compromisso', pg_temp.cid({c}, 6, n)
   from vagas, generate_series(0, 1) a;
+-- O passado está pago, menos um em doze. Hoje ninguém pagou: é o que o balcão vai receber.
+insert into lancamentos (clinica_id, id, tipo, situacao, descricao, categoria, valor, taxa, forma, vence_em, dia, confirmado_em,
+                         confirmado_por, paciente_id, compromisso_id, criado_por, criado_em)
+  select clinica_id, pg_temp.cid({c}, 13, n), 'entrada', case when pago then 'confirmado' else 'previsto' end, 'Consulta', 'atendimentos',
+         15000 + (1 + n % 3) * 5000, case when pago and n % 4 < 2 then 500 else 0 end,
+         case when pago then (array['pix','credito','debito','dinheiro'])[1 + n % 4] end, dia, dia, case when pago then terminou_em end,
+         case when pago then pg_temp.cid({c}, 1, 15 + n % 20) end, paciente_id, id, pg_temp.cid({c}, 1, 15), inicio
+  from (select c.*, v.n, n % 12 <> 0 as pago, (c.inicio at time zone 'America/Sao_Paulo')::date as dia
+        from compromissos c join vagas v on c.id = pg_temp.cid({c}, 6, v.n) where v.d < 0 and c.situacao = 'finalizado') x;
+insert into lancamentos (clinica_id, id, tipo, situacao, descricao, categoria, valor, forma, vence_em, dia, confirmado_em, confirmado_por,
+                         criado_por, criado_em)
+  select clinica_atual(), pg_temp.cid({c}, 14, 100000 + d), 'saida', case when d <= 0 then 'confirmado' else 'previsto' end,
+         'Conta da casa', (array['aluguel','materiais','equipe'])[1 + abs(d) % 3], 40000 + abs(d) * 37, case when d <= 0 then 'boleto' end, q, q,
+         case when d <= 0 then q + interval '12 hours' end, case when d <= 0 then pg_temp.cid({c}, 1, 35) end, pg_temp.cid({c}, 1, 35), now()
+  from (select d, current_date + d as q from generate_series(-{antes}, 30) d) x;
+insert into producao (clinica_id, id, profissional_id, paciente_id, procedimento_id, compromisso_id, lancamento_id, dia, valor, taxa,
+                      situacao, recebido_em)
+  select clinica_id, pg_temp.cid({c}, 15, n), pg_temp.cid({c}, 2, p), paciente_id, pg_temp.cid({c}, 12, 1 + n % 3), compromisso_id, l.id,
+         l.dia, valor, taxa, case l.situacao when 'confirmado' then 'recebido' else 'aguarda' end,
+         case l.situacao when 'confirmado' then l.dia end
+  from vagas v join lancamentos l on l.id = pg_temp.cid({c}, 13, v.n);
+insert into mensagens (clinica_id, id, paciente_id, texto, situacao, sair_em, aprovada_por, enviada_em, assunto, assunto_id, criada_em)
+  select clinica_id, pg_temp.cid({c}, 16, n), paciente_id, 'Oi! Sua consulta é amanhã. Responda 1 para confirmar.', 'enviada',
+         c.inicio - interval '1 day', pg_temp.cid({c}, 1, 15), c.inicio - interval '1 day', 'confirmacao', c.id, c.inicio - interval '1 day'
+  from compromissos c join vagas v on c.id = pg_temp.cid({c}, 6, v.n) where v.d <= 0 and v.n % 2 = 0;
 ";
 
 /// O segredo da sessão é calculado, para quem mede não precisar entrar nem consultar o banco. Por isso este
@@ -111,6 +140,21 @@ insert into sessoes (clinica_id, token_hash, usuario_id, agente, expira_em)
          pg_temp.cid({c}, 1, n), 'carga', now() + interval '7 days'
   from generate_series(1, {gente}) n
   on conflict (clinica_id, token_hash) do update set expira_em = excluded.expira_em;
+
+-- Quem espera a vez com o celular na mão: os últimos horários de hoje, já com a data de nascimento conferida.
+create temp table celulares on commit drop as
+  select n, sha256(convert_to(encode(sha256(convert_to('carga/{c}/link/' || n, 'UTF8')), 'hex'), 'UTF8')) as link,
+         sha256(convert_to(encode(sha256(convert_to('carga/{c}/passe/' || n, 'UTF8')), 'hex'), 'UTF8')) as passe
+  from generate_series(1, {gente}) n;
+delete from links where token_hash in (select link from celulares);
+insert into links (clinica_id, token_hash, paciente_id, assunto, assunto_id, expira_em, passe_hash, aberto_em, aberturas, criado_por)
+  select clinica_atual(), link, paciente_id, 'chegada', id, now() + interval '7 days', passe, now(), 1, pg_temp.cid({c}, 1, 15)
+  from celulares join (
+    select id, paciente_id, row_number() over (order by inicio desc, id) as n from compromissos
+    where clinica_id = clinica_atual() and situacao in ('marcado', 'confirmado', 'chegou')
+      and inicio >= date_trunc('day', now() at time zone 'America/Sao_Paulo') at time zone 'America/Sao_Paulo'
+      and inicio < (date_trunc('day', now() at time zone 'America/Sao_Paulo') + interval '1 day') at time zone 'America/Sao_Paulo') c using (n)
+  on conflict do nothing;
 ";
 
 pub async fn semear(o: &Opcoes) -> Resultado<()> {
@@ -171,16 +215,17 @@ pub async fn semear(o: &Opcoes) -> Resultado<()> {
     }
     // Sem isto o Postgres escolhe caminhos pensando que as tabelas estão vazias.
     sqlx::raw_sql("vacuum analyze").execute(&mut con).await?;
-    let (pac, comp, atend, mb): (i64, i64, i64, i64) = sqlx::query_as(
+    let (pac, comp, atend, din, mb): (i64, i64, i64, i64, i64) = sqlx::query_as(
         "select (select reltuples::bigint from pg_class where oid = 'pacientes'::regclass), \
                 (select reltuples::bigint from pg_class where oid = 'compromissos'::regclass), \
                 (select reltuples::bigint from pg_class where oid = 'atendimentos'::regclass), \
+                (select reltuples::bigint from pg_class where oid = 'lancamentos'::regclass), \
                 pg_database_size(current_database()) / 1048576",
     )
     .fetch_one(&mut con)
     .await?;
     println!(
-        "{clinicas} clínicas, {} pessoas, {pac} pacientes, {comp} compromissos, {atend} atendimentos, {mb} MB em {:.0} s",
+        "{clinicas} clínicas, {} pessoas, {pac} pacientes, {comp} compromissos, {atend} atendimentos, {din} lançamentos, {mb} MB em {:.0} s",
         clinicas * POR_CLINICA,
         comeco.elapsed().as_secs_f32()
     );
