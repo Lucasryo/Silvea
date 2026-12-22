@@ -30,7 +30,7 @@
 {#if pode && v?.length}
   <Grupo titulo="Onde cada um atende" sub="Vem escrita ao marcar, e dá para trocar">
     {#each v as a (a.id)}{const velha = $derived(a.sala_id && !salas.some((s) => s.id === a.sala_id))}
-      <label class="linha-quem"><span class="cresce">{a.curto}{#if velha}<small>A sala dela saiu de uso</small>{/if}</span><select class="entrada" value={velha ? '' : (a.sala_id ?? '')} onchange={(e) => troca(a, e.currentTarget.value || null)}><option value="">{velha ? 'Escolha outra' : 'Sem sala fixa'}</option>{#each salas as s (s.id)}<option value={s.id}>{s.nome}</option>{/each}</select></label>
+      <label class="linha-quem"><span class="cresce">{a.curto}{#if velha}<small>A sala fixa saiu de uso</small>{/if}</span><select class="entrada" value={velha ? '' : (a.sala_id ?? '')} onchange={(e) => troca(a, e.currentTarget.value || null)}><option value="">{velha ? 'Escolha outra' : 'Sem sala fixa'}</option>{#each salas as s (s.id)}<option value={s.id}>{s.nome}</option>{/each}</select></label>
     {/each}
   </Grupo>
 {/if}
