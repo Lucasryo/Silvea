@@ -14,7 +14,7 @@ fn acha<'a>(l: &'a Value, id: &str) -> &'a Value {
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn liga_por_cargo_e_a_tela_ve_na_hora(dono: PgPool) {
-    let b = Banca::nova(dono, identidade::rotas()).await;
+    let b = Banca::com_motor(dono, identidade::rotas(), identidade::area()).await;
     let tem = async |c| {
         b.pede(0, c, "GET", "/eu", None).await.1["modulos"].as_array().unwrap().contains(&json!("infusao"))
     };
@@ -45,7 +45,7 @@ async fn liga_por_cargo_e_a_tela_ve_na_hora(dono: PgPool) {
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn regras_e_permissao(dono: PgPool) {
-    let b = Banca::nova(dono, identidade::rotas()).await;
+    let b = Banca::com_motor(dono, identidade::rotas(), identidade::area()).await;
     let liga = json!({ "estado": "ligado", "versao": 0 });
     for c in [Cargo::Recepcao, Cargo::Profissional, Cargo::Enfermagem, Cargo::Financeiro] {
         assert_eq!(b.pede(0, c, "GET", "/modulos", None).await.0, S::FORBIDDEN);

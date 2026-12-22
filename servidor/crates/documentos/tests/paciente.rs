@@ -290,8 +290,7 @@ async fn chegada_uma_vez_so_no_dia(dono: PgPool) {
     let (st, de_novo, _) = b.celular(&mut cel, "POST", "/p/chegada", json!({})).await;
     assert_eq!((st, &de_novo["chegou_em"]), (StatusCode::OK, &v["chegou_em"]), "não chega duas vezes");
     assert_eq!(
-        b.conta("select count(*) from auditoria where acao = 'mudou_a_situacao' and usuario_id is null")
-            .await,
+        b.conta("select count(*) from auditoria where acao = 'chegou' and usuario_id is null").await,
         1
     );
 
@@ -334,6 +333,29 @@ async fn resposta_do_orcamento_avisa_e_nao_fecha(dono: PgPool) {
     sqlx::query("update orcamentos set situacao = 'fechado'").execute(&b.dono).await.unwrap();
     let r = b.celular(&mut c, "POST", "/p/orcamento/resposta", json!({ "resposta": "nao_quero" })).await;
     assert_eq!(codigo(&(r.0, r.1)), (409, "orcamento_fechado"));
+
+    // Fechou: o mesmo endereço mostra a próxima parcela, e com a chave cadastrada, o Pix dela.
+    for (n, situacao, dia) in
+        [(1, "confirmado", "2026-12-01"), (2, "previsto", "2027-01-01"), (3, "previsto", "2027-02-01")]
+    {
+        sqlx::query(
+            "insert into lancamentos (clinica_id, id, tipo, descricao, categoria, valor, vence_em, dia, paciente_id, \
+                 orcamento_id, parcela, parcelas, criado_por, situacao, forma, confirmado_em, confirmado_por) \
+             values ($1, $2, 'entrada', 'Coroa', 'orcamentos', 40000, $3::text::date, $3::text::date, $4, $5, $6, 3, $5, $7, \
+                 case when $7 = 'confirmado' then 'pix' end, case when $7 = 'confirmado' then now() end, \
+                 case when $7 = 'confirmado' then $5 end)",
+        )
+        .bind(casa.id).bind(nucleo::novo_id()).bind(dia).bind(casa.paciente).bind(o).bind(n as i16).bind(situacao)
+        .execute(&b.dono).await.unwrap();
+    }
+    let (_, v, _) = b.celular(&mut c, "POST", "/p/abrir", json!({})).await;
+    let a = &v["orcamento"]["a_pagar"];
+    assert_eq!((&a["valor"], &a["parcela"], &a["pix"]), (&json!(40_000), &json!(2), &Value::Null), "{v}");
+    sqlx::query("insert into pix_recebe (clinica_id, tipo, chave, nome, cidade) values ($1, 'email', 'a@b.exemplo', 'Clinica', 'Sao Paulo')")
+        .bind(casa.id).execute(&b.dono).await.unwrap();
+    let (_, v, _) = b.celular(&mut c, "POST", "/p/abrir", json!({})).await;
+    let cod = v["orcamento"]["a_pagar"]["pix"]["codigo"].as_str().unwrap();
+    assert!(cod.contains("5406400.00") && cod.contains("a@b.exemplo"), "{cod}");
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]

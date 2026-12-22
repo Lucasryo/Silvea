@@ -198,10 +198,14 @@ async fn dia_do_paciente_guarda_as_horas(dono: PgPool) {
     assert_eq!(codigo(&vai(4, "finalizado").await), "versao_antiga");
     let (_, m) = vai(5, "finalizado").await;
     assert!(m["chegou_em"].is_string() && m["comecou_em"].is_string() && m["terminou_em"].is_string());
-    for para in ["atendimento", "chegou", "marcado", "cancelado"] {
+    let comecou = m["comecou_em"].clone();
+    for para in ["chegou", "marcado", "cancelado"] {
         let r = p.anda(&c, Cargo::Gerencia, json!({ "versao": 6, "para": para, "motivo": "engano" })).await;
         assert_eq!(codigo(&r), "passo_invalido", "{para}");
     }
+    // Sem evolução encerrada, volta ao atendimento com a hora em que ele começou.
+    let (_, m) = vai(6, "atendimento").await;
+    assert_eq!((&m["comecou_em"], &m["terminou_em"]), (&comecou, &Value::Null));
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]

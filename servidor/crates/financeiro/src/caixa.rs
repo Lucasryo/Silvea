@@ -3,7 +3,7 @@
 
 use axum::{Json, extract::State, http::StatusCode};
 use nucleo::{
-    App, Erro, Permissao, Resposta,
+    App, Erro, Permissao, Resposta, Sessao,
     banco::Tx,
     erro::{Busca, Caminho, Corpo},
     novo_id,
@@ -15,6 +15,7 @@ use sqlx::FromRow;
 use uuid::Uuid;
 
 use crate::{
+    balcao,
     dinheiro::{TETO, divide, id_da_parcela, soma_meses},
     producao,
     tipos::{
@@ -29,13 +30,13 @@ const FORMAS: [&str; 7] = ["pix", "credito", "debito", "dinheiro", "boleto", "co
 #[derive(Serialize, FromRow)]
 pub struct Lancamento {
     pub id: Uuid,
-    tipo: String,
+    pub tipo: String,
     pub situacao: String,
     descricao: String,
     categoria: String,
-    valor: i64,
-    taxa: i64,
-    forma: Option<String>,
+    pub valor: i64,
+    pub taxa: i64,
+    pub forma: Option<String>,
     vence_em: Dia,
     /// Em que dia conta no caixa: o vencimento e, depois de confirmado, o dia do dinheiro.
     dia: Dia,
@@ -46,12 +47,34 @@ pub struct Lancamento {
     orcamento_id: Option<Uuid>,
     parcela: i16,
     parcelas: i16,
+    /// Quanto saiu do valor de tabela no balcão. `valor` já vem sem ele.
+    pub desconto: i64,
+    /// Quanto deste dinheiro já voltou para quem pagou.
+    pub devolvido: i64,
+    /// Esta saída devolveu aquela entrada.
+    pub estorno_de: Option<Uuid>,
+    /// É parte de um pagamento feito em mais de uma forma.
+    pub parte_de: Option<Uuid>,
     cancelado_motivo: Option<String>,
-    versao: i32,
+    pub versao: i32,
     #[serde(skip)]
     confirmado_por: Option<Uuid>,
     #[serde(skip)]
     cancelado_por: Option<Uuid>,
+}
+
+impl Lancamento {
+    /// O valor do jeito que o banco escreve: saída é negativa.
+    pub fn do_extrato(&self) -> i64 {
+        if self.tipo == "entrada" { self.valor } else { -self.valor }
+    }
+    /// Conta de paciente, que ele paga ali na frente. Convênio e saída são de quem cuida do caixa.
+    pub fn do_balcao(&self) -> bool {
+        self.tipo == "entrada"
+            && self.paciente.is_some()
+            && self.convenio.is_none()
+            && self.parte_de.is_none()
+    }
 }
 
 /// `$1` é o fuso da clínica.
@@ -62,7 +85,9 @@ macro_rules! colunas {
             case when p.id is not null then jsonb_build_object('id', p.id, 'nome', coalesce(p.nome_social, p.nome)) end \
               as paciente, \
             case when c.id is not null then jsonb_build_object('id', c.id, 'nome', c.nome) end as convenio, \
-            l.orcamento_id, l.parcela, l.parcelas, l.cancelado_motivo, l.versao, l.confirmado_por, l.cancelado_por \
+            l.orcamento_id, l.parcela, l.parcelas, l.desconto, l.estorno_de, l.parte_de, \
+            (select coalesce(sum(d.valor), 0)::bigint from lancamentos d where d.estorno_de = l.id \
+               and d.situacao <> 'cancelado') as devolvido, l.cancelado_motivo, l.versao, l.confirmado_por, l.cancelado_por \
          from lancamentos l left join pacientes p on p.id = l.paciente_id left join convenios c on c.id = l.convenio_id "
     };
 }
@@ -128,7 +153,7 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem, Busca(q): Busca<Period
     Ok(Json(Caixa { lista: Lista::corta(itens, PAGINA.into(), |l| l.id), somas }))
 }
 
-async fn le(tx: &mut Tx, fuso: &str, id: Uuid) -> Resposta<Lancamento> {
+pub async fn le(tx: &mut Tx, fuso: &str, id: Uuid) -> Resposta<Lancamento> {
     sqlx::query_as(concat!(colunas!(), "where l.id = $2"))
         .bind(fuso)
         .bind(id)
@@ -137,7 +162,7 @@ async fn le(tx: &mut Tx, fuso: &str, id: Uuid) -> Resposta<Lancamento> {
         .ok_or(Erro::NaoEncontrado)
 }
 
-fn confere_forma(f: Option<&str>) -> Resposta<()> {
+pub fn confere_forma(f: Option<&str>) -> Resposta<()> {
     if f.is_some_and(|f| !FORMAS.contains(&f)) {
         return Err(Erro::invalido("forma_invalida", "Escolha uma das formas de pagamento."));
     }
@@ -251,8 +276,21 @@ pub struct Confirmar {
     taxa: i64,
 }
 
+impl Confirmar {
+    pub fn nova(versao: i32, forma: String, taxa: i64) -> Self {
+        Self { versao, forma, taxa }
+    }
+    pub fn confere(&self) -> Resposta<()> {
+        confere_forma(Some(&self.forma))?;
+        if !(0..=TETO).contains(&self.taxa) {
+            return Err(Erro::invalido("taxa_maior", "Confira a taxa."));
+        }
+        Ok(())
+    }
+}
+
 /// Por que o lançamento não mudou.
-fn barra(l: &Lancamento, versao: i32) -> Erro {
+pub fn barra(l: &Lancamento, versao: i32) -> Erro {
     if l.versao != versao {
         return Erro::VersaoAntiga;
     }
@@ -266,31 +304,46 @@ pub async fn confirma(
     Caminho(id): Caminho<Uuid>,
     Corpo(c): Corpo<Confirmar>,
 ) -> Resposta<Json<Lancamento>> {
-    s.exige(Permissao::EditarFinanceiro)?;
-    confere_forma(Some(&c.forma))?;
-    if !(0..=TETO).contains(&c.taxa) {
-        return Err(Erro::invalido("taxa_maior", "Confira a taxa."));
-    }
+    balcao::exige(&s)?;
+    c.confere()?;
     let mut tx = app.tx(&s).await?;
+    if !s.permissoes.tem(Permissao::EditarFinanceiro) && !le(&mut tx, &s.clinica.fuso, id).await?.do_balcao()
+    {
+        return Err(Erro::SemAcesso);
+    }
+    let l = confirma_em(&mut tx, &s, id, &c, None).await?;
+    tx.commit().await?;
+    Ok(Json(l))
+}
+
+/// Marca que o dinheiro entrou, dentro de uma transação já aberta. Sem `dia`, conta hoje.
+pub async fn confirma_em(
+    tx: &mut Tx,
+    s: &Sessao,
+    id: Uuid,
+    c: &Confirmar,
+    dia: Option<Dia>,
+) -> Resposta<Lancamento> {
     let nova = escrita(
         concat!(
             "with m as (update lancamentos set situacao = 'confirmado', forma = $5, taxa = $6, confirmado_em = now(), \
-                          confirmado_por = $2, dia = (now() at time zone $7)::date, versao = versao + 1 \
+                          confirmado_por = $2, dia = coalesce($8, (now() at time zone $7)::date), versao = versao + 1 \
                         where id = $3 and versao = $4 and situacao = 'previsto' \
                         returning id, versao, jsonb_build_object('valor', valor, 'taxa', taxa, 'forma', forma) as detalhe)",
             com_historico!("confirmou", "caixa")
         ),
-        &s,
+        s,
     )
     .bind(id)
     .bind(c.versao)
     .bind(&c.forma)
     .bind(c.taxa)
     .bind(&s.clinica.fuso)
-    .fetch_optional(&mut *tx)
+    .bind(dia)
+    .fetch_optional(&mut **tx)
     .await
     .map_err(|e| traduz(e.into()))?;
-    let l = le(&mut tx, &s.clinica.fuso, id).await?;
+    let l = le(tx, &s.clinica.fuso, id).await?;
     if nova.is_none() {
         // Dois cliques: o segundo encontra o que o primeiro fez.
         let repetido = l.situacao == "confirmado"
@@ -301,10 +354,9 @@ pub async fn confirma(
             return Err(barra(&l, c.versao));
         }
     } else if l.tipo == "entrada" {
-        producao::recebe(&mut tx, id, l.valor, l.taxa, l.dia).await?;
+        producao::recebe(tx, id, l.valor + l.desconto, l.taxa, l.dia).await?;
     }
-    tx.commit().await?;
-    Ok(Json(l))
+    Ok(l)
 }
 
 #[derive(Deserialize)]
@@ -333,6 +385,12 @@ pub async fn cancela(
     if antes.situacao == "cancelado" || antes.versao != c.versao {
         return Err(barra(&antes, c.versao));
     }
+    if antes.estorno_de.is_some() {
+        return Err(Erro::conflito(
+            "e_devolucao",
+            "Isto é uma devolução. Para voltar atrás, desfaça o passo dela.",
+        ));
+    }
     if antes.situacao == "confirmado" {
         // Conferir PIN é conta pesada: nunca com a transação aberta.
         tx.commit().await?;
@@ -358,10 +416,26 @@ pub async fn cancela(
     .bind(&antes.situacao)
     .bind(&porque)
     .fetch_optional(&mut *tx)
-    .await?
+    .await
+    .map_err(|e| traduz(e.into()))?
     .ok_or(Erro::VersaoAntiga)?;
+    // Pagamento em mais de uma forma é um pagamento só: cancela inteiro.
+    let raiz = antes.parte_de.unwrap_or(id);
+    if antes.situacao == "confirmado" {
+        sqlx::query(
+            "update lancamentos set situacao = 'cancelado', cancelado_em = now(), cancelado_por = $2, \
+                cancelado_motivo = $3, versao = versao + 1 \
+             where situacao = 'confirmado' and (id = $1 or parte_de = $1)",
+        )
+        .bind(raiz)
+        .bind(s.usuario)
+        .bind(&porque)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| traduz(e.into()))?;
+    }
     if antes.tipo == "entrada" {
-        producao::estorna(&mut tx, &s, id, &porque).await?;
+        producao::estorna(&mut tx, &s, raiz, &porque).await?;
     }
     let l = le(&mut tx, &s.clinica.fuso, id).await?;
     tx.commit().await?;

@@ -151,6 +151,11 @@ O que não levamos: chat como tela principal, robôs com rosto, azul com brilho 
 | 0035 | cadastro completo, juntar, importar, anexos, exames, segundo fator | alicerce |
 | 0036 | contatos, funil, campanhas, plano da clínica (servidor pronto) | sessão principal |
 | 0037 | IA e consulta falada | clinico |
+| 0038 a 0041 | anotações do RDO, saída da marca da clínica, sala de espera, municípios | juntadas |
+| 0042 | ligações do desfazer com o que veio depois | agenda |
+| 0043 | cadastro com as tabelas novas | alicerce |
+| 0044 | Pix: a chave da clínica, para o QR com valor no balcão | principal |
+| 0045 | conferência do extrato do banco | principal |
 
 
 ## Por que vale R$ 2.500 e R$ 1.200 por mês

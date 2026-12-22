@@ -1,28 +1,31 @@
 <script lang="ts">
-  import Topo from '../config/Topo.svelte';
   import { onMount } from 'svelte';
   import Chave from '../modulos/Chave.svelte';
   import PopModulo from '../modulos/PopModulo.svelte';
   import PopQuem from '../modulos/PopQuem.svelte';
-  import { breve, dizQuem, escolhido, faltam, filtra, fixo, funciona, GRUPOS, param, resumo, type Filtro, type Uso } from '../modulos/regra';
+  import { breve, dizQuem, escolhido, faltam, filtra, fixo, funciona, GRUPOS, NO_AR, param, type Uso } from '../modulos/regra';
   import { ehErro, le, pede, recado } from '../nucleo/api';
   import { avisos, festa } from '../nucleo/avisos.svelte';
   import { aoVivo } from '../nucleo/sessao.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
-  import { lista as junta, plural, primeiro } from '../nucleo/texto';
+  import { lista as junta, primeiro } from '../nucleo/texto';
   import type { Modulo, PessoaEquipe } from '../nucleo/tipos';
-  import Espia from '../pecas/Espia.svelte';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
+  import Abas from '../pecas/novas/Abas.svelte';
+  import Acha from '../pecas/novas/Acha.svelte';
+  import Faixa from '../pecas/novas/Faixa.svelte';
+  import { naLinha } from '../pecas/novas/linha';
+  import Osso from '../pecas/novas/Osso.svelte';
+  import Quem from '../pecas/novas/Quem.svelte';
+  import Tabela from '../pecas/novas/Tabela.svelte';
   import Pop from '../pecas/Pop.svelte';
-  import Segmento from '../pecas/Segmento.svelte';
   import Vazio from '../pecas/Vazio.svelte';
 
   let todos = $state.raw<Modulo[]>([]);
   let equipe = $state.raw<PessoaEquipe[] | null>(null);
   let erro = $state('');
-  let grupo = $state('agenda');
-  let filtro = $state<Filtro>('tudo');
+  let filtro = $state<'tudo' | 'ligados' | 'teste' | 'breve'>('tudo');
   let busca = $state('');
   let indo = $state<string[]>([]);
   let estreou = false;
@@ -30,9 +33,12 @@
   let pop = $state.raw<Aberto | null>(null);
   const eu = $derived(sessao.eu!.usuario.id);
   const alvo = $derived(pop && todos.find((m) => m.id === pop!.id));
-  const vistos = $derived(filtra(todos, grupo, filtro, busca));
+  // "Disponíveis" é o que dá para ligar hoje. O que ainda vem mora na aba dele, sem encher a lista.
+  const mostra = $derived(todos.filter((m) => breve(m) || NO_AR.has(m.id)));
+  const vistos = $derived(filtra(mostra, '', filtro === 'tudo' ? 'usar' : filtro, busca));
+  const grupos = $derived(GRUPOS.map((g) => { const m = vistos.filter((x) => x.grupo === g.v); return { ...g, m, on: m.filter(escolhido).length }; }).filter((g) => g.m.length));
   const nome = (id: string): string => primeiro(equipe?.find((p) => p.id === id)?.nome ?? (id === eu ? sessao.eu!.usuario.nome : 'uma pessoa'));
-  const emTeste = $derived(todos.find((m) => m.estado === 'teste' && m.versao > 0 && funciona(todos, m)));
+  const emTeste = $derived(mostra.find((m) => m.estado === 'teste' && m.versao > 0 && funciona(todos, m)));
 
   async function carrega(): Promise<void> {
     try {
@@ -98,53 +104,44 @@
   async function guarda(m: Modulo, u: Uso): Promise<void> {
     if (await grava(m, u)) avisos.mostra(`${m.nome}: ${dizQuem(u, nome).replace(/^./, (c) => c.toLowerCase())}`, () => void grava(agora(m.id), uso(m, m.estado)));
   }
-  const conta = (g: string): { n: number; t: number; v: Modulo[] } => {
-    const v = todos.filter((m) => m.grupo === g);
-    return { n: v.filter(escolhido).length, t: v.length, v };
-  };
 </script>
 
+<Faixa>
+  <Abas nome="Mostrar" opcoes={[{ v: 'tudo', t: 'Disponíveis' }, { v: 'ligados', t: 'Ligados', n: todos.length ? mostra.filter(escolhido).length : undefined }, { v: 'teste', t: 'Em teste', n: todos.length ? mostra.filter((m) => escolhido(m) && m.estado === 'teste').length : undefined }, { v: 'breve', t: 'Em breve', n: todos.length ? todos.filter(breve).length : undefined }]} valor={filtro} onmuda={(v) => (filtro = v)} naFaixa />
+  <span class="cresce"></span>
+  <Acha bind:valor={busca} nome="Procurar módulo" dica="Faltas, Pix, foto" />
+</Faixa>
 <div class="pagina">
-  <Topo titulo="Ligue só o que a clínica usa" sub={todos.length ? resumo(todos) : 'Buscando os módulos'}>
-    <label class="busca"><Icone nome="busca" /><input class="entrada" type="search" placeholder="Buscar: faltas, Pix, foto" aria-label="Buscar módulo" bind:value={busca} /></label>
-  </Topo>
-  {#if erro && !todos.length}<Vazio titulo="Não deu para buscar" texto={erro}><button class="bt tinta" onclick={carrega}>Tentar de novo</button></Vazio>{/if}
-  {#if emTeste}
-    {const m = $derived(emTeste)}
-    <aside class="cartao linha quebra vivo sobe"><span class="cresce"><b>{m.nome} está em teste</b><small>{dizQuem(m, nome).replace('Em teste, ', 'Usando agora: ')}. Deu certo?</small></span><button class="bt" onclick={(e) => (pop = { q: 'quem', id: m.id, de: origemDe(e) })}>Mudar quem testa</button><button class="bt tinta" disabled={indo.includes(m.id)} onclick={() => guarda(m, { estado: 'ligado', cargos: [], usuarios: [], porcentagem: 100 })}>Liberar para todos</button></aside>
-  {/if}
-  {#if todos.length}
-    <div class="meio">
-      <nav aria-label="Grupos">
-        {#each GRUPOS as g, i (g.v)}
-          {const c = $derived(conta(g.v))}
-          <Espia largura={250}>
-            <button class={['grupo sobe', { aqui: !busca && filtro === 'tudo' && grupo === g.v }]} style:--i={i} aria-current={!busca && filtro === 'tudo' && grupo === g.v ? 'true' : undefined} onclick={() => { grupo = g.v; filtro = 'tudo'; busca = ''; }}><i><b style:transform="translateY({100 - (100 * c.n) / c.t}%)"></b></i><span><strong>{g.t}</strong><small>{c.n ? `${c.n} de ${c.t} ligados` : `${c.t} ${c.v.every(breve) ? 'em breve' : 'para ligar'}`}</small></span></button>
-            {#snippet cartao()}<h3>{c.n ? 'Ligados aqui' : 'Nada ligado aqui'}</h3><ul class="ligados">{#each c.v.filter(escolhido) as m (m.id)}<li class={{ teste: m.estado === 'teste' }}>{m.nome}</li>{/each}</ul>{/snippet}
-          </Espia>
-        {/each}
-      </nav>
-      <section aria-live="polite">
-        <div class="linha larga quebra topo"><h2>{busca || filtro !== 'tudo' ? plural(vistos.length, 'módulo', 'módulos') : GRUPOS.find((g) => g.v === grupo)?.t}</h2><div class="rola"><Segmento nome="Mostrar" opcoes={[{ v: 'tudo', t: 'Tudo' }, { v: 'ligados', t: 'Ligados' }, { v: 'teste', t: 'Em teste' }, { v: 'desligados', t: 'Desligados' }, { v: 'breve', t: 'Em breve' }]} valor={filtro} onmuda={(v) => (filtro = v)} /></div></div>
-        {#key `${grupo}${filtro}`}
-          <ul>
-            {#each vistos as m, i (m.id)}
+  {#if erro && !todos.length}<Vazio titulo="Não deu para buscar" texto={erro}><button class="bt" onclick={carrega}>Tentar de novo</button></Vazio>
+  {:else if !todos.length}<Osso n={10} />
+  {:else}
+    {#if emTeste && filtro !== 'breve'}
+      {const m = $derived(emTeste)}
+      <aside class="linha quebra teste"><span class="cresce"><b>{m.nome} está em teste.</b> {dizQuem(m, nome).replace('Em teste, ', 'Usando agora: ')}. Deu certo?</span><button class="bt" onclick={(e) => (pop = { q: 'quem', id: m.id, de: origemDe(e) })}>Mudar quem testa</button><button class="bt" disabled={indo.includes(m.id)} onclick={() => guarda(m, { estado: 'ligado', cargos: [], usuarios: [], porcentagem: 100 })}>Liberar para todos</button></aside>
+    {/if}
+    {#if vistos.length}
+      <Tabela nome="Módulos" vez={filtro}>
+        {#snippet alto()}<th>Módulo</th><th>Quem usa</th><th class="acao">Ligado</th>{/snippet}
+        {#snippet linhas()}
+          {#each grupos as g (g.v)}
+            <tr class="dia"><td class="inteira" colspan="3">{g.t}<span>{g.on ? `${g.on} de ${g.m.length} ${g.on === 1 ? 'ligado' : 'ligados'}` : ''}</span></td></tr>
+            {#each g.m as m (m.id)}
               {const on = $derived(escolhido(m))}
-              <li class="sobe" style:--i={Math.min(i, 10)}>
-                <button class="diz" onclick={(e) => (pop = { q: 'ver', id: m.id, de: origemDe(e) })}><b class={{ fraco: !on }}>{m.nome}</b><small>{m.texto}</small></button>
-                {#if fixo(m)}<span class="etiqueta"><Icone nome="cadeado" t={14} />Sempre ligado</span>
-                {:else if breve(m)}<span class="etiqueta">Em breve</span>
-                {:else}
-                  {#if on && !funciona(todos, m)}<button class="bt parado" onclick={(e) => (pop = { q: 'junto', id: m.id, de: origemDe(e) })}>Falta {faltam(todos, m)[0]!.nome}</button>
-                  {:else if on}<button class={['bt quem', { teste: m.estado === 'teste' }]} aria-label="Quem usa {m.nome}: {dizQuem(m, nome)}" onclick={(e) => (pop = { q: 'quem', id: m.id, de: origemDe(e) })}>{dizQuem(m, nome)}<Icone nome="baixo" t={16} /></button>{/if}
-                  <Chave nome={m.nome} {on} espera={indo.includes(m.id)} onmuda={(e) => vira(m, origemDe(e))} />
-                {/if}
-              </li>
-            {:else}<li><Vazio titulo="Nada por aqui" texto={busca ? 'Nenhum módulo com essa palavra.' : 'Nenhum módulo neste filtro.'} /></li>{/each}
-          </ul>
-        {/key}
-      </section>
-    </div>
+              <tr data-id={m.id} class="toca" onclick={naLinha((e) => (pop = { q: 'ver', id: m.id, de: origemDe(e) }))}>
+                <td class="um"><Quem nome={m.nome} sub={m.texto} fraco={!on} onabre={(e) => (pop = { q: 'ver', id: m.id, de: origemDe(e) })} /></td>
+                <td class="inteira quem">
+                  {#if on && !fixo(m) && !funciona(todos, m)}<button class="bt parado" onclick={(e) => (pop = { q: 'junto', id: m.id, de: origemDe(e) })}>Falta {faltam(todos, m)[0]!.nome}</button>
+                  {:else if on && !fixo(m)}<button class={['bt solto', { teste: m.estado === 'teste' }]} aria-label="Quem usa {m.nome}: {dizQuem(m, nome)}" onclick={(e) => (pop = { q: 'quem', id: m.id, de: origemDe(e) })}>{dizQuem(m, nome)}<Icone nome="baixo" t={15} /></button>
+                  {:else if fixo(m)}<span class="apoio">Todos</span>{/if}
+                </td>
+                <td class="acao dois">{#if fixo(m)}<span class="etiqueta">Sempre ligado</span>{:else if breve(m)}<span class="etiqueta">Em breve</span>{:else}<Chave nome={m.nome} {on} espera={indo.includes(m.id)} onmuda={(e) => vira(m, origemDe(e))} />{/if}</td>
+              </tr>
+            {/each}
+          {/each}
+        {/snippet}
+      </Tabela>
+      {#if filtro !== 'breve'}<p class="miudo pe">Desligar esconde da equipe e nunca apaga o que foi feito.</p>{/if}
+    {:else}<Vazio titulo={busca.trim() ? `Nada com "${busca.trim()}"` : 'Nenhum módulo em teste'} texto={busca.trim() ? 'Tente outra palavra, como falta, estoque ou receita.' : 'Para testar, toque em quem usa um módulo e escolha as pessoas.'} />{/if}
   {/if}
 </div>
 
@@ -170,7 +167,7 @@
     <Pop titulo="Desligar {m.nome}?" sub="{v.length === 1 ? 'Este precisa dele e para junto' : `Estes ${v.length} precisam dele e param junto`}. Nada é apagado, tudo volta ao religar." {de} largura={420} onfecha={() => (pop = null)}>
       {#snippet children(fecha)}
         <div class="pilha">
-          <ul class="cadeia solta">{#each v as x, i (x.id)}<li class="sobe" style:--i={i}><b>{x.nome}</b><small>para junto</small></li>{/each}</ul>
+          <ul class="cadeia">{#each v as x, i (x.id)}<li class="sobe" style:--i={i}><b>{x.nome}</b><small>para junto</small></li>{/each}</ul>
           <div class="linha"><button class="bt cresce" data-foco onclick={fecha}>Deixar ligado</button><button class="bt tinta cresce" onclick={() => { const x = m; fecha(); void desliga(x); }}>Desligar</button></div>
         </div>
       {/snippet}
@@ -179,192 +176,46 @@
 {/if}
 
 <style>
-  .pagina {
-    display: grid;
-    gap: 22px;
-    align-content: start;
-  }
-  .busca {
-    position: relative;
-    width: 320px;
-    max-width: 100%;
-  }
-  .busca > :global(svg) {
-    position: absolute;
-    left: 14px;
-    top: 14px;
-    color: var(--tinta-2);
-  }
-  .busca input {
-    padding-left: 44px;
-  }
-  .vivo {
-    padding: 14px 16px 14px 20px;
-    border-color: var(--ambar);
-  }
-  .meio {
-    display: grid;
-    grid-template-columns: 214px minmax(0, 1fr);
-    gap: 44px;
-    align-items: start;
-  }
-  nav {
-    display: grid;
-    gap: 2px;
-  }
-  nav :global(.dono) {
-    display: block;
-  }
-  .grupo {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    width: 100%;
-    min-height: 44px;
-    padding: 6px 12px;
+  .teste.linha {
+    margin-bottom: 14px;
+    padding: 8px 8px 8px 14px;
     border-radius: var(--r);
+    background: var(--atencao-suave);
   }
-  .grupo:hover {
-    background: var(--nevoa);
-  }
-  .aqui,
-  .aqui:hover {
-    background: var(--suave);
-    color: var(--link);
-  }
-  .grupo i {
-    width: 8px;
-    height: 28px;
-    border-radius: var(--r-p);
-    background: var(--linha);
-    overflow: hidden;
-  }
-  .grupo i b {
-    display: block;
-    height: 100%;
-    border-radius: var(--r-p);
-    background: var(--cor);
-    transition: transform 520ms var(--curva);
-  }
-  strong,
   b {
     font-weight: 600;
   }
-  strong {
-    display: block;
-  }
-  small {
-    display: block;
-    font-size: 13px;
-    color: var(--tinta-2);
-  }
-  .ligados li {
-    padding-top: 6px;
-  }
-  .ligados .teste::after {
-    content: ' em teste';
-    color: var(--atencao);
-  }
-  .topo {
-    min-height: var(--alvo-g);
-    margin-bottom: 12px;
-  }
-  section > ul > li {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-height: 54px;
-    border-top: 1px solid var(--linha);
-  }
-  .diz {
-    flex: 1;
-    min-width: 0;
-    align-self: stretch;
-    padding: 10px 0;
-  }
-  .diz b {
-    display: block;
-    font-size: 14px;
-  }
-  .diz:hover b {
-    color: var(--link);
-  }
-  .fraco {
-    color: var(--tinta-2);
-  }
-  .quem {
-    border-color: var(--linha);
-    color: var(--tinta-2);
-    font-size: 13px;
-  }
-  .quem.teste,
+  button.teste,
   .parado {
     color: var(--atencao);
-    font-size: 13px;
+  }
+  .quem .solto {
+    margin-left: -13px;
+  }
+  .acao :global(button) {
+    margin-left: auto;
+  }
+  .pe {
+    margin-top: 12px;
   }
   .cadeia {
-    display: grid;
-    gap: 14px;
+    padding: 0;
+    list-style: none;
   }
   .cadeia li {
-    position: relative;
-    padding: 12px 16px;
-    border-radius: var(--r);
-    background: var(--suave);
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 2px;
+    border-bottom: 1px solid var(--linha);
   }
-  .cadeia li + li::before {
-    content: '';
-    position: absolute;
-    left: 28px;
-    top: -14px;
-    width: 8px;
-    height: 14px;
-    background: var(--cor);
+  small {
+    color: var(--tinta-2);
+    font-size: 13px;
   }
-  .solta {
-    gap: 8px;
-  }
-  .solta li {
-    background: var(--nevoa);
-  }
-  .solta li + li::before {
-    display: none;
-  }
-  @media (max-width: 1000px) {
-    .meio {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 18px;
-    }
-    nav {
-      display: flex;
-      overflow-x: auto;
-      margin-inline: -16px;
-      padding: 2px 16px;
-    }
-    .grupo {
-      width: max-content;
-      border: 1px solid var(--linha);
-    }
-  }
-  @media (max-width: 560px) {
-    .busca {
-      width: 100%;
-    }
-    section > ul > li {
-      flex-wrap: wrap;
-      gap: 0 8px;
-      padding: 6px 0;
-    }
-    .diz {
-      flex: 1 1 calc(100% - 80px);
-      padding: 6px 0;
-    }
-    .quem,
-    .parado {
-      order: 2;
-    }
-    .vivo .bt {
-      flex: 1;
+  @media (max-width: 760px) {
+    .quem:not(:has(button)) {
+      display: none !important;
     }
   }
 </style>

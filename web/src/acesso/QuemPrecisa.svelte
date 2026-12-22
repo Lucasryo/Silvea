@@ -1,11 +1,14 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import Grupo from '../config/Grupo.svelte';
+  import Item from '../config/Item.svelte';
+  import Chave from '../modulos/Chave.svelte';
   import { CARGOS } from '../modulos/regra';
   import { ehErro, le, pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { lista, plural } from '../nucleo/texto';
-  import Icone from '../pecas/Icone.svelte';
+  import { DIZ_CARGO } from './permissoes';
   import type { QuemLiga } from './tipos';
 
   /** De quais cargos a clínica exige a segunda chave. Vale na próxima entrada de cada um. */
@@ -29,32 +32,17 @@
 </script>
 
 {#if r}
-  <section class="cartao">
-    <h2><Icone nome="escudo" t={20} />Quem precisa da segunda chave</h2>
-    <p class="apoio">Além da senha, um código do celular. Vale na próxima vez que a pessoa entrar{manda ? '' : '. Só a gerência muda'}.</p>
-    <div class="linha quebra">{#each CARGOS as c (c.v)}{const on = $derived(r.cargos.includes(c.v))}<button class="pilula" aria-pressed={on} disabled={!manda || indo} onclick={() => troca(on ? r!.cargos.filter((x) => x !== c.v) : [...r!.cargos, c.v])}>{#if on}<Icone nome="certo" t={15} />{/if}{c.t}</button>{/each}</div>
-    {#if r.cargos.length}<p class="apoio">{r.faltam_ligar ? `${plural(r.faltam_ligar, 'pessoa ainda vai ligar', 'pessoas ainda vão ligar')}, com ajuda na própria entrada.` : 'Todos já ligaram.'}</p>{/if}
-  </section>
+  <Grupo titulo="Quem precisa da segunda chave">
+    {#each CARGOS as c (c.v)}
+      {const on = $derived(r.cargos.includes(c.v))}
+      <Item nome={c.t} diz={DIZ_CARGO[c.v]}>{#if manda}<Chave nome="Pedir a segunda chave para {c.t}" {on} espera={indo} onmuda={() => { if (!indo) void troca(on ? r!.cargos.filter((x) => x !== c.v) : [...r!.cargos, c.v]); }} />{:else}<span class={['etiqueta', { feito: on }]}>{on ? 'Pede' : 'Não pede'}</span>{/if}</Item>
+    {/each}
+  </Grupo>
+  <p class="apoio">Além da senha, um código do celular. Vale na próxima vez que a pessoa entrar{manda ? '' : ', e só a gerência muda'}. {#if r.cargos.length}{r.faltam_ligar ? `${plural(r.faltam_ligar, 'pessoa ainda vai ligar', 'pessoas ainda vão ligar')}, com ajuda na própria entrada.` : 'Todos já ligaram.'}{/if}</p>
 {/if}
 
 <style>
-  section {
-    display: grid;
-    gap: 12px;
-    margin-top: 28px;
-    padding: 20px;
-  }
-  h2 {
-    display: flex;
-    gap: 9px;
-    font-size: 15px;
-  }
-  .pilula {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-  }
-  .pilula:disabled {
-    cursor: default;
+  p {
+    margin-top: 12px;
   }
 </style>

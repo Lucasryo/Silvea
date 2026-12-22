@@ -121,7 +121,9 @@ from (select x.*, hoje, (hoje + d + de) at time zone 'America/Sao_Paulo' i, (hoj
       ) x(k, d, p, s, de, ate, n, t, st, e), (select (now() at time zone 'America/Sao_Paulo')::date hoje) h) y
 -- Feriado que já fechou a agenda fica fechado: sem isto, rodar de novo na semana do Natal para no meio.
 where not exists (select 1 from bloqueios b where b.inicio < f and b.fim > i)
-on conflict do nothing;
+  and (e or not exists (select 1 from compromissos c where c.clinica_id = clinica_atual() and not c.encaixe and c.situacao not in ('cancelado','faltou')
+        and (c.profissional_id = md5('lumiar/prof/' || p)::uuid or c.sala_id = md5('lumiar/' || s)::uuid) and tstzrange(c.inicio, c.fim) && tstzrange(i, f)))
+on conflict (clinica_id, id) do nothing;
 insert into espera (clinica_id, id, paciente_id, profissional_id, tipo_id, preferencia) values
   (clinica_atual(), md5('lumiar/espera/1')::uuid, md5('lumiar/pac/Dalva Pires')::uuid, md5('lumiar/prof/marina')::uuid, md5('lumiar/Consulta')::uuid, 'De manhã'),
   (clinica_atual(), md5('lumiar/espera/2')::uuid, md5('lumiar/pac/Odete Ramos')::uuid, null, md5('lumiar/Retorno')::uuid, 'Qualquer dia depois das 15h')
@@ -478,6 +480,9 @@ begin;
 select set_config('app.clinica', md5('lumiar')::uuid::text, true);
 update clinicas set cnpj = '11222333000181', cnes = '1234567', endereco = 'Rua das Acácias Azuis, 120, Jardim Exemplo, São Paulo SP, CEP 01000-000'
   where id = clinica_atual() and cnpj is null;
+-- A chave é inventada e não existe em banco nenhum: o QR de exemplo abre, mas não recebe.
+insert into pix_recebe (clinica_id, tipo, chave, nome, cidade)
+values (clinica_atual(), 'aleatoria', '00000000-0000-4000-8000-000000000000', 'Clinica Lumiar', 'Sao Paulo') on conflict do nothing;
 insert into clinica_ficha (clinica_id, razao_social, inscricao_municipal, telefone, email, cep, rua, numero, bairro, cidade, uf, ibge, responsavel_nome, responsavel_registro)
 values (clinica_atual(), 'Lumiar Clínica Integrada Ltda.', '1234567', '(11) 90000-0100', 'contato@lumiar.exemplo', '01000000', 'Rua das Acácias Azuis', '120',
         'Jardim Exemplo', 'São Paulo', 'SP', '3550308', 'Marina Falcão', 'CRM 123456 SP')
@@ -520,4 +525,55 @@ insert into medicamentos (id, nome, busca, unidade, tipo, substancias, lista) va
   (md5('med/Morfina 10 mg')::uuid, 'Morfina 10 mg', sem_acento('Morfina 10 mg'), 'comprimido', 'controlado', '{morfina}', 'A1')
 on conflict do nothing;
 update medicamentos set lista = 'C1' where substancias[1] in ('sertralina', 'amitriptilina') and lista is null;
+
+commit;
+
+-- Recepção da Lumiar: cor e preparo de cada tipo, equipamento com agenda própria e os motivos de quem não veio.
+begin;
+select set_config('app.clinica', md5('lumiar')::uuid::text, true);
+update tipos_atendimento t set cor = x.cor, preparo = x.preparo, preco = x.preco, retorno_dias = x.volta, online = x.online
+from (values
+  ('Consulta', '#0F6478', 'Traga os exames que já fez e a lista dos remédios que toma.', 35000, 30, true),
+  ('Retorno', '#1F7A4D', 'Traga os exames pedidos na última consulta.', 0, null, true),
+  ('Exame', '#7A5AA6', 'Use roupa confortável. Não passe creme no peito no dia.', 12050, null, false),
+  ('Procedimento', '#A85800', 'Venha com alguém para acompanhar a volta.', 60000, 15, false)) x(nome, cor, preparo, preco, volta, online)
+where t.clinica_id = clinica_atual() and t.id = md5('lumiar/' || x.nome)::uuid and t.cor is null;
+insert into equipamentos (clinica_id, id, nome, ordem) values
+  (clinica_atual(), md5('lumiar/eq/eletro')::uuid, 'Eletrocardiógrafo', 1),
+  (clinica_atual(), md5('lumiar/eq/ultrassom')::uuid, 'Ultrassom', 2)
+on conflict do nothing;
+insert into motivos (clinica_id, id, uso, nome, ordem)
+select clinica_atual(), md5('lumiar/motivo/' || uso || nome)::uuid, uso, nome, ordem
+from (values
+  ('cancelamento', 'O paciente desistiu', 1), ('cancelamento', 'O paciente quer outro dia', 2),
+  ('cancelamento', 'Convênio não autorizou', 3), ('cancelamento', 'Quem atende não pode vir', 4),
+  ('falta', 'Não avisou', 1), ('falta', 'Avisou em cima da hora', 2), ('falta', 'Não conseguiu chegar', 3)) x(uso, nome, ordem)
+on conflict do nothing;
+insert into modulos_clinica (clinica_id, modulo, estado) values
+  (clinica_atual(), 'agendamento_online', 'ligado'), (clinica_atual(), 'painel_chamada', 'ligado')
+on conflict do nothing;
+commit;
+
+-- Papéis que a Dra. Marina começou de manhã e ainda não assinou: receita simples, controlada e atestado.
+begin;
+select set_config('app.clinica', md5('lumiar')::uuid::text, true);
+insert into receitas (clinica_id, id, paciente_id, profissional_id, itens, criada_em)
+select clinica_atual(), md5('lumiar/papel/receita/' || pac)::uuid, md5('lumiar/pac/' || pac)::uuid, md5('lumiar/prof/marina')::uuid,
+  jsonb_agg(jsonb_build_object('medicamento_id', md5('med/' || med)::uuid, 'nome', med, 'unidade', m.unidade, 'tipo', m.tipo, 'folha', m.tipo,
+    'dose', 1, 'vezes', vezes, 'se_precisar', precisa, 'dias', case when dias = 0 then null else dias end, 'continuo', dias = 0,
+    'instrucao', instrucao, 'quantidade', qtd) || case when m.lista is null then '{}' else jsonb_build_object('lista', m.lista) end order by n),
+  now() - interval '1 minute' * (90 - 20 * min(ordem))
+from (values
+  (1, 1, 'Rosa Amaral', 'Losartana 50 mg', 1, false, 0, 'De manhã, com água.', 60),
+  (1, 2, 'Rosa Amaral', 'Vitamina D 1.000 UI', 1, false, 60, 'Junto do almoço.', 60),
+  (2, 1, 'Lívia Monteiro', 'Sertralina 50 mg', 1, false, 30, 'De manhã. Não pare por conta própria.', 30),
+  (3, 1, 'Caio Bastos', 'Paracetamol 500 mg', 3, true, 5, 'Se tiver dor. No máximo três por dia.', 15)
+) x(ordem, n, pac, med, vezes, precisa, dias, instrucao, qtd) join medicamentos m on m.id = md5('med/' || med)::uuid
+group by pac on conflict do nothing;
+insert into documentos (clinica_id, id, paciente_id, profissional_id, tipo, assina, titulo, base, campos, texto, criado_por, criado_em)
+values (clinica_atual(), md5('lumiar/papel/atestado')::uuid, md5('lumiar/pac/Caio Bastos')::uuid, md5('lumiar/prof/marina')::uuid, 'atestado', 'profissional', 'Atestado',
+  'Atesto que [nome do paciente] esteve em consulta nesta clínica e precisa de [dias de afastamento] de afastamento.',
+  '{"respostas": {"dias de afastamento": "2 dias"}, "sozinhos": {"nome do paciente": "Caio Bastos"}}',
+  'Atesto que Caio Bastos esteve em consulta nesta clínica e precisa de 2 dias de afastamento.', md5('lumiar/marina')::uuid, now() - interval '25 minutes')
+on conflict do nothing;
 commit;

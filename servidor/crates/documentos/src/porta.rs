@@ -175,12 +175,20 @@ impl Batida {
     /// # Errors
     /// `link_fechado` para tudo o que não abre.
     pub async fn com_passe(&self, app: &App) -> Resposta<(Tx, Aberto)> {
+        self.com_passe_em(app, false).await
+    }
+
+    async fn com_passe_em(&self, app: &App, anota: bool) -> Resposta<(Tx, Aberto)> {
         let Some(passe) = self.passe else {
             // Aparelho novo, sem data ainda: nem vai ao banco, e não é erro de ninguém.
             self.acertou();
             return Err(fechado());
         };
-        let mut tx = app.tx_da_clinica(self.clinica.id).await?;
+        let mut tx = if anota {
+            app.tx_do_paciente(self.clinica.id).await?
+        } else {
+            app.tx_da_clinica(self.clinica.id).await?
+        };
         let l = sqlx::query_as::<_, Aberto>(
             "select paciente_id, assunto, assunto_id, expira_em from links \
              where token_hash = $1 and passe_hash = $2 and encerrado_em is null and expira_em > now()",
@@ -200,6 +208,15 @@ impl Batida {
     /// `link_fechado` também quando o link é de outro assunto: ele não conta o que mais existe.
     pub async fn para(&self, app: &App, assuntos: &[Assunto]) -> Resposta<(Tx, Aberto)> {
         let (tx, l) = self.com_passe(app).await?;
+        if assuntos.contains(&l.assunto) { Ok((tx, l)) } else { Err(fechado()) }
+    }
+
+    /// Igual a `para`, para o que a equipe depois pode desfazer: a mudança vira um passo, sem ninguém dela como autor.
+    ///
+    /// # Errors
+    /// Os mesmos de `para`.
+    pub async fn para_mudar(&self, app: &App, assuntos: &[Assunto]) -> Resposta<(Tx, Aberto)> {
+        let (tx, l) = self.com_passe_em(app, true).await?;
         if assuntos.contains(&l.assunto) { Ok((tx, l)) } else { Err(fechado()) }
     }
 

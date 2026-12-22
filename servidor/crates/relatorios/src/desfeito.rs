@@ -34,11 +34,44 @@ struct Linha {
     profissional: Option<String>,
     descricao: Option<String>,
     valor: Option<i64>,
+    /// No histórico, ou no passo do botão Desfazer.
+    motivo: Option<String>,
 }
 
 /// Assunto de dinheiro só aparece para quem vê o caixa.
 fn de_dinheiro(alvo: &str) -> bool {
     matches!(alvo, "caixa" | "repasse" | "orcamento" | "clube" | "producao" | "recibo" | "nota")
+}
+
+/// O que o botão Desfazer voltou. O que não está aqui sai com o nome da ação, que ainda se lê.
+fn pelo_botao(alvo: &str, acao: &str) -> String {
+    let t = match (alvo, acao) {
+        ("compromisso", "marcou") => "Marcação desfeita",
+        ("compromisso", "mudou_de_lugar" | "trocou") => "Mudança de horário desfeita",
+        ("compromisso", "mudou_o_tipo") => "Troca do tipo de atendimento desfeita",
+        ("compromisso", "mudou_o_convenio") => "Troca de convênio desfeita",
+        ("compromisso", "confirmou") => "Confirmação desfeita",
+        ("compromisso", "chegou") => "Chegada desfeita",
+        ("compromisso", "comecou") => "Entrada no atendimento desfeita",
+        ("compromisso", "finalizou") => "Fim do atendimento desfeito",
+        ("compromisso", "faltou") => "Falta desfeita",
+        ("compromisso", "cancelou") => "Cancelamento desfeito",
+        ("caixa", "lancou") => "Lançamento desfeito",
+        ("caixa", "confirmou" | "recebeu") => "Recebimento desfeito",
+        ("caixa", "conciliou") => "Conferência do extrato desfeita",
+        ("caixa", "cancelou") => "Estorno desfeito",
+        ("caixa", "devolveu") => "Devolução desfeita",
+        ("caixa", "trocou_a_forma" | "dividiu") => "Troca da forma de pagamento desfeita",
+        ("caixa", "deu_desconto") => "Desconto desfeito",
+        ("producao", "lancou") => "Atendimento lançado, desfeito",
+        ("repasse", "fechou") => "Fechamento do repasse desfeito",
+        ("repasse", "ajustou") => "Ajuste do repasse desfeito",
+        ("orcamento", "enviou") => "Envio do orçamento desfeito",
+        ("orcamento", "respondeu") => "Resposta do orçamento desfeita",
+        ("bloqueio", "bloqueou") => "Bloqueio da agenda desfeito",
+        _ => return format!("Desfeito: {}", acao.replace('_', " ")),
+    };
+    t.into()
 }
 
 /// O nome do que voltou atrás, ou nada quando a ação só andou para a frente.
@@ -68,7 +101,7 @@ fn nome(l: &Linha) -> Option<String> {
         (_, "desfez_importacao") => "Importação desfeita",
         (_, "separou_fichas") => "Fichas separadas de novo",
         (_, "desfez") => {
-            return Some(format!("Desfeito: {}", para("acao").replace('_', " ")));
+            return Some(pelo_botao(&l.alvo, &para("acao")));
         }
         _ => return None,
     };
@@ -90,7 +123,7 @@ pub async fn do_dia(tx: &mut Tx, s: &Sessao, dia: Dia) -> Resposta<Vec<Desfeito>
              and acao in ('mudou_a_situacao', 'voltou', 'reabriu', 'cancelou', 'devolveu', 'cancelou_plano', 'reabriu_plano', \
                'desfez_uso', 'tirou_o_bloqueio', 'tirou_feriado', 'desfez_importacao', 'separou_fichas', 'desfez')) \
          select h.quando, u.nome as quem, h.acao, h.alvo, h.detalhe, a.para as antes, c.inicio, p.curto as profissional, \
-             l.descricao, l.valor \
+             l.descricao, l.valor, coalesce(h.detalhe ->> 'motivo', volta.motivo) as motivo \
          from h left join usuarios u on u.id = h.usuario_id \
          left join lateral (select a.detalhe ->> 'para' as para from auditoria a \
              where h.acao = 'mudou_a_situacao' and a.alvo_id = h.alvo_id and a.id < h.id and a.acao = 'mudou_a_situacao' \
@@ -98,6 +131,8 @@ pub async fn do_dia(tx: &mut Tx, s: &Sessao, dia: Dia) -> Resposta<Vec<Desfeito>
          left join compromissos c on h.alvo = 'compromisso' and c.id = h.alvo_id \
          left join profissionais p on p.id = c.profissional_id \
          left join lancamentos l on h.alvo = 'caixa' and l.id = h.alvo_id \
+         left join passos ida on h.acao = 'desfez' and ida.id = (h.detalhe ->> 'passo')::uuid \
+         left join passos volta on volta.id = ida.desfeito_por \
          order by h.quando, h.id",
     )
     .bind(a_partir_de(t.i_de - folga))
@@ -119,9 +154,8 @@ pub async fn do_dia(tx: &mut Tx, s: &Sessao, dia: Dia) -> Resposta<Vec<Desfeito>
             if !resto.is_empty() {
                 o_que = format!("{o_que}: {}", resto.join(", "));
             }
-            let motivo =
-                l.detalhe.as_ref().and_then(|d| d["motivo"].as_str()).filter(|m| !m.trim().is_empty());
-            Some(Desfeito { quando: l.quando, quem: l.quem, o_que, motivo: motivo.map(Into::into) })
+            let motivo = l.motivo.filter(|m| !m.trim().is_empty());
+            Some(Desfeito { quando: l.quando, quem: l.quem, o_que, motivo })
         })
         .take(usize::try_from(NO_MAXIMO).unwrap_or(0))
         .collect())
@@ -145,6 +179,7 @@ mod testes {
             profissional: None,
             descricao: None,
             valor: None,
+            motivo: None,
         }
     }
 
@@ -166,8 +201,10 @@ mod testes {
         assert_eq!(passo(Some("faltou"), "chegou").as_deref(), Some("Falta desfeita"));
         assert_eq!(passo(Some("cancelado"), "marcado").as_deref(), Some("Cancelamento desfeito"));
         assert_eq!(nome(&linha("tarefa", "reabriu", None, json!({}))), None);
-        let d = nome(&linha("orcamento", "desfez", None, json!({ "acao": "mudou_o_tipo" })));
-        assert_eq!(d.as_deref(), Some("Desfeito: mudou o tipo"));
+        let d = nome(&linha("orcamento", "desfez", None, json!({ "acao": "mudou" })));
+        assert_eq!(d.as_deref(), Some("Desfeito: mudou"));
+        let d = nome(&linha("compromisso", "desfez", None, json!({ "acao": "chegou" })));
+        assert_eq!(d.as_deref(), Some("Chegada desfeita"));
     }
 
     #[test]

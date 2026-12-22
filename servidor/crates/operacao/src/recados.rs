@@ -66,8 +66,8 @@ pub async fn canais(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<List
         "select ",
         canal!(),
         ", (select count(*) from (select 1 from recados r where r.canal_id = c.id and r.enviado_em > eu.lido_ate \
-                                    and r.de <> $1 limit 100) n) as novos, \
-           (select jsonb_build_object('de', r.de, 'texto', left(r.texto, 140), 'enviado_em', r.enviado_em) \
+                                    and r.de <> $1 and r.apagado_em is null limit 100) n) as novos, \
+           (select jsonb_build_object('de', r.de, 'texto', case when r.apagado_em is null then left(r.texto, 140) else '' end, 'enviado_em', r.enviado_em) \
             from recados r where r.canal_id = c.id order by r.enviado_em desc, r.id desc limit 1) as ultimo \
          from canal_pessoas eu join canais c on c.clinica_id = eu.clinica_id and c.id = eu.canal_id \
          where eu.usuario_id = $1 order by c.direta, c.nome, c.criado_em limit 200"
@@ -226,6 +226,7 @@ struct Linha {
     de: Uuid,
     de_nome: String,
     texto: String,
+    apagado: bool,
     paciente_id: Option<Uuid>,
     paciente_nome: Option<String>,
     enviado_em: Hora,
@@ -252,7 +253,9 @@ struct TarefaDoRecado {
 pub struct Recado {
     id: Uuid,
     de: Pessoa,
+    /// Vazio quando quem escreveu apagou para todos.
     texto: String,
+    apagado: bool,
     paciente: Option<Citado>,
     enviado_em: Hora,
     respostas: Vec<Respondeu>,
@@ -265,6 +268,7 @@ impl Linha {
             id: self.id,
             de: Pessoa { id: self.de, nome: self.de_nome },
             texto: self.texto,
+            apagado: self.apagado,
             paciente: Citado::para(s, self.paciente_id, self.paciente_nome),
             enviado_em: self.enviado_em,
             respostas: self.respostas.0,
@@ -276,7 +280,9 @@ impl Linha {
 macro_rules! recado {
     ($de:literal) => {
         concat!(
-            "select r.id, r.de, u.nome as de_nome, r.texto, r.paciente_id, r.enviado_em, \
+            "select r.id, r.de, u.nome as de_nome, r.apagado_em is not null as apagado, r.enviado_em, \
+                    case when r.apagado_em is null then r.texto else '' end as texto, \
+                    case when r.apagado_em is null then r.paciente_id end as paciente_id, \
                     coalesce(p.nome_social, p.nome) as paciente_nome, \
                     (select coalesce(jsonb_agg(jsonb_build_object('id', x.usuario_id, 'nome', q.nome, \
                               'resposta', x.resposta, 'quando', x.quando) order by x.quando), '[]') \
@@ -365,7 +371,7 @@ pub async fn envia(
         "with r as (insert into recados (clinica_id, id, canal_id, de, texto, paciente_id) \
                     select $1, $2, canal_id, $4, $5, $6 from canal_pessoas where canal_id = $3 and usuario_id = $4 \
                     on conflict (clinica_id, id) do nothing returning canal_id) \
-         select avisa('recado', canal_id, 0) from r",
+         select avisa('recado', canal_id, 0), nomeia_passo('enviou', 'recado', $2) from r",
     )
     .bind(s.clinica.id)
     .bind(id)

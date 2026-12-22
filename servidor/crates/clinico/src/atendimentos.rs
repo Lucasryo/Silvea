@@ -37,6 +37,10 @@ pub struct Atendimento {
     #[serde(with = "rfc3339::option")]
     encerrado_em: Option<OffsetDateTime>,
     resumo_hash: Option<String>,
+    /// Escrito no prontuário errado: continua legível, com a marca, e fora da linha do paciente.
+    #[serde(with = "rfc3339::option")]
+    enganado_em: Option<OffsetDateTime>,
+    enganado_motivo: Option<String>,
     adendos: Value,
     receitas: Value,
     versao: i32,
@@ -47,7 +51,7 @@ macro_rules! tela {
     ($onde:literal) => {
         concat!(
             "select a.id, a.situacao, a.compromisso_id, a.texto, a.marcas, a.exame, a.comecou_em, a.encerrado_em, \
-                encode(a.resumo_hash, 'hex') as resumo_hash, a.versao, \
+                encode(a.resumo_hash, 'hex') as resumo_hash, a.enganado_em, a.enganado_motivo, a.versao, \
                 jsonb_build_object('id', p.id, 'nome', p.nome, 'nome_social', p.nome_social, \
                     'nascimento', p.nascimento, 'convenio', p.convenio) as paciente, \
                 jsonb_build_object('id', f.id, 'nome', f.nome) as profissional, \
@@ -107,14 +111,15 @@ pub async fn abre(
     let (abriu, a) = match (e.compromisso_id, e.paciente_id) {
         (Some(c), None) => {
             let (abriu, recusa) = abre_compromisso(&mut tx, &s, c, id, profissional).await?;
-            let a =
-                sqlx::query_as::<_, Atendimento>(tela!("a.compromisso_id = $1 and a.profissional_id = $4"))
-                    .bind(c)
-                    .bind(!abriu)
-                    .bind(s.usuario)
-                    .bind(profissional)
-                    .fetch_optional(&mut *tx)
-                    .await?;
+            let a = sqlx::query_as::<_, Atendimento>(tela!(
+                "a.compromisso_id = $1 and a.profissional_id = $4 and a.enganado_em is null"
+            ))
+            .bind(c)
+            .bind(!abriu)
+            .bind(s.usuario)
+            .bind(profissional)
+            .fetch_optional(&mut *tx)
+            .await?;
             (abriu, a.ok_or(recusa)?)
         }
         (None, Some(p)) => {

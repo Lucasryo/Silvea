@@ -2,6 +2,7 @@
 
 mod acessos;
 mod auditoria;
+mod desfazer;
 mod entrar;
 mod equipe;
 mod fator;
@@ -12,6 +13,7 @@ use axum::{
     Router,
     routing::{get, patch, post, put},
 };
+pub use desfazer::area;
 use nucleo::App;
 
 pub fn rotas() -> Router<App> {

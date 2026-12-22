@@ -20,10 +20,10 @@ export const CARGOS: { v: Cargo; t: string }[] = [
   { v: 'Financeiro', t: 'Financeiro' },
   { v: 'Gerencia', t: 'Gerência' },
 ];
-/** Os que já mudam alguma coisa no sistema de hoje. Os outros guardam a escolha até a tela deles chegar. */
-export const NO_AR = new Set(['agenda', 'prontuario', 'documentos', 'permissoes', 'alergia_interacao', 'atalhos', 'busca_geral', 'recados', 'estoque', 'consentimentos', 'repasses', 'arcada_3d', 'infusao', 'ia_escrita', 'consulta_falada', 'ia_numeros']);
+/** Os que ligar e desligar muda alguma coisa. Chave que não faz nada não aparece: o resto fica de fora da lista. */
+export const NO_AR = new Set(['agenda', 'prontuario', 'documentos', 'permissoes', 'alergia_interacao', 'busca_geral', 'recados', 'estoque', 'consentimentos', 'repasses', 'arcada_3d', 'infusao', 'ia_escrita', 'consulta_falada', 'ia_numeros', 'planos', 'novos_contatos', 'campanhas', 'levar_dados']);
 
-export type Filtro = 'tudo' | 'ligados' | 'teste' | 'desligados' | 'breve';
+export type Filtro = 'tudo' | 'ligados' | 'teste' | 'desligados' | 'breve' | 'usar';
 export type Quem = 'todos' | 'cargo' | 'teste';
 export interface Uso { estado: Modulo['estado']; cargos: Cargo[]; usuarios: Id[]; porcentagem: number }
 
@@ -77,6 +77,7 @@ export function filtra(v: Modulo[], grupo: string, filtro: Filtro, busca: string
     teste: (m) => escolhido(m) && m.estado === 'teste',
     desligados: (m) => !escolhido(m) && !breve(m),
     breve,
+    usar: (m) => !breve(m),
   };
   return v.filter((m) => passa[filtro](m) && (b ? semAcento(`${m.nome} ${m.texto}`).includes(b) : filtro !== 'tudo' || m.grupo === grupo));
 }

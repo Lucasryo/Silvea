@@ -10,7 +10,7 @@ use sqlx::{
 };
 use uuid::Uuid;
 
-use crate::{App, Resposta, Sessao};
+use crate::{App, Resposta, Sessao, desfazer};
 
 pub static MIGRACOES: Migrator = sqlx::migrate!("../../../banco/migracoes");
 
@@ -61,9 +61,30 @@ impl App {
         Ok(self.banco.begin_with(AssertSqlSafe(sql)).await?)
     }
 
+    /// A transação de uma pessoa. O que ela mudar fica anotado como um passo, que depois se desfaz.
+    ///
     /// # Errors
     /// Quando não há conexão livre a tempo.
     pub async fn tx(&self, s: &Sessao) -> Resposta<Tx> {
-        self.tx_da_clinica(s.clinica.id).await
+        self.tx_anotada(s.clinica.id, Some(s.usuario)).await
+    }
+
+    /// A transação do paciente, pelo celular dele. Também vira passo, sem ninguém da equipe como autor.
+    ///
+    /// # Errors
+    /// Quando não há conexão livre a tempo.
+    pub async fn tx_do_paciente(&self, clinica: Uuid) -> Resposta<Tx> {
+        self.tx_anotada(clinica, None).await
+    }
+
+    async fn tx_anotada(&self, clinica: Uuid, quem: Option<Uuid>) -> Resposta<Tx> {
+        let Some(passo) = desfazer::abre_passo(clinica) else { return self.tx_da_clinica(clinica).await };
+        let quem = quem.map(|q| q.to_string()).unwrap_or_default();
+        // Como acima: só uuid formatado entra no texto. Vai tudo na mesma ida.
+        let sql = format!(
+            "begin; select set_config('app.clinica', '{clinica}', true), set_config('app.passo', '{passo}', true), \
+             set_config('app.quem', '{quem}', true)"
+        );
+        Ok(self.banco.begin_with(AssertSqlSafe(sql)).await?)
     }
 }

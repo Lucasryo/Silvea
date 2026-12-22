@@ -20,7 +20,7 @@ pub struct Palco {
 }
 
 pub async fn palco(dono: PgPool) -> Palco {
-    let b = Banca::nova(dono, financeiro::rotas()).await;
+    let b = Banca::com_motor(dono, financeiro::rotas(), financeiro::area()).await;
     let c = b.casas[0].id;
     let (consulta, cedro, davi) = (novo_id(), novo_id(), novo_id());
     for (id, nome, preco) in [(consulta, "Consulta", 40_000_i64), (novo_id(), "Infiltração", 60_000)] {

@@ -30,8 +30,12 @@ Repasse, uma vez só por atendimento e nunca para cancelado:
 | `POST /autorizacoes` [LancarAtendimento] `{id?, paciente_id, convenio_id, descricao, sessoes?, pedida_em?, vence_em?}`, `PATCH /autorizacoes/{id}` `{versao, situacao?, descricao?, sessoes?, usadas?, vence_em?, recurso_ate?, motivo?}` | `negada` pede motivo. Usou a última sessão, vira `usada` sozinha |
 | `GET /caixa?de&ate&cursor` [VerFinanceiro] | `{itens, cursor, somas: {entrou, saiu, a_entrar, a_sair, taxas}}`, até um ano. `entrou` é o valor cheio, `taxas` é o que o cartão tirou |
 | `POST /caixa` [EditarFinanceiro] `{id?, tipo, descricao, categoria?, valor, vence_em, forma?, paciente_id?, convenio_id?, compromisso_id?, parcelas?, producao?: [ids]}` | Devolve `{itens: [...]}`, uma por parcela. `valor` é o total, o servidor divide. `producao` liga os atendimentos que o pagamento cobre: 409 `pagamento_menor` |
-| `POST /caixa/{id}/confirmar` [EditarFinanceiro] `{versao, forma, taxa?}` | Sempre uma pessoa. Marca a produção ligada como recebida e reparte a taxa entre as linhas |
+| `POST /caixa/{id}/confirmar` [EditarFinanceiro, ou ReceberNoBalcao na conta de paciente] `{versao, forma, taxa?}` | Sempre uma pessoa. Marca a produção ligada como recebida e reparte a taxa entre as linhas |
 | `POST /caixa/{id}/cancelar` [EditarFinanceiro] `{versao, motivo, pin?}` | O PIN é obrigatório quando já estava confirmado: 422 `falta_pin`. Atendimento de mês aberto volta a esperar. De mês fechado, vira ajuste no primeiro mês aberto. Repassado por valor fixo volta a esperar, sem ajuste |
+| `POST /caixa/{id}/devolver` [EditarFinanceiro] `{versao, id?, valor?, forma, pin, motivo}` | Tudo ou parte. Cria uma saída ligada ao pagamento, que continua lá: `{pagamento, devolucao}`. 422 `estorno_maior` |
+| `POST /caixa/{id}/forma` [EditarFinanceiro] `{versao, forma, taxa?, motivo}` | Entrou por outro caminho. Valor, dia e quem recebeu ficam |
+| `POST /caixa/{id}/dividir` [EditarFinanceiro] `{versao, partes: [{forma, valor, taxa?}], motivo}` | De 2 a 6 partes que somam o valor: 422 `soma_diferente`. 409 `ja_dividido`, `ja_devolvido` |
+| `POST /caixa/{id}/desconto` [EditarFinanceiro] `{versao, valor, pin?, motivo}` | O desconto inteiro sobre o valor cheio, antes de receber. Zero tira. 422 `desconto_maior` |
 | `POST /producao` [LancarAtendimento ou EditarFinanceiro] `{id?, profissional_id, paciente_id, procedimento_id, convenio_id?, compromisso_id?, lancamento_id?, dia?, valor?, desconto?, desconto_nome?}` | Sem `valor`, o preço da tabela. Sem convênio é particular. `lancamento_id` só com EditarFinanceiro |
 | `PATCH /producao/{id}` `{versao, ...}` | Também `situacao`: `aguarda`, `glosa` ou `cancelado`, as duas últimas com `explicacao`. `recebido` só vem de pagamento confirmado. Glosa pede RegistrarGlosa ou EditarFinanceiro. 409 `ja_recebido`, `mes_fechado`. Na resposta, `fechado` é já repassada. Com `repasse_fixo` ela ainda aceita `lancamento_id`, `aguarda` e `glosa`, e mais nada |
 | `GET /repasses?mes` [VerFinanceiro, ou o próprio profissional, que só vê a sua linha] [módulo `repasses`] | `{mes, fechado: {em, por} ou null, total, itens}`. Cada item: `{profissional: {id, nome, curto}, produzido, nao_entrou, retido, descontos, base, repasse, fica, ajuste, a_receber, linhas: n, ajustes: [{id, valor, motivo, por, em}], sem_regra: [{id, dia, paciente, procedimento_id, procedimento, convenio_id, valor}]}` |
@@ -40,7 +44,15 @@ Repasse, uma vez só por atendimento e nunca para cancelado:
 | `GET /repasses/regras?profissional_id&encerradas&cursor`, `POST` `{id?, profissional_id, procedimento_id?, convenio_id?, particular?, tipo, valor, de, ate?}`, `POST /repasses/regras/{id}/encerrar` `{ate}` [EditarFinanceiro] | `tipo` é `percentual` ou `fixo`. Procedimento pesa mais que quem paga, e vale a regra do dia do atendimento, mesmo que ela mude antes do pagamento. 409 `regra_repetida`, `ja_encerrada` |
 | `POST /repasses/ajustes` [EditarFinanceiro] `{id?, profissional_id, mes, valor, motivo}` | Negativo tira. 409 `mes_fechado` |
 | `POST /repasses/fechar` [EditarFinanceiro] `{mes, pin, conferido: o total que a tela mostrou}` | Fecha a clínica toda. Devolve o mesmo que `GET /repasses`. Cria uma saída prevista no caixa para cada pessoa, e saldo negativo passa para o mês seguinte. 409 `total_mudou`, `sem_regra`, `nada_a_fechar`, `mes_fechado` |
+| `POST /repasses/reabrir` [EditarFinanceiro] `{mes, pin, motivo}` | O mesmo que `GET /repasses`. O fechamento antigo fica guardado em `reabertos`, e as saídas previstas saem do caixa. 409 `mes_aberto`, `repasse_pago` com o repasse já pago, `mes_seguinte_fechado` |
 | `GET /direcao?mes` [VerIndicadores] | `{ate, antes_ate, acabou, dias_abertos, entrou, saiu, taxas, sobra, hoje, vai_entrar, vai_sair, previsao, meta, dias, agenda, orcamentos_parados, autorizacoes}`. No mês que corre, conta até ontem e compara com o anterior até o mesmo dia; `hoje` vem à parte. `entrou` e `saiu` são `{valor, antes, variacao, partes: [{nome, valor, antes}]}`, e `variacao` é por dia aberto, em centésimos. `agenda` tem minutos abertos e ocupados, `ocupacao` em centésimos e `faltas`, no total e por profissional. Parado é orçamento enviado há mais de 15 dias |
+| `GET /balcao/{compromisso_id}` [ReceberNoBalcao ou EditarFinanceiro] | O que falta receber de quem está na frente: `{paciente, tipo, convenio, tem_pix, preco, abertas: [{id, descricao, valor, vence_em, atrasado, parcela, parcelas, versao, daqui}], recebidas: [{id, descricao, valor, forma, quando}], feitos: [{id, nome, valor}]}`. `preco` é o do tipo, só enquanto nada foi cobrado por este horário. Nunca mostra o caixa da clínica |
+| `POST /balcao/{compromisso_id}` [igual] `{id?, valor, descricao?, forma?, taxa?, feitos?}` | Recebe. Sem `forma`, fica a receber, e daí sai o QR. `feitos` são os atendimentos que o dinheiro cobre |
+| `POST /caixa/extrato` [EditarFinanceiro] `{itens: [{id, dia, valor, texto}]}` | Só lê. `valor` negativo é saída. Devolve `{itens: [{id, jeito, porque, forma, opcoes: [{id, nome, descricao, vence_em, versao}]}]}`, com `jeito` `certo`, `provavel`, `duvida`, `ja` ou `sem`. Até 1.000 linhas |
+| `POST /caixa/extrato/confirmar` [EditarFinanceiro] `{itens: [{id, dia, valor, forma, lancamento_id, versao} ou {id, dia, valor, forma, novo: {id, descricao, categoria}}]}` | Tudo ou nada, num passo só. Conta no dia do banco. Até 200 linhas. `ja_conferido`, `valor_diferente` |
+| `GET /pix` [ReceberNoBalcao, EditarFinanceiro ou ConfigurarFaturamento] | `{tipo, chave, nome, cidade, versao}` ou nulo |
+| `PUT /pix` [ConfigurarFaturamento] `{versao, tipo, chave, nome, cidade, pin}` | A chave da clínica. `versao` 0 cria. `tipo`: cpf, cnpj, telefone, email, aleatoria. A chave entra como a pessoa cola. 422 `pix_invalido`, `falta_pin` |
+| `GET /caixa/{id}/pix` [ReceberNoBalcao ou EditarFinanceiro] | O código desta cobrança: `{codigo, qr: {lado, traco}, valor, nome, marca}`. `traco` é o desenho para um `path`. `marca` volta no extrato e aponta o lançamento. 409 `sem_pix`, `passo_invalido` |
 | `PUT /metas/{mes}` [DefinirMetas] `{versao, valor}` | Quanto a clínica quer que sobre. `versao` 0 cria |
 
 ## Operação (`servidor/crates/operacao`)
@@ -111,11 +123,14 @@ Sem sessão. O segredo vem do `#` do endereço e vai no cabeçalho `x-link`, com
 | `POST /p/chegada` | Com link de `chegada` ou de `preconsulta`: `{situacao, inicio, profissional, chegou_em, posicao, previsao}`. Marca `chegou`; repetir devolve a mesma chegada. 409 `ainda_nao` antes do dia |
 | `POST /p/documento/assinar` `{nome, traco?}` | `{situacao, assinado_em, assinado_por}`. `traco` é o caminho do desenho (`M10 20 L30 40`); sem ele vale o nome escrito. 422 `falta_nome`, `falta_assinar`, `desenho_invalido`. 409 `ja_assinado`, `so_leitura` |
 | `POST /p/orcamento/resposta` `{resposta: quero, pensando ou nao_quero, texto?}` | Vira aviso para a equipe, não fecha sozinho. 409 `orcamento_fechado` |
+| `POST /p/vagas` `{tipo_id, profissional_id?, de}` [módulo `agendamento_online`] | Sete dias a partir de `de`: `{itens: [{profissional_id, inicio, fim}]}`, até 60, de daqui a duas horas até 60 dias |
+| `POST /p/agendar` `{id?, tipo_id, profissional_id, inicio}` [módulo `agendamento_online`] | 201 `{id, inicio, situacao}`. Só em horário livre da lista. 409 `horario_ocupado`, `ja_marcou` com dois horários futuros marcados por aqui |
 
 `/p/abrir` por assunto:
+- `agendar`: `{tipos: [{id, nome, duracao_min, preparo, profissionais: [{id, nome}]}], marcados: [{id, inicio, tipo, profissional}]}`. Só tipos com `online: true`. O link sai de `POST /links {assunto: agendar, assunto_id: o paciente}` e vale 7 dias
 - `documento`: `{tipo, titulo, texto, situacao, emitido_em, resumo_hash, assinado_em, assinado_por, profissional}`
 - `receita`: `{assinada_em, resumo_hash, itens, profissional}`, sem os avisos da equipe
-- `orcamento`: `{titulo, situacao, total, desconto, parcelas, valido_ate, profissional, itens, resposta}`
+- `orcamento`: `{titulo, situacao, total, desconto, parcelas, valido_ate, profissional, itens, resposta, a_pagar}`. `a_pagar` só depois que a clínica fecha: a próxima parcela em aberto, `{valor, vence_em, parcela, parcelas, pix: {codigo, nome, qr} ou null}`
 - `preconsulta`: `{inicio, situacao, chegou_em, profissional, respostas, enviada_em, conferida, versao, cadastro: {nome, telefone_final, email, convenio}, termo}`, com o e-mail coberto
 - `chegada`: o mesmo de `POST /p/chegada`
 
@@ -334,7 +349,7 @@ Depois de `POST /entrar` com 200, `passe` vale 5 minutos e serve só para isto. 
 | `GET /repetidos` | Até 50 pares: `{itens: [{iguais: [nome, nascimento, telefone], fichas: [{id, nome, nascimento, telefone, com_cpf, criada_em, versao, horarios}]}]}`, a mais antiga primeiro. CPF igual não aparece: o banco já não aceita a segunda ficha |
 | `POST /repetidos/recusar` `{um, outro, diferentes?}` | 204. São pessoas diferentes: o par não volta. `diferentes: false` desfaz |
 | `GET /pacientes/{id}/juntar/{outro}` | Prévia. `id` sai e `outro` fica: `{sai, fica, vai_junto: [{tabela, nome, quantos}], avisos, impede: {codigo, mensagem} ou null}`. Quem não lê prontuário vê dele só a soma |
-| `POST /pacientes/{id}/juntar/{outro}` `{id?, versao_sai, versao_fica, motivo, pin}` | 201 Junção. Campo vazio da ficha que fica é completado; nada dela é trocado. 409 `ja_juntado`, `alergia_diferente`, `atendimento_aberto` |
+| `POST /pacientes/{id}/juntar/{outro}` `{id?, versao_sai, versao_fica, motivo, pin}` | 201 Junção. Campo vazio da ficha que fica é completado; nada dela é trocado. Horários, prontuário, caixa, contatos e plano da clínica vão junto. 409 `ja_juntado`, `alergia_diferente`, `atendimento_aberto`, `dois_planos` (tire uma do plano antes), `ja_saiu_do_plano` (junte ao contrário). A prévia já diz em `impede` |
 | `GET /juncoes` | As 100 últimas: `{itens: [{id, sai, fica, motivo, levou, completou, feita_por, feita_em, desfeita_em, desfeita_motivo, versao}]}` |
 | `POST /juncoes/{id}/desfazer` `{versao, motivo, pin}` | Cada linha volta para a ficha de antes. O que nasceu depois da junção fica onde está. 409 `ja_separado`, `junto_depois`, `cpf_repetido` |
 
@@ -373,5 +388,5 @@ Tipos: `exame`, `laudo` e `foto` são prontuário, `documento` não. Abrir pede 
 ### Levar os dados
 | Rota | O que faz |
 |---|---|
-| `POST /levar` `{pin}` [ConfigurarModulos], módulo `levar_dados` | Um zip com um CSV por tabela e um LEIA-ME. Vai só o que a pessoa pode ver: sem [VerProntuario], o prontuário fica de fora e o LEIA-ME diz. Senhas, sessões e conversas da equipe nunca saem. Os arquivos dos pacientes vão como lista. 409 `ja_levando` |
+| `POST /levar` `{pin}` [ConfigurarModulos], módulo `levar_dados` | Um zip com um CSV por tabela e um LEIA-ME. Vai só o que a pessoa pode ver: sem [VerProntuario], o prontuário fica de fora e o LEIA-ME diz. Senhas, sessões e conversas da equipe nunca saem. Os arquivos dos pacientes vão como lista. Um arquivo por clínica de cada vez: 409 `ja_levando`. Muitas clínicas ao mesmo tempo no servidor: 409 `levar_ocupado` |
 | `POST /pacientes/{id}/levar` `{pin}` [VerFichaPaciente] | `{clinica, aviso, dados: {tabela: [linhas]}}`, para entregar à pessoa. Mesma regra do prontuário |

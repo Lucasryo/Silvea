@@ -14,10 +14,10 @@ const LOTE: i64 = 500;
 /// Cada paciente que entra também entra na busca, palavra por palavra: lote menor, transação curta.
 const LOTE_ENTRA: i64 = 250;
 /// Marcar passa pela fila da agenda, a mesma do balcão: lote menor para ninguém esperar.
-/// Linhas repetidas marcadas de cada vez.
-const LOTE_REPETE: usize = 1000;
 const LOTE_AGENDA: i64 = 100;
 const LOTE_DESFAZ: i32 = 200;
+/// Linhas repetidas marcadas de cada vez.
+const LOTE_REPETE: usize = 1000;
 const RESPIRO: Duration = Duration::from_millis(15);
 
 pub fn comeca(app: App, clinica: Arc<Clinica>, id: Uuid) {
@@ -56,7 +56,12 @@ async fn passo(app: &App, c: &Clinica, id: Uuid) -> Resposta<bool> {
     let Some((tipo, situacao, J(colunas), quem)) = i else { return Ok(false) };
     let feitas = match situacao.as_str() {
         "conferindo" => confere(&mut tx, c, id, &tipo, &colunas).await?,
-        "entrando" => entra(&mut tx, c, id, &tipo, quem).await?,
+        "entrando" => {
+            // O banco guarda na conexão o plano com que confere cada chave estrangeira. Na primeira importação de uma
+            // instalação ele nasce com as tabelas quase vazias, varrendo tudo, e cada lote sairia mais lento que o outro.
+            sqlx::raw_sql("discard plans").execute(&mut *tx).await?;
+            entra(&mut tx, c, id, &tipo, quem).await?
+        }
         "desfazendo" => {
             let n: i32 = sqlx::query_scalar("select tira_importados($1, $2)")
                 .bind(id)
@@ -342,7 +347,7 @@ const ENTRA_AGENDA: &str = "with x as (select * from unnest($3::int[], $4::uuid[
      p as (insert into compromissos (clinica_id, id, paciente_id, profissional_id, sala_id, tipo_id, inicio, fim, nota, criado_por) \
        select $1, x.id, r.paciente_id, d.id, d.sala_id, r.tipo_id, r.inicio, r.fim, r.nota, $6 \
        from x cross join lateral jsonb_populate_record(null::compromissos, x.dados) r \
-       join profissionais d on d.id = r.profissional_id and d.ativo on conflict do nothing returning id) \
+       join profissionais d on d.id = r.profissional_id and d.ativo returning id) \
      update importacao_linhas l set alvo_id = case when x.entrou then x.id end, celulas = case when not x.entrou then l.celulas end, dados = null, \
        situacao = case when x.entrou then 'entrou' else 'erro' end, \
        porque = case when not x.entrou then 'Já há alguém neste horário, com este profissional ou nesta sala.' else l.porque end \
@@ -387,6 +392,9 @@ async fn entra(tx: &mut Tx, c: &Clinica, id: Uuid, tipo: &str, quem: Uuid) -> Re
                 ponto.rollback().await?;
                 let porque = match e.constraint() {
                     Some("bloqueado") => "Este horário está bloqueado na agenda.",
+                    Some("sem_choque_profissional" | "sem_choque_sala") => {
+                        "Já há alguém neste horário, com este profissional ou nesta sala."
+                    }
                     _ => "O sistema não aceitou esta linha. Cadastre pela tela.",
                 };
                 sqlx::query("update importacao_linhas set situacao = 'erro', porque = $3 where importacao_id = $1 and n = $2")

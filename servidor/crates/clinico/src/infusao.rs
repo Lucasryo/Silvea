@@ -973,7 +973,7 @@ pub async fn poltrona(
             "with muda as ( \
                  update infusoes set poltrona = $3, versao = versao + 1 \
                  where id = $1 and versao = $2 and situacao in ('assinada', 'em_curso') returning versao) \
-             select avisa('infusao', $1, versao) from muda",
+             select avisa('infusao', $1, versao) from muda, lateral nomeia_passo('mudou_a_poltrona', 'infusao', $1)",
         )
         .bind(id)
         .bind(e.versao)

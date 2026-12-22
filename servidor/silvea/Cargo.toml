@@ -27,6 +27,7 @@ sala.workspace = true
 ia.workspace = true
 axum.workspace = true
 mimalloc.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
 time.workspace = true

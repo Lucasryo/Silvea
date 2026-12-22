@@ -56,6 +56,7 @@
     | { q: 'modelos' | 'frases' | 'ultima' | 'contou' | 'encerrar' | 'falta' | 'adendo'; de: Origem }
     | { q: 'ouvir'; de: Origem }
     | { q: 'organiza'; gravacao?: string; de?: Origem }
+    | { q: 'papel'; de: Origem }
     | { q: 'conflito' };
   let pop = $state.raw<Aberto | null>(null);
   const fecha = (): void => void (pop = null);
@@ -245,7 +246,7 @@
         </section>
       {:else}
         <section class="cartao folha lida" aria-label="Evolução">
-          <div class="linha larga quebra"><h2>Evolução de {diaCheio(doDia(f.dados.comecou_em))}</h2>{#if f.dados.encerrado_em}<span class="etiqueta feito"><Icone nome="cadeado" t={14} />Encerrada às {horaDe(f.dados.encerrado_em, sessao.fuso)}</span>{:else}<span class="etiqueta atencao">Em andamento</span>{/if}</div>
+          <div class="linha larga quebra"><h2>Evolução de {diaCheio(doDia(f.dados.comecou_em))}</h2>{#if f.dados.encerrado_em}<span class="etiqueta feito"><Icone nome="cadeado" t={14} />Encerrada às {horaDe(f.dados.encerrado_em, sessao.fuso)}</span>{:else}<span class="etiqueta atencao">Em andamento</span>{/if}<button class="bt solto" onclick={(e) => (pop = { q: 'papel', de: origemDe(e) })}><Icone nome="papel" t={16} />Ver o papel</button></div>
           <dl>
             {#each PARTES as x (x.k)}<div class="parte"><dt>{x.nome}</dt><dd class={{ vazia: !parte[x.k] }}>{parte[x.k] || 'em branco'}</dd></div>{/each}
             {#if f.marcas.length || Object.keys(f.exame).length}<div class="parte"><dt>No corpo</dt><dd>{[...f.marcas.map((m) => `${nomeDaMarca(m)}, dor ${m.forca}`), ...Object.entries(f.exame).map(([k, x]) => `${orgaoDe(k)?.nome ?? k}: ${x.t.join(', ').toLowerCase() || ESTADOS[x.e].nome.toLowerCase()}`)].join('\n')}</dd></div>{/if}
@@ -283,7 +284,9 @@
   </footer>
 {/if}
 
-{#if pop?.q === 'alergia'}
+{#if pop?.q === 'papel'}
+  {#await import('../papel/VerPapel.svelte') then { default: VerPapel }}<VerPapel titulo="Atendimento de {p.nome}" folhas={[{ nome: 'Atendimento', caminho: `/atendimentos/${a.id}/papel` }]} de={pop.de} onfecha={fecha} />{/await}
+{:else if pop?.q === 'alergia'}
   <PopAlergia paciente={p.id} alergias={f.dados.alergias} substancia={pop.sub ?? ''} de={pop.de} leitura={!sessao.pode('EditarProntuario')} onfecha={fecha} onmuda={() => f.recarrega()} />
 {:else if pop?.q === 'retorno'}
   {const x = $derived(pop.a)}

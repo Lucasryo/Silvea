@@ -9,6 +9,18 @@ Base `/api/v1`. JSON em `snake_case`. Datas em RFC 3339 com fuso (`2026-12-21T10
 - Lista: `{"itens": [...], "cursor": "..." | null}`. Mande `?cursor=` para continuar.
 - `[X]` é a permissão exigida.
 
+## Desfazer
+O que cada ação volta está em `DESFAZER.md`. Toda escrita que muda dado da clínica responde com o cabeçalho `x-passo`: JSON com escape de URL, `{id, titulo, peso, pode}`. Vale também em 204 e em lista, e por isso não vai no corpo. `pode` já diz se a tela mostra o botão. A resposta de um desfazer traz `{id, titulo, peso, pode, desfaz, refaz, original}`: para refazer, ou desfazer de novo, use `original`.
+
+| Rota | O que faz |
+|---|---|
+| `GET /passos?compromisso_id` ou `?alvo_id` ou `?paciente_id` ou `?meus=true` ou `?todos=true` [DesfazerDosOutros], `&cursor` | `{itens: [{id, quando, hora, quem, titulo, alvo, alvo_id, acao, peso, pode_desfazer, pode_refazer, desfeito: {por, hora, passo} ou null, desfaz, refaz}], cursor}`, 30 por vez, do mais novo. Só o que o acesso da pessoa alcança. `quem` nulo é o paciente, pelo celular |
+| `GET /passos/{id}/desfazer` | A prévia: `{versao, titulo, quem, quando, peso, pode, por_que_nao, no_lugar: {texto, acao, id, opcoes: [{texto, em}]}, volta: [frases], fica: [frases], junto: [{id, frase, obrigatorio, pode, por_que_nao, pede}], pede: {motivo, pin}}`. Não muda nada. Um item marcado em `junto` soma o que ele pede |
+| `POST /passos/{id}/desfazer` `{versao, junto?: [ids], motivo?, pin?, em?}` | `{passo, volta}`. Tudo ou nada. `em` é o de uma das `opcoes`, quando o lugar de antes está ocupado. 409 `previa_velha` traz a prévia nova em `previa`, ao lado de `erro`. Mandar o mesmo duas vezes faz uma. 422 `falta_motivo`, `falta_pin` |
+| `GET` e `POST /passos/{id}/refazer` | Igual, com o id do passo original. Só enquanto ninguém mexeu depois |
+
+`no_lugar.acao` é o caminho a abrir quando `pode` é falso, com `id` quando há: `abrir_atendimento`, `abrir_caixa`, `abrir_canal`, `abrir_item`, `abrir_lancamento`, `abrir_modulos`, `abrir_paciente`, `adendo`, `ajustar_repasse`, `cancelar_documento`, `cancelar_receita`, `chegou`, `contar`, `corrigir_checagem`, `devolver`, `escolher_lugar`, `fechar_mes`, `marcar`, `mensagem`, `mover_atendimento`, `pedir`, `reabrir_mes`, `recado`, `refazer`, `refazer_documento`, `refazer_receita`, `suspender_infusao`, `ver_agenda`, `ver_historia`, `ver_regras`. Ação que a tela não conhece vira só o texto, sem botão.
+
 ## Identidade
 | Rota | O que faz |
 |---|---|
@@ -30,25 +42,36 @@ Base `/api/v1`. JSON em `snake_case`. Datas em RFC 3339 com fuso (`2026-12-21T10
 |---|---|
 | `GET /pacientes?busca&cursor` [VerFichaPaciente] | Item curto `{id, nome, nome_social, nascimento, telefone, convenio, convenio_validade}`. Busca pelo começo de qualquer palavra, várias palavras juntas. Também por telefone (com ou sem DDD, ou os 4 últimos) e CPF |
 | `GET /pacientes/{id}` [VerFichaPaciente] | Item completo com `cpf`, `email`, `versao` e `proximo` (compromisso ou null) |
+| `GET /pacientes/{id}/movimentos?cursor` [VerFichaPaciente] | `{itens: [{tipo: horario, dinheiro ou mensagem, id, quando, titulo, texto, situacao, valor, por}], cursor}`, do mais novo ao mais antigo. Cada pessoa recebe só o que o cargo dela já vê: agenda, financeiro e mensagens. Quem lê prontuário não recebe o horário que já virou atendimento |
 | `POST /pacientes` [EditarPaciente] `{id?, nome, ...}` | 201 item completo. 409 `cpf_repetido`, 422 `cpf_invalido` |
 | `PATCH /pacientes/{id}` [EditarPaciente] `{versao, ...}` | Só os campos que vierem; `null` limpa. Item completo |
 | `GET /pacientes/{id}/papel?modelo` [VerFichaPaciente] | PDF da ficha: `cadastro` (padrão) ou `atendimento`, com as medidas em branco para escrever à mão. Alergia e remédio em uso só saem para quem tem `VerProntuario`, e aí conta como leitura do prontuário. Entra no histórico |
 | `GET /pacientes/papel?modelo` [VerFichaPaciente] | As mesmas duas fichas em branco |
 
 ## Agenda
-`Compromisso`: `{id, paciente: {id, nome}, profissional_id, sala_id, tipo_id, inicio, fim, situacao, encaixe, nota, chegou_em, comecou_em, terminou_em, versao}`. `paciente.nome` é o nome social, quando há.
+`Compromisso`: `{id, paciente: {id, nome}, profissional_id, sala_id, tipo_id, inicio, fim, situacao, encaixe, nota, chegou_em, comecou_em, terminou_em, convenio_id?, equipamento_id?, serie_id?, serie_n?, senha?, versao}`. Os que têm `?` só vêm quando existem. `paciente.nome` é o nome social, quando há.
 Situação: `marcado`, `confirmado`, `chegou`, `atendimento`, `finalizado`, `faltou`, `cancelado`.
 
 | Rota | O que faz |
 |---|---|
-| `GET /agenda?de&ate` [VerAgenda] | `de` e `ate` são dias da clínica e os dois entram. Até 42 dias. `{agora, profissionais: [{id, nome, curto, sala_id, usuario_id, tipos: [{id, duracao_min}], expediente: [{dia, de_min, ate_min}]}], salas: [{id, nome}], tipos: [{id, nome, duracao_min}], compromissos: [...], bloqueios: [{id, profissional_id, sala_id, inicio, fim, motivo}]}`. Com `ETag`: guarde e mande em `If-None-Match`, o 304 vem sem corpo. Inclui os cancelados |
+| `GET /agenda?de&ate` [VerAgenda] | `de` e `ate` são dias da clínica e os dois entram. Até 42 dias. `{agora, profissionais: [{id, nome, curto, sala_id, usuario_id, tipos: [{id, duracao_min}], expediente: [{dia, de_min, ate_min}]}], salas: [{id, nome}], tipos: [{id, nome, duracao_min, cor}], equipamentos: [{id, nome}], compromissos: [...], bloqueios: [{id, profissional_id, sala_id, inicio, fim, motivo}]}`. Com `ETag`: guarde e mande em `If-None-Match`, o 304 vem sem corpo. Inclui os cancelados |
 | `GET /agenda/papel?de&dias&profissional_id` [VerAgenda] | PDF. `dias` 1 (padrão) é o dia, uma folha por profissional, com os horários livres; de 2 a 7, uma folha deitada por profissional. Sem cancelados e sem a `nota`. Telefone e idade só para quem tem `VerFichaPaciente`. 422 `periodo_invalido`. Entra no histórico |
-| `POST /agenda/compromissos` [EditarAgenda] `{id?, paciente_id, profissional_id, sala_id?, tipo_id, inicio, duracao_min?, encaixe?, nota?, espera_id?}` | 201 compromisso. 409 `horario_ocupado`, `sala_ocupada`, `bloqueado`. Sem `sala_id` vale a sala do profissional; `null` é sem sala. Encaixe passa por cima de pessoa e sala, nunca de bloqueio |
+| `POST /agenda/compromissos` [EditarAgenda] `{id?, paciente_id, profissional_id, sala_id?, tipo_id, inicio, duracao_min?, encaixe?, nota?, espera_id?, convenio_id?, equipamento_id?}` | 201 compromisso. 409 `horario_ocupado`, `sala_ocupada`, `equipamento_ocupado`, `bloqueado`. Sem `sala_id` vale a sala do profissional; `null` é sem sala. Encaixe passa por cima de pessoa e sala, nunca de bloqueio |
 | `GET /agenda/compromissos/{id}` [VerAgenda] | Compromisso |
 | `GET /compromissos/{id}/comprovante?de&papel` [VerAgenda] | PDF. `de`: `agendamento` (padrão) ou `comparecimento`. `papel`: `folha` (padrão) ou `bobina` de 80 mm. 409 `horario_cancelado`, e `sem_chegada` no comparecimento de quem não chegou. CPF e nascimento só saem para quem tem `VerFichaPaciente`. Entra no histórico |
-| `PATCH /agenda/compromissos/{id}` [EditarAgenda] `{versao, inicio?, duracao_min?, profissional_id?, sala_id?, encaixe?, nota?}` | Mudar de lugar. Mesmos 409 de marcar, e `passo_invalido` se já começou. Trocou de profissional sem dizer a sala, vai para a sala dele |
-| `POST /agenda/compromissos/{id}/situacao` [MovimentarFila ou EditarAgenda] `{versao, para, motivo?}` | 409 `passo_invalido`. Cancelar pede `EditarAgenda` e motivo; reabrir cancelado pede `EditarAgenda`. `finalizado` não volta |
-| `GET /agenda/vagas?profissional_id&tipo_id&de&dias` [VerAgenda] | `{itens: [{profissional_id, sala_id, inicio, fim}]}`, no máximo 60. Sem `profissional_id`, todos que fazem o tipo. `dias` até 42, padrão 7 |
+| `PATCH /agenda/compromissos/{id}` [EditarAgenda] `{versao, inicio?, duracao_min?, profissional_id?, sala_id?, encaixe?, nota?, tipo_id?, convenio_id?, equipamento_id?}` | Mudar de lugar, de tipo ou de convênio. Trocar o tipo não muda o tempo reservado. Mesmos 409 de marcar, e `passo_invalido` se já começou. Trocou de profissional sem dizer a sala, vai para a sala dele |
+| `POST /agenda/compromissos/{id}/situacao` [MovimentarFila ou EditarAgenda] `{versao, para, motivo?, motivo_id?}` | 409 `passo_invalido`. Cancelar pede `EditarAgenda` e `motivo` ou `motivo_id`; reabrir cancelado pede `EditarAgenda`. `finalizado` volta para `atendimento` enquanto não houver evolução encerrada: 409 `tem_evolucao`. Com o módulo `painel_chamada`, chegar dá a `senha` do dia |
+| `POST /agenda/compromissos/{id}/retorno` [EditarAgenda ou EditarProntuario] `{versao, em?, dispensa?}` | Até quando voltar, ou por que não precisa. O prazo nasce sozinho ao finalizar, se o tipo tem `retorno_dias` |
+| `GET /agenda/retornos?profissional_id&cursor` [VerAgenda] [módulo `retorno_no_prazo`] | Quem precisa voltar e não marcou: `{itens: [{id, paciente, telefone, profissional_id, tipo_id, atendido_em, retorno_em, atrasado_dias, versao}], cursor}` |
+| `POST /agenda/trocar` [EditarAgenda] `{a: {id, versao}, b: {id, versao}}` | `{itens: [2]}`. Um no lugar do outro, cada um com a própria duração |
+| `GET /agenda/encaixe?profissional_id&tipo_id&inicio&duracao_min` [VerAgenda] [módulo `encaixe_certo`] | `{duracao_min, espera_min, maior_atraso_min, atrasados: [{id, paciente, inicio, atraso_min}], melhores: [{inicio, atraso_min, espera_min}]}`. `espera_min` é de quem entra; `melhores` traz até 3 pontos do dia |
+| `POST /agenda/series/ver` [EditarAgenda] `{profissional_id, tipo_id, inicio, cada_dias, vezes, duracao_min?}` | Confere sem gravar: `{itens: [{inicio, livre, por_que: ocupado, bloqueado, fora_do_horario ou null, perto: [vagas]}]}` |
+| `POST /agenda/series` [EditarAgenda] `{id?, nome?, paciente_id, profissional_id, sala_id?, tipo_id, convenio_id?, equipamento_id?, duracao_min?, nota?, inicios: [de 2 a 60]}` | 201 `{id, itens}`. Ou entram todos, ou nenhum |
+| `GET /agenda/series/{id}` [VerAgenda], `PATCH` [EditarAgenda] `{a_partir, versao, inicio?, duracao_min?, profissional_id?, sala_id?, tipo_id?}` | Muda este e os seguintes que ainda não aconteceram, guardando a distância entre eles. Para mudar um só, use o `PATCH` do compromisso |
+| `POST /agenda/series/{id}/cancelar` [EditarAgenda] `{a_partir?, motivo?, motivo_id?}` | Os que ainda não aconteceram |
+| `GET /agenda/catalogo` [VerAgenda] | `{salas, equipamentos, motivos, tipos}` com tudo, também o que saiu de uso. Cada tipo traz `profissionais: [{id, duracao_min, preco}]` |
+| `PUT /agenda/salas/{id}`, `/equipamentos/{id}` `{versao, nome, ordem?, ativo?}`, `/motivos/{id}` `{versao, uso: cancelamento ou falta, nome, ordem?, ativo?}`, `/tipos/{id}` `{versao, nome, duracao_min, cor?, preparo?, preco?, retorno_dias?, online?, ordem?, ativo?, profissionais?}` [GerenciarEquipe] | `versao` 0 cria. 409 `nome_repetido` em motivo. Preço e duração do profissional ganham dos do tipo |
+| `GET /agenda/vagas?profissional_id&tipo_id&de&dias` [VerAgenda] | `{itens: [{profissional_id, sala_id, inicio, fim}]}`, no máximo 60. Dentro do horário da clínica. Sem `profissional_id`, todos que fazem o tipo. `dias` até 42, padrão 7 |
 | `GET /agenda/espera` [VerAgenda] | `{itens: [{id, paciente: {id, nome}, profissional_id, tipo_id, preferencia, criado_em, versao}], cursor}`, quem espera há mais tempo primeiro |
 | `POST /agenda/espera` [EditarAgenda], `DELETE /agenda/espera/{id}` | `{id?, paciente_id, profissional_id?, tipo_id, preferencia?}`: 201 item. Sair: 204 |
 | `POST /agenda/bloqueios` [EditarAgenda], `DELETE /agenda/bloqueios/{id}` | `{id?, profissional_id?, sala_id?, inicio, fim, motivo, manter?}`: 201 bloqueio. Sem pessoa e sem sala, fecha a clínica. 409 `tem_compromisso` se já há gente marcada; `manter: true` bloqueia e deixa como está. Tirar: 204 |
@@ -67,6 +90,9 @@ Situação: `marcado`, `confirmado`, `chegou`, `atendimento`, `finalizado`, `fal
 | `GET /atendimentos/{id}` [VerProntuario] | `{id, situacao, paciente: {id, nome, nome_social, nascimento, convenio}, alergias: [...], profissional: {id, nome}, compromisso_id, texto, marcas, exame, comecou_em, encerrado_em, resumo_hash, adendos: [{id, texto, autor, criado_em}], receitas: [{id, situacao, itens}], versao}` |
 | `PUT /atendimentos/{id}/rascunho` [EditarProntuario] `{versao, texto?, marcas?, exame?}` | `{versao}`. Mande só a parte que mudou, inteira. Só o dono. 409 `versao_antiga` ou `encerrado`, e nada é sobrescrito. Repetir o mesmo envio depois de uma queda de rede devolve a versão já gravada. Não entra no histórico nem vira evento |
 | `POST /atendimentos/{id}/encerrar` [EditarProntuario] `{versao, pin}` | `{versao, encerrado_em, resumo_hash}`. Só o dono. Fecha, guarda o resumo SHA-256 e finaliza o compromisso. 422 `pin_errado`, `falta_conduta`; 409 `encerrado` |
+| `GET /atendimentos/{id}/mover?paciente_id` [EditarProntuario] | Levar o rascunho para a pessoa certa: `{pode, por_que_nao, versao, volta: [frases]}` |
+| `POST /atendimentos/{id}/mover` [EditarProntuario] `{versao, paciente_id, motivo}` | `{versao, paciente_id, compromisso_id, feito}`. Só antes de encerrar. 409 `encerrado`, `mesmo_paciente`, `tem_assinado`, `ja_aberto` |
+| `POST /atendimentos/{id}/engano` [EditarProntuario] `{versao, pin, motivo}` | Evolução encerrada no paciente errado. Continua legível em `GET /atendimentos/{id}`, com `enganado_em` e `enganado_motivo`, e sai da linha: `GET /pacientes/{id}/linha?enganos=true` traz só essas. 409 `aberto`, `ja_marcado` |
 | `POST /atendimentos/{id}/adendos` [EditarProntuario] `{id?, texto, pin}` | 201 `{id, texto, autor, criado_em}`. Só em atendimento encerrado: 409 `aberto` |
 | `GET /atendimentos/{id}/papel` [VerProntuario] | PDF da evolução, com os adendos. Aberto sai com "rascunho" atravessado. Entra no histórico de leitura |
 | `GET /pacientes/{id}/linha?cursor` [VerProntuario] | Linha do tempo, 30 por vez: `{itens: [{tipo: "atendimento" ou "receita", id, quando, profissional, resumo, situacao}], cursor}`. `profissional` é o nome |
@@ -95,6 +121,7 @@ A receita traz `folhas`: `[{tipo, itens, vias, validade, papel}]`, uma por papel
 | `POST /eu/certificado/confirmar` `{arquivo, senha, pin}` | 201, igual ao `GET`. Troca o que houver. A senha do arquivo não fica guardada |
 | `DELETE /eu/certificado` `{pin}` | 204. A chave é apagada, a lembrança de quem assinou fica |
 | `GET, POST, DELETE /clinica/certificado`, `POST /clinica/certificado/confirmar` [ConfigurarFaturamento] | O da empresa, só para nota fiscal. Não assina papel de ninguém |
+| `GET /para-assinar` [Prescrever] | O que esta pessoa começou e não assinou, do mais antigo, até 30: `{itens: [{tipo, id, versao, titulo, dentro, quando, paciente: {id, nome}}]}` |
 | `POST /assinar-lote` [Prescrever] `{pin, itens: [{tipo, id, versao, cientes?, cid_autorizado?}]}` | De 1 a 30, `tipo` `receita`, `infusao` ou `documento`. `{digital, aviso_certificado, itens: [{tipo, id, assinado, erro?: {codigo, mensagem}}]}`: um que falha não segura os outros |
 | `GET /c/{codigo}`, sem sessão | `{documento, vale, emissor, emitido_em, cancelado_em, assinado_por}`. `documento` é só a família do papel. Nunca o conteúdo nem de quem é. 404 se não for desta clínica |
 | `POST /c/{codigo}` `{segredo}`, sem sessão | Com o código secreto do papel: também `titulo`, `paciente` e `sha256`. 422 `segredo_errado`, 429 depois de dez erros em dez minutos |

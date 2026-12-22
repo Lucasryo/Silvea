@@ -2,10 +2,11 @@
   import type { Repasse } from '../dinheiro/tipos';
   import { comSinal, reais } from '../nucleo/dinheiro';
   import { plural } from '../nucleo/texto';
+  import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import { rio, type Qual } from './conta';
   /** Do atendimento ao que a pessoa recebe. Cada braço que sai tem a largura do valor, e o valor em texto ao lado. */
-  const { r, teto, i = 0, so = false, onver }: { r: Repasse; teto: number; i?: number; so?: boolean; onver: (q: Qual | 'ajuste', de: Origem) => void } = $props();
+  const { r, teto, i = 0, so = false, onver, onpapel }: { r: Repasse; teto: number; i?: number; so?: boolean; onver: (q: Qual | 'ajuste', de: Origem) => void; onpapel?: ((de: Origem) => void) | undefined } = $props();
   const X = 126;
   const g = $derived(rio(r, teto, X));
   let aceso = $state<Qual | 'ajuste' | null>(null);
@@ -21,7 +22,6 @@
 </script>
 
 <section class="pessoa sobe" style:--i={i} aria-label={r.profissional.nome}>
-  <h2 class="corta">{r.profissional.nome}</h2>
   <div class="quadro">
     <svg class={{ aceso }} width={X} height="440" viewBox="0 0 {X} 440" aria-hidden="true">
       <g class="desce">
@@ -39,22 +39,17 @@
     {/each}
     <button class="recebe" onclick={(e) => onver('a_receber', origemDe(e))} onpointerenter={() => (aceso = 'a_receber')} onpointerleave={() => (aceso = null)}><span>{r.a_receber < 0 ? 'Fica devendo' : 'A receber'}</span><strong>{reais(Math.abs(r.a_receber))}</strong></button>
   </div>
-  {#if !so}<button class="bt todo" onclick={(e) => onver('a_receber', origemDe(e))}>Ver linha a linha</button>{/if}
+  <div class="linha">{#if !so}<button class="bt cresce" onclick={(e) => onver('a_receber', origemDe(e))}>Ver linha a linha</button>{/if}{#if onpapel}<button class="bt cresce" onclick={(e) => onpapel(origemDe(e))}><Icone nome="papel" t={17} />Ver no papel</button>{/if}</div>
 </section>
 
 <style>
   .pessoa {
     min-width: 0;
-    padding-top: 16px;
-    border-top: 1px solid var(--linha);
-  }
-  h2 {
-    font-size: 16px;
   }
   .quadro {
     position: relative;
     height: 440px;
-    margin: 14px 0 18px;
+    margin: 2px 0 12px;
   }
   svg {
     position: absolute;

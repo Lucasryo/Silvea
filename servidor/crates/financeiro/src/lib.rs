@@ -2,14 +2,19 @@
 //! Contrato em `docs/API-GESTAO.md`.
 
 mod autorizacoes;
+mod balcao;
 mod caixa;
 mod chance;
 mod conta;
+mod corrige;
+mod desfazer;
 mod dinheiro;
 mod direcao;
+mod extrato;
 mod ocupacao;
 mod orcamentos;
 mod papel;
+mod pix;
 mod precos;
 mod producao;
 mod regras;
@@ -21,6 +26,9 @@ use axum::{
     routing::{get, patch, post, put},
 };
 use nucleo::App;
+
+pub use desfazer::area;
+pub use pix::da_vez as pix_da_vez;
 
 pub fn rotas() -> Router<App> {
     Router::new()
@@ -39,6 +47,15 @@ pub fn rotas() -> Router<App> {
         .route("/caixa", get(caixa::lista).post(caixa::lanca))
         .route("/caixa/{id}/confirmar", post(caixa::confirma))
         .route("/caixa/{id}/cancelar", post(caixa::cancela))
+        .route("/caixa/{id}/devolver", post(corrige::devolve))
+        .route("/caixa/{id}/forma", post(corrige::troca_forma))
+        .route("/caixa/{id}/dividir", post(corrige::divide))
+        .route("/caixa/{id}/desconto", post(corrige::desconta))
+        .route("/caixa/{id}/pix", get(pix::cobra))
+        .route("/balcao/{compromisso_id}", get(balcao::ve).post(balcao::recebe))
+        .route("/caixa/extrato", post(extrato::le))
+        .route("/caixa/extrato/confirmar", post(extrato::confirma))
+        .route("/pix", get(pix::ve).put(pix::troca))
         .route("/producao", post(producao::lanca))
         .route("/producao/{id}", patch(producao::muda))
         .route("/repasses", get(repasses::resumo))
@@ -48,6 +65,7 @@ pub fn rotas() -> Router<App> {
         .route("/repasses/regras/{id}/encerrar", post(regras::encerra))
         .route("/repasses/ajustes", post(regras::ajusta))
         .route("/repasses/fechar", post(repasses::fecha))
+        .route("/repasses/reabrir", post(repasses::reabre))
         .route("/direcao", get(direcao::direcao))
         .route("/metas/{mes}", put(direcao::define_meta))
 }

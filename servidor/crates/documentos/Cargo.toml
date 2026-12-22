@@ -14,6 +14,8 @@ nucleo.workspace = true
 assinatura.workspace = true
 # Assinar em lote junta documento, receita e folha de infusão num PIN só.
 clinico.workspace = true
+# O Pix da próxima parcela, no link do orçamento.
+financeiro.workspace = true
 axum.workspace = true
 moka.workspace = true
 papel.workspace = true

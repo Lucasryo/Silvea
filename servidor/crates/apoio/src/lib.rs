@@ -8,11 +8,14 @@ use axum::{
     Router,
     body::Body,
     http::{HeaderMap, HeaderName, Request, StatusCode, header},
+    middleware::from_fn_with_state,
+    response::Response,
 };
 use futures_util::StreamExt as _;
 use nucleo::{
     App, Cargo, Config,
     banco::conecta,
+    desfazer::{self, Area, Motor},
     novo_id,
     sessao::{COOKIE, novo_token},
 };
@@ -62,7 +65,7 @@ pub struct Casa {
 
 pub struct Banca {
     pub app: App,
-    rotas: Router,
+    pub rotas: Router,
     /// Conexão de dono, que enxerga tudo. Só para preparar e conferir.
     pub dono: PgPool,
     /// `casas[0]` é a Lumiar e `casas[1]` é a Aroeira.
@@ -73,6 +76,16 @@ impl Banca {
     /// Chame de um `#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]` que recebe `PgPool`.
     pub async fn nova(dono: PgPool, rotas: Router<App>) -> Self {
         Self::nova_com(dono, |app| rotas.with_state(app)).await
+    }
+
+    /// Com o motor de desfazer ligado por fora, como no programa.
+    pub async fn com_motor(dono: PgPool, rotas: Router<App>, area: Area) -> Self {
+        Self::nova_com(dono, |app| {
+            let motor = Motor::novo(vec![area]);
+            let por_fora = from_fn_with_state((app.clone(), motor.clone()), desfazer::camada);
+            rotas.merge(desfazer::rotas(motor)).layer(por_fora).with_state(app)
+        })
+        .await
     }
 
     /// Para montar as rotas com o `App` na mão, como o programa inteiro faz.
@@ -115,6 +128,98 @@ impl Banca {
         let cookie = token.map(|t| format!("{COOKIE}={t}"));
         let (status, _, corpo) = self.pede_cru(slug, cookie.as_deref(), metodo, rota, corpo).await;
         (status, corpo)
+    }
+
+    /// Tudo o que o desfazer promete repor, linha por linha, sem a `versao`, que só anda para a frente.
+    pub async fn foto(&self, n: usize) -> Value {
+        let tabelas: Vec<(String, String)> =
+            sqlx::query_as("select tabela, clinica from passo_tabelas order by tabela")
+                .fetch_all(&self.dono)
+                .await
+                .unwrap();
+        let mut foto = serde_json::Map::new();
+        for (tabela, clinica) in tabelas {
+            // O que não vale mais fica guardado, e não conta: a volta não apaga, ela anula.
+            let vale = match tabela.as_str() {
+                "lancamentos" | "producao" | "orcamentos" => "situacao <> 'cancelado'",
+                "autorizacoes" => "situacao <> 'cancelada'",
+                "orcamento_contatos" | "repasse_ajustes" => "desfeito_em is null",
+                "repasse_fechamentos" => "reaberto_em is null",
+                "recados" => "apagado_em is null",
+                "alergias" => "retirada_em is null",
+                "rdo_anotacoes" => "tirada_em is null",
+                "chamadas" => "tirada_em is null",
+                "usuarios" => "ativo",
+                "arcadas" => "dentes <> '{}' or plano <> '[]'",
+                _ => "true",
+            };
+            let sql = if tabela == "estoque_movimentos" {
+                // Aqui a volta é um movimento contrário: o que importa é a soma.
+                "select coalesce(jsonb_agg(to_jsonb(x) order by to_jsonb(x)::text), '[]') from ( \
+                   select item_id, lote_id, tipo, destino, sum(quantidade) as soma from estoque_movimentos \
+                   where clinica_id = $1 group by 1, 2, 3, 4 having sum(quantidade) <> 0) x"
+                    .to_owned()
+            } else {
+                format!(
+                    "select coalesce(jsonb_agg(to_jsonb(t) - '{{versao,lido_ate,pin_erros,pin_preso_ate}}'::text[] order by (to_jsonb(t) - '{{versao,lido_ate,pin_erros,pin_preso_ate}}'::text[])::text), '[]') \
+                     from {tabela} t where {clinica} = $1 and {vale}"
+                )
+            };
+            let v: Value = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+                .bind(self.casas[n].id)
+                .fetch_one(&self.dono)
+                .await
+                .unwrap();
+            foto.insert(tabela, v);
+        }
+        Value::Object(foto)
+    }
+
+    /// O último passo gravado na casa.
+    pub async fn passo(&self, n: usize) -> Uuid {
+        sqlx::query_scalar("select id from passos where clinica_id = $1 order by id desc limit 1")
+            .bind(self.casas[n].id)
+            .fetch_one(&self.dono)
+            .await
+            .unwrap()
+    }
+
+    /// Lê a prévia e diz sim. `ida` é `desfazer` ou `refazer`. Motivo e PIN vão só quando a prévia pede.
+    pub async fn volta(&self, n: usize, c: Cargo, passo: Uuid, ida: &str) -> (StatusCode, Value) {
+        let rota = format!("/passos/{passo}/{ida}");
+        let (st, p) = self.pede(n, c, "GET", &rota, None).await;
+        if st != StatusCode::OK || p["pode"] != Value::Bool(true) {
+            return (st, p);
+        }
+        let mut sim = serde_json::json!({ "versao": p["versao"] });
+        if p["pede"]["motivo"] == Value::Bool(true) {
+            sim["motivo"] = "Foi engano no balcão".into();
+        }
+        if p["pede"]["pin"] == Value::Bool(true) {
+            sim["pin"] = PIN.into();
+        }
+        self.pede(n, c, "POST", &rota, Some(sim)).await
+    }
+
+    /// Faz, desfaz, refaz e desfaz de novo, conferindo o banco inteiro a cada parada. Devolve o que a ação
+    /// respondeu, a prévia, e deixa o banco como estava antes dela.
+    pub async fn vai_e_volta(&self, c: Cargo, metodo: &str, rota: &str, corpo: Value) -> (Value, Value) {
+        let antes = self.foto(0).await;
+        let (st, feito) = self.pede(0, c, metodo, rota, Some(corpo)).await;
+        assert!(st.is_success(), "{metodo} {rota}: {st} {feito}");
+        let passo = self.passo(0).await;
+        let depois = self.foto(0).await;
+        let (st, previa) = self.pede(0, c, "GET", &format!("/passos/{passo}/desfazer"), None).await;
+        assert_eq!((st, &previa["pode"]), (StatusCode::OK, &Value::Bool(true)), "{rota}: {previa}");
+        assert!(!previa["volta"].as_array().unwrap().is_empty(), "{rota} sem frase: {previa}");
+        assert_eq!(self.foto(0).await, depois, "a prévia mexeu no banco");
+        for (ida, certa) in [("desfazer", &antes), ("refazer", &depois), ("desfazer", &antes)] {
+            let (st, r) = self.volta(0, c, passo, ida).await;
+            assert_eq!(st, StatusCode::OK, "{ida} {rota}: {r}");
+            assert!(r["passo"].is_string(), "{ida} {rota}: {r}");
+            igual(&self.foto(0).await, certa, &format!("{ida} {rota}"));
+        }
+        (feito, previa)
     }
 
     /// O pedido com o cookie escrito inteiro, e os cabeçalhos da resposta: serve para a plataforma, que tem outra
@@ -163,6 +268,19 @@ impl Banca {
         corpo: Vec<u8>,
         mais: &[(HeaderName, &str)],
     ) -> (StatusCode, HeaderMap, Vec<u8>) {
+        le(self.abre(n, c, metodo, rota, corpo, mais).await).await
+    }
+
+    /// Manda o pedido e devolve a resposta sem ler o corpo: serve para fazer de conta que a rede de quem baixa é lenta.
+    pub async fn abre(
+        &self,
+        n: usize,
+        c: Cargo,
+        metodo: &str,
+        rota: &str,
+        corpo: Vec<u8>,
+        mais: &[(HeaderName, &str)],
+    ) -> Response {
         let casa = &self.casas[n];
         let mut p = Request::builder()
             .method(metodo)
@@ -177,7 +295,7 @@ impl Banca {
         for (k, v) in mais {
             p = p.header(k, *v);
         }
-        self.manda(p.body(Body::from(corpo)).unwrap()).await
+        self.rotas.clone().oneshot(p.body(Body::from(corpo)).unwrap()).await.unwrap()
     }
 
     /// Pede um papel e devolve o que está escrito nele, com um espaço entre as palavras. Quando não vem PDF, devolve o
@@ -216,16 +334,26 @@ impl Banca {
     }
 
     async fn manda(&self, p: Request<Body>) -> (StatusCode, HeaderMap, Vec<u8>) {
-        let r = self.rotas.clone().oneshot(p).await.unwrap();
-        let (status, cabeca) = (r.status(), r.headers().clone());
-        let (mut partes, mut tudo) = (r.into_body().into_data_stream(), vec![]);
-        while let Some(p) = partes.next().await {
-            tudo.extend_from_slice(&p.unwrap());
-            assert!(tudo.len() <= 64 << 20, "resposta sem fim");
-        }
-        // A compressão lê de novo depois do fim. Resposta que entra em pânico aí chega cortada no navegador.
-        assert!(partes.next().await.is_none());
-        (status, cabeca, tudo)
+        le(self.rotas.clone().oneshot(p).await.unwrap()).await
+    }
+}
+
+async fn le(r: Response) -> (StatusCode, HeaderMap, Vec<u8>) {
+    let (status, cabeca) = (r.status(), r.headers().clone());
+    let (mut partes, mut tudo) = (r.into_body().into_data_stream(), vec![]);
+    while let Some(p) = partes.next().await {
+        tudo.extend_from_slice(&p.unwrap());
+        assert!(tudo.len() <= 64 << 20, "resposta sem fim");
+    }
+    // A compressão lê de novo depois do fim. Resposta que entra em pânico aí chega cortada no navegador.
+    assert!(partes.next().await.is_none());
+    (status, cabeca, tudo)
+}
+
+/// Compara duas fotos e mostra só a tabela que mudou.
+pub fn igual(a: &Value, b: &Value, onde: &str) {
+    for (t, v) in a.as_object().unwrap() {
+        assert_eq!(v, &b[t], "{onde}: {t}");
     }
 }
 

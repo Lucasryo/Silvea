@@ -90,7 +90,7 @@
     border-color: var(--linha-forte);
   }
   .alerta {
-    border-color: var(--ambar);
+    border-color: color-mix(in srgb, var(--atencao) 55%, #fff);
   }
   .topo {
     display: flex;
@@ -170,7 +170,7 @@
     min-height: var(--alvo);
     padding: 0 15px;
     border: 1px solid var(--linha-forte);
-    border-radius: 999px;
+    border-radius: 6px;
     font-size: 13px;
     font-weight: 500;
   }

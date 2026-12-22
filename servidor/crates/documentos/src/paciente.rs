@@ -41,6 +41,7 @@ pub async fn abre(
         Assunto::Orcamento => orcamento(&mut tx, &l).await?,
         Assunto::Preconsulta => preconsulta::para_o_paciente(&mut tx, &b.clinica, &l).await?,
         Assunto::Chegada => chegada::para_o_paciente(&mut tx, &b.clinica, &l).await?,
+        Assunto::Agendar => agendar(&mut tx, &app, &b, &l).await?,
         Assunto::Opiniao => opiniao::para_o_paciente(&mut tx, &l).await?,
     }
     // Cancelado ou trocado depois do envio: para quem está de fora, é um link que não abre.
@@ -65,6 +66,37 @@ macro_rules! apelido {
 pub(crate) use apelido;
 
 pub type Conteudo = Option<(String, Value)>;
+
+/// O que dá para marcar sozinho e o que já está marcado. Os horários livres vêm à parte, por tipo.
+async fn agendar(tx: &mut Tx, app: &App, b: &Batida, l: &Aberto) -> Resposta<Conteudo> {
+    let ajustes = app.ajustes(b.clinica.id).await?;
+    if nucleo::modulos::acha("agendamento_online")
+        .is_none_or(|m| nucleo::modulos::estado(&ajustes, m) == "desligado")
+    {
+        return Ok(None);
+    }
+    Ok(sqlx::query_as(concat!(
+        "select ",
+        apelido!(),
+        ", jsonb_build_object( \
+             'tipos', (select coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'nome', t.nome, 'duracao_min', t.duracao_min, \
+                     'preparo', t.preparo, 'profissionais', t.quem) order by t.ordem, t.nome), '[]') \
+                 from (select t.*, (select jsonb_agg(jsonb_build_object('id', d.id, 'nome', d.nome) order by d.nome) \
+                         from profissional_tipos pt join profissionais d on d.id = pt.profissional_id and d.ativo \
+                         where pt.tipo_id = t.id) as quem \
+                     from tipos_atendimento t where t.ativo and t.online limit 60) t where t.quem is not null), \
+             'marcados', (select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'inicio', c.inicio, 'tipo', c.tipo, \
+                     'profissional', c.profissional) order by c.inicio), '[]') \
+                 from (select c.id, c.inicio, t.nome as tipo, d.nome as profissional from compromissos c \
+                         join tipos_atendimento t on t.id = c.tipo_id join profissionais d on d.id = c.profissional_id \
+                         where c.paciente_id = p.id and c.inicio > now() and c.situacao in ('marcado', 'confirmado') \
+                         order by c.inicio limit 20) c)) \
+         from pacientes p where p.id = $1"
+    ))
+    .bind(l.paciente_id)
+    .fetch_optional(&mut **tx)
+    .await?)
+}
 
 async fn documento(tx: &mut Tx, l: &Aberto) -> Resposta<Conteudo> {
     Ok(sqlx::query_as(concat!(
@@ -104,7 +136,7 @@ async fn receita(tx: &mut Tx, l: &Aberto) -> Resposta<Conteudo> {
 
 /// Ver conta para a clínica saber que chegou, sem mexer na versão: a tela do financeiro não perde o que edita.
 async fn orcamento(tx: &mut Tx, l: &Aberto) -> Resposta<Conteudo> {
-    Ok(sqlx::query_as(concat!(
+    let c: Conteudo = sqlx::query_as(concat!(
         "with v as (update orcamentos set visto_em = now(), visto_vezes = visto_vezes + 1 \
              where id = $1 and situacao = 'enviado') \
          select ",
@@ -123,7 +155,13 @@ async fn orcamento(tx: &mut Tx, l: &Aberto) -> Resposta<Conteudo> {
     ))
     .bind(l.assunto_id)
     .fetch_optional(&mut **tx)
-    .await?)
+    .await?;
+    let Some((nome, mut v)) = c else { return Ok(None) };
+    // Só depois que a clínica fechou. Antes disso ninguém deve nada.
+    if v["situacao"] == "fechado" {
+        v["a_pagar"] = json!(financeiro::pix_da_vez(tx, l.assunto_id).await?);
+    }
+    Ok(Some((nome, v)))
 }
 
 /// Assinatura com o dedo ou com o nome escrito.

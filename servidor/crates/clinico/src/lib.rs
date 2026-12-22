@@ -7,6 +7,8 @@ mod atendimentos;
 pub mod avisos;
 mod catalogo;
 mod ficha;
+mod desfazer;
+mod engano;
 mod frases;
 mod infusao;
 mod leitura;
@@ -20,6 +22,7 @@ use axum::{
     Router,
     routing::{get, post, put},
 };
+pub use desfazer::area;
 use nucleo::App;
 
 pub fn rotas() -> Router<App> {
@@ -32,6 +35,8 @@ pub fn rotas() -> Router<App> {
         .route("/atendimentos/{id}/adendos", post(atendimentos::adendo))
         .route("/pacientes/papel", get(ficha::vazia))
         .route("/pacientes/{id}/papel", get(ficha::do_paciente))
+        .route("/atendimentos/{id}/mover", get(engano::ve).post(engano::move_de_paciente))
+        .route("/atendimentos/{id}/engano", post(engano::marca))
         .route("/pacientes/{id}/linha", get(pacientes::linha))
         .route("/pacientes/{id}/alergias", get(pacientes::alergias).post(pacientes::registra_alergia))
         .route("/pacientes/{id}/alergias/{alergia}/retirar", post(pacientes::retira_alergia))

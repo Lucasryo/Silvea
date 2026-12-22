@@ -1,102 +1,151 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
-  import { agenda } from '../agenda/estado.svelte';
+  import { onMount, tick } from 'svelte';
   import { Fonte, vigia } from '../dinheiro/fonte.svelte';
-  import { busca, le } from '../nucleo/api';
-  import { rota } from '../nucleo/rota.svelte';
-  import { sessao } from '../nucleo/sessao.svelte';
-  import { diaCheio } from '../nucleo/tempo';
-  import { plural } from '../nucleo/texto';
-  import { avisos } from '../nucleo/avisos.svelte';
   import { ia } from '../ia/pede.svelte';
-  import Gota from '../pecas/Gota.svelte';
+  import { busca, le } from '../nucleo/api';
+  import { avisos } from '../nucleo/avisos.svelte';
+  import { liga, rota } from '../nucleo/rota.svelte';
+  import { sessao } from '../nucleo/sessao.svelte';
+  import { alta, diaCheio } from '../nucleo/tempo';
   import type { Lista } from '../nucleo/tipos';
+  import { agenda } from '../agenda/estado.svelte';
+  import Gota from '../pecas/Gota.svelte';
+  import { TEM_PAPEL } from '../pecas/novas/papel';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
+  import Acha from '../pecas/novas/Acha.svelte';
+  import AltoDoPapel from '../pecas/novas/AltoDoPapel.svelte';
+  import Faixa from '../pecas/novas/Faixa.svelte';
+  import Osso from '../pecas/novas/Osso.svelte';
   import Pop from '../pecas/Pop.svelte';
   import Vazio from '../pecas/Vazio.svelte';
-  import { antesDe, cabe, cabeca, contra, dizAntes, dizPeriodo, mostra, periodo, principal } from './leitura';
+  import { arruma } from './arruma';
+  import Equipe from './Equipe.svelte';
+  import { antesDe, compara, dizAntes, dizPeriodo, filtraveis, mostra, periodo, periodoDoEndereco, recorta, vitrine } from './leitura';
+  import Partes from './Partes.svelte';
   import PopEscolhe from './PopEscolhe.svelte';
+  import PopFiltro from './PopFiltro.svelte';
+  import PopLeva from './PopLeva.svelte';
   import PopPeriodo from './PopPeriodo.svelte';
   import TabelaViva from './Tabela.svelte';
   import type { Modelo, Periodo, Relatorio } from './tipos';
 
-  /** A pergunta é uma frase, e cada pedaço sublinhado se troca com um toque. O endereço guarda tudo: dá para mandar para alguém. */
-  const q = (k: string): string | null => rota.parametros.get(k);
-  const ehDia = (t: string | null): t is string => /^\d{4}-\d\d-\d\d$/.test(t ?? '');
-  const pedido = $derived<Periodo>({ de: q('de') ?? '', ate: q('ate') ?? '' });
-  const p = $derived<Periodo>(ehDia(pedido.de) && ehDia(pedido.ate) && cabe(pedido) ? pedido : periodo('mes', sessao.hoje));
-  const quem = $derived(q('quem') ?? '');
+  /** Um relatório aberto: o número, a tabela que o explica e o filtro. O endereço guarda qual, quando e de quem. */
+  const { id }: { id: string } = $props();
+  const p = $derived<Periodo>(periodoDoEndereco(rota.parametros) ?? periodo('mes', sessao.hoje));
+  const quem = $derived(rota.parametros.get('quem') ?? '');
   const lista = new Fonte(() => le<Lista<Modelo>>('/relatorios'));
   const modelos = $derived(lista.dado?.itens ?? []);
-  const m = $derived(modelos.find((x) => x.id === rota.pedacos[1]) ?? modelos[0]);
-  const chama = (x: Periodo, mais: Record<string, string> = {}): string => `/relatorios/${m!.id}${busca({ ...x, profissional_id: m!.por_profissional ? quem : '', ...mais })}`;
-  const f = new Fonte(async () => (m ? { p, r: await le<Relatorio>(chama(p)) } : null));
+  const m = $derived(modelos.find((x) => x.id === id));
+  const chama = (x: Periodo, mais: Record<string, string> = {}): string => `/relatorios/${id}${busca({ ...x, profissional_id: m?.por_profissional ? quem : '', ...mais })}`;
+  const f = new Fonte(async () => (m ? arruma(await le<Relatorio>(chama(p))) : null));
   /** O mesmo pedaço de antes chega depois, sem segurar a tela. Se falhar, a tela só não compara. */
-  const a = new Fonte(async () => (m ? { id: m.id, p: antesDe(p), r: await le<Relatorio>(chama(antesDe(p))) } : null));
+  const a = new Fonte(async () => (m ? { id: m.id, p: antesDe(p), r: arruma(await le<Relatorio>(chama(antesDe(p)))) } : null));
   onMount(() => {
     void lista.busca();
     if (sessao.tem('ia_numeros')) ia.busca().catch(() => {});
     return vigia(['caixa', 'producao', 'orcamento', 'opiniao', 'estoque'], () => m && void f.busca());
   });
+  let texto = $state('');
+  let so = $state.raw<Record<number, string[]>>({});
+  let limpo = '';
   $effect(() => {
-    void [m?.id, p.de, p.ate, quem];
+    void [p.de, p.ate, quem];
     if (!m) return;
-    void f.busca().then(() => f.dado?.r.total && a.busca());
+    // O filtro vale para as colunas deste relatório: trocou, começa de novo.
+    if (limpo !== m.id) [limpo, texto, so] = [m.id, '', {}];
+    void f.busca().then(() => a.busca());
   });
-  const r = $derived(f.dado?.r ?? null);
+  const r = $derived(f.dado && f.dado.id === id ? f.dado : null);
+  const t = $derived(r && recorta(r, texto, so));
+  const filtrado = $derived(Boolean(r && t !== r));
+  const filtros = $derived(r ? filtraveis(r) : []);
   const antes = $derived(a.dado && r && a.dado.id === r.id && a.dado.p.de === antesDe({ de: r.de, ate: r.ate }).de ? a.dado : null);
-  const i = $derived(r ? principal(r) : -1);
-  const muda = $derived(r && antes?.r.total && i >= 0 ? contra(r.colunas[i]!.tipo, r.total?.[i] ?? null, antes.r.total[i] ?? null) : '');
-  const vai = (id: string, x: Periodo, k: string): void => rota.vai(`/relatorios/${id}${busca({ de: x.de, ate: x.ate, quem: k })}`, true);
-  const nomeDe = $derived(agenda.profissionais.find((x) => x.id === quem)?.nome);
-  type Aberto = { q: 'qual' | 'quando' | 'quem' | 'leva' | 'como' | 'pergunta'; de: Origem };
+  const v = $derived(r && t && t.linhas.length ? vitrine(r.id, t) : null);
+  const inteiro = $derived(r && v && filtrado ? mostra(v.tipo, v.i < 0 ? r.linhas.length : (r.total?.[v.i] ?? null)) : '');
+  const deAntes = $derived(r && antes?.r.linhas.length ? vitrine(r.id, antes.r) : null);
+  const muda = $derived(v && !filtrado ? compara(v, deAntes) : '');
+  const vai = (outro: string, x: Periodo, k: string): void => rota.vai(`/relatorios/${outro}${busca({ de: x.de, ate: x.ate, quem: k })}`, true);
+  const nomeDe = $derived(m?.por_profissional ? agenda.profissionais.find((x) => x.id === quem)?.nome : undefined);
+  const dizFiltro = $derived([...filtros.filter((x) => so[x.i]?.length).map((x) => `${x.nome}: ${so[x.i]!.join(', ')}`), ...(texto.trim() ? [`com "${texto.trim()}"`] : [])].join('. '));
+  function semFiltro(): void {
+    texto = '';
+    so = {};
+  }
+  /** O PDF leva o relatório inteiro. Com filtro, sai a folha da tela, só com o que ficou nela. */
+  async function imprime(de: Origem): Promise<void> {
+    if (TEM_PAPEL && !filtrado) return void (pop = { q: 'papel', de });
+    await tick();
+    print();
+  }
+  type Aberto = { q: 'qual' | 'quando' | 'leva' | 'como' | 'pergunta' | 'papel'; de: Origem } | { q: 'filtro'; i: number; de: Origem };
   let pop = $state.raw<Aberto | null>(null);
-  const abre = (x: Aberto['q']) => (e: MouseEvent): void => void (pop = { q: x, de: origemDe(e) });
+  const abre = (x: 'qual' | 'quando' | 'leva' | 'como' | 'pergunta') => (e: MouseEvent): void => void (pop = { q: x, de: origemDe(e) });
   const some = (x: Aberto): void => void (pop === x && (pop = null));
 </script>
 
-{#if m}
-  <header class="linha larga quebra">
-    <h1 class="cresce">
-      <button class="trecho" onclick={abre('qual')}>{m.nome}</button>, <button class="trecho" onclick={abre('quando')}>{dizPeriodo(p, sessao.hoje)}</button>{#if m.por_profissional && agenda.profissionais.length > 1}, <button class="trecho" onclick={abre('quem')}>{nomeDe ? `só ${nomeDe}` : 'toda a equipe'}</button>{/if}
-    </h1>
-    <div class="linha sem-papel">
-      {#if sessao.tem('ia_numeros') && ia.pronta}<button class="bt" onclick={abre('pergunta')}><Gota t={18} />Perguntar</button>{/if}
-      <button class="bt" disabled={!r?.linhas.length} onclick={abre('leva')}><Icone nome="baixa" t={18} />Levar</button>
-    </div>
-  </header>
-  <p class="papel so-papel">{sessao.clinica?.nome}. De {diaCheio(p.de)} a {diaCheio(p.ate)}. Impresso por {sessao.eu?.usuario.nome} em {diaCheio(sessao.hoje)}.</p>
+<Faixa>
+  <Partes />
+  <span class="cresce"></span>
+  {#if sessao.tem('ia_numeros') && ia.pronta}<button class="bt" aria-label="Perguntar" onclick={abre('pergunta')}><Gota t={17} /><span class="longo">Perguntar</span></button>{/if}
+  {#if m?.por_profissional}<Equipe {quem} onmuda={(k) => vai(id, p, k)} />{/if}
+  <button class="bt" aria-label="Período: {dizPeriodo(p, sessao.hoje)}. Mudar" onclick={abre('quando')}><Icone nome="agenda" t={16} />{alta(dizPeriodo(p, sessao.hoje))}<Icone nome="baixo" t={14} /></button>
+  <button class="bt tinta" disabled={!t?.linhas.length} onclick={abre('leva')}><Icone nome="baixa" t={17} />Levar</button>
+</Faixa>
 
-  {#if r}
-    <div class={['corpo', { indo: f.indo }]}>
+<div class={['pagina', { deitada: (r?.colunas.length ?? 0) > 7 }]}>
+  {#if m}
+    <div class="so-papel"><AltoDoPapel titulo={m.nome} sub="De {diaCheio(p.de)} a {diaCheio(p.ate)}{nomeDe ? `, só ${nomeDe}` : ''}" /></div>
+    <header class="nome">
+      <a class="bt so solto sem-papel" aria-label="Todos os relatórios" href="/relatorios/lista{busca({ ...p })}" {@attach liga}><Icone nome="esq" t={18} /></a>
+      <h2 class="sem-papel"><button onclick={abre('qual')}>{m.nome}<Icone nome="baixo" t={16} /></button><small>{m.diz}</small></h2>
+      {#if v}
+        <p class="fato"><strong>{mostra(v.tipo, v.valor)}</strong><small>{v.nome}{muda && antes ? `, ${muda} ${dizAntes(antes.p)}` : inteiro ? `, de ${inteiro}` : ''}</small></p>
+      {/if}
+    </header>
+
+    {#if r && t}
       {#if r.linhas.length}
-        <div class="linha quebra larga fato">
-          <p>
-            {#if i >= 0}<strong>{mostra(r.colunas[i]!.tipo, r.total?.[i] ?? null)}</strong> <span class="apoio">{cabeca(r.colunas[i]!).toLowerCase()}{muda && antes ? `, ${muda} ${dizAntes(antes.p)}` : ''}</span>
-            {:else}<strong>{r.linhas.length}{r.cortada ? ' ou mais' : ''}</strong> <span class="apoio">{r.linhas.length === 1 ? 'linha' : 'linhas'}</span>{/if}
-          </p>
-          {#if r.definicoes.length}<button class="bt solto sem-papel" onclick={abre('como')}><Icone nome="duvida" t={18} />Como contamos</button>{/if}
+        <div class="controle sem-papel">
+          <div class="acha"><Acha nome="Procurar nas linhas" dica="Procurar nas linhas" bind:valor={texto} /></div>
+          {#each filtros as x (x.i)}{const n = $derived(so[x.i]?.length ?? 0)}<button class={['bt', { ligado: n }]} aria-label="Filtrar por {x.nome}{n ? `, ${n} escolhidos` : ''}" onclick={(e) => (pop = { q: 'filtro', i: x.i, de: origemDe(e) })}>{n === 1 ? so[x.i]![0] : x.nome}{#if n > 1}<b class="n">{n}</b>{/if}<Icone nome="baixo" t={14} /></button>{/each}
+          {#if filtrado}<button class="bt solto" onclick={semFiltro}><Icone nome="x" t={15} />Limpar</button>{/if}
+          <span class="cresce"></span>
+          {#if r.definicoes.length}<button class="bt solto" onclick={abre('como')}><Icone nome="duvida" t={17} />Como contamos</button>{/if}
         </div>
-        {#key r.id}<TabelaViva t={r} antes={antes?.r ?? null} />{/key}
-        {#if r.cortada}<p class="corte linha"><Icone nome="alerta" t={18} />Aqui aparecem as primeiras 500 linhas, e a soma é só delas. A planilha leva até 20 mil.</p>
-        {:else if antes && i >= 0}<p class="miudo sem-papel">O traço escuro é o valor {dizAntes(antes.p)}. Toque no nome de uma coluna para ordenar por ela.</p>{/if}
+        <div class={['corpo', { indo: f.indo }]}>
+          {#if t.linhas.length}{#key r.id}<TabelaViva {t} antes={filtrado ? null : (antes?.r ?? null)} />{/key}
+          {:else}<Vazio titulo="Nenhuma linha com esse filtro" texto="O período tem {r.linhas.length}. Tire o filtro para ver todas."><button class="bt" onclick={semFiltro}>Tirar o filtro</button></Vazio>{/if}
+          <p class="pe miudo">
+            <span>{filtrado ? `${t.linhas.length} de ` : ''}{r.linhas.length} {r.linhas.length === 1 ? 'linha' : 'linhas'}</span>
+            {#if r.cortada}<span class="corte"><Icone nome="alerta" t={15} />Só as primeiras 500, e a soma é delas. A planilha leva até 20 mil.</span>
+            {:else if antes?.r.total && r.total && !filtrado && r.colunas[0]?.tipo === 'texto'}<span class="sem-papel">O traço escuro é o valor {dizAntes(antes.p)}.</span>{/if}
+          </p>
+          <div class="so-papel fim">
+            {#if dizFiltro}<p><b>Filtro.</b> {dizFiltro}.</p>{/if}
+            {#if r.definicoes.length}<p><b>Como contamos.</b> {r.definicoes.join(' ')}</p>{/if}
+            <p>Impresso por {sessao.eu?.usuario.nome} em {diaCheio(sessao.hoje)}.</p>
+          </div>
+        </div>
       {:else}
         <Vazio titulo="Nada {dizPeriodo(p, sessao.hoje)}" texto={m.diz}><button class="bt" onclick={() => vai(m.id, periodo('noventa', sessao.hoje), quem)}>Ver os últimos 90 dias</button></Vazio>
       {/if}
-    </div>
-  {:else if f.erro}<Vazio titulo="Não deu para buscar" texto={f.erro}><button class="bt tinta" onclick={f.busca}>Tentar de novo</button></Vazio>{/if}
-{:else if lista.erro}<Vazio titulo="Não deu para buscar" texto={lista.erro}><button class="bt tinta" onclick={lista.busca}>Tentar de novo</button></Vazio>
-{:else if lista.dado}<Vazio titulo="Nenhum relatório para o seu cargo" texto="Quem cuida da clínica pode abrir para você em Quem pode o quê." />{/if}
+    {:else if f.erro}<Vazio titulo="Não deu para buscar" texto={f.erro}><button class="bt tinta" onclick={f.busca}>Tentar de novo</button></Vazio>
+    {:else}<Osso n={9} />{/if}
+  {:else if lista.erro}<Vazio titulo="Não deu para buscar" texto={lista.erro}><button class="bt tinta" onclick={lista.busca}>Tentar de novo</button></Vazio>
+  {:else if lista.dado}<Vazio titulo="Este relatório não está no seu cargo" texto="Veja os que você pode abrir."><a class="bt" href="/relatorios/lista" {@attach liga}>Todos os relatórios</a></Vazio>
+  {:else}<Osso n={9} />{/if}
+</div>
 
 {#if pop && m}
   {#key pop}
     <!-- svelte-ignore state_referenced_locally -->
     {const x = pop}
-    {#if x.q === 'qual'}<PopEscolhe itens={modelos} atual={m.id} de={x.de} onescolhe={(id) => vai(id, p, quem)} onfecha={() => some(x)} />
+    {#if x.q === 'qual'}<PopEscolhe itens={modelos} atual={m.id} de={x.de} onescolhe={(outro) => vai(outro, p, quem)} onfecha={() => some(x)} />
     {:else if x.q === 'quando'}<PopPeriodo {p} de={x.de} onescolhe={(n) => vai(m.id, n, quem)} onfecha={() => some(x)} />
-    {:else if x.q === 'quem'}
-      <Pop titulo="De quem?" largura={300} de={x.de} onfecha={() => some(x)}>{#snippet children(fecha)}<div class="lista">{#each [{ id: '', nome: 'Toda a equipe' }, ...agenda.profissionais] as k (k.id)}<button aria-pressed={k.id === quem} onclick={() => { vai(m.id, p, k.id); fecha(); }}>{k.nome}{#if k.id === quem}<Icone nome="certo" t={18} />{/if}</button>{/each}</div>{/snippet}</Pop>
+    {:else if x.q === 'filtro'}
+      {const c = $derived(filtros.find((k) => k.i === x.i))}
+      {#if c}<PopFiltro nome={c.nome} opcoes={c.v} sim={so[x.i] ?? []} de={x.de} onmuda={(n) => (so = { ...so, [x.i]: n })} onfecha={() => some(x)} />{/if}
     {:else if x.q === 'pergunta'}
       {#await import('../ia/PopPergunta.svelte') then { default: PopPergunta }}
         <PopPergunta hoje={sessao.hoje} relatorios={modelos.map(({ id, nome, diz }) => ({ id, nome, diz }))} pessoas={agenda.profissionais.map(({ id, nome }) => ({ id, nome }))} de={x.de} onfecha={() => some(x)}
@@ -108,111 +157,185 @@
       {/await}
     {:else if x.q === 'como' && r}
       <Pop titulo="Como contamos" de={x.de} onfecha={() => some(x)}>{#snippet children()}<ul class="como">{#each r.definicoes as d (d)}<li>{d}</li>{/each}</ul>{/snippet}</Pop>
-    {:else if x.q === 'leva' && r}
-      <Pop titulo="Levar este relatório" sub={plural(r.linhas.length, 'linha', 'linhas')} largura={340} de={x.de} onfecha={() => some(x)}>
-        {#snippet children(fecha)}
-          <div class="lista">
-            <a href="/api/v1{chama(p, { formato: 'xlsx' })}" download onclick={() => fecha()}><span class="cresce"><b>Planilha</b><small>Excel, com soma e formato de cada coluna</small></span><Icone nome="baixa" t={18} /></a>
-            <a href="/api/v1{chama(p, { formato: 'csv' })}" download onclick={() => fecha()}><span class="cresce"><b>CSV</b><small>Para outro sistema ler</small></span><Icone nome="baixa" t={18} /></a>
-            <button onclick={() => { fecha(); setTimeout(print, 200); }}><span class="cresce"><b>Papel ou PDF</b><small>Abre a impressão deste computador</small></span><Icone nome="papel" t={18} /></button>
-          </div>
-          <p class="miudo">Lista com nome de paciente fica no histórico: quem levou, qual e quando.</p>
-        {/snippet}
-      </Pop>
-    {/if}
+    {:else if x.q === 'papel' && r}{#await import('../papel/VerPapel.svelte') then { default: VerPapel }}<VerPapel titulo={r.nome} sub={alta(dizPeriodo(p, sessao.hoje))} folhas={[{ nome: r.nome, caminho: `/relatorios/${id}/papel${busca({ de: p.de, ate: p.ate, profissional_id: quem })}` }]} de={x.de} onfecha={() => some(x)} />{/await}
+    {:else if x.q === 'leva' && t}<PopLeva linhas={t.linhas.length} {filtrado} arquivo={(k) => `/api/v1${chama(p, { formato: k })}`} de={x.de} onimprime={() => void imprime(x.de)} onfecha={() => some(x)} />{/if}
   {/key}
 {/if}
 
 <style>
-  h1 {
-    min-width: min(420px, 100%);
-    line-height: 1.35;
+  .nome {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: -4px 0 12px;
   }
-  h1 .trecho {
-    text-decoration-thickness: 2px;
-    text-underline-offset: 7px;
+  .nome > a {
+    margin-left: -8px;
+  }
+  h2 {
+    flex: 1;
+    min-width: 0;
+    font-size: 17px;
+  }
+  h2 button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    margin: 0 -6px;
+    padding: 1px 6px;
+    border-radius: var(--r-p);
+    font: inherit;
+    letter-spacing: inherit;
+    text-align: left;
+  }
+  h2 button:hover {
+    background: var(--nevoa);
+  }
+  small {
+    display: block;
+    color: var(--tinta-2);
+    font-size: 13px;
+    font-weight: 400;
+    letter-spacing: 0;
+  }
+  .fato {
+    text-align: right;
+  }
+  strong {
+    display: block;
+    font-size: 23px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.03em;
+    line-height: 1.2;
+  }
+  .controle {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .acha {
+    flex: 0 1 250px;
+    min-width: 150px;
+  }
+  .acha > :global(*) {
+    width: 100%;
+  }
+  .ligado {
+    border-color: var(--cor);
+    background: var(--suave);
+    color: var(--link);
+  }
+  .n {
+    display: grid;
+    place-items: center;
+    min-width: 18px;
+    height: 18px;
+    border-radius: 6px;
+    background: var(--cor);
+    color: #fff;
+    font-size: 11.5px;
   }
   .corpo {
-    display: grid;
-    gap: 14px;
-    grid-template-columns: minmax(0, 1fr);
     transition: opacity 180ms;
   }
   .indo {
     opacity: 0.55;
   }
-  strong {
-    font-size: 23px;
-    font-weight: 600;
-    letter-spacing: -0.03em;
-  }
-  .fato .apoio {
-    font-size: 14px;
+  .pe {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    margin-top: 10px;
   }
   .corte {
-    padding: 12px 16px;
-    border-radius: var(--r);
-    background: var(--atencao-suave);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     color: var(--atencao);
-    font-size: 13px;
   }
   .so-papel {
     display: none;
-  }
-  .lista {
-    display: grid;
-    gap: 2px;
-    margin: 0 -10px 12px;
-  }
-  .lista button,
-  .lista a {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    min-height: var(--alvo);
-    padding: 8px 10px;
-    border-radius: var(--r);
-    font-weight: 500;
-  }
-  .lista :is(button, a):hover,
-  .lista [aria-pressed='true'] {
-    background: var(--nevoa);
-  }
-  b {
-    display: block;
-    font-weight: 600;
-  }
-  small {
-    display: block;
-    font-size: 12.5px;
-    font-weight: 400;
-    color: var(--tinta-2);
   }
   .como {
     display: grid;
     gap: 10px;
   }
-  @media (max-width: 760px) {
-    h1 {
-      font-size: 19px;
+  @media (max-width: 560px) {
+    .longo {
+      display: none;
+    }
+    .nome {
+      flex-wrap: wrap;
+    }
+    h2 {
+      flex-basis: 70%;
+    }
+    .fato {
+      flex-basis: 100%;
+      text-align: left;
+    }
+    .acha {
+      flex: 1 1 100%;
+    }
+  }
+  /* Página própria, para o número no pé e a folha deitada não vazarem para receita e recibo. */
+  @page relatorio {
+    size: A4;
+    margin: 14mm 14mm 16mm;
+    @bottom-right {
+      content: counter(page) ' de ' counter(pages);
+      font: 8pt Onest, sans-serif;
+      color: #57534b;
+    }
+  }
+  @page deitado {
+    size: A4 landscape;
+    margin: 12mm 14mm 15mm;
+    @bottom-right {
+      content: counter(page) ' de ' counter(pages);
+      font: 8pt Onest, sans-serif;
+      color: #57534b;
     }
   }
   @media print {
-    .so-papel {
-      display: block;
-      font-size: 11px;
-    }
-    h1 {
-      font-size: 16px;
-    }
-    h1 .trecho {
-      color: inherit;
-      text-decoration: none;
+    .pagina {
+      page: relatorio;
       padding: 0;
     }
+    .deitada {
+      page: deitado;
+    }
+    .so-papel {
+      display: block;
+      font-size: 9pt;
+    }
+    .nome {
+      margin: 10pt 0 6pt;
+    }
+    .fato {
+      display: flex;
+      align-items: baseline;
+      gap: 6pt;
+      text-align: left;
+    }
     strong {
-      font-size: 15px;
+      font-size: 15pt;
+    }
+    .pe {
+      margin-top: 6pt;
+      font-size: 8pt;
+    }
+    .fim {
+      display: grid;
+      gap: 3pt;
+      margin-top: 8pt;
+      color: var(--tinta-2);
+      font-size: 8pt;
+      break-inside: avoid;
     }
   }
 </style>

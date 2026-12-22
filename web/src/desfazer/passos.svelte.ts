@@ -1,0 +1,71 @@
+import { ErroApi, le, pede, quandoFizer, recado } from '../nucleo/api';
+import { avisos } from '../nucleo/avisos.svelte';
+import type { Origem } from '../pecas/lugar';
+import { leCabecalho, semPergunta, type PassoFeito, type PassoNaLista, type Previa } from './regra';
+
+export interface Aberto { id: string; refaz: boolean; previa: Previa | null; de?: Origem | undefined }
+
+/**
+ * Todo o desfazer do sistema passa por aqui. Cada escrita volta do servidor com o passo que ela criou: o recado
+ * da tela ganha "Desfazer" sozinho, e a tela que não deu recado nenhum ganha um com o nome do passo.
+ */
+class Passos {
+  /** O cartão com o que volta, o que vai junto e o que fica. */
+  aberto = $state.raw<Aberto | null>(null);
+  /** A gaveta com a história do dia. `corte` é o ponto em que a pessoa soltou o tempo. */
+  historia = $state.raw<{ corte: number | null; de?: Origem | undefined } | null>(null);
+  /** Muda a cada passo, para quem mostra uma lista de passos ler de novo. */
+  vez = $state(0);
+  #calado = false;
+
+  liga(): () => void {
+    quandoFizer((c) => {
+      const p = leCabecalho(c);
+      if (p) this.#fez(p);
+    });
+    return () => quandoFizer(null);
+  }
+  #fez(p: PassoFeito): void {
+    this.vez++;
+    if (this.#calado || !p.pode) return;
+    const volta = (): void => void this.volta(p.original ?? p.id, !!p.desfaz);
+    avisos.oferece(p.titulo, volta);
+  }
+
+  /** Volta o passo. Se há algo para a pessoa ler ou decidir antes, abre o cartão. */
+  async volta(id: string, refaz = false, de?: Origem): Promise<void> {
+    try {
+      const p = await le<Previa>(`/passos/${id}/${refaz ? 'refazer' : 'desfazer'}`);
+      if (semPergunta(p)) await this.confirma(id, refaz, p, {});
+      else this.aberto = { id, refaz, previa: p, de };
+    } catch (e) {
+      const nova = previaDe(e);
+      if (nova) this.aberto = { id, refaz, previa: nova, de };
+      else avisos.ruim(recado(e));
+    }
+  }
+  async confirma(id: string, refaz: boolean, p: Previa, o: { junto?: string[]; motivo?: string; pin?: string; em?: unknown }): Promise<void> {
+    this.#calado = true;
+    try {
+      await pede('POST', `/passos/${id}/${refaz ? 'refazer' : 'desfazer'}`, { versao: p.versao, ...o }, { repete: true });
+    } finally {
+      this.#calado = false;
+    }
+    avisos.mostra(refaz ? `Feito de novo: ${p.titulo}` : `Desfeito: ${p.titulo}`, () => void this.volta(id, !refaz), refaz ? 'Desfazer' : 'Refazer');
+  }
+  /** Ctrl+Z: o último passo desta pessoa que ainda dá para voltar. Com Shift, o último que ela voltou. */
+  async ultimo(refaz: boolean): Promise<void> {
+    try {
+      const { itens } = await le<{ itens: PassoNaLista[] }>('/passos?meus=true');
+      const p = itens.find((x) => (refaz ? x.pode_refazer : x.pode_desfazer));
+      if (p) await this.volta(p.id, refaz);
+      else avisos.mostra(refaz ? 'Nada para refazer.' : 'Nada seu para desfazer agora.');
+    } catch (e) {
+      avisos.ruim(recado(e));
+    }
+  }
+}
+export const passos = new Passos();
+
+/** Alguém mexeu enquanto a pessoa lia: o erro já traz a prévia nova. */
+export const previaDe = (e: unknown): Previa | null => (e instanceof ErroApi && e.codigo === 'previa_velha' ? ((e.corpo as { previa?: Previa } | undefined)?.previa ?? null) : null);

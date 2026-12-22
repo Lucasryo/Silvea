@@ -3,7 +3,7 @@
   import { cep, cnpj, DA_CLINICA, nomeDoCampo, numaLinha, type DaClinica, type FichaBase } from '../cadastro/campos';
   import { gravaComVolta } from '../cadastro/grava';
   import PopCampos from '../cadastro/PopCampos.svelte';
-  import Topo from '../config/Topo.svelte';
+  import Grupo from '../config/Grupo.svelte';
   import { le, recado } from '../nucleo/api';
   import { sessao } from '../nucleo/sessao.svelte';
   import { lista } from '../nucleo/texto';
@@ -11,10 +11,13 @@
   import Logo from '../pecas/Logo.svelte';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
+  import Abas from '../pecas/novas/Abas.svelte';
+  import Osso from '../pecas/novas/Osso.svelte';
   import Trecho from '../pecas/Trecho.svelte';
+  import Chave from '../pix/Chave.svelte';
   import { telefone } from '../pacientes/diz';
 
-  /** Os dados da empresa não moram num formulário: moram nos dois papéis onde saem, e se tocam ali mesmo. */
+  /** Os dados da empresa em linhas, e ao lado o papel onde eles saem. Os dois se tocam para mudar. */
   let f = $state.raw<FichaBase | null>(null);
   let erro = $state('');
   let pop = $state.raw<{ q: DaClinica; de: Origem } | null>(null);
@@ -23,25 +26,45 @@
   onMount(() => void busca());
   const s = (k: string): string => (typeof f?.[k] === 'string' ? (f[k] as string) : '');
   const abre = (q: DaClinica) => (e: Event): void => void (pop = { q, de: origemDe(e) });
-  const papeis = $derived([{ v: 'documento', t: 'Folha da clínica', faltam: f?.faltam.documento ?? [] }, { v: 'nota', t: 'Nota fiscal', faltam: f?.faltam.nota ?? [] }]);
+  let papel = $state<'documento' | 'nota'>('documento');
+  const faltam = $derived(f?.faltam[papel] ?? []);
   // O endereço pode existir numa linha só, de antes da ficha em partes.
   const lugar = $derived(f ? numaLinha(f) || s('endereco') : '');
+  /** Onde o campo faz falta, dito na própria linha. */
+  const onde = (...k: string[]): string => {
+    const em = (['documento', 'nota'] as const).filter((x) => k.some((c) => f?.faltam[x]?.includes(c)));
+    return em.length === 2 ? 'Falta na folha e na nota' : em[0] === 'documento' ? 'Falta na folha' : em[0] ? 'Falta na nota' : '';
+  };
+  const grupos = $derived<{ t: string; v: { nome: string; q: DaClinica; valor: string; falta: string }[] }[]>([
+    { t: 'Como a clínica aparece', v: [{ nome: 'Nome', q: 'nome', valor: s('nome') || clinica.nome, falta: '' }, { nome: 'Embaixo do nome', q: 'nome', valor: s('subtitulo'), falta: '' }, { nome: 'Telefone', q: 'contato', valor: s('telefone') && telefone(s('telefone')), falta: onde('telefone') }, { nome: 'E-mail', q: 'contato', valor: s('email'), falta: onde('email') }, { nome: 'Endereço', q: 'lugar', valor: lugar, falta: onde('rua', 'numero', 'bairro', 'cidade', 'uf', 'cep', 'ibge', 'endereco') }] },
+    { t: 'Empresa', v: [{ nome: 'Razão social', q: 'fiscal', valor: s('razao_social'), falta: onde('razao_social') }, { nome: 'CNPJ', q: 'fiscal', valor: s('cnpj') && cnpj(s('cnpj')), falta: onde('cnpj') }, { nome: 'Inscrição municipal', q: 'fiscal', valor: s('inscricao_municipal'), falta: onde('inscricao_municipal') }, { nome: 'CNES', q: 'fiscal', valor: s('cnes'), falta: onde('cnes') }] },
+    { t: 'Responsável técnico', v: [{ nome: 'Nome', q: 'tecnico', valor: s('responsavel_nome'), falta: onde('responsavel_nome') }, { nome: 'Registro', q: 'tecnico', valor: s('responsavel_registro'), falta: onde('responsavel_registro') }] },
+  ]);
 </script>
 
 {#snippet toca(q: DaClinica, texto: string, vazio: string)}<Trecho fraco={!texto} onabre={abre(q)}>{texto || vazio}</Trecho>{/snippet}
 
 <div class="pagina">
-  <Topo titulo="Dados da clínica" sub="Toque em qualquer parte do papel para mudar. O que falta aparece no lugar onde vai sair." />
   {#if erro}<p class="erro" role="alert">{erro} <button class="bt link" onclick={busca}>Tentar de novo</button></p>{/if}
-  {#if f}
-    <div class="mesa">
-      {#each papeis as p, i (p.v)}
-        <section class="sobe" style:--i={i} aria-labelledby="t-{p.v}">
-          <header><h2 id="t-{p.v}">{p.t}</h2>{#if p.faltam.length}<span class="etiqueta atencao">falta {p.faltam.length}</span>{:else}<span class="etiqueta feito"><Icone nome="certo" t={14} />completa</span>{/if}</header>
-          <div class={['papel', p.v]}>
-            {#if p.v === 'documento'}
-              <div class="timbre"><Logo t={22} /></div>
-              <p class="nome">{@render toca('nome', s('nome') || clinica.nome, '')}{#if s('subtitulo')}<br />{@render toca('nome', s('subtitulo'), '')}{/if}</p>
+  {#if !f}{#if !erro}<Osso n={9} />{/if}
+  {:else}
+    <div class="duas">
+      <div class="pilha">
+        {#each grupos as g (g.t)}
+          <Grupo titulo={g.t}>
+            {#each g.v as x (x.nome)}
+              <button class="dado" onclick={abre(x.q)}><span class="nome">{x.nome}</span><span class={['cresce', { vazio: !x.valor }]}>{x.valor || 'Não informado'}</span>{#if x.falta}<span class="etiqueta atencao">{x.falta}</span>{/if}<Icone nome="lapis" t={15} /></button>
+            {/each}
+          </Grupo>
+        {/each}
+        <Chave nome={s('nome') || clinica.nome} cidade={s('cidade')} />
+      </div>
+      <aside>
+        <Abas nome="Como sai no papel" opcoes={[{ v: 'documento', t: 'Folha' }, { v: 'nota', t: 'Nota fiscal' }]} valor={papel} onmuda={(x) => (papel = x)} />
+        <div class="mesa">
+          <div class="papel">
+            {#if papel === 'documento'}
+              <div class="timbre"><Logo t={18} /><p>{@render toca('nome', s('nome') || clinica.nome, '')}{#if s('subtitulo')}<br />{@render toca('nome', s('subtitulo'), '')}{/if}</p></div>
               <i></i><i></i><i></i><i class="curta"></i>
               <footer>
                 <p>{@render toca('lugar', lugar, 'Endereço da clínica')}</p>
@@ -58,61 +81,93 @@
                 <div class="larga"><dt>Endereço</dt><dd>{@render toca('lugar', [s('rua'), s('numero'), s('complemento'), s('bairro')].filter(Boolean).join(', '), 'completar')}</dd></div>
                 <div><dt>Cidade</dt><dd>{@render toca('lugar', [s('cidade'), s('uf')].filter(Boolean).join(' '), 'completar')}</dd></div>
                 <div><dt>CEP</dt><dd>{@render toca('lugar', s('cep') && cep(s('cep')), 'completar')}</dd></div>
-                <div class="larga"><dt>Código do município</dt><dd>{@render toca('lugar', s('ibge'), 'completar')}</dd></div>
               </dl>
               <p class="miudo">É assim que os dados vão para a nota. A nota em si sai pela prefeitura.</p>
             {/if}
           </div>
-          {#if p.faltam.length}<p class="diz">Falta {lista(p.faltam.map(nomeDoCampo))}.</p>{/if}
-        </section>
-      {/each}
+        </div>
+        <p class={['diz', { falta: faltam.length }]}>{faltam.length ? `Falta ${lista(faltam.map(nomeDoCampo))}.` : papel === 'documento' ? 'Completa: toda folha sai com estes dados.' : 'Completa: a nota tem tudo de que precisa.'}</p>
+      </aside>
     </div>
   {/if}
 </div>
 {#if pop && f}{const b = $derived(DA_CLINICA[pop.q])}<PopCampos titulo={b.nome} campos={b.campos} ficha={f} faltam={[...f.faltam.documento!, ...f.faltam.nota!]} de={pop.de} onfecha={() => (pop = null)} onguarda={(m) => gravaComVolta('/clinica/dados', f!, m, `${b.nome}: guardado.`, (n) => { f = n; const k = n as unknown as { nome?: string }; if (k.nome) sessao.veste({ ...clinica, nome: k.nome }); })} />{/if}
 
 <style>
-  .mesa {
+  .duas {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
-    gap: 28px 36px;
-    padding: 28px;
-    border-radius: var(--r-g);
-    background: var(--suave);
+    grid-template-columns: minmax(0, 1fr) 372px;
+    gap: 24px;
+    align-items: start;
   }
-  header {
+  aside {
+    position: sticky;
+    top: 78px;
+  }
+  .dado {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    margin-bottom: 12px;
+    gap: 12px;
+    width: 100%;
+    min-height: 46px;
+    padding: 8px 14px;
   }
-  h2 {
-    font-size: 15px;
+  .dado + .dado {
+    border-top: 1px solid var(--linha);
+  }
+  .dado:hover {
+    background: var(--nevoa);
+  }
+  .dado:focus-visible {
+    outline-offset: -2px;
+  }
+  .dado > :global(svg) {
+    color: var(--tinta-3);
+  }
+  .nome {
+    flex: 0 0 150px;
+    color: var(--tinta-2);
+  }
+  .dado .cresce {
+    font-weight: 550;
+    overflow-wrap: anywhere;
+  }
+  .dado .vazio {
+    color: var(--tinta-3);
+    font-weight: 400;
+  }
+  .mesa {
+    margin-top: 12px;
+    padding: 18px;
+    border: 1px solid var(--linha);
+    border-radius: var(--r-g);
+    background: var(--bandeja);
   }
   .papel {
     display: flex;
     flex-direction: column;
-    gap: 14px;
-    min-height: 540px;
-    padding: 34px 32px 26px;
-    border-radius: 4px;
-    background: var(--folha, Canvas);
+    gap: 10px;
+    min-height: 430px;
+    padding: 24px 22px 18px;
+    border-radius: 3px;
+    background: #fff;
     box-shadow: var(--sombra);
-    line-height: 1.7;
+    font-size: 12.5px;
+    line-height: 1.75;
   }
   .timbre {
-    align-items: center;
     display: flex;
-    gap: 14px;
-  }
-  .nome {
-    margin-bottom: 10px;
-    font-weight: 600;
-    line-height: 1.5;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 16px;
+    text-align: right;
+    line-height: 1.6;
   }
   i {
-    height: 7px;
-    border-radius: 4px;
+    flex: none;
+    height: 5px;
+    border-radius: 3px;
     background: var(--linha);
   }
   .curta {
@@ -120,9 +175,8 @@
   }
   footer {
     margin-top: auto;
-    padding-top: 14px;
-    border-top: 2px solid var(--tinta);
-    font-size: 13px;
+    padding-top: 12px;
+    border-top: 1px solid var(--tinta);
     text-align: center;
   }
   dl {
@@ -132,40 +186,52 @@
   }
   dl div {
     min-width: 0;
-    padding: 8px 12px 10px;
-    border: solid var(--linha-forte);
-    border-width: 0 0 1px;
+    padding: 6px 10px;
+    border-bottom: 1px solid var(--linha-forte);
   }
   dl .larga {
     grid-column: 1 / -1;
   }
-  dl div:last-child {
+  dl div:nth-last-child(-n + 2) {
     border-bottom: 0;
   }
   dt {
     color: var(--tinta-2);
-    font-size: 12px;
+    font-size: 11.5px;
+    line-height: 1.3;
   }
   dd {
     overflow-wrap: anywhere;
   }
-  .diz {
-    margin-top: 12px;
-    color: var(--atencao);
-    font-size: 13px;
-  }
   .papel .miudo {
     margin-top: auto;
+    line-height: 1.4;
   }
-  @media (max-width: 760px) {
-    .mesa {
-      margin: 0 -16px;
-      padding: 22px 16px;
-      border-radius: 0;
+  .diz {
+    margin-top: 10px;
+    color: var(--feito);
+    font-size: 13px;
+  }
+  .diz.falta {
+    color: var(--atencao);
+  }
+  @media (max-width: 1240px) {
+    .duas {
+      grid-template-columns: minmax(0, 1fr);
     }
-    .papel {
-      min-height: 0;
-      padding: 26px 20px;
+    aside {
+      position: static;
+      max-width: 460px;
+    }
+  }
+  @media (max-width: 560px) {
+    .dado {
+      flex-wrap: wrap;
+      gap: 0 12px;
+    }
+    .nome {
+      flex: 1 1 100%;
+      font-size: 13px;
     }
   }
 </style>

@@ -53,7 +53,7 @@ macro_rules! de_onde {
             select (array_agg(x.resposta order by x.quando desc, x.id desc))[1] as ultima, \
                    count(*) filter (where x.resposta = 'sem_resposta') as sem_resposta, \
                    bool_or(x.resposta = 'recusou') as ja_recusou \
-            from orcamento_contatos x where x.orcamento_id = o.id) c on o.situacao = 'enviado' \
+            from orcamento_contatos x where x.orcamento_id = o.id and x.desfeito_em is null) c on o.situacao = 'enviado' \
           left join lateral ( \
             select (a.inicio at time zone $1)::date as vem_dia, to_char(a.inicio at time zone $1, 'HH24:MI') as vem_hora, \
                    exists (select 1 from compromissos f where f.paciente_id = o.paciente_id and f.situacao = 'finalizado') \
@@ -271,7 +271,7 @@ pub async fn le(tx: &mut Tx, s: &Sessao, id: Uuid) -> Resposta<Option<Lido>> {
            (select coalesce(jsonb_agg(jsonb_build_object('id', x.id, 'quando', x.quando, 'resposta', x.resposta, \
                'texto', x.texto, 'chamar_em', x.chamar_em, \
                'usuario', jsonb_build_object('id', u.id, 'nome', u.nome)) order by x.quando, x.id), '[]') \
-              from (select * from orcamento_contatos y where y.orcamento_id = o.id \
+              from (select * from orcamento_contatos y where y.orcamento_id = o.id and y.desfeito_em is null \
                     order by y.quando desc, y.id desc limit 50) x \
               join usuarios u on u.id = x.usuario_id) as contatos, \
            (select case when jsonb_typeof(a.valor) = 'number' then a.valor::bigint end from ajustes a \
@@ -858,7 +858,8 @@ pub async fn responde(
     Ok(Json(o.into()))
 }
 
-/// As parcelas que entram no caixa quando a pessoa fecha. O id sai do orçamento: nunca nascem duas vezes.
+/// As parcelas que entram no caixa quando a pessoa fecha. O id sai do orçamento e da versão dele: nunca nascem
+/// duas vezes, e fechar de novo depois de desfazer não esbarra nas que ficaram canceladas.
 fn parcelas_do(l: &Linha, primeira: Option<Dia>) -> Vec<Value> {
     let primeira = primeira.unwrap_or(l.hoje).0;
     divide(l.total - l.desconto, l.parcelas)
@@ -866,7 +867,7 @@ fn parcelas_do(l: &Linha, primeira: Option<Dia>) -> Vec<Value> {
         .zip(1..)
         .filter(|(valor, _)| *valor > 0)
         .map(|(valor, n)| {
-            json!({ "id": id_da_parcela(l.id, n), "descricao": l.titulo, "valor": valor, "parcela": n,
+            json!({ "id": id_da_parcela(l.id, n + usize::try_from(l.versao).unwrap_or(0) * 100), "descricao": l.titulo, "valor": valor, "parcela": n,
                 "parcelas": l.parcelas,
                 "vence_em": Dia(soma_meses(primeira, i32::try_from(n - 1).unwrap_or(0))) })
         })

@@ -61,7 +61,7 @@ async fn um(b: &Banca, c: Cargo, id: &str, mais: &str) -> Value {
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn as_contas_do_dia(dono: PgPool) {
-    let b = Banca::nova(dono, relatorios::rotas()).await;
+    let b = Banca::com_motor(dono, relatorios::rotas(), relatorios::area()).await;
     dia_cheio(&b, 0).await;
     dia_cheio(&b, 1).await;
 
@@ -90,7 +90,7 @@ async fn as_contas_do_dia(dono: PgPool) {
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn todo_relatorio_roda_e_so_abre_para_quem_pode(dono: PgPool) {
-    let b = Banca::nova(dono, relatorios::rotas()).await;
+    let b = Banca::com_motor(dono, relatorios::rotas(), relatorios::area()).await;
     dia_cheio(&b, 0).await;
     let todos = b.pede(0, Cargo::Gerencia, "GET", "/relatorios", None).await.1;
     let ids: Vec<&str> =
@@ -126,7 +126,7 @@ async fn todo_relatorio_roda_e_so_abre_para_quem_pode(dono: PgPool) {
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn arquivo_com_paciente_fica_no_historico(dono: PgPool) {
-    let b = Banca::nova(dono, relatorios::rotas()).await;
+    let b = Banca::com_motor(dono, relatorios::rotas(), relatorios::area()).await;
     dia_cheio(&b, 0).await;
     let cookie = format!("{}={}", nucleo::sessao::COOKIE, b.casas[0].pessoas[&Cargo::Gerencia].token);
     let pega = async |id: &str, formato: &str| {
@@ -149,7 +149,7 @@ async fn arquivo_com_paciente_fica_no_historico(dono: PgPool) {
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn vizinho_nao_aparece(dono: PgPool) {
-    let b = Banca::nova(dono, relatorios::rotas()).await;
+    let b = Banca::com_motor(dono, relatorios::rotas(), relatorios::area()).await;
     dia_cheio(&b, 1).await;
     let todos = b.pede(0, Cargo::Gerencia, "GET", "/relatorios", None).await.1;
     for i in todos["itens"].as_array().unwrap() {
@@ -172,7 +172,7 @@ fn numero<'a>(r: &'a Value, chave: &str) -> &'a Value {
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn rdo_diz_o_que_mudou_depois_de_fechar(dono: PgPool) {
-    let b = Banca::nova(dono, relatorios::rotas()).await;
+    let b = Banca::com_motor(dono, relatorios::rotas(), relatorios::area()).await;
     let ontem: String =
         sqlx::query_scalar("select ((now() at time zone 'America/Sao_Paulo')::date - 1)::text")
             .fetch_one(&b.dono)
@@ -225,7 +225,7 @@ async fn rdo_diz_o_que_mudou_depois_de_fechar(dono: PgPool) {
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn rdo_mostra_o_que_o_cargo_deixa(dono: PgPool) {
-    let b = Banca::nova(dono, relatorios::rotas()).await;
+    let b = Banca::com_motor(dono, relatorios::rotas(), relatorios::area()).await;
     dia_cheio(&b, 0).await;
     let r = rdo(&b, Cargo::Gerencia, "2026-12-07").await;
     assert_eq!(r["fechado_em"], Value::Null);
@@ -249,7 +249,7 @@ async fn rdo_mostra_o_que_o_cargo_deixa(dono: PgPool) {
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn opiniao_tratada_e_nota_sem_nome_para_quem_atende(dono: PgPool) {
-    let b = Banca::nova(dono, relatorios::rotas()).await;
+    let b = Banca::com_motor(dono, relatorios::rotas(), relatorios::area()).await;
     dia_cheio(&b, 0).await;
     let c = &b.casas[0];
     sqlx::query(
@@ -279,7 +279,7 @@ async fn opiniao_tratada_e_nota_sem_nome_para_quem_atende(dono: PgPool) {
     let e = json!({ "versao": 1, "tratamento": "Liguei e pedi desculpas" });
     assert_eq!(b.pede(1, Cargo::Gerencia, "POST", &trata, Some(e.clone())).await.0, S::NOT_FOUND);
     assert_eq!(b.pede(0, Cargo::Profissional, "POST", &trata, Some(e.clone())).await.0, S::FORBIDDEN);
-    assert_eq!(b.pede(0, Cargo::Gerencia, "POST", &trata, Some(e.clone())).await.0, S::OK);
+    b.vai_e_volta(Cargo::Gerencia, "POST", &trata, e.clone()).await;
     assert_eq!(b.pede(0, Cargo::Gerencia, "POST", &trata, Some(e)).await.0, S::CONFLICT);
     let nota = sqlx::query("update opinioes set nota = 10").execute(&b.dono).await;
     assert!(nota.unwrap_err().to_string().contains("não pode ser alterada"));
@@ -287,7 +287,7 @@ async fn opiniao_tratada_e_nota_sem_nome_para_quem_atende(dono: PgPool) {
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn anotacao_do_dia_vai_e_volta(dono: PgPool) {
-    let b = Banca::nova(dono, relatorios::rotas()).await;
+    let b = Banca::com_motor(dono, relatorios::rotas(), relatorios::area()).await;
     let id = novo_id();
     let e = json!({ "id": id, "dia": "2026-12-07", "texto": "Faltou luz das 14 às 15" });
     let anota = |c: Cargo, casa: usize, e: Value| {
@@ -312,6 +312,10 @@ async fn anotacao_do_dia_vai_e_volta(dono: PgPool) {
     assert_eq!(muda(1, Cargo::Gerencia, true).await.0, S::NOT_FOUND, "vizinho");
     assert_eq!(muda(0, Cargo::Gerencia, true).await, (S::OK, json!([])));
     assert_eq!(muda(0, Cargo::Financeiro, false).await.1.as_array().unwrap().len(), 1, "e volta");
+    // Escrever, tirar e devolver se desfazem, e quem fez é quem volta no mesmo dia.
+    let outra = json!({ "dia": "2026-12-07", "texto": "A máquina do cartão caiu" });
+    b.vai_e_volta(Cargo::Financeiro, "POST", "/rdo/anotacoes", outra).await;
+    b.vai_e_volta(Cargo::Gerencia, "PATCH", &rota, json!({ "tirada": true })).await;
 }
 
 /// Quatro consultas feitas em dezembro: uma da espera, duas depois da mesma mensagem e uma depois de falta; e dois
@@ -349,7 +353,7 @@ async fn quem_voltou(b: &Banca, n: usize) {
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn retorno_conta_cada_consulta_uma_vez_e_abre_nos_casos(dono: PgPool) {
-    let b = Banca::nova(dono, relatorios::rotas()).await;
+    let b = Banca::com_motor(dono, relatorios::rotas(), relatorios::area()).await;
     quem_voltou(&b, 0).await;
     quem_voltou(&b, 1).await;
     let rota = "/retorno?de=2026-12-01&ate=2026-12-31";
@@ -378,7 +382,7 @@ async fn retorno_conta_cada_consulta_uma_vez_e_abre_nos_casos(dono: PgPool) {
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn relatorio_no_papel(dono: PgPool) {
-    let b = Banca::nova(dono, relatorios::rotas()).await;
+    let b = Banca::com_motor(dono, relatorios::rotas(), relatorios::area()).await;
     dia_cheio(&b, 0).await;
     let todos = b.pede(0, Cargo::Gerencia, "GET", "/relatorios", None).await.1;
     for i in todos["itens"].as_array().unwrap() {
@@ -402,7 +406,7 @@ async fn relatorio_no_papel(dono: PgPool) {
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn rdo_no_papel_com_o_que_foi_desfeito(dono: PgPool) {
-    let b = Banca::nova(dono, relatorios::rotas()).await;
+    let b = Banca::com_motor(dono, relatorios::rotas(), relatorios::area()).await;
     dia_cheio(&b, 0).await;
     let hoje: String = sqlx::query_scalar("select (now() at time zone 'America/Sao_Paulo')::date::text")
         .fetch_one(&b.dono)

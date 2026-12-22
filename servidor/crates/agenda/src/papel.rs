@@ -269,11 +269,17 @@ pub async fn agenda(State(app): State<App>, Quem(s): Quem, Busca(q): Busca<Pedid
     .bind(&s.clinica.fuso)
     .fetch_all(&mut *tx)
     .await?;
+    // O mesmo corte de `vagas`: expediente dentro do horário da clínica, quando ela disse qual é.
     let turnos: Vec<Turno> = sqlx::query_as(
-        "select e.profissional_id, x.dia::date as dia, (x.dia + make_interval(mins => e.de_min)) at time zone $3 as de, \
-                (x.dia + make_interval(mins => e.ate_min)) at time zone $3 as ate \
+        "select e.profissional_id, x.dia::date as dia, \
+                (x.dia + make_interval(mins => greatest(e.de_min, coalesce(h.de_min, 0)))) at time zone $3 as de, \
+                (x.dia + make_interval(mins => least(e.ate_min, coalesce(h.ate_min, 1440)))) at time zone $3 as ate \
          from generate_series($1::date::timestamp, $2::date::timestamp, '1 day') x(dia) \
-         join expedientes e on e.dia = extract(dow from x.dia)::int where $4::uuid is null or e.profissional_id = $4 order by de",
+         join expedientes e on e.dia = extract(dow from x.dia)::int \
+         left join horarios_clinica h on h.dia = e.dia \
+         where ($4::uuid is null or e.profissional_id = $4) and e.ate_min > coalesce(h.de_min, 0) \
+           and e.de_min < coalesce(h.ate_min, 1440) \
+           and (h.dia is not null or not exists (select 1 from horarios_clinica)) order by de",
     )
     .bind(q.de)
     .bind(ate)

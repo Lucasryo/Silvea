@@ -95,6 +95,11 @@ impl Eventos {
         }
     }
 
+    /// Entrega aqui o que o banco ainda vai contar a todos: quem pede de novo logo em seguida já vê o novo.
+    pub fn adianta(&self, e: Evento) {
+        self.entrega(e.clinica, Aviso::Mudou(Arc::new(e)));
+    }
+
     fn todos(&self) {
         self.salas().retain(|_, s| s.send(Aviso::Recarregue).is_ok());
     }

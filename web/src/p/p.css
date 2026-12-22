@@ -48,13 +48,13 @@
 }
 .p .erro {
   padding: 12px 16px;
-  border-radius: 14px;
+  border-radius: 11px;
   background: var(--critico-suave);
   font-size: 0.94em;
 }
 .p .bt {
   min-height: 3.3em;
-  border-radius: 17px;
+  border-radius: 11px;
   font-size: 1.04em;
 }
 .p .bt.link {
@@ -70,8 +70,8 @@
 .p .entrada {
   min-height: 3.3em;
   padding: 0.7em 1em;
-  border-color: #a9a498;
-  border-radius: 16px;
+  border-color: #87938c;
+  border-radius: 11px;
   background: #fff;
   font-size: 1.05em;
 }
@@ -85,8 +85,8 @@
   width: 100%;
   min-height: 3.6em;
   padding: 0.5em 1.1em;
-  border: 1.5px solid #a9a498;
-  border-radius: 17px;
+  border: 1.5px solid #87938c;
+  border-radius: 11px;
   background: #fff;
   font-weight: 600;
   transition: transform 180ms var(--curva), background-color 220ms, border-color 220ms, color 220ms;
@@ -111,7 +111,7 @@
 .p .fichas .op {
   width: auto;
   min-height: 48px;
-  border-radius: 999px;
+  border-radius: 10px;
 }
 .p .corpo {
   display: flex;

@@ -19,8 +19,9 @@ use uuid::Uuid;
 
 use crate::{
     conta::{Linha, Parte, Regra, Resumo, acha, em_palavras, parte},
+    corrige,
     dinheiro::id_da_parcela,
-    tipos::{Dia, Hora, Lista, Mes, Nome, NomeDoBanco, com_historico, escrita, traduz},
+    tipos::{Dia, Hora, Lista, Mes, Nome, NomeDoBanco, com_historico, escrita, motivo, traduz},
 };
 
 const PAGINA: u8 = 100;
@@ -84,6 +85,19 @@ pub struct Repasses {
     /// O número que o fechamento pede de volta em `conferido`.
     total: i64,
     itens: Vec<Item>,
+    /// Fechamentos deste mês que alguém reabriu. Ficam guardados como estavam.
+    reabertos: Vec<Reaberto>,
+}
+
+/// Um fechamento que não vale mais, com quem reabriu e por quê.
+#[derive(Serialize, Deserialize, Clone)]
+struct Reaberto {
+    em: Hora,
+    por: String,
+    total: i64,
+    reaberto_em: Hora,
+    reaberto_por: String,
+    motivo: String,
 }
 
 /// O que fica guardado de cada pessoa quando o mês fecha.
@@ -110,17 +124,18 @@ struct Mesa {
     profissionais: Jsonb<Vec<Pessoa>>,
     regras: Jsonb<Vec<Regra>>,
     ajustes: Jsonb<Vec<AjusteDe>>,
+    reabertos: Jsonb<Vec<Reaberto>>,
 }
 
 /// Tudo que a conta do mês precisa, menos as linhas. `so` limita a uma pessoa.
 async fn mesa(tx: &mut Tx, s: &Sessao, mes: Mes, so: Option<Uuid>) -> Resposta<Mesa> {
     Ok(sqlx::query_as(
         "select (now() at time zone $1)::date as hoje, \
-            exists (select 1 from repasse_fechamentos f where f.mes = $2) as esta_fechado, \
+            exists (select 1 from repasse_fechamentos f where f.mes = $2 and f.reaberto_em is null) as esta_fechado, \
             (select coalesce(jsonb_agg(jsonb_build_object('profissional_id', f.profissional_id, 'em', f.fechado_em, \
                 'por', u.nome, 'guardado', f.resumo)), '[]') \
              from repasse_fechamentos f join usuarios u on u.id = f.fechado_por \
-             where f.mes = $2 and ($3::uuid is null or f.profissional_id = $3)) as fechamentos, \
+             where f.mes = $2 and f.reaberto_em is null and ($3::uuid is null or f.profissional_id = $3)) as fechamentos, \
             (select coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'nome', d.nome, 'curto', d.curto) \
                 order by d.ordem, d.nome, d.id), '[]') \
              from profissionais d where $3::uuid is null or d.id = $3) as profissionais, \
@@ -130,7 +145,13 @@ async fn mesa(tx: &mut Tx, s: &Sessao, mes: Mes, so: Option<Uuid>) -> Resposta<M
             (select coalesce(jsonb_agg(jsonb_build_object('profissional_id', a.profissional_id, 'id', a.id, \
                 'valor', a.valor, 'motivo', a.motivo, 'por', u.nome, 'em', a.criado_em) order by a.criado_em, a.id), '[]') \
              from repasse_ajustes a join usuarios u on u.id = a.criado_por \
-             where a.mes = $2 and ($3::uuid is null or a.profissional_id = $3)) as ajustes",
+             where a.mes = $2 and a.desfeito_em is null and ($3::uuid is null or a.profissional_id = $3)) as ajustes, \
+            (select coalesce(jsonb_agg(to_jsonb(v) order by v.em), '[]') from ( \
+               select f.fechado_em as em, u.nome as por, sum(f.total)::bigint as total, f.reaberto_em, r.nome as reaberto_por, \
+                 f.reaberto_motivo as motivo \
+               from repasse_fechamentos f join usuarios u on u.id = f.fechado_por join usuarios r on r.id = f.reaberto_por \
+               where f.mes = $2 and f.reaberto_em is not null and ($3::uuid is null or f.profissional_id = $3) \
+               group by 1, 2, 4, 5, 6) v) as reabertos",
     )
     .bind(&s.clinica.fuso)
     .bind(mes)
@@ -148,7 +169,7 @@ macro_rules! do_mes {
 }
 macro_rules! feito_fechou {
     () => {
-        " p.mes_feito < $1 and p.mes_feito in (select f.mes from repasse_fechamentos f) as feito_fechou "
+        " p.mes_feito < $1 and p.mes_feito in (select f.mes from repasse_fechamentos f where f.reaberto_em is null) as feito_fechou "
     };
 }
 
@@ -232,10 +253,11 @@ fn calcula(mesa: Mesa, linhas: Vec<Linha>, mes: Mes, todos: bool) -> Mes_ {
 }
 
 /// O mês fechado, como ficou guardado.
-fn guardado(mesa: Mesa, mes: Mes, todos: bool) -> Repasses {
+fn guardado(mut mesa: Mesa, mes: Mes, todos: bool) -> Repasses {
     let mut por_pessoa: HashMap<Uuid, Fechamento> =
         mesa.fechamentos.0.into_iter().map(|f| (f.profissional_id, f)).collect();
     let mut fechado = None;
+    let reabertos = std::mem::take(&mut mesa.reabertos.0);
     let itens: Vec<Item> = mesa
         .profissionais
         .0
@@ -254,7 +276,7 @@ fn guardado(mesa: Mesa, mes: Mes, todos: bool) -> Repasses {
             }),
         })
         .collect();
-    Repasses { mes, fechado, total: soma(&itens), itens }
+    Repasses { mes, fechado, total: soma(&itens), itens, reabertos }
 }
 
 fn soma(itens: &[Item]) -> i64 {
@@ -275,16 +297,17 @@ pub async fn resumo(
     let so = if s.exige(Permissao::VerFinanceiro).is_ok() { None } else { Some(s.exige_profissional()?) };
     app.exige_modulo(&s, "repasses").await?;
     let mut tx = app.tx(&s).await?;
-    let mesa = mesa(&mut tx, &s, q.mes, so).await?;
+    let mut mesa = mesa(&mut tx, &s, q.mes, so).await?;
     if mesa.esta_fechado {
         tx.commit().await?;
         return Ok(Json(guardado(mesa, q.mes, so.is_some())));
     }
     let linhas = linhas_do_mes(&mut tx, q.mes, so).await?;
+    let reabertos = std::mem::take(&mut mesa.reabertos.0);
     let mut itens = calcula(mesa, linhas, q.mes, so.is_some()).itens;
     da_nome(&mut tx, &mut itens).await?;
     tx.commit().await?;
-    Ok(Json(Repasses { mes: q.mes, fechado: None, total: soma(&itens), itens }))
+    Ok(Json(Repasses { mes: q.mes, fechado: None, total: soma(&itens), itens, reabertos }))
 }
 
 /// Só vai ao banco quando há linha sem regra, que é o caso raro.
@@ -433,7 +456,7 @@ pub async fn le_linhas(
     limite: i64,
 ) -> Resposta<Lidas> {
     let (fechado, regras): (bool, Jsonb<Vec<RegraComNome>>) = sqlx::query_as(
-        "select exists (select 1 from repasse_fechamentos f where f.mes = $2), \
+        "select exists (select 1 from repasse_fechamentos f where f.mes = $2 and f.reaberto_em is null), \
             (select coalesce(jsonb_agg(to_jsonb(r)), '[]') from ( \
                select r.id, r.profissional_id, r.procedimento_id, r.convenio_id, r.particular, r.tipo, r.valor, r.de, \
                  r.ate, d.nome as procedimento, v.nome as convenio \
@@ -453,7 +476,7 @@ pub async fn le_linhas(
             nomes!(),
             "from repasse_fechamentos f join repasse_linhas l on l.fechamento_id = f.id join producao p on p.id = l.producao_id",
             junta!(),
-            "where f.mes = $1 and f.profissional_id = $2 \
+            "where f.mes = $1 and f.reaberto_em is null and f.profissional_id = $2 \
                and ($3::uuid is null or (l.dia, l.producao_id) > ( \
                     select x.dia, x.producao_id from repasse_linhas x where x.fechamento_id = f.id and x.producao_id = $3)) \
              order by l.dia, l.producao_id limit $4"
@@ -584,7 +607,7 @@ pub async fn fecha(
     let mut tx = app.tx(&s).await?;
     // Daqui até o fim, ninguém confirma pagamento ligado a atendimento, muda regra ou lança ajuste nesta clínica.
     sqlx::query("select fila_do_repasse($1)").bind(s.clinica.id).execute(&mut *tx).await?;
-    let mesa = mesa(&mut tx, &s, f.mes, None).await?;
+    let mut mesa = mesa(&mut tx, &s, f.mes, None).await?;
     if mesa.esta_fechado {
         // Dois cliques: o segundo recebe o mês que o primeiro fechou.
         tx.commit().await?;
@@ -596,6 +619,7 @@ pub async fn fecha(
         };
     }
     let hoje = mesa.hoje;
+    let reabertos = std::mem::take(&mut mesa.reabertos.0);
     if f.mes > Mes::de(hoje.0) {
         return Err(Erro::invalido("mes_invalido", "Este mês ainda não começou."));
     }
@@ -616,7 +640,13 @@ pub async fn fecha(
     }
     let em = guarda(&mut tx, &s, f.mes, hoje, &itens, &contas).await.map_err(traduz)?;
     tx.commit().await?;
-    Ok(Json(Repasses { mes: f.mes, fechado: Some(Fechado { em, por: s.nome.clone() }), total, itens }))
+    Ok(Json(Repasses {
+        mes: f.mes,
+        fechado: Some(Fechado { em, por: s.nome.clone() }),
+        total,
+        itens,
+        reabertos,
+    }))
 }
 
 /// Grava o fechamento, cada linha como estava, e a saída prevista de cada pessoa no caixa. Acontece uma vez por
@@ -670,11 +700,11 @@ async fn guarda(
             "hash": hash }));
         linhas.extend(dela);
         if valor > 0 {
-            saidas.push(json!({ "id": id_da_parcela(id, 0), "valor": valor,
+            saidas.push(json!({ "id": id_da_parcela(id, 0), "valor": valor, "repasse_de": id,
                 "descricao": format!("Repasse de {}, {}", mes.nome(), i.profissional.curto) }));
         } else if valor < 0 {
             dividas.push(
-                json!({ "id": id_da_parcela(id, 0), "profissional_id": i.profissional.id, "valor": valor,
+                json!({ "id": id_da_parcela(id, 0), "fechamento_id": id, "profissional_id": i.profissional.id, "valor": valor,
                 "motivo": format!("Saldo de {} que ficou para descontar", mes.nome()) }),
             );
         }
@@ -722,9 +752,9 @@ async fn guarda(
         escrita(
             concat!(
                 "with m as (insert into lancamentos (clinica_id, id, tipo, descricao, categoria, valor, vence_em, dia, \
-                              criado_por) \
-                            select $1, x.id, 'saida', x.descricao, 'repasses', x.valor, $3, $3, $2 \
-                            from jsonb_to_recordset($4) x(id uuid, descricao text, valor bigint) \
+                              criado_por, repasse_de) \
+                            select $1, x.id, 'saida', x.descricao, 'repasses', x.valor, $3, $3, $2, x.repasse_de \
+                            from jsonb_to_recordset($4) x(id uuid, descricao text, valor bigint, repasse_de uuid) \
                             returning id, versao, jsonb_build_object('tipo', tipo, 'valor', valor, 'vence_em', vence_em) \
                               as detalhe)",
                 com_historico!("lancou", "caixa")
@@ -739,9 +769,9 @@ async fn guarda(
     if !dividas.is_empty() {
         escrita(
             concat!(
-                "with m as (insert into repasse_ajustes (clinica_id, id, profissional_id, mes, valor, motivo, criado_por) \
-                            select $1, x.id, x.profissional_id, mes_aberto($1, $3), x.valor, x.motivo, $2 \
-                            from jsonb_to_recordset($4) x(id uuid, profissional_id uuid, valor bigint, motivo text) \
+                "with m as (insert into repasse_ajustes (clinica_id, id, profissional_id, mes, valor, motivo, criado_por, fechamento_id) \
+                            select $1, x.id, x.profissional_id, mes_aberto($1, $3), x.valor, x.motivo, $2, x.fechamento_id \
+                            from jsonb_to_recordset($4) x(id uuid, profissional_id uuid, valor bigint, motivo text, fechamento_id uuid) \
                             returning id, 1 as versao, jsonb_build_object('profissional_id', profissional_id, 'mes', mes, \
                               'valor', valor, 'motivo', motivo) as detalhe)",
                 com_historico!("ajustou", "repasse")
@@ -754,4 +784,85 @@ async fn guarda(
         .await?;
     }
     Ok(em)
+}
+
+#[derive(Deserialize)]
+pub struct Reabrir {
+    mes: Mes,
+    pin: String,
+    motivo: Option<String>,
+}
+
+/// Abre de novo um mês fechado. O fechamento fica guardado como estava; a saída prevista de cada pessoa sai do
+/// caixa. O que já foi pago não se reabre por baixo: primeiro o pagamento volta atrás.
+pub async fn reabre(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Corpo(r): Corpo<Reabrir>,
+) -> Resposta<Json<Repasses>> {
+    s.exige(Permissao::EditarFinanceiro)?;
+    app.exige_modulo(&s, "repasses").await?;
+    let porque = motivo(r.motivo)?;
+    app.exige_pin(&s, &r.pin).await?;
+    let mut tx = app.tx(&s).await?;
+    sqlx::query("select fila_do_repasse($1)").bind(s.clinica.id).execute(&mut *tx).await?;
+    let (ids, pagos, dividas): (Vec<Uuid>, Option<String>, Option<String>) = sqlx::query_as(
+        "select coalesce(array_agg(f.id order by f.id), '{}'), \
+            string_agg(d.curto, ', ' order by d.curto) filter (where exists ( \
+              select 1 from lancamentos l where l.repasse_de = f.id and l.situacao = 'confirmado')), \
+            string_agg(d.curto, ', ' order by d.curto) filter (where exists ( \
+              select 1 from repasse_ajustes a join repasse_fechamentos g on g.mes = a.mes and g.reaberto_em is null \
+              where a.fechamento_id = f.id and a.desfeito_em is null)) \
+         from repasse_fechamentos f join profissionais d on d.id = f.profissional_id where f.mes = $1 and f.reaberto_em is null",
+    )
+    .bind(r.mes)
+    .fetch_one(&mut *tx)
+    .await?;
+    if ids.is_empty() {
+        return Err(Erro::conflito("mes_aberto", format!("O repasse de {} está aberto.", r.mes.nome())));
+    }
+    if let Some(quem) = pagos {
+        return Err(Erro::conflito(
+            "repasse_pago",
+            format!(
+                "O repasse de {quem} já foi pago. Volte a confirmação desse pagamento no caixa, ou lance um ajuste no mês seguinte."
+            ),
+        ));
+    }
+    if let Some(quem) = dividas {
+        return Err(Erro::conflito(
+            "mes_seguinte_fechado",
+            format!("O saldo de {quem} já foi descontado num mês fechado depois deste. Reabra aquele antes."),
+        ));
+    }
+    corrige::libera(&mut tx).await?;
+    escrita(
+        concat!(
+            "with f as (update repasse_fechamentos set reaberto_em = now(), reaberto_por = $2, reaberto_motivo = $4 \
+                        where id = any($3) returning id, mes, total), \
+                  p as (update producao p set fechamento_id = null, repasse_fixo = false, versao = p.versao + 1 \
+                        where p.fechamento_id = any($3)), \
+                  c as (update lancamentos l set situacao = 'cancelado', cancelado_em = now(), cancelado_por = $2, \
+                          cancelado_motivo = 'Mês reaberto: ' || $4, versao = l.versao + 1 \
+                        where l.repasse_de = any($3) and l.situacao = 'previsto'), \
+                  a as (update repasse_ajustes a set desfeito_em = now(), desfeito_por = $2 \
+                        where a.fechamento_id = any($3) and a.desfeito_em is null), \
+                  m as (select ($3::uuid[])[1] as id, 2 as versao, jsonb_build_object('mes', min(mes), 'total', sum(total), \
+                          'motivo', $4::text) as detalhe from f)",
+            com_historico!("reabriu", "repasse")
+        ),
+        &s,
+    )
+    .bind(&ids)
+    .bind(&porque)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|e| traduz(e.into()))?;
+    let mut mesa = mesa(&mut tx, &s, r.mes, None).await?;
+    let linhas = linhas_do_mes(&mut tx, r.mes, None).await?;
+    let reabertos = std::mem::take(&mut mesa.reabertos.0);
+    let mut itens = calcula(mesa, linhas, r.mes, false).itens;
+    da_nome(&mut tx, &mut itens).await?;
+    tx.commit().await?;
+    Ok(Json(Repasses { mes: r.mes, fechado: None, total: soma(&itens), itens, reabertos }))
 }

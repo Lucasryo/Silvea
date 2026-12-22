@@ -34,7 +34,10 @@ async fn nenhuma_tabela_de_paciente_fica_de_fora(dono: PgPool) {
          where a.attname = 'paciente_id' and c.relkind in ('r','p') and c.relnamespace = 'public'::regnamespace and not a.attisdropped order by 1")
         .fetch_all(&dono).await.unwrap();
     let lista: Vec<(String, String, String)> =
-        sqlx::query_as("select * from tabelas_do_paciente() order by tabela").fetch_all(&dono).await.unwrap();
+        sqlx::query_as("select * from tabelas_do_paciente() order by tabela collate \"C\"")
+            .fetch_all(&dono)
+            .await
+            .unwrap();
     assert_eq!(do_banco, lista.iter().map(|l| l.0.clone()).collect::<Vec<_>>());
     // Toda tabela que troca de dono segue o cadastro que ficou, e nenhuma trava de linha dela barra a troca.
     let sem: Vec<String> = sqlx::query_scalar(
@@ -117,10 +120,12 @@ async fn retrato(b: &Banca) -> Vec<String> {
             .unwrap();
     let sql = t
         .iter()
-        .map(|(t, c)| format!("select '{t} ' || {c}::text || ' ' || paciente_id from {t}"))
+        .map(|(t, c)| {
+            format!("select '{t} ' || {c}::text || ' ' || paciente_id from {t} where paciente_id is not null")
+        })
         .collect::<Vec<_>>()
         .join(" union all ")
-        + " order by 1";
+        + " union all select 'indicou ' || id || ' ' || indicado_por from contatos where indicado_por is not null order by 1";
     sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).fetch_all(&b.dono).await.unwrap()
 }
 
@@ -143,6 +148,15 @@ async fn povoa(b: &Banca, de: Uuid) {
          insert into consentimentos (clinica_id, id, paciente_id, finalidade, aceita, origem, usuario_id) values ('{c}', gen_random_uuid(), '{de}', 'mensagens', true, 'balcão', '{u}'); \
          insert into arcadas (clinica_id, paciente_id, dentes, plano, mudada_por) values ('{c}', '{de}', '{{}}', '[]', '{u}'); \
          insert into arcada_versoes (clinica_id, paciente_id, versao, dentes, plano, usuario_id) values ('{c}', '{de}', 1, '{{}}', '[]', '{u}') on conflict do nothing; \
+         insert into contatos (clinica_id, id, nome, paciente_id, criado_por) values ('{c}', gen_random_uuid(), 'Quem perguntou', '{de}', '{u}'); \
+         insert into contatos (clinica_id, id, nome, indicado_por, criado_por) values ('{c}', gen_random_uuid(), 'Quem foi indicado', '{de}', '{u}'); \
+         insert into procedimentos (clinica_id, id, nome, preco) values ('{c}', gen_random_uuid(), 'Retorno do plano', 5000); \
+         insert into clube_planos (clinica_id, id, nome, preco) values ('{c}', gen_random_uuid(), 'Plano Ouro', 9900); \
+         insert into clube_adesoes (clinica_id, id, plano_id, paciente_id, contrato, inicio, dia_vence, criada_por) \
+           select '{c}', gen_random_uuid(), id, '{de}', '{{}}', current_date, 5, '{u}' from clube_planos where clinica_id = '{c}'; \
+         insert into clube_pessoas (clinica_id, adesao_id, paciente_id, titular, desde) select '{c}', id, '{de}', true, inicio from clube_adesoes where clinica_id = '{c}'; \
+         insert into clube_usos (clinica_id, id, adesao_id, paciente_id, procedimento_id, dia, valor, por) \
+           select '{c}', gen_random_uuid(), a.id, '{de}', p.id, current_date, 5000, '{u}' from clube_adesoes a, procedimentos p where a.clinica_id = '{c}' and p.clinica_id = '{c}' and p.nome = 'Retorno do plano'; \
          insert into pacientes_ficha (clinica_id, paciente_id, rua, cidade, uf, mae) values ('{c}', '{de}', 'Rua Velha', 'São Paulo', 'SP', 'Rosa Exemplo')",
         c = c.id,
         prof = c.profissional,
@@ -312,4 +326,37 @@ async fn o_que_impede_de_juntar(dono: PgPool) {
         S::CREATED
     );
     assert_eq!(erro(&b, G, "POST", &d, corpo).await.1, "junto_depois");
+}
+
+/// Uma pessoa está em um plano por vez, e o plano de cada ficha volta para ela quando se separa.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn plano_da_clinica_ao_juntar(dono: PgPool) {
+    let b = banca(dono).await;
+    let c = &b.casas[0];
+    let nair = c.paciente;
+    let outra = paciente(&b, 0, "Nair Coelho", None, None, None).await;
+    povoa(&b, outra).await;
+    // A que fica é dependente no mesmo plano.
+    sqlx::query("insert into clube_pessoas (clinica_id, adesao_id, paciente_id, desde) select clinica_id, id, $1, inicio from clube_adesoes")
+        .bind(nair).execute(&b.dono).await.unwrap();
+    let rota = format!("/pacientes/{outra}/juntar/{nair}");
+    let v = b.pede(0, G, "GET", &rota, None).await.1;
+    assert_eq!(v["impede"]["codigo"], "dois_planos");
+    assert!(v["impede"]["mensagem"].as_str().unwrap().contains("Tire uma delas do plano"));
+    assert_eq!(erro(&b, G, "POST", &rota, pedido(1, 1)).await, (S::CONFLICT, "dois_planos".into()));
+    sqlx::query("update clube_pessoas set saiu_em = current_date where paciente_id = $1")
+        .bind(nair)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    assert_eq!(erro(&b, G, "POST", &rota, pedido(1, 1)).await.1, "ja_saiu_do_plano");
+    let antes = retrato(&b).await;
+    // Ao contrário dá certo: a que está no plano fica, e o passado da outra continua com ela.
+    let volta = format!("/pacientes/{nair}/juntar/{outra}");
+    let (st, j) = b.pede(0, G, "POST", &volta, pedido(1, 1)).await;
+    assert_eq!(st, S::CREATED, "{j}");
+    let d = format!("/juncoes/{}/desfazer", j["id"].as_str().unwrap());
+    let corpo = Some(json!({ "versao": 1, "motivo": "eram duas pessoas", "pin": PIN }));
+    assert_eq!(b.pede(0, G, "POST", &d, corpo).await.0, S::OK);
+    assert_eq!(retrato(&b).await, antes);
 }

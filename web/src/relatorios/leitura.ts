@@ -1,5 +1,6 @@
 import { reais } from '../nucleo/dinheiro';
 import { MESES, diaCheio, diaCurto, duracao, segunda, somaDias } from '../nucleo/tempo';
+import { semAcento } from '../nucleo/texto';
 import type { Dia } from '../nucleo/tipos';
 import { mesDe, nomeMes, primeiroDia, somaMes, ultimoDia } from '../dinheiro/mes';
 import type { Celula, Coluna, Forma, Periodo, Rdo, Tabela } from './tipos';
@@ -39,6 +40,13 @@ export function periodo(p: Pronto, hoje: Dia): Periodo {
 }
 const dias = (p: Periodo): number => Math.round((Date.parse(p.ate) - Date.parse(p.de)) / 86_400_000) + 1;
 export const cabe = (p: Periodo): boolean => p.de <= p.ate && dias(p) <= 400;
+
+const ehDia = (t: string | null): t is Dia => /^\d{4}-\d\d-\d\d$/.test(t ?? '');
+/** O período que veio no endereço, se vale. */
+export function periodoDoEndereco(q: URLSearchParams): Periodo | null {
+  const [de, ate] = [q.get('de'), q.get('ate')];
+  return ehDia(de) && ehDia(ate) && cabe({ de, ate }) ? { de, ate } : null;
+}
 
 const curto = (d: Dia, hoje: Dia): string => (d.slice(0, 4) === hoje.slice(0, 4) ? diaCurto(d) : diaCheio(d));
 export function dizPeriodo(p: Periodo, hoje: Dia): string {
@@ -97,14 +105,92 @@ export function principal(t: Tabela): number {
 export function ordena(t: Tabela, i: number, desce: boolean): Celula[][] {
   if (i < 0) return t.linhas;
   const s = desce ? -1 : 1;
+  // "22/12/2026 09:30" em ordem de letra não é ordem de tempo.
+  const v = (c: Celula | undefined): Celula => (t.colunas[i]!.tipo === 'hora' && typeof c === 'string' ? c.replace(/^(\d\d)\/(\d\d)\/(\d{4})/, '$3-$2-$1') : (c ?? null));
   return t.linhas.toSorted((a, b) => {
-    const [x, y] = [a[i] ?? null, b[i] ?? null];
+    const [x, y] = [v(a[i]), v(b[i])];
     if (x === y) return 0;
     // Vazio vai para o fim nos dois sentidos.
     if (x === null) return 1;
     if (y === null) return -1;
     return s * (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'pt-BR'));
   });
+}
+
+/** O número que apresenta um relatório no catálogo. O que não está aqui usa a primeira coluna de dinheiro ou de contagem. */
+const VITRINE: Record<string, { coluna?: string; nome?: string; linhas?: [string, string] }> = {
+  a_receber: { nome: 'em aberto' }, receita_saude: { nome: 'a lançar' }, orcamentos: { nome: 'em orçamentos' }, equipe: { nome: 'registros' },
+  faltas: { linhas: ['falta', 'faltas'] }, novos: { linhas: ['paciente', 'pacientes'] }, sumidos: { linhas: ['paciente', 'pacientes'] },
+  estoque: { linhas: ['item', 'itens'] }, estornos: { linhas: ['cancelado', 'cancelados'] }, opiniao: { coluna: 'NPS' }, espera: { coluna: 'Atraso' },
+};
+const somaDe = (v: Celula[][], i: number): number => v.reduce((s, l) => s + (typeof l[i] === 'number' ? l[i] : 0), 0);
+export interface Vitrine { tipo: Forma; valor: number; nome: string; i: number }
+export function vitrine(id: string, t: Tabela): Vitrine {
+  const v = VITRINE[id];
+  if (!v?.linhas) {
+    const posta = v?.coluna ? t.colunas.findIndex((c) => c.nome === v.coluna && t.total) : -1;
+    const soma = (n: number): number => Number(t.total ? t.total[n] : somaDe(t.linhas, n));
+    const moedas = t.colunas.flatMap((c, n) => (c.tipo === 'dinheiro' && (t.total ? t.total[n] !== null : !t.cortada) ? [n] : []));
+    // Só com saídas na tela, "entrou R$ 0" não apresenta nada: vale a primeira coluna que tem valor.
+    const dinheiro = moedas.find((n) => soma(n) > 0) ?? moedas[0] ?? -1;
+    const i = posta >= 0 ? posta : dinheiro >= 0 ? dinheiro : t.total ? t.colunas.findIndex((c, n) => c.tipo === 'numero' && t.total![n] !== null) : -1;
+    const x = i < 0 ? null : t.total ? t.total[i] : somaDe(t.linhas, i);
+    if (typeof x === 'number') return { tipo: t.colunas[i]!.tipo, valor: x, nome: v?.nome ?? cabeca(t.colunas[i]!).toLowerCase().replace('nps', 'NPS'), i };
+  }
+  const n = t.linhas.length;
+  return { tipo: 'numero', valor: n, nome: `${(v?.linhas ?? ['linha', 'linhas'])[n === 1 ? 0 : 1]}${t.cortada ? ' ou mais' : ''}`, i: -1 };
+}
+/** A vitrine contra a de antes. Nota não se compara por porcentagem, e nomes diferentes não se comparam. */
+export function compara(v: Vitrine, antes: Vitrine | null | undefined): string {
+  if (!antes || antes.nome.replace(/s$/, '') !== v.nome.replace(/s$/, '')) return '';
+  return v.nome === 'NPS' ? (v.valor === antes.valor ? 'igual a' : `era ${mostra(v.tipo, antes.valor)}`) : contra(v.tipo, v.valor, antes.valor);
+}
+/** O perfil do relatório em poucas barras: por dia quando a linha tem dia, da maior para a menor quando não tem. De 0 a 1. */
+export function perfil(t: Tabela, i: number, p: Periodo): number[] {
+  const peso = (l: Celula[]): number => (i < 0 ? 1 : typeof l[i] === 'number' ? Math.max(0, l[i]) : 0);
+  const c = t.colunas[0]?.tipo;
+  let v: number[];
+  if (c === 'dia' || c === 'hora') {
+    const n = Math.min(14, dias(p));
+    v = Array<number>(n).fill(0);
+    for (const l of t.linhas) {
+      const d = diaDaCelula(l[0] ?? null);
+      if (!d) continue;
+      const k = Math.floor(((Date.parse(d) - Date.parse(p.de)) / 86_400_000 / dias(p)) * n);
+      if (k >= 0 && k < n) v[k]! += peso(l);
+    }
+  } else {
+    const k = i >= 0 ? i : t.colunas.findIndex((x) => x.tipo === 'numero');
+    if (k < 0) return [];
+    v = t.linhas.map((l) => (typeof l[k] === 'number' ? Math.max(0, l[k]) : 0)).sort((a, b) => b - a).slice(0, 10);
+  }
+  const m = Math.max(...v, 0);
+  return m && v.length > 1 ? v.map((x) => x / m) : [];
+}
+const diaDaCelula = (v: Celula): Dia | null => {
+  const t = String(v ?? '');
+  const br = /^(\d\d)\/(\d\d)\/(\d{4})/.exec(t);
+  return br ? `${br[3]}-${br[2]}-${br[1]}` : /^\d{4}-\d\d-\d\d/.exec(t)?.[0] ?? null;
+};
+
+/** Colunas de texto com poucos nomes repetidos servem de filtro. */
+export function filtraveis(t: Tabela): { i: number; nome: string; v: { v: string; n: number }[] }[] {
+  if (t.linhas.length < 6) return [];
+  return t.colunas.flatMap((c, i) => {
+    if (c.tipo !== 'texto') return [];
+    const n = new Map<string, number>();
+    for (const l of t.linhas) if (l[i]) n.set(String(l[i]), (n.get(String(l[i])) ?? 0) + 1);
+    return n.size > 1 && n.size <= 14 && n.size <= t.linhas.length * 0.6 ? [{ i, nome: cabeca(c), v: [...n].map(([v, n]) => ({ v, n })).sort((a, b) => b.n - a.n) }] : [];
+  }).slice(0, 3);
+}
+/** A mesma tabela com menos linhas. A soma só refaz a coluna em que somar as linhas dava o total: taxa e pessoa repetida ficam vazias. */
+export function recorta(t: Tabela, texto: string, so: Record<number, string[]>): Tabela {
+  const p = semAcento(texto).split(/\s+/).filter(Boolean);
+  const cols = Object.entries(so).filter(([, v]) => v.length);
+  if (!p.length && !cols.length) return t;
+  const linhas = t.linhas.filter((l) => cols.every(([i, v]) => v.includes(String(l[+i] ?? ''))) && (!p.length || p.every((x) => l.some((c, i) => c !== null && semAcento(mostra(t.colunas[i]!.tipo, c)).includes(x)))));
+  const total = t.total && t.total.map((x, i) => (typeof x === 'number' && somaDe(t.linhas, i) === x ? somaDe(linhas, i) : i === 0 ? x : null));
+  return { ...t, linhas, total };
 }
 
 /** De que relatório cada linha do dia saiu. */

@@ -3,7 +3,7 @@
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
-  import { acha, breve, escolhido, faltam, fixo, funciona, NO_AR } from './regra';
+  import { acha, breve, escolhido, faltam, fixo, funciona } from './regra';
 
   /** O que o módulo faz, com quem ele se liga e o que acontece ao desligar. */
   interface Props { m: Modulo; todos: Modulo[]; quem: string; de: Origem; onfecha: () => void; onvira: (de: Origem) => void; onquem: (de: Origem) => void; onabre: (m: Modulo, de: Origem) => void }
@@ -22,7 +22,7 @@
   };
 </script>
 
-<Pop titulo={m.nome} sub={m.texto} {de} largura={440} {onfecha}>
+<Pop titulo={m.nome} sub={m.texto} {de} tipo="gaveta" largura={460} {onfecha}>
   {#snippet children(fecha)}
     <div class="pilha">
       {#if dep || filhos.length}
@@ -33,7 +33,6 @@
         </div>
       {/if}
       <dl>{#each fato as f (f.k)}<div><dt>{f.k}</dt><dd>{f.v}</dd></div>{/each}</dl>
-      {#if !breve(m) && !NO_AR.has(m.id)}<p class="obra"><Icone nome="relogio" t={18} />As telas deste módulo ainda estão sendo feitas. A sua escolha fica guardada e vale quando elas chegarem.</p>{/if}
       {#if !fixo(m) && !breve(m)}
         <div class="linha">
           <button class={['bt cresce', { tinta: !on }]} data-foco onclick={(e) => { const d = origemDe(e); depois(fecha, () => onvira(d)); }}>{on ? 'Desligar' : 'Ligar agora'}</button>
@@ -93,14 +92,5 @@
   }
   dd {
     margin: 0;
-  }
-  .obra {
-    display: flex;
-    gap: 10px;
-    padding: 12px 14px;
-    border-radius: var(--r);
-    background: var(--atencao-suave);
-    color: var(--atencao);
-    font-size: 13px;
   }
 </style>

@@ -4,7 +4,7 @@
   import { sessao } from '../nucleo/sessao.svelte';
   import { lista } from '../nucleo/texto';
   import type { Clinica, Id } from '../nucleo/tipos';
-  import Gota from '../pecas/Gota.svelte';
+  import Logo from '../pecas/Logo.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Trecho from '../pecas/Trecho.svelte';
   import { cpf, telefone } from '../pacientes/diz';
@@ -32,7 +32,7 @@
 
 {#if f}
   <div class="papel">
-    <span class="linha"><Gota t={24} /><b>{clinica.nome}</b></span>
+    <span class="linha larga"><Logo t={17} /><b>{clinica.nome}</b></span>
     <i></i><i></i><i class="curta"></i>
     <div class="carimbo">
       <p class="nome">{f.nome}</p>
@@ -56,7 +56,7 @@
     gap: 11px;
     padding: 24px 22px 18px;
     border-radius: 4px;
-    background: var(--folha, Canvas);
+    background: #fff;
     box-shadow: var(--sombra);
     font-size: 13px;
   }

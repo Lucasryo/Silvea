@@ -1,28 +1,38 @@
 //! Agenda, pacientes, lista de espera e aviso ao vivo.
 
 mod bloqueios;
+mod catalogo;
 mod compromissos;
+mod desfazer;
 mod espera;
 mod grade;
+mod movimentos;
 mod pacientes;
 mod papel;
+mod retornos;
+mod series;
 mod situacao;
 mod tipos;
-mod vagas;
+mod troca;
+pub mod vagas;
 mod vivo;
 
 use std::sync::Arc;
 
 use axum::{
     Extension, Router,
-    routing::{delete, get, patch, post},
+    routing::{delete, get, patch, post, put},
 };
 use nucleo::App;
+
+pub use desfazer::area;
+pub use tipos::{Dia, Hora, traduz};
 
 pub fn rotas() -> Router<App> {
     Router::new()
         .route("/pacientes", get(pacientes::lista).post(pacientes::cria))
         .route("/pacientes/{id}", get(pacientes::um).patch(pacientes::muda))
+        .route("/pacientes/{id}/movimentos", get(movimentos::lista))
         .route("/agenda", get(grade::agenda))
         .route("/agenda/papel", get(papel::agenda))
         .route("/compromissos/{id}/comprovante", get(papel::comprovante))
@@ -30,6 +40,19 @@ pub fn rotas() -> Router<App> {
         .route("/agenda/compromissos", post(compromissos::marca))
         .route("/agenda/compromissos/{id}", patch(compromissos::move_).get(compromissos::um))
         .route("/agenda/compromissos/{id}/situacao", post(compromissos::situacao))
+        .route("/agenda/compromissos/{id}/retorno", post(retornos::pede))
+        .route("/agenda/trocar", post(troca::troca))
+        .route("/agenda/encaixe", get(troca::encaixe))
+        .route("/agenda/retornos", get(retornos::lista))
+        .route("/agenda/series", post(series::cria))
+        .route("/agenda/series/ver", post(series::ve))
+        .route("/agenda/series/{id}", get(series::uma).patch(series::muda))
+        .route("/agenda/series/{id}/cancelar", post(series::cancela))
+        .route("/agenda/catalogo", get(catalogo::tudo))
+        .route("/agenda/salas/{id}", put(catalogo::sala))
+        .route("/agenda/equipamentos/{id}", put(catalogo::equipamento))
+        .route("/agenda/tipos/{id}", put(catalogo::tipo))
+        .route("/agenda/motivos/{id}", put(catalogo::motivo))
         .route("/agenda/espera", get(espera::lista).post(espera::entra))
         .route("/agenda/espera/{id}", delete(espera::sai))
         .route("/agenda/bloqueios", post(bloqueios::cria))

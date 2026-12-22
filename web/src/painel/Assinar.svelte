@@ -1,0 +1,164 @@
+<script lang="ts">
+  import { SvelteSet } from 'svelte/reactivity';
+  import { le, pede } from '../nucleo/api';
+  import { festa } from '../nucleo/avisos.svelte';
+  import { rota } from '../nucleo/rota.svelte';
+  import { sessao } from '../nucleo/sessao.svelte';
+  import { alta, diaFalado, partes } from '../nucleo/tempo';
+  import { plural } from '../nucleo/texto';
+  import type { Id, Instante } from '../nucleo/tipos';
+  import Icone from '../pecas/Icone.svelte';
+  import { origemDe, type Origem } from '../pecas/lugar';
+  import Pin from '../pecas/Pin.svelte';
+  import Pop from '../pecas/Pop.svelte';
+
+  /** O que ficou sem assinar. A pessoa confere a lista, tira o que não quer, e um PIN só assina cada papel. */
+  interface Papel { tipo: 'receita' | 'infusao' | 'documento'; id: Id; versao: number; titulo: string; dentro: string | null; quando: Instante; paciente: { id: Id; nome: string } }
+  interface Resposta { digital: boolean; aviso_certificado: string | null; itens: { id: Id; assinado: boolean; erro?: { mensagem: string } }[] }
+  let itens = $state.raw<Papel[]>([]);
+  let de = $state.raw<Origem | null>(null);
+  const fora = new SvelteSet<Id>();
+  let feito = $state.raw<Record<Id, Resposta['itens'][number]>>({});
+  let aviso = $state('');
+  const vao = $derived(itens.filter((x) => !fora.has(x.id) && !feito[x.id]?.assinado));
+  const pessoas = $derived(new Set(itens.map((x) => x.paciente.id)).size);
+  const busca = (): Promise<void> => le<{ itens: Papel[] }>('/para-assinar').then((r) => void (itens = r.itens), () => {});
+  $effect(() => void busca());
+
+  async function assina(pin: string): Promise<void> {
+    const r = await pede<Resposta>('POST', '/assinar-lote', { pin, itens: vao.map(({ tipo, id, versao }) => ({ tipo, id, versao })) });
+    feito = { ...feito, ...Object.fromEntries(r.itens.map((i) => [i.id, i])) };
+    aviso = r.aviso_certificado ?? '';
+    const n = r.itens.filter((i) => i.assinado).length;
+    if (n === itens.length) festa.mostra('Tudo assinado', plural(n, 'papel pronto', 'papéis prontos'));
+  }
+  const ONDE = { receita: '/receita', infusao: '/infusao', documento: '/documentos' } as const;
+  function fecha(): void {
+    de = null;
+    feito = {};
+    fora.clear();
+    void busca();
+  }
+</script>
+
+{#if itens.length}
+  <button class="cartao falta sobe" onclick={(e) => (de = origemDe(e))}>
+    <svg viewBox="0 0 64 28" width="64" height="28" aria-hidden="true"><path pathLength="1" d="M3 20c6-14 12-18 13-12 1 5-8 14-4 14s8-12 12-12-2 10 2 10 5-8 9-8 0 7 4 7 6-6 10-6 6 4 12 1" /></svg>
+    <span class="cresce"><b>{plural(itens.length, 'papel espera', 'papéis esperam')} a sua assinatura</b><small>De {plural(pessoas, 'paciente', 'pacientes')}. Um PIN assina tudo.</small></span>
+    <Icone nome="dir" t={18} />
+  </button>
+{/if}
+
+{#if de}
+  <Pop titulo="Assinar tudo de uma vez" sub="Confira a lista. Toque no nome para abrir e ler antes." tipo="gaveta" largura={470} {de} onfecha={fecha}>
+    {#snippet children(sai)}
+      <ul>
+        {#each itens as x, i (x.id)}
+          {const r = $derived(feito[x.id])}
+          <li class={['sobe', { pronto: r?.assinado }]} style:--i={i}>
+            {#if r?.assinado}<span class="ok"><Icone nome="certo" t={16} /></span>
+            {:else}<input type="checkbox" aria-label="Assinar {x.titulo} de {x.paciente.nome}" checked={!fora.has(x.id)} onchange={(e) => (e.currentTarget.checked ? fora.delete(x.id) : fora.add(x.id))} />{/if}
+            <button class="nome" onclick={() => { sai(); rota.vai(`${ONDE[x.tipo]}/${x.id}`); }}>
+              <b>{x.paciente.nome}</b><span class="corta">{x.titulo}{x.dentro ? `: ${x.dentro}` : ''}</span>
+              {#if r?.erro}<small class="ruim">{r.erro.mensagem}</small>{/if}
+            </button>
+            <time datetime={x.quando}>{alta(diaFalado(partes(x.quando, sessao.fuso).dia, sessao.hoje))}</time>
+          </li>
+        {/each}
+      </ul>
+      {#if aviso}<p class="aviso">{aviso}</p>{/if}
+    {/snippet}
+    {#snippet pe(sai)}
+      {#if vao.length && !Object.keys(feito).length}<Pin acao="Assinar {plural(vao.length, 'papel', 'papéis')}" foco onassina={assina} />
+      {:else}<button class="bt tinta todo" onclick={sai}>Pronto</button>{/if}
+    {/snippet}
+  </Pop>
+{/if}
+
+<style>
+  .falta {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    width: 100%;
+    padding: 14px 16px;
+    text-align: left;
+  }
+  .falta b,
+  .falta small {
+    display: block;
+  }
+  .falta b {
+    font-weight: 600;
+  }
+  small,
+  time {
+    color: var(--tinta-2);
+    font-size: 12.5px;
+  }
+  path {
+    fill: none;
+    stroke: var(--cor);
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-dasharray: 1;
+    animation: escreve 1.3s 250ms var(--curva) backwards;
+  }
+  .falta:hover path {
+    animation: escreve 900ms var(--curva);
+  }
+  @keyframes escreve {
+    from {
+      stroke-dashoffset: 1;
+    }
+  }
+  li {
+    display: grid;
+    grid-template-columns: 20px 1fr auto;
+    gap: 14px;
+    align-items: center;
+    min-height: 58px;
+    border-bottom: 1px solid var(--linha);
+  }
+  input {
+    width: 17px;
+    height: 17px;
+    accent-color: var(--cor);
+  }
+  .nome {
+    display: grid;
+    min-width: 0;
+    padding: 9px 0;
+    text-align: left;
+    line-height: 1.4;
+  }
+  .nome b {
+    font-weight: 600;
+  }
+  .nome span {
+    color: var(--tinta-2);
+  }
+  .ruim {
+    color: var(--critico);
+  }
+  .ok {
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--feito);
+    color: #fff;
+    animation: surge 280ms var(--curva);
+  }
+  .pronto b {
+    color: var(--tinta-2);
+  }
+  .aviso {
+    margin-top: 14px;
+    padding: 11px 14px;
+    border-radius: var(--r);
+    background: var(--atencao-suave);
+    color: var(--atencao);
+  }
+</style>

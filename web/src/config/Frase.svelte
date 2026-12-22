@@ -17,8 +17,8 @@
   import PopPeca from './PopPeca.svelte';
 
   /** A regra aberta: cada trecho se troca, e embaixo dela está o que aconteceria hoje, antes de guardar. */
-  interface Props { regra: Regra | null; pecas: Regras['pecas']; numero: number; onpronto: (r: Regra, nova: boolean) => void; onvelha: () => void; onsai: () => void }
-  const { regra, pecas, numero, onpronto, onvelha, onsai }: Props = $props();
+  interface Props { regra: Regra | null; pecas: Regras['pecas']; onpronto: (r: Regra, nova: boolean) => void; onvelha: () => void }
+  const { regra, pecas, onpronto, onvelha }: Props = $props();
   type Corpo = Pick<DadosRegra, 'quando' | 'limite' | 'acao' | 'exceto' | 'profissional_id'>;
   const so = (r: Corpo): Corpo => ({ quando: r.quando, limite: r.limite, acao: r.acao, exceto: r.exceto, profissional_id: r.profissional_id });
   // svelte-ignore state_referenced_locally
@@ -31,7 +31,7 @@
   let pop = $state.raw<{ q: Parte | 'historia'; de: Origem } | null>(null);
   let erro = $state('');
   let indo = $state(false);
-  type Teste = { frase: string; cumpre: boolean; de_hoje: boolean; casos: { caso: string; acontece: boolean; porque: string }[] };
+  type Teste = { frase: string; de_hoje: boolean; casos: { caso: string; acontece: boolean; porque: string }[] };
   let teste = $state.raw<Teste | null>(null);
   let excecao = $state(false);
   let valor = $state<number | null>(null);
@@ -79,9 +79,7 @@
   }
 </script>
 
-<section class="painel" aria-label={regra ? `Regra ${numero}` : 'Regra nova'}>
-  <div class="linha larga"><span class="apoio">{regra ? `Regra ${numero}` : 'Regra nova'}</span>
-    <span class="linha">{#if regra && regra.historico.length > 1}<button class="bt solto" onclick={abre('historia')}><Icone nome="historia" t={16} />Versão {regra.versao}</button>{/if}<button class="bt solto so fecha" aria-label="Fechar" onclick={onsai}><Icone nome="x" t={18} /></button></span></div>
+<section class="painel">
   <p class="frase">Quando <Trecho onabre={abre('quando')}>{comLimite(q, d.limite)}</Trecho>, <Trecho onabre={abre('acao')}>{acao?.texto}</Trecho>, {exceto ? 'exceto se ' : ''}<Trecho fraco={!exceto} onabre={abre('exceto')}>{exceto?.texto ?? 'sem exceção'}</Trecho>, para <Trecho onabre={abre('quem')}>{quem}</Trecho>.</p>
   {#if q.faixa && d.limite !== null}
     {const f = $derived(q.faixa)}
@@ -94,14 +92,14 @@
       {#if teste.casos.length}
         <ul>{#each teste.casos as c, i (i)}<li class={['surge', { sim: c.acontece }]}><i><Icone nome={c.acontece ? 'certo' : 'menos'} t={15} /></i><span><b>{c.caso}</b>{c.porque}</span></li>{/each}</ul>
       {:else}<p class="apoio">Hoje ninguém cairia nesta regra. {#if !excecao}<button class="trecho" onclick={() => (valor = (d.limite ?? 0) + (q.faixa?.passo ?? 1))}>Ver um caso inventado</button>{/if}</p>{/if}
-      {#if !teste.cumpre}<p class="aviso"><Icone nome="relogio" t={18} /><span>Esta regra fica escrita, e nenhuma tela obedece a ela ainda.</span></p>{/if}
     {/if}
   </div>
   {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
   {#if mudou}<div class="linha surge"><button class="bt tinta cresce" disabled={indo} onclick={guarda}>{regra ? 'Guardar a mudança' : 'Criar a regra'}</button>{#if regra}<button class="bt" onclick={() => (d = so(regra))}>Voltar</button>{/if}</div>{/if}
+  {#if regra && regra.historico.length > 1}<button class="bt solto versao" onclick={abre('historia')}><Icone nome="historia" t={16} />Versão {regra.versao}, ver como já foi</button>{/if}
 </section>
 
-{#if pop?.q === 'quando'}<PopPeca titulo="Quando acontecer" de={pop.de} valor={d.quando} opcoes={AREAS.flatMap((a) => pecas.quando.filter((x) => x.area === a.v).map((x) => ({ id: x.id, texto: alta(x.texto), grupo: area(x.area), miudo: x.cumpre ? undefined : 'ainda sem efeito' })))} onfecha={() => (pop = null)} onescolhe={escolheQuando} />
+{#if pop?.q === 'quando'}<PopPeca titulo="Quando acontecer" de={pop.de} valor={d.quando} opcoes={AREAS.flatMap((a) => pecas.quando.filter((x) => x.cumpre && x.area === a.v).map((x) => ({ id: x.id, texto: alta(x.texto), grupo: area(x.area) })))} onfecha={() => (pop = null)} onescolhe={escolheQuando} />
 {:else if pop?.q === 'acao'}<PopPeca titulo="O sistema vai" de={pop.de} valor={d.acao} opcoes={pecas.acoes.filter((a) => a.areas.includes(q.area)).map((a) => ({ id: a.id, texto: alta(a.texto), miudo: a.fez }))} onfecha={() => (pop = null)} onescolhe={(x) => (d.acao = x!)} />
 {:else if pop?.q === 'exceto'}<PopPeca titulo="Exceto se" de={pop.de} valor={d.exceto} opcoes={[{ id: null, texto: 'Sem exceção' }, ...pecas.exceto.filter((a) => a.areas.includes(q.area)).map((a) => ({ id: a.id, texto: alta(a.texto) }))]} onfecha={() => (pop = null)} onescolhe={(x) => { d.exceto = x; excecao = false; }} />
 {:else if pop?.q === 'quem'}<PopPeca titulo="Vale para" de={pop.de} valor={d.profissional_id} opcoes={[{ id: null, texto: 'Todos os pacientes' }, ...agenda.profissionais.map((p) => ({ id: p.id as string | null, texto: `Os pacientes de ${p.nome}` }))]} onfecha={() => (pop = null)} onescolhe={(x) => (d.profissional_id = x as Id | null)} />
@@ -115,21 +113,15 @@
   .painel {
     display: grid;
     gap: 18px;
-    padding: 18px 22px 22px;
-    border-radius: var(--r-g);
-    background: var(--nevoa);
   }
-  .linha .bt.solto {
-    font-size: 13px;
-  }
-  .fecha {
-    margin-right: -10px;
+  .versao {
+    justify-self: start;
+    margin-left: -13px;
   }
   .frase {
-    font-size: 18px;
+    font-size: 16px;
     font-weight: 500;
-    line-height: 1.75;
-    letter-spacing: -0.02em;
+    line-height: 1.8;
   }
   .numero {
     display: flex;
@@ -165,7 +157,7 @@
     gap: 12px;
     padding: 10px 12px;
     border-radius: var(--r);
-    background: #fff;
+    background: var(--nevoa);
   }
   ul li + li {
     margin-top: 6px;
@@ -189,12 +181,6 @@
   b {
     display: block;
     font-weight: 600;
-  }
-  .aviso {
-    display: flex;
-    gap: 10px;
-    font-size: 13px;
-    color: var(--tinta-2);
   }
   ol li {
     display: flex;

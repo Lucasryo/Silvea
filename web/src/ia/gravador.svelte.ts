@@ -3,6 +3,7 @@ import { ErroApi, le, pede } from '../nucleo/api';
 import type { Mudou } from '../nucleo/aovivo';
 import { avisos } from '../nucleo/avisos.svelte';
 import { uuid7 } from '../nucleo/id';
+import { parado } from '../nucleo/parado.svelte';
 import { aoVivo } from '../nucleo/sessao.svelte';
 import type { Id } from '../nucleo/tipos';
 import endereco from './microfone.worklet.js?url';
@@ -31,6 +32,8 @@ class Gravador {
   #n = 0;
   #fila: (PedacoDeSom & { n: number })[] = [];
   #subindo = false;
+  /** Ouvir a consulta é estar aqui: a tela não trava no meio da conversa. */
+  #presente: (() => void) | null = null;
   #solta: (() => void)[] = [];
   #sinal: Record<string, unknown> | null = null;
 
@@ -61,6 +64,7 @@ class Gravador {
         void this.termina();
       });
       this.#solta = [aoVivo.ouve('mudou', (d) => (d as Mudou).id === id && void this.#le())];
+      this.#presente = parado.segura();
       this.#sinal = mount(Ouvindo, { target: document.body, props: { g: this } });
       addEventListener('beforeunload', this.#segura);
     } catch (e) {
@@ -150,6 +154,8 @@ class Gravador {
     this.#ctx = null;
   }
   #larga(): void {
+    this.#presente?.();
+    this.#presente = null;
     this.#solta.forEach((f) => f());
     this.#solta = [];
     this.id = this.atendimento = null;

@@ -72,13 +72,13 @@
 </script>
 
 {#if itens.length}
-  <section aria-labelledby="t-rec">
-    <h2 id="t-rec">Chegou do celular dos pacientes</h2>
-    <div class="faixa">
+  <section class="bandeja" aria-labelledby="t-rec">
+    <header><h2 id="t-rec" class="cresce">Chegou do celular dos pacientes</h2><span>{itens.length}{mais ? ' ou mais' : ''} para conferir</span></header>
+    <div class="miolo">
       {#each itens as a, i (a.id)}
         {const x = $derived(diz(a))}
-        <button class={['cartao carta sobe', { vivo: i === 0 }]} style:--i={Math.min(i, 8)} onclick={(e) => { nota = ''; erro = ''; aberto = { a, de: origemDe(e) }; }}>
-          <i class={x.tom}><Icone nome={x.icone} /></i><span class="cresce"><b class="corta">{x.t}</b><small class="corta">{a.paciente.nome}</small></span>
+        <button class="chegou sobe" style:--i={Math.min(i, 8)} onclick={(e) => { nota = ''; erro = ''; aberto = { a, de: origemDe(e) }; }}>
+          <i class={x.tom}><Icone nome={x.icone} /></i><span class="cresce"><b class="corta">{x.t}</b><small class="corta">{a.paciente.nome}</small></span><small>{diaFalado(partes(a.criado_em, sessao.fuso).dia, sessao.hoje)}, {horaDe(a.criado_em, sessao.fuso)}</small><Icone nome="dir" t={14} />
         </button>
       {/each}
       {#if mais}<button class="bt solto" onclick={() => busca(mais!)}>Ver mais</button>{/if}
@@ -89,7 +89,7 @@
 {#if aberto}
   {const a = $derived(aberto.a)}
   {const x = $derived(diz(a))}
-  <Pop titulo={x.t} sub="{diaFalado(partes(a.criado_em, sessao.fuso).dia, sessao.hoje)}, {horaDe(a.criado_em, sessao.fuso)}, pelo celular" de={aberto.de} largura={400} onfecha={() => (aberto = null)}>
+  <Pop titulo={x.t} sub="{diaFalado(partes(a.criado_em, sessao.fuso).dia, sessao.hoje)}, {horaDe(a.criado_em, sessao.fuso)}, pelo celular" tipo="gaveta" de={aberto.de} largura={400} onfecha={() => (aberto = null)}>
     {#snippet children(fecha)}
       <div class="pilha">
         <p><b><Pessoa id={a.paciente.id} nome={a.paciente.nome} /></b></p>
@@ -113,31 +113,39 @@
 {/if}
 
 <style>
-  .faixa {
-    display: flex;
-    gap: 12px;
-    margin: 12px -4px 0;
-    padding: 4px;
-    overflow-x: auto;
-    scrollbar-width: thin;
+  h2 {
+    color: var(--tinta);
+    font-size: 14px;
   }
-  .faixa button.cartao {
+  .miolo {
+    padding: 4px;
+  }
+  .chegou {
     display: flex;
     align-items: center;
     gap: 12px;
-    width: 280px;
-    flex: none;
-    min-height: 58px;
-    padding: 10px 16px 10px 12px;
+    width: 100%;
+    min-height: 54px;
+    padding: 6px 10px 6px 8px;
+    border-radius: var(--r);
+    text-align: left;
   }
-  .faixa .vivo {
-    border-color: var(--ambar);
+  .chegou:hover {
+    background: var(--nevoa);
+  }
+  .chegou .cresce {
+    min-width: 0;
+  }
+  .chegou > small,
+  .chegou > :global(svg) {
+    flex: none;
+    color: var(--tinta-3);
   }
   i {
     display: grid;
     place-items: center;
-    width: 42px;
-    height: var(--alvo);
+    width: 36px;
+    height: 36px;
     flex: none;
     border-radius: var(--r);
   }

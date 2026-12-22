@@ -11,7 +11,31 @@ class Avisos {
   saindo = $state(false);
   #t: ReturnType<typeof setTimeout> | undefined;
   #n = 0;
+  #em = 0;
+  #oferta: { ate: number; faz: () => void } | null = null;
+  #falta: ReturnType<typeof setTimeout> | undefined;
+  /**
+   * O desfazer do passo que acabou de acontecer. Entra no recado que a tela já deu, ou no próximo que ela der.
+   * Se ela não disser nada, sai um recado com o nome do passo.
+   */
+  oferece(texto: string, faz: () => void): void {
+    clearTimeout(this.#falta);
+    const a = this.atual;
+    if (a && !this.saindo && Date.now() - this.#em < 2000) {
+      if (!a.acao && a.tom === 'normal') {
+        this.atual = { ...a, acao: { nome: 'Desfazer', faz } };
+        this.segue();
+      } else this.#oferta = { ate: Date.now() + 1500, faz }; // O recado na tela é do passo anterior: este fica para o próximo.
+      return;
+    }
+    const n = this.#n;
+    this.#oferta = { ate: Date.now() + 1500, faz };
+    this.#falta = setTimeout(() => this.#n === n && this.mostra(texto, faz), 700);
+  }
   mostra(texto: string, desfazer?: () => void, nome = 'Desfazer', tom: Aviso['tom'] = 'normal'): void {
+    if (!desfazer && tom === 'normal' && this.#oferta && this.#oferta.ate > Date.now()) desfazer = this.#oferta.faz;
+    this.#oferta = null;
+    this.#em = Date.now();
     this.atual = { id: ++this.#n, texto, tom, acao: desfazer && { nome, faz: desfazer } };
     this.saindo = false;
     this.segue();

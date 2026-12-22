@@ -22,8 +22,7 @@
       const era = item;
       fecha();
       onmudou(n, !era);
-      if (era && !n.ativo) avisos.mostra(`${n.nome} saiu da lista.`, () => void pede<ItemEstoque>('PATCH', `/estoque/itens/${n.id}`, { versao: n.versao, ativo: true }).then((x) => onmudou(x, false), (e: unknown) => avisos.ruim(recado(e))));
-      else avisos.mostra(era ? `${n.nome} guardado.` : `${n.nome} está na lista. Agora dê a primeira entrada.`);
+      avisos.mostra(era && !n.ativo ? `${n.nome} saiu da lista.` : era ? `${n.nome} guardado.` : `${n.nome} está na lista. Agora dê a primeira entrada.`);
     } catch (e) {
       erro = recado(e);
     }

@@ -1,0 +1,376 @@
+#![allow(clippy::unwrap_used)]
+mod comum;
+
+use axum::http::StatusCode;
+use comum::{Palco, codigo, com, palco};
+use nucleo::{Cargo, novo_id};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use uuid::Uuid;
+
+/// Um dia que ainda não chegou, para o desfazer não dizer que passou.
+fn amanha(hora: u8) -> String {
+    let d = (time::OffsetDateTime::now_utc() + time::Duration::DAY).date();
+    format!("{}-{:02}-{:02}T{hora:02}:00:00Z", d.year(), u8::from(d.month()), d.day())
+}
+
+fn rota(c: &Value, fim: &str) -> String {
+    format!("/agenda/compromissos/{}{fim}", c["id"].as_str().unwrap())
+}
+
+async fn previa(p: &Palco, quem: Cargo, passo: Uuid) -> Value {
+    let (st, v) = p.b.pede(0, quem, "GET", &format!("/passos/{passo}/desfazer"), None).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    v
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn cada_acao_da_agenda_vai_volta_e_vai_de_novo(dono: PgPool) {
+    use Cargo::{Gerencia, Recepcao};
+    let p = palco(dono).await;
+    let casa = &p.b.casas[0];
+    liga(&p, "painel_chamada").await;
+    let (_, v) =
+        p.b.vai_e_volta(
+            Recepcao,
+            "POST",
+            "/agenda/compromissos",
+            com(p.pedido(&amanha(13)), json!({ "id": novo_id() })),
+        )
+        .await;
+    assert!(v["volta"][0].as_str().unwrap().starts_with("O horário de Nair Coelho em "), "{v}");
+    assert_eq!((&v["titulo"], &v["peso"]), (&json!("Horário marcado, Nair Coelho"), &json!("leve")));
+
+    let c = p.marcado(&amanha(13)).await;
+    for (corpo, frase) in [
+        (json!({ "inicio": amanha(14) }), "volta para"),
+        (json!({ "profissional_id": p.davi }), "com Dra. Marina"),
+        (json!({ "sala_id": null }), "A sala de Nair Coelho volta de nada para Consultório 1."),
+        (json!({ "duracao_min": 60 }), "duração de antes"),
+        (json!({ "encaixe": true }), "o encaixe volta de sim para não"),
+        (json!({ "nota": "Vem de cadeira de rodas" }), "a nota volta de Vem de cadeira de rodas para nada"),
+    ] {
+        let v =
+            p.b.vai_e_volta(
+                Recepcao,
+                "PATCH",
+                &rota(&c, ""),
+                com(corpo, json!({ "versao": versao(&p, &c).await })),
+            )
+            .await
+            .1;
+        assert!(v["volta"][0].as_str().unwrap().contains(frase), "{v}");
+    }
+    let motivo = novo_id();
+    let m = json!({ "versao": 0, "uso": "falta", "nome": "Não atendeu o telefone" });
+    p.b.pede(0, Gerencia, "PUT", &format!("/agenda/motivos/{motivo}"), Some(m)).await;
+    let depois_de = [
+        (
+            vec![],
+            vec![
+                ("confirmado", ""),
+                ("chegou", ""),
+                ("atendimento", ""),
+                ("faltou", ""),
+                ("cancelado", "pediu"),
+            ],
+        ),
+        (vec!["chegou"], vec![("marcado", ""), ("atendimento", "")]),
+        (vec!["chegou", "atendimento"], vec![("chegou", ""), ("finalizado", "")]),
+        (vec!["chegou", "atendimento", "finalizado"], vec![("atendimento", "")]),
+        (vec!["cancelado"], vec![("marcado", "")]),
+        (vec!["faltou"], vec![("marcado", "")]),
+    ];
+    for (n, (caminho, saidas)) in depois_de.into_iter().enumerate() {
+        let c = p.marcado(&format!("{}:{:02}:00Z", &amanha(9)[..13], n)).await;
+        // Encaixe para seis cabem no mesmo horário.
+        let (_, c) = p.move_(&c, json!({ "versao": 1, "encaixe": true })).await;
+        for para in caminho {
+            let r = p
+                .anda(
+                    &c,
+                    Recepcao,
+                    json!({ "versao": versao(&p, &c).await, "para": para, "motivo": "ok, pediu" }),
+                )
+                .await;
+            assert_eq!(r.0, StatusCode::OK, "{r:?}");
+        }
+        for (para, motivo) in saidas {
+            let corpo = json!({ "versao": versao(&p, &c).await, "para": para, "motivo": (!motivo.is_empty()).then_some(motivo) });
+            p.b.vai_e_volta(Recepcao, "POST", &rota(&c, "/situacao"), corpo).await;
+        }
+    }
+
+    let espera = json!({ "id": novo_id(), "paciente_id": casa.paciente, "tipo_id": p.tipos[0] });
+    p.b.vai_e_volta(Recepcao, "POST", "/agenda/espera", espera).await;
+    let bloqueio = json!({ "id": novo_id(), "profissional_id": p.davi, "inicio": amanha(15), "fim": amanha(16), "motivo": "Reunião" });
+    let v = p.b.vai_e_volta(Recepcao, "POST", "/agenda/bloqueios", bloqueio.clone()).await.1;
+    assert!(v["volta"][0].as_str().unwrap().contains("Reunião, sai da agenda"), "{v}");
+    let ficha = json!({ "id": novo_id(), "nome": "Raul Pimenta", "telefone": "11 90000-0001" });
+    p.b.vai_e_volta(Recepcao, "POST", "/pacientes", ficha).await;
+    let v =
+        p.b.vai_e_volta(
+            Recepcao,
+            "PATCH",
+            &format!("/pacientes/{}", casa.paciente),
+            json!({ "versao": 1, "telefone": "11 90000-0002" }),
+        )
+        .await
+        .1;
+    assert_eq!(v["volta"][0], "O cadastro Nair Coelho: o telefone volta de 11 90000-0002 para nada.");
+
+    for (o, corpo) in [
+        ("salas", json!({ "nome": "Sala azul" })),
+        ("equipamentos", json!({ "nome": "Ultrassom" })),
+        ("motivos", json!({ "uso": "falta", "nome": "Esqueceu" })),
+        (
+            "tipos",
+            json!({ "nome": "Retorno", "duracao_min": 20, "cor": "#0F6478", "retorno_dias": 30,
+            "profissionais": [{ "id": casa.profissional, "preco": 20000 }] }),
+        ),
+    ] {
+        let rota = format!("/agenda/{o}/{}", novo_id());
+        p.b.vai_e_volta(Gerencia, "PUT", &rota, com(corpo.clone(), json!({ "versao": 0 }))).await;
+        let rota = format!("/agenda/{o}/{}", novo_id());
+        let (st, r) =
+            p.b.pede(0, Gerencia, "PUT", &rota, Some(com(corpo.clone(), json!({ "versao": 0 })))).await;
+        assert_eq!(st, StatusCode::OK, "{r}");
+        p.b.vai_e_volta(Gerencia, "PUT", &rota, com(corpo, json!({ "versao": 1, "nome": "Outro nome" })))
+            .await;
+    }
+}
+
+async fn versao(p: &Palco, c: &Value) -> i64 {
+    p.b.pede(0, Cargo::Recepcao, "GET", &rota(c, ""), None).await.1["versao"].as_i64().unwrap()
+}
+
+async fn liga(p: &Palco, modulo: &str) {
+    sqlx::query("insert into modulos_clinica (clinica_id, modulo, estado) values ($1, $2, 'ligado') on conflict do nothing")
+        .bind(p.b.casas[0].id).bind(modulo).execute(&p.b.dono).await.unwrap();
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn serie_e_troca_voltam_inteiras(dono: PgPool) {
+    use Cargo::Recepcao;
+    let p = palco(dono).await;
+    let casa = &p.b.casas[0];
+    let ver = json!({ "profissional_id": casa.profissional, "tipo_id": p.tipos[0], "inicio": amanha(13), "cada_dias": 7, "vezes": 4 });
+    let (st, v) = p.b.pede(0, Recepcao, "POST", "/agenda/series/ver", Some(ver)).await;
+    assert_eq!((st, v["itens"].as_array().unwrap().len()), (StatusCode::OK, 4), "{v}");
+    let inicios: Vec<&Value> = v["itens"].as_array().unwrap().iter().map(|i| &i["inicio"]).collect();
+    let id = novo_id();
+    let nova = com(p.pedido(""), json!({ "id": id, "inicios": inicios, "nome": "Fisioterapia" }));
+    p.b.vai_e_volta(Recepcao, "POST", "/agenda/series", nova.clone()).await;
+    let (st, r) =
+        p.b.pede(0, Recepcao, "POST", "/agenda/series", Some(com(nova, json!({ "id": novo_id() })))).await;
+    assert_eq!(st, StatusCode::CREATED, "{r}");
+    let (serie, seg) = (r["id"].as_str().unwrap(), &r["itens"][1]);
+    assert_eq!((&seg["serie_n"], r["itens"].as_array().unwrap().len()), (&json!(2), 4));
+    // Uma semana adiante: cada um cai no lugar do seguinte.
+    let muda = json!({ "a_partir": seg["id"], "versao": 1, "inicio": r["itens"][2]["inicio"] });
+    let (m, _) = p.b.vai_e_volta(Recepcao, "PATCH", &format!("/agenda/series/{serie}"), muda).await;
+    assert_eq!(m["itens"][1]["inicio"], r["itens"][2]["inicio"]);
+    assert_eq!(m["itens"][0]["inicio"], r["itens"][0]["inicio"]);
+    let cancela = json!({ "a_partir": r["itens"][2]["id"], "motivo": "Terminou antes" });
+    let (c, _) =
+        p.b.vai_e_volta(Recepcao, "POST", &format!("/agenda/series/{serie}/cancelar"), cancela).await;
+    let como: Vec<&str> =
+        c["itens"].as_array().unwrap().iter().map(|i| i["situacao"].as_str().unwrap()).collect();
+    assert_eq!(como, ["marcado", "marcado", "cancelado", "cancelado"]);
+
+    let (a, b) = (&r["itens"][0], &r["itens"][3]);
+    let troca = json!({ "a": { "id": a["id"], "versao": versao(&p, a).await }, "b": { "id": b["id"], "versao": versao(&p, b).await } });
+    let (t, v) = p.b.vai_e_volta(Recepcao, "POST", "/agenda/trocar", troca).await;
+    assert_eq!(t["itens"][0]["id"], b["id"]);
+    assert_eq!(v["volta"].as_array().unwrap().len(), 2, "{v}");
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn lugar_ocupado_oferece_os_livres_mais_perto(dono: PgPool) {
+    use Cargo::Recepcao;
+    let p = palco(dono).await;
+    let casa = &p.b.casas[0];
+    sqlx::query("insert into expedientes (clinica_id, id, profissional_id, dia, de_min, ate_min) select $1, gen_random_uuid(), $2, d, 480, 1080 from generate_series(0, 6) d")
+        .bind(casa.id).bind(casa.profissional).execute(&p.b.dono).await.unwrap();
+    let c = p.marcado(&amanha(13)).await;
+    let (st, _) =
+        p.anda(&c, Recepcao, json!({ "versao": 1, "para": "cancelado", "motivo": "Vai viajar" })).await;
+    assert_eq!(st, StatusCode::OK);
+    let passo = p.b.passo(0).await;
+    p.marcado(&amanha(13)).await;
+    let v = previa(&p, Recepcao, passo).await;
+    assert_eq!((&v["pode"], &v["no_lugar"]["acao"]), (&json!(false), &json!("escolher_lugar")), "{v}");
+    assert_eq!(v["por_que_nao"], "O horário de Nair Coelho já tem outra pessoa.");
+    let o = &v["no_lugar"]["opcoes"][0];
+    assert_eq!(v["no_lugar"]["opcoes"].as_array().unwrap().len(), 6);
+
+    // Com o lugar escolhido volta de uma vez. Coluna que não é lugar não passa.
+    let mut em = o["em"].clone();
+    em["compromissos"][c["id"].as_str().unwrap()]["nota"] = json!("intruso");
+    em["usuarios"] = json!({ "x": { "cargo": "Gerencia" } });
+    let sim = json!({ "versao": v["versao"], "motivo": "Desistiu da viagem", "em": em });
+    let (st, r) =
+        p.b.pede(0, Recepcao, "POST", &format!("/passos/{passo}/desfazer"), Some(sim.clone())).await;
+    assert_eq!(st, StatusCode::OK, "{r}");
+    let (_, agora) = p.b.pede(0, Recepcao, "GET", &rota(&c, ""), None).await;
+    assert_eq!((&agora["situacao"], &agora["nota"]), (&json!("marcado"), &Value::Null));
+    assert_eq!(agora["inicio"], o["em"]["compromissos"][c["id"].as_str().unwrap()]["inicio"]);
+    // O segundo clique no mesmo botão conta o mesmo.
+    let (st, de_novo) = p.b.pede(0, Recepcao, "POST", &format!("/passos/{passo}/desfazer"), Some(sim)).await;
+    assert_eq!((st, &de_novo["passo"], &de_novo["repetido"]), (StatusCode::OK, &r["passo"], &json!(true)));
+    let torto = json!({ "versao": "x", "motivo": "teste", "em": { "compromissos": { c["id"].as_str().unwrap(): { "inicio": "ontem" } } } });
+    let r = p.b.pede(0, Recepcao, "POST", &format!("/passos/{passo}/desfazer"), Some(torto)).await;
+    assert!(r.0.is_client_error(), "{r:?}");
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn passo_no_meio_leva_os_que_vieram_depois(dono: PgPool) {
+    use Cargo::Recepcao;
+    let p = palco(dono).await;
+    let antes = p.b.foto(0).await;
+    let c = p.marcado(&amanha(13)).await;
+    let marcou = p.b.passo(0).await;
+    let so_marcado = p.b.foto(0).await;
+    p.anda(&c, Recepcao, json!({ "versao": 1, "para": "confirmado" })).await;
+    let confirmou = p.b.passo(0).await;
+    p.anda(&c, Recepcao, json!({ "versao": 2, "para": "chegou" })).await;
+    let chegou = p.b.passo(0).await;
+    let tudo = p.b.foto(0).await;
+    let v = previa(&p, Recepcao, confirmou).await;
+    assert_eq!(v["junto"][0]["id"], json!(chegou));
+    assert_eq!((&v["junto"][0]["obrigatorio"], v["junto"].as_array().unwrap().len()), (&json!(true), 1));
+    let frase = v["junto"][0]["frase"].as_str().unwrap();
+    assert!(frase.starts_with("Chegada, em ") && frase.ends_with("por Recepcao"), "{frase}");
+    assert_eq!(p.b.volta(0, Recepcao, confirmou, "desfazer").await.0, StatusCode::OK);
+    apoio::igual(&p.b.foto(0).await, &so_marcado, "voltou ao marcado");
+    // Refazer o que foi pedido traz os dois de volta.
+    assert_eq!(p.b.volta(0, Recepcao, confirmou, "refazer").await.0, StatusCode::OK);
+    apoio::igual(&p.b.foto(0).await, &tudo, "refez os dois");
+    assert_eq!(p.b.volta(0, Recepcao, marcou, "desfazer").await.0, StatusCode::OK);
+    apoio::igual(&p.b.foto(0).await, &antes, "voltou ao começo");
+    let v = previa(&p, Recepcao, chegou).await;
+    assert_eq!((&v["pode"], &v["no_lugar"]["acao"]), (&json!(false), &json!("refazer")), "{v}");
+
+    // A história conta tudo, e nada foi apagado dela.
+    let alvo = c["id"].as_str().unwrap();
+    let (_, l) = p.b.pede(0, Recepcao, "GET", &format!("/passos?compromisso_id={alvo}"), None).await;
+    let titulos: Vec<&str> =
+        l["itens"].as_array().unwrap().iter().map(|i| i["titulo"].as_str().unwrap()).collect();
+    assert_eq!(titulos.len(), 6, "{titulos:?}");
+    assert_eq!(titulos[0], "Desfez: Horário marcado, Nair Coelho");
+    let (_, meus) = p.b.pede(0, Recepcao, "GET", "/passos?meus=true", None).await;
+    assert_eq!(meus["itens"], l["itens"]);
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn previa_velha_nao_executa_e_dois_ao_mesmo_tempo_fazem_uma_vez(dono: PgPool) {
+    use Cargo::Recepcao;
+    let p = palco(dono).await;
+    let c = p.marcado(&amanha(13)).await;
+    p.anda(&c, Recepcao, json!({ "versao": 1, "para": "chegou" })).await;
+    let passo = p.b.passo(0).await;
+    let v = previa(&p, Recepcao, passo).await;
+    p.move_(&c, json!({ "versao": 2, "nota": "Chegou com a filha" })).await;
+    let rota_do_passo = format!("/passos/{passo}/desfazer");
+    let r = p.b.pede(0, Recepcao, "POST", &rota_do_passo, Some(json!({ "versao": v["versao"] }))).await;
+    assert_eq!((r.0, codigo(&r)), (StatusCode::CONFLICT, "previa_velha"), "{r:?}");
+    assert_eq!(r.1["previa"]["pode"], true);
+    let sim = json!({ "versao": r.1["previa"]["versao"] });
+    let pede = || p.b.pede(0, Recepcao, "POST", &rota_do_passo, Some(sim.clone()));
+    let (a, b, c2) = tokio::join!(pede(), pede(), pede());
+    for r in [&a, &b, &c2] {
+        assert_eq!((r.0, &r.1["passo"]), (StatusCode::OK, &a.1["passo"]), "{r:?}");
+    }
+    let n: i64 = sqlx::query_scalar("select count(*) from passos where desfaz = $1")
+        .bind(passo)
+        .fetch_one(&p.b.dono)
+        .await
+        .unwrap();
+    assert_eq!(n, 1);
+    // Refazer passaria por cima de quem mexeu depois.
+    p.anda(&c, Recepcao, json!({ "versao": versao(&p, &c).await, "para": "faltou" })).await;
+    let (_, v) = p.b.pede(0, Recepcao, "GET", &format!("/passos/{passo}/refazer"), None).await;
+    assert_eq!(v["pode"], false, "{v}");
+    assert!(v["por_que_nao"].as_str().unwrap().contains("Alguém mexeu depois"), "{v}");
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn quem_pode_desfazer(dono: PgPool) {
+    use Cargo::{Enfermagem, Financeiro, Gerencia, Recepcao};
+    let p = palco(dono).await;
+    let c = p.marcado(&amanha(13)).await;
+    p.anda(&c, Recepcao, json!({ "versao": 1, "para": "chegou" })).await;
+    let passo = p.b.passo(0).await;
+    let v = previa(&p, Enfermagem, passo).await;
+    assert_eq!((&v["pode"], &v["no_lugar"]["acao"]), (&json!(false), &json!("pedir")), "{v}");
+    assert!(v["por_que_nao"].as_str().unwrap().starts_with("Isto foi feito por Recepcao em "), "{v}");
+    let r = p.b.volta(0, Financeiro, passo, "desfazer").await;
+    assert_eq!((r.0, codigo(&r)), (StatusCode::FORBIDDEN, "sem_acesso"));
+    // O vizinho não vê, não desfaz e não sabe que existe.
+    for (metodo, corpo) in [("GET", None), ("POST", Some(json!({ "versao": v["versao"] })))] {
+        let r = p.b.pede(1, Gerencia, metodo, &format!("/passos/{passo}/desfazer"), corpo).await;
+        assert_eq!(r.0, StatusCode::NOT_FOUND, "{r:?}");
+    }
+    let (_, l) =
+        p.b.pede(1, Gerencia, "GET", &format!("/passos?alvo_id={}", c["id"].as_str().unwrap()), None).await;
+    assert_eq!(l["itens"], json!([]));
+    // A lista da clínica toda é de quem desfaz passo dos outros, e para na porta da casa.
+    let todos = |casa, c| p.b.pede(casa, c, "GET", "/passos?todos=true", None);
+    let (_, l) = todos(0, Gerencia).await;
+    assert!(l["itens"].as_array().unwrap().iter().any(|i| i["id"] == json!(passo)), "{l}");
+    assert_eq!(todos(0, Recepcao).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(todos(1, Gerencia).await.1["itens"], json!([]));
+    // De ontem, nem quem fez. A gerência volta.
+    sqlx::query("update passos set quando = quando - interval '2 days' where id = $1")
+        .bind(passo)
+        .execute(&p.b.dono)
+        .await
+        .unwrap();
+    assert_eq!(previa(&p, Recepcao, passo).await["pode"], false);
+    assert_eq!(p.b.volta(0, Gerencia, passo, "desfazer").await.0, StatusCode::OK);
+
+    let r = p
+        .anda(&c, Recepcao, json!({ "versao": versao(&p, &c).await, "para": "cancelado", "motivo": "Pediu" }))
+        .await;
+    assert_eq!(r.0, StatusCode::OK);
+    let passo = p.b.passo(0).await;
+    let v = previa(&p, Recepcao, passo).await;
+    assert_eq!(v["pede"], json!({ "motivo": true, "pin": false }));
+    let r =
+        p.b.pede(
+            0,
+            Recepcao,
+            "POST",
+            &format!("/passos/{passo}/desfazer"),
+            Some(json!({ "versao": v["versao"] })),
+        )
+        .await;
+    assert_eq!((r.0, codigo(&r)), (StatusCode::UNPROCESSABLE_ENTITY, "falta_motivo"));
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn evolucao_encerrada_segura_o_finalizado(dono: PgPool) {
+    use Cargo::Recepcao;
+    let p = palco(dono).await;
+    let casa = &p.b.casas[0];
+    let c = p.marcado(&amanha(13)).await;
+    for (v, para) in [(1, "chegou"), (2, "atendimento"), (3, "finalizado")] {
+        p.anda(&c, Recepcao, json!({ "versao": v, "para": para })).await;
+    }
+    let passo = p.b.passo(0).await;
+    sqlx::query(
+        "insert into atendimentos (clinica_id, id, paciente_id, profissional_id, compromisso_id, situacao, encerrado_em, \
+             encerrado_por, resumo_hash) values ($1, gen_random_uuid(), $2, $3, $4, 'encerrado', now(), $3, '\\x00')",
+    )
+    .bind(casa.id)
+    .bind(casa.paciente)
+    .bind(casa.profissional)
+    .bind(c["id"].as_str().unwrap().parse::<Uuid>().unwrap())
+    .execute(&p.b.dono)
+    .await
+    .unwrap();
+    let v = previa(&p, Recepcao, passo).await;
+    assert_eq!((&v["pode"], &v["no_lugar"]["acao"]), (&json!(false), &json!("adendo")), "{v}");
+    let r = p.anda(&c, Recepcao, json!({ "versao": 4, "para": "atendimento" })).await;
+    assert_eq!((r.0, codigo(&r)), (StatusCode::CONFLICT, "tem_evolucao"));
+}

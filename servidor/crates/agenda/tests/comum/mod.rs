@@ -19,7 +19,7 @@ pub struct Palco {
 }
 
 pub async fn palco(dono: PgPool) -> Palco {
-    let b = Banca::nova(dono, agenda::rotas()).await;
+    let b = Banca::com_motor(dono, agenda::rotas(), agenda::area()).await;
     let tipos = [novo_id(), novo_id()];
     let (davi, sala2) = (novo_id(), novo_id());
     for (i, tipo) in tipos.into_iter().enumerate() {
