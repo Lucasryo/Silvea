@@ -168,3 +168,35 @@ async fn quem_atende_nasce_muda_e_sai(dono: PgPool) {
         assert_eq!(b.pede(1, G, "POST", "/profissionais", Some(n)).await.0, S::NOT_FOUND, "{campo}");
     }
 }
+
+/// A dona que também atende: continua gerente, lê e escreve prontuário enquanto tem agenda, e perde ao sair dela.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_dona_que_atende(dono: PgPool) {
+    let b = banca(dono).await;
+    let dona = b.casas[0].pessoas[&G].id;
+    let rota = format!("/pacientes/{}/exames", b.casas[0].paciente);
+    assert_eq!(b.pede(0, G, "GET", &rota, None).await.0, S::FORBIDDEN);
+    let corpo = |registro: bool| {
+        let mut v = json!({ "nome": "Dra. Sofia Lins", "usuario_id": dona });
+        if registro {
+            v["conselho"] = json!("CRM");
+            v["numero"] = json!("998877");
+            v["uf"] = json!("SP");
+        }
+        Some(v)
+    };
+    // Sem registro no conselho, ninguém ganha prontuário.
+    assert_eq!(
+        erro(&b, G, "POST", "/profissionais", corpo(false)).await,
+        (S::UNPROCESSABLE_ENTITY, "falta_conselho".into())
+    );
+    let (st, p) = b.pede(0, G, "POST", "/profissionais", corpo(true)).await;
+    assert_eq!(st, S::CREATED, "{p}");
+    assert_eq!(b.pede(0, G, "GET", &rota, None).await.0, S::OK);
+    let id = p["id"].as_str().unwrap();
+    let (st, p) = b
+        .pede(0, G, "POST", &format!("/profissionais/{id}/desligar"), Some(json!({ "versao": p["versao"] })))
+        .await;
+    assert_eq!(st, S::OK, "{p}");
+    assert_eq!(b.pede(0, G, "GET", &rota, None).await.0, S::FORBIDDEN, "saiu da agenda, saiu do prontuário");
+}

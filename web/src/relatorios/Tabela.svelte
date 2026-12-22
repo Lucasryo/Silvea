@@ -1,13 +1,14 @@
 <script lang="ts">
   import { agenda } from '../agenda/estado.svelte';
   import { pasta } from '../agenda/pasta';
-  import { cabeca, chave, ehNumero, mostra, ordena, principal } from './leitura';
+  import { cabeca, chave, ehNumero, mostra, ordena, principal, SEM_DADO } from './leitura';
   import type { Celula, Tabela } from './tipos';
   /**
    * A tabela é o próprio gráfico: a coluna escolhida ganha a barra na proporção do valor, e o traço escuro é o período
    * de antes. Tocar no nome da coluna ordena por ela e leva a barra para lá.
    */
-  const { t, antes = null }: { t: Tabela; antes?: Tabela | null } = $props();
+  const { t, antes = null, fora = [] }: { t: Tabela; antes?: Tabela | null; /** Colunas que não aparecem. */ fora?: number[] } = $props();
+  const vistas = $derived(t.colunas.flatMap((c, n) => (fora.includes(n) ? [] : [{ c, n }])));
   let escolha = $state<{ i: number; desce: boolean } | null>(null);
   const i = $derived(escolha && escolha.i < t.colunas.length ? escolha.i : -1);
   const agua = $derived(i >= 0 && ehNumero(t.colunas[i]!) ? i : principal(t));
@@ -40,24 +41,24 @@
 <div class="rola caixa">
   <table>
     <thead><tr>
-      {#each t.colunas as c, n (c.nome)}
+      {#each vistas as { c, n } (c.nome)}
         <th scope="col" class={{ num: ehNumero(c), vez: n === agua }} aria-sort={n === i ? (escolha!.desce ? 'descending' : 'ascending') : undefined}><button class={{ aqui: n === i, sobe: n === i && !escolha!.desce }} onclick={() => toca(n)}>{cabeca(c)}<svg width="9" height="9" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 7l3-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg></button><span class="no-papel">{cabeca(c)}</span></th>
       {/each}
     </tr></thead>
     <tbody>
       {#each linhas as l, k (k)}
         <tr>
-          {#each t.colunas as c, n (c.nome)}
+          {#each vistas as { c, n } (c.nome)}
             {#if n === 0}<th scope="row">{@render celula(0, l[0])}</th>
             {:else if n === agua}
               {const e = $derived(era(l))}
               <td class="num agua"><span class="tubo" aria-hidden="true"><i style:width={pc(num(l[n]))} style:--i={Math.min(k, 14)}></i>{#if e !== null}<b style:left={pc(e)}></b>{/if}</span><span>{mostra(c.tipo, l[n] ?? null)}</span></td>
-            {:else}<td class={{ num: ehNumero(c), zero: l[n] === 0 }}>{@render celula(n, l[n])}</td>{/if}
+            {:else}<td class={{ num: ehNumero(c), zero: l[n] === 0 || l[n] === SEM_DADO }}>{@render celula(n, l[n])}</td>{/if}
           {/each}
         </tr>
       {/each}
     </tbody>
-    {#if t.total && t.linhas.length > 1}<tfoot><tr>{#each t.colunas as c, n (c.nome)}{#if n === 0}<th scope="row">{t.total[0] ?? 'Total'}</th>{:else}<td class={{ num: ehNumero(c) }}>{mostra(c.tipo, t.total[n] ?? null)}</td>{/if}{/each}</tr></tfoot>{/if}
+    {#if t.total && t.linhas.length > 1}<tfoot><tr>{#each vistas as { c, n } (c.nome)}{#if n === 0}<th scope="row">{t.total[0] ?? 'Total'}</th>{:else}<td class={{ num: ehNumero(c) }}>{mostra(c.tipo, t.total[n] ?? null)}</td>{/if}{/each}</tr></tfoot>{/if}
   </table>
 </div>
 

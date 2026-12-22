@@ -30,7 +30,7 @@
   /** A senha que acabou de ser dada. Some quando a janela fecha: não há como ver de novo. */
   let dada = $state.raw<{ nome: string; email: string; senha: string } | null>(null);
   const eu = $derived(sessao.eu!.usuario.id);
-  const antes = $derived<Acesso>({ cargo: p.cargo, mais: p.mais, menos: p.menos });
+  const antes = $derived<Acesso>({ cargo: p.cargo, mais: p.mais, menos: p.menos, ...(p.atende && { atende: true }) });
   const a = $derived(novo ?? antes);
   const mudou = $derived(Boolean(novo && !igual(novo, antes)));
   const minha = $derived(p.id === eu);
@@ -90,9 +90,10 @@
       {:else if !p.ativo}<p class="nota linha larga"><span>{primeiro(p.nome)} não entra mais. Nada do que fez se perdeu.</span><button class="bt" disabled={indo} onclick={() => liga(true)}>Deixar entrar de novo</button></p>
       {:else if travada}<p class="nota">Só a gerência mexe em quem é da gerência ou dá acessos.</p>{/if}
       <div class="caixa">
-        <Item nome="Cargo" diz={DIZ_CARGO[a.cargo]}><button class="bt" disabled={travada} onclick={(e) => (pop = { q: 'cargo', de: origemDe(e) })}>{nomeCargo(a.cargo)}<Icone nome="baixo" t={16} /></button></Item>
+        <Item nome="Cargo" diz={a.cargo === 'Gerencia' && a.atende ? 'Cuida da casa e também atende' : DIZ_CARGO[a.cargo]}><button class="bt" disabled={travada} onclick={(e) => (pop = { q: 'cargo', de: origemDe(e) })}>{nomeCargo(a.cargo)}<Icone nome="baixo" t={16} /></button></Item>
         <Item nome="Menu que aparece" diz={telas.length ? `${telas.length === 1 ? '1 tela' : `${telas.length} telas`} com este acesso` : 'Nenhuma tela com este acesso'}><button class="bt" onclick={(e) => (pop = { q: 've', de: origemDe(e) })}>O que {primeiro(p.nome)} vê</button></Item>
-        {#if p.ativo && (p.cargo === 'Profissional' || p.cargo === 'Enfermagem')}<Item nome="Carimbo" diz="Conselho, número e contato que saem no papel"><button class="bt" onclick={(e) => void papel(p.id, origemDe(e))}>Carimbo</button></Item>{/if}
+        {#if p.ativo && (p.cargo === 'Profissional' || p.cargo === 'Enfermagem')}<Item nome="Carimbo" diz="Conselho, número e contato que saem no papel"><button class="bt" onclick={(e) => void papel(p.id, origemDe(e))}>Carimbo</button></Item>
+        {:else if p.ativo && p.cargo === 'Gerencia' && sessao.eu!.usuario.cargo === 'Gerencia'}<Item nome="Também atende" diz={p.atende ? 'Tem agenda, e por isso lê e escreve prontuário' : 'Com registro no conselho, ganha agenda e prontuário'}><button class="bt" onclick={(e) => void papel(p.id, origemDe(e))}>{p.atende ? 'Carimbo' : 'Pôr na agenda'}</button></Item>{/if}
         <Item nome="Entrada" diz="{p.fator ? 'Senha e segunda chave no celular' : 'Só com a senha'}. {p.tem_pin ? 'PIN criado' : 'Ainda sem PIN'}">{#if !travada && p.fator}<button class="bt" onclick={(e) => (pop = { q: 'fator', de: origemDe(e) })}>Perdeu o celular</button>{/if}</Item>
         {#if !travada}<Item nome="Senha" diz="Esqueceu? Você entrega uma nova e, ao entrar, {primeiro(p.nome)} escolhe a própria."><button class="bt" onclick={(e) => (pop = { q: 'senha', de: origemDe(e) })}>Dar senha nova</button></Item>{/if}
         {#if !travada}<Item nome="Nome" diz={p.nome}><button class="bt" onclick={(e) => { nome = p.nome; pop = { q: 'nome', de: origemDe(e) }; }}>Mudar o nome</button></Item>{/if}

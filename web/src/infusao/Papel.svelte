@@ -18,7 +18,7 @@
   <h3>Prescrição de infusão, uso interno</h3>
   <p><b>{d.paciente.nome}</b>{d.paciente.nascimento ? `, ${anos(idade(d.paciente.nascimento, dia))}` : ''}{#if d.poltrona}, poltrona {d.poltrona}{/if}</p>
   {#if indicacao}<p>Indicação: {indicacao}</p>{/if}
-  <p class={['al', { tem: alergias.length }]}>{alergias.length ? `Alergia a ${alergias.join(', ')}` : 'Nenhuma alergia registrada'}</p>
+  <p class={['al', { tem: alergias.length }]}>{alergias.length ? `Alergia a ${alergias.join(', ')}` : 'Sem alergia no registro'}</p>
   <ol>
     {#each itens as i, k (i.id)}
       {const c = $derived(valeDe(i.id, d.checagens))}

@@ -73,6 +73,19 @@ impl Cargo {
         }
     }
 
+    /// O que vale para a pessoa. `atende` diz se ela tem agenda ligada ao próprio acesso.
+    ///
+    /// A dona que também atende é o caso mais comum na clínica pequena. Ela continua gerente e lê prontuário
+    /// enquanto tiver agenda, o que exige registro no conselho. Saiu da agenda, perdeu o acesso no mesmo passo.
+    #[must_use]
+    pub const fn permissoes(self, mais: i64, menos: i64, atende: bool) -> Permissoes {
+        let clinica = match self {
+            Self::Gerencia if atende => Self::Profissional.padrao().0,
+            _ => 0,
+        };
+        Permissoes((self.padrao().0 | clinica | mais) & !menos)
+    }
+
     /// O que o cargo já traz. Mudança por pessoa fica em `usuarios.permissoes_mais` e `permissoes_menos`.
     #[must_use]
     pub const fn padrao(self) -> Permissoes {

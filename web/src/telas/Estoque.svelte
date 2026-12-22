@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { prefersReducedMotion } from 'svelte/motion';
   import { vigia } from '../dinheiro/fonte.svelte';
   import { COBRE, emOrdem, emTexto, manchete, quanto, vale } from '../estoque/conta';
   import PopCadastro from '../estoque/PopCadastro.svelte';
@@ -36,6 +37,7 @@
   }
   type Aberto = { q: 'item'; id: Id; tipo?: TipoMovimento; de: Origem } | { q: 'cadastro'; id?: Id; de: Origem };
   let pop = $state.raw<Aberto | null>(null);
+  let lado = $state<HTMLElement>();
   const cuida = $derived(sessao.pode('GerenciarEquipe'));
   async function busca(): Promise<void> {
     try {
@@ -101,7 +103,7 @@
   {:else if vivos.length}
     <div class="duas" style:--j={JANELA} style:--e={entrega}>
       <div class="lista">
-        <header><h2>{manchete(vivos)}</h2><p class="apoio">Conta feita pelo uso dos últimos 30 dias.</p></header>
+        <header><h2>{manchete(vivos)}</h2><p class="apoio">Conta feita pelo uso dos últimos 30 dias.</p>{#if pedido.length}<button class="bt atalho" onclick={() => lado?.scrollIntoView({ block: 'start', behavior: prefersReducedMotion.current ? 'auto' : 'smooth' })}>Pedido pronto, {plural(pedido.length, 'item', 'itens')}<Icone nome="baixo" t={15} /></button>{/if}</header>
         {#if vista.length}
           <Tabela nome="Itens do estoque" vez={vista}>
             {#snippet alto()}<th>Item</th><th class="num">Tem</th><th class="tempo"><span class="so-leitor">Até quando dura</span><span class="dias" aria-hidden="true">{#each semanas as s (s)}{#if s}<span style:--x={s}>{dia(somaDias(sessao.hoje, s))}</span>{/if}{/each}</span></th><th class="num">Acaba</th><th class="acao"><span class="so-leitor">Ação</span></th>{/snippet}
@@ -122,7 +124,7 @@
           <p class="legenda miudo"><span><i></i>Pedindo hoje, chega {diaFalado(somaDias(sessao.hoje, entrega), sessao.hoje)}. O que acaba antes dessa linha vai faltar.</span>{#if conta('vence')}<span><i class="v"></i>Um lote vence antes de ser usado.</span>{/if}</p>
         {:else}<div class="nada"><p>{texto ? 'Nenhum item com esse nome aqui.' : parte === 'falta' ? 'Nada acaba antes da entrega.' : 'Nenhum lote vence antes de ser usado.'}</p><button class="bt" onclick={() => { texto = ''; parte = 'tudo'; }}>Ver todos os itens</button></div>{/if}
       </div>
-      <aside>
+      <aside bind:this={lado}>
         {#each vencidos as i (i.id)}
           <section class="vencido"><Icone nome="alerta" t={18} /><div class="cresce"><h2>{i.nome}: {i.vencido} {i.vencido === 1 ? 'venceu' : 'venceram'}</h2><p>Tire da prateleira antes que alguém use.</p><button class="bt" onclick={(e) => (pop = { q: 'item', id: i.id, tipo: 'perda', de: origemDe(e) })}>Registrar a perda</button></div></section>
         {/each}
@@ -158,6 +160,9 @@
   }
   .lista {
     min-width: 0;
+  }
+  .atalho {
+    display: none;
   }
   .lista header {
     display: flex;
@@ -344,6 +349,13 @@
   @media (max-width: 1180px) {
     .duas {
       grid-template-columns: minmax(0, 1fr);
+    }
+    .atalho {
+      display: inline-flex;
+      margin-top: 8px;
+    }
+    aside {
+      scroll-margin-top: 120px;
     }
   }
   @media (max-width: 760px) {

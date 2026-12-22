@@ -23,12 +23,13 @@ class Previas {
   limpa(): void {
     this.#quando.clear();
   }
-  async busca(ids: string[], p: Periodo): Promise<void> {
+  /** `outro` é o período de quem não segue o do catálogo. */
+  async busca(ids: string[], geral: Periodo, outro: Record<string, Periodo> = {}): Promise<void> {
+    const de = (id: string): Periodo => outro[id] ?? geral;
     this.para();
     const corta = (this.#corta = new AbortController());
     const pega = async (id: string, q: Periodo): Promise<Relatorio | null> => le<Relatorio>(`/relatorios/${id}${busca({ ...q })}`, { sinal: corta.signal }).catch(() => null);
-    const velho = ids.filter((id) => Date.now() - (this.#quando.get(this.#k(id, p)) ?? 0) > VALE);
-    const antes = antesDe(p);
+    const velho = ids.filter((id) => Date.now() - (this.#quando.get(this.#k(id, de(id))) ?? 0) > VALE);
     const comparar: string[] = [];
     const roda = async (fila: string[], faz: (id: string) => Promise<void>): Promise<void> => {
       const v = [...fila];
@@ -38,6 +39,7 @@ class Previas {
       await Promise.all([um(), um(), um()]);
     };
     await roda(velho, async (id) => {
+      const p = de(id);
       const r = await pega(id, p);
       if (!r || corta.signal.aborted) return;
       const v = vitrine(id, r);
@@ -45,8 +47,8 @@ class Previas {
       comparar.push(id);
     });
     await roda(comparar, async (id) => {
-      const r = await pega(id, antes);
-      const k = this.#k(id, p);
+      const r = await pega(id, antesDe(de(id)));
+      const k = this.#k(id, de(id));
       const agora = this.#tem.get(k);
       if (!r || !agora || corta.signal.aborted) return;
       this.#tem.set(k, { ...agora, antes: r.linhas.length ? vitrine(id, r) : undefined });

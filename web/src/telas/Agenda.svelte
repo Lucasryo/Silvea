@@ -187,7 +187,8 @@
   {#if !agenda.pronta && agenda.erro}
     <Vazio titulo="A agenda não abriu" texto={agenda.erro}><button class="bt tinta" onclick={() => agenda.recarrega()}>Tentar de novo</button></Vazio>
   {:else if agenda.pronta && !agenda.profissionais.length}
-    <Vazio titulo="Falta quem atende" texto="Quando a gerência cadastrar os profissionais, as colunas aparecem aqui." />
+    {const monta = sessao.pode('ConfigurarModulos') && sessao.pode('GerenciarUsuarios')}
+    <Vazio titulo="Falta quem atende" texto={monta ? 'Cada pessoa que atende vira uma coluna aqui. São dois minutos: sala, horário e quem atende.' : 'Quando a gerência cadastrar os profissionais, as colunas aparecem aqui.'}>{#if monta}<button class="bt tinta" onclick={() => rota.vai('/comecar')}>Montar a agenda</button>{/if}</Vazio>
   {:else if agenda.pronta}
     {#if !sessao.ligado || agenda.erro}<p class="fora sobe" role="status"><Icone nome="semrede" t={18} />Sem conexão ao vivo. O que você vê pode estar atrasado.</p>{/if}
     {#if visao.estreita}<Cartoes onlista={(l) => (pop = { q: 'lista', ...l })} onburaco={(b) => (pop = { q: 'espera', de: b.de, cabe: { nome: b.nome, ids: b.ids, marca: (e) => (pop = { q: 'marcar', r: { paciente: e.paciente, profissional_id: b.prof, dia: b.dia, min: b.min, tipo_id: e.tipo_id, espera_id: e.id } }) } })} />{/if}

@@ -103,7 +103,7 @@
       <p class="linha quebra sub"><span>{[anos(idade(p.nascimento, sessao.hoje)), `com ${r.dados.profissional.nome}`].filter(Boolean).join(', ')}</span>{#if situacao === 'rascunho'}<span class="etiqueta">Rascunho</span>{:else if situacao === 'assinada'}<span class="etiqueta feito"><Icone nome="certo" t={14} />Assinada {quando ? `${diaFalado(quando.dia, sessao.hoje)}, ${horaDe(r.dados.assinada_em!, sessao.fuso)}` : ''}</span>{:else}<span class="etiqueta critico">Cancelada</span>{/if}</p>
     </div>
     {#if alergias}
-      <button class={['cartao carta alergia sobe', { tem: alergias.length }]} onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}><Icone nome={alergias.length ? 'alerta' : 'certo'} t={24} /><span><b>{alergias.length ? `Alergia a ${alergias.map((a) => a.substancia.toLowerCase()).join(', ')}` : 'Nenhuma alergia registrada'}</b><small>{alergias.length ? 'Confiro cada remédio com ela' : 'Toque para registrar'}</small></span></button>
+      <button class={['cartao carta alergia sobe', { tem: alergias.length }]} onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}><Icone nome={alergias.length ? 'alerta' : 'duvida'} t={24} /><span><b>{alergias.length ? `Alergia a ${alergias.map((a) => a.substancia.toLowerCase()).join(', ')}` : 'Sem alergia no registro'}</b><small>{alergias.length ? 'Confiro cada remédio com ela' : 'Pergunte, e toque para registrar'}</small></span></button>
     {/if}
   </header>
 

@@ -459,6 +459,8 @@ pub struct FichaAtendimento {
     pub paciente: Option<Paciente>,
     pub profissional: Option<String>,
     pub alergias: Vec<String>,
+    /// Quem imprime não pode ver alergia: a folha manda conferir, porque em branco pareceria que não há.
+    pub alergias_fora: bool,
     pub convenio: Option<String>,
     /// Quadros para anotar: "Pressão", "Peso".
     pub medidas: Vec<String>,

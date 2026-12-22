@@ -58,18 +58,19 @@
   const meio = $derived(Math.max(88, Math.min(w - 88, boia.current.x)));
 </script>
 
-<div class="rio" bind:clientWidth={w}>
+<!-- Antes de a tela montar a medida é zero, e desenho sem largura fica torto até o próximo ajuste. -->
+<div class="rio" bind:clientWidth={() => w, (x) => { if (x) w = x; }}>
   <div
     class="toque" role="slider" tabindex="0" aria-label="Dia do mês" aria-valuemin={1} aria-valuemax={v.length} aria-valuenow={i + 1} aria-valuetext={diz} onkeydown={anda}
     onpointerdown={(e) => { puxa = true; e.currentTarget.setPointerCapture(e.pointerId); toca(e); }} onpointermove={(e) => puxa && toca(e)} onpointerup={() => (puxa = false)} onpointercancel={() => (puxa = false)}
   >
-    <svg width={w} height="196" viewBox="0 0 {w} 196" aria-hidden="true">
+    <svg width={w} height="196" aria-hidden="true">
       <defs>
         <pattern id="{id}p" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="var(--suave)" /><rect width="3" height="7" fill="color-mix(in srgb, var(--cor) 24%, #fff)" /></pattern>
         <pattern id="{id}s" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#fff" /><rect width="2.5" height="6" fill="var(--tinta-3)" /></pattern>
       </defs>
       {#each v as d, n (d.dia)}{#if diaDaSemana(d.dia) % 6 === 0}<rect x={passo * n} y="26" width={passo} height="146" fill="var(--nevoa)" />{/if}{/each}
-      <rect class="aqui" x={passo * i + 1} y="26" width={passo - 2} height="164" rx="7" />
+      <rect class="aqui" x={passo * i + 1} y="26" width={Math.max(0, passo - 2)} height="164" rx="7" />
       <g class="agua">
         <path d={fecha(vem)} fill="url(#{id}p)" />
         <path d={fecha(feito, 0) } fill="color-mix(in srgb, var(--cor) 30%, #fff)" />

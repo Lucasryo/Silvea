@@ -70,7 +70,7 @@
       <h1>Infusão de <Pessoa id={d.paciente.id} {nome} /></h1>
       <p class="linha quebra apoio">{[anos(idade(d.paciente.nascimento, sessao.hoje)), `com ${d.profissional.nome}`].filter(Boolean).join(', ')}<span class="etiqueta">Rascunho</span></p>
     </div>
-    {#if alergias}<button class={['cartao carta alergia sobe', { tem: alergias.length }]} onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}><Icone nome={alergias.length ? 'alerta' : 'certo'} t={24} /><span><b>{alergias.length ? `Alergia a ${alergias.map((a) => a.substancia.toLowerCase()).join(', ')}` : 'Nenhuma alergia registrada'}</b><small>{alergias.length ? 'Confiro cada bolsa com ela, e o diluente também' : 'Toque para registrar'}</small></span></button>{/if}
+    {#if alergias}<button class={['cartao carta alergia sobe', { tem: alergias.length }]} onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}><Icone nome={alergias.length ? 'alerta' : 'duvida'} t={24} /><span><b>{alergias.length ? `Alergia a ${alergias.map((a) => a.substancia.toLowerCase()).join(', ')}` : 'Sem alergia no registro'}</b><small>{alergias.length ? 'Confiro cada bolsa com ela, e o diluente também' : 'Pergunte, e toque para registrar'}</small></span></button>{/if}
   </header>
   <div class="meio">
     <div class="esq">
