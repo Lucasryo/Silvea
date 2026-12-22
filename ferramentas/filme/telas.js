@@ -13,6 +13,13 @@ const sql = (q) => execFileSync('psql', [process.env.BANCO, '-Atc', q]).toString
 const CASA = "clinica_id = (select id from clinicas where slug = 'lumiar')";
 const doDia = (n) => sql(`select c.id || ' ' || p.nascimento from compromissos c join pacientes p on p.id = c.paciente_id where p.nome = '${n}' and c.inicio::date = current_date and c.${CASA} and c.situacao in ('marcado', 'confirmado', 'chegou') order by c.inicio limit 1`).split(' ');
 
+/* Com relogio.sql no banco, o que o servidor lê e imprime também segue a hora da história. Sem argumento, volta à hora de verdade. */
+const horaDoBanco = (h, m) => {
+  if (sql("select to_regclass('historia.anda') is not null") !== 't') return;
+  const alvo = new Date(); if (h !== undefined) alvo.setUTCHours(h + 3, m, 20, 0);
+  sql(`update historia.anda set quanto = '${Math.round((alvo - Date.now()) / 1000)} seconds'`);
+};
+
 /* Empurra para a hora da história tudo que o servidor carimbou agora há pouco. */
 const relogio = ([h, m]) => {
   const alvo = new Date();
@@ -21,7 +28,6 @@ const relogio = ([h, m]) => {
   const anda = (x, k) => {
     if (typeof x === 'string') {
       if (/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3,}/.test(x)) { const q = Date.parse(x), n = Date.now(); return q > n - 54e5 && q < n + 6e4 ? new Date(q + d).toISOString() : x; }
-      if (h >= 17 && x.startsWith('Ninguém mais marcado por enquanto.')) return x.replace('Ninguém mais marcado por enquanto.', 'O dia terminou.');
       if (['quando', 'frase'].includes(k)) return x.replace(/(\d\d):(\d\d)/, (_, a, b) => { const t = (+a * 60 + +b + min + 1440) % 1440; return `${String(t / 60 | 0).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; });
       return x;
     }
@@ -170,7 +176,8 @@ const relogio = ([h, m]) => {
       await p.mouse.up();
     },
     async papeis() {
-      const p = await entra('marina', [10, 58]);
+      horaDoBanco(11, 4);
+      const p = await entra('marina', [11, 4]);
       if (process.env.CERTIFICADO) await p.api('POST', '/eu/certificado/confirmar', { arquivo: fs.readFileSync(process.env.CERTIFICADO).toString('base64'), senha: process.env.SENHA, pin: PIN });
       const bruno = (await p.api('GET', '/pacientes?busca=Bruno')).itens.find((x) => x.nome === 'Bruno Lacerda');
       const item = (nome, o) => ({ medicamento_id: null, nome, unidade: 'comprimido', tipo: 'simples', dose: 1, vezes: 1, dias: 30, quantidade: 30, se_precisar: false, continuo: false, ...o });
@@ -182,12 +189,13 @@ const relogio = ([h, m]) => {
       const inteiro = await p.api('GET', `/documentos/${d.id}`);
       await p.api('POST', `/documentos/${d.id}/emitir`, { versao: inteiro.versao, pin: PIN });
       await p.pdf(`/documentos/${d.id}/papel`, 'atestado');
-      const bia = await entra('bia', [10, 58]);
+      const bia = await entra('bia', [11, 4]);
       await bia.pdf(`/compromissos/${sql(`select id from compromissos where ${CASA} and situacao = 'finalizado' and inicio::date = current_date limit 1`)}/comprovante?de=comparecimento&papel=folha`, 'comprovante');
       await bia.pdf(`/agenda/papel?de=${new Date().toISOString().slice(0, 10)}`, 'agenda');
       await bia.pdf(`/orcamentos/${sql(`select id from orcamentos where ${CASA} and situacao = 'enviado' limit 1`)}/papel`, 'orcamento');
     },
     async volta() {
+      horaDoBanco();
       sql(`update compromissos set situacao = 'atendimento' where ${CASA} and inicio::date = current_date and situacao = 'chegou' and paciente_id = (select id from pacientes where nome = 'Bruno Lacerda' and ${CASA})`);
       sql(`update compromissos set situacao = 'finalizado' where ${CASA} and inicio::date = current_date and situacao = 'atendimento' and paciente_id = (select id from pacientes where nome = 'Nair Coelho' and ${CASA})`);
       const p = await entra('bia', [11, 6]);
@@ -218,7 +226,14 @@ const relogio = ([h, m]) => {
         from compromissos c join pacientes p on p.id = c.paciente_id join usuarios u on u.clinica_id = c.clinica_id and u.nome = 'Nico Tavares'
         where c.${CASA} and c.inicio::date = current_date and c.situacao = 'finalizado'
           and not exists (select 1 from lancamentos l where l.paciente_id = p.id and l.dia = current_date and l.situacao = 'confirmado' and l.tipo = 'entrada')`);
+      // E ninguém deixou nada para trás: tarefa, recado de orçamento, mensagem e aviso já resolvidos.
+      sql(`update tarefas set feita_em = now(), feita_por = coalesce(para, de) where ${CASA} and feita_em is null`);
+      sql(`update mensagens set situacao = 'enviada' where ${CASA} and situacao = 'pronta'`);
+      sql(`update orcamentos set chamar_em = current_date + 5 where ${CASA} and situacao = 'enviado'`);
+      sql(`update avisos_paciente set conferido_em = now() where ${CASA} and conferido_em is null`);
+      horaDoBanco(17, 56);
       const p = await entra('bia', [17, 56]);
+      console.log('ficou pendente:', JSON.stringify(((await p.api('GET', '/painel')).decisoes ?? []).map((d) => d.titulo)));
       await p.vai('/hoje'); await p.linhas('dia5'); await p.foto('noite');
       const f = p.locator('button:visible', { hasText: 'Fechar o dia' }).first();
       await p.onde('fechar0', f); await f.click(); await p.waitForTimeout(1500); await p.foto('fecha0');

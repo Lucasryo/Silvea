@@ -4,7 +4,7 @@
 const $ = (id) => document.getElementById(id);
 const L = window.LUGAR, R = window.ROLO;
 const [LARG, ALT] = [1360, 850];
-const DURA = 64;
+const DURA = 66;
 
 // A curva do produto: sai rápido, assenta devagar.
 const f3 = (a, b, t) => 3 * a * t * (1 - t) ** 2 + 3 * b * t * t * (1 - t) + t ** 3;
@@ -61,11 +61,11 @@ const CENAS = [
     muda: [{ em: 43.2, i: 'pagou' }, { em: 45.0, i: 'pergunta', de: 'desfaz' }, { em: 46.0, i: 'junto', de: 'junto' }, ...[1, 2, 3, 4].map((k) => ({ em: 46.4 + k * 0.12, i: 'porque' + k, seca: 1 })), ...[1, 2, 3, 4].map((k) => ({ em: 47.1 + k * 0.15, i: 'pin' + k, seca: 1 }))],
     toques: [{ em: 45.0, l: 'desfaz' }, { em: 46.0, l: 'junto' }, { em: 48.0, l: 'confirma' }],
   },
-  { de: 50.85, ate: 52.8, x: 32.5, caixa: [[50.85, ...TODA]], olha: [[50.85, 690, 480, 700], [50.85, 690, 560, 780, 2]], muda: [{ em: 50.85, i: 'voltou' }] },
-  { de: 53.4, ate: 58.2, x: 97, cor: '#f9b52b', caixa: [[53.4, ...TODA]],
-    olha: [[53.4, 680, 285, 960], [54.4, 680, 440, 740, 1], [55.75, 680, 372, 820, 1.1]],
-    muda: [{ em: 53.4, i: 'noite' }, { em: 54.4, i: 'fecha2', de: 'fechar0' }, { em: 55.8, rolo: 'festa', de: 'encerra' }],
-    toques: [{ em: 54.4, l: 'fechar0' }, { em: 55.8, l: 'encerra' }] },
+  { de: 53.25, ate: 55.2, x: 32.5, caixa: [[53.25, ...TODA]], olha: [[53.25, 690, 480, 700], [53.25, 690, 560, 780, 2]], muda: [{ em: 53.25, i: 'voltou' }] },
+  { de: 55.8, ate: 60.6, x: 97, cor: '#f9b52b', caixa: [[55.8, ...TODA]],
+    olha: [[55.8, 680, 285, 960], [56.8, 680, 440, 740, 1], [58.15, 680, 372, 820, 1.1]],
+    muda: [{ em: 55.8, i: 'noite' }, { em: 56.8, i: 'fecha2', de: 'fechar0' }, { em: 58.2, rolo: 'festa', de: 'encerra' }],
+    toques: [{ em: 56.8, l: 'fechar0' }, { em: 58.2, l: 'encerra' }] },
 ];
 for (const c of CENAS) {
   c.e = el('janela', $('cenas'));
@@ -96,26 +96,30 @@ const CARTAS = L.cartoes.map((c) => ({ ...c, f: PROF.indexOf(Math.round(c.x)) })
   for (const c of CARTAS) { c.traco = porFila[c.f][conta[c.f]++]; c.tapa = el('carta', $('cartas')); c.e = el('carta', $('cartas')); c.e.style.background = c.traco.c; }
 }
 /* O relógio da história, em minutos do dia. */
-const MIN = [[0, 480], [3.7, 620, 1.3], [19.2, 648, 1.4], [26.4, 658, 1.2], [38.4, 664, 1.2], [43.2, 666, .8], [49.2, 647, 1.2, 1], [50.5, 666, .8], [52.8, 1068, 2.2]];
+const MIN = [[0, 480], [3.7, 620, 1.3], [19.2, 648, 1.4], [26.4, 658, 1.2], [38.4, 664, 1.2], [43.2, 666, .8], [50.3, 647, 2, 1], [52.9, 666, .8], [55.2, 1076, 2.2]];
 /* Onde a linha está na tela, a grossura dela e que pedaço do dia se vê. */
-const PE = [[0, 700], [3.4, 236, 1.3], [48.5, 740, .9], [50.45, 236, .8], [58.3, 470, 1]];
-const GROSSO = [[0, 2.5], [3.4, 1, 1.3], [48.5, 3.6, .9], [50.45, 1, .8], [58.3, 1.6, 1]];
-const VE = [[0, 0, 100], [48.5, 27, 35.6, .9], [50.45, 0, 100, .8]];
+const PE = [[0, 700], [3.4, 236, 1.3], [48.5, 740, .9], [52.85, 236, .8], [60.7, 470, 1]];
+const GROSSO = [[0, 2.5], [3.4, 1, 1.3], [48.5, 3.6, .9], [52.85, 1, .8], [60.7, 1.6, 1]];
+const VE = [[0, 0, 100], [48.5, 27, 35.6, .9], [52.85, 0, 100, .8]];
 
 const BANDEIRAS = [
-  { min: 648.6, t: 'Chegou', s: 'Ângela, pelo celular', some: 50.15 },
-  { min: 657, t: 'R$ 350 no Pix', s: 'Recebido no balcão', some: 49.74 },
+  { min: 648.6, t: 'Chegou', s: 'Ângela, pelo celular', some: 51.98 },
+  { min: 657, t: 'R$ 350 no Pix', s: 'Recebido no balcão', some: 51.24 },
 ].map((b) => { const e = el('bandeira', $('bandeiras')); e.innerHTML = `<b>${b.t}</b><small>${b.s}</small><i></i>`; return { ...b, e }; });
 
 /* ---------- Os papéis ---------- */
-const PAPEIS = [['atestado', 110, 470], ['comprovante', 330, 470], ['orcamento', 1340, 470], ['receita', 640, 640]].map(([n, x, w], i) => {
-  const e = pega('papel-' + n).cloneNode(); e.className = 'papel'; e.style.cssText = `left:${x}px;width:${w}px;height:${w * 1.414}px`; $('papeis').append(e); return { e, i, w, x, n };
+/* A receita sai da linha até a assinatura: a folha para de aparecer em CORTE, medido na largura de 640. */
+const CORTE = 347;
+const PAPEIS = [['comprovante', 70, 620, -2.4], ['orcamento', 1230, 620, 2.2], ['receita', 0, 640, 0]].map(([n, x, w, g], i) => {
+  const e = el('papel', $('papeis')), f = pega('papel-' + n).cloneNode();
+  e.style.cssText = `left:${x}px;width:${w}px;height:${n === 'receita' ? CORTE : w * 1.414}px;overflow:hidden`; f.style.cssText = `display:block;width:${w}px`; e.append(f);
+  return { e, i, w, g, n };
 });
 $('papeis').style.cssText = 'left:0;top:238px;width:1920px;height:842px;overflow:hidden';
 
 /* ---------- As frases ---------- */
 const FRASES = [
-  { de: 0.35, ate: 2.35, y: 330, t: 128, f: 'O dia estava pronto.' },
+  { de: -9, ate: 2.35, y: 330, t: 128, f: 'O dia estava pronto.' },
   { de: 2.4, ate: 4.2, y: 330, t: 128, f: 'Aí o telefone tocou.' },
   { de: 4.2, ate: 9.3, f: 'O dia inteiro numa linha.' },
   { de: 9.7, ate: 14.1, f: 'Alguém desmarca pelo celular.' },
@@ -126,11 +130,11 @@ const FRASES = [
   { de: 28.9, ate: 31.0, f: 'A consulta cabe numa folha.' },
   { de: 31.3, ate: 34.2, f: 'A Silvea sugere. Você aprova.' },
   { de: 34.7, ate: 38.1, f: 'E o corpo mostra onde dói.' },
-  { de: 38.45, ate: 42.9, f: 'A receita sai assinada, com certificado.' },
+  { de: 38.45, ate: 42.9, f: 'A receita sai assinada.' },
   { de: 43.3, ate: 48.0, f: 'Errou?' },
-  { de: 48.1, ate: 50.45, y: 190, t: 170, f: 'Desfaz.' },
-  { de: 50.95, ate: 52.7, f: 'Até o dinheiro volta.' },
-  { de: 53.6, ate: 58.0, f: 'E o dia fecha.' },
+  { de: 48.1, ate: 52.85, y: 190, t: 170, f: 'Desfaz.' },
+  { de: 53.35, ate: 55.1, f: 'Até o dinheiro volta.' },
+  { de: 56, ate: 60.4, f: 'E o dia fecha.' },
 ];
 for (const x of FRASES) {
   x.y ??= 62; x.t ??= 84;
@@ -141,7 +145,7 @@ for (const x of FRASES) {
 const CREDITO = [
   { de: 5.6, ate: 9.4, f: 'Pessoas e números de exemplo' },
   { de: 34.8, ate: 38.0, f: 'Corpo em 3D: BodyParts3D, © DBCLS, CC BY-SA 2.1 JP' },
-  { de: 60.6, ate: 99, f: 'Pessoas e números de exemplo. Corpo em 3D: BodyParts3D, © DBCLS, CC BY-SA 2.1 JP' },
+  { de: 63, ate: 99, f: 'Pessoas e números de exemplo. Corpo em 3D: BodyParts3D, © DBCLS, CC BY-SA 2.1 JP' },
 ];
 
 /* ---------- Contas de lugar ---------- */
@@ -170,15 +174,16 @@ function lente(c, t, J) {
 /* ---------- O quadro ---------- */
 function quadro(t) {
   linha = { y: anda(t, PE), k: anda(t, GROSSO), ...(() => { const [a, b] = [VE.map(([e, x, , d]) => [e, x, d]), VE.map(([e, , x, d]) => [e, x, d])]; return { a: anda(t, a), b: anda(t, b) }; })() };
-  const fim = curva(trecho(t, 58.3, 59.4));
+  const fim = curva(trecho(t, 60.7, 61.8));
   const minuto = anda(t, MIN), aqui = (minuto - 480) / 6;
   const toques = [];
 
   // Traços
-  const nasce = (d) => curva(trecho(t, 0.15 + d.x / 100 * 1.5, 0.75 + d.x / 100 * 1.5));
+  // O primeiro quadro já é o filme: frase e dia inteiros. Uma onda passa pelos horários com o piano.
+  const onda = (d) => Math.sin(Math.PI * trecho(t, 0.15 + d.x / 100 * 1.8, 0.7 + d.x / 100 * 1.8)) * -20;
   const susto = t > 2.4 && t < 4.6 ? 1 : 0;
   for (const d of TRACOS) {
-    let o = nasce(d), dx = 0, dy = 0, g = 0, w = d.w;
+    let o = 1, dx = 0, dy = onda(d), g = 0, w = d.w;
     if (susto) {
       // O telefone toca: cada horário sai do lugar, e volta quando a linha assenta.
       const bate = curva(trecho(t, 2.4 + acaso(d.i) * 0.1, 2.9 + acaso(d.i) * 0.2)), volta = curva(trecho(t, 3.4 + acaso(d.i, 3) * 0.25, 4.3 + acaso(d.i, 3) * 0.25));
@@ -188,27 +193,27 @@ function quadro(t) {
     if (d === selma) o *= 1 - curva(trecho(t, 12.8, 13.5));
     if (d === odete) o = curva(trecho(t, 17.45, 18.2));
     const passou = trecho(aqui, d.x + d.w - 1, d.x + d.w + 1);
-    const forte = d === angela && t > 48.4 && t < 50.8 ? 1 : 0;
+    const forte = d === angela && t > 48.4 && t < 53.2 ? 1 : 0;
     const X = px(d.x), W = px(d.x + w) - X - 4, K = linha.k;
     let h = 7 * K, y = linha.y - (9 + d.f * 13) * K - h;
     // No fim, todos correm para o agora.
-    const vai = curva(trecho(t, 58.2 + acaso(d.i) * 0.3, 59.1 + acaso(d.i) * 0.3));
+    const vai = curva(trecho(t, 60.6 + acaso(d.i) * 0.3, 61.5 + acaso(d.i) * 0.3));
     const xf = entre(X, 960, vai), wf = entre(W, 0, vai);
-    d.e.style.cssText = `left:${xf + dx}px;top:${entre(y, linha.y - 6, vai) + dy}px;width:${Math.max(0, wf) * (d === selma || d === odete || t < 2.4 ? o : 1)}px;height:${h}px;background:${d.c};opacity:${Math.min(1, o * 3) * (1 - 0.68 * passou * (1 - forte)) * (vai < 1 ? 1 : 0)};transform:rotate(${g}deg)`;
+    d.e.style.cssText = `left:${xf + dx}px;top:${entre(y, linha.y - 6, vai) + dy}px;width:${Math.max(0, wf) * (d === selma || d === odete ? o : 1)}px;height:${h}px;background:${d.c};opacity:${Math.min(1, o * 3) * (1 - 0.68 * passou * (1 - forte)) * (vai < 1 ? 1 : 0)};transform:rotate(${g}deg)`;
   }
 
   // Nível e relógio
-  const some = trecho(t, 59.0, 59.3);
+  const some = trecho(t, 61.4, 61.7);
   const surge = curva(trecho(t, 3.7, 4.3));
   const xa = entre(px(aqui), 960, fim);
   $('nivel').style.cssText = `top:${linha.y - 5 * linha.k / 2}px;height:${5 * linha.k}px;left:${entre(0, 960, fim)}px;width:${Math.max(0, xa - entre(0, 960, fim))}px;opacity:${t > 3.7 ? 1 - some : 0}`;
-  $('trilho').style.cssText = `top:${linha.y - 1}px;transform:scaleX(${curva(trecho(t, 0, 1.2)) * (1 - fim)})`;
+  $('trilho').style.cssText = `top:${linha.y - 1}px;transform:scaleX(${1 - fim})`;
   const hh = `${String(Math.floor(minuto / 60)).padStart(2, '0')}:${String(Math.floor(minuto % 60)).padStart(2, '0')}`;
-  const vira = curva(trecho(t, 58.9, 59.5));
+  const vira = curva(trecho(t, 61.3, 61.9));
   const [aw, ah] = [entre(92, 60, vira) * entre(1, 1.5, (linha.k - 1) / 2.6 * (1 - fim)), entre(36, 60, vira) * entre(1, 1.5, (linha.k - 1) / 2.6 * (1 - fim))];
   const ax = Math.min(1920 - aw / 2 - 8, Math.max(aw / 2 + 8, xa));
   $('agora').textContent = vira > 0.2 ? '' : hh;
-  $('agora').style.cssText = `left:${ax - aw / 2}px;top:${entre(linha.y - ah, 470 - ah / 2, vira)}px;width:${aw}px;height:${ah}px;line-height:${ah}px;font-size:${ah * 0.66}px;border-radius:${entre(8, 40, vira)}px ${entre(8, 40, vira)}px ${entre(0, 40, vira)}px ${entre(0, 40, vira)}px;transform:scale(${surge}) ;transform-origin:50% 100%;opacity:${t > 59.55 ? 0 : 1}`;
+  $('agora').style.cssText = `left:${ax - aw / 2}px;top:${entre(linha.y - ah, 470 - ah / 2, vira)}px;width:${aw}px;height:${ah}px;line-height:${ah}px;font-size:${ah * 0.66}px;border-radius:${entre(8, 40, vira)}px ${entre(8, 40, vira)}px ${entre(0, 40, vira)}px ${entre(0, 40, vira)}px;transform:scale(${surge}) ;transform-origin:50% 100%;opacity:${t > 61.95 ? 0 : 1}`;
 
   // Janelas
   for (const c of CENAS) {
@@ -259,19 +264,22 @@ function quadro(t) {
   // Papéis: saem da linha, como de uma fenda.
   const P = t - 38.4;
   $('papeis').style.display = P > 0 && P < 5 ? 'block' : 'none';
-  if (P > 0 && P < 5) for (const { e, i, w, n } of PAPEIS) {
-    const desce = curva(trecho(P, i * 0.2, 1.2 + i * 0.2)), sobe = trecho(P, 4.35 + (3 - i) * 0.05, 4.8) ** 2;
-    const perto = macia(trecho(P, 1.9, 3.1));
-    const H = w * 1.414;
-    const z = n === 'receita' ? entre(1, 2.5, perto) : 1, y = n === 'receita' ? entre(36, -430, perto) : 60 + i * 16;
-    const longe = n === 'receita' ? entre(0, 60, perto) : (i < 2 ? -1 : 1) * 700 * perto;
-    e.style.transform = `translate(${longe}px,${entre(-H - 60, y, desce) - sobe * (H * z + 300)}px) scale(${z}) rotate(${n === 'receita' ? 0 : (i - 1.2) * 1.6 * (1 - perto)}deg)`;
+  if (P > 0 && P < 5) for (const { e, i, w, g, n } of PAPEIS) {
+    const desce = curva(trecho(P, i * 0.3, i * 0.3 + 1.3)), sobe = trecho(P, 4.35 + (2 - i) * 0.05, 4.8) ** 2;
+    if (n === 'receita') {
+      const z = entre(2.35, 2.72, macia(trecho(P, 1.2, 4.4))), H = CORTE * z;
+      e.style.transformOrigin = '0 0';
+      e.style.transform = `translate(${960 - 320 * z}px,${842 - H * (2 - desce) - sobe * (H + 60)}px) scale(${z})`;
+    } else {
+      const H = w * 1.414;
+      e.style.transform = `translate(0px,${entre(-H - 80, 70 + i * 26, desce) - sobe * (H + 200)}px) rotate(${g * desce}deg)`;
+    }
   }
 
   // Bandeiras do desfazer: o que aconteceu, em pé na linha, e dobrando quando o agora volta por cima.
   for (const b of BANDEIRAS) {
     const p = curva(trecho(t, 48.6 + (b.min - 648) * 0.012, 49.2 + (b.min - 648) * 0.012)), s = curva(trecho(t, b.some, b.some + 0.45));
-    b.e.style.opacity = t > 48.4 && t < 50.8 ? Math.min(1, p * 2) * (1 - trecho(s, 0.75, 1)) : 0;
+    b.e.style.opacity = t > 48.4 && t < 53.2 ? Math.min(1, p * 2) * (1 - trecho(s, 0.75, 1)) : 0;
     b.e.style.left = `${px((b.min - 480) / 6)}px`; b.e.style.top = `${linha.y - 5 - 92 - 116}px`;
     b.e.style.transform = `translateY(${(1 - p) * 90}px) scale(${1 - 0.6 * s},${p * (1 - s)}) `;
     b.e.style.transformOrigin = '0 calc(100% + 92px)';
@@ -290,11 +298,11 @@ function quadro(t) {
   }
 
   // Assinatura
-  const g = $('gota'), n = curva(trecho(t, 59.45, 60.3)), Gy = entre(470, 380, curva(trecho(t, 59.7, 60.7)));
-  g.style.opacity = t >= 59.5 ? 1 : 0;
+  const g = $('gota'), n = curva(trecho(t, 61.85, 62.7)), Gy = entre(470, 380, curva(trecho(t, 62.1, 63.1)));
+  g.style.opacity = t >= 61.9 ? 1 : 0;
   g.style.transform = `translate(860px,${Gy - 100}px) rotate(${(1 - n) * -140}deg) scale(${entre(0.32, 1.35, n)})`;
-  $('canal').style.strokeDashoffset = 1 - curva(trecho(t, 59.8, 60.9));
-  for (const [id, a, y] of [['nome', 60.2, 585], ['lema', 60.8, 780]]) { const p = curva(trecho(t, a, a + 0.9)); $(id).style.cssText = `top:${y}px;opacity:${Math.min(1, p * 1.5)};transform:translateY(${(1 - p) * 46}px)`; }
+  $('canal').style.strokeDashoffset = 1 - curva(trecho(t, 62.2, 63.3));
+  for (const [id, a, y] of [['nome', 62.6, 585], ['lema', 63.2, 780]]) { const p = curva(trecho(t, a, a + 0.9)); $(id).style.cssText = `top:${y}px;opacity:${Math.min(1, p * 1.5)};transform:translateY(${(1 - p) * 46}px)`; }
 
   // Frases: sobem de trás da linha, palavra por palavra, e afundam nela.
   $('frases').style.height = `${linha.y - 40 * linha.k}px`;

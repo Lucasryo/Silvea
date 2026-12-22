@@ -5,7 +5,7 @@ from pathlib import Path
 
 import numpy as np
 
-TAXA, DURA, BATE = 44100, 64.0, 0.6
+TAXA, DURA, BATE = 44100, 66.0, 0.6
 N = int(TAXA * DURA)
 rng = np.random.default_rng(7)
 seco = np.zeros((N + TAXA * 5, 2))
@@ -163,31 +163,36 @@ toque(48.0, 0.3)
 
 # "Desfaz.": o próprio filme, tocado ao contrário, freando até parar.
 trilha = ANTES[int(33.6 * TAXA) : int(43.2 * TAXA)][::-1]
-p = np.arange(int(2.1 * TAXA)) / (2.1 * TAXA)
+p = np.arange(int(2.35 * TAXA)) / (2.35 * TAXA)
 onde = (1 - (1 - p) ** 2.4) * (len(trilha) - 1)
 fita = trilha[onde.astype(int)] * (np.clip(p / 0.08, 0, 1) * np.clip((1 - p) / 0.12, 0, 1))[:, None]
-j = int(48.3 * TAXA)
+j = int(50.15 * TAXA)
 seco[j : j + len(fita)] += fita * 0.85
-sopro(48.5, 1.8, 0.12)
-pingo(49.78, 0.25, 0.8)
-pingo(50.18, 0.25, 0.65)
+bumbo(48.6, 0.5)
+baixo(48.6, 33, 0.3, 1.8)
+cama(48.6, 1.4, [45, 57, 64], 0.2, 0.15)
+pingo(48.85, 0.2, 0.9)
+pingo(48.98, 0.2, 1.1)
+sopro(50.2, 2.2, 0.12)
+pingo(51.26, 0.25, 0.8)
+pingo(52, 0.25, 0.65)
 
 # Volta tudo, em paz, e o dia fecha.
-compasso(50.4, 0, 1, 0.6)
-pingo(50.9, 0.35)
-compasso(52.8, 2, 1, 1)
-compasso(55.2, 3, 1, 0.8)
-sopro(52.7, 1.0, 0.1)
-toque(54.4)
-toque(55.8, 0.26)
+compasso(52.8, 0, 1, 0.6)
+pingo(53.3, 0.35)
+compasso(55.2, 2, 1, 1)
+compasso(57.6, 3, 1, 0.8)
+sopro(55.1, 1.0, 0.1)
+toque(56.8)
+toque(58.2, 0.26)
 for k, m in enumerate((72, 76, 79, 84, 88, 91)):
-    tecla(56.05 + k * 0.075, m, 0.17, (-1) ** k * 0.4)
-sopro(58.1, 1.0, 0.13)
-pingo(59.45, 0.45)
-cama(59.4, 4.4, [36, 48, 55, 64, 67, 71, 74], 0.5, 0.2)
-baixo(59.4, 36, 0.35, 2.5)
+    tecla(58.45 + k * 0.075, m, 0.17, (-1) ** k * 0.4)
+sopro(60.5, 1.0, 0.13)
+pingo(61.85, 0.45)
+cama(61.8, 4.4, [36, 48, 55, 64, 67, 71, 74], 0.5, 0.2)
+baixo(61.8, 36, 0.35, 2.5)
 for k, m in enumerate((72, 79, 83, 86, 91)):
-    tecla(60.0 + k * 0.15, m, 0.16, (-1) ** k * 0.4)
+    tecla(62.4 + k * 0.15, m, 0.16, (-1) ** k * 0.4)
 
 # Sala: ruído que some, sem grave nem agudo demais.
 t = tempo(2.2)
