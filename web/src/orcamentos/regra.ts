@@ -29,8 +29,8 @@ export function quandoCurto(o: Pick<OrcamentoCurto, 'chamar_em'>, hoje: Dia): { 
   const dia = d ? `${SEMANA[diaDaSemana(d)]!.slice(0, 3)}, ${diaCurto(d)}` : '';
   return !d ? { t: 'Sem dia para chamar', tarde: false } : d < hoje ? { t: `Era ${dia}`, tarde: true } : { t: d === hoje ? 'Hoje' : d === somaDias(hoje, 1) ? 'Amanhã' : dia[0]!.toUpperCase() + dia.slice(1), tarde: false };
 }
-export const respondeu = (o: Pick<OrcamentoCurto, 'respondido_em' | 'situacao'>, fuso: string): string =>
-  o.respondido_em ? `${o.situacao === 'fechado' ? 'Fechou' : 'Respondeu'} ${semana(partes(o.respondido_em, fuso).dia)}` : '';
+export const respondeu = (o: Pick<OrcamentoCurto, 'respondido_em' | 'situacao'>, fuso: string, hoje: Dia): string =>
+  o.respondido_em ? `${o.situacao === 'fechado' ? 'Fechou' : 'Respondeu'} ${((d) => (d === hoje ? 'hoje' : d === somaDias(hoje, -1) ? 'ontem' : semana(d)))(partes(o.respondido_em, fuso).dia)}` : '';
 
 /** Três faixas de chance, com palavra junto da cor. */
 export const faixa = (c: number): { t: string; tom: 'alta' | 'meia' | 'baixa' } =>

@@ -132,7 +132,7 @@
   /** Quem está na clínica agora, os meus primeiro: é para eles que se faz documento. */
   const PERTO: Record<string, number> = { atendimento: 0, chegou: 1, finalizado: 2 };
   const meu = (c: Compromisso): number => (sessao.eu?.usuario.profissional_id && c.profissional_id !== sessao.eu.usuario.profissional_id ? 1 : 0);
-  const deHoje = $derived(agenda.doDia(sessao.hoje).filter((c) => c.situacao in PERTO).sort((a, b) => meu(a) - meu(b) || PERTO[a.situacao]! - PERTO[b.situacao]! || (a.inicio < b.inicio ? 1 : -1)));
+  const deHoje = $derived(agenda.doDia(sessao.hoje).filter((c) => c.situacao in PERTO).sort((a, b) => meu(a) - meu(b) || PERTO[a.situacao]! - PERTO[b.situacao]! || (a.inicio < b.inicio ? 1 : -1)).filter((c, i, l) => l.findIndex((x) => x.paciente.id === c.paciente.id) === i));
   /** Os que mais saem nesta clínica vêm primeiro. */
   const porUso = $derived.by(() => {
     const n = new Map<string, number>();

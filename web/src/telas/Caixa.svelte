@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { aplica, doEstado, filtra, oque, quem, somas, type Coluna, type Estado, type Feito, type Sentido } from '../caixa/lista';
   import PopCancelar from '../caixa/PopCancelar.svelte';
   import PopConfirmar from '../caixa/PopConfirmar.svelte';
@@ -17,6 +17,7 @@
   import { pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
   import { reais } from '../nucleo/dinheiro';
+  import { pedidos } from '../nucleo/pedidos.svelte';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { alta, diaCurto, diaDaSemana, diaFalado, SEMANA } from '../nucleo/tempo';
@@ -47,13 +48,16 @@
   /** O dia tocado no rio filtra a lista. Sem ele, a gota fica em hoje e a lista é o mês. */
   let so = $state<Dia | null>(diasDo(chega).find((d) => d === pedido.get('dia')) ?? null);
   const dia = $derived(so ?? diaDe(mes));
-  let estado = $state<Estado>(pedido.get('dia') ? 'tudo' : 'espera');
+  let estado = $state<Estado>(pedido.get('dia') || pedidos.caixa ? 'tudo' : 'espera');
   let sentido = $state<Sentido>('tudo');
-  let busca = $state('');
+  const veio = Boolean(pedidos.caixa);
+  let busca = $state(pedidos.caixa ?? '');
+  pedidos.caixa = null;
   let ordem = $state<{ por: Coluna; desce: boolean }>({ por: 'dia', desce: false });
   const PAGINA = 50;
   let quantos = $state(PAGINA);
   const marca = new Marca();
+  let controle = $state<HTMLElement>();
   const f = new Fonte(async () => {
     const m = mes;
     const r = await tudo<Lancamento, Lista<Lancamento> & { somas: SomasCaixa }>(`/caixa?de=${primeiroDia(m)}&ate=${ultimoDia(m)}`);
@@ -61,7 +65,12 @@
   });
   onMount(() => {
     const lado = pedido.get('ver') as Lado | null;
-    void f.busca().then(() => {
+    void f.busca().then(async () => {
+      // Quem veio atrás das parcelas de alguém já cai na lista.
+      if (veio) {
+        await tick();
+        controle?.scrollIntoView({ block: 'start' });
+      }
       if (lado && lado in LADOS && !pop) pop = { q: 'origem', lado, de: { x: innerWidth / 2, y: innerHeight / 3, w: 0, h: 0 } };
       if (f.dado && !so && !f.dado.itens.some((l) => l.situacao === 'previsto')) estado = 'tudo';
     });
@@ -167,7 +176,7 @@
       </section>
 
       <section aria-label="Lançamentos">
-        <div class="controle">
+        <div class="controle" bind:this={controle}>
           <Abas nome="Estado" opcoes={ABAS} valor={estado} onmuda={(e) => { estado = e; quantos = PAGINA; }} />
           <span class="cresce"></span>
           {#if so}<button class="bt dia surge" aria-label="Só {quando(so)}. Voltar ao mês" onclick={solta}><Icone nome="agenda" t={15} />{alta(quando(so))}<Icone nome="x" t={14} /></button>{/if}
@@ -305,6 +314,11 @@
   .quanto button.falta:hover {
     color: var(--cor);
   }
+  @media (pointer: coarse) {
+    .quanto button.falta {
+      min-height: 44px;
+    }
+  }
   .falta {
     padding: 3px 0;
     color: var(--tinta-2);
@@ -320,6 +334,7 @@
     align-items: center;
     gap: 8px;
     margin-bottom: 10px;
+    scroll-margin-top: 76px;
   }
   .dia {
     border-color: var(--cor);
