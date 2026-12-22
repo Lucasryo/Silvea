@@ -108,7 +108,8 @@
     border: 0;
     background: none;
     color: inherit;
-    overflow: hidden;
+    /* Recorta sem rolar: o foco que entra no meio do movimento empurraria a folha para fora da tela. */
+    overflow: clip;
   }
   dialog::backdrop {
     background: rgb(16 32 26 / 0.32);
@@ -242,6 +243,7 @@
     .gaveta .carta-pop {
       right: 0;
       bottom: 0;
+      max-height: 90dvh;
       animation-name: sobe-folha;
     }
     .saindo .carta-pop {

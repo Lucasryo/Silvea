@@ -1,7 +1,8 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import { agenda } from '../agenda/estado.svelte';
   import type { PessoaDaEquipe } from '../gestao/tipos';
-  import { pede, recado } from '../nucleo/api';
+  import { ehErro, pede, recado } from '../nucleo/api';
   import { uuid7 } from '../nucleo/id';
   import { duracao } from '../nucleo/tempo';
   import type { Id } from '../nucleo/tipos';
@@ -26,6 +27,8 @@
   /** A primeira sala sem dono. Com uma só, é ela, e nem se pergunta. */
   let sala = $state<Id | ''>((agenda.salas.find((s) => !agenda.profissionais.some((p) => p.sala_id === s.id)) ?? agenda.salas[0])?.id ?? '');
   let erro = $state('');
+  /** Quem receita não fica sem o registro. O servidor é quem sabe: o acesso da pessoa pode fugir do cargo. */
+  let falta = $state(false);
   let indo = $state(false);
   // Quem já tem acesso traz o nome junto. Quem não tem atende do mesmo jeito.
   function troca(x: Id | ''): void {
@@ -33,9 +36,16 @@
     const p = livres.find((l) => l.id === x);
     if (p) nome = p.nome;
   }
+  let bloco: HTMLElement;
+  /** O recado e o foco vão para o primeiro dos três que falta. */
+  function aponta(diz: string): void {
+    erro = diz;
+    void tick().then(() => (bloco.querySelector<HTMLElement>(!conselho ? '.pilula' : !numero.trim() ? '#numero-conselho' : '#uf-conselho')?.focus()));
+  }
   async function cria(e: SubmitEvent, fecha: () => void): Promise<void> {
     e.preventDefault();
-    if (conselho && (!numero.trim() || uf.length !== 2)) return void (erro = 'Falta o número e o estado do registro.');
+    falta = Boolean(conselho) && (!numero.trim() || uf.length !== 2);
+    if (falta) return aponta('Falta o número e o estado do registro.');
     indo = true;
     erro = '';
     try {
@@ -44,7 +54,9 @@
       void agenda.recarrega();
       fecha();
     } catch (x) {
-      erro = recado(x);
+      falta = ehErro(x, 'falta_conselho');
+      if (falta) aponta(recado(x));
+      else erro = recado(x);
     }
     indo = false;
   }
@@ -55,18 +67,23 @@
     <form class="pilha" onsubmit={(e) => cria(e, fecha)}>
       {#if livres.length}<label class="campo"><span>Já entra no sistema?</span><select class="entrada" value={quem} onchange={(e) => troca(e.currentTarget.value)}><option value="">Não, só atende</option>{#each livres as l (l.id)}<option value={l.id}>Sim, é {l.nome}</option>{/each}</select></label>{/if}
       <label class="campo"><span>Nome</span><input class="entrada" required minlength="2" maxlength="120" autocomplete="off" data-foco bind:value={nome} placeholder="Como sai no papel" /></label>
-      <div class="campo"><span>Conselho</span><div class="opcoes" role="group" aria-label="Conselho">{#each CONSELHOS as c (c)}<button type="button" class="pilula" aria-pressed={conselho === c} onclick={() => (conselho = conselho === c ? '' : c)}>{c}</button>{/each}</div></div>
-      {#if conselho}<div class="dois surge"><label class="campo"><span>Número</span><input class="entrada" maxlength="20" autocomplete="off" value={numero} oninput={(e) => (numero = e.currentTarget.value = maiuscula(e.currentTarget.value))} /></label><label class="campo"><span>Estado</span><input class="entrada" maxlength="2" autocomplete="off" value={uf} oninput={(e) => (uf = e.currentTarget.value = maiuscula(e.currentTarget.value.replace(/[^a-z]/gi, '')))} /></label></div>
-      {:else}<p class="miudo">Sem o registro, receita e atestado saem incompletos. Dá para pôr depois, em Equipe.</p>{/if}
+      <div class={['campo registro', { falta }]} bind:this={bloco}><span>Conselho</span><div class="opcoes" role="group" aria-label="Conselho">{#each CONSELHOS as c (c)}<button type="button" class="pilula" aria-pressed={conselho === c} aria-describedby={falta ? 'falta-conselho' : undefined} onclick={() => (conselho = conselho === c ? '' : c)}>{c}</button>{/each}</div>
+      {#if conselho}<div class="dois surge"><label class="campo"><span>Número</span><input id="numero-conselho" class="entrada" aria-invalid={(falta && !numero.trim()) || undefined} aria-describedby={falta ? 'falta-conselho' : undefined} maxlength="20" autocomplete="off" value={numero} oninput={(e) => (numero = e.currentTarget.value = maiuscula(e.currentTarget.value))} /></label><label class="campo"><span>Estado</span><input id="uf-conselho" class="entrada" aria-invalid={(falta && uf.length !== 2) || undefined} aria-describedby={falta ? 'falta-conselho' : undefined} maxlength="2" autocomplete="off" value={uf} oninput={(e) => (uf = e.currentTarget.value = maiuscula(e.currentTarget.value.replace(/[^a-z]/gi, '')))} /></label></div>
+      {:else if !falta}<p class="miudo">Quem receita precisa do registro. Quem não receita pode pôr depois, em Equipe.</p>{/if}
+      {#if falta}<p id="falta-conselho" class="erro" role="alert">{erro}</p>{/if}</div>
       {#if agenda.salas.length > 1}<label class="campo"><span>Sala</span><select class="entrada" bind:value={sala}><option value="">Sem sala fixa</option>{#each agenda.salas as s (s.id)}<option value={s.id}>{s.nome}</option>{/each}</select></label>{/if}
       <div class="linha larga"><span class="rotulo">Quanto dura a consulta</span><Passo nome="Duração" texto={dura ? duracao(dura) : 'Como a clínica'} menos={dura > 0} mais={dura < 120} onmenos={() => (dura = dura <= 15 ? 0 : dura - 5)} onmais={() => (dura = dura ? dura + 5 : 15)} /></div>
-      {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
+      {#if erro && !falta}<p class="erro" role="alert">{erro}</p>{/if}
       <button class="bt tinta todo" disabled={indo}>Pôr na agenda</button>
     </form>
   {/snippet}
 </Pop>
 
 <style>
+  .registro {
+    display: grid;
+    gap: 8px;
+  }
   .opcoes {
     display: flex;
     flex-wrap: wrap;

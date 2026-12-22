@@ -79,7 +79,8 @@ export class AoVivo {
       this.#fio = null;
       this.#caiu = true;
       this.#meio.estado?.(false);
-      if (this.#tentativa === 2) void this.#meio.confere().catch(() => {});
+      // A segunda falha seguida pode ser sessão encerrada de longe: quem saiu não fica olhando a tela da clínica.
+      if (this.#tentativa === 1) void this.#meio.confere().catch(() => {});
       this.#volta = setTimeout(() => this.#abre(), espera(this.#tentativa++, 1500, 60_000, this.#meio.sorte));
     };
     for (const t of TIPOS) {

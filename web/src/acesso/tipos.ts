@@ -9,5 +9,7 @@ export interface MeuFator {
   aparelhos: { id: string; nome: string; desde: Instante; visto_em: Instante; expira_em: Instante }[];
   disponivel: boolean;
 }
+/** Um lugar onde a própria pessoa está dentro. */
+export interface TelaAberta { id: string; aparelho: { tipo: string; nome: string }; desde: Instante; visto_em: Instante; esta: boolean }
 export interface QuemLiga { cargos: string[]; versao: number; faltam_ligar: number }
 export interface Qr { otpauth: string; segredo: string }
