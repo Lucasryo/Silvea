@@ -1,6 +1,5 @@
 <script lang="ts">
   import PopPessoa from '../acesso/PopPessoa.svelte';
-  import PopAtende from '../cadastro/PopAtende.svelte';
   import Grupo from '../config/Grupo.svelte';
   import type { PessoaDaEquipe } from '../gestao/tipos';
   import { CARGOS } from '../modulos/regra';
@@ -33,7 +32,7 @@
   </Grupo>
 </div>
 
-{#if pop?.q === 'atende'}<PopAtende {livres} comeca={pop.quem} de={pop.de} onfecha={() => (pop = null)} onpronto={onatende} />
+{#if pop?.q === 'atende'}{const x = $derived(pop)}{#await import('../cadastro/PopAtende.svelte') then { default: PopAtende }}<PopAtende {livres} comeca={x.quem} de={x.de} onfecha={() => (pop = null)} onpronto={onatende} />{/await}
 {:else if pop}
   {const de = $derived(pop.de)}
   <!-- Deu acesso a quem atende: a próxima pergunta é a agenda dessa pessoa. -->

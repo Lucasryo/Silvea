@@ -19,7 +19,12 @@ use serde_json::Value;
 use sqlx::types::Json as Jsonb;
 use uuid::Uuid;
 
-use crate::{avisos::Item, catalogo::Folha, leitura, texto::palavras};
+use crate::{
+    avisos::Item,
+    catalogo::Folha,
+    leitura,
+    texto::{em_partes, palavras},
+};
 
 /// Portaria 344, artigo 57: no máximo três substâncias da lista C1 em cada receita.
 const CONTROLADOS_POR_FOLHA: usize = 3;
@@ -389,10 +394,76 @@ struct Atendido {
     paciente_id: Uuid,
     profissional_id: Uuid,
     texto: String,
+    marcas: Value,
+    exame: Value,
     aberto: bool,
     quando: String,
     /// Título numa linha, texto nas outras.
     adendos: Vec<String>,
+}
+
+/// Os órgãos do corpo em 3D, com o nome que a tela mostra.
+const ORGAOS: [(&str, &str); 13] = [
+    ("cerebro", "Cérebro"),
+    ("tireoide", "Tireoide"),
+    ("pulmao", "Pulmões"),
+    ("coracao", "Coração"),
+    ("figado", "Fígado"),
+    ("vesicula", "Vesícula"),
+    ("estomago", "Estômago"),
+    ("baco", "Baço"),
+    ("pancreas", "Pâncreas"),
+    ("rins", "Rins"),
+    ("grosso", "Intestino grosso"),
+    ("fino", "Intestino fino"),
+    ("bexiga", "Bexiga"),
+];
+
+/// O que foi marcado no corpo, em palavras: "Lombar, lado direito: dor 7 de 10, aperta, desde ontem."
+fn no_corpo(marcas: &Value, exame: &Value) -> Vec<String> {
+    let diz = |v: &Value, k: &str| v[k].as_str().map(str::trim).filter(|t| !t.is_empty()).map(str::to_owned);
+    let alta = |t: String| {
+        let mut c = t.chars();
+        c.next().map_or_else(String::new, |p| p.to_uppercase().chain(c).collect())
+    };
+    let marca = |m: &Value| {
+        let onde = alta(diz(m, "regiao")?);
+        let lado = diz(m, "lado").map_or_else(String::new, |l| format!(", lado {l}"));
+        let resto: Vec<String> = [
+            m["forca"].as_f64().map(|f| format!("dor {} de 10", f.to_string().replace('.', ","))),
+            diz(m, "tipo").map(|t| t.to_lowercase()),
+            diz(m, "desde").map(|d| {
+                if ["há ", "desde "].iter().any(|p| d.to_lowercase().starts_with(p)) {
+                    d
+                } else {
+                    format!("desde {d}")
+                }
+            }),
+            diz(m, "nota"),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        Some(if resto.is_empty() {
+            format!("{onde}{lado}")
+        } else {
+            format!("{onde}{lado}: {}", resto.join(", "))
+        })
+    };
+    let orgao = |(k, x): (&String, &Value)| {
+        let nome = ORGAOS.iter().find(|o| o.0 == k).map_or(k.as_str(), |o| o.1);
+        let achados: Vec<&str> = x["t"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+        let estado = match x["e"].as_str() {
+            Some("ok") => "sem alteração",
+            Some("alt") => "alterado",
+            _ => "acompanhar",
+        };
+        let que = if achados.is_empty() { estado.to_owned() } else { achados.join(", ").to_lowercase() };
+        format!("{nome}: {que}")
+    };
+    let mut l: Vec<String> = marcas.as_array().into_iter().flatten().filter_map(marca).collect();
+    l.extend(exame.as_object().into_iter().flatten().map(orgao));
+    l
 }
 
 /// `GET /atendimentos/{id}/papel`: a evolução como está no prontuário, com os adendos.
@@ -405,7 +476,7 @@ pub async fn atendimento(
     let lida = leitura::comeca(&s, id).await;
     let mut tx = app.tx(&s).await?;
     let l: Atendido = sqlx::query_as(
-        "select a.paciente_id, a.profissional_id, a.texto, a.situacao = 'aberto' as aberto, \
+        "select a.paciente_id, a.profissional_id, a.texto, a.marcas, a.exame, a.situacao = 'aberto' as aberto, \
              to_char(a.comecou_em at time zone $4, 'DD/MM/YYYY \"às\" HH24:MI') as quando, \
              array(select concat(u.nome, ', ', to_char(d.criado_em at time zone $4, 'DD/MM/YYYY \"às\" HH24:MI'), E'\\n', d.texto) \
                  from adendos d left join usuarios u on u.id = d.usuario_id where d.atendimento_id = a.id order by d.id) as adendos, \
@@ -423,13 +494,21 @@ pub async fn atendimento(
     let adendo = |a: String| {
         a.split_once('\n').map(|(q, t)| Secao { titulo: format!("Adendo de {q}"), texto: t.into() })
     };
+    let (texto, evolucao) = em_partes(&l.texto);
+    let corpo = no_corpo(&l.marcas, &l.exame);
+    let secoes = evolucao
+        .into_iter()
+        .map(|(titulo, t)| Secao { titulo, texto: if t.is_empty() { "Em branco".into() } else { t } })
+        .chain((!corpo.is_empty()).then(|| Secao { titulo: "No corpo".into(), texto: corpo.join("\n") }))
+        .chain(l.adendos.into_iter().filter_map(adendo))
+        .collect();
     let peca = Peca::Texto(papel::Texto {
         titulo: "Registro de atendimento".into(),
         resumo: Some(format!("Atendimento de {}", l.quando)),
         paciente: Some(partes.doente.papel.clone()),
         profissional: Some(partes.medico.papel.clone()),
-        texto: l.texto,
-        secoes: l.adendos.into_iter().filter_map(adendo).collect(),
+        texto,
+        secoes,
         assinatura: Assinatura::AMao,
         assinam: vec![],
     });
@@ -455,6 +534,26 @@ mod testes {
             lista: lista.map(Into::into),
             ..Item::default()
         }
+    }
+
+    #[test]
+    fn o_corpo_vira_palavras() {
+        let m = json!([
+            { "regiao": "lombar", "lado": "direito", "tipo": "Aperta", "forca": 7, "desde": "ontem", "nota": null },
+            { "regiao": "nuca", "lado": null, "tipo": null, "forca": 3.5, "desde": "há 1 semana", "nota": "ao virar" }
+        ]);
+        let e = json!({ "coracao": { "e": "alt", "t": ["Sopro"] }, "rins": { "e": "ok", "t": [] } });
+        let l = no_corpo(&m, &e);
+        assert_eq!(
+            l,
+            [
+                "Lombar, lado direito: dor 7 de 10, aperta, desde ontem",
+                "Nuca: dor 3,5 de 10, há 1 semana, ao virar",
+                "Coração: sopro",
+                "Rins: sem alteração"
+            ]
+        );
+        assert!(no_corpo(&json!([]), &json!({})).is_empty());
     }
 
     #[test]
