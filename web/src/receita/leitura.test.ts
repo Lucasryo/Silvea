@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { completa, deTalonario, diaDela, dicas, doseFalada, doTexto, extenso, folhas, folhasProntas, itemDe, leInstrucao, unidades } from './leitura';
+import { comoTomar, completa, deTalonario, diaDela, dicas, doseFalada, doTexto, extenso, folhas, folhasProntas, itemDe, leInstrucao, unidades } from './leitura';
 
 describe('como tomar', () => {
   it.each([
@@ -54,6 +54,18 @@ describe('folha', () => {
     expect(doseFalada(2, 'comprimido')).toBe('2 comprimidos');
     expect(unidades('ml', 5)).toBe('ml');
     expect(unidades('aplicação', 2)).toBe('aplicações');
+  });
+  it('a dose dos campos aparece quando a frase não diz, e repetir não perde nada', () => {
+    const i = { ...itemDe({ id: null, nome: 'Losartana 50 mg', unidade: 'comprimido', tipo: 'simples' as const }, ''), dose: 1, vezes: 1, continuo: true, instrucao: 'De manhã, com água.', quantidade: 60 };
+    expect(comoTomar(i)).toBe('1 comprimido uma vez por dia, uso contínuo, de manhã, com água.');
+    const casos = [i, { ...i, dose: 0.5, vezes: 3, continuo: false, dias: 7 }, { ...i, dose: 2, vezes: 5, continuo: false, dias: 1, se_precisar: true, instrucao: '' }, { ...i, dose: 2.5, vezes: 2 }];
+    for (const c of casos) {
+      const { dose, vezes, dias, continuo, se_precisar } = itemDe({ id: null, ...c }, comoTomar(c));
+      expect([dose, vezes, dias, continuo, se_precisar]).toEqual([c.dose, c.vezes, c.dias, c.continuo, c.se_precisar]);
+    }
+    const dela = '1 comprimido de 8 em 8 horas por 7 dias, depois de comer';
+    expect(comoTomar(itemDe({ id: null, nome: 'X', unidade: 'comprimido', tipo: 'simples' }, dela))).toBe(dela);
+    expect(comoTomar(itemDe({ id: null, nome: 'X', unidade: 'comprimido', tipo: 'simples' }, '1 comprimido'))).toBe('1 comprimido');
   });
   it('monta o dia da pessoa', () => {
     const d = diaDela([itemDe({ id: null, nome: 'X', unidade: 'comprimido', tipo: 'simples' }, '1 comprimido de 8 em 8 horas por 5 dias')], '2026-12-21');
