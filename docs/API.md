@@ -14,7 +14,7 @@ O que cada ação volta está em `DESFAZER.md`. Toda escrita que muda dado da cl
 
 | Rota | O que faz |
 |---|---|
-| `GET /passos?compromisso_id` ou `?alvo_id` ou `?paciente_id` ou `?meus=true`, `&cursor` | `{itens: [{id, quando, hora, quem, titulo, alvo, alvo_id, acao, peso, pode_desfazer, pode_refazer, desfeito: {por, hora, passo} ou null, desfaz, refaz}], cursor}`, 30 por vez, do mais novo. Só o que o acesso da pessoa alcança. `quem` nulo é o paciente, pelo celular |
+| `GET /passos?compromisso_id` ou `?alvo_id` ou `?paciente_id` ou `?meus=true` ou `?todos=true` [DesfazerDosOutros], `&cursor` | `{itens: [{id, quando, hora, quem, titulo, alvo, alvo_id, acao, peso, pode_desfazer, pode_refazer, desfeito: {por, hora, passo} ou null, desfaz, refaz}], cursor}`, 30 por vez, do mais novo. Só o que o acesso da pessoa alcança. `quem` nulo é o paciente, pelo celular |
 | `GET /passos/{id}/desfazer` | A prévia: `{versao, titulo, quem, quando, peso, pode, por_que_nao, no_lugar: {texto, acao, id, opcoes: [{texto, em}]}, volta: [frases], fica: [frases], junto: [{id, frase, obrigatorio, pode, por_que_nao, pede}], pede: {motivo, pin}}`. Não muda nada. Um item marcado em `junto` soma o que ele pede |
 | `POST /passos/{id}/desfazer` `{versao, junto?: [ids], motivo?, pin?, em?}` | `{passo, volta}`. Tudo ou nada. `em` é o de uma das `opcoes`, quando o lugar de antes está ocupado. 409 `previa_velha` traz a prévia nova em `previa`, ao lado de `erro`. Mandar o mesmo duas vezes faz uma. 422 `falta_motivo`, `falta_pin` |
 | `GET` e `POST /passos/{id}/refazer` | Igual, com o id do passo original. Só enquanto ninguém mexeu depois |

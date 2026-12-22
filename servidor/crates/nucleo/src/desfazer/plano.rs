@@ -632,6 +632,8 @@ pub(super) struct NaLista {
 pub(super) enum Filtro {
     Sobre(Uuid),
     De(Uuid),
+    /// A clínica toda, para quem desfaz passo dos outros.
+    Todos(Uuid),
 }
 
 pub(super) const PAGINA: usize = 30;
@@ -651,19 +653,20 @@ pub(super) async fn lista(
                select $3 union all select id from pacientes where junto_de = $3))) x on x.passo_id = p.id"
         }
         Filtro::De(_) => "and p.usuario_id = $3",
+        Filtro::Todos(_) => "and p.clinica_id = $3",
     };
     let sql = match f {
         Filtro::Sobre(_) => format!("{PASSO} {filtro}"),
-        Filtro::De(_) => format!("{PASSO} where true {filtro}"),
+        Filtro::De(_) | Filtro::Todos(_) => format!("{PASSO} where true {filtro}"),
     };
-    let liga = if matches!(f, Filtro::De(_)) { "and" } else { "where" };
+    let liga = if matches!(f, Filtro::Sobre(_)) { "where" } else { "and" };
     let sql = format!(
         "{sql} {liga} p.id < $1 and case when p.desfaz is null and p.refaz is null then p.alvo || '.' || p.acao \
             else (select o.alvo || '.' || o.acao from passos o where o.id = coalesce(p.desfaz, p.refaz)) end = any($4) \
          order by p.id desc limit $5"
     );
     let alvo = match f {
-        Filtro::Sobre(a) | Filtro::De(a) => a,
+        Filtro::Sobre(a) | Filtro::De(a) | Filtro::Todos(a) => a,
     };
     let mut l: Vec<UmPasso> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(cursor.unwrap_or(Uuid::max()))
