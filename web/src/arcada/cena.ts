@@ -262,6 +262,7 @@ export class CenaBoca {
     const c = this.tela;
     let b: { x: number; y: number; g: number; i: number; m: number } | null = null;
     let espera = 0;
+    let andou = 0;
     c.addEventListener('pointerdown', (e) => {
       b = { x: e.clientX, y: e.clientY, g: this.#gA, i: this.#incA, m: 0 };
       c.setPointerCapture(e.pointerId);
@@ -277,6 +278,7 @@ export class CenaBoca {
         if (b.m > 5) {
           const n = b.g + dx * 0.009;
           this.#vel = n - this.#gA;
+          andou = e.timeStamp;
           this.#gA = this.#g = n;
           this.#incA = limita(b.i + dy * 0.008, -1.45, 1.45);
         }
@@ -298,6 +300,8 @@ export class CenaBoca {
       const toque = b && b.m <= 5 && e.type === 'pointerup';
       b = null;
       this.#preso = false;
+      // Parou com o dedo em cima e soltou: fica onde está.
+      if (e.timeStamp - andou > 90) this.#vel = 0;
       if (toque) {
         const h = this.#acha(e);
         if (h) this.#ouve.toque(h);

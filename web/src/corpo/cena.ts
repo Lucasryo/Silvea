@@ -237,6 +237,7 @@ export class Cena {
     const c = this.tela;
     let b: { x: number; y: number; g: number; i: number; m: number } | null = null;
     let espera = 0;
+    let andou = 0;
     c.addEventListener('pointerdown', (e) => {
       b = { x: e.clientX, y: e.clientY, g: this.#gA, i: this.#incA, m: 0 };
       c.setPointerCapture(e.pointerId);
@@ -252,6 +253,7 @@ export class Cena {
         if (b.m > 5) {
           const n = b.g + dx * 0.011;
           this.#vel = n - this.#gA;
+          andou = e.timeStamp;
           this.#gA = this.#g = n;
           this.#incA = Math.max(-0.5, Math.min(0.7, b.i + dy * 0.005));
         }
@@ -274,6 +276,8 @@ export class Cena {
       const toque = b && b.m <= 5 && e.type === 'pointerup';
       b = null;
       this.#preso = false;
+      // Parou com o dedo em cima e soltou: fica onde está.
+      if (e.timeStamp - andou > 90) this.#vel = 0;
       if (toque) {
         const h = this.#acha(e);
         if (h?.o) this.#ouve.orgao(h.o, { x: e.clientX, y: e.clientY });
