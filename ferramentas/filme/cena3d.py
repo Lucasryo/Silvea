@@ -200,6 +200,7 @@ def junto():
     base = g.rotation_euler.y
     rnd = random.Random(4)
     gira = {n: (rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-0.9, 0.9)) for n in lugar}
+    gira["moeda"] = (-0.9, 0.7, 0.3)
     ini = {n: 1.2 + 0.095 * i for i, n in enumerate(ordem)}
 
     def quadro(t):
@@ -477,11 +478,13 @@ def marca():
 
 CENAS = {f.__name__: f for f in (circulo, junto, corpo, boca, entrega, derrama, marca)}
 DURA = {"circulo": 8.4, "junto": 3.6, "corpo": 4.8, "boca": 2.4, "entrega": 2.4, "derrama": 4.8, "marca": 7.2}
-FORTE = {"circulo": 20, "marca": 32, "derrama": 20, "corpo": 18}
+FORTE = {"circulo": 20, "junto": 16, "marca": 32, "derrama": 20, "corpo": 18}
+# Peça pequena serrilha na borda: a cena sai maior e o navegador reduz.
+ALTO = {"junto": 1215}
 
 if __name__ == "__main__":
     nome, pasta = sys.argv[1], Path(sys.argv[2])
-    de, ate, passo, alt, am = [int(sys.argv[i]) if len(sys.argv) > i else v for i, v in ((3, 0), (4, 0), (5, 1), (6, 810), (7, 0))]
+    de, ate, passo, alt, am = [int(sys.argv[i]) if len(sys.argv) > i else v for i, v in ((3, 0), (4, 0), (5, 1), (6, 0), (7, 0))]
     c = P.limpa()
     ambiente(**({"meio": 0.02} if nome == "derrama" else {}))
     q = CENAS[nome]()
@@ -492,6 +495,7 @@ if __name__ == "__main__":
     pasta.mkdir(parents=True, exist_ok=True)
     c.render.fps = FPS
     ate = ate or round(DURA[nome] * FPS)
+    alt = alt or ALTO.get(nome, 810)
     for f in range(de, ate, passo):
         arq = pasta / f"{nome}-{f:04d}.png"
         if arq.exists():

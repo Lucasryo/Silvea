@@ -20,6 +20,7 @@ const TRES = [
 ];
 const QUADROS = { circulo: 252, junto: 108, corpo: 144, boca: 72, entrega: 72, derrama: 144, marca: 216 };
 const tela3d = $('tres'), pinta = tela3d.getContext('2d');
+pinta.imageSmoothingQuality = 'high';
 let naTela = '';
 async function tres(t) {
   let c = TRES.find((x) => t >= x.de - 1e-6 && t < x.ate - 1e-6);
@@ -113,7 +114,7 @@ const COISAS = [[1.2, 2.4, 'a hora.'], [2.4, 3.6, 'o telefone.'], [3.6, 4.8, 'a 
 const FRASES = [
   lado({ de: 0.3, ate: 8.4, y: Y1, t: vale(72, 78), cor: '#8d8f93', f: [[0.3, 'A '], [0.45, 'clínica '], [0.75, 'é']] }),
   ...COISAS.map(([de, ate, f]) => lado({ de, ate, y: Y2, t: vale(122, 150), cor: branca, seca: 1, f: f.split(/(?<= )/).map((p, i) => [de + i * 0.07, p]) })),
-  { de: 8.55, ate: 9.95, x: 0, al: 'center', y: vale(472, 880), t: 132, cor: branca, f: [[8.55, 'Tudo '], [8.85, 'isso']] },
+  { de: 8.55, ate: 9.95, x: vale(566, 0), al: vale('left', 'center'), y: vale(500, 880), t: 132, cor: branca, f: [[8.55, 'Tudo '], [8.85, 'isso']] },
   { de: 10.75, ate: 11.95, x: 0, al: 'center', y: vale(850, 1330), t: vale(120, 124), cor: branca, f: [[10.75, 'cabe '], [10.95, 'numa '], [11.15, 'gota.']], risca: [11.4, 2] },
   lado({ de: 12.75, ate: 16.1, y: vale(400, 190), t: vale(128, 160), cor: tinta, f: [[12.75, 'Seu '], [12.95, 'dia,']] }),
   lado({ de: 13.65, ate: 16.1, y: vale(540, 360), t: vale(128, 160), cor: tinta, f: [[13.65, 'pronto.']], risca: [14.2, 0] }),
@@ -130,8 +131,8 @@ const FRASES = [
   lado({ de: 34.8, ate: 35.95, y: vale(600, 480), t: vale(100, 130), cor: branca, f: [[34.8, 'avisado.']], risca: [35.1, 0] }),
   lado({ de: 36, ate: 38.4, y: Y1, t: vale(72, 78), cor: '#6c6e72', seca: 1, f: [[36, 'A Silvea é']] }),
   ...['a agenda.', 'o caixa.', 'o estoque.', 'a direção.'].map((f, i) => lado({ de: 36 + i * B, ate: 36.6 + i * B, y: Y2, t: vale(132, 150), cor: tinta, seca: 1, f: f.split(/(?<= )/).map((p, k) => [36 + i * B + k * 0.07, p]) })),
-  { de: 39, ate: 40.95, x: vale(130, 0), al: vale('left', 'center'), y: vale(84, 330), t: vale(150, 200), cor: branca, f: [[39, 'Errou?']] },
-  { de: 41.1, ate: 43.05, x: vale(130, 0), al: vale('left', 'center'), y: vale(84, 330), t: vale(150, 200), cor: branca, f: [[41.1, 'Desfaz.']], risca: [41.7, 0] },
+  { de: 39, ate: 40.95, x: vale(130, 0), al: vale('left', 'center'), y: vale(84, 330), t: vale(132, 200), cor: branca, f: [[39, 'Errou?']] },
+  { de: 41.1, ate: 43.05, x: vale(130, 0), al: vale('left', 'center'), y: vale(84, 330), t: vale(132, 200), cor: branca, f: [[41.1, 'Desfaz.']], risca: [41.7, 0] },
 ];
 for (const x of FRASES) {
   x.e = document.createElement('p'); x.e.className = 'frase';
