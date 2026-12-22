@@ -138,7 +138,7 @@
 </script>
 
 <Faixa>
-  <Acha nome="Procurar nos registros" dica="Código, caminho ou motivo" bind:valor={texto} />
+  <Acha nome="Procurar nos registros" dica="Código ou caminho" bind:valor={texto} />
   <button class={['bt vivo', { sim: vivo }]} aria-pressed={vivo} disabled={recorte} onclick={() => ((vivo = !vivo), vivo && void ouve())}><i></i>{vivo ? 'Ao vivo' : 'Ver ao vivo'}</button>
   <span class="cresce"></span>
   <Segmento nome="Período" opcoes={PERIODOS} valor={recorte ? ('' as Periodo) : periodo} onmuda={(x) => vai({ periodo: x, de: null, ate: null })} />

@@ -97,10 +97,6 @@ select id, sha256(k::bytea), origem, titulo, onde, pilha, now() - de_h * interva
 insert into plataforma_erros_horas (erro_id, hora, vezes)
 select id, date_trunc('hour', now() - h * interval '1 hour'), greatest(1, round(vezes / greatest(1, least(60, de_h - ate_h)) * (0.4 + random() * 1.3)))::int from er, generate_series(1, 330) h
 where h between ate_h and de_h and (de_h - ate_h < 6 or random() + 0 * h < 0.35) on conflict do nothing;
--- As horas somam o que o erro diz que aconteceu.
-update plataforma_erros_horas h set vezes = greatest(1, round(h.vezes * e.vezes::numeric / t.n))::int from er e, (select erro_id, sum(vezes) n from plataforma_erros_horas group by 1) t where e.id = h.erro_id and t.erro_id = h.erro_id;
-insert into plataforma_erros_clinicas (erro_id, clinica_id, vezes, ultima)
-select e.id, c.id, 1 + (random() * e.vezes / 3)::int, now() - e.ate_h * interval '1 hour' from er e, ex c where c.slug not in ('ex-farol', 'ex-serena') and e.origem <> 'tarefa' and random() + 0 * length(c.slug) < case e.k when 'ditado' then 0.8 when 'grade' then 0.6 else 0.3 end on conflict do nothing;
 
 -- Os pedidos que ficaram escritos, com o nível que cada um ganhou.
 insert into plataforma_registros (id, em, nivel, servidor, versao, metodo, rota, status, ms, codigo, texto, clinica_id, aparelho, origem, erro_id)
@@ -119,6 +115,11 @@ insert into plataforma_registros (id, em, nivel, servidor, versao, metodo, rota,
 select md5('regerro/' || e.k || g)::uuid, now() - (e.ate_h + random() * (least(e.de_h, 23) - e.ate_h)) * interval '1 hour', 'erro', 'silvea' || 1 + (random() * 1)::int, 'b7d21fe', case when e.origem = 'tela' then 'TELA' else split_part(e.onde, ' ', 1) end,
   case when e.origem = 'tela' then e.onde else split_part(e.onde, ' ', 2) end, case when e.origem = 'tela' then 0 else 500 end, (900 + random() * 4200)::int * (e.origem <> 'tela')::int, 'interno', e.titulo, (select id from ex where n = 1 + (g * 3) % 8), (array['Chrome 143, Windows','Safari 19, iPhone','Chrome 143, Android'])[1 + g % 3], e.id
 from er e, generate_series(1, 14) g where e.origem <> 'tarefa' and e.k <> 'recibo' on conflict do nothing;
+-- O total do erro é a soma das horas, e as clínicas são as dos registros: as contas da tela batem.
+update plataforma_erros e set vezes = t.n from (select erro_id, sum(vezes)::int n from plataforma_erros_horas group by 1) t where t.erro_id = e.id and e.id in (select id from er);
+insert into plataforma_erros_clinicas (erro_id, clinica_id, vezes, ultima)
+select r.erro_id, r.clinica_id, greatest(1, round(count(*) * e.vezes / sum(count(*)) over (partition by r.erro_id)))::int, max(r.em) from plataforma_registros r join plataforma_erros e on e.id = r.erro_id
+where r.erro_id in (select id from er) and r.clinica_id is not null group by r.erro_id, r.clinica_id, e.vezes on conflict do nothing;
 
 -- Oito dias de cada caminho, para comparar com a semana passada.
 insert into plataforma_rotas_horas (hora, rota, pedidos, falhas, recusados, soma_ms, faixas)
