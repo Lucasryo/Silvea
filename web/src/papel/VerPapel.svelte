@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import { recado } from '../nucleo/api';
   import { guardaNoAparelho, paraVer, pega } from '../nucleo/envio';
   import Icone from '../pecas/Icone.svelte';
@@ -34,7 +34,11 @@
       erro = recado(e);
     }
   }
-  $effect(() => void abre(Number(vez)));
+  // `abre` lê e troca `ver`: sem isto, cada papel que chega pede outro, sem fim.
+  $effect(() => {
+    const i = Number(vez);
+    untrack(() => void abre(i));
+  });
   function imprime(): void {
     try {
       quadro!.contentWindow!.focus();
