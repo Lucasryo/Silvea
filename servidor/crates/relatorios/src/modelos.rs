@@ -32,12 +32,21 @@ const fn c(nome: &'static str, tipo: Tipo, total: Total) -> Coluna {
 }
 
 /// `$1` a `$6` entram com tipo aqui, então a consulta usa só o que precisa. Um a mais que o limite diz se cortou.
+/// A forma de pagamento como se fala. Nula fica nula.
+macro_rules! forma {
+    () => {
+        "case l.forma when 'pix' then 'Pix' when 'credito' then 'Cartão de crédito' when 'debito' then 'Cartão de débito' \
+           when 'dinheiro' then 'Dinheiro' when 'boleto' then 'Boleto' when 'convenio' then 'Convênio' \
+           when 'transferencia' then 'Transferência' end"
+    };
+}
+
 macro_rules! consulta {
-    ($sql:literal) => {
+    ($($sql:tt)+) => {
         concat!(
             "with p as (select $1::text as fuso, $2::date as de, $3::date as ate, $4::uuid as prof, \
                $5::timestamptz as i_de, $6::timestamptz as i_ate), r as (",
-            $sql,
+            $($sql)+,
             ") select to_jsonb(array(select value from jsonb_each(to_jsonb(r)) order by key)) from r limit $7"
         )
     };
@@ -228,9 +237,9 @@ pub const MODELOS: &[Modelo] = &[
             c("Ficou", Dinheiro, Soma),
         ],
         sql: consulta!(
-            "select case l.forma when 'pix' then 'Pix' when 'credito' then 'Cartão de crédito' when 'debito' then 'Cartão de débito' \
-                 when 'dinheiro' then 'Dinheiro' when 'boleto' then 'Boleto' when 'convenio' then 'Convênio' \
-                 when 'transferencia' then 'Transferência' else 'Sem forma' end as a, \
+            "select coalesce(",
+            forma!(),
+            ", 'Sem forma') as a, \
                count(*) as b, sum(l.valor)::bigint as c, sum(l.taxa)::bigint as d, sum(l.valor - l.taxa)::bigint as e \
              from p join lancamentos l on l.dia between p.de and p.ate and l.tipo = 'entrada' and l.situacao = 'confirmado' \
              group by 1 order by 3 desc, 1"
@@ -258,7 +267,9 @@ pub const MODELOS: &[Modelo] = &[
         ],
         sql: consulta!(
             "select l.dia as a, case l.tipo when 'entrada' then 'Entrada' else 'Saída' end as b, l.descricao as c, \
-               coalesce(x.nome_social, x.nome) as d, l.forma as e, case when l.tipo = 'entrada' then l.valor end as f, \
+               coalesce(x.nome_social, x.nome) as d, ",
+            forma!(),
+            " as e, case when l.tipo = 'entrada' then l.valor end as f, \
                case when l.tipo = 'saida' then l.valor end as g, l.taxa as h, u.nome as i \
              from p join lancamentos l on l.dia between p.de and p.ate and l.situacao = 'confirmado' \
              left join pacientes x on x.id = l.paciente_id left join usuarios u on u.id = l.confirmado_por \
@@ -598,7 +609,7 @@ pub const MODELOS: &[Modelo] = &[
             c("Última vez", Hora, Nada),
         ],
         sql: consulta!(
-            "select coalesce(u.nome, 'Sistema') as a, replace(h.alvo, '_', ' ') as b, replace(h.acao, '_', ' ') as c, count(*) as d, \
+            "select coalesce(u.nome, 'Sistema') as a, h.alvo as b, h.acao as c, count(*) as d, \
                to_char(max(h.quando) at time zone (select fuso from p), 'DD/MM/YYYY HH24:MI') as e \
              from p join auditoria h on h.quando >= p.i_de and h.quando < p.i_ate left join usuarios u on u.id = h.usuario_id \
              group by u.id, u.nome, h.alvo, h.acao order by 1, 4 desc, 2, 3"

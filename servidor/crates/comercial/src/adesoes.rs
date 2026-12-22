@@ -21,7 +21,7 @@ use crate::{
 };
 
 const PAGINA: usize = 50;
-const MESES: i32 = 12;
+pub const MESES: i32 = 12;
 
 /// O que foi vendido, copiado no dia.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -35,24 +35,24 @@ pub struct Contrato {
 }
 
 #[derive(Serialize, Deserialize)]
-struct Pessoa {
+pub struct Pessoa {
     id: Uuid,
-    nome: String,
-    titular: bool,
+    pub nome: String,
+    pub titular: bool,
 }
 
 #[derive(Serialize, FromRow)]
 pub struct Adesao {
     pub id: Uuid,
     plano_id: Uuid,
-    titular: Jsonb<Nome>,
+    pub titular: Jsonb<Nome>,
     pub contrato: Jsonb<Contrato>,
     pub inicio: Dia,
-    dia_vence: i16,
+    pub dia_vence: i16,
     pub situacao: String,
-    cancelada_em: Option<Hora>,
+    pub cancelada_em: Option<Hora>,
     motivo: Option<String>,
-    pessoas: Jsonb<Vec<Pessoa>>,
+    pub pessoas: Jsonb<Vec<Pessoa>>,
     /// Mensalidades vencidas e não pagas.
     pub atrasadas: i64,
     proxima: Option<Dia>,

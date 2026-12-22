@@ -69,6 +69,7 @@
     ...(sessao.pode('EditarAgenda') ? [{ nome: 'Novo agendamento', icone: 'agenda' as const, faz: () => { pedidos.marcar = { paciente: null }; rota.vai('/agenda'); } }] : []),
     ...(sessao.pode('EditarPaciente') ? [{ nome: 'Nova ficha de paciente', icone: 'pessoa' as const, faz: () => abre('ficha') }] : []),
     ...(sessao.pode('Prescrever') ? [{ nome: 'Nova receita', icone: 'receita' as const, faz: () => { pedidos.receita = null; rota.vai('/receita'); } }] : []),
+    ...(sessao.pode('EditarAgenda') ? [{ nome: 'Fechar o dia', icone: 'cadeado' as const, faz: () => { pedidos.fecha = true; rota.vai('/'); } }] : []),
   ]);
   const busca = $derived(sessao.tem('busca_geral'));
   /** No celular cabem poucos: o que passar vai para Mais, para o alvo não encolher. */
@@ -84,6 +85,10 @@
   let Camada = $state.raw<Component | null>(null);
   $effect(() => {
     if (!Camada && (passos.historia || passos.aberto)) import('./desfazer/Camada.svelte').then((m) => (Camada = m.default), () => {});
+  });
+  let Vaga = $state.raw<Component<{ v: NonNullable<typeof agenda.vaga> }> | null>(null);
+  $effect(() => {
+    if (!Vaga && agenda.vaga) import('./agenda/AbriuVaga.svelte').then((m) => (Vaga = m.default), () => {});
   });
   const escreve = (e: Event): boolean => !!(e.target as Element | null)?.closest?.('input, textarea, select, [contenteditable]');
   function tecla(e: KeyboardEvent): void {
@@ -163,6 +168,7 @@
 </div>
 
 {#if Camada}<Camada />{/if}
+{#if Vaga && agenda.vaga}{#key agenda.vaga}<Vaga v={agenda.vaga} />{/key}{/if}
 {#if pop?.q === 'busca'}
   <Busca {telas} {acoes} de={pop.de} onfecha={() => pop?.q === 'busca' && (pop = null)} />
 {:else if pop?.q === 'mais'}

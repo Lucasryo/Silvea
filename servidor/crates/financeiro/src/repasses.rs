@@ -29,17 +29,17 @@ const PAGINA: u8 = 100;
 const SEM_REGRA: usize = 20;
 
 #[derive(Serialize, Deserialize, Clone)]
-struct Pessoa {
+pub struct Pessoa {
     id: Uuid,
     nome: String,
     curto: String,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
-struct Ajuste {
+pub struct Ajuste {
     id: Uuid,
-    valor: i64,
-    motivo: String,
+    pub valor: i64,
+    pub motivo: String,
     por: String,
     em: Hora,
 }
@@ -52,7 +52,7 @@ struct AjusteDe {
 }
 
 #[derive(Serialize)]
-struct SemRegra {
+pub struct SemRegra {
     id: Uuid,
     dia: Dia,
     paciente: Option<String>,
@@ -63,21 +63,21 @@ struct SemRegra {
 }
 
 #[derive(Serialize)]
-struct Item {
+pub struct Item {
     profissional: Pessoa,
     #[serde(flatten)]
-    resumo: Resumo,
-    ajustes: Vec<Ajuste>,
+    pub resumo: Resumo,
+    pub ajustes: Vec<Ajuste>,
     /// As primeiras linhas que nenhuma regra pega. Com alguma aqui, o mês não fecha.
     sem_regra: Vec<SemRegra>,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
-struct Fechado {
+pub struct Fechado {
     /// Um dos fechamentos do mês: é por ele que a tela acha o passo para desfazer.
     id: Uuid,
-    em: Hora,
-    por: String,
+    pub em: Hora,
+    pub por: String,
 }
 
 #[derive(Serialize)]
@@ -287,7 +287,7 @@ fn soma(itens: &[Item]) -> i64 {
 
 #[derive(Deserialize)]
 pub struct DoMes {
-    mes: Mes,
+    pub mes: Mes,
 }
 
 pub async fn resumo(
@@ -341,7 +341,7 @@ pub struct Pagina {
 }
 
 #[derive(FromRow)]
-struct LinhaLida {
+pub struct LinhaLida {
     #[sqlx(flatten)]
     linha: Linha,
     paciente: Jsonb<Nome>,
@@ -357,9 +357,12 @@ struct LinhaLida {
 }
 
 #[derive(Serialize)]
-struct RegraUsada {
+pub struct RegraUsada {
     id: Uuid,
-    nome: String,
+    pub nome: String,
+    /// `40%` ou `R$ 45 por atendimento`.
+    #[serde(skip)]
+    pub palavras: String,
     tipo: String,
     valor: i64,
     de: Dia,
@@ -368,24 +371,24 @@ struct RegraUsada {
 #[derive(Serialize)]
 pub struct LinhaPronta {
     id: Uuid,
-    dia: Dia,
-    paciente: Nome,
-    procedimento: Nome,
+    pub dia: Dia,
+    pub paciente: Nome,
+    pub procedimento: Nome,
     /// Vazio é particular.
-    convenio: Option<Nome>,
+    pub convenio: Option<Nome>,
     valor: i64,
     desconto: i64,
     desconto_nome: Option<String>,
     taxa: i64,
     situacao: String,
-    entrou: bool,
+    pub entrou: bool,
     /// Entrou, mas conta em outro mês.
     conta_em: Option<Mes>,
     explicacao: Option<String>,
-    base: i64,
-    regra: Option<RegraUsada>,
-    repasse: i64,
-    retido: i64,
+    pub base: i64,
+    pub regra: Option<RegraUsada>,
+    pub repasse: i64,
+    pub retido: i64,
     conta: String,
     versao: i32,
 }
@@ -424,17 +427,36 @@ macro_rules! junta {
     };
 }
 
-pub async fn linhas(
-    State(app): State<App>,
-    Quem(s): Quem,
-    Caminho(id): Caminho<Uuid>,
-    Busca(q): Busca<Pagina>,
-) -> Resposta<Json<Lista<LinhaPronta>>> {
-    if s.profissional != Some(id) {
+/// As linhas de uma pessoa no mês, com o que é preciso para escrever a conta de cada uma.
+pub struct Lidas {
+    linhas: Vec<LinhaLida>,
+    regras: Vec<Regra>,
+    nomes: HashMap<Uuid, String>,
+}
+
+impl Lidas {
+    pub fn prontas(self, mes: Mes) -> Vec<LinhaPronta> {
+        let Self { linhas, regras, nomes } = self;
+        linhas.into_iter().filter_map(|l| pronta(l, &regras, &nomes, mes)).collect()
+    }
+}
+
+/// Quem pode ver o repasse desta pessoa: ela mesma e quem cuida do caixa.
+pub async fn entra(app: &App, s: &Sessao, profissional: Uuid) -> Resposta<()> {
+    if s.profissional != Some(profissional) {
         s.exige(Permissao::VerFinanceiro)?;
     }
-    app.exige_modulo(&s, "repasses").await?;
-    let mut tx = app.tx(&s).await?;
+    app.exige_modulo(s, "repasses").await
+}
+
+/// Traz no máximo `limite` linhas depois do cursor.
+pub async fn le_linhas(
+    tx: &mut Tx,
+    id: Uuid,
+    mes: Mes,
+    cursor: Option<Uuid>,
+    limite: i64,
+) -> Resposta<Lidas> {
     let (fechado, regras): (bool, Jsonb<Vec<RegraComNome>>) = sqlx::query_as(
         "select exists (select 1 from repasse_fechamentos f where f.mes = $2 and f.reaberto_em is null), \
             (select coalesce(jsonb_agg(to_jsonb(r)), '[]') from ( \
@@ -445,8 +467,8 @@ pub async fn linhas(
          from profissionais where id = $1",
     )
     .bind(id)
-    .bind(q.mes)
-    .fetch_optional(&mut *tx)
+    .bind(mes)
+    .fetch_optional(&mut **tx)
     .await?
     .ok_or(Erro::NaoEncontrado)?;
     let sql = if fechado {
@@ -479,19 +501,43 @@ pub async fn linhas(
         )
     };
     let lidas = sqlx::query_as::<_, LinhaLida>(sql)
-        .bind(q.mes)
+        .bind(mes)
         .bind(id)
-        .bind(q.cursor)
-        .bind(i64::from(PAGINA) + 1)
-        .fetch_all(&mut *tx)
+        .bind(cursor)
+        .bind(limite)
+        .fetch_all(&mut **tx)
         .await?;
-    tx.commit().await?;
     let nomes: HashMap<Uuid, String> = regras.0.iter().map(|r| (r.regra.id, nome_da_regra(r))).collect();
-    let regras: Vec<Regra> = regras.0.into_iter().map(|r| r.regra).collect();
+    Ok(Lidas { linhas: lidas, regras: regras.0.into_iter().map(|r| r.regra).collect(), nomes })
+}
+
+pub async fn linhas(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Caminho(id): Caminho<Uuid>,
+    Busca(q): Busca<Pagina>,
+) -> Resposta<Json<Lista<LinhaPronta>>> {
+    entra(&app, &s, id).await?;
+    let mut tx = app.tx(&s).await?;
+    let mut lidas = le_linhas(&mut tx, id, q.mes, q.cursor, i64::from(PAGINA) + 1).await?;
+    tx.commit().await?;
     // Corta antes de tirar o que é de outro mês: o cursor anda pelas linhas lidas, e nenhuma página se perde.
-    let Lista { itens, cursor } = Lista::corta(lidas, PAGINA.into(), |l: &LinhaLida| l.linha.id);
-    let itens = itens.into_iter().filter_map(|l| pronta(l, &regras, &nomes, q.mes)).collect();
-    Ok(Json(Lista { itens, cursor }))
+    let Lista { itens, cursor } = Lista::corta(lidas.linhas, PAGINA.into(), |l: &LinhaLida| l.linha.id);
+    lidas.linhas = itens;
+    Ok(Json(Lista { itens: lidas.prontas(q.mes), cursor }))
+}
+
+/// O mês de uma pessoa só, aberto ou fechado.
+pub async fn de_um(tx: &mut Tx, s: &Sessao, mes: Mes, id: Uuid) -> Resposta<(Item, Option<Fechado>)> {
+    let mesa = mesa(tx, s, mes, Some(id)).await?;
+    let (mut itens, fechado) = if mesa.esta_fechado {
+        let g = guardado(mesa, mes, true);
+        (g.itens, g.fechado)
+    } else {
+        let linhas = linhas_do_mes(tx, mes, Some(id)).await?;
+        (calcula(mesa, linhas, mes, true).itens, None)
+    };
+    Ok((itens.pop().ok_or(Erro::NaoEncontrado)?, fechado))
 }
 
 /// Vazio quando a linha é de valor fixo e pertence a outro mês.
@@ -528,6 +574,7 @@ fn pronta(l: LinhaLida, regras: &[Regra], nomes: &HashMap<Uuid, String>, mes: Me
         regra: regra.map(|r| RegraUsada {
             id: r.id,
             nome: nomes.get(&r.id).cloned().unwrap_or_default(),
+            palavras: r.em_palavras(),
             tipo: r.tipo.clone(),
             valor: r.valor,
             de: r.de,

@@ -60,6 +60,7 @@
     {:else if aberto?.assunto === 'documento'}{#await import('./Documento.svelte')}{@render espera()}{:then m}<m.default {clinica} inicial={aberto.documento} />{:catch}{@render caiu()}{/await}
     {:else if aberto?.assunto === 'orcamento'}{#await import('./Orcamento.svelte')}{@render espera()}{:then m}<m.default {clinica} nome={aberto.paciente} o={aberto.orcamento} />{:catch}{@render caiu()}{/await}
     {:else if aberto?.assunto === 'opiniao'}{#await import('./Opiniao.svelte')}{@render espera()}{:then m}<m.default {clinica} nome={aberto.paciente} inicial={aberto.opiniao} />{:catch}{@render caiu()}{/await}
+    {:else if aberto?.assunto === 'agendar'}{#await import('./Marcar.svelte')}{@render espera()}{:then m}<m.default {clinica} nome={aberto.paciente} inicial={aberto.agendar} />{:catch}{@render caiu()}{/await}
     {:else if aberto?.assunto === 'receita'}{#await import('./Receita.svelte')}{@render espera()}{:then m}<m.default {clinica} nome={aberto.paciente} r={aberto.receita} />{:catch}{@render caiu()}{/await}
     {:else if porta}{#await import('./Aqui.svelte')}{@render espera()}{:then m}<m.default {clinica} {porta} onachou={chegou} />{:catch}{@render caiu()}{/await}
     {:else if !tem}
@@ -74,7 +75,7 @@
         <div class="chao"><button class="bt tinta todo" disabled={!dia || indo}>{indo ? 'Abrindo' : 'Abrir'}</button></div>
       </form>
     {:else}{@render espera()}{/if}
-    <footer class="linha sem-papel"><Gota t={15} /><span>silvea</span></footer>
+    <footer class="linha sem-papel"><Gota t={15} /><span>silvea</span>{#if aberto?.telefone}<a href="tel:{aberto.telefone.replace(/\D/g, '')}">Ligar para a clínica</a>{/if}{#if aberto?.encarregado_dados}<span class="dados">Seus dados: {aberto.encarregado_dados}</span>{/if}</footer>
   {:else if erro}<div class="corpo"><h1>Não deu para abrir.</h1><p class="erro" role="alert">{erro}</p><button class="bt tinta" onclick={() => location.reload()}>Tentar de novo</button></div>
   {:else}{@render espera()}{/if}
 </main>
@@ -86,6 +87,13 @@
     inset: 0;
     background: var(--suave);
     transition: transform 1500ms var(--curva), background-color 700ms;
+  }
+  /* Cheia, a água passa do topo. Sem isto, a mesma medida faltava embaixo. */
+  .agua::after {
+    content: '';
+    position: absolute;
+    inset: 100% 0 -20%;
+    background: inherit;
   }
   .agua svg {
     position: absolute;
@@ -121,6 +129,18 @@
     gap: 6px;
     padding-top: 22px;
     font-size: 12.5px;
+  }
+  footer a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin-left: 8px;
+    font-weight: 600;
+    color: var(--link);
+  }
+  .dados {
+    margin-left: auto;
+    text-align: right;
   }
   .rede {
     position: fixed;

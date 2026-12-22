@@ -21,6 +21,7 @@ operacao.workspace = true
 papel.workspace = true
 documentos.workspace = true
 plataforma.workspace = true
+recibos.workspace = true
 relatorios.workspace = true
 comercial.workspace = true
 sala.workspace = true

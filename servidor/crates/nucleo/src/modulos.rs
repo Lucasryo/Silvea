@@ -89,6 +89,7 @@ pub const MODULOS: &[Modulo] = &[
     m("relacao", "campanhas", "Campanhas com permissão", "Só recebe quem autorizou, e sair leva um toque.", Desligado, Some("consentimentos")),
     m("relacao", "convite_avaliacao", "Convite para avaliar", "O pedido certo, sem insistir e sem escolher a nota.", EmBreve, Some("whatsapp")),
     m("dinheiro", "pix", "Pix e link de pagamento", "Pagou, a conta fecha sozinha e o recibo sai.", Ligado, None),
+    m("dinheiro", "nota_fiscal", "Nota de serviço", "A nota nasce do pagamento, no padrão nacional, e a fila cuida do resto.", Desligado, None),
     m("dinheiro", "caixa_conferido", "Caixa conferido", "A recepção conta primeiro, o sistema mostra a diferença depois.", Ligado, None),
     m("dinheiro", "margem", "Margem por procedimento", "Preço, material, repasse e tempo de sala numa conta só.", EmBreve, None),
     m("dinheiro", "recurso_glosa", "Recurso de glosa", "Motivo, prazo e carta de recurso já montada.", Desligado, None),

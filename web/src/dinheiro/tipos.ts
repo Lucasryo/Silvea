@@ -102,7 +102,7 @@ export interface Repasse {
   ajustes: Ajuste[];
   sem_regra: SemRegra[];
 }
-export interface Repasses { mes: Mes; fechado: { em: Instante; por: string | null } | null; total: Centavos; itens: Repasse[] }
+export interface Repasses { mes: Mes; fechado: { id: string; em: Instante; por: string | null } | null; total: Centavos; itens: Repasse[] }
 export type TipoRegra = 'percentual' | 'fixo';
 export interface LinhaRepasse {
   id: Id;

@@ -353,6 +353,19 @@ fn em_uso(i: &Item, idade: f64) -> bool {
     i.duracao().is_some_and(|d| d - idade > if i.continuo { RENOVA } else { 0.0 })
 }
 
+/// O que foi receitado aqui e ainda corre, do mais novo ao mais velho, com o dia da receita. Uso contínuo vale até a
+/// receita sair do ano: quem para de tomar avisa na consulta.
+#[must_use]
+pub fn correndo(usos: &[Uso]) -> Vec<(&Item, &str)> {
+    let mut vistos = BTreeSet::new();
+    usos.iter()
+        .flat_map(|u| u.itens.iter().map(move |i| (u, i)))
+        .filter(|(u, i)| i.continuo || i.duracao().is_some_and(|d| d > u.idade))
+        .filter(|(_, i)| vistos.insert(palavras(&i.nome).join(" ")))
+        .map(|(u, i)| (i, &*u.dia))
+        .collect()
+}
+
 /// `repeticao` segue o módulo `alergia_interacao`. O aviso de alergia registrada aparece sempre.
 #[must_use]
 pub fn avisos(

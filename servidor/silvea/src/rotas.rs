@@ -46,10 +46,16 @@ pub fn motor() -> Arc<Motor> {
         documentos::area(),
         identidade::area(),
         relatorios::area(),
+        recibos::area(),
         fichas::area(),
         comercio::area(),
         online::area(),
     ])
+}
+
+/// Quem emite as notas de serviço. O de verdade entra aqui quando houver certificado para provar.
+pub fn emissor() -> recibos::Porta {
+    Arc::new(recibos::Desligado)
 }
 
 pub fn todas(app: App, web: &str, ia: Ia) -> Router {
@@ -63,6 +69,7 @@ pub fn todas(app: App, web: &str, ia: Ia) -> Router {
         .merge(documentos::rotas())
         .merge(assinatura::rotas())
         .merge(relatorios::rotas())
+        .merge(recibos::rotas(emissor()))
         .merge(comercial::rotas())
         .merge(sala::rotas())
         .merge(cadastro::rotas())

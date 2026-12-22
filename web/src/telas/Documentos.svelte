@@ -117,7 +117,8 @@
     return deles.filter((d) => !b || semAcento(`${d.paciente.nome} ${d.titulo}`).includes(b));
   });
   const mais = $derived(listas?.[filtro === 'pronto' ? 'todos' : filtro].cursor);
-  const quantos = (k: 'rascunho' | 'espera'): number | undefined => listas?.[k].itens.length || undefined;
+  // A lista vem aos poucos: enquanto há mais para buscar, o número diz que passa.
+  const quantos = (k: 'rascunho' | 'espera'): string | undefined => (listas?.[k].itens.length ? `${listas[k].itens.length}${listas[k].cursor ? '+' : ''}` : undefined);
   const OPCOES = $derived([{ v: 'todos' as const, t: 'Todos' }, { v: 'rascunho' as const, t: 'Rascunhos', n: quantos('rascunho') }, { v: 'espera' as const, t: 'Espera o paciente', n: quantos('espera') }, { v: 'pronto' as const, t: 'Prontos' }]);
   const doDia = (q: string): Dia => partes(q, sessao.fuso).dia;
   /** Em ordem de dia, com o nome do dia uma vez só. */
@@ -177,7 +178,7 @@
       {#if falhou}<p class="erro linha" role="alert">{falhou}<button class="bt" onclick={() => { void busca_(); void lerModelos(); }}>Tentar de novo</button></p>{/if}
       {#if !listas}{#if !falhou}<Osso n={7} />{/if}
       {:else if !vistos.length}
-        <div class="nada"><p>{procura || filtro !== 'todos' ? 'Nenhum documento com este filtro.' : dia ? `Nenhum documento em ${diaFalado(dia, sessao.hoje).toLowerCase()}.` : usaveis.length ? 'Nenhum documento ainda. Escolha um modelo e a pessoa: o resto se preenche.' : 'Nenhum documento ainda.'}</p>{#if procura || filtro !== 'todos' || dia}<button class="bt" onclick={() => { procura = ''; filtro = 'todos'; dia = null; }}>Ver todos</button>{/if}</div>
+        <div class="nada"><p>{procura || filtro !== 'todos' ? 'Nenhum documento com este filtro.' : dia ? `Nenhum documento em ${diaFalado(dia, sessao.hoje).toLowerCase()}.` : !sessao.pode('VerProntuario') ? 'Nenhum documento da recepção ainda. Os de quem atende só aparecem para quem vê o prontuário.' : usaveis.length ? 'Nenhum documento ainda. Escolha um modelo e a pessoa: o resto se preenche.' : 'Nenhum documento ainda.'}</p>{#if procura || filtro !== 'todos' || dia}<button class="bt" onclick={() => { procura = ''; filtro = 'todos'; dia = null; }}>Ver todos</button>{/if}</div>
       {:else}
         <Tabela nome="Documentos" vez={vistos}>
           {#snippet alto()}<th>Paciente</th><th>Documento</th><th class="larga">Quem fez</th><th>Hora</th><th>Situação</th>{/snippet}

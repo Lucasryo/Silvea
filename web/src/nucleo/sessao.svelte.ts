@@ -1,6 +1,6 @@
 import type { Falta } from '../acesso/tipos';
 import { AoVivo } from './aovivo';
-import { le, pede, quandoPerderSessao } from './api';
+import { le, pede, quandoPedirSenha, quandoPerderSessao } from './api';
 import { parado } from './parado.svelte';
 import { rota } from './rota.svelte';
 import { partes } from './tempo';
@@ -58,14 +58,18 @@ class Sessao {
     this.clinica = c;
     document.title = 'Silvea';
   }
+  /** A senha com que se acabou de entrar, só enquanto falta trocar a que outra pessoa deu. */
+  recebida = '';
   async abre(): Promise<void> {
     const eu = await le<Eu>('/eu');
+    if (!eu.senha_provisoria) this.recebida = '';
     this.eu = eu;
     this.veste(eu.clinica);
   }
   /** Com segundo fator ligado, a senha certa ainda não abre: volta o que falta. */
   async entra(email: string, senha: string): Promise<Falta | null> {
     const falta = await pede<Falta | undefined>('POST', '/entrar', { email, senha }, { publica: true });
+    this.recebida = senha;
     if (falta) return falta;
     parado.entrou();
     await this.abre();
@@ -81,6 +85,7 @@ class Sessao {
   perdeu(): void {
     if (location.pathname === '/entrar') return;
     aoVivo.desliga();
+    this.recebida = '';
     this.eu = null;
     const volta = location.pathname + location.search;
     rota.vai(volta === '/' ? '/entrar' : `/entrar?volta=${encodeURIComponent(volta)}`, true);
@@ -96,4 +101,7 @@ export const aoVivo = new AoVivo({
   estado: (l) => (sessao.ligado = l),
 });
 quandoPerderSessao(() => sessao.perdeu());
+quandoPedirSenha(() => {
+  if (sessao.eu) sessao.eu = { ...sessao.eu, senha_provisoria: true };
+});
 document.addEventListener('visibilitychange', () => aoVivo.visivel(!document.hidden));

@@ -19,9 +19,9 @@ const POR_DIA: i64 = 50;
 #[derive(Serialize, FromRow)]
 pub struct Anotacao {
     id: Uuid,
-    texto: String,
-    de: String,
-    criado_em: Hora,
+    pub texto: String,
+    pub de: String,
+    pub criado_em: Hora,
     minha: bool,
 }
 

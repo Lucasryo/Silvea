@@ -336,8 +336,22 @@ pub async fn eu(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> 
         .filter(|m| modulos::ligado(&a, m.id, s.clinica.id, s.usuario, s.cargo))
         .map(|m| m.id)
         .collect();
+    let mut tx = app.tx(&s).await?;
+    // O que falta para assinar. A tela avisa antes, e não na hora em que o paciente está esperando o papel.
+    let (tem_pin, tem_conselho): (bool, Option<bool>) = sqlx::query_as(
+        "select pin_hash is not null, (select nullif(trim(conselho), '') is not null from profissionais where id = $2) \
+         from usuarios where id = $1",
+    )
+    .bind(s.usuario)
+    .bind(s.profissional)
+    .fetch_one(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    let mut usuario = json!(quem(&s));
+    usuario["tem_pin"] = tem_pin.into();
+    usuario["tem_conselho"] = tem_conselho.into();
     Ok(Json(json!({
-        "usuario": quem(&s),
+        "usuario": usuario,
         // Outra pessoa deu esta senha: a tela pede para escolher a própria.
         "senha_provisoria": s.senha_provisoria,
         "clinica": &*s.clinica,

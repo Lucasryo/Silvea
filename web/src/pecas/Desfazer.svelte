@@ -14,6 +14,8 @@
     titulo: string;
     sub?: string;
     volta: string[];
+    /** O título da primeira lista, quando o que se faz não é voltar um passo. */
+    rotulo?: string;
     junto?: string[];
     fica?: string[];
     naoVolta?: string;
@@ -23,7 +25,7 @@
     onfaz: (o: { motivo: string; pin: string }) => Promise<void>;
     onfecha: () => void;
   }
-  const { titulo, sub = '', volta, junto = [], fica = [], naoVolta = '', pede = 'nada', acao = 'Desfazer', de, onfaz, onfecha }: Props = $props();
+  const { titulo, sub = '', volta, rotulo = 'O que volta', junto = [], fica = [], naoVolta = '', pede = 'nada', acao = 'Desfazer', de, onfaz, onfecha }: Props = $props();
   // O servidor pede de 5 a 200 letras.
   let motivo = $state('');
   let indo = $state(false);
@@ -57,7 +59,7 @@
     <div class="pilha">
       {#if naoVolta}<p class="nao"><Icone nome="alerta" t={20} />{naoVolta}</p>
       {:else}
-        {@render lista('O que volta', volta, 'volta', 0)}
+        {@render lista(rotulo, volta, 'volta', 0)}
         {@render lista('Vai junto', junto, 'junto', 1)}
         {@render lista('O que fica', fica, 'fica', 2)}
         {#if pede !== 'nada'}<label class="campo"><span>Por quê?</span><input class="entrada" maxlength="200" data-foco bind:value={motivo} /></label>{/if}

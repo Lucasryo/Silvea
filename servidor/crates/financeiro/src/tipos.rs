@@ -162,6 +162,13 @@ pub fn traduz(e: Erro) -> Erro {
             "ja_devolvido",
             "Parte deste dinheiro já foi devolvida. Desfaça a devolução, ou devolva o que falta.",
         ),
+        Some("tem_recibo") => {
+            Erro::conflito("tem_recibo", "Este pagamento tem recibo valendo. Cancele o recibo antes.")
+        }
+        Some("tem_nota") => Erro::conflito(
+            "tem_nota",
+            "Este pagamento tem nota de serviço. Tire a nota da fila ou cancele antes.",
+        ),
         Some("uma_regra_por_vez") => Erro::conflito(
             "regra_repetida",
             "Já existe uma regra assim valendo neste período. Encerre aquela antes.",

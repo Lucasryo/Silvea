@@ -4,10 +4,13 @@
 mod anotacoes;
 mod arquivo;
 mod desfazer;
+mod desfeito;
 mod forma;
 mod lista;
 mod modelos;
 mod opinioes;
+mod palavras;
+mod papel;
 mod rdo;
 mod retorno;
 
@@ -22,10 +25,12 @@ pub use rdo::{fecha_ontem, fecha_os_dias};
 pub fn rotas() -> Router<App> {
     Router::new()
         .route("/rdo", get(rdo::le))
+        .route("/rdo/{dia}/papel", get(papel::rdo))
         .route("/rdo/anotacoes", post(anotacoes::anota))
         .route("/rdo/anotacoes/{id}", patch(anotacoes::muda))
         .route("/relatorios", get(lista::quais))
         .route("/relatorios/{id}", get(lista::um))
+        .route("/relatorios/{id}/papel", get(papel::relatorio))
         .route("/retorno", get(retorno::le))
         .route("/opinioes", get(opinioes::lista))
         .route("/opinioes/{id}/tratar", post(opinioes::trata))

@@ -40,6 +40,9 @@ pub struct Marcar {
     encaixe: bool,
     nota: Option<String>,
     espera_id: Option<Uuid>,
+    /// A pessoa acabou de dizer sim: entra confirmado, sem ligação depois.
+    #[serde(default)]
+    confirmado: bool,
 }
 
 pub fn confere_duracao(d: Option<i32>) -> Resposta<()> {
@@ -94,9 +97,10 @@ async fn insere(app: &App, s: &Sessao, m: Marcar) -> Resposta<Compromisso> {
     let mut tx = app.tx(s).await?;
     let novo = sqlx::query_as::<_, Compromisso>(concat!(
         "with c as (insert into compromissos (clinica_id, id, paciente_id, profissional_id, sala_id, tipo_id, \
-                                              inicio, fim, encaixe, nota, criado_por, convenio_id, equipamento_id) \
+                                              inicio, fim, encaixe, nota, criado_por, convenio_id, equipamento_id, situacao) \
            select $1, $2, $3, d.id, case when $5 then $6 else d.sala_id end, t.id, $8, \
-                  $8 + make_interval(mins => coalesce($9, pt.duracao_min, t.duracao_min)), $10, $11, $12, $13, $14 \
+                  $8 + make_interval(mins => coalesce($9, pt.duracao_min, t.duracao_min)), $10, $11, $12, $13, $14, \
+                  case when $15 then 'confirmado' else 'marcado' end \
            from profissionais d join tipos_atendimento t on t.id = $7 and t.ativo \
            left join profissional_tipos pt on pt.profissional_id = d.id and pt.tipo_id = t.id \
            where d.id = $4 and d.ativo \
@@ -119,6 +123,7 @@ async fn insere(app: &App, s: &Sessao, m: Marcar) -> Resposta<Compromisso> {
     .bind(s.usuario)
     .bind(m.convenio_id)
     .bind(m.equipamento_id)
+    .bind(m.confirmado)
     .fetch_optional(&mut *tx)
     .await?;
     let Some(c) = novo else {

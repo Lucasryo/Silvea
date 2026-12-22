@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { alertas, DIZ_CARGO, efetivas, estado, GRUPOS, igual, noCargo, PERMS, vira, type Acesso } from './permissoes';
+  import Entrega from './Entrega.svelte';
+  import { alertas, DIZ_CARGO, efetivas, estado, GRUPOS, igual, noCargo, PERMS, senhaNova, vira, type Acesso } from './permissoes';
   import DoProfissional from '../cadastro/DoProfissional.svelte';
   import Item from '../config/Item.svelte';
   import type { PessoaDaEquipe } from '../gestao/tipos';
@@ -24,8 +25,10 @@
   let novo = $state.raw<Acesso | null>(untrack(() => comeca));
   let busca = $state('');
   let indo = $state(false);
-  let pop = $state.raw<{ q: 'cargo' | 've' | 'nome' | 'sai' | 'fator' | 'papel' | 'agenda' | 'mudou'; de: Origem; atende?: Id } | null>(null);
+  let pop = $state.raw<{ q: 'cargo' | 've' | 'nome' | 'sai' | 'fator' | 'papel' | 'agenda' | 'mudou' | 'senha'; de: Origem; atende?: Id } | null>(null);
   let nome = $state('');
+  /** A senha que acabou de ser dada. Some quando a janela fecha: não há como ver de novo. */
+  let dada = $state.raw<{ nome: string; email: string; senha: string } | null>(null);
   const eu = $derived(sessao.eu!.usuario.id);
   const antes = $derived<Acesso>({ cargo: p.cargo, mais: p.mais, menos: p.menos });
   const a = $derived(novo ?? antes);
@@ -91,6 +94,7 @@
         <Item nome="Menu que aparece" diz={telas.length ? `${telas.length === 1 ? '1 tela' : `${telas.length} telas`} com este acesso` : 'Nenhuma tela com este acesso'}><button class="bt" onclick={(e) => (pop = { q: 've', de: origemDe(e) })}>O que {primeiro(p.nome)} vê</button></Item>
         {#if p.ativo && (p.cargo === 'Profissional' || p.cargo === 'Enfermagem')}<Item nome="Carimbo" diz="Conselho, número e contato que saem no papel"><button class="bt" onclick={(e) => void papel(p.id, origemDe(e))}>Carimbo</button></Item>{/if}
         <Item nome="Entrada" diz="{p.fator ? 'Senha e segunda chave no celular' : 'Só com a senha'}. {p.tem_pin ? 'PIN criado' : 'Ainda sem PIN'}">{#if !travada && p.fator}<button class="bt" onclick={(e) => (pop = { q: 'fator', de: origemDe(e) })}>Perdeu o celular</button>{/if}</Item>
+        {#if !travada}<Item nome="Senha" diz="Esqueceu? Você entrega uma nova e, ao entrar, {primeiro(p.nome)} escolhe a própria."><button class="bt" onclick={(e) => (pop = { q: 'senha', de: origemDe(e) })}>Dar senha nova</button></Item>{/if}
         {#if !travada}<Item nome="Nome" diz={p.nome}><button class="bt" onclick={(e) => { nome = p.nome; pop = { q: 'nome', de: origemDe(e) }; }}>Mudar o nome</button></Item>{/if}
       </div>
       {#each alertas(a) as w (w.id)}<p class="alerta surge"><Icone nome="alerta" /><span class="cresce"><b>{w.titulo}</b>{w.texto}</span>{#if !travada}<button class="bt link" onclick={() => muda(w.tira)}>Tirar</button>{/if}</p>{/each}
@@ -123,9 +127,12 @@
 {:else if pop?.q === 'mudou'}
   <Pop titulo="O que mudou" sub={p.nome} tipo="gaveta" largura={460} de={pop.de} onfecha={() => (pop = null)}>{#snippet children()}{#await import('../desfazer/Historia.svelte') then { default: Historia }}<Historia filtro="alvo_id={p.id}" vazio="Nada mudou neste acesso ainda." />{/await}{/snippet}</Pop>
 {:else if pop?.q === 'fator'}
-  <Desfazer titulo="Tirar a segunda chave de {primeiro(p.nome)}?" sub="Confirme com a pessoa, por voz ou ao vivo. Pedido por mensagem pode ser golpe." volta={['A entrada volta a ser só com a senha.']} junto={['Os aparelhos onde a pessoa está dentro fecham agora.', 'Os códigos de reserva param de valer.']} pede="pin" acao="Tirar a segunda chave" de={pop.de} onfecha={() => (pop = null)} onfaz={async (o) => { const alvo = p; await pede('POST', `/equipe/${alvo.id}/fator/zerar`, o); await onvelha(); avisos.mostra(`${primeiro(alvo.nome)} entra só com a senha e pode ligar outro celular.`); }} />
+  <Desfazer rotulo="O que muda" titulo="Tirar a segunda chave de {primeiro(p.nome)}?" sub="Confirme com a pessoa, por voz ou ao vivo. Pedido por mensagem pode ser golpe." volta={['A entrada volta a ser só com a senha.']} junto={['Os aparelhos onde a pessoa está dentro fecham agora.', 'Os códigos de reserva param de valer.']} pede="pin" acao="Tirar a segunda chave" de={pop.de} onfecha={() => (pop = null)} onfaz={async (o) => { const alvo = p; await pede('POST', `/equipe/${alvo.id}/fator/zerar`, o); await onvelha(); avisos.mostra(`${primeiro(alvo.nome)} entra só com a senha e pode ligar outro celular.`); }} />
+{:else if pop?.q === 'senha'}
+  <Desfazer rotulo="O que muda" titulo="Dar senha nova a {primeiro(p.nome)}?" sub="Confirme com a pessoa, por voz ou ao vivo. Pedido por mensagem pode ser golpe." volta={['A senha de agora para de valer.']} junto={['Todos os aparelhos onde a pessoa está dentro fecham agora.']} fica={[p.fator ? 'O PIN e a segunda chave no celular são os mesmos.' : 'O PIN é o mesmo.']} pede="pin" acao="Dar a senha nova" de={pop.de} onfecha={() => pop?.q === 'senha' && (pop = null)} onfaz={async (o) => { const alvo = p, senha = senhaNova(); await pede('POST', `/equipe/${alvo.id}/senha`, { ...o, senha }); dada = { nome: alvo.nome, email: alvo.email, senha }; await onvelha(); }} />
 {:else if pop?.q === 'sai'}
   <Pop titulo="{primeiro(p.nome)} saiu da clínica?" de={pop.de} largura={380} onfecha={() => (pop = null)}>{#snippet children(fecha)}<ul class="efeito"><li>Os aparelhos dessa pessoa fecham na hora.</li><li>O que ela escreveu e assinou continua com o nome dela.</li><li>Dá para deixar entrar de novo quando quiser.</li></ul><button class="bt critico todo" data-foco disabled={indo} onclick={() => liga(false, fecha)}>Encerrar o acesso</button>{/snippet}</Pop>{/if}
+{#if dada}<Pop titulo="Entregue a {primeiro(dada.nome)}" sub="A senha aparece só agora." tipo="gaveta" largura={440} onfecha={() => (dada = null)}>{#snippet children(fecha)}<Entrega {...dada!} volta onentregue={fecha} />{/snippet}</Pop>{/if}
 
 <style>
   .quem {

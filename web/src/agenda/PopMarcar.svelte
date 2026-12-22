@@ -43,7 +43,9 @@
     onsombra(dia === visao.dia || visao.modo === 'semana' ? { chave: visao.modo === 'semana' ? dia : visao.por === 'prof' ? prof : (salaFinal ?? ''), de: min, ate: min + dur } : null);
     return () => onsombra(null);
   });
-  const salaFinal = $derived(sala === undefined ? (agenda.prof(prof)?.sala_id ?? null) : sala);
+  /** A sala fixa de quem atende, enquanto estiver em uso. */
+  const fixa = $derived(agenda.prof(prof)?.sala_id ?? null);
+  const salaFinal = $derived(sala !== undefined ? sala : agenda.salas.some((s) => s.id === fixa) ? fixa : null);
 
   function mexe(): void {
     erro = '';

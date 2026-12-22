@@ -23,6 +23,7 @@ papel = { path = "crates/papel" }
 relatorios = { path = "crates/relatorios" }
 comercial = { path = "crates/comercial" }
 sala = { path = "crates/sala" }
+recibos = { path = "crates/recibos" }
 cadastro = { path = "crates/cadastro" }
 ia = { path = "crates/ia" }
 apoio = { path = "crates/apoio" }

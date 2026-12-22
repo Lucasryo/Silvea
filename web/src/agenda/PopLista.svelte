@@ -9,6 +9,7 @@
   import Pop from '../pecas/Pop.svelte';
   import Rosto from '../pecas/Rosto.svelte';
   import { agenda } from './estado.svelte';
+  import Pede from './Pede.svelte';
 
   /** Lista curta de quem está no mesmo ponto do caminho, com o próximo passo ao lado. */
   interface Props { titulo: string; sub: string; ids: string[]; passo: [Situacao, string] | null; telefone?: boolean; de: Origem; onfecha: () => void; onabre: (c: Compromisso) => void }
@@ -32,7 +33,7 @@
             {#if fone}<a class="fone" href="tel:{fone.replace(/\D/g, '')}">{fone}</a>{/if}
           </div>
           {#if feito}<span class="ok"><Icone nome="certo" />Feito</span>
-          {:else if passo && (sessao.pode('MovimentarFila') || sessao.pode('EditarAgenda'))}<button class="bt" onclick={() => agenda.passa(c.id, passo[0])}>{passo[1]}</button>
+          {:else if passo && (sessao.pode('MovimentarFila') || sessao.pode('EditarAgenda'))}{#if fone && passo[0] === 'confirmado'}<Pede {c} {fone} />{/if}<button class="bt" onclick={() => agenda.passa(c.id, passo[0])}>{passo[1]}</button>
           {:else}<button class="bt" onclick={() => { fecha(); setTimeout(() => onabre(c), 150); }}>Abrir</button>{/if}
         </li>
       {:else}<li class="apoio">Ninguém aqui agora.</li>{/each}

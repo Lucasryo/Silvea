@@ -94,7 +94,7 @@
     {#if agora > 1}
       <!-- O teclado e o leitor de tela chegam ao mesmo lugar pelo botão Voltar no tempo, no cabeçalho. -->
       <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <span class={['agora', { solto: puxa !== null }]} style:left="min(100% - 22px, {puxa === null ? agora : em(puxa)}%)" onpointerdown={segura} onpointermove={arrasta} onpointerup={solta} onpointercancel={() => (puxa = null)}>{hora(puxa ?? sessao.minuto)}</span>
+      <span class={['agora', { solto: puxa !== null }]} style:left="min(100% - 30px, {puxa === null ? agora : em(puxa)}%)" onpointerdown={segura} onpointermove={arrasta} onpointerup={solta} onpointercancel={() => (puxa = null)}>{hora(puxa ?? sessao.minuto)}</span>
     {/if}
     {#if puxa !== null && caixa}
       <span class="conta tempo" style:left="{Math.max(130, Math.min(caixa.offsetWidth - 130, (em(puxa) / 100) * caixa.offsetWidth))}px">

@@ -135,3 +135,53 @@ async fn frase_da_pessoa_ganha_da_clinica(dono: PgPool) {
         (422, "atalho_invalido")
     );
 }
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn ficha_no_papel(dono: PgPool) {
+    let b = banca(dono).await;
+    let paciente = b.casas[0].paciente;
+    let alergias = format!("/pacientes/{paciente}/alergias");
+    assert_eq!(medica(&b, "POST", &alergias, json!({ "substancia": "Penicilina" })).await.0, 201);
+    let itens = json!([
+        { "medicamento_id": med(2), "dose": 1, "vezes": 3, "dias": 5, "quantidade": 15 },
+        { "medicamento_id": med(3), "dose": 1, "vezes": 1, "dias": 2, "quantidade": 2 },
+    ]);
+    let r = medica(&b, "POST", "/receitas", json!({ "paciente_id": paciente, "itens": itens })).await.1;
+    let assina = format!("/receitas/{}/assinar", r["id"].as_str().unwrap());
+    let r = medica(&b, "POST", &assina, json!({ "versao": 1, "pin": apoio::PIN, "cientes": [] })).await;
+    assert_eq!(r.0, 200, "{}", r.1);
+    // Três dias depois, um acabou e o outro corre.
+    let mut tx = b.dono.begin().await.unwrap();
+    sqlx::query("set local session_replication_role = replica").execute(&mut *tx).await.unwrap();
+    sqlx::query("update receitas set assinada_em = assinada_em - interval '3 days'")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let leituras = "select count(*) from auditoria where acao = 'leu_prontuario' \
+                    and usuario_id in (select id from usuarios where cargo in ('Recepcao', 'Enfermagem'))";
+
+    let rota = format!("/pacientes/{paciente}/papel");
+    // Quem está no balcão recebe a ficha sem nada de saúde, e não conta como leitura.
+    let antes = conta(&b, leituras).await;
+    let (st, t) = b.papel(0, Recepcao, &rota).await;
+    assert_eq!(st, 200, "{t}");
+    assert!(t.contains("Nair Coelho") && !t.contains("Penicilina") && !t.contains("Paracetamol"), "{t}");
+    let (st, t) = b.papel(0, Recepcao, &format!("{rota}?modelo=atendimento")).await;
+    assert!(st == 200 && !t.contains("Penicilina"), "{t}");
+    assert_eq!(conta(&b, leituras).await, antes);
+
+    let (st, t) = b.papel(0, Enfermagem, &rota).await;
+    assert_eq!(st, 200, "{t}");
+    assert!(t.contains("Penicilina") && t.contains("Paracetamol") && !t.contains("Sertralina"), "{t}");
+    espera_conta(&b, leituras, antes + 1).await;
+    assert!(b.papel(0, Enfermagem, &format!("{rota}?modelo=atendimento")).await.1.contains("Penicilina"));
+    assert_eq!(b.impressos(0, "paciente").await, 4);
+
+    for (r, tem) in [("/pacientes/papel", "Nome completo"), ("/pacientes/papel?modelo=atendimento", "Queixa")]
+    {
+        let (st, t) = b.papel(1, Recepcao, r).await;
+        assert!(st == 200 && t.contains(tem) && !t.contains("Nair"), "{t}");
+    }
+    b.papel_do_vizinho(&rota).await;
+}

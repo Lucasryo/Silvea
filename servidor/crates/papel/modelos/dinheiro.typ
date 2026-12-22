@@ -116,7 +116,7 @@
 }
 
 #let orcamento(o) = {
-  abertura("Orçamento", o.paciente.nome, lado: numero-e-data(o.numero))
+  abertura("Orçamento", o.paciente.nome, resumo: o.situacao, lado: if vazio(o.numero) { data-de-hoje() } else { numero-e-data(o.numero) })
   quem(o.paciente)
   if not vazio(o.profissional) { faixa("Plano feito por", o.profissional) }
   v(3mm)
@@ -167,12 +167,17 @@
     inset: borda-da-tabela(6),
     align: (x, _) => if x >= 3 { right } else { left },
     table.header(c("Dia"), c("Paciente"), c("Atendimento"), c("Recebido"), c("Parte"), c("Repasse"), table.hline(stroke: fio-forte)),
+    ..if r.linhas.len() == 0 { (table.cell(colspan: 6, fino("Nada neste mês.")),) },
     ..r.linhas.map(l => (n(l.dia), l.paciente, l.o_que, n(l.recebido.texto), n(l.parte), n(text(weight: 600, l.valor.texto)), table.hline(stroke: fio))).flatten()
   )
   set text(size: corpo)
   block(breakable: false, width: 100%, {
     v(4mm)
     soma((("Soma dos repasses", r.produzido.texto), ..r.ajustes.map(x => (x.nome, x.valor.texto))), "A receber", r.total.texto)
+    if r.notas.len() > 0 {
+      v(7mm)
+      secao("Vale saber", for x in r.notas { block(above: 0pt, below: 2.5mm, desenha-linha("- " + x)) })
+    }
   })
 }
 

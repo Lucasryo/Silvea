@@ -353,7 +353,7 @@ async fn quem_voltou(b: &Banca, n: usize) {
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn retorno_conta_cada_consulta_uma_vez_e_abre_nos_casos(dono: PgPool) {
-    let b = Banca::nova(dono, relatorios::rotas()).await;
+    let b = Banca::com_motor(dono, relatorios::rotas(), relatorios::area()).await;
     quem_voltou(&b, 0).await;
     quem_voltou(&b, 1).await;
     let rota = "/retorno?de=2026-12-01&ate=2026-12-31";
@@ -378,4 +378,69 @@ async fn retorno_conta_cada_consulta_uma_vez_e_abre_nos_casos(dono: PgPool) {
         let (st, _) = b.pede(0, c, "GET", rota, None).await;
         assert_eq!(st, S::FORBIDDEN, "{c:?}");
     }
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn relatorio_no_papel(dono: PgPool) {
+    let b = Banca::com_motor(dono, relatorios::rotas(), relatorios::area()).await;
+    dia_cheio(&b, 0).await;
+    let todos = b.pede(0, Cargo::Gerencia, "GET", "/relatorios", None).await.1;
+    for i in todos["itens"].as_array().unwrap() {
+        let r = format!("/relatorios/{}/papel?{DIA}", i["id"].as_str().unwrap());
+        let (st, t) = b.papel(0, Cargo::Gerencia, &r).await;
+        assert!(st == S::OK && t.contains(i["nome"].as_str().unwrap()), "{r}: {t}");
+    }
+    let (_, t) = b.papel(0, Cargo::Financeiro, &format!("/relatorios/recebido/papel?{DIA}")).await;
+    for tem in ["Cartão de crédito", "R$ 494,00", "O que cada número quer dizer"] {
+        assert!(t.contains(tem), "falta {tem}: {t}");
+    }
+    let faltas = format!("/relatorios/faltas/papel?{DIA}");
+    let antes = b.impressos(0, "relatorio").await;
+    assert!(b.papel(0, Cargo::Recepcao, &faltas).await.1.contains("Nair Coelho"));
+    assert_eq!(b.impressos(0, "relatorio").await, antes + 1, "papel com gente fica no histórico");
+    let recebido = format!("/relatorios/recebido/papel?{DIA}");
+    assert_eq!(b.papel(0, Cargo::Recepcao, &recebido).await.0, S::FORBIDDEN);
+    assert!(!b.papel(1, Cargo::Gerencia, &faltas).await.1.contains("Nair"), "vizinho não aparece");
+    b.papel_do_vizinho(&format!("{faltas}&profissional_id={}", b.casas[0].profissional)).await;
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn rdo_no_papel_com_o_que_foi_desfeito(dono: PgPool) {
+    let b = Banca::com_motor(dono, relatorios::rotas(), relatorios::area()).await;
+    dia_cheio(&b, 0).await;
+    let hoje: String = sqlx::query_scalar("select (now() at time zone 'America/Sao_Paulo')::date::text")
+        .fetch_one(&b.dono)
+        .await
+        .unwrap();
+    for casa in &b.casas {
+        sqlx::query(
+            "insert into auditoria (clinica_id, id, usuario_id, acao, alvo, alvo_id, quando, detalhe) \
+             values ($1, $2, $3, 'cancelou', 'caixa', $2, now(), jsonb_build_object('motivo', 'Cobrou duas vezes ' || $4::text))",
+        )
+        .bind(casa.id).bind(novo_id()).bind(casa.pessoas[&Cargo::Financeiro].id).bind(casa.slug)
+        .execute(&b.dono).await.unwrap();
+    }
+    let e = json!({ "dia": hoje, "texto": "Faltou luz das 14 às 15" });
+    assert_eq!(b.pede(0, Cargo::Financeiro, "POST", "/rdo/anotacoes", Some(e)).await.0, S::CREATED);
+    let tela = rdo(&b, Cargo::Gerencia, &hoje).await;
+    assert_eq!(tela["desfeito"].as_array().unwrap().len(), 1, "{tela}");
+    let rota = format!("/rdo/{hoje}/papel");
+    let (st, t) = b.papel(0, Cargo::Gerencia, &rota).await;
+    assert_eq!(st, S::OK, "{t}");
+    for tem in [
+        "Relatório do dia",
+        "Desfeito no dia",
+        "Dinheiro cancelado",
+        "Cobrou duas vezes lumiar",
+        "Faltou luz das 14 às 15",
+    ] {
+        assert!(t.contains(tem), "falta {tem}: {t}");
+    }
+    assert!(!t.contains("aroeira"), "{t}");
+    let (_, t) = b.papel(0, Cargo::Gerencia, "/rdo/2026-12-07/papel").await;
+    assert!(t.contains("R$ 500,00") && !t.contains("Dinheiro cancelado"), "{t}");
+    assert_eq!(b.papel(0, Cargo::Recepcao, &rota).await.0, S::FORBIDDEN);
+    assert_eq!(b.papel(0, Cargo::Gerencia, "/rdo/2090-01-01/papel").await.0, S::UNPROCESSABLE_ENTITY);
+    let (_, t) = b.papel(1, Cargo::Gerencia, &rota).await;
+    assert!(!t.contains("Faltou luz") && !t.contains("lumiar"), "{t}");
 }

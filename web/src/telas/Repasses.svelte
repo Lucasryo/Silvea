@@ -13,6 +13,7 @@
   import { alta, diaCurto, partes } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
   import type { AgendaResposta, Procedimento } from '../nucleo/tipos';
+  import Aconteceu from '../pecas/novas/Aconteceu.svelte';
   import { TEM_PAPEL } from '../pecas/novas/papel';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
@@ -112,6 +113,7 @@
             {:else if trava}<span class="etiqueta atencao" id="trava">{trava}</span>{:else}<span class="etiqueta feito">Pronto para fechar</span>{/if}
           </header>
           <Todos itens={d.itens} total={d.total} vez={estreita.current ? '' : (uma?.profissional.id ?? '')} onpessoa={(r, de) => { escolhida = r.profissional.id; if (estreita.current) pop = { q: 'rio', id: r.profissional.id, de }; }} onver={(r, q, de) => ver(r)(q, de)} />
+          {#if d.fechado}<Aconteceu alvo={d.fechado.id} />{/if}
           {#if !d.fechado && (sem.length || fora.length)}
             <section class="bandeja" aria-labelledby="t-antes">
               <header><h2 id="t-antes">{sem.length ? 'Antes de fechar' : 'Não segura o fechamento'}</h2></header>
@@ -132,7 +134,7 @@
         {const r = $derived(d.itens[0]!)}
         <section class="bandeja rio">
           <header><h2>{d.fechado ? `Seu repasse de ${nome}` : `O que você tem a receber em ${nome}`}</h2></header>
-          <div class="miolo"><RioPessoa {r} teto={alto} onver={ver(r)} onpapel={papel(r)} so />{#if d.fechado}<p class="miudo">Fechado {diaCurto(partes(d.fechado.em, sessao.fuso).dia)}. Não muda mais.</p>{/if}</div>
+          <div class="miolo"><RioPessoa {r} teto={alto} onver={ver(r)} onpapel={papel(r)} so />{#if d.fechado}<p class="miudo">Fechado {diaCurto(partes(d.fechado.em, sessao.fuso).dia)}.</p>{/if}</div>
         </section>
         <section class="bandeja"><header><h2>Linha a linha</h2></header><div class="miolo">{#if meu.dado}<Linhas linhas={meu.dado} qual="a_receber" />{:else if meu.erro}<p class="erro" role="alert">{meu.erro}</p>{/if}</div></section>
       {/if}

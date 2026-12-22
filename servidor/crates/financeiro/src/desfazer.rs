@@ -31,6 +31,7 @@ const ACOES: &[Acao] = &[
     Acao::nova("caixa", "confirmou", "Recebimento confirmado", Forte, BALCAO),
     Acao::nova("caixa", "conciliou", "Extrato conferido", Forte, DINHEIRO),
     Acao::nova("caixa", "recebeu", "Recebido no balcão", Forte, BALCAO),
+    Acao::nova("caixa", "conferiu_gaveta", "Gaveta conferida", Leve, BALCAO),
     Acao::nova("caixa", "cancelou", "Lançamento cancelado", Forte, DINHEIRO),
     Acao::nova("caixa", "devolveu", "Dinheiro devolvido", Forte, DINHEIRO)
         .fica(&["O sistema não busca o dinheiro de volta. Confira com quem recebeu a devolução."]),
@@ -339,6 +340,7 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("POST", "/autorizacoes", Passo(&["autorizacao.pediu"])),
     ("PATCH", "/autorizacoes/{id}", Passo(&["autorizacao.mudou"])),
     ("POST", "/caixa", Passo(&["caixa.lancou"])),
+    ("POST", "/caixa/gaveta", Passo(&["caixa.conferiu_gaveta"])),
     ("POST", "/caixa/{id}/confirmar", Passo(&["caixa.confirmou"])),
     ("POST", "/balcao/{compromisso_id}", Passo(&["caixa.recebeu", "caixa.lancou"])),
     ("POST", "/caixa/{id}/cancelar", Passo(&["caixa.cancelou"])),
@@ -447,7 +449,17 @@ fn mes_fechado(p: &Plano) -> Barra {
     )
 }
 
-fn socorre<'a>(_: &'a mut Tx, _: &'a Sessao, p: &'a Plano, r: &'a Recusa) -> Futuro<'a, Option<Barra>> {
+/// O recibo que segura os pagamentos deste plano.
+async fn recibo_do_plano(tx: &mut Tx, p: &Plano) -> nucleo::Resposta<Option<Uuid>> {
+    Ok(sqlx::query_scalar(
+        "select recibo_id from recibo_lancamentos where lancamento_id = any($1) and vale limit 1",
+    )
+    .bind(ids(p, "lancamentos", |_| true))
+    .fetch_optional(&mut **tx)
+    .await?)
+}
+
+fn socorre<'a>(tx: &'a mut Tx, _: &'a Sessao, p: &'a Plano, r: &'a Recusa) -> Futuro<'a, Option<Barra>> {
     Box::pin(async move {
         Ok(match r.regra.as_deref() {
             Some("mes_fechado") => Some(mes_fechado(p)),
@@ -458,6 +470,14 @@ fn socorre<'a>(_: &'a mut Tx, _: &'a Sessao, p: &'a Plano, r: &'a Recusa) -> Fut
                     "abrir_lancamento",
                     r.detalhe.as_ref().and_then(|d| d.parse().ok()),
                 )),
+            )),
+            Some("tem_recibo") => Some(Barra::nova(
+                "Este pagamento tem recibo valendo. Cancele o recibo antes, e o dinheiro fica livre para mudar.",
+                Some(NoLugar::novo("Cancelar o recibo", "cancelar_recibo", recibo_do_plano(tx, p).await?)),
+            )),
+            Some("tem_nota") => Some(Barra::nova(
+                "Este pagamento tem nota de serviço. Tire a nota da fila ou cancele antes.",
+                Some(NoLugar::novo("Ver a nota", "ver_notas", None)),
             )),
             Some("parcela_do_orcamento") => Some(Barra::nova(
                 "Este orçamento já tem outra parcela igual valendo no caixa.",
