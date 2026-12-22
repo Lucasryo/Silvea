@@ -8,9 +8,6 @@
   import PopCalendario from '../agenda/PopCalendario.svelte';
   import PopCompromisso from '../agenda/PopCompromisso.svelte';
   import PopEspera from '../agenda/PopEspera.svelte';
-  import PopFechar from '../agenda/PopFechar.svelte';
-  import PopLinha from '../agenda/PopLinha.svelte';
-  import PopLista from '../agenda/PopLista.svelte';
   import PopVer from '../agenda/PopVer.svelte';
   import { pega } from '../agenda/mao';
   import PopMarcar, { type Rascunho } from '../agenda/PopMarcar.svelte';
@@ -244,9 +241,9 @@
 {:else if pop?.q === 'espera'}
   <PopEspera de={pop.de} cabe={pop.cabe} onfecha={fecha} onacha={acha} />
 {:else if pop?.q === 'linha'}
-  <PopLinha de={pop.de} onfecha={fecha} onmarca={(x) => novo(undefined, x)} onmuda={muda} />
+  {#await import('../agenda/PopLinha.svelte') then { default: PopLinha }}<PopLinha de={pop.de} onfecha={fecha} onmarca={(x) => novo(undefined, x)} onmuda={muda} />{/await}
 {:else if pop?.q === 'fechar'}
-  <PopFechar dia={visao.dia} de={pop.de} onfecha={fecha} />
+  {#await import('../agenda/PopFechar.svelte') then { default: PopFechar }}<PopFechar dia={visao.dia} de={pop.de} onfecha={fecha} />{/await}
 {:else if pop?.q === 'telas'}
   {const de = $derived(pop.de)}
   {#await import('../sala/PopTelas.svelte') then { default: PopTelas }}<PopTelas {de} onfecha={fecha} />{/await}
@@ -254,7 +251,7 @@
   {const de = $derived(pop.de)}
   {#await import('../agenda/PopPapel.svelte') then { default: PopPapel }}<PopPapel {de} onfecha={fecha} />{/await}
 {:else if pop?.q === 'lista'}
-  <PopLista {...pop} onfecha={fecha} onabre={(c) => (pop = { q: 'comp', id: c.id, de: { x: innerWidth / 2, y: 260, w: 0, h: 0 } })} />
+  {#await import('../agenda/PopLista.svelte') then { default: PopLista }}<PopLista {...pop} onfecha={fecha} onabre={(c) => (pop = { q: 'comp', id: c.id, de: { x: innerWidth / 2, y: 260, w: 0, h: 0 } })} />{/await}
 {:else if pop?.q === 'celular'}<PopLink assunto="preconsulta" id={pop.c.id} nome={pop.c.paciente.nome} de={pop.de} onfecha={fecha} />
 {:else if pop?.q === 'bloqueio'}
   {const p = $derived(pop)}
