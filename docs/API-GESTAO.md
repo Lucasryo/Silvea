@@ -151,11 +151,12 @@ Sem sessão. O segredo vem do `#` do endereço e vai no cabeçalho `x-link`, com
 
 | Rota | O que faz |
 |---|---|
-| `POST /p/abrir` `{nascimento?}` | `{assunto, expira_em, paciente, [assunto]: {...}}`. `paciente` é só como a pessoa é chamada. `encarregado_dados` é o texto do ajuste de mesmo nome, ou nulo: mostre no rodapé |
+| `POST /p/abrir` `{nascimento?}` | `{assunto, expira_em, paciente, [assunto]: {...}}`. `paciente` é só como a pessoa é chamada. `encarregado_dados` é o texto do ajuste de mesmo nome, ou nulo: mostre no rodapé. `telefone` é o da clínica, ou nulo |
 | `PUT /p/preconsulta` `{versao, respostas}` | `{versao, faltam}`. Pode vir pela metade. Mudar depois de enviar volta a rascunho. 409 `ja_conferida` |
 | `POST /p/preconsulta/enviar` | `{versao, enviada}`. 422 `falta_responder`. Alergia nova, cadastro mudado e alergia registrada que o paciente nega viram aviso, nunca registro |
 | `POST /p/chegada` | Com link de `chegada` ou de `preconsulta`: `{situacao, inicio, profissional, chegou_em, posicao, previsao}`. Marca `chegou`; repetir devolve a mesma chegada. 409 `ainda_nao` antes do dia |
 | `POST /p/atraso` `{minutos}` | "Vou me atrasar", com os mesmos links. De 5 a 90, e 0 tira o aviso. Devolve o mesmo de `/p/chegada`, com `atraso_min` e, para quem ainda não chegou, `casa_atrasada_min` (quanto a agenda corre atrasada, a partir de 10 minutos). A agenda recebe na hora, e remarcar apaga o aviso. 409 `ainda_nao`, `passou` |
+| `POST /p/presenca` `{resposta: vou, nao_vou ou outro_dia}` | Antes da hora, com os mesmos links. `vou` confirma, `nao_vou` desmarca, `outro_dia` desmarca e põe a pessoa na lista de espera. Devolve o mesmo de `/p/chegada`; desmarcado por ela vem com `pode_voltar`, e `vou` traz de volta enquanto o horário estiver livre: senão, 409 `horario_ocupado`. 409 `passou`, `mudou`. A chegada e o atraso de horário desmarcado dão 409 `desmarcado` |
 | `POST /p/documento/assinar` `{nome, traco?}` | `{situacao, assinado_em, assinado_por}`. `traco` é o caminho do desenho (`M10 20 L30 40`); sem ele vale o nome escrito. 422 `falta_nome`, `falta_assinar`, `desenho_invalido`. 409 `ja_assinado`, `so_leitura` |
 | `POST /p/orcamento/resposta` `{resposta: quero, pensando ou nao_quero, texto?}` | Vira aviso para a equipe, não fecha sozinho. 409 `orcamento_fechado` |
 | `POST /p/vagas` `{tipo_id, profissional_id?, de}` [módulo `agendamento_online`] | Sete dias a partir de `de`: `{itens: [{profissional_id, inicio, fim}]}`, até 60, de daqui a duas horas até 60 dias |

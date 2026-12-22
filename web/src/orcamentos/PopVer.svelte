@@ -65,7 +65,7 @@
       <button class="bt so" aria-label="Levar para o celular da pessoa" onclick={(e) => onvai('celular', c, origemDe(e))}><Icone nome="celular" /></button>
       <button class="bt tinta cresce" onclick={(e) => onvai('resposta', c, origemDe(e))}>Registrar resposta</button>
     {:else if c?.situacao === 'recusado'}<button class="bt tinta cresce" onclick={(e) => onvai('resposta', c, origemDe(e))}>Registrar nova resposta</button>
-    {:else}<span class="etiqueta feito"><Icone nome="certo" t={14} />{c ? 'Fechado' : 'Abrindo'}</span>{/if}
+    {:else}{#if c?.situacao === 'fechado'}<button class="bt" onclick={(e) => onvai('celular', c, origemDe(e))}><Icone nome="celular" t={17} />Parcela e Pix no celular</button>{/if}<span class="etiqueta feito"><Icone nome="certo" t={14} />{c ? 'Fechado' : 'Abrindo'}</span>{/if}
   {/snippet}
 </Pop>
 {#if papel}{#await import('../papel/VerPapel.svelte') then { default: VerPapel }}<VerPapel titulo={o.titulo} sub="Para {o.paciente.nome}" folhas={[{ nome: 'Orçamento', caminho: `/orcamentos/${id}/papel` }]} de={papel!} onfecha={() => (papel = null)} />{/await}{/if}

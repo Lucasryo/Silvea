@@ -216,24 +216,27 @@ fn mascara(email: &str) -> String {
 
 pub async fn para_o_paciente(tx: &mut Tx, clinica: &Clinica, l: &Aberto) -> Resposta<Conteudo> {
     type Linha = (String, Value, String, Option<String>, Option<String>);
+    let Some(vez) = crate::chegada::busca(tx, clinica, l).await? else { return Ok(None) };
     let l: Option<Linha> = sqlx::query_as(concat!(
         "select ",
         apelido!(),
-        ", jsonb_build_object('inicio', c.inicio, 'situacao', c.situacao, 'chegou_em', c.chegou_em, \
-             'profissional', (select f.nome from profissionais f where f.id = c.profissional_id), \
-             'respostas', coalesce(q.respostas, '{}'), 'enviada_em', q.enviada_em, \
+        ", jsonb_build_object('respostas', coalesce(q.respostas, '{}'), 'enviada_em', q.enviada_em, \
              'conferida', q.conferida_em is not null, 'versao', coalesce(q.versao, 0), \
              'cadastro', jsonb_build_object('nome', p.nome, 'telefone_final', right(regexp_replace(p.telefone, '\\D', '', 'g'), 4), \
                  'convenio', p.convenio)), \
              p.nome, p.email, p.telefone \
          from compromissos c join pacientes p on p.id = c.paciente_id \
              left join preconsultas q on q.compromisso_id = c.id \
-         where c.id = $1 and c.situacao not in ('cancelado', 'faltou')"
+         where c.id = $1"
     ))
     .bind(l.assunto_id)
     .fetch_optional(&mut **tx)
     .await?;
     Ok(l.map(|(apelido, mut v, _, email, _)| {
+        // O horário, a fila e o que a pessoa já avisou: os mesmos do link de chegada.
+        if let (Some(v), Value::Object(h)) = (v.as_object_mut(), vez.json()) {
+            v.extend(h);
+        }
         v["cadastro"]["email"] = json!(email.as_deref().map(mascara));
         v["termo"] = json!(termo(clinica));
         (apelido, v)

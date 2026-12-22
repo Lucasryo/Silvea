@@ -16,6 +16,7 @@ mod opiniao;
 mod paciente;
 pub mod porta;
 mod preconsulta;
+mod presenca;
 pub mod resumo;
 mod texto;
 
@@ -36,6 +37,7 @@ pub fn rotas() -> Router<App> {
         .route("/p/preconsulta/enviar", post(preconsulta::envia))
         .route("/p/chegada", post(chegada::chega))
         .route("/p/atraso", post(chegada::atrasa))
+        .route("/p/presenca", post(presenca::responde))
         .route("/p/documento/assinar", post(paciente::assina))
         .route("/p/opiniao", post(opiniao::responde))
         .route("/p/orcamento/resposta", post(paciente::responde))

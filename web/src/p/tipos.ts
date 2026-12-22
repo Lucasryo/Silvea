@@ -26,6 +26,9 @@ export interface Vez {
   casa_atrasada_min?: number | null;
   posicao?: number | null;
   previsao?: Instante | null;
+  /** Foi a própria pessoa quem desmarcou, e o horário ainda não passou. */
+  pode_voltar?: boolean;
+  quer_outro?: boolean;
   /** Chamaram na televisão da sala. */
   chamado?: { quando: Instante; sala: string | null } | null;
 }
@@ -63,7 +66,7 @@ export interface Orcamento {
 export type Vontade = 'quero' | 'pensando' | 'nao_quero';
 export interface Receita { assinada_em: Instante; itens: ItemReceita[]; profissional: { nome: string; conselho: string | null } }
 export interface Opiniao { profissional: string; quando: Instante; nota: number | null; texto: string | null }
-export type Aberto = { expira_em: Instante; paciente: string; encarregado_dados?: string | null } & (
+export type Aberto = { expira_em: Instante; paciente: string; encarregado_dados?: string | null; telefone?: string | null } & (
   | { assunto: 'documento'; documento: Papel }
   | { assunto: 'receita'; receita: Receita }
   | { assunto: 'orcamento'; orcamento: Orcamento }

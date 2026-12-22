@@ -49,6 +49,8 @@ export interface Compromisso {
   terminou_em: Instante | null;
   /** Quantos minutos o paciente avisou, pelo celular, que vai atrasar. */
   atraso_min?: number;
+  /** Foi a própria pessoa quem confirmou ou desmarcou, no celular. */
+  pelo_celular?: boolean;
   versao: number;
 }
 export interface Profissional {
