@@ -26,6 +26,8 @@ pub fn rotas() -> Router<App> {
         .route("/eu/conferir", post(senha::confere))
         .route("/modulos", get(modulos::lista))
         .route("/modulos/{id}", put(modulos::muda))
+        .route("/modulos/{id}/pedir", post(modulos::pede))
+        .route("/comunicados", get(entrar::comunicados))
         .route("/equipe", get(equipe::lista).post(equipe::cria))
         .route("/equipe/{id}", patch(equipe::muda))
         .route("/equipe/{id}/senha", post(senha::da_provisoria))

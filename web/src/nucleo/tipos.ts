@@ -232,6 +232,8 @@ export interface Modulo {
   usuarios: Id[];
   porcentagem: number;
   versao: number;
+  /** A clínica não alcança: o plano não leva, está parado em todas, ou ainda não chegou nela. */
+  fora?: 'plano' | 'parado' | 'ainda_nao' | null;
 }
 export interface PessoaEquipe { id: Id; nome: string; email: string; cargo: Cargo; ativo: boolean }
 

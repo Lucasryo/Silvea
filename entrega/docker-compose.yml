@@ -23,6 +23,8 @@ x-silvea: &silvea
     SILVEA_IA_MODELO: ${SILVEA_IA_MODELO:-}
     SILVEA_IA_PRECOS: ${SILVEA_IA_PRECOS:-}
     SILVEA_OUVIDO: ${SILVEA_OUVIDO:-}
+    # O que o painel mostra em Sistema: qual versão e qual servidor.
+    SILVEA_VERSAO: ${SILVEA_IMAGEM:-}
   depends_on:
     banco: { condition: service_healthy }
     migrar: { condition: service_completed_successfully }
@@ -75,8 +77,12 @@ services:
     depends_on:
       banco: { condition: service_healthy }
 
-  silvea1: *silvea
-  silvea2: *silvea
+  silvea1:
+    <<: *silvea
+    environment: { <<: *ambiente, SILVEA_SERVIDOR: silvea1 }
+  silvea2:
+    <<: *silvea
+    environment: { <<: *ambiente, SILVEA_SERVIDOR: silvea2 }
 
   balanceador:
     image: nginx:1.29-alpine

@@ -91,8 +91,10 @@ jobs:
           target/release/silvea migrar
           psql "$SILVEA_BANCO" -q -v ON_ERROR_STOP=1 -f ../banco/exemplo.sql
           psql "$SILVEA_BANCO" -q -v ON_ERROR_STOP=1 -f ../banco/exemplo-historia.sql
+          psql "$SILVEA_BANCO" -q -v ON_ERROR_STOP=1 -f ../banco/exemplo-painel.sql
           psql "$SILVEA_BANCO" -q -v ON_ERROR_STOP=1 -f ../banco/exemplo.sql
           psql "$SILVEA_BANCO" -q -v ON_ERROR_STOP=1 -f ../banco/exemplo-historia.sql
+          psql "$SILVEA_BANCO" -q -v ON_ERROR_STOP=1 -f ../banco/exemplo-painel.sql
 
       - name: Por cima do banco de antes
         env:

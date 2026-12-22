@@ -104,6 +104,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     tokio::spawn(recibos::manda_sempre(app.clone(), rotas::emissor()));
     tokio::spawn(relatorios::fecha_os_dias(app.clone()));
     tokio::spawn(ia::limpa_conversas(app.clone()));
+    tokio::spawn(plataforma::bate_sempre(app.clone()));
 
     // Resposta curta sai na hora, sem esperar encher um pacote.
     let porta = TcpListener::bind(("0.0.0.0", le("SILVEA_PORTA", 8081)?)).await?.tap_io(|c| {
@@ -115,6 +116,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     // tela aberta, e piora a cada rota nova.
     let servico = rotas::todas(app.clone(), &web, ia).into_make_service();
     axum::serve(porta, servico).with_graceful_shutdown(ate_parar(app.clone())).await?;
+    let _ = plataforma::bate_ja(&app).await;
     app.banco.close().await;
     Ok(())
 }

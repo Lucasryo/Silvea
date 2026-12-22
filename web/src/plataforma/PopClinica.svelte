@@ -3,6 +3,7 @@
   import type { ClinicaDaPlataforma, Plano, RegistroPlataforma, SituacaoClinica } from '../gestao/tipos';
   import { le, pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
+  import { leReais, noCampo, reais } from '../nucleo/dinheiro';
   import { alta, diaCheio, diaFalado, horaDe, partes } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
   import type { Lista } from '../nucleo/tipos';
@@ -11,12 +12,14 @@
   import Pop from '../pecas/Pop.svelte';
   import Convite from './Convite.svelte';
   import { conta, FUSO, linkDe, PASSOS, saude, SITUACAO, usou, type Mudanca } from './dados';
+  import DaClinica from './DaClinica.svelte';
   import EscolhePlano from './EscolhePlano.svelte';
   import Saude from './Saude.svelte';
+  import { conversa } from './sistema';
 
   /** Tudo de uma clínica num lugar. Parar mostra antes o que a gerência vai ler. */
-  interface Props { c: ClinicaDaPlataforma; planos: Plano[]; de: Origem; onfecha: () => void; faz: (c: ClinicaDaPlataforma, m: Mudanca, texto: string, volta: Mudanca) => Promise<boolean>; passo: (c: ClinicaDaPlataforma) => Promise<boolean>; onmudou: (c: ClinicaDaPlataforma) => void }
-  const { c, planos, de, onfecha, faz, passo, onmudou }: Props = $props();
+  interface Props { c: ClinicaDaPlataforma; planos: Plano[]; de?: Origem | undefined; onfecha: () => void; faz: (c: ClinicaDaPlataforma, m: Mudanca, texto: string, volta: Mudanca) => Promise<boolean>; passo: (c: ClinicaDaPlataforma) => Promise<boolean>; onmudou: (c: ClinicaDaPlataforma) => void; onmexeu: () => void }
+  const { c, planos, de, onfecha, faz, passo, onmudou, onmexeu }: Props = $props();
   const agora = Date.now();
   let indo = $state(false);
   let parar = $state<'suspensa' | 'encerrada' | 'atencao' | null>(null);
@@ -26,6 +29,34 @@
   let resp = $state(c.responsavel);
   // svelte-ignore state_referenced_locally
   let area = $state(c.area ?? '');
+  // svelte-ignore state_referenced_locally
+  let tel = $state(c.telefone ?? '');
+  // svelte-ignore state_referenced_locally
+  let mail = $state(c.email ?? '');
+  const cadastro = (r: string, a: string | null, t: string | null, m: string | null): Mudanca => ({ responsavel: r.trim(), telefone: (t ?? '').trim(), email: (m ?? '').trim(), ...(a && a.trim().length > 1 && { area: a.trim() }) });
+  let preco = $state<string | null>(null);
+  let dia = $state(10);
+  const doPlano = $derived(planos.find((p) => p.id === c.plano.id)?.preco ?? 0);
+  async function combina(): Promise<void> {
+    const v = preco!.trim() ? leReais(preco!) : doPlano;
+    if (v === null) return void avisos.ruim('Escreva o valor só com números.');
+    await vai({ valor: v === doPlano ? -1 : v, dia_vence: dia }, `${c.nome}: ${reais(v)} por mês, no dia ${dia}.`, { valor: c.valor ?? -1, dia_vence: c.dia_vence });
+    preco = null;
+  }
+  let nota = $state('');
+  async function anota(): Promise<void> {
+    indo = true;
+    try {
+      await pede('POST', `/plataforma/clinicas/${c.id}/anotar`, { texto: nota.trim() }, { repete: false });
+      nota = '';
+      await historia();
+    } catch (e) {
+      avisos.ruim(recado(e));
+    }
+    indo = false;
+  }
+  const pico = $derived(Math.max(1, ...c.uso));
+  const mostra = $derived(c.uso.some((n) => n));
   const parada = $derived(c.situacao === 'suspensa' || c.situacao === 'encerrada');
   const s = $derived(saude(c, planos.find((p) => p.id === c.plano.id)?.usuarios_ate ?? null, agora));
   const MOLDES: Record<'suspensa' | 'encerrada' | 'atencao', string[]> = {
@@ -34,9 +65,10 @@
     encerrada: ['Contrato encerrado a pedido da clínica. Os dados seguem disponíveis para leitura e cópia.'],
   };
   let passou = $state.raw<RegistroPlataforma[] | null>(null);
+  const historia = (): Promise<void> => le<Lista<RegistroPlataforma>>(`/plataforma/historico?clinica_id=${c.id}`).then((r) => void (passou = r.itens.slice(0, 8)), () => void (passou = []));
   $effect(() => {
     void c.versao;
-    le<Lista<RegistroPlataforma>>(`/plataforma/historico?clinica_id=${c.id}`).then((r) => (passou = r.itens.slice(0, 6)), () => (passou = []));
+    void historia();
   });
   /** Voltar para suspensa pede o aviso de novo: vai o mesmo que estava. */
   const volta = (): Mudanca => ({ situacao: c.situacao, ...(c.aviso && { aviso: c.aviso }) });
@@ -83,10 +115,13 @@
         <div><dt>Endereço</dt><dd><span class="corta">{c.endereco}</span><button class="bt solto so" aria-label="Copiar o endereço" title="Copiar o endereço" onclick={copia}><Icone nome="copia" /></button></dd></div>
         <div><dt>Último uso</dt><dd>{usou(c, agora)}</dd></div>
         <div><dt>Pessoas</dt><dd>{plural(c.usuarios, 'pessoa usa', 'pessoas usam')}</dd></div>
-        <div><dt>Módulos</dt><dd>{plural(c.modulos.length, 'ligado', 'ligados')} pela clínica</dd></div>
-        <div><dt>Quem responde</dt><dd>{c.responsavel}{#if !edita}<button class="bt solto so" aria-label="Mudar quem responde e a área" title="Mudar quem responde e a área" onclick={() => (edita = true)}><Icone nome="lapis" /></button>{/if}</dd></div>
+                <div><dt>Quem responde</dt><dd>{c.responsavel}{#if !edita}<button class="bt solto so" aria-label="Mudar o cadastro" title="Mudar o cadastro" onclick={() => (edita = true)}><Icone nome="lapis" /></button>{/if}</dd></div>
+        <div><dt>Telefone</dt><dd>{#if c.telefone}<a href={conversa(c.telefone, '')} target="_blank" rel="noreferrer">{c.telefone}</a>{:else}<button class="bt link" onclick={() => (edita = true)}>Pôr o telefone</button>{/if}</dd></div>
+        {#if c.email}<div><dt>E-mail</dt><dd><span class="corta">{c.email}</span></dd></div>{/if}
       </dl>
-      {#if edita}<form class="pilha caixa surge" onsubmit={(e) => { e.preventDefault(); void vai({ responsavel: resp.trim(), ...(area.trim().length > 1 && { area: area.trim() }) }, 'Cadastro mudado.', { responsavel: c.responsavel, ...(c.area && { area: c.area }) }); }}><label class="campo"><span>Quem responde</span><input class="entrada" required minlength="2" maxlength="120" data-foco bind:value={resp} /></label><label class="campo"><span>O que a clínica atende</span><input class="entrada" maxlength="80" bind:value={area} /></label><div class="linha"><button class="bt tinta" disabled={indo}>Guardar</button><button type="button" class="bt solto" onclick={() => (edita = false)}>Desistir</button></div></form>{/if}
+      {#if edita}<form class="pilha caixa surge" onsubmit={(e) => { e.preventDefault(); void vai(cadastro(resp, area, tel, mail), 'Cadastro mudado.', cadastro(c.responsavel, c.area, c.telefone, c.email)); }}><label class="campo"><span>Quem responde</span><input class="entrada" required minlength="2" maxlength="120" data-foco bind:value={resp} /></label><label class="campo"><span>O que a clínica atende</span><input class="entrada" maxlength="80" bind:value={area} /></label><label class="campo"><span>Telefone com DDD</span><input class="entrada" type="tel" maxlength="20" bind:value={tel} /></label><label class="campo"><span>E-mail</span><input class="entrada" type="email" maxlength="200" bind:value={mail} /></label><div class="linha"><button class="bt tinta" disabled={indo}>Guardar</button><button type="button" class="bt solto" onclick={() => (edita = false)}>Desistir</button></div></form>{/if}
+
+      {#if mostra}<section><h2>Pessoas por dia</h2><div class="uso" role="img" aria-label="Pessoas que usaram nos últimos 14 dias: {c.uso.join(', ')}">{#each c.uso as n, i (i)}<span title="{i === 13 ? 'Hoje' : `Há ${13 - i} dias`}: {plural(n, 'pessoa', 'pessoas')}"><i class={{ vez: i === 13 }} style:height="{n ? Math.max(4, (n / pico) * 44) : 2}px"></i></span>{/each}</div><p class="apoio">Hoje, {plural(c.uso[13] ?? 0, 'pessoa', 'pessoas')}. No melhor dos últimos 14, {pico}.</p></section>{/if}
 
       {#if chama === 'pronto'}<div class="pilha surge"><Convite nome={c.nome} slug={c.slug} responsavel={c.responsavel} email={email.trim()} {senha} /></div>
       {:else if !c.usada_em && !parada}
@@ -100,7 +135,12 @@
         <Grupo titulo="A chegada"><ol>{#each PASSOS as p, i (p)}{const n = $derived(i + 1)}<li class={{ feito: n < c.passo, vez: n === c.passo }}><i>{#if n < c.passo}<Icone nome="certo" />{:else}{n}{/if}</i><span class="cresce">{p}</span>{#if n === c.passo}<button class="bt tinta" disabled={indo} onclick={async () => { indo = true; await passo(c); indo = false; }}>{n < 5 ? 'Pronto' : 'Pôr no ar'}</button>{:else if n === c.passo - 1}<button class="bt solto" disabled={indo} onclick={() => vai({ passo: n }, `Voltou para ${p.toLowerCase()}.`, { passo: c.passo })}>Voltar aqui</button>{/if}</li>{/each}</ol></Grupo>
       {/if}
 
-      <section><h2>Plano</h2><EscolhePlano {planos} valor={c.plano.id} usuarios={c.usuarios} parado={indo} onmuda={(p) => vai({ plano: p }, `${c.nome} agora está no plano ${planos.find((x) => x.id === p)?.nome}.`, { plano: c.plano.id })} /></section>
+      <section><h2>Plano</h2><EscolhePlano {planos} valor={c.plano.id} usuarios={c.usuarios} parado={indo} onmuda={(p) => vai({ plano: p }, `${c.nome} agora está no plano ${planos.find((x) => x.id === p)?.nome}.`, { plano: c.plano.id })} />
+        {#if preco === null}<div class="linha larga quebra paga"><span class="cresce">Paga {reais(c.valor ?? doPlano)} por mês{c.valor === null ? ', o preço do plano' : ', valor combinado'}, no dia {c.dia_vence}.</span><button class="bt" onclick={() => { preco = noCampo(c.valor ?? doPlano); dia = c.dia_vence; }}>Combinar outro</button></div>
+        {:else}<form class="pilha caixa surge" onsubmit={(e) => { e.preventDefault(); void combina(); }}><div class="par"><label class="campo"><span>Por mês</span><input class="entrada" inputmode="decimal" data-foco bind:value={preco} /></label><label class="campo"><span>Vence no dia</span><input class="entrada" type="number" min="1" max="28" required bind:value={dia} /></label></div><div class="linha"><button class="bt tinta" disabled={indo}>Guardar</button>{#if c.valor !== null}<button type="button" class="bt" onclick={() => { preco = noCampo(doPlano); }}>Preço do plano</button>{/if}<button type="button" class="bt solto" onclick={() => (preco = null)}>Desistir</button></div></form>{/if}
+      </section>
+
+      {#if c.situacao !== 'encerrada'}<DaClinica {c} onmudou={() => { onmexeu(); void historia(); }} />{/if}
 
       <section><h2>Situação</h2>
         {#if parar}
@@ -119,7 +159,9 @@
           </div>
         {/if}</section>
 
-      {#if passou?.length}<section><h2>O que a Silvea fez</h2><ul class="passou">{#each passou as r (r.id)}<li><time>{alta(diaFalado(partes(r.quando, FUSO).dia, partes(agora, FUSO).dia))}, {horaDe(r.quando, FUSO)}</time><span>{r.quem ?? 'O servidor'} {conta(r, planos)}</span></li>{/each}</ul></section>{/if}
+      <section><h2>Anotações e o que a Silvea fez</h2>
+        <form class="linha nota" onsubmit={(e) => { e.preventDefault(); void anota(); }}><input class="entrada cresce" aria-label="Anotar" placeholder="O que ficou combinado" maxlength="600" bind:value={nota} /><button class="bt" disabled={indo || nota.trim().length < 3}>Anotar</button></form>
+        {#if passou?.length}<ul class="passou">{#each passou as r (r.id)}<li><time>{alta(diaFalado(partes(r.quando, FUSO).dia, partes(agora, FUSO).dia))}, {horaDe(r.quando, FUSO)}</time><span>{r.quem ?? 'O servidor'} {conta(r, planos)}</span></li>{/each}</ul>{/if}</section>
     </div>
   {/snippet}
 </Pop>
@@ -231,6 +273,33 @@
   .efeito li {
     display: flex;
     gap: 8px;
+  }
+  .par {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .paga {
+    margin-top: 10px;
+  }
+  .nota {
+    margin-bottom: 12px;
+  }
+  .uso {
+    display: grid;
+    grid-template-columns: repeat(14, 1fr);
+    align-items: end;
+    gap: 4px;
+    height: 48px;
+    margin-bottom: 6px;
+  }
+  .uso i {
+    display: block;
+    border-radius: 4px 4px 0 0;
+    background: #c9cacb;
+  }
+  .uso .vez {
+    background: var(--cor);
   }
   .passou {
     display: grid;

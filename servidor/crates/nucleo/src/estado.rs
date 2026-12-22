@@ -17,6 +17,7 @@ use crate::{
     cofre::Cofre,
     eventos::{Corte, Eventos},
     limites::Limites,
+    medidas::Medidas,
     modulos::Ajustes,
     sessao::Sessao,
 };
@@ -71,6 +72,7 @@ pub struct Dentro {
     pub banco: PgPool,
     pub eventos: Eventos,
     pub limites: Limites,
+    pub medidas: Medidas,
     pub(crate) clinicas: Cache<String, Option<Arc<Clinica>>>,
     pub(crate) sessoes: Cache<(Uuid, [u8; 32]), Arc<Sessao>>,
     pub(crate) ajustes: Cache<Uuid, Arc<Ajustes>>,
@@ -93,6 +95,7 @@ impl App {
         Self(Arc::new(Dentro {
             limites: Limites::novo(config.simultaneos),
             eventos: Eventos::default(),
+            medidas: Medidas::default(),
             clinicas: Cache::builder().max_capacity(10_000).time_to_live(validade).build(),
             sessoes: Cache::builder().max_capacity(50_000).time_to_live(validade).build(),
             ajustes: Cache::builder().max_capacity(10_000).time_to_live(validade).build(),
@@ -147,6 +150,12 @@ impl App {
     pub async fn esquece_modulos(&self, clinica: Uuid) {
         self.epoca.fetch_add(1, SeqCst);
         self.ajustes.invalidate(&clinica).await;
+    }
+
+    /// Esquece os módulos de todas as clínicas. Aos outros servidores, publique `modulos` com a clínica zerada.
+    pub fn esquece_modulos_de_todas(&self) {
+        self.epoca.fetch_add(1, SeqCst);
+        self.ajustes.invalidate_all();
     }
 
     /// Esquece tudo o que está em memória de uma clínica. Só dela: as outras seguem sem ir ao banco. Aos outros

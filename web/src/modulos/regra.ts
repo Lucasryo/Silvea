@@ -31,6 +31,8 @@ export interface Uso { estado: Modulo['estado']; cargos: Cargo[]; usuarios: Id[]
 export const breve = (m: Modulo): boolean => m.padrao === 'em_breve';
 export const fixo = (m: Modulo): boolean => m.padrao === 'fixo';
 export const escolhido = (m: Modulo): boolean => !breve(m) && m.estado !== 'desligado';
+/** O plano da clínica não leva, ou a Silvea parou por um tempo. A escolha dela fica guardada. */
+export const barrado = (m: Modulo): boolean => m.fora === 'plano' || m.fora === 'parado';
 export const acha = (v: Modulo[], id: string | null): Modulo | undefined => v.find((m) => m.id === id);
 
 /** Do que ele precisa e está desligado, do mais fundo para o mais perto: é a ordem de ligar. */

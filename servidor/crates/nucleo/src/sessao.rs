@@ -12,6 +12,7 @@ use uuid::Uuid;
 use crate::{
     App, Cargo, Erro, Permissao, Resposta,
     clinica::{Clinica, DoEndereco},
+    medidas::Marca,
     modulos,
     permissao::Permissoes,
 };
@@ -165,6 +166,9 @@ impl FromRequestParts<App> for Quem {
         let resumo = resume(token_do_cookie(&p.headers).ok_or(Erro::SemSessao)?);
         let DoEndereco(clinica) = DoEndereco::from_request_parts(p, app).await?;
         let s = app.acha_sessao(clinica, resumo).await?;
+        if let Some(m) = p.extensions.get::<Arc<Marca>>() {
+            let _ = m.usuario.set(s.usuario);
+        }
         // Aqui passa todo pedido com sessão: rota nova já nasce fechada para a senha provisória.
         if s.senha_provisoria && !COM_PROVISORIA.contains(&(&p.method, p.uri.path())) {
             return Err(Erro::TroqueASenha);

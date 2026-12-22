@@ -40,11 +40,15 @@ async fn toda_tabela_de_clinica_tem_seguranca_por_linha(dono: PgPool) {
             "passo_tabelas",
             "planos",
             "plataforma_entradas",
+            "plataforma_falhas",
             "plataforma_fatores",
+            "plataforma_marcas",
             "plataforma_passes",
+            "plataforma_pulsos",
             "plataforma_reservas",
             "plataforma_sessoes",
-            "plataforma_usuarios"
+            "plataforma_usuarios",
+            "recursos"
         ]
     );
     // O que é da plataforma fica com ela: o servidor das clínicas só lê o próprio contrato e os planos.

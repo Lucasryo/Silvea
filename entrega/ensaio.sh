@@ -98,6 +98,8 @@ passo "Cópia de toda noite, prova e vigia"
 ./copia-continua.sh diff
 ./restaura.sh prova
 ok "a vigia diz que está tudo certo" "$(./vigia.sh)" "Tudo certo."
+ok "o painel fica sabendo de tudo" "$(no_banco -c "select string_agg(nome || case when certo then '' else ' falhou' end, ', ' order by nome) from plataforma_marcas")" "copia, prova, troca, vigia"
+ok "cada servidor diz quem é e que versão roda" "$(no_banco -c "select string_agg(distinct servidor || ' ' || versao, ', ') from plataforma_pulsos where minuto > now() - interval '2 minutes'")" "silvea1 um, silvea2 um"
 docker compose stop -t 1 silvea2 >/dev/null 2>&1
 ok "a vigia percebe um servidor parado" "$(./vigia.sh 2>&1 || true)" "silvea2 está fora do ar"
 docker compose up -d --wait >/dev/null 2>&1

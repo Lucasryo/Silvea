@@ -11,6 +11,7 @@ pub mod estado;
 pub mod eventos;
 pub mod fator;
 pub mod limites;
+pub mod medidas;
 pub mod modulos;
 pub mod ordem;
 pub mod permissao;

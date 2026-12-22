@@ -142,6 +142,16 @@ export interface ClinicaDaPlataforma {
   modulos: string[];
   usada_em: Instante | null;
   versao: number;
+  /** O combinado com ela. Nulo é o preço do plano. */
+  valor: Centavos | null;
+  dia_vence: number;
+  telefone: string | null;
+  email: string | null;
+  /** Os recursos que a gerência pediu e ninguém respondeu. */
+  pedidos: string[];
+  experimenta: { modulo: string; ate: Dia }[];
+  /** Quantas pessoas usaram em cada um dos últimos 14 dias, até hoje. */
+  uso: number[];
 }
-export interface Plano { id: string; nome: string; preco: Centavos; usuarios_ate: number | null }
+export interface Plano { id: string; nome: string; preco: Centavos; usuarios_ate: number | null; fora: string[]; versao: number }
 export interface RegistroPlataforma { id: Id; quando: Instante; acao: string; quem: string | null; clinica: { id: Id; nome: string } | null; detalhe: Record<string, unknown> | null }

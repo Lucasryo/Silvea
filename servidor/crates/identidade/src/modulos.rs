@@ -1,11 +1,11 @@
 use std::collections::BTreeSet;
 
-use axum::{Json, extract::State};
+use axum::{Json, extract::State, http::StatusCode};
 use nucleo::{
     App, Cargo, Erro, Permissao, Resposta, auditoria,
     erro::{Caminho, Corpo},
     eventos::publica,
-    modulos::{Ajuste, Ajustes, MODULOS, Modulo, Padrao, acha, estado},
+    modulos::{self, Ajuste, Ajustes, Fora, MODULOS, Modulo, Padrao, acha, estado},
     sessao::Quem,
 };
 use serde::{Deserialize, Serialize};
@@ -21,6 +21,8 @@ struct Item<'a> {
     usuarios: &'a [Uuid],
     porcentagem: i16,
     versao: i32,
+    /// Por que a clínica não alcança: `plano`, `parado` ou `ainda_nao`. Nulo quando alcança.
+    fora: Option<Fora>,
 }
 
 fn item<'a>(ajustes: &'a Ajustes, m: &'a Modulo) -> Item<'a> {
@@ -32,13 +34,57 @@ fn item<'a>(ajustes: &'a Ajustes, m: &'a Modulo) -> Item<'a> {
         usuarios: a.map_or(&[], |a| &a.usuarios),
         porcentagem: a.map_or(100, |a| a.porcentagem),
         versao: a.map_or(0, |a| a.versao),
+        fora: a.and_then(|a| a.fora),
     }
 }
 
 pub async fn lista(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> {
     s.exige(Permissao::ConfigurarModulos)?;
     let a = app.ajustes(s.clinica.id).await?;
-    Ok(Json(json!({ "itens": MODULOS.iter().map(|m| item(&a, m)).collect::<Vec<_>>() })))
+    let mut tx = app.tx_da_clinica(s.clinica.id).await?;
+    let (pedidos, motivos): (Vec<String>, Json<Value>) = sqlx::query_as(
+        "select coalesce((select array_agg(modulo) from recursos_pedidos where respondido_em is null), '{}'), \
+           (select coalesce(jsonb_object_agg(modulo, motivo), '{}') from recursos where alcance = 'nenhuma')",
+    )
+    .fetch_one(&mut *tx)
+    .await
+    .map(|(p, m): (Vec<String>, Value)| (p, Json(m)))?;
+    tx.commit().await?;
+    Ok(Json(json!({
+        "itens": MODULOS.iter().map(|m| item(&a, m)).collect::<Vec<_>>(), "pedidos": pedidos, "motivos": motivos.0,
+    })))
+}
+
+/// A gerência quer um módulo que o plano não leva. Quem responde é a Silvea, no painel dela.
+pub async fn pede(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Caminho(id): Caminho<String>,
+) -> Resposta<StatusCode> {
+    s.exige(Permissao::ConfigurarModulos)?;
+    let m = acha(&id).ok_or(Erro::NaoEncontrado)?;
+    let a = app.ajustes(s.clinica.id).await?;
+    if a.get(m.id).and_then(|a| a.fora) != Some(Fora::Plano) {
+        return Err(Erro::conflito("ja_alcanca", "Este módulo não precisa de pedido."));
+    }
+    let mut tx = app.tx(&s).await?;
+    let novo = sqlx::query(
+        "insert into recursos_pedidos as p (clinica_id, modulo, quem) values ($1, $2, $3) \
+         on conflict (clinica_id, modulo) do update set quem = excluded.quem, em = now(), respondido_em = null \
+           where p.respondido_em is not null",
+    )
+    .bind(s.clinica.id)
+    .bind(m.id)
+    .bind(&s.nome)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    if novo > 0 {
+        auditoria::registra(&mut tx, &s, "pediu_modulo", "modulo", None, Some(json!({ "modulo": m.id })))
+            .await?;
+    }
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Deserialize, Clone, Copy, PartialEq, Eq)]
@@ -93,11 +139,19 @@ pub async fn muda(
     let usuarios: Vec<Uuid> = c.usuarios.into_iter().collect();
 
     let mut tx = app.tx(&s).await?;
-    let atuais: Vec<Ajuste> =
-        sqlx::query_as("select modulo, estado, cargos, usuarios, porcentagem, versao from modulos_clinica")
-            .fetch_all(&mut *tx)
-            .await?;
-    let mut ajustes: Ajustes = atuais.into_iter().map(|a| (a.modulo.clone(), a)).collect();
+    let mut ajustes = modulos::le(&mut tx, s.clinica.id).await?;
+    match ajustes.get(m.id).and_then(|a| a.fora) {
+        Some(Fora::Parado) => {
+            return Err(Erro::conflito(
+                "parado",
+                "A Silvea parou este módulo por enquanto. Ele volta sozinho.",
+            ));
+        }
+        Some(_) => {
+            return Err(Erro::conflito("fora_do_plano", "Este módulo não está no contrato da clínica."));
+        }
+        None => {}
+    }
     if c.estado != Estado::Desligado {
         let mut falta = m.depende.and_then(acha);
         while let Some(d) = falta {
@@ -156,6 +210,7 @@ pub async fn muda(
             usuarios,
             porcentagem: c.porcentagem,
             versao,
+            fora: None,
         },
     );
     Ok(Json(json!(item(&ajustes, m))))

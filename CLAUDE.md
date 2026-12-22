@@ -9,7 +9,7 @@ Sistema multi-clínica para clínicas brasileiras, com a marca Silvea na tela e 
 - Toda ação que grava diz como volta em `docs/DESFAZER.md`; sem a linha, o teste `cobertura.rs` falha. Tabela nova com paciente entra em `cadastro/src/levar.rs`, e ação nova tem frase em `web/src/acesso/historico.ts`.
 - Migração é só acréscimo, com número na sequência. Mexeu em `banco/migracoes`, toque em `servidor/crates/nucleo/src/banco.rs` para compilar com ela.
 - Quatro agentes em `.claude/agents/`: `alicerce`, `agenda`, `clinico`, `telas`. Cada um só edita a própria área; a sessão principal junta e faz o commit.
-- Rodar: Postgres 16 no ar, `cd servidor`, `cargo run -p silvea -- migrar`, `psql < ../banco/exemplo.sql`, `psql < ../banco/exemplo-historia.sql` (dois meses de passado, para relatórios e direção), `cargo run -p silvea`. Endereço `http://lumiar.localhost:8081`, senha dos exemplos em `banco/exemplo.sql`.
+- Rodar: Postgres 16 no ar, `cd servidor`, `cargo run -p silvea -- migrar`, `psql < ../banco/exemplo.sql`, `psql < ../banco/exemplo-historia.sql` (dois meses de passado, para relatórios e direção), `psql < ../banco/exemplo-painel.sql` (dez clínicas e um dia de movimento, para o painel), `cargo run -p silvea`. Endereço `http://lumiar.localhost:8081`, painel da Silvea em `http://painel.localhost:8081` (precisa de `SILVEA_COFRE`), senha dos exemplos em `banco/exemplo.sql`.
 
 ## Regra principal: inovar sempre
 Antes de desenhar tela ou recurso, pesquise o design mais recente no mundo e escolha uma solução atual, não a padrão. Pergunta de corte: isso existe igual em qualquer SaaS? Se sim, repense. O cliente pede MUITOS pop-outs e cartões animados, 3D onde ele explica algo, e IA com controle.
@@ -18,6 +18,7 @@ Antes de desenhar tela ou recurso, pesquise o design mais recente no mundo e esc
 - Nome: Silvea (antes Seiva). Falta análise de marca por advogado e registrar o domínio.
 - Infusão é módulo opcional, desligado por padrão. O centro é agenda, atendimento, paciente e gestão.
 - Funcionalidades entram por módulos com feature flags: por clínica, por cargo, em teste e por porcentagem.
+- O painel da Silvea (`web/src/plataforma`, `servidor/crates/plataforma`) manda no que cada clínica alcança: plano, exceção com ou sem prazo, aos poucos e parada em todas com motivo. Dentro do que alcança, quem liga é a gerência. O painel nunca lê paciente, prontuário nem agenda. Cobrança só registra: ninguém é cobrado nem suspenso sozinho.
 - O dia de quem atende abre no alto de Hoje, com Atender em cada paciente (`MeuDia.svelte`). A tela Atendimento, sem ninguém aberto, mostra a mesma lista.
 - Mapa do corpo é 3D de verdade, com modelo anatômico, seletor de órgãos e de regiões. Já está no Atendimento, no lugar do mapa plano.
 - Evolução é uma caixa grande de texto livre, para escrever ou ditar, sem campo nem título de Queixa, Exame e Conduta: médico não usa (pedido do cliente em 22/12/2026). Só o texto é obrigatório para encerrar. Texto antigo com títulos continua lido em partes. O ditado usa a voz do navegador, módulo `ditado`. Lacuna `___` anda com F2, `/` abre frases. A Silvea lê o texto por regras e liga a frase à ação na margem, sem fazer nada sozinha. O que falta aparece no rodapé, ao lado de Encerrar.

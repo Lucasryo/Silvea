@@ -94,9 +94,11 @@ pub async fn le(State(app): State<App>, Quem(s): Quem, Busca(b): Busca<Pedido>) 
         .fetch_all(&mut *tx)
         .await?;
     let mensalidade: Option<i64> = if dinheiro {
-        sqlx::query_scalar("select p.preco from contratos c join planos p on p.id = c.plano_id")
-            .fetch_optional(&mut *tx)
-            .await?
+        sqlx::query_scalar(
+            "select coalesce(c.valor, p.preco) from contratos c join planos p on p.id = c.plano_id",
+        )
+        .fetch_optional(&mut *tx)
+        .await?
     } else {
         None
     };

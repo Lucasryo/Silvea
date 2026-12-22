@@ -13,24 +13,25 @@
   import Quem from '../pecas/novas/Quem.svelte';
   import Tabela from '../pecas/novas/Tabela.svelte';
   import Vazio from '../pecas/Vazio.svelte';
-  import { muda, PASSOS, pior, saude, SITUACAO, usou, type Mudanca } from './dados';
+  import { muda, paga, PASSOS, pior, precoReal, saude, SITUACAO, usou, type Mudanca } from './dados';
   import Saude from './Saude.svelte';
 
-  interface Props { casas: ClinicaDaPlataforma[]; planos: Plano[]; onmudou: (c: ClinicaDaPlataforma) => void; onvelha: () => void }
-  const { casas, planos, onmudou, onvelha }: Props = $props();
+  interface Props { casas: ClinicaDaPlataforma[]; planos: Plano[]; abre?: string | null; onmudou: (c: ClinicaDaPlataforma) => void; onvelha: () => void }
+  const { casas, planos, abre = null, onmudou, onvelha }: Props = $props();
   const agora = Date.now();
   type Aba = 'todas' | 'pedem' | 'chegando' | 'fora';
   let aba = $state<Aba>('todas');
   let busca = $state('');
-  let pop = $state.raw<{ q: 'nova' | Id; de: Origem } | null>(null);
+  // svelte-ignore state_referenced_locally
+  let pop = $state.raw<{ q: 'nova' | 'avisa' | Id; de?: Origem } | null>(abre ? { q: abre } : null);
   const planoDe = (c: ClinicaDaPlataforma): Plano | undefined => planos.find((p) => p.id === c.plano.id);
   const linhas = $derived(casas.map((c) => ({ c, p: planoDe(c), s: saude(c, planoDe(c)?.usuarios_ate ?? null, agora) })).sort((a, b) => pior(a.s, b.s) || a.c.nome.localeCompare(b.c.nome, 'pt-BR')));
   type Linha = (typeof linhas)[number];
-  const CABE: Record<Aba, (l: Linha) => boolean> = { todas: () => true, pedem: (l) => l.s.nivel === 'mal' || l.s.nivel === 'olhar', chegando: (l) => l.c.situacao === 'implantacao', fora: (l) => l.s.nivel === 'fora' };
+  const CABE: Record<Aba, (l: Linha) => boolean> = { todas: () => true, pedem: (l) => l.s.nivel === 'mal' || l.s.nivel === 'olhar' || l.c.pedidos.length > 0, chegando: (l) => l.c.situacao === 'implantacao', fora: (l) => l.s.nivel === 'fora' };
   const quantas = (a: Aba): number => linhas.filter(CABE[a]).length;
   const vistas = $derived(linhas.filter((l) => CABE[aba](l) && semAcento(`${l.c.nome} ${l.c.slug} ${l.c.responsavel} ${l.c.area ?? ''}`).includes(semAcento(busca.trim()))));
   const aberta = $derived(casas.find((c) => c.id === pop?.q));
-  const pagam = $derived(linhas.filter((l) => l.c.situacao === 'ativa' || l.c.situacao === 'atencao'));
+  const pagam = $derived(linhas.filter((l) => paga(l.c)));
 
   /** Toda mudança tem volta: o que estava antes fica no Desfazer. */
   async function faz(c: ClinicaDaPlataforma, m: Mudanca, texto: string, volta: Mudanca): Promise<boolean> {
@@ -54,34 +55,36 @@
   <Abas nome="Quais clínicas" opcoes={[{ v: 'todas', t: 'Todas', n: casas.length }, { v: 'pedem', t: 'Precisam de você', n: quantas('pedem') }, { v: 'chegando', t: 'Chegando', n: quantas('chegando') }, { v: 'fora', t: 'Paradas', n: quantas('fora') }]} valor={aba} onmuda={(x) => (aba = x)} naFaixa />
   <span class="cresce"></span>
   <Acha bind:valor={busca} nome="Achar clínica ou pessoa" dica="Achar clínica" />
+  <button class="bt" onclick={(e) => (pop = { q: 'avisa', de: origemDe(e) })}>Avisar clínicas</button>
   <button class="bt tinta" onclick={(e) => (pop = { q: 'nova', de: origemDe(e) })}>Criar clínica</button>
 </Faixa>
 <div class="pagina-p">
   {#if vistas.length}
     <Tabela nome="Clínicas" vez={vistas.map((l) => l.c.id).join()}>
-      {#snippet alto()}<th>Clínica</th><th>Como está</th><th class="larga">Contrato</th><th>Pessoas</th><th class="larga">Plano</th><th>Último uso</th><th><span class="so-leitor">Próximo passo</span></th>{/snippet}
+      {#snippet alto()}<th class="nome">Clínica</th><th>Como está</th><th class="larga">Contrato</th><th>Pessoas</th><th class="larga">Plano</th><th>Último uso</th><th><span class="so-leitor">Próximo passo</span></th>{/snippet}
       {#snippet linhas()}
         {#each vistas as { c, p, s } (c.id)}
           <tr class="toca" data-id={c.id} onclick={naLinha((e) => (pop = { q: c.id, de: origemDe(e) }))}>
             <td class="um"><Quem nome={c.nome} sub={c.endereco} fraco={s.nivel === 'fora'} onabre={(e) => (pop = { q: c.id, de: origemDe(e) })} /></td>
-            <td class="tres estado"><Saude {s} /></td>
+            <td class="tres estado"><Saude {s} />{#if c.pedidos.length}<small class="pediu">Pediu {plural(c.pedidos.length, 'recurso', 'recursos')}</small>{/if}</td>
             <td class="larga">{#if c.situacao === 'implantacao'}<span class="gotas" aria-hidden="true">{#each PASSOS as _, k (k)}<i class={{ cheia: k < c.passo - 1, vez: k === c.passo - 1 }}></i>{/each}</span><small>{c.passo} de 5, {PASSOS[c.passo - 1]!.toLowerCase()}</small>{:else}<span class={['etiqueta', SITUACAO[c.situacao].tom]}>{SITUACAO[c.situacao].t}</span>{/if}</td>
             <td class="dois">{#if p?.usuarios_ate}<span class="cabe">{c.usuarios} de {p.usuarios_ate}<i style:--p={Math.min(1, c.usuarios / p.usuarios_ate)} class={{ cheio: c.usuarios >= p.usuarios_ate }}></i></span>{:else}{c.usuarios}{/if}</td>
-            <td class="larga">{c.plano.nome}{#if p}<small>{reais(p.preco)} por mês</small>{/if}</td>
+            <td class="larga">{c.plano.nome}<small>{reais(precoReal(c, planos))} por mês{c.valor === null ? '' : ', combinado'}</small></td>
             <td class="quatro apagado">{usou(c, agora)}</td>
             <td class="acao">{#if c.situacao === 'implantacao'}<button class="bt" onclick={() => passo(c)}>{c.passo < 5 ? 'Passo pronto' : 'Pôr no ar'}</button>{/if}</td>
           </tr>
         {/each}
       {/snippet}
     </Tabela>
-    <p class="miudo">{plural(pagam.length, 'clínica paga', 'clínicas pagam')} {reais(pagam.reduce((t, l) => t + (l.p?.preco ?? 0), 0))} por mês na soma dos planos. {plural(casas.reduce((t, c) => t + c.usuarios, 0), 'pessoa usa', 'pessoas usam')} a Silvea.</p>
+    <p class="miudo">{plural(pagam.length, 'clínica paga', 'clínicas pagam')} {reais(pagam.reduce((t, l) => t + precoReal(l.c, planos), 0))} por mês. {plural(casas.reduce((t, c) => t + c.usuarios, 0), 'pessoa usa', 'pessoas usam')} a Silvea.</p>
   {:else if !casas.length}<Vazio titulo="Nenhuma clínica ainda" texto="Nome, endereço e quem responde por ela. A agenda, o horário e a primeira pessoa já nascem prontos."><button class="bt tinta" onclick={(e) => (pop = { q: 'nova', de: origemDe(e) })}>Criar a primeira</button></Vazio>
   {:else if busca.trim()}<Vazio titulo={`Nenhuma clínica com "${busca.trim()}"`} texto="Procure pelo nome, pelo endereço ou por quem responde."><button class="bt" onclick={() => { busca = ''; aba = 'todas'; }}>Ver todas</button></Vazio>
   {:else}<Vazio titulo={aba === 'pedem' ? 'Ninguém precisa de você agora' : aba === 'chegando' ? 'Nenhuma clínica chegando' : 'Nenhuma clínica parada'} texto={aba === 'pedem' ? 'Aparece aqui quem parou de entrar, quem encheu o plano e quem você marcou para acompanhar.' : ''} />{/if}
 </div>
 
-{#if pop?.q === 'nova'}{#await import('./PopNova.svelte') then { default: PopNova }}<PopNova {planos} de={pop!.de} onfecha={() => (pop = null)} {onmudou} />{/await}
-{:else if pop && aberta}{#await import('./PopClinica.svelte') then { default: PopClinica }}<PopClinica c={aberta!} {planos} de={pop!.de} onfecha={() => (pop = null)} {faz} {passo} {onmudou} />{/await}{/if}
+{#if pop?.q === 'nova'}{#await import('./PopNova.svelte') then { default: PopNova }}<PopNova {planos} de={pop!.de!} onfecha={() => (pop = null)} {onmudou} />{/await}
+{:else if pop?.q === 'avisa'}{#await import('./PopAviso.svelte') then { default: PopAviso }}<PopAviso {casas} de={pop!.de!} onfecha={() => (pop = null)} />{/await}
+{:else if pop && aberta}{#await import('./PopClinica.svelte') then { default: PopClinica }}<PopClinica c={aberta!} {planos} de={pop!.de} onfecha={() => (pop = null)} {faz} {passo} {onmudou} onmexeu={onvelha} />{/await}{/if}
 
 <style>
   small {
@@ -91,6 +94,15 @@
   }
   .estado {
     max-width: 320px;
+  }
+  @media (min-width: 1000px) {
+    .nome {
+      min-width: 170px;
+    }
+  }
+  .pediu {
+    color: var(--atencao);
+    font-weight: 550;
   }
   .gotas {
     display: flex;

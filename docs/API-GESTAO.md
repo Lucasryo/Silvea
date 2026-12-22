@@ -341,16 +341,28 @@ A televisão abre `/tv`, sem usuário nem senha. O segredo fica só no aparelho 
 ## Plataforma (`servidor/crates/plataforma`)
 Só no endereço `painel.<base>`, com outra sessão (cookie `silvea_plataforma`, 8 horas) e outro papel no banco, que não enxerga paciente, prontuário nem agenda. Nos outros endereços `/plataforma/*` é 404, e em `painel` todo o resto da API é 404. A primeira pessoa nasce no servidor: `silvea plataforma <e-mail> <nome>`, com a senha na entrada padrão.
 
-`ClinicaDaPlataforma`: `{id, nome, slug, endereco, area, situacao, passo, aviso, plano: {id, nome}, responsavel, desde, usuarios, modulos: [ids ligados], usada_em, versao}`. Situações: `implantacao`, `ativa`, `atencao`, `suspensa`, `encerrada`. A implantação tem 5 passos.
+`ClinicaDaPlataforma`: `{id, nome, slug, endereco, area, situacao, passo, aviso, plano: {id, nome}, responsavel, desde, usuarios, modulos: [ids ligados], usada_em, versao, valor, dia_vence, telefone, email, pedidos: [id de módulo], experimenta: [{modulo, ate}], uso: [14 números]}`. `valor` nulo é o preço do plano. `uso` conta pessoas por dia, do mais antigo até hoje. Situações: `implantacao`, `ativa`, `atencao`, `suspensa`, `encerrada`. A implantação tem 5 passos.
 
 | Rota | O que faz |
 |---|---|
 | `POST /plataforma/entrar` `{email, senha}`, `POST /plataforma/sair`, `GET /plataforma/eu` | Cinco erros prendem por 5 minutos. A senha certa nunca entra sozinha: 200 `{falta: codigo ou ligar, passe, segundos}`, e segue como em Segundo fator, com `/plataforma/entrar/ligar` e `/plataforma/entrar/codigo`. Sem aparelho confiável. 409 `sem_cofre` quando o servidor subiu sem a chave |
-| `GET /plataforma/planos` | `{itens: [{id, nome, preco, usuarios_ate}]}` |
+| `GET /plataforma/planos` | `{itens: [{id, nome, preco, usuarios_ate, fora, versao}]}`. `fora` são os recursos que o plano não leva |
+| `PUT /plataforma/planos/{id}` `{versao, nome, preco, usuarios_ate, fora}` | `versao` 0 cria. Vale na hora para todas as clínicas do plano. 422 `plano_invalido`, `recurso_da_base` |
 | `GET /plataforma/clinicas?situacao&busca&cursor` | `{itens: [ClinicaDaPlataforma], cursor, somas: {situação: n}}` |
 | `POST /plataforma/clinicas` `{id?, nome, slug, plano, area?, responsavel, email}` | Cria a clínica, o contrato, a primeira gerência e as listas iniciais numa transação. `senha_inicial` aparece só nesta resposta; repetir com o mesmo `id` antes de alguém entrar sorteia outra, depois vem nula. 409 `slug_repetido`, 422 `slug_reservado` |
-| `PATCH /plataforma/clinicas/{id}` `{versao, plano?, situacao?, passo?, area?, responsavel?, aviso?}` | Suspender e encerrar pedem `aviso`, que a gerência lê no painel. Nunca apaga |
+| `PATCH /plataforma/clinicas/{id}` `{versao, plano?, situacao?, passo?, area?, responsavel?, aviso?, valor?, dia_vence?, telefone?, email?}` | `valor` negativo volta ao preço do plano, e telefone ou e-mail em branco limpam. Suspender e encerrar pedem `aviso`, que a gerência lê no painel. Nunca apaga |
+| `POST /plataforma/clinicas/{id}/anotar` `{texto}` | De 3 a 600 letras. Vai para o histórico |
+| `GET /plataforma/recursos`, `GET /plataforma/recursos/{id}` | A lista traz `mapa`, uma letra por clínica na ordem de `clinicas`: `u` usa, `p` pode e não usa, `f` está fora. Um só traz cada clínica com `{usa, fora, no_plano, propria, excecao, ate, versao, lugar, pediu}` e `saude`, as falhas antes e depois da última mudança |
+| `PUT /plataforma/recursos/{id}` `{versao, alcance, porcentagem?, motivo?}` | `alcance`: `todas`, `parte` ou `nenhuma`. Parar pede motivo, que a gerência lê. Entra primeiro quem tem o menor `lugar`: subir a porcentagem nunca tira de quem já tem. 409 `fixo`, `em_breve`, `versao_antiga` |
+| `GET /plataforma/clinicas/{id}/recursos`, `PUT /plataforma/clinicas/{id}/recursos/{modulo}` `{versao, estado, ate?}` | `estado`: `ligado` dá mesmo fora do plano, `fora` tira, `plano` desfaz a exceção. `ate` empresta até o dia. Dar um leva junto aquilo de que ele depende, e responde o pedido. 409 `parado` |
+| `GET /plataforma/cobranca?mes=AAAA-MM`, `PUT /plataforma/cobranca/{clinica}/{AAAA-MM}` `{versao, situacao, valor, em?, como?}` | `aberta`, `paga` ou `perdoada`. Nada cobra nem suspende sozinho |
+| `GET /plataforma/sistema` | `{agora, alertas, servidores, linha, fatos, marcas, movimento, banco, falhas}`. `linha` são as últimas 24 horas em 288 pedaços de cinco minutos. A rota que falhou aparece pelo desenho, `GET /pacientes/{id}`, nunca pelo endereço pedido |
+| `GET`, `POST /plataforma/equipe` `{nome, email, codigo}`, `PATCH /plataforma/equipe/{id}` `{ativo, codigo}` | Pôr e tirar gente pede o código do aplicativo de quem faz. `senha_inicial` aparece uma vez. Ninguém tira o próprio acesso |
+| `GET`, `POST /plataforma/comunicados` `{id?, texto, ate, clinica_id?}`, `POST /plataforma/comunicados/{id}/recolher` | Recado no alto da tela. Sem `clinica_id` vai para todas |
 | `GET /plataforma/historico?clinica_id&cursor` | `{itens: [{id, quando, acao, quem, clinica, detalhe}], cursor}` |
+
+### Quando uma clínica alcança um recurso
+Nesta ordem, e a primeira que responde vale: parado em todas, fora; exceção da clínica dentro do prazo, dada ou tirada; plano que não leva, fora; saindo aos poucos e ainda não chegou nela, fora; o resto, dentro. Dentro não é ligado: quem liga e desliga é a gerência da clínica. Está em `nucleo/src/modulos.rs`.
 
 ## Cadastro (`servidor/crates/cadastro`)
 Eventos ao vivo: `paciente` (junção e importação no fim), `anexo` e `exame`, só com o id. Motivo tem de 5 a 200 letras (422 `falta_motivo`). O histórico guarda o nome dos campos que mudaram, nunca o valor.

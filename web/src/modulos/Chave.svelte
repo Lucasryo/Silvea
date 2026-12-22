@@ -4,7 +4,7 @@
   const { nome, on, espera = false, onmuda }: Props = $props();
 </script>
 
-<button role="switch" aria-checked={on} aria-label={nome} aria-busy={espera} onclick={onmuda}><span class="trilho"><i></i><b></b></span></button>
+<button type="button" role="switch" aria-checked={on} aria-label={nome} aria-busy={espera} onclick={onmuda}><span class="trilho"><i></i><b></b></span></button>
 
 <style>
   button {

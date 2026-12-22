@@ -21,6 +21,7 @@ it('quem está pior vem primeiro, e quem saiu fica no fim', () => {
 it('o último uso se lê como se fala', () => {
   expect(usou({ usada_em: null }, agora)).toBe('Ninguém entrou');
   expect(usou({ usada_em: '2026-12-21T12:00:00Z' }, agora)).toBe('Hoje');
+  expect(usou({ usada_em: '2026-12-15T12:00:00Z' }, agora)).toBe('Há 6 dias');
 });
 it('o endereço nasce do nome', () => {
   expect(slugDe('Clínica Ipê Sul')).toBe('ipe-sul');
@@ -34,11 +35,21 @@ it('o convite leva endereço, e-mail e senha, sem travessão', () => {
 });
 it('o histórico diz só o que mudou', () => {
   const r = (acao: string, detalhe: Record<string, unknown>) => ({ id: '1', quando: '', acao, quem: '', clinica: null, detalhe });
-  const planos = [{ id: 'a', nome: 'Um', preco: 1, usuarios_ate: 1 }, { id: 'b', nome: 'Dois', preco: 1, usuarios_ate: 9 }];
+  const planos = [{ id: 'a', nome: 'Um', preco: 1, usuarios_ate: 1, fora: [], versao: 1 }, { id: 'b', nome: 'Dois', preco: 1, usuarios_ate: 9, fora: [], versao: 1 }];
   expect(conta(r('mudou_contrato', { de: { plano: 'a', situacao: 'ativa', passo: 5 }, para: { plano: 'b', situacao: 'ativa', passo: 5 } }), planos)).toBe('trocou o plano Um por Dois');
   const b = { plano: 'a', situacao: 'implantacao', passo: 2, aviso: null };
   const m = (para: object): string => conta(r('mudou_contrato', { de: b, para: { ...b, ...para } }), planos);
   expect(m({ passo: 3 })).toBe('foi para o passo 3, dados do sistema antigo');
   expect(m({ passo: 5, situacao: 'ativa', plano: 'b' })).toBe('passou de chegando para ativa e trocou o plano Um por Dois');
   expect(m({})).toBe('mudou o cadastro');
+});
+it('o histórico conta o que mudou nos recursos, no plano e no dinheiro', () => {
+  const planos = [{ id: 'a', nome: 'Um', preco: 1, usuarios_ate: 1, fora: [], versao: 1 }];
+  const d = (acao: string, detalhe: Record<string, unknown>): string => conta({ id: '1', quando: '', acao, quem: '', clinica: null, detalhe }, planos);
+  expect(d('mudou_recurso', { nome: 'Pix', motivo: 'defeito', para: { alcance: 'nenhuma', porcentagem: 0 } })).toBe('parou Pix em todas as clínicas: defeito');
+  expect(d('mudou_recurso', { nome: 'Pix', motivo: null, para: { alcance: 'parte', porcentagem: 20 } })).toBe('liberou Pix para 20% das clínicas');
+  expect(d('mudou_recurso_da_clinica', { nome: 'Margem', juntos: ['Estoque'], para: 'ligado', ate: '2027-01-05' })).toMatch(/^emprestou Margem e Estoque até /);
+  expect(d('mudou_recurso_da_clinica', { nome: 'Margem', juntos: [], para: 'fora', ate: null })).toBe('tirou Margem');
+  expect(d('marcou_mensalidade', { mes: '2026-12-01', situacao: 'perdoada', valor: 100, como: null })).toBe('perdoou a mensalidade de dezembro');
+  expect(d('mudou_plano', { nome: 'Um', criou: false, preco: { de: 100, para: 100 }, saiu: ['Estoque'], entrou: [] })).toBe('mudou o plano Um: perdeu Estoque');
 });

@@ -5,6 +5,7 @@ set -euo pipefail
 . "$(dirname "$0")/comum.sh"
 tranca 3600
 tipo=${1:-$([ "$(date +%u)" = 7 ] && echo full || echo diff)}
-guarda --type="$tipo" backup
+guarda --type="$tipo" backup || { marca copia false "a cópia $tipo não terminou"; para "a cópia $tipo não terminou"; }
 date +%s >.ultima-copia
+marca copia true "$tipo"
 diz "Cópia $tipo guardada fora da máquina."

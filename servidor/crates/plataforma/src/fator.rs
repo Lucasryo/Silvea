@@ -77,12 +77,12 @@ pub struct ComCodigo {
 }
 
 /// O que o código mudou: ligou agora, ou foi por reserva.
-struct Passou {
+pub struct Passou {
     ligou: bool,
     reserva: bool,
 }
 
-async fn confere(casa: &Casa, tx: &mut Tx, id: Uuid, digitado: &str) -> Resposta<Result<Passou, Erro>> {
+pub async fn confere(casa: &Casa, tx: &mut Tx, id: Uuid, digitado: &str) -> Resposta<Result<Passou, Erro>> {
     let lido = match fator::le(digitado) {
         Ok(l) => l,
         Err(e) => return Ok(Err(e)),

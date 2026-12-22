@@ -27,10 +27,12 @@ if [ "$qual" != volta ]; then
 fi
 if sobe "$nova"; then
   poe SILVEA_IMAGEM_ANTERIOR "$atual"
+  marca troca true "$([ "$qual" = volta ] && echo 'Voltou para' || echo 'Subiu') ${nova##*:}"
   diz "No ar: $nova. Para voltar: ./troca.sh volta"
 else
   diz "A versão nova não ficou de pé. Voltando para $atual."
   docker compose logs --tail 15 silvea1 >&2 || true
   sobe "$atual" || para "a anterior também não subiu. Veja docker compose ps"
+  marca troca false "a versão ${nova##*:} não ficou de pé e a anterior voltou"
   para "a versão $nova foi recusada, e $atual continua no ar"
 fi

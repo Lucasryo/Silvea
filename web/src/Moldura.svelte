@@ -4,6 +4,7 @@
   import { liga, rota } from './nucleo/rota.svelte';
   import { conversas } from './nucleo/conversas.svelte';
   import { pedidos } from './nucleo/pedidos.svelte';
+  import { comunicados } from './nucleo/comunicados.svelte';
   import { sessao } from './nucleo/sessao.svelte';
   import type { Tela } from './nucleo/telas';
   import { horaDe } from './nucleo/tempo';
@@ -81,6 +82,7 @@
   const mae = $derived(atual?.dentro ? telas.find((t) => t.raiz === atual.dentro) : undefined);
   const naBarra = $derived(noMenu.length > 4 ? noMenu.slice(0, 3) : noMenu);
   const resto = $derived(noMenu.slice(naBarra.length));
+  $effect(() => comunicados.liga());
   // O desfazer vale no sistema inteiro. A gaveta e o cartão dele só carregam quando alguém pede.
   $effect(() => passos.liga());
   let Camada = $state.raw<Component | null>(null);
@@ -149,6 +151,7 @@
   </header>
 
   <main id="tela" tabindex="-1">
+    {#each comunicados.itens as c (c.id)}<p class="recado sem-papel surge" role="status"><b>Silvea</b><span class="cresce">{c.texto}</span><button class="bt solto" onclick={() => comunicados.vi(c.id)}>Entendi</button></p>{/each}
     {#if clinica.suspensa}<p class="so-leitura sem-papel" role="status">A clínica está só para leitura. Nada se perdeu: dá para ler, imprimir e baixar.</p>{/if}
     {#if falhou}
       <Vazio titulo="A tela não abriu" texto="Pode ser a internet."><button class="bt tinta" onclick={() => location.reload()}>Tentar de novo</button></Vazio>
@@ -222,6 +225,16 @@
     padding: 9px 24px;
     background: var(--atencao-suave);
     color: var(--atencao);
+    font-weight: 600;
+  }
+  .recado {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 12px 6px 24px;
+    background: var(--suave);
+  }
+  .recado b {
     font-weight: 600;
   }
   .pula {

@@ -3,7 +3,7 @@
   import Chave from '../modulos/Chave.svelte';
   import PopModulo from '../modulos/PopModulo.svelte';
   import PopQuem from '../modulos/PopQuem.svelte';
-  import { breve, dizQuem, escolhido, faltam, filtra, fixo, funciona, GRUPOS, NO_AR, param, type Uso } from '../modulos/regra';
+  import { barrado, breve, dizQuem, escolhido, faltam, filtra, fixo, funciona, GRUPOS, NO_AR, param, type Uso } from '../modulos/regra';
   import { ehErro, le, pede, recado } from '../nucleo/api';
   import { avisos, festa } from '../nucleo/avisos.svelte';
   import { aoVivo } from '../nucleo/sessao.svelte';
@@ -23,6 +23,8 @@
   import Vazio from '../pecas/Vazio.svelte';
 
   let todos = $state.raw<Modulo[]>([]);
+  let pediu = $state.raw<string[]>([]);
+  let motivos = $state.raw<Record<string, string>>({});
   let equipe = $state.raw<PessoaEquipe[] | null>(null);
   let erro = $state('');
   let filtro = $state<'tudo' | 'ligados' | 'teste'>('tudo');
@@ -34,15 +36,18 @@
   const eu = $derived(sessao.eu!.usuario.id);
   const alvo = $derived(pop && todos.find((m) => m.id === pop!.id));
   // Só o que funciona hoje. O que ainda está sendo feito não aparece: ninguém compra promessa.
-  const mostra = $derived(todos.filter((m) => !breve(m) && NO_AR.has(m.id)));
+  const mostra = $derived(todos.filter((m) => !breve(m) && NO_AR.has(m.id) && m.fora !== 'ainda_nao'));
   const vistos = $derived(filtra(mostra, '', filtro === 'tudo' ? 'usar' : filtro, busca));
-  const grupos = $derived(GRUPOS.map((g) => { const m = vistos.filter((x) => x.grupo === g.v); return { ...g, m, on: m.filter(escolhido).length }; }).filter((g) => g.m.length));
+  const grupos = $derived(GRUPOS.map((g) => { const m = vistos.filter((x) => x.grupo === g.v); return { ...g, m, on: m.filter((x) => escolhido(x) && !barrado(x)).length }; }).filter((g) => g.m.length));
   const nome = (id: string): string => primeiro(equipe?.find((p) => p.id === id)?.nome ?? (id === eu ? sessao.eu!.usuario.nome : 'uma pessoa'));
-  const emTeste = $derived(mostra.find((m) => m.estado === 'teste' && m.versao > 0 && funciona(todos, m)));
+  const emTeste = $derived(mostra.find((m) => m.estado === 'teste' && m.versao > 0 && !barrado(m) && funciona(todos, m)));
 
   async function carrega(): Promise<void> {
     try {
-      todos = (await le<{ itens: Modulo[] }>('/modulos')).itens;
+      const r = await le<{ itens: Modulo[]; pedidos: string[]; motivos: Record<string, string> }>('/modulos');
+      todos = r.itens;
+      pediu = r.pedidos;
+      motivos = r.motivos;
       erro = '';
     } catch (e) {
       erro = recado(e);
@@ -101,13 +106,23 @@
     } else if (faltam(todos, m).length) pop = { q: 'junto', id: m.id, de };
     else void liga(m);
   }
+  async function quer(m: Modulo): Promise<void> {
+    pediu = [...pediu, m.id];
+    try {
+      await pede('POST', `/modulos/${m.id}/pedir`);
+      avisos.mostra(`Pedido enviado. A Silvea responde sobre ${m.nome}.`);
+    } catch (e) {
+      pediu = pediu.filter((x) => x !== m.id);
+      avisos.ruim(recado(e));
+    }
+  }
   async function guarda(m: Modulo, u: Uso): Promise<void> {
     if (await grava(m, u)) avisos.mostra(`${m.nome}: ${dizQuem(u, nome).replace(/^./, (c) => c.toLowerCase())}`, () => void grava(agora(m.id), uso(m, m.estado)));
   }
 </script>
 
 <Faixa>
-  <Abas nome="Mostrar" opcoes={[{ v: 'tudo', t: 'Todos' }, { v: 'ligados', t: 'Ligados', n: todos.length ? mostra.filter(escolhido).length : undefined }, { v: 'teste', t: 'Em teste', n: todos.length ? mostra.filter((m) => escolhido(m) && m.estado === 'teste').length : undefined }]} valor={filtro} onmuda={(v) => (filtro = v)} naFaixa />
+  <Abas nome="Mostrar" opcoes={[{ v: 'tudo', t: 'Todos' }, { v: 'ligados', t: 'Ligados', n: todos.length ? mostra.filter((m) => escolhido(m) && !barrado(m)).length : undefined }, { v: 'teste', t: 'Em teste', n: todos.length ? mostra.filter((m) => escolhido(m) && m.estado === 'teste').length : undefined }]} valor={filtro} onmuda={(v) => (filtro = v)} naFaixa />
   <span class="cresce"></span>
   <Acha bind:valor={busca} nome="Procurar módulo" dica="Faltas, Pix, foto" />
 </Faixa>
@@ -126,15 +141,17 @@
           {#each grupos as g (g.v)}
             <tr class="dia"><td class="inteira" colspan="3">{g.t}<span>{g.on ? `${g.on} de ${g.m.length} ${g.on === 1 ? 'ligado' : 'ligados'}` : ''}</span></td></tr>
             {#each g.m as m (m.id)}
-              {const on = $derived(escolhido(m))}
+              {const on = $derived(escolhido(m) && !barrado(m))}
               <tr data-id={m.id} class="toca" onclick={naLinha((e) => (pop = { q: 'ver', id: m.id, de: origemDe(e) }))}>
-                <td class="um"><Quem nome={m.nome} sub={m.texto} fraco={!on} onabre={(e) => (pop = { q: 'ver', id: m.id, de: origemDe(e) })} /></td>
+                <td class="um"><Quem nome={m.nome} sub={m.fora === 'parado' ? (motivos[m.id] ?? m.texto) : m.texto} fraco={!on} onabre={(e) => (pop = { q: 'ver', id: m.id, de: origemDe(e) })} /></td>
                 <td class="inteira quem">
-                  {#if on && !fixo(m) && !funciona(todos, m)}<button class="bt parado" onclick={(e) => (pop = { q: 'junto', id: m.id, de: origemDe(e) })}>Falta {faltam(todos, m)[0]!.nome}</button>
+                  {#if m.fora === 'parado'}<span class="etiqueta atencao">Parado pela Silvea</span>
+                  {:else if m.fora === 'plano'}<span class="apoio">{pediu.includes(m.id) ? 'Pedido enviado' : 'Fora do plano de vocês'}</span>
+                  {:else if on && !fixo(m) && !funciona(todos, m)}<button class="bt parado" onclick={(e) => (pop = { q: 'junto', id: m.id, de: origemDe(e) })}>Falta {faltam(todos, m)[0]!.nome}</button>
                   {:else if on && !fixo(m)}<button class={['bt solto', { teste: m.estado === 'teste' }]} aria-label="Quem usa {m.nome}: {dizQuem(m, nome)}" onclick={(e) => (pop = { q: 'quem', id: m.id, de: origemDe(e) })}>{dizQuem(m, nome)}<Icone nome="baixo" /></button>
                   {:else if fixo(m)}<span class="apoio">Todos</span>{/if}
                 </td>
-                <td class="acao dois">{#if fixo(m)}<span class="etiqueta">Sempre ligado</span>{:else}<Chave nome={m.nome} {on} espera={indo.includes(m.id)} onmuda={(e) => vira(m, origemDe(e))} />{/if}</td>
+                <td class="acao dois">{#if m.fora === 'plano'}{#if !pediu.includes(m.id)}<button class="bt" aria-label="Quero usar {m.nome}" onclick={() => quer(m)}>Quero usar</button>{/if}{:else if m.fora === 'parado'}<span class="so-leitor">Volta sozinho</span>{:else if fixo(m)}<span class="etiqueta">Sempre ligado</span>{:else}<Chave nome={m.nome} {on} espera={indo.includes(m.id)} onmuda={(e) => vira(m, origemDe(e))} />{/if}</td>
               </tr>
             {/each}
           {/each}
@@ -150,7 +167,7 @@
   {const de = pop.de}
   {const m = $derived(alvo)}
   {#if pop.q === 'ver'}
-    {#key pop.id}<PopModulo {m} {todos} quem={dizQuem(m, nome)} {de} onfecha={() => (pop = null)} onvira={(d) => vira(agora(m.id), d)} onquem={(d) => (pop = { q: 'quem', id: m.id, de: d })} onabre={(x, d) => (pop = { q: 'ver', id: x.id, de: d })} />{/key}
+    {#key pop.id}<PopModulo {m} {todos} motivo={motivos[m.id] ?? ''} pedido={pediu.includes(m.id)} onquer={() => quer(m)} quem={dizQuem(m, nome)} {de} onfecha={() => (pop = null)} onvira={(d) => vira(agora(m.id), d)} onquem={(d) => (pop = { q: 'quem', id: m.id, de: d })} onabre={(x, d) => (pop = { q: 'ver', id: x.id, de: d })} />{/key}
   {:else if pop.q === 'quem'}<PopQuem {m} {equipe} {eu} {de} onfecha={() => (pop = null)} onguarda={(u) => guarda(m, u)} />
   {:else if pop.q === 'junto'}
     {const f = $derived(faltam(todos, m))}
@@ -214,7 +231,7 @@
     font-size: 13px;
   }
   @media (max-width: 760px) {
-    .quem:not(:has(button)) {
+    .quem:not(:has(button, .etiqueta)) {
       display: none !important;
     }
   }

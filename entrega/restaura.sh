@@ -24,27 +24,30 @@ espera() {
 }
 
 no_ar=$(docker compose ps -q --status running banco)
-marca=""
+ultimo=""
 if [ -n "$no_ar" ]; then
   # O último registro que existe agora precisa estar na cópia. `check` manda o que falta e espera chegar lá.
-  marca=$(no_banco -c "select max(quando) from auditoria")
+  ultimo=$(no_banco -c "select max(quando) from auditoria")
   guarda check
 fi
 
+# Enquanto a prova não chega ao fim, sair é ter falhado: o painel fica sabendo.
 limpa() { docker compose rm -fsv volta >/dev/null 2>&1 || true; docker volume rm -f silvea_volta >/dev/null 2>&1 || true; }
-trap limpa EXIT
+trap 'limpa; marca prova false "a cópia não voltou inteira"' EXIT
 limpa
 diz "Trazendo a cópia para um banco à parte."
 docker compose --profile volta run --rm --no-deps -T volta pgbackrest --stanza=silvea "${alvo[@]}" restore </dev/null
 docker compose --profile volta up -d --no-deps volta
 espera volta || para "a cópia não abriu"
 docker compose exec -T volta psql -qX -v ON_ERROR_STOP=1 -U silvea_dono -d silvea <confere.sql
-if [ -z "$quando" ] && [ -n "$marca" ]; then
-  tem=$(docker compose exec -T volta psql -qAtX -U silvea_dono -d silvea -c "select max(quando) >= '$marca' from auditoria")
-  [ "$tem" = t ] || para "a cópia voltou, mas sem o registro mais novo ($marca)"
+if [ -z "$quando" ] && [ -n "$ultimo" ]; then
+  tem=$(docker compose exec -T volta psql -qAtX -U silvea_dono -d silvea -c "select max(quando) >= '$ultimo' from auditoria")
+  [ "$tem" = t ] || para "a cópia voltou, mas sem o registro mais novo ($ultimo)"
 fi
 limpa
+trap - EXIT
 date +%s >.ultima-prova
+marca prova true
 diz "A cópia volta."
 [ "$modo" = valer ] || exit 0
 
@@ -58,7 +61,6 @@ novo="silvea_dados_$(date +%Y%m%d%H%M%S)"
 docker compose stop https balanceador silvea1 silvea2 >/dev/null 2>&1 || true
 # Ao parar, o banco manda para o depósito o que ainda não tinha ido.
 docker compose stop -t 300 banco
-trap - EXIT
 volta_atras() { poe VOLUME_DADOS "$antigo"; para "não deu. O banco antigo está no volume $antigo: docker compose up -d volta tudo como estava"; }
 poe VOLUME_DADOS "$novo"
 docker compose run --rm --no-deps -T -u postgres banco pgbackrest --stanza=silvea "${alvo[@]}" restore </dev/null || volta_atras
@@ -68,5 +70,7 @@ no_banco <confere.sql || volta_atras
 docker compose up -d --wait
 guarda --type=full backup
 date +%s >.ultima-copia
+marca copia true full
+marca prova true
 diz "No ar com o banco da cópia. O anterior continua guardado no volume $antigo."
 diz "Quando tiver certeza de que não precisa dele: docker volume rm $antigo"

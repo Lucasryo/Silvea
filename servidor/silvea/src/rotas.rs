@@ -14,6 +14,7 @@ use nucleo::{
     App, Erro,
     desfazer::{self, Motor},
     limites::admite,
+    medidas::mede,
     vigia::vigia,
 };
 use serde_json::{Value, json};
@@ -88,6 +89,8 @@ pub fn todas(app: App, web: &str, ia: Ia) -> Router {
         .merge(cadastro::rotas_de_arquivo())
         // No endereço `painel` só a plataforma responde, e só lá ela responde.
         .layer(from_fn_with_state(app.clone(), plataforma::separa))
+        // Por fora de tudo o que é nosso: conta também o que foi recusado antes de chegar à rota.
+        .layer(from_fn_with_state(app.clone(), mede))
         // Resposta da API pode ter dado de saúde: ninguém no caminho guarda.
         .layer(SetResponseHeaderLayer::if_not_present(
             header::CACHE_CONTROL,

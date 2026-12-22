@@ -39,7 +39,7 @@
 </script>
 
 <div class="pagina-p">
-  <p class="apoio">{casa ? `Só o que foi feito em ${casa.nome}.` : 'Toda mudança em contrato de clínica, com o nome de quem fez.'} {#if casa}<button class="bt link" onclick={() => so(null)}>Ver todas</button>{/if}</p>
+  <p class="apoio">{casa ? `Só o que foi feito em ${casa.nome}.` : 'Tudo o que a equipe Silvea fez, com nome e hora.'} {#if casa}<button class="bt link" onclick={() => so(null)}>Ver todas</button>{/if}</p>
   {#if erro}<p class="erro" role="alert">{erro} <button class="bt link" onclick={() => busca()}>Tentar de novo</button></p>
   {:else if !v.length}{#if !indo}<Vazio titulo="Nada feito ainda" texto="Criar, suspender, trocar plano e avançar um passo aparecem aqui." />{/if}
   {:else}<Tabela nome="Histórico da equipe Silvea">

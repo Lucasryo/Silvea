@@ -7,7 +7,8 @@
 | 3 | Telas da onda 2 no visual de `IDENTIDADE.md` | pronta |
 | 4 | Desfazer tudo, papel em PDF, assinatura com certificado A1, relatórios e relatório do dia, opinião do paciente, recibos e notas | pronta. A nota espera o endereço do governo e o certificado da empresa |
 | 5 | Cadastro completo, importação, anexos e exames, contatos e campanhas, planos da clínica, IA e consulta falada, sala de espera, presença pelo celular | pronta. IA e voz esperam o fornecedor |
-| 6 | Ligações com fora: WhatsApp oficial, Pix automático e boleto, convênio (TISS), SNCR | preparadas, esperam contrato |
+| 6 | Painel da Silvea: recursos por clínica, por plano e aos poucos, cobrança, saúde do sistema, equipe e recados às clínicas | pronta |
+| 7 | Ligações com fora: WhatsApp oficial, Pix automático e boleto, convênio (TISS), SNCR | preparadas, esperam contrato |
 
 ## O que depende de contrato ou decisão
 - **WhatsApp:** conta oficial. Até lá a mensagem fica pronta e a pessoa abre a conversa com um toque.

@@ -4,7 +4,7 @@ Valem para gente e para agente. Quem quebrar uma regra explica no pedido de muda
 
 ## Como o código se divide
 - `servidor/`: Rust. Um programa só, dividido em áreas: `nucleo`, `identidade`, `agenda`, `clinico`. Área depende do `nucleo`, nunca de outra área. Se uma precisa da outra, conversa pelo banco ou por evento.
-- `banco/migracoes/`: o esquema. `banco/exemplo.sql`: clínicas fictícias para desenvolver. `banco/exemplo-historia.sql`, depois dele: dois meses de passado. Os dois rodam quantas vezes for preciso.
+- `banco/migracoes/`: o esquema. `banco/exemplo.sql`: clínicas fictícias para desenvolver. `banco/exemplo-historia.sql`, depois dele: dois meses de passado. `banco/exemplo-painel.sql`: mais dez clínicas e um dia de movimento, para o painel da Silvea. Os três rodam quantas vezes for preciso.
 - `banco/catalogo/medicamentos.tsv`: quase dois mil remédios dos dados abertos da Anvisa, com a folha certa de cada um. Quem grava é o `silvea migrar`. Para atualizar, baixe a lista de preços da CMED e rode `python3 -I ferramentas/anvisa.py TA_PRECO_MEDICAMENTO.csv`. As listas da Portaria 344 estão escritas no script e pedem conferência de farmacêutico antes de vender. Remédios para emagrecer com retenção de receita ficaram fora: a folha deles ainda não existe.
 - `web/`: telas em Svelte 5 e TypeScript, geradas como arquivos estáticos.
 - `docs/API.md` é o contrato. Mudou a rota, muda o contrato no mesmo commit.

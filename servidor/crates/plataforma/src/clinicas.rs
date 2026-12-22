@@ -1,20 +1,25 @@
+use std::collections::HashMap;
+
 use axum::{Json, extract::State, http::StatusCode};
 use nucleo::{
     Erro, Resposta,
     banco::Tx,
     erro::{Busca, Caminho, Corpo},
     eventos::publica,
-    modulos::{MODULOS, Padrao},
     novo_id, senha,
     sessao::novo_token,
 };
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::{Value, json};
 use sqlx::FromRow;
 use time::{Date, OffsetDateTime, format_description::well_known::Rfc3339};
 use uuid::Uuid;
 
-use crate::{Casa, quem::Quem};
+use crate::{
+    Casa,
+    quem::Quem,
+    recursos::{Regua, hoje},
+};
 
 const PAGINA: usize = 50;
 const SITUACOES: [&str; 5] = ["implantacao", "ativa", "atencao", "suspensa", "encerrada"];
@@ -36,33 +41,50 @@ struct Linha {
     usuarios: i64,
     modulos: Vec<String>,
     usada_em: Option<OffsetDateTime>,
+    valor: Option<i64>,
+    dia_vence: i16,
+    telefone: Option<String>,
+    email: Option<String>,
+    pedidos: Vec<String>,
 }
 
-/// O banco manda só o que a clínica mudou, como `estoque desligado`. O resto é o padrão do código.
-fn ligados(mudou: &[String]) -> Vec<&'static str> {
-    MODULOS
-        .iter()
-        .filter(|m| {
-            let estado = mudou.iter().filter_map(|x| x.split_once(' ')).find(|(id, _)| *id == m.id);
-            match (m.padrao, estado) {
-                (Padrao::Fixo, _) => true,
-                (Padrao::EmBreve, _) => false,
-                (_, Some((_, e))) => e != "desligado",
-                (p, None) => p != Padrao::Desligado,
-            }
-        })
-        .map(|m| m.id)
-        .collect()
+/// Quantas pessoas usaram em cada um dos últimos 14 dias, do mais antigo para hoje.
+async fn dias_de_uso(tx: &mut Tx, ids: &[Uuid]) -> Resposta<HashMap<Uuid, [i64; 14]>> {
+    let l: Vec<(Uuid, i32, i64)> = sqlx::query_as(
+        "select clinica_id, 13 - ($2 - dia), count(*) from plataforma_uso_dias \
+         where clinica_id = any($1) and dia > $2 - 14 and dia <= $2 group by 1, 2",
+    )
+    .bind(ids)
+    .bind(hoje())
+    .fetch_all(&mut **tx)
+    .await?;
+    let mut m = HashMap::<_, [i64; 14]>::new();
+    for (c, i, n) in l {
+        if let Some(d) = usize::try_from(i).ok().and_then(|i| m.entry(c).or_default().get_mut(i)) {
+            *d = n;
+        }
+    }
+    Ok(m)
+}
+
+/// Junta à linha o que ela alcança e quanto usa.
+async fn completas(tx: &mut Tx, l: &[Linha], base: &str) -> Resposta<Vec<Value>> {
+    let ids: Vec<Uuid> = l.iter().map(|c| c.id).collect();
+    let regua = Regua::le(tx, Some(&ids)).await?;
+    let uso = dias_de_uso(tx, &ids).await?;
+    Ok(l.iter().map(|c| c.json(base, &regua, uso.get(&c.id))).collect())
 }
 
 impl Linha {
-    fn json(&self, base: &str) -> Value {
+    fn json(&self, base: &str, r: &Regua, uso: Option<&[i64; 14]>) -> Value {
         json!({
             "id": self.id, "nome": self.nome, "slug": self.slug, "endereco": format!("{}.{base}", self.slug),
             "area": self.area, "situacao": self.situacao, "passo": self.passo, "aviso": self.aviso,
             "plano": { "id": self.plano_id, "nome": self.plano }, "responsavel": self.responsavel,
-            "desde": self.desde.to_string(), "usuarios": self.usuarios, "modulos": ligados(&self.modulos),
+            "desde": self.desde.to_string(), "usuarios": self.usuarios, "modulos": r.funcionam(self.id, &self.plano_id, &self.modulos),
             "usada_em": self.usada_em.and_then(|t| t.format(&Rfc3339).ok()), "versao": self.versao,
+            "valor": self.valor, "dia_vence": self.dia_vence, "telefone": self.telefone, "email": self.email,
+            "pedidos": self.pedidos, "experimenta": r.experimenta(self.id), "uso": uso.copied().unwrap_or_default(),
         })
     }
 }
@@ -71,7 +93,10 @@ macro_rules! clinicas {
     ($filtro:literal) => {
         concat!(
             "select c.id, c.slug, c.nome, k.plano_id, p.nome as plano, k.area, k.situacao, k.passo, k.aviso, \
-                    k.responsavel, k.desde, k.versao, u.usuarios, u.modulos, u.usada_em \
+                    k.responsavel, k.desde, k.versao, u.usuarios, u.modulos, u.usada_em, \
+                    k.valor, k.dia_vence, k.telefone, k.email, \
+                    coalesce((select array_agg(x.modulo order by x.em) from recursos_pedidos x \
+                        where x.clinica_id = c.id and x.respondido_em is null), '{}') as pedidos \
              from (select c.id, c.slug, c.nome from clinicas c join contratos k on k.clinica_id = c.id ",
             $filtro,
             ") c join contratos k on k.clinica_id = c.id join planos p on p.id = k.plano_id \
@@ -109,16 +134,21 @@ pub async fn lista(State(casa): State<Casa>, _q: Quem, Busca(f): Busca<Filtro>) 
         sqlx::query_as("select situacao, count(*) from contratos group by situacao")
             .fetch_all(&mut *tx)
             .await?;
-    tx.commit().await?;
     let mais = l.len() > PAGINA;
     l.truncate(PAGINA);
     let cursor = l.last().filter(|_| mais).map(|c| c.id);
+    let itens = completas(&mut tx, &l, &casa.app.config.dominio_base).await?;
+    tx.commit().await?;
     let conta = |s: &str| contas.iter().find(|(k, _)| k == s).map_or(0, |(_, n)| *n);
-    let base = &casa.app.config.dominio_base;
     Ok(Json(json!({
-        "itens": l.iter().map(|c| c.json(base)).collect::<Vec<_>>(), "cursor": cursor,
+        "itens": itens, "cursor": cursor,
         "somas": SITUACOES.iter().map(|s| ((*s).to_owned(), json!(conta(s)))).collect::<serde_json::Map<_, _>>(),
     })))
+}
+
+async fn inteira(casa: &Casa, tx: &mut Tx, c: Linha) -> Resposta<Value> {
+    let mut l = completas(tx, &[c], &casa.app.config.dominio_base).await?;
+    Ok(l.pop().unwrap_or_default())
 }
 
 async fn uma(tx: &mut Tx, id: Uuid) -> Resposta<Linha> {
@@ -129,25 +159,7 @@ async fn uma(tx: &mut Tx, id: Uuid) -> Resposta<Linha> {
         .ok_or(Erro::NaoEncontrado)
 }
 
-#[derive(Serialize, FromRow)]
-pub struct Plano {
-    id: String,
-    nome: String,
-    /// Centavos por mês.
-    preco: i64,
-    usuarios_ate: Option<i32>,
-}
-
-pub async fn planos(State(casa): State<Casa>, _q: Quem) -> Resposta<Json<Value>> {
-    let l: Vec<Plano> = sqlx::query_as(
-        "select id, nome, preco, usuarios_ate from planos order by usuarios_ate nulls last limit 20",
-    )
-    .fetch_all(&casa.banco)
-    .await?;
-    Ok(Json(json!({ "itens": l })))
-}
-
-fn medido(t: &str, min: usize, max: usize, campo: &str) -> Resposta<String> {
+pub fn medido(t: &str, min: usize, max: usize, campo: &str) -> Resposta<String> {
     let t = t.trim();
     if (min..=max).contains(&t.chars().count()) {
         Ok(t.to_owned())
@@ -157,7 +169,7 @@ fn medido(t: &str, min: usize, max: usize, campo: &str) -> Resposta<String> {
 }
 
 /// O nome da regra do banco vira recado.
-fn traduz(e: sqlx::Error) -> Erro {
+pub fn traduz(e: sqlx::Error) -> Erro {
     let e = Erro::from(e);
     match e.regra() {
         Some("clinicas_slug_key") => {
@@ -165,6 +177,9 @@ fn traduz(e: sqlx::Error) -> Erro {
         }
         Some("slug_reservado") => {
             Erro::invalido("slug_reservado", "Este endereço é da Silvea. Escolha outro.")
+        }
+        Some("contratos_telefone_check") => {
+            Erro::invalido("telefone_invalido", "Escreva o telefone com DDD, só com números.")
         }
         Some("contratos_plano_id_fkey") => Erro::invalido("plano_desconhecido", "Escolha um plano da lista."),
         _ => e,
@@ -180,6 +195,16 @@ pub struct Nova {
     area: Option<String>,
     responsavel: String,
     email: String,
+}
+
+pub fn parece_email(e: &str) -> bool {
+    e.len() <= 200 && e.split_once('@').is_some_and(|(a, b)| !a.is_empty() && !b.is_empty())
+}
+
+/// Senha sorteada, em quatro pedaços de quatro. É mostrada uma vez só, e no banco fica o embaralhado.
+pub fn sorteia() -> Resposta<String> {
+    let l = novo_token()?.0;
+    Ok([&l[0..4], &l[4..8], &l[8..12], &l[12..16]].join("-"))
 }
 
 fn confere_slug(s: &str) -> Resposta<()> {
@@ -206,18 +231,11 @@ pub async fn cria(
     let slug = n.slug.trim().to_lowercase();
     confere_slug(&slug)?;
     let email = n.email.trim().to_lowercase();
-    if email.len() > 200 || email.split_once('@').is_none_or(|(a, b)| a.is_empty() || b.is_empty()) {
+    if !parece_email(&email) {
         return Err(Erro::invalido("email_invalido", "Este e-mail não parece certo."));
     }
     let id = n.id.unwrap_or_else(novo_id);
-    // Sorteada aqui e mostrada uma vez só. No banco fica o embaralhado.
-    let inicial = novo_token()?.0.chars().take(16).enumerate().fold(String::new(), |mut s, (i, c)| {
-        if i > 0 && i % 4 == 0 {
-            s.push('-');
-        }
-        s.push(c);
-        s
-    });
+    let inicial = sorteia()?;
     let hash = senha::embaralha(inicial.clone()).await?;
 
     let mut tx = casa.tx().await?;
@@ -262,22 +280,29 @@ pub async fn cria(
     }
     // O endereço pode estar na memória como "não existe".
     publica(&mut tx, id, "cache", id, 1).await?;
+    let mut r = inteira(&casa, &mut tx, c).await?;
     tx.commit().await?;
     casa.app.esquece(id).await;
-    let mut r = c.json(&casa.app.config.dominio_base);
     // Nulo quando alguém da clínica já entrou: daí em diante a senha é dela.
     r["senha_inicial"] = json!(vale.then_some(inicial));
     Ok((StatusCode::CREATED, Json(r)))
 }
 
-async fn historia(tx: &mut Tx, q: &Quem, acao: &str, clinica: Uuid, detalhe: Value) -> Resposta<()> {
+/// Uma linha no histórico da Silvea. Sem clínica quando a ação vale para todas.
+pub async fn historia(
+    tx: &mut Tx,
+    q: &Quem,
+    acao: &str,
+    clinica: impl Into<Option<Uuid>>,
+    detalhe: Value,
+) -> Resposta<()> {
     sqlx::query(
         "insert into plataforma_historico (id, usuario_id, acao, clinica_id, detalhe) values ($1, $2, $3, $4, $5)",
     )
     .bind(novo_id())
     .bind(q.id)
     .bind(acao)
-    .bind(clinica)
+    .bind(clinica.into())
     .bind(detalhe)
     .execute(&mut **tx)
     .await?;
@@ -292,6 +317,11 @@ pub struct Mudar {
     passo: Option<i16>,
     area: Option<String>,
     responsavel: Option<String>,
+    telefone: Option<String>,
+    email: Option<String>,
+    /// Centavos por mês combinados com esta clínica. Negativo volta ao preço do plano.
+    valor: Option<i64>,
+    dia_vence: Option<i16>,
     /// O que a gerência da clínica vai ler. Obrigatório para suspender ou encerrar.
     aviso: Option<String>,
 }
@@ -316,12 +346,26 @@ pub async fn muda(
     let area = m.area.as_deref().map(|a| medido(a, 2, 80, "Área")).transpose()?;
     let responsavel = m.responsavel.as_deref().map(|r| medido(r, 2, 120, "Responsável")).transpose()?;
 
+    // Telefone e e-mail em branco limpam.
+    let telefone = m.telefone.as_deref().map(|t| t.chars().filter(char::is_ascii_digit).collect::<String>());
+    let email = m.email.as_deref().map(|e| e.trim().to_lowercase());
+    if email.as_deref().is_some_and(|e| !e.is_empty() && !parece_email(e)) {
+        return Err(Erro::invalido("email_invalido", "Este e-mail não parece certo."));
+    }
+    if m.dia_vence.is_some_and(|d| !(1..=28).contains(&d)) {
+        return Err(Erro::invalido("dia_invalido", "Escolha um dia de 1 a 28, que todo mês tem."));
+    }
+
     let mut tx = casa.tx().await?;
     let antes = uma(&mut tx, id).await?;
     let mudou = sqlx::query(
         "update contratos set plano_id = coalesce($3, plano_id), situacao = coalesce($4, situacao), \
            passo = coalesce($5, passo), area = coalesce($6, area), responsavel = coalesce($7, responsavel), \
            aviso = case when $8::text is not null then $8 when $4 in ('ativa','implantacao') then null else aviso end, \
+           telefone = case when $9::text is null then telefone else nullif($9, '') end, \
+           email = case when $10::text is null then email else nullif($10, '') end, \
+           valor = case when $11::bigint is null then valor when $11 < 0 then null else $11 end, \
+           dia_vence = coalesce($12, dia_vence), \
            versao = versao + 1 where clinica_id = $1 and versao = $2",
     )
     .bind(id)
@@ -332,6 +376,10 @@ pub async fn muda(
     .bind(area)
     .bind(responsavel)
     .bind(aviso)
+    .bind(telefone)
+    .bind(email)
+    .bind(m.valor)
+    .bind(m.dia_vence)
     .execute(&mut *tx)
     .await
     .map_err(traduz)?
@@ -340,14 +388,22 @@ pub async fn muda(
         return Err(Erro::VersaoAntiga);
     }
     let c = uma(&mut tx, id).await?;
-    let foto = |c: &Linha| json!({ "plano": c.plano_id, "situacao": c.situacao, "passo": c.passo, "aviso": c.aviso });
+    let foto = |c: &Linha| {
+        json!({ "plano": c.plano_id, "situacao": c.situacao, "passo": c.passo, "aviso": c.aviso,
+            "valor": c.valor, "dia_vence": c.dia_vence })
+    };
     let detalhe = json!({ "de": foto(&antes), "para": foto(&c) });
     historia(&mut tx, &q, "mudou_contrato", id, detalhe).await?;
     // Suspender vale agora, em todos os servidores, e não daqui a um minuto.
     publica(&mut tx, id, "cache", id, c.versao).await?;
+    if antes.plano_id != c.plano_id {
+        // Outro plano, outros recursos: o menu de quem está com a tela aberta muda junto.
+        publica(&mut tx, id, "modulos", id, c.versao).await?;
+    }
+    let r = inteira(&casa, &mut tx, c).await?;
     tx.commit().await?;
     casa.app.esquece(id).await;
-    Ok(Json(c.json(&casa.app.config.dominio_base)))
+    Ok(Json(r))
 }
 
 #[derive(Deserialize)]
@@ -390,23 +446,22 @@ pub async fn historico(
     Ok(Json(json!({ "itens": itens, "cursor": cursor })))
 }
 
-#[cfg(test)]
-mod testes {
-    use super::*;
+#[derive(Deserialize)]
+pub struct Anotacao {
+    texto: String,
+}
 
-    #[test]
-    fn modulo_ligado_e_o_padrao_mais_o_que_mudou() {
-        let l = ligados(&["estoque desligado".into(), "infusao ligado".into(), "agenda desligado".into()]);
-        assert!(!l.contains(&"estoque") && l.contains(&"infusao") && l.contains(&"recados"));
-        assert!(l.contains(&"agenda"), "fixo não desliga");
-        assert!(!l.contains(&"telemedicina"), "em breve não conta");
-    }
-
-    #[test]
-    fn endereco_que_serve() {
-        assert!(confere_slug("ipe-sul2").is_ok());
-        for s in ["", "-a", "a-", "Ipê", "a.b", "a b"] {
-            assert!(confere_slug(s).is_err(), "{s}");
-        }
-    }
+/// O que se combinou com a clínica, para o próximo que atender saber. Fica no histórico, que ninguém apaga.
+pub async fn anota(
+    State(casa): State<Casa>,
+    q: Quem,
+    Caminho(id): Caminho<Uuid>,
+    Corpo(a): Corpo<Anotacao>,
+) -> Resposta<StatusCode> {
+    let texto = medido(&a.texto, 3, 600, "Anotação")?;
+    let mut tx = casa.tx().await?;
+    uma(&mut tx, id).await?;
+    historia(&mut tx, &q, "anotou", id, json!({ "texto": texto })).await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
 }

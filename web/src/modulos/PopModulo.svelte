@@ -2,18 +2,18 @@
   import type { Modulo } from '../nucleo/tipos';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
-  import { acha, breve, escolhido, faltam, fixo, funciona } from './regra';
+  import { acha, barrado, breve, escolhido, faltam, fixo, funciona } from './regra';
 
   /** O que o módulo faz, com quem ele se liga e o que acontece ao desligar. */
-  interface Props { m: Modulo; todos: Modulo[]; quem: string; de: Origem; onfecha: () => void; onvira: (de: Origem) => void; onquem: (de: Origem) => void; onabre: (m: Modulo, de: Origem) => void }
-  const { m, todos, quem, de, onfecha, onvira, onquem, onabre }: Props = $props();
-  const on = $derived(escolhido(m));
+  interface Props { m: Modulo; todos: Modulo[]; quem: string; motivo: string; pedido: boolean; onquer: () => void; de: Origem; onfecha: () => void; onvira: (de: Origem) => void; onquem: (de: Origem) => void; onabre: (m: Modulo, de: Origem) => void }
+  const { m, todos, quem, motivo, pedido, onquer, de, onfecha, onvira, onquem, onabre }: Props = $props();
+  const on = $derived(escolhido(m) && !barrado(m));
   const dep = $derived(acha(todos, m.depende));
   const filhos = $derived(todos.filter((x) => x.depende === m.id));
   const fato = $derived([
-    { k: 'Situação', v: fixo(m) ? 'Sempre ligado, o sistema precisa dele' : breve(m) ? 'Em breve' : !on ? 'Desligado' : funciona(todos, m) ? (m.estado === 'teste' ? 'Ligado, em teste' : 'Ligado') : `Parado até ligar ${faltam(todos, m)[0]!.nome}` },
+    { k: 'Situação', v: m.fora === 'parado' ? `Parado pela Silvea por um tempo. ${motivo}` : m.fora === 'plano' ? 'O plano de vocês não leva' : fixo(m) ? 'Sempre ligado, o sistema precisa dele' : breve(m) ? 'Em breve' : !on ? 'Desligado' : funciona(todos, m) ? (m.estado === 'teste' ? 'Ligado, em teste' : 'Ligado') : `Parado até ligar ${faltam(todos, m)[0]!.nome}` },
     { k: 'Quem usa', v: on ? quem : 'Ninguém por enquanto' },
-    { k: 'Ao desligar', v: fixo(m) ? 'Não pode ser desligado' : 'Some das telas. Os dados ficam guardados e voltam ao religar.' },
+    m.fora === 'plano' ? { k: 'O que já existe', v: 'Se a clínica já usou, nada se perdeu. Volta como estava.' } : m.fora === 'parado' ? { k: 'E os dados', v: 'Estão guardados. Quando voltar, a escolha de vocês volta junto.' } : { k: 'Ao desligar', v: fixo(m) ? 'Não pode ser desligado' : 'Some das telas. Os dados ficam guardados e voltam ao religar.' },
   ]);
   const depois = (fecha: () => void, f: () => void): void => {
     fecha();
@@ -32,7 +32,8 @@
         </div>
       {/if}
       <dl>{#each fato as f (f.k)}<div><dt>{f.k}</dt><dd>{f.v}</dd></div>{/each}</dl>
-      {#if !fixo(m) && !breve(m)}
+      {#if m.fora === 'plano'}<button class="bt tinta todo" data-foco disabled={pedido} onclick={() => { fecha(); onquer(); }}>{pedido ? 'Pedido enviado à Silvea' : 'Quero usar'}</button>
+      {:else if !fixo(m) && !breve(m) && !barrado(m)}
         <div class="linha">
           <button class={['bt cresce', { tinta: !on }]} data-foco onclick={(e) => { const d = origemDe(e); depois(fecha, () => onvira(d)); }}>{on ? 'Desligar' : 'Ligar agora'}</button>
           {#if on}<button class="bt cresce" onclick={(e) => { const d = origemDe(e); depois(fecha, () => onquem(d)); }}>Mudar quem usa</button>{/if}

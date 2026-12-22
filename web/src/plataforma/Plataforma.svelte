@@ -19,8 +19,13 @@
   let planos = $state.raw<Plano[]>([]);
   let onde = $state(location.hash.slice(1) || 'clinicas');
   let pop = $state.raw<{ q: 've' | 'eu'; de: Origem } | null>(null);
-  const MENU = [{ v: 'clinicas', t: 'Clínicas', i: 'predio' }, { v: 'planos', t: 'Planos', i: 'carteira' }, { v: 'historico', t: 'Histórico', i: 'historia' }] as const;
-  const aqui = $derived(MENU.find((m) => m.v === onde) ?? MENU[0]);
+  /** `#sistema`, ou `#recursos/estoque` para já abrir um. Planos e histórico são abas, com endereço próprio. */
+  const MENU = [{ v: 'clinicas', t: 'Clínicas' }, { v: 'recursos', t: 'Recursos' }, { v: 'cobranca', t: 'Cobrança', tem: 'planos' }, { v: 'sistema', t: 'Sistema' }, { v: 'equipe', t: 'Equipe', tem: 'historico' }] as const;
+  const [parte = '', qual = null] = $derived(onde.split('/'));
+  const aqui = $derived(MENU.find((m) => m.v === parte || ('tem' in m && m.tem === parte)) ?? MENU[0]);
+  const pedem = $derived(casas.reduce((t, c) => t + c.pedidos.length, 0));
+  const vai = (h: string): void => void (location.hash = h);
+  const recarrega = (): void => void carrega().catch(() => {});
   quandoPerderSessao(() => {
     if (estado === 'dentro') estado = 'entra';
   });
@@ -68,20 +73,22 @@
     <nav aria-label="Menu">
       <span class="marca"><Logo t={22} /></span>
       <p class="casa">Equipe Silvea</p>
-      <div class="itens">{#each MENU as m (m.v)}<a href="#{m.v}" aria-current={aqui.v === m.v ? 'page' : undefined}>{m.t}</a>{/each}</div>
+      <div class="itens">{#each MENU as m (m.v)}<a href="#{m.v}" aria-current={aqui.v === m.v ? 'page' : undefined}><span>{m.t}</span>{#if m.v === 'recursos' && pedem}<b class="n" aria-label="{pedem} sem resposta">{pedem}</b>{/if}</a>{/each}</div>
       <button class="eu" aria-label="{eu.nome}, sua conta" onclick={(e) => (pop = { q: 'eu', de: origemDe(e) })}><Rosto nome={eu.nome} t={32} /><span class="cresce"><b class="corta">{eu.nome}</b><small class="corta">{eu.email}</small></span></button>
     </nav>
     <header><h1>{aqui.t}</h1><button class="bt solto" onclick={(e) => (pop = { q: 've', de: origemDe(e) })}>Sem dado de paciente</button><button class="bt so conta" aria-label="Sua conta" onclick={(e) => (pop = { q: 'eu', de: origemDe(e) })}><Rosto nome={eu.nome} t={26} /></button></header>
     <main>
       {#key aqui.v}
-        {#if aqui.v === 'planos'}{#await import('./Planos.svelte') then { default: Planos }}<Planos {planos} {casas} />{/await}
-        {:else if aqui.v === 'historico'}{#await import('./Historico.svelte') then { default: Historico }}<Historico {planos} />{/await}
-        {:else}{#await import('./Clinicas.svelte') then { default: Clinicas }}<Clinicas {casas} {planos} onmudou={mudou} onvelha={() => void carrega().catch(() => {})} />{/await}{/if}
+        {#if aqui.v === 'recursos'}{#await import('./Recursos.svelte') then { default: Recursos }}<Recursos abre={qual} onmexeu={recarrega} />{/await}
+        {:else if aqui.v === 'cobranca'}{#await import('./Cobranca.svelte') then { default: Cobranca }}<Cobranca aba={parte === 'planos' ? 'planos' : 'mes'} {planos} {casas} onplano={(p) => { planos = planos.some((x) => x.id === p.id) ? planos.map((x) => (x.id === p.id ? p : x)) : [...planos, p]; recarrega(); }} onclinica={(id) => vai(`clinicas/${id}`)} />{/await}
+        {:else if aqui.v === 'sistema'}{#await import('./Sistema.svelte') then { default: Sistema }}<Sistema {planos} onrecurso={(id) => vai(`recursos/${id}`)} onclinica={(id) => vai(`clinicas/${id}`)} />{/await}
+        {:else if aqui.v === 'equipe'}{#await import('./Equipe.svelte') then { default: Equipe }}<Equipe aba={parte === 'historico' ? 'historico' : 'gente'} eu={eu!.id} {planos} />{/await}
+        {:else}{#await import('./Clinicas.svelte') then { default: Clinicas }}<Clinicas {casas} {planos} abre={qual} onmudou={mudou} onvelha={recarrega} />{/await}{/if}
       {/key}
     </main>
   </div>
 {:else}<main class="meio"><Gota t={44} /></main>{/if}
-{#if pop?.q === 've'}<Pop titulo="O que a Silvea vê" de={pop.de} largura={400} onfecha={() => (pop = null)}>{#snippet children()}<ul class="ve"><li>Nome, endereço, plano e situação da clínica</li><li>Quantas pessoas usam e quando usaram</li><li>Quais módulos estão ligados</li><li class="nao">Paciente, prontuário, agenda e dinheiro da clínica não chegam aqui. O banco recusa, mesmo se alguém tentar.</li></ul>{/snippet}</Pop>
+{#if pop?.q === 've'}<Pop titulo="O que a Silvea vê" de={pop.de} largura={400} onfecha={() => (pop = null)}>{#snippet children()}<ul class="ve"><li>Nome, endereço, plano e situação da clínica</li><li>Quantas pessoas usam e quando usaram</li><li>Quais recursos estão ligados, o que ela paga e se já pagou</li><li>Quantos pedidos o sistema atendeu e quantos falharam</li><li class="nao">Paciente, prontuário, agenda e dinheiro da clínica não chegam aqui. O banco recusa, mesmo se alguém tentar.</li></ul>{/snippet}</Pop>
 {:else if pop && eu}<Pop titulo={eu.nome} sub={eu.email} de={pop.de} largura={320} onfecha={() => (pop = null)}>{#snippet children()}<button class="bt todo" data-foco onclick={sai}>Sair da plataforma</button>{/snippet}</Pop>{/if}
 <Recados />
 
@@ -162,6 +169,18 @@
     height: 16px;
     border-radius: 0 3px 3px 0;
     background: var(--ambar);
+  }
+  .n {
+    display: grid;
+    place-items: center;
+    min-width: 20px;
+    height: 20px;
+    margin-left: auto;
+    padding: 0 6px;
+    border-radius: 6px;
+    background: var(--cor);
+    color: var(--sobre-cor);
+    font-size: 12px;
   }
   .eu {
     display: flex;
@@ -264,6 +283,15 @@
       justify-content: center;
       gap: 3px;
       min-height: 58px;
+      font-size: 11px;
+    }
+    .n {
+      position: absolute;
+      top: 6px;
+      right: calc(50% - 30px);
+      min-width: 17px;
+      height: 17px;
+      padding: 0 4px;
       font-size: 11px;
     }
     a[aria-current]::before {

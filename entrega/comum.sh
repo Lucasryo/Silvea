@@ -15,6 +15,15 @@ poe() {
   chmod 600 "$t"; mv "$t" .env
 }
 no_banco() { docker compose exec -T banco psql -qAtX -v ON_ERROR_STOP=1 -U silvea_dono -d silvea "$@"; }
+# Anota no banco o que aconteceu aqui, para o painel mostrar. Nunca derruba quem chamou.
+#   marca <copia|prova|vigia|troca> <true|false> [detalhe] [numero]
+marca() {
+  no_banco -v nome="$1" -v certo="$2" -v detalhe="${3:0:900}" -v numero="${4:-}" >/dev/null 2>&1 <<'SQL' || true
+insert into plataforma_marcas (nome, quando, certo, detalhe, numero)
+values (:'nome', now(), :'certo', nullif(:'detalhe', ''), nullif(:'numero', '')::int)
+on conflict (nome) do update set quando = excluded.quando, certo = excluded.certo, detalhe = excluded.detalhe, numero = excluded.numero;
+SQL
+}
 guarda() { docker compose exec -T -u postgres banco pgbackrest --stanza=silvea "$@"; }
 
 # Um de cada vez: a cópia da noite não pode encontrar uma troca de versão no meio.

@@ -9,7 +9,7 @@ use axum::{
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::{App, Erro, Resposta};
+use crate::{App, Erro, Resposta, medidas::Marca};
 
 /// `painel.<base>` é a plataforma. Nenhuma clínica pode ter este endereço, e o banco também recusa.
 pub const PAINEL: &str = "painel";
@@ -48,6 +48,9 @@ impl FromRequestParts<App> for DoEndereco {
     async fn from_request_parts(p: &mut Parts, app: &App) -> Resposta<Self> {
         let endereco = endereco(&p.headers).ok_or(Erro::NaoEncontrado)?;
         let c = app.clinica_do_endereco(endereco).await?.ok_or(Erro::NaoEncontrado)?;
+        if let Some(m) = p.extensions.get::<Arc<Marca>>() {
+            let _ = m.clinica.set(c.id);
+        }
         // Aqui passa todo pedido de clínica, com ou sem sessão: rota nova já nasce parada junto.
         if c.suspensa && !p.method.is_safe() && !livre(p.uri.path()) {
             return Err(Erro::conflito(

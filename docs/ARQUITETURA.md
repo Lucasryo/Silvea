@@ -23,6 +23,9 @@ Pessoa em clínica faz um pedido a cada 5 a 10 segundos. São 120 a 240 pedidos 
 
 O resultado medido está em `docs/CARGA.md`.
 
+## Como se vigia
+Cada servidor escreve um pulso por minuto no banco: pedidos, falhas, recusas, tempo da maioria, telas e conexões. Só contas, nunca endereço pedido, pessoa ou texto. A falha leva o desenho da rota. Os roteiros de `entrega/` anotam a última cópia, a última prova, a vigia e a troca de versão. A tela Sistema do painel junta tudo. Quem avisa de fora quando a máquina cai continua sendo a batida da vigia.
+
 ## Quando crescer
 1. Até umas 5 mil pessoas: mais processador no banco e mais um servidor.
 2. Relatório e painel da direção: cópia de leitura.

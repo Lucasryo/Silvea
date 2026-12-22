@@ -51,7 +51,7 @@ docker compose exec -T banco psql -U silvea_dono silvea < ../banco/exemplo.sql
 Abra `http://lumiar.localhost:8080`.
 
 ## Quem cuida das clínicas
-`https://painel.seudominio` é a plataforma: cria clínica, muda plano e suspende. Clínica não pode ter esse endereço. A primeira pessoa nasce por aqui. A senha, de 14 letras ou mais, é digitada e não fica no histórico do terminal:
+`https://painel.seudominio` é o painel da Silvea: clínicas, recursos, cobrança, saúde do sistema e equipe. Em Sistema aparecem os dois servidores, a última cópia, a última prova de que ela volta e o que a vigia achou: os roteiros daqui anotam isso no banco sozinhos. Clínica não pode ter esse endereço. A primeira pessoa nasce por aqui. A senha, de 14 letras ou mais, é digitada e não fica no histórico do terminal:
 ```
 sudo ./painel.sh voce@seudominio 'Seu Nome'
 ```

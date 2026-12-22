@@ -363,3 +363,21 @@ pub async fn eu(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> 
 fn quem(s: &Sessao) -> Eu<'_> {
     Eu { id: s.usuario, nome: &s.nome, email: &s.email, cargo: s.cargo, profissional_id: s.profissional }
 }
+
+#[derive(Serialize, sqlx::FromRow)]
+struct Comunicado {
+    id: Uuid,
+    texto: String,
+}
+
+/// Recado da Silvea no alto da tela, como uma manutenção marcada. Só os que valem agora.
+pub async fn comunicados(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> {
+    let mut tx = app.tx_da_clinica(s.clinica.id).await?;
+    let l: Vec<Comunicado> = sqlx::query_as(
+        "select id, texto from comunicados where de <= now() and ate > now() order by criado_em desc limit 3",
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(json!({ "itens": l })))
+}

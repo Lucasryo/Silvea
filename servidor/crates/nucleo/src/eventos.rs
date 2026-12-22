@@ -24,7 +24,7 @@ const SILENCIO: Duration = Duration::from_secs(20);
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Evento {
     pub clinica: Uuid,
-    /// `compromisso`, `espera`, `atendimento` e `modulos` chegam às telas. `cache` limpa a memória da clínica
+    /// `compromisso`, `espera`, `atendimento`, `modulos` e `comunicado` chegam às telas. `cache` limpa a memória da clínica
     /// inteira e `sessao` a de uma pessoa, com o id dela: esses dois não saem do servidor.
     pub tipo: String,
     pub id: Uuid,
@@ -100,6 +100,12 @@ impl Eventos {
         self.entrega(e.clinica, Aviso::Mudou(Arc::new(e)));
     }
 
+    /// A mesma novidade para toda clínica com tela aberta aqui, cada uma com o próprio id.
+    fn a_todas(&self, e: &Evento) {
+        self.salas()
+            .retain(|c, s| s.send(Aviso::Mudou(Arc::new(Evento { clinica: *c, ..e.clone() }))).is_ok());
+    }
+
     fn todos(&self) {
         self.salas().retain(|_, s| s.send(Aviso::Recarregue).is_ok());
     }
@@ -146,6 +152,13 @@ async fn ouve_uma_vez(app: &App) -> Result<(), sqlx::Error> {
             }
         };
         match serde_json::from_str::<Evento>(n.payload()) {
+            // Clínica zerada é a Silvea falando com todas: módulo parado ou liberado, recado no alto da tela.
+            Ok(e) if e.clinica.is_nil() => {
+                if e.tipo == "modulos" {
+                    app.esquece_modulos_de_todas();
+                }
+                app.eventos.a_todas(&e);
+            }
             Ok(e) => {
                 match e.tipo.as_str() {
                     "cache" => app.esquece(e.clinica).await,
@@ -176,6 +189,10 @@ mod testes {
         ev.entrega(a, Aviso::Mudou(e.clone()));
         assert!(matches!(ra.try_recv(), Ok(Aviso::Mudou(x)) if x == e));
         assert!(rb.try_recv().is_err());
+        ev.a_todas(&Evento { clinica: Uuid::nil(), tipo: "comunicado".into(), id: a, versao: 1 });
+        for (r, c) in [(&mut ra, a), (&mut rb, b)] {
+            assert!(matches!(r.try_recv(), Ok(Aviso::Mudou(x)) if x.clinica == c && x.tipo == "comunicado"));
+        }
         drop(ra);
         ev.entrega(a, Aviso::Recarregue);
         assert_eq!(ev.salas().len(), 1, "sala vazia some");

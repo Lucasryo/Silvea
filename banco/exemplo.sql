@@ -1,7 +1,7 @@
 -- Clínicas fictícias para desenvolver. Todos entram com a senha `silvea-exemplo` e o PIN `2468`.
 -- Nunca rode em servidor de verdade: a primeira linha para tudo se houver clínica que não é de exemplo.
 do $$ begin
-  if exists (select 1 from clinicas where slug not in ('lumiar','aroeira') and slug not like 'carga-%') then
+  if exists (select 1 from clinicas where slug not in ('lumiar','aroeira') and slug not like 'carga-%' and slug not like 'ex-%') then
     raise exception 'este banco tem clínica de verdade: exemplo não entra aqui';
   end if;
 end $$;

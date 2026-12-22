@@ -229,3 +229,17 @@ async fn outras_areas_chegam_so_como_endereco(dono: PgPool) {
     assert!(telas[0].quieta().await, "tipo fora da lista não sai");
     assert!(vizinha.quieta().await);
 }
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn recado_da_silvea_chega_a_todas_as_clinicas(dono: PgPool) {
+    let p = palco(dono, SINAL).await;
+    let mut telas = vec![p.abre(0, Cargo::Recepcao).await];
+    let mut vizinha = p.abre(1, Cargo::Gerencia).await;
+    p.ouvindo(&mut telas).await;
+    while !vizinha.quieta().await {}
+    let mut tx = p.b.app.tx_da_clinica(p.b.casas[0].id).await.unwrap();
+    eventos::publica(&mut tx, uuid::Uuid::nil(), "comunicado", novo_id(), 1).await.unwrap();
+    tx.commit().await.unwrap();
+    telas[0].so("comunicado").await;
+    vizinha.so("comunicado").await;
+}

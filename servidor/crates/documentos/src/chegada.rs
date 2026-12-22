@@ -1,7 +1,7 @@
 //! "Já cheguei", do celular do paciente. Faz o mesmo que o toque da recepção, e só no dia.
 
 use axum::{Json, extract::State};
-use nucleo::{App, Erro, Resposta, banco::Tx, clinica::Clinica, erro::Corpo, novo_id};
+use nucleo::{App, Erro, Resposta, banco::Tx, clinica::Clinica, erro::Corpo, modulos, novo_id};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use time::{Duration, OffsetDateTime, format_description::well_known::Rfc3339};
@@ -133,11 +133,13 @@ pub async fn para_o_paciente(tx: &mut Tx, clinica: &Clinica, l: &Aberto) -> Resp
 /// Serve com o link de chegada e com o da pré-consulta, que termina em "já cheguei".
 pub async fn chega(State(app): State<App>, b: Batida) -> Resposta<Json<Value>> {
     let (mut tx, l) = b.para_mudar(&app, &[Assunto::Chegada, Assunto::Preconsulta]).await?;
+    // Quem chega pelo celular não tem cargo: basta o painel funcionar na clínica.
+    let ajustes = app.ajustes(b.clinica.id).await?;
+    let com_senha = modulos::acha("painel_chamada").is_some_and(|m| modulos::funciona(&ajustes, m));
     let mudou = sqlx::query_as::<_, Vez>(concat!(
         "with m as ( \
              update compromissos set situacao = 'chegou', chegou_em = now(), versao = versao + 1, \
-                 senha = case when senha is null and exists (select from modulos_clinica where modulo = 'painel_chamada' \
-                              and estado <> 'desligado') then proxima_senha(clinica_id, (now() at time zone $2)::date) else senha end \
+                 senha = case when senha is null and $5 then proxima_senha(clinica_id, (now() at time zone $2)::date) else senha end \
              where id = $1 and situacao in ('marcado', 'confirmado') \
                  and now() >= date_trunc('day', inicio at time zone $2) at time zone $2 returning *), \
          hist as ( \
@@ -152,6 +154,7 @@ pub async fn chega(State(app): State<App>, b: Batida) -> Resposta<Json<Value>> {
     .bind(&b.clinica.fuso)
     .bind(b.clinica.id)
     .bind(novo_id())
+    .bind(com_senha)
     .fetch_optional(&mut *tx)
     .await?;
     let v = match mudou {

@@ -67,6 +67,7 @@ const CONFERE_NO_BANCO: u8 = 2;
 const VIVO: Bytes = Bytes::from_static(b": vivo\n\n");
 const RECARREGUE: Bytes = Bytes::from_static(b"event: recarregue\ndata: {}\n\n");
 const MODULOS: Bytes = Bytes::from_static(b"event: modulos\ndata: {}\n\n");
+const COMUNICADO: Bytes = Bytes::from_static(b"event: comunicado\ndata: {}\n\n");
 
 /// O que as telas deste servidor dividem.
 pub struct Prontos {
@@ -108,6 +109,17 @@ async fn le(app: &App, clinica: Uuid, id: Uuid) -> Resposta<Option<Bytes>> {
         Ok(format!("event: compromisso\ndata: {json}\n\n").into())
     })
     .transpose()
+}
+
+/// Os que só mandam a tela buscar de novo.
+fn sem_dado(tipo: &str) -> Option<Bytes> {
+    match tipo {
+        "modulos" => Some(MODULOS),
+        "comunicado" => Some(COMUNICADO),
+        // Raros, e mexem com muitos cartões. A resposta da agenda é lida uma vez para todas as telas.
+        "bloqueio" | "paciente" => Some(RECARREGUE),
+        _ => None,
+    }
 }
 
 struct Tela {
@@ -163,9 +175,6 @@ impl Tela {
                 format!("event: atendimento\ndata: {{\"id\":\"{}\",\"versao\":{}}}\n\n", e.id, e.versao)
                     .into(),
             ),
-            "modulos" => Some(MODULOS),
-            // Raros, e mexem com muitos cartões. A resposta da agenda é lida uma vez para todas as telas.
-            "bloqueio" | "paciente" => Some(RECARREGUE),
             // As outras telas só precisam saber que algo mudou. Quem pode ver busca pela rota, que confere o acesso.
             t if MUDOU.contains(&t) => Some(
                 format!(
@@ -174,7 +183,7 @@ impl Tela {
                 )
                 .into(),
             ),
-            _ => None,
+            t => sem_dado(t),
         }
     }
 

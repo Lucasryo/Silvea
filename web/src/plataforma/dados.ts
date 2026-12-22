@@ -1,8 +1,9 @@
 import type { ClinicaDaPlataforma, Plano, RegistroPlataforma, SituacaoClinica } from '../gestao/tipos';
 import { pede } from '../nucleo/api';
 import { reais } from '../nucleo/dinheiro';
-import { alta, diaFalado, partes } from '../nucleo/tempo';
+import { diaCurto, MESES, partes } from '../nucleo/tempo';
 import { lista, primeiro, semAcento } from '../nucleo/texto';
+import { contaAlcance } from './recursos';
 
 export const FUSO = Intl.DateTimeFormat().resolvedOptions().timeZone;
 /** O que acontece em cada passo, dito para quem conduz a chegada da clínica. */
@@ -20,7 +21,8 @@ const dias = (de: string, ate: string): number => Math.round((Date.parse(ate) - 
 export function usou(c: Pick<ClinicaDaPlataforma, 'usada_em'>, agora: number): string {
   if (!c.usada_em) return 'Ninguém entrou';
   const d = partes(c.usada_em, FUSO).dia;
-  return dias(d, HOJE(agora)) < 1 ? 'Hoje' : alta(diaFalado(d, HOJE(agora)));
+  const n = dias(d, HOJE(agora));
+  return n < 1 ? 'Hoje' : n === 1 ? 'Ontem' : `Há ${n} dias`;
 }
 export type Nivel = 'bem' | 'olhar' | 'mal' | 'fora';
 export interface Saude { nivel: Nivel; t: string }
@@ -51,27 +53,59 @@ export const slugDe = (nome: string): string => semAcento(nome).replace(/^(clini
 /** O endereço das clínicas é o deste painel, sem o `painel`. */
 export const enderecoDe = (slug: string): string => `${slug}.${location.host.replace(/^painel\./, '')}`;
 export const linkDe = (slug: string): string => `${location.protocol}//${enderecoDe(slug)}`;
-export type Mudanca = Partial<{ plano: string; situacao: SituacaoClinica; passo: number; area: string; responsavel: string; aviso: string }>;
+export type Mudanca = Partial<{ plano: string; situacao: SituacaoClinica; passo: number; area: string; responsavel: string; aviso: string; telefone: string; email: string; valor: number; dia_vence: number }>;
 export const muda = (c: ClinicaDaPlataforma, m: Mudanca): Promise<ClinicaDaPlataforma> => pede('PATCH', `/plataforma/clinicas/${c.id}`, { versao: c.versao, ...m }, { repete: false });
 
-interface Foto { plano?: string; situacao?: SituacaoClinica; passo?: number; aviso?: string | null }
+interface Foto { plano?: string; situacao?: SituacaoClinica; passo?: number; aviso?: string | null; valor?: number | null; dia_vence?: number }
 /** O que cada registro conta. A mudança de contrato diz só o que mudou. */
 export function conta(r: RegistroPlataforma, planos: Plano[]): string {
   const d = (r.detalhe ?? {}) as { slug?: string; plano?: string; de?: Foto; para?: Foto };
+  const x = (r.detalhe ?? {}) as Record<string, unknown> & { nome?: string; texto?: string };
   const plano = (id?: string): string => planos.find((p) => p.id === id)?.nome ?? id ?? '';
   if (r.acao === 'entrou') return 'entrou na plataforma';
   if (r.acao === 'saiu') return 'saiu da plataforma';
   if (r.acao === 'criou_clinica') return `criou a clínica, no plano ${plano(d.plano)}`;
   if (r.acao === 'trocou_senha_inicial') return 'sorteou outra senha inicial';
+  if (r.acao === 'ligou_fator') return 'ligou o código no celular';
+  if (r.acao === 'entrou_com_reserva') return 'entrou com um código de reserva';
+  if (r.acao === 'mudou_recurso') return contaAlcance(x);
+  if (r.acao === 'mudou_recurso_da_clinica') {
+    const junto = x.juntos as string[];
+    const nome = lista([x.nome!, ...junto]);
+    return x.para === 'fora' ? `tirou ${nome}` : x.para === 'plano' ? `deixou ${nome} como o plano manda` : x.ate ? `emprestou ${nome} até ${diaCurto(x.ate as string)}` : `deu ${nome}`;
+  }
+  if (r.acao === 'mudou_plano') {
+    const p = x.preco as { de: number | null; para: number };
+    const [saiu, entrou] = [x.saiu as string[], x.entrou as string[]];
+    if (x.criou) return `criou o plano ${x.nome}, a ${reais(p.para)} por mês`;
+    const m = [p.de !== p.para && `o preço de ${reais(p.de!)} para ${reais(p.para)}`, entrou.length && `ganhou ${lista(entrou)}`, saiu.length && `perdeu ${lista(saiu)}`].filter((t): t is string => !!t);
+    return `mudou o plano ${x.nome}${m.length ? `: ${lista(m)}` : ''}`;
+  }
+  if (r.acao === 'marcou_mensalidade') {
+    const mes = MESES[Number((x.mes as string).slice(5, 7)) - 1];
+    return x.situacao === 'paga' ? `recebeu ${reais(x.valor as number)} de ${mes}${x.como ? `, ${x.como}` : ''}` : x.situacao === 'perdoada' ? `perdoou a mensalidade de ${mes}` : `reabriu a mensalidade de ${mes}`;
+  }
+  if (r.acao === 'anotou') return `anotou: ${x.texto}`;
+  if (r.acao === 'avisou') return `avisou ${r.clinica ? 'a clínica' : 'todas as clínicas'}: ${x.texto}`;
+  if (r.acao === 'recolheu_aviso') return `recolheu o aviso: ${x.texto}`;
+  if (r.acao === 'pos_pessoa') return `pôs ${x.nome} na equipe Silvea`;
+  if (r.acao === 'cortou_pessoa') return `tirou o acesso de ${x.nome}`;
+  if (r.acao === 'voltou_pessoa') return `devolveu o acesso de ${x.nome}`;
   if (r.acao === 'mudou_contrato' && d.de && d.para) {
     const { de, para } = d as { de: Foto; para: Foto };
     const m: string[] = [];
     if (de.situacao !== para.situacao) m.push(`passou de ${SITUACAO[de.situacao!].t.toLowerCase()} para ${SITUACAO[para.situacao!].t.toLowerCase()}`);
     if (de.plano !== para.plano) m.push(`trocou o plano ${plano(de.plano)} por ${plano(para.plano)}`);
     if (de.passo !== para.passo && de.situacao === para.situacao) m.push(`foi para o passo ${para.passo}, ${PASSOS[para.passo! - 1]!.toLowerCase()}`);
+    if (de.valor !== para.valor) m.push(para.valor == null ? 'voltou ao preço do plano' : `combinou ${reais(para.valor)} por mês`);
+    if (de.dia_vence !== para.dia_vence && para.dia_vence) m.push(`mudou o vencimento para o dia ${para.dia_vence}`);
     if (!m.length) m.push(de.aviso !== para.aviso ? 'mudou o aviso' : 'mudou o cadastro');
     return lista(m);
   }
   return r.acao.replaceAll('_', ' ');
 }
+/** Quem está no ar paga; quem está chegando, ainda não. */
+export const paga = (c: Pick<ClinicaDaPlataforma, 'situacao'>): boolean => c.situacao === 'ativa' || c.situacao === 'atencao';
+/** O combinado com a clínica, ou o preço do plano dela. */
+export const precoReal = (c: Pick<ClinicaDaPlataforma, 'valor' | 'plano'>, planos: Plano[]): number => c.valor ?? planos.find((p) => p.id === c.plano.id)?.preco ?? 0;
 export const precoDe = (p: Plano | undefined): string => (p ? `${reais(p.preco)} por mês` : '');

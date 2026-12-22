@@ -212,6 +212,16 @@ Nenhum lançamento some. Se o mês de quem atendeu já fechou, o passo não volt
 | `POST /plataforma/sair` | É do painel da Silvea, fora de qualquer clínica. Fica no histórico de lá. |
 | `POST /plataforma/clinicas` | É do painel da Silvea, fora de qualquer clínica. Fica no histórico de lá. |
 | `PATCH /plataforma/clinicas/{id}` | É do painel da Silvea, fora de qualquer clínica. Fica no histórico de lá. |
+| `PUT /plataforma/planos/{id}` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo, e fica no histórico de lá. |
+| `POST /plataforma/clinicas/{id}/anotar` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo, e fica no histórico de lá. |
+| `PUT /plataforma/clinicas/{id}/recursos/{modulo}` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo, e fica no histórico de lá. |
+| `PUT /plataforma/recursos/{id}` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo, e fica no histórico de lá. |
+| `PUT /plataforma/cobranca/{clinica}/{mes}` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo, e fica no histórico de lá. |
+| `POST /plataforma/equipe` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo, e fica no histórico de lá. |
+| `PATCH /plataforma/equipe/{id}` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo, e fica no histórico de lá. |
+| `POST /plataforma/comunicados` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo, e fica no histórico de lá. |
+| `POST /plataforma/comunicados/{id}/recolher` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo, e fica no histórico de lá. |
+| `POST /modulos/{id}/pedir` | Só avisa a Silvea que a clínica quer usar. Nada muda até a resposta. |
 | `POST /repetidos/recusar` | Dizer que são a mesma pessoa volta a comparar os dois. |
 | `POST /pacientes/{id}/anexos/enviar` | Tem volta própria: excluir traz de volta, com quem e quando. |
 | `PATCH /anexos/{id}` | O nome e o tipo do arquivo mudam de novo quando quiser. O arquivo não muda. |

@@ -12,10 +12,11 @@ use nucleo::{
         Rota::{self, Passo, Sem},
         Tabela, Tipo,
     },
-    modulos::{Ajuste, Ajustes, MODULOS, acha, estado},
+    modulos::{self, MODULOS, acha, estado},
     permissao::Permissoes,
 };
 use serde_json::Value;
+use uuid::Uuid;
 
 const PESSOAS: &[Permissao] = &[GerenciarUsuarios];
 const CONFIGURA: &[Permissao] = &[ConfigurarModulos];
@@ -104,6 +105,11 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("PUT", "/eu/senha", Sem("Segredo não se guarda para voltar. Troque de novo.")),
     ("POST", "/eu/conferir", Sem("Só destrava a tela. Não muda nada da clínica.")),
     ("PUT", "/modulos/{id}", Passo(&["modulo.mudou_modulo"])),
+    (
+        "POST",
+        "/modulos/{id}/pedir",
+        Sem("Só avisa a Silvea que a clínica quer usar. Nada muda até a resposta."),
+    ),
     ("POST", "/equipe", Passo(&["usuario.criou_pessoa"])),
     ("PATCH", "/equipe/{id}", Passo(&["usuario.mudou_acesso", "usuario.mudou_nome"])),
     ("POST", "/acessos/encerrar", Sem("A pessoa entra de novo com a senha dela.")),
@@ -148,7 +154,7 @@ fn olha<'a>(tx: &'a mut Tx, s: &'a Sessao, p: &'a Plano) -> Futuro<'a, Olhar> {
             }
         }
         if p.da("modulos_clinica").next().is_some() {
-            o.barra = depende(tx, p).await?;
+            o.barra = depende(tx, s.clinica.id, p).await?;
         }
         Ok(o)
     })
@@ -171,12 +177,8 @@ fn manda(l: &Linha, volta: bool) -> bool {
 }
 
 /// Ligar de volta pede que o de baixo esteja ligado, como na própria tela de módulos.
-async fn depende(tx: &mut Tx, p: &Plano) -> nucleo::Resposta<Option<Barra>> {
-    let atuais: Vec<Ajuste> =
-        sqlx::query_as("select modulo, estado, cargos, usuarios, porcentagem, versao from modulos_clinica")
-            .fetch_all(&mut **tx)
-            .await?;
-    let mut ficam: Ajustes = atuais.into_iter().map(|a| (a.modulo.clone(), a)).collect();
+async fn depende(tx: &mut Tx, clinica: Uuid, p: &Plano) -> nucleo::Resposta<Option<Barra>> {
+    let mut ficam = modulos::le(tx, clinica).await?;
     for l in p.da("modulos_clinica") {
         if l.nasceu {
             ficam.remove(l.chave.as_str());

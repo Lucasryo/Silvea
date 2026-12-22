@@ -140,6 +140,17 @@ O que não levamos: chat como tela principal, robôs com rosto, azul com brilho 
 
 **Vídeo.** Os deles vão de 35 a 70 segundos: problema em uma frase, a marca, três ou quatro cenas de tela real bem de perto, uma ação da IA aprovada por uma pessoa, a troca de sistema sem dor e o endereço. O nosso tem 50 segundos: o que hoje é uma clínica, um objeto por vez (a hora, o telefone, o carimbo, o café frio), tudo cabe numa gota, a gota abre no dia de quem atende, a pessoa fala e a Silvea escreve, ela sugere e a pessoa decide, o corpo e os dentes em 3D, o papel, as áreas, e o erro que se desfaz. Refaz-se em `ferramentas/filme`: `telas.js` captura o sistema, `cena3d.py` faz o 3D, `voz.py` a narração (ElevenLabs), `som.py` a trilha e `grava.js` junta (com `CORTE=em-pe` sai em pé).
 
+## Painel da Silvea
+Para quem vende e cuida do sistema, em `painel.<domínio>`, com segundo fator obrigatório. Não enxerga paciente, prontuário nem agenda.
+- **Clínicas:** quem precisa de alguém vem primeiro. A ficha junta uso dos últimos 14 dias, contato, plano, valor combinado, recursos, anotações e tudo o que já foi feito.
+- **Recursos:** cada recurso mostra uma gota por clínica: cheia usa, vazia pode e não usa, traço está fora. Dá para liberar em todas, aos poucos ou parar com motivo, e antes de confirmar aparece quem ganha e quem perde. Numa clínica só, dá para dar, tirar ou emprestar até um dia.
+- **Pedido:** a gerência toca em Quero usar no que o plano não leva, e o pedido chega aqui com um botão que libera 14 dias.
+- **Cobrança:** quem pagou, quem venceu e quanto entrou, com o lembrete pronto para o WhatsApp. Quem diz que recebeu é uma pessoa.
+- **Sistema:** as últimas 24 horas de cinco em cinco minutos, com uma gota em cada mudança que a equipe fez. Se piorou depois dela, dá para ver, e o aviso leva ao recurso suspeito.
+- **Avisar:** recado no alto da tela de todas ou de uma, com prazo para sumir.
+
+Quanto devolve: vender o recurso a quem já pediu, e parar um defeito sem tirar o sistema do ar.
+
 ## Migrações
 
 O próximo número livre é o que vem depois do último arquivo em `banco/migracoes/`. O que falta na sequência ficou livre e não se usa.

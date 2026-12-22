@@ -1,5 +1,6 @@
 //! Módulos ligam e desligam por clínica, cargo, pessoa e porcentagem. O padrão mora aqui; o banco só guarda
-//! o que cada clínica mudou.
+//! o que cada clínica mudou. Por cima disso a Silvea diz o que cada clínica alcança: o plano, a exceção dada a ela e
+//! a liberação aos poucos. A clínica escolhe dentro do que alcança.
 
 use std::{collections::HashMap, sync::Arc};
 
@@ -7,7 +8,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-use crate::{App, Cargo, Resposta};
+use crate::{App, Cargo, Resposta, banco::Tx};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -135,6 +136,39 @@ pub struct Ajuste {
     pub usuarios: Vec<Uuid>,
     pub porcentagem: i16,
     pub versao: i32,
+    /// A clínica não alcança: a escolha dela fica guardada e não vale.
+    #[sqlx(skip)]
+    #[serde(skip)]
+    pub fora: Option<Fora>,
+}
+
+/// Por que uma clínica não alcança um módulo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Fora {
+    /// O plano dela não leva, ou a Silvea tirou. Dá para pedir.
+    Plano,
+    /// Parado em todas as clínicas.
+    Parado,
+    /// Está saindo aos poucos e ainda não chegou nela.
+    AindaNao,
+}
+
+/// Até onde um módulo vai, entre todas as clínicas. Sem linha no banco: todas.
+#[derive(Debug, Clone, Serialize, sqlx::FromRow, serde::Deserialize)]
+pub struct Alcance {
+    pub modulo: String,
+    pub alcance: String,
+    pub porcentagem: i16,
+    pub motivo: Option<String>,
+    pub versao: i32,
+}
+
+/// A exceção de uma clínica, já sem as vencidas. `plano` é o mesmo que não ter exceção.
+#[derive(Debug, Clone, Serialize, sqlx::FromRow, serde::Deserialize)]
+pub struct Excecao {
+    pub modulo: String,
+    pub estado: String,
 }
 
 /// O que uma clínica mudou, por módulo.
@@ -155,15 +189,115 @@ fn dentro(clinica: Uuid, modulo: &str, usuario: Uuid, porcentagem: i16) -> bool 
     (u32::from_le_bytes([h[0], h[1], h[2], h[3]]) % 100) < u32::try_from(porcentagem).unwrap_or(0)
 }
 
+/// Em que ponto da fila esta clínica entra, de 0 a 99. Liberar para 30% alcança quem está abaixo de 30, e subir a
+/// porcentagem nunca tira quem já tinha.
+#[must_use]
+pub fn lugar(clinica: Uuid, modulo: &str) -> i16 {
+    let h = Sha256::new().chain_update("clinica").chain_update(modulo).chain_update(clinica).finalize();
+    i16::try_from(u32::from_le_bytes([h[0], h[1], h[2], h[3]]) % 100).unwrap_or(0)
+}
+
+/// Por que a clínica não alcança o módulo, ou `None` se alcança. Parar em todas vence a exceção; a exceção vence o
+/// plano e a liberação aos poucos.
+#[must_use]
+pub fn fora(
+    m: &Modulo,
+    clinica: Uuid,
+    do_plano: &[String],
+    alcance: Option<&Alcance>,
+    excecao: Option<&Excecao>,
+) -> Option<Fora> {
+    if matches!(m.padrao, Fixo | EmBreve) {
+        return None;
+    }
+    if alcance.is_some_and(|a| a.alcance == "nenhuma") {
+        return Some(Fora::Parado);
+    }
+    match excecao.map(|e| e.estado.as_str()) {
+        Some("ligado") => return None,
+        Some("fora") => return Some(Fora::Plano),
+        _ => {}
+    }
+    if do_plano.iter().any(|x| x == m.id) {
+        return Some(Fora::Plano);
+    }
+    alcance
+        .is_some_and(|a| a.alcance == "parte" && lugar(clinica, m.id) >= a.porcentagem)
+        .then_some(Fora::AindaNao)
+}
+
+/// Junta o que a clínica escolheu com o que a Silvea deixa. Quem ganhou o módulo da Silvea e nunca mexeu nele já o
+/// encontra ligado; quem desligou por conta própria continua com ele desligado.
+#[must_use]
+pub fn junta(
+    mut proprios: Ajustes,
+    clinica: Uuid,
+    do_plano: &[String],
+    alcances: &[Alcance],
+    excecoes: &[Excecao],
+) -> Ajustes {
+    for m in MODULOS {
+        let excecao = excecoes.iter().find(|e| e.modulo == m.id);
+        let porque = fora(m, clinica, do_plano, alcances.iter().find(|a| a.modulo == m.id), excecao);
+        let dado = porque.is_none() && m.padrao == Desligado && excecao.is_some_and(|e| e.estado == "ligado");
+        if porque.is_none() && !dado {
+            continue;
+        }
+        proprios
+            .entry(m.id.into())
+            .or_insert_with(|| Ajuste {
+                modulo: m.id.into(),
+                estado: if dado { "ligado" } else { "desligado" }.into(),
+                cargos: vec![],
+                usuarios: vec![],
+                porcentagem: 100,
+                versao: 0,
+                fora: None,
+            })
+            .fora = porque;
+    }
+    proprios
+}
+
+/// Os ajustes de uma clínica como valem agora. `tx` já está presa a ela.
+///
+/// # Errors
+/// Quando o banco não responde.
+pub async fn le(tx: &mut Tx, clinica: Uuid) -> Resposta<Ajustes> {
+    let proprios = sqlx::query_as::<_, Ajuste>(
+        "select modulo, estado, cargos, usuarios, porcentagem, versao from modulos_clinica",
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    type Regua = (Vec<String>, sqlx::types::Json<Vec<Alcance>>, sqlx::types::Json<Vec<Excecao>>);
+    let (do_plano, alcances, excecoes): Regua = sqlx::query_as(
+        "select coalesce((select p.fora from contratos c join planos p on p.id = c.plano_id), '{}'), \
+           (select coalesce(json_agg(r), '[]') from recursos r), \
+           (select coalesce(json_agg(x), '[]') from recursos_clinica x \
+              where x.ate is null or x.ate >= (now() at time zone 'America/Sao_Paulo')::date)",
+    )
+    .fetch_one(&mut **tx)
+    .await?;
+    let proprios = proprios.into_iter().map(|a| (a.modulo.clone(), a)).collect();
+    Ok(junta(proprios, clinica, &do_plano, &alcances, &excecoes))
+}
+
 /// O estado na clínica, sem olhar cargo nem pessoa: `ligado`, `teste` ou `desligado`.
 #[must_use]
 pub fn estado<'a>(ajustes: &'a Ajustes, m: &Modulo) -> &'a str {
     match (m.padrao, ajustes.get(m.id)) {
         (Fixo, _) | (Ligado, None) => "ligado",
         (EmBreve, _) | (Desligado, None) => "desligado",
+        (_, Some(a)) if a.fora.is_some() => "desligado",
         (_, Some(a)) => &a.estado,
         (Teste, None) => "teste",
     }
+}
+
+/// Funciona na clínica para ao menos alguém: ligado ou em teste, e com tudo de que depende também.
+#[must_use]
+pub fn funciona(ajustes: &Ajustes, m: &Modulo) -> bool {
+    estado(ajustes, m) != "desligado" && m.depende.and_then(acha).is_none_or(|d| funciona(ajustes, d))
 }
 
 #[must_use]
@@ -175,7 +309,8 @@ pub fn ligado(ajustes: &Ajustes, id: &str, clinica: Uuid, usuario: Uuid, cargo: 
         (Ligado | Teste, None) => true,
         (Desligado, None) => false,
         (_, Some(a)) => {
-            a.estado != "desligado"
+            a.fora.is_none()
+                && a.estado != "desligado"
                 && (a.usuarios.contains(&usuario)
                     || ((a.cargos.is_empty() || a.cargos.iter().any(|c| c == cargo.nome()))
                         && dentro(clinica, id, usuario, a.porcentagem)))
@@ -193,13 +328,8 @@ impl App {
         }
         let epoca = self.epoca();
         let mut tx = self.tx_da_clinica(clinica).await?;
-        let lista = sqlx::query_as::<_, Ajuste>(
-            "select modulo, estado, cargos, usuarios, porcentagem, versao from modulos_clinica",
-        )
-        .fetch_all(&mut *tx)
-        .await?;
+        let a = Arc::new(le(&mut tx, clinica).await?);
         tx.commit().await?;
-        let a = Arc::new(lista.into_iter().map(|a| (a.modulo.clone(), a)).collect::<Ajustes>());
         self.guarda(&self.ajustes, clinica, a.clone(), epoca).await;
         Ok(a)
     }
@@ -217,6 +347,7 @@ mod testes {
             usuarios,
             porcentagem,
             versao: 1,
+            fora: None,
         }
     }
 
@@ -257,5 +388,54 @@ mod testes {
         a.insert("agenda".into(), ajuste("desligado", &[], vec![], 100));
         assert!(!ligado(&a, "telemedicina", c, u, Cargo::Gerencia));
         assert!(ligado(&a, "agenda", c, u, Cargo::Gerencia));
+    }
+
+    fn alcance(modulo: &str, alcance: &str, porcentagem: i16) -> Alcance {
+        Alcance { modulo: modulo.into(), alcance: alcance.into(), porcentagem, motivo: None, versao: 1 }
+    }
+    fn excecao(modulo: &str, estado: &str) -> Excecao {
+        Excecao { modulo: modulo.into(), estado: estado.into() }
+    }
+
+    #[test]
+    fn parar_vence_tudo_e_a_excecao_vence_o_plano() {
+        let (c, u) = (Uuid::now_v7(), Uuid::now_v7());
+        let plano = ["estoque".to_owned(), "infusao".to_owned(), "agenda".to_owned()];
+        let liga = |a: &Ajustes, m: &str| ligado(a, m, c, u, Cargo::Gerencia);
+        let a = junta(Ajustes::new(), c, &plano, &[], &[]);
+        assert!(!liga(&a, "estoque") && liga(&a, "agenda"), "a base não sai com o plano");
+        let a = junta(
+            Ajustes::new(),
+            c,
+            &plano,
+            &[],
+            &[excecao("estoque", "ligado"), excecao("infusao", "ligado")],
+        );
+        assert!(liga(&a, "estoque") && liga(&a, "infusao"), "quem ganhou já encontra ligado");
+        let mut desligou = Ajustes::new();
+        desligou.insert("infusao".into(), ajuste("desligado", &[], vec![], 100));
+        let a = junta(desligou, c, &plano, &[], &[excecao("infusao", "ligado")]);
+        assert!(!liga(&a, "infusao"), "a escolha da clínica continua valendo");
+        let para = [alcance("estoque", "nenhuma", 0), alcance("pix", "nenhuma", 0)];
+        let mut a = junta(Ajustes::new(), c, &[], &para, &[excecao("estoque", "ligado")]);
+        assert!(!liga(&a, "estoque"));
+        assert_eq!(a["estoque"].fora, Some(Fora::Parado));
+        a.insert("sinal_reserva".into(), ajuste("ligado", &[], vec![], 100));
+        assert!(!liga(&a, "sinal_reserva"), "quem depende do que parou para junto");
+    }
+
+    #[test]
+    fn liberar_aos_poucos_nunca_tira_de_quem_ja_tinha() {
+        let casas: Vec<Uuid> = (0..2000).map(|_| Uuid::now_v7()).collect();
+        let m = acha("estoque").unwrap();
+        let entra = |p| -> Vec<bool> {
+            let a = alcance("estoque", "parte", p);
+            casas.iter().map(|c| fora(m, *c, &[], Some(&a), None).is_none()).collect()
+        };
+        let (dez, trinta) = (entra(10), entra(30));
+        assert!(dez.iter().zip(&trinta).all(|(d, t)| !d || *t));
+        let n = trinta.iter().filter(|x| **x).count();
+        assert!((500..700).contains(&n), "{n}");
+        assert!(entra(0).iter().all(|x| !x) && entra(100).iter().all(|x| *x));
     }
 }
