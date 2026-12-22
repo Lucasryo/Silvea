@@ -1,0 +1,251 @@
+//! O que o paciente vê e faz pelo link. Cada assunto traz só o que a tela dele mostra: nada de prontuário, de
+//! aviso da equipe nem de outro assunto.
+
+use axum::{Json, extract::State, http::header, response::IntoResponse};
+use nucleo::{App, Erro, Resposta, banco::Tx, erro::Corpo, novo_id};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use time::{Date, OffsetDateTime, format_description::well_known::Rfc3339};
+
+use crate::{
+    chegada,
+    links::Assunto,
+    porta::{Aberto, Batida, fechado},
+    preconsulta, resumo,
+    texto::{aceita_opcional, dia, nome_inteiro, traco},
+};
+
+#[derive(Deserialize)]
+pub struct Abertura {
+    /// Só na primeira vez em cada aparelho.
+    #[serde(default, with = "dia::option")]
+    nascimento: Option<Date>,
+}
+
+pub async fn abre(
+    State(app): State<App>,
+    b: Batida,
+    Corpo(e): Corpo<Abertura>,
+) -> Resposta<impl IntoResponse> {
+    let (mut tx, l, cookie) = if let Some(n) = e.nascimento {
+        let (tx, l, c) = b.com_data(&app, n).await?;
+        (tx, l, Some(c))
+    } else {
+        let (tx, l) = b.com_passe(&app).await?;
+        (tx, l, None)
+    };
+    let (nome, conteudo) = match l.assunto {
+        Assunto::Documento => documento(&mut tx, &l).await?,
+        Assunto::Receita => receita(&mut tx, &l).await?,
+        Assunto::Orcamento => orcamento(&mut tx, &l).await?,
+        Assunto::Preconsulta => preconsulta::para_o_paciente(&mut tx, &b.clinica, &l).await?,
+        Assunto::Chegada => chegada::para_o_paciente(&mut tx, &b.clinica, &l).await?,
+    }
+    // Cancelado ou trocado depois do envio: para quem está de fora, é um link que não abre.
+    .ok_or_else(fechado)?;
+    tx.commit().await?;
+    let corpo = json!({
+        "assunto": l.assunto,
+        "expira_em": l.expira_em.format(&Rfc3339).ok(),
+        // Só como a pessoa é chamada.
+        "paciente": nome,
+        (l.assunto.nome()): conteudo,
+    });
+    Ok((cookie.map(|c| [(header::SET_COOKIE, c)]), Json(corpo)))
+}
+
+/// Como a pessoa quer ser chamada, com `p` pacientes.
+macro_rules! apelido {
+    () => {
+        "coalesce(p.nome_social, split_part(p.nome, ' ', 1))"
+    };
+}
+pub(crate) use apelido;
+
+pub type Conteudo = Option<(String, Value)>;
+
+async fn documento(tx: &mut Tx, l: &Aberto) -> Resposta<Conteudo> {
+    Ok(sqlx::query_as(concat!(
+        "with v as (update documentos set visto_em = now() \
+             where id = $1 and visto_em is null and situacao in ('emitido', 'aguarda_paciente', 'assinado')) \
+         select ",
+        apelido!(),
+        ", jsonb_build_object('tipo', d.tipo, 'titulo', d.titulo, 'texto', d.texto, 'situacao', d.situacao, \
+             'emitido_em', d.emitido_em, 'resumo_hash', encode(d.resumo_hash, 'hex'), \
+             'assinado_em', d.paciente_assinou_em, 'assinado_por', d.paciente_assinatura ->> 'nome', \
+             'profissional', (select jsonb_build_object('nome', f.nome, 'conselho', f.conselho) \
+                 from profissionais f where f.id = d.profissional_id)) \
+         from documentos d join pacientes p on p.id = d.paciente_id \
+         where d.id = $1 and d.situacao in ('emitido', 'aguarda_paciente', 'assinado')"
+    ))
+    .bind(l.assunto_id)
+    .fetch_optional(&mut **tx)
+    .await?)
+}
+
+/// Os avisos que o médico viu e o que ele justificou ficam só com a equipe.
+async fn receita(tx: &mut Tx, l: &Aberto) -> Resposta<Conteudo> {
+    Ok(sqlx::query_as(concat!(
+        "select ",
+        apelido!(),
+        ", jsonb_build_object('assinada_em', r.assinada_em, 'resumo_hash', encode(r.resumo_hash, 'hex'), \
+             'itens', (select coalesce(jsonb_agg(i.v - 'medicamento_id' order by i.n), '[]') \
+                 from jsonb_array_elements(r.itens) with ordinality i(v, n)), \
+             'profissional', (select jsonb_build_object('nome', f.nome, 'conselho', f.conselho) \
+                 from profissionais f where f.id = r.profissional_id)) \
+         from receitas r join pacientes p on p.id = r.paciente_id where r.id = $1 and r.situacao = 'assinada'"
+    ))
+    .bind(l.assunto_id)
+    .fetch_optional(&mut **tx)
+    .await?)
+}
+
+/// Ver conta para a clínica saber que chegou, sem mexer na versão: a tela do financeiro não perde o que edita.
+async fn orcamento(tx: &mut Tx, l: &Aberto) -> Resposta<Conteudo> {
+    Ok(sqlx::query_as(concat!(
+        "with v as (update orcamentos set visto_em = now(), visto_vezes = visto_vezes + 1 \
+             where id = $1 and situacao = 'enviado') \
+         select ",
+        apelido!(),
+        ", jsonb_build_object('titulo', o.titulo, 'situacao', o.situacao, 'total', o.total, 'desconto', o.desconto, \
+             'parcelas', o.parcelas, 'valido_ate', o.valido_ate, \
+             'profissional', (select f.nome from profissionais f where f.id = o.profissional_id), \
+             'itens', (select coalesce(jsonb_agg(jsonb_build_object('descricao', i.descricao, 'detalhe', i.detalhe, \
+                     'quantidade', i.quantidade, 'preco', i.preco) order by i.ordem), '[]') \
+                 from orcamento_itens i where i.orcamento_id = o.id), \
+             'resposta', (select a.dados from avisos_paciente a \
+                 where a.paciente_id = o.paciente_id and a.assunto_id = o.id and a.tipo = 'orcamento' \
+                 order by a.criado_em desc limit 1)) \
+         from orcamentos o join pacientes p on p.id = o.paciente_id \
+         where o.id = $1 and o.situacao in ('enviado', 'fechado')"
+    ))
+    .bind(l.assunto_id)
+    .fetch_optional(&mut **tx)
+    .await?)
+}
+
+/// Assinatura com o dedo ou com o nome escrito.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Assinatura {
+    pub nome: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub traco: Option<String>,
+}
+
+impl Assinatura {
+    /// # Errors
+    /// `falta_nome`, `falta_assinar` ou `desenho_invalido`.
+    pub fn confere(self) -> Resposta<Self> {
+        Ok(Self { nome: nome_inteiro(&self.nome)?, traco: self.traco.as_deref().map(traco).transpose()? })
+    }
+
+    fn modo(&self) -> &'static str {
+        if self.traco.is_some() { "dedo" } else { "nome" }
+    }
+}
+
+type ParaAssinar = (String, String, Vec<u8>, Option<Value>, Option<OffsetDateTime>, OffsetDateTime);
+
+/// O paciente assina o texto que já foi emitido. É registro interno, com o resumo do texto dentro: não é
+/// assinatura digital com certificado.
+pub async fn assina(State(app): State<App>, b: Batida, Corpo(e): Corpo<Assinatura>) -> Resposta<Json<Value>> {
+    let (mut tx, l) = b.para(&app, &[Assunto::Documento]).await?;
+    let e = e.confere()?;
+    let (situacao, texto, emitido, antes, assinou_em, agora): ParaAssinar = sqlx::query_as(
+        "select situacao, texto, resumo_hash, paciente_assinatura, paciente_assinou_em, now() from documentos \
+         where id = $1 and situacao in ('emitido', 'aguarda_paciente', 'assinado') for update",
+    )
+    .bind(l.assunto_id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(fechado)?;
+    let devolve = |q: OffsetDateTime| {
+        Json(
+            json!({ "situacao": "assinado", "assinado_em": q.format(&Rfc3339).ok(), "assinado_por": e.nome }),
+        )
+    };
+    match (situacao.as_str(), assinou_em) {
+        // O mesmo pedido de novo, por queda de rede.
+        ("assinado", Some(q))
+            if antes
+                .is_some_and(|a| a["nome"] == json!(e.nome) && a.get("traco") == json!(e).get("traco")) =>
+        {
+            return Ok(devolve(q));
+        }
+        ("assinado", _) => return Err(Erro::conflito("ja_assinado", "Este documento já foi assinado.")),
+        ("aguarda_paciente", _) => {}
+        _ => return Err(Erro::conflito("so_leitura", "Este documento não pede a sua assinatura.")),
+    }
+    let r = resumo::do_assinado(&emitido, &texto, agora, &e.nome, e.modo(), e.traco.as_deref());
+    let assinatura = json!({ "nome": e.nome, "modo": e.modo(), "traco": e.traco, "link": b.link_hexa() });
+    sqlx::query(
+        "with d as ( \
+             update documentos set situacao = 'assinado', paciente_assinou_em = $3, \
+                 paciente_assinatura = jsonb_strip_nulls($4), paciente_resumo = $5, versao = versao + 1 \
+             where id = $2 returning id, versao), \
+         hist as ( \
+             insert into auditoria (clinica_id, id, acao, alvo, alvo_id) \
+             select $1, $6, 'paciente_assinou', 'documento', d.id from d) \
+         select avisa('documento', d.id, d.versao) from d",
+    )
+    .bind(b.clinica.id)
+    .bind(l.assunto_id)
+    .bind(agora)
+    .bind(assinatura)
+    .bind(r.as_slice())
+    .bind(novo_id())
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(devolve(agora))
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Vontade {
+    Quero,
+    Pensando,
+    NaoQuero,
+}
+
+#[derive(Deserialize)]
+pub struct Escolha {
+    resposta: Vontade,
+    texto: Option<String>,
+}
+
+/// Vira aviso para a equipe. Quem fecha o orçamento é uma pessoa da clínica.
+pub async fn responde(State(app): State<App>, b: Batida, Corpo(e): Corpo<Escolha>) -> Resposta<Json<Value>> {
+    let (mut tx, l) = b.para(&app, &[Assunto::Orcamento]).await?;
+    let texto = aceita_opcional(e.texto.as_deref(), 500)?;
+    let dados = json!({ "resposta": e.resposta, "texto": texto });
+    // Mudou de ideia antes de alguém conferir: o aviso é o mesmo, com a última resposta.
+    let foi: Option<Option<i32>> = sqlx::query_scalar(
+        "with a as ( \
+             insert into avisos_paciente (clinica_id, id, paciente_id, tipo, assunto_id, dados) \
+             select $1, $2, o.paciente_id, 'orcamento', o.id, $4 from orcamentos o \
+             where o.id = $3 and o.situacao = 'enviado' \
+             on conflict (clinica_id, assunto_id, tipo, chave) where conferido_em is null \
+                 do update set dados = $4, criado_em = now() returning id), \
+         hist as ( \
+             insert into auditoria (clinica_id, id, acao, alvo, alvo_id) \
+             select $1, $5, 'paciente_respondeu', 'orcamento', $3 from a) \
+         select avisa('aviso', a.id, 0) from a",
+    )
+    .bind(b.clinica.id)
+    .bind(novo_id())
+    .bind(l.assunto_id)
+    .bind(&dados)
+    .bind(novo_id())
+    .fetch_optional(&mut *tx)
+    .await?;
+    if foi.is_none() {
+        return Err(Erro::conflito(
+            "orcamento_fechado",
+            "Este orçamento já foi resolvido. Fale com a clínica.",
+        ));
+    }
+    tx.commit().await?;
+    Ok(Json(dados))
+}

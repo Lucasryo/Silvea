@@ -212,3 +212,20 @@ async fn quem_volta_ou_atrasa_recebe_recarregue(dono: PgPool) {
 fn tela_aberta_cabe_em_pouca_memoria() {
     assert!(size_of::<Tela>() < 1024, "{}", size_of::<Tela>());
 }
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn outras_areas_chegam_so_como_endereco(dono: PgPool) {
+    let p = palco(dono, SINAL).await;
+    let mut telas = vec![p.abre(0, Cargo::Recepcao).await];
+    let mut vizinha = p.abre(1, Cargo::Gerencia).await;
+    p.ouvindo(&mut telas).await;
+    while !vizinha.quieta().await {}
+    let (escondido, id) = (novo_id(), novo_id());
+    let mut tx = p.b.app.tx_da_clinica(p.b.casas[0].id).await.unwrap();
+    eventos::publica(&mut tx, p.b.casas[0].id, "coisa_nova", escondido, 1).await.unwrap();
+    eventos::publica(&mut tx, p.b.casas[0].id, "documento", id, 3).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(telas[0].so("mudou").await, json!({ "tipo": "documento", "id": id, "versao": 3 }));
+    assert!(telas[0].quieta().await, "tipo fora da lista não sai");
+    assert!(vizinha.quieta().await);
+}

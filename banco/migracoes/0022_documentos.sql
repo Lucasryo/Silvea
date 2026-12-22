@@ -67,7 +67,11 @@ create table documentos (
 );
 create index documentos_do_paciente on documentos (clinica_id, paciente_id, quando desc, id desc);
 create index documentos_do_dia on documentos (clinica_id, quando desc, id desc);
-create index documentos_a_assinar on documentos (clinica_id, quando desc, id desc) where situacao = 'aguarda_paciente';
+create index documentos_por_situacao on documentos (clinica_id, situacao, quando desc, id desc);
+-- Quem não vê prontuário só enxerga estes, que podem ser poucos no meio de muitos.
+create index documentos_do_balcao on documentos (clinica_id, quando desc, id desc) where assina in ('recepcao','paciente');
+create index documentos_do_balcao_por_situacao on documentos (clinica_id, situacao, quando desc, id desc)
+  where assina in ('recepcao','paciente');
 
 -- Emitido não muda. Cada passo libera só as colunas dele, e coluna nova já nasce protegida. `quando` fica de
 -- fora da comparação porque o banco só a calcula depois do gatilho.
@@ -159,6 +163,8 @@ create table avisos_paciente (
   foreign key (clinica_id, paciente_id) references pacientes
 );
 create unique index aviso_aberto on avisos_paciente (clinica_id, assunto_id, tipo, chave) where conferido_em is null;
+-- Também os conferidos: o que alguém já resolveu não volta quando o paciente envia de novo.
+create index avisos_do_assunto on avisos_paciente (clinica_id, assunto_id, tipo, criado_em desc);
 create index avisos_na_fila on avisos_paciente (clinica_id, criado_em, id) where conferido_em is null;
 create index avisos_do_paciente on avisos_paciente (clinica_id, paciente_id) where conferido_em is null;
 create trigger aviso_conferido before update on avisos_paciente for each row

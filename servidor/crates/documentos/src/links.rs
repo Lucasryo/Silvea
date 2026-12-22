@@ -1,0 +1,190 @@
+//! Link para o celular do paciente. O segredo aparece uma vez, para quem criou; o banco guarda só o resumo.
+
+use axum::{
+    Json,
+    extract::State,
+    http::{HeaderMap, StatusCode, header},
+};
+use nucleo::{
+    App, Erro, Permissao, Resposta, Sessao,
+    erro::Corpo,
+    novo_id,
+    sessao::{Quem, novo_token},
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+use uuid::Uuid;
+
+use crate::documentos::pode_ler;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type)]
+#[serde(rename_all = "lowercase")]
+#[sqlx(type_name = "text", rename_all = "lowercase")]
+pub enum Assunto {
+    Documento,
+    Receita,
+    Orcamento,
+    Preconsulta,
+    Chegada,
+}
+
+impl Assunto {
+    pub fn nome(self) -> &'static str {
+        match self {
+            Self::Documento => "documento",
+            Self::Receita => "receita",
+            Self::Orcamento => "orcamento",
+            Self::Preconsulta => "preconsulta",
+            Self::Chegada => "chegada",
+        }
+    }
+}
+
+#[derive(Deserialize)]
+pub struct Novo {
+    assunto: Assunto,
+    assunto_id: Uuid,
+}
+
+#[derive(sqlx::FromRow)]
+struct Alvo {
+    paciente_id: Uuid,
+    tem_nascimento: bool,
+    /// Está num estado que o paciente pode ver.
+    serve: bool,
+    /// Só documento: quem assina diz quem pode ler.
+    assina: Option<String>,
+    expira_em: OffsetDateTime,
+    agora: OffsetDateTime,
+}
+
+/// Quanto cada link vale. Pouco, e nunca depois do assunto: documento até o fim do dia (ou do dia seguinte, quando
+/// faltam menos de 2 horas), receita 7 dias, orçamento até a validade dele e no máximo 30 dias, consulta até o
+/// fim do dia dela. Trava o paciente: dois links do mesmo assunto saem um de cada vez.
+macro_rules! alvo {
+    ($colunas:literal, $tabela:literal) => {
+        concat!(
+            "select p.id as paciente_id, p.nascimento is not null as tem_nascimento, now() as agora, ",
+            $colunas,
+            " from ",
+            $tabela,
+            " x join pacientes p on p.id = x.paciente_id where x.id = $1 for no key update of p"
+        )
+    };
+}
+
+pub async fn cria(
+    State(app): State<App>,
+    Quem(s): Quem,
+    h: HeaderMap,
+    Corpo(e): Corpo<Novo>,
+) -> Resposta<(StatusCode, Json<Value>)> {
+    let sql = match e.assunto {
+        Assunto::Documento => {
+            s.exige(Permissao::VerDocumentos)?;
+            alvo!(
+                "x.situacao in ('emitido', 'aguarda_paciente', 'assinado') as serve, x.assina, \
+                 (date_trunc('day', now() at time zone $2 + interval '2 hours') + interval '1 day') at time zone $2 as expira_em",
+                "documentos"
+            )
+        }
+        Assunto::Receita => {
+            s.exige(Permissao::VerProntuario)?;
+            alvo!(
+                "x.situacao = 'assinada' and $2 <> '' as serve, null::text as assina, now() + interval '7 days' as expira_em",
+                "receitas"
+            )
+        }
+        Assunto::Orcamento => {
+            s.exige(Permissao::VenderPacote)?;
+            alvo!(
+                "x.situacao = 'enviado' as serve, null::text as assina, least(now() + interval '30 days', \
+                 coalesce((x.valido_ate + 1)::timestamp at time zone $2, now() + interval '15 days')) as expira_em",
+                "orcamentos"
+            )
+        }
+        Assunto::Preconsulta | Assunto::Chegada => {
+            if s.exige(Permissao::EditarAgenda).is_err() {
+                s.exige(Permissao::MovimentarFila)?;
+            }
+            alvo!(
+                "x.situacao in ('marcado', 'confirmado', 'chegou') as serve, null::text as assina, \
+                 (date_trunc('day', x.inicio at time zone $2) + interval '1 day') at time zone $2 as expira_em",
+                "compromissos"
+            )
+        }
+    };
+    let (segredo, resumo) = novo_token()?;
+    let mut tx = app.tx(&s).await?;
+    let a = sqlx::query_as::<_, Alvo>(sql)
+        .bind(e.assunto_id)
+        .bind(&s.clinica.fuso)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(Erro::NaoEncontrado)?;
+    if let Some(assina) = &a.assina {
+        pode_ler(&s, assina)?;
+    }
+    if !a.serve || a.expira_em <= a.agora {
+        return Err(Erro::conflito("sem_link", "Isto ainda não está pronto para o paciente, ou já passou."));
+    }
+    if !a.tem_nascimento {
+        return Err(Erro::invalido(
+            "falta_nascimento",
+            "Preencha a data de nascimento na ficha: é ela que abre o link.",
+        ));
+    }
+    grava(&mut tx, &s, &e, &a, &resumo).await?;
+    tx.commit().await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(json!({
+            "url": format!("{}/p#{segredo}", endereco(&app, &h)?),
+            "expira_em": a.expira_em.format(&Rfc3339).ok(),
+        })),
+    ))
+}
+
+async fn grava(
+    tx: &mut nucleo::banco::Tx,
+    s: &Sessao,
+    e: &Novo,
+    a: &Alvo,
+    resumo: &[u8; 32],
+) -> Resposta<()> {
+    // O `insert` lê a conta de quem foi encerrado para vir depois: o índice só aceita um link vivo por assunto.
+    sqlx::query(
+        "with fecha as ( \
+             update links set encerrado_em = now() where assunto = $4 and assunto_id = $5 and encerrado_em is null \
+             returning 1), \
+         novo as ( \
+             insert into links (clinica_id, token_hash, paciente_id, assunto, assunto_id, expira_em, criado_por) \
+             select $1, $2, $3, $4, $5, $6, $7 from (select count(*) from fecha) f) \
+         insert into auditoria (clinica_id, id, usuario_id, acao, alvo, alvo_id) values ($1, $8, $7, 'criou_link', $4, $5)",
+    )
+    .bind(s.clinica.id)
+    .bind(resumo.as_slice())
+    .bind(a.paciente_id)
+    .bind(e.assunto.nome())
+    .bind(e.assunto_id)
+    .bind(a.expira_em)
+    .bind(s.usuario)
+    .bind(novo_id())
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+/// O endereço da clínica como a pessoa o abriu. O nome já foi conferido na entrada da rota; a porta só existe
+/// no computador de quem desenvolve. O segredo vai depois do `#`: essa parte o navegador não manda a servidor
+/// nenhum, então não aparece em registro de rede.
+fn endereco(app: &App, h: &HeaderMap) -> Resposta<String> {
+    let host = h.get(header::HOST).and_then(|h| h.to_str().ok()).ok_or(Erro::NaoEncontrado)?;
+    let (nome, porta) = host.rsplit_once(':').unwrap_or((host, ""));
+    let https = if app.config.cookie_seguro { "https" } else { "http" };
+    Ok(match porta.parse::<u16>() {
+        Ok(p) => format!("{https}://{nome}:{p}"),
+        Err(_) => format!("{https}://{nome}"),
+    })
+}

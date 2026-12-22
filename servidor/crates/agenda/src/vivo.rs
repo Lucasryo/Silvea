@@ -32,6 +32,20 @@ use uuid::Uuid;
 
 use crate::{grade::repassa, tipos::le_compromisso};
 
+/// O que chega às telas só como endereço. Tipo fora desta lista não sai do servidor.
+const MUDOU: [&str; 11] = [
+    "aviso",
+    "caixa",
+    "documento",
+    "estoque",
+    "infusao",
+    "mensagem",
+    "mural",
+    "orcamento",
+    "recado",
+    "repasse",
+    "tarefa",
+];
 const SINAL: Duration = Duration::from_secs(20);
 /// A cada quantos sinais a sessão é conferida no banco, e não na memória. São 40 segundos: quem perdeu o acesso
 /// sai antes de um minuto mesmo que o aviso se perca. `nucleo::vigia` corta na hora quando o aviso chega.
@@ -138,6 +152,14 @@ impl Tela {
             "modulos" => Some(MODULOS),
             // Raros, e mexem com muitos cartões. A resposta da agenda é lida uma vez para todas as telas.
             "bloqueio" | "paciente" => Some(RECARREGUE),
+            // As outras telas só precisam saber que algo mudou. Quem pode ver busca pela rota, que confere o acesso.
+            t if MUDOU.contains(&t) => Some(
+                format!(
+                    "event: mudou\ndata: {{\"tipo\":\"{t}\",\"id\":\"{}\",\"versao\":{}}}\n\n",
+                    e.id, e.versao
+                )
+                .into(),
+            ),
             _ => None,
         }
     }

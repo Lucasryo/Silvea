@@ -1,10 +1,12 @@
 //! Prontuário e receita. Texto clínico não se perde nem muda depois de encerrado, sugestão avisa e nunca
 //! decide, e toda leitura entra no histórico. Conteúdo clínico não vai para registro, erro, evento nem histórico.
 
+mod arcada;
 mod atendimentos;
 pub mod avisos;
 mod catalogo;
 mod frases;
+mod infusao;
 mod leitura;
 mod pacientes;
 mod receitas;
@@ -34,4 +36,16 @@ pub fn rotas() -> Router<App> {
         .route("/receitas/{id}", get(receitas::le).put(receitas::grava).delete(receitas::apaga))
         .route("/receitas/{id}/assinar", post(receitas::assina))
         .route("/receitas/{id}/cancelar", post(receitas::cancela))
+        .route("/pacientes/{id}/arcada", get(arcada::le).put(arcada::grava))
+        .route("/pacientes/{id}/arcada/versoes", get(arcada::versoes))
+        .route("/pacientes/{id}/arcada/versoes/{versao}", get(arcada::versao))
+        .route("/pacientes/{id}/arcada/orcamento", post(arcada::orca))
+        .route("/infusoes", get(infusao::lista).post(infusao::cria))
+        .route("/infusoes/sala", get(infusao::sala))
+        .route("/infusoes/{id}", get(infusao::le).put(infusao::grava))
+        .route("/infusoes/{id}/assinar", post(infusao::assina))
+        .route("/infusoes/{id}/checagens", post(infusao::checa))
+        .route("/infusoes/{id}/poltrona", put(infusao::poltrona))
+        .route("/infusoes/{id}/encerrar", post(infusao::encerra))
+        .route("/infusoes/{id}/suspender", post(infusao::suspende))
 }

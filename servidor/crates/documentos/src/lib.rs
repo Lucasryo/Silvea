@@ -1,9 +1,57 @@
 //! Documentos, links do paciente, pré-consulta, chegada pelo celular e consentimentos.
 //! Contrato em `docs/API-GESTAO.md`.
+//!
+//! Dois lados que não se misturam: a equipe entra com sessão e permissão; o paciente entra só por
+//! `porta`, com o segredo do link e a data de nascimento, e enxerga um assunto só.
 
-use axum::Router;
+mod avisos;
+mod chegada;
+mod consentimentos;
+mod documentos;
+mod links;
+mod modelos;
+mod paciente;
+mod porta;
+mod preconsulta;
+pub mod resumo;
+mod texto;
+
+use axum::{
+    Router,
+    http::{HeaderValue, header},
+    middleware::map_response,
+    response::Response,
+    routing::{get, post, put},
+};
 use nucleo::App;
 
 pub fn rotas() -> Router<App> {
+    let paciente = Router::new()
+        .route("/p/abrir", post(paciente::abre))
+        .route("/p/preconsulta", put(preconsulta::grava))
+        .route("/p/preconsulta/enviar", post(preconsulta::envia))
+        .route("/p/chegada", post(chegada::chega))
+        .route("/p/documento/assinar", post(paciente::assina))
+        .route("/p/orcamento/resposta", post(paciente::responde))
+        .layer(map_response(nao_guarda));
     Router::new()
+        .route("/documentos", get(documentos::lista).post(documentos::cria))
+        .route("/documentos/modelos", get(modelos::lista))
+        .route("/documentos/modelos/{id}", put(modelos::grava))
+        .route("/documentos/{id}", get(documentos::le).put(documentos::grava).delete(documentos::apaga))
+        .route("/documentos/{id}/emitir", post(documentos::emite))
+        .route("/documentos/{id}/cancelar", post(documentos::cancela))
+        .route("/links", post(links::cria))
+        .route("/pacientes/{id}/consentimentos", get(consentimentos::lista).post(consentimentos::registra))
+        .route("/preconsultas/{compromisso}", get(preconsulta::le))
+        .route("/preconsultas/{compromisso}/conferir", post(preconsulta::confere))
+        .route("/avisos", get(avisos::lista))
+        .route("/avisos/{id}/conferir", post(avisos::confere))
+        .merge(paciente)
+}
+
+/// O celular pode ser emprestado: nada do lado do paciente fica guardado, nem no erro.
+async fn nao_guarda(mut r: Response) -> Response {
+    r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    r
 }

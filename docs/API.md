@@ -48,7 +48,7 @@ Situação: `marcado`, `confirmado`, `chegou`, `atendimento`, `finalizado`, `fal
 | `GET /agenda/espera` [VerAgenda] | `{itens: [{id, paciente: {id, nome}, profissional_id, tipo_id, preferencia, criado_em, versao}], cursor}`, quem espera há mais tempo primeiro |
 | `POST /agenda/espera` [EditarAgenda], `DELETE /agenda/espera/{id}` | `{id?, paciente_id, profissional_id?, tipo_id, preferencia?}`: 201 item. Sair: 204 |
 | `POST /agenda/bloqueios` [EditarAgenda], `DELETE /agenda/bloqueios/{id}` | `{id?, profissional_id?, sala_id?, inicio, fim, motivo, manter?}`: 201 bloqueio. Sem pessoa e sem sala, fecha a clínica. 409 `tem_compromisso` se já há gente marcada; `manter: true` bloqueia e deixa como está. Tirar: 204 |
-| `GET /ao-vivo` [VerAgenda] | `text/event-stream`. Eventos: `compromisso` (o compromisso inteiro), `espera` `{id}`, `atendimento` `{id, versao}`, `modulos` `{}`, `recarregue` `{}`. Sinal de vida a cada 20 s. Ignore `compromisso` com `versao` menor ou igual à da tela. Quem volta depois de cair recebe `recarregue` |
+| `GET /ao-vivo` [VerAgenda] | `text/event-stream`. Eventos: `compromisso` (o compromisso inteiro), `espera` `{id}`, `atendimento` `{id, versao}`, `modulos` `{}`, `recarregue` `{}` e `mudou` `{tipo, id, versao}` para `aviso`, `caixa`, `documento`, `estoque`, `infusao`, `mensagem`, `mural`, `orcamento`, `recado`, `repasse` e `tarefa`: a tela que mostra aquilo busca de novo. Sinal de vida a cada 20 s. Ignore `compromisso` com `versao` menor ou igual à da tela. Quem volta depois de cair recebe `recarregue` |
 
 ## Clínico
 `Marca`: `{id, regiao, lado, tipo, forca, desde, nota}` e o que mais o corpo em 3D precisar, como `ponto: [x, y, z]`: o servidor guarda como veio. Até 200 marcas. `marcas` e `exame` têm até 100 KB cada; `texto`, até 50 mil letras.
@@ -71,7 +71,10 @@ Situação: `marcado`, `confirmado`, `chegou`, `atendimento`, `finalizado`, `fal
 | `POST /receitas` [Prescrever] `{id?, paciente_id, atendimento_id?, itens}` | 201 receita com `avisos` |
 | `GET /receitas/{id}` [VerProntuario] | `{id, paciente: {id, nome, nome_social, nascimento}, profissional: {id, nome, conselho}, atendimento_id, situacao, itens, avisos, criada_em, assinada_em, resumo_hash, cancelada_em, cancelada_motivo, versao}`. Rascunho recalcula os avisos; assinada mostra os que foram vistos |
 | `PUT /receitas/{id}` [Prescrever] `{versao, itens}` | Receita com `avisos`. O rascunho grava com qualquer aviso. 409 `assinada` |
+| `DELETE /receitas/{id}` [Prescrever] | 204. Só rascunho, e só de quem escreveu. 409 `assinada`. O histórico guarda que houve |
 | `POST /receitas/{id}/assinar` [Prescrever] `{versao, pin, cientes: [{id, justificativa?}]}` | Receita. Só quem prescreveu. Os avisos são refeitos na hora: alergia registrada depois do rascunho também vale. 409 `aviso_sem_ciencia` com aviso não visto, 409 `falta_justificativa` com aviso que trava e menos de 10 letras escritas, 422 `receita_vazia` ou `falta_como_tomar` |
 | `POST /receitas/{id}/cancelar` [Prescrever] `{versao, pin, motivo}` | Receita. Só quem prescreveu, e só a assinada. Fica no histórico como cancelada |
+
+Alergia que o paciente informou pelo celular e ninguém conferiu também aparece em `avisos`, com certeza `media` e sem travar.
 
 Assinar aqui é registro interno com PIN. A receita impressa leva assinatura de próprio punho até entrar a assinatura digital com certificado ICP-Brasil.
