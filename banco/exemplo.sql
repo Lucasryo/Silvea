@@ -64,10 +64,12 @@ insert into expedientes (clinica_id, id, profissional_id, dia, de_min, ate_min)
 select clinica_atual(), md5('lumiar/exp/' || p || d || de)::uuid, md5('lumiar/prof/' || p)::uuid, d, de, ate
 from unnest(array['marina','davi','paula']) p, generate_series(1, 5) d, (values (480, 720), (840, 1080)) h(de, ate)
 on conflict do nothing;
-insert into pacientes (clinica_id, id, nome, nascimento, telefone, convenio, convenio_validade)
+insert into pacientes (clinica_id, id, nome, nascimento, telefone, convenio, convenio_validade, criado_em)
 select clinica_atual(), md5('lumiar/pac/' || n)::uuid, n, date '1950-03-01' + (i * 977)::int, '(11) 90000-00' || lpad(i::text, 2, '0'),
        case when n in ('Bruno Lacerda','Ângela Moura','Marta Queiroz') then null else 'Convênio Exemplo' end,
-       case when n in ('Bruno Lacerda','Ângela Moura','Marta Queiroz') then null when n = 'Joana Tavares' then current_date - 21 else current_date + 200 end
+       case when n in ('Bruno Lacerda','Ângela Moura','Marta Queiroz') then null when n = 'Joana Tavares' then current_date - 21 else current_date + 200 end,
+       -- Só a última é nova: a clínica já existia antes de hoje.
+       now() - case when n = 'Odete Ramos' then interval '30 minutes' else make_interval(days => 45 + i::int * 23) end
 from unnest(array['Rosa Amaral', 'Lívia Monteiro', 'Caio Bastos', 'Nair Coelho', 'Bruno Lacerda', 'Selma Duarte', 'Artur Lins', 'Joana Tavares', 'Pedro Vidal', 'Ângela Moura', 'Igor Matos', 'Rui Sampaio', 'Helena Prado', 'Otávio Senna', 'Teresa Nunes', 'Marta Queiroz', 'Dalva Pires', 'Odete Ramos']) with ordinality x(n, i)
 on conflict do nothing;
 update pacientes set nascimento = date '1968-05-14' where id = md5('lumiar/pac/Nair Coelho')::uuid;
@@ -324,7 +326,7 @@ from (select (date_trunc('month', now() at time zone 'America/Sao_Paulo') + inte
                      ('saida', 'Aluguel e contas', 'aluguel', 5, 0)) v(tipo, d, c, mil, menos)
 on conflict do nothing;
 insert into metas (clinica_id, mes, valor)
-select clinica_atual(), date_trunc('month', now() at time zone 'America/Sao_Paulo')::date, 5000000 on conflict do nothing;
+select clinica_atual(), date_trunc('month', now() at time zone 'America/Sao_Paulo')::date, 7200000 on conflict do nothing;
 commit;
 
 -- Operação e plataforma. Tudo aqui é da Lumiar, com os números das telas aprovadas. `dia` é hoje, ou ontem

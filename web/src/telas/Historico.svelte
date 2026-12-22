@@ -39,7 +39,7 @@
     indo = true;
     const p = new URLSearchParams();
     if (quem) p.set('usuario_id', quem);
-    if (sobre) p.set('alvo_id', sobre.id);
+    if (sobre) p.set('paciente_id', sobre.id);
     if (acao) p.set('acao', acao);
     try {
       let juntos = mais ? v : [];

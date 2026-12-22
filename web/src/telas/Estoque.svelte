@@ -66,7 +66,7 @@
   const vista = $derived(vivos.filter((i) => CABE[parte](i) && semAcento(i.nome).includes(semAcento(texto.trim()))));
   /** A régua vai até onde os itens vão, com um teto para o que nunca acaba não esmagar o resto. */
   const JANELA = $derived(Math.min(90, Math.max(35, ...vivos.map((i) => i.falta_dias ?? 0)) + 3));
-  const semanas = $derived(Array.from({ length: Math.floor(JANELA / 7) + 1 }, (_, i) => i * 7).filter((_, i, t) => t.length < 9 || i % 2 === 0));
+  const semanas = $derived(Array.from({ length: Math.floor(JANELA / 7) + 1 }, (_, i) => i * 7).filter((_, i, t) => t.length < 6 || i % 2 === 0));
   const entrega = $derived([...vivos.map((i) => i.entrega_dias)].sort((a, b) => a - b)[Math.floor(vivos.length / 2)] ?? 7);
   const dia = (d: string): string => `${Number(d.slice(8))} ${MESES[Number(d.slice(5, 7)) - 1]!.slice(0, 3)}`;
   const vencidos = $derived(vivos.filter((i) => i.vencido));

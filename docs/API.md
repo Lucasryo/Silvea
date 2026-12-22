@@ -39,7 +39,7 @@ O que cada ação volta está em `DESFAZER.md`. Toda escrita que muda dado da cl
 | `GET /eu/aparelhos` | `{telas: [{id, aparelho: {tipo, nome}, desde, visto_em, esta}], confiaveis: [{id, nome, desde, visto_em, expira_em}]}`. Onde a própria pessoa está dentro agora. Os de confiança se esquecem em `POST /eu/aparelhos/esquecer` |
 | `POST /eu/aparelhos/encerrar` `{id?}` | `{encerradas}`. Uma tela da própria pessoa, ou todas menos esta. A tela em que se está sai por `POST /sair` |
 | `POST /equipe/{id}/senha` `{pin, senha, motivo}` [GerenciarUsuarios] | 204. Senha provisória para quem esqueceu. A pessoa cai de todas as telas e dos aparelhos de confiança; PIN e segundo fator continuam. 409 `proprio_acesso`; 422 `falta_motivo`, `senha_fraca`, `pin_errado`; 403 quando quem pede não é Gerência e a pessoa manda na equipe |
-| `GET /auditoria?cursor&alvo_id&usuario_id&acao` [VerAuditoria] | `{itens: [{id, quando, usuario: {id, nome} ou null, acao, alvo, alvo_id, alvo_nome, paciente: {id, nome} ou null, detalhe}], cursor}`. `alvo_nome` é a coisa ou a pessoa em que se mexeu, nulo quando não há nome. Nome de paciente só para quem tem VerFichaPaciente |
+| `GET /auditoria?cursor&alvo_id&paciente_id&usuario_id&acao` [VerAuditoria] | `{itens: [{id, quando, usuario: {id, nome} ou null, acao, alvo, alvo_id, alvo_nome, paciente: {id, nome} ou null, detalhe}], cursor}`. `alvo_nome` é a coisa ou a pessoa em que se mexeu, nulo quando não há nome. Nome de paciente só para quem tem VerFichaPaciente |
 | `GET /auditoria/acoes` [VerAuditoria] | `{itens: [acao]}`, só as que já aconteceram nesta clínica, para o filtro |
 
 ## Pacientes
