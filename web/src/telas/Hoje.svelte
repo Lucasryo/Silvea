@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, type Component, type ComponentProps } from 'svelte';
   import { agenda } from '../agenda/estado.svelte';
   import PopCompromisso from '../agenda/PopCompromisso.svelte';
   import { Fonte, vigia } from '../dinheiro/fonte.svelte';
@@ -22,6 +22,8 @@
   import Clinica from '../painel/Clinica.svelte';
   import Decisoes from '../painel/Decisoes.svelte';
   import Dinheiro from '../painel/Dinheiro.svelte';
+  import Fechar from '../painel/Fechar.svelte';
+  import type PopFecha from '../painel/PopFecha.svelte';
   import Faixas from '../painel/Faixas.svelte';
   import Proxima from '../painel/Proxima.svelte';
   import Icone from '../pecas/Icone.svelte';
@@ -60,10 +62,24 @@
   const meu = $derived(sessao.eu?.usuario.profissional_id ?? null);
   const atende = $derived(Boolean(meu) && sessao.pode('EditarProntuario'));
 
-  type Aberto = { q: 'horario'; id: Id; de: Origem } | { q: 'receber'; id: Id; de: Origem } | { q: 'mensagens'; de: Origem } | { q: 'celular'; c: Compromisso; de: Origem };
+  type Aberto = { q: 'horario'; id: Id; de: Origem; volta?: boolean } | { q: 'fecha'; de: Origem | undefined } | { q: 'receber'; id: Id; de: Origem } | { q: 'mensagens'; de: Origem } | { q: 'celular'; c: Compromisso; de: Origem };
   let pop = $state.raw<Aberto | null>(null);
   const some = (x: Aberto): void => void (pop === x && (pop = null));
   const horario = (c: Compromisso, de: Origem): void => void (pop = { q: 'horario', id: c.id, de });
+
+  // O fim do dia é uma vez por dia: só carrega quando alguém pede.
+  let Fecha = $state.raw<Component<ComponentProps<typeof PopFecha>> | null>(null);
+  function fechar(de?: Origem): void {
+    import('../painel/PopFecha.svelte').then((m) => {
+      Fecha = m.default;
+      pop = { q: 'fecha', de };
+    }, () => avisos.ruim('Não deu para abrir agora. Confira a internet.'));
+  }
+  $effect(() => {
+    if (!pedidos.fecha) return;
+    pedidos.fecha = false;
+    fechar();
+  });
 
   async function leu(a: AvisoMural): Promise<void> {
     mural = mural.filter((x) => x.id !== a.id);
@@ -97,7 +113,7 @@
         <div class="pilha">{#if sessao.pode('Prescrever')}<Assinar />{/if}{@render decide()}{@render anota()}</div>
       {:else}
         <div class="pilha">{@render decide()}</div>
-        <div class="pilha"><Clinica v={p.na_clinica} {veio} onabre={horario} />{#if sessao.pode('VerIndicadores')}<Balanco />{/if}{@render anota()}</div>
+        <div class="pilha"><Clinica v={p.na_clinica} {veio} onabre={horario} />{#if sessao.pode('EditarAgenda')}<Fechar onabre={fechar} />{/if}{#if sessao.pode('VerIndicadores')}<Balanco />{/if}{@render anota()}</div>
       {/if}
     </div>
   {:else if f.erro}<Vazio titulo="Não deu para ver o dia" texto={f.erro}><button class="bt tinta" onclick={f.busca}>Tentar de novo</button></Vazio>{/if}
@@ -107,8 +123,9 @@
   {#key pop}
     <!-- svelte-ignore state_referenced_locally -->
     {const x = pop}
-    {#if x.q === 'horario'}<PopCompromisso id={x.id} de={x.de} onfecha={() => { some(x); void f.busca(); }} onmuda={(id) => { pedidos.muda = id; rota.vai('/agenda'); }} oncelular={(c) => (pop = { q: 'celular', c, de: x.de })} />
+    {#if x.q === 'horario'}<PopCompromisso id={x.id} de={x.de} onfecha={() => { some(x); void f.busca(); if (x.volta && !pop) fechar(x.de); }} onmuda={(id) => { pedidos.muda = id; rota.vai('/agenda'); }} oncelular={(c) => (pop = { q: 'celular', c, de: x.de })} />
     {:else if x.q === 'celular'}<PopLink assunto="preconsulta" id={x.c.id} nome={x.c.paciente.nome} de={x.de} onfecha={() => some(x)} />
+    {:else if x.q === 'fecha'}{#if Fecha}<Fecha de={x.de} onfecha={() => some(x)} onabre={(c, de) => (pop = { q: 'horario', id: c.id, de, volta: true })} onmensagens={(de) => (pop = { q: 'mensagens', de })} />{/if}
     {:else if x.q === 'receber'}<PopReceber id={x.id} de={x.de} onfecha={() => some(x)} onpronto={f.busca} />
     {:else}<PopMensagens de={x.de} onfecha={() => { some(x); void f.busca(); }} />{/if}
   {/key}

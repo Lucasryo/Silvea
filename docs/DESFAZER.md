@@ -101,6 +101,7 @@ Nenhum lançamento some. Se o mês de quem atendeu já fechou, o passo não volt
 | Confirmar recebimento | `caixa.confirmou` | Forte | Volta a previsto, e a produção volta a esperar | | Já devolvido: desfaça a devolução antes. Mês fechado |
 | Receber no balcão | `caixa.recebeu` | Forte | O recebimento fica cancelado, e o atendimento volta a esperar | A linha, riscada. Devolva o dinheiro à pessoa | Já devolvido: desfaça a devolução antes. Mês fechado |
 | Conferir o extrato | `caixa.conciliou` | Forte | Todas as contas confirmadas ali voltam a previstas, e o que nasceu fica cancelado | | Algo foi devolvido depois. Mês fechado |
+| Conferir a gaveta | `caixa.conferiu_gaveta` | Leve | A conta sai da folha do dia, e a anterior volta | | |
 | Cancelar | `caixa.cancelou` | Forte | O lançamento volta como estava | | Mês fechado |
 | Devolver, tudo ou parte | `caixa.devolveu` | Forte | A devolução fica cancelada, e o pagamento volta a valer inteiro | As duas linhas | Mês fechado |
 | Trocar a forma | `caixa.trocou_a_forma` | Motivo | A forma e a taxa de antes | | Mês fechado |

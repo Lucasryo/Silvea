@@ -6,6 +6,8 @@ class Pedidos {
   /** Um compromisso que vai mudar de horário: a agenda abre já escolhendo o lugar. */
   muda = $state<string | null>(null);
   receita = $state<ReceitaPedida | null>(null);
+  /** Abrir o fechamento do dia assim que a tela de hoje aparecer. */
+  fecha = $state(false);
   /** Escrever um recado citando este paciente. */
   recado = $state<QuemMarcar | null>(null);
 }

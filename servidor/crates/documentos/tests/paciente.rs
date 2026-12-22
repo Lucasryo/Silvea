@@ -332,9 +332,12 @@ async fn atraso_avisa_so_no_dia_e_da_para_voltar(dono: PgPool) {
     let (st, v, _) = b.celular(&mut cel, "POST", "/p/atraso", json!({ "minutos": 0 })).await;
     assert_eq!((st, &v["atraso_min"]), (StatusCode::OK, &json!(null)));
     b.celular(&mut cel, "POST", "/p/atraso", json!({ "minutos": 30 })).await;
-    b.pelo_sql("update compromissos set inicio = inicio + interval '1 hour', fim = fim + interval '1 hour' where atraso_min = 30")
-        .await
-        .unwrap();
+    sqlx::query(
+        "update compromissos set inicio = inicio + interval '1 hour', fim = fim + interval '1 hour' where atraso_min = 30",
+    )
+    .execute(&b.dono)
+    .await
+    .unwrap();
     assert_eq!(
         b.conta("select count(*) from compromissos where atraso_min is not null").await,
         0,
