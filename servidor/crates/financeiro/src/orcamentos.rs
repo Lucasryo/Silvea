@@ -667,6 +667,7 @@ async fn aprova(app: &App, s: &Sessao, quem: Usuario, pin: &str) -> Resposta<Uui
         profissional: None,
         permissoes: s.permissoes,
         resumo_token: s.resumo_token,
+        senha_provisoria: false,
     };
     app.exige_pin(&dela, pin).await?;
     Ok(id)

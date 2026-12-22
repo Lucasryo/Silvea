@@ -31,6 +31,8 @@ pub struct Sessao {
     pub profissional: Option<Uuid>,
     pub permissoes: Permissoes,
     pub resumo_token: [u8; 32],
+    /// Outra pessoa deu a senha com que ela entrou, e ela ainda não escolheu a própria.
+    pub senha_provisoria: bool,
 }
 
 #[derive(sqlx::FromRow)]
@@ -42,6 +44,7 @@ struct Linha {
     permissoes_mais: i64,
     permissoes_menos: i64,
     profissional_id: Option<Uuid>,
+    senha_provisoria: bool,
 }
 
 impl Sessao {
@@ -116,7 +119,8 @@ impl App {
             "with v as (update sessoes set vista_em = now() \
                         where token_hash = $1 and vista_em < now() - interval '5 minutes') \
              select s.usuario_id, u.nome, u.email, u.cargo, u.permissoes_mais, u.permissoes_menos, \
-                    p.id as profissional_id \
+                    p.id as profissional_id, \
+                    exists (select from senhas_provisorias x where x.usuario_id = u.id) as senha_provisoria \
              from sessoes s join usuarios u on u.clinica_id = s.clinica_id and u.id = s.usuario_id and u.ativo \
              left join profissionais p on p.clinica_id = u.clinica_id and p.usuario_id = u.id and p.ativo \
              where s.token_hash = $1 and s.expira_em > now()",
@@ -135,6 +139,7 @@ impl App {
             cargo: l.cargo,
             profissional: l.profissional_id,
             resumo_token: resumo,
+            senha_provisoria: l.senha_provisoria,
         });
         self.guarda(&self.sessoes, chave, s.clone(), epoca).await;
         Ok(s)
