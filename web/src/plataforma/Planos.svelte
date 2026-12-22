@@ -18,10 +18,9 @@
 <div class="pagina-p pilha">
   <Tabela nome="Planos">
     {#snippet alto()}<th>Plano</th><th class="num">Por mês</th><th>Pessoas</th><th>Clínicas</th><th class="num">Entra por mês</th>{/snippet}
-    {#snippet linhas()}{#each doPlano as l (l.p.id)}<tr><td class="um"><b>{l.p.nome}</b></td><td class="num dois">{reais(l.p.preco)}</td><td class="larga">{l.p.usuarios_ate === null ? 'Sem limite' : `Até ${l.p.usuarios_ate}`}</td><td class="tres">{plural(l.suas.length, 'clínica', 'clínicas')}{l.vem ? `, ${l.vem} chegando` : ''}</td><td class="num quatro">{reais(l.pagam * l.p.preco)}</td></tr>{/each}
-      <tr class="dia"><td class="um">Soma dos planos de quem já está ativo</td><td class="larga"></td><td class="larga"></td><td class="larga"></td><td class="num dois">{reais(mes)}</td></tr>{/snippet}
+    {#snippet linhas()}{#each doPlano as l (l.p.id)}<tr><td class="um"><b>{l.p.nome}</b></td><td class="num larga">{reais(l.p.preco)}</td><td class="larga">{l.p.usuarios_ate === null ? 'Sem limite' : `Até ${l.p.usuarios_ate}`}</td><td class="tres">{plural(l.suas.length, 'clínica', 'clínicas')}{l.vem ? `, ${l.vem} chegando` : ''}</td><td class="num dois">{reais(l.pagam * l.p.preco)}</td></tr>{/each}{/snippet}
   </Tabela>
-  <p class="miudo">{vem ? `Mais ${reais(vem)} por mês quando quem está chegando ficar ativo. ` : ''}É a conta dos planos, não o que já foi pago.</p>
+  <p><b>{reais(mes)} por mês</b> <span class="apoio">somando os planos de quem já está ativo. {vem ? `Mais ${reais(vem)} por mês quando quem está chegando ficar ativo. ` : ''}É a conta dos planos, não o que já foi pago.</span></p>
   {#if cheias.length}
     <h2>Perto do limite de pessoas</h2>
     <Tabela nome="Perto do limite de pessoas">

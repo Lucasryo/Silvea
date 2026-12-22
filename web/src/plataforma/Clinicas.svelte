@@ -54,7 +54,7 @@
 <Faixa>
   <Abas nome="Quais clínicas" opcoes={[{ v: 'todas', t: 'Todas', n: casas.length }, { v: 'pedem', t: 'Precisam de você', n: quantas('pedem') }, { v: 'chegando', t: 'Chegando', n: quantas('chegando') }, { v: 'fora', t: 'Paradas', n: quantas('fora') }]} valor={aba} onmuda={(x) => (aba = x)} naFaixa />
   <span class="cresce"></span>
-  <Acha bind:valor={busca} nome="Achar clínica ou pessoa" dica="Achar clínica ou pessoa" />
+  <Acha bind:valor={busca} nome="Achar clínica ou pessoa" dica="Achar clínica" />
   <button class="bt tinta" onclick={(e) => (pop = { q: 'nova', de: origemDe(e) })}><Icone nome="mais" t={16} />Criar clínica</button>
 </Faixa>
 <div class="pagina-p">
@@ -63,8 +63,8 @@
       {#snippet alto()}<th>Clínica</th><th>Como está</th><th class="larga">Contrato</th><th>Pessoas</th><th class="larga">Plano</th><th>Último uso</th><th><span class="so-leitor">Próximo passo</span></th>{/snippet}
       {#snippet linhas()}
         {#each vistas as { c, p, s } (c.id)}
-          <tr class="toca" data-id={c.id} {@attach naLinha}>
-            <td class="um"><Quem nome={c.nome} sub={c.area ?? c.endereco} fraco={s.nivel === 'fora'} onabre={(e) => (pop = { q: c.id, de: origemDe(e) })} /></td>
+          <tr class="toca" data-id={c.id} onclick={naLinha((e) => (pop = { q: c.id, de: origemDe(e) }))}>
+            <td class="um"><Quem nome={c.nome} sub={c.endereco} fraco={s.nivel === 'fora'} onabre={(e) => (pop = { q: c.id, de: origemDe(e) })} /></td>
             <td class="tres estado"><Saude {s} /></td>
             <td class="larga">{#if c.situacao === 'implantacao'}<span class="gotas" aria-hidden="true">{#each PASSOS as _, k (k)}<i class={{ cheia: k < c.passo - 1, vez: k === c.passo - 1 }}></i>{/each}</span><small>{c.passo} de 5, {PASSOS[c.passo - 1]!.toLowerCase()}</small>{:else}<span class={['etiqueta', SITUACAO[c.situacao].tom]}>{SITUACAO[c.situacao].t}</span>{/if}</td>
             <td class="dois">{#if p?.usuarios_ate}<span class="cabe">{c.usuarios} de {p.usuarios_ate}<i style:--p={Math.min(1, c.usuarios / p.usuarios_ate)} class={{ cheio: c.usuarios >= p.usuarios_ate }}></i></span>{:else}{c.usuarios}{/if}</td>

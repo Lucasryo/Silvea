@@ -45,7 +45,7 @@
   {:else}<Tabela nome="Histórico da equipe Silvea">
       {#snippet alto()}<th>Hora</th><th>O que foi feito</th><th class="larga">Quem</th><th>Clínica</th>{/snippet}
       {#snippet linhas()}{#each v as r, i (r.id)}
-        {#if i === 0 || dia(r) !== dia(v[i - 1]!)}<tr class="dia"><td class="um" colspan="4">{alta(diaFalado(dia(r), hoje))}</td></tr>{/if}
+        {#if i === 0 || dia(r) !== dia(v[i - 1]!)}<tr class="dia"><td class="inteira" colspan="4">{alta(diaFalado(dia(r), hoje))}</td></tr>{/if}
         <tr><td class="dois apagado">{horaDe(r.quando, FUSO)}</td><td class="um faz">{alta(conta(r, planos))}</td><td class="larga">{r.quem ?? 'O servidor'}</td><td class="tres">{#if r.clinica}<button class="trecho" onclick={() => so(r.clinica)}>{r.clinica.nome}</button>{:else}<span class="miudo">{r.quem ?? 'O servidor'}</span>{/if}</td></tr>
       {/each}{/snippet}
     </Tabela>{/if}
