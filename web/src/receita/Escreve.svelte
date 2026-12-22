@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import PopAlergia from '../atendimento/PopAlergia.svelte';
   import { alergiaContada, atendimento, linhaDe, respostasDe } from '../atendimento/linha';
+  import { passos } from '../desfazer/passos.svelte';
   import { le, recado } from '../nucleo/api';
   import { naoTem } from '../atendimento/alergia';
   import { avisos, festa } from '../nucleo/avisos.svelte';
@@ -78,6 +79,10 @@
   const salvo = $derived({ salvo: `Rascunho salvo às ${horaDe(r.salvoEm, sessao.fuso)}`, salvando: 'Salvando', sem_conexao: 'Sem conexão. Guardado neste computador', conflito: 'A receita mudou em outro lugar', recusado: r.recusa || 'Não foi salva' }[r.estado]);
   const fora = $derived(r.linhas.filter((x) => !x.medicamento_id));
   /** O mesmo remédio em uso por três receitas é um aviso só, com as três datas e uma ciência. */
+  // Desfez uma alergia, por exemplo: os avisos são outros.
+  $effect(() => {
+    if (passos.vez) untrack(() => void lerAlergias().then(async () => { if (r.minha) await r.recarrega(); }).catch(() => {}));
+  });
   const vistos = $derived(juntaEmUso(r.avisos));
   const confere = $derived([
     { ok: alergias !== null && !contada && !r.avisos.some((a) => a.tipo === 'alergia'), t: 'Alergias da ficha', s: alergias === null ? 'buscando' : contada ? `contou alergia a ${contada} e não está na ficha` : alergias.length ? alergias.map((a) => a.substancia).join(', ') : perguntada ? 'diz não ter' : 'nenhuma registrada' },

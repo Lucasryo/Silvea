@@ -191,7 +191,8 @@
       lerPapeis();
       atendimento(a.id).then(async (x) => {
         if (x.paciente.id !== a.paciente.id) await onoutra();
-        else if (x.versao !== f.dados.versao) await f.recarrega();
+        // Alergia e receita desfeitas não mudam a versão da consulta: lê de novo mesmo com ela igual.
+        else await f.recarrega();
       }).catch((e: unknown) => void (e instanceof ErroApi && e.status === 404 && rota.vai('/atendimento', true)));
     });
   });
