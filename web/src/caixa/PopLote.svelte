@@ -1,0 +1,83 @@
+<script lang="ts">
+  import Chips from '../dinheiro/Chips.svelte';
+  import type { Forma, Lancamento } from '../dinheiro/tipos';
+  import { parteDe, reais } from '../nucleo/dinheiro';
+  import { plural } from '../nucleo/texto';
+  import type { Origem } from '../pecas/lugar';
+  import Pop from '../pecas/Pop.svelte';
+  import { quem, type Feito } from './lista';
+  import { formaDe, FORMAS, temTaxa } from './rio';
+  /** Vários de uma vez. A pessoa vê a soma e o que falta dizer antes de confirmar. */
+  const { v, faz, de, onfecha, onpronto }: { v: Lancamento[]; faz: 'confirmar' | 'cancelar'; de: Origem; onfecha: () => void; onpronto: (v: Feito[]) => void } = $props();
+  // svelte-ignore state_referenced_locally
+  const itens = v;
+  const soma = (t: Lancamento['tipo']): number => itens.filter((l) => l.tipo === t).reduce((s, l) => s + l.valor, 0);
+  const [entra, sai] = [soma('entrada'), soma('saida')];
+  const sabida = (l: Lancamento): Forma | null => l.forma ?? (l.convenio ? 'convenio' : null);
+  const sem = itens.filter((l) => !sabida(l));
+  let forma = $state<Forma | null>(null);
+  let taxa = $state('0');
+  const formaCerta = (l: Lancamento): Forma | null => sabida(l) ?? forma;
+  const cartao = $derived(itens.filter((l) => l.tipo === 'entrada' && temTaxa(formaCerta(l))));
+  const MOTIVOS = ['Lançado errado', 'Lançado duas vezes', 'Não vai acontecer', 'Outro'];
+  let motivo = $state<string | null>(null);
+  let texto = $state('');
+  const dito = $derived([motivo && motivo !== 'Outro' ? motivo : '', texto.trim()].filter(Boolean).join(': '));
+  const vale = $derived(faz === 'confirmar' ? !sem.length || Boolean(forma) : dito.length >= 5);
+  function pronto(fecha: () => void): void {
+    if (!vale) return;
+    onpronto(itens.map((l): Feito => {
+      if (faz === 'cancelar') return { l, faz, motivo: dito };
+      const f = formaCerta(l)!;
+      return { l, faz, forma: f, taxa: l.tipo === 'entrada' && temTaxa(f) ? parteDe(l.valor, Number(taxa)) : 0 };
+    }));
+    fecha();
+  }
+</script>
+
+<Pop titulo={faz === 'confirmar' ? `Confirmar ${itens.length} de uma vez` : `Cancelar ${itens.length} previstos`} sub={faz === 'confirmar' ? 'Só confirme o que você viu no extrato ou no caixa.' : 'Ficam na lista, riscados, com o motivo.'} tipo="centro" largura={460} {de} {onfecha}>
+  {#snippet children(fecha)}
+    <form class="pilha" onsubmit={(e) => { e.preventDefault(); pronto(fecha); }}>
+      <ul class="rola">{#each itens as l (l.id)}<li><span class="cresce corta">{quem(l)}</span><small>{sabida(l) ? formaDe(sabida(l)) : faz === 'confirmar' ? (forma ? formaDe(forma) : 'sem forma') : ''}</small><b>{l.tipo === 'saida' ? '\u2212 ' : ''}{reais(l.valor)}</b></li>{/each}</ul>
+      <p class="soma">{[entra && `${faz === 'confirmar' ? 'Entram' : 'Deixam de entrar'} ${reais(entra)}`, sai && `${faz === 'confirmar' ? 'saem' : 'deixam de sair'} ${reais(sai)}`].filter(Boolean).join(' e ').replace(/^s|^d/, (c) => c.toUpperCase())}</p>
+      {#if faz === 'cancelar'}
+        <Chips nome="Por quê?" opcoes={MOTIVOS.map((m) => ({ v: m, t: m }))} valor={motivo} onmuda={(m) => (motivo = m)} />
+        <label class="campo"><span>{motivo === 'Outro' ? 'Conte o motivo' : 'Algo mais?'}</span><input class="entrada" maxlength="170" bind:value={texto} /></label>
+      {:else}
+        {#if sem.length}<Chips nome={sem.length === itens.length ? 'Como foi pago' : `Como foi pago, nos ${sem.length} sem forma`} opcoes={FORMAS.filter((f) => f.v !== 'convenio')} valor={forma} onmuda={(f) => (forma = f)} />{/if}
+        {#if cartao.length}<div class="sobe"><Chips nome="Taxa em {plural(cartao.length, 'pagamento', 'pagamentos')} de cartão ou boleto" opcoes={[{ v: '0', t: 'Sem taxa' }, { v: '200', t: '2%' }, { v: '300', t: '3%' }, { v: '400', t: '4%' }]} valor={taxa} onmuda={(t) => (taxa = t)} /><p class="miudo dica">Taxa diferente em cada um? Confirme esses separados.</p></div>{/if}
+      {/if}
+      <button class="bt tinta todo" disabled={!vale}>{faz === 'confirmar' ? `Confirmar ${itens.length}` : `Cancelar ${itens.length}`}</button>
+      <p class="miudo">Você tem alguns segundos para desfazer o conjunto.</p>
+    </form>
+  {/snippet}
+</Pop>
+
+<style>
+  ul {
+    max-height: 204px;
+    margin-inline: -18px;
+    padding-inline: 18px;
+    border-bottom: 1px solid var(--linha);
+  }
+  li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 34px;
+  }
+  li + li {
+    border-top: 1px solid var(--linha);
+  }
+  small {
+    color: var(--tinta-2);
+    font-size: 12.5px;
+  }
+  b,
+  .soma {
+    font-weight: 600;
+  }
+  .dica {
+    margin-top: 6px;
+  }
+</style>

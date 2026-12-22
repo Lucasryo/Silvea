@@ -1,307 +1,386 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import Linha from '../caixa/Linha.svelte';
+  import { aplica, doEstado, filtra, oque, quem, somas, type Coluna, type Estado, type Feito, type Sentido } from '../caixa/lista';
   import PopCancelar from '../caixa/PopCancelar.svelte';
   import PopConfirmar from '../caixa/PopConfirmar.svelte';
   import PopLancamento from '../caixa/PopLancamento.svelte';
   import PopLancar from '../caixa/PopLancar.svelte';
+  import PopLote from '../caixa/PopLote.svelte';
   import PopOrigem from '../caixa/PopOrigem.svelte';
   import Rio from '../caixa/Rio.svelte';
-  import { esperando, LADOS, rio, type Lado } from '../caixa/rio';
+  import { esperando, formaDe, LADOS, nomeCategoria, rio, type Lado } from '../caixa/rio';
+  import Selo from '../caixa/Selo.svelte';
   import EscolheMes from '../dinheiro/EscolheMes.svelte';
   import { Fonte, tudo, vigia } from '../dinheiro/fonte.svelte';
   import { diasDo, mesDe, mesFalado, primeiroDia, somaMes, ultimoDia } from '../dinheiro/mes';
   import type { Lancamento, Mes, SomasCaixa } from '../dinheiro/tipos';
-  import Tubo from '../dinheiro/Tubo.svelte';
-  import { comSinal, reais } from '../nucleo/dinheiro';
+  import { pede, recado } from '../nucleo/api';
+  import { avisos } from '../nucleo/avisos.svelte';
+  import { reais } from '../nucleo/dinheiro';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
-  import { alta, diaCurto, diaDaSemana, diaFalado, diaLongo, SEMANA, somaDias } from '../nucleo/tempo';
+  import { alta, diaCurto, diaDaSemana, diaFalado, SEMANA } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
   import type { Dia, Lista } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
+  import Abas from '../pecas/novas/Abas.svelte';
+  import Acha from '../pecas/novas/Acha.svelte';
+  import { Adia } from '../pecas/novas/adia.svelte';
+  import Caixinha from '../pecas/novas/Caixinha.svelte';
+  import Faixa from '../pecas/novas/Faixa.svelte';
+  import { naLinha } from '../pecas/novas/linha';
+  import Lote from '../pecas/novas/Lote.svelte';
+  import { Marca } from '../pecas/novas/marca.svelte';
+  import Ordem from '../pecas/novas/Ordem.svelte';
+  import Osso from '../pecas/novas/Osso.svelte';
+  import Tabela from '../pecas/novas/Tabela.svelte';
+  import Valor from '../pecas/novas/Valor.svelte';
+  import Segmento from '../pecas/Segmento.svelte';
   import Vazio from '../pecas/Vazio.svelte';
 
   // Quem vem da Direção já chega no mês, no dia ou na parte que tocou.
-  const pede = rota.parametros;
-  const chega = /^\d{4}-(0[1-9]|1[0-2])$/.test(pede.get('mes') ?? '') ? pede.get('mes')! : mesDe(sessao.hoje);
+  const pedido = rota.parametros;
+  const chega = /^\d{4}-(0[1-9]|1[0-2])$/.test(pedido.get('mes') ?? '') ? pedido.get('mes')! : mesDe(sessao.hoje);
   const diaDe = (m: Mes): Dia => (m === mesDe(sessao.hoje) ? sessao.hoje : m < sessao.hoje ? ultimoDia(m) : primeiroDia(m));
   let mes = $state<Mes>(chega);
-  let dia = $state<Dia>(diasDo(chega).find((d) => d === pede.get('dia')) ?? diaDe(chega));
-  let quantos = $state(12);
-  let espera = $state(6);
+  /** O dia tocado no rio filtra a lista. Sem ele, a gota fica em hoje e a lista é o mês. */
+  let so = $state<Dia | null>(diasDo(chega).find((d) => d === pedido.get('dia')) ?? null);
+  const dia = $derived(so ?? diaDe(mes));
+  let estado = $state<Estado>(pedido.get('dia') ? 'tudo' : 'espera');
+  let sentido = $state<Sentido>('tudo');
+  let busca = $state('');
+  let ordem = $state<{ por: Coluna; desce: boolean }>({ por: 'dia', desce: false });
+  const PAGINA = 50;
+  let quantos = $state(PAGINA);
+  const marca = new Marca();
   const f = new Fonte(async () => {
     const m = mes;
     const r = await tudo<Lancamento, Lista<Lancamento> & { somas: SomasCaixa }>(`/caixa?de=${primeiroDia(m)}&ate=${ultimoDia(m)}`);
     return { mes: m, itens: r.itens, s: r.primeira.somas };
   });
   onMount(() => {
-    const lado = pede.get('ver') as Lado | null;
-    void f.busca().then(() => { if (lado && lado in LADOS && !pop) pop = { q: 'origem', lado, de: { x: innerWidth / 2, y: innerHeight / 3, w: 0, h: 0 } }; });
+    const lado = pedido.get('ver') as Lado | null;
+    void f.busca().then(() => {
+      if (lado && lado in LADOS && !pop) pop = { q: 'origem', lado, de: { x: innerWidth / 2, y: innerHeight / 3, w: 0, h: 0 } };
+      if (f.dado && !so && !f.dado.itens.some((l) => l.situacao === 'previsto')) estado = 'tudo';
+    });
     return vigia(['caixa', 'orcamento', 'repasse'], f.busca);
   });
   function vaiMes(m: Mes): void {
     mes = m;
-    dia = diaDe(m);
+    so = null;
+    marca.limpa();
+    quantos = PAGINA;
+    if (m < mesDe(sessao.hoje) && estado === 'espera') estado = 'tudo';
     void f.busca();
   }
-  const d = $derived(f.dado);
+
+  /** O lote espera oito segundos antes de ir: no servidor, dinheiro confirmado só volta com PIN. */
+  const lote = new Adia<Feito>(
+    (x, saindo) =>
+      x.faz === 'confirmar'
+        ? pede('POST', `/caixa/${x.l.id}/confirmar`, { versao: x.l.versao, forma: x.forma, ...(x.taxa && { taxa: x.taxa }) }, { repete: true, segura: saindo })
+        : pede('POST', `/caixa/${x.l.id}/cancelar`, { versao: x.l.versao, motivo: x.motivo }, { repete: true, segura: saindo }),
+    async (falharam, erro) => {
+      if (falharam.length) avisos.ruim(`${plural(falharam.length, 'lançamento ficou', 'lançamentos ficaram')} como estava. ${recado(erro)}`);
+      await f.busca();
+    },
+  );
+  const d = $derived(f.dado && { ...f.dado, itens: aplica(f.dado.itens, lote.itens, sessao.hoje, f.dado.mes), s: somas(f.dado.s, lote.itens, sessao.hoje, f.dado.mes) });
   const s = $derived(d?.s);
   const v = $derived(d ? rio(d.itens, d.mes, sessao.hoje) : []);
   const fila = $derived(d ? esperando(d.itens) : []);
-  const atraso = $derived(fila.filter((l) => l.dia < sessao.hoje));
-  const doDia = $derived((d?.itens ?? []).filter((l) => l.dia === dia).sort((a, b) => b.valor - a.valor));
+  const atraso = $derived(fila.filter((l) => l.dia < sessao.hoje).length);
   const deHoje = $derived(v.find((x) => x.dia === sessao.hoje));
   const nome = $derived(mesFalado(mes, sessao.hoje));
   const passou = $derived(mes < mesDe(sessao.hoje));
   const sobra = $derived(s ? s.entrou - s.taxas - s.saiu : 0);
   const fim = $derived(s ? sobra + (passou ? 0 : s.a_entrar - s.a_sair) : 0);
   const manchete = $derived.by(() => {
-    if (!s) return 'Caixa';
+    if (!s) return '';
     if (passou) return `${alta(nome)} ${sobra >= 0 ? `deixou ${reais(sobra)}` : `faltou ${reais(-sobra)}`}`;
     if (deHoje?.entrou) return `${reais(deHoje.entrou)} ${deHoje.entrou === 100 ? 'entrou' : 'entraram'} hoje`;
     return s.a_entrar ? `Faltam ${reais(s.a_entrar)} para entrar` : 'Tudo o que era para entrar entrou';
   });
-  const pares = $derived<{ a: Lado; b: Lado; cor: string }[]>([{ a: 'entrou', b: 'a_entrar', cor: 'var(--cor)' }, { a: 'saiu', b: 'a_sair', cor: 'var(--tinta-2)' }]);
-  const teto = $derived(s ? Math.max(1, s.entrou + s.a_entrar, s.saiu + s.a_sair) : 1);
+  const lista = $derived(d ? filtra(d.itens, { estado, sentido, dia: so, busca, ordem }) : []);
+  const vistos = $derived(lista.slice(0, quantos));
+  const conta = (e: Estado): number => (d?.itens ?? []).filter((l) => doEstado(l, e) && (!so || l.dia === so)).length;
+  const ABAS = $derived<{ v: Estado; t: string; n?: number }[]>([
+    { v: 'espera', t: passou ? 'Ficou por confirmar' : 'Esperando confirmação', n: conta('espera') }, { v: 'feito', t: 'Confirmados', n: conta('feito') }, { v: 'cancelado', t: 'Cancelados', n: conta('cancelado') }, { v: 'tudo', t: 'Todos', n: conta('tudo') },
+  ]);
+  const edita = sessao.pode('EditarFinanceiro');
+  const marcaveis = $derived(vistos.filter((l) => l.situacao === 'previsto').map((l) => l.id));
+  const marcados = $derived((d?.itens ?? []).filter((l) => marca.ids.has(l.id) && l.situacao === 'previsto'));
+  const temForma = $derived(vistos.some((l) => l.forma));
+  const comCaixinha = $derived(edita && (estado === 'espera' || estado === 'tudo'));
 
-  type Aberto = { q: 'ver' | 'confirmar' | 'cancelar'; l: Lancamento; de: Origem } | { q: 'lancar'; de: Origem } | { q: 'origem'; lado: Lado; de: Origem };
+  type Aberto = { q: 'ver' | 'confirmar' | 'cancelar'; l: Lancamento; de: Origem } | { q: 'lancar'; de: Origem } | { q: 'lote'; faz: 'confirmar' | 'cancelar'; v: Lancamento[]; de: Origem } | { q: 'origem'; lado: Lado; de: Origem };
   let pop = $state.raw<Aberto | null>(null);
   const some = (p: Aberto): void => void (pop === p && (pop = null));
   const ver = (l: Lancamento, de: Origem): void => void (pop = { q: 'ver', l, de });
-  const edita = sessao.pode('EditarFinanceiro');
+  const irmas = (l: Lancamento): Lancamento[] => (l.orcamento_id ? (d?.itens ?? []).filter((x) => x.orcamento_id === l.orcamento_id && x.id !== l.id) : []);
+  function noDia(x: Dia): void {
+    so = x;
+    estado = 'tudo';
+    quantos = PAGINA;
+  }
+  function solta(): void {
+    so = null;
+    estado = fila.length ? 'espera' : 'tudo';
+  }
+  const quando = (x: Dia): string => { const t = diaFalado(x, sessao.hoje); return t.includes(',') ? `${SEMANA[diaDaSemana(x)]!.slice(0, 3)}, ${diaCurto(x)}` : `${t}, ${diaCurto(x)}`; };
+  const feitoAgora = $derived(lote.itens.length ? lote.itens[0]!.faz : null);
 </script>
 
-<div class="pagina">
-  <header class="linha larga quebra">
-    <div class="cresce titulo"><h1>{manchete}</h1><p class="apoio">{s ? (passou ? `Entrou ${reais(s.entrou)} e saiu ${reais(s.saiu)}${s.taxas ? `, com ${reais(s.taxas)} de taxas` : ''}` : `Se tudo o que está previsto acontecer, ${nome} ${fim >= 0 ? `deixa ${reais(fim)}` : `fica faltando ${reais(-fim)}`}`) : 'Buscando o mês'}</p></div>
-    <div class="linha quebra"><EscolheMes {mes} onmuda={vaiMes} />{#if edita}<button class="bt tinta" onclick={(e) => (pop = { q: 'lancar', de: origemDe(e) })}><Icone nome="mais" t={18} />Lançar</button>{/if}</div>
-  </header>
+{#snippet numero(a: Lado, b: Lado, cor: string)}
+  {#if s}
+    <div class="quanto">
+      <button aria-label="{LADOS[a].t}: {reais(s[a])}. Ver de onde" onclick={(e) => (pop = { q: 'origem', lado: a, de: origemDe(e) })}><span><i style:background={cor}></i>{LADOS[a].t}</span><Valor v={s[a]} /></button>
+      <button class="falta" onclick={(e) => (pop = { q: 'origem', lado: b, de: origemDe(e) })}>{passou ? (b === 'a_entrar' ? 'Não entrou' : 'Não saiu') : LADOS[b].t} <b>{reais(s[b])}</b></button>
+    </div>
+  {/if}
+{/snippet}
 
+<h1 class="so-leitor">Caixa de {nome}</h1>
+<Faixa>
+  <EscolheMes {mes} onmuda={vaiMes} />
+  {#if mes !== mesDe(sessao.hoje)}<button class="bt surge" onclick={() => vaiMes(mesDe(sessao.hoje))}>Este mês</button>{/if}
+  <span class="cresce"></span>
+  {#if edita}<button class="bt tinta" onclick={(e) => (pop = { q: 'lancar', de: origemDe(e) })}><Icone nome="mais" t={17} />Lançar</button>{/if}
+</Faixa>
+
+<div class="pagina">
   {#if d && s}
     <div class={['corpo', { indo: d.mes !== mes }]}>
-      <div class="numeros">
-        {#each pares as p, i (p.a)}
-          <section class="cartao sobe" style:--i={i}>
-            <div class="linha larga"><button aria-label="{LADOS[p.a].t}: {reais(s[p.a])}. Ver de onde" onclick={(e) => (pop = { q: 'origem', lado: p.a, de: origemDe(e) })}><span>{LADOS[p.a].t}</span><strong>{reais(s[p.a])}</strong></button>
-              <button class="falta" aria-label="{LADOS[p.b].t}: {reais(s[p.b])}. Ver o quê" onclick={(e) => (pop = { q: 'origem', lado: p.b, de: origemDe(e) })}><span>{passou ? (p.b === 'a_entrar' ? 'Não entrou' : 'Não saiu') : LADOS[p.b].t}</span><b>{reais(s[p.b])}</b></button></div>
-            <div class="dois"><Tubo p={(s[p.a] + s[p.b]) / teto} cor="color-mix(in srgb, {p.cor} 34%, #fff)" alto={12} /><div class="cima"><Tubo p={s[p.a] / teto} cor={p.cor} alto={12} /></div></div>
-          </section>
-        {/each}
-        <section class="cartao sobra sobe" style:--i={2}><div><span>{passou ? 'Sobrou' : 'Sobra até aqui'}</span><strong>{comSinal(sobra).replace('+ ', '')}</strong><small>{s.taxas ? `já sem ${reais(s.taxas)} de taxas` : 'nenhuma taxa cobrada'}</small></div></section>
-      </div>
+      <section class="bandeja" aria-labelledby="t-mes">
+        <header><h2 id="t-mes" class="cresce">{manchete}</h2><span class="nota"><i class="listra"></i>Previsto, em listras</span></header>
+        <div class="miolo">
+          <div class="numeros">
+            {@render numero('entrou', 'a_entrar', 'var(--cor)')}
+            {@render numero('saiu', 'a_sair', 'var(--tinta-2)')}
+            <div class="quanto"><p><span><i class="agua"></i>{passou ? 'Sobrou no mês' : 'Sobra até aqui'}</span><Valor v={sobra} /></p>
+              <p class="falta">{#if passou}{s.taxas ? 'Já sem a taxa do cartão' : 'Nenhuma taxa cobrada'} {#if s.taxas}<b>{reais(s.taxas)}</b>{/if}{:else}Fim do mês, se tudo se confirmar <b>{fim < 0 ? '\u2212 ' : ''}{reais(Math.abs(fim))}</b>{/if}</p></div>
+          </div>
+          <Rio {v} {dia} onmuda={noDia} />
+        </div>
+      </section>
 
-      <section class="cartao leito sobe" style:--i={3} aria-label="{alta(nome)}, dia a dia"><Rio {v} {dia} onmuda={(x) => { dia = x; quantos = 12; }} /></section>
-
-      <div class="baixo">
-        <section>
-          <h2>{fila.length ? (atraso.length ? `${plural(atraso.length, 'atrasado', 'atrasados')} e ${plural(fila.length - atraso.length, 'por vir', 'por vir')}` : `${plural(fila.length, 'lançamento espera', 'lançamentos esperam')} confirmação`) : 'Nada esperando confirmação'}</h2>
-          <ul class="fila">
-            {#each fila.slice(0, espera) as l, i (l.id)}
-              <li class={['cartao carta sobe', { vivo: i === 0, tarde: l.dia < sessao.hoje }]} style:--i={i}>
-                <button class="cresce" onclick={(e) => ver(l, origemDe(e))}><small class={['corta', { atrasa: l.dia < sessao.hoje }]}>{l.dia < sessao.hoje ? `Era ${diaFalado(l.dia, sessao.hoje) === 'ontem' ? 'ontem' : `em ${diaCurto(l.dia)}`}` : diaFalado(l.dia, sessao.hoje).startsWith('hoje') || diaFalado(l.dia, sessao.hoje).startsWith('amanhã') ? alta(diaFalado(l.dia, sessao.hoje)) : `${alta(SEMANA[diaDaSemana(l.dia)]!)}, ${diaCurto(l.dia)}`}{l.parcelas && l.parcelas > 1 ? `, ${l.parcela} de ${l.parcelas}` : ''}</small><b class="corta">{l.paciente?.nome ?? l.descricao}</b>{#if l.paciente}<small class="corta">{l.descricao}</small>{/if}</button>
-                <span class="quanto">{l.tipo === 'saida' ? '\u2212 ' : ''}{reais(l.valor)}</span>
-                {#if edita}<button class="bt" aria-label="{l.tipo === 'entrada' ? 'Entrou' : 'Saiu'}: {l.descricao}, {reais(l.valor)}" onclick={(e) => (pop = { q: 'confirmar', l, de: origemDe(e) })}>{l.tipo === 'entrada' ? 'Entrou' : 'Saiu'}</button>{/if}
-              </li>
-            {:else}<li class="apoio">O que for lançado ou nascer de um orçamento fechado aparece aqui.</li>{/each}
-          </ul>
-          {#if fila.length > espera}<button class="bt todo mais" onclick={() => (espera += 20)}>Mostrar mais {Math.min(20, fila.length - espera)}</button>{/if}
-          {#if !passou}<button class="bt link" onclick={() => vaiMes(somaMes(mes, -1))}>Ver o que ficou de {mesFalado(somaMes(mes, -1), sessao.hoje)}</button>{/if}
-        </section>
-        <section aria-live="polite">
-          <div class="linha larga"><h2>{dia === sessao.hoje ? 'Hoje' : dia === somaDias(sessao.hoje, -1) ? 'Ontem' : alta(diaLongo(dia))}</h2><span class="miudo">{doDia.length ? plural(doDia.length, 'lançamento', 'lançamentos') : ''}</span></div>
-          {#key dia}
-            <ul class="lista">{#each doDia.slice(0, quantos) as l, i (l.id)}<Linha {l} {i} onver={ver} />{:else}<li class="apoio nada">Nada neste dia. Arraste a gota no rio para ver outro.</li>{/each}</ul>
-          {/key}
-          {#if doDia.length > quantos}<button class="bt todo" onclick={() => (quantos += 50)}>Mostrar mais {Math.min(50, doDia.length - quantos)}</button>{/if}
-        </section>
-      </div>
+      <section aria-label="Lançamentos">
+        <div class="controle">
+          <Abas nome="Estado" opcoes={ABAS} valor={estado} onmuda={(e) => { estado = e; quantos = PAGINA; }} />
+          <span class="cresce"></span>
+          {#if so}<button class="bt dia surge" aria-label="Só {quando(so)}. Voltar ao mês" onclick={solta}><Icone nome="agenda" t={15} />{alta(quando(so))}<Icone nome="x" t={14} /></button>{/if}
+          <Segmento nome="Entra ou sai" opcoes={[{ v: 'tudo', t: 'Tudo' }, { v: 'entrada', t: 'Entra' }, { v: 'saida', t: 'Sai' }]} valor={sentido} onmuda={(x) => (sentido = x)} />
+          <Acha nome="Procurar lançamento" dica="Nome, forma ou valor" bind:valor={busca} />
+        </div>
+        {#if lista.length}
+          <Tabela nome="Lançamentos de {nome}" vez={vistos}>
+            {#snippet alto()}
+              {#if comCaixinha}<th class="marca"><Caixinha nome="Marcar todos os que esperam" sim={marcaveis.length > 0 && marcaveis.every((x) => marca.ids.has(x))} meio={marcados.length > 0} onmuda={() => marca.tudo(marcaveis)} /></th>{/if}
+              <Ordem v="dia" {ordem} onmuda={(o) => (ordem = o)}><Icone nome="agenda" t={14} />Data</Ordem>
+              <Ordem v="quem" {ordem} onmuda={(o) => (ordem = o)}><Icone nome="pessoa" t={14} />De quem ou o quê</Ordem>
+              <th class="larga">Categoria</th>{#if temForma}<th class="larga">Forma</th>{/if}<th>Estado</th>
+              <Ordem v="valor" class="num" {ordem} onmuda={(o) => (ordem = o)}>Valor</Ordem>{#if edita && estado !== 'feito' && estado !== 'cancelado'}<th class="acao"><span class="so-leitor">Ação</span></th>{/if}
+            {/snippet}
+            {#snippet linhas()}
+              {#each vistos as l (l.id)}
+                {const entra = $derived(l.tipo === 'entrada')}
+                <tr data-id={l.id} class={['toca', { sim: marca.ids.has(l.id), riscado: l.situacao === 'cancelado' }]} onclick={naLinha((e) => ver(l, origemDe(e.target as Element)))}>
+                  {#if comCaixinha}<td class="marca">{#if l.situacao === 'previsto'}<Caixinha nome="Marcar {quem(l)}, {reais(l.valor)}" sim={marca.ids.has(l.id)} onmuda={(t) => marca.toca(l.id, marcaveis, t)} />{/if}</td>{/if}
+                  <td class="tres apagado">{alta(quando(l.dia))}</td>
+                  <td class="um"><button class="nome" onclick={(e) => ver(l, origemDe(e))}>{quem(l)}<span>{oque(l)}</span></button></td>
+                  <td class="larga apagado">{nomeCategoria(l.categoria)}</td>
+                  {#if temForma}<td class="larga apagado">{l.forma ? formaDe(l.forma) : ''}</td>{/if}
+                  <td class="quatro"><Selo {l} /></td>
+                  <td class="num dois">{entra ? '' : '\u2212 '}{reais(l.valor)}</td>
+                  {#if edita && estado !== 'feito' && estado !== 'cancelado'}<td class="acao">{#if l.situacao === 'previsto'}<button class="bt" aria-label="{entra ? 'Entrou' : 'Saiu'}: {quem(l)}, {reais(l.valor)}" onclick={(e) => (pop = { q: 'confirmar', l, de: origemDe(e) })}>{entra ? 'Entrou' : 'Saiu'}</button>{/if}</td>{/if}
+                </tr>
+              {/each}
+            {/snippet}
+          </Tabela>
+          <div class="pe"><p class="apoio">{plural(lista.length, 'lançamento', 'lançamentos')}{estado === 'espera' && atraso ? `, ${plural(atraso, 'atrasado', 'atrasados')}` : ''}</p>
+            {#if lista.length > quantos}<button class="bt" onclick={() => (quantos += PAGINA)}>Mostrar mais {Math.min(PAGINA, lista.length - quantos)}</button>{/if}
+            {#if !passou && estado === 'espera'}<button class="bt link" onclick={() => { vaiMes(somaMes(mes, -1)); estado = 'espera'; }}>Ver o que ficou de {mesFalado(somaMes(mes, -1), sessao.hoje)}</button>{/if}</div>
+        {:else}
+          <div class="nada surge">
+            {#if busca || sentido !== 'tudo'}<p>Nada com esse filtro.</p><button class="bt" onclick={() => { busca = ''; sentido = 'tudo'; }}>Limpar o filtro</button>
+            {:else if so}<p>Nenhum lançamento em {diaFalado(so, sessao.hoje)}.</p><button class="bt" onclick={solta}>Voltar ao mês</button>
+            {:else if estado === 'espera'}<p>Nada esperando confirmação. O que for lançado, ou nascer de um orçamento fechado, aparece aqui.</p>{#if !passou}<button class="bt" onclick={() => { vaiMes(somaMes(mes, -1)); estado = 'espera'; }}>Ver o que ficou de {mesFalado(somaMes(mes, -1), sessao.hoje)}</button>{/if}
+            {:else if estado === 'cancelado'}<p>Nenhum lançamento cancelado neste mês.</p>
+            {:else}<p>O mês ainda não tem lançamento.</p>{#if edita}<button class="bt" onclick={(e) => (pop = { q: 'lancar', de: origemDe(e) })}>Lançar o primeiro</button>{/if}{/if}
+          </div>
+        {/if}
+      </section>
     </div>
-  {:else if f.erro}<Vazio titulo="Não deu para buscar" texto={f.erro}><button class="bt tinta" onclick={f.busca}>Tentar de novo</button></Vazio>{/if}
+  {:else if f.erro}<Vazio titulo="Não deu para buscar" texto={f.erro}><button class="bt tinta" onclick={f.busca}>Tentar de novo</button></Vazio>
+  {:else}<Osso n={1} alto={330} /><Osso n={6} />{/if}
 </div>
+
+{#if feitoAgora && !lote.mandando}
+  <Lote diz={plural(lote.itens.length, feitoAgora === 'confirmar' ? 'confirmado' : 'cancelado', feitoAgora === 'confirmar' ? 'confirmados' : 'cancelados')} sub={reais(lote.itens.reduce((t, x) => t + x.l.valor, 0))} espera={lote}>
+    <button class="bt" onclick={() => { const ids = lote.itens.map((x) => x.l.id); lote.desfaz(); ids.forEach((x) => marca.ids.add(x)); }}><Icone nome="historia" t={16} />Desfazer</button><button class="bt solto" onclick={() => void lote.ja()}>Está certo</button>
+  </Lote>
+{:else if marcados.length}
+  <Lote diz={plural(marcados.length, 'marcado', 'marcados')} sub={reais(marcados.reduce((t, l) => t + (l.tipo === 'entrada' ? l.valor : -l.valor), 0)).replace('-', '\u2212 ')} onlimpa={() => marca.limpa()}>
+    <button class="bt tinta" onclick={(e) => (pop = { q: 'lote', faz: 'confirmar', v: marcados, de: origemDe(e) })}>Confirmar</button>
+    <button class="bt critico" onclick={(e) => (pop = { q: 'lote', faz: 'cancelar', v: marcados, de: origemDe(e) })}>Cancelar</button>
+  </Lote>
+{/if}
 
 {#if pop}
   {#key pop}
     <!-- svelte-ignore state_referenced_locally -->
     {const p = pop}
-    {#if p.q === 'ver'}<PopLancamento l={p.l} de={p.de} onfecha={() => some(p)} onvai={(q, l, de) => (pop = { q, l, de })} />
+    {#if p.q === 'ver'}<PopLancamento l={p.l} irmas={irmas(p.l)} de={p.de} onfecha={() => some(p)} onvai={(q, l, de) => (pop = { q, l, de })} />
     {:else if p.q === 'confirmar'}<PopConfirmar l={p.l} de={p.de} onfecha={() => some(p)} onmudou={f.busca} />
     {:else if p.q === 'cancelar'}<PopCancelar l={p.l} de={p.de} onfecha={() => some(p)} onmudou={f.busca} />
-    {:else if p.q === 'lancar'}<PopLancar {dia} de={p.de} onfecha={() => some(p)} onmudou={(l) => { if (mesDe(l.dia) === mes) dia = l.dia; void f.busca(); }} />
+    {:else if p.q === 'lote'}<PopLote v={p.v} faz={p.faz} de={p.de} onfecha={() => some(p)} onpronto={(x) => { marca.limpa(); lote.poe(x); }} />
+    {:else if p.q === 'lancar'}<PopLancar {dia} de={p.de} onfecha={() => some(p)} onmudou={(l) => { if (mesDe(l.dia) === mes) { so = null; estado = 'espera'; } void f.busca(); }} />
     {:else if p.q === 'origem' && d}<PopOrigem itens={d.itens} lado={p.lado} total={d.s[p.lado]} quando="Em {nome}. Toque numa parte para ver os lançamentos." de={p.de} onfecha={() => some(p)} onver={ver} />{/if}
   {/key}
 {/if}
 
 <style>
-  .pagina,
   .corpo {
     display: grid;
-    gap: 18px;
-    align-content: start;
+    gap: 14px;
     grid-template-columns: minmax(0, 1fr);
-  }
-  .corpo {
     transition: opacity 180ms;
+  }
+  .pagina > :global(.ossos + .ossos) {
+    margin-top: 16px;
   }
   .indo {
     opacity: 0.55;
   }
-  h1 + p {
-    margin-top: 6px;
+  header h2 {
+    color: var(--tinta);
     font-size: 14px;
   }
-  .titulo {
-    min-width: min(320px, 100%);
+  .nota {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding-right: 6px;
+    font-size: 12.5px;
+  }
+  i {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    border-radius: 3px;
+  }
+  .listra {
+    border: 1px solid var(--cor);
+    background: repeating-linear-gradient(45deg, var(--suave) 0 2px, color-mix(in srgb, var(--cor) 34%, #fff) 2px 4px);
+  }
+  .agua {
+    border-top: 3px solid var(--cor);
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--cor) 30%, #fff);
   }
   .numeros {
     display: grid;
-    grid-template-columns: 1fr 1fr minmax(200px, 0.6fr);
-    gap: 16px;
+    grid-template-columns: repeat(3, 1fr);
+    margin-bottom: 14px;
   }
-  .numeros section {
-    display: grid;
-    gap: 10px;
-    padding: 14px 18px 18px;
+  .quanto:not(:first-child) {
+    padding-left: 20px;
+    border-left: 1px solid var(--linha);
   }
-  .numeros button {
-    min-height: var(--alvo);
-    border-radius: var(--r-p);
-  }
-  .numeros button:hover strong,
-  .numeros button:hover b {
-    color: var(--link);
-  }
-  .numeros span {
-    display: block;
-    font-size: 13px;
-    font-weight: 600;
-  }
-  .falta {
-    text-align: right;
-  }
-  .falta span {
-    font-weight: 400;
-    color: var(--tinta-2);
-  }
-  strong {
-    display: block;
-    font-size: 22px;
-    font-weight: 600;
-    letter-spacing: -0.03em;
-    line-height: 1.2;
-    white-space: nowrap;
-  }
-  b {
-    font-weight: 600;
-  }
-  .falta b {
-    font-size: 15px;
-  }
-  .dois {
-    position: relative;
-  }
-  .cima {
-    position: absolute;
-    inset: 0;
-  }
-  .cima :global(.agua) {
-    background: none;
-  }
-  .sobra small,
-  .fila small {
-    display: block;
-    font-size: 12.5px;
-    color: var(--tinta-2);
-  }
-  .leito {
-    padding: 14px 18px;
-  }
-  .baixo {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 40px;
-    margin-top: 8px;
-  }
-  .baixo h2 {
-    margin-bottom: 12px;
-  }
-  .fila {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 10px;
-  }
-  .fila li:not(.apoio) {
+  .quanto span:first-child:not(:global(.valor)) {
     display: flex;
     align-items: center;
-    gap: 12px;
-    min-height: 54px;
-    padding: 8px 10px 8px 16px;
+    gap: 7px;
+    color: var(--tinta-2);
+    font-size: 13px;
   }
-  .fila li.carta:hover {
-    border-color: var(--linha-forte);
-  }
-  .fila .vivo {
-    border-color: var(--ambar);
-  }
-  .fila b {
+  .quanto button {
     display: block;
+    border-radius: 6px;
   }
-  .fila .atrasa {
-    color: var(--atencao);
-    font-weight: 500;
+  .quanto button:hover :global(.valor),
+  .quanto button.falta:hover {
+    color: var(--cor);
   }
-  .fila button.cresce {
-    min-height: var(--alvo);
+  .falta {
+    padding: 3px 0;
+    color: var(--tinta-2);
+    font-size: 13px;
   }
-  .mais {
-    margin-top: 10px;
-  }
-  .quanto {
-    font-size: 15px;
+  b {
+    color: var(--tinta);
     font-weight: 600;
-    letter-spacing: -0.01em;
-    font-variant-numeric: tabular-nums;
+  }
+  .controle {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .dia {
+    border-color: var(--cor);
+    background: var(--suave);
+    color: var(--cor);
     white-space: nowrap;
   }
-  .link {
-    margin: 6px 0 0 -10px;
+  .riscado .num {
+    color: var(--tinta-3);
+    text-decoration: line-through;
   }
-  .lista {
-    margin-inline: -10px;
+  .acao .bt {
+    min-width: 74px;
+  }
+  .pe {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 4px 2px;
+  }
+  .pe .link {
+    margin-left: auto;
   }
   .nada {
-    padding: 12px 10px;
+    display: grid;
+    justify-items: start;
+    gap: 12px;
+    padding: 22px 18px;
+    border: 1px solid var(--linha);
+    border-radius: var(--r-g);
+    color: var(--tinta-2);
   }
-  @media (max-width: 1000px) {
+  @media (max-width: 760px) {
+    .controle > :global(.abas) {
+      flex: 1 1 100%;
+      margin-inline: -11px;
+    }
+    .controle > .cresce {
+      display: none;
+    }
     .numeros {
       grid-template-columns: 1fr 1fr;
+      row-gap: 12px;
     }
-    .sobra {
+    .quanto:nth-child(2) {
+      padding-left: 14px;
+    }
+    .quanto:nth-child(3) {
       grid-column: 1 / -1;
+      padding: 10px 0 0;
+      border-left: 0;
+      border-top: 1px solid var(--linha);
     }
-    .baixo {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 28px;
+    .bandeja .miolo {
+      padding: 12px 10px;
     }
-  }
-  @media (max-width: 620px) {
-    .numeros {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 10px;
+    .nota {
+      display: none;
     }
-    .leito {
-      padding: 12px 8px;
-    }
-    .fila li:not(.apoio) {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      gap: 0 12px;
-    }
-    .fila li > .bt {
-      grid-area: 1 / 2 / 3 / 3;
-      align-self: center;
-      min-width: 88px;
+    .pe {
+      flex-wrap: wrap;
     }
   }
 </style>

@@ -2,16 +2,17 @@ import { reais } from '../nucleo/dinheiro';
 import { diaCurto, diaDaSemana, partes, SEMANA, somaDias } from '../nucleo/tempo';
 import { primeiro } from '../nucleo/texto';
 import type { Dia } from '../nucleo/tipos';
-import type { Coluna, Guia, OrcamentoCurto, Quadro, SituacaoGuia } from '../dinheiro/tipos';
+import type { Coluna, Guia, OrcamentoCurto, Quadro, Resposta, SituacaoGuia } from '../dinheiro/tipos';
 
+export type Abre = 'ver' | 'resposta' | 'chance' | 'conta' | 'conversa';
+/** O que acabou de acontecer com um orçamento e pede uma mão agora. */
+export interface Vivo { id: string; aviso: string | null; o: OrcamentoCurto; t: string; s: string; r: Resposta | null }
 export const COLUNAS: { v: Coluna; t: string; cor: string; vazio: string }[] = [
   { v: 'hoje', t: 'Chamar hoje', cor: 'var(--cor)', vazio: 'Ninguém para chamar hoje.' },
   { v: 'adiante', t: 'Mais adiante', cor: 'color-mix(in srgb, var(--cor) 48%, #fff)', vazio: 'Nada marcado para os próximos dias.' },
   { v: 'fecharam', t: 'Fecharam', cor: 'var(--feito)', vazio: 'Ninguém fechou nos últimos 30 dias.' },
-  { v: 'recusaram', t: 'Não fecharam', cor: '#8e897f', vazio: 'Ninguém disse não nos últimos 30 dias.' },
+  { v: 'recusaram', t: 'Não fecharam', cor: 'var(--tinta-3)', vazio: 'Ninguém disse não nos últimos 30 dias.' },
 ];
-const POR_EXTENSO = ['Ninguém', 'Uma pessoa', 'Duas pessoas', 'Três pessoas', 'Quatro pessoas', 'Cinco pessoas', 'Seis pessoas', 'Sete pessoas', 'Oito pessoas', 'Nove pessoas', 'Dez pessoas'];
-export const manchete = (n: number): string => `${POR_EXTENSO[n] ?? `${n} pessoas`} para chamar hoje`;
 export const somaTudo = (q: Quadro): { n: number; valor: number } => Object.values(q.somas).reduce((s, x) => ({ n: s.n + x.n, valor: s.valor + x.valor }), { n: 0, valor: 0 });
 
 const semana = (d: Dia): string => `${SEMANA[diaDaSemana(d)]}, ${diaCurto(d)}`;
@@ -21,6 +22,12 @@ export function chamar(o: Pick<OrcamentoCurto, 'chamar_em'>, hoje: Dia): { t: st
   if (!d) return { t: 'Sem dia para chamar', tarde: false };
   if (d < hoje) return { t: `Era para chamar ${semana(d)}`, tarde: true };
   return { t: d === hoje ? 'Chamar hoje' : d === somaDias(hoje, 1) ? 'Chamar amanhã' : `Chamar ${semana(d)}`, tarde: false };
+}
+/** O mesmo, no espaço do cartão e da tabela, onde a coluna já diz que é para chamar. */
+export function quandoCurto(o: Pick<OrcamentoCurto, 'chamar_em'>, hoje: Dia): { t: string; tarde: boolean } {
+  const d = o.chamar_em;
+  const dia = d ? `${SEMANA[diaDaSemana(d)]!.slice(0, 3)}, ${diaCurto(d)}` : '';
+  return !d ? { t: 'Sem dia para chamar', tarde: false } : d < hoje ? { t: `Era ${dia}`, tarde: true } : { t: d === hoje ? 'Hoje' : d === somaDias(hoje, 1) ? 'Amanhã' : dia[0]!.toUpperCase() + dia.slice(1), tarde: false };
 }
 export const respondeu = (o: Pick<OrcamentoCurto, 'respondido_em' | 'situacao'>, fuso: string): string =>
   o.respondido_em ? `${o.situacao === 'fechado' ? 'Fechou' : 'Respondeu'} ${semana(partes(o.respondido_em, fuso).dia)}` : '';
@@ -48,7 +55,7 @@ export const GUIAS: { v: SituacaoGuia; t: string; cor: string; vazio: string }[]
   { v: 'pedida', t: 'Esperando o convênio', cor: 'color-mix(in srgb, var(--cor) 48%, #fff)', vazio: 'Nenhum pedido esperando.' },
   { v: 'autorizada', t: 'Autorizadas', cor: 'var(--cor)', vazio: 'Nenhuma guia para usar agora.' },
   { v: 'negada', t: 'Negadas', cor: 'var(--critico)', vazio: 'Nenhuma negada.' },
-  { v: 'vencida', t: 'Vencidas', cor: '#8e897f', vazio: 'Nenhuma vencida.' },
+  { v: 'vencida', t: 'Vencidas', cor: 'var(--tinta-3)', vazio: 'Nenhuma vencida.' },
 ];
 const dias = (de: Dia, ate: Dia): number => Math.round((Date.parse(ate) - Date.parse(de)) / 86_400_000);
 const falta = (n: number): string => (n === 0 ? 'hoje' : n === 1 ? 'amanhã' : `em ${n} dias`);

@@ -5,127 +5,153 @@
   import { diaCurto } from '../nucleo/tempo';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
+  import { naLinha } from '../pecas/novas/linha';
   import Pessoa from '../pecas/Pessoa.svelte';
-  import { chamar, faixa, respondeu } from './regra';
+  import Chance from './Chance.svelte';
+  import { quandoCurto, respondeu, type Abre, type Vivo } from './regra';
 
-  export type Abre = 'ver' | 'resposta' | 'chance' | 'conta' | 'conversa';
-  const { o, i, onabre }: { o: OrcamentoCurto; i: number; onabre: (q: Abre, o: OrcamentoCurto, de: Origem) => void } = $props();
-  const quando = $derived(chamar(o, sessao.hoje));
+  interface Props { o: OrcamentoCurto; vivo?: Vivo | null; onabre: (q: Abre, o: OrcamentoCurto, de: Origem) => void; onresolve: (de: Origem) => void; onlarga: () => void }
+  const { o, vivo = null, onabre, onresolve, onlarga }: Props = $props();
+  const quando = $derived(quandoCurto(o, sessao.hoje));
   const espera = $derived(o.situacao === 'enviado');
-  const f = $derived(o.chance === null ? null : faixa(o.chance));
 </script>
 
-<li class="cartao carta sobe" style:--i={Math.min(i, 8)}>
-  <div class="topo">
-    <div class="cresce"><h3><Pessoa id={o.paciente.id} nome={o.paciente.nome} /></h3><button class="titulo" onclick={(e) => onabre('ver', o, origemDe(e))}>{o.titulo}</button></div>
-    {#if f && o.chance !== null}
-      <button class="chance {f.tom}" aria-label="Chance de fechar: {o.chance}%. {f.t}. Ver por quê" onclick={(e) => onabre('chance', o, origemDe(e))}><i aria-hidden="true"><b style:transform="translateY({100 - o.chance}%)"></b></i>{o.chance}%</button>
-    {/if}
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+<div class={['cartao', { vivo }]} onclick={naLinha((e) => onabre('ver', o, origemDe(e)))}>
+  {#if vivo}<div class="diz"><p><b>{vivo.t}</b>{vivo.s}</p><button class="bt solto so" aria-label="Tirar este aviso" onclick={onlarga}><Icone nome="x" t={15} /></button></div>{/if}
+  <div class="linha larga"><h3 class="corta"><Pessoa id={o.paciente.id} nome={o.paciente.nome} /></h3><button class="valor" aria-label="{reais(o.a_pagar)}, ver em parcelas" onclick={(e) => onabre('conta', o, origemDe(e))}>{reais(o.a_pagar)}</button></div>
+  <button class="titulo corta" onclick={(e) => onabre('ver', o, origemDe(e))}>{o.titulo}</button>
+  <div class="pe">
+    <span class={['quando', { tarde: espera && quando.tarde }]}>{espera ? quando.t : o.situacao === 'recusado' ? (o.motivo ?? 'Sem motivo') : respondeu(o, sessao.fuso)}</span>
+    {#if o.chance !== null}<Chance v={o.chance} onabre={(e) => onabre('chance', o, origemDe(e))} />{/if}
+    <div class="acoes">
+      {#if vivo}<button class="bt tinta" onclick={(e) => onresolve(origemDe(e))}>Registrar</button>
+      {:else if espera}<button class="bt" onclick={(e) => onabre('resposta', o, origemDe(e))}>Registrar resposta</button>
+      {:else if o.situacao === 'recusado'}<button class="bt" onclick={(e) => onabre('resposta', o, origemDe(e))}>{o.chamar_em ? `Chamar em ${diaCurto(o.chamar_em)}` : 'Mudou de ideia'}</button>
+      {:else}<button class="bt" onclick={(e) => onabre('ver', o, origemDe(e))}>Ver</button>{/if}
+      {#if o.situacao !== 'fechado'}<button class="bt so" title="Mensagem pronta" aria-label="Mensagem pronta para {o.paciente.nome}" onclick={(e) => onabre('conversa', o, origemDe(e))}><Icone nome="conversa" t={16} /></button>{/if}
+    </div>
   </div>
-  <button class="valor" aria-label="{reais(o.a_pagar)}, ver em parcelas" onclick={(e) => onabre('conta', o, origemDe(e))}>{reais(o.a_pagar)}</button>
-  {#if espera}<p class={{ tarde: quando.tarde }}>{quando.t}</p>
-  {:else}<p>{o.situacao === 'recusado' ? (o.motivo ?? 'Sem motivo') : respondeu(o, sessao.fuso)}</p>{#if o.situacao === 'recusado'}<p class="miudo">{respondeu(o, sessao.fuso)}</p>{/if}{/if}
-  <div class="linha pe">
-    {#if o.situacao !== 'fechado'}<button class="bt so" aria-label="Mensagem pronta para {o.paciente.nome}" onclick={(e) => onabre('conversa', o, origemDe(e))}><Icone nome="conversa" /></button>{/if}
-    {#if espera}<button class="bt cresce" onclick={(e) => onabre('resposta', o, origemDe(e))}>Registrar resposta</button>
-    {:else if o.situacao === 'recusado'}<button class="bt cresce" onclick={(e) => onabre('resposta', o, origemDe(e))}>{o.chamar_em ? `Chamar em ${diaCurto(o.chamar_em)}` : 'Mudou de ideia'}</button>
-    {:else}<span class="etiqueta feito"><Icone nome="certo" t={14} />Fechado</span><button class="bt solto fim" onclick={(e) => onabre('ver', o, origemDe(e))}>Ver</button>{/if}
-  </div>
-</li>
+</div>
 
 <style>
-  li {
-    padding: 14px;
+  .cartao {
+    padding: 11px 13px 10px;
+    border-radius: var(--r);
+    box-shadow: var(--sombra-p);
+    cursor: pointer;
+    transition: border-color 140ms, box-shadow 200ms;
   }
-  li:hover {
+  .cartao:hover {
     border-color: var(--linha-forte);
+    box-shadow: var(--sombra);
   }
-  .topo {
+  .vivo {
+    border-color: var(--ambar);
+    overflow: hidden;
+  }
+  .diz {
     display: flex;
     align-items: flex-start;
-    gap: 8px;
+    margin: -11px -13px 9px;
+    padding: 5px 4px 6px 13px;
+    background: var(--ambar-suave);
+    font-size: 12.5px;
   }
-  h3 {
+  .diz p {
+    flex: 1;
+    padding-top: 4px;
+    color: var(--tinta-2);
+  }
+  .diz b {
+    display: block;
+    color: var(--tinta);
+    font-weight: 600;
+  }
+  .diz .bt {
+    width: 28px;
+    min-height: 28px;
+  }
+  .valor {
+    border-radius: 6px;
     font-size: 14px;
+    letter-spacing: -0.012em;
+    line-height: 22px;
+    white-space: nowrap;
+  }
+  .valor:hover {
+    color: var(--cor);
   }
   .titulo {
     display: block;
     max-width: 100%;
-    min-height: 26px;
     color: var(--tinta-2);
     font-size: 13px;
-    text-decoration: underline transparent;
-    transition: text-decoration-color 180ms;
   }
-  .titulo:hover {
-    text-decoration-color: currentColor;
-  }
-  .chance {
+  .pe {
+    position: relative;
     display: flex;
     align-items: center;
-    gap: 7px;
-    min-height: var(--alvo);
-    margin: -8px -8px 0 0;
-    padding: 0 8px;
-    border-radius: var(--r);
-    color: var(--link);
-    font-size: 13px;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 26px;
+    margin-top: 7px;
   }
-  .chance:hover {
-    background: var(--nevoa);
-  }
-  .chance i {
-    width: 9px;
-    height: 27px;
-    border-radius: var(--r-p);
-    background: var(--linha);
-    overflow: hidden;
-  }
-  .chance b {
-    display: block;
-    height: 100%;
-    border-radius: var(--r-p);
-    background: var(--cor);
-    transition: transform 520ms var(--curva);
-  }
-  .baixa {
-    color: var(--atencao);
-  }
-  .baixa b {
-    background: var(--ambar);
-  }
-  .meia b {
-    background: color-mix(in srgb, var(--cor) 48%, #fff);
-  }
-  .valor {
-    display: block;
-    min-height: var(--alvo);
-    margin: 2px 0 4px;
-    font-size: 18px;
-    font-weight: 600;
-    letter-spacing: -0.02em;
-  }
-  .valor:hover {
-    color: var(--link);
-  }
-  p {
-    font-size: 13px;
+  .quando {
+    color: var(--tinta-2);
+    font-size: 12.5px;
   }
   .tarde {
     color: var(--atencao);
-    font-weight: 500;
+    font-weight: 550;
   }
-  .pe {
-    margin-top: 12px;
-    gap: 8px;
+  /* No mouse, as ações entram por cima do pé quando a mão chega; no dedo, têm a própria linha. */
+  .acoes {
+    display: flex;
+    gap: 6px;
   }
-  .fim {
-    margin-left: auto;
-  }
-  .pe .bt {
+  .acoes .bt {
+    min-height: 30px;
     font-size: 13px;
-    padding-inline: 10px;
+  }
+  .acoes .so {
+    width: 32px;
+  }
+  .acoes .bt:first-child {
+    flex: 1;
+    white-space: nowrap;
+  }
+  @media (hover: hover) {
+    .acoes {
+      position: absolute;
+      inset: -2px -3px -2px auto;
+      padding-left: 34px;
+      background: linear-gradient(90deg, transparent, #fff 28px);
+      opacity: 0;
+      transform: translateX(8px);
+      transition: opacity 160ms, transform 220ms var(--curva);
+      pointer-events: none;
+    }
+    .cartao:hover .acoes,
+    .cartao:focus-within .acoes,
+    .vivo .acoes {
+      opacity: 1;
+      transform: none;
+      pointer-events: auto;
+    }
+  }
+  @media (hover: none) {
+    .pe {
+      flex-wrap: wrap;
+    }
+    .acoes {
+      flex: 1 1 100%;
+    }
+    .acoes .bt {
+      min-height: var(--alvo);
+    }
+    .acoes .so {
+      width: var(--alvo);
+    }
   }
 </style>

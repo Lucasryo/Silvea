@@ -15,16 +15,16 @@
   const { v, dia, onmuda }: { v: DiaDoRio[]; dia: Dia; onmuda: (d: Dia) => void } = $props();
   let w = $state(900);
   const id = $props.id();
-  const AGUA = 168;
-  const EIXO = 236;
-  const BARRA = 44;
+  const AGUA = 104;
+  const EIXO = 142;
+  const BARRA = 24;
   const i = $derived(Math.max(0, v.findIndex((x) => x.dia === dia)));
   const c = $derived(v[i]!);
   const passo = $derived(w / Math.max(1, v.length));
   const x = (n: number): number => passo * (n + 0.5);
   const teto = $derived(Math.max(1, ...v.map((d) => d.acumulado)));
   const piso = $derived(Math.min(0, ...v.map((d) => d.acumulado)));
-  const y = (q: number): number => 34 + ((teto - q) / (teto - piso)) * (AGUA - 34);
+  const y = (q: number): number => 36 + ((teto - q) / (teto - piso)) * (AGUA - 36);
   const maior = $derived(Math.max(1, ...v.map((d) => Math.max(d.entrou + d.a_entrar, d.saiu + d.a_sair))));
   const alto = (q: number): number => (q ? Math.max(3, (q / maior) * BARRA) : 0);
   const corte = $derived.by(() => { const n = v.findIndex((d) => d.previsto); return n < 0 ? v.length : n; });
@@ -55,7 +55,7 @@
     const d = v[Math.max(0, Math.min(v.length - 1, Math.floor((e.clientX - r.x) / passo)))]!.dia;
     if (d !== dia) onmuda(d);
   }
-  const meio = $derived(Math.max(96, Math.min(w - 96, boia.current.x)));
+  const meio = $derived(Math.max(88, Math.min(w - 88, boia.current.x)));
 </script>
 
 <div class="rio" bind:clientWidth={w}>
@@ -63,13 +63,13 @@
     class="toque" role="slider" tabindex="0" aria-label="Dia do mês" aria-valuemin={1} aria-valuemax={v.length} aria-valuenow={i + 1} aria-valuetext={diz} onkeydown={anda}
     onpointerdown={(e) => { puxa = true; e.currentTarget.setPointerCapture(e.pointerId); toca(e); }} onpointermove={(e) => puxa && toca(e)} onpointerup={() => (puxa = false)} onpointercancel={() => (puxa = false)}
   >
-    <svg width={w} height="308" viewBox="0 0 {w} 308" aria-hidden="true">
+    <svg width={w} height="196" viewBox="0 0 {w} 196" aria-hidden="true">
       <defs>
         <pattern id="{id}p" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="var(--suave)" /><rect width="3" height="7" fill="color-mix(in srgb, var(--cor) 24%, #fff)" /></pattern>
         <pattern id="{id}s" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#fff" /><rect width="2.5" height="6" fill="var(--tinta-3)" /></pattern>
       </defs>
-      {#each v as d, n (d.dia)}{#if diaDaSemana(d.dia) % 6 === 0}<rect x={passo * n} y="20" width={passo} height="262" fill="var(--nevoa)" />{/if}{/each}
-      <rect class="aqui" x={passo * i + 1} y="20" width={passo - 2} height="262" rx="8" />
+      {#each v as d, n (d.dia)}{#if diaDaSemana(d.dia) % 6 === 0}<rect x={passo * n} y="26" width={passo} height="146" fill="var(--nevoa)" />{/if}{/each}
+      <rect class="aqui" x={passo * i + 1} y="26" width={passo - 2} height="164" rx="7" />
       <g class="agua">
         <path d={fecha(vem)} fill="url(#{id}p)" />
         <path d={fecha(feito, 0) } fill="color-mix(in srgb, var(--cor) 30%, #fff)" />
@@ -88,14 +88,13 @@
           {#if s}<rect y={EIXO} width={l} height={s} rx="3" fill="var(--tinta-2)" />{/if}
           {#if d.a_sair}<rect y={EIXO + s} width={l} height={alto(d.a_sair)} rx="3" fill="url(#{id}s)" stroke="var(--tinta-2)" stroke-width="1" />{/if}
         </g>
-        {#if passo > 22 || n === i || (n + 1) % 5 === 0 || n === 0}{#if passo > 22 || n === i || Math.abs(n - i) > 1}<text class={{ n: n === i }} x={x(n)} y="302" text-anchor="middle">{n + 1}</text>{/if}{/if}
+        {#if passo > 22 || n === i || (n + 1) % 5 === 0 || n === 0}{#if passo > 22 || n === i || Math.abs(n - i) > 1}<text class={{ n: n === i }} x={x(n)} y="186" text-anchor="middle">{n + 1}</text>{/if}{/if}
       {/each}
-      {#if corte > 0 && corte < v.length}<line x1={passo * corte} x2={passo * corte} y1="20" y2="282" stroke="var(--tinta)" stroke-width="1" stroke-dasharray="3 4" />{/if}
+      {#if corte > 0 && corte < v.length}<line x1={passo * corte} x2={passo * corte} y1="26" y2="172" stroke="var(--tinta)" stroke-width="1" stroke-dasharray="3 4" />{/if}
       <path class="gota" transform="translate({boia.current.x} {boia.current.y - 3}) rotate(-45)" d="M-7 -7H4A7 7 0 1 1 -7 4Z" />
     </svg>
     <span class="diz" style:left="{meio}px" aria-hidden="true"><b>{comSinal(c.acumulado).replace('+ ', '')}</b> {c.dia === sessao.hoje ? 'até hoje' : c.previsto ? `previsto em ${diaCurto(c.dia)}` : `até ${diaCurto(c.dia)}`}</span>
   </div>
-  <p class="legenda miudo"><span><i class="a"></i>Sobra do mês</span><span><i class="e"></i>Entrou, para cima</span><span><i class="s"></i>Saiu, para baixo</span><span><i class="p"></i>Previsto, em listras</span></p>
   <p class="so-leitor">{alta(diz)}</p>
 </div>
 
@@ -105,7 +104,7 @@
   }
   .toque {
     position: relative;
-    height: 308px;
+    height: 196px;
     border-radius: var(--r);
     cursor: ew-resize;
     touch-action: pan-y;
@@ -118,7 +117,7 @@
   }
   .agua {
     animation: sobe-agua 1000ms var(--curva) backwards;
-    transform-origin: 0 168px;
+    transform-origin: 0 104px;
   }
   @keyframes sobe-agua {
     from {
@@ -130,7 +129,7 @@
   }
   text {
     fill: var(--tinta-3);
-    font: 500 12px Inter, sans-serif;
+    font: 500 11.5px Inter, sans-serif;
   }
   .n {
     fill: var(--tinta);
@@ -144,8 +143,8 @@
   .diz {
     position: absolute;
     top: 0;
-    padding: 4px 12px;
-    border-radius: 999px;
+    padding: 2px 9px;
+    border-radius: 7px;
     background: var(--tinta);
     color: #fff;
     font-size: 12.5px;
@@ -155,33 +154,5 @@
   }
   b {
     font-weight: 600;
-  }
-  .legenda {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 18px;
-    margin-top: 6px;
-  }
-  .legenda span {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-  }
-  i {
-    width: 12px;
-    height: 12px;
-    border-radius: 4px;
-    background: var(--cor);
-  }
-  .a {
-    background: color-mix(in srgb, var(--cor) 30%, #fff);
-    border-top: 3px solid var(--cor);
-  }
-  .s {
-    background: var(--tinta-2);
-  }
-  .p {
-    border: 1px solid var(--cor);
-    background: repeating-linear-gradient(45deg, var(--suave) 0 2px, color-mix(in srgb, var(--cor) 30%, #fff) 2px 4px);
   }
 </style>

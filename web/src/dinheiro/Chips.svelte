@@ -27,15 +27,15 @@
   .chips {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 6px;
   }
   button {
     min-height: var(--alvo);
-    padding: 0 16px;
+    padding: 0 12px;
     border: 1px solid var(--linha-forte);
-    border-radius: 999px;
+    border-radius: var(--r);
     font-size: 13px;
-    font-weight: 600;
+    font-weight: 550;
     transition: background-color 180ms, border-color 180ms;
   }
   button:hover {

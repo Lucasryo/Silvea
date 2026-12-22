@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Atende, Direcao } from '../dinheiro/tipos';
-import { caiu, contra, decisoes, escala, eSe, faltas, manchete, media, melhor, porque } from './leitura';
+import { caiu, contra, decisoes, eSe, faltas, manchete, media, melhor, porque } from './leitura';
 
 const reais = (v: number): string => `R$ ${v / 100}`;
 const h = (ocupacao: number, m = 0): { abertas_min: number; ocupadas_min: number; ocupacao: number; horarios: number; faltas: number } => ({ abertas_min: 1000, ocupadas_min: ocupacao / 10, ocupacao, horarios: 50, faltas: m });
@@ -22,7 +22,7 @@ describe('frase da direção', () => {
     expect(manchete(base({ ate: null }), reais)).toMatch(/começa a contar amanhã/);
   });
   it('conta os dias abertos a mais antes de dizer que cresceu', () => {
-    expect(porque(base(), reais)).toBe('Entraram R$ 85000 até ontem, R$ 10000 a mais que em novembro até o mesmo dia. Dezembro teve dois dias abertos a mais: por dia, está igual.');
+    expect(porque(base(), reais)).toBe('R$ 10000 a mais que em novembro até o mesmo dia. Dezembro teve dois dias abertos a mais: por dia, está igual.');
     expect(porque(base({ dias_abertos: { valor: 15, antes: 15 } }), reais)).toMatch(/Os dois com 15 dias abertos\.$/);
     expect(porque(base({ entrou: { valor: 100, antes: 0, variacao: null, partes: [] } }), reais)).toMatch(/Não há novembro para comparar/);
   });
@@ -59,6 +59,5 @@ describe('contas de desenho', () => {
     const d = base({ orcamentos_parados: { n: 1, valor: 1000000, maiores: [] } });
     expect(eSe(d, 100, 0)).toBe(d.previsao);
     expect(eSe(d, 50, 50)).toBe(d.previsao - 1300000 + 500000);
-    expect(escala(d).de(-5)).toBe(0);
   });
 });

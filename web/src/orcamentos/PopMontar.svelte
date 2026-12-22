@@ -17,6 +17,7 @@
   import { origemDe, type Origem } from '../pecas/lugar';
   import NovoPaciente from '../pecas/NovoPaciente.svelte';
   import Passo from '../pecas/Passo.svelte';
+  import Passos from '../pecas/novas/Passos.svelte';
   import Pop from '../pecas/Pop.svelte';
   import { batiza, soma, type Desconto, type ItemMontado } from './conta';
 
@@ -41,6 +42,9 @@
   let avulsoNome = $state('');
   let avulsoPreco = $state<Centavos | null>(null);
   let tabela = $state.raw<Procedimento[]>([]);
+  /** Primeiro o que entra, depois quanto e até quando. */
+  let passo = $state(0);
+  const segue1 = $derived(Boolean(paciente) && itens.length > 0);
   let erro = $state('');
   let indo = $state(false);
   onMount(() => void tudo<Procedimento>('/procedimentos').then((r) => (tabela = r.itens.filter((p) => p.ativo !== false)), (e) => (erro = recado(e))));
@@ -102,6 +106,8 @@
       <NovoPaciente nome={nova} onpronto={(p) => { paciente = { id: p.id, nome: p.nome_social ?? p.nome }; nova = null; }} /><button class="bt solto todo" onclick={() => (nova = null)}>Voltar</button>
     {:else}
       <div class="pilha">
+        <Passos passos={['O que entra', 'Preço e prazo']} vez={passo} onvai={(i) => (passo = i)} />
+        {#if passo === 0}
         {#if base}<div><span class="rotulo">Para quem</span><p>{base.paciente.nome}</p></div>
         {:else}{#key paciente?.id}<AchaPaciente rotulo="Para quem" escolhido={paciente} foco={!paciente} onescolhe={(p) => (paciente = p && { id: p.id, nome: p.nome_social ?? p.nome })} onnovo={sessao.pode('EditarPaciente') ? (n) => (nova = n) : undefined} />{/key}{/if}
 
@@ -116,7 +122,7 @@
           </ul>
           <label class="busca"><Icone nome="busca" t={18} /><input class="entrada" type="search" autocomplete="off" placeholder={itens.length ? 'Incluir mais um' : 'Procure na tabela: consulta, curativo'} aria-label="Procurar na tabela de preços" bind:value={busca} onkeydown={(e) => { if (e.key === 'Enter' && achados[0]) { e.preventDefault(); inclui(achados[0]); } }} /></label>
           {#if busca || !itens.length}
-            <ul class="tabela">
+            <ul class="achados">
               {#each achados as p, i (p.id)}<li class="sobe" style:--i={i}><button onclick={() => inclui(p)}><span class="cresce corta">{p.nome}</span><span>{reais(p.preco)}</span><Icone nome="mais" t={18} /></button></li>
               {:else}<li class="apoio nada">Nada com esse nome na tabela.</li>{/each}
             </ul>
@@ -125,9 +131,9 @@
             <div class="avulso sobe"><label class="campo"><span>O que é</span><input class="entrada" maxlength="160" bind:value={avulsoNome} /></label><CampoReais rotulo="Preço" valor={avulsoPreco} onmuda={(v) => (avulsoPreco = v)} /><button class="bt" disabled={avulsoNome.trim().length < 2 || avulsoPreco === null} onclick={incluiAvulso}>Incluir</button></div>
           {:else}<button class="bt link" onclick={() => { avulso = true; avulsoNome = busca; }}>Incluir algo fora da tabela</button>{/if}
         </section>
-
-        {#if itens.length}
-          <label class="campo sobe"><span>Nome do orçamento</span><input class="entrada" maxlength="160" value={nome} oninput={(e) => { mexeu = true; titulo = e.currentTarget.value; }} /></label>
+        {:else}
+          <ul class="resumo">{#each itens as x (x.chave)}<li><span class="cresce corta">{x.quantidade > 1 ? `${x.quantidade}x ` : ''}{x.descricao}</span><b>{reais(x.preco * x.quantidade)}</b></li>{/each}</ul>
+          <label class="campo"><span>Nome do orçamento</span><input class="entrada" maxlength="160" value={nome} oninput={(e) => { mexeu = true; titulo = e.currentTarget.value; }} /></label>
           <Chips nome="Desconto" opcoes={[{ v: '0', t: 'Sem' }, { v: '500', t: '5%' }, { v: '1000', t: '10%' }, { v: '1500', t: '15%' }, { v: 'valor', t: 'Em reais' }]} valor={desc.tipo === 'valor' ? 'valor' : String(desc.v)} onmuda={(v) => (desc = v === 'valor' ? { tipo: 'valor', v: conta.desconto } : { tipo: 'cento', v: Number(v) })} />
           {#if desc.tipo === 'valor'}<CampoReais rotulo="Desconto em reais" valor={desc.v} onmuda={(v) => (desc = { tipo: 'valor', v: v ?? 0 })} />{/if}
           <div class="campo"><span>Parcelas</span><Passo nome="Parcelas" texto={parcelas === 1 ? 'Em uma vez' : `${parcelas}x de ${reais(cada[0]!)}`} menos={parcelas > 1} mais={parcelas < 24} onmenos={() => parcelas--} onmais={() => parcelas++} /></div>
@@ -140,7 +146,7 @@
     <div class="pe">
       <div class="linha larga conta" aria-live="polite"><span>Prévia{#if conta.desconto}<small>{reais(conta.total)} menos {reais(conta.desconto)}</small>{/if}</span><strong>{reais(conta.pagar)}</strong></div>
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
-      <div class="linha"><button class="bt cresce" disabled={!pronto} onclick={(e) => guarda(false, e)}>Guardar rascunho</button><button class="bt tinta cresce" disabled={!pronto} onclick={(e) => guarda(true, e)}>Conferir e enviar</button></div>
+      <div class="linha"><button class="bt cresce" disabled={!pronto} onclick={(e) => guarda(false, e)}>Guardar rascunho</button>{#if passo === 0}<button class="bt tinta cresce" disabled={!segue1} onclick={() => (passo = 1)}>Continuar</button>{:else}<button class="bt tinta cresce" disabled={!pronto} onclick={(e) => guarda(true, e)}>Conferir e enviar</button>{/if}</div>
     </div>
   {/snippet}
 </Pop>
@@ -159,6 +165,17 @@
     gap: 6px;
     padding: 9px 0;
     border-bottom: 1px solid var(--linha);
+  }
+  .resumo {
+    padding: 4px 13px;
+    border: 1px solid var(--linha);
+    border-radius: var(--r);
+    background: var(--nevoa);
+  }
+  .resumo li {
+    display: flex;
+    gap: 12px;
+    padding: 6px 0;
   }
   .qtd {
     width: 128px;
@@ -179,14 +196,15 @@
   }
   .busca > :global(svg) {
     position: absolute;
-    left: 14px;
-    top: 15px;
-    color: var(--tinta-2);
+    left: 12px;
+    top: 50%;
+    translate: 0 -50%;
+    color: var(--tinta-3);
   }
   .busca input {
-    padding-left: 42px;
+    padding-left: 38px;
   }
-  .tabela button {
+  .achados button {
     display: flex;
     align-items: center;
     gap: 12px;
@@ -197,10 +215,10 @@
     color: var(--tinta);
     font-variant-numeric: tabular-nums;
   }
-  .tabela button:hover {
+  .achados button:hover {
     background: var(--suave);
   }
-  .tabela button > :global(svg) {
+  .achados button > :global(svg) {
     color: var(--link);
   }
   .nada {

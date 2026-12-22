@@ -1,0 +1,48 @@
+<script lang="ts">
+  import type { Snippet } from 'svelte';
+  /** A faixa de ferramentas logo abaixo do cabeçalho: filtro ou abas à esquerda, a ação principal à direita. */
+  const { children }: { children: Snippet } = $props();
+</script>
+
+<div class="faixa sem-papel">{@render children()}</div>
+
+<style>
+  .faixa {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 54px;
+    padding: 0 24px;
+    border-bottom: 1px solid var(--linha);
+  }
+  .faixa > :global(.bt) {
+    flex: none;
+  }
+  .faixa > :global([role='tablist']) {
+    flex: none;
+  }
+  .faixa > :global(.acha) {
+    min-width: 110px;
+    flex: 0 1 230px;
+  }
+  @media (max-width: 900px) {
+    .faixa {
+      flex-wrap: wrap;
+      padding: 8px 16px;
+    }
+    /* Com busca na faixa, ela ocupa o que sobra e o espaçador sai. */
+    .faixa:has(> :global(.acha)) > :global(.cresce) {
+      display: none;
+    }
+    .faixa > :global(.acha) {
+      flex: 1 1 140px;
+    }
+    /* As abas descem para a própria linha e o traço delas encosta na borda da faixa. */
+    .faixa > :global([role='tablist']) {
+      order: 9;
+      flex: 1 1 100%;
+      margin: 0 -16px -8px;
+      padding-inline: 6px;
+    }
+  }
+</style>

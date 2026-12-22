@@ -35,15 +35,16 @@
   }
   i {
     position: absolute;
-    left: 14px;
-    top: 13px;
+    left: 13px;
+    top: 50%;
+    translate: 0 -50%;
     font-style: normal;
     font-weight: 400;
     font-size: 14px;
     color: var(--tinta-2);
   }
   input {
-    padding-left: 44px;
+    padding-left: 40px;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
   }

@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { reais } from '../nucleo/dinheiro';
+  import { reais as emReais } from '../nucleo/dinheiro';
   import { rota } from '../nucleo/rota.svelte';
   import { alta, diaLongo } from '../nucleo/tempo';
   import { media, melhor } from './leitura';
   import type { Centavos, Dia } from '../nucleo/tipos';
   /** Quanto entrou em cada dia. Arrastar ou setas escolhem o dia, e o valor aparece em texto. */
-  const { v }: { v: { dia: Dia; entrou: Centavos }[] } = $props();
+  const { v, reais = emReais }: { v: { dia: Dia; entrou: Centavos }[]; reais?: (v: Centavos) => string } = $props();
   const top = $derived(Math.max(1, melhor(v)?.entrou ?? 1));
   const m = $derived(media(v));
   // svelte-ignore state_referenced_locally
@@ -26,34 +26,36 @@
 </script>
 
 {#if c}
-  <div class="linha larga cima"><span><b>{diz}</b><small>{c === melhor(v) ? 'O melhor dia do mês. A média é' : c.entrou >= m ? 'Acima da média, que é' : 'Abaixo da média, que é'} {reais(m)}</small></span><button class="bt" onclick={() => rota.vai(`/caixa?mes=${c.dia.slice(0, 7)}&dia=${c.dia}`)}>Ver o dia</button></div>
+  <div class="linha larga cima"><p><b>{diz}</b> <small>{c === melhor(v) ? 'O melhor dia do mês. A média é' : c.entrou >= m ? 'Acima da média, que é' : 'Abaixo da média, que é'} {reais(m)}</small></p><button class="bt" onclick={() => rota.vai(`/caixa?mes=${c.dia.slice(0, 7)}&dia=${c.dia}`)}>Ver o dia</button></div>
   <div class="dias" role="slider" tabindex="0" aria-label="Dia" aria-valuemin={1} aria-valuemax={v.length} aria-valuenow={i + 1} aria-valuetext={diz} onkeydown={anda}
     onpointerdown={(e) => { puxa = true; e.currentTarget.setPointerCapture(e.pointerId); toca(e); }} onpointermove={(e) => puxa && toca(e)} onpointerup={() => (puxa = false)} onpointercancel={() => (puxa = false)}>
-    <span class="media" style:bottom="{(m / top) * 112 + 22}px"></span>
-    {#each v as d, n (d.dia)}<span class={['dia', { vez: n === i }]} style:--i={Math.min(n, 20)}><i style:height="{Math.max(3, (d.entrou / top) * 112)}px"></i><small>{Number(d.dia.slice(8))}</small></span>{/each}
+    <span class="media" style:bottom="{(m / top) * 104 + 22}px"></span>
+    {#each v as d, n (d.dia)}<span class={['dia', { vez: n === i }]} style:--i={Math.min(n, 20)}><i style:height="{Math.max(3, (d.entrou / top) * 104)}px"></i><small>{v.length > 16 && n % 2 && n !== i ? '' : Number(d.dia.slice(8))}</small></span>{/each}
   </div>
 {/if}
 
 <style>
   .cima {
-    min-height: var(--alvo-g);
+    min-height: 42px;
+  }
+  p {
+    line-height: 1.4;
   }
   b {
-    display: block;
     font-weight: 600;
   }
   .cima .bt {
     white-space: nowrap;
   }
   .cima small {
-    font-size: 12.5px;
+    font-size: 13px;
     color: var(--tinta-2);
   }
   .dias {
     position: relative;
     display: flex;
     align-items: flex-end;
-    height: 146px;
+    height: 136px;
     border-radius: var(--r);
     cursor: ew-resize;
     touch-action: pan-y;
@@ -73,8 +75,8 @@
   }
   i {
     width: 66%;
-    max-width: 22px;
-    border-radius: 5px;
+    max-width: 30px;
+    border-radius: 4px;
     background: color-mix(in srgb, var(--cor) 38%, #fff);
     transform-origin: bottom;
     animation: cresce 620ms var(--curva) calc(var(--i) * 18ms) backwards;
