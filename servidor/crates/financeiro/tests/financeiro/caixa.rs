@@ -1,0 +1,248 @@
+use nucleo::{
+    Cargo::{Enfermagem, Financeiro, Gerencia, Profissional, Recepcao},
+    novo_id,
+};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+
+use crate::comum::{Palco, com, e, palco, rota};
+
+impl Palco {
+    fn conta_de_luz(&self) -> Value {
+        json!({ "tipo": "saida", "descricao": "Conta de luz", "categoria": "contas", "valor": 10_000,
+            "vence_em": self.hoje.to_string() })
+    }
+    async fn lanca(&self, mais: Value) -> Value {
+        self.certo(Financeiro, "POST", "/caixa", com(self.conta_de_luz(), mais)).await
+    }
+    async fn caixa_de_hoje(&self) -> Value {
+        self.certo(Financeiro, "GET", &format!("/caixa?de={0}&ate={0}", self.hoje), Value::Null).await
+    }
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn previsto_confirmado_e_cancelado(dono: PgPool) {
+    let p = palco(dono).await;
+    let corpo =
+        json!({ "id": novo_id(), "tipo": "entrada", "descricao": "Pacote", "parcelas": 3, "valor": 10_000 });
+    let tres = p.lanca(corpo.clone()).await;
+    let valores: Vec<_> =
+        tres["itens"].as_array().unwrap().iter().map(|l| l["valor"].as_i64().unwrap()).collect();
+    assert_eq!(valores, [3334, 3333, 3333]);
+    assert_eq!(p.lanca(corpo).await, tres, "dois cliques, três parcelas");
+    assert_eq!(p.conta("select count(*) from lancamentos").await, 3);
+
+    let l = &tres["itens"][0];
+    let r = rota("/caixa/{}/confirmar", l);
+    let paga = json!({ "versao": 1, "forma": "credito", "taxa": 100 });
+    let (a, b) = tokio::join!(
+        p.pede(Financeiro, "POST", &r, paga.clone()),
+        p.pede(Financeiro, "POST", &r, paga.clone())
+    );
+    assert_eq!((a.0.as_u16(), b.0.as_u16()), (200, 200), "dois cliques juntos: {} {}", a.1, b.1);
+    assert_eq!((&a.1, &a.1["situacao"]), (&b.1, &json!("confirmado")));
+    assert_eq!(p.conta("select count(*) from auditoria where acao = 'confirmou'").await, 1);
+    assert_eq!(p.erro(Gerencia, "POST", &r, paga).await, e(409, "versao_antiga"), "outra pessoa não repete");
+    let outra = json!({ "versao": 2, "forma": "pix" });
+    assert_eq!(p.erro(Financeiro, "POST", &r, outra).await, e(409, "passo_invalido"));
+    let r2 = rota("/caixa/{}/confirmar", &tres["itens"][1]);
+    let cara = json!({ "versao": 1, "forma": "pix", "taxa": 3334 });
+    assert_eq!(p.erro(Financeiro, "POST", &r2, cara).await, e(422, "taxa_maior"));
+
+    p.lanca(Value::Null).await;
+    let c = p.caixa_de_hoje().await;
+    assert_eq!(
+        c["somas"],
+        json!({ "entrou": 3334, "saiu": 0, "a_entrar": 0, "a_sair": 10_000, "taxas": 100 })
+    );
+    assert_eq!(c["itens"].as_array().unwrap().len(), 2);
+
+    // Cancelar o que já entrou pede motivo e PIN. Previsto pede só o motivo.
+    let r = rota("/caixa/{}/cancelar", l);
+    for (corpo, erro) in [
+        (json!({ "versao": 2 }), "falta_motivo"),
+        (json!({ "versao": 2, "motivo": "Lançado em dobro" }), "falta_pin"),
+        (json!({ "versao": 2, "motivo": "Lançado em dobro", "pin": "0000" }), "pin_errado"),
+    ] {
+        assert_eq!(p.erro(Financeiro, "POST", &r, corpo).await, e(422, erro));
+    }
+    let certo = json!({ "versao": 2, "motivo": "Lançado em dobro", "pin": apoio::PIN });
+    let x = p.certo(Financeiro, "POST", &r, certo.clone()).await;
+    assert_eq!((&x["situacao"], &x["cancelado_motivo"]), (&json!("cancelado"), &json!("Lançado em dobro")));
+    assert_eq!(p.certo(Financeiro, "POST", &r, certo).await, x);
+    assert_eq!(p.caixa_de_hoje().await["somas"]["entrou"], 0);
+    let r2 = rota("/caixa/{}/cancelar", &tres["itens"][1]);
+    p.certo(Financeiro, "POST", &r2, json!({ "versao": 1, "motivo": "Desistiu do pacote" })).await;
+    // Nem por fora se mexe no que está fechado.
+    let forca =
+        sqlx::query("update lancamentos set valor = 1 where situacao = 'cancelado'").execute(&p.b.dono).await;
+    assert!(forca.is_err());
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn caixa_confere_o_pedido_e_pagina(dono: PgPool) {
+    let p = palco(dono).await;
+    for (mais, erro) in [
+        (json!({ "valor": 0 }), "valor_invalido"),
+        (json!({ "valor": 2, "parcelas": 3 }), "parcelas_demais"),
+        (json!({ "tipo": "troca" }), "tipo_invalido"),
+        (json!({ "forma": "cheque" }), "forma_invalida"),
+        (json!({ "producao": [novo_id()] }), "producao_invalida"),
+    ] {
+        assert_eq!(p.erro(Financeiro, "POST", "/caixa", com(p.conta_de_luz(), mais)).await, e(422, erro));
+    }
+    assert_eq!(
+        p.erro(Financeiro, "GET", "/caixa?de=2026-01-01&ate=2028-01-01", Value::Null).await,
+        e(422, "periodo_invalido")
+    );
+    p.sql("insert into lancamentos (clinica_id, id, tipo, descricao, valor, vence_em, dia, criado_por) \
+           select c.id, gen_random_uuid(), 'entrada', 'Item ' || n, 1, '2026-05-01'::date + n % 7, '2026-05-01'::date + n % 7, \
+             (select u.id from usuarios u where u.clinica_id = c.id limit 1) \
+           from clinicas c, generate_series(1, 150) n where c.slug = 'lumiar'").await;
+    let r = "/caixa?de=2026-05-01&ate=2026-05-31";
+    let um = p.certo(Financeiro, "GET", r, Value::Null).await;
+    let dois = p
+        .certo(Financeiro, "GET", &format!("{r}&cursor={}", um["cursor"].as_str().unwrap()), Value::Null)
+        .await;
+    let mut ids: Vec<_> = [&um, &dois]
+        .iter()
+        .flat_map(|l| l["itens"].as_array().unwrap())
+        .map(|l| l["id"].to_string())
+        .collect();
+    assert_eq!((ids.len(), &dois["cursor"], &um["somas"]["a_entrar"]), (150, &Value::Null, &json!(150)));
+    ids.sort();
+    ids.dedup();
+    assert_eq!(ids.len(), 150);
+    assert_eq!(um["itens"][0]["atrasado"], true);
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn caixa_tem_dono(dono: PgPool) {
+    let p = palco(dono).await;
+    let l = p.lanca(Value::Null).await["itens"][0].clone();
+    let fora = [Recepcao, Profissional, Enfermagem];
+    let hoje = format!("/caixa?de={0}&ate={0}", p.hoje);
+    p.barrados(&fora, "GET", &hoje, Value::Null).await;
+    p.barrados(&fora, "POST", "/caixa", p.conta_de_luz()).await;
+    let confirma = json!({ "versao": 1, "forma": "pix" });
+    let cancela = json!({ "versao": 1, "motivo": "Não é nossa" });
+    for (r, corpo) in [("/caixa/{}/confirmar", confirma), ("/caixa/{}/cancelar", cancela)] {
+        p.barrados(&fora, "POST", &rota(r, &l), corpo.clone()).await;
+        p.vizinho("POST", &rota(r, &l), corpo).await;
+    }
+    let (_, dele) = p.b.pede(1, Gerencia, "GET", &hoje, None).await;
+    assert_eq!((&dele["itens"], &dele["somas"]["a_sair"]), (&json!([]), &json!(0)));
+    let emprestado = json!({ "tipo": "entrada", "descricao": "Consulta", "valor": 1, "vence_em": "2026-12-01",
+        "paciente_id": p.paciente() });
+    p.vizinho("POST", "/caixa", emprestado).await;
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn atendimento_so_conta_quando_o_pagamento_entra(dono: PgPool) {
+    let p = palco(dono).await;
+    let id = novo_id();
+    let a = p.atende(json!({ "id": id })).await;
+    assert_eq!(
+        (&a["valor"], &a["situacao"], &a["mes"]),
+        (&json!(40_000), &json!("aguarda"), &json!(p.mes()))
+    );
+    assert_eq!(p.atende(json!({ "id": id })).await, a);
+    let b = p.atende(json!({ "valor": 20_000, "desconto": 500, "desconto_nome": "Material" })).await;
+
+    // O pagamento precisa cobrir os dois.
+    let entrada = json!({ "tipo": "entrada", "descricao": "Duas consultas", "valor": 59_999,
+        "vence_em": p.hoje.to_string(), "producao": [a["id"], b["id"]] });
+    assert_eq!(p.erro(Financeiro, "POST", "/caixa", entrada).await, e(409, "pagamento_menor"));
+    let l = p.paga(&[&a, &b], 60_000, 901).await;
+    let lidas: Vec<(String, i64)> = sqlx::query_as("select situacao, taxa from producao order by valor desc")
+        .fetch_all(&p.b.dono)
+        .await
+        .unwrap();
+    assert!(lidas.iter().all(|l| l.0 == "recebido"));
+    assert_eq!(lidas.iter().map(|l| l.1).sum::<i64>(), 901, "a taxa inteira se divide, sem sobrar centavo");
+
+    let r = rota("/producao/{}", &a);
+    let versao = p.conta("select versao::bigint from producao where valor = 40000").await;
+    let troca = json!({ "versao": versao, "valor": 30_000 });
+    assert_eq!(p.erro(Financeiro, "PATCH", &r, troca).await, e(409, "ja_recebido"));
+    p.barrados(&[Recepcao], "PATCH", &r, json!({ "versao": versao, "desconto": 100 })).await;
+    let d = p
+        .certo(
+            Financeiro,
+            "PATCH",
+            &r,
+            json!({ "versao": versao, "desconto": 1200, "desconto_nome": "Luvas" }),
+        )
+        .await;
+    assert_eq!((&d["desconto"], &d["situacao"]), (&json!(1200), &json!("recebido")));
+
+    let mais = p.atende(json!({ "valor": 1 })).await;
+    let liga = json!({ "versao": 1, "lancamento_id": l["id"] });
+    assert_eq!(
+        p.erro(Financeiro, "PATCH", &rota("/producao/{}", &mais), liga).await,
+        e(409, "pagamento_menor")
+    );
+
+    // Cancelou o pagamento: as duas voltam a esperar, soltas dele.
+    let cancela = json!({ "versao": 2, "motivo": "Cartão contestado", "pin": apoio::PIN });
+    p.certo(Financeiro, "POST", &rota("/caixa/{}/cancelar", &l), cancela).await;
+    assert_eq!(
+        p.conta(
+            "select count(*) from producao where situacao = 'aguarda' and lancamento_id is null and taxa = 0"
+        )
+        .await,
+        3
+    );
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn producao_tem_dono_e_glosa_tem_motivo(dono: PgPool) {
+    let p = palco(dono).await;
+    let corpo = json!({ "profissional_id": p.marina(), "paciente_id": p.paciente(), "procedimento_id": p.consulta,
+        "convenio_id": p.cedro });
+    p.barrados(&[Profissional, Enfermagem], "POST", "/producao", corpo.clone()).await;
+    p.vizinho("POST", "/producao", corpo.clone()).await;
+    let a = p.certo(Recepcao, "POST", "/producao", corpo.clone()).await;
+    let r = rota("/producao/{}", &a);
+    p.vizinho("PATCH", &r, json!({ "versao": 1, "valor": 1 })).await;
+    p.barrados(&[Profissional], "PATCH", &r, json!({ "versao": 1, "valor": 1 })).await;
+    let glosa = json!({ "versao": 1, "situacao": "glosa", "explicacao": "O convênio recusou a guia" });
+    p.barrados(&[Recepcao], "PATCH", &r, glosa.clone()).await;
+    assert_eq!(
+        p.erro(Gerencia, "PATCH", &r, json!({ "versao": 1, "situacao": "glosa" })).await,
+        e(422, "falta_motivo")
+    );
+    let recebido = json!({ "versao": 1, "situacao": "recebido" });
+    assert_eq!(p.erro(Gerencia, "PATCH", &r, recebido).await, e(422, "situacao_invalida"));
+    let g = p.certo(Gerencia, "PATCH", &r, glosa).await;
+    assert_eq!((&g["situacao"], &g["explicacao"]), (&json!("glosa"), &json!("O convênio recusou a guia")));
+    assert_eq!(
+        p.erro(Recepcao, "PATCH", &r, json!({ "versao": 1, "valor": 1 })).await,
+        e(409, "versao_antiga")
+    );
+    let demais = json!({ "versao": 2, "desconto": 40_001 });
+    assert_eq!(p.erro(Gerencia, "PATCH", &r, demais).await, e(422, "desconto_maior"));
+    // Só quem cuida do dinheiro liga a um pagamento, e pagamento de saída não serve.
+    let saida = p.lanca(json!({ "valor": 90_000 })).await["itens"][0].clone();
+    let liga = json!({ "versao": 2, "lancamento_id": saida["id"] });
+    p.barrados(&[Recepcao], "PATCH", &r, liga.clone()).await;
+    p.barrados(&[Recepcao], "POST", "/producao", com(corpo, json!({ "lancamento_id": saida["id"] }))).await;
+    assert_eq!(p.erro(Financeiro, "PATCH", &r, liga).await, e(409, "pagamento_invalido"));
+    // Ligar a um pagamento já confirmado conta na hora.
+    let entrada = json!({ "tipo": "entrada", "descricao": "Cedro", "valor": 40_000 });
+    let l = p.lanca(entrada).await["itens"][0].clone();
+    p.confirma(&l, 40).await;
+    let ok = p.certo(Financeiro, "PATCH", &r, json!({ "versao": 2, "lancamento_id": l["id"] })).await;
+    assert_eq!(
+        (&ok["situacao"], &ok["taxa"], &ok["recebido_em"]),
+        (&json!("recebido"), &json!(40), &json!(p.hoje.to_string()))
+    );
+    let solta = p.certo(Financeiro, "PATCH", &r, json!({ "versao": 3, "lancamento_id": null })).await;
+    assert_eq!((&solta["situacao"], &solta["taxa"]), (&json!("aguarda"), &json!(0)));
+    let some = json!({ "versao": 4, "situacao": "cancelado", "explicacao": "Lançado na pessoa errada" });
+    p.certo(Recepcao, "PATCH", &r, some).await;
+    assert_eq!(
+        p.erro(Recepcao, "PATCH", &r, json!({ "versao": 5, "valor": 1 })).await,
+        e(409, "passo_invalido")
+    );
+}

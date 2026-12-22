@@ -567,7 +567,6 @@ version = "0.1.0"
 dependencies = [
  "apoio",
  "axum",
- "moka",
  "nucleo",
  "serde",
  "serde_json",
@@ -575,8 +574,6 @@ dependencies = [
  "sqlx",
  "time",
  "tokio",
- "tower",
- "tracing",
  "uuid",
 ]
 

@@ -3,31 +3,43 @@
 Continua `docs/API.md`: mesma base, erros, `versao`, cursor, `id` criado na tela. Dinheiro é inteiro em centavos (`71000` é R$ 710). Porcentagem é em centésimos (`4000` é 40%). Mês é `2026-12`.
 
 ## Financeiro (`servidor/crates/financeiro`)
-`Orçamento`: `{id, paciente: {id, nome}, profissional_id, titulo, origem, situacao, itens: [{ordem, procedimento_id, descricao, detalhe, quantidade, preco}], total, desconto, parcelas, valido_ate, chamar_em, motivo, chance, enviado_em, visto_em, visto_vezes, respondido_em, contatos, versao}`. `chance` é conta por regra, com o porquê em `chance_motivos`.
+`Orçamento`: `{id, paciente: {id, nome}, profissional_id, titulo, origem, situacao, itens: [{ordem, procedimento_id, descricao, detalhe, quantidade, preco}], total, desconto, a_pagar, parcelas, valor_das_parcelas, valido_ate, chamar_em, motivo, chance, chance_motivos: [{sinal, texto}], criado_em, enviado_em, visto_em, visto_vezes, respondido_em, contatos, aprovacao, versao}`. O curto não tem `itens`, `valor_das_parcelas`, `contatos` nem `aprovacao`. `chance` vai de 5 a 95, só enquanto espera resposta: é conta por regra, não promessa, e cada sinal vem em `chance_motivos`. `aprovacao` é `{desconto_livre, quem: [{id, nome}]}` quando o desconto do rascunho precisa de PIN.
+
+`Lançamento`: `{id, tipo, situacao, descricao, categoria, valor, taxa, forma, vence_em, dia, atrasado, confirmado_em, paciente, convenio, orcamento_id, parcela, parcelas, cancelado_motivo, versao}`. `dia` é quando conta no caixa: o vencimento e, depois de confirmado, o dia do dinheiro. Formas: `pix`, `credito`, `debito`, `dinheiro`, `boleto`, `convenio`, `transferencia`.
+
+Eventos ao vivo, só com o id: `orcamento`, `caixa`, `repasse`, `autorizacao`, `producao`, `procedimento`, `convenio` e `meta`. Orçamento que fecha avisa só `orcamento`, mesmo criando parcelas: a tela do caixa ouve os dois.
+
+Em toda escrita, repetir o mesmo pedido dá o mesmo resultado. Texto de motivo tem de 5 a 200 letras (422 `falta_motivo`).
+
+Repasse, uma vez só por atendimento e nunca para cancelado:
+- **Percentual** espera o dinheiro: conta no mês em que ele entra. Até lá aparece em `retido`. Estorno depois do mês fechado vira ajuste.
+- **Valor fixo** é pelo atendimento feito: conta no mês dele, também em `aguarda` e `glosa`, e nunca em `retido`. Se o mês já tinha fechado quando o atendimento foi lançado, conta no primeiro aberto. Depois de fechado, o pagamento ainda pode entrar, cair ou ser glosado, sem ajuste e sem voltar ao repasse. `fica` pode ser negativo enquanto o dinheiro não entra.
 
 | Rota | O que faz |
 |---|---|
-| `GET /procedimentos`, `PUT /procedimentos/{id}` [VerFinanceiro para ler, ConfigurarFaturamento para mudar] | Tabela de preços |
-| `GET /convenios`, `PUT /convenios/{id}` [VerFaturamento, ConfigurarFaturamento] | |
+| `GET /procedimentos` [VerFinanceiro, VenderPacote ou LancarAtendimento], `PUT /procedimentos/{id}` [ConfigurarFaturamento] `{versao, nome, preco, ativo?}` | Tabela de preços. `versao` 0 cria. 409 `nome_repetido` |
+| `GET /convenios` [VerFaturamento, VerFinanceiro ou LancarAtendimento], `PUT /convenios/{id}` [ConfigurarFaturamento] `{versao, nome, ativo?}` | Igual |
 | `GET /orcamentos?situacao&paciente_id&cursor` [VenderPacote] | Item curto, sem itens |
-| `GET /orcamentos/quadro` [VenderPacote] | `{hoje: [...], adiante: [...], fecharam: [...], recusaram: [...], somas}` numa ida |
-| `POST /orcamentos` [VenderPacote] `{id?, paciente_id, profissional_id?, titulo, origem?, itens, desconto?, parcelas?, valido_ate?}` | O servidor soma. Preço vem da tabela quando há `procedimento_id` |
-| `GET /orcamentos/{id}`, `PUT /orcamentos/{id}` `{versao, ...}` | Só rascunho muda |
-| `POST /orcamentos/{id}/enviar` `{versao, aprovado_por_pin?}` | Desconto acima do ajuste `desconto_livre` pede PIN de quem tem `EditarFinanceiro`. Deixa a mensagem pronta, não manda |
-| `POST /orcamentos/{id}/resposta` `{versao, resposta, texto?, chamar_em?}` | `fechou` cria as parcelas previstas no caixa. `recusou` pede texto |
-| `GET /autorizacoes`, `POST`, `PATCH /autorizacoes/{id}` [VerFaturamento, LancarAtendimento] | |
-| `GET /caixa?de&ate&cursor` [VerFinanceiro] | `{itens, somas: {entrou, saiu, a_entrar, a_sair}}` |
-| `POST /caixa` [EditarFinanceiro] `{id?, tipo, descricao, categoria, valor, vence_em, forma?, paciente_id?, parcelas?}` | |
-| `POST /caixa/{id}/confirmar` [EditarFinanceiro] `{versao, forma, taxa?}` | Sempre uma pessoa. Marca a produção ligada como recebida |
-| `POST /caixa/{id}/cancelar` [EditarFinanceiro] `{versao, pin, motivo}` | |
-| `GET /repasses?mes` [VerFinanceiro] | Por profissional: `{produzido, nao_entrou, retido, descontos, base, fica, ajuste, a_receber, linhas: n, sem_regra: [...], fechado}` |
-| `GET /repasses/{profissional_id}/linhas?mes&cursor` [VerFinanceiro, ou o próprio profissional] | Cada linha com a regra usada e a conta |
-| `POST /producao` [LancarAtendimento], `PATCH /producao/{id}` | |
-| `GET /repasses/regras`, `POST`, `POST /repasses/regras/{id}/encerrar` `{ate}` [EditarFinanceiro] | 409 `regra_repetida` |
-| `POST /repasses/ajustes` [EditarFinanceiro] `{id?, profissional_id, mes, valor, motivo}` | |
-| `POST /repasses/fechar` [EditarFinanceiro] `{mes, pin, conferido: total que a tela mostrou}` | 409 `total_mudou`, `sem_regra` |
-| `GET /direcao?mes` [VerIndicadores] | Entrou, vai entrar, saiu, sobra, ocupação por profissional, faltas, orçamentos parados, autorizações, meta, tudo comparado com o mês anterior até o mesmo dia |
-| `PUT /metas/{mes}` [DefinirMetas] | |
+| `GET /orcamentos/quadro` [VenderPacote] | `{hoje: [...], adiante: [...], fecharam: [...], recusaram: [...], somas: {hoje: {n, valor, esperado}, ...}}` numa ida. Até 100 por coluna, `somas` conta todos. Quem respondeu fica 30 dias. `esperado` é valor vezes chance, só em `hoje` e `adiante` |
+| `POST /orcamentos` [VenderPacote] `{id?, paciente_id, profissional_id?, titulo, origem?, itens, desconto?, parcelas?, valido_ate?}` | O servidor soma. Preço vem da tabela quando há `procedimento_id`. Vale 30 dias se não disser |
+| `GET /orcamentos/{id}`, `PUT /orcamentos/{id}` `{versao, ...}` | Só rascunho muda. 409 `passo_invalido` |
+| `POST /orcamentos/{id}/enviar` `{versao, aprovado_por?, aprovado_por_pin?}` | Desconto acima do ajuste `desconto_livre` (centésimos, padrão 1000) pede PIN de quem tem `EditarFinanceiro`: 422 `falta_aprovacao`. `aprovado_por` é um id de `aprovacao.quem`; sem ele, o PIN é de quem está na tela. Devolve o orçamento e `mensagem` pronta, não manda |
+| `POST /orcamentos/{id}/resposta` `{versao, resposta, texto?, chamar_em?, primeira_em?}` | `fechou`, `pensando`, `sem_resposta` ou `recusou`. `fechou` cria as parcelas previstas no caixa, a primeira em `primeira_em` ou hoje. `recusou` pede texto. Quem recusou pode fechar depois |
+| `GET /autorizacoes?situacao&paciente_id&cursor` [VerFaturamento ou LancarAtendimento] | Sem `situacao`, traz `pedida`, `autorizada` e `negada`. Autorizada que passou da data já vem `vencida` |
+| `POST /autorizacoes` [LancarAtendimento] `{id?, paciente_id, convenio_id, descricao, sessoes?, pedida_em?, vence_em?}`, `PATCH /autorizacoes/{id}` `{versao, situacao?, descricao?, sessoes?, usadas?, vence_em?, recurso_ate?, motivo?}` | `negada` pede motivo. Usou a última sessão, vira `usada` sozinha |
+| `GET /caixa?de&ate&cursor` [VerFinanceiro] | `{itens, cursor, somas: {entrou, saiu, a_entrar, a_sair, taxas}}`, até um ano. `entrou` é o valor cheio, `taxas` é o que o cartão tirou |
+| `POST /caixa` [EditarFinanceiro] `{id?, tipo, descricao, categoria?, valor, vence_em, forma?, paciente_id?, convenio_id?, compromisso_id?, parcelas?, producao?: [ids]}` | Devolve `{itens: [...]}`, uma por parcela. `valor` é o total, o servidor divide. `producao` liga os atendimentos que o pagamento cobre: 409 `pagamento_menor` |
+| `POST /caixa/{id}/confirmar` [EditarFinanceiro] `{versao, forma, taxa?}` | Sempre uma pessoa. Marca a produção ligada como recebida e reparte a taxa entre as linhas |
+| `POST /caixa/{id}/cancelar` [EditarFinanceiro] `{versao, motivo, pin?}` | O PIN é obrigatório quando já estava confirmado: 422 `falta_pin`. Atendimento de mês aberto volta a esperar. De mês fechado, vira ajuste no primeiro mês aberto. Repassado por valor fixo volta a esperar, sem ajuste |
+| `POST /producao` [LancarAtendimento ou EditarFinanceiro] `{id?, profissional_id, paciente_id, procedimento_id, convenio_id?, compromisso_id?, lancamento_id?, dia?, valor?, desconto?, desconto_nome?}` | Sem `valor`, o preço da tabela. Sem convênio é particular. `lancamento_id` só com EditarFinanceiro |
+| `PATCH /producao/{id}` `{versao, ...}` | Também `situacao`: `aguarda`, `glosa` ou `cancelado`, as duas últimas com `explicacao`. `recebido` só vem de pagamento confirmado. Glosa pede RegistrarGlosa ou EditarFinanceiro. 409 `ja_recebido`, `mes_fechado`. Na resposta, `fechado` é já repassada. Com `repasse_fixo` ela ainda aceita `lancamento_id`, `aguarda` e `glosa`, e mais nada |
+| `GET /repasses?mes` [VerFinanceiro, ou o próprio profissional, que só vê a sua linha] [módulo `repasses`] | `{mes, fechado: {em, por} ou null, total, itens}`. Cada item: `{profissional: {id, nome, curto}, produzido, nao_entrou, retido, descontos, base, repasse, fica, ajuste, a_receber, linhas: n, ajustes: [{id, valor, motivo, por, em}], sem_regra: [{id, dia, paciente, procedimento_id, procedimento, convenio_id, valor}]}` |
+| `GET /repasses/{profissional_id}/linhas?mes&cursor` [VerFinanceiro, ou o próprio profissional] | Cada linha com `regra: {id, nome, tipo, valor, de}`, `base`, `repasse`, `retido` e `conta`, a conta em palavras. `conta_em` diz o mês, quando entrou mas conta depois. A página pode vir com menos linhas do que cabe: siga o `cursor` até ele ser `null` |
+| `GET /repasses/regras?profissional_id&encerradas&cursor`, `POST` `{id?, profissional_id, procedimento_id?, convenio_id?, particular?, tipo, valor, de, ate?}`, `POST /repasses/regras/{id}/encerrar` `{ate}` [EditarFinanceiro] | `tipo` é `percentual` ou `fixo`. Procedimento pesa mais que quem paga, e vale a regra do dia do atendimento, mesmo que ela mude antes do pagamento. 409 `regra_repetida`, `ja_encerrada` |
+| `POST /repasses/ajustes` [EditarFinanceiro] `{id?, profissional_id, mes, valor, motivo}` | Negativo tira. 409 `mes_fechado` |
+| `POST /repasses/fechar` [EditarFinanceiro] `{mes, pin, conferido: o total que a tela mostrou}` | Fecha a clínica toda. Devolve o mesmo que `GET /repasses`. Cria uma saída prevista no caixa para cada pessoa, e saldo negativo passa para o mês seguinte. 409 `total_mudou`, `sem_regra`, `nada_a_fechar`, `mes_fechado` |
+| `GET /direcao?mes` [VerIndicadores] | `{ate, antes_ate, acabou, dias_abertos, entrou, saiu, taxas, sobra, hoje, vai_entrar, vai_sair, previsao, meta, dias, agenda, orcamentos_parados, autorizacoes}`. No mês que corre, conta até ontem e compara com o anterior até o mesmo dia; `hoje` vem à parte. `entrou` e `saiu` são `{valor, antes, variacao, partes: [{nome, valor, antes}]}`, e `variacao` é por dia aberto, em centésimos. `agenda` tem minutos abertos e ocupados, `ocupacao` em centésimos e `faltas`, no total e por profissional. Parado é orçamento enviado há mais de 15 dias |
+| `PUT /metas/{mes}` [DefinirMetas] `{versao, valor}` | Quanto a clínica quer que sobre. `versao` 0 cria |
 
 ## Operação (`servidor/crates/operacao`)
 | Rota | O que faz |

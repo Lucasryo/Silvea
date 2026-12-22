@@ -1,0 +1,369 @@
+//! O caixa: o que entrou, o que saiu e o que está previsto. Previsto só vira dinheiro pela mão de uma pessoa,
+//! e dinheiro confirmado não se corrige por cima: cancela com PIN e motivo, e lança de novo.
+
+use axum::{Json, extract::State, http::StatusCode};
+use nucleo::{
+    App, Erro, Permissao, Resposta,
+    banco::Tx,
+    erro::{Busca, Caminho, Corpo},
+    novo_id,
+    sessao::Quem,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sqlx::FromRow;
+use uuid::Uuid;
+
+use crate::{
+    dinheiro::{TETO, divide, id_da_parcela, soma_meses},
+    producao,
+    tipos::{
+        Dia, Hora, Lista, NomeDoBanco, com_historico, confere_dia, escrita, motivo, texto, texto_certo,
+        traduz,
+    },
+};
+
+const PAGINA: u8 = 100;
+const FORMAS: [&str; 7] = ["pix", "credito", "debito", "dinheiro", "boleto", "convenio", "transferencia"];
+
+#[derive(Serialize, FromRow)]
+pub struct Lancamento {
+    pub id: Uuid,
+    tipo: String,
+    pub situacao: String,
+    descricao: String,
+    categoria: String,
+    valor: i64,
+    taxa: i64,
+    forma: Option<String>,
+    vence_em: Dia,
+    /// Em que dia conta no caixa: o vencimento e, depois de confirmado, o dia do dinheiro.
+    dia: Dia,
+    atrasado: bool,
+    confirmado_em: Option<Hora>,
+    paciente: NomeDoBanco,
+    convenio: NomeDoBanco,
+    orcamento_id: Option<Uuid>,
+    parcela: i16,
+    parcelas: i16,
+    cancelado_motivo: Option<String>,
+    versao: i32,
+    #[serde(skip)]
+    confirmado_por: Option<Uuid>,
+    #[serde(skip)]
+    cancelado_por: Option<Uuid>,
+}
+
+/// `$1` é o fuso da clínica.
+macro_rules! colunas {
+    () => {
+        "select l.id, l.tipo, l.situacao, l.descricao, l.categoria, l.valor, l.taxa, l.forma, l.vence_em, l.dia, \
+            l.situacao = 'previsto' and l.vence_em < (now() at time zone $1)::date as atrasado, l.confirmado_em, \
+            case when p.id is not null then jsonb_build_object('id', p.id, 'nome', coalesce(p.nome_social, p.nome)) end \
+              as paciente, \
+            case when c.id is not null then jsonb_build_object('id', c.id, 'nome', c.nome) end as convenio, \
+            l.orcamento_id, l.parcela, l.parcelas, l.cancelado_motivo, l.versao, l.confirmado_por, l.cancelado_por \
+         from lancamentos l left join pacientes p on p.id = l.paciente_id left join convenios c on c.id = l.convenio_id "
+    };
+}
+
+#[derive(Deserialize)]
+pub struct Periodo {
+    de: Dia,
+    ate: Dia,
+    cursor: Option<Uuid>,
+}
+
+#[derive(Serialize, FromRow)]
+pub struct Somas {
+    entrou: i64,
+    saiu: i64,
+    a_entrar: i64,
+    a_sair: i64,
+    /// Taxas de cartão do que entrou. `entrou` é o valor cheio, antes delas.
+    taxas: i64,
+}
+
+#[derive(Serialize)]
+pub struct Caixa {
+    #[serde(flatten)]
+    lista: Lista<Lancamento>,
+    somas: Somas,
+}
+
+pub async fn lista(State(app): State<App>, Quem(s): Quem, Busca(q): Busca<Periodo>) -> Resposta<Json<Caixa>> {
+    s.exige(Permissao::VerFinanceiro)?;
+    confere_dia(Some(q.de))?;
+    confere_dia(Some(q.ate))?;
+    if !(0..=366).contains(&(q.ate.0 - q.de.0).whole_days()) {
+        return Err(Erro::invalido("periodo_invalido", "Escolha um período de até um ano."));
+    }
+    let mut tx = app.tx(&s).await?;
+    let itens = sqlx::query_as::<_, Lancamento>(concat!(
+        colunas!(),
+        "where l.dia between $2 and $3 \
+           and ($4::uuid is null or (l.dia, l.id) > (select x.dia, x.id from lancamentos x where x.id = $4)) \
+         order by l.dia, l.id limit $5"
+    ))
+    .bind(&s.clinica.fuso)
+    .bind(q.de)
+    .bind(q.ate)
+    .bind(q.cursor)
+    .bind(i64::from(PAGINA) + 1)
+    .fetch_all(&mut *tx)
+    .await?;
+    let somas = sqlx::query_as::<_, Somas>(
+        "select coalesce(sum(valor) filter (where tipo = 'entrada' and situacao = 'confirmado'), 0)::bigint as entrou, \
+                coalesce(sum(valor) filter (where tipo = 'saida' and situacao = 'confirmado'), 0)::bigint as saiu, \
+                coalesce(sum(valor) filter (where tipo = 'entrada' and situacao = 'previsto'), 0)::bigint as a_entrar, \
+                coalesce(sum(valor) filter (where tipo = 'saida' and situacao = 'previsto'), 0)::bigint as a_sair, \
+                coalesce(sum(taxa) filter (where situacao = 'confirmado'), 0)::bigint as taxas \
+         from lancamentos where dia between $1 and $2",
+    )
+    .bind(q.de)
+    .bind(q.ate)
+    .fetch_one(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(Caixa { lista: Lista::corta(itens, PAGINA.into(), |l| l.id), somas }))
+}
+
+async fn le(tx: &mut Tx, fuso: &str, id: Uuid) -> Resposta<Lancamento> {
+    sqlx::query_as(concat!(colunas!(), "where l.id = $2"))
+        .bind(fuso)
+        .bind(id)
+        .fetch_optional(&mut **tx)
+        .await?
+        .ok_or(Erro::NaoEncontrado)
+}
+
+fn confere_forma(f: Option<&str>) -> Resposta<()> {
+    if f.is_some_and(|f| !FORMAS.contains(&f)) {
+        return Err(Erro::invalido("forma_invalida", "Escolha uma das formas de pagamento."));
+    }
+    Ok(())
+}
+
+#[derive(Deserialize)]
+pub struct Lancar {
+    id: Option<Uuid>,
+    tipo: String,
+    descricao: String,
+    categoria: Option<String>,
+    valor: i64,
+    vence_em: Dia,
+    forma: Option<String>,
+    paciente_id: Option<Uuid>,
+    convenio_id: Option<Uuid>,
+    compromisso_id: Option<Uuid>,
+    /// `valor` é o total: o servidor divide.
+    parcelas: Option<i16>,
+    /// Atendimentos que este pagamento cobre. Só em entrada de uma parcela.
+    #[serde(default)]
+    producao: Vec<Uuid>,
+}
+
+pub async fn lanca(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Corpo(n): Corpo<Lancar>,
+) -> Resposta<(StatusCode, Json<Value>)> {
+    s.exige(Permissao::EditarFinanceiro)?;
+    let parcelas = n.parcelas.unwrap_or(1);
+    let descricao = texto_certo(n.descricao, 2, 200, "Descrição")?;
+    let categoria = match texto(n.categoria, 40, "Categoria")? {
+        Some(c) if c.chars().count() < 2 => {
+            return Err(Erro::invalido("falta_texto", "Confira a categoria."));
+        }
+        c => c.unwrap_or_else(|| "outros".into()),
+    };
+    confere_forma(n.forma.as_deref())?;
+    confere_dia(Some(n.vence_em))?;
+    if !matches!(n.tipo.as_str(), "entrada" | "saida") {
+        return Err(Erro::invalido("tipo_invalido", "Diga se é entrada ou saída."));
+    }
+    if !(1..=TETO).contains(&n.valor) {
+        return Err(Erro::invalido("valor_invalido", "Confira o valor."));
+    }
+    if !(1..=24).contains(&parcelas) || i64::from(parcelas) > n.valor {
+        return Err(Erro::invalido("parcelas_demais", "São de 1 a 24 parcelas, de um centavo ou mais."));
+    }
+    if !n.producao.is_empty() && (n.tipo != "entrada" || parcelas != 1 || n.producao.len() > 500) {
+        return Err(Erro::invalido(
+            "producao_invalida",
+            "Só uma entrada, em uma parcela, cobre atendimentos.",
+        ));
+    }
+    let id = n.id.unwrap_or_else(novo_id);
+    let linhas: Vec<Value> = divide(n.valor, parcelas)
+        .into_iter()
+        .zip(1usize..)
+        .map(|(valor, i)| {
+            let vence = soma_meses(n.vence_em.0, i32::try_from(i - 1).unwrap_or(0));
+            json!({ "id": if i == 1 { id } else { id_da_parcela(id, i) }, "valor": valor, "parcela": i, "vence": Dia(vence) })
+        })
+        .collect();
+    let ids: Vec<Uuid> = (1..=linhas.len()).map(|i| if i == 1 { id } else { id_da_parcela(id, i) }).collect();
+    let mut tx = app.tx(&s).await?;
+    let novas = escrita(
+        concat!(
+            "with m as (insert into lancamentos (clinica_id, id, tipo, descricao, categoria, valor, forma, vence_em, dia, \
+                          paciente_id, convenio_id, compromisso_id, parcela, parcelas, criado_por) \
+                        select $1, x.id, $4, $5, $6, x.valor, $7, x.vence, x.vence, $8, $9, $10, x.parcela, $11, $2 \
+                        from jsonb_to_recordset($3) x(id uuid, valor bigint, parcela smallint, vence date) \
+                        order by x.parcela on conflict (clinica_id, id) do nothing \
+                        returning id, versao, jsonb_build_object('tipo', tipo, 'valor', valor, 'vence_em', vence_em) \
+                          as detalhe)",
+            com_historico!("lancou", "caixa")
+        ),
+        &s,
+    )
+    .bind(Value::from(linhas))
+    .bind(n.tipo)
+    .bind(descricao)
+    .bind(categoria)
+    .bind(n.forma)
+    .bind(n.paciente_id)
+    .bind(n.convenio_id)
+    .bind(n.compromisso_id)
+    .bind(parcelas)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(|e| traduz(e.into()))?;
+    if !novas.is_empty() && !n.producao.is_empty() {
+        producao::cobre(&mut tx, id, n.valor, &n.producao).await?;
+    }
+    let itens =
+        sqlx::query_as::<_, Lancamento>(concat!(colunas!(), "where l.id = any($2) order by l.parcela"))
+            .bind(&s.clinica.fuso)
+            .bind(ids)
+            .fetch_all(&mut *tx)
+            .await?;
+    tx.commit().await?;
+    Ok((StatusCode::CREATED, Json(json!({ "itens": itens }))))
+}
+
+#[derive(Deserialize)]
+pub struct Confirmar {
+    versao: i32,
+    forma: String,
+    #[serde(default)]
+    taxa: i64,
+}
+
+/// Por que o lançamento não mudou.
+fn barra(l: &Lancamento, versao: i32) -> Erro {
+    if l.versao != versao {
+        return Erro::VersaoAntiga;
+    }
+    let nome = if l.situacao == "confirmado" { "confirmado" } else { "cancelado" };
+    Erro::conflito("passo_invalido", format!("Este lançamento já está {nome}."))
+}
+
+pub async fn confirma(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Caminho(id): Caminho<Uuid>,
+    Corpo(c): Corpo<Confirmar>,
+) -> Resposta<Json<Lancamento>> {
+    s.exige(Permissao::EditarFinanceiro)?;
+    confere_forma(Some(&c.forma))?;
+    if !(0..=TETO).contains(&c.taxa) {
+        return Err(Erro::invalido("taxa_maior", "Confira a taxa."));
+    }
+    let mut tx = app.tx(&s).await?;
+    let nova = escrita(
+        concat!(
+            "with m as (update lancamentos set situacao = 'confirmado', forma = $5, taxa = $6, confirmado_em = now(), \
+                          confirmado_por = $2, dia = (now() at time zone $7)::date, versao = versao + 1 \
+                        where id = $3 and versao = $4 and situacao = 'previsto' \
+                        returning id, versao, jsonb_build_object('valor', valor, 'taxa', taxa, 'forma', forma) as detalhe)",
+            com_historico!("confirmou", "caixa")
+        ),
+        &s,
+    )
+    .bind(id)
+    .bind(c.versao)
+    .bind(&c.forma)
+    .bind(c.taxa)
+    .bind(&s.clinica.fuso)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|e| traduz(e.into()))?;
+    let l = le(&mut tx, &s.clinica.fuso, id).await?;
+    if nova.is_none() {
+        // Dois cliques: o segundo encontra o que o primeiro fez.
+        let repetido = l.situacao == "confirmado"
+            && l.versao == c.versao + 1
+            && l.confirmado_por == Some(s.usuario)
+            && (l.forma.as_deref(), l.taxa) == (Some(c.forma.as_str()), c.taxa);
+        if !repetido {
+            return Err(barra(&l, c.versao));
+        }
+    } else if l.tipo == "entrada" {
+        producao::recebe(&mut tx, id, l.valor, l.taxa, l.dia).await?;
+    }
+    tx.commit().await?;
+    Ok(Json(l))
+}
+
+#[derive(Deserialize)]
+pub struct Cancelar {
+    versao: i32,
+    /// Obrigatório quando o dinheiro já tinha sido confirmado.
+    pin: Option<String>,
+    motivo: Option<String>,
+}
+
+pub async fn cancela(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Caminho(id): Caminho<Uuid>,
+    Corpo(c): Corpo<Cancelar>,
+) -> Resposta<Json<Lancamento>> {
+    s.exige(Permissao::EditarFinanceiro)?;
+    let porque = motivo(c.motivo)?;
+    let mut tx = app.tx(&s).await?;
+    let antes = le(&mut tx, &s.clinica.fuso, id).await?;
+    if antes.situacao == "cancelado" && antes.versao == c.versao + 1 && antes.cancelado_por == Some(s.usuario)
+    {
+        tx.commit().await?;
+        return Ok(Json(antes));
+    }
+    if antes.situacao == "cancelado" || antes.versao != c.versao {
+        return Err(barra(&antes, c.versao));
+    }
+    if antes.situacao == "confirmado" {
+        // Conferir PIN é conta pesada: nunca com a transação aberta.
+        tx.commit().await?;
+        let pin = c.pin.ok_or_else(|| {
+            Erro::invalido("falta_pin", "Este dinheiro já entrou na conta. Confirme com o PIN.")
+        })?;
+        app.exige_pin(&s, &pin).await?;
+        tx = app.tx(&s).await?;
+    }
+    escrita(
+        concat!(
+            "with m as (update lancamentos set situacao = 'cancelado', cancelado_em = now(), cancelado_por = $2, \
+                          cancelado_motivo = $6, versao = versao + 1 \
+                        where id = $3 and versao = $4 and situacao = $5 \
+                        returning id, versao, jsonb_build_object('era', $5::text, 'motivo', cancelado_motivo, \
+                          'valor', valor) as detalhe)",
+            com_historico!("cancelou", "caixa")
+        ),
+        &s,
+    )
+    .bind(id)
+    .bind(c.versao)
+    .bind(&antes.situacao)
+    .bind(&porque)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(Erro::VersaoAntiga)?;
+    if antes.tipo == "entrada" {
+        producao::estorna(&mut tx, &s, id, &porque).await?;
+    }
+    let l = le(&mut tx, &s.clinica.fuso, id).await?;
+    tx.commit().await?;
+    Ok(Json(l))
+}

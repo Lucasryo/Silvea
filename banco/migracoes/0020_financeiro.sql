@@ -188,8 +188,10 @@ create table producao (
   compromisso_id uuid,
   lancamento_id uuid,
   dia date not null,
-  -- Mês do repasse. Quem preenche é o banco: ver `producao_no_mes`.
+  -- `mes` é quando o dinheiro conta: é o mês do repasse por percentual. `mes_feito` é o do atendimento, ou o
+  -- primeiro aberto depois dele: é o do valor fixo. Quem preenche os dois é o banco: ver `producao_no_mes`.
   mes date not null default '2000-01-01',
+  mes_feito date not null default '2000-01-01',
   valor bigint not null check (valor >= 0),
   desconto bigint not null default 0 check (desconto >= 0),
   desconto_nome text check (length(desconto_nome) <= 80),
@@ -197,12 +199,16 @@ create table producao (
   situacao text not null default 'aguarda' check (situacao in ('aguarda','recebido','glosa','cancelado')),
   recebido_em date,
   explicacao text check (length(explicacao) <= 300),
+  -- Já repassada, e em que fechamento. Uma vez só.
   fechamento_id uuid,
+  -- Repassada por valor fixo: o pagamento da clínica ainda pode entrar, cair ou ser glosado sem mudar o repasse.
+  repasse_fixo boolean not null default false,
   versao int not null default 1,
   primary key (clinica_id, id),
   constraint desconto_da_linha check (desconto + taxa <= valor),
   check ((situacao = 'recebido') = (recebido_em is not null)),
   check (situacao <> 'recebido' or lancamento_id is not null),
+  check (not repasse_fixo or fechamento_id is not null),
   foreign key (clinica_id, profissional_id) references profissionais,
   foreign key (clinica_id, paciente_id) references pacientes,
   foreign key (clinica_id, procedimento_id) references procedimentos,
@@ -211,7 +217,7 @@ create table producao (
   foreign key (clinica_id, lancamento_id) references lancamentos
 );
 create index producao_do_mes on producao (clinica_id, mes, profissional_id);
-create index producao_do_dia on producao (clinica_id, dia);
+create index producao_do_mes_feito on producao (clinica_id, mes_feito, profissional_id);
 create index producao_do_lancamento on producao (clinica_id, lancamento_id) where lancamento_id is not null;
 select proteger('producao', 'select, insert, update');
 
@@ -336,14 +342,22 @@ begin
   return m;
 end $$;
 
--- A linha conta no mês em que foi feita ou, se o dinheiro veio depois, no mês em que ele entrou.
+-- Linha já repassada não muda. A de valor fixo ainda aceita o que é do pagamento, porque ele não mexe no repasse.
 create function producao_no_mes() returns trigger language plpgsql as $$
+declare pagamento text[] := '{situacao,recebido_em,taxa,lancamento_id,explicacao,versao}';
 begin
   if tg_op = 'UPDATE' and old.fechamento_id is not null then
+    if old.repasse_fixo and new.situacao <> 'cancelado' and to_jsonb(new) - pagamento = to_jsonb(old) - pagamento then
+      return new;
+    end if;
     raise exception 'esta linha já foi repassada' using errcode = 'restrict_violation', constraint = 'mes_fechado';
   end if;
   if tg_op = 'INSERT' or (old.dia, old.recebido_em) is distinct from (new.dia, new.recebido_em) then
     new.mes := mes_aberto(new.clinica_id, greatest(new.dia, new.recebido_em));
+  end if;
+  if tg_op = 'INSERT' or (old.dia, old.profissional_id, old.procedimento_id, old.convenio_id)
+      is distinct from (new.dia, new.profissional_id, new.procedimento_id, new.convenio_id) then
+    new.mes_feito := mes_aberto(new.clinica_id, new.dia);
   end if;
   return new;
 end $$;
@@ -366,7 +380,3 @@ create table metas (
   primary key (clinica_id, mes)
 );
 select proteger('metas');
-
--- A visão da direção soma dois meses de agenda. Com estas colunas ela sai do índice, sem abrir a tabela:
--- 83 ms viraram 3 ms com um ano de uma clínica cheia.
-create index compromissos_da_direcao on compromissos (clinica_id, inicio) include (profissional_id, situacao, fim);

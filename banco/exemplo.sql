@@ -146,3 +146,179 @@ select clinica_atual(), md5('aroeira/exp/' || d)::uuid, md5('aroeira/prof/taina'
 insert into pacientes (clinica_id, id, nome, nascimento) values (clinica_atual(), md5('aroeira/pac/raul')::uuid, 'Raul Pimenta', date '1985-08-02') on conflict do nothing;
 insert into modulos_clinica (clinica_id, modulo, estado) values (clinica_atual(), 'arcada_3d', 'ligado') on conflict do nothing;
 commit;
+
+-- Financeiro da Lumiar: os números das telas de Repasses, Orçamentos e Dono. Os dias andam com o mês de hoje.
+begin;
+select set_config('app.clinica', md5('lumiar')::uuid::text, true);
+insert into convenios (clinica_id, id, nome)
+select clinica_atual(), md5('lumiar/conv/' || n)::uuid, 'Convênio ' || n from unnest(array['Cedro', 'Lavanda']) n on conflict do nothing;
+insert into procedimentos (clinica_id, id, nome, preco)
+select clinica_atual(), md5('lumiar/proc/' || n)::uuid, n, v * 100
+from (values ('Consulta', 400), ('Retorno', 200), ('Infiltração', 600), ('Ultrassom', 400), ('Eletrocardiograma', 200), ('Curativo', 150),
+             ('Retirada de pontos', 80), ('Fisioterapia, 1 sessão', 120), ('Cuidado da pele, 1 sessão', 600), ('Palmilha sob medida', 600),
+             ('Órtese de punho', 400), ('Avaliação completa anual', 900)) x(n, v)
+on conflict do nothing;
+insert into repasse_regras (clinica_id, id, profissional_id, procedimento_id, convenio_id, tipo, valor, de, criada_por)
+select clinica_atual(), md5('lumiar/regra/' || k)::uuid, md5('lumiar/prof/' || p)::uuid, md5('lumiar/proc/' || proc)::uuid,
+       md5('lumiar/conv/' || conv)::uuid, t, v, date '2026-01-01', md5('lumiar/nico')::uuid
+from (values (1, 'marina', 'Consulta', 'Cedro', 'percentual', 4000), (2, 'marina', null, 'Lavanda', 'percentual', 4500),
+             (3, 'marina', null, null, 'percentual', 5000), (4, 'davi', 'Infiltração', 'Cedro', 'percentual', 5000),
+             (5, 'davi', 'Infiltração', null, 'percentual', 5500), (6, 'davi', null, null, 'percentual', 6000),
+             (7, 'paula', 'Curativo', null, 'fixo', 4500)) x(k, p, proc, conv, t, v)
+on conflict do nothing;
+
+-- Cada atendimento e o pagamento dele. `m` 0 é este mês e 1 é o anterior. O que ainda não entrou fica sem pagamento.
+create temp table exemplo_linhas on commit drop as
+select md5('lumiar/prod/' || mes || '/' || k)::uuid as id, md5('lumiar/pago/' || mes || '/' || k)::uuid as pago, least(mes + d - 1, hoje) as dia, x.*
+from (select row_number() over () as k, v.* from (values
+  (0, 2, 'marina', 'Nair Coelho', 'Consulta', null, 400, 0, 12, 'credito', 'recebido', null),
+  (0, 4, 'marina', 'Bruno Lacerda', 'Consulta', 'Cedro', 160, 0, 0, 'convenio', 'recebido', null),
+  (0, 7, 'marina', 'Teresa Nunes', 'Eletrocardiograma', null, 200, 0, 0, 'pix', 'recebido', null),
+  (0, 9, 'marina', 'Otávio Senna', 'Retorno', 'Lavanda', 200, 0, 0, 'convenio', 'recebido', null),
+  (0, 11, 'marina', 'Ângela Moura', 'Consulta', 'Cedro', 160, 0, 0, null, 'glosa', 'O Convênio Cedro recusou a guia: faltou a autorização.'),
+  (0, 14, 'marina', 'Helena Prado', 'Consulta', null, 400, 0, 12, 'credito', 'recebido', null),
+  (0, 16, 'marina', 'Selma Duarte', 'Consulta', 'Lavanda', 200, 0, 0, null, 'aguarda', 'O Convênio Lavanda ainda não pagou esta guia.'),
+  (0, 21, 'marina', 'Rosa Amaral', 'Consulta', null, 400, 0, 0, 'pix', 'recebido', null),
+  (0, 21, 'marina', 'Lívia Monteiro', 'Consulta', null, 400, 0, 12, 'credito', 'recebido', null),
+  (0, 21, 'marina', 'Caio Bastos', 'Consulta', 'Cedro', 160, 0, 0, null, 'aguarda', 'O Convênio Cedro ainda vai pagar.'),
+  (0, 3, 'davi', 'Pedro Vidal', 'Consulta', null, 400, 0, 0, 'pix', 'recebido', null),
+  (0, 8, 'davi', 'Joana Tavares', 'Infiltração', null, 600, 60, 0, 'pix', 'recebido', null),
+  (0, 10, 'davi', 'Igor Matos', 'Infiltração', 'Cedro', 420, 60, 0, 'convenio', 'recebido', null),
+  (0, 15, 'davi', 'Artur Lins', 'Retorno', null, 200, 0, 0, 'dinheiro', 'recebido', null),
+  (0, 17, 'davi', 'Ângela Moura', 'Ultrassom', null, 400, 0, 0, 'pix', 'recebido', null),
+  (0, 18, 'davi', 'Rui Sampaio', 'Infiltração', 'Cedro', 420, 60, 0, null, 'aguarda', 'O Convênio Cedro ainda não pagou esta guia.'),
+  (0, 21, 'davi', 'Joana Tavares', 'Consulta', null, 400, 0, 0, 'pix', 'recebido', null),
+  (0, 2, 'paula', 'Helena Prado', 'Curativo', null, 150, 30, 0, 'pix', 'recebido', null),
+  (0, 7, 'paula', 'Otávio Senna', 'Curativo', 'Lavanda', 120, 30, 0, 'convenio', 'recebido', null),
+  (0, 9, 'paula', 'Rui Sampaio', 'Curativo', 'Cedro', 120, 30, 0, 'convenio', 'recebido', null),
+  (0, 11, 'paula', 'Teresa Nunes', 'Curativo', null, 150, 30, 0, 'pix', 'recebido', null),
+  (0, 14, 'paula', 'Lívia Monteiro', 'Curativo', null, 150, 30, 0, 'dinheiro', 'recebido', null),
+  (0, 16, 'paula', 'Nair Coelho', 'Curativo', 'Cedro', 120, 30, 0, null, 'aguarda', 'O Convênio Cedro ainda não pagou esta guia.'),
+  (0, 18, 'paula', 'Selma Duarte', 'Retirada de pontos', null, 80, 0, 0, 'pix', 'recebido', null),
+  (0, 21, 'paula', 'Rui Sampaio', 'Curativo', 'Cedro', 120, 30, 0, null, 'aguarda', 'O Convênio Cedro ainda vai pagar.'),
+  (1, 4, 'marina', 'Nair Coelho', 'Consulta', null, 400, 0, 0, 'pix', 'recebido', null),
+  (1, 11, 'marina', 'Helena Prado', 'Consulta', null, 400, 0, 12, 'credito', 'recebido', null),
+  (1, 18, 'marina', 'Bruno Lacerda', 'Consulta', 'Cedro', 160, 0, 0, 'convenio', 'recebido', null),
+  (1, 25, 'marina', 'Otávio Senna', 'Consulta', 'Lavanda', 200, 0, 0, 'convenio', 'recebido', null),
+  (1, 5, 'davi', 'Pedro Vidal', 'Consulta', null, 400, 0, 0, 'pix', 'recebido', null),
+  (1, 12, 'davi', 'Igor Matos', 'Infiltração', 'Cedro', 420, 60, 0, 'convenio', 'recebido', null),
+  (1, 19, 'davi', 'Joana Tavares', 'Infiltração', null, 600, 60, 0, 'pix', 'recebido', null),
+  (1, 6, 'paula', 'Rui Sampaio', 'Curativo', 'Cedro', 120, 30, 0, 'convenio', 'recebido', null),
+  (1, 13, 'paula', 'Teresa Nunes', 'Curativo', null, 150, 30, 0, 'pix', 'recebido', null),
+  (1, 20, 'paula', 'Lívia Monteiro', 'Curativo', null, 150, 30, 0, 'pix', 'recebido', null),
+  (1, 27, 'paula', 'Otávio Senna', 'Curativo', 'Lavanda', 120, 30, 0, 'convenio', 'recebido', null)
+    ) v(m, d, prof, pac, proc, conv, valor, material, taxa, forma, situacao, porque)) x,
+  lateral (select (now() at time zone 'America/Sao_Paulo')::date as hoje) h,
+  lateral (select (date_trunc('month', hoje) - make_interval(months => m))::date as mes) i
+-- Rodando de novo no mês seguinte, o mês que virou anterior já tem as linhas dele.
+where m = 0 or not exists (select 1 from producao p where p.dia >= mes and p.dia < date_trunc('month', hoje));
+insert into lancamentos (clinica_id, id, tipo, situacao, descricao, categoria, valor, taxa, forma, vence_em, dia, confirmado_em, confirmado_por,
+                         paciente_id, convenio_id, criado_por)
+select clinica_atual(), pago, 'entrada', 'confirmado', proc || ', ' || pac, 'atendimentos', valor * 100, taxa * 100, forma, dia, dia,
+       least(now(), (dia + time '18:00') at time zone 'America/Sao_Paulo'), md5('lumiar/nico')::uuid, md5('lumiar/pac/' || pac)::uuid,
+       md5('lumiar/conv/' || conv)::uuid, md5('lumiar/bia')::uuid
+from exemplo_linhas where situacao = 'recebido' on conflict do nothing;
+insert into producao (clinica_id, id, profissional_id, paciente_id, procedimento_id, convenio_id, lancamento_id, dia, valor, desconto, desconto_nome,
+                      taxa, situacao, recebido_em, explicacao)
+select clinica_atual(), id, md5('lumiar/prof/' || prof)::uuid, md5('lumiar/pac/' || pac)::uuid, md5('lumiar/proc/' || proc)::uuid,
+       md5('lumiar/conv/' || conv)::uuid, case when situacao = 'recebido' then pago end, dia, valor * 100, material * 100,
+       case when material > 0 then 'Material usado' end, taxa * 100, situacao, case when situacao = 'recebido' then dia end, porque
+from exemplo_linhas on conflict do nothing;
+insert into repasse_ajustes (clinica_id, id, profissional_id, mes, valor, motivo, criado_por)
+select clinica_atual(), md5('lumiar/ajuste/' || mes)::uuid, md5('lumiar/prof/davi')::uuid, mes, 6000,
+       'Cobriu o plantão, combinado com a direção', md5('lumiar/nico')::uuid
+from (select date_trunc('month', now() at time zone 'America/Sao_Paulo')::date as mes) h
+where not exists (select 1 from repasse_fechamentos f where f.mes = h.mes) on conflict do nothing;
+
+-- Orçamentos: dias contados a partir de hoje.
+insert into orcamentos (clinica_id, id, paciente_id, titulo, situacao, total, parcelas, valido_ate, chamar_em, motivo, enviado_em, visto_em,
+                        visto_vezes, respondido_em, criado_por, criado_em, versao)
+select clinica_atual(), md5('lumiar/orc/' || k)::uuid, md5('lumiar/pac/' || pac)::uuid, titulo, s, valor * 100, x, hoje + env + 30, hoje + chamar, mot,
+       now() + make_interval(days => env), now() + make_interval(days => visto), vezes, now() + make_interval(days => resp),
+       md5('lumiar/bia')::uuid, now() + make_interval(days => env, mins => -10), case when s = 'enviado' then 2 else 3 end
+from (values (1, 'Otávio Senna', 'Avaliação completa anual', 900, 1, 'enviado', -10, null, 0, -3, null, null),
+             (2, 'Bruno Lacerda', 'Fisioterapia, 10 sessões', 1200, 3, 'enviado', -7, -6, 3, 0, null, null),
+             (3, 'Rosa Amaral', 'Cuidado da pele, 3 sessões', 1800, 3, 'enviado', -5, -5, 2, 0, null, null),
+             (4, 'Joana Tavares', 'Palmilha sob medida', 600, 1, 'enviado', -3, -3, 1, 2, null, null),
+             (5, 'Teresa Nunes', 'Pequeno procedimento', 2500, 5, 'enviado', -4, -2, 2, 7, null, null),
+             (6, 'Lívia Monteiro', 'Cuidado da pele, 2 sessões', 1400, 2, 'fechado', -9, -9, 2, null, null, -3),
+             (7, 'Pedro Vidal', 'Fisioterapia, 10 sessões', 1200, 3, 'fechado', -14, -13, 1, null, null, -11),
+             (8, 'Ângela Moura', 'Órtese de punho', 400, 1, 'fechado', -12, -12, 1, null, null, -10),
+             (9, 'Caio Bastos', 'Pequeno procedimento', 2000, 1, 'recusado', -20, -19, 1, 30, 'Preço', -6),
+             (10, 'Rui Sampaio', 'Fisioterapia, 8 sessões', 1000, 1, 'recusado', -18, -17, 1, 21, 'Vai esperar', -4))
+     o(k, pac, titulo, valor, x, s, env, visto, vezes, chamar, mot, resp),
+     (select (now() at time zone 'America/Sao_Paulo')::date as hoje) h
+on conflict do nothing;
+insert into orcamento_itens (clinica_id, orcamento_id, ordem, procedimento_id, descricao, quantidade, preco)
+select clinica_atual(), md5('lumiar/orc/' || k)::uuid, 1, md5('lumiar/proc/' || proc)::uuid, d, q, v * 100
+from (values (1, 'Avaliação completa anual', 'Avaliação completa anual', 1, 900), (2, 'Fisioterapia, 1 sessão', 'Fisioterapia, 1 sessão', 10, 120),
+             (3, 'Cuidado da pele, 1 sessão', 'Cuidado da pele, 1 sessão', 3, 600), (4, 'Palmilha sob medida', 'Palmilha sob medida', 1, 600),
+             (5, null, 'Pequeno procedimento', 1, 2500), (6, null, 'Cuidado da pele, 1 sessão', 2, 700),
+             (7, 'Fisioterapia, 1 sessão', 'Fisioterapia, 1 sessão', 10, 120), (8, 'Órtese de punho', 'Órtese de punho', 1, 400),
+             (9, null, 'Pequeno procedimento', 1, 2000), (10, null, 'Fisioterapia, 1 sessão', 8, 125)) x(k, proc, d, q, v)
+on conflict do nothing;
+insert into orcamento_contatos (clinica_id, id, orcamento_id, quando, usuario_id, resposta, texto, chamar_em)
+select clinica_atual(), md5('lumiar/contato/' || k)::uuid, md5('lumiar/orc/' || k)::uuid, now() + make_interval(days => em), md5('lumiar/bia')::uuid,
+       r, t, (now() at time zone 'America/Sao_Paulo')::date + chamar
+from (values (2, -6, 'pensando', 'Perguntou se dá para dividir em 3', 0), (6, -3, 'fechou', null, null), (7, -11, 'fechou', null, null),
+             (8, -10, 'fechou', null, null), (9, -6, 'recusou', 'Preço', 30), (10, -4, 'recusou', 'Vai esperar', 21)) x(k, em, r, t, chamar)
+on conflict do nothing;
+insert into lancamentos (clinica_id, id, tipo, descricao, categoria, valor, vence_em, dia, paciente_id, orcamento_id, parcela, parcelas, criado_por)
+select clinica_atual(), md5('lumiar/parcela/' || k || '/' || n)::uuid, 'entrada', o.titulo, 'orcamentos', o.total / o.parcelas, dia, dia, o.paciente_id,
+       o.id, n, o.parcelas, o.criado_por
+from generate_series(6, 8) k join orcamentos o on o.id = md5('lumiar/orc/' || k)::uuid cross join lateral generate_series(1, o.parcelas) n,
+     lateral (select ((now() at time zone 'America/Sao_Paulo')::date + 5 + make_interval(months => n - 1))::date as dia) v
+on conflict do nothing;
+insert into autorizacoes (clinica_id, id, paciente_id, convenio_id, descricao, situacao, sessoes, usadas, pedida_em, vence_em, recurso_ate, motivo)
+select clinica_atual(), md5('lumiar/aut/' || pac)::uuid, md5('lumiar/pac/' || pac)::uuid, md5('lumiar/conv/' || conv)::uuid, d, s, n, u, hoje - ha,
+       hoje + vence, hoje + recurso, mot
+from (values ('Rui Sampaio', 'Ressonância do joelho', 'Cedro', 'negada', null, 0, 6, null, 7, 'Faltou o laudo.'),
+             ('Pedro Vidal', 'Fisioterapia, 10 sessões', 'Lavanda', 'autorizada', 10, 4, 28, 2, null, null),
+             ('Teresa Nunes', 'Pequeno procedimento', 'Cedro', 'pedida', null, 0, 7, null, null, 'Pediram um relatório.'),
+             ('Ângela Moura', 'Ultrassom do punho', 'Cedro', 'pedida', null, 0, 9, null, null, null),
+             ('Joana Tavares', 'Fisioterapia, 10 sessões', 'Lavanda', 'autorizada', 10, 2, 20, 39, null, null),
+             ('Lívia Monteiro', 'Consulta de retorno', 'Cedro', 'autorizada', 1, 0, 5, 25, null, null)) x(pac, d, conv, s, n, u, ha, vence, recurso, mot),
+     (select (now() at time zone 'America/Sao_Paulo')::date as hoje) h
+on conflict do nothing;
+
+-- O resto do movimento do mês, um lançamento por dia útil, até somar o que a tela da direção mostra em milhares.
+-- `m` 0 vai até ontem; 1 é o mês anterior até o mesmo dia; 2 é o que faltava dele.
+insert into lancamentos (clinica_id, id, tipo, situacao, descricao, categoria, valor, forma, vence_em, dia, confirmado_em, confirmado_por, criado_por)
+select clinica_atual(), md5('lumiar/dia/' || tipo || nome || dia)::uuid, tipo, 'confirmado', descricao,
+       case when tipo = 'entrada' then 'atendimentos' else nome end, falta / dias + case when ordem <= falta % dias then 1 else 0 end,
+       case when tipo = 'entrada' then nome else 'transferencia' end, dia, dia,
+       (dia + time '19:00') at time zone 'America/Sao_Paulo', md5('lumiar/nico')::uuid, md5('lumiar/nico')::uuid
+from (select x.*, t.dia, count(*) over j as dias, row_number() over (partition by x.m, x.tipo, x.nome order by t.dia) as ordem,
+             x.mil * 100000 - coalesce((select sum(l.valor) from lancamentos l join exemplo_linhas e on e.pago = l.id
+                                        where x.tipo = 'entrada' and l.forma = x.nome and l.dia >= x.de and l.dia < x.ate), 0)::bigint as falta
+      from (select v.*, case m when 0 then m1 when 1 then p1 else p2 end as de, case m when 0 then hoje when 1 then p2 else m1 end as ate
+            from (values (0, 'entrada', 'pix', 31, 'Recebimentos do dia em Pix'), (0, 'entrada', 'credito', 30, 'Recebimentos do dia no cartão'),
+                         (0, 'entrada', 'dinheiro', 4, 'Recebimentos do dia em dinheiro'), (0, 'entrada', 'convenio', 20, 'Pagamento de convênios'),
+                         (0, 'saida', 'equipe', 30, 'Equipe'), (0, 'saida', 'aluguel', 12, 'Aluguel e contas'),
+                         (0, 'saida', 'material', 6, 'Material'), (0, 'saida', 'impostos', 4, 'Impostos'),
+                         (1, 'entrada', 'pix', 27, 'Recebimentos do dia em Pix'), (1, 'entrada', 'credito', 26, 'Recebimentos do dia no cartão'),
+                         (1, 'entrada', 'dinheiro', 4, 'Recebimentos do dia em dinheiro'), (1, 'entrada', 'convenio', 18, 'Pagamento de convênios'),
+                         (1, 'saida', 'equipe', 28, 'Equipe'), (1, 'saida', 'aluguel', 10, 'Aluguel e contas'),
+                         (1, 'saida', 'material', 6, 'Material'), (1, 'saida', 'impostos', 4, 'Impostos'),
+                         (2, 'entrada', 'pix', 15, 'Recebimentos do dia em Pix'), (2, 'entrada', 'credito', 14, 'Recebimentos do dia no cartão'),
+                         (2, 'entrada', 'dinheiro', 2, 'Recebimentos do dia em dinheiro'), (2, 'entrada', 'convenio', 9, 'Pagamento de convênios'),
+                         (2, 'saida', 'equipe', 14, 'Equipe'), (2, 'saida', 'aluguel', 4, 'Aluguel e contas'),
+                         (2, 'saida', 'material', 4, 'Material'), (2, 'saida', 'impostos', 2, 'Impostos')) v(m, tipo, nome, mil, descricao),
+                 (select hoje, m1, p1, least(m1, p1 + (hoje - m1)) as p2
+                  from (select hoje, date_trunc('month', hoje)::date as m1, (date_trunc('month', hoje) - interval '1 month')::date as p1
+                        from (select (now() at time zone 'America/Sao_Paulo')::date as hoje) a) b) c) x
+      join lateral (select d::date as dia from generate_series(x.de, x.ate - 1, interval '1 day') d where extract(isodow from d) < 6) t on true
+      where not exists (select 1 from lancamentos l where l.dia >= x.de and l.dia < x.ate and l.descricao = x.descricao)
+      window j as (partition by x.m, x.tipo, x.nome)) y
+where falta >= dias on conflict do nothing;
+insert into lancamentos (clinica_id, id, tipo, descricao, categoria, valor, vence_em, dia, criado_por)
+select clinica_atual(), md5('lumiar/previsto/' || d || fim)::uuid, tipo, d, c, mil * 100000 - coalesce(menos, 0), fim, fim, md5('lumiar/nico')::uuid
+from (select (date_trunc('month', now() at time zone 'America/Sao_Paulo') + interval '1 month - 1 day')::date as fim) h,
+     lateral (select sum(valor)::bigint as o from lancamentos where categoria = 'orcamentos' and dia <= fim and situacao = 'previsto') s,
+     lateral (values ('entrada', 'Consultas já marcadas', 'atendimentos', 11, 0::bigint), ('entrada', 'Convênios, com data', 'convenios', 9, 0),
+                     ('entrada', 'Parcelas de cartão', 'cartao', 6, s.o), ('saida', 'Equipe', 'equipe', 9, 0),
+                     ('saida', 'Aluguel e contas', 'aluguel', 5, 0)) v(tipo, d, c, mil, menos)
+on conflict do nothing;
+insert into metas (clinica_id, mes, valor)
+select clinica_atual(), date_trunc('month', now() at time zone 'America/Sao_Paulo')::date, 5000000 on conflict do nothing;
+commit;

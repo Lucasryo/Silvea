@@ -3,8 +3,8 @@
 | Onda | O que entra | Situação |
 |---|---|---|
 | 1 | Núcleo, clínicas isoladas, entrada, equipe, módulos, agenda ao vivo, pacientes, atendimento, receita, CI, entrega, carga | pronta. Teste em `docs/CARGA.md` |
-| 2 | Financeiro, orçamentos, repasses, direção, estoque, recados, painel, regras, documentos, celular do paciente, arcada, infusão, acessos, marca, plataforma | documentos, celular do paciente, arcada e infusão prontos no servidor; financeiro, operação, acessos, marca e plataforma em construção |
-| 3 | Telas da onda 2, na mesma ordem | arcada, documentos, celular do paciente e infusão em construção |
+| 2 | Financeiro, orçamentos, repasses, direção, estoque, recados, painel, regras, documentos, celular do paciente, arcada, infusão, acessos, marca, plataforma | documentos, celular do paciente, arcada, infusão e financeiro prontos no servidor; operação, acessos, marca e plataforma em construção |
+| 3 | Telas da onda 2, na mesma ordem | arcada, documentos, celular do paciente, infusão, orçamentos, caixa, repasses e direção em construção |
 | 4 | Ligações com fora: WhatsApp, Pix, assinatura ICP-Brasil, guias de convênio, anexos | espera contratos |
 
 ## Quem faz a onda 2

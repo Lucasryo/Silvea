@@ -71,7 +71,8 @@ create table compromissos (
     (clinica_id with =, sala_id with =, tstzrange(inicio, fim) with &&)
     where (sala_id is not null and not encaixe and situacao not in ('cancelado','faltou'))
 );
-create index compromissos_do_dia on compromissos (clinica_id, inicio);
+-- As colunas a mais servem à direção, que soma dois meses de agenda sem abrir a tabela.
+create index compromissos_do_dia on compromissos (clinica_id, inicio) include (profissional_id, situacao, fim);
 create index compromissos_do_paciente on compromissos (clinica_id, paciente_id, inicio desc);
 select proteger('compromissos', 'select, insert, update');
 
