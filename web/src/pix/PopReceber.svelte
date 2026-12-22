@@ -4,7 +4,6 @@
   import Chips from '../dinheiro/Chips.svelte';
   import type { Forma, Lancamento } from '../dinheiro/tipos';
   import { ehErro, pede, recado } from '../nucleo/api';
-  import { festa } from '../nucleo/avisos.svelte';
   import { reais } from '../nucleo/dinheiro';
   import { uuid7 } from '../nucleo/id';
   import { sessao } from '../nucleo/sessao.svelte';
@@ -14,6 +13,9 @@
   import Icone from '../pecas/Icone.svelte';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
+  import DoPagamento from '../recibos/DoPagamento.svelte';
+  import Recebido from '../recibos/Recebido.svelte';
+  import type { Pago } from '../recibos/tipos';
   import { contas, troco, type Balcao, type Conta } from './chave';
   import Codigo from './Codigo.svelte';
 
@@ -59,21 +61,25 @@
         onmudou();
       }
     });
-  const recebe = (fecha: () => void): Promise<void> =>
+  /** Entrou agora: a janela vira a pergunta do recibo. */
+  let entrou = $state.raw<{ p: Pago; diz: string } | null>(null);
+  /** Recibo de um que já tinha entrado hoje. */
+  let ver = $state<Id | null>(null);
+  const recebe = (): Promise<void> =>
     faz(async () => {
       const ja = cobranca ?? conta?.aberta;
       const quanto = valor!;
-      if (ja) await pede('POST', `/caixa/${ja.id}/confirmar`, { versao: ja.versao, forma }, { repete: true });
-      else await pede('POST', `/balcao/${compromisso}`, { id, ...novo, forma }, { repete: true });
-      fecha();
+      const troca = volta;
+      const l = ja ? await pede<Lancamento>('POST', `/caixa/${ja.id}/confirmar`, { versao: ja.versao, forma }, { repete: true }) : await pede<Lancamento>('POST', `/balcao/${compromisso}`, { id, ...novo, forma }, { repete: true });
+      entrou = { p: { id: l.id, valor: quanto, dia: sessao.hoje, paciente: b.paciente }, diz: troca ? `Troco de ${reais(troca)} para ${primeiro(b.paciente.nome)}` : `${primeiro(b.paciente.nome)}, ${formaDe(forma).toLowerCase()}` };
       onmudou();
-      festa.mostra(`${reais(quanto)} recebidos`, volta ? `Troco de ${reais(volta)} para ${primeiro(b.paciente.nome)}` : `${primeiro(b.paciente.nome)}, ${formaDe(forma).toLowerCase()}`);
     });
 </script>
 
 <Pop titulo="Receber de {primeiro(b.paciente.nome)}" sub={b.convenio ? `${b.tipo}, ${b.convenio}` : b.tipo} {de} largura={430} {onfecha}>
   {#snippet children(fecha)}
-    <form class="pilha" onsubmit={(e) => { e.preventDefault(); if (vale && forma) void recebe(fecha); }}>
+    {#if entrou}<Recebido p={entrou.p} diz={entrou.diz} {fecha} />
+    {:else}<form class="pilha" onsubmit={(e) => { e.preventDefault(); if (vale && forma) void recebe(); }}>
       {#if !cobranca}
         <div class="contas" role="radiogroup" aria-label="O que vai pagar">
           {#each todas as c (c.k)}
@@ -95,9 +101,9 @@
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
       <button class="bt tinta todo" disabled={!vale || !forma}>{forma === 'pix' ? 'Vi o Pix cair, receber' : `Receber${valor ? ` ${reais(valor)}` : ''}`}</button>
       {#if b.recebidas.length}
-        <ul class="ja">{#each b.recebidas as r (r.id)}<li><Icone nome="certo" t={15} /><span class="cresce">{r.descricao}, {formaDe(r.forma).toLowerCase()} às {horaDe(r.quando, sessao.fuso)}</span>{reais(r.valor)}</li>{/each}</ul>
+        <ul class="ja">{#each b.recebidas as r (r.id)}<li><Icone nome="certo" t={15} /><span class="cresce">{r.descricao}, {formaDe(r.forma).toLowerCase()} às {horaDe(r.quando, sessao.fuso)}</span>{reais(r.valor)}<button type="button" class="bt solto" aria-expanded={ver === r.id} aria-label="Recibo de {r.descricao}, {reais(r.valor)}" onclick={() => (ver = ver === r.id ? null : r.id)}>Recibo</button></li>{#if ver === r.id}<li class="do"><DoPagamento p={{ id: r.id, valor: r.valor, dia: sessao.hoje, paciente: b.paciente }} /></li>{/if}{/each}</ul>
       {/if}
-    </form>
+    </form>{/if}
   {/snippet}
 </Pop>
 
@@ -182,5 +188,9 @@
   }
   .ja :global(svg) {
     color: var(--feito);
+  }
+  .ja li.do {
+    display: block;
+    padding-bottom: 6px;
   }
 </style>

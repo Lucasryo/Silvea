@@ -57,7 +57,8 @@ export function oQuePede(p: Previa, marcados: ReadonlySet<string>): { motivo: bo
 const LUGARES: Record<string, string> = {
   adendo: '/atendimento', mover_atendimento: '/atendimento', abrir_atendimento: '/atendimento',
   marcar: '/agenda', ver_agenda: '/agenda',
-  devolver: '/caixa', abrir_caixa: '/caixa',
+  devolver: '/caixa', abrir_caixa: '/caixa', dar_recibo: '/caixa', cancelar_recibo: '/notas?ver=recibos',
+  cancelar_nota: '/notas', corrigir_nota: '/notas', emitir_nota: '/notas', fazer_nota: '/notas', recolher_nota: '/notas', ver_notas: '/notas',
   ajustar_repasse: '/repasses', fechar_mes: '/repasses', reabrir_mes: '/repasses',
   ver_regras: '/regras', abrir_modulos: '/modulos', abrir_item: '/estoque', contar: '/estoque',
   mensagem: '/interno', recado: '/interno', abrir_canal: '/interno',

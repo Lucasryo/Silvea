@@ -9,10 +9,10 @@
 
   /**
    * O papel pronto, igual ao que sai na impressora. Com mais de uma folha, cada uma tem a sua aba. `escolha` é o que
-   * muda o papel sem fechar: trocou o caminho, o papel chega de novo.
+   * muda o papel sem fechar: trocou o caminho, o papel chega de novo. `mais` é o que dá para fazer com ele depois.
    */
-  interface Props { titulo: string; sub?: string; folhas: { nome: string; caminho: string }[]; de: Origem | undefined; onfecha: () => void; escolha?: Snippet }
-  const { titulo, sub = '', folhas, de, onfecha, escolha }: Props = $props();
+  interface Props { titulo: string; sub?: string; folhas: { nome: string; caminho: string }[]; de: Origem | undefined; onfecha: () => void; escolha?: Snippet; mais?: Snippet }
+  const { titulo, sub = '', folhas, de, onfecha, escolha, mais }: Props = $props();
   let vez = $state('0');
   let ver = $state.raw<{ url: string; blob: Blob; nome: string } | null>(null);
   let erro = $state('');
@@ -69,6 +69,7 @@
       <div class={['folha', { veio: ver }]}><Icone nome="papel" t={34} /><p>{ver ? 'O papel está pronto.' : 'Montando o papel'}</p></div>
     {:else if ver}<iframe class="sobe" bind:this={quadro} src="{ver.url}#navpanes=0&view=FitH" title={titulo}></iframe>
     {:else}<div class="folha" role="status"><p>Montando o papel</p></div>{/if}
+    {@render mais?.()}
   </div>
   {#snippet pe()}
     <div class="linha">
