@@ -2,6 +2,7 @@
 //! acesso ao prontuário, ele fica de fora, e o LEIA-ME diz isso com todas as letras.
 
 use std::{
+    collections::BTreeSet,
     io::Write as _,
     sync::{Arc, Mutex, PoisonError},
     time::Duration,
@@ -23,7 +24,7 @@ use nucleo::{
 };
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
-use tokio::sync::{Semaphore, mpsc};
+use tokio::sync::{Semaphore, SemaphorePermit, mpsc};
 use uuid::Uuid;
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions, write::StreamWriter};
 
@@ -162,8 +163,34 @@ pub const FICA: &[(&str, &str)] = &[
 /// Coluna que não sai de jeito nenhum. Todo `bytea` também fica: é resumo ou segredo.
 const ESCONDE: &[&str] = &["clinica_id", "senha_hash", "pin_hash", "pin_erros", "pin_preso_ate"];
 
-/// Um pedido por vez em cada servidor: é a leitura mais pesada que existe aqui.
-static LEVANDO: Semaphore = Semaphore::const_new(1);
+/// É a leitura mais pesada que existe aqui, e cada uma segura uma conexão do banco: poucas ao mesmo tempo no servidor.
+static VAGAS: Semaphore = Semaphore::const_new(4);
+/// E uma por clínica: quem baixa devagar não tranca as vizinhas.
+static LEVANDO: Mutex<BTreeSet<Uuid>> = Mutex::new(BTreeSet::new());
+
+struct Vaga {
+    clinica: Uuid,
+    _servidor: SemaphorePermit<'static>,
+}
+impl Vaga {
+    fn pega(clinica: Uuid) -> Resposta<Self> {
+        let servidor = VAGAS.try_acquire().map_err(|_| {
+            Erro::conflito("levar_ocupado", "Há muitos arquivos saindo agora. Tente em alguns minutos.")
+        })?;
+        if !LEVANDO.lock().unwrap_or_else(PoisonError::into_inner).insert(clinica) {
+            return Err(Erro::conflito(
+                "ja_levando",
+                "O arquivo da clínica já está saindo. Espere terminar e peça de novo.",
+            ));
+        }
+        Ok(Self { clinica, _servidor: servidor })
+    }
+}
+impl Drop for Vaga {
+    fn drop(&mut self) {
+        LEVANDO.lock().unwrap_or_else(PoisonError::into_inner).remove(&self.clinica);
+    }
+}
 /// Quem baixa e para no meio não pode segurar a conexão do banco.
 const PACIENCIA: Duration = Duration::from_secs(20);
 const PEDACO: usize = 64 << 10;
@@ -182,9 +209,7 @@ pub async fn clinica(State(app): State<App>, Quem(s): Quem, Corpo(p): Corpo<Pedi
     s.exige(P::ConfigurarModulos)?;
     app.exige_modulo(&s, "levar_dados").await?;
     app.exige_pin(&s, &p.pin).await?;
-    let vaga = LEVANDO.try_acquire().map_err(|_| {
-        Erro::conflito("ja_levando", "Outro pedido igual está saindo agora. Tente em alguns minutos.")
-    })?;
+    let vaga = Vaga::pega(s.clinica.id)?;
     let tabelas: Vec<&'static str> = vao(&s).collect();
     let mut tx = app.tx(&s).await?;
     let m = Mudanca {

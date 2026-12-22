@@ -344,7 +344,7 @@ Depois de `POST /entrar` com 200, `passe` vale 5 minutos e serve só para isto. 
 | `GET /repetidos` | Até 50 pares: `{itens: [{iguais: [nome, nascimento, telefone], fichas: [{id, nome, nascimento, telefone, com_cpf, criada_em, versao, horarios}]}]}`, a mais antiga primeiro. CPF igual não aparece: o banco já não aceita a segunda ficha |
 | `POST /repetidos/recusar` `{um, outro, diferentes?}` | 204. São pessoas diferentes: o par não volta. `diferentes: false` desfaz |
 | `GET /pacientes/{id}/juntar/{outro}` | Prévia. `id` sai e `outro` fica: `{sai, fica, vai_junto: [{tabela, nome, quantos}], avisos, impede: {codigo, mensagem} ou null}`. Quem não lê prontuário vê dele só a soma |
-| `POST /pacientes/{id}/juntar/{outro}` `{id?, versao_sai, versao_fica, motivo, pin}` | 201 Junção. Campo vazio da ficha que fica é completado; nada dela é trocado. 409 `ja_juntado`, `alergia_diferente`, `atendimento_aberto` |
+| `POST /pacientes/{id}/juntar/{outro}` `{id?, versao_sai, versao_fica, motivo, pin}` | 201 Junção. Campo vazio da ficha que fica é completado; nada dela é trocado. Horários, prontuário, caixa, contatos e plano da clínica vão junto. 409 `ja_juntado`, `alergia_diferente`, `atendimento_aberto`, `dois_planos` (tire uma do plano antes), `ja_saiu_do_plano` (junte ao contrário). A prévia já diz em `impede` |
 | `GET /juncoes` | As 100 últimas: `{itens: [{id, sai, fica, motivo, levou, completou, feita_por, feita_em, desfeita_em, desfeita_motivo, versao}]}` |
 | `POST /juncoes/{id}/desfazer` `{versao, motivo, pin}` | Cada linha volta para a ficha de antes. O que nasceu depois da junção fica onde está. 409 `ja_separado`, `junto_depois`, `cpf_repetido` |
 
@@ -383,5 +383,5 @@ Tipos: `exame`, `laudo` e `foto` são prontuário, `documento` não. Abrir pede 
 ### Levar os dados
 | Rota | O que faz |
 |---|---|
-| `POST /levar` `{pin}` [ConfigurarModulos], módulo `levar_dados` | Um zip com um CSV por tabela e um LEIA-ME. Vai só o que a pessoa pode ver: sem [VerProntuario], o prontuário fica de fora e o LEIA-ME diz. Senhas, sessões e conversas da equipe nunca saem. Os arquivos dos pacientes vão como lista. 409 `ja_levando` |
+| `POST /levar` `{pin}` [ConfigurarModulos], módulo `levar_dados` | Um zip com um CSV por tabela e um LEIA-ME. Vai só o que a pessoa pode ver: sem [VerProntuario], o prontuário fica de fora e o LEIA-ME diz. Senhas, sessões e conversas da equipe nunca saem. Os arquivos dos pacientes vão como lista. Um arquivo por clínica de cada vez: 409 `ja_levando`. Muitas clínicas ao mesmo tempo no servidor: 409 `levar_ocupado` |
 | `POST /pacientes/{id}/levar` `{pin}` [VerFichaPaciente] | `{clinica, aviso, dados: {tabela: [linhas]}}`, para entregar à pessoa. Mesma regra do prontuário |
