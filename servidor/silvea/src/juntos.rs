@@ -390,3 +390,21 @@ async fn cancelar_devolver_e_voltar_contam_a_mesma_historia(dono: PgPool) {
     assert_eq!(st, StatusCode::OK, "{v}");
     igual(&antes, &k.b.foto(0).await, "cancelou, desfez o recebimento e voltou");
 }
+
+/// Desfazer o cadastro barra no que veio depois. O que veio depois é do prontuário, e a recepção não o lê.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn previa_da_recepcao_nao_conta_o_que_e_de_saude(dono: PgPool) {
+    let casa = Casa::nova(dono).await;
+    let novo = json!({ "nome": "Raul Pimenta", "telefone": "11988887777" });
+    let p = casa.certo(Cargo::Recepcao, "POST", "/pacientes", novo).await;
+    let cadastrou = casa.b.passo(0).await;
+    let rota = format!("/pacientes/{}/alergias", p["id"].as_str().unwrap());
+    casa.certo(Cargo::Profissional, "POST", &format!("{rota}/nenhuma"), Value::Null).await;
+    casa.certo(Cargo::Profissional, "POST", &rota, json!({ "substancia": "Dipirona", "gravidade": "leve" }))
+        .await;
+
+    let v = casa.certo(Cargo::Recepcao, "GET", &format!("/passos/{cadastrou}/desfazer"), Value::Null).await;
+    assert_eq!((&v["pode"], &v["volta"]), (&json!(false), &json!([])), "{v}");
+    assert!(v["por_que_nao"].as_str().unwrap().contains("Registro no prontuário"), "{v}");
+    assert!(!v.to_string().to_lowercase().contains("alergia"), "{v}");
+}

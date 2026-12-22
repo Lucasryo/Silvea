@@ -8,7 +8,7 @@ use sqlx::{FromRow, types::Json};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::{Motor, Peso, frases, frases::Nomes, pode_fazer};
+use super::{Acao, Motor, Peso, frases, frases::Nomes, pode_fazer};
 use crate::{Erro, Permissao, Resposta, Sessao, banco::Tx};
 
 /// Cadeia maior que isto não é um engano para voltar com um toque.
@@ -278,14 +278,27 @@ fn titulo(motor: &Motor, p: &UmPasso) -> String {
     }
 }
 
-fn frase_do_junto(motor: &Motor, p: &UmPasso) -> String {
+fn frase_do_junto(motor: &Motor, s: &Sessao, p: &UmPasso) -> String {
     let por = p.quem.as_deref().unwrap_or("paciente, pelo celular");
-    format!("{}, em {}, por {por}", motor.acao(&p.alvo, &p.acao).map_or("Mudança", |a| a.titulo), p.hora)
+    let titulo = match motor.acao(&p.alvo, &p.acao) {
+        Some(a) if do_prontuario(a, s) => "Registro no prontuário",
+        Some(a) => a.titulo,
+        None => "Mudança",
+    };
+    format!("{titulo}, em {}, por {por}", p.hora)
+}
+
+/// O nome da ação já conta algo de saúde ("Alergia registrada"), e esta pessoa não lê prontuário.
+fn do_prontuario(a: &Acao, s: &Sessao) -> bool {
+    use Permissao::{EditarProntuario, Prescrever, VerProntuario};
+    !s.permissoes.tem(VerProntuario)
+        && !pode_fazer(a, s)
+        && a.exige.iter().all(|p| matches!(p, VerProntuario | EditarProntuario | Prescrever))
 }
 
 /// Com o valor na frente, para quem cuida do dinheiro saber o que está marcando.
 fn frase_da_escolha(motor: &Motor, s: &Sessao, p: &UmPasso) -> String {
-    let frase = frase_do_junto(motor, p);
+    let frase = frase_do_junto(motor, s, p);
     match p.valor.filter(|_| motor.acao(&p.alvo, &p.acao).is_some_and(|a| pode_fazer(a, s))) {
         Some(v) => format!("{}. {frase}", frases::brl(v)),
         None => frase,
@@ -393,17 +406,20 @@ pub(super) async fn pensa(
             continue;
         };
         peso = peso.max(a.peso);
-        if let Some(n) = a.nao {
+        if let Some(n) = a.nao.filter(|_| !do_prontuario(a, s)) {
             let porque = if p.id == id {
                 n.porque.to_owned()
             } else {
-                format!("Depois disto veio: {}. {}", frase_do_junto(motor, p), n.porque)
+                format!("Depois disto veio: {}. {}", frase_do_junto(motor, s, p), n.porque)
             };
             para(Barra::nova(porque, Some(NoLugar::novo(n.no_lugar, n.acao, p.alvo_id))));
         }
         if !pode_fazer(a, s) {
             para(Barra::nova(
-                format!("Depois disto veio: {}. Seu acesso não inclui essa parte.", frase_do_junto(motor, p)),
+                format!(
+                    "Depois disto veio: {}. Seu acesso não inclui essa parte.",
+                    frase_do_junto(motor, s, p)
+                ),
                 None,
             ));
         }
@@ -417,7 +433,7 @@ pub(super) async fn pensa(
             } else {
                 format!(
                     "Depois disto veio: {}. Quem pode voltar essa parte é a gerência.",
-                    frase_do_junto(motor, p)
+                    frase_do_junto(motor, s, p)
                 )
             };
             para(Barra::nova(porque, Some(NoLugar::novo("Pedir à gerência", "pedir", Some(id)))));
@@ -445,6 +461,11 @@ pub(super) async fn pensa(
             para(b);
         }
     }
+    // Já barrado, e o que voltaria também conta: "A alergia sai da ficha" diz o que a pessoa não pode ler.
+    if plano.passos.iter().filter_map(|p| motor.acao(&p.alvo, &p.acao)).any(|a| do_prontuario(a, s)) {
+        volta.clear();
+        fica.clear();
+    }
 
     let mut junto: Vec<Junto> = plano
         .passos
@@ -454,7 +475,7 @@ pub(super) async fn pensa(
             let peso = motor.acao(&p.alvo, &p.acao).map_or(Peso::Leve, |a| a.peso);
             Junto {
                 id: p.id,
-                frase: frase_do_junto(motor, p),
+                frase: frase_do_junto(motor, s, p),
                 obrigatorio: true,
                 pode: true,
                 por_que_nao: None,
