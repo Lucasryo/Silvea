@@ -12,6 +12,8 @@
   // svelte-ignore state_referenced_locally
   let d = $state.raw(inicial);
   let a = $state.raw<Assinatura | null>(null);
+  /** O traço que acabou de sair do dedo. Só vive nesta tela: a clínica guarda, o link não devolve. */
+  let pousa = $state('');
   let indo = $state(false);
   let erro = $state('');
   const quando = (q: string): string => `${diaCheio(partes(q, clinica.fuso).dia)}, ${horaDe(q, clinica.fuso)}`;
@@ -23,6 +25,7 @@
     try {
       const r = await insiste(() => chama<Pick<Papel, 'situacao' | 'assinado_em' | 'assinado_por'>>('POST', '/documento/assinar', a), (e) => (tela.semRede = e));
       d = { ...d, ...r };
+      pousa = a.traco ?? '';
       scrollTo({ top: 0, behavior: 'smooth' });
       navigator.vibrate?.(30);
     } catch (e) {
@@ -42,6 +45,7 @@
     <p class="apoio">{clinica.nome}, {diaCheio(partes(d.emitido_em, clinica.fuso).dia)}</p>
     <p class="texto">{d.texto}</p>
     {#if d.profissional}<p class="quem"><b>{d.profissional.nome}</b>{#if d.profissional.conselho}<span class="apoio">{d.profissional.conselho}</span>{/if}</p>{/if}
+    {#if d.situacao === 'assinado' && d.assinado_por}<div class="quem">{#if pousa}<svg class="traco" viewBox="0 0 320 120" role="img" aria-label="Sua assinatura"><path pathLength="1" d={pousa} /></svg>{/if}<b>{d.assinado_por}</b><span class="apoio">{d.assinado_em ? quando(d.assinado_em) : ''}</span></div>{/if}
   </article>
   {#if d.situacao === 'aguarda_paciente'}
     <section class="sobe" style:--i={2} aria-labelledby="t-as">
@@ -70,6 +74,20 @@
   .quem b,
   .quem span {
     display: block;
+  }
+  .traco {
+    display: block;
+    width: min(100%, 240px);
+    margin: -8px 0 -6px -14px;
+  }
+  .traco path {
+    fill: none;
+    stroke: var(--tinta);
+    stroke-width: 2.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-dasharray: 1;
+    animation: traca 1400ms 300ms var(--curva) backwards;
   }
   article {
     padding: 22px;

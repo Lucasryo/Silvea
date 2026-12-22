@@ -33,6 +33,9 @@ export const nomeInteiro = (t: string): boolean => t.trim().split(/\s+/).filter(
 /** Doutora e doutor levam artigo. Os outros, só o nome: a tela não adivinha. */
 export const quem = (nome: string): string => (/^dra\./i.test(nome) ? `a ${nome}` : /^dr\./i.test(nome) ? `o ${nome}` : nome);
 
+/** `pela Dra. Marina`, `pelo Dr. Davi`, `por Paula`. */
+export const por = (nome: string): string => (/^dra\./i.test(nome) ? `pela ${nome}` : /^dr\./i.test(nome) ? `pelo ${nome}` : `por ${nome}`);
+
 /** O desenho da assinatura: pontos perto demais não contam, e o caminho cabe no limite do servidor. */
 export class Traco {
   d = '';

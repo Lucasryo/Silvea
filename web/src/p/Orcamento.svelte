@@ -45,8 +45,8 @@
 </script>
 
 <div class="corpo">
-  {#if foi && !muda && !o.a_pagar}<div class="sobe" role="status"><h1>{DEPOIS[foi][0]}</h1><p class="diz">A {clinica.nome} {DEPOIS[foi][1]}</p>{#if o.situacao === 'enviado'}<button class="bt link" onclick={() => (muda = true)}>Mudar minha resposta</button>{/if}</div>
-  {:else if o.a_pagar}<div class="sobe"><h1>{nome}, está tudo combinado.</h1><p class="diz">{o.titulo}{o.profissional ? `, com ${quem(o.profissional)}` : ''}</p></div>
+  {#if foi && !muda && o.situacao === 'enviado'}<div class="sobe" role="status"><h1>{DEPOIS[foi][0]}</h1><p class="diz">A {clinica.nome} {DEPOIS[foi][1]}</p><button class="bt link" onclick={() => (muda = true)}>Mudar minha resposta</button></div>
+  {:else if o.situacao === 'fechado'}<div class="sobe"><h1>{nome}, está tudo combinado.</h1><p class="diz">{o.titulo}{o.profissional ? `, com ${quem(o.profissional)}` : ''}</p></div>
   {:else}<div class="sobe"><h1>{nome}, seu orçamento.</h1><p class="diz">{o.titulo}{o.profissional ? `, com ${quem(o.profissional)}` : ''}</p></div>{/if}
   {#if o.a_pagar}<Pagar a={o.a_pagar} clinica={clinica.nome} />{/if}
   <section class="conta sobe" style:--i={1}>
@@ -55,11 +55,10 @@
       {#if o.desconto}<li><span class="cresce">Desconto</span><b>menos {reais(o.desconto)}</b></li>{/if}
     </ul>
     <p class="total"><span>Total</span><b>{reais(pagar)}</b></p>
-    {#if o.parcelas > 1}<p class="apoio">Em até {o.parcelas} vezes de {reais(Math.ceil(pagar / o.parcelas))}</p>{/if}
-    {#if o.valido_ate}<p class="apoio">Vale até {diaCheio(o.valido_ate)}</p>{/if}
+    {#if o.parcelas > 1 && !o.a_pagar}<p class="apoio">Em até {o.parcelas} vezes de {reais(Math.ceil(pagar / o.parcelas))}</p>{/if}
+    {#if o.valido_ate && o.situacao === 'enviado'}<p class="apoio">Vale até {diaCheio(o.valido_ate)}</p>{/if}
   </section>
-  {#if o.situacao === 'fechado'}<p class="apoio">{o.a_pagar ? 'Combinado com a clínica.' : 'Este orçamento já foi combinado com a clínica.'}</p>
-  {:else if !foi || muda}
+  {#if o.situacao === 'enviado' && (!foi || muda)}
     <section class="sobe resp" style:--i={2} aria-labelledby="t-r">
       <h2 id="t-r">O que você prefere?</h2>
       <div class="resp" role="radiogroup" aria-labelledby="t-r">{#each OPCOES as [v, t] (v)}<button class="op" role="radio" aria-checked={qual === v} onclick={() => (qual = v)}>{t}{#if qual === v}<Icone nome="certo" />{/if}</button>{/each}</div>
