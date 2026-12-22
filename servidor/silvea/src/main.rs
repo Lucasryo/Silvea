@@ -1,5 +1,5 @@
-//! O programa que vai para o servidor. `silvea migrar` atualiza o banco, `silvea` atende e
-//! `silvea pronto` diz se já dá para mandar gente.
+//! O programa que vai para o servidor. `silvea migrar` atualiza o banco, `silvea` atende, `silvea pronto` diz se já
+//! dá para mandar gente e `silvea plataforma` cria quem cuida das clínicas.
 
 mod rotas;
 
@@ -55,6 +55,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
         return Ok(());
     }
 
+    if env::args().nth(1).as_deref() == Some("plataforma") {
+        return cria_da_plataforma(&env::var("SILVEA_BANCO_DONO").unwrap_or(banco_url)).await;
+    }
+
     let config = Config {
         dominio_base: le("SILVEA_DOMINIO", "localhost".to_string())?,
         conexoes: le("SILVEA_CONEXOES", 20)?,
@@ -78,6 +82,38 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let servico = rotas::todas(app.clone(), &web).into_make_service();
     axum::serve(porta, servico).with_graceful_shutdown(ate_parar(app.clone())).await?;
     app.banco.close().await;
+    Ok(())
+}
+
+/// `silvea plataforma <e-mail> <nome>`, com a senha na entrada padrão: cria quem entra em `painel.<base>`, ou troca
+/// a senha e fecha as sessões dela. Não há rota para isto: quem alcança a plataforma alcança todas as clínicas.
+async fn cria_da_plataforma(dono: &str) -> Result<(), Box<dyn Error>> {
+    let email = env::args().nth(2).unwrap_or_default().trim().to_lowercase();
+    let nome = env::args().skip(3).collect::<Vec<_>>().join(" ");
+    if !email.contains('@') || nome.trim().chars().count() < 2 {
+        return Err("use: silvea plataforma <e-mail> <nome>, com a senha na entrada padrão".into());
+    }
+    // Programa de uma tarefa só: esperar aqui não atrasa ninguém.
+    let senha = std::io::read_to_string(std::io::Read::take(std::io::stdin(), 400))?;
+    let senha = senha.trim_end_matches(['\r', '\n']).to_owned();
+    if !(14..=200).contains(&senha.len()) || senha.to_lowercase().contains(&email) {
+        return Err("use uma senha de 14 a 200 letras".into());
+    }
+    let hash = nucleo::senha::embaralha(senha).await?;
+    let mut con = PgConnection::connect(dono).await?;
+    sqlx::query(
+        "with u as (insert into plataforma_usuarios (id, nome, email, senha_hash) values ($1, $2, $3, $4) \
+                    on conflict (email) do update set nome = excluded.nome, senha_hash = excluded.senha_hash, \
+                      ativo = true returning id) \
+         delete from plataforma_sessoes where usuario_id in (select id from u)",
+    )
+    .bind(nucleo::novo_id())
+    .bind(nome.trim())
+    .bind(&email)
+    .bind(hash)
+    .execute(&mut con)
+    .await?;
+    tracing::info!("pessoa da plataforma pronta");
     Ok(())
 }
 

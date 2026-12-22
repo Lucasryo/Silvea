@@ -6,14 +6,15 @@
   import { sessao } from '../nucleo/sessao.svelte';
   import { alta, diaFalado, horaDe, partes, duracao } from '../nucleo/tempo';
   import { primeiro } from '../nucleo/texto';
-  import type { Atendimento, Id, Situacao } from '../nucleo/tipos';
+  import type { Atendimento, Compromisso, Id, Situacao } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
   import { agenda } from './estado.svelte';
   import { CAMINHO, movel, NOME, passos } from './grade';
 
-  const { id, de, onfecha, onmuda }: { id: Id; de: Origem; onfecha: () => void; onmuda: (id: Id) => void } = $props();
+  interface Props { id: Id; de: Origem; onfecha: () => void; onmuda: (id: Id) => void; oncelular: (c: Compromisso) => void }
+  const { id, de, onfecha, onmuda, oncelular }: Props = $props();
   const c = $derived(agenda.comps.get(id));
   const edita = $derived(sessao.pode('EditarAgenda'));
   const anda = $derived(edita || sessao.pode('MovimentarFila'));
@@ -92,6 +93,7 @@
               {#each outros as p (p)}<button class="bt" onclick={() => passa(p, fecha)}>{nomeDo(p)}</button>{/each}
               {#if edita && movel(c.situacao)}<button class="bt" onclick={() => { const [faz, qual] = [onmuda, id]; fecha(); setTimeout(() => faz(qual), 150); }}>Mudar horário</button>{/if}
               {#if edita && movel(c.situacao)}<button class="bt" onclick={() => { nota = c.nota ?? ''; parte = 'nota'; }}>{c.nota ? 'Mudar recado' : 'Deixar recado'}</button>{/if}
+              {#if anda && sessao.pode('VerDocumentos') && (c.situacao === 'marcado' || c.situacao === 'confirmado') && c.fim > new Date(sessao.agora).toISOString()}<button class="bt" onclick={() => { const [faz, qual] = [oncelular, c]; fecha(); setTimeout(() => faz(qual), 150); }}>Pré-consulta</button>{/if}
               {#if pode.includes('cancelado')}<button class="bt critico" onclick={() => { motivo = ''; parte = 'cancela'; }}>Cancelar</button>{/if}
             </div>
           {/if}

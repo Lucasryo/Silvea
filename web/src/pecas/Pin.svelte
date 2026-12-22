@@ -6,12 +6,14 @@
   /** PIN de quem assina. Um campo só, para teclado, colar e leitor de tela funcionarem sem truque. */
   interface Props {
     acao: string;
+    /** De quem é o PIN, quando não é de quem está na tela. */
+    rotulo?: string;
     pronto?: boolean;
     foco?: boolean;
     /** Recebe o PIN. Se falhar, o recado do servidor aparece aqui e o campo limpa. */
     onassina: (pin: string) => Promise<void>;
   }
-  const { acao, pronto = true, foco = false, onassina }: Props = $props();
+  const { acao, rotulo = 'Seu PIN', pronto = true, foco = false, onassina }: Props = $props();
   let pin = $state('');
   let indo = $state(false);
   let erro = $state('');
@@ -40,7 +42,7 @@
 
 <form onsubmit={manda} class="pilha">
   <label class="campo">
-    <span>Seu PIN</span>
+    <span>{rotulo}</span>
     {#key treme}
       <span class={['casas', { treme: treme > 0, apagado: !pronto }]}>
         <input

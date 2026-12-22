@@ -32,6 +32,15 @@ Abra `http://lumiar.localhost:8080`.
 
 **Https.** O cookie de sessão só anda em https (`SILVEA_COOKIE_SEGURO=true`). Ponha na frente o balanceador da hospedagem, ou os certificados no `nginx.conf`. O certificado precisa valer para `*.seudominio`, porque cada clínica tem o próprio endereço. Não exponha a porta 8081: é o balanceador que segura conexão lenta e tentativa de senha. Se houver outro balanceador antes do nginx, configure `set_real_ip_from`, senão o limite de tentativas conta todo mundo como uma pessoa só.
 
+## Quem cuida das clínicas
+`https://painel.seudominio` é a plataforma: cria clínica, muda plano e suspende. Clínica não pode ter esse endereço. A primeira pessoa nasce por aqui, com a senha (14 letras ou mais) pela entrada padrão, para não ficar no histórico do terminal:
+```
+docker compose run --rm -T migrar plataforma voce@seudominio 'Seu Nome' < arquivo-com-a-senha
+```
+Rodar de novo com o mesmo e-mail troca a senha e fecha as sessões dela. Quem entra aqui alcança todas as clínicas, menos os dados de paciente. Ainda não há segundo fator: até existir, libere `painel` no nginx só para os endereços de rede da equipe.
+
+Banco que já existia antes desta versão precisa do papel novo, uma vez, com o dono: `grant silvea_plataforma to silvea_servidor;` depois de migrar.
+
 ## Trocar de versão sem parar
 Troque `SILVEA_IMAGEM` no `.env` pelo commit novo e siga a ordem:
 ```

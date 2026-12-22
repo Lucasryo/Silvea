@@ -1,0 +1,131 @@
+/* Letra grande e alvo grande. Tudo em em: quem pede letra maior aumenta a tela inteira. */
+.p {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: max(18px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
+  font-size: 17px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.p.letra {
+  font-size: 20.5px;
+}
+.p.cheia {
+  color: #fff;
+}
+.p h1 {
+  font-size: 1.95em;
+  line-height: 1.12;
+  text-wrap: balance;
+  outline: 0;
+}
+.p h1.grande {
+  font-size: 2.7em;
+}
+.p h2 {
+  font-size: 1.05em;
+}
+.p .diz {
+  margin-top: 0.7em;
+  font-size: 1.12em;
+  text-wrap: pretty;
+}
+.p .apoio {
+  font-size: 0.94em;
+}
+.p .miudo {
+  font-size: 0.86em;
+  color: var(--tinta-2);
+}
+.p.cheia .apoio,
+.p.cheia .miudo {
+  color: #fff;
+}
+.p .erro {
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: var(--critico-suave);
+  font-size: 0.94em;
+}
+.p .bt {
+  min-height: 3.3em;
+  border-radius: 17px;
+  font-size: 1.04em;
+}
+.p .bt.link {
+  min-height: 44px;
+  font-size: 0.94em;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.p .bt.so {
+  width: 48px;
+  min-height: 48px;
+}
+.p .entrada {
+  min-height: 3.3em;
+  padding: 0.7em 1em;
+  border-color: #a9a498;
+  border-radius: 16px;
+  background: #fff;
+  font-size: 1.05em;
+}
+.p .campo > span {
+  font-size: 0.94em;
+}
+.p .op {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 3.6em;
+  padding: 0.5em 1.1em;
+  border: 1.5px solid #a9a498;
+  border-radius: 17px;
+  background: #fff;
+  font-weight: 600;
+  transition: transform 180ms var(--curva), background-color 220ms, border-color 220ms, color 220ms;
+}
+.p .op:active {
+  transform: scale(0.98);
+}
+.p .op[aria-checked='true'],
+.p .op[aria-pressed='true'] {
+  border-color: var(--link);
+  background: var(--link);
+  color: #fff;
+}
+.p .op > svg {
+  margin-left: auto;
+}
+.p .fichas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.p .fichas .op {
+  width: auto;
+  min-height: 48px;
+  border-radius: 999px;
+}
+.p .corpo {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  flex: 1;
+  padding: 26px 0;
+}
+.p .corpo > * {
+  min-width: 0;
+}
+.p .chao {
+  display: grid;
+  gap: 12px;
+  margin-top: auto;
+  text-align: center;
+}

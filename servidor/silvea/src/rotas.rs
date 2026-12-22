@@ -34,11 +34,14 @@ pub fn todas(app: App, web: &str) -> Router {
         .merge(financeiro::rotas())
         .merge(operacao::rotas())
         .merge(documentos::rotas())
+        .merge(plataforma::rotas(&app))
         .fallback(async || Erro::NaoEncontrado)
         .layer(from_fn_with_state(app.clone(), admite))
         // Fora da conta de simultâneos: entrar tem fila própria, e a tela ao vivo fica aberta o dia inteiro.
         .merge(identidade::rota_de_entrar())
         .merge(agenda::rotas_ao_vivo().layer(from_fn_with_state(app.clone(), vigia)))
+        // No endereço `painel` só a plataforma responde, e só lá ela responde.
+        .layer(from_fn_with_state(app.clone(), plataforma::separa))
         .layer(RequestBodyLimitLayer::new(512 * 1024))
         // Resposta da API pode ter dado de saúde: ninguém no caminho guarda.
         .layer(SetResponseHeaderLayer::if_not_present(
@@ -191,6 +194,34 @@ mod testes {
         assert!(contas.keys().all(|c| matches!(c, 422 | 503)), "{contas:?}");
         assert!(contas[&422] > 100, "{contas:?}");
         assert_eq!(b.app.limites.entrando(), 0, "todo lugar volta para a fila");
+    }
+
+    #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+    async fn painel_e_clinica_nao_se_misturam(dono: PgPool) {
+        let b = Banca::nova_com(dono, |app| todas(app, "/nao-existe")).await;
+        let entra = json!({ "email": "a@b", "senha": "x" });
+        for (rota, corpo) in
+            [("/api/v1/plataforma/eu", None), ("/api/v1/plataforma/entrar", Some(entra.clone()))]
+        {
+            let metodo = if corpo.is_some() { "POST" } else { "GET" };
+            let r = b.pede(0, Cargo::Gerencia, metodo, rota, corpo.clone()).await;
+            assert_eq!(r.0, StatusCode::NOT_FOUND, "na clínica a plataforma não existe: {rota}");
+            let token = &b.casas[0].pessoas[&Cargo::Gerencia].token;
+            let r = b.pede_com("painel", Some(token), metodo, rota, corpo).await;
+            assert!(matches!(r.0.as_u16(), 401 | 422), "sessão de clínica não vale aqui: {rota} {}", r.0);
+        }
+        let token = &b.casas[0].pessoas[&Cargo::Gerencia].token;
+        for rota in
+            ["clinica", "eu", "agenda?dia=2026-12-21", "pacientes", "painel", "ao-vivo", "orcamentos", "nada"]
+        {
+            let r = b.pede_com("painel", Some(token), "GET", &format!("/api/v1/{rota}"), None).await;
+            assert_eq!(r.0, StatusCode::NOT_FOUND, "{rota}");
+        }
+        assert_eq!(
+            b.pede_com("painel", None, "POST", "/api/v1/entrar", Some(entra)).await.0,
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(b.pede(0, Cargo::Gerencia, "GET", "/api/v1/painel", None).await.0, StatusCode::OK);
     }
 
     #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]

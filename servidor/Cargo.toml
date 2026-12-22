@@ -17,6 +17,7 @@ clinico = { path = "crates/clinico" }
 financeiro = { path = "crates/financeiro" }
 operacao = { path = "crates/operacao" }
 documentos = { path = "crates/documentos" }
+plataforma = { path = "crates/plataforma" }
 apoio = { path = "crates/apoio" }
 
 argon2 = "0.6"

@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use crate::acessos::aparelho;
 use crate::senha::{Achar, SENHA_MAX, tenta};
 
 pub async fn clinica(DoEndereco(c): DoEndereco) -> Json<Arc<Clinica>> {
@@ -52,6 +53,7 @@ pub async fn entrar(
     let (token, resumo) = novo_token()?;
     let agente: Option<String> =
         h.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).map(|v| v.chars().take(200).collect());
+    let (_, nome_do_aparelho) = aparelho(agente.as_deref().unwrap_or(""));
     let mut tx = app.tx_da_clinica(c.id).await?;
     // Confere a pessoa de novo na hora de gravar: a conta da senha demora, e o acesso pode ter sido cortado
     // ou a senha trocada nesse meio-tempo.
@@ -74,7 +76,9 @@ pub async fn entrar(
     if entrou.rows_affected() == 0 {
         return Err(errada());
     }
-    auditoria::registra_de(&mut tx, c.id, Some(p.id), "entrou", "usuario", Some(p.id), None).await?;
+    // É com isto que `/acessos` reconhece aparelho que a pessoa nunca usou.
+    let detalhe = Some(json!({ "aparelho": nome_do_aparelho }));
+    auditoria::registra_de(&mut tx, c.id, Some(p.id), "entrou", "usuario", Some(p.id), detalhe).await?;
     tx.commit().await?;
     Ok((StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie(&app, &token, HORAS * 3600)?)]))
 }

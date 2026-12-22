@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use axum::{
     Router,
     body::{Body, to_bytes},
-    http::{Request, StatusCode, header},
+    http::{HeaderMap, Request, StatusCode, header},
 };
 use nucleo::{
     App, Cargo, Config,
@@ -96,14 +96,29 @@ impl Banca {
         rota: &str,
         corpo: Option<Value>,
     ) -> (StatusCode, Value) {
+        let cookie = token.map(|t| format!("{COOKIE}={t}"));
+        let (status, _, corpo) = self.pede_cru(slug, cookie.as_deref(), metodo, rota, corpo).await;
+        (status, corpo)
+    }
+
+    /// O pedido com o cookie escrito inteiro, e os cabeçalhos da resposta: serve para a plataforma, que tem outra
+    /// sessão, e para conferir o cookie que volta.
+    pub async fn pede_cru(
+        &self,
+        slug: &str,
+        cookie: Option<&str>,
+        metodo: &str,
+        rota: &str,
+        corpo: Option<Value>,
+    ) -> (StatusCode, HeaderMap, Value) {
         let mut p = Request::builder()
             .method(metodo)
             .uri(rota)
             .header(header::HOST, format!("{slug}.localhost:8081"))
             .header("x-silvea", "1")
             .header(header::CONTENT_TYPE, "application/json");
-        if let Some(t) = token {
-            p = p.header(header::COOKIE, format!("{COOKIE}={t}"));
+        if let Some(c) = cookie {
+            p = p.header(header::COOKIE, c);
         }
         let r = self
             .rotas
@@ -111,9 +126,9 @@ impl Banca {
             .oneshot(p.body(corpo.map_or_else(Body::empty, |c| Body::from(c.to_string()))).unwrap())
             .await
             .unwrap();
-        let status = r.status();
+        let (status, cabeca) = (r.status(), r.headers().clone());
         let bruto = to_bytes(r.into_body(), 10 << 20).await.unwrap();
-        (status, serde_json::from_slice(&bruto).unwrap_or(Value::Null))
+        (status, cabeca, serde_json::from_slice(&bruto).unwrap_or(Value::Null))
     }
 }
 

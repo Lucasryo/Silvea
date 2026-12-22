@@ -1,0 +1,86 @@
+<script lang="ts">
+  import CampoReais from '../dinheiro/CampoReais.svelte';
+  import Chips from '../dinheiro/Chips.svelte';
+  import type { Forma, Lancamento } from '../dinheiro/tipos';
+  import { ehErro, pede, recado } from '../nucleo/api';
+  import { avisos, festa } from '../nucleo/avisos.svelte';
+  import { parteDe, reais } from '../nucleo/dinheiro';
+  import { sessao } from '../nucleo/sessao.svelte';
+  import { diaCheio } from '../nucleo/tempo';
+  import type { Centavos } from '../nucleo/tipos';
+  import type { Origem } from '../pecas/lugar';
+  import Pop from '../pecas/Pop.svelte';
+  import { FORMAS, temTaxa } from './rio';
+
+  /** Quem confirma é sempre uma pessoa que viu o dinheiro. */
+  const { l, de, onfecha, onmudou }: { l: Lancamento; de: Origem; onfecha: () => void; onmudou: () => void } = $props();
+  const entra = $derived(l.tipo === 'entrada');
+  // svelte-ignore state_referenced_locally
+  let forma = $state<Forma | null>(l.forma ?? (l.convenio ? 'convenio' : null));
+  let taxa = $state<Centavos | null>(0);
+  let erro = $state('');
+  let indo = $state(false);
+  const cobra = $derived(entra && temTaxa(forma));
+  const tira = $derived(cobra ? (taxa ?? 0) : 0);
+  const vale = $derived(Boolean(forma) && !indo && (!cobra || (taxa !== null && taxa <= l.valor)));
+  async function confirma(fecha: () => void): Promise<void> {
+    if (!vale) return;
+    indo = true;
+    erro = '';
+    try {
+      await pede<Lancamento>('POST', `/caixa/${l.id}/confirmar`, { versao: l.versao, forma, ...(tira && { taxa: tira }) }, { repete: true });
+      fecha();
+      onmudou();
+      if (entra) festa.mostra(`${reais(l.valor - tira)} no caixa`, tira ? `${reais(tira)} ficaram na taxa` : (l.paciente?.nome ?? l.descricao));
+      else avisos.mostra(`${l.descricao}: pagamento confirmado, ${reais(l.valor)}`);
+    } catch (e) {
+      erro = recado(e);
+      if (ehErro(e, 'versao_antiga', 'passo_invalido')) onmudou();
+    } finally {
+      indo = false;
+    }
+  }
+</script>
+
+<Pop titulo={entra ? 'O dinheiro entrou?' : 'O pagamento saiu?'} sub="{l.descricao}{l.paciente ? `, ${l.paciente.nome}` : ''}" {de} largura={420} {onfecha}>
+  {#snippet children(fecha)}
+    <form class="pilha" onsubmit={(e) => { e.preventDefault(); void confirma(fecha); }}>
+      <p class="valor">{reais(l.valor)}<small>{l.vence_em < sessao.hoje ? 'venceu' : 'vence'} em {diaCheio(l.vence_em)}{l.parcelas && l.parcelas > 1 ? `, parcela ${l.parcela} de ${l.parcelas}` : ''}</small></p>
+      <Chips nome={entra ? 'Como entrou' : 'Como saiu'} opcoes={entra ? FORMAS : FORMAS.filter((f) => f.v !== 'convenio')} valor={forma} onmuda={(f) => (forma = f)} />
+      {#if cobra}
+        <div class="taxa sobe">
+          <CampoReais rotulo="Taxa cobrada" valor={taxa} onmuda={(v) => (taxa = v)} apoio="Está no extrato da maquininha. Sem taxa, deixe 0." />
+          <div class="linha atalhos">{#each [200, 300, 400] as p (p)}<button type="button" class="bt" onclick={() => (taxa = parteDe(l.valor, p))}>{p / 100}%</button>{/each}</div>
+        </div>
+        {#if taxa}<p class="apoio">Prévia: {taxa > l.valor ? 'a taxa passou do valor' : `ficam ${reais(l.valor - taxa)} para a clínica`}.</p>{/if}
+      {/if}
+      {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
+      <button class="bt tinta todo" disabled={!vale}>{entra ? 'Vi o dinheiro, confirmar' : 'Paguei, confirmar'}</button>
+      <p class="miudo">Conta no caixa de hoje. Se errar, dá para cancelar com motivo e PIN.</p>
+    </form>
+  {/snippet}
+</Pop>
+
+<style>
+  .valor {
+    font-size: 32px;
+    font-weight: 600;
+    letter-spacing: -0.03em;
+    line-height: 1.2;
+  }
+  small {
+    display: block;
+    font-size: 14px;
+    font-weight: 400;
+    letter-spacing: 0;
+    color: var(--tinta-2);
+  }
+  .taxa {
+    display: grid;
+    gap: 8px;
+  }
+  .atalhos .bt {
+    flex: 1;
+    padding: 8px;
+  }
+</style>

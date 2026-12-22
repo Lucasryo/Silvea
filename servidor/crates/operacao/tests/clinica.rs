@@ -1,0 +1,421 @@
+#![allow(clippy::unwrap_used)]
+use apoio::{Banca, CARGOS};
+use axum::http::StatusCode as S;
+use nucleo::{Cargo, novo_id};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use uuid::Uuid;
+
+fn codigo(r: &(S, Value)) -> (S, &str) {
+    (r.0, r.1["erro"]["codigo"].as_str().unwrap_or(""))
+}
+
+/// Põe a clínica num fuso em que agora é meio-dia: o teste vale a qualquer hora.
+async fn meio_dia(b: &Banca) {
+    sqlx::query(
+        "update clinicas set fuso = 'Etc/GMT' || case when h > 12 then '+' || h - 12 else '-' || 12 - h end \
+         from (select extract(hour from now() at time zone 'UTC')::int h) x",
+    )
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    for c in &b.casas {
+        b.app.esquece(c.id).await;
+    }
+}
+
+async fn tipo(b: &Banca, casa: usize) {
+    sqlx::query("insert into tipos_atendimento (clinica_id, id, nome, duracao_min) values ($1, $1, 'Consulta', 45) on conflict do nothing")
+        .bind(b.casas[casa].id).execute(&b.dono).await.unwrap();
+}
+
+/// Um compromisso que começa daqui a tantos minutos.
+async fn marca(b: &Banca, casa: usize, em: i32, situacao: &str, encaixe: bool) -> Uuid {
+    let (c, id) = (&b.casas[casa], novo_id());
+    tipo(b, casa).await;
+    sqlx::query(
+        "insert into compromissos (clinica_id, id, paciente_id, profissional_id, tipo_id, inicio, fim, situacao, encaixe, \
+           chegou_em, comecou_em, criado_por) \
+         select $1, $2, $3, $4, $1, i, i + interval '45 minutes', $6, $7, \
+           case when $6 in ('chegou','atendimento','finalizado') then least(i, now()) end, \
+           case when $6 in ('atendimento','finalizado') then least(i, now()) end, $8 \
+         from (select now() + make_interval(mins => $5) as i) x",
+    )
+    .bind(c.id)
+    .bind(id)
+    .bind(c.paciente)
+    .bind(c.profissional)
+    .bind(em)
+    .bind(situacao)
+    .bind(encaixe)
+    .bind(c.pessoas[&Cargo::Recepcao].id)
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    id
+}
+
+async fn painel(b: &Banca, casa: usize, c: Cargo) -> Value {
+    let (st, p) = b.pede(casa, c, "GET", "/painel", None).await;
+    assert_eq!(st, S::OK, "{p}");
+    p
+}
+fn tipos(p: &Value) -> Vec<&str> {
+    p["decisoes"].as_array().unwrap().iter().map(|d| d["tipo"].as_str().unwrap()).collect()
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn painel_mostra_o_que_e_verdade_e_so_para_quem_pode(dono: PgPool) {
+    use Cargo::{Enfermagem, Financeiro, Gerencia, Profissional, Recepcao};
+    let b = Banca::nova(dono, operacao::rotas()).await;
+    meio_dia(&b).await;
+    let vazio = painel(&b, 0, Recepcao).await;
+    assert_eq!((&vazio["frase"], &vazio["decisoes"]), (&json!("Ninguém marcado para hoje."), &json!([])));
+
+    marca(&b, 0, -70, "atendimento", false).await;
+    let espera = marca(&b, 0, -25, "chegou", true).await;
+    let falta = marca(&b, 0, -20, "marcado", true).await;
+    let conf = marca(&b, 0, 40, "marcado", false).await;
+    marca(&b, 0, 100, "marcado", false).await;
+    let c = &b.casas[0];
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "insert into orcamentos (clinica_id, id, paciente_id, titulo, situacao, total, valido_ate, chamar_em, enviado_em, criado_por) \
+           values ('{0}', gen_random_uuid(), '{1}', 'Plano', 'enviado', 1000, current_date + 9, current_date - 2, now() - interval '3 days', '{2}'); \
+         insert into receitas (clinica_id, id, paciente_id, profissional_id, criada_em) \
+           values ('{0}', gen_random_uuid(), '{1}', '{3}', now() - interval '90 minutes'); \
+         insert into avisos_paciente (clinica_id, id, paciente_id, assunto_id, tipo, dados) values \
+           ('{0}', gen_random_uuid(), '{1}', '{1}', 'alergia', '{{}}'), ('{0}', gen_random_uuid(), '{1}', '{1}', 'cadastro', '{{}}'); \
+         insert into tarefas (clinica_id, id, texto, para, de, prazo) \
+           values ('{0}', gen_random_uuid(), 'Ligar para a Teresa', '{2}', '{2}', now() + interval '10 minutes'); \
+         insert into mensagens (clinica_id, id, paciente_id, texto, assunto) \
+           values ('{0}', gen_random_uuid(), '{1}', 'Oi', 'aviso');",
+        c.id, c.paciente, c.pessoas[&Recepcao].id, c.profissional
+    )))
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    let i = json!({ "nome": "Luva M", "unidade": "caixa", "unidades": "caixas" });
+    b.pede(0, Gerencia, "POST", "/estoque/itens", Some(i)).await;
+
+    let p = painel(&b, 0, Recepcao).await;
+    let t = tipos(&p);
+    for tipo in ["espera", "atraso", "confirmar", "nao_chegou", "aviso", "orcamento", "tarefa", "mensagem"] {
+        assert!(t.contains(&tipo), "falta {tipo}: {t:?}");
+    }
+    assert!(!t.contains(&"receita") && !t.contains(&"estoque"), "{t:?}");
+    let acha =
+        |tipo: &str| p["decisoes"].as_array().unwrap().iter().find(|d| d["tipo"] == tipo).unwrap().clone();
+    assert_eq!(acha("espera")["acao"]["id"], json!(espera));
+    assert_eq!(acha("confirmar")["acao"]["id"], json!(conf));
+    assert_eq!(acha("nao_chegou")["acao"]["id"], json!(falta));
+    assert_eq!(acha("espera")["titulo"], "Nair Coelho espera há 25 minutos");
+    // O aviso de alergia é dado de saúde: quem não abre prontuário nem fica sabendo que existe.
+    assert!(!p.to_string().contains("alergia"), "{p}");
+    assert_eq!((p["na_clinica"].as_array().unwrap().len(), &p["resumo"]["por_vir"]), (2, &json!(3)));
+    assert!(p["decisoes"].as_array().unwrap().iter().all(|d| !d["texto"].as_str().unwrap().is_empty()));
+
+    let p = painel(&b, 0, Profissional).await;
+    let t = tipos(&p);
+    assert!(t.contains(&"receita") && !t.contains(&"orcamento") && !t.contains(&"tarefa"), "{t:?}");
+    assert!(p.to_string().contains("aviso de alergia para conferir"));
+    assert!(tipos(&painel(&b, 0, Enfermagem).await).contains(&"estoque"));
+    assert!(!tipos(&painel(&b, 0, Financeiro).await).contains(&"receita"));
+    // O vizinho não vê nada disto.
+    assert_eq!(painel(&b, 1, Gerencia).await["na_clinica"], json!([]));
+
+    // Desligar a regra cala o aviso; exceção para encaixe também.
+    let nova =
+        |quando: &str, acao: &str, exceto: Value| json!({ "quando": quando, "acao": acao, "exceto": exceto });
+    b.pede(0, Gerencia, "POST", "/regras", Some(nova("espera", "quem", json!("encaixe")))).await;
+    let r = b.pede(0, Gerencia, "POST", "/regras", Some(nova("conf", "ligar", Value::Null))).await.1;
+    let rota = format!("/regras/{}", r["id"].as_str().unwrap());
+    assert_eq!(
+        b.pede(0, Gerencia, "PATCH", &rota, Some(json!({ "versao": 1, "ligada": false }))).await.0,
+        S::OK
+    );
+    b.pede(0, Gerencia, "PUT", "/ajustes/falta_min", Some(json!({ "valor": 25, "versao": 0 }))).await;
+    let p = painel(&b, 0, Recepcao).await;
+    let t = tipos(&p);
+    assert!(!t.contains(&"espera") && !t.contains(&"confirmar") && !t.contains(&"nao_chegou"), "{t:?}");
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn regra_nasce_muda_e_testa_sem_fazer(dono: PgPool) {
+    use Cargo::{Gerencia, Recepcao};
+    let b = Banca::nova(dono, operacao::rotas()).await;
+    meio_dia(&b).await;
+    let nova = json!({ "id": novo_id(), "quando": "cart", "acao": "naomarca", "exceto": "partic" });
+    let (st, a) = b.pede(0, Gerencia, "POST", "/regras", Some(nova.clone())).await;
+    assert_eq!(st, S::CREATED, "{a}");
+    assert_eq!(
+        a["frase"],
+        "Quando a carteirinha do convênio está vencida, não deixar marcar, exceto se o atendimento for particular."
+    );
+    assert_eq!(b.pede(0, Gerencia, "POST", "/regras", Some(nova)).await.1, a);
+    let contra = json!({ "quando": "cart", "acao": "deixa", "profissional_id": b.casas[0].profissional, "nota": "Pedido da Sofia" });
+    let c = b.pede(0, Gerencia, "POST", "/regras", Some(contra)).await.1;
+    assert_eq!(c["vencida_por"], a["id"]);
+    assert!(c["frase"].as_str().unwrap().ends_with("para os pacientes da Dra. Marina."));
+
+    let l = b.pede(0, Gerencia, "GET", "/regras", None).await.1;
+    assert_eq!(
+        (l["itens"].as_array().unwrap().len(), l["pecas"]["quando"].as_array().unwrap().len()),
+        (2, 13)
+    );
+    let fixas = l["fixas"].as_array().unwrap();
+    assert!(fixas.len() == 4 && fixas.iter().all(|f| f["fixa"] == true));
+    for f in fixas {
+        let rota = format!("/regras/{}", f["id"].as_str().unwrap());
+        let r = b.pede(0, Gerencia, "PATCH", &rota, Some(json!({ "versao": 1, "ligada": false }))).await;
+        assert_eq!(codigo(&r), (S::CONFLICT, "fixa"));
+    }
+
+    let (ida, idc) = (a["id"].clone(), c["id"].clone());
+    let o = b.pede(0, Gerencia, "PUT", "/regras/ordem", Some(json!({ "ids": [idc, ida] }))).await;
+    assert_eq!((o.0, &o.1[1]["vencida_por"]), (S::OK, &idc));
+    let falta = b.pede(0, Gerencia, "PUT", "/regras/ordem", Some(json!({ "ids": [idc] }))).await;
+    assert_eq!(codigo(&falta), (S::CONFLICT, "versao_antiga"));
+
+    let rota = format!("/regras/{}", a["id"].as_str().unwrap());
+    let troca = json!({ "versao": 1, "quando": "espera", "limite": 30, "acao": "quem", "exceto": null });
+    let (st, m) = b.pede(0, Gerencia, "PATCH", &rota, Some(troca.clone())).await;
+    assert_eq!(
+        (st, &m["versao"], &m["limite"], m["historico"].as_array().unwrap().len()),
+        (S::OK, &json!(2), &json!(30), 2)
+    );
+    assert_eq!(
+        codigo(&b.pede(0, Gerencia, "PATCH", &rota, Some(troca.clone())).await),
+        (S::CONFLICT, "versao_antiga")
+    );
+    assert_eq!(b.pede(1, Gerencia, "PATCH", &rota, Some(troca.clone())).await.0, S::NOT_FOUND);
+    for (corpo, cod) in [
+        (json!({ "quando": "rm -rf", "acao": "quem" }), "regra_desconhecida"),
+        (json!({ "quando": "espera", "acao": "barra" }), "acao_nao_serve"),
+        (json!({ "quando": "espera", "acao": "quem", "exceto": "cedo" }), "excecao_nao_serve"),
+        (json!({ "quando": "espera", "acao": "quem", "limite": 500 }), "fora_do_limite"),
+        (json!({ "quando": "cart", "acao": "deixa", "limite": 5 }), "fora_do_limite"),
+    ] {
+        let r = b.pede(0, Gerencia, "POST", "/regras", Some(corpo)).await;
+        assert_eq!(codigo(&r), (S::UNPROCESSABLE_ENTITY, cod));
+    }
+    let alheio = json!({ "quando": "espera", "acao": "quem", "profissional_id": b.casas[1].profissional });
+    assert_eq!(b.pede(0, Gerencia, "POST", "/regras", Some(alheio.clone())).await.0, S::NOT_FOUND);
+    assert_eq!(b.pede(0, Gerencia, "POST", "/regras/testar", Some(alheio)).await.0, S::NOT_FOUND);
+
+    marca(&b, 0, -25, "chegou", false).await;
+    marca(&b, 0, -10, "chegou", true).await;
+    marca(&b, 1, -90, "chegou", true).await;
+    let conta = async || -> (i64, i64, i64) {
+        sqlx::query_as("select (select count(*) from regra_versoes), (select count(*) from auditoria), (select count(*) from mensagens)")
+            .fetch_one(&b.dono).await.unwrap()
+    };
+    let antes = conta().await;
+    let t = json!({ "quando": "espera", "limite": 20, "acao": "quem" });
+    let r = b.pede(0, Gerencia, "POST", "/regras/testar", Some(t)).await.1;
+    let casos: Vec<bool> =
+        r["casos"].as_array().unwrap().iter().map(|c| c["acontece"].as_bool().unwrap()).collect();
+    assert_eq!(
+        (casos, &r["fez_algo"], &r["de_hoje"]),
+        (vec![true, false], &json!(false), &json!(true)),
+        "{r}"
+    );
+    let t = json!({ "quando": "noite", "acao": "manha", "exceto": "cedo", "caso": { "valor": 1200, "excecao": true } });
+    let r = b.pede(0, Gerencia, "POST", "/regras/testar", Some(t)).await.1;
+    assert_eq!(r["casos"][0]["porque"], "O horário é amanhã cedo. A exceção vale, e nada acontece.");
+    assert_eq!(conta().await, antes, "testar não grava nada");
+
+    for c in CARGOS.into_iter().filter(|c| *c != Gerencia) {
+        assert_eq!(b.pede(0, c, "GET", "/regras", None).await.0, S::FORBIDDEN);
+        assert_eq!(b.pede(0, c, "PATCH", &rota, Some(troca.clone())).await.0, S::FORBIDDEN);
+    }
+    let r = b
+        .pede(0, Recepcao, "POST", "/regras/testar", Some(json!({ "quando": "cart", "acao": "deixa" })))
+        .await;
+    assert_eq!(r.0, S::FORBIDDEN);
+    assert_eq!(b.pede(1, Gerencia, "GET", "/regras", None).await.1["itens"], json!([]));
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn ajuste_de_lista_fechada(dono: PgPool) {
+    let b = Banca::nova(dono, operacao::rotas()).await;
+    let muda = async |casa, c, chave: &str, valor: Value, versao: i32| {
+        b.pede(
+            casa,
+            c,
+            "PUT",
+            &format!("/ajustes/{chave}"),
+            Some(json!({ "valor": valor, "versao": versao })),
+        )
+        .await
+    };
+    let g = Cargo::Gerencia;
+    let l = b.pede(0, Cargo::Recepcao, "GET", "/ajustes", None).await.1;
+    assert_eq!((&l["itens"][0]["valor"], &l["itens"][0]["versao"]), (&json!(1000), &json!(0)));
+    assert_eq!(muda(0, Cargo::Recepcao, "papel", json!("a5"), 0).await.0, S::FORBIDDEN);
+    assert_eq!(muda(0, g, "inventado", json!(1), 0).await.0, S::NOT_FOUND);
+    assert_eq!(
+        codigo(&muda(0, g, "papel", json!("a3"), 0).await),
+        (S::UNPROCESSABLE_ENTITY, "fora_do_limite")
+    );
+    assert_eq!(muda(0, g, "papel", json!("a5"), 3).await.0, S::CONFLICT);
+    assert_eq!(muda(0, g, "papel", json!("a5"), 0).await.1["versao"], 1);
+    assert_eq!(codigo(&muda(0, g, "papel", json!("a4"), 0).await), (S::CONFLICT, "versao_antiga"));
+    assert_eq!(muda(0, g, "papel", json!("a4"), 1).await.1["versao"], 2);
+    let vizinha = b.pede(1, g, "GET", "/ajustes", None).await.1;
+    assert!(vizinha["itens"].as_array().unwrap().iter().all(|i| i["versao"] == 0));
+    let d: Value =
+        sqlx::query_scalar("select detalhe from auditoria where alvo = 'ajuste' order by id desc limit 1")
+            .fetch_one(&b.dono)
+            .await
+            .unwrap();
+    assert_eq!(d, json!({ "chave": "papel", "de": "a5", "para": "a4" }));
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn feriado_fecha_a_agenda(dono: PgPool) {
+    let b = Banca::nova(dono, operacao::rotas()).await;
+    let g = Cargo::Gerencia;
+    let dias = json!({ "dias": [{ "dia": 1, "de_min": 480, "ate_min": 1080 }, { "dia": 6, "de_min": 480, "ate_min": 720 }] });
+    assert_eq!(b.pede(0, Cargo::Recepcao, "PUT", "/horarios", Some(dias.clone())).await.0, S::FORBIDDEN);
+    assert_eq!(b.pede(0, g, "PUT", "/horarios", Some(dias.clone())).await.0, S::NO_CONTENT);
+    for ruim in [
+        json!([{ "dia": 7, "de_min": 1, "ate_min": 2 }]),
+        json!([{ "dia": 1, "de_min": 9, "ate_min": 9 }]),
+        json!([{ "dia": 1, "de_min": 1, "ate_min": 9 }, { "dia": 1, "de_min": 10, "ate_min": 19 }]),
+    ] {
+        assert_eq!(
+            b.pede(0, g, "PUT", "/horarios", Some(json!({ "dias": ruim }))).await.0,
+            S::UNPROCESSABLE_ENTITY
+        );
+    }
+    let h = b.pede(0, Cargo::Recepcao, "GET", "/horarios", None).await.1;
+    assert_eq!((&h["dias"], &h["feriados"]), (&dias["dias"], &json!([])));
+    assert_eq!(b.pede(1, g, "GET", "/horarios", None).await.1["dias"], json!([]));
+
+    let natal = json!({ "nome": "Natal" });
+    assert_eq!(
+        b.pede(0, Cargo::Recepcao, "PUT", "/feriados/2036-12-25", Some(natal.clone())).await.0,
+        S::FORBIDDEN
+    );
+    tipo(&b, 0).await;
+    sqlx::query("insert into compromissos (clinica_id, id, paciente_id, profissional_id, tipo_id, inicio, fim, criado_por) \
+        values ($1, gen_random_uuid(), $2, $3, $1, '2036-12-25 10:00-03', '2036-12-25 11:00-03', $4)")
+        .bind(b.casas[0].id).bind(b.casas[0].paciente).bind(b.casas[0].profissional).bind(b.casas[0].pessoas[&g].id)
+        .execute(&b.dono).await.unwrap();
+    let r = b.pede(0, g, "PUT", "/feriados/2036-12-25", Some(natal)).await;
+    assert_eq!(codigo(&r), (S::CONFLICT, "tem_compromisso"));
+    for nome in ["Natal", "Natal da equipe"] {
+        let c = json!({ "nome": nome, "manter": true });
+        assert_eq!(b.pede(0, g, "PUT", "/feriados/2036-12-25", Some(c)).await.0, S::OK);
+    }
+    let l: Vec<(String, i32)> =
+        sqlx::query_as("select motivo, (extract(epoch from fim - inicio) / 3600)::int from bloqueios")
+            .fetch_all(&b.dono)
+            .await
+            .unwrap();
+    assert_eq!(l, [("Natal da equipe".to_owned(), 24)]);
+    assert_eq!(b.pede(1, g, "DELETE", "/feriados/2036-12-25", None).await.0, S::NOT_FOUND);
+    assert_eq!(b.pede(0, g, "DELETE", "/feriados/2036-12-25", None).await.0, S::NO_CONTENT);
+    let n: i64 =
+        sqlx::query_scalar("select (select count(*) from bloqueios) + (select count(*) from feriados)")
+            .fetch_one(&b.dono)
+            .await
+            .unwrap();
+    assert_eq!(n, 0);
+    assert_eq!(b.pede(0, g, "DELETE", "/feriados/2036-12-25", None).await.0, S::NOT_FOUND);
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn mensagem_fica_pronta_e_nao_sai(dono: PgPool) {
+    use Cargo::{Enfermagem, Gerencia, Recepcao};
+    let b = Banca::nova(dono, operacao::rotas()).await;
+    let c = json!({ "id": novo_id(), "paciente_id": b.casas[0].paciente, "texto": "Sua consulta é amanhã.", "assunto": "confirmacao" });
+    assert_eq!(b.pede(0, Enfermagem, "POST", "/mensagens", Some(c.clone())).await.0, S::FORBIDDEN);
+    let (st, m) = b.pede(0, Recepcao, "POST", "/mensagens", Some(c.clone())).await;
+    assert_eq!((st, &m["situacao"], &m["sai_sozinha"]), (S::CREATED, &json!("pronta"), &json!(false)), "{m}");
+    assert!(m["aviso"].as_str().unwrap().starts_with("Nada foi enviado."));
+    let mut alheia = c.clone();
+    alheia["id"] = json!(novo_id());
+    alheia["paciente_id"] = json!(b.casas[1].paciente);
+    assert_eq!(b.pede(0, Recepcao, "POST", "/mensagens", Some(alheia)).await.0, S::NOT_FOUND);
+    let rota = |x: &str| format!("/mensagens/{}/{x}", m["id"].as_str().unwrap());
+    let v = |n: i32| Some(json!({ "versao": n }));
+    for x in ["aprovar", "enviada", "cancelar"] {
+        assert_eq!(b.pede(1, Gerencia, "POST", &rota(x), v(1)).await.0, S::NOT_FOUND);
+        assert_eq!(b.pede(0, Enfermagem, "POST", &rota(x), v(1)).await.0, S::FORBIDDEN);
+    }
+    // Quem pediu para não receber não recebe, mesmo que alguém esqueça.
+    let quer = async |sim: bool| {
+        sqlx::query(
+            "insert into consentimentos (clinica_id, id, paciente_id, finalidade, aceita, origem, quando) \
+            values ($1, gen_random_uuid(), $2, 'mensagens', $3, 'presencial', now())",
+        )
+        .bind(b.casas[0].id)
+        .bind(b.casas[0].paciente)
+        .bind(sim)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    };
+    quer(false).await;
+    assert_eq!(
+        codigo(&b.pede(0, Recepcao, "POST", &rota("aprovar"), v(1)).await),
+        (S::CONFLICT, "paciente_nao_quer")
+    );
+    quer(true).await;
+    assert_eq!(
+        codigo(&b.pede(0, Recepcao, "POST", &rota("enviada"), v(1)).await),
+        (S::CONFLICT, "fora_de_hora")
+    );
+    let a = b.pede(0, Recepcao, "POST", &rota("aprovar"), v(1)).await.1;
+    assert_eq!(
+        (&a["situacao"], &a["enviada_em"], &a["aprovada_por"]),
+        (&json!("aprovada"), &Value::Null, &json!("Recepcao"))
+    );
+    assert_eq!(
+        codigo(&b.pede(0, Recepcao, "POST", &rota("aprovar"), v(1)).await),
+        (S::CONFLICT, "versao_antiga")
+    );
+    let e = b.pede(0, Recepcao, "POST", &rota("enviada"), v(2)).await.1;
+    assert!(e["situacao"] == "enviada" && e["enviada_em"].is_string());
+    assert_eq!(
+        b.pede(0, Recepcao, "GET", "/mensagens?situacao=enviada", None).await.1["itens"][0]["id"],
+        m["id"]
+    );
+    assert_eq!(b.pede(1, Gerencia, "GET", "/mensagens?situacao=enviada", None).await.1["itens"], json!([]));
+    assert_eq!(b.pede(0, Recepcao, "GET", "/mensagens?situacao=x", None).await.0, S::UNPROCESSABLE_ENTITY);
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn suspensa_le_e_nao_escreve(dono: PgPool) {
+    let b = Banca::nova(dono, operacao::rotas()).await;
+    sqlx::query("insert into contratos (clinica_id, plano_id, situacao, aviso, responsavel) values ($1, 'clinica', 'suspensa', 'Falta o pagamento.', 'Sofia Lins')")
+        .bind(b.casas[0].id).execute(&b.dono).await.unwrap();
+    b.app.esquece(b.casas[0].id).await;
+    let c = json!({ "texto": "Ligar para o contador" });
+    let g = Cargo::Gerencia;
+    assert_eq!(
+        codigo(&b.pede(0, g, "POST", "/tarefas", Some(c.clone())).await),
+        (S::CONFLICT, "clinica_suspensa")
+    );
+    for rota in [
+        "/tarefas",
+        "/estoque",
+        "/recados",
+        "/mural",
+        "/regras",
+        "/horarios",
+        "/mensagens",
+        "/passagem",
+        "/ajustes",
+    ] {
+        assert_eq!(b.pede(0, g, "GET", rota, None).await.0, S::OK, "{rota}");
+    }
+    let p = painel(&b, 0, g).await;
+    assert_eq!(
+        (&p["decisoes"][0]["tipo"], &p["decisoes"][0]["texto"]),
+        (&json!("contrato"), &json!("Falta o pagamento."))
+    );
+    assert!(!tipos(&painel(&b, 0, Cargo::Recepcao).await).contains(&"contrato"));
+    assert_eq!(b.pede(1, g, "POST", "/tarefas", Some(c)).await.0, S::CREATED, "a outra clínica segue normal");
+}

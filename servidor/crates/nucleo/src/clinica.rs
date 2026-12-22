@@ -2,11 +2,19 @@
 
 use std::sync::Arc;
 
-use axum::{extract::FromRequestParts, http::request::Parts};
+use axum::{
+    extract::FromRequestParts,
+    http::{HeaderMap, header, request::Parts},
+};
 use serde::Serialize;
 use uuid::Uuid;
 
 use crate::{App, Erro, Resposta};
+
+/// `painel.<base>` é a plataforma. Nenhuma clínica pode ter este endereço, e o banco também recusa.
+pub const PAINEL: &str = "painel";
+/// O que a equipe ainda faz com a clínica suspensa, além de ler: entrar, sair e cuidar do próprio acesso.
+const LIVRES: [&str; 4] = ["/entrar", "/sair", "/eu/senha", "/acessos/encerrar"];
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
 pub struct Clinica {
@@ -17,6 +25,8 @@ pub struct Clinica {
     pub suave: String,
     pub logo: Option<String>,
     pub fuso: String,
+    /// A equipe lê e baixa os dados, mas não escreve. Vem do contrato, na plataforma.
+    pub suspensa: bool,
 }
 
 /// Extrator para rotas sem sessão, como a tela de entrar.
@@ -25,28 +35,50 @@ pub struct DoEndereco(pub Arc<Clinica>);
 impl FromRequestParts<App> for DoEndereco {
     type Rejection = Erro;
     async fn from_request_parts(p: &mut Parts, app: &App) -> Resposta<Self> {
-        let endereco = p
-            .headers
-            .get(axum::http::header::HOST)
-            .and_then(|h| h.to_str().ok())
-            .map(|h| h.rsplit_once(':').map_or(h, |(nome, _)| nome).to_ascii_lowercase())
-            .filter(|h| {
-                h.len() <= 253 && h.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'))
-            })
-            .ok_or(Erro::NaoEncontrado)?;
-        app.clinica_do_endereco(endereco).await?.map(Self).ok_or(Erro::NaoEncontrado)
+        let endereco = endereco(&p.headers).ok_or(Erro::NaoEncontrado)?;
+        let c = app.clinica_do_endereco(endereco).await?.ok_or(Erro::NaoEncontrado)?;
+        // Aqui passa todo pedido de clínica, com ou sem sessão: rota nova já nasce parada junto.
+        if c.suspensa && !p.method.is_safe() && !LIVRES.contains(&p.uri.path()) {
+            return Err(Erro::conflito(
+                "clinica_suspensa",
+                "A clínica está só para leitura. Dá para ver e baixar tudo, mas não mudar.",
+            ));
+        }
+        Ok(Self(c))
     }
 }
 
+fn endereco(h: &HeaderMap) -> Option<String> {
+    h.get(header::HOST)
+        .and_then(|h| h.to_str().ok())
+        .map(|h| h.rsplit_once(':').map_or(h, |(nome, _)| nome).trim_end_matches('.').to_ascii_lowercase())
+        .filter(|h| {
+            h.len() <= 253 && h.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'))
+        })
+}
+
 impl App {
+    /// O pedido veio para `painel.<base>`, o endereço da plataforma?
+    #[must_use]
+    pub fn no_painel(&self, h: &HeaderMap) -> bool {
+        endereco(h).is_some_and(|e| self.slug(&e) == Some(PAINEL))
+    }
+
+    fn slug<'a>(&self, endereco: &'a str) -> Option<&'a str> {
+        endereco.strip_suffix(self.config.dominio_base.as_str()).and_then(|s| s.strip_suffix('.'))
+    }
+
     async fn clinica_do_endereco(&self, endereco: String) -> Resposta<Option<Arc<Clinica>>> {
         if let Some(c) = self.clinicas.get(&endereco).await {
             return Ok(c);
         }
+        let slug = self.slug(&endereco);
+        if slug == Some(PAINEL) {
+            return Ok(None);
+        }
         let epoca = self.epoca();
-        let slug = endereco.strip_suffix(self.config.dominio_base.as_str()).and_then(|s| s.strip_suffix('.'));
         let achada: Option<Arc<Clinica>> = sqlx::query_as::<_, Clinica>(
-            "select id, slug, nome, cor, suave, logo, fuso from clinica_por_endereco($1, $2)",
+            "select id, slug, nome, cor, suave, logo, fuso, suspensa from clinica_por_endereco($1, $2)",
         )
         .bind(slug)
         .bind(&endereco)

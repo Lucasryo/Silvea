@@ -144,8 +144,9 @@ impl App {
         self.ajustes.invalidate(&clinica).await;
     }
 
-    /// Esquece tudo o que está em memória de uma clínica. Só dela: as outras seguem sem ir ao banco.
-    pub(crate) async fn esquece(&self, clinica: Uuid) {
+    /// Esquece tudo o que está em memória de uma clínica. Só dela: as outras seguem sem ir ao banco. Aos outros
+    /// servidores, publique o evento `cache`.
+    pub async fn esquece(&self, clinica: Uuid) {
         self.esquece_modulos(clinica).await;
         let sessoes: Vec<_> = self.sessoes.iter().filter(|(k, _)| k.0 == clinica).map(|(k, _)| *k).collect();
         for k in sessoes {

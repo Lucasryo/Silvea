@@ -1,0 +1,209 @@
+<script lang="ts">
+  import { sessao } from '../nucleo/sessao.svelte';
+  import { diaCheio, horaDe, partes } from '../nucleo/tempo';
+  import type { Clinica, Documento } from '../nucleo/tipos';
+  import Selo from '../pecas/Selo.svelte';
+  import { chave, exemplo, fixo, pedacos } from './texto';
+
+  /**
+   * A folha é o formulário: o que falta é uma lacuna no próprio texto, e quem escreve já vê como sai no papel.
+   * O que o sistema preenche aparece na cor da clínica até emitir.
+   */
+  interface Props {
+    d: Documento;
+    clinica: Clinica;
+    base: string;
+    titulo: string;
+    campos?: Record<string, string>;
+    sozinhos?: Record<string, string>;
+    onresponde?: ((campo: string, v: string) => void) | undefined;
+    papel?: boolean;
+  }
+  const { d, clinica, base, titulo, campos = {}, sozinhos = {}, onresponde, papel = false }: Props = $props();
+  const rascunho = $derived(d.situacao === 'rascunho');
+  const dia = $derived(d.emitido_em ? partes(d.emitido_em, sessao.fuso).dia : sessao.hoje);
+  const valor = (c: string): string => campos[chave(c)] ?? sozinhos[chave(c)] ?? '';
+</script>
+
+<article class={['folha', { papel, cancelada: d.situacao === 'cancelado' }]} aria-label="Folha do documento">
+  <header><Selo {clinica} t={papel ? 44 : 38} /><b>{clinica.nome}</b><span>{diaCheio(dia)}</span></header>
+  <h2>{titulo}</h2>
+  {#if rascunho}
+    <p class="texto">
+      {#each pedacos(base) as p, i (i)}{#if 't' in p}{p.t}{:else if fixo(p.campo) || !onresponde}<span class={sozinhos[chave(p.campo)] || campos[chave(p.campo)] ? 'auto' : 'falta'}>{valor(p.campo) || p.campo}</span>{:else}{const v = $derived(valor(p.campo))}<span class={['lacuna', { cheia: v }]}><i aria-hidden="true">{v || exemplo(p.campo)}&#8203;</i><textarea id="campo-{chave(p.campo)}" rows="1" aria-label={p.campo} placeholder={exemplo(p.campo)} maxlength="2000" value={v} oninput={(e) => onresponde(p.campo, e.currentTarget.value)}></textarea></span>{/if}{/each}
+    </p>
+  {:else}<p class="texto">{d.texto}</p>{/if}
+  <footer>
+    {#if d.assina !== 'paciente'}
+      <div class="ass"><b>{d.assina === 'recepcao' ? d.por : (d.profissional?.nome ?? d.por)}</b><span>{d.assina === 'recepcao' ? clinica.nome : (d.profissional?.conselho ?? '')}</span></div>
+    {/if}
+    {#if d.assina === 'paciente' || d.assina === 'os_dois'}
+      <div class="ass">
+        {#if d.paciente_assinatura?.traco}<svg viewBox="0 0 320 120" aria-label="Assinatura de {d.paciente_assinatura.nome}" role="img"><path d={d.paciente_assinatura.traco} /></svg>{/if}
+        <b>{d.paciente_assinatura?.nome ?? d.paciente.nome_social ?? d.paciente.nome}</b><span>{d.paciente_assinou_em ? `Paciente, em ${diaCheio(partes(d.paciente_assinou_em, sessao.fuso).dia)} às ${horaDe(d.paciente_assinou_em, sessao.fuso)}` : 'Paciente'}</span>
+      </div>
+    {/if}
+  </footer>
+  {#if d.resumo_hash}<p class="resumo">Registro interno {d.resumo_hash.slice(0, 16)}</p>{/if}
+  {#if d.situacao === 'cancelado'}<strong class="carimbo">Cancelado</strong>{/if}
+</article>
+
+<style>
+  .folha {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: 640px;
+    min-height: min(860px, 141cqw);
+    margin: 0 auto;
+    padding: clamp(24px, 7cqw, 56px);
+    border: 1px solid var(--linha-forte);
+    border-radius: 6px;
+    background: #fff;
+    box-shadow: var(--sombra);
+    font-size: 16px;
+    line-height: 1.75;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-bottom: 16px;
+    border-bottom: 2px solid var(--cor);
+  }
+  header b {
+    flex: 1;
+    font-size: 19px;
+    color: var(--link);
+    letter-spacing: -0.02em;
+  }
+  h2 {
+    margin: 34px 0 18px;
+    font-size: 22px;
+  }
+  .texto {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .auto {
+    color: var(--link);
+    font-weight: 500;
+  }
+  .falta {
+    padding: 1px 6px;
+    border-radius: 6px;
+    background: var(--atencao-suave);
+    color: #8a4800;
+  }
+  /* O texto invisível dá o tamanho, e o campo cobre exatamente esse espaço. */
+  .lacuna {
+    display: inline-grid;
+    max-width: 100%;
+    vertical-align: top;
+    border-radius: 6px;
+    background: var(--atencao-suave);
+    box-shadow: inset 0 -2px 0 var(--ambar);
+    transition: background-color 220ms, box-shadow 220ms;
+  }
+  .lacuna.cheia {
+    background: var(--nevoa);
+    box-shadow: inset 0 -1px 0 var(--linha-forte);
+  }
+  .lacuna:focus-within {
+    background: #fff;
+    box-shadow: 0 0 0 2px var(--cor);
+  }
+  .lacuna i,
+  .lacuna textarea {
+    grid-area: 1 / 1;
+    min-width: 90px;
+    padding: 0 8px;
+    font: inherit;
+    line-height: inherit;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .lacuna i {
+    visibility: hidden;
+  }
+  .lacuna textarea {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    outline: 0;
+    background: none;
+    resize: none;
+    overflow: hidden;
+  }
+  textarea::placeholder {
+    color: #8a4800;
+    opacity: 1;
+  }
+  footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 40px;
+    margin-top: auto;
+    padding-top: 80px;
+  }
+  .ass {
+    flex: 1 1 200px;
+    max-width: 280px;
+    border-top: 1px solid var(--tinta);
+    padding-top: 6px;
+    text-align: center;
+    font-size: 14px;
+    line-height: 1.4;
+    position: relative;
+  }
+  .ass b,
+  .ass span {
+    display: block;
+  }
+  .ass svg {
+    position: absolute;
+    left: 50%;
+    bottom: 100%;
+    height: 72px;
+    transform: translateX(-50%);
+  }
+  .ass path {
+    fill: none;
+    stroke: var(--tinta);
+    stroke-width: 2.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .resumo {
+    margin-top: 22px;
+    font-size: 11.5px;
+    color: var(--tinta-3);
+    text-align: center;
+  }
+  .cancelada .texto {
+    color: var(--tinta-3);
+    text-decoration: line-through;
+  }
+  .carimbo {
+    position: absolute;
+    left: 50%;
+    top: 46%;
+    padding: 6px 22px;
+    border: 3px solid var(--critico);
+    border-radius: 12px;
+    color: var(--critico);
+    font-size: 30px;
+    transform: translate(-50%, -50%) rotate(-14deg);
+  }
+  .papel {
+    max-width: none;
+    min-height: 262mm;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+    font-size: 12pt;
+  }
+</style>

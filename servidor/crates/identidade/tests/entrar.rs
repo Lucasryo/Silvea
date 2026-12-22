@@ -114,6 +114,7 @@ fn quem_assina(b: &Banca) -> nucleo::Sessao {
             suave: String::new(),
             logo: None,
             fuso: String::new(),
+            suspensa: false,
         }),
         usuario: c.pessoas[&Cargo::Profissional].id,
         nome: String::new(),

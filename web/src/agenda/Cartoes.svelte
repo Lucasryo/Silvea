@@ -139,21 +139,40 @@
       grid-template-columns: 1fr 1fr;
     }
   }
-  @media (max-width: 560px) {
+  /* No celular os quatro viram uma faixa que desliza: o próximo aparece pela metade e convida. */
+  @media (max-width: 760px) {
+    .cartoes {
+      display: flex;
+      gap: 8px;
+      margin-inline: -16px;
+      padding: 2px 16px;
+      overflow-x: auto;
+      scroll-snap-type: x proximity;
+      scroll-padding-inline: 16px;
+      scrollbar-width: none;
+    }
     .cartao {
+      flex: none;
       gap: 9px;
-      padding: 8px 10px 8px 8px;
+      min-height: 52px;
+      max-width: 78vw;
+      padding: 5px 14px 5px 6px;
+      border-radius: 14px;
+      scroll-snap-align: start;
     }
     .bola {
-      width: 40px;
-      height: 40px;
-      font-size: 16px;
+      width: 38px;
+      height: 38px;
+      font-size: 15px;
     }
     strong {
       font-size: 14px;
+      line-height: 1.25;
     }
     small {
       font-size: 12.5px;
+      line-height: 1.3;
+      white-space: nowrap;
     }
     .cartao :global(svg) {
       display: none;

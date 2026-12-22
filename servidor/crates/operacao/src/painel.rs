@@ -1,0 +1,736 @@
+//! O dia de quem abriu. Cada decisão nasce de um dado de verdade e diz o porquê. Só entra o que a pessoa pode ver.
+
+use axum::{Json, extract::State};
+use nucleo::{App, Cargo, Permissao as P, Resposta, Sessao, sessao::Quem};
+use serde::{Deserialize, Serialize};
+use sqlx::{FromRow, types::Json as Jsonb};
+use time::{Date, UtcOffset};
+use uuid::Uuid;
+
+use crate::{
+    ajustes::{FALTA_MIN, FALTA_MIN_PADRAO},
+    dia::{self, DoDia},
+    estoque::{self, Item, itens},
+    frases::{self, Regra},
+    tipos::Hora,
+};
+
+/// Mais do que isto na tela deixa de ser decisão e vira lista.
+const DECISOES: usize = 12;
+/// Lote que vence dentro disto e vai sobrar merece aviso hoje.
+const VENCE_LOGO: i64 = 30;
+
+#[derive(Debug, Serialize)]
+struct Acao {
+    texto: &'static str,
+    /// Tela que resolve, e o que abrir nela.
+    tela: &'static str,
+    id: Option<Uuid>,
+}
+
+#[derive(Debug, Serialize)]
+struct Decisao {
+    id: String,
+    tipo: &'static str,
+    titulo: String,
+    /// O porquê.
+    texto: String,
+    hora: Option<Hora>,
+    acao: Acao,
+    /// Menor vem antes.
+    #[serde(skip)]
+    peso: u8,
+    #[serde(skip)]
+    quem: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+struct NaClinica {
+    compromisso_id: Uuid,
+    paciente_id: Uuid,
+    nome: String,
+    profissional: String,
+    sala: Option<String>,
+    /// `chegou` espera, `atendimento` está com alguém.
+    situacao: String,
+    inicio: Hora,
+    ha_min: Option<i32>,
+    dura_min: i32,
+}
+
+#[derive(Debug, Default, Serialize)]
+struct Resumo {
+    em_atendimento: usize,
+    esperando: usize,
+    por_vir: usize,
+    atendidos: usize,
+    faltaram: usize,
+    texto: String,
+}
+
+#[derive(Serialize)]
+pub struct Painel {
+    agora: Hora,
+    frase: String,
+    decisoes: Vec<Decisao>,
+    na_clinica: Vec<NaClinica>,
+    resumo: Resumo,
+}
+
+/// Tudo o que não é a agenda, numa ida só. O que a pessoa não pode ver nem é procurado.
+#[derive(FromRow)]
+struct Resto {
+    agora: Hora,
+    hora: i32,
+    fuso_seg: i32,
+    regras: Jsonb<Vec<RegraDoBanco>>,
+    falta_min: Option<Jsonb<i64>>,
+    contrato: Option<Jsonb<Contrato>>,
+    estoque: Option<Jsonb<Vec<estoque::Linha>>>,
+    orcamentos: Option<Jsonb<Vec<Parado>>>,
+    avisos: Jsonb<Vec<Fila>>,
+    tarefas: Jsonb<Vec<Vencendo>>,
+    passagem: Option<Jsonb<Passou>>,
+    receitas: Jsonb<Vec<Rascunho>>,
+    mensagens: i64,
+}
+
+#[derive(Deserialize)]
+struct RegraDoBanco {
+    id: Uuid,
+    quando: String,
+    limite: Option<i32>,
+    acao: String,
+    exceto: Option<String>,
+    profissional_id: Option<Uuid>,
+    ligada: bool,
+}
+#[derive(Deserialize)]
+struct Contrato {
+    situacao: String,
+    aviso: Option<String>,
+}
+#[derive(Deserialize)]
+struct Parado {
+    id: Uuid,
+    titulo: String,
+    paciente: String,
+    dias: i64,
+    visto: bool,
+}
+#[derive(Deserialize)]
+struct Fila {
+    tipo: String,
+    quantos: i64,
+}
+#[derive(Deserialize)]
+struct Vencendo {
+    id: Uuid,
+    texto: String,
+    prazo: Hora,
+    de: String,
+}
+#[derive(Deserialize)]
+struct Passou {
+    id: Uuid,
+    de: String,
+}
+#[derive(Deserialize)]
+struct Rascunho {
+    id: Uuid,
+    paciente: String,
+    minutos: i32,
+}
+
+/// O que esta pessoa vê, além da agenda.
+struct Ve {
+    estoque: bool,
+    orcamentos: bool,
+    recados: bool,
+    avisos: Vec<&'static str>,
+}
+
+impl Ve {
+    async fn de(app: &App, s: &Sessao) -> Resposta<Self> {
+        let tem = |p| s.permissoes.tem(p);
+        let cuida = s.cargo == Cargo::Enfermagem || tem(P::GerenciarEquipe);
+        Ok(Self {
+            estoque: cuida && app.modulo_ligado(s, "estoque").await?,
+            orcamentos: tem(P::VenderPacote),
+            recados: app.modulo_ligado(s, "recados").await?,
+            avisos: [
+                ("alergia", P::VerProntuario),
+                ("cadastro", P::EditarPaciente),
+                ("orcamento", P::VenderPacote),
+            ]
+            .into_iter()
+            .filter(|(_, p)| tem(*p))
+            .map(|(t, _)| t)
+            .collect(),
+        })
+    }
+}
+
+pub async fn painel(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Painel>> {
+    s.exige(P::VerAgenda)?;
+    let ve = Ve::de(&app, &s).await?;
+    // Quem atende vê o próprio dia. Os outros, a clínica inteira.
+    let so_de = s.profissional.filter(|_| s.cargo == Cargo::Profissional);
+    let mut tx = app.tx(&s).await?;
+    let dia = dia::le(&mut tx, &s.clinica.fuso, so_de).await?;
+    let resto: Resto = sqlx::query_as(concat!(
+        "select now() as agora, extract(hour from now() at time zone $1)::int as hora, \
+           extract(epoch from (now() at time zone $1) - (now() at time zone 'UTC'))::int as fuso_seg, \
+           (select coalesce(json_agg(json_build_object('id', id, 'quando', quando, 'limite', limite, 'acao', acao, \
+                   'exceto', exceto, 'profissional_id', profissional_id, 'ligada', ligada) order by ordem, id), '[]') \
+              from regras) as regras, \
+           (select valor from ajustes where chave = $2) as falta_min, \
+           (select json_build_object('situacao', situacao, 'aviso', aviso) from contratos \
+              where $3 and situacao in ('atencao','suspensa','encerrada')) as contrato, \
+           case when $4 then (select coalesce(json_agg(x), '[]') from (",
+        itens!("where i.ativo limit 500"),
+        ") x) end as estoque, \
+           case when $5 then (select coalesce(json_agg(o), '[]') from ( \
+              select o.id, o.titulo, coalesce(p.nome_social, p.nome) as paciente, o.visto_em is not null as visto, \
+                     coalesce(floor(extract(epoch from now() - o.enviado_em) / 86400), 0)::bigint as dias \
+              from (select * from orcamentos where situacao = 'enviado' and chamar_em <= (now() at time zone $1)::date \
+                    order by chamar_em, id limit 3) o \
+              join pacientes p on p.clinica_id = o.clinica_id and p.id = o.paciente_id) o) end as orcamentos, \
+           (select coalesce(json_agg(a), '[]') from (select tipo, count(*) as quantos from avisos_paciente \
+              where conferido_em is null and tipo = any ($6) group by tipo order by tipo) a) as avisos, \
+           (select coalesce(json_agg(t), '[]') from (select t.id, t.texto, t.prazo, u.nome as de \
+              from tarefas t join usuarios u on u.clinica_id = t.clinica_id and u.id = t.de \
+              where $7 and t.feita_em is null and t.prazo < now() + interval '30 minutes' \
+                and (t.para = $8 or t.para_cargo = $9) order by t.prazo limit 3) t) as tarefas, \
+           (select json_build_object('id', g.id, 'de', u.nome) from passagens g \
+              join usuarios u on u.clinica_id = g.clinica_id and u.id = g.usuario_id \
+              where $7 and g.para = $8 and g.lida_em is null and g.dia >= (now() at time zone $1)::date - 3 \
+              order by g.criada_em desc limit 1) as passagem, \
+           (select coalesce(json_agg(r), '[]') from ( \
+              select r.id, coalesce(p.nome_social, p.nome) as paciente, \
+                     floor(extract(epoch from now() - r.criada_em) / 60)::int as minutos \
+              from (select * from receitas where situacao = 'rascunho' and profissional_id = $10 \
+                      and criada_em > now() - interval '7 days' order by criada_em limit 5) r \
+              join pacientes p on p.clinica_id = r.clinica_id and p.id = r.paciente_id) r) as receitas, \
+           (select count(*) from (select 1 from mensagens where $11 and situacao = 'pronta' limit 100) m) as mensagens"
+    ))
+    .bind(&s.clinica.fuso)
+    .bind(FALTA_MIN)
+    .bind(s.permissoes.tem(P::ConfigurarModulos))
+    .bind(ve.estoque)
+    .bind(ve.orcamentos)
+    .bind(&ve.avisos)
+    .bind(ve.recados)
+    .bind(s.usuario)
+    .bind(s.cargo.nome())
+    .bind(s.profissional.filter(|_| s.permissoes.tem(P::Prescrever)))
+    .bind(s.permissoes.tem(P::GerenciarCampanhas))
+    .fetch_one(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(monta(&s, &dia, resto)))
+}
+
+fn monta(s: &Sessao, dia: &[DoDia], mut r: Resto) -> Painel {
+    let itens: Vec<Item> =
+        r.estoque.take().map(|e| e.0.into_iter().map(Item::from).collect()).unwrap_or_default();
+    let regras: Vec<Regra> = std::mem::take(&mut r.regras.0)
+        .into_iter()
+        .map(|x| Regra {
+            id: x.id,
+            quando: x.quando,
+            limite: x.limite,
+            acao: x.acao,
+            exceto: x.exceto,
+            profissional: x.profissional_id,
+            ligada: x.ligada,
+        })
+        .collect();
+    let mut decisoes = junta(da_agenda(s, dia, &regras, &r));
+    decisoes.extend(do_resto(&r, &regras));
+    let hoje = r.agora.0.to_offset(fuso(r.fuso_seg)).date();
+    decisoes.extend(do_estoque(&itens, hoje));
+    decisoes.sort_by_key(|d| (d.peso, d.hora));
+    let faltam = decisoes.len();
+    decisoes.truncate(DECISOES);
+
+    let na_clinica: Vec<NaClinica> = dia
+        .iter()
+        .filter(|c| matches!(c.situacao.as_str(), "chegou" | "atendimento"))
+        .map(|c| NaClinica {
+            compromisso_id: c.id,
+            paciente_id: c.paciente_id,
+            nome: c.paciente.clone(),
+            profissional: c.profissional.clone(),
+            sala: c.sala.clone(),
+            situacao: c.situacao.clone(),
+            inicio: c.inicio,
+            ha_min: c.ha(r.agora),
+            dura_min: c.dura(),
+        })
+        .collect();
+    let conta = |s: &[&str]| dia.iter().filter(|c| s.contains(&c.situacao.as_str())).count();
+    let mut resumo = Resumo {
+        em_atendimento: conta(&["atendimento"]),
+        esperando: conta(&["chegou"]),
+        por_vir: conta(&["marcado", "confirmado"]),
+        atendidos: conta(&["finalizado"]),
+        faltaram: conta(&["faltou"]),
+        texto: String::new(),
+    };
+    resumo.texto = resumo_escrito(&resumo, faltam);
+    Painel { frase: manchete(dia, r.hora, r.agora), agora: r.agora, decisoes, na_clinica, resumo }
+}
+
+fn fuso(segundos: i32) -> UtcOffset {
+    UtcOffset::from_whole_seconds(segundos).unwrap_or(UtcOffset::UTC)
+}
+
+fn hora_local(h: Hora, fuso_seg: i32) -> String {
+    let h = h.0.to_offset(fuso(fuso_seg));
+    format!("{:02}:{:02}", h.hour(), h.minute())
+}
+
+/// "1 hora e 5 minutos", para gente ler.
+fn tempo(min: i32) -> String {
+    let n = |n: i32, um: &str, muitos: &str| format!("{n} {}", if n == 1 { um } else { muitos });
+    match (min / 60, min % 60) {
+        (0, m) => n(m, "minuto", "minutos"),
+        (h, 0) => n(h, "hora", "horas"),
+        (h, m) => format!("{} e {}", n(h, "hora", "horas"), n(m, "minuto", "minutos")),
+    }
+}
+
+fn da_agenda(s: &Sessao, dia: &[DoDia], regras: &[Regra], r: &Resto) -> Vec<Decisao> {
+    let (move_fila, marca) = (s.permissoes.tem(P::MovimentarFila), s.permissoes.tem(P::EditarAgenda));
+    let tolera = r.falta_min.as_ref().map_or(FALTA_MIN_PADRAO, |v| v.0);
+    // Quanto mediu, se passou do limite da regra que vale para este caso.
+    let passou = |c: &DoDia, quando: &str| -> Option<i32> {
+        let mede = c.mede(quando, r.agora)?;
+        let limite = frases::limite(regras, quando, c.caso())?;
+        frases::quando(quando)?.vale(limite, mede).then_some(mede)
+    };
+    let mut l = vec![];
+    for c in dia {
+        let hora = hora_local(c.inicio, r.fuso_seg);
+        let nova = |tipo, peso, titulo, texto, acao| Decisao {
+            id: format!("{tipo}-{}", c.id),
+            tipo,
+            titulo,
+            texto,
+            hora: Some(c.inicio),
+            acao: Acao { texto: acao, tela: "agenda", id: Some(c.id) },
+            peso,
+            quem: Some(c.paciente.clone()),
+        };
+        if move_fila && let Some(n) = passou(c, "espera") {
+            l.push(nova(
+                "espera",
+                0,
+                format!("{} espera há {}", c.paciente, tempo(n)),
+                format!("A consulta é às {hora}, com {}.", c.profissional),
+                "Ver a fila",
+            ));
+        }
+        if move_fila && let Some(n) = passou(c, "passa") {
+            let depois = dia
+                .iter()
+                .filter(|o| o.profissional_id == c.profissional_id && o.inicio > c.inicio)
+                .find(|o| matches!(o.situacao.as_str(), "marcado" | "confirmado" | "chegou"));
+            let texto = depois.map_or_else(
+                || format!("A consulta de {} ia até {}.", c.paciente, hora_local(c.fim, r.fuso_seg)),
+                |o| format!("{} é às {} e vai atrasar também.", o.paciente, hora_local(o.inicio, r.fuso_seg)),
+            );
+            l.push(nova(
+                "atraso",
+                1,
+                format!("{} passou {} do horário", c.profissional, tempo(n)),
+                texto,
+                "Ver a agenda",
+            ));
+        }
+        if marca && let Some(n) = passou(c, "conf") {
+            l.push(nova(
+                "confirmar",
+                2,
+                format!("{} ainda não confirmou", c.paciente),
+                format!("A consulta é às {hora}, daqui a {}, com {}.", tempo(n), c.profissional),
+                "Ligar para confirmar",
+            ));
+        }
+        if marca && let Some(n) = c.atrasado(r.agora).filter(|n| i64::from(*n) >= tolera) {
+            l.push(nova(
+                "nao_chegou",
+                2,
+                format!("{} não chegou", c.paciente),
+                format!("Era às {hora}, há {}. Ligue ou marque a falta.", tempo(n)),
+                "Ver a agenda",
+            ));
+        }
+    }
+    l
+}
+
+/// Dez pessoas atrasadas são um problema só: viram uma decisão, e as outras não somem da tela.
+fn junta(mut l: Vec<Decisao>) -> Vec<Decisao> {
+    let grupos = [
+        ("espera", "pessoas esperam há tempo demais", "Ver a fila"),
+        ("nao_chegou", "pessoas não chegaram", "Ver a agenda"),
+        ("confirmar", "pessoas ainda não confirmaram", "Ver a agenda"),
+    ];
+    for (tipo, titulo, acao) in grupos {
+        let mut dele = l.iter().filter(|d| d.tipo == tipo);
+        let quantas = dele.clone().count();
+        let nomes: Vec<&str> = dele.by_ref().take(3).filter_map(|d| d.quem.as_deref()).collect();
+        let (Some(primeira), true) = (l.iter().find(|d| d.tipo == tipo), quantas > 3) else { continue };
+        let uma = Decisao {
+            id: format!("{tipo}-varias"),
+            tipo,
+            titulo: format!("{quantas} {titulo}"),
+            texto: format!("Entre elas, {}.", nomes.join(", ")),
+            hora: primeira.hora,
+            acao: Acao { texto: acao, tela: "agenda", id: None },
+            peso: primeira.peso,
+            quem: None,
+        };
+        l.retain(|d| d.tipo != tipo);
+        l.push(uma);
+    }
+    l
+}
+
+fn quantos(n: i64, um: &str, muitos: &str) -> String {
+    format!("{n} {}", if n == 1 { um } else { muitos })
+}
+
+fn do_resto(r: &Resto, regras: &[Regra]) -> Vec<Decisao> {
+    let nova = |tipo: &'static str, chave: String, peso, titulo, texto, acao: Acao| Decisao {
+        id: format!("{tipo}-{chave}"),
+        tipo,
+        titulo,
+        texto,
+        hora: None,
+        acao,
+        peso,
+        quem: None,
+    };
+    let vai = |texto, tela, id| Acao { texto, tela, id };
+    let mut l = vec![];
+    if let Some(Jsonb(c)) = &r.contrato {
+        let titulo = if c.situacao == "atencao" {
+            "O contrato pede atenção"
+        } else {
+            "A clínica está só para leitura"
+        };
+        let texto = c.aviso.clone().unwrap_or_else(|| "Fale com o Silvea.".into());
+        l.push(nova(
+            "contrato",
+            "clinica".into(),
+            0,
+            titulo.into(),
+            texto,
+            vai("Ver", "configuracoes", None),
+        ));
+    }
+    if let Some(Jsonb(g)) = &r.passagem {
+        l.push(nova(
+            "passagem",
+            g.id.to_string(),
+            1,
+            format!("{} passou o dia para você", g.de),
+            "Leia e confirme com o PIN. As tarefas passam a ser suas.".into(),
+            vai("Ler a passagem", "interno", Some(g.id)),
+        ));
+    }
+    for a in &r.avisos.0 {
+        // Só a conta: de quem é, e o que disse, abre no prontuário, onde a leitura fica registrada.
+        let (titulo, texto, acao, tela) = match a.tipo.as_str() {
+            "alergia" => (
+                quantos(a.quantos, "aviso de alergia para conferir", "avisos de alergia para conferir"),
+                "Um paciente contou pelo celular. Confira antes da próxima receita.",
+                "Conferir",
+                "prontuario",
+            ),
+            "cadastro" => (
+                quantos(a.quantos, "cadastro mudou pelo celular", "cadastros mudaram pelo celular"),
+                "O paciente corrigiu um dado. Ele só vale depois que alguém conferir.",
+                "Conferir",
+                "pacientes",
+            ),
+            _ => (
+                quantos(a.quantos, "paciente respondeu ao orçamento", "pacientes responderam ao orçamento"),
+                "A resposta chegou pelo celular e espera alguém fechar.",
+                "Ver a resposta",
+                "orcamentos",
+            ),
+        };
+        let peso = if a.tipo == "alergia" { 1 } else { 3 };
+        l.push(nova("aviso", a.tipo.clone(), peso, titulo, texto.into(), vai(acao, tela, None)));
+    }
+    for t in &r.tarefas.0 {
+        let quando = hora_local(t.prazo, r.fuso_seg);
+        let texto = if t.prazo < r.agora {
+            format!("Era para as {quando}. Quem pediu foi {}.", t.de)
+        } else {
+            format!("É para as {quando}. Quem pediu foi {}.", t.de)
+        };
+        let mut d = nova(
+            "tarefa",
+            t.id.to_string(),
+            3,
+            t.texto.clone(),
+            texto,
+            vai("Ver a tarefa", "interno", Some(t.id)),
+        );
+        d.hora = Some(t.prazo);
+        l.push(d);
+    }
+    if let Some(limite) = frases::limite(regras, "semass", frases::Caso::default()) {
+        for x in r.receitas.0.iter().filter(|x| x.minutos > limite).take(3) {
+            l.push(nova(
+                "receita",
+                x.id.to_string(),
+                2,
+                format!("Falta assinar a receita de {}", x.paciente),
+                format!("Está em rascunho há {}. Sem assinatura ela não vale.", tempo(x.minutos)),
+                vai("Abrir a receita", "receita", Some(x.id)),
+            ));
+        }
+    }
+    for o in r.orcamentos.iter().flat_map(|o| &o.0) {
+        let visto = if o.visto { "O paciente já abriu" } else { "O paciente ainda não abriu" };
+        l.push(nova(
+            "orcamento",
+            o.id.to_string(),
+            4,
+            format!("{} não respondeu ao orçamento", o.paciente),
+            format!(
+                "{}, enviado há {}. {visto}, e já é dia de chamar.",
+                o.titulo,
+                quantos(o.dias, "dia", "dias")
+            ),
+            vai("Chamar", "orcamentos", Some(o.id)),
+        ));
+    }
+    if r.mensagens > 0 {
+        let n = if r.mensagens >= 100 { "Mais de 99".into() } else { r.mensagens.to_string() };
+        let titulo = if r.mensagens == 1 {
+            "1 mensagem espera aprovação".into()
+        } else {
+            format!("{n} mensagens esperam aprovação")
+        };
+        let texto = "Nada sai sozinho: aprove, copie e mande pelo telefone da clínica.";
+        l.push(nova(
+            "mensagem",
+            "prontas".into(),
+            5,
+            titulo,
+            texto.into(),
+            vai("Ver mensagens", "mensagens", None),
+        ));
+    }
+    l
+}
+
+fn do_estoque(itens: &[Item], hoje: Date) -> Vec<Decisao> {
+    let nova = |tipo: &'static str, chave: String, titulo, texto, id| Decisao {
+        id: format!("{tipo}-{chave}"),
+        tipo,
+        titulo,
+        texto,
+        hora: None,
+        acao: Acao { texto: "Ver o estoque", tela: "estoque", id },
+        peso: 4,
+        quem: None,
+    };
+    let unidade = |i: &Item, n: i64| format!("{n} {}", if n == 1 { &i.unidade } else { &i.unidades });
+    let mut l = vec![];
+    let acabam: Vec<&Item> = itens.iter().filter(|i| i.previsao.pedir).collect();
+    if acabam.len() > 2 {
+        let nomes: Vec<&str> = acabam.iter().take(3).map(|i| i.nome.as_str()).collect();
+        l.push(nova(
+            "estoque",
+            "acabam".into(),
+            format!("{} itens acabam antes da próxima entrega", acabam.len()),
+            format!("Entre eles, {}.", nomes.join(", ")),
+            None,
+        ));
+    } else {
+        for i in acabam {
+            let p = &i.previsao;
+            let titulo = match p.falta_dias {
+                _ if p.saldo == 0 => format!("{}: acabou", i.nome),
+                Some(0) => format!("{}: acaba hoje", i.nome),
+                d => format!("{}: acaba em {}", i.nome, quantos(d.unwrap_or(0), "dia", "dias")),
+            };
+            let texto = format!(
+                "No armário, {}. Uma entrega leva {}.",
+                unidade(i, p.saldo),
+                quantos(i.entrega_dias.into(), "dia", "dias")
+            );
+            l.push(nova("estoque", i.id.to_string(), titulo, texto, Some(i.id)));
+        }
+    }
+    let sobras = itens.iter().filter_map(|i| {
+        let v = i.previsao.vence_antes.first()?;
+        // Com lote já vencido, o recado de baixo é o que importa.
+        (i.previsao.vencido == 0).then_some((i, v))
+    });
+    for (i, v) in sobras.filter(|(_, v)| (v.vence_em.0 - hoje).whole_days() <= VENCE_LOGO).take(2) {
+        let dias = (v.vence_em.0 - hoje).whole_days().max(0);
+        l.push(nova(
+            "validade",
+            i.id.to_string(),
+            format!(
+                "{}: {} {} vencer",
+                i.nome,
+                unidade(i, v.quantidade),
+                if v.quantidade == 1 { "vai" } else { "vão" }
+            ),
+            format!(
+                "O lote vence em {}. No ritmo de hoje, não dá tempo de usar tudo.",
+                quantos(dias, "dia", "dias")
+            ),
+            Some(i.id),
+        ));
+    }
+    let vencidos: Vec<&str> =
+        itens.iter().filter(|i| i.previsao.vencido > 0).map(|i| i.nome.as_str()).collect();
+    if let Some(primeiro) = vencidos.first() {
+        let titulo = if vencidos.len() == 1 {
+            format!("{primeiro}: lote vencido no armário")
+        } else {
+            format!("{} itens com lote vencido no armário", vencidos.len())
+        };
+        let texto = "O sistema já não deixa usar. Descarte e registre a perda.";
+        l.push(nova("vencido", "lotes".into(), titulo, texto.into(), None));
+    }
+    l
+}
+
+fn extenso(n: usize, um: &str, dois: &str) -> String {
+    let nomes = ["Três", "Quatro", "Cinco", "Seis", "Sete", "Oito", "Nove", "Dez"];
+    match n {
+        1 => um.into(),
+        2 => dois.into(),
+        3..=10 => nomes[n - 3].into(),
+        _ => n.to_string(),
+    }
+}
+
+fn resumo_escrito(r: &Resumo, faltam: usize) -> String {
+    let em = match r.em_atendimento {
+        0 => "Ninguém em atendimento agora.".into(),
+        1 => "Um paciente em atendimento.".into(),
+        n => format!("{} pacientes em atendimento.", extenso(n, "", "Dois")),
+    };
+    let espera = match faltam {
+        0 => "Nada mais espera por você.".into(),
+        1 => "Uma coisa espera por você.".into(),
+        n => format!("{} coisas esperam por você.", extenso(n, "", "Duas")),
+    };
+    format!("{em} {espera}")
+}
+
+fn manchete(dia: &[DoDia], hora: i32, agora: Hora) -> String {
+    let turno = match hora {
+        0..12 => "Manhã",
+        12..18 => "Tarde",
+        _ => "Noite",
+    };
+    if dia.is_empty() {
+        return "Ninguém marcado para hoje.".into();
+    }
+    if dia.iter().all(|c| matches!(c.situacao.as_str(), "finalizado" | "faltou")) {
+        return "O dia terminou. Todos foram atendidos.".into();
+    }
+    let atraso = dia.iter().filter_map(|c| c.mede("passa", agora).map(|n| (n, c))).max_by_key(|(n, _)| *n);
+    let ritmo = match atraso {
+        Some((n, c)) if n >= 10 => format!("{} passou {} do horário.", c.profissional, tempo(n)),
+        _ => format!("{turno} no horário."),
+    };
+    let esperam: Vec<&DoDia> = dia.iter().filter(|c| c.situacao == "chegou").collect();
+    match esperam[..] {
+        [] => ritmo,
+        [c] => {
+            let nome = c.paciente.split_whitespace().next().unwrap_or(&c.paciente);
+            format!("{ritmo} {nome} já chegou.")
+        }
+        _ => format!("{ritmo} {} pessoas esperam.", extenso(esperam.len(), "", "Duas")),
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use time::macros::datetime;
+
+    use super::*;
+
+    const AGORA: Hora = Hora(datetime!(2026-12-21 13:20 UTC));
+
+    fn c(nome: &str, situacao: &str, inicio: i64) -> DoDia {
+        let h = |m| Hora(AGORA.0 + time::Duration::minutes(m));
+        DoDia {
+            id: Uuid::now_v7(),
+            paciente_id: Uuid::now_v7(),
+            paciente: nome.into(),
+            particular: true,
+            profissional_id: Uuid::nil(),
+            profissional: "Dra. Marina".into(),
+            sala: None,
+            inicio: h(inicio),
+            fim: h(inicio + 45),
+            situacao: situacao.into(),
+            encaixe: false,
+            chegou_em: Some(h(-8)),
+            comecou_em: (situacao == "atendimento").then(|| h(inicio)),
+        }
+    }
+
+    #[test]
+    fn manchete_como_na_tela() {
+        let dia = [c("Nair Coelho", "atendimento", -5), c("Bruno Lacerda", "chegou", 40)];
+        assert_eq!(manchete(&dia, 10, AGORA), "Manhã no horário. Bruno já chegou.");
+        let dia = [c("Nair Coelho", "atendimento", -65)];
+        assert_eq!(manchete(&dia, 14, AGORA), "Dra. Marina passou 20 minutos do horário.");
+        assert_eq!(manchete(&[], 10, AGORA), "Ninguém marcado para hoje.");
+        assert_eq!(manchete(&[c("A", "finalizado", 0)], 10, AGORA), "O dia terminou. Todos foram atendidos.");
+    }
+
+    #[test]
+    fn muita_gente_igual_vira_uma_decisao() {
+        let l = |n: usize| {
+            let uma = |i| Decisao {
+                id: format!("nao_chegou-{i}"),
+                tipo: "nao_chegou",
+                titulo: String::new(),
+                texto: String::new(),
+                hora: None,
+                acao: Acao { texto: "", tela: "agenda", id: None },
+                peso: 2,
+                quem: Some(format!("Pessoa {i}")),
+            };
+            junta((0..n).map(uma).collect())
+        };
+        assert_eq!(l(3).len(), 3);
+        let juntas = l(5);
+        assert_eq!((juntas.len(), juntas[0].titulo.as_str()), (1, "5 pessoas não chegaram"));
+        assert_eq!(juntas[0].texto, "Entre elas, Pessoa 0, Pessoa 1, Pessoa 2.");
+    }
+
+    #[test]
+    fn resumo_por_extenso() {
+        let r = Resumo { em_atendimento: 2, ..Resumo::default() };
+        assert_eq!(resumo_escrito(&r, 3), "Dois pacientes em atendimento. Três coisas esperam por você.");
+        assert_eq!(
+            resumo_escrito(&Resumo::default(), 1),
+            "Ninguém em atendimento agora. Uma coisa espera por você."
+        );
+    }
+
+    #[test]
+    fn hora_no_fuso_da_clinica() {
+        assert_eq!(hora_local(AGORA, -3 * 3600), "10:20");
+        assert_eq!(tempo(61), "1 hora e 1 minuto");
+    }
+}

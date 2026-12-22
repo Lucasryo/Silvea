@@ -1,0 +1,24 @@
+import { describe, expect, it } from 'vitest';
+import { chave, pedacos, situacao, tracos, valores } from './texto';
+
+const BASE = 'Atesto que [nome do paciente] veio (hoje) em [data], das [hora de chegada] às [hora de saída].\n[exames]';
+describe('texto do documento', () => {
+  it('separa campo de colchete solto', () => {
+    expect(pedacos('a [b] c [d\ne] []')).toEqual([{ t: 'a ' }, { campo: 'b' }, { t: ' c [d\ne] []' }]);
+    expect(chave(' Hora de  Saída ')).toBe('hora de saida');
+  });
+  it('lê o que o servidor preencheu, sem confundir com o que falta', () => {
+    const t = 'Atesto que Nair Coelho veio (hoje) em 21/12/2026, das 10:05 às [hora de saída].\nHemograma\nGlicemia';
+    expect(valores(BASE, t)).toEqual({ 'nome do paciente': 'Nair Coelho', data: '21/12/2026', 'hora de chegada': '10:05', exames: 'Hemograma\nGlicemia' });
+    expect(valores(BASE, 'outro texto')).toEqual({});
+  });
+  it('miniatura marca o que pergunta', () => {
+    const l = tracos(BASE).flat();
+    expect(l.filter((x) => x.tom === 'cor')).toHaveLength(4);
+    expect(l.filter((x) => x.tom === 'ambar')).toHaveLength(1);
+  });
+  it('a situação tem palavra, não só cor', () => {
+    expect(situacao({ situacao: 'aguarda_paciente', visto_em: null, paciente_assinou_em: null }, String).t).toBe('Espera o paciente');
+    expect(situacao({ situacao: 'emitido', visto_em: '09:00', paciente_assinou_em: null }, String).t).toBe('Visto às 09:00');
+  });
+});

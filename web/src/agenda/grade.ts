@@ -86,6 +86,20 @@ export function fechados(abertas: Faixa[], r: Faixa): (Faixa & { nome: string })
   }));
 }
 
+/** Por que um horário fica fora do expediente, em uma frase. Vazio quando cabe. `dia` vem como "na terça". */
+export function foraDoExpediente(abertas: Faixa[], f: Faixa, dia: string): string {
+  const l = [...abertas].sort((a, b) => a.de - b.de);
+  const primeira = l[0];
+  const ultima = l[l.length - 1];
+  if (!primeira || !ultima) return `Não atende ${dia}.`;
+  if (livres([f], l).length === 0) return '';
+  const h = (m: number): string => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  if (f.de < primeira.de) return `Começa às ${h(f.de)}, e o expediente ${dia} abre às ${h(primeira.de)}.`;
+  if (f.ate > ultima.ate) return `Vai até as ${h(f.ate)}, e o expediente ${dia} fecha às ${h(ultima.ate)}.`;
+  const vao = livres([{ de: primeira.de, ate: ultima.ate }], l).find((v) => cruza(v, f))!;
+  return `Cai no intervalo ${dia}, das ${h(vao.de)} às ${h(vao.ate)}.`;
+}
+
 /** Os passos que a tela oferece. Quem confere de verdade é o servidor. */
 export const PASSOS: Record<Situacao, Situacao[]> = {
   marcado: ['confirmado', 'chegou', 'atendimento', 'faltou', 'cancelado'],

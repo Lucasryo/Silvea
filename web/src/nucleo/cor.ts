@@ -26,3 +26,12 @@ export function legivel(cor: string, fundo = '#FFFFFF', minimo = 4.5): string {
   for (let i = 0; i < 24 && contraste(hex(c), fundo) < minimo; i++) c = [c[0] * 0.92, c[1] * 0.92, c[2] * 0.92];
   return hex(c);
 }
+
+/** Põe a cor da clínica na página toda. Quem abre é a equipe ou o paciente. */
+export function vesteCor(c: { nome: string; cor: string; suave: string }): void {
+  const r = document.documentElement.style;
+  r.setProperty('--cor', c.cor);
+  r.setProperty('--suave', c.suave);
+  r.setProperty('--link', legivel(c.cor, c.suave));
+  document.title = c.nome;
+}

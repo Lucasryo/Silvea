@@ -21,7 +21,7 @@
 <!-- svelte-ignore a11y_interactive_supports_focus -->
 <div bind:this={caixa} class={['seg', { cheio }]} role="radiogroup" aria-label={nome} onkeydown={anda}>
   {#each opcoes as o (o.v)}
-    <button role="radio" aria-checked={o.v === valor} tabindex={o.v === valor ? 0 : -1} onclick={() => onmuda(o.v)}>{o.t}</button>
+    <button type="button" role="radio" aria-checked={o.v === valor} tabindex={o.v === valor ? 0 : -1} onclick={() => onmuda(o.v)}>{o.t}</button>
   {/each}
 </div>
 

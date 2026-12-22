@@ -42,20 +42,34 @@ Repasse, uma vez só por atendimento e nunca para cancelado:
 | `PUT /metas/{mes}` [DefinirMetas] `{versao, valor}` | Quanto a clínica quer que sobre. `versao` 0 cria |
 
 ## Operação (`servidor/crates/operacao`)
+Nome de paciente em recado, tarefa e mensagem vem em `paciente: {id, nome}` para quem tem `VerFichaPaciente` e `{oculto: true}` para os outros. O que a pessoa escreve no texto livre aparece para todo o canal. Eventos ao vivo, só com o id: `estoque` (o item), `recado` (o canal), `tarefa` (também na passagem), `mural`, `mensagem` e `bloqueio` (horário ou feriado mudou, chega como `recarregue`).
+
 | Rota | O que faz |
 |---|---|
-| `GET /painel` [VerAgenda] | O dia de quem abriu: `{agora, frase, decisoes: [{id, tipo, titulo, texto, acao}], na_clinica, resumo}`, conforme o cargo |
-| `GET /estoque` [módulo `estoque`] | Item com lotes, uso por dia (30 dias), `acaba_em`, `falta_dias`, `vence_antes` |
-| `POST /estoque/itens`, `PATCH /estoque/itens/{id}` [GerenciarEquipe] | |
-| `POST /estoque/movimentos` `{id?, item_id, tipo, quantidade, lote?, vence_em?, destino?, motivo?}` | Uso sai do lote que vence primeiro, no servidor. 409 `sem_saldo` |
-| `GET /estoque/itens/{id}/movimentos?cursor` | |
-| `GET /recados`, `GET /recados/{canal_id}?cursor`, `POST /recados/{canal_id}` `{id?, texto, paciente_id?}`, `PUT /recados/{id}/resposta`, `POST /recados/{canal_id}/lido` [módulo `recados`] | Só quem está no canal. Nome de paciente com link respeita a permissão de quem lê |
-| `GET /tarefas`, `POST /tarefas`, `POST /tarefas/{id}/feita` `{versao}` | |
-| `GET /passagem?dia`, `POST /passagem`, `POST /passagem/{id}/lida`, `GET /mural`, `POST`, `DELETE` | |
-| `GET /ajustes`, `PUT /ajustes/{chave}` [ConfigurarModulos] `{valor, versao}` | Chaves e limites no código |
-| `GET /horarios`, `PUT /horarios`, `PUT /feriados/{dia}`, `DELETE` [GerenciarEquipe] | A agenda respeita |
-| `GET /regras`, `POST`, `PATCH /regras/{id}`, `PUT /regras/ordem`, `POST /regras/testar` [ConfigurarModulos] | Traz também as que protegem o paciente, com `fixa: true` |
-| `GET /mensagens?situacao`, `POST /mensagens/{id}/aprovar`, `POST /mensagens/{id}/cancelar` [GerenciarCampanhas] | Sem canal contratado, fica aprovada e parada, e a tela diz isso |
+| `GET /painel` [VerAgenda] | O dia de quem abriu, numa ida: `{agora, frase, decisoes: [{id, tipo, titulo, texto, hora, acao: {texto, tela, id}}], na_clinica: [{compromisso_id, paciente_id, nome, profissional, sala, situacao, inicio, ha_min, dura_min}], resumo: {em_atendimento, esperando, por_vir, atendidos, faltaram, texto}}`. Profissional vê a própria agenda, os outros a clínica. Até 12 decisões, a mais urgente primeiro; `texto` é o porquê. Tipos: `contrato`, `espera`, `atraso`, `passagem`, `aviso`, `confirmar`, `nao_chegou`, `receita`, `tarefa`, `orcamento`, `estoque`, `validade`, `vencido`, `mensagem`. Mais de três iguais de `espera`, `nao_chegou` ou `confirmar` viram uma, com `acao.id` nulo. Aviso de alergia vem só como contagem, e só para quem abre prontuário |
+| `GET /estoque` [módulo `estoque`] | `{itens: [{id, nome, unidade, unidades, passo, entrega_dias, ativo, saldo, vencido, uso_por_dia, falta_dias, acaba_em, vence_antes: [{lote_id, quantidade, vence_em}], pedir, lotes: [{id, lote, vence_em, saldo, vencido}], versao}]}`. O uso é a média de 30 dias. `saldo` não conta o vencido. `pedir` é acabar antes de a entrega chegar |
+| `POST /estoque/itens` `{id?, nome, unidade, unidades, passo?, entrega_dias?}`, `PATCH /estoque/itens/{id}` `{versao, ..., ativo?}` [GerenciarEquipe] | 409 `nome_repetido` |
+| `POST /estoque/movimentos` `{id?, item_id, tipo, quantidade, lote?, vence_em?, destino?, motivo?}` | `entrada`, `uso`, `perda` ou `contagem` (a quantidade contada). Devolve o item novo e `movimentos: [{lote, quantidade}]`. Uso sai do lote que vence primeiro e pode sair de dois. Perda e contagem pedem motivo. 409 `sem_saldo`, `lote_vencido` |
+| `GET /estoque/itens/{id}/movimentos?cursor` | `{itens: [{id, tipo, quantidade, lote, destino, motivo, por, quando}], cursor}` |
+| `GET /recados` [módulo `recados`, como tudo até o mural] | Conversas da pessoa: `{itens: [{id, nome, direta, pessoas, novos, ultimo: {de, texto, enviado_em}, versao}]}`. `novos` vai até 100, que quer dizer 100 ou mais |
+| `POST /recados/canais` `{id?, nome, pessoas}`, `PATCH /recados/canais/{id}` `{versao, nome?, pessoas?}` [GerenciarEquipe] | `pessoas` é a lista inteira. Cuidar do canal não dá direito a ler |
+| `POST /recados/direta` `{usuario_id}` | Abre a conversa de duas pessoas, sempre a mesma |
+| `GET /recados/{canal_id}?cursor` | Do mais novo para o mais velho: `{itens: [{id, de, texto, paciente, enviado_em, respostas, tarefa}], cursor}`. Fora do canal é 404, até para a gerência |
+| `POST /recados/{canal_id}` `{id?, texto, paciente_id?}`, `POST /recados/{canal_id}/lido` `{ate?}` | `ate` é o último recado visto; sem ele, tudo até agora |
+| `PUT /recados/{id}/resposta` `{resposta}` | `entendi`, `ja_vou`, `feito`, `em_10` ou nulo para tirar |
+| `GET /tarefas?feitas&cursor`, `POST /tarefas` `{id?, texto, para?, para_cargo?, paciente_id?, recado_id?, prazo?}` | Sem `para` nem `para_cargo`, é de quem criou. Cada um vê as suas, as do cargo e as que pediu; GerenciarEquipe vê todas |
+| `POST /tarefas/{id}/feita` `{versao, feita?}` | `feita: false` desfaz |
+| `GET /passagem?dia`, `POST /passagem` `{id?, para, texto, tarefas: [ids]}` | Quem passou, quem recebe e a gerência veem. 422 `tarefa_de_outro` |
+| `POST /passagem/{id}/lida` `{pin}` | Só quem recebe. As tarefas abertas da lista passam a ser dela |
+| `GET /mural`, `POST /mural` `{id?, titulo, texto?, ate?}`, `DELETE /mural/{id}` [GerenciarEquipe para escrever], `POST /mural/{id}/lido` | `leram` é a conta; `faltam`, com nomes, só para quem publica |
+| `GET /ajustes`, `PUT /ajustes/{chave}` [ConfigurarModulos para mudar] `{valor, versao}` | `{itens: [{chave, nome, aceita, padrao, valor, cumpre, versao}]}`. `versao` 0 é nunca mexido. `aceita` diz o tipo e os limites. Chaves: `desconto_livre`, `falta_min`, `parado_min`, `papel`, `horario_mensagens`, `encarregado_dados`. `cumpre: false` é ajuste guardado que nenhuma parte obedece ainda |
+| `GET /horarios` [VerAgenda], `PUT /horarios` [GerenciarEquipe] `{dias: [{dia, de_min, ate_min}]}` | A semana inteira de uma vez; dia que não vem fica fechado. O `GET` traz também `feriados: [{dia, nome}]` de hoje em diante |
+| `PUT /feriados/{dia}` `{nome, manter?}`, `DELETE /feriados/{dia}` [GerenciarEquipe] | Cria um bloqueio do dia inteiro, que a agenda respeita. Com gente marcada, 409 `tem_compromisso`, e `manter: true` fecha assim mesmo sem desmarcar |
+| `GET /regras` [ConfigurarModulos] | `{itens: [{id, frase, quando, limite, acao, exceto, profissional_id, ligada, fixa, cumpre, vencida_por, historico, versao}], fixas: [{id, frase, porque, fixa}], pecas: {quando, acoes, exceto}}`. `pecas` é a lista fechada do que dá para escolher; peça serve quando a `area` do gatilho está em `areas`. `cumpre: true` é regra que o painel já aplica (`conf`, `espera`, `passa`, `semass`); as outras ficam escritas até a tela dona obedecer. `vencida_por` é a regra de cima que manda o contrário |
+| `POST /regras` `{id?, quando, limite?, acao, exceto?, profissional_id?, nota?}`, `PATCH /regras/{id}` `{versao, ..., ligada?, nota?}`, `PUT /regras/ordem` `{ids}` | A frase sai do servidor. 409 `fixa` para as que protegem o paciente. `ids` é a lista inteira. Até 60 por clínica |
+| `POST /regras/testar` `{quando, limite?, acao, exceto?, profissional_id?, caso?: {valor, excecao}}` | `{frase, cumpre, de_hoje, casos: [{caso, acontece, porque}], fez_algo: false}`. Sem `caso`, usa a agenda de hoje para `conf`, `espera` e `passa`. Não grava nada |
+| `GET /mensagens?situacao&cursor` [GerenciarCampanhas] | Sem `situacao`, as prontas. Cada uma traz `telefone`, `paciente_aceita`, `sai_sozinha: false` e `aviso`, porque não há canal contratado: a tela oferece copiar |
+| `POST /mensagens` `{id?, paciente_id, texto, assunto, assunto_id?, sair_em?}`, `POST /mensagens/{id}/aprovar`, `/enviada`, `/cancelar` `{versao}` | Assuntos: `confirmacao`, `aviso`, `retorno`. `aprovar` não envia. `enviada` é a pessoa dizendo que mandou por fora. 409 `paciente_nao_quer` quando a última resposta sobre mensagens foi não |
 
 ## Documentos e paciente (`servidor/crates/documentos`)
 `assina` diz de quem é a palavra: `profissional`, `recepcao`, `paciente` ou `os_dois`. Com `profissional` ou `os_dois` o documento é **clínico**: ler pede também `VerProntuario` e entra no histórico; escrever, emitir e cancelar é só de quem prescreve, no próprio nome. Os outros pedem `ColherAssinaturaPaciente`. Atestado, exame e encaminhamento são sempre clínicos. Todas as rotas de documento pedem `VerDocumentos`.
@@ -142,16 +156,22 @@ Situações: `rascunho`, `assinada`, `em_curso` (a primeira checagem põe), `enc
 ## Identidade, acessos e marca (`servidor/crates/identidade`)
 | Rota | O que faz |
 |---|---|
-| `GET /acessos` [GerenciarUsuarios] | Quem está dentro, aparelho, desde quando, sinais estranhos e entradas recusadas |
-| `POST /acessos/encerrar` `{usuario_id? , todos_menos_eu?}` | |
-| `GET /marca`, `PUT /marca` [ConfigurarModulos] `{nome, subtitulo, cor, suave, logo, selo, endereco, cnpj, cnes}` | Recusa cor com contraste abaixo de 4,5:1. Logo em SVG é limpo no servidor |
+| `GET /acessos` [GerenciarUsuarios] | `{sessoes: [{id, pessoa: {id, nome, cargo}, aparelho: {tipo, nome}, desde, visto_em, minha, sinais: [{id, texto}]}], recusadas: [{pessoa, tentativas, presa, ultima_em}]}`. Aparelho é `pc`, `cel`, `tab` ou `outro`. Sinais: `aparelho_novo` (não está nas 30 entradas anteriores da pessoa) e `hora` (entrou entre 22:00 e 06:00). `pessoa` nula em `recusadas` é e-mail que não é da equipe; o e-mail não sai |
+| `POST /acessos/encerrar` `{sessao_id}`, `{usuario_id}` ou `{todos_menos_eu: true}` | Cai na hora. A tela de quem pede nunca cai junto. Devolve `{encerradas}` |
+| `GET /marca`, `PUT /marca` [ConfigurarModulos] `{versao, nome, subtitulo, cor, suave, logo, selo, endereco, cnpj, cnes}` | Sempre a marca inteira. 422 `contraste_baixo` quando a cor fica abaixo de 4,5 para 1 sobre o branco ou sobre a suave. `logo` é o texto do SVG ou um endereço de dados SVG ou PNG, até 48 KB; volta sempre como endereço de dados. O SVG é escrito de novo só com desenho, e `tirado` conta o que saiu. CNPJ com ou sem pontos, com letra também |
+
+`Clinica`, em `/clinica` e `/eu`, traz `suspensa`. Com ela, toda escrita responde 409 `clinica_suspensa`, menos entrar, sair, trocar a senha e encerrar acessos. Ler e baixar continuam.
 
 ## Plataforma (`servidor/crates/plataforma`)
-Só no endereço `painel.<base>`, com outra sessão e outro papel no banco, que não enxerga paciente, prontuário nem agenda.
+Só no endereço `painel.<base>`, com outra sessão (cookie `silvea_plataforma`, 8 horas) e outro papel no banco, que não enxerga paciente, prontuário nem agenda. Nos outros endereços `/plataforma/*` é 404, e em `painel` todo o resto da API é 404. A primeira pessoa nasce no servidor: `silvea plataforma <e-mail> <nome>`, com a senha na entrada padrão.
+
+`ClinicaDaPlataforma`: `{id, nome, slug, endereco, cor, area, situacao, passo, aviso, plano: {id, nome}, responsavel, desde, usuarios, modulos: [ids ligados], usada_em, versao}`. Situações: `implantacao`, `ativa`, `atencao`, `suspensa`, `encerrada`. A implantação tem 5 passos.
 
 | Rota | O que faz |
 |---|---|
-| `POST /plataforma/entrar`, `POST /plataforma/sair` | |
-| `GET /plataforma/clinicas?situacao&busca` | Nome, área, situação, plano, módulos ligados, responsável, última vez usada |
-| `POST /plataforma/clinicas` `{id?, nome, slug, plano, responsavel, email}` | Cria a clínica, o contrato, a primeira gerência e as listas iniciais numa transação |
-| `PATCH /plataforma/clinicas/{id}` `{versao, plano?, situacao?, passo?}` | Suspender avisa e deixa ler e baixar os dados, nunca apaga |
+| `POST /plataforma/entrar` `{email, senha}`, `POST /plataforma/sair`, `GET /plataforma/eu` | Cinco erros prendem por 5 minutos |
+| `GET /plataforma/planos` | `{itens: [{id, nome, preco, usuarios_ate}]}` |
+| `GET /plataforma/clinicas?situacao&busca&cursor` | `{itens: [ClinicaDaPlataforma], cursor, somas: {situação: n}}` |
+| `POST /plataforma/clinicas` `{id?, nome, slug, plano, area?, responsavel, email}` | Cria a clínica, o contrato, a primeira gerência e as listas iniciais numa transação. `senha_inicial` aparece só nesta resposta; repetir com o mesmo `id` antes de alguém entrar sorteia outra, depois vem nula. 409 `slug_repetido`, 422 `slug_reservado` |
+| `PATCH /plataforma/clinicas/{id}` `{versao, plano?, situacao?, passo?, area?, responsavel?, aviso?}` | Suspender e encerrar pedem `aviso`, que a gerência lê no painel. Nunca apaga |
+| `GET /plataforma/historico?clinica_id&cursor` | `{itens: [{id, quando, acao, quem, clinica, detalhe}], cursor}` |

@@ -1,0 +1,73 @@
+/** O segredo do endereço e a conversa com o servidor. Nada daqui vai para registro, nem sai desta aba. */
+import { ErroApi, pede, type Opcoes } from '../nucleo/api';
+
+const CHAVE = 'silvea.p.link';
+const RASCUNHO = 'silvea.p.rascunho';
+let segredo = '';
+const cofre = {
+  le: (k: string): string | null => {
+    try {
+      return sessionStorage.getItem(k);
+    } catch {
+      return null;
+    }
+  },
+  poe: (k: string, v: string | null): void => {
+    try {
+      if (v === null) sessionStorage.removeItem(k);
+      else sessionStorage.setItem(k, v);
+    } catch {
+      /* navegador sem espaço: a memória da página basta */
+    }
+  },
+};
+
+/** Lê o segredo do `#`, tira da barra e guarda só nesta aba, para recarregar sem perder. */
+export function pega(): boolean {
+  const novo = location.hash.slice(1);
+  const antes = cofre.le(CHAVE) ?? '';
+  if (location.hash) history.replaceState(null, '', location.pathname);
+  segredo = /^[0-9a-f]{64}$/.test(novo) ? novo : novo ? '' : antes;
+  if (segredo !== antes) cofre.poe(RASCUNHO, null);
+  cofre.poe(CHAVE, segredo || null);
+  return segredo !== '';
+}
+export const rascunho = {
+  le: <T>(): { v: T; versao: number } | null => {
+    try {
+      return JSON.parse(cofre.le(RASCUNHO) ?? 'null') as { v: T; versao: number } | null;
+    } catch {
+      return null;
+    }
+  },
+  poe: (v: unknown, versao: number): void => cofre.poe(RASCUNHO, JSON.stringify({ v, versao })),
+  tira: (): void => cofre.poe(RASCUNHO, null),
+};
+
+/** Todo pedido daqui pode ir de novo: o servidor reconhece a repetição. */
+export const chama = <T>(metodo: 'POST' | 'PUT', caminho: string, corpo: unknown = {}, o: Opcoes = {}): Promise<T> =>
+  pede<T>(metodo, `/p${caminho}`, corpo, { publica: true, repete: true, ...o, cabecalhos: { 'x-link': segredo } });
+
+export const passa = (e: unknown): boolean => e instanceof ErroApi && (e.status === 0 || e.status >= 500);
+/** Não desiste por causa da internet: espera voltar e manda de novo. Quem toca uma vez não toca duas. */
+export async function insiste<T>(f: () => Promise<T>, esperando: (sim: boolean) => void): Promise<T> {
+  for (;;) {
+    try {
+      const r = await f();
+      esperando(false);
+      return r;
+    } catch (e) {
+      esperando(passa(e));
+      if (!passa(e)) throw e;
+      await new Promise<void>((ok) => {
+        const fim = (): void => {
+          clearTimeout(t);
+          removeEventListener('online', fim);
+          ok();
+        };
+        const t = setTimeout(fim, 5000 + Math.random() * 5000);
+        addEventListener('online', fim);
+      });
+    }
+  }
+}

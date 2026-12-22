@@ -1,0 +1,133 @@
+# O produto inteiro
+
+O que o Silvea faz por quem trabalha na clínica, e as decisões que valem para todas as áreas. `PLANO.md` diz a ordem, `API*.md` o contrato.
+
+## Quem usa e o que precisa resolver sem pedir ajuda
+
+| Pessoa | Precisa |
+|---|---|
+| Recepção | Marcar, remarcar, encaixar, receber quem chega, cobrar, dar recibo e comprovante, trocar o tipo ou o profissional, imprimir agenda e ficha, e **desfazer** qualquer um desses passos |
+| Profissional | Ver o que mudou desde a última vez, escrever, prescrever, pedir exame, emitir documento, assinar com o próprio certificado, corrigir sem apagar o que já assinou |
+| Enfermagem | Triagem, checagem de infusão, material usado, passagem do turno |
+| Financeiro | Caixa, estorno, contas, repasse, recibo, nota, glosa, fechar e **reabrir** o mês com registro |
+| Gerência e dona | RDO do dia e do mês, relatórios, nota dos pacientes, quem fez o quê, regras, módulos, equipe |
+| Contador | Notas, recibos e movimento do mês num arquivo só |
+| Paciente | Link no celular: chegada, pré-consulta, documento, orçamento, comprovante, opinião |
+| Nós | Criar clínica, plano, módulos, ajuda, sem ver paciente |
+
+## Desfazer
+
+A reclamação mais comum de clínica é não conseguir voltar um passo. Aqui, **toda ação ou se desfaz, ou diz antes que não se desfaz e o que fazer no lugar**.
+
+1. Depois de cada ação a tela mostra "Desfazer" na hora. Passado esse momento, o passo continua na história do horário, do paciente e do lançamento, com o mesmo botão.
+2. Antes de desfazer, a pessoa vê **o que volta, o que fica e o que vai junto**. Nada acontece em cadeia sem aparecer nessa lista.
+3. O que depende um do outro se desfaz junto, na ordem certa e numa transação só, se a pessoa aprovar. Exemplo: desfazer a chegada de quem já pagou mostra o pagamento e oferece o estorno.
+4. Desfazer também se desfaz (refazer), enquanto ninguém mexeu depois.
+5. Nada é apagado: o histórico guarda o que foi feito, quem desfez, quando e por quê.
+6. Se alguém mexeu depois, não passa por cima: explica o que mudou e oferece o caminho.
+
+| Peso | Pede | Exemplos |
+|---|---|---|
+| Leve | um toque | chegada, confirmação, chamada, falta, troca de horário, profissional, sala, tipo ou convênio, encaixe, tarefa, recado, lista de espera |
+| Com motivo | motivo | cancelamento, atendimento aberto na pessoa errada, finalizado sem evolução, orçamento fechado ou recusado, uso de estoque, produção, cadastro juntado |
+| Forte | PIN e motivo | recebimento, estorno, desconto, repasse fechado, recibo, nota fiscal, documento emitido, receita assinada, desligar pessoa |
+
+**O que por lei não volta** tem saída própria, sempre no mesmo lugar do botão:
+- Evolução encerrada: adendo, ou "registrada no paciente errado", que risca com motivo e continua legível para auditoria.
+- Receita e documento assinados: cancelar e fazer outro já preenchido com o mesmo conteúdo.
+- Nota fiscal: cancelar no prazo do município ou substituir.
+- Recibo: cancelar com motivo e emitir outro. O número não se repete.
+- Mensagem já enviada ao paciente: o sistema diz que já saiu e prepara a correção.
+
+Quem fez desfaz o próprio passo no mesmo dia. Passo de outra pessoa ou de outro dia pede `DesfazerDosOutros`.
+
+## Papel
+
+Todo documento sai do servidor em PDF, igual na tela, no e-mail, na impressora e na assinatura.
+- Uma casa só: `servidor/crates/papel`, com Typst dentro do servidor. Texto de pessoa entra como **dado**, nunca como código do modelo.
+- Timbre com logo e cor da clínica, nome, CNPJ, CNES, endereço, telefone. Rodapé com página, código e QR de conferência. Fonte embutida, PDF marcado para leitor de tela, bom em preto e branco e em papel já timbrado.
+- A4, A5 e bobina de 80 mm onde fizer sentido (comprovante, recibo, senha).
+- Documento emitido é o arquivo guardado, com o hash dele. Reimprimir devolve o mesmo arquivo.
+
+| Família | Peças |
+|---|---|
+| Clínico | receita simples, receita de controle especial em duas vias, atestado de afastamento, comparecimento, acompanhante, aptidão, laudo, relatório, pedido de exame, encaminhamento, orientações, termo, folha de infusão, plano da arcada |
+| Recepção | comprovante de agendamento, agenda do dia e da semana, ficha do paciente, ficha de atendimento em branco, etiqueta, senha |
+| Dinheiro | recibo, segunda via, recibo anual para o imposto de renda, orçamento, demonstrativo de repasse, comprovante de estorno |
+| Gestão | RDO, relatórios, histórico |
+
+**Controlados.** O sistema classifica a receita, monta a de controle especial em duas vias e confere quantidade e validade com o que a clínica configurou. Notificação A e B em papel é talonário: o sistema registra o número. A versão eletrônica só vale emitida por sistema ligado ao SNCR da Anvisa (RDC 1.000/2025), então fica desligada até haver essa ligação, e a tela diz isso.
+
+**Identificação** (Resolução CFM 2.381/2024): nome, CRM com UF, RQE quando houver, nome e CPF do paciente, data, contato e endereço do profissional. O que faltar é pedido antes de emitir, uma vez, e fica no cadastro.
+
+## Assinatura com certificado A1
+
+- O profissional envia o arquivo `.pfx` e a senha **uma vez**, no perfil. O servidor abre, confere titular, CPF, validade e cadeia ICP-Brasil, e mostra quem é antes de guardar. A senha do arquivo não é guardada.
+- A chave fica cifrada com duas metades: a do servidor (`SILVEA_COFRE`, fora do banco) e o **PIN da pessoa**. Quem tiver só o banco, só o servidor ou os dois sem o PIN não assina. Trocar o PIN sabendo o antigo leva o certificado junto; esqueceu o PIN, envia o certificado de novo.
+- Assinar pede o PIN e mostra o documento. Assinar em lote mostra a lista e pede um PIN só.
+- PAdES, política AD-RB da ICP-Brasil, com os OIDs de documento de saúde do ITI. O QR segue o guia do validador do ITI.
+- Sem certificado, nada muda no trabalho: a folha sai com a linha para assinar à mão e **nunca** diz "assinado digitalmente".
+- Certificado vencendo avisa 30, 7 e 1 dia antes. Remover apaga a chave. O que já foi assinado continua válido.
+- O certificado da empresa, para nota fiscal, é outro, guardado só com a chave do servidor, e só emite nota.
+
+## Dinheiro do paciente
+
+- **Recibo:** numerado por clínica, sem buraco escondido (cancelado aparece). Pagador pode ser outra pessoa, com CPF. Recibo anual por paciente.
+- **Profissional pessoa física:** a Receita Federal exige o Receita Saúde no aplicativo dela. O sistema lista o que falta lançar lá, não finge que lançou.
+- **Nota de serviço:** padrão nacional (DPS). Fila com situação clara, tentativa repetida sem nota em dobro, cancelar e substituir. Cada clínica liga com o próprio certificado e confere em teste antes de valer.
+
+## RDO e relatórios
+
+- **RDO** (relatório diário de operações): cada número em Dia e Acumulado, com a definição embaixo. Marcados, atendidos, faltas, cancelamentos, encaixes, ocupação, primeira vez, produção por profissional e tipo, recebido por forma, saiu, saldo, estornos, descontos, a receber, notas, estoque crítico, opinião dos pacientes, o que foi desfeito.
+- O dia fecha sozinho de madrugada e guarda a foto. O que mudar depois aparece como "mudou depois do fechamento", com quem e por quê. Ninguém precisa abrir nem fechar caixa.
+- Todo relatório usa a mesma forma: filtros, números de topo, tabela com total, definições, e sai em PDF, planilha e CSV. Um número só tem uma conta: a tela, o RDO e o relatório chamam a mesma função.
+
+## Opinião do paciente (NPS)
+
+De 0 a 10 e uma frase, pelo link, depois do atendimento. Uma vez por visita, no máximo uma por mês. Nota até 6 vira tarefa para a gerência no mesmo dia. O profissional vê a própria nota; comentário só com quem tem permissão. Nunca escolher quem recebe o convite pela nota esperada.
+
+## Trazer a clínica para dentro
+
+Importar pacientes, agenda e procedimentos de planilha, com prévia, duplicados à vista e **desfazer a importação inteira**. Levar tudo embora quando quiser, em arquivo aberto.
+
+## Régua de recursos
+
+O cliente escolheu o salte.app como referência de recurso e acabamento. Lido no site deles em 22/12/2026. Usamos como régua, com desenho, texto e marca nossos: nada de lá é copiado.
+
+| Lá existe | Aqui | Onde queremos passar na frente |
+|---|---|---|
+| Agenda, confirmação, espera por vaga | pronto | desfazer completo, encaixe que diz quanto atrasa os outros |
+| Painel de chamadas, recepção | em construção (agenda) | chega pelo celular, sem totem |
+| Caixa, cobrança, boleto, Pix, nota, repasse | caixa e repasse prontos, nota na 0034 | conta do repasse aberta linha a linha, mês reaberto com registro |
+| Prontuário, consulta transcrita, hipóteses durante a consulta | corpo e arcada em 3D prontos, consulta falada na 0037 | a frase vira ação na margem, e a pessoa vê de onde saiu cada linha |
+| Funil, retorno, campanhas, caixa de entrada, automações | 0036 | a mesma pessoa do contato à consulta, sem recadastrar |
+| Plano da clínica com carteirinha | 0036 | cálculo do que foi usado, à vista do paciente |
+| Pedido de exame e laudo pronto | 0032 e 0035 | resultado vira linha no tempo |
+| Tudo que a IA fez, com motivo, demora e custo | 0037 | desfazer também o que a IA fez |
+| Segundo fator, aparelhos, PIN, permissão por cargo | acessos e PIN prontos, segundo fator na 0035 | certificado A1 que nem nós conseguimos usar |
+
+### Consulta falada
+Com consentimento do paciente registrado antes de gravar, e um sinal visível enquanto grava. O texto sai separado por quem falou e vira rascunho nos títulos da evolução, cada frase ligada ao trecho de onde veio. Nada entra na evolução sem a pessoa aceitar. O áudio é apagado depois que a pessoa encerra, salvo decisão da clínica. A gravação não vai para serviço nenhum que a clínica não tenha ligado.
+O que chama atenção na conversa ("disse que o remédio não adiantou, e na outra consulta contou que dorme mal") aparece como **lembrete com a fonte**, nunca como diagnóstico.
+
+### IA
+Um lugar só, `servidor/crates/ia`, com o fornecedor atrás de uma porta trocável e a chave fora do banco. Sem chave, o que é por regra continua funcionando e a tela não promete o que não há. Cada pedido grava quem pediu, o que foi visto, a sugestão, o que a pessoa fez com ela, o tempo e o custo, com teto por clínica. Três níveis por assunto: só sugere, prepara e espera o sim, faz sozinha (nunca para o que é clínico nem para dinheiro). Vai para fora só o mínimo, sem nome nem CPF, e só com o módulo ligado pela clínica.
+
+### Comercial
+Contato que chega (WhatsApp, site, indicação) vira cartão num funil com valor por etapa; quem marca vira paciente sem redigitar. Recuperação de falta, retorno vencido, orçamento parado e aniversário são listas do dia com a mensagem pronta. Só recebe campanha quem autorizou, e sair leva um toque.
+
+### Plano da clínica
+A clínica vende o próprio plano: o que inclui, preço por mês, carência, dependentes, carteirinha no celular com QR, uso à vista, cobrança mensal prevista no caixa e cancelamento com a conta feita. Não é plano de saúde: a tela e o termo dizem isso, e um advogado confere antes de vender.
+
+## Migrações reservadas
+
+| Número | Assunto | Quem |
+|---|---|---|
+| 0030 | desfazer | agenda |
+| 0031 | certificados e assinatura | clinico |
+| 0032 | papel e documentos | clinico |
+| 0033 | relatórios, RDO e opinião | alicerce |
+| 0034 | recibos e notas | agenda |
+| 0035 | cadastro completo, juntar, importar, anexos, exames, segundo fator | alicerce |
+| 0036 | contatos, funil, campanhas, plano da clínica | agenda |
+| 0037 | IA e consulta falada | clinico |

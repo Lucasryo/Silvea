@@ -8,17 +8,21 @@ export interface Malha {
   min: Ponto;
   max: Ponto;
   centro: Ponto;
+  /** O que o arquivo diz a mais desta peça, como os eixos de um dente. */
+  x?: unknown;
 }
 
 /** Cada arquivo tem um cabeçalho JSON e, por camada, posições em diferença com zigue-zague e índices pelo mais alto. */
 export function abreModelo(buf: ArrayBuffer): Map<string, Malha> {
   const b = new Uint8Array(buf);
   const n = b[0]! | (b[1]! << 8) | (b[2]! << 16);
-  const cab = JSON.parse(new TextDecoder().decode(b.subarray(4, 4 + n))) as [string, number, number, Ponto, number][];
+  const cab = JSON.parse(new TextDecoder().decode(b.subarray(4, 4 + n))) as [string, number, number, Ponto, number, unknown?][];
   const r = new Map<string, Malha>();
   let j = 4 + n;
-  for (const [nome, nv, nf, lo, lado] of cab) {
-    r.set(nome, camada(b, j, nv, nf, lo, lado));
+  for (const [nome, nv, nf, lo, lado, x] of cab) {
+    const m = camada(b, j, nv, nf, lo, lado);
+    if (x) m.x = x;
+    r.set(nome, m);
     j += nv * 7 + nf * 9;
   }
   return r;

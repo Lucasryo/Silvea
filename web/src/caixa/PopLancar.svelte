@@ -1,0 +1,102 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import CampoReais from '../dinheiro/CampoReais.svelte';
+  import Chips from '../dinheiro/Chips.svelte';
+  import { tudo } from '../dinheiro/fonte.svelte';
+  import Quando from '../dinheiro/Quando.svelte';
+  import type { Convenio, Forma, Lancamento } from '../dinheiro/tipos';
+  import { pede, recado } from '../nucleo/api';
+  import { avisos } from '../nucleo/avisos.svelte';
+  import { divide, reais } from '../nucleo/dinheiro';
+  import { uuid7 } from '../nucleo/id';
+  import { sessao } from '../nucleo/sessao.svelte';
+  import { diaCurto, somaDias } from '../nucleo/tempo';
+  import type { Centavos, Dia } from '../nucleo/tipos';
+  import AchaPaciente from '../pecas/AchaPaciente.svelte';
+  import type { Origem } from '../pecas/lugar';
+  import Passo from '../pecas/Passo.svelte';
+  import Pop from '../pecas/Pop.svelte';
+  import Segmento from '../pecas/Segmento.svelte';
+  import { CATEGORIAS, datas, FORMAS } from './rio';
+  /** Lançar é prever: nada conta como dinheiro até alguém confirmar. */
+  const { de, dia, onfecha, onmudou }: { de: Origem; dia: Dia; onfecha: () => void; onmudou: (l: Lancamento) => void } = $props();
+  const id = uuid7();
+  let tipo = $state<'entrada' | 'saida'>('saida');
+  let descricao = $state('');
+  let valor = $state<Centavos | null>(null);
+  // svelte-ignore state_referenced_locally
+  let vence = $state<Dia>(dia < sessao.hoje ? sessao.hoje : dia);
+  let parcelas = $state(1);
+  let categoria = $state<string>('outros');
+  let forma = $state<Forma | null>(null);
+  let paciente = $state.raw<{ id: string; nome: string } | null>(null);
+  let convenio = $state<string | null>(null);
+  let convenios = $state.raw<Convenio[]>([]);
+  let erro = $state('');
+  let indo = $state(false);
+  onMount(() => void tudo<Convenio>('/convenios').then((r) => (convenios = r.itens.filter((c) => c.ativo)), () => {}));
+  const cada = $derived(divide(valor ?? 0, parcelas));
+  const quando = $derived(datas(vence, parcelas));
+  const vale = $derived(descricao.trim().length > 1 && Boolean(valor) && !indo);
+  async function lanca(e: SubmitEvent, fecha: () => void): Promise<void> {
+    e.preventDefault();
+    if (!vale) return;
+    indo = true;
+    erro = '';
+    try {
+      const r = await pede<{ itens: Lancamento[] }>('POST', '/caixa', { id, tipo, descricao: descricao.trim(), categoria, valor, vence_em: vence, parcelas, ...(forma && { forma }), ...(paciente && { paciente_id: paciente.id }), ...(tipo === 'entrada' && convenio && { convenio_id: convenio }) }, { repete: true });
+      fecha();
+      onmudou(r.itens[0]!);
+      avisos.mostra(r.itens.length > 1 ? `${r.itens.length} parcelas previstas, a primeira em ${diaCurto(r.itens[0]!.vence_em)}` : `Previsto para ${diaCurto(r.itens[0]!.vence_em)}`);
+    } catch (x) {
+      erro = recado(x);
+    } finally {
+      indo = false;
+    }
+  }
+</script>
+
+<Pop titulo="Lançar no caixa" sub="Entra como previsto. Conta quando alguém confirmar." tipo="gaveta" {de} largura={480} {onfecha}>
+  {#snippet children(fecha)}
+    <form id="lancar" class="pilha" onsubmit={(e) => lanca(e, fecha)}>
+      <Segmento nome="Entra ou sai" cheio opcoes={[{ v: 'saida', t: 'Vai sair' }, { v: 'entrada', t: 'Vai entrar' }]} valor={tipo} onmuda={(v) => { tipo = v; categoria = v === 'entrada' ? 'atendimentos' : 'outros'; }} />
+      <CampoReais rotulo="Valor total" valor={valor} foco onmuda={(v) => (valor = v)} />
+      <label class="campo"><span>O que é</span><input class="entrada" maxlength="160" placeholder={tipo === 'saida' ? 'Conta de luz' : 'Consulta, sala alugada'} bind:value={descricao} /></label>
+      <Chips nome="Tipo" opcoes={CATEGORIAS[tipo]} valor={categoria} onmuda={(c) => (categoria = c)} />
+      <Quando nome={parcelas > 1 ? 'Primeira em' : 'Vence em'} opcoes={[{ v: sessao.hoje, t: 'Hoje' }, { v: somaDias(sessao.hoje, 7), t: 'Em uma semana' }, { v: somaDias(sessao.hoje, 30), t: 'Em 30 dias' }]} valor={vence} onmuda={(d) => d && (vence = d)} />
+      <div class="campo"><span>Parcelas</span><Passo nome="Parcelas" texto={parcelas === 1 ? 'Uma vez' : `${parcelas} vezes`} menos={parcelas > 1} mais={parcelas < 24} onmenos={() => parcelas--} onmais={() => parcelas++} /></div>
+      {#if parcelas > 1 && valor}
+        <ol class="sobe" aria-label="Prévia das parcelas">{#each quando as d, i (d)}<li><small>{diaCurto(d)}</small><b>{reais(cada[i]!)}</b></li>{/each}</ol>
+      {/if}
+      <Chips nome={tipo === 'entrada' ? 'Como deve entrar' : 'Como deve sair'} opcoes={tipo === 'entrada' ? FORMAS : FORMAS.filter((f) => f.v !== 'convenio')} valor={forma} onmuda={(f) => (forma = f)} />
+      {#if tipo === 'entrada'}
+        {#key paciente?.id}<AchaPaciente rotulo="De quem (se for de paciente)" escolhido={paciente} onescolhe={(p) => (paciente = p && { id: p.id, nome: p.nome_social ?? p.nome })} />{/key}
+        {#if forma === 'convenio' && convenios.length}<Chips nome="Convênio" opcoes={convenios.map((c) => ({ v: c.id, t: c.nome }))} valor={convenio} onmuda={(c) => (convenio = c)} />{/if}
+      {/if}
+      {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
+    </form>
+  {/snippet}
+  {#snippet pe()}<button class="bt tinta todo" form="lancar" disabled={!vale}>{valor ? `Prever ${reais(valor)}` : 'Prever'}</button>{/snippet}
+</Pop>
+
+<style>
+  ol {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+    gap: 8px;
+  }
+  li {
+    display: grid;
+    padding: 9px 12px;
+    border-radius: 12px;
+    background: var(--suave);
+  }
+  small {
+    font-size: 13px;
+    color: var(--tinta-2);
+  }
+  b {
+    font-size: 14.5px;
+    font-weight: 600;
+  }
+</style>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arredonda, buracos, cruza, fechados, livres, primeiroLivre, raias, regua } from './grade';
+import { arredonda, buracos, cruza, fechados, foraDoExpediente, livres, primeiroLivre, raias, regua } from './grade';
 
 describe('raias', () => {
   it('sozinho usa a largura toda', () => {
@@ -58,5 +58,22 @@ describe('régua', () => {
     expect(cruza({ de: 0, ate: 30 }, { de: 30, ate: 60 })).toBe(false);
     expect(arredonda(607)).toBe(600);
     expect(arredonda(608)).toBe(615);
+  });
+});
+
+describe('fora do expediente', () => {
+  const dia = [{ de: 840, ate: 1080 }, { de: 480, ate: 720 }];
+  const f = (de: number, ate: number) => foraDoExpediente(dia, { de, ate }, 'na terça');
+  it('cala quando cabe', () => {
+    expect(f(480, 510)).toBe('');
+    expect(f(1050, 1080)).toBe('');
+  });
+  it('diz se é cedo, tarde ou no intervalo', () => {
+    expect(f(450, 480)).toBe('Começa às 07:30, e o expediente na terça abre às 08:00.');
+    expect(f(1065, 1095)).toBe('Vai até as 18:15, e o expediente na terça fecha às 18:00.');
+    expect(f(710, 740)).toBe('Cai no intervalo na terça, das 12:00 às 14:00.');
+  });
+  it('diz quando a pessoa não atende no dia', () => {
+    expect(foraDoExpediente([], { de: 600, ate: 630 }, 'no domingo')).toBe('Não atende no domingo.');
   });
 });

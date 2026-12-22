@@ -1,0 +1,144 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { ehErro, pede, recado } from '../nucleo/api';
+  import { vesteCor } from '../nucleo/cor';
+  import type { Clinica } from '../nucleo/tipos';
+  import Gota from '../pecas/Gota.svelte';
+  import Icone from '../pecas/Icone.svelte';
+  import Selo from '../pecas/Selo.svelte';
+  import Documento from './Documento.svelte';
+  import Orcamento from './Orcamento.svelte';
+  import { chama, insiste } from './porta';
+  import Preconsulta from './Preconsulta.svelte';
+  import Receita from './Receita.svelte';
+  import { leData, mascaraData } from './respostas';
+  import { tela } from './tela.svelte';
+  import type { Aberto } from './tipos';
+  import Vez from './Vez.svelte';
+
+  const { tem }: { tem: boolean } = $props();
+  let clinica = $state.raw<Clinica | null>(null);
+  let aberto = $state.raw<Aberto | null>(null);
+  let pedeData = $state(false);
+  let data = $state('');
+  let erro = $state('');
+  let errou = $state(false);
+  let indo = $state(false);
+
+  async function abre(nascimento?: string): Promise<void> {
+    indo = true;
+    erro = '';
+    try {
+      aberto = await insiste(() => chama<Aberto>('POST', '/abrir', nascimento ? { nascimento } : {}), (e) => (tela.semRede = e));
+    } catch (e) {
+      // Sem data ainda, o servidor só diz que não abre. Aí a tela pergunta.
+      if (nascimento || !ehErro(e, 'link_fechado')) erro = recado(e);
+      errou = Boolean(nascimento);
+      pedeData = true;
+    }
+    indo = false;
+  }
+  onMount(() => {
+    void insiste(() => pede<Clinica>('GET', '/clinica', undefined, { publica: true }), (e) => (tela.semRede = e)).then((c) => {
+      clinica = c;
+      vesteCor(c);
+    }, (e) => (erro = recado(e)));
+    if (tem) void abre();
+  });
+  const dia = $derived(leData(data));
+</script>
+
+<div class={['agua', { cheia: tela.nivel >= 1 }]} aria-hidden="true" style:transform="translateY({Math.round((1 - tela.nivel) * 100)}%)"><svg viewBox="0 0 760 28" preserveAspectRatio="none" style:transform="translateX({tela.vira ? -8 : 0}%)"><path d="M0 28V15C63 0 127 0 190 13S317 27 380 14 507 0 570 13 697 27 760 14V28Z" /></svg></div>
+<main class={['p', { letra: tela.letra, cheia: tela.nivel >= 1 }]}>
+  {#if clinica}
+    {#if !tela.passo}<header class="linha"><Selo {clinica} t={38} /><b>{clinica.nome}</b></header>{/if}
+    {#if aberto?.assunto === 'preconsulta'}<Preconsulta {clinica} nome={aberto.paciente} inicial={aberto.preconsulta} />
+    {:else if aberto?.assunto === 'chegada'}<Vez {clinica} nome={aberto.paciente} inicial={aberto.chegada} />
+    {:else if aberto?.assunto === 'documento'}<Documento {clinica} inicial={aberto.documento} />
+    {:else if aberto?.assunto === 'orcamento'}<Orcamento {clinica} nome={aberto.paciente} o={aberto.orcamento} />
+    {:else if aberto?.assunto === 'receita'}<Receita {clinica} nome={aberto.paciente} r={aberto.receita} />
+    {:else if !tem}
+      <div class="corpo sobe"><h1>Falta um pedaço do endereço.</h1><p class="diz">Aponte a câmera para o código de novo, ou toque outra vez na mensagem que a clínica mandou.</p></div>
+    {:else if pedeData}
+      <form class="corpo sobe" onsubmit={(e) => { e.preventDefault(); if (dia && !indo) void abre(dia); }}>
+        <h1>É você?</h1>
+        <p class="diz">Diga sua data de nascimento. Assim, só você abre.</p>
+        <label class="campo"><span>Dia, mês e ano</span><!-- svelte-ignore a11y_autofocus --><input class="entrada data" inputmode="numeric" autocomplete="off" placeholder="00/00/0000" autofocus value={data} oninput={(e) => { data = mascaraData(e.currentTarget.value); e.currentTarget.value = data; }} /></label>
+        {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
+        {#if errou && erro}<p class="apoio">Depois de cinco datas erradas, este endereço para de abrir.</p>{/if}
+        <div class="chao"><button class="bt tinta todo" disabled={!dia || indo}>{indo ? 'Abrindo' : 'Abrir'}</button></div>
+      </form>
+    {:else}<div class="espera" role="status"><Gota t={44} /><span class="so-leitor">Abrindo</span></div>{/if}
+    <footer class="linha sem-papel"><Gota t={15} /><span>feito com silvea</span></footer>
+  {:else if erro}<div class="corpo"><h1>Não deu para abrir.</h1><p class="erro" role="alert">{erro}</p><button class="bt tinta" onclick={() => location.reload()}>Tentar de novo</button></div>
+  {:else}<div class="espera" role="status"><Gota t={44} /><span class="so-leitor">Abrindo</span></div>{/if}
+</main>
+{#if tela.semRede}<p class="rede" role="status"><Icone nome="semrede" t={18} />Sem internet. Assim que voltar, continua sozinho.</p>{/if}
+
+<style>
+  .agua {
+    position: fixed;
+    inset: 0;
+    background: var(--suave);
+    transition: transform 1500ms var(--curva), background-color 700ms;
+  }
+  .agua svg {
+    position: absolute;
+    left: 0;
+    bottom: calc(100% - 1px);
+    width: 112%;
+    height: 28px;
+    fill: var(--suave);
+    transition: transform 1500ms var(--curva), fill 700ms;
+  }
+  .cheia.agua {
+    background: var(--link);
+  }
+  .cheia.agua svg {
+    fill: var(--link);
+  }
+  header b {
+    font-weight: 600;
+    font-size: 1.06em;
+  }
+  .espera {
+    display: grid;
+    place-items: center;
+    flex: 1;
+    animation: surge 300ms 500ms backwards;
+  }
+  .data {
+    font-size: 1.5em;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.04em;
+  }
+  footer {
+    gap: 6px;
+    padding-top: 22px;
+    font-size: 13px;
+  }
+  .rede {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    top: max(12px, env(safe-area-inset-top));
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    max-width: 456px;
+    margin: 0 auto;
+    padding: 12px 16px;
+    border-radius: 14px;
+    background: var(--tinta);
+    color: #fff;
+    font-size: 15px;
+    animation: sobe 320ms var(--curva);
+  }
+  @media print {
+    .agua {
+      display: none;
+    }
+  }
+</style>

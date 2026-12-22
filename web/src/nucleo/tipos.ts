@@ -17,7 +17,9 @@ export interface Clinica {
 export type Cargo = 'Recepcao' | 'Profissional' | 'Enfermagem' | 'Financeiro' | 'Gerencia';
 export type Permissao =
   | 'VerAgenda' | 'EditarAgenda' | 'MovimentarFila' | 'VerFichaPaciente' | 'EditarPaciente'
-  | 'VerProntuario' | 'EditarProntuario' | 'Prescrever' | 'ConfigurarModulos' | 'GerenciarUsuarios';
+  | 'VerProntuario' | 'EditarProntuario' | 'Prescrever' | 'ConfigurarModulos' | 'GerenciarUsuarios'
+  | 'VerDocumentos' | 'ColherAssinaturaPaciente' | 'VenderPacote' | 'VerFinanceiro' | 'LancarAtendimento'
+  | 'EditarFinanceiro' | 'VerFaturamento' | 'ConfigurarFaturamento' | 'RegistrarGlosa' | 'VerIndicadores' | 'DefinirMetas';
 export interface Eu {
   usuario: { id: Id; nome: string; email: string; cargo: Cargo; profissional_id: Id | null };
   clinica: Clinica;
@@ -203,3 +205,167 @@ export interface Modulo {
   versao: number;
 }
 export interface PessoaEquipe { id: Id; nome: string; email: string; cargo: Cargo; ativo: boolean }
+
+/** Dinheiro é sempre em centavos, inteiro. */
+export type Centavos = number;
+export interface Procedimento { id: Id; nome: string; preco: Centavos; ativo?: boolean; versao: number }
+
+export type FaceDente = 'O' | 'V' | 'L' | 'M' | 'D';
+type Sim = 0 | 1 | boolean;
+export interface DenteApi { f?: Partial<Record<FaceDente, 'carie' | 'rest'>>; falta?: Sim; polpa?: Sim; trinca?: Sim; canal?: Sim; coroa?: Sim; impl?: Sim; ponte?: Sim; nota?: string }
+export type TipoCaminho = 'rest' | 'canal' | 'coroa' | 'impl' | 'ponte' | 'extr' | 'espera';
+export interface PassoArcada { id: number | string; n: number; k: TipoCaminho; fora?: boolean; procedimento_id?: Id; visita?: number }
+export interface ArcadaApi {
+  dentes: Record<string, DenteApi>;
+  plano: PassoArcada[];
+  versao: number;
+  mudada_em: Instante | null;
+  mudada_por: string | null;
+  orcamento: { id: Id; situacao: string } | null;
+}
+export interface OrcamentoDaArcada {
+  orcamento: { id: Id; situacao: string };
+  itens: { procedimento_id: Id | null; descricao: string; detalhe: string | null; preco: Centavos; sem_preco: boolean }[];
+  total: Centavos;
+  sem_preco: number;
+}
+
+export type TipoDocumento = 'atestado' | 'exame' | 'termo' | 'declaracao' | 'encaminhamento' | (string & {});
+export type QuemAssina = 'profissional' | 'recepcao' | 'paciente' | 'os_dois';
+export type SituacaoDocumento = 'rascunho' | 'emitido' | 'aguarda_paciente' | 'assinado' | 'cancelado';
+export interface ModeloDocumento {
+  id: Id;
+  tipo: TipoDocumento;
+  nome: string;
+  texto: string;
+  assina: QuemAssina;
+  ativo: boolean;
+  sozinhos: string[];
+  perguntas: string[];
+  mudado_em: Instante | null;
+  mudado_por: string | null;
+  versao: number;
+}
+export interface DocumentoCurto {
+  id: Id;
+  tipo: TipoDocumento;
+  titulo: string;
+  assina: QuemAssina;
+  situacao: SituacaoDocumento;
+  paciente: { id: Id; nome: string };
+  por: string;
+  quando: Instante;
+  visto_em: Instante | null;
+  paciente_assinou_em: Instante | null;
+}
+export interface Documento extends Omit<DocumentoCurto, 'paciente' | 'quando'> {
+  paciente: { id: Id; nome: string; nome_social: string | null };
+  profissional: { id: Id; nome: string; conselho: string | null } | null;
+  atendimento_id: Id | null;
+  modelo_id: Id | null;
+  base: string;
+  campos: Record<string, string>;
+  faltam: string[];
+  texto: string;
+  emitido_em: Instante | null;
+  resumo_hash: string | null;
+  paciente_assinatura: { nome: string; modo: string; traco?: string | null } | null;
+  cancelado_em: Instante | null;
+  cancelado_motivo: string | null;
+  link: { expira_em: Instante; aberto_em: Instante | null } | null;
+  criado_em: Instante;
+  versao: number;
+}
+export interface AvisoPaciente {
+  id: Id;
+  tipo: 'alergia' | 'cadastro' | 'orcamento';
+  paciente: { id: Id; nome: string };
+  assunto_id: Id | null;
+  dados: Record<string, unknown>;
+  criado_em: Instante;
+}
+
+export type Via = 'ev' | 'im' | 'sc' | 'vo';
+export interface ItemInfusao {
+  id: Id;
+  medicamento_id: Id | null;
+  medicamento: string;
+  dose: string;
+  diluente: string;
+  volume_ml: number | null;
+  minutos: number | null;
+  via: Via;
+  se_necessario: boolean;
+  espera_min: number | null;
+  observacao: string;
+}
+export interface Checagem {
+  id: Id;
+  item_id: Id;
+  tipo: 'feito' | 'nao_feito';
+  hora: Instante;
+  motivo: string | null;
+  corrige: Id | null;
+  correcao: string | null;
+  por: string | null;
+  registrada_em: Instante;
+  corrigida: boolean;
+}
+export type SituacaoInfusao = 'rascunho' | 'assinada' | 'em_curso' | 'encerrada' | 'suspensa';
+export interface Infusao {
+  id: Id;
+  paciente: { id: Id; nome: string; nome_social: string | null; nascimento: Dia | null };
+  profissional: { id: Id; nome: string; conselho: string | null };
+  compromisso_id: Id | null;
+  situacao: SituacaoInfusao;
+  indicacao: string;
+  orientacao: string;
+  inicio: Instante | null;
+  itens: ItemInfusao[];
+  checagens: Checagem[];
+  faltam: number;
+  avisos: { id: string; item: number; tipo: 'alergia' | 'repetido' | 'ritmo'; texto: string; trava: boolean; justificativa?: string | null }[];
+  criada_em: Instante;
+  assinada_em: Instante | null;
+  resumo_hash: string | null;
+  poltrona: number | null;
+  encerrada_em: Instante | null;
+  encerrada_por: string | null;
+  suspensa_motivo: string | null;
+  versao: number;
+}
+export interface NaSala {
+  id: Id;
+  situacao: SituacaoInfusao;
+  poltrona: number | null;
+  paciente: { id: Id; nome: string; nascimento: Dia | null };
+  alergias: { substancia: string }[];
+  profissional: string;
+  inicio: Instante | null;
+  assinada_em: Instante;
+  termina_em: Instante | null;
+  faltam: number;
+  itens: ItemInfusao[];
+  checagens: Checagem[];
+  versao: number;
+}
+
+/** O que o paciente respondeu antes da consulta. As respostas só chegam depois do envio. */
+export interface RespostasDele {
+  compromisso_id: Id;
+  situacao: 'nao_comecou' | 'comecou' | 'enviada' | 'conferida';
+  respostas: {
+    motivo?: string | null;
+    conta?: string | null;
+    alergia?: 'nao' | 'sim' | 'nsei' | null;
+    alergias?: { substancia: string; reacao?: string | null }[];
+    sem_remedio?: boolean;
+    remedios?: string[];
+    chamar?: string | null;
+    ajudas?: string[];
+    cadastro?: Record<string, string | null>;
+  } | null;
+  enviada_em: Instante | null;
+  conferida_por: string | null;
+  versao: number;
+}

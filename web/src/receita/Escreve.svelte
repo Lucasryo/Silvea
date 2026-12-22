@@ -15,13 +15,14 @@
   import Pessoa from '../pecas/Pessoa.svelte';
   import Pin from '../pecas/Pin.svelte';
   import Pop from '../pecas/Pop.svelte';
+  import PopAssina from '../pecas/PopAssina.svelte';
+  import PopLink from '../pecas/PopLink.svelte';
   import Segmento from '../pecas/Segmento.svelte';
   import AchaRemedio from './AchaRemedio.svelte';
   import Dia from './Dia.svelte';
   import { Receituario } from './estado.svelte';
-  import { diaDela } from './leitura';
+  import { diaDela, faltaDe } from './leitura';
   import Papel from './Papel.svelte';
-  import PopAssina from './PopAssina.svelte';
   import Remedio from './Remedio.svelte';
 
   const { inicial }: { inicial: Receita } = $props();
@@ -36,7 +37,7 @@
   let ultima = $state.raw<Receita | null>(null);
   let aba = $state<'folha' | 'dela'>('folha');
   let motivo = $state('');
-  type Aberto = { q: 'alergia' | 'assina' | 'cancela' | 'descarta'; de: Origem } | { q: 'troca'; k: string; de: Origem };
+  type Aberto = { q: 'alergia' | 'assina' | 'cancela' | 'descarta' | 'celular'; de: Origem } | { q: 'troca'; k: string; de: Origem };
   let pop = $state.raw<Aberto | null>(null);
   const fecha = (): void => void (pop = null);
 
@@ -158,6 +159,7 @@
         <p class="miudo">Só você pode assinar. Os avisos cobrem uma lista curta de remédios e não substituem a sua conferência.</p>
       {:else if situacao === 'assinada'}
         <button class="bt tinta todo assinar" onclick={() => print()}><Icone nome="papel" />Imprimir</button>
+        {#if sessao.pode('VerDocumentos')}<button class="bt todo" onclick={(e) => (pop = { q: 'celular', de: origemDe(e) })}><Icone nome="celular" t={18} />Mostrar no celular do paciente</button>{/if}
         <p class="miudo">A folha impressa leva a assinatura à mão.{controlado ? ' Medicamento controlado sai em folha separada: confira quantas vias e o prazo antes de entregar.' : ''}</p>
       {/if}
       <div class="linha quebra">
@@ -187,7 +189,11 @@
 {:else if pop?.q === 'assina'}
   <!-- svelte-ignore state_referenced_locally -->
   {const de = pop.de}
-  <PopAssina {r} {de} onfecha={fecha} onabre={escreveNele} ontroca={(k) => (pop = { q: 'troca', k, de })} onpronto={() => { aberto = null; festa.mostra('Receita assinada', 'É só imprimir e assinar à mão'); }} />
+  <PopAssina titulo="Assinar a receita" sub="{plural(r.linhas.length, 'remédio', 'remédios')} para {nome}" {de} vazia={!r.linhas.length} fora={fora.map((x) => x.nome)}
+    faltas={r.faltando.map((x) => ({ chave: x.chave, texto: `${x.nome}: falta ${faltaDe(x)}` }))} avisos={r.avisos.map((a) => ({ ...a, nome: r.linhas.find((x) => x.chave === a.chave)?.nome ?? '' }))}
+    ok="Nenhum aviso para esta receita" nota="O PIN registra a receita aqui no sistema. A folha impressa leva a sua assinatura à mão." onassina={(pin, cientes) => r.assina(pin, cientes)} onfecha={fecha} onabre={escreveNele} ontroca={(k) => (pop = { q: 'troca', k, de })} onpronto={() => { aberto = null; festa.mostra('Receita assinada', 'É só imprimir e assinar à mão'); }} />
+{:else if pop?.q === 'celular'}
+  <PopLink assunto="receita" id={r.id} {nome} de={pop.de} onfecha={fecha} />
 {:else if pop?.q === 'descarta'}
   <Pop titulo="Descartar este rascunho?" sub="Ele some da ficha. Não dá para desfazer." de={pop.de} onfecha={fecha}>
     {#snippet children(fechaPop)}<div class="linha"><button class="bt cresce" data-foco onclick={fechaPop}>Continuar escrevendo</button><button class="bt critico cresce" onclick={() => descarta(fechaPop)}>Descartar</button></div>{/snippet}

@@ -3,9 +3,11 @@
 | Onda | O que entra | Situação |
 |---|---|---|
 | 1 | Núcleo, clínicas isoladas, entrada, equipe, módulos, agenda ao vivo, pacientes, atendimento, receita, CI, entrega, carga | pronta. Teste em `docs/CARGA.md` |
-| 2 | Financeiro, orçamentos, repasses, direção, estoque, recados, painel, regras, documentos, celular do paciente, arcada, infusão, acessos, marca, plataforma | documentos, celular do paciente, arcada, infusão e financeiro prontos no servidor; operação, acessos, marca e plataforma em construção |
-| 3 | Telas da onda 2, na mesma ordem | arcada, documentos, celular do paciente, infusão, orçamentos, caixa, repasses e direção em construção |
-| 4 | Ligações com fora: WhatsApp, Pix, assinatura ICP-Brasil, guias de convênio, anexos | espera contratos |
+| 2 | Financeiro, orçamentos, repasses, direção, estoque, recados, painel, regras, documentos, celular do paciente, arcada, infusão, acessos, marca, plataforma | pronta no servidor |
+| 3 | Telas da onda 2 | arcada, documentos, celular do paciente e infusão prontas; dinheiro, painel, prontuário, gestão e plataforma em construção |
+| 4 | Desfazer tudo, papel em PDF, assinatura com certificado A1, relatórios e RDO, opinião do paciente, recibos e notas | em construção. Decisões em `PRODUTO.md` |
+| 5 | Cadastro completo, importação, anexos e exames, comercial, plano da clínica, IA e consulta falada | depois da 4 |
+| 6 | Ligações com fora: WhatsApp oficial, Pix e boleto, convênio (TISS), SNCR | preparadas, esperam contrato |
 
 ## Quem faz a onda 2
 - `alicerce`: acessos, marca, plataforma, operação (estoque, recados, painel, regras).

@@ -3,6 +3,8 @@ import { RASCUNHO, sessao } from './sessao.svelte';
 import type { Guarda } from './fila';
 import type { Id } from './tipos';
 
+export { igual } from './igual';
+
 interface Cofre<T> { v: T; versao: number; de: Id | undefined }
 export interface Copia<T> extends Guarda<T> {
   /** O que ficou de antes, se for desta mesma pessoa. */
@@ -38,8 +40,3 @@ export function copia<T>(id: Id, versao: () => number): Copia<T> {
     },
   };
 }
-
-/** O banco guarda as chaves em outra ordem: comparar o texto do JSON diria que tudo mudou. */
-const reto = (v: unknown): string =>
-  JSON.stringify(v, (_, x: unknown) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
-export const igual = (a: unknown, b: unknown): boolean => reto(a) === reto(b);

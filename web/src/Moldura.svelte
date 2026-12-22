@@ -45,7 +45,7 @@
     return () => agenda.desliga();
   });
 
-  let pop = $state<{ q: 'busca' | 'criar' | 'sino' | 'perfil' | 'ficha'; de?: Origem } | null>(null);
+  let pop = $state<{ q: 'mais' | 'busca' | 'criar' | 'sino' | 'perfil' | 'ficha'; de?: Origem } | null>(null);
   let paciente = $state.raw<PacienteCurto | null>(null);
   const abre = (q: NonNullable<typeof pop>['q'], e?: Event): void => void (pop = { q, ...(e && { de: origemDe(e) }) });
 
@@ -61,6 +61,9 @@
     ...(sessao.pode('Prescrever') ? [{ nome: 'Nova receita', icone: 'receita' as const, faz: () => { pedidos.receita = null; rota.vai('/receita'); } }] : []),
   ]);
   const busca = $derived(sessao.tem('busca_geral'));
+  /** No celular cabem poucos: o que passar vai para Mais, para o alvo não encolher. */
+  const naBarra = $derived(telas.length > 4 ? telas.slice(0, 3) : telas);
+  const resto = $derived(telas.slice(naBarra.length));
   function tecla(e: KeyboardEvent): void {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && busca && !document.querySelector('dialog[open]')) {
       e.preventDefault();
@@ -90,6 +93,7 @@
                   {#each proximos as c, i (c.id)}<li class="linha sobe" style:--i={i}><Rosto nome={c.paciente.nome} t={34} /><span><b>{c.paciente.nome}</b><small>{horaDe(c.inicio, sessao.fuso)}, {c.situacao === 'chegou' ? 'já chegou' : c.situacao === 'confirmado' ? 'confirmou' : 'a confirmar'}</small></span></li>{/each}
                 </ul>
               {:else if t.raiz === 'receita'}<h3>Receita por escrito do seu jeito</h3><p class="apoio">Escreva como fala, e a dose, as vezes e os dias se arrumam sozinhos.</p>
+              {:else if t.diz}<h3>{t.nome}</h3><p class="apoio">{t.diz}</p>
               {:else}<h3>{plural(eu.modulos.length, 'módulo ligado', 'módulos ligados')} para você</h3><p class="apoio">Ligue só o que a clínica usa.</p>{/if}
             {/snippet}
           </Espia>
@@ -115,10 +119,11 @@
   </main>
 
   <nav class="barra sem-papel" aria-label="Menu">
-    {#each telas as t (t.raiz)}
+    {#each naBarra as t (t.raiz)}
       {const n = $derived(conta(t.raiz))}
       <a href="/{t.raiz}" {@attach liga} aria-current={t === atual ? 'page' : undefined}><Icone nome={t.icone} t={22} />{t.nome}{#if n}<b class="n">{n}</b>{/if}</a>
     {/each}
+    {#if resto.length}<button aria-current={atual && resto.includes(atual) ? 'page' : undefined} onclick={(e) => abre('mais', e)}><Icone nome="menu" t={22} />Mais</button>{/if}
     <button onclick={(e) => abre(busca ? 'busca' : 'criar', e)}><Icone nome={busca ? 'busca' : 'mais'} t={22} />{busca ? 'Buscar' : 'Criar'}</button>
     <button onclick={(e) => abre('perfil', e)}><Rosto nome={eu.usuario.nome} t={24} />Eu</button>
   </nav>
@@ -126,6 +131,12 @@
 
 {#if pop?.q === 'busca'}
   <Busca {telas} {acoes} de={pop.de} onfecha={() => pop?.q === 'busca' && (pop = null)} onpaciente={(p) => (paciente = p)} />
+{:else if pop?.q === 'mais'}
+  <Pop titulo="Mais telas" de={pop.de} largura={320} onfecha={() => pop?.q === 'mais' && (pop = null)}>
+    {#snippet children(fecha)}
+      <div class="lista">{#each resto as t, i (t.raiz)}<button class="sobe" style:--i={i} data-foco={i === 0 || undefined} onclick={() => { fecha(); rota.vai(`/${t.raiz}`); }}><Icone nome={t.icone} />{t.nome}</button>{/each}</div>
+    {/snippet}
+  </Pop>
 {:else if pop?.q === 'perfil'}
   <Perfil {eu} de={pop.de} onfecha={() => (pop = null)} />
 {:else if pop?.q === 'ficha'}

@@ -1,0 +1,121 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { Fonte, vigia } from '../dinheiro/fonte.svelte';
+  import type { Orcamento, OrcamentoCurto } from '../dinheiro/tipos';
+  import { le } from '../nucleo/api';
+  import { rota } from '../nucleo/rota.svelte';
+  import { sessao } from '../nucleo/sessao.svelte';
+  import { alta, diaCheio, diaCurto, diaFalado, horaDe, partes } from '../nucleo/tempo';
+  import { primeiro } from '../nucleo/texto';
+  import Icone from '../pecas/Icone.svelte';
+  import { origemDe, type Origem } from '../pecas/lugar';
+  import Pop from '../pecas/Pop.svelte';
+  import Itens from './Itens.svelte';
+  import { chamar } from './regra';
+
+  interface Props { o: OrcamentoCurto; de: Origem; onfecha: () => void; onvai: (q: 'resposta' | 'enviar' | 'montar' | 'celular' | 'conversa', o: Orcamento, de: Origem) => void }
+  const { o, de, onfecha, onvai }: Props = $props();
+  // svelte-ignore state_referenced_locally
+  const id = o.id;
+  const f = new Fonte(() => le<Orcamento>(`/orcamentos/${id}`));
+  onMount(() => {
+    void f.busca();
+    return vigia(['orcamento'], f.busca);
+  });
+  const c = $derived(f.dado);
+  const DISSE: Record<string, string> = { fechou: 'Fechou', pensando: 'Está pensando', sem_resposta: 'Não respondeu', recusou: 'Não quis' };
+  const dia = (q: string): string => { const p = partes(q, sessao.fuso).dia; return alta(p === sessao.hoje ? `hoje, ${horaDe(q, sessao.fuso)}` : diaCurto(p)); };
+  /** O caminho do orçamento, do mais novo para o mais antigo. */
+  const passos = $derived(
+    c
+      ? [
+          ...(c.situacao === 'enviado' ? [{ q: '', t: chamar(c, sessao.hoje).t, s: 'próximo passo', vez: true }] : []),
+          ...[...c.contatos].reverse().map((x) => ({ q: x.quando, t: DISSE[x.resposta] ?? x.resposta, s: [x.texto, x.usuario && `anotado por ${primeiro(x.usuario.nome)}`].filter(Boolean).join(', '), vez: false })),
+          ...(c.visto_em ? [{ q: c.visto_em, t: c.visto_vezes > 1 ? `Abriu ${c.visto_vezes} vezes` : 'Abriu', s: 'pelo celular', vez: false }] : []),
+          ...(c.enviado_em ? [{ q: c.enviado_em, t: 'Enviado', s: '', vez: false }] : []),
+          { q: c.criado_em, t: 'Montado', s: c.origem === 'arcada' ? 'pela arcada' : '', vez: false },
+        ]
+      : [],
+  );
+</script>
+
+<Pop titulo={o.titulo} sub="{o.paciente.nome}{o.valido_ate ? `, vale até ${diaCheio(o.valido_ate)}` : ''}" tipo="gaveta" largura={480} {de} {onfecha}>
+  {#snippet children()}
+    {#if c}
+      <Itens o={c} />
+      {#if c.motivo && c.situacao === 'recusado'}<p class="motivo">Motivo: {c.motivo}{c.chamar_em ? `. Falar de novo ${diaFalado(c.chamar_em, sessao.hoje)}` : ''}</p>{/if}
+      {#if c.situacao !== 'rascunho'}
+        <h3>O caminho até aqui</h3>
+        <ol>{#each passos as p, i (i)}<li class={['sobe', { vez: p.vez }]} style:--i={i}><span class="cresce"><b>{p.t}</b>{#if p.s}<small>{p.s}</small>{/if}</span><small>{p.q ? dia(p.q) : ''}</small></li>{/each}</ol>
+      {/if}
+      {#if c.situacao === 'fechado' && sessao.pode('VerFinanceiro')}<button class="bt todo" onclick={() => rota.vai('/caixa')}>Ver as parcelas no caixa</button>{/if}
+    {:else if f.erro}<p class="erro" role="alert">{f.erro}</p><button class="bt" onclick={f.busca}>Tentar de novo</button>
+    {:else}<p class="apoio" role="status">Buscando a conta</p>{/if}
+  {/snippet}
+  {#snippet pe()}
+    {#if c?.situacao === 'rascunho'}
+      <button class="bt cresce" onclick={(e) => onvai('montar', c, origemDe(e))}>Continuar montando</button><button class="bt tinta cresce" data-foco onclick={(e) => onvai('enviar', c, origemDe(e))}>Enviar</button>
+    {:else if c?.situacao === 'enviado'}
+      <button class="bt so" aria-label="Mensagem pronta" onclick={(e) => onvai('conversa', c, origemDe(e))}><Icone nome="conversa" /></button>
+      <button class="bt so" aria-label="Levar para o celular da pessoa" onclick={(e) => onvai('celular', c, origemDe(e))}><Icone nome="celular" /></button>
+      <button class="bt tinta cresce" onclick={(e) => onvai('resposta', c, origemDe(e))}>Registrar resposta</button>
+    {:else if c?.situacao === 'recusado'}<button class="bt tinta cresce" onclick={(e) => onvai('resposta', c, origemDe(e))}>Registrar nova resposta</button>
+    {:else}<span class="etiqueta feito"><Icone nome="certo" t={14} />{c ? 'Fechado' : 'Abrindo'}</span>{/if}
+  {/snippet}
+</Pop>
+
+<style>
+  .motivo {
+    margin: 8px 0 0;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: var(--nevoa);
+  }
+  h3 {
+    margin: 20px 0 10px;
+  }
+  ol {
+    margin-bottom: 18px;
+  }
+  li {
+    position: relative;
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    padding: 0 0 16px 26px;
+  }
+  li::before {
+    content: '';
+    position: absolute;
+    left: 3px;
+    top: 5px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--cor);
+  }
+  li::after {
+    content: '';
+    position: absolute;
+    left: 6px;
+    top: 15px;
+    bottom: -5px;
+    width: 4px;
+    background: var(--suave);
+  }
+  li:last-child::after {
+    display: none;
+  }
+  .vez::before {
+    background: #fff;
+    box-shadow: inset 0 0 0 3px var(--cor);
+  }
+  b {
+    display: block;
+    font-weight: 600;
+  }
+  small {
+    font-size: 13.5px;
+    color: var(--tinta-2);
+  }
+</style>

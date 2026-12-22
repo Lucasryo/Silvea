@@ -1,9 +1,12 @@
 /** Fio ao vivo com o servidor. Cai, espera um tempo sorteado e volta; aba esquecida fecha e reabre ao voltar. */
 import { espera } from './espera';
 
-export type TipoVivo = 'compromisso' | 'espera' | 'atendimento' | 'modulos' | 'recarregue';
-const TIPOS: TipoVivo[] = ['compromisso', 'espera', 'atendimento', 'modulos', 'recarregue'];
+export type TipoVivo = 'compromisso' | 'espera' | 'atendimento' | 'modulos' | 'mudou' | 'recarregue';
+const TIPOS: TipoVivo[] = ['compromisso', 'espera', 'atendimento', 'modulos', 'mudou', 'recarregue'];
 type Ouvinte = (dado: unknown) => void;
+
+/** `mudou` só diz o que mudou: a tela que mostra aquilo busca de novo. */
+export interface Mudou { tipo: string; id: string; versao: number }
 
 export interface Fio {
   onopen: ((e: Event) => void) | null;

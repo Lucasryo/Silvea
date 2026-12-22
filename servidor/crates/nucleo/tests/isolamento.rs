@@ -30,7 +30,27 @@ async fn toda_tabela_de_clinica_tem_seguranca_por_linha(dono: PgPool) {
     .fetch_all(&dono)
     .await
     .unwrap();
-    assert_eq!(comuns, ["_sqlx_migrations", "clinicas", "medicamentos"]);
+    assert_eq!(
+        comuns,
+        [
+            "_sqlx_migrations",
+            "clinicas",
+            "medicamentos",
+            "planos",
+            "plataforma_entradas",
+            "plataforma_sessoes",
+            "plataforma_usuarios"
+        ]
+    );
+    // O que é da plataforma fica com ela: o servidor das clínicas só lê o próprio contrato e os planos.
+    let abertas: Vec<String> = sqlx::query_scalar(
+        "select c.relname::text from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' \
+           and c.relname like 'plataforma%' and has_table_privilege('silvea_app', c.oid, 'select,insert,update,delete')",
+    )
+    .fetch_all(&dono)
+    .await
+    .unwrap();
+    assert!(abertas.is_empty(), "{abertas:?}");
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]

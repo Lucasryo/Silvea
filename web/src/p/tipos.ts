@@ -1,0 +1,64 @@
+import type { Centavos, Dia, Instante, ItemReceita, Situacao } from '../nucleo/tipos';
+
+export interface Assinatura { nome: string; traco?: string }
+export interface Alergia { substancia: string; reacao?: string }
+export type Ajuda = 'letra' | 'calma' | 'roda' | 'libras';
+export interface Respostas {
+  dados_certos: boolean;
+  cadastro: { nome?: string; telefone?: string; email?: string; convenio?: string };
+  motivo?: string | null;
+  conta?: string | null;
+  alergia?: 'nao' | 'sim' | 'nsei' | null;
+  alergias: Alergia[];
+  sem_remedio: boolean;
+  remedios: string[];
+  autorizacao?: Assinatura | null;
+  chamar?: string | null;
+  ajudas: Ajuda[];
+}
+export interface Vez {
+  situacao: Situacao;
+  inicio: Instante;
+  profissional: string;
+  chegou_em: Instante | null;
+  posicao?: number | null;
+  previsao?: Instante | null;
+}
+export interface Pre extends Vez {
+  respostas: Partial<Respostas>;
+  enviada_em: Instante | null;
+  conferida: boolean;
+  versao: number;
+  cadastro: { nome: string; telefone_final: string | null; email: string | null; convenio: string | null };
+  termo: string;
+}
+export interface Papel {
+  tipo: string;
+  titulo: string;
+  texto: string;
+  situacao: 'emitido' | 'aguarda_paciente' | 'assinado';
+  emitido_em: Instante;
+  assinado_em: Instante | null;
+  assinado_por: string | null;
+  profissional: { nome: string; conselho: string | null } | null;
+}
+export interface Orcamento {
+  titulo: string;
+  situacao: 'enviado' | 'fechado';
+  total: Centavos;
+  desconto: Centavos;
+  parcelas: number;
+  valido_ate: Dia | null;
+  profissional: string | null;
+  itens: { descricao: string; detalhe: string | null; quantidade: number; preco: Centavos }[];
+  resposta: { resposta: Vontade; texto?: string | null } | null;
+}
+export type Vontade = 'quero' | 'pensando' | 'nao_quero';
+export interface Receita { assinada_em: Instante; itens: ItemReceita[]; profissional: { nome: string; conselho: string | null } }
+export type Aberto = { expira_em: Instante; paciente: string } & (
+  | { assunto: 'documento'; documento: Papel }
+  | { assunto: 'receita'; receita: Receita }
+  | { assunto: 'orcamento'; orcamento: Orcamento }
+  | { assunto: 'preconsulta'; preconsulta: Pre }
+  | { assunto: 'chegada'; chegada: Vez }
+);

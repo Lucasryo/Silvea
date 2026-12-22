@@ -62,7 +62,7 @@
     if (saindo) return;
     saindo = true;
     t = setTimeout(() => {
-      dlg.close();
+      dlg?.close();
       onfecha();
     }, 140);
   }

@@ -1,0 +1,155 @@
+/** O que o financeiro devolve. Todo valor é inteiro em centavos, e porcentagem em centésimos. */
+import type { Centavos, Dia, Id, Instante } from '../nucleo/tipos';
+
+export type Mes = string;
+export interface Nome { id: Id; nome: string }
+export interface Curto extends Nome { curto: string }
+
+export type SituacaoOrcamento = 'rascunho' | 'enviado' | 'fechado' | 'recusado';
+export interface Sinal { sinal: string; texto: string }
+export interface OrcamentoCurto {
+  id: Id;
+  paciente: Nome;
+  profissional_id: Id | null;
+  titulo: string;
+  origem: string;
+  situacao: SituacaoOrcamento;
+  total: Centavos;
+  desconto: Centavos;
+  a_pagar: Centavos;
+  parcelas: number;
+  valido_ate: Dia | null;
+  chamar_em: Dia | null;
+  motivo: string | null;
+  chance: number | null;
+  chance_motivos: Sinal[] | null;
+  criado_em: Instante;
+  enviado_em: Instante | null;
+  visto_em: Instante | null;
+  visto_vezes: number;
+  respondido_em: Instante | null;
+  versao: number;
+}
+export interface ItemOrcamento { ordem: number; procedimento_id: Id | null; descricao: string; detalhe: string | null; quantidade: number; preco: Centavos }
+export type Resposta = 'fechou' | 'pensando' | 'sem_resposta' | 'recusou';
+export interface Contato { id: Id; quando: Instante; usuario: Nome | null; resposta: string; texto: string | null; chamar_em: Dia | null }
+export interface Orcamento extends OrcamentoCurto {
+  itens: ItemOrcamento[];
+  valor_das_parcelas: Centavos[];
+  contatos: Contato[];
+  aprovacao: { desconto_livre: number; quem: Nome[] } | null;
+}
+export type Coluna = 'hoje' | 'adiante' | 'fecharam' | 'recusaram';
+export interface Soma { n: number; valor: Centavos; esperado?: Centavos | null }
+export type Quadro = Record<Coluna, OrcamentoCurto[]> & { somas: Record<Coluna, Soma> };
+
+export type SituacaoGuia = 'pedida' | 'autorizada' | 'negada' | 'vencida' | 'usada';
+export interface Guia {
+  id: Id;
+  paciente: Nome;
+  convenio: Nome;
+  descricao: string;
+  situacao: SituacaoGuia;
+  sessoes: number | null;
+  usadas: number;
+  pedida_em: Dia;
+  dias: number;
+  vence_em: Dia | null;
+  recurso_ate: Dia | null;
+  motivo: string | null;
+  versao: number;
+}
+export interface Convenio { id: Id; nome: string; ativo: boolean; versao: number }
+
+export type Forma = 'pix' | 'credito' | 'debito' | 'dinheiro' | 'boleto' | 'convenio' | 'transferencia';
+export interface Lancamento {
+  id: Id;
+  tipo: 'entrada' | 'saida';
+  situacao: 'previsto' | 'confirmado' | 'cancelado';
+  descricao: string;
+  categoria: string;
+  valor: Centavos;
+  taxa: Centavos;
+  forma: Forma | null;
+  vence_em: Dia;
+  dia: Dia;
+  atrasado: boolean;
+  confirmado_em: Instante | null;
+  paciente: Nome | null;
+  convenio: Nome | null;
+  orcamento_id: Id | null;
+  parcela: number | null;
+  parcelas: number | null;
+  cancelado_motivo: string | null;
+  versao: number;
+}
+export interface SomasCaixa { entrou: Centavos; saiu: Centavos; a_entrar: Centavos; a_sair: Centavos; taxas: Centavos }
+
+export interface SemRegra { id: Id; dia: Dia; paciente: string | null; procedimento_id: Id; procedimento: string | null; convenio_id: Id | null; valor: Centavos }
+export interface Ajuste { id: Id; valor: Centavos; motivo: string; por: string | null; em: Instante }
+export interface Repasse {
+  profissional: Curto;
+  produzido: Centavos;
+  nao_entrou: Centavos;
+  retido: Centavos;
+  descontos: Centavos;
+  base: Centavos;
+  repasse: Centavos;
+  fica: Centavos;
+  ajuste: Centavos;
+  a_receber: Centavos;
+  linhas: number;
+  ajustes: Ajuste[];
+  sem_regra: SemRegra[];
+}
+export interface Repasses { mes: Mes; fechado: { em: Instante; por: string | null } | null; total: Centavos; itens: Repasse[] }
+export type TipoRegra = 'percentual' | 'fixo';
+export interface LinhaRepasse {
+  id: Id;
+  dia: Dia;
+  paciente: Nome;
+  procedimento: Nome;
+  convenio: Nome | null;
+  valor: Centavos;
+  desconto: Centavos;
+  desconto_nome: string | null;
+  taxa: Centavos;
+  situacao: 'recebido' | 'aguarda' | 'glosa';
+  entrou: boolean;
+  conta_em: Mes | null;
+  explicacao: string | null;
+  base: Centavos;
+  regra: { id: Id; nome: string; tipo: TipoRegra; valor: number; de: Dia } | null;
+  repasse: Centavos;
+  retido: Centavos;
+  conta: string;
+  versao: number;
+}
+export interface Regra { id: Id; profissional_id: Id; procedimento_id: Id | null; convenio_id: Id | null; particular: boolean; tipo: TipoRegra; valor: number; de: Dia; ate: Dia | null }
+
+export interface Par { valor: Centavos; antes: Centavos }
+/** `variacao` é por dia aberto, em centésimos. */
+export interface Numero extends Par { variacao: number | null; partes: (Par & { nome: string })[] }
+export interface Horas { abertas_min: number; ocupadas_min: number; ocupacao: number; horarios: number; faltas: number }
+export interface Atende extends Curto, Horas { antes: Horas }
+export interface Previsto { valor: Centavos; atrasado: Centavos }
+export interface Direcao {
+  mes: Mes;
+  ate: Dia | null;
+  antes_ate: Dia | null;
+  acabou: boolean;
+  dias_abertos: Par;
+  entrou: Numero;
+  saiu: Numero;
+  taxas: Par;
+  sobra: Par;
+  hoje: { entrou: Centavos; saiu: Centavos } | null;
+  vai_entrar: Previsto;
+  vai_sair: Previsto;
+  previsao: Centavos;
+  meta: { mes: Mes; valor: Centavos; versao: number; falta: Centavos } | null;
+  dias: { dia: Dia; entrou: Centavos }[];
+  agenda: Horas & { antes: Horas; profissionais: Atende[] };
+  orcamentos_parados: { n: number; valor: Centavos; maiores: { id: Id; paciente: string; titulo: string; valor: Centavos; dias: number }[] };
+  autorizacoes: { esperando: number; vencendo: number; negadas: number; mais_antigas: { id: Id; paciente: string; convenio: string; descricao: string; dias: number }[] };
+}

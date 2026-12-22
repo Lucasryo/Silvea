@@ -1,0 +1,158 @@
+//! Ajustes da clínica. A chave e o que ela aceita moram aqui: valor desconhecido não entra no banco.
+
+use axum::{Json, extract::State};
+use nucleo::{
+    App, Erro, Permissao, Resposta,
+    erro::{Caminho, Corpo},
+    sessao::Quem,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sqlx::FromRow;
+
+#[derive(Clone, Copy, Serialize)]
+#[serde(tag = "tipo", rename_all = "snake_case")]
+enum Aceita {
+    Numero { min: i64, max: i64, passo: i64, padrao: i64 },
+    Opcao { opcoes: &'static [&'static str], padrao: &'static str },
+    Texto { maximo: usize },
+}
+
+use Aceita::{Numero, Opcao, Texto};
+
+impl Aceita {
+    fn padrao(self) -> Value {
+        match self {
+            Numero { padrao, .. } => json!(padrao),
+            Opcao { padrao, .. } => json!(padrao),
+            Texto { .. } => json!(""),
+        }
+    }
+
+    fn confere(self, v: &Value) -> Resposta<Value> {
+        let r = match self {
+            Numero { min, max, .. } => v.as_i64().filter(|n| (min..=max).contains(n)).map(|n| json!(n)),
+            Opcao { opcoes, .. } => v.as_str().filter(|o| opcoes.contains(o)).map(|o| json!(o)),
+            Texto { maximo } => {
+                v.as_str().map(str::trim).filter(|t| t.chars().count() <= maximo).map(|t| json!(t))
+            }
+        };
+        r.ok_or_else(|| {
+            let recado = match self {
+                Numero { min, max, .. } => format!("Use um número de {min} a {max}."),
+                Opcao { opcoes, .. } => format!("Escolha uma das opções: {}.", opcoes.join(", ")),
+                Texto { maximo } => format!("Escreva até {maximo} letras."),
+            };
+            Erro::invalido("fora_do_limite", recado)
+        })
+    }
+}
+
+struct Ajuste {
+    chave: &'static str,
+    nome: &'static str,
+    aceita: Aceita,
+    /// Alguma parte do sistema já obedece.
+    cumpre: bool,
+}
+
+const fn a(chave: &'static str, nome: &'static str, aceita: Aceita, cumpre: bool) -> Ajuste {
+    Ajuste { chave, nome, aceita, cumpre }
+}
+
+/// Minutos de atraso até o painel sugerir a falta.
+pub const FALTA_MIN: &str = "falta_min";
+pub const FALTA_MIN_PADRAO: i64 = 15;
+
+#[rustfmt::skip]
+const AJUSTES: &[Ajuste] = &[
+    // Em centésimos de por cento: 1000 é 10%. Quem lê é o orçamento, em financeiro.
+    a("desconto_livre", "Desconto que não pede aprovação", Numero { min: 0, max: 10_000, passo: 100, padrao: 1000 }, true),
+    a(FALTA_MIN, "Minutos de atraso até sugerir a falta", Numero { min: 5, max: 60, passo: 5, padrao: FALTA_MIN_PADRAO }, true),
+    a("parado_min", "Minutos parado até a tela travar", Numero { min: 5, max: 60, passo: 5, padrao: 10 }, false),
+    a("papel", "Folha impressa", Opcao { opcoes: &["a4", "a5"], padrao: "a4" }, false),
+    a("horario_mensagens", "Horário para mandar mensagem", Opcao { opcoes: &["8a18", "8a20"], padrao: "8a18" }, false),
+    a("encarregado_dados", "Quem cuida dos dados pessoais", Texto { maximo: 120 }, false),
+];
+
+#[derive(FromRow)]
+struct Linha {
+    chave: String,
+    valor: Value,
+    versao: i32,
+}
+
+fn mostra(x: &Ajuste, guardado: Option<&Linha>) -> Value {
+    json!({
+        "chave": x.chave, "nome": x.nome, "aceita": x.aceita, "cumpre": x.cumpre, "padrao": x.aceita.padrao(),
+        "valor": guardado.map_or_else(|| x.aceita.padrao(), |l| l.valor.clone()),
+        // Zero quando a clínica nunca mexeu.
+        "versao": guardado.map_or(0, |l| l.versao),
+    })
+}
+
+/// Qualquer pessoa lê: a tela dela precisa saber o papel e o tempo de travar. Só quem configura muda.
+pub async fn lista(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> {
+    let mut tx = app.tx(&s).await?;
+    let l: Vec<Linha> =
+        sqlx::query_as("select chave, valor, versao from ajustes limit 200").fetch_all(&mut *tx).await?;
+    tx.commit().await?;
+    let itens: Vec<Value> =
+        AJUSTES.iter().map(|x| mostra(x, l.iter().find(|l| l.chave == x.chave))).collect();
+    Ok(Json(json!({ "itens": itens })))
+}
+
+#[derive(Deserialize)]
+pub struct Mudar {
+    valor: Value,
+    versao: i32,
+}
+
+pub async fn muda(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Caminho(chave): Caminho<String>,
+    Corpo(m): Corpo<Mudar>,
+) -> Resposta<Json<Value>> {
+    s.exige(Permissao::ConfigurarModulos)?;
+    let x = AJUSTES.iter().find(|x| x.chave == chave).ok_or(Erro::NaoEncontrado)?;
+    let valor = x.aceita.confere(&m.valor)?;
+    let mut tx = app.tx(&s).await?;
+    let l: Linha = sqlx::query_as(
+        "with antes as (select valor from ajustes where chave = $2), \
+              a as (insert into ajustes as a (clinica_id, chave, valor) select $1, $2, $3 where $4 = 0 \
+                      or exists (select 1 from ajustes where chave = $2) \
+                    on conflict (clinica_id, chave) do update set valor = excluded.valor, versao = a.versao + 1 \
+                      where a.versao = $4 returning chave, valor, versao), \
+              h as (insert into auditoria (clinica_id, id, usuario_id, acao, alvo, detalhe) \
+                    select $1, id_em_ordem(), $5, 'mudou', 'ajuste', \
+                      jsonb_build_object('chave', chave, 'de', (select valor from antes), 'para', valor) from a) \
+         select chave, valor, versao from a",
+    )
+    .bind(s.clinica.id)
+    .bind(x.chave)
+    .bind(valor)
+    .bind(m.versao)
+    .bind(s.usuario)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(Erro::VersaoAntiga)?;
+    tx.commit().await?;
+    Ok(Json(mostra(x, Some(&l))))
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn padrao_cabe_e_lixo_nao() {
+        for x in AJUSTES {
+            assert!(x.aceita.confere(&x.aceita.padrao()).is_ok(), "{}", x.chave);
+            assert!(x.aceita.confere(&json!({ "a": 1 })).is_err(), "{}", x.chave);
+            assert!(x.aceita.confere(&Value::Null).is_err(), "{}", x.chave);
+        }
+        assert!(AJUSTES[0].aceita.confere(&json!(10_001)).is_err());
+        assert!(AJUSTES[0].aceita.confere(&json!(10.5)).is_err());
+    }
+}

@@ -10,8 +10,8 @@
   import { rota } from '../nucleo/rota.svelte';
   import { aoVivo, sessao } from '../nucleo/sessao.svelte';
   import { alta, anos, diaCheio, diaLongo, horaDe, idade, partes, somaDias, duracao } from '../nucleo/tempo';
-  import { primeiro } from '../nucleo/texto';
-  import type { Atendimento, Frase, PassoDaLinha } from '../nucleo/tipos';
+  import { primeiro, semAcento } from '../nucleo/texto';
+  import type { Atendimento, Frase, PassoDaLinha, RespostasDele } from '../nucleo/tipos';
   import Gota from '../pecas/Gota.svelte';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
@@ -25,6 +25,7 @@
   import { FRASES } from './modelos';
   import PopAlergia from './PopAlergia.svelte';
   import PopConflito from './PopConflito.svelte';
+  import PopRespostas from './PopRespostas.svelte';
   import PopRetorno from './PopRetorno.svelte';
   import PopTexto from './PopTexto.svelte';
   import PopUltima from './PopUltima.svelte';
@@ -43,23 +44,29 @@
   let frases = $state.raw<Frase[]>([]);
   let passos = $state.raw<PassoDaLinha[]>([]);
   let ultima = $state.raw<Atendimento | null>(null);
+  let contou = $state.raw<RespostasDele | null>(null);
   let ignorados = $state<string[]>([]);
   let feitos = $state<string[]>([]);
   type Aberto =
     | { q: 'alergia'; sub?: string; de: Origem }
     | { q: 'retorno'; a: Achado | null; dias: number; de: Origem }
-    | { q: 'modelos' | 'frases' | 'ultima' | 'encerrar' | 'falta' | 'adendo'; de: Origem }
+    | { q: 'modelos' | 'frases' | 'ultima' | 'contou' | 'encerrar' | 'falta' | 'adendo'; de: Origem }
     | { q: 'conflito' };
   let pop = $state.raw<Aberto | null>(null);
   const fecha = (): void => void (pop = null);
 
   const lerFrases = (): Promise<void> => le<{ itens: Frase[] }>('/frases').then((r) => void (frases = r.itens));
+  /** O que a pessoa respondeu no celular. Sem consulta marcada ou sem resposta, o cartão nem aparece. */
+  function lerContou(): void {
+    if (a.compromisso_id) le<RespostasDele>(`/preconsultas/${a.compromisso_id}`).then((x) => (contou = x.respostas && x.enviada_em ? x : null), () => {});
+  }
   function buscaCorpo(): void {
     corpoFalhou = false;
     import('../corpo/Corpo.svelte').then((m) => (Corpo3d = m.default), () => (corpoFalhou = true));
   }
   onMount(() => {
     if (f.minha) lerFrases().catch(() => {});
+    lerContou();
     linhaDe(a.paciente.id).then((l) => {
       passos = l.filter((x) => x.tipo === 'atendimento' && x.id !== a.id && x.situacao === 'encerrado');
       if (passos[0]) atendimento(passos[0].id).then((x) => (ultima = x)).catch(() => {});
@@ -104,6 +111,8 @@
     { salvo: `Salvo às ${horaDe(f.salvoEm, sessao.fuso)}`, salvando: 'Salvando', sem_conexao: 'Sem conexão. Guardado neste computador', conflito: 'O texto mudou em outro lugar', recusado: f.recusa || 'Não foi salvo' }[f.estado],
   );
   /** Remédios das receitas assinadas da última vez: o que ela já toma. */
+  /** Alergia que a pessoa contou e ainda não está na ficha. A tela aponta; quem registra é quem atende. */
+  const contada = $derived(contou?.respostas?.alergia === 'sim' ? contou.respostas.alergias?.find((x) => !f.dados.alergias.some((y) => semAcento(y.substancia) === semAcento(x.substancia)))?.substancia : undefined);
   const remedios = $derived((ultima?.receitas ?? []).filter((r) => r.situacao === 'assinada').flatMap((r) => r.itens).slice(0, 2));
 
   function age(x: Achado, de: Origem): void {
@@ -169,14 +178,15 @@
     <p class="antigo sobe"><Icone nome="relogio" /><span class="cresce"><b>Este atendimento é de {diaLongo(doDia(f.dados.comecou_em))}.</b> Ficou aberto desde aquele dia. Se já acabou, encerre antes de abrir outro.</span></p>
   {/if}
   <section class="agora" aria-label="O que importa agora">
-    <button class={['cartao carta sobe', { alergia: f.dados.alergias.length }]} onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}>
-      <Icone nome={f.dados.alergias.length ? 'alerta' : 'certo'} /><span class="cresce"><b class="corta">{f.dados.alergias[0] ? `Alergia a ${f.dados.alergias.map((x) => x.substancia.toLowerCase()).join(', ')}` : 'Nenhuma alergia registrada'}</b><small>{f.dados.alergias[0]?.reacao ?? (f.dados.alergias.length ? 'Toque para ver' : 'Toque para registrar')}</small></span>
+    <button class={['cartao carta sobe', { alergia: f.dados.alergias.length || contada }]} onclick={(e) => (pop = { q: 'alergia', ...(contada && { sub: contada }), de: origemDe(e) })}>
+      <Icone nome={f.dados.alergias.length || contada ? 'alerta' : 'certo'} /><span class="cresce"><b class="corta">{f.dados.alergias[0] ? `Alergia a ${f.dados.alergias.map((x) => x.substancia.toLowerCase()).join(', ')}` : 'Nenhuma alergia registrada'}</b><small>{contada ? `Contou alergia a ${contada}. Confira` : f.dados.alergias[0]?.reacao ?? (f.dados.alergias.length ? 'Toque para ver' : 'Toque para registrar')}</small></span>
     </button>
     {#if passos[0]}
       <button class="cartao carta sobe" style:--i={1} onclick={(e) => (pop = { q: 'ultima', de: origemDe(e) })}>
         <span class="cresce"><b class="corta">{alta(diaLongo(doDia(passos[0].quando)).split(', ')[1]!)}</b><small class="corta">{ultima?.marcas[0] ? `${nomeDaMarca(ultima.marcas[0])}, dor ${ultima.marcas[0].forca}` : (passos[0].resumo ?? `Com ${passos[0].profissional ?? ''}`)}</small></span>
       </button>
     {:else}<div class="cartao sobe" style:--i={1}><span><b>Primeira vez aqui</b><small>Sem consulta anterior</small></span></div>{/if}
+    {#if contou}<button class={['cartao carta sobe', { contou: contou.situacao === 'enviada' }]} style:--i={2} onclick={(e) => (pop = { q: 'contou', de: origemDe(e) })}><Icone nome="celular" /><span class="cresce"><b class="corta">Contou antes de chegar</b><small class="corta">{contou.respostas?.conta || contou.respostas?.motivo || 'Toque para ler'}</small></span></button>{/if}
     {#each remedios as r, i (r.nome)}
       <button class="cartao carta sobe" style:--i={i + 2} disabled={!f.minha || !sessao.pode('Prescrever')} onclick={() => vaiReceita()}><span class="cresce"><b class="corta">{r.nome}</b><small class="corta">{r.instrucao || (r.continuo ? 'uso contínuo' : '')}</small></span></button>
     {/each}
@@ -252,6 +262,8 @@
   <PopRetorno a={f.dados} dias={pop.dias} de={pop.de} onfecha={fecha} onescreve={(t, d) => { feitos.push(x?.chave ?? `retorno:${d}`); f.escreve(juntaParte(f.texto, 'orienta', t)); }} />
 {:else if pop?.q === 'ultima'}
   <PopUltima {passos} de={pop.de} leitura={!f.minha} onfecha={fecha} onpuxa={(k, t) => f.escreve(juntaParte(f.texto, k, t))} onmarcas={puxaMarcas} />
+{:else if pop?.q === 'contou' && contou}
+  <PopRespostas x={contou} de={pop.de} leitura={!f.minha} onfecha={fecha} onpuxa={(t) => f.escreve(juntaParte(f.texto, 'queixa', t))} onconfere={lerContou} />
 {:else if pop?.q === 'modelos' || pop?.q === 'frases'}
   <PopTexto q={pop.q} de={pop.de} {frases} prontas={FRASES} selecao={escrita?.selecao() ?? ''} temTexto={Object.values(parte).some(Boolean)} onfecha={fecha} onmudou={lerFrases} onfrase={(t) => escrita?.insere(t)}
     onmodelo={(t) => { const m = conteudo(t); let n = f.texto; for (const x of PARTES) if (m[x.k]) n = juntaParte(n, x.k, m[x.k]); escrita?.tudo(n); setTimeout(() => escrita?.lacuna(), 50); }} />
@@ -357,6 +369,10 @@
   .agora small {
     font-size: 13px;
     color: var(--tinta-2);
+  }
+  .agora .contou {
+    border-color: var(--cor);
+    background: var(--suave);
   }
   .agora .alergia {
     border-color: var(--critico-suave);

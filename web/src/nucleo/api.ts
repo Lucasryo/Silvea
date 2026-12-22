@@ -32,6 +32,8 @@ export interface Opcoes {
   segura?: boolean;
   /** 401 aqui não é sessão vencida. */
   publica?: boolean;
+  /** Cabeçalhos a mais. O celular do paciente manda o segredo do endereço por aqui. */
+  cabecalhos?: Record<string, string>;
   /** Etiqueta da última resposta. Se nada mudou, o servidor diz 304 e aqui volta `undefined`. */
   etiqueta?: { v: string };
 }
@@ -56,7 +58,7 @@ async function leErro(r: Response): Promise<ErroApi> {
 }
 
 async function uma<T>(metodo: Metodo, caminho: string, corpo: unknown, o: Opcoes): Promise<T> {
-  const h: Record<string, string> = { accept: 'application/json' };
+  const h: Record<string, string> = { accept: 'application/json', ...o.cabecalhos };
   if (metodo !== 'GET') h['x-silvea'] = '1';
   if (corpo !== undefined) h['content-type'] = 'application/json';
   if (o.etiqueta?.v) h['if-none-match'] = o.etiqueta.v;

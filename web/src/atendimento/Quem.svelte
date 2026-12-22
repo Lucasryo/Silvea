@@ -66,7 +66,7 @@
             <Rosto nome={c.paciente.nome} t={40} />
             <span class="cresce"><b><Pessoa id={c.paciente.id} nome={c.paciente.nome} /></b><small>{horaDe(c.inicio, sessao.fuso)}, {agenda.nomeTipo(c.tipo_id).toLowerCase()}{c.situacao === 'chegou' ? `. Espera há ${duracao(minutos(chegou(c)))}` : c.situacao === 'confirmado' ? '. Confirmou' : ''}</small></span>
             <button class="bt solto" onclick={(e) => historico(c.paciente.id, origemDe(e))}>Antes</button>
-            {#if atende && c.situacao !== 'finalizado'}<button class="bt" disabled={indo === c.id} onclick={() => abre({ compromisso_id: c.id }, c.id)}>Atender</button>{/if}
+            {#if atende && c.situacao !== 'finalizado'}<button class="bt" disabled={indo === c.id} onclick={() => abre({ compromisso_id: c.id }, c.id)}>{c.situacao === 'atendimento' ? 'Continuar' : 'Atender'}</button>{/if}
           </li>
         {/each}
       </ul>
@@ -86,6 +86,7 @@
       {#if atende}<span class="bt tinta">{viva.situacao === 'atendimento' ? 'Continuar' : 'Atender'}</span>{/if}
     </button>
   {/if}
+  {@render fila('Também em atendimento', agora.slice(1))}
   {@render fila('Na recepção', espera.filter((c) => c !== viva))}
   {@render fila('Ainda hoje', depois)}
   {@render fila('Já atendidos', feitos)}

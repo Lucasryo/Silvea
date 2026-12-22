@@ -1,0 +1,117 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { recado } from '../nucleo/api';
+  import { alta, diaFalado, horaDe, partes } from '../nucleo/tempo';
+  import type { Clinica } from '../nucleo/tipos';
+  import Icone from '../pecas/Icone.svelte';
+  import { chama, insiste } from './porta';
+  import { quem } from './respostas';
+  import { tela } from './tela.svelte';
+  import type { Vez } from './tipos';
+
+  /** Chegar, esperar e ser chamado. Dos outros, só quantos são. */
+  const { clinica, nome, inicial, onadianta, onrevisa, onmuda }: { clinica: Clinica; nome: string; inicial: Vez; onadianta?: (() => void) | undefined; onrevisa?: (() => void) | undefined; onmuda?: (v: Vez) => void } = $props();
+  // svelte-ignore state_referenced_locally
+  let v = $state.raw(inicial);
+  let indo = $state(false);
+  let erro = $state('');
+  // svelte-ignore state_referenced_locally
+  let hoje = $state(partes(Date.now(), clinica.fuso).dia);
+  const h = (q: string): string => horaDe(q, clinica.fuso);
+  const dia = $derived(partes(v.inicio, clinica.fuso).dia);
+  const dentro = $derived(v.situacao === 'chegou' || v.situacao === 'atendimento');
+  $effect(() => tela.agua({ chegou: 0.46, atendimento: 1.06 }[v.situacao as string] ?? 0.27));
+  async function busca(): Promise<void> {
+    v = { ...v, ...(await chama<Vez>('POST', '/chegada')) };
+    onmuda?.(v);
+  }
+  async function chega(): Promise<void> {
+    if (indo) return;
+    indo = true;
+    erro = '';
+    try {
+      await insiste(busca, (e) => (tela.semRede = e));
+      navigator.vibrate?.(30);
+    } catch (e) {
+      erro = recado(e);
+    }
+    indo = false;
+  }
+  onMount(() => {
+    // Quem já chegou pergunta de novo a cada meio minuto, espalhado, e só com a tela à vista.
+    let t: ReturnType<typeof setTimeout>;
+    const olha = (): void => {
+      clearTimeout(t);
+      hoje = partes(Date.now(), clinica.fuso).dia;
+      t = setTimeout(olha, 25_000 + Math.random() * 10_000);
+      if (dentro && !document.hidden) void busca().then(() => (tela.semRede = false), () => {});
+    };
+    olha();
+    const volta = (): void => void (!document.hidden && olha());
+    document.addEventListener('visibilitychange', volta);
+    return () => {
+      clearTimeout(t);
+      document.removeEventListener('visibilitychange', volta);
+    };
+  });
+</script>
+
+{#key v.situacao}
+  <div class="corpo" aria-live="polite">
+    {#if v.situacao === 'atendimento'}
+      <div class="sobe"><p class="diz">{nome},</p><h1 class="grande">é a sua vez.</h1><p class="diz">{alta(quem(v.profissional))} espera você.</p></div>
+    {:else if v.situacao === 'chegou'}
+      <div class="sobe">
+        <p class="diz">Que bom que você chegou, {nome}.</p>
+        <h1 class="grande">{#if (v.posicao ?? 1) <= 1}A próxima vez é sua.{:else if v.posicao === 2}Tem uma pessoa na sua frente.{:else}Tem {v.posicao! - 1} pessoas na sua frente.{/if}</h1>
+        <p class="diz">{#if v.previsao}Devemos chamar perto das <b>{h(v.previsao)}</b>.{' '}{/if}Seu horário é às {h(v.inicio)}, com {quem(v.profissional)}.</p>
+      </div>
+      <div class="depois sobe" style:--i={3}>
+        {#if onadianta}<h2>Enquanto isso</h2><button class="passo" onclick={onadianta}><span class="cresce"><b>Adiantar a conversa</b><span class="apoio">Conte como você está, em 2 minutos</span></span><Icone nome="dir" /></button>
+        {:else if onrevisa}<button class="passo" onclick={onrevisa}><span class="cresce"><b>Ver minhas respostas</b></span><Icone nome="dir" /></button>{/if}
+        <p class="apoio">Pode deixar esta tela aberta: ela avisa quando for a sua vez. Precisa de ajuda? Fale com a recepção.</p>
+      </div>
+    {:else if v.situacao === 'finalizado'}
+      <div class="sobe"><h1>Consulta feita, {nome}.</h1><p class="diz">Obrigado por vir. Ficou alguma dúvida? Fale com a {clinica.nome}.</p></div>
+    {:else}
+      <div class="sobe">
+        <p class="diz">Oi, {nome}. É {diaFalado(dia, hoje)},</p>
+        <h1 class="grande">{h(v.inicio)}</h1>
+        <p class="diz">Consulta com {quem(v.profissional)}.</p>
+      </div>
+      {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
+      <div class="chao">
+        {#if dia === hoje}<button class="bt tinta todo" disabled={indo} onclick={chega}>{indo ? 'Avisando' : 'Cheguei'}</button><p class="apoio">Toque quando estiver na clínica. A recepção fica sabendo na hora.</p>
+        {:else}<p class="apoio">No dia, abra este mesmo endereço na clínica e avise que chegou.</p>{/if}
+        {#if onadianta}<button class="bt todo" onclick={onadianta}>Adiantar a conversa</button>
+        {:else if onrevisa}<button class="bt link" onclick={onrevisa}>Ver minhas respostas</button>{/if}
+      </div>
+    {/if}
+  </div>
+{/key}
+
+<style>
+  .corpo {
+    padding-top: 52px;
+  }
+  b {
+    font-weight: 600;
+  }
+  .depois {
+    display: grid;
+    gap: 14px;
+    margin-top: 44px;
+  }
+  .passo {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-height: 64px;
+    padding: 10px 0;
+    border-block: 1px solid color-mix(in srgb, var(--link) 25%, transparent);
+  }
+  .passo span,
+  .passo b {
+    display: block;
+  }
+</style>

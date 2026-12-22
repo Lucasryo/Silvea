@@ -17,6 +17,7 @@ clinico.workspace = true
 financeiro.workspace = true
 operacao.workspace = true
 documentos.workspace = true
+plataforma.workspace = true
 axum.workspace = true
 mimalloc.workspace = true
 serde_json.workspace = true

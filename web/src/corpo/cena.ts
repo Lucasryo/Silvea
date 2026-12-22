@@ -3,6 +3,7 @@ import { ORGAOS, orgaoDe, VASOS, type Ponto } from './dados';
 import { bate, type Malha } from './malha';
 import { escala, giraX, giraY, move, mul, persp, poe, volta, type M4 } from './matriz';
 import { busca, type Parte } from './modelo';
+import { ajusta, parado, programa, sobe, type NaPlaca } from './placa';
 import { FRAG, VERT } from './sombreador';
 
 export type Camada = 'corpo' | 'orgaos' | 'vasos' | 'ossos';
@@ -13,14 +14,12 @@ export interface Ouvinte {
   sobre: (s: { p: Ponto | null; o: string | null; x: number; y: number } | null) => void;
   quadro: () => void;
 }
-interface NaPlaca { vao: WebGLVertexArrayObject; n: number }
 
 const LONGE = 4.9;
 const MEIO = 0.8;
 const UNI = ['uP', 'uM', 'uS', 'uI', 'uN', 'uH', 'uT', 'uNivel', 'uRaio', 'uTipo', 'uSel', 'uApaga', 'uCor', 'uVe'] as const;
 const PARTES: Record<Camada, Parte[]> = { corpo: [], orgaos: ['orgaos', 'ossos'], vasos: ['vasos', 'orgaos', 'ossos'], ossos: ['ossos'] };
 const suave = (t: number): number => 1 - (1 - Math.max(0, Math.min(1, t))) ** 4;
-const parado = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export class Cena {
   readonly tela = document.createElement('canvas');
@@ -90,26 +89,9 @@ export class Cena {
   async liga(marcas: (pele: Malha) => MarcaNaCena[]): Promise<Malha> {
     const gl = this.#gl;
     if (!gl) throw new Error('sem 3d');
-    const parte = (tipo: number, fonte: string): WebGLShader => {
-      const s = gl.createShader(tipo)!;
-      gl.shaderSource(s, fonte);
-      gl.compileShader(s);
-      return s;
-    };
-    const pr = gl.createProgram()!;
-    gl.attachShader(pr, parte(gl.VERTEX_SHADER, VERT));
-    gl.attachShader(pr, parte(gl.FRAGMENT_SHADER, FRAG));
-    ['p', 'n', 'o'].forEach((a, i) => gl.bindAttribLocation(pr, i, a));
-    gl.linkProgram(pr);
+    this.#u = programa(gl, VERT, FRAG, UNI);
     const pele = (await busca('pele')).get('pele')!;
     if (this.#fim) return pele;
-    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error('sem 3d');
-    gl.useProgram(pr);
-    for (const k of UNI) this.#u[k] = gl.getUniformLocation(pr, k);
-    gl.enable(gl.DEPTH_TEST);
-    gl.enable(gl.CULL_FACE);
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     this.#malhas.set('pele', pele);
     this.marcas(marcas(pele));
     // Já nasce virado para a dor mais forte.
@@ -321,17 +303,7 @@ export class Cena {
     const m = this.#malhas.get(nome);
     const gl = this.#gl;
     if (!m || !gl) return null;
-    const vao = gl.createVertexArray()!;
-    gl.bindVertexArray(vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(gl.ARRAY_BUFFER, m.V, gl.STATIC_DRAW);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.I, gl.STATIC_DRAW);
-    [[3, 0], [3, 12], [1, 24]].forEach(([n, d], i) => {
-      gl.enableVertexAttribArray(i);
-      gl.vertexAttribPointer(i, n!, gl.FLOAT, false, 28, d!);
-    });
-    const r = { vao, n: m.I.length };
+    const r = sobe(gl, m);
     this.#placa.set(nome, r);
     return r;
   }
@@ -341,14 +313,9 @@ export class Cena {
     const gl = this.#gl;
     const c = this.tela;
     if (this.#fim || !gl || !this.#malhas.has('pele') || !this.#aparece || document.hidden) return;
-    const w = c.clientWidth;
-    const h = c.clientHeight;
-    if (!w || !h) return;
-    const d = Math.min(2, devicePixelRatio || 1);
-    if (c.width !== Math.round(w * d) || c.height !== Math.round(h * d)) {
-      c.width = Math.round(w * d);
-      c.height = Math.round(h * d);
-    }
+    const tam = ajusta(c);
+    if (!tam) return;
+    const { w, h } = tam;
     const agora = performance.now();
     const dt = Math.min(0.05, (agora - this.#ult) / 1000);
     this.#ult = agora;

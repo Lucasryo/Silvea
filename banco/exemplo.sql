@@ -322,3 +322,152 @@ on conflict do nothing;
 insert into metas (clinica_id, mes, valor)
 select clinica_atual(), date_trunc('month', now() at time zone 'America/Sao_Paulo')::date, 5000000 on conflict do nothing;
 commit;
+
+-- Operação, marca e plataforma. Tudo aqui é da Lumiar, com os números das telas aprovadas. `dia` é hoje, ou ontem
+-- quando a clínica ainda não chegou na hora do último recado.
+begin;
+select set_config('app.clinica', md5('lumiar')::uuid::text, true);
+update clinicas set subtitulo = 'Clínica integrada',
+  logo = 'data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2040%2040%22%3E%3Ccircle%20cx=%2220%22%20cy=%2220%22%20r=%2220%22%20fill=%22%230F6478%22/%3E%3Cpath%20d=%22M9%2024a11%2011%200%200%201%2022%200z%22%20fill=%22%23fff%22/%3E%3Cpath%20d=%22M12%2028.5h16M16%2032.5h8%22%20stroke=%22%23fff%22%20stroke-width=%222%22%20stroke-linecap=%22round%22/%3E%3C/svg%3E'
+where id = clinica_atual() and versao = 1;
+
+insert into estoque_itens (clinica_id, id, nome, unidade, unidades, passo, criado_em)
+select clinica_atual(), md5('lumiar/estoque/' || nome)::uuid, nome, um, muitos, passo, now() - interval '60 days'
+from (values ('Luva M', 'caixa', 'caixas', 5), ('Gaze estéril', 'pacote', 'pacotes', 50), ('Álcool 70%', 'frasco', 'frascos', 6),
+             ('Papel para maca', 'rolo', 'rolos', 6), ('Seringa 5 mL', 'unidade', 'unidades', 50), ('Eletrodo de eletro', 'unidade', 'unidades', 50),
+             ('Curativo adesivo', 'unidade', 'unidades', 50), ('Agulha 25x7', 'unidade', 'unidades', 100),
+             ('Máscara cirúrgica', 'caixa', 'caixas', 4)) x(nome, um, muitos, passo)
+on conflict do nothing;
+-- Saldo de hoje, lote e quantos dias faltam para vencer. O primeiro lote de cada item é o que vem sendo usado: de
+-- `cada` em `cada` dias sai `usa`.
+create temp table exemplo_lotes on commit drop as
+select *, md5('lumiar/estoque/' || nome)::uuid as item, md5('lumiar/lote/' || lote)::uuid as lote_id,
+       case when usa > 0 then usa * (29 / cada + 1) else 0 end as gasto
+from (values ('Luva M', 2, 'LV-204', 300, 1, 2), ('Gaze estéril', 90, 'GZ-118', 210, 9, 1), ('Álcool 70%', 9, 'AL-077', 400, 1, 2),
+             ('Papel para maca', 10, 'PM-031', 900, 1, 2), ('Seringa 5 mL', 100, 'SR-412', 10, 8, 1), ('Seringa 5 mL', 140, 'SR-530', 500, 0, 1),
+             ('Eletrodo de eletro', 155, 'EL-009', 360, 5, 1), ('Curativo adesivo', 120, 'CA-260', 18, 5, 1),
+             ('Curativo adesivo', 80, 'CA-301', 420, 0, 1), ('Agulha 25x7', 320, 'AG-155', 700, 8, 1),
+             ('Máscara cirúrgica', 12, 'MC-090', 600, 1, 4)) x(nome, saldo, lote, vence, usa, cada);
+insert into estoque_lotes (clinica_id, id, item_id, lote, vence_em)
+select clinica_atual(), lote_id, item, lote, (now() at time zone 'America/Sao_Paulo')::date + vence from exemplo_lotes on conflict do nothing;
+create function pg_temp.id_da_hora(t timestamptz, semente text) returns uuid language sql as $$
+  select (lpad(to_hex(floor(extract(epoch from t) * 1000)::bigint), 12, '0') || '7' || substr(md5(semente), 1, 3) || '8' || substr(md5(semente), 4, 15))::uuid
+$$;
+insert into estoque_movimentos (clinica_id, id, item_id, lote_id, pedido, tipo, quantidade, usuario_id, quando)
+select clinica_atual(), pg_temp.id_da_hora(t, lote), item, lote_id, md5('lumiar/entrada/' || lote)::uuid, 'entrada', saldo + gasto,
+       md5('lumiar/paula')::uuid, t
+from (select *, now() - case when usa > 0 then interval '45 days' else interval '5 days' end as t from exemplo_lotes) x
+on conflict do nothing;
+insert into estoque_movimentos (clinica_id, id, item_id, lote_id, pedido, tipo, quantidade, destino, usuario_id, quando)
+select clinica_atual(), pg_temp.id_da_hora(t, lote || n), item, lote_id, md5('lumiar/uso/' || lote || n)::uuid, 'uso', -usa,
+       (array['Consultório 1', 'Consultório 2', 'Sala de procedimentos'])[1 + n % 3], md5('lumiar/paula')::uuid, t
+from (select l.*, n, now() - make_interval(days => n * l.cada, mins => 20) as t from exemplo_lotes l, generate_series(0, 29) n
+      where l.usa > 0 and n <= 29 / l.cada) x
+on conflict do nothing;
+
+create temp table exemplo_dia on commit drop as
+select (n::date - case when n::time < '10:30' then 1 else 0 end)::date as dia from (select now() at time zone 'America/Sao_Paulo' as n) x;
+create function pg_temp.as_horas(p_dia date, p_hora text) returns timestamptz language sql as $$
+  select (p_dia + p_hora::time) at time zone 'America/Sao_Paulo'
+$$;
+create temp table exemplo_canais (canal text, nome text, gente text[]) on commit drop;
+insert into exemplo_canais values ('rec', 'Recepção', '{bia,paula,marina,davi,sofia}'), ('enf', 'Enfermagem', '{paula,marina,davi}'),
+  ('fin', 'Financeiro', '{nico,sofia}'), ('dir', 'Direção', '{marina,sofia}'), ('bia+paula', null, '{bia,paula}'), ('bia+nico', null, '{bia,nico}');
+-- A conversa de duas pessoas tem o endereço que o servidor daria a ela.
+create function pg_temp.canal(p text) returns uuid language sql as $$
+  select case when p like '%+%' then md5('direta/' || least(a, b) || '/' || greatest(a, b))::uuid else md5('lumiar/canal/' || p)::uuid end
+  from (select md5('lumiar/' || split_part(p, '+', 1))::uuid as a, md5('lumiar/' || split_part(p, '+', 2))::uuid as b) x
+$$;
+insert into canais (clinica_id, id, nome, direta)
+select clinica_atual(), pg_temp.canal(canal), nome, nome is null from exemplo_canais on conflict do nothing;
+insert into canal_pessoas (clinica_id, canal_id, usuario_id, lido_ate)
+select clinica_atual(), pg_temp.canal(c.canal), md5('lumiar/' || p)::uuid, coalesce(pg_temp.as_horas(d.dia, n.ate), now())
+from exemplo_dia d, exemplo_canais c cross join lateral unnest(c.gente) p
+left join (values ('enf', 'paula', '10:11'), ('bia+nico', 'bia', '09:50'), ('rec', 'marina', '10:10'), ('rec', 'davi', '10:10'),
+                  ('rec', 'sofia', '10:10'), ('fin', 'sofia', '09:00')) n(canal, quem, ate) on n.canal = c.canal and n.quem = p
+on conflict do nothing;
+create temp table exemplo_recados on commit drop as
+select * from (values
+  (1, 'rec', 'davi', '09:18', 'Joana precisa voltar em 30 dias. Dá para marcar antes de ela sair?', 'Joana Tavares', '{}'::text[]),
+  (2, 'rec', 'marina', '09:47', 'Quando o exame da Rosa chegar, me avisem.', 'Rosa Amaral', '{bia}'),
+  (3, 'rec', 'paula', '10:04', 'Sala de procedimentos pronta para o Pedro.', null, '{davi,bia}'),
+  (4, 'rec', 'bia', '10:16', 'Chegou o exame da Rosa por e-mail. Paula, você confere?', 'Rosa Amaral', '{}'),
+  (5, 'enf', 'marina', '09:46', 'Caio pode passar aí para o curativo.', 'Caio Bastos', '{paula}'),
+  (6, 'enf', 'paula', '10:10', 'Curativo feito. Ele já saiu.', null, '{marina}'),
+  (7, 'enf', 'davi', '10:12', 'Vou precisar de você com o Pedro às 10:45.', 'Pedro Vidal', '{}'),
+  (8, 'fin', 'nico', '09:30', 'Faltam dois recibos de sexta.', null, '{}'),
+  (9, 'dir', 'sofia', '08:20', 'O aviso do recesso já está no mural.', null, '{marina}'),
+  (10, 'bia+paula', 'bia', '08:05', 'Bom dia! Você almoça às 12:00 hoje?', null, '{}'),
+  (11, 'bia+paula', 'paula', '08:07', 'Sim. Volto às 13:00.', null, '{bia}'),
+  (12, 'bia+nico', 'nico', '09:55', 'O recibo da Joana já pode sair.', 'Joana Tavares', '{}')) x(n, canal, de, hora, texto, paciente, ok);
+insert into recados (clinica_id, id, canal_id, de, texto, paciente_id, enviado_em)
+select clinica_atual(), md5('lumiar/recado/' || n)::uuid, pg_temp.canal(canal), md5('lumiar/' || de)::uuid, texto,
+       md5('lumiar/pac/' || paciente)::uuid, pg_temp.as_horas(dia, hora)
+from exemplo_recados, exemplo_dia on conflict do nothing;
+insert into recado_respostas (clinica_id, recado_id, usuario_id, resposta, quando)
+select clinica_atual(), md5('lumiar/recado/' || n)::uuid, md5('lumiar/' || p)::uuid, 'entendi', pg_temp.as_horas(dia, hora) + interval '2 minutes'
+from exemplo_dia, exemplo_recados cross join lateral unnest(ok) p on conflict do nothing;
+insert into tarefas (clinica_id, id, texto, de, para, recado_id, prazo, feita_em, feita_por, criada_em)
+select clinica_atual(), md5('lumiar/tarefa/' || n)::uuid, texto, md5('lumiar/' || de)::uuid, md5('lumiar/' || para)::uuid,
+       md5('lumiar/recado/' || recado)::uuid, pg_temp.as_horas(dia, prazo), pg_temp.as_horas(dia, feita),
+       case when feita is not null then md5('lumiar/' || para)::uuid end, pg_temp.as_horas(dia, '08:00')
+from exemplo_dia, (values
+  (1, 'Marcar o retorno da Joana em 30 dias', 'davi', 'bia', 1, '09:30', '09:26'),
+  (2, 'Avisar a Dra. Marina quando o exame da Rosa chegar', 'marina', 'bia', 2, '12:00', null),
+  (3, 'Ajudar o Dr. Davi com o Pedro', 'davi', 'paula', 7, '10:45', null),
+  (4, 'Repor as luvas do Consultório 2', 'paula', 'paula', null, '18:00', null),
+  (5, 'Ligar para a Teresa e confirmar as 11:00', 'paula', 'bia', null, '10:30', null),
+  (6, 'Achar os dois recibos de sexta', 'sofia', 'nico', 8, '18:00', null)) x(n, texto, de, para, recado, prazo, feita)
+on conflict do nothing;
+create temp table exemplo_mural on commit drop as
+select *, md5('lumiar/mural/' || n)::uuid as id from (values
+  (1, 'sofia', 0, '08:15', 'Dias 24 e 31 fechamos ao meio-dia', 'Em 25 de dezembro e 1 de janeiro não abrimos. Se você tem paciente marcado nesses dias, fale com a Bia até quarta.', '{sofia,marina,bia,nico}'::text[]),
+  (2, 'sofia', 3, '17:00', 'Recado de trabalho, só por aqui', 'Nada de paciente no WhatsApp pessoal. Aqui o recado fica guardado, e só vê quem pode.', '{sofia,marina,paula,bia,nico}'),
+  (3, 'marina', 4, '12:00', 'Peça documento com foto na primeira vez', 'Vale para todos, até para quem a gente conhece.', '{sofia,marina,paula,bia,nico,davi}')) x(n, de, dias, hora, titulo, texto, leram);
+insert into mural (clinica_id, id, titulo, texto, de, criado_em)
+select clinica_atual(), id, titulo, texto, md5('lumiar/' || de)::uuid, pg_temp.as_horas(dia - dias, hora) from exemplo_mural, exemplo_dia
+on conflict do nothing;
+insert into mural_leituras (clinica_id, aviso_id, usuario_id, quando)
+select clinica_atual(), id, md5('lumiar/' || p)::uuid, pg_temp.as_horas(dia - dias, hora) + interval '10 minutes'
+from exemplo_dia, exemplo_mural cross join lateral unnest(leram) p on conflict do nothing;
+
+insert into horarios_clinica (clinica_id, dia, de_min, ate_min)
+select clinica_atual(), d, 480, case when d = 6 then 720 else 1080 end from generate_series(1, 6) d on conflict do nothing;
+-- O feriado e o bloqueio dele, como o servidor grava.
+insert into feriados (clinica_id, dia, nome)
+select clinica_atual(), dia, nome from (values (date '2026-12-25', 'Natal'), (date '2027-01-01', 'Ano-novo')) x(dia, nome) on conflict do nothing;
+insert into bloqueios (clinica_id, id, inicio, fim, motivo, sobre_marcados, criado_por)
+select clinica_id, md5('feriado/' || clinica_id::text || '/' || dia::text)::uuid, dia::timestamp at time zone 'America/Sao_Paulo',
+       (dia + 1)::timestamp at time zone 'America/Sao_Paulo', nome, true, md5('lumiar/sofia')::uuid
+from feriados where clinica_id = clinica_atual() on conflict do nothing;
+
+create temp table exemplo_regras on commit drop as
+select *, md5('lumiar/regra/' || n)::uuid as id from (values
+  (1, 'conf', 60, 'ligar', 'encaixe', null), (2, 'cart', null, 'naomarca', 'partic', null), (3, 'cart', null, 'deixa', null, 'davi'),
+  (4, 'espera', 20, 'quem', 'avisado', null), (5, 'semass', 60, 'lembra', null, null), (6, 'desc', 10, 'ger', 'direcao', null),
+  (7, 'noite', 1080, 'manha', 'cedo', null), (8, 'alheio', null, 'motivo', 'direcao', null)) x(n, quando, limite, acao, exceto, prof);
+insert into regras (clinica_id, id, ordem, quando, limite, acao, exceto, profissional_id, criada_por)
+select clinica_atual(), id, n, quando, limite, acao, exceto, md5('lumiar/prof/' || prof)::uuid, md5('lumiar/sofia')::uuid from exemplo_regras
+on conflict do nothing;
+insert into regra_versoes (clinica_id, regra_id, versao, dados, usuario_id)
+select clinica_atual(), id, 1, jsonb_build_object('quando', quando, 'limite', limite, 'acao', acao, 'exceto', exceto,
+         'profissional_id', md5('lumiar/prof/' || prof)::uuid, 'ligada', true, 'nota', null), md5('lumiar/sofia')::uuid
+from exemplo_regras on conflict do nothing;
+
+insert into mensagens (clinica_id, id, paciente_id, texto, assunto, criada_em)
+select clinica_atual(), md5('lumiar/mensagem/' || nome)::uuid, md5('lumiar/pac/' || nome)::uuid, texto, assunto, pg_temp.as_horas(dia, hora)
+from exemplo_dia, (values
+  ('Teresa Nunes', 'Oi, Teresa. Sua consulta na Lumiar é hoje, às 11:00. Você confirma?', 'confirmacao', '09:40'),
+  ('Joana Tavares', 'Oi, Joana. O Dr. Davi pediu um retorno em 30 dias. Qual dia é melhor para você?', 'retorno', '09:26')) x(nome, texto, assunto, hora)
+on conflict do nothing;
+
+-- Plataforma: `http://painel.localhost:8081`, com `equipe@silvea.exemplo` e a mesma senha dos outros exemplos.
+insert into plataforma_usuarios (id, nome, email, senha_hash)
+values (md5('plataforma/equipe')::uuid, 'Equipe Silvea', 'equipe@silvea.exemplo', '$argon2id$v=19$m=19456,t=2,p=1$2wPFmDC9oOu13MzGf2/S1A$jsf85e+vG4RvWAWF3rjGf4/C2XcEUGwdSSMGR/kVQdk') on conflict do nothing;
+update planos set preco = x.preco, usuarios_ate = x.ate
+from (values ('essencial', 29000, 3), ('clinica', 59000, 15), ('rede', 99000, 60)) x(id, preco, ate) where planos.id = x.id and planos.preco = 0;
+insert into contratos (clinica_id, plano_id, situacao, passo, area, responsavel, desde) values
+  (md5('lumiar')::uuid, 'rede', 'ativa', 5, 'Clínica integrada', 'Sofia Lins', '2026-03-02'),
+  (md5('aroeira')::uuid, 'clinica', 'implantacao', 2, 'Odontologia', 'Dra. Tainá Rocha', '2026-12-01')
+on conflict do nothing;
+commit;

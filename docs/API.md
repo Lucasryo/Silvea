@@ -12,7 +12,7 @@ Base `/api/v1`. JSON em `snake_case`. Datas em RFC 3339 com fuso (`2026-12-21T10
 ## Identidade
 | Rota | O que faz |
 |---|---|
-| `GET /clinica` | Público. `{id, slug, nome, cor, suave, logo, fuso}` |
+| `GET /clinica` | Público. `{id, slug, nome, cor, suave, logo, fuso, suspensa}` |
 | `POST /entrar` `{email, senha}` | 204 e o cookie. 422 `entrada_errada`, 429 depois de 5 erros. 503 `cheio` quando muita gente entra junto, com a espera certa em `Retry-After` |
 | `POST /sair` | 204 |
 | `GET /eu` | `{usuario: {id, nome, email, cargo, profissional_id}, clinica, permissoes: [nome], modulos: [id ligado para esta pessoa]}` |

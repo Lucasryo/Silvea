@@ -1,6 +1,6 @@
 import { AoVivo } from './aovivo';
 import { le, pede, quandoPerderSessao } from './api';
-import { legivel } from './cor';
+import { vesteCor } from './cor';
 import { rota } from './rota.svelte';
 import { partes } from './tempo';
 import type { Clinica, Eu, Permissao } from './tipos';
@@ -45,11 +45,7 @@ class Sessao {
   }
   veste(c: Clinica): void {
     this.clinica = c;
-    const r = document.documentElement.style;
-    r.setProperty('--cor', c.cor);
-    r.setProperty('--suave', c.suave);
-    r.setProperty('--link', legivel(c.cor, c.suave));
-    document.title = c.nome;
+    vesteCor(c);
   }
   async abre(): Promise<void> {
     const eu = await le<Eu>('/eu');

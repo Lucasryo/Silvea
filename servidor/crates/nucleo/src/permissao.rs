@@ -25,6 +25,7 @@ permissoes! {
     DispensarRodadaPendencias = 19, ColherAssinaturaPaciente = 20, GerenciarCampanhas = 21,
     VerIndicadores = 22, DefinirMetas = 23, GerenciarEquipe = 24, GerenciarUsuarios = 25,
     VerAuditoria = 26, AnonimizarDados = 27, Prescrever = 28, ConfigurarModulos = 29,
+    ChecarInfusao = 30,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -105,6 +106,7 @@ impl Cargo {
                 P::VerFichaPaciente,
                 P::VerProntuario,
                 P::ColherAssinaturaPaciente,
+                P::ChecarInfusao,
             ]),
             Self::Financeiro => Permissoes::de(&[
                 P::VerAgenda,
@@ -164,5 +166,13 @@ mod testes {
         let g = Cargo::Gerencia.padrao();
         assert!(!g.tem(Permissao::VerProntuario) && !g.tem(Permissao::Prescrever));
         assert!(g.tem(Permissao::GerenciarUsuarios));
+    }
+
+    #[test]
+    fn so_a_enfermagem_checa_infusao_por_padrao() {
+        for c in [Cargo::Recepcao, Cargo::Profissional, Cargo::Financeiro, Cargo::Gerencia] {
+            assert!(!c.padrao().tem(Permissao::ChecarInfusao));
+        }
+        assert!(Cargo::Enfermagem.padrao().tem(Permissao::ChecarInfusao));
     }
 }
