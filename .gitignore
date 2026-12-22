@@ -2,5 +2,10 @@ node_modules/
 __pycache__/
 capturas/
 .env*
+!.env.exemplo
 .DS_Store
 Thumbs.db
+
+target/
+web/dist/
+.svelte-kit/

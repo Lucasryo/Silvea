@@ -1,0 +1,36 @@
+# Arquitetura
+
+## O desenho
+```
+navegador ── CDN (arquivos das telas) 
+    └── balanceador ── servidor Silvea (Rust) × 2 ── Postgres 16 principal ── cópia pronta para assumir
+```
+- **Um programa, dividido em áreas.** Vários programas pequenos custariam rede e operação sem ganho neste tamanho.
+- **Um banco para todas as clínicas, separado por linha.** O endereço diz a clínica, a transação diz ao Postgres, e a segurança por linha filtra. Um banco por clínica só se um contrato exigir: o mesmo programa atende.
+- **Sem Redis e sem fila externa.** Memória do próprio servidor e `LISTEN/NOTIFY` do Postgres bastam. É menos peça para cair.
+- **Dois servidores** não são por velocidade: são para trocar versão e perder uma máquina sem parar a clínica.
+
+## A conta de 1200 pessoas
+Pessoa em clínica faz um pedido a cada 5 a 10 segundos. São 120 a 240 pedidos por segundo, com pico de umas 5 vezes isso às 8h. O que pesa não é a conta, é:
+
+| Aperto | Saída |
+|---|---|
+| 1200 telas abertas esperando novidade | uma conexão leve por tela, sem ocupar banco nem vaga |
+| 1200 pessoas não podem ser 1200 conexões no Postgres | 20 conexões por servidor, usadas por milissegundos |
+| Todas entrando às 8h, e senha é conta pesada | fila própria, com metade dos núcleos |
+| Um horário mudou e 40 telas pedem de novo | o servidor lê uma vez e entrega pronto a todas |
+| Pico acima do previsto | recusa rápida, e a tela tenta de novo sozinha |
+
+O resultado medido está em `docs/CARGA.md`.
+
+## Quando crescer
+1. Até umas 5 mil pessoas: mais processador no banco e mais um servidor.
+2. Relatório e painel da direção: cópia de leitura.
+3. Histórico passando de 100 milhões de linhas: dividir por mês.
+4. Escrita acima de 1000 por segundo: trocar `NOTIFY` por um canal próprio, porque ele faz fila no fechamento da transação.
+5. Clínica muito grande: vai para um banco só dela, com o mesmo programa.
+
+## O que ainda precisa de decisão
+- Onde hospedar. Dado de saúde pede contrato de tratamento de dados e cópia de segurança testada; Brasil de preferência.
+- Assinatura digital ICP-Brasil para receita e prontuário sem papel.
+- O repositório é público. Código de produto pago costuma ficar em repositório privado.

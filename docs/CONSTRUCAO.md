@@ -1,0 +1,60 @@
+# Regras de construção
+
+Valem para gente e para agente. Quem quebrar uma regra explica no pedido de mudança, ou muda a regra antes.
+
+## Como o código se divide
+- `servidor/`: Rust. Um programa só, dividido em áreas: `nucleo`, `identidade`, `agenda`, `clinico`. Área depende do `nucleo`, nunca de outra área. Se uma precisa da outra, conversa pelo banco ou por evento.
+- `banco/migracoes/`: o esquema. `banco/exemplo.sql`: clínicas fictícias para desenvolver.
+- `web/`: telas em Svelte 5 e TypeScript, geradas como arquivos estáticos.
+- `docs/API.md` é o contrato. Mudou a rota, muda o contrato no mesmo commit.
+- `prototipo/` é a referência visual. Não entra no produto.
+
+## Clínicas separadas
+1. Toda tabela com dado de clínica tem `clinica_id` na frente da chave primária, das estrangeiras e dos índices, e passa por `proteger()`.
+2. Todo acesso passa por `App::tx`. Nada de `app.banco` direto em rota de clínica.
+3. A clínica vem do endereço, nunca do corpo do pedido.
+4. Rota nova com id tem teste de vizinho: pessoa da clínica A pedindo o id da B recebe 404.
+
+## Rotas
+1. Primeira linha confere a permissão: `s.exige(Permissao::X)?`. Se é de módulo: `app.exige_modulo(&s, "id").await?`.
+2. Use `Corpo`, `Busca` e `Caminho` do núcleo, que devolvem o nosso formato de erro.
+3. Escrita recebe `versao` e faz `update ... where id = $1 and versao = $2`. Zero linhas: `NaoEncontrado` ou `VersaoAntiga`.
+4. Quem cria pode mandar o `id` (uuid v7). Repetir o mesmo pedido devolve o mesmo resultado, sem duplicar.
+5. Mudança grava `auditoria::registra` e `eventos::publica` na mesma transação.
+6. O que não tem volta pede `pin` e `motivo`, conferidos no servidor.
+7. Regra que não pode falhar mora no banco: choque de horário, documento assinado, histórico.
+8. Lista sempre tem limite e cursor. Nunca `offset`.
+
+## Rust
+- `unwrap`, `expect`, `panic`, `todo` e `unsafe` são barrados fora de teste.
+- SQL é texto fixo com `$1`. Montar SQL com `format!` só com valor que nós geramos, com comentário do porquê.
+- Nada pesado na linha que atende pedido: conta de mais de 1 ms vai para `spawn_blocking`.
+- Transação curta: nunca espere rede, senha ou arquivo com ela aberta.
+- Dependência nova precisa de motivo escrito. Primeiro veja se a biblioteca padrão resolve.
+- Nomes em português, como no resto do projeto.
+
+## Dado de saúde
+- Registro do servidor não leva nome, texto clínico, CPF, e-mail nem corpo de pedido. Só ids.
+- Ler prontuário também entra no histórico.
+- Sugestão nunca decide: mostra o que é, por quê e a certeza. A pessoa aprova.
+- Só dado fictício no repositório, que é público. Segredo nunca, nem de teste.
+
+## Testes
+- Rota tem teste com Postgres de verdade, pela `apoio::Banca`: caminho feliz, sem permissão e vizinho.
+- Regra pura tem teste de unidade ao lado do código.
+- Defeito corrigido ganha teste que falhava antes.
+- Teste que falha às vezes é defeito. Não se pula nem se desliga.
+
+## CI
+Nada entra na `main` com vermelho. `.github/workflows/ci.yml` corre em paralelo:
+1. Rust: formatação, clippy sem aviso, testes com Postgres.
+2. Web: tipos, testes, montagem e orçamento de peso.
+3. Migrações: do zero, e em cima do banco da `main`.
+4. Segurança: dependência com falha conhecida e segredo no código.
+5. Carga: versão curta do teste de 1200 pessoas, com limite de tempo de resposta.
+
+## Entrega
+- A `main` verde gera uma imagem com o número do commit. O servidor recebe só o programa pronto, nunca o código.
+- Migração corre antes da troca e é compatível com a versão que está no ar: primeiro acrescenta, depois usa, e só numa entrega seguinte remove. Assim voltar atrás é ligar a imagem anterior.
+- Índice em tabela grande: `create index concurrently`, em migração própria.
+- Migração que já foi para um servidor nunca é editada.

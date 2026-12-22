@@ -2,6 +2,10 @@
 
 Sistema white label para clínicas. Esta fase é o protótipo clicável: 31 telas, dados fictícios, nada é salvo.
 
+## O sistema
+
+Em construção: servidor em Rust (`servidor/`), banco Postgres (`banco/`) e telas (`web/`). Comece por `docs/ARQUITETURA.md` e `docs/CONSTRUCAO.md`.
+
 ## Ver as telas
 
 ```

@@ -2,6 +2,13 @@
 
 Sistema white label para clínicas brasileiras. A logo da clínica aparece na tela e nos documentos. Responda em português do Brasil, curto e direto.
 
+## O sistema (em construção)
+- `servidor/` em Rust, `banco/` em Postgres, `web/` em Svelte 5. O `prototipo/` é a referência visual, não vai para o produto.
+- Antes de mexer, leia `docs/CONSTRUCAO.md` (regras e CI), `docs/OTIMIZACAO.md` (metas), `docs/API.md` (contrato) e `docs/ARQUITETURA.md`.
+- Muitas clínicas no mesmo banco: `clinica_id` em toda tabela, `proteger()` e `App::tx`. Rota nova tem teste de vizinho.
+- Quatro agentes em `.claude/agents/`: `alicerce`, `agenda`, `clinico`, `telas`. Cada um só edita a própria área; a sessão principal junta e faz o commit.
+- Rodar: Postgres 16 no ar, `cd servidor`, `cargo run -p silvea -- migrar`, `psql < ../banco/exemplo.sql`, `cargo run -p silvea`. Endereço `http://lumiar.localhost:8081`, senha dos exemplos em `banco/exemplo.sql`.
+
 ## Regra principal: inovar sempre
 Antes de desenhar tela ou recurso, pesquise o design mais recente no mundo e escolha uma solução atual, não a padrão. Pergunta de corte: isso existe igual em qualquer SaaS? Se sim, repense. O cliente pede MUITOS pop-outs e cartões animados, 3D onde ele explica algo, e IA com controle.
 

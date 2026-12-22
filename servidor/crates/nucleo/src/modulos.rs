@@ -1,0 +1,244 @@
+//! Módulos ligam e desligam por clínica, cargo, pessoa e porcentagem. O padrão mora aqui; o banco só guarda
+//! o que cada clínica mudou.
+
+use std::{
+    collections::HashMap,
+    hash::{DefaultHasher, Hash, Hasher},
+    sync::Arc,
+};
+
+use serde::Serialize;
+use uuid::Uuid;
+
+use crate::{App, Cargo, Resposta};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Padrao {
+    /// Sempre ligado: sem ele não há sistema.
+    Fixo,
+    Ligado,
+    Teste,
+    Desligado,
+    /// Ainda não existe. Ninguém consegue ligar.
+    EmBreve,
+}
+
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct Modulo {
+    pub grupo: &'static str,
+    pub id: &'static str,
+    pub nome: &'static str,
+    pub texto: &'static str,
+    pub padrao: Padrao,
+    pub depende: Option<&'static str>,
+}
+
+const fn m(
+    grupo: &'static str,
+    id: &'static str,
+    nome: &'static str,
+    texto: &'static str,
+    padrao: Padrao,
+    depende: Option<&'static str>,
+) -> Modulo {
+    Modulo { grupo, id, nome, texto, padrao, depende }
+}
+
+use Padrao::{Desligado, EmBreve, Fixo, Ligado, Teste};
+
+#[rustfmt::skip]
+pub const MODULOS: &[Modulo] = &[
+    m("base", "agenda", "Agenda", "Dia, semana, profissionais, salas e lista de espera.", Fixo, None),
+    m("base", "prontuario", "Prontuário e evolução", "O histórico do paciente e o atendimento de hoje.", Fixo, None),
+    m("base", "documentos", "Receitas e documentos", "Receita, exame, atestado e termo com a marca da clínica.", Fixo, None),
+    m("base", "permissoes", "Permissões e auditoria", "Quem pode o quê e quem fez o quê.", Fixo, None),
+    m("base", "repasses", "Repasses", "O que cada profissional tem a receber, linha a linha.", Ligado, None),
+    m("base", "whatsapp", "WhatsApp da clínica", "Confirmações e avisos saem do número da clínica.", Ligado, None),
+    m("base", "recados", "Equipe e recados", "Conversas, tarefas e passagem do dia.", Ligado, None),
+    m("base", "estoque", "Estoque", "Entrada, saída, lote e validade.", Ligado, None),
+    m("agenda", "previsao_falta", "Risco de falta", "Mostra quem costuma faltar para a recepção ligar antes.", Teste, Some("whatsapp")),
+    m("agenda", "atraso_ao_vivo", "Atraso ao vivo", "O médico atrasou, o próximo paciente recebe o novo horário.", Ligado, Some("whatsapp")),
+    m("agenda", "duracao_real", "Duração real", "Aprende quanto cada consulta demora e sugere ajustar a grade.", EmBreve, None),
+    m("agenda", "encaixe_certo", "Encaixe certo", "Diz onde cabe mais um sem atrasar os outros.", EmBreve, None),
+    m("agenda", "sinal_reserva", "Sinal na reserva", "O horário só fica garantido depois do Pix.", Desligado, Some("pix")),
+    m("agenda", "agendamento_online", "Agendamento pelo link", "O paciente escolhe entre os horários que a clínica abrir.", Desligado, None),
+    m("agenda", "painel_chamada", "Painel de chamada", "A TV da recepção chama pelo primeiro nome ou por senha.", EmBreve, None),
+    m("agenda", "hora_do_lembrete", "Lembrete na hora boa", "Envia no horário em que cada pessoa costuma responder.", EmBreve, Some("whatsapp")),
+    m("atende", "resumo_antes", "Resumo antes da consulta", "O que mudou desde a última vez, em poucas linhas.", Teste, None),
+    m("atende", "alergia_interacao", "Alergia e interação na receita", "Avisa antes de assinar, nunca decide sozinho.", Ligado, None),
+    m("atende", "modelos_especialidade", "Modelos por especialidade", "Cada área com sua ficha, sem campos que ninguém usa.", Ligado, None),
+    m("atende", "campos_proprios", "Campos da sua clínica", "Crie perguntas novas no prontuário sem pedir a ninguém.", Desligado, None),
+    m("atende", "foto_comparada", "Foto antes e depois", "Mesma posição, mesma luz, com o termo de imagem assinado.", EmBreve, Some("consentimentos")),
+    m("atende", "exames_no_tempo", "Exames no tempo", "Cada resultado vira uma linha que mostra a direção.", EmBreve, None),
+    m("atende", "atalhos", "Atalhos de escrita", "Digite /retorno e o texto da clínica entra pronto.", Desligado, None),
+    m("atende", "parecer", "Parecer de colega", "Peça opinião a outro profissional dentro do prontuário.", EmBreve, None),
+    m("paciente", "plano_cuidado", "Plano de cuidado", "O que fazer em casa, passo a passo, no celular.", EmBreve, None),
+    m("paciente", "lembrete_remedio", "Lembrete de remédio", "Horários tirados da receita, se o paciente quiser.", EmBreve, Some("whatsapp")),
+    m("paciente", "envio_exames", "Envio de exames", "O paciente fotografa e o exame chega ao prontuário certo.", Desligado, None),
+    m("paciente", "familia", "Família", "Uma pessoa cuida dos horários dos filhos ou dos pais.", Desligado, None),
+    m("paciente", "resumo_simples", "Consulta em palavras simples", "Um resumo fácil de entender, revisado pelo médico.", EmBreve, None),
+    m("paciente", "como_foi", "Como foi a consulta", "Uma pergunta depois. Nota baixa avisa a gerente.", Ligado, Some("whatsapp")),
+    m("paciente", "preferencias", "Do jeito de cada um", "Nome social, melhor horário, cadeira de rodas, intérprete.", Ligado, None),
+    m("paciente", "acessivel", "Letra grande e áudio", "Mensagens e documentos que todo mundo consegue usar.", EmBreve, None),
+    m("relacao", "quem_sumiu", "Quem sumiu", "Pacientes que pararam no meio, com o motivo provável.", Teste, None),
+    m("relacao", "retorno_no_prazo", "Retorno no prazo", "O médico pediu 30 dias. A recepção vê quem não marcou.", Ligado, None),
+    m("relacao", "caixa_unica", "Caixa de entrada única", "Todas as mensagens num lugar, com um responsável.", Desligado, Some("whatsapp")),
+    m("relacao", "respostas_prontas", "Respostas prontas", "Preço, endereço e preparo sem digitar de novo.", Ligado, None),
+    m("relacao", "novos_contatos", "Novos contatos", "Quem perguntou, quem marcou e quem ficou sem resposta.", EmBreve, None),
+    m("relacao", "indicacao", "Quem indicou", "Saiba de onde cada paciente veio e agradeça.", Desligado, None),
+    m("relacao", "campanhas", "Campanhas com permissão", "Só recebe quem autorizou, e sair leva um toque.", Desligado, Some("consentimentos")),
+    m("relacao", "convite_avaliacao", "Convite para avaliar", "O pedido certo, sem insistir e sem escolher a nota.", EmBreve, Some("whatsapp")),
+    m("dinheiro", "pix", "Pix e link de pagamento", "Pagou, a conta fecha sozinha e o recibo sai.", Ligado, None),
+    m("dinheiro", "caixa_conferido", "Caixa conferido", "A recepção conta primeiro, o sistema mostra a diferença depois.", Ligado, None),
+    m("dinheiro", "margem", "Margem por procedimento", "Preço, material, repasse e tempo de sala numa conta só.", EmBreve, None),
+    m("dinheiro", "recurso_glosa", "Recurso de glosa", "Motivo, prazo e carta de recurso já montada.", Desligado, None),
+    m("dinheiro", "previsao_caixa", "Previsão de caixa", "As próximas semanas a partir da agenda e das contas.", EmBreve, None),
+    m("dinheiro", "planos", "Planos mensais", "Assinatura do paciente com o que já foi usado.", Desligado, Some("pix")),
+    m("dinheiro", "aprovar_contas", "Contas com aprovação", "Acima de um valor, a direção aprova pelo celular.", Desligado, None),
+    m("dinheiro", "pasta_contador", "Pasta do contador", "Todo mês, tudo pronto num link só.", EmBreve, None),
+    m("equipe", "escala", "Escala e folgas", "Troca de plantão pedida, aceita e refletida na agenda.", Desligado, None),
+    m("equipe", "abrir_fechar", "Abrir e fechar a clínica", "A lista da manhã e a da noite, com quem fez.", Ligado, None),
+    m("equipe", "equipamentos", "Equipamentos", "Manutenção vencendo bloqueia o uso na agenda.", EmBreve, None),
+    m("equipe", "treinamento", "Treinamento no lugar certo", "A explicação aparece na tela em que a dúvida nasce.", EmBreve, None),
+    m("equipe", "compras", "Compras", "O estoque pede, três cotações, uma aprovação.", EmBreve, Some("estoque")),
+    m("equipe", "metas", "Metas às claras", "Cada pessoa vê a sua, e a equipe vê a de todos.", Desligado, None),
+    m("equipe", "esterilizacao", "Esterilização rastreada", "Do pacote ao paciente, com lote e validade.", EmBreve, Some("estoque")),
+    m("equipe", "consertos", "Quebrou, avisou", "Foto do problema, responsável e prazo.", Desligado, None),
+    m("seguro", "consentimentos", "Central de consentimentos", "O que cada paciente autorizou, desde quando e como sair.", Ligado, None),
+    m("seguro", "acesso_emergencia", "Acesso de emergência", "Abre o prontuário na urgência, com motivo e aviso à direção.", Desligado, None),
+    m("seguro", "busca_geral", "Busca de tudo", "Ctrl K acha paciente, tela ou ação.", Ligado, None),
+    m("seguro", "tela_discreta", "Tela discreta", "Um toque esconde os nomes quando alguém chega no balcão.", Desligado, None),
+    m("seguro", "levar_dados", "Levar os dados", "A clínica baixa tudo o que é dela, quando quiser.", Desligado, None),
+    m("seguro", "acesso_estranho", "Acesso fora do comum", "Prontuário aberto sem consulta vira pergunta, não acusação.", Teste, None),
+    m("seguro", "assinar_lote", "Assinar em lote", "Confira a lista e assine tudo de uma vez.", EmBreve, None),
+    m("seguro", "api", "Conexão com outros sistemas", "Chaves próprias, limite por assunto e registro de uso.", EmBreve, None),
+    m("espec", "infusao", "Infusão", "Prescrição, sala, checagem e folha impressa.", Desligado, None),
+    m("espec", "telemedicina", "Telemedicina", "Consulta por vídeo ligada ao prontuário.", EmBreve, None),
+    m("espec", "odontograma", "Odontograma", "Dente a dente: feito, planejado e orçado.", EmBreve, None),
+    m("espec", "arcada_3d", "Arcada em 3D", "A boca abre na tela, dente a dente, e o plano vira orçamento.", Desligado, None),
+    m("espec", "mapa_aplicacao", "Mapa de aplicação", "Estética: ponto, produto, lote e quantidade no desenho.", EmBreve, None),
+    m("espec", "sessoes_fisio", "Sessões de fisioterapia", "Amplitude, força e dor a cada sessão.", EmBreve, None),
+    m("espec", "nota_sigilosa", "Anotação sigilosa", "Psicologia: um espaço que só o autor abre.", EmBreve, None),
+    m("espec", "crescimento", "Curva de crescimento", "Pediatria: peso, altura e perímetro no tempo.", EmBreve, None),
+    m("espec", "pre_natal", "Pré-natal", "Semanas, exames previstos e cartão da gestante.", EmBreve, None),
+    m("espec", "vacinas", "Carteira de vacinas", "Doses, lotes e o que vem depois.", EmBreve, None),
+];
+
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct Ajuste {
+    pub modulo: String,
+    pub estado: String,
+    pub cargos: Vec<String>,
+    pub usuarios: Vec<Uuid>,
+    pub porcentagem: i16,
+    pub versao: i32,
+}
+
+/// O que uma clínica mudou, por módulo.
+pub type Ajustes = HashMap<String, Ajuste>;
+
+#[must_use]
+pub fn acha(id: &str) -> Option<&'static Modulo> {
+    MODULOS.iter().find(|m| m.id == id)
+}
+
+/// Porcentagem estável: a mesma pessoa cai sempre do mesmo lado, e cada módulo sorteia de novo.
+fn dentro(clinica: Uuid, modulo: &str, usuario: Uuid, porcentagem: i16) -> bool {
+    let mut h = DefaultHasher::new();
+    (clinica, modulo, usuario).hash(&mut h);
+    (h.finish() % 100) < u64::try_from(porcentagem).unwrap_or(0)
+}
+
+#[must_use]
+pub fn ligado(ajustes: &Ajustes, id: &str, clinica: Uuid, usuario: Uuid, cargo: Cargo) -> bool {
+    let Some(m) = acha(id) else { return false };
+    let proprio = match (m.padrao, ajustes.get(id)) {
+        (Fixo, _) => true,
+        (EmBreve, _) => false,
+        (Ligado | Teste, None) => true,
+        (Desligado, None) => false,
+        (_, Some(a)) => {
+            a.estado != "desligado"
+                && (a.usuarios.contains(&usuario)
+                    || ((a.cargos.is_empty() || a.cargos.iter().any(|c| c == cargo.nome()))
+                        && dentro(clinica, id, usuario, a.porcentagem)))
+        }
+    };
+    proprio && m.depende.is_none_or(|d| ligado(ajustes, d, clinica, usuario, cargo))
+}
+
+impl App {
+    /// # Errors
+    /// Quando o banco não responde.
+    pub async fn ajustes(&self, clinica: Uuid) -> Resposta<Arc<Ajustes>> {
+        if let Some(a) = self.ajustes.get(&clinica).await {
+            return Ok(a);
+        }
+        let mut tx = self.tx_da_clinica(clinica).await?;
+        let lista = sqlx::query_as::<_, Ajuste>(
+            "select modulo, estado, cargos, usuarios, porcentagem, versao from modulos_clinica",
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        let a = Arc::new(lista.into_iter().map(|a| (a.modulo.clone(), a)).collect::<Ajustes>());
+        self.ajustes.insert(clinica, a.clone()).await;
+        Ok(a)
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    fn ajuste(estado: &str, cargos: &[&str], usuarios: Vec<Uuid>, porcentagem: i16) -> Ajuste {
+        Ajuste {
+            modulo: String::new(),
+            estado: estado.into(),
+            cargos: cargos.iter().map(ToString::to_string).collect(),
+            usuarios,
+            porcentagem,
+            versao: 1,
+        }
+    }
+
+    #[test]
+    fn ids_unicos_e_dependencias_existem() {
+        for (i, m) in MODULOS.iter().enumerate() {
+            assert!(MODULOS[i + 1..].iter().all(|o| o.id != m.id), "{} repetido", m.id);
+            assert!(m.depende.is_none_or(|d| acha(d).is_some()), "{} depende de nada", m.id);
+        }
+    }
+
+    #[test]
+    fn infusao_nasce_desligada_e_liga_por_cargo() {
+        let (c, u) = (Uuid::now_v7(), Uuid::now_v7());
+        let mut a = Ajustes::new();
+        assert!(!ligado(&a, "infusao", c, u, Cargo::Enfermagem));
+        a.insert("infusao".into(), ajuste("ligado", &["Enfermagem"], vec![], 100));
+        assert!(ligado(&a, "infusao", c, u, Cargo::Enfermagem));
+        assert!(!ligado(&a, "infusao", c, u, Cargo::Recepcao));
+        a.insert("infusao".into(), ajuste("teste", &["Enfermagem"], vec![u], 0));
+        assert!(ligado(&a, "infusao", c, u, Cargo::Recepcao), "pessoa escolhida entra mesmo com 0%");
+    }
+
+    #[test]
+    fn porcentagem_e_estavel_e_perto_do_pedido() {
+        let c = Uuid::now_v7();
+        let pessoas: Vec<Uuid> = (0..4000).map(|_| Uuid::now_v7()).collect();
+        let n = pessoas.iter().filter(|u| dentro(c, "pix", **u, 25)).count();
+        assert!((800..1200).contains(&n), "{n}");
+        assert!(pessoas.iter().all(|u| dentro(c, "pix", *u, 25) == dentro(c, "pix", *u, 25)));
+    }
+
+    #[test]
+    fn em_breve_e_fixo_nao_obedecem_ajuste() {
+        let (c, u) = (Uuid::now_v7(), Uuid::now_v7());
+        let mut a = Ajustes::new();
+        a.insert("telemedicina".into(), ajuste("ligado", &[], vec![], 100));
+        a.insert("agenda".into(), ajuste("desligado", &[], vec![], 100));
+        assert!(!ligado(&a, "telemedicina", c, u, Cargo::Gerencia));
+        assert!(ligado(&a, "agenda", c, u, Cargo::Gerencia));
+    }
+}

@@ -1,0 +1,167 @@
+//! Apoio dos testes: duas clínicas, uma pessoa de cada cargo e um jeito curto de fazer pedidos.
+//! O pedido passa pelo caminho de verdade: endereço, cookie, papel do banco e segurança por linha.
+#![allow(clippy::unwrap_used, clippy::panic, clippy::missing_panics_doc, clippy::must_use_candidate)]
+
+use std::collections::HashMap;
+
+use axum::{
+    Router,
+    body::{Body, to_bytes},
+    http::{Request, StatusCode, header},
+};
+use nucleo::{
+    App, Cargo, Config,
+    banco::conecta,
+    novo_id,
+    sessao::{COOKIE, novo_token},
+};
+use serde_json::Value;
+use sqlx::{PgPool, postgres::PgConnectOptions};
+use time::Duration;
+use tower::ServiceExt;
+use uuid::Uuid;
+
+/// PIN de toda pessoa da `Banca`: 2468.
+pub const PIN: &str = "2468";
+const PIN_HASH: &str =
+    "$argon2id$v=19$m=19456,t=2,p=1$mKRErtOrqV54Q/rpwCyZJw$TDQ9TIgrAyha1CSVP5JfKUAP+qNJ4HO1/oxXH5tj9jo";
+
+pub const CARGOS: [Cargo; 5] =
+    [Cargo::Recepcao, Cargo::Profissional, Cargo::Enfermagem, Cargo::Financeiro, Cargo::Gerencia];
+
+pub struct Pessoa {
+    pub id: Uuid,
+    pub token: String,
+}
+
+pub struct Casa {
+    pub id: Uuid,
+    pub slug: &'static str,
+    pub pessoas: HashMap<Cargo, Pessoa>,
+    /// Dono da agenda e do prontuário: é a pessoa de cargo Profissional.
+    pub profissional: Uuid,
+    pub sala: Uuid,
+    pub paciente: Uuid,
+}
+
+pub struct Banca {
+    pub app: App,
+    rotas: Router,
+    /// Conexão de dono, que enxerga tudo. Só para preparar e conferir.
+    pub dono: PgPool,
+    /// `casas[0]` é a Lumiar e `casas[1]` é a Aroeira.
+    pub casas: [Casa; 2],
+}
+
+impl Banca {
+    /// Chame de um `#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]` que recebe `PgPool`.
+    pub async fn nova(dono: PgPool, rotas: Router<App>) -> Self {
+        let opcoes: PgConnectOptions = (*dono.connect_options()).clone();
+        let url = format!(
+            "postgres://silvea_admin:dev@{}:{}/{}",
+            opcoes.get_host(),
+            opcoes.get_port(),
+            opcoes.get_database().unwrap()
+        );
+        let banco = conecta(opcoes, 5).await.unwrap();
+        let app = App::novo(Config::de_teste(url), banco);
+        let casas = [casa(&dono, "lumiar").await, casa(&dono, "aroeira").await];
+        Self { rotas: rotas.with_state(app.clone()), app, dono, casas }
+    }
+
+    /// Pedido de uma pessoa da casa `n`. Devolve o status e o corpo.
+    pub async fn pede(
+        &self,
+        n: usize,
+        c: Cargo,
+        metodo: &str,
+        rota: &str,
+        corpo: Option<Value>,
+    ) -> (StatusCode, Value) {
+        let casa = &self.casas[n];
+        self.pede_com(casa.slug, Some(&casa.pessoas[&c].token), metodo, rota, corpo).await
+    }
+
+    /// Igual a `pede`, escolhendo o endereço e o token: serve para tentar entrar na casa do vizinho.
+    pub async fn pede_com(
+        &self,
+        slug: &str,
+        token: Option<&str>,
+        metodo: &str,
+        rota: &str,
+        corpo: Option<Value>,
+    ) -> (StatusCode, Value) {
+        let mut p = Request::builder()
+            .method(metodo)
+            .uri(rota)
+            .header(header::HOST, format!("{slug}.localhost:8081"))
+            .header("x-silvea", "1")
+            .header(header::CONTENT_TYPE, "application/json");
+        if let Some(t) = token {
+            p = p.header(header::COOKIE, format!("{COOKIE}={t}"));
+        }
+        let r = self
+            .rotas
+            .clone()
+            .oneshot(p.body(corpo.map_or_else(Body::empty, |c| Body::from(c.to_string()))).unwrap())
+            .await
+            .unwrap();
+        let status = r.status();
+        let bruto = to_bytes(r.into_body(), 10 << 20).await.unwrap();
+        (status, serde_json::from_slice(&bruto).unwrap_or(Value::Null))
+    }
+}
+
+async fn casa(dono: &PgPool, slug: &'static str) -> Casa {
+    let (id, sala, profissional, paciente) = (novo_id(), novo_id(), novo_id(), novo_id());
+    sqlx::query(
+        "insert into clinicas (id, slug, nome, cor, suave) values ($1, $2, $2, '#0F6478', '#E7F1F3')",
+    )
+    .bind(id)
+    .bind(slug)
+    .execute(dono)
+    .await
+    .unwrap();
+    sqlx::query("insert into salas (clinica_id, id, nome) values ($1, $2, 'Consultório 1')")
+        .bind(id)
+        .bind(sala)
+        .execute(dono)
+        .await
+        .unwrap();
+    let mut pessoas = HashMap::new();
+    for c in CARGOS {
+        let (token, resumo) = novo_token().unwrap();
+        let u = novo_id();
+        sqlx::query(
+            "insert into usuarios (clinica_id, id, nome, email, cargo, senha_hash, pin_hash) values ($1, $2, $3, $4, $3, 'x', $5)",
+        )
+        .bind(id).bind(u).bind(c.nome()).bind(format!("{}@{slug}.exemplo", c.nome().to_lowercase()))
+        .bind(PIN_HASH)
+        .execute(dono).await.unwrap();
+        sqlx::query(
+            "insert into sessoes (clinica_id, token_hash, usuario_id, expira_em) values ($1, $2, $3, now() + $4)",
+        )
+        .bind(id).bind(resumo.as_slice()).bind(u).bind(Duration::hours(1)).execute(dono).await.unwrap();
+        if c == Cargo::Profissional {
+            sqlx::query(
+                "insert into profissionais (clinica_id, id, usuario_id, nome, curto, sala_id) \
+                 values ($1, $2, $3, 'Dra. Marina Falcão', 'Dra. Marina', $4)",
+            )
+            .bind(id)
+            .bind(profissional)
+            .bind(u)
+            .bind(sala)
+            .execute(dono)
+            .await
+            .unwrap();
+        }
+        pessoas.insert(c, Pessoa { id: u, token });
+    }
+    sqlx::query("insert into pacientes (clinica_id, id, nome) values ($1, $2, 'Nair Coelho')")
+        .bind(id)
+        .bind(paciente)
+        .execute(dono)
+        .await
+        .unwrap();
+    Casa { id, slug, pessoas, profissional, sala, paciente }
+}

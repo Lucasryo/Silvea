@@ -1,0 +1,181 @@
+//! Quem está falando. O cookie leva um segredo sorteado; o banco guarda só o resumo dele.
+
+use std::sync::Arc;
+
+use axum::{
+    extract::FromRequestParts,
+    http::{HeaderMap, Method, header, request::Parts},
+};
+use sha2::{Digest, Sha256};
+use uuid::Uuid;
+
+use crate::{
+    App, Cargo, Erro, Permissao, Resposta,
+    clinica::{Clinica, DoEndereco},
+    modulos,
+    permissao::Permissoes,
+};
+
+pub const COOKIE: &str = "silvea_sessao";
+/// Uma jornada. Passou disso, entra de novo.
+pub const HORAS: i64 = 12;
+
+#[derive(Debug)]
+pub struct Sessao {
+    pub clinica: Arc<Clinica>,
+    pub usuario: Uuid,
+    pub nome: String,
+    pub email: String,
+    pub cargo: Cargo,
+    /// Existe quando a pessoa atende: é o dono da agenda e de quem assina.
+    pub profissional: Option<Uuid>,
+    pub permissoes: Permissoes,
+    pub resumo_token: [u8; 32],
+}
+
+#[derive(sqlx::FromRow)]
+struct Linha {
+    usuario_id: Uuid,
+    nome: String,
+    email: String,
+    cargo: Cargo,
+    permissoes_mais: i64,
+    permissoes_menos: i64,
+    profissional_id: Option<Uuid>,
+}
+
+impl Sessao {
+    /// # Errors
+    /// `SemAcesso` quando a pessoa não tem a permissão.
+    pub fn exige(&self, p: Permissao) -> Resposta<()> {
+        if self.permissoes.tem(p) { Ok(()) } else { Err(Erro::SemAcesso) }
+    }
+    /// Id do profissional, para quem escreve no prontuário ou assina.
+    ///
+    /// # Errors
+    /// `SemAcesso` quando a pessoa não atende.
+    pub fn exige_profissional(&self) -> Resposta<Uuid> {
+        self.profissional.ok_or(Erro::SemAcesso)
+    }
+}
+
+/// Segredo novo e o resumo que vai para o banco.
+///
+/// # Errors
+/// Quando o sistema não consegue sortear.
+pub fn novo_token() -> Resposta<(String, [u8; 32])> {
+    let mut bruto = [0u8; 32];
+    getrandom::fill(&mut bruto).map_err(|e| Erro::Interno(format!("sorteio: {e}")))?;
+    let texto: String = bruto.iter().flat_map(|b| [b >> 4, b & 15]).map(hexa).collect();
+    let resumo = resume(&texto);
+    Ok((texto, resumo))
+}
+
+fn hexa(n: u8) -> char {
+    char::from(if n < 10 { b'0' + n } else { b'a' + n - 10 })
+}
+
+#[must_use]
+pub fn resume(token: &str) -> [u8; 32] {
+    Sha256::digest(token.as_bytes()).into()
+}
+
+fn token_do_cookie(h: &HeaderMap) -> Option<&str> {
+    h.get_all(header::COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(';'))
+        .filter_map(|c| c.trim().split_once('='))
+        .find(|(k, v)| *k == COOKIE && v.len() == 64)
+        .map(|(_, v)| v)
+}
+
+impl App {
+    /// # Errors
+    /// Quando o banco não responde.
+    pub async fn modulo_ligado(&self, s: &Sessao, id: &str) -> Resposta<bool> {
+        let a = self.ajustes(s.clinica.id).await?;
+        Ok(modulos::ligado(&a, id, s.clinica.id, s.usuario, s.cargo))
+    }
+    /// # Errors
+    /// `ModuloDesligado` quando a clínica não usa.
+    pub async fn exige_modulo(&self, s: &Sessao, id: &str) -> Resposta<()> {
+        if self.modulo_ligado(s, id).await? { Ok(()) } else { Err(Erro::ModuloDesligado) }
+    }
+
+    async fn acha_sessao(&self, clinica: Arc<Clinica>, resumo: [u8; 32]) -> Resposta<Arc<Sessao>> {
+        let chave = (clinica.id, resumo);
+        if let Some(s) = self.sessoes.get(&chave).await {
+            return Ok(s);
+        }
+        let mut tx = self.tx_da_clinica(clinica.id).await?;
+        let l = sqlx::query_as::<_, Linha>(
+            "update sessoes s set vista_em = now() from usuarios u \
+             left join profissionais p on p.clinica_id = u.clinica_id and p.usuario_id = u.id and p.ativo \
+             where s.token_hash = $1 and s.expira_em > now() \
+               and u.clinica_id = s.clinica_id and u.id = s.usuario_id and u.ativo \
+             returning s.usuario_id, u.nome, u.email, u.cargo, u.permissoes_mais, u.permissoes_menos, \
+                       p.id as profissional_id",
+        )
+        .bind(resumo.as_slice())
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(Erro::SemSessao)?;
+        tx.commit().await?;
+        let s = Arc::new(Sessao {
+            permissoes: Permissoes((l.cargo.padrao().0 | l.permissoes_mais) & !l.permissoes_menos),
+            clinica,
+            usuario: l.usuario_id,
+            nome: l.nome,
+            email: l.email,
+            cargo: l.cargo,
+            profissional: l.profissional_id,
+            resumo_token: resumo,
+        });
+        self.sessoes.insert(chave, s.clone()).await;
+        Ok(s)
+    }
+}
+
+/// Extrator das rotas com sessão: `Quem(s): Quem`.
+#[derive(Clone)]
+pub struct Quem(pub Arc<Sessao>);
+
+impl FromRequestParts<App> for Quem {
+    type Rejection = Erro;
+    async fn from_request_parts(p: &mut Parts, app: &App) -> Resposta<Self> {
+        exige_marca(&p.method, &p.headers)?;
+        let resumo = resume(token_do_cookie(&p.headers).ok_or(Erro::SemSessao)?);
+        let DoEndereco(clinica) = DoEndereco::from_request_parts(p, app).await?;
+        app.acha_sessao(clinica, resumo).await.map(Self)
+    }
+}
+
+/// Outro site não consegue mandar este cabeçalho sem passar pelo CORS, que não abrimos.
+///
+/// # Errors
+/// `SemAcesso` em escrita sem o cabeçalho `x-silvea`.
+pub fn exige_marca(metodo: &Method, h: &HeaderMap) -> Resposta<()> {
+    if metodo.is_safe() || h.contains_key("x-silvea") { Ok(()) } else { Err(Erro::SemAcesso) }
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn token_tem_64_letras_e_nao_repete() {
+        let (a, ra) = novo_token().unwrap();
+        let (b, rb) = novo_token().unwrap();
+        assert_eq!(a.len(), 64);
+        assert!(a != b && ra != rb && ra == resume(&a));
+    }
+
+    #[test]
+    fn acha_o_cookie_no_meio_dos_outros() {
+        let (t, _) = novo_token().unwrap();
+        let mut h = HeaderMap::new();
+        h.insert(header::COOKIE, format!("a=1; {COOKIE}={t}; b=2").parse().unwrap());
+        assert_eq!(token_do_cookie(&h), Some(t.as_str()));
+    }
+}
