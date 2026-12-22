@@ -2,15 +2,19 @@
   import { agenda } from '../agenda/estado.svelte';
   import { regua } from '../agenda/grade';
   import { pasta } from '../agenda/pasta';
+  import { passos } from '../desfazer/passos.svelte';
+  import type { PassoNaLista } from '../desfazer/regra';
+  import { le } from '../nucleo/api';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
-  import { diaDaSemana, hora, horaDe, partes } from '../nucleo/tempo';
+  import { diaDaSemana, hora, horaDe, instante, partes } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
   import type { Compromisso } from '../nucleo/tipos';
 
   /**
    * O dia inteiro correndo no pé do cabeçalho, em qualquer tela: um traço por horário, na cor de quem atende,
-   * e o âmbar que anda com o relógio. É a assinatura do sistema.
+   * e o âmbar que anda com o relógio. É a assinatura do sistema. Puxar o âmbar para trás conta o que a pessoa
+   * já fez, hora por hora, e soltar abre a história dali para voltar o que precisar.
    */
   const hoje = $derived(agenda.doDia(sessao.hoje));
   const min = (iso: string): number => partes(iso, sessao.fuso).min;
@@ -28,7 +32,38 @@
 
   let caixa = $state<HTMLElement>();
   let sobre = $state<{ x: number; m: number; quem: Compromisso[] } | null>(null);
+
+  /** O minuto até onde a pessoa puxou o tempo. Nulo é o relógio andando sozinho. */
+  let puxa = $state<number | null>(null);
+  let feitosPorMim = $state.raw<PassoNaLista[]>([]);
+  const depois = $derived(puxa === null ? [] : feitosPorMim.filter((p) => partes(p.quando, sessao.fuso).dia === sessao.hoje && min(p.quando) >= puxa!));
+  let andou = $state(false);
+  function segura(e: PointerEvent): void {
+    if (e.button) return;
+    e.stopPropagation();
+    (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    andou = false;
+    sobre = null;
+    puxa = sessao.minuto;
+    le<{ itens: PassoNaLista[] }>('/passos?meus=true').then((r) => (feitosPorMim = r.itens), () => {});
+  }
+  function arrasta(e: PointerEvent): void {
+    if (puxa === null || !caixa) return;
+    e.stopPropagation();
+    const r = caixa.getBoundingClientRect();
+    const m = Math.round(faixa.de + ((e.clientX - r.x) / r.width) * (faixa.ate - faixa.de));
+    if (Math.abs(m - sessao.minuto) > 3) andou = true;
+    puxa = Math.max(faixa.de, Math.min(sessao.minuto, m));
+  }
+  function solta(e: PointerEvent): void {
+    if (puxa === null) return;
+    const de = { x: e.clientX, y: e.clientY, w: 0, h: 0 };
+    if (andou) passos.historia = { corte: Date.parse(instante(sessao.hoje, puxa, sessao.fuso)), de };
+    puxa = null;
+  }
+
   function passa(e: PointerEvent): void {
+    if (puxa !== null) return;
     if (!caixa || e.pointerType === 'touch') return;
     const r = caixa.getBoundingClientRect();
     const m = faixa.de + ((e.clientX - r.x) / r.width) * (faixa.ate - faixa.de);
@@ -43,7 +78,7 @@
     aria-label="O dia de hoje: {feitos} de {plural(hoje.length, 'horário feito', 'horários feitos')}. Abrir a agenda"
     onpointermove={passa}
     onpointerleave={() => (sobre = null)}
-    onclick={() => rota.vai('/agenda')}
+    onclick={() => (andou ? (andou = false) : rota.vai('/agenda'))}
   >
     {#each hoje as c (c.id)}
       {const fila = $derived(equipe.findIndex((p) => p.id === c.profissional_id))}
@@ -55,8 +90,19 @@
         style:--p={pasta(c.profissional_id)}
       ></i>
     {/each}
-    <span class="nivel" style:--n={agora / 100}></span>
-    {#if agora > 1 && agora < 99}<span class="agora" style:left="{agora}%">{hora(sessao.minuto)}</span>{/if}
+    <span class={['nivel', { solto: puxa !== null }]} style:--n={(puxa === null ? agora : em(puxa)) / 100}></span>
+    {#if agora > 1}
+      <!-- O teclado e o leitor de tela chegam ao mesmo lugar pelo botão Voltar no tempo, no cabeçalho. -->
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <span class={['agora', { solto: puxa !== null }]} style:left="min(100% - 22px, {puxa === null ? agora : em(puxa)}%)" onpointerdown={segura} onpointermove={arrasta} onpointerup={solta} onpointercancel={() => (puxa = null)}>{hora(puxa ?? sessao.minuto)}</span>
+    {/if}
+    {#if puxa !== null && caixa}
+      <span class="conta tempo" style:left="{Math.max(130, Math.min(caixa.offsetWidth - 130, (em(puxa) / 100) * caixa.offsetWidth))}px">
+        <b>{depois.length ? `${plural(depois.length, 'passo seu', 'passos seus')} depois das ${hora(puxa)}` : puxa < sessao.minuto ? `Nada seu depois das ${hora(puxa)}` : 'Puxe para trás'}</b>
+        {#each depois.slice(-3).reverse() as p (p.id)}<span class={{ riscado: p.desfeito }}><em>{p.titulo}</em><small>{horaDe(p.quando, sessao.fuso)}</small></span>{/each}
+        {#if andou}<small>Solte para ver e desfazer</small>{/if}
+      </span>
+    {/if}
     {#if sobre}
       <span class="conta" style:left="{sobre.x}px">
         <b>{hora(Math.round(sobre.m / 5) * 5)}</b>
@@ -111,6 +157,29 @@
     line-height: 15px;
     translate: -50% 0;
     transition: left 900ms var(--curva);
+    cursor: grab;
+    touch-action: none;
+  }
+  .agora::after {
+    content: '';
+    position: absolute;
+    inset: -8px -10px 0;
+  }
+  .solto {
+    transition: none;
+    cursor: grabbing;
+  }
+  .tempo {
+    width: 252px;
+  }
+  .tempo em {
+    overflow: hidden;
+    font-style: normal;
+    text-overflow: ellipsis;
+  }
+  .tempo .riscado em {
+    opacity: 0.6;
+    text-decoration: line-through;
   }
   .conta {
     position: absolute;

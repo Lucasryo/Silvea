@@ -43,6 +43,7 @@ pub fn rotas() -> Router<App> {
         .route("/documentos/modelos/{id}", put(modelos::grava))
         .route("/documentos/{id}", get(documentos::le).put(documentos::grava).delete(documentos::apaga))
         .route("/documentos/{id}/papel", get(documentos::papel))
+        .route("/para-assinar", get(lote::fila))
         .route("/assinar-lote", post(lote::assina))
         .route("/documentos/{id}/emitir", post(documentos::emite))
         .route("/documentos/{id}/cancelar", post(documentos::cancela))

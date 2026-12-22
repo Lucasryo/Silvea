@@ -22,7 +22,7 @@
   const anda = $derived(edita || sessao.pode('MovimentarFila'));
   const meu = $derived(sessao.pode('EditarProntuario') && c?.profissional_id === sessao.eu?.usuario.profissional_id);
   const pode = $derived(c && anda ? passos(c.situacao, edita) : []);
-  let parte = $state<'' | 'cancela' | 'nota'>('');
+  let parte = $state<'' | 'cancela' | 'nota' | 'historia'>('');
   let motivo = $state('');
   let nota = $state('');
   let indo = $state(false);
@@ -84,6 +84,11 @@
             <label class="campo"><span>Recado para a equipe</span><textarea class="entrada" rows="3" maxlength="500" bind:value={nota}></textarea></label>
             <div class="linha"><button type="button" class="bt cresce" onclick={() => (parte = '')}>Voltar</button><button class="bt tinta cresce">Guardar</button></div>
           </form>
+        {:else if parte === 'historia'}
+          <div class="sobe">
+            {#await import('../desfazer/Historia.svelte') then { default: Historia }}<Historia filtro="compromisso_id={c.id}" vazio="Nada mudou neste horário desde que ele foi marcado." />{/await}
+          </div>
+          <button class="bt todo" onclick={() => (parte = '')}>Voltar ao horário</button>
         {:else}
           {#if anda}<NoPlano paciente={c.paciente.id} compromisso={c.id} />{/if}
           {#if c.nota}<p class="nota"><Icone nome="nota" t={18} />{c.nota}</p>{/if}
@@ -101,6 +106,7 @@
               {#if pode.includes('cancelado')}<button class="bt critico" onclick={() => { motivo = ''; parte = 'cancela'; }}>Cancelar</button>{/if}
             </div>
           {/if}
+          <button class="bt solto todo" onclick={() => (parte = 'historia')}><Icone nome="historia" t={16} />O que já aconteceu aqui</button>
         {/if}
       </div>
     {/snippet}

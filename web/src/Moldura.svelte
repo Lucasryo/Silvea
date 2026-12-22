@@ -9,6 +9,7 @@
   import { horaDe } from './nucleo/tempo';
   import { plural, primeiro } from './nucleo/texto';
   import type { Clinica, Eu } from './nucleo/tipos';
+  import { passos } from './desfazer/passos.svelte';
   import Busca, { type Acao } from './menu/Busca.svelte';
   import Perfil from './menu/Perfil.svelte';
   import Espia from './pecas/Espia.svelte';
@@ -74,7 +75,18 @@
   const mae = $derived(atual?.dentro ? telas.find((t) => t.raiz === atual.dentro) : undefined);
   const naBarra = $derived(noMenu.length > 4 ? noMenu.slice(0, 3) : noMenu);
   const resto = $derived(noMenu.slice(naBarra.length));
+  // O desfazer vale no sistema inteiro. A gaveta e o cartão dele só carregam quando alguém pede.
+  $effect(() => passos.liga());
+  let Camada = $state.raw<Component | null>(null);
+  $effect(() => {
+    if (!Camada && (passos.historia || passos.aberto)) import('./desfazer/Camada.svelte').then((m) => (Camada = m.default), () => {});
+  });
+  const escreve = (e: Event): boolean => !!(e.target as Element | null)?.closest?.('input, textarea, select, [contenteditable]');
   function tecla(e: KeyboardEvent): void {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'z' && !e.defaultPrevented && !escreve(e) && !document.querySelector('dialog[open]')) {
+      e.preventDefault();
+      void passos.ultimo(e.shiftKey);
+    }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && busca && !document.querySelector('dialog[open]')) {
       e.preventDefault();
       abre('busca');
@@ -121,6 +133,7 @@
   <header class="cabeca sem-papel">
     <p class="onde">{#if mae}<a href="/{mae.raiz}" {@attach liga}>{mae.nome}</a><Icone nome="dir" t={14} />{/if}<b>{atual?.nome ?? ''}</b></p>
     {#if busca}<button class="busca" onclick={(e) => abre('busca', e)}><Icone nome="busca" t={17} /><span class="cresce">Buscar ou fazer</span><kbd>Ctrl K</kbd></button>{/if}
+    <button class="bt so voltar" aria-label="Voltar no tempo: o que foi feito e o que dá para desfazer" title="Voltar no tempo (Ctrl Z desfaz o último passo)" onclick={(e) => (passos.historia = { corte: null, de: origemDe(e) })}><Icone nome="historia" t={18} /></button>
     <button class="bt so sino" aria-label={sinos ? `Avisos: ${sinos}` : 'Avisos'} onclick={(e) => abre('sino', e)}><Icone nome="sino" t={18} />{#if sinos}<b>{sinos}</b>{/if}</button>
     {#if acoes.length}<button class="bt criar" onclick={(e) => abre('criar', e)}><Icone nome="mais" t={16} />Criar</button>{/if}
     {#if sessao.pode('VerAgenda')}<LinhaDoDia />{/if}
@@ -144,6 +157,7 @@
   </nav>
 </div>
 
+{#if Camada}<Camada />{/if}
 {#if pop?.q === 'busca'}
   <Busca {telas} {acoes} de={pop.de} onfecha={() => pop?.q === 'busca' && (pop = null)} />
 {:else if pop?.q === 'mais'}

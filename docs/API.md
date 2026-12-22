@@ -91,6 +91,7 @@ A receita traz `folhas`: `[{tipo, itens, vias, validade, papel}]`, uma por papel
 | `POST /eu/certificado/confirmar` `{arquivo, senha, pin}` | 201, igual ao `GET`. Troca o que houver. A senha do arquivo não fica guardada |
 | `DELETE /eu/certificado` `{pin}` | 204. A chave é apagada, a lembrança de quem assinou fica |
 | `GET, POST, DELETE /clinica/certificado`, `POST /clinica/certificado/confirmar` [ConfigurarFaturamento] | O da empresa, só para nota fiscal. Não assina papel de ninguém |
+| `GET /para-assinar` [Prescrever] | O que esta pessoa começou e não assinou, do mais antigo, até 30: `{itens: [{tipo, id, versao, titulo, dentro, quando, paciente: {id, nome}}]}` |
 | `POST /assinar-lote` [Prescrever] `{pin, itens: [{tipo, id, versao, cientes?, cid_autorizado?}]}` | De 1 a 30, `tipo` `receita`, `infusao` ou `documento`. `{digital, aviso_certificado, itens: [{tipo, id, assinado, erro?: {codigo, mensagem}}]}`: um que falha não segura os outros |
 | `GET /c/{codigo}`, sem sessão | `{documento, vale, emissor, emitido_em, cancelado_em, assinado_por}`. `documento` é só a família do papel. Nunca o conteúdo nem de quem é. 404 se não for desta clínica |
 | `POST /c/{codigo}` `{segredo}`, sem sessão | Com o código secreto do papel: também `titulo`, `paciente` e `sha256`. 422 `segredo_errado`, 429 depois de dez erros em dez minutos |

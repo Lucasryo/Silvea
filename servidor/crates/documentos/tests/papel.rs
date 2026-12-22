@@ -358,6 +358,14 @@ async fn lote_assina_o_que_da_e_diz_o_que_nao_deu(dono: PgPool) {
     let (certa, velha) = (m.receita(json!([med(2)])).await, m.receita(json!([med(1)])).await);
     let item = |tipo: &str, v: &Value, versao: i64| json!({ "tipo": tipo, "id": v["id"], "versao": versao });
     let lote = json!({ "pin": "2468", "itens": [item("documento", &atestado, 1), item("receita", &velha, 7), item("receita", &certa, 1)] });
+    let (_, fila) = m.pede(Profissional, "GET", "/para-assinar", Value::Null).await;
+    let tipos: Vec<&str> =
+        fila["itens"].as_array().unwrap().iter().map(|i| i["tipo"].as_str().unwrap()).collect();
+    assert_eq!(tipos, ["documento", "receita", "receita"], "{fila}");
+    assert!(fila["itens"][1]["dentro"].as_str().is_some_and(|d| !d.is_empty()), "{fila}");
+    assert_eq!(m.pede(Recepcao, "GET", "/para-assinar", Value::Null).await.0, 403);
+    let (_, vizinha) = m.b.pede(1, Profissional, "GET", "/para-assinar", None).await;
+    assert_eq!(vizinha["itens"], json!([]), "a vizinha não vê");
     let mut errado = lote.clone();
     errado["pin"] = json!("1111");
     assert_eq!(m.pede(Profissional, "POST", "/assinar-lote", errado).await.0, 422);
@@ -368,6 +376,9 @@ async fn lote_assina_o_que_da_e_diz_o_que_nao_deu(dono: PgPool) {
         v["itens"].as_array().unwrap().iter().map(|i| i["assinado"].as_bool().unwrap()).collect();
     assert_eq!(deu, [true, false, true], "{v}");
     assert_eq!(v["itens"][1]["erro"]["codigo"], "versao_antiga");
+    let (_, fila) = m.pede(Profissional, "GET", "/para-assinar", Value::Null).await;
+    assert_eq!(fila["itens"].as_array().map(Vec::len), Some(1), "só a que não saiu: {fila}");
+    assert_eq!(fila["itens"][0]["id"], velha["id"]);
 
     let rota = format!("/documentos/{}", atestado["id"].as_str().unwrap());
     let (_, d) = m.pede(Profissional, "GET", &rota, Value::Null).await;

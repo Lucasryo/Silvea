@@ -15,6 +15,7 @@
   import { alta, diaLongo, saudacao } from '../nucleo/tempo';
   import { primeiro } from '../nucleo/texto';
   import type { Compromisso, Id } from '../nucleo/tipos';
+  import Assinar from '../painel/Assinar.svelte';
   import Balanco from '../painel/Balanco.svelte';
   import Chegada from '../painel/Chegada.svelte';
   import Consultas from '../painel/Consultas.svelte';
@@ -92,7 +93,7 @@
     <div class="colunas">
       {#if atende && meu}
         <div class="pilha"><Proxima {meu} onabre={horario} /><Faixas so={meu} onabre={horario} /></div>
-        <div class="pilha">{@render decide()}{@render anota()}</div>
+        <div class="pilha">{#if sessao.pode('Prescrever')}<Assinar />{/if}{@render decide()}{@render anota()}</div>
       {:else}
         <div class="pilha">{@render decide()}</div>
         <div class="pilha"><Clinica v={p.na_clinica} {veio} onabre={horario} />{#if sessao.pode('VerIndicadores')}<Balanco />{/if}{@render anota()}</div>
