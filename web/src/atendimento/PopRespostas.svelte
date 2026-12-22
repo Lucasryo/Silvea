@@ -2,7 +2,7 @@
   import { pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
-  import { horaDe } from '../nucleo/tempo';
+  import { diaFalado, horaDe, partes as emPartes } from '../nucleo/tempo';
   import type { RespostasDele } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
   import type { Origem } from '../pecas/lugar';
@@ -40,7 +40,7 @@
   }
 </script>
 
-<Pop titulo="Contou antes de chegar" sub={x.enviada_em ? `Respondeu no celular às ${horaDe(x.enviada_em, sessao.fuso)}` : ''} {de} largura={440} {onfecha}>
+<Pop titulo="Contou antes de chegar" sub={x.enviada_em ? `Respondeu no celular ${emPartes(x.enviada_em, sessao.fuso).dia === sessao.hoje ? '' : `${diaFalado(emPartes(x.enviada_em, sessao.fuso).dia, sessao.hoje).toLowerCase()}, `}às ${horaDe(x.enviada_em, sessao.fuso)}` : ''} {de} largura={440} {onfecha}>
   {#snippet children(fecha)}
     <div class="pilha">
       {#if conta}

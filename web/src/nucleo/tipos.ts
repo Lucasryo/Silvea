@@ -199,6 +199,9 @@ export interface Atendimento {
   encerrado_em: Instante | null;
   adendos: Adendo[];
   receitas: { id: Id; situacao: SituacaoReceita; itens: ItemReceita[] }[];
+  /** Encerrado no prontuário da pessoa errada: fica legível, e fora da história dela. */
+  enganado_em?: Instante | null;
+  enganado_motivo?: string | null;
   versao: number;
 }
 export interface PassoDaLinha {

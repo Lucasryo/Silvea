@@ -115,6 +115,26 @@ async fn origem_que_insiste_espera(dono: PgPool) {
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_celular_diz_o_preparo_ate_a_chegada(dono: PgPool) {
+    let b = banca(dono).await;
+    let c = b.compromisso(0, "marcado", "0").await;
+    sqlx::query("update tipos_atendimento set preparo = 'Traga os exames antigos.'")
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    for assunto in ["chegada", "preconsulta"] {
+        let mut cel = b.link(Recepcao, assunto, c).await;
+        let v = b.abre(&mut cel, NASCIMENTO).await.1;
+        let v = &v[assunto];
+        assert_eq!(v["preparo"], "Traga os exames antigos.", "{v}");
+        assert!(v["tipo"].is_string() && v["duracao_min"].as_i64().is_some_and(|m| m > 0), "{v}");
+    }
+    let (mut cel, _) = b.aberto(Recepcao, "chegada", c).await;
+    let (st, v, _) = b.celular(&mut cel, "POST", "/p/chegada", json!({})).await;
+    assert_eq!((st, &v["preparo"]), (StatusCode::OK, &Value::Null), "quem chegou já se preparou: {v}");
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn so_cria_link_do_que_esta_pronto(dono: PgPool) {
     let b = banca(dono).await;
     let pede = async |cargo, assunto: &str, id| {

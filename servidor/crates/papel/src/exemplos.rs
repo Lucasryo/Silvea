@@ -451,6 +451,7 @@ fn marcado(hora: time::Time, nome: &str, detalhe: &str, tipo: &str, situacao: &s
         detalhe: Some(detalhe.to_owned()).filter(|d| !d.is_empty()),
         tipo: Some(tipo.to_owned()).filter(|d| !d.is_empty()),
         situacao: Some(situacao.to_owned()).filter(|d| !d.is_empty()),
+        nota: None,
         apagado: tipo.is_empty(),
     }
 }

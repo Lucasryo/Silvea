@@ -107,6 +107,8 @@ pub struct Filtro {
     #[serde(default)]
     feitas: bool,
     cursor: Option<Uuid>,
+    /// Só as desta pessoa, para a ficha dela.
+    paciente_id: Option<Uuid>,
 }
 
 pub async fn lista(
@@ -115,16 +117,23 @@ pub async fn lista(
     Busca(f): Busca<Filtro>,
 ) -> Resposta<Json<Lista<Tarefa>>> {
     entra(&app, &s).await?;
+    if f.paciente_id.is_some() {
+        s.exige(Permissao::VerFichaPaciente)?;
+    }
     let limite = if f.feitas { PAGINA } else { ABERTAS };
     let mut tx = app.tx(&s).await?;
     let q = if f.feitas {
         sqlx::query_as(tarefa!(
             "feita_em is not null and ($4::uuid is null or \
-               (feita_em, id) < (select feita_em, id from tarefas where id = $4))",
+               (feita_em, id) < (select feita_em, id from tarefas where id = $4)) \
+             and ($6::uuid is null or paciente_id = $6)",
             "feita_em desc, id desc"
         ))
     } else {
-        sqlx::query_as(tarefa!("feita_em is null and $4::uuid is null", "prazo nulls last, id"))
+        sqlx::query_as(tarefa!(
+            "feita_em is null and $4::uuid is null and ($6::uuid is null or paciente_id = $6)",
+            "prazo nulls last, id"
+        ))
     };
     let l: Vec<Linha> = q
         .bind(s.usuario)
@@ -132,6 +141,7 @@ pub async fn lista(
         .bind(ve_todas(&s))
         .bind(f.cursor)
         .bind(limite as i64 + 1)
+        .bind(f.paciente_id)
         .fetch_all(&mut *tx)
         .await?;
     tx.commit().await?;

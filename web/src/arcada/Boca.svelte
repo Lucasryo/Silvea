@@ -2,6 +2,8 @@
   import { onMount, tick } from 'svelte';
   import { avisos } from '../nucleo/avisos.svelte';
   import { reais } from '../nucleo/dinheiro';
+  import { pedidos } from '../nucleo/pedidos.svelte';
+  import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { anos, idade } from '../nucleo/tempo';
   import { lista, primeiro } from '../nucleo/texto';
@@ -155,7 +157,8 @@
       </div>
       {#if mostra}<button class="bt" id="sai" onclick={() => paraPaciente(false)}><Icone nome="x" t={18} />Voltar</button>
       {:else}
-        <button class="bt solto troca" onclick={ontroca}>Outra pessoa</button>
+        {#if pedidos.consulta?.paciente === p.id}{const c = $derived(pedidos.consulta.id)}<button class="bt solto troca" onclick={() => rota.vai(`/atendimento/${c}`)}><Icone nome="esq" t={18} />Voltar ao atendimento</button>
+        {:else}<button class="bt solto troca" onclick={ontroca}>Outra pessoa</button>{/if}
         <button class="bt" id="mostra" onclick={() => paraPaciente(true)}><Icone nome="tela" />Mostrar a {primeiro(nome)}</button>
       {/if}
     </header>

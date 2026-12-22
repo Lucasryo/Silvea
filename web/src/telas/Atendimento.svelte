@@ -27,6 +27,6 @@
 </script>
 
 {#if !id}<Quem />
-{:else if a}{#key a.id}<Folha {a} />{/key}
+{:else if a}{#key `${a.id}${a.paciente.id}`}<Folha {a} onoutra={async () => void (a = await atendimento(a!.id))} />{/key}
 {:else if erro}<Vazio titulo="Não abriu" texto={erro}><div class="linha"><button class="bt" onclick={() => rota.vai('/atendimento')}>Ver quem espera</button><button class="bt tinta" onclick={() => vez++}>Tentar de novo</button></div></Vazio>
 {:else}<p class="pagina apoio surge" role="status">Abrindo o atendimento</p>{/if}

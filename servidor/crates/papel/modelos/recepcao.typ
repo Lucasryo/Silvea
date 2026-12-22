@@ -82,7 +82,7 @@
         },
         t(if m.tipo == none { "" } else { m.tipo }),
         t(if m.situacao == none { "" } else { m.situacao }),
-        [],
+        if vazio(m.nota) { [] } else { text(size: miudo, m.nota) },
         table.hline(stroke: fio),
       )
     }).flatten()
@@ -121,6 +121,7 @@
           {
             text(weight: if m.apagado { 400 } else { 600 }, fill: if m.apagado { cinza } else { tinta }, m.nome)
             if not vazio(m.tipo) { linebreak(); text(size: 7.3pt, fill: cinza, m.tipo) }
+            if not vazio(m.nota) { linebreak(); text(size: 7.3pt, m.nota) }
           },
         ))
       }

@@ -18,6 +18,9 @@
     faltas: { chave: string; texto: string }[];
     avisos: { id: string; chave: string; nome: string; texto: string; trava: boolean }[];
     fora: string[];
+    /** Alergia que a pessoa contou e ninguém registrou. Avisa e leva a registrar; não trava, porque ela pode ter se enganado. */
+    contada?: string | undefined;
+    oncontada?: (() => void) | undefined;
     vazia: boolean;
     de: Origem;
     onfecha: () => void;
@@ -26,7 +29,7 @@
     onassina: (pin: string, cientes: { id: string; justificativa?: string }[]) => Promise<void>;
     onpronto: () => void;
   }
-  const { titulo, sub, acao = 'Assinar', nota, ok, faltas, avisos, fora, vazia, de, onfecha, ontroca, onabre, onassina, onpronto }: Props = $props();
+  const { titulo, sub, acao = 'Assinar', nota, ok, faltas, avisos, fora, contada, oncontada, vazia, de, onfecha, ontroca, onabre, onassina, onpronto }: Props = $props();
   let mantem = $state<Record<string, string>>({});
   let viu = $state<string[]>([]);
   const MINIMO = 10;
@@ -44,6 +47,7 @@
       {#each faltas as x, i (x.chave)}
         <button class="cx atencao linha sobe" style:--i={i} onclick={() => vai(fecha, onabre, x.chave)}><Icone nome="alerta" /><span class="cresce">{x.texto}</span><b>Completar</b></button>
       {/each}
+      {#if contada}<button class="cx critico linha sobe" onclick={() => vai(fecha, () => oncontada?.(), '')}><Icone nome="alerta" /><span class="cresce"><b>Contou alergia a {contada}</b><br />Ainda não está na ficha, e por isso não foi conferida nos remédios.</span><b>Registrar</b></button>{/if}
       {#each avisos as a, i (a.id)}
         <section class={['cx sobe', a.trava ? 'critico' : 'atencao']} style:--i={i}>
           <p class="linha"><Icone nome="alerta" /><span class="cresce"><b>{a.nome}</b><br />{a.texto}</span></p>
@@ -59,7 +63,7 @@
             <label class="ciente"><input type="checkbox" checked={viu.includes(a.id)} onchange={(e) => (viu = e.currentTarget.checked ? [...viu, a.id] : viu.filter((x) => x !== a.id))} />Vi e quero manter</label>
           {/if}
         </section>
-      {:else}{#if !faltas.length && !fora.length}<p class="ok linha"><Icone nome="certo" />{ok}</p>{/if}{/each}
+      {:else}{#if !faltas.length && !fora.length && !contada}<p class="ok linha"><Icone nome="certo" />{ok}</p>{/if}{/each}
       {#if fora.length}<p class="cx atencao linha"><Icone nome="alerta" /><span class="cresce"><b>{fora.join(', ')}</b> {fora.length > 1 ? 'não estão' : 'não está'} no catálogo. Os avisos podem não reconhecer: confira a alergia você.</span></p>{/if}
       <Pin {acao} {pronto} foco={pronto} onassina={async (pin) => {
         await onassina(pin, avisos.map((a) => ({ id: a.id, ...(a.trava && { justificativa: mantem[a.id]!.trim() }) })));

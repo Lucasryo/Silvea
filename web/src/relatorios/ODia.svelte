@@ -7,7 +7,6 @@
   import { SEMANA, alta, diaCheio, diaCurto, diaDaSemana, diaFalado, diaLongo, horaDe, partes, segunda, somaDias } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
   import type { Dia } from '../nucleo/tipos';
-  import { TEM_PAPEL } from '../pecas/novas/papel';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import AltoDoPapel from '../pecas/novas/AltoDoPapel.svelte';
@@ -63,7 +62,7 @@
     <Data nome="Dia da folha" curto valor={dia} max={sessao.hoje} onmuda={vai} />
     <button class="bt so" aria-label="Dia seguinte" disabled={dia >= sessao.hoje} onclick={() => vai(somaDias(dia, 1))}><Icone nome="dir" t={16} /></button>
   </div>
-  <button class="bt tinta" disabled={!r} onclick={(e) => (TEM_PAPEL ? (papel = origemDe(e)) : print())}><Icone nome="papel" t={17} />Imprimir<span class="longo">para assinar</span></button>
+  <button class="bt tinta" disabled={!r} onclick={(e) => (papel = origemDe(e))}><Icone nome="papel" t={17} />Imprimir<span class="longo">para assinar</span></button>
 </Faixa>
 
 <div class="pagina">

@@ -106,7 +106,7 @@ Nome de paciente em recado, tarefa e mensagem vem em `paciente: {id, nome}` para
 | `GET /recados/{canal_id}?cursor` | Do mais novo para o mais velho: `{itens: [{id, de, texto, paciente, enviado_em, respostas, tarefa}], cursor}`. Fora do canal é 404, até para a gerência |
 | `POST /recados/{canal_id}` `{id?, texto, paciente_id?}`, `POST /recados/{canal_id}/lido` `{ate?}` | `ate` é o último recado visto; sem ele, tudo até agora |
 | `PUT /recados/{id}/resposta` `{resposta}` | `entendi`, `ja_vou`, `feito`, `em_10` ou nulo para tirar |
-| `GET /tarefas?feitas&cursor`, `POST /tarefas` `{id?, texto, para?, para_cargo?, paciente_id?, recado_id?, prazo?}` | Sem `para` nem `para_cargo`, é de quem criou. Cada um vê as suas, as do cargo e as que pediu; GerenciarEquipe vê todas |
+| `GET /tarefas?feitas&cursor&paciente_id`, `POST /tarefas` `{id?, texto, para?, para_cargo?, paciente_id?, recado_id?, prazo?}` | Sem `para` nem `para_cargo`, é de quem criou. Cada um vê as suas, as do cargo e as que pediu; GerenciarEquipe vê todas. Com `paciente_id`, só as daquela pessoa, e pede VerFichaPaciente |
 | `POST /tarefas/{id}/feita` `{versao, feita?}` | `feita: false` desfaz |
 | `GET /passagem?dia`, `POST /passagem` `{id?, para, texto, tarefas: [ids]}` | Quem passou, quem recebe e a gerência veem. 422 `tarefa_de_outro` |
 | `POST /passagem/{id}/lida` `{pin}` | Só quem recebe. As tarefas abertas da lista passam a ser dela |
@@ -155,7 +155,7 @@ Sem sessão. O segredo vem do `#` do endereço e vai no cabeçalho `x-link`, com
 | `POST /p/abrir` `{nascimento?}` | `{assunto, expira_em, paciente, [assunto]: {...}}`. `paciente` é só como a pessoa é chamada. `encarregado_dados` é o texto do ajuste de mesmo nome, ou nulo: mostre no rodapé. `telefone` é o da clínica, ou nulo |
 | `PUT /p/preconsulta` `{versao, respostas}` | `{versao, faltam}`. Pode vir pela metade. Mudar depois de enviar volta a rascunho. 409 `ja_conferida` |
 | `POST /p/preconsulta/enviar` | `{versao, enviada}`. 422 `falta_responder`. Alergia nova, cadastro mudado e alergia registrada que o paciente nega viram aviso, nunca registro |
-| `POST /p/chegada` | Com link de `chegada` ou de `preconsulta`: `{situacao, inicio, profissional, chegou_em, posicao, previsao}`. Marca `chegou`; repetir devolve a mesma chegada. 409 `ainda_nao` antes do dia |
+| `POST /p/chegada` | Com link de `chegada` ou de `preconsulta`: `{situacao, inicio, tipo, duracao_min, preparo, profissional, chegou_em, posicao, previsao}`, com o `preparo` só até a chegada. Marca `chegou`; repetir devolve a mesma chegada. 409 `ainda_nao` antes do dia |
 | `POST /p/atraso` `{minutos}` | "Vou me atrasar", com os mesmos links. De 5 a 90, e 0 tira o aviso. Devolve o mesmo de `/p/chegada`, com `atraso_min` e, para quem ainda não chegou, `casa_atrasada_min` (quanto a agenda corre atrasada, a partir de 10 minutos). A agenda recebe na hora, e remarcar apaga o aviso. 409 `ainda_nao`, `passou` |
 | `POST /p/presenca` `{resposta: vou, nao_vou ou outro_dia, compromisso_id?}` | Antes da hora, com os mesmos links e com o de `agendar`, que manda em `compromisso_id` qual dos horários da pessoa. `vou` confirma, `nao_vou` desmarca, `outro_dia` desmarca e põe a pessoa na lista de espera. Devolve o mesmo de `/p/chegada`; desmarcado por ela vem com `pode_voltar`, e `vou` traz de volta enquanto o horário estiver livre: senão, 409 `horario_ocupado`. 409 `passou`, `mudou`. A chegada e o atraso de horário desmarcado dão 409 `desmarcado` |
 | `POST /p/documento/assinar` `{nome, traco?}` | `{situacao, assinado_em, assinado_por}`. `traco` é o caminho do desenho (`M10 20 L30 40`); sem ele vale o nome escrito. 422 `falta_nome`, `falta_assinar`, `desenho_invalido`. 409 `ja_assinado`, `so_leitura` |
@@ -169,7 +169,7 @@ Sem sessão. O segredo vem do `#` do endereço e vai no cabeçalho `x-link`, com
 - `documento`: `{tipo, titulo, texto, situacao, emitido_em, resumo_hash, assinado_em, assinado_por, profissional, pdfs}`. `pdfs` são as folhas com assinatura digital, `[{folha, titulo}]`: vazio quando saiu para assinar à mão
 - `receita`: `{assinada_em, resumo_hash, itens, profissional, pdfs}`, sem os avisos da equipe
 - `orcamento`: `{titulo, situacao, total, desconto, parcelas, valido_ate, profissional, itens, resposta, a_pagar}`. `a_pagar` só depois que a clínica fecha: a próxima parcela em aberto, `{valor, vence_em, parcela, parcelas, pix: {codigo, nome, qr} ou null}`
-- `preconsulta`: `{inicio, situacao, chegou_em, profissional, respostas, enviada_em, conferida, versao, cadastro: {nome, telefone_final, email, convenio}, termo}`, com o e-mail coberto
+- `preconsulta`: `{inicio, tipo, duracao_min, preparo, situacao, chegou_em, profissional, respostas, enviada_em, conferida, versao, cadastro: {nome, telefone_final, email, convenio}, termo}`, com o e-mail coberto
 - `chegada`: o mesmo de `POST /p/chegada`
 
 `respostas`: `{dados_certos, cadastro: {nome?, telefone?, email?, convenio?}, motivo, conta, alergia: nao, sim ou nsei, alergias: [{substancia, reacao?}], sem_remedio, remedios: [texto], autorizacao: {nome, traco?}, chamar, ajudas: [letra, calma, roda, libras]}`. `cadastro` leva só o que mudou. `faltam` usa os nomes `dados`, `motivo`, `alergia`, `remedios`, `autorizacao` e `chamar`.

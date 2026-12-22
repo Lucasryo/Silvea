@@ -22,6 +22,11 @@ pub struct Vez {
     chegou_em: Option<OffsetDateTime>,
     atraso_min: Option<i16>,
     profissional: String,
+    tipo: String,
+    /// O tempo guardado para ela, que pode não ser o de sempre desse tipo.
+    duracao_min: i32,
+    /// O que fazer antes de vir. Depois que chegou, não serve mais.
+    preparo: Option<String>,
     e_hoje: bool,
     agora: OffsetDateTime,
     /// Quando a pessoa que está em atendimento deve sair.
@@ -64,6 +69,9 @@ impl Vez {
                 && matches!(self.motivo.as_deref(), Some(NAO_VEM | OUTRO_DIA)),
             "quer_outro": self.motivo.as_deref() == Some(OUTRO_DIA),
             "profissional": self.profissional,
+            "tipo": self.tipo,
+            "duracao_min": self.duracao_min,
+            "preparo": self.preparo.as_deref().filter(|_| matches!(self.situacao.as_str(), "marcado" | "confirmado")),
             "chegou_em": self.chegou_em.and_then(hora),
             "casa_atrasada_min": matches!(self.situacao.as_str(), "marcado" | "confirmado").then(|| atraso_da_casa(self)).flatten(),
             "atraso_min": self.atraso_min,
@@ -82,11 +90,12 @@ macro_rules! vez {
             apelido!(),
             " as apelido, c.situacao, c.motivo, c.inicio, c.chegou_em, c.atraso_min, now() as agora, \
                  (select f.nome from profissionais f where f.id = c.profissional_id) as profissional, \
+                 y.nome as tipo, (extract(epoch from c.fim - c.inicio) / 60)::int as duracao_min, nullif(btrim(y.preparo), '') as preparo, \
                  now() >= date_trunc('day', c.inicio at time zone $2) at time zone $2 as e_hoje, \
                  q.livre_em, q.na_frente, q.minutos_na_frente, q.minutos_antes, h.quando as chamado_em, h.sala as chamado_para \
              from ",
             $origem,
-            " c join pacientes p on p.id = c.paciente_id cross join lateral ( \
+            " c join pacientes p on p.id = c.paciente_id join tipos_atendimento y on y.id = c.tipo_id cross join lateral ( \
                  select max(k.comecou_em + (k.fim - k.inicio)) filter (where k.situacao = 'atendimento') as livre_em, \
                      count(*) filter (where k.situacao = 'chegou' and (k.chegou_em, k.id) < (c.chegou_em, c.id)) as na_frente, \
                      coalesce(sum(extract(epoch from k.fim - k.inicio) / 60) filter (where k.situacao = 'chegou' \
@@ -239,6 +248,9 @@ mod testes {
             chegou_em: Some(agora),
             atraso_min: None,
             profissional: String::new(),
+            tipo: String::new(),
+            duracao_min: 30,
+            preparo: None,
             e_hoje: true,
             agora,
             livre_em: livre.map(|m| agora + Duration::minutes(m)),

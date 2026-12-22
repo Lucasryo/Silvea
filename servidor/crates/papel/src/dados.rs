@@ -392,6 +392,8 @@ pub struct Marcado {
     pub detalhe: Option<String>,
     pub tipo: Option<String>,
     pub situacao: Option<String>,
+    /// Sai na coluna de anotações, quando quem imprime pede.
+    pub nota: Option<String>,
     /// Sai apagado: livre, bloqueado ou cancelado.
     pub apagado: bool,
 }
