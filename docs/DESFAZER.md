@@ -183,6 +183,9 @@ Nenhum lançamento some. Se o mês de quem atendeu já fechou, o passo não volt
 | `POST /sair` | Para voltar, entre de novo. |
 | `PUT /eu/pin` | Segredo não se guarda para voltar. Troque de novo. |
 | `PUT /eu/senha` | Segredo não se guarda para voltar. Troque de novo. |
+| `POST /eu/conferir` | Só destrava a tela. Não muda nada da clínica. |
+| `POST /eu/aparelhos/encerrar` | Para voltar naquele aparelho, entre de novo. |
+| `POST /equipe/{id}/senha` | Segredo não se guarda para voltar. Dê outra senha, ou a pessoa troca na conta dela. |
 | `POST /acessos/encerrar` | A pessoa entra de novo com a senha dela. |
 | `POST /p/vagas` | Só mostra os horários livres. |
 | `PUT /ia/acordo` | A própria tela liga e desliga, com PIN. O que já saiu não volta. |

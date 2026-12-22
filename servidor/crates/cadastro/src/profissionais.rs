@@ -8,6 +8,7 @@ use nucleo::{
     erro::{Caminho, Corpo},
     eventos::publica,
     novo_id,
+    permissao::Permissoes,
     sessao::Quem,
 };
 use serde::{Deserialize, Deserializer, Serialize};
@@ -183,6 +184,30 @@ fn traduz_(e: sqlx::Error) -> Erro {
     traduz(e)
 }
 
+/// Receita sai com o conselho e o número de quem assina. Quem entra no sistema podendo receitar não fica sem eles.
+pub async fn exige_conselho(tx: &mut Tx, id: Uuid) -> Resposta<()> {
+    let u: Option<(Cargo, i64, i64)> = sqlx::query_as(
+        "select u.cargo, u.permissoes_mais, u.permissoes_menos from profissionais p \
+         join usuarios u on u.clinica_id = p.clinica_id and u.id = p.usuario_id and u.ativo \
+         left join profissionais_ficha f on f.clinica_id = p.clinica_id and f.profissional_id = p.id \
+         where p.id = $1 and p.ativo and num_nonnulls(f.conselho, f.numero, f.uf) < 3 \
+           and (f.profissional_id is not null or p.conselho is null or p.conselho !~ '^[A-Z]{2,10} [0-9A-Z./-]{1,20} [A-Z]{2}$')",
+    )
+    .bind(id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    let receita = u.is_some_and(|(c, mais, menos)| {
+        Permissoes((c.padrao().0 | mais) & !menos).tem(Permissao::Prescrever)
+    });
+    if receita {
+        return Err(Erro::invalido(
+            "falta_conselho",
+            "Esta pessoa pode receitar. Diga o conselho, o número e o estado, os três.",
+        ));
+    }
+    Ok(())
+}
+
 async fn grava_tipos(
     tx: &mut Tx,
     s: &Sessao,
@@ -294,6 +319,7 @@ pub async fn cria(
     .execute(&mut *tx)
     .await
     .map_err(traduz_)?;
+    exige_conselho(&mut tx, id).await?;
     grava_tipos(&mut tx, &s, id, n.tipos.as_deref(), n.duracao_min).await?;
     grava_expediente(&mut tx, &s, id, n.expediente.as_deref()).await?;
     let detalhe = json!({ "usuario_id": n.usuario_id });
@@ -378,6 +404,9 @@ pub async fn muda(
     .execute(&mut *tx)
     .await
     .map_err(traduz_)?;
+    if m.usuario_id.flatten().is_some() {
+        exige_conselho(&mut tx, id).await?;
+    }
     if let Some(t) = &m.tipos {
         sqlx::query("delete from profissional_tipos where profissional_id = $1")
             .bind(id)
@@ -466,6 +495,9 @@ async fn troca(app: &App, s: &Sessao, id: Uuid, versao: i32, ativo: bool) -> Res
         .bind(ativo)
         .execute(&mut *tx)
         .await?;
+    if ativo {
+        exige_conselho(&mut tx, id).await?;
+    }
     let acao = if ativo { "religou" } else { "desligou" };
     registra(&mut tx, s, Mudanca { acao, alvo: "profissional", id, detalhe: json!({}), avisa: None }).await?;
     let pessoas: Vec<Uuid> = do_usuario(&antes).into_iter().collect();

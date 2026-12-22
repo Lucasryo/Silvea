@@ -165,3 +165,42 @@ async fn permissao_e_vizinho(dono: PgPool) {
         assert_eq!(p.b.pede(1, Cargo::Recepcao, "GET", r, None).await.0, StatusCode::FORBIDDEN);
     }
 }
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn historia_do_paciente_segue_o_cargo(dono: PgPool) {
+    let p = palco(dono).await;
+    let c = p.marcado("2036-12-22T13:00:00Z").await;
+    let paciente = c["paciente"]["id"].as_str().unwrap();
+    let casa = p.b.casas[0].id;
+    sqlx::query(
+        "insert into lancamentos (clinica_id, id, tipo, descricao, categoria, valor, vence_em, dia, paciente_id, criado_por) \
+         select $1, gen_random_uuid(), 'entrada', 'Consulta', 'atendimentos', 35000, d, d, $2::text::uuid, $3 \
+         from unnest('{2026-01-05,2026-02-05,2099-01-01}'::date[]) d",
+    )
+    .bind(casa)
+    .bind(paciente)
+    .bind(novo_id())
+    .execute(&p.b.dono)
+    .await
+    .unwrap();
+    let rota = format!("/pacientes/{paciente}/movimentos");
+    let tipos = async |quem| {
+        let (st, l) = p.b.pede(0, quem, "GET", &rota, None).await;
+        assert_eq!(st, StatusCode::OK, "{l}");
+        l["itens"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| i["tipo"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(tipos(Cargo::Recepcao).await, ["horario"]);
+    assert_eq!(
+        tipos(Cargo::Gerencia).await,
+        ["horario", "dinheiro", "dinheiro"],
+        "o de 2099 ainda não é história"
+    );
+    assert_eq!(p.b.pede(1, Cargo::Gerencia, "GET", &rota, None).await.0, StatusCode::NOT_FOUND, "vizinho");
+    let r = p.b.pede(0, Cargo::Gerencia, "GET", &format!("{rota}?cursor=torto"), None).await;
+    assert_eq!(codigo(&r), "pedido_invalido");
+}

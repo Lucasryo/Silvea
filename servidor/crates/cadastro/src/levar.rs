@@ -155,6 +155,7 @@ pub const FICA: &[(&str, &str)] = &[
     ("recado_respostas", "conversa interna da equipe"),
     ("recados", "conversa interna da equipe"),
     ("senhas_do_dia", "contador da senha de chegada"),
+    ("senhas_provisorias", "segurança do acesso"),
     ("sessoes", "segurança do acesso"),
     ("tarefas", "conversa interna da equipe"),
     ("telas_sala", "segurança do acesso das televisões"),

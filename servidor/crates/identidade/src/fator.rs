@@ -151,6 +151,24 @@ struct Aparelho {
     expira_em: OffsetDateTime,
 }
 
+/// Os navegadores em que a pessoa disse que confia.
+pub async fn confiaveis(tx: &mut Tx, usuario: Uuid) -> Resposta<Vec<Value>> {
+    let l: Vec<Aparelho> = sqlx::query_as(
+        "select id, nome, desde, visto_em, expira_em from aparelhos_confiaveis \
+         where usuario_id = $1 and expira_em > now() order by visto_em desc limit 30",
+    )
+    .bind(usuario)
+    .fetch_all(&mut **tx)
+    .await?;
+    let hora = |t: OffsetDateTime| t.format(&Rfc3339).ok();
+    Ok(l.into_iter()
+        .map(|a| {
+            json!({ "id": a.id, "nome": a.nome, "desde": hora(a.desde), "visto_em": hora(a.visto_em),
+                    "expira_em": hora(a.expira_em) })
+        })
+        .collect())
+}
+
 pub async fn meu(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> {
     let mut tx = app.tx(&s).await?;
     let (desde, exigido, restam): (Option<OffsetDateTime>, bool, i64) = sqlx::query_as(
@@ -162,22 +180,9 @@ pub async fn meu(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>>
     .bind(s.cargo.nome())
     .fetch_one(&mut *tx)
     .await?;
-    let l: Vec<Aparelho> = sqlx::query_as(
-        "select id, nome, desde, visto_em, expira_em from aparelhos_confiaveis \
-         where usuario_id = $1 and expira_em > now() order by visto_em desc limit 30",
-    )
-    .bind(s.usuario)
-    .fetch_all(&mut *tx)
-    .await?;
+    let aparelhos = confiaveis(&mut tx, s.usuario).await?;
     tx.commit().await?;
     let hora = |t: OffsetDateTime| t.format(&Rfc3339).ok();
-    let aparelhos: Vec<Value> = l
-        .into_iter()
-        .map(|a| {
-            json!({ "id": a.id, "nome": a.nome, "desde": hora(a.desde), "visto_em": hora(a.visto_em),
-                    "expira_em": hora(a.expira_em) })
-        })
-        .collect();
     Ok(Json(json!({
         "ligado": desde.is_some(), "desde": desde.and_then(hora), "exigido": exigido, "reservas": restam,
         "aparelhos": aparelhos, "disponivel": app.config.cofre.is_some(),
@@ -205,7 +210,7 @@ pub async fn comeca(
 }
 
 /// Acertou a senha: a conta de tentativas dela volta ao zero.
-async fn esquece_erros(tx: &mut Tx, s: &Sessao) -> Resposta<()> {
+pub async fn esquece_erros(tx: &mut Tx, s: &Sessao) -> Resposta<()> {
     sqlx::query("delete from entradas where chave = $1")
         .bind(nucleo::sessao::resume(&s.email).as_slice())
         .execute(&mut **tx)

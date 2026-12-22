@@ -1,7 +1,7 @@
 //! Quem está dentro agora, e como tirar. Sessão encerrada cai na hora, em todos os servidores.
 
 use axum::{Json, extract::State};
-use nucleo::{App, Erro, Permissao, Resposta, auditoria, erro::Corpo, sessao::Quem};
+use nucleo::{App, Erro, Permissao, Resposta, auditoria, erro::Corpo, eventos::publica, sessao::Quem};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sqlx::FromRow;
@@ -59,6 +59,76 @@ struct Linha {
     hora: i32,
     /// Aparelhos das 30 entradas anteriores desta pessoa. Vazio quando esta é a primeira.
     antes: Vec<String>,
+}
+
+#[derive(FromRow)]
+struct Minha {
+    id: Uuid,
+    agente: Option<String>,
+    desde: OffsetDateTime,
+    visto_em: OffsetDateTime,
+    esta: bool,
+}
+
+/// Onde a própria pessoa está dentro agora, e os aparelhos que ela disse que confia.
+pub async fn meus(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> {
+    let mut tx = app.tx(&s).await?;
+    let l: Vec<Minha> = sqlx::query_as(
+        "select md5(encode(token_hash, 'hex'))::uuid as id, agente, criada_em as desde, vista_em as visto_em, token_hash = $2 as esta \
+         from sessoes where usuario_id = $1 and expira_em > now() order by token_hash = $2 desc, vista_em desc limit 50",
+    )
+    .bind(s.usuario)
+    .bind(s.resumo_token.as_slice())
+    .fetch_all(&mut *tx)
+    .await?;
+    let confiaveis = crate::fator::confiaveis(&mut tx, s.usuario).await?;
+    tx.commit().await?;
+    let telas: Vec<Value> = l
+        .into_iter()
+        .map(|l| {
+            let (tipo, nome) = aparelho(l.agente.as_deref().unwrap_or(""));
+            json!({ "id": l.id, "aparelho": { "tipo": tipo, "nome": nome }, "desde": escreve(l.desde),
+                    "visto_em": escreve(l.visto_em), "esta": l.esta })
+        })
+        .collect();
+    Ok(Json(json!({ "telas": telas, "confiaveis": confiaveis })))
+}
+
+#[derive(Deserialize)]
+pub struct EncerrarMinha {
+    /// Uma tela. Sem ela, todas menos esta.
+    id: Option<Uuid>,
+}
+
+/// Esqueceu aberto no computador da recepção: a própria pessoa fecha daqui, sem pedir à gerência.
+pub async fn encerra_minhas(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Corpo(e): Corpo<EncerrarMinha>,
+) -> Resposta<Json<Value>> {
+    let mut tx = app.tx(&s).await?;
+    let n = sqlx::query(
+        "delete from sessoes where usuario_id = $1 and token_hash <> $2 \
+           and ($3::uuid is null or md5(encode(token_hash, 'hex'))::uuid = $3)",
+    )
+    .bind(s.usuario)
+    .bind(s.resumo_token.as_slice())
+    .bind(e.id)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    if n == 0 && e.id.is_some() {
+        return Err(Erro::NaoEncontrado);
+    }
+    if n > 0 {
+        let detalhe = json!({ "telas": n });
+        auditoria::registra(&mut tx, &s, "encerrou_acesso", "usuario", Some(s.usuario), Some(detalhe))
+            .await?;
+        publica(&mut tx, s.clinica.id, "sessao", s.usuario, 0).await?;
+    }
+    tx.commit().await?;
+    app.esquece_pessoa(s.clinica.id, s.usuario).await;
+    Ok(Json(json!({ "encerradas": n })))
 }
 
 #[derive(FromRow)]

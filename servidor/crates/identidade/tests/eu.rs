@@ -105,5 +105,191 @@ async fn historico_em_paginas_filtros_e_vizinho(dono: PgPool) {
     );
     for c in [Cargo::Recepcao, Cargo::Profissional, Cargo::Enfermagem, Cargo::Financeiro] {
         assert_eq!(b.pede(0, c, "GET", "/auditoria", None).await.0, S::FORBIDDEN);
+        assert_eq!(b.pede(0, c, "GET", "/auditoria/acoes", None).await.0, S::FORBIDDEN);
     }
+
+    // De quem se fala, com nome. A ação filtra, e a lista de ações é só a da casa.
+    let (r, pac) = (casa.pessoas[&Cargo::Recepcao].id, casa.paciente);
+    for (acao, tipo, id) in [
+        ("mudou_acesso", "usuario", r),
+        ("juntou", "paciente", pac),
+        ("mudou_acesso", "usuario", b.casas[1].pessoas[&Cargo::Recepcao].id),
+    ] {
+        sqlx::query("insert into auditoria (clinica_id, id, usuario_id, acao, alvo, alvo_id) values ($1, $2, $3, $4, $5, $6)")
+            .bind(casa.id).bind(novo_id()).bind(g).bind(acao).bind(tipo).bind(id).execute(&b.dono).await.unwrap();
+    }
+    let le = async |casa: usize, f: &str| b.pede(casa, Cargo::Gerencia, "GET", f, None).await.1;
+    assert_eq!(le(0, "/auditoria/acoes").await["itens"], json!(["juntou", "mudou_acesso", "teste"]));
+    assert_eq!(le(1, "/auditoria/acoes").await["itens"], json!([]));
+    let l = le(0, "/auditoria?acao=mudou_acesso").await;
+    assert_eq!(l["itens"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        (&l["itens"][0]["alvo_nome"], &l["itens"][1]["alvo_nome"]),
+        (&Value::Null, &json!("Recepcao")),
+        "o nome da vizinha não aparece"
+    );
+    let l = le(0, "/auditoria?acao=juntou").await;
+    assert_eq!(
+        (&l["itens"][0]["alvo_nome"], &l["itens"][0]["paciente"]["id"]),
+        (&l["itens"][0]["paciente"]["nome"], &json!(pac))
+    );
+    assert!(l["itens"][0]["alvo_nome"].is_string());
+    // Quem lê o histórico e não pode ver a ficha não aprende o nome do paciente por aqui.
+    sqlx::query("update usuarios set permissoes_menos = $2 where id = $1")
+        .bind(g)
+        .bind(1_i64 << (nucleo::Permissao::VerFichaPaciente as u32))
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    b.app.esquece_pessoa(casa.id, g).await;
+    let l = le(0, "/auditoria?acao=juntou").await;
+    assert_eq!((&l["itens"][0]["alvo_nome"], &l["itens"][0]["paciente"]), (&Value::Null, &Value::Null));
+}
+
+/// A trava da tela: confere a pessoa da sessão, e mais ninguém.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn destrava_a_tela(dono: PgPool) {
+    let b = banca(dono).await;
+    let r = Cargo::Recepcao;
+    let confere = async |casa: usize, c: Cargo, corpo: Value| {
+        let (st, v) = b.pede(casa, c, "POST", "/eu/conferir", Some(corpo)).await;
+        (st.as_u16(), codigo(&v).to_owned())
+    };
+    let certo = (204, String::new());
+    assert_eq!(confere(0, r, json!({ "pin": apoio::PIN })).await, certo);
+    assert_eq!(confere(0, r, json!({ "senha": "senha de antes" })).await, certo);
+    for ruim in [json!({}), json!({ "pin": apoio::PIN, "senha": "senha de antes" })] {
+        assert_eq!(confere(0, r, ruim).await, (422, "pedido_invalido".into()));
+    }
+    assert_eq!(
+        b.pede_com("lumiar", None, "POST", "/eu/conferir", Some(json!({ "pin": apoio::PIN }))).await.0,
+        S::UNAUTHORIZED
+    );
+    // A sessão de uma clínica não vale no endereço da outra.
+    let token = &b.casas[0].pessoas[&r].token;
+    assert_eq!(
+        b.pede_com("aroeira", Some(token), "POST", "/eu/conferir", Some(json!({ "pin": apoio::PIN })))
+            .await
+            .0,
+        S::UNAUTHORIZED
+    );
+
+    // Acertar zera a conta: quatro erros e um acerto, duas vezes, não prendem.
+    for (campo, bom, erro) in [("pin", apoio::PIN, "pin_errado"), ("senha", "senha de antes", "senha_errada")]
+    {
+        for _ in 0..2 {
+            for _ in 0..4 {
+                assert_eq!(confere(0, r, json!({ (campo): "0000" })).await, (422, erro.into()));
+            }
+            assert_eq!(confere(0, r, json!({ (campo): bom })).await, certo);
+        }
+        for _ in 0..5 {
+            assert_eq!(confere(0, r, json!({ (campo): "0000" })).await, (422, erro.into()));
+        }
+        assert_eq!(confere(0, r, json!({ (campo): bom })).await, (429, "muitas_tentativas".into()));
+        // Preso é a pessoa: a colega e a vizinha seguem.
+        assert_eq!(confere(0, Cargo::Financeiro, json!({ (campo): bom })).await, certo);
+        assert_eq!(confere(1, r, json!({ (campo): bom })).await, certo);
+    }
+    sqlx::query("update usuarios set pin_hash = null").execute(&b.dono).await.unwrap();
+    assert_eq!(confere(1, r, json!({ "pin": "1111" })).await, (422, "sem_pin".into()));
+}
+
+/// Esqueceu a senha: a gerência dá uma provisória, a pessoa cai de tudo e troca pela própria.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn gerencia_da_senha_provisoria(dono: PgPool) {
+    let b = banca(dono).await;
+    let r = &b.casas[0].pessoas[&Cargo::Recepcao];
+    let rota = format!("/equipe/{}/senha", r.id);
+    let com =
+        |pin: &str, senha: &str, motivo: &str| Some(json!({ "pin": pin, "senha": senha, "motivo": motivo }));
+    let bom = || com(apoio::PIN, "lagoa clara 82", "esqueceu a senha");
+    let pede = async |casa: usize, c: Cargo, rota: &str, corpo: Option<Value>| {
+        let (st, v) = b.pede(casa, c, "POST", rota, corpo).await;
+        (st.as_u16(), codigo(&v).to_owned())
+    };
+    assert_eq!(b.pede(0, Cargo::Recepcao, "GET", "/eu", None).await.1["senha_provisoria"], false);
+    for c in [Cargo::Recepcao, Cargo::Profissional, Cargo::Enfermagem, Cargo::Financeiro] {
+        assert_eq!(pede(0, c, &rota, bom()).await.0, 403);
+    }
+    assert_eq!(pede(1, Cargo::Gerencia, &rota, bom()).await.0, 404, "a vizinha não mexe aqui");
+    let g = Cargo::Gerencia;
+    assert_eq!(pede(0, g, &rota, com("0000", "lagoa clara 82", "esqueceu a senha")).await.1, "pin_errado");
+    assert_eq!(pede(0, g, &rota, com(apoio::PIN, "lagoa clara 82", "oi")).await.1, "falta_motivo");
+    assert_eq!(pede(0, g, &rota, com(apoio::PIN, "curta", "esqueceu a senha")).await.1, "senha_fraca");
+    let minha = format!("/equipe/{}/senha", b.casas[0].pessoas[&g].id);
+    assert_eq!(pede(0, g, &minha, bom()).await.1, "proprio_acesso");
+    assert_eq!(b.pede(0, Cargo::Recepcao, "GET", "/eu", None).await.0, S::OK, "nada disso derrubou ninguém");
+
+    assert_eq!(pede(0, g, &rota, bom()).await.0, 204);
+    assert_eq!(b.pede(0, Cargo::Recepcao, "GET", "/eu", None).await.0, S::UNAUTHORIZED);
+    let detalhe: Value =
+        sqlx::query_scalar("select detalhe from auditoria where acao = 'deu_senha' and alvo_id = $1")
+            .bind(r.id)
+            .fetch_one(&b.dono)
+            .await
+            .unwrap();
+    assert_eq!(detalhe, json!({ "motivo": "esqueceu a senha" }), "a senha nunca fica no histórico");
+    // Entra com a provisória, ouve que precisa trocar, troca, e o aviso some.
+    let (token, resumo) = novo_token().unwrap();
+    sqlx::query("insert into sessoes (clinica_id, token_hash, usuario_id, expira_em) values ($1, $2, $3, now() + interval '1 hour')")
+        .bind(b.casas[0].id).bind(resumo.as_slice()).bind(r.id).execute(&b.dono).await.unwrap();
+    let dela =
+        async |m: &str, rota: &str, c: Option<Value>| b.pede_com("lumiar", Some(&token), m, rota, c).await;
+    assert_eq!(dela("GET", "/eu", None).await.1["senha_provisoria"], true);
+    let troca = json!({ "atual": "lagoa clara 82", "nova": "a minha de verdade" });
+    assert_eq!(dela("PUT", "/eu/senha", Some(troca)).await.0, S::NO_CONTENT);
+    assert_eq!(dela("GET", "/eu", None).await.1["senha_provisoria"], false);
+
+    // Quem cuida da equipe sem ser gerência não toma o acesso de quem manda.
+    let f = b.casas[0].pessoas[&Cargo::Financeiro].id;
+    sqlx::query("update usuarios set permissoes_mais = $2 where id = $1")
+        .bind(f)
+        .bind(1_i64 << (nucleo::Permissao::GerenciarUsuarios as u32))
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    b.app.esquece_pessoa(b.casas[0].id, f).await;
+    assert_eq!(pede(0, Cargo::Financeiro, &minha, bom()).await.0, 403);
+    assert_eq!(pede(0, Cargo::Financeiro, &rota, bom()).await.0, 204);
+}
+
+/// A pessoa vê onde está dentro e fecha o que esqueceu aberto. Só o dela.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn meus_aparelhos(dono: PgPool) {
+    let b = banca(dono).await;
+    let casa = &b.casas[0];
+    let r = Cargo::Recepcao;
+    let mut outras = Vec::new();
+    for _ in 0..2 {
+        let (t, resumo) = novo_token().unwrap();
+        sqlx::query("insert into sessoes (clinica_id, token_hash, usuario_id, expira_em, agente) values ($1, $2, $3, now() + interval '1 hour', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari/604.1')")
+            .bind(casa.id).bind(resumo.as_slice()).bind(casa.pessoas[&r].id).execute(&b.dono).await.unwrap();
+        outras.push(t);
+    }
+    let lista = async |c: Cargo| b.pede(0, c, "GET", "/eu/aparelhos", None).await.1;
+    let l = lista(r).await;
+    let telas = l["telas"].as_array().unwrap();
+    assert_eq!(
+        (telas.len(), &telas[0]["esta"], &telas[1]["esta"], &l["confiaveis"]),
+        (3, &json!(true), &json!(false), &json!([])),
+        "{l}"
+    );
+    assert!(telas[1]["aparelho"]["nome"].is_string());
+    let fecha = async |casa: usize, c: Cargo, corpo: Value| {
+        b.pede(casa, c, "POST", "/eu/aparelhos/encerrar", Some(corpo)).await
+    };
+    // Nem a colega, nem a vizinha, nem a tela em que se está.
+    let uma = json!({ "id": telas[1]["id"] });
+    assert_eq!(fecha(0, Cargo::Gerencia, uma.clone()).await.0, S::NOT_FOUND);
+    assert_eq!(fecha(1, r, uma.clone()).await.0, S::NOT_FOUND);
+    assert_eq!(fecha(0, r, json!({ "id": telas[0]["id"] })).await.0, S::NOT_FOUND);
+    assert_eq!(fecha(0, r, uma).await, (S::OK, json!({ "encerradas": 1 })));
+    assert_eq!(fecha(0, r, json!({})).await, (S::OK, json!({ "encerradas": 1 })));
+    for t in &outras {
+        assert_eq!(b.pede_com("lumiar", Some(t), "GET", "/eu", None).await.0, S::UNAUTHORIZED);
+    }
+    assert_eq!(b.pede(0, r, "GET", "/eu", None).await.0, S::OK);
+    assert_eq!(lista(r).await["telas"].as_array().unwrap().len(), 1);
+    assert_eq!(lista(Cargo::Gerencia).await["telas"].as_array().unwrap().len(), 1);
 }
