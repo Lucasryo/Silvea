@@ -1,5 +1,6 @@
 import { SvelteMap } from 'svelte/reactivity';
-import { busca, le } from '../nucleo/api';
+import { busca } from '../nucleo/api';
+import { pegaRelatorio } from './fechado';
 import { antesDe, perfil, vitrine, type Vitrine } from './leitura';
 import type { Periodo, Relatorio } from './tipos';
 
@@ -28,7 +29,7 @@ class Previas {
     const de = (id: string): Periodo => outro[id] ?? geral;
     this.para();
     const corta = (this.#corta = new AbortController());
-    const pega = async (id: string, q: Periodo): Promise<Relatorio | null> => le<Relatorio>(`/relatorios/${id}${busca({ ...q })}`, { sinal: corta.signal }).catch(() => null);
+    const pega = async (id: string, q: Periodo): Promise<Relatorio | null> => pegaRelatorio(id, `/relatorios/${id}${busca({ ...q })}`, corta.signal).catch(() => null);
     const velho = ids.filter((id) => Date.now() - (this.#quando.get(this.#k(id, de(id))) ?? 0) > VALE);
     const comparar: string[] = [];
     const roda = async (fila: string[], faz: (id: string) => Promise<void>): Promise<void> => {

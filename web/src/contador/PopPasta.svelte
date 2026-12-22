@@ -16,6 +16,7 @@
   import Pin from '../pecas/Pin.svelte';
   import Pop from '../pecas/Pop.svelte';
   import Segmento from '../pecas/Segmento.svelte';
+  import { semRepasse } from '../repasses/sozinho';
   import { acertos, maiores, quantas, type Pasta } from './regra';
 
   /** A pasta aberta: cada folha que vai dentro, com o tamanho dela, e o que ainda dá para acertar antes de mandar. */
@@ -26,7 +27,9 @@
   onMount(() => void f.busca());
   const p = $derived(f.dado);
   const muda = $derived(p?.mes !== mes);
-  const falta = $derived(p ? acertos(p) : []);
+  let so = $state(false);
+  onMount(() => void semRepasse().then((x) => (so = x)));
+  const falta = $derived(p ? acertos(p, so) : []);
   let por = $state<'formas' | 'categorias'>('formas');
   const lados = $derived(p ? (['entrou', 'saiu'] as const).map((l) => ({ l, v: maiores(p[por], l), todo: p[l] })).filter((x) => x.v.length) : []);
   const cheias = $derived(p?.arquivos.filter((a) => a.linhas) ?? []);

@@ -8,7 +8,7 @@
   import type { Convenio, Curto, LinhaRepasse, Mes, Regra, Repasse, Repasses, SemRegra } from '../dinheiro/tipos';
   import { le } from '../nucleo/api';
   import { reais } from '../nucleo/dinheiro';
-  import { rota } from '../nucleo/rota.svelte';
+  import { liga, rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { alta, diaCurto, partes } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
@@ -29,6 +29,7 @@
   import PopLinhas from '../repasses/PopLinhas.svelte';
   import PopRegra from '../repasses/PopRegra.svelte';
   import Regras from '../repasses/Regras.svelte';
+  import { atendeSo } from '../repasses/sozinho';
   import RioPessoa from '../repasses/RioPessoa.svelte';
   import Todos from '../repasses/Todos.svelte';
   import Pop from '../pecas/Pop.svelte';
@@ -68,6 +69,8 @@
     for (const p of [...(d?.itens ?? []).map((r) => r.profissional), ...(g.dado?.equipe ?? [])]) if (!m.has(p.id)) m.set(p.id, { id: p.id, nome: p.nome, curto: p.curto });
     return [...m.values()];
   });
+  /** Quem atende sozinho não deve repasse a si: a tela diz isso em vez de cobrar regra. */
+  const so = $derived(Boolean(d && !d.fechado && d.itens.length < 2 && g.dado && atendeSo(g.dado.equipe.length, g.dado.regras.length)));
   const sem = $derived((d?.itens ?? []).flatMap((r) => r.sem_regra.map((s) => ({ s, r }))));
   const fora = $derived((d?.itens ?? []).filter((r) => r.nao_entrou > 0));
   const trava = $derived(d ? impede(d.mes, sessao.hoje, d.itens) : '');
@@ -95,13 +98,16 @@
   {#if aba === 'caminho'}<EscolheMes {mes} max={mesDe(sessao.hoje)} onmuda={(m) => { mes = m; busca(); }} />{/if}
   {#if edita}
     {#if aba === 'regras'}<button class="bt tinta" disabled={!g.dado || !quem.length} onclick={(e) => (pop = { q: 'regra', de: origemDe(e) })}><Icone nome="mais" t={17} />Nova regra</button>
-    {:else if d && !d.fechado && d.itens.length}<button class="bt tinta" disabled={Boolean(trava)} aria-describedby={trava ? 'trava' : undefined} onclick={(e) => (pop = { q: 'fechar', de: origemDe(e) })}><Icone nome="cadeado" t={16} />Fechar {nome}</button>{/if}
+    {:else if d && !so && !d.fechado && d.itens.length}<button class="bt tinta" disabled={Boolean(trava)} aria-describedby={trava ? 'trava' : undefined} onclick={(e) => (pop = { q: 'fechar', de: origemDe(e) })}><Icone nome="cadeado" t={16} />Fechar {nome}</button>{/if}
   {/if}
 </Faixa>
 
 <div class="pagina">
   {#if aba === 'regras' && g.dado && d}
     <Regras {quem} regras={g.dado.regras} procs={g.dado.procs} convs={g.dado.convs} nome={nomeRegra} onnova={(q, de) => (pop = { q: 'regra', para: { quem: q }, de })} onencerra={(r, de) => (pop = { q: 'encerrar', r, de })} />
+  {:else if aba === 'caminho' && so && d}
+    {const r = $derived(d.itens[0])}
+    <Vazio titulo={r ? `${reais(r.produzido)} de ${nome}, tudo da clínica` : 'Aqui não há repasse a fazer'} texto="{g.dado!.equipe[0]!.curto} atende sem dividir com ninguém, então não há mês para fechar. Quando mais alguém atender, diga quanto cada pessoa recebe."><button class="bt" onclick={() => rota.vai('/repasses/regras')}>Criar uma regra</button></Vazio>
   {:else if aba === 'caminho' && d?.itens.length}
     <div class={['corpo', { indo: d.mes !== mes, so: !todos }]}>
       {#if todos}
@@ -138,7 +144,7 @@
         <section class="bandeja"><header><h2>Linha a linha</h2></header><div class="miolo">{#if meu.dado}<Linhas linhas={meu.dado} qual="a_receber" />{:else if meu.erro}<p class="erro" role="alert">{meu.erro}</p>{/if}</div></section>
       {/if}
     </div>
-  {:else if d && aba === 'caminho'}<Vazio titulo="Nenhum atendimento em {nome}" texto="O que for atendido e lançado aparece aqui, já com a conta do repasse." />
+  {:else if d && aba === 'caminho'}<Vazio titulo="Nenhum atendimento em {nome}" texto={g.dado && !g.dado.regras.length ? 'Primeiro diga quanto cada pessoa recebe. Depois, o que for atendido e pago aparece aqui com a conta feita.' : 'O que for atendido e pago aparece aqui, já com a conta do repasse.'}>{#if edita && g.dado && !g.dado.regras.length}<button class="bt tinta" onclick={() => rota.vai('/repasses/regras')}>Definir quem recebe</button>{:else if sessao.pode('VerAgenda')}<a class="bt" href="/agenda" {@attach liga}>Abrir a agenda</a>{/if}</Vazio>
   {:else if f.erro || g.erro}<Vazio titulo="Não deu para buscar" texto={f.erro || g.erro}><button class="bt tinta" onclick={busca}>Tentar de novo</button></Vazio>
   {:else}<Osso n={7} />{/if}
 </div>

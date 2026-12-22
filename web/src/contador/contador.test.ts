@@ -6,6 +6,7 @@ const limpo = (t: string): string => t.replace(/\u00a0/g, ' ');
 
 describe('pasta do contador', () => {
   it('cada pendência leva a uma tela que existe, no mês certo', () => {
+    expect(acertos(pasta({ falta: [{ id: 'repasse_aberto', quantos: 2, valor: 7000 }] }), true)).toEqual([]);
     const v = acertos(pasta({ falta: ['sem_confirmar_entrada', 'sem_confirmar_saida', 'nota_recusada', 'nota_na_fila', 'nota_sem_xml', 'repasse_aberto', 'sem_papel', 'coisa_nova'].map((id, i) => ({ id, quantos: i + 1, valor: id === 'nota_sem_xml' ? null : 7000 })) }));
     expect(v).toHaveLength(7);
     expect(new Set(v.map((x) => x.href))).toEqual(new Set(['/caixa?mes=2026-11', '/notas', '/repasses?mes=2026-11']));

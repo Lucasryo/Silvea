@@ -38,7 +38,8 @@ export function acerto(f: Falta, mes: Mes): Acerto | null {
     default: return null;
   }
 }
-export const acertos = (p: Pasta): Acerto[] => p.falta.flatMap((f) => acerto(f, p.mes) ?? []);
+/** `so`: a clínica não tem repasse a fazer, e repasse aberto não é pendência. */
+export const acertos = (p: Pasta, so = false): Acerto[] => p.falta.filter((f) => !so || f.id !== 'repasse_aberto').flatMap((f) => acerto(f, p.mes) ?? []);
 
 /** Uma linha para o cartão: o mês e o que ele deu. */
 export function emUmaLinha(p: Pasta, hoje: Dia): string {

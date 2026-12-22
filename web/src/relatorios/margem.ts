@@ -1,4 +1,5 @@
-import type { Celula, Tabela } from './tipos';
+import { SEM_DADO } from './leitura';
+import type { Celula, Relatorio, Tabela } from './tipos';
 
 export interface Pedaco { v: 'sobra' | 'repasse' | 'material' | 'taxa' | 'aberto'; t: string; valor: number }
 export interface Fita { nome: string; quantos: number; preco: number; sobra: number | null; /** O que ainda vai ser dividido, quando a sobra não é conhecida. */ resto: number; margem: number | null; pedacos: Pedaco[]; diz: string; tamanho: number }
@@ -31,4 +32,16 @@ export function porHora(t: Tabela, reais: (v: number) => string): string {
   if (!a || !z || v.length < 2 || a.h <= 0 || a.h === z.h) return '';
   const inteiro = (n: number): string => reais(Math.round(n / 100) * 100);
   return `Uma hora de sala com ${a.nome} deixa ${inteiro(a.h)}. Com ${z.nome}, ${z.h < 0 ? `tira ${inteiro(-z.h)}` : inteiro(z.h)}.`;
+}
+
+/** Quando não existe repasse, a sobra já é conhecida: o preço menos material e taxa. */
+export function semRepasse(r: Relatorio): Relatorio {
+  const linhas = r.linhas.map((l) => {
+    const preco = num(l[2]);
+    if (l[5] !== SEM_DADO || preco === null) return l;
+    const sobra = preco - (num(l[3]) ?? 0) - (num(l[4]) ?? 0);
+    const sala = num(l[8]);
+    return [...l.slice(0, 5), 0, sobra, preco ? Math.round((10_000 * sobra) / preco) : l[7]!, l[8]!, sala ? Math.round((sobra * 60) / sala) : l[9]!];
+  });
+  return { ...r, linhas, definicoes: r.definicoes.map((d) => (d.startsWith('Repasse:') ? 'Repasse: zero. Uma pessoa só atende e não há regra de repasse, então tudo fica na clínica.' : d)) };
 }
