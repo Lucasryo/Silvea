@@ -323,11 +323,13 @@ on conflict do nothing;
 
 -- O resto do movimento do mês, um lançamento por dia útil, até somar o que a tela da direção mostra em milhares.
 -- `m` 0 vai até ontem; 1 é o mês anterior até o mesmo dia; 2 é o que faltava dele.
-insert into lancamentos (clinica_id, id, tipo, situacao, descricao, categoria, valor, forma, vence_em, dia, confirmado_em, confirmado_por, criado_por)
+insert into lancamentos (clinica_id, id, tipo, situacao, descricao, categoria, valor, taxa, forma, vence_em, dia, confirmado_em, confirmado_por, criado_por)
 select clinica_atual(), md5('lumiar/dia/' || tipo || nome || dia)::uuid, tipo, 'confirmado', descricao,
        case when tipo = 'entrada' then 'atendimentos' else nome end, falta / dias + case when ordem <= falta % dias then 1 else 0 end
          -- O repasse pago naquele dia já é parte da equipe.
          - case when nome = 'equipe' then coalesce((select sum(l.valor) from lancamentos l where l.repasse_de is not null and l.situacao = 'confirmado' and l.dia = y.dia), 0)::bigint else 0 end,
+       -- A maquininha fica com 3% do crédito.
+       case when nome = 'credito' then round((falta / dias + case when ordem <= falta % dias then 1 else 0 end) * 0.03) else 0 end,
        case when tipo = 'entrada' then nome else 'transferencia' end, dia, dia,
        (dia + time '19:00') at time zone 'America/Sao_Paulo', md5('lumiar/nico')::uuid, md5('lumiar/nico')::uuid
 from (select x.*, t.dia, count(*) over j as dias, row_number() over (partition by x.m, x.tipo, x.nome order by t.dia) as ordem,

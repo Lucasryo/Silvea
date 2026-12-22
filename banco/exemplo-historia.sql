@@ -88,11 +88,13 @@ where not exists (select 1 from bloqueios b where b.clinica_id = clinica_atual()
 on conflict (clinica_id, id) do nothing;
 
 -- Parte das consultas foi paga no balcão, com o pagamento ligado ao horário: é o que a tela Retorno soma.
-insert into lancamentos (clinica_id, id, tipo, situacao, descricao, categoria, valor, forma, vence_em, dia, confirmado_em, confirmado_por, paciente_id, compromisso_id, criado_por, criado_em)
+-- A maquininha fica com 3% no crédito e 1,5% no débito. Confirmado não muda mais: a taxa entra junto.
+insert into lancamentos (clinica_id, id, tipo, situacao, descricao, categoria, valor, taxa, forma, vence_em, dia, confirmado_em, confirmado_por, paciente_id, compromisso_id, criado_por, criado_em)
 select clinica_atual(), md5('lumiar/pago/' || id)::uuid, 'entrada', 'confirmado', case tipo when 'Retorno' then 'Retorno' when 'Exame' then 'Exame' else 'Consulta' end, 'atendimentos',
-       case tipo when 'Retorno' then 20000 when 'Exame' then 20000 else 40000 end, (array['pix', 'credito', 'debito', 'pix'])[1 + (s / 5) % 4], dia, dia,
+       x.valor, round(x.valor * case x.forma when 'credito' then 0.03 when 'debito' then 0.015 else 0 end), x.forma, dia, dia,
        i + interval '50 minutes', md5('lumiar/bia')::uuid, pac, id, md5('lumiar/bia')::uuid, i + interval '50 minutes'
-from historia where situacao = 'finalizado' and s % 5 = 1 and i + interval '50 minutes' < now() on conflict do nothing;
+from historia, lateral (select case tipo when 'Retorno' then 20000 when 'Exame' then 20000 else 40000 end as valor, (array['pix', 'credito', 'debito', 'pix'])[1 + (s / 5) % 4] as forma) x
+where situacao = 'finalizado' and s % 5 = 1 and i + interval '50 minutes' < now() on conflict do nothing;
 
 -- As receitas dessas consultas. Cada pessoa tem uma queixa com cada profissional, e a receita acompanha: é a mesma escolha do texto do prontuário.
 insert into receitas (clinica_id, id, paciente_id, profissional_id, situacao, itens, criada_em, assinada_em, assinada_por, resumo_hash)
@@ -319,8 +321,8 @@ select clinica_id, md5('lumiar/veio-da-mensagem/' || id)::uuid, paciente_id, 'Oi
 from voltou where n % 9 = 4 on conflict do nothing;
 
 -- O dia de hoje no balcão: quem já saiu do consultório pagou antes de ir embora.
-insert into lancamentos (clinica_id, id, tipo, situacao, descricao, categoria, valor, forma, vence_em, dia, confirmado_em, confirmado_por, paciente_id, compromisso_id, criado_por, criado_em)
-select c.clinica_id, md5('lumiar/hoje/' || c.id)::uuid, 'entrada', 'confirmado', x.d, 'atendimentos', x.v, x.f, h.hoje, h.hoje,
+insert into lancamentos (clinica_id, id, tipo, situacao, descricao, categoria, valor, taxa, forma, vence_em, dia, confirmado_em, confirmado_por, paciente_id, compromisso_id, criado_por, criado_em)
+select c.clinica_id, md5('lumiar/hoje/' || c.id)::uuid, 'entrada', 'confirmado', x.d, 'atendimentos', x.v, round(x.v * case x.f when 'credito' then 0.03 when 'debito' then 0.015 else 0 end), x.f, h.hoje, h.hoje,
        least(now(), c.fim + interval '4 minutes'), md5('lumiar/bia')::uuid, c.paciente_id, c.id, md5('lumiar/bia')::uuid, least(now(), c.fim + interval '4 minutes')
 from (select (now() at time zone 'America/Sao_Paulo')::date as hoje) h,
      (values ('Rosa Amaral', 'Consulta', 40000, 'pix'), ('Joana Tavares', 'Consulta', 40000, 'credito'), ('Lívia Monteiro', 'Consulta', 40000, 'pix'),
