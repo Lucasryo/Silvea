@@ -25,7 +25,7 @@ Primeiro medir, depois mudar, depois medir de novo. Otimização sem número ant
 7. Ainda por causa da segurança por linha: `coalesce` num filtro também desliga o índice. Escreva `case when a is null then b else a end`. E nunca `case` com um filtro em cada braço: faça uma subconsulta para cada braço.
 8. Parte da consulta que só vale para certo cargo entra como `(select $6)`, não `$6`. Um "não" solto apaga os outros filtros do plano, e o Postgres se prepara para ler a tabela toda.
 9. Tamanho de página vai escrito no texto (`limit 51`), não como `$n`. Com `$n` o plano não é guardado, e em consulta grande montar o plano custa mais que rodar.
-10. Função SQL que devolve um valor roda à parte para cada linha. Se vai numa lista, faça uma que devolve tabela e use `left join lateral`: ela entra no plano de quem chama. Exemplo: `alvo_do_historico`.
+10. Função SQL que devolve um valor roda à parte para cada linha. Se vai numa lista, faça uma que devolve tabela e use `left join lateral`: ela entra no plano de quem chama. Exemplo: `alvo_do_historico`. Se o resultado dela procura em outra tabela, feche com `(select * from f(...) offset 0)`: sem isso a conta entra no filtro e, pela segurança por linha, o índice não serve.
 11. Lista das maiores ou das últimas: escolha os ids primeiro, busque os nomes depois.
 
 ## Servidor
@@ -65,6 +65,26 @@ target/release/carga rodar --so entrar          # todo mundo entrando no mesmo s
 Para conferir o roteiro sem ocupar a máquina: `carga semear --clinicas 2 --pacientes 2000 --meses 3` e `carga rodar --clinicas 2 --pessoas 50 --pacientes 2000 --segundos 60 --ritmo 4`. Com duas clínicas todos os cargos aparecem.
 
 O que cada cargo faz está em `mistura`, em `servidor/carga/src/rodar.rs`. Rota nova de uso diário entra lá.
+
+## A prova de 1200 pessoas
+Medida em 22/12/2026, com 30 clínicas, 150 mil pacientes, 414 mil horários, 309 mil lançamentos e os 1.968 remédios do catálogo (2 GB de banco).
+
+| | Uso normal | Dobro do ritmo |
+|---|---|---|
+| Pedidos por segundo | 193 | 386 |
+| Leitura p95 e p99 | 7,5 e 21 ms | 6,6 e 20 ms |
+| Escrita p95 e p99 | 12 e 53 ms | 18 e 48 ms |
+| Pior pedido | 77 ms | 72 ms |
+| Erros | 0 em 7.726 | 0 em 15.453 |
+| Aviso até a tela dos outros, p95 | 8,1 ms | 8,8 ms |
+| Memória do servidor no pico | 284 MB | 324 MB |
+| Núcleos gastos: servidor e banco | 0,19 e 0,33 | 0,40 e 0,56 |
+
+Todo mundo entrando no mesmo segundo: as 1200 dentro em 18,5 s, metade em até 5,2 s. O servidor pediu para 27 voltarem depois, e voltaram. Quem já trabalhava ficou em 3,8 ms de p95. A escrita mais lenta é assinar com PIN, porque conferir o PIN é caro de propósito.
+
+O que este número não diz: carga, um servidor e o banco dividiam a mesma máquina, de 4 núcleos (Xeon a 2,1 GHz) e 15 GB, sem mais nada rodando. Não havia internet, https nem o balanceador no caminho, e o banco cabia inteiro na memória. A corrida dura 40 segundos: não prova um dia inteiro. No dobro do ritmo a memória passa dos 300 MB.
+
+A corrida mostrou o histórico da clínica em 32 ms, lendo 30 mil páginas ou mais por pedido. Com o conserto da regra 10 do banco são 250 páginas, e a consulta cai de 6 para menos de 1 ms. Esse conserto veio depois da corrida: a rota inteira não foi medida de novo.
 
 ## O que já foi medido
 Uma clínica com 105 mil horários, 81 mil lançamentos, 211 mil linhas de histórico e 180 mil passos. Tempo da rota inteira, servidor sem otimização, máquina dividida: serve para comparar antes e depois, não como meta.
