@@ -250,9 +250,13 @@ enum Faz {
     Painel,
     Caixa,
     Relatorio,
+    Notas,
     Historico,
     Agenda,
 }
+
+/// Médicos e enfermagem são os primeiros números, e só eles leem prontuário.
+const ATENDE: u32 = 14;
 
 /// O que cada cargo faz, em partes de 100. O que sobra é olhar a agenda. Mesma divisão de cargos de `semear`.
 fn mistura(numero: u32) -> &'static [(Faz, u64)] {
@@ -296,6 +300,7 @@ fn mistura(numero: u32) -> &'static [(Faz, u64)] {
             (Ficha, 14),
             (Relatorio, 10),
             (Movimentos, 10),
+            (Notas, 6),
             (Balcao, 6),
             (Painel, 6),
         ],
@@ -309,6 +314,7 @@ fn mistura(numero: u32) -> &'static [(Faz, u64)] {
             (Movimentos, 4),
             (Situacao, 4),
             (Marca, 4),
+            (Notas, 3),
             (Balcao, 2),
             (Desfaz, 1),
         ],
@@ -353,6 +359,9 @@ async fn trabalha(t: &Turno, p: &Pessoa, s: &mut Sorte) -> Resultado<()> {
             }
             Faz::Ficha => {
                 ve(t, p, "ficha", &format!("/pacientes/{paciente}")).await?;
+                if p.numero <= ATENDE {
+                    alergias(t, p, paciente).await?;
+                }
             }
             Faz::Movimentos => {
                 ve(t, p, "movimentos", &format!("/pacientes/{paciente}/movimentos")).await?;
@@ -371,6 +380,9 @@ async fn trabalha(t: &Turno, p: &Pessoa, s: &mut Sorte) -> Resultado<()> {
             }
             Faz::Caixa => caixa(t, p, s).await?,
             Faz::Relatorio => relatorio(t, p, s).await?,
+            Faz::Notas => {
+                ve(t, p, "notas por fazer", &format!("/notas/por-fazer?{}", do_mes(t))).await?;
+            }
             Faz::Le => le(t, p, s).await?,
             Faz::Receita => receita(t, p, s).await?,
             Faz::Situacao => situacao(t, p, s, &mut mesa).await?,
@@ -388,6 +400,12 @@ async fn trabalha(t: &Turno, p: &Pessoa, s: &mut Sorte) -> Resultado<()> {
 
 async fn ve(t: &Turno, p: &Pessoa, nome: &'static str, caminho: &str) -> Resultado<Value> {
     Ok(t.pedidor.pede(p, nome, Method::GET, caminho, None, None).await?.corpo)
+}
+
+/// Quem abre a ficha para atender vê as alergias junto, e se alguém já perguntou.
+async fn alergias(t: &Turno, p: &Pessoa, paciente: Uuid) -> Resultado<()> {
+    ve(t, p, "alergias", &format!("/pacientes/{paciente}/alergias")).await?;
+    Ok(())
 }
 
 /// Do primeiro dia do mês até hoje.
@@ -571,8 +589,11 @@ async fn le(t: &Turno, p: &Pessoa, s: &mut Sorte) -> Resultado<()> {
 
 /// Vê o que costuma receitar, procura o remédio, grava o rascunho, ajusta, lê os avisos e assina com PIN.
 async fn receita(t: &Turno, p: &Pessoa, s: &mut Sorte) -> Resultado<()> {
+    let paciente = p.id(5, 1 + s.ate(t.pacientes));
+    alergias(t, p, paciente).await?;
     ve(t, p, "o que costuma receitar", "/receitas/costumo").await?;
-    let termo = s.um(&["amox", "para", "losa", "sert"]).copied().unwrap_or("para");
+    let termo = s.um(&["amox", "para", "losa", "sert", "omep", "dipi", "metf", "500 mg"]).copied();
+    let termo = termo.unwrap_or("para").replace(' ', "%20");
     let v = t
         .pedidor
         .pede(p, "buscar remédio", Method::GET, &format!("/medicamentos?busca={termo}"), None, None)
@@ -581,8 +602,7 @@ async fn receita(t: &Turno, p: &Pessoa, s: &mut Sorte) -> Resultado<()> {
     let mut item = json!({ "medicamento_id": m["id"], "nome": m["nome"], "unidade": m["unidade"], "tipo": m["tipo"], "instrucao": "" });
     t.le(s).await;
     // Um em nove pacientes tem alergia a penicilina: o aviso que trava aparece de verdade.
-    let corpo =
-        json!({ "id": novo_id(), "paciente_id": p.id(5, 1 + s.ate(t.pacientes)), "itens": [item.clone()] });
+    let corpo = json!({ "id": novo_id(), "paciente_id": paciente, "itens": [item.clone()] });
     let r = t.pedidor.pede(p, "criar receita", Method::POST, "/receitas", Some(&corpo), None).await?;
     let Some(id) = uuid(&r.corpo["id"]) else { return Ok(()) };
     t.le(s).await;
