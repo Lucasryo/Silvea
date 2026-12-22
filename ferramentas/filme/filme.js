@@ -16,15 +16,17 @@ const TRES = [
   { n: 'boca', de: 28.8, ate: 31.2, x: vale(340, 0), y: vale(-20, 175), z: vale(1880, 2320) },
   { n: 'entrega', de: 31.2, ate: 33.6, x: vale(375, -15), y: vale(0, 260), z: vale(1920, 1720) },
   { n: 'derrama', de: 36, ate: 40.8, x: 0, y: vale(0, 160), z: vale(1920, 1800) },
-  { n: 'marca', de: 40.8, ate: 48, x: 0, y: vale(-125, -180), z: vale(1660, 2100) },
+  { n: 'marca', de: 40.8, ate: 48, x: 0, y: vale(-125, -180), z: vale(1660, 2100), vem: vale(2050, 3420) },
 ];
 const QUADROS = { circulo: 252, junto: 108, corpo: 144, boca: 72, entrega: 72, derrama: 144, marca: 216 };
 const tela3d = $('tres'), pinta = tela3d.getContext('2d');
 let naTela = '';
 async function tres(t) {
-  const c = TRES.find((x) => t >= x.de - 1e-6 && t < x.ate - 1e-6);
+  let c = TRES.find((x) => t >= x.de - 1e-6 && t < x.ate - 1e-6);
   tela3d.style.visibility = c ? 'visible' : 'hidden';
   if (!c) return;
+  // As metades vêm de fora do quadro: a imagem começa maior que a tela, para nada aparecer cortado.
+  if (c.vem) { const p = curva(trecho(t, c.de, c.de + 1.6)); c = { ...c, z: entre(c.vem, c.z, p), y: c.y * p }; }
   const f = Math.min(QUADROS[c.n] - 1, Math.max(0, Math.round((t - c.de) * 30)));
   const nome = `quadros-3d/${c.n}-${String(f).padStart(4, '0')}.png`;
   const alt = c.z * 9 / 16;
@@ -55,7 +57,7 @@ const anda2 = (t, v, k, d0) => v.reduce((a, r) => { const d = r[k] ?? d0; return
 const TOQUES = [{ em: 16.2, l: 'continuar' }, { em: 23.4, l: 'marcar' }];
 let olho = null;
 function telas(t) {
-  const vivo = t >= 11.98 && t < 24.05;
+  const vivo = t >= 11.98 && t < 24 - 1e-6;
   jan.style.visibility = vivo ? 'visible' : 'hidden';
   if (!vivo) { for (const m of TROCA) m.e.style.visibility = 'hidden'; onda.style.opacity = 0; olho = null; return; }
   const [x, y, w, h] = anda2(t, CAIXA, 5, 1), [cx, cy, cw] = anda2(t, OLHO, 4, 1);
@@ -89,7 +91,7 @@ const AREAS = [['agenda', 340, 900], ['caixa', 330, 860], ['estoque', 330, 800],
 function areas(t) {
   const [x, y, w, h] = vale([760, 170, 1240, 800], [60, 700, 960, 1000]);
   for (const a of AREAS) {
-    const vivo = t >= a.de - 0.02 && t < 36;
+    const vivo = t >= a.de - 0.02 && t < 36 - 1e-6;
     a.e.style.visibility = vivo ? 'visible' : 'hidden';
     if (!vivo) continue;
     // Cada tela chega por cima da anterior, e as de baixo recuam.
@@ -115,7 +117,7 @@ const FRASES = [
   lado({ de: 13.65, ate: 16.1, y: vale(540, 360), t: vale(128, 160), cor: tinta, f: [[13.65, 'pronto.']], risca: [14.2, 0] }),
   { de: 16.95, ate: 19.0, x: 0, al: 'center', y: vale(110, 260), t: vale(150, 160), cor: tinta, f: [[16.95, 'Você '], [17.2, 'fala.']] },
   { de: 19.2, ate: 21.5, x: 0, al: 'center', y: vale(110, 260), t: vale(150, 128), cor: tinta, f: [[19.2, 'A '], [19.3, 'Silvea '], [19.55, 'escreve.']], risca: [20, 2] },
-  lado({ de: 21.9, ate: 23.78, y: vale(400, 230), t: vale(116, 140), cor: tinta, f: [[21.9, 'Ela '], [22.05, 'sugere.']] }),
+  lado({ de: 22.05, ate: 23.78, y: vale(400, 230), t: vale(116, 140), cor: tinta, f: [[22.05, 'Ela '], [22.15, 'sugere.']] }),
   lado({ de: 22.8, ate: 23.78, y: vale(530, 390), t: vale(116, 140), cor: tinta, f: [[22.8, 'Você '], [22.95, 'decide.']], risca: [23.15, 1] }),
   { de: 24.5, ate: 28.7, x: vale(1240, 0), al: vale('left', 'center'), y: vale(390, 210), t: vale(76, 84), cor: '#b9babd', f: [[24.5, 'O '], [24.6, 'corpo '], [24.8, 'mostra']] },
   { de: 25.8, ate: 28.7, x: vale(1240, 0), al: vale('left', 'center'), y: vale(490, 315), t: vale(136, 170), cor: branca, f: [[25.8, 'onde '], [26.05, 'dói.']], risca: [26.4, 1] },
@@ -167,7 +169,7 @@ function frases(t) {
 /* ---------- O quadro ---------- */
 const BARRAS = Array.from({ length: 34 }, () => el('', $('voz')).appendChild(document.createElement('i')));
 async function quadro(t) {
-  const claro = (t >= 12.0 && t < 24) || (t >= 33.6 && t < 36);
+  const claro = (t >= 12.0 && t < 24 - 1e-6) || (t >= 33.6 - 1e-6 && t < 36 - 1e-6);
   $('claro').style.visibility = claro ? 'visible' : 'hidden';
   telas(t); areas(t); frases(t);
 
@@ -181,7 +183,7 @@ async function quadro(t) {
     // O âmbar escorre para fora do quadro.
     const r = limpa * Math.hypot(W, H) * 0.56;
     m.style.cssText = `inset:0;background:radial-gradient(circle at 50% 50%, transparent ${r}px, #f9b52b ${r + 1.5}px)`;
-  } else if (t >= 23.4 && t < 24 && olho) {
+  } else if (t >= 23.4 && t < 24 - 1e-6 && olho) {
     const [x, y] = L.marcar, X = olho.x + (x - 70) * olho.z, Y = olho.y + y * olho.z, r = trecho(t, 23.62, 24) ** 2.2 * Math.hypot(W, H) * 1.05, a = curva(trecho(t, 23.4, 23.75)) * 120;
     m.style.cssText = `inset:0;background:radial-gradient(circle at ${X}px ${Y}px, #000 ${r}px, #f9b52b ${r + 1.5}px, #f9b52b ${r + (r ? 22 : 0) + a * 0.12}px, transparent ${r + (r ? 23.5 : 0) + a * 0.12 + 1}px)`;
   } else m.style.cssText = '';
