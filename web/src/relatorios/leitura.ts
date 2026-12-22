@@ -104,6 +104,8 @@ export function principal(t: Tabela): number {
 }
 /** A conta que faltou uma parte. O servidor manda a frase no lugar do número. */
 export const SEM_DADO = 'sem dado';
+/** As colunas em que ninguém tem número. Uma parede de "sem dado" não informa: a coluna sai e o rodapé diz o nome dela. */
+export const vazias = (t: Tabela): number[] => (t.linhas.length ? t.colunas.flatMap((_, i) => (t.linhas.every((l) => l[i] === SEM_DADO) ? [i] : [])) : []);
 export function ordena(t: Tabela, i: number, desce: boolean): Celula[][] {
   if (i < 0) return t.linhas;
   const s = desce ? -1 : 1;
@@ -122,12 +124,23 @@ export function ordena(t: Tabela, i: number, desce: boolean): Celula[][] {
 /** O número que apresenta um relatório no catálogo. O que não está aqui usa a primeira coluna de dinheiro ou de contagem. */
 const VITRINE: Record<string, { coluna?: string; nome?: string; linhas?: [string, string] }> = {
   a_receber: { nome: 'em aberto' }, receita_saude: { nome: 'a lançar' }, orcamentos: { nome: 'em orçamentos' }, equipe: { nome: 'registros' },
-  margem: { linhas: ['procedimento', 'procedimentos'] }, faltas: { linhas: ['falta', 'faltas'] }, novos: { linhas: ['paciente', 'pacientes'] }, sumidos: { linhas: ['paciente', 'pacientes'] },
+  faltas: { linhas: ['falta', 'faltas'] }, novos: { linhas: ['paciente', 'pacientes'] }, sumidos: { linhas: ['paciente', 'pacientes'] },
   estoque: { linhas: ['item', 'itens'] }, estornos: { linhas: ['cancelado', 'cancelados'] }, opiniao: { coluna: 'NPS' }, espera: { coluna: 'Atraso' },
 };
 const somaDe = (v: Celula[][], i: number): number => v.reduce((s, l) => s + (typeof l[i] === 'number' ? l[i] : 0), 0);
 export interface Vitrine { tipo: Forma; valor: number; nome: string; i: number }
+/** A margem apresenta quem deixa mais: por hora de sala, senão por atendimento, senão o que sobra antes do repasse. */
+function melhor(t: Tabela): Vitrine | null {
+  for (const [i, diz] of [[9, 'por hora com '], [6, 'em cada '], [2, 'antes do repasse, com ']] as const) {
+    const de = (l: Celula[]): number => (i === 2 ? Number(l[2]) - (typeof l[3] === 'number' ? l[3] : 0) - Number(l[4]) : Number(l[i]));
+    const l = t.linhas.filter((x) => typeof x[i] === 'number').sort((a, b) => de(b) - de(a))[0];
+    if (l) return { tipo: 'dinheiro', valor: Math.round(de(l) / 100) * 100, nome: `${diz}${l[0]}`, i };
+  }
+  return null;
+}
 export function vitrine(id: string, t: Tabela): Vitrine {
+  const topo = id === 'margem' && melhor(t);
+  if (topo) return topo;
   const v = VITRINE[id];
   if (!v?.linhas) {
     const posta = v?.coluna ? t.colunas.findIndex((c) => c.nome === v.coluna && t.total) : -1;
@@ -139,9 +152,6 @@ export function vitrine(id: string, t: Tabela): Vitrine {
     const x = i < 0 ? null : t.total ? t.total[i] : somaDe(t.linhas, i);
     if (typeof x === 'number') return { tipo: t.colunas[i]!.tipo, valor: x, nome: v?.nome ?? cabeca(t.colunas[i]!).toLowerCase().replace('nps', 'NPS'), i };
   }
-  // A margem apresenta o que ficou, mas só quando se sabe de todos. A média vezes a quantidade, em reais inteiros.
-  if (id === 'margem' && !t.cortada && t.linhas.length && t.linhas.every((l) => typeof l[6] === 'number'))
-    return { tipo: 'dinheiro', valor: Math.round(t.linhas.reduce((s, l) => s + Number(l[1]) * Number(l[6]), 0) / 100) * 100, nome: 'de sobra', i: 6 };
   const n = t.linhas.length;
   return { tipo: 'numero', valor: n, nome: `${(v?.linhas ?? ['linha', 'linhas'])[n === 1 ? 0 : 1]}${t.cortada ? ' ou mais' : ''}`, i: -1 };
 }
