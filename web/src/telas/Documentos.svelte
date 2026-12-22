@@ -1,9 +1,11 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import Escreve from '../documentos/Escreve.svelte';
+  import Folhinha from '../documentos/Folhinha.svelte';
+  import Novo from '../documentos/Novo.svelte';
   import PopModelo from '../documentos/PopModelo.svelte';
   import Recebidos from '../documentos/Recebidos.svelte';
-  import { clinico, situacao, tracos } from '../documentos/texto';
+  import { clinico, situacao } from '../documentos/texto';
   import { agenda } from '../agenda/estado.svelte';
   import { busca, ErroApi, le, pede, recado } from '../nucleo/api';
   import type { Mudou } from '../nucleo/aovivo';
@@ -12,8 +14,7 @@
   import { aoVivo, sessao } from '../nucleo/sessao.svelte';
   import { alta, diaFalado, horaDe, partes } from '../nucleo/tempo';
   import { plural, semAcento } from '../nucleo/texto';
-  import type { Dia, Documento, DocumentoCurto, Lista, ModeloDocumento } from '../nucleo/tipos';
-  import AchaPaciente from '../pecas/AchaPaciente.svelte';
+  import type { Compromisso, Dia, Documento, DocumentoCurto, Lista, ModeloDocumento } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Abas from '../pecas/novas/Abas.svelte';
@@ -23,11 +24,12 @@
   import { naLinha } from '../pecas/novas/linha';
   import Osso from '../pecas/novas/Osso.svelte';
   import Tabela from '../pecas/novas/Tabela.svelte';
-  import Pop from '../pecas/Pop.svelte';
+  import Assinar from '../painel/Assinar.svelte';
   import Rosto from '../pecas/Rosto.svelte';
   import Vazio from '../pecas/Vazio.svelte';
 
-  const id = $derived(rota.pedacos[0] === 'documentos' ? rota.pedacos[1] : undefined);
+  const novo = $derived(rota.pedacos[0] === 'documentos' && rota.pedacos[1] === 'novo');
+  const id = $derived(rota.pedacos[0] === 'documentos' && !novo ? rota.pedacos[1] : undefined);
   let aberto = $state.raw<Documento | null>(null);
   let erro = $state('');
   let vez = $state(0);
@@ -41,7 +43,6 @@
   let falhou = $state('');
   let filtro = $state<Filtro>('todos');
   let procura = $state('');
-  let novo = $state<{ m: ModeloDocumento; de: Origem } | null>(null);
   let edita = $state<{ m: ModeloDocumento; de: Origem } | null>(null);
   let criando = $state(false);
   let naoCriou = $state('');
@@ -127,16 +128,26 @@
   });
   const abre = (d: DocumentoCurto): void => rota.vai(`/documentos/${d.id}`);
   const h = (q: string): string => horaDe(q, sessao.fuso);
-  const deHoje = $derived(agenda.doDia(sessao.hoje).filter((c) => ['atendimento', 'chegou', 'finalizado'].includes(c.situacao)).sort((a, b) => (a.situacao === 'atendimento' ? -1 : b.situacao === 'atendimento' ? 1 : a.inicio < b.inicio ? 1 : -1)).slice(0, 5));
+  /** Quem está na clínica agora, os meus primeiro: é para eles que se faz documento. */
+  const PERTO: Record<string, number> = { atendimento: 0, chegou: 1, finalizado: 2 };
+  const meu = (c: Compromisso): number => (sessao.eu?.usuario.profissional_id && c.profissional_id !== sessao.eu.usuario.profissional_id ? 1 : 0);
+  const deHoje = $derived(agenda.doDia(sessao.hoje).filter((c) => c.situacao in PERTO).sort((a, b) => meu(a) - meu(b) || PERTO[a.situacao]! - PERTO[b.situacao]! || (a.inicio < b.inicio ? 1 : -1)));
+  /** Os que mais saem nesta clínica vêm primeiro. */
+  const porUso = $derived.by(() => {
+    const n = new Map<string, number>();
+    for (const d of listas?.todos.itens ?? []) n.set(d.titulo, (n.get(d.titulo) ?? 0) + 1);
+    return modelos?.filter((m) => m.ativo && pode(m)).sort((a, b) => (n.get(b.nome) ?? 0) - (n.get(a.nome) ?? 0));
+  });
 
-  async function cria(p: { id: string }, fecha: () => void): Promise<void> {
+  async function cria(p: { id: string }, m: ModeloDocumento): Promise<void> {
+    if (criando) return;
     criando = true;
     naoCriou = '';
     try {
-      const d = await pede<Documento>('POST', '/documentos', { id: uuid7(), paciente_id: p.id, modelo_id: novo!.m.id, campos: {} }, { repete: true });
+      const d = await pede<Documento>('POST', '/documentos', { id: uuid7(), paciente_id: p.id, modelo_id: m.id, campos: {} }, { repete: true });
       aberto = d;
-      fecha();
-      rota.vai(`/documentos/${d.id}`);
+      // Voltar do documento leva à lista, não à escolha que já foi feita.
+      rota.vai(`/documentos/${d.id}`, novo);
     } catch (e) {
       naoCriou = recado(e);
     }
@@ -147,6 +158,7 @@
 
 {#if aberto && aberto.id === id}{#key aberto.id}<Escreve inicial={aberto} />{/key}
 {:else if id && erro}<Vazio titulo="Não abriu" texto={erro}><div class="linha"><button class="bt" onclick={() => rota.vai('/documentos')}>Ver os do dia</button><button class="bt tinta" onclick={() => vez++}>Tentar de novo</button></div></Vazio>
+{:else if novo}<Novo modelos={porUso ?? null} hoje={deHoje} {criando} erro={naoCriou} oncria={cria} />
 {:else if id}<p class="pagina apoio surge" role="status">Abrindo o documento</p>
 {:else}
   <h1 class="so-leitor">Documentos</h1>
@@ -156,9 +168,11 @@
     <Acha nome="Achar na lista" dica="Paciente ou documento" bind:valor={procura} />
     <Data nome="Dia" curto valor={dia} max={sessao.hoje} dica="Todos os dias" onmuda={(d) => (dia = d)} />
     {#if dia}<button class="bt solto so" aria-label="Ver todos os dias" onclick={() => (dia = null)}><Icone nome="x" t={17} /></button>{/if}
+    {#if porUso?.length}<button class="bt tinta" onclick={() => rota.vai('/documentos/novo')}><Icone nome="mais" t={17} />Novo documento</button>{/if}
   </Faixa>
   <div class="pagina duas">
     <div class="lista">
+      {#if sessao.pode('Prescrever') && sessao.eu?.usuario.profissional_id}<Assinar />{/if}
       <Recebidos />
       {#if falhou}<p class="erro linha" role="alert">{falhou}<button class="bt" onclick={() => { void busca_(); void lerModelos(); }}>Tentar de novo</button></p>{/if}
       {#if !listas}{#if !falhou}<Osso n={7} />{/if}
@@ -187,35 +201,40 @@
       {/if}
     </div>
     {#if usaveis.length || arruma}
-      <aside class="bandeja" aria-labelledby="t-novo">
-        <header><h2 id="t-novo" class="cresce">Começar de um modelo</h2>{#if arruma}<button class="bt solto so" aria-label="Criar outro modelo" title="Outro modelo" onclick={(e) => (edita = { m: emBranco(), de: origemDe(e) })}><Icone nome="mais" t={17} /></button>{/if}</header>
-        <ul class="miolo">
-          {#each usaveis as m, i (m.id)}
-            <li class={['sobe', { apagado: !m.ativo }]} style:--i={i}>
-              <button class="mod" onclick={(e) => { if (pode(m) && m.ativo) { naoCriou = ''; novo = { m, de: origemDe(e) }; } else edita = { m, de: origemDe(e) }; }}>
-                <span class="folhinha" aria-hidden="true"><i class="topo"></i>{#each tracos(m.texto, 4) as l, k (k)}<span>{#each l as t, j (j)}<i class={t.tom} style:width="{t.w}%"></i>{/each}</span>{/each}</span>
-                <span class="cresce"><b>{m.nome}</b><small>{!m.ativo ? 'Fora de uso' : m.perguntas.length ? `Pergunta ${plural(m.perguntas.length, 'coisa', 'coisas')}` : 'Preenche sozinho'}</small></span>
-              </button>
-              {#if arruma}<button class="bt solto so" aria-label="Mudar o modelo {m.nome}" onclick={(e) => (edita = { m, de: origemDe(e) })}><Icone nome="lapis" t={16} /></button>{/if}
-            </li>
-          {/each}
-        </ul>
+      <aside class="pilha">
+        {#if deHoje.length && porUso?.length}
+          <section class="bandeja" aria-labelledby="t-toque">
+            <header><h2 id="t-toque">Em um toque</h2></header>
+            <ul class="miolo gente">
+              {#each deHoje.slice(0, 3) as c, i (c.id)}
+                <li class="sobe" style:--i={i}>
+                  <p class="linha"><Rosto nome={c.paciente.nome} t={26} /><b class="cresce corta">{c.paciente.nome}</b><small>{c.situacao === 'atendimento' ? 'Agora' : c.situacao === 'chegou' ? 'Na recepção' : `Saiu ${h(c.terminou_em ?? c.fim)}`}</small></p>
+                  <p class="linha quebra">{#each porUso.slice(0, 3) as m (m.id)}<button class="bt pequeno" disabled={criando} aria-label="{m.nome} para {c.paciente.nome}" onclick={() => cria(c.paciente, m)}>{m.nome}</button>{/each}</p>
+                </li>
+              {/each}
+            </ul>
+            {#if naoCriou}<p class="erro miolo" role="alert">{naoCriou}</p>{/if}
+          </section>
+        {/if}
+        <section class={['bandeja', { sobra: !arruma }]} aria-labelledby="t-novo">
+          <header><h2 id="t-novo" class="cresce">Modelos</h2>{#if arruma}<button class="bt solto so" aria-label="Criar outro modelo" title="Outro modelo" onclick={(e) => (edita = { m: emBranco(), de: origemDe(e) })}><Icone nome="mais" t={17} /></button>{/if}</header>
+          <ul class="miolo modelos">
+            {#each usaveis as m, i (m.id)}
+              <li class={['sobe', { apagado: !m.ativo }]} style:--i={i}>
+                <button class="mod" onclick={(e) => { if (pode(m) && m.ativo) rota.vai(`/documentos/novo?modelo=${m.id}`); else edita = { m, de: origemDe(e) }; }}>
+                  <Folhinha texto={m.texto} />
+                  <span class="cresce"><b>{m.nome}</b><small>{!m.ativo ? 'Fora de uso' : m.perguntas.length ? `Pergunta ${plural(m.perguntas.length, 'coisa', 'coisas')}` : 'Preenche sozinho'}</small></span>
+                </button>
+                {#if arruma}<button class="bt solto so" aria-label="Mudar o modelo {m.nome}" onclick={(e) => (edita = { m, de: origemDe(e) })}><Icone nome="lapis" t={16} /></button>{/if}
+              </li>
+            {/each}
+          </ul>
+        </section>
       </aside>
     {/if}
   </div>
 {/if}
 
-{#if novo}
-  <Pop titulo={novo.m.nome} sub="Para quem é?" tipo="gaveta" de={novo.de} largura={420} onfecha={() => (novo = null)}>
-    {#snippet children(fecha)}
-      <div class="pilha">
-        <AchaPaciente foco escolhido={null} onescolhe={(p) => p && !criando && cria(p, fecha)} />
-        {#if naoCriou}<p class="erro" role="alert">{naoCriou}</p>{/if}
-        {#if deHoje.length}<div class="hoje">{#each deHoje as c, i (c.id)}<button class="linha sobe" style:--i={i} disabled={criando} onclick={() => cria(c.paciente, fecha)}><Rosto nome={c.paciente.nome} t={36} /><span class="cresce"><b class="corta">{c.paciente.nome}</b><small>{c.situacao === 'atendimento' ? 'Em atendimento agora' : c.situacao === 'chegou' ? 'Na recepção' : `Atendimento feito, ${h(c.inicio)}`}</small></span></button>{/each}</div>{/if}
-      </div>
-    {/snippet}
-  </Pop>
-{/if}
 {#if edita}<PopModelo m={edita.m} de={edita.de} onfecha={() => (edita = null)} onsalvo={() => void lerModelos()} />{/if}
 
 <style>
@@ -266,10 +285,10 @@
     color: var(--tinta);
     font-size: 14px;
   }
-  ul.miolo {
+  .modelos {
     padding: 5px;
   }
-  .miolo li {
+  .modelos li {
     display: flex;
     align-items: center;
   }
@@ -290,45 +309,6 @@
   .apagado .mod {
     opacity: 0.55;
   }
-  .folhinha {
-    display: grid;
-    align-content: start;
-    gap: 4px;
-    flex: none;
-    width: 46px;
-    height: 54px;
-    padding: 7px 6px;
-    border: 1px solid var(--linha-forte);
-    border-radius: 4px;
-    background: #fff;
-    overflow: hidden;
-    transition: transform 280ms var(--curva), box-shadow 280ms;
-  }
-  .mod:hover .folhinha {
-    transform: translateY(-2px) rotate(-1.5deg);
-    box-shadow: var(--sombra);
-  }
-  .folhinha span {
-    display: flex;
-    gap: 4%;
-    min-height: 3px;
-  }
-  .folhinha i {
-    height: 3px;
-    border-radius: 1px;
-    background: var(--linha-forte);
-  }
-  .folhinha .cor {
-    background: var(--cor);
-  }
-  .folhinha .ambar {
-    background: color-mix(in srgb, var(--atencao) 55%, #fff);
-  }
-  .folhinha .topo {
-    width: 40%;
-    margin-bottom: 2px;
-    background: var(--cor);
-  }
   b,
   small {
     display: block;
@@ -341,16 +321,20 @@
     font-size: 12.5px;
     color: var(--tinta-2);
   }
-  .hoje {
+  .gente li {
     display: grid;
+    gap: 7px;
   }
-  .hoje button {
-    min-height: 46px;
-    padding: 4px 8px;
-    border-radius: var(--r);
+  .gente li + li {
+    margin-top: 11px;
+    padding-top: 11px;
+    border-top: 1px solid var(--linha);
   }
-  .hoje button:hover {
-    background: var(--nevoa);
+  .gente p {
+    gap: 8px;
+  }
+  .gente .quebra {
+    gap: 6px;
   }
   @media (max-width: 1080px) {
     .duas {
@@ -360,13 +344,18 @@
     aside {
       order: -1;
     }
-    ul.miolo {
+    .modelos {
       display: flex;
       gap: 4px;
       overflow-x: auto;
       scrollbar-width: none;
     }
-    .miolo li {
+    /* No telefone, só quem está com a pessoa agora; o resto mora em Novo documento. */
+    .sobra,
+    .gente li + li {
+      display: none;
+    }
+    .modelos li {
       flex: none;
       width: 218px;
     }

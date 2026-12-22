@@ -1,17 +1,16 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { tudo } from '../dinheiro/fonte.svelte';
+  import { tudo, vigia } from '../dinheiro/fonte.svelte';
   import type { Mensagem } from '../gestao/tipos';
   import { ehErro, pede, recado } from '../nucleo/api';
   import { avisos, festa } from '../nucleo/avisos.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { alta, diaFalado, partes } from '../nucleo/tempo';
   import { plural, primeiro } from '../nucleo/texto';
+  import type { Id } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
-  import { Adia } from '../pecas/novas/adia.svelte';
   import { naLinha } from '../pecas/novas/linha';
-  import Lote from '../pecas/novas/Lote.svelte';
   import Osso from '../pecas/novas/Osso.svelte';
   import Tabela from '../pecas/novas/Tabela.svelte';
   import Pessoa from '../pecas/Pessoa.svelte';
@@ -37,27 +36,30 @@
       erro = recado(e);
     }
   }
-  onMount(() => void busca());
-  // O servidor não desfaz: a escrita espera oito segundos, e voltar atrás é só não mandar.
-  const espera = new Adia<{ m: Mensagem; como: Como }>(
-    async ({ m, como }, saindo) => {
-      let { versao } = m;
-      try {
-        if (como === 'enviada' && m.situacao === 'pronta') versao = (await pede<Mensagem>('POST', `/mensagens/${m.id}/aprovar`, { versao }, { segura: saindo })).versao;
-        await pede('POST', `/mensagens/${m.id}/${como}`, { versao }, { segura: saindo });
-      } catch (e) {
-        if (!ehErro(e, 'passo_invalido')) throw e;
-      }
-      fila = (fila ?? []).filter((x) => x.id !== m.id);
-    },
-    async (falharam, e) => {
-      if (falharam.length) {
-        avisos.ruim(recado(e));
-        await busca();
-      } else if (fila && !fila.length) festa.mostra('Mensagens em dia', 'Ninguém mais espera recado da clínica.');
-    },
-  );
-  const vista = $derived((fila ?? []).filter((m) => !espera.itens.some((x) => x.m.id === m.id)));
+  onMount(() => {
+    void busca();
+    return vigia(['mensagem'], () => void busca());
+  });
+  /** Quem já foi atendido some na hora. O recado já vem com Desfazer, e a fila volta sozinha. */
+  let indo = $state.raw<Id[]>([]);
+  async function passa(x: Mensagem, como: Como): Promise<void> {
+    vez = vista[vista.indexOf(x) + 1]?.id ?? '';
+    indo = [...indo, x.id];
+    let { versao } = x;
+    try {
+      if (como === 'enviada' && x.situacao === 'pronta') versao = (await pede<Mensagem>('POST', `/mensagens/${x.id}/aprovar`, { versao })).versao;
+      await pede('POST', `/mensagens/${x.id}/${como}`, { versao });
+      const n = primeiro(nomeDe(x));
+      avisos.mostra(como === 'enviada' ? `${n} já recebeu` : `${n} não precisa mais`);
+      fila = (fila ?? []).filter((y) => y.id !== x.id);
+      if (!fila.length) festa.mostra('Mensagens em dia', 'Ninguém mais espera recado da clínica.');
+    } catch (e) {
+      if (!ehErro(e, 'passo_invalido')) avisos.ruim(recado(e));
+      await busca();
+    }
+    indo = indo.filter((y) => y !== x.id);
+  }
+  const vista = $derived((fila ?? []).filter((m) => !indo.includes(m.id)));
   const m = $derived(vista.find((x) => x.id === vez) ?? vista[0]);
   const nomeDe = (x: Mensagem): string => x.paciente?.nome ?? 'Paciente';
   $effect(() => onconta(vista.length));
@@ -73,10 +75,6 @@
       avisos.ruim('O navegador não deixou copiar. Selecione o texto e copie pelo teclado.');
     }
   }
-  function passa(x: Mensagem, como: Como): void {
-    vez = vista[vista.indexOf(x) + 1]?.id ?? '';
-    espera.poe([{ m: x, como }]);
-  }
 </script>
 
 <svelte:window onresize={() => (larga = innerWidth > 1000)} />
@@ -87,12 +85,12 @@
     <p class="balao">{x.texto}</p>
     {#if x.paciente_aceita === null}<p class="miudo">Ninguém perguntou a {primeiro(nomeDe(x))} se aceita mensagens. Aproveite para perguntar.</p>{:else if !x.paciente_aceita}<p class="etiqueta critico">Pediu para não receber mensagens</p>{/if}
     <button class={['bt todo', { tinta: copiada !== x.id }]} onclick={() => copia(x)}><Icone nome={copiada === x.id ? 'certo' : 'copia'} t={17} />{copiada === x.id ? 'Copiada' : 'Copiar mensagem'}</button>
-    <div class="linha"><button class={['bt cresce', { tinta: copiada === x.id }]} onclick={() => { depois(); passa(x, 'enviada'); }}>Já mandei</button><button class="bt cresce" onclick={() => { depois(); passa(x, 'cancelar'); }}>Não precisa</button></div>
+    <div class="linha"><button class={['bt cresce', { tinta: copiada === x.id }]} onclick={() => { depois(); void passa(x, 'enviada'); }}>Já mandei</button><button class="bt cresce" onclick={() => { depois(); void passa(x, 'cancelar'); }}>Não precisa</button></div>
   </div>
 {/snippet}
 
 {#if erro}<p class="erro" role="alert">{erro} <button class="bt link" onclick={busca}>Tentar de novo</button></p>{/if}
-{#if fila && !vista.length && !espera.itens.length}<Vazio titulo="Nenhuma mensagem esperando" texto="Quando houver horário para confirmar ou alguém para chamar de volta, o texto já vem pronto para cá." />
+{#if fila && !vista.length && !indo.length}<Vazio titulo="Nenhuma mensagem esperando" texto="Quando houver horário para confirmar ou alguém para chamar de volta, o texto já vem pronto para cá." />
 {:else if fila}
   <div class="duas">
     <div>
@@ -118,10 +116,6 @@
   </div>
 {:else if !erro}<Osso n={4} />{/if}
 
-{#if espera.itens[0]}
-  {const x = $derived(espera.itens[0])}
-  <Lote diz={x.como === 'enviada' ? `${primeiro(nomeDe(x.m))} recebeu` : `${primeiro(nomeDe(x.m))} não precisa`} sub="Vai para o histórico em instantes" {espera}><button class="bt" onclick={() => espera.desfaz()}><Icone nome="volta" t={17} />Desfazer</button></Lote>
-{/if}
 {#if pop && m && !larga}<Pop titulo={ASSUNTO[m.assunto]} tipo="gaveta" de={pop} largura={420} onfecha={() => (pop = null)}>{#snippet children(fecha)}{@render folha(m, fecha)}{/snippet}</Pop>{/if}
 
 <style>

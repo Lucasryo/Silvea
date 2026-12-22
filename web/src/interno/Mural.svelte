@@ -34,14 +34,13 @@
     v = v!.map((x) => (x.id === a.id ? { ...x, lido_em: new Date(sessao.agora).toISOString(), leram: x.leram + 1 } : x));
     await pede('POST', `/mural/${a.id}/lido`).catch((e: unknown) => { avisos.ruim(recado(e)); void busca(); });
   }
-  const poe = (a: { titulo: string; texto: string; ate: string | null }): Promise<unknown> => pede('POST', '/mural', { id: uuid7(), titulo: a.titulo, ...(a.texto && { texto: a.texto }), ...(a.ate && { ate: a.ate }) }, { repete: true });
   async function publica(e: SubmitEvent, fecha: () => void): Promise<void> {
     e.preventDefault();
     if (titulo.trim().length < 3) return void (falha = 'Escreva o aviso em uma frase.');
     indo = true;
     falha = '';
     try {
-      await poe({ titulo: titulo.trim(), texto: texto.trim(), ate: ate || null });
+      await pede('POST', '/mural', { id: uuid7(), titulo: titulo.trim(), ...(texto.trim() && { texto: texto.trim() }), ...(ate && { ate }) }, { repete: true });
       fecha();
       titulo = texto = ate = '';
       avisos.mostra('No mural. Todo mundo vê na primeira tela.');
@@ -55,7 +54,7 @@
     try {
       await pede('DELETE', `/mural/${a.id}`);
       v = v!.filter((x) => x.id !== a.id);
-      avisos.mostra('Saiu do mural.', () => void poe(a).then(busca, (e: unknown) => avisos.ruim(recado(e))));
+      avisos.mostra('Saiu do mural.');
     } catch (e) {
       avisos.ruim(recado(e));
     }

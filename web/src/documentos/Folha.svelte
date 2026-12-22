@@ -30,7 +30,7 @@
   <h2>{titulo}</h2>
   {#if rascunho}
     <p class="texto">
-      {#each pedacos(base) as p, i (i)}{#if 't' in p}{p.t}{:else if fixo(p.campo) || !onresponde}<span class={sozinhos[chave(p.campo)] || campos[chave(p.campo)] ? 'auto' : 'falta'}>{valor(p.campo) || p.campo}</span>{:else}{const v = $derived(valor(p.campo))}<span class={['lacuna', { cheia: v }]}><i aria-hidden="true">{v || exemplo(p.campo)}&#8203;</i><textarea id="campo-{chave(p.campo)}" rows="1" aria-label={p.campo} placeholder={exemplo(p.campo)} maxlength="2000" value={v} oninput={(e) => onresponde(p.campo, e.currentTarget.value)}></textarea></span>{/if}{/each}
+      {#each pedacos(base) as p, i (i)}{#if 't' in p}{p.t}{:else if fixo(p.campo) || !onresponde}{#key valor(p.campo)}<span class={valor(p.campo) ? 'auto' : 'falta'}>{valor(p.campo) || p.campo}</span>{/key}{:else}{const v = $derived(valor(p.campo))}<span class={['lacuna', { cheia: v }]}><i aria-hidden="true">{v || exemplo(p.campo)}&#8203;</i><textarea id="campo-{chave(p.campo)}" rows="1" aria-label={p.campo} placeholder={exemplo(p.campo)} maxlength="2000" value={v} oninput={(e) => onresponde(p.campo, e.currentTarget.value)}></textarea></span>{/if}{/each}
     </p>
   {:else}<p class="texto">{d.texto}</p>{/if}
   <footer>
@@ -87,8 +87,17 @@
     overflow-wrap: anywhere;
   }
   .auto {
+    border-radius: 4px;
     color: var(--link);
     font-weight: 500;
+    animation: chega 900ms var(--curva);
+  }
+  /* O que o sistema preencheu chega com um brilho que assenta: dá para ver o que mudou. */
+  @keyframes chega {
+    from {
+      background: var(--suave);
+      box-shadow: 0 0 0 4px var(--suave);
+    }
   }
   .falta {
     padding: 1px 6px;
@@ -117,7 +126,7 @@
   .lacuna i,
   .lacuna textarea {
     grid-area: 1 / 1;
-    min-width: 90px;
+    min-width: 44px;
     padding: 0 8px;
     font: inherit;
     line-height: inherit;
@@ -128,7 +137,8 @@
     visibility: hidden;
   }
   .lacuna textarea {
-    width: 100%;
+    width: 0;
+    min-width: 100%;
     height: 100%;
     border: 0;
     outline: 0;

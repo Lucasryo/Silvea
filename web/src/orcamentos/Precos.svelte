@@ -33,7 +33,7 @@
   const vistos = $derived(ordena(f.dado ?? []).filter((p) => semAcento(p.nome).includes(semAcento(busca.trim()))));
   const vivos = $derived((f.dado ?? []).filter((p) => p.ativo !== false).length);
 
-  async function grava(p: Procedimento, muda: { nome?: string; preco?: Centavos; ativo?: boolean }, diz: string, desfaz = true): Promise<void> {
+  async function grava(p: Procedimento, muda: { nome?: string; preco?: Centavos; ativo?: boolean }, diz: string): Promise<void> {
     indo = p.id;
     const antes = { nome: p.nome, preco: p.preco, ativo: p.ativo !== false };
     const troca = (x: Procedimento): void => void (f.dado = (f.dado ?? []).map((y) => (y.id === x.id ? x : y)));
@@ -41,7 +41,7 @@
     try {
       const r = await pede<Procedimento>('PUT', `/procedimentos/${p.id}`, { ...antes, ...muda, versao: p.versao });
       troca(r);
-      avisos.mostra(diz, desfaz ? () => void grava(f.dado!.find((x) => x.id === p.id)!, antes, `${antes.nome}: voltou como era`, false) : undefined);
+      avisos.mostra(diz);
     } catch (e) {
       troca(p);
       if (ehErro(e, 'versao_antiga')) {
