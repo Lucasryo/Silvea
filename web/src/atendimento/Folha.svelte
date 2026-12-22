@@ -205,7 +205,7 @@
   {/if}
   <section class="agora" aria-label="O que importa agora">
     <button class={['cel', { alergia: f.dados.alergias.length || contada }]} onclick={(e) => (pop = { q: 'alergia', ...(contada && { sub: contada }), de: origemDe(e) })}>
-      <Icone nome={f.dados.alergias.length || contada ? 'alerta' : 'certo'} /><span class="cresce"><b class="corta">{f.dados.alergias[0] ? `Alergia a ${f.dados.alergias.map((x) => x.substancia.toLowerCase()).join(', ')}` : 'Nenhuma alergia registrada'}</b><small>{contada ? `Contou alergia a ${contada}. Confira` : f.dados.alergias[0]?.reacao ?? (f.dados.alergias.length ? 'Toque para ver' : 'Toque para registrar')}</small></span>
+      <Icone nome={f.dados.alergias.length || contada ? 'alerta' : 'certo'} /><span class="cresce"><b class="inteiro">{f.dados.alergias[0] ? `Alergia a ${f.dados.alergias.map((x) => x.substancia.toLowerCase()).join(', ')}` : 'Nenhuma alergia registrada'}</b><small>{contada ? `Contou alergia a ${contada}. Confira` : f.dados.alergias[0]?.reacao ?? (f.dados.alergias.length ? 'Toque para ver' : 'Toque para registrar')}</small></span>
     </button>
     {#if passos[0]}
       <button class="cel" onclick={(e) => (pop = { q: 'ultima', de: origemDe(e) })}>
@@ -319,7 +319,7 @@
         <dl class="resumo">{#each PARTES as x, i (x.k)}<div class="sobe" style:--i={i}><dt>{x.nome}</dt><dd class={{ vazia: !parte[x.k] }}>{parte[x.k] || 'em branco'}</dd></div>{/each}</dl>
         {#if trava}<p class="aviso">Falta a conduta. <button class="bt link" onclick={() => { fechaPop(); setTimeout(() => escrita?.vaiPara('conduta'), 150); }}>Escrever</button></p>
         {:else if nLacunas}<p class="aviso">{nLacunas === 1 ? 'Uma lacuna ficou' : `${nLacunas} lacunas ficaram`} em aberto no texto. <button class="bt link" onclick={() => { fechaPop(); setTimeout(() => escrita?.lacuna(), 150); }}>Completar</button></p>{/if}
-        <Pin acao="Assinar e encerrar" pronto={!trava} foco={!trava} onassina={async (pin) => { await f.encerra(pin); fechaPop(); festa.mostra('Atendimento encerrado', `${primeiro(nome)} já pode ir para a recepção`); }} />
+        <Pin acao="Assinar e encerrar" pronto={!trava} foco={!trava} onassina={async (pin) => { await f.encerra(pin); fechaPop(); scrollTo(0, 0); festa.mostra('Atendimento encerrado', `${primeiro(nome)} já pode ir para a recepção`); }} />
       </div>
     {/snippet}
   </Pop>
@@ -422,6 +422,10 @@
   .cel b,
   .cel small {
     display: block;
+  }
+  /* Alergia nunca aparece cortada: a segunda substância pode ser a que importa. */
+  .inteiro {
+    overflow-wrap: anywhere;
   }
   .cel b {
     font-weight: 600;
@@ -702,6 +706,9 @@
     }
   }
   @media (max-width: 760px) {
+    .cel:first-child {
+      min-width: 216px;
+    }
     .folha {
       padding: 6px 16px 18px;
     }

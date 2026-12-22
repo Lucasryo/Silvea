@@ -134,12 +134,13 @@
           {:else if FEITO.dados(casa) && falta}<p class="apoio">Já está completo. <button class="bt link" onclick={segue}>Seguir sem mudar</button></p>{/if}
         {:else}
           <h2 id="passo">A clínica está funcionando</h2>
-          <p class="apoio ajuda">{casa.marcado!.paciente.nome} vem {quando.toLowerCase()}. O que foi feito aqui muda quando você quiser, em Configurações.</p>
+          <p class="apoio ajuda">{#if ['marcado', 'confirmado'].includes(casa.marcado!.situacao)}{casa.marcado!.paciente.nome} vem {quando.toLowerCase()}.{' '}{/if}O que foi feito aqui muda quando você quiser, em Configurações.</p>
+          <div class="fim">{#await import('../pix/Chave.svelte') then { default: Chave }}<Chave nome={String(casa.dados?.nome ?? '')} cidade={String(casa.dados?.cidade ?? '')} />{/await}
           <Grupo titulo="O que vale fazer agora">
             <a class="agora" href="/equipe" {@attach liga}><span class="cresce"><b>Entregar o acesso à equipe</b><small>Cada pessoa troca a senha e cria o próprio PIN.</small></span><Icone nome="dir" t={16} /></a>
             <a class="agora" href="/modulos" {@attach liga}><span class="cresce"><b>Escolher os módulos</b><small>Ligue só o que a clínica usa. O resto não aparece.</small></span><Icone nome="dir" t={16} /></a>
             <a class="agora" href="/regras" {@attach liga}><span class="cresce"><b>Conferir as regras</b><small>O que o sistema avisa e o que ele não deixa passar.</small></span><Icone nome="dir" t={16} /></a>
-          </Grupo>
+          </Grupo></div>
           <div class="pe"><span></span><a class="bt tinta grande" href="/agenda" {@attach liga}>Abrir a agenda</a></div>
         {/if}
       </div>{/key}
@@ -284,6 +285,10 @@
     margin-top: 6px;
     color: var(--link);
     font-weight: 600;
+  }
+  .fim {
+    display: grid;
+    gap: 16px;
   }
   .agora {
     display: flex;

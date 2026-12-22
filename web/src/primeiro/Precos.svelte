@@ -88,14 +88,28 @@
   .miudo {
     padding: 0 14px 12px;
   }
+  /* No celular o nome ganha a linha inteira: nome cortado não se confere. */
   @media (max-width: 480px) {
-    .preco {
-      gap: 5px;
+    div.preco {
+      display: grid;
+      grid-template-columns: 1fr 1fr var(--alvo);
+      gap: 0 8px;
+      padding-bottom: 10px;
     }
-    .dura {
-      width: 74px;
+    div.preco .nome {
+      grid-column: 1 / 3;
     }
-    .valor-curto {
+    div.preco .so {
+      grid-area: 1 / 3;
+    }
+    div.preco .dura,
+    div.preco .valor-curto {
+      width: auto;
+    }
+    div.preco .dura {
+      margin-left: 8px;
+    }
+    form .valor-curto {
       width: 76px;
     }
     form .bt :global(svg) {
