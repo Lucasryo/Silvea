@@ -41,7 +41,7 @@ Rodar de novo com o mesmo e-mail troca a senha, fecha as sessões dela e zera o 
 
 **Cofre.** `SILVEA_COFRE` fecha os segredos do segundo fator e fica fora do banco. Gere com `openssl rand -hex 32` e guarde uma cópia longe do servidor e longe da cópia do banco. Sem ela ninguém entra na plataforma, e quem ligou o segundo fator na clínica precisa ligar de novo. Para trocar, ponha a nova na frente e a antiga depois, com vírgula: a nova fecha, e as duas abrem.
 
-Banco que já existia antes desta versão precisa do papel novo, uma vez, com o dono: `grant silvea_plataforma to silvea_servidor;` depois de migrar.
+Em banco que já existia antes desta versão, a migração 0048 liga sozinha o papel do painel (`silvea_plataforma`) ao do servidor. Se `migrar` avisar que não pôde, rode com o dono: `grant silvea_plataforma to silvea_servidor;`.
 
 ## Trocar de versão sem parar
 Troque `SILVEA_IMAGEM` no `.env` pelo commit novo e siga a ordem:
