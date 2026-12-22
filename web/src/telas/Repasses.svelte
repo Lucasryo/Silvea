@@ -105,6 +105,7 @@
 <div class="pagina">
   {#if aba === 'regras' && g.dado && d}
     <Regras {quem} regras={g.dado.regras} procs={g.dado.procs} convs={g.dado.convs} nome={nomeRegra} onnova={(q, de) => (pop = { q: 'regra', para: { quem: q }, de })} onencerra={(r, de) => (pop = { q: 'encerrar', r, de })} />
+  {:else if aba === 'caminho' && edita && d && !d.fechado && d.itens.length < 2 && !g.dado && !g.erro}<Osso n={7} />
   {:else if aba === 'caminho' && so && d}
     {const r = $derived(d.itens[0])}
     <Vazio titulo={r ? `${reais(r.produzido)} de ${nome}, tudo da clínica` : 'Aqui não há repasse a fazer'} texto="{g.dado!.equipe[0]!.curto} atende sem dividir com ninguém, então não há mês para fechar. Quando mais alguém atender, diga quanto cada pessoa recebe."><button class="bt" onclick={() => rota.vai('/repasses/regras')}>Criar uma regra</button></Vazio>
@@ -144,7 +145,7 @@
         <section class="bandeja"><header><h2>Linha a linha</h2></header><div class="miolo">{#if meu.dado}<Linhas linhas={meu.dado} qual="a_receber" />{:else if meu.erro}<p class="erro" role="alert">{meu.erro}</p>{/if}</div></section>
       {/if}
     </div>
-  {:else if d && aba === 'caminho'}<Vazio titulo="Nenhum atendimento em {nome}" texto={g.dado && !g.dado.regras.length ? 'Primeiro diga quanto cada pessoa recebe. Depois, o que for atendido e pago aparece aqui com a conta feita.' : 'O que for atendido e pago aparece aqui, já com a conta do repasse.'}>{#if edita && g.dado && !g.dado.regras.length}<button class="bt tinta" onclick={() => rota.vai('/repasses/regras')}>Definir quem recebe</button>{:else if sessao.pode('VerAgenda')}<a class="bt" href="/agenda" {@attach liga}>Abrir a agenda</a>{/if}</Vazio>
+  {:else if d && aba === 'caminho'}<Vazio titulo="Nenhum atendimento em {nome}" texto={g.dado && !g.dado.equipe.length ? 'Primeiro ponha na agenda quem atende. Depois diga quanto cada pessoa recebe.' : g.dado && !g.dado.regras.length ? 'Primeiro diga quanto cada pessoa recebe. Depois, o que for atendido e pago aparece aqui com a conta feita.' : 'O que for atendido e pago aparece aqui, já com a conta do repasse.'}>{#if edita && g.dado && !g.dado.equipe.length && sessao.pode('EditarAgenda')}<a class="bt" href="/equipe" {@attach liga}>Pôr na agenda quem atende</a>{:else if edita && g.dado && !g.dado.regras.length}<button class="bt tinta" onclick={() => rota.vai('/repasses/regras')}>Definir quem recebe</button>{:else if sessao.pode('VerAgenda')}<a class="bt" href="/agenda" {@attach liga}>Abrir a agenda</a>{/if}</Vazio>
   {:else if f.erro || g.erro}<Vazio titulo="Não deu para buscar" texto={f.erro || g.erro}><button class="bt tinta" onclick={busca}>Tentar de novo</button></Vazio>
   {:else}<Osso n={7} />{/if}
 </div>
