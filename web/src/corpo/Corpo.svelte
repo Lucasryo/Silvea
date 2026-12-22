@@ -31,6 +31,7 @@
   let perto = $state(false);
   let grande = $state<Origem | null>(null);
   let naLista = $state<Origem | null>(null);
+  let qualLado = $state<{ regiao: string; de: Origem } | null>(null);
   let lado = $state<'direito' | 'esquerdo'>('direito');
   let aba = $state<'reg' | 'org'>('reg');
   type Aberto = { q: 'marca'; m: Marca; nova: boolean; de: Origem } | { q: 'orgao'; k: string; de: Origem };
@@ -124,6 +125,10 @@
     const v: Marca = { id: '', regiao, lado: qual, tipo: null, forca: 0, desde: null, nota: null };
     const p = pontoDe(v);
     nova(p, origemDoPonto(p));
+  }
+  /** O texto disse "joelho" e não disse qual: mostra os dois lados, e a pessoa escolhe. */
+  export function escolheLado(regiao: string, de: Origem): void {
+    qualLado = { regiao, de };
   }
   export function abreOrgao(k: string): void {
     void abreO(k);
@@ -254,6 +259,16 @@
 {#if naLista}
   <Pop titulo="Escolher na lista" de={naLista} largura={420} onfecha={() => (naLista = null)}>
     {#snippet children(fecha)}{@render escolha(fecha)}{/snippet}
+  </Pop>
+{/if}
+{#if qualLado}
+  {const r = $derived(qualLado.regiao)}
+  <Pop titulo="{r[0]!.toUpperCase()}{r.slice(1)}: qual lado?" de={qualLado.de} largura={320} onfecha={() => (qualLado = null)}>
+    {#snippet children(fecha)}
+      <div class="fichas">
+        {#each ['direito', 'esquerdo'] as l (l)}<button class="ficha" onclick={() => { const onde = r; fecha(); setTimeout(() => novaEm(onde, l), 150); }}>Lado {l}</button>{/each}
+      </div>
+    {/snippet}
   </Pop>
 {/if}
 {#if pop?.q === 'marca'}

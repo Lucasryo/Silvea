@@ -59,6 +59,20 @@ describe('leitura por regras', () => {
     expect(entende('Dor no joelho esquerdo')[0]).toMatchObject({ tipo: 'corpo', regiao: 'joelho', lado: 'esquerdo' });
     expect(entende('Dor no joelho', ['joelho'])).toEqual([]);
   });
+  it('não inventa o lado da dor', () => {
+    expect(entende('Dor no joelho')[0]).toMatchObject({ regiao: 'joelho', lado: null, semLado: true, texto: 'Joelho, escolha o lado' });
+    expect(entende('Dor no joelho direito e esquerdo')[0]).toMatchObject({ lado: null, semLado: true });
+    expect(entende('Dor no joelho direito')[0]).toMatchObject({ lado: 'direito', semLado: false });
+    expect(entende('Dor na nuca')[0]).toMatchObject({ lado: null, semLado: false, texto: 'Nuca' });
+  });
+  it('na conduta, remédio com dose e jeito de tomar é receita mesmo sem verbo', () => {
+    expect(tipos('Conduta\nIbuprofeno 400 mg de 8 em 8 horas por 5 dias. Retorno em 15 dias.')).toEqual(['receita:Ibuprofeno 400 mg', 'retorno:Em 15 dias']);
+    expect(tipos('Conduta\nLosartana potássica 50 mg, 1 comprimido à noite')).toEqual(['receita:Losartana potássica 50 mg']);
+    // O que a pessoa conta, o que se mede e o que se suspende não são receita.
+    expect(tipos('Queixa\nIbuprofeno 400 mg de 8 em 8 horas')).toEqual([]);
+    expect(tipos('Conduta\nGlicose 98 mg. Suspender losartana 50 mg à noite. Sem dipirona 500 mg se dor')).toEqual([]);
+    expect(faltas('Queixa\na\n\nExame\nb\n\nConduta\nRetorno em 15 dias\n\nOrientações\nc', entende('Retorno em 15 dias').map((x) => ({ ...x, feito: false })), 0)[0]?.texto).toBe('Retorno em 15 dias');
+  });
   it('separa vários exames', () => {
     expect(tipos('Solicito hemograma, glicose e exame de vitamina D para o retorno')).toEqual(['exame:Hemograma, Glicose, Vitamina D']);
   });

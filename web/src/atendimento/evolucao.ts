@@ -1,5 +1,5 @@
 /** Lê a evolução por regras simples. Não decide nada: só aponta a frase e o que dá para adiantar. */
-import { semAcento } from '../nucleo/texto';
+import { remedioSolto, semAcento } from '../nucleo/texto';
 
 export type ChaveParte = 'queixa' | 'exame' | 'conduta' | 'orienta';
 export const PARTES: { k: ChaveParte; nome: string; dica: string }[] = [
@@ -66,6 +66,8 @@ export interface Achado {
   dias?: number;
   regiao?: string;
   lado?: string | null;
+  /** O texto não disse o lado: quem atende escolhe. */
+  semLado?: boolean;
 }
 
 const N: Record<string, number> = {
@@ -88,12 +90,13 @@ const numero = (t: string): number => N[t] ?? Number(t);
  */
 export function entende(t: string, marcadas: string[] = [], alergias: string[] = []): Achado[] {
   const r: Achado[] = [];
+  const conduta = partesDe(t).filter((p) => p.k === 'conduta');
   for (const f of t.matchAll(/[^.;!?\n]+/g)) {
     const cru = f[0];
     const b = semAcento(cru);
     // Letra com acento solto muda o tamanho e tiraria o sublinhado do lugar.
     if (b.length !== cru.length) continue;
-    const poe = (m: RegExpExecArray, a: Omit<Achado, 'chave' | 'de' | 'ate'>): void => {
+    const poe = (m: { index: number; 0: string }, a: Omit<Achado, 'chave' | 'de' | 'ate'>): void => {
       const de = f.index + m.index;
       const x: Achado = { ...a, de, ate: de + m[0].trimEnd().length, chave: `${a.tipo}:${semAcento(a.texto)}` };
       if (!r.some((q) => q.chave === x.chave)) r.push(x);
@@ -142,14 +145,19 @@ export function entende(t: string, marcadas: string[] = [], alergias: string[] =
         const nome = cru.slice(ini, ini + m[1]!.length).trim();
         m[0] = m[0].slice(0, m[0].length - m[2]!.length);
         poe(m, { tipo: 'receita', titulo: 'Abrir a receita', texto: alta(nome) });
+      } else if (conduta.some((p) => f.index >= p.corpo && f.index < p.fim)) {
+        // Na conduta, "Ibuprofeno 400 mg de 8 em 8 horas" já é prescrever, mesmo sem o verbo.
+        const s = remedioSolto(cru);
+        if (s) poe({ index: cru.indexOf(s.nome), 0: s.nome }, { tipo: 'receita', titulo: 'Abrir a receita', texto: alta(s.nome) });
       }
     }
     if (!nega && /\b(dor|dores|doi|doendo|dolorid[oa])\b/.test(b)) {
       for (const [re, regiao, temLado] of LUGARES) {
         const q = re.exec(b);
         if (!q || marcadas.some((x) => semAcento(x).includes(regiao))) continue;
-        const lado = !temLado ? null : /esquerd/.test(b) ? 'esquerdo' : 'direito';
-        poe(q, { tipo: 'corpo', titulo: 'Marcar no corpo', texto: lado ? `${alta(regiao)}, lado ${lado}` : alta(regiao), regiao, lado });
+        const e = /\besquerd/.test(b);
+        const lado = !temLado || e === /\bdireit/.test(b) ? null : e ? 'esquerdo' : 'direito';
+        poe(q, { tipo: 'corpo', titulo: 'Marcar no corpo', texto: lado ? `${alta(regiao)}, lado ${lado}` : temLado ? `${alta(regiao)}, escolha o lado` : alta(regiao), regiao, lado, semLado: temLado && !lado });
       }
     }
   }
@@ -185,6 +193,10 @@ export function barraEm(t: string, cursor: number): { de: number; ate: number; b
   return m ? { de: cursor - m[2]!.length - 1, ate: cursor, busca: m[2]! } : null;
 }
 
+const emFalta = (a: Achado): string => {
+  const x = a.texto[0]!.toLowerCase() + a.texto.slice(1);
+  return a.tipo === 'retorno' ? `Retorno ${x}` : a.tipo === 'atestado' ? `Atestado ${x}` : a.tipo === 'receita' ? `Receita de ${x}` : a.tipo === 'exame' ? `Pedido de ${x}` : a.tipo === 'alergia' ? `Registrar alergia a ${x}` : `${a.titulo}: ${x}`;
+};
 export interface Falta { tipo: 'lacuna' | 'parte' | 'receita' | 'achado'; texto: string; acao: string; k?: ChaveParte; impede: boolean }
 /** O que falta para encerrar, na ordem em que importa. Só a conduta impede. */
 export function faltas(t: string, pendentes: Achado[], rascunhos = 0): Falta[] {
@@ -195,7 +207,7 @@ export function faltas(t: string, pendentes: Achado[], rascunhos = 0): Falta[] {
   for (const p of PARTES) if (!c[p.k]) l.push({ tipo: 'parte', texto: `${p.nome} em branco`, acao: 'Escrever', k: p.k, impede: p.k === 'conduta' });
   if (rascunhos) l.push({ tipo: 'receita', texto: 'Receita sem assinar', acao: 'Abrir', impede: false });
   const a = pendentes.filter((x) => x.tipo !== 'corpo');
-  if (a.length) l.push({ tipo: 'achado', texto: a.length === 1 ? `${a[0]!.titulo}: ${a[0]!.texto}` : `${a.length} pedidos escritos e não preparados`, acao: 'Ver', impede: false });
+  if (a.length) l.push({ tipo: 'achado', texto: a.length === 1 ? emFalta(a[0]!) : `${a.length} pedidos escritos e não preparados`, acao: 'Ver', impede: false });
   return l.sort((x, y) => Number(y.impede) - Number(x.impede));
 }
 

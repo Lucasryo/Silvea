@@ -25,6 +25,7 @@
   import Pin from '../pecas/Pin.svelte';
   import Pop from '../pecas/Pop.svelte';
   import Escrita from './Escrita.svelte';
+  import { remedioSolto } from '../nucleo/texto';
   import { conteudo, entende, faltas, juntaParte, lacunas, PARTES, type Achado, type Falta } from './evolucao';
   import { Ficha } from './ficha.svelte';
   import { criaPapel, daConsulta, modelosDeQuemAtende, papeisDeHoje, tipoDoPapel, viraPapel } from './documento';
@@ -164,7 +165,7 @@
   const remedios = $derived((ultima?.receitas ?? []).filter((r) => r.situacao === 'assinada').flatMap((r) => r.itens).slice(0, 2));
 
   function age(x: Achado, de: Origem): void {
-    if (x.tipo === 'corpo') return corpo?.novaEm(x.regiao!, x.lado ?? null);
+    if (x.tipo === 'corpo') return x.semLado ? corpo?.escolheLado(x.regiao!, de) : corpo?.novaEm(x.regiao!, x.lado ?? null);
     if (x.tipo === 'alergia') return void (pop = { q: 'alergia', sub: x.texto, de });
     if (x.tipo === 'retorno') return void (pop = { q: 'retorno', a: x, dias: x.dias ?? 30, de });
     if (x.tipo === 'receita') return void vaiReceita();
@@ -201,7 +202,7 @@
     const ja = f.dados.receitas.find((r) => r.situacao === 'rascunho');
     if (ja) return rota.vai(`/receita/${ja.id}`);
     // As frases ditas na conduta já entram como itens, para conferir lá.
-    const ditas = f.texto.split(/[.;\n]/).filter((l) => /\b(renovo|prescrevo|receito|inicio|início)\b/i.test(l)).map((l) => l.trim());
+    const ditas = f.texto.split(/[.;\n]/).filter((l) => /\b(renovo|prescrevo|receito|inicio|início)\b/i.test(l)).concat(conteudo(f.texto).conduta.split(/[.;\n]/).filter(remedioSolto)).map((l) => l.trim());
     pedidos.receita = { paciente: { id: p.id, nome }, atendimento_id: a.id, frases: ditas };
     rota.vai('/receita');
   }

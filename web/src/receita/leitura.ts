@@ -1,7 +1,7 @@
 /** Lê a frase de como tomar: quanto, quantas vezes e até quando. */
 import type { FolhaDaReceita, ItemReceita, Receita, TipoMedicamento } from '../nucleo/tipos';
 import { diaCurto, diaDaSemana, SEMANA, somaDias } from '../nucleo/tempo';
-import { lista, semAcento } from '../nucleo/texto';
+import { lista, remedioSolto, semAcento } from '../nucleo/texto';
 
 export interface Leitura {
   dose: number;
@@ -215,7 +215,7 @@ export function diaDela(itens: ItemReceita[], hoje: string): { horas: { h: numbe
 /** Separa o remédio e o jeito de tomar de uma frase da evolução. */
 export function doTexto(frase: string): { nome: string; como: string } | null {
   const m = /\b(?:renovo|renovar|prescrevo|receito|in[ií]cio)\s+(?:o |a |uso de )?(\p{L}[\p{L}-]{3,}(?:\s+\p{L}(?=\s|$))?(?:\s+\d[\d.,]*\s*(?:mg|mcg|ui|ml|g)\b)?)[\s,:]*(.*)$/iu.exec(frase.trim());
-  return m ? { nome: m[1]!.trim(), como: m[2]!.replace(/[.;]\s*$/, '').trim() } : null;
+  return m ? { nome: m[1]!.trim(), como: m[2]!.replace(/[.;]\s*$/, '').trim() } : remedioSolto(frase);
 }
 
 const EM_USO = / pela receita de (\S+)\.$/;

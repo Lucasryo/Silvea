@@ -20,7 +20,7 @@
   const lidos = $derived(entende(dia.texto, dia.marcas.map((m) => `${m.regiao} ${m.lado ?? ''}`), ['Penicilina']));
   const achados = $derived(
     lidos
-      .filter((a) => ['receita', 'retorno', 'corpo'].includes(a.tipo) && !ignorados.includes(a.chave))
+      .filter((a) => ['receita', 'retorno', 'corpo'].includes(a.tipo) && !a.semLado && !ignorados.includes(a.chave))
       .map((a) => ({
         ...a,
         feito: a.tipo === 'retorno' ? dia.retorno : a.tipo === 'receita' ? Boolean(dia.receita?.assinada && dia.receita.nome === a.texto) : false,

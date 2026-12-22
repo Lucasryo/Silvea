@@ -75,6 +75,7 @@ describe('folha', () => {
   it('tira remédio e jeito da frase da evolução', () => {
     expect(doTexto('Prescrevo amoxicilina 500 mg, 1 cápsula de 8 em 8 horas por 7 dias.')).toEqual({ nome: 'amoxicilina 500 mg', como: '1 cápsula de 8 em 8 horas por 7 dias' });
     expect(doTexto('Renovo losartana')).toEqual({ nome: 'losartana', como: '' });
+    expect(doTexto('Ibuprofeno 400 mg de 8 em 8 horas por 5 dias')).toEqual({ nome: 'Ibuprofeno 400 mg', como: 'de 8 em 8 horas por 5 dias' });
     expect(doTexto('Caminhar')).toBeNull();
   });
 });
