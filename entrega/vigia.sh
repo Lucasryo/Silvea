@@ -14,7 +14,7 @@ onde=$(pega SILVEA_DOMINIO)
 curl -fsS -m 10 --noproxy '*' -o /dev/null --resolve "painel.$onde:443:127.0.0.1" ${VIGIA_CURL:-} "https://painel.$onde/saude" 2>/dev/null || ruim+=("o https não responde")
 for onde in "$aqui" /var/lib/docker; do
   uso=$(df --output=pcent "$onde" 2>/dev/null | tr -dc '0-9\n' | tail -1)
-  [ "${uso:-0}" -lt 85 ] || { ruim+=("disco com $uso% em uso"); break; }
+  [ "${uso:-0}" -lt "${VIGIA_DISCO:-85}" ] || { ruim+=("disco com $uso% em uso"); break; }
 done
 [ "$(no_banco -c "select coalesce(last_failed_time > coalesce(last_archived_time, 'epoch') and last_failed_time > now() - interval '10 minutes', false) from pg_stat_archiver" 2>/dev/null)" != t ] ||
   ruim+=("a cópia contínua não está saindo da máquina")

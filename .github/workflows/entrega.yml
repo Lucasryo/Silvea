@@ -79,4 +79,4 @@ jobs:
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
 
       # Para aqui de propósito: quem sobe para o servidor é uma pessoa, com ./troca.sh.
-      - run: echo "Imagem $IMAGEM:$COMMIT publicada. Para subir: ./troca.sh $COMMIT" >> "$GITHUB_STEP_SUMMARY"
+      - run: echo "Imagem $IMAGEM:$COMMIT publicada. Para subir, ./troca.sh $COMMIT" >> "$GITHUB_STEP_SUMMARY"

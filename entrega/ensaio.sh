@@ -7,7 +7,7 @@ imagem=${1:?diga a imagem do sistema}; banco=${2:?diga a imagem do banco}
 raiz=$(cd "$(dirname "$0")/.." && pwd)
 [ -z "$(docker volume ls -q --filter name=silvea_)" ] || { echo "Já existe Silvea nesta máquina. Não ensaio por cima." >&2; exit 1; }
 casa=$(mktemp -d); cp "$raiz"/entrega/* "$raiz/entrega/.env.exemplo" "$casa"; cd "$casa"
-export ENSAIO=1 SIM=1
+export ENSAIO=1 SIM=1 VIGIA_DISCO=100
 fim() {
   local r=$?
   [ $r = 0 ] || { docker compose ps -a; docker compose logs --tail 25 banco https silvea1; } >&2 || true
@@ -25,8 +25,8 @@ d=ensaio.test
 openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=deposito -addext "subjectAltName=DNS:deposito.$d" -keyout chave.pem -out raiz.pem 2>/dev/null
 chmod 644 chave.pem
 docker tag "$imagem" ensaio:um; docker tag "$imagem" ensaio:dois
-# Uma versão que sobe e nunca fica pronta: o programa certo olhando para um banco que não existe.
-printf 'FROM %s\nENV SILVEA_PORTA=9999\n' "$imagem" | docker build -q --load -t ensaio:ruim - >/dev/null
+# Uma versão que sobe e nunca diz que está pronta.
+printf 'FROM %s\nHEALTHCHECK --interval=2s --retries=3 CMD ["/nao-existe"]\n' "$imagem" | docker build -q --load -t ensaio:ruim - >/dev/null
 cat >docker-compose.ensaio.yml <<F
 services:
   deposito:
@@ -68,7 +68,7 @@ ok "o domínio abre a página pública" "$(pede $d -o /dev/null -w '%{redirect_u
 ok "números de dentro não saem" "$(st $l https://$l/pronto)$(st $l "https://$l/atende?domain=$l")" 404404
 ok "o navegador é obrigado a usar https" "$(pede $l -I https://$l/ | grep -ci strict-transport-security)" 1
 
-entra() { st $l https://$l/api/v1/entrar -c bolo -H 'content-type: application/json' -H "origin: https://$l" --data "{\"email\":\"bia@lumiar.exemplo\",\"senha\":\"$SENHA\"}"; }
+entra() { st $l https://$l/api/v1/entrar -c bolo -H 'content-type: application/json' -H 'x-silvea: 1' --data "{\"email\":\"bia@lumiar.exemplo\",\"senha\":\"$SENHA\"}"; }
 SENHA=$(sed -n '1s/.*senha `\([^`]*\)`.*/\1/p' "$raiz/banco/exemplo.sql")
 ok "a recepção entra" "$(entra)" 204
 ok "a busca responde" "$(st $l "https://$l/api/v1/pacientes?busca=Nair" -b bolo)" 200
