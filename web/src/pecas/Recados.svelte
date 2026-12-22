@@ -46,8 +46,9 @@
   });
 </script>
 
-<div role="status" aria-live="polite" class="so-leitor">{atual?.texto ?? ''}{!parado.travada && festa.atual ? `${festa.atual.titulo}. ${festa.atual.texto}` : ''}</div>
-<div bind:this={casa}><div bind:this={caixa} popover="manual" class="recado">
+<!-- Fora do papel: um bloco vazio depois da folha pede outra página. -->
+<div role="status" aria-live="polite" class="so-leitor sem-papel">{atual?.texto ?? ''}{!parado.travada && festa.atual ? `${festa.atual.titulo}. ${festa.atual.texto}` : ''}</div>
+<div bind:this={casa} class="sem-papel"><div bind:this={caixa} popover="manual" class="recado">
   {#if atual}
     {#key atual.id}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
