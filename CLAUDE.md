@@ -2,10 +2,12 @@
 
 Sistema multi-clínica para clínicas brasileiras, com a marca Silvea na tela e no papel. Não há white label: da clínica entra só texto (nome, endereço, registros). Responda em português do Brasil, curto e direto.
 
-## O sistema (em construção)
-- `servidor/` em Rust, `banco/` em Postgres, `web/` em Svelte 5. O `prototipo/` é a referência visual, não vai para o produto.
+## O sistema
+- `servidor/` em Rust, `banco/` em Postgres, `web/` em Svelte 5. O `prototipo/` é o desenho de antes, não vai para o produto.
 - Antes de mexer, leia `docs/CONSTRUCAO.md` (regras e CI), `docs/OTIMIZACAO.md` (metas), `docs/API.md` e `docs/API-GESTAO.md` (contrato), `docs/PLANO.md` (ondas) e `docs/ARQUITETURA.md`.
 - Muitas clínicas no mesmo banco: `clinica_id` em toda tabela, `proteger()` e `App::tx`. Rota nova tem teste de vizinho.
+- Toda ação que grava diz como volta em `docs/DESFAZER.md`; sem a linha, o teste `cobertura.rs` falha. Tabela nova com paciente entra em `cadastro/src/levar.rs`, e ação nova tem frase em `web/src/acesso/historico.ts`.
+- Migração é só acréscimo, com número na sequência. Mexeu em `banco/migracoes`, toque em `servidor/crates/nucleo/src/banco.rs` para compilar com ela.
 - Quatro agentes em `.claude/agents/`: `alicerce`, `agenda`, `clinico`, `telas`. Cada um só edita a própria área; a sessão principal junta e faz o commit.
 - Rodar: Postgres 16 no ar, `cd servidor`, `cargo run -p silvea -- migrar`, `psql < ../banco/exemplo.sql`, `psql < ../banco/exemplo-historia.sql` (dois meses de passado, para relatórios e direção), `cargo run -p silvea`. Endereço `http://lumiar.localhost:8081`, senha dos exemplos em `banco/exemplo.sql`.
 
@@ -27,7 +29,7 @@ Antes de desenhar tela ou recurso, pesquise o design mais recente no mundo e esc
 ## Design system
 Vale `docs/IDENTIDADE.md`, com as variáveis em `web/src/app.css`. Em resumo:
 - Ação e seleção em verde-mata #0F5C46. Âmbar #F9B52B é só o agora, a marca e a mão da Silvea. Cada profissional tem a cor da sua pasta (`--pasta-1` a `--pasta-8`).
-- Tinta #10201A, texto 2 #4B5852, texto 3 #66736D. Névoa #F5F7F5, bandeja #F2F4F2, linha #E9EDEA, linha forte #D6DDD8.
+- Tinta #10201A, texto 2 #4B5852, texto 3 #616E68. Névoa #F5F7F5, bandeja #F2F4F2, linha #E9EDEA, linha forte #D6DDD8.
 - Estados: feito #157347, atenção #935200, crítico #BD2130, cada um com o fundo suave. Nunca só cor.
 - Fonte Inter, 14 no corpo. Raio 7, 9 e 14. Alvo de 34px no mouse e 44px no dedo, contraste mínimo 4,5:1.
 - Texto sem travessão, sem jargão, sem emoji.
@@ -46,7 +48,8 @@ Vale `docs/IDENTIDADE.md`, com as variáveis em `web/src/app.css`. Em resumo:
 - Mostra o que vai fazer, por quê e a certeza; a pessoa aprova, ajusta ou recusa, e pode desfazer.
 - Clínico: sugere, nunca diagnostica. Quem decide e assina é a pessoa. Pagamento sempre com confirmação humana.
 
-## Formato das telas (`.dc.html`)
+## Protótipo (`.dc.html`)
+Só para quem for mexer em `prototipo/`. Tela do produto é Svelte, em `web/src`.
 - `{{ caminho }}` é só busca pontilhada, nunca expressão. Calcule em `renderVals()`.
 - `<sc-if value>`, `<sc-for list as>`, `<dc-import name="Menu">`. Lógica em `class Component extends DCLogic`, JS clássico.
 - Componentes compartilhados: `Menu`, `Pessoa` (cartão ao passar o mouse no nome), `Bolsa`.
@@ -65,13 +68,10 @@ Dia: segunda, 21/12/2026, 10:20. Equipe: Dra. Marina Falcão, Dr. Davi Arantes, 
 - `node ferramentas/ver.js Corpo3D saida.png "Coração"` clica nos botões pelo texto e captura (precisa de Playwright e do servidor no ar).
 
 ## Estado
-- Prontas, com mais pop-outs: DesignSystem, Atendimento, Menu, Pessoa, Corpo3D, Arcada3D, Dono, Orcamentos, Receita.
-- Em `em-andamento/`, sem revisão: Agenda, Configuracoes, Interno, Modulos, Regras. Compare com a de `prototipo/`, teste e só então substitua.
-- Ainda sem a nova rodada: Painel, Prontuario, Plataforma, Repasses, Estoque, Documentos, PreConsulta, Paciente, Permissoes, Acessos, Auditoria, WhiteLabel, Login.
+As telas do produto estão em `web/src`, todas no visual de `docs/IDENTIDADE.md`. O que entrou em cada onda e o que depende de contrato está em `docs/PLANO.md`; o que cada recurso faz, em `docs/PRODUTO.md`.
 
 ## Próximos passos
-1. Terminar a rodada de pop-outs nas telas que faltam.
-2. Acertar números de exemplo entre Dono e Orcamentos.
-3. Código de produção: login, agenda, atendimento e receita, com feature flags na base.
-4. Confirmar com advogado o uso comercial dos modelos do corpo e dos dentes (CompartilhaIgual).
-5. Ligar a Arcada3D a Orcamentos de verdade: hoje o orçamento enviado só vive na tela da arcada.
+1. Pôr no ar: hospedagem, domínio com `*.`, `SILVEA_COFRE` e cópia de segurança conferida.
+2. Conferir com o mundo de fora: certificado A1 real no validador do ITI, uma nota no ambiente de teste do governo, uma chave Pix real, impressora de folha e de bobina.
+3. Leitura de profissional de saúde e de advogado: alergias, modelos de documento, termos, contrato do plano, licença CompartilhaIgual dos modelos em 3D e registro da marca.
+4. Contratos: WhatsApp oficial, aviso automático de Pix, IA e transcrição, convênio (TISS).
