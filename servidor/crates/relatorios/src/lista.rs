@@ -49,8 +49,8 @@ pub enum Formato {
 
 #[derive(Deserialize)]
 pub struct Pedido {
-    de: Dia,
-    ate: Dia,
+    pub de: Dia,
+    pub ate: Dia,
     profissional_id: Option<Uuid>,
     formato: Option<Formato>,
 }
@@ -100,36 +100,59 @@ pub async fn roda(
     Ok(Tabela { colunas: m.colunas, total: totais(m.colunas, &linhas), linhas, cortada })
 }
 
-pub async fn um(
-    State(app): State<App>,
-    Quem(s): Quem,
-    Caminho(id): Caminho<String>,
-    Busca(b): Busca<Pedido>,
-) -> Resposta<Response> {
-    let m = MODELOS.iter().find(|m| m.id == id).ok_or(Erro::NaoEncontrado)?;
-    for p in m.pede {
+/// O que a tela, a planilha e o papel mostram.
+pub struct Achado {
+    pub modelo: &'static Modelo,
+    pub tabela: Tabela,
+    /// O profissional do filtro.
+    pub quem: Option<String>,
+    pub hoje: Dia,
+}
+
+/// Procura o relatório, confere quem pode ver e roda. `leva` é quando o resultado sai do sistema.
+pub async fn acha(
+    tx: &mut Tx,
+    s: &Sessao,
+    id: &str,
+    b: &Pedido,
+    limite: usize,
+    leva: Option<&'static str>,
+) -> Resposta<Achado> {
+    let modelo = MODELOS.iter().find(|m| m.id == id).ok_or(Erro::NaoEncontrado)?;
+    for p in modelo.pede {
         s.exige(*p)?;
     }
-    let limite = if b.formato.is_some() { NO_ARQUIVO } else { NA_TELA };
-    let mut tx = app.tx(&s).await?;
-    let t = trecho(&mut tx, &s.clinica.fuso, b.de, b.ate).await?;
-    let quem: Option<String> = match b.profissional_id.filter(|_| m.por_profissional) {
+    let t = trecho(tx, &s.clinica.fuso, b.de, b.ate).await?;
+    let quem: Option<String> = match b.profissional_id.filter(|_| modelo.por_profissional) {
         Some(p) => Some(
             sqlx::query_scalar("select nome from profissionais where id = $1")
                 .bind(p)
-                .fetch_optional(&mut *tx)
+                .fetch_optional(&mut **tx)
                 .await?
                 .ok_or(Erro::NaoEncontrado)?,
         ),
         None => None,
     };
     let periodo = Periodo { fuso: &s.clinica.fuso, de: b.de, ate: b.ate, quem: b.profissional_id };
-    let tabela = roda(&mut tx, m, periodo, t, limite).await?;
-    if b.formato.is_some() && m.tem_paciente {
+    let tabela = roda(tx, modelo, periodo, t, limite).await?;
+    if let Some(acao) = leva.filter(|_| modelo.tem_paciente) {
         // Lista de paciente saindo do sistema é o que a lei manda saber depois: quem levou, qual e de quando.
-        let d = json!({ "relatorio": m.id, "de": b.de, "ate": b.ate, "linhas": tabela.linhas.len() });
-        auditoria::registra(&mut tx, &s, "baixou", "relatorio", None, Some(d)).await?;
+        let d = json!({ "relatorio": modelo.id, "de": b.de, "ate": b.ate, "linhas": tabela.linhas.len() });
+        auditoria::registra(tx, s, acao, "relatorio", None, Some(d)).await?;
     }
+    Ok(Achado { modelo, tabela, quem, hoje: t.hoje })
+}
+
+pub async fn um(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Caminho(id): Caminho<String>,
+    Busca(b): Busca<Pedido>,
+) -> Resposta<Response> {
+    let limite = if b.formato.is_some() { NO_ARQUIVO } else { NA_TELA };
+    let mut tx = app.tx(&s).await?;
+    let Achado { modelo: m, tabela, quem, hoje } =
+        acha(&mut tx, &s, &id, &b, limite, b.formato.map(|_| "baixou")).await?;
     tx.commit().await?;
 
     let Some(formato) = b.formato else {
@@ -146,7 +169,7 @@ pub async fn um(
     let br = |d: Dia| format!("{:02}/{:02}/{}", d.0.day(), u8::from(d.0.month()), d.0.year());
     let mut linhas = vec![format!("De {} a {}", br(b.de), br(b.ate))];
     linhas.extend(quem.map(|q| format!("Só {q}")));
-    linhas.push(format!("Baixado por {} em {}", s.nome, br(t.hoje)));
+    linhas.push(format!("Baixado por {} em {}", s.nome, br(hoje)));
     let capa =
         Capa { titulo: m.nome.into(), clinica: s.clinica.nome.clone(), linhas, definicoes: m.definicoes };
     // Vinte mil linhas levam mais de 1 ms: fora da linha que atende os outros pedidos.

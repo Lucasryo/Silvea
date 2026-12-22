@@ -15,7 +15,7 @@ Base `/api/v1`. JSON em `snake_case`. Datas em RFC 3339 com fuso (`2026-12-21T10
 | `GET /clinica` | Público. `{id, slug, nome, fuso, suspensa}` |
 | `POST /entrar` `{email, senha}` | 204 e o cookie, quando a pessoa não tem segundo fator ou está num aparelho confiável. Senão 200 `{falta: codigo ou ligar, passe, segundos}`, sem cookie: o resto está em `API-GESTAO.md`, em Segundo fator. 422 `entrada_errada`, 429 depois de 5 erros. 503 `cheio` quando muita gente entra junto, com a espera certa em `Retry-After` |
 | `POST /sair` | 204 |
-| `GET /eu` | `{usuario: {id, nome, email, cargo, profissional_id}, clinica, permissoes: [nome], modulos: [id ligado para esta pessoa]}` |
+| `GET /eu` | `{usuario: {id, nome, email, cargo, profissional_id, tem_pin, tem_conselho}, clinica, permissoes: [nome], modulos: [id ligado para esta pessoa]}`. `tem_conselho` é null para quem não atende. Sem PIN ou sem conselho a pessoa não assina: avise antes |
 | `GET /modulos` [ConfigurarModulos] | `{itens: [{grupo, id, nome, texto, padrao, depende, estado, cargos, usuarios, porcentagem, versao}]}`. `padrao`: `fixo`, `ligado`, `teste`, `desligado`, `em_breve` |
 | `PUT /modulos/{id}` [ConfigurarModulos] `{estado, cargos, usuarios, porcentagem, versao}` | `versao` 0 quando a clínica nunca mexeu. Devolve o item e vale na hora para todos. 409 `fixo`, `em_breve`, ou `depende` se o módulo de que precisa está desligado. 422 `pessoa_desconhecida` |
 | `GET /equipe` [GerenciarUsuarios] | `{itens: [{id, nome, email, cargo, permissoes, mais, menos, ativo, tem_pin, fator, versao}]}`. `fator` diz se o segundo fator está ligado |
@@ -32,6 +32,8 @@ Base `/api/v1`. JSON em `snake_case`. Datas em RFC 3339 com fuso (`2026-12-21T10
 | `GET /pacientes/{id}` [VerFichaPaciente] | Item completo com `cpf`, `email`, `versao` e `proximo` (compromisso ou null) |
 | `POST /pacientes` [EditarPaciente] `{id?, nome, ...}` | 201 item completo. 409 `cpf_repetido`, 422 `cpf_invalido` |
 | `PATCH /pacientes/{id}` [EditarPaciente] `{versao, ...}` | Só os campos que vierem; `null` limpa. Item completo |
+| `GET /pacientes/{id}/papel?modelo` [VerFichaPaciente] | PDF da ficha: `cadastro` (padrão) ou `atendimento`, com as medidas em branco para escrever à mão. Alergia e remédio em uso só saem para quem tem `VerProntuario`, e aí conta como leitura do prontuário. Entra no histórico |
+| `GET /pacientes/papel?modelo` [VerFichaPaciente] | As mesmas duas fichas em branco |
 
 ## Agenda
 `Compromisso`: `{id, paciente: {id, nome}, profissional_id, sala_id, tipo_id, inicio, fim, situacao, encaixe, nota, chegou_em, comecou_em, terminou_em, versao}`. `paciente.nome` é o nome social, quando há.
@@ -40,8 +42,10 @@ Situação: `marcado`, `confirmado`, `chegou`, `atendimento`, `finalizado`, `fal
 | Rota | O que faz |
 |---|---|
 | `GET /agenda?de&ate` [VerAgenda] | `de` e `ate` são dias da clínica e os dois entram. Até 42 dias. `{agora, profissionais: [{id, nome, curto, sala_id, usuario_id, tipos: [{id, duracao_min}], expediente: [{dia, de_min, ate_min}]}], salas: [{id, nome}], tipos: [{id, nome, duracao_min}], compromissos: [...], bloqueios: [{id, profissional_id, sala_id, inicio, fim, motivo}]}`. Com `ETag`: guarde e mande em `If-None-Match`, o 304 vem sem corpo. Inclui os cancelados |
+| `GET /agenda/papel?de&dias&profissional_id` [VerAgenda] | PDF. `dias` 1 (padrão) é o dia, uma folha por profissional, com os horários livres; de 2 a 7, uma folha deitada por profissional. Sem cancelados e sem a `nota`. Telefone e idade só para quem tem `VerFichaPaciente`. 422 `periodo_invalido`. Entra no histórico |
 | `POST /agenda/compromissos` [EditarAgenda] `{id?, paciente_id, profissional_id, sala_id?, tipo_id, inicio, duracao_min?, encaixe?, nota?, espera_id?}` | 201 compromisso. 409 `horario_ocupado`, `sala_ocupada`, `bloqueado`. Sem `sala_id` vale a sala do profissional; `null` é sem sala. Encaixe passa por cima de pessoa e sala, nunca de bloqueio |
 | `GET /agenda/compromissos/{id}` [VerAgenda] | Compromisso |
+| `GET /compromissos/{id}/comprovante?de&papel` [VerAgenda] | PDF. `de`: `agendamento` (padrão) ou `comparecimento`. `papel`: `folha` (padrão) ou `bobina` de 80 mm. 409 `horario_cancelado`, e `sem_chegada` no comparecimento de quem não chegou. CPF e nascimento só saem para quem tem `VerFichaPaciente`. Entra no histórico |
 | `PATCH /agenda/compromissos/{id}` [EditarAgenda] `{versao, inicio?, duracao_min?, profissional_id?, sala_id?, encaixe?, nota?}` | Mudar de lugar. Mesmos 409 de marcar, e `passo_invalido` se já começou. Trocou de profissional sem dizer a sala, vai para a sala dele |
 | `POST /agenda/compromissos/{id}/situacao` [MovimentarFila ou EditarAgenda] `{versao, para, motivo?}` | 409 `passo_invalido`. Cancelar pede `EditarAgenda` e motivo; reabrir cancelado pede `EditarAgenda`. `finalizado` não volta |
 | `GET /agenda/vagas?profissional_id&tipo_id&de&dias` [VerAgenda] | `{itens: [{profissional_id, sala_id, inicio, fim}]}`, no máximo 60. Sem `profissional_id`, todos que fazem o tipo. `dias` até 42, padrão 7 |

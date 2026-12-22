@@ -6,6 +6,7 @@ pub mod assinar;
 mod atendimentos;
 pub mod avisos;
 mod catalogo;
+mod ficha;
 mod frases;
 mod infusao;
 mod leitura;
@@ -29,6 +30,8 @@ pub fn rotas() -> Router<App> {
         .route("/atendimentos/{id}/encerrar", post(atendimentos::encerra))
         .route("/atendimentos/{id}/papel", get(papel::atendimento))
         .route("/atendimentos/{id}/adendos", post(atendimentos::adendo))
+        .route("/pacientes/papel", get(ficha::vazia))
+        .route("/pacientes/{id}/papel", get(ficha::do_paciente))
         .route("/pacientes/{id}/linha", get(pacientes::linha))
         .route("/pacientes/{id}/alergias", get(pacientes::alergias).post(pacientes::registra_alergia))
         .route("/pacientes/{id}/alergias/{alergia}/retirar", post(pacientes::retira_alergia))

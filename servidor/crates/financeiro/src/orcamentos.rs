@@ -65,23 +65,23 @@ macro_rules! de_onde {
 }
 
 #[derive(FromRow)]
-struct Linha {
+pub struct Linha {
     id: Uuid,
-    paciente: Jsonb<Nome>,
-    profissional_id: Option<Uuid>,
-    titulo: String,
+    pub paciente: Jsonb<Nome>,
+    pub profissional_id: Option<Uuid>,
+    pub titulo: String,
     origem: String,
-    situacao: String,
-    total: i64,
-    desconto: i64,
-    parcelas: i16,
-    valido_ate: Option<Dia>,
+    pub situacao: String,
+    pub total: i64,
+    pub desconto: i64,
+    pub parcelas: i16,
+    pub valido_ate: Option<Dia>,
     chamar_em: Option<Dia>,
     motivo: Option<String>,
-    enviado_em: Option<Hora>,
+    pub enviado_em: Option<Hora>,
     visto_em: Option<Hora>,
     visto_vezes: i32,
-    respondido_em: Option<Hora>,
+    pub respondido_em: Option<Hora>,
     criado_em: Hora,
     versao: i32,
     /// O instante da transação: o mesmo que o banco grava nesta ida.
@@ -167,17 +167,17 @@ impl From<Linha> for Curto {
 }
 
 #[derive(Serialize, Deserialize)]
-struct Item {
+pub struct Item {
     ordem: i16,
     procedimento_id: Option<Uuid>,
-    descricao: String,
-    detalhe: Option<Value>,
-    quantidade: i16,
-    preco: i64,
+    pub descricao: String,
+    pub detalhe: Option<Value>,
+    pub quantidade: i16,
+    pub preco: i64,
 }
 
 #[derive(Serialize, Deserialize)]
-struct Contato {
+pub struct Contato {
     id: Uuid,
     quando: Hora,
     usuario: Option<Nome>,
@@ -188,7 +188,7 @@ struct Contato {
 
 /// Quem pode aprovar desconto. O cálculo é o mesmo da sessão: cargo, mais o que ganhou, menos o que perdeu.
 #[derive(Deserialize)]
-struct Usuario {
+pub struct Usuario {
     id: Uuid,
     nome: String,
     cargo: Cargo,
@@ -203,10 +203,10 @@ impl Usuario {
 }
 
 #[derive(FromRow)]
-struct Lido {
+pub struct Lido {
     #[sqlx(flatten)]
-    linha: Linha,
-    itens: Jsonb<Vec<Item>>,
+    pub linha: Linha,
+    pub itens: Jsonb<Vec<Item>>,
     contatos: Jsonb<Vec<Contato>>,
     livre: Option<i64>,
     /// Só no rascunho com desconto.
@@ -262,7 +262,7 @@ impl From<Lido> for Orcamento {
     }
 }
 
-async fn le(tx: &mut Tx, s: &Sessao, id: Uuid) -> Resposta<Option<Lido>> {
+pub async fn le(tx: &mut Tx, s: &Sessao, id: Uuid) -> Resposta<Option<Lido>> {
     Ok(sqlx::query_as(concat!(
         curto!(),
         ", (select coalesce(jsonb_agg(jsonb_build_object('ordem', i.ordem, 'procedimento_id', i.procedimento_id, \

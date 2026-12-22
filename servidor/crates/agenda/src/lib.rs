@@ -5,6 +5,7 @@ mod compromissos;
 mod espera;
 mod grade;
 mod pacientes;
+mod papel;
 mod situacao;
 mod tipos;
 mod vagas;
@@ -23,6 +24,8 @@ pub fn rotas() -> Router<App> {
         .route("/pacientes", get(pacientes::lista).post(pacientes::cria))
         .route("/pacientes/{id}", get(pacientes::um).patch(pacientes::muda))
         .route("/agenda", get(grade::agenda))
+        .route("/agenda/papel", get(papel::agenda))
+        .route("/compromissos/{id}/comprovante", get(papel::comprovante))
         .route("/agenda/vagas", get(vagas::vagas))
         .route("/agenda/compromissos", post(compromissos::marca))
         .route("/agenda/compromissos/{id}", patch(compromissos::move_).get(compromissos::um))

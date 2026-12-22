@@ -11,6 +11,9 @@ workspace = true
 
 [dependencies]
 nucleo.workspace = true
+# Orçamento e repasse em PDF, com o timbre da clínica.
+assinatura.workspace = true
+papel.workspace = true
 axum.workspace = true
 serde.workspace = true
 serde_json.workspace = true

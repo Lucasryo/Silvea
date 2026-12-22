@@ -473,3 +473,79 @@ async fn vagas_na_hora_da_clinica(dono: PgPool) {
         .await;
     assert_eq!(r.0, StatusCode::UNPROCESSABLE_ENTITY);
 }
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn agenda_no_papel(dono: PgPool) {
+    use Cargo::{Financeiro, Gerencia, Profissional, Recepcao};
+    let p = palco(dono).await;
+    let (b, casa) = (&p.b, &p.b.casas[0]);
+    let c = p.marcado(DEZ).await;
+    p.move_(&c, json!({ "versao": 1, "nota": "Assunto delicado" })).await;
+    let sai = p.marcado("2026-12-21T14:00:00Z").await;
+    p.anda(&sai, Recepcao, json!({ "versao": 1, "para": "cancelado", "motivo": "Viajou" })).await;
+    sqlx::query("insert into expedientes (clinica_id, id, profissional_id, dia, de_min, ate_min) values ($1, gen_random_uuid(), $2, 1, 540, 720)")
+        .bind(casa.id).bind(casa.profissional).execute(&b.dono).await.unwrap();
+
+    let dia = "/agenda/papel?de=2026-12-21";
+    let (st, t) = b.papel(0, Recepcao, dia).await;
+    assert_eq!(st, StatusCode::OK, "{t}");
+    for tem in ["Dra. Marina Falcão", "10:00", "Nair Coelho", "Consulta", "A confirmar"] {
+        assert!(t.contains(tem), "falta {tem}: {t}");
+    }
+    assert!(!t.contains("Assunto delicado"), "a nota é de quem trabalha aqui: {t}");
+    assert_eq!(t.matches("Nair Coelho").count(), 1, "cancelado não sai: {t}");
+    assert!(!t.contains("Davi"), "quem não atende no dia não gasta folha: {t}");
+    assert!(b.papel(0, Recepcao, &format!("{dia}&profissional_id={}", p.davi)).await.1.contains("Davi"));
+
+    let (st, t) = b.papel(0, Profissional, &format!("{dia}&dias=7")).await;
+    assert_eq!(st, StatusCode::OK, "{t}");
+    assert!(t.contains("Nair Coelho") && !t.contains("Horário livre"), "{t}");
+    assert_eq!(b.impressos(0, "agenda").await, 3);
+
+    for q in ["&dias=0", "&dias=8"] {
+        assert_eq!(b.papel(0, Recepcao, &format!("{dia}{q}")).await.0, StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    // O vizinho recebe a folha dele, sem ninguém daqui, e não alcança a agenda de quem atende aqui.
+    let (st, t) = b.papel(1, Gerencia, dia).await;
+    assert!(st == StatusCode::OK && !t.contains("Nair"), "{t}");
+    b.papel_do_vizinho(&format!("{dia}&profissional_id={}", casa.profissional)).await;
+    let ve = casa.pessoas.contains_key(&Financeiro) && b.papel(0, Financeiro, dia).await.0 == StatusCode::OK;
+    let tela = b.pede(0, Financeiro, "GET", "/agenda?de=2026-12-21&ate=2026-12-21", None).await.0;
+    assert_eq!(ve, tela == StatusCode::OK, "o papel abre para quem abre a tela");
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn comprovante_de_agendamento_e_de_presenca(dono: PgPool) {
+    use Cargo::{Enfermagem, Recepcao};
+    let p = palco(dono).await;
+    let c = p.marcado(DEZ).await;
+    let rota = format!("/compromissos/{}/comprovante", c["id"].as_str().unwrap());
+    let presenca = format!("{rota}?de=comparecimento");
+    for r in [rota.clone(), format!("{rota}?papel=bobina")] {
+        let (st, t) = p.b.papel(0, Recepcao, &r).await;
+        assert_eq!(st, StatusCode::OK, "{t}");
+        for tem in ["Nair Coelho", "21 de dezembro de 2026", "10:00", "Dra. Marina Falcão"] {
+            assert!(t.contains(tem), "falta {tem}: {t}");
+        }
+    }
+    let (st, t) = p.b.papel(0, Recepcao, &presenca).await;
+    assert!(st == StatusCode::CONFLICT && t.contains("sem_chegada"), "{t}");
+    for (v, para) in [(1, "chegou"), (2, "atendimento"), (3, "finalizado")] {
+        assert_eq!(p.anda(&c, Enfermagem, json!({ "versao": v, "para": para })).await.0, StatusCode::OK);
+    }
+    for r in [presenca.clone(), format!("{presenca}&papel=bobina")] {
+        let (st, t) = p.b.papel(0, Recepcao, &r).await;
+        assert_eq!(st, StatusCode::OK, "{t}");
+        assert!(t.to_lowercase().contains("comparecimento") && t.contains("Nair Coelho"), "{t}");
+        assert!(!t.contains("Marina"), "não diz com quem foi: {t}");
+    }
+    assert_eq!(p.b.impressos(0, "compromisso").await, 4);
+    p.b.papel_do_vizinho(&rota).await;
+    p.b.papel_do_vizinho(&presenca).await;
+
+    let c = p.marcado("2026-12-21T14:00:00Z").await;
+    p.anda(&c, Recepcao, json!({ "versao": 1, "para": "cancelado", "motivo": "Viajou" })).await;
+    let rota = format!("/compromissos/{}/comprovante", c["id"].as_str().unwrap());
+    let (st, t) = p.b.papel(0, Recepcao, &rota).await;
+    assert!(st == StatusCode::CONFLICT && t.contains("horario_cancelado"), "{t}");
+}

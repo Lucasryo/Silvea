@@ -525,3 +525,23 @@ async fn vizinho_e_modulo_desligado(dono: PgPool) {
     );
     assert_eq!(b.pede(0, Cargo::Enfermagem, "GET", "/contatos/quadro", None).await.0, StatusCode::FORBIDDEN);
 }
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn contrato_no_papel(dono: PgPool) {
+    let Vendido { b, adesao, .. } = vendido(dono, 30).await;
+    let rota = format!("/clube/adesoes/{adesao}/papel");
+    let (st, t) = b.papel(0, RECEPCAO, &rota).await;
+    assert_eq!(st, StatusCode::OK, "{t}");
+    for tem in ["Sorriso", "Nair Coelho", "Limpeza", "R$ 89,00", "30 dias", "Não é plano de saúde", "Titular"]
+    {
+        assert!(t.contains(tem), "falta {tem}: {t}");
+    }
+    assert!(!t.contains("Este plano foi cancelado"));
+    let v = certo(&b, RECEPCAO, "GET", &format!("/clube/adesoes/{adesao}"), None).await["adesao"]["versao"]
+        .clone();
+    let fim = json!({ "versao": v, "motivo": "Mudou de cidade" });
+    certo(&b, GERENCIA, "POST", &format!("/clube/adesoes/{adesao}/cancelar"), Some(fim)).await;
+    assert!(b.papel(0, RECEPCAO, &rota).await.1.contains("Este plano foi cancelado"));
+    assert_eq!(b.impressos(0, "clube").await, 2);
+    b.papel_do_vizinho(&rota).await;
+}

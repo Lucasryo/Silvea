@@ -180,6 +180,41 @@ impl Banca {
         self.manda(p.body(Body::from(corpo)).unwrap()).await
     }
 
+    /// Pede um papel e devolve o que está escrito nele, com um espaço entre as palavras. Quando não vem PDF, devolve o
+    /// corpo como veio. Quem lê o PDF é o `pdftotext`, do pacote poppler-utils.
+    pub async fn papel(&self, n: usize, c: Cargo, rota: &str) -> (StatusCode, String) {
+        let (st, h, b) = self.pede_arquivo(n, c, "GET", rota, vec![]).await;
+        if st != StatusCode::OK {
+            return (st, String::from_utf8_lossy(&b).into_owned());
+        }
+        assert_eq!(h[header::CONTENT_TYPE], "application/pdf", "{rota}");
+        assert!(b.starts_with(b"%PDF"), "{rota}");
+        let f = std::env::temp_dir().join(format!("silvea-{}.pdf", novo_id()));
+        std::fs::write(&f, b).unwrap();
+        let s = std::process::Command::new("pdftotext").args(["-layout"]).arg(&f).arg("-").output();
+        std::fs::remove_file(&f).unwrap();
+        let t = String::from_utf8(s.unwrap().stdout).unwrap();
+        (st, t.split_whitespace().collect::<Vec<_>>().join(" "))
+    }
+
+    /// Papel de uma clínica, pedido por outra que pode tudo, não existe.
+    pub async fn papel_do_vizinho(&self, rota: &str) {
+        let (st, t) = self.papel(1, Cargo::Gerencia, rota).await;
+        assert_eq!(st, StatusCode::NOT_FOUND, "{rota}: {t}");
+    }
+
+    /// Quantas vezes o histórico da casa `n` diz que imprimiram isto.
+    pub async fn impressos(&self, n: usize, alvo: &str) -> i64 {
+        sqlx::query_scalar(
+            "select count(*) from auditoria where clinica_id = $1 and acao = 'imprimiu' and alvo = $2",
+        )
+        .bind(self.casas[n].id)
+        .bind(alvo)
+        .fetch_one(&self.dono)
+        .await
+        .unwrap()
+    }
+
     async fn manda(&self, p: Request<Body>) -> (StatusCode, HeaderMap, Vec<u8>) {
         let r = self.rotas.clone().oneshot(p).await.unwrap();
         let (status, cabeca) = (r.status(), r.headers().clone());

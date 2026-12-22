@@ -9,6 +9,7 @@ mod dinheiro;
 mod direcao;
 mod ocupacao;
 mod orcamentos;
+mod papel;
 mod precos;
 mod producao;
 mod regras;
@@ -30,6 +31,7 @@ pub fn rotas() -> Router<App> {
         .route("/orcamentos", get(orcamentos::lista).post(orcamentos::cria))
         .route("/orcamentos/quadro", get(orcamentos::quadro))
         .route("/orcamentos/{id}", get(orcamentos::um).put(orcamentos::muda))
+        .route("/orcamentos/{id}/papel", get(papel::orcamento))
         .route("/orcamentos/{id}/enviar", post(orcamentos::envia))
         .route("/orcamentos/{id}/resposta", post(orcamentos::responde))
         .route("/autorizacoes", get(autorizacoes::lista).post(autorizacoes::pede))
@@ -41,6 +43,7 @@ pub fn rotas() -> Router<App> {
         .route("/producao/{id}", patch(producao::muda))
         .route("/repasses", get(repasses::resumo))
         .route("/repasses/{profissional_id}/linhas", get(repasses::linhas))
+        .route("/repasses/{profissional_id}/papel", get(papel::repasse))
         .route("/repasses/regras", get(regras::lista).post(regras::cria))
         .route("/repasses/regras/{id}/encerrar", post(regras::encerra))
         .route("/repasses/ajustes", post(regras::ajusta))
