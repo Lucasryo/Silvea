@@ -25,6 +25,9 @@ struct Vez {
     /// Quem chegou antes para o mesmo profissional, e quanto tempo está marcado para eles juntos.
     na_frente: i64,
     minutos_na_frente: i64,
+    /// A recepção ou quem atende chamou, e para qual sala.
+    chamado_em: Option<OffsetDateTime>,
+    chamado_para: Option<String>,
 }
 
 /// Quando deve ser chamado: ninguém entra antes da própria hora, nem antes de quem está na frente.
@@ -45,6 +48,7 @@ impl Vez {
             "chegou_em": self.chegou_em.and_then(hora),
             "posicao": espera.then_some(self.na_frente + 1),
             "previsao": espera.then(|| hora(previsao(self))),
+            "chamado": self.chamado_em.and_then(hora).map(|q| json!({ "quando": q, "sala": self.chamado_para })),
         })
     }
 }
@@ -58,7 +62,7 @@ macro_rules! vez {
             " as apelido, c.situacao, c.inicio, c.chegou_em, now() as agora, \
                  (select f.nome from profissionais f where f.id = c.profissional_id) as profissional, \
                  now() >= date_trunc('day', c.inicio at time zone $2) at time zone $2 as e_hoje, \
-                 q.livre_em, q.na_frente, q.minutos_na_frente \
+                 q.livre_em, q.na_frente, q.minutos_na_frente, h.quando as chamado_em, h.sala as chamado_para \
              from ",
             $origem,
             " c join pacientes p on p.id = c.paciente_id cross join lateral ( \
@@ -70,7 +74,10 @@ macro_rules! vez {
                      and k.inicio >= date_trunc('day', c.inicio at time zone $2) at time zone $2 \
                      and k.inicio < (date_trunc('day', c.inicio at time zone $2) + interval '1 day') at time zone $2 \
                      and (k.situacao = 'atendimento' \
-                         or (k.situacao = 'chegou' and (k.chegou_em, k.id) < (c.chegou_em, c.id)))) q "
+                         or (k.situacao = 'chegou' and (k.chegou_em, k.id) < (c.chegou_em, c.id)))) q \
+             left join lateral (select x.quando, s.nome as sala from chamadas x left join salas s on s.id = x.sala_id \
+                 where x.compromisso_id = c.id and x.tirada_em is null and x.quando >= c.chegou_em \
+                 order by x.quando desc limit 1) h on true "
         )
     };
 }
@@ -145,6 +152,8 @@ mod testes {
             livre_em: livre.map(|m| agora + Duration::minutes(m)),
             na_frente: 0,
             minutos_na_frente: minutos,
+            chamado_em: None,
+            chamado_para: None,
         }
     }
 

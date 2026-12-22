@@ -15,6 +15,7 @@
   import Pop from '../pecas/Pop.svelte';
   import Rosto from '../pecas/Rosto.svelte';
   import Vazio from '../pecas/Vazio.svelte';
+  import Chamar from '../sala/Chamar.svelte';
   import PopUltima from './PopUltima.svelte';
   import { linhaDe } from './linha';
   import type { PassoDaLinha } from '../nucleo/tipos';
@@ -85,6 +86,7 @@
       <span class="cresce"><b>{viva.paciente.nome}</b><small>{agenda.nomeTipo(viva.tipo_id)} das {horaDe(viva.inicio, sessao.fuso)}{viva.situacao === 'atendimento' ? `, há ${duracao(minutos(viva.comecou_em ?? viva.inicio))} com você` : `. Chegou às ${horaDe(chegou(viva), sessao.fuso)}`}</small></span>
       {#if atende}<span class="bt tinta">{viva.situacao === 'atendimento' ? 'Continuar' : 'Atender'}</span>{/if}
     </button>
+    {#if viva.situacao === 'chegou'}<div class="chama"><Chamar c={viva} /></div>{/if}
   {/if}
   {@render fila('Também em atendimento', agora.slice(1))}
   {@render fila('Na recepção', espera.filter((c) => c !== viva))}
@@ -103,6 +105,9 @@
 {#if antes}<PopUltima passos={antes.passos} de={antes.de} leitura onfecha={() => (antes = null)} onpuxa={() => {}} onmarcas={() => {}} />{/if}
 
 <style>
+  .chama {
+    margin-top: -8px;
+  }
   .pagina {
     display: grid;
     gap: 16px;

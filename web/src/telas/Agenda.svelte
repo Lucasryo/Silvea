@@ -39,7 +39,7 @@
   type Aberto =
     | { q: 'comp'; id: Id; de: Origem }
     | { q: 'marcar'; r: Rascunho; de?: Origem | undefined }
-    | { q: 'dia' | 'linha' | 'fechar' | 'ver'; de: Origem }
+    | { q: 'dia' | 'linha' | 'fechar' | 'ver' | 'telas'; de: Origem }
     | { q: 'espera'; de: Origem; cabe: { nome: string; ids: Id[]; marca: (e: Espera) => void } | null }
     | { q: 'lista'; titulo: string; sub: string; ids: Id[]; passo: [Situacao, string] | null; telefone?: boolean; de: Origem }
     | { q: 'bloqueio'; b: Bloqueio; de: Origem }
@@ -157,6 +157,7 @@
       {/if}
       <span class="cresce"></span>
       {#if edita}<button class="bt solto so" aria-label="Fechar horário" title="Fechar horário" onclick={(e) => (pop = { q: 'fechar', de: origemDe(e) })}><Icone nome="cadeado" t={18} /></button>{/if}
+      {#if sessao.pode('MovimentarFila')}<button class="bt solto so" aria-label="Tela da sala" title="Tela da sala" onclick={(e) => (pop = { q: 'telas', de: origemDe(e) })}><Icone nome="tela" t={18} /></button>{/if}
       <button class="bt" onclick={(e) => (pop = { q: 'espera', de: origemDe(e), cabe: null })}>Espera{#if agenda.espera.length}<b class="n">{agenda.espera.length}</b>{/if}</button>
       {#if edita}
         <button class="bt" title="Alguém ligou? Comece pelo nome ou pelo telefone" onclick={(e) => (pop = { q: 'linha', de: origemDe(e) })}><Icone nome="telefone" t={17} />Na linha</button>
@@ -234,6 +235,9 @@
   <PopLinha de={pop.de} onfecha={fecha} onmarca={(x) => novo(undefined, x)} onmuda={muda} />
 {:else if pop?.q === 'fechar'}
   <PopFechar dia={visao.dia} de={pop.de} onfecha={fecha} />
+{:else if pop?.q === 'telas'}
+  {const de = $derived(pop.de)}
+  {#await import('../sala/PopTelas.svelte') then { default: PopTelas }}<PopTelas {de} onfecha={fecha} />{/await}
 {:else if pop?.q === 'lista'}
   <PopLista {...pop} onfecha={fecha} onabre={(c) => (pop = { q: 'comp', id: c.id, de: { x: innerWidth / 2, y: 260, w: 0, h: 0 } })} />
 {:else if pop?.q === 'celular'}<PopLink assunto="preconsulta" id={pop.c.id} nome={pop.c.paciente.nome} de={pop.de} onfecha={fecha} />

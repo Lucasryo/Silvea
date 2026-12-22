@@ -23,6 +23,8 @@ export interface Vez {
   chegou_em: Instante | null;
   posicao?: number | null;
   previsao?: Instante | null;
+  /** Chamaram na televisão da sala. */
+  chamado?: { quando: Instante; sala: string | null } | null;
 }
 export interface Pre extends Vez {
   respostas: Partial<Respostas>;

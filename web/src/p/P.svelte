@@ -5,12 +5,12 @@
   import Gota from '../pecas/Gota.svelte';
   import Icone from '../pecas/Icone.svelte';
   import Logo from '../pecas/Logo.svelte';
-  import { chama, insiste } from './porta';
+  import { chama, insiste, type Porta } from './porta';
   import { leData, mascaraData } from './respostas';
   import { tela } from './tela.svelte';
   import type { Aberto } from './tipos';
 
-  const { tem }: { tem: boolean } = $props();
+  const { tem, porta }: { tem: boolean; porta: Porta | null } = $props();
   let clinica = $state.raw<Clinica | null>(null);
   let aberto = $state.raw<Aberto | null>(null);
   let pedeData = $state(false);
@@ -31,6 +31,13 @@
       pedeData = true;
     }
     indo = false;
+  }
+  /** Veio pela sala: já está aqui, então a chegada é marcada no mesmo toque. */
+  async function chegou(nascimento: string): Promise<void> {
+    const a = await insiste(() => chama<Aberto>('POST', '/abrir', { nascimento }), (e) => (tela.semRede = e));
+    if (a.assunto === 'chegada') a.chegada = { ...a.chegada, ...(await insiste(() => chama<typeof a.chegada>('POST', '/chegada'), (e) => (tela.semRede = e))) };
+    aberto = a;
+    navigator.vibrate?.(30);
   }
   onMount(() => {
     void insiste(() => pede<Clinica>('GET', '/clinica', undefined, { publica: true }), (e) => (tela.semRede = e)).then((c) => {
@@ -54,6 +61,7 @@
     {:else if aberto?.assunto === 'orcamento'}{#await import('./Orcamento.svelte')}{@render espera()}{:then m}<m.default {clinica} nome={aberto.paciente} o={aberto.orcamento} />{:catch}{@render caiu()}{/await}
     {:else if aberto?.assunto === 'opiniao'}{#await import('./Opiniao.svelte')}{@render espera()}{:then m}<m.default {clinica} nome={aberto.paciente} inicial={aberto.opiniao} />{:catch}{@render caiu()}{/await}
     {:else if aberto?.assunto === 'receita'}{#await import('./Receita.svelte')}{@render espera()}{:then m}<m.default {clinica} nome={aberto.paciente} r={aberto.receita} />{:catch}{@render caiu()}{/await}
+    {:else if porta}{#await import('./Aqui.svelte')}{@render espera()}{:then m}<m.default {clinica} {porta} onachou={chegou} />{:catch}{@render caiu()}{/await}
     {:else if !tem}
       <div class="corpo sobe"><h1>Falta um pedaço do endereço.</h1><p class="diz">Aponte a câmera para o código de novo, ou toque outra vez na mensagem que a clínica mandou.</p></div>
     {:else if pedeData}

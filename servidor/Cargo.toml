@@ -20,6 +20,7 @@ documentos = { path = "crates/documentos" }
 plataforma = { path = "crates/plataforma" }
 relatorios = { path = "crates/relatorios" }
 comercial = { path = "crates/comercial" }
+sala = { path = "crates/sala" }
 ia = { path = "crates/ia" }
 apoio = { path = "crates/apoio" }
 

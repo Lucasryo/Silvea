@@ -22,6 +22,21 @@ const cofre = {
   },
 };
 
+/** O que veio no código da televisão da sala. Troca a cada dez minutos e não abre nada sozinho. */
+export interface Porta { tela: string; porta: string }
+export function daSala(): Porta | null {
+  const m = /^#aqui-([0-9a-f-]{36})-([0-9a-f]{16})$/.exec(location.hash);
+  if (!m) return null;
+  history.replaceState(null, '', location.pathname);
+  return { tela: m[1]!, porta: m[2]! };
+}
+/** O segredo que a chegada pela sala devolveu passa a ser o deste endereço. */
+export function usa(link: string): void {
+  segredo = link;
+  cofre.poe(RASCUNHO, null);
+  cofre.poe(CHAVE, link);
+}
+
 /** Lê o segredo do `#`, tira da barra e guarda só nesta aba, para recarregar sem perder. */
 export function pega(): boolean {
   const novo = location.hash.slice(1);

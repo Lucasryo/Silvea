@@ -14,8 +14,6 @@
   import Clinicas from './Clinicas.svelte';
   import type { Somas } from './dados';
   import Entra from './Entra.svelte';
-  import Historico from './Historico.svelte';
-  import Planos from './Planos.svelte';
 
   /** A casa da Silvea: outra porta, outra sessão e outro papel no banco. Aqui nada fala com as telas da clínica. */
   let eu = $state.raw<{ id: string; nome: string; email: string } | null>(null);
@@ -74,8 +72,8 @@
     </nav>
     <main>
       {#key onde}
-        {#if onde === 'planos'}<Planos {planos} {casas} inteiro={!cursor} />
-        {:else if onde === 'historico'}<Historico {planos} />
+        {#if onde === 'planos'}{#await import('./Planos.svelte') then { default: Planos }}<Planos {planos} {casas} inteiro={!cursor} />{/await}
+        {:else if onde === 'historico'}{#await import('./Historico.svelte') then { default: Historico }}<Historico {planos} />{/await}
         {:else}<Clinicas {casas} {somas} {planos} mais={cursor ? () => carrega(true) : null} onmudou={(c) => { casas = casas.some((x) => x.id === c.id) ? casas.map((x) => (x.id === c.id ? c : x)) : [...casas, c]; void carrega().catch(() => {}); }} onvelha={() => void carrega().catch(() => {})} />{/if}
       {/key}
     </main>

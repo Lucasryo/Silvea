@@ -20,6 +20,7 @@ documentos.workspace = true
 plataforma.workspace = true
 relatorios.workspace = true
 comercial.workspace = true
+sala.workspace = true
 ia.workspace = true
 axum.workspace = true
 mimalloc.workspace = true

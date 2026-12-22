@@ -10,6 +10,7 @@
   import Icone from '../pecas/Icone.svelte';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
+  import Chamar from '../sala/Chamar.svelte';
   import { agenda } from './estado.svelte';
   import { CAMINHO, movel, NOME, passos } from './grade';
 
@@ -27,7 +28,7 @@
 
   /** O passo que quase sempre vem agora. Quem atende abre o atendimento, não muda a situação à mão. */
   const PROXIMO: Partial<Record<Situacao, [Situacao, string]>> = {
-    marcado: ['confirmado', 'Confirmou presença'], confirmado: ['chegou', 'Chegou'], chegou: ['atendimento', 'Chamar para atender'], faltou: ['chegou', 'Chegou atrasada'], cancelado: ['marcado', 'Reabrir'],
+    marcado: ['confirmado', 'Confirmou presença'], confirmado: ['chegou', 'Chegou'], chegou: ['atendimento', 'Entrou para atender'], faltou: ['chegou', 'Chegou atrasada'], cancelado: ['marcado', 'Reabrir'],
   };
   const primeiroPasso = $derived.by(() => {
     const p = c && PROXIMO[c.situacao];
@@ -87,6 +88,7 @@
           {#if meu && (c.situacao === 'atendimento' || c.situacao === 'chegou' || c.situacao === 'confirmado' || c.situacao === 'marcado')}
             <button class="bt tinta todo" data-foco disabled={indo} onclick={() => atende(fecha)}>{c.situacao === 'atendimento' ? 'Voltar ao atendimento' : `Atender ${primeiro(c.paciente.nome)}`}</button>
           {/if}
+          {#if anda}<Chamar {c} todo />{/if}
           {#if primeiroPasso}<button class={['bt todo', { tinta: !meu }]} data-foco={!meu || undefined} onclick={() => passa(primeiroPasso[0], fecha)}>{primeiroPasso[1]}</button>{/if}
           {#if outros.length || edita}
             <div class="outros">

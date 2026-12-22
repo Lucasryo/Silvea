@@ -247,6 +247,25 @@ As rotas que mostram ou mudam uma adesão devolvem `{adesao, saldo: [{procedimen
 | `POST /clube/adesoes/{id}/cancelar` `{versao, motivo}` | O vencido continua devido, o que não venceu sai do caixa |
 | `POST /clube/adesoes/{id}/reabrir` `{versao}` | As mesmas pessoas e só as mensalidades que o cancelamento tirou |
 
+## Sala de espera (`servidor/crates/sala`)
+A televisão que chama e a chegada pelo código dela. Aviso ao vivo: `chamada`. Na sala aparecem só primeiro nome, inicial do último, sala e profissional.
+
+A televisão abre `/tv`, sem usuário nem senha. O segredo fica só no aparelho e vai no cabeçalho `x-tela`; o banco guarda o resumo.
+
+| Rota | O que faz |
+|---|---|
+| `POST /tv` (pública) | `{segredo, codigo}`. O código de seis números vale 15 minutos, e cabem vinte telas à espera |
+| `GET /tv` com `x-tela` (pública) | `{ligada: false, codigo}` ou `{ligada: true, id, nome, recado, clinica, fuso, agora, porta, chamadas: [{id, nome, sala, profissional, quando}]}`. 404: desligada ou vencida, a tela começa de novo |
+| `GET /telas` [MovimentarFila] | `{itens: [{id, nome, recado, so_o_primeiro, ligada_em, por, versao}]}` |
+| `POST /telas/ligar` `{codigo, nome}` [MovimentarFila] | Confirma a televisão que mostra este código |
+| `PATCH /telas/{id}` `{versao, nome, recado, so_o_primeiro}`, `POST /telas/{id}/desligar` [MovimentarFila] | Desligar corta na hora |
+| `GET /chamadas` [VerAgenda] | A última de cada pessoa, hoje: `{itens: [{id, compromisso_id, sala, quando, por, vezes}]}` |
+| `POST /chamadas` `{id?, compromisso_id, sala_id?}` [MovimentarFila] | Só quem já chegou: 409 `nao_chegou`. Dois toques em quatro segundos são uma chamada |
+| `POST /chamadas/{id}/tirar` [MovimentarFila] | Sai da televisão |
+| `POST /p/aqui` `{tela, porta, nome, nascimento}` (pública) | `porta` é o código que a televisão mostra e troca a cada dez minutos. Devolve `{link}` de chegada, que segue por `/p/abrir` e `/p/chegada`. 422 `nao_achei` para tudo que não bate, 422 `porta_velha`, 429 depois de 30 erros na mesma tela |
+
+`/p/chegada` devolve também `chamado: {quando, sala}`, nulo enquanto ninguém chamou.
+
 ## Identidade, acessos e marca (`servidor/crates/identidade`)
 | Rota | O que faz |
 |---|---|

@@ -20,9 +20,12 @@
   const h = (q: string): string => horaDe(q, clinica.fuso);
   const dia = $derived(partes(v.inicio, clinica.fuso).dia);
   const dentro = $derived(v.situacao === 'chegou' || v.situacao === 'atendimento');
-  $effect(() => tela.agua({ chegou: 0.46, atendimento: 1.06 }[v.situacao as string] ?? 0.27));
+  const vez = $derived(v.situacao === 'atendimento' || (v.situacao === 'chegou' && Boolean(v.chamado)));
+  $effect(() => tela.agua(vez ? 1.06 : v.situacao === 'chegou' ? 0.46 : 0.27));
   async function busca(): Promise<void> {
+    const antes = vez;
     v = { ...v, ...(await chama<Vez>('POST', '/chegada')) };
+    if (vez && !antes) navigator.vibrate?.([80, 60, 160]);
     onmuda?.(v);
   }
   async function chega(): Promise<void> {
@@ -38,12 +41,12 @@
     indo = false;
   }
   onMount(() => {
-    // Quem já chegou pergunta de novo a cada meio minuto, espalhado, e só com a tela à vista.
+    // Quem já chegou pergunta de novo a cada meio minuto, e mais perto disso quando é o próximo. Só com a tela à vista.
     let t: ReturnType<typeof setTimeout>;
     const olha = (): void => {
       clearTimeout(t);
       hoje = partes(Date.now(), clinica.fuso).dia;
-      t = setTimeout(olha, 25_000 + Math.random() * 10_000);
+      t = setTimeout(olha, (v.posicao ?? 9) <= 1 ? 8_000 + Math.random() * 3_000 : 25_000 + Math.random() * 10_000);
       if (dentro && !document.hidden) void busca().then(() => (tela.semRede = false), () => {});
     };
     olha();
@@ -58,8 +61,8 @@
 
 {#key v.situacao}
   <div class="corpo" aria-live="polite">
-    {#if v.situacao === 'atendimento'}
-      <div class="sobe"><p class="diz">{nome},</p><h1 class="grande">é a sua vez.</h1><p class="diz">{alta(quem(v.profissional))} espera você.</p></div>
+    {#if vez}
+      <div class="sobe"><p class="diz">{nome},</p><h1 class="grande">é a sua vez.</h1>{#if v.chamado?.sala}<p class="sala">{v.chamado.sala}</p>{/if}<p class="diz">{alta(quem(v.profissional))} espera você.</p></div>
     {:else if v.situacao === 'chegou'}
       <div class="sobe">
         <p class="diz">Que bom que você chegou, {nome}.</p>
@@ -96,6 +99,12 @@
   }
   b {
     font-weight: 600;
+  }
+  .sala {
+    margin: 14px 0 10px;
+    font-size: 1.8em;
+    font-weight: 650;
+    letter-spacing: -0.03em;
   }
   .depois {
     display: grid;
