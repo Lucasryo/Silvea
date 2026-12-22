@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, onMount, tick } from 'svelte';
+  import { onDestroy, onMount, tick, untrack } from 'svelte';
   import { agenda } from '../agenda/estado.svelte';
   import { NOME } from '../agenda/grade';
   import { pasta } from '../agenda/pasta';
@@ -44,8 +44,8 @@
     const x = id;
     erroFicha = '';
     if (!x) return void (p = null);
-    // Já vista há pouco: aparece na hora e se atualiza por baixo.
-    p = fichas.de(x) ?? null;
+    // Já vista há pouco: aparece na hora e se atualiza por baixo. Sem escutar a memória: a resposta grava nela, e isto pediria de novo sem parar.
+    p = untrack(() => fichas.de(x)) ?? null;
     fichas.traz(x).then((r) => x === id && (p = r), (e: unknown) => x === id && !p && (erroFicha = recado(e)));
   });
   function mudou(n: Paciente): void {
