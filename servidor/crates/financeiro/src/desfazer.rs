@@ -31,6 +31,7 @@ const ACOES: &[Acao] = &[
     Acao::nova("caixa", "confirmou", "Recebimento confirmado", Forte, BALCAO),
     Acao::nova("caixa", "conciliou", "Extrato conferido", Forte, DINHEIRO),
     Acao::nova("caixa", "recebeu", "Recebido no balcão", Forte, BALCAO),
+    Acao::nova("caixa", "conferiu_gaveta", "Gaveta conferida", Leve, BALCAO),
     Acao::nova("caixa", "cancelou", "Lançamento cancelado", Forte, DINHEIRO),
     Acao::nova("caixa", "devolveu", "Dinheiro devolvido", Forte, DINHEIRO)
         .fica(&["O sistema não busca o dinheiro de volta. Confira com quem recebeu a devolução."]),
@@ -339,6 +340,7 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("POST", "/autorizacoes", Passo(&["autorizacao.pediu"])),
     ("PATCH", "/autorizacoes/{id}", Passo(&["autorizacao.mudou"])),
     ("POST", "/caixa", Passo(&["caixa.lancou"])),
+    ("POST", "/caixa/gaveta", Passo(&["caixa.conferiu_gaveta"])),
     ("POST", "/caixa/{id}/confirmar", Passo(&["caixa.confirmou"])),
     ("POST", "/balcao/{compromisso_id}", Passo(&["caixa.recebeu", "caixa.lancou"])),
     ("POST", "/caixa/{id}/cancelar", Passo(&["caixa.cancelou"])),

@@ -69,6 +69,7 @@
     ...(sessao.pode('EditarAgenda') ? [{ nome: 'Novo agendamento', icone: 'agenda' as const, faz: () => { pedidos.marcar = { paciente: null }; rota.vai('/agenda'); } }] : []),
     ...(sessao.pode('EditarPaciente') ? [{ nome: 'Nova ficha de paciente', icone: 'pessoa' as const, faz: () => abre('ficha') }] : []),
     ...(sessao.pode('Prescrever') ? [{ nome: 'Nova receita', icone: 'receita' as const, faz: () => { pedidos.receita = null; rota.vai('/receita'); } }] : []),
+    ...(sessao.pode('EditarAgenda') ? [{ nome: 'Fechar o dia', icone: 'cadeado' as const, faz: () => { pedidos.fecha = true; rota.vai('/'); } }] : []),
   ]);
   const busca = $derived(sessao.tem('busca_geral'));
   /** No celular cabem poucos: o que passar vai para Mais, para o alvo não encolher. */

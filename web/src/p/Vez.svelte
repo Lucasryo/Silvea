@@ -4,6 +4,7 @@
   import { alta, diaFalado, horaDe, partes } from '../nucleo/tempo';
   import type { Clinica } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
+  import Guarda from './Guarda.svelte';
   import { chama, insiste } from './porta';
   import { quem } from './respostas';
   import { tela } from './tela.svelte';
@@ -21,7 +22,9 @@
   const dia = $derived(partes(v.inicio, clinica.fuso).dia);
   const dentro = $derived(v.situacao === 'chegou' || v.situacao === 'atendimento');
   const vez = $derived(v.situacao === 'atendimento' || (v.situacao === 'chegou' && Boolean(v.chamado)));
-  $effect(() => tela.agua(vez ? 1.06 : v.situacao === 'chegou' ? 0.46 : 0.27));
+  /** Quem está na frente. A água sobe um tanto a cada pessoa que entra. */
+  const frente = $derived(Math.max(0, (v.posicao ?? 1) - 1));
+  $effect(() => tela.agua(vez ? 1.06 : v.situacao === 'chegou' ? Math.max(0.22, 0.56 - frente * 0.08) : 0.27));
   async function busca(): Promise<void> {
     const antes = vez;
     v = { ...v, ...(await chama<Vez>('POST', '/chegada')) };
@@ -40,6 +43,7 @@
     }
     indo = false;
   }
+  const some = (_: Element): { duration: number; easing: (t: number) => number; css: (t: number) => string } => ({ duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 600, easing: (t) => 1 - (1 - t) ** 4, css: (t) => `opacity:${t};width:${t * 16}px;margin-right:${(t - 1) * 8}px` });
   /** Avisar o atraso muda de ideia fácil: outro toque troca os minutos, e "chego na hora" tira o aviso. */
   let escolhe = $state(false);
   async function atrasa(minutos: number): Promise<void> {
@@ -83,6 +87,7 @@
       <div class="sobe">
         <p class="diz">Que bom que você chegou, {nome}.</p>
         <h1 class="grande">{#if (v.posicao ?? 1) <= 1}A próxima vez é sua.{:else if v.posicao === 2}Tem uma pessoa na sua frente.{:else}Tem {v.posicao! - 1} pessoas na sua frente.{/if}</h1>
+        {#if frente}<p class="fila" aria-hidden="true">{#each { length: Math.min(frente, 8) }, i (i)}<i out:some></i>{/each}<b>você</b></p>{/if}
         <p class="diz">{#if v.previsao}Devemos chamar perto das <b>{h(v.previsao)}</b>.{' '}{/if}Seu horário é às {h(v.inicio)}, com {quem(v.profissional)}.</p>
       </div>
       <div class="depois sobe" style:--i={3}>
@@ -107,7 +112,7 @@
             <div class="sobe quanto" role="group" aria-labelledby="t-quanto"><h2 id="t-quanto">Quanto você atrasa?</h2>
               <div class="linha">{#each [10, 20, 30, 45] as m (m)}<button class="bt cresce" aria-pressed={v.atraso_min === m} disabled={indo} onclick={() => atrasa(m)}>{m} min</button>{/each}</div></div>
           {:else}<div class="linha dois"><button class="bt link" onclick={() => (escolhe = true)}>{v.atraso_min ? 'Mudar o atraso' : 'Vou me atrasar'}</button>{#if v.atraso_min}<button class="bt link" disabled={indo} onclick={() => atrasa(0)}>Chego na hora</button>{/if}</div>{/if}
-        {:else}<p class="apoio">No dia, abra este mesmo endereço na clínica e avise que chegou.</p>{/if}
+        {:else}<Guarda id="{v.inicio}-{clinica.slug}" inicio={v.inicio} titulo="Consulta na {clinica.nome}" nota="Com {v.profissional}. Abra o link da clínica quando chegar." /><p class="apoio">No dia, abra este mesmo endereço na clínica e avise que chegou.</p>{/if}
         {#if onadianta}<button class="bt todo" onclick={onadianta}>Adiantar a conversa</button>
         {:else if onrevisa}<button class="bt link" onclick={onrevisa}>Ver minhas respostas</button>{/if}
       </div>
@@ -122,6 +127,25 @@
   b {
     font-weight: 600;
   }
+  .fila {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 1.1em;
+  }
+  .fila i {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--link) 30%, white);
+  }
+  .fila b {
+    padding: 4px 12px;
+    border-radius: var(--r);
+    background: var(--link);
+    color: #fff;
+    font-size: 0.88em;
+  }
   .sala {
     margin: 14px 0 10px;
     font-size: 1.8em;
@@ -134,7 +158,7 @@
     margin-top: 16px;
     padding: 12px 14px;
     border-radius: var(--r);
-    background: #fff;
+    background: var(--suave);
   }
   .quanto {
     display: grid;
@@ -145,6 +169,22 @@
   }
   .dois {
     justify-content: center;
+  }
+  .dois .bt {
+    white-space: nowrap;
+  }
+  /* Celular pequeno: os minutos em duas fileiras, com folga para o dedo. */
+  @media (max-width: 350px) {
+    .quanto .linha {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+    }
+    .dois {
+      gap: 0;
+    }
+    .dois .bt {
+      padding-inline: 10px;
+    }
   }
   .depois {
     display: grid;

@@ -57,6 +57,9 @@
   border-radius: 11px;
   font-size: 1.04em;
 }
+.p.cheia .bt {
+  color: var(--tinta);
+}
 .p .bt.link {
   min-height: 44px;
   font-size: 0.94em;

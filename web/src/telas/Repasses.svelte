@@ -13,6 +13,7 @@
   import { alta, diaCurto, partes } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
   import type { AgendaResposta, Procedimento } from '../nucleo/tipos';
+  import Aconteceu from '../pecas/novas/Aconteceu.svelte';
   import { TEM_PAPEL } from '../pecas/novas/papel';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
@@ -112,6 +113,7 @@
             {:else if trava}<span class="etiqueta atencao" id="trava">{trava}</span>{:else}<span class="etiqueta feito">Pronto para fechar</span>{/if}
           </header>
           <Todos itens={d.itens} total={d.total} vez={estreita.current ? '' : (uma?.profissional.id ?? '')} onpessoa={(r, de) => { escolhida = r.profissional.id; if (estreita.current) pop = { q: 'rio', id: r.profissional.id, de }; }} onver={(r, q, de) => ver(r)(q, de)} />
+          {#if d.fechado}<Aconteceu alvo={d.fechado.id} />{/if}
           {#if !d.fechado && (sem.length || fora.length)}
             <section class="bandeja" aria-labelledby="t-antes">
               <header><h2 id="t-antes">{sem.length ? 'Antes de fechar' : 'Não segura o fechamento'}</h2></header>

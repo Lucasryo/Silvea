@@ -344,7 +344,7 @@
     border-bottom: 1px solid var(--linha-forte);
   }
   .esq {
-    justify-self: start;
+    align-self: flex-start;
     margin-left: -10px;
   }
   .termo {

@@ -11,6 +11,7 @@ mod desfazer;
 mod dinheiro;
 mod direcao;
 mod extrato;
+mod gaveta;
 mod ocupacao;
 mod orcamentos;
 mod papel;
@@ -46,6 +47,7 @@ pub fn rotas() -> Router<App> {
         .route("/autorizacoes/{id}", patch(autorizacoes::muda))
         .route("/caixa", get(caixa::lista).post(caixa::lanca))
         .route("/caixa/maiores", get(caixa::maiores))
+        .route("/caixa/gaveta", get(gaveta::ve).post(gaveta::confere))
         .route("/caixa/{id}/confirmar", post(caixa::confirma))
         .route("/caixa/{id}/cancelar", post(caixa::cancela))
         .route("/caixa/{id}/devolver", post(corrige::devolve))
