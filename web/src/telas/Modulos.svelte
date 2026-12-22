@@ -38,7 +38,7 @@
   const vistos = $derived(filtra(mostra, '', filtro === 'tudo' ? 'usar' : filtro, busca));
   const grupos = $derived(GRUPOS.map((g) => { const m = vistos.filter((x) => x.grupo === g.v); return { ...g, m, on: m.filter(escolhido).length }; }).filter((g) => g.m.length));
   const nome = (id: string): string => primeiro(equipe?.find((p) => p.id === id)?.nome ?? (id === eu ? sessao.eu!.usuario.nome : 'uma pessoa'));
-  const emTeste = $derived(todos.find((m) => m.estado === 'teste' && m.versao > 0 && funciona(todos, m)));
+  const emTeste = $derived(mostra.find((m) => m.estado === 'teste' && m.versao > 0 && funciona(todos, m)));
 
   async function carrega(): Promise<void> {
     try {
@@ -107,7 +107,7 @@
 </script>
 
 <Faixa>
-  <Abas nome="Mostrar" opcoes={[{ v: 'tudo', t: 'Disponíveis' }, { v: 'ligados', t: 'Ligados', n: todos.length ? todos.filter(escolhido).length : undefined }, { v: 'teste', t: 'Em teste', n: todos.length ? todos.filter((m) => escolhido(m) && m.estado === 'teste').length : undefined }, { v: 'breve', t: 'Em breve', n: todos.length ? todos.filter(breve).length : undefined }]} valor={filtro} onmuda={(v) => (filtro = v)} naFaixa />
+  <Abas nome="Mostrar" opcoes={[{ v: 'tudo', t: 'Disponíveis' }, { v: 'ligados', t: 'Ligados', n: todos.length ? mostra.filter(escolhido).length : undefined }, { v: 'teste', t: 'Em teste', n: todos.length ? mostra.filter((m) => escolhido(m) && m.estado === 'teste').length : undefined }, { v: 'breve', t: 'Em breve', n: todos.length ? todos.filter(breve).length : undefined }]} valor={filtro} onmuda={(v) => (filtro = v)} naFaixa />
   <span class="cresce"></span>
   <Acha bind:valor={busca} nome="Procurar módulo" dica="Faltas, Pix, foto" />
 </Faixa>
