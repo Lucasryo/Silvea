@@ -78,7 +78,7 @@
         <div class="linha"><button type="button" class="bt" onclick={() => (outro = false)}>Voltar</button><button class={['bt cresce', { tinta: forte }]} disabled={!certo || indo}>{diz}</button></div>
       </form>
     {:else}
-      <button class={['bt todo', { tinta: forte }]} disabled={indo} {@attach (n) => { if (forte) n.focus({ preventScroll: true }); }} onclick={(e) => faz(origemDe(e))}><Icone nome="papel" t={17} />{indo ? 'Numerando' : diz}</button>
+      <button class={['bt todo', { tinta: forte }]} disabled={indo} {@attach (n) => { if (forte) n.focus({ preventScroll: true }); }} onclick={(e) => { if (p.paciente || quem || p.volta) void faz(origemDe(e)); else outro = true; }}><Icone nome="papel" t={17} />{indo ? 'Numerando' : diz}</button>
       {#if !p.volta}<p class="nome"><span class="cresce">{quem ? noNomeDe(quem) : p.paciente ? '' : 'Diga de quem é antes'}</span><button class="bt link" onclick={() => (outro = true)}>Outra pessoa pagou</button></p>{/if}
     {/if}
     {#if erro}<p class="erro" role="alert">{erro}</p>{/if}

@@ -81,6 +81,9 @@
     gap: 8px;
     margin-bottom: 10px;
   }
+  .controle > :global(*) {
+    flex-shrink: 0;
+  }
   .riscado .num {
     color: var(--tinta-3);
     text-decoration: line-through;

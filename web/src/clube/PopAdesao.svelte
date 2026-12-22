@@ -125,7 +125,7 @@
           <section class="pilha sobe">
             <h2>Antes de tirar {primeiro(a.titular.nome)} do plano</h2>
             {#if conta}<dl>
-              <div><dt>Já pagou, em {plural(conta.meses_pagos, 'mês', 'meses')}</dt><dd>{reais(conta.pago)}</dd></div>
+              <div><dt>Já pagou{conta.meses_pagos ? `, em ${plural(conta.meses_pagos, 'mês', 'meses')}` : ''}</dt><dd>{reais(conta.pago)}</dd></div>
               <div><dt>Usou, pelo preço da tabela</dt><dd>{reais(conta.usado_na_tabela)}</dd></div>
               <div><dt>Continua devendo</dt><dd>{reais(conta.deve)}</dd></div>
               <div><dt>Sai do caixa, {plural(conta.meses_que_saem, 'mês', 'meses')}</dt><dd>{reais(conta.sai_do_caixa)}</dd></div>
