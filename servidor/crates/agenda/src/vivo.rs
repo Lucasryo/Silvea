@@ -33,7 +33,7 @@ use uuid::Uuid;
 use crate::{grade::repassa, tipos::le_compromisso};
 
 /// O que chega às telas só como endereço. Tipo fora desta lista não sai do servidor.
-const MUDOU: [&str; 16] = [
+const MUDOU: [&str; 17] = [
     "autorizacao",
     "aviso",
     "caixa",
@@ -44,6 +44,7 @@ const MUDOU: [&str; 16] = [
     "mensagem",
     "meta",
     "mural",
+    "opiniao",
     "orcamento",
     "procedimento",
     "producao",

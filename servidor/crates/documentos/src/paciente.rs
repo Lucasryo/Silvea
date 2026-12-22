@@ -10,6 +10,7 @@ use time::{Date, OffsetDateTime, format_description::well_known::Rfc3339};
 use crate::{
     chegada,
     links::Assunto,
+    opiniao,
     porta::{Aberto, Batida, fechado},
     preconsulta, resumo,
     texto::{aceita_opcional, dia, nome_inteiro, traco},
@@ -40,6 +41,7 @@ pub async fn abre(
         Assunto::Orcamento => orcamento(&mut tx, &l).await?,
         Assunto::Preconsulta => preconsulta::para_o_paciente(&mut tx, &b.clinica, &l).await?,
         Assunto::Chegada => chegada::para_o_paciente(&mut tx, &b.clinica, &l).await?,
+        Assunto::Opiniao => opiniao::para_o_paciente(&mut tx, &l).await?,
     }
     // Cancelado ou trocado depois do envio: para quem está de fora, é um link que não abre.
     .ok_or_else(fechado)?;

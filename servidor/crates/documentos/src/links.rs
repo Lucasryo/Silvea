@@ -27,6 +27,7 @@ pub enum Assunto {
     Orcamento,
     Preconsulta,
     Chegada,
+    Opiniao,
 }
 
 impl Assunto {
@@ -37,6 +38,7 @@ impl Assunto {
             Self::Orcamento => "orcamento",
             Self::Preconsulta => "preconsulta",
             Self::Chegada => "chegada",
+            Self::Opiniao => "opiniao",
         }
     }
 }
@@ -111,6 +113,18 @@ pub async fn cria(
             alvo!(
                 "x.situacao in ('marcado', 'confirmado', 'chegou') as serve, null::text as assina, \
                  (date_trunc('day', x.inicio at time zone $2) + interval '1 day') at time zone $2 as expira_em",
+                "compromissos"
+            )
+        }
+        // Uma por mês: quem vem toda semana não recebe pergunta toda semana.
+        Assunto::Opiniao => {
+            if s.exige(Permissao::EditarAgenda).is_err() {
+                s.exige(Permissao::MovimentarFila)?;
+            }
+            alvo!(
+                "x.situacao = 'finalizado' and $2 <> '' and x.inicio > now() - interval '30 days' and not exists ( \
+                     select 1 from opinioes o where o.paciente_id = x.paciente_id and o.quando > now() - interval '30 days') \
+                     as serve, null::text as assina, now() + interval '14 days' as expira_em",
                 "compromissos"
             )
         }

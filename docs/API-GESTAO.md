@@ -118,6 +118,19 @@ Sem sessão. O segredo vem do `#` do endereço e vai no cabeçalho `x-link`, com
 
 `respostas`: `{dados_certos, cadastro: {nome?, telefone?, email?, convenio?}, motivo, conta, alergia: nao, sim ou nsei, alergias: [{substancia, reacao?}], sem_remedio, remedios: [texto], autorizacao: {nome, traco?}, chamar, ajudas: [letra, calma, roda, libras]}`. `cadastro` leva só o que mudou. `faltam` usa os nomes `dados`, `motivo`, `alergia`, `remedios`, `autorizacao` e `chamar`.
 
+## Relatórios, RDO e opinião (`servidor/crates/relatorios`)
+Todo número tem uma conta só: o RDO, a tela e a planilha saem da mesma consulta em `modelos.rs`. Eventos ao vivo: `opiniao` e, para nota até 6, `tarefa`.
+
+| Rota | O que faz |
+|---|---|
+| `GET /relatorios` | Só os que o cargo abre: `{itens: [{id, grupo, nome, diz, por_profissional}]}`. Grupos: Agenda, Dinheiro, Pacientes, Clínica |
+| `GET /relatorios/{id}?de&ate&profissional_id&formato` | `{id, nome, de, ate, colunas: [{nome, tipo}], linhas: [[...]], total, cortada, definicoes}`. `tipo` é `texto`, `numero`, `dinheiro` (centavos), `porcento` (centésimos), `minutos`, `dia` ou `hora` (já escrita na hora da clínica). Até 400 dias e 500 linhas na tela. `formato=csv` ou `xlsx` baixa até 20 mil linhas; com nome de paciente, fica no histórico |
+| `GET /rdo?dia` [VerIndicadores ou VerFinanceiro] | `{dia, hoje, fechado_em, numeros: [{chave, grupo, nome, diz, tipo, dia, acumulado}], tabelas: {atendimentos, recebido, producao}, mudou: [{chave, nome, tipo, era, agora}], por_quem: [{quando, quem, acao, alvo, alvo_id, motivo}]}`. `acumulado` vai do dia 1 até o dia pedido. O dia fecha sozinho depois de 0h05, e a foto não muda. `mudou` compara a foto com agora. Cada cargo vê só as linhas que pode |
+| `GET /opinioes?de&ate&profissional_id&abertas&cursor` [VerIndicadores, ou o próprio profissional] | `{respostas, nps, notas: [quantas de 0 a 10], so_a_nota, itens: [{id, quando, nota, texto, paciente_id, paciente, telefone, profissional, tratada_em, tratada_por, tratamento, versao}], cursor}`. Quem atende vê só as contas, com `so_a_nota`. `abertas` são as notas até 6 sem tratamento |
+| `POST /opinioes/{id}/tratar` [VerIndicadores] `{versao, tratamento}` | O que foi feito com quem saiu triste |
+
+O convite é `POST /links` com `assunto: "opiniao"` e o id do compromisso finalizado. Vale 14 dias, uma vez por visita e uma por mês: 409 `sem_link`. No celular, `POST /p/abrir` traz `opiniao: {profissional, quando, nota, texto}` e `POST /p/opiniao` recebe `{nota, texto?}`. Depois de enviada não muda: 409 `ja_respondeu`.
+
 ## Especialidades (`servidor/crates/clinico`)
 Módulo desligado: 403 `modulo_desligado` em todas.
 

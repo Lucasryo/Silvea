@@ -34,6 +34,7 @@ pub fn todas(app: App, web: &str) -> Router {
         .merge(financeiro::rotas())
         .merge(operacao::rotas())
         .merge(documentos::rotas())
+        .merge(relatorios::rotas())
         .merge(plataforma::rotas(&app))
         .fallback(async || Erro::NaoEncontrado)
         .layer(from_fn_with_state(app.clone(), admite))

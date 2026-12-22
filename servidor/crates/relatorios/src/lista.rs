@@ -1,0 +1,167 @@
+use axum::{
+    Json,
+    extract::State,
+    http::{HeaderValue, header},
+    response::{IntoResponse, Response},
+};
+use nucleo::{
+    App, Erro, Resposta, Sessao, auditoria,
+    banco::Tx,
+    erro::{Busca, Caminho},
+    sessao::Quem,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+use crate::{
+    arquivo::{self, Capa},
+    forma::{Dia, Tabela, Trecho, totais, trecho},
+    modelos::{MODELOS, Modelo},
+};
+
+/// Na tela e no arquivo. Acima disto ninguém lê, e o servidor não monta um ano inteiro na memória.
+const NA_TELA: usize = 500;
+pub const NO_ARQUIVO: usize = 20_000;
+
+pub fn pode(s: &Sessao, m: &Modelo) -> bool {
+    m.pede.iter().all(|p| s.permissoes.tem(*p))
+}
+
+/// Só os que a pessoa pode abrir. Sem nenhum, a tela nem aparece no menu.
+pub async fn quais(Quem(s): Quem) -> Json<Value> {
+    let itens: Vec<Value> = MODELOS
+        .iter()
+        .filter(|m| pode(&s, m))
+        .map(|m| {
+            json!({ "id": m.id, "grupo": m.grupo, "nome": m.nome, "diz": m.diz, "por_profissional": m.por_profissional })
+        })
+        .collect();
+    Json(json!({ "itens": itens }))
+}
+
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Formato {
+    Csv,
+    Xlsx,
+}
+
+#[derive(Deserialize)]
+pub struct Pedido {
+    de: Dia,
+    ate: Dia,
+    profissional_id: Option<Uuid>,
+    formato: Option<Formato>,
+}
+
+#[derive(Serialize)]
+struct Pronto {
+    id: &'static str,
+    nome: &'static str,
+    de: Dia,
+    ate: Dia,
+    #[serde(flatten)]
+    tabela: Tabela,
+    definicoes: &'static [&'static str],
+}
+
+#[derive(Clone, Copy)]
+pub struct Periodo<'a> {
+    pub fuso: &'a str,
+    pub de: Dia,
+    pub ate: Dia,
+    pub quem: Option<Uuid>,
+}
+
+/// A única porta para os números: tela, planilha, RDO e fechamento do dia passam por aqui.
+pub async fn roda(
+    tx: &mut Tx,
+    m: &'static Modelo,
+    p: Periodo<'_>,
+    t: Trecho,
+    limite: usize,
+) -> Resposta<Tabela> {
+    let mut linhas: Vec<Vec<Value>> = sqlx::query_scalar::<_, sqlx::types::Json<Vec<Value>>>(m.sql)
+        .bind(p.fuso)
+        .bind(p.de)
+        .bind(p.ate)
+        .bind(p.quem.filter(|_| m.por_profissional))
+        .bind(t.i_de)
+        .bind(t.i_ate)
+        .bind(i64::try_from(limite + 1).unwrap_or(i64::MAX))
+        .fetch_all(&mut **tx)
+        .await?
+        .into_iter()
+        .map(|l| l.0)
+        .collect();
+    let cortada = linhas.len() > limite;
+    linhas.truncate(limite);
+    Ok(Tabela { colunas: m.colunas, total: totais(m.colunas, &linhas), linhas, cortada })
+}
+
+pub async fn um(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Caminho(id): Caminho<String>,
+    Busca(b): Busca<Pedido>,
+) -> Resposta<Response> {
+    let m = MODELOS.iter().find(|m| m.id == id).ok_or(Erro::NaoEncontrado)?;
+    for p in m.pede {
+        s.exige(*p)?;
+    }
+    let limite = if b.formato.is_some() { NO_ARQUIVO } else { NA_TELA };
+    let mut tx = app.tx(&s).await?;
+    let t = trecho(&mut tx, &s.clinica.fuso, b.de, b.ate).await?;
+    let quem: Option<String> = match b.profissional_id.filter(|_| m.por_profissional) {
+        Some(p) => Some(
+            sqlx::query_scalar("select nome from profissionais where id = $1")
+                .bind(p)
+                .fetch_optional(&mut *tx)
+                .await?
+                .ok_or(Erro::NaoEncontrado)?,
+        ),
+        None => None,
+    };
+    let periodo = Periodo { fuso: &s.clinica.fuso, de: b.de, ate: b.ate, quem: b.profissional_id };
+    let tabela = roda(&mut tx, m, periodo, t, limite).await?;
+    if b.formato.is_some() && m.tem_paciente {
+        // Lista de paciente saindo do sistema é o que a lei manda saber depois: quem levou, qual e de quando.
+        let d = json!({ "relatorio": m.id, "de": b.de, "ate": b.ate, "linhas": tabela.linhas.len() });
+        auditoria::registra(&mut tx, &s, "baixou", "relatorio", None, Some(d)).await?;
+    }
+    tx.commit().await?;
+
+    let Some(formato) = b.formato else {
+        return Ok(Json(Pronto {
+            id: m.id,
+            nome: m.nome,
+            de: b.de,
+            ate: b.ate,
+            tabela,
+            definicoes: m.definicoes,
+        })
+        .into_response());
+    };
+    let br = |d: Dia| format!("{:02}/{:02}/{}", d.0.day(), u8::from(d.0.month()), d.0.year());
+    let mut linhas = vec![format!("De {} a {}", br(b.de), br(b.ate))];
+    linhas.extend(quem.map(|q| format!("Só {q}")));
+    linhas.push(format!("Baixado por {} em {}", s.nome, br(t.hoje)));
+    let capa =
+        Capa { titulo: m.nome.into(), clinica: s.clinica.nome.clone(), linhas, definicoes: m.definicoes };
+    // Vinte mil linhas levam mais de 1 ms: fora da linha que atende os outros pedidos.
+    let bytes = tokio::task::spawn_blocking(move || match formato {
+        Formato::Csv => Ok(arquivo::csv(&tabela)),
+        Formato::Xlsx => arquivo::xlsx(&capa, &tabela),
+    })
+    .await
+    .map_err(|e| Erro::Interno(format!("arquivo do relatório: {e}")))??;
+    let (tipo, fim) = match formato {
+        Formato::Csv => ("text/csv; charset=utf-8", "csv"),
+        Formato::Xlsx => ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "xlsx"),
+    };
+    let nome = format!("attachment; filename=\"{}-{}-a-{}.{fim}\"", m.id, b.de.0, b.ate.0);
+    let nome = HeaderValue::from_str(&nome).map_err(|_| Erro::Interno("nome do arquivo".into()))?;
+    Ok(([(header::CONTENT_TYPE, HeaderValue::from_static(tipo)), (header::CONTENT_DISPOSITION, nome)], bytes)
+        .into_response())
+}

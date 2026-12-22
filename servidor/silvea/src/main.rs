@@ -70,6 +70,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let app = App::novo(config, banco);
     tokio::spawn(eventos::ouve(app.clone()));
     tokio::spawn(avisa_recusas(app.clone()));
+    tokio::spawn(relatorios::fecha_os_dias(app.clone()));
 
     // Resposta curta sai na hora, sem esperar encher um pacote.
     let porta = TcpListener::bind(("0.0.0.0", le("SILVEA_PORTA", 8081)?)).await?.tap_io(|c| {

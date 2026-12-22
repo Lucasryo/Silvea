@@ -1,0 +1,26 @@
+[package]
+name = "relatorios"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+nucleo.workspace = true
+axum.workspace = true
+# Planilha de verdade: o contador soma sem consertar vírgula e ponto. Só escreve, não lê arquivo de ninguém.
+rust_xlsxwriter = "0.107"
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+time.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+apoio.workspace = true

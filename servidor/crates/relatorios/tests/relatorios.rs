@@ -1,0 +1,286 @@
+#![allow(clippy::unwrap_used)]
+use std::collections::HashMap;
+
+use apoio::{Banca, CARGOS};
+use axum::http::{StatusCode as S, header};
+use nucleo::{Cargo, novo_id};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use uuid::Uuid;
+
+/// Tudo num dia de 2026 que já passou: segunda, 7 de dezembro.
+const DIA: &str = "de=2026-12-07&ate=2026-12-07";
+
+async fn roda(b: &Banca, sql: &'static str, ids: &[Uuid]) {
+    let mut q = sqlx::query(sql);
+    for i in ids {
+        q = q.bind(*i);
+    }
+    q.execute(&b.dono).await.unwrap();
+}
+
+/// Expediente das 8 às 12, almoço bloqueado duas vezes por cima, seis horários e o dinheiro do dia.
+async fn dia_cheio(b: &Banca, n: usize) {
+    let c = &b.casas[n];
+    let (tipo, u) = (novo_id(), c.pessoas[&Cargo::Financeiro].id);
+    let i = [c.id, c.profissional, c.paciente, tipo, u];
+    for sql in [
+        "insert into tipos_atendimento (clinica_id, id, nome, duracao_min) select $1, $4, 'Consulta', 30 where $2::uuid <> $3::uuid and $5::uuid is not null",
+        "insert into expedientes (clinica_id, id, profissional_id, dia, de_min, ate_min) \
+         select $1, gen_random_uuid(), $2, 1, 480, 720 where $3::uuid is not null and $4::uuid is not null and $5::uuid is not null",
+        "insert into bloqueios (clinica_id, id, profissional_id, inicio, fim, motivo, criado_por, sobre_marcados) \
+         select $1, gen_random_uuid(), p, a::timestamptz, f::timestamptz, 'Reunião', $5, true from (values \
+           ($2::uuid, '2026-12-07 11:00-03', '2026-12-07 11:40-03'), (null, '2026-12-07 11:20-03', '2026-12-07 12:30-03')) x(p, a, f) \
+         where $3::uuid is not null and $4::uuid is not null",
+        "insert into compromissos (clinica_id, id, paciente_id, profissional_id, tipo_id, inicio, fim, situacao, encaixe, motivo, \
+           criado_por, chegou_em, comecou_em, terminou_em) \
+         select $1, gen_random_uuid(), $3, $2, $4, h::timestamptz, h::timestamptz + interval '30 minutes', s, true, m, $5, \
+           case when s = 'finalizado' then h::timestamptz - interval '10 minutes' end, \
+           case when s = 'finalizado' then h::timestamptz + interval '20 minutes' end, \
+           case when s = 'finalizado' then h::timestamptz + interval '45 minutes' end \
+         from (values ('2026-12-07 08:00-03', 'finalizado', null), ('2026-12-07 08:30-03', 'finalizado', null), \
+           ('2026-12-07 09:00-03', 'faltou', null), ('2026-12-07 09:30-03', 'cancelado', 'Viajou'), \
+           ('2026-12-07 23:30-03', 'marcado', null), ('2026-12-08 00:00-03', 'marcado', null)) x(h, s, m)",
+        "insert into lancamentos (clinica_id, id, tipo, situacao, descricao, valor, taxa, forma, vence_em, dia, confirmado_em, \
+           confirmado_por, paciente_id, criado_por) \
+         select $1, gen_random_uuid(), t, s, 'Consulta', v, x, f, '2026-12-07', '2026-12-07', \
+           case when s = 'confirmado' then '2026-12-07 10:00-03'::timestamptz end, case when s = 'confirmado' then $5 end, $3, $5 \
+         from (values ('entrada', 'confirmado', 30000, 0, 'pix'), ('entrada', 'confirmado', 20000, 600, 'credito'), \
+           ('saida', 'confirmado', 5000, 0, 'pix'), ('entrada', 'previsto', 7000, 0, null)) y(t, s, v, x, f) \
+         where $2::uuid is not null and $4::uuid is not null",
+    ] {
+        roda(b, sql, &i).await;
+    }
+}
+
+async fn um(b: &Banca, c: Cargo, id: &str, mais: &str) -> Value {
+    let (st, r) = b.pede(0, c, "GET", &format!("/relatorios/{id}?{DIA}{mais}"), None).await;
+    assert_eq!(st, S::OK, "{id}: {r}");
+    r
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn as_contas_do_dia(dono: PgPool) {
+    let b = Banca::nova(dono, relatorios::rotas()).await;
+    dia_cheio(&b, 0).await;
+    dia_cheio(&b, 1).await;
+
+    let r = um(&b, Cargo::Gerencia, "atendimentos", "").await;
+    // Quatro marcados, dos quais dois atendidos e uma falta. Aberto das 8 às 11: os bloqueios por cima contam uma vez.
+    let l = json!(["Dra. Marina Falcão", 4, 2, 1, 2500, 1, 4, 1, 90, 180, 5000]);
+    assert_eq!(r["linhas"], json!([l]));
+    assert_eq!(r["total"], json!(["Total", 4, 2, 1, 2500, 1, 4, 1, 90, 180, 5000]));
+    assert_eq!(r["cortada"], false);
+
+    let r = um(&b, Cargo::Financeiro, "recebido", "").await;
+    assert_eq!(
+        r["linhas"],
+        json!([["Pix", 1, 30000, 0, 30000], ["Cartão de crédito", 1, 20000, 600, 19400]])
+    );
+    assert_eq!(r["total"], json!(["Total", 2, 50000, 600, 49400]));
+    let r = um(&b, Cargo::Gerencia, "cancelamentos", "").await;
+    assert_eq!(r["linhas"], json!([["Viajou", 1, 1, 1]]));
+    let r = um(&b, Cargo::Gerencia, "tipos", "").await;
+    assert_eq!(r["linhas"], json!([["Consulta", 4, 2, 1, 30, 25]]));
+    let r = um(&b, Cargo::Gerencia, "espera", "").await;
+    assert_eq!(r["linhas"], json!([["08h", 2, 30, 30, 2, 10000]]));
+    let r = um(&b, Cargo::Recepcao, "faltas", "").await;
+    assert_eq!((&r["linhas"][0][0], &r["linhas"][0][7]), (&json!("07/12/2026 09:00"), &json!("Sim")));
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn todo_relatorio_roda_e_so_abre_para_quem_pode(dono: PgPool) {
+    let b = Banca::nova(dono, relatorios::rotas()).await;
+    dia_cheio(&b, 0).await;
+    let todos = b.pede(0, Cargo::Gerencia, "GET", "/relatorios", None).await.1;
+    let ids: Vec<&str> =
+        todos["itens"].as_array().unwrap().iter().map(|i| i["id"].as_str().unwrap()).collect();
+    assert_eq!(ids.len(), 19, "a gerência vê todos");
+    for id in &ids {
+        for mais in ["", "&formato=csv", "&formato=xlsx"] {
+            let r = um(&b, Cargo::Gerencia, id, mais).await;
+            // Toda linha tem uma casa para cada coluna, na ordem da tela.
+            for l in r["linhas"].as_array().into_iter().flatten() {
+                assert_eq!(l.as_array().unwrap().len(), r["colunas"].as_array().unwrap().len(), "{id}");
+            }
+        }
+    }
+    for c in CARGOS {
+        let meus = b.pede(0, c, "GET", "/relatorios", None).await.1;
+        let meus: Vec<&str> =
+            meus["itens"].as_array().unwrap().iter().map(|i| i["id"].as_str().unwrap()).collect();
+        for id in &ids {
+            let (st, _) = b.pede(0, c, "GET", &format!("/relatorios/{id}?{DIA}"), None).await;
+            assert_eq!(st, if meus.contains(id) { S::OK } else { S::FORBIDDEN }, "{c:?} {id}");
+        }
+    }
+    for q in ["de=2026-12-08&ate=2026-12-07", "de=2024-01-01&ate=2026-01-01"] {
+        let (st, _) = b.pede(0, Cargo::Gerencia, "GET", &format!("/relatorios/tipos?{q}"), None).await;
+        assert_eq!(st, S::UNPROCESSABLE_ENTITY);
+    }
+    assert_eq!(
+        b.pede(0, Cargo::Gerencia, "GET", &format!("/relatorios/x?{DIA}"), None).await.0,
+        S::NOT_FOUND
+    );
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn arquivo_com_paciente_fica_no_historico(dono: PgPool) {
+    let b = Banca::nova(dono, relatorios::rotas()).await;
+    dia_cheio(&b, 0).await;
+    let cookie = format!("{}={}", nucleo::sessao::COOKIE, b.casas[0].pessoas[&Cargo::Gerencia].token);
+    let pega = async |id: &str, formato: &str| {
+        let r = format!("/relatorios/{id}?{DIA}&formato={formato}");
+        b.pede_cru("lumiar", Some(&cookie), "GET", &r, None).await
+    };
+    let (st, h, _) = pega("faltas", "xlsx").await;
+    assert_eq!(st, S::OK);
+    assert_eq!(
+        h[header::CONTENT_DISPOSITION],
+        "attachment; filename=\"faltas-2026-12-07-a-2026-12-07.xlsx\""
+    );
+    assert_eq!(pega("tipos", "csv").await.1[header::CONTENT_TYPE], "text/csv; charset=utf-8");
+    let d: Vec<Value> = sqlx::query_scalar("select detalhe from auditoria where acao = 'baixou'")
+        .fetch_all(&b.dono)
+        .await
+        .unwrap();
+    assert_eq!(d, [json!({ "relatorio": "faltas", "de": "2026-12-07", "ate": "2026-12-07", "linhas": 1 })]);
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn vizinho_nao_aparece(dono: PgPool) {
+    let b = Banca::nova(dono, relatorios::rotas()).await;
+    dia_cheio(&b, 1).await;
+    let todos = b.pede(0, Cargo::Gerencia, "GET", "/relatorios", None).await.1;
+    for i in todos["itens"].as_array().unwrap() {
+        let r = um(&b, Cargo::Gerencia, i["id"].as_str().unwrap(), "").await;
+        assert_eq!(r["linhas"], json!([]), "{}", i["id"]);
+    }
+    let r = format!("&profissional_id={}", b.casas[1].profissional);
+    let (st, _) = b.pede(0, Cargo::Gerencia, "GET", &format!("/relatorios/tipos?{DIA}{r}"), None).await;
+    assert_eq!(st, S::NOT_FOUND);
+}
+
+async fn rdo(b: &Banca, c: Cargo, dia: &str) -> Value {
+    let (st, r) = b.pede(0, c, "GET", &format!("/rdo?dia={dia}"), None).await;
+    assert_eq!(st, S::OK, "{r}");
+    r
+}
+fn numero<'a>(r: &'a Value, chave: &str) -> &'a Value {
+    r["numeros"].as_array().unwrap().iter().find(|n| n["chave"] == chave).unwrap()
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn rdo_diz_o_que_mudou_depois_de_fechar(dono: PgPool) {
+    let b = Banca::nova(dono, relatorios::rotas()).await;
+    let ontem: String =
+        sqlx::query_scalar("select ((now() at time zone 'America/Sao_Paulo')::date - 1)::text")
+            .fetch_one(&b.dono)
+            .await
+            .unwrap();
+    let c = &b.casas[0];
+    let u = c.pessoas[&Cargo::Financeiro].id;
+    let l = novo_id();
+    sqlx::query(
+        "insert into lancamentos (clinica_id, id, tipo, situacao, descricao, valor, forma, vence_em, dia, confirmado_em, \
+           confirmado_por, criado_por) values ($1, $2, 'entrada', 'confirmado', 'Consulta', 45000, 'pix', $3::date, $3::date, \
+           now() - interval '1 day', $4, $4)",
+    )
+    .bind(c.id).bind(l).bind(&ontem).bind(u).execute(&b.dono).await.unwrap();
+
+    // Entre meia-noite e 0h05 ninguém fecha: a prova espera a hora valer mexendo no fuso, não no relógio.
+    sqlx::query("update clinicas set fuso = case when (now() at time zone fuso)::time < '00:05' then 'America/Noronha' else fuso end")
+        .execute(&b.dono).await.unwrap();
+    let mut feitas = HashMap::new();
+    assert_eq!(relatorios::fecha_ontem(&b.app, &mut feitas).await.unwrap(), 2, "as duas clínicas");
+    assert_eq!(
+        relatorios::fecha_ontem(&b.app, &mut HashMap::new()).await.unwrap(),
+        0,
+        "outro servidor não repete"
+    );
+    let r = rdo(&b, Cargo::Gerencia, &ontem).await;
+    assert!(r["fechado_em"].is_string());
+    assert_eq!((&numero(&r, "recebido")["dia"], &r["mudou"]), (&json!(45000), &json!([])));
+    assert_eq!(numero(&r, "ocupacao")["dia"], Value::Null, "sem agenda aberta não há ocupação");
+
+    sqlx::query(
+        "with l as (update lancamentos set situacao = 'cancelado', cancelado_em = now(), cancelado_por = $2, \
+             cancelado_motivo = 'Cobrou duas vezes', versao = versao + 1 where id = $1 returning *) \
+         insert into auditoria (clinica_id, id, usuario_id, acao, alvo, alvo_id, detalhe) \
+         select clinica_id, gen_random_uuid(), $2, 'estornou', 'lancamento', id, '{\"motivo\": \"Cobrou duas vezes\"}' from l",
+    )
+    .bind(l).bind(u).execute(&b.dono).await.unwrap();
+    let r = rdo(&b, Cargo::Gerencia, &ontem).await;
+    assert_eq!(
+        r["mudou"],
+        json!([{ "chave": "recebido", "nome": "Recebido", "tipo": "dinheiro", "era": 45000, "agora": 0 }])
+    );
+    assert_eq!(
+        (&r["por_quem"][0]["quem"], &r["por_quem"][0]["motivo"]),
+        (&json!("Financeiro"), &json!("Cobrou duas vezes"))
+    );
+    let mexe = sqlx::query("update rdo_fechados set numeros = '{}'").execute(&b.dono).await;
+    assert!(mexe.unwrap_err().to_string().contains("não pode ser alterado"));
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn rdo_mostra_o_que_o_cargo_deixa(dono: PgPool) {
+    let b = Banca::nova(dono, relatorios::rotas()).await;
+    dia_cheio(&b, 0).await;
+    let r = rdo(&b, Cargo::Gerencia, "2026-12-07").await;
+    assert_eq!(r["fechado_em"], Value::Null);
+    assert_eq!((&numero(&r, "marcados")["dia"], &numero(&r, "saiu")["acumulado"]), (&json!(4), &json!(5000)));
+    assert_eq!(numero(&r, "a_receber")["dia"], 7000);
+    assert_eq!(
+        r["tabelas"].as_object().unwrap().keys().collect::<Vec<_>>(),
+        ["atendimentos", "producao", "recebido"]
+    );
+    let r = rdo(&b, Cargo::Financeiro, "2026-12-07").await;
+    let grupos: Vec<&Value> = r["numeros"].as_array().unwrap().iter().map(|n| &n["grupo"]).collect();
+    assert!(!grupos.contains(&&json!("Agenda")) && grupos.contains(&&json!("Dinheiro")));
+    for c in [Cargo::Recepcao, Cargo::Profissional, Cargo::Enfermagem] {
+        assert_eq!(b.pede(0, c, "GET", "/rdo", None).await.0, S::FORBIDDEN);
+    }
+    assert_eq!(
+        b.pede(0, Cargo::Gerencia, "GET", "/rdo?dia=2090-01-01", None).await.0,
+        S::UNPROCESSABLE_ENTITY
+    );
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn opiniao_tratada_e_nota_sem_nome_para_quem_atende(dono: PgPool) {
+    let b = Banca::nova(dono, relatorios::rotas()).await;
+    dia_cheio(&b, 0).await;
+    let c = &b.casas[0];
+    sqlx::query(
+        "insert into opinioes (clinica_id, id, compromisso_id, paciente_id, profissional_id, nota, texto, quando) \
+         select $1, gen_random_uuid(), id, $2, $3, case when row_number() over (order by inicio) = 1 then 3 else 10 end, 'Demorou', \
+           '2026-12-07 15:00-03' from compromissos where situacao = 'finalizado'",
+    )
+    .bind(c.id).bind(c.paciente).bind(c.profissional).execute(&b.dono).await.unwrap();
+    let rota = format!("/opinioes?{DIA}");
+    let (st, r) = b.pede(0, Cargo::Gerencia, "GET", &format!("{rota}&abertas=true"), None).await;
+    assert_eq!(st, S::OK, "{r}");
+    assert_eq!((&r["respostas"], &r["nps"], r["itens"].as_array().unwrap().len()), (&json!(2), &json!(0), 1));
+    assert_eq!(
+        (&r["itens"][0]["paciente"], &r["itens"][0]["texto"]),
+        (&json!("Nair Coelho"), &json!("Demorou"))
+    );
+    let dela = b.pede(0, Cargo::Profissional, "GET", &rota, None).await.1;
+    assert_eq!(
+        (&dela["respostas"], &dela["itens"], &dela["so_a_nota"]),
+        (&json!(2), &json!([]), &json!(true))
+    );
+    assert_eq!(b.pede(0, Cargo::Recepcao, "GET", &rota, None).await.0, S::FORBIDDEN);
+    let r2 = um(&b, Cargo::Gerencia, "opiniao", "").await;
+    assert_eq!(r2["total"], json!(["Total", 2, 1, 0, 1, 0, 2, 10000]));
+
+    let trata = format!("/opinioes/{}/tratar", r["itens"][0]["id"].as_str().unwrap());
+    let e = json!({ "versao": 1, "tratamento": "Liguei e pedi desculpas" });
+    assert_eq!(b.pede(1, Cargo::Gerencia, "POST", &trata, Some(e.clone())).await.0, S::NOT_FOUND);
+    assert_eq!(b.pede(0, Cargo::Profissional, "POST", &trata, Some(e.clone())).await.0, S::FORBIDDEN);
+    assert_eq!(b.pede(0, Cargo::Gerencia, "POST", &trata, Some(e.clone())).await.0, S::OK);
+    assert_eq!(b.pede(0, Cargo::Gerencia, "POST", &trata, Some(e)).await.0, S::CONFLICT);
+    let nota = sqlx::query("update opinioes set nota = 10").execute(&b.dono).await;
+    assert!(nota.unwrap_err().to_string().contains("não pode ser alterada"));
+}

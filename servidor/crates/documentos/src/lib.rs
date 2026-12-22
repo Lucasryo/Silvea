@@ -10,6 +10,7 @@ mod consentimentos;
 mod documentos;
 mod links;
 mod modelos;
+mod opiniao;
 mod paciente;
 mod porta;
 mod preconsulta;
@@ -32,6 +33,7 @@ pub fn rotas() -> Router<App> {
         .route("/p/preconsulta/enviar", post(preconsulta::envia))
         .route("/p/chegada", post(chegada::chega))
         .route("/p/documento/assinar", post(paciente::assina))
+        .route("/p/opiniao", post(opiniao::responde))
         .route("/p/orcamento/resposta", post(paciente::responde))
         .layer(map_response(nao_guarda));
     Router::new()

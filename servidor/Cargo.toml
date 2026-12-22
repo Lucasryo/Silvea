@@ -18,6 +18,7 @@ financeiro = { path = "crates/financeiro" }
 operacao = { path = "crates/operacao" }
 documentos = { path = "crates/documentos" }
 plataforma = { path = "crates/plataforma" }
+relatorios = { path = "crates/relatorios" }
 apoio = { path = "crates/apoio" }
 
 argon2 = "0.6"

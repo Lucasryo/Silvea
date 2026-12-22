@@ -203,6 +203,10 @@ impl Batida {
         if assuntos.contains(&l.assunto) { Ok((tx, l)) } else { Err(fechado()) }
     }
 
+    pub fn link_resumo(&self) -> &[u8; 32] {
+        &self.link
+    }
+
     /// Resumo do link, para ficar junto da assinatura.
     pub fn link_hexa(&self) -> String {
         crate::resumo::hexa(&self.link)

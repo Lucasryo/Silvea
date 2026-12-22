@@ -119,6 +119,25 @@ Contato que chega (WhatsApp, site, indicação) vira cartão num funil com valor
 ### Plano da clínica
 A clínica vende o próprio plano: o que inclui, preço por mês, carência, dependentes, carteirinha no celular com QR, uso à vista, cobrança mensal prevista no caixa e cancelamento com a conta feita. Não é plano de saúde: a tela e o termo dizem isso, e um advogado confere antes de vender.
 
+### O que o material deles ensinou
+
+O cliente mandou 18 vídeos e 60 imagens do Salte. Os arquivos ficam fora do repositório, porque não são nossos. O que levamos é a ideia, refeita do nosso jeito:
+
+- **Encerrar em dois passos.** Serviço e valor, depois o material usado, com aviso de estoque baixo na mesma linha. Aqui: o rodapé do atendimento já traz tudo preenchido, e cada item se desfaz.
+- **Consulta falada com prova.** Cada fala tem o minuto. Cada ponto do resumo aponta para o minuto de onde saiu, e existe a lista "ficou sem resposta". Tocar no ponto mostra a fala.
+- **Aviso da IA que não atrapalha.** Um cartão por vez, no ponto da decisão, que se dispensa ou se guarda, com o total no rodapé.
+- **Documento já rascunhado no fim da consulta.** Evolução, receita, atestado, encaminhamento e pedido de exame em rascunho, marcados para revisar, e um lugar só para entregar: celular do paciente, imprimir ou baixar.
+- **Resposta clínica com fonte.** Sem fonte, ela diz que não sabe. Bula e protocolo abrem no trecho citado.
+- **Automação em palavras.** A pessoa escreve o que quer e o caminho se desenha, com teste no passado antes de ligar.
+- **Recibo e mensagem com a cara da clínica.** Modelo, marca e acabamento, vendo o papel de verdade ao lado.
+- **Repasse em três passos.** Escolher, conferir sozinho e confirmar com código, com comprovante para cada pessoa.
+- **Vários de uma vez.** Marcar linhas abre uma barra com as ações e o desfazer do conjunto.
+- **Primeiro dia guiado.** Tela vazia que ensina, com dado de exemplo marcado como exemplo e fácil de tirar.
+
+O que não levamos: chat como tela principal, robôs com rosto, azul com brilho colorido, e a promessa de "piloto automático". Na clínica quem decide é a pessoa.
+
+**Vídeo.** Os deles vão de 35 a 70 segundos: problema em uma frase, a marca, três ou quatro cenas de tela real bem de perto, uma ação da IA aprovada por uma pessoa, a troca de sistema sem dor e o endereço. O nosso segue a gota: ela cai, abre em cartão e leva de uma cena à outra, seguindo a Nair da chegada ao recibo.
+
 ## Migrações reservadas
 
 | Número | Assunto | Quem |
