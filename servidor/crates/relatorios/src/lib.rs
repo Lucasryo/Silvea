@@ -3,6 +3,7 @@
 
 mod anotacoes;
 mod arquivo;
+mod contador;
 mod desfazer;
 mod desfeito;
 mod forma;
@@ -31,6 +32,7 @@ pub fn rotas() -> Router<App> {
         .route("/relatorios", get(lista::quais))
         .route("/relatorios/{id}", get(lista::um))
         .route("/relatorios/{id}/papel", get(papel::relatorio))
+        .route("/contador", get(contador::ve).post(contador::baixa))
         .route("/retorno", get(retorno::le))
         .route("/opinioes", get(opinioes::lista))
         .route("/opinioes/{id}/tratar", post(opinioes::trata))

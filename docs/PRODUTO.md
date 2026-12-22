@@ -1,6 +1,6 @@
 # O produto inteiro
 
-O que o Silvea faz por quem trabalha na clínica, e as decisões que valem para todas as áreas. `PLANO.md` diz a ordem, `API*.md` o contrato.
+O que a Silvea faz por quem trabalha na clínica, e as decisões que valem para todas as áreas. `PLANO.md` diz a ordem, `API*.md` o contrato.
 
 ## Quem usa e o que precisa resolver sem pedir ajuda
 

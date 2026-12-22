@@ -102,11 +102,13 @@ export function principal(t: Tabela): number {
   const d = tem('dinheiro');
   return d >= 0 ? d : tem('numero');
 }
+/** A conta que faltou uma parte. O servidor manda a frase no lugar do número. */
+export const SEM_DADO = 'sem dado';
 export function ordena(t: Tabela, i: number, desce: boolean): Celula[][] {
   if (i < 0) return t.linhas;
   const s = desce ? -1 : 1;
   // "22/12/2026 09:30" em ordem de letra não é ordem de tempo.
-  const v = (c: Celula | undefined): Celula => (t.colunas[i]!.tipo === 'hora' && typeof c === 'string' ? c.replace(/^(\d\d)\/(\d\d)\/(\d{4})/, '$3-$2-$1') : (c ?? null));
+  const v = (c: Celula | undefined): Celula => (c === SEM_DADO ? null : t.colunas[i]!.tipo === 'hora' && typeof c === 'string' ? c.replace(/^(\d\d)\/(\d\d)\/(\d{4})/, '$3-$2-$1') : (c ?? null));
   return t.linhas.toSorted((a, b) => {
     const [x, y] = [v(a[i]), v(b[i])];
     if (x === y) return 0;
@@ -120,7 +122,7 @@ export function ordena(t: Tabela, i: number, desce: boolean): Celula[][] {
 /** O número que apresenta um relatório no catálogo. O que não está aqui usa a primeira coluna de dinheiro ou de contagem. */
 const VITRINE: Record<string, { coluna?: string; nome?: string; linhas?: [string, string] }> = {
   a_receber: { nome: 'em aberto' }, receita_saude: { nome: 'a lançar' }, orcamentos: { nome: 'em orçamentos' }, equipe: { nome: 'registros' },
-  faltas: { linhas: ['falta', 'faltas'] }, novos: { linhas: ['paciente', 'pacientes'] }, sumidos: { linhas: ['paciente', 'pacientes'] },
+  margem: { linhas: ['procedimento', 'procedimentos'] }, faltas: { linhas: ['falta', 'faltas'] }, novos: { linhas: ['paciente', 'pacientes'] }, sumidos: { linhas: ['paciente', 'pacientes'] },
   estoque: { linhas: ['item', 'itens'] }, estornos: { linhas: ['cancelado', 'cancelados'] }, opiniao: { coluna: 'NPS' }, espera: { coluna: 'Atraso' },
 };
 const somaDe = (v: Celula[][], i: number): number => v.reduce((s, l) => s + (typeof l[i] === 'number' ? l[i] : 0), 0);

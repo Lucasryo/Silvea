@@ -12,7 +12,7 @@
   <header>{senha ? 'O convite está pronto' : 'O convite que a pessoa recebe'}</header>
   <div class={['miolo', { falta: !senha }]}>{#each texto.split('\n\n') as p, i (i)}<p>{#each p.split('\n') as l, k (k)}{#if senha && l.startsWith('Senha: ')}Senha: <b class="surge">{senha}</b>{:else}{l}{/if}{#if k < p.split('\n').length - 1}<br />{/if}{/each}</p>{/each}</div>
 </div>
-{#if senha}<div class="linha surge"><button class="bt tinta cresce" data-foco onclick={copia}><Icone nome="copia" t={16} />Copiar o convite</button><a class="bt" href="mailto:{email}?subject={encodeURIComponent(`A Silvea da ${nome} está pronto`)}&body={encodeURIComponent(texto)}"><Icone nome="mandar" t={16} />Abrir no e-mail</a></div>{/if}
+{#if senha}<div class="linha surge"><button class="bt tinta cresce" data-foco onclick={copia}><Icone nome="copia" t={16} />Copiar o convite</button><a class="bt" href="mailto:{email}?subject={encodeURIComponent(`A Silvea da ${nome} está pronta`)}&body={encodeURIComponent(texto)}"><Icone nome="mandar" t={16} />Abrir no e-mail</a></div>{/if}
 
 <style>
   .miolo {

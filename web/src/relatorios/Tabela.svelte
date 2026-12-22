@@ -1,7 +1,7 @@
 <script lang="ts">
   import { agenda } from '../agenda/estado.svelte';
   import { pasta } from '../agenda/pasta';
-  import { cabeca, chave, ehNumero, mostra, ordena, principal } from './leitura';
+  import { cabeca, chave, ehNumero, mostra, ordena, principal, SEM_DADO } from './leitura';
   import type { Celula, Tabela } from './tipos';
   /**
    * A tabela é o próprio gráfico: a coluna escolhida ganha a barra na proporção do valor, e o traço escuro é o período
@@ -52,7 +52,7 @@
             {:else if n === agua}
               {const e = $derived(era(l))}
               <td class="num agua"><span class="tubo" aria-hidden="true"><i style:width={pc(num(l[n]))} style:--i={Math.min(k, 14)}></i>{#if e !== null}<b style:left={pc(e)}></b>{/if}</span><span>{mostra(c.tipo, l[n] ?? null)}</span></td>
-            {:else}<td class={{ num: ehNumero(c), zero: l[n] === 0 }}>{@render celula(n, l[n])}</td>{/if}
+            {:else}<td class={{ num: ehNumero(c), zero: l[n] === 0 || l[n] === SEM_DADO }}>{@render celula(n, l[n])}</td>{/if}
           {/each}
         </tr>
       {/each}

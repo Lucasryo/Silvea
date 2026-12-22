@@ -43,6 +43,7 @@
     if (v) void previas.busca(v.map((m) => m.id), q);
   });
   let texto = $state('');
+  const comPasta = sessao.tem('pasta_contador') && sessao.pode('VerFinanceiro');
   const achados = $derived.by(() => {
     const t = semAcento(texto).split(/\s+/).filter(Boolean);
     return (f.dado?.itens ?? []).filter((m) => t.every((x) => semAcento(`${m.grupo} ${m.nome} ${m.diz}`).includes(x)));
@@ -73,6 +74,7 @@
 </Faixa>
 
 <div class="pagina">
+  {#if comPasta && (!texto || semAcento('pasta do contador contabilidade fechamento').includes(semAcento(texto).trim()))}{#await import('../contador/Cartao.svelte') then { default: Cartao }}<Cartao />{/await}{/if}
   {#if f.dado}
     {#if achados.length}
       <div class="pilhas">

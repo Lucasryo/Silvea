@@ -29,8 +29,8 @@
   <div class="linha larga cima"><p><b>{diz}</b> <small>{c === melhor(v) ? 'O melhor dia do mês. A média é' : c.entrou >= m ? 'Acima da média, que é' : 'Abaixo da média, que é'} {reais(m)}</small></p><button class="bt" onclick={() => rota.vai(`/caixa?mes=${c.dia.slice(0, 7)}&dia=${c.dia}`)}>Ver o dia</button></div>
   <div class="dias" role="slider" tabindex="0" aria-label="Dia" aria-valuemin={1} aria-valuemax={v.length} aria-valuenow={i + 1} aria-valuetext={diz} onkeydown={anda}
     onpointerdown={(e) => { puxa = true; e.currentTarget.setPointerCapture(e.pointerId); toca(e); }} onpointermove={(e) => puxa && toca(e)} onpointerup={() => (puxa = false)} onpointercancel={() => (puxa = false)}>
-    <span class="media" style:bottom="{(m / top) * 104 + 22}px"></span>
-    {#each v as d, n (d.dia)}<span class={['dia', { vez: n === i }]} style:--i={Math.min(n, 20)}><i style:height="{Math.max(3, (d.entrou / top) * 104)}px"></i><small>{v.length > 16 && n % 2 && n !== i ? '' : Number(d.dia.slice(8))}</small></span>{/each}
+    <span class="media" style:--r={m / top}></span>
+    {#each v as d, n (d.dia)}<span class={['dia', { vez: n === i }]} style:--i={Math.min(n, 20)}><i style:height="{(d.entrou / top) * 100}%"></i><small>{v.length > 16 && n % 2 && n !== i ? '' : Number(d.dia.slice(8))}</small></span>{/each}
   </div>
 {/if}
 
@@ -54,8 +54,9 @@
   .dias {
     position: relative;
     display: flex;
-    align-items: flex-end;
-    height: 136px;
+    flex: 1;
+    min-height: 136px;
+    padding-top: 8px;
     border-radius: var(--r);
     cursor: ew-resize;
     touch-action: pan-y;
@@ -65,17 +66,19 @@
     flex: 1;
     min-width: 0;
     display: grid;
+    grid-template-rows: minmax(0, 1fr) 18px;
     justify-items: center;
     gap: 4px;
   }
   .dia small {
-    height: 18px;
     font-size: 11.5px;
     color: var(--tinta-3);
   }
   i {
     width: 66%;
     max-width: 30px;
+    min-height: 3px;
+    align-self: end;
     border-radius: 4px;
     background: color-mix(in srgb, var(--cor) 38%, #fff);
     transform-origin: bottom;
@@ -93,6 +96,7 @@
     position: absolute;
     left: 0;
     right: 0;
+    bottom: calc(22px + (100% - 30px) * var(--r));
     border-top: 1.5px dashed var(--tinta-3);
   }
   @keyframes cresce {

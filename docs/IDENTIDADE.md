@@ -1,4 +1,4 @@
-# Identidade do Silvea
+# Identidade da Silvea
 
 A mesma em toda clínica, na tela e no papel. Da clínica entra só texto: nome, endereço, telefone, CNPJ, CNES e o registro de quem assina.
 

@@ -36,7 +36,7 @@
         {#if prox.situacao === 'chegou' && sessao.pode('MovimentarFila')}<button class="bt tinta" onclick={() => void agenda.passa(prox.id, 'atendimento')}>Chamar</button>
         {:else if sessao.pode('MovimentarFila')}<button class="bt" onclick={() => void agenda.passa(prox.id, 'chegou')}>Chegou</button>{/if}
       </div>
-    {:else}<p class="prox apoio">Ninguém mais marcado para hoje.</p>{/if}
+    {:else}<p class="prox apoio">{dia.length ? 'Ninguém mais marcado para hoje.' : 'Ninguém marcado para hoje.'}</p>{/if}
   </div>
 </section>
 

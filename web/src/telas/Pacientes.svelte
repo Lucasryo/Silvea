@@ -170,8 +170,9 @@
       {#if l.erro}<p class="erro" role="alert">{l.erro} <button class="bt link" onclick={() => l.busca()}>Tentar de novo</button></p>
       {:else if !l.buscou && l.quais !== 'hoje'}<Osso n={10} alto={47} />
       {:else if !vista.length}
-        <Vazio titulo={l.texto.trim() ? `Ninguém com "${l.texto.trim()}"` : 'Nenhuma ficha aqui'} texto={l.texto.trim() ? 'Tente o telefone, o CPF ou só o começo do nome.' : l.quais ? 'Ninguém nesta situação.' : 'A primeira ficha pede só o nome. Dá para trazer todas de uma planilha em Configurações.'}>
+        <Vazio titulo={l.texto.trim() ? `Ninguém com "${l.texto.trim()}"` : 'Nenhuma ficha aqui'} texto={l.texto.trim() ? 'Tente o telefone, o CPF ou só o começo do nome.' : l.quais ? 'Ninguém nesta situação.' : 'A primeira ficha pede só o nome. Quem já tem uma lista traz todas de uma vez.'}>
           {#if edita && !l.quais}<button class="bt" onclick={nova}>{l.texto.trim() && !/\d/.test(l.texto) ? `Criar a ficha de ${l.texto.trim()}` : 'Criar uma ficha'}</button>{/if}
+          {#if !l.texto.trim() && !l.quais && sessao.pode('ConfigurarModulos')}<button class="bt" onclick={() => rota.vai('/importar')}>Trazer de uma planilha</button>{/if}
         </Vazio>
       {:else}
         <Tabela nome="Pacientes" vez={l.quais}>
