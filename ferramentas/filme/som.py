@@ -206,8 +206,29 @@ for c in (0, 1):
 x = (seco + 0.3 * molhado)[:N]
 x[-int(1.4 * TAXA) :] *= np.linspace(1, 0, int(1.4 * TAXA))[:, None]
 x = np.tanh(x / np.percentile(np.abs(x), 99.9) * 1.05) * 0.62
-with wave.open(str(Path(__file__).with_name("som.wav")), "wb") as w:
-    w.setnchannels(2)
-    w.setsampwidth(2)
-    w.setframerate(TAXA)
-    w.writeframes((x * 32767).astype("<i2").tobytes())
+
+
+def grava(nome: str, som: np.ndarray) -> None:
+    with wave.open(str(Path(__file__).with_name(nome)), "wb") as w:
+        w.setnchannels(2)
+        w.setsampwidth(2)
+        w.setframerate(TAXA)
+        w.writeframes((som * 32767).astype("<i2").tobytes())
+
+
+grava("som.wav", x)
+
+# O corte em pé usa a mesma trilha, emendada em começo de compasso: (de, até) no filme deitado.
+VIRA = int(0.03 * TAXA)
+sobe = np.linspace(0, 1, VIRA)[:, None]
+junto = np.zeros((0, 2))
+for de, ate in ((2.4, 4.8), (12.0, 19.2), (43.2, 55.2), (60.6, 66.0)):
+    n = round((ate - de) * TAXA) + VIRA
+    pedaco = x[round(de * TAXA) :][:n].copy()
+    pedaco = np.pad(pedaco, ((0, n - len(pedaco)), (0, 0)))
+    if len(junto):
+        junto[-VIRA:] = junto[-VIRA:] * (1 - sobe) + pedaco[:VIRA] * sobe
+        pedaco = pedaco[VIRA:]
+    junto = np.concatenate((junto, pedaco))
+junto[:VIRA] *= sobe
+grava("som-em-pe.wav", junto[: int(27 * TAXA)])

@@ -6,6 +6,9 @@ const http = require('http');
 const path = require('path');
 // ESCALA=0.5 grava rascunho leve.
 const escala = +(process.env.ESCALA || 1);
+// CORTE=em-pe grava o corte de 1080x1920.
+const emPe = process.env.CORTE === 'em-pe';
+const [largura, altura] = emPe ? [1080, 1920] : [1920, 1080];
 const [saida = 'silvea.mp4', fps = '30', espia] = process.argv.slice(2);
 const raiz = path.resolve(__dirname, '../..');
 const pasta = __dirname + '/quadros';
@@ -18,10 +21,10 @@ const pasta = __dirname + '/quadros';
   fs.mkdirSync(pasta, { recursive: true });
   const b = await chromium.launch({ args: ['--no-proxy-server'] });
   const abre = async () => {
-    const p = await b.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: escala });
+    const p = await b.newPage({ viewport: { width: largura, height: altura }, deviceScaleFactor: escala });
     p.on('console', (m) => m.type() === 'error' && console.log(m.text()));
     p.on('pageerror', (e) => console.log('QUEBROU', e.message));
-    await p.goto(`http://127.0.0.1:${s.address().port}/ferramentas/filme/index.html#grava`);
+    await p.goto(`http://127.0.0.1:${s.address().port}/ferramentas/filme/${emPe ? 'em-pe' : 'index'}.html#grava`);
     await p.evaluate(() => window.pronto);
     return p;
   };
@@ -40,7 +43,7 @@ const pasta = __dirname + '/quadros';
   }));
   await b.close(); s.close();
   if (espia) return;
-  const som = __dirname + '/som.wav';
+  const som = __dirname + (emPe ? '/som-em-pe.wav' : '/som.wav');
   const r = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', fps, '-i', pasta + '/%05d.jpg', ...(fs.existsSync(som) ? ['-i', som, '-c:a', 'aac', '-b:a', '192k', '-shortest'] : []), '-c:v', 'libx264', '-crf', '17', '-preset', 'medium', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', saida], { stdio: 'inherit' });
   process.exitCode = r.status ?? 1;
 })();
