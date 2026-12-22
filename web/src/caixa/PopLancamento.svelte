@@ -40,6 +40,7 @@
       {#each fatos as [k, v] (k)}<div><dt>{k}</dt><dd>{alta(v)}</dd></div>{/each}
     </dl>
     {#if temPapel(l)}<DoPagamento p={{ id: l.id, valor: l.valor, dia: l.dia, paciente: l.paciente, volta: voltou(l) }} />{/if}
+    {#if temPapel(l) && !voltou(l) && sessao.pode('VerFinanceiro')}{#await import('../notas/DaNota.svelte') then { default: DaNota }}<DaNota p={{ id: l.id, valor: l.valor, dia: l.dia, paciente: l.paciente }} />{/await}{/if}
     {#if irmas.length}
       <h3>Outras parcelas neste mês</h3>
       <ul>{#each irmas as x (x.id)}<li><button onclick={(e) => onvai('ver', x, origemDe(e))}><span>{diaCurto(x.dia)}</span><span class="cresce apoio">{x.parcela} de {x.parcelas}</span><Selo l={x} /><b>{reais(x.valor)}</b></button></li>{/each}</ul>
