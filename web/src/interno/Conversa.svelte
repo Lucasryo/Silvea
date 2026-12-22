@@ -96,8 +96,13 @@
       void conversas.busca();
     } catch (e) {
       v = v.map((x) => (x.id === r.id ? { ...r, estado: 'falhou' } : x));
+      void desce();
       if (e instanceof ErroApi && e.status >= 400 && e.status < 500) avisos.ruim(recadoErro(e));
     }
+  }
+  /** A internet voltou: o que ficou para trás vai sozinho, na ordem. O número do recado é o mesmo, então não repete. */
+  async function retoma(): Promise<void> {
+    for (const r of [...(v ?? [])].reverse()) if (r.estado === 'falhou') await envia(r);
   }
   function manda(): void {
     const t = texto.trim();
@@ -128,6 +133,8 @@
     return [...g].map(([q, n]) => `${junta(n)} ${n.length > 1 ? { entendi: 'entenderam', ja_vou: 'já vão', em_10: 'vão em 10 minutos', feito: 'fizeram' }[q] : n[0] === 'Você' ? { entendi: 'entendeu', ja_vou: 'já vai', em_10: 'vai em 10 minutos', feito: 'fez' }[q] : DISSE[q]}`);
   }
 </script>
+
+<svelte:window ononline={() => void retoma()} />
 
 <section aria-label="Conversa: {conversas.nome(canal)}">
   <header>

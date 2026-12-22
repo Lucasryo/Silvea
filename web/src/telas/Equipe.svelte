@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { alertas, DIZ_CARGO, efetivas, estado, GRUPOS, igual, noCargo, PERMS, vira, type Acesso } from '../acesso/permissoes';
   import PopPessoa from '../acesso/PopPessoa.svelte';
+  import DoProfissional from '../cadastro/DoProfissional.svelte';
   import Topo from '../config/Topo.svelte';
   import type { PessoaDaEquipe } from '../gestao/tipos';
   import Chave from '../modulos/Chave.svelte';
@@ -13,6 +14,7 @@
   import { TELAS } from '../nucleo/telas';
   import { primeiro, semAcento } from '../nucleo/texto';
   import type { Id } from '../nucleo/tipos';
+  import Desfazer from '../pecas/Desfazer.svelte';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
@@ -25,7 +27,7 @@
   let novo = $state.raw<Acesso | null>(null);
   let busca = $state('');
   let indo = $state(false);
-  let pop = $state.raw<{ q: 'nova' | 'cargo' | 've' | 'nome' | 'sai'; de: Origem } | null>(null);
+  let pop = $state.raw<{ q: 'nova' | 'cargo' | 've' | 'nome' | 'sai' | 'fator' | 'papel'; de: Origem; atende?: Id } | null>(null);
   let nome = $state('');
   const eu = $derived(sessao.eu!.usuario.id);
   async function carrega(): Promise<void> {
@@ -73,6 +75,17 @@
     novo = null;
     avisos.mostra(`Acesso de ${primeiro(de.nome)} mudado. A pessoa entra de novo já com ele.`, () => void manda(n, era));
   }
+  /** Quem atende tem uma ficha à parte, com conselho e RQE. É ela que sai no papel. */
+  async function papel(quem: Id, de: Origem): Promise<void> {
+    try {
+      const l = (await le<{ itens: { id: Id; ativo: boolean; usuario: { id: Id } | null }[] }>('/profissionais')).itens;
+      const x = l.find((y) => y.usuario?.id === quem);
+      if (x) pop = { q: 'papel', de, atende: x.id };
+      else avisos.ruim('Esta pessoa ainda não atende na agenda.');
+    } catch (e) {
+      avisos.ruim(recado(e));
+    }
+  }
   async function liga(ativo: boolean, fecha?: () => void): Promise<void> {
     const n = await manda(p!, { ativo });
     fecha?.();
@@ -95,9 +108,10 @@
           <button class="bt solto voltar" onclick={() => { novo = null; id = null; }}><Icone nome="esq" t={18} />Toda a equipe</button>
           <header>
             <div class="cresce"><h2>{p.nome}{#if !travada}<button class="bt solto so" aria-label="Mudar o nome" onclick={(e) => { nome = p!.nome; pop = { q: 'nome', de: origemDe(e) }; }}><Icone nome="lapis" t={17} /></button>{/if}</h2>
-              <p class="apoio">{p.email}{p.tem_pin ? '' : '. Ainda sem PIN'}</p></div>
+              <p class="apoio">{p.email}{p.tem_pin ? '' : '. Ainda sem PIN'}{p.fator ? '. Entra com a segunda chave' : ''}</p></div>
             <button class="bt" disabled={travada} onclick={(e) => (pop = { q: 'cargo', de: origemDe(e) })}><span class="apoio">Cargo</span>{nomeCargo(a.cargo)}<Icone nome="baixo" t={16} /></button>
             <button class="bt" onclick={(e) => (pop = { q: 've', de: origemDe(e) })}><Icone nome="olho" t={18} />O que {primeiro(p.nome)} vê</button>
+            {#if p.ativo && (p.cargo === 'Profissional' || p.cargo === 'Enfermagem')}<button class="bt" onclick={(e) => void papel(p!.id, origemDe(e))}><Icone nome="documento" t={18} />Carimbo</button>{/if}
           </header>
           {#if minha}<p class="nota">Este é o seu acesso. Para mudar, peça a outra pessoa da gerência.</p>
           {:else if !p.ativo}<p class="nota linha larga"><span>{primeiro(p.nome)} não entra mais. Nada do que fez se perdeu.</span><button class="bt" disabled={indo} onclick={() => liga(true)}>Deixar entrar de novo</button></p>
@@ -113,6 +127,7 @@
               </section>
             {/each}
           </div>
+          {#if !travada && p.fator}<button class="bt solto sai" onclick={(e) => (pop = { q: 'fator', de: origemDe(e) })}><Icone nome="celular" t={18} />{primeiro(p.nome)} perdeu o celular</button>{/if}
           {#if !travada}<button class="bt solto sai" onclick={(e) => (pop = { q: 'sai', de: origemDe(e) })}><Icone nome="sair" t={18} />{primeiro(p.nome)} saiu da clínica</button>{/if}
           {#if mudou}<div class="barra surge" role="status"><span class="cresce"><b>{a.mais.length} a mais e {a.menos.length} a menos que {nomeCargo(a.cargo)}</b><small>{primeiro(p.nome)} sai dos aparelhos e entra de novo com o acesso novo.</small></span><button class="bt claro" onclick={() => (novo = null)}>Desistir</button><button class="bt branco" disabled={indo} onclick={guarda}>Guardar</button></div>{/if}
         </section>
@@ -130,6 +145,10 @@
   </Pop>
 {:else if pop?.q === 'nome' && p}
   <Pop titulo="Nome" de={pop.de} largura={360} onfecha={() => (pop = null)}>{#snippet children(fecha)}<form class="pilha" onsubmit={async (e) => { e.preventDefault(); if (await manda(p!, { nome: nome.trim() })) fecha(); }}><input class="entrada" aria-label="Nome" maxlength="120" data-foco bind:value={nome} /><button class="bt tinta todo" disabled={indo || nome.trim().length < 2}>Guardar</button></form>{/snippet}</Pop>
+{:else if pop?.atende && p}
+  <Pop titulo="{primeiro(p.nome)} no papel" sub="Toque em qualquer parte do carimbo para mudar." de={pop.de} largura={390} onfecha={() => (pop = null)}>{#snippet children()}<DoProfissional id={pop!.atende!} />{/snippet}</Pop>
+{:else if pop?.q === 'fator' && p}
+  <Desfazer titulo="Tirar a segunda chave de {primeiro(p.nome)}?" sub="Confirme com a pessoa, por voz ou ao vivo. Pedido por mensagem pode ser golpe." volta={['A entrada volta a ser só com a senha.']} junto={['Os aparelhos onde a pessoa está dentro fecham agora.', 'Os códigos de reserva param de valer.']} pede="pin" acao="Tirar a segunda chave" de={pop.de} onfecha={() => (pop = null)} onfaz={async (o) => { const alvo = p!; await pede('POST', `/equipe/${alvo.id}/fator/zerar`, o); await carrega(); avisos.mostra(`${primeiro(alvo.nome)} entra só com a senha e pode ligar outro celular.`); }} />
 {:else if pop?.q === 'sai' && p}
   <Pop titulo="{primeiro(p.nome)} saiu da clínica?" de={pop.de} largura={380} onfecha={() => (pop = null)}>{#snippet children(fecha)}<ul class="efeito"><li>Os aparelhos dessa pessoa fecham na hora.</li><li>O que ela escreveu e assinou continua com o nome dela.</li><li>Dá para deixar entrar de novo quando quiser.</li></ul><button class="bt critico todo" data-foco disabled={indo} onclick={() => liga(false, fecha)}>Encerrar o acesso</button>{/snippet}</Pop>{/if}
 

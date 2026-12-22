@@ -1,10 +1,10 @@
 /**
- * QR em bytes, correção M, versões 1 a 10 (até 213 letras). Feito aqui porque o endereço traz um segredo:
+ * QR em bytes, correção M, versões 1 a 15 (até 412 letras). Feito aqui porque o endereço traz um segredo:
  * ele não pode passar por serviço de fora, e uma biblioteca pesaria mais que a tela.
  */
 /** Por versão: letras de correção por bloco, blocos curtos, dados por bloco curto, blocos longos (um dado a mais). */
-const V = [[10, 1, 16, 0], [16, 1, 28, 0], [26, 1, 44, 0], [18, 2, 32, 0], [24, 2, 43, 0], [16, 4, 27, 0], [18, 4, 31, 0], [22, 2, 38, 2], [22, 3, 36, 2], [26, 4, 43, 1]] as const;
-const ALINHA = [[], [6, 18], [6, 22], [6, 26], [6, 30], [6, 34], [6, 22, 38], [6, 24, 42], [6, 26, 46], [6, 28, 50]];
+const V = [[10, 1, 16, 0], [16, 1, 28, 0], [26, 1, 44, 0], [18, 2, 32, 0], [24, 2, 43, 0], [16, 4, 27, 0], [18, 4, 31, 0], [22, 2, 38, 2], [22, 3, 36, 2], [26, 4, 43, 1], [30, 1, 50, 4], [22, 6, 36, 2], [22, 8, 37, 1], [24, 4, 40, 5], [24, 5, 41, 5]] as const;
+const ALINHA = [[], [6, 18], [6, 22], [6, 26], [6, 30], [6, 34], [6, 22, 38], [6, 24, 42], [6, 26, 46], [6, 28, 50], [6, 30, 54], [6, 32, 58], [6, 34, 62], [6, 26, 46, 66], [6, 26, 48, 70]];
 
 const EXP = new Uint8Array(512);
 const LOG = new Uint8Array(256);

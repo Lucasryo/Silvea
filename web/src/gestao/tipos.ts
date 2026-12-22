@@ -115,7 +115,7 @@ export interface Regras {
   pecas: { quando: PecaQuando[]; acoes: PecaAcao[]; exceto: PecaExceto[] };
 }
 
-export interface PessoaDaEquipe { id: Id; nome: string; email: string; cargo: Cargo; permissoes: string[]; mais: string[]; menos: string[]; ativo: boolean; tem_pin: boolean; versao: number }
+export interface PessoaDaEquipe { id: Id; nome: string; email: string; cargo: Cargo; permissoes: string[]; mais: string[]; menos: string[]; ativo: boolean; tem_pin: boolean; /** Segunda chave ligada. */ fator?: boolean; versao: number }
 export interface Registro { id: Id; quando: Instante; usuario: Alguem | null; acao: string; alvo: string; alvo_id: Id | null; detalhe: Record<string, unknown> | null }
 export interface SessaoAberta { id: Id; pessoa: Alguem & { cargo: Cargo }; aparelho: { tipo: 'pc' | 'cel' | 'tab' | 'outro'; nome: string }; desde: Instante; visto_em: Instante; minha: boolean; sinais: { id: 'aparelho_novo' | 'hora'; texto: string }[] }
 export interface Acessos { sessoes: SessaoAberta[]; recusadas: { pessoa: Alguem | null; tentativas: number; presa: boolean; ultima_em: Instante }[] }

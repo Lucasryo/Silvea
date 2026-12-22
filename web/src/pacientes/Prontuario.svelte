@@ -10,13 +10,14 @@
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import type { NomeIcone } from '../pecas/icones';
+  import Arquivos from './Arquivos.svelte';
   import { faz, marcos, novos, type Marco } from './diz';
 
   /**
    * O prontuário vem lacrado: abrir é um gesto, porque fica no histórico com nome e hora.
    * Aberto, a alergia vem antes de tudo, e o que os outros fizeram desde a sua última consulta vem marcado.
    */
-  const { id, nome }: { id: Id; nome: string } = $props();
+  const { id, nome, vez, onmudou }: { id: Id; nome: string; vez: number; onmudou: () => void } = $props();
   let aberto = $state(false);
   let indo = $state(false);
   let erro = $state('');
@@ -88,6 +89,9 @@
       <Icone nome="dir" t={18} />
     </button>
 
+    {#await import('./Exames.svelte') then { default: Exames }}<div class="cartao mesa"><Exames {id} {vez} {onmudou} /></div>{/await}
+    <Arquivos {id} {nome} {vez} {onmudou} />
+
     <div class="linha larga quebra cab">
       <h2 id="t-pront">O que já aconteceu</h2>
       <div class="linha quebra" role="group" aria-label="Mostrar">
@@ -126,6 +130,10 @@
 {/if}
 
 <style>
+  .mesa {
+    margin: 14px 0;
+    padding: 12px 20px;
+  }
   .lacre {
     position: relative;
     display: flex;

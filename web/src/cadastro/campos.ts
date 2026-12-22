@@ -1,0 +1,131 @@
+import { cpf, telefone } from '../pacientes/diz';
+
+/** Um campo das fichas, como o servidor o conhece em `cadastro/src/fichas.rs`. */
+export interface Def {
+  id: string;
+  nome: string;
+  tipo?: 'text' | 'tel' | 'date' | 'email' | 'opcao' | 'longo';
+  maximo?: number;
+  arruma?: (t: string) => string;
+  /** Para `opcao`: o que o servidor guarda e o que a pessoa lê. */
+  opcoes?: { v: string; t: string }[];
+  /** Uma palavra de ajuda embaixo. */
+  dica?: string;
+  /** Ocupa a linha inteira. Sem isso, dois curtos dividem a linha. */
+  largo?: boolean;
+  completa?: string;
+}
+export type Valores = Record<string, unknown>;
+export interface FichaBase extends Valores {
+  versao: number;
+  faltam: Record<string, string[]>;
+}
+
+export const cep = (t: string): string => t.replace(/\D/g, '').slice(0, 8).replace(/^(\d{5})(\d)/, '$1-$2');
+export const maiuscula = (t: string): string => t.toUpperCase();
+const numeros = (n: number) => (t: string): string => t.replace(/\D/g, '').slice(0, n);
+export function cnpj(t: string): string {
+  const n = t.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 14);
+  return n.replace(/^(.{2})(.)/, '$1.$2').replace(/^(.{6})(.)/, '$1.$2').replace(/^(.{10})(.)/, '$1/$2').replace(/^(.{15})(.)/, '$1-$2');
+}
+
+const LUGAR: Def[] = [
+  { id: 'rua', nome: 'Rua', maximo: 160, largo: true, completa: 'address-line1' },
+  { id: 'numero', nome: 'Número', maximo: 20 },
+  { id: 'complemento', nome: 'Complemento', maximo: 80 },
+  { id: 'bairro', nome: 'Bairro', maximo: 80 },
+  { id: 'cep', nome: 'CEP', tipo: 'tel', maximo: 9, arruma: cep },
+  { id: 'cidade', nome: 'Cidade', maximo: 80 },
+  { id: 'uf', nome: 'Estado', maximo: 2, arruma: maiuscula },
+];
+const IBGE: Def = { id: 'ibge', nome: 'Código do município', tipo: 'tel', maximo: 7, arruma: numeros(7) };
+
+/** A ficha do paciente em blocos do tamanho de uma pergunta de balcão. */
+export type Bloco = 'endereco' | 'emergencia' | 'responsavel' | 'convenio' | 'pessoa' | 'conheceu' | 'recado';
+export const BLOCOS: Record<Bloco, { nome: string; pergunta: string; campos: Def[] }> = {
+  endereco: { nome: 'Endereço', pergunta: 'Onde mora?', campos: [...LUGAR, IBGE] },
+  emergencia: {
+    nome: 'Contato de emergência',
+    pergunta: 'Para quem ligar numa emergência?',
+    campos: [
+      { id: 'emergencia_nome', nome: 'Nome', maximo: 160, largo: true },
+      { id: 'emergencia_parentesco', nome: 'É o quê da pessoa', maximo: 40 },
+      { id: 'emergencia_telefone', nome: 'Telefone', tipo: 'tel', maximo: 16, arruma: telefone },
+    ],
+  },
+  responsavel: {
+    nome: 'Responsável',
+    pergunta: 'Quem responde por esta pessoa?',
+    campos: [
+      { id: 'responsavel_nome', nome: 'Nome', maximo: 160, largo: true },
+      { id: 'responsavel_parentesco', nome: 'É o quê da pessoa', maximo: 40 },
+      { id: 'responsavel_cpf', nome: 'CPF', tipo: 'tel', maximo: 14, arruma: cpf },
+      { id: 'responsavel_telefone', nome: 'Telefone', tipo: 'tel', maximo: 16, arruma: telefone },
+    ],
+  },
+  convenio: { nome: 'Carteirinha', pergunta: 'Número da carteirinha', campos: [{ id: 'carteirinha', nome: 'Carteirinha do convênio', maximo: 40, largo: true }] },
+  pessoa: {
+    nome: 'Registro',
+    pergunta: 'Como está no documento?',
+    campos: [
+      { id: 'mae', nome: 'Nome da mãe', maximo: 160, largo: true },
+      { id: 'sexo', nome: 'Sexo de registro', tipo: 'opcao', largo: true, opcoes: [{ v: 'feminino', t: 'Feminino' }, { v: 'masculino', t: 'Masculino' }, { v: 'intersexo', t: 'Intersexo' }] },
+      { id: 'tratamento', nome: 'Como quer ser tratado', maximo: 60, largo: true, dica: 'Por exemplo: ela, ele, senhora.' },
+    ],
+  },
+  conheceu: { nome: 'Como nos conheceu', pergunta: 'Como conheceu a clínica?', campos: [{ id: 'conheceu', nome: 'Como conheceu', maximo: 80, largo: true }] },
+  recado: { nome: 'Recado de balcão', pergunta: 'O que a recepção precisa saber?', campos: [{ id: 'observacao', nome: 'Recado', tipo: 'longo', maximo: 500, largo: true, dica: 'Toda a equipe vê. Nada de saúde aqui: isso é prontuário.' }] },
+};
+export const PARENTESCO = ['Mãe', 'Pai', 'Filha', 'Filho', 'Esposa', 'Marido', 'Irmã', 'Irmão'];
+export const CONHECEU = ['Indicação de paciente', 'Indicação de médico', 'Google', 'Instagram', 'Convênio', 'Passou na frente'];
+
+export const CONSELHOS = ['CRM', 'CRO', 'COREN', 'CREFITO', 'CRP', 'CRN', 'CRF', 'CREFONO', 'CRBM', 'CREF', 'CRESS', 'CRTR'];
+export const DE_QUEM_ASSINA: Record<'conselho' | 'cpf' | 'contato', { nome: string; campos: Def[] }> = {
+  conselho: {
+    nome: 'Registro no conselho',
+    campos: [
+      { id: 'conselho', nome: 'Conselho', tipo: 'opcao', largo: true, opcoes: CONSELHOS.map((v) => ({ v, t: v })) },
+      { id: 'numero', nome: 'Número', maximo: 20, arruma: maiuscula },
+      { id: 'uf', nome: 'Estado', maximo: 2, arruma: maiuscula },
+    ],
+  },
+  cpf: { nome: 'CPF de quem assina', campos: [{ id: 'cpf', nome: 'CPF', tipo: 'tel', maximo: 14, arruma: cpf, largo: true, dica: 'Só aparece na receita de controle.' }] },
+  contato: {
+    nome: 'Contato no papel',
+    campos: [
+      { id: 'endereco', nome: 'Endereço', maximo: 200, largo: true, dica: 'Numa linha, como sai na folha.' },
+      { id: 'telefone', nome: 'Telefone', tipo: 'tel', maximo: 16, arruma: telefone, largo: true },
+    ],
+  },
+};
+export type DaClinica = 'nome' | 'lugar' | 'fiscal' | 'contato' | 'tecnico';
+export const DA_CLINICA: Record<DaClinica, { nome: string; campos: Def[] }> = {
+  nome: { nome: 'Nome da clínica', campos: [{ id: 'nome', nome: 'Nome', maximo: 80, largo: true, dica: 'Como a equipe e os pacientes conhecem.' }, { id: 'subtitulo', nome: 'Embaixo do nome', maximo: 60, largo: true, dica: 'Por exemplo: Clínica integrada.' }] },
+  lugar: { nome: 'Endereço da clínica', campos: [...LUGAR, IBGE] },
+  fiscal: {
+    nome: 'Registro da empresa',
+    campos: [
+      { id: 'razao_social', nome: 'Razão social', maximo: 160, largo: true },
+      { id: 'cnpj', nome: 'CNPJ', maximo: 18, arruma: cnpj, largo: true },
+      { id: 'inscricao_municipal', nome: 'Inscrição municipal', maximo: 30 },
+      { id: 'cnes', nome: 'CNES', tipo: 'tel', maximo: 7, arruma: numeros(7) },
+    ],
+  },
+  contato: { nome: 'Contato da clínica', campos: [{ id: 'telefone', nome: 'Telefone', tipo: 'tel', maximo: 16, arruma: telefone, largo: true }, { id: 'email', nome: 'E-mail', tipo: 'email', maximo: 160, largo: true }] },
+  tecnico: { nome: 'Responsável técnico', campos: [{ id: 'responsavel_nome', nome: 'Nome', maximo: 160, largo: true }, { id: 'responsavel_registro', nome: 'Registro', maximo: 40, largo: true, dica: 'Por exemplo: CRM 000000 SP.' }] },
+};
+
+const t = (f: Valores, k: string): string => (typeof f[k] === 'string' ? (f[k] as string) : '');
+/** O endereço numa linha, do jeito que o timbre escreve. Vazio quando não há rua nem cidade. */
+export function numaLinha(f: Valores): string {
+  if (!t(f, 'rua') && !t(f, 'cidade')) return '';
+  const a = [t(f, 'rua'), t(f, 'numero'), t(f, 'complemento'), t(f, 'bairro')].filter(Boolean).join(', ');
+  return [a, [t(f, 'cidade'), t(f, 'uf')].filter(Boolean).join(' '), t(f, 'cep') && `CEP ${cep(t(f, 'cep'))}`].filter(Boolean).join(', ');
+}
+/** "Lia Coelho, filha". */
+export const quemE = (f: Valores, k: 'emergencia' | 'responsavel'): string => [t(f, `${k}_nome`), t(f, `${k}_parentesco`).toLowerCase()].filter(Boolean).join(', ');
+export const vazio = (f: Valores, b: Bloco): boolean => BLOCOS[b].campos.every((c) => !f[c.id]);
+
+const NOMES: Record<string, string> = Object.fromEntries([...LUGAR, IBGE, ...BLOCOS.pessoa.campos, ...DA_CLINICA.fiscal.campos].map((c) => [c.id, c.id === 'cep' || c.id === 'cnpj' || c.id === 'cnes' ? c.nome : c.nome.toLowerCase()]));
+/** "rua, número e CEP", para dizer o que falta. */
+export const nomeDoCampo = (id: string): string => NOMES[id] ?? { cpf: 'CPF', responsavel_nome: 'nome', responsavel_cpf: 'CPF', responsavel_parentesco: 'parentesco', conselho: 'conselho', endereco: 'endereço', telefone: 'telefone', responsavel_registro: 'registro do responsável técnico' }[id] ?? id;

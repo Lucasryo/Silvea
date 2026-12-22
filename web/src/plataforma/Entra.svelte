@@ -1,5 +1,6 @@
 <script lang="ts">
   import { ErroApi, pede, recado } from '../nucleo/api';
+  import type { Falta } from '../acesso/tipos';
   import Gota from '../pecas/Gota.svelte';
   const { onentrou }: { onentrou: () => Promise<void> } = $props();
   let email = $state('');
@@ -7,7 +8,8 @@
   let erro = $state('');
   let indo = $state(false);
   let espera = $state(0);
-  let campo: HTMLInputElement;
+  let falta = $state.raw<Falta | null>(null);
+  let campo = $state<HTMLInputElement>();
   $effect(() => {
     if (!espera) return;
     const t = setTimeout(() => espera--, 1000);
@@ -18,19 +20,27 @@
     indo = true;
     erro = '';
     try {
-      await pede('POST', '/plataforma/entrar', { email, senha }, { publica: true });
-      await onentrou();
+      falta = await pede<Falta>('POST', '/plataforma/entrar', { email, senha }, { publica: true });
+      senha = '';
+      indo = false;
     } catch (x) {
       if (x instanceof ErroApi && x.codigo === 'muitas_tentativas') espera = Math.max(5, x.segundos);
       else erro = recado(x);
       senha = '';
       indo = false;
-      campo.focus();
+      campo?.focus();
     }
   }
 </script>
 
 <main>
+  {#if falta}
+    <div class="fator">
+      {#await import('../acesso/Fator.svelte') then { default: Fator }}
+        <Fator veio={falta} base="/plataforma/entrar" de="Plataforma Silvea, {email}" onpassou={onentrou} onvolta={(r) => { falta = null; erro = r ?? ''; }} />
+      {/await}
+    </div>
+  {:else}
   <form class="sobe" onsubmit={entra}>
     <span class="gota"><Gota t={64} /></span>
     <h1>A casa das clínicas.</h1>
@@ -41,6 +51,7 @@
     {#if espera}<p class="erro" role="alert">Muitas tentativas. Volte em {espera} segundos.</p>{/if}
     <button class="bt tinta todo" disabled={indo || espera > 0}>Entrar</button>
   </form>
+  {/if}
 </main>
 
 <style>
@@ -49,6 +60,9 @@
     place-items: center;
     min-height: 100dvh;
     padding: 24px;
+  }
+  .fator {
+    width: min(400px, 100%);
   }
   form {
     display: grid;

@@ -1,0 +1,69 @@
+import { ErroApi } from './api';
+
+/** Arquivo que sobe e arquivo que desce. Fica fora de `api.ts` porque só algumas telas precisam. */
+const BASE = '/api/v1';
+
+function erro(status: number, corpo: string): ErroApi {
+  try {
+    const e = (JSON.parse(corpo) as { erro?: { codigo?: string; mensagem?: string } }).erro;
+    if (e?.codigo) return new ErroApi(status, e.codigo, e.mensagem ?? 'Algo falhou aqui.');
+  } catch {
+    /* corpo que não é nosso */
+  }
+  if (status === 413) return new ErroApi(413, 'arquivo_grande', 'O arquivo é grande demais.');
+  return new ErroApi(status, status ? 'interno' : 'sem_conexao', status ? 'Algo falhou aqui. Tente de novo.' : 'A conexão caiu no meio do envio. Tente de novo.');
+}
+
+/** Manda o arquivo inteiro no corpo e conta quanto já foi, de 0 a 1. Com `id` na busca, repetir não duplica. */
+export function envia<T>(caminho: string, arquivo: Blob, andou?: (parte: number) => void): Promise<T> {
+  return new Promise((ok, nao) => {
+    const x = new XMLHttpRequest();
+    x.open('POST', BASE + caminho);
+    x.setRequestHeader('x-silvea', '1');
+    x.setRequestHeader('content-type', 'application/octet-stream');
+    x.upload.onprogress = (e) => e.lengthComputable && andou?.(e.loaded / e.total);
+    x.onerror = () => nao(erro(0, ''));
+    x.onload = () => (x.status < 300 ? ok(JSON.parse(x.responseText) as T) : nao(erro(x.status, x.responseText)));
+    x.send(arquivo);
+  });
+}
+
+/** Pega um arquivo do servidor. O nome vem do cabeçalho, quando há. */
+export async function pega(caminho: string, corpo?: unknown): Promise<{ blob: Blob; nome: string }> {
+  let r: Response;
+  try {
+    r = await fetch(BASE + caminho, corpo === undefined ? { credentials: 'same-origin' } : { method: 'POST', credentials: 'same-origin', headers: { 'x-silvea': '1', 'content-type': 'application/json' }, body: JSON.stringify(corpo) });
+  } catch {
+    throw new ErroApi(0, 'sem_conexao', 'Sem conexão com o servidor. Confira a internet.');
+  }
+  if (!r.ok) throw erro(r.status, await r.text());
+  const c = r.headers.get('content-disposition') ?? '';
+  const nome = /filename\*=UTF-8''([^;]+)/i.exec(c)?.[1];
+  let blob: Blob;
+  try {
+    blob = await r.blob();
+  } catch {
+    throw new ErroApi(0, 'sem_conexao', 'O arquivo chegou pela metade. Tente de novo.');
+  }
+  return { blob, nome: nome ? decodeURIComponent(nome) : (/filename="?([^";]+)/i.exec(c)?.[1] ?? '') };
+}
+
+/**
+ * O endereço para mostrar dentro da tela. O tipo sai do conteúdo, não do que o servidor ou o arquivo dizem:
+ * só PDF e imagem de verdade viram `blob:`, e nada que rode.
+ */
+export async function paraVer(blob: Blob): Promise<{ url: string; tipo: 'pdf' | 'imagem' } | null> {
+  const b = new Uint8Array(await blob.slice(0, 12).arrayBuffer());
+  const t = String.fromCharCode(...b);
+  const tipo = t.startsWith('%PDF-') ? 'application/pdf' : t.startsWith('\xff\xd8\xff') ? 'image/jpeg' : t.startsWith('\x89PNG') ? 'image/png' : t.startsWith('RIFF') && t.slice(8) === 'WEBP' ? 'image/webp' : '';
+  return tipo ? { url: URL.createObjectURL(new Blob([blob], { type: tipo })), tipo: tipo === 'application/pdf' ? 'pdf' : 'imagem' } : null;
+}
+export function guardaNoAparelho(blob: Blob, nome: string): void {
+  const u = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = u;
+  a.download = nome;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(u), 4000);
+}
+export const tamanho = (n: number): string => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1).replace('.', ',')} MB`);

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { tick } from 'svelte';
+  import type { Falta } from '../acesso/tipos';
   import { ErroApi, recado } from '../nucleo/api';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
@@ -19,8 +21,9 @@
   let entrou = $state(false);
   let espera = $state(0);
   let ajuda = $state<Origem | null>(null);
-  let campoEmail: HTMLInputElement;
-  let campoSenha: HTMLInputElement;
+  let falta = $state.raw<Falta | null>(null);
+  let campoEmail = $state<HTMLInputElement>();
+  let campoSenha = $state<HTMLInputElement>();
 
   const oi = $derived(saudacao(sessao.minuto));
   const apoio = $derived(
@@ -35,7 +38,8 @@
     [[7, 8, 5], [18, 12, 5], [33, 5, 5], [52, 13, 5], [69, 6, 5], [82, 10, 5]],
     [[3, 6, 6], [12, 9, 6], [26, 11, 6], [47, 9, 6], [60, 6, 6], [70, 12, 6]],
   ] as const;
-  const agora = $derived(Math.max(3, Math.min(97, ((sessao.minuto - 420) / 720) * 100)));
+  const aberto = $derived(sessao.minuto >= 450 && sessao.minuto <= 1110);
+  const agora = $derived(aberto ? ((sessao.minuto - 420) / 720) * 100 : sessao.minuto < 450 ? 0 : 100);
 
   $effect(() => {
     if (!espera) return;
@@ -43,30 +47,35 @@
     return () => clearTimeout(t);
   });
 
+  function vai(): void {
+    entrou = true;
+    const parado = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    setTimeout(() => rota.vai(destino(volta), true), parado ? 0 : 620);
+  }
   async function entra(e: SubmitEvent): Promise<void> {
     e.preventDefault();
     if (indo || espera) return;
     erro = '';
     if (!email.trim()) {
       erro = 'Escreva o seu e-mail.';
-      return campoEmail.focus();
+      return campoEmail?.focus();
     }
     if (!senha) {
       erro = 'Escreva a sua senha.';
-      return campoSenha.focus();
+      return campoSenha?.focus();
     }
     indo = true;
     try {
-      await sessao.entra(email, senha);
-      entrou = true;
-      const parado = matchMedia('(prefers-reduced-motion: reduce)').matches;
-      setTimeout(() => rota.vai(destino(volta), true), parado ? 0 : 620);
+      falta = await sessao.entra(email, senha);
+      senha = '';
+      indo = false;
+      if (!falta) vai();
     } catch (x) {
       indo = false;
       if (x instanceof ErroApi && x.codigo === 'muitas_tentativas') espera = Math.max(5, x.segundos);
       else erro = recado(x);
       senha = '';
-      campoSenha.focus();
+      campoSenha?.focus();
     }
   }
 </script>
@@ -74,6 +83,13 @@
 <main class={{ entrou }}>
   <div class="marca linha sobe"><Logo t={30} /><strong>{clinica.nome}</strong></div>
 
+  {#if falta}
+    <div class="fator">
+      {#await import('../acesso/Fator.svelte') then { default: Fator }}
+        <Fator veio={falta} base="/entrar" de="{clinica.nome}, {email}" confia={falta.falta === 'codigo'} onpassou={async () => { await sessao.abre(); vai(); }} onvolta={async (r) => { falta = null; erro = r ?? ''; await tick(); campoSenha?.focus(); }} />
+      {/await}
+    </div>
+  {:else}
   <form onsubmit={entra} novalidate>
     <div class="sobe" style:--i="1">
       <h1>{espera ? 'Uma pausa.' : `${oi}.`}</h1>
@@ -102,12 +118,13 @@
       {#if indo}<span class="girando"><Icone nome="historia" t={18} /></span>Entrando{:else}Entrar{/if}
     </button>
   </form>
+  {/if}
   <div class="dia" aria-hidden="true">
     <div class="estantes">
       {#each DIA as linha, i (i)}
         <div>{#each linha as [x, l, p], k (k)}<i class={{ foi: x + l < agora, vez: x <= agora && x + l >= agora }} style:left="{x}%" style:width="{l - 0.8}%" style:--p="var(--pasta-{p})" style:--i={i + k * 2}></i>{/each}</div>
       {/each}
-      <b style:left="{agora}%"><span>{hora(sessao.minuto)}</span></b>
+      {#if aberto}<b style:left="{agora}%"><span>{hora(sessao.minuto)}</span></b>{/if}
     </div>
   </div>
 </main>
@@ -142,6 +159,15 @@
     padding-left: 12px;
     border-left: 1px solid var(--linha-forte);
     font-weight: 500;
+  }
+  .fator {
+    width: min(400px, 100%);
+    margin: auto 0;
+    padding: 32px 0 calc(15vh + 20px);
+    transition: opacity 260ms;
+  }
+  .entrou .fator {
+    opacity: 0;
   }
   form {
     display: grid;

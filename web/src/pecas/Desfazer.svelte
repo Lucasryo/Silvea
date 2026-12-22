@@ -24,10 +24,11 @@
     onfecha: () => void;
   }
   const { titulo, sub = '', volta, junto = [], fica = [], naoVolta = '', pede = 'nada', acao = 'Desfazer', de, onfaz, onfecha }: Props = $props();
+  // O servidor pede de 5 a 200 letras.
   let motivo = $state('');
   let indo = $state(false);
   let erro = $state('');
-  const pronto = $derived(pede === 'nada' || motivo.trim().length > 2);
+  const pronto = $derived(pede === 'nada' || motivo.trim().length > 4);
 
   async function faz(fecha: () => void): Promise<void> {
     indo = true;
@@ -59,7 +60,7 @@
         {@render lista('O que volta', volta, 'volta', 0)}
         {@render lista('Vai junto', junto, 'junto', 1)}
         {@render lista('O que fica', fica, 'fica', 2)}
-        {#if pede !== 'nada'}<label class="campo"><span>Por que desfazer?</span><input class="entrada" maxlength="200" data-foco bind:value={motivo} /></label>{/if}
+        {#if pede !== 'nada'}<label class="campo"><span>Por quê?</span><input class="entrada" maxlength="200" data-foco bind:value={motivo} /></label>{/if}
         {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
         {#if pede === 'pin'}<Pin {acao} {pronto} onassina={async (pin) => { await onfaz({ motivo: motivo.trim(), pin }); fecha(); }} />
         {:else}<button class="bt tinta todo" data-foco={pede === 'nada' || undefined} disabled={!pronto || indo} onclick={() => faz(fecha)}><Icone nome="historia" t={18} />{acao}</button>{/if}
