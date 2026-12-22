@@ -88,3 +88,16 @@ impl App {
         Ok(self.banco.begin_with(AssertSqlSafe(sql)).await?)
     }
 }
+
+#[cfg(test)]
+mod testes {
+    use super::MIGRACOES;
+
+    /// Dois ramos que somam a mesma migração derrubam todos os testes com um erro de chave. Aqui sai o número.
+    #[test]
+    fn cada_migracao_tem_o_seu_numero() {
+        let v: Vec<i64> = MIGRACOES.iter().map(|m| m.version).collect();
+        let repetidas: Vec<_> = v.windows(2).filter(|p| p[0] >= p[1]).map(|p| p[1]).collect();
+        assert!(repetidas.is_empty(), "número de migração repetido: {repetidas:?}");
+    }
+}
