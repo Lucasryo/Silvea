@@ -78,9 +78,11 @@ describe('toda ação que o servidor registra tem frase de gente', () => {
   const raiz = new URL('../../../servidor/crates/', import.meta.url);
   const rs = readdirSync(raiz, { recursive: true, encoding: 'utf8' }).filter((f) => f.includes('/src/') && f.endsWith('.rs')).map((f) => readFileSync(new URL(f, raiz), 'utf8')).join('\n');
   const acoes = [...rs.matchAll(/Acao::nova\(\s*"([a-z_]+)",\s*"([a-z_]+)"/g)].map((m) => ({ alvo: m[1]!, acao: m[2]! }));
+  // O que não se desfaz fica fora da tabela, mas também vai para o histórico.
+  for (const m of rs.matchAll(/registra\([^;]*?"([a-z_]+)",\s*\("([a-z_]+)",/g)) if (!acoes.some((a) => a.alvo === m[2] && a.acao === m[1])) acoes.push({ alvo: m[2]!, acao: m[1]! });
   it('acha o registro do servidor', () => expect(acoes.length).toBeGreaterThan(100));
   // Verbo solto, sem dizer a coisa, é sinal de que a frase saiu do nome interno.
-  it.each(acoes)('$alvo.$acao', (a) => {
+  it.each(acoes.map((a) => [`${a.alvo}.${a.acao}`, a] as const))('%s', (_, a) => {
     const f = frase(a);
     expect(f).toMatch(/ /);
     expect(f).not.toMatch(/_|\b(lancou|comecou|convenio|servico|medico)\b/);
