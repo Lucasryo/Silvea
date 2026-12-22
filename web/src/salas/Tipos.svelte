@@ -19,7 +19,7 @@
 
   /** Os tipos numa tabela que se escreve no lugar. A linha em que a pessoa está aparece ao lado, como fica na agenda. */
   const { c, novo = null }: { c: Catalogo; novo?: Id | null } = $props();
-  const lado = new MediaQuery('min-width: 1181px', true);
+  const lado = new MediaQuery('min-width: 1400px', true);
   const cel = new MediaQuery('max-width: 760px', false);
   const v = $derived(c.em('tipos'));
   const fora = $derived(c.fora('tipos'));
@@ -77,8 +77,8 @@
 <style>
   .lado {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 336px;
-    gap: 20px;
+    grid-template-columns: minmax(0, 1fr) 320px;
+    gap: 16px;
     align-items: start;
   }
   aside {
@@ -128,13 +128,17 @@
     min-width: 86px;
   }
   .volta {
-    min-width: 92px;
+    min-width: 93px;
   }
   th.num {
     padding-right: 13px;
   }
   .vez td {
     background: var(--suave);
+  }
+  /* A sobra da tabela vai para o nome. */
+  th.nome {
+    width: 99%;
   }
   .indo {
     opacity: 0.75;
