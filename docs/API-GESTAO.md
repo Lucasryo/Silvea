@@ -156,16 +156,17 @@ Sem sessão. O segredo vem do `#` do endereço e vai no cabeçalho `x-link`, com
 | `POST /p/preconsulta/enviar` | `{versao, enviada}`. 422 `falta_responder`. Alergia nova, cadastro mudado e alergia registrada que o paciente nega viram aviso, nunca registro |
 | `POST /p/chegada` | Com link de `chegada` ou de `preconsulta`: `{situacao, inicio, profissional, chegou_em, posicao, previsao}`. Marca `chegou`; repetir devolve a mesma chegada. 409 `ainda_nao` antes do dia |
 | `POST /p/atraso` `{minutos}` | "Vou me atrasar", com os mesmos links. De 5 a 90, e 0 tira o aviso. Devolve o mesmo de `/p/chegada`, com `atraso_min` e, para quem ainda não chegou, `casa_atrasada_min` (quanto a agenda corre atrasada, a partir de 10 minutos). A agenda recebe na hora, e remarcar apaga o aviso. 409 `ainda_nao`, `passou` |
-| `POST /p/presenca` `{resposta: vou, nao_vou ou outro_dia}` | Antes da hora, com os mesmos links. `vou` confirma, `nao_vou` desmarca, `outro_dia` desmarca e põe a pessoa na lista de espera. Devolve o mesmo de `/p/chegada`; desmarcado por ela vem com `pode_voltar`, e `vou` traz de volta enquanto o horário estiver livre: senão, 409 `horario_ocupado`. 409 `passou`, `mudou`. A chegada e o atraso de horário desmarcado dão 409 `desmarcado` |
+| `POST /p/presenca` `{resposta: vou, nao_vou ou outro_dia, compromisso_id?}` | Antes da hora, com os mesmos links e com o de `agendar`, que manda em `compromisso_id` qual dos horários da pessoa. `vou` confirma, `nao_vou` desmarca, `outro_dia` desmarca e põe a pessoa na lista de espera. Devolve o mesmo de `/p/chegada`; desmarcado por ela vem com `pode_voltar`, e `vou` traz de volta enquanto o horário estiver livre: senão, 409 `horario_ocupado`. 409 `passou`, `mudou`. A chegada e o atraso de horário desmarcado dão 409 `desmarcado` |
 | `POST /p/documento/assinar` `{nome, traco?}` | `{situacao, assinado_em, assinado_por}`. `traco` é o caminho do desenho (`M10 20 L30 40`); sem ele vale o nome escrito. 422 `falta_nome`, `falta_assinar`, `desenho_invalido`. 409 `ja_assinado`, `so_leitura` |
+| `GET /p/papel?folha` | O PDF com a assinatura digital, o mesmo que a farmácia confere. Só com link de `documento` ou `receita`, e só as folhas que vieram em `pdfs`. 404 para as outras |
 | `POST /p/orcamento/resposta` `{resposta: quero, pensando ou nao_quero, texto?}` | Vira aviso para a equipe, não fecha sozinho. 409 `orcamento_fechado` |
 | `POST /p/vagas` `{tipo_id, profissional_id?, de}` [módulo `agendamento_online`] | Sete dias a partir de `de`: `{itens: [{profissional_id, inicio, fim}]}`, até 60, de daqui a duas horas até 60 dias |
 | `POST /p/agendar` `{id?, tipo_id, profissional_id, inicio}` [módulo `agendamento_online`] | 201 `{id, inicio, situacao}`. Só em horário livre da lista. 409 `horario_ocupado`, `ja_marcou` com dois horários futuros marcados por aqui |
 
 `/p/abrir` por assunto:
 - `agendar`: `{tipos: [{id, nome, duracao_min, preparo, profissionais: [{id, nome}]}], marcados: [{id, inicio, tipo, profissional}]}`. Só tipos com `online: true`. O link sai de `POST /links {assunto: agendar, assunto_id: o paciente}` e vale 7 dias
-- `documento`: `{tipo, titulo, texto, situacao, emitido_em, resumo_hash, assinado_em, assinado_por, profissional}`
-- `receita`: `{assinada_em, resumo_hash, itens, profissional}`, sem os avisos da equipe
+- `documento`: `{tipo, titulo, texto, situacao, emitido_em, resumo_hash, assinado_em, assinado_por, profissional, pdfs}`. `pdfs` são as folhas com assinatura digital, `[{folha, titulo}]`: vazio quando saiu para assinar à mão
+- `receita`: `{assinada_em, resumo_hash, itens, profissional, pdfs}`, sem os avisos da equipe
 - `orcamento`: `{titulo, situacao, total, desconto, parcelas, valido_ate, profissional, itens, resposta, a_pagar}`. `a_pagar` só depois que a clínica fecha: a próxima parcela em aberto, `{valor, vence_em, parcela, parcelas, pix: {codigo, nome, qr} ou null}`
 - `preconsulta`: `{inicio, situacao, chegou_em, profissional, respostas, enviada_em, conferida, versao, cadastro: {nome, telefone_final, email, convenio}, termo}`, com o e-mail coberto
 - `chegada`: o mesmo de `POST /p/chegada`

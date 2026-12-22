@@ -226,4 +226,40 @@ insert into mensagens (clinica_id, id, paciente_id, texto, assunto, situacao, ap
 select clinica_id, md5('lumiar/veio-da-mensagem/' || id)::uuid, paciente_id, 'Oi! Está na hora do seu retorno. Quer que a gente veja um horário?', 'retorno', 'enviada',
        md5('lumiar/bia')::uuid, criado_em - interval '2 days', criado_em - interval '2 days', criado_em - interval '3 days'
 from voltou where n % 9 = 4 on conflict do nothing;
+
+-- O dia de hoje no balcão: quem já saiu do consultório pagou antes de ir embora.
+insert into lancamentos (clinica_id, id, tipo, situacao, descricao, categoria, valor, forma, vence_em, dia, confirmado_em, confirmado_por, paciente_id, compromisso_id, criado_por, criado_em)
+select c.clinica_id, md5('lumiar/hoje/' || c.id)::uuid, 'entrada', 'confirmado', x.d, 'atendimentos', x.v, x.f, h.hoje, h.hoje,
+       least(now(), c.fim + interval '4 minutes'), md5('lumiar/bia')::uuid, c.paciente_id, c.id, md5('lumiar/bia')::uuid, least(now(), c.fim + interval '4 minutes')
+from (select (now() at time zone 'America/Sao_Paulo')::date as hoje) h,
+     (values ('Rosa Amaral', 'Consulta', 40000, 'pix'), ('Joana Tavares', 'Consulta', 40000, 'credito'), ('Lívia Monteiro', 'Consulta', 40000, 'pix'),
+             ('Helena Prado', 'Exame', 28000, 'debito')) x(pac, d, v, f)
+     join compromissos c on c.clinica_id = clinica_atual() and c.paciente_id = md5('lumiar/pac/' || x.pac)::uuid
+where c.situacao = 'finalizado' and (c.inicio at time zone 'America/Sao_Paulo')::date = h.hoje on conflict do nothing;
+
+-- Recibos do que foi pago no balcão, na ordem do dinheiro. Um saiu no nome errado: foi cancelado e refeito.
+-- A lista vem na ordem do identificador, que carrega a hora: por isso ele é montado aqui, e não sorteado.
+create function pg_temp.na_hora(quando timestamptz, de text) returns uuid language sql immutable as $$
+  select (lpad(to_hex((extract(epoch from quando) * 1000)::bigint), 12, '0') || '7' || substr(md5(de), 1, 3) || '8' || substr(md5(de), 4, 15))::uuid $$;
+create temp table recibo_de on commit drop as
+select l.*, p.nome as pagador, row_number() over (order by l.confirmado_em, l.id) as n, count(*) over () as todos,
+       (select jsonb_build_array(q.nome, q.conselho) from compromissos c join profissionais q on q.clinica_id = c.clinica_id and q.id = c.profissional_id
+        where c.clinica_id = l.clinica_id and c.id = l.compromisso_id) as quem
+from lancamentos l join pacientes p on p.clinica_id = l.clinica_id and p.id = l.paciente_id
+where l.clinica_id = clinica_atual() and l.tipo = 'entrada' and l.situacao = 'confirmado' and l.compromisso_id is not null and l.estorno_de is null and l.parte_de is null
+  and l.forma in ('pix', 'credito', 'debito', 'dinheiro') and (l.confirmado_em > now() - interval '12 hours' or get_byte(sha256(l.id::text::bytea), 0) < 150)
+  and not exists (select 1 from recibos r where r.clinica_id = clinica_atual());
+insert into recibos (clinica_id, id, tipo, paciente_id, pagador, valor, pago_em, dados, refaz, emitido_por, emitido_em, cancelado_em, cancelado_por, cancelado_motivo)
+select clinica_id, pg_temp.na_hora(confirmado_em + v.min * interval '1 minute' + n * interval '1 millisecond', v.k || id), 'recibo', paciente_id, case v.k when 'torto/' then split_part(pagador, ' ', 1) || ' Teixeira' else pagador end, valor, dia,
+       jsonb_build_object('paciente', case v.k when 'torto/' then pagador end, 'itens', jsonb_build_array(jsonb_build_array(descricao, valor)),
+         'formas', jsonb_build_array(jsonb_build_array(case forma when 'pix' then 'Pix' when 'credito' then 'Cartão de crédito' when 'debito' then 'Cartão de débito' else 'Dinheiro' end, valor)),
+         'profissional', quem, 'por', 'Bia Moura', 'de_que', null, 'motivo', null),
+       case when v.k = '' and n = todos - 6 then pg_temp.na_hora(confirmado_em + interval '1 minute' + n * interval '1 millisecond', 'torto/' || id) end, md5('lumiar/bia')::uuid,
+       confirmado_em + v.min * interval '1 minute', case v.k when 'torto/' then confirmado_em + interval '6 minutes' end,
+       case v.k when 'torto/' then md5('lumiar/bia')::uuid end, case v.k when 'torto/' then 'Saiu com o sobrenome errado' end
+from recibo_de cross join (values ('torto/', 1), ('', 7)) v(k, min)
+where v.k = '' or n = todos - 6 order by n, v.min;
+insert into recibo_lancamentos (clinica_id, recibo_id, lancamento_id, valor, vale)
+select d.clinica_id, r.id, d.id, d.valor, r.cancelado_em is null
+from recibo_de d join recibos r on r.clinica_id = d.clinica_id and r.id in (pg_temp.na_hora(d.confirmado_em + interval '7 minutes' + d.n * interval '1 millisecond', d.id::text), pg_temp.na_hora(d.confirmado_em + interval '1 minute' + d.n * interval '1 millisecond', 'torto/' || d.id));
 commit;

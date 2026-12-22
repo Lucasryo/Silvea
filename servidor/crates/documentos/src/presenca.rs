@@ -30,6 +30,8 @@ enum Resp {
 #[derive(Deserialize)]
 pub struct Presenca {
     resposta: Resp,
+    /// Só no link de marcar sozinho, que é da pessoa e não de um horário.
+    compromisso_id: Option<Uuid>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -43,13 +45,18 @@ struct Marcado {
 }
 
 pub async fn responde(State(app): State<App>, b: Batida, Corpo(p): Corpo<Presenca>) -> Resposta<Json<Value>> {
-    let (mut tx, l) = b.para_mudar(&app, &[Assunto::Chegada, Assunto::Preconsulta]).await?;
+    let (mut tx, mut l) =
+        b.para_mudar(&app, &[Assunto::Chegada, Assunto::Preconsulta, Assunto::Agendar]).await?;
+    if l.assunto == Assunto::Agendar {
+        l.assunto_id = p.compromisso_id.ok_or(Erro::NaoEncontrado)?;
+    }
     // Sem travar a linha: a agenda trava a clínica primeiro, e a ordem trocada pararia as duas. O `update` confere.
     let c: Marcado = sqlx::query_as(
         "select situacao, motivo, inicio > now() as no_futuro, paciente_id, profissional_id, tipo_id \
-         from compromissos where id = $1",
+         from compromissos where id = $1 and paciente_id = $2",
     )
     .bind(l.assunto_id)
+    .bind(l.paciente_id)
     .fetch_optional(&mut *tx)
     .await?
     .ok_or_else(fechado)?;

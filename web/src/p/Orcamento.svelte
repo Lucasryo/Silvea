@@ -8,9 +8,12 @@
   import Pagar from './Pagar.svelte';
   import { quem } from './respostas';
   import { tela } from './tela.svelte';
-  import type { Orcamento, Vontade } from './tipos';
+  import type { Aberto, Orcamento, Vontade } from './tipos';
 
-  const { clinica, nome, o }: { clinica: Clinica; nome: string; o: Orcamento } = $props();
+  const { clinica, nome, o: inicial }: { clinica: Clinica; nome: string; o: Orcamento } = $props();
+  // svelte-ignore state_referenced_locally
+  let o = $state.raw(inicial);
+  let recebeu = $state('');
   // svelte-ignore state_referenced_locally
   let foi = $state<Vontade | null>(o.resposta?.resposta ?? null);
   // svelte-ignore state_referenced_locally
@@ -27,7 +30,20 @@
     pensando: ['Sem pressa.', 'sabe que você está pensando. Este endereço continua abrindo.'],
     nao_quero: ['Tudo bem.', 'já sabe. Se mudar de ideia, é só responder de novo.'],
   };
-  $effect(() => tela.agua(foi && !muda ? 0.42 : 0.16));
+  $effect(() => tela.agua((foi && !muda) || recebeu || (o.situacao === 'fechado' && !o.a_pagar) ? 0.42 : 0.16));
+  /** Voltou do banco: se a clínica já conferiu, a parcela sai na frente da pessoa. */
+  async function volta(): Promise<void> {
+    const antes = o.a_pagar;
+    if (document.hidden || !antes) return;
+    try {
+      const a = await chama<Aberto>('POST', '/abrir');
+      if (a.assunto !== 'orcamento') return;
+      if (a.orcamento.situacao === 'fechado' && a.orcamento.a_pagar?.parcela !== antes.parcela) recebeu = `${(antes.parcelas ?? 1) > 1 ? `Parcela ${antes.parcela} conferida` : 'Pagamento conferido'}: ${reais(antes.valor)}. Obrigado.`;
+      o = a.orcamento;
+    } catch {
+      /* sem rede ou endereço vencido: o que está na tela continua valendo */
+    }
+  }
   async function manda(): Promise<void> {
     if (!qual || indo) return;
     indo = true;
@@ -44,18 +60,21 @@
   }
 </script>
 
+<svelte:document onvisibilitychange={volta} />
 <div class="corpo">
   {#if foi && !muda && o.situacao === 'enviado'}<div class="sobe" role="status"><h1>{DEPOIS[foi][0]}</h1><p class="diz">A {clinica.nome} {DEPOIS[foi][1]}</p><button class="bt link" onclick={() => (muda = true)}>Mudar minha resposta</button></div>
   {:else if o.situacao === 'fechado'}<div class="sobe"><h1>{nome}, está tudo combinado.</h1><p class="diz">{o.titulo}{o.profissional ? `, com ${quem(o.profissional)}` : ''}</p></div>
   {:else}<div class="sobe"><h1>{nome}, seu orçamento.</h1><p class="diz">{o.titulo}{o.profissional ? `, com ${quem(o.profissional)}` : ''}</p></div>{/if}
-  {#if o.a_pagar}<Pagar a={o.a_pagar} clinica={clinica.nome} />{/if}
+  {#if recebeu}<p class="recebeu sobe" role="status"><Icone nome="certo" />{recebeu}</p>{/if}
+  {#if o.a_pagar}{#key o.a_pagar.parcela}<Pagar a={o.a_pagar} clinica={clinica.nome} />{/key}
+  {:else if o.situacao === 'fechado' && !recebeu}<p class="recebeu sobe"><Icone nome="certo" />Nada a pagar por aqui agora.</p>{/if}
   <section class="conta sobe" style:--i={1}>
     <ul>
       {#each o.itens as i, k (k)}<li><span class="cresce"><b>{i.descricao}</b>{#if i.detalhe || i.quantidade > 1}<span class="apoio">{[i.detalhe, i.quantidade > 1 ? `${i.quantidade} de ${reais(i.preco)}` : ''].filter(Boolean).join(', ')}</span>{/if}</span><b>{reais(i.preco * i.quantidade)}</b></li>{/each}
       {#if o.desconto}<li><span class="cresce">Desconto</span><b>menos {reais(o.desconto)}</b></li>{/if}
     </ul>
     <p class="total"><span>Total</span><b>{reais(pagar)}</b></p>
-    {#if o.parcelas > 1 && !o.a_pagar}<p class="apoio">Em até {o.parcelas} vezes de {reais(Math.ceil(pagar / o.parcelas))}</p>{/if}
+    {#if o.parcelas > 1 && o.situacao === 'enviado'}<p class="apoio">Em até {o.parcelas} vezes de {reais(Math.ceil(pagar / o.parcelas))}</p>{/if}
     {#if o.valido_ate && o.situacao === 'enviado'}<p class="apoio">Vale até {diaCheio(o.valido_ate)}</p>{/if}
   </section>
   {#if o.situacao === 'enviado' && (!foi || muda)}
@@ -71,6 +90,13 @@
 </div>
 
 <style>
+  .recebeu {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 600;
+    color: var(--feito);
+  }
   .conta {
     padding: 8px 20px 18px;
     margin: 0 -8px;

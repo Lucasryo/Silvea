@@ -4,7 +4,6 @@
   import Semana from '../config/Semana.svelte';
   import Lista from '../salas/Lista.svelte';
   import { Catalogo } from '../salas/catalogo.svelte';
-  import Traz from '../importar/Traz.svelte';
   import { recado } from '../nucleo/api';
   import { avisos, festa } from '../nucleo/avisos.svelte';
   import { liga, rota } from '../nucleo/rota.svelte';
@@ -124,7 +123,7 @@
               {#await import('../importar/Uma.svelte')}<Osso n={5} />{:then { default: Uma }}<Uma id={planilha} onmudou={entrou} />{/await}
             {:else}
               <div class="pilha">
-                <Grupo titulo="De uma planilha"><Traz tipos={['pacientes', 'agenda']} onpronto={(id) => void (planilha = id)} /></Grupo>
+                <Grupo titulo="De uma planilha">{#await import('../importar/Traz.svelte') then { default: Traz }}<Traz tipos={['pacientes', 'agenda']} onpronto={(id) => void (planilha = id)} />{/await}</Grupo>
                 <Grupo titulo="Um por um"><div class="um"><span class="cresce">{casa.pacientes ? diz('pacientes', casa) : 'O nome já basta para começar.'}</span><button class="bt" onclick={(e) => (ficha = origemDe(e))}><Icone nome="mais" t={16} />Cadastrar paciente</button></div></Grupo>
               </div>
             {/if}

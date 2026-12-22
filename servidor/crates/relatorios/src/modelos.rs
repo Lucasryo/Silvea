@@ -44,7 +44,7 @@ macro_rules! forma {
 macro_rules! consulta {
     ($($sql:tt)+) => {
         concat!(
-            "with p as materialized (select $1::text as fuso, $2::date as de, $3::date as ate, $4::uuid as prof, \
+            "with p as (select $1::text as fuso, $2::date as de, $3::date as ate, $4::uuid as prof, \
                $5::timestamptz as i_de, $6::timestamptz as i_ate), r as (",
             $($sql)+,
             ") select to_jsonb(array(select value from jsonb_each(to_jsonb(r)) order by key)) from r limit $7"

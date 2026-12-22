@@ -92,7 +92,7 @@
   .agua::after {
     content: '';
     position: absolute;
-    inset: 100% 0 -20%;
+    inset: calc(100% - 1px) 0 -20%;
     background: inherit;
   }
   .agua svg {
@@ -138,6 +138,9 @@
     margin-left: auto;
     font-weight: 600;
     color: var(--link);
+  }
+  .cheia footer a {
+    color: inherit;
   }
   /* Com o telefone na linha da marca, os dados descem para a de baixo. */
   .dados {
