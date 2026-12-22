@@ -565,3 +565,25 @@ button.carta:hover:not(:disabled) {
     display: none !important;
   }
 }
+/* O número da linha é por onde ela se pega para mudar de lugar. */
+.punho {
+  flex: none;
+  min-width: var(--alvo);
+  min-height: var(--alvo);
+  border-radius: var(--r-p);
+  color: var(--tinta-2);
+  font-weight: 600;
+  text-align: center;
+  cursor: grab;
+  touch-action: none;
+}
+.punho:hover {
+  background: var(--linha);
+}
+[data-id].leva {
+  position: relative;
+  z-index: 2;
+  background: #fff;
+  box-shadow: var(--sombra);
+  cursor: grabbing;
+}

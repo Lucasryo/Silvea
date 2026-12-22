@@ -14,6 +14,12 @@
     if (caixa.matches(':popover-open')) caixa.hidePopover();
     onde.append(caixa);
     caixa.showPopover();
+    // Janela que chega até o pé tem o botão dela ali: o recado vai para o alto e não o cobre.
+    // Pelo lugar final da carta, sem contar a entrada animada, e só depois de ela achar esse lugar.
+    requestAnimationFrame(() => {
+      const j = onde === casa ? null : onde.querySelector<HTMLElement>('.carta-pop'), r = caixa.getBoundingClientRect();
+      caixa.classList.toggle('alto', Boolean(j && j.offsetTop + j.offsetHeight > innerHeight - 24 - r.height && j.offsetLeft < r.right && j.offsetLeft + j.offsetWidth > r.left));
+    });
     foco?.focus({ preventScroll: true });
   }
   /** Com a tela travada o recado espera: ele pode ter nome de paciente. */
@@ -27,6 +33,7 @@
   $effect(() => {
     if (!atual) return;
     if (caixa.matches(':popover-open')) caixa.hidePopover();
+    caixa.classList.remove('alto');
     aloja();
     // Janela que abre ou fecha com o recado na tela leva o recado junto.
     const olho = new MutationObserver(aloja);
@@ -77,6 +84,9 @@
     width: max-content;
     max-width: calc(100vw - 24px);
     overflow: visible;
+  }
+  .recado:global(.alto) {
+    inset: 12px 0 auto;
   }
   .faixa {
     display: flex;

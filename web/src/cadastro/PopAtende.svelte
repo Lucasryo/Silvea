@@ -23,6 +23,8 @@
   let numero = $state('');
   let uf = $state('');
   let dura = $state(0);
+  /** A primeira sala sem dono. Com uma só, é ela, e nem se pergunta. */
+  let sala = $state<Id | ''>((agenda.salas.find((s) => !agenda.profissionais.some((p) => p.sala_id === s.id)) ?? agenda.salas[0])?.id ?? '');
   let erro = $state('');
   let indo = $state(false);
   // Quem já tem acesso traz o nome junto. Quem não tem atende do mesmo jeito.
@@ -37,7 +39,7 @@
     indo = true;
     erro = '';
     try {
-      const a = await pede<Atende>('POST', '/profissionais', { id, nome: nome.trim(), ...(quem && { usuario_id: quem }), ...(dura && { duracao_min: dura }), ...(conselho && { conselho, numero: numero.trim(), uf }) }, { repete: true });
+      const a = await pede<Atende>('POST', '/profissionais', { id, nome: nome.trim(), ...(quem && { usuario_id: quem }), ...(sala && { sala_id: sala }), ...(dura && { duracao_min: dura }), ...(conselho && { conselho, numero: numero.trim(), uf }) }, { repete: true });
       onpronto(a);
       void agenda.recarrega();
       fecha();
@@ -56,6 +58,7 @@
       <div class="campo"><span>Conselho</span><div class="opcoes" role="group" aria-label="Conselho">{#each CONSELHOS as c (c)}<button type="button" class="pilula" aria-pressed={conselho === c} onclick={() => (conselho = conselho === c ? '' : c)}>{c}</button>{/each}</div></div>
       {#if conselho}<div class="dois surge"><label class="campo"><span>Número</span><input class="entrada" maxlength="20" autocomplete="off" value={numero} oninput={(e) => (numero = e.currentTarget.value = maiuscula(e.currentTarget.value))} /></label><label class="campo"><span>Estado</span><input class="entrada" maxlength="2" autocomplete="off" value={uf} oninput={(e) => (uf = e.currentTarget.value = maiuscula(e.currentTarget.value.replace(/[^a-z]/gi, '')))} /></label></div>
       {:else}<p class="miudo">Sem o registro, receita e atestado saem incompletos. Dá para pôr depois, em Equipe.</p>{/if}
+      {#if agenda.salas.length > 1}<label class="campo"><span>Sala</span><select class="entrada" bind:value={sala}><option value="">Sem sala fixa</option>{#each agenda.salas as s (s.id)}<option value={s.id}>{s.nome}</option>{/each}</select></label>{/if}
       <div class="linha larga"><span class="rotulo">Quanto dura a consulta</span><Passo nome="Duração" texto={dura ? duracao(dura) : 'Como a clínica'} menos={dura > 0} mais={dura < 120} onmenos={() => (dura = dura <= 15 ? 0 : dura - 5)} onmais={() => (dura = dura ? dura + 5 : 15)} /></div>
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
       <button class="bt tinta todo" disabled={indo}>Pôr na agenda</button>
