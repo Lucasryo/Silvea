@@ -85,6 +85,18 @@
   .novas :global(td.num) {
     font-weight: 600;
   }
+  /* Linha que só separa: o dia ou o grupo. */
+  .novas :global(tr.dia td) {
+    height: 34px;
+    background: var(--nevoa);
+    color: var(--tinta-2);
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+  .novas :global(tr.dia span) {
+    margin-left: 8px;
+    font-weight: 400;
+  }
   @media (max-width: 1180px) {
     .novas :global(.larga) {
       display: none;
@@ -148,6 +160,17 @@
       display: block;
       grid-column: 1 / -1;
       padding-left: 12px;
+    }
+    .novas :global(tbody tr.dia) {
+      display: block;
+      padding: 0;
+    }
+    .novas :global(tr.dia td.inteira) {
+      padding: 7px 14px;
+    }
+    /* O apoio alinha com o nome, não com o rosto. */
+    .novas :global(td.um:has(.rosto) ~ td.tres) {
+      margin-left: 43px;
     }
     .novas :global(td .nome span) {
       display: block;

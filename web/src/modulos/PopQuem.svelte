@@ -48,7 +48,7 @@
     min-height: var(--alvo);
     padding: 0 16px;
     border: 1px solid var(--linha-forte);
-    border-radius: 999px;
+    border-radius: var(--r);
     font-weight: 500;
   }
   .op[aria-pressed='true'] {

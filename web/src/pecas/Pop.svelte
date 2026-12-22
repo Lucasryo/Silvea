@@ -18,7 +18,7 @@
     limpo?: boolean;
     onfecha: () => void;
     children: Snippet<[() => void]>;
-    pe?: Snippet<[() => void]>;
+    pe?: Snippet<[() => void]> | undefined;
   }
   const { titulo, sub = '', de, tipo = 'lado', largura = 380, limpo = false, onfecha, children, pe }: Props = $props();
 
@@ -117,6 +117,11 @@
   }
   dialog.solto::backdrop {
     background: rgb(16 32 26 / 0.05);
+    backdrop-filter: none;
+  }
+  /* Na gaveta a lista continua à vista: só recua. */
+  dialog.gaveta::backdrop {
+    background: rgb(16 32 26 / 0.2);
     backdrop-filter: none;
   }
   .saindo::backdrop {

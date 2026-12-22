@@ -1,28 +1,34 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { flip } from 'svelte/animate';
+  import PopAparelhos from '../acesso/PopAparelhos.svelte';
   import QuemPrecisa from '../acesso/QuemPrecisa.svelte';
-  import Topo from '../config/Topo.svelte';
+  import Grupo from '../config/Grupo.svelte';
+  import Item from '../config/Item.svelte';
   import type { Acessos, SessaoAberta } from '../gestao/tipos';
+  import { CARGOS } from '../modulos/regra';
   import { le, pede, recado } from '../nucleo/api';
   import { avisos, festa } from '../nucleo/avisos.svelte';
-  import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
-  import { diaFalado, horaDe, partes } from '../nucleo/tempo';
+  import { alta, diaFalado, horaDe, partes } from '../nucleo/tempo';
   import { plural, primeiro } from '../nucleo/texto';
   import type { Id } from '../nucleo/tipos';
-  import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
+  import Abas from '../pecas/novas/Abas.svelte';
+  import Faixa from '../pecas/novas/Faixa.svelte';
+  import { naLinha } from '../pecas/novas/linha';
+  import Osso from '../pecas/novas/Osso.svelte';
+  import Quem from '../pecas/novas/Quem.svelte';
+  import Tabela from '../pecas/novas/Tabela.svelte';
   import Pop from '../pecas/Pop.svelte';
-  import Rosto from '../pecas/Rosto.svelte';
+  import Vazio from '../pecas/Vazio.svelte';
 
   /** Quem está dentro agora, juntado por pessoa. O que foge do costume vem primeiro, com a pergunta e as duas saídas. */
   let v = $state.raw<Acessos | null>(null);
   let erro = $state('');
   let indo = $state(false);
-  let abertas = $state<Id[]>([]);
+  let aba = $state<'dentro' | 'recusadas' | 'chave'>('dentro');
   let visto = $state<Id[]>(JSON.parse(sessionStorage.getItem('silvea.acessos') ?? '[]') as Id[]);
-  let pop = $state<Origem | null>(null);
+  let pop = $state.raw<{ q: 'todos'; de: Origem } | { q: 'pessoa'; id: Id; de: Origem } | null>(null);
   const busca = (): Promise<void> => le<Acessos>('/acessos').then((r) => { v = r; erro = ''; }, (e) => void (erro = recado(e)));
   onMount(() => {
     void busca();
@@ -37,7 +43,7 @@
   });
   const ha = (q: string): number => Math.floor((sessao.agora - Date.parse(q)) / 60_000);
   const dia = (q: string): string => `${diaFalado(partes(q, sessao.fuso).dia, sessao.hoje)}, ${horaDe(q, sessao.fuso)}`;
-  const faz = (q: string): string => (ha(q) < 6 ? 'usando agora' : ha(q) < 60 ? `parado há ${ha(q)} min` : dia(q));
+  const faz = (q: string): string => (ha(q) < 6 ? 'agora' : ha(q) < 60 ? `há ${ha(q)} min` : dia(q));
   async function encerra(corpo: object, diz: string): Promise<void> {
     indo = true;
     try {
@@ -54,147 +60,68 @@
     sessionStorage.setItem('silvea.acessos', JSON.stringify(visto));
     if (!estranhas.length) festa.mostra('Tudo conferido', 'Nenhum acesso estranho agora.');
   }
-  const ICONE = { pc: 'tela', cel: 'celular', tab: 'celular', outro: 'duvida' } as const;
+  const alvo = $derived(pop?.q === 'pessoa' ? (pessoas.find((s) => s[0]!.pessoa.id === (pop as { id: Id }).id) ?? null) : null);
+  const abre = (id: Id) => (e: MouseEvent): void => void (pop = { q: 'pessoa', id, de: origemDe(e) });
+  const cargo = (c: string): string => CARGOS.find((x) => x.v === c)?.t ?? c;
 </script>
 
+<Faixa>
+  <Abas nome="Acessos" opcoes={[{ v: 'dentro', t: 'Dentro agora', n: v ? pessoas.length : undefined, ponto: estranhas.length > 0 }, { v: 'recusadas', t: 'Entradas recusadas', n: v?.recusadas.length }, { v: 'chave', t: 'Segunda chave' }]} valor={aba} onmuda={(x) => (aba = x)} naFaixa />
+  <span class="cresce"></span>
+  {#if aba === 'dentro' && v && v.sessoes.length > 1}<button class="bt" onclick={(e) => (pop = { q: 'todos', de: origemDe(e) })}>Encerrar todos, menos o meu</button>{/if}
+</Faixa>
 <div class="pagina">
-  <Topo titulo="Acessos" sub={v ? `${plural(pessoas.length, 'pessoa dentro', 'pessoas dentro')} agora, em ${plural(v.sessoes.length, 'aparelho', 'aparelhos')}.` : ''}>
-    <button class="bt" onclick={() => rota.vai('/equipe')}>Quem pode o quê<Icone nome="dir" t={18} /></button>
-    {#if v && v.sessoes.length > 1}<button class="bt" onclick={(e) => (pop = origemDe(e))}>Encerrar todos, menos o meu</button>{/if}
-  </Topo>
   {#if erro}<p class="erro" role="alert">{erro} <button class="bt link" onclick={busca}>Tentar de novo</button></p>{/if}
-  {#each estranhas as s, i (s.id)}
-    <section class="estranha sobe" style:--i={i}><Icone nome="alerta" t={24} /><div class="cresce"><h2>Alguém entrou como {s.pessoa.nome}, {dia(s.desde)}</h2><p>{s.aparelho.nome}. {s.sinais.map((x) => x.texto.replace(/\.$/, '')).join('. ')}. Pergunte a {primeiro(s.pessoa.nome)} antes de decidir, se puder.</p></div>
-      <div class="linha quebra"><button class="bt" onclick={() => foi(s)}>Era {primeiro(s.pessoa.nome)}</button><button class="bt critico" disabled={indo} onclick={() => encerra({ usuario_id: s.pessoa.id }, `${primeiro(s.pessoa.nome)} saiu de todos os aparelhos.`)}>Não era, encerrar</button></div></section>
-  {/each}
-  {#if v}
-    <div class="duas">
-      <section><h2>Quem está dentro</h2>
-        <ul>{#each pessoas as s, i (s[0]!.pessoa.id)}{const p = $derived(s[0]!.pessoa)}{const aberta = $derived(abertas.includes(p.id) || s.length === 1)}
-          <li class="sobe" style:--i={Math.min(i, 8)} animate:flip={{ duration: 280 }}>
-            <div class="pessoa"><Rosto nome={p.nome} t={44} vivo={s.some((x) => ha(x.visto_em) < 6)} /><span class="cresce"><b>{p.nome}{s.some((x) => x.minha) ? ', você' : ''}</b><small>{s.length === 1 ? '1 aparelho' : `${s.length} aparelhos, o último ${faz(s[0]!.visto_em)}`}</small></span>
-              {#if s.length > 1}<button class="bt solto" aria-expanded={aberta} onclick={() => (abertas = aberta ? abertas.filter((x) => x !== p.id) : [...abertas, p.id])}>{aberta ? 'Recolher' : 'Ver'}<Icone nome={aberta ? 'cima' : 'baixo'} t={16} /></button>{/if}
-              {#if !s.some((x) => x.minha)}<button class="bt" disabled={indo} onclick={() => encerra({ usuario_id: p.id }, `${primeiro(p.nome)} saiu de ${s.length === 1 ? 'onde estava' : 'todos os aparelhos'}.`)}>Encerrar</button>{/if}</div>
-            {#if aberta}<ul class="aps">{#each s as x (x.id)}<li>
-              <span class={['ap', { ruim: x.sinais.length && !visto.includes(x.id) }]}><Icone nome={ICONE[x.aparelho.tipo]} t={18} /></span>
-              <span class="cresce"><b class="n">{x.aparelho.nome}</b><small>{x.minha ? 'este aparelho' : faz(x.visto_em)}. Entrou {dia(x.desde)}</small></span>
-              {#if s.length > 1 && !x.minha}<button class="bt solto" disabled={indo} onclick={() => encerra({ sessao_id: x.id }, 'Aparelho encerrado.')}>Encerrar</button>{/if}</li>{/each}</ul>{/if}
-          </li>{/each}</ul></section>
-      <section><h2>Entradas recusadas</h2>
-        <ul>{#each v.recusadas as r, i (i)}<li class="recusa sobe" style:--i={i}><b>{r.pessoa?.nome ?? 'E-mail que não é da equipe'}</b><small>Errou {plural(r.tentativas, 'vez', 'vezes')}, {dia(r.ultima_em)}</small>{#if r.presa}<span class="etiqueta atencao">em pausa por alguns minutos</span>{/if}</li>{:else}<li class="recusa apoio">Ninguém errou a senha de forma repetida.</li>{/each}</ul>
-        <p class="miudo pausa">Cinco erros seguidos pausam a entrada por alguns minutos, para ninguém entrar por insistência.</p>
-        <QuemPrecisa /></section>
+  {#if !v}{#if !erro}<Osso n={5} />{/if}
+  {:else if aba === 'dentro'}
+    <div class="pilha">
+      {#if estranhas.length}
+        <Grupo titulo="Fora do costume" sub="Pergunte à pessoa antes de decidir, se puder">
+          {#each estranhas as s (s.id)}
+            <Item nome="Alguém entrou como {s.pessoa.nome}, {dia(s.desde)}" diz="{s.aparelho.nome}. {s.sinais.map((x) => x.texto.replace(/\.$/, '')).join('. ')}." tom="atencao"><span class="linha quebra saidas"><button class="bt" onclick={() => foi(s)}>Era {primeiro(s.pessoa.nome)}</button><button class="bt critico" disabled={indo} onclick={() => encerra({ usuario_id: s.pessoa.id }, `${primeiro(s.pessoa.nome)} saiu de todos os aparelhos.`)}>Não era, encerrar</button></span></Item>
+          {/each}
+        </Grupo>
+      {/if}
+      <Tabela nome="Quem está dentro">
+        {#snippet alto()}<th>Pessoa</th><th>Aparelhos</th><th>Usou</th><th class="larga">Entrou</th><th class="acao"><span class="so-leitor">Ação</span></th>{/snippet}
+        {#snippet linhas()}
+          {#each pessoas as s (s[0]!.pessoa.id)}
+            {const p = $derived(s[0]!.pessoa)}{const minha = $derived(s.some((x) => x.minha))}
+            <tr data-id={p.id} class="toca" onclick={naLinha(abre(p.id))}>
+              <td class="um"><Quem nome="{p.nome}{minha ? ', você' : ''}" sub={cargo(p.cargo)} rosto={p.nome} vivo={s.some((x) => ha(x.visto_em) < 6)} onabre={abre(p.id)} /></td>
+              <td class="tres">{s.length === 1 ? s[0]!.aparelho.nome : `${s.length} aparelhos`}</td>
+              <td class="quatro">{alta(faz(s.reduce((m, x) => (x.visto_em > m ? x.visto_em : m), '')))}</td>
+              <td class="larga apagado">{alta(dia(s.reduce((m, x) => (x.desde > m ? x.desde : m), '')))}</td>
+              <td class="acao">{#if !minha}<button class="bt" disabled={indo} onclick={() => encerra({ usuario_id: p.id }, `${primeiro(p.nome)} saiu de ${s.length === 1 ? 'onde estava' : 'todos os aparelhos'}.`)}>Encerrar</button>{/if}</td>
+            </tr>
+          {/each}
+        {/snippet}
+      </Tabela>
+      <p class="miudo">{plural(v.sessoes.length, 'aparelho aberto', 'aparelhos abertos')} no total. Atualiza sozinho a cada minuto.</p>
     </div>
-  {/if}
+  {:else if aba === 'recusadas'}
+    {#if v.recusadas.length}
+      <Tabela nome="Entradas recusadas">
+        {#snippet alto()}<th>Quem tentou</th><th>Erros</th><th>Última vez</th><th>Situação</th>{/snippet}
+        {#snippet linhas()}{#each v!.recusadas as r, i (i)}<tr><td class="um"><span class="nome">{r.pessoa?.nome ?? 'E-mail que não é da equipe'}</span></td><td class="dois">{plural(r.tentativas, 'vez', 'vezes')}</td><td class="tres">{alta(dia(r.ultima_em))}</td><td class="quatro">{#if r.presa}<span class="etiqueta atencao">Em pausa</span>{:else}<span class="etiqueta">Liberada</span>{/if}</td></tr>{/each}{/snippet}
+      </Tabela>
+      <p class="miudo nota">Cinco erros seguidos pausam a entrada por alguns minutos, para ninguém entrar por insistência.</p>
+    {:else}<Vazio titulo="Ninguém errou a senha de forma repetida" texto="Cinco erros seguidos pausam a entrada por alguns minutos e aparecem aqui, com nome e hora." />{/if}
+  {:else}<QuemPrecisa />{/if}
 </div>
-{#if pop}<Pop titulo="Encerrar todos os outros?" de={pop} largura={380} onfecha={() => (pop = null)}>{#snippet children(fecha)}<p class="diz">Todo mundo cai agora e entra de novo com a senha. O que estava digitado e não guardado pode se perder: avise antes.</p><button class="bt critico todo" disabled={indo} onclick={async () => { await encerra({ todos_menos_eu: true }, 'Todos saíram, menos você.'); fecha(); }}>Encerrar {plural(v!.sessoes.length - 1, 'aparelho', 'aparelhos')}</button>{/snippet}</Pop>{/if}
+
+{#if pop?.q === 'todos'}<Pop titulo="Encerrar todos os outros?" de={pop.de} largura={380} onfecha={() => (pop = null)}>{#snippet children(fecha)}<p class="diz">Todo mundo cai agora e entra de novo com a senha. O que estava digitado e não guardado pode se perder: avise antes.</p><button class="bt critico todo" disabled={indo} onclick={async () => { await encerra({ todos_menos_eu: true }, 'Todos saíram, menos você.'); fecha(); }}>Encerrar {plural(v!.sessoes.length - 1, 'aparelho', 'aparelhos')}</button>{/snippet}</Pop>
+{:else if pop?.q === 'pessoa' && alvo}<PopAparelhos sessoes={alvo} {visto} {indo} {dia} {faz} de={pop.de} onfecha={() => (pop = null)} onencerra={encerra} />{/if}
 
 <style>
-  .estranha {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 14px 18px;
-    margin-bottom: 14px;
-    padding: 18px 20px;
-    border-radius: var(--r-g);
-    background: var(--critico-suave);
+  .saidas {
+    justify-content: flex-end;
+    gap: 6px;
   }
-  .estranha > :global(svg) {
-    flex: none;
-    color: var(--critico);
-  }
-  .estranha .cresce {
-    min-width: 240px;
-  }
-  .estranha h2 {
-    color: var(--critico);
-    font-size: 15px;
-  }
-  .duas {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 280px;
-    gap: 48px;
-    margin-top: 26px;
-  }
-  section > ul > li {
-    padding: 12px 0;
-    border-top: 1px solid var(--linha);
-  }
-  .duas h2 {
-    margin-bottom: 10px;
-  }
-  .pessoa,
-  .aps li {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-  }
-  .aps {
-    display: grid;
-    gap: 4px;
-    margin: 10px 0 2px 58px;
-    animation: surge 280ms var(--curva);
-  }
-  .aps li {
-    min-height: var(--alvo);
-  }
-  .ap {
-    display: grid;
-    place-items: center;
-    width: 36px;
-    height: 36px;
-    flex: none;
-    border-radius: var(--r);
-    background: var(--nevoa);
-    color: var(--tinta-2);
-  }
-  .ap.ruim {
-    background: var(--critico-suave);
-    color: var(--critico);
-  }
-  b {
-    display: block;
-    font-weight: 600;
-  }
-  .n {
-    font-weight: 500;
-  }
-  small {
-    display: block;
-    font-size: 12.5px;
-    color: var(--tinta-2);
-  }
-  .recusa {
-    display: grid;
-    gap: 4px;
-    justify-items: start;
-  }
-  .pausa {
+  .nota {
     margin-top: 12px;
   }
   .diz {
-    margin-bottom: 18px;
-  }
-  @media (max-width: 1000px) {
-    .duas {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 32px;
-    }
-  }
-  @media (max-width: 560px) {
-    .aps {
-      margin-left: 0;
-    }
-    .pessoa {
-      flex-wrap: wrap;
-      gap: 8px 12px;
-    }
-    .pessoa .cresce {
-      flex-basis: calc(100% - 60px);
-    }
-    .pessoa .bt {
-      flex: 1;
-    }
+    margin-bottom: 16px;
   }
 </style>
