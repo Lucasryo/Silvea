@@ -1,6 +1,7 @@
 //! O programa que vai para o servidor. `silvea migrar` atualiza o banco, `silvea` atende, `silvea pronto` diz se já
 //! dá para mandar gente e `silvea plataforma` cria quem cuida das clínicas.
 
+mod catalogo;
 #[cfg(test)]
 mod cobertura;
 mod comercio;
@@ -57,7 +58,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
         // O CI usa a pasta para montar o banco como estava antes e subir as novas por cima.
         match env::var("SILVEA_MIGRACOES") {
             Ok(pasta) => Migrator::new(Path::new(&pasta)).await?.run(&mut con).await?,
-            Err(_) => MIGRACOES.run(&mut con).await?,
+            Err(_) => {
+                MIGRACOES.run(&mut con).await?;
+                catalogo::grava(&mut con).await?;
+            }
         }
         tracing::info!("banco em dia");
         return Ok(());

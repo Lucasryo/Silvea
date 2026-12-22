@@ -197,9 +197,8 @@ pub async fn exige_conselho(tx: &mut Tx, id: Uuid) -> Resposta<()> {
     .bind(id)
     .fetch_optional(&mut **tx)
     .await?;
-    let receita = u.is_some_and(|(c, mais, menos)| {
-        c.permissoes(mais, menos, true).tem(Permissao::Prescrever)
-    });
+    let receita =
+        u.is_some_and(|(c, mais, menos)| c.permissoes(mais, menos, true).tem(Permissao::Prescrever));
     if receita {
         return Err(Erro::invalido(
             "falta_conselho",
