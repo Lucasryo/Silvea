@@ -49,6 +49,23 @@ select clinica_atual(), md5('lumiar/pago/' || id)::uuid, 'entrada', 'confirmado'
        i + interval '50 minutes', md5('lumiar/bia')::uuid, pac, id, md5('lumiar/bia')::uuid, i + interval '50 minutes'
 from historia where situacao = 'finalizado' and s % 5 = 1 and i + interval '50 minutes' < now() on conflict do nothing;
 
+-- As receitas dessas consultas. Cada um repete o que costuma receitar, e a tela de receita aprende com isso.
+insert into receitas (clinica_id, id, paciente_id, profissional_id, situacao, itens, criada_em, assinada_em, assinada_por, resumo_hash)
+select clinica_atual(), md5('lumiar/receita/' || h.id)::uuid, h.pac, md5('lumiar/prof/' || h.p)::uuid, 'assinada',
+       jsonb_build_array(jsonb_build_object('medicamento_id', m.id, 'nome', m.nome, 'unidade', m.unidade, 'tipo', m.tipo, 'folha', m.tipo, 'dose', 1,
+         'vezes', x.vezes, 'se_precisar', x.precisa, 'dias', x.dias, 'continuo', x.dias is null, 'instrucao', x.como, 'quantidade', x.qtd)),
+       h.i + interval '20 minutes', h.i + interval '24 minutes', md5('lumiar/' || h.p)::uuid, sha256(convert_to('lumiar/receita/' || h.id, 'UTF8'))
+from historia h
+join (values ('marina', 0, 'Losartana 50 mg', 1, false, null, '1 comprimido de manhã, uso contínuo', 30),
+             ('marina', 1, 'Dipirona 500 mg', 4, true, 3, '1 comprimido de 6 em 6 horas se tiver dor, por 3 dias', 12),
+             ('marina', 2, 'Vitamina D 1.000 UI', 1, false, 60, '1 cápsula no almoço por 60 dias', 60),
+             ('marina', 3, 'Omeprazol 20 mg', 1, false, 28, '1 cápsula em jejum por 28 dias', 28),
+             ('davi', 0, 'Ibuprofeno 400 mg', 3, false, 5, '1 comprimido de 8 em 8 horas por 5 dias', 15),
+             ('davi', 1, 'Paracetamol 500 mg', 4, true, 5, '1 comprimido de 6 em 6 horas se tiver dor, por 5 dias', 20)) x(p, n, med, vezes, precisa, dias, como, qtd)
+  on x.p = h.p and x.n = h.s / 11 % case h.p when 'marina' then 4 else 2 end
+join medicamentos m on m.id = md5('med/' || x.med)::uuid
+where h.situacao = 'finalizado' and h.tipo <> 'Exame' and h.s % 3 < 2 on conflict do nothing;
+
 insert into opinioes (clinica_id, id, compromisso_id, paciente_id, profissional_id, nota, texto, quando)
 select clinica_atual(), md5('lumiar/opiniao/' || c.id)::uuid, c.id, c.paciente_id, c.profissional_id, h.nota,
        case when s % 5 < 2 then case

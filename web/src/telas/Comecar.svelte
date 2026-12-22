@@ -2,6 +2,8 @@
   import { onMount } from 'svelte';
   import Grupo from '../config/Grupo.svelte';
   import Semana from '../config/Semana.svelte';
+  import Lista from '../salas/Lista.svelte';
+  import { Catalogo } from '../salas/catalogo.svelte';
   import Traz from '../importar/Traz.svelte';
   import { recado } from '../nucleo/api';
   import { avisos, festa } from '../nucleo/avisos.svelte';
@@ -23,8 +25,11 @@
   import { diz, ETAPAS, FEITO, feitas, proxima, VAZIA, type Casa, type Etapa } from '../primeiro/passos';
   import Precos from '../primeiro/Precos.svelte';
 
-  /** Cinco passos da clínica vazia até o primeiro horário marcado. Cada um se marca sozinho, quando acontece de verdade. */
-  let casa = $state.raw<Casa>(VAZIA);
+  /** Seis passos da clínica vazia até o primeiro horário marcado. Cada um se marca sozinho, quando acontece de verdade. */
+  const cat = new Catalogo();
+  let base = $state.raw<Casa>(VAZIA);
+  /** Salas e atendimentos se escrevem no lugar: quem manda neles é o catálogo. */
+  const casa = $derived<Casa>(cat.v ? { ...base, salas: cat.v.salas, tipos: cat.v.tipos } : base);
   let veio = $state(false);
   let erro = $state('');
   let ficha = $state.raw<Origem | null>(null);
@@ -39,7 +44,7 @@
 
   async function busca(): Promise<void> {
     try {
-      casa = await buscaCasa();
+      [base] = await Promise.all([buscaCasa(), cat.busca()]);
       if (!vivo.nome) {
         vivo.nome = (casa.dados?.nome as string) ?? '';
         vivo.lugar = (casa.dados?.endereco as string) ?? '';
@@ -59,7 +64,7 @@
     rota.vai(e ? `/comecar/${e}` : '/comecar');
     scrollTo({ top: 0 });
   };
-  const muda = (m: Partial<Casa>): void => void (casa = { ...casa, ...m });
+  const muda = (m: Partial<Casa>): void => void (base = { ...base, ...m });
   const segue = (): void => vai(proxima(casa, etapa ?? undefined));
   async function fechouHorario(): Promise<void> {
     const antes = casa.marcado;
@@ -78,8 +83,9 @@
   const quando = $derived(casa.marcado ? `${diaFalado(partes(casa.marcado.inicio, sessao.fuso).dia, sessao.hoje)}, ${horaDe(casa.marcado.inicio, sessao.fuso)}` : '');
   const AJUDA: Record<Etapa, string> = {
     dados: 'Saem no alto e no pé de receita, atestado e recibo.',
+    salas: 'Puxe a ponta da faixa para mudar a hora. Tudo isto muda depois, em Configurações.',
     equipe: 'Quem atende ganha uma coluna na agenda. Quem ajuda ganha só o acesso.',
-    horarios: 'Puxe a ponta da faixa para mudar a hora. O preço aparece no orçamento e no caixa.',
+    precos: 'O tempo reserva a agenda. O preço já vem escrito na hora de receber.',
     pacientes: 'Do sistema antigo ou do Excel. Você confere antes, e tudo que entra se desfaz.',
     marcar: 'Toque numa vaga. Fica na agenda de verdade.',
   };
@@ -89,7 +95,7 @@
 {:else if !veio}<div class="pagina"><Osso n={6} alto={56} /></div>
 {:else}
   <div class="pagina casa">
-    <nav aria-label="Os cinco passos">
+    <nav aria-label="Os seis passos">
       <p class="conta"><b>{prontas.length} de {ETAPAS.length}</b> {prontas.length === 1 ? 'pronto' : 'prontos'}</p>
       <ol>
         {#each ETAPAS as e, i (e.v)}{const ok = $derived(FEITO[e.v](casa))}
@@ -105,12 +111,13 @@
           <h2 id="passo">{ETAPAS[n]!.t}</h2>
           <p class="apoio ajuda">{AJUDA[etapa]}</p>
           {#if etapa === 'dados'}<Dados f={casa.dados} {vivo} onguardou={(f) => { muda({ dados: f }); if (typeof f.nome === 'string') sessao.veste({ ...sessao.clinica!, nome: f.nome }); segue(); }} />
-          {:else if etapa === 'equipe'}<Equipe {casa} onatende={(a) => muda({ atendem: [...casa.atendem, a] })} onpessoa={(p) => muda({ equipe: [...casa.equipe, p] })} />
-          {:else if etapa === 'horarios'}
+          {:else if etapa === 'equipe'}<Equipe {casa} onatende={(a) => { muda({ atendem: [...casa.atendem, a] }); void cat.busca(); }} onpessoa={(p) => muda({ equipe: [...casa.equipe, p] })} />
+          {:else if etapa === 'salas'}
             <div class="pilha">
               <Grupo titulo="Quando abre"><div class="semana"><Semana v={casa.horarios!.dias} pode={sessao.pode('GerenciarEquipe')} onmudou={(h) => muda({ horarios: { ...casa.horarios!, dias: h.dias } })} /></div></Grupo>
-              <Grupo titulo="Quanto custa"><Precos precos={casa.precos} onmudou={(p) => muda({ precos: casa.precos.some((x) => x.id === p.id) ? casa.precos.map((x) => (x.id === p.id ? p : x)) : [...casa.precos, p] })} /></Grupo>
+              <Lista c={cat} q="salas" titulo="Salas" sub="Toque no nome para mudar" um="Nome da sala nova" dica="Outra sala" vazio="Nenhuma sala ainda." minimo={1} porque="A agenda precisa de pelo menos uma" />
             </div>
+          {:else if etapa === 'precos'}<Grupo titulo="Atendimentos" sub="Toque para mudar o nome, o tempo ou o preço"><Precos c={cat} atendem={casa.atendem.filter((a) => a.ativo).map((a) => a.id)} /></Grupo>
           {:else if etapa === 'pacientes'}
             {#if planilha}
               <button class="bt solto volta" onclick={() => (planilha = null)}><Icone nome="esq" t={16} />Outra planilha</button>
@@ -123,16 +130,17 @@
             {/if}
           {:else if casa.marcado}<div class="feito"><b>{casa.marcado.paciente.nome}</b><span>{alta(quando)}</span><a href="/agenda" {@attach liga}>Ver na agenda</a></div>
           {:else}<Marcar onfechou={fechouHorario} />{/if}
-          {#if etapa !== 'dados'}<div class="pe"><button class="bt" onclick={() => vai(ETAPAS[n - 1]!.v)}>Voltar</button>{#if FEITO[etapa](casa)}<button class="bt tinta grande" onclick={segue}>{falta ? 'Seguir' : 'Terminar'}</button>{:else if etapa !== 'marcar'}<button class="bt solto" onclick={() => vai(ETAPAS[n + 1]!.v)}>Fazer depois</button>{/if}</div>
+          {#if etapa !== 'dados'}<div class="pe"><button class="bt" onclick={() => vai(ETAPAS[n - 1]!.v)}>Voltar</button>{#if FEITO[etapa](casa)}<button class="bt tinta grande" onclick={segue}>{falta ? 'Seguir' : 'Terminar'}</button>{:else if etapa === 'salas'}<button class="bt tinta grande" disabled={!casa.salas.length} onclick={async () => { if (await cat.muda('salas', cat.em('salas')[0]!, {}, 'Salas e horário conferidos.')) segue(); }}>É isso mesmo, seguir</button>{:else if etapa !== 'marcar'}<button class="bt solto" onclick={() => vai(ETAPAS[n + 1]!.v)}>Fazer depois</button>{/if}</div>
           {:else if FEITO.dados(casa) && falta}<p class="apoio">Já está completo. <button class="bt link" onclick={segue}>Seguir sem mudar</button></p>{/if}
         {:else}
           <h2 id="passo">A clínica está funcionando</h2>
-          <p class="apoio ajuda">{casa.marcado!.paciente.nome} vem {quando.toLowerCase()}. O que foi feito aqui muda quando você quiser, em Configurações.</p>
+          <p class="apoio ajuda">{#if ['marcado', 'confirmado'].includes(casa.marcado!.situacao)}{casa.marcado!.paciente.nome} vem {quando.toLowerCase()}.{' '}{/if}O que foi feito aqui muda quando você quiser, em Configurações.</p>
+          <div class="fim">{#await import('../pix/Chave.svelte') then { default: Chave }}<Chave nome={String(casa.dados?.nome ?? '')} cidade={String(casa.dados?.cidade ?? '')} />{/await}
           <Grupo titulo="O que vale fazer agora">
             <a class="agora" href="/equipe" {@attach liga}><span class="cresce"><b>Entregar o acesso à equipe</b><small>Cada pessoa troca a senha e cria o próprio PIN.</small></span><Icone nome="dir" t={16} /></a>
             <a class="agora" href="/modulos" {@attach liga}><span class="cresce"><b>Escolher os módulos</b><small>Ligue só o que a clínica usa. O resto não aparece.</small></span><Icone nome="dir" t={16} /></a>
             <a class="agora" href="/regras" {@attach liga}><span class="cresce"><b>Conferir as regras</b><small>O que o sistema avisa e o que ele não deixa passar.</small></span><Icone nome="dir" t={16} /></a>
-          </Grupo>
+          </Grupo></div>
           <div class="pe"><span></span><a class="bt tinta grande" href="/agenda" {@attach liga}>Abrir a agenda</a></div>
         {/if}
       </div>{/key}
@@ -278,6 +286,10 @@
     color: var(--link);
     font-weight: 600;
   }
+  .fim {
+    display: grid;
+    gap: 16px;
+  }
   .agora {
     display: flex;
     align-items: center;
@@ -330,7 +342,7 @@
     }
     ol {
       display: grid;
-      grid-template-columns: repeat(5, minmax(0, 1fr));
+      grid-template-columns: repeat(6, minmax(0, 1fr));
     }
     li a {
       flex-direction: column;

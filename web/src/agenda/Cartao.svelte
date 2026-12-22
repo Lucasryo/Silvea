@@ -3,7 +3,7 @@
   import { horaDe } from '../nucleo/tempo';
   import type { Compromisso } from '../nucleo/tipos';
   import { agenda } from './estado.svelte';
-  import { NOME } from './grade';
+  import { espera, NOME } from './grade';
   import { pasta } from './pasta';
 
   /** Um compromisso na grade. Redesenha sozinho quando o aviso ao vivo troca só ele. */
@@ -16,13 +16,17 @@
     levando: boolean;
     onabre: (e: MouseEvent) => void;
     onpega: (e: PointerEvent) => void;
+    /** Na prévia das configurações, o tipo como está sendo escrito. */
+    tipo?: { nome: string; cor: string | null } | undefined;
   }
-  const { c, alt, largo, parte, movel, levando, onabre, onpega }: Props = $props();
-  const tipo = $derived(agenda.nomeTipo(c.tipo_id));
+  const { c, alt, largo, parte, movel, levando, onabre, onpega, tipo: escrito }: Props = $props();
+  const dele = $derived(escrito ?? agenda.tipos.find((t) => t.id === c.tipo_id));
+  const tipo = $derived(dele?.nome ?? agenda.nomeTipo(c.tipo_id));
   const texto = $derived(
     { marcado: 'a confirmar', confirmado: 'confirmou', chegou: 'já chegou', atendimento: 'em atendimento', finalizado: 'feito', faltou: 'faltou', cancelado: 'cancelado' }[c.situacao],
   );
   const linha = $derived(alt < 42);
+  const atraso = $derived(espera(c) ? c.atraso_min : 0);
   const h = $derived(horaDe(c.inicio, sessao.fuso));
 </script>
 
@@ -30,14 +34,15 @@
   class={['c', c.situacao, { linha, movel, levando }]}
   style:--parte={parte}
   style:--p={pasta(c.profissional_id)}
-  aria-label="{c.paciente.nome}, {h}, {tipo}, {NOME[c.situacao]}{c.encaixe ? ', encaixe' : ''}"
+  style:--t={dele?.cor}
+  aria-label="{c.paciente.nome}, {h}, {tipo}, {NOME[c.situacao]}{c.encaixe ? ', encaixe' : ''}{atraso ? `, avisou que atrasa ${atraso} minutos` : ''}"
   onclick={onabre}
   onpointerdown={onpega}
 >
   {#if c.situacao === 'atendimento'}<i></i>{/if}
   {#key c.situacao}<span class="muda"></span>{/key}
-  <span class="a"><b class="corta">{c.paciente.nome}</b><small class="corta">{c.situacao === 'atendimento' && !linha ? texto : largo || !linha ? `${h}, ${texto}` : h}</small></span>
-  {#if largo && alt > 24}<span class="t">{#if c.encaixe}<em>Encaixe</em>{/if}{tipo}</span>{/if}
+  <span class="a"><b class="corta">{c.paciente.nome}</b><small class="corta">{#if dele?.cor && !(largo && alt > 24)}<u></u>{/if}{c.situacao === 'atendimento' && !linha ? texto : atraso && !largo ? `${h}, atrasa ${atraso} min` : largo || !linha ? `${h}, ${texto}` : h}</small></span>
+  {#if largo && alt > 24}<span class="t">{#if atraso}<em class="tarde">Atrasa {atraso} min</em>{:else if c.encaixe}<em>Encaixe</em>{/if}{#if dele?.cor}<u></u>{/if}{tipo}</span>{/if}
   <s></s>
 </button>
 
@@ -122,6 +127,24 @@
     color: var(--tinta-2);
     white-space: nowrap;
   }
+  /* O quadradinho é o tipo de atendimento. Quem atende é a lombada. */
+  u {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    flex: none;
+    border-radius: 2.5px;
+    background: var(--t);
+  }
+  small u {
+    margin-right: 5px;
+  }
+  .chegou u {
+    background: color-mix(in srgb, var(--t) 55%, #fff);
+  }
+  .finalizado u {
+    opacity: 0.45;
+  }
   em {
     padding: 0 6px;
     border-radius: 5px;
@@ -131,6 +154,11 @@
     font-style: normal;
     font-weight: 550;
     color: var(--tinta);
+  }
+  .tarde {
+    background: var(--atencao-suave);
+    box-shadow: none;
+    color: var(--atencao);
   }
   /* O ponto diz a situação; o texto ao lado da hora diz a mesma coisa por escrito. */
   s {

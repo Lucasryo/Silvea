@@ -21,7 +21,7 @@ export type Permissao =
   | 'EditarFinanceiro' | 'VerFaturamento' | 'ConfigurarFaturamento' | 'RegistrarGlosa' | 'VerIndicadores' | 'DefinirMetas'
   | 'GerenciarEquipe' | 'VerAuditoria' | 'DesfazerDosOutros' | 'ReceberNoBalcao' | 'GerenciarCampanhas';
 export interface Eu {
-  usuario: { id: Id; nome: string; email: string; cargo: Cargo; profissional_id: Id | null };
+  usuario: { id: Id; nome: string; email: string; cargo: Cargo; profissional_id: Id | null; /** Falso para quem nunca criou. Servidor antigo não diz. */ tem_pin?: boolean };
   clinica: Clinica;
   permissoes: string[];
   modulos: string[];
@@ -42,10 +42,13 @@ export interface Compromisso {
   fim: Instante;
   situacao: Situacao;
   encaixe: boolean;
+  equipamento_id?: Id | null;
   nota: string | null;
   chegou_em: Instante | null;
   comecou_em: Instante | null;
   terminou_em: Instante | null;
+  /** Quantos minutos o paciente avisou, pelo celular, que vai atrasar. */
+  atraso_min?: number;
   versao: number;
 }
 export interface Profissional {
@@ -58,7 +61,7 @@ export interface Profissional {
   expediente: { dia: number; de_min: number; ate_min: number }[];
 }
 export interface Sala { id: Id; nome: string }
-export interface TipoAtendimento { id: Id; nome: string; duracao_min: number }
+export interface TipoAtendimento { id: Id; nome: string; duracao_min: number; cor: string | null }
 export interface Bloqueio {
   id: Id;
   profissional_id: Id | null;
@@ -71,6 +74,7 @@ export interface AgendaResposta {
   agora: Instante;
   profissionais: Profissional[];
   salas: Sala[];
+  equipamentos: Sala[];
   tipos: TipoAtendimento[];
   compromissos: Compromisso[];
   bloqueios: Bloqueio[];

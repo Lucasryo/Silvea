@@ -21,6 +21,9 @@ export interface Vez {
   inicio: Instante;
   profissional: string;
   chegou_em: Instante | null;
+  atraso_min?: number | null;
+  /** A agenda corre atrasada, e a pessoa ainda não saiu de casa. */
+  casa_atrasada_min?: number | null;
   posicao?: number | null;
   previsao?: Instante | null;
   /** Chamaram na televisão da sala. */

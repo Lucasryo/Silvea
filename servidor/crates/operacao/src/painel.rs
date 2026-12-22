@@ -422,7 +422,7 @@ fn do_resto(r: &Resto, regras: &[Regra]) -> Vec<Decisao> {
         } else {
             "A clínica está só para leitura"
         };
-        let texto = c.aviso.clone().unwrap_or_else(|| "Fale com o Silvea.".into());
+        let texto = c.aviso.clone().unwrap_or_else(|| "Fale com a Silvea.".into());
         l.push(nova(
             "contrato",
             "clinica".into(),

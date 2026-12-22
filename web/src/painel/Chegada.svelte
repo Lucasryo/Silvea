@@ -6,7 +6,7 @@
   import type { Lista, Paciente } from '../nucleo/tipos';
   import type { Casa } from '../primeiro/passos';
 
-  /** Enquanto a clínica não marca o primeiro horário, a tela Hoje chama para os cinco passos. Na primeira vez, leva direto. */
+  /** Enquanto a clínica não marca o primeiro horário, a tela Hoje chama para os seis passos. Na primeira vez, leva direto. */
   const CHAVE = 'silvea.comecou';
   let casa = $state.raw<Casa | null>(null);
   let p = $state.raw<typeof import('../primeiro/passos') | null>(null);

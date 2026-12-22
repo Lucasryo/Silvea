@@ -312,6 +312,42 @@ async fn chegada_uma_vez_so_no_dia(dono: PgPool) {
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn atraso_avisa_so_no_dia_e_da_para_voltar(dono: PgPool) {
+    let b = banca(dono).await;
+    let c = b.compromisso(0, "confirmado", "0").await;
+    let (mut cel, _) = b.aberto(Recepcao, "chegada", c).await;
+    for torto in [3, 91, -5] {
+        let r = b.celular(&mut cel, "POST", "/p/atraso", json!({ "minutos": torto })).await;
+        assert_eq!(codigo(&(r.0, r.1)), (422, "atraso_invalido"));
+    }
+    for _ in 0..2 {
+        let (st, v, _) = b.celular(&mut cel, "POST", "/p/atraso", json!({ "minutos": 20 })).await;
+        assert_eq!((st, &v["atraso_min"]), (StatusCode::OK, &json!(20)), "{v}");
+    }
+    assert_eq!(
+        b.conta("select count(*) from auditoria where acao = 'avisou_atraso'").await,
+        1,
+        "repetir não conta de novo"
+    );
+    let (st, v, _) = b.celular(&mut cel, "POST", "/p/atraso", json!({ "minutos": 0 })).await;
+    assert_eq!((st, &v["atraso_min"]), (StatusCode::OK, &json!(null)));
+    b.celular(&mut cel, "POST", "/p/atraso", json!({ "minutos": 30 })).await;
+    b.pelo_sql("update compromissos set inicio = inicio + interval '1 hour', fim = fim + interval '1 hour' where atraso_min = 30")
+        .await
+        .unwrap();
+    assert_eq!(
+        b.conta("select count(*) from compromissos where atraso_min is not null").await,
+        0,
+        "remarcou, o aviso cai"
+    );
+
+    let amanha = b.compromisso(0, "marcado", "1").await;
+    let (mut cel, _) = b.aberto(Recepcao, "preconsulta", amanha).await;
+    let r = b.celular(&mut cel, "POST", "/p/atraso", json!({ "minutos": 10 })).await;
+    assert_eq!(codigo(&(r.0, r.1)), (409, "ainda_nao"));
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn resposta_do_orcamento_avisa_e_nao_fecha(dono: PgPool) {
     let b = banca(dono).await;
     let (o, casa) = (nucleo::novo_id(), &b.casas[0]);

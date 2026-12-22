@@ -44,6 +44,22 @@
     indo = false;
   }
   const some = (_: Element): { duration: number; easing: (t: number) => number; css: (t: number) => string } => ({ duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 600, easing: (t) => 1 - (1 - t) ** 4, css: (t) => `opacity:${t};width:${t * 16}px;margin-right:${(t - 1) * 8}px` });
+  /** Avisar o atraso muda de ideia fácil: outro toque troca os minutos, e "chego na hora" tira o aviso. */
+  let escolhe = $state(false);
+  async function atrasa(minutos: number): Promise<void> {
+    if (indo) return;
+    indo = true;
+    erro = '';
+    try {
+      v = { ...v, ...(await insiste(() => chama<Vez>('POST', '/atraso', { minutos }), (e) => (tela.semRede = e))) };
+      escolhe = false;
+      navigator.vibrate?.(30);
+      onmuda?.(v);
+    } catch (e) {
+      erro = recado(e);
+    }
+    indo = false;
+  }
   onMount(() => {
     // Quem já chegou pergunta de novo a cada meio minuto, e mais perto disso quando é o próximo. Só com a tela à vista.
     let t: ReturnType<typeof setTimeout>;
@@ -86,10 +102,16 @@
         <p class="diz">Oi, {nome}. É {diaFalado(dia, hoje)},</p>
         <h1 class="grande">{h(v.inicio)}</h1>
         <p class="diz">Consulta com {quem(v.profissional)}.</p>
+        {#if v.casa_atrasada_min && !v.atraso_min}<p class="tarde sobe"><Icone nome="relogio" t={18} /><span>Hoje a agenda corre uns <b>{v.casa_atrasada_min} minutos atrasada</b>. Pode vir com calma: avisamos aqui a sua vez.</span></p>{/if}
+        {#if v.atraso_min}<p class="tarde sobe" role="status"><Icone nome="certo" t={18} /><span>A recepção já sabe: você chega perto das <b>{h(new Date(Date.parse(v.inicio) + v.atraso_min * 60_000).toISOString())}</b>.</span></p>{/if}
       </div>
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
       <div class="chao">
         {#if dia === hoje}<button class="bt tinta todo" disabled={indo} onclick={chega}>{indo ? 'Avisando' : 'Cheguei'}</button><p class="apoio">Toque quando estiver na clínica. A recepção fica sabendo na hora.</p>
+          {#if escolhe}
+            <div class="sobe quanto" role="group" aria-labelledby="t-quanto"><h2 id="t-quanto">Quanto você atrasa?</h2>
+              <div class="linha">{#each [10, 20, 30, 45] as m (m)}<button class="bt cresce" aria-pressed={v.atraso_min === m} disabled={indo} onclick={() => atrasa(m)}>{m} min</button>{/each}</div></div>
+          {:else}<div class="linha dois"><button class="bt link" onclick={() => (escolhe = true)}>{v.atraso_min ? 'Mudar o atraso' : 'Vou me atrasar'}</button>{#if v.atraso_min}<button class="bt link" disabled={indo} onclick={() => atrasa(0)}>Chego na hora</button>{/if}</div>{/if}
         {:else}<Guarda id="{v.inicio}-{clinica.slug}" inicio={v.inicio} titulo="Consulta na {clinica.nome}" nota="Com {v.profissional}. Abra o link da clínica quando chegar." /><p class="apoio">No dia, abra este mesmo endereço na clínica e avise que chegou.</p>{/if}
         {#if onadianta}<button class="bt todo" onclick={onadianta}>Adiantar a conversa</button>
         {:else if onrevisa}<button class="bt link" onclick={onrevisa}>Ver minhas respostas</button>{/if}
@@ -129,6 +151,24 @@
     font-size: 1.8em;
     font-weight: 650;
     letter-spacing: -0.03em;
+  }
+  .tarde {
+    display: flex;
+    gap: 8px;
+    margin-top: 16px;
+    padding: 12px 14px;
+    border-radius: var(--r);
+    background: #fff;
+  }
+  .quanto {
+    display: grid;
+    gap: 10px;
+  }
+  .quanto .bt {
+    padding-inline: 0;
+  }
+  .dois {
+    justify-content: center;
   }
   .depois {
     display: grid;

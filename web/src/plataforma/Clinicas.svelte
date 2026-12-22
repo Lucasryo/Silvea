@@ -75,7 +75,7 @@
         {/each}
       {/snippet}
     </Tabela>
-    <p class="miudo">{plural(pagam.length, 'clínica paga', 'clínicas pagam')} {reais(pagam.reduce((t, l) => t + (l.p?.preco ?? 0), 0))} por mês na soma dos planos. {plural(casas.reduce((t, c) => t + c.usuarios, 0), 'pessoa usa', 'pessoas usam')} o Silvea.</p>
+    <p class="miudo">{plural(pagam.length, 'clínica paga', 'clínicas pagam')} {reais(pagam.reduce((t, l) => t + (l.p?.preco ?? 0), 0))} por mês na soma dos planos. {plural(casas.reduce((t, c) => t + c.usuarios, 0), 'pessoa usa', 'pessoas usam')} a Silvea.</p>
   {:else if !casas.length}<Vazio titulo="Nenhuma clínica ainda" texto="Nome, endereço e quem responde por ela. A agenda, o horário e a primeira pessoa já nascem prontos."><button class="bt tinta" onclick={(e) => (pop = { q: 'nova', de: origemDe(e) })}>Criar a primeira</button></Vazio>
   {:else if busca.trim()}<Vazio titulo={`Nenhuma clínica com "${busca.trim()}"`} texto="Procure pelo nome, pelo endereço ou por quem responde."><button class="bt" onclick={() => { busca = ''; aba = 'todas'; }}>Ver todas</button></Vazio>
   {:else}<Vazio titulo={aba === 'pedem' ? 'Ninguém precisa de você agora' : aba === 'chegando' ? 'Nenhuma clínica chegando' : 'Nenhuma clínica parada'} texto={aba === 'pedem' ? 'Aparece aqui quem parou de entrar, quem encheu o plano e quem você marcou para acompanhar.' : ''} />{/if}

@@ -336,17 +336,10 @@ pub async fn eu(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> 
         .filter(|m| modulos::ligado(&a, m.id, s.clinica.id, s.usuario, s.cargo))
         .map(|m| m.id)
         .collect();
-    let mut tx = app.tx(&s).await?;
-    let provisoria: bool =
-        sqlx::query_scalar("select exists (select 1 from senhas_provisorias where usuario_id = $1)")
-            .bind(s.usuario)
-            .fetch_one(&mut *tx)
-            .await?;
-    tx.commit().await?;
     Ok(Json(json!({
         "usuario": quem(&s),
         // Outra pessoa deu esta senha: a tela pede para escolher a própria.
-        "senha_provisoria": provisoria,
+        "senha_provisoria": s.senha_provisoria,
         "clinica": &*s.clinica,
         "permissoes": s.permissoes.nomes(),
         "modulos": ligados,

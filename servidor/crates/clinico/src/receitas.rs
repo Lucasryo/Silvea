@@ -280,6 +280,31 @@ pub async fn minhas(State(app): State<App>, Quem(s): Quem, Busca(f): Busca<Filtr
     Ok(Json(json!({ "itens": itens, "cursor": cursor })))
 }
 
+/// O que esta pessoa mais receita, já com o jeito de tomar. Sai das últimas duzentas receitas que ela assinou, e só
+/// entra o que ela escreveu igual pelo menos duas vezes. Não olha paciente nenhum: é hábito de quem escreve, não
+/// sugestão para o caso.
+pub async fn costumo(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> {
+    s.exige(Permissao::Prescrever)?;
+    let profissional = s.exige_profissional()?;
+    let mut tx = app.tx(&s).await?;
+    let itens: Vec<(Value, i64)> = sqlx::query_as(
+        "with u as (select i.value as item, r.assinada_em from \
+             (select itens, assinada_em from receitas where profissional_id = $1 and situacao = 'assinada' \
+              order by criada_em desc, id desc limit 200) r, jsonb_array_elements(r.itens) i) \
+         select (array_agg(item order by assinada_em desc))[1], count(*) from u \
+         where coalesce(item ->> 'instrucao', '') <> '' \
+         group by lower(item ->> 'nome'), item ->> 'instrucao' having count(*) >= 2 \
+         order by 2 desc, max(assinada_em) desc limit 6",
+    )
+    .bind(profissional)
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    let itens: Vec<Value> =
+        itens.into_iter().map(|(item, vezes)| json!({ "item": item, "vezes": vezes })).collect();
+    Ok(Json(json!({ "itens": itens })))
+}
+
 pub async fn le(
     State(app): State<App>,
     Quem(s): Quem,

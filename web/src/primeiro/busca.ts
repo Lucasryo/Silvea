@@ -3,7 +3,8 @@ import type { Horarios, PessoaDaEquipe } from '../gestao/tipos';
 import { le } from '../nucleo/api';
 import { sessao } from '../nucleo/sessao.svelte';
 import { somaDias } from '../nucleo/tempo';
-import type { AgendaResposta, Compromisso, Lista, Paciente, Procedimento } from '../nucleo/tipos';
+import type { AgendaResposta, Compromisso, Lista, Paciente } from '../nucleo/tipos';
+import { reto, type Tudo } from '../salas/catalogo';
 import type { Atende, Casa } from './passos';
 
 /** O primeiro que está de pé, das duas semanas de antes às quatro da frente. */
@@ -12,14 +13,14 @@ export async function primeiroMarcado(): Promise<Compromisso | null> {
   return r.compromissos.filter((c) => c.situacao !== 'cancelado').sort((a, b) => a.inicio.localeCompare(b.inicio))[0] ?? null;
 }
 export async function buscaCasa(): Promise<Casa> {
-  const [dados, equipe, atendem, horarios, precos, pac, marcado] = await Promise.all([
+  const [dados, equipe, atendem, horarios, cat, pac, marcado] = await Promise.all([
     le<FichaBase>('/clinica/dados'),
     le<{ itens: PessoaDaEquipe[] }>('/equipe'),
     le<{ itens: Atende[] }>('/profissionais'),
     le<Horarios>('/horarios'),
-    le<Lista<Procedimento>>('/procedimentos'),
+    le<Tudo>('/agenda/catalogo'),
     le<Lista<Paciente>>('/pacientes'),
     primeiroMarcado(),
   ]);
-  return { dados, equipe: equipe.itens, atendem: atendem.itens, horarios, precos: precos.itens, pacientes: pac.itens.length, mais: Boolean(pac.cursor), marcado };
+  return { dados, equipe: equipe.itens, atendem: atendem.itens, horarios, salas: cat.salas.map(reto), tipos: cat.tipos, pacientes: pac.itens.length, mais: Boolean(pac.cursor), marcado };
 }

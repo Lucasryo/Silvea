@@ -14,7 +14,7 @@
   /** A casa das configurações: o índice fica, a parte ao lado troca. Quem só tem uma parte não vê índice. */
   const { telas, atual, children }: { telas: Tela[]; atual: string; children: Snippet } = $props();
   const GRUPOS: { t: string; v: string[] }[] = [
-    { t: 'Clínica', v: ['configuracoes', 'clinica', 'regras', 'modulos'] },
+    { t: 'Clínica', v: ['configuracoes', 'clinica', 'salas', 'regras', 'modulos'] },
     { t: 'Pessoas', v: ['equipe', 'acessos', 'historico'] },
     { t: 'Dados', v: ['importar', 'ia'] },
     { t: 'Você', v: ['conta'] },
