@@ -3,7 +3,7 @@
 Base `/api/v1`. JSON em `snake_case`. Datas em RFC 3339 com fuso (`2026-12-21T10:15:00Z`); dia puro é `2026-12-21`. A clínica vem do endereço (`lumiar.silvea.app`), nunca do corpo.
 
 - Sessão: cookie `silvea_sessao`, HttpOnly. Toda escrita leva o cabeçalho `x-silvea: 1`.
-- Erro: `{"erro": {"codigo": "horario_ocupado", "mensagem": "texto para a pessoa"}}`. 401 `sem_sessao`, 403 `sem_acesso` ou `modulo_desligado`, 404 `nao_encontrado`, 409 `versao_antiga` ou conflito da área, 422 pedido errado, 429 `muitas_tentativas`, 503 `cheio`. Os dois últimos trazem `Retry-After` em segundos: a tela espera esse tempo e tenta de novo sozinha.
+- Erro: `{"erro": {"codigo": "horario_ocupado", "mensagem": "texto para a pessoa"}}`. 401 `sem_sessao`, 403 `sem_acesso`, `modulo_desligado` ou `troque_a_senha` (senha provisória: só `GET /eu`, `PUT /eu/senha` e `POST /sair` respondem), 404 `nao_encontrado`, 409 `versao_antiga` ou conflito da área, 422 pedido errado, 429 `muitas_tentativas`, 503 `cheio`. Os dois últimos trazem `Retry-After` em segundos: a tela espera esse tempo e tenta de novo sozinha.
 - PIN: 422 `sem_pin` (ainda não criou) ou `pin_errado`, 429 depois de 5 erros.
 - `versao`: quem edita manda a que leu; a resposta traz a nova.
 - Lista: `{"itens": [...], "cursor": "..." | null}`. Mande `?cursor=` para continuar.
@@ -27,7 +27,7 @@ O que cada ação volta está em `DESFAZER.md`. Toda escrita que muda dado da cl
 | `GET /clinica` | Público. `{id, slug, nome, fuso, suspensa}` |
 | `POST /entrar` `{email, senha}` | 204 e o cookie, quando a pessoa não tem segundo fator ou está num aparelho confiável. Senão 200 `{falta: codigo ou ligar, passe, segundos}`, sem cookie: o resto está em `API-GESTAO.md`, em Segundo fator. 422 `entrada_errada`, 429 depois de 5 erros. 503 `cheio` quando muita gente entra junto, com a espera certa em `Retry-After` |
 | `POST /sair` | 204 |
-| `GET /eu` | `{usuario: {id, nome, email, cargo, profissional_id}, clinica, permissoes: [nome], modulos: [id ligado para esta pessoa], senha_provisoria}`. `senha_provisoria: true` é senha que outra pessoa deu: a tela pede para escolher a própria em `PUT /eu/senha`, e o aviso some |
+| `GET /eu` | `{usuario: {id, nome, email, cargo, profissional_id}, clinica, permissoes: [nome], modulos: [id ligado para esta pessoa], senha_provisoria}`. `senha_provisoria: true` é senha que outra pessoa deu: a tela pede para escolher a própria em `PUT /eu/senha`, e o servidor recusa todo o resto com 403 `troque_a_senha` até lá |
 | `GET /modulos` [ConfigurarModulos] | `{itens: [{grupo, id, nome, texto, padrao, depende, estado, cargos, usuarios, porcentagem, versao}]}`. `padrao`: `fixo`, `ligado`, `teste`, `desligado`, `em_breve` |
 | `PUT /modulos/{id}` [ConfigurarModulos] `{estado, cargos, usuarios, porcentagem, versao}` | `versao` 0 quando a clínica nunca mexeu. Devolve o item e vale na hora para todos. 409 `fixo`, `em_breve`, ou `depende` se o módulo de que precisa está desligado. 422 `pessoa_desconhecida` |
 | `GET /equipe` [GerenciarUsuarios] | `{itens: [{id, nome, email, cargo, permissoes, mais, menos, ativo, tem_pin, fator, versao}]}`. `fator` diz se o segundo fator está ligado |
