@@ -80,7 +80,7 @@ describe('toda ação que o servidor registra tem frase de gente', () => {
   const acoes = [...rs.matchAll(/Acao::nova\(\s*"([a-z_]+)",\s*"([a-z_]+)"/g)].map((m) => ({ alvo: m[1]!, acao: m[2]! }));
   it('acha o registro do servidor', () => expect(acoes.length).toBeGreaterThan(100));
   // Verbo solto, sem dizer a coisa, é sinal de que a frase saiu do nome interno.
-  it.each(acoes)('$alvo.$acao', (a) => {
+  it.each(acoes.map((a) => [`${a.alvo}.${a.acao}`, a] as const))('%s', (_, a) => {
     const f = frase(a);
     expect(f).toMatch(/ /);
     expect(f).not.toMatch(/_|\b(lancou|comecou|convenio|servico|medico)\b/);
