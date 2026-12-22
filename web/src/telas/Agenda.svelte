@@ -111,7 +111,11 @@
     untrack(() => {
       pedidos.marcar = null;
       if (m.desde) visao.vai(m.desde);
-      novo(undefined, m.paciente, m.tipo_id);
+      if (m.vaga) {
+        const { dia, min } = partes(m.vaga.inicio, sessao.fuso);
+        visao.vai(dia);
+        pop = { q: 'marcar', r: { paciente: m.paciente, profissional_id: m.vaga.profissional_id, dia, min, tipo_id: m.tipo_id } };
+      } else novo(undefined, m.paciente, m.tipo_id);
     });
   });
   $effect(() => {

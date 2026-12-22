@@ -301,7 +301,7 @@ async fn cada_um_lista_as_suas(dono: PgPool) {
         medica(&b, "GET", "/receitas?situacao=rasgada", Value::Null).await.0,
         StatusCode::UNPROCESSABLE_ENTITY
     );
-    assert_eq!(b.pede(0, Cargo::Recepcao, "GET", "/receitas", None).await.0, StatusCode::FORBIDDEN);
-    let (_, vizinha) = b.pede(1, Cargo::Profissional, "GET", "/receitas", None).await;
+    assert_eq!(b.pede(0, nucleo::Cargo::Recepcao, "GET", "/receitas", None).await.0, StatusCode::FORBIDDEN);
+    let (_, vizinha) = b.pede(1, nucleo::Cargo::Profissional, "GET", "/receitas", None).await;
     assert!(vizinha["itens"].as_array().is_none_or(Vec::is_empty), "vizinha vê: {vizinha}");
 }
