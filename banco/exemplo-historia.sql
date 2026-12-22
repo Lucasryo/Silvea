@@ -55,6 +55,9 @@ where not exists (select 1 from compromissos c where c.clinica_id = clinica_atua
         and (c.profissional_id = md5('lumiar/prof/' || p)::uuid or c.sala_id = md5('lumiar/' || sala)::uuid) and tstzrange(c.inicio, c.fim) && tstzrange(i, i + interval '45 minutes'))
 on conflict (clinica_id, id) do nothing;
 
+-- O horário que já era de outra pessoa não aconteceu: nada do que vem abaixo fala dele.
+delete from historia h where not exists (select 1 from compromissos c where c.clinica_id = clinica_atual() and c.id = h.id);
+
 -- A linha do mês fechado só solta e prende de novo: a conta dela não muda.
 create temp table ligada on commit drop as
 select p.id, r.id as visita, p.fechamento_id, p.repasse_fixo from com_repasse r join producao p on p.clinica_id = clinica_atual() and p.id = r.producao
