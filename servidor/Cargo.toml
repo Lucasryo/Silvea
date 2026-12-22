@@ -26,6 +26,10 @@ sala = { path = "crates/sala" }
 recibos = { path = "crates/recibos" }
 cadastro = { path = "crates/cadastro" }
 ia = { path = "crates/ia" }
+areas = { path = "crates/areas" }
+nutricao = { path = "crates/nutricao" }
+veterinaria = { path = "crates/veterinaria" }
+ligacoes = { path = "crates/ligacoes" }
 apoio = { path = "crates/apoio" }
 
 # Cofre dos segredos que precisam voltar (segundo fator, certificado): AES-256-GCM da mesma família do sha2.

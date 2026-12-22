@@ -51,6 +51,10 @@ pub fn motor() -> Arc<Motor> {
         fichas::area(),
         comercio::area(),
         online::area(),
+        areas::area(),
+        ligacoes::area(),
+        nutricao::area(),
+        veterinaria::area(),
     ])
 }
 
@@ -76,6 +80,10 @@ pub fn todas(app: App, web: &str, ia: Ia) -> Router {
         .merge(cadastro::rotas())
         .merge(ia::rotas(ia))
         .merge(online::rotas())
+        .merge(areas::rotas())
+        .merge(ligacoes::rotas())
+        .merge(nutricao::rotas())
+        .merge(veterinaria::rotas())
         .merge(desfazer::rotas(motor.clone()))
         .merge(plataforma::rotas(&app))
         .merge(plataforma::rota_do_tropeco())

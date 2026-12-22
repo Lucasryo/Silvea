@@ -1,6 +1,7 @@
 //! Núcleo do Silvea: o que toda área usa. Clínica pelo endereço, sessão, permissão, módulos,
 //! transação isolada por clínica, eventos ao vivo, histórico e controle de carga.
 
+pub mod areas;
 pub mod auditoria;
 pub mod banco;
 pub mod clinica;

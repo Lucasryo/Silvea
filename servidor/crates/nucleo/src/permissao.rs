@@ -26,6 +26,7 @@ permissoes! {
     VerIndicadores = 22, DefinirMetas = 23, GerenciarEquipe = 24, GerenciarUsuarios = 25,
     VerAuditoria = 26, AnonimizarDados = 27, Prescrever = 28, ConfigurarModulos = 29,
     ChecarInfusao = 30, DesfazerDosOutros = 31, ReceberNoBalcao = 32,
+    GerenciarLigacoes = 33,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -133,6 +134,7 @@ impl Cargo {
             ]),
             // Gerência cuida da casa, mas não lê prontuário: dado de saúde é de quem atende.
             Self::Gerencia => Permissoes::de(&[
+                P::GerenciarLigacoes,
                 P::VerAgenda,
                 P::EditarAgenda,
                 P::MovimentarFila,
