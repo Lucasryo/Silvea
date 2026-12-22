@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { antesDe, apoioDoDia, cabe, contra, dizAntes, dizPeriodo, gotas, grupos, mancheteDaOpiniao, mancheteDoDia, mostra, ordena, periodo, principal } from './leitura';
+import { antesDe, apoioDoDia, cabe, contra, filtraveis, dizAntes, dizPeriodo, gotas, grupos, mancheteDaOpiniao, mancheteDoDia, mostra, ordena, perfil, periodo, principal, recorta, vitrine } from './leitura';
 import type { Rdo, Tabela } from './tipos';
 
 const HOJE = '2026-12-21';
@@ -45,6 +45,33 @@ describe('valores', () => {
     expect(ordena(t, 2, true).map((l) => l[0])).toEqual(['Dinheiro', 'Pix']);
     expect(ordena(t, 1, true).map((l) => l[0])).toEqual(['Pix', 'Dinheiro']);
     expect(ordena(t, 1, false).map((l) => l[0])).toEqual(['Pix', 'Dinheiro']);
+  });
+});
+describe('catálogo e filtro', () => {
+  const t: Tabela = {
+    colunas: [{ nome: 'Dia', tipo: 'dia' }, { nome: 'Quem', tipo: 'texto' }, { nome: 'Valor', tipo: 'dinheiro' }, { nome: 'Taxa', tipo: 'porcento' }],
+    linhas: [['2026-12-01', 'Ângela', 100, 10], ['2026-12-01', 'Davi', 300, 30], ['2026-12-02', 'Ângela', 200, 20], ['2026-12-04', 'Davi', 50, 5], ['2026-12-04', 'Ângela', 0, 0], ['2026-12-04', 'Davi', 0, 0]],
+    total: ['Total', null, 650, 20], cortada: false,
+  };
+  it('escolhe o número que apresenta, e conta linhas quando não há soma', () => {
+    expect(vitrine('x', t)).toMatchObject({ tipo: 'dinheiro', valor: 650, nome: 'valor' });
+    expect(vitrine('x', { ...t, total: null })).toMatchObject({ valor: 650 });
+    expect(vitrine('novos', t)).toMatchObject({ valor: 6, nome: 'pacientes' });
+  });
+  it('desenha por dia, e nada quando não há o que desenhar', () => {
+    expect(perfil(t, 2, { de: '2026-12-01', ate: '2026-12-04' })).toEqual([1, 0.5, 0, 0.125]);
+    expect(perfil({ ...t, linhas: [] }, 2, { de: '2026-12-01', ate: '2026-12-04' })).toEqual([]);
+  });
+  it('põe data com hora em ordem de tempo', () => {
+    const h: Tabela = { colunas: [{ nome: 'Quando', tipo: 'hora' }], linhas: [['02/12/2026 09:00'], ['30/11/2026 10:00'], ['02/12/2026 08:30']], total: null, cortada: false };
+    expect(ordena(h, 0, false).map((l) => l[0])).toEqual(['30/11/2026 10:00', '02/12/2026 08:30', '02/12/2026 09:00']);
+  });
+  it('filtra sem inventar soma de porcentagem', () => {
+    expect(filtraveis(t).map((x) => [x.nome, x.v.length])).toEqual([['Quem', 2]]);
+    const r = recorta(t, 'angela', {});
+    expect([r.linhas.length, r.total]).toEqual([3, ['Total', null, 300, null]]);
+    expect(recorta(t, '', { 1: ['Davi'] }).linhas).toHaveLength(3);
+    expect(recorta(t, '', { 1: [] })).toBe(t);
   });
 });
 describe('o dia', () => {

@@ -1,5 +1,6 @@
 import type { ItemEstoque } from '../gestao/tipos';
 import { lista, plural } from '../nucleo/texto';
+import type { Dia } from '../nucleo/tipos';
 
 /** Dias que o pedido precisa cobrir depois de chegar. */
 export const COBRE = 45;
@@ -29,3 +30,13 @@ export function manchete(v: ItemEstoque[]): string {
 /** O pedido em texto, pronto para colar na mensagem ao fornecedor. */
 export const emTexto = (clinica: string, v: { i: ItemEstoque; n: number }[]): string =>
   [`Pedido da ${clinica}`, '', ...v.filter((x) => x.n > 0).map(({ i, n }) => `${i.nome}: ${plural(n, i.unidade, i.unidades)}`)].join('\n');
+
+/** A validade como vem na embalagem: `08/2028`, `08/28` ou `15/08/2028`. Só com o mês, vale até o último dia dele. */
+export function leValidade(t: string): Dia | null {
+  const n = /^(?:(\d{1,2})[/.\- ])?(\d{1,2})[/.\- ](\d{4}|\d{2})$/.exec(t.trim());
+  if (!n) return null;
+  const [mes, ano] = [Number(n[2]), Number(n[3]!.length === 2 ? `20${n[3]}` : n[3])];
+  const ultimo = new Date(Date.UTC(ano, mes, 0)).getUTCDate();
+  const dia = n[1] ? Number(n[1]) : ultimo;
+  return mes < 1 || mes > 12 || dia < 1 || dia > ultimo ? null : `${ano}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+}

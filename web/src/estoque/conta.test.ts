@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { ItemEstoque } from '../gestao/tipos';
-import { emOrdem, emTexto, manchete, quanto, vale } from './conta';
+import { emOrdem, emTexto, manchete, quanto, vale, leValidade } from './conta';
 
 const item = (p: Partial<ItemEstoque>): ItemEstoque => ({ id: 'a', nome: 'Luva M', unidade: 'caixa', unidades: 'caixas', passo: 5, entrega_dias: 7, ativo: true, saldo: 2, vencido: 0, uso_por_dia: 0.5, falta_dias: 4, acaba_em: null, vence_antes: [], pedir: true, lotes: [], versao: 1, ...p });
 
@@ -23,4 +23,8 @@ test('ordem, corte e texto do pedido', () => {
   expect(emOrdem([g, item({})]).map((i) => i.nome)).toEqual(['Luva M', 'Gaze']);
   expect([vale(g), vale(item({ pedir: false, falta_dias: 21 })), vale(item({ pedir: false, falta_dias: 22 }))]).toEqual([false, true, false]);
   expect(emTexto('Lumiar', [{ i: item({}), n: 25 }, { i: g, n: 0 }])).toBe('Pedido da Lumiar\n\nLuva M: 25 caixas');
+});
+
+test('lê a validade como está na embalagem', () => {
+  expect(['08/2028', '2/28', '15/08/2028', '29.02.2027', '13/2028', 'agosto'].map(leValidade)).toEqual(['2028-08-31', '2028-02-29', '2028-08-15', null, null, null]);
 });

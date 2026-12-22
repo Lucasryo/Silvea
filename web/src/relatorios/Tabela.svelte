@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { agenda } from '../agenda/estado.svelte';
+  import { pasta } from '../agenda/pasta';
   import { cabeca, chave, ehNumero, mostra, ordena, principal } from './leitura';
   import type { Celula, Tabela } from './tipos';
   /**
-   * A tabela é o próprio gráfico: a coluna escolhida enche de água na proporção do valor, e o traço escuro é o período
-   * de antes. Tocar no nome da coluna ordena por ela e leva a água para lá.
+   * A tabela é o próprio gráfico: a coluna escolhida ganha a barra na proporção do valor, e o traço escuro é o período
+   * de antes. Tocar no nome da coluna ordena por ela e leva a barra para lá.
    */
   const { t, antes = null }: { t: Tabela; antes?: Tabela | null } = $props();
   let escolha = $state<{ i: number; desce: boolean } | null>(null);
@@ -19,27 +21,38 @@
   // Porcentagem tem fim conhecido: a régua é sempre cem. O resto mede contra o maior.
   const teto = $derived(agua < 0 ? 1 : t.colunas[agua]!.tipo === 'porcento' ? Math.max(10_000, ...t.linhas.map((l) => num(l[agua]))) : Math.max(1, ...t.linhas.map((l) => num(l[agua])), ...t.linhas.map((l) => era(l) ?? 0)));
   const pc = (v: number): string => `${Math.max(0, Math.min(100, (v / teto) * 100)).toFixed(2)}%`;
+  /** Coluna de profissional leva a pasta da pessoa, como na agenda. */
+  const cor = (n: number, v: Celula | undefined): string | null => {
+    if (t.colunas[n]!.nome !== 'Profissional') return null;
+    const p = agenda.profissionais.find((x) => x.nome === v || x.curto === v);
+    return p ? pasta(p.id) : null;
+  };
   function toca(c: number): void {
     escolha = i === c ? { i: c, desce: !escolha!.desce } : { i: c, desce: ehNumero(t.colunas[c]!) };
   }
 </script>
 
+{#snippet celula(n: number, v: Celula | undefined)}
+  {const k = $derived(cor(n, v))}
+  {#if k}<span class="pasta" style:--pasta={k}>{mostra(t.colunas[n]!.tipo, v ?? null)}</span>{:else if typeof v === 'string' && /^\(\d\d\) [\d-]+$/.test(v)}<a href="tel:{v.replace(/\D/g, '')}">{v}</a>{:else}{mostra(t.colunas[n]!.tipo, v ?? null)}{/if}
+{/snippet}
+
 <div class="rola caixa">
   <table>
     <thead><tr>
       {#each t.colunas as c, n (c.nome)}
-        <th scope="col" class={{ num: ehNumero(c), vez: n === agua }} aria-sort={n === i ? (escolha!.desce ? 'descending' : 'ascending') : undefined}><button onclick={() => toca(n)}>{cabeca(c)}{#if n === i}<i aria-hidden="true">{escolha!.desce ? '\u2193' : '\u2191'}</i>{/if}</button></th>
+        <th scope="col" class={{ num: ehNumero(c), vez: n === agua }} aria-sort={n === i ? (escolha!.desce ? 'descending' : 'ascending') : undefined}><button class={{ aqui: n === i, sobe: n === i && !escolha!.desce }} onclick={() => toca(n)}>{cabeca(c)}<svg width="9" height="9" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 7l3-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg></button><span class="no-papel">{cabeca(c)}</span></th>
       {/each}
     </tr></thead>
     <tbody>
       {#each linhas as l, k (k)}
-        <tr class="sobe" style:--i={Math.min(k, 14)}>
+        <tr>
           {#each t.colunas as c, n (c.nome)}
-            {#if n === 0}<th scope="row">{mostra(c.tipo, l[n] ?? null)}</th>
+            {#if n === 0}<th scope="row">{@render celula(0, l[0])}</th>
             {:else if n === agua}
               {const e = $derived(era(l))}
-              <td class="num agua"><span class="tubo" aria-hidden="true"><i style:width={pc(num(l[n]))}></i>{#if e !== null}<b style:left={pc(e)}></b>{/if}</span><span>{mostra(c.tipo, l[n] ?? null)}</span></td>
-            {:else}<td class={{ num: ehNumero(c), zero: l[n] === 0 }}>{mostra(c.tipo, l[n] ?? null)}</td>{/if}
+              <td class="num agua"><span class="tubo" aria-hidden="true"><i style:width={pc(num(l[n]))} style:--i={Math.min(k, 14)}></i>{#if e !== null}<b style:left={pc(e)}></b>{/if}</span><span>{mostra(c.tipo, l[n] ?? null)}</span></td>
+            {:else}<td class={{ num: ehNumero(c), zero: l[n] === 0 }}>{@render celula(n, l[n])}</td>{/if}
           {/each}
         </tr>
       {/each}
@@ -50,9 +63,10 @@
 
 <style>
   .caixa {
+    position: relative;
+    max-height: max(420px, calc(100dvh - 236px));
     border: 1px solid var(--linha);
     border-radius: var(--r-g);
-    max-height: max(420px, calc(100dvh - 330px));
   }
   table {
     width: 100%;
@@ -62,99 +76,132 @@
   }
   th,
   td {
-    padding: 11px 14px;
-    text-align: left;
-    font-weight: 400;
+    max-width: 320px;
+    height: 44px;
+    padding: 6px 12px;
     border-top: 1px solid var(--linha);
-    max-width: 340px;
+    font-weight: 400;
+    text-align: left;
   }
   thead th {
     position: sticky;
     top: 0;
     z-index: 2;
+    height: 38px;
     padding: 0;
     border: 0;
-    border-bottom: 1px solid var(--linha-forte);
-    background: #fff;
-    vertical-align: bottom;
+    border-bottom: 1px solid var(--linha);
+    background: var(--nevoa);
+  }
+  thead th:first-child {
+    left: 0;
+    z-index: 3;
   }
   tbody tr:first-child > * {
     border-top: 0;
   }
+  /* O navegador não repete botão no alto de cada página: no papel vai o nome puro. */
+  .no-papel {
+    display: none;
+  }
   thead button {
+    display: flex;
+    align-items: center;
     width: 100%;
-    min-height: var(--alvo);
-    padding: 8px 14px;
-    font-size: 12.5px;
-    font-weight: 600;
-    line-height: 1.25;
+    min-height: 38px;
+    padding: 4px 12px;
     color: var(--tinta-2);
-  }
-  thead button:hover,
-  .vez button {
-    color: var(--tinta);
-  }
-  thead i {
-    margin-left: 4px;
-    font-style: normal;
-  }
-  .num,
-  .num button {
-    text-align: right;
+    font-size: 12.5px;
+    font-weight: 550;
+    line-height: 1.25;
     white-space: nowrap;
   }
+  thead button:hover,
+  .vez button,
+  .aqui {
+    color: var(--tinta);
+  }
+  thead svg {
+    margin-left: 5px;
+    opacity: 0;
+    transition: transform 200ms var(--curva), opacity 140ms;
+  }
+  thead button:hover svg {
+    opacity: 0.6;
+  }
+  .aqui svg {
+    opacity: 1;
+  }
+  .sobe svg {
+    transform: rotate(180deg);
+  }
   .num button {
-    white-space: normal;
+    justify-content: flex-end;
+  }
+  .num {
+    text-align: right;
+    white-space: nowrap;
   }
   tbody th {
     position: sticky;
     left: 0;
     z-index: 1;
-    min-width: 150px;
     background: #fff;
     font-weight: 600;
+    white-space: nowrap;
   }
   tbody tr:hover > * {
     background: var(--nevoa);
+  }
+  .pasta {
+    padding-left: 10px;
+    box-shadow: inset 3px 0 var(--pasta);
+  }
+  td a {
+    color: var(--link);
+    white-space: nowrap;
+  }
+  td a:hover {
+    text-decoration: underline;
   }
   .zero {
     color: var(--tinta-3);
   }
   .agua {
-    min-width: 230px;
+    min-width: 210px;
     font-weight: 600;
   }
   .agua > span:last-child {
     display: inline-block;
-    min-width: 92px;
+    min-width: 88px;
   }
   .tubo {
     position: relative;
     display: inline-block;
-    width: calc(100% - 104px);
-    min-width: 90px;
-    height: 10px;
-    border-radius: 999px;
-    background: var(--linha);
-    vertical-align: 0;
+    width: calc(100% - 100px);
+    min-width: 80px;
+    height: 8px;
+    border-radius: 3px;
+    background: var(--bandeja);
   }
   .tubo i {
     position: absolute;
     inset: 0 auto 0 0;
-    border-radius: 999px;
+    border-radius: 3px;
     background: var(--cor);
     transform-origin: left;
-    animation: enche 700ms var(--curva) calc(var(--i) * 30ms) backwards;
+    animation: enche 620ms var(--curva) calc(var(--i) * 26ms) backwards;
     transition: width 420ms var(--curva);
   }
   .tubo b {
     position: absolute;
-    top: -3px;
-    bottom: -3px;
-    width: 4px;
-    margin-left: -2px;
-    border: 1px solid #fff;
+    top: -4px;
+    bottom: -4px;
+    width: 2px;
+    margin-left: -1px;
+    border-radius: 2px;
     background: var(--tinta);
+    box-shadow: 0 0 0 1.5px #fff;
   }
   tfoot > tr > * {
     position: sticky;
@@ -164,6 +211,10 @@
     background: #fff;
     font-weight: 600;
   }
+  tfoot th {
+    left: 0;
+    z-index: 3;
+  }
   @keyframes enche {
     from {
       transform: scaleX(0);
@@ -172,20 +223,22 @@
   @media (max-width: 760px) {
     th,
     td {
-      padding: 10px;
+      padding: 6px 10px;
     }
     thead button {
-      padding: 8px 10px;
+      min-height: var(--alvo);
+      padding: 4px 10px;
     }
     tbody th {
-      min-width: 118px;
-      max-width: 150px;
+      max-width: 148px;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .agua {
-      min-width: 170px;
+      min-width: 160px;
     }
     .tubo {
-      width: 60px;
+      width: 56px;
       min-width: 0;
     }
   }
@@ -194,24 +247,58 @@
       max-height: none;
       overflow: visible;
       border: 0;
+      border-radius: 0;
     }
     thead th,
     tbody th,
     tfoot > tr > * {
       position: static;
+      background: none;
+    }
+    thead {
+      display: table-header-group;
+    }
+    /* A soma sai uma vez, no fim, e não no pé de cada página. */
+    tfoot {
+      display: table-row-group;
     }
     th,
     td {
-      padding: 5px 6px;
-      font-size: 10.5px;
+      height: auto;
+      padding: 3.5pt 5pt;
+      border-top: 0.5pt solid var(--linha-forte);
+      font-size: 8.5pt;
+      line-height: 1.25;
     }
-    thead button {
-      min-height: 0;
-      padding: 5px 6px;
-      font-size: 10px;
+    tbody th {
+      white-space: normal;
     }
+    thead th {
+      padding: 0;
+      border-bottom: 1pt solid var(--tinta);
+      vertical-align: bottom;
+    }
+    .no-papel {
+      display: block;
+      padding: 4pt 5pt;
+      font-size: 8pt;
+      font-weight: 550;
+      line-height: 1.2;
+    }
+    thead button,
     .tubo {
       display: none;
+    }
+    .agua,
+    .agua > span:last-child {
+      min-width: 0;
+    }
+    .zero,
+    td a {
+      color: inherit;
+    }
+    tfoot > tr > * {
+      border-top: 1pt solid var(--tinta);
     }
     tr {
       break-inside: avoid;

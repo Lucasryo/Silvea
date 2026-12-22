@@ -10,6 +10,7 @@
   import type { Lista } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
   import type { Origem } from '../pecas/lugar';
+  import { leValidade } from './conta';
   import Pop from '../pecas/Pop.svelte';
   import Segmento from '../pecas/Segmento.svelte';
 
@@ -31,6 +32,8 @@
   let id = uuid7();
   const vivos = $derived(item.lotes.filter((l) => l.saldo > 0));
   const conhecido = $derived(item.lotes.find((l) => l.lote.toLowerCase() === lote.trim().toLowerCase()));
+  const leu = $derived(leValidade(vence));
+  const valida = $derived(leu !== null && leu >= sessao.hoje);
   const MOTIVOS: Partial<Record<TipoMovimento, string[]>> = { perda: ['Venceu', 'Quebrou ou abriu', 'Contaminou'], contagem: ['Contagem da semana', 'Faltou lançar', 'Lançado a mais'] };
   function muda(t: TipoMovimento): void {
     tipo = t;
@@ -66,11 +69,12 @@
     e.preventDefault();
     if (n === null || (tipo !== 'contagem' && n < 1)) return void (erro = 'Diga a quantidade.');
     if (tipo === 'entrada' && !lote.trim()) return void (erro = 'O lote está na embalagem. Escreva como está lá.');
+    if (tipo === 'entrada' && !conhecido && vence.trim() && !valida) return void (erro = leu ? 'Esse lote já venceu.' : 'Escreva a validade assim: 08/2028.');
     if ((tipo === 'perda' || tipo === 'contagem') && motivo.trim().length < 3) return void (erro = 'Diga o motivo em poucas palavras.');
     indo = true;
     erro = '';
     try {
-      const m = await pede<Movido>('POST', '/estoque/movimentos', { id, item_id: item.id, tipo, quantidade: n, ...(lote.trim() && { lote: lote.trim() }), ...(tipo === 'entrada' && vence && !conhecido && { vence_em: vence }), ...(tipo === 'uso' && destino && { destino }), ...(motivo.trim() && { motivo: motivo.trim() }) }, { repete: true });
+      const m = await pede<Movido>('POST', '/estoque/movimentos', { id, item_id: item.id, tipo, quantidade: n, ...(lote.trim() && { lote: lote.trim() }), ...(tipo === 'entrada' && leu && !conhecido && { vence_em: leu }), ...(tipo === 'uso' && destino && { destino }), ...(motivo.trim() && { motivo: motivo.trim() }) }, { repete: true });
       const q = plural(n, m.unidade, m.unidades);
       const diz = tipo === 'uso' ? `Saíram ${q}` : tipo === 'entrada' ? `Entraram ${q}` : tipo === 'perda' ? `Perda de ${q}` : 'Contagem guardada';
       avisos.mostra(`${diz}. ${plural(m.saldo, m.unidade, m.unidades)} de ${m.nome} na prateleira.`, m.movimentos.length ? () => void volta(m) : undefined);
@@ -94,7 +98,7 @@
   const salas = $derived([...new Set(agenda.salas.map((s) => s.nome))]);
 </script>
 
-<Pop titulo={item.nome} sub="{plural(item.saldo, item.unidade, item.unidades)} na prateleira" {de} largura={460} {onfecha}>
+<Pop titulo={item.nome} sub="{plural(item.saldo, item.unidade, item.unidades)} na prateleira" tipo="gaveta" {de} largura={460} {onfecha}>
   {#snippet children(fecha)}
     <form class="pilha" onsubmit={(e) => guarda(e, fecha)}>
       <Segmento nome="O que aconteceu" opcoes={TIPOS} valor={tipo} onmuda={muda} cheio />
@@ -110,7 +114,7 @@
       {#if tipo === 'entrada'}
         <div class="par">
           <label class="campo"><span>Lote</span><input class="entrada" maxlength="40" autocomplete="off" bind:value={lote} placeholder="Como está na embalagem" /></label>
-          <label class="campo"><span>Vence em</span><input class="entrada" type="date" min={sessao.hoje} disabled={Boolean(conhecido)} value={conhecido?.vence_em ?? vence} oninput={(e) => (vence = e.currentTarget.value)} /></label>
+          <div class="campo"><span>Vence em</span>{#if conhecido}<p class="ja">{conhecido.vence_em ? diaCheio(conhecido.vence_em) : 'Sem validade'}</p>{:else}<input class="entrada" inputmode="numeric" maxlength="10" autocomplete="off" aria-label="Vence em" aria-describedby="le" placeholder="08/2028" bind:value={vence} /><small id="le" class={{ ruim: vence.trim() && !valida }} aria-live="polite">{!vence.trim() ? 'mês e ano, ou o dia' : !leu ? 'escreva 08/2028' : !valida ? 'já venceu' : diaCheio(leu)}</small>{/if}</div>
         </div>
       {:else if vivos.length > 1 || tipo === 'perda'}
         <div class="linha quebra" role="radiogroup" aria-label="Lote">
@@ -172,6 +176,13 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 10px;
+    align-items: start;
+  }
+  .ja {
+    display: flex;
+    align-items: center;
+    min-height: var(--alvo);
+    color: var(--tinta-2);
   }
   section {
     margin-top: 22px;

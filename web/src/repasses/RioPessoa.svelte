@@ -21,7 +21,6 @@
 </script>
 
 <section class="pessoa sobe" style:--i={i} aria-label={r.profissional.nome}>
-  <h2 class="corta">{r.profissional.nome}</h2>
   <div class="quadro">
     <svg class={{ aceso }} width={X} height="440" viewBox="0 0 {X} 440" aria-hidden="true">
       <g class="desce">
@@ -45,16 +44,11 @@
 <style>
   .pessoa {
     min-width: 0;
-    padding-top: 16px;
-    border-top: 1px solid var(--linha);
-  }
-  h2 {
-    font-size: 16px;
   }
   .quadro {
     position: relative;
     height: 440px;
-    margin: 14px 0 18px;
+    margin: 2px 0 12px;
   }
   svg {
     position: absolute;

@@ -2,6 +2,7 @@
   import { sessao } from '../nucleo/sessao.svelte';
   import { alta } from '../nucleo/tempo';
   import type { Origem } from '../pecas/lugar';
+  import Data from '../pecas/novas/Data.svelte';
   import Pop from '../pecas/Pop.svelte';
   import { PRONTOS, cabe, periodo } from './leitura';
   import type { Periodo } from './tipos';
@@ -21,8 +22,8 @@
       {#each PRONTOS as x (x.v)}{const q = $derived(periodo(x.v, sessao.hoje))}<button class="pilula" aria-pressed={este(q)} onclick={() => { onescolhe(q); fecha(); }}>{alta(x.t)}</button>{/each}
     </div>
     <form onsubmit={(e) => { e.preventDefault(); if (certo) { onescolhe(novo); fecha(); } }}>
-      <label class="campo"><span>Do dia</span><input class="entrada" type="date" required bind:value={a} /></label>
-      <label class="campo"><span>Até o dia</span><input class="entrada" type="date" required bind:value={b} /></label>
+      <div class="campo"><span>Do dia</span><Data nome="Do dia" curto valor={a} onmuda={(d) => (a = d)} /></div>
+      <div class="campo"><span>Até o dia</span><Data nome="Até o dia" curto valor={b} onmuda={(d) => (b = d)} /></div>
       {#if a && b && !certo}<p class="erro" role="alert">{a > b ? 'O começo está depois do fim.' : 'Cabem até 400 dias de cada vez.'}</p>{/if}
       <button class="bt tinta" disabled={!certo}>Ver estes dias</button>
     </form>
@@ -43,9 +44,12 @@
     padding-top: 18px;
     border-top: 1px solid var(--linha);
   }
-  .entrada {
-    padding-inline: 10px;
-    font-size: 14px;
+  .campo :global(.data) {
+    width: 100%;
+  }
+  .campo :global(.data span) {
+    flex: 1;
+    text-align: left;
   }
   form .bt,
   .erro {
