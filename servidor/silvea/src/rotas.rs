@@ -193,7 +193,10 @@ pub fn todas(app: App, web: &str, ia: Ia) -> Router {
 
 /// `/atende?domain=lumiar.silvea.app`: 200 se há clínica, ou a plataforma, neste endereço. Só por dentro da rede: a
 /// porta de https pergunta antes de tirar certificado, e endereço inventado não gasta o limite de quem emite.
-async fn atende(State(app): State<App>, Query(q): Query<HashMap<String, String>>) -> Result<StatusCode, Erro> {
+async fn atende(
+    State(app): State<App>,
+    Query(q): Query<HashMap<String, String>>,
+) -> Result<StatusCode, Erro> {
     let sim = app.atende(q.get("domain").map_or("", String::as_str)).await?;
     Ok(if sim { StatusCode::OK } else { StatusCode::NOT_FOUND })
 }
