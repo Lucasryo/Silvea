@@ -230,6 +230,40 @@ select clinica_atual(), id, md5('lumiar/prof/' || prof)::uuid, md5('lumiar/pac/'
        md5('lumiar/conv/' || conv)::uuid, case when situacao = 'recebido' then pago end, dia, valor * 100, material * 100,
        case when material > 0 then 'Material usado' end, taxa * 100, situacao, case when situacao = 'recebido' then dia end, porque
 from exemplo_linhas on conflict do nothing;
+-- Quem foi atendido no mesmo dia, pela mesma pessoa: o começo e o fim da visita dizem quanto tempo a sala ficou ocupada.
+update producao p set compromisso_id = c.id
+from exemplo_linhas e join compromissos c on c.clinica_id = clinica_atual() and c.situacao = 'finalizado' and c.paciente_id = md5('lumiar/pac/' || e.pac)::uuid
+  and c.profissional_id = md5('lumiar/prof/' || e.prof)::uuid and (c.inicio at time zone 'America/Sao_Paulo')::date = e.dia
+where p.clinica_id = clinica_atual() and p.id = e.id and p.compromisso_id is null and p.fechamento_id is null;
+
+-- O mês anterior já fechou, com a conta da regra de cada um, e foi pago na primeira semana deste mês, um por dia.
+create temp table exemplo_repasse on commit drop as
+select x.*, md5('lumiar/fecha/' || mes || x.prof)::uuid as fechamento, r.id as regra, r.tipo = 'fixo' as fixo,
+       case r.tipo when 'fixo' then r.valor else x.liquido * r.valor / 10000 end as repasse
+from (select e.*, date_trunc('month', e.dia)::date as mes, e.valor * 100::bigint as bruto, (e.valor - e.material - e.taxa) * 100::bigint as liquido from exemplo_linhas e where e.m = 1) x,
+     lateral (select g.* from repasse_regras g where g.clinica_id = clinica_atual() and g.profissional_id = md5('lumiar/prof/' || x.prof)::uuid
+                and (g.procedimento_id is null or g.procedimento_id = md5('lumiar/proc/' || x.proc)::uuid) and (g.convenio_id is null or g.convenio_id = md5('lumiar/conv/' || x.conv)::uuid)
+              order by g.procedimento_id is null, g.convenio_id is null limit 1) r;
+create temp table exemplo_fecha on commit drop as
+select t.*, md5('lumiar/prof/' || prof)::uuid as profissional, least(now(), (d.pago - 1 + time '16:20') at time zone 'America/Sao_Paulo') as em, d.pago
+from (select fechamento, prof, mes, sum(repasse)::bigint as total, row_number() over (order by prof) as n,
+             jsonb_build_object('produzido', sum(bruto), 'nao_entrou', 0, 'retido', 0, 'descontos', sum(bruto - liquido), 'base', sum(liquido), 'repasse', sum(repasse),
+               'fica', sum(liquido - repasse), 'ajuste', 0, 'a_receber', sum(repasse), 'linhas', count(*), 'ajustes', '[]'::jsonb) as resumo
+      from exemplo_repasse group by 1, 2, 3) t,
+     lateral (select g::date as pago from generate_series(mes + interval '1 month 2 days', mes + interval '1 month 9 days', interval '1 day') g
+              where extract(isodow from g) < 6 order by g offset t.n - 1 limit 1) d;
+insert into repasse_fechamentos (clinica_id, id, profissional_id, mes, total, resumo, resumo_hash, fechado_por, fechado_em)
+select clinica_atual(), fechamento, profissional, mes, total, resumo, sha256(convert_to(resumo::text, 'UTF8')), md5('lumiar/nico')::uuid, min(em) over ()
+from exemplo_fecha on conflict do nothing;
+insert into repasse_linhas (clinica_id, fechamento_id, producao_id, dia, situacao, valor, desconto, taxa, regra_id, repasse, retido)
+select clinica_atual(), fechamento, id, dia, situacao, bruto, material * 100, taxa * 100, regra, repasse, 0 from exemplo_repasse on conflict do nothing;
+update producao p set fechamento_id = x.fechamento, repasse_fixo = x.fixo from exemplo_repasse x where p.clinica_id = clinica_atual() and p.id = x.id;
+insert into lancamentos (clinica_id, id, tipo, situacao, descricao, categoria, valor, forma, vence_em, dia, confirmado_em, confirmado_por, criado_por, criado_em, repasse_de)
+select clinica_atual(), md5('lumiar/repasse/' || fechamento)::uuid, 'saida', case when foi then 'confirmado' else 'previsto' end,
+       'Repasse de ' || (array['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'])[extract(month from mes)::int]
+         || ', ' || (select curto from profissionais where clinica_id = clinica_atual() and id = profissional), 'equipe', total, case when foi then 'transferencia' end, pago, pago,
+       case when foi then (pago + time '15:00') at time zone 'America/Sao_Paulo' end, case when foi then md5('lumiar/nico')::uuid end, md5('lumiar/nico')::uuid, em, fechamento
+from (select f.*, pago < (now() at time zone 'America/Sao_Paulo')::date as foi from exemplo_fecha f) f on conflict do nothing;
 insert into repasse_ajustes (clinica_id, id, profissional_id, mes, valor, motivo, criado_por)
 select clinica_atual(), md5('lumiar/ajuste/' || mes)::uuid, md5('lumiar/prof/davi')::uuid, mes, 6000,
        'Cobriu o plantão, combinado com a direção', md5('lumiar/nico')::uuid
@@ -291,7 +325,9 @@ on conflict do nothing;
 -- `m` 0 vai até ontem; 1 é o mês anterior até o mesmo dia; 2 é o que faltava dele.
 insert into lancamentos (clinica_id, id, tipo, situacao, descricao, categoria, valor, forma, vence_em, dia, confirmado_em, confirmado_por, criado_por)
 select clinica_atual(), md5('lumiar/dia/' || tipo || nome || dia)::uuid, tipo, 'confirmado', descricao,
-       case when tipo = 'entrada' then 'atendimentos' else nome end, falta / dias + case when ordem <= falta % dias then 1 else 0 end,
+       case when tipo = 'entrada' then 'atendimentos' else nome end, falta / dias + case when ordem <= falta % dias then 1 else 0 end
+         -- O repasse pago naquele dia já é parte da equipe.
+         - case when nome = 'equipe' then coalesce((select sum(l.valor) from lancamentos l where l.repasse_de is not null and l.situacao = 'confirmado' and l.dia = y.dia), 0)::bigint else 0 end,
        case when tipo = 'entrada' then nome else 'transferencia' end, dia, dia,
        (dia + time '19:00') at time zone 'America/Sao_Paulo', md5('lumiar/nico')::uuid, md5('lumiar/nico')::uuid
 from (select x.*, t.dia, count(*) over j as dias, row_number() over (partition by x.m, x.tipo, x.nome order by t.dia) as ordem,
@@ -321,8 +357,9 @@ insert into lancamentos (clinica_id, id, tipo, descricao, categoria, valor, venc
 select clinica_atual(), md5('lumiar/previsto/' || d || fim)::uuid, tipo, d, c, mil * 100000 - coalesce(menos, 0), fim, fim, md5('lumiar/nico')::uuid
 from (select (date_trunc('month', now() at time zone 'America/Sao_Paulo') + interval '1 month - 1 day')::date as fim) h,
      lateral (select sum(valor)::bigint as o from lancamentos where categoria = 'orcamentos' and dia <= fim and situacao = 'previsto') s,
+     lateral (select sum(valor)::bigint as r from lancamentos where repasse_de is not null and situacao = 'previsto') q,
      lateral (values ('entrada', 'Consultas já marcadas', 'atendimentos', 11, 0::bigint), ('entrada', 'Convênios, com data', 'convenios', 9, 0),
-                     ('entrada', 'Parcelas de cartão', 'cartao', 6, s.o), ('saida', 'Equipe', 'equipe', 9, 0),
+                     ('entrada', 'Parcelas de cartão', 'cartao', 6, s.o), ('saida', 'Equipe', 'equipe', 9, q.r),
                      ('saida', 'Aluguel e contas', 'aluguel', 5, 0)) v(tipo, d, c, mil, menos)
 on conflict do nothing;
 insert into metas (clinica_id, mes, valor)
