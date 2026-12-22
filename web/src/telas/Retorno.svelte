@@ -250,7 +250,7 @@
     padding: 5px 0 7px;
     border-top: 1px solid var(--linha);
     color: var(--tinta-3);
-    font-size: 11px;
+    font-size: 12px;
     text-align: center;
   }
   .dias .futuro small {
@@ -400,10 +400,10 @@
       flex-basis: 100%;
     }
     .dias small {
-      font-size: 9.5px;
+      font-size: 12px;
     }
-    /* Cabe um dia sim, outro não. O número some, a linha de baixo fica. */
-    .dias button:nth-child(odd) small span {
+    /* De cinco em cinco cabe em letra que se lê. O número some, a linha de baixo fica. */
+    .dias button:not(:nth-child(5n)) small span {
       visibility: hidden;
     }
   }

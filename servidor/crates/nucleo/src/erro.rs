@@ -40,7 +40,8 @@ pub enum Erro {
     /// Algo mudou entre a prévia do desfazer e o sim. Leva a prévia nova, para a pessoa conferir ali mesmo.
     #[error("prévia velha")]
     PreviaVelha(Box<serde_json::Value>),
-    #[error(transparent)]
+    /// Sem os valores da linha: o texto cai no registro do servidor, e pode haver dado de paciente no meio.
+    #[error("{}", do_banco(.0))]
     Banco(#[from] sqlx::Error),
     #[error("interno: {0}")]
     Interno(String),
@@ -120,7 +121,7 @@ impl IntoResponse for Erro {
             }
             Self::Banco(_) | Self::Interno(_) => {
                 // O detalhe fica no registro do servidor. Mensagem do banco pode citar dado de paciente.
-                tracing::error!(erro = %self.resumo(), "erro interno");
+                tracing::error!(erro = %self, "erro interno");
                 (StatusCode::INTERNAL_SERVER_ERROR, "interno", "Algo falhou aqui. Nada foi salvo.".into())
             }
         };
@@ -141,17 +142,13 @@ impl IntoResponse for Erro {
     }
 }
 
-impl Erro {
-    /// Texto para o registro, sem valores de linha: só código, tabela e regra.
-    fn resumo(&self) -> String {
-        match self {
-            Self::Banco(sqlx::Error::Database(e)) => {
-                format!("banco {:?} tabela {:?} regra {:?}", e.code(), e.table(), e.constraint())
-            }
-            // Erro de leitura de coluna pode repetir o valor da linha.
-            Self::Banco(e) => format!("banco {}", tipo(e)),
-            outro => outro.to_string(),
+/// Só código, tabela e regra. Mensagem do banco e erro de leitura de coluna podem repetir o valor da linha.
+fn do_banco(e: &sqlx::Error) -> String {
+    match e {
+        sqlx::Error::Database(e) => {
+            format!("banco {:?} tabela {:?} regra {:?}", e.code(), e.table(), e.constraint())
         }
+        e => format!("banco {}", tipo(e)),
     }
 }
 
@@ -198,3 +195,18 @@ pub struct Busca<T>(pub T);
 #[derive(axum::extract::FromRequestParts)]
 #[from_request(via(axum::extract::Path), rejection(Erro))]
 pub struct Caminho<T>(pub T);
+
+#[cfg(test)]
+mod testes {
+    use super::Erro;
+
+    #[test]
+    fn o_registro_nao_repete_o_valor_da_linha() {
+        let e = Erro::from(sqlx::Error::ColumnDecode {
+            index: "\"nota\"".into(),
+            source: "Nair Coelho, penicilina".into(),
+        });
+        assert_eq!(e.to_string(), "banco leitura da coluna \"nota\"");
+        assert_eq!(Erro::from(sqlx::Error::Decode("Nair".into())).to_string(), "banco leitura");
+    }
+}

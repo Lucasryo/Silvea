@@ -37,7 +37,7 @@ pub async fn manda_sempre(app: App, porta: Porta) {
             {
                 Ok(l) => l,
                 Err(e) => {
-                    tracing::warn!(erro = %e, "a fila das notas não abriu");
+                    tracing::warn!(erro = %Erro::from(e), "a fila das notas não abriu");
                     continue;
                 }
             };

@@ -118,7 +118,7 @@ pub async fn publica(tx: &mut Tx, clinica: Uuid, tipo: &str, id: Uuid, versao: i
 pub async fn ouve(app: App) {
     loop {
         if let Err(e) = ouve_uma_vez(&app).await {
-            tracing::warn!(erro = %e, "parou de ouvir o banco, tentando de novo");
+            tracing::warn!(erro = %crate::Erro::from(e), "parou de ouvir o banco, tentando de novo");
         }
         app.esquece_tudo();
         app.eventos.todos();

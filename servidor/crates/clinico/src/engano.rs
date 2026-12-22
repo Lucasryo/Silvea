@@ -161,7 +161,9 @@ async fn leva(
          a as (update atendimentos set paciente_id = $3, compromisso_id = $4, versao = versao + 1 from nome where id = $2), \
          r as (update receitas set paciente_id = $3, versao = versao + 1 where atendimento_id = $2 and situacao = 'rascunho'), \
          d as (delete from documentos where atendimento_id = $2 and situacao = 'rascunho'), \
-         sai as (update compromissos set situacao = case when chegou_em < comecou_em then 'chegou' else 'marcado' end, \
+         sai as (update compromissos set situacao = case when chegou_em < comecou_em then 'chegou' \
+                 when exists (select 1 from auditoria h where h.clinica_id = $1 and h.alvo_id = $5 and h.acao = 'confirmou') then 'confirmado' \
+                 else 'marcado' end, \
                  chegou_em = case when chegou_em < comecou_em then chegou_em end, comecou_em = null, versao = versao + 1 \
              where id = $5 and situacao = 'atendimento' returning id, versao), \
          entra as (update compromissos set situacao = 'atendimento', chegou_em = coalesce(chegou_em, now()), \

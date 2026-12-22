@@ -92,11 +92,19 @@ async fn aberto_sem_texto_some_e_com_texto_oferece_levar(dono: PgPool) {
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn levar_entra_no_horario_da_pessoa_certa(dono: PgPool) {
     let b = banca(dono).await;
-    let (nair, raul) = (compromisso(&b, 0, b.casas[0].profissional, "marcado").await, outra_pessoa(&b).await);
+    let (nair, raul) =
+        (compromisso(&b, 0, b.casas[0].profissional, "confirmado").await, outra_pessoa(&b).await);
     let dele = compromisso(&b, 0, b.casas[0].profissional, "chegou").await;
     sqlx::query("update compromissos set paciente_id = $2, chegou_em = now() where id = $1")
         .bind(dele)
         .bind(raul)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    sqlx::query("insert into auditoria (clinica_id, id, acao, alvo, alvo_id) values ($1, $2, 'confirmou', 'compromisso', $3)")
+        .bind(b.casas[0].id)
+        .bind(novo_id())
+        .bind(nair)
         .execute(&b.dono)
         .await
         .unwrap();
@@ -115,7 +123,8 @@ async fn levar_entra_no_horario_da_pessoa_certa(dono: PgPool) {
     assert_eq!(r["compromisso_id"], json!(dele));
     let s: Vec<(Uuid, String)> =
         sqlx::query_as("select id, situacao from compromissos").fetch_all(&b.dono).await.unwrap();
-    assert!(s.contains(&(nair, "marcado".into())) && s.contains(&(dele, "atendimento".into())), "{s:?}");
+    // Quem tinha confirmado não precisa de outra ligação.
+    assert!(s.contains(&(nair, "confirmado".into())) && s.contains(&(dele, "atendimento".into())), "{s:?}");
 
     // De outro profissional, de outra clínica, ou para ninguém.
     let (_, token) = colega(&b).await;
