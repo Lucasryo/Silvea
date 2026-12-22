@@ -132,6 +132,10 @@ export interface ItemReceita {
   quantidade: number | null;
   /** O mais cuidadoso entre o que a pessoa disse e o que o catálogo diz. Só vem do servidor. */
   folha?: TipoMedicamento;
+  /** Lista da Portaria 344. Fora de C1 e C5, a receita sai no talonário oficial, à mão. */
+  lista?: string;
+  /** Número da notificação preenchida no talonário. */
+  talonario?: string | null;
 }
 export interface Medicamento { id: Id; nome: string; unidade: string; tipo: TipoMedicamento }
 export type SituacaoReceita = 'rascunho' | 'assinada' | 'cancelada';
@@ -145,6 +149,9 @@ export interface AvisoReceita {
   trava: boolean;
   justificativa?: string | null;
 }
+/** `digital`: assinada com certificado. Sem ele, o papel tem a linha para assinar à mão. */
+export interface PapelPronto { id: Id; digital: boolean }
+export interface FolhaDaReceita { tipo: 'simples' | 'antimicrobiano' | 'controle_especial' | 'notificacao'; itens: number[]; vias: string[]; validade: string | null; papel: PapelPronto | null }
 export interface Receita {
   id: Id;
   paciente: { id: Id; nome: string; nome_social?: string | null; nascimento?: Dia | null };
@@ -155,6 +162,8 @@ export interface Receita {
   avisos: AvisoReceita[];
   assinada_em: Instante | null;
   resumo_hash: string | null;
+  folhas?: FolhaDaReceita[];
+  aviso_certificado?: string | null;
   cancelada_motivo: string | null;
   versao: number;
 }
@@ -264,6 +273,8 @@ export interface Documento extends Omit<DocumentoCurto, 'paciente' | 'quando'> {
   atendimento_id: Id | null;
   modelo_id: Id | null;
   base: string;
+  papel?: PapelPronto | null;
+  aviso_certificado?: string | null;
   campos: Record<string, string>;
   faltam: string[];
   texto: string;

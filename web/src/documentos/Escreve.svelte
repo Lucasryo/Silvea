@@ -14,6 +14,8 @@
   import Pin from '../pecas/Pin.svelte';
   import Pop from '../pecas/Pop.svelte';
   import PopLink from '../pecas/PopLink.svelte';
+  import { porQueAMao } from '../certificado/regra';
+  import VerPapel from '../papel/VerPapel.svelte';
   import { Papelada } from './estado.svelte';
   import Folha from './Folha.svelte';
   import { chave, pedacos, situacao, sozinho } from './texto';
@@ -26,7 +28,7 @@
   const clinica = $derived(sessao.clinica!);
   const h = (q: string): string => horaDe(q, sessao.fuso);
   const quando = (q: string): string => `${alta(diaFalado(partes(q, sessao.fuso).dia, sessao.hoje))}, ${h(q)}`;
-  let pop = $state<{ q: 'emite' | 'link' | 'cancela' | 'descarta'; de: Origem } | null>(null);
+  let pop = $state<{ q: 'emite' | 'papel' | 'link' | 'cancela' | 'descarta'; de: Origem } | null>(null);
   let mexeTexto = $state(false);
   let cid = $state(false);
   let pedeCid = $state(false);
@@ -115,8 +117,8 @@
       <h2>Caminho do documento</h2>
       <ol>{#each trilha as t, i (t.t)}<li class={['sobe', { ok: t.ok }]} style:--i={i}><b>{t.t}</b><small>{t.s}</small></li>{/each}</ol>
       {#if d.situacao !== 'cancelado'}
-        <button class={['bt todo', { tinta: d.situacao !== 'aguarda_paciente' }]} onclick={() => print()}><Icone nome="papel" />Imprimir</button>
-        <p class="miudo">{d.paciente_assinou_em ? 'A assinatura do paciente é um registro interno da clínica.' : 'O PIN registra aqui no sistema. A folha impressa leva a assinatura à mão.'}</p>
+        <button class={['bt todo', { tinta: d.situacao !== 'aguarda_paciente' }]} onclick={(e) => (pop = { q: 'papel', de: origemDe(e) })}><Icone nome="papel" />Ver e imprimir</button>
+        <p class="miudo">{d.paciente_assinou_em ? 'A assinatura do paciente é um registro interno da clínica.' : porQueAMao(d.aviso_certificado) || (d.papel?.digital ? 'Assinado com certificado digital. Quem receber confere pelo código do papel.' : 'O papel sai com a linha para assinar à mão.')}</p>
         <div class="linha quebra">
           {#if d.situacao !== 'aguarda_paciente'}<button class="bt cresce" onclick={(e) => (pop = { q: 'link', de: origemDe(e) })}>Abrir no celular</button>{/if}
           {#if p.minha}<button class="bt critico" onclick={(e) => { motivo = ''; pop = { q: 'cancela', de: origemDe(e) }; }}>Cancelar documento</button>{/if}
@@ -125,9 +127,9 @@
     {/if}
   </aside>
 </div>
-{#if d.situacao !== 'rascunho' && d.situacao !== 'cancelado'}<div class="impressa" aria-hidden="true"><Folha {d} {clinica} base={d.base} titulo={d.titulo} papel /></div>{/if}
 
-{#if pop?.q === 'emite'}
+{#if pop?.q === 'papel'}<VerPapel titulo={d.titulo} sub="Para {nome}" folhas={[{ nome: d.titulo, caminho: `/documentos/${d.id}/papel` }]} de={pop.de} onfecha={() => (pop = null)} />
+{:else if pop?.q === 'emite'}
   <Pop titulo="Emitir {p.folha.titulo.toLowerCase()}" sub="Para {nome}. Depois de emitido, o texto não muda mais." de={pop.de} tipo="centro" largura={420} onfecha={() => (pop = null)}>
     {#snippet children(fecha)}
       <div class="pilha">
@@ -292,9 +294,6 @@
     flex: none;
     accent-color: var(--tinta);
   }
-  .impressa {
-    display: none;
-  }
   @media (max-width: 1100px) {
     .mesa {
       grid-template-columns: minmax(0, 1fr);
@@ -309,11 +308,6 @@
     .papelada {
       padding: 0;
       background: none;
-    }
-  }
-  @media print {
-    .impressa {
-      display: block;
     }
   }
 </style>

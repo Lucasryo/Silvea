@@ -11,7 +11,7 @@ export interface Linha extends ItemReceita { chave: string; total: number }
 const chave = (): string => uuid7();
 const linhas = (v: ItemReceita[]): Linha[] => v.map((i) => ({ ...i, chave: chave(), total: 0 }));
 /** Só o que vai para o servidor. `folha` é ele quem diz. */
-const limpo = ({ chave: _c, total: _t, folha: _f, ...i }: Linha & { folha?: unknown }): ItemReceita => i;
+const limpo = ({ chave: _c, total: _t, folha: _f, lista: _l, ...i }: Linha & { folha?: unknown; lista?: unknown }): ItemReceita => i;
 const mesmos = (a: ItemReceita[], b: ItemReceita[]): boolean => {
   const so = (v: ItemReceita[]): unknown[] => v.map((i) => limpo({ chave: '', total: 0, ...i }));
   return igual(so(a), so(b));
@@ -72,8 +72,8 @@ export class Receituario {
     this.#copia.remarca(r.versao);
     this.dados = r;
     this.#avisa(r, v);
-    const folha = new Map(v.map((x, i) => [x.chave, r.itens[i]?.folha]));
-    this.linhas = this.linhas.map((x) => ({ ...x, ...(folha.get(x.chave) && { folha: folha.get(x.chave)! }) }));
+    const folha = new Map(v.map((x, i) => [x.chave, r.itens[i]]));
+    this.linhas = this.linhas.map((x) => ({ ...x, ...(folha.get(x.chave)?.folha && { folha: folha.get(x.chave)!.folha! }), ...(folha.get(x.chave)?.lista && { lista: folha.get(x.chave)!.lista! }) }));
     return r;
   }
   async #confere(): Promise<void> {

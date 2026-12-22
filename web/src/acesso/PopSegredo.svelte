@@ -1,6 +1,7 @@
 <script lang="ts">
   import { ehErro, pede, recado } from '../nucleo/api';
   import { avisos, festa } from '../nucleo/avisos.svelte';
+  import { sessao } from '../nucleo/sessao.svelte';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
 
@@ -8,6 +9,7 @@
   const { que, de, onfecha }: { que: 'pin' | 'senha'; de: Origem; onfecha: () => void } = $props();
   let atual = $state('');
   let novo = $state('');
+  let antigo = $state('');
   let ver = $state(false);
   let erro = $state('');
   let ondeErro = $state<'atual' | 'novo'>('novo');
@@ -21,7 +23,7 @@
     indo = true;
     erro = '';
     try {
-      await pede('PUT', pin ? '/eu/pin' : '/eu/senha', pin ? { senha: atual, pin: novo } : { atual, nova: novo });
+      await pede('PUT', pin ? '/eu/pin' : '/eu/senha', pin ? { senha: atual, pin: novo, pin_antigo: antigo || undefined } : { atual, nova: novo });
       festa.mostra(pin ? 'PIN pronto' : 'Senha trocada', pin ? 'É ele que assina e confirma por você.' : 'Os seus outros aparelhos saíram.');
       avisos.mostra(pin ? 'O PIN novo já vale.' : 'A senha nova já vale.');
       fecha();
@@ -42,6 +44,7 @@
         {#if pin}<input class="entrada pin" type={ver ? 'text' : 'password'} inputmode="numeric" autocomplete="off" maxlength="6" required value={novo} oninput={(e) => { novo = e.currentTarget.value.replace(/\D/g, ''); e.currentTarget.value = novo; }} />
         {:else}<input class="entrada" type={ver ? 'text' : 'password'} autocomplete="new-password" maxlength="200" required bind:value={novo} />{/if}
         <small class={['apoio', { ok: !falta }]}>{falta || 'Está bom.'}</small></label>
+      {#if pin && sessao.pode('Prescrever')}<label class="campo"><span>PIN de agora, se você usa certificado</span><input class="entrada pin" type={ver ? 'text' : 'password'} inputmode="numeric" autocomplete="off" maxlength="6" value={antigo} oninput={(e) => { antigo = e.currentTarget.value.replace(/\D/g, ''); e.currentTarget.value = antigo; }} /><small class="apoio">Leva o certificado digital para o PIN novo. Sem ele, será preciso pôr o arquivo de novo.</small></label>{/if}
       <label class="linha ver"><input type="checkbox" bind:checked={ver} />Mostrar o que escrevo</label>
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
       <button class="bt tinta todo" disabled={indo || Boolean(falta) || !atual}>{pin ? 'Guardar o PIN' : 'Trocar a senha'}</button>

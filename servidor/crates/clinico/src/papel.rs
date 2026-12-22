@@ -1,0 +1,541 @@
+//! Da receita, da folha de infusão e do atendimento para o papel. Separa a receita nas folhas que a farmácia pede.
+
+use assinatura::{
+    Caneta, Casa,
+    dados::{self, Doente, Medico},
+    papeis::{self, Papel, Rascunho},
+    saude::{self, Documento},
+};
+use axum::{extract::State, response::Response};
+use nucleo::{
+    App, Erro, Permissao, Resposta, Sessao,
+    banco::Tx,
+    erro::{Busca, Caminho},
+    sessao::Quem,
+};
+use papel::{Assinatura, ItemReceita, Peca, Secao, TipoReceita};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use sqlx::types::Json as Jsonb;
+use uuid::Uuid;
+
+use crate::{avisos::Item, catalogo::Folha, leitura, texto::palavras};
+
+/// Portaria 344, artigo 57: no máximo três substâncias da lista C1 em cada receita.
+const CONTROLADOS_POR_FOLHA: usize = 3;
+
+/// Validade e vias quando a clínica não mudou. Quem lista os ajustes é `operacao::ajustes`, com os mesmos números.
+const DIAS_ANTIBIOTICO: i64 = 10;
+const DIAS_CONTROLE: i64 = 30;
+const VIAS: i64 = 2;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TipoFolha {
+    Simples,
+    Antimicrobiano,
+    ControleEspecial,
+    /// Talonário oficial, à mão. O sistema só anota o número.
+    Notificacao,
+}
+
+impl TipoFolha {
+    fn de(i: &Item) -> Self {
+        match i.folha {
+            _ if i.pede_notificacao() => Self::Notificacao,
+            Folha::Simples => Self::Simples,
+            Folha::Antibiotico => Self::Antimicrobiano,
+            Folha::Controlado => Self::ControleEspecial,
+        }
+    }
+}
+
+/// Uma folha da receita, como a tela mostra antes e depois de assinar.
+#[derive(Debug, Clone, Serialize)]
+pub struct FolhaDaReceita {
+    pub tipo: TipoFolha,
+    /// Posições na lista de itens.
+    pub itens: Vec<usize>,
+    /// Vias e validade que sairiam agora, à mão. Só no rascunho: depois vale o que está escrito no papel.
+    pub vias: Vec<String>,
+    pub validade: Option<String>,
+    /// O papel que saiu. Vazio no rascunho e no que é de talonário.
+    pub papel: Option<Papel>,
+}
+
+/// Na ordem em que a pessoa escreveu, dentro de cada tipo.
+#[must_use]
+pub fn separa(itens: &[Item]) -> Vec<(TipoFolha, Vec<usize>)> {
+    let mut sai = vec![];
+    for t in
+        [TipoFolha::Simples, TipoFolha::Antimicrobiano, TipoFolha::ControleEspecial, TipoFolha::Notificacao]
+    {
+        let deles: Vec<usize> =
+            itens.iter().enumerate().filter(|(_, i)| TipoFolha::de(i) == t).map(|(n, _)| n).collect();
+        let cabem = if t == TipoFolha::ControleEspecial { CONTROLADOS_POR_FOLHA } else { itens.len().max(1) };
+        sai.extend(deles.chunks(cabem).map(|c| (t, c.to_vec())));
+    }
+    sai
+}
+
+fn numero(ajustes: &Value, chave: &str, padrao: i64) -> i64 {
+    ajustes[chave].as_i64().unwrap_or(padrao)
+}
+
+fn validade(t: TipoFolha, ajustes: &Value) -> Option<String> {
+    let dias = match t {
+        TipoFolha::Simples => numero(ajustes, "receita_dias_simples", 0),
+        TipoFolha::Antimicrobiano => numero(ajustes, "receita_dias_antibiotico", DIAS_ANTIBIOTICO),
+        TipoFolha::ControleEspecial => numero(ajustes, "receita_dias_controle", DIAS_CONTROLE),
+        TipoFolha::Notificacao => 0,
+    };
+    (dias > 0)
+        .then(|| format!("Vale por {dias} {}, a contar de hoje", if dias == 1 { "dia" } else { "dias" }))
+}
+
+/// Assinada com certificado é um arquivo só: as vias são coisa do papel de verdade (RDC 1.000/2025, artigo 10).
+fn vias(t: TipoFolha, ajustes: &Value, digital: bool) -> Vec<String> {
+    let (chave, nomes) = match t {
+        TipoFolha::Antimicrobiano => ("receita_vias_antibiotico", ["1ª via, paciente", "2ª via, farmácia"]),
+        TipoFolha::ControleEspecial => ("receita_vias_controle", ["1ª via, farmácia", "2ª via, paciente"]),
+        _ => return vec![],
+    };
+    if digital || numero(ajustes, chave, VIAS) < 2 { vec![] } else { nomes.map(Into::into).to_vec() }
+}
+
+/// As folhas para a tela. `papeis` são os que já saíram.
+#[must_use]
+pub fn na_tela(itens: &[Item], ajustes: &Value, papeis: &[Papel], rascunho: bool) -> Vec<FolhaDaReceita> {
+    separa(itens)
+        .into_iter()
+        .enumerate()
+        .map(|(n, (tipo, itens))| FolhaDaReceita {
+            tipo,
+            itens,
+            vias: if rascunho { vias(tipo, ajustes, false) } else { vec![] },
+            validade: if rascunho { validade(tipo, ajustes) } else { None },
+            papel: papeis.iter().find(|p| usize::try_from(p.ordem) == Ok(n)).cloned(),
+        })
+        .collect()
+}
+
+fn feminina(unidade: &str) -> bool {
+    unidade.split(' ').next().is_some_and(|p| p.ends_with('a') || p.ends_with("ção") || p.ends_with("são"))
+}
+
+/// "comprimidos", "cápsulas", "aplicações". Medida como mL fica como está.
+fn plural(unidade: &str, n: f64) -> String {
+    let (primeira, resto) = unidade.split_once(' ').unwrap_or((unidade, ""));
+    if n < 2.0
+        || primeira.chars().any(char::is_uppercase)
+        || matches!(primeira, "ml" | "mg" | "g" | "mcg" | "ui")
+    {
+        return unidade.to_owned();
+    }
+    let p = if let Some(t) = primeira.strip_suffix("ão") {
+        format!("{t}ões")
+    } else if primeira.ends_with(['a', 'e', 'i', 'o', 'u']) {
+        format!("{primeira}s")
+    } else if primeira.ends_with(['r', 'z']) {
+        format!("{primeira}es")
+    } else {
+        primeira.to_owned()
+    };
+    if resto.is_empty() { p } else { format!("{p} {resto}") }
+}
+
+fn quantidade(i: &Item, por_extenso: bool) -> Option<String> {
+    let q = i.quantidade?;
+    let un = plural(&i.unidade, f64::from(q));
+    if !por_extenso {
+        return Some(format!("{q} {un}"));
+    }
+    let mut t = papel::escrita::extenso(u64::from(q.unsigned_abs()));
+    if feminina(&i.unidade) {
+        // Duzentas e vinte e duas cápsulas.
+        t = t.replace("entos", "entas");
+        for (m, f) in [("um", "uma"), ("dois", "duas")] {
+            if t == m || t.ends_with(&format!(" {m}")) {
+                t = format!("{}{f}", &t[..t.len() - m.len()]);
+            }
+        }
+    }
+    Some(format!("{q} ({t}) {un}"))
+}
+
+/// Número como se escreve aqui: 1,5.
+fn decimal(n: f64) -> String {
+    let t = format!("{n:.3}");
+    t.trim_end_matches('0').trim_end_matches('.').replace('.', ",")
+}
+
+/// A frase a partir dos campos, para quando a pessoa não escreveu a dela.
+fn posologia(i: &Item) -> String {
+    let mut t = String::new();
+    if let Some(d) = i.dose {
+        let quanto = decimal(d);
+        let quanto = match (quanto.as_str(), feminina(&i.unidade)) {
+            ("0,5", true) => "Meia",
+            ("0,5", false) => "Meio",
+            (q, _) => q,
+        };
+        t = format!("{quanto} {}", plural(&i.unidade, d));
+    }
+    if let Some(v) = i.vezes {
+        t += &match (v, i.se_precisar) {
+            (1, _) => " uma vez por dia".to_owned(),
+            (v, true) => format!(" até {v} vezes por dia"),
+            (v, false) if 24 % v == 0 && v <= 12 => format!(" de {0} em {0} horas", 24 / v),
+            (v, false) => format!(" {v} vezes por dia"),
+        };
+    }
+    if i.se_precisar {
+        t += ", se precisar";
+    }
+    if let Some(d) = i.dias {
+        t += &format!(", por {d} {}", if d == 1 { "dia" } else { "dias" });
+    } else if i.continuo {
+        t += ", uso contínuo";
+    }
+    t
+}
+
+/// O que a pessoa escreveu já diz a dose e até quando? Então vai para o papel só ela, letra por letra.
+fn diz_tudo(i: &Item) -> bool {
+    let p = palavras(&i.instrucao);
+    let tem = |lista: &[&str]| p.iter().any(|x| lista.contains(&x.as_str()));
+    // O que vem antes de "de 8 em 8" ou "por 7 dias" é a dose. Sem número ali, ninguém disse quanto.
+    let corte = p.iter().position(|x| matches!(x.as_str(), "de" | "por" | "a" | "cada")).unwrap_or(p.len());
+    let dose = p[..corte].iter().any(|x| {
+        x.starts_with(|c: char| c.is_ascii_digit())
+            || matches!(x.as_str(), "um" | "uma" | "dois" | "duas" | "tres" | "quatro" | "meio" | "meia")
+    });
+    let quando = i.se_precisar
+        || tem(&["vez", "vezes", "hora", "horas", "noite", "manha", "deitar", "almoco", "jantar", "semana"]);
+    let ate = i.dias.is_none_or(|d| {
+        p.contains(&d.to_string()) || tem(&["semana", "semanas", "mes", "meses", "quinzena"])
+    });
+    let sempre = !i.continuo || tem(&["continuo", "continua", "sempre"]);
+    dose && quando && ate && sempre
+}
+
+fn frase(t: &str) -> String {
+    let t = t.trim();
+    let mut c = t.chars();
+    let Some(p) = c.next() else { return String::new() };
+    let fim = if t.ends_with(['.', '!', '?']) { "" } else { "." };
+    format!("{}{}{fim}", p.to_uppercase(), c.as_str())
+}
+
+fn item_no_papel(i: &Item, por_extenso: bool) -> ItemReceita {
+    let (instrucao, nota) = if i.instrucao.is_empty() {
+        (frase(&posologia(i)), None)
+    } else if diz_tudo(i) {
+        (frase(&i.instrucao), None)
+    } else {
+        // "Depois de comer" sozinho deixaria o papel sem a dose: vão os dois.
+        (frase(&posologia(i)), Some(frase(&i.instrucao)))
+    };
+    ItemReceita { nome: i.nome.clone(), quantidade: quantidade(i, por_extenso), instrucao, nota }
+}
+
+/// Quem está no papel e quem assina.
+pub struct Partes {
+    pub casa: Casa,
+    pub doente: Doente,
+    pub medico: Medico,
+}
+
+impl Partes {
+    /// # Errors
+    /// Quando o banco recusa.
+    pub async fn busca(
+        tx: &mut Tx,
+        app: &App,
+        s: &Sessao,
+        paciente: Uuid,
+        profissional: Uuid,
+    ) -> Resposta<Self> {
+        let casa = Casa::busca(tx, app, s).await?;
+        Ok(Self {
+            doente: dados::paciente(tx, paciente, casa.hoje()).await?,
+            medico: dados::profissional(tx, profissional).await?,
+            casa,
+        })
+    }
+
+    #[must_use]
+    pub fn marcas(&self, d: Documento) -> Vec<(String, String)> {
+        saude::marcas(d, &self.medico.conselho, &self.medico.numero, &self.medico.uf, "")
+    }
+
+    /// Uma peça por folha. `None` na que é de talonário.
+    fn receita(&self, itens: &[Item], tinta: &Assinatura) -> Vec<Option<Peca>> {
+        let digital = matches!(tinta, Assinatura::Digital { .. });
+        let ajustes = self.casa.ajustes();
+        let uma = |(t, n): (TipoFolha, Vec<usize>)| {
+            let (tipo, civil) = match t {
+                TipoFolha::Simples => (TipoReceita::Simples, false),
+                TipoFolha::Antimicrobiano => (TipoReceita::Antimicrobiano, true),
+                TipoFolha::ControleEspecial => (TipoReceita::ControleEspecial, true),
+                TipoFolha::Notificacao => return None,
+            };
+            let item = |n: &usize| item_no_papel(&itens[*n], tipo == TipoReceita::ControleEspecial);
+            Some(Peca::Receita(papel::Receita {
+                receita: tipo,
+                paciente: if civil { self.doente.com_civil() } else { self.doente.papel.clone() },
+                profissional: self.medico.papel.clone(),
+                itens: n.iter().map(item).collect(),
+                orientacao: None,
+                validade: validade(t, ajustes),
+                vias: vias(t, ajustes, digital),
+                assinatura: tinta.clone(),
+            }))
+        };
+        separa(itens).into_iter().map(uma).collect()
+    }
+
+    /// Os papéis da receita, prontos para desenhar.
+    #[must_use]
+    pub fn da_receita(&self, id: Uuid, itens: &[Item], caneta: &Caneta) -> Vec<Rascunho> {
+        let um = |(n, p): (usize, Option<Peca>)| {
+            let peca = p?;
+            let (tipo, titulo) = match &peca {
+                Peca::Receita(r) if r.receita == TipoReceita::Antimicrobiano => {
+                    ("antimicrobiano", "Receita de antimicrobiano")
+                }
+                Peca::Receita(r) if r.receita == TipoReceita::ControleEspecial => {
+                    ("controle_especial", "Receita de controle especial")
+                }
+                _ => ("receita", "Receita"),
+            };
+            Some(Rascunho {
+                tipo,
+                titulo: titulo.into(),
+                alvo: ("receita", id),
+                ordem: i16::try_from(n).ok()?,
+                clinico: true,
+                paciente: Some(self.doente.papel.nome.clone()),
+                emissor: self.medico.por_escrito(),
+                marcas: self.marcas(Documento::Receita),
+                peca,
+            })
+        };
+        let folhas = self.receita(itens, &caneta.assinatura(self.casa.agora));
+        folhas.into_iter().enumerate().filter_map(um).collect()
+    }
+}
+
+#[derive(Deserialize)]
+pub struct Qual {
+    /// Posição em `folhas`.
+    #[serde(default)]
+    folha: i16,
+}
+
+#[derive(sqlx::FromRow)]
+struct Assinada {
+    paciente_id: Uuid,
+    profissional_id: Uuid,
+    situacao: String,
+    itens: Jsonb<Vec<Item>>,
+}
+
+/// `GET /receitas/{id}/papel?folha=0`: o que saiu, ou como sairia, com "rascunho" atravessado.
+pub async fn receita(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Caminho(id): Caminho<Uuid>,
+    Busca(q): Busca<Qual>,
+) -> Resposta<Response> {
+    s.exige(Permissao::VerProntuario)?;
+    let lida = leitura::comeca(&s, id).await;
+    let mut tx = app.tx(&s).await?;
+    let l: Assinada = sqlx::query_as(
+        "select paciente_id, profissional_id, situacao, itens, \
+             case when $2 then anota_leitura($3, paciente_id) end as anotou from receitas where id = $1",
+    )
+    .bind(id)
+    .bind(lida.nova)
+    .bind(s.usuario)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(Erro::NaoEncontrado)?;
+    let pronto = papeis::bytes(&mut tx, "receita", id, q.folha).await?;
+    let partes = Partes::busca(&mut tx, &app, &s, l.paciente_id, l.profissional_id).await?;
+    lida.fecha(tx).await?;
+    if let Some(b) = pronto {
+        return Ok(papeis::resposta(b, "receita"));
+    }
+    let n = usize::try_from(q.folha).map_err(|_| Erro::NaoEncontrado)?;
+    let peca = partes.receita(&l.itens, &Assinatura::AMao).into_iter().nth(n).ok_or(Erro::NaoEncontrado)?;
+    let peca = peca.ok_or_else(|| {
+        Erro::conflito(
+            "de_talonario",
+            "Esta folha sai no talonário oficial, à mão. O sistema só guarda o número da notificação.",
+        )
+    })?;
+    // Assinada antes de o sistema guardar papel: sai agora, para assinar à mão, sem código de conferência.
+    let b = match l.situacao.as_str() {
+        "rascunho" => partes.casa.rascunho(peca).await?,
+        "assinada" => partes.casa.imprime(peca).await?,
+        _ => return Err(Erro::conflito("cancelada", "Esta receita foi cancelada.")),
+    };
+    Ok(papeis::resposta(b, "receita"))
+}
+
+#[derive(sqlx::FromRow)]
+struct Atendido {
+    paciente_id: Uuid,
+    profissional_id: Uuid,
+    texto: String,
+    aberto: bool,
+    quando: String,
+    /// Título numa linha, texto nas outras.
+    adendos: Vec<String>,
+}
+
+/// `GET /atendimentos/{id}/papel`: a evolução como está no prontuário, com os adendos.
+pub async fn atendimento(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Caminho(id): Caminho<Uuid>,
+) -> Resposta<Response> {
+    s.exige(Permissao::VerProntuario)?;
+    let lida = leitura::comeca(&s, id).await;
+    let mut tx = app.tx(&s).await?;
+    let l: Atendido = sqlx::query_as(
+        "select a.paciente_id, a.profissional_id, a.texto, a.situacao = 'aberto' as aberto, \
+             to_char(a.comecou_em at time zone $4, 'DD/MM/YYYY \"às\" HH24:MI') as quando, \
+             array(select concat(u.nome, ', ', to_char(d.criado_em at time zone $4, 'DD/MM/YYYY \"às\" HH24:MI'), E'\\n', d.texto) \
+                 from adendos d left join usuarios u on u.id = d.usuario_id where d.atendimento_id = a.id order by d.id) as adendos, \
+             case when $2 then anota_leitura($3, a.paciente_id) end as anotou from atendimentos a where a.id = $1",
+    )
+    .bind(id)
+    .bind(lida.nova)
+    .bind(s.usuario)
+    .bind(&s.clinica.fuso)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(Erro::NaoEncontrado)?;
+    let partes = Partes::busca(&mut tx, &app, &s, l.paciente_id, l.profissional_id).await?;
+    lida.fecha(tx).await?;
+    let adendo = |a: String| {
+        a.split_once('\n').map(|(q, t)| Secao { titulo: format!("Adendo de {q}"), texto: t.into() })
+    };
+    let peca = Peca::Texto(papel::Texto {
+        titulo: "Registro de atendimento".into(),
+        resumo: Some(format!("Atendimento de {}", l.quando)),
+        paciente: Some(partes.doente.papel.clone()),
+        profissional: Some(partes.medico.papel.clone()),
+        texto: l.texto,
+        secoes: l.adendos.into_iter().filter_map(adendo).collect(),
+        assinatura: Assinatura::AMao,
+        assinam: vec![],
+    });
+    let b = if l.aberto { partes.casa.rascunho(peca).await? } else { partes.casa.imprime(peca).await? };
+    Ok(papeis::resposta(b, "atendimento"))
+}
+
+#[cfg(test)]
+mod testes {
+    use serde_json::json;
+
+    use super::*;
+
+    fn item(folha: Folha, lista: Option<&str>) -> Item {
+        Item {
+            nome: "X".into(),
+            unidade: "cápsula".into(),
+            dose: Some(1.0),
+            vezes: Some(3),
+            dias: Some(7),
+            quantidade: Some(21),
+            folha,
+            lista: lista.map(Into::into),
+            ..Item::default()
+        }
+    }
+
+    #[test]
+    fn receita_misturada_sai_em_folhas() {
+        let c = || item(Folha::Controlado, Some("C1"));
+        let l = [
+            c(),
+            item(Folha::Simples, None),
+            item(Folha::Antibiotico, None),
+            c(),
+            item(Folha::Controlado, Some("B1")),
+            c(),
+            c(),
+            item(Folha::Controlado, None),
+        ];
+        assert_eq!(
+            separa(&l),
+            [
+                (TipoFolha::Simples, vec![1]),
+                (TipoFolha::Antimicrobiano, vec![2]),
+                (TipoFolha::ControleEspecial, vec![0, 3, 5]),
+                (TipoFolha::ControleEspecial, vec![6, 7]),
+                (TipoFolha::Notificacao, vec![4]),
+            ]
+        );
+        assert!(separa(&[]).is_empty());
+    }
+
+    #[test]
+    fn a_frase_sai_dos_campos() {
+        let i = item(Folha::Simples, None);
+        assert_eq!(item_no_papel(&i, false).instrucao, "1 cápsula de 8 em 8 horas, por 7 dias.");
+        let i = Item { dose: Some(0.5), vezes: Some(1), dias: None, continuo: true, ..i };
+        assert_eq!(item_no_papel(&i, false).instrucao, "Meia cápsula uma vez por dia, uso contínuo.");
+        let i = Item {
+            unidade: "mL".into(),
+            dose: Some(2.5),
+            vezes: Some(5),
+            dias: Some(1),
+            se_precisar: true,
+            continuo: false,
+            ..i
+        };
+        assert_eq!(item_no_papel(&i, false).instrucao, "2,5 mL até 5 vezes por dia, se precisar, por 1 dia.");
+    }
+
+    #[test]
+    fn o_que_a_pessoa_escreveu_vale_se_diz_tudo() {
+        let com = |t: &str| {
+            let p = item_no_papel(&Item { instrucao: t.into(), ..item(Folha::Simples, None) }, false);
+            (p.instrucao, p.nota)
+        };
+        let certo = "1 cápsula de 8 em 8 horas por 7 dias, depois de comer";
+        assert_eq!(com(certo), (format!("{certo}."), None));
+        assert_eq!(com("uma cápsula três vezes por dia por uma semana").1, None);
+        for falta in ["depois de comer", "1 cápsula de 8 em 8 horas", "de 8 em 8 horas por 7 dias"] {
+            let (i, n) = com(falta);
+            assert_eq!(i, "1 cápsula de 8 em 8 horas, por 7 dias.", "{falta}");
+            assert!(n.is_some());
+        }
+    }
+
+    #[test]
+    fn quantidade_por_extenso_concorda() {
+        let q = |n, un: &str| {
+            quantidade(&Item { quantidade: Some(n), unidade: un.into(), ..Item::default() }, true).unwrap()
+        };
+        assert_eq!(q(60, "comprimido"), "60 (sessenta) comprimidos");
+        assert_eq!(q(1, "cápsula"), "1 (uma) cápsula");
+        assert_eq!(q(222, "cápsula"), "222 (duzentas e vinte e duas) cápsulas");
+        assert_eq!(q(2, "aplicação"), "2 (duas) aplicações");
+        assert_eq!(q(100, "mL"), "100 (cem) mL");
+    }
+
+    #[test]
+    fn vias_e_validade_vem_do_ajuste() {
+        let nada = json!({});
+        assert_eq!(vias(TipoFolha::ControleEspecial, &nada, false)[0], "1ª via, farmácia");
+        assert!(vias(TipoFolha::ControleEspecial, &nada, true).is_empty(), "digital é um arquivo só");
+        assert!(vias(TipoFolha::Antimicrobiano, &json!({ "receita_vias_antibiotico": 1 }), false).is_empty());
+        assert_eq!(validade(TipoFolha::Simples, &nada), None);
+        assert_eq!(validade(TipoFolha::Antimicrobiano, &nada).unwrap(), "Vale por 10 dias, a contar de hoje");
+    }
+}

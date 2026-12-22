@@ -2,6 +2,7 @@
   import Frases from '../acesso/Frases.svelte';
   import Chaves from '../acesso/Chaves.svelte';
   import PopSegredo from '../acesso/PopSegredo.svelte';
+  import Certificado from '../certificado/Certificado.svelte';
   import DoProfissional from '../cadastro/DoProfissional.svelte';
   import { CARGOS } from '../modulos/regra';
   import { rota } from '../nucleo/rota.svelte';
@@ -31,8 +32,8 @@
       <div><DoProfissional id={eu.profissional_id!} /></div>
       <div class="texto"><h2>O seu nome no papel</h2>
         <p>Toque em qualquer parte do carimbo para mudar.</p>
-        <p>Hoje a folha sai com a linha para assinar à mão. O PIN registra aqui dentro quem assinou e quando, e não substitui a assinatura no papel.</p>
-        <div class="cert"><Icone nome="escudo" t={22} /><div><b>Certificado digital A1</b><span class="etiqueta atencao">ainda não disponível</span><p>Quando chegar, você envia o arquivo uma vez, aqui. Ele fica trancado com o seu PIN: ninguém assina por você, nem a clínica, nem nós.</p></div></div></div>
+        <p>Com o certificado, o papel sai em PDF assinado por você e a farmácia confere pelo código. Sem ele, sai com a linha para assinar à mão.</p>
+        <Certificado /></div>
     </section>
   {/if}
   {#if sessao.pode('EditarProntuario')}<Frases />{/if}
@@ -95,27 +96,6 @@
     display: grid;
     gap: 10px;
     max-width: 62ch;
-  }
-  .cert {
-    display: flex;
-    gap: 14px;
-    margin-top: 8px;
-    padding-top: 16px;
-    border-top: 1px solid var(--linha-forte);
-  }
-  .cert .etiqueta {
-    white-space: nowrap;
-  }
-  .cert > :global(svg) {
-    flex: none;
-    color: var(--tinta-2);
-  }
-  .cert b {
-    margin-right: 10px;
-  }
-  .cert p {
-    margin-top: 6px;
-    color: var(--tinta-2);
   }
   @media (max-width: 800px) {
     .assina {

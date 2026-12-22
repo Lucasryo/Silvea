@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { completa, diaDela, dicas, doseFalada, doTexto, extenso, folhas, itemDe, leInstrucao, unidades } from './leitura';
+import { completa, deTalonario, diaDela, dicas, doseFalada, doTexto, extenso, folhas, folhasProntas, itemDe, leInstrucao, unidades } from './leitura';
 
 describe('como tomar', () => {
   it.each([
@@ -64,5 +64,16 @@ describe('folha', () => {
     expect(doTexto('Prescrevo amoxicilina 500 mg, 1 cápsula de 8 em 8 horas por 7 dias.')).toEqual({ nome: 'amoxicilina 500 mg', como: '1 cápsula de 8 em 8 horas por 7 dias' });
     expect(doTexto('Renovo losartana')).toEqual({ nome: 'losartana', como: '' });
     expect(doTexto('Caminhar')).toBeNull();
+  });
+});
+describe('papel da receita', () => {
+  it('só mostra o que sai em PDF, e numera quando há mais de uma do mesmo tipo', () => {
+    const f = (tipo: 'simples' | 'controle_especial' | 'notificacao') => ({ tipo, itens: [0], vias: [], validade: null, papel: null });
+    expect(folhasProntas({ id: 'r', folhas: [f('simples'), f('controle_especial'), f('notificacao'), f('controle_especial')] })).toEqual([
+      { nome: 'Receita', caminho: '/receitas/r/papel?folha=0' }, { nome: 'Controle especial 1', caminho: '/receitas/r/papel?folha=1' }, { nome: 'Controle especial 2', caminho: '/receitas/r/papel?folha=3' },
+    ]);
+  });
+  it('pede o talonário só fora de C1 e C5', () => {
+    expect([undefined, 'C1', 'B1', 'A3'].map((lista) => deTalonario(lista ? { lista } : {}))).toEqual([false, false, true, true]);
   });
 });

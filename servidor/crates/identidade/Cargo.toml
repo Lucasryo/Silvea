@@ -11,6 +11,8 @@ workspace = true
 
 [dependencies]
 nucleo.workspace = true
+# Trocar o PIN leva o certificado digital junto.
+assinatura.workspace = true
 axum.workspace = true
 serde.workspace = true
 serde_json.workspace = true

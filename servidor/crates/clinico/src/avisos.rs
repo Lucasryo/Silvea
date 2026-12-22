@@ -35,9 +35,21 @@ pub struct Item {
     pub quantidade: Option<i32>,
     /// Quem decide é o servidor: o que vier no pedido é trocado.
     pub folha: Folha,
+    /// Também do servidor. Vazio não vai para o banco: receita antiga continua com o mesmo resumo.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lista: Option<String>,
+    /// Número da notificação que a pessoa preencheu à mão, no talonário oficial.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub talonario: Option<String>,
 }
 
 impl Item {
+    /// Lista que pede notificação em talonário: a receita impressa não serve.
+    #[must_use]
+    pub fn pede_notificacao(&self) -> bool {
+        self.lista.as_deref().is_some_and(|l| !matches!(l, "C1" | "C5"))
+    }
+
     /// Diz quanto, quando, até quando e a quantidade.
     #[must_use]
     pub fn completo(&self) -> bool {
@@ -76,6 +88,7 @@ pub fn arruma(itens: &mut [Item], catalogo: &Catalogo) -> Resposta<()> {
             let Some(r) = catalogo.acha(id) else { return recusa(n, "o medicamento") };
             (i.nome, i.unidade, i.tipo) = (r.nome.clone(), r.unidade.clone(), r.tipo);
             i.folha = r.tipo;
+            i.lista.clone_from(&r.lista);
         } else {
             i.nome = i.nome.trim().to_owned();
             i.unidade = i.unidade.trim().to_owned();
@@ -84,6 +97,12 @@ pub fn arruma(itens: &mut [Item], catalogo: &Catalogo) -> Resposta<()> {
             }
             let p = palavras(&i.nome);
             i.folha = catalogo.citados(&p).map(|r| r.tipo).max().unwrap_or_default().max(i.tipo);
+            i.lista = catalogo.citados(&p).find_map(|r| r.lista.clone());
+        }
+        i.talonario =
+            i.talonario.take().map(|t| t.trim().to_owned()).filter(|t| !t.is_empty() && i.pede_notificacao());
+        if i.talonario.as_ref().is_some_and(|t| t.contains('\0') || t.chars().count() > 40) {
+            return recusa(n, "o número da notificação");
         }
         i.instrucao = i.instrucao.trim().to_owned();
         if !(2..=160).contains(&i.nome.chars().count()) {

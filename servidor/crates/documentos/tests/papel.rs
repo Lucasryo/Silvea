@@ -1,0 +1,393 @@
+//! Do certificado à farmácia: põe o arquivo, assina receita e documento, confere pela página do QR, troca o PIN e tira.
+//! Passa pelas rotas de verdade das quatro áreas juntas.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use apoio::Banca;
+use assinatura::teste::{self, SENHA};
+use axum::{
+    Router,
+    body::{Body, to_bytes},
+    http::{HeaderMap, Request, StatusCode, header},
+};
+use base64::{Engine as _, engine::general_purpose::STANDARD};
+use nucleo::{App, Cargo, novo_id};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use tower::ServiceExt;
+use uuid::Uuid;
+
+use Cargo::{Gerencia, Profissional, Recepcao};
+
+struct Mesa {
+    b: Banca,
+    /// As mesmas rotas, para ler PDF e página, que não são JSON.
+    rotas: Router,
+}
+
+async fn mesa(dono: PgPool) -> Mesa {
+    let mut guardada = None;
+    let b = Banca::nova_com(dono, |app: App| {
+        let api: Router<App> = Router::new()
+            .merge(identidade::rotas())
+            .merge(clinico::rotas())
+            .merge(documentos::rotas())
+            .merge(assinatura::rotas());
+        let r = Router::new().nest("/api/v1", api).merge(assinatura::rotas_publicas()).with_state(app);
+        guardada = Some(r.clone());
+        r
+    })
+    .await;
+    sqlx::raw_sql(
+        "insert into medicamentos (id, nome, busca, unidade, tipo, substancias, lista) values \
+         ('00000000-0000-0000-0000-000000000001', 'Amoxicilina 500 mg', 'a', 'cápsula', 'antibiotico', '{amoxicilina}', null), \
+         ('00000000-0000-0000-0000-000000000002', 'Paracetamol 500 mg', 'p', 'comprimido', 'simples', '{paracetamol}', null), \
+         ('00000000-0000-0000-0000-000000000003', 'Sertralina 50 mg', 's', 'comprimido', 'controlado', '{sertralina}', 'C1'), \
+         ('00000000-0000-0000-0000-000000000004', 'Clonazepam 2 mg', 'c', 'comprimido', 'controlado', '{clonazepam}', 'B1')",
+    )
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    Mesa { b, rotas: guardada.unwrap() }
+}
+
+impl Mesa {
+    async fn pede(&self, c: Cargo, metodo: &str, rota: &str, corpo: Value) -> (u16, Value) {
+        let corpo = (!corpo.is_null()).then_some(corpo);
+        let (st, v) = self.b.pede(0, c, metodo, &format!("/api/v1{rota}"), corpo).await;
+        (st.as_u16(), v)
+    }
+
+    async fn cru(&self, p: Request<Body>) -> (StatusCode, HeaderMap, Vec<u8>) {
+        let r = self.rotas.clone().oneshot(p).await.unwrap();
+        let (c, corpo) = r.into_parts();
+        (c.status, c.headers, to_bytes(corpo, 20 << 20).await.unwrap().to_vec())
+    }
+
+    /// Como `pede`, mas devolve os bytes.
+    async fn baixa(&self, casa: usize, c: Cargo, rota: &str) -> (StatusCode, HeaderMap, Vec<u8>) {
+        let casa = &self.b.casas[casa];
+        let p = Request::get(format!("/api/v1{rota}"))
+            .header(header::HOST, format!("{}.localhost:8081", casa.slug))
+            .header(header::COOKIE, format!("silvea_sessao={}", casa.pessoas[&c].token));
+        self.cru(p.body(Body::empty()).unwrap()).await
+    }
+
+    /// Alguém na farmácia, sem sessão nenhuma.
+    async fn publico(&self, slug: &str, rota: &str) -> (StatusCode, HeaderMap, String) {
+        let p = Request::get(rota).header(header::HOST, format!("{slug}.localhost:8081"));
+        let (st, h, b) = self.cru(p.body(Body::empty()).unwrap()).await;
+        (st, h, String::from_utf8_lossy(&b).into_owned())
+    }
+
+    async fn receita(&self, itens: Value) -> Value {
+        let c = json!({ "paciente_id": self.b.casas[0].paciente, "itens": itens });
+        let (st, r) = self.pede(Profissional, "POST", "/receitas", c).await;
+        assert_eq!(st, 201, "{r}");
+        r
+    }
+
+    async fn assina(&self, r: &Value, pin: &str) -> (u16, Value) {
+        let c = json!({ "versao": r["versao"], "pin": pin, "cientes": [] });
+        self.pede(Profissional, "POST", &format!("/receitas/{}/assinar", r["id"].as_str().unwrap()), c).await
+    }
+
+    async fn poe_certificado(&self) -> Value {
+        // O e-mail e o nome de quem testa não são os do certificado: só avisa.
+        let c = json!({ "arquivo": STANDARD.encode(&teste::cadeia().pessoa_antigo), "senha": SENHA, "pin": "2468" });
+        let (st, v) = self.pede(Profissional, "POST", "/eu/certificado/confirmar", c).await;
+        assert_eq!(st, 201, "{v}");
+        v
+    }
+
+    /// O segredo só existe escrito no PDF. O `pdftotext` lê como a pessoa leria.
+    fn segredo(pdf: &[u8]) -> String {
+        let f = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{}.pdf", novo_id()));
+        std::fs::write(&f, pdf).unwrap();
+        let s = std::process::Command::new("pdftotext").args(["-layout"]).arg(&f).arg("-").output().unwrap();
+        std::fs::remove_file(&f).unwrap();
+        let t = String::from_utf8_lossy(&s.stdout).into_owned();
+        let depois =
+            t.split_once("Código secreto:").map(|(_, d)| d.to_owned()).expect("papel sem código secreto");
+        depois
+            .split_whitespace()
+            .map(|p| p.trim_matches(|c: char| !c.is_ascii_alphanumeric()).to_owned())
+            .find(|p| p.len() == 10 && p.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit()))
+            .expect("segredo fora do jeito esperado")
+    }
+}
+
+fn med(n: u128) -> Value {
+    json!({ "medicamento_id": Uuid::from_u128(n), "nome": "", "unidade": "", "dose": 1, "vezes": 2, "dias": 7, "quantidade": 14,
+            "instrucao": "" })
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn do_certificado_a_farmacia(dono: PgPool) {
+    let m = mesa(dono).await;
+    // A prévia não guarda nada.
+    let mut c = json!({ "arquivo": STANDARD.encode(&teste::cadeia().pessoa), "senha": SENHA });
+    let (st, v) = m.pede(Profissional, "POST", "/eu/certificado", c.clone()).await;
+    assert_eq!(
+        (st, &v["titular"], &v["documento"]),
+        (200, &json!("MARINA FALCÃO"), &json!("***.444.777-**")),
+        "{v}"
+    );
+    assert!(v["avisos"].as_array().unwrap().contains(&json!("servidor_de_teste")));
+    let (_, v) = m.pede(Profissional, "GET", "/eu/certificado", Value::Null).await;
+    assert_eq!((&v["ligada"], &v["certificado"]), (&json!(true), &Value::Null));
+    c["senha"] = json!("outra");
+    let (st, v) = m.pede(Profissional, "POST", "/eu/certificado", c.clone()).await;
+    assert_eq!((st, &v["erro"]["codigo"]), (422, &json!("senha_do_arquivo")), "{v}");
+    for (arquivo, codigo) in [
+        (&teste::cadeia().empresa, "certificado_de_empresa"),
+        (&teste::cadeia().vencido, "certificado_vencido"),
+        (&teste::cadeia().de_fora, "fora_da_icp"),
+    ] {
+        let c = json!({ "arquivo": STANDARD.encode(arquivo), "senha": SENHA });
+        let (st, v) = m.pede(Profissional, "POST", "/eu/certificado", c).await;
+        assert_eq!((st, &v["erro"]["codigo"]), (422, &json!(codigo)));
+    }
+    c["senha"] = json!(SENHA);
+    c["pin"] = json!("1111");
+    let (st, v) = m.pede(Profissional, "POST", "/eu/certificado/confirmar", c).await;
+    assert_eq!((st, &v["erro"]["codigo"]), (422, &json!("pin_errado")));
+
+    let v = m.poe_certificado().await;
+    assert_eq!(v["certificado"]["situacao"], "pronto");
+    let texto = v.to_string();
+    assert!(!texto.contains("11144477735") && !texto.contains("cifrada"));
+
+    // Uma receita com quatro remédios sai em três papéis, e o quarto é de talonário.
+    let mut b1 = med(4);
+    let r = m.receita(json!([med(3), med(1), med(2), b1])).await;
+    let tipos = |r: &Value| -> Vec<String> {
+        r["folhas"].as_array().unwrap().iter().map(|f| f["tipo"].as_str().unwrap().to_owned()).collect()
+    };
+    assert_eq!(tipos(&r), ["simples", "antimicrobiano", "controle_especial", "notificacao"]);
+    assert_eq!(r["folhas"][2]["vias"], json!(["1ª via, farmácia", "2ª via, paciente"]));
+    let (st, v) = m.assina(&r, "2468").await;
+    assert_eq!((st, &v["erro"]["codigo"]), (422, &json!("falta_talonario")), "{v}");
+    b1["talonario"] = json!("12.345678");
+    let rota = format!("/receitas/{}", r["id"].as_str().unwrap());
+    let c = json!({ "versao": r["versao"], "itens": [med(3), med(1), med(2), b1] });
+    let (_, r) = m.pede(Profissional, "PUT", &rota, c).await;
+    // Rascunho se vê com a marca atravessada, e não tem código.
+    let (st, h, pdf) = m.baixa(0, Profissional, &format!("{rota}/papel?folha=2")).await;
+    assert!(st == 200 && pdf.starts_with(b"%PDF"));
+    assert_eq!(h[header::CACHE_CONTROL], "private, no-store");
+    let (st, ..) = m.baixa(0, Profissional, &format!("{rota}/papel?folha=3")).await;
+    assert_eq!(st, 409, "talonário não se imprime");
+
+    let (st, r) = m.assina(&r, "2468").await;
+    assert_eq!(st, 200, "{r}");
+    assert!(r.get("aviso_certificado").is_none());
+    let folhas = r["folhas"].as_array().unwrap();
+    assert!(folhas[..3].iter().all(|f| f["papel"]["digital"] == true), "{r}");
+    assert_eq!((&folhas[3]["papel"], &r["itens"][3]["talonario"]), (&Value::Null, &json!("12.345678")));
+
+    let id = folhas[2]["papel"]["id"].as_str().unwrap();
+    let codigo = folhas[2]["papel"]["codigo"].as_str().unwrap();
+    let (st, _, pdf) = m.baixa(0, Profissional, &format!("/papeis/{id}")).await;
+    assert_eq!(st, 200);
+    assert!(assinatura::pdf::confere(&pdf).is_some(), "o que saiu do banco continua assinado");
+    assert_eq!(m.baixa(0, Profissional, &format!("{rota}/papel?folha=2")).await.2, pdf, "é o mesmo arquivo");
+    // Recepção não abre receita, e o vizinho nem sabe que existe.
+    assert_eq!(m.baixa(0, Recepcao, &format!("/papeis/{id}")).await.0, 403);
+    assert_eq!(m.baixa(1, Profissional, &format!("/papeis/{id}")).await.0, 404);
+    assert_eq!(m.baixa(1, Profissional, &format!("{rota}/papel")).await.0, 404);
+    let leu: i64 = sqlx::query_scalar("select count(*) from auditoria where acao = 'leu_prontuario'")
+        .fetch_one(&m.b.dono)
+        .await
+        .unwrap();
+    assert_eq!(leu, 1, "uma linha por pessoa, paciente e hora");
+
+    // Na farmácia.
+    let pagina = format!("/c/{codigo}");
+    let (st, h, t) = m.publico("lumiar", &pagina).await;
+    assert!(st == 200 && t.contains("Este papel vale") && t.contains("MARINA FALC"), "{t}");
+    assert!(!t.contains("controle especial") && !t.contains("Sertralina"), "sem segredo não conta nada");
+    assert_eq!(h[header::REFERRER_POLICY], "no-referrer");
+    let paciente: String =
+        sqlx::query_scalar("select paciente from papeis limit 1").fetch_one(&m.b.dono).await.unwrap();
+    assert!(!t.contains(&paciente));
+    assert_eq!(m.publico("aroeira", &pagina).await.0, 404, "cada clínica só confere o que é dela");
+    assert_eq!(m.publico("lumiar", "/c/ZZZZZZZZ").await.0, 404);
+
+    let segredo = Mesa::segredo(&pdf);
+    let (st, v) = m.pede(Recepcao, "POST", &pagina, json!({ "segredo": segredo.to_lowercase() })).await;
+    assert_eq!((st, &v["paciente"], &v["vale"]), (200, &json!(paciente), &json!(true)), "{v}");
+    let (st, v) = m.pede(Recepcao, "POST", &pagina, json!({ "segredo": "AAAAAAAAAA" })).await;
+    assert_eq!((st, &v["erro"]["codigo"]), (422, &json!("segredo_errado")));
+
+    // O validador do ITI, como o guia dele descreve.
+    let iti = |s: &str| format!("{pagina}?_format=application/validador-iti+json&_secretCode={s}");
+    let (st, h, t) = m.publico("lumiar", &iti(&segredo)).await;
+    assert_eq!(
+        (st.as_u16(), &h[header::ACCESS_CONTROL_ALLOW_ORIGIN]),
+        (200, &"https://validar.iti.gov.br".parse().unwrap())
+    );
+    let v: Value = serde_json::from_str(&t).unwrap();
+    let url = v["prescription"]["signatureFiles"][0]["url"].as_str().unwrap();
+    assert_eq!(v["version"], "1.0.0");
+    let caminho = url.strip_prefix("http://lumiar.localhost").unwrap();
+    let p = Request::get(caminho).header(header::HOST, "lumiar.localhost").body(Body::empty()).unwrap();
+    assert_eq!(m.cru(p).await.2, pdf);
+    assert_eq!(m.publico("lumiar", &iti("errado")).await.0, 401);
+    assert_eq!(m.publico("lumiar", &iti("x").replace(codigo, "ZZZZZZZZ")).await.0, 404);
+
+    // Cancelada: a página diz, e o validador deixa de achar.
+    let c = json!({ "versao": r["versao"], "pin": "2468", "motivo": "Troquei a dose" });
+    assert_eq!(m.pede(Profissional, "POST", &format!("{rota}/cancelar"), c).await.0, 200);
+    let (_, _, t) = m.publico("lumiar", &pagina).await;
+    assert!(t.contains("foi cancelado") && !t.contains("Troquei"), "{t}");
+    assert_eq!(m.publico("lumiar", &iti(&segredo)).await.0, 404);
+    let mexe = sqlx::query("update papeis set titulo = 'Outro'").execute(&m.b.dono).await;
+    assert!(mexe.is_err() && sqlx::query("delete from papel_bytes").execute(&m.b.dono).await.is_err());
+
+    // Insistir com segredo errado cansa.
+    let mut cansou = false;
+    for _ in 0..12 {
+        cansou |= m.publico("lumiar", &format!("{pagina}/arquivo?_secretCode=B")).await.0 == 429;
+    }
+    assert!(cansou);
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn pin_novo_leva_o_certificado_ou_trava(dono: PgPool) {
+    let m = mesa(dono).await;
+    let hash = nucleo::senha::embaralha("senha da pessoa".into()).await.unwrap();
+    sqlx::query("update usuarios set senha_hash = $1").bind(hash).execute(&m.b.dono).await.unwrap();
+    m.poe_certificado().await;
+    let pin = async |novo: &str, antigo: Value| {
+        let c = json!({ "senha": "senha da pessoa", "pin": novo, "pin_antigo": antigo });
+        m.pede(Profissional, "PUT", "/eu/pin", c).await
+    };
+    let situacao = async || {
+        m.pede(Profissional, "GET", "/eu/certificado", Value::Null).await.1["certificado"]["situacao"].clone()
+    };
+    assert_eq!(pin("135790", json!("0000")).await.1["erro"]["codigo"], "pin_errado");
+    assert_eq!(pin("135790", json!("2468")).await.0, 204);
+    assert_eq!(situacao().await, "pronto");
+    let r = m.receita(json!([med(2)])).await;
+    let (st, r) = m.assina(&r, "135790").await;
+    assert_eq!((st, &r["folhas"][0]["papel"]["digital"]), (200, &json!(true)), "{r}");
+
+    // Sem o antigo: o papel sai para assinar à mão, e a resposta diz por quê.
+    assert_eq!(pin("2468", Value::Null).await.0, 204);
+    assert_eq!(situacao().await, "travado");
+    let r = m.receita(json!([med(3)])).await;
+    let (st, r) = m.assina(&r, "2468").await;
+    assert_eq!((st, &r["aviso_certificado"]), (200, &json!("certificado_travado")));
+    assert_eq!(r["folhas"][0]["papel"]["digital"], false);
+
+    // Tirar apaga a chave e deixa a lembrança. Os papéis assinados continuam dizendo por quem.
+    assert_eq!(m.pede(Profissional, "DELETE", "/eu/certificado", json!({ "pin": "2468" })).await.0, 204);
+    assert_eq!(m.pede(Profissional, "DELETE", "/eu/certificado", json!({ "pin": "2468" })).await.0, 404);
+    let (chaves, linhas): (i64, i64) =
+        sqlx::query_as("select count(coalesce(cifrada, embrulho)), count(*) from certificados")
+            .fetch_one(&m.b.dono)
+            .await
+            .unwrap();
+    assert_eq!((chaves, linhas), (0, 1));
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn sem_a_chave_do_servidor_a_funcao_fica_desligada(dono: PgPool) {
+    let m = mesa(dono).await;
+    m.poe_certificado().await;
+    // O mesmo banco, num servidor que subiu sem `SILVEA_COFRE`.
+    let config = nucleo::Config { cofre: None, ..m.b.app.config.clone() };
+    let rotas =
+        assinatura::rotas().merge(clinico::rotas()).with_state(App::novo(config, m.b.app.banco.clone()));
+    let pede = async |metodo: &str, rota: &str, corpo: Value| {
+        let p = Request::builder()
+            .method(metodo)
+            .uri(rota)
+            .header(header::HOST, "lumiar.localhost")
+            .header("x-silvea", "1")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::COOKIE, format!("silvea_sessao={}", m.b.casas[0].pessoas[&Profissional].token));
+        let r = rotas.clone().oneshot(p.body(Body::from(corpo.to_string())).unwrap()).await.unwrap();
+        let (c, b) = r.into_parts();
+        (c.status.as_u16(), serde_json::from_slice::<Value>(&to_bytes(b, 1 << 20).await.unwrap()).unwrap())
+    };
+    let (_, v) = pede("GET", "/eu/certificado", Value::Null).await;
+    assert_eq!(v["ligada"], false);
+    let c = json!({ "arquivo": "", "senha": "" });
+    let (st, v) = pede("POST", "/eu/certificado", c).await;
+    assert_eq!((st, &v["erro"]["codigo"]), (409, &json!("assinatura_desligada")), "{v}");
+    let r = m.receita(json!([med(2)])).await;
+    let c = json!({ "versao": 1, "pin": "2468", "cientes": [] });
+    let (st, v) = pede("POST", &format!("/receitas/{}/assinar", r["id"].as_str().unwrap()), c).await;
+    assert_eq!((st, &v["folhas"][0]["papel"]["digital"]), (200, &json!(false)), "atende do mesmo jeito");
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn certificado_da_empresa_so_serve_para_nota(dono: PgPool) {
+    let m = mesa(dono).await;
+    let c = |a: &[u8]| json!({ "arquivo": STANDARD.encode(a), "senha": SENHA, "pin": "2468" });
+    let t = teste::cadeia();
+    let rota = "/clinica/certificado/confirmar";
+    assert_eq!(m.pede(Recepcao, "POST", rota, c(&t.empresa)).await.0, 403);
+    assert_eq!(
+        m.pede(Gerencia, "POST", rota, c(&t.pessoa)).await.1["erro"]["codigo"],
+        "certificado_de_pessoa"
+    );
+    let (st, v) = m.pede(Gerencia, "POST", rota, c(&t.empresa)).await;
+    assert_eq!((st, &v["certificado"]["documento"]), (201, &json!("**.345.678/****-**")), "{v}");
+    let (_, v) = m.pede(Gerencia, "GET", "/eu/certificado", Value::Null).await;
+    assert_eq!(v["certificado"], Value::Null, "não vira o de quem pôs");
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn lote_assina_o_que_da_e_diz_o_que_nao_deu(dono: PgPool) {
+    let m = mesa(dono).await;
+    m.poe_certificado().await;
+    let (_, l) = m.pede(Profissional, "GET", "/documentos/modelos", Value::Null).await;
+    let modelo =
+        |t: &str| l["itens"].as_array().unwrap().iter().find(|m| m["tipo"] == t).unwrap()["id"].clone();
+    let documento = async |c: Cargo, tipo: &str, campos: Value| {
+        let c2 = json!({ "paciente_id": m.b.casas[0].paciente, "modelo_id": modelo(tipo), "campos": campos });
+        let (st, d) = m.pede(c, "POST", "/documentos", c2).await;
+        assert_eq!(st, 201, "{d}");
+        d
+    };
+    let campos =
+        json!({ "hora de chegada": "09:00", "hora de saída": "09:40", "dias de afastamento": "dois dias" });
+    let atestado = documento(Profissional, "atestado", campos.clone()).await;
+    let (certa, velha) = (m.receita(json!([med(2)])).await, m.receita(json!([med(1)])).await);
+    let item = |tipo: &str, v: &Value, versao: i64| json!({ "tipo": tipo, "id": v["id"], "versao": versao });
+    let lote = json!({ "pin": "2468", "itens": [item("documento", &atestado, 1), item("receita", &velha, 7), item("receita", &certa, 1)] });
+    let mut errado = lote.clone();
+    errado["pin"] = json!("1111");
+    assert_eq!(m.pede(Profissional, "POST", "/assinar-lote", errado).await.0, 422);
+    assert_eq!(m.pede(Recepcao, "POST", "/assinar-lote", lote.clone()).await.0, 403);
+    let (st, v) = m.pede(Profissional, "POST", "/assinar-lote", lote).await;
+    assert_eq!((st, &v["digital"]), (200, &json!(true)), "{v}");
+    let deu: Vec<bool> =
+        v["itens"].as_array().unwrap().iter().map(|i| i["assinado"].as_bool().unwrap()).collect();
+    assert_eq!(deu, [true, false, true], "{v}");
+    assert_eq!(v["itens"][1]["erro"]["codigo"], "versao_antiga");
+
+    let rota = format!("/documentos/{}", atestado["id"].as_str().unwrap());
+    let (_, d) = m.pede(Profissional, "GET", &rota, Value::Null).await;
+    assert_eq!((&d["situacao"], &d["papel"]["digital"]), (&json!("emitido"), &json!(true)), "{d}");
+    let (st, _, pdf) = m.baixa(0, Profissional, &format!("{rota}/papel")).await;
+    assert!(st == 200 && assinatura::pdf::confere(&pdf).is_some());
+    let t = String::from_utf8_lossy(&pdf);
+    assert!(t.contains("/2.16.76.1.12.1.2()"), "o ITI reconhece como atestado");
+
+    // O da recepção não é clínico e não leva assinatura digital de ninguém.
+    let d = documento(Recepcao, "declaracao", campos).await;
+    let rota = format!("/documentos/{}", d["id"].as_str().unwrap());
+    let (st, d) =
+        m.pede(Recepcao, "POST", &format!("{rota}/emitir"), json!({ "versao": 1, "pin": "2468" })).await;
+    assert_eq!((st, &d["papel"]["digital"]), (200, &json!(false)), "{d}");
+    let papel = format!("/papeis/{}", d["papel"]["id"].as_str().unwrap());
+    assert_eq!(m.baixa(0, Recepcao, &papel).await.0, 200);
+    assert_eq!(m.baixa(1, Recepcao, &papel).await.0, 404);
+    let c = json!({ "versao": d["versao"], "pin": "2468", "motivo": "Hora errada" });
+    let (_, d) = m.pede(Recepcao, "POST", &format!("{rota}/cancelar"), c).await;
+    let (_, _, t) = m.publico("lumiar", &format!("/c/{}", d["papel"]["codigo"].as_str().unwrap())).await;
+    assert!(t.contains("foi cancelado"), "{t}");
+}

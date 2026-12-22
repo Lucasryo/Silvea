@@ -5,7 +5,7 @@
   import Logo from '../pecas/Logo.svelte';
   import { extenso, folhas, unidades } from './leitura';
 
-  /** A folha com a marca da clínica. A assinatura é à mão: o PIN só registra aqui dentro. */
+  /** A folha com a marca da clínica. É só para conferir: o papel de verdade é o PDF. */
   interface Props { r: Receita; itens: ItemReceita[]; clinica: Clinica; papel?: boolean }
   const { r, itens, clinica, papel = false }: Props = $props();
   const dia = $derived(r.assinada_em ? partes(r.assinada_em, sessao.fuso).dia : sessao.hoje);

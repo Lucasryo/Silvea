@@ -1,6 +1,12 @@
 //! Documento: rascunho que se preenche sozinho no que dá, emissão com PIN e cancelamento com motivo.
 
-use axum::{Json, extract::State, http::StatusCode};
+use assinatura::{
+    Caneta, Casa,
+    dados::{self, Doente, Medico},
+    papeis::{self, Papel, Rascunho},
+    saude,
+};
+use axum::{Json, extract::State, http::StatusCode, response::Response};
 use nucleo::{
     App, Erro, Permissao, Resposta, Sessao,
     banco::Tx,
@@ -8,6 +14,7 @@ use nucleo::{
     novo_id,
     sessao::Quem,
 };
+use papel::{Assinatura, Peca};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::types::Json as Jsonb;
@@ -27,14 +34,17 @@ macro_rules! colunas {
          d.base, d.campos, d.texto, d.emitido_em, encode(d.resumo_hash, 'hex') as resumo_hash, d.visto_em, \
          d.paciente_assinou_em, d.paciente_assinatura - 'link' as paciente_assinatura, \
          encode(d.paciente_resumo, 'hex') as paciente_resumo, d.cancelado_em, d.cancelado_motivo, d.criado_em, d.versao, \
-         now() as agora, \
          (select jsonb_build_object('id', p.id, 'nome', p.nome, 'nome_social', p.nome_social) \
              from pacientes p where p.id = d.paciente_id) as paciente, \
          (select jsonb_build_object('id', f.id, 'nome', f.nome, 'conselho', f.conselho) \
              from profissionais f where f.id = d.profissional_id) as profissional, \
          (select u.nome from usuarios u where u.id = coalesce(d.emitido_por, d.criado_por)) as por, \
          (select jsonb_build_object('expira_em', l.expira_em, 'aberto_em', l.aberto_em) from links l \
-             where l.assunto = 'documento' and l.assunto_id = d.id and l.encerrado_em is null and l.expira_em > now()) as link "
+             where l.assunto = 'documento' and l.assunto_id = d.id and l.encerrado_em is null and l.expira_em > now()) as link, \
+         (select jsonb_build_object('id', k.id, 'tipo', k.tipo, 'titulo', k.titulo, 'ordem', k.ordem, \
+             'digital', k.certificado_id is not null, 'codigo', k.codigo, 'emitido_em', k.emitido_em, \
+             'cancelado_em', k.cancelado_em) \
+             from papeis k where k.alvo = 'documento' and k.alvo_id = d.id order by k.emitido_em desc limit 1) as papel "
     };
 }
 
@@ -62,11 +72,11 @@ pub struct Linha {
     cancelado_motivo: Option<String>,
     criado_em: OffsetDateTime,
     versao: i32,
-    agora: OffsetDateTime,
     paciente: Value,
     profissional: Option<Value>,
     por: Option<String>,
     link: Option<Value>,
+    papel: Option<Jsonb<Papel>>,
 }
 
 /// O que preenche os colchetes. Os do sistema ficam congelados com o rascunho: o que a pessoa assina é o que
@@ -107,6 +117,11 @@ pub struct Documento {
     cancelado_em: Option<OffsetDateTime>,
     cancelado_motivo: Option<String>,
     link: Option<Value>,
+    /// O arquivo que saiu, com o código de conferência. Vazio no rascunho.
+    papel: Option<Papel>,
+    /// Só na resposta de emitir: por que saiu para assinar à mão mesmo havendo certificado.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    aviso_certificado: Option<&'static str>,
     #[serde(with = "rfc3339")]
     criado_em: OffsetDateTime,
     versao: i32,
@@ -144,6 +159,8 @@ impl From<Linha> for Documento {
             cancelado_em: l.cancelado_em,
             cancelado_motivo: l.cancelado_motivo,
             link: l.link,
+            papel: l.papel.map(|p| p.0),
+            aviso_certificado: None,
             criado_em: l.criado_em,
             versao: l.versao,
         }
@@ -523,21 +540,21 @@ pub async fn emite(
 ) -> Resposta<Json<Documento>> {
     s.exige(Permissao::VerDocumentos)?;
     app.exige_pin(&s, &e.pin).await?;
-    let mut tx = app.tx(&s).await?;
-    let l = sqlx::query_as::<_, Linha>(concat!(
-        "select ",
-        colunas!(),
-        "from documentos d where d.id = $1 for update of d"
-    ))
-    .bind(id)
-    .fetch_optional(&mut *tx)
-    .await?
-    .ok_or(Erro::NaoEncontrado)?;
-    pode_mudar(&s, &l)?;
+    // Quem não assina em nome próprio não tem certificado para abrir.
+    let caneta = match s.profissional {
+        Some(_) => Caneta::da_pessoa(&app, &s, &e.pin).await?,
+        None => Caneta::de_tinta(),
+    };
+    Box::pin(emite_com(&app, &s, id, e.versao, e.cid_autorizado, &caneta)).await.map(Json)
+}
+
+/// O que impede de emitir agora, ou o texto que vai para o papel.
+fn confere(s: &Sessao, l: &Linha, versao: i32, cid_autorizado: bool) -> Resposta<String> {
+    pode_mudar(s, l)?;
     if l.situacao != "rascunho" {
         return Err(ja_emitido());
     }
-    if l.versao != e.versao {
+    if l.versao != versao {
         return Err(Erro::VersaoAntiga);
     }
     let g = &l.campos.0;
@@ -546,49 +563,191 @@ pub async fn emite(
         let m = format!("Falta preencher: {}.", faltam.join(", "));
         return Err(Erro::invalido("falta_preencher", m));
     }
-    if !e.cid_autorizado && modelos::cita_cid(&l.base, &g.respostas) {
+    if !cid_autorizado && modelos::cita_cid(&l.base, &g.respostas) {
         return Err(Erro::invalido(
             "falta_autorizacao_cid",
             "O CID só entra se o paciente autorizar. Pergunte e confirme.",
         ));
     }
-    let texto = aceita(&texto, 20_000)?;
+    aceita(&texto, 20_000)
+}
+
+/// Quem está no papel.
+struct Partes {
+    casa: Casa,
+    doente: Doente,
+    medico: Option<Medico>,
+}
+
+impl Partes {
+    async fn busca(tx: &mut Tx, app: &App, s: &Sessao, l: &Linha) -> Resposta<Self> {
+        let casa = Casa::busca(tx, app, s).await?;
+        Ok(Self {
+            doente: dados::paciente(tx, l.paciente_id, casa.hoje()).await?,
+            medico: match l.profissional_id {
+                Some(p) => Some(dados::profissional(tx, p).await?),
+                None => None,
+            },
+            casa,
+        })
+    }
+
+    /// O papel leva o texto que a pessoa leu e emitiu, letra por letra.
+    fn peca(&self, l: &Linha, texto: String, tinta: Assinatura, por: &str) -> Peca {
+        let clinico = clinico(&l.assina);
+        let linha =
+            |nome: &str, papel: &str| papel::Linha { nome: Some(nome.to_owned()), papel: papel.into() };
+        let assinam = match l.assina.as_str() {
+            "paciente" | "os_dois" => vec![linha(&self.doente.papel.nome, "Paciente")],
+            "recepcao" => vec![linha(por, "Pela clínica")],
+            _ => vec![],
+        };
+        Peca::Texto(papel::Texto {
+            titulo: l.titulo.clone(),
+            resumo: None,
+            paciente: Some(self.doente.papel.clone()),
+            profissional: self.medico.as_ref().map(|m| m.papel.clone()),
+            texto,
+            secoes: vec![],
+            assinatura: if clinico { tinta } else { Assinatura::Nenhuma },
+            assinam,
+        })
+    }
+
+    fn rascunho(&self, l: &Linha, texto: String, caneta: &Caneta, por: &str) -> Rascunho {
+        let tipo = modelos::TIPOS.iter().find(|t| **t == l.tipo).copied().unwrap_or("outro");
+        let marca = match tipo {
+            "atestado" => Some(saude::Documento::Atestado),
+            "exame" => Some(saude::Documento::PedidoExame),
+            // O ITI não tem número para termo, declaração nem encaminhamento: assina igual, sem a marca.
+            _ => None,
+        };
+        let marcas = self.medico.as_ref().zip(marca);
+        Rascunho {
+            tipo,
+            titulo: l.titulo.clone(),
+            alvo: ("documento", l.id),
+            ordem: 0,
+            clinico: clinico(&l.assina),
+            paciente: Some(self.doente.papel.nome.clone()),
+            emissor: self.medico.as_ref().map_or_else(|| por.to_owned(), Medico::por_escrito),
+            marcas: marcas
+                .map_or_else(Vec::new, |(m, d)| saude::marcas(d, &m.conselho, &m.numero, &m.uf, "")),
+            peca: self.peca(l, texto, caneta.assinatura(self.casa.agora), por),
+        }
+    }
+}
+
+/// O PIN já passou. Desenha e assina sem transação aberta, e confere de novo na hora de gravar.
+///
+/// # Errors
+/// Os mesmos de `POST /documentos/{id}/emitir`.
+pub async fn emite_com(
+    app: &App,
+    s: &Sessao,
+    id: Uuid,
+    versao: i32,
+    cid_autorizado: bool,
+    caneta: &Caneta,
+) -> Resposta<Documento> {
+    s.exige(Permissao::VerDocumentos)?;
+    let mut tx = app.tx(s).await?;
+    let l = busca(&mut tx, id).await?.ok_or(Erro::NaoEncontrado)?;
+    let texto = confere(s, &l, versao, cid_autorizado)?;
+    let partes = Partes::busca(&mut tx, app, s, &l).await?;
+    tx.commit().await?;
+    let tinta = Caneta::de_tinta();
+    let caneta = if clinico(&l.assina) { caneta } else { &tinta };
+    let quando = partes.casa.agora;
+    let prontos =
+        papeis::prepara(&partes.casa, caneta, vec![partes.rascunho(&l, texto, caneta, &s.nome)]).await?;
+
+    let mut tx = app.tx(s).await?;
+    sqlx::query("select from documentos where id = $1 for update").bind(id).execute(&mut *tx).await?;
+    let l = busca(&mut tx, id).await?.ok_or(Erro::NaoEncontrado)?;
+    let texto = confere(s, &l, versao, cid_autorizado)?;
     let r = resumo::do_emitido(&resumo::Emitido {
         clinica: s.clinica.id,
         id,
         paciente: l.paciente_id,
         profissional: l.profissional_id,
-        emitido_em: l.agora,
+        emitido_em: quando,
         tipo: &l.tipo,
         titulo: &l.titulo,
         texto: &texto,
     });
     let com_paciente = matches!(l.assina.as_str(), "paciente" | "os_dois");
-    let l = sqlx::query_as::<_, Linha>(concat!(
+    sqlx::query(
         "with d as ( \
              update documentos set situacao = $5, texto = $6, emitido_em = $7, emitido_por = $4, resumo_hash = $8, \
-                 versao = versao + 1 where id = $2 returning *), \
-         hist as ( \
-             insert into auditoria (clinica_id, id, usuario_id, acao, alvo, alvo_id, detalhe) \
-             select $1, $3, $4, 'emitiu_documento', 'documento', d.id, \
-                 case when $9 then '{\"cid_autorizado\": true}'::jsonb end from d) \
-         select ",
-        colunas!(),
-        "from d"
-    ))
+                 versao = versao + 1 where id = $2 returning id) \
+         insert into auditoria (clinica_id, id, usuario_id, acao, alvo, alvo_id, detalhe) \
+         select $1, $3, $4, 'emitiu_documento', 'documento', d.id, \
+             jsonb_strip_nulls(jsonb_build_object('cid_autorizado', nullif($9, false), 'certificado', nullif($10, false))) \
+         from d",
+    )
     .bind(s.clinica.id)
     .bind(id)
     .bind(novo_id())
     .bind(s.usuario)
     .bind(if com_paciente { "aguarda_paciente" } else { "emitido" })
     .bind(&texto)
-    .bind(l.agora)
+    .bind(quando)
     .bind(r.as_slice())
-    .bind(e.cid_autorizado)
-    .fetch_one(&mut *tx)
+    .bind(cid_autorizado)
+    .bind(caneta.digital())
+    .execute(&mut *tx)
     .await?;
+    papeis::grava(&mut tx, s, &prontos).await?;
+    let l = busca(&mut tx, id).await?.ok_or(Erro::NaoEncontrado)?;
     tx.commit().await?;
-    Ok(Json(l.into()))
+    Ok(Documento { aviso_certificado: caneta.aviso, ..l.into() })
+}
+
+/// `GET /documentos/{id}/papel`: o que saiu, ou como sairia, com "rascunho" atravessado. Assinado pelo paciente no
+/// celular, sai com o registro dessa assinatura; o original continua em `GET /papeis/{id}`.
+pub async fn papel(State(app): State<App>, Quem(s): Quem, Caminho(id): Caminho<Uuid>) -> Resposta<Response> {
+    s.exige(Permissao::VerDocumentos)?;
+    let mut tx = app.tx(&s).await?;
+    let l = busca(&mut tx, id).await?.ok_or(Erro::NaoEncontrado)?;
+    pode_ler(&s, &l.assina)?;
+    if clinico(&l.assina) {
+        sqlx::query("select anota_leitura($1, $2)")
+            .bind(s.usuario)
+            .bind(l.paciente_id)
+            .execute(&mut *tx)
+            .await?;
+    }
+    let pronto = if l.paciente_assinou_em.is_some() {
+        None
+    } else {
+        papeis::bytes(&mut tx, "documento", id, 0).await?
+    };
+    let partes = Partes::busca(&mut tx, &app, &s, &l).await?;
+    tx.commit().await?;
+    if let Some(b) = pronto {
+        return Ok(papeis::resposta(b, &l.titulo));
+    }
+    let por = l.por.clone().unwrap_or_default();
+    let mut peca = partes.peca(&l, l.texto.clone(), Assinatura::AMao, &por);
+    if let (Peca::Texto(t), Some(em), Some(a)) = (&mut peca, l.paciente_assinou_em, &l.paciente_assinatura) {
+        let nome = a["nome"].as_str().unwrap_or(&partes.doente.papel.nome);
+        let em = papel::escrita::em_momento(em.to_offset(partes.casa.agora.offset()));
+        t.assinam.clear();
+        t.secoes.push(papel::Secao {
+            titulo: "Assinatura do paciente".into(),
+            texto: format!(
+                "Assinado por {nome} no celular, em {em}.\nRegistro: {}",
+                l.paciente_resumo.as_deref().unwrap_or_default()
+            ),
+        });
+    }
+    let b = match l.situacao.as_str() {
+        "rascunho" => partes.casa.rascunho(peca).await?,
+        "cancelado" => return Err(Erro::conflito("cancelado", "Este documento foi cancelado.")),
+        _ => partes.casa.imprime(peca).await?,
+    };
+    Ok(papeis::resposta(b, &l.titulo))
 }
 
 #[derive(Deserialize)]
@@ -641,6 +800,7 @@ pub async fn cancela(
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(Erro::VersaoAntiga)?;
+    papeis::cancela(&mut tx, "documento", id).await?;
     tx.commit().await?;
     Ok(Json(l.into()))
 }

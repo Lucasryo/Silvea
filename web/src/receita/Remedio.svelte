@@ -6,7 +6,7 @@
   import { origemDe, type Origem } from '../pecas/lugar';
   import Segmento from '../pecas/Segmento.svelte';
   import type { Linha } from './estado.svelte';
-  import { ate, completa, dicas, doseFalada, faltaDe, folhaDe, leInstrucao, unidades } from './leitura';
+  import { ate, completa, dicas, doseFalada, faltaDe, folhaDe, leInstrucao, unidades, deTalonario } from './leitura';
 
   /** Um remédio. Fechado é uma linha; aberto, a frase vira quanto, quando e até quando na frente da pessoa. */
   interface Props {
@@ -18,7 +18,7 @@
     onabre: () => void;
     onescreve: (t: string) => void;
     onconta: (n: number) => void;
-    onajusta: (p: { unidade?: string; tipo?: TipoMedicamento }) => void;
+    onajusta: (p: { unidade?: string; tipo?: TipoMedicamento; talonario?: string | null }) => void;
     ontroca: (de: Origem) => void;
     ontira: () => void;
   }
@@ -71,6 +71,7 @@
           <button aria-label="Mais" disabled={(x.quantidade ?? 0) >= 2000} onclick={() => onconta((x.quantidade ?? 0) + 1)}><Icone nome="mais" t={18} /></button>
         </div>
       </div>
+      {#if deTalonario(x)}<label class="campo sobe"><span>Número da notificação, no talonário</span><input class="entrada" maxlength="40" autocomplete="off" value={x.talonario ?? ''} oninput={(e) => onajusta({ talonario: e.currentTarget.value.trim() || null })} /><small class="apoio">Lista {x.lista}: este remédio sai no talonário oficial, preenchido à mão. Aqui fica o registro.</small></label>{/if}
       {#if !x.medicamento_id}
         <div class="fora"><p class="miudo">Fora do catálogo. Diga a unidade e o tipo de folha.</p>
           <Segmento nome="Unidade" cheio opcoes={[...new Set([x.unidade, ...UNIDADES])].slice(0, 5).map((v) => ({ v, t: v }))} valor={x.unidade} onmuda={(unidade) => onajusta({ unidade })} />
