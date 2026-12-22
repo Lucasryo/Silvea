@@ -135,7 +135,9 @@ async fn infusao_do_rascunho_ao_encerramento(dono: PgPool) {
     assert!(papel.contains("1. Cetoprofeno: Paciente recusou"), "{papel}");
     let (_, limpa) = b.papel(0, Enfermagem, &rota(&f, "/papel")).await;
     assert!(limpa.contains("Cetoprofeno") && !limpa.contains("recusou"), "{limpa}");
-    b.papel_do_vizinho(&rota(&f, "/papel?via=sala")).await;
+    // A gerência não abre prontuário: quem bate na porta aqui é o profissional da casa ao lado.
+    let (st, v) = b.papel(1, Profissional, &rota(&f, "/papel?via=sala")).await;
+    assert_eq!(st, StatusCode::NOT_FOUND, "{v}");
     assert_eq!(
         codigo(&checa(&b, &f, json!({ "item_id": i2, "tipo": "feito" })).await),
         (409, "folha_fechada")

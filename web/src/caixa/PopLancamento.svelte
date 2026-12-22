@@ -10,6 +10,8 @@
   import Valor from '../pecas/novas/Valor.svelte';
   import Pessoa from '../pecas/Pessoa.svelte';
   import Pop from '../pecas/Pop.svelte';
+  import DoPagamento from '../recibos/DoPagamento.svelte';
+  import { temPapel, voltou } from '../recibos/regra';
   import Selo from './Selo.svelte';
   import { formaDe, nomeCategoria } from './rio';
   /** De onde veio este valor, e o que dá para fazer com ele. `irmas` são as outras parcelas que caem neste mês. */
@@ -37,6 +39,8 @@
       {#if l.paciente}<div><dt>Paciente</dt><dd><Pessoa id={l.paciente.id} nome={l.paciente.nome} /></dd></div>{/if}
       {#each fatos as [k, v] (k)}<div><dt>{k}</dt><dd>{alta(v)}</dd></div>{/each}
     </dl>
+    {#if temPapel(l)}<DoPagamento p={{ id: l.id, valor: l.valor, dia: l.dia, paciente: l.paciente, volta: voltou(l) }} />{/if}
+    {#if temPapel(l) && !voltou(l) && sessao.pode('VerFinanceiro')}{#await import('../notas/DaNota.svelte') then { default: DaNota }}<DaNota p={{ id: l.id, valor: l.valor, dia: l.dia, paciente: l.paciente }} />{/await}{/if}
     {#if irmas.length}
       <h3>Outras parcelas neste mês</h3>
       <ul>{#each irmas as x (x.id)}<li><button onclick={(e) => onvai('ver', x, origemDe(e))}><span>{diaCurto(x.dia)}</span><span class="cresce apoio">{x.parcela} de {x.parcelas}</span><Selo l={x} /><b>{reais(x.valor)}</b></button></li>{/each}</ul>

@@ -134,6 +134,17 @@ async fn historico_em_paginas_filtros_e_vizinho(dono: PgPool) {
         (&l["itens"][0]["paciente"]["nome"], &json!(pac))
     );
     assert!(l["itens"][0]["alvo_nome"].is_string());
+    // Tudo sobre uma pessoa: a ficha e o que é dela, sem misturar com o resto nem com a vizinha.
+    let exame = novo_id();
+    sqlx::query("insert into exames (clinica_id, id, paciente_id, nome, feito_em, registrado_por) values ($1, $2, $3, 'Hemograma', current_date, $4)")
+        .bind(casa.id).bind(exame).bind(pac).bind(g).execute(&b.dono).await.unwrap();
+    sqlx::query("insert into auditoria (clinica_id, id, usuario_id, acao, alvo, alvo_id) values ($1, $2, $3, 'registrou_exame', 'exame', $4)")
+        .bind(casa.id).bind(novo_id()).bind(g).bind(exame).execute(&b.dono).await.unwrap();
+    let l = le(0, &format!("/auditoria?paciente_id={pac}")).await;
+    let acoes: Vec<_> = l["itens"].as_array().unwrap().iter().map(|x| x["acao"].as_str().unwrap()).collect();
+    assert_eq!(acoes, ["registrou_exame", "juntou"], "{l}");
+    assert_eq!(l["itens"][0]["paciente"]["id"], json!(pac));
+    assert_eq!(le(1, &format!("/auditoria?paciente_id={pac}")).await["itens"], json!([]));
     // Quem lê o histórico e não pode ver a ficha não aprende o nome do paciente por aqui.
     sqlx::query("update usuarios set permissoes_menos = $2 where id = $1")
         .bind(g)
@@ -144,6 +155,10 @@ async fn historico_em_paginas_filtros_e_vizinho(dono: PgPool) {
     b.app.esquece_pessoa(casa.id, g).await;
     let l = le(0, "/auditoria?acao=juntou").await;
     assert_eq!((&l["itens"][0]["alvo_nome"], &l["itens"][0]["paciente"]), (&Value::Null, &Value::Null));
+    assert_eq!(
+        b.pede(0, Cargo::Gerencia, "GET", &format!("/auditoria?paciente_id={pac}"), None).await.0,
+        S::FORBIDDEN
+    );
 }
 
 /// A trava da tela: confere a pessoa da sessão, e mais ninguém.

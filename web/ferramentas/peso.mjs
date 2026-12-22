@@ -20,6 +20,12 @@ function junto(chave, vistos = new Set()) {
   for (const i of e.imports ?? []) junto(i, vistos);
   return vistos;
 }
+/** Peça que só abre de dentro de uma tela não baixa de novo o que ela já trouxe, nem o que trouxe quem a abriu. */
+function antesDe(chave, caminho = []) {
+  const donas = Object.keys(m).filter((k) => m[k].dynamicImports?.includes(chave) && !caminho.includes(k));
+  if (!donas.length) return base;
+  return donas.map((k) => junto(k).union(antesDe(k, [...caminho, chave]))).reduce((a, b) => a.intersection(b));
+}
 const soma = (fs) => [...fs].reduce((t, f) => t + pesa(f), 0);
 const kb = (n) => `${(n / KB).toFixed(1).padStart(6)} KB`;
 let ruim = false;
@@ -35,9 +41,7 @@ const html = pesa('index.html');
 const primeira = junto('src/telas/Entrar.svelte', new Set(base));
 linha('primeira tela (entrar)', html + soma(primeira), PRIMEIRA);
 for (const chave of Object.keys(m).filter((k) => m[k].isDynamicEntry && k !== 'src/telas/Entrar.svelte')) {
-  // Peça que só abre de dentro de uma tela não baixa de novo o que a tela já trouxe.
-  const donas = Object.keys(m).filter((k) => m[k].dynamicImports?.includes(chave));
-  const jaVeio = donas.length ? donas.map((k) => junto(k, new Set())).reduce((a, b) => a.intersection(b)) : base;
+  const jaVeio = antesDe(chave);
   const novos = [...junto(chave, new Set())].filter((f) => !base.has(f) && !jaVeio.has(f));
   linha(chave, soma(novos), CADA);
 }

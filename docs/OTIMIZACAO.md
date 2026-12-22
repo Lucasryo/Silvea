@@ -22,6 +22,11 @@ Primeiro medir, depois mudar, depois medir de novo. Otimização sem número ant
 4. Não leia o que não vai usar: nada de `select *` em rota. Texto clínico só na tela dele.
 5. Junte as escritas de uma ação num comando só, com `with`, quando não atrapalhar a leitura do código.
 6. A conexão é o recurso mais caro. Poucas (20 por servidor), usadas por pouco tempo.
+7. Ainda por causa da segurança por linha: `coalesce` num filtro também desliga o índice. Escreva `case when a is null then b else a end`. E nunca `case` com um filtro em cada braço: faça uma subconsulta para cada braço.
+8. Parte da consulta que só vale para certo cargo entra como `(select $6)`, não `$6`. Um "não" solto apaga os outros filtros do plano, e o Postgres se prepara para ler a tabela toda.
+9. Tamanho de página vai escrito no texto (`limit 51`), não como `$n`. Com `$n` o plano não é guardado, e em consulta grande montar o plano custa mais que rodar.
+10. Função SQL que devolve um valor roda à parte para cada linha. Se vai numa lista, faça uma que devolve tabela e use `left join lateral`: ela entra no plano de quem chama. Exemplo: `alvo_do_historico`.
+11. Lista das maiores ou das últimas: escolha os ids primeiro, busque os nomes depois.
 
 ## Servidor
 1. Sessão, clínica e módulos ficam em memória. Mudança avisa por evento `cache`; a validade de 60 segundos é só rede de segurança.
@@ -38,3 +43,41 @@ Primeiro medir, depois mudar, depois medir de novo. Otimização sem número ant
 4. Anime só `transform` e `opacity`. Nada de `box-shadow` ou `height` em movimento.
 5. Lista com mais de 100 linhas desenha só o que aparece.
 6. Tela em segundo plano para de desenhar 3D e fecha o que não usa.
+
+## Medir com 1200 pessoas
+Precisa de Postgres 16 com a configuração de `entrega/docker-compose.yml` e uns 6 GB livres. A máquina tem que estar parada: com outra coisa compilando, o número não vale.
+
+```
+cd servidor
+cargo build --release -p silvea -p carga
+psql postgres://silvea_admin:dev@localhost/postgres -c 'create database carga'
+export SILVEA_BANCO=postgres://silvea_admin:dev@localhost/carga SILVEA_COOKIE_SEGURO=false
+target/release/silvea migrar
+target/release/carga semear                     # 30 clínicas, 5000 pacientes e 6 meses em cada
+target/release/silvea > /tmp/servidor.log &
+target/release/carga rodar                      # 1200 pessoas e 120 celulares, 40 s
+target/release/carga rodar --ritmo 2            # o dobro de pedidos
+target/release/carga rodar --so entrar          # todo mundo entrando no mesmo segundo
+```
+
+`carga rodar` sai com erro quando passa da meta. Semeie no mesmo dia em que mede: a agenda de hoje, o balcão e os celulares são do dia em que o banco nasceu. Rodar `semear` de novo só renova as sessões e os links.
+
+Para conferir o roteiro sem ocupar a máquina: `carga semear --clinicas 2 --pacientes 2000 --meses 3` e `carga rodar --clinicas 2 --pessoas 50 --pacientes 2000 --segundos 60 --ritmo 4`. Com duas clínicas todos os cargos aparecem.
+
+O que cada cargo faz está em `mistura`, em `servidor/carga/src/rodar.rs`. Rota nova de uso diário entra lá.
+
+## O que já foi medido
+Uma clínica com 105 mil horários, 81 mil lançamentos, 211 mil linhas de histórico e 180 mil passos. Tempo da rota inteira, servidor sem otimização, máquina dividida: serve para comparar antes e depois, não como meta.
+
+| Rota | Antes | Depois |
+|---|---|---|
+| `GET /auditoria` | 42 ms | 7 ms |
+| `GET /passos?paciente_id` | 54 ms | 3 ms |
+| `GET /pacientes/{id}/movimentos`, recepção | 29 ms | 4 ms |
+| `GET /caixa/maiores`, um ano recebido | 203 ms | 44 ms |
+| `GET /retorno`, de setembro a dezembro | caía aos 5 s | 113 a 360 ms |
+| `GET /pacientes/{id}/pagamentos` | 437 ms | 10 ms |
+| `GET /relatorios/producao`, o mês | 137 ms | 4 ms |
+| `GET /relatorios/convenios`, o mês | 71 ms | 4 ms |
+| `GET /relatorios/equipe`, o mês | 81 ms | 8 ms |
+| `GET /relatorios/receita_saude`, o mês | 150 ms | 23 ms |

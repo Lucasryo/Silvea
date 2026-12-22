@@ -29,8 +29,9 @@ carga semear [--clinicas 30] [--pacientes 5000] [--meses 6]
     clínica de verdade. Rodar de novo renova as sessões e cria o que faltar.
 
 carga rodar [--pessoas 1200] [--segundos 40] [--ritmo 1] [--alvo http://127.0.0.1:8081] [--clinicas 30]
-            [--pacientes 5000] [--aquecer 10] [--limite-p95-ms 50] [--dominio localhost]
-    Cada pessoa abre a tela ao vivo e faz um pedido a cada 5 a 10 segundos. --ritmo 2 e --ritmo 5 encurtam a
+            [--pacientes 5000] [--celulares 120] [--aquecer 10] [--limite-p95-ms 50] [--dominio localhost]
+    Cada pessoa abre a tela ao vivo e faz o que o cargo dela faz, um pedido a cada 5 a 10 segundos. Além delas,
+    um paciente para cada dez olha a vez dele pelo celular, de meio em meio minuto. --ritmo 2 e --ritmo 5 encurtam a
     pausa. O limite vale para leitura; escrita pode levar o dobro. Sai com erro se passar.
 
 carga rodar --so entrar [--pessoas 1200] [--dentro 200]

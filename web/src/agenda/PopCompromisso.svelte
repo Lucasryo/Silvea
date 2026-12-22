@@ -153,7 +153,7 @@
           {/if}
           <div class="linha pe">
             {#if c.situacao !== 'cancelado'}<button class="bt solto cresce" onclick={() => (papel = true)}><Icone nome="papel" t={16} />{c.chegou_em ? 'Declaração' : 'Comprovante'}</button>{/if}
-            <button class="bt solto cresce" onclick={() => (parte = 'historia')}><Icone nome="historia" t={16} />O que já aconteceu</button>
+            <button class="bt solto cresce" onclick={() => (parte = 'historia')}><Icone nome="historia" t={16} />Histórico</button>
           </div>
         {/if}
       </div>

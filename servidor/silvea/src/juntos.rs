@@ -254,6 +254,28 @@ async fn paciente_marca_pelo_link_e_a_recepcao_desfaz(dono: PgPool) {
     let certos = [r.0.0, r.1.0, r.2.0].iter().filter(|s| **s == StatusCode::CREATED).count();
     assert_eq!(certos, 2);
 
+    // Pelo mesmo link ela desmarca um dos dela, e a vez de marcar volta. Horário que não é dela não existe.
+    let um: Uuid = sqlx::query_scalar(
+        "select id from compromissos where paciente_id = $1 and situacao in ('marcado', 'confirmado') and inicio > now() limit 1",
+    )
+    .bind(casa.paciente)
+    .fetch_one(&k.b.dono)
+    .await
+    .unwrap();
+    let nao = |id: Option<Uuid>| json!({ "resposta": "nao_vou", "compromisso_id": id });
+    assert_eq!(k.celular(&segredo, &mut cookie, "/p/presenca", nao(None)).await.0, StatusCode::NOT_FOUND);
+    let (_, v, _) = k.celular(&segredo, &mut cookie, "/p/presenca", nao(Some(novo_id()))).await;
+    assert_eq!(v["erro"]["codigo"], "link_fechado");
+    let (st, v, _) = k.celular(&segredo, &mut cookie, "/p/presenca", nao(Some(um))).await;
+    assert_eq!(
+        (st, &v["situacao"], &v["pode_voltar"]),
+        (StatusCode::OK, &json!("cancelado"), &json!(true)),
+        "{v}"
+    );
+    let (st, v, _) =
+        k.celular(&segredo, &mut cookie, "/p/agendar", pede(novo_id(), &vagas[5]["inicio"])).await;
+    assert_eq!(st, StatusCode::CREATED, "{v}");
+
     sqlx::query("update modulos_clinica set estado = 'desligado'").execute(&k.b.dono).await.unwrap();
     k.b.app.esquece_modulos(casa.id).await;
     let (st, ..) =

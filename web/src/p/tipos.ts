@@ -49,6 +49,7 @@ export interface Papel {
   assinado_em: Instante | null;
   assinado_por: string | null;
   profissional: { nome: string; conselho: string | null } | null;
+  pdfs?: Pdf[];
 }
 export interface Orcamento {
   titulo: string;
@@ -64,7 +65,9 @@ export interface Orcamento {
   a_pagar?: { valor: Centavos; vence_em: Dia; parcela: number | null; parcelas: number | null; pix: { codigo: string; nome: string; qr: { lado: number; traco: string } } | null } | null;
 }
 export type Vontade = 'quero' | 'pensando' | 'nao_quero';
-export interface Receita { assinada_em: Instante; itens: ItemReceita[]; profissional: { nome: string; conselho: string | null } }
+/** Folha com assinatura digital, que a farmácia ou a empresa confere no próprio arquivo. */
+export interface Pdf { folha: number; titulo: string }
+export interface Receita { assinada_em: Instante; itens: ItemReceita[]; profissional: { nome: string; conselho: string | null }; pdfs?: Pdf[] }
 export interface Opiniao { profissional: string; quando: Instante; nota: number | null; texto: string | null }
 export type Aberto = { expira_em: Instante; paciente: string; encarregado_dados?: string | null; telefone?: string | null } & (
   | { assunto: 'documento'; documento: Papel }

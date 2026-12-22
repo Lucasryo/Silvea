@@ -60,6 +60,23 @@ pub fn tem_conduta(texto: &str) -> bool {
     })
 }
 
+/// O que vem antes do primeiro título, e cada título como a pessoa escreveu com o texto dele. Nada fica de fora.
+pub fn em_partes(texto: &str) -> (String, Vec<(String, String)>) {
+    let mut antes = String::new();
+    let mut partes: Vec<(String, String)> = vec![];
+    for l in texto.lines() {
+        if titulo(l).is_some() {
+            partes.push((l.trim().trim_end_matches(':').trim_end().to_owned(), String::new()));
+            continue;
+        }
+        let onde = partes.last_mut().map_or(&mut antes, |p| &mut p.1);
+        onde.push_str(l);
+        onde.push('\n');
+    }
+    let limpo = |t: &str| t.trim_matches('\n').trim_end().to_owned();
+    (limpo(&antes), partes.into_iter().map(|(t, c)| (t, limpo(&c))).collect())
+}
+
 /// Primeira linha com conteúdo, para a linha do tempo. Até 140 letras.
 pub fn primeira_linha(texto: &str) -> String {
     let l = texto.lines().find(|l| titulo(l).is_none() && escrito(l)).unwrap_or("").trim();
@@ -111,6 +128,15 @@ pub fn aceita_json(v: &Value) -> Resposta<()> {
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn partes_guardam_tudo_o_que_foi_escrito() {
+        let (antes, p) = em_partes("Veio com a filha.\n\nQueixa:\nDor.\n\nPior à noite.\n\nConduta\n\n");
+        assert_eq!(antes, "Veio com a filha.");
+        let p: Vec<_> = p.iter().map(|(t, c)| (t.as_str(), c.as_str())).collect();
+        assert_eq!(p, [("Queixa", "Dor.\n\nPior à noite."), ("Conduta", "")]);
+        assert_eq!(em_partes("Só texto, sem título."), ("Só texto, sem título.".into(), vec![]));
+    }
 
     #[test]
     fn limpa_acento_junto_e_solto() {

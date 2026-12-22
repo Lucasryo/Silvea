@@ -9,10 +9,10 @@
 
   /**
    * O papel pronto, igual ao que sai na impressora. Com mais de uma folha, cada uma tem a sua aba. `escolha` é o que
-   * muda o papel sem fechar: trocou o caminho, o papel chega de novo.
+   * muda o papel sem fechar: trocou o caminho, o papel chega de novo. `mais` é o que dá para fazer com ele depois.
    */
-  interface Props { titulo: string; sub?: string; folhas: { nome: string; caminho: string }[]; de: Origem | undefined; onfecha: () => void; escolha?: Snippet }
-  const { titulo, sub = '', folhas, de, onfecha, escolha }: Props = $props();
+  interface Props { titulo: string; sub?: string; folhas: { nome: string; caminho: string }[]; de: Origem | undefined; onfecha: () => void; escolha?: Snippet; mais?: Snippet }
+  const { titulo, sub = '', folhas, de, onfecha, escolha, mais }: Props = $props();
   let vez = $state('0');
   let ver = $state.raw<{ url: string; blob: Blob; nome: string } | null>(null);
   let erro = $state('');
@@ -70,7 +70,7 @@
 </script>
 
 <svelte:window onkeydown={tecla} />
-<Pop {titulo} {sub} tipo="centro" largura={cabe ? 860 : 420} {de} {onfecha}>
+<Pop {titulo} {sub} tipo="centro" largura={cabe && !bobina ? 860 : 440} {de} {onfecha}>
   <div class="pilha">
     {@render escolha?.()}
     {#if folhas.length > 1}<Segmento nome="Folha" valor={vez} opcoes={folhas.map((f, i) => ({ v: String(i), t: f.nome }))} onmuda={(v) => (vez = v)} />{/if}
@@ -79,6 +79,7 @@
       <div class={['folha curta', { veio: ver }]}><Icone nome={ver ? 'certo' : 'papel'} t={30} /><p>{ver ? 'O papel está pronto.' : 'Montando o papel'}</p></div>
     {:else if ver}{#key toda}<iframe class={['surge', { toda: toda && !deitada, bobina }]} bind:this={quadro} src="{ver.url}#toolbar=0&navpanes=0&view={toda ? 'Fit' : 'FitH'}" title={titulo}></iframe>{/key}
     {:else}<div class="folha" role="status"><p>Montando o papel</p></div>{/if}
+    {@render mais?.()}
   </div>
   {#snippet pe(fecha)}
     {#if erro}<button class="bt" onclick={fecha}>Fechar</button>

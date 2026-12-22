@@ -25,7 +25,7 @@
   let todos = $state.raw<Modulo[]>([]);
   let equipe = $state.raw<PessoaEquipe[] | null>(null);
   let erro = $state('');
-  let filtro = $state<'tudo' | 'ligados' | 'teste' | 'breve'>('tudo');
+  let filtro = $state<'tudo' | 'ligados' | 'teste'>('tudo');
   let busca = $state('');
   let indo = $state<string[]>([]);
   let estreou = false;
@@ -33,8 +33,8 @@
   let pop = $state.raw<Aberto | null>(null);
   const eu = $derived(sessao.eu!.usuario.id);
   const alvo = $derived(pop && todos.find((m) => m.id === pop!.id));
-  // "Disponíveis" é o que dá para ligar hoje. O que ainda vem mora na aba dele, sem encher a lista.
-  const mostra = $derived(todos.filter((m) => breve(m) || NO_AR.has(m.id)));
+  // Só o que funciona hoje. O que ainda está sendo feito não aparece: ninguém compra promessa.
+  const mostra = $derived(todos.filter((m) => !breve(m) && NO_AR.has(m.id)));
   const vistos = $derived(filtra(mostra, '', filtro === 'tudo' ? 'usar' : filtro, busca));
   const grupos = $derived(GRUPOS.map((g) => { const m = vistos.filter((x) => x.grupo === g.v); return { ...g, m, on: m.filter(escolhido).length }; }).filter((g) => g.m.length));
   const nome = (id: string): string => primeiro(equipe?.find((p) => p.id === id)?.nome ?? (id === eu ? sessao.eu!.usuario.nome : 'uma pessoa'));
@@ -107,7 +107,7 @@
 </script>
 
 <Faixa>
-  <Abas nome="Mostrar" opcoes={[{ v: 'tudo', t: 'Disponíveis' }, { v: 'ligados', t: 'Ligados', n: todos.length ? mostra.filter(escolhido).length : undefined }, { v: 'teste', t: 'Em teste', n: todos.length ? mostra.filter((m) => escolhido(m) && m.estado === 'teste').length : undefined }, { v: 'breve', t: 'Em breve', n: todos.length ? todos.filter(breve).length : undefined }]} valor={filtro} onmuda={(v) => (filtro = v)} naFaixa />
+  <Abas nome="Mostrar" opcoes={[{ v: 'tudo', t: 'Todos' }, { v: 'ligados', t: 'Ligados', n: todos.length ? mostra.filter(escolhido).length : undefined }, { v: 'teste', t: 'Em teste', n: todos.length ? mostra.filter((m) => escolhido(m) && m.estado === 'teste').length : undefined }]} valor={filtro} onmuda={(v) => (filtro = v)} naFaixa />
   <span class="cresce"></span>
   <Acha bind:valor={busca} nome="Procurar módulo" dica="Faltas, Pix, foto" />
 </Faixa>
@@ -115,7 +115,7 @@
   {#if erro && !todos.length}<Vazio titulo="Não deu para buscar" texto={erro}><button class="bt" onclick={carrega}>Tentar de novo</button></Vazio>
   {:else if !todos.length}<Osso n={10} />
   {:else}
-    {#if emTeste && filtro !== 'breve'}
+    {#if emTeste}
       {const m = $derived(emTeste)}
       <aside class="linha quebra teste"><span class="cresce"><b>{m.nome} está em teste.</b> {dizQuem(m, nome).replace('Em teste, ', 'Usando agora: ')}. Deu certo?</span><button class="bt" onclick={(e) => (pop = { q: 'quem', id: m.id, de: origemDe(e) })}>Mudar quem testa</button><button class="bt" disabled={indo.includes(m.id)} onclick={() => guarda(m, { estado: 'ligado', cargos: [], usuarios: [], porcentagem: 100 })}>Liberar para todos</button></aside>
     {/if}
@@ -134,13 +134,13 @@
                   {:else if on && !fixo(m)}<button class={['bt solto', { teste: m.estado === 'teste' }]} aria-label="Quem usa {m.nome}: {dizQuem(m, nome)}" onclick={(e) => (pop = { q: 'quem', id: m.id, de: origemDe(e) })}>{dizQuem(m, nome)}<Icone nome="baixo" t={15} /></button>
                   {:else if fixo(m)}<span class="apoio">Todos</span>{/if}
                 </td>
-                <td class="acao dois">{#if fixo(m)}<span class="etiqueta">Sempre ligado</span>{:else if breve(m)}<span class="etiqueta">Em breve</span>{:else}<Chave nome={m.nome} {on} espera={indo.includes(m.id)} onmuda={(e) => vira(m, origemDe(e))} />{/if}</td>
+                <td class="acao dois">{#if fixo(m)}<span class="etiqueta">Sempre ligado</span>{:else}<Chave nome={m.nome} {on} espera={indo.includes(m.id)} onmuda={(e) => vira(m, origemDe(e))} />{/if}</td>
               </tr>
             {/each}
           {/each}
         {/snippet}
       </Tabela>
-      {#if filtro !== 'breve'}<p class="miudo pe">Desligar esconde da equipe e nunca apaga o que foi feito.</p>{/if}
+      <p class="miudo pe">Desligar esconde da equipe e nunca apaga o que foi feito.</p>
     {:else}<Vazio titulo={busca.trim() ? `Nada com "${busca.trim()}"` : 'Nenhum módulo em teste'} texto={busca.trim() ? 'Tente outra palavra, como falta, estoque ou receita.' : 'Para testar, toque em quem usa um módulo e escolha as pessoas.'} />{/if}
   {/if}
 </div>

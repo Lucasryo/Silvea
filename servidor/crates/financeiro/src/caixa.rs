@@ -194,7 +194,9 @@ pub async fn maiores(
     let mut tx = app.tx(&s).await?;
     let itens = sqlx::query_as::<_, Lancamento>(concat!(
         colunas!(),
-        "where l.dia between $2 and $3 and l.tipo = $4 and l.situacao = $5 order by l.valor desc, l.id limit 5"
+        // As cinco primeiro, o nome de cada uma depois.
+        "where l.id in (select m.id from lancamentos m where m.dia between $2 and $3 and m.tipo = $4 and m.situacao = $5 \
+             order by m.valor desc, m.id limit 5) order by l.valor desc, l.id"
     ))
     .bind(&s.clinica.fuso)
     .bind(q.de)

@@ -13,6 +13,8 @@ pub struct Filtro {
     /// Id da última linha recebida. Ele cresce com o tempo, então serve de marcador.
     cursor: Option<Uuid>,
     alvo_id: Option<Uuid>,
+    /// A ficha e tudo o que é dela: horário, receita, pagamento, recibo.
+    paciente_id: Option<Uuid>,
     usuario_id: Option<Uuid>,
     /// Uma das que vêm em `/auditoria/acoes`.
     acao: Option<String>,
@@ -44,16 +46,22 @@ pub async fn acoes(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value
 
 pub async fn lista(State(app): State<App>, Quem(s): Quem, Busca(f): Busca<Filtro>) -> Resposta<Json<Value>> {
     s.exige(Permissao::VerAuditoria)?;
+    if f.paciente_id.is_some() {
+        s.exige(Permissao::VerFichaPaciente)?;
+    }
     // O texto muda com o filtro. Com "$1 is null or" num texto só, o Postgres guardaria um plano que não usa
     // o índice de nenhum dos dois.
     let mut q = QueryBuilder::<Postgres>::new(
         "select a.id, a.quando, a.usuario_id, u.nome, a.acao, a.alvo, a.alvo_id, a.detalhe, \
-                nome_do_alvo(a.alvo, a.alvo_id) as alvo_nome, p.id as paciente_id, coalesce(p.nome_social, p.nome) as paciente \
+                x.nome as alvo_nome, p.id as paciente_id, coalesce(p.nome_social, p.nome) as paciente \
          from (select * from auditoria where id < ",
     );
     q.push_bind(f.cursor.unwrap_or(Uuid::max()));
     if let Some(alvo) = f.alvo_id {
         q.push(" and alvo_id = ").push_bind(alvo);
+    }
+    if let Some(paciente) = f.paciente_id {
+        q.push(" and alvo_id = any (array(select coisas_da_pessoa(").push_bind(paciente).push(")))");
     }
     if let Some(usuario) = f.usuario_id {
         q.push(" and usuario_id = ").push_bind(usuario);
@@ -61,10 +69,12 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem, Busca(f): Busca<Filtro
     if let Some(acao) = f.acao {
         q.push(" and acao = ").push_bind(acao);
     }
-    q.push(" order by id desc limit ").push_bind(PAGINA + 1);
+    // O tamanho da página vai escrito: com `$n` ali o Postgres não guarda o plano, e montar este leva mais que rodar.
+    q.push(" order by id desc limit ").push(PAGINA + 1);
     q.push(
         ") a left join usuarios u on u.clinica_id = a.clinica_id and u.id = a.usuario_id \
-         left join pacientes p on p.clinica_id = a.clinica_id and p.id = paciente_do_alvo(a.alvo, a.alvo_id) order by a.id desc",
+         left join lateral alvo_do_historico(a.alvo, a.alvo_id) x on true \
+         left join pacientes p on p.clinica_id = a.clinica_id and p.id = x.paciente_id order by a.id desc",
     );
     let mut tx = app.tx(&s).await?;
     let mut l: Vec<Linha> = q.build_query_as().fetch_all(&mut *tx).await?;
