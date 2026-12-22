@@ -106,8 +106,8 @@
         <div class="pilha sobe">
           <div class="selo"><Icone nome="escudo" t={26} /><div><b>{previa.titular}</b><small>{previa.documento}</small><small>Emitido por {previa.emissor}</small><small>Vale até {dia(previa.vale_ate)}</small></div></div>
           {#each previa.avisos as a (a)}{#if AVISO[a]}<p class="nota">{AVISO[a]}</p>{/if}{/each}
-          <Pin acao="Trancar com o meu PIN" foco onassina={(p) => poe(p, fecha)} />
-          <p class="apoio">Só o seu PIN abre. Se você trocar o PIN, informe o antigo para o certificado ir junto.</p>
+          <Pin acao={empresa ? 'Guardar com o meu PIN' : 'Trancar com o meu PIN'} foco onassina={(p) => poe(p, fecha)} />
+          <p class="apoio">{empresa ? 'O PIN confirma que é você. Depois as notas saem assinadas sozinhas, sem pedir PIN outra vez.' : 'Só o seu PIN abre. Se você trocar o PIN, informe o antigo para o certificado ir junto.'}</p>
         </div>
       {:else}
         <form class="pilha" onsubmit={confere}>

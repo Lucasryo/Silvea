@@ -53,6 +53,8 @@ export interface Compromisso {
   atraso_min?: number;
   /** Foi a própria pessoa quem confirmou ou desmarcou, no celular. */
   pelo_celular?: boolean;
+  /** Foi a própria pessoa quem marcou, pelo link. */
+  marcou_sozinho?: boolean;
   versao: number;
 }
 export interface Profissional {

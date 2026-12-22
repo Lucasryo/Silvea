@@ -128,7 +128,7 @@
   const temForma = $derived(vistos.some((l) => l.forma));
   const comCaixinha = $derived(edita && (estado === 'espera' || estado === 'tudo'));
 
-  type Aberto = { q: 'ver' | 'confirmar' | 'cancelar' | 'papel'; l: Lancamento; de: Origem } | { q: 'lancar' | 'extrato'; de: Origem } | { q: 'lote'; faz: 'confirmar' | 'cancelar'; v: Lancamento[]; de: Origem } | { q: 'origem'; lado: Lado; de: Origem };
+  type Aberto = { q: 'ver' | 'confirmar' | 'cancelar' | 'devolver' | 'papel'; l: Lancamento; de: Origem } | { q: 'lancar' | 'extrato'; de: Origem } | { q: 'lote'; faz: 'confirmar' | 'cancelar'; v: Lancamento[]; de: Origem } | { q: 'origem'; lado: Lado; de: Origem };
   let pop = $state.raw<Aberto | null>(null);
   const some = (p: Aberto): void => void (pop === p && (pop = null));
   const ver = (l: Lancamento, de: Origem): void => void (pop = { q: 'ver', l, de });
@@ -252,6 +252,7 @@
     {const p = pop}
     {#if p.q === 'ver'}<PopLancamento l={p.l} irmas={irmas(p.l)} de={p.de} onfecha={() => some(p)} onvai={(q, l, de) => (pop = { q, l, de })} />
     {:else if p.q === 'confirmar'}<PopConfirmar l={p.l} de={p.de} onfecha={() => some(p)} onmudou={f.busca} />
+    {:else if p.q === 'devolver'}{#await import('../pix/PopDevolver.svelte') then { default: PopDevolver }}<PopDevolver id={p.l.id} de={p.de} onfecha={() => some(p)} onmudou={f.busca} />{/await}
     {:else if p.q === 'cancelar'}<PopCancelar l={p.l} de={p.de} onfecha={() => some(p)} onmudou={f.busca} />
     {:else if p.q === 'papel'}{#await import('../recibos/PopPago.svelte') then { default: PopPago }}<PopPago p={{ id: p.l.id, valor: p.l.valor, dia: p.l.dia, paciente: p.l.paciente, volta: voltou(p.l) }} titulo={p.l.descricao} de={p.de} onfecha={() => some(p)} />{/await}
     {:else if p.q === 'lote'}<PopLote v={p.v} faz={p.faz} de={p.de} onfecha={() => some(p)} onpronto={(x) => { marca.limpa(); lote.poe(x); }} />

@@ -25,6 +25,7 @@ use papel::{Conferencia, Peca};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use time::{OffsetDateTime, serde::rfc3339};
+use unicode_normalization::{UnicodeNormalization as _, char::is_combining_mark};
 use uuid::Uuid;
 
 use crate::{
@@ -221,14 +222,22 @@ pub async fn bytes(tx: &mut Tx, alvo: &'static str, alvo_id: Uuid, ordem: i16) -
     .await?)
 }
 
+/// O nome do arquivo que a pessoa guarda: "Orçamento, Ângela" vira "orcamento-angela".
+fn arquivo(nome: &str) -> String {
+    let limpo: String = nome
+        .nfd()
+        .filter(|c| !is_combining_mark(*c))
+        .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { ' ' })
+        .collect();
+    let limpo: String = limpo.split_whitespace().collect::<Vec<_>>().join("-").chars().take(60).collect();
+    let limpo = limpo.trim_end_matches('-');
+    if limpo.is_empty() { "silvea".into() } else { limpo.into() }
+}
+
 /// Resposta com o PDF: abre na aba, ninguém no caminho guarda, e só a própria clínica põe dentro de uma tela.
 #[must_use]
 pub fn resposta(bytes: Vec<u8>, nome: &str) -> Response {
-    let nome: String = nome
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' })
-        .take(60)
-        .collect();
+    let nome = arquivo(nome);
     let mut r = bytes.into_response();
     let h = r.headers_mut();
     for (n, v) in [
@@ -278,4 +287,18 @@ pub async fn le(State(app): State<App>, Quem(s): Quem, Caminho(id): Caminho<Uuid
     tx.commit().await?;
     let bytes = bytes.ok_or_else(|| Erro::Interno("papel sem arquivo".into()))?;
     Ok(resposta(bytes, &format!("{tipo}-{codigo}")))
+}
+
+#[cfg(test)]
+mod testes {
+    use super::arquivo;
+
+    #[test]
+    fn nome_do_arquivo_sem_acento_e_sem_traco_dobrado() {
+        assert_eq!(arquivo("Orçamento, Ângela"), "orcamento-angela");
+        assert_eq!(arquivo("  Recibo 2026/00418 (2ª via) "), "recibo-2026-00418-2-via");
+        assert_eq!(arquivo("..."), "silvea");
+        let longo = arquivo(&"São João ".repeat(20));
+        assert!(longo.len() <= 60 && !longo.ends_with('-') && !longo.contains("--"), "{longo}");
+    }
 }

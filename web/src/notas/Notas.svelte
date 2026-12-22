@@ -190,7 +190,7 @@
         {const e = $derived(estadoDe(n))}
         <tr data-id={n.id} class={['toca', { riscado: ver === 'canceladas' }]} onclick={naLinha((x) => (pop = { q: 'nota', n, de: origemDe(x.target as Element) }))}>
           <td class="tres apagado">{n.numero_nfse ?? n.numero ?? 'Sem número'}</td>
-          <td class="um"><button class="nome" onclick={(x) => (pop = { q: 'nota', n, de: origemDe(x) })}>{n.tomador.nome}<span>{n.situacao === 'recusada' ? n.recusa_texto : n.situacao === 'na_fila' && n.saindo ? 'esperando a resposta' : n.substitui && ver === 'aberto' ? 'no lugar de outra' : ''}</span></button></td>
+          <td class="um"><button class="nome" onclick={(x) => (pop = { q: 'nota', n, de: origemDe(x) })}>{n.tomador.nome}<span>{n.situacao === 'recusada' || (n.situacao === 'rascunho' && n.recusa_codigo === 'sem_assinatura') ? n.recusa_texto : n.situacao === 'na_fila' && n.saindo ? 'esperando a resposta' : n.substitui && ver === 'aberto' ? 'no lugar de outra' : ''}</span></button></td>
           <td class="larga apagado">{n.paciente && n.paciente !== n.tomador.nome ? n.paciente : ''}</td>
           <td class="apagado">{diaCurto(n.competencia)}</td>
           <td class="quatro"><span class={['etiqueta', e.tom]}>{e.t}</span>{#if n.ambiente === 2}<span class="etiqueta">Teste</span>{/if}</td>

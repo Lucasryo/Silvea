@@ -24,8 +24,10 @@
   /** Receber de quem está na frente: o que ela deve, como vai pagar, pronto. Quem confirma viu o dinheiro. */
   const { compromisso, b, de, onfecha, onmudou }: { compromisso: Id; b: Balcao; de: Origem; onfecha: () => void; onmudou: () => void } = $props();
   const FORMAS: { v: Forma; t: string }[] = [{ v: 'pix', t: 'Pix' }, { v: 'credito', t: 'Crédito' }, { v: 'debito', t: 'Débito' }, { v: 'dinheiro', t: 'Dinheiro' }];
+  let devolvendo = $state.raw<{ id: Id; de: Origem } | null>(null);
   async function devolve(id: Id, o: Origem): Promise<void> {
-    if (!(await passos.voltaDa(id, o))) erro = 'Quem cuida do caixa devolve este valor, na tela Caixa.';
+    if (sessao.pode('EditarFinanceiro')) devolvendo = { id, de: o };
+    else if (!(await passos.voltaDa(id, o))) erro = 'Quem cuida do caixa devolve este valor, na tela Caixa.';
   }
   const todas = $derived(contas(b));
   // svelte-ignore state_referenced_locally
@@ -107,11 +109,12 @@
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
       <button class="bt tinta todo" disabled={!vale || !forma}>{forma === 'pix' ? 'Vi o Pix cair, receber' : `Receber${valor ? ` ${reais(valor)}` : ''}`}</button>
       {#if b.recebidas.length}
-        <ul class="ja">{#each b.recebidas as r (r.id)}<li><Icone nome="certo" t={15} /><span class="cresce">{r.descricao}, {r.forma === 'pix' ? 'Pix' : formaDe(r.forma).toLowerCase()} às {horaDe(r.quando, sessao.fuso)}</span>{reais(r.valor)}<button type="button" class="bt solto" aria-expanded={ver === r.id} aria-label="Recibo de {r.descricao}, {reais(r.valor)}" onclick={() => (ver = ver === r.id ? null : r.id)}>Recibo</button><button type="button" class="bt solto" aria-label="Devolver {r.descricao}, {reais(r.valor)}" onclick={(e) => devolve(r.id, origemDe(e))}>Devolver</button></li>{#if ver === r.id}<li class="do"><DoPagamento p={{ id: r.id, valor: r.valor, dia: sessao.hoje, paciente: b.paciente }} /></li>{/if}{/each}</ul>
+        <ul class="ja">{#each b.recebidas as r (r.id)}<li><Icone nome="certo" t={15} /><span class="cresce">{r.descricao}, {r.forma === 'pix' ? 'Pix' : formaDe(r.forma).toLowerCase()} às {horaDe(r.quando, sessao.fuso)}{#if r.devolvido}. {r.devolvido < r.valor ? `${reais(r.devolvido)} já voltaram` : 'Devolvido'}{/if}</span>{reais(r.valor)}<button type="button" class="bt solto" aria-expanded={ver === r.id} aria-label="Recibo de {r.descricao}, {reais(r.valor)}" onclick={() => (ver = ver === r.id ? null : r.id)}>Recibo</button>{#if r.valor > r.devolvido}<button type="button" class="bt solto" aria-label="Devolver {r.descricao}, {reais(r.valor)}" onclick={(e) => devolve(r.id, origemDe(e))}>Devolver</button>{/if}</li>{#if ver === r.id}<li class="do"><DoPagamento p={{ id: r.id, valor: r.valor, dia: sessao.hoje, paciente: b.paciente }} /></li>{/if}{/each}</ul>
       {/if}
     </form>{/if}
   {/snippet}
 </Pop>
+{#each devolvendo ? [devolvendo] : [] as v (v)}{#await import('./PopDevolver.svelte') then { default: PopDevolver }}<PopDevolver id={v.id} de={v.de} onfecha={() => (devolvendo = null)} {onmudou} />{/await}{/each}
 
 <style>
   .contas {

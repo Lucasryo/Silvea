@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { adivinha, contas, troco, type Balcao } from './chave';
+import { adivinha, contas, ficou, troco, type Balcao } from './chave';
 
 test('a chave colada diz o que é', () => {
   const v: [string, string | null][] = [
@@ -16,4 +16,12 @@ test('o que foi feito vem antes do preço da tabela', () => {
 });
 test('troco só quando sobra', () => {
   expect([troco(40_000, 50_000), troco(40_000, 40_000), troco(40_000, null)]).toEqual([10_000, null, null]);
+});
+test('o que ainda está na clínica por esta visita', () => {
+  const r = { descricao: 'Consulta', forma: 'pix' as const, quando: '2026-12-21T13:00:00Z' };
+  const b: Balcao = {
+    paciente: { id: 'p', nome: 'Nair' }, tipo: 'Consulta', convenio: null, tem_pix: true, preco: null, abertas: [], feitos: [],
+    recebidas: [{ ...r, id: 'a', valor: 30_000, devolvido: 10_000, daqui: true }, { ...r, id: 'b', valor: 5_000, devolvido: 5_000, daqui: true }, { ...r, id: 'c', valor: 9_000, devolvido: 0, daqui: false }],
+  };
+  expect(ficou(b).map((x) => x.id)).toEqual(['a']);
 });

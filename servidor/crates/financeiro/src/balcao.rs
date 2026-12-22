@@ -54,7 +54,8 @@ pub async fn ve(
                'versao', l.versao, 'daqui', l.daqui) order by not l.daqui, l.vence_em, l.id) \
              from l where l.situacao = 'previsto'), '[]'), \
            'recebidas', coalesce((select jsonb_agg(jsonb_build_object('id', l.id, 'descricao', l.descricao, 'valor', l.valor, \
-               'forma', l.forma, 'quando', l.confirmado_em) order by l.confirmado_em) \
+               'devolvido', (select coalesce(sum(d.valor), 0) from lancamentos d where d.estorno_de = l.id and d.situacao = 'confirmado'), \
+               'daqui', l.daqui, 'forma', l.forma, 'quando', l.confirmado_em) order by l.confirmado_em) \
              from l where l.situacao = 'confirmado'), '[]'), \
            'feitos', coalesce((select jsonb_agg(to_jsonb(f) order by f.nome, f.id) from f), '[]'), \
            'preco', case when not exists (select 1 from l where l.daqui) then nullif(c.preco, 0) end) from c",

@@ -11,6 +11,8 @@ workspace = true
 
 [dependencies]
 nucleo.workspace = true
+# Só para dizer o que continua no caixa quando a visita não acontece.
+financeiro.workspace = true
 # Agenda e comprovante em PDF, com o timbre da clínica.
 assinatura.workspace = true
 papel.workspace = true

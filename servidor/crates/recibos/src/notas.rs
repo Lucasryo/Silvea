@@ -415,7 +415,7 @@ pub async fn emite(
         return Ok(Json(antes));
     }
     com_pin(&app, &s, e.pin).await?;
-    let certificado = da_empresa(&app, &s).await?;
+    let certificado = da_empresa(&app, s.clinica.id).await?;
     if certificado.is_none() && porta.ligado() {
         return Err(Erro::conflito(
             "falta_certificado",
@@ -444,7 +444,7 @@ pub async fn emite(
         None => None,
     };
     let linha: Option<(i16, i32, i64, i32)> = sqlx::query_as(
-        "update notas set situacao = 'na_fila', tentar_em = now(), enviando_em = null, versao = versao + 1 \
+        "update notas set situacao = 'na_fila', tentar_em = now(), enviando_em = null, recusa_codigo = null, recusa_texto = null, versao = versao + 1 \
          where id = $1 and versao = $2 and situacao in ('rascunho','recusada') returning ambiente, serie, numero, versao",
     )
     .bind(id)
@@ -455,6 +455,22 @@ pub async fn emite(
     let Some((ambiente, serie, numero, versao)) = linha else {
         return Err(por_que(&mut tx, id, e.versao).await);
     };
+    let voltou: bool = sqlx::query_scalar(
+        "select count(*) > 0 and bool_and(l.valor <= (select coalesce(sum(d.valor), 0) from lancamentos d \
+             where d.estorno_de = l.id and d.situacao = 'confirmado')) \
+         from nota_lancamentos n join lancamentos l on l.id = n.lancamento_id where n.nota_id in ($1, $2)",
+    )
+    .bind(id)
+    // A que entra no lugar de outra ainda usa os pagamentos da velha.
+    .bind(antes.substitui.unwrap_or(id))
+    .fetch_one(&mut *tx)
+    .await?;
+    if voltou {
+        return Err(Erro::conflito(
+            "ja_devolvido",
+            "Este dinheiro já foi devolvido inteiro. Descarte a nota.",
+        ));
+    }
     if antes.competencia.0 > casa.hoje() {
         return Err(Erro::invalido("dia_invalido", "O dia do serviço não pode ser depois de hoje."));
     }
@@ -496,7 +512,7 @@ pub async fn emite(
 
 type Certificado = (zeroize::Zeroizing<Vec<u8>>, Vec<Vec<u8>>);
 
-fn assinada(corpo: &str, id: &str, c: Option<&Certificado>) -> Resposta<Option<String>> {
+pub fn assinada(corpo: &str, id: &str, c: Option<&Certificado>) -> Resposta<Option<String>> {
     c.map(|(chave, cadeia)| {
         let folha = cadeia.first().ok_or_else(|| Erro::Interno("cadeia vazia".into()))?;
         assina::assina(corpo, id, chave, folha).map_err(|e| Erro::Interno(format!("assinatura: {e}")))
@@ -578,7 +594,7 @@ pub async fn cancela(
                 "O envio ao governo não está ligado neste servidor.",
             ));
         }
-        let certificado = da_empresa(&app, &s).await?.ok_or_else(|| {
+        let certificado = da_empresa(&app, s.clinica.id).await?.ok_or_else(|| {
             Erro::conflito("falta_certificado", "Ponha o certificado A1 da empresa antes de cancelar.")
         })?;
         let mut tx = app.tx(&s).await?;

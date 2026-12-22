@@ -53,6 +53,20 @@ impl Casa {
         assert!(st.is_success(), "{metodo} {rota}: {st} {v}");
         v
     }
+    /// Lê a prévia e diz sim, como `apoio::volta`, com o prefixo da API.
+    async fn volta(&self, c: Cargo, passo: Uuid, ida: &str) -> (StatusCode, Value) {
+        let rota = format!("/passos/{passo}/{ida}");
+        let p = self.certo(c, "GET", &rota, Value::Null).await;
+        assert_eq!(p["pode"], json!(true), "{rota}: {p}");
+        let mut sim = json!({ "versao": p["versao"] });
+        if p["pede"]["motivo"] == json!(true) {
+            sim["motivo"] = json!("Foi engano no balcão");
+        }
+        if p["pede"]["pin"] == json!(true) {
+            sim["pin"] = json!(PIN);
+        }
+        self.b.pede(0, c, "POST", &format!("{V}{rota}"), Some(sim)).await
+    }
     async fn celular(
         &self,
         segredo: &str,
@@ -221,6 +235,14 @@ async fn paciente_marca_pelo_link_e_a_recepcao_desfaz(dono: PgPool) {
     let (st, v, h) = k.celular(&segredo, &mut cookie, "/p/agendar", pede(id, &vagas[0]["inicio"])).await;
     assert_eq!(st, StatusCode::CREATED, "{v}");
     assert_eq!(h[header::CACHE_CONTROL], "no-store");
+    // Amanhã é logo: quem marca já diz que vem. A agenda mostra que foi a própria pessoa.
+    let na_agenda = format!("/agenda/compromissos/{id}");
+    let c = k.certo(Recepcao, "GET", &na_agenda, Value::Null).await;
+    assert_eq!(
+        (&v["situacao"], &c["situacao"], &c["marcou_sozinho"]),
+        (&json!("confirmado"), &json!("confirmado"), &json!(true)),
+        "{c}"
+    );
     // De novo é o mesmo; o mesmo lugar com outro id, não; fora da lista, também não.
     assert_eq!(k.celular(&segredo, &mut cookie, "/p/agendar", pede(id, &vagas[0]["inicio"])).await.1, v);
     let (st, e, _) =
@@ -276,9 +298,95 @@ async fn paciente_marca_pelo_link_e_a_recepcao_desfaz(dono: PgPool) {
         k.celular(&segredo, &mut cookie, "/p/agendar", pede(novo_id(), &vagas[5]["inicio"])).await;
     assert_eq!(st, StatusCode::CREATED, "{v}");
 
+    // Mais longe, falta confirmar. Quem confirma depois não apaga quem marcou.
+    let longe: String = sqlx::query_scalar("select to_char(now() + interval '9 days', 'YYYY-MM-DD')")
+        .fetch_one(&k.b.dono)
+        .await
+        .unwrap();
+    sqlx::query("update compromissos set situacao = 'cancelado'").execute(&k.b.dono).await.unwrap();
+    let (_, v, _) =
+        k.celular(&segredo, &mut cookie, "/p/vagas", json!({ "tipo_id": k.tipo, "de": longe })).await;
+    let id = novo_id();
+    let (_, v, _) = k.celular(&segredo, &mut cookie, "/p/agendar", pede(id, &v["itens"][0]["inicio"])).await;
+    assert_eq!(v["situacao"], "marcado", "{v}");
+    let r = format!("/agenda/compromissos/{id}/situacao");
+    let c = k.certo(Recepcao, "POST", &r, json!({ "versao": 1, "para": "confirmado" })).await;
+    assert_eq!((&c["marcou_sozinho"], &c["pelo_celular"]), (&json!(true), &Value::Null), "{c}");
+
     sqlx::query("update modulos_clinica set estado = 'desligado'").execute(&k.b.dono).await.unwrap();
     k.b.app.esquece_modulos(casa.id).await;
     let (st, ..) =
         k.celular(&segredo, &mut cookie, "/p/vagas", json!({ "tipo_id": k.tipo, "de": amanha })).await;
     assert_eq!(st, StatusCode::FORBIDDEN);
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn cancelar_devolver_e_voltar_contam_a_mesma_historia(dono: PgPool) {
+    use Cargo::{Enfermagem, Gerencia, Recepcao};
+    let k = Casa::nova(dono).await;
+    let c = k.hoje().await;
+    let situacao = format!("/agenda/compromissos/{c}/situacao");
+    k.certo(Recepcao, "POST", &situacao, json!({ "versao": 1, "para": "chegou" })).await;
+    let pago = json!({ "id": novo_id(), "valor": 30000, "descricao": "Consulta", "forma": "pix" });
+    let l = k.certo(Recepcao, "POST", &format!("/balcao/{c}"), pago).await;
+    let recebeu = k.b.passo(0).await;
+    let caixa = json!("R$ 300,00 já recebido por esta visita continua no caixa.");
+
+    // Voltar a chegada pela situação, sem passo, diz do dinheiro. Quem não cuida dele não vê quanto.
+    let v = k.certo(Recepcao, "POST", &situacao, json!({ "versao": 2, "para": "confirmado" })).await;
+    assert_eq!((&v["situacao"], &v["fica"]), (&json!("confirmado"), &json!([caixa])), "{v}");
+    let v = k.certo(Recepcao, "POST", &situacao, json!({ "versao": 3, "para": "chegou" })).await;
+    assert_eq!(v["fica"], Value::Null, "para a frente não há o que dizer: {v}");
+    let v = k.certo(Enfermagem, "POST", &situacao, json!({ "versao": 4, "para": "confirmado" })).await;
+    assert_eq!(v["fica"][0], "O dinheiro já recebido por esta visita continua no caixa.", "{v}");
+    let antes = k.b.foto(0).await;
+
+    let cancela = |versao: i32| json!({ "versao": versao, "para": "cancelado", "motivo": "Pessoa desistiu" });
+    let v = k.certo(Recepcao, "POST", &situacao, cancela(5)).await;
+    assert_eq!(v["fica"], json!([caixa]), "{v}");
+    let cancelou = k.b.passo(0).await;
+    let volta = format!("/passos/{cancelou}/desfazer");
+    let v = k.certo(Gerencia, "GET", &volta, Value::Null).await;
+    assert_eq!((&v["pode"], &v["fica"]), (&json!(true), &json!([caixa])), "{v}");
+
+    // Devolvido de verdade: a volta do cancelamento não busca o dinheiro.
+    let l = l["id"].as_str().unwrap();
+    let devolver = format!("/caixa/{l}/devolver");
+    let v = k.certo(Gerencia, "GET", &devolver, Value::Null).await;
+    let corpo = json!({ "versao": v["pagamento"]["versao"], "forma": "pix", "motivo": "Pessoa desistiu", "pin": PIN });
+    k.certo(Gerencia, "POST", &devolver, corpo).await;
+    let devolveu = k.b.passo(0).await;
+    let b = k.certo(Recepcao, "GET", &format!("/balcao/{c}"), Value::Null).await;
+    assert_eq!(
+        (&b["recebidas"][0]["devolvido"], &b["recebidas"][0]["daqui"]),
+        (&json!(30000), &json!(true)),
+        "{b}"
+    );
+    let v = k.certo(Gerencia, "GET", &volta, Value::Null).await;
+    assert_eq!(
+        v["fica"],
+        json!(["A devolução de R$ 300,00 continua valendo. Se a pessoa pagar de novo, receba de novo."]),
+        "{v}"
+    );
+    assert_eq!(k.volta(Gerencia, cancelou, "desfazer").await.0, StatusCode::OK);
+    // O dinheiro ficou, afinal: a devolução também volta, e tudo está como antes.
+    let (st, v) = k.volta(Gerencia, devolveu, "desfazer").await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    igual(&antes, &k.b.foto(0).await, "cancelou, devolveu e voltou");
+
+    // O outro caminho: o recebimento foi desfeito, em vez de devolvido.
+    k.certo(Recepcao, "POST", &situacao, cancela(7)).await;
+    let cancelou = k.b.passo(0).await;
+    let (st, v) = k.volta(Gerencia, recebeu, "desfazer").await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    let v = k.certo(Gerencia, "GET", &format!("/passos/{cancelou}/desfazer"), Value::Null).await;
+    assert_eq!(
+        v["fica"],
+        json!(["O recebimento de R$ 300,00 continua desfeito. Se o dinheiro ficou na clínica, refaça."]),
+        "{v}"
+    );
+    assert_eq!(k.volta(Gerencia, cancelou, "desfazer").await.0, StatusCode::OK);
+    let (st, v) = k.volta(Gerencia, recebeu, "refazer").await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    igual(&antes, &k.b.foto(0).await, "cancelou, desfez o recebimento e voltou");
 }

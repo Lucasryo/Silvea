@@ -269,6 +269,19 @@ pub fn fecha(capa: &str, corpo: &str, assinatura: Option<&str>) -> String {
     )
 }
 
+/// Tem a assinatura digital dentro. Sem ela, o governo recusa.
+pub fn assinado(xml: &str) -> bool {
+    xml.contains("<Signature ")
+}
+
+/// O corpo que se assina, de volta de um arquivo guardado sem assinatura, com o `Id` dele.
+pub fn corpo_da_dps(xml: &str) -> Option<(String, String)> {
+    let inicio = xml.find("<infDPS")?;
+    let corpo = &xml[inicio..xml.find("</infDPS>")? + "</infDPS>".len()];
+    let id = corpo.split_once(" Id=\"")?.1.split_once('"')?.0.to_owned();
+    Some((corpo.replacen("<infDPS", &format!("<infDPS xmlns=\"{ESPACO}\""), 1), id))
+}
+
 #[cfg(test)]
 mod testes {
     use time::macros::{date, datetime};

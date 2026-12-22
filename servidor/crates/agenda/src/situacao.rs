@@ -64,6 +64,12 @@ pub fn acao(de: Situacao, para: Situacao) -> &'static str {
     }
 }
 
+/// O passo tira a visita do caminho, ou volta a chegada: o que a pessoa pagou não vai junto.
+pub fn deixa_dinheiro(de: Situacao, para: Situacao) -> bool {
+    matches!(para, Cancelado | Faltou)
+        || matches!((de, para), (Chegou, Marcado | Confirmado) | (Cancelado | Faltou, Marcado | Chegou))
+}
+
 /// De onde se chega a `para`. O banco confere no mesmo comando que muda.
 pub fn origens(para: Situacao, edita: bool) -> Vec<&'static str> {
     Situacao::TODAS.into_iter().filter(|de| pode(*de, para, edita)).map(Situacao::nome).collect()

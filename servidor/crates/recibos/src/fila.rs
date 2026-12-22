@@ -5,19 +5,23 @@
 
 use std::time::Duration;
 
-use nucleo::{App, Resposta};
+use assinatura::certificados::da_empresa;
+use nucleo::{App, Erro, Resposta};
 use serde_json::json;
 use uuid::Uuid;
 
 use crate::{
-    Porta,
+    Porta, dps,
     emissor::{Envio, Falha},
+    notas::assinada,
     tipos::{Hora, registra},
 };
 
 const PAUSA: Duration = Duration::from_secs(30);
 /// Menos que os dois minutos em que outra vez alguém pega a mesma nota.
 const LIMITE: Duration = Duration::from_secs(90);
+/// O motivo, em `recusa_codigo`, de um rascunho que voltou da fila.
+pub const SEM_ASSINATURA: &str = "sem_assinatura";
 
 /// Corre enquanto o servidor viver. Sem emissor, não há o que fazer.
 pub async fn manda_sempre(app: App, porta: Porta) {
@@ -57,11 +61,73 @@ fn corta(t: &str, n: usize) -> String {
     t.chars().take(n).collect()
 }
 
+/// Nota que entrou na fila antes do envio ligado pode estar sem assinatura. Quem a pôs na fila já deu o PIN, então ela
+/// é assinada na saída. Sem certificado que sirva, volta para a mão com o motivo: `false` é que não há o que mandar.
+async fn assina_na_saida(app: &App, clinica: Uuid, id: Uuid) -> Resposta<bool> {
+    let mut tx = app.tx_da_clinica(clinica).await?;
+    let nota: Option<(i32, String)> = sqlx::query_as(
+        "select n.versao, a.xml from notas n join nota_arquivos a on a.nota_id = n.id and a.tipo = 'dps' \
+         where n.id = $1 and n.situacao = 'na_fila'",
+    )
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    let Some((versao, xml)) = nota else { return Ok(false) };
+    if dps::assinado(&xml) {
+        return Ok(true);
+    }
+    let certificado = match da_empresa(app, clinica).await {
+        Ok(Some(c)) => Ok(c),
+        Ok(None) => Err("Falta o certificado A1 da empresa.".to_owned()),
+        Err(Erro::Conflito { mensagem, .. }) => Err(mensagem),
+        Err(e) => return Err(e),
+    };
+    let mut tx = app.tx_da_clinica(clinica).await?;
+    let certa = match certificado {
+        Ok(c) => {
+            let (corpo, id_dps) = dps::corpo_da_dps(&xml)
+                .ok_or_else(|| Erro::Interno("a declaração guardada não tem corpo".into()))?;
+            let certa = dps::fecha("DPS", &corpo, assinada(&corpo, &id_dps, Some(&c))?.as_deref());
+            // Se alguém tirou da fila e emitiu de novo no meio, o arquivo já é outro.
+            sqlx::query("update nota_arquivos set xml = $2, em = now() where nota_id = $1 and tipo = 'dps' and xml = $3")
+                .bind(id)
+                .bind(certa)
+                .bind(&xml)
+                .execute(&mut *tx)
+                .await?;
+            true
+        }
+        Err(porque) => {
+            let volta: Option<i32> = sqlx::query_scalar(
+                "update notas set situacao = 'rascunho', enviando_em = null, recusa_codigo = $3, recusa_texto = $4, \
+                     versao = versao + 1 where id = $1 and versao = $2 and situacao = 'na_fila' and not incerta returning versao",
+            )
+            .bind(id)
+            .bind(versao)
+            .bind(SEM_ASSINATURA)
+            .bind(corta(&format!("A nota não saiu porque não foi assinada. {porque} Depois, emita de novo."), 1000))
+            .fetch_optional(&mut *tx)
+            .await?;
+            if let Some(v) = volta {
+                let detalhe = json!({ "porque": porque });
+                registra(&mut tx, (clinica, None), "voltou_sem_assinar", ("nota", id, v), detalhe).await?;
+            }
+            false
+        }
+    };
+    tx.commit().await?;
+    Ok(certa)
+}
+
 /// Manda uma nota, se ela ainda espera e ninguém está mandando.
 ///
 /// # Errors
 /// Quando o banco recusa. Recusa do governo não é erro: fica anotada na nota.
 pub async fn manda(app: &App, porta: &Porta, clinica: Uuid, id: Uuid) -> Resposta<()> {
+    if !assina_na_saida(app, clinica, id).await? {
+        return Ok(());
+    }
     let mut tx = app.tx_da_clinica(clinica).await?;
     let pega: Option<(i16, i32, String, bool)> = sqlx::query_as(
         "with v as (select id, incerta from notas where id = $1 for update) \

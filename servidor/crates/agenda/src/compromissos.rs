@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use axum::{Extension, Json, extract::State, http::StatusCode};
+use financeiro::fica::{Volta, no_caixa};
 use nucleo::{
     App, Erro, Permissao, Resposta, Sessao,
     banco::Tx,
@@ -10,7 +11,7 @@ use nucleo::{
     novo_id,
     sessao::Quem,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 use uuid::Uuid;
 
@@ -310,6 +311,15 @@ pub struct Passo {
     motivo_id: Option<Uuid>,
 }
 
+/// O horário depois do passo, e o que continua no caixa por causa dele.
+#[derive(Serialize)]
+pub struct Passou {
+    #[serde(flatten)]
+    c: Compromisso,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    fica: Vec<String>,
+}
+
 #[derive(sqlx::FromRow)]
 struct Andou {
     de: Situacao,
@@ -323,7 +333,7 @@ pub async fn situacao(
     Quem(s): Quem,
     Caminho(id): Caminho<Uuid>,
     Corpo(p): Corpo<Passo>,
-) -> Resposta<Json<Compromisso>> {
+) -> Resposta<Json<Passou>> {
     let edita = s.exige(Permissao::EditarAgenda).is_ok();
     if !edita {
         s.exige(Permissao::MovimentarFila)?;
@@ -394,7 +404,13 @@ pub async fn situacao(
         return Err(e);
     };
     let detalhe = json!({ "de": de, "para": p.para, "motivo": motivo, "motivo_id": p.motivo_id });
+    // Sair da agenda ou andar para trás não mexe no dinheiro da visita. Quem fez fica sabendo.
+    let fica = if situacao::deixa_dinheiro(de, p.para) {
+        no_caixa(&mut tx, &s, &[id], Volta::default()).await?
+    } else {
+        vec![]
+    };
     fecha(tx, &s, situacao::acao(de, p.para), &c, detalhe).await?;
     memoria.esquece(s.clinica.id).await;
-    Ok(Json(c))
+    Ok(Json(Passou { c, fica }))
 }

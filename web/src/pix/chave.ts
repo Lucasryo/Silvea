@@ -9,7 +9,7 @@ export interface ChavePix { tipo: TipoChave; chave: string; nome: string; cidade
 export interface CodigoPix { codigo: string; qr: { lado: number; traco: string }; valor: Centavos; nome: string; marca: string }
 
 export interface Aberta { id: Id; descricao: string; valor: Centavos; vence_em: string; atrasado: boolean; parcela: number | null; parcelas: number | null; versao: number; daqui: boolean }
-export interface Recebida { id: Id; descricao: string; valor: Centavos; forma: Forma | null; quando: Instante }
+export interface Recebida { id: Id; descricao: string; valor: Centavos; forma: Forma | null; quando: Instante; /** Quanto já voltou para quem pagou. */ devolvido: Centavos; /** Entrou por este horário, e não por outro do mesmo dia. */ daqui: boolean }
 export interface Balcao {
   paciente: { id: Id; nome: string };
   tipo: string;
@@ -53,5 +53,8 @@ export function adivinha(t: string): TipoChave | null {
   if (n.length === 11) return ehCpf(n) && !/\(/.test(v) ? 'cpf' : 'telefone';
   return n.length === 10 || n.length === 13 ? 'telefone' : null;
 }
+/** O que entrou por esta visita e ainda está na clínica. */
+export const ficou = (b: Balcao): Recebida[] => b.recebidas.filter((r) => r.daqui && r.valor > r.devolvido);
+
 /** Dinheiro vivo: quanto volta. */
 export const troco = (valor: Centavos, veio: Centavos | null): Centavos | null => (veio !== null && veio > valor ? veio - valor : null);
