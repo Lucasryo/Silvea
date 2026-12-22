@@ -71,7 +71,7 @@
         {#if selecao}
           <form class="nova" onsubmit={(e) => { e.preventDefault(); void guarda(); }}>
             <p class="miudo">Guardar o trecho selecionado</p>
-            <p class="trecho">{selecao}</p>
+            <p class="citado">{selecao}</p>
             <div class="linha"><input class="entrada cresce" aria-label="Nome curto da frase" placeholder="Nome curto" maxlength="30" bind:value={novo} data-foco /><button class="bt tinta" disabled={atalho.length < 2}>Guardar</button></div>
           </form>
         {/if}
@@ -134,7 +134,7 @@
   .nova .entrada {
     background: #fff;
   }
-  .trecho {
+  .citado {
     max-height: 72px;
     overflow: hidden;
     font-size: 14px;

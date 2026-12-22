@@ -4,7 +4,7 @@ Valem para gente e para agente. Quem quebrar uma regra explica no pedido de muda
 
 ## Como o código se divide
 - `servidor/`: Rust. Um programa só, dividido em áreas: `nucleo`, `identidade`, `agenda`, `clinico`. Área depende do `nucleo`, nunca de outra área. Se uma precisa da outra, conversa pelo banco ou por evento.
-- `banco/migracoes/`: o esquema. `banco/exemplo.sql`: clínicas fictícias para desenvolver.
+- `banco/migracoes/`: o esquema. `banco/exemplo.sql`: clínicas fictícias para desenvolver. `banco/exemplo-historia.sql`, depois dele: dois meses de passado. Os dois rodam quantas vezes for preciso.
 - `web/`: telas em Svelte 5 e TypeScript, geradas como arquivos estáticos.
 - `docs/API.md` é o contrato. Mudou a rota, muda o contrato no mesmo commit.
 - `prototipo/` é a referência visual. Não entra no produto.

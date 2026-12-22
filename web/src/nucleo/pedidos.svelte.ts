@@ -3,6 +3,10 @@ export interface QuemMarcar { id: string; nome: string }
 export interface ReceitaPedida { paciente: { id: string; nome: string }; atendimento_id: string | null; frases: string[] }
 class Pedidos {
   marcar = $state<{ paciente: QuemMarcar | null; tipo_id?: string; desde?: string } | null>(null);
+  /** Um compromisso que vai mudar de horário: a agenda abre já escolhendo o lugar. */
+  muda = $state<string | null>(null);
   receita = $state<ReceitaPedida | null>(null);
+  /** Escrever um recado citando este paciente. */
+  recado = $state<QuemMarcar | null>(null);
 }
 export const pedidos = new Pedidos();

@@ -2,14 +2,14 @@
   import type { Component } from 'svelte';
   import { agenda } from './agenda/estado.svelte';
   import { liga, rota } from './nucleo/rota.svelte';
+  import { conversas } from './nucleo/conversas.svelte';
   import { pedidos } from './nucleo/pedidos.svelte';
   import { sessao } from './nucleo/sessao.svelte';
   import type { Tela } from './nucleo/telas';
   import { horaDe } from './nucleo/tempo';
   import { plural, primeiro } from './nucleo/texto';
-  import type { Clinica, Eu, PacienteCurto } from './nucleo/tipos';
+  import type { Clinica, Eu } from './nucleo/tipos';
   import Busca, { type Acao } from './menu/Busca.svelte';
-  import FichaRapida from './menu/Paciente.svelte';
   import Perfil from './menu/Perfil.svelte';
   import Espia from './pecas/Espia.svelte';
   import Gota from './pecas/Gota.svelte';
@@ -44,16 +44,21 @@
     agenda.liga();
     return () => agenda.desliga();
   });
+  $effect(() => {
+    conversas.liga();
+    return () => conversas.desliga();
+  });
 
   let pop = $state<{ q: 'mais' | 'busca' | 'criar' | 'sino' | 'perfil' | 'ficha'; de?: Origem } | null>(null);
-  let paciente = $state.raw<PacienteCurto | null>(null);
   const abre = (q: NonNullable<typeof pop>['q'], e?: Event): void => void (pop = { q, ...(e && { de: origemDe(e) }) });
 
   const meu = $derived(eu.usuario.profissional_id);
   const hoje = $derived(agenda.doDia(sessao.hoje));
   const esperando = $derived(hoje.filter((c) => c.situacao === 'chegou' && (!meu || c.profissional_id === meu)));
   const proximos = $derived(hoje.filter((c) => (c.situacao === 'chegou' || c.situacao === 'confirmado' || c.situacao === 'marcado') && (!meu || c.profissional_id === meu)).slice(0, 3));
-  const conta = (r: string): number => (r === 'agenda' && !meu ? esperando.length : r === 'atendimento' && meu ? esperando.length : 0);
+  const conta = (r: string): number => (r === 'agenda' && !meu ? esperando.length : r === 'atendimento' && meu ? esperando.length : r === 'interno' ? conversas.novos : 0);
+  const comNovos = $derived((conversas.canais ?? []).filter((c) => c.novos && c.id !== conversas.aberta));
+  const sinos = $derived(agenda.chegadas.length + comNovos.length);
 
   const acoes = $derived<Acao[]>([
     ...(sessao.pode('EditarAgenda') ? [{ nome: 'Novo agendamento', icone: 'agenda' as const, faz: () => { pedidos.marcar = { paciente: null }; rota.vai('/agenda'); } }] : []),
@@ -62,8 +67,10 @@
   ]);
   const busca = $derived(sessao.tem('busca_geral'));
   /** No celular cabem poucos: o que passar vai para Mais, para o alvo não encolher. */
-  const naBarra = $derived(telas.length > 4 ? telas.slice(0, 3) : telas);
-  const resto = $derived(telas.slice(naBarra.length));
+  const noMenu = $derived(telas.filter((t) => t.dentro === undefined));
+  const aqui = (t: Tela): 'page' | undefined => (t === atual || (atual?.dentro && atual.dentro === t.raiz) ? 'page' : undefined);
+  const naBarra = $derived(noMenu.length > 4 ? noMenu.slice(0, 3) : noMenu);
+  const resto = $derived(noMenu.slice(naBarra.length));
   function tecla(e: KeyboardEvent): void {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && busca && !document.querySelector('dialog[open]')) {
       e.preventDefault();
@@ -79,12 +86,12 @@
     <div class="marca linha"><Selo {clinica} /><strong class={{ longo: clinica.nome.length > 13 }}>{clinica.nome}</strong></div>
     {#if busca}<button class="busca" onclick={(e) => abre('busca', e)}><Icone nome="busca" /><span class="cresce">Buscar</span><kbd>Ctrl K</kbd></button>{/if}
     <ul>
-      {#each telas as t (t.raiz)}
+      {#each noMenu as t (t.raiz)}
         {const n = $derived(conta(t.raiz))}
         <li>
           <Espia>
-            <a href="/{t.raiz}" {@attach liga} aria-current={t === atual ? 'page' : undefined}>
-              <Icone nome={t.icone} /><span class="cresce">{t.nome}</span>{#if n}<b class="n" aria-label="{plural(n, 'pessoa', 'pessoas')} na recepção">{n}</b>{/if}
+            <a href="/{t.raiz}" {@attach liga} aria-current={aqui(t)}>
+              <Icone nome={t.icone} /><span class="cresce">{t.nome}</span>{#if n}<b class="n" aria-label={t.raiz === 'interno' ? plural(n, 'recado novo', 'recados novos') : `${plural(n, 'pessoa', 'pessoas')} na recepção`}>{n}</b>{/if}
             </a>
             {#snippet cartao()}
               {#if t.raiz === 'agenda' || t.raiz === 'atendimento'}
@@ -103,7 +110,7 @@
     <div class="base">
       <div class="linha">
         {#if acoes.length}<button class="bt tinta cresce" onclick={(e) => abre('criar', e)}><Icone nome="mais" t={18} />Criar</button>{/if}
-        <button class={['bt so sino', { cresce: !acoes.length }]} aria-label={agenda.chegadas.length ? `Avisos: ${agenda.chegadas.length}` : 'Avisos'} onclick={(e) => abre('sino', e)}><Icone nome="sino" />{#if agenda.chegadas.length}<b>{agenda.chegadas.length}</b>{/if}</button>
+        <button class={['bt so sino', { cresce: !acoes.length }]} aria-label={sinos ? `Avisos: ${sinos}` : 'Avisos'} onclick={(e) => abre('sino', e)}><Icone nome="sino" />{#if sinos}<b>{sinos}</b>{/if}</button>
       </div>
       <button class="eu linha" onclick={(e) => abre('perfil', e)}>
         <Rosto nome={eu.usuario.nome} vivo={sessao.ligado} /><span class="cresce"><b class="corta">{eu.usuario.nome}</b><small>{sessao.ligado ? 'Ao vivo' : 'Reconectando'}</small></span>
@@ -121,16 +128,16 @@
   <nav class="barra sem-papel" aria-label="Menu">
     {#each naBarra as t (t.raiz)}
       {const n = $derived(conta(t.raiz))}
-      <a href="/{t.raiz}" {@attach liga} aria-current={t === atual ? 'page' : undefined}><Icone nome={t.icone} t={22} />{t.nome}{#if n}<b class="n">{n}</b>{/if}</a>
+      <a href="/{t.raiz}" {@attach liga} aria-current={aqui(t)}><Icone nome={t.icone} t={22} />{t.nome}{#if n}<b class="n">{n}</b>{/if}</a>
     {/each}
-    {#if resto.length}<button aria-current={atual && resto.includes(atual) ? 'page' : undefined} onclick={(e) => abre('mais', e)}><Icone nome="menu" t={22} />Mais</button>{/if}
+    {#if resto.length}<button aria-current={resto.some(aqui) ? 'page' : undefined} onclick={(e) => abre('mais', e)}><Icone nome="menu" t={22} />Mais</button>{/if}
     <button onclick={(e) => abre(busca ? 'busca' : 'criar', e)}><Icone nome={busca ? 'busca' : 'mais'} t={22} />{busca ? 'Buscar' : 'Criar'}</button>
     <button onclick={(e) => abre('perfil', e)}><Rosto nome={eu.usuario.nome} t={24} />Eu</button>
   </nav>
 </div>
 
 {#if pop?.q === 'busca'}
-  <Busca {telas} {acoes} de={pop.de} onfecha={() => pop?.q === 'busca' && (pop = null)} onpaciente={(p) => (paciente = p)} />
+  <Busca {telas} {acoes} de={pop.de} onfecha={() => pop?.q === 'busca' && (pop = null)} />
 {:else if pop?.q === 'mais'}
   <Pop titulo="Mais telas" de={pop.de} largura={320} onfecha={() => pop?.q === 'mais' && (pop = null)}>
     {#snippet children(fecha)}
@@ -141,7 +148,7 @@
   <Perfil {eu} de={pop.de} onfecha={() => (pop = null)} />
 {:else if pop?.q === 'ficha'}
   <Pop titulo="Ficha nova" sub="O nome já basta para começar." tipo="centro" largura={440} de={pop.de} onfecha={() => (pop = null)}>
-    {#snippet children(fecha)}<NovoPaciente onpronto={(p) => { fecha(); paciente = p; }} />{/snippet}
+    {#snippet children(fecha)}<NovoPaciente onpronto={(p) => { fecha(); rota.vai(`/pacientes/${p.id}`); }} />{/snippet}
   </Pop>
 {:else if pop?.q === 'criar'}
   <Pop titulo="Criar" limpo largura={300} de={pop.de} onfecha={() => pop?.q === 'criar' && (pop = null)}>
@@ -152,8 +159,13 @@
     {/snippet}
   </Pop>
 {:else if pop?.q === 'sino'}
-  <Pop titulo="Quem chegou" sub={agenda.chegadas.length ? 'Desde que você abriu o sistema.' : ''} largura={360} de={pop.de} onfecha={() => (pop = null)}>
+  <Pop titulo="Avisos" sub={agenda.chegadas.length ? 'Quem chegou desde que você abriu o sistema.' : ''} largura={360} de={pop.de} onfecha={() => (pop = null)}>
     {#snippet children(fecha)}
+      {#if comNovos.length}
+        <div class="lista novos">
+          {#each comNovos as c, i (c.id)}<button class="sobe" style:--i={i} onclick={() => { fecha(); rota.vai(`/interno?c=${c.id}`); }}><Icone nome="conversa" /><span class="cresce corta">{conversas.nome(c)}<small class="corta">{c.ultimo?.texto ?? ''}</small></span><b class="n">{c.novos}</b></button>{/each}
+        </div>
+      {/if}
       {#if agenda.chegadas.length}
         <ul class="prox">
           {#each agenda.chegadas as c, i (c.id)}
@@ -162,11 +174,10 @@
           {/each}
         </ul>
         <button class="bt todo" style:margin-top="12px" onclick={() => { agenda.chegadas = []; fecha(); }}>Já vi todos</button>
-      {:else}<p class="apoio">Nenhum aviso agora. Quando alguém chegar na recepção, aparece aqui.</p>{/if}
+      {:else if !comNovos.length}<p class="apoio">Nenhum aviso agora. Quando alguém chegar na recepção, aparece aqui.</p>{/if}
     {/snippet}
   </Pop>
 {/if}
-{#if paciente}<FichaRapida p={paciente} onfecha={() => (paciente = null)} />{/if}
 
 <style>
   .pula {
@@ -343,6 +354,15 @@
     border-radius: 12px;
     font-weight: 600;
   }
+  .novos {
+    margin: 0 -10px 10px;
+  }
+  .lista button span {
+    text-align: left;
+  }
+  .lista button small {
+    font-weight: 400;
+  }
   .lista button:hover {
     background: var(--nevoa);
   }
@@ -372,7 +392,9 @@
     }
     .barra > * {
       position: relative;
-      flex: 1;
+      /* Nome comprido ganha mais lugar que o curto: no de 390 px, partes iguais encostavam um no outro. */
+      flex: 1 1 auto;
+      padding: 0 2px;
       display: grid;
       justify-items: center;
       align-content: center;

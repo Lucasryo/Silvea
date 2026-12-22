@@ -18,7 +18,7 @@
   const n = $derived<Numero | null>(qual === 'entrou' ? d.entrou : qual === 'saiu' ? d.saiu : null);
   const maior = $derived(Math.max(1, ...(n?.partes ?? []).flatMap((p) => [p.valor, p.antes])));
   const titulo = $derived({ entrou: `Entrou: ${reais(d.entrou.valor)}`, saiu: `Saiu: ${reais(d.saiu.valor)}`, vai_entrar: `Vai entrar: ${reais(d.vai_entrar.valor)}`, sobra: `${d.sobra.valor < 0 ? 'Faltou' : 'Sobra'}: ${reais(Math.abs(d.sobra.valor))}`, hoje: 'Hoje, até agora', como: 'Como comparamos' }[qual]);
-  const sub = $derived(n ? `${ate}, ${contra(n, reais)} que em ${antes} até ${d.acabou ? 'o fim' : d.antes_ate ? diaCurto(d.antes_ate) : 'o mesmo dia'}` : qual === 'sobra' ? `${ate}, ${contra(d.sobra, reais)} que em ${antes}` : qual === 'vai_entrar' ? 'O que está previsto e ninguém confirmou ainda' : '');
+  const sub = $derived(n ? n.antes ? `${ate}, ${n.valor === n.antes ? 'igual a' : `${contra(n, reais)} que em`} ${antes}${d.acabou ? '' : ` até ${d.antes_ate ? diaCurto(d.antes_ate) : 'o mesmo dia'}`}` : ate : qual === 'sobra' ? d.sobra.antes ? `${ate}, ${contra(d.sobra, reais)}${d.sobra.valor === d.sobra.antes ? ' a' : ' que em'} ${antes}` : ate : qual === 'vai_entrar' ? 'O que está previsto e ninguém confirmou ainda' : '');
   const conta = $derived<[string, number, number | null][]>([['Entrou', d.entrou.valor, d.entrou.antes], ['Taxas do cartão', -d.taxas.valor, -d.taxas.antes], ['Saiu', -d.saiu.valor, -d.saiu.antes], ['Sobra', d.sobra.valor, d.sobra.antes]]);
   const sinal = (v: number): string => (v < 0 ? comSinal(v) : reais(v));
 </script>
@@ -28,8 +28,8 @@
     {#if n}
       {#if qual === 'entrou' && d.dias.length}<Dias v={d.dias} />{/if}
       <h3>{qual === 'entrou' ? 'Como entrou' : 'Para onde foi'}</h3>
-      <ul>{#each n.partes as p, i (p.nome)}<li class="sobe" style:--i={i}><span class="linha larga"><b>{qual === 'entrou' ? formaDe(p.nome) : nomeCategoria(p.nome)}</b><b>{reais(p.valor)}</b></span><Tubo p={p.valor / maior} marca={p.antes / maior} cor={qual === 'entrou' ? 'var(--cor)' : 'var(--tinta-2)'} /><small>{contra(p, reais)}{p.valor === p.antes ? ' a' : ' que em'} {antes}</small></li>{:else}<li class="apoio">Nada confirmado ainda.</li>{/each}</ul>
-      <p class="miudo">O traço escuro é {antes} no mesmo dia. As partes somam {reais(n.valor)}.</p>
+      <ul>{#each n.partes as p, i (p.nome)}<li class="sobe" style:--i={i}><span class="linha larga"><b>{qual === 'entrou' ? formaDe(p.nome) : nomeCategoria(p.nome)}</b><b>{reais(p.valor)}</b></span><Tubo p={p.valor / maior} marca={p.antes ? p.antes / maior : null} cor={qual === 'entrou' ? 'var(--cor)' : 'var(--tinta-2)'} />{#if p.antes}<small>{contra(p, reais)}{p.valor === p.antes ? ' a' : ' que em'} {antes}</small>{:else if n.antes}<small>não apareceu em {antes}</small>{/if}</li>{:else}<li class="apoio">Nada confirmado ainda.</li>{/each}</ul>
+      <p class="miudo">{#if n.antes}O traço escuro é {antes}{d.acabou ? '' : ' no mesmo dia'}.{' '}{/if}As partes somam {reais(n.valor)}.</p>
       <button class="bt todo" onclick={() => rota.vai(`/caixa?mes=${d.mes}&ver=${qual}`)}>Ver os lançamentos no caixa</button>
       {#if !d.acabou}<p class="miudo meio">O caixa mostra também o dia de hoje.</p>{/if}
     {:else if qual === 'sobra'}

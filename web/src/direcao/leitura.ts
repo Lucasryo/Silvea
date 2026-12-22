@@ -6,10 +6,12 @@ import { plural, primeiro } from '../nucleo/texto';
 import type { Centavos } from '../nucleo/tipos';
 
 type Reais = (v: Centavos) => string;
-/** `R$ 10.000 a mais`, `R$ 300 a menos`, `igual`. */
-export const contra = (p: Par, reais: Reais): string => (p.valor === p.antes ? 'igual' : `${reais(Math.abs(p.valor - p.antes))} a ${p.valor > p.antes ? 'mais' : 'menos'}`);
+/** `R$ 10.000 a mais`, `R$ 300 a menos`, `igual`. Sem nada antes, não há o que comparar. */
+export const contra = (p: Par, reais: Reais): string => (!p.antes ? '' : p.valor === p.antes ? 'igual' : `${reais(Math.abs(p.valor - p.antes))} a ${p.valor > p.antes ? 'mais' : 'menos'}`);
+/** Mês sem nenhum horário marcado é mês sem uso do sistema, não agenda vazia. */
+export const temAntes = (a: Pick<Atende, 'antes'>): boolean => a.antes.abertas_min > 0 && a.antes.horarios > 0;
 /** Ocupação que caiu dez pontos ou mais, com horas abertas nos dois meses. */
-export const caiu = (a: Atende): boolean => a.abertas_min > 0 && a.antes.abertas_min > 0 && a.antes.ocupacao - a.ocupacao >= 1000;
+export const caiu = (a: Atende): boolean => a.abertas_min > 0 && temAntes(a) && a.antes.ocupacao - a.ocupacao >= 1000;
 export const faltas = (h: { horarios: number; faltas: number }): number => (h.horarios ? Math.round((h.faltas * 10_000) / h.horarios) : 0);
 
 /** `do Dr. Davi`, `da Dra. Marina`, `de Paula`. */
@@ -17,13 +19,13 @@ export const daPessoa = (n: string): string => (n.startsWith('Dr. ') ? `do ${n}`
 const alta = (t: string): string => t[0]!.toUpperCase() + t.slice(1);
 const NUMEROS = ['', 'um', 'dois', 'três', 'quatro', 'cinco'];
 /** Uma frase que já diz se está tudo bem, e onde não está. A comparação é por dia aberto, nunca só o total. */
-export function manchete(d: Direcao): string {
+export function manchete(d: Direcao, reais: Reais): string {
   const [m, a] = [alta(nomeMes(d.mes)), nomeMes(somaMes(d.mes, -1))];
   if (!d.ate) return `${m} começa a contar amanhã`;
   const v = d.entrou.variacao;
   const cai = d.agenda.profissionais.filter(caiu);
-  const porem = cai.length === 1 ? `, menos a agenda ${daPessoa(cai[0]!.curto)}` : '';
-  if (v === null) return `${m} já tem movimento`;
+  const porem = cai.length === 1 ? `, menos a agenda ${daPessoa(cai[0]!.curto)}` : cai.length ? ', mas a agenda esvaziou' : '';
+  if (v === null) return d.acabou ? `${m} ${d.sobra.valor < 0 ? `ficou devendo ${reais(-d.sobra.valor)}` : `deixou ${reais(d.sobra.valor)}`}` : `${m} já tem ${reais(d.entrou.valor)}`;
   const verbo = d.acabou ? 'foi' : 'está';
   if (v >= 300) return `${m} ${verbo} melhor que ${a}${porem}`;
   if (v <= -300) return `${m} ${verbo} atrás de ${a}`;

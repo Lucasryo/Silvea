@@ -6,15 +6,10 @@
   import Gota from '../pecas/Gota.svelte';
   import Icone from '../pecas/Icone.svelte';
   import Selo from '../pecas/Selo.svelte';
-  import Documento from './Documento.svelte';
-  import Orcamento from './Orcamento.svelte';
   import { chama, insiste } from './porta';
-  import Preconsulta from './Preconsulta.svelte';
-  import Receita from './Receita.svelte';
   import { leData, mascaraData } from './respostas';
   import { tela } from './tela.svelte';
   import type { Aberto } from './tipos';
-  import Vez from './Vez.svelte';
 
   const { tem }: { tem: boolean } = $props();
   let clinica = $state.raw<Clinica | null>(null);
@@ -48,15 +43,18 @@
   const dia = $derived(leData(data));
 </script>
 
+{#snippet espera()}<div class="espera" role="status"><Gota t={44} /><span class="so-leitor">Abrindo</span></div>{/snippet}
+{#snippet caiu()}<div class="corpo"><h1>A internet caiu no meio.</h1><button class="bt tinta" onclick={() => location.reload()}>Tentar de novo</button></div>{/snippet}
 <div class={['agua', { cheia: tela.nivel >= 1 }]} aria-hidden="true" style:transform="translateY({Math.round((1 - tela.nivel) * 100)}%)"><svg viewBox="0 0 760 28" preserveAspectRatio="none" style:transform="translateX({tela.vira ? -8 : 0}%)"><path d="M0 28V15C63 0 127 0 190 13S317 27 380 14 507 0 570 13 697 27 760 14V28Z" /></svg></div>
 <main class={['p', { letra: tela.letra, cheia: tela.nivel >= 1 }]}>
   {#if clinica}
     {#if !tela.passo}<header class="linha"><Selo {clinica} t={38} /><b>{clinica.nome}</b></header>{/if}
-    {#if aberto?.assunto === 'preconsulta'}<Preconsulta {clinica} nome={aberto.paciente} inicial={aberto.preconsulta} />
-    {:else if aberto?.assunto === 'chegada'}<Vez {clinica} nome={aberto.paciente} inicial={aberto.chegada} />
-    {:else if aberto?.assunto === 'documento'}<Documento {clinica} inicial={aberto.documento} />
-    {:else if aberto?.assunto === 'orcamento'}<Orcamento {clinica} nome={aberto.paciente} o={aberto.orcamento} />
-    {:else if aberto?.assunto === 'receita'}<Receita {clinica} nome={aberto.paciente} r={aberto.receita} />
+    {#if aberto?.assunto === 'preconsulta'}{#await import('./Preconsulta.svelte')}{@render espera()}{:then m}<m.default {clinica} nome={aberto.paciente} inicial={aberto.preconsulta} />{:catch}{@render caiu()}{/await}
+    {:else if aberto?.assunto === 'chegada'}{#await import('./Vez.svelte')}{@render espera()}{:then m}<m.default {clinica} nome={aberto.paciente} inicial={aberto.chegada} />{:catch}{@render caiu()}{/await}
+    {:else if aberto?.assunto === 'documento'}{#await import('./Documento.svelte')}{@render espera()}{:then m}<m.default {clinica} inicial={aberto.documento} />{:catch}{@render caiu()}{/await}
+    {:else if aberto?.assunto === 'orcamento'}{#await import('./Orcamento.svelte')}{@render espera()}{:then m}<m.default {clinica} nome={aberto.paciente} o={aberto.orcamento} />{:catch}{@render caiu()}{/await}
+    {:else if aberto?.assunto === 'opiniao'}{#await import('./Opiniao.svelte')}{@render espera()}{:then m}<m.default {clinica} nome={aberto.paciente} inicial={aberto.opiniao} />{:catch}{@render caiu()}{/await}
+    {:else if aberto?.assunto === 'receita'}{#await import('./Receita.svelte')}{@render espera()}{:then m}<m.default {clinica} nome={aberto.paciente} r={aberto.receita} />{:catch}{@render caiu()}{/await}
     {:else if !tem}
       <div class="corpo sobe"><h1>Falta um pedaço do endereço.</h1><p class="diz">Aponte a câmera para o código de novo, ou toque outra vez na mensagem que a clínica mandou.</p></div>
     {:else if pedeData}
@@ -68,10 +66,10 @@
         {#if errou && erro}<p class="apoio">Depois de cinco datas erradas, este endereço para de abrir.</p>{/if}
         <div class="chao"><button class="bt tinta todo" disabled={!dia || indo}>{indo ? 'Abrindo' : 'Abrir'}</button></div>
       </form>
-    {:else}<div class="espera" role="status"><Gota t={44} /><span class="so-leitor">Abrindo</span></div>{/if}
+    {:else}{@render espera()}{/if}
     <footer class="linha sem-papel"><Gota t={15} /><span>feito com silvea</span></footer>
   {:else if erro}<div class="corpo"><h1>Não deu para abrir.</h1><p class="erro" role="alert">{erro}</p><button class="bt tinta" onclick={() => location.reload()}>Tentar de novo</button></div>
-  {:else}<div class="espera" role="status"><Gota t={44} /><span class="so-leitor">Abrindo</span></div>{/if}
+  {:else}{@render espera()}{/if}
 </main>
 {#if tela.semRede}<p class="rede" role="status"><Icone nome="semrede" t={18} />Sem internet. Assim que voltar, continua sozinho.</p>{/if}
 

@@ -14,7 +14,7 @@
    * Leva algo para o celular do paciente. O endereço tem um segredo que só aparece aqui, uma vez:
    * vive na memória deste cartão e some com ele. O sistema não manda nada sozinho, e a tela diz isso.
    */
-  interface Props { assunto: 'documento' | 'receita' | 'orcamento' | 'preconsulta' | 'chegada'; id: Id; nome: string; de: Origem; onfecha: () => void; onpronto?: () => void }
+  interface Props { assunto: 'documento' | 'receita' | 'orcamento' | 'preconsulta' | 'chegada' | 'opiniao'; id: Id; nome: string; de: Origem; onfecha: () => void; onpronto?: () => void }
   const { assunto, id, nome, de, onfecha, onpronto }: Props = $props();
   const DIZ = {
     documento: ['Abrir no celular', 'ler e assinar o documento'],
@@ -22,6 +22,7 @@
     orcamento: ['Orçamento no celular', 'ver o orçamento e responder'],
     preconsulta: ['Antes da consulta', 'contar como está e avisar que chegou'],
     chegada: ['Avisar que chegou', 'avisar que chegou e ver a vez'],
+    opiniao: ['Como foi a consulta?', 'dar uma nota e, se quiser, contar por quê'],
   };
   let link = $state.raw<{ url: string; expira_em: string } | null>(null);
   let erro = $state('');

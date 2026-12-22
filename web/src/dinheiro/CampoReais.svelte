@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { leReais, noCampo } from '../nucleo/dinheiro';
   import type { Centavos } from '../nucleo/tipos';
 
@@ -12,14 +13,18 @@
   const lido = $derived(leReais(texto));
   const ruim = $derived(saiu && texto.trim() !== '' && lido === null);
   // Quando o valor muda por fora (um atalho, por exemplo), o campo acompanha.
+  // Só `valor` acorda isto: se o texto acordasse, cada tecla voltaria atrás antes de avisar quem está fora.
   $effect(() => {
-    if (valor !== leReais(texto) && !(valor === null && texto.trim() !== '')) texto = noCampo(valor);
+    const v = valor;
+    untrack(() => {
+      if (v !== leReais(texto) && !(v === null && texto.trim() !== '')) texto = noCampo(v);
+    });
   });
 </script>
 
 <div class="campo">
   <label for={id} class={{ 'so-leitor': escondido }}>{rotulo}</label>
-  <span class="caixa"><i aria-hidden="true">R$</i><input {id} class="entrada" inputmode="decimal" autocomplete="off" placeholder="0" bind:value={texto} aria-invalid={ruim ? 'true' : undefined} aria-describedby={ruim || apoio ? `${id}d` : undefined} data-foco={foco || undefined} oninput={() => { saiu = false; onmuda(leReais(texto)); }} onblur={() => { saiu = true; if (lido !== null) texto = noCampo(lido); }} /></span>
+  <span class="caixa"><i aria-hidden="true">R$</i><input {id} class="entrada" inputmode="decimal" autocomplete="off" placeholder="0" value={texto} aria-invalid={ruim ? 'true' : undefined} aria-describedby={ruim || apoio ? `${id}d` : undefined} data-foco={foco || undefined} oninput={(e) => { saiu = false; texto = e.currentTarget.value; onmuda(leReais(texto)); }} onblur={() => { saiu = true; if (lido !== null) texto = noCampo(lido); }} /></span>
   {#if ruim}<p class="erro" id="{id}d" role="alert">Escreva só o valor, como 1.250 ou 80,50.</p>{:else if apoio}<p class="miudo" id="{id}d">{apoio}</p>{/if}
 </div>
 

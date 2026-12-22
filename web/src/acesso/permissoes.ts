@@ -1,0 +1,93 @@
+import type { Cargo } from '../nucleo/tipos';
+
+/** Cada permissão dita como a clínica fala. Quem decide o que ela abre é o servidor. */
+export interface Perm { id: string; g: string; nome: string; diz: string; saude?: boolean }
+export const GRUPOS: { v: string; t: string }[] = [
+  { v: 'agenda', t: 'Agenda e balcão' },
+  { v: 'pac', t: 'Cadastro do paciente' },
+  { v: 'clin', t: 'Dado de saúde' },
+  { v: 'fin', t: 'Dinheiro' },
+  { v: 'fat', t: 'Convênios' },
+  { v: 'dir', t: 'Direção' },
+];
+const p = (id: string, g: string, nome: string, diz: string): Perm => ({ id, g, nome, diz });
+export const PERMS: Perm[] = [
+  p('VerAgenda', 'agenda', 'Ver a agenda', 'A agenda, a fila do dia e a primeira tela.'),
+  p('EditarAgenda', 'agenda', 'Marcar e remarcar', 'Marcar, remarcar e cancelar horário.'),
+  p('MovimentarFila', 'agenda', 'Mover a fila', 'Registrar chegada, chamar e concluir. Não marca horário.'),
+  p('ColherAssinaturaPaciente', 'agenda', 'Colher assinatura do paciente', 'Declaração, termo e link para o celular.'),
+  p('VerFichaPaciente', 'pac', 'Ver a ficha', 'Contato, convênio e autorizações. Nada das consultas.'),
+  p('EditarPaciente', 'pac', 'Cadastrar e mudar paciente', 'Dados da ficha e o que a pessoa autorizou.'),
+  p('VerDocumentos', 'pac', 'Abrir os documentos', 'Só as folhas que os outros acessos alcançam.'),
+  p('AnonimizarDados', 'pac', 'Anonimizar um paciente', 'A pedido da própria pessoa. Não tem volta.'),
+  { ...p('VerProntuario', 'clin', 'Ler o prontuário', 'Evolução, alergias e receitas. Cada leitura fica registrada.'), saude: true },
+  { ...p('EditarProntuario', 'clin', 'Escrever no prontuário', 'Evolução, alergias e medidas.'), saude: true },
+  { ...p('Prescrever', 'clin', 'Prescrever', 'Receita, atestado e pedido de exame, com a própria assinatura.'), saude: true },
+  { ...p('ChecarInfusao', 'clin', 'Checar a infusão', 'Afirma que o prescrito foi feito.'), saude: true },
+  p('VenderPacote', 'fin', 'Fazer orçamento', 'Montar, enviar e fechar com o paciente.'),
+  p('VerFinanceiro', 'fin', 'Ver o caixa', 'Entradas, saídas, contas e repasses.'),
+  p('EditarFinanceiro', 'fin', 'Lançar no caixa', 'Lançar, confirmar e cancelar.'),
+  p('VerFaturamento', 'fat', 'Ver os convênios', 'Guias, pendências e lotes. Só leitura.'),
+  p('LancarAtendimento', 'fat', 'Lançar atendimento', 'Cria a guia pela regra do convênio.'),
+  p('BaixarGuia', 'fat', 'Dar baixa em guia', 'Registra que o convênio pagou.'),
+  p('EstornarBaixa', 'fat', 'Estornar uma baixa', 'Desfaz a baixa que outra pessoa deu.'),
+  p('RegistrarGlosa', 'fat', 'Registrar e recorrer de glosa', 'Abre o prazo do recurso.'),
+  p('GerenciarLotesTiss', 'fat', 'Enviar lote ao convênio', 'Guia que foi num lote não entra em outro.'),
+  p('MarcarNaoConformidade', 'fat', 'Decidir não cobrar', 'Faz uma pendência sumir sem cobrar.'),
+  p('ConfigurarFaturamento', 'fat', 'Configurar convênios e preços', 'Vale para todos.'),
+  p('DispensarRodadaPendencias', 'fat', 'Entrar sem resolver pendências', 'Para quem confere, não para quem cobra.'),
+  p('VerIndicadores', 'dir', 'Ver os números', 'Direção, relatórios e opinião dos pacientes.'),
+  p('DefinirMetas', 'dir', 'Definir as metas', 'Criar e mudar o alvo do mês.'),
+  p('GerenciarCampanhas', 'dir', 'Cuidar das mensagens', 'Confirmação, pesquisa e retorno.'),
+  p('GerenciarEquipe', 'dir', 'Cuidar da rotina', 'Horários, feriados, mural, estoque e tarefas de todos.'),
+  p('GerenciarUsuarios', 'dir', 'Dar e tirar acessos', 'Criar pessoa, mudar cargo e encerrar acesso.'),
+  p('VerAuditoria', 'dir', 'Ler o histórico', 'Quem fez o quê, e a que horas.'),
+  p('ConfigurarModulos', 'dir', 'Configurar o sistema', 'Módulos, regras, marca e ajustes.'),
+];
+const A = ['VerAgenda', 'MovimentarFila', 'VerFichaPaciente'];
+/** O ponto de partida de cada cargo, igual ao servidor. */
+export const DO_CARGO: Record<Cargo, string[]> = {
+  Recepcao: [...A, 'EditarAgenda', 'EditarPaciente', 'VerDocumentos', 'VenderPacote', 'LancarAtendimento', 'ColherAssinaturaPaciente', 'GerenciarCampanhas'],
+  Profissional: [...A, 'VerProntuario', 'EditarProntuario', 'VerDocumentos', 'ColherAssinaturaPaciente', 'Prescrever'],
+  Enfermagem: [...A, 'VerProntuario', 'ColherAssinaturaPaciente', 'ChecarInfusao'],
+  Financeiro: ['VerAgenda', 'VerFichaPaciente', 'VerDocumentos', 'VenderPacote', 'VerFinanceiro', 'EditarFinanceiro'],
+  Gerencia: PERMS.filter((x) => !x.saude).map((x) => x.id),
+};
+export const DIZ_CARGO: Record<Cargo, string> = {
+  Recepcao: 'Marca, recebe, cadastra e faz orçamento',
+  Profissional: 'Atende, prescreve e assina',
+  Enfermagem: 'Prepara, checa e lê o prontuário',
+  Financeiro: 'Cuida do caixa e dos orçamentos',
+  Gerencia: 'Cuida da casa, sem ler prontuário',
+};
+export interface Acesso { cargo: Cargo; mais: string[]; menos: string[] }
+export type Estado = 'cargo' | 'mais' | 'menos' | 'nao';
+export const estado = (a: Acesso, id: string): Estado => (a.mais.includes(id) ? 'mais' : a.menos.includes(id) ? 'menos' : DO_CARGO[a.cargo].includes(id) ? 'cargo' : 'nao');
+export const efetivas = (a: Acesso): string[] => PERMS.filter((x) => ['cargo', 'mais'].includes(estado(a, x.id))).map((x) => x.id);
+/** Liga ou desliga uma, sempre dizendo a diferença em relação ao cargo. */
+export function vira(a: Acesso, id: string): Acesso {
+  const e = estado(a, id);
+  if (e === 'mais') return { ...a, mais: a.mais.filter((x) => x !== id) };
+  if (e === 'menos') return { ...a, menos: a.menos.filter((x) => x !== id) };
+  return e === 'cargo' ? { ...a, menos: [...a.menos, id] } : { ...a, mais: [...a.mais, id] };
+}
+/** Trocar de cargo guarda só a diferença que ainda é diferença. */
+export const noCargo = (a: Acesso, cargo: Cargo): Acesso => ({ cargo, mais: a.mais.filter((x) => !DO_CARGO[cargo].includes(x)), menos: a.menos.filter((x) => DO_CARGO[cargo].includes(x)) });
+export const igual = (a: Acesso, b: Acesso): boolean => a.cargo === b.cargo && [...a.mais].sort().join() === [...b.mais].sort().join() && [...a.menos].sort().join() === [...b.menos].sort().join();
+
+/** Combinações que pedem um segundo olhar. Avisam, não proíbem. */
+export function alertas(a: Acesso): { id: string; titulo: string; texto: string; tira: string }[] {
+  const t = new Set(efetivas(a));
+  const r: { id: string; titulo: string; texto: string; tira: string }[] = [];
+  if (t.has('VerProntuario') && (a.cargo === 'Recepcao' || a.cargo === 'Financeiro' || a.cargo === 'Gerencia')) r.push({ id: 'saude', titulo: 'Lê dado de saúde sem atender', texto: 'Só faz sentido se esta pessoa também cuida de paciente. Cada leitura fica no histórico.', tira: 'VerProntuario' });
+  if (t.has('Prescrever') && t.has('ChecarInfusao')) r.push({ id: 'duas', titulo: 'Prescreve e checa', texto: 'Na infusão são duas pessoas: quem prescreve não checa a própria folha.', tira: 'ChecarInfusao' });
+  if (a.cargo !== 'Gerencia' && a.cargo !== 'Financeiro' && t.has('VenderPacote') && t.has('EditarFinanceiro')) r.push({ id: 'caixa', titulo: 'Vende e também lança no caixa', texto: 'Peça para outra pessoa conferir o fechamento do dia.', tira: 'EditarFinanceiro' });
+  if (a.cargo !== 'Gerencia' && t.has('GerenciarUsuarios')) r.push({ id: 'chave', titulo: 'Pode dar acesso a outras pessoas', texto: 'É a chave da casa. Em geral fica só com a gerência.', tira: 'GerenciarUsuarios' });
+  return r;
+}
+
+const PALAVRAS = ['lago', 'pedra', 'folha', 'ponte', 'nuvem', 'milho', 'barco', 'areia', 'campo', 'verde', 'janela', 'vento', 'trilha', 'fonte', 'praia', 'serra', 'limao', 'canto', 'farol', 'ninho', 'cesta', 'ramo', 'telha', 'rio', 'manga', 'pinho', 'corda', 'vela', 'monte', 'garoa', 'cacto', 'forno'];
+/** Senha para ditar ao telefone: três palavras e três números. A pessoa troca depois. */
+export function senhaNova(sorteia: (n: number) => number = (n) => crypto.getRandomValues(new Uint32Array(1))[0]! % n): string {
+  return [...Array.from({ length: 3 }, () => PALAVRAS[sorteia(PALAVRAS.length)]!), String(100 + sorteia(900))].join('-');
+}

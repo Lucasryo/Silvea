@@ -295,6 +295,48 @@ button.carta:hover:not(:disabled) {
   overscroll-behavior: contain;
 }
 
+/* Escolha curta entre poucas. */
+.pilula {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--linha-forte);
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color 180ms, border-color 180ms;
+}
+.pilula:hover:not(:disabled) {
+  background: var(--nevoa);
+}
+.pilula[aria-checked='true'],
+.pilula[aria-pressed='true'] {
+  border-color: var(--cor);
+  background: var(--suave);
+  color: var(--link);
+  font-weight: 600;
+}
+
+/* Palavra que se toca para mudar: a frase é o próprio controle. */
+.trecho {
+  display: inline;
+  padding: 9px 2px;
+  margin: -9px 0;
+  border-radius: 6px;
+  color: var(--link);
+  font-weight: 600;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-decoration-color: color-mix(in srgb, var(--cor) 45%, transparent);
+  text-underline-offset: 5px;
+  transition: text-decoration-color 180ms, background-color 180ms;
+}
+.trecho:hover {
+  background: var(--suave);
+  text-decoration-color: var(--cor);
+}
+
 /* Movimento: nasce, assenta e sai */
 @keyframes sobe {
   from {

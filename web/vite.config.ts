@@ -1,5 +1,8 @@
 import { svelte } from '@sveltejs/vite-plugin-svelte';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
+
+const aqui = (f: string): string => fileURLToPath(new URL(f, import.meta.url));
 
 export default defineConfig({
   plugins: [svelte()],
@@ -13,6 +16,8 @@ export default defineConfig({
     modulePreload: { polyfill: false },
     manifest: true,
     reportCompressedSize: false,
+    // Duas portas: a equipe e, em /p, o celular do paciente, que não baixa nada do sistema.
+    rollupOptions: { input: { equipe: aqui('index.html'), paciente: aqui('p/index.html') } },
   },
   server: {
     allowedHosts: ['.localhost'],

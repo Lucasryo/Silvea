@@ -29,15 +29,19 @@ function linha(nome, peso, teto) {
   console.log(`${passou ? 'PASSOU' : 'ok    '} ${kb(peso)}${teto ? ` de ${kb(teto)}` : ''}  ${nome}`);
 }
 
-const entrada = Object.keys(m).find((k) => m[k].isEntry);
+const entrada = 'index.html';
 const base = junto(entrada);
 const html = pesa('index.html');
 const primeira = junto('src/telas/Entrar.svelte', new Set(base));
 linha('primeira tela (entrar)', html + soma(primeira), PRIMEIRA);
 for (const chave of Object.keys(m).filter((k) => m[k].isDynamicEntry && k !== 'src/telas/Entrar.svelte')) {
-  const novos = [...junto(chave, new Set())].filter((f) => !base.has(f));
+  // Peça que só abre de dentro de uma tela não baixa de novo o que a tela já trouxe.
+  const donas = Object.keys(m).filter((k) => m[k].dynamicImports?.includes(chave));
+  const jaVeio = donas.length ? donas.map((k) => junto(k, new Set())).reduce((a, b) => a.intersection(b)) : base;
+  const novos = [...junto(chave, new Set())].filter((f) => !base.has(f) && !jaVeio.has(f));
   linha(chave, soma(novos), CADA);
 }
+linha('celular do paciente, inteiro', pesa('p/index.html') + soma(junto('p/index.html')), CADA);
 for (const e of Object.values(m)) {
   if (e.file.endsWith('.woff2')) linha('fonte', pesa(e.file), FONTE);
   if (e.file.endsWith('.bin')) linha(`modelo ${e.src}`, pesa(e.file), e.src?.includes('pele') ? PELE : 0);

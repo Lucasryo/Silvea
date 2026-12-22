@@ -7,7 +7,7 @@ use std::{
 };
 
 use axum::{Json, extract::State};
-use nucleo::{App, Erro, Permissao, Resposta, Sessao, banco::Tx, erro::Busca, sessao::Quem};
+use nucleo::{App, Erro, Resposta, Sessao, banco::Tx, erro::Busca, sessao::Quem};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sqlx::{FromRow, types::Json as Jsonb};
@@ -15,6 +15,7 @@ use time::Date;
 use uuid::Uuid;
 
 use crate::{
+    anotacoes::{self, Anotacao},
     forma::{Dia, Hora, Tabela, Tipo, trecho},
     lista::{NO_ARQUIVO, Periodo, pode, roda},
     modelos::{MODELOS, Modelo},
@@ -189,12 +190,12 @@ pub struct Rdo {
     /// O que é diferente da foto, e quem mexeu depois dela.
     mudou: Vec<Mudou>,
     por_quem: Vec<Mexida>,
+    /// O que nenhum número conta, por quem estava lá.
+    anotacoes: Vec<Anotacao>,
 }
 
 pub async fn le(State(app): State<App>, Quem(s): Quem, Busca(b): Busca<Pedido>) -> Resposta<Json<Rdo>> {
-    if s.exige(Permissao::VerIndicadores).is_err() {
-        s.exige(Permissao::VerFinanceiro)?;
-    }
+    anotacoes::pode(&s)?;
     let fuso = &s.clinica.fuso;
     let mut tx = app.tx(&s).await?;
     let hoje: Dia =
@@ -238,6 +239,7 @@ pub async fn le(State(app): State<App>, Quem(s): Quem, Busca(b): Busca<Pedido>) 
         Some((_, em)) if !mudou.is_empty() => quem_mexeu(&mut tx, fuso, dia, *em).await?,
         _ => vec![],
     };
+    let anotacoes = anotacoes::do_dia(&mut tx, &s, dia).await?;
     tx.commit().await?;
     do_dia.tabelas.retain(|k, _| TABELAS.contains(k));
     Ok(Json(Rdo {
@@ -248,6 +250,7 @@ pub async fn le(State(app): State<App>, Quem(s): Quem, Busca(b): Busca<Pedido>) 
         tabelas: do_dia.tabelas,
         mudou,
         por_quem,
+        anotacoes,
     }))
 }
 

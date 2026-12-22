@@ -110,6 +110,14 @@
       novo(undefined, m.paciente, m.tipo_id);
     });
   });
+  $effect(() => {
+    const id = pedidos.muda;
+    if (!id || !agenda.pronta) return;
+    untrack(() => {
+      pedidos.muda = null;
+      muda(id);
+    });
+  });
   /** O que está na tela, no controle único do celular. */
   const vendo = $derived(visao.modo === 'semana' ? `Semana, ${agenda.prof(visao.profId)?.curto ?? ''}` : visao.por === 'prof' ? 'Dia, por profissional' : 'Dia, por sala');
   const curto = $derived(visao.modo === 'semana' ? visao.titulo : `${alta(SEMANA[diaDaSemana(visao.dia)]!)}, ${Number(visao.dia.slice(8))} de ${MESES[+visao.dia.slice(5, 7) - 1]!.slice(0, 3)}`);

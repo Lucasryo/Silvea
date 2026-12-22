@@ -16,7 +16,7 @@
   import { comSinal, reais } from '../nucleo/dinheiro';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
-  import { alta, diaCurto, diaFalado, diaLongo, somaDias } from '../nucleo/tempo';
+  import { alta, diaCurto, diaDaSemana, diaFalado, diaLongo, SEMANA, somaDias } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
   import type { Dia, Lista } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
@@ -100,13 +100,13 @@
           <ul class="fila">
             {#each fila.slice(0, espera) as l, i (l.id)}
               <li class={['cartao carta sobe', { vivo: i === 0, tarde: l.dia < sessao.hoje }]} style:--i={i}>
-                <button class="cresce" onclick={(e) => ver(l, origemDe(e))}><small class={['corta', { atrasa: l.dia < sessao.hoje }]}>{l.dia < sessao.hoje ? `Era ${diaFalado(l.dia, sessao.hoje) === 'ontem' ? 'ontem' : `em ${diaCurto(l.dia)}`}` : alta(diaFalado(l.dia, sessao.hoje))}{l.parcelas && l.parcelas > 1 ? `, ${l.parcela} de ${l.parcelas}` : ''}</small><b class="corta">{l.paciente?.nome ?? l.descricao}</b>{#if l.paciente}<small class="corta">{l.descricao}</small>{/if}</button>
+                <button class="cresce" onclick={(e) => ver(l, origemDe(e))}><small class={['corta', { atrasa: l.dia < sessao.hoje }]}>{l.dia < sessao.hoje ? `Era ${diaFalado(l.dia, sessao.hoje) === 'ontem' ? 'ontem' : `em ${diaCurto(l.dia)}`}` : diaFalado(l.dia, sessao.hoje).startsWith('hoje') || diaFalado(l.dia, sessao.hoje).startsWith('amanhã') ? alta(diaFalado(l.dia, sessao.hoje)) : `${alta(SEMANA[diaDaSemana(l.dia)]!)}, ${diaCurto(l.dia)}`}{l.parcelas && l.parcelas > 1 ? `, ${l.parcela} de ${l.parcelas}` : ''}</small><b class="corta">{l.paciente?.nome ?? l.descricao}</b>{#if l.paciente}<small class="corta">{l.descricao}</small>{/if}</button>
                 <span class="quanto">{l.tipo === 'saida' ? '\u2212 ' : ''}{reais(l.valor)}</span>
                 {#if edita}<button class="bt" aria-label="{l.tipo === 'entrada' ? 'Entrou' : 'Saiu'}: {l.descricao}, {reais(l.valor)}" onclick={(e) => (pop = { q: 'confirmar', l, de: origemDe(e) })}>{l.tipo === 'entrada' ? 'Entrou' : 'Saiu'}</button>{/if}
               </li>
             {:else}<li class="apoio">O que for lançado ou nascer de um orçamento fechado aparece aqui.</li>{/each}
           </ul>
-          {#if fila.length > espera}<button class="bt todo" onclick={() => (espera += 20)}>Mostrar mais {Math.min(20, fila.length - espera)}</button>{/if}
+          {#if fila.length > espera}<button class="bt todo mais" onclick={() => (espera += 20)}>Mostrar mais {Math.min(20, fila.length - espera)}</button>{/if}
           {#if !passou}<button class="bt link" onclick={() => vaiMes(somaMes(mes, -1))}>Ver o que ficou de {mesFalado(somaMes(mes, -1), sessao.hoje)}</button>{/if}
         </section>
         <section aria-live="polite">
@@ -254,6 +254,9 @@
   .fila button.cresce {
     min-height: 44px;
   }
+  .mais {
+    margin-top: 10px;
+  }
   .quanto {
     font-size: 17px;
     font-weight: 600;
@@ -289,6 +292,16 @@
     }
     .leito {
       padding: 12px 8px;
+    }
+    .fila li:not(.apoio) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 0 12px;
+    }
+    .fila li > .bt {
+      grid-area: 1 / 2 / 3 / 3;
+      align-self: center;
+      min-width: 88px;
     }
   }
 </style>

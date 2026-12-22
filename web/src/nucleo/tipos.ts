@@ -19,7 +19,8 @@ export type Permissao =
   | 'VerAgenda' | 'EditarAgenda' | 'MovimentarFila' | 'VerFichaPaciente' | 'EditarPaciente'
   | 'VerProntuario' | 'EditarProntuario' | 'Prescrever' | 'ConfigurarModulos' | 'GerenciarUsuarios'
   | 'VerDocumentos' | 'ColherAssinaturaPaciente' | 'VenderPacote' | 'VerFinanceiro' | 'LancarAtendimento'
-  | 'EditarFinanceiro' | 'VerFaturamento' | 'ConfigurarFaturamento' | 'RegistrarGlosa' | 'VerIndicadores' | 'DefinirMetas';
+  | 'EditarFinanceiro' | 'VerFaturamento' | 'ConfigurarFaturamento' | 'RegistrarGlosa' | 'VerIndicadores' | 'DefinirMetas'
+  | 'GerenciarEquipe' | 'VerAuditoria' | 'GerenciarCampanhas';
 export interface Eu {
   usuario: { id: Id; nome: string; email: string; cargo: Cargo; profissional_id: Id | null };
   clinica: Clinica;

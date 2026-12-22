@@ -2,9 +2,8 @@
   import { reais } from '../nucleo/dinheiro';
   import { rota } from '../nucleo/rota.svelte';
   import { alta, diaLongo } from '../nucleo/tempo';
-  import type { Dia } from '../nucleo/tipos';
   import { media, melhor } from './leitura';
-  import type { Centavos } from '../nucleo/tipos';
+  import type { Centavos, Dia } from '../nucleo/tipos';
   /** Quanto entrou em cada dia. Arrastar ou setas escolhem o dia, e o valor aparece em texto. */
   const { v }: { v: { dia: Dia; entrou: Centavos }[] } = $props();
   const top = $derived(Math.max(1, melhor(v)?.entrou ?? 1));
@@ -27,7 +26,7 @@
 </script>
 
 {#if c}
-  <div class="linha larga cima"><span><b>{diz}</b><small>{c === melhor(v) ? 'o melhor dia do mês' : c.entrou >= m ? 'acima da média' : 'abaixo da média'}, que é {reais(m)}</small></span><button class="bt" onclick={() => rota.vai(`/caixa?mes=${c.dia.slice(0, 7)}&dia=${c.dia}`)}>Ver o dia</button></div>
+  <div class="linha larga cima"><span><b>{diz}</b><small>{c === melhor(v) ? 'O melhor dia do mês. A média é' : c.entrou >= m ? 'Acima da média, que é' : 'Abaixo da média, que é'} {reais(m)}</small></span><button class="bt" onclick={() => rota.vai(`/caixa?mes=${c.dia.slice(0, 7)}&dia=${c.dia}`)}>Ver o dia</button></div>
   <div class="dias" role="slider" tabindex="0" aria-label="Dia" aria-valuemin={1} aria-valuemax={v.length} aria-valuenow={i + 1} aria-valuetext={diz} onkeydown={anda}
     onpointerdown={(e) => { puxa = true; e.currentTarget.setPointerCapture(e.pointerId); toca(e); }} onpointermove={(e) => puxa && toca(e)} onpointerup={() => (puxa = false)} onpointercancel={() => (puxa = false)}>
     <span class="media" style:bottom="{(m / top) * 112 + 22}px"></span>
@@ -42,6 +41,9 @@
   b {
     display: block;
     font-weight: 600;
+  }
+  .cima .bt {
+    white-space: nowrap;
   }
   .cima small {
     font-size: 13px;

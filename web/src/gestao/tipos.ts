@@ -1,0 +1,149 @@
+/** O contrato de docs/API-GESTAO.md em tipos, da operação à plataforma. Mudou lá, muda aqui. */
+import type { Cargo, Centavos, Dia, Id, Instante } from '../nucleo/tipos';
+
+export interface Alguem { id: Id; nome: string }
+/** Quem não abre a ficha recebe só `oculto`. */
+export type Citado = Partial<Alguem> & { oculto?: true };
+
+export interface Decisao {
+  id: string;
+  tipo: 'contrato' | 'espera' | 'atraso' | 'passagem' | 'aviso' | 'confirmar' | 'nao_chegou' | 'receita' | 'tarefa' | 'orcamento' | 'estoque' | 'validade' | 'vencido' | 'mensagem';
+  titulo: string;
+  texto: string;
+  hora: Instante | null;
+  acao: { texto: string; tela: string; id: Id | null };
+}
+export interface NaClinica { compromisso_id: Id; paciente_id: Id; nome: string; profissional: string; sala: string | null; situacao: 'chegou' | 'atendimento'; inicio: Instante; ha_min: number | null; dura_min: number }
+export interface Painel {
+  agora: Instante;
+  frase: string;
+  decisoes: Decisao[];
+  na_clinica: NaClinica[];
+  resumo: { em_atendimento: number; esperando: number; por_vir: number; atendidos: number; faltaram: number; texto: string };
+}
+
+export interface Lote { id: Id; lote: string; vence_em: Dia | null; saldo: number; vencido: boolean }
+export interface ItemEstoque {
+  id: Id;
+  nome: string;
+  unidade: string;
+  unidades: string;
+  passo: number;
+  entrega_dias: number;
+  ativo: boolean;
+  saldo: number;
+  vencido: number;
+  uso_por_dia: number;
+  falta_dias: number | null;
+  acaba_em: Dia | null;
+  vence_antes: { lote_id: Id; quantidade: number; vence_em: Dia }[];
+  pedir: boolean;
+  lotes: Lote[];
+  versao: number;
+}
+export type TipoMovimento = 'entrada' | 'uso' | 'perda' | 'contagem';
+export interface Movimento { id: Id; tipo: TipoMovimento; lote: string; quantidade: number; destino: string | null; motivo: string | null; por: string; quando: Instante }
+
+export interface Canal { id: Id; nome: string | null; direta: boolean; pessoas: Alguem[]; novos: number; ultimo: { de: Id; texto: string; enviado_em: Instante } | null; versao: number }
+export type Resposta = 'entendi' | 'ja_vou' | 'feito' | 'em_10';
+export interface Recado {
+  id: Id;
+  de: Alguem;
+  texto: string;
+  paciente: Citado | null;
+  enviado_em: Instante;
+  respostas: { id: Id; nome: string; resposta: Resposta; quando: Instante }[];
+  tarefa: { id: Id; para: string | null; feita_em: Instante | null } | null;
+}
+export interface Tarefa {
+  id: Id;
+  texto: string;
+  de: Alguem;
+  para: Alguem | null;
+  para_cargo: Cargo | null;
+  minha: boolean;
+  paciente: Citado | null;
+  recado_id: Id | null;
+  prazo: Instante | null;
+  feita_em: Instante | null;
+  feita_por: string | null;
+  criada_em: Instante;
+  versao: number;
+}
+export interface Passagem { id: Id; dia: Dia; de: Alguem; para: Alguem; texto: string; tarefas: { id: Id; texto: string; feita_em: Instante | null }[]; criada_em: Instante; lida_em: Instante | null }
+export interface AvisoMural { id: Id; titulo: string; texto: string; de: Alguem; ate: Dia | null; criado_em: Instante; lido_em: Instante | null; leram: number; faltam: Alguem[] | null }
+export interface Mensagem {
+  id: Id;
+  paciente: Citado | null;
+  telefone: string | null;
+  paciente_aceita: boolean | null;
+  texto: string;
+  situacao: 'pronta' | 'aprovada' | 'enviada' | 'cancelada';
+  assunto: 'confirmacao' | 'aviso' | 'retorno';
+  aprovada_por: string | null;
+  criada_em: Instante;
+  aviso: string;
+  versao: number;
+}
+
+export type Aceita = { tipo: 'numero'; min: number; max: number; passo: number; padrao: number } | { tipo: 'opcao'; opcoes: string[]; padrao: string } | { tipo: 'texto'; maximo: number };
+export interface Ajuste { chave: string; nome: string; aceita: Aceita; padrao: number | string; valor: number | string; cumpre: boolean; versao: number }
+export interface Aberta { dia: number; de_min: number; ate_min: number }
+export interface Horarios { dias: Aberta[]; feriados: { dia: Dia; nome: string }[] }
+
+export interface DadosRegra { quando: string; limite: number | null; acao: string; exceto: string | null; profissional_id: Id | null; ligada: boolean; nota: string | null }
+export interface Regra {
+  id: Id;
+  frase: string;
+  quando: string;
+  limite: number | null;
+  acao: string;
+  exceto: string | null;
+  profissional_id: Id | null;
+  ligada: boolean;
+  cumpre: boolean;
+  vencida_por: Id | null;
+  historico: { versao: number; quem: string; quando: Instante; dados: DadosRegra }[];
+  versao: number;
+}
+export interface PecaQuando { id: string; area: string; faixa: { inicial: number; passo: number; min: number; max: number; nome: string } | null; texto: string; cumpre: boolean }
+export interface PecaAcao { id: string; texto: string; fez: string; lado: 'trava' | 'deixa' | null; areas: string[] }
+export interface PecaExceto { id: string; texto: string; sim: string; areas: string[] }
+export interface Regras {
+  itens: Regra[];
+  fixas: { id: string; frase: string; porque: string }[];
+  pecas: { quando: PecaQuando[]; acoes: PecaAcao[]; exceto: PecaExceto[] };
+}
+
+export interface PessoaDaEquipe { id: Id; nome: string; email: string; cargo: Cargo; permissoes: string[]; mais: string[]; menos: string[]; ativo: boolean; tem_pin: boolean; versao: number }
+export interface Registro { id: Id; quando: Instante; usuario: Alguem | null; acao: string; alvo: string; alvo_id: Id | null; detalhe: Record<string, unknown> | null }
+export interface SessaoAberta { id: Id; pessoa: Alguem & { cargo: Cargo }; aparelho: { tipo: 'pc' | 'cel' | 'tab' | 'outro'; nome: string }; desde: Instante; visto_em: Instante; minha: boolean; sinais: { id: 'aparelho_novo' | 'hora'; texto: string }[] }
+export interface Acessos { sessoes: SessaoAberta[]; recusadas: { pessoa: Alguem | null; tentativas: number; presa: boolean; ultima_em: Instante }[] }
+export interface Marca { nome: string; subtitulo: string | null; cor: string; suave: string; logo: string | null; selo: boolean; endereco: string | null; cnpj: string | null; cnes: string | null; versao: number; tirado?: string[] }
+
+export type Finalidade = 'mensagens' | 'campanhas' | 'imagem' | 'pesquisa';
+export interface Consentimento { id: Id; finalidade: Finalidade; aceita: boolean; origem: string; usuario: string | null; quando: Instante }
+/** Nulo é que ninguém perguntou, e não vale como sim. */
+export interface Consentimentos { atual: Record<Finalidade, Consentimento | null>; itens: Consentimento[] }
+
+export type SituacaoClinica = 'implantacao' | 'ativa' | 'atencao' | 'suspensa' | 'encerrada';
+export interface ClinicaDaPlataforma {
+  id: Id;
+  nome: string;
+  slug: string;
+  endereco: string;
+  cor: string;
+  area: string | null;
+  situacao: SituacaoClinica;
+  passo: number;
+  aviso: string | null;
+  plano: { id: string; nome: string };
+  responsavel: string;
+  desde: Dia;
+  usuarios: number;
+  modulos: string[];
+  usada_em: Instante | null;
+  versao: number;
+}
+export interface Plano { id: string; nome: string; preco: Centavos; usuarios_ate: number | null }
+export interface RegistroPlataforma { id: Id; quando: Instante; acao: string; quem: string | null; clinica: string | null; detalhe: Record<string, unknown> | null }

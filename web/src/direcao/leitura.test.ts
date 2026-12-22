@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Atende, Direcao } from '../dinheiro/tipos';
-import { caiu, decisoes, escala, eSe, faltas, manchete, media, melhor, porque } from './leitura';
+import { caiu, contra, decisoes, escala, eSe, faltas, manchete, media, melhor, porque } from './leitura';
 
 const reais = (v: number): string => `R$ ${v / 100}`;
 const h = (ocupacao: number, m = 0): { abertas_min: number; ocupadas_min: number; ocupacao: number; horarios: number; faltas: number } => ({ abertas_min: 1000, ocupadas_min: ocupacao / 10, ocupacao, horarios: 50, faltas: m });
@@ -15,10 +15,11 @@ const base = (m: Partial<Direcao> = {}): Direcao => ({
 
 describe('frase da direção', () => {
   it('diz o ritmo por dia aberto e onde não vai bem', () => {
-    expect(manchete(base())).toBe('Dezembro está no ritmo de novembro, menos a agenda do Dr. Davi');
-    expect(manchete(base({ entrou: { valor: 1, antes: 1, variacao: -900, partes: [] } }))).toBe('Dezembro está atrás de novembro');
-    expect(manchete(base({ acabou: true, entrou: { valor: 1, antes: 1, variacao: 900, partes: [] }, agenda: { ...h(1), antes: h(1), profissionais: [] } }))).toBe('Dezembro foi melhor que novembro');
-    expect(manchete(base({ ate: null }))).toMatch(/começa a contar amanhã/);
+    expect(manchete(base(), reais)).toBe('Dezembro está no ritmo de novembro, menos a agenda do Dr. Davi');
+    expect(manchete(base({ entrou: { valor: 1, antes: 1, variacao: -900, partes: [] } }), reais)).toBe('Dezembro está atrás de novembro');
+    expect(manchete(base({ acabou: true, entrou: { valor: 1, antes: 1, variacao: 900, partes: [] }, agenda: { ...h(1), antes: h(1), profissionais: [] } }), reais)).toBe('Dezembro foi melhor que novembro');
+    expect(manchete(base({ acabou: true, entrou: { valor: 1, antes: 0, variacao: null, partes: [] } }), reais)).toBe('Dezembro deixou R$ 32964');
+    expect(manchete(base({ ate: null }), reais)).toMatch(/começa a contar amanhã/);
   });
   it('conta os dias abertos a mais antes de dizer que cresceu', () => {
     expect(porque(base(), reais)).toBe('Entraram R$ 85000 até ontem, R$ 10000 a mais que em novembro até o mesmo dia. Dezembro teve dois dias abertos a mais: por dia, está igual.');
@@ -43,6 +44,10 @@ describe('contas de desenho', () => {
     expect(caiu(quem('a', 6000, 7600))).toBe(true);
     expect(caiu(quem('a', 7000, 7600))).toBe(false);
     expect(caiu({ ...quem('a', 0, 7600), abertas_min: 0 })).toBe(false);
+    expect(caiu({ ...quem('a', 0, 7600), antes: { ...h(7600), horarios: 0 } })).toBe(false);
+  });
+  it('comparar com zero não vira crescimento', () => {
+    expect([contra({ valor: 5, antes: 0 }, reais), contra({ valor: 500, antes: 500 }, reais), contra({ valor: 200, antes: 500 }, reais)]).toEqual(['', 'igual', 'R$ 3 a menos']);
   });
   it('faltas, média e melhor dia não quebram com nada', () => {
     expect(faltas({ horarios: 0, faltas: 0 })).toBe(0);

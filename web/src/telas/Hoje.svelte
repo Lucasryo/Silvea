@@ -1,0 +1,158 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { agenda } from '../agenda/estado.svelte';
+  import PopCompromisso from '../agenda/PopCompromisso.svelte';
+  import { Fonte, vigia } from '../dinheiro/fonte.svelte';
+  import type { AvisoMural, Painel } from '../gestao/tipos';
+  import Anota from '../interno/Anota.svelte';
+  import PopMensagens from '../interno/PopMensagens.svelte';
+  import PopReceber from '../interno/PopReceber.svelte';
+  import { le, pede } from '../nucleo/api';
+  import { avisos } from '../nucleo/avisos.svelte';
+  import { pedidos } from '../nucleo/pedidos.svelte';
+  import { rota } from '../nucleo/rota.svelte';
+  import { aoVivo, sessao } from '../nucleo/sessao.svelte';
+  import { alta, diaLongo, saudacao } from '../nucleo/tempo';
+  import { primeiro } from '../nucleo/texto';
+  import type { Compromisso, Id } from '../nucleo/tipos';
+  import Clinica from '../painel/Clinica.svelte';
+  import Decisoes from '../painel/Decisoes.svelte';
+  import Dinheiro from '../painel/Dinheiro.svelte';
+  import Faixas from '../painel/Faixas.svelte';
+  import Proxima from '../painel/Proxima.svelte';
+  import Icone from '../pecas/Icone.svelte';
+  import type { Origem } from '../pecas/lugar';
+  import PopLink from '../pecas/PopLink.svelte';
+  import Vazio from '../pecas/Vazio.svelte';
+
+  /** A primeira tela de todo cargo: o que espera por esta pessoa, quem está na clínica e o dia correndo. */
+  const f = new Fonte(() => le<Painel>('/painel'));
+  let mural = $state.raw<AvisoMural[]>([]);
+  const buscaMural = (): void => void (sessao.tem('recados') && le<{ itens: AvisoMural[] }>('/mural').then((r) => (mural = r.itens.filter((a) => !a.lido_em)), () => {}));
+  onMount(() => {
+    void f.busca();
+    buscaMural();
+    const relogio = setInterval(() => document.hidden || void f.busca(), 60_000);
+    const a = vigia(['tarefa', 'estoque', 'orcamento', 'mensagem', 'aviso', 'meta'], f.busca);
+    const b = vigia(['mural'], buscaMural);
+    let t: ReturnType<typeof setTimeout>;
+    const c = aoVivo.ouve('compromisso', () => {
+      clearTimeout(t);
+      t = setTimeout(() => void f.busca(), 400 + Math.random() * 600);
+    });
+    return () => {
+      clearInterval(relogio);
+      clearTimeout(t);
+      a();
+      b();
+      c();
+    };
+  });
+  /** Quem atende lê "você", não o próprio nome na terceira pessoa. */
+  const paraMim = (t: string, eu: string | undefined): string => (eu && t.startsWith(`${eu} passou`) ? t.replace(eu, 'Você') : t);
+  const curto = $derived(agenda.prof(sessao.eu?.usuario.profissional_id ?? null)?.curto);
+  const p = $derived(f.dado && { ...f.dado, frase: paraMim(f.dado.frase, curto), decisoes: f.dado.decisoes.map((d) => ({ ...d, titulo: paraMim(d.titulo, curto) })) });
+  const veio = $derived(p ? Date.parse(p.agora) : 0);
+  const meu = $derived(sessao.eu?.usuario.profissional_id ?? null);
+  const atende = $derived(Boolean(meu) && sessao.pode('EditarProntuario'));
+
+  type Aberto = { q: 'horario'; id: Id; de: Origem } | { q: 'receber'; id: Id; de: Origem } | { q: 'mensagens'; de: Origem } | { q: 'celular'; c: Compromisso; de: Origem };
+  let pop = $state.raw<Aberto | null>(null);
+  const some = (x: Aberto): void => void (pop === x && (pop = null));
+  const horario = (c: Compromisso, de: Origem): void => void (pop = { q: 'horario', id: c.id, de });
+
+  async function leu(a: AvisoMural): Promise<void> {
+    mural = mural.filter((x) => x.id !== a.id);
+    try {
+      await pede('POST', `/mural/${a.id}/lido`);
+    } catch {
+      avisos.ruim('Não deu para marcar como lido.');
+      buscaMural();
+    }
+  }
+</script>
+
+<div class="pagina">
+  <header>
+    <p class="apoio">{alta(saudacao(sessao.minuto))}, {primeiro(sessao.eu?.usuario.nome ?? '')}. {alta(diaLongo(sessao.hoje))}.</p>
+    <h1>{p?.frase ?? 'Vendo como está o dia'}</h1>
+  </header>
+
+  {#if p}
+    {#each mural as a (a.id)}
+      <article class="mural sobe"><Icone nome="alfinete" /><div class="cresce"><b>{a.titulo}</b><p>{a.texto}</p><small>{a.de.nome}</small></div><button class="bt" onclick={() => leu(a)}>Li</button></article>
+    {/each}
+    {#snippet decide()}<Decisoes v={p.decisoes} vivo={!atende} onhorario={horario} onreceber={(d, de) => (pop = { q: 'receber', id: d.acao.id!, de })} onmensagens={(de) => (pop = { q: 'mensagens', de })} onmudou={f.busca} />{/snippet}
+    {#snippet anota()}{#if sessao.tem('recados')}<Anota oncriou={() => void f.busca()} />{/if}{/snippet}
+    <div class="colunas">
+      {#if atende && meu}
+        <div class="pilha"><Proxima {meu} onabre={horario} /><Faixas so={meu} onabre={horario} /></div>
+        <div class="pilha">{@render decide()}{@render anota()}</div>
+      {:else}
+        <div class="pilha">{@render decide()}</div>
+        <div class="pilha">{@render anota()}<Clinica v={p.na_clinica} {veio} onabre={horario} />{#if sessao.pode('VerFinanceiro')}<Dinheiro />{/if}</div>
+      {/if}
+    </div>
+    {#if !atende}<Faixas so={null} onabre={horario} />{/if}
+  {:else if f.erro}<Vazio titulo="Não deu para ver o dia" texto={f.erro}><button class="bt tinta" onclick={f.busca}>Tentar de novo</button></Vazio>{/if}
+</div>
+
+{#if pop}
+  {#key pop}
+    <!-- svelte-ignore state_referenced_locally -->
+    {const x = pop}
+    {#if x.q === 'horario'}<PopCompromisso id={x.id} de={x.de} onfecha={() => { some(x); void f.busca(); }} onmuda={(id) => { pedidos.muda = id; rota.vai('/agenda'); }} oncelular={(c) => (pop = { q: 'celular', c, de: x.de })} />
+    {:else if x.q === 'celular'}<PopLink assunto="preconsulta" id={x.c.id} nome={x.c.paciente.nome} de={x.de} onfecha={() => some(x)} />
+    {:else if x.q === 'receber'}<PopReceber id={x.id} de={x.de} onfecha={() => some(x)} onpronto={f.busca} />
+    {:else}<PopMensagens de={x.de} onfecha={() => { some(x); void f.busca(); }} />{/if}
+  {/key}
+{/if}
+
+<style>
+  .pagina {
+    display: grid;
+    gap: 22px;
+    align-content: start;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  header h1 {
+    margin-top: 4px;
+    text-wrap: balance;
+  }
+  header .apoio {
+    font-size: 16px;
+  }
+  .colunas {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 372px;
+    gap: 22px;
+    align-items: start;
+  }
+  .colunas > .pilha {
+    gap: 18px;
+    min-width: 0;
+  }
+  .mural {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    padding: 14px 14px 14px 18px;
+    border-radius: 18px;
+    background: var(--suave);
+    color: var(--link);
+  }
+  .mural div {
+    color: var(--tinta);
+  }
+  .mural small {
+    color: var(--tinta-2);
+  }
+  b {
+    font-weight: 600;
+  }
+  @media (max-width: 1100px) {
+    .colunas {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

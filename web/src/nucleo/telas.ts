@@ -10,14 +10,35 @@ export interface Tela {
   pode: () => boolean;
   /** Uma linha para o cartão do menu. */
   diz?: string;
+  /** Mora dentro de outra: não aparece no menu, e a mãe fica marcada. Vazio é tela que só a busca e o perfil abrem. */
+  dentro?: string;
+  /** Outras palavras com que a pessoa procuraria. */
+  palavras?: string;
   carrega: () => Promise<{ default: Component }>;
 }
+const configura = (): boolean => sessao.pode('ConfigurarModulos');
 export const TELAS: Tela[] = [
+  { raiz: 'hoje', nome: 'Hoje', icone: 'casa', diz: 'O que espera por você agora, com o porquê.', palavras: 'painel inicio', pode: () => sessao.pode('VerAgenda'), carrega: () => import('../telas/Hoje.svelte') },
   { raiz: 'agenda', nome: 'Agenda', icone: 'agenda', pode: () => sessao.pode('VerAgenda'), carrega: () => import('../telas/Agenda.svelte') },
   { raiz: 'atendimento', nome: 'Atendimento', icone: 'pessoa', pode: () => sessao.pode('VerProntuario'), carrega: () => import('../telas/Atendimento.svelte') },
+  { raiz: 'pacientes', nome: 'Pacientes', icone: 'gente', diz: 'Ficha, história, documentos e o que cada pessoa autorizou.', palavras: 'ficha cadastro prontuario alergia', pode: () => sessao.pode('VerFichaPaciente'), carrega: () => import('../telas/Pacientes.svelte') },
   { raiz: 'receita', nome: 'Receitas', icone: 'receita', pode: () => sessao.pode('Prescrever'), carrega: () => import('../telas/Receita.svelte') },
   { raiz: 'documentos', nome: 'Documentos', icone: 'documento', diz: 'Atestado, exame, termo e o que o paciente respondeu pelo celular.', pode: () => sessao.pode('VerDocumentos'), carrega: () => import('../telas/Documentos.svelte') },
   { raiz: 'arcada', nome: 'Arcada', icone: 'dente', diz: 'A boca em 3D, os caminhos no próprio dente e o plano visita a visita.', pode: () => sessao.tem('arcada_3d') && sessao.pode('VerProntuario'), carrega: () => import('../telas/Arcada.svelte') },
   { raiz: 'infusao', nome: 'Infusão', icone: 'gotas', diz: 'A sala com cada bolsa no nível de agora, a folha e a checagem.', pode: () => sessao.tem('infusao') && sessao.pode('VerProntuario'), carrega: () => import('../telas/Infusao.svelte') },
-  { raiz: 'modulos', nome: 'Módulos', icone: 'marca', pode: () => sessao.pode('ConfigurarModulos'), carrega: () => import('../telas/Modulos.svelte') },
+  { raiz: 'orcamentos', nome: 'Orçamentos', icone: 'carteira', diz: 'Quem chamar hoje, a chance de cada um, os convênios e a tabela de preços.', pode: () => sessao.pode('VenderPacote') || sessao.pode('VerFaturamento') || sessao.pode('LancarAtendimento'), carrega: () => import('../telas/Orcamentos.svelte') },
+  { raiz: 'caixa', nome: 'Caixa', icone: 'caixa', diz: 'O dinheiro do mês como um rio: o que entra, o que sai e o que falta confirmar.', pode: () => sessao.pode('VerFinanceiro'), carrega: () => import('../telas/Caixa.svelte') },
+  { raiz: 'repasses', nome: 'Repasses', icone: 'parte', diz: 'Do atendimento até o que cada pessoa recebe, com a conta de cada valor.', pode: () => sessao.tem('repasses') && (sessao.pode('VerFinanceiro') || Boolean(sessao.eu?.usuario.profissional_id)), carrega: () => import('../telas/Repasses.svelte') },
+  { raiz: 'direcao', nome: 'Direção', icone: 'barras', diz: 'A clínica num olhar: o que pede você, o dinheiro e a agenda contra o mês passado.', pode: () => sessao.pode('VerIndicadores'), carrega: () => import('../telas/Direcao.svelte') },
+  { raiz: 'relatorios', nome: 'Relatórios', icone: 'papel', diz: 'O dia numa folha, os números que você perguntar e o que os pacientes acharam.', palavras: 'rdo fechamento dia nps opiniao nota planilha excel faltas numeros', pode: () => sessao.pode('VerIndicadores') || sessao.pode('VerFinanceiro') || sessao.pode('VerFichaPaciente') || sessao.pode('VerAuditoria'), carrega: () => import('../telas/Relatorios.svelte') },
+  { raiz: 'estoque', nome: 'Estoque', icone: 'cubo', diz: 'Quando cada item acaba, e o que pedir hoje.', palavras: 'material lote validade compra pedido', pode: () => sessao.tem('estoque'), carrega: () => import('../telas/Estoque.svelte') },
+  { raiz: 'interno', nome: 'Recados', icone: 'conversa', diz: 'Conversas, tarefas, passagem do dia e mural.', palavras: 'equipe tarefas passagem mural avisos', pode: () => sessao.tem('recados'), carrega: () => import('../telas/Interno.svelte') },
+  { raiz: 'configuracoes', nome: 'Configurações', icone: 'marca', diz: 'Como a clínica funciona, em frases que você toca para mudar.', palavras: 'ajustes', pode: () => configura() || sessao.pode('GerenciarUsuarios') || sessao.pode('GerenciarEquipe') || sessao.pode('VerAuditoria'), carrega: () => import('../telas/Configuracoes.svelte') },
+  { raiz: 'regras', nome: 'Regras', icone: 'lista', dentro: 'configuracoes', diz: 'Quando acontece isto, o sistema faz aquilo.', palavras: 'automatico quando avisar travar desconto falta', pode: configura, carrega: () => import('../telas/Regras.svelte') },
+  { raiz: 'modulos', nome: 'Módulos', icone: 'cubo', dentro: 'configuracoes', diz: 'O que esta clínica usa, e quem usa.', palavras: 'ligar desligar recursos', pode: configura, carrega: () => import('../telas/Modulos.svelte') },
+  { raiz: 'marca', nome: 'Marca da clínica', icone: 'tinta', dentro: 'configuracoes', diz: 'Logo, cor e papel, com prévia ao vivo.', palavras: 'logo cor cnpj endereco papel timbre', pode: configura, carrega: () => import('../telas/Marca.svelte') },
+  { raiz: 'equipe', nome: 'Quem pode o quê', icone: 'gente', dentro: 'configuracoes', diz: 'Cargo de cada um, e o que foge do cargo.', palavras: 'pessoas permissoes cargo usuario convidar senha', pode: () => sessao.pode('GerenciarUsuarios'), carrega: () => import('../telas/Equipe.svelte') },
+  { raiz: 'acessos', nome: 'Acessos', icone: 'escudo', dentro: 'configuracoes', diz: 'Quem está dentro agora e o que foi recusado.', palavras: 'seguranca aparelhos entrou sessao encerrar', pode: () => sessao.pode('GerenciarUsuarios'), carrega: () => import('../telas/Acessos.svelte') },
+  { raiz: 'historico', nome: 'Quem fez isso?', icone: 'historia', dentro: 'configuracoes', diz: 'Tudo que aconteceu, com nome e hora.', palavras: 'historico auditoria registro', pode: () => sessao.pode('VerAuditoria'), carrega: () => import('../telas/Historico.svelte') },
+  { raiz: 'conta', nome: 'Minha conta', icone: 'pessoa', dentro: '', palavras: 'pin senha assinatura certificado', pode: () => true, carrega: () => import('../telas/Conta.svelte') },
 ];

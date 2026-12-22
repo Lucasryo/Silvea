@@ -119,6 +119,8 @@ from (select x.*, hoje, (hoje + d + de) at time zone 'America/Sao_Paulo' i, (hoj
   ('w3', 3, 'davi', 'c2', '09:00'::time, '09:45'::time, 'Bruno Lacerda', 'Consulta', 'confirmado', false),
   ('w4', 3, 'paula', 'pr', '08:30'::time, '09:30'::time, 'Teresa Nunes', 'Procedimento', 'marcado', false)
       ) x(k, d, p, s, de, ate, n, t, st, e), (select (now() at time zone 'America/Sao_Paulo')::date hoje) h) y
+-- Feriado que já fechou a agenda fica fechado: sem isto, rodar de novo na semana do Natal para no meio.
+where not exists (select 1 from bloqueios b where b.inicio < f and b.fim > i)
 on conflict do nothing;
 insert into espera (clinica_id, id, paciente_id, profissional_id, tipo_id, preferencia) values
   (clinica_atual(), md5('lumiar/espera/1')::uuid, md5('lumiar/pac/Dalva Pires')::uuid, md5('lumiar/prof/marina')::uuid, md5('lumiar/Consulta')::uuid, 'De manhã'),

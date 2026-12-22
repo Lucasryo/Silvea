@@ -1,6 +1,7 @@
 //! Números da clínica: o RDO de cada dia, os relatórios e a opinião dos pacientes. Aqui só se lê o que as outras
 //! áreas gravam, e um número tem uma conta só: tela, planilha e papel saem da mesma função.
 
+mod anotacoes;
 mod arquivo;
 mod forma;
 mod lista;
@@ -10,7 +11,7 @@ mod rdo;
 
 use axum::{
     Router,
-    routing::{get, post},
+    routing::{get, patch, post},
 };
 use nucleo::App;
 pub use rdo::{fecha_ontem, fecha_os_dias};
@@ -18,6 +19,8 @@ pub use rdo::{fecha_ontem, fecha_os_dias};
 pub fn rotas() -> Router<App> {
     Router::new()
         .route("/rdo", get(rdo::le))
+        .route("/rdo/anotacoes", post(anotacoes::anota))
+        .route("/rdo/anotacoes/{id}", patch(anotacoes::muda))
         .route("/relatorios", get(lista::quais))
         .route("/relatorios/{id}", get(lista::um))
         .route("/opinioes", get(opinioes::lista))

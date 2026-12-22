@@ -55,10 +55,12 @@ export interface Orcamento {
 }
 export type Vontade = 'quero' | 'pensando' | 'nao_quero';
 export interface Receita { assinada_em: Instante; itens: ItemReceita[]; profissional: { nome: string; conselho: string | null } }
+export interface Opiniao { profissional: string; quando: Instante; nota: number | null; texto: string | null }
 export type Aberto = { expira_em: Instante; paciente: string } & (
   | { assunto: 'documento'; documento: Papel }
   | { assunto: 'receita'; receita: Receita }
   | { assunto: 'orcamento'; orcamento: Orcamento }
   | { assunto: 'preconsulta'; preconsulta: Pre }
   | { assunto: 'chegada'; chegada: Vez }
+  | { assunto: 'opiniao'; opiniao: Opiniao }
 );

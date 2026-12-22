@@ -1,0 +1,53 @@
+<script lang="ts">
+  import { ehErro, pede, recado } from '../nucleo/api';
+  import { sessao } from '../nucleo/sessao.svelte';
+  import { alta, diaFalado } from '../nucleo/tempo';
+  import type { Dia } from '../nucleo/tipos';
+  import type { Origem } from '../pecas/lugar';
+  import Pop from '../pecas/Pop.svelte';
+  import { sugere } from './abre';
+
+  /** Fechar um dia. Com gente marcada, a tela conta antes de seguir. */
+  const { tem, de, onfecha, onpronto }: { tem: Dia[]; de: Origem; onfecha: () => void; onpronto: (f: { dia: Dia; nome: string }) => void } = $props();
+  let dia = $state('');
+  let nome = $state('');
+  let erro = $state('');
+  let gente = $state('');
+  let indo = $state(false);
+  async function fechaDia(fecha: () => void, manter = false): Promise<void> {
+    if (!dia) return void (erro = 'Escolha o dia.');
+    indo = true;
+    erro = '';
+    const f = { dia, nome: nome.trim() || 'Fechado' };
+    try {
+      await pede('PUT', `/feriados/${dia}`, { nome: f.nome, ...(manter && { manter }) });
+      fecha();
+      onpronto(f);
+    } catch (e) {
+      if (ehErro(e, 'tem_compromisso')) gente = recado(e);
+      else erro = recado(e);
+    }
+    indo = false;
+  }
+</script>
+
+<Pop titulo="Fechar um dia" {de} largura={400} {onfecha}>
+  {#snippet children(fecha)}
+    <form class="pilha" onsubmit={(e) => { e.preventDefault(); void fechaDia(fecha); }}>
+      <div class="linha quebra">{#each sugere(sessao.hoje, tem) as f (f.dia)}<button type="button" class="pilula" aria-pressed={dia === f.dia} onclick={() => { dia = f.dia; nome = f.nome; gente = ''; }}>{f.nome}</button>{/each}</div>
+      <label class="campo"><span>Dia</span><input class="entrada" type="date" min={sessao.hoje} data-foco bind:value={dia} oninput={() => (gente = '')} /></label>
+      <label class="campo"><span>Motivo</span><input class="entrada" maxlength="80" bind:value={nome} placeholder="Reforma, treinamento" /></label>
+      {#if dia}<p class="miudo">{alta(diaFalado(dia, sessao.hoje))}, o dia inteiro.</p>{/if}
+      {#if gente}<p class="gente surge" role="alert">{gente}</p><button type="button" class="bt critico todo" disabled={indo} onclick={() => fechaDia(fecha, true)}>Fechar e avisar cada um depois</button>
+      {:else}{#if erro}<p class="erro" role="alert">{erro}</p>{/if}<button class="bt tinta todo" disabled={indo}>Fechar este dia</button>{/if}
+    </form>
+  {/snippet}
+</Pop>
+
+<style>
+  .gente {
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: var(--atencao-suave);
+  }
+</style>

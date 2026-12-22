@@ -284,3 +284,32 @@ async fn opiniao_tratada_e_nota_sem_nome_para_quem_atende(dono: PgPool) {
     let nota = sqlx::query("update opinioes set nota = 10").execute(&b.dono).await;
     assert!(nota.unwrap_err().to_string().contains("não pode ser alterada"));
 }
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn anotacao_do_dia_vai_e_volta(dono: PgPool) {
+    let b = Banca::nova(dono, relatorios::rotas()).await;
+    let id = novo_id();
+    let e = json!({ "id": id, "dia": "2026-12-07", "texto": "Faltou luz das 14 às 15" });
+    let anota = |c: Cargo, casa: usize, e: Value| {
+        let b = &b;
+        async move { b.pede(casa, c, "POST", "/rdo/anotacoes", Some(e)).await }
+    };
+    assert_eq!(anota(Cargo::Recepcao, 0, e.clone()).await.0, S::FORBIDDEN);
+    assert_eq!(anota(Cargo::Financeiro, 0, e.clone()).await.0, S::CREATED);
+    assert_eq!(anota(Cargo::Financeiro, 0, e).await.1.as_array().unwrap().len(), 1, "repetir não duplica");
+    let futuro = json!({ "dia": "2090-01-01", "texto": "Ainda não" });
+    assert_eq!(anota(Cargo::Gerencia, 0, futuro).await.0, S::UNPROCESSABLE_ENTITY);
+    let r = rdo(&b, Cargo::Gerencia, "2026-12-07").await;
+    assert_eq!(
+        (&r["anotacoes"][0]["texto"], &r["anotacoes"][0]["minha"]),
+        (&json!("Faltou luz das 14 às 15"), &json!(false))
+    );
+    let rota = format!("/rdo/anotacoes/{id}");
+    let muda = |casa: usize, c: Cargo, tirada: bool| {
+        let (b, rota) = (&b, &rota);
+        async move { b.pede(casa, c, "PATCH", rota, Some(json!({ "tirada": tirada }))).await }
+    };
+    assert_eq!(muda(1, Cargo::Gerencia, true).await.0, S::NOT_FOUND, "vizinho");
+    assert_eq!(muda(0, Cargo::Gerencia, true).await, (S::OK, json!([])));
+    assert_eq!(muda(0, Cargo::Financeiro, false).await.1.as_array().unwrap().len(), 1, "e volta");
+}
