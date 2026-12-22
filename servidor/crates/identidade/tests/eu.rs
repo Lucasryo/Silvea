@@ -293,3 +293,18 @@ async fn meus_aparelhos(dono: PgPool) {
     assert_eq!(lista(r).await["telas"].as_array().unwrap().len(), 1);
     assert_eq!(lista(Cargo::Gerencia).await["telas"].as_array().unwrap().len(), 1);
 }
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn eu_diz_o_que_falta_para_assinar(dono: PgPool) {
+    let b = banca(dono).await;
+    let falta = async |c: Cargo| {
+        let u = b.pede(0, c, "GET", "/eu", None).await.1["usuario"].clone();
+        (u["tem_pin"].clone(), u["tem_conselho"].clone())
+    };
+    assert_eq!(falta(Cargo::Recepcao).await, (json!(true), Value::Null), "quem não atende não tem conselho");
+    sqlx::query("update profissionais set conselho = null").execute(&b.dono).await.unwrap();
+    sqlx::query("update usuarios set pin_hash = null").execute(&b.dono).await.unwrap();
+    assert_eq!(falta(Cargo::Profissional).await, (json!(false), json!(false)));
+    sqlx::query("update profissionais set conselho = 'CRM 123456 SP'").execute(&b.dono).await.unwrap();
+    assert_eq!(falta(Cargo::Profissional).await.1, json!(true));
+}

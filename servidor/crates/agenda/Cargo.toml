@@ -11,6 +11,7 @@ workspace = true
 
 [dependencies]
 nucleo.workspace = true
+# Agenda e comprovante em PDF, com o timbre da clínica.
 assinatura.workspace = true
 papel.workspace = true
 axum.workspace = true

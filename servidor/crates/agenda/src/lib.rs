@@ -5,6 +5,7 @@ mod catalogo;
 mod compromissos;
 mod desfazer;
 mod espera;
+mod ficha;
 mod grade;
 mod movimentos;
 mod pacientes;
@@ -34,16 +35,15 @@ pub fn rotas() -> Router<App> {
         .route("/pacientes/{id}", get(pacientes::um).patch(pacientes::muda))
         .route("/pacientes/{id}/movimentos", get(movimentos::lista))
         .route("/agenda", get(grade::agenda))
+        .route("/agenda/papel", get(papel::agenda))
+        .route("/compromissos/{id}/comprovante", get(papel::comprovante))
         .route("/agenda/vagas", get(vagas::vagas))
         .route("/agenda/compromissos", post(compromissos::marca))
         .route("/agenda/compromissos/{id}", patch(compromissos::move_).get(compromissos::um))
         .route("/agenda/compromissos/{id}/situacao", post(compromissos::situacao))
         .route("/agenda/compromissos/{id}/retorno", post(retornos::pede))
-        .route("/agenda/compromissos/{id}/comprovante", get(papel::comprovante))
-        .route("/agenda/compromissos/{id}/ficha", get(papel::ficha))
-        .route("/agenda/imprimir/dia", get(papel::dia))
-        .route("/agenda/imprimir/semana", get(papel::semana))
-        .route("/agenda/imprimir/ficha", get(papel::em_branco))
+        .route("/agenda/compromissos/{id}/ficha", get(ficha::de_quem))
+        .route("/agenda/ficha", get(ficha::em_branco))
         .route("/agenda/trocar", post(troca::troca))
         .route("/agenda/encaixe", get(troca::encaixe))
         .route("/agenda/retornos", get(retornos::lista))

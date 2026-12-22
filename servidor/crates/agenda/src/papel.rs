@@ -1,199 +1,115 @@
-//! O que a recepção imprime: comprovante de agendamento, agenda do dia e da semana, e a ficha para anotar à mão. Nada
-//! disto fica guardado: sai como está agora, e se imprime de novo.
+//! A agenda e o comprovante em PDF. A folha fica no balcão, à vista de quem passa: leva nome, hora e telefone, e
+//! nunca a nota do horário nem dado de saúde.
+
+use std::collections::HashMap;
 
 use assinatura::{Casa, dados, papeis};
 use axum::{extract::State, response::Response};
 use nucleo::{
-    App, Erro, Permissao, Resposta, Sessao,
-    banco::Tx,
+    App, Erro, Permissao, Resposta, auditoria,
     erro::{Busca, Caminho},
     sessao::Quem,
 };
 use papel::{
-    AgendaDe, AgendaDia, AgendaSemana, Comprovante, DiaDaSemana, FichaAtendimento, Formato, Marcado, Peca,
+    AgendaDe, AgendaDia, AgendaSemana, Assinatura, Atestado, Comprovante, DiaDaSemana, Formato, Marcado,
+    Peca, Profissional, SemanaDe, TipoAtestado, idade,
 };
 use serde::Deserialize;
+use serde_json::json;
 use sqlx::FromRow;
-use time::{Date, Time};
+use time::{Date, Duration, OffsetDateTime, Time, UtcOffset};
 use uuid::Uuid;
 
-use crate::tipos::Dia;
+use crate::{situacao::Situacao, tipos::Dia};
 
-/// Buraco menor que isto não é horário livre, é respiro.
-const LIVRE: i32 = 15;
-const MEDIDAS: [&str; 6] = ["Pressão", "Batimentos", "Saturação", "Temperatura", "Peso", "Altura"];
+/// Buraco menor que isto não cabe ninguém, e só encheria a folha.
+const CABE: Duration = Duration::minutes(15);
 
 #[derive(Deserialize)]
-pub struct Jeito {
-    /// `bobina` é a impressora térmica de 80 mm. Sem isto, meia folha.
-    formato: Option<String>,
-}
-
-/// `GET /agenda/compromissos/{id}/comprovante?formato=bobina`
-pub async fn comprovante(
-    State(app): State<App>,
-    Quem(s): Quem,
-    Caminho(id): Caminho<Uuid>,
-    Busca(j): Busca<Jeito>,
-) -> Resposta<Response> {
-    s.exige(Permissao::VerAgenda)?;
-    #[derive(FromRow)]
-    struct Linha {
-        paciente: String,
-        dia: Date,
-        hora: Time,
-        atendimento: String,
-        preparo: Option<String>,
-        profissional: String,
-        sala: Option<String>,
-        situacao: String,
-    }
-    let mut tx = app.tx(&s).await?;
-    let l: Linha = sqlx::query_as(
-        "select coalesce(nullif(trim(p.nome_social), ''), p.nome) as paciente, (c.inicio at time zone $2)::date as dia, \
-             (c.inicio at time zone $2)::time as hora, t.nome as atendimento, t.preparo, d.nome as profissional, \
-             l.nome as sala, c.situacao \
-         from compromissos c join pacientes p on p.id = c.paciente_id join tipos_atendimento t on t.id = c.tipo_id \
-           join profissionais d on d.id = c.profissional_id left join salas l on l.id = c.sala_id where c.id = $1",
-    )
-    .bind(id)
-    .bind(&s.clinica.fuso)
-    .fetch_optional(&mut *tx)
-    .await?
-    .ok_or(Erro::NaoEncontrado)?;
-    let mut casa = Casa::busca(&mut tx, &app, &s).await?;
-    tx.commit().await?;
-    if matches!(&*l.situacao, "cancelado" | "faltou") {
-        return Err(Erro::conflito("nao_vale", "Este horário não está mais marcado."));
-    }
-    let preparo = l.preparo.unwrap_or_default();
-    let fone = casa.timbre.telefone.as_ref().map(|t| format!(": {t}")).unwrap_or_default();
-    let peca = Peca::Comprovante(Comprovante {
-        paciente: l.paciente,
-        dia: l.dia,
-        hora: l.hora,
-        atendimento: l.atendimento,
-        profissional: l.profissional,
-        local: l.sala,
-        preparo: preparo
-            .lines()
-            .map(|p| p.trim().trim_start_matches(['-', '*']).trim().to_owned())
-            .filter(|p| !p.is_empty())
-            .collect(),
-        recado: Some(format!("Precisa remarcar? Avise até a véspera{fone}.")),
-    });
-    let formato = if j.formato.as_deref() == Some("bobina") { Formato::Bobina } else { Formato::A5 };
-    casa.formato = formato;
-    Ok(papeis::resposta(casa.imprime(peca).await?, "comprovante"))
+pub struct Pedido {
+    de: Dia,
+    dias: Option<i64>,
+    profissional_id: Option<Uuid>,
 }
 
 #[derive(FromRow)]
-struct De {
+struct Medico {
     id: Uuid,
     nome: String,
+    sala_id: Option<Uuid>,
     sala: Option<String>,
-    /// Dia da semana, começo e fim, em minutos, um depois do outro.
-    expediente: Vec<i32>,
 }
 
-#[derive(FromRow)]
-struct Linha {
-    dia: Date,
-    /// Vazio no bloqueio da clínica toda e no feriado.
+#[derive(Clone, FromRow)]
+struct Horario {
+    profissional_id: Uuid,
+    inicio: OffsetDateTime,
+    fim: OffsetDateTime,
+    paciente: String,
+    telefone: Option<String>,
+    nascimento: Option<Date>,
+    tipo: String,
+    /// Só quando não é a de sempre.
+    sala: Option<String>,
+    situacao: Situacao,
+    encaixe: bool,
+}
+
+#[derive(Clone, FromRow)]
+struct Bloqueio {
     profissional_id: Option<Uuid>,
-    /// `gente`, `bloqueio` ou `feriado`.
-    o_que: String,
-    de_min: i32,
-    ate_min: i32,
-    nome: String,
-    detalhe: Option<String>,
-    tipo: Option<String>,
-    situacao: Option<String>,
+    sala_id: Option<Uuid>,
+    inicio: OffsetDateTime,
+    fim: OffsetDateTime,
+    motivo: String,
 }
 
-async fn busca(
-    tx: &mut Tx,
-    s: &Sessao,
-    de: Date,
-    ate: Date,
-    quem: Option<Uuid>,
-) -> Resposta<(Vec<De>, Vec<Linha>)> {
-    let pessoas: Vec<De> = sqlx::query_as(
-        "select d.id, d.nome, l.nome as sala, array(select x from expedientes e, \
-             unnest(array[e.dia::int, e.de_min::int, e.ate_min::int]) with ordinality u(x, o) \
-             where e.profissional_id = d.id order by e.dia, e.de_min, e.id, o) as expediente \
-         from profissionais d left join salas l on l.id = d.sala_id \
-         where case when $1::uuid is null then d.ativo or exists (select 1 from compromissos c where c.profissional_id = d.id \
-                 and c.situacao <> 'cancelado' and c.inicio >= ($2::date::timestamp at time zone $4) \
-                 and c.inicio < (($3::date + 1)::timestamp at time zone $4)) else d.id = $1 end \
-         order by d.ordem, d.id",
-    )
-    .bind(quem)
-    .bind(de)
-    .bind(ate)
-    .bind(&s.clinica.fuso)
-    .fetch_all(&mut **tx)
-    .await?;
-    // Telefone só para quem pode abrir a ficha.
-    let linhas: Vec<Linha> = sqlx::query_as(
-        "with g as (select (c.inicio at time zone $4)::date as dia, c.*, (c.inicio at time zone $4)::time as h \
-                    from compromissos c where c.situacao <> 'cancelado' and c.inicio >= ($2::date::timestamp at time zone $4) \
-                      and c.inicio < (($3::date + 1)::timestamp at time zone $4) and ($1::uuid is null or c.profissional_id = $1)), \
-           m as (select g.dia, g.profissional_id, 'gente' as o_que, (extract(epoch from g.h) / 60)::int as de_min, \
-                   (extract(epoch from g.fim - g.inicio) / 60)::int as dura, \
-                   coalesce(nullif(trim(p.nome_social), ''), p.nome) as nome, \
-                   nullif(concat_ws(', ', case when p.nascimento is not null then \
-                       date_part('year', age(g.dia, p.nascimento))::int || ' anos' end, \
-                     case when $5 then p.telefone end), '') as detalhe, t.nome as tipo, g.situacao \
-                 from g join pacientes p on p.id = g.paciente_id join tipos_atendimento t on t.id = g.tipo_id), \
-           dias as (select d::date as dia from generate_series($2::date::timestamp, $3::date::timestamp, interval '1 day') d) \
-         select dia, profissional_id, o_que, de_min, least(de_min + dura, 1440) as ate_min, nome, detalhe, tipo, situacao from m \
-         union all \
-         select d.dia, d2.id, 'bloqueio', \
-             greatest(0, (extract(epoch from (b.inicio at time zone $4) - d.dia::timestamp) / 60)::int), \
-             least(1440, (extract(epoch from (b.fim at time zone $4) - d.dia::timestamp) / 60)::int), \
-             'Bloqueado', b.motivo, null, null \
-         from dias d join bloqueios b on b.inicio < ((d.dia + 1)::timestamp at time zone $4) \
-             and b.fim > (d.dia::timestamp at time zone $4) \
-           left join profissionais d2 on (d2.id = b.profissional_id or b.profissional_id is null and d2.sala_id = b.sala_id) \
-         where (b.profissional_id is null and b.sala_id is null or d2.id is not null) \
-           and ($1::uuid is null or d2.id is null or d2.id = $1) \
-         union all \
-         select f.dia, null, 'feriado', 0, 0, f.nome, null, null, null from feriados f where f.dia between $2 and $3 \
-         order by 1, 4, 5",
-    )
-    .bind(quem)
-    .bind(de)
-    .bind(ate)
-    .bind(&s.clinica.fuso)
-    .bind(s.permissoes.tem(Permissao::VerFichaPaciente))
-    .fetch_all(&mut **tx)
-    .await?;
-    Ok((pessoas, linhas))
-}
-
-fn hora(min: i32) -> Time {
-    let m = u16::try_from(min.clamp(0, 1439)).unwrap_or(0);
-    // Meia-noite do fim do dia sai como 23:59: no papel, 00:00 parece o começo.
-    Time::from_hms(u8::try_from(m / 60).unwrap_or(0), u8::try_from(m % 60).unwrap_or(0), 0)
-        .unwrap_or(Time::MIDNIGHT)
-}
-
-fn situacao(s: &str) -> &'static str {
-    match s {
-        "confirmado" => "Confirmado",
-        "chegou" => "Chegou",
-        "atendimento" => "Em consulta",
-        "finalizado" => "Atendimento feito",
-        "faltou" => "Faltou",
-        _ => "A confirmar",
+impl Bloqueio {
+    fn toca(&self, m: &Medico) -> bool {
+        match (self.profissional_id, self.sala_id) {
+            (None, None) => true,
+            (Some(p), _) => p == m.id,
+            (None, s) => s == m.sala_id,
+        }
     }
 }
 
-fn vazio(de: i32, ate: i32, nome: &str, detalhe: Option<String>) -> Marcado {
+#[derive(FromRow)]
+struct Turno {
+    profissional_id: Uuid,
+    dia: Date,
+    de: OffsetDateTime,
+    ate: OffsetDateTime,
+}
+
+/// Tudo do período, já na hora da clínica.
+struct Livro {
+    medicos: Vec<Medico>,
+    horarios: Vec<Horario>,
+    bloqueios: Vec<Bloqueio>,
+    turnos: Vec<Turno>,
+    feriados: HashMap<Date, String>,
+    agora: OffsetDateTime,
+    /// Telefone e idade são da ficha: sem ela, só o nome.
+    ve_ficha: bool,
+}
+
+fn situacao(s: Situacao) -> &'static str {
+    match s {
+        Situacao::Marcado => "A confirmar",
+        Situacao::Confirmado => "Confirmou",
+        Situacao::Chegou => "Chegou",
+        Situacao::Atendimento => "Em atendimento",
+        Situacao::Finalizado => "Finalizado",
+        Situacao::Faltou => "Faltou",
+        Situacao::Cancelado => "Cancelado",
+    }
+}
+
+fn sem_gente(hora: OffsetDateTime, fim: OffsetDateTime, nome: &str, detalhe: Option<String>) -> Marcado {
     Marcado {
-        hora: hora(de),
-        fim: Some(hora(ate)),
+        hora: hora.time(),
+        fim: Some(fim.time()),
         nome: nome.into(),
         detalhe,
         tipo: None,
@@ -202,210 +118,484 @@ fn vazio(de: i32, ate: i32, nome: &str, detalhe: Option<String>) -> Marcado {
     }
 }
 
-/// O dia de uma pessoa: gente, bloqueio e, dentro do expediente, o que sobra livre.
-fn do_dia(p: &De, dia: Date, linhas: &[Linha]) -> Vec<Marcado> {
-    let daqui: Vec<&Linha> = linhas
-        .iter()
-        .filter(|l| l.dia == dia && l.o_que != "feriado" && l.profissional_id.is_none_or(|x| x == p.id))
+/// O que sobra do turno sem ninguém. `ocupados` em ordem de início.
+fn buracos(
+    de: OffsetDateTime,
+    ate: OffsetDateTime,
+    ocupados: &[(OffsetDateTime, OffsetDateTime)],
+) -> Vec<(OffsetDateTime, OffsetDateTime)> {
+    let (mut livres, mut desde) = (vec![], de);
+    for &(inicio, fim) in ocupados {
+        if inicio.min(ate) - desde >= CABE {
+            livres.push((desde, inicio.min(ate)));
+        }
+        desde = desde.max(fim);
+    }
+    if ate - desde >= CABE {
+        livres.push((desde, ate));
+    }
+    livres
+}
+
+impl Livro {
+    fn na_folha(&self, h: &Horario) -> Marcado {
+        let anos = |n: Date| match idade(n, self.agora.date()) {
+            1 => "1 ano".to_owned(),
+            n => format!("{n} anos"),
+        };
+        let detalhe: Vec<String> = [
+            h.nascimento.filter(|_| self.ve_ficha).map(anos),
+            h.telefone.clone().filter(|_| self.ve_ficha),
+            h.sala.clone(),
+            h.encaixe.then(|| "encaixe".to_owned()),
+        ]
+        .into_iter()
+        .flatten()
         .collect();
-    let mut v: Vec<(i32, Marcado)> = daqui
-        .iter()
-        .map(|l| {
-            let m = if l.o_que == "gente" {
-                Marcado {
-                    hora: hora(l.de_min),
-                    fim: Some(hora(l.ate_min)),
-                    nome: l.nome.clone(),
-                    detalhe: l.detalhe.clone(),
-                    tipo: l.tipo.clone(),
-                    situacao: l.situacao.as_deref().map(|s| situacao(s).to_owned()),
-                    apagado: l.situacao.as_deref() == Some("faltou"),
-                }
+        Marcado {
+            hora: h.inicio.time(),
+            fim: Some(h.fim.time()),
+            nome: h.paciente.clone(),
+            detalhe: Some(detalhe.join(", ")).filter(|d| !d.is_empty()),
+            tipo: Some(h.tipo.clone()),
+            situacao: Some(situacao(h.situacao).into()),
+            apagado: false,
+        }
+    }
+
+    /// O dia de uma pessoa: o recado de cima e a lista. `livres` põe também os buracos.
+    fn dia(&self, m: &Medico, dia: Date, livres: bool) -> (Option<String>, Vec<Marcado>) {
+        let fuso = self.agora.offset();
+        let (abre, fecha) =
+            (dia.midnight().assume_offset(fuso), (dia + Duration::DAY).midnight().assume_offset(fuso));
+        let turnos: Vec<&Turno> =
+            self.turnos.iter().filter(|t| t.profissional_id == m.id && t.dia == dia).collect();
+        let mut recado = self.feriados.get(&dia).map(|n| format!("Feriado: {n}"));
+        let (mut lista, mut ocupados) = (vec![], vec![]);
+        for b in self.bloqueios.iter().filter(|b| b.toca(m) && b.inicio < fecha && b.fim > abre) {
+            ocupados.push((b.inicio, b.fim));
+            let inteiro = if turnos.is_empty() {
+                b.inicio <= abre && b.fim >= fecha
             } else {
-                vazio(l.de_min, l.ate_min, &l.nome, l.detalhe.clone())
+                turnos.iter().all(|t| b.inicio <= t.de && b.fim >= t.ate)
             };
-            (l.de_min, m)
-        })
-        .collect();
-    let feriado = linhas.iter().any(|l| l.dia == dia && l.o_que == "feriado");
-    let semana = i32::from(dia.weekday().number_days_from_sunday());
-    for e in p.expediente.chunks_exact(3).filter(|e| e[0] == semana && !feriado) {
-        let mut de = e[1];
-        // As linhas já vêm em ordem. Quem faltou deixou o horário, mas a hora passou: não conta como livre.
-        for l in daqui.iter().filter(|l| l.ate_min > e[1] && l.de_min < e[2]) {
-            if l.de_min - de >= LIVRE {
-                v.push((de, vazio(de, l.de_min, "Horário livre", None)));
+            if inteiro {
+                recado.get_or_insert_with(|| format!("Bloqueado: {}", b.motivo));
+            } else {
+                // Bloqueio que atravessa a meia-noite aparece até onde vai este dia.
+                let fim = b.fim.min(fecha - Duration::MINUTE);
+                lista.push((
+                    b.inicio.max(abre),
+                    sem_gente(b.inicio.max(abre), fim, "Bloqueado", Some(b.motivo.clone())),
+                ));
             }
-            de = de.max(l.ate_min);
         }
-        if e[2] - de >= LIVRE {
-            v.push((de, vazio(de, e[2], "Horário livre", None)));
+        for h in self.horarios.iter().filter(|h| h.profissional_id == m.id && h.inicio.date() == dia) {
+            if h.situacao != Situacao::Faltou {
+                ocupados.push((h.inicio, h.fim));
+            }
+            lista.push((h.inicio, self.na_folha(h)));
         }
+        if livres && recado.is_none() {
+            ocupados.sort_unstable();
+            for t in turnos {
+                // Horário que já passou não está livre para ninguém.
+                let de = if dia == self.agora.date() { t.de.max(em_quinze(self.agora)) } else { t.de };
+                for (de, ate) in buracos(de, t.ate, &ocupados) {
+                    lista.push((de, sem_gente(de, ate, "Horário livre", None)));
+                }
+            }
+        }
+        lista.sort_by_key(|l| l.0);
+        (recado, lista.into_iter().map(|l| l.1).collect())
     }
-    v.sort_by_key(|x| x.0);
-    v.into_iter().map(|x| x.1).collect()
-}
 
-#[derive(Deserialize)]
-pub struct DoDia {
-    dia: Option<Dia>,
-    /// Sem isto, uma folha para cada pessoa que atende.
-    profissional_id: Option<Uuid>,
-}
-
-fn confere(d: Date) -> Resposta<Date> {
-    if (2000..2200).contains(&d.year()) {
-        Ok(d)
-    } else {
-        Err(Erro::invalido("dia_invalido", "Confira o dia."))
+    fn trabalha(&self, m: &Medico, dia: Date) -> bool {
+        self.turnos.iter().any(|t| t.profissional_id == m.id && t.dia == dia)
     }
 }
 
-/// `GET /agenda/imprimir/dia?dia&profissional_id`
-pub async fn dia(State(app): State<App>, Quem(s): Quem, Busca(q): Busca<DoDia>) -> Resposta<Response> {
+/// O próximo quarto de hora: ninguém marca para 10:07.
+fn em_quinze(t: OffsetDateTime) -> OffsetDateTime {
+    let sobra = i64::from(t.minute() % 15) * 60 + i64::from(t.second());
+    let t = t - Duration::nanoseconds(i64::from(t.nanosecond()));
+    if sobra == 0 { t } else { t + Duration::seconds(15 * 60 - sobra) }
+}
+
+pub async fn agenda(State(app): State<App>, Quem(s): Quem, Busca(q): Busca<Pedido>) -> Resposta<Response> {
     s.exige(Permissao::VerAgenda)?;
+    let dias = q.dias.unwrap_or(1);
+    if !(1..=7).contains(&dias) || !(2000..2200).contains(&q.de.0.year()) {
+        return Err(Erro::invalido("periodo_invalido", "O papel leva de 1 a 7 dias."));
+    }
+    let ate = Dia(q.de.0 + Duration::days(dias - 1));
     let mut tx = app.tx(&s).await?;
     let casa = Casa::busca(&mut tx, &app, &s).await?;
-    let dia = confere(q.dia.map_or(casa.hoje(), |d| d.0))?;
-    let (pessoas, linhas) = busca(&mut tx, &s, dia, dia, q.profissional_id).await?;
-    tx.commit().await?;
-    if q.profissional_id.is_some() && pessoas.is_empty() {
+    let fuso = casa.agora.offset();
+    // Compromisso tem até 12 horas, mas a folha é de quem começa no dia.
+    let horarios: Vec<Horario> = sqlx::query_as(
+        "select c.profissional_id, c.inicio, c.fim, coalesce(p.nome_social, p.nome) as paciente, p.telefone, p.nascimento, \
+                t.nome as tipo, case when c.sala_id is distinct from d.sala_id then l.nome end as sala, c.situacao, c.encaixe \
+         from compromissos c join pacientes p on p.id = c.paciente_id join tipos_atendimento t on t.id = c.tipo_id \
+         join profissionais d on d.id = c.profissional_id left join salas l on l.id = c.sala_id \
+         where c.inicio >= ($1::date::timestamp at time zone $3) and c.inicio < (($2::date + 1)::timestamp at time zone $3) \
+           and c.situacao <> 'cancelado' and ($4::uuid is null or c.profissional_id = $4) order by c.inicio, c.id",
+    )
+    .bind(q.de)
+    .bind(ate)
+    .bind(&s.clinica.fuso)
+    .bind(q.profissional_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    let donos: Vec<Uuid> = horarios.iter().map(|h| h.profissional_id).collect();
+    let medicos: Vec<Medico> = sqlx::query_as(
+        "select d.id, d.nome, d.sala_id, l.nome as sala from profissionais d left join salas l on l.id = d.sala_id \
+         where case when $1::uuid is null then d.ativo or d.id = any($2) else d.id = $1 end order by d.ordem, d.id",
+    )
+    .bind(q.profissional_id)
+    .bind(donos)
+    .fetch_all(&mut *tx)
+    .await?;
+    if medicos.is_empty() && q.profissional_id.is_some() {
         return Err(Erro::NaoEncontrado);
     }
-    let mut agendas: Vec<AgendaDe> = pessoas
-        .into_iter()
-        .map(|p| AgendaDe { marcados: do_dia(&p, dia, &linhas), profissional: p.nome, sala: p.sala })
+    let bloqueios: Vec<Bloqueio> = sqlx::query_as(
+        "select profissional_id, sala_id, inicio, fim, motivo from bloqueios \
+         where fim > ($1::date::timestamp at time zone $3) and inicio < (($2::date + 1)::timestamp at time zone $3) \
+         order by inicio, id",
+    )
+    .bind(q.de)
+    .bind(ate)
+    .bind(&s.clinica.fuso)
+    .fetch_all(&mut *tx)
+    .await?;
+    // O mesmo corte de `vagas`: expediente dentro do horário da clínica, quando ela disse qual é.
+    let turnos: Vec<Turno> = sqlx::query_as(
+        "select e.profissional_id, x.dia::date as dia, \
+                (x.dia + make_interval(mins => greatest(e.de_min, coalesce(h.de_min, 0)))) at time zone $3 as de, \
+                (x.dia + make_interval(mins => least(e.ate_min, coalesce(h.ate_min, 1440)))) at time zone $3 as ate \
+         from generate_series($1::date::timestamp, $2::date::timestamp, '1 day') x(dia) \
+         join expedientes e on e.dia = extract(dow from x.dia)::int \
+         left join horarios_clinica h on h.dia = e.dia \
+         where ($4::uuid is null or e.profissional_id = $4) and e.ate_min > coalesce(h.de_min, 0) \
+           and e.de_min < coalesce(h.ate_min, 1440) \
+           and (h.dia is not null or not exists (select 1 from horarios_clinica)) order by de",
+    )
+    .bind(q.de)
+    .bind(ate)
+    .bind(&s.clinica.fuso)
+    .bind(q.profissional_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    let feriados: Vec<(Date, String)> =
+        sqlx::query_as("select dia, nome from feriados where dia between $1 and $2")
+            .bind(q.de)
+            .bind(ate)
+            .fetch_all(&mut *tx)
+            .await?;
+    let d = json!({ "de": q.de, "dias": dias, "profissional_id": q.profissional_id });
+    auditoria::registra(&mut tx, &s, "imprimiu", "agenda", None, Some(d)).await?;
+    tx.commit().await?;
+
+    let aqui = |t: OffsetDateTime| t.to_offset(fuso);
+    let livro = Livro {
+        horarios: horarios
+            .into_iter()
+            .map(|h| Horario { inicio: aqui(h.inicio), fim: aqui(h.fim), ..h })
+            .collect(),
+        bloqueios: bloqueios
+            .into_iter()
+            .map(|b| Bloqueio { inicio: aqui(b.inicio), fim: aqui(b.fim), ..b })
+            .collect(),
+        turnos: turnos.into_iter().map(|t| Turno { de: aqui(t.de), ate: aqui(t.ate), ..t }).collect(),
+        feriados: feriados.into_iter().collect(),
+        medicos,
+        agora: casa.agora,
+        ve_ficha: s.permissoes.tem(Permissao::VerFichaPaciente),
+    };
+    let nome = format!("agenda-{}", q.de.0);
+    let so_um = q.profissional_id.is_some();
+    let (casa, peca) = if dias == 1 {
+        (casa.em(Formato::A4), um_dia(&livro, q.de.0, so_um, &s.clinica.nome))
+    } else {
+        (casa.em(Formato::A4Deitado), semana(&livro, q.de.0, dias, so_um, &s.clinica.nome))
+    };
+    Ok(papeis::resposta(casa.imprime(peca).await?, &nome))
+}
+
+/// Quem não atende no período não gasta folha, a não ser que a pessoa tenha pedido só essa agenda.
+fn um_dia(l: &Livro, dia: Date, so_um: bool, clinica: &str) -> Peca {
+    let mut agendas: Vec<AgendaDe> = l
+        .medicos
+        .iter()
+        .filter_map(|m| {
+            let (recado, marcados) = l.dia(m, dia, true);
+            (so_um || l.trabalha(m, dia) || marcados.iter().any(|x| !x.apagado)).then(|| AgendaDe {
+                profissional: m.nome.clone(),
+                sala: m.sala.clone(),
+                recado,
+                marcados,
+            })
+        })
         .collect();
-    // Na folha de todos, quem não atende no dia não gasta papel.
-    if q.profissional_id.is_none() && agendas.iter().any(|a| !a.marcados.is_empty()) {
-        agendas.retain(|a| !a.marcados.is_empty());
-    }
     if agendas.is_empty() {
-        return Err(Erro::conflito("nada_marcado", "Ninguém atende neste dia."));
+        let recado = l.feriados.get(&dia).map(|n| format!("Feriado: {n}"));
+        agendas.push(AgendaDe { profissional: clinica.into(), sala: None, recado, marcados: vec![] });
     }
-    let pdf = casa.imprime(Peca::AgendaDia(AgendaDia { dia, agendas })).await?;
-    Ok(papeis::resposta(pdf, &format!("agenda-{dia}")))
+    Peca::AgendaDia(AgendaDia { dia, agendas })
+}
+
+fn semana(l: &Livro, de: Date, dias: i64, so_um: bool, clinica: &str) -> Peca {
+    let datas = || (0..dias).map(move |n| de + Duration::days(n));
+    let mut agendas: Vec<SemanaDe> = l
+        .medicos
+        .iter()
+        .filter_map(|m| {
+            let todos: Vec<(Date, Option<String>, Vec<Marcado>)> = datas()
+                .map(|d| {
+                    let (recado, marcados) = l.dia(m, d, false);
+                    (d, recado, marcados)
+                })
+                .collect();
+            let gente = todos.iter().any(|d| d.2.iter().any(|x| !x.apagado));
+            let trabalha = |d: &Date| l.trabalha(m, *d);
+            (so_um || gente || todos.iter().any(|d| trabalha(&d.0))).then(|| SemanaDe {
+                profissional: m.nome.clone(),
+                sala: m.sala.clone(),
+                // Dia em que a pessoa nunca atende só estreitaria os outros.
+                dias: todos
+                    .into_iter()
+                    .filter(|d| trabalha(&d.0) || !d.2.is_empty())
+                    .map(|(dia, recado, marcados)| DiaDaSemana { dia, recado, marcados })
+                    .collect(),
+            })
+        })
+        .collect();
+    let vazios =
+        || datas().map(|dia| DiaDaSemana { dia, recado: None, marcados: vec![] }).collect::<Vec<_>>();
+    if agendas.is_empty() {
+        agendas.push(SemanaDe { profissional: clinica.into(), sala: None, dias: vec![] });
+    }
+    for a in agendas.iter_mut().filter(|a| a.dias.is_empty()) {
+        a.dias = vazios();
+    }
+    Peca::AgendaSemana(AgendaSemana { agendas })
+}
+
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+enum Tamanho {
+    #[default]
+    Folha,
+    Bobina,
+}
+
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+enum DeQue {
+    #[default]
+    Agendamento,
+    Comparecimento,
 }
 
 #[derive(Deserialize)]
-pub struct DaSemana {
-    /// Qualquer dia da semana. Sem isto, esta semana.
-    dia: Option<Dia>,
-    profissional_id: Uuid,
+pub struct Qual {
+    #[serde(default)]
+    papel: Tamanho,
+    #[serde(default)]
+    de: DeQue,
 }
 
-/// `GET /agenda/imprimir/semana?profissional_id&dia`: de segunda a sábado, e domingo quando tem alguém.
-pub async fn semana(State(app): State<App>, Quem(s): Quem, Busca(q): Busca<DaSemana>) -> Resposta<Response> {
+#[derive(FromRow)]
+struct Marcacao {
+    paciente_id: Uuid,
+    inicio: OffsetDateTime,
+    situacao: Situacao,
+    chegou_em: Option<OffsetDateTime>,
+    terminou_em: Option<OffsetDateTime>,
+    tipo: String,
+    profissional: String,
+    sala: Option<String>,
+}
+
+pub async fn comprovante(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Caminho(id): Caminho<Uuid>,
+    Busca(q): Busca<Qual>,
+) -> Resposta<Response> {
     s.exige(Permissao::VerAgenda)?;
     let mut tx = app.tx(&s).await?;
-    let mut casa = Casa::busca(&mut tx, &app, &s).await?;
-    let dia = confere(q.dia.map_or(casa.hoje(), |d| d.0))?;
-    let segunda = dia - time::Duration::days(dia.weekday().number_days_from_monday().into());
-    let fim = segunda + time::Duration::days(6);
-    let (pessoas, linhas) = busca(&mut tx, &s, segunda, fim, Some(q.profissional_id)).await?;
-    tx.commit().await?;
-    let p = pessoas.into_iter().next().ok_or(Erro::NaoEncontrado)?;
-    let dias = (0..7)
-        .map(|n| segunda + time::Duration::days(n))
-        .map(|d| DiaDaSemana {
-            dia: d,
-            recado: linhas.iter().find(|l| l.dia == d && l.o_que == "feriado").map(|l| l.nome.clone()),
-            marcados: do_dia(&p, d, &linhas),
-        })
-        .filter(|d| d.dia != fim || !d.marcados.is_empty())
-        .collect();
-    let peca = Peca::AgendaSemana(AgendaSemana { profissional: p.nome, dias });
-    casa.formato = Formato::A4Deitado;
-    Ok(papeis::resposta(casa.imprime(peca).await?, &format!("semana-{segunda}")))
-}
-
-fn medidas() -> Vec<String> {
-    MEDIDAS.map(str::to_owned).to_vec()
-}
-
-/// `GET /agenda/compromissos/{id}/ficha`: a folha de quem vai atender, já com o nome. A alergia só vai para quem lê
-/// prontuário, e a leitura entra no histórico. Para os outros sai a linha em branco, para perguntar.
-pub async fn ficha(State(app): State<App>, Quem(s): Quem, Caminho(id): Caminho<Uuid>) -> Resposta<Response> {
-    s.exige(Permissao::VerFichaPaciente)?;
-    let le = s.permissoes.tem(Permissao::VerProntuario);
-    let mut tx = app.tx(&s).await?;
+    let m: Marcacao = sqlx::query_as(
+        "select c.paciente_id, c.inicio, c.situacao, c.chegou_em, c.terminou_em, t.nome as tipo, d.nome as profissional, \
+                l.nome as sala \
+         from compromissos c join tipos_atendimento t on t.id = c.tipo_id join profissionais d on d.id = c.profissional_id \
+         left join salas l on l.id = c.sala_id where c.id = $1",
+    )
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(Erro::NaoEncontrado)?;
+    if m.situacao == Situacao::Cancelado {
+        return Err(Erro::conflito("horario_cancelado", "Este horário foi cancelado."));
+    }
     let casa = Casa::busca(&mut tx, &app, &s).await?;
-    let (paciente, profissional, convenio, alergias, _): (Uuid, String, Option<String>, Vec<String>, Option<i32>) =
-        sqlx::query_as(
-            "select p.id, d.nome, coalesce(v.nome, p.convenio), \
-                 array(select a.substancia from alergias a where $2 and a.paciente_id = p.id and a.retirada_em is null \
-                       order by a.registrada_em), \
-                 case when $2 then anota_leitura($3, p.id) end \
-             from compromissos c join pacientes p on p.id = c.paciente_id join profissionais d on d.id = c.profissional_id \
-               left join convenios v on v.id = c.convenio_id where c.id = $1",
-        )
-        .bind(id)
-        .bind(le)
-        .bind(s.usuario)
-        .fetch_optional(&mut *tx)
-        .await?
-        .ok_or(Erro::NaoEncontrado)?;
-    let quem = dados::paciente(&mut tx, paciente, casa.hoje()).await?;
+    let mut paciente = dados::paciente(&mut tx, m.paciente_id, casa.hoje()).await?.papel;
+    if !s.permissoes.tem(Permissao::VerFichaPaciente) {
+        // Sem a ficha, o papel identifica pelo nome, e a pessoa mostra o documento a quem pedir.
+        paciente = papel::Paciente { nome: paciente.nome, ..Default::default() };
+    }
+    let fuso = casa.agora.offset();
+    let peca = match q.de {
+        DeQue::Agendamento => agendamento(&m, paciente.nome, casa.timbre.telefone.as_deref(), fuso),
+        DeQue::Comparecimento => comparecimento(&m, paciente, &s.nome, fuso)?,
+    };
+    let de_que = if q.de == DeQue::Agendamento { "agendamento" } else { "comparecimento" };
+    let d = json!({ "de": de_que });
+    auditoria::registra(&mut tx, &s, "imprimiu", "compromisso", Some(id), Some(d)).await?;
     tx.commit().await?;
-    let peca = Peca::FichaAtendimento(FichaAtendimento {
-        paciente: Some(quem.papel),
-        profissional: Some(profissional),
-        alergias,
-        convenio,
-        medidas: medidas(),
-    });
-    Ok(papeis::resposta(casa.imprime(peca).await?, "ficha-de-atendimento"))
+    let casa = if q.papel == Tamanho::Bobina { casa.em(Formato::Bobina) } else { casa };
+    Ok(papeis::resposta(casa.imprime(peca).await?, de_que))
 }
 
-/// `GET /agenda/imprimir/ficha`: em branco, para a pilha do balcão quando a internet cai.
-pub async fn em_branco(State(app): State<App>, Quem(s): Quem) -> Resposta<Response> {
-    s.exige(Permissao::VerAgenda)?;
-    let mut tx = app.tx(&s).await?;
-    let casa = Casa::busca(&mut tx, &app, &s).await?;
-    tx.commit().await?;
-    let peca = Peca::FichaAtendimento(FichaAtendimento {
-        paciente: None,
-        profissional: None,
-        alergias: vec![],
-        convenio: None,
-        medidas: medidas(),
-    });
-    Ok(papeis::resposta(casa.imprime(peca).await?, "ficha-em-branco"))
+fn agendamento(m: &Marcacao, paciente: String, telefone: Option<&str>, fuso: UtcOffset) -> Peca {
+    let quando = m.inicio.to_offset(fuso);
+    Peca::Comprovante(Comprovante {
+        paciente,
+        dia: quando.date(),
+        hora: quando.time(),
+        atendimento: m.tipo.clone(),
+        profissional: m.profissional.clone(),
+        local: m.sala.clone(),
+        preparo: vec![],
+        recado: Some(match telefone {
+            Some(t) => format!("Precisa remarcar? Avise pelo telefone {t}."),
+            None => "Precisa remarcar? Avise a clínica.".into(),
+        }),
+    })
+}
+
+/// Diz que a pessoa esteve aqui, e só. Quem recebe o papel não precisa saber qual foi o atendimento.
+fn comparecimento(m: &Marcacao, paciente: papel::Paciente, por: &str, fuso: UtcOffset) -> Resposta<Peca> {
+    let chegou = m.chegou_em.map(|c| c.to_offset(fuso)).ok_or_else(|| {
+        Erro::conflito("sem_chegada", "A chegada ainda não foi marcada. Marque a chegada e tente de novo.")
+    })?;
+    // Quem saiu depois da meia-noite: a hora sozinha pareceria antes da chegada.
+    let saiu: Option<Time> = m
+        .terminou_em
+        .map(|t| t.to_offset(fuso))
+        .filter(|t| t.date() == chegou.date())
+        .map(OffsetDateTime::time);
+    Ok(Peca::Atestado(Atestado {
+        atestado: TipoAtestado::Comparecimento {
+            dia: chegou.date(),
+            chegou: chegou.time(),
+            saiu,
+            para: "atendimento".into(),
+        },
+        paciente,
+        profissional: Profissional { nome: por.into(), ..Default::default() },
+        observacao: None,
+        cid: None,
+        assinatura: Assinatura::AMao,
+    }))
 }
 
 #[cfg(test)]
 mod testes {
-    use time::macros::{date, time};
+    use time::macros::{date, datetime, time};
 
     use super::*;
 
-    fn gente(de: i32, ate: i32) -> Linha {
-        Linha {
-            dia: date!(2026 - 12 - 21),
-            profissional_id: Some(Uuid::nil()),
-            o_que: "gente".into(),
-            de_min: de,
-            ate_min: ate,
-            nome: "Nair Coelho".into(),
-            detalhe: None,
-            tipo: Some("Consulta".into()),
-            situacao: Some("confirmado".into()),
+    const EU: Uuid = Uuid::from_u128(1);
+    const SALA: Uuid = Uuid::from_u128(2);
+    const DIA: Date = date!(2026 - 12 - 21);
+
+    fn livro() -> Livro {
+        let h = |inicio: OffsetDateTime, minutos: i64, situacao| Horario {
+            profissional_id: EU,
+            inicio,
+            fim: inicio + Duration::minutes(minutos),
+            paciente: "Nair Coelho".into(),
+            telefone: Some("(19) 95555-0101".into()),
+            nascimento: Some(date!(1968 - 03 - 02)),
+            tipo: "Consulta".into(),
+            sala: None,
+            situacao,
+            encaixe: false,
+        };
+        Livro {
+            medicos: vec![Medico {
+                id: EU,
+                nome: "Dra. Marina Falcão".into(),
+                sala_id: Some(SALA),
+                sala: None,
+            }],
+            horarios: vec![
+                h(datetime!(2026-12-21 08:30 -3), 30, Situacao::Finalizado),
+                h(datetime!(2026-12-21 11:00 -3), 30, Situacao::Faltou),
+            ],
+            bloqueios: vec![Bloqueio {
+                profissional_id: None,
+                sala_id: Some(SALA),
+                inicio: datetime!(2026-12-21 10:00 -3),
+                fim: datetime!(2026-12-21 10:50 -3),
+                motivo: "Limpeza".into(),
+            }],
+            turnos: vec![Turno {
+                profissional_id: EU,
+                dia: DIA,
+                de: datetime!(2026-12-21 08:00 -3),
+                ate: datetime!(2026-12-21 12:00 -3),
+            }],
+            feriados: HashMap::new(),
+            agora: datetime!(2026-12-20 10:20 -3),
+            ve_ficha: true,
         }
     }
 
+    fn linhas(l: &Livro) -> Vec<(Time, String)> {
+        l.dia(&l.medicos[0], DIA, true).1.into_iter().map(|m| (m.hora, m.nome)).collect()
+    }
+
     #[test]
-    fn o_que_sobra_do_expediente_sai_livre() {
-        // Segunda, das 8h às 12h.
-        let p = De { id: Uuid::nil(), nome: "Dra. Marina".into(), sala: None, expediente: vec![1, 480, 720] };
-        // Um encaixe em cima do outro, e um buraco de dez minutos que não conta.
-        let l = [gente(500, 540), gente(510, 530), gente(550, 600)];
-        let v = do_dia(&p, date!(2026 - 12 - 21), &l);
-        let livres: Vec<_> = v.iter().filter(|m| m.apagado).map(|m| (m.hora, m.fim)).collect();
-        assert_eq!(livres, [(time!(8:00), Some(time!(8:20))), (time!(10:00), Some(time!(12:00)))]);
-        assert_eq!(v.len(), 5);
-        // Terça ela não atende.
-        assert!(do_dia(&p, date!(2026 - 12 - 22), &l).is_empty());
-        let feriado = [Linha { o_que: "feriado".into(), profissional_id: None, ..gente(0, 0) }];
-        assert!(do_dia(&p, date!(2026 - 12 - 21), &feriado).is_empty());
+    fn o_dia_mostra_gente_bloqueio_e_o_que_sobra() {
+        let mut l = livro();
+        let e = |h, n: &str| (h, n.to_owned());
+        assert_eq!(
+            linhas(&l),
+            [
+                e(time!(8:00), "Horário livre"),
+                e(time!(8:30), "Nair Coelho"),
+                e(time!(9:00), "Horário livre"),
+                e(time!(10:00), "Bloqueado"),
+                // Das 10:50, porque a falta não segura o horário.
+                e(time!(10:50), "Horário livre"),
+                e(time!(11:00), "Nair Coelho"),
+            ]
+        );
+        // No próprio dia, o que já passou não está livre.
+        l.agora = datetime!(2026-12-21 09:07 -3);
+        assert_eq!(linhas(&l)[1], e(time!(9:15), "Horário livre"));
+        assert_eq!(l.na_folha(&l.horarios[0]).detalhe.as_deref(), Some("58 anos, (19) 95555-0101"));
+        l.ve_ficha = false;
+        assert_eq!(l.na_folha(&l.horarios[0]).detalhe, None);
+    }
+
+    #[test]
+    fn dia_fechado_vira_recado_e_nao_lista() {
+        let mut l = livro();
+        l.horarios.clear();
+        l.bloqueios = vec![Bloqueio {
+            profissional_id: None,
+            sala_id: None,
+            inicio: datetime!(2026-12-21 00:00 -3),
+            fim: datetime!(2026-12-22 00:00 -3),
+            motivo: "Mudança".into(),
+        }];
+        let (recado, lista) = l.dia(&l.medicos[0], DIA, true);
+        assert_eq!((recado.as_deref(), lista.len()), (Some("Bloqueado: Mudança"), 0));
+        l.feriados.insert(DIA, "Aniversário da cidade".into());
+        assert_eq!(l.dia(&l.medicos[0], DIA, true).0.as_deref(), Some("Feriado: Aniversário da cidade"));
     }
 }

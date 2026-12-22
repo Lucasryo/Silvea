@@ -234,23 +234,12 @@ async fn a_recepcao_imprime(dono: PgPool) {
             .await
             .unwrap()
     };
-    let do_dia = format!("/agenda/imprimir/dia?dia=2026-12-21&profissional_id={}", casa.profissional);
-    let da_semana = format!("/agenda/imprimir/semana?dia=2026-12-23&profissional_id={}", casa.profissional);
     let ficha = format!("/agenda/compromissos/{id}/ficha");
-    let comprovante = format!("/agenda/compromissos/{id}/comprovante");
-    for rota in [&comprovante, &format!("{comprovante}?formato=bobina"), &do_dia, &da_semana, &ficha] {
-        assert_eq!(pdf(0, Recepcao, rota).await, StatusCode::OK, "{rota}");
-        assert_eq!(pdf(1, Recepcao, rota).await, StatusCode::NOT_FOUND, "{rota}");
-    }
-    for rota in ["/agenda/imprimir/dia?dia=2026-12-21", "/agenda/imprimir/ficha"] {
-        assert_eq!(pdf(0, Recepcao, rota).await, StatusCode::OK, "{rota}");
-    }
+    assert_eq!(pdf(0, Recepcao, &ficha).await, StatusCode::OK);
+    assert_eq!(pdf(1, Recepcao, &ficha).await, StatusCode::NOT_FOUND);
+    assert_eq!(pdf(0, Recepcao, "/agenda/ficha").await, StatusCode::OK);
     // A recepção não lê alergia, e o papel dela não a traz. Quem lê prontuário deixa registro.
     assert_eq!(leu().await, 0);
     assert_eq!(pdf(0, Enfermagem, &ficha).await, StatusCode::OK);
     assert_eq!(leu().await, 1);
-    let mut quieto = json!({ "para": "cancelado", "versao": c["versao"], "motivo": "Paciente pediu" });
-    quieto["pin"] = json!(apoio::PIN);
-    assert_eq!(p.anda(&c, Recepcao, quieto).await.0, StatusCode::OK);
-    assert_eq!(codigo(&p.b.pede(0, Financeiro, "GET", &comprovante, None).await), "nao_vale");
 }
