@@ -713,7 +713,7 @@ pub async fn assina_com(
         paciente: Some(partes.doente.papel.nome.clone()),
         emissor: partes.medico.por_escrito(),
         marcas: partes.marcas(Documento::RegistroDeAtendimento),
-        peca: no_papel(&l, &partes, caneta.assinatura(quando)),
+        peca: no_papel(&l, &partes, caneta.assinatura(quando), false),
     };
     let prontos = papeis::prepara(&partes.casa, caneta, vec![folha]).await?;
 
@@ -771,7 +771,13 @@ fn quanto_dura(horas: &[Option<(String, String)>], minutos: i64, tem_se_precisar
     Some(format!("{quanto}, das {} às {}{sem}.", a.0, b.1))
 }
 
-fn no_papel(l: &Linha, partes: &Partes, assinatura: papel::Assinatura) -> Peca {
+/// O registro do item que ninguém corrigiu.
+fn vale(l: &Linha, item: Uuid) -> Option<&Checagem> {
+    l.checagens.iter().rfind(|c| c.item_id == item && !c.corrigida)
+}
+
+/// `sala` leva o que a enfermagem já registrou. Sem ela, a folha é só a prescrição.
+fn no_papel(l: &Linha, partes: &Partes, assinatura: papel::Assinatura, sala: bool) -> Peca {
     let aqui = |t: OffsetDateTime| papel::escrita::em_hora(t.to_offset(partes.casa.agora.offset()).time());
     let previstas = horarios(l.inicio, &l.itens);
     let correndo: Vec<_> = previstas.iter().flatten().collect();
@@ -797,11 +803,18 @@ fn no_papel(l: &Linha, partes: &Partes, assinatura: papel::Assinatura) -> Peca {
             via: i.minutos.map_or_else(|| via.to_owned(), |m| format!("{via}, {m} min")),
             ritmo: i.gotas_min().map(|g| format!("{} gotas/min", g.round())),
             previsto: h.as_ref().map(|h| h.0.clone()),
-            feito: None,
+            feito: vale(l, i.id).filter(|_| sala).map(|c| papel::Feito {
+                quando: if c.tipo == "feito" { aqui(c.hora) } else { "não".into() },
+                quem: c.por.clone().unwrap_or_default(),
+            }),
         }
     };
     let alergia = |a: &Alergia| {
         if a.informada { format!("{} (dita pelo paciente)", a.substancia) } else { a.substancia.clone() }
+    };
+    let motivo = |(n, i): (usize, &Item)| {
+        let m = vale(l, i.id)?.motivo.as_deref()?;
+        Some(format!("{}. {}: {m}", n + 1, i.medicamento))
     };
     Peca::Infusao(papel::Infusao {
         numero: None,
@@ -812,21 +825,45 @@ fn no_papel(l: &Linha, partes: &Partes, assinatura: papel::Assinatura) -> Peca {
         orientacao: cheio(&l.orientacao),
         tempo: quanto_dura(&horas, minutos, l.itens.iter().any(|i| i.se_necessario)),
         itens: l.itens.iter().zip(&horas).map(item).collect(),
+        nao_feitos: if sala { l.itens.iter().enumerate().filter_map(motivo).collect() } else { vec![] },
+        suspensa: l.suspensa_motivo.clone().filter(|_| sala),
         assinatura,
     })
 }
 
 /// `GET /infusoes/{id}/papel`: o que saiu, ou como sairia, com "rascunho" atravessado.
-pub async fn papel(State(app): State<App>, Quem(s): Quem, Caminho(id): Caminho<Uuid>) -> Resposta<Response> {
+#[derive(Debug, Default, Clone, Copy, PartialEq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum ViaDoPapel {
+    /// O que foi assinado, igual para sempre.
+    #[default]
+    Prescricao,
+    /// A mesma folha com as horas e os motivos que a enfermagem registrou até agora.
+    Sala,
+}
+
+#[derive(Deserialize)]
+pub struct QualVia {
+    #[serde(default)]
+    via: ViaDoPapel,
+}
+
+pub async fn papel(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Caminho(id): Caminho<Uuid>,
+    Busca(q): Busca<QualVia>,
+) -> Resposta<Response> {
     s.exige(Permissao::VerProntuario)?;
     app.exige_modulo(&s, MODULO).await?;
     let mut tx = app.tx(&s).await?;
     let l = busca(&mut tx, &s, id).await?.ok_or(Erro::NaoEncontrado)?;
     sqlx::query("select anota_leitura($1, $2)").bind(s.usuario).bind(l.paciente_id).execute(&mut *tx).await?;
-    let pronto = papeis::bytes(&mut tx, "infusao", id, 0).await?;
+    let sala = q.via == ViaDoPapel::Sala && l.situacao != "rascunho";
+    let pronto = if sala { None } else { papeis::bytes(&mut tx, "infusao", id, 0).await? };
     let partes = Partes::busca(&mut tx, &app, &s, l.paciente_id, l.profissional_id).await?;
     tx.commit().await?;
-    let peca = || no_papel(&l, &partes, papel::Assinatura::AMao);
+    let peca = || no_papel(&l, &partes, papel::Assinatura::AMao, sala);
     let b = match pronto {
         Some(b) => b,
         None if l.situacao == "rascunho" => partes.casa.rascunho(peca()).await?,

@@ -12,7 +12,7 @@
 
   /** O que se faz com a ficha de vez em quando. O de todo dia está na faixa. */
   const { p, nome, de, onfecha, onmudou }: { p: Paciente; nome: string; de: Origem; onfecha: () => void; onmudou: (p: Paciente) => void } = $props();
-  type Q = '' | 'tarefa' | 'juntar' | 'levar' | 'viu' | 'mudou' | 'marcar';
+  type Q = '' | 'tarefa' | 'juntar' | 'levar' | 'viu' | 'mudou' | 'marcar' | 'papel';
   let q = $state<Q>('');
   const eu = $derived({ id: p.id, nome });
   const itens = $derived(
@@ -24,6 +24,7 @@
         [sessao.tem('recados'), 'conversa', 'Mandar recado à equipe', () => { pedidos.recado = eu; rota.vai('/interno'); }],
         [sessao.tem('recados'), 'certo', 'Criar uma tarefa', 'tarefa'],
         [sessao.pode('EditarPaciente') && !p.junto_de, 'gente', 'Juntar com outra ficha', 'juntar'],
+        [true, 'papel', 'Imprimir a ficha', 'papel'],
         [true, 'baixa', 'Levar tudo da ficha', 'levar'],
         [true, 'historia', 'O que mudou nesta ficha', 'mudou'],
         [sessao.pode('VerAuditoria'), 'olho', 'Quem abriu o prontuário', 'viu'],
@@ -44,6 +45,7 @@
 {:else if q === 'levar'}{#await import('./PopLevar.svelte') then { default: PopLevar }}<PopLevar id={p.id} {nome} {de} {onfecha} />{/await}
 {:else if q === 'mudou'}{#await import('../desfazer/Historia.svelte') then { default: Historia }}<Pop titulo="O que mudou" sub={nome} tipo="gaveta" largura={460} {de} {onfecha}>{#snippet children()}<Historia filtro="paciente_id={p.id}" vazio="Nada mudou nesta ficha ainda." />{/snippet}</Pop>{/await}
 {:else if q === 'marcar'}<PopLink assunto="agendar" id={p.id} {nome} {de} {onfecha} />
+{:else if q === 'papel'}{#await import('./PopFichas.svelte') then { default: PopFichas }}<PopFichas paciente={eu} {de} {onfecha} />{/await}
 {:else if q === 'viu'}{#await import('./PopQuemViu.svelte') then { default: PopQuemViu }}<PopQuemViu id={p.id} {nome} {de} {onfecha} />{/await}
 {:else}{#await import('../interno/PopTarefa.svelte') then { default: PopTarefa }}<PopTarefa paciente={eu} {de} {onfecha} oncriou={() => {}} />{/await}{/if}
 

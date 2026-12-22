@@ -213,7 +213,7 @@ O preço vem de Procedimentos: o `procedimento_id` escolhido, o de mesmo nome (R
 | `GET /infusoes/{id}` [VerProntuario] | Folha: o que foi escrito, mais `checagens`, `faltam`, `avisos`, `resumo_hash`, `poltrona`, `encerrada_em`, `encerrada_por`, `suspensa_motivo`, `versao` |
 | `PUT /infusoes/{id}` [Prescrever] `{versao, indicacao, orientacao, inicio?, itens}` | Só rascunho, e só de quem escreveu. 409 `assinada` |
 | `POST /infusoes/{id}/assinar` [Prescrever] `{versao, pin, cientes}` | `cientes` igual à receita, e alergia registrada trava igual. 422 `folha_vazia`, `falta_completar` |
-| `GET /infusoes/{id}/papel` [VerProntuario] | PDF da folha: a guardada, ou o rascunho com a marca. A folha traz `papel` e, ao assinar, `aviso_certificado` |
+| `GET /infusoes/{id}/papel?via` [VerProntuario] | PDF da folha. `via`: `prescricao` (padrão) é a guardada, ou o rascunho com a marca; `sala` é a folha para a caneta, com as horas, quem fez, os motivos e a suspensão já registrados. A folha traz `papel` e, ao assinar, `aviso_certificado` |
 | `POST /infusoes/{id}/checagens` [VerProntuario] `{id?, item_id, tipo: feito ou nao_feito, hora?, motivo?, corrige?, correcao?}` | 201 Folha. 409 `duas_pessoas` (quem prescreve não checa), `ja_checado`, `ja_corrigido`, `folha_fechada`. 422 `falta_motivo`, `hora_futura`, `hora_antiga` (mais de um dia) |
 | `PUT /infusoes/{id}/poltrona` [VerProntuario] `{versao, poltrona}` | De 1 a 200, ou nulo. 409 `poltrona_ocupada` |
 | `POST /infusoes/{id}/encerrar` [VerProntuario] `{versao, pin}` | 409 `falta_checar`. O que é só se precisar não impede |

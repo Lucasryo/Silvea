@@ -355,6 +355,8 @@ export interface Infusao {
   encerrada_em: Instante | null;
   encerrada_por: string | null;
   suspensa_motivo: string | null;
+  /** O que foi assinado e guardado. */
+  papel: { digital: boolean } | null;
   versao: number;
 }
 export interface NaSala {
