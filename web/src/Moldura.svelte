@@ -13,7 +13,6 @@
   import Busca, { type Acao } from './menu/Busca.svelte';
   import Perfil from './menu/Perfil.svelte';
   import Espia from './pecas/Espia.svelte';
-  import LinhaDoDia from './pecas/LinhaDoDia.svelte';
   import Logo from './pecas/Logo.svelte';
   import Icone from './pecas/Icone.svelte';
   import { origemDe, type Origem } from './pecas/lugar';
@@ -144,10 +143,9 @@
   <header class="cabeca sem-papel">
     <p class="onde">{#if mae}<a class="dedo" href="/{mae.raiz}" {@attach liga}>{mae.nome}</a><Icone nome="dir" />{/if}<b>{atual?.nome ?? ''}</b></p>
     {#if busca}<button class="busca" onclick={(e) => abre('busca', e)}><Icone nome="busca" /><span class="cresce">Buscar ou fazer</span><kbd>Ctrl K</kbd></button>{/if}
-    <button class="bt solto so voltar" aria-label="Voltar no tempo: o que foi feito e o que dá para desfazer" title="Voltar no tempo (Ctrl Z desfaz o último passo)" onclick={(e) => (passos.historia = { corte: null, de: origemDe(e) })}><Icone nome="historia" /></button>
+    <button class="bt solto voltar" title="Tudo que foi feito, com volta. Ctrl Z desfaz o último passo" onclick={(e) => (passos.historia = { de: origemDe(e) })}>Desfazer</button>
     <button class="bt solto so sino" aria-label={sinos ? `Avisos: ${sinos}` : 'Avisos'} onclick={(e) => abre('sino', e)}><Icone nome="sino" />{#if sinos}<b>{sinos}</b>{/if}</button>
     {#if acoes.length}<button class="bt criar" onclick={(e) => abre('criar', e)}>Criar</button>{/if}
-    {#if sessao.pode('VerAgenda')}<LinhaDoDia />{/if}
   </header>
 
   <main id="tela" tabindex="-1">
@@ -376,16 +374,9 @@
     align-items: center;
     gap: 8px;
     height: 60px;
-    padding: 0 24px 6px;
+    padding: 0 24px;
     border-bottom: 1px solid var(--linha);
     background: #fff;
-  }
-  /* A linha do dia ocupa o pé inteiro. O que é botão do cabeçalho fica por cima dela. */
-  .cabeca > .bt,
-  .cabeca > .busca,
-  .onde a {
-    position: relative;
-    z-index: 1;
   }
   .onde {
     display: flex;

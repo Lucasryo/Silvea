@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { daLinha, desdeAUltima, dosExames, dosMovimentos, junta, porDia, regua, type Evento, type TipoEvento } from './historia';
+import { daLinha, desdeAUltima, dosExames, dosMovimentos, junta, porDia, type Evento, type TipoEvento } from './historia';
 
 const dia = (q: string): string => q.slice(0, 10);
 const e = (tipo: TipoEvento, d: string, o: Partial<Evento> = {}): Evento => ({ chave: `${tipo}:${o.id ?? d}`, tipo, id: d, dia: d, quando: `${d}T12:00:00Z`, titulo: tipo, texto: '', quem: null, prof: null, ...o });
@@ -45,12 +45,5 @@ describe('a linha do tempo única', () => {
   it('dinheiro, mensagem e horário vêm do mesmo lugar com a etiqueta certa', () => {
     const m = (tipo: 'horario' | 'dinheiro' | 'mensagem', situacao: string) => ({ tipo, id: situacao, quando: '2026-12-01T10:00:00Z', titulo: 'x', texto: null, situacao, valor: tipo === 'dinheiro' ? 35000 : null, por: null });
     expect(dosMovimentos([m('dinheiro', 'previsto'), m('mensagem', 'enviada'), m('horario', 'finalizado'), m('horario', 'faltou')], dia).map((x) => x.etiqueta?.t)).toEqual(['a receber', undefined, undefined, 'Faltou']);
-  });
-  it('a régua cobre ao menos um ano e deixa o futuro à direita do agora', () => {
-    const r = regua([e('consulta', '2026-11-20'), e('horario', '2027-02-10')], '2026-12-22');
-    expect(r.em('2026-11-20')).toBeLessThan(r.em('2026-12-22'));
-    expect(r.em('2027-02-10')).toBeGreaterThan(r.em('2026-12-22'));
-    expect(r.anos.map((a) => a.a)).toEqual(['2026', '2027']);
-    expect(regua([e('consulta', '2026-11-20')], '2026-12-22').anos.map((a) => a.a)).toEqual(['2026']);
   });
 });

@@ -51,11 +51,6 @@ export function minutoEm(nos: No[], y: number): number {
   const [a, b] = [nos[i]!, nos[i + 1]];
   return b ? a.min + ((y - a.topo) / Math.max(1, b.topo - a.topo)) * (b.min - a.min) : a.min;
 }
-export function lugarDe(nos: No[], min: number): number {
-  const i = Math.max(0, nos.findLastIndex((n) => n.min <= min));
-  const [a, b] = [nos[i]!, nos[i + 1]];
-  return b ? a.topo + ((min - a.min) / Math.max(1, b.min - a.min)) * (b.topo - a.topo) : a.topo;
-}
 
 export const TEXTO = `Queixa
 Acompanha pressão alta. Dor no joelho direito há duas semanas, pior na escada.

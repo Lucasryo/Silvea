@@ -1,13 +1,10 @@
 /* A página é um dia: o texto à esquerda, a peça à direita e a hora de cada cena na margem, como na agenda. */
 html {
-  scroll-padding-top: 124px;
+  scroll-padding-top: 82px;
 }
 body {
   padding-top: 59px;
   font-size: 15px;
-}
-.viva body {
-  padding-top: 101px;
 }
 .pula {
   position: fixed;
@@ -58,9 +55,6 @@ body {
 }
 .entrar:hover {
   color: var(--tinta);
-}
-.viva [data-peca='linha'] {
-  min-height: 42px;
 }
 .faixa .bt {
   transition: opacity 200ms, transform 200ms var(--curva), visibility 200ms;
@@ -293,13 +287,10 @@ footer {
 }
 @media (max-width: 760px) {
   html {
-    scroll-padding-top: 108px;
+    scroll-padding-top: 66px;
   }
   body {
     padding-top: 55px;
-  }
-  .viva body {
-    padding-top: 97px;
   }
   .viva [data-peca='balcao'] {
     min-height: 850px;

@@ -12,8 +12,8 @@ export interface Aberto { id: string; refaz: boolean; previa: Previa | null; de?
 class Passos {
   /** O cartão com o que volta, o que vai junto e o que fica. */
   aberto = $state.raw<Aberto | null>(null);
-  /** A gaveta com a história do dia. `corte` é o ponto em que a pessoa soltou o tempo. */
-  historia = $state.raw<{ corte: number | null; de?: Origem | undefined } | null>(null);
+  /** A gaveta com a história do dia. */
+  historia = $state.raw<{ de?: Origem | undefined } | null>(null);
   /** Muda a cada passo, para quem mostra uma lista de passos ler de novo. */
   vez = $state(0);
   #calado = false;

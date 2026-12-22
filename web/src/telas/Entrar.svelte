@@ -5,7 +5,7 @@
   import { parado } from '../nucleo/parado.svelte';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
-  import { hora, saudacao } from '../nucleo/tempo';
+  import { saudacao } from '../nucleo/tempo';
   import type { Clinica } from '../nucleo/tipos';
   import { destino } from '../nucleo/volta';
   import Icone from '../pecas/Icone.svelte';
@@ -31,16 +31,6 @@
     { 'Bom dia': 'Entre e veja como a clínica amanheceu.', 'Boa tarde': 'Entre e veja como está o dia.', 'Boa noite': 'Entre e deixe o amanhã pronto.' }[oi],
   );
   const volta = $derived(rota.parametros.get('volta'));
-  /** O dia de uma clínica qualquer, em cinco estantes: começo, tamanho e pasta. O âmbar é a hora de verdade. */
-  const DIA = [
-    [[2, 9, 1], [13, 6, 1], [21, 11, 1], [46, 8, 1], [57, 12, 1], [78, 9, 1]],
-    [[5, 12, 2], [20, 8, 2], [31, 6, 2], [50, 11, 2], [66, 7, 2], [76, 13, 2]],
-    [[0, 7, 3], [9, 10, 3], [24, 13, 3], [48, 6, 3], [57, 9, 3], [71, 11, 3], [86, 8, 3]],
-    [[7, 8, 5], [18, 12, 5], [33, 5, 5], [52, 13, 5], [69, 6, 5], [82, 10, 5]],
-    [[3, 6, 6], [12, 9, 6], [26, 11, 6], [47, 9, 6], [60, 6, 6], [70, 12, 6]],
-  ] as const;
-  const aberto = $derived(sessao.minuto >= 450 && sessao.minuto <= 1110);
-  const agora = $derived(aberto ? ((sessao.minuto - 420) / 720) * 100 : sessao.minuto < 450 ? 0 : 100);
 
   $effect(() => {
     if (!espera) return;
@@ -51,7 +41,7 @@
   function vai(): void {
     entrou = true;
     const parado = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    setTimeout(() => rota.vai(destino(volta), true), parado ? 0 : 620);
+    setTimeout(() => rota.vai(destino(volta), true), parado ? 0 : 260);
   }
   async function entra(e: SubmitEvent): Promise<void> {
     e.preventDefault();
@@ -120,14 +110,6 @@
     </button>
   </form>
   {/if}
-  <div class="dia" aria-hidden="true">
-    <div class="estantes">
-      {#each DIA as linha, i (i)}
-        <div>{#each linha as [x, l, p], k (k)}<i class={{ foi: x + l < agora, vez: x <= agora && x + l >= agora }} style:left="{x}%" style:width="{l - 0.8}%" style:--p="var(--pasta-{p})" style:--i={i + k * 2}></i>{/each}</div>
-      {/each}
-      {#if aberto}<b style:left="{agora}%"><span>{hora(sessao.minuto)}</span></b>{/if}
-    </div>
-  </div>
 </main>
 
 {#if ajuda}
@@ -145,9 +127,8 @@
 <style>
   main {
     display: grid;
-    grid-template: auto 1fr / minmax(420px, 5fr) 7fr;
+    grid-template-rows: auto 1fr;
     min-height: 100dvh;
-    padding: 12px;
     background: #fff;
   }
   .marca {
@@ -163,7 +144,7 @@
   }
   .fator {
     width: min(400px, 100%);
-    margin: auto 0;
+    margin: auto;
     padding: 32px 0 calc(15vh + 20px);
     transition: opacity 260ms;
   }
@@ -229,135 +210,10 @@
   .bt.todo {
     min-height: 44px;
   }
-  /* A estante da clínica: o dia passa por trás de quem entra. */
-  .dia {
-    grid-area: 1 / 2 / 3 / 3;
-    position: relative;
-    overflow: hidden;
-    border-radius: 18px;
-    background: var(--bandeja);
-  }
-  .estantes {
-    position: absolute;
-    inset: 0;
-    display: grid;
-    grid-template-rows: repeat(5, 1fr);
-    gap: 14px;
-    padding: 56px 0 14px;
-  }
-  .estantes > div {
-    position: relative;
-    border-top: 1px solid var(--linha);
-  }
-  i {
-    position: absolute;
-    inset-block: 14px 0;
-    border-radius: 9px;
-    background: linear-gradient(90deg, var(--p) 4px, transparent 4px), #fff;
-    box-shadow: var(--sombra-p);
-    animation: chega 700ms calc(var(--i) * 38ms) var(--curva) backwards;
-    transition: background-color 600ms, opacity 600ms;
-  }
-  /* Nome e motivo, só no gesto: ninguém aqui é de verdade. */
-  i::before,
-  i::after {
-    content: '';
-    position: absolute;
-    left: 17px;
-    top: 14px;
-    width: min(62%, 74px);
-    height: 6px;
-    border-radius: 3px;
-    background: var(--linha-forte);
-  }
-  i::after {
-    top: 27px;
-    width: min(38%, 44px);
-    background: var(--linha);
-  }
-  i.vez::before,
-  i.vez::after {
-    background: var(--sobre-cor);
-  }
-  i.vez::after {
-    opacity: 0.45;
-  }
-  i.foi {
-    background: var(--linha);
-    box-shadow: none;
-  }
-  i.vez {
-    background: var(--cor);
-    box-shadow: var(--sombra);
-  }
-  b {
-    position: absolute;
-    inset-block: 0;
-    width: 2px;
-    margin-left: -1px;
-    background: var(--tinta);
-    transition: left 1s var(--curva);
-  }
-  b span {
-    position: absolute;
-    top: 18px;
-    left: 50%;
-    padding: 2px 9px;
-    border-radius: 7px;
-    background: var(--tinta);
-    color: #fff;
-    font-size: 14px;
-    font-weight: 650;
-    translate: -50% 0;
-  }
-  .entrou b {
-    box-shadow: 0 0 0 200vmax var(--cor);
-    transition: box-shadow 620ms var(--curva);
-  }
-  @keyframes chega {
-    from {
-      opacity: 0;
-      transform: scaleX(0.4);
-      transform-origin: left;
-    }
-  }
   @media (max-width: 900px) {
-    main {
-      grid-template: auto auto 1fr / minmax(0, 1fr);
-      padding: 0;
-    }
-    .marca {
-      padding: 20px 24px;
-    }
-    .dia {
-      grid-area: 2 / 1;
-      height: 132px;
-      margin: 0 12px;
-      border-radius: var(--r-g);
-    }
-    .estantes {
-      grid-template-rows: repeat(3, 1fr);
-      gap: 6px;
-      padding: 30px 0 8px;
-    }
-    .estantes > div:nth-child(n + 4) {
-      display: none;
-    }
-    i {
-      inset-block: 6px 0;
-      border-radius: 5px;
-    }
-    i::before,
-    i::after {
-      display: none;
-    }
-    b span {
-      top: 6px;
-      font-size: 12px;
-    }
     form {
       align-content: start;
-      padding: 28px 0;
+      padding: 40px 0;
     }
   }
 </style>

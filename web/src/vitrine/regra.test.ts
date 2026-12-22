@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { entende } from '../atendimento/evolucao';
 import { leOfx } from '../caixa/extrato';
 import { doTexto } from '../receita/leitura';
-import { acha, choque, COM_AMOXICILINA, CONTAS, daFamilia, HORARIOS, lugarDe, minutoEm, OFX, TEXTO, vagas } from './regra';
+import { acha, choque, COM_AMOXICILINA, CONTAS, daFamilia, HORARIOS, minutoEm, OFX, TEXTO, vagas } from './regra';
 
 const nair = HORARIOS.find((x) => x.id === 'nair')!;
 describe('vitrine', () => {
@@ -20,7 +20,6 @@ describe('vitrine', () => {
     expect(minutoEm(nos, -5)).toBe(460);
     expect(minutoEm(nos, 500)).toBe(470);
     expect(minutoEm(nos, 9999)).toBe(900);
-    for (const m of [460, 475, 700, 900]) expect(minutoEm(nos, lugarDe(nos, m))).toBeCloseTo(m);
   });
   it('o texto da consulta vira receita, retorno e marca no corpo pelas regras do sistema', () => {
     expect(entende(TEXTO, [], ['Penicilina']).map((a) => `${a.tipo}:${a.texto}`)).toEqual(['corpo:Joelho, lado direito', 'receita:Losartana 50 mg', 'retorno:Em 30 dias']);

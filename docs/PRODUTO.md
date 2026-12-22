@@ -147,7 +147,7 @@ O próximo número livre é o que vem depois do último arquivo em `banco/migrac
 ## O que mostrar em dois minutos
 O que faz uma clínica trocar de sistema. Cada item cabe numa demonstração curta.
 1. **O retorno aparece sozinho.** Uma tela mostra, por mês, horário vago que foi preenchido pela espera, falta que virou remarcação, orçamento parado que fechou e retorno que voltou, cada linha com o caso atrás do número. Só conta o que saiu de uma ação feita no sistema, e a conta fica à vista.
-2. **Nada é para sempre.** Puxe a linha do dia para trás e veja tudo o que foi feito, por quem, e desfaça ali: chegada, cancelamento, estorno, troca, tipo, nota, recibo.
+2. **Nada é para sempre.** Toque em Desfazer, no alto de qualquer tela, e veja tudo o que foi feito, por quem, e desfaça ali: chegada, cancelamento, estorno, troca, tipo, nota, recibo.
 3. **Instalação em um dia.** Traga a planilha do sistema antigo, confira o que entrou, desfaça se errou. A clínica vê o próprio dia montado antes de acabar a reunião.
 4. **A recepção para de digitar.** Paciente faz a ficha no celular, chega lendo um código e a sala é chamada na televisão, sem mostrar nome completo.
 5. **O médico sai com tudo pronto.** Fala, revisa, assina uma vez com o certificado dele, e receita, atestado e pedido saem juntos.

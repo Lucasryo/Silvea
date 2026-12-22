@@ -70,8 +70,3 @@ const LUGARES: Record<string, string> = {
 /** Quando não dá para voltar, para onde ir. Vazio é só o texto, sem botão. */
 export const lugarDe = (acao: string): string => LUGARES[acao] ?? '';
 
-/** Separa o que veio depois do ponto em que a pessoa soltou o tempo. */
-export function parte(l: PassoNaLista[], corte: number | null): { depois: PassoNaLista[]; antes: PassoNaLista[] } {
-  if (corte === null) return { depois: [], antes: l };
-  return { depois: l.filter((p) => Date.parse(p.quando) >= corte), antes: l.filter((p) => Date.parse(p.quando) < corte) };
-}

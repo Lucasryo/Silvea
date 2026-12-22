@@ -18,7 +18,6 @@ export const ICONES = {
   lixo: 'M5 7h14M10 4h4M7 7l1 13h8l1-13M10.5 11v5M13.5 11v5',
   troca: 'M5 8h14l-4-4M19 16H5l4 4',
   amplia: 'M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7',
-  historia: 'M4 12a8 8 0 1 0 2.5-5.8M4 4v4h4M12 8v4.5l3 1.8',
   semrede: 'M3 3l18 18M8.5 15.5a5 5 0 0 1 7 0M5.5 12.5a9 9 0 0 1 4-2.3M18.5 12.5a9 9 0 0 0-2.6-1.8M12 19v.1',
   telefone: 'M6 3h3l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v3a3 3 0 0 1-3 3C10 21 3 14 3 6a3 3 0 0 1 3-3z',
   toca: 'M7.5 5v14l11-7z',

@@ -114,9 +114,8 @@ function olha({ dedo, dentro }) {
     // Escondido do leitor de tela é atalho repetido: o controle de verdade está ao lado.
     if (e.disabled || e.matches('.pula, [aria-hidden=true] *')) continue;
     const s = getComputedStyle(e);
-    // A linha do dia, no cabeçalho, repete a Agenda e o Voltar no tempo.
     // Palavra tocável no meio da frase cresce com a letra, não com o dedo.
-    if (e.matches('.trecho, .lacuna *, .dia')) continue;
+    if (e.matches('.trecho, .lacuna *')) continue;
     if (s.display === 'inline' && [...(e.parentElement?.childNodes ?? [])].some((n) => n !== e && curto(n.textContent))) continue;
     let [w, h] = [r.width, r.height];
     const cobre = (x) => { const q = caixa(x); w = Math.max(w, q.width); h = Math.max(h, q.height); };

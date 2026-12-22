@@ -97,6 +97,10 @@
     min-height: 26px;
     margin-top: 7px;
   }
+  /* As ações do cartão aberto ficam à vista: sem esta altura elas encostavam no nome do serviço. */
+  .vivo .pe {
+    min-height: 38px;
+  }
   .quando {
     color: var(--tinta-2);
     font-size: 12.5px;

@@ -151,21 +151,3 @@ export function desdeAUltima(l: Evento[], eu: { id: Id; nomes: string[] } | null
   return { ultima, novos: new Set(ultima ? l.filter((e) => conta.includes(e.tipo) && e.dia > ultima.dia && !minha(e)).map((e) => e.chave) : []) };
 }
 
-/** A história inteira numa régua, de 0 a 100. Pelo menos um ano, para uma pessoa nova não parecer antiga. */
-export function regua(l: Evento[], hoje: Dia): { em: (d: Dia) => number; anos: { a: string; x: number }[] } {
-  const t = (d: Dia): number => Date.parse(d) / 86_400_000;
-  const agora = t(hoje);
-  const dias = l.map((e) => t(e.dia));
-  const de = Math.min(agora - 330, ...dias) - 6;
-  const ate = Math.max(agora + 24, ...dias.map((d) => d + 6));
-  const em = (d: Dia): number => Math.max(0, Math.min(100, ((t(d) - de) / (ate - de)) * 100));
-  const anos: { a: string; x: number }[] = [];
-  for (let a = new Date(de * 86_400_000).getUTCFullYear() + 1; t(`${a}-01-01`) < ate; a++) {
-    const x = em(`${a}-01-01`);
-    // Encostado na borda o ano não caberia escrito.
-    if (x < 93) anos.push({ a: String(a), x });
-  }
-  // O ano em que a história começa também tem nome, se couber.
-  if ((anos[0]?.x ?? 100) > 12) anos.unshift({ a: String(new Date(de * 86_400_000).getUTCFullYear()), x: 0 });
-  return { em, anos };
-}

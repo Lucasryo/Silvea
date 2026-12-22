@@ -12,11 +12,11 @@
 </script>
 
 {#if passos.historia}
-  <Pop titulo="Voltar no tempo" sub="Tudo que foi feito, com o botão de voltar em cada passo." tipo="gaveta" largura={460} de={passos.historia.de} onfecha={() => (passos.historia = null)}>
+  <Pop titulo="Desfazer" sub="Tudo que foi feito, com o botão de voltar em cada passo." tipo="gaveta" largura={460} de={passos.historia.de} onfecha={() => (passos.historia = null)}>
     {#snippet children()}
       <div class="pilha">
         {#if podeTudo}<Segmento nome="De quem" cheio opcoes={[{ v: 'meus', t: 'O que eu fiz' }, { v: 'todos', t: 'A clínica toda' }]} valor={deQuem} onmuda={(v) => (deQuem = v)} />{/if}
-        <Historia filtro={podeTudo && deQuem === 'todos' ? 'todos=true' : 'meus=true'} corte={passos.historia?.corte ?? null} vazio="Você ainda não fez nada hoje." />
+        <Historia filtro={podeTudo && deQuem === 'todos' ? 'todos=true' : 'meus=true'} vazio="Você ainda não fez nada hoje." />
       </div>
     {/snippet}
   </Pop>

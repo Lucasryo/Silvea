@@ -32,18 +32,10 @@
     await h.maisAntigos().catch((e: unknown) => (erro = recado(e)));
     indo = false;
   }
-  let caixa = $state<HTMLElement>();
-  let aceso = $state<Dia | null>(null);
-  export function vai(d: Dia): void {
-    soNovos = false;
-    aceso = d;
-    requestAnimationFrame(() => caixa?.querySelector(`[data-dia="${d}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
-    setTimeout(() => (aceso = null), 1500);
-  }
 </script>
 
 {#snippet umDia(d: { dia: Dia; itens: Evento[] }, i: number)}
-  <li class={['dia', { aceso: aceso === d.dia }]} data-dia={d.dia}>
+  <li class="dia">
     <div class="quando"><b>{+d.dia.slice(8)} {MESES[+d.dia.slice(5, 7) - 1]!.slice(0, 3)}</b><small>{d.dia > sessao.hoje ? 'marcado' : faz(d.dia, sessao.hoje)}</small></div>
     <ul>
       {#each d.itens as e (e.chave)}
@@ -62,7 +54,7 @@
   </li>
 {/snippet}
 
-<div class="rio" bind:this={caixa}>
+<div class="rio">
   {#if n.ultima && n.novos.size && (!so || so.includes('consulta'))}
     <p class="novo"><span class="cresce"><b>{plural(n.novos.size, 'coisa nova', 'coisas novas')}</b> desde a sua última consulta com {primeiro(nome)}, {faz(n.ultima.dia, sessao.hoje)}.</span><button class="bt solto" aria-pressed={soNovos} onclick={() => (soNovos = !soNovos)}>{soNovos ? 'Ver tudo' : 'Ver só elas'}</button></p>
   {/if}
@@ -117,10 +109,6 @@
     background: #fff;
     overflow: hidden;
     transition: border-color 300ms, box-shadow 300ms;
-  }
-  .aceso ul {
-    border-color: var(--cor);
-    box-shadow: 0 0 0 3px rgb(249 181 43 / 0.14);
   }
   .dia li + li {
     border-top: 1px solid var(--linha);

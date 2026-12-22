@@ -305,6 +305,11 @@ async fn papel_da_plataforma_nao_le_a_clinica(dono: PgPool) {
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn segundo_fator_e_para_todos(dono: PgPool) {
+    // O código muda a cada 30 segundos. Virando no meio do teste, o "mesmo código" seria outro, e valeria.
+    let seg = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() % 30;
+    if seg > 20 {
+        tokio::time::sleep(std::time::Duration::from_secs(30 - seg)).await;
+    }
     let b = banca(dono).await;
     let (_, r, segredo) = liga(&b).await;
     let reservas = r["reservas"].as_array().unwrap().clone();

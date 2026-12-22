@@ -6,10 +6,10 @@
   import { origemDe } from '../pecas/lugar';
   import Osso from '../pecas/novas/Osso.svelte';
   import { passos } from './passos.svelte';
-  import { parte, type PassoNaLista } from './regra';
+  import type { PassoNaLista } from './regra';
 
   /** O que aconteceu, do mais novo ao mais velho, e o botão de voltar em cada linha. `filtro` é a busca de `/passos`. */
-  const { filtro, corte = null, vazio = 'Nada feito por aqui ainda.' }: { filtro: string; corte?: number | null; vazio?: string } = $props();
+  const { filtro, vazio = 'Nada feito por aqui ainda.' }: { filtro: string; vazio?: string } = $props();
   let itens = $state.raw<PassoNaLista[] | null>(null);
   let cursor = $state<string | null>(null);
   let erro = $state('');
@@ -33,7 +33,6 @@
     void [filtro, passos.vez];
     void busca();
   });
-  const partido = $derived(parte(itens ?? [], corte));
   const quando = (p: PassoNaLista): string => (partes(p.quando, sessao.fuso).dia === sessao.hoje ? horaDe(p.quando, sessao.fuso) : p.hora);
 </script>
 
@@ -53,12 +52,7 @@
 {:else if !itens}<Osso n={5} />
 {:else if !itens.length}<p class="vazio">{vazio}</p>
 {:else}
-  {#if corte !== null}
-    <h3 class="marco"><span>Depois deste ponto</span></h3>
-    {#if partido.depois.length}<ol>{#each partido.depois as p, i (p.id)}{@render linha(p, i)}{/each}</ol>{:else}<p class="vazio">Nada mudou daí para cá.</p>{/if}
-    <h3 class="marco agora"><span>{horaDe(new Date(corte).toISOString(), sessao.fuso)}</span></h3>
-  {/if}
-  <ol>{#each partido.antes as p, i (p.id)}{@render linha(p, i)}{/each}</ol>
+  <ol>{#each itens as p, i (p.id)}{@render linha(p, i)}{/each}</ol>
   {#if cursor}<button class="bt solto todo" disabled={buscando} onclick={() => busca(true)}>Ver antes disso</button>{/if}
 {/if}
 
@@ -66,7 +60,7 @@
   ol {
     position: relative;
   }
-  /* O fio que liga um passo ao outro: a mesma linha do dia, em pé. */
+  /* O fio que liga um passo ao outro: do mais novo ao mais velho. */
   ol::before {
     content: '';
     position: absolute;
@@ -123,31 +117,6 @@
     min-height: 32px;
     padding: 0 11px;
     font-size: 13px;
-  }
-  .marco {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    margin: 6px 0;
-    color: var(--tinta-2);
-    font-size: 12.5px;
-  }
-  .marco::after {
-    content: '';
-    flex: 1;
-    height: 1px;
-    background: var(--linha);
-  }
-  .agora span {
-    padding: 1px 6px;
-    border-radius: 4px;
-    background: var(--ambar);
-    color: var(--tinta);
-    font-weight: 650;
-  }
-  .agora::after {
-    height: 2px;
-    background: var(--ambar);
   }
   .vazio {
     display: flex;

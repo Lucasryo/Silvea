@@ -6,9 +6,8 @@ A regra de cima: **limpo primeiro**. Branco, preto e cinza fazem a tela. A cor d
 
 ## O que é nosso
 1. **A cor da gota**, âmbar `#f9b52b`. É o botão principal, a aba aberta, a seleção, o progresso, o agora e todo movimento. Um botão âmbar por bloco, e só na ação que mais importa ali. Texto em cima dela é sempre `--sobre-cor`, nunca branco. Âmbar nunca é cor de letra no branco: não se lê.
-2. **Linha do dia**, no pé do cabeçalho de toda tela: o âmbar que anda com o relógio. Passar o mouse acende um traço cinza por horário.
-3. **A gota no toque.** Onde o dedo encosta num botão nasce uma gota da nossa cor, que se abre e some. Um ouvinte só, em `web/src/pecas/toque.ts`.
-4. **Pasta**: cada profissional tem uma das 8 cores, como lombada de prontuário na estante. É só a barra da esquerda, de 3 px. O cartão fica branco. Use `pasta(id)`, de `web/src/agenda/pasta.ts`.
+2. **A gota no toque.** Onde o dedo encosta num botão nasce uma gota da nossa cor, que se abre e some. Um ouvinte só, em `web/src/pecas/toque.ts`.
+3. **Pasta**: cada profissional tem uma das 8 cores, como lombada de prontuário na estante. É só a barra da esquerda, de 3 px. O cartão fica branco. Use `pasta(id)`, de `web/src/agenda/pasta.ts`.
 
 ## Cor
 - **Verde não existe no sistema.** Nem na ação, nem no "feito", nem no papel.
@@ -41,6 +40,7 @@ A regra de cima: **limpo primeiro**. Branco, preto e cinza fazem a tela. A cor d
 - Foco de teclado em tinta. Campo em uso: borda em tinta e halo âmbar.
 
 ## O que não fazer
+- Desenho que precisa de explicação. A linha do dia no cabeçalho e a estante da entrada saíram por isso: se a pessoa pergunta o que é, não serve.
 - Cartão dentro de cartão, tudo do mesmo tamanho, ícone ao lado de palavra, cápsulas por toda parte.
 - Fundo colorido em cartão que não está acontecendo agora.
 - Título com frase de efeito. O título diz o que é ou o que aconteceu.

@@ -6,8 +6,7 @@ import Agenda from './Agenda.svelte';
 import Aviso from './Aviso.svelte';
 import { CONTATO } from './contato';
 import { dia } from './dia.svelte';
-import Linha from './Linha.svelte';
-import { DIA, lugarDe, minutoEm, type No } from './regra';
+import { DIA, minutoEm, type No } from './regra';
 import { hora } from '../nucleo/tempo';
 
 document.documentElement.classList.add('viva');
@@ -40,17 +39,6 @@ function relogio(): void {
 }
 addEventListener('scroll', relogio, { passive: true });
 addEventListener('resize', relogio);
-/** Puxar o âmbar rola a página até aquela hora. */
-function vai(min: number): void {
-  const y = lugarDe(nos(), min);
-  scrollTo({ top: y - Math.min(y, innerHeight * 0.42), behavior: 'instant' });
-}
-function pula(d: 1 | -1): void {
-  const m = cenas.map(minuto);
-  const alvo = d > 0 ? m.findIndex((x) => x > dia.minuto + 1) : m.findLastIndex((x) => x < dia.minuto - 6);
-  cenas[alvo < 0 ? (d > 0 ? m.length - 1 : 0) : alvo]!.scrollIntoView({ behavior: dia.calmo() ? 'instant' : 'smooth' });
-}
-mount(Linha, { target: casa('linha'), props: { onleva: vai, onpula: pula } });
 mount(Agenda, { target: casa('agenda'), props: { onmudou: () => {
   for (const c of cenas) if (c.dataset.nair !== undefined) c.querySelector('.hora')!.textContent = hora(minuto(c));
   relogio();

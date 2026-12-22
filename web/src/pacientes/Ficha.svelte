@@ -20,7 +20,6 @@
   import { faz, telefone } from './diz';
   import { DA_ABA, type Aba, type Evento } from './historia';
   import { historiaDe } from './historia.svelte';
-  import LinhaDaVida from './LinhaDaVida.svelte';
   import { pacientes } from './lista.svelte';
   import Rio from './Rio.svelte';
   import Solta from './Solta.svelte';
@@ -152,7 +151,6 @@
       if (c) onhorario(c, de);
     }
   }
-  let rio = $state<ReturnType<typeof Rio>>();
   const antes = $derived(pacientes.vizinho(p.id, -1));
   const depois = $derived(pacientes.vizinho(p.id, 1));
   const vaiPara = (id: string | null): void => void (id && rota.vai(`/pacientes/${id}${aba ? `?aba=${aba}` : ''}`, true));
@@ -202,11 +200,10 @@
         {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
       {/if}
       {#if enviados.de(p.id).length}{#await import('./AgoraHaPouco.svelte') then { default: AgoraHaPouco }}<AgoraHaPouco paciente={p.id} onmudou={chegou} />{/await}{/if}
-      {#if aba === '' && h.eventos.length > 2}<LinhaDaVida eventos={h.eventos} onvai={(d) => rio?.vai(d)} />{/if}
       {#if aba === 'exames' && h.aberto}{#await import('./Exames.svelte') then { default: Exames }}<div class="cartao mesa"><Exames id={p.id} {vez} onmudou={chegou} /></div>{/await}{/if}
       {#if aba === 'dinheiro' && recebe}{#await import('../recibos/DaPessoa.svelte') then { default: DaPessoa }}<DaPessoa id={p.id} {nome} />{/await}{/if}
       {#if aba === 'documentos'}{#await import('./Arquivos.svelte') then { default: Arquivos }}<Arquivos id={p.id} {nome} {vez} onmudou={chegou} />{/await}{/if}
-      {#if !(falta && (aba === 'receitas' || aba === 'exames'))}<Rio bind:this={rio} {h} {nome} so={aba ? DA_ABA[aba] : null} vazio={falta && aba === '' ? 'Nada fora do prontuário.' : VAZIO[aba]} {fixo} onabre={toca} />{/if}
+      {#if !(falta && (aba === 'receitas' || aba === 'exames'))}<Rio {h} {nome} so={aba ? DA_ABA[aba] : null} vazio={falta && aba === '' ? 'Nada fora do prontuário.' : VAZIO[aba]} {fixo} onabre={toca} />{/if}
     </div>
     <aside aria-label="Resumo de {primeiro(nome)}">
       <section>
