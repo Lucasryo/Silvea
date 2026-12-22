@@ -386,6 +386,13 @@
     border-bottom: 1px solid var(--linha);
     background: #fff;
   }
+  /* A linha do dia ocupa o pé inteiro. O que é botão do cabeçalho fica por cima dela. */
+  .cabeca > .bt,
+  .cabeca > .busca,
+  .onde a {
+    position: relative;
+    z-index: 1;
+  }
   .onde {
     display: flex;
     align-items: center;

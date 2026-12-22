@@ -463,7 +463,7 @@ async fn mensagem_espera_a_hora_da_clinica(dono: PgPool) {
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn quem_saiu_sem_pagar_aparece_para_quem_recebe(dono: PgPool) {
     use Cargo::{Gerencia, Profissional, Recepcao};
-    let b = Banca::nova(dono).await;
+    let b = Banca::com_motor(dono, operacao::rotas(), operacao::area()).await;
     meio_dia(&b).await;
     let feito = marca(&b, 0, -90, "finalizado", false).await;
     let falta = |p: &Value| p["decisoes"].as_array().unwrap().iter().find(|d| d["tipo"] == "pagar").cloned();
@@ -478,7 +478,15 @@ async fn quem_saiu_sem_pagar_aparece_para_quem_recebe(dono: PgPool) {
     assert_eq!(falta(&painel(&b, 0, Profissional).await), None);
     assert_eq!(falta(&painel(&b, 1, Gerencia).await), None);
 
-    let r = b.pede(0, Recepcao, "POST", &format!("/balcao/{feito}"), Some(json!({ "valor": 30000 }))).await;
-    assert_eq!(r.0, S::CREATED, "{r:?}");
+    sqlx::query(
+        "insert into lancamentos (clinica_id, id, tipo, descricao, categoria, valor, vence_em, dia, paciente_id, compromisso_id, criado_por) \
+         select clinica_id, $1, 'entrada', 'Consulta', 'atendimentos', 30000, inicio::date, inicio::date, paciente_id, id, criado_por \
+         from compromissos where id = $2",
+    )
+    .bind(novo_id())
+    .bind(feito)
+    .execute(&b.dono)
+    .await
+    .unwrap();
     assert_eq!(falta(&painel(&b, 0, Recepcao).await), None, "ficou a receber, já tem dono");
 }

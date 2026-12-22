@@ -72,7 +72,7 @@
             {const g = $derived(e.degraus[i])}
             <button class={{ vez: dia === i, futuro: !g, apaga: dia !== null && dia !== i }} disabled={!g?.casos.length} aria-pressed={dia === i} aria-label="Dia {i + 1}, {g?.casos.length ? plural(g.casos.length, 'pessoa', 'pessoas') : 'ninguém'}" onclick={() => (dia = dia === i ? null : i)}>
               <span class="pilha-casos" style:--h="{Math.min(9, 54 / maisCasos)}px">{#each g?.casos ?? [] as c, n (n)}<i class={['t', c.tipo, { some: tipo && tipo !== c.tipo }]} style:--i={i + n}></i>{/each}</span>
-              <small>{i + 1}</small>
+              <small><span>{i + 1}</span></small>
             </button>
           {/each}
         </div>
@@ -402,8 +402,9 @@
     .dias small {
       font-size: 9.5px;
     }
-    .dias button:nth-child(odd) small {
-      color: transparent;
+    /* Cabe um dia sim, outro não. O número some, a linha de baixo fica. */
+    .dias button:nth-child(odd) small span {
+      visibility: hidden;
     }
   }
   @media (max-width: 420px) {
