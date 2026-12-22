@@ -5,7 +5,6 @@
   import { sessao } from '../nucleo/sessao.svelte';
   import { diaCheio, partes } from '../nucleo/tempo';
   import type { Id, Lista, PassoDaLinha } from '../nucleo/tipos';
-  import Icone from '../pecas/Icone.svelte';
   import type { Origem } from '../pecas/lugar';
   import Osso from '../pecas/novas/Osso.svelte';
   import Pop from '../pecas/Pop.svelte';
@@ -35,7 +34,7 @@
       <ul>
         {#each v as x, i (x.id)}
           {const s = $derived(DIZ[x.situacao] ?? { t: x.situacao, tom: '' })}
-          <li class="sobe" style:--i={Math.min(i, 8)}><button onclick={() => { fecha(); rota.vai(`/receita/${x.id}`); }}><span class="cresce"><b>{x.resumo || 'Sem remédio ainda'}</b><small>{diaCheio(partes(x.quando, sessao.fuso).dia)}{x.profissional ? `, ${x.profissional}` : ''}</small></span><span class={['etiqueta', s.tom]}>{s.t}</span><Icone nome="dir" t={14} /></button></li>
+          <li class="sobe" style:--i={Math.min(i, 8)}><button onclick={() => { fecha(); rota.vai(`/receita/${x.id}`); }}><span class="cresce"><b>{x.resumo || 'Sem remédio ainda'}</b><small>{diaCheio(partes(x.quando, sessao.fuso).dia)}{x.profissional ? `, ${x.profissional}` : ''}</small></span><span class={['etiqueta', s.tom]}>{s.t}</span></button></li>
         {/each}
       </ul>
     {:else if v}<p class="apoio">{mais ? 'Nenhuma receita nas visitas mais recentes.' : 'Nenhuma receita ainda.'}</p>
@@ -43,7 +42,7 @@
     {#if mais}<button class="bt solto" onclick={() => traz(mais)}>Ver mais antigas</button>{/if}
     {#if erro}<p class="erro" role="alert">{erro} <button class="bt link" onclick={() => traz()}>Tentar de novo</button></p>{/if}
   {/snippet}
-  {#snippet pe(fecha)}<button class="bt tinta todo" data-foco onclick={() => { fecha(); onescreve(p); }}><Icone nome="receita" t={17} />Escrever receita</button>{/snippet}
+  {#snippet pe(fecha)}<button class="bt tinta todo" data-foco onclick={() => { fecha(); onescreve(p); }}>Escrever receita</button>{/snippet}
 </Pop>
 
 <style>

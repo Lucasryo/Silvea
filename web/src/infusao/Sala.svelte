@@ -68,7 +68,7 @@
 <div class="pagina sala">
   <header class="linha larga quebra">
     <div><h1>Sala de infusão</h1><p class="apoio" aria-live="polite">{itens ? (itens.length ? `${plural(itens.length, 'folha aberta', 'folhas abertas')}, ${plural(correndo, 'bolsa correndo', 'bolsas correndo')}. ${pedem ? `${plural(pedem, 'pede', 'pedem')} atenção.` : 'Tudo no tempo.'}` : 'Ninguém na sala agora.') : 'Buscando'}</p></div>
-    {#if medico}<button class="bt tinta" onclick={() => rota.vai('/infusao/nova')}><Icone nome="mais" t={18} />Prescrever infusão</button>{/if}
+    {#if medico}<button class="bt tinta" onclick={() => rota.vai('/infusao/nova')}>Prescrever infusão</button>{/if}
   </header>
   {#if erro}<p class="erro linha" role="alert">{erro}<button class="bt" onclick={busca}>Tentar de novo</button></p>{/if}
   {#snippet cartao(v: Vista, n: number)}
@@ -81,7 +81,7 @@
           <strong class={v.tom}>{v.diz}</strong>
           <span class="sub">{v.a.corre ? `${v.a.corre.item.medicamento} até ${h(v.a.corre.ate)}` : v.sub}</span>
           {#if v.a.corre}<small>{v.sub}</small>{/if}
-          {#if v.f.alergias.length}<span class="etiqueta critico"><Icone nome="alerta" t={14} />{v.f.alergias.map((a) => a.substancia).join(', ')}</span>{/if}
+          {#if v.f.alergias.length}<span class="etiqueta critico"><Icone nome="alerta" />{v.f.alergias.map((a) => a.substancia).join(', ')}</span>{/if}
         </span>
       </a>
       <button class="lugar" aria-label="{v.f.poltrona ? `Poltrona ${v.f.poltrona}` : 'Sem poltrona'}, {v.f.paciente.nome}: mudar" onclick={(e) => (pop = { f: v.f, de: origemDe(e) })}>{v.f.poltrona ?? 'Sentar'}</button>

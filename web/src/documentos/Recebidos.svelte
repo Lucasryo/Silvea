@@ -7,8 +7,6 @@
   import { diaFalado, horaDe, partes } from '../nucleo/tempo';
   import { primeiro } from '../nucleo/texto';
   import type { AvisoPaciente, Lista } from '../nucleo/tipos';
-  import Icone from '../pecas/Icone.svelte';
-  import type { NomeIcone } from '../pecas/icones';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Pessoa from '../pecas/Pessoa.svelte';
   import Pop from '../pecas/Pop.svelte';
@@ -42,14 +40,14 @@
       b();
     };
   });
-  function diz(a: AvisoPaciente): { icone: NomeIcone; t: string; s: string; tom: string } {
+  function diz(a: AvisoPaciente): { t: string; s: string; tom: string } {
     const d = a.dados;
     if (a.tipo === 'alergia') {
-      if (d.nega) return { icone: 'alerta', t: 'Diz que não tem alergia', s: 'A ficha tem alergia registrada', tom: 'critico' };
-      return { icone: 'alerta', t: `Alergia a ${txt(d.substancia).toLowerCase()}`, s: `${d.reacao ? `Reação: ${txt(d.reacao)}` : 'Não contou a reação'}${d.retirada ? '. Depois tirou da resposta' : ''}`, tom: 'critico' };
+      if (d.nega) return { t: 'Diz que não tem alergia', s: 'A ficha tem alergia registrada', tom: 'critico' };
+      return { t: `Alergia a ${txt(d.substancia).toLowerCase()}`, s: `${d.reacao ? `Reação: ${txt(d.reacao)}` : 'Não contou a reação'}${d.retirada ? '. Depois tirou da resposta' : ''}`, tom: 'critico' };
     }
-    if (a.tipo === 'cadastro') return { icone: 'pessoa', t: 'Mudou o cadastro', s: Object.keys(CAMPO).filter((k) => k in d).map((k) => CAMPO[k]!.toLowerCase()).join(', '), tom: 'cor' };
-    return { icone: 'receita', t: RESPOSTA[txt(d.resposta)] ?? 'Respondeu o orçamento', s: txt(d.texto) || txt(d.titulo) || 'Orçamento', tom: d.resposta === 'quero' ? 'feito' : 'cor' };
+    if (a.tipo === 'cadastro') return { t: 'Mudou o cadastro', s: Object.keys(CAMPO).filter((k) => k in d).map((k) => CAMPO[k]!.toLowerCase()).join(', '), tom: 'cor' };
+    return { t: RESPOSTA[txt(d.resposta)] ?? 'Respondeu o orçamento', s: txt(d.texto) || txt(d.titulo) || 'Orçamento', tom: d.resposta === 'quero' ? 'feito' : 'cor' };
   }
   async function confere(resultado: 'registrado' | 'descartado' | 'visto', fecha: () => void): Promise<void> {
     const a = aberto!.a;
@@ -78,7 +76,7 @@
       {#each itens as a, i (a.id)}
         {const x = $derived(diz(a))}
         <button class="chegou sobe" style:--i={Math.min(i, 8)} onclick={(e) => { nota = ''; erro = ''; aberto = { a, de: origemDe(e) }; }}>
-          <i class={x.tom}><Icone nome={x.icone} /></i><span class="cresce"><b class="corta">{x.t}</b><small class="corta">{a.paciente.nome}</small></span><small>{diaFalado(partes(a.criado_em, sessao.fuso).dia, sessao.hoje)}, {horaDe(a.criado_em, sessao.fuso)}</small><Icone nome="dir" t={14} />
+          <span class="cresce"><b class="corta">{x.t}</b><small class="corta">{a.paciente.nome}</small></span><small>{diaFalado(partes(a.criado_em, sessao.fuso).dia, sessao.hoje)}, {horaDe(a.criado_em, sessao.fuso)}</small>
         </button>
       {/each}
       {#if mais}<button class="bt solto" onclick={() => busca(mais!)}>Ver mais</button>{/if}
@@ -140,26 +138,6 @@
   .chegou > :global(svg) {
     flex: none;
     color: var(--tinta-3);
-  }
-  i {
-    display: grid;
-    place-items: center;
-    width: 36px;
-    height: 36px;
-    flex: none;
-    border-radius: var(--r);
-  }
-  i.critico {
-    background: var(--critico-suave);
-    color: var(--critico);
-  }
-  i.cor {
-    background: var(--suave);
-    color: var(--link);
-  }
-  i.feito {
-    background: var(--feito-suave);
-    color: var(--feito);
   }
   b,
   small {

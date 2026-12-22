@@ -28,9 +28,9 @@
   {#snippet children(fecha)}
     <form class="pilha" onsubmit={(e) => manda(e, fecha)}>
       {#each l as e, i (i)}
-        <div class="uma sobe"><label class="campo cresce"><span>Especialidade</span><input class="entrada" maxlength="80" data-foco={i === 0 || undefined} bind:value={e.nome} /></label><label class="campo n"><span>RQE</span><input class="entrada" inputmode="numeric" maxlength="10" bind:value={e.rqe} oninput={() => (e.rqe = e.rqe.replace(/\D/g, ''))} /></label><button type="button" class="bt solto so" aria-label="Tirar {e.nome || 'esta'}" onclick={() => (l = l.filter((_, j) => j !== i))}><Icone nome="x" t={18} /></button></div>
+        <div class="uma sobe"><label class="campo cresce"><span>Especialidade</span><input class="entrada" maxlength="80" data-foco={i === 0 || undefined} bind:value={e.nome} /></label><label class="campo n"><span>RQE</span><input class="entrada" inputmode="numeric" maxlength="10" bind:value={e.rqe} oninput={() => (e.rqe = e.rqe.replace(/\D/g, ''))} /></label><button type="button" class="bt solto so" aria-label="Tirar {e.nome || 'esta'}" onclick={() => (l = l.filter((_, j) => j !== i))}><Icone nome="x" /></button></div>
       {/each}
-      {#if l.length < 6}<button type="button" class="bt link" onclick={() => l.push({ nome: '', rqe: '' })}><Icone nome="mais" t={16} />Outra especialidade</button>{/if}
+      {#if l.length < 6}<button type="button" class="bt link" onclick={() => l.push({ nome: '', rqe: '' })}>Outra especialidade</button>{/if}
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
       <button class="bt tinta todo" disabled={indo}>Guardar</button>
     </form>

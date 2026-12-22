@@ -130,7 +130,7 @@
   }
   i {
     background: var(--cor);
-    color: #fff;
+    color: var(--sobre-cor);
   }
   u {
     background: color-mix(in srgb, var(--cor) 17%, #fff);

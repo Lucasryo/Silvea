@@ -37,7 +37,7 @@ export const DA_ABA: Record<Exclude<Aba, '' | 'cadastro'>, TipoEvento[]> = {
 };
 
 type DiaDe = (q: Instante) => Dia;
-const TOM: Partial<Record<Situacao, Tom>> = { faltou: 'atencao', cancelado: '', confirmado: 'cor', chegou: 'feito', atendimento: 'cor' };
+const TOM: Partial<Record<Situacao, Tom>> = { faltou: 'atencao', cancelado: '', confirmado: '', chegou: 'cor', atendimento: 'cor' };
 /** Atendido é o esperado: só leva etiqueta o que foge disso. */
 const doHorario = (s: Situacao): Evento['etiqueta'] => (s === 'finalizado' ? undefined : { t: NOME[s], tom: TOM[s] ?? '' });
 

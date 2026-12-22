@@ -114,10 +114,10 @@
   <header class="linha larga quebra">
     <div>
       <h1>Receita de <Pessoa id={p.id} {nome} /></h1>
-      <p class="linha quebra sub"><span>{[anos(idade(p.nascimento, sessao.hoje)), `com ${r.dados.profissional.nome}`].filter(Boolean).join(', ')}</span>{#if situacao === 'rascunho'}<span class="etiqueta">Rascunho</span>{:else if situacao === 'assinada'}<span class="etiqueta feito"><Icone nome="certo" t={14} />Assinada {quando ? `${diaFalado(quando.dia, sessao.hoje)}, ${horaDe(r.dados.assinada_em!, sessao.fuso)}` : ''}</span>{:else}<span class="etiqueta critico">Cancelada</span>{/if}</p>
+      <p class="linha quebra sub"><span>{[anos(idade(p.nascimento, sessao.hoje)), `com ${r.dados.profissional.nome}`].filter(Boolean).join(', ')}</span>{#if situacao === 'rascunho'}<span class="etiqueta">Rascunho</span>{:else if situacao === 'assinada'}<span class="etiqueta feito">Assinada {quando ? `${diaFalado(quando.dia, sessao.hoje)}, ${horaDe(r.dados.assinada_em!, sessao.fuso)}` : ''}</span>{:else}<span class="etiqueta critico">Cancelada</span>{/if}</p>
     </div>
     {#if alergias}
-      <button class={['cartao carta alergia sobe', { tem: alergias.length || contada }]} onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}><Icone nome={alergias.length || contada ? 'alerta' : perguntada ? 'certo' : 'duvida'} t={24} /><span><b>{alergias.length ? `Alergia a ${alergias.map((a) => a.substancia.toLowerCase()).join(', ')}` : perguntada ? 'Diz não ter alergia' : 'Sem alergia no registro'}</b><small>{contada ? `Contou alergia a ${contada}. Toque para conferir` : alergias.length ? 'Confiro cada remédio com ela' : perguntada ? naoTem(perguntada) : 'Pergunte, e toque para guardar'}</small></span></button>
+      <button class={['cartao carta alergia sobe', { tem: alergias.length || contada }]} onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}><Icone nome={alergias.length || contada ? 'alerta' : perguntada ? 'certo' : 'duvida'} /><span><b>{alergias.length ? `Alergia a ${alergias.map((a) => a.substancia.toLowerCase()).join(', ')}` : perguntada ? 'Diz não ter alergia' : 'Sem alergia no registro'}</b><small>{contada ? `Contou alergia a ${contada}. Toque para conferir` : alergias.length ? 'Confiro cada remédio com ela' : perguntada ? naoTem(perguntada) : 'Pergunte, e toque para guardar'}</small></span></button>
     {/if}
   </header>
 
@@ -128,7 +128,7 @@
       {#if r.minha}
         <div class="linha busca">
           <AchaRemedio ja={r.linhas.flatMap((x) => (x.medicamento_id ? [x.medicamento_id] : []))} onescolhe={(m) => (aberto = r.poe(m))} />
-          {#if daUltima.length}<button class="bt" disabled={daUltima.every(tem)} onclick={() => { const n = daUltima.filter((i) => !tem(i)).map(repete); avisos.mostra(plural(n.length, 'remédio da última receita entrou', 'remédios da última receita entraram')); }}><Icone nome="historia" t={18} />Repetir a última</button>{/if}
+          {#if daUltima.length}<button class="bt" disabled={daUltima.every(tem)} onclick={() => { const n = daUltima.filter((i) => !tem(i)).map(repete); avisos.mostra(plural(n.length, 'remédio da última receita entrou', 'remédios da última receita entraram')); }}>Repetir a última</button>{/if}
         </div>
         {#if daUltima.length}
           <section aria-label="Da última receita">
@@ -136,7 +136,7 @@
             <div class="favs">
               {#each daUltima as i, n (i.nome)}
                 {const ja = $derived(tem(i))}
-                <button class="cartao carta linha sobe" style:--i={n} disabled={ja} onclick={() => repete(i)}><span class="cresce"><b class="corta">{i.nome}</b><small class={['corta', { ja }]}>{ja ? 'Já na receita' : comoTomar(i)}</small></span><Icone nome={ja ? 'certo' : 'mais'} t={18} /></button>
+                <button class="cartao carta linha sobe" style:--i={n} disabled={ja} onclick={() => repete(i)}><span class="cresce"><b class="corta">{i.nome}</b><small class={['corta', { ja }]}>{ja ? 'Já na receita' : comoTomar(i)}</small></span></button>
               {/each}
             </div>
           </section>
@@ -152,7 +152,7 @@
           {:else}<li class="vazia"><p class="apoio">Busque o remédio e escreva como fala: "1 comprimido de 8 em 8 horas por 5 dias".</p></li>{/each}
         </ul>
         {#if r.minha && sobram.length}
-          <div class="linha quebra costumo" role="group" aria-label="O que você mais receita"><span class="miudo">Você costuma receitar</span>{#each sobram as c, n (`${c.item.nome}${c.item.instrucao}`)}<button class="bt sobe" style:--i={n} title={c.item.instrucao} onclick={() => { const k = repete(c.item); avisos.mostra(`${c.item.nome}: ${c.item.instrucao}`, () => void r.tira(k)); }}><Icone nome="mais" t={16} />{c.item.nome}</button>{/each}</div>
+          <div class="linha quebra costumo" role="group" aria-label="O que você mais receita"><span class="miudo">Você costuma receitar</span>{#each sobram as c, n (`${c.item.nome}${c.item.instrucao}`)}<button class="bt sobe" style:--i={n} title={c.item.instrucao} onclick={() => { const k = repete(c.item); avisos.mostra(`${c.item.nome}: ${c.item.instrucao}`, () => void r.tira(k)); }}>{c.item.nome}</button>{/each}</div>
         {/if}
       </section>
       <Dia itens={r.linhas} hoje={sessao.hoje} nome={primeiro(nome)} />
@@ -175,18 +175,18 @@
         <div class="linha">
           <button class="bt tinta cresce assinar" disabled={!r.linhas.length} onclick={(e) => { const de = origemDe(e); void r.guardaTudo().then(() => (pop = { q: 'assina', de })); }}>Assinar receita</button>
           <Espia>
-            <button class={['bt assinar', { certo: certos === confere.length }]} aria-label="{certos} de {confere.length} conferidos">{#if certos === confere.length}<Icone nome="certo" t={18} />{/if}{certos} de {confere.length}</button>
-            {#snippet cartao()}<h3>Conferi enquanto você escrevia</h3><ul class="conf">{#each confere as c (c.t)}<li class="linha"><span class={['bola', { ok: c.ok }]}>{#if c.ok}<Icone nome="certo" t={14} />{:else}!{/if}</span><span><b>{c.t}</b><small>{c.s}</small></span></li>{/each}</ul>{/snippet}
+            <button class={['bt assinar', { certo: certos === confere.length }]} aria-label="{certos} de {confere.length} conferidos">{#if certos === confere.length}{/if}{certos} de {confere.length}</button>
+            {#snippet cartao()}<h3>Conferi enquanto você escrevia</h3><ul class="conf">{#each confere as c (c.t)}<li class="linha"><span class={['bola', { ok: c.ok }]}>{#if c.ok}<Icone nome="certo" />{:else}!{/if}</span><span><b>{c.t}</b><small>{c.s}</small></span></li>{/each}</ul>{/snippet}
           </Espia>
         </div>
         <p class="miudo">Só você pode assinar. Os avisos cobrem uma lista curta de remédios e não substituem a sua conferência.</p>
       {:else if situacao === 'assinada'}
-        <button class="bt tinta todo assinar" disabled={!prontas.length} onclick={(e) => (pop = { q: 'papel', de: origemDe(e) })}><Icone nome="papel" />Ver e imprimir</button>
-        {#if sessao.pode('VerDocumentos')}<button class="bt todo" onclick={(e) => (pop = { q: 'celular', de: origemDe(e) })}><Icone nome="celular" t={18} />Mostrar no celular do paciente</button>{/if}
+        <button class="bt tinta todo assinar" disabled={!prontas.length} onclick={(e) => (pop = { q: 'papel', de: origemDe(e) })}>Ver e imprimir</button>
+        {#if sessao.pode('VerDocumentos')}<button class="bt todo" onclick={(e) => (pop = { q: 'celular', de: origemDe(e) })}>Mostrar no celular do paciente</button>{/if}
         <p class={['miudo', { aviso: porQueAMao(r.dados.aviso_certificado) }]}>{porQueAMao(r.dados.aviso_certificado) || (digital ? 'Assinada com o seu certificado digital. A farmácia confere pelo código do papel.' : 'O papel sai com a linha para assinar à mão.')}{controlado && !digital ? ' O controlado sai em folha separada, com as vias que a farmácia pede.' : ''}</p>
       {/if}
       <div class="linha quebra">
-        {#if r.dados.atendimento_id}<button class="bt cresce" onclick={volta}><Icone nome="esq" t={18} />Voltar ao atendimento</button>{/if}
+        {#if r.dados.atendimento_id}<button class="bt cresce" onclick={volta}><Icone nome="esq" />Voltar ao atendimento</button>{/if}
         {#if r.minha}<button class="bt solto" onclick={(e) => (pop = { q: 'descarta', de: origemDe(e) })}>Descartar</button>
         {:else if situacao === 'assinada' && r.dados.profissional.id === sessao.eu?.usuario.profissional_id}<button class="bt critico" onclick={(e) => (pop = { q: 'cancela', de: origemDe(e) })}>Cancelar receita</button>{/if}
       </div>

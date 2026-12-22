@@ -7,7 +7,6 @@
   import type { Coluna, OrcamentoCurto, Quadro, Resposta } from '../dinheiro/tipos';
   import { reais } from '../nucleo/dinheiro';
   import { plural } from '../nucleo/texto';
-  import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Valor from '../pecas/novas/Valor.svelte';
   import Cartao from './Cartao.svelte';
@@ -61,7 +60,7 @@
       <div class="lista">
         {#if puxa && aceita(c.v)}<p class="dica">{DICA[c.v]}</p>{/if}
         {#if estreito.current && q.somas[c.v].n > 1}<button class="bt link dentro dedo" onclick={(e) => oncoluna(c.v, origemDe(e))}>Por dentro de {reais(q.somas[c.v].valor)}</button>{/if}
-        {#if c.v === 'hoje' && q.hoje.length}<button class="bt todo fila" onclick={(e) => onfila(origemDe(e))}><Icone nome="conversa" t={16} />{q.hoje.length === 1 ? 'Ler a mensagem de hoje' : `Ler as ${q.hoje.length} mensagens de hoje`}</button>{/if}
+        {#if c.v === 'hoje' && q.hoje.length}<button class="bt todo fila" onclick={(e) => onfila(origemDe(e))}>{q.hoje.length === 1 ? 'Ler a mensagem de hoje' : `Ler as ${q.hoje.length} mensagens de hoje`}</button>{/if}
         {#each v as o (o.id)}
           <!-- svelte-ignore a11y_no_static_element_interactions -->
           <div class={['ficha', { indo: puxa?.o.id === o.id }]} draggable={o.situacao !== 'fechado' && !estreito.current} ondragstart={(e) => { puxa = { o, de: c.v }; if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'; }} ondragend={() => { puxa = null; sobre = null; }} in:recebe={{ key: o.id }} out:manda={{ key: o.id }} animate:flip={{ duration: dura }}>
@@ -116,7 +115,7 @@
     letter-spacing: -0.012em;
   }
   .cabeca:hover .soma :global(.valor) {
-    color: var(--cor);
+    color: var(--tinta);
   }
   u {
     width: 7px;
@@ -133,7 +132,7 @@
     border-style: dashed;
     background: none;
     box-shadow: none;
-    color: var(--cor);
+    color: var(--tinta);
     font-size: 13px;
   }
   .ficha {
@@ -155,7 +154,7 @@
     padding: 12px;
     border-radius: var(--r);
     background: #fff;
-    color: var(--cor);
+    color: var(--tinta);
     font-size: 13px;
     font-weight: 550;
     text-align: center;

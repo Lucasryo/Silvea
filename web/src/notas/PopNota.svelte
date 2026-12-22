@@ -133,7 +133,7 @@
         </form>
       {:else}
         <section class="folha" aria-label="O que sai na nota">
-          <header><h3 class="cresce">O que sai na nota</h3>{#if faz && editavel(n)}<button class="bt solto" onclick={abreMuda}><Icone nome="lapis" t={15} />Mudar</button>{/if}{#if n.numero}<button class="bt solto" disabled={indo} onclick={xml}><Icone nome="baixa" t={16} />XML</button>{/if}</header>
+          <header><h3 class="cresce">O que sai na nota</h3>{#if faz && editavel(n)}<button class="bt solto" onclick={abreMuda}>Mudar</button>{/if}{#if n.numero}<button class="bt solto" disabled={indo} onclick={xml}>XML</button>{/if}</header>
           <dl>
             <div><dt>Para</dt><dd>{n.tomador.nome}<small>{n.tomador.documento.length > 11 ? 'CNPJ' : 'CPF'} {documento(n.tomador.documento)}</small></dd></div>
             <div><dt>Endereço</dt><dd class={{ apagado: !n.tomador.endereco }}>{lugarFalado(n.tomador) || 'Sem endereço'}</dd></div>
@@ -141,7 +141,7 @@
             <div><dt>Serviço</dt><dd>{n.descricao}</dd></div>
             <div><dt>Dia</dt><dd>{diaCheio(n.competencia)}</dd></div>
             {#if n.emitida_em}<div><dt>Emitida</dt><dd>{quando(n.emitida_em)}</dd></div>{/if}
-            {#if n.chave}<div><dt>Chave</dt><dd class="chave">{n.chave}<button class="bt solto so" aria-label="Copiar a chave" onclick={copia}><Icone nome="copia" t={15} /></button></dd></div>{/if}
+            {#if n.chave}<div><dt>Chave</dt><dd class="chave">{n.chave}<button class="bt solto so" aria-label="Copiar a chave" onclick={copia}><Icone nome="copia" /></button></dd></div>{/if}
             {#if n.lancamentos.length}<div><dt>Vem de</dt><dd>{plural(n.lancamentos.length, 'pagamento', 'pagamentos')}{n.paciente ? ` de ${n.paciente}` : ''}</dd></div>{/if}
           </dl>
         </section>

@@ -10,7 +10,6 @@
   import { horaDe } from '../nucleo/tempo';
   import { primeiro } from '../nucleo/texto';
   import type { Centavos, Id } from '../nucleo/tipos';
-  import Icone from '../pecas/Icone.svelte';
   import { passos } from '../desfazer/passos.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
@@ -103,7 +102,7 @@
       <Chips nome="Como vai pagar" opcoes={FORMAS} valor={forma} onmuda={(f) => (forma = f)} />
       {#if forma === 'pix' && b.tem_pix}
         {#if cobranca}<Codigo id={cobranca.id} />
-        {:else}<button type="button" class="bt todo" disabled={!vale} onclick={mostraQr}><Icone nome="celular" t={17} />Mostrar o QR{valor ? ` de ${reais(valor)}` : ''}</button>{/if}
+        {:else}<button type="button" class="bt todo" disabled={!vale} onclick={mostraQr}>Mostrar o QR{valor ? ` de ${reais(valor)}` : ''}</button>{/if}
       {:else if forma === 'pix'}<p class="apoio sobe">A clínica ainda não tem chave Pix aqui. {#if sessao.pode('ConfigurarFaturamento')}<a href="/clinica" {@attach liga}>Cadastrar a chave</a> e o QR aparece nesta janela.{:else}A gerência cadastra em Dados da clínica, e o QR passa a aparecer aqui.{/if}</p>
       {:else if forma === 'dinheiro'}
         <div class="linha sobe troco"><div class="quanto-campo"><CampoReais rotulo="Entregou" valor={veio} onmuda={(v) => (veio = v)} foco /></div><p class="cresce" role="status">{#if volta}<small>Troco</small><b>{reais(volta)}</b>{:else if veio !== null && valor && veio < valor}<small>Ainda falta</small><b class="venceu">{reais(valor - veio)}</b>{/if}</p></div>
@@ -111,7 +110,7 @@
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
       <button class="bt tinta todo" disabled={!vale || !forma}>{forma === 'pix' ? 'Vi o Pix cair, receber' : `Receber${valor ? ` ${reais(valor)}` : ''}`}</button>
       {#if b.recebidas.length}
-        <ul class="ja">{#each b.recebidas as r (r.id)}<li><Icone nome="certo" t={15} /><span class="cresce">{r.descricao}, {r.forma === 'pix' ? 'Pix' : formaDe(r.forma).toLowerCase()} às {horaDe(r.quando, sessao.fuso)}{#if r.devolvido}. {r.devolvido < r.valor ? `${reais(r.devolvido)} já voltaram` : 'Devolvido'}{/if}</span>{reais(r.valor)}<button type="button" class="bt solto" aria-expanded={ver === r.id} aria-label="Recibo de {r.descricao}, {reais(r.valor)}" onclick={() => (ver = ver === r.id ? null : r.id)}>Recibo</button>{#if r.valor > r.devolvido}<button type="button" class="bt solto" aria-label="Devolver {r.descricao}, {reais(r.valor)}" onclick={(e) => devolve(r.id, origemDe(e))}>Devolver</button>{/if}</li>{#if ver === r.id}<li class="do"><DoPagamento p={{ id: r.id, valor: r.valor, dia: sessao.hoje, paciente: b.paciente }} /></li>{/if}{/each}</ul>
+        <ul class="ja">{#each b.recebidas as r (r.id)}<li><span class="cresce">{r.descricao}, {r.forma === 'pix' ? 'Pix' : formaDe(r.forma).toLowerCase()} às {horaDe(r.quando, sessao.fuso)}{#if r.devolvido}. {r.devolvido < r.valor ? `${reais(r.devolvido)} já voltaram` : 'Devolvido'}{/if}</span>{reais(r.valor)}<button type="button" class="bt solto" aria-expanded={ver === r.id} aria-label="Recibo de {r.descricao}, {reais(r.valor)}" onclick={() => (ver = ver === r.id ? null : r.id)}>Recibo</button>{#if r.valor > r.devolvido}<button type="button" class="bt solto" aria-label="Devolver {r.descricao}, {reais(r.valor)}" onclick={(e) => devolve(r.id, origemDe(e))}>Devolver</button>{/if}</li>{#if ver === r.id}<li class="do"><DoPagamento p={{ id: r.id, valor: r.valor, dia: sessao.hoje, paciente: b.paciente }} /></li>{/if}{/each}</ul>
       {/if}
     </form>{/if}
   {/snippet}

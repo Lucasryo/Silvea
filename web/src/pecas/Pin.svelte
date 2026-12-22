@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
-  import Icone from './Icone.svelte';
   import { ehErro, pede, recado } from '../nucleo/api';
   import { sessao } from '../nucleo/sessao.svelte';
 
@@ -92,7 +91,7 @@
   {#if cria}<label class="campo surge"><span>A senha com que você entra</span><input bind:this={campoSenha} class="entrada" type="password" autocomplete="current-password" bind:value={senha} disabled={indo} /></label>{/if}
   <p class="erro" role="alert">{erro}</p>
   <button class="bt tinta todo" disabled={!vale}>
-    {#if indo}<span class="girando"><Icone nome="historia" t={18} /></span>{/if}{cria ? `Criar o PIN e ${acao.charAt(0).toLowerCase()}${acao.slice(1)}` : acao}
+    {#if indo}<span class="girando"></span>{/if}{cria ? `Criar o PIN e ${acao.charAt(0).toLowerCase()}${acao.slice(1)}` : acao}
   </button>
 </form>
 

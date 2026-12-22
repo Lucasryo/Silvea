@@ -72,7 +72,7 @@
       <h1>Infusão de <Pessoa id={d.paciente.id} {nome} /></h1>
       <p class="linha quebra apoio">{[anos(idade(d.paciente.nascimento, sessao.hoje)), `com ${d.profissional.nome}`].filter(Boolean).join(', ')}<span class="etiqueta">Rascunho</span></p>
     </div>
-    {#if alergias}<button class={['cartao carta alergia sobe', { tem: alergias.length }]} onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}><Icone nome={alergias.length ? 'alerta' : perguntada ? 'certo' : 'duvida'} t={24} /><span><b>{alergias.length ? `Alergia a ${alergias.map((a) => a.substancia.toLowerCase()).join(', ')}` : perguntada ? 'Diz não ter alergia' : 'Sem alergia no registro'}</b><small>{alergias.length ? 'Confiro cada bolsa com ela, e o diluente também' : perguntada ? naoTem(perguntada) : 'Pergunte, e toque para guardar'}</small></span></button>{/if}
+    {#if alergias}<button class={['cartao carta alergia sobe', { tem: alergias.length }]} onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}><Icone nome={alergias.length ? 'alerta' : perguntada ? 'certo' : 'duvida'} /><span><b>{alergias.length ? `Alergia a ${alergias.map((a) => a.substancia.toLowerCase()).join(', ')}` : perguntada ? 'Diz não ter alergia' : 'Sem alergia no registro'}</b><small>{alergias.length ? 'Confiro cada bolsa com ela, e o diluente também' : perguntada ? naoTem(perguntada) : 'Pergunte, e toque para guardar'}</small></span></button>{/if}
   </header>
   <div class="meio">
     <div class="esq">
@@ -89,7 +89,7 @@
       {/if}
       <AchaRemedio ja={itens.flatMap((i) => (i.medicamento_id ? [i.medicamento_id] : []))} foco={!itens.length} onescolhe={(m) => completa(p.inclui(m))} />
       {#if antes.length}
-        <section aria-label="Da última folha desta pessoa"><h3>Da última folha desta pessoa</h3><div class="favs">{#each antes as i, n (i.id)}{const ja = $derived(tem(i))}<button class="cartao carta linha sobe" style:--i={n} disabled={ja} onclick={() => (aberto = p.inclui({ id: i.medicamento_id, nome: i.medicamento }, i))}><span class="cresce"><b class="corta">{i.medicamento} {i.dose}</b><small class="corta">{ja ? 'Já na folha' : preparo(i)}</small></span><Icone nome={ja ? 'certo' : 'mais'} t={18} /></button>{/each}</div></section>
+        <section aria-label="Da última folha desta pessoa"><h3>Da última folha desta pessoa</h3><div class="favs">{#each antes as i, n (i.id)}{const ja = $derived(tem(i))}<button class="cartao carta linha sobe" style:--i={n} disabled={ja} onclick={() => (aberto = p.inclui({ id: i.medicamento_id, nome: i.medicamento }, i))}><span class="cresce"><b class="corta">{i.medicamento} {i.dose}</b><small class="corta">{ja ? 'Já na folha' : preparo(i)}</small></span></button>{/each}</div></section>
       {/if}
       {#if itens.length}
         <ol>{#each itens as i, n (i.id)}<Item {i} {n} total={itens.length} hora={h[n] ?? null} aberto={aberto === i.id} primeira={i.id === primeira} avisos={p.avisos.filter((a) => a.chave === i.id)}
@@ -103,11 +103,11 @@
     <aside class="pilha">
       <section class={['cartao comeca', { passou }]}>
         <h3>{passou ? 'A hora de começar já passou' : 'Começa às'}</h3>
-        <div class="linha"><button class="bt so" aria-label="Cinco minutos antes" onclick={() => comecaEm((comeco?.min ?? sessao.minuto) - 5)}><Icone nome="menos" t={18} /></button><strong class="cresce" aria-live="polite">{comeco ? hora(comeco.min) : 'sem hora'}</strong><button class="bt so" aria-label="Cinco minutos depois" onclick={() => comecaEm((comeco?.min ?? sessao.minuto) + 5)}><Icone nome="mais" t={18} /></button></div>
+        <div class="linha"><button class="bt so" aria-label="Cinco minutos antes" onclick={() => comecaEm((comeco?.min ?? sessao.minuto) - 5)}><Icone nome="menos" /></button><strong class="cresce" aria-live="polite">{comeco ? hora(comeco.min) : 'sem hora'}</strong><button class="bt so" aria-label="Cinco minutos depois" onclick={() => comecaEm((comeco?.min ?? sessao.minuto) + 5)}><Icone nome="mais" /></button></div>
         <button class={['bt todo', { solto: !passou }]} onclick={() => comecaEm(Math.ceil((sessao.minuto + 5) / 5) * 5)}>Daqui a pouco, {hora(Math.min(1435, Math.ceil((sessao.minuto + 5) / 5) * 5))}</button>
       </section>
       <div class="previa"><p class="miudo">Prévia da folha, ao vivo</p><Papel {d} {itens} inicio={p.f.inicio} indicacao={p.f.indicacao} orientacao={p.f.orientacao} alergias={(alergias ?? []).map((a) => a.substancia.toLowerCase())} {clinica} /></div>
-      {#if p.faltando[0]}<button class="falta linha" onclick={() => completa(p.faltando[0]!.id)}><Icone nome="alerta" /><span class="cresce">{p.faltando[0].medicamento}: falta {faltaNoItem(p.faltando[0])}</span><b>Completar</b></button>{/if}
+      {#if p.faltando[0]}<button class="falta linha" onclick={() => completa(p.faltando[0]!.id)}><span class="cresce">{p.faltando[0].medicamento}: falta {faltaNoItem(p.faltando[0])}</span><b>Completar</b></button>{/if}
       <button class="bt tinta todo" disabled={!itens.length} onclick={(e) => (pop = { q: 'assina', de: origemDe(e) })}>Assinar e enviar para a sala</button>
       <button class="bt solto todo" onclick={() => rota.vai('/infusao')}>Voltar para a sala</button>
       <p class={['miudo meio-texto', { erro: p.estado === 'recusado' }]} role="status">{estado}</p>

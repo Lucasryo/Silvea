@@ -8,7 +8,6 @@
   import { sessao } from '../nucleo/sessao.svelte';
   import { alta, diaFalado, partes, somaDias } from '../nucleo/tempo';
   import { lista, plural, primeiro } from '../nucleo/texto';
-  import Icone from '../pecas/Icone.svelte';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
   import Osso from '../pecas/novas/Osso.svelte';
@@ -65,11 +64,11 @@
   <ul>
     {#each v as a, i (a.id)}
       <li class={['cartao sobe', { novo: !a.lido_em }]} style:--i={i}>
-        <h2><Icone nome="alfinete" t={17} />{a.titulo}</h2>
+        <h2>{a.titulo}</h2>
         {#if a.texto}<p>{a.texto}</p>{/if}
         <small>{a.de.nome}, {diaFalado(partes(a.criado_em, sessao.fuso).dia, sessao.hoje)}{a.ate ? `. Até ${diaFalado(a.ate, sessao.hoje)}` : ''}</small>
         <footer>
-          {#if !a.lido_em}<button class="bt" onclick={() => leu(a)}><Icone nome="certo" t={17} />Li o aviso</button>{:else}{#if a.faltam?.length}<span class="rostos" aria-hidden="true">{#each a.faltam.slice(0, 4) as p (p.id)}<Rosto nome={p.nome} t={26} />{/each}</span>{/if}<span class="apoio"><Icone nome={a.faltam?.length ? 'olho' : 'certo'} t={16} />{a.faltam ? (a.faltam.length ? `Falta ${lista(a.faltam.map((p) => primeiro(p.nome)))}` : 'Todos leram') : `${plural(a.leram, 'pessoa leu', 'pessoas leram')}`}</span>{/if}
+          {#if !a.lido_em}<button class="bt" onclick={() => leu(a)}>Li o aviso</button>{:else}{#if a.faltam?.length}<span class="rostos" aria-hidden="true">{#each a.faltam.slice(0, 4) as p (p.id)}<Rosto nome={p.nome} t={26} />{/each}</span>{/if}<span class="apoio">{a.faltam ? (a.faltam.length ? `Falta ${lista(a.faltam.map((p) => primeiro(p.nome)))}` : 'Todos leram') : `${plural(a.leram, 'pessoa leu', 'pessoas leram')}`}</span>{/if}
           {#if cuida}<button class="bt solto" onclick={() => tira(a)}>Tirar</button>{/if}
         </footer>
       </li>
@@ -120,7 +119,7 @@
     color: var(--tinta-3);
   }
   .novo h2 :global(svg) {
-    color: var(--cor);
+    color: var(--tinta);
   }
   .rostos {
     display: flex;

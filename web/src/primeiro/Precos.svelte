@@ -36,13 +36,13 @@
     <span class="nome"><Campo valor={t.nome} nome="Nome de {t.nome}" onmuda={(x) => guardaNome(c, t, x)} /></span>
     <span class="dura"><Campo valor={duracao(t.duracao_min)} nome="Duração de {t.nome}" borda max={12} onmuda={(x) => guardaDuracao(c, t, x)} /></span>
     <span class="valor-curto"><Campo valor={noCampo(t.preco)} nome="Preço de {t.nome}, em reais" modo="decimal" borda dir vazio forte max={14} dica="Preço" onmuda={(x) => guardaPreco(c, t, x)} /></span>
-    <button type="button" class="bt solto so" aria-label="Tirar {t.nome}" disabled={v.length < 2} onclick={() => c.muda('tipos', t, { ativo: false }, `${t.nome} saiu da lista.`)}><Icone nome="x" t={16} /></button>
+    <button type="button" class="bt solto so" aria-label="Tirar {t.nome}" disabled={v.length < 2} onclick={() => c.muda('tipos', t, { ativo: false }, `${t.nome} saiu da lista.`)}><Icone nome="x" /></button>
   </div>
 {/each}
 <form class="preco" onsubmit={cria}>
   <input class="entrada nome" maxlength="80" aria-label="Outro atendimento" placeholder="Outro atendimento" autocomplete="off" bind:value={nome} oninput={() => (erro = '')} />
   <input class="entrada valor-curto" inputmode="decimal" aria-label="Preço do outro atendimento" placeholder="Preço" maxlength="14" autocomplete="off" bind:value={preco} oninput={() => (erro = '')} />
-  <button class="bt" disabled={indo || nome.trim().length < 2}><Icone nome="mais" t={16} />Incluir</button>
+  <button class="bt" disabled={indo || nome.trim().length < 2}>Incluir</button>
 </form>
 {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
 <p class="miudo">{semPreco ? 'Sem preço também dá para marcar. ' : ''}Escreva 0 no que não é cobrado.</p>

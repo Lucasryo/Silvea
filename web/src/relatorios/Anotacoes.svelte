@@ -39,7 +39,7 @@
 
 <h3>Ocorrências</h3>
 {#if itens.length}
-  <ul>{#each itens as a, i (a.id)}<li class="sobe" style:--i={i}><span class="cresce"><span>{a.texto}</span><small>{a.de}, {horaDe(a.criado_em, sessao.fuso)}</small></span>{#if a.minha || sessao.pode('VerIndicadores')}<button class="bt solto so sem-papel" aria-label="Tirar: {a.texto}" onclick={() => muda(a, true)}><Icone nome="x" t={16} /></button>{/if}</li>{/each}</ul>
+  <ul>{#each itens as a, i (a.id)}<li class="sobe" style:--i={i}><span class="cresce"><span>{a.texto}</span><small>{a.de}, {horaDe(a.criado_em, sessao.fuso)}</small></span>{#if a.minha || sessao.pode('VerIndicadores')}<button class="bt solto so sem-papel" aria-label="Tirar: {a.texto}" onclick={() => muda(a, true)}><Icone nome="x" /></button>{/if}</li>{/each}</ul>
 {:else}<p class="nenhuma">Nenhuma anotada.</p>{/if}
 <form class="linha sem-papel" onsubmit={(e) => { e.preventDefault(); void anota(); }}>
   <label class="so-leitor" for="anota">Anotação do dia</label>

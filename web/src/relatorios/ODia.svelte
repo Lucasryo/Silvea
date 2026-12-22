@@ -58,11 +58,11 @@
   <Partes />
   <span class="cresce"></span>
   <div class="linha dias">
-    <button class="bt so" aria-label="Dia anterior" onclick={() => vai(somaDias(dia, -1))}><Icone nome="esq" t={16} /></button>
+    <button class="bt so" aria-label="Dia anterior" onclick={() => vai(somaDias(dia, -1))}><Icone nome="esq" /></button>
     <Data nome="Dia da folha" curto valor={dia} max={sessao.hoje} onmuda={vai} />
-    <button class="bt so" aria-label="Dia seguinte" disabled={dia >= sessao.hoje} onclick={() => vai(somaDias(dia, 1))}><Icone nome="dir" t={16} /></button>
+    <button class="bt so" aria-label="Dia seguinte" disabled={dia >= sessao.hoje} onclick={() => vai(somaDias(dia, 1))}><Icone nome="dir" /></button>
   </div>
-  <button class="bt tinta" disabled={!r} onclick={(e) => (papel = origemDe(e))}><Icone nome="papel" t={17} />Imprimir<span class="longo">para assinar</span></button>
+  <button class="bt tinta" disabled={!r} onclick={(e) => (papel = origemDe(e))}>Imprimir<span class="longo">para assinar</span></button>
 </Faixa>
 
 <div class="pagina">
@@ -118,13 +118,13 @@
         <section class="bandeja">
           <header><h2>Antes de assinar</h2></header>
           <ul class="miolo conf">
-            <li class={r.fechado_em ? 'ok' : 'falta'}><Icone nome={r.fechado_em ? 'certo' : 'relogio'} t={17} /><span>{#if fechou && r.fechado_em}<b>Dia fechado</b><small>{alta(diaFalado(fechou.dia, sessao.hoje))} às {horaDe(r.fechado_em, sessao.fuso)}</small>{:else if r.dia === r.hoje}<b>O dia ainda corre</b><small>Fecha sozinho de madrugada</small>{:else}<b>Sem foto de fechamento</b><small>Os números são os de agora</small>{/if}</span></li>
-            {#if g.espera}<li class="falta"><Icone nome="alerta" t={17} /><span><b>{plural(g.espera, 'horário sem desfecho', 'horários sem desfecho')}</b><small>{r.dia === r.hoje ? 'Ainda podem chegar.' : 'Diga se veio ou faltou.'}{' '}{#if sessao.pode('VerAgenda')} <a href="/agenda?dia={r.dia}" {@attach liga}>Abrir a agenda</a>{/if}</small></span></li>{/if}
+            <li class={r.fechado_em ? 'ok' : 'falta'}><span>{#if fechou && r.fechado_em}<b>Dia fechado</b><small>{alta(diaFalado(fechou.dia, sessao.hoje))} às {horaDe(r.fechado_em, sessao.fuso)}</small>{:else if r.dia === r.hoje}<b>O dia ainda corre</b><small>Fecha sozinho de madrugada</small>{:else}<b>Sem foto de fechamento</b><small>Os números são os de agora</small>{/if}</span></li>
+            {#if g.espera}<li class="falta"><span><b>{plural(g.espera, 'horário sem desfecho', 'horários sem desfecho')}</b><small>{r.dia === r.hoje ? 'Ainda podem chegar.' : 'Diga se veio ou faltou.'}{' '}{#if sessao.pode('VerAgenda')} <a href="/agenda?dia={r.dia}" {@attach liga}>Abrir a agenda</a>{/if}</small></span></li>{/if}
             {#if r.mudou.length}
               {const n = $derived(r.numeros.find((x) => x.chave === r.mudou[0]!.chave))}
-              <li class="falta"><Icone nome="historia" t={17} /><span><b>{plural(r.mudou.length, 'número mudou', 'números mudaram')} depois de fechado</b><small>{r.mudou[0]!.nome} era {mostra(r.mudou[0]!.tipo, r.mudou[0]!.era)}.{r.por_quem[0]?.quem ? ` ${r.por_quem[0].quem} mexeu.` : ''} <button class="link dedo" onclick={(ev) => n && (pop = { n, de: origemDe(ev) })}>Ver quem e por quê</button></small></span></li>
-            {:else if r.fechado_em}<li class="ok"><Icone nome="certo" t={17} /><span><b>Nada mudou depois</b></span></li>{/if}
-            <li class={r.anotacoes.length ? 'ok' : ''}><Icone nome={r.anotacoes.length ? 'certo' : 'nota'} t={17} /><span><b>{r.anotacoes.length ? plural(r.anotacoes.length, 'ocorrência anotada', 'ocorrências anotadas') : 'Nenhuma ocorrência anotada'}</b><small><button class="link dedo" onclick={() => document.getElementById('anota')?.focus()}>Anotar na folha</button></small></span></li>
+              <li class="falta"><span><b>{plural(r.mudou.length, 'número mudou', 'números mudaram')} depois de fechado</b><small>{r.mudou[0]!.nome} era {mostra(r.mudou[0]!.tipo, r.mudou[0]!.era)}.{r.por_quem[0]?.quem ? ` ${r.por_quem[0].quem} mexeu.` : ''} <button class="link dedo" onclick={(ev) => n && (pop = { n, de: origemDe(ev) })}>Ver quem e por quê</button></small></span></li>
+            {:else if r.fechado_em}<li class="ok"><span><b>Nada mudou depois</b></span></li>{/if}
+            <li class={r.anotacoes.length ? 'ok' : ''}><span><b>{r.anotacoes.length ? plural(r.anotacoes.length, 'ocorrência anotada', 'ocorrências anotadas') : 'Nenhuma ocorrência anotada'}</b><small><button class="link dedo" onclick={() => document.getElementById('anota')?.focus()}>Anotar na folha</button></small></span></li>
           </ul>
         </section>
       </aside>
@@ -351,7 +351,7 @@
   }
   .semana button:disabled,
   .semana button:disabled small {
-    color: #9aa39e;
+    color: #9b9da1;
   }
   .semana .hoje {
     position: relative;

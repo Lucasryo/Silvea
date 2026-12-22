@@ -1,5 +1,6 @@
 import '../app.css';
 import './p.css';
+import { gotaNoToque } from '../pecas/toque';
 import { mount } from 'svelte';
 import { daSala, pega } from './porta';
 import P from './P.svelte';
@@ -9,3 +10,4 @@ const porta = daSala();
 const tem = !porta && pega();
 addEventListener('hashchange', () => location.hash && location.reload());
 mount(P, { target: document.getElementById('app')!, props: { tem, porta } });
+gotaNoToque();

@@ -116,7 +116,7 @@
         {espera === 1 ? 'segundo' : 'segundos'}.{:else}{erro}{/if}
     </p>
     <button class="bt tinta todo sobe" style:--i="4" disabled={indo || espera > 0}>
-      {#if indo}<span class="girando"><Icone nome="historia" t={18} /></span>Entrando{:else}Entrar{/if}
+      {#if indo}<span class="girando"></span>Entrando{:else}Entrar{/if}
     </button>
   </form>
   {/if}
@@ -235,7 +235,7 @@
     position: relative;
     overflow: hidden;
     border-radius: 18px;
-    background: var(--cor-funda);
+    background: var(--bandeja);
   }
   .estantes {
     position: absolute;
@@ -247,13 +247,14 @@
   }
   .estantes > div {
     position: relative;
-    border-top: 1px solid rgb(255 255 255 / 0.09);
+    border-top: 1px solid var(--linha);
   }
   i {
     position: absolute;
     inset-block: 14px 0;
     border-radius: 9px;
-    background: linear-gradient(90deg, var(--p) 5px, transparent 5px), color-mix(in srgb, var(--p) 34%, #0d3f32);
+    background: linear-gradient(90deg, var(--p) 4px, transparent 4px), #fff;
+    box-shadow: var(--sombra-p);
     animation: chega 700ms calc(var(--i) * 38ms) var(--curva) backwards;
     transition: background-color 600ms, opacity 600ms;
   }
@@ -267,31 +268,34 @@
     width: min(62%, 74px);
     height: 6px;
     border-radius: 3px;
-    background: rgb(255 255 255 / 0.3);
+    background: var(--linha-forte);
   }
   i::after {
     top: 27px;
     width: min(38%, 44px);
-    background: rgb(255 255 255 / 0.14);
+    background: var(--linha);
   }
-  i.vez::before {
-    background: var(--tinta);
+  i.vez::before,
+  i.vez::after {
+    background: var(--sobre-cor);
   }
   i.vez::after {
-    background: var(--linha-forte);
+    opacity: 0.45;
   }
   i.foi {
-    background: rgb(255 255 255 / 0.05);
+    background: var(--linha);
+    box-shadow: none;
   }
   i.vez {
-    background: linear-gradient(90deg, var(--p) 5px, transparent 5px), #fdfefd;
+    background: var(--cor);
+    box-shadow: var(--sombra);
   }
   b {
     position: absolute;
     inset-block: 0;
     width: 2px;
     margin-left: -1px;
-    background: var(--ambar);
+    background: var(--tinta);
     transition: left 1s var(--curva);
   }
   b span {
@@ -300,14 +304,14 @@
     left: 50%;
     padding: 2px 9px;
     border-radius: 7px;
-    background: var(--ambar);
-    color: var(--tinta);
+    background: var(--tinta);
+    color: #fff;
     font-size: 14px;
     font-weight: 650;
     translate: -50% 0;
   }
   .entrou b {
-    box-shadow: 0 0 0 200vmax var(--cor-funda);
+    box-shadow: 0 0 0 200vmax var(--cor);
     transition: box-shadow 620ms var(--curva);
   }
   @keyframes chega {

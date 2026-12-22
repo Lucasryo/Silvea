@@ -95,16 +95,16 @@
   <span class="cresce"></span>
   {#if sessao.tem('ia_numeros') && ia.pronta}<button class="bt" aria-label="Perguntar" onclick={abre('pergunta')}><Gota t={17} /><span class="longo">Perguntar</span></button>{/if}
   {#if m?.por_profissional}<Equipe {quem} onmuda={(k) => vai(id, posto, k)} />{/if}
-  <button class="bt" aria-label="Período: {dizPeriodo(p, sessao.hoje)}. Mudar" onclick={abre('quando')}><Icone nome="agenda" t={16} />{alta(dizPeriodo(p, sessao.hoje))}<Icone nome="baixo" t={14} /></button>
-  <button class="bt tinta" disabled={!t?.linhas.length} onclick={abre('leva')}><Icone nome="baixa" t={17} />Levar</button>
+  <button class="bt" aria-label="Período: {dizPeriodo(p, sessao.hoje)}. Mudar" onclick={abre('quando')}>{alta(dizPeriodo(p, sessao.hoje))}<Icone nome="baixo" /></button>
+  <button class="bt tinta" disabled={!t?.linhas.length} onclick={abre('leva')}>Levar</button>
 </Faixa>
 
 <div class={['pagina', { deitada: (r?.colunas.length ?? 0) - fora.length > 7 }]}>
   {#if m}
     <div class="so-papel"><AltoDoPapel titulo={m.nome} sub="De {diaCheio(p.de)} a {diaCheio(p.ate)}{nomeDe ? `, só ${nomeDe}` : ''}" /></div>
     <header class="nome">
-      <a class="bt so solto sem-papel" aria-label="Todos os relatórios" href="/relatorios/lista{posto ? busca({ ...posto }) : ''}" {@attach liga}><Icone nome="esq" t={18} /></a>
-      <h2 class="sem-papel"><button class="dedo" onclick={abre('qual')}>{m.nome}<Icone nome="baixo" t={16} /></button><small>{sozinha && mes ? dizMesDaMargem(mes) : m.diz}</small></h2>
+      <a class="bt so solto sem-papel" aria-label="Todos os relatórios" href="/relatorios/lista{posto ? busca({ ...posto }) : ''}" {@attach liga}><Icone nome="esq" /></a>
+      <h2 class="sem-papel"><button class="dedo" onclick={abre('qual')}>{m.nome}<Icone nome="baixo" /></button><small>{sozinha && mes ? dizMesDaMargem(mes) : m.diz}</small></h2>
       {#if v}
         <p class="fato"><strong>{mostra(v.tipo, v.valor)}</strong><small>{v.nome}{muda && antes ? `, ${muda} ${dizAntes(antes.p)}` : inteiro ? `, de ${inteiro}` : ''}</small></p>
       {/if}
@@ -114,10 +114,10 @@
       {#if r.linhas.length}
         <div class="controle sem-papel">
           <div class="acha"><Acha nome="Procurar nas linhas" dica="Procurar nas linhas" bind:valor={texto} /></div>
-          {#each filtros as x (x.i)}{const n = $derived(so[x.i]?.length ?? 0)}<button class={['bt', { ligado: n }]} aria-label="Filtrar por {x.nome}{n ? `, ${n} escolhidos` : ''}" onclick={(e) => (pop = { q: 'filtro', i: x.i, de: origemDe(e) })}>{n === 1 ? so[x.i]![0] : x.nome}{#if n > 1}<b class="n">{n}</b>{/if}<Icone nome="baixo" t={14} /></button>{/each}
-          {#if filtrado}<button class="bt solto" onclick={semFiltro}><Icone nome="x" t={15} />Limpar</button>{/if}
+          {#each filtros as x (x.i)}{const n = $derived(so[x.i]?.length ?? 0)}<button class={['bt', { ligado: n }]} aria-label="Filtrar por {x.nome}{n ? `, ${n} escolhidos` : ''}" onclick={(e) => (pop = { q: 'filtro', i: x.i, de: origemDe(e) })}>{n === 1 ? so[x.i]![0] : x.nome}{#if n > 1}<b class="n">{n}</b>{/if}<Icone nome="baixo" /></button>{/each}
+          {#if filtrado}<button class="bt solto" onclick={semFiltro}>Limpar</button>{/if}
           <span class="cresce"></span>
-          {#if r.definicoes.length}<button class="bt solto" onclick={abre('como')}><Icone nome="duvida" t={17} />Como contamos</button>{/if}
+          {#if r.definicoes.length}<button class="bt solto" onclick={abre('como')}>Como contamos</button>{/if}
         </div>
         <div class={['corpo', { indo: f.indo }]}>
           {#if r.id === 'margem' && t.linhas.length}{#await import('./Margem.svelte') then { default: Margem }}<Margem {t} p={{ de: r.de, ate: r.ate }} />{/await}{/if}
@@ -126,7 +126,7 @@
           <p class="pe miudo">
             <span>{filtrado ? `${t.linhas.length} de ` : ''}{r.linhas.length} {r.linhas.length === 1 ? 'linha' : 'linhas'}</span>
             {#if fora.length}<span>Sem dado ainda: {fora.map((i) => cabeca(r.colunas[i]!).toLowerCase()).join(', ')}.</span>{/if}
-            {#if r.cortada}<span class="corte"><Icone nome="alerta" t={15} />Só as primeiras 500, e a soma é delas. A planilha leva até 20 mil.</span>
+            {#if r.cortada}<span class="corte">Só as primeiras 500, e a soma é delas. A planilha leva até 20 mil.</span>
             {:else if antes?.r.total && r.total && !filtrado && r.colunas[0]?.tipo === 'texto'}<span class="sem-papel">O traço escuro é o valor {dizAntes(antes.p)}.</span>{/if}
           </p>
           <div class="so-papel fim">
@@ -246,7 +246,7 @@
     height: 18px;
     border-radius: 6px;
     background: var(--cor);
-    color: #fff;
+    color: var(--sobre-cor);
     font-size: 11.5px;
   }
   .corpo {

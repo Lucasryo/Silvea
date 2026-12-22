@@ -373,18 +373,18 @@ fn mostra(a: &Achado, fase: &Fase) -> String {
     t
 }
 
-/// O papel, na tela: fio, peso e espaço. Cor só no veredito, e sempre com o que ela diz escrito.
-const ESTILO: &str = "*{box-sizing:border-box}body{margin:0;background:#fff;color:#1B1712;font:16px/1.5 Onest,system-ui,-apple-system,'Segoe UI',sans-serif}\
+/// O papel, na tela: fio, peso e espaço. Vermelho só quando não vale, sempre com o que ele diz escrito; o âmbar é o botão.
+const ESTILO: &str = "*{box-sizing:border-box}body{margin:0;background:#fff;color:#17181A;font:16px/1.5 Inter,system-ui,-apple-system,'Segoe UI',sans-serif}\
 main{max-width:560px;margin:0 auto;padding:28px 20px 56px}header{display:flex;align-items:center;gap:8px;font-weight:600;font-size:22px;letter-spacing:-.035em}\
-header svg{width:26px;height:26px}h1{font-size:17px;line-height:1.35;font-weight:700;margin:36px 0 0}h1 span{display:block;font-size:14px;font-weight:400;color:#57534B}\
-.selo{margin:28px 0 32px;border-top:2px solid #1B1712;padding-top:18px}.selo b{display:block;font-size:clamp(34px,10vw,46px);line-height:1.04;letter-spacing:-.04em;font-weight:600}.selo p{margin:12px 0 0;color:#57534B}\
-.vale b{color:#1F7A4D}.nao b{color:#B4232A}\
-dl{margin:0;border-bottom:1px solid #D9D7D1}dl div{display:flex;flex-wrap:wrap;gap:2px 16px;padding:13px 0;border-top:1px solid #D9D7D1}\
-dt{color:#6B665D;width:120px;font-size:14px;line-height:24px}dd{margin:0;flex:1 1 220px;font-weight:500;overflow-wrap:anywhere}form{margin-top:32px}\
-label{display:block;font-weight:600;margin-bottom:12px}.junto{display:flex;gap:10px}input{flex:1;min-width:0;height:52px;border:0;border-bottom:2px solid #1B1712;border-radius:0;padding:0;font:inherit;font-size:22px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;background:none}\
-.botao{display:inline-flex;align-items:center;justify-content:center;min-height:52px;padding:0 24px;border:0;border-radius:12px;background:#1B1712;color:#fff;font:inherit;font-weight:600;text-decoration:none;cursor:pointer}\
-input:focus-visible{outline:0;box-shadow:0 2px 0 #1B1712}.botao:focus-visible,a:focus-visible{outline:3px solid #1B1712;outline-offset:2px}.fino{color:#57534B;font-size:14px;margin:20px 0}.fino a{color:inherit}\
-.quebra{overflow-wrap:anywhere}.erro{color:#B4232A;font-weight:500;margin:0 0 10px}footer{color:#6B665D;font-size:14px;margin:40px 0 0}";
+header svg{width:26px;height:26px}h1{font-size:17px;line-height:1.35;font-weight:700;margin:36px 0 0}h1 span{display:block;font-size:14px;font-weight:400;color:#54565A}\
+.selo{margin:28px 0 32px;border-top:2px solid #17181A;padding-top:18px}.selo b{display:block;font-size:clamp(34px,10vw,46px);line-height:1.04;letter-spacing:-.04em;font-weight:600}.selo p{margin:12px 0 0;color:#54565A}\
+.vale b{color:#17181A}.nao b{color:#BD2130}\
+dl{margin:0;border-bottom:1px solid #DCDCD9}dl div{display:flex;flex-wrap:wrap;gap:2px 16px;padding:13px 0;border-top:1px solid #DCDCD9}\
+dt{color:#6C6E72;width:120px;font-size:14px;line-height:24px}dd{margin:0;flex:1 1 220px;font-weight:500;overflow-wrap:anywhere}form{margin-top:32px}\
+label{display:block;font-weight:600;margin-bottom:12px}.junto{display:flex;gap:10px}input{flex:1;min-width:0;height:52px;border:0;border-bottom:2px solid #17181A;border-radius:0;padding:0;font:inherit;font-size:22px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;background:none}\
+.botao{display:inline-flex;align-items:center;justify-content:center;min-height:52px;padding:0 24px;border:0;border-radius:12px;background:#F9B52B;color:#1D1608;font:inherit;font-weight:600;text-decoration:none;cursor:pointer}\
+input:focus-visible{outline:0;box-shadow:0 2px 0 #17181A}.botao:focus-visible,a:focus-visible{outline:3px solid #17181A;outline-offset:2px}.fino{color:#54565A;font-size:14px;margin:20px 0}.fino a{color:inherit}\
+.quebra{overflow-wrap:anywhere}.erro{color:#BD2130;font-weight:500;margin:0 0 10px}footer{color:#6C6E72;font-size:14px;margin:40px 0 0}";
 
 /// A mesma de `web/src/pecas/Gota.svelte`.
 const GOTA: &str = "<svg viewBox=\"3 6.4 40 40\" aria-hidden=\"true\"><g transform=\"rotate(42 24 26)\"><path d=\"M24 2C24 2 41 17.5 41 29.5A17 17 0 0 1 7 29.5C7 17.5 24 2 24 2Z\" fill=\"#F9B52B\"/><path d=\"M24 0C24 11 14.5 14 16 22.5S31 29 31.5 37C31.8 41.5 28 45 25 48\" fill=\"none\" stroke=\"#fff\" stroke-width=\"4.4\"/></g></svg>";

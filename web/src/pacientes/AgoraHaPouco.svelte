@@ -4,7 +4,6 @@
   import { sessao } from '../nucleo/sessao.svelte';
   import { horaDe } from '../nucleo/tempo';
   import type { Id } from '../nucleo/tipos';
-  import Icone from '../pecas/Icone.svelte';
   import { ate, enviados } from './enviados.svelte';
   import type { Anexo } from './exames';
 
@@ -31,7 +30,7 @@
   <section class="sobe" aria-label="Enviados há pouco">
     <h3>Você acabou de enviar</h3>
     <ul>{#each l as a (a.id)}<li>
-      <Icone nome="documento" t={18} />
+      
       <span class={["cresce", { fora: a.excluido_em }]}><b>{a.titulo}</b><small>{a.excluido_em ? 'Tirado da ficha' : 'Está no prontuário'}. Dá para {a.excluido_em ? 'trazer de volta' : 'tirar'} até {horaDe(new Date(ate(a)).toISOString(), sessao.fuso)}.</small></span>
       <button class="bt" disabled={indo === a.id} aria-label="{a.excluido_em ? 'Trazer de volta' : 'Tirar'} {a.titulo}" onclick={() => vira(a)}>{a.excluido_em ? 'Trazer de volta' : 'Tirar'}</button>
     </li>{/each}</ul>

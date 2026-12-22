@@ -15,7 +15,7 @@
   import Pop from '../pecas/Pop.svelte';
   import Logo from '../pecas/Logo.svelte';
   import type { Vista } from './cena';
-  import { alta, aplica, bocaDe, conversa, DIZ, faceNome, icone, manchete, nomeVisita, nVisitas, preco, queixa, resumo, simples, sinal, TRAT, type Boca } from './dados';
+  import { alta, aplica, bocaDe, conversa, DIZ, faceNome, gravidade, manchete, nomeVisita, nVisitas, preco, queixa, resumo, simples, sinal, TRAT, type Boca } from './dados';
   import Ditado from './Ditado.svelte';
   import { junta, type Achado } from './ditado';
   import type { Arcada } from './estado.svelte';
@@ -55,12 +55,12 @@
   });
   const noPlano = $derived(new Set(passo ? [] : a.plano.map((x) => x.n)));
   const rotulos = $derived.by((): Rotulo[] => {
-    if (passo) return V[passo - 1]!.it.map((x) => ({ n: x.n, texto: mostra ? 'pronto' : x.nome.toLowerCase(), icone: 'certo', tom: 'feito', falta: x.k === 'impl' && !x.j }));
-    if (lidos.length) return lidos.slice(0, 8).map((x) => ({ n: x.n, texto: `${DIZ[x.e]}${x.f.length ? ` ${lista(x.f.map((f) => faceNome(f, x.n)))}` : ''}`, icone: x.e === 'ok' ? 'certo' : 'ponto', tom: 'atencao', falta: x.e === 'falta' }));
+    if (passo) return V[passo - 1]!.it.map((x) => ({ n: x.n, texto: mostra ? 'pronto' : x.nome.toLowerCase(), tom: 'feito', falta: x.k === 'impl' && !x.j }));
+    if (lidos.length) return lidos.slice(0, 8).map((x) => ({ n: x.n, texto: `${DIZ[x.e]}${x.f.length ? ` ${lista(x.f.map((f) => faceNome(f, x.n)))}` : ''}` === 'ok' ? 'certo' : 'ponto', tom: 'atencao', falta: x.e === 'falta' }));
     return a.pedem.slice(0, 8).map((n) => {
       const t = a.dentes[n]!;
-      const { nome, tom } = icone(t);
-      return { n, texto: mostra ? queixa(t).toLowerCase().replace(/^um |^o |^tem uma /, '') : resumo(n, t), icone: nome, tom, falta: Boolean(t.falta) };
+      const tom = gravidade(t);
+      return { n, texto: mostra ? queixa(t).toLowerCase().replace(/^um |^o |^tem uma /, '') : resumo(n, t), tom, falta: Boolean(t.falta) };
     });
   });
   const titulo = $derived(passo ? (passo === V.length ? 'É assim que a boca fica.' : `Depois da ${nomeVisita(passo).toLowerCase()}.`) : manchete(a.pedem.length));
@@ -155,11 +155,11 @@
         {:else}<p class="apoio"><b><PessoaNome id={p.id} {nome} /></b>{p.nascimento ? anos(idade(p.nascimento, sessao.hoje)) : ''}<span class={['estado', a.estado]} role="status">{ESTADO}</span></p>{/if}
         {#key titulo}<h1 class="surge">{titulo}</h1>{/key}
       </div>
-      {#if mostra}<button class="bt" id="sai" onclick={() => paraPaciente(false)}><Icone nome="x" t={18} />Voltar</button>
+      {#if mostra}<button class="bt" id="sai" onclick={() => paraPaciente(false)}>Voltar</button>
       {:else}
-        {#if pedidos.consulta?.paciente === p.id}{const c = $derived(pedidos.consulta.id)}<button class="bt solto troca" onclick={() => rota.vai(`/atendimento/${c}`)}><Icone nome="esq" t={18} />Voltar ao atendimento</button>
+        {#if pedidos.consulta?.paciente === p.id}{const c = $derived(pedidos.consulta.id)}<button class="bt solto troca" onclick={() => rota.vai(`/atendimento/${c}`)}><Icone nome="esq" />Voltar ao atendimento</button>
         {:else}<button class="bt solto troca" onclick={ontroca}>Outra pessoa</button>{/if}
-        <button class="bt" id="mostra" onclick={() => paraPaciente(true)}><Icone nome="tela" />Mostrar a {primeiro(nome)}</button>
+        <button class="bt" id="mostra" onclick={() => paraPaciente(true)}>Mostrar a {primeiro(nome)}</button>
       {/if}
     </header>
     <Palco bind:this={palco} {boca} {aberto} {dentro} raizes={raizes || (Boolean(preve) && (preve === 'impl' || preve === 'canal'))} {brilha} {rotulos} simples={mostra} {vista} onvista={(v) => { para(); fecha(); vista = v; }} onraizes={() => (raizes = !raizes)} onabre={(n) => !mostra && abre(n)} onface={face} onfecha={fecha}>
@@ -208,7 +208,7 @@
       <span class="cresce"></span>
       {#if V.length}
         <div class="pe">
-          {#if a.orcamento}<p class="linha apoio"><Icone nome="certo" t={18} />{a.orcamento.situacao === 'rascunho' ? 'Já existe um rascunho de orçamento.' : 'O último orçamento já foi enviado.'}</p>{/if}
+          {#if a.orcamento}<p class="linha apoio">{a.orcamento.situacao === 'rascunho' ? 'Já existe um rascunho de orçamento.' : 'O último orçamento já foi enviado.'}</p>{/if}
           {#if a.vePreco}<p class="linha larga"><span class="apoio">Total{a.semPreco ? ', falta preço' : ''}</span><strong>{reais(a.total)}</strong></p>{/if}
           {#if a.podeOrcar}<button class="bt tinta todo" onclick={(e) => { para(); fecha(); orc = origemDe(e); }}>{a.orcamento?.situacao === 'rascunho' ? 'Atualizar o orçamento' : 'Virar orçamento'}</button>{/if}
         </div>

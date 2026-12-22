@@ -9,7 +9,6 @@
   import type { Compromisso, Lista } from '../nucleo/tipos';
   import { fichas } from '../pecas/fichas.svelte';
   import Gota from '../pecas/Gota.svelte';
-  import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import { CARA, horario, leva } from './estado.svelte';
 
@@ -57,12 +56,12 @@
   {/if}
   <ul>
     {#each vistas as d, i (d.id)}
-      {const cara = $derived(CARA[d.tipo] ?? { icone: 'sino', tom: 'cor' })}
+      {const cara = $derived(CARA[d.tipo] ?? { tom: 'cor' })}
       {const c = $derived(horario(d))}
       {const fone = $derived(c && fichas.de(c.paciente.id)?.telefone)}
       <li class={['sobe', { viva: d.id === viva, luz: vivo }]} style:--i={i}>
         <button class="topo" aria-expanded={d.id === viva} onclick={() => (escolhida = d.id)}>
-          <i class={cara.tom}><Icone nome={cara.icone} t={18} /></i>
+          <i class={cara.tom}></i>
           <span class="cresce"><b>{d.titulo}</b></span>
           {#if d.hora && d.id !== viva}<small>{hora(partes(d.hora, sessao.fuso).min)}</small>{/if}
         </button>
@@ -71,12 +70,12 @@
             <p class="apoio">{d.texto}</p>
             <div class="acoes linha quebra">
               {#if (d.tipo === 'confirmar' || d.tipo === 'nao_chegou') && c && sessao.pode('MovimentarFila')}
-                {#if fone}<a class="bt" href="tel:{fone.replace(/\D/g, '')}"><Icone nome="telefone" t={18} />{fone}</a>{/if}
+                {#if fone}<a class="bt" href="tel:{fone.replace(/\D/g, '')}">{fone}</a>{/if}
                 {#if d.tipo === 'confirmar'}<button class={tinta} disabled={indo === d.id} onclick={() => situacao(d, 'confirmado')}>Confirmou</button>
                 {:else}<button class={tinta} disabled={indo === d.id} onclick={() => situacao(d, 'chegou')}>Chegou</button><button class="bt" disabled={indo === d.id} onclick={() => situacao(d, 'faltou')}>Faltou</button>{/if}
                 <button class="bt solto" onclick={(e) => onhorario(c, origemDe(e))}>{d.tipo === 'confirmar' ? 'Não vem ou quer mudar' : 'Outra coisa'}</button>
               {:else if d.tipo === 'tarefa' && d.acao.id}
-                <button class={tinta} disabled={indo === d.id} onclick={() => feita(d)}><Icone nome="certo" t={18} />Feita</button><button class="bt solto" onclick={() => leva(d)}>Ver a tarefa</button>
+                <button class={tinta} disabled={indo === d.id} onclick={() => feita(d)}>Feita</button><button class="bt solto" onclick={() => leva(d)}>Ver a tarefa</button>
               {:else if d.tipo === 'passagem' && d.acao.id}<button class={tinta} onclick={(e) => onreceber(d, origemDe(e))}>Ler e receber</button>
               {:else if d.tipo === 'devolver' && d.acao.id}<button class={tinta} onclick={(e) => (volta = { id: d.acao.id!, de: origemDe(e) })}>{d.acao.texto}</button>
               {:else if d.tipo === 'mensagem'}<button class={tinta} onclick={(e) => onmensagens(origemDe(e))}>{d.acao.texto}</button>
@@ -159,13 +158,17 @@
     font-size: 12.5px;
   }
   i {
-    color: var(--tinta-3);
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--linha-forte);
   }
   i.atencao {
-    color: var(--atencao);
+    background: var(--atencao);
   }
   i.critico {
-    color: var(--critico);
+    background: var(--critico);
   }
   .corpo {
     display: grid;
@@ -181,7 +184,7 @@
     min-height: 0;
     overflow: hidden;
     margin-top: -6px;
-    padding: 0 16px 0 46px;
+    padding: 0 16px 0 34px;
   }
   .viva .corpo > div {
     overflow: visible;

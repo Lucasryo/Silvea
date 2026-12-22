@@ -66,7 +66,7 @@
     </div>
   {/if}
   <div class="marcas" role="group" aria-label="O dente inteiro">
-    {#each marcas as q (q)}<button aria-pressed={Boolean(t[q])} disabled={!a.podeMarcar} onclick={() => marca(q)}>{#if t[q]}<Icone nome="certo" t={14} peso={2.4} />{/if}{alta(DIZ[q]!)}</button>{/each}
+    {#each marcas as q (q)}<button aria-pressed={Boolean(t[q])} disabled={!a.podeMarcar} onclick={() => marca(q)}>{#if t[q]}<Icone nome="certo" />{/if}{alta(DIZ[q]!)}</button>{/each}
   </div>
 
   {#if lista.length}
@@ -87,7 +87,7 @@
           onfocus={() => onpreve(c.k)}
           onblur={() => onpreve(null)}
         >
-          <i>{#if on}<Icone nome="certo" t={14} peso={2.6} />{/if}</i>
+          <i>{#if on}<Icone nome="certo" />{/if}</i>
           <span class="cresce">
             <span class="linha larga"><b>{T.nome}</b><b class="val">{c.k === 'espera' ? 'Sem custo' : p === null ? (a.vePreco ? 'Sem preço' : '') : reais(p)}</b></span>
             <small>{c.porque} {T.dura}.</small>
@@ -242,7 +242,7 @@
     width: 20px;
     height: 20px;
     flex: none;
-    border: 1.5px solid #9aa39e;
+    border: 1.5px solid #9b9da1;
     border-radius: 50%;
     color: #fff;
   }

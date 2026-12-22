@@ -82,10 +82,10 @@
   }
 </script>
 
-{#snippet caixa(t: Tarefa)}<button class="caixa" role="checkbox" aria-checked={indo.includes(t.id)} aria-label="Marcar como feita: {t.texto}" onclick={() => feita(t)}><Icone nome="certo" t={16} /></button>{/snippet}
+{#snippet caixa(t: Tarefa)}<button class="caixa" role="checkbox" aria-checked={indo.includes(t.id)} aria-label="Marcar como feita: {t.texto}" onclick={() => feita(t)}><Icone nome="certo" /></button>{/snippet}
 <section class={{ curta }} aria-label="Tarefas">
   {#if curta}
-    <header class="linha larga"><h2>Com você</h2><button class="bt solto so" aria-label="Nova tarefa para alguém" onclick={(e) => (nova = origemDe(e))}><Icone nome="mais" t={18} /></button></header>
+    <header class="linha larga"><h2>Com você</h2><button class="bt solto so" aria-label="Nova tarefa para alguém" onclick={(e) => (nova = origemDe(e))}><Icone nome="mais" /></button></header>
     {#if v && !grupos.length}<p class="apoio">Nada em aberto.</p>{/if}
     {#each grupos as g (g.t)}
       <h3 class={{ ruim: g.t === 'Passou da hora' }}>{g.t}</h3>
@@ -111,7 +111,7 @@
               <tr data-id={t.id} class={{ indo: indo.includes(t.id) }}>
                 <td class="marca">{@render caixa(t)}</td>
                 <td class="um"><span class="nome"><b class="risca">{t.texto}</b></span>{#if t.paciente?.id && t.paciente.nome}<small>sobre <Pessoa id={t.paciente.id} nome={t.paciente.nome} /></small>{/if}</td>
-                <td class="tres"><span class="gente">{#if t.para}<Rosto nome={t.para.nome} t={24} />{:else}<Icone nome={t.para_cargo ? 'gente' : 'pessoa'} t={17} />{/if}{comQuem(t)}</span></td>
+                <td class="tres"><span class="gente">{#if t.para}<Rosto nome={t.para.nome} t={24} />{:else}{/if}{comQuem(t)}</span></td>
                 <td class="larga apagado">{t.de.id === eu ? 'Você' : t.de.nome}</td>
                 <td class={['dois num prazo', { ruim: passou(t) }]}>{t.prazo ? prazo(t.prazo) : ''}</td>
               </tr>
@@ -126,8 +126,8 @@
   {#if !curta && v}
     {#if feitas}
       <h3>Já feitas</h3>
-      <ul>{#each feitas as t, i (t.id)}<li class="sobe feita" style:--i={Math.min(i, 8)}><button class="caixa cheia" aria-label="Voltar para a lista: {t.texto}" onclick={() => volta(t)}><Icone nome="certo" t={16} /></button><div class="cresce"><p>{t.texto}</p><small>{t.feita_por ?? ''}{t.feita_em ? `, ${diaFalado(partes(t.feita_em, sessao.fuso).dia, sessao.hoje)} às ${horaDe(t.feita_em, sessao.fuso)}` : ''}</small></div></li>{:else}<li class="apoio">Nada por enquanto.</li>{/each}</ul>
-    {:else}<button class="bt solto antigas" onclick={() => { feitas = []; void busca(); }}><Icone nome="historia" t={18} />Ver as já feitas</button>{/if}
+      <ul>{#each feitas as t, i (t.id)}<li class="sobe feita" style:--i={Math.min(i, 8)}><button class="caixa cheia" aria-label="Voltar para a lista: {t.texto}" onclick={() => volta(t)}><Icone nome="certo" /></button><div class="cresce"><p>{t.texto}</p><small>{t.feita_por ?? ''}{t.feita_em ? `, ${diaFalado(partes(t.feita_em, sessao.fuso).dia, sessao.hoje)} às ${horaDe(t.feita_em, sessao.fuso)}` : ''}</small></div></li>{:else}<li class="apoio">Nada por enquanto.</li>{/each}</ul>
+    {:else}<button class="bt solto antigas" onclick={() => { feitas = []; void busca(); }}>Ver as já feitas</button>{/if}
   {/if}
 </section>
 {#if nova}<PopTarefa de={nova} onfecha={() => (nova = null)} oncriou={() => void busca()} />{/if}

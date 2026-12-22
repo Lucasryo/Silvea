@@ -25,7 +25,7 @@
         <span class="dia">{diaCurto(l.dia)}</span>
         <span class="cresce"><b class="corta">{l.paciente.nome}</b><small class="corta">{l.procedimento.nome}{l.convenio ? `, ${l.convenio.nome}` : ', particular'}</small></span>
         <span class="fim"><b>{tira ? comSinal(-quanto(l, qual)) : reais(quanto(l, qual))}</b><small class={{ falta: !l.entrou }}>{como(l)}</small></span>
-        <span class={['vira', { aberta: aberta === l.id }]}><Icone nome="baixo" t={16} /></span>
+        <span class={['vira', { aberta: aberta === l.id }]}><Icone nome="baixo" /></span>
       </button>
       {#if aberta === l.id}
         <div class="conta" transition:slide={{ duration: prefersReducedMotion.current ? 0 : 220 }}>

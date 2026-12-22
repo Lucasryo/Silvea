@@ -2,7 +2,6 @@
   import { onMount } from 'svelte';
   import { rota } from '../nucleo/rota.svelte';
   import type { Id } from '../nucleo/tipos';
-  import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Abas from '../pecas/novas/Abas.svelte';
   import Faixa from '../pecas/novas/Faixa.svelte';
@@ -26,7 +25,7 @@
 <Faixa>
   <Abas nome="O que arrumar" opcoes={[...ABAS]} valor={aba} onmuda={(a) => rota.vai(`/salas/${a}`, true)} naFaixa />
   <span class="cresce"></span>
-  {#if aba === 'atendimentos'}<button class="bt tinta" disabled={!c.v} onclick={(e) => (pop = origemDe(e))}><Icone nome="mais" t={16} />Atendimento novo</button>{/if}
+  {#if aba === 'atendimentos'}<button class="bt tinta" disabled={!c.v} onclick={(e) => (pop = origemDe(e))}>Atendimento novo</button>{/if}
 </Faixa>
 <div class="pagina">
   {#if c.erro}<p class="erro" role="alert">{c.erro} <button class="bt link" onclick={() => c.busca()}>Tentar de novo</button></p>

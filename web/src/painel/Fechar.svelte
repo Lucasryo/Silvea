@@ -2,7 +2,6 @@
   import { agenda } from '../agenda/estado.svelte';
   import { espera } from '../agenda/grade';
   import { sessao } from '../nucleo/sessao.svelte';
-  import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
 
   /** Só aparece quando o dia está acabando: ninguém mais por vir, ou já passou das cinco. */
@@ -13,7 +12,7 @@
 
 {#if tarde}
   <button class="cartao sobe" onclick={(e) => onabre(origemDe(e.currentTarget))}>
-    <Icone nome="cadeado" t={18} /><span class="cresce"><b>Fechar o dia</b><small>A gaveta, quem ficou em aberto e quem vem amanhã</small></span><Icone nome="dir" t={18} />
+    <span class="cresce"><b>Fechar o dia</b><small>A gaveta, quem ficou em aberto e quem vem amanhã</small></span>
   </button>
 {/if}
 

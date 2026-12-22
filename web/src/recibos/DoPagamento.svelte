@@ -4,7 +4,6 @@
   import { sessao } from '../nucleo/sessao.svelte';
   import type { Lista } from '../nucleo/tipos';
   import { vigia } from '../dinheiro/fonte.svelte';
-  import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import QuemPagou from './QuemPagou.svelte';
   import { noNomeDe, nomeDo } from './regra';
@@ -71,14 +70,14 @@
   <div class="papel-do sobe">
     {#if r}
       {const x = $derived(r)}
-      <button class="tem" onclick={(e) => (pop = { r: x, novo: false, de: origemDe(e) })}><Icone nome="papel" t={18} /><span class="cresce"><b>{nomeDo(x)}</b><small>{noNomeDe({ nome: x.pagador, cpf: x.pagador_cpf })}</small></span><Icone nome="dir" t={16} /></button>
+      <button class="tem" onclick={(e) => (pop = { r: x, novo: false, de: origemDe(e) })}><span class="cresce"><b>{nomeDo(x)}</b><small>{noNomeDe({ nome: x.pagador, cpf: x.pagador_cpf })}</small></span></button>
     {:else if outro}
       <form class="pilha" onsubmit={(e) => { e.preventDefault(); if (certo) void faz(origemDe(e.submitter ?? (e.target as Element))); }}>
         <QuemPagou bind:v bind:vale={certo} sugere={outros} />
         <div class="linha"><button type="button" class="bt" onclick={() => (outro = false)}>Voltar</button><button class={['bt cresce', { tinta: forte }]} disabled={!certo || indo}>{diz}</button></div>
       </form>
     {:else}
-      <button class={['bt todo', { tinta: forte }]} disabled={indo} {@attach (n) => { if (forte) n.focus({ preventScroll: true }); }} onclick={(e) => { if (p.paciente || quem || p.volta) void faz(origemDe(e)); else outro = true; }}><Icone nome="papel" t={17} />{indo ? 'Numerando' : diz}</button>
+      <button class={['bt todo', { tinta: forte }]} disabled={indo} {@attach (n) => { if (forte) n.focus({ preventScroll: true }); }} onclick={(e) => { if (p.paciente || quem || p.volta) void faz(origemDe(e)); else outro = true; }}>{indo ? 'Numerando' : diz}</button>
       {#if !p.volta}<p class="nome"><span class="cresce">{quem ? noNomeDe(quem) : p.paciente ? '' : 'Diga de quem é antes'}</span><button class="bt link" onclick={() => (outro = true)}>Outra pessoa pagou</button></p>{/if}
     {/if}
     {#if erro}<p class="erro" role="alert">{erro}</p>{/if}

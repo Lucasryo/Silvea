@@ -151,7 +151,7 @@
   </div>
 {:else if escolha && tipo}
   <div class="corpo">
-    <button class="bt link volta" onclick={() => (escolha = null)}><Icone nome="esq" t={18} />Ver outros horários</button>
+    <button class="bt link volta" onclick={() => (escolha = null)}><Icone nome="esq" />Ver outros horários</button>
     <div><p class="diz">{falado(escolha.dia)}</p><h1 class="hora" tabindex="-1" bind:this={grande}>{hora(escolha.h.min)}</h1><p class="diz sobe">{tipo.nome}, {duracao(tipo.duracao_min)}{escolha.h.quem.length === 1 ? `, com ${quem(nomeDe(escolha.quem))}` : ''}</p></div>
     {#if escolha.h.quem.length > 1}
       <div class="sobe" style:--i={1}><h2 id="t-quem">Com quem?</h2><div class="fichas" role="radiogroup" aria-labelledby="t-quem">{#each escolha.h.quem as q (q)}<button class="op" role="radio" aria-checked={escolha.quem === q} onclick={() => (escolha = { ...escolha!, quem: q })}>{nomeDe(q)}</button>{/each}</div></div>
@@ -162,7 +162,7 @@
   </div>
 {:else if tipo}
   <div class="corpo">
-    {#if inicial.tipos.length > 1}<button class="bt link volta" onclick={() => escolheTipo(null)}><Icone nome="esq" t={18} />{tipo.nome}, {duracao(tipo.duracao_min)}</button>{/if}
+    {#if inicial.tipos.length > 1}<button class="bt link volta" onclick={() => escolheTipo(null)}><Icone nome="esq" />{tipo.nome}, {duracao(tipo.duracao_min)}</button>{/if}
     <h1 bind:this={titulo} tabindex="-1">{nome}, que dia é bom?</h1>
     {#if tipo.profissionais.length > 1}<div class="fichas" role="radiogroup" aria-label="Com quem">{#each [{ id: null, nome: 'Tanto faz' }, ...tipo.profissionais] as p (p.id)}<button class="op" role="radio" aria-checked={com === p.id} onclick={() => { com = p.id; void busca(hoje); }}>{p.nome}</button>{/each}</div>{/if}
     {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
@@ -188,7 +188,7 @@
 {:else}
   <div class="corpo">
     <div class="sobe"><h1 bind:this={titulo} tabindex="-1">{inicial.tipos.length ? `${nome}, vamos marcar.` : `Oi, ${nome}.`}</h1><p class="diz">{inicial.tipos.length ? 'O que você precisa?' : `Agora não dá para marcar por aqui. Fale com a ${clinica.nome}.`}</p></div>
-    <div class="tipos">{#each inicial.tipos as t, i (t.id)}<button class="op sobe" style:--i={i + 1} onclick={() => escolheTipo(t)}><span><b>{t.nome}</b><span class="apoio">{duracao(t.duracao_min)}, com {t.profissionais.length > 3 ? plural(t.profissionais.length, 'profissional', 'profissionais') : lista(t.profissionais.map((p) => p.nome)).replace(/ e (?=[^ ]+ [^,]*$)/, ' ou ')}</span></span><Icone nome="dir" /></button>{/each}</div>
+    <div class="tipos">{#each inicial.tipos as t, i (t.id)}<button class="op sobe" style:--i={i + 1} onclick={() => escolheTipo(t)}><span><b>{t.nome}</b><span class="apoio">{duracao(t.duracao_min)}, com {t.profissionais.length > 3 ? plural(t.profissionais.length, 'profissional', 'profissionais') : lista(t.profissionais.map((p) => p.nome)).replace(/ e (?=[^ ]+ [^,]*$)/, ' ou ')}</span></span></button>{/each}</div>
     {#if marcados.length}<section class="sobe" style:--i={4} aria-labelledby="t-ja"><h2 id="t-ja">Já está marcado</h2>{#if erro}<p class="erro" role="alert">{erro}</p>{/if}<ul>{#each marcados as m (m.id)}{@render marcado(m)}{/each}</ul></section>{/if}
   </div>
 {/if}
@@ -307,7 +307,7 @@
   .faixa i {
     position: absolute;
     inset-block: 0;
-    background: var(--link);
+    background: var(--cor);
     box-shadow: inset -1.5px 0 #fff;
   }
   .horas {
@@ -337,7 +337,7 @@
     gap: 10px;
     padding: 20px 0;
   }
-  /* Sobre o verde do "Marcado", o link é da cor do texto. */
+  /* Sobre o âmbar do "Marcado", o link é da cor do texto. */
   .claro .bt.link { color: inherit; padding-inline: 0; }
   .saiu { text-decoration: line-through; text-decoration-thickness: 3px; }
 </style>

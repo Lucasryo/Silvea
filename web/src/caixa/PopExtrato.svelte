@@ -5,7 +5,6 @@
   import { uuid7 } from '../nucleo/id';
   import { diaCurto } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
-  import Icone from '../pecas/Icone.svelte';
   import type { Origem } from '../pecas/lugar';
   import Caixinha from '../pecas/novas/Caixinha.svelte';
   import Osso from '../pecas/novas/Osso.svelte';
@@ -102,7 +101,7 @@
     {#if lendo}<Osso n={7} alto={52} />
     {:else if !v.length}
       <label class={['solta', { sobre }]} ondragover={(e) => { e.preventDefault(); sobre = true; }} ondragleave={() => (sobre = false)} ondrop={(e) => { e.preventDefault(); sobre = false; void abre(e.dataTransfer?.files[0]); }}>
-        <Icone nome="baixa" t={26} /><b>Solte aqui o extrato em OFX</b><span class="apoio">ou toque para escolher. Todo banco exporta, no menu do extrato.</span>
+        <b>Solte aqui o extrato em OFX</b><span class="apoio">ou toque para escolher. Todo banco exporta, no menu do extrato.</span>
         <input bind:this={campo} class="so-leitor" type="file" accept=".ofx,.OFX,application/x-ofx" onchange={(e) => void abre(e.currentTarget.files?.[0])} />
       </label>
       <p class="miudo">O arquivo fica no seu computador. Vão só dia, valor e descrição, e a descrição não é guardada.</p>

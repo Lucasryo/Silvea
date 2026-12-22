@@ -7,7 +7,6 @@
   import { diaFalado } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
   import type { Id } from '../nucleo/tipos';
-  import Icone from '../pecas/Icone.svelte';
   import type { Origem } from '../pecas/lugar';
   import Pin from '../pecas/Pin.svelte';
   import Pop from '../pecas/Pop.svelte';
@@ -36,7 +35,7 @@
         <p class="texto">{p.texto}</p>
         {#if p.tarefas.length}
           <section><h3>{abertas.length ? `${plural(abertas.length, 'tarefa passa', 'tarefas passam')} para você` : 'As tarefas já foram feitas'}</h3>
-            <ul>{#each p.tarefas as t, i (t.id)}<li class={['sobe', { feita: t.feita_em }]} style:--i={i}><Icone nome={t.feita_em ? 'certo' : 'lista'} t={18} />{t.texto}</li>{/each}</ul></section>
+            <ul>{#each p.tarefas as t, i (t.id)}<li class={['sobe', { feita: t.feita_em }]} style:--i={i}>{t.texto}{#if t.feita_em}<span class="etiqueta feito">feita</span>{/if}</li>{/each}</ul></section>
         {/if}
         <Pin acao="Li e recebi" foco onassina={async (pin) => { await pede('POST', `/passagem/${id}/lida`, { pin }); fecha(); onpronto(); festa.mostra('Dia recebido', abertas.length ? 'As tarefas já estão com você.' : 'Bom trabalho.'); }} />
       </div>

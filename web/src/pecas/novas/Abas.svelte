@@ -60,7 +60,7 @@
   }
   [aria-selected='true'] b {
     background: var(--suave);
-    color: var(--cor);
+    color: var(--tinta);
   }
   .abas .traco {
     position: absolute;

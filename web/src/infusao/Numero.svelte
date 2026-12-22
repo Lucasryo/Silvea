@@ -9,9 +9,9 @@
 <div class="campo">
   <label for={id}>{nome}</label>
   <div class="num">
-    <button aria-label="{nome}: menos {passo}" disabled={!valor || valor <= passo} onclick={() => vai(-passo)}><Icone nome="menos" t={18} /></button>
+    <button aria-label="{nome}: menos {passo}" disabled={!valor || valor <= passo} onclick={() => vai(-passo)}><Icone nome="menos" /></button>
     <input {id} inputmode="numeric" autocomplete="off" value={valor ?? ''} oninput={(e) => { const n = Number(e.currentTarget.value.replace(/\D/g, '').slice(0, 4)); e.currentTarget.value = n ? String(Math.min(max, n)) : ''; onmuda(n ? Math.min(max, n) : null); }} />
-    <button aria-label="{nome}: mais {passo}" onclick={() => vai(passo)}><Icone nome="mais" t={18} /></button>
+    <button aria-label="{nome}: mais {passo}" onclick={() => vai(passo)}><Icone nome="mais" /></button>
   </div>
 </div>
 
@@ -34,7 +34,7 @@
     flex: none;
   }
   button:disabled {
-    color: #9aa39e;
+    color: #9b9da1;
   }
   .campo {
     min-width: 0;

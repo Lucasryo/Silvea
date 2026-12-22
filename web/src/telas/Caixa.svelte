@@ -165,7 +165,7 @@
   <EscolheMes {mes} onmuda={vaiMes} />
   {#if mes !== mesDe(sessao.hoje)}<button class="bt surge" onclick={() => vaiMes(mesDe(sessao.hoje))}>Este mês</button>{/if}
   <span class="cresce"></span>
-  {#if edita}<button class="bt" onclick={(e) => (pop = { q: 'extrato', de: origemDe(e) })}><Icone nome="troca" t={16} />Conferir com o banco</button><button class="bt tinta" onclick={(e) => (pop = { q: 'lancar', de: origemDe(e) })}><Icone nome="mais" t={17} />Lançar</button>{/if}
+  {#if edita}<button class="bt" onclick={(e) => (pop = { q: 'extrato', de: origemDe(e) })}>Conferir com o banco</button><button class="bt tinta" onclick={(e) => (pop = { q: 'lancar', de: origemDe(e) })}>Lançar</button>{/if}
 </Faixa>
 
 <div class="pagina">
@@ -188,7 +188,7 @@
         <div class="controle" bind:this={controle}>
           <Abas nome="Estado" opcoes={ABAS} valor={estado} onmuda={(e) => { estado = e; quantos = PAGINA; }} />
           <span class="cresce"></span>
-          {#if so}<button class="bt dia surge" aria-label="Só {quando(so)}. Voltar ao mês" onclick={solta}><Icone nome="agenda" t={15} />{alta(quando(so))}<Icone nome="x" t={14} /></button>{/if}
+          {#if so}<button class="bt dia surge" aria-label="Só {quando(so)}. Voltar ao mês" onclick={solta}>{alta(quando(so))}<Icone nome="x" /></button>{/if}
           <Segmento nome="Entra ou sai" opcoes={[{ v: 'tudo', t: 'Tudo' }, { v: 'entrada', t: 'Entra' }, { v: 'saida', t: 'Sai' }]} valor={sentido} onmuda={(x) => (sentido = x)} />
           <Acha nome="Procurar lançamento" dica="Nome, forma ou valor" bind:valor={busca} />
         </div>
@@ -196,8 +196,8 @@
           <Tabela nome="Lançamentos de {nome}" vez={vistos}>
             {#snippet alto()}
               {#if comCaixinha}<th class="marca"><Caixinha nome="Marcar todos os que esperam" sim={marcaveis.length > 0 && marcaveis.every((x) => marca.ids.has(x))} meio={marcados.length > 0} onmuda={() => marca.tudo(marcaveis)} /></th>{/if}
-              <Ordem v="dia" {ordem} onmuda={(o) => (ordem = o)}><Icone nome="agenda" t={14} />Data</Ordem>
-              <Ordem v="quem" {ordem} onmuda={(o) => (ordem = o)}><Icone nome="pessoa" t={14} />De quem ou o quê</Ordem>
+              <Ordem v="dia" {ordem} onmuda={(o) => (ordem = o)}>Data</Ordem>
+              <Ordem v="quem" {ordem} onmuda={(o) => (ordem = o)}>De quem ou o quê</Ordem>
               <th class="larga">Categoria</th>{#if temForma}<th class="larga">Forma</th>{/if}<th>Estado</th>
               <Ordem v="valor" class="num" {ordem} onmuda={(o) => (ordem = o)}>Valor</Ordem>{#if edita && estado !== 'cancelado'}<th class="acao"><span class="so-leitor">Ação</span></th>{/if}
             {/snippet}
@@ -212,7 +212,7 @@
                   {#if temForma}<td class="larga apagado">{l.forma ? formaDe(l.forma) : ''}</td>{/if}
                   <td class="quatro"><Selo {l} /></td>
                   <td class="num dois">{entra ? '' : '\u2212 '}{reais(l.valor)}</td>
-                  {#if edita && estado !== 'cancelado'}<td class="acao">{#if l.situacao === 'previsto'}<button class="bt" aria-label="{entra ? 'Entrou' : 'Saiu'}: {quem(l)}, {reais(l.valor)}" onclick={(e) => (pop = { q: 'confirmar', l, de: origemDe(e) })}>{entra ? 'Entrou' : 'Saiu'}</button>{:else if temPapel(l)}<button class="bt solto" aria-label="{entra ? 'Recibo' : 'Comprovante'}: {quem(l)}, {reais(l.valor)}" onclick={(e) => (pop = { q: 'papel', l, de: origemDe(e) })}><Icone nome="papel" t={15} />{entra ? 'Recibo' : 'Papel'}</button>{/if}</td>{/if}
+                  {#if edita && estado !== 'cancelado'}<td class="acao">{#if l.situacao === 'previsto'}<button class="bt" aria-label="{entra ? 'Entrou' : 'Saiu'}: {quem(l)}, {reais(l.valor)}" onclick={(e) => (pop = { q: 'confirmar', l, de: origemDe(e) })}>{entra ? 'Entrou' : 'Saiu'}</button>{:else if temPapel(l)}<button class="bt solto" aria-label="{entra ? 'Recibo' : 'Comprovante'}: {quem(l)}, {reais(l.valor)}" onclick={(e) => (pop = { q: 'papel', l, de: origemDe(e) })}>{entra ? 'Recibo' : 'Papel'}</button>{/if}</td>{/if}
                 </tr>
               {/each}
             {/snippet}
@@ -237,7 +237,7 @@
 
 {#if feitoAgora && !lote.mandando}
   <Lote diz={plural(lote.itens.length, feitoAgora === 'confirmar' ? 'confirmado' : 'cancelado', feitoAgora === 'confirmar' ? 'confirmados' : 'cancelados')} sub={reais(lote.itens.reduce((t, x) => t + x.l.valor, 0))} espera={lote}>
-    <button class="bt" onclick={() => { const ids = lote.itens.map((x) => x.l.id); lote.desfaz(); ids.forEach((x) => marca.ids.add(x)); }}><Icone nome="historia" t={16} />Desfazer</button><button class="bt solto" onclick={() => void lote.ja()}>Está certo</button>
+    <button class="bt" onclick={() => { const ids = lote.itens.map((x) => x.l.id); lote.desfaz(); ids.forEach((x) => marca.ids.add(x)); }}>Desfazer</button><button class="bt solto" onclick={() => void lote.ja()}>Está certo</button>
   </Lote>
 {:else if marcados.length}
   <Lote diz={plural(marcados.length, 'marcado', 'marcados')} sub={reais(marcados.reduce((t, l) => t + (l.tipo === 'entrada' ? l.valor : -l.valor), 0)).replace('-', '\u2212 ')} onlimpa={() => marca.limpa()}>
@@ -326,7 +326,7 @@
   }
   .quanto button:hover :global(.valor),
   .quanto button.falta:hover {
-    color: var(--cor);
+    color: var(--tinta);
   }
   .quanto button.falta {
     min-height: var(--alvo);
@@ -351,7 +351,7 @@
   .dia {
     border-color: var(--cor);
     background: var(--suave);
-    color: var(--cor);
+    color: var(--tinta);
     white-space: nowrap;
   }
   .riscado .num {

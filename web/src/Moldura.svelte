@@ -66,12 +66,12 @@
   const sinos = $derived(agenda.chegadas.length + comNovos.length);
 
   const acoes = $derived<Acao[]>([
-    ...(sessao.pode('EditarAgenda') ? [{ nome: 'Novo agendamento', icone: 'agenda' as const, faz: () => { pedidos.marcar = { paciente: null }; rota.vai('/agenda'); } }] : []),
-    ...(sessao.pode('EditarPaciente') ? [{ nome: 'Nova ficha de paciente', icone: 'pessoa' as const, faz: () => abre('ficha') }] : []),
-    ...(sessao.pode('Prescrever') ? [{ nome: 'Nova receita', icone: 'receita' as const, faz: () => { pedidos.receita = null; rota.vai('/receita'); } }] : []),
-    ...(sessao.pode('EditarAgenda') ? [{ nome: 'Fechar o dia', icone: 'cadeado' as const, faz: () => { pedidos.fecha = true; rota.vai('/'); } }] : []),
-    ...(sessao.pode('VerAgenda') ? [{ nome: 'Imprimir a agenda', icone: 'papel' as const, faz: () => abre('agenda') }] : []),
-    ...(sessao.pode('VerFichaPaciente') ? [{ nome: 'Imprimir fichas em branco', icone: 'papel' as const, faz: () => abre('fichas') }] : []),
+    ...(sessao.pode('EditarAgenda') ? [{ nome: 'Novo agendamento', faz: () => { pedidos.marcar = { paciente: null }; rota.vai('/agenda'); } }] : []),
+    ...(sessao.pode('EditarPaciente') ? [{ nome: 'Nova ficha de paciente', faz: () => abre('ficha') }] : []),
+    ...(sessao.pode('Prescrever') ? [{ nome: 'Nova receita', faz: () => { pedidos.receita = null; rota.vai('/receita'); } }] : []),
+    ...(sessao.pode('EditarAgenda') ? [{ nome: 'Fechar o dia', faz: () => { pedidos.fecha = true; rota.vai('/'); } }] : []),
+    ...(sessao.pode('VerAgenda') ? [{ nome: 'Imprimir a agenda', faz: () => abre('agenda') }] : []),
+    ...(sessao.pode('VerFichaPaciente') ? [{ nome: 'Imprimir fichas em branco', faz: () => abre('fichas') }] : []),
   ]);
   const busca = $derived(sessao.tem('busca_geral'));
   /** No celular cabem poucos: o que passar vai para Mais, para o alvo não encolher. */
@@ -110,7 +110,7 @@
 <div class="moldura">
   <nav class="menu sem-papel" aria-label="Menu">
     <a class="marca" href="/{noMenu[0]?.raiz ?? ''}" {@attach liga} aria-label="Silvea"><Logo t={22} /></a>
-    <p class="casa corta" title={clinica.nome}><Icone nome="predio" t={16} /><span class="corta">{clinica.nome}</span></p>
+    <p class="casa corta" title={clinica.nome}><span class="corta">{clinica.nome}</span></p>
     <div class="indice">
       {#each secoes as g (g.s)}
         {#if g.s}<h2>{g.s}</h2>{/if}
@@ -120,7 +120,7 @@
             <li>
               <Espia>
                 <a href="/{t.raiz}" {@attach liga} aria-current={aqui(t)}>
-                  <Icone nome={t.icone} t={18} /><span class="cresce">{t.nome}</span>{#if n}<b class="n" aria-label={t.raiz === 'interno' ? plural(n, 'recado novo', 'recados novos') : `${plural(n, 'pessoa', 'pessoas')} na recepção`}>{n}</b>{/if}
+                  <span class="cresce">{t.nome}</span>{#if n}<b class="n" aria-label={t.raiz === 'interno' ? plural(n, 'recado novo', 'recados novos') : `${plural(n, 'pessoa', 'pessoas')} na recepção`}>{n}</b>{/if}
                 </a>
                 {#snippet cartao()}
                   {#if t.raiz === 'agenda' || t.raiz === 'atendimento'}
@@ -137,21 +137,21 @@
       {/each}
     </div>
     <button class="eu" onclick={(e) => abre('perfil', e)}>
-      <Rosto nome={eu.usuario.nome} t={32} vivo={sessao.ligado} /><span class="cresce"><b class="corta">{eu.usuario.nome}</b><small>{sessao.ligado ? 'Ao vivo' : 'Reconectando'}</small></span><Icone nome="tres" t={16} />
+      <Rosto nome={eu.usuario.nome} t={32} vivo={sessao.ligado} /><span class="cresce"><b class="corta">{eu.usuario.nome}</b><small>{sessao.ligado ? 'Ao vivo' : 'Reconectando'}</small></span>
     </button>
   </nav>
 
   <header class="cabeca sem-papel">
-    <p class="onde">{#if mae}<a class="dedo" href="/{mae.raiz}" {@attach liga}>{mae.nome}</a><Icone nome="dir" t={14} />{/if}<b>{atual?.nome ?? ''}</b></p>
-    {#if busca}<button class="busca" onclick={(e) => abre('busca', e)}><Icone nome="busca" t={17} /><span class="cresce">Buscar ou fazer</span><kbd>Ctrl K</kbd></button>{/if}
-    <button class="bt so voltar" aria-label="Voltar no tempo: o que foi feito e o que dá para desfazer" title="Voltar no tempo (Ctrl Z desfaz o último passo)" onclick={(e) => (passos.historia = { corte: null, de: origemDe(e) })}><Icone nome="historia" t={18} /></button>
-    <button class="bt so sino" aria-label={sinos ? `Avisos: ${sinos}` : 'Avisos'} onclick={(e) => abre('sino', e)}><Icone nome="sino" t={18} />{#if sinos}<b>{sinos}</b>{/if}</button>
-    {#if acoes.length}<button class="bt criar" onclick={(e) => abre('criar', e)}><Icone nome="mais" t={16} />Criar</button>{/if}
+    <p class="onde">{#if mae}<a class="dedo" href="/{mae.raiz}" {@attach liga}>{mae.nome}</a><Icone nome="dir" />{/if}<b>{atual?.nome ?? ''}</b></p>
+    {#if busca}<button class="busca" onclick={(e) => abre('busca', e)}><Icone nome="busca" /><span class="cresce">Buscar ou fazer</span><kbd>Ctrl K</kbd></button>{/if}
+    <button class="bt solto so voltar" aria-label="Voltar no tempo: o que foi feito e o que dá para desfazer" title="Voltar no tempo (Ctrl Z desfaz o último passo)" onclick={(e) => (passos.historia = { corte: null, de: origemDe(e) })}><Icone nome="historia" /></button>
+    <button class="bt solto so sino" aria-label={sinos ? `Avisos: ${sinos}` : 'Avisos'} onclick={(e) => abre('sino', e)}><Icone nome="sino" />{#if sinos}<b>{sinos}</b>{/if}</button>
+    {#if acoes.length}<button class="bt criar" onclick={(e) => abre('criar', e)}>Criar</button>{/if}
     {#if sessao.pode('VerAgenda')}<LinhaDoDia />{/if}
   </header>
 
   <main id="tela" tabindex="-1">
-    {#if clinica.suspensa}<p class="so-leitura sem-papel" role="status"><Icone nome="cadeado" t={18} />A clínica está só para leitura. Nada se perdeu: dá para ler, imprimir e baixar.</p>{/if}
+    {#if clinica.suspensa}<p class="so-leitura sem-papel" role="status">A clínica está só para leitura. Nada se perdeu: dá para ler, imprimir e baixar.</p>{/if}
     {#if falhou}
       <Vazio titulo="A tela não abriu" texto="Pode ser a internet."><button class="bt tinta" onclick={() => location.reload()}>Tentar de novo</button></Vazio>
     {:else if Casa && daCasa(atual)}<Casa {telas} atual={atual!.raiz}>{#if Atual && raiz === atual!.raiz}{#key raiz}<Atual />{/key}{/if}</Casa>
@@ -161,11 +161,11 @@
   <nav class="barra sem-papel" aria-label="Menu">
     {#each naBarra as t (t.raiz)}
       {const n = $derived(conta(t.raiz))}
-      <a href="/{t.raiz}" {@attach liga} aria-current={aqui(t)}><Icone nome={t.icone} t={22} />{t.nome}{#if n}<b class="n">{n}</b>{/if}</a>
+      <a href="/{t.raiz}" {@attach liga} aria-current={aqui(t)}>{t.nome}{#if n}<b class="n">{n}</b>{/if}</a>
     {/each}
-    {#if resto.length}<button aria-current={resto.some(aqui) ? 'page' : undefined} onclick={(e) => abre('mais', e)}><Icone nome="menu" t={22} />Mais</button>{/if}
-    <button onclick={(e) => abre(busca ? 'busca' : 'criar', e)}><Icone nome={busca ? 'busca' : 'mais'} t={22} />{busca ? 'Buscar' : 'Criar'}</button>
-    <button onclick={(e) => abre('perfil', e)}><Rosto nome={eu.usuario.nome} t={24} />Eu</button>
+    {#if resto.length}<button aria-current={resto.some(aqui) ? 'page' : undefined} onclick={(e) => abre('mais', e)}>Mais</button>{/if}
+    <button onclick={(e) => abre(busca ? 'busca' : 'criar', e)}>{busca ? 'Buscar' : 'Criar'}</button>
+    <button onclick={(e) => abre('perfil', e)}>Eu</button>
   </nav>
 </div>
 
@@ -176,7 +176,7 @@
 {:else if pop?.q === 'mais'}
   <Pop titulo="Mais telas" de={pop.de} largura={320} onfecha={() => pop?.q === 'mais' && (pop = null)}>
     {#snippet children(fecha)}
-      <div class="lista">{#each resto as t, i (t.raiz)}<button class="sobe" style:--i={i} data-foco={i === 0 || undefined} onclick={() => { fecha(); rota.vai(`/${t.raiz}`); }}><Icone nome={t.icone} />{t.nome}</button>{/each}</div>
+      <div class="lista">{#each resto as t, i (t.raiz)}<button class="sobe" style:--i={i} data-foco={i === 0 || undefined} onclick={() => { fecha(); rota.vai(`/${t.raiz}`); }}>{t.nome}</button>{/each}</div>
     {/snippet}
   </Pop>
 {:else if pop?.q === 'perfil'}
@@ -191,7 +191,7 @@
   <Pop titulo="Criar" limpo largura={300} de={pop.de} onfecha={() => pop?.q === 'criar' && (pop = null)}>
     {#snippet children(fecha)}
       <div class="lista">
-        {#each acoes as a, i (a.nome)}<button class="sobe" style:--i={i} data-foco={i === 0 || undefined} onclick={() => { fecha(); setTimeout(a.faz, 160); }}><Icone nome={a.icone} />{a.nome}</button>{/each}
+        {#each acoes as a, i (a.nome)}<button class="sobe" style:--i={i} data-foco={i === 0 || undefined} onclick={() => { fecha(); setTimeout(a.faz, 160); }}>{a.nome}</button>{/each}
       </div>
     {/snippet}
   </Pop>
@@ -200,7 +200,7 @@
     {#snippet children(fecha)}
       {#if comNovos.length}
         <div class="lista novos">
-          {#each comNovos as c, i (c.id)}<button class="sobe" style:--i={i} onclick={() => { fecha(); rota.vai(`/interno?c=${c.id}`); }}><Icone nome="conversa" /><span class="cresce corta">{conversas.nome(c)}<small class="corta">{c.ultimo?.texto ?? ''}</small></span><b class="n">{c.novos}</b></button>{/each}
+          {#each comNovos as c, i (c.id)}<button class="sobe" style:--i={i} onclick={() => { fecha(); rota.vai(`/interno?c=${c.id}`); }}><span class="cresce corta">{conversas.nome(c)}<small class="corta">{c.ultimo?.texto ?? ''}</small></span><b class="n">{c.novos}</b></button>{/each}
         </div>
       {/if}
       {#if agenda.chegadas.length}
@@ -268,10 +268,8 @@
     gap: 9px;
     min-height: 38px;
     flex: none;
-    margin: 12px 12px 4px;
+    margin: 12px 12px 0;
     padding: 0 11px;
-    border-radius: var(--r);
-    background: var(--bandeja);
     font-size: 13.5px;
     font-weight: 600;
   }
@@ -303,10 +301,6 @@
     font-weight: 500;
     transition: color 140ms, background-color 140ms;
   }
-  .indice a :global(svg) {
-    color: var(--tinta-3);
-    transition: color 140ms;
-  }
   .indice a:hover {
     background: var(--nevoa);
     color: var(--tinta);
@@ -316,7 +310,7 @@
     font-weight: 600;
   }
   .indice a[aria-current] :global(svg) {
-    color: var(--cor);
+    color: var(--tinta);
   }
   /* Onde você está: um fio de âmbar, não uma mancha. */
   .indice a[aria-current]::before {
@@ -343,8 +337,8 @@
     height: 19px;
     padding: 0 5px;
     border-radius: 6px;
-    background: var(--suave);
-    color: var(--cor);
+    background: var(--bandeja);
+    color: var(--tinta-2);
     font-size: 11.5px;
     font-weight: 600;
   }
@@ -425,7 +419,7 @@
     transition: background-color 140ms;
   }
   .busca:hover {
-    background: #eaeeeb;
+    background: #ececea;
   }
   kbd {
     padding: 2px 6px;
@@ -440,8 +434,8 @@
   }
   .sino b {
     position: absolute;
-    right: -5px;
-    top: -5px;
+    left: calc(50% + 1px);
+    top: calc(50% - 17px);
     display: grid;
     place-items: center;
     min-width: 9px;
@@ -513,7 +507,7 @@
     }
     .moldura {
       display: block;
-      padding-bottom: calc(62px + env(safe-area-inset-bottom));
+      padding-bottom: calc(56px + env(safe-area-inset-bottom));
     }
     .menu {
       display: none;
@@ -544,29 +538,34 @@
       justify-items: center;
       align-content: center;
       gap: 3px;
-      min-height: 56px;
+      min-height: 50px;
       min-width: 44px;
       color: var(--tinta-3);
-      font-size: 11px;
+      font-size: 12.5px;
       font-weight: 550;
     }
     .barra [aria-current] {
-      color: var(--cor);
+      color: var(--tinta);
       font-weight: 650;
     }
     .barra [aria-current]::before {
       content: '';
       position: absolute;
       top: -4px;
-      width: 26px;
-      height: 2px;
+      width: 100%;
+      max-width: 44px;
+      height: 3px;
       border-radius: 2px;
       background: var(--ambar);
     }
     .barra .n {
       position: absolute;
-      top: 3px;
-      left: calc(50% + 7px);
+      top: 2px;
+      right: -2px;
+      min-width: 16px;
+      height: 16px;
+      padding: 0 4px;
+      font-size: 11px;
     }
   }
   @media print {

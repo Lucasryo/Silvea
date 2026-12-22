@@ -101,9 +101,9 @@
         <div class="fila">{#each v.colunas as c, i (i)}{const campo = $derived(v.campos.find((x) => x.id === mapa[i]))}
           <button class={['sobe', { fora: !campo }]} style:--i={Math.min(i, 9)} onclick={(e) => (pop = { q: 'campo', i, de: origemDe(e) })} aria-label="{c.nome}: {campo?.nome ?? 'não vai entrar'}. Trocar">
             <span class="dela"><b>{c.nome}</b>{#each c.exemplos.slice(0, 3) as x, j (j)}<span class="corta">{x || ' '}</span>{/each}</span>
-            <span class="vira"><Icone nome="baixo" t={16} />{campo?.nome ?? 'Não vai entrar'}</span>
+            <span class="vira"><Icone nome="baixo" />{campo?.nome ?? 'Não vai entrar'}</span>
           </button>{/each}</div>
-        {#if faltam.length}<p class="falta" role="status"><Icone nome="alerta" t={18} />Ainda não achei {faltam.map((c) => c.nome.toLowerCase()).join(', ')}. Toque na coluna certa.</p>{/if}
+        {#if faltam.length}<p class="falta" role="status">Ainda não achei {faltam.map((c) => c.nome.toLowerCase()).join(', ')}. Toque na coluna certa.</p>{/if}
         {#if mudou || (v.situacao === 'lida' && !faltam.length)}<button class="bt tinta" disabled={indo || faltam.length > 0} onclick={confere}>Conferir de novo com estas colunas</button>{/if}
       </section>
     {/if}
@@ -125,7 +125,7 @@
   {#if v.situacao === 'conferida' && !mudou}
     <footer class="surge"><p class="cresce">{novas ? 'Nada entrou ainda.' : 'Todas as linhas já estavam aqui ou têm problema.'} {novas ? 'Depois de entrar, dá para desfazer tudo de uma vez.' : ''}</p><button class="bt tinta" disabled={indo || !novas} onclick={() => anda('confirmar', {})}>Trazer {quantos(novas, v.tipo)}</button></footer>
   {:else if v.situacao === 'pronta'}
-    <footer><button class="bt" onclick={() => rota.vai(v!.tipo === 'pacientes' ? '/pacientes' : v!.tipo === 'agenda' ? '/agenda' : '/orcamentos')}>Ver {v.tipo === 'pacientes' ? 'os pacientes' : v.tipo === 'agenda' ? 'a agenda' : 'nos orçamentos'}</button><span class="cresce"></span><button class="bt solto critico" onclick={(e) => (pop = { q: 'volta', de: origemDe(e) })}><Icone nome="historia" t={18} />Desfazer esta planilha</button></footer>
+    <footer><button class="bt" onclick={() => rota.vai(v!.tipo === 'pacientes' ? '/pacientes' : v!.tipo === 'agenda' ? '/agenda' : '/orcamentos')}>Ver {v.tipo === 'pacientes' ? 'os pacientes' : v.tipo === 'agenda' ? 'a agenda' : 'nos orçamentos'}</button><span class="cresce"></span><button class="bt solto critico" onclick={(e) => (pop = { q: 'volta', de: origemDe(e) })}>Desfazer esta planilha</button></footer>
   {/if}
 {:else if erro}<p class="erro" role="alert">{erro}</p>{/if}
 

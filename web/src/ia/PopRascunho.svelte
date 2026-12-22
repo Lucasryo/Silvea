@@ -142,20 +142,20 @@
             <h3>{g.nome}{#if g.nome === 'Dito de passagem'}<small>Marque se importa. Vai para {nomeDa('queixa')}.</small>{/if}</h3>
             {#each g.itens as { x, i } (i)}
               <div class={['item sobe', { vez: vez === i, fora: !vale[i] }]} data-item={i} style:--i={i}>
-                <button class="marca" role="checkbox" aria-checked={vale[i]} aria-label="Pôr na folha: {textos[i]}" data-foco={i === 0 || undefined} onclick={() => troca(i)}><span>{#if vale[i]}<Icone nome="certo" t={16} />{/if}</span></button>
+                <button class="marca" role="checkbox" aria-checked={vale[i]} aria-label="Pôr na folha: {textos[i]}" data-foco={i === 0 || undefined} onclick={() => troca(i)}><span>{#if vale[i]}<Icone nome="certo" />{/if}</span></button>
                 <div class="cresce">
                   {#if muda === i}<!-- svelte-ignore a11y_autofocus --><textarea class="entrada" rows="2" autofocus aria-label="Ajustar a linha" bind:value={textos[i]} onblur={() => (muda = null)} onkeydown={(e) => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), (muda = null))}></textarea>
                   {:else}<button class="texto" onclick={() => void mostra(i)}>{textos[i]}</button>{/if}
-                  {#if textos[i] === x.texto}{#each dizAlertas(x.alertas) as a (a)}<p class="alerta"><Icone nome="alerta" t={15} />{a}</p>{/each}{/if}
+                  {#if textos[i] === x.texto}{#each dizAlertas(x.alertas) as a (a)}<p class="alerta">{a}</p>{/each}{/if}
                   {#if vez === i}<ul class="fonte">{#each x.fontes as k (k)}<li>{r.frases[k]?.texto}</li>{/each}</ul>{/if}
                 </div>
-                <button class="lapis" aria-label="Ajustar" title="Ajustar" onclick={() => { muda = i; vez = i; vale[i] = true; }}><Icone nome="lapis" t={16} /></button>
+                <button class="lapis" aria-label="Ajustar" title="Ajustar" onclick={() => { muda = i; vez = i; vale[i] = true; }}><Icone nome="lapis" /></button>
               </div>
             {/each}
           {:else}<p class="apoio">Não achei nada de saúde para separar.</p>{/each}
           {#if r.sem_resposta.length}
             <h3>Ficou sem resposta</h3>
-            {#each r.sem_resposta as s, i (i)}<p class="pende"><Icone nome="duvida" t={17} />{s.texto}</p>{/each}
+            {#each r.sem_resposta as s, i (i)}<p class="pende">{s.texto}</p>{/each}
           {/if}
         </section>
         <svg class="fios" aria-hidden="true">{#each fios as d, i (`${vez}-${i}`)}<path {d} pathLength="1" />{/each}</svg>

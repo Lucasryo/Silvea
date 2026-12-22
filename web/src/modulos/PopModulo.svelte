@@ -1,6 +1,5 @@
 <script lang="ts">
   import type { Modulo } from '../nucleo/tipos';
-  import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
   import { acha, breve, escolhido, faltam, fixo, funciona } from './regra';
@@ -28,7 +27,7 @@
       {#if dep || filhos.length}
         <div class="rede" aria-label="Ligado com">
           {#each [...(dep ? [{ x: dep, s: escolhido(dep) ? 'este precisa dele' : 'precisa dele, desligado' }] : []), ...filhos.map((x) => ({ x, s: breve(x) ? 'em breve' : escolhido(x) ? 'depende deste' : 'desligado' }))] as n, i (n.x.id)}
-            <button class={['sobe', { on: escolhido(n.x) }]} style:--i={i} onclick={(e) => { const d = origemDe(e); const x = n.x; depois(fecha, () => onabre(x, d)); }}><i></i><span class="cresce"><b>{n.x.nome}</b><small>{n.s}</small></span><Icone nome="dir" t={16} /></button>
+            <button class={['sobe', { on: escolhido(n.x) }]} style:--i={i} onclick={(e) => { const d = origemDe(e); const x = n.x; depois(fecha, () => onabre(x, d)); }}><i></i><span class="cresce"><b>{n.x.nome}</b><small>{n.s}</small></span></button>
           {/each}
         </div>
       {/if}

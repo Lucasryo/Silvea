@@ -3,7 +3,6 @@
   import { horaDe, partes } from '../nucleo/tempo';
   import { sessao } from '../nucleo/sessao.svelte';
   import { primeiro } from '../nucleo/texto';
-  import Icone from '../pecas/Icone.svelte';
   import { origemDe } from '../pecas/lugar';
   import Osso from '../pecas/novas/Osso.svelte';
   import { passos } from './passos.svelte';
@@ -52,7 +51,7 @@
 
 {#if erro}<p class="erro" role="alert">{erro} <button class="link" onclick={() => busca()}>Tentar de novo</button></p>
 {:else if !itens}<Osso n={5} />
-{:else if !itens.length}<p class="vazio"><Icone nome="historia" t={18} />{vazio}</p>
+{:else if !itens.length}<p class="vazio">{vazio}</p>
 {:else}
   {#if corte !== null}
     <h3 class="marco"><span>Depois deste ponto</span></h3>

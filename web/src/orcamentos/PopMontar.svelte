@@ -117,13 +117,13 @@
             {#each itens as x, i (x.chave)}
               <li class="sobe"><span class="cresce"><b>{x.descricao}</b><small>{x.quantidade > 1 ? `${x.quantidade} de ${reais(x.preco)}, dá ${reais(x.preco * x.quantidade)}` : reais(x.preco)}{x.procedimento_id ? '' : ', fora da tabela'}</small></span>
                 <div class="qtd"><Passo nome={x.descricao} texto={String(x.quantidade)} menos={x.quantidade > 1} mais={x.quantidade < 999} onmenos={() => x.quantidade--} onmais={() => x.quantidade++} /></div>
-                <button class="bt solto so" aria-label="Tirar {x.descricao}" onclick={() => itens.splice(i, 1)}><Icone nome="x" t={18} /></button></li>
+                <button class="bt solto so" aria-label="Tirar {x.descricao}" onclick={() => itens.splice(i, 1)}><Icone nome="x" /></button></li>
             {/each}
           </ul>
-          <label class="busca"><Icone nome="busca" t={18} /><input class="entrada" type="search" autocomplete="off" placeholder={itens.length ? 'Incluir mais um' : 'Procure na tabela: consulta, curativo'} aria-label="Procurar na tabela de preços" bind:value={busca} onkeydown={(e) => { if (e.key === 'Enter' && achados[0]) { e.preventDefault(); inclui(achados[0]); } }} /></label>
+          <label class="busca"><Icone nome="busca" /><input class="entrada" type="search" autocomplete="off" placeholder={itens.length ? 'Incluir mais um' : 'Procure na tabela: consulta, curativo'} aria-label="Procurar na tabela de preços" bind:value={busca} onkeydown={(e) => { if (e.key === 'Enter' && achados[0]) { e.preventDefault(); inclui(achados[0]); } }} /></label>
           {#if busca || !itens.length}
             <ul class="achados">
-              {#each achados as p, i (p.id)}<li class="sobe" style:--i={i}><button onclick={() => inclui(p)}><span class="cresce corta">{p.nome}</span><span>{reais(p.preco)}</span><Icone nome="mais" t={18} /></button></li>
+              {#each achados as p, i (p.id)}<li class="sobe" style:--i={i}><button onclick={() => inclui(p)}><span class="cresce corta">{p.nome}</span><span>{reais(p.preco)}</span></button></li>
               {:else}<li class="apoio nada">Nada com esse nome na tabela.</li>{/each}
             </ul>
           {/if}

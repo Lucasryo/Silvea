@@ -89,7 +89,7 @@
 <article bind:this={casa}>
   <header>
     <div><h3>Nair Coelho</h3><p class="apoio">58 anos. Consulta às {hora(dia.nair.de)}, com {dia.medico.nome}</p></div>
-    <span class="etiqueta critico"><Icone nome="alerta" t={14} />Alergia a penicilina</span>
+    <span class="etiqueta critico"><Icone nome="alerta" />Alergia a penicilina</span>
   </header>
   <div class="folha">
     <Escrita texto={dia.texto} {achados} frases={FRASES} onescreve={(t) => { para = true; dia.texto = t; }} onachado={toca} onignora={(a) => (ignorados = [...ignorados, a.chave])} />
@@ -107,11 +107,11 @@
     <h3>Receita</h3>
     <p class="apoio">Para Nair Coelho</p>
     <ol><li><b>{r.nome}</b><span>{r.como || 'Falta dizer como tomar'}</span></li></ol>
-    {#if conflito}<p class="trava sobe"><Icone nome="alerta" t={18} /><span><b>Alergia registrada.</b> Nair tem alergia a penicilina, e este remédio é da mesma família.</span><button class="bt" onclick={troca}>Trocar</button></p>{/if}
+    {#if conflito}<p class="trava sobe"><Icone nome="alerta" /><span><b>Alergia registrada.</b> Nair tem alergia a penicilina, e este remédio é da mesma família.</span><button class="bt" onclick={troca}>Trocar</button></p>{/if}
     <div class="assina">
       {#if r.assinada}
         <svg viewBox="0 0 190 52" width="190" height="52" aria-hidden="true"><path pathLength="1" d="M6 38C16 8 26 6 24 26S14 48 24 40 40 16 48 22 38 42 48 38 62 20 68 24 60 42 72 36 86 14 94 12 84 44 96 38 112 24 120 28 114 42 128 36 150 22 184 26" /></svg>
-        <p>{dia.medico.nome}</p><span class="etiqueta feito"><Icone nome="certo" t={13} />Assinada</span>
+        <p>{dia.medico.nome}</p><span class="etiqueta feito">Assinada</span>
       {:else}
         <button class="bt tinta" disabled={conflito || !r.como} onclick={assina}>Assinar a receita</button>
         <p class="miudo">No sistema, a assinatura pede o PIN de quem atende.</p>

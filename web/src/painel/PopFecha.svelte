@@ -103,9 +103,9 @@
         {#each paradas as x, i (x.id)}
           <li class={['sobe', { ok: leu && x.ok, aberta: aberta === x.id }]} style:--i={i}>
             <button class="topo" aria-expanded={aberta === x.id} onclick={() => (toque = aberta === x.id ? '' : x.id)}>
-              <span class="bola">{#if leu && x.ok}<Icone nome="certo" t={16} />{:else}{i + 1}{/if}</span>
+              <span class="bola">{#if leu && x.ok}<Icone nome="certo" />{:else}{i + 1}{/if}</span>
               <span class="cresce"><b>{x.titulo}</b><small>{leu ? x.diz : 'Conferindo'}</small></span>
-              <Icone nome={aberta === x.id ? 'cima' : 'baixo'} t={16} />
+              <Icone nome={aberta === x.id ? 'cima' : 'baixo'} />
             </button>
             {#if aberta === x.id && leu}
               <div class="dentro">
@@ -127,9 +127,9 @@
                     <button class="bt tinta" disabled={indo}>{g.conferida ? 'Contar de novo' : 'Conferir'}</button>
                   </form>
                   {#if erro}<p class="erro" role="alert">{erro}</p>
-                  {:else if sobra !== null}<p class={['conta', { bateu: sobra === 0 }]} role="status"><Icone nome={sobra === 0 ? 'certo' : 'alerta'} t={16} />{bate(sobra)}.{sobra ? ' Vai escrito na folha do dia, e nenhum lançamento muda.' : ''}</p>
-                  {:else if mudou && g.conferida}<p class="conta"><Icone nome="alerta" t={16} />Às {horaDe(g.conferida.quando, sessao.fuso)} você contou {reais(g.conferida.contado)}. Agora deve haver {reais(g.dinheiro)}. Conte de novo.</p>
-                  {:else if g.conferida}<p class={['conta', { bateu: g.conferida.contado === g.conferida.esperado }]}><Icone nome={g.conferida.contado === g.conferida.esperado ? 'certo' : 'alerta'} t={16} />Conferida às {horaDe(g.conferida.quando, sessao.fuso)}: {reais(g.conferida.contado)}. {bate(g.conferida.contado - g.conferida.esperado)}.</p>{/if}
+                  {:else if sobra !== null}<p class={['conta', { bateu: sobra === 0 }]} role="status">{bate(sobra)}.{sobra ? ' Vai escrito na folha do dia, e nenhum lançamento muda.' : ''}</p>
+                  {:else if mudou && g.conferida}<p class="conta">Às {horaDe(g.conferida.quando, sessao.fuso)} você contou {reais(g.conferida.contado)}. Agora deve haver {reais(g.dinheiro)}. Conte de novo.</p>
+                  {:else if g.conferida}<p class={['conta', { bateu: g.conferida.contado === g.conferida.esperado }]}>Conferida às {horaDe(g.conferida.quando, sessao.fuso)}: {reais(g.conferida.contado)}. {bate(g.conferida.contado - g.conferida.esperado)}.</p>{/if}
                 {:else}
                   {#each calados as c (c.id)}
                     {const fone = $derived(fichas.de(c.paciente.id)?.telefone)}
@@ -140,7 +140,7 @@
                       <button class="bt" onclick={() => agenda.passa(c.id, 'confirmado')}>Confirmou</button>
                     </div>
                   {:else}<p class="apoio">{depois ? 'Todo mundo confirmou.' : 'Ninguém para confirmar.'}</p>{/each}
-                  {#if calados.length > 1 && sessao.pode('EditarAgenda')}<button class="bt" onclick={(e) => { const o = origemDe(e.currentTarget); fecha(); setTimeout(() => onmensagens(o), 150); }}><Icone nome="mandar" t={16} />Chamar por mensagem</button>{/if}
+                  {#if calados.length > 1 && sessao.pode('EditarAgenda')}<button class="bt" onclick={(e) => { const o = origemDe(e.currentTarget); fecha(); setTimeout(() => onmensagens(o), 150); }}>Chamar por mensagem</button>{/if}
                 {/if}
               </div>
             {/if}

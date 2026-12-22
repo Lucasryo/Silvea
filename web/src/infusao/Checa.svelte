@@ -73,13 +73,13 @@
 </script>
 
 <div class="pagina checa">
-  <button class="bt solto volta" onclick={() => rota.vai('/infusao')}><Icone nome="esq" t={18} />Sala de infusão</button>
+  <button class="bt solto volta" onclick={() => rota.vai('/infusao')}><Icone nome="esq" />Sala de infusão</button>
   <header class="linha larga quebra">
     <div><h1><Pessoa id={d.paciente.id} {nome} /></h1><p class="apoio">{[anos(idade(d.paciente.nascimento, sessao.hoje)), `prescrita por ${d.profissional.nome}`, d.assinada_em ? `assinada às ${hm(d.assinada_em)}` : ''].filter(Boolean).join(', ')}</p></div>
-    {#if aberta}<button class="bt" onclick={(e) => (pop = { q: 'poltrona', de: origemDe(e) })}>{d.poltrona ? `Poltrona ${d.poltrona}` : 'Escolher poltrona'}<Icone nome="baixo" t={16} /></button>
-    {:else}<span class={['etiqueta', d.situacao === 'encerrada' ? 'feito' : 'critico']}><Icone nome={d.situacao === 'encerrada' ? 'certo' : 'x'} t={14} />{d.situacao === 'encerrada' ? 'Encerrada' : 'Suspensa'} às {hm(d.encerrada_em!)}</span>{/if}
+    {#if aberta}<button class="bt" onclick={(e) => (pop = { q: 'poltrona', de: origemDe(e) })}>{d.poltrona ? `Poltrona ${d.poltrona}` : 'Escolher poltrona'}<Icone nome="baixo" /></button>
+    {:else}<span class={['etiqueta', d.situacao === 'encerrada' ? 'feito' : 'critico']}>{d.situacao === 'encerrada' ? 'Encerrada' : 'Suspensa'} às {hm(d.encerrada_em!)}</span>{/if}
   </header>
-  {#if alergias?.length}<p class="alergia" role="note"><Icone nome="alerta" t={26} />Alergia a {alergias.join(', ')}</p>{:else if alergias}<p class="apoio linha"><Icone nome="duvida" t={18} />Sem alergia no registro</p>{/if}
+  {#if alergias?.length}<p class="alergia" role="note"><Icone nome="alerta" />Alergia a {alergias.join(', ')}</p>{:else if alergias}<p class="apoio linha">Sem alergia no registro</p>{/if}
   {#if d.situacao === 'suspensa'}<p class="aviso">Suspensa: {d.suspensa_motivo}. O que já foi registrado fica como está.</p>{/if}
   {#each d.avisos.filter((a) => a.justificativa) as a (a.id)}<p class="aviso">{a.texto} Mantido porque: {a.justificativa}</p>{/each}
   {#if d.orientacao}<p class="orienta">{d.orientacao}</p>{/if}
@@ -140,7 +140,7 @@
       {#if sessao.pode('Prescrever') && sessao.eu?.usuario.profissional_id}<button class="bt critico" onclick={(e) => { motivoFim = ''; pop = { q: 'suspende', de: origemDe(e) }; }}>Suspender</button>{/if}
       {#if !p.dono}<button class="bt tinta" disabled={Boolean(d.faltam) || Boolean(f)} onclick={(e) => (pop = { q: 'encerra', de: origemDe(e) })}>Encerrar a folha</button>{/if}
     {:else}<div class="cresce"><b>{d.situacao === 'encerrada' ? 'Agora falta a caneta.' : 'Folha suspensa.'}</b><small>Imprima a via, confira cada hora e assine à mão, com o registro profissional.</small></div>{/if}
-    <button class={['bt', { tinta: !aberta }]} onclick={(e) => (pop = { q: 'papel', de: origemDe(e) })}><Icone nome="papel" t={18} />Imprimir</button>
+    <button class={['bt', { tinta: !aberta }]} onclick={(e) => (pop = { q: 'papel', de: origemDe(e) })}>Imprimir</button>
   </footer>
 </div>
 

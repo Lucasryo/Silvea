@@ -26,7 +26,7 @@
         <div class="ops surge" role="group" aria-label="Cargos">{#each CARGOS as c, i (c.v)}<button class="op sobe" style:--i={i} aria-pressed={u.cargos.includes(c.v)} onclick={() => (u.cargos = vira(u.cargos, c.v))}>{c.t}</button>{/each}</div>
       {:else}
         <div class="surge pilha">
-          {#if equipe}<div class="gente" role="group" aria-label="Pessoas">{#each equipe as p, i (p.id)}<button class="sobe" style:--i={i} aria-pressed={u.usuarios.includes(p.id)} onclick={() => (u.usuarios = vira(u.usuarios, p.id))}><Rosto nome={p.nome} t={34} /><span class="cresce">{p.nome}</span><i>{#if u.usuarios.includes(p.id)}<Icone nome="certo" t={16} />{/if}</i></button>{/each}</div>{/if}
+          {#if equipe}<div class="gente" role="group" aria-label="Pessoas">{#each equipe as p, i (p.id)}<button class="sobe" style:--i={i} aria-pressed={u.usuarios.includes(p.id)} onclick={() => (u.usuarios = vira(u.usuarios, p.id))}><Rosto nome={p.nome} t={34} /><span class="cresce">{p.nome}</span><i>{#if u.usuarios.includes(p.id)}<Icone nome="certo" />{/if}</i></button>{/each}</div>{/if}
           <div><p class="rotulo">E mais uma parte da equipe</p>
             <Segmento nome="Parte da equipe" cheio opcoes={[0, 10, 25, 50, 100].map((n) => ({ v: String(n), t: n ? `${n}%` : 'Não' }))} valor={String(u.porcentagem)} onmuda={(v) => (u.porcentagem = Number(v))} />
             <p class="miudo">O sorteio é fixo: quem entra não sai no dia seguinte.</p>
@@ -79,7 +79,7 @@
   [aria-pressed='true'] i {
     border-color: var(--cor);
     background: var(--cor);
-    color: #fff;
+    color: var(--sobre-cor);
   }
   .rotulo {
     margin-bottom: 8px;

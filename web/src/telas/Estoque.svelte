@@ -93,7 +93,7 @@
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="acha" onkeydown={achou}><Acha nome="Achar item" dica="Achar item" bind:valor={texto} /></div>
   {:else}<span class="cresce"></span>{/if}
-  {#if cuida && v}<button class={['bt', { tinta: !vivos.length }]} onclick={(e) => (pop = { q: 'cadastro', de: origemDe(e) })}><Icone nome="mais" t={17} />Item novo</button>{/if}
+  {#if cuida && v}<button class={['bt', { tinta: !vivos.length }]} onclick={(e) => (pop = { q: 'cadastro', de: origemDe(e) })}>Item novo</button>{/if}
 </Faixa>
 
 <div class="pagina">
@@ -103,7 +103,7 @@
   {:else if vivos.length}
     <div class="duas" style:--j={JANELA} style:--e={entrega}>
       <div class="lista">
-        <header><h2>{manchete(vivos)}</h2><p class="apoio">Conta feita pelo uso dos últimos 30 dias.</p>{#if pedido.length}<button class="bt atalho" onclick={() => lado?.scrollIntoView({ block: 'start', behavior: prefersReducedMotion.current ? 'auto' : 'smooth' })}>Pedido pronto, {plural(pedido.length, 'item', 'itens')}<Icone nome="baixo" t={15} /></button>{/if}</header>
+        <header><h2>{manchete(vivos)}</h2><p class="apoio">Conta feita pelo uso dos últimos 30 dias.</p>{#if pedido.length}<button class="bt atalho" onclick={() => lado?.scrollIntoView({ block: 'start', behavior: prefersReducedMotion.current ? 'auto' : 'smooth' })}>Pedido pronto, {plural(pedido.length, 'item', 'itens')}<Icone nome="baixo" /></button>{/if}</header>
         {#if vista.length}
           <Tabela nome="Itens do estoque" vez={vista}>
             {#snippet alto()}<th>Item</th><th class="num">Tem</th><th class="tempo"><span class="so-leitor">Até quando dura</span><span class="dias" aria-hidden="true">{#each semanas as s (s)}{#if s}<span style:--x={s}>{dia(somaDias(sessao.hoje, s))}</span>{/if}{/each}</span></th><th class="num">Acaba</th><th class="acao"><span class="so-leitor">Ação</span></th>{/snippet}
@@ -126,14 +126,14 @@
       </div>
       <aside bind:this={lado}>
         {#each vencidos as i (i.id)}
-          <section class="vencido"><Icone nome="alerta" t={18} /><div class="cresce"><h2>{i.nome}: {i.vencido} {i.vencido === 1 ? 'venceu' : 'venceram'}</h2><p>Tire da prateleira antes que alguém use.</p><button class="bt" onclick={(e) => (pop = { q: 'item', id: i.id, tipo: 'perda', de: origemDe(e) })}>Registrar a perda</button></div></section>
+          <section class="vencido"><div class="cresce"><h2>{i.nome}: {i.vencido} {i.vencido === 1 ? 'venceu' : 'venceram'}</h2><p>Tire da prateleira antes que alguém use.</p><button class="bt" onclick={(e) => (pop = { q: 'item', id: i.id, tipo: 'perda', de: origemDe(e) })}>Registrar a perda</button></div></section>
         {/each}
         {#if pedido.length}
           <section class="bandeja" aria-label="Pedido pronto">
             <header><h2 class="cresce">Pedido pronto</h2><span>para {COBRE} dias</span></header>
             <div class="miolo">
               <ul>{#each pedido as { i, n } (i.id)}<li class={{ zero: !n }}><span class="cresce"><b class="corta">{i.nome}</b><small>{i.unidades}</small></span><Passo nome={i.nome} texto={String(n)} menos={n > 0} onmenos={() => (mexido[i.id] = Math.max(0, n - i.passo))} onmais={() => (mexido[i.id] = n + i.passo)} /></li>{/each}</ul>
-              <button class="bt tinta todo" disabled={!pedido.some((x) => x.n)} onclick={copia}><Icone nome="copia" t={17} />Copiar o pedido</button>
+              <button class="bt tinta todo" disabled={!pedido.some((x) => x.n)} onclick={copia}>Copiar o pedido</button>
             </div>
           </section>
         {:else}<section class="bandeja"><header><h2>Nada para pedir</h2></header><p class="miolo apoio">O que há dura mais de duas entregas.</p></section>{/if}

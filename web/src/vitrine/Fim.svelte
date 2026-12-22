@@ -46,7 +46,7 @@
   dt,
   dl p,
   .resumo {
-    color: #c3d2cb;
+    color: #c9cacd;
     font-size: 14px;
   }
   dd {
@@ -58,7 +58,7 @@
   }
   dd small {
     margin-right: 6px;
-    color: #9db3a9;
+    color: #a9abb0;
     font-size: 0.6em;
     font-weight: 500;
   }
@@ -97,7 +97,7 @@
     transition: opacity 200ms;
   }
   time {
-    color: #9db3a9;
+    color: #a9abb0;
     font-size: 13px;
   }
   .desfeito span {

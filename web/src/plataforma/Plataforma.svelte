@@ -4,7 +4,6 @@
   import { ehErro, le, pede, quandoPerderSessao, recado } from '../nucleo/api';
   import type { Lista } from '../nucleo/tipos';
   import Gota from '../pecas/Gota.svelte';
-  import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Logo from '../pecas/Logo.svelte';
   import Pop from '../pecas/Pop.svelte';
@@ -68,11 +67,11 @@
   <div class="casca">
     <nav aria-label="Menu">
       <span class="marca"><Logo t={22} /></span>
-      <p class="casa"><Icone nome="escudo" t={16} />Equipe Silvea</p>
-      <div class="itens">{#each MENU as m (m.v)}<a href="#{m.v}" aria-current={aqui.v === m.v ? 'page' : undefined}><Icone nome={m.i} t={18} />{m.t}</a>{/each}</div>
+      <p class="casa">Equipe Silvea</p>
+      <div class="itens">{#each MENU as m (m.v)}<a href="#{m.v}" aria-current={aqui.v === m.v ? 'page' : undefined}>{m.t}</a>{/each}</div>
       <button class="eu" aria-label="{eu.nome}, sua conta" onclick={(e) => (pop = { q: 'eu', de: origemDe(e) })}><Rosto nome={eu.nome} t={32} /><span class="cresce"><b class="corta">{eu.nome}</b><small class="corta">{eu.email}</small></span></button>
     </nav>
-    <header><h1>{aqui.t}</h1><button class="bt solto" onclick={(e) => (pop = { q: 've', de: origemDe(e) })}><Icone nome="cadeado" t={16} />Sem dado de paciente</button><button class="bt so conta" aria-label="Sua conta" onclick={(e) => (pop = { q: 'eu', de: origemDe(e) })}><Rosto nome={eu.nome} t={26} /></button></header>
+    <header><h1>{aqui.t}</h1><button class="bt solto" onclick={(e) => (pop = { q: 've', de: origemDe(e) })}>Sem dado de paciente</button><button class="bt so conta" aria-label="Sua conta" onclick={(e) => (pop = { q: 'eu', de: origemDe(e) })}><Rosto nome={eu.nome} t={26} /></button></header>
     <main>
       {#key aqui.v}
         {#if aqui.v === 'planos'}{#await import('./Planos.svelte') then { default: Planos }}<Planos {planos} {casas} />{/await}
@@ -82,8 +81,8 @@
     </main>
   </div>
 {:else}<main class="meio"><Gota t={44} /></main>{/if}
-{#if pop?.q === 've'}<Pop titulo="O que a Silvea vê" de={pop.de} largura={400} onfecha={() => (pop = null)}>{#snippet children()}<ul class="ve"><li><Icone nome="certo" t={18} />Nome, endereço, plano e situação da clínica</li><li><Icone nome="certo" t={18} />Quantas pessoas usam e quando usaram</li><li><Icone nome="certo" t={18} />Quais módulos estão ligados</li><li class="nao"><Icone nome="cadeado" t={18} />Paciente, prontuário, agenda e dinheiro da clínica não chegam aqui. O banco recusa, mesmo se alguém tentar.</li></ul>{/snippet}</Pop>
-{:else if pop && eu}<Pop titulo={eu.nome} sub={eu.email} de={pop.de} largura={320} onfecha={() => (pop = null)}>{#snippet children()}<button class="bt todo" data-foco onclick={sai}><Icone nome="sair" t={18} />Sair da plataforma</button>{/snippet}</Pop>{/if}
+{#if pop?.q === 've'}<Pop titulo="O que a Silvea vê" de={pop.de} largura={400} onfecha={() => (pop = null)}>{#snippet children()}<ul class="ve"><li>Nome, endereço, plano e situação da clínica</li><li>Quantas pessoas usam e quando usaram</li><li>Quais módulos estão ligados</li><li class="nao">Paciente, prontuário, agenda e dinheiro da clínica não chegam aqui. O banco recusa, mesmo se alguém tentar.</li></ul>{/snippet}</Pop>
+{:else if pop && eu}<Pop titulo={eu.nome} sub={eu.email} de={pop.de} largura={320} onfecha={() => (pop = null)}>{#snippet children()}<button class="bt todo" data-foco onclick={sai}>Sair da plataforma</button>{/snippet}</Pop>{/if}
 <Recados />
 
 <style>
@@ -152,7 +151,7 @@
     font-weight: 600;
   }
   a[aria-current] :global(svg) {
-    color: var(--cor);
+    color: var(--tinta);
   }
   a[aria-current]::before {
     content: '';

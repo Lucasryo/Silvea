@@ -13,7 +13,7 @@
 </script>
 
 <div class="busca">
-  <label><Icone nome="busca" t={19} /><span class="so-leitor">Pergunte sobre o dia</span><input bind:value={texto} maxlength="80" autocomplete="off" enterkeyhint="search" placeholder="Pergunte do seu jeito" />{#if texto}<button type="button" aria-label="Limpar" onclick={() => (texto = '')}><Icone nome="x" t={16} /></button>{/if}</label>
+  <label><Icone nome="busca" /><span class="so-leitor">Pergunte sobre o dia</span><input bind:value={texto} maxlength="80" autocomplete="off" enterkeyhint="search" placeholder="Pergunte do seu jeito" />{#if texto}<button type="button" aria-label="Limpar" onclick={() => (texto = '')}><Icone nome="x" /></button>{/if}</label>
   <div class="exemplos" role="group" aria-label="Pergunte">{#each PERGUNTAS as p (p)}<button aria-pressed={texto === p} onclick={() => (texto = p)}>{p}</button>{/each}</div>
   <div class="resposta" aria-live="polite">
     {#if r}

@@ -53,7 +53,7 @@
         <h3>O caminho até aqui</h3>
         <ol>{#each passos as p, i (i)}<li class={['sobe', { vez: p.vez }]} style:--i={i}><span class="cresce"><b>{p.t}</b>{#if p.s}<small>{p.s}</small>{/if}</span><small>{p.q ? dia(p.q) : ''}</small></li>{/each}</ol>
       {/if}
-      <button class="bt todo" onclick={(e) => (papel = origemDe(e))}><Icone nome="papel" t={17} />Ver no papel</button>
+      <button class="bt todo" onclick={(e) => (papel = origemDe(e))}>Ver no papel</button>
       <Aconteceu titulo="Desfazer um passo" vazio="Nada para desfazer." alvo={c.id} />
     {:else if f.erro}<p class="erro" role="alert">{f.erro}</p><button class="bt" onclick={f.busca}>Tentar de novo</button>
     {:else}<p class="apoio" role="status">Buscando a conta</p>{/if}
@@ -68,7 +68,7 @@
     {:else if c?.situacao === 'recusado'}<button class="bt tinta cresce" onclick={(e) => onvai('resposta', c, origemDe(e))}>Registrar nova resposta</button>
     {:else if c}
       {#if sessao.pode('VerFinanceiro')}<button class="bt cresce" onclick={() => { pedidos.caixa = `${c.paciente.nome} orçamentos`; rota.vai('/caixa'); }}>Ver no caixa</button>{/if}
-      <button class="bt cresce" onclick={(e) => onvai('celular', c, origemDe(e))}><Icone nome="celular" t={17} />Parcela no celular</button>
+      <button class="bt cresce" onclick={(e) => onvai('celular', c, origemDe(e))}>Parcela no celular</button>
     {/if}
   {/snippet}
 </Pop>

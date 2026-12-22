@@ -88,9 +88,9 @@
 <Faixa>
   <Abas nome="Quais registros" opcoes={[{ v: 'tudo', t: 'Tudo' }, { v: 'olhar', t: 'Merece um olhar', n: olhares.length }]} valor={aba} onmuda={(x) => (aba = x)} naFaixa />
   <span class="cresce"></span>
-  <button class={['bt', { posto: que || acao }]} onclick={abre('que')}>{acao ? exatas.find((x) => x.id === acao)?.texto : que ? alta(TIPOS.find((t) => t.v === que)!.t) : 'O que fez'}<Icone nome="baixo" t={15} /></button>
-  <button class={['bt', { posto: quem }]} onclick={abre('quem')}>{quem ? (lista.find((g) => g.id === quem)?.nome ?? 'Uma pessoa') : 'Pessoa'}<Icone nome="baixo" t={15} /></button>
-  <button class={['bt', { posto: sobre }]} onclick={abre('sobre')}>{sobre?.nome ?? 'Paciente'}<Icone nome="baixo" t={15} /></button>
+  <button class={['bt', { posto: que || acao }]} onclick={abre('que')}>{acao ? exatas.find((x) => x.id === acao)?.texto : que ? alta(TIPOS.find((t) => t.v === que)!.t) : 'O que fez'}<Icone nome="baixo" /></button>
+  <button class={['bt', { posto: quem }]} onclick={abre('quem')}>{quem ? (lista.find((g) => g.id === quem)?.nome ?? 'Uma pessoa') : 'Pessoa'}<Icone nome="baixo" /></button>
+  <button class={['bt', { posto: sobre }]} onclick={abre('sobre')}>{sobre?.nome ?? 'Paciente'}<Icone nome="baixo" /></button>
   {#if que || acao || quem || sobre}<button class="bt solto" onclick={() => { que = acao = null; quem = null; sobre = null; }}>Limpar</button>{/if}
 </Faixa>
 <div class="pagina">

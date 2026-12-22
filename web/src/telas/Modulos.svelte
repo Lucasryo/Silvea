@@ -131,7 +131,7 @@
                 <td class="um"><Quem nome={m.nome} sub={m.texto} fraco={!on} onabre={(e) => (pop = { q: 'ver', id: m.id, de: origemDe(e) })} /></td>
                 <td class="inteira quem">
                   {#if on && !fixo(m) && !funciona(todos, m)}<button class="bt parado" onclick={(e) => (pop = { q: 'junto', id: m.id, de: origemDe(e) })}>Falta {faltam(todos, m)[0]!.nome}</button>
-                  {:else if on && !fixo(m)}<button class={['bt solto', { teste: m.estado === 'teste' }]} aria-label="Quem usa {m.nome}: {dizQuem(m, nome)}" onclick={(e) => (pop = { q: 'quem', id: m.id, de: origemDe(e) })}>{dizQuem(m, nome)}<Icone nome="baixo" t={15} /></button>
+                  {:else if on && !fixo(m)}<button class={['bt solto', { teste: m.estado === 'teste' }]} aria-label="Quem usa {m.nome}: {dizQuem(m, nome)}" onclick={(e) => (pop = { q: 'quem', id: m.id, de: origemDe(e) })}>{dizQuem(m, nome)}<Icone nome="baixo" /></button>
                   {:else if fixo(m)}<span class="apoio">Todos</span>{/if}
                 </td>
                 <td class="acao dois">{#if fixo(m)}<span class="etiqueta">Sempre ligado</span>{:else}<Chave nome={m.nome} {on} espera={indo.includes(m.id)} onmuda={(e) => vira(m, origemDe(e))} />{/if}</td>

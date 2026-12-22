@@ -36,8 +36,8 @@
     margin: 0 auto;
     padding: 18px 20px;
     border-radius: 16px;
-    background: #0f5c46;
-    box-shadow: 0 1px 2px rgb(13 42 33 / 0.3), 0 18px 34px -18px rgb(13 42 33 / 0.55);
+    background: #17181a;
+    box-shadow: 0 1px 2px rgb(20 20 22 / 0.3), 0 18px 34px -18px rgb(20 20 22 / 0.55);
     color: #fff;
     overflow: hidden;
     transition: transform 260ms var(--curva), filter 260ms;
@@ -58,7 +58,7 @@
     height: 100%;
   }
   .agua path {
-    fill: #0a4534;
+    fill: color-mix(in srgb, var(--cor) 92%, #17181a);
     transition: transform 900ms var(--curva);
   }
   .topo,

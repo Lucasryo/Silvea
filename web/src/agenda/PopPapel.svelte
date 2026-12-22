@@ -26,7 +26,7 @@
     <div class="linha quebra">
       <Segmento nome="Quanto imprimir" opcoes={[{ v: 'dia', t: 'O dia' }, { v: 'semana', t: 'A semana' }]} valor={quanto} onmuda={(v) => (quanto = v)} />
       {#if agenda.profissionais.length > 1}<select class="entrada" aria-label="De quem" bind:value={quem}><option value="">Todos que atendem</option>{#each agenda.profissionais as p (p.id)}<option value={p.id}>{p.nome}</option>{/each}</select>{/if}
-      <button type="button" class="bt" aria-pressed={notas} onclick={() => (notas = !notas)}>{#if notas}<Icone nome="certo" t={16} />{/if}Com as observações</button>
+      <button type="button" class="bt" aria-pressed={notas} onclick={() => (notas = !notas)}>{#if notas}<Icone nome="certo" />{/if}Com as observações</button>
     </div>
     {#if notas}<p class="apoio">A observação do horário fica à vista de quem pegar a folha.</p>{/if}
   {/snippet}

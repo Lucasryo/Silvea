@@ -5,7 +5,6 @@
   import { avisos, festa } from '../nucleo/avisos.svelte';
   import { primeiro } from '../nucleo/texto';
   import type { Lista } from '../nucleo/tipos';
-  import Icone from '../pecas/Icone.svelte';
   import type { Origem } from '../pecas/lugar';
   import Pessoa from '../pecas/Pessoa.svelte';
   import Pop from '../pecas/Pop.svelte';
@@ -67,11 +66,11 @@
     {#if m}
       {#key m.id}
         <div class="pilha sobe">
-          <p class="linha larga">{#if m.paciente?.id}<b><Pessoa id={m.paciente.id} nome={quem} /></b>{/if}{#if m.telefone}<a class="bt solto" href="tel:{m.telefone.replace(/\D/g, '')}"><Icone nome="telefone" t={18} />{m.telefone}</a>{/if}</p>
+          <p class="linha larga">{#if m.paciente?.id}<b><Pessoa id={m.paciente.id} nome={quem} /></b>{/if}{#if m.telefone}<a class="bt solto" href="tel:{m.telefone.replace(/\D/g, '')}">{m.telefone}</a>{/if}</p>
           <p class="balao">{m.texto}</p>
           {#if m.paciente_aceita === null}<p class="miudo">Ninguém perguntou a {primeiro(quem)} se aceita mensagens. Aproveite para perguntar.</p>{/if}
           {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
-          <button class={['bt todo', { tinta: !copiou }]} data-foco onclick={copia}><Icone nome={copiou ? 'certo' : 'copia'} t={18} />{copiou ? 'Copiada' : 'Copiar mensagem'}</button>
+          <button class={['bt todo', { tinta: !copiou }]} data-foco onclick={copia}>{copiou ? 'Copiada' : 'Copiar mensagem'}</button>
           <button class={['bt todo', { tinta: copiou }]} disabled={indo} onclick={() => passa('enviada')}>Já mandei</button>
           <button class="bt solto todo" disabled={indo} onclick={() => passa('cancelar')}>Não precisa mandar</button>
         </div>

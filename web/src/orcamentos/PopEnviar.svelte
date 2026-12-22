@@ -5,7 +5,6 @@
   import { cento } from '../nucleo/dinheiro';
   import { primeiro } from '../nucleo/texto';
   import Chips from '../dinheiro/Chips.svelte';
-  import Icone from '../pecas/Icone.svelte';
   import type { Origem } from '../pecas/lugar';
   import Pin from '../pecas/Pin.svelte';
   import Pop from '../pecas/Pop.svelte';
@@ -58,7 +57,7 @@
     {#if mensagem && o}
       {const x = $derived(o)}
       <Mensagem texto={mensagem} />
-      <div class="linha quebra depois"><button class="bt cresce" onclick={(e) => { const alvo = e.currentTarget.getBoundingClientRect(); oncelular(x, { x: alvo.x, y: alvo.y, w: alvo.width, h: alvo.height }); }}><Icone nome="celular" t={18} />Levar para o celular</button><button class="bt solto" onclick={fecha}>Pronto</button></div>
+      <div class="linha quebra depois"><button class="bt cresce" onclick={(e) => { const alvo = e.currentTarget.getBoundingClientRect(); oncelular(x, { x: alvo.x, y: alvo.y, w: alvo.width, h: alvo.height }); }}>Levar para o celular</button><button class="bt solto" onclick={fecha}>Pronto</button></div>
     {:else if o}
       <Itens {o} />
       {#if o.situacao !== 'rascunho'}<p class="aviso">Este orçamento já foi enviado.</p>

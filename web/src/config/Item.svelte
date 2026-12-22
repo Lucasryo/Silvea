@@ -2,7 +2,6 @@
   import type { Snippet } from 'svelte';
   import { tick } from 'svelte';
   import { rota } from '../nucleo/rota.svelte';
-  import Icone from '../pecas/Icone.svelte';
   /** Uma linha de ajuste: o que é, o que muda e o valor de agora. Com `onabre`, a linha inteira é o botão. */
   interface Props { nome: string; diz?: string; id?: string; tom?: '' | 'atencao'; onabre?: ((e: MouseEvent) => void) | undefined; desligado?: boolean; children?: Snippet }
   const { nome, diz = '', id, tom = '', onabre, desligado = false, children }: Props = $props();
@@ -16,7 +15,7 @@
 
 {#snippet dentro()}<span class="cresce"><b>{nome}</b>{#if diz}<small class={tom}>{diz}</small>{/if}</span>{@render children?.()}{/snippet}
 
-{#if onabre}<button bind:this={no} class={['item', { chamado }]} disabled={desligado} onclick={onabre}>{@render dentro()}<Icone nome="dir" t={16} /></button>
+{#if onabre}<button bind:this={no} class={['item', { chamado }]} disabled={desligado} onclick={onabre}>{@render dentro()}</button>
 {:else}<div bind:this={no} class={['item', { chamado }]}>{@render dentro()}</div>{/if}
 
 <style>

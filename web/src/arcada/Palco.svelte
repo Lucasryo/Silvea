@@ -3,12 +3,11 @@
   import type { FaceDente } from '../nucleo/tipos';
   import { parado } from '../corpo/placa';
   import Icone from '../pecas/Icone.svelte';
-  import type { NomeIcone } from '../pecas/icones';
   import Segmento from '../pecas/Segmento.svelte';
   import { CenaBoca, type Alvo, type Vista } from './cena';
   import { TODOS, type Boca } from './dados';
 
-  export interface Rotulo { n: number; texto: string; icone: NomeIcone; tom: 'critico' | 'atencao' | 'neutro' | 'feito'; falta?: boolean }
+  export interface Rotulo { n: number; texto: string; tom: 'critico' | 'atencao' | 'neutro' | 'feito'; falta?: boolean }
   interface Props {
     boca: Boca;
     aberto: number | null;
@@ -40,7 +39,7 @@
   let fio = $state<SVGPathElement>();
 
   const cor = $derived.by((): [number, number, number] => {
-    const c = '#0F5C46';
+    const c = '#F9B52B';
     return [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255) as [number, number, number];
   });
   const alvo = $derived<Alvo>({ boca, aberto, dentro, raizes, brilha, cor });
@@ -155,7 +154,7 @@
       <div class={['margem', { some: aberto || !pronto }]} bind:this={margem} inert={Boolean(aberto) || !pronto}>
         {#each rotulos as r, i (r.n)}
           <button class={['rot', r.tom]} style:--i={i} aria-label="Dente {r.n}, {r.texto}. Abrir" onclick={(e) => onabre(r.n, e)} disabled={simples}
-            ><span><i><Icone nome={r.icone} t={18} /></i>{#if !simples}<b>{r.n}</b>{/if}<small>{r.texto}</small></span></button
+            ><span>{#if !simples}<b>{r.n}</b>{/if}<small>{r.texto}</small></span></button
           >
         {/each}
       </div>
@@ -251,35 +250,13 @@
     border: 1px solid var(--linha);
     border-radius: var(--r);
     background: #fff;
-    box-shadow: 0 8px 20px -10px rgb(20 32 27 / 0.3);
+    box-shadow: 0 8px 20px -10px rgb(20 20 22 / 0.3);
     animation: sobe 420ms calc(500ms + var(--i) * 70ms) var(--curva) backwards;
     transition: transform 220ms var(--curva), border-color 220ms;
   }
   .rot:hover:not(:disabled) span {
     transform: translateY(-2px);
     border-color: var(--linha-forte);
-  }
-  .rot i {
-    display: grid;
-    place-items: center;
-    width: 32px;
-    height: 32px;
-    flex: none;
-    border-radius: var(--r-p);
-    background: var(--nevoa);
-    color: var(--tinta-2);
-  }
-  .rot.critico i {
-    background: var(--critico-suave);
-    color: var(--critico);
-  }
-  .rot.atencao i {
-    background: var(--atencao-suave);
-    color: var(--atencao);
-  }
-  .rot.feito i {
-    background: var(--feito-suave);
-    color: var(--feito);
   }
   .rot b {
     font-size: 16px;
@@ -362,10 +339,6 @@
       max-width: 128px;
       min-height: var(--alvo);
       padding: 4px 9px 4px 5px;
-    }
-    .rot i {
-      width: 26px;
-      height: 26px;
     }
     .rot b {
       font-size: 14px;

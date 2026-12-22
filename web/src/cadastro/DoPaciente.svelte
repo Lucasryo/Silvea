@@ -6,7 +6,6 @@
   import { lista, primeiro } from '../nucleo/texto';
   import type { Id } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
-  import type { NomeIcone } from '../pecas/icones';
   import { origemDe, type Origem } from '../pecas/lugar';
   import { telefone } from '../pacientes/diz';
   import { BLOCOS, CONHECEU, nomeDoCampo, numaLinha, PARENTESCO, quemE, vazio, type Bloco, type FichaBase } from './campos';
@@ -28,9 +27,9 @@
   const busca = (): Promise<void> => le<Ficha>(rotaDaFicha).then((x) => { f = x; erro = ''; }, (e: unknown) => void (erro = recado(e)));
   onMount(() => void busca());
   const s = (k: string): string => (typeof f?.[k] === 'string' ? (f[k] as string) : '');
-  const ORDEM: { b: Bloco; icone: NomeIcone }[] = [
-    { b: 'endereco', icone: 'casa' }, { b: 'emergencia', icone: 'telefone' }, { b: 'responsavel', icone: 'gente' },
-    { b: 'convenio', icone: 'carteira' }, { b: 'pessoa', icone: 'pessoa' }, { b: 'conheceu', icone: 'coracao' },
+  const ORDEM: { b: Bloco;  }[] = [
+    { b: 'endereco',  }, { b: 'emergencia',  }, { b: 'responsavel',  },
+    { b: 'convenio',  }, { b: 'pessoa',  }, { b: 'conheceu',  },
   ];
   function diz(b: Bloco): string {
     if (b === 'endereco') return numaLinha(f!) || 'Endereço pela metade';
@@ -49,11 +48,11 @@
 </script>
 
 {#if f}
-  {#if f.junto_de}<p class="faixa"><Icone nome="gente" t={18} />Esta ficha foi juntada à de {f.junto_de.nome}. <a href="/pacientes/{f.junto_de.id}">Abrir a que ficou</a></p>
+  {#if f.junto_de}<p class="faixa">Esta ficha foi juntada à de {f.junto_de.nome}. <a href="/pacientes/{f.junto_de.id}">Abrir a que ficou</a></p>
   {:else if f.falecido_em}<p class="faixa">Falecimento em {diaCheio(f.falecido_em)}. Nenhuma mensagem sai para esta ficha.{#if edita} <button class="trecho" onclick={(e) => (pop = { q: 'situacao', de: origemDe(e) })}>Corrigir</button>{/if}</p>
   {:else if !f.ativo}<p class="faixa">Esta ficha está parada.{#if edita} <button class="trecho" onclick={(e) => (pop = { q: 'situacao', de: origemDe(e) })}>Voltar a usar</button>{/if}</p>{/if}
   {#if menor.length && edita}
-    <button class="chama carta sobe" onclick={(e) => (pop = { q: 'responsavel', faltam: menor, de: origemDe(e) })}><Icone nome="gente" t={20} /><span class="cresce"><b>{primeiro(nome)} tem {anos(f.idade)}. Quem responde?</b><small>Falta {lista(menor.map(nomeDoCampo))}. Sai no termo e na nota.</small></span><Icone nome="dir" t={18} /></button>
+    <button class="chama carta sobe" onclick={(e) => (pop = { q: 'responsavel', faltam: menor, de: origemDe(e) })}><span class="cresce"><b>{primeiro(nome)} tem {anos(f.idade)}. Quem responde?</b><small>Falta {lista(menor.map(nomeDoCampo))}. Sai no termo e na nota.</small></span></button>
   {/if}
   {#if s('observacao')}
     <button class="post sobe" disabled={!edita} onclick={(e) => (pop = { q: 'recado', faltam: [], de: origemDe(e) })}><span class="so-leitor">Recado de balcão: </span>{s('observacao')}</button>
@@ -61,15 +60,15 @@
   <ul>
     {#each cheios as o, i (o.b)}
       <li class="sobe" style:--i={i}>
-        <button class="ver" disabled={!edita} onclick={(e) => (pop = { q: o.b, faltam: o.b === 'endereco' ? nota : o.b === 'responsavel' ? menor : [], de: origemDe(e) })}><i><Icone nome={o.icone} t={17} /></i><span class="cresce">{diz(o.b)}{#if o.b === 'endereco' && nota.length}<small class="para">Para a nota fiscal falta {lista(nota.map(nomeDoCampo))}</small>{/if}</span>{#if edita}<Icone nome="lapis" t={16} />{/if}</button>
-        {#if fones[o.b] && s(fones[o.b]!)}<a class="bt so" href="tel:{s(fones[o.b]!).replace(/\D/g, '')}" aria-label="Ligar para {telefone(s(fones[o.b]!))}"><Icone nome="telefone" t={18} /></a>{/if}
+        <button class="ver" disabled={!edita} onclick={(e) => (pop = { q: o.b, faltam: o.b === 'endereco' ? nota : o.b === 'responsavel' ? menor : [], de: origemDe(e) })}><span class="cresce">{diz(o.b)}{#if o.b === 'endereco' && nota.length}<small class="para">Para a nota fiscal falta {lista(nota.map(nomeDoCampo))}</small>{/if}</span>{#if edita}{/if}</button>
+        {#if fones[o.b] && s(fones[o.b]!)}<a class="bt so" href="tel:{s(fones[o.b]!).replace(/\D/g, '')}" aria-label="Ligar para {telefone(s(fones[o.b]!))}"><Icone nome="telefone" /></a>{/if}
       </li>
     {/each}
   </ul>
   {#if edita}
     <div class="convites" role="group" aria-label="Acrescentar à ficha">
-      {#each faltos as o (o.b)}<button class="pilula" onclick={(e) => (pop = { q: o.b, faltam: [], de: origemDe(e) })}><Icone nome="mais" t={15} />{BLOCOS[o.b].nome}</button>{/each}
-      {#if !s('observacao')}<button class="pilula" onclick={(e) => (pop = { q: 'recado', faltam: [], de: origemDe(e) })}><Icone nome="mais" t={15} />Recado de balcão</button>{/if}
+      {#each faltos as o (o.b)}<button class="pilula" onclick={(e) => (pop = { q: o.b, faltam: [], de: origemDe(e) })}>{BLOCOS[o.b].nome}</button>{/each}
+      {#if !s('observacao')}<button class="pilula" onclick={(e) => (pop = { q: 'recado', faltam: [], de: origemDe(e) })}>Recado de balcão</button>{/if}
       {#if f.ativo && !f.falecido_em}<button class="bt solto" onclick={(e) => (pop = { q: 'situacao', de: origemDe(e) })}>Parar de usar esta ficha</button>{/if}
     </div>
   {/if}
@@ -107,14 +106,6 @@
   }
   .ver:hover:not(:disabled) {
     background: var(--nevoa);
-  }
-  i {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: 20px;
-    height: 24px;
-    color: var(--tinta-3);
   }
   .ver > :global(svg) {
     color: var(--tinta-3);

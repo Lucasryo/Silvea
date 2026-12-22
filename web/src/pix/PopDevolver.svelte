@@ -8,7 +8,6 @@
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import type { Centavos, Id } from '../nucleo/tipos';
-  import Icone from '../pecas/Icone.svelte';
   import type { Origem } from '../pecas/lugar';
   import Pin from '../pecas/Pin.svelte';
   import Pop from '../pecas/Pop.svelte';
@@ -57,7 +56,7 @@
     <div class="pilha">
       {#if voltou}
         <DoPagamento p={{ id: voltou.id, valor: voltou.valor, dia: voltou.dia, paciente: voltou.paciente, volta: true }} forte />
-        {#if a?.nota && sessao.pode('VerFinanceiro')}<button class="bt todo" onclick={() => { fecha(); rota.vai('/notas'); }}><Icone nome="papel" t={17} />Ir para as notas</button>{/if}
+        {#if a?.nota && sessao.pode('VerFinanceiro')}<button class="bt todo" onclick={() => { fecha(); rota.vai('/notas'); }}>Ir para as notas</button>{/if}
         <button class="bt solto todo" onclick={fecha}>Pronto</button>
       {:else if a && !a.resta}<p class="apoio">Este dinheiro já foi devolvido inteiro.</p><button class="bt todo" onclick={fecha}>Fechar</button>
       {:else if a}
@@ -66,7 +65,7 @@
         <Chips nome="Por onde volta" opcoes={FORMAS} valor={forma} onmuda={(f) => (forma = f)} />
         <section>
           <h3>O que fica</h3>
-          <ul>{#each a.fica as t (t)}<li><Icone nome="cadeado" t={15} /><span>{t}</span></li>{/each}</ul>
+          <ul>{#each a.fica as t (t)}<li><span>{t}</span></li>{/each}</ul>
         </section>
         <label class="campo"><span>Por quê?</span><input class="entrada" maxlength="200" placeholder="A consulta não aconteceu" bind:value={motivo} /></label>
         <Pin acao="Devolver{valor && !passa ? ` ${reais(valor)}` : ''}" {pronto} onassina={devolve} />

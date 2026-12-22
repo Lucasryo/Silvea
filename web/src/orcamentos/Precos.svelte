@@ -115,7 +115,7 @@
             {#if edita?.id === p.id && edita.campo === 'preco'}<input class="entrada preco" inputmode="decimal" aria-label="Preço de {p.nome}" bind:value={edita.texto} onkeydown={(e) => tecla(e, p)} onblur={() => fim(p, true)} {@attach foca} />
             {:else if pode && !guardado}<button class="preco" aria-label="Mudar o preço de {p.nome}, hoje {reais(p.preco)}" onclick={() => (edita = { id: p.id, campo: 'preco', texto: noCampo(p.preco) })}>{reais(p.preco)}</button>
             {:else}<span class="preco">{reais(p.preco)}</span>{/if}
-            {#if pode}<button class="bt solto so" disabled={indo === p.id} aria-label={guardado ? `Voltar ${p.nome} para a tabela` : `Tirar ${p.nome} da tabela`} onclick={() => grava(p, { ativo: guardado }, guardado ? `${p.nome}: de volta à tabela` : `${p.nome}: fora da tabela. O histórico continua`)}><Icone nome={guardado ? 'volta' : 'x'} t={16} /></button>{/if}
+            {#if pode}<button class="bt solto so" disabled={indo === p.id} aria-label={guardado ? `Voltar ${p.nome} para a tabela` : `Tirar ${p.nome} da tabela`} onclick={() => grava(p, { ativo: guardado }, guardado ? `${p.nome}: de volta à tabela` : `${p.nome}: fora da tabela. O histórico continua`)}><Icone nome={guardado ? 'volta' : 'x'} /></button>{/if}
           </li>
         {:else}<li class="apoio">Nada com esse nome.</li>{/each}
         {#if pode && !busca}
@@ -128,7 +128,7 @@
       <section>
         <div class="topo"><h2>Convênios</h2><p class="apoio">Aparecem nas guias, no caixa e nas regras de repasse.</p></div>
         <ul class="lista">
-          {#each ordena(c.dado ?? []) as x, i (x.id)}<li class={['sobe', { guardado: !x.ativo }]} style:--i={i}><span class="cresce nome">{x.nome}{#if !x.ativo}<small>guardado</small>{/if}</span>{#if pode}<button class="bt solto so" aria-label={x.ativo ? `Guardar ${x.nome}` : `Voltar ${x.nome}`} onclick={() => convenio(x, { ativo: !x.ativo })}><Icone nome={x.ativo ? 'x' : 'volta'} t={16} /></button>{/if}</li>
+          {#each ordena(c.dado ?? []) as x, i (x.id)}<li class={['sobe', { guardado: !x.ativo }]} style:--i={i}><span class="cresce nome">{x.nome}{#if !x.ativo}<small>guardado</small>{/if}</span>{#if pode}<button class="bt solto so" aria-label={x.ativo ? `Guardar ${x.nome}` : `Voltar ${x.nome}`} onclick={() => convenio(x, { ativo: !x.ativo })}><Icone nome={x.ativo ? 'x' : 'volta'} /></button>{/if}</li>
           {:else}<li class="apoio">{c.erro || 'Nenhum convênio ainda.'}</li>{/each}
           {#if pode}<li><form class="novo" onsubmit={(e) => { e.preventDefault(); if (novo.conv.trim().length > 1) void convenio(null, {}); }}><input class="entrada" maxlength="120" placeholder="Novo convênio" aria-label="Nome do novo convênio" bind:value={novo.conv} /><button class="bt">Incluir</button></form></li>{/if}
         </ul>

@@ -12,7 +12,6 @@
   import { parado } from '../nucleo/parado.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { diaFalado, MESES } from '../nucleo/tempo';
-  import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Osso from '../pecas/novas/Osso.svelte';
 
@@ -73,7 +72,7 @@
         <div class="semana"><Semana v={h.dias} pode={cuida} onmudou={(n) => (h = { dias: n.dias, feriados: n.feriados.length ? n.feriados : h!.feriados })} /></div>
       </Grupo>
       <Grupo titulo="Dias fechados">
-        {#snippet acao()}{#if cuida}<button class="bt solto" onclick={(e) => (pop = { q: 'feriado', de: origemDe(e) })}><Icone nome="mais" t={16} />Fechar um dia</button>{/if}{/snippet}
+        {#snippet acao()}{#if cuida}<button class="bt solto" onclick={(e) => (pop = { q: 'feriado', de: origemDe(e) })}>Fechar um dia</button>{/if}{/snippet}
         {#each h.feriados as f, i (f.dia)}
           <Item nome={f.nome} diz="{data(f.dia)}, {diaFalado(f.dia, sessao.hoje).split(',')[0]}" id={i ? undefined : 'feriados'}>{#if cuida}<button class="bt solto" aria-label="Abrir em {data(f.dia)}" onclick={() => reabre(f)}>Abrir</button>{/if}</Item>
         {:else}<Item id="feriados" nome="Nenhum daqui para a frente" diz="Num dia fechado, a agenda não aceita horário." />{/each}

@@ -38,15 +38,15 @@
         <button type="button" class="punho" data-punho aria-label="{x.nome}, {i + 1}º de {dentro.length}. Arraste, ou use as setas, para mudar a ordem">{i + 1}</button>
         <span class="nome"><Campo valor={x.nome} nome="Nome de {x.nome}" onmuda={(t) => renomeia(x, t)} /></span>
         {@render extra?.(x)}
-        <button type="button" class="bt solto so" aria-label="Tirar {x.nome} de uso" disabled={dentro.length <= minimo} title={dentro.length <= minimo ? porque : undefined} onclick={() => c.muda(q, x, { ativo: false } as never, `${x.nome} saiu de uso.`)}><Icone nome="x" t={16} /></button>
+        <button type="button" class="bt solto so" aria-label="Tirar {x.nome} de uso" disabled={dentro.length <= minimo} title={dentro.length <= minimo ? porque : undefined} onclick={() => c.muda(q, x, { ativo: false } as never, `${x.nome} saiu de uso.`)}><Icone nome="x" /></button>
       </li>
     {:else}<li class="nada">{vazio}</li>{/each}
   </ul>
   <form onsubmit={(e) => { e.preventDefault(); void cria(novo); }}>
     <input class="entrada" maxlength="80" aria-label={um} placeholder={dica} autocomplete="off" bind:value={novo} />
-    <button class="bt" disabled={indo || novo.trim().length < 2}><Icone nome="mais" t={16} />Incluir</button>
+    <button class="bt" disabled={indo || novo.trim().length < 2}>Incluir</button>
   </form>
-  {#if livres.length}<div class="sugere" role="group" aria-label="Sugestões">{#each livres as s (s)}<button type="button" class="bt solto" onclick={() => cria(s)}><Icone nome="mais" t={14} />{s}</button>{/each}</div>{/if}
+  {#if livres.length}<div class="sugere" role="group" aria-label="Sugestões">{#each livres as s (s)}<button type="button" class="bt solto" onclick={() => cria(s)}>{s}</button>{/each}</div>{/if}
   {#if fora.length}
     <details><summary>{fora.length === 1 ? '1 fora de uso' : `${fora.length} fora de uso`}</summary>
       <ul>{#each fora as x (x.id)}<li><span class="nome velho">{x.nome}</span><button type="button" class="bt solto" onclick={() => c.muda(q, x, { ativo: true } as never, `${x.nome} voltou.`)}>Voltar a usar</button></li>{/each}</ul>

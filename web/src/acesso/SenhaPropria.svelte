@@ -57,7 +57,7 @@
 </script>
 
 <main>
-  <header class="linha"><Logo t={30} /><strong>{eu.clinica.nome}</strong><span class="cresce"></span><button class="bt solto" onclick={() => sessao.sai()}><Icone nome="sair" t={16} />Sair</button></header>
+  <header class="linha"><Logo t={30} /><strong>{eu.clinica.nome}</strong><span class="cresce"></span><button class="bt solto" onclick={() => sessao.sai()}>Sair</button></header>
   <form onsubmit={guarda} novalidate>
     <div class="sobe"><h1>{primeiro(eu.usuario.nome)}, escolha a sua senha.</h1>
       <p class="chama">Quem cuida da equipe conhece a que você recebeu. A partir daqui, só você sabe.</p></div>

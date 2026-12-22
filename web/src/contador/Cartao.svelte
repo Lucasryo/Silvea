@@ -5,7 +5,6 @@
   import { le } from '../nucleo/api';
   import { sessao } from '../nucleo/sessao.svelte';
   import { plural } from '../nucleo/texto';
-  import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import { semRepasse } from '../repasses/sozinho';
   import { acertos, emUmaLinha, type Pasta } from './regra';
@@ -30,8 +29,7 @@
     <strong>Pasta do contador de {mesFalado(mes, sessao.hoje)}</strong>
     <small>{f.dado ? emUmaLinha(f.dado, sessao.hoje) : f.erro || 'Somando o mês'}</small>
   </span>
-  {#if f.dado && (n || f.dado.entrou || f.dado.saiu)}<span class={['etiqueta', n ? 'atencao' : 'feito']}><Icone nome={n ? 'alerta' : 'certo'} t={13} />{n ? `${plural(n, 'coisa', 'coisas')} a acertar` : 'Pronta para mandar'}</span>{/if}
-  <span class="vai"><Icone nome="dir" t={16} /></span>
+  {#if f.dado && (n || f.dado.entrou || f.dado.saiu)}<span class={['etiqueta', n ? 'atencao' : 'feito']}>{n ? `${plural(n, 'coisa', 'coisas')} a acertar` : 'Pronta para mandar'}</span>{/if}
 </button>
 {#if abre}<PopPasta {mes} pronta={f.dado} de={abre} onfecha={() => (abre = null)} />{/if}
 
@@ -55,9 +53,6 @@
   small {
     color: var(--tinta-2);
     font-size: 12.5px;
-  }
-  .vai {
-    color: var(--tinta-3);
   }
   /* A pasta de verdade: aba atrás, três folhas, frente. No toque as folhas sobem. */
   .pasta {
@@ -137,9 +132,6 @@
     }
     .pasta {
       order: 0;
-    }
-    .vai {
-      order: 2;
     }
     .etiqueta {
       order: 3;

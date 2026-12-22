@@ -53,10 +53,10 @@
     {#key atual.id}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div class={['faixa', { saindo: avisos.saindo }]} onpointerenter={() => avisos.segura()} onpointerleave={() => avisos.segue()}>
-        {#if atual.tom === 'ruim'}<span class="ruim"><Icone nome="alerta" t={18} /></span>{/if}
+        {#if atual.tom === 'ruim'}<span class="ruim"><Icone nome="alerta" /></span>{/if}
         <span>{atual.texto}</span>
         {#if atual.acao}<button onclick={() => avisos.age()}>{atual.acao.nome}</button>{/if}
-        <button class="fecha" aria-label="Fechar recado" onclick={() => avisos.fecha()}><Icone nome="x" t={16} /></button>
+        <button class="fecha" aria-label="Fechar recado" onclick={() => avisos.fecha()}><Icone nome="x" /></button>
       </div>
     {/key}
   {/if}

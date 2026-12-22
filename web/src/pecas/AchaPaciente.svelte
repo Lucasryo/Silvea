@@ -134,7 +134,7 @@
     padding: 6px;
     border: 1px solid var(--linha);
     border-radius: var(--r);
-    box-shadow: 0 8px 24px -12px rgb(20 32 27 / 0.2);
+    box-shadow: 0 8px 24px -12px rgb(20 20 22 / 0.2);
     animation: sobe 200ms var(--curva);
   }
   li {

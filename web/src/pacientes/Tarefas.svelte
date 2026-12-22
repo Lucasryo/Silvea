@@ -45,7 +45,7 @@
     <h2>A fazer</h2>
     <ul>
       {#each l as t (t.id)}
-        <li><button class="bt so" aria-label="Marcar como feita: {t.texto}" disabled={indo === t.id} onclick={() => faz(t)}><Icone nome="certo" t={16} /></button><p><b>{t.texto}</b><small class={{ passou: t.prazo && Date.parse(t.prazo) < sessao.agora }}>{diz(t)}</small></p></li>
+        <li><button class="bt so" aria-label="Marcar como feita: {t.texto}" disabled={indo === t.id} onclick={() => faz(t)}><Icone nome="certo" /></button><p><b>{t.texto}</b><small class={{ passou: t.prazo && Date.parse(t.prazo) < sessao.agora }}>{diz(t)}</small></p></li>
       {/each}
     </ul>
   </section>

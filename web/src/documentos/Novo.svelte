@@ -97,7 +97,7 @@
     {#if previa}{#key previa.modelo_id}<div class="troca"><Folha d={previa} clinica={sessao.clinica!} base={previa.base} titulo={previa.titulo} {sozinhos} /></div>{/key}{:else}<Osso n={6} />{/if}
   {/snippet}
   {#snippet lado()}
-    <div><button class="bt solto volta" onclick={() => rota.vai('/documentos')}><Icone nome="esq" t={18} />Documentos</button><h1>Documento novo</h1></div>
+    <div><button class="bt solto volta" onclick={() => rota.vai('/documentos')}><Icone nome="esq" />Documentos</button><h1>Documento novo</h1></div>
     <section class="bandeja" aria-labelledby="t-quem">
       <header><h2 id="t-quem" class="cresce">Para quem</h2>{#if quem}<button class="bt solto" onclick={() => (quem = null)}>Trocar</button>{/if}</header>
       <div class="miolo" {@attach mira}>

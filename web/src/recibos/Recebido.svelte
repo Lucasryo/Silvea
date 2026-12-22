@@ -1,6 +1,5 @@
 <script lang="ts">
   import { reais } from '../nucleo/dinheiro';
-  import Icone from '../pecas/Icone.svelte';
   import DoPagamento from './DoPagamento.svelte';
   import type { Pago } from './tipos';
 
@@ -9,7 +8,7 @@
 </script>
 
 <div class="pilha sobe">
-  <p class="ok" role="status"><Icone nome="certo" t={22} /><span><b>{reais(p.valor)} recebidos</b><small>{diz}</small></span></p>
+  <p class="ok" role="status"><span><b>{reais(p.valor)} recebidos</b><small>{diz}</small></span></p>
   <DoPagamento {p} forte />
   <button class="bt todo" onclick={fecha}>Pronto</button>
 </div>

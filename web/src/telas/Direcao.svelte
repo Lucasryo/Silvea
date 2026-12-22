@@ -20,7 +20,6 @@
   import { plural } from '../nucleo/texto';
   import type { Centavos } from '../nucleo/tipos';
   import type { Opinioes } from '../relatorios/tipos';
-  import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Faixa from '../pecas/novas/Faixa.svelte';
   import { naLinha } from '../pecas/novas/linha';
@@ -69,7 +68,7 @@
 <Faixa>
   <EscolheMes {mes} max={mesDe(sessao.hoje)} onmuda={(m) => { mes = m; void f.busca(); }} />
   <span class="cresce"></span>
-  <button class="bt" aria-pressed={esconde} onclick={vira}><Icone nome="olho" t={17} />{esconde ? 'Mostrar' : 'Esconder'}<span class="so-leitor"> os valores</span></button>
+  <button class="bt" aria-pressed={esconde} onclick={vira}>{esconde ? 'Mostrar' : 'Esconder'}<span class="so-leitor"> os valores</span></button>
 </Faixa>
 
 <div class="pagina">
@@ -175,7 +174,7 @@
   }
   .principal:hover :global(.valor),
   .tres button:hover :global(.valor) {
-    color: var(--cor);
+    color: var(--tinta);
   }
   .porque {
     margin: 2px 0 10px;
@@ -186,7 +185,7 @@
     padding: 4px;
     margin: -4px 0;
     border-radius: 6px;
-    color: var(--cor);
+    color: var(--tinta);
     font-weight: 550;
   }
   .como:hover {

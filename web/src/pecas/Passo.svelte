@@ -13,9 +13,9 @@
 </script>
 
 <div class="passo" role="group" aria-label={nome}>
-  <button type="button" aria-label="{nome}: menos" disabled={!menos} onclick={onmenos}><Icone nome="menos" t={18} /></button>
+  <button type="button" aria-label="{nome}: menos" disabled={!menos} onclick={onmenos}><Icone nome="menos" /></button>
   <output aria-live="polite">{texto}</output>
-  <button type="button" aria-label="{nome}: mais" disabled={!mais} onclick={onmais}><Icone nome="mais" t={18} /></button>
+  <button type="button" aria-label="{nome}: mais" disabled={!mais} onclick={onmais}><Icone nome="mais" /></button>
 </div>
 
 <style>

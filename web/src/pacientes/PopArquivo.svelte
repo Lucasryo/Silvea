@@ -79,10 +79,10 @@
   {#snippet children(fecha)}
     <div class="dois">
       <div class={['palco', { grande }]}>
-        {#if ver?.tipo === 'pdf' && !navigator.pdfViewerEnabled}<div class="semvisor"><Icone nome="documento" t={40} /><p>Este navegador não mostra PDF aqui dentro.</p><a class="bt tinta" href={ver.url} target="_blank" rel="noopener">Abrir em outra aba</a></div>
+        {#if ver?.tipo === 'pdf' && !navigator.pdfViewerEnabled}<div class="semvisor"><p>Este navegador não mostra PDF aqui dentro.</p><a class="bt tinta" href={ver.url} target="_blank" rel="noopener">Abrir em outra aba</a></div>
         {:else if ver?.tipo === 'pdf'}<iframe src="{ver.url}#navpanes=0&view=FitH" title={a.titulo}></iframe>
         {:else if ver}<button aria-label={grande ? 'Ver inteiro' : 'Ver de perto'} onclick={() => (grande = !grande)}><img class="surge" src={ver.url} alt={a.titulo} /></button>
-        {:else if erro}<p class="erro">{erro}</p>{:else}<span class="girando"><Icone nome="historia" /></span>{/if}
+        {:else if erro}<p class="erro">{erro}</p>{:else}<span class="girando"></span>{/if}
       </div>
       <aside>
         {#if modo === 'resultado'}{#await import('./Resultado.svelte') then { default: Resultado }}<Resultado id={paciente} anexo={a} onvolta={() => (modo = '')} onpronto={(x) => { onmudou(); avisos.mostra(`${x.nome} entrou na linha do tempo.`, () => void pede('POST', `/exames/${x.id}/retirar`, { versao: x.versao, motivo: 'Desfeito logo depois de guardar' }).then(onmudou, (e: unknown) => avisos.ruim(recado(e)))); fecha(); }} />{/await}
@@ -91,7 +91,7 @@
           <div class="pilha">
             {#if a.excluido_em}<p class="nota">Retirado: {a.excluido_motivo}</p><button class="bt tinta todo" onclick={() => pede('POST', `/anexos/${a.id}/voltar`, { versao: a.versao }).then(() => { onmudou(); avisos.mostra('Arquivo de volta.'); fecha(); }, (e: unknown) => avisos.ruim(recado(e)))}>Trazer de volta</button>
             {:else}
-              {#if a.tipo !== 'documento' && a.tipo !== 'foto' && sessao.pode('EditarProntuario')}<button class="bt tinta todo" onclick={() => (modo = 'resultado')}><Icone nome="barras" t={18} />Escrever os resultados</button>{/if}
+              {#if a.tipo !== 'documento' && a.tipo !== 'foto' && sessao.pode('EditarProntuario')}<button class="bt tinta todo" onclick={() => (modo = 'resultado')}>Escrever os resultados</button>{/if}
               {#if muda}
                 <label class="campo"><span>Nome</span><input class="entrada" maxlength="160" value={a.titulo} onchange={(e) => e.currentTarget.value.trim() ? void guarda({ titulo: e.currentTarget.value.trim() }) : (e.currentTarget.value = a.titulo)} /></label>
                 <div class="linha quebra" role="radiogroup" aria-label="Tipo">{#each Object.entries(TIPO) as [v, t] (v)}{#if v !== 'documento' || sessao.pode('EditarPaciente')}<button class="pilula" role="radio" aria-checked={a.tipo === v} onclick={() => a.tipo !== v && void guarda({ tipo: v as TipoAnexo })}>{t}</button>{/if}{/each}</div>
@@ -100,10 +100,10 @@
             {/if}
             <p class="apoio">Enviado por {a.enviado_por_nome}, {diaFalado(partes(a.enviado_em, sessao.fuso).dia, sessao.hoje)}. {a.formato.toUpperCase()}, {tamanho(a.tamanho)}.</p>
             <div class="linha quebra">
-              {#if ver}<a class="bt" href={ver.url} target="_blank" rel="noopener"><Icone nome="amplia" t={18} />Abrir em outra aba</a><button class="bt" onclick={() => ver && guardaNoAparelho(ver.blob, `${a.titulo}.${a.formato}`)}><Icone nome="baixa" t={18} />Baixar</button>{/if}
+              {#if ver}<a class="bt" href={ver.url} target="_blank" rel="noopener">Abrir em outra aba</a><button class="bt" onclick={() => ver && guardaNoAparelho(ver.blob, `${a.titulo}.${a.formato}`)}>Baixar</button>{/if}
               {#if muda && !a.excluido_em}<button class="bt solto critico" onclick={() => (modo = 'retira')}>Retirar</button>{/if}
             </div>
-            {#if l.length > 1}<div class="linha larga passa"><button class="bt so" aria-label="Anterior" onclick={() => anda(-1)}><Icone nome="esq" t={18} /></button><span class="miudo">{vez + 1} de {l.length}</span><button class="bt so" aria-label="Próximo" onclick={() => anda(1)}><Icone nome="dir" t={18} /></button></div>{/if}
+            {#if l.length > 1}<div class="linha larga passa"><button class="bt so" aria-label="Anterior" onclick={() => anda(-1)}><Icone nome="esq" /></button><span class="miudo">{vez + 1} de {l.length}</span><button class="bt so" aria-label="Próximo" onclick={() => anda(1)}><Icone nome="dir" /></button></div>{/if}
           </div>
         {/if}
       </aside>

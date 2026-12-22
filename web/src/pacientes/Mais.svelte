@@ -4,8 +4,6 @@
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import type { Paciente } from '../nucleo/tipos';
-  import Icone from '../pecas/Icone.svelte';
-  import type { NomeIcone } from '../pecas/icones';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
   import PopLink from '../pecas/PopLink.svelte';
@@ -18,18 +16,18 @@
   const itens = $derived(
     (
       [
-        [sessao.pode('EditarAgenda') && sessao.tem('agendamento_online'), 'agenda', 'Mandar para marcar sozinho', 'marcar'],
-        [sessao.pode('Prescrever'), 'receita', 'Fazer uma receita', () => { pedidos.receita = { paciente: eu, atendimento_id: null, frases: [] }; rota.vai('/receita'); }],
-        [sessao.pode('VerDocumentos'), 'documento', 'Fazer um documento', () => rota.vai(`/documentos/novo?paciente=${p.id}`)],
-        [sessao.pode('ReceberNoBalcao') || sessao.pode('EditarFinanceiro') || sessao.pode('VerFinanceiro'), 'nota', 'Recibo para o imposto de renda', 'anual'],
-        [sessao.tem('recados'), 'conversa', 'Mandar recado à equipe', () => { pedidos.recado = eu; rota.vai('/interno'); }],
-        [sessao.tem('recados'), 'certo', 'Criar uma tarefa', 'tarefa'],
-        [sessao.pode('EditarPaciente') && !p.junto_de, 'gente', 'Juntar com outra ficha', 'juntar'],
-        [true, 'papel', 'Imprimir a ficha', 'papel'],
-        [true, 'baixa', 'Levar tudo da ficha', 'levar'],
-        [true, 'historia', 'O que mudou nesta ficha', 'mudou'],
-        [sessao.pode('VerAuditoria'), 'olho', 'Quem abriu o prontuário', 'viu'],
-      ] as [boolean, NomeIcone, string, Q | (() => void)][]
+        [sessao.pode('EditarAgenda') && sessao.tem('agendamento_online'), 'Mandar para marcar sozinho', 'marcar'],
+        [sessao.pode('Prescrever'), 'Fazer uma receita', () => { pedidos.receita = { paciente: eu, atendimento_id: null, frases: [] }; rota.vai('/receita'); }],
+        [sessao.pode('VerDocumentos'), 'Fazer um documento', () => rota.vai(`/documentos/novo?paciente=${p.id}`)],
+        [sessao.pode('ReceberNoBalcao') || sessao.pode('EditarFinanceiro') || sessao.pode('VerFinanceiro'), 'Recibo para o imposto de renda', 'anual'],
+        [sessao.tem('recados'), 'Mandar recado à equipe', () => { pedidos.recado = eu; rota.vai('/interno'); }],
+        [sessao.tem('recados'), 'Criar uma tarefa', 'tarefa'],
+        [sessao.pode('EditarPaciente') && !p.junto_de, 'Juntar com outra ficha', 'juntar'],
+        [true, 'Imprimir a ficha', 'papel'],
+        [true, 'Levar tudo da ficha', 'levar'],
+        [true, 'O que mudou nesta ficha', 'mudou'],
+        [sessao.pode('VerAuditoria'), 'Quem abriu o prontuário', 'viu'],
+      ] as [boolean, string, Q | (() => void)][]
     ).filter((x) => x[0]),
   );
 </script>
@@ -38,7 +36,7 @@
   <Pop titulo="Mais ações" limpo {de} largura={276} {onfecha}>
     {#snippet children(fecha)}
       <div class="itens" role="group" aria-label="Mais ações">
-        {#each itens as [, i, t, f], n (t)}<button data-foco={n ? undefined : true} onclick={() => { if (typeof f === 'string') q = f; else { fecha(); f(); } }}><Icone nome={i} t={18} />{t}</button>{/each}
+        {#each itens as [, t, f], n (t)}<button data-foco={n ? undefined : true} onclick={() => { if (typeof f === 'string') q = f; else { fecha(); f(); } }}>{t}</button>{/each}
       </div>
     {/snippet}
   </Pop>

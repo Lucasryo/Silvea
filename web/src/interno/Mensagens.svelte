@@ -8,7 +8,6 @@
   import { alta, diaFalado, partes } from '../nucleo/tempo';
   import { plural, primeiro } from '../nucleo/texto';
   import type { Id } from '../nucleo/tipos';
-  import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import { naLinha } from '../pecas/novas/linha';
   import Osso from '../pecas/novas/Osso.svelte';
@@ -81,10 +80,10 @@
 
 {#snippet folha(x: Mensagem, depois: () => void)}
   <div class="pilha">
-    <p class="linha larga quebra"><b>{#if x.paciente?.id}<Pessoa id={x.paciente.id} nome={nomeDe(x)} />{:else}{nomeDe(x)}{/if}</b>{#if x.telefone}<a class="tel" href="tel:{x.telefone.replace(/\D/g, '')}"><Icone nome="telefone" t={16} />{x.telefone}</a>{:else}<span class="etiqueta atencao">Sem telefone na ficha</span>{/if}</p>
+    <p class="linha larga quebra"><b>{#if x.paciente?.id}<Pessoa id={x.paciente.id} nome={nomeDe(x)} />{:else}{nomeDe(x)}{/if}</b>{#if x.telefone}<a class="tel" href="tel:{x.telefone.replace(/\D/g, '')}">{x.telefone}</a>{:else}<span class="etiqueta atencao">Sem telefone na ficha</span>{/if}</p>
     <p class="balao">{x.texto}</p>
     {#if x.paciente_aceita === null}<p class="miudo">Ninguém perguntou a {primeiro(nomeDe(x))} se aceita mensagens. Aproveite para perguntar.</p>{:else if !x.paciente_aceita}<p class="etiqueta critico">Pediu para não receber mensagens</p>{/if}
-    <button class={['bt todo', { tinta: copiada !== x.id }]} onclick={() => copia(x)}><Icone nome={copiada === x.id ? 'certo' : 'copia'} t={17} />{copiada === x.id ? 'Copiada' : 'Copiar mensagem'}</button>
+    <button class={['bt todo', { tinta: copiada !== x.id }]} onclick={() => copia(x)}>{copiada === x.id ? 'Copiada' : 'Copiar mensagem'}</button>
     <div class="linha"><button class={['bt cresce', { tinta: copiada === x.id }]} onclick={() => { depois(); void passa(x, 'enviada'); }}>Já mandei</button><button class="bt cresce" onclick={() => { depois(); void passa(x, 'cancelar'); }}>Não precisa</button></div>
   </div>
 {/snippet}

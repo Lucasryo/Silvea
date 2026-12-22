@@ -16,7 +16,7 @@
   {#snippet children(fecha)}
     {#if campos.length > 9}<input class="entrada" type="search" placeholder="Achar" aria-label="Achar um campo" data-foco bind:value={busca} />{/if}
     <ul>
-      {#each vista as c (c.id)}<li><button aria-pressed={atual === c.id} onclick={() => { onescolhe(c.id); fecha(); }}><span class="cresce">{c.nome}</span>{#if atual === c.id}<Icone nome="certo" t={16} />{:else if usados.includes(c.id)}<small>já é outra coluna</small>{/if}</button></li>{/each}
+      {#each vista as c (c.id)}<li><button aria-pressed={atual === c.id} onclick={() => { onescolhe(c.id); fecha(); }}><span class="cresce">{c.nome}</span>{#if atual === c.id}<Icone nome="certo" />{:else if usados.includes(c.id)}<small>já é outra coluna</small>{/if}</button></li>{/each}
       <li><button aria-pressed={atual === null} onclick={() => { onescolhe(null); fecha(); }}><span class="cresce">Não trazer esta coluna</span></button></li>
     </ul>
   {/snippet}

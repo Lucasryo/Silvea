@@ -81,7 +81,7 @@
           {#each achadas as f, i (f.atalho)}
             <li class="linha sobe" style:--i={Math.min(i, 8)}>
               <button class="item cresce" onclick={() => { fecha(); setTimeout(() => onfrase(f.texto), 150); }}><b>/{f.atalho}</b><small>{f.texto}</small></button>
-              {#if f.minha}<button class="bt so solto" aria-label="Apagar /{f.atalho}" onclick={() => apaga(f)}><Icone nome="lixo" t={18} /></button>{/if}
+              {#if f.minha}<button class="bt so solto" aria-label="Apagar /{f.atalho}" onclick={() => apaga(f)}><Icone nome="lixo" /></button>{/if}
             </li>
           {:else}<li class="apoio">Nenhuma com esse nome. Selecione um trecho do texto e volte aqui para guardar.</li>{/each}
         </ul>

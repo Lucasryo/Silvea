@@ -59,12 +59,12 @@
       <input bind:this={campo} {id} class="entrada" type={tipo} maxlength={tipo === 'date' ? undefined : maximo} autocomplete="off" bind:value={texto} aria-invalid={erro ? 'true' : undefined} aria-describedby={erro ? `${id}e` : undefined}
         oninput={() => arruma && (texto = arruma(texto))}
         onkeydown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); void volta(); } }} />
-      <button class="bt tinta" disabled={indo}>Guardar</button><button type="button" class="bt solto so" aria-label="Não mudar {nome.toLowerCase()}" onclick={volta}><Icone nome="x" t={18} /></button>
+      <button class="bt tinta" disabled={indo}>Guardar</button><button type="button" class="bt solto so" aria-label="Não mudar {nome.toLowerCase()}" onclick={volta}><Icone nome="x" /></button>
     </span>
     {#if erro}<p class="erro" id="{id}e" role="alert">{erro}</p>{/if}
   </form>
 {:else if pode}
-  <button bind:this={botao} class="ver" onclick={abre}><span>{nome}</span><b class={{ falta: !valor, ruim }}>{valor ? (mostra ?? valor) : vazio}</b><Icone nome="lapis" t={16} /></button>
+  <button bind:this={botao} class="ver" onclick={abre}><span>{nome}</span><b class={{ falta: !valor, ruim }}>{valor ? (mostra ?? valor) : vazio}</b></button>
 {:else}
   <p class="ver"><span>{nome}</span><b class={{ ruim }}>{valor ? (mostra ?? valor) : 'não informado'}</b></p>
 {/if}

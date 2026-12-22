@@ -3,7 +3,6 @@
   import { copia } from '../nucleo/guarda';
   import { avisos } from '../nucleo/avisos.svelte';
   import type { Tarefa } from '../gestao/tipos';
-  import Icone from '../pecas/Icone.svelte';
   import { cria, lida, quandoVence } from './tarefas';
 
   /** Um campo só, sempre à mão: o telefone tocou, escreve, Enter. O prazo sai da própria frase. */
@@ -31,7 +30,7 @@
 </script>
 
 <form onsubmit={guarda} class={{ cheio: texto }}>
-  <Icone nome="lapis" t={18} />
+  
   <input aria-label="Anotar uma tarefa para você" placeholder={dica} maxlength="300" bind:value={texto} oninput={() => rascunho.poe(texto)} />
   {#if l.prazo}<span class="etiqueta cor surge">{quandoVence(l.prazo)}</span>{/if}
   {#if texto}<button class="bt tinta surge" disabled={!l.texto || indo}>Anotar</button>{/if}

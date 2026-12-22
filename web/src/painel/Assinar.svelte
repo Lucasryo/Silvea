@@ -46,7 +46,7 @@
   <button class="cartao falta sobe" onclick={(e) => (de = origemDe(e))}>
     <svg viewBox="0 0 64 28" width="64" height="28" aria-hidden="true"><path pathLength="1" d="M3 20c6-14 12-18 13-12 1 5-8 14-4 14s8-12 12-12-2 10 2 10 5-8 9-8 0 7 4 7 6-6 10-6 6 4 12 1" /></svg>
     <span class="cresce"><b>{plural(itens.length, 'papel espera', 'papéis esperam')} a sua assinatura</b><small>De {plural(pessoas, 'paciente', 'pacientes')}. Um PIN assina tudo.</small></span>
-    <Icone nome="dir" t={18} />
+    
   </button>
 {/if}
 
@@ -57,7 +57,7 @@
         {#each itens as x, i (x.id)}
           {const r = $derived(feito[x.id])}
           <li class={['sobe', { pronto: r?.assinado }]} style:--i={i}>
-            {#if r?.assinado}<span class="ok"><Icone nome="certo" t={16} /></span>
+            {#if r?.assinado}<span class="ok"><Icone nome="certo" /></span>
             {:else}<Caixinha nome="Assinar {x.titulo} de {x.paciente.nome}" sim={!fora.has(x.id)} onmuda={() => void (fora.has(x.id) ? fora.delete(x.id) : fora.add(x.id))} />{/if}
             <button class="nome" onclick={() => { sai(); rota.vai(`${ONDE[x.tipo]}/${x.id}`); }}>
               <b>{x.paciente.nome}</b><span class="corta">{x.titulo}{x.dentro ? `: ${x.dentro}` : ''}</span>

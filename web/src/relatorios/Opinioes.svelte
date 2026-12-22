@@ -78,8 +78,8 @@
   <Partes />
   <span class="cresce"></span>
   {#if ve}<Equipe {quem} onmuda={(k) => { quem = k; tudo(); }} />{/if}
-  <button class="bt" aria-label="Período: {dizPeriodo(p, sessao.hoje)}. Mudar" onclick={(e) => (pop = { q: 'quando', de: origemDe(e) })}><Icone nome="agenda" t={16} />{alta(dizPeriodo(p, sessao.hoje))}<Icone nome="baixo" t={14} /></button>
-  {#if convida}<button class="bt tinta" onclick={(e) => (pop = { q: 'convite', de: origemDe(e) })}><Icone nome="celular" t={17} />Pedir opinião</button>{/if}
+  <button class="bt" aria-label="Período: {dizPeriodo(p, sessao.hoje)}. Mudar" onclick={(e) => (pop = { q: 'quando', de: origemDe(e) })}>{alta(dizPeriodo(p, sessao.hoje))}<Icone nome="baixo" /></button>
+  {#if convida}<button class="bt tinta" onclick={(e) => (pop = { q: 'convite', de: origemDe(e) })}>Pedir opinião</button>{/if}
 </Faixa>
 
 <div class="pagina">
@@ -116,13 +116,13 @@
   {#if !d.so_a_nota}
     <section class="bandeja respostas" aria-label="As respostas">
       <div class="controle">
-        {#if nota !== null}<button class="bt ligado" onclick={() => (nota = null)}>Nota {nota}<Icone nome="x" t={14} /></button>
+        {#if nota !== null}<button class="bt ligado" onclick={() => (nota = null)}>Nota {nota}<Icone nome="x" /></button>
         {:else}<Segmento nome="Quais respostas" opcoes={[{ v: 'fala', t: 'Quem escreveu' }, { v: 'todas', t: 'Todas' }]} valor={quais} onmuda={(v) => (quais = v)} />{/if}
         <span class="cresce"></span><Acha nome="Procurar nas respostas" dica="Paciente ou palavra" bind:valor={texto} />
       </div>
       <ul class="miolo falas">
         {#each falas as o (o.id)}
-          <li><b class={['nota', faixa(o.nota)]}><span class="so-leitor">Nota </span>{o.nota}</b><b class="quem">{o.paciente ?? 'Paciente'}</b><span class="diz">{#if o.texto}<span class="fala">{o.texto}</span>{:else}<span class="nada">Só a nota</span>{/if}{#if o.tratamento}<span class="feito"><Icone nome="certo" t={15} />{o.tratamento}{o.tratada_por ? ` ${o.tratada_por}.` : ''}</span>{/if}</span><small>{quando(o.quando)}, com {o.profissional}</small></li>
+          <li><b class={['nota', faixa(o.nota)]}><span class="so-leitor">Nota </span>{o.nota}</b><b class="quem">{o.paciente ?? 'Paciente'}</b><span class="diz">{#if o.texto}<span class="fala">{o.texto}</span>{:else}<span class="nada">Só a nota</span>{/if}{#if o.tratamento}<span class="feito">{o.tratamento}{o.tratada_por ? ` ${o.tratada_por}.` : ''}</span>{/if}</span><small>{quando(o.quando)}, com {o.profissional}</small></li>
         {:else}<li class="vazia apoio">{texto || nota !== null ? 'Nenhuma resposta assim entre as que já vieram.' : 'Ninguém escreveu, só deram a nota.'}</li>{/each}
       </ul>
       {#if cursor}<div class="pe"><button class="bt" onclick={segue}>Ver mais antigas</button></div>{/if}
@@ -141,7 +141,7 @@
     {:else if x.q === 'como'}
       <Pop titulo="O que é o NPS" de={x.de} onfecha={() => some(x)}>{#snippet children()}<div class="como"><p>A pergunta é uma só: de 0 a 10, quanto você recomendaria a clínica?</p><p><b>Quem deu 9 ou 10</b> recomenda. <b>Quem deu até 6</b> saiu insatisfeito. Quem deu 7 ou 8 não entra na conta.</p><p>O NPS é quantos em cada cem recomendam, menos quantos saíram insatisfeitos. Vai de menos 100 a 100.</p><p class="apoio">Cada visita responde uma vez, e cada paciente recebe no máximo um convite por mês.</p></div>{/snippet}</Pop>
     {:else if x.q === 'convite'}
-      <Pop titulo="Quem saiu da consulta hoje" sub="Escolha a pessoa e mostre o código." de={x.de} onfecha={() => some(x)}>{#snippet children()}<div class="lista">{#each convidar as c (c.id)}<button onclick={(e) => (pop = { q: 'link', c, de: origemDe(e) })}><Rosto nome={c.paciente.nome} t={34} /><span class="cresce"><b>{c.paciente.nome}</b><small>{horaDe(c.inicio, sessao.fuso)}</small></span><Icone nome="dir" t={18} /></button>{:else}<p class="apoio vazia">Ninguém terminou a consulta ainda.</p>{/each}</div>{/snippet}</Pop>
+      <Pop titulo="Quem saiu da consulta hoje" sub="Escolha a pessoa e mostre o código." de={x.de} onfecha={() => some(x)}>{#snippet children()}<div class="lista">{#each convidar as c (c.id)}<button onclick={(e) => (pop = { q: 'link', c, de: origemDe(e) })}><Rosto nome={c.paciente.nome} t={34} /><span class="cresce"><b>{c.paciente.nome}</b><small>{horaDe(c.inicio, sessao.fuso)}</small></span></button>{:else}<p class="apoio vazia">Ninguém terminou a consulta ainda.</p>{/each}</div>{/snippet}</Pop>
     {:else if x.q === 'link'}<PopLink assunto="opiniao" id={x.c.id} nome={x.c.paciente.nome} de={x.de} onfecha={() => some(x)} />
     {:else if x.q === 'trata'}<PopTrata o={x.o} de={x.de} onfecha={() => some(x)} onmudou={tudo} />{/if}
   {/key}
@@ -232,7 +232,7 @@
     background: var(--atencao);
   }
   i.meio {
-    background: #aeb6b1;
+    background: #b0b1b4;
   }
   i.bom {
     background: var(--cor);

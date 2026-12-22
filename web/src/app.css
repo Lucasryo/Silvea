@@ -5,38 +5,40 @@
   font-display: swap;
 }
 :root {
-  /* Tinta: quatro forças de texto, da leitura à dica. */
-  --tinta: #10201a;
-  --tinta-2: #4b5852;
-  --tinta-3: #616e68;
+  /* Tinta: preto quase puro e dois cinzas, sem puxar para cor nenhuma. */
+  --tinta: #17181a;
+  --tinta-2: #54565a;
+  --tinta-3: #6c6e72;
   /* Papel: branco no trabalho, névoa na bandeja e no campo. */
-  --nevoa: #f5f7f5;
-  --bandeja: #f2f4f2;
-  --linha: #e9edea;
-  --linha-forte: #d6ddd8;
-  /* Mata: a cor da Silvea. Ação, seleção e link. */
-  --cor: #0f5c46;
-  --cor-funda: #0b4937;
-  --suave: #e6f2ed;
-  --link: #0f5c46;
-  /* Âmbar: só o agora, a marca e a mão da Silvea. */
-  --ambar: #f9b52b;
-  --ambar-suave: #fff6e2;
-  --feito: #157347;
-  --feito-suave: #e5f5ec;
-  --atencao: #935200;
-  --atencao-suave: #fff4dd;
+  --nevoa: #f8f8f7;
+  --bandeja: #f5f5f4;
+  --linha: #ececea;
+  --linha-forte: #dcdcd9;
+  /* A cor da Silvea é a da gota: botão principal, seleção, progresso e movimento. Texto em cima dela é sempre tinta. */
+  --cor: #f9b52b;
+  --cor-funda: #f2a60f;
+  --sobre-cor: #1d1608;
+  --suave: #fff7e4;
+  --ambar: var(--cor);
+  --ambar-suave: var(--suave);
+  /* Âmbar não se lê no branco: palavra que se toca é tinta. */
+  --link: #17181a;
+  /* Feito fica quieto. Cor de estado só para o que ainda pede alguém. */
+  --feito: #45474b;
+  --feito-suave: #f1f1ef;
+  --atencao: #a5430b;
+  --atencao-suave: #fdf1ea;
   --critico: #bd2130;
   --critico-suave: #fdecee;
   /* Pastas: a cor de cada profissional, como na estante de prontuários. Fundo e traço. */
-  --pasta-1: #2563c9;
-  --pasta-2: #c02f6b;
-  --pasta-3: #6b4fd0;
-  --pasta-4: #0b7f8c;
-  --pasta-5: #b4530a;
-  --pasta-6: #4d7c0f;
-  --pasta-7: #8a3fb0;
-  --pasta-8: #50606b;
+  --pasta-1: #2f6bd0;
+  --pasta-2: #c0366f;
+  --pasta-3: #6a55c8;
+  --pasta-4: #1b7aa3;
+  --pasta-5: #a9502c;
+  --pasta-6: #80603f;
+  --pasta-7: #9043ad;
+  --pasta-8: #5a626d;
   --curva: cubic-bezier(0.22, 1, 0.36, 1);
   /* Cantos: controle, miolo e bandeja. */
   --r-p: 7px;
@@ -45,9 +47,9 @@
   /* Alvo: compacto no mouse, 44 no dedo. */
   --alvo: 34px;
   --alvo-g: 40px;
-  --sombra-p: 0 1px 2px rgb(16 32 26 / 0.06);
-  --sombra: 0 1px 2px rgb(16 32 26 / 0.05), 0 12px 32px -10px rgb(16 32 26 / 0.18);
-  --sombra-alta: 0 2px 4px rgb(16 32 26 / 0.05), 0 28px 64px -18px rgb(16 32 26 / 0.3);
+  --sombra-p: 0 1px 2px rgb(20 20 22 / 0.06);
+  --sombra: 0 1px 2px rgb(20 20 22 / 0.05), 0 12px 32px -10px rgb(20 20 22 / 0.18);
+  --sombra-alta: 0 2px 4px rgb(20 20 22 / 0.05), 0 28px 64px -18px rgb(20 20 22 / 0.3);
   color-scheme: light;
 }
 @media (pointer: coarse) {
@@ -145,7 +147,7 @@ svg {
   flex: none;
 }
 :focus-visible {
-  outline: 2px solid var(--cor);
+  outline: 2px solid var(--tinta);
   outline-offset: 2px;
 }
 [hidden] {
@@ -178,6 +180,28 @@ svg {
   text-align: center;
   transition: transform 160ms var(--curva), background-color 140ms, border-color 140ms, box-shadow 140ms;
 }
+/* A gota do toque fica entre o fundo e a palavra. Ver pecas/toque.ts. */
+.bt,
+.pilula {
+  position: relative;
+  isolation: isolate;
+}
+.gota-toque {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+}
+.gota-toque > span {
+  position: absolute;
+  border-radius: 50%;
+  background: var(--cor);
+}
+.tinta > .gota-toque > span {
+  background: #ffe2a0;
+}
 .bt:hover:not(:disabled) {
   background: var(--nevoa);
 }
@@ -187,7 +211,7 @@ svg {
 .bt.tinta {
   background: var(--cor);
   border-color: var(--cor);
-  color: #fff;
+  color: var(--sobre-cor);
 }
 .bt.tinta:hover:not(:disabled) {
   background: var(--cor-funda);
@@ -221,6 +245,10 @@ svg {
   box-shadow: none;
   color: var(--link);
   padding-inline: 10px;
+  text-decoration: underline;
+  text-decoration-color: var(--cor);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 5px;
 }
 .bt.so {
   width: var(--alvo);
@@ -258,8 +286,8 @@ svg {
 .entrada:focus {
   outline: none;
   background: #fff;
-  border-color: var(--cor);
-  box-shadow: 0 0 0 3px rgb(15 92 70 / 0.14);
+  border-color: var(--tinta);
+  box-shadow: 0 0 0 3px rgb(249 181 43 / 0.35);
 }
 .entrada[aria-invalid='true'] {
   border-color: var(--critico);
@@ -522,7 +550,7 @@ button.carta:hover:not(:disabled) {
   text-align: left;
   text-decoration: underline;
   text-decoration-thickness: 1.5px;
-  text-decoration-color: color-mix(in srgb, var(--cor) 45%, transparent);
+  text-decoration-color: var(--cor);
   text-underline-offset: 5px;
   transition: text-decoration-color 180ms, background-color 180ms;
 }
@@ -555,7 +583,13 @@ button.carta:hover:not(:disabled) {
   animation: surge 220ms ease-out backwards;
 }
 .girando {
-  animation: roda 900ms linear infinite;
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border: 2px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  animation: roda 700ms linear infinite;
 }
 
 .pagina {

@@ -9,8 +9,8 @@ export interface Tudo { tipos: Tipo[]; salas: Coisa[]; equipamentos: Coisa[]; mo
 
 /** A cor do tipo vai para o servidor escrita assim. São oito, com nome, longe o bastante uma da outra para achar na semana. */
 export const CORES: { v: string; t: string }[] = [
-  { v: '#0F6478', t: 'Petróleo' }, { v: '#1F7A4D', t: 'Verde' }, { v: '#7A5AA6', t: 'Lilás' }, { v: '#A85800', t: 'Cobre' },
-  { v: '#2F5FD0', t: 'Azul' }, { v: '#B83A6E', t: 'Rosa' }, { v: '#6B7A12', t: 'Oliva' }, { v: '#4B5852', t: 'Grafite' },
+  { v: '#0F6478', t: 'Petróleo' }, { v: '#5B6BD6', t: 'Índigo' }, { v: '#7A5AA6', t: 'Lilás' }, { v: '#A85800', t: 'Cobre' },
+  { v: '#2F5FD0', t: 'Azul' }, { v: '#B83A6E', t: 'Rosa' }, { v: '#8A6D3B', t: 'Areia' }, { v: '#54565A', t: 'Grafite' },
 ];
 
 /** O servidor chama a sala de "ativa" e o resto de "ativo". Aqui é tudo igual. */

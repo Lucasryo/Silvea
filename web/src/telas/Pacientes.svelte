@@ -90,7 +90,7 @@
   const comDatas = $derived(l.itens.some((x) => x.ultima !== undefined));
   const vivo = (c: Compromisso): boolean => c.situacao === 'chegou' || c.situacao === 'atendimento';
   const quando = (q: string): string => { const d = partes(q, sessao.fuso).dia; const f = diaFalado(d, sessao.hoje); return `${f.length > 12 ? diaCurto(d) : f}, ${horaDe(q, sessao.fuso)}`; };
-  const tomHoje = (c: Compromisso): string => (c.situacao === 'chegou' ? 'feito' : c.situacao === 'confirmado' || c.situacao === 'atendimento' ? 'cor' : c.situacao === 'faltou' ? 'atencao' : '');
+  const tomHoje = (c: Compromisso): string => (c.situacao === 'chegou' || c.situacao === 'atendimento' ? 'cor' : c.situacao === 'faltou' ? 'atencao' : '');
 
   // Teclado: a busca fica à mão, as setas andam, Enter abre, X marca.
   let campo = $state<HTMLInputElement>();
@@ -158,9 +158,9 @@
     <Abas nome="Quais pacientes" opcoes={abas} valor={repetidos ? 'repetidos' : l.quais} onmuda={troca} naFaixa />
     <span class="cresce"></span>
     {#if !repetidos}
-      <label class="acha"><Icone nome="busca" t={16} /><input bind:this={campo} class="entrada" type="search" placeholder="Nome, telefone ou CPF" aria-label="Procurar paciente" autocomplete="off" spellcheck="false" bind:value={l.texto} oninput={() => l.digita()} {@attach (n) => { if (matchMedia('(hover: hover)').matches) n.focus({ preventScroll: true }); }} /><kbd>/</kbd></label>
+      <label class="acha"><Icone nome="busca" /><input bind:this={campo} class="entrada" type="search" placeholder="Nome, telefone ou CPF" aria-label="Procurar paciente" autocomplete="off" spellcheck="false" bind:value={l.texto} oninput={() => l.digita()} {@attach (n) => { if (matchMedia('(hover: hover)').matches) n.focus({ preventScroll: true }); }} /><kbd>/</kbd></label>
     {/if}
-    {#if edita}<button class="bt tinta" onclick={nova}><Icone nome="mais" t={16} />Nova ficha</button>{/if}
+    {#if edita}<button class="bt tinta" onclick={nova}>Nova ficha</button>{/if}
   </Faixa>
   {#if repetidos}{#await import('../pacientes/Repetidos.svelte') then { default: Repetidos }}<Repetidos />{/await}
   {:else}
@@ -204,9 +204,9 @@
 {#if marcados.length && !pedaco}
   <Lote diz={plural(marcados.length, 'pessoa marcada', 'pessoas marcadas')} onlimpa={() => marca.limpa()}>
     {#snippet children()}
-      {#if edita && marcados.length === 2}<button class="bt" onclick={(e) => (pop = { q: 'juntar', sai: marcados[1]!.id, fica: marcados[0]!.id, de: origemDe(e) })}><Icone nome="gente" t={17} />Juntar as duas</button>{/if}
-      <button class="bt" onclick={copia}><Icone nome="copia" t={17} />Copiar telefones</button>
-      {#if sessao.pode('GerenciarCampanhas')}<button class="bt" onclick={(e) => (pop = { q: 'mensagem', quem: marcados, de: origemDe(e) })}><Icone nome="conversa" t={17} />Mensagem</button>{/if}
+      {#if edita && marcados.length === 2}<button class="bt" onclick={(e) => (pop = { q: 'juntar', sai: marcados[1]!.id, fica: marcados[0]!.id, de: origemDe(e) })}>Juntar as duas</button>{/if}
+      <button class="bt" onclick={copia}>Copiar telefones</button>
+      {#if sessao.pode('GerenciarCampanhas')}<button class="bt" onclick={(e) => (pop = { q: 'mensagem', quem: marcados, de: origemDe(e) })}>Mensagem</button>{/if}
     {/snippet}
   </Lote>
 {/if}

@@ -9,7 +9,6 @@
   import { primeiro } from '../nucleo/texto';
   import type { Atendimento, Compromisso } from '../nucleo/tipos';
   import { fichas } from '../pecas/fichas.svelte';
-  import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Pessoa from '../pecas/Pessoa.svelte';
   import Rosto from '../pecas/Rosto.svelte';
@@ -54,7 +53,7 @@
         <p class="apoio">{c.situacao === 'atendimento' ? 'Em atendimento' : c.situacao === 'chegou' ? 'Pode chamar' : 'A seguir'}</p>
         <h2><Pessoa id={c.paciente.id} nome={c.paciente.nome} /></h2>
         <p>{[f && anos(idade(f.nascimento, sessao.hoje)), agenda.nomeTipo(c.tipo_id).toLowerCase(), estado(c)].filter(Boolean).join(', ')}</p>
-        {#if c.nota}<p class="nota"><Icone nome="nota" t={18} />{c.nota}</p>{/if}
+        {#if c.nota}<p class="nota">{c.nota}</p>{/if}
       </div>
       <div class="acoes">
         {#if sessao.pode('EditarProntuario')}<button class="bt tinta" disabled={indo} onclick={() => atende(c)}>{c.situacao === 'atendimento' ? 'Voltar ao atendimento' : `Atender ${primeiro(c.paciente.nome)}`}</button>{/if}

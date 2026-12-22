@@ -15,4 +15,4 @@
   }
 </script>
 
-<button class={['bt so', { solto: mandou }]} disabled={indo} title={mandou ? 'Mandar de novo' : 'Pedir por mensagem'} aria-label={mandou ? `Pedido mandado para ${c.paciente.nome}. Mandar de novo` : `Pedir confirmação de ${c.paciente.nome} por mensagem`} onclick={manda}><Icone nome={mandou ? 'certo' : 'mandar'} t={16} /></button>
+<button class={['bt so', { solto: mandou }]} disabled={indo} title={mandou ? 'Mandar de novo' : 'Pedir por mensagem'} aria-label={mandou ? `Pedido mandado para ${c.paciente.nome}. Mandar de novo` : `Pedir confirmação de ${c.paciente.nome} por mensagem`} onclick={manda}><Icone nome={mandou ? 'certo' : 'mandar'} /></button>

@@ -211,9 +211,9 @@ footer a {
   height: 52px;
   color: var(--tinta-2);
 }
-/* A noite: o mesmo verde da mata, sem luz. */
+/* A noite: a mesma tinta do texto, sem luz. */
 .noite {
-  background: #0d2a21;
+  background: #17181a;
   color: #fff;
 }
 .noite .cena {
@@ -223,10 +223,10 @@ footer a {
   background: rgb(255 255 255 / 0.16);
 }
 .noite .hora {
-  color: #9db3a9;
+  color: #a9abb0;
 }
 .noite .fala {
-  color: #c3d2cb;
+  color: #c9cacd;
 }
 .noite h2 {
   color: #fff;
@@ -247,9 +247,9 @@ footer a {
 main .bt.claro {
   min-height: 48px;
   padding-inline: 22px;
-  border-color: #fff;
-  background: #fff;
-  color: var(--cor);
+  border-color: var(--cor);
+  background: var(--cor);
+  color: var(--sobre-cor);
   font-size: 16px;
 }
 .noite :focus-visible {

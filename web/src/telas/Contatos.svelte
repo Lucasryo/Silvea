@@ -92,7 +92,7 @@
     <nav class="abas" aria-label="Partes de Contatos">{#each ABAS as a (a.v)}<a href="/contatos{a.v ? `/${a.v}` : ''}" aria-current={parte === a.v ? 'page' : undefined} {@attach liga}>{a.t}</a>{/each}</nav>
     <span class="cresce"></span>
     {#if !parte && temQuadro}
-      <label class="acha"><Icone nome="busca" t={16} /><input type="search" placeholder="Achar no quadro" aria-label="Achar no quadro" bind:value={filtro} /></label>
+      <label class="acha"><Icone nome="busca" /><input type="search" placeholder="Achar no quadro" aria-label="Achar no quadro" bind:value={filtro} /></label>
       <button class="bt tinta" onclick={(e) => (pop = { q: 'ficha', c: null, de: origemDe(e) })}>Novo contato</button>
     {/if}
   </header>

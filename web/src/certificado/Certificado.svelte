@@ -5,7 +5,6 @@
   import { sessao } from '../nucleo/sessao.svelte';
   import { diaCheio, partes } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
-  import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Pin from '../pecas/Pin.svelte';
   import Pop from '../pecas/Pop.svelte';
@@ -93,7 +92,7 @@
       <b>Certificado digital A1</b>
       {#if ligada}
         <p>{empresa ? 'Ponha o arquivo do CNPJ para as notas saírem assinadas.' : 'Ponha o arquivo uma vez. Depois, receita, atestado e laudo saem em PDF com a sua assinatura digital, só com o PIN.'}</p>
-        <button class="bt tinta" onclick={(e) => comeca(origemDe(e))}><Icone nome="mais" t={18} />Pôr o certificado</button>
+        <button class="bt tinta" onclick={(e) => comeca(origemDe(e))}>Pôr o certificado</button>
       {:else}<p>Este servidor ainda não tem o cofre que guarda certificados. Quem cuida da instalação liga. Até lá, o papel sai com a linha para assinar à mão.</p>{/if}
     {:else}<p class="erro" role="alert">{erro} <button class="bt link" onclick={busca}>Tentar de novo</button></p>{/if}
   </section>
@@ -104,7 +103,7 @@
     {#snippet children(fecha)}
       {#if previa}
         <div class="pilha sobe">
-          <div class="selo"><Icone nome="escudo" t={26} /><div><b>{previa.titular}</b><small>{previa.documento}</small><small>Emitido por {previa.emissor}</small><small>Vale até {dia(previa.vale_ate)}</small></div></div>
+          <div class="selo"><div><b>{previa.titular}</b><small>{previa.documento}</small><small>Emitido por {previa.emissor}</small><small>Vale até {dia(previa.vale_ate)}</small></div></div>
           {#each previa.avisos as a (a)}{#if AVISO[a]}<p class="nota">{AVISO[a]}</p>{/if}{/each}
           <Pin acao={empresa ? 'Guardar com o meu PIN' : 'Trancar com o meu PIN'} foco onassina={(p) => poe(p, fecha)} />
           <p class="apoio">{empresa ? 'O PIN confirma que é você. Depois as notas saem assinadas sozinhas, sem pedir PIN outra vez.' : 'Só o seu PIN abre. Se você trocar o PIN, informe o antigo para o certificado ir junto.'}</p>
@@ -112,7 +111,7 @@
       {:else}
         <form class="pilha" onsubmit={confere}>
           <input class="so-leitor" type="file" accept=".pfx,.p12" tabindex="-1" bind:this={campo} onchange={(e) => { pegaArquivo(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} />
-          <button type="button" class={['solta', { tem: arquivo }]} data-foco={!arquivo || undefined} onclick={() => campo?.click()}><Icone nome={arquivo ? 'certo' : 'escudo'} t={24} /><b>{arquivo?.name ?? 'Escolher o arquivo'}</b><small>{arquivo ? 'Tocar para trocar' : 'Termina em .pfx ou .p12'}</small></button>
+          <button type="button" class={['solta', { tem: arquivo }]} data-foco={!arquivo || undefined} onclick={() => campo?.click()}><b>{arquivo?.name ?? 'Escolher o arquivo'}</b><small>{arquivo ? 'Tocar para trocar' : 'Termina em .pfx ou .p12'}</small></button>
           {#if arquivo}<label class="campo sobe"><span>Senha do arquivo</span><!-- svelte-ignore a11y_autofocus --><input class="entrada" type="password" autocomplete="off" autofocus bind:value={senha} /><small class="apoio">A que veio com o certificado. Ela não fica guardada.</small></label>{/if}
           {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
           <button class="bt tinta todo" disabled={!arquivo || !senha || indo}>{indo ? 'Conferindo' : 'Conferir'}</button>

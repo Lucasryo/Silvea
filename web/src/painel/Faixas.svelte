@@ -217,9 +217,9 @@
     color: var(--atencao);
   }
   .chegou {
-    background: var(--tinta);
-    border-color: var(--tinta);
-    color: #fff;
+    background: var(--cor);
+    border-color: var(--cor);
+    color: var(--sobre-cor);
   }
   .atendimento {
     background: var(--suave);
@@ -295,8 +295,8 @@
     border: 1px dashed var(--tinta-3);
   }
   .legenda .chegou::before {
-    border-color: var(--tinta);
-    background: var(--tinta);
+    border-color: var(--cor);
+    background: var(--cor);
   }
   .legenda .atendimento::before {
     border-color: var(--cor);

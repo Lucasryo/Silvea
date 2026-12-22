@@ -1,7 +1,6 @@
 <script lang="ts">
   import { recado } from '../nucleo/api';
   import { guardaNoAparelho } from '../nucleo/envio';
-  import Icone from '../pecas/Icone.svelte';
   import { arquivo } from './porta';
   import type { Pdf } from './tipos';
 
@@ -32,7 +31,7 @@
 </script>
 
 <div class="pdfs sem-papel">
-  {#each pdfs as p (p.folha)}<button class={['bt todo', { tinta: principal && pdfs.length === 1 }]} disabled={indo !== null} onclick={() => manda(p)}><Icone nome="baixa" />{indo === p.folha ? 'Buscando' : pdfs.length === 1 ? 'Baixar o PDF assinado' : `Baixar ${p.titulo.charAt(0).toLowerCase()}${p.titulo.slice(1)}`}</button>{/each}
+  {#each pdfs as p (p.folha)}<button class={['bt todo', { tinta: principal && pdfs.length === 1 }]} disabled={indo !== null} onclick={() => manda(p)}>{indo === p.folha ? 'Buscando' : pdfs.length === 1 ? 'Baixar o PDF assinado' : `Baixar ${p.titulo.charAt(0).toLowerCase()}${p.titulo.slice(1)}`}</button>{/each}
   {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
 </div>
 

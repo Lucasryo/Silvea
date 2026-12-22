@@ -1,6 +1,5 @@
 <script lang="ts">
   import type { Exame } from '../nucleo/tipos';
-  import Icone from '../pecas/Icone.svelte';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
   import { ESTADOS, fraseDoOrgao, orgaoDe } from './dados';
@@ -21,7 +20,7 @@
     <div class="pilha">
       <div class="estados">
         {#each Object.entries(ESTADOS) as [e, x], i (e)}
-          <button class={['est', x.tom, { sim: atual?.e === e }]} aria-pressed={atual?.e === e} disabled={leitura} data-foco={i === 0 || undefined} onclick={() => poe(e as X['e'])}><Icone nome={x.icone} />{x.nome}</button>
+          <button class={['est', x.tom, { sim: atual?.e === e }]} aria-pressed={atual?.e === e} disabled={leitura} data-foco={i === 0 || undefined} onclick={() => poe(e as X['e'])}>{x.nome}</button>
         {/each}
       </div>
       {#if atual && atual.e !== 'ok'}

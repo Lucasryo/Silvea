@@ -3,7 +3,6 @@
   import { recado } from '../nucleo/api';
   import { alta, diaFalado, horaDe, partes } from '../nucleo/tempo';
   import type { Clinica } from '../nucleo/tipos';
-  import Icone from '../pecas/Icone.svelte';
   import Guarda from './Guarda.svelte';
   import { chama, insiste } from './porta';
   import { quem } from './respostas';
@@ -108,8 +107,8 @@
         <p class="diz">{#if v.previsao}Devemos chamar perto das <b>{h(v.previsao)}</b>.{' '}{/if}Seu horário é às {h(v.inicio)}, com {quem(v.profissional)}.</p>
       </div>
       <div class="depois sobe" style:--i={3}>
-        {#if onadianta}<h2>Enquanto isso</h2><button class="passo" onclick={onadianta}><span class="cresce"><b>Adiantar a conversa</b><span class="apoio">Conte como você está, em 2 minutos</span></span><Icone nome="dir" /></button>
-        {:else if onrevisa}<button class="passo" onclick={onrevisa}><span class="cresce"><b>Ver minhas respostas</b></span><Icone nome="dir" /></button>{/if}
+        {#if onadianta}<h2>Enquanto isso</h2><button class="passo" onclick={onadianta}><span class="cresce"><b>Adiantar a conversa</b><span class="apoio">Conte como você está, em 2 minutos</span></span></button>
+        {:else if onrevisa}<button class="passo" onclick={onrevisa}><span class="cresce"><b>Ver minhas respostas</b></span></button>{/if}
         <p class="apoio">Pode deixar esta tela aberta: ela avisa quando for a sua vez. Precisa de ajuda? Fale com a recepção.</p>
       </div>
     {:else if v.situacao === 'finalizado'}
@@ -127,9 +126,9 @@
         <h1 class="grande">{h(v.inicio)}</h1>
         <p class="diz">{v.tipo} com {quem(v.profissional)}. Reserve {tempo(v.duracao_min)}.</p>
         {#if v.preparo}<p class="preparo sobe" style:--i={1}><b>Para esse dia</b>{v.preparo}</p>{/if}
-        {#if v.situacao === 'confirmado' && dia !== hoje}<p class="tarde sobe" role="status"><Icone nome="certo" t={18} /><span><b>Presença confirmada.</b> Esperamos você.</span></p>{/if}
-        {#if v.casa_atrasada_min && !v.atraso_min}<p class="tarde sobe"><Icone nome="relogio" t={18} /><span>Hoje a agenda corre uns <b>{v.casa_atrasada_min} minutos atrasada</b>. Pode vir com calma: avisamos aqui a sua vez.</span></p>{/if}
-        {#if v.atraso_min}<p class="tarde sobe" role="status"><Icone nome="certo" t={18} /><span>A recepção já sabe: você chega perto das <b>{h(new Date(Date.parse(v.inicio) + v.atraso_min * 60_000).toISOString())}</b>.</span></p>{/if}
+        {#if v.situacao === 'confirmado' && dia !== hoje}<p class="tarde sobe" role="status"><span><b>Presença confirmada.</b> Esperamos você.</span></p>{/if}
+        {#if v.casa_atrasada_min && !v.atraso_min}<p class="tarde sobe"><span>Hoje a agenda corre uns <b>{v.casa_atrasada_min} minutos atrasada</b>. Pode vir com calma: avisamos aqui a sua vez.</span></p>{/if}
+        {#if v.atraso_min}<p class="tarde sobe" role="status"><span>A recepção já sabe: você chega perto das <b>{h(new Date(Date.parse(v.inicio) + v.atraso_min * 60_000).toISOString())}</b>.</span></p>{/if}
       </div>
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
       <div class="chao">
@@ -173,13 +172,13 @@
     width: 16px;
     height: 16px;
     border-radius: 50%;
-    background: color-mix(in srgb, var(--link) 30%, white);
+    background: color-mix(in srgb, var(--cor) 30%, white);
   }
   .fila b {
     padding: 4px 12px;
     border-radius: var(--r);
-    background: var(--link);
-    color: #fff;
+    background: var(--cor);
+    color: var(--sobre-cor);
     font-size: 0.88em;
   }
   .sala {
@@ -243,7 +242,7 @@
     width: 100%;
     min-height: 52px;
     padding: 10px 0;
-    border-block: 1px solid color-mix(in srgb, var(--link) 25%, transparent);
+    border-block: 1px solid color-mix(in srgb, var(--cor) 25%, transparent);
   }
   .passo span,
   .passo b {

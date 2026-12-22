@@ -69,11 +69,11 @@
       {#each l as x, i (x.id)}
         <section class={['cartao sobe', { fora: x.fora, foi: x.foi }]} style:--i={i}>
           <span class="nivel" style:transform="scaleX({x.foi ? 1 : x.andou})"></span>
-          <span class="mini">{#if x.url}<img src={x.url} alt="" />{:else}<Icone nome="documento" t={24} />{/if}</span>
+          <span class="mini">{#if x.url}<img src={x.url} alt="" />{:else}<Icone nome="documento" />{/if}</span>
           <div class="cresce">
             <p class="miudo corta">{x.a.name}, {tamanho(x.a.size)}</p>
             {#if x.fora}<p class="erro">{x.erro}</p>
-            {:else if x.foi}<p class="certo"><Icone nome="certo" t={16} />Guardado</p>
+            {:else if x.foi}<p class="certo">Guardado</p>
             {:else}
               <input class="entrada" aria-label="Nome do arquivo {i + 1}" placeholder="O que é? Por exemplo: hemograma" maxlength="160" data-foco={(!x.titulo && i === vao.length - 1) || undefined} bind:value={x.titulo} />
               <div class="linha quebra" role="radiogroup" aria-label="Tipo">{#each TIPOS as t (t.v)}{#if pode(t.v)}<button type="button" class="pilula" role="radio" aria-checked={x.tipo === t.v} onclick={() => (x.tipo = t.v)}>{t.t}</button>{/if}{/each}
@@ -84,7 +84,7 @@
         </section>
       {/each}
       {#if arquivos.length > 20}<p class="apoio">Só os 20 primeiros. Mande o resto em seguida.</p>{/if}
-      <button class="bt tinta todo" disabled={indo || falta || !vao.length}>{#if indo}<span class="girando"><Icone nome="historia" t={18} /></span>Guardando{:else if falta}Diga o que é cada um{:else}Guardar{vao.length > 1 ? ` os ${vao.length}` : ''}{/if}</button>
+      <button class="bt tinta todo" disabled={indo || falta || !vao.length}>{#if indo}<span class="girando"></span>Guardando{:else if falta}Diga o que é cada um{:else}Guardar{vao.length > 1 ? ` os ${vao.length}` : ''}{/if}</button>
     </form>
   {/snippet}
 </Pop>

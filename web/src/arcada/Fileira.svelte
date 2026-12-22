@@ -1,6 +1,6 @@
 <script lang="ts">
   import Icone from '../pecas/Icone.svelte';
-  import { BAIXO, CIMA, icone, molde, NOMES, resumo, sinal, tomDe, type Boca, type Dentes } from './dados';
+  import { BAIXO, CIMA, molde, NOMES, resumo, sinal, tomDe, type Boca, type Dentes } from './dados';
   import silhuetas from './modelo/silhuetas.json';
 
   /** Todos os dentes em fila, com a silhueta de cada um. É o mapa sem o 3D: funciona no teclado e na tela pequena. */
@@ -24,7 +24,7 @@
         onpointerleave={() => onespia(null)}
       >
         <svg viewBox={cima ? '-8 -33.5 16 34.5' : '-8 -1 16 34.5'} aria-hidden="true"><path transform="scale({sinal(n) > 0 ? -1 : 1} 1)" d={FORMA[molde(n)]} /></svg>
-        <span class={{ plano: noPlano.has(n) }}>{n}{#if tom === 'pede' && dentes[n]}<Icone nome={icone(dentes[n]).nome} t={11} peso={2.4} />{:else if tom}<Icone nome="certo" t={11} peso={2.4} />{/if}</span>
+        <span class={{ plano: noPlano.has(n) }}>{n}{#if tom === 'pede' && dentes[n]}{:else if tom}<Icone nome="certo" />{/if}</span>
       </button>
     {/each}
   </div>
@@ -80,7 +80,7 @@
   }
   path {
     fill: #fff;
-    stroke: #9aa39e;
+    stroke: #9b9da1;
     stroke-width: 0.8;
     transition: fill 320ms, stroke 320ms;
   }

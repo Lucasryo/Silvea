@@ -117,22 +117,22 @@
     font-weight: 600;
   }
   .cor {
-    background: var(--suave);
+    background: var(--bandeja);
   }
   .cor::before {
-    background: color-mix(in srgb, var(--cor) 26%, white);
+    background: var(--linha-forte);
   }
   .feito {
-    background: var(--feito-suave);
+    background: var(--suave);
   }
   .feito::before {
-    background: #b3dcc3;
+    background: var(--cor);
   }
   .atencao {
-    background: var(--atencao-suave);
+    background: var(--bandeja);
   }
   .atencao::before {
-    background: #ffd98a;
+    background: var(--linha-forte);
   }
   @media (max-width: 1100px) {
     .cartoes {

@@ -121,17 +121,17 @@
     overflow: clip;
   }
   dialog::backdrop {
-    background: rgb(16 32 26 / 0.32);
+    background: rgb(20 20 22 / 0.32);
     backdrop-filter: blur(5px);
     animation: surge 220ms ease-out;
   }
   dialog.solto::backdrop {
-    background: rgb(16 32 26 / 0.05);
+    background: rgb(20 20 22 / 0.05);
     backdrop-filter: none;
   }
   /* Na gaveta a lista continua à vista: só recua. */
   dialog.gaveta::backdrop {
-    background: rgb(16 32 26 / 0.2);
+    background: rgb(20 20 22 / 0.2);
     backdrop-filter: none;
   }
   .saindo::backdrop {

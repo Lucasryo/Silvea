@@ -66,15 +66,15 @@
         {#each gente as p, i (p.id)}
           {#if grupo || p.id !== sessao.eu?.usuario.id}
             <li class="sobe" style:--i={Math.min(i, 8)}>
-              {#if grupo}<button type="button" role="checkbox" aria-checked={dentro.includes(p.id)} onclick={() => (dentro = dentro.includes(p.id) ? dentro.filter((x) => x !== p.id) : [...dentro, p.id])}><Rosto nome={p.nome} /><span class="cresce">{p.nome}</span>{#if dentro.includes(p.id)}<span class="certo surge"><Icone nome="certo" t={18} /></span>{/if}</button>
-              {:else}<button type="button" data-foco={i === 0 || undefined} disabled={indo} onclick={() => direta(p, fecha)}><Rosto nome={p.nome} /><span class="cresce">{p.nome}</span><Icone nome="dir" t={18} /></button>{/if}
+              {#if grupo}<button type="button" role="checkbox" aria-checked={dentro.includes(p.id)} onclick={() => (dentro = dentro.includes(p.id) ? dentro.filter((x) => x !== p.id) : [...dentro, p.id])}><Rosto nome={p.nome} /><span class="cresce">{p.nome}</span>{#if dentro.includes(p.id)}<span class="certo surge"><Icone nome="certo" /></span>{/if}</button>
+              {:else}<button type="button" data-foco={i === 0 || undefined} disabled={indo} onclick={() => direta(p, fecha)}><Rosto nome={p.nome} /><span class="cresce">{p.nome}</span></button>{/if}
             </li>
           {/if}
         {:else}<li class="apoio">Ainda não há mais ninguém para conversar.</li>{/each}
       </ul>
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
       {#if grupo}<button class="bt tinta todo" disabled={indo || dentro.length < 2} onclick={() => guarda(fecha)}>{canal ? 'Guardar' : `Criar com ${dentro.length} pessoas`}</button>
-      {:else if cuida}<button class="bt todo" onclick={() => (grupo = true)}><Icone nome="gente" t={18} />Criar uma conversa em grupo</button>{/if}
+      {:else if cuida}<button class="bt todo" onclick={() => (grupo = true)}>Criar uma conversa em grupo</button>{/if}
     </div>
   {/snippet}
 </Pop>

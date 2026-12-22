@@ -5,7 +5,6 @@
   import { diaCheio } from '../nucleo/tempo';
   import { lista } from '../nucleo/texto';
   import type { Id, Lista } from '../nucleo/tipos';
-  import Icone from '../pecas/Icone.svelte';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
   import Retira from './Retira.svelte';
@@ -86,7 +85,7 @@
       <div class="rola"><table>
         <thead><tr><th>Dia</th><th>Resultado</th><th>Faixa do laudo</th><th>De onde veio</th><th><span class="so-leitor">Retirar</span></th></tr></thead>
         <tbody>{#each [...p].reverse() as i, j (i.exame_id + j)}{const e = $derived(exames.find((k) => k.id === i.exame_id))}
-          <tr><td>{diaCheio(i.feito_em)}</td><td><b>{dizValor(i)}</b>{#if fora(i)}<em><Icone nome={i.fora === 'acima' ? 'cima' : 'baixo'} t={13} />{i.fora}</em>{/if}</td><td>{dizFaixa(i) || 'sem faixa'}</td><td>{e ? [e.nome, e.laboratorio].filter(Boolean).join(', ') : ''}</td>
+          <tr><td>{diaCheio(i.feito_em)}</td><td><b>{dizValor(i)}</b>{#if fora(i)}<em>{i.fora}</em>{/if}</td><td>{dizFaixa(i) || 'sem faixa'}</td><td>{e ? [e.nome, e.laboratorio].filter(Boolean).join(', ') : ''}</td>
             <td>{#if e && sessao.pode('EditarProntuario')}<button class="bt solto" onclick={() => (sai = e)}>Retirar</button>{/if}</td></tr>{/each}</tbody>
       </table></div>
     {/if}

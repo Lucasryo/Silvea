@@ -9,17 +9,15 @@
   import { diaFalado, somaDias } from '../nucleo/tempo';
   import { primeiro } from '../nucleo/texto';
   import type { Dia } from '../nucleo/tipos';
-  import Icone from '../pecas/Icone.svelte';
-  import type { NomeIcone } from '../pecas/icones';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
 
   const { o, de, inicial = null, onfecha, onmudou }: { o: OrcamentoCurto; de: Origem; inicial?: Resposta | null; onfecha: () => void; onmudou: () => void } = $props();
-  const TODAS: { v: Resposta; t: string; s: string; icone: NomeIcone }[] = [
-    { v: 'fechou', t: 'Fechou', s: 'quer fazer', icone: 'certo' },
-    { v: 'pensando', t: 'Está pensando', s: 'volta a falar', icone: 'relogio' },
-    { v: 'sem_resposta', t: 'Não respondeu', s: 'tentar de novo', icone: 'telefone' },
-    { v: 'recusou', t: 'Não quer', s: 'dizer por quê', icone: 'x' },
+  const TODAS: { v: Resposta; t: string; s: string;  }[] = [
+    { v: 'fechou', t: 'Fechou', s: 'quer fazer',  },
+    { v: 'pensando', t: 'Está pensando', s: 'volta a falar',  },
+    { v: 'sem_resposta', t: 'Não respondeu', s: 'tentar de novo',  },
+    { v: 'recusou', t: 'Não quer', s: 'dizer por quê',  },
   ];
   const MOTIVOS = ['Preço', 'Vai esperar', 'Fez em outro lugar', 'Não precisa mais', 'Outro'];
   // svelte-ignore state_referenced_locally
@@ -69,7 +67,7 @@
   {#snippet children(fecha)}
     <form class="pilha" onsubmit={(e) => { e.preventDefault(); void grava(fecha); }}>
       <div class="quatro" role="radiogroup" aria-label="Resposta">
-        {#each TODAS as x, i (x.v)}<button type="button" class={['sobe', { ok: x.v === 'fechou' }]} style:--i={i} role="radio" aria-checked={r === x.v} data-foco={(r ? r === x.v : i === 0) || undefined} onclick={() => { r = x.v; quando = null; erro = ''; }}><Icone nome={x.icone} /><b>{x.t}</b><small>{x.s}</small></button>{/each}
+        {#each TODAS as x, i (x.v)}<button type="button" class={['sobe', { ok: x.v === 'fechou' }]} style:--i={i} role="radio" aria-checked={r === x.v} data-foco={(r ? r === x.v : i === 0) || undefined} onclick={() => { r = x.v; quando = null; erro = ''; }}><b>{x.t}</b><small>{x.s}</small></button>{/each}
       </div>
       {#if r}
         {#key r}

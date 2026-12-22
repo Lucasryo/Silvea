@@ -6,7 +6,6 @@
   import { diaCheio, diaCurto } from '../nucleo/tempo';
   import type { Centavos, Procedimento } from '../nucleo/tipos';
   import { pasta } from '../agenda/pasta';
-  import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Tabela from '../pecas/novas/Tabela.svelte';
   import { acha, emPalavras, peso, rende } from './conta';
@@ -31,7 +30,7 @@
       {#snippet alto()}<th>Quando vale</th><th class="larga">Vale desde</th><th class="num">Recebe</th><th class="acao"><span class="so-leitor">Ação</span></th>{/snippet}
       {#snippet linhas()}
         {#each grupos as g (g.q.id)}
-          <tr class="pessoa"><th colspan="4" scope="rowgroup"><span class="linha"><i style:background={pasta(g.q.id)}></i><b class="cresce">{g.q.nome}</b><button class="bt solto" aria-label="Nova regra para {g.q.curto}" onclick={(e) => onnova(g.q.id, origemDe(e))}><Icone nome="mais" t={16} />Regra</button></span></th></tr>
+          <tr class="pessoa"><th colspan="4" scope="rowgroup"><span class="linha"><i style:background={pasta(g.q.id)}></i><b class="cresce">{g.q.nome}</b><button class="bt solto" aria-label="Nova regra para {g.q.curto}" onclick={(e) => onnova(g.q.id, origemDe(e))}>Regra</button></span></th></tr>
           {#each g.v as r (r.id)}
             <tr data-id={r.id} class={{ ganha: ganha?.id === r.id }}>
               <td class="um"><span class="nome">{nome(r)}{#if ganha?.id === r.id}<em class="etiqueta cor">vale na simulação</em>{/if}</span></td>

@@ -1,7 +1,6 @@
 /** O texto de um documento: pedaços fixos e campos entre colchetes. */
 import { semAcento } from '../nucleo/texto';
 import type { DocumentoCurto, ModeloDocumento, QuemAssina, SituacaoDocumento } from '../nucleo/tipos';
-import type { NomeIcone } from '../pecas/icones';
 
 export type Pedaco = { t: string } | { campo: string };
 export function pedacos(texto: string): Pedaco[] {
@@ -57,13 +56,13 @@ export const ASSINA: Record<QuemAssina, string> = { profissional: 'Profissional'
 export const clinico = (m: Pick<ModeloDocumento, 'assina' | 'tipo'>): boolean => m.assina === 'profissional' || m.assina === 'os_dois' || ['atestado', 'exame', 'encaminhamento'].includes(m.tipo);
 
 /** A situação em uma etiqueta: nunca só a cor. */
-export function situacao(d: Pick<DocumentoCurto, 'situacao' | 'visto_em' | 'paciente_assinou_em'>, hora: (q: string) => string): { t: string; icone: NomeIcone; tom: '' | 'feito' | 'atencao' | 'critico' } {
+export function situacao(d: Pick<DocumentoCurto, 'situacao' | 'visto_em' | 'paciente_assinou_em'>, hora: (q: string) => string): { t: string; tom: '' | 'feito' | 'atencao' | 'critico' } {
   const S: Record<SituacaoDocumento, ReturnType<typeof situacao>> = {
-    rascunho: { t: 'Rascunho', icone: 'nota', tom: '' },
-    aguarda_paciente: { t: d.visto_em ? `Lido às ${hora(d.visto_em)}` : 'Espera o paciente', icone: d.visto_em ? 'olho' : 'relogio', tom: 'atencao' },
-    emitido: d.visto_em ? { t: `Visto às ${hora(d.visto_em)}`, icone: 'olho', tom: '' } : { t: 'Emitido', icone: 'certo', tom: 'feito' },
-    assinado: { t: d.paciente_assinou_em ? `Assinado às ${hora(d.paciente_assinou_em)}` : 'Assinado', icone: 'certo', tom: 'feito' },
-    cancelado: { t: 'Cancelado', icone: 'x', tom: 'critico' },
+    rascunho: { t: 'Rascunho', tom: '' },
+    aguarda_paciente: { t: d.visto_em ? `Lido às ${hora(d.visto_em)}` : 'Espera o paciente', tom: 'atencao' },
+    emitido: d.visto_em ? { t: `Visto às ${hora(d.visto_em)}`, tom: '' } : { t: 'Emitido', tom: 'feito' },
+    assinado: { t: d.paciente_assinou_em ? `Assinado às ${hora(d.paciente_assinou_em)}` : 'Assinado', tom: 'feito' },
+    cancelado: { t: 'Cancelado', tom: 'critico' },
   };
   return S[d.situacao];
 }

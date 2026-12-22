@@ -2,7 +2,6 @@
   import type { Repasse } from '../dinheiro/tipos';
   import { comSinal, reais } from '../nucleo/dinheiro';
   import { plural } from '../nucleo/texto';
-  import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import { rio, type Qual } from './conta';
   /** Do atendimento ao que a pessoa recebe. Cada braço que sai tem a largura do valor, e o valor em texto ao lado. */
@@ -39,7 +38,7 @@
     {/each}
     <button class="recebe" onclick={(e) => onver('a_receber', origemDe(e))} onpointerenter={() => (aceso = 'a_receber')} onpointerleave={() => (aceso = null)}><span>{r.a_receber < 0 ? 'Fica devendo' : 'A receber'}</span><strong>{reais(Math.abs(r.a_receber))}</strong></button>
   </div>
-  <div class="linha">{#if !so}<button class="bt cresce" onclick={(e) => onver('a_receber', origemDe(e))}>Ver linha a linha</button>{/if}{#if onpapel}<button class="bt cresce" onclick={(e) => onpapel(origemDe(e))}><Icone nome="papel" t={17} />Ver no papel</button>{/if}</div>
+  <div class="linha">{#if !so}<button class="bt cresce" onclick={(e) => onver('a_receber', origemDe(e))}>Ver linha a linha</button>{/if}{#if onpapel}<button class="bt cresce" onclick={(e) => onpapel(origemDe(e))}>Ver no papel</button>{/if}</div>
 </section>
 
 <style>

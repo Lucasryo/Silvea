@@ -1,6 +1,5 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import Icone from '../pecas/Icone.svelte';
 
   /**
    * Os seis números do aplicativo. O sexto já manda: ninguém procura botão com o código correndo.
@@ -69,7 +68,7 @@
     {/if}
   </label>
   {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
-  {#if outro || indo}<button class="bt tinta todo" disabled={!vale || indo}>{#if indo}<span class="girando"><Icone nome="historia" t={18} /></span>Conferindo{:else}{acao}{/if}</button>{/if}
+  {#if outro || indo}<button class="bt tinta todo" disabled={!vale || indo}>{#if indo}<span class="girando"></span>Conferindo{:else}{acao}{/if}</button>{/if}
   {#if reserva}<button type="button" class="bt link" onclick={troca}>{outro ? 'Usar o aplicativo' : 'Estou sem o celular'}</button>{/if}
 </form>
 

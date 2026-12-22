@@ -20,7 +20,7 @@
       <ul>
         {#each v as d (d.id)}
           <li class={{ aberta: d.id === aberta }}>
-            <button class="cima" aria-expanded={d.id === aberta} onclick={() => (escolhida = d.id)}><span class="cresce">{d.titulo}</span>{#if d.id !== aberta}<Icone nome="baixo" t={15} />{/if}</button>
+            <button class="cima" aria-expanded={d.id === aberta} onclick={() => (escolhida = d.id)}><span class="cresce">{d.titulo}</span>{#if d.id !== aberta}<Icone nome="baixo" />{/if}</button>
             {#if d.id === aberta}
               <div class="dentro" transition:slide={move}><p>{d.texto}</p><button class="bt" onclick={(e) => ('vai' in d.acao ? rota.vai(d.acao.vai) : onabre(d.acao.abre, d, origemDe(e)))}>{d.acao.nome}</button></div>
             {/if}

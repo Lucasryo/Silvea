@@ -10,14 +10,13 @@
   import { anos, horaDe, idade } from '../nucleo/tempo';
   import type { Atendimento, Id, Lista, PacienteCurto } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
-  import type { NomeIcone } from '../pecas/icones';
   import { andou, type Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
   import Rosto from '../pecas/Rosto.svelte';
   import type { Resposta } from '../pergunta/responde';
   import { casa, pareceP, pedido, type Verbo } from './frase';
 
-  export interface Acao { nome: string; icone: NomeIcone; faz: () => void }
+  export interface Acao { nome: string; faz: () => void }
   interface Props { telas: Tela[]; acoes: Acao[]; de: Origem | undefined; onfecha: () => void }
   const { telas, acoes, de, onfecha }: Props = $props();
 
@@ -38,12 +37,12 @@
   const atende = $derived(sessao.pode('EditarProntuario') && Boolean(meu));
 
   type Quem = { id: Id; nome: string };
-  const FAZ: Record<Verbo, { pode: () => boolean; curto: string; frase: (n: string) => string; icone: NomeIcone; vai: (q: Quem) => void }> = {
-    ficha: { pode: () => sessao.pode('VerFichaPaciente'), curto: 'Ficha', frase: (n) => `Abrir a ficha de ${n}`, icone: 'pessoa', vai: (q) => rota.vai(`/pacientes/${q.id}`) },
-    marcar: { pode: () => sessao.pode('EditarAgenda'), curto: 'Marcar', frase: (n) => `Marcar horário para ${n}`, icone: 'agenda', vai: (q) => { pedidos.marcar = { paciente: q }; rota.vai('/agenda'); } },
-    atender: { pode: () => atende, curto: 'Atender', frase: (n) => `Atender ${n}`, icone: 'corpo', vai: (q) => void abreAtendimento(q) },
-    receita: { pode: () => sessao.pode('Prescrever'), curto: 'Receita', frase: (n) => `Receita para ${n}`, icone: 'receita', vai: (q) => { pedidos.receita = { paciente: q, atendimento_id: null, frases: [] }; rota.vai('/receita'); } },
-    recado: { pode: () => sessao.tem('recados'), curto: 'Recado', frase: (n) => `Recado sobre ${n}`, icone: 'conversa', vai: (q) => { pedidos.recado = q; rota.vai('/interno'); } },
+  const FAZ: Record<Verbo, { pode: () => boolean; curto: string; frase: (n: string) => string; vai: (q: Quem) => void }> = {
+    ficha: { pode: () => sessao.pode('VerFichaPaciente'), curto: 'Ficha', frase: (n) => `Abrir a ficha de ${n}`, vai: (q) => rota.vai(`/pacientes/${q.id}`) },
+    marcar: { pode: () => sessao.pode('EditarAgenda'), curto: 'Marcar', frase: (n) => `Marcar horário para ${n}`, vai: (q) => { pedidos.marcar = { paciente: q }; rota.vai('/agenda'); } },
+    atender: { pode: () => atende, curto: 'Atender', frase: (n) => `Atender ${n}`, vai: (q) => void abreAtendimento(q) },
+    receita: { pode: () => sessao.pode('Prescrever'), curto: 'Receita', frase: (n) => `Receita para ${n}`, vai: (q) => { pedidos.receita = { paciente: q, atendimento_id: null, frases: [] }; rota.vai('/receita'); } },
+    recado: { pode: () => sessao.tem('recados'), curto: 'Recado', frase: (n) => `Recado sobre ${n}`, vai: (q) => { pedidos.recado = q; rota.vai('/interno'); } },
   };
   async function abreAtendimento(q: Quem): Promise<void> {
     try {
@@ -54,7 +53,7 @@
     }
   }
 
-  interface Item { k: string; nome: string; sub: string; icone?: NomeIcone; quem?: Quem; faz: () => void }
+  interface Item { k: string; nome: string; sub: string; quem?: Quem; faz: () => void }
   const nomeDe = (x: PacienteCurto): string => x.nome_social ?? x.nome;
   /** Antes de digitar, quem está na clínica agora e quem vem a seguir: quase sempre é um deles. */
   const deAgora = $derived<Item[]>(
@@ -65,15 +64,15 @@
   );
   const itens = $derived<Item[]>(
     vazio
-      ? [...deAgora, ...acoes.map((a) => ({ k: a.nome, nome: a.nome, sub: 'Ação', icone: a.icone, faz: a.faz }))]
+      ? [...deAgora, ...acoes.map((a) => ({ k: a.nome, nome: a.nome, sub: 'Ação', faz: a.faz }))]
       : [
           ...pessoas.map((x): Item => {
             const q = { id: x.id, nome: nomeDe(x) };
             const f = p.verbo && FAZ[p.verbo].pode() ? FAZ[p.verbo] : null;
             return { k: x.id, nome: f ? f.frase(q.nome) : q.nome, sub: [anos(idade(x.nascimento, sessao.hoje)), x.telefone].filter(Boolean).join(', '), quem: q, faz: () => (f ?? FAZ.ficha).vai(q) };
           }),
-          ...acoes.filter((a) => casa(a.nome, texto)).map((a) => ({ k: a.nome, nome: a.nome, sub: 'Ação', icone: a.icone, faz: a.faz })),
-          ...telas.filter((x) => casa(`${x.nome} ${x.palavras ?? ''}`, texto)).map((x) => ({ k: x.raiz, nome: x.nome, sub: x.dentro ? 'Configurações' : 'Tela', icone: x.icone, faz: () => rota.vai(`/${x.raiz}`) })),
+          ...acoes.filter((a) => casa(a.nome, texto)).map((a) => ({ k: a.nome, nome: a.nome, sub: 'Ação', faz: a.faz })),
+          ...telas.filter((x) => casa(`${x.nome} ${x.palavras ?? ''}`, texto)).map((x) => ({ k: x.raiz, nome: x.nome, sub: x.dentro ? 'Configurações' : 'Tela', faz: () => rota.vai(`/${x.raiz}`) })),
         ],
   );
   const pilulas = $derived(!pergunta && itens[vez]?.quem && !p.verbo ? (['marcar', 'atender', 'receita', 'recado'] as Verbo[]).filter((v) => FAZ[v].pode()) : []);
@@ -118,7 +117,7 @@
 <Pop titulo="Buscar" limpo tipo="centro" largura={600} {de} {onfecha}>
   {#snippet children(fecha)}
     <div class="topo">
-      <Icone nome="busca" t={22} />
+      <Icone nome="busca" />
       <input
         bind:value={texto}
         bind:this={campo}
@@ -147,7 +146,7 @@
         {#each itens as i, n (i.k)}
           <!-- svelte-ignore a11y_click_events_have_key_events -->
           <li class={{ vez: n === vez }} id="ach{n}" role="option" aria-selected={n === vez} onclick={() => escolhe(i.faz, fecha)} onpointermove={(e) => andou(e) && (vez = n)}>
-            {#if i.quem}<Rosto nome={i.quem.nome} />{:else}<span class="ico"><Icone nome={i.icone!} /></span>{/if}
+            {#if i.quem}<Rosto nome={i.quem.nome} />{/if}
             <b class="cresce corta">{i.nome}</b><span class="miudo">{i.sub}</span>
           </li>
         {:else}
@@ -156,7 +155,7 @@
       </ul>
     {/if}
     <div class="pe" aria-label="Fazer com esta pessoa" role="group">
-      {#each pilulas as v (v)}<button class="surge" onclick={() => { const q = itens[vez]!.quem!; escolhe(() => FAZ[v].vai(q), fecha); }}><Icone nome={FAZ[v].icone} t={17} />{FAZ[v].curto}</button>{/each}
+      {#each pilulas as v (v)}<button class="surge" onclick={() => { const q = itens[vez]!.quem!; escolhe(() => FAZ[v].vai(q), fecha); }}>{FAZ[v].curto}</button>{/each}
       {#if pergunta}<span class="miudo">{#if resposta?.abre}<span class="tecla">Enter abre {resposta.fonte}.{' '}</span>{/if}A Silvea responde só com os dados da clínica.</span>{:else if !pilulas.length}<span class="miudo">Setas escolhem, Enter abre.</span>{/if}
     </div>
   {/snippet}
@@ -217,11 +216,6 @@
   }
   li .miudo {
     white-space: nowrap;
-  }
-  .ico {
-    display: grid;
-    place-items: center;
-    width: 36px;
   }
   .pe {
     display: flex;

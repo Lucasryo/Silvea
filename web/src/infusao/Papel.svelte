@@ -102,7 +102,7 @@
     min-width: 4.4em;
     height: 2.4em;
     flex: none;
-    border: 1px solid #9aa39e;
+    border: 1px solid #9b9da1;
     border-radius: 4px;
     font-weight: 600;
   }

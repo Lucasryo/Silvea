@@ -72,7 +72,7 @@
       {#if p}
         <div class="lados">
           <div class="alto"><span>Sai</span><b>{p.sai.nome}</b><small>aberta em {diaCheio(partes(p.sai.criada_em, sessao.fuso).dia)}</small></div>
-          <button class="bt so" aria-label="Trocar: a outra é que fica" title="Trocar de lado" onclick={troca}><Icone nome="troca" t={17} /></button>
+          <button class="bt so" aria-label="Trocar: a outra é que fica" title="Trocar de lado" onclick={troca}><Icone nome="troca" /></button>
           <div class="alto fica"><span>Fica</span><b>{p.fica.nome}</b><small>aberta em {diaCheio(partes(p.fica.criada_em, sessao.fuso).dia)}</small></div>
         </div>
         <table>
@@ -84,9 +84,9 @@
           </tbody>
         </table>
         <p class="apoio">{#if p.vai_junto.length}Passam junto: {#each p.vai_junto as v, i (v.tabela)}{i ? ', ' : ''}<b>{v.quantos}</b> em {v.nome.toLowerCase()}{/each}.{:else}A ficha que sai não tem nada além do cadastro.{/if}</p>
-        {#each p.avisos as a (a)}<p class="aviso"><Icone nome="alerta" t={18} />{a}</p>{/each}
-        {#if p.impede}<p class="aviso para" role="alert"><Icone nome="alerta" t={18} />{p.impede.mensagem}</p>
-          {#if p.impede.codigo === 'ja_saiu_do_plano'}<button class="bt tinta todo" onclick={troca}><Icone nome="troca" t={17} />Juntar ao contrário</button>
+        {#each p.avisos as a (a)}<p class="aviso">{a}</p>{/each}
+        {#if p.impede}<p class="aviso para" role="alert">{p.impede.mensagem}</p>
+          {#if p.impede.codigo === 'ja_saiu_do_plano'}<button class="bt tinta todo" onclick={troca}>Juntar ao contrário</button>
           {:else if p.impede.codigo === 'dois_planos'}{#key p}{#each [p.sai, p.fica] as x (x.id)}<div class="plano"><h3>{x.id === p.fica.id ? 'Na ficha que fica' : 'Na ficha que sai'}</h3><NoPlano paciente={x.id} onmudou={() => void olha()} /></div>{/each}{/key}{/if}
         {:else}
           <label class="campo"><span>Motivo</span><input class="entrada" maxlength="200" bind:value={motivo} /></label>
@@ -121,7 +121,7 @@
     font-weight: 550;
   }
   .fica span {
-    color: var(--cor);
+    color: var(--tinta);
   }
   .alto b,
   .alto small {

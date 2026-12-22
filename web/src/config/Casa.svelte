@@ -46,7 +46,7 @@
       {@render indice(() => (texto = ''))}
     </nav>
     <div class="parte">
-      <button class="qual sem-papel" aria-haspopup="dialog" onclick={(e) => (folha = origemDe(e))}><span class="cresce">{vez ? nome(vez) : 'Configurações'}</span><Icone nome="baixo" t={17} /></button>
+      <button class="qual sem-papel" aria-haspopup="dialog" onclick={(e) => (folha = origemDe(e))}><span class="cresce">{vez ? nome(vez) : 'Configurações'}</span><Icone nome="baixo" /></button>
       {@render children()}
     </div>
   </div>

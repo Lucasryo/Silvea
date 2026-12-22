@@ -10,9 +10,9 @@
   let de = $state.raw<Origem | null>(null);
 </script>
 
-{#if agenda.profissionais.length > 1}<button class="bt" aria-label="De quem: {nome ?? 'toda a equipe'}. Mudar" onclick={(e) => (de = origemDe(e))}>{#if nome}<i style:background={pasta(quem)}></i>{/if}<span class="corta">{nome ?? 'Toda a equipe'}</span><Icone nome="baixo" t={14} /></button>{/if}
+{#if agenda.profissionais.length > 1}<button class="bt" aria-label="De quem: {nome ?? 'toda a equipe'}. Mudar" onclick={(e) => (de = origemDe(e))}>{#if nome}<i style:background={pasta(quem)}></i>{/if}<span class="corta">{nome ?? 'Toda a equipe'}</span><Icone nome="baixo" /></button>{/if}
 {#if de}
-  <Pop titulo="De quem?" largura={300} {de} onfecha={() => (de = null)}>{#snippet children(fecha)}<div class="lista">{#each [{ id: '', nome: 'Toda a equipe' }, ...agenda.profissionais] as k (k.id)}<button aria-pressed={k.id === quem} onclick={() => { onmuda(k.id); fecha(); }}>{#if k.id}<i style:background={pasta(k.id)}></i>{/if}<span class="cresce">{k.nome}</span>{#if k.id === quem}<Icone nome="certo" t={18} />{/if}</button>{/each}</div>{/snippet}</Pop>
+  <Pop titulo="De quem?" largura={300} {de} onfecha={() => (de = null)}>{#snippet children(fecha)}<div class="lista">{#each [{ id: '', nome: 'Toda a equipe' }, ...agenda.profissionais] as k (k.id)}<button aria-pressed={k.id === quem} onclick={() => { onmuda(k.id); fecha(); }}>{#if k.id}<i style:background={pasta(k.id)}></i>{/if}<span class="cresce">{k.nome}</span>{#if k.id === quem}<Icone nome="certo" />{/if}</button>{/each}</div>{/snippet}</Pop>
 {/if}
 
 <style>

@@ -28,9 +28,12 @@ Antes de desenhar tela ou recurso, pesquise o design mais recente no mundo e esc
 
 ## Design system
 Vale `docs/IDENTIDADE.md`, com as variáveis em `web/src/app.css`. Em resumo:
-- Ação e seleção em verde-mata #0F5C46. Âmbar #F9B52B é só o agora, a marca e a mão da Silvea. Cada profissional tem a cor da sua pasta (`--pasta-1` a `--pasta-8`).
-- Tinta #10201A, texto 2 #4B5852, texto 3 #616E68. Névoa #F5F7F5, bandeja #F2F4F2, linha #E9EDEA, linha forte #D6DDD8.
-- Estados: feito #157347, atenção #935200, crítico #BD2130, cada um com o fundo suave. Nunca só cor.
+- Limpo primeiro: branco, preto e cinza neutros. Verde não existe no sistema (pedido do cliente em 22/12/2026).
+- A cor da gota, âmbar #F9B52B, é botão principal, seleção, progresso, o agora e todo movimento. Texto em cima dela é tinta #1D1608, nunca branco. Âmbar nunca é cor de letra no branco.
+- Onde há palavra, não há ícone. Ícone só quando ele é o botão inteiro e no aviso de alergia. Um tamanho e um traço só (`Icone.svelte`).
+- Cada profissional tem a cor da sua pasta (`--pasta-1` a `--pasta-8`), só na barra de 3 px. O cartão é branco.
+- Tinta #17181A, texto 2 #54565A, texto 3 #6C6E72. Névoa #F8F8F7, bandeja #F5F5F4, linha #ECECEA, linha forte #DCDCD9.
+- Estados: feito em cinza #45474B, atenção em cobre #A5430B, crítico #BD2130, cada um com o fundo suave. Nunca só cor.
 - Fonte Inter, 14 no corpo. Raio 7, 9 e 14. Alvo de 34px no mouse e 44px no dedo, contraste mínimo 4,5:1.
 - Texto sem travessão, sem jargão, sem emoji.
 - O `prototipo/` ficou com o visual antigo: vale pelo comportamento, não pela aparência.

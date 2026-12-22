@@ -11,7 +11,6 @@
   import { alta, diaFalado, horaDe } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
   import type { Id, Lista } from '../nucleo/tipos';
-  import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Rosto from '../pecas/Rosto.svelte';
   import PopReceber from './PopReceber.svelte';
@@ -89,7 +88,7 @@
       {/if}
       <div class="campo"><span>Quem recebe</span><Quem valor={para ? { para } : {}} cargos={false} eu={false} onmuda={(a) => (para = a.para)} /></div>
       {#if falta}<p class="erro" role="alert">{falta}</p>{/if}
-      <button class={['bt', { tinta: !esperam.length }]} disabled={indo}><Icone nome="passa" t={18} />Passar o dia</button>
+      <button class={['bt', { tinta: !esperam.length }]} disabled={indo}>Passar o dia</button>
       </div>
     </form>
   </div>

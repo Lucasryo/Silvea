@@ -47,7 +47,7 @@
 </script>
 
 {#snippet passo(rotulo: string, valor: string, menos: () => void, mais: () => void)}
-  <div class="linha larga passo"><span>{rotulo}</span><span class="linha"><button type="button" class="bt so" aria-label="Menos, {rotulo}" onclick={menos}><Icone nome="menos" t={16} /></button><b aria-live="polite">{valor}</b><button type="button" class="bt so" aria-label="Mais, {rotulo}" onclick={mais}><Icone nome="mais" t={16} /></button></span></div>
+  <div class="linha larga passo"><span>{rotulo}</span><span class="linha"><button type="button" class="bt so" aria-label="Menos, {rotulo}" onclick={menos}><Icone nome="menos" /></button><b aria-live="polite">{valor}</b><button type="button" class="bt so" aria-label="Mais, {rotulo}" onclick={mais}><Icone nome="mais" /></button></span></div>
 {/snippet}
 
 <Pop titulo={ini ? ini.nome : 'Novo plano'} sub={ini?.titulares ? 'Mudar aqui vale só para quem entrar depois.' : ''} tipo="gaveta" largura={440} {de} {onfecha}>
@@ -61,10 +61,10 @@
         <ul>
           {#each inclui as i (i.procedimento_id)}
             <li class="sobe"><b class="cresce corta">{i.nome}</b>
-              <button type="button" class="bt so" aria-label="Menos vezes, {i.nome}" disabled={i.vezes === 1} onclick={() => (i.vezes = i.vezes === null ? 12 : i.vezes - 1)}><Icone nome="menos" t={16} /></button>
+              <button type="button" class="bt so" aria-label="Menos vezes, {i.nome}" disabled={i.vezes === 1} onclick={() => (i.vezes = i.vezes === null ? 12 : i.vezes - 1)}><Icone nome="menos" /></button>
               <button type="button" class="bt vezes" aria-label="{i.vezes ?? 'Sem limite'} {i.vezes === null ? '' : `por ${i.cada === 'mes' ? 'mês' : 'ano'}`}. Trocar o período" onclick={() => (i.cada = i.cada === 'mes' ? 'ano' : 'mes')}>{i.vezes === null ? 'Sem limite' : `${i.vezes} por ${i.cada === 'mes' ? 'mês' : 'ano'}`}</button>
-              <button type="button" class="bt so" aria-label="Mais vezes, {i.nome}" disabled={i.vezes === null} onclick={() => (i.vezes = i.vezes === 12 ? null : (i.vezes ?? 0) + 1)}><Icone nome="mais" t={16} /></button>
-              <button type="button" class="bt solto so" aria-label="Tirar {i.nome}" onclick={() => (inclui = inclui.filter((x) => x !== i))}><Icone nome="x" t={16} /></button></li>
+              <button type="button" class="bt so" aria-label="Mais vezes, {i.nome}" disabled={i.vezes === null} onclick={() => (i.vezes = i.vezes === 12 ? null : (i.vezes ?? 0) + 1)}><Icone nome="mais" /></button>
+              <button type="button" class="bt solto so" aria-label="Tirar {i.nome}" onclick={() => (inclui = inclui.filter((x) => x !== i))}><Icone nome="x" /></button></li>
           {/each}
         </ul>
         {#if soltos.length}<select class="entrada" aria-label="Incluir um procedimento" value="" onchange={(e) => { const x = soltos.find((s) => s.id === e.currentTarget.value); if (x) inclui = [...inclui, { procedimento_id: x.id, nome: x.nome, vezes: 1, cada: 'mes' }]; e.currentTarget.value = ''; }}><option value="">Incluir um procedimento</option>{#each soltos as s (s.id)}<option value={s.id}>{s.nome}, {reais(s.preco)}</option>{/each}</select>{/if}

@@ -11,7 +11,6 @@
   import type { ItemReceita, Medicamento, Receita } from '../nucleo/tipos';
   import AchaPaciente from '../pecas/AchaPaciente.svelte';
   import Assinar from '../painel/Assinar.svelte';
-  import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import { naLinha } from '../pecas/novas/linha';
   import Tabela from '../pecas/novas/Tabela.svelte';
@@ -30,7 +29,7 @@
   let quem = $state.raw<{ p: { id: string; nome: string }; de: Origem } | null>(null);
   let campo = $state<HTMLElement>();
   const comecaCom = (p: { id: string; nome: string }): Promise<void> => comeca({ paciente: { id: p.id, nome: p.nome }, atendimento_id: null, frases: [] });
-  const JA = { atendimento: { t: 'Com você agora', tom: 'cor' }, chegou: { t: 'Na recepção', tom: 'atencao' }, finalizado: { t: 'Consulta encerrada', tom: 'feito' }, confirmado: { t: 'Confirmou', tom: '' }, marcado: { t: 'A confirmar', tom: '' } } as Record<string, { t: string; tom: string }>;
+  const JA = { atendimento: { t: 'Com você agora', tom: 'cor' }, chegou: { t: 'Na recepção', tom: 'cor' }, finalizado: { t: 'Consulta encerrada', tom: 'feito' }, confirmado: { t: 'Confirmou', tom: '' }, marcado: { t: 'A confirmar', tom: '' } } as Record<string, { t: string; tom: string }>;
   const deHoje = $derived(
     agenda
       .doDia(sessao.hoje)
@@ -105,7 +104,7 @@
                 <td class="dois hora">{horaDe(c.inicio, sessao.fuso)}</td>
                 <td class="larga apagado">{agenda.nomeTipo(c.tipo_id)}</td>
                 <td class="tres"><span class={['etiqueta', JA[c.situacao]!.tom]}>{JA[c.situacao]!.t}</span></td>
-                <td class="acao quatro"><button class={['bt', { tinta: c === deHoje[0] && c.situacao === 'atendimento' }]} aria-label="Escrever receita para {p.nome}" onclick={() => comecaCom(p)}><Icone nome="receita" t={16} />Escrever</button></td>
+                <td class="acao quatro"><button class={['bt', { tinta: c === deHoje[0] && c.situacao === 'atendimento' }]} aria-label="Escrever receita para {p.nome}" onclick={() => comecaCom(p)}>Escrever</button></td>
               </tr>
             {/each}
           {/snippet}

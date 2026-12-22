@@ -5,7 +5,6 @@
   import { sessao } from '../nucleo/sessao.svelte';
   import { diaCurto } from '../nucleo/tempo';
   import { plural, semAcento } from '../nucleo/texto';
-  import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Abas from '../pecas/novas/Abas.svelte';
   import Acha from '../pecas/novas/Acha.svelte';
@@ -36,7 +35,7 @@
   <div class="controle"><Abas nome="Situação" opcoes={abas} valor={parte} onmuda={(p) => { parte = p; quantos = 50; }} /><span class="cresce"></span><Acha nome="Procurar guia" dica="Paciente ou convênio" bind:valor={busca} /></div>
   {#if v.length}
     <Tabela nome="Autorizações" vez={v}>
-      {#snippet alto()}<th><Icone nome="pessoa" t={14} />Paciente</th><th class="larga">Convênio</th><th class="larga">Pedida em</th><th class="larga">Sessões</th><th><Icone nome="relogio" t={14} />Prazo</th><th>Estado</th><th class="acao"><span class="so-leitor">Ação</span></th>{/snippet}
+      {#snippet alto()}<th>Paciente</th><th class="larga">Convênio</th><th class="larga">Pedida em</th><th class="larga">Sessões</th><th>Prazo</th><th>Estado</th><th class="acao"><span class="so-leitor">Ação</span></th>{/snippet}
       {#snippet linhas()}
         {#each v.slice(0, quantos) as g (g.id)}
           {const p = $derived(prazo(g, sessao.hoje))}

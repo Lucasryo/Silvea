@@ -7,7 +7,6 @@
   import { reais } from '../nucleo/dinheiro';
   import { liga } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
-  import Icone from '../pecas/Icone.svelte';
 
   /** O dinheiro de hoje em duas linhas, para quem cuida dele. O resto mora no Caixa e na Direção. */
   interface Somas { entrou: number; saiu: number; a_entrar: number; a_sair: number }
@@ -39,7 +38,7 @@
 
 {#if s}
   <section class="bandeja" aria-labelledby="t-din">
-    <header><h2 id="t-din" class="cresce">Dinheiro de hoje</h2><a class="dedo" href={sessao.pode('VerIndicadores') ? '/direcao' : '/caixa'} {@attach liga}>{sessao.pode('VerIndicadores') ? 'Direção' : 'Caixa'}<Icone nome="dir" t={14} /></a></header>
+    <header><h2 id="t-din" class="cresce">Dinheiro de hoje</h2><a class="dedo" href={sessao.pode('VerIndicadores') ? '/direcao' : '/caixa'} {@attach liga}>{sessao.pode('VerIndicadores') ? 'Direção' : 'Caixa'}</a></header>
     <div class="miolo">
       <div class="dois">
         <p><span>Entrou</span><strong class="valor">{@render dinheiro(s.entrou)}</strong></p>
@@ -69,7 +68,7 @@
     font-size: 12.5px;
   }
   header a:hover {
-    color: var(--cor);
+    color: var(--tinta);
   }
   .miolo {
     display: grid;

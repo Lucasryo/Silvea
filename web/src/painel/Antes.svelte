@@ -53,7 +53,7 @@
         <dt>Alergia</dt>
         <dd>
           {#if lido.alergias === null}Não deu para ver. Confira na ficha.
-          {:else if lido.alergias.length}<b><Icone nome="alerta" t={18} />{lido.alergias.map((a) => a.substancia + (a.reacao ? `, ${a.reacao.toLowerCase()}` : '')).join('. ')}</b>
+          {:else if lido.alergias.length}<b><Icone nome="alerta" />{lido.alergias.map((a) => a.substancia + (a.reacao ? `, ${a.reacao.toLowerCase()}` : '')).join('. ')}</b>
           {:else if lido.perguntada}Diz não ter <small>{naoTem(lido.perguntada)}</small>
           {:else}Nenhuma registrada{/if}
           {#if novas.length}<small>Contou no celular: {novas.map((n) => n.substancia).join(', ')}. Falta registrar.</small>{/if}

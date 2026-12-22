@@ -44,7 +44,7 @@
   {#snippet children()}
     <div class="pilha">
       <div class="ano" role="group" aria-label="Ano">
-        <button class="bt so" aria-label="Ano anterior" onclick={() => abre(ano - 1)}><Icone nome="esq" t={17} /></button><output aria-live="polite">Pago em {ano}</output><button class="bt so" aria-label="Ano seguinte" disabled={ano >= este} onclick={() => abre(ano + 1)}><Icone nome="dir" t={17} /></button>
+        <button class="bt so" aria-label="Ano anterior" onclick={() => abre(ano - 1)}><Icone nome="esq" /></button><output aria-live="polite">Pago em {ano}</output><button class="bt so" aria-label="Ano seguinte" disabled={ano >= este} onclick={() => abre(ano + 1)}><Icone nome="dir" /></button>
       </div>
       {#if erro}<p class="erro" role="alert">{erro} <button class="bt link" onclick={() => abre(ano)}>Tentar de novo</button></p>
       {:else if !d || d.ano !== ano}<Osso n={4} />
@@ -61,7 +61,7 @@
       {/if}
     </div>
   {/snippet}
-  {#snippet pe()}<button class="bt tinta todo" disabled={!quem || preso || d?.ano !== ano} onclick={(e) => (papel = origemDe(e))}><Icone nome="papel" t={18} />Ver a folha de {ano}</button>{/snippet}
+  {#snippet pe()}<button class="bt tinta todo" disabled={!quem || preso || d?.ano !== ano} onclick={(e) => (papel = origemDe(e))}>Ver a folha de {ano}</button>{/snippet}
 </Pop>
 {#if papel && quem}{const x = $derived(quem)}{#await import('../papel/VerPapel.svelte') then { default: VerPapel }}<VerPapel titulo="Pagamentos de {ano}" sub="No nome de {x.nome}" folhas={[{ nome: 'Folha', caminho: `/pacientes/${paciente}/recibo-anual${busca({ ano, cpf: x.cpf })}` }]} de={papel!} onfecha={() => (papel = null)} />{/await}{/if}
 

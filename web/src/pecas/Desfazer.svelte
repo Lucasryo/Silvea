@@ -1,6 +1,5 @@
 <script lang="ts">
   import { recado } from '../nucleo/api';
-  import Icone from './Icone.svelte';
   import type { Origem } from './lugar';
   import Pin from './Pin.svelte';
   import Pop from './Pop.svelte';
@@ -49,7 +48,7 @@
   {#if itens.length}
     <section class="sobe" style:--i={i}>
       <h3>{nome}</h3>
-      <ul>{#each itens as t (t)}<li><i class={tom}><Icone nome={tom === 'fica' ? 'cadeado' : 'historia'} t={15} /></i>{t}</li>{/each}</ul>
+      <ul>{#each itens as t (t)}<li><i class={tom}></i>{t}</li>{/each}</ul>
     </section>
   {/if}
 {/snippet}
@@ -57,7 +56,7 @@
 <Pop {titulo} {sub} {de} largura={420} {onfecha}>
   {#snippet children(fecha)}
     <div class="pilha">
-      {#if naoVolta}<p class="nao"><Icone nome="alerta" t={20} />{naoVolta}</p>
+      {#if naoVolta}<p class="nao">{naoVolta}</p>
       {:else}
         {@render lista(rotulo, volta, 'volta', 0)}
         {@render lista('Vai junto', junto, 'junto', 1)}
@@ -65,7 +64,7 @@
         {#if pede !== 'nada'}<label class="campo"><span>Por quê?</span><input class="entrada" maxlength="200" data-foco bind:value={motivo} /></label>{/if}
         {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
         {#if pede === 'pin'}<Pin {acao} {pronto} onassina={async (pin) => { await onfaz({ motivo: motivo.trim(), pin }); fecha(); }} />
-        {:else}<button class="bt tinta todo" data-foco={pede === 'nada' || undefined} disabled={!pronto || indo} onclick={() => faz(fecha)}><Icone nome="historia" t={18} />{acao}</button>{/if}
+        {:else}<button class="bt tinta todo" data-foco={pede === 'nada' || undefined} disabled={!pronto || indo} onclick={() => faz(fecha)}>{acao}</button>{/if}
       {/if}
       <button class="bt solto todo" onclick={fecha}>Deixar como está</button>
     </div>
@@ -87,23 +86,18 @@
     line-height: 1.4;
   }
   i {
-    display: grid;
-    place-items: center;
     flex: none;
-    width: 26px;
-    height: 26px;
-    margin-top: -2px;
-    border-radius: var(--r-p);
-    background: var(--suave);
-    color: var(--link);
+    width: 6px;
+    height: 6px;
+    margin-top: 7px;
+    border-radius: 50%;
+    background: var(--cor);
   }
   i.junto {
-    background: var(--atencao-suave);
-    color: var(--atencao);
+    background: var(--atencao);
   }
   i.fica {
-    background: var(--nevoa);
-    color: var(--tinta-2);
+    background: var(--linha-forte);
   }
   .nao {
     display: flex;

@@ -16,7 +16,6 @@
   import { diaCurto, horaDe, partes } from '../nucleo/tempo';
   import { primeiro } from '../nucleo/texto';
   import type { Id, Lista } from '../nucleo/tipos';
-  import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Abas from '../pecas/novas/Abas.svelte';
   import Faixa from '../pecas/novas/Faixa.svelte';
@@ -76,9 +75,9 @@
   <Faixa>
     <Abas naFaixa nome="Parte" opcoes={ABAS} valor={aba} onmuda={(v) => rota.vai(v === 'conversas' ? '/interno' : `/interno/${v}`)} />
     <span class="cresce"></span>
-    {#if aba === 'conversas'}<button class="bt" onclick={(e) => (pop = { canal: null, de: origemDe(e) })}><Icone nome="mais" t={17} />Nova conversa</button>
-    {:else if aba === 'tarefas'}<button class="bt" onclick={(e) => (novo = origemDe(e))}><Icone nome="gente" t={17} />Pedir a alguém</button>
-    {:else if aba === 'mural' && sessao.pode('GerenciarEquipe')}<button class="bt tinta" onclick={(e) => (novo = origemDe(e))}><Icone nome="alfinete" t={17} />Pôr no mural</button>{/if}
+    {#if aba === 'conversas'}<button class="bt" onclick={(e) => (pop = { canal: null, de: origemDe(e) })}>Nova conversa</button>
+    {:else if aba === 'tarefas'}<button class="bt" onclick={(e) => (novo = origemDe(e))}>Pedir a alguém</button>
+    {:else if aba === 'mural' && sessao.pode('GerenciarEquipe')}<button class="bt tinta" onclick={(e) => (novo = origemDe(e))}>Pôr no mural</button>{/if}
   </Faixa>
   {#if aba === 'conversas'}
     <div class="tres">
@@ -87,7 +86,7 @@
           {#each conversas.canais ?? [] as c, i (c.id)}
             <li class="sobe" style:--i={Math.min(i, 8)}>
               <button class={{ vez: c.id === aberta?.id, novo: c.novos && c.id !== conversas.aberta }} aria-current={c.id === aberta?.id ? 'true' : undefined} onclick={() => vai(c.id)}>
-                {#if c.direta}<Rosto nome={conversas.nome(c)} t={36} />{:else}<span class="grupo"><Icone nome="gente" t={18} /></span>{/if}
+                {#if c.direta}<Rosto nome={conversas.nome(c)} t={36} />{:else}<Rosto nome={conversas.nome(c)} t={36} />{/if}
                 <span class="cresce"><span class="linha larga"><b class="corta">{conversas.nome(c)}</b>{#if c.ultimo}<small>{quando(c.ultimo.enviado_em)}</small>{/if}</span><span class="linha larga"><small class="corta">{c.ultimo ? `${autor(c)}${c.ultimo.texto}` : 'Sem recados ainda'}</small>{#if c.novos && c.id !== conversas.aberta}<i>{c.novos > 99 ? '99+' : c.novos}</i>{/if}</span></span>
               </button>
             </li>
@@ -181,9 +180,6 @@
     background: var(--bandeja);
     color: var(--tinta-2);
   }
-  .vez .grupo {
-    background: #fff;
-  }
   b {
     font-weight: 600;
   }
@@ -199,7 +195,7 @@
     padding: 0 6px;
     border-radius: 6px;
     background: var(--cor);
-    color: #fff;
+    color: var(--sobre-cor);
     font-size: 11.5px;
     font-weight: 600;
     font-style: normal;

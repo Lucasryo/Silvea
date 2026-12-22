@@ -107,11 +107,11 @@
 <Mesa>
   {#snippet folha()}<Folha {d} {clinica} base={p.folha.base} titulo={p.folha.titulo} campos={p.folha.campos} sozinhos={p.sozinhos} onresponde={p.escreve ? (c, v) => p.responde(c, v) : undefined} />{/snippet}
   {#snippet lado()}
-    <div><button class="bt solto volta" onclick={() => rota.vai(saida)}><Icone nome="esq" t={18} />{d.atendimento_id ? 'Voltar ao atendimento' : 'Documentos'}</button></div>
+    <div><button class="bt solto volta" onclick={() => rota.vai(saida)}><Icone nome="esq" />{d.atendimento_id ? 'Voltar ao atendimento' : 'Documentos'}</button></div>
     <div class="alto">
       <h1>{p.folha.titulo}</h1>
       <p class="apoio">para <b><Pessoa id={d.paciente.id} {nome} /></b></p>
-      <p class="linha quebra"><span class={['etiqueta', s.tom]}><Icone nome={s.icone} t={14} />{s.t}</span>{#if p.escreve}<span class={['miudo', { erro: p.estado === 'recusado' }]} role="status">{ESTADO}</span>{/if}</p>
+      <p class="linha quebra"><span class={['etiqueta', s.tom]}>{s.t}</span>{#if p.escreve}<span class={['miudo', { erro: p.estado === 'recusado' }]} role="status">{ESTADO}</span>{/if}</p>
     </div>
 
     {#if p.escreve}
@@ -122,24 +122,24 @@
             {#each perguntas as c, i (c)}
               {const v = $derived(p.folha.campos[chave(c)]?.trim() ?? '')}
               <li class={['sobe', { ok: v }]} style:--i={i}>
-                <button class="vai" onclick={() => vaiAte(c)}><i>{#if v}<Icone nome="certo" t={12} />{/if}</i><span class="cresce corta">{v || c}</span></button>
+                <button class="vai" onclick={() => vaiAte(c)}><i>{#if v}<Icone nome="certo" />{/if}</i><span class="cresce corta">{v || c}</span></button>
                 {const toque = $derived(sozinho(c) && !v ? [h(new Date(sessao.agora).toISOString())] : sugere(c, v))}
                 {#if toque.length}<p class="linha quebra">{#each toque as x (x)}<button class="bt pequeno" onclick={() => p.responde(c, junta(c, v, x))}>{x}</button>{/each}</p>{/if}
               </li>
             {/each}
           </ul>
         </section>
-      {:else}<p class="ok linha sobe"><Icone nome="certo" />Nada a preencher</p>{/if}
+      {:else}<p class="ok linha sobe">Nada a preencher</p>{/if}
       <button class="bt tinta todo" disabled={Boolean(falta.length)} onclick={(e) => (pop = { q: 'emite', de: origemDe(e) })}>Emitir</button>
       {#if mexeTexto}
         <label class="campo sobe"><span>Texto só deste documento</span><textarea class="entrada" rows="8" maxlength="20000" value={p.folha.base} oninput={(e) => p.poe({ base: e.currentTarget.value })}></textarea></label>
         <p class="miudo">O que está entre colchetes vira lacuna na folha. O modelo da clínica não muda.</p>
       {/if}
       <div class="menores">
-        <button class="bt" onclick={(e) => { const de = origemDe(e); void p.guardaTudo().then(() => (pop = { q: 'papel', de }), (x: unknown) => avisos.ruim(recado(x))); }}><Icone nome="olho" t={16} />Ver no papel</button>
-        {#if !mexeTexto}<button class="bt" onclick={() => (mexeTexto = true)}><Icone nome="lapis" t={16} />Mudar o texto</button>{/if}
-        {#if vazio && !d.atendimento_id}<button class="bt" disabled={trocando} onclick={() => larga(`/documentos/novo?paciente=${d.paciente.id}`)}><Icone nome="troca" t={16} />Trocar modelo</button>{/if}
-        <button class="bt" disabled={trocando} onclick={() => larga(saida)}><Icone nome="lixo" t={16} />Descartar</button>
+        <button class="bt" onclick={(e) => { const de = origemDe(e); void p.guardaTudo().then(() => (pop = { q: 'papel', de }), (x: unknown) => avisos.ruim(recado(x))); }}>Ver no papel</button>
+        {#if !mexeTexto}<button class="bt" onclick={() => (mexeTexto = true)}>Mudar o texto</button>{/if}
+        {#if vazio && !d.atendimento_id}<button class="bt" disabled={trocando} onclick={() => larga(`/documentos/novo?paciente=${d.paciente.id}`)}>Trocar modelo</button>{/if}
+        <button class="bt" disabled={trocando} onclick={() => larga(saida)}>Descartar</button>
       </div>
     {:else if d.situacao === 'rascunho'}
       <p class="apoio">Só {d.profissional?.nome ?? d.por} pode terminar este documento.</p>
@@ -147,12 +147,12 @@
       {#if d.situacao === 'aguarda_paciente'}
         <section class="cartao vivo pilha">
           <p>{primeiro(nome)} lê e assina com o dedo, no próprio celular.</p>
-          <button class="bt tinta todo" onclick={(e) => (pop = { q: 'link', de: origemDe(e) })}><Icone nome="celular" t={18} />Abrir no celular</button>
+          <button class="bt tinta todo" onclick={(e) => (pop = { q: 'link', de: origemDe(e) })}>Abrir no celular</button>
         </section>
       {/if}
       <ol aria-label="Caminho do documento">{#each trilha as t, i (t.t)}<li class={['sobe', { ok: t.ok }]} style:--i={i}><b>{t.t}</b><small>{t.s}</small></li>{/each}</ol>
       {#if d.situacao !== 'cancelado'}
-        <button class={['bt todo', { tinta: d.situacao !== 'aguarda_paciente' }]} onclick={(e) => (pop = { q: 'papel', de: origemDe(e) })}><Icone nome="papel" />Ver e imprimir</button>
+        <button class={['bt todo', { tinta: d.situacao !== 'aguarda_paciente' }]} onclick={(e) => (pop = { q: 'papel', de: origemDe(e) })}>Ver e imprimir</button>
         <p class="miudo">{d.paciente_assinou_em ? 'A assinatura do paciente é um registro interno da clínica.' : porQueAMao(d.aviso_certificado) || (d.papel?.digital ? 'Assinado com certificado digital. Quem receber confere pelo código do papel.' : 'O papel sai com a linha para assinar à mão.')}</p>
         <div class="linha quebra">
           {#if d.situacao !== 'aguarda_paciente'}<button class="bt cresce" onclick={(e) => (pop = { q: 'link', de: origemDe(e) })}>Abrir no celular</button>{/if}
@@ -291,7 +291,7 @@
     top: 5px;
     width: 11px;
     height: 11px;
-    border: 2px solid #9aa39e;
+    border: 2px solid #9b9da1;
     border-radius: 50%;
     background: #fff;
     z-index: 1;

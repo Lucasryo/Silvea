@@ -20,7 +20,7 @@
 <Pop titulo="{LADOS[lado].t}: {reais(total)}" sub={quando} tipo="gaveta" {de} largura={460} {onfecha}>
   {#snippet children()}
     {#if f}
-      <button class="bt link volta" onclick={() => (aberta = null)}><Icone nome="esq" t={18} />Todas as partes</button>
+      <button class="bt link volta" onclick={() => (aberta = null)}><Icone nome="esq" />Todas as partes</button>
       <h3>{f.nome}, {reais(f.valor)}</h3>
       <ul class="itens">{#each f.itens.slice(0, quantos) as l, i (l.id)}<Linha {l} {i} {onver} />{/each}</ul>
       {#if f.itens.length > quantos}<button class="bt todo" onclick={() => (quantos += 50)}>Mostrar mais {Math.min(50, f.itens.length - quantos)} de {f.itens.length - quantos}</button>{/if}

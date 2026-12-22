@@ -12,7 +12,7 @@
 </script>
 
 <div class="tempo sobe">
-  <button class="toca" aria-label={tocando ? 'Parar' : 'Ver o tratamento do começo ao fim'} onclick={onfilme}><Icone nome={tocando ? 'x' : 'toca'} t={22} /></button>
+  <button class="toca" aria-label={tocando ? 'Parar' : 'Ver o tratamento do começo ao fim'} onclick={onfilme}><Icone nome={tocando ? 'x' : 'toca'} /></button>
   <div class="cresce">
     <p class="linha larga"><b class="corta">{diz}</b>{#if dinheiro}<span class="apoio">{k ? `${reais(ate)} de ${reais(total)}` : `${reais(total)} no plano`}</span>{/if}</p>
     <div class="trilho" style:--p={visitas.length ? k / visitas.length : 0}>
@@ -41,8 +41,8 @@
     height: 52px;
     flex: none;
     border-radius: 50%;
-    background: var(--tinta);
-    color: #fff;
+    background: var(--cor);
+    color: var(--sobre-cor);
     transition: transform 180ms var(--curva);
   }
   .toca:hover {
@@ -83,7 +83,7 @@
     top: 0;
     margin-left: -15px;
     pointer-events: none;
-    filter: drop-shadow(0 3px 5px rgb(20 32 27 / 0.25));
+    filter: drop-shadow(0 3px 5px rgb(20 20 22 / 0.25));
     transition: left 420ms var(--curva);
   }
   input {

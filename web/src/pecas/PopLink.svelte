@@ -6,7 +6,6 @@
   import { diaFalado, horaDe, partes } from '../nucleo/tempo';
   import { primeiro } from '../nucleo/texto';
   import type { Id } from '../nucleo/tipos';
-  import Icone from './Icone.svelte';
   import type { Origem } from './lugar';
   import Pop from './Pop.svelte';
 
@@ -53,7 +52,7 @@
     <div class="pilha">
       {#if quadro}
         <svg class="qr" viewBox="-3 -3 {quadro.length + 6} {quadro.length + 6}" role="img" aria-label="Código para a câmera do celular"><path d={desenhoQr(quadro)} /></svg>
-        <button class="bt todo" data-foco onclick={() => navigator.clipboard.writeText(link!.url).then(() => (copiou = true), () => (erro = 'Não deu para copiar. Use o código.'))}><Icone nome={copiou ? 'certo' : 'copia'} t={18} />{copiou ? 'Copiado' : 'Copiar o endereço'}</button>
+        <button class="bt todo" data-foco onclick={() => navigator.clipboard.writeText(link!.url).then(() => (copiou = true), () => (erro = 'Não deu para copiar. Use o código.'))}>{copiou ? 'Copiado' : 'Copiar o endereço'}</button>
         <p class="apoio">Vale até {ate}. Na primeira vez, o celular pede a data de nascimento.</p>
         <p class="miudo">Nada foi enviado. Mande só para o próprio paciente. Abrir de novo cria outro endereço, e este para de valer.</p>
       {:else if erro}

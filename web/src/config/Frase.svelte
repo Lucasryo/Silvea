@@ -90,13 +90,13 @@
     {#if exceto}<div class="linha"><button class="pilula" aria-pressed={!excecao} onclick={() => (excecao = false)}>Caso comum</button><button class="pilula" aria-pressed={excecao} onclick={() => (excecao = true)}>{exceto.sim.replace(/\.$/, '')}</button></div>{/if}
     {#if teste}
       {#if teste.casos.length}
-        <ul>{#each teste.casos as c, i (i)}<li class={['surge', { sim: c.acontece }]}><i><Icone nome={c.acontece ? 'certo' : 'menos'} t={15} /></i><span><b>{c.caso}</b>{c.porque}</span></li>{/each}</ul>
+        <ul>{#each teste.casos as c, i (i)}<li class={['surge', { sim: c.acontece }]}><i><Icone nome={c.acontece ? 'certo' : 'menos'} /></i><span><b>{c.caso}</b>{c.porque}</span></li>{/each}</ul>
       {:else}<p class="apoio">Hoje ninguém cairia nesta regra. {#if !excecao}<button class="trecho" onclick={() => (valor = (d.limite ?? 0) + (q.faixa?.passo ?? 1))}>Ver um caso inventado</button>{/if}</p>{/if}
     {/if}
   </div>
   {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
   {#if mudou}<div class="linha surge"><button class="bt tinta cresce" disabled={indo} onclick={guarda}>{regra ? 'Guardar a mudança' : 'Criar a regra'}</button>{#if regra}<button class="bt" onclick={() => (d = so(regra))}>Voltar</button>{/if}</div>{/if}
-  {#if regra && regra.historico.length > 1}<button class="bt solto versao" onclick={abre('historia')}><Icone nome="historia" t={16} />Versão {regra.versao}, ver como já foi</button>{/if}
+  {#if regra && regra.historico.length > 1}<button class="bt solto versao" onclick={abre('historia')}>Versão {regra.versao}, ver como já foi</button>{/if}
 </section>
 
 {#if pop?.q === 'quando'}<PopPeca titulo="Quando acontecer" de={pop.de} valor={d.quando} opcoes={AREAS.flatMap((a) => pecas.quando.filter((x) => x.cumpre && x.area === a.v).map((x) => ({ id: x.id, texto: alta(x.texto), grupo: area(x.area) })))} onfecha={() => (pop = null)} onescolhe={escolheQuando} />

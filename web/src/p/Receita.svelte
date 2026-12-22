@@ -2,7 +2,6 @@
   import { diaCheio, partes } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
   import type { Clinica } from '../nucleo/tipos';
-  import Icone from '../pecas/Icone.svelte';
   import { comoTomar, unidades } from '../receita/leitura';
   import { MOMENTOS, momentos } from './marca';
   import Pdfs from './Pdfs.svelte';
@@ -36,7 +35,7 @@
   </ol>
   {#if r.pdfs?.length}<Pdfs pdfs={r.pdfs} principal />{/if}
   <p class="aviso">{r.pdfs?.length ? 'Na farmácia, mostre o PDF: a assinatura digital vale no arquivo, não na folha impressa.' : 'Para comprar na farmácia, leve a folha com a assinatura à mão.'} Se algo fizer mal, pare e fale com a {clinica.nome}.</p>
-  <button class="bt todo sem-papel" onclick={() => print()}><Icone nome="papel" />{r.pdfs?.length ? 'Imprimir como tomar' : 'Imprimir ou guardar'}</button>
+  <button class="bt todo sem-papel" onclick={() => print()}>{r.pdfs?.length ? 'Imprimir como tomar' : 'Imprimir ou guardar'}</button>
 </div>
 
 <style>
@@ -56,7 +55,7 @@
     width: 12px;
     height: 12px;
     border-radius: 50%;
-    background: var(--link);
+    background: var(--cor);
   }
   li:not(:last-child)::after {
     content: '';
@@ -65,7 +64,7 @@
     top: calc(0.42em + 16px);
     bottom: calc(4px - 0.42em);
     width: 2px;
-    background: color-mix(in srgb, var(--link) 28%, white);
+    background: color-mix(in srgb, var(--cor) 28%, white);
   }
   h2 {
     color: var(--link);

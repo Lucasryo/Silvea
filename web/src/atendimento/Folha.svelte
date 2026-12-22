@@ -243,20 +243,20 @@
 <div class={['pagina', { com: f.minha }]}>
   <header class="linha larga quebra">
     <div class="linha titulo">
-      {#if !aberta}<span class="ok sobe"><Icone nome="certo" t={28} /></span>{/if}
+      {#if !aberta}<span class="ok sobe"><Icone nome="certo" /></span>{/if}
       <div><h1><Pessoa id={p.id} {nome} /></h1><p class="sub">{sub}</p></div>
     </div>
     <div class="linha quebra">
-    {#if sessao.tem('arcada_3d')}<button class="bt" onclick={() => rota.vai(`/arcada/${p.id}`)}><Icone nome="dente" t={18} />Arcada</button>{/if}
-    {#if f.minha || (!aberta && !f.dados.enganado_em && sessao.pode('EditarProntuario') && f.dados.profissional.id === sessao.eu?.usuario.profissional_id)}<button class="bt solto" onclick={(e) => (pop = { q: 'engano', de: origemDe(e) })}><Icone nome="troca" t={16} />Paciente errado</button>{/if}
+    {#if sessao.tem('arcada_3d')}<button class="bt" onclick={() => rota.vai(`/arcada/${p.id}`)}>Arcada</button>{/if}
+    {#if f.minha || (!aberta && !f.dados.enganado_em && sessao.pode('EditarProntuario') && f.dados.profissional.id === sessao.eu?.usuario.profissional_id)}<button class="bt solto" onclick={(e) => (pop = { q: 'engano', de: origemDe(e) })}>Paciente errado</button>{/if}
     {#if aberta && doDia(f.dados.comecou_em) === sessao.hoje}<p class="tempo" aria-label="{duracao(minutos)} de consulta"><i></i>{duracao(minutos)}</p>
-    {:else if !aberta && sessao.pode('EditarProntuario') && sessao.eu?.usuario.profissional_id}<button class="bt" onclick={(e) => (pop = { q: 'adendo', de: origemDe(e) })}><Icone nome="mais" t={18} />Escrever adendo</button>{/if}
+    {:else if !aberta && sessao.pode('EditarProntuario') && sessao.eu?.usuario.profissional_id}<button class="bt" onclick={(e) => (pop = { q: 'adendo', de: origemDe(e) })}>Escrever adendo</button>{/if}
     </div>
   </header>
-  {#if f.dados.enganado_em}<p class="antigo sobe"><Icone nome="alerta" /><span class="cresce"><b>Este registro não é de {nome}.</b> Marcado como engano em {diaCheio(doDia(f.dados.enganado_em))}: {f.dados.enganado_motivo}</span></p>{/if}
+  {#if f.dados.enganado_em}<p class="antigo sobe"><span class="cresce"><b>Este registro não é de {nome}.</b> Marcado como engano em {diaCheio(doDia(f.dados.enganado_em))}: {f.dados.enganado_motivo}</span></p>{/if}
 
   {#if aberta && doDia(f.dados.comecou_em) !== sessao.hoje}
-    <p class="antigo sobe"><Icone nome="relogio" /><span class="cresce"><b>Este atendimento é de {diaLongo(doDia(f.dados.comecou_em))}.</b> Ficou aberto desde aquele dia. Se já acabou, encerre antes de abrir outro.</span></p>
+    <p class="antigo sobe"><span class="cresce"><b>Este atendimento é de {diaLongo(doDia(f.dados.comecou_em))}.</b> Ficou aberto desde aquele dia. Se já acabou, encerre antes de abrir outro.</span></p>
   {/if}
   <section class="agora" aria-label="O que importa agora">
     <button class={['cel', { alergia: f.dados.alergias.length || contada }]} onclick={(e) => (pop = { q: 'alergia', ...(contada && { sub: contada }), de: origemDe(e) })}>
@@ -267,7 +267,7 @@
         <span class="cresce"><b class="corta">{alta(diaLongo(doDia(passos[0].quando)).split(', ')[1]!)}</b><small class="corta">{ultima?.marcas[0] ? `${nomeDaMarca(ultima.marcas[0])}, dor ${ultima.marcas[0].forca}` : (passos[0].resumo ?? `Com ${passos[0].profissional ?? ''}`)}</small></span>
       </button>
     {:else}<div class="cel"><span><b>Primeira vez aqui</b><small>Sem consulta anterior</small></span></div>{/if}
-    {#if contou}<button class={['cel', { contou: contou.situacao === 'enviada' }]} onclick={(e) => (pop = { q: 'contou', de: origemDe(e) })}><Icone nome="celular" /><span class="cresce"><b class="corta">Contou antes de chegar</b><small class="corta">{contou.respostas?.conta || contou.respostas?.motivo || 'Toque para ler'}</small></span></button>{/if}
+    {#if contou}<button class={['cel', { contou: contou.situacao === 'enviada' }]} onclick={(e) => (pop = { q: 'contou', de: origemDe(e) })}><span class="cresce"><b class="corta">Contou antes de chegar</b><small class="corta">{contou.respostas?.conta || contou.respostas?.motivo || 'Toque para ler'}</small></span></button>{/if}
     {#each remedios as r (r.nome)}
       <button class="cel" disabled={!f.minha || !sessao.pode('Prescrever')} onclick={() => vaiReceita()}><span class="cresce"><b class="corta">{r.nome}</b><small class="corta">{comoTomar(r) || (r.continuo ? 'uso contínuo' : '')}</small></span></button>
     {/each}
@@ -279,13 +279,13 @@
       {#if f.minha}
         <section class="cartao folha" aria-label="Evolução de hoje">
           <div class="ajuda" role="toolbar" aria-label="Ajuda para escrever">
-            {#if passos.length}<button class="bt solto" onclick={(e) => (pop = { q: 'ultima', de: origemDe(e) })}><Icone nome="copia" t={18} />Copiar a última</button>{/if}
-            <button class="bt solto" onclick={(e) => (pop = { q: 'modelos', de: origemDe(e) })}><Icone nome="receita" t={18} />Modelos</button>
+            {#if passos.length}<button class="bt solto" onclick={(e) => (pop = { q: 'ultima', de: origemDe(e) })}>Copiar a última</button>{/if}
+            <button class="bt solto" onclick={(e) => (pop = { q: 'modelos', de: origemDe(e) })}>Modelos</button>
             <button class="bt solto" title="Ou digite / no texto" onclick={(e) => (pop = { q: 'frases', de: origemDe(e) })}><b>/</b>Frases</button>
             {#if escuta && !escuta.id}<button class="bt solto" onclick={(e) => (pop = { q: 'ouvir', de: origemDe(e) })}><Gota t={18} />Ouvir a consulta</button>{/if}
-            {#if escuta && conversa && !escuta.id}<button class="bt solto sobe" onclick={(e) => (pop = { q: 'organiza', gravacao: conversa, de: origemDe(e) })}><Icone nome="conversa" t={18} />Do que foi dito</button>{/if}
+            {#if escuta && conversa && !escuta.id}<button class="bt solto sobe" onclick={(e) => (pop = { q: 'organiza', gravacao: conversa, de: origemDe(e) })}>Do que foi dito</button>{/if}
             {#if organiza && semTitulos(f.texto).length > 20}<button class="bt solto sobe" onclick={(e) => (pop = { q: 'organiza', de: origemDe(e) })}><Gota t={18} />Organizar</button>{/if}
-            <span class={['salvo', f.estado]} role="status">{#if f.estado === 'sem_conexao'}<Icone nome="semrede" t={16} />{/if}{salvo}{#if f.outro && !pop}<button class="bt link" onclick={() => (pop = { q: 'conflito' })}>Resolver</button>{/if}</span>
+            <span class={['salvo', f.estado]} role="status">{#if f.estado === 'sem_conexao'}<Icone nome="semrede" />{/if}{salvo}{#if f.outro && !pop}<button class="bt link" onclick={() => (pop = { q: 'conflito' })}>Resolver</button>{/if}</span>
             {#if nLacunas}<button class="bt lac sobe" title="F2 leva para a próxima" onclick={() => escrita?.lacuna()}>{nLacunas === 1 ? '1 lacuna' : `${nLacunas} lacunas`}<kbd>F2</kbd></button>{/if}
           </div>
           <div class="fichas" role="group" aria-label="Marcado no corpo">
@@ -293,7 +293,7 @@
               <button class="ficha sobe" onclick={() => corpo?.abreMarca(m.id)}><b class="n" style:color={textoDaForca(m.forca)}>{m.forca}</b><span><b>{nomeDaMarca(m)}</b>{m.tipo ? `, ${m.tipo.toLowerCase()}` : ''}</span></button>
             {/each}
             {#each Object.entries(f.exame) as [k, x] (k)}
-              <button class="ficha sobe" onclick={() => corpo?.abreOrgao(k)}><span style:color="var(--{ESTADOS[x.e].tom})"><Icone nome={ESTADOS[x.e].icone} t={18} /></span><span><b>{orgaoDe(k)?.nome ?? k}</b>{x.t[0] ? `: ${x.t[0].toLowerCase()}` : ''}</span></button>
+              <button class="ficha sobe" onclick={() => corpo?.abreOrgao(k)}><i class="ponto" style:background="var(--{ESTADOS[x.e].tom})"></i><span><b>{orgaoDe(k)?.nome ?? k}</b>{x.t[0] ? `: ${x.t[0].toLowerCase()}` : ''}</span></button>
             {/each}
             {#if !f.marcas.length && !Object.keys(f.exame).length}<p class="apoio">Toque no corpo para marcar onde dói. Entra aqui sozinho.</p>{/if}
           </div>
@@ -301,7 +301,7 @@
         </section>
       {:else}
         <section class="cartao folha lida" aria-label="Evolução">
-          <div class="linha larga quebra"><h2>Evolução de {diaCheio(doDia(f.dados.comecou_em))}</h2>{#if f.dados.encerrado_em}<span class="etiqueta feito"><Icone nome="cadeado" t={14} />Encerrada às {horaDe(f.dados.encerrado_em, sessao.fuso)}</span>{:else}<span class="etiqueta atencao">Em andamento</span>{/if}<button class="bt solto" onclick={(e) => (pop = { q: 'papel', de: origemDe(e) })}><Icone nome="papel" t={16} />Ver o papel</button></div>
+          <div class="linha larga quebra"><h2>Evolução de {diaCheio(doDia(f.dados.comecou_em))}</h2>{#if f.dados.encerrado_em}<span class="etiqueta feito">Encerrada às {horaDe(f.dados.encerrado_em, sessao.fuso)}</span>{:else}<span class="etiqueta atencao">Em andamento</span>{/if}<button class="bt solto" onclick={(e) => (pop = { q: 'papel', de: origemDe(e) })}>Ver o papel</button></div>
           <dl>
             {#each PARTES as x (x.k)}<div class="parte"><dt>{x.nome}</dt><dd class={{ vazia: !parte[x.k] }}>{parte[x.k] || 'em branco'}</dd></div>{/each}
             {#if f.marcas.length || Object.keys(f.exame).length}<div class="parte"><dt>No corpo</dt><dd>{[...f.marcas.map((m) => [nomeDaMarca(m), `dor ${m.forca}`, m.tipo?.toLowerCase(), m.desde].filter(Boolean).join(', ')), ...Object.entries(f.exame).map(([k, x]) => `${orgaoDe(k)?.nome ?? k}: ${x.t.join(', ').toLowerCase() || ESTADOS[x.e].nome.toLowerCase()}`)].join('\n')}</dd></div>{/if}
@@ -313,7 +313,7 @@
         </section>
       {/if}
       {#if !aberta && proximo && sessao.pode('EditarProntuario') && f.dados.profissional.id === sessao.eu?.usuario.profissional_id}
-        <button class="cartao carta seguir sobe" disabled={indo} onclick={() => atende(proximo)}><Gota t={30} /><span class="cresce"><small>Atender a seguir</small><b>{proximo.paciente.nome}, às {horaDe(proximo.inicio, sessao.fuso)}</b></span><Icone nome="dir" /></button>
+        <button class="cartao carta seguir sobe" disabled={indo} onclick={() => atende(proximo)}><Gota t={30} /><span class="cresce"><small>Atender a seguir</small><b>{proximo.paciente.nome}, às {horaDe(proximo.inicio, sessao.fuso)}</b></span></button>
       {/if}
     </div>
     <aside>
@@ -327,14 +327,14 @@
 {#if f.minha}
   <footer class="pe">
     <div class="linha" role="group" aria-label="Preparar para a saída">
-      {#if sessao.pode('Prescrever')}<button class="bt solto" onclick={() => vaiReceita()}>Receita{#if f.dados.receitas.some((r) => r.situacao === 'assinada')}<span class="certo"><Icone nome="certo" t={16} /></span>{/if}</button>{/if}
-      <button class="bt solto" onclick={(e) => { const x = naMargem.find((q) => q.tipo === 'retorno') ?? null; pop = { q: 'retorno', a: x, dias: x?.dias ?? 30, de: origemDe(e) }; }}>Retorno{#if feitos.some((x) => x.startsWith('retorno'))}<span class="certo"><Icone nome="certo" t={16} /></span>{/if}</button>
+      {#if sessao.pode('Prescrever')}<button class="bt solto" onclick={() => vaiReceita()}>Receita{#if f.dados.receitas.some((r) => r.situacao === 'assinada')}<span class="certo"><Icone nome="certo" /></span>{/if}</button>{/if}
+      <button class="bt solto" onclick={(e) => { const x = naMargem.find((q) => q.tipo === 'retorno') ?? null; pop = { q: 'retorno', a: x, dias: x?.dias ?? 30, de: origemDe(e) }; }}>Retorno{#if feitos.some((x) => x.startsWith('retorno'))}<span class="certo"><Icone nome="certo" /></span>{/if}</button>
       <button class="bt solto" onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}>Alergia</button>
-      {#if prescreve}<button class="bt solto" onclick={(e) => (pop = { q: 'documento', de: origemDe(e) })}>Documento{#if papeis.length}<span class="certo"><Icone nome="certo" t={16} /></span>{/if}</button>{/if}
+      {#if prescreve}<button class="bt solto" onclick={(e) => (pop = { q: 'documento', de: origemDe(e) })}>Documento{#if papeis.length}<span class="certo"><Icone nome="certo" /></span>{/if}</button>{/if}
     </div>
     <div class="linha fecho">
       {#if falta[0]}<button class="bt solto falta" onclick={(e) => (falta.length > 1 ? (pop = { q: 'falta', de: origemDe(e) }) : resolve(falta[0]!, origemDe(e)))}><i></i>Falta: {falta[0].texto.toLowerCase()}{falta.length > 1 ? ` e mais ${falta.length - 1}` : ''}</button>
-      {:else}<span class="linha certo tudo"><Icone nome="certo" t={18} />Tudo no lugar</span>{/if}
+      {:else}<span class="linha certo tudo">Tudo no lugar</span>{/if}
       <button class="bt tinta" onclick={(e) => (pop = { q: 'encerrar', de: origemDe(e) })}>Encerrar atendimento</button>
     </div>
   </footer>

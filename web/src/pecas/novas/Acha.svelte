@@ -4,7 +4,7 @@
   let { valor = $bindable(''), nome, dica = 'Procurar' }: { valor?: string; nome: string; dica?: string } = $props();
 </script>
 
-<label class="acha"><Icone nome="busca" t={16} /><input class="entrada" type="search" placeholder={dica} aria-label={nome} bind:value={valor} onkeydown={(e) => { if (e.key === 'Escape' && valor) { e.stopPropagation(); valor = ''; } }} /></label>
+<label class="acha"><Icone nome="busca" /><input class="entrada" type="search" placeholder={dica} aria-label={nome} bind:value={valor} onkeydown={(e) => { if (e.key === 'Escape' && valor) { e.stopPropagation(); valor = ''; } }} /></label>
 
 <style>
   .acha {

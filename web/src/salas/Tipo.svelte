@@ -47,7 +47,7 @@
   <fieldset>
     <legend class="rotulo">Cor na agenda</legend>
     <div class="cores" role="radiogroup" aria-label="Cor na agenda">
-      {#each cores as x (x.v)}{const eh = $derived(t.cor?.toLowerCase() === x.v.toLowerCase())}<button type="button" role="radio" aria-checked={eh} aria-label={x.t} title={x.t} style:--t={x.v} onclick={() => { if (!eh) void c.muda('tipos', t, { cor: x.v }, `${t.nome}: ${x.t.toLowerCase()}.`); }}><i>{#if eh}<Icone nome="certo" t={13} />{/if}</i></button>{/each}
+      {#each cores as x (x.v)}{const eh = $derived(t.cor?.toLowerCase() === x.v.toLowerCase())}<button type="button" role="radio" aria-checked={eh} aria-label={x.t} title={x.t} style:--t={x.v} onclick={() => { if (!eh) void c.muda('tipos', t, { cor: x.v }, `${t.nome}: ${x.t.toLowerCase()}.`); }}><i>{#if eh}<Icone nome="certo" />{/if}</i></button>{/each}
       <button type="button" role="radio" class="nenhuma" aria-checked={!t.cor} aria-label="Sem cor" title="Sem cor" onclick={() => { if (t.cor) void c.muda('tipos', t, { cor: null }, `${t.nome} ficou sem cor.`); }}><i></i></button>
     </div>
   </fieldset>
@@ -59,7 +59,7 @@
         {#each agenda.profissionais as p (p.id)}{const f = $derived(faz(p.id))}
           <li class={{ faz: f }}>
             <div class="quem"><label><input type="checkbox" checked={Boolean(f)} onchange={() => vira(p.id, p.curto)} /><span class="cresce">{p.curto}</span></label>
-              {#if f}<button type="button" class="bt solto" aria-expanded={foge === p.id} aria-label="Tempo e preço de {p.curto}" onclick={() => (foge = foge === p.id ? '' : p.id)}>{f.duracao_min || f.preco !== null ? [f.duracao_min && duracao(f.duracao_min), f.preco !== null && reais(f.preco)].filter(Boolean).join(', ') : 'Igual ao tipo'}<Icone nome="baixo" t={14} /></button>{/if}</div>
+              {#if f}<button type="button" class="bt solto" aria-expanded={foge === p.id} aria-label="Tempo e preço de {p.curto}" onclick={() => (foge = foge === p.id ? '' : p.id)}>{f.duracao_min || f.preco !== null ? [f.duracao_min && duracao(f.duracao_min), f.preco !== null && reais(f.preco)].filter(Boolean).join(', ') : 'Igual ao tipo'}<Icone nome="baixo" /></button>{/if}</div>
             {#if f && foge === p.id}
               <div class="dele surge"><div class="ficha"><span>Duração</span><Campo valor={f.duracao_min ? duracao(f.duracao_min) : ''} nome="Duração com {p.curto}" dica={duracao(t.duracao_min)} vazio max={12} onmuda={(x) => guardaDuracao(c, t, x, (duracao_min) => ({ profissionais: troca(p.id, { duracao_min }) }), p.curto)} /></div>
                 <div class="ficha"><span>Preço</span><Campo valor={noCampo(f.preco)} nome="Preço com {p.curto}" modo="decimal" dica={t.preco === null ? 'Sem preço' : noCampo(t.preco)} vazio max={14} onmuda={(x) => { const preco = x ? leReais(x) : null; if (x && preco === null) return 'Escreva só o valor, como 400 ou 80,50.'; void c.muda('tipos', t, { profissionais: troca(p.id, { preco }) }, preco === null ? `${p.curto} cobra o preço do tipo.` : `${t.nome} com ${p.curto}: ${reais(preco)}.`); }} /></div></div>
@@ -72,8 +72,8 @@
   {/if}
   {#if tudo}
     <div class="pe">
-      <button class="bt so" aria-label="Subir na lista" disabled={n < 1} onclick={() => c.move('tipos', t.id, n - 1)}><Icone nome="cima" t={16} /></button>
-      <button class="bt so" aria-label="Descer na lista" disabled={n >= lista.length - 1} onclick={() => c.move('tipos', t.id, n + 1)}><Icone nome="baixo" t={16} /></button>
+      <button class="bt so" aria-label="Subir na lista" disabled={n < 1} onclick={() => c.move('tipos', t.id, n - 1)}><Icone nome="cima" /></button>
+      <button class="bt so" aria-label="Descer na lista" disabled={n >= lista.length - 1} onclick={() => c.move('tipos', t.id, n + 1)}><Icone nome="baixo" /></button>
       <span class="miudo cresce">{n + 1}º de {lista.length}</span>
       <button class="bt" disabled={lista.length < 2} onclick={() => { onsaiu?.(); void c.muda('tipos', t, { ativo: false }, `${t.nome} saiu de uso. O que já está marcado continua.`); }}>Tirar de uso</button>
     </div>

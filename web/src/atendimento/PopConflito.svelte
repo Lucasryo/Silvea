@@ -1,6 +1,5 @@
 <script lang="ts">
   import Pop from '../pecas/Pop.svelte';
-  import Icone from '../pecas/Icone.svelte';
   import { diferenca, junta } from './evolucao';
   import type { Ficha } from './ficha.svelte';
 
@@ -24,7 +23,7 @@
         {#each linhas as l, i (i)}<p class={l.de}>{#if l.de !== 'igual'}<span class="so-leitor">{l.de === 'meu' ? 'Só aqui: ' : 'Só no servidor: '}</span>{/if}{l.t || '\u00a0'}</p>{/each}
       </div>
       {#if fechado}
-        <button class="bt tinta todo" data-foco onclick={async () => { await navigator.clipboard.writeText(f.texto).catch(() => {}); copiou = true; }}><Icone nome={copiou ? 'certo' : 'copia'} t={18} />{copiou ? 'Copiado' : 'Copiar o meu texto'}</button>
+        <button class="bt tinta todo" data-foco onclick={async () => { await navigator.clipboard.writeText(f.texto).catch(() => {}); copiou = true; }}>{copiou ? 'Copiado' : 'Copiar o meu texto'}</button>
         <button class="bt todo" onclick={() => { fecha(); f.resolve(null); }}>Ver o que foi encerrado</button>
       {:else}
         <button class="bt tinta todo" data-foco onclick={() => { const g = f.agora(); fecha(); f.resolve({ ...g, ...juntas(), texto: junta(g.texto, outro!.texto) }); }}>Juntar os dois</button>

@@ -14,7 +14,7 @@
 <div class="lote sem-papel" role="toolbar" tabindex="-1" aria-label="O que fazer com os marcados" onpointerenter={() => espera?.segura()} onpointerleave={() => espera?.segue()} onfocusin={() => espera?.segura()} onfocusout={() => espera?.segue()}>
   <p role="status"><b>{diz}</b>{#if sub}<span>{sub}</span>{/if}</p>
   <div class="acoes">{@render children()}</div>
-  {#if onlimpa}<button class="bt solto so" aria-label="Desmarcar tudo" onclick={onlimpa}><Icone nome="x" t={18} /></button>{/if}
+  {#if onlimpa}<button class="bt solto so" aria-label="Desmarcar tudo" onclick={onlimpa}><Icone nome="x" /></button>{/if}
   {#if espera}<i class="fio" style:--r={espera.resta / espera.de}></i>{/if}
 </div>
 

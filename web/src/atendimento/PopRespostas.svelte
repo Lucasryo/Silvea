@@ -4,7 +4,6 @@
   import { sessao } from '../nucleo/sessao.svelte';
   import { diaFalado, horaDe, partes as emPartes } from '../nucleo/tempo';
   import type { RespostasDele } from '../nucleo/tipos';
-  import Icone from '../pecas/Icone.svelte';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
 
@@ -44,11 +43,11 @@
   {#snippet children(fecha)}
     <div class="pilha">
       {#if conta}
-        <section class="fala sobe"><p>{conta}</p>{#if !leitura}<button class="bt" disabled={puxou} onclick={() => { onpuxa(conta); puxou = true; }}><Icone nome={puxou ? 'certo' : 'copia'} t={18} />{puxou ? 'Na queixa' : 'Pôr na queixa'}</button>{/if}</section>
+        <section class="fala sobe"><p>{conta}</p>{#if !leitura}<button class="bt" disabled={puxou} onclick={() => { onpuxa(conta); puxou = true; }}>{puxou ? 'Na queixa' : 'Pôr na queixa'}</button>{/if}</section>
       {/if}
       <dl>{#each partes as [t, v], n (t)}<div class="sobe" style:--i={n + 1}><dt>{t}</dt><dd>{v}</dd></div>{/each}</dl>
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
-      {#if x.situacao === 'conferida'}<p class="apoio linha"><Icone nome="certo" t={18} />Conferida{x.conferida_por ? ` por ${x.conferida_por}` : ''}</p>
+      {#if x.situacao === 'conferida'}<p class="apoio linha">Conferida{x.conferida_por ? ` por ${x.conferida_por}` : ''}</p>
       {:else}<button class="bt tinta todo" disabled={indo} onclick={() => confere(fecha)}>Já conferi</button><p class="miudo">Depois disso a pessoa não muda mais as respostas. Alergia nova se registra no cartão de alergia.</p>{/if}
     </div>
   {/snippet}

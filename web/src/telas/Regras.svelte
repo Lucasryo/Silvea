@@ -9,7 +9,6 @@
   import { ehErro, le, pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
   import type { Id } from '../nucleo/tipos';
-  import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Abas from '../pecas/novas/Abas.svelte';
   import Faixa from '../pecas/novas/Faixa.svelte';
@@ -84,7 +83,7 @@
 <Faixa>
   <Abas nome="Assunto" opcoes={[{ v: '', t: 'Todas', n: v ? valem.length : undefined }, ...AREAS.filter((a) => tem.has(a.v))]} valor={area} onmuda={(x) => (area = x)} naFaixa />
   <span class="cresce"></span>
-  <button class="bt tinta" disabled={!v} onclick={(e) => (aberta = { id: 'nova', de: origemDe(e) })}><Icone nome="mais" t={16} />Regra nova</button>
+  <button class="bt tinta" disabled={!v} onclick={(e) => (aberta = { id: 'nova', de: origemDe(e) })}>Regra nova</button>
 </Faixa>
 <div class="pagina">
   {#if erro}<p class="erro" role="alert">{erro} <button class="bt link" onclick={busca}>Tentar de novo</button></p>{/if}
@@ -101,7 +100,7 @@
               <td class="marca ordem"><button class="punho" draggable="true" aria-label="Regra {n(r.id)}. Arraste ou use as setas para mudar a ordem" ondragstart={(e) => { leva = r.id; e.dataTransfer?.setData('text/plain', r.id); }} ondragend={() => (leva = null)}
                 onkeydown={(e) => { const d = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0; const para = n(r.id) - 1 + d; if (d && para >= 0 && para < valem.length) { e.preventDefault(); move(r.id, para); } }}>{n(r.id)}</button></td>
               <td class="um frase"><button onclick={(e) => (aberta = { id: r.id, de: origemDe(e) })}>{p[0]}<b>{p[1]}</b></button></td>
-              <td class="larga">{#if r.vencida_por && r.ligada}<button class="bt solto briga" aria-label="A regra {n(r.vencida_por)} manda o contrário e vence. Pôr esta antes dela" onclick={() => move(r.id, n(r.vencida_por!) - 1)}><Icone nome="alerta" t={15} />A {n(r.vencida_por)} vence. Pôr antes</button>{:else if !r.cumpre}<span class="apoio">Ainda sem efeito</span>{:else if r.ligada}<span class="apoio">Valendo</span>{:else}<span class="apoio">Desligada</span>{/if}</td>
+              <td class="larga">{#if r.vencida_por && r.ligada}<button class="bt solto briga" aria-label="A regra {n(r.vencida_por)} manda o contrário e vence. Pôr esta antes dela" onclick={() => move(r.id, n(r.vencida_por!) - 1)}>A {n(r.vencida_por)} vence. Pôr antes</button>{:else if !r.cumpre}<span class="apoio">Ainda sem efeito</span>{:else if r.ligada}<span class="apoio">Valendo</span>{:else}<span class="apoio">Desligada</span>{/if}</td>
               <td class="acao dois"><Chave nome={r.frase} on={r.ligada} espera={indo.includes(r.id)} onmuda={() => vira(r)} /></td>
             </tr>
           {/each}

@@ -73,7 +73,7 @@
     border: 3px solid var(--c);
     border-radius: 50%;
     background: #fff;
-    box-shadow: 0 2px 8px rgb(20 32 27 / 0.2);
+    box-shadow: 0 2px 8px rgb(20 20 22 / 0.2);
   }
   input[type='range']::-moz-range-thumb {
     width: 22px;

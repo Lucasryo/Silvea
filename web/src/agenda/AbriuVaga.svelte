@@ -74,7 +74,7 @@
               {#if x.pede}<p class="pede">Pediu: {x.pede[0]!.toLowerCase()}{x.pede.slice(1)}</p>{/if}
               {#if fone}<a class="fone" href="tel:{fone.replace(/\D/g, '')}">{fone}</a>{/if}
             </div>
-            {#if fone}<a class="bt" href={zap(fone.replace(/\D/g, ''), convite(x.paciente.nome, v, curto, sessao.clinica?.nome ?? '', sessao.hoje, sessao.fuso))} target="_blank" rel="noopener noreferrer" onclick={() => (chamados = [...chamados, x.id])}><Icone nome={chamados.includes(x.id) ? 'certo' : 'mandar'} t={16} />{chamados.includes(x.id) ? 'Chamada' : 'Chamar'}</a>{/if}
+            {#if fone}<a class="bt" href={zap(fone.replace(/\D/g, ''), convite(x.paciente.nome, v, curto, sessao.clinica?.nome ?? '', sessao.hoje, sessao.fuso))} target="_blank" rel="noopener noreferrer" onclick={() => (chamados = [...chamados, x.id])}>{chamados.includes(x.id) ? 'Chamada' : 'Chamar'}</a>{/if}
             <button class={['bt', { tinta: chamados.includes(x.id) }]} disabled={indo !== ''} onclick={() => fica(x, fecha)}>Aceitou</button>
           </li>
         {/each}
@@ -87,7 +87,7 @@
     <span class="gota" aria-hidden="true"></span>
     <div class="cresce"><b>Abriu uma vaga {quando}</b><small>{plural(lista.length, 'pessoa cabe', 'pessoas cabem')} nela com {curto}</small></div>
     <button class="bt" onclick={(e) => { clearTimeout(t); de = origemDe(e); }}>Ver quem</button>
-    <button class="bt solto so" aria-label="Deixar vaga" onclick={some}><Icone nome="x" t={16} /></button>
+    <button class="bt solto so" aria-label="Deixar vaga" onclick={some}><Icone nome="x" /></button>
   </aside>
 {/if}
 
@@ -105,7 +105,7 @@
     border: 1px solid var(--linha);
     border-radius: 14px;
     background: var(--fundo, #fff);
-    box-shadow: var(--sombra-alta, 0 14px 40px rgb(16 24 20 / 16%));
+    box-shadow: var(--sombra-alta, 0 14px 40px rgb(20 20 22 / 16%));
     animation: vem 480ms var(--curva);
   }
   @keyframes vem {

@@ -9,7 +9,6 @@
   import { sessao } from '../nucleo/sessao.svelte';
   import { diaCurto, partes } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
-  import Icone from '../pecas/Icone.svelte';
   import Rosto from '../pecas/Rosto.svelte';
   import { escada, frase, TIPOS, type Caso, type Retorno, type Tipo } from '../retorno/regra';
 
@@ -105,7 +104,7 @@
       </table>
       {#if lista.length > mostra}<button class="bt todo" onclick={() => (mostra += 40)}>Mostrar mais {Math.min(40, lista.length - mostra)}</button>{/if}
     {:else}<p class="apoio nada">{tipo ? TIPOS[tipo].vazio : 'Quando alguém da espera ocupar uma vaga, ou um orçamento parado fechar, aparece aqui.'}</p>{/if}
-    <p class="miudo"><Icone nome="duvida" t={16} /> Conta só quem veio ou fechou, uma vez por consulta. Parte dessas pessoas talvez viesse sozinha: isto mostra o que aconteceu depois que a equipe agiu.{d.cortada ? ' A lista mostra os 300 mais recentes; os totais contam todos.' : ''}</p>
+    <p class="miudo"> Conta só quem veio ou fechou, uma vez por consulta. Parte dessas pessoas talvez viesse sozinha: isto mostra o que aconteceu depois que a equipe agiu.{d.cortada ? ' A lista mostra os 300 mais recentes; os totais contam todos.' : ''}</p>
   {/if}
 </div>
 
@@ -239,7 +238,7 @@
   }
   .dias button:not(:disabled):hover,
   .dias .vez {
-    background: linear-gradient(transparent, rgb(15 92 70 / 0.1));
+    background: linear-gradient(transparent, rgb(249 181 43 / 0.1));
   }
   .dias .apaga {
     opacity: 0.45;
@@ -285,7 +284,7 @@
     background: var(--c);
   }
   .espera {
-    --c: #0f5c46;
+    --c: var(--cor);
   }
   .campanha {
     --c: #3b6fb6;

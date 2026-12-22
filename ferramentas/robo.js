@@ -5,6 +5,7 @@
  *   node ferramentas/robo.js --quem=bia,plataforma    só essas pessoas
  *   node ferramentas/robo.js --telas=agenda,caixa     só essas telas
  *   node ferramentas/robo.js --so=telas | --so=teclado
+ *   node ferramentas/robo.js --porta=8098             outro banco e outra porta: dá para andar em paralelo
  *   node ferramentas/robo.js --fotos=/tmp/fotos       guarda uma foto de cada tela com problema
  *
  * Cria um banco só dele, liga um servidor só dele e desfaz os dois no fim. Nunca aceita um endereço de fora: ele clica
@@ -21,7 +22,7 @@ const RAIZ = path.join(__dirname, '..');
 const opcao = (n) => process.argv.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3);
 const lista = (n) => opcao(n)?.split(',').filter(Boolean);
 const PORTA = Number(opcao('porta') ?? 8099);
-const BANCO = 'silvea_robo';
+const BANCO = PORTA === 8099 ? 'silvea_robo' : `silvea_robo_${PORTA}`;
 const POSTGRES = process.env.POSTGRES ?? 'postgres://silvea_admin:dev@localhost';
 const PROGRAMA = process.env.PROGRAMA ?? path.join(process.env.CARGO_TARGET_DIR ?? path.join(RAIZ, 'servidor/target'), 'debug/silvea');
 if (!/@(localhost|127\.0\.0\.1)(:\d+)?$/.test(POSTGRES)) throw new Error('O robô só mexe em Postgres desta máquina.');

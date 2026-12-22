@@ -24,6 +24,6 @@
   [aria-pressed='true'] {
     border-color: var(--cor);
     background: var(--suave);
-    color: var(--cor);
+    color: var(--tinta);
   }
 </style>

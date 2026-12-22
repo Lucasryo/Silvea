@@ -44,9 +44,9 @@
   <VerPapel titulo={nomeDo(r)} sub="{reais(r.valor)}, {diaCheio(r.pago_em)}. {noNomeDe({ nome: r.pagador, cpf: r.pagador_cpf })}" {folhas} {de} {onfecha}>
     {#snippet mais()}
       {#if r.cancelado_em}
-        <p class="nao"><Icone nome="alerta" t={17} /><span class="cresce"><b>Este recibo não vale mais.</b> {r.cancelado_motivo}</span>{#if r.refeito_por}<button class="bt" onclick={abreOutro}>Abrir o que vale</button>{/if}</p>
+        <p class="nao"><span class="cresce"><b>Este recibo não vale mais.</b> {r.cancelado_motivo}</span>{#if r.refeito_por}<button class="bt" onclick={abreOutro}>Abrir o que vale</button>{/if}</p>
       {:else if muda}
-        <div class="linha">{#if r.tipo === 'recibo'}<button class="bt solto" onclick={(e) => (faz = { q: 'trocar', de: origemDe(e) })}><Icone nome="troca" t={16} />Trocar quem pagou</button>{/if}<button class="bt solto" onclick={(e) => (faz = { q: 'cancelar', de: origemDe(e) })}><Icone nome="x" t={16} />Cancelar {r.tipo === 'recibo' ? 'o recibo' : 'o comprovante'}</button></div>
+        <div class="linha">{#if r.tipo === 'recibo'}<button class="bt solto" onclick={(e) => (faz = { q: 'trocar', de: origemDe(e) })}>Trocar quem pagou</button>{/if}<button class="bt solto" onclick={(e) => (faz = { q: 'cancelar', de: origemDe(e) })}><Icone nome="x" />Cancelar {r.tipo === 'recibo' ? 'o recibo' : 'o comprovante'}</button></div>
       {:else}<p class="miudo">Saiu errado? Quem cuida do financeiro cancela e refaz, com outro número.</p>{/if}
     {/snippet}
   </VerPapel>

@@ -168,8 +168,8 @@
     <span class="cresce"></span>
     <Acha nome="Achar na lista" dica="Paciente ou documento" bind:valor={procura} />
     <Data nome="Dia" curto valor={dia} max={sessao.hoje} dica="Todos os dias" onmuda={(d) => (dia = d)} />
-    {#if dia}<button class="bt solto so" aria-label="Ver todos os dias" onclick={() => (dia = null)}><Icone nome="x" t={17} /></button>{/if}
-    {#if porUso?.length}<button class="bt tinta" onclick={() => rota.vai('/documentos/novo')}><Icone nome="mais" t={17} />Novo documento</button>{/if}
+    {#if dia}<button class="bt solto so" aria-label="Ver todos os dias" onclick={() => (dia = null)}><Icone nome="x" /></button>{/if}
+    {#if porUso?.length}<button class="bt tinta" onclick={() => rota.vai('/documentos/novo')}>Novo documento</button>{/if}
   </Faixa>
   <div class="pagina duas">
     <div class="lista">
@@ -192,7 +192,7 @@
                   <td class="tres">{d.titulo}</td>
                   <td class="larga apagado">{d.por}</td>
                   <td class="dois apagado hora">{h(d.quando)}</td>
-                  <td class="quatro"><span class={['etiqueta', s.tom]}><Icone nome={s.icone} t={14} />{s.t}</span></td>
+                  <td class="quatro"><span class={['etiqueta', s.tom]}>{s.t}</span></td>
                 </tr>
               {/each}
             {/each}
@@ -218,7 +218,7 @@
           </section>
         {/if}
         <section class={['bandeja', { sobra: !arruma }]} aria-labelledby="t-novo">
-          <header><h2 id="t-novo" class="cresce">Modelos</h2>{#if arruma}<button class="bt solto so" aria-label="Criar outro modelo" title="Outro modelo" onclick={(e) => (edita = { m: emBranco(), de: origemDe(e) })}><Icone nome="mais" t={17} /></button>{/if}</header>
+          <header><h2 id="t-novo" class="cresce">Modelos</h2>{#if arruma}<button class="bt solto so" aria-label="Criar outro modelo" title="Outro modelo" onclick={(e) => (edita = { m: emBranco(), de: origemDe(e) })}><Icone nome="mais" /></button>{/if}</header>
           <ul class="miolo modelos">
             {#each usaveis as m, i (m.id)}
               <li class={['sobe', { apagado: !m.ativo }]} style:--i={i}>
@@ -226,7 +226,7 @@
                   <Folhinha texto={m.texto} />
                   <span class="cresce"><b>{m.nome}</b><small>{!m.ativo ? 'Fora de uso' : m.perguntas.length ? `Pergunta ${plural(m.perguntas.length, 'coisa', 'coisas')}` : 'Preenche sozinho'}</small></span>
                 </button>
-                {#if arruma}<button class="bt solto so" aria-label="Mudar o modelo {m.nome}" onclick={(e) => (edita = { m, de: origemDe(e) })}><Icone nome="lapis" t={16} /></button>{/if}
+                {#if arruma}<button class="bt solto so" aria-label="Mudar o modelo {m.nome}" onclick={(e) => (edita = { m, de: origemDe(e) })}><Icone nome="lapis" /></button>{/if}
               </li>
             {/each}
           </ul>

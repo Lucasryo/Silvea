@@ -4,7 +4,6 @@
   import { uuid7 } from '../nucleo/id';
   import { sessao } from '../nucleo/sessao.svelte';
   import type { Lista } from '../nucleo/tipos';
-  import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import type { Pago } from '../recibos/tipos';
   import { estadoDe, nomeDa } from './regra';
@@ -47,8 +46,8 @@
 
 {#if veio && n}
   {const x = $derived(n)}
-  <button class="tem" onclick={(e) => (pop = { q: 'nota', n: x, de: origemDe(e) })}><Icone nome="nota" t={18} /><span class="cresce">{nomeDa(x)}</span><span class={['etiqueta', estadoDe(x).tom]}>{estadoDe(x).t}</span><Icone nome="dir" t={16} /></button>
-{:else if veio && faz}<button class="bt todo" disabled={indo} onclick={(e) => cria(origemDe(e))}><Icone nome="nota" t={17} />Fazer a nota fiscal</button>{/if}
+  <button class="tem" onclick={(e) => (pop = { q: 'nota', n: x, de: origemDe(e) })}><span class="cresce">{nomeDa(x)}</span><span class={['etiqueta', estadoDe(x).tom]}>{estadoDe(x).t}</span></button>
+{:else if veio && faz}<button class="bt todo" disabled={indo} onclick={(e) => cria(origemDe(e))}>Fazer a nota fiscal</button>{/if}
 {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
 {#if pop}{#key pop}
   <!-- svelte-ignore state_referenced_locally -->

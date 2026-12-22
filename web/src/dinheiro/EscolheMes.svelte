@@ -9,9 +9,9 @@
 </script>
 
 <div class="mes" role="group" aria-label="Mês">
-  <button aria-label="Mês anterior" onclick={() => onmuda(somaMes(mes, -1))}><Icone nome="esq" t={18} /></button>
+  <button aria-label="Mês anterior" onclick={() => onmuda(somaMes(mes, -1))}><Icone nome="esq" /></button>
   <output aria-live="polite">{alta(mesFalado(mes, sessao.hoje))}</output>
-  <button aria-label="Mês seguinte" disabled={max !== undefined && mes >= max} onclick={() => onmuda(somaMes(mes, 1))}><Icone nome="dir" t={18} /></button>
+  <button aria-label="Mês seguinte" disabled={max !== undefined && mes >= max} onclick={() => onmuda(somaMes(mes, 1))}><Icone nome="dir" /></button>
 </div>
 
 <style>

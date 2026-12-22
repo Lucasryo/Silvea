@@ -12,8 +12,8 @@
     place-items: center;
     flex: none;
     border-radius: 50%;
-    background: var(--suave);
-    color: var(--link);
+    background: var(--bandeja);
+    color: var(--tinta-2);
     font-weight: 600;
   }
   i {
@@ -24,6 +24,6 @@
     height: 10px;
     border: 2px solid #fff;
     border-radius: 50%;
-    background: var(--feito);
+    background: var(--cor);
   }
 </style>

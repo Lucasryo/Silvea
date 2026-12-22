@@ -4,7 +4,6 @@
   import { reais } from '../nucleo/dinheiro';
   import { diaCurto } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
-  import Icone from '../pecas/Icone.svelte';
   import { dia } from './dia.svelte';
   import { acha, CONTAS, OFX } from './regra';
 
@@ -71,7 +70,7 @@
           {/each}
         </ul>
       {:else}
-        <button class="solta" onclick={() => (solto = true)}><Icone nome="baixa" t={24} /><b>Soltar o extrato</b><small>extrato-dezembro.ofx, {linhas.length} linhas de exemplo</small></button>
+        <button class="solta" onclick={() => (solto = true)}><b>Soltar o extrato</b><small>extrato-dezembro.ofx, {linhas.length} linhas de exemplo</small></button>
       {/if}
     </section>
     <section aria-label="Contas da clínica">
@@ -91,7 +90,7 @@
     </section>
   </div>
   <footer>
-    {#if dia.conferido}<p class="certo surge"><Icone nome="certo" t={18} />Caixa igual ao banco</p>
+    {#if dia.conferido}<p class="certo surge">Caixa igual ao banco</p>
     {:else if solto}<p class="apoio" role="status">{duvida.length ? 'Uma linha serve a duas contas. Escolha qual é.' : vao.length < abertas.length ? 'Diga o que é a tarifa, ou confirme sem ela.' : 'Tudo no lugar.'}</p>
     {:else}<p class="apoio">O arquivo é lido no próprio computador.</p>{/if}
     {#if solto && !dia.conferido}<button class="bt tinta" disabled={!vao.length} onclick={confere}>Confirmar {vao.length}</button>{:else if !solto}<button class="bt tinta" onclick={() => (solto = true)}>Soltar o extrato</button>{/if}

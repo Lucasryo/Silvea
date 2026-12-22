@@ -5,15 +5,14 @@
   import { duracao, horaDe } from '../nucleo/tempo';
   import type { Compromisso } from '../nucleo/tipos';
   import { origemDe, type Origem } from '../pecas/lugar';
-  import Icone from '../pecas/Icone.svelte';
 
   /** O dia em um número, a barra de como ele anda e a próxima pessoa com a ação ao lado. */
   const { so, onabre }: { so: string | null; onabre: (c: Compromisso, de: Origem) => void } = $props();
   const dia = $derived(agenda.doDia(sessao.hoje).filter((c) => !so || c.profissional_id === so));
   const n = (...s: string[]): number => dia.filter((c) => s.includes(c.situacao)).length;
   const partes = $derived([
-    { t: n('finalizado') === 1 ? 'feita' : 'feitas', n: n('finalizado'), c: 'var(--cor)' },
-    { t: 'em consulta', n: n('atendimento'), c: 'color-mix(in srgb, var(--cor) 55%, #fff)' },
+    { t: n('finalizado') === 1 ? 'feita' : 'feitas', n: n('finalizado'), c: 'var(--tinta)' },
+    { t: 'em consulta', n: n('atendimento'), c: '#a4a5a9' },
     { t: 'na recepção', n: n('chegou'), c: 'var(--ambar)' },
     { t: 'pela frente', n: n('confirmado', 'marcado'), c: 'var(--linha-forte)' },
     { t: n('faltou') === 1 ? 'faltou' : 'faltaram', n: n('faltou'), c: 'var(--critico)' },
@@ -23,7 +22,7 @@
 </script>
 
 <section class="bandeja" aria-labelledby="t-con">
-  <header><h2 id="t-con" class="cresce">{so ? 'Suas consultas de hoje' : 'Consultas de hoje'}</h2><a class="dedo" href="/agenda" {@attach liga}>Abrir a agenda<Icone nome="dir" t={14} /></a></header>
+  <header><h2 id="t-con" class="cresce">{so ? 'Suas consultas de hoje' : 'Consultas de hoje'}</h2><a class="dedo" href="/agenda" {@attach liga}>Abrir a agenda</a></header>
   <div class="miolo">
     <div class="alto"><strong class="valor">{dia.length}</strong>
       <ul>{#each partes as p (p.t)}<li><i style:background={p.c}></i><b>{p.n}</b> {p.t}</li>{/each}</ul>
@@ -55,7 +54,7 @@
     font-size: 12.5px;
   }
   header a:hover {
-    color: var(--cor);
+    color: var(--tinta);
   }
   .miolo {
     display: grid;

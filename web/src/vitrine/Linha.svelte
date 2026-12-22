@@ -78,7 +78,7 @@
     position: absolute;
     height: 3px;
     border-radius: 2px;
-    background: var(--p);
+    background: #c3c4c7;
     transition: left 420ms var(--curva), top 420ms var(--curva), opacity 400ms;
   }
   .foi {

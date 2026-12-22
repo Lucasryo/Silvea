@@ -6,7 +6,6 @@
   import { sessao } from '../nucleo/sessao.svelte';
   import { diaFalado, partes } from '../nucleo/tempo';
   import type { Id, Instante } from '../nucleo/tipos';
-  import Icone from '../pecas/Icone.svelte';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
 
@@ -68,7 +67,7 @@
               <button type="button" class="bt critico" disabled={indo} onclick={async () => { if (await faz(() => pede('POST', `/telas/${t.id}/desligar`))) { muda = null; avisos.mostra(`${t.nome} foi desligada`); } }}>Desligar esta tela</button>
             </form>
           {:else}
-            <div class="linha"><Icone nome="tela" /><span class="cresce"><b>{t.nome}</b><small class="apoio">{t.recado ?? `Ligada ${diaFalado(partes(t.ligada_em, sessao.fuso).dia, sessao.hoje).toLowerCase()} por ${t.por.split(' ')[0]}`}</small></span><button class="bt" onclick={() => (muda = { ...t })}>Mudar</button></div>
+            <div class="linha"><span class="cresce"><b>{t.nome}</b><small class="apoio">{t.recado ?? `Ligada ${diaFalado(partes(t.ligada_em, sessao.fuso).dia, sessao.hoje).toLowerCase()} por ${t.por.split(' ')[0]}`}</small></span><button class="bt" onclick={() => (muda = { ...t })}>Mudar</button></div>
           {/if}
         </section>
       {/each}
@@ -81,7 +80,7 @@
           </ol>
           <button class="bt tinta todo" disabled={indo || codigo.length < 6 || nome.trim().length < 2}>Ligar a tela</button>
         </form>
-      {:else if telas}<button class="bt" onclick={() => (nova = true)}><Icone nome="mais" t={18} />Ligar outra tela</button>{/if}
+      {:else if telas}<button class="bt" onclick={() => (nova = true)}>Ligar outra tela</button>{/if}
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
       <p class="apoio">Na sala aparecem só o primeiro nome, a inicial do sobrenome, a sala e quem atende. Nunca o motivo da consulta.</p>
     </div>

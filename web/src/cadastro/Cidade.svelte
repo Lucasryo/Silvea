@@ -74,7 +74,7 @@
   <label for={id}>Cidade{#if falta && !v.ibge}<em>falta</em>{/if}</label>
   <span class="cx">
     <input {id} class="entrada" role="combobox" aria-expanded={aberto} aria-controls="{id}-l" aria-activedescendant={aberto ? `${id}-${vez}` : undefined} autocomplete="off" maxlength="90" data-foco={foco || undefined} bind:value={texto} oninput={digita} onkeydown={tecla} onblur={() => setTimeout(() => (aberto = false), 160)} />
-    {#if v.ibge}<span class="ok surge"><Icone nome="certo" t={16} /></span>{/if}
+    {#if v.ibge}<span class="ok surge"><Icone nome="certo" /></span>{/if}
   </span>
   {#if aberto}<ul id="{id}-l" role="listbox" class="surge">{#each itens.slice(0, 6) as m, i (m.ibge)}<li id="{id}-{i}" role="option" aria-selected={i === vez}><button type="button" tabindex="-1" onclick={() => escolhe(m)}>{m.nome}<small>{m.uf}</small></button></li>{/each}</ul>
   {:else}<small class="apoio">{v.ibge ? `Código ${v.ibge}, pronto para a nota.` : naoAchou ? 'Não está na lista do IBGE. Confira como se escreve.' : 'Escolha na lista e o código da nota vem junto.'}</small>{/if}

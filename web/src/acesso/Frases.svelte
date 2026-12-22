@@ -4,7 +4,6 @@
   import { le, pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
   import { semAcento } from '../nucleo/texto';
-  import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
 
@@ -57,7 +56,7 @@
 </script>
 
 <Grupo titulo="Frases prontas" sub="No atendimento, digite / e a palavra">
-  {#snippet acao()}<button class="bt solto" onclick={(e) => abre(e, null)}><Icone nome="mais" t={16} />Frase nova</button>{/snippet}
+  {#snippet acao()}<button class="bt solto" onclick={(e) => abre(e, null)}>Frase nova</button>{/snippet}
   {#if erro}<p class="erro" role="alert">{erro} <button class="bt link" onclick={busca}>Tentar de novo</button></p>{/if}
   <ul>{#each v as f (f.atalho)}<li><button onclick={(e) => abre(e, f)}><b>/{f.atalho}</b><span class="corta">{f.texto}</span><small>{f.minha ? 'Sua' : 'Da clínica'}</small></button></li>{:else}{#if !erro}<li class="apoio nada">Nenhuma ainda. Crie a primeira com o que você escreve todo dia.</li>{/if}{/each}</ul>
 </Grupo>

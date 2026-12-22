@@ -6,7 +6,6 @@
   import { sessao } from '../nucleo/sessao.svelte';
   import { somaDias } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
-  import Icone from '../pecas/Icone.svelte';
 
   /** Duas portas para a gerência: o dia numa folha e quem saiu triste. */
   let o = $state.raw<{ respostas: number; nps: number | null; itens: unknown[] } | null>(null);
@@ -19,8 +18,8 @@
 </script>
 
 <nav class="cartao" aria-label="Relatórios do dia">
-  <a href="/relatorios/dia" {@attach liga}><Icone nome="papel" t={18} /><span class="cresce"><b>O dia numa folha</b><small>Para fechar, conferir e imprimir</small></span><Icone nome="dir" t={18} /></a>
-  <a href="/relatorios/opiniao" {@attach liga}><Icone nome="coracao" t={18} /><span class="cresce"><b>Opinião</b><small>{diz}</small></span><Icone nome="dir" t={18} /></a>
+  <a href="/relatorios/dia" {@attach liga}><span class="cresce"><b>O dia numa folha</b><small>Para fechar, conferir e imprimir</small></span></a>
+  <a href="/relatorios/opiniao" {@attach liga}><span class="cresce"><b>Opinião</b><small>{diz}</small></span></a>
 </nav>
 
 <style>

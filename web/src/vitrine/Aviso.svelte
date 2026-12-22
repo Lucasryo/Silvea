@@ -11,7 +11,7 @@
       <div class="faixa" onpointerenter={() => dia.segura()} onpointerleave={() => dia.segue()}>
         <span>{a.texto}</span>
         {#if a.de !== null}<button class="volta" onclick={() => dia.desfaz(a.de!)}>Desfazer</button>{/if}
-        <button class="fecha" aria-label="Fechar recado" onclick={() => (dia.aviso = null)}><Icone nome="x" t={16} /></button>
+        <button class="fecha" aria-label="Fechar recado" onclick={() => (dia.aviso = null)}><Icone nome="x" /></button>
       </div>
     {/key}
   {/if}
@@ -57,7 +57,7 @@
     width: var(--alvo);
     height: var(--alvo);
     border-radius: var(--r);
-    color: #b9c6bf;
+    color: #c3c4c7;
   }
   button:hover {
     background: rgb(255 255 255 / 0.1);

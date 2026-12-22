@@ -1,5 +1,4 @@
 <script lang="ts">
-  import Icone from '../pecas/Icone.svelte';
   /** O texto pronto. Dá para ajustar antes de copiar, e nada sai daqui sozinho. */
   const { texto, oncopia }: { texto: string; oncopia?: () => void } = $props();
   const id = $props.id();
@@ -22,7 +21,7 @@
 <div class="msg">
   <label class="so-leitor" for={id}>Mensagem</label>
   <textarea {id} bind:this={campo} bind:value={t} rows="5" oninput={() => (estado = '')}></textarea>
-  <button class={['bt tinta todo', { foi: estado === 'foi' }]} data-foco onclick={copia}><Icone nome={estado === 'foi' ? 'certo' : 'copia'} t={18} />{estado === 'foi' ? 'Copiada' : 'Copiar mensagem'}</button>
+  <button class={['bt tinta todo', { foi: estado === 'foi' }]} data-foco onclick={copia}>{estado === 'foi' ? 'Copiada' : 'Copiar mensagem'}</button>
   <p class={estado === 'nao' ? 'erro' : 'so-leitor'} role="status">{estado === 'nao' ? 'O navegador não deixou copiar. O texto está marcado: copie pelo teclado.' : estado === 'foi' ? 'Mensagem copiada' : ''}</p>
 </div>
 

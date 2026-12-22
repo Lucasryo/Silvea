@@ -9,7 +9,6 @@
   import { lista } from '../nucleo/texto';
   import type { Clinica } from '../nucleo/tipos';
   import Logo from '../pecas/Logo.svelte';
-  import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Abas from '../pecas/novas/Abas.svelte';
   import Osso from '../pecas/novas/Osso.svelte';
@@ -53,7 +52,7 @@
         {#each grupos as g (g.t)}
           <Grupo titulo={g.t}>
             {#each g.v as x (x.nome)}
-              <button class="dado" onclick={abre(x.q)}><span class="nome">{x.nome}</span><span class={['cresce', { vazio: !x.valor }]}>{x.valor || 'Não informado'}</span>{#if x.falta}<span class="etiqueta atencao">{x.falta}</span>{/if}<Icone nome="lapis" t={15} /></button>
+              <button class="dado" onclick={abre(x.q)}><span class="nome">{x.nome}</span><span class={['cresce', { vazio: !x.valor }]}>{x.valor || 'Não informado'}</span>{#if x.falta}<span class="etiqueta atencao">{x.falta}</span>{/if}</button>
             {/each}
           </Grupo>
         {/each}

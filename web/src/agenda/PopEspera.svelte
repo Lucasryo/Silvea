@@ -55,12 +55,12 @@
             </div>
             {#if edita}
               <button class="bt" onclick={() => { const faz = cabe?.marca ?? onacha; fecha(); setTimeout(() => faz(e), 150); }}>{cabe ? 'Marcar aqui' : 'Achar horário'}</button>
-              {#if !cabe}<button class="bt solto so" aria-label="Tirar {e.paciente.nome} da lista" onclick={() => agenda.tiraDaEspera(e)}><Icone nome="x" t={18} /></button>{/if}
+              {#if !cabe}<button class="bt solto so" aria-label="Tirar {e.paciente.nome} da lista" onclick={() => agenda.tiraDaEspera(e)}><Icone nome="x" /></button>{/if}
             {/if}
           </li>
         {:else}<li class="apoio">Ninguém esperando por horário.</li>{/each}
       </ul>
-      {#if edita && !cabe}<button class="bt todo" onclick={() => (novo = true)}><Icone nome="mais" t={18} />Pôr alguém na lista</button>{/if}
+      {#if edita && !cabe}<button class="bt todo" onclick={() => (novo = true)}>Pôr alguém na lista</button>{/if}
     {/if}
   {/snippet}
 </Pop>

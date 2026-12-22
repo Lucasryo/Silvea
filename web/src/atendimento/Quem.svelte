@@ -9,7 +9,6 @@
   import { plural } from '../nucleo/texto';
   import type { Atendimento, Compromisso, PacienteCurto } from '../nucleo/tipos';
   import AchaPaciente from '../pecas/AchaPaciente.svelte';
-  import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Pessoa from '../pecas/Pessoa.svelte';
   import Pop from '../pecas/Pop.svelte';
@@ -78,7 +77,7 @@
 <div class="pagina">
   <header class="linha larga quebra">
     <div><h1>{agora.length ? 'Em atendimento' : espera.length ? `${plural(espera.length, 'pessoa espera', 'pessoas esperam')}${meu ? ' por você' : ''}` : 'Ninguém esperando'}</h1><p class="apoio">{alta(diaLongo(sessao.hoje))}</p></div>
-    <button class="bt" onclick={(e) => (busca = origemDe(e))}><Icone nome="busca" t={18} />Outra pessoa</button>
+    <button class="bt" onclick={(e) => (busca = origemDe(e))}>Outra pessoa</button>
   </header>
   {#if viva}
     <button class="viva sobe" disabled={!atende || indo === viva.id} onclick={() => abre({ compromisso_id: viva.id }, viva.id)}>

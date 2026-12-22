@@ -45,10 +45,10 @@
       {#if !aberto}<span class={['total', { falta }]}>{falta ? `Falta ${falta}` : total}</span>{/if}
     </button>
     {#if aberto}
-      <button class="bt so solto" aria-label="Trocar {x.nome}" title="Trocar" onclick={(e) => ontroca(origemDe(e))}><Icone nome="troca" t={18} /></button>
-      <button class="bt so solto" aria-label="Tirar {x.nome}" title="Tirar" onclick={ontira}><Icone nome="lixo" t={18} /></button>
+      <button class="bt so solto" aria-label="Trocar {x.nome}" title="Trocar" onclick={(e) => ontroca(origemDe(e))}><Icone nome="troca" /></button>
+      <button class="bt so solto" aria-label="Tirar {x.nome}" title="Tirar" onclick={ontira}><Icone nome="lixo" /></button>
     {/if}
-    {#if !leitura}<button class="bt so solto" aria-label={aberto ? 'Fechar' : `Abrir ${x.nome}`} tabindex="-1" onclick={onabre}><Icone nome={aberto ? 'cima' : 'baixo'} t={18} /></button>{/if}
+    {#if !leitura}<button class="bt so solto" aria-label={aberto ? 'Fechar' : `Abrir ${x.nome}`} tabindex="-1" onclick={onabre}><Icone nome={aberto ? 'cima' : 'baixo'} /></button>{/if}
   </div>
   {#each avisos as a (a.id)}
     <p class={['aviso sobe', { trava: a.trava }]}><Icone nome="alerta" /><span class="cresce"><b>{a.tipo === 'alergia' ? 'Alergia registrada.' : 'Já em uso.'}</b> {a.texto}{#if a.justificativa}<em>Justificativa: {a.justificativa}</em>{/if}</span>{#if a.trava && !leitura}<button class="bt" onclick={(e) => ontroca(origemDe(e))}>Trocar</button>{/if}</p>
@@ -67,9 +67,9 @@
           <p><small>Até</small><b class={{ vazia: !x.dias && !x.continuo }}>{x.continuo ? 'uso contínuo' : x.dias ? ate(sessao.hoje, x.dias) : 'falta'}</b></p>
         </div>
         <div class="conta" role="group" aria-label="Total">
-          <button aria-label="Menos" disabled={!x.quantidade || x.quantidade < 2} onclick={() => onconta(x.quantidade! - 1)}><Icone nome="menos" t={18} /></button>
+          <button aria-label="Menos" disabled={!x.quantidade || x.quantidade < 2} onclick={() => onconta(x.quantidade! - 1)}><Icone nome="menos" /></button>
           <label><small>Total</small><input inputmode="numeric" aria-label="Quantidade total de {x.nome}" value={x.quantidade ?? ''} onchange={(e) => { const q = Math.round(Number(e.currentTarget.value)); onconta(q > 0 && q <= 2000 ? q : 0); }} /></label>
-          <button aria-label="Mais" disabled={(x.quantidade ?? 0) >= 2000} onclick={() => onconta((x.quantidade ?? 0) + 1)}><Icone nome="mais" t={18} /></button>
+          <button aria-label="Mais" disabled={(x.quantidade ?? 0) >= 2000} onclick={() => onconta((x.quantidade ?? 0) + 1)}><Icone nome="mais" /></button>
         </div>
       </div>
       {#if deTalonario(x)}<label class="campo sobe"><span>Número da notificação, no talonário</span><input class="entrada" maxlength="40" autocomplete="off" value={x.talonario ?? ''} oninput={(e) => onajusta({ talonario: e.currentTarget.value.trim() || null })} /><small class="apoio">Lista {x.lista}: este remédio sai no talonário oficial, preenchido à mão. Aqui fica o registro.</small></label>{/if}

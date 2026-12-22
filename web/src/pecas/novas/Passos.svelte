@@ -39,6 +39,6 @@
     color: var(--tinta);
   }
   .foi button {
-    color: var(--cor);
+    color: var(--tinta);
   }
 </style>

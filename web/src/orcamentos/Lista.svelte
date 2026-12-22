@@ -4,7 +4,6 @@
   import { sessao } from '../nucleo/sessao.svelte';
   import { diaCurto, partes } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
-  import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Abas from '../pecas/novas/Abas.svelte';
   import Caixinha from '../pecas/novas/Caixinha.svelte';
@@ -57,10 +56,10 @@
   <Tabela nome="Orçamentos" vez={vistos}>
     {#snippet alto()}
       <th class="marca"><Caixinha nome="Marcar todos" sim={falaveis.length > 0 && falaveis.every((x) => marca.ids.has(x))} meio={marcados.length > 0} onmuda={() => marca.tudo(falaveis)} /></th>
-      <Ordem v="quem" {ordem} onmuda={muda}><Icone nome="pessoa" t={14} />Paciente</Ordem>
+      <Ordem v="quem" {ordem} onmuda={muda}>Paciente</Ordem>
       <Ordem v="enviado" class="larga" {ordem} onmuda={muda}>Enviado</Ordem>
       <Ordem v="chance" class="larga" {ordem} onmuda={muda}>Chance</Ordem>
-      <Ordem v="quando" {ordem} onmuda={muda}><Icone nome="agenda" t={14} />Próximo passo</Ordem>
+      <Ordem v="quando" {ordem} onmuda={muda}>Próximo passo</Ordem>
       <th>Estado</th><Ordem v="valor" class="num" {ordem} onmuda={muda}>Valor</Ordem><th class="acao"><span class="so-leitor">Ação</span></th>
     {/snippet}
     {#snippet linhas()}
@@ -84,7 +83,7 @@
 
 {#if marcados.length}
   <Lote diz={plural(marcados.length, 'marcado', 'marcados')} sub={reais(marcados.reduce((t, o) => t + o.a_pagar, 0))} onlimpa={() => marca.limpa()}>
-    <button class="bt tinta" onclick={(e) => { onfila(marcados, origemDe(e)); }}><Icone nome="conversa" t={16} />{marcados.length === 1 ? 'Ler a mensagem' : 'Ler as mensagens'}</button>
+    <button class="bt tinta" onclick={(e) => { onfila(marcados, origemDe(e)); }}>{marcados.length === 1 ? 'Ler a mensagem' : 'Ler as mensagens'}</button>
   </Lote>
 {/if}
 

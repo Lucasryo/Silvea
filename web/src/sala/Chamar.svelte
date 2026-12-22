@@ -2,7 +2,6 @@
   import { sessao } from '../nucleo/sessao.svelte';
   import { horaDe } from '../nucleo/tempo';
   import type { Compromisso } from '../nucleo/tipos';
-  import Icone from '../pecas/Icone.svelte';
   import { chamadas } from './chamadas.svelte';
 
   /** Põe o nome na televisão da sala. Dá para chamar de novo e para tirar. */
@@ -20,7 +19,7 @@
 
 {#if sessao.pode('MovimentarFila') && (c.situacao === 'chegou' || (c.situacao === 'atendimento' && ja))}
   <div class={['chamar', { todo }]}>
-    <button class={['bt', { todo }]} disabled={indo} onclick={chama}><Icone nome="tela" t={17} />{ja ? 'Chamar de novo' : 'Chamar na tela'}</button>
+    <button class={['bt', { todo }]} disabled={indo} onclick={chama}>{ja ? 'Chamar de novo' : 'Chamar na tela'}</button>
     {#if ja}
       <p class="miudo">{ja.por.split(' ')[0]} chamou às {horaDe(ja.quando, sessao.fuso)}{ja.sala ? `, ${ja.sala}` : ''}{ja.vezes > 1 ? `. Já são ${ja.vezes} vezes` : ''}.<button class="bt link" onclick={() => chamadas.tira(ja)}>Tirar da tela</button></p>
     {/if}

@@ -79,7 +79,7 @@
   {:else if erro}<div class="corpo"><h1>Não deu para abrir.</h1><p class="erro" role="alert">{erro}</p><button class="bt tinta" onclick={() => location.reload()}>Tentar de novo</button></div>
   {:else}{@render espera()}{/if}
 </main>
-{#if tela.semRede}<p class="rede" role="status"><Icone nome="semrede" t={18} />Sem internet. Assim que voltar, continua sozinho.</p>{/if}
+{#if tela.semRede}<p class="rede" role="status"><Icone nome="semrede" />Sem internet. Assim que voltar, continua sozinho.</p>{/if}
 
 <style>
   .agua {
@@ -105,10 +105,10 @@
     transition: transform 1500ms var(--curva), fill 700ms;
   }
   .cheia.agua {
-    background: var(--link);
+    background: var(--cor);
   }
   .cheia.agua svg {
-    fill: var(--link);
+    fill: var(--cor);
   }
   header b {
     font-weight: 600;

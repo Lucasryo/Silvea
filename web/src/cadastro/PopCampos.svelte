@@ -1,6 +1,5 @@
 <script lang="ts">
   import { ehErro, recado } from '../nucleo/api';
-  import Icone from '../pecas/Icone.svelte';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
   import type { Def, FichaBase } from './campos';
@@ -90,7 +89,7 @@
         {/if}
       {/each}
       {#if erro}<p class="erro larga" role="alert">{erro}</p>{/if}
-      <button class="bt tinta todo larga" disabled={indo || !Object.keys(mudou).length}>{#if indo}<span class="girando"><Icone nome="historia" t={18} /></span>{/if}Guardar</button>
+      <button class="bt tinta todo larga" disabled={indo || !Object.keys(mudou).length}>{#if indo}<span class="girando"></span>{/if}Guardar</button>
     </form>
   {/snippet}
 </Pop>

@@ -22,7 +22,7 @@
       <h3>{x.g}</h3>
       <div class="grade">
         {#each x.v as m, i (m.id)}
-          <button class={['sobe', { este: m.id === atual }]} style:--i={i} aria-current={m.id === atual ? 'true' : undefined} onclick={() => { onescolhe(m.id); fecha(); }}><span class="cresce"><b>{m.nome}</b><small>{m.diz}</small></span>{#if m.id === atual}<Icone nome="certo" t={18} />{/if}</button>
+          <button class={['sobe', { este: m.id === atual }]} style:--i={i} aria-current={m.id === atual ? 'true' : undefined} onclick={() => { onescolhe(m.id); fecha(); }}><span class="cresce"><b>{m.nome}</b><small>{m.diz}</small></span>{#if m.id === atual}<Icone nome="certo" />{/if}</button>
         {/each}
       </div>
     {:else}<p class="apoio nada">Nenhum relatório fala disso. Tente outra palavra.</p>{/each}

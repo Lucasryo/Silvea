@@ -20,7 +20,7 @@
     width: 17px;
     height: 17px;
     margin: 0;
-    border: 1.5px solid #b4bfb8;
+    border: 1.5px solid #b9babd;
     border-radius: 5px;
     background: #fff center / 13px no-repeat;
     cursor: pointer;

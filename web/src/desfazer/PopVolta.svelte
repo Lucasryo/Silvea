@@ -3,7 +3,6 @@
   import { recado } from '../nucleo/api';
   import { rota } from '../nucleo/rota.svelte';
   import Chips from '../dinheiro/Chips.svelte';
-  import Icone from '../pecas/Icone.svelte';
   import Pin from '../pecas/Pin.svelte';
   import Pop from '../pecas/Pop.svelte';
   import { passos, previaDe, type Aberto } from './passos.svelte';
@@ -45,7 +44,7 @@
   {#if itens.length}
     <section class="sobe" style:--i={i}>
       <h3>{nome}</h3>
-      <ul>{#each itens as t (t)}<li><i class={tom}><Icone nome={tom === 'fica' ? 'cadeado' : 'historia'} t={15} /></i><span>{t}</span></li>{/each}</ul>
+      <ul>{#each itens as t (t)}<li><i class={tom}></i><span>{t}</span></li>{/each}</ul>
     </section>
   {/if}
 {/snippet}
@@ -55,7 +54,7 @@
     <div class="pilha">
       {#if p.pode || ocupado}
         {#if ocupado}
-          <p class="nao"><Icone nome="alerta" t={20} /><span>{p.por_que_nao} {p.no_lugar?.texto ?? ''}</span></p>
+          <p class="nao"><span>{p.por_que_nao} {p.no_lugar?.texto ?? ''}</span></p>
           <div class="opcoes" role="radiogroup" aria-label="Outro lugar">
             {#each p.no_lugar?.opcoes ?? [] as o, i (o.texto)}<button type="button" class={['sobe', { sim: em === o.em }]} style:--i={i} role="radio" aria-checked={em === o.em} onclick={() => (em = o.em)}>{o.texto}</button>{/each}
           </div>
@@ -81,13 +80,13 @@
           <Chips nome="Motivos comuns" mostra={false} opcoes={MOTIVOS.map((m) => ({ v: m, t: m }))} valor={motivo} onmuda={(m) => (motivo = m)} />{/if}
         {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
         {#if pede.pin}<Pin {acao} {pronto} onassina={(pin) => faz(fecha, pin)} />
-        {:else}<button class="bt tinta todo" data-foco={!pede.motivo || undefined} disabled={!pronto || indo} onclick={() => faz(fecha)}><Icone nome="historia" t={18} />{acao}</button>{/if}
+        {:else}<button class="bt tinta todo" data-foco={!pede.motivo || undefined} disabled={!pronto || indo} onclick={() => faz(fecha)}>{acao}</button>{/if}
       {:else}
-        <p class="nao"><Icone nome="alerta" t={20} /><span>{p.por_que_nao ?? 'Este passo não volta.'}</span></p>
+        <p class="nao"><span>{p.por_que_nao ?? 'Este passo não volta.'}</span></p>
         {#if p.no_lugar}
           {const para = $derived(lugarDe(p.no_lugar.acao))}
           {#if p.no_lugar.acao === 'refazer'}<button class="bt tinta todo" data-foco onclick={() => { fecha(); void passos.volta(a.id, true); }}>{p.no_lugar.texto}</button>
-          {:else if para}<button class="bt tinta todo" data-foco onclick={() => { fecha(); rota.vai(para); }}>{p.no_lugar.texto}<Icone nome="dir" t={16} /></button>
+          {:else if para}<button class="bt tinta todo" data-foco onclick={() => { fecha(); rota.vai(para); }}>{p.no_lugar.texto}</button>
           {:else}<p class="apoio">No lugar: {p.no_lugar.texto}.</p>{/if}
         {/if}
       {/if}
@@ -142,19 +141,15 @@
     accent-color: var(--cor);
   }
   i {
-    display: grid;
-    place-items: center;
     flex: none;
-    width: 26px;
-    height: 26px;
-    margin-top: -2px;
-    border-radius: var(--r-p);
-    background: var(--suave);
-    color: var(--link);
+    width: 6px;
+    height: 6px;
+    margin-top: 7px;
+    border-radius: 50%;
+    background: var(--cor);
   }
   i.fica {
-    background: var(--nevoa);
-    color: var(--tinta-2);
+    background: var(--linha-forte);
   }
   .nao {
     display: flex;
@@ -178,6 +173,6 @@
   .opcoes .sim {
     border-color: var(--cor);
     background: var(--cor);
-    color: #fff;
+    color: var(--sobre-cor);
   }
 </style>

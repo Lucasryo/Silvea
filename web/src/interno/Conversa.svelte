@@ -152,8 +152,8 @@
   <header>
     <button class="bt solto so voltar" aria-label="Ver as conversas" onclick={onvolta}><Icone nome="esq" /></button>
     <div class="cresce"><h2>{conversas.nome(canal)}</h2><p class="miudo corta">{canal.direta ? 'Só vocês dois leem' : junta(canal.pessoas.map((p) => (p.id === eu.id ? 'você' : primeiro(p.nome))))}</p></div>
-    {#if onequipe}<button class="bt solto so" aria-label="Quem está em {conversas.nome(canal)}" onclick={(e) => onequipe(origemDe(e))}><Icone nome="gente" t={18} /></button>{/if}
-    {#if deQuem}<button class="bt sobrequem" onclick={(e) => onsobre(origemDe(e))}><Icone nome="pessoa" t={16} />{primeiro(deQuem)}</button>{/if}
+    {#if onequipe}<button class="bt solto so" aria-label="Quem está em {conversas.nome(canal)}" onclick={(e) => onequipe(origemDe(e))}><Icone nome="gente" /></button>{/if}
+    {#if deQuem}<button class="bt sobrequem" onclick={(e) => onsobre(origemDe(e))}>{primeiro(deQuem)}</button>{/if}
   </header>
   <div class="mensagens" bind:this={caixa} role="log" aria-label="Recados">
     {#if mais}<button class="bt solto" onclick={async () => { const l = await le<Lista<Recado>>(`/recados/${id}?cursor=${encodeURIComponent(mais!)}`); const alto = caixa!.scrollHeight; v = [...v!, ...l.itens]; mais = l.cursor ?? null; await tick(); caixa!.scrollTop += caixa!.scrollHeight - alto; }}>Ver mais antigos</button>{/if}
@@ -169,18 +169,18 @@
         {#if !junto && !meu}<p class="quem">{r.de.nome}</p>{/if}
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
         <div class="balao" onclick={() => { tocado = r.id; if (r.paciente?.id) onquem(r.paciente.id); }}>
-          {#if r.paciente}<p class="sobre"><Icone nome="pessoa" t={15} />{#if r.paciente.id && r.paciente.nome}<Pessoa id={r.paciente.id} nome={r.paciente.nome} />{:else}Um paciente{/if}</p>{/if}
+          {#if r.paciente}<p class="sobre">{#if r.paciente.id && r.paciente.nome}<Pessoa id={r.paciente.id} nome={r.paciente.nome} />{:else}Um paciente{/if}</p>{/if}
           <p class="texto">{r.texto}</p>
           <!-- Vários no mesmo minuto: a hora sai uma vez, no último. -->
           {#if r.estado || !depois || depois.estado || depois.de.id !== r.de.id || horaDe(depois.enviado_em, sessao.fuso) !== hora}<time datetime={r.enviado_em}>{r.estado === 'indo' ? 'enviando' : r.estado === 'falhou' ? 'não foi' : hora}</time>{/if}
         </div>
         {#if r.estado === 'falhou'}<button class="bt link" onclick={() => envia(r)}>Enviar de novo</button>{/if}
         {#if r.respostas.length}<p class="disse">{agrupa(r).join('. ')}.</p>{/if}
-        {#if r.tarefa}<p class="tarefa"><Icone nome={r.tarefa.feita_em ? 'certo' : 'lista'} t={16} />{r.tarefa.feita_em ? 'Tarefa feita' : 'Virou tarefa'}{r.tarefa.para ? `, ${r.tarefa.feita_em ? 'por' : 'com'} ${r.tarefa.para}` : ''}</p>{/if}
+        {#if r.tarefa}<p class="tarefa">{r.tarefa.feita_em ? 'Tarefa feita' : 'Virou tarefa'}{r.tarefa.para ? `, ${r.tarefa.feita_em ? 'por' : 'com'} ${r.tarefa.para}` : ''}</p>{/if}
         {#if !r.estado}
           <div class="faz">
             {#if !meu}{#each RAPIDAS as q (q.v)}<button aria-pressed={r.respostas.some((x) => x.id === eu.id && x.resposta === q.v)} onclick={() => responde(r, q.v)}>{q.t}</button>{/each}{/if}
-            {#if !r.tarefa}<button onclick={(e) => (pop = { q: 'tarefa', r, de: origemDe(e) })}><Icone nome="lista" t={16} />Virar tarefa</button>{/if}
+            {#if !r.tarefa}<button onclick={(e) => (pop = { q: 'tarefa', r, de: origemDe(e) })}>Virar tarefa</button>{/if}
           </div>
         {/if}
       </article>
@@ -188,12 +188,12 @@
     {#if erro}<p class="erro" role="alert">{erro} <button class="bt link" onclick={busca}>Tentar de novo</button></p>{/if}
   </div>
   <form data-fala onsubmit={(e) => { e.preventDefault(); manda(); }}>
-    {#if sobre}<p class="sobre anexo surge"><Icone nome="pessoa" t={15} />Sobre {sobre.nome}<button type="button" class="bt solto so" aria-label="Tirar {sobre.nome} do recado" onclick={() => (sobre = null)}><Icone nome="x" t={16} /></button></p>{/if}
+    {#if sobre}<p class="sobre anexo surge">Sobre {sobre.nome}<button type="button" class="bt solto so" aria-label="Tirar {sobre.nome} do recado" onclick={() => (sobre = null)}><Icone nome="x" /></button></p>{/if}
     <div class="escreve">
       {#if sessao.pode('VerFichaPaciente')}<button type="button" class="bt solto so" aria-label="Citar um paciente" onclick={(e) => (pop = { q: 'paciente', de: origemDe(e) })}><Icone nome="pessoa" /></button>{/if}
       <textarea bind:this={campo} rows="1" maxlength="2000" placeholder="Recado para {canal.direta ? primeiro(conversas.nome(canal)) : 'todos daqui'}" aria-label="Escrever recado" bind:value={texto} oninput={() => rascunho.poe(texto)}
         onkeydown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(hover: hover)').matches) { e.preventDefault(); manda(); } }}></textarea>
-      <button class="bt tinta so" aria-label="Enviar" disabled={!texto.trim()}><Icone nome="mandar" t={18} /></button>
+      <button class="bt tinta so" aria-label="Enviar" disabled={!texto.trim()}><Icone nome="mandar" /></button>
     </div>
   </form>
 </section>

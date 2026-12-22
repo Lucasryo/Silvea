@@ -54,7 +54,7 @@
 <Pop titulo={g.descricao} sub="{g.paciente.nome}, {g.convenio.nome}" tipo="gaveta" {de} largura={440} {onfecha}>
   {#snippet children(fecha)}
     <div class="pilha">
-      <ol>{#each passos as p, i (i)}<li class={['sobe', { foi: p.foi, ruim: p.ruim }]} style:--i={i}><i aria-hidden="true">{#if p.foi}<Icone nome={p.ruim ? 'x' : 'certo'} t={14} peso={2.6} />{/if}</i><b>{p.t}</b><small>{p.s}</small></li>{/each}</ol>
+      <ol>{#each passos as p, i (i)}<li class={['sobe', { foi: p.foi, ruim: p.ruim }]} style:--i={i}><i aria-hidden="true">{#if p.foi}<Icone nome={p.ruim ? 'x' : 'certo'} />{/if}</i><b>{p.t}</b><small>{p.s}</small></li>{/each}</ol>
       {#if !pode}<p class="apoio">Quem cuida das guias anota o que mudar.</p>
       {:else if modo === 'sim'}
         <div class="pilha sobe">

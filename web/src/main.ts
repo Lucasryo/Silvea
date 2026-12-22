@@ -1,4 +1,5 @@
 import './app.css';
+import { gotaNoToque } from './pecas/toque';
 import { mount } from 'svelte';
 import App from './App.svelte';
 
@@ -14,3 +15,4 @@ addEventListener('vite:preloadError', (e) => {
 // Em `painel` só existe a plataforma, que é outro pacote. Hoje o servidor entrega esta página lá também.
 if (location.hostname.startsWith('painel.')) location.replace('/plataforma/');
 else mount(App, { target: document.getElementById('app')! });
+gotaNoToque();

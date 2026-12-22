@@ -32,7 +32,7 @@
 </script>
 
 <div class="cal">
-  <div class="alto"><button type="button" class="bt solto so" aria-label="Mês anterior" disabled={Boolean(min) && `${mes}-01` <= min!} onclick={() => pula(-1)}><Icone nome="esq" t={18} /></button><b aria-live="polite">{alta(MESES[+mes.slice(5) - 1]!)} de {mes.slice(0, 4)}</b><button type="button" class="bt solto so" aria-label="Mês seguinte" disabled={Boolean(max) && somaDias(`${mes}-28`, 4) > max!} onclick={() => pula(1)}><Icone nome="dir" t={18} /></button></div>
+  <div class="alto"><button type="button" class="bt solto so" aria-label="Mês anterior" disabled={Boolean(min) && `${mes}-01` <= min!} onclick={() => pula(-1)}><Icone nome="esq" /></button><b aria-live="polite">{alta(MESES[+mes.slice(5) - 1]!)} de {mes.slice(0, 4)}</b><button type="button" class="bt solto so" aria-label="Mês seguinte" disabled={Boolean(max) && somaDias(`${mes}-28`, 4) > max!} onclick={() => pula(1)}><Icone nome="dir" /></button></div>
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <div class="mes" role="group" aria-label="Dias do mês" bind:this={caixa} onkeydown={tecla}>
     {#each ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'] as d, i (i)}<span aria-hidden="true">{d}</span>{/each}
@@ -82,7 +82,7 @@
   }
   .mes .sim {
     background: var(--cor);
-    color: #fff;
+    color: var(--sobre-cor);
     font-weight: 600;
   }
 </style>

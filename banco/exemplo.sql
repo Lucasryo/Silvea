@@ -575,9 +575,9 @@ begin;
 select set_config('app.clinica', md5('lumiar')::uuid::text, true);
 update tipos_atendimento t set cor = x.cor, preparo = x.preparo, preco = x.preco, retorno_dias = x.volta, online = x.online
 from (values
-  ('Consulta', '#0F6478', 'Traga os exames que já fez e a lista dos remédios que toma.', 35000, 30, true),
-  ('Retorno', '#1F7A4D', 'Traga os exames pedidos na última consulta.', 0, null, true),
-  ('Exame', '#7A5AA6', 'Use roupa confortável. Não passe creme no peito no dia.', 12050, null, false),
+  ('Consulta', null, 'Traga os exames que já fez e a lista dos remédios que toma.', 35000, 30, true),
+  ('Retorno', null, 'Traga os exames pedidos na última consulta.', 0, null, true),
+  ('Exame', null, 'Use roupa confortável. Não passe creme no peito no dia.', 12050, null, false),
   ('Procedimento', '#A85800', 'Venha com alguém para acompanhar a volta.', 60000, 15, false)) x(nome, cor, preparo, preco, volta, online)
 where t.clinica_id = clinica_atual() and t.id = md5('lumiar/' || x.nome)::uuid and t.cor is null;
 insert into equipamentos (clinica_id, id, nome, ordem) values
@@ -653,12 +653,12 @@ from (values ('Limpeza', 40, 2), ('Restauração', 50, 3), ('Canal', 90, 4), ('I
 on conflict do nothing;
 update tipos_atendimento t set cor = x.cor, preparo = x.preparo, preco = x.preco, retorno_dias = x.volta, online = x.online
 from (values
-  ('Avaliação', '#566218', 'Traga a radiografia mais nova, se tiver.', 18000, null::int, true),
-  ('Limpeza', '#1F7A4D', 'Escove os dentes antes de vir.', 22000, 180, true),
-  ('Restauração', '#0F6478', 'Coma antes: a boca fica anestesiada por algumas horas.', 33000, 180, false),
-  ('Canal', '#7A5AA6', 'Coma antes e tome os remédios de costume.', 98000, 15, false),
+  ('Avaliação', null, 'Traga a radiografia mais nova, se tiver.', 18000, null::int, true),
+  ('Limpeza', null, 'Escove os dentes antes de vir.', 22000, 180, true),
+  ('Restauração', null, 'Coma antes: a boca fica anestesiada por algumas horas.', 33000, 180, false),
+  ('Canal', null, 'Coma antes e tome os remédios de costume.', 98000, 15, false),
   ('Implante', '#A85800', 'Venha com alguém para acompanhar a volta.', 240000, 7, false),
-  ('Retorno', '#57534B', 'Traga o que foi pedido na última visita.', 0, null, true)) x(nome, cor, preparo, preco, volta, online)
+  ('Retorno', null, 'Traga o que foi pedido na última visita.', 0, null, true)) x(nome, cor, preparo, preco, volta, online)
 where t.clinica_id = clinica_atual() and t.id = md5('aroeira/' || x.nome)::uuid and t.cor is null;
 insert into profissional_tipos (clinica_id, profissional_id, tipo_id)
 select clinica_atual(), md5('aroeira/prof/' || p)::uuid, md5('aroeira/' || t)::uuid

@@ -6,7 +6,6 @@
   import { alta, diaLongo, hora } from '../nucleo/tempo';
   import { primeiro } from '../nucleo/texto';
   import type { Eu } from '../nucleo/tipos';
-  import Icone from './Icone.svelte';
   import Logo from './Logo.svelte';
   import Rosto from './Rosto.svelte';
 
@@ -121,7 +120,7 @@
           {#key treme}<span class={{ treme: treme > 0 }}>{#if por === 'pin'}<input bind:this={campo} class="entrada pin" type="password" inputmode="numeric" autocomplete="off" maxlength="6" value={v} oninput={(e) => (v = e.currentTarget.value = e.currentTarget.value.replace(/\D/g, ''))} aria-invalid={erro ? 'true' : undefined} />
           {:else}<input bind:this={campo} class="entrada" type="password" autocomplete="current-password" bind:value={v} aria-invalid={erro ? 'true' : undefined} />{/if}</span>{/key}</label>
         <p class="erro" role="alert">{espera ? `Muitas tentativas. Volte em ${espera} segundos.` : erro}</p>
-        <button class="bt tinta todo" disabled={indo || espera > 0 || (por === 'pin' ? v.length < 4 : !v)}>{#if indo}<span class="girando"><Icone nome="historia" t={16} /></span>{/if}Voltar</button>
+        <button class="bt tinta todo" disabled={indo || espera > 0 || (por === 'pin' ? v.length < 4 : !v)}>{#if indo}<span class="girando"></span>{/if}Voltar</button>
         <div class="linha larga"><button type="button" class="bt solto" onclick={() => muda(por === 'pin' ? 'senha' : 'pin')}>{por === 'pin' ? 'Usar a senha' : 'Usar o PIN'}</button><button type="button" class="bt solto" onclick={() => (troca = true)}>Não é {nome}?</button></div>
       </form>
     {/if}

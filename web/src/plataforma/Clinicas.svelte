@@ -5,7 +5,6 @@
   import { reais } from '../nucleo/dinheiro';
   import { plural, semAcento } from '../nucleo/texto';
   import type { Id } from '../nucleo/tipos';
-  import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Abas from '../pecas/novas/Abas.svelte';
   import Acha from '../pecas/novas/Acha.svelte';
@@ -55,7 +54,7 @@
   <Abas nome="Quais clínicas" opcoes={[{ v: 'todas', t: 'Todas', n: casas.length }, { v: 'pedem', t: 'Precisam de você', n: quantas('pedem') }, { v: 'chegando', t: 'Chegando', n: quantas('chegando') }, { v: 'fora', t: 'Paradas', n: quantas('fora') }]} valor={aba} onmuda={(x) => (aba = x)} naFaixa />
   <span class="cresce"></span>
   <Acha bind:valor={busca} nome="Achar clínica ou pessoa" dica="Achar clínica" />
-  <button class="bt tinta" onclick={(e) => (pop = { q: 'nova', de: origemDe(e) })}><Icone nome="mais" t={16} />Criar clínica</button>
+  <button class="bt tinta" onclick={(e) => (pop = { q: 'nova', de: origemDe(e) })}>Criar clínica</button>
 </Faixa>
 <div class="pagina-p">
   {#if vistas.length}

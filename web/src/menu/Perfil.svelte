@@ -3,7 +3,6 @@
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import type { Cargo, Eu } from '../nucleo/tipos';
-  import Icone from '../pecas/Icone.svelte';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
   import Rosto from '../pecas/Rosto.svelte';
@@ -21,9 +20,9 @@
         <div class="cresce"><h2>{eu.usuario.nome}</h2><p class="apoio">{CARGO[eu.usuario.cargo]}</p><p class="miudo corta">{eu.usuario.email}</p></div>
       </div>
       <div class="lista">
-        <button data-foco onclick={() => { fecha(); rota.vai('/conta'); }}><Icone nome="pessoa" /><span>Minha conta<small>{assina ? 'Assinatura, PIN e senha' : 'PIN, senha e aparelhos'}</small></span></button>
-        {#if parado.limite}<button onclick={() => { fecha(); setTimeout(() => parado.trava(), 160); }}><Icone nome="cadeado" /><span>Travar a tela<small>Volta com o seu PIN, do jeito que estava</small></span></button>{/if}
-        <button onclick={() => sessao.sai()}><Icone nome="sair" /><span>Sair</span></button>
+        <button data-foco onclick={() => { fecha(); rota.vai('/conta'); }}><span>Minha conta<small>{assina ? 'Assinatura, PIN e senha' : 'PIN, senha e aparelhos'}</small></span></button>
+        {#if parado.limite}<button onclick={() => { fecha(); setTimeout(() => parado.trava(), 160); }}><span>Travar a tela<small>Volta com o seu PIN, do jeito que estava</small></span></button>{/if}
+        <button onclick={() => sessao.sai()}><span>Sair</span></button>
       </div>
     </div>
   {/snippet}

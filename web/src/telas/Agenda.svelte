@@ -152,9 +152,9 @@
   <header class="topo">
     {#if !visao.estreita}<Segmento nome="Ver" opcoes={[{ v: 'dia', t: 'Dia' }, { v: 'semana', t: 'Semana' }]} valor={visao.modo} onmuda={(v) => { visao.modo = v; visao.coluna = 0; }} />{/if}
     <div class="linha setas">
-      <button class="bt solto so" aria-label={visao.modo === 'dia' ? 'Dia anterior' : 'Semana anterior'} onclick={() => visao.anda(-1)}><Icone nome="esq" t={18} /></button>
-      <h1><button class="titulo" aria-label="{visao.titulo}. Escolher outro dia" onclick={(e) => (pop = { q: 'dia', de: origemDe(e) })}>{visao.estreita ? curto : visao.titulo}<Icone nome="baixo" t={16} /></button></h1>
-      <button class="bt solto so" aria-label={visao.modo === 'dia' ? 'Próximo dia' : 'Próxima semana'} onclick={() => visao.anda(1)}><Icone nome="dir" t={18} /></button>
+      <button class="bt solto so" aria-label={visao.modo === 'dia' ? 'Dia anterior' : 'Semana anterior'} onclick={() => visao.anda(-1)}><Icone nome="esq" /></button>
+      <h1><button class="titulo" aria-label="{visao.titulo}. Escolher outro dia" onclick={(e) => (pop = { q: 'dia', de: origemDe(e) })}>{visao.estreita ? curto : visao.titulo}<Icone nome="baixo" /></button></h1>
+      <button class="bt solto so" aria-label={visao.modo === 'dia' ? 'Próximo dia' : 'Próxima semana'} onclick={() => visao.anda(1)}><Icone nome="dir" /></button>
       {#if visao.dia !== sessao.hoje && !visao.estreita}<button class="bt surge" onclick={() => visao.vai(sessao.hoje)}>Hoje</button>{/if}
     </div>
     {#if !visao.estreita}
@@ -164,12 +164,10 @@
         <Segmento nome="Colunas" opcoes={[{ v: 'prof', t: 'Profissional' }, { v: 'sala', t: 'Sala' }]} valor={visao.por} onmuda={(v) => { visao.por = v; visao.coluna = 0; }} />
       {/if}
       <span class="cresce"></span>
-      <button class="bt solto so" aria-label="Imprimir a agenda" title="Imprimir a agenda" onclick={(e) => (pop = { q: 'papel', de: origemDe(e) })}><Icone nome="papel" t={18} /></button>
-      {#if edita}<button class="bt solto so" aria-label="Fechar horário" title="Fechar horário" onclick={(e) => (pop = { q: 'fechar', de: origemDe(e) })}><Icone nome="cadeado" t={18} /></button>{/if}
-      {#if sessao.pode('MovimentarFila')}<button class="bt solto so" aria-label="Tela da sala" title="Tela da sala" onclick={(e) => (pop = { q: 'telas', de: origemDe(e) })}><Icone nome="tela" t={18} /></button>{/if}
+      <button class="bt solto so" aria-label="Mais da agenda" title="Mais" onclick={(e) => (pop = { q: 'ver', de: origemDe(e) })}><Icone nome="tres" /></button>
       <button class="bt" onclick={(e) => (pop = { q: 'espera', de: origemDe(e), cabe: null })}>Espera{#if agenda.espera.length}<b class="n">{agenda.espera.length}</b>{/if}</button>
       {#if edita}
-        <button class="bt" title="Alguém ligou? Comece pelo nome ou pelo telefone" onclick={(e) => (pop = { q: 'linha', de: origemDe(e) })}><Icone nome="telefone" t={17} />Na linha</button>
+        <button class="bt" title="Alguém ligou? Comece pelo nome ou pelo telefone" onclick={(e) => (pop = { q: 'linha', de: origemDe(e) })}>Na linha</button>
         <button class="bt tinta" onclick={(e) => novo(origemDe(e))}>Marcar</button>
       {/if}
     {/if}
@@ -177,11 +175,11 @@
 
   {#if visao.estreita}
     <div class="linha controle">
-      <button class="bt cresce" aria-label="Ver: {vendo}. Mudar" onclick={(e) => (pop = { q: 'ver', de: origemDe(e) })}><Icone nome="marca" t={18} /><span class="cresce corta">{vendo}</span><Icone nome="baixo" t={18} /></button>
+      <button class="bt cresce" aria-label="Ver: {vendo}. Mudar" onclick={(e) => (pop = { q: 'ver', de: origemDe(e) })}><span class="cresce corta">{vendo}</span><Icone nome="baixo" /></button>
       {#if visao.dia !== sessao.hoje}<button class="bt surge" onclick={() => visao.vai(sessao.hoje)}>Hoje</button>{/if}
-      <button class="bt" aria-label="Lista de espera: {agenda.espera.length}" onclick={(e) => (pop = { q: 'espera', de: origemDe(e), cabe: null })}><Icone nome="relogio" />{#if agenda.espera.length}<b class="n">{agenda.espera.length}</b>{/if}</button>
+      <button class="bt" aria-label="Lista de espera: {agenda.espera.length}" onclick={(e) => (pop = { q: 'espera', de: origemDe(e), cabe: null })}>Espera{#if agenda.espera.length}<b class="n">{agenda.espera.length}</b>{/if}</button>
     </div>
-    {#if edita && !pondo}<button class="bt tinta polegar sem-papel" onclick={(e) => novo(origemDe(e))}><Icone nome="mais" t={20} />Novo agendamento</button>{/if}
+    {#if edita && !pondo}<button class="bt tinta polegar sem-papel" onclick={(e) => novo(origemDe(e))}>Novo agendamento</button>{/if}
   {/if}
 
   {#if !agenda.pronta && agenda.erro}
@@ -190,7 +188,7 @@
     {const monta = sessao.pode('ConfigurarModulos') && sessao.pode('GerenciarUsuarios')}
     <Vazio titulo="Falta quem atende" texto={monta ? 'Cada pessoa que atende vira uma coluna aqui. São dois minutos: sala, horário e quem atende.' : 'Quando a gerência cadastrar os profissionais, as colunas aparecem aqui.'}>{#if monta}<button class="bt tinta" onclick={() => rota.vai('/comecar')}>Montar a agenda</button>{/if}</Vazio>
   {:else if agenda.pronta}
-    {#if !sessao.ligado || agenda.erro}<p class="fora sobe" role="status"><Icone nome="semrede" t={18} />Sem conexão ao vivo. O que você vê pode estar atrasado.</p>{/if}
+    {#if !sessao.ligado || agenda.erro}<p class="fora sobe" role="status"><Icone nome="semrede" />Sem conexão ao vivo. O que você vê pode estar atrasado.</p>{/if}
     {#if visao.estreita}<Cartoes onlista={(l) => (pop = { q: 'lista', ...l })} onburaco={(b) => (pop = { q: 'espera', de: b.de, cabe: { nome: b.nome, ids: b.ids, marca: (e) => (pop = { q: 'marcar', r: { paciente: e.paciente, profissional_id: b.prof, dia: b.dia, min: b.min, tipo_id: e.tipo_id, espera_id: e.id } }) } })} />{/if}
     {#if visao.estreita && visao.colunas.length > 1}
       <div class="rolagem fichas" role="tablist" aria-label={visao.modo === 'semana' ? 'Dia' : 'Coluna'}>
@@ -237,7 +235,7 @@
   <PopVer
     de={pop.de}
     onfecha={() => pop?.q === 'ver' && fecha()}
-    acoes={[...(edita ? [{ nome: 'Quem está na linha?', icone: 'telefone', faz: (de: Origem) => (pop = { q: 'linha', de }) }, { nome: 'Fechar horário', icone: 'cadeado', faz: (de: Origem) => (pop = { q: 'fechar', de }) }] as const : []), { nome: 'Imprimir a agenda', icone: 'papel', faz: (de) => (pop = { q: 'papel', de }) }]}
+    acoes={[...(edita ? [{ nome: 'Quem está na linha?', faz: (de: Origem) => (pop = { q: 'linha', de }) }, { nome: 'Fechar horário', faz: (de: Origem) => (pop = { q: 'fechar', de }) }] as const : []), { nome: 'Imprimir a agenda', faz: (de) => (pop = { q: 'papel', de }) }, ...(sessao.pode('MovimentarFila') ? [{ nome: 'Tela da sala', faz: (de: Origem) => (pop = { q: 'telas', de }) }] : [])]}
   />
 {:else if pop?.q === 'espera'}
   <PopEspera de={pop.de} cabe={pop.cabe} onfecha={fecha} onacha={acha} />
@@ -264,7 +262,7 @@
   <Pop titulo="Já tem alguém às {horaDe(p.l.inicio, sessao.fuso)}" sub="{p.choca.paciente.nome}, {horaDe(p.choca.inicio, sessao.fuso)} às {horaDe(p.choca.fim, sessao.fuso)}." de={p.de} largura={360} onfecha={fecha}>
     {#snippet children(f)}
       <div class="pilha">
-        {#if fora(p.c, p.l)}<p class="aviso"><Icone nome="relogio" t={18} /><span><b>{agenda.prof(p.l.profissional_id)?.curto}, fora do expediente.</b> {fora(p.c, p.l)}</span></p>{/if}
+        {#if fora(p.c, p.l)}<p class="aviso"><span><b>{agenda.prof(p.l.profissional_id)?.curto}, fora do expediente.</b> {fora(p.c, p.l)}</span></p>{/if}
         <p>Quer pôr {p.c.paciente.nome} como encaixe? Os dois ficam lado a lado.</p>
         <button class="bt tinta todo" data-foco onclick={() => { f(); void agenda.move(p.c.id, { ...p.l, encaixe: true }); }}>Encaixar às {hora(Math.round((Date.parse(p.l.inicio) - Date.parse(instante(visao.dia, 0, sessao.fuso))) / 60_000) % 1440)}</button>
         <button class="bt todo" onclick={f}>Deixar onde estava</button>
@@ -277,7 +275,7 @@
   <Pop titulo="Fora do expediente" sub="{p.c.paciente.nome}, {agenda.onde(p.l)}." de={p.de} largura={380} onfecha={fecha}>
     {#snippet children(f)}
       <div class="pilha">
-        <p class="aviso"><Icone nome="relogio" t={18} /><span><b>{nome}.</b> {p.porque}</span></p>
+        <p class="aviso"><span><b>{nome}.</b> {p.porque}</span></p>
         <p>Confirme só se já combinou com {nome}.</p>
         <button class="bt tinta todo" onclick={() => { f(); void agenda.move(p.c.id, p.l); }}>Mudar mesmo assim</button>
         <button class="bt todo" data-foco onclick={f}>Deixar onde estava</button>

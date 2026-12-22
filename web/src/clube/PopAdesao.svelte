@@ -12,7 +12,6 @@
   import { plural, primeiro } from '../nucleo/texto';
   import type { Id } from '../nucleo/tipos';
   import AchaPaciente from '../pecas/AchaPaciente.svelte';
-  import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Pessoa from '../pecas/Pessoa.svelte';
   import Pop from '../pecas/Pop.svelte';
@@ -118,7 +117,7 @@
       <div class="pilha">
         <Carteirinha plano={c.nome} nome={a.titular.nome} desde={a.inicio} nivel={nivel(d.saldo)} parado={!ativa} clinica={sessao.clinica?.nome ?? ''} />
         {#if !ativa}<p class="fora"><b>Saiu do plano.</b> {a.motivo}</p>
-        {:else if d.libera_em > sessao.hoje}<p class="nota"><Icone nome="relogio" t={17} />Começa a valer em {diaCheio(d.libera_em)}.</p>{/if}
+        {:else if d.libera_em > sessao.hoje}<p class="nota">Começa a valer em {diaCheio(d.libera_em)}.</p>{/if}
         {#if a.atrasadas}<p class="fora">{plural(a.atrasadas, 'mensalidade venceu', 'mensalidades venceram')} e não {a.atrasadas > 1 ? 'entraram' : 'entrou'}. Até receber, o uso fica parado.</p>{/if}
 
         {#if parte === 'sai'}
@@ -172,7 +171,7 @@
                 {#each a.pessoas as p (p.id)}<li><span class="cresce"><Pessoa id={p.id} nome={p.nome} />{#if p.titular}<small>titular</small>{/if}</span>{#if ativa && !p.titular}<button class="bt solto" disabled={indo} onclick={async () => { if (await poe(p.id, false)) avisos.mostra(`${p.nome} saiu`, () => void poe(p.id, true)); }}>Tirar</button>{/if}</li>{/each}
               </ul>
               {#if parte === 'dependente'}<AchaPaciente rotulo="Quem entra" foco onescolhe={async (p) => { if (p && (await poe(p.id, true))) { parte = ''; avisos.mostra(`${p.nome} entrou no plano`, () => void poe(p.id, false)); } }} />
-              {:else if ativa && a.pessoas.length - 1 < c.dependentes}<button class="bt" onclick={() => (parte = 'dependente')}><Icone nome="mais" t={17} />Pôr dependente</button>{/if}
+              {:else if ativa && a.pessoas.length - 1 < c.dependentes}<button class="bt" onclick={() => (parte = 'dependente')}>Pôr dependente</button>{/if}
             </section>
           {/if}
           {#if d.usos.length}
@@ -187,7 +186,7 @@
         {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
         {#if !parte}
           <div class="linha">{#if sessao.pode('VerFichaPaciente')}<button class="bt cresce" onclick={() => { fecha(); rota.vai(`/pacientes/${a.titular.id}`); }}>Abrir a ficha</button>{/if}{#if ativa}<button class="bt critico cresce" onclick={abreSaida}>Tirar do plano</button>{:else}<button class="bt tinta cresce" disabled={indo} onclick={volta}>Voltar para o plano</button>{/if}</div>
-          {#if sessao.pode('VenderPacote')}<button class="bt todo" onclick={(e) => (papel = origemDe(e))}><Icone nome="papel" t={17} />Imprimir o contrato</button>{/if}
+          {#if sessao.pode('VenderPacote')}<button class="bt todo" onclick={(e) => (papel = origemDe(e))}>Imprimir o contrato</button>{/if}
           <p class="apoio">{d.aviso}</p>
         {/if}
       </div>
@@ -236,7 +235,7 @@
     transition: background-color 420ms var(--curva);
   }
   .usada {
-    background: var(--link);
+    background: var(--cor);
   }
   .ano {
     display: grid;

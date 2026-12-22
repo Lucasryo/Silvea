@@ -7,8 +7,6 @@
   import { alta, diaLongo, horaDe, MESES } from '../nucleo/tempo';
   import { plural, primeiro } from '../nucleo/texto';
   import type { Dia } from '../nucleo/tipos';
-  import Icone from '../pecas/Icone.svelte';
-  import type { NomeIcone } from '../pecas/icones';
   import { origemDe, type Origem } from '../pecas/lugar';
   import { faz } from './diz';
   import { desdeAUltima, porDia, type Evento, type TipoEvento } from './historia';
@@ -17,7 +15,6 @@
   /** A linha do tempo: cada dia é uma visita, com tudo que saiu dela junto. O que ainda vem fica acima do hoje. */
   interface Props { h: Historia; nome: string; so?: TipoEvento[] | null; vazio: string; fixo?: (e: Evento) => boolean; onabre: (e: Evento, de: Origem) => void }
   const { h, nome, so = null, vazio, fixo = () => false, onabre }: Props = $props();
-  const ICONE: Record<TipoEvento, NomeIcone> = { consulta: 'pessoa', horario: 'agenda', receita: 'receita', documento: 'documento', exame: 'gotas', arquivo: 'papel', orcamento: 'carteira', dinheiro: 'caixa', mensagem: 'conversa' };
   const meu = $derived(agenda.prof(sessao.eu?.usuario.profissional_id ?? null));
   const n = $derived(desdeAUltima(h.eventos, meu ? { id: meu.id, nomes: [meu.nome, meu.curto] } : null, sessao.hoje));
   let soNovos = $state(false);
@@ -52,7 +49,7 @@
       {#each d.itens as e (e.chave)}
         <li class="sobe" style:--i={Math.min(i, 8)}>
           <button class={{ simples: !e.texto }} disabled={fixo(e)} onclick={(x) => onabre(e, origemDe(x))} style:--p={e.prof ? pasta(e.prof) : 'var(--linha-forte)'}>
-            <Icone nome={ICONE[e.tipo]} t={17} />
+            
             <span class="cresce"><span class="alto"><b>{e.titulo}</b>{#if temHora(e)}<span class="hora">{horaDe(e.quando, sessao.fuso)}</span>{/if}{#if quemE(e)}<span class="quem corta">{quemE(e)}</span>{/if}</span>
               {#if e.texto}<span class={['texto', { curto: e.tipo !== 'consulta' }]}>{e.texto}</span>{/if}</span>
             {#if n.novos.has(e.chave)}<span class="etiqueta cor">novo para você</span>{/if}
@@ -123,7 +120,7 @@
   }
   .aceso ul {
     border-color: var(--cor);
-    box-shadow: 0 0 0 3px rgb(15 92 70 / 0.14);
+    box-shadow: 0 0 0 3px rgb(249 181 43 / 0.14);
   }
   .dia li + li {
     border-top: 1px solid var(--linha);

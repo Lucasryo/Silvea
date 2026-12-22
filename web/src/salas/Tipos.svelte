@@ -56,7 +56,7 @@
               <td class="valor-curto"><Campo valor={noCampo(t.preco)} nome="Preço de {t.nome}, em reais" modo="decimal" dir vazio dica="Sem preço" max={14} onmuda={(x) => guardaPreco(c, t, x)} /></td>
               <td class="larga volta"><Campo valor={t.retorno_dias ? `${t.retorno_dias} dias` : ''} nome="Retorno de {t.nome}, em dias" vazio dica="Não volta" max={8} onmuda={(x) => guardaDias(c, t, x)} /></td>
               {#if net}<td class="larga"><Chave nome="Marcar {t.nome} pela internet" on={t.online} espera={c.indo.has(t.id)} onmuda={() => c.muda('tipos', t, { online: !t.online }, t.online ? `${t.nome} sai da internet.` : `${t.nome} pode ser marcado pela internet.`)} /></td>{/if}
-              <td class="acao">{#if !lado.current}<button class="bt solto so" aria-label="Cor, preparo e quem faz {t.nome}" onclick={(e) => abre(t, e)}><Icone nome="dir" t={16} /></button>{:else}<button class="bt solto so sai" aria-label="Tirar {t.nome} de uso" disabled={v.length < 2} title={v.length < 2 ? 'A agenda precisa de pelo menos um' : 'Tirar de uso'} onclick={() => c.muda('tipos', t, { ativo: false }, `${t.nome} saiu de uso. O que já está marcado continua.`)}><Icone nome="x" t={16} /></button>{/if}</td>
+              <td class="acao">{#if !lado.current}<button class="bt solto so" aria-label="Cor, preparo e quem faz {t.nome}" onclick={(e) => abre(t, e)}><Icone nome="dir" /></button>{:else}<button class="bt solto so sai" aria-label="Tirar {t.nome} de uso" disabled={v.length < 2} title={v.length < 2 ? 'A agenda precisa de pelo menos um' : 'Tirar de uso'} onclick={() => c.muda('tipos', t, { ativo: false }, `${t.nome} saiu de uso. O que já está marcado continua.`)}><Icone nome="x" /></button>{/if}</td>
             {/if}
           </tr>
         {/each}

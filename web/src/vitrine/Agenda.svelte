@@ -155,9 +155,9 @@
     right: 4px;
     z-index: 1;
     padding: 5px 9px 5px 15px;
-    border: 1px solid color-mix(in srgb, var(--p) 16%, #fff);
+    border: 1px solid var(--linha-forte);
     border-radius: 8px;
-    background: linear-gradient(90deg, color-mix(in srgb, var(--p) 11%, #fff), color-mix(in srgb, var(--p) 4%, #fff));
+    background: #fff;
     overflow: hidden;
     line-height: 1.35;
     cursor: grab;
@@ -177,7 +177,7 @@
   }
   .c:hover,
   .sim {
-    border-color: color-mix(in srgb, var(--p) 45%, #fff);
+    border-color: #bdbdba;
     transform: translateY(-1px);
     box-shadow: var(--sombra);
   }
@@ -198,7 +198,7 @@
   }
   /* O convite: o cartão da Nair levanta, anda um pouco e volta. Para na primeira mudança. */
   .chama {
-    border-color: color-mix(in srgb, var(--p) 45%, #fff);
+    border-color: var(--cor);
     box-shadow: var(--sombra);
     animation: chama 3.4s 1.2s var(--curva) 3;
   }
@@ -255,7 +255,7 @@
   }
   .vaga:hover {
     background: var(--cor);
-    color: #fff;
+    color: var(--sobre-cor);
   }
   @keyframes vaga {
     from {

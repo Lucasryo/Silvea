@@ -1,6 +1,5 @@
 <script lang="ts">
   import type { Instante } from '../nucleo/tipos';
-  import Icone from '../pecas/Icone.svelte';
   import { convite } from './marca';
 
   /** Leva a consulta para o calendário do próprio celular, que lembra na véspera. Nada sai daqui para outro lugar. */
@@ -12,7 +11,7 @@
   });
 </script>
 
-<a class="bt todo guarda" href={url} download="consulta.ics"><Icone nome="agenda" />Guardar no calendário</a>
+<a class="bt todo guarda" href={url} download="consulta.ics">Guardar no calendário</a>
 
 <style>
   .guarda {

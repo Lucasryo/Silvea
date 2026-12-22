@@ -1,5 +1,4 @@
 <script lang="ts">
-  import Icone from '../pecas/Icone.svelte';
 
   /** Os dez códigos de reserva aparecem uma vez só. Só dá para seguir depois de levar para algum lugar. */
   const { codigos, de, acao = 'Já guardei', onpronto }: { codigos: string[]; de: string; acao?: string; onpronto: () => void } = $props();
@@ -27,7 +26,7 @@
 <div class="pilha">
   <p>Sem o celular, cada código destes abre a porta uma vez. Eles não aparecem de novo.</p>
   <ol>{#each codigos as c, i (c)}<li class="sobe" style:--i={i}>{c}</li>{/each}</ol>
-  <div class="linha quebra"><button type="button" class="bt" data-foco onclick={copia}><Icone nome="copia" t={18} />Copiar</button><button type="button" class="bt" onclick={baixa}><Icone nome="baixa" t={18} />Baixar</button><button type="button" class="bt link" onclick={() => (levou = 'Confira se anotou os dez.')}>Anotei no papel</button></div>
+  <div class="linha quebra"><button type="button" class="bt" data-foco onclick={copia}>Copiar</button><button type="button" class="bt" onclick={baixa}>Baixar</button><button type="button" class="bt link" onclick={() => (levou = 'Confira se anotou os dez.')}>Anotei no papel</button></div>
   <p class="apoio" role="status">{levou}</p>
   <button type="button" class="bt tinta todo" disabled={!levou} onclick={onpronto}>{acao}</button>
 </div>

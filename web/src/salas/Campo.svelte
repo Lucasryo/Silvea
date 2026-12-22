@@ -62,7 +62,7 @@
     outline: 0;
     border-color: var(--cor);
     background: #fff;
-    box-shadow: 0 0 0 3px rgb(15 92 70 / 0.14);
+    box-shadow: 0 0 0 3px rgb(249 181 43 / 0.14);
   }
   input[aria-invalid] {
     border-color: var(--critico);

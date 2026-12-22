@@ -1,7 +1,6 @@
 /** As contas da arcada, sem tela: o que cada dente tem, os caminhos por regra visível, as visitas e os preços. */
 import { lista, plural, semAcento } from '../nucleo/texto';
 import type { Centavos, DenteApi, FaceDente, Id, PassoArcada, Procedimento, TipoCaminho } from '../nucleo/tipos';
-import type { NomeIcone } from '../pecas/icones';
 
 export const NOMES = ['', 'incisivo central', 'incisivo lateral', 'canino', 'primeiro pré-molar', 'segundo pré-molar', 'primeiro molar', 'segundo molar', 'siso'];
 export const CIMA = [18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28];
@@ -57,11 +56,9 @@ export function precisa(n: number, t: Dente | undefined): boolean {
   if (t.falta) return n % 10 < 8 && !t.impl && !t.ponte;
   return Boolean(t.trinca || t.polpa || conta(t, 'carie'));
 }
-export function icone(t: Dente): { nome: NomeIcone; tom: 'critico' | 'atencao' | 'neutro' } {
-  if (t.falta) return { nome: 'x', tom: 'neutro' };
-  if (t.polpa) return { nome: 'raio', tom: 'critico' };
-  if (t.trinca) return { nome: 'trinca', tom: 'atencao' };
-  return { nome: 'ponto', tom: 'critico' };
+export function gravidade(t: Dente): 'critico' | 'atencao' | 'neutro' {
+  if (t.falta) return 'neutro';
+  return t.trinca && !t.polpa ? 'atencao' : 'critico';
 }
 
 export type Certeza = 'alta' | 'média';

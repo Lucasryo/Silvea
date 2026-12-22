@@ -3,7 +3,6 @@
   import { pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
   import { alta, hora, SEMANA } from '../nucleo/tempo';
-  import Icone from '../pecas/Icone.svelte';
   import { fraseDaSemana, ORDEM } from './abre';
 
   /** A semana desenhada: puxe a ponta da faixa para mudar a hora. No teclado, as setas andam 15 minutos. */
@@ -80,7 +79,7 @@
     </li>
   {/each}
 </ul>
-{#if pode && diferem}<button class="bt link igual" onclick={() => copia(agora.find((a) => a.dia === 1) ?? agora[0]!)}><Icone nome="copia" t={16} />Deixar de segunda a sexta igual à segunda</button>{/if}
+{#if pode && diferem}<button class="bt link igual" onclick={() => copia(agora.find((a) => a.dia === 1) ?? agora[0]!)}>Deixar de segunda a sexta igual à segunda</button>{/if}
 
 <style>
   .frase {

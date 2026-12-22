@@ -13,7 +13,6 @@
   import type { Dia, Id } from '../nucleo/tipos';
   import Mensagem from '../orcamentos/Mensagem.svelte';
   import AchaPaciente from '../pecas/AchaPaciente.svelte';
-  import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem as Ponto } from '../pecas/lugar';
   import Pin from '../pecas/Pin.svelte';
   import Pop from '../pecas/Pop.svelte';
@@ -92,17 +91,17 @@
 
         {#if parte === ''}
           <div class="acoes">
-            <button class="bt" onclick={() => (parte = 'falar')}><Icone nome="conversa" t={18} />Mensagem pronta</button>
-            <button class="bt" onclick={() => (parte = 'anotar')}><Icone nome="lapis" t={18} />Anotar conversa</button>
-            {#if c.passo === 'perdido'}<button class="bt" disabled={indo} onclick={() => faz('etapa', { etapa: 'conversa' })}><Icone nome="historia" t={18} />Voltou a falar</button>
-            {:else if c.passo !== 'veio'}<button class="bt" onclick={() => (parte = 'desistiu')}><Icone nome="x" t={18} />Desistiu</button>{/if}
-            <button class="bt" onclick={(e) => { const d = origemDe(e); const x = c; fecha(); setTimeout(() => onedita(x, d), 160); }}><Icone nome="pessoa" t={18} />Mudar dados</button>
+            <button class="bt" onclick={() => (parte = 'falar')}>Mensagem pronta</button>
+            <button class="bt" onclick={() => (parte = 'anotar')}>Anotar conversa</button>
+            {#if c.passo === 'perdido'}<button class="bt" disabled={indo} onclick={() => faz('etapa', { etapa: 'conversa' })}>Voltou a falar</button>
+            {:else if c.passo !== 'veio'}<button class="bt" onclick={() => (parte = 'desistiu')}>Desistiu</button>{/if}
+            <button class="bt" onclick={(e) => { const d = origemDe(e); const x = c; fecha(); setTimeout(() => onedita(x, d), 160); }}>Mudar dados</button>
           </div>
         {:else if parte === 'falar'}
           <div class="caixa sobe">
             <Mensagem texto={mensagem(c, sessao.clinica?.nome ?? 'clínica')} oncopia={() => { como = 'mensagem'; }} />
-            {#if c.telefone}<a class="bt todo" href={zap(c.telefone, mensagem(c, sessao.clinica?.nome ?? 'clínica'))} target="_blank" rel="noreferrer" onclick={() => (como = 'mensagem')}><Icone nome="mandar" t={18} />Abrir no WhatsApp</a>{/if}
-            <button class="bt todo" disabled={indo} onclick={() => faz('passos', { tipo: 'mensagem', chamar_em: somaDias(sessao.hoje, 2) }, () => avisos.mostra('Anotado. Lembro de chamar em 2 dias'))}><Icone nome="certo" t={18} />Já mandei, lembrar em 2 dias</button>
+            {#if c.telefone}<a class="bt todo" href={zap(c.telefone, mensagem(c, sessao.clinica?.nome ?? 'clínica'))} target="_blank" rel="noreferrer" onclick={() => (como = 'mensagem')}>Abrir no WhatsApp</a>{/if}
+            <button class="bt todo" disabled={indo} onclick={() => faz('passos', { tipo: 'mensagem', chamar_em: somaDias(sessao.hoje, 2) }, () => avisos.mostra('Anotado. Lembro de chamar em 2 dias'))}>Já mandei, lembrar em 2 dias</button>
           </div>
         {:else if parte === 'anotar'}
           <form class="caixa pilha sobe" onsubmit={(e) => { e.preventDefault(); void faz('passos', { tipo: como, texto: texto.trim() || null, chamar_em: chamar || null }); }}>
@@ -147,7 +146,7 @@
   {/snippet}
   {#snippet pe(fecha)}
     {#if c && c.passo !== 'marcou' && c.passo !== 'veio' && sessao.pode('EditarAgenda') && (c.paciente || sessao.pode('EditarPaciente'))}
-      <button class="bt tinta todo" disabled={indo} onclick={() => marcar(fecha)}><Icone nome="agenda" t={18} />Marcar horário</button>
+      <button class="bt tinta todo" disabled={indo} onclick={() => marcar(fecha)}>Marcar horário</button>
     {:else if c}<button class="bt todo" onclick={fecha}>Fechar</button>{/if}
   {/snippet}
 </Pop>

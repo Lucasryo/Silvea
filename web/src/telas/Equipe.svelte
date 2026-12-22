@@ -12,7 +12,6 @@
   import { alta, diaFalado, horaDe, partes } from '../nucleo/tempo';
   import { primeiro, semAcento } from '../nucleo/texto';
   import type { Id } from '../nucleo/tipos';
-  import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Abas from '../pecas/novas/Abas.svelte';
   import Acha from '../pecas/novas/Acha.svelte';
@@ -74,7 +73,7 @@
   <Abas nome="Quem mostrar" opcoes={[{ v: 'dentro', t: 'Na equipe', n: v ? dentro : undefined }, { v: 'fora', t: 'Saíram', n: v ? v.length - dentro : undefined }]} valor={aba} onmuda={(x) => (aba = x)} naFaixa />
   <span class="cresce"></span>
   <Acha bind:valor={texto} nome="Procurar na equipe" dica="Nome ou cargo" />
-  <button class="bt tinta" onclick={(e) => (nova = origemDe(e))}><Icone nome="mais" t={16} />Pessoa nova</button>
+  <button class="bt tinta" onclick={(e) => (nova = origemDe(e))}>Pessoa nova</button>
 </Faixa>
 <div class="pagina">
   {#if erro}<p class="erro" role="alert">{erro} <button class="bt link" onclick={carrega}>Tentar de novo</button></p>

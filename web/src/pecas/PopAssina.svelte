@@ -52,7 +52,7 @@
         <section class={['cx sobe', a.trava ? 'critico' : 'atencao']} style:--i={i}>
           <p class="linha"><Icone nome="alerta" /><span class="cresce"><b>{a.nome}</b><br />{a.texto}</span></p>
           {#if a.trava}
-            <button class="bt tinta todo" data-foco={i === 0 || undefined} onclick={() => vai(fecha, ontroca, a.chave)}><Icone nome="troca" t={18} />Trocar o remédio</button>
+            <button class="bt tinta todo" data-foco={i === 0 || undefined} onclick={() => vai(fecha, ontroca, a.chave)}>Trocar o remédio</button>
             {#if mantem[a.id] === undefined}
               <button class="bt solto todo" onclick={() => (mantem[a.id] = '')}>Manter e justificar</button>
             {:else}
@@ -63,7 +63,7 @@
             <label class="ciente"><input type="checkbox" checked={viu.includes(a.id)} onchange={(e) => (viu = e.currentTarget.checked ? [...viu, a.id] : viu.filter((x) => x !== a.id))} />Vi e quero manter</label>
           {/if}
         </section>
-      {:else}{#if !faltas.length && !fora.length && !contada}<p class="ok linha"><Icone nome="certo" />{ok}</p>{/if}{/each}
+      {:else}{#if !faltas.length && !fora.length && !contada}<p class="ok linha">{ok}</p>{/if}{/each}
       {#if fora.length}<p class="cx atencao linha"><Icone nome="alerta" /><span class="cresce"><b>{fora.join(', ')}</b> {fora.length > 1 ? 'não estão' : 'não está'} no catálogo. Os avisos podem não reconhecer: confira a alergia você.</span></p>{/if}
       <Pin {acao} {pronto} foco={pronto} onassina={async (pin) => {
         await onassina(pin, avisos.map((a) => ({ id: a.id, ...(a.trava && { justificativa: mantem[a.id]!.trim() }) })));

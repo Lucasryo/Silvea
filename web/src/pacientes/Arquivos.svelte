@@ -4,7 +4,6 @@
   import { diaCheio, partes } from '../nucleo/tempo';
   import { primeiro } from '../nucleo/texto';
   import type { Id, Lista } from '../nucleo/tipos';
-  import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import type { Anexo, TipoAnexo } from './exames';
 
@@ -39,7 +38,7 @@
     <header class="linha larga"><h3>Arquivos</h3><button class="bt solto" aria-pressed={fora} onclick={() => (fora = !fora)}>{fora ? 'Voltar aos arquivos' : 'Retirados'}</button></header>
     <ul>{#each l ?? [] as a, i (a.id)}
       <li class="sobe" style:--i={Math.min(i, 8)}><button class={['folha', { fora: a.excluido_em }]} onclick={(e) => (pop = { i, de: origemDe(e) })}>
-        <span class="papel"><Icone nome={a.tipo === 'foto' ? 'olho' : a.tipo === 'exame' ? 'gotas' : a.tipo === 'laudo' ? 'documento' : 'carteira'} t={26} /><i></i><i></i><i></i></span>
+        <span class="papel"><i></i><i></i><i></i></span>
         <b>{a.titulo}</b><small>{TIPO[a.tipo]}, {diaCheio(a.feito_em ?? partes(a.enviado_em, sessao.fuso).dia)}</small></button></li>
     {:else}<li class="apoio">Nada retirado.</li>{/each}</ul>
     {#if mais}<button class="bt solto" onclick={() => busca(mais, fora)}>Ver mais antigos</button>{/if}

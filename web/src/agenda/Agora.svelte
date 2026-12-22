@@ -2,7 +2,6 @@
   import { sessao } from '../nucleo/sessao.svelte';
   import { duracao, hora, horaDe, partes } from '../nucleo/tempo';
   import type { Compromisso, Dia, Id, Situacao } from '../nucleo/tipos';
-  import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import { agenda } from './estado.svelte';
   import { buracos, espera } from './grade';
@@ -20,6 +19,8 @@
   const dia = $derived(agenda.doDia(visao.dia));
   const de = (s: Situacao): Compromisso[] => dia.filter((c) => c.situacao === s);
   const chegou = $derived(de('chegou').sort((a, b) => (a.chegou_em ?? '').localeCompare(b.chegou_em ?? '')));
+  /** Só o próximo pela hora marcada tem o botão âmbar: chegar cedo não passa na frente. */
+  const vez = $derived(chegou.reduce<Compromisso | null>((a, b) => (a && a.inicio <= b.inicio ? a : b), null)?.id);
   const dentro = $derived(de('atendimento'));
   const tarde = $derived(dia.filter((c) => c.atraso_min && espera(c)));
   const falta = $derived(de('marcado'));
@@ -55,7 +56,7 @@
       {#each chegou as c (c.id)}
         <div class="com sobe">
           {@render pessoa(c, duracao(passou(c.chegou_em)), `${horaDe(c.inicio, sessao.fuso)} com ${curto(c)}`, passou(c.chegou_em) >= 20)}
-          {#if edita}<button class="bt tinta" onclick={() => void agenda.passa(c.id, 'atendimento')}>Chamar</button>{/if}
+          {#if edita}<button class={['bt', { tinta: c.id === vez }]} onclick={() => void agenda.passa(c.id, 'atendimento')}>Chamar</button>{/if}
         </div>
       {:else}<p>Ninguém esperando.</p>{/each}
     </section>
@@ -77,7 +78,7 @@
     <section>
       <h2>Falta confirmar<span>{falta.length}</span></h2>
       {#each falta.slice(0, 4) as c (c.id)}{@render pessoa(c, horaDe(c.inicio, sessao.fuso), `${curto(c)}, ${agenda.nomeTipo(c.tipo_id)}`)}{/each}
-      <button class="bt todo" onclick={(e) => onlista({ titulo: 'A confirmar', sub: 'Ligue e marque quem confirmou.', ids: falta.map((c) => c.id), passo: ['confirmado', 'Confirmou'], telefone: true, de: origemDe(e) })}><Icone nome="telefone" t={16} />Ligar e confirmar</button>
+      <button class="bt todo" onclick={(e) => onlista({ titulo: 'A confirmar', sub: 'Ligue e marque quem confirmou.', ids: falta.map((c) => c.id), passo: ['confirmado', 'Confirmou'], telefone: true, de: origemDe(e) })}>Ligar e confirmar</button>
     </section>
   {/if}
   {#if cabem.length}
@@ -85,7 +86,7 @@
       <h2>Cabe alguém<span>{agenda.espera.length} na espera</span></h2>
       {#each cabem as x (`${x.c.chave}${x.b.de}`)}
         <button class="p" style:--p={pasta(x.p.id)} onclick={(e) => onburaco({ nome: `Cabem às ${hora(x.b.de)}`, ids: x.quem.map((q) => q.id), prof: x.p.id, dia: x.c.dia, min: x.b.de, de: origemDe(e) })}>
-          <span class="cresce"><b>{hora(x.b.de)} às {hora(x.b.ate)}</b><small class="corta">{x.quem.slice(0, 2).map((q) => q.paciente.nome).join(' e ')}</small></span><Icone nome="dir" t={16} />
+          <span class="cresce"><b>{hora(x.b.de)} às {hora(x.b.ate)}</b><small class="corta">{x.quem.slice(0, 2).map((q) => q.paciente.nome).join(' e ')}</small></span>
         </button>
       {/each}
     </section>

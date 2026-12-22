@@ -166,22 +166,22 @@
 <svelte:window onkeydown={tecla} />
 <div class="preso sem-papel">
   <div class="quem">
-    <a class="bt solto so" href="/pacientes" aria-label="Voltar para a lista" {@attach liga}><Icone nome="esq" t={18} /></a>
+    <a class="bt solto so" href="/pacientes" aria-label="Voltar para a lista" {@attach liga}><Icone nome="esq" /></a>
     <Rosto {nome} t={40} vivo={Boolean(hoje)} />
     <div class="nome">
       <h1 class="corta">{nome}</h1>
       <p class="corta">{[p.nome_social && `registro: ${p.nome}`, anos(idade(p.nascimento, sessao.hoje)), p.convenio ?? 'Particular'].filter(Boolean).join(', ')}{#if p.telefone}<span class="fone">{telefone(p.telefone)}</span>{/if}</p>
     </div>
     <div class="avisos">
-      {#if h.aberto}<button class={['etiqueta', { critico: grave, atencao: h.alergias.length && !grave }]} onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}>{#if h.alergias.length}<Icone nome="alerta" t={14} />Alergia a {lista(h.alergias.map((a) => a.substancia.toLowerCase()))}{:else}{h.perguntada ? 'Diz não ter alergia' : 'Sem alergia registrada'}{/if}</button>{/if}
+      {#if h.aberto}<button class={['etiqueta', { critico: grave, atencao: h.alergias.length && !grave }]} onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}>{#if h.alergias.length}<Icone nome="alerta" />Alergia a {lista(h.alergias.map((a) => a.substancia.toLowerCase()))}{:else}{h.perguntada ? 'Diz não ter alergia' : 'Sem alergia registrada'}{/if}</button>{/if}
       {#if vencido}<button class="etiqueta critico" onclick={() => vaiAba('cadastro')}>Convênio venceu em {diaCheio(p.convenio_validade!)}</button>{/if}
     </div>
     <div class="acoes">
-      {#if p.telefone}<a class="bt so liga" href="tel:{p.telefone.replace(/\D/g, '')}" aria-label="Ligar para {primeiro(nome)}"><Icone nome="telefone" t={18} /></a>{/if}
-      {#if antes || depois}<span class="passa"><button class="bt solto so" aria-label="Pessoa anterior da lista" title="Anterior (K)" disabled={!antes} onclick={() => vaiPara(antes)}><Icone nome="cima" t={17} /></button><button class="bt solto so" aria-label="Próxima pessoa da lista" title="Próxima (J)" disabled={!depois} onclick={() => vaiPara(depois)}><Icone nome="baixo" t={17} /></button></span>{/if}
+      {#if p.telefone}<a class="bt so liga" href="tel:{p.telefone.replace(/\D/g, '')}" aria-label="Ligar para {primeiro(nome)}"><Icone nome="telefone" /></a>{/if}
+      {#if antes || depois}<span class="passa"><button class="bt solto so" aria-label="Pessoa anterior da lista" title="Anterior (K)" disabled={!antes} onclick={() => vaiPara(antes)}><Icone nome="cima" /></button><button class="bt solto so" aria-label="Próxima pessoa da lista" title="Próxima (J)" disabled={!depois} onclick={() => vaiPara(depois)}><Icone nome="baixo" /></button></span>{/if}
       {#if edita || lePront}<Solta id={p.id} {nome} onpronto={chegou} />{/if}
-      <button class="bt so" aria-label="Mais ações" onclick={(e) => (pop = { q: 'mais', de: origemDe(e) })}><Icone nome="tres" t={18} /></button>
-      {#if sessao.pode('EditarAgenda')}<button class={['bt', { tinta: !atende }]} onclick={marca}><Icone nome="agenda" t={17} />Marcar</button>{/if}
+      <button class="bt so" aria-label="Mais ações" onclick={(e) => (pop = { q: 'mais', de: origemDe(e) })}><Icone nome="tres" /></button>
+      {#if sessao.pode('EditarAgenda')}<button class={['bt', { tinta: !atende }]} onclick={marca}>Marcar</button>{/if}
       {#if atende}<button class="bt tinta" disabled={indo} onclick={comeca}>{hoje?.situacao === 'atendimento' ? 'Voltar à consulta' : 'Atender'}</button>{/if}
     </div>
   </div>
@@ -189,13 +189,13 @@
 </div>
 
 <div class={['corpo', { so: aba === 'cadastro' }]}>
-  {#if p.junto_de}<p class="junta"><Icone nome="alerta" t={18} /><span class="cresce">Esta ficha foi juntada à de {p.junto_de.nome}. O que era dela está lá.</span><a class="bt" href="/pacientes/{p.junto_de.id}" {@attach liga}>Abrir a que vale</a></p>{/if}
+  {#if p.junto_de}<p class="junta"><span class="cresce">Esta ficha foi juntada à de {p.junto_de.nome}. O que era dela está lá.</span><a class="bt" href="/pacientes/{p.junto_de.id}" {@attach liga}>Abrir a que vale</a></p>{/if}
   {#if aba === 'cadastro'}{#await import('./DoCadastro.svelte') then { default: DoCadastro }}<DoCadastro {p} {nome} {completa} {onmudou} />{/await}
   {:else}
     <div class="meio">
       {#if falta}
         <div class="tranca sobe">
-          <Icone nome="cadeado" t={18} />
+          
           <p class="cresce"><b>O prontuário está fechado.</b> Abrir fica registrado com o seu nome e a hora.</p>
           <button class="bt" disabled={h.abrindo} onclick={abre}>{h.abrindo ? 'Abrindo' : 'Abrir o prontuário'}</button>
         </div>

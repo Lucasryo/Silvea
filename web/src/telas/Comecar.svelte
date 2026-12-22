@@ -98,7 +98,7 @@
       <p class="conta"><b>{prontas.length} de {ETAPAS.length}</b> {prontas.length === 1 ? 'pronto' : 'prontos'}</p>
       <ol>
         {#each ETAPAS as e, i (e.v)}{const ok = $derived(FEITO[e.v](casa))}
-          <li class={{ ok, aqui: e.v === etapa }}><a href="/comecar/{e.v}" aria-current={e.v === etapa ? 'step' : undefined} {@attach liga}><i>{#if ok}<Icone nome="certo" t={14} />{:else}{i + 1}{/if}</i><span><b>{e.t}</b><small>{diz(e.v, casa)}</small></span><em>{e.curto}</em></a></li>
+          <li class={{ ok, aqui: e.v === etapa }}><a href="/comecar/{e.v}" aria-current={e.v === etapa ? 'step' : undefined} {@attach liga}><i>{#if ok}<Icone nome="certo" />{:else}{i + 1}{/if}</i><span><b>{e.t}</b><small>{diz(e.v, casa)}</small></span><em>{e.curto}</em></a></li>
         {/each}
       </ol>
       {#if falta}<a class="bt solto sai" href="/hoje" {@attach liga}>Continuar depois</a>{/if}
@@ -119,12 +119,12 @@
           {:else if etapa === 'precos'}<Grupo titulo="Atendimentos" sub="Toque para mudar o nome, o tempo ou o preço"><Precos c={cat} atendem={casa.atendem.filter((a) => a.ativo).map((a) => a.id)} /></Grupo>
           {:else if etapa === 'pacientes'}
             {#if planilha}
-              <button class="bt solto volta" onclick={() => (planilha = null)}><Icone nome="esq" t={16} />Outra planilha</button>
+              <button class="bt solto volta" onclick={() => (planilha = null)}><Icone nome="esq" />Outra planilha</button>
               {#await import('../importar/Uma.svelte')}<Osso n={5} />{:then { default: Uma }}<Uma id={planilha} onmudou={entrou} />{/await}
             {:else}
               <div class="pilha">
                 <Grupo titulo="De uma planilha">{#await import('../importar/Traz.svelte') then { default: Traz }}<Traz tipos={['pacientes', 'agenda']} onpronto={(id) => void (planilha = id)} />{/await}</Grupo>
-                <Grupo titulo="Um por um"><div class="um"><span class="cresce">{casa.pacientes ? diz('pacientes', casa) : 'O nome já basta para começar.'}</span><button class="bt" onclick={(e) => (ficha = origemDe(e))}><Icone nome="mais" t={16} />Cadastrar paciente</button></div></Grupo>
+                <Grupo titulo="Um por um"><div class="um"><span class="cresce">{casa.pacientes ? diz('pacientes', casa) : 'O nome já basta para começar.'}</span><button class="bt" onclick={(e) => (ficha = origemDe(e))}>Cadastrar paciente</button></div></Grupo>
               </div>
             {/if}
           {:else if casa.marcado}<div class="feito"><b>{casa.marcado.paciente.nome}</b><span>{alta(quando)}</span><a href="/agenda" {@attach liga}>Ver na agenda</a></div>
@@ -136,9 +136,9 @@
           <p class="apoio ajuda">{#if ['marcado', 'confirmado'].includes(casa.marcado!.situacao)}{casa.marcado!.paciente.nome} vem {quando.toLowerCase()}.{' '}{/if}O que foi feito aqui muda quando você quiser, em Configurações.</p>
           <div class="fim">{#await import('../pix/Chave.svelte') then { default: Chave }}<Chave nome={String(casa.dados?.nome ?? '')} cidade={String(casa.dados?.cidade ?? '')} />{/await}
           <Grupo titulo="O que vale fazer agora">
-            <a class="agora" href="/equipe" {@attach liga}><span class="cresce"><b>Entregar o acesso à equipe</b><small>Cada pessoa troca a senha e cria o próprio PIN.</small></span><Icone nome="dir" t={16} /></a>
-            <a class="agora" href="/modulos" {@attach liga}><span class="cresce"><b>Escolher os módulos</b><small>Ligue só o que a clínica usa. O resto não aparece.</small></span><Icone nome="dir" t={16} /></a>
-            <a class="agora" href="/regras" {@attach liga}><span class="cresce"><b>Conferir as regras</b><small>O que o sistema avisa e o que ele não deixa passar.</small></span><Icone nome="dir" t={16} /></a>
+            <a class="agora" href="/equipe" {@attach liga}><span class="cresce"><b>Entregar o acesso à equipe</b><small>Cada pessoa troca a senha e cria o próprio PIN.</small></span></a>
+            <a class="agora" href="/modulos" {@attach liga}><span class="cresce"><b>Escolher os módulos</b><small>Ligue só o que a clínica usa. O resto não aparece.</small></span></a>
+            <a class="agora" href="/regras" {@attach liga}><span class="cresce"><b>Conferir as regras</b><small>O que o sistema avisa e o que ele não deixa passar.</small></span></a>
           </Grupo></div>
           <div class="pe"><span></span><a class="bt tinta grande" href="/agenda" {@attach liga}>Abrir a agenda</a></div>
         {/if}
@@ -176,7 +176,7 @@
   li {
     position: relative;
   }
-  /* O fio que liga os passos enche de verde até onde a clínica já chegou. */
+  /* O fio que liga os passos enche de âmbar até onde a clínica já chegou. */
   li:not(:last-child)::after {
     content: '';
     position: absolute;
@@ -221,12 +221,12 @@
   }
   .aqui i {
     border-color: var(--cor);
-    color: var(--cor);
+    color: var(--tinta);
   }
   .ok i {
     border-color: var(--cor);
     background: var(--cor);
-    color: #fff;
+    color: var(--sobre-cor);
   }
   li b,
   li small {

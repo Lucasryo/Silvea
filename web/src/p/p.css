@@ -16,7 +16,10 @@
   font-size: 20.5px;
 }
 .p.cheia {
-  color: #fff;
+  /* A água é da cor da gota: a marca passa a tinta para não sumir nela. */
+  --gota: var(--sobre-cor);
+  --veio: var(--cor);
+  color: var(--sobre-cor);
 }
 .p h1 {
   font-size: 1.95em;
@@ -44,7 +47,7 @@
 }
 .p.cheia .apoio,
 .p.cheia .miudo {
-  color: #fff;
+  color: var(--sobre-cor);
 }
 .p .erro {
   padding: 12px 16px;
@@ -73,7 +76,7 @@
 .p .entrada {
   min-height: 3.3em;
   padding: 0.7em 1em;
-  border-color: #87938c;
+  border-color: #8b8d91;
   border-radius: 11px;
   background: #fff;
   font-size: 1.05em;
@@ -88,7 +91,7 @@
   width: 100%;
   min-height: 3.6em;
   padding: 0.5em 1.1em;
-  border: 1.5px solid #87938c;
+  border: 1.5px solid #8b8d91;
   border-radius: 11px;
   background: #fff;
   font-weight: 600;
@@ -100,8 +103,8 @@
 .p .op[aria-checked='true'],
 .p .op[aria-pressed='true'] {
   border-color: var(--link);
-  background: var(--link);
-  color: #fff;
+  background: var(--cor);
+  color: var(--sobre-cor);
 }
 .p .op > svg {
   margin-left: auto;

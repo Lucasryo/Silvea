@@ -18,7 +18,7 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class={['cartao', { vivo }]} onclick={naLinha((e) => onabre('ver', o, origemDe(e)))}>
-  {#if vivo}<div class="diz"><p><b>{vivo.t}</b>{vivo.s}</p><button class="bt solto so dedo" aria-label="Tirar este aviso" onclick={onlarga}><Icone nome="x" t={15} /></button></div>{/if}
+  {#if vivo}<div class="diz"><p><b>{vivo.t}</b>{vivo.s}</p><button class="bt solto so dedo" aria-label="Tirar este aviso" onclick={onlarga}><Icone nome="x" /></button></div>{/if}
   <div class="linha larga"><h3 class="corta"><Pessoa id={o.paciente.id} nome={o.paciente.nome} /></h3><button class="valor dedo" aria-label="{reais(o.a_pagar)}, ver em parcelas" onclick={(e) => onabre('conta', o, origemDe(e))}>{reais(o.a_pagar)}</button></div>
   <button class="titulo corta" onclick={(e) => onabre('ver', o, origemDe(e))}>{o.titulo}</button>
   <div class="pe">
@@ -29,7 +29,7 @@
       {:else if espera}<button class="bt" aria-label="Registrar resposta de {o.paciente.nome}" onclick={(e) => onabre('resposta', o, origemDe(e))}>Resposta</button>
       {:else if o.situacao === 'recusado'}<button class="bt" onclick={(e) => onabre('resposta', o, origemDe(e))}>{o.chamar_em ? `Chamar em ${diaCurto(o.chamar_em)}` : 'Mudou de ideia'}</button>
       {:else}<button class="bt" onclick={(e) => onabre('ver', o, origemDe(e))}>Ver</button>{/if}
-      {#if o.situacao !== 'fechado'}<button class="bt so" title="Mensagem pronta" aria-label="Mensagem pronta para {o.paciente.nome}" onclick={(e) => onabre('conversa', o, origemDe(e))}><Icone nome="conversa" t={16} /></button>{/if}
+      {#if o.situacao !== 'fechado'}<button class="bt so" title="Mensagem pronta" aria-label="Mensagem pronta para {o.paciente.nome}" onclick={(e) => onabre('conversa', o, origemDe(e))}><Icone nome="conversa" /></button>{/if}
     </div>
   </div>
 </div>
@@ -80,7 +80,7 @@
     white-space: nowrap;
   }
   .valor:hover {
-    color: var(--cor);
+    color: var(--tinta);
   }
   .titulo {
     display: block;

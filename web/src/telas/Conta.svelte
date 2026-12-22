@@ -11,7 +11,6 @@
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import type { Clinica } from '../nucleo/tipos';
-  import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Rosto from '../pecas/Rosto.svelte';
 
@@ -23,7 +22,7 @@
 </script>
 
 <div class="pagina pilha">
-  <header class="linha"><Rosto nome={eu.nome} t={44} /><div class="cresce"><b>{eu.nome}</b><p class="apoio corta">{CARGOS.find((c) => c.v === eu.cargo)?.t} na {clinica.nome}, {eu.email}</p></div><button class="bt" onclick={() => sessao.sai()}><Icone nome="sair" t={16} />Sair</button></header>
+  <header class="linha"><Rosto nome={eu.nome} t={44} /><div class="cresce"><b>{eu.nome}</b><p class="apoio corta">{CARGOS.find((c) => c.v === eu.cargo)?.t} na {clinica.nome}, {eu.email}</p></div><button class="bt" onclick={() => sessao.sai()}>Sair</button></header>
   <Grupo titulo="Como você entra e confirma">
     <Item id="senha" nome="Senha" diz="Trocar tira você dos outros aparelhos na hora."><button class="bt" aria-label="Trocar a senha" onclick={(e) => (pop = { q: 'senha', de: origemDe(e) })}>Trocar</button></Item>
     <Item id="pin" nome="PIN" diz={assina ? 'Assina receita e documento, e confirma o que não tem volta.' : 'Confirma o que não tem volta, como passar o dia e estornar.'}><button class="bt" aria-label="Criar ou trocar o PIN" onclick={(e) => (pop = { q: 'pin', de: origemDe(e) })}>Criar ou trocar</button></Item>

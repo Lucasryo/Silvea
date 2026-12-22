@@ -80,11 +80,11 @@
       {#if c.aviso}<blockquote><small>{parada ? 'A gerência lê isto no lugar da tela de escrever' : 'Por que pede atenção'}</small>{c.aviso}</blockquote>{/if}
 
       <dl>
-        <div><dt>Endereço</dt><dd><span class="corta">{c.endereco}</span><button class="bt solto so" aria-label="Copiar o endereço" title="Copiar o endereço" onclick={copia}><Icone nome="copia" t={16} /></button></dd></div>
+        <div><dt>Endereço</dt><dd><span class="corta">{c.endereco}</span><button class="bt solto so" aria-label="Copiar o endereço" title="Copiar o endereço" onclick={copia}><Icone nome="copia" /></button></dd></div>
         <div><dt>Último uso</dt><dd>{usou(c, agora)}</dd></div>
         <div><dt>Pessoas</dt><dd>{plural(c.usuarios, 'pessoa usa', 'pessoas usam')}</dd></div>
         <div><dt>Módulos</dt><dd>{plural(c.modulos.length, 'ligado', 'ligados')} pela clínica</dd></div>
-        <div><dt>Quem responde</dt><dd>{c.responsavel}{#if !edita}<button class="bt solto so" aria-label="Mudar quem responde e a área" title="Mudar quem responde e a área" onclick={() => (edita = true)}><Icone nome="lapis" t={16} /></button>{/if}</dd></div>
+        <div><dt>Quem responde</dt><dd>{c.responsavel}{#if !edita}<button class="bt solto so" aria-label="Mudar quem responde e a área" title="Mudar quem responde e a área" onclick={() => (edita = true)}><Icone nome="lapis" /></button>{/if}</dd></div>
       </dl>
       {#if edita}<form class="pilha caixa surge" onsubmit={(e) => { e.preventDefault(); void vai({ responsavel: resp.trim(), ...(area.trim().length > 1 && { area: area.trim() }) }, 'Cadastro mudado.', { responsavel: c.responsavel, ...(c.area && { area: c.area }) }); }}><label class="campo"><span>Quem responde</span><input class="entrada" required minlength="2" maxlength="120" data-foco bind:value={resp} /></label><label class="campo"><span>O que a clínica atende</span><input class="entrada" maxlength="80" bind:value={area} /></label><div class="linha"><button class="bt tinta" disabled={indo}>Guardar</button><button type="button" class="bt solto" onclick={() => (edita = false)}>Desistir</button></div></form>{/if}
 
@@ -97,7 +97,7 @@
       {/if}
 
       {#if c.situacao === 'implantacao'}
-        <Grupo titulo="A chegada"><ol>{#each PASSOS as p, i (p)}{const n = $derived(i + 1)}<li class={{ feito: n < c.passo, vez: n === c.passo }}><i>{#if n < c.passo}<Icone nome="certo" t={14} />{:else}{n}{/if}</i><span class="cresce">{p}</span>{#if n === c.passo}<button class="bt tinta" disabled={indo} onclick={async () => { indo = true; await passo(c); indo = false; }}>{n < 5 ? 'Pronto' : 'Pôr no ar'}</button>{:else if n === c.passo - 1}<button class="bt solto" disabled={indo} onclick={() => vai({ passo: n }, `Voltou para ${p.toLowerCase()}.`, { passo: c.passo })}>Voltar aqui</button>{/if}</li>{/each}</ol></Grupo>
+        <Grupo titulo="A chegada"><ol>{#each PASSOS as p, i (p)}{const n = $derived(i + 1)}<li class={{ feito: n < c.passo, vez: n === c.passo }}><i>{#if n < c.passo}<Icone nome="certo" />{:else}{n}{/if}</i><span class="cresce">{p}</span>{#if n === c.passo}<button class="bt tinta" disabled={indo} onclick={async () => { indo = true; await passo(c); indo = false; }}>{n < 5 ? 'Pronto' : 'Pôr no ar'}</button>{:else if n === c.passo - 1}<button class="bt solto" disabled={indo} onclick={() => vai({ passo: n }, `Voltou para ${p.toLowerCase()}.`, { passo: c.passo })}>Voltar aqui</button>{/if}</li>{/each}</ol></Grupo>
       {/if}
 
       <section><h2>Plano</h2><EscolhePlano {planos} valor={c.plano.id} usuarios={c.usuarios} parado={indo} onmuda={(p) => vai({ plano: p }, `${c.nome} agora está no plano ${planos.find((x) => x.id === p)?.nome}.`, { plano: c.plano.id })} /></section>
@@ -108,7 +108,7 @@
           <form class="pilha surge" onsubmit={(e) => { e.preventDefault(); void situa(q, `${c.nome}: ${SITUACAO[q].t.toLowerCase()}.`); }}>
             <label class="campo"><span>{q === 'atencao' ? 'O que está acontecendo' : 'O que a gerência da clínica vai ler'}</span><textarea class="entrada" rows="3" required minlength="3" maxlength="300" data-foco bind:value={aviso}></textarea></label>
             <div class="moldes">{#each MOLDES[q] as m (m)}<button type="button" class="pilula" onclick={() => (aviso = m)}>{m}</button>{/each}</div>
-            {#if q !== 'atencao'}<ul class="efeito"><li><Icone nome="x" t={16} />Ninguém escreve: nem agenda, nem prontuário, nem caixa.</li><li><Icone nome="certo" t={16} />Todos continuam lendo e baixando o que é da clínica.</li><li><Icone nome="certo" t={16} />Nada se apaga, e dá para voltar na hora.</li></ul>{/if}
+            {#if q !== 'atencao'}<ul class="efeito"><li>Ninguém escreve: nem agenda, nem prontuário, nem caixa.</li><li>Todos continuam lendo e baixando o que é da clínica.</li><li>Nada se apaga, e dá para voltar na hora.</li></ul>{/if}
             <div class="linha"><button type="button" class="bt" onclick={() => (parar = null)}>Voltar</button><button class={['bt cresce', q === 'atencao' ? 'tinta' : 'critico']} disabled={indo || aviso.trim().length < 3}>{q === 'suspensa' ? 'Suspender agora' : q === 'encerrada' ? 'Encerrar o contrato' : 'Marcar'}</button></div>
           </form>
         {:else}
@@ -206,12 +206,12 @@
   }
   .vez i {
     border-color: var(--cor);
-    color: var(--cor);
+    color: var(--tinta);
   }
   .feito i {
     border-color: var(--cor);
     background: var(--cor);
-    color: #fff;
+    color: var(--sobre-cor);
   }
   .moldes {
     display: flex;
@@ -231,11 +231,6 @@
   .efeito li {
     display: flex;
     gap: 8px;
-  }
-  .efeito :global(svg) {
-    flex: none;
-    margin-top: 2px;
-    color: var(--tinta-2);
   }
   .passou {
     display: grid;

@@ -14,7 +14,7 @@
   const diz = $derived(!valor ? dica : perto.includes(',') ? `${curto ? '' : `${alta(SEMANA[diaDaSemana(valor)]!)}, `}${diaCheio(valor)}` : alta(perto));
 </script>
 
-<button type="button" class={['data', { vazia: !valor }]} aria-label="{nome}: {diz}. Mudar" onclick={(e) => (de = origemDe(e))}><Icone nome="agenda" t={16} /><span>{diz}</span><Icone nome="baixo" t={14} /></button>
+<button type="button" class={['data', { vazia: !valor }]} aria-label="{nome}: {diz}. Mudar" onclick={(e) => (de = origemDe(e))}><span>{diz}</span><Icone nome="baixo" /></button>
 {#if de}<Pop titulo={nome} {de} largura={matchMedia('(pointer: coarse)').matches ? 360 : 300} onfecha={() => (de = null)}>{#snippet children(fecha)}<Calendario dia={valor} {min} {max} foca onescolhe={(d) => { fecha(); onmuda(d); }} />{/snippet}</Pop>{/if}
 
 <style>

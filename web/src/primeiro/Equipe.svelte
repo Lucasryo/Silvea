@@ -4,7 +4,6 @@
   import { CARGOS } from '../modulos/regra';
   import { sessao } from '../nucleo/sessao.svelte';
   import { primeiro, semAcento } from '../nucleo/texto';
-  import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Rosto from '../pecas/Rosto.svelte';
   import type { Atende, Casa } from './passos';
@@ -29,7 +28,7 @@
 
 <div class="pilha">
   <Grupo titulo="Quem atende" sub="Uma coluna na agenda para cada um">
-    {#snippet acao()}<button class="bt" onclick={(e) => (pop = { q: 'atende', de: origemDe(e), quem: livres[0] ?? null })}><Icone nome="mais" t={16} />Pôr na agenda</button>{/snippet}
+    {#snippet acao()}<button class="bt" onclick={(e) => (pop = { q: 'atende', de: origemDe(e), quem: livres[0] ?? null })}>Pôr na agenda</button>{/snippet}
     {#each atendem as a, i (a.id)}<div class="gente surge"><i style:background="var(--pasta-{(i % 8) + 1})"></i><span class="cresce"><b>{a.nome}</b><small>{a.conselho ?? 'Sem registro no conselho ainda'}</small></span>{#if !a.usuario}<small>Não entra no sistema</small>{/if}</div>
     {:else}<p class="nada">Ninguém ainda. Sem isto a agenda não tem onde marcar.</p>{/each}
     {#if eu || falta}<div class="atalho surge">
@@ -38,7 +37,7 @@
     </div>{/if}
   </Grupo>
   <Grupo titulo="Quem entra no sistema" sub="Cada um com a própria senha">
-    {#snippet acao()}<button class="bt" onclick={(e) => (pop = { q: 'pessoa', de: origemDe(e) })}><Icone nome="mais" t={16} />Dar acesso</button>{/snippet}
+    {#snippet acao()}<button class="bt" onclick={(e) => (pop = { q: 'pessoa', de: origemDe(e) })}>Dar acesso</button>{/snippet}
     {#each dentro as p (p.id)}<div class="gente surge"><Rosto nome={p.nome} t={30} /><span class="cresce"><b>{p.nome}{p.id === sessao.eu?.usuario.id ? ', você' : ''}</b><small>{cargo(p.cargo)}</small></span>{#if livres.includes(p)}<button class="bt solto" onclick={(e) => (pop = { q: 'atende', de: origemDe(e), quem: p })}>Pôr na agenda</button>{/if}</div>{/each}
   </Grupo>
 </div>

@@ -6,7 +6,7 @@
 </script>
 
 <section>
-  <button class="abre" aria-expanded={ve} onclick={() => (ve = !ve)}><Icone nome="historia" t={17} /><span class="cresce">{titulo}</span><Icone nome="baixo" t={16} /></button>
+  <button class="abre" aria-expanded={ve} onclick={() => (ve = !ve)}><span class="cresce">{titulo}</span><Icone nome="baixo" /></button>
   {#if ve}{#await import('../../desfazer/Historia.svelte') then { default: Historia }}<div class="surge"><Historia filtro="alvo_id={alvo}" {...vazio && { vazio }} /></div>{/await}{/if}
 </section>
 

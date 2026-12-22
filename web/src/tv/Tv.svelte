@@ -119,7 +119,7 @@
       {/key}
     {/if}
   {:else if t && !t.ligada}
-    <section class="liga"><Logo t={34} /><h1>{t.codigo.slice(0, 3)} {t.codigo.slice(3)}</h1><p>Na Silvea, abra a Agenda, toque em Tela da sala e escreva este número.</p></section>
+    <section class="liga"><Logo t={34} /><h1>{t.codigo.slice(0, 3)} {t.codigo.slice(3)}</h1><p>Na Silvea, abra a Agenda, toque nos três pontos, depois em Tela da sala e escreva este número.</p></section>
   {:else}<section class="liga"><Logo t={34} /></section>{/if}
   {#if d && !som}<button class="som" onclick={liga}>Ligar o som e encher a tela</button>{/if}
   {#if semRede}<p class="rede" role="status">Sem internet. Volta sozinho.</p>{/if}
@@ -135,7 +135,7 @@
     width: 100vw;
     height: 100dvh;
     overflow: hidden;
-    background: #0d2a21;
+    background: #17181a;
     color: #fff;
     font-size: calc(1.7 * var(--u));
     line-height: 1.3;
@@ -253,7 +253,7 @@
     flex: none;
     width: calc(13 * var(--u));
     height: calc(13 * var(--u));
-    fill: #0d2a21;
+    fill: #17181a;
     shape-rendering: crispEdges;
   }
   .porta b {
@@ -304,7 +304,7 @@
     height: calc(6 * var(--u));
     margin: calc(-3 * var(--u));
     border-radius: 50%;
-    background: #0f5c46;
+    background: #26272a;
     animation: cai 620ms cubic-bezier(0.5, 0, 0.9, 0.6), abre 900ms 560ms var(--curva) forwards;
   }
   .anuncio > div {
@@ -332,10 +332,10 @@
       background: var(--ambar);
     }
     35% {
-      background: #0f5c46;
+      background: #26272a;
     }
     to {
-      background: #0f5c46;
+      background: #26272a;
       transform: scale(42);
     }
   }
@@ -395,7 +395,7 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .anuncio {
-      background: #0f5c46;
+      background: #26272a;
     }
     .anuncio .gota {
       display: none;

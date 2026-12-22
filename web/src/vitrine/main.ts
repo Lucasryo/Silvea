@@ -1,5 +1,6 @@
 import '../app.css';
 import './vitrine.css';
+import { gotaNoToque } from '../pecas/toque';
 import { mount, type Component } from 'svelte';
 import Agenda from './Agenda.svelte';
 import Aviso from './Aviso.svelte';
@@ -54,7 +55,7 @@ mount(Agenda, { target: casa('agenda'), props: { onmudou: () => {
   for (const c of cenas) if (c.dataset.nair !== undefined) c.querySelector('.hora')!.textContent = hora(minuto(c));
   relogio();
 } } });
-// Uma ação verde por tela: o botão do alto só aparece quando nenhum outro convite está à vista.
+// Uma ação âmbar por tela: o botão do alto só aparece quando nenhum outro convite está à vista.
 const convites = new Set<Element>();
 const topo = document.querySelector('.alto [data-contato]')!;
 const vigia = new IntersectionObserver((v) => {
@@ -87,3 +88,4 @@ const perto = new IntersectionObserver((v) => {
   }
 }, { rootMargin: '700px 0px' });
 for (const q of Object.keys(PECAS)) perto.observe(casa(q));
+gotaNoToque();

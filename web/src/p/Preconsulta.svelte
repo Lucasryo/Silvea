@@ -195,7 +195,7 @@
   </div>
 {:else if n < 7}
   <header class="linha">
-    <button class="bt solto so" aria-label="Voltar" onclick={() => vai(n - 1)}><Icone nome="esq" t={22} /></button>
+    <button class="bt solto so" aria-label="Voltar" onclick={() => vai(n - 1)}><Icone nome="esq" /></button>
     <div class="barra" role="progressbar" aria-label="Seu progresso" aria-valuemin="1" aria-valuemax="6" aria-valuenow={n}><i style:transform="scaleX({n / 6})"></i></div>
     <span class="conta">{n} de 6</span>
   </header>
@@ -207,7 +207,7 @@
           {#each DADOS as [k, rot, v, base] (k)}
             {#if edita === k}
               <form onsubmit={(e) => { e.preventDefault(); guardaDado(k); }}><label class="campo"><span>{rot}</span><!-- svelte-ignore a11y_autofocus --><input class="entrada" autofocus autocomplete="off" type={k === 'email' ? 'email' : k === 'telefone' ? 'tel' : 'text'} maxlength={k === 'telefone' ? 30 : k === 'convenio' ? 80 : 160} bind:value={valor} /></label><button class="bt tinta">Pronto</button></form>
-            {:else}<button class="dado" aria-label="Mudar {rot.toLowerCase()}: {v}" onclick={() => { valor = r.cadastro[k] ?? base; edita = k; }}><span class="cresce"><span class="miudo">{rot}</span><b>{v}</b></span>{#if r.cadastro[k]}<span class="etiqueta cor">Mudou</span>{/if}<Icone nome="lapis" t={20} /></button>{/if}
+            {:else}<button class="dado" aria-label="Mudar {rot.toLowerCase()}: {v}" onclick={() => { valor = r.cadastro[k] ?? base; edita = k; }}><span class="cresce"><span class="miudo">{rot}</span><b>{v}</b></span>{#if r.cadastro[k]}<span class="etiqueta cor">Mudou</span>{/if}</button>{/if}
           {/each}
         </div>
       {:else if passo === 'motivo'}
@@ -225,7 +225,7 @@
         {/if}
       {:else if passo === 'remedios'}
         {#if r.remedios.length}<ul>{#each r.remedios as x, i (`${x}${i}`)}<li class="linha sobe"><b class="cresce">{x}</b><button class="bt solto so" aria-label="Tirar {x}" onclick={() => poe({ remedios: r.remedios.filter((_, k) => k !== i) })}><Icone nome="x" /></button></li>{/each}</ul>{/if}
-        <form class="ops" onsubmit={(e) => { e.preventDefault(); incluiRem(); }}><label class="campo"><span>Nome do remédio</span><input class="entrada" autocomplete="off" maxlength="200" placeholder="Como está na caixa" bind:value={remedio} /></label><button class="bt" disabled={!remedio.trim()}><Icone nome="mais" t={18} />{r.remedios.length ? 'Incluir outro' : 'Incluir'}</button></form>
+        <form class="ops" onsubmit={(e) => { e.preventDefault(); incluiRem(); }}><label class="campo"><span>Nome do remédio</span><input class="entrada" autocomplete="off" maxlength="200" placeholder="Como está na caixa" bind:value={remedio} /></label><button class="bt" disabled={!remedio.trim()}>{r.remedios.length ? 'Incluir outro' : 'Incluir'}</button></form>
         {#if !r.remedios.length}<button class="op" role="checkbox" aria-checked={r.sem_remedio} onclick={() => poe({ sem_remedio: !r.sem_remedio })}>Não tomo nenhum{#if r.sem_remedio}<Icone nome="certo" />{/if}</button>{/if}
       {:else if passo === 'autorizacao'}
         <p>{inicial.termo}</p>
@@ -233,7 +233,7 @@
         {#if termo}
           <div class="termo sobe"><p><b>O que guardamos.</b> Suas respostas e esta assinatura.</p><p><b>Para quê.</b> Para a equipe atender você melhor. Nada vai para propaganda.</p><p><b>Quem lê.</b> Só quem participa do seu atendimento. Cada leitura fica registrada.</p><p><b>Seu direito.</b> Ver, corrigir ou pedir uma cópia, falando com a clínica. O prontuário segue o prazo que a lei exige.</p></div>
         {/if}
-        {#if r.autorizacao && !refaz}<p class="ok"><Icone nome="certo" />Assinado por {r.autorizacao.nome}</p><button class="bt link esq" onclick={() => { refaz = true; assinatura = null; }}>Assinar de novo</button>
+        {#if r.autorizacao && !refaz}<p class="ok">Assinado por {r.autorizacao.nome}</p><button class="bt link esq" onclick={() => { refaz = true; assinatura = null; }}>Assinar de novo</button>
         {:else}<Assina nome={r.cadastro.nome ?? inicial.cadastro.nome} onmuda={(a) => (assinatura = a)} />{/if}
       {:else}
         <label class="campo"><span>Como quer ser chamado</span><input class="entrada" autocomplete="off" maxlength="80" value={r.chamar ?? nome} oninput={(e) => poe({ chamar: e.currentTarget.value })} /></label>
@@ -249,7 +249,7 @@
     </div>
   {/key}
 {:else}
-  {#if enviada || conferida}<p class="ok sobe fim" role="status"><Icone nome="certo" />{conferida ? 'A equipe já leu suas respostas.' : `Pronto, ${oi}. Suas respostas chegaram.`}</p>{/if}
+  {#if enviada || conferida}<p class="ok sobe fim" role="status">{conferida ? 'A equipe já leu suas respostas.' : `Pronto, ${oi}. Suas respostas chegaram.`}</p>{/if}
   <Vez {clinica} nome={oi} inicial={vez} onmuda={(v) => (vez = { ...vez, ...v })} onadianta={enviada || conferida ? undefined : () => vai(comecou ? PASSOS.indexOf(falta[0] ?? 'chamar') + 1 : 1)} onrevisa={enviada && !conferida ? () => vai(1) : undefined} />
 {/if}
 
@@ -270,14 +270,14 @@
     flex: 1;
     height: 6px;
     border-radius: 3px;
-    background: color-mix(in srgb, var(--link) 18%, white);
+    background: color-mix(in srgb, var(--cor) 18%, white);
     overflow: hidden;
   }
   .barra i {
     display: block;
     height: 100%;
     border-radius: 3px;
-    background: var(--link);
+    background: var(--cor);
     transform-origin: 0;
     transition: transform 600ms var(--curva);
   }
@@ -389,7 +389,7 @@
     transition: transform 280ms var(--curva);
   }
   [aria-checked='true'] .chave {
-    background: var(--link);
+    background: var(--cor);
   }
   [aria-checked='true'] .chave::after {
     transform: translateX(22px);

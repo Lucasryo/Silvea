@@ -2,7 +2,6 @@
   import { onDestroy, untrack, type Snippet } from 'svelte';
   import { ErroApi, recado } from '../nucleo/api';
   import { guardaNoAparelho, paraVer, pega } from '../nucleo/envio';
-  import Icone from '../pecas/Icone.svelte';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
   import Segmento from '../pecas/Segmento.svelte';
@@ -76,7 +75,7 @@
     {#if folhas.length > 1}<Segmento nome="Folha" valor={vez} opcoes={folhas.map((f, i) => ({ v: String(i), t: f.nome }))} onmuda={(v) => (vez = v)} />{/if}
     {#if erro}<p class="erro" role="alert">{erro}{#if tenta} <button class="bt link" onclick={() => abre(caminho)}>Tentar de novo</button>{/if}</p>
     {:else if !cabe}
-      <div class={['folha curta', { veio: ver }]}><Icone nome={ver ? 'certo' : 'papel'} t={30} /><p>{ver ? 'O papel está pronto.' : 'Montando o papel'}</p></div>
+      <div class={['folha curta', { veio: ver }]}><p>{ver ? 'O papel está pronto.' : 'Montando o papel'}</p></div>
     {:else if ver}{#key toda}<iframe class={['surge', { toda: toda && !deitada, bobina }]} bind:this={quadro} src="{ver.url}#toolbar=0&navpanes=0&view={toda ? 'Fit' : 'FitH'}" title={titulo}></iframe>{/key}
     {:else}<div class="folha" role="status"><p>Montando o papel</p></div>{/if}
     {@render mais?.()}
@@ -84,7 +83,7 @@
   {#snippet pe(fecha)}
     {#if erro}<button class="bt" onclick={fecha}>Fechar</button>
     {:else}<div class="linha pe">
-      {#if cabe}{#if !bobina}<button class="bt zoom" disabled={!ver} onclick={() => (inteira = !toda)}><Icone nome="busca" t={17} />{toda ? 'Ver de perto' : 'Folha inteira'}</button>{/if}<button class="bt tinta" disabled={!ver} onclick={imprime}><Icone nome="papel" t={18} />Imprimir</button>
+      {#if cabe}{#if !bobina}<button class="bt zoom" disabled={!ver} onclick={() => (inteira = !toda)}>{toda ? 'Ver de perto' : 'Folha inteira'}</button>{/if}<button class="bt tinta" disabled={!ver} onclick={imprime}>Imprimir</button>
       {:else}<a class={['bt tinta cresce', { parado: !ver }]} href={ver?.url} target="_blank" rel="noopener">Abrir o papel</a>{/if}
       <button class={['bt', { cresce: !cabe }]} disabled={!ver} onclick={() => ver && guardaNoAparelho(ver.blob, ver.nome)}>Guardar{cabe ? ' no aparelho' : ''}</button>
     </div>{/if}

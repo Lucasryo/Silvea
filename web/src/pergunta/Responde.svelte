@@ -1,6 +1,5 @@
 <script lang="ts">
   import { recado } from '../nucleo/api';
-  import Icone from '../pecas/Icone.svelte';
   import Osso from '../pecas/novas/Osso.svelte';
   import { exemplos, responde, type Resposta } from './responde';
 
@@ -56,13 +55,13 @@
             {#each r.linhas as l, i (l.id)}
               <li class="sobe" style:--i={i + 2}>
                 <svelte:element this={l.vai ? 'button' : 'div'} class="linha-r" role={l.vai ? undefined : 'presentation'} onclick={l.vai ? () => vai(l.vai!) : undefined}>
-                  <b class="corta">{l.nome}</b><span class="miudo cresce corta">{l.sub}</span>{#if l.valor}<span class="valor-r">{l.valor}</span>{/if}{#if l.vai}<Icone nome="dir" t={14} />{/if}
+                  <b class="corta">{l.nome}</b><span class="miudo cresce corta">{l.sub}</span>{#if l.valor}<span class="valor-r">{l.valor}</span>{/if}{#if l.vai}{/if}
                 </svelte:element>
               </li>
             {/each}
           </ul>
         {/if}
-        {#if r.abre}{const abre = $derived(r.abre)}<button class="bt solto" onclick={() => vai(abre)}>{r.mais ? `Ver mais ${r.mais} em ${r.fonte}` : `Abrir ${r.fonte}`}<Icone nome="dir" t={14} /></button>{/if}
+        {#if r.abre}{const abre = $derived(r.abre)}<button class="bt solto" onclick={() => vai(abre)}>{r.mais ? `Ver mais ${r.mais} em ${r.fonte}` : `Abrir ${r.fonte}`}</button>{/if}
       {/key}
     {:else if estado === 'sem_acesso'}<p class="frase">Seu acesso não inclui essa parte.</p><p class="apoio">A gerência pode mudar em Quem pode o quê.</p>
     {:else if estado === 'erro'}<p class="erro" role="alert">{erro}</p>

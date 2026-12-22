@@ -8,7 +8,6 @@
   import { alta, diaFalado, horaDe, partes, duracao } from '../nucleo/tempo';
   import { primeiro } from '../nucleo/texto';
   import type { Atendimento, Compromisso, Id, Situacao } from '../nucleo/tipos';
-  import Icone from '../pecas/Icone.svelte';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
   import NoPlano from '../clube/NoPlano.svelte';
@@ -134,9 +133,9 @@
           {#if anda}<Falta compromisso={c.id} so_veio={c.situacao === 'cancelado' || c.situacao === 'faltou'} />{/if}
           {#if atraso}
             <div class="tarde sobe"><p><b>Avisou que atrasa {atraso} min.</b> Deve chegar perto das {horaDe(new Date(Date.parse(c.inicio) + atraso * 60_000).toISOString(), sessao.fuso)}.</p>
-              {#if nolugar}<button class="bt" disabled={indo} onclick={() => troca(fecha)}><Icone nome="volta" t={16} />{primeiro(nolugar.paciente.nome)} já chegou: trocar os dois</button>{/if}</div>
+              {#if nolugar}<button class="bt" disabled={indo} onclick={() => troca(fecha)}>{primeiro(nolugar.paciente.nome)} já chegou: trocar os dois</button>{/if}</div>
           {/if}
-          {#if c.nota}<p class="nota"><Icone nome="nota" t={18} />{c.nota}</p>{/if}
+          {#if c.nota}<p class="nota">{c.nota}</p>{/if}
           {#if meu && (c.situacao === 'atendimento' || c.situacao === 'chegou' || c.situacao === 'confirmado' || c.situacao === 'marcado')}
             <button class="bt tinta todo" data-foco disabled={indo} onclick={() => atende(fecha)}>{c.situacao === 'atendimento' ? 'Voltar ao atendimento' : `Atender ${primeiro(c.paciente.nome)}`}</button>
           {/if}
@@ -153,8 +152,8 @@
             </div>
           {/if}
           <div class="linha pe">
-            {#if c.situacao !== 'cancelado'}<button class="bt solto cresce" onclick={() => (papel = true)}><Icone nome="papel" t={16} />{c.chegou_em ? 'Declaração' : 'Comprovante'}</button>{/if}
-            <button class="bt solto cresce" onclick={() => (parte = 'historia')}><Icone nome="historia" t={16} />Histórico</button>
+            {#if c.situacao !== 'cancelado'}<button class="bt solto cresce" onclick={() => (papel = true)}>{c.chegou_em ? 'Declaração' : 'Comprovante'}</button>{/if}
+            <button class="bt solto cresce" onclick={() => (parte = 'historia')}>Histórico</button>
           </div>
         {/if}
       </div>

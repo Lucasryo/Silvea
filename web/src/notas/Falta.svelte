@@ -1,7 +1,6 @@
 <script lang="ts">
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
-  import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import type { Falta } from './tipos';
 
@@ -15,7 +14,7 @@
 
 <ul>
   {#each falta as f (f.o_que)}
-    <li><Icone nome={f.o_que === 'emissor' ? 'relogio' : 'alerta'} t={17} /><span class="cresce">{f.o_que === 'emissor' ? 'O envio ao governo ainda não está ligado. As notas ganham número e esperam na fila.' : f.texto}{#if !pode(f) && f.o_que !== 'emissor'}<small>Peça a quem cuida da gerência.</small>{/if}</span>{#if pode(f)}<button class="bt" onclick={(e) => abre(f, e)}>{BOTAO[f.o_que]}</button>{/if}</li>
+    <li><span class="cresce">{f.o_que === 'emissor' ? 'O envio ao governo ainda não está ligado. As notas ganham número e esperam na fila.' : f.texto}{#if !pode(f) && f.o_que !== 'emissor'}<small>Peça a quem cuida da gerência.</small>{/if}</span>{#if pode(f)}<button class="bt" onclick={(e) => abre(f, e)}>{BOTAO[f.o_que]}</button>{/if}</li>
   {/each}
 </ul>
 

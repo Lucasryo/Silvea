@@ -2,7 +2,6 @@
   import { sessao } from '../nucleo/sessao.svelte';
   import { alta, diaFalado, horaDe, partes } from '../nucleo/tempo';
   import type { Compromisso, Situacao } from '../nucleo/tipos';
-  import Icone from '../pecas/Icone.svelte';
   import type { Origem } from '../pecas/lugar';
   import { fichas } from '../pecas/fichas.svelte';
   import Pessoa from '../pecas/Pessoa.svelte';
@@ -32,7 +31,7 @@
             <p class="miudo">{alta(diaFalado(partes(c.inicio, sessao.fuso).dia, sessao.hoje))}, {horaDe(c.inicio, sessao.fuso)}, {agenda.prof(c.profissional_id)?.curto ?? ''}</p>
             {#if fone}<a class="fone" href="tel:{fone.replace(/\D/g, '')}">{fone}</a>{/if}
           </div>
-          {#if feito}<span class="ok"><Icone nome="certo" />Feito</span>
+          {#if feito}<span class="ok">Feito</span>
           {:else if passo && (sessao.pode('MovimentarFila') || sessao.pode('EditarAgenda'))}{#if fone && passo[0] === 'confirmado'}<Pede {c} {fone} />{/if}<button class="bt" onclick={() => agenda.passa(c.id, passo[0])}>{passo[1]}</button>
           {:else}<button class="bt" onclick={() => { fecha(); setTimeout(() => onabre(c), 150); }}>Abrir</button>{/if}
         </li>

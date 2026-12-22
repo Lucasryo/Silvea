@@ -8,7 +8,7 @@
   import { fitas, porHora } from './margem';
   import type { Periodo, Tabela } from './tipos';
 
-  /** De cada atendimento, para onde vai o preço. A fita tem o tamanho do preço, e a parte verde é o que fica. */
+  /** De cada atendimento, para onde vai o preço. A fita tem o tamanho do preço, e a parte âmbar é o que fica. */
   const { t, p }: { t: Tabela; p: Periodo } = $props();
   const CABE = 8;
   const todas = $derived(fitas(t, reais));

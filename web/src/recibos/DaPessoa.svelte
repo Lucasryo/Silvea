@@ -7,7 +7,6 @@
   import { sessao } from '../nucleo/sessao.svelte';
   import { diaCurto } from '../nucleo/tempo';
   import type { Id, Lista } from '../nucleo/tipos';
-  import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import { mesmaPessoa } from './regra';
   import type { DoAno, Pago, PagoNoAno, Recibo } from './tipos';
@@ -59,7 +58,7 @@
 </script>
 
 <section class="bandeja" aria-labelledby="t-recibos">
-  <header><h2 id="t-recibos" class="cresce">Pago em {ano}{#if f.dado?.itens.length}, {reais(f.dado.itens.reduce((s, i) => s + i.valor, 0))}{/if}</h2><button class="bt solto" onclick={(e) => (pop = { q: 'ano', de: origemDe(e) })}><Icone nome="papel" t={16} />Imposto de renda</button></header>
+  <header><h2 id="t-recibos" class="cresce">Pago em {ano}{#if f.dado?.itens.length}, {reais(f.dado.itens.reduce((s, i) => s + i.valor, 0))}{/if}</h2><button class="bt solto" onclick={(e) => (pop = { q: 'ano', de: origemDe(e) })}>Imposto de renda</button></header>
   <div class="miolo">
     {#if f.erro}<p class="erro" role="alert">{f.erro} <button class="bt link" onclick={f.busca}>Tentar de novo</button></p>
     {:else if f.dado && !itens.length}<p class="apoio">Nada pago neste ano. Quando entrar, o recibo de cada pagamento fica aqui.</p>

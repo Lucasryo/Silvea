@@ -273,7 +273,7 @@
     left: 0;
     right: 0;
     padding: 6px 14px;
-    background: repeating-linear-gradient(135deg, var(--nevoa) 0 7px, #e9eeea 7px 8px);
+    background: repeating-linear-gradient(135deg, var(--nevoa) 0 7px, #ecedec 7px 8px);
     color: var(--tinta-2);
     font-size: 13px;
     font-weight: 500;
@@ -337,7 +337,7 @@
   }
   .vaga:hover {
     background: var(--cor);
-    color: #fff;
+    color: var(--sobre-cor);
   }
   @keyframes vaga {
     from {

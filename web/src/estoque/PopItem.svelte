@@ -120,7 +120,7 @@
         <ul>{#each historia as m, i (m.id)}<li class="sobe" style:--i={Math.min(i, 8)}><span class="cresce"><b>{FEZ[m.tipo]}{m.destino ? `, ${m.destino}` : ''}</b><small>{dizDia(m.quando)}. {m.por}{m.motivo ? `. ${m.motivo}` : ''}</small></span><b>{m.quantidade > 0 ? '+' : ''}{m.quantidade}</b></li>{:else}<li class="apoio">Nada lançado ainda.</li>{/each}</ul>
       {/if}
       <Aconteceu titulo="Desfazer um passo" alvo={item.id} vazio="Nada lançado ainda." />
-      <div class="linha quebra pe">{#if !historia}<button class="bt solto" onclick={verHistoria}><Icone nome="historia" t={18} />Movimentos</button>{/if}{#if onajusta}<button class="bt solto" onclick={() => { fecha(); onajusta(); }}><Icone nome="marca" t={18} />Nome, embalagem e entrega</button>{/if}</div>
+      <div class="linha quebra pe">{#if !historia}<button class="bt solto" onclick={verHistoria}>Movimentos</button>{/if}{#if onajusta}<button class="bt solto" onclick={() => { fecha(); onajusta(); }}>Nome, embalagem e entrega</button>{/if}</div>
     </section>
   {/snippet}
 </Pop>

@@ -35,10 +35,10 @@
   <button class="topo" aria-expanded={aberto} onclick={onabre}>
     <span class="n">{n + 1}</span><Bolsa {nivel} cor={corDa(i.medicamento)} w={28} />
     <span class="cresce"><b>{i.medicamento}{i.dose ? ` ${i.dose}` : ''}</b><small class="corta">{preparo(i)}</small></span>
-    {#if avisos.length}<span class={['etiqueta', avisos.some((a) => a.trava) ? 'critico' : 'atencao']}><Icone nome="alerta" t={14} />{avisos.some((a) => a.trava) ? 'Alergia' : 'Aviso'}</span>
+    {#if avisos.length}<span class={['etiqueta', avisos.some((a) => a.trava) ? 'critico' : 'atencao']}><Icone nome="alerta" />{avisos.some((a) => a.trava) ? 'Alergia' : 'Aviso'}</span>
     {:else if falta}<span class="etiqueta atencao">Falta {falta}</span>{/if}
     <span class="tempo">{#if i.via === 'ev' && i.minutos}<b>{i.minutos} min</b>{/if}{#if g}<small>{g} gotas/min</small>{/if}</span>
-    <b class="hora">{i.se_necessario ? 'Se precisar' : hora ? h(hora.de) : ''}</b><Icone nome={aberto ? 'cima' : 'baixo'} t={18} />
+    <b class="hora">{i.se_necessario ? 'Se precisar' : hora ? h(hora.de) : ''}</b><Icone nome={aberto ? 'cima' : 'baixo'} />
   </button>
   {#if aberto}
     <div class="dentro surge">
@@ -60,13 +60,13 @@
         </div>
       {/if}
       <div class="linha quebra">
-        <button class="bt" aria-pressed={i.se_necessario} onclick={() => onmuda({ se_necessario: !i.se_necessario })}>{#if i.se_necessario}<Icone nome="certo" t={18} />{/if}Só se precisar</button>
+        <button class="bt" aria-pressed={i.se_necessario} onclick={() => onmuda({ se_necessario: !i.se_necessario })}>{#if i.se_necessario}<Icone nome="certo" />{/if}Só se precisar</button>
         {#if !primeira && !i.se_necessario}<div class="espera"><Numero nome="Espera antes, em minutos" id="esp-{i.id}" valor={i.espera_min ?? TROCA} passo={5} max={1440} onmuda={(v) => onmuda({ espera_min: v ?? 0 })} /></div>{/if}
         <label class="campo cresce obs"><span>Observação</span><input class="entrada" maxlength="500" autocomplete="off" value={i.observacao} oninput={(e) => onmuda({ observacao: e.currentTarget.value })} /></label>
       </div>
       <div class="linha quebra acoes">
-        <button class="bt solto" disabled={n === 0} onclick={() => onanda(-1)}><Icone nome="cima" t={18} />Antes</button><button class="bt solto" disabled={n === total - 1} onclick={() => onanda(1)}><Icone nome="baixo" t={18} />Depois</button>
-        <button class="bt solto" onclick={(e) => ontroca(origemDe(e))}><Icone nome="troca" t={18} />Trocar</button><button class="bt solto" onclick={ontira}><Icone nome="lixo" t={18} />Tirar</button>
+        <button class="bt solto" disabled={n === 0} onclick={() => onanda(-1)}><Icone nome="cima" />Antes</button><button class="bt solto" disabled={n === total - 1} onclick={() => onanda(1)}><Icone nome="baixo" />Depois</button>
+        <button class="bt solto" onclick={(e) => ontroca(origemDe(e))}>Trocar</button><button class="bt solto" onclick={ontira}>Tirar</button>
       </div>
     </div>
   {/if}
@@ -212,7 +212,7 @@
     color: var(--tinta-2);
   }
   .acoes .bt:disabled {
-    color: #9aa39e;
+    color: #9b9da1;
   }
   @media (max-width: 760px) {
     .grade,

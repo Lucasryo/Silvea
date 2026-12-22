@@ -205,9 +205,9 @@
 {#snippet controles()}
   <div class="vistas">
     {#each vistas as [nome, g] (nome)}<button class="bt" aria-label="Ver {nome.toLowerCase()}" onclick={() => cena?.vira(g)}>{nome}</button>{/each}
-    <button class="bt so" aria-label="Afastar" onclick={() => cena?.zoom(1.3)}><Icone nome="menos" t={18} /></button>
-    <button class="bt so" aria-label="Aproximar" onclick={() => cena?.zoom(1 / 1.3)}><Icone nome="mais" t={18} /></button>
-    {#if !grande}<button class="bt so" aria-label="Abrir em grande" onclick={(e) => (grande = origemDe(e))}><Icone nome="amplia" t={18} /></button>{/if}
+    <button class="bt so" aria-label="Afastar" onclick={() => cena?.zoom(1.3)}><Icone nome="menos" /></button>
+    <button class="bt so" aria-label="Aproximar" onclick={() => cena?.zoom(1 / 1.3)}><Icone nome="mais" /></button>
+    {#if !grande}<button class="bt so" aria-label="Abrir em grande" onclick={(e) => (grande = origemDe(e))}><Icone nome="amplia" /></button>{/if}
   </div>
 {/snippet}
 {#snippet credito()}
@@ -305,7 +305,7 @@
     bottom: 46px;
     height: 34px;
     border-radius: 50%;
-    background: radial-gradient(closest-side, rgb(20 32 27 / 0.13), transparent);
+    background: radial-gradient(closest-side, rgb(20 20 22 / 0.13), transparent);
     pointer-events: none;
     transition: opacity 220ms;
   }

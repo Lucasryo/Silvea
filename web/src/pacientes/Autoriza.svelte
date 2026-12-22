@@ -48,7 +48,7 @@
   {#each AUTORIZA.filter((q) => q.v !== 'gravacao' || sessao.tem('consulta_falada') || c?.atual.gravacao) as q (q.v)}
     {const x = $derived(c?.atual[q.v])}
     <li><button disabled={!c || (!pode && !x)} onclick={(e) => { erro = ''; pop = { q, de: origemDe(e) }; }}>
-      <i class={{ sim: x?.aceita, nao: x && !x.aceita }}><Icone nome={x ? (x.aceita ? 'certo' : 'x') : 'duvida'} t={18} /></i>
+      <i class={{ sim: x?.aceita, nao: x && !x.aceita }}><Icone nome={x ? (x.aceita ? 'certo' : 'x') : 'duvida'} /></i>
       <span class="cresce"><b>{q.t}</b><small>{x ? `${x.aceita ? 'Aceitou' : 'Não quer'}. ${quando(x)}` : c ? 'Ninguém perguntou ainda' : ''}</small></span>
     </button></li>
   {/each}

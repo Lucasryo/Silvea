@@ -9,14 +9,12 @@
   import { alta, anos, diaCheio, diaFalado, horaDe, idade, partes } from '../nucleo/tempo';
   import { reais } from '../nucleo/dinheiro';
   import type { DocumentoCurto, Id, Lista } from '../nucleo/tipos';
-  import Icone from '../pecas/Icone.svelte';
-  import type { NomeIcone } from '../pecas/icones';
   import { fichas } from '../pecas/fichas.svelte';
   import Rosto from '../pecas/Rosto.svelte';
 
   /** De quem se fala: quando vem, como ligar e o que ficou em aberto. Cada um só vê o que já podia ver. */
   const { id, nome, onresponde }: { id: Id; nome: string; onresponde?: (() => void) | undefined } = $props();
-  interface Aberto { k: string; icone: NomeIcone; t: string; s: string; faz: () => void }
+  interface Aberto { k: string; t: string; s: string; faz: () => void }
   let abertos = $state.raw<Aberto[] | null>(null);
   const f = $derived(fichas.de(id));
   const hoje = $derived(agenda.doDia(sessao.hoje).filter((c) => c.paciente.id === id).at(-1));
@@ -42,9 +40,9 @@
     ]).then(([t, o, d]) => {
       if (x !== id) return;
       abertos = [
-        ...(t as Lista<Tarefa>).itens.map((k) => ({ k: k.id, icone: 'lista' as const, t: k.texto, s: [k.para && `com ${k.para.nome}`, k.prazo && `${diaFalado(partes(k.prazo, sessao.fuso).dia, sessao.hoje)}, ${horaDe(k.prazo, sessao.fuso)}`].filter(Boolean).join('. '), faz: () => rota.vai('/interno/tarefas') })),
-        ...(o as Lista<OrcamentoCurto>).itens.filter((k) => k.situacao === 'enviado').map((k) => ({ k: k.id, icone: 'carteira' as const, t: k.titulo, s: `Orçamento de ${reais(k.a_pagar)}${k.chamar_em ? `, chamar ${diaFalado(k.chamar_em, sessao.hoje).toLowerCase()}` : ', sem resposta'}`, faz: () => rota.vai(`/orcamentos/${k.id}`) })),
-        ...(d as Lista<DocumentoCurto>).itens.map((k) => ({ k: k.id, icone: 'documento' as const, t: k.titulo, s: 'Espera a assinatura do paciente', faz: () => rota.vai(`/documentos/${k.id}`) })),
+        ...(t as Lista<Tarefa>).itens.map((k) => ({ k: k.id, t: k.texto, s: [k.para && `com ${k.para.nome}`, k.prazo && `${diaFalado(partes(k.prazo, sessao.fuso).dia, sessao.hoje)}, ${horaDe(k.prazo, sessao.fuso)}`].filter(Boolean).join('. '), faz: () => rota.vai('/interno/tarefas') })),
+        ...(o as Lista<OrcamentoCurto>).itens.filter((k) => k.situacao === 'enviado').map((k) => ({ k: k.id, t: k.titulo, s: `Orçamento de ${reais(k.a_pagar)}${k.chamar_em ? `, chamar ${diaFalado(k.chamar_em, sessao.hoje).toLowerCase()}` : ', sem resposta'}`, faz: () => rota.vai(`/orcamentos/${k.id}`) })),
+        ...(d as Lista<DocumentoCurto>).itens.map((k) => ({ k: k.id, t: k.titulo, s: 'Espera a assinatura do paciente', faz: () => rota.vai(`/documentos/${k.id}`) })),
       ];
     });
   });
@@ -58,12 +56,12 @@
     <div><dt>Telefone</dt><dd>{#if f?.telefone}<a href="tel:{f.telefone.replace(/\D/g, '')}">{f.telefone}</a>{:else}{f ? 'Sem telefone na ficha' : ''}{/if}</dd></div>
   </dl>
   <div class="botoes">
-    {#if onresponde}<button class="bt" onclick={onresponde}><Icone nome="conversa" t={16} />Citar</button>{/if}
-    {#if sessao.pode('EditarAgenda')}<button class="bt" onclick={() => { pedidos.marcar = { paciente: { id, nome } }; rota.vai('/agenda'); }}><Icone nome="agenda" t={16} />Marcar</button>{/if}
-    <button class="bt" onclick={() => rota.vai(`/pacientes/${id}`)}><Icone nome="pessoa" t={16} />Ficha</button>
+    {#if onresponde}<button class="bt" onclick={onresponde}>Citar</button>{/if}
+    {#if sessao.pode('EditarAgenda')}<button class="bt" onclick={() => { pedidos.marcar = { paciente: { id, nome } }; rota.vai('/agenda'); }}>Marcar</button>{/if}
+    <button class="bt" onclick={() => rota.vai(`/pacientes/${id}`)}>Ficha</button>
   </div>
   <h3>Em aberto</h3>
-  {#if abertos?.length}<ul>{#each abertos as a, i (a.k)}<li class="sobe" style:--i={i}><button onclick={a.faz}><Icone nome={a.icone} t={17} /><span class="cresce"><b>{a.t}</b><small>{a.s}</small></span><Icone nome="dir" t={14} /></button></li>{/each}</ul>
+  {#if abertos?.length}<ul>{#each abertos as a, i (a.k)}<li class="sobe" style:--i={i}><button onclick={a.faz}><span class="cresce"><b>{a.t}</b><small>{a.s}</small></span></button></li>{/each}</ul>
   {:else}<p class="apoio">{abertos ? 'Nada em aberto.' : 'Buscando'}</p>{/if}
 </section>
 

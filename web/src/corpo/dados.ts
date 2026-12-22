@@ -70,10 +70,10 @@ export const TIPOS = ['Aperta', 'Queima', 'Pontada', 'Formiga'];
 export const corDaForca = (n: number): string => (n < 3.5 ? '#F2A20C' : n < 6.5 ? '#E5701C' : '#D3331F');
 export const textoDaForca = (n: number): string => (n < 3.5 ? '#A85800' : n < 6.5 ? '#B4430B' : '#B4232A');
 
-export const ESTADOS: Record<Exame[string]['e'], { nome: string; icone: 'certo' | 'relogio' | 'alerta'; tom: 'feito' | 'atencao' | 'critico' }> = {
-  ok: { nome: 'Sem alteração', icone: 'certo', tom: 'feito' },
-  olho: { nome: 'Acompanhar', icone: 'relogio', tom: 'atencao' },
-  alt: { nome: 'Alterado', icone: 'alerta', tom: 'critico' },
+export const ESTADOS: Record<Exame[string]['e'], { nome: string; tom: 'feito' | 'atencao' | 'critico' }> = {
+  ok: { nome: 'Sem alteração', tom: 'feito' },
+  olho: { nome: 'Acompanhar', tom: 'atencao' },
+  alt: { nome: 'Alterado', tom: 'critico' },
 };
 /** A frase que o exame de um órgão põe no texto. */
 export function fraseDoOrgao(k: string, x: Exame[string]): string {

@@ -3,7 +3,6 @@
   import { recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
   import type { Id } from '../nucleo/tipos';
-  import Icone from '../pecas/Icone.svelte';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
   import Quem, { type Alvo } from './Quem.svelte';
@@ -39,7 +38,7 @@
   {#snippet children(fecha)}
     <form class="pilha" onsubmit={(e) => guarda(e, fecha)}>
       <label class="campo"><span>O que fazer</span><textarea class="entrada" rows="2" maxlength="300" placeholder="Ligar para Nair às 15h" data-foco bind:value={texto} onkeydown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }}></textarea></label>
-      <p class="miudo prazo"><Icone nome="relogio" t={16} />{l.prazo ? `Para ${quandoVence(l.prazo)}` : 'Sem prazo. Escreva "às 15h" ou "amanhã" na frase.'}</p>
+      <p class="miudo prazo">{l.prazo ? `Para ${quandoVence(l.prazo)}` : 'Sem prazo. Escreva "às 15h" ou "amanhã" na frase.'}</p>
       <div class="campo"><span>Para quem</span><Quem valor={alvo} onmuda={(a) => (alvo = a)} /></div>
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
       <button class="bt tinta todo" disabled={indo}>Criar a tarefa</button>

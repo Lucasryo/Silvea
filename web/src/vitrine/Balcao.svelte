@@ -4,7 +4,6 @@
   import { reais } from '../nucleo/dinheiro';
   import { desenhoQr, qr } from '../nucleo/qr';
   import type { Centavos } from '../nucleo/tipos';
-  import Icone from '../pecas/Icone.svelte';
   import { troco } from '../pix/chave';
   import { dia } from './dia.svelte';
   import { CAIXA } from './pergunta';
@@ -55,7 +54,7 @@
       {#if dia.pago}<li class="novo"><span><b>Nair Coelho</b><small>Consulta, {nome(dia.pago).toLowerCase()}</small></span><b>{reais(VALOR)}</b></li>{/if}
       {#each CAIXA as x (x.q)}<li><span><b>{x.q}</b><small>{x.d}, {x.f.toLowerCase()}</small></span><b>{x.v ? reais(x.v) : 'Guia'}</b></li>{/each}
     </ul>
-    {#if dia.pago === 'pix'}<p class="vai"><Icone nome="certo" t={15} />Volta a aparecer às 17:30, no extrato.</p>{/if}
+    {#if dia.pago === 'pix'}<p class="vai">Volta a aparecer às 17:30, no extrato.</p>{/if}
   </div>
 </div>
 

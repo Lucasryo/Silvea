@@ -14,7 +14,6 @@
   import { plural } from '../nucleo/texto';
   import type { AgendaResposta, Procedimento } from '../nucleo/tipos';
   import Aconteceu from '../pecas/novas/Aconteceu.svelte';
-  import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Abas from '../pecas/novas/Abas.svelte';
   import Faixa from '../pecas/novas/Faixa.svelte';
@@ -97,8 +96,8 @@
   {#if edita}<Abas naFaixa nome="O que ver" opcoes={[{ v: 'caminho', t: 'O mês' }, { v: 'regras', t: 'Regras' }]} valor={aba} onmuda={(v) => rota.vai(v === 'regras' ? '/repasses/regras' : '/repasses', true)} /><span class="cresce"></span>{/if}
   {#if aba === 'caminho'}<EscolheMes {mes} max={mesDe(sessao.hoje)} onmuda={(m) => { mes = m; busca(); }} />{/if}
   {#if edita}
-    {#if aba === 'regras'}<button class="bt tinta" disabled={!g.dado || !quem.length} onclick={(e) => (pop = { q: 'regra', de: origemDe(e) })}><Icone nome="mais" t={17} />Nova regra</button>
-    {:else if d && !so && !d.fechado && d.itens.length}<button class="bt tinta" disabled={Boolean(trava)} aria-describedby={trava ? 'trava' : undefined} onclick={(e) => (pop = { q: 'fechar', de: origemDe(e) })}><Icone nome="cadeado" t={16} />Fechar {nome}</button>{/if}
+    {#if aba === 'regras'}<button class="bt tinta" disabled={!g.dado || !quem.length} onclick={(e) => (pop = { q: 'regra', de: origemDe(e) })}>Nova regra</button>
+    {:else if d && !so && !d.fechado && d.itens.length}<button class="bt tinta" disabled={Boolean(trava)} aria-describedby={trava ? 'trava' : undefined} onclick={(e) => (pop = { q: 'fechar', de: origemDe(e) })}>Fechar {nome}</button>{/if}
   {/if}
 </Faixa>
 
@@ -115,7 +114,7 @@
         <div class="lado">
           <header class="total">
             <p><Valor v={d.total} /><span>{d.fechado ? `repassados em ${nome}` : `a repassar em ${nome}`}, por {plural(d.itens.reduce((s, r) => s + r.linhas, 0), 'atendimento', 'atendimentos')}</span></p>
-            {#if d.fechado}<span class="etiqueta feito"><Icone nome="cadeado" t={13} />Fechado {d.fechado.por ? `por ${d.fechado.por}, ` : ''}{diaCurto(partes(d.fechado.em, sessao.fuso).dia)}</span>
+            {#if d.fechado}<span class="etiqueta feito">Fechado {d.fechado.por ? `por ${d.fechado.por}, ` : ''}{diaCurto(partes(d.fechado.em, sessao.fuso).dia)}</span>
             {:else if trava}<span class="etiqueta atencao" id="trava">{trava}</span>{:else}<span class="etiqueta feito">Pronto para fechar</span>{/if}
           </header>
           <Todos itens={d.itens} total={d.total} vez={estreita.current ? '' : (uma?.profissional.id ?? '')} onpessoa={(r, de) => { escolhida = r.profissional.id; if (estreita.current) pop = { q: 'rio', id: r.profissional.id, de }; }} onver={(r, q, de) => ver(r)(q, de)} />
@@ -124,8 +123,8 @@
             <section class="bandeja" aria-labelledby="t-antes">
               <header><h2 id="t-antes">{sem.length ? 'Antes de fechar' : 'Não segura o fechamento'}</h2></header>
               <ul class="miolo">
-                {#each sem as x (x.s.id)}<li><i class="falta"><Icone nome="alerta" t={17} /></i><span class="cresce"><b>{x.s.procedimento ?? 'Atendimento'} de {x.s.paciente ?? 'paciente'} está sem regra</b><small>{reais(x.s.valor)}, em {diaCurto(x.s.dia)}. Sem regra, {x.r.profissional.curto} recebe zero por ele.</small></span>{#if edita}<button class="bt" disabled={!g.dado} onclick={(e) => (pop = { q: 'regra', para: { quem: x.r.profissional.id, falta: x.s }, de: origemDe(e) })}>Criar regra</button>{/if}</li>{/each}
-                {#each fora as r (r.profissional.id)}<li><i><Icone nome="relogio" t={17} /></i><span class="cresce"><b>{r.profissional.curto}: {reais(r.nao_entrou)} ainda não {r.nao_entrou === 100 ? 'entrou' : 'entraram'}</b><small>{r.retido ? `Seguram ${reais(r.retido)} de repasse. Contam no mês em que o dinheiro chegar.` : 'O repasse é fixo e não espera por eles.'}</small></span><button class="bt" onclick={(e) => ver(r)('nao_entrou', origemDe(e))}>Ver quais</button></li>{/each}
+                {#each sem as x (x.s.id)}<li><span class="cresce"><b>{x.s.procedimento ?? 'Atendimento'} de {x.s.paciente ?? 'paciente'} está sem regra</b><small>{reais(x.s.valor)}, em {diaCurto(x.s.dia)}. Sem regra, {x.r.profissional.curto} recebe zero por ele.</small></span>{#if edita}<button class="bt" disabled={!g.dado} onclick={(e) => (pop = { q: 'regra', para: { quem: x.r.profissional.id, falta: x.s }, de: origemDe(e) })}>Criar regra</button>{/if}</li>{/each}
+                {#each fora as r (r.profissional.id)}<li><span class="cresce"><b>{r.profissional.curto}: {reais(r.nao_entrou)} ainda não {r.nao_entrou === 100 ? 'entrou' : 'entraram'}</b><small>{r.retido ? `Seguram ${reais(r.retido)} de repasse. Contam no mês em que o dinheiro chegar.` : 'O repasse é fixo e não espera por eles.'}</small></span><button class="bt" onclick={(e) => ver(r)('nao_entrou', origemDe(e))}>Ver quais</button></li>{/each}
               </ul>
             </section>
           {/if}
@@ -221,13 +220,6 @@
   }
   li + li {
     border-top: 1px solid var(--linha);
-  }
-  li i {
-    flex: none;
-    color: var(--tinta-3);
-  }
-  .falta {
-    color: var(--atencao);
   }
   b {
     font-weight: 600;

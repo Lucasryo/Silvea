@@ -20,7 +20,6 @@
   import PopVer from '../orcamentos/PopVer.svelte';
   import QuadroDeles from '../orcamentos/Quadro.svelte';
   import { somaTudo, type Abre, type Vivo } from '../orcamentos/regra';
-  import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Abas from '../pecas/novas/Abas.svelte';
   import Acha from '../pecas/novas/Acha.svelte';
@@ -136,8 +135,8 @@
   {#if aba === 'quadro'}
     <Acha nome="Procurar orçamento" dica="Paciente ou serviço" bind:valor={busca} />
     {#if !estreito.current}<Segmento nome="Ver como" opcoes={[{ v: 'quadro', t: 'Quadro' }, { v: 'lista', t: 'Lista' }]} valor={ver} onmuda={troca} />{/if}
-    <button class="bt tinta" onclick={(e) => (pop = { q: 'montar', o: null, de: origemDe(e) })}><Icone nome="mais" t={17} />{justo.current ? 'Montar' : 'Montar orçamento'}</button>
-  {:else if aba === 'autorizacoes' && sessao.pode('LancarAtendimento')}<button class="bt tinta" onclick={(e) => (pop = { q: 'pedir', de: origemDe(e) })}><Icone nome="mais" t={17} />Pedir autorização</button>{/if}
+    <button class="bt tinta" onclick={(e) => (pop = { q: 'montar', o: null, de: origemDe(e) })}>{justo.current ? 'Montar' : 'Montar orçamento'}</button>
+  {:else if aba === 'autorizacoes' && sessao.pode('LancarAtendimento')}<button class="bt tinta" onclick={(e) => (pop = { q: 'pedir', de: origemDe(e) })}>Pedir autorização</button>{/if}
 </Faixa>
 
 <div class="pagina">

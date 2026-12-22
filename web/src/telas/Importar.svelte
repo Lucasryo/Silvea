@@ -47,7 +47,7 @@
 </script>
 
 {#if id}
-  <Faixa><a class="bt solto volta" href="/importar" {@attach liga}><Icone nome="esq" t={16} />Todas</a><p class="cresce corta"><b>{vista ? nome(vista) : 'Planilha'}</b> <span class="apoio">{vista?.arquivo ?? ''}</span></p></Faixa>
+  <Faixa><a class="bt solto volta" href="/importar" {@attach liga}><Icone nome="esq" />Todas</a><p class="cresce corta"><b>{vista ? nome(vista) : 'Planilha'}</b> <span class="apoio">{vista?.arquivo ?? ''}</span></p></Faixa>
   <div class="pagina">{#key id}<Uma {id} onmudou={busca} />{/key}</div>
 {:else}
   <div class="pagina pilha">
@@ -65,7 +65,7 @@
       </Tabela>
     {/if}
     {#if sessao.tem('levar_dados')}
-      <Grupo titulo="Baixar o que é da clínica"><Item nome="Todos os dados, num arquivo só" diz="Planilhas que abrem em qualquer lugar. São seus, e você leva quando quiser."><button class="bt" onclick={(e) => (leva = origemDe(e))}><Icone nome="baixa" t={16} />Baixar tudo</button></Item></Grupo>
+      <Grupo titulo="Baixar o que é da clínica"><Item nome="Todos os dados, num arquivo só" diz="Planilhas que abrem em qualquer lugar. São seus, e você leva quando quiser."><button class="bt" onclick={(e) => (leva = origemDe(e))}>Baixar tudo</button></Item></Grupo>
     {/if}
   </div>
 {/if}

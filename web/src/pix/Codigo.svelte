@@ -2,7 +2,6 @@
   import { ehErro, le, recado } from '../nucleo/api';
   import { reais } from '../nucleo/dinheiro';
   import type { Id } from '../nucleo/tipos';
-  import Icone from '../pecas/Icone.svelte';
   import Osso from '../pecas/novas/Osso.svelte';
   import type { CodigoPix } from './chave';
 
@@ -29,7 +28,7 @@
     <div class="ao">
       <p class="valor">{reais(c.valor)}</p>
       <p class="miudo">Vai para {c.nome}. Peça para apontar a câmera do banco.</p>
-      <button type="button" class="bt" onclick={copia}><Icone nome={copiou ? 'certo' : 'copia'} t={16} />{copiou ? 'Copiado' : 'Copiar código'}</button>
+      <button type="button" class="bt" onclick={copia}>{copiou ? 'Copiado' : 'Copiar código'}</button>
     </div>
   </div>
 {:else if !erro}<Osso n={1} alto={168} />{/if}

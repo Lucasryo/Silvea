@@ -12,8 +12,8 @@
   import type { Compromisso } from '../nucleo/tipos';
 
   /**
-   * O dia inteiro correndo no pé do cabeçalho, em qualquer tela: um traço por horário, na cor de quem atende,
-   * e o âmbar que anda com o relógio. É a assinatura do sistema. Puxar o âmbar para trás conta o que a pessoa
+   * O dia inteiro correndo no pé do cabeçalho, em qualquer tela: o âmbar que anda com o relógio.
+   * É a assinatura do sistema. Passar o mouse acende um traço por horário. Puxar o âmbar para trás conta o que a pessoa
    * já fez, hora por hora, e soltar abre a história dali para voltar o que precisar.
    */
   const hoje = $derived(agenda.doDia(sessao.hoje));
@@ -87,7 +87,6 @@
         style:left="{em(min(c.inicio))}%"
         style:width="calc({em(min(c.fim)) - em(min(c.inicio))}% - 2px)"
         style:bottom="{4 + (fila % 4) * 4}px"
-        style:--p={pasta(c.profissional_id)}
       ></i>
     {/each}
     <span class={['nivel', { solto: puxa !== null }]} style:--n={(puxa === null ? agora : em(puxa)) / 100}></span>
@@ -123,12 +122,16 @@
     position: absolute;
     height: 2.5px;
     border-radius: 2px;
-    background: var(--p);
-    transition: opacity 300ms;
+    background: #b9babd;
+    opacity: 0;
+    transition: opacity 240ms;
   }
-  .finalizado,
-  .faltou {
-    opacity: 0.28;
+  .dia:is(:hover, :focus-visible) i {
+    opacity: 1;
+  }
+  .chegou,
+  .atendimento {
+    background: var(--cor);
   }
   .nivel {
     position: absolute;
@@ -151,7 +154,7 @@
     padding: 0 5px;
     border-radius: 4px 4px 0 0;
     background: var(--ambar);
-    color: var(--tinta);
+    color: var(--sobre-cor);
     font-size: 11px;
     font-weight: 650;
     line-height: 15px;
@@ -212,7 +215,7 @@
     border-radius: 2px;
   }
   small {
-    color: #b9c6bf;
+    color: #c3c4c7;
     font-size: 12px;
   }
   .conta span small {

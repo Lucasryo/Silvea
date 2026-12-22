@@ -200,9 +200,9 @@
     {#each achados as a (a.chave)}
       <div class={['nota', { feito: a.feito }]} style:--y="{postos[a.chave] ?? 0}px">
         <button class="faz" onclick={(e) => onachado(a, origemDe(e))}>
-          {#if a.feito}<span class="ok"><Icone nome="certo" t={18} /></span>{:else}<Gota t={20} />{/if}<span class="cresce"><b>{a.titulo}</b><small class="corta">{a.sub}</small></span>
+          {#if a.feito}<span class="ok"><Icone nome="certo" /></span>{:else}<Gota t={20} />{/if}<span class="cresce"><b>{a.titulo}</b><small class="corta">{a.sub}</small></span>
         </button>
-        {#if !a.feito}<button class="nao" aria-label="Deixar {a.texto} de lado" onclick={() => onignora(a)}><Icone nome="x" t={14} /></button>{/if}
+        {#if !a.feito}<button class="nao" aria-label="Deixar {a.texto} de lado" onclick={() => onignora(a)}><Icone nome="x" /></button>{/if}
       </div>
     {/each}
   </div>

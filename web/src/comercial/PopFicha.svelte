@@ -5,7 +5,6 @@
   import { le, pede, recado } from '../nucleo/api';
   import { uuid7 } from '../nucleo/id';
   import type { Centavos, Id } from '../nucleo/tipos';
-  import Icone from '../pecas/Icone.svelte';
   import type { Origem as Ponto } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
   import { espera, mostraFone, nomePasso } from './regra';
@@ -69,9 +68,9 @@
       <label class="campo"><span>Nome</span><input class="entrada" data-foco maxlength="160" autocomplete="off" bind:value={nome} /></label>
       <label class="campo"><span>Telefone</span><input class="entrada" type="tel" inputmode="tel" maxlength="20" autocomplete="off" placeholder="(11) 90000-0000" bind:value={telefone} oninput={confereFone} /></label>
       {#each iguais.contatos as x (x.id)}
-        <button type="button" class="igual sobe" onclick={() => { fecha(); setTimeout(() => onabre(x.id), 160); }}><Icone nome="alerta" t={18} /><span class="cresce"><b>{x.nome}</b> já falou com este telefone há {espera(x.criado_em, sessao.agora)}. {nomePasso(x.passo)}.</span><Icone nome="dir" t={18} /></button>
+        <button type="button" class="igual sobe" onclick={() => { fecha(); setTimeout(() => onabre(x.id), 160); }}><span class="cresce"><b>{x.nome}</b> já falou com este telefone há {espera(x.criado_em, sessao.agora)}. {nomePasso(x.passo)}.</span></button>
       {/each}
-      {#each iguais.pacientes as p (p.id)}<p class="igual sobe"><Icone nome="pessoa" t={18} /><span><b>{p.nome}</b> já é paciente com este telefone.</span></p>{/each}
+      {#each iguais.pacientes as p (p.id)}<p class="igual sobe"><span><b>{p.nome}</b> já é paciente com este telefone.</span></p>{/each}
       <label class="campo"><span>O que procura</span><input class="entrada" maxlength="200" placeholder="Consulta, dor no ombro" bind:value={interesse} /></label>
       <CampoReais rotulo="Quanto vale, se fechar" {valor} onmuda={(v) => (valor = v)} />
       {#if outra === null}<Chips nome="Como chegou até aqui" opcoes={[...origens.map((o) => ({ v: o.id, t: o.nome })), { v: 'outra', t: 'Outra' }]} valor={origem} onmuda={(v) => (v === 'outra' ? (outra = '') : (origem = v === origem ? null : v))} />

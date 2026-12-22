@@ -12,7 +12,6 @@
   import { diaCurto } from '../nucleo/tempo';
   import { plural, semAcento } from '../nucleo/texto';
   import type { Id, Lista } from '../nucleo/tipos';
-  import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Acha from '../pecas/novas/Acha.svelte';
   import Caixinha from '../pecas/novas/Caixinha.svelte';
@@ -154,9 +153,9 @@
   <span class="cresce"></span>
   {#if teste}<span class="etiqueta atencao">Em teste, não vale</span>{/if}
   <Acha nome="Procurar" dica="Nome ou valor" bind:valor={acha} />
-  {#if sessao.pode('ConfigurarFaturamento') && sessao.tem('nota_fiscal')}<button class="bt" onclick={(e) => (pop = { q: 'config', de: origemDe(e) })}><Icone nome="lapis" t={15} />Configurar</button>{/if}
+  {#if sessao.pode('ConfigurarFaturamento') && sessao.tem('nota_fiscal')}<button class="bt" onclick={(e) => (pop = { q: 'config', de: origemDe(e) })}>Configurar</button>{/if}
 </div>
-{#if ver !== 'aberto' && recusadas}<p class="recusa surge"><Icone nome="alerta" t={17} /><span class="cresce">{plural(recusadas, 'nota recusada espera', 'notas recusadas esperam')} correção.</span><button class="bt" onclick={() => muda('aberto')}>Ver</button></p>{/if}
+{#if ver !== 'aberto' && recusadas}<p class="recusa surge"><span class="cresce">{plural(recusadas, 'nota recusada espera', 'notas recusadas esperam')} correção.</span><button class="bt" onclick={() => muda('aberto')}>Ver</button></p>{/if}
 
 {#if fonte.erro && !fonte.dado}<Vazio titulo="Não deu para buscar" texto={fonte.erro}><button class="bt tinta" onclick={fonte.busca}>Tentar de novo</button></Vazio>
 {:else if ver === 'fazer'}

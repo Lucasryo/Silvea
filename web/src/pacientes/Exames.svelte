@@ -4,7 +4,6 @@
   import { sessao } from '../nucleo/sessao.svelte';
   import { diaCheio } from '../nucleo/tempo';
   import type { Id } from '../nucleo/tipos';
-  import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import { faz } from './diz';
   import { altura, dizFaixa, dizValor, temFaixa, type Exame, type Ponto, type Serie } from './exames';
@@ -60,7 +59,7 @@
 </script>
 
 <section class="sobe" aria-label="Resultados de exame">
-  <header class="linha larga"><h3>Resultados no tempo</h3>{#if sessao.pode('EditarProntuario')}<button class="bt solto" onclick={(e) => (pop = { s: null, de: origemDe(e) })}><Icone nome="mais" t={16} />Resultado</button>{/if}</header>
+  <header class="linha larga"><h3>Resultados no tempo</h3>{#if sessao.pode('EditarProntuario')}<button class="bt solto" onclick={(e) => (pop = { s: null, de: origemDe(e) })}>Resultado</button>{/if}</header>
   {#if vista.length}
     <div class="topo" aria-hidden="true"><span></span><span class="dias">{#each marcas as d (d)}<i style:left="{x(d)}%" class={{ vez: d === dia }}>{diaCheio(d).slice(3)}</i>{/each}</span><span class="qual">{dia ? diaCheio(dia) : 'último'}</span></div>
     <ul onpointerleave={() => (dia = '')}>
@@ -75,7 +74,7 @@
             {#each s.pontos as q, j (q.exame_id + j)}<i class={{ fora: foraDe(q), palavra: h[j] === null, vez: q === p && dia }} style:left="{x(q.feito_em)}%" style:top="{100 - (h[j] ?? 50)}%"></i>{/each}
           </span>
           <span class={['quanto', { apagado: dia && p.feito_em !== dia }]}><b>{dizValor(p)}<small>{s.unidade ?? ''}</small></b>
-            {#if foraDe(p)}<em><Icone nome={p.fora === 'acima' ? 'cima' : 'baixo'} t={14} />{p.fora}</em>{:else if p.fora}<small>na faixa</small>{:else if dizFaixa(p)}<small>{dizFaixa(p)}</small>{/if}</span>
+            {#if foraDe(p)}<em>{p.fora}</em>{:else if p.fora}<small>na faixa</small>{:else if dizFaixa(p)}<small>{dizFaixa(p)}</small>{/if}</span>
         </button></li>
       {/each}
     </ul>

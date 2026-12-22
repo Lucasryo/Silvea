@@ -90,7 +90,7 @@
       {:else if !p.ativo}<p class="nota linha larga"><span>{primeiro(p.nome)} não entra mais. Nada do que fez se perdeu.</span><button class="bt" disabled={indo} onclick={() => liga(true)}>Deixar entrar de novo</button></p>
       {:else if travada}<p class="nota">Só a gerência mexe em quem é da gerência ou dá acessos.</p>{/if}
       <div class="caixa">
-        <Item nome="Cargo" diz={a.cargo === 'Gerencia' && a.atende ? 'Cuida da casa e também atende' : DIZ_CARGO[a.cargo]}><button class="bt" disabled={travada} onclick={(e) => (pop = { q: 'cargo', de: origemDe(e) })}>{nomeCargo(a.cargo)}<Icone nome="baixo" t={16} /></button></Item>
+        <Item nome="Cargo" diz={a.cargo === 'Gerencia' && a.atende ? 'Cuida da casa e também atende' : DIZ_CARGO[a.cargo]}><button class="bt" disabled={travada} onclick={(e) => (pop = { q: 'cargo', de: origemDe(e) })}>{nomeCargo(a.cargo)}<Icone nome="baixo" /></button></Item>
         <Item nome="Menu que aparece" diz={telas.length ? `${telas.length === 1 ? '1 tela' : `${telas.length} telas`} com este acesso` : 'Nenhuma tela com este acesso'}><button class="bt" onclick={(e) => (pop = { q: 've', de: origemDe(e) })}>O que {primeiro(p.nome)} vê</button></Item>
         {#if p.ativo && (p.cargo === 'Profissional' || p.cargo === 'Enfermagem')}<Item nome="Carimbo" diz="Conselho, número e contato que saem no papel"><button class="bt" onclick={(e) => void papel(p.id, origemDe(e))}>Carimbo</button></Item>
         {:else if p.ativo && p.cargo === 'Gerencia' && sessao.eu!.usuario.cargo === 'Gerencia'}<Item nome="Também atende" diz={p.atende ? 'Tem agenda, e por isso lê e escreve prontuário' : 'Com registro no conselho, ganha agenda e prontuário'}><button class="bt" onclick={(e) => void papel(p.id, origemDe(e))}>{p.atende ? 'Carimbo' : 'Pôr na agenda'}</button></Item>{/if}
@@ -98,7 +98,7 @@
         {#if !travada}<Item nome="Senha" diz="Esqueceu? Você entrega uma nova e, ao entrar, {primeiro(p.nome)} escolhe a própria."><button class="bt" onclick={(e) => (pop = { q: 'senha', de: origemDe(e) })}>Dar senha nova</button></Item>{/if}
         {#if !travada}<Item nome="Nome" diz={p.nome}><button class="bt" onclick={(e) => { nome = p.nome; pop = { q: 'nome', de: origemDe(e) }; }}>Mudar o nome</button></Item>{/if}
       </div>
-      {#each alertas(a) as w (w.id)}<p class="alerta surge"><Icone nome="alerta" /><span class="cresce"><b>{w.titulo}</b>{w.texto}</span>{#if !travada}<button class="bt link" onclick={() => muda(w.tira)}>Tirar</button>{/if}</p>{/each}
+      {#each alertas(a) as w (w.id)}<p class="alerta surge"><span class="cresce"><b>{w.titulo}</b>{w.texto}</span>{#if !travada}<button class="bt link" onclick={() => muda(w.tira)}>Tirar</button>{/if}</p>{/each}
       <div class="linha larga quebra"><h3>O que pode fazer</h3><Acha bind:valor={busca} nome="Achar uma permissão" dica="Achar uma permissão" /></div>
       {#each grupos as g (g.v)}
         <section>
@@ -107,7 +107,7 @@
             <li class={e}><span class="cresce"><b>{x.nome}</b><small>{x.diz}</small></span>{#if e === 'mais'}<em class="etiqueta atencao">a mais</em>{:else if e === 'menos'}<em class="etiqueta">a menos</em>{/if}<Chave nome={x.nome} on={e === 'cargo' || e === 'mais'} onmuda={() => { if (travada) avisos.ruim(minha ? 'Ninguém muda o próprio acesso.' : 'Este acesso não muda por aqui.'); else muda(x.id); }} /></li>{/each}</ul>
         </section>
       {:else}<p class="apoio">Nenhuma permissão com "{busca.trim()}".</p>{/each}
-      <button class="bt solto" onclick={(e) => (pop = { q: 'mudou', de: origemDe(e) })}><Icone nome="historia" t={16} />O que mudou aqui</button>
+      <button class="bt solto" onclick={(e) => (pop = { q: 'mudou', de: origemDe(e) })}>O que mudou aqui</button>
       {#if !travada}<button class="bt critico sai" onclick={(e) => (pop = { q: 'sai', de: origemDe(e) })}>{primeiro(p.nome)} saiu da clínica</button>{/if}
     </div>
   {/snippet}
@@ -117,7 +117,7 @@
   <Pop titulo="Cargo de {primeiro(p.nome)}" de={pop.de} largura={380} onfecha={() => (pop = null)}>{#snippet children(fecha)}<div class="cargos">{#each CARGOS.filter((c) => c.v !== 'Gerencia' || sessao.eu!.usuario.cargo === 'Gerencia') as c (c.v)}<button class={{ vez: a.cargo === c.v }} aria-pressed={a.cargo === c.v} onclick={() => { novo = noCargo(a, c.v); fecha(); }}><b>{c.t}</b><small>{DIZ_CARGO[c.v]}</small></button>{/each}</div>{/snippet}</Pop>
 {:else if pop?.q === 've'}
   <Pop titulo="O menu de {primeiro(p.nome)}" sub={mudou ? 'Já com o que você mudou, antes de guardar.' : 'O que aparece quando a pessoa entra.'} de={pop.de} largura={320} onfecha={() => (pop = null)}>
-    {#snippet children()}<ul class="menu">{#each telas as t, i (t.raiz)}<li class={['sobe', { filha: t.dentro }]} style:--i={i}><Icone nome={t.icone} />{t.nome}</li>{:else}<li class="apoio">Nenhuma tela. Ligue ao menos Ver a agenda.</li>{/each}</ul>{/snippet}
+    {#snippet children()}<ul class="menu">{#each telas as t, i (t.raiz)}<li class={['sobe', { filha: t.dentro }]} style:--i={i}>{t.nome}</li>{:else}<li class="apoio">Nenhuma tela. Ligue ao menos Ver a agenda.</li>{/each}</ul>{/snippet}
   </Pop>
 {:else if pop?.q === 'nome'}
   <Pop titulo="Nome" de={pop.de} largura={360} onfecha={() => (pop = null)}>{#snippet children(fecha)}<form class="pilha" onsubmit={async (e) => { e.preventDefault(); if (await manda(p, { nome: nome.trim() })) fecha(); }}><input class="entrada" aria-label="Nome" maxlength="120" data-foco bind:value={nome} /><button class="bt tinta todo" disabled={indo || nome.trim().length < 2}>Guardar</button></form>{/snippet}</Pop>

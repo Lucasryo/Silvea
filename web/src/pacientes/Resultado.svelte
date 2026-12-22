@@ -65,13 +65,13 @@
     <ul>{#each itens as x, i (x.k)}
       <li class={['surge', { ruim: ruim(x) }]}>
         <input class="nome" aria-label="Item {i + 1}" maxlength="120" bind:value={x.nome} />
-        <button type="button" class="bt solto so" aria-label="Tirar {x.nome}" onclick={() => itens.splice(i, 1)}><Icone nome="x" t={16} /></button>
+        <button type="button" class="bt solto so" aria-label="Tirar {x.nome}" onclick={() => itens.splice(i, 1)}><Icone nome="x" /></button>
         <div class="linha">
           {#if x.texto && !x.valor}<input class="v largo" aria-label="Resultado de {x.nome}" maxlength="500" bind:value={x.texto} />
           {:else}<input class="v" inputmode="decimal" aria-label="Valor de {x.nome}" bind:value={x.valor} /><input class="u" aria-label="Unidade de {x.nome}" placeholder="unidade" maxlength="30" bind:value={x.unidade} />
             <span class="fx">faixa<input inputmode="decimal" aria-label="Do valor, {x.nome}" placeholder="de" bind:value={x.min} /><input inputmode="decimal" aria-label="Até o valor, {x.nome}" placeholder="até" bind:value={x.max} /></span>{/if}
         </div>
-        {#if x.duvida}<p class="duvida"><Icone nome="duvida" t={15} />{x.duvida}<button type="button" class="bt link" onclick={() => (x.duvida = '')}>É isso</button><button type="button" class="bt link" onclick={() => { x.valor = x.valor.replace('.', ','); x.duvida = ''; }}>É vírgula</button></p>{/if}
+        {#if x.duvida}<p class="duvida">{x.duvida}<button type="button" class="bt link" onclick={() => (x.duvida = '')}>É isso</button><button type="button" class="bt link" onclick={() => { x.valor = x.valor.replace('.', ','); x.duvida = ''; }}>É vírgula</button></p>{/if}
       </li>
     {/each}</ul>
     {#if sobra.length}<p class="apoio">Não virou item: {sobra.slice(0, 4).join('; ')}{sobra.length > 4 ? ` e mais ${sobra.length - 4}` : ''}. <button type="button" class="bt link" onclick={() => (sobra = [])}>Tudo bem</button></p>{/if}

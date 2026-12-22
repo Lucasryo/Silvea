@@ -1,7 +1,6 @@
 <script lang="ts">
   import { recado } from '../nucleo/api';
   import type { Id } from '../nucleo/tipos';
-  import Icone from '../pecas/Icone.svelte';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
   import { gravador } from './gravador.svelte';
@@ -29,9 +28,9 @@
     <div class="pilha">
       <blockquote class="sobe">Posso deixar o computador ouvir a consulta e escrever as anotações por mim? O som não fica guardado, e você pode pedir para parar quando quiser.</blockquote>
       <ul>
-        <li class="sobe" style:--i={1}><Icone nome="escudo" t={18} />O som vira texto neste servidor e some na hora.</li>
-        <li class="sobe" style:--i={2}><Icone nome="lixo" t={18} />O texto da conversa some sete dias depois da consulta.</li>
-        <li class="sobe" style:--i={3}><Icone nome="lapis" t={18} />Nada entra na ficha sem você escolher.</li>
+        <li class="sobe" style:--i={1}>O som vira texto neste servidor e some na hora.</li>
+        <li class="sobe" style:--i={2}>O texto da conversa some sete dias depois da consulta.</li>
+        <li class="sobe" style:--i={3}>Nada entra na ficha sem você escolher.</li>
       </ul>
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
       <div class="linha">

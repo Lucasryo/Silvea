@@ -52,11 +52,11 @@
         {#each alergias as a, i (a.id)}
           <div class="al linha sobe" style:--i={i}>
             <span class="cresce"><b>{a.substancia}</b><small>{[a.reacao, a.gravidade === 'desconhecida' ? '' : NOME[a.gravidade].toLowerCase()].filter(Boolean).join(', ') || 'reação não informada'}</small></span>
-            {#if !leitura}<button class="bt so solto" aria-label="Retirar {a.substancia}" onclick={() => (tirando = a)}><Icone nome="lixo" t={18} /></button>{/if}
+            {#if !leitura}<button class="bt so solto" aria-label="Retirar {a.substancia}" onclick={() => (tirando = a)}><Icone nome="lixo" /></button>{/if}
           </div>
         {/each}
         {#if !alergias.length && !leitura && !substancia}
-          <button class="bt todo" disabled={indo} onclick={() => void faz(() => pede('POST', `/pacientes/${paciente}/alergias/nenhuma`), 'Guardado: perguntei, e não tem alergia', fecha)}><Icone nome="certo" t={18} />{perguntada ? 'Perguntei de novo, e não tem' : 'Perguntei, e não tem'}</button>
+          <button class="bt todo" disabled={indo} onclick={() => void faz(() => pede('POST', `/pacientes/${paciente}/alergias/nenhuma`), 'Guardado: perguntei, e não tem alergia', fecha)}>{perguntada ? 'Perguntei de novo, e não tem' : 'Perguntei, e não tem'}</button>
         {/if}
         {#if nova}
           <form class="pilha" onsubmit={(e) => { e.preventDefault(); void faz(() => pede('POST', `/pacientes/${paciente}/alergias`, { id: uuid7(), substancia: sub.trim(), reacao: reacao.trim() || null, gravidade }, { repete: true }), `Alergia a ${sub.trim().toLowerCase()} registrada`, fecha); }}>
@@ -65,7 +65,7 @@
             <Segmento nome="Gravidade" cheio opcoes={(['leve', 'moderada', 'grave', 'desconhecida'] as const).map((v) => ({ v, t: NOME[v] }))} valor={gravidade} onmuda={(v) => (gravidade = v)} />
             <button class="bt tinta todo" disabled={sub.trim().length < 2 || indo}>Registrar</button>
           </form>
-        {:else if !leitura}<button class="bt todo" onclick={() => (nova = true)}><Icone nome="mais" t={18} />{alergias.length ? 'Registrar outra' : 'Registrar uma alergia'}</button>{/if}
+        {:else if !leitura}<button class="bt todo" onclick={() => (nova = true)}>{alergias.length ? 'Registrar outra' : 'Registrar uma alergia'}</button>{/if}
       {/if}
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
     </div>

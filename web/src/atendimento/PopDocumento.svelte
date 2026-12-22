@@ -6,7 +6,6 @@
   import { horaDe } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
   import type { DocumentoCurto, ModeloDocumento } from '../nucleo/tipos';
-  import Icone from '../pecas/Icone.svelte';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
   import { modelosDeQuemAtende } from './documento';
@@ -30,13 +29,13 @@
   {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
   {#if feitos.length}
     <h3>Feitos hoje</h3>
-    <ul>{#each feitos as d (d.id)}{const s = $derived(situacao(d, (q) => horaDe(q, sessao.fuso)))}<li><button onclick={() => onabre(d)}><span class="cresce"><b>{d.titulo}</b></span><span class={['etiqueta', s.tom]}><Icone nome={s.icone} t={14} />{s.t}</span></button></li>{/each}</ul>
+    <ul>{#each feitos as d (d.id)}{const s = $derived(situacao(d, (q) => horaDe(q, sessao.fuso)))}<li><button onclick={() => onabre(d)}><span class="cresce"><b>{d.titulo}</b></span><span class={['etiqueta', s.tom]}>{s.t}</span></button></li>{/each}</ul>
     <h3>Fazer outro</h3>
   {/if}
   {#if modelos}
     <ul>
       {#each modelos as m, i (m.id)}
-        <li class="sobe" style:--i={i}><button disabled={Boolean(indo)} data-foco={i === 0 || undefined} onclick={() => cria(m)}><Icone nome="documento" t={18} /><span class="cresce"><b>{m.nome}</b><small>{indo === m.id ? 'Abrindo a folha' : m.perguntas.length ? `Pergunta ${plural(m.perguntas.length, 'coisa', 'coisas')}` : 'Preenche sozinho'}</small></span><Icone nome="dir" t={16} /></button></li>
+        <li class="sobe" style:--i={i}><button disabled={Boolean(indo)} data-foco={i === 0 || undefined} onclick={() => cria(m)}><span class="cresce"><b>{m.nome}</b><small>{indo === m.id ? 'Abrindo a folha' : m.perguntas.length ? `Pergunta ${plural(m.perguntas.length, 'coisa', 'coisas')}` : 'Preenche sozinho'}</small></span></button></li>
       {:else}<li class="apoio">Nenhum modelo ligado para quem atende.</li>{/each}
     </ul>
   {:else if !erro}<p class="apoio" role="status">Buscando os modelos</p>{/if}

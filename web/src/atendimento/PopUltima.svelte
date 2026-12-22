@@ -31,7 +31,7 @@
   {#snippet children()}
     <div class="pilha">
       {#if passos.length > 1}
-        <div class="linha larga"><button class="bt" disabled={i === passos.length - 1} onclick={() => i++}><Icone nome="esq" t={18} />Antes</button><span class="miudo">{i + 1} de {passos.length}</span><button class="bt" disabled={i === 0} onclick={() => i--}>Depois<Icone nome="dir" t={18} /></button></div>
+        <div class="linha larga"><button class="bt" disabled={i === passos.length - 1} onclick={() => i++}><Icone nome="esq" />Antes</button><span class="miudo">{i + 1} de {passos.length}</span><button class="bt" disabled={i === 0} onclick={() => i--}>Depois</button></div>
       {/if}
       {#if erro}<p class="erro" role="alert">{erro}</p>{:else if !a || !c}<p class="apoio" role="status">Buscando a consulta</p>
       {:else}

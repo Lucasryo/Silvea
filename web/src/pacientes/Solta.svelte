@@ -2,8 +2,6 @@
   import { sessao } from '../nucleo/sessao.svelte';
   import { primeiro } from '../nucleo/texto';
   import type { Id } from '../nucleo/tipos';
-  import Icone from '../pecas/Icone.svelte';
-  import type { NomeIcone } from '../pecas/icones';
   import { origemDe, type Origem } from '../pecas/lugar';
   import type { TipoAnexo } from './exames';
 
@@ -18,11 +16,11 @@
   let campo: HTMLInputElement;
   let t: ReturnType<typeof setTimeout> | undefined;
   let botao = $state.raw<Origem | null>(null);
-  const LUGARES: { v: TipoAnexo; t: string; i: NomeIcone }[] = [
-    { v: 'exame', t: 'Exame', i: 'gotas' },
-    { v: 'laudo', t: 'Laudo', i: 'documento' },
-    { v: 'foto', t: 'Foto', i: 'olho' },
-    { v: 'documento', t: 'Documento', i: 'carteira' },
+  const LUGARES: { v: TipoAnexo; t: string }[] = [
+    { v: 'exame', t: 'Exame' },
+    { v: 'laudo', t: 'Laudo' },
+    { v: 'foto', t: 'Foto' },
+    { v: 'documento', t: 'Documento' },
   ];
   const lugares = $derived(LUGARES.filter((l) => l.v !== 'documento' || sessao.pode('EditarPaciente')));
   const temArquivo = (e: DragEvent): boolean => Boolean(e.dataTransfer?.types.includes('Files'));
@@ -50,12 +48,12 @@
 </script>
 
 <svelte:window ondragover={passa} ondrop={solta} />
-<button class="bt" onclick={(e) => { botao = origemDe(e); campo.click(); }}><Icone nome="mais" t={18} />Arquivo</button>
+<button class="bt" onclick={(e) => { botao = origemDe(e); campo.click(); }}>Arquivo</button>
 <input bind:this={campo} type="file" hidden multiple accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/*" onchange={escolheu} />
 {#if perto}
   <div class="veu" aria-hidden="true">
     <h2>Solte em {primeiro(nome)}</h2>
-    <div class="lugares">{#each lugares as l, i (l.v)}<div class={['sobe', { sobre: sobre === l.v }]} style:--i={i} role="presentation" ondragenter={() => (sobre = l.v)} ondragleave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && sobre === l.v && (sobre = '')}><Icone nome={l.i} t={34} />{l.t}</div>{/each}</div>
+    <div class="lugares">{#each lugares as l, i (l.v)}<div class={['sobe', { sobre: sobre === l.v }]} style:--i={i} role="presentation" ondragenter={() => (sobre = l.v)} ondragleave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && sobre === l.v && (sobre = '')}>{l.t}</div>{/each}</div>
     <p>Ou em qualquer lugar, e eu leio pelo nome do arquivo.</p>
   </div>
 {/if}

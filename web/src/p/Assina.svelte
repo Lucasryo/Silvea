@@ -52,7 +52,7 @@
   }
   .caixa {
     position: relative;
-    border: 1.5px solid #87938c;
+    border: 1.5px solid #8b8d91;
     border-radius: var(--r-g);
     background: #fff;
   }
@@ -67,7 +67,7 @@
     cursor: crosshair;
   }
   line {
-    stroke: #9aa39e;
+    stroke: #9b9da1;
     stroke-width: 1;
   }
   path {

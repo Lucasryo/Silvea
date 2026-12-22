@@ -65,9 +65,9 @@
   {#if foi && !muda && o.situacao === 'enviado'}<div class="sobe" role="status"><h1>{DEPOIS[foi][0]}</h1><p class="diz">A {clinica.nome} {DEPOIS[foi][1]}</p><button class="bt link" onclick={() => (muda = true)}>Mudar minha resposta</button></div>
   {:else if o.situacao === 'fechado'}<div class="sobe"><h1>{nome}, está tudo combinado.</h1><p class="diz">{o.titulo}{o.profissional ? `, com ${quem(o.profissional)}` : ''}</p></div>
   {:else}<div class="sobe"><h1>{nome}, seu orçamento.</h1><p class="diz">{o.titulo}{o.profissional ? `, com ${quem(o.profissional)}` : ''}</p></div>{/if}
-  {#if recebeu}<p class="recebeu sobe" role="status"><Icone nome="certo" />{recebeu}</p>{/if}
+  {#if recebeu}<p class="recebeu sobe" role="status">{recebeu}</p>{/if}
   {#if o.a_pagar}{#key o.a_pagar.parcela}<Pagar a={o.a_pagar} clinica={clinica.nome} />{/key}
-  {:else if o.situacao === 'fechado' && !recebeu}<p class="recebeu sobe"><Icone nome="certo" />Nada a pagar por aqui agora.</p>{/if}
+  {:else if o.situacao === 'fechado' && !recebeu}<p class="recebeu sobe">Nada a pagar por aqui agora.</p>{/if}
   <section class="conta sobe" style:--i={1}>
     <ul>
       {#each o.itens as i, k (k)}<li><span class="cresce"><b>{i.descricao}</b>{#if i.detalhe || i.quantidade > 1}<span class="apoio">{[i.detalhe, i.quantidade > 1 ? `${i.quantidade} de ${reais(i.preco)}` : ''].filter(Boolean).join(', ')}</span>{/if}</span><b>{reais(i.preco * i.quantidade)}</b></li>{/each}

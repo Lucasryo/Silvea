@@ -3,7 +3,6 @@
   import { sessao } from '../nucleo/sessao.svelte';
   import { plural } from '../nucleo/texto';
   import type { Id } from '../nucleo/tipos';
-  import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import { sobra, type Inteira } from './regra';
 
@@ -21,7 +20,7 @@
 </script>
 
 {#if d}
-  <button class={['plano sobe', { deve: d.adesao.atrasadas }]} onclick={(e) => (pop = origemDe(e))}><Icone nome="coracao" t={17} /><span class="cresce"><b>{d.adesao.contrato.nome}</b><small>{diz}</small></span><Icone nome="dir" t={16} /></button>
+  <button class={['plano sobe', { deve: d.adesao.atrasadas }]} onclick={(e) => (pop = origemDe(e))}><span class="cresce"><b>{d.adesao.contrato.nome}</b><small>{diz}</small></span></button>
   {#if pop}{const de = $derived(pop)}{#await import('./PopAdesao.svelte') then { default: PopAdesao }}<PopAdesao id={d.adesao.id} {compromisso} {de} onfecha={() => (pop = null)} onmudou={() => { busca(); onmudou?.(); }} />{/await}{/if}
 {/if}
 

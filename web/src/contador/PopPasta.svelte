@@ -95,13 +95,13 @@
           {:else if f.erro}<p class="erro" role="alert">{f.erro} <button class="bt link" onclick={f.busca}>Tentar de novo</button></p>
           {:else}<Osso n={6} alto={44} />{/if}
         </div>
-        {#if saiu}<div class="frente"><span><Icone nome="certo" t={26} /></span><b>{saiu.nome}</b><small>{tamanho(saiu.t)}, na pasta de downloads deste aparelho</small></div>{/if}
+        {#if saiu}<div class="frente"><span><Icone nome="certo" /></span><b>{saiu.nome}</b><small>{tamanho(saiu.t)}, na pasta de downloads deste aparelho</small></div>{/if}
       </section>
 
       <section class="antes" aria-label="Antes de mandar">
         <h3>{p && !falta.length ? 'Tudo certo neste mês' : 'Antes de mandar'}</h3>
         {#if p}
-          {#if p.corre}<p class="aviso"><Icone nome="relogio" t={16} /><span>O mês ainda não acabou. O que mudar depois não vai na pasta que você baixar agora.</span></p>{/if}
+          {#if p.corre}<p class="aviso"><span>O mês ainda não acabou. O que mudar depois não vai na pasta que você baixar agora.</span></p>{/if}
           {#if falta.length}
             <ul class="falta">
               {#each falta as x, i (x.t)}
@@ -114,9 +114,9 @@
         <div class="baixar">
           {#if saiu}
             <p class="pronto surge" role="status"><b>Pasta de {mesFalado(mes, sessao.hoje)} baixada.</b> Tem nome e CPF de paciente: mande por um caminho seguro.</p>
-            <button class="bt todo" onclick={() => (saiu = null)}><Icone nome="baixa" t={16} />Baixar de novo</button>
+            <button class="bt todo" onclick={() => (saiu = null)}>Baixar de novo</button>
           {:else}
-            {#if cheio}<p class="aviso surge" role="status"><Icone nome="relogio" t={16} /><span><b>O PIN está certo.</b> {cheio}</span></p>{/if}
+            {#if cheio}<p class="aviso surge" role="status"><span><b>O PIN está certo.</b> {cheio}</span></p>{/if}
             <Pin acao={cheio ? 'Tentar de novo' : `Baixar a pasta de ${mesFalado(mes, sessao.hoje)}`} pronto={Boolean(p) && !muda} onassina={baixa} />
             <p class="miudo">O download fica no histórico com o seu nome.</p>
           {/if}
@@ -288,7 +288,7 @@
     padding: 20px;
     border-radius: 0 var(--r-g) var(--r-g);
     background: var(--cor);
-    color: #fff;
+    color: var(--sobre-cor);
     text-align: center;
     transform-origin: bottom;
     animation: fecha 460ms var(--curva);
