@@ -164,9 +164,6 @@
       opacity: 0;
     }
   }
-  .longe {
-    text-align: right;
-  }
   .mensal {
     position: absolute;
     inset-inline: 0;
@@ -181,6 +178,11 @@
     background: rgb(255 255 255 / 0.85);
     color: var(--tinta-2);
     font-size: 12.5px;
+  }
+  /* Pagou cedo: o balão fica à esquerda e o nome da linha vai para a direita. */
+  .mensal.longe > span {
+    left: auto;
+    right: 4px;
   }
   .pagou {
     position: absolute;
@@ -380,10 +382,6 @@
     }
     .larga-so {
       display: none;
-    }
-    .mensal.longe > span {
-      left: auto;
-      right: 4px;
     }
     .topo > .cresce {
       flex-basis: 100%;
