@@ -462,7 +462,8 @@ async fn tenta(
     let (lotes, quantos): (Vec<Uuid>, Vec<i32>) =
         plano.linhas.iter().map(|(l, q)| (*l, i32::try_from(*q).unwrap_or(i32::MAX))).unzip();
     let ids: Vec<Uuid> = lotes.iter().map(|_| novo_id()).collect();
-    // Entrada e uso já ficam no movimento, que ninguém apaga. Perda e acerto entram também no histórico geral.
+    // Entrada e uso já ficam no movimento, que ninguém apaga, e só dão nome ao passo. Perda e acerto entram também
+    // no histórico geral.
     sqlx::query(
         "with l as (insert into estoque_lotes (clinica_id, id, item_id, lote, vence_em) \
                     select $1, $2, $3, $4, $5 where $2 is not null), \
@@ -473,7 +474,7 @@ async fn tenta(
               h as (insert into auditoria (clinica_id, id, usuario_id, acao, alvo, alvo_id, detalhe) \
                     select $1, id_em_ordem(), $10, $7, 'estoque', $3, jsonb_build_object('pedido', $6::uuid) \
                     where $7 in ('perda','contagem')) \
-         select avisa('estoque', $3, 0)",
+         select avisa('estoque', $3, 0), nomeia_passo($7, 'estoque', $3)",
     )
     .bind(s.clinica.id)
     .bind(plano.novo)
@@ -527,6 +528,8 @@ pub struct Movimento {
     motivo: Option<String>,
     por: String,
     quando: Hora,
+    /// Este movimento desfez aquele outro.
+    desfaz: Option<Uuid>,
 }
 
 #[derive(Deserialize)]
@@ -550,7 +553,7 @@ pub async fn movimentos(
         return Err(Erro::NaoEncontrado);
     }
     let l: Vec<Movimento> = sqlx::query_as(
-        "select m.id, m.tipo, l.lote, m.quantidade, m.destino, m.motivo, u.nome as por, m.quando \
+        "select m.id, m.tipo, l.lote, m.quantidade, m.destino, m.motivo, u.nome as por, m.quando, m.desfaz \
          from (select * from estoque_movimentos where item_id = $1 and id < $2 order by id desc limit $3) m \
          join estoque_lotes l on l.clinica_id = m.clinica_id and l.id = m.lote_id \
          join usuarios u on u.clinica_id = m.clinica_id and u.id = m.usuario_id order by m.id desc",

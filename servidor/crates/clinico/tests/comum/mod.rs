@@ -12,7 +12,7 @@ pub use Cargo::{Enfermagem, Financeiro, Gerencia, Profissional, Recepcao};
 pub const TEXTO: &str = "Queixa\nDor lombar.\n\nConduta\nRepouso e retorno.\n";
 
 pub async fn banca(dono: PgPool) -> Banca {
-    let b = Banca::nova(dono, clinico::rotas()).await;
+    let b = Banca::com_motor(dono, clinico::rotas(), clinico::area()).await;
     sqlx::raw_sql(
         "insert into medicamentos (id, nome, busca, unidade, tipo, substancias) values \
          ('00000000-0000-0000-0000-000000000001', 'Amoxicilina 500 mg', 'amoxicilina 500 mg', 'cápsula', 'antibiotico', '{amoxicilina,penicilina}'), \

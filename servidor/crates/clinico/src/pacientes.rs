@@ -23,6 +23,9 @@ const PAGINA: usize = 30;
 #[derive(Deserialize)]
 pub struct Pagina {
     pub cursor: Option<String>,
+    /// Só o que foi marcado como escrito no prontuário errado. Sem isto, ele não aparece.
+    #[serde(default)]
+    pub enganos: bool,
 }
 
 /// Cursor: microssegundos e id do último que apareceu. Sem ele, começa do mais novo.
@@ -81,11 +84,12 @@ pub async fn linha(
              (select 'atendimento' as tipo, a.id, a.comecou_em as quando, a.profissional_id, \
                   left(a.texto, 600) as comeco, a.situacao \
               from atendimentos a where a.paciente_id = $1 and (a.comecou_em, a.id) < ($2, $3) \
+                  and (a.enganado_em is not null) = $7 \
               order by a.comecou_em desc, a.id desc limit $4) \
              union all \
              (select 'receita', r.id, r.criada_em, r.profissional_id, \
                   (select string_agg(i ->> 'nome', ', ') from jsonb_array_elements(r.itens) i), r.situacao \
-              from receitas r where r.paciente_id = $1 and (r.criada_em, r.id) < ($2, $3) \
+              from receitas r where r.paciente_id = $1 and (r.criada_em, r.id) < ($2, $3) and not $7 \
               order by r.criada_em desc, r.id desc limit $4) \
              order by quando desc, id desc limit $4) l on true \
          left join profissionais f on f.id = l.profissional_id \
@@ -97,6 +101,7 @@ pub async fn linha(
     .bind(i64::try_from(PAGINA + 1).unwrap_or(31))
     .bind(leitura.nova)
     .bind(s.usuario)
+    .bind(p.enganos)
     .fetch_all(&mut *tx)
     .await?;
     if linhas.is_empty() {

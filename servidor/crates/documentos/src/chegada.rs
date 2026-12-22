@@ -99,15 +99,17 @@ pub async fn para_o_paciente(tx: &mut Tx, clinica: &Clinica, l: &Aberto) -> Resp
 
 /// Serve com o link de chegada e com o da pré-consulta, que termina em "já cheguei".
 pub async fn chega(State(app): State<App>, b: Batida) -> Resposta<Json<Value>> {
-    let (mut tx, l) = b.para(&app, &[Assunto::Chegada, Assunto::Preconsulta]).await?;
+    let (mut tx, l) = b.para_mudar(&app, &[Assunto::Chegada, Assunto::Preconsulta]).await?;
     let mudou = sqlx::query_as::<_, Vez>(concat!(
         "with m as ( \
-             update compromissos set situacao = 'chegou', chegou_em = now(), versao = versao + 1 \
+             update compromissos set situacao = 'chegou', chegou_em = now(), versao = versao + 1, \
+                 senha = case when senha is null and exists (select from modulos_clinica where modulo = 'painel_chamada' \
+                              and estado <> 'desligado') then proxima_senha(clinica_id, (now() at time zone $2)::date) else senha end \
              where id = $1 and situacao in ('marcado', 'confirmado') \
                  and now() >= date_trunc('day', inicio at time zone $2) at time zone $2 returning *), \
          hist as ( \
              insert into auditoria (clinica_id, id, acao, alvo, alvo_id, detalhe) \
-             select $3, $4, 'mudou_a_situacao', 'compromisso', m.id, '{\"para\": \"chegou\", \"por\": \"celular\"}'::jsonb \
+             select $3, $4, 'chegou', 'compromisso', m.id, '{\"por\": \"celular\"}'::jsonb \
              from m), \
          aviso as materialized (select avisa('compromisso', m.id, m.versao) as v from m) ",
         vez!("m"),

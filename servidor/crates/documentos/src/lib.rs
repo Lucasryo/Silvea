@@ -7,13 +7,14 @@
 mod avisos;
 mod chegada;
 mod consentimentos;
+mod desfazer;
 mod documentos;
-mod links;
+pub mod links;
 mod lote;
 mod modelos;
 mod opiniao;
 mod paciente;
-mod porta;
+pub mod porta;
 mod preconsulta;
 pub mod resumo;
 mod texto;
@@ -25,6 +26,7 @@ use axum::{
     response::Response,
     routing::{get, post, put},
 };
+pub use desfazer::area;
 use nucleo::App;
 
 pub fn rotas() -> Router<App> {
@@ -57,7 +59,7 @@ pub fn rotas() -> Router<App> {
 }
 
 /// O celular pode ser emprestado: nada do lado do paciente fica guardado, nem no erro.
-async fn nao_guarda(mut r: Response) -> Response {
+pub async fn nao_guarda(mut r: Response) -> Response {
     r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     r
 }

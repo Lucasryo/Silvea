@@ -342,7 +342,7 @@ const ENTRA_AGENDA: &str = "with x as (select * from unnest($3::int[], $4::uuid[
      p as (insert into compromissos (clinica_id, id, paciente_id, profissional_id, sala_id, tipo_id, inicio, fim, nota, criado_por) \
        select $1, x.id, r.paciente_id, d.id, d.sala_id, r.tipo_id, r.inicio, r.fim, r.nota, $6 \
        from x cross join lateral jsonb_populate_record(null::compromissos, x.dados) r \
-       join profissionais d on d.id = r.profissional_id and d.ativo on conflict do nothing returning id) \
+       join profissionais d on d.id = r.profissional_id and d.ativo returning id) \
      update importacao_linhas l set alvo_id = case when x.entrou then x.id end, celulas = case when not x.entrou then l.celulas end, dados = null, \
        situacao = case when x.entrou then 'entrou' else 'erro' end, \
        porque = case when not x.entrou then 'Já há alguém neste horário, com este profissional ou nesta sala.' else l.porque end \
@@ -387,6 +387,9 @@ async fn entra(tx: &mut Tx, c: &Clinica, id: Uuid, tipo: &str, quem: Uuid) -> Re
                 ponto.rollback().await?;
                 let porque = match e.constraint() {
                     Some("bloqueado") => "Este horário está bloqueado na agenda.",
+                    Some("sem_choque_profissional" | "sem_choque_sala") => {
+                        "Já há alguém neste horário, com este profissional ou nesta sala."
+                    }
                     _ => "O sistema não aceitou esta linha. Cadastre pela tela.",
                 };
                 sqlx::query("update importacao_linhas set situacao = 'erro', porque = $3 where importacao_id = $1 and n = $2")

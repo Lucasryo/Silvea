@@ -66,8 +66,9 @@ pub async fn grava(
     }
     let mut tx = app.tx(&s).await?;
     sqlx::query(
-        "insert into frases (clinica_id, id, usuario_id, atalho, texto) values ($1, $2, $3, $4, $5) \
-         on conflict (clinica_id, usuario_id, atalho) do update set texto = excluded.texto",
+        "with f as (insert into frases (clinica_id, id, usuario_id, atalho, texto) values ($1, $2, $3, $4, $5) \
+             on conflict (clinica_id, usuario_id, atalho) do update set texto = excluded.texto returning id) \
+         select nomeia_passo('gravou', 'frase', id) from f",
     )
     .bind(s.clinica.id)
     .bind(novo_id())
@@ -87,12 +88,15 @@ pub async fn apaga(
 ) -> Resposta<StatusCode> {
     s.exige(Permissao::EditarProntuario)?;
     let mut tx = app.tx(&s).await?;
-    let n = sqlx::query("delete from frases where usuario_id = $1 and atalho = $2")
-        .bind(s.usuario)
-        .bind(atalho)
-        .execute(&mut *tx)
-        .await?
-        .rows_affected();
+    let n = sqlx::query(
+        "with f as (delete from frases where usuario_id = $1 and atalho = $2 returning id) \
+                          select nomeia_passo('apagou', 'frase', id) from f",
+    )
+    .bind(s.usuario)
+    .bind(atalho)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
     tx.commit().await?;
     if n == 0 { Err(Erro::NaoEncontrado) } else { Ok(StatusCode::NO_CONTENT) }
 }

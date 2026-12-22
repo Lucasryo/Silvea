@@ -9,7 +9,9 @@ fn codigo(v: &Value) -> &str {
     v["erro"]["codigo"].as_str().unwrap_or("")
 }
 async fn banca(dono: PgPool) -> Banca {
-    let b = Banca::nova(dono, identidade::rotas().merge(identidade::rota_de_entrar())).await;
+    let b =
+        Banca::com_motor(dono, identidade::rotas().merge(identidade::rota_de_entrar()), identidade::area())
+            .await;
     let h = senha::embaralha("senha de antes".into()).await.unwrap();
     sqlx::query("update usuarios set senha_hash = $1").bind(h).execute(&b.dono).await.unwrap();
     b

@@ -1,0 +1,262 @@
+//! O sistema inteiro ligado: um passo que passa por agenda, caixa e prontuário volta de uma vez, e o paciente marca
+//! o próprio horário.
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+use apoio::{Banca, PIN, igual};
+use axum::{
+    Router,
+    body::{Body, to_bytes},
+    http::{HeaderMap, Request, StatusCode, header},
+};
+use nucleo::{Cargo, novo_id};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use tower::ServiceExt;
+use uuid::Uuid;
+
+use crate::rotas::todas;
+
+struct Casa {
+    b: Banca,
+    rotas: Router,
+    tipo: Uuid,
+}
+
+const V: &str = "/api/v1";
+
+impl Casa {
+    async fn nova(dono: PgPool) -> Self {
+        let mut rotas = None;
+        let b = Banca::nova_com(dono, |app| {
+            let r = todas(app, "/nao-existe", ia::Ia::nova(None, None));
+            rotas = Some(r.clone());
+            r
+        })
+        .await;
+        let (c, tipo) = (&b.casas[0], novo_id());
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+            "insert into tipos_atendimento (clinica_id, id, nome, duracao_min, online) values ('{0}', '{tipo}', 'Consulta', 45, true); \
+             insert into profissional_tipos (clinica_id, profissional_id, tipo_id) values ('{0}', '{1}', '{tipo}'); \
+             insert into expedientes (clinica_id, id, profissional_id, dia, de_min, ate_min) \
+               select '{0}', gen_random_uuid(), '{1}', d, 480, 1080 from generate_series(0, 6) d; \
+             insert into modulos_clinica (clinica_id, modulo, estado) values ('{0}', 'agendamento_online', 'ligado')",
+            c.id, c.profissional
+        )))
+        .execute(&b.dono)
+        .await
+        .unwrap();
+        Self { rotas: rotas.unwrap(), b, tipo }
+    }
+    async fn certo(&self, c: Cargo, metodo: &str, rota: &str, corpo: Value) -> Value {
+        let (st, v) =
+            self.b.pede(0, c, metodo, &format!("{V}{rota}"), (!corpo.is_null()).then_some(corpo)).await;
+        assert!(st.is_success(), "{metodo} {rota}: {st} {v}");
+        v
+    }
+    async fn celular(
+        &self,
+        segredo: &str,
+        cookie: &mut String,
+        rota: &str,
+        corpo: Value,
+    ) -> (StatusCode, Value, HeaderMap) {
+        let p = Request::post(format!("{V}{rota}"))
+            .header(header::HOST, "lumiar.localhost:8081")
+            .header("x-link", segredo)
+            .header("x-silvea", "1")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::COOKIE, cookie.as_str())
+            .body(Body::from(corpo.to_string()))
+            .unwrap();
+        let r = self.rotas.clone().oneshot(p).await.unwrap();
+        let (st, h) = (r.status(), r.headers().clone());
+        if let Some(k) = h.get(header::SET_COOKIE) {
+            k.to_str().unwrap().split(';').next().unwrap().clone_into(cookie);
+        }
+        (
+            st,
+            serde_json::from_slice(&to_bytes(r.into_body(), 1 << 20).await.unwrap()).unwrap_or(Value::Null),
+            h,
+        )
+    }
+    async fn hoje_e(&self) -> String {
+        sqlx::query_scalar("select to_char(now() at time zone 'America/Sao_Paulo', 'YYYY-MM-DD')")
+            .fetch_one(&self.b.dono)
+            .await
+            .unwrap()
+    }
+    /// Um horário de hoje, já com a pessoa.
+    async fn hoje(&self) -> String {
+        let id = novo_id();
+        let c = &self.b.casas[0];
+        sqlx::query(
+            "insert into compromissos (clinica_id, id, paciente_id, profissional_id, tipo_id, inicio, fim, situacao, encaixe, criado_por) \
+             values ($1, $2, $3, $4, $5, now(), now() + interval '45 minutes', 'confirmado', true, $2)",
+        )
+        .bind(c.id).bind(id).bind(c.paciente).bind(c.profissional).bind(self.tipo)
+        .execute(&self.b.dono).await.unwrap();
+        id.to_string()
+    }
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn chegada_com_pagamento_e_atendimento_volta_de_uma_vez(dono: PgPool) {
+    use Cargo::{Gerencia, Profissional, Recepcao};
+    let k = Casa::nova(dono).await;
+    let c = k.hoje().await;
+    let antes = k.b.foto(0).await;
+    k.certo(
+        Recepcao,
+        "POST",
+        &format!("/agenda/compromissos/{c}/situacao"),
+        json!({ "versao": 1, "para": "chegou" }),
+    )
+    .await;
+    let chegou = k.b.passo(0).await;
+    // A chamada na televisão também volta, sozinha ou com a chegada.
+    let chama = json!({ "compromisso_id": c });
+    k.certo(Recepcao, "POST", "/chamadas", chama.clone()).await;
+    let chamou = k.b.passo(0).await;
+    let rota = format!("/passos/{chamou}/desfazer");
+    let v = k.certo(Recepcao, "GET", &rota, Value::Null).await;
+    k.certo(Recepcao, "POST", &rota, json!({ "versao": v["versao"] })).await;
+    let l = k.certo(Recepcao, "GET", "/chamadas", Value::Null).await;
+    assert_eq!(l["itens"], json!([]), "saiu da televisão");
+    sqlx::query("update chamadas set quando = quando - interval '1 minute'")
+        .execute(&k.b.dono)
+        .await
+        .unwrap();
+    k.certo(Recepcao, "POST", "/chamadas", chama).await;
+    let paga = json!({ "tipo": "entrada", "descricao": "Consulta", "categoria": "consultas", "valor": 30000,
+        "vence_em": k.hoje_e().await, "forma": "pix", "paciente_id": k.b.casas[0].paciente, "compromisso_id": c });
+    let l = k.certo(Gerencia, "POST", "/caixa", paga).await;
+    let id = l["itens"][0]["id"].as_str().or(l["id"].as_str()).unwrap_or_else(|| panic!("{l}")).to_owned();
+    k.certo(Gerencia, "POST", &format!("/caixa/{id}/confirmar"), json!({ "versao": 1, "forma": "pix" }))
+        .await;
+    let a = k.certo(Profissional, "POST", "/atendimentos", json!({ "compromisso_id": c })).await;
+
+    let rota = format!("{V}/passos/{chegou}/desfazer");
+    let v = k.b.pede(0, Gerencia, "GET", &rota, None).await.1;
+    assert_eq!(v["pode"], true, "{v}");
+    let junto = v["junto"].as_array().unwrap();
+    assert!(junto.iter().any(|j| j["obrigatorio"] == true), "o atendimento aberto vai junto: {v}");
+    let ids: Vec<&Value> = junto.iter().filter(|j| j["obrigatorio"] == false).map(|j| &j["id"]).collect();
+    assert!(!ids.is_empty(), "o dinheiro aparece para escolher: {v}");
+    let sim =
+        json!({ "versao": v["versao"], "junto": ids, "motivo": "Era outra pessoa no balcão", "pin": PIN });
+    let (st, r) = k.b.pede(0, Gerencia, "POST", &rota, Some(sim)).await;
+    assert_eq!(st, StatusCode::OK, "{r}");
+    igual(&antes, &k.b.foto(0).await, "tudo de uma vez");
+    assert_eq!(
+        k.b.pede(0, Profissional, "GET", &format!("{V}/atendimentos/{}", a["id"].as_str().unwrap()), None)
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+    // E refaz, de uma vez também.
+    let desfez = r["passo"].clone();
+    let (st, r) = k.b.volta(0, Gerencia, chegou, "refazer").await;
+    let (st, r) = if st == StatusCode::NOT_FOUND {
+        k.b.pede(0, Gerencia, "GET", &format!("{V}/passos/{chegou}/refazer"), None).await
+    } else {
+        (st, r)
+    };
+    assert_eq!((st, &r["pode"]), (StatusCode::OK, &json!(true)), "{desfez} {r}");
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn chegada_com_texto_no_prontuario_nao_volta_por_baixo(dono: PgPool) {
+    use Cargo::{Gerencia, Profissional, Recepcao};
+    let k = Casa::nova(dono).await;
+    let c = k.hoje().await;
+    k.certo(
+        Recepcao,
+        "POST",
+        &format!("/agenda/compromissos/{c}/situacao"),
+        json!({ "versao": 1, "para": "chegou" }),
+    )
+    .await;
+    let chegou = k.b.passo(0).await;
+    let a = k.certo(Profissional, "POST", "/atendimentos", json!({ "compromisso_id": c })).await;
+    let r = format!("/atendimentos/{}/rascunho", a["id"].as_str().unwrap());
+    k.certo(Profissional, "PUT", &r, json!({ "versao": 1, "texto": "Dor lombar" })).await;
+    let v = k.certo(Gerencia, "GET", &format!("/passos/{chegou}/desfazer"), Value::Null).await;
+    assert_eq!((&v["pode"], &v["no_lugar"]["acao"]), (&json!(false), &json!("mover_atendimento")), "{v}");
+    assert!(!v.to_string().contains("lombar"));
+    // A recepção não leva o atendimento de quem atende.
+    let v = k.certo(Recepcao, "GET", &format!("/passos/{chegou}/desfazer"), Value::Null).await;
+    assert_eq!(v["pode"], false, "{v}");
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn paciente_marca_pelo_link_e_a_recepcao_desfaz(dono: PgPool) {
+    use Cargo::Recepcao;
+    let k = Casa::nova(dono).await;
+    let casa = &k.b.casas[0];
+    sqlx::query("update pacientes set nascimento = '1968-03-14'").execute(&k.b.dono).await.unwrap();
+    let antes = k.b.foto(0).await;
+    let l = k
+        .certo(Recepcao, "POST", "/links", json!({ "assunto": "agendar", "assunto_id": casa.paciente }))
+        .await;
+    let segredo = l["url"].as_str().unwrap().split_once('#').unwrap().1.to_owned();
+    let mut cookie = String::new();
+    let (st, v, _) =
+        k.celular(&segredo, &mut cookie, "/p/vagas", json!({ "tipo_id": k.tipo, "de": "2031-01-01" })).await;
+    assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY, "sem a data, nada: {v}");
+    let (st, v, _) =
+        k.celular(&segredo, &mut cookie, "/p/abrir", json!({ "nascimento": "1968-03-14" })).await;
+    assert_eq!((st, &v["agendar"]["tipos"][0]["nome"]), (StatusCode::OK, &json!("Consulta")), "{v}");
+
+    let amanha: String = sqlx::query_scalar("select to_char(now() + interval '1 day', 'YYYY-MM-DD')")
+        .fetch_one(&k.b.dono)
+        .await
+        .unwrap();
+    let (st, v, _) =
+        k.celular(&segredo, &mut cookie, "/p/vagas", json!({ "tipo_id": k.tipo, "de": amanha })).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    let vagas = v["itens"].as_array().unwrap().clone();
+    assert!(vagas.len() > 10);
+    let pede = |id: Uuid, inicio: &Value| json!({ "id": id, "tipo_id": k.tipo, "profissional_id": casa.profissional, "inicio": inicio });
+    let id = novo_id();
+    let (st, v, h) = k.celular(&segredo, &mut cookie, "/p/agendar", pede(id, &vagas[0]["inicio"])).await;
+    assert_eq!(st, StatusCode::CREATED, "{v}");
+    assert_eq!(h[header::CACHE_CONTROL], "no-store");
+    // De novo é o mesmo; o mesmo lugar com outro id, não; fora da lista, também não.
+    assert_eq!(k.celular(&segredo, &mut cookie, "/p/agendar", pede(id, &vagas[0]["inicio"])).await.1, v);
+    let (st, e, _) =
+        k.celular(&segredo, &mut cookie, "/p/agendar", pede(novo_id(), &vagas[0]["inicio"])).await;
+    assert_eq!((st, &e["erro"]["codigo"]), (StatusCode::CONFLICT, &json!("horario_ocupado")));
+    let torto = json!(format!("{amanha}T03:07:00Z"));
+    assert_eq!(
+        k.celular(&segredo, &mut cookie, "/p/agendar", pede(novo_id(), &torto)).await.0,
+        StatusCode::CONFLICT
+    );
+
+    let passo = k.b.passo(0).await;
+    // Ninguém da equipe fez: no dia, volta quem cuida da agenda. Depois, só a gerência.
+    let rota = format!("/passos/{passo}/desfazer");
+    let v = k.certo(Recepcao, "GET", &rota, Value::Null).await;
+    assert_eq!((&v["pode"], &v["pede"]["motivo"]), (&json!(true), &json!(true)), "{v}");
+    let sim = json!({ "versao": v["versao"], "motivo": "Doutora viaja nesse dia" });
+    k.certo(Recepcao, "POST", &rota, sim).await;
+    igual(&antes, &k.b.foto(0).await, "horário do paciente");
+
+    // Dois horários de uma vez é o limite, mesmo com três toques juntos.
+    let l = [1, 2, 3].map(|i| pede(novo_id(), &vagas[i]["inicio"]));
+    let mut c = [cookie.clone(), cookie.clone(), cookie.clone()];
+    let [c0, c1, c2] = &mut c;
+    let [a, b, d] = l;
+    let r = tokio::join!(
+        k.celular(&segredo, c0, "/p/agendar", a),
+        k.celular(&segredo, c1, "/p/agendar", b),
+        k.celular(&segredo, c2, "/p/agendar", d)
+    );
+    let certos = [r.0.0, r.1.0, r.2.0].iter().filter(|s| **s == StatusCode::CREATED).count();
+    assert_eq!(certos, 2);
+
+    sqlx::query("update modulos_clinica set estado = 'desligado'").execute(&k.b.dono).await.unwrap();
+    k.b.app.esquece_modulos(casa.id).await;
+    let (st, ..) =
+        k.celular(&segredo, &mut cookie, "/p/vagas", json!({ "tipo_id": k.tipo, "de": amanha })).await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+}

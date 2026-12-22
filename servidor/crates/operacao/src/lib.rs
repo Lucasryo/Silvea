@@ -1,6 +1,7 @@
 //! Painel do dia, estoque, recados, tarefas, passagem, mural, ajustes, horários, regras e mensagens.
 
 mod ajustes;
+mod desfazer;
 mod dia;
 mod estoque;
 mod frases;
@@ -20,6 +21,8 @@ use axum::{
     routing::{delete, get, patch, post, put},
 };
 use nucleo::App;
+
+pub use desfazer::area;
 
 pub fn rotas() -> Router<App> {
     Router::new()

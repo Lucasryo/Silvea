@@ -27,6 +27,8 @@ pub enum Assunto {
     Orcamento,
     Preconsulta,
     Chegada,
+    /// O paciente escolhe o próprio horário. O assunto é ele mesmo.
+    Agendar,
     Opiniao,
 }
 
@@ -38,6 +40,7 @@ impl Assunto {
             Self::Orcamento => "orcamento",
             Self::Preconsulta => "preconsulta",
             Self::Chegada => "chegada",
+            Self::Agendar => "agendar",
             Self::Opiniao => "opiniao",
         }
     }
@@ -114,6 +117,14 @@ pub async fn cria(
                 "x.situacao in ('marcado', 'confirmado', 'chegou') as serve, null::text as assina, \
                  (date_trunc('day', x.inicio at time zone $2) + interval '1 day') at time zone $2 as expira_em",
                 "compromissos"
+            )
+        }
+        Assunto::Agendar => {
+            s.exige(Permissao::EditarAgenda)?;
+            app.exige_modulo(&s, "agendamento_online").await?;
+            alvo!(
+                "$2 <> '' as serve, null::text as assina, now() + interval '7 days' as expira_em",
+                "(select id, id as paciente_id from pacientes)"
             )
         }
         // Uma por mês: quem vem toda semana não recebe pergunta toda semana.

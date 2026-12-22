@@ -7,8 +7,13 @@ use axum::{
     Router,
     body::{Body, to_bytes},
     http::{HeaderMap, Request, StatusCode, header},
+    middleware::from_fn_with_state,
 };
-use nucleo::{Cargo, novo_id};
+use nucleo::{
+    Cargo,
+    desfazer::{self, Motor},
+    novo_id,
+};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
@@ -37,7 +42,9 @@ pub async fn banca(dono: PgPool) -> Prova {
     let guarda = Arc::new(OnceLock::new());
     let g = guarda.clone();
     let b = Banca::nova_com(dono, move |app| {
-        let r = documentos::rotas().with_state(app);
+        let motor = Motor::novo(vec![documentos::area()]);
+        let por_fora = from_fn_with_state((app.clone(), motor.clone()), desfazer::camada);
+        let r = documentos::rotas().merge(desfazer::rotas(motor)).layer(por_fora).with_state(app);
         g.set(r.clone()).unwrap();
         r
     })

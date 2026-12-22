@@ -40,6 +40,8 @@ async fn toda_tabela_foi_decidida(dono: PgPool) {
     assert_eq!(
         suspeitas,
         [
+            // É o número da fila, que a TV mostra.
+            "compromissos.senha",
             "repasse_fechamentos.resumo",
             "usuarios.pin_erros",
             "usuarios.pin_hash",
