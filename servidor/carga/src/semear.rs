@@ -52,7 +52,7 @@ insert into profissional_tipos (clinica_id, profissional_id, tipo_id)
 insert into expedientes (clinica_id, id, profissional_id, dia, de_min, ate_min)
   select clinica_atual(), pg_temp.cid({c}, 10, p * 100 + d * 10 + h), pg_temp.cid({c}, 2, p), d, 480 + h * 360, 720 + h * 360
   from generate_series(1, {prof}) p, generate_series(0, 6) d, generate_series(0, 1) h;
-insert into pacientes (clinica_id, id, nome, nascimento, telefone, convenio, convenio_validade)
+insert into pacientes (clinica_id, id, nome, nascimento, telefone, convenio, convenio_validade, criado_em)
   select clinica_atual(), pg_temp.cid({c}, 5, n),
          (array['Ana','Bruno','Carla','Daniel','Elisa','Fábio','Helena','Igor','Joana','Lucas','Marcos','Marina','Nair','Otávio',
                 'Paula','Rafael','Rosa','Sofia','Teresa','Vera'])[1 + pg_temp.sorte(n, 20)] || ' ' ||
@@ -60,7 +60,8 @@ insert into pacientes (clinica_id, id, nome, nascimento, telefone, convenio, con
                 'Pires','Prado','Ramos','Rocha','Silva','Souza','Vidal'])[1 + pg_temp.sorte(n * 7 + 1, 20)] || ' ' ||
          (array['de Assis','Batista','Campos','Dias','Esteves','Freitas','Guerra','Machado','Neves','Teles'])[1 + pg_temp.sorte(n * 13 + 2, 10)],
          date '1940-01-01' + pg_temp.sorte(n * 3, 27000), '(11) 9' || lpad((n * 7919 % 100000000)::text, 8, '0'),
-         case when n % 3 = 0 then null else 'Convênio Exemplo' end, case when n % 3 = 0 then null else current_date + (n % 400)::int end
+         case when n % 3 = 0 then null else 'Convênio Exemplo' end, case when n % 3 = 0 then null else current_date + (n % 400)::int end,
+         now() - make_interval(days => pg_temp.sorte(n * 17, 900), mins => pg_temp.sorte(n, 600))
   from generate_series(1, {pac}) n;
 insert into alergias (clinica_id, id, paciente_id, substancia, gravidade, registrada_por)
   select clinica_atual(), pg_temp.cid({c}, 11, n), pg_temp.cid({c}, 5, n), 'Penicilina', 'grave', pg_temp.cid({c}, 1, 1)

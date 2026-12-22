@@ -188,7 +188,7 @@ pub(crate) async fn pagos(tx: &mut Tx, ids: &[Uuid]) -> Resposta<Vec<Pago>> {
          select l.id, l.tipo, l.situacao, l.descricao, l.forma, l.dia, l.paciente_id, l.estorno_de, l.parcela, l.parcelas, \
              l.valor - (select coalesce(sum(d.valor), 0)::bigint from lancamentos d where d.estorno_de = l.id \
                         and d.situacao <> 'cancelado') as valor, \
-             coalesce((select x.profissional_id from producao x where x.lancamento_id = coalesce(l.parte_de, l.id) \
+             coalesce((select x.profissional_id from producao x where x.lancamento_id = case when l.parte_de is null then l.id else l.parte_de end \
                        order by x.id limit 1), c.profissional_id) as profissional_id \
          from lancamentos l left join compromissos c on c.id = l.compromisso_id \
          where l.id = any($1) or ((l.id in (select id from raiz) or l.parte_de in (select id from raiz)) \

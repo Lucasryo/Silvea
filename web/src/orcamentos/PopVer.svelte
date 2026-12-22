@@ -69,7 +69,7 @@
     {:else if c?.situacao === 'recusado'}<button class="bt tinta cresce" onclick={(e) => onvai('resposta', c, origemDe(e))}>Registrar nova resposta</button>
     {:else if c}
       {#if sessao.pode('VerFinanceiro')}<button class="bt cresce" onclick={() => { pedidos.caixa = `${c.paciente.nome} orçamentos`; rota.vai('/caixa'); }}>Ver no caixa</button>{/if}
-      <button class="bt cresce" onclick={(e) => onvai('celular', c, origemDe(e))}><Icone nome="celular" t={17} />Parcela e Pix no celular</button>
+      <button class="bt cresce" onclick={(e) => onvai('celular', c, origemDe(e))}><Icone nome="celular" t={17} />Parcela no celular</button>
     {/if}
   {/snippet}
 </Pop>

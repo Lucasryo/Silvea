@@ -63,7 +63,7 @@
         {#key mes}
           {#if temValor}
             <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="area" d={traco.area} /><path class="linha-soma" d={traco.linha} /></svg>
-            {#if d.mensalidade}<p class={['mensal', { longe: e.pagou >= 0 && e.pagou < dias.length / 2 }]} style:top="calc({y(d.mensalidade)} * var(--alto) / 100)"><span>Mensalidade<span class="larga-so">{' da Silvea'}</span>, {reais(d.mensalidade)}</span></p>{/if}
+            {#if d.mensalidade}<p class={['mensal', { longe: e.pagou >= 0 && e.pagou < dias.length / 2 }]} style:top="calc({y(d.mensalidade)} * var(--alto) / 100)"><span><span class={{ 'larga-so': e.pagou >= 0 }}>Mensalidade</span><span class="larga-so">{' da Silvea'}</span><span class={{ 'larga-so': e.pagou >= 0 }}>{', '}</span>{reais(d.mensalidade)}</span></p>{/if}
             {#if e.pagou >= 0}<p class="pagou" style:left="{((e.pagou + 0.5) / dias.length) * 100}%" style:top="calc({y(e.degraus[e.pagou]!.soma)} * var(--alto) / 100)"><i></i><span class={{ vira: e.pagou > dias.length * 0.6 }}>Pagou o mês no dia {Number(dias[e.pagou]!.slice(8))}</span></p>{/if}
           {/if}
         {/key}
@@ -391,6 +391,15 @@
     }
     .dias button:nth-child(odd) small {
       color: transparent;
+    }
+  }
+  @media (max-width: 420px) {
+    .tabela :is(th, td) {
+      padding-inline: 7px;
+      white-space: normal;
+    }
+    .quem :global(.rosto) {
+      display: none;
     }
   }
 </style>
