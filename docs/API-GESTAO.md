@@ -86,7 +86,7 @@ Nome de paciente em recado, tarefa e mensagem vem em `paciente: {id, nome}` para
 | `POST /documentos/{id}/emitir` `{versao, pin, cid_autorizado?}` | `emitido`, ou `aguarda_paciente` quando o paciente assina. 422 `falta_preencher`, 422 `falta_autorizacao_cid` quando há CID: a tela pergunta ao paciente e manda de novo com `cid_autorizado: true` |
 | `POST /documentos/{id}/cancelar` `{versao, pin, motivo}` | O texto e a assinatura ficam, e o link para de abrir |
 | `POST /links` `{assunto, assunto_id}` | 201 `{url, expira_em}`. O segredo aparece uma vez, depois do `#`. Link novo encerra o anterior do mesmo assunto. 422 `falta_nascimento`, 409 `sem_link` quando ainda não é hora ou já passou |
-| `GET /pacientes/{id}/consentimentos` [VerFichaPaciente] | `{atual: {mensagens, campanhas, imagem, pesquisa}, itens}`. Nulo é que ninguém perguntou, e não vale como sim |
+| `GET /pacientes/{id}/consentimentos` [VerFichaPaciente] | `{atual: {mensagens, campanhas, imagem, pesquisa, gravacao}, itens}`. Nulo é que ninguém perguntou, e não vale como sim |
 | `POST /pacientes/{id}/consentimentos` [EditarPaciente] `{id?, finalidade, aceita, origem}` | 201. Cada resposta é uma linha nova; vale a última |
 | `GET /avisos?paciente_id&cursor` | O que o paciente disse pelo celular e espera alguém, do mais antigo: `{itens: [{id, tipo, paciente, assunto_id, dados, criado_em}], cursor}`. `alergia` só com `VerProntuario`, `cadastro` com `EditarPaciente`, `orcamento` com `VenderPacote` |
 | `POST /avisos/{id}/conferir` `{resultado: registrado, descartado ou visto, nota?}` | 204. Não registra nada sozinho: alergia se registra no prontuário e cadastro se muda na ficha. 409 `ja_conferido` |
@@ -166,6 +166,27 @@ Item: `{id, medicamento_id?, medicamento, dose, diluente, volume_ml, minutos, vi
 Errou a checagem: manda outra com `corrige` (o id da errada) e `correcao` (o que estava errado). As duas ficam; a errada vem com `corrigida: true`.
 
 Situações: `rascunho`, `assinada`, `em_curso` (a primeira checagem põe), `encerrada`, `suspensa`.
+
+## IA e consulta falada (`servidor/crates/ia`)
+Três módulos, desligados: `ia_escrita`, `consulta_falada` (pede `ia_escrita`) e `ia_numeros`. Além do módulo, a gerência precisa aceitar o acordo. Sem fornecedor no servidor, `cabeca` vem falso e a tela esconde os botões.
+
+| Rota | O que faz |
+|---|---|
+| `GET /ia` | `{cabeca, ouvido, acordo: {aceita, por, quando} ou null, usados, sugeridas, aceitas, custo, teto}`, tudo deste mês. `custo` em milionésimos de dólar, só para quem tem ConfigurarModulos |
+| `PUT /ia/acordo` [ConfigurarModulos] `{aceita, teto?, pin}` | Cada mudança é uma linha nova; as antigas ficam |
+| `POST /atendimentos/{id}/organizar` `{id?, texto?, gravacao_id?}` | 202 com o pedido. Avisa em `ia` quando acaba. Só o dono do atendimento aberto |
+| `POST /ia/perguntas` `{id?, texto, hoje, relatorios: [{id, nome, diz}], pessoas: [{id, nome}]}` | 202. A resposta é um dos relatórios enviados, um período e uma pessoa da lista, ou nenhum. Número da clínica não sai |
+| `GET /ia/pedidos?cursor` | `{itens: [{id, assunto, quem, saiu, situacao, erro, total, aceitos, criado_em, demorou_ms, custo}], cursor}`. Com VerAuditoria vê o de todos, sem ela só o próprio |
+| `GET /ia/pedidos/{id}`, `POST /ia/pedidos/{id}/decidir` `{aceitos}` | Só quem pediu. Zero quer dizer que desfez |
+| `GET`, `POST /atendimentos/{id}/gravacoes` `{id?, concordou}` | Sem `concordou` é 422 `sem_consentimento`. O sim fica nos consentimentos do paciente |
+| `PUT /gravacoes/{id}/pedacos/{n}?de_ms=` | WAV de 16 kHz, um canal, 16 bits, até 500 KB. Repetir o mesmo `n` não duplica |
+| `POST /gravacoes/{id}/parar`, `GET`, `DELETE /gravacoes/{id}` | Apagar tira as falas do banco na hora |
+
+Item do rascunho: `{parte: queixa, exame, conduta ou orienta, texto, fontes: [posição da frase], alertas: [{tipo, o_que}]}`. Tipos: `sem_fonte`, `numero`, `negacao`, `palavra`. Com alerta, entra desmarcado.
+
+Erros: `ia_fora` (sem fornecedor), `sem_acordo`, `teto_da_ia`, `ia_ocupada`, `som_invalido`, `falta_texto`, `texto_longo`.
+
+No servidor: `SILVEA_IA_CHAVE` e `SILVEA_IA_MODELO` andam juntas; `SILVEA_IA_PRECOS` é `entrada,saída` em dólares por milhão, para a conta do custo; `SILVEA_OUVIDO` é o endereço de um whisper-server. Sem elas, o sistema funciona e a IA não aparece.
 
 ## Identidade, acessos e marca (`servidor/crates/identidade`)
 | Rota | O que faz |

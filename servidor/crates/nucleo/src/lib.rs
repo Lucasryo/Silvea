@@ -9,6 +9,7 @@ pub mod estado;
 pub mod eventos;
 pub mod limites;
 pub mod modulos;
+pub mod ordem;
 pub mod permissao;
 pub mod senha;
 pub mod sessao;

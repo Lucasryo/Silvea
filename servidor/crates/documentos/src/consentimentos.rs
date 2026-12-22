@@ -16,7 +16,7 @@ use uuid::Uuid;
 
 use crate::texto::aceita;
 
-const FINALIDADES: [&str; 4] = ["mensagens", "campanhas", "imagem", "pesquisa"];
+const FINALIDADES: [&str; 5] = ["mensagens", "campanhas", "imagem", "pesquisa", "gravacao"];
 
 #[derive(Clone, Serialize, Deserialize, sqlx::FromRow)]
 pub struct Consentimento {

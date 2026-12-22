@@ -276,7 +276,8 @@ impl Ficha {
     /// Nome dos campos que vieram, para o histórico. O valor não vai: seria dado pessoal copiado.
     fn campos(&self) -> Resposta<(Value, Vec<String>)> {
         let v = serde_json::to_value(self).map_err(|e| Erro::Interno(e.to_string()))?;
-        let nomes = v.as_object().map(|o| o.keys().cloned().collect()).unwrap_or_default();
+        let mut nomes: Vec<String> = v.as_object().map(|o| o.keys().cloned().collect()).unwrap_or_default();
+        nomes.sort_unstable();
         Ok((v, nomes))
     }
 }

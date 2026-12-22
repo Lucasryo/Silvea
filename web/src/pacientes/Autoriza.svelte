@@ -45,7 +45,7 @@
 </script>
 
 <ul>
-  {#each AUTORIZA as q (q.v)}
+  {#each AUTORIZA.filter((q) => q.v !== 'gravacao' || sessao.tem('consulta_falada') || c?.atual.gravacao) as q (q.v)}
     {const x = $derived(c?.atual[q.v])}
     <li><button disabled={!c || (!pode && !x)} onclick={(e) => { erro = ''; pop = { q, de: origemDe(e) }; }}>
       <i class={{ sim: x?.aceita, nao: x && !x.aceita }}><Icone nome={x ? (x.aceita ? 'certo' : 'x') : 'duvida'} t={18} /></i>

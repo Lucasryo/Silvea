@@ -15,6 +15,8 @@
   import { alta, diaLongo, saudacao } from '../nucleo/tempo';
   import { primeiro } from '../nucleo/texto';
   import type { Compromisso, Id } from '../nucleo/tipos';
+  import Balanco from '../painel/Balanco.svelte';
+  import Chegada from '../painel/Chegada.svelte';
   import Clinica from '../painel/Clinica.svelte';
   import Decisoes from '../painel/Decisoes.svelte';
   import Dinheiro from '../painel/Dinheiro.svelte';
@@ -78,6 +80,7 @@
     <h1>{p?.frase ?? 'Vendo como está o dia'}</h1>
   </header>
 
+  {#if !sessao.clinica?.suspensa && sessao.pode('ConfigurarModulos') && sessao.pode('GerenciarUsuarios')}<Chegada />{/if}
   {#if p}
     {#each mural as a (a.id)}
       <article class="mural sobe"><Icone nome="alfinete" /><div class="cresce"><b>{a.titulo}</b><p>{a.texto}</p><small>{a.de.nome}</small></div><button class="bt" onclick={() => leu(a)}>Li</button></article>
@@ -90,7 +93,7 @@
         <div class="pilha">{@render decide()}{@render anota()}</div>
       {:else}
         <div class="pilha">{@render decide()}</div>
-        <div class="pilha">{@render anota()}<Clinica v={p.na_clinica} {veio} onabre={horario} />{#if sessao.pode('VerFinanceiro')}<Dinheiro />{/if}</div>
+        <div class="pilha">{@render anota()}<Clinica v={p.na_clinica} {veio} onabre={horario} />{#if sessao.pode('VerFinanceiro')}<Dinheiro />{/if}{#if sessao.pode('VerIndicadores')}<Balanco />{/if}</div>
       {/if}
     </div>
     {#if !atende}<Faixas so={null} onabre={horario} />{/if}

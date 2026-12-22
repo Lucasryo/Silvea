@@ -1,0 +1,67 @@
+<script lang="ts">
+  import { ehErro, pede, recado } from '../nucleo/api';
+  import { avisos, festa } from '../nucleo/avisos.svelte';
+  import type { Origem } from '../pecas/lugar';
+  import Pop from '../pecas/Pop.svelte';
+
+  /** Trocar PIN ou senha. Sempre com a senha de agora: o computador do balcão pode estar aberto. */
+  const { que, de, onfecha }: { que: 'pin' | 'senha'; de: Origem; onfecha: () => void } = $props();
+  let atual = $state('');
+  let novo = $state('');
+  let ver = $state(false);
+  let erro = $state('');
+  let ondeErro = $state<'atual' | 'novo'>('novo');
+  let indo = $state(false);
+  const pin = $derived(que === 'pin');
+  /** O que falta, dito enquanto se escreve. */
+  const falta = $derived(pin ? (/^\d{4,6}$/.test(novo) ? (/^(\d)\1+$/.test(novo) || '0123456789876543210'.includes(novo) ? 'Fácil de adivinhar. Evite repetir ou seguir a ordem.' : '') : 'De 4 a 6 números.') : [...novo].length < 10 ? `Mais ${10 - [...novo].length} ${10 - [...novo].length === 1 ? 'letra' : 'letras'}. Uma frase curta é fácil de lembrar.` : novo === atual ? 'É a mesma de agora.' : '');
+  async function manda(e: SubmitEvent, fecha: () => void): Promise<void> {
+    e.preventDefault();
+    if (falta) return;
+    indo = true;
+    erro = '';
+    try {
+      await pede('PUT', pin ? '/eu/pin' : '/eu/senha', pin ? { senha: atual, pin: novo } : { atual, nova: novo });
+      festa.mostra(pin ? 'PIN pronto' : 'Senha trocada', pin ? 'É ele que assina e confirma por você.' : 'Os seus outros aparelhos saíram.');
+      avisos.mostra(pin ? 'O PIN novo já vale.' : 'A senha nova já vale.');
+      fecha();
+    } catch (x) {
+      ondeErro = ehErro(x, 'senha_errada') ? 'atual' : 'novo';
+      erro = recado(x);
+      if (ondeErro === 'atual') atual = '';
+    }
+    indo = false;
+  }
+</script>
+
+<Pop titulo={pin ? 'PIN novo' : 'Senha nova'} sub={pin ? 'O número que assina e confirma por você.' : 'Trocar tira você dos outros aparelhos.'} {de} largura={360} {onfecha}>
+  {#snippet children(fecha)}
+    <form class="pilha" onsubmit={(e) => manda(e, fecha)}>
+      <label class="campo"><span>A sua senha de agora</span><input class="entrada" type={ver ? 'text' : 'password'} autocomplete="current-password" required data-foco aria-invalid={Boolean(erro) && ondeErro === 'atual'} bind:value={atual} /></label>
+      <label class="campo"><span>{pin ? 'PIN novo' : 'Senha nova'}</span>
+        {#if pin}<input class="entrada pin" type={ver ? 'text' : 'password'} inputmode="numeric" autocomplete="off" maxlength="6" required value={novo} oninput={(e) => { novo = e.currentTarget.value.replace(/\D/g, ''); e.currentTarget.value = novo; }} />
+        {:else}<input class="entrada" type={ver ? 'text' : 'password'} autocomplete="new-password" maxlength="200" required bind:value={novo} />{/if}
+        <small class={['apoio', { ok: !falta }]}>{falta || 'Está bom.'}</small></label>
+      <label class="linha ver"><input type="checkbox" bind:checked={ver} />Mostrar o que escrevo</label>
+      {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
+      <button class="bt tinta todo" disabled={indo || Boolean(falta) || !atual}>{pin ? 'Guardar o PIN' : 'Trocar a senha'}</button>
+    </form>
+  {/snippet}
+</Pop>
+
+<style>
+  .pin {
+    letter-spacing: 0.4em;
+  }
+  .ver {
+    min-height: 44px;
+  }
+  input[type='checkbox'] {
+    width: 20px;
+    height: 20px;
+    accent-color: var(--tinta);
+  }
+  small.ok {
+    color: var(--feito);
+  }
+</style>

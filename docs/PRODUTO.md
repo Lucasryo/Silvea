@@ -107,11 +107,12 @@ O cliente escolheu o salte.app como referência de recurso e acabamento. Lido no
 | Segundo fator, aparelhos, PIN, permissão por cargo | acessos e PIN prontos, segundo fator na 0035 | certificado A1 que nem nós conseguimos usar |
 
 ### Consulta falada
-Com consentimento do paciente registrado antes de gravar, e um sinal visível enquanto grava. O texto sai separado por quem falou e vira rascunho nos títulos da evolução, cada frase ligada ao trecho de onde veio. Nada entra na evolução sem a pessoa aceitar. O áudio é apagado depois que a pessoa encerra, salvo decisão da clínica. A gravação não vai para serviço nenhum que a clínica não tenha ligado.
+Com consentimento do paciente registrado antes de gravar, e um sinal visível enquanto grava. O texto sai separado por quem falou e vira rascunho nos títulos da evolução, cada frase ligada ao trecho de onde veio. Nada entra na evolução sem a pessoa aceitar. O som nunca é guardado: vira texto num servidor da própria instalação e some na hora. O texto da conversa some sete dias depois de encerrar o atendimento, ou trinta dias depois se ele ficar aberto, e dá para apagar na hora.
 O que chama atenção na conversa ("disse que o remédio não adiantou, e na outra consulta contou que dorme mal") aparece como **lembrete com a fonte**, nunca como diagnóstico.
 
 ### IA
 Um lugar só, `servidor/crates/ia`, com o fornecedor atrás de uma porta trocável e a chave fora do banco. Sem chave, o que é por regra continua funcionando e a tela não promete o que não há. Cada pedido grava quem pediu, o que foi visto, a sugestão, o que a pessoa fez com ela, o tempo e o custo, com teto por clínica. Três níveis por assunto: só sugere, prepara e espera o sim, faz sozinha (nunca para o que é clínico nem para dinheiro). Vai para fora só o mínimo, sem nome nem CPF, e só com o módulo ligado pela clínica.
+O que volta é conferido por regra antes de a pessoa ver: número que ninguém disse, "não" que sumiu, palavra que não estava na conversa e linha sem origem vêm marcados e desligados. O fornecedor pode reter o que recebe por até 30 dias; a tela diz isso antes de ligar, e o contrato de dados passa por advogado antes da primeira clínica.
 
 ### Comercial
 Contato que chega (WhatsApp, site, indicação) vira cartão num funil com valor por etapa; quem marca vira paciente sem redigitar. Recuperação de falta, retorno vencido, orçamento parado e aniversário são listas do dia com a mensagem pronta. Só recebe campanha quem autorizou, e sair leva um toque.

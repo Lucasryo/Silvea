@@ -42,6 +42,7 @@ for (const chave of Object.keys(m).filter((k) => m[k].isDynamicEntry && k !== 's
   linha(chave, soma(novos), CADA);
 }
 linha('celular do paciente, inteiro', pesa('p/index.html') + soma(junto('p/index.html')), CADA);
+linha('plataforma, inteira', pesa('plataforma/index.html') + soma(junto('plataforma/index.html')), CADA);
 for (const e of Object.values(m)) {
   if (e.file.endsWith('.woff2')) linha('fonte', pesa(e.file), FONTE);
   if (e.file.endsWith('.bin')) linha(`modelo ${e.src}`, pesa(e.file), e.src?.includes('pele') ? PELE : 0);

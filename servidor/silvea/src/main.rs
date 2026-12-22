@@ -66,11 +66,13 @@ async fn main() -> Result<(), Box<dyn Error>> {
         cookie_seguro: le("SILVEA_COOKIE_SEGURO", true)?,
         banco_url,
     };
+    let ia = ia::do_ambiente()?;
     let banco = conecta(PgConnectOptions::from_str(&config.banco_url)?, config.conexoes).await?;
     let app = App::novo(config, banco);
     tokio::spawn(eventos::ouve(app.clone()));
     tokio::spawn(avisa_recusas(app.clone()));
     tokio::spawn(relatorios::fecha_os_dias(app.clone()));
+    tokio::spawn(ia::limpa_conversas(app.clone()));
 
     // Resposta curta sai na hora, sem esperar encher um pacote.
     let porta = TcpListener::bind(("0.0.0.0", le("SILVEA_PORTA", 8081)?)).await?.tap_io(|c| {
@@ -80,7 +82,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let web = env::var("SILVEA_WEB").unwrap_or_else(|_| "../web/dist".into());
     // `into_make_service` importa: sem ele o axum copia a tabela de rotas inteira a cada conexão, uns 100 KB por
     // tela aberta, e piora a cada rota nova.
-    let servico = rotas::todas(app.clone(), &web).into_make_service();
+    let servico = rotas::todas(app.clone(), &web, ia).into_make_service();
     axum::serve(porta, servico).with_graceful_shutdown(ate_parar(app.clone())).await?;
     app.banco.close().await;
     Ok(())

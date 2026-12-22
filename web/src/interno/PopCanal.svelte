@@ -46,8 +46,8 @@
     try {
       const c = canal ? await pede<Canal>('PATCH', `/recados/canais/${canal.id}`, { versao: canal.versao, nome: nome.trim(), pessoas: dentro }) : await pede<Canal>('POST', '/recados/canais', { id: uuid7(), nome: nome.trim(), pessoas: dentro }, { repete: true });
       await conversas.busca();
-      fecha();
       avisos.mostra(canal ? 'Conversa mudada.' : 'Conversa criada.');
+      fecha();
       if (dentro.includes(sessao.eu!.usuario.id)) onabre(c.id);
     } catch (e) {
       erro = recado(e);

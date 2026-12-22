@@ -20,7 +20,7 @@
   import Vazio from '../pecas/Vazio.svelte';
 
   type Aba = 'conversas' | 'tarefas' | 'passagem' | 'mural';
-  const ABAS: { v: Aba; t: string }[] = [{ v: 'conversas', t: 'Conversas' }, { v: 'tarefas', t: 'Tarefas' }, { v: 'passagem', t: 'Passagem do dia' }, { v: 'mural', t: 'Mural' }];
+  const ABAS: { v: Aba; t: string }[] = [{ v: 'conversas', t: 'Conversas' }, { v: 'tarefas', t: 'Tarefas' }, { v: 'passagem', t: 'Passagem' }, { v: 'mural', t: 'Mural' }];
   const aba = $derived(ABAS.find((a) => a.v === rota.pedacos[1])?.v ?? 'conversas');
   let largo = $state(innerWidth > 900);
   if (!conversas.canais) void conversas.busca();

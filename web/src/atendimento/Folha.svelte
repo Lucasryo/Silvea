@@ -11,6 +11,9 @@
   import { aoVivo, sessao } from '../nucleo/sessao.svelte';
   import { alta, anos, diaCheio, diaLongo, horaDe, idade, partes, somaDias, duracao } from '../nucleo/tempo';
   import { primeiro, semAcento } from '../nucleo/texto';
+  import { ia } from '../ia/pede.svelte';
+  import { semTitulos } from '../ia/rascunho';
+  import type { OGravador } from '../ia/gravador.svelte';
   import type { Atendimento, Frase, PassoDaLinha, RespostasDele } from '../nucleo/tipos';
   import Gota from '../pecas/Gota.svelte';
   import Icone from '../pecas/Icone.svelte';
@@ -51,6 +54,8 @@
     | { q: 'alergia'; sub?: string; de: Origem }
     | { q: 'retorno'; a: Achado | null; dias: number; de: Origem }
     | { q: 'modelos' | 'frases' | 'ultima' | 'contou' | 'encerrar' | 'falta' | 'adendo'; de: Origem }
+    | { q: 'ouvir'; de: Origem }
+    | { q: 'organiza'; gravacao?: string; de?: Origem }
     | { q: 'conflito' };
   let pop = $state.raw<Aberto | null>(null);
   const fecha = (): void => void (pop = null);
@@ -64,7 +69,27 @@
     corpoFalhou = false;
     import('../corpo/Corpo.svelte').then((m) => (Corpo3d = m.default), () => (corpoFalhou = true));
   }
+  /** A IA só aparece onde a clínica ligou e este servidor tem. O que ela usa vem depois da folha. */
+  const organiza = $derived(f.minha && sessao.tem('ia_escrita') && ia.pronta);
+  let ouvido = $state.raw<OGravador | null>(null);
+  /** A conversa ouvida antes, para quem fechou a tela no meio ou quer rever. */
+  let conversa = $state('');
+  const escuta = $derived(organiza && sessao.tem('consulta_falada') && ia.s?.ouvido && ouvido);
+  $effect(() => {
+    if (escuta && ouvido?.pronta?.atendimento === a.id) {
+      conversa = ouvido.pronta.id;
+      pop = { q: 'organiza', gravacao: conversa };
+      ouvido.pronta = null;
+    }
+  });
   onMount(() => {
+    if (f.minha && sessao.tem('ia_escrita')) {
+      ia.busca().catch(() => {});
+      if (sessao.tem('consulta_falada')) {
+        import('../ia/gravador.svelte').then((m) => (ouvido = m.gravador), () => {});
+        le<{ id: string; pedacos: unknown[] } | null>(`/atendimentos/${a.id}/gravacoes`).then((c) => (conversa = c?.pedacos.length ? c.id : ''), () => {});
+      }
+    }
     if (f.minha) lerFrases().catch(() => {});
     lerContou();
     linhaDe(a.paciente.id).then((l) => {
@@ -201,6 +226,9 @@
             {#if passos.length}<button class="bt solto" onclick={(e) => (pop = { q: 'ultima', de: origemDe(e) })}><Icone nome="copia" t={18} />Copiar a última</button>{/if}
             <button class="bt solto" onclick={(e) => (pop = { q: 'modelos', de: origemDe(e) })}><Icone nome="receita" t={18} />Modelos</button>
             <button class="bt solto" title="Ou digite / no texto" onclick={(e) => (pop = { q: 'frases', de: origemDe(e) })}><b>/</b>Frases</button>
+            {#if escuta && !escuta.id}<button class="bt solto" onclick={(e) => (pop = { q: 'ouvir', de: origemDe(e) })}><Gota t={18} />Ouvir a consulta</button>{/if}
+            {#if escuta && conversa && !escuta.id}<button class="bt solto sobe" onclick={(e) => (pop = { q: 'organiza', gravacao: conversa, de: origemDe(e) })}><Icone nome="conversa" t={18} />Do que foi dito</button>{/if}
+            {#if organiza && semTitulos(f.texto).length > 20}<button class="bt solto sobe" onclick={(e) => (pop = { q: 'organiza', de: origemDe(e) })}><Gota t={18} />Organizar</button>{/if}
             <span class={['salvo', f.estado]} role="status">{#if f.estado === 'sem_conexao'}<Icone nome="semrede" t={16} />{/if}{salvo}{#if f.outro && !pop}<button class="bt link" onclick={() => (pop = { q: 'conflito' })}>Resolver</button>{/if}</span>
             {#if nLacunas}<button class="bt lac sobe" title="F2 leva para a próxima" onclick={() => escrita?.lacuna()}>{nLacunas === 1 ? '1 lacuna' : `${nLacunas} lacunas`}<kbd>F2</kbd></button>{/if}
           </div>
@@ -267,6 +295,11 @@
 {:else if pop?.q === 'modelos' || pop?.q === 'frases'}
   <PopTexto q={pop.q} de={pop.de} {frases} prontas={FRASES} selecao={escrita?.selecao() ?? ''} temTexto={Object.values(parte).some(Boolean)} onfecha={fecha} onmudou={lerFrases} onfrase={(t) => escrita?.insere(t)}
     onmodelo={(t) => { const m = conteudo(t); let n = f.texto; for (const x of PARTES) if (m[x.k]) n = juntaParte(n, x.k, m[x.k]); escrita?.tudo(n); setTimeout(() => escrita?.lacuna(), 50); }} />
+{:else if pop?.q === 'ouvir'}
+  {#await import('../ia/PopOuvir.svelte') then { default: PopOuvir }}<PopOuvir atendimento={a.id} nome={primeiro(nome)} de={(pop as { de: Origem }).de} onfecha={fecha} />{/await}
+{:else if pop?.q === 'organiza'}
+  {const g = $derived(pop.gravacao)}{const de = $derived(pop.de)}
+  {#await import('../ia/PopRascunho.svelte') then { default: PopRascunho }}<PopRascunho atendimento={a.id} texto={f.texto} gravacao={g} {de} onfecha={fecha} onaplica={(t) => escrita?.tudo(t)} onapaga={() => (conversa = '')} />{/await}
 {:else if pop?.q === 'conflito' && f.outro}
   <PopConflito {f} onfecha={fecha} />
 {:else if pop?.q === 'falta'}

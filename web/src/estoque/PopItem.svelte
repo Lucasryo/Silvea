@@ -43,19 +43,21 @@
   const depois = $derived(n === null ? null : tipo === 'entrada' ? item.saldo + n : tipo === 'contagem' ? (lote ? item.saldo - (conhecido?.saldo ?? 0) + n : n) : item.saldo - n);
   const dizDia = (q: string): string => `${alta(diaFalado(partes(q, sessao.fuso).dia, sessao.hoje))}, ${horaDe(q, sessao.fuso)}`;
 
-  type Movido = { item: ItemEstoque; movimentos: { lote: string; quantidade: number }[] };
+  /** O item já mudado, com o que saiu ou entrou de cada lote. */
+  type Movido = ItemEstoque & { movimentos: { lote: string; quantidade: number }[] };
+  // Daqui para baixo o cartão pode já ter fechado, e com ele o `item`: tudo sai da resposta do servidor.
   /** Desfazer conta de novo o lote mexido. O histórico guarda os dois passos. */
   async function volta(m: Movido): Promise<void> {
     try {
       const { itens } = await le<{ itens: ItemEstoque[] }>('/estoque');
-      const agora = itens.find((i) => i.id === item.id);
+      const agora = itens.find((i) => i.id === m.id);
       let ultimo: ItemEstoque | undefined;
       for (const x of m.movimentos) {
         const tem = agora?.lotes.find((l) => l.lote === x.lote)?.saldo ?? 0;
-        ultimo = (await pede<Movido>('POST', '/estoque/movimentos', { id: uuid7(), item_id: item.id, tipo: 'contagem', quantidade: Math.max(0, tem - x.quantidade), lote: x.lote, motivo: 'Desfeito logo depois de lançar' }, { repete: true })).item;
+        ultimo = await pede<Movido>('POST', '/estoque/movimentos', { id: uuid7(), item_id: m.id, tipo: 'contagem', quantidade: Math.max(0, tem - x.quantidade), lote: x.lote, motivo: 'Desfeito logo depois de lançar' }, { repete: true });
       }
       if (ultimo) onmudou(ultimo);
-      avisos.mostra(`${item.nome} voltou como estava.`);
+      avisos.mostra(`${m.nome} voltou como estava.`);
     } catch (e) {
       avisos.ruim(recado(e));
     }
@@ -69,11 +71,11 @@
     erro = '';
     try {
       const m = await pede<Movido>('POST', '/estoque/movimentos', { id, item_id: item.id, tipo, quantidade: n, ...(lote.trim() && { lote: lote.trim() }), ...(tipo === 'entrada' && vence && !conhecido && { vence_em: vence }), ...(tipo === 'uso' && destino && { destino }), ...(motivo.trim() && { motivo: motivo.trim() }) }, { repete: true });
-      onmudou(m.item);
-      fecha();
-      const q = plural(n, item.unidade, item.unidades);
+      const q = plural(n, m.unidade, m.unidades);
       const diz = tipo === 'uso' ? `Saíram ${q}` : tipo === 'entrada' ? `Entraram ${q}` : tipo === 'perda' ? `Perda de ${q}` : 'Contagem guardada';
-      avisos.mostra(`${diz}. ${plural(m.item.saldo, item.unidade, item.unidades)} de ${item.nome} na prateleira.`, m.movimentos.length ? () => void volta(m) : undefined);
+      avisos.mostra(`${diz}. ${plural(m.saldo, m.unidade, m.unidades)} de ${m.nome} na prateleira.`, m.movimentos.length ? () => void volta(m) : undefined);
+      onmudou(m);
+      fecha();
     } catch (x) {
       erro = recado(x);
       id = uuid7();

@@ -17,6 +17,10 @@ x-silvea: &silvea
     SILVEA_COOKIE_SEGURO: ${SILVEA_COOKIE_SEGURO:-true}
     SILVEA_CONEXOES: 20
     SILVEA_SIMULTANEOS: 256
+    SILVEA_IA_CHAVE: ${SILVEA_IA_CHAVE:-}
+    SILVEA_IA_MODELO: ${SILVEA_IA_MODELO:-}
+    SILVEA_IA_PRECOS: ${SILVEA_IA_PRECOS:-}
+    SILVEA_OUVIDO: ${SILVEA_OUVIDO:-}
   depends_on:
     banco: { condition: service_healthy }
     migrar: { condition: service_completed_successfully }

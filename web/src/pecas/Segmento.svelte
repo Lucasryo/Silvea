@@ -37,7 +37,7 @@
   }
   button {
     flex: 1;
-    min-height: 40px;
+    min-height: 44px;
     /* A área de toque passa da borda para dar os 44 pontos. */
     position: relative;
     padding: 0 16px;

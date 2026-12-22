@@ -37,8 +37,18 @@ class Sessao {
     this.#desvio = Math.abs(d) > 5000 ? d : 0;
     this.#anda();
   }
+  #como: Set<string> | null = null;
   pode(p: Permissao): boolean {
-    return this.#pode.has(p);
+    return (this.#como ?? this.#pode).has(p);
+  }
+  /** Responde como se fosse outra pessoa, só enquanto `faz` roda: serve para mostrar o que ela veria. */
+  como<T>(permissoes: string[], faz: () => T): T {
+    this.#como = new Set(permissoes);
+    try {
+      return faz();
+    } finally {
+      this.#como = null;
+    }
   }
   tem(modulo: string): boolean {
     return this.#modulos.has(modulo);

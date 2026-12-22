@@ -73,7 +73,8 @@
     void busca();
     let t: ReturnType<typeof setTimeout>;
     const a = aoVivo.ouve('mudou', (d) => {
-      if ((d as Mudou).tipo !== 'recado' || (d as Mudou).id !== id) return;
+      // Recado que virou tarefa, ou tarefa que terminou, também muda o que se lê aqui.
+      if ((d as Mudou).tipo !== 'tarefa' && ((d as Mudou).tipo !== 'recado' || (d as Mudou).id !== id)) return;
       clearTimeout(t);
       t = setTimeout(() => void busca(), 120 + Math.random() * 300);
     });

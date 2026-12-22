@@ -120,6 +120,7 @@
   </nav>
 
   <main id="tela" tabindex="-1">
+    {#if clinica.suspensa}<p class="so-leitura sem-papel" role="status"><Icone nome="cadeado" t={18} />A clínica está só para leitura. Nada se perdeu: dá para ler, imprimir e baixar.</p>{/if}
     {#if falhou}
       <Vazio titulo="A tela não abriu" texto="Pode ser a internet."><button class="bt tinta" onclick={() => location.reload()}>Tentar de novo</button></Vazio>
     {:else if Atual && raiz === atual?.raiz}{#key raiz}<Atual />{/key}{/if}
@@ -180,6 +181,15 @@
 {/if}
 
 <style>
+  .so-leitura {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 24px;
+    background: var(--atencao-suave);
+    color: var(--atencao);
+    font-weight: 600;
+  }
   .pula {
     position: fixed;
     left: 12px;

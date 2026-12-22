@@ -19,10 +19,11 @@
     erro = '';
     try {
       const n = item ? await pede<ItemEstoque>('PATCH', `/estoque/itens/${item.id}`, { versao: item.versao, ...corpo }) : await pede<ItemEstoque>('POST', '/estoque/itens', { id, ...corpo }, { repete: true });
-      onmudou(n, !item);
+      const era = item;
       fecha();
-      if (item && !n.ativo) avisos.mostra(`${n.nome} saiu da lista.`, () => void pede<ItemEstoque>('PATCH', `/estoque/itens/${n.id}`, { versao: n.versao, ativo: true }).then((x) => onmudou(x, false), (e: unknown) => avisos.ruim(recado(e))));
-      else avisos.mostra(item ? `${n.nome} guardado.` : `${n.nome} está na lista. Agora dê a primeira entrada.`);
+      onmudou(n, !era);
+      if (era && !n.ativo) avisos.mostra(`${n.nome} saiu da lista.`, () => void pede<ItemEstoque>('PATCH', `/estoque/itens/${n.id}`, { versao: n.versao, ativo: true }).then((x) => onmudou(x, false), (e: unknown) => avisos.ruim(recado(e))));
+      else avisos.mostra(era ? `${n.nome} guardado.` : `${n.nome} está na lista. Agora dê a primeira entrada.`);
     } catch (e) {
       erro = recado(e);
     }

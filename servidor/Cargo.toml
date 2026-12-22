@@ -19,6 +19,7 @@ operacao = { path = "crates/operacao" }
 documentos = { path = "crates/documentos" }
 plataforma = { path = "crates/plataforma" }
 relatorios = { path = "crates/relatorios" }
+ia = { path = "crates/ia" }
 apoio = { path = "crates/apoio" }
 
 argon2 = "0.6"

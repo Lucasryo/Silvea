@@ -7,6 +7,9 @@
   import { sessao } from '../nucleo/sessao.svelte';
   import { diaCheio } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
+  import { avisos } from '../nucleo/avisos.svelte';
+  import { ia } from '../ia/pede.svelte';
+  import Gota from '../pecas/Gota.svelte';
   import type { Lista } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
@@ -33,6 +36,7 @@
   const a = new Fonte(async () => (m ? { id: m.id, p: antesDe(p), r: await le<Relatorio>(chama(antesDe(p))) } : null));
   onMount(() => {
     void lista.busca();
+    if (sessao.tem('ia_numeros')) ia.busca().catch(() => {});
     return vigia(['caixa', 'producao', 'orcamento', 'opiniao', 'estoque'], () => m && void f.busca());
   });
   $effect(() => {
@@ -46,7 +50,7 @@
   const muda = $derived(r && antes?.r.total && i >= 0 ? contra(r.colunas[i]!.tipo, r.total?.[i] ?? null, antes.r.total[i] ?? null) : '');
   const vai = (id: string, x: Periodo, k: string): void => rota.vai(`/relatorios/${id}${busca({ de: x.de, ate: x.ate, quem: k })}`, true);
   const nomeDe = $derived(agenda.profissionais.find((x) => x.id === quem)?.nome);
-  type Aberto = { q: 'qual' | 'quando' | 'quem' | 'leva' | 'como'; de: Origem };
+  type Aberto = { q: 'qual' | 'quando' | 'quem' | 'leva' | 'como' | 'pergunta'; de: Origem };
   let pop = $state.raw<Aberto | null>(null);
   const abre = (x: Aberto['q']) => (e: MouseEvent): void => void (pop = { q: x, de: origemDe(e) });
   const some = (x: Aberto): void => void (pop === x && (pop = null));
@@ -58,6 +62,7 @@
       <button class="trecho" onclick={abre('qual')}>{m.nome}</button>, <button class="trecho" onclick={abre('quando')}>{dizPeriodo(p, sessao.hoje)}</button>{#if m.por_profissional && agenda.profissionais.length > 1}, <button class="trecho" onclick={abre('quem')}>{nomeDe ? `só ${nomeDe}` : 'toda a equipe'}</button>{/if}
     </h1>
     <div class="linha sem-papel">
+      {#if sessao.tem('ia_numeros') && ia.pronta}<button class="bt" onclick={abre('pergunta')}><Gota t={18} />Perguntar</button>{/if}
       <button class="bt" disabled={!r?.linhas.length} onclick={abre('leva')}><Icone nome="baixa" t={18} />Levar</button>
     </div>
   </header>
@@ -92,6 +97,15 @@
     {:else if x.q === 'quando'}<PopPeriodo {p} de={x.de} onescolhe={(n) => vai(m.id, n, quem)} onfecha={() => some(x)} />
     {:else if x.q === 'quem'}
       <Pop titulo="De quem?" largura={300} de={x.de} onfecha={() => some(x)}>{#snippet children(fecha)}<div class="lista">{#each [{ id: '', nome: 'Toda a equipe' }, ...agenda.profissionais] as k (k.id)}<button aria-pressed={k.id === quem} onclick={() => { vai(m.id, p, k.id); fecha(); }}>{k.nome}{#if k.id === quem}<Icone nome="certo" t={18} />{/if}</button>{/each}</div>{/snippet}</Pop>
+    {:else if x.q === 'pergunta'}
+      {#await import('../ia/PopPergunta.svelte') then { default: PopPergunta }}
+        <PopPergunta hoje={sessao.hoje} relatorios={modelos.map(({ id, nome, diz }) => ({ id, nome, diz }))} pessoas={agenda.profissionais.map(({ id, nome }) => ({ id, nome }))} de={x.de} onfecha={() => some(x)}
+          onabre={(e, desfez) => {
+            const volta = location.pathname + location.search;
+            vai(e.relatorio, e, e.quem ?? '');
+            avisos.mostra(`Entendi assim: ${e.porque.replace(/\.$/, '')}`, () => { desfez(); rota.vai(volta, true); }, 'Voltar');
+          }} />
+      {/await}
     {:else if x.q === 'como' && r}
       <Pop titulo="Como contamos" de={x.de} onfecha={() => some(x)}>{#snippet children()}<ul class="como">{#each r.definicoes as d (d)}<li>{d}</li>{/each}</ul>{/snippet}</Pop>
     {:else if x.q === 'leva' && r}

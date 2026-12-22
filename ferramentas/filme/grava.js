@@ -1,0 +1,39 @@
+// Quadro a quadro para vídeo: node grava.js saida.mp4 [quadros por segundo] [tempos para só espiar, como 1,8,20]
+const { chromium } = require('playwright');
+const { spawnSync } = require('child_process');
+const fs = require('fs');
+const http = require('http');
+const path = require('path');
+const [saida = 'silvea.mp4', fps = '30', espia] = process.argv.slice(2);
+const raiz = path.resolve(__dirname, '../..');
+const pasta = __dirname + '/quadros';
+(async () => {
+  const tipos = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png', '.woff2': 'font/woff2' };
+  const s = http.createServer((q, r) => fs.readFile(path.join(raiz, path.normalize(decodeURI(q.url.split('?')[0]))), (e, d) => { r.writeHead(e ? 404 : 200, { 'content-type': tipos[path.extname(q.url)] || '' }); r.end(d); })).listen(0, '127.0.0.1');
+  await new Promise((f) => s.once('listening', f));
+  fs.rmSync(pasta, { recursive: true, force: true }); fs.mkdirSync(pasta);
+  const b = await chromium.launch({ args: ['--no-proxy-server'] });
+  const abre = async () => {
+    const p = await b.newPage({ viewport: { width: 1920, height: 1080 } });
+    p.on('pageerror', (e) => console.log('QUEBROU', e.message));
+    await p.goto(`http://127.0.0.1:${s.address().port}/ferramentas/filme/index.html#grava`);
+    await p.evaluate(() => window.pronto);
+    return p;
+  };
+  const um = await abre();
+  const dura = await um.evaluate(() => window.DURA);
+  const lista = espia ? espia.split(',').map(Number) : Array.from({ length: Math.round(dura * fps) }, (_, i) => i / fps);
+  const paginas = espia ? [um] : [um, await abre(), await abre()];
+  let n = 0;
+  await Promise.all(paginas.map(async (p) => {
+    for (let i = n++; i < lista.length; i = n++) {
+      await p.evaluate((t) => { window.quadro(t); return new Promise((f) => requestAnimationFrame(() => f())); }, lista[i]);
+      await p.screenshot({ path: `${pasta}/${String(i).padStart(5, '0')}.jpg`, type: 'jpeg', quality: 95 });
+    }
+  }));
+  await b.close(); s.close();
+  if (espia) return;
+  const som = __dirname + '/som.wav';
+  const r = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', fps, '-i', pasta + '/%05d.jpg', ...(fs.existsSync(som) ? ['-i', som, '-c:a', 'aac', '-b:a', '192k', '-shortest'] : []), '-c:v', 'libx264', '-crf', '17', '-preset', 'medium', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', saida], { stdio: 'inherit' });
+  process.exitCode = r.status ?? 1;
+})();

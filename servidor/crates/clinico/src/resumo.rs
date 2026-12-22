@@ -18,6 +18,7 @@
 //! espaço, com as chaves em ordem de byte e número redondo sem casa decimal. Mudou a forma, muda o número no primeiro campo: resumo antigo
 //! continua conferindo com a forma antiga.
 
+use nucleo::ordem::ordenado;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use time::OffsetDateTime;
@@ -53,9 +54,7 @@ impl Conta {
         self.0.update("\n");
     }
     fn json(&mut self, nome: &str, v: &Value) {
-        let mut t = String::new();
-        ordenado(v, &mut t);
-        self.campo(nome, &t);
+        self.campo(nome, &ordenado(v));
     }
     fn fim(self) -> [u8; 32] {
         self.0.finalize().into()
@@ -94,42 +93,6 @@ pub fn de_infusao(
     c.json("itens", itens);
     c.json("avisos", avisos);
     c.fim()
-}
-
-/// JSON sem espaço e com as chaves em ordem, qualquer que seja a ordem em que chegaram.
-fn ordenado(v: &Value, s: &mut String) {
-    match v {
-        Value::Object(o) => {
-            let mut chaves: Vec<_> = o.iter().collect();
-            chaves.sort_unstable_by_key(|(k, _)| k.as_str());
-            s.push('{');
-            for (i, (k, v)) in chaves.into_iter().enumerate() {
-                if i > 0 {
-                    s.push(',');
-                }
-                s.push_str(&Value::from(k.as_str()).to_string());
-                s.push(':');
-                ordenado(v, s);
-            }
-            s.push('}');
-        }
-        Value::Array(l) => {
-            s.push('[');
-            for (i, v) in l.iter().enumerate() {
-                if i > 0 {
-                    s.push(',');
-                }
-                ordenado(v, s);
-            }
-            s.push(']');
-        }
-        // Conta redonda sai igual venha 6 ou 6.0: o banco guarda dos dois jeitos.
-        Value::Number(n) => match n.as_f64() {
-            Some(f) if n.is_f64() && f.fract() == 0.0 && f.abs() < 1e15 => s.push_str(&format!("{f:.0}")),
-            _ => s.push_str(&n.to_string()),
-        },
-        outro => s.push_str(&outro.to_string()),
-    }
 }
 
 /// Em hexadecimal, como aparece na tela e no papel.
@@ -181,9 +144,8 @@ mod testes {
 
     #[test]
     fn ordem_das_chaves_nao_muda() {
-        let (mut a, mut b) = (String::new(), String::new());
-        ordenado(&json!({"b": [1.0, 0.5], "a": {"d": null, "c": "é\"\n"}}), &mut a);
-        ordenado(&json!({"a": {"c": "é\"\n", "d": null}, "b": [1, 0.5]}), &mut b);
+        let a = ordenado(&json!({"b": [1.0, 0.5], "a": {"d": null, "c": "é\"\n"}}));
+        let b = ordenado(&json!({"a": {"c": "é\"\n", "d": null}, "b": [1, 0.5]}));
         assert_eq!(a, b);
         assert_eq!(a, r#"{"a":{"c":"é\"\n","d":null},"b":[1,0.5]}"#);
     }

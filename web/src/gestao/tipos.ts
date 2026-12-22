@@ -121,7 +121,7 @@ export interface SessaoAberta { id: Id; pessoa: Alguem & { cargo: Cargo }; apare
 export interface Acessos { sessoes: SessaoAberta[]; recusadas: { pessoa: Alguem | null; tentativas: number; presa: boolean; ultima_em: Instante }[] }
 export interface Marca { nome: string; subtitulo: string | null; cor: string; suave: string; logo: string | null; selo: boolean; endereco: string | null; cnpj: string | null; cnes: string | null; versao: number; tirado?: string[] }
 
-export type Finalidade = 'mensagens' | 'campanhas' | 'imagem' | 'pesquisa';
+export type Finalidade = 'mensagens' | 'campanhas' | 'imagem' | 'pesquisa' | 'gravacao';
 export interface Consentimento { id: Id; finalidade: Finalidade; aceita: boolean; origem: string; usuario: string | null; quando: Instante }
 /** Nulo é que ninguém perguntou, e não vale como sim. */
 export interface Consentimentos { atual: Record<Finalidade, Consentimento | null>; itens: Consentimento[] }
@@ -146,4 +146,4 @@ export interface ClinicaDaPlataforma {
   versao: number;
 }
 export interface Plano { id: string; nome: string; preco: Centavos; usuarios_ate: number | null }
-export interface RegistroPlataforma { id: Id; quando: Instante; acao: string; quem: string | null; clinica: string | null; detalhe: Record<string, unknown> | null }
+export interface RegistroPlataforma { id: Id; quando: Instante; acao: string; quem: string | null; clinica: { id: Id; nome: string } | null; detalhe: Record<string, unknown> | null }

@@ -16,8 +16,8 @@ export default defineConfig({
     modulePreload: { polyfill: false },
     manifest: true,
     reportCompressedSize: false,
-    // Duas portas: a equipe e, em /p, o celular do paciente, que não baixa nada do sistema.
-    rollupOptions: { input: { equipe: aqui('index.html'), paciente: aqui('p/index.html') } },
+    // Três portas: a equipe, o celular do paciente em /p e a plataforma. Uma não baixa nada da outra.
+    rollupOptions: { input: { equipe: aqui('index.html'), paciente: aqui('p/index.html'), plataforma: aqui('plataforma/index.html') } },
   },
   server: {
     allowedHosts: ['.localhost'],

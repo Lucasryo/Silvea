@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Topo from '../config/Topo.svelte';
   import { onMount } from 'svelte';
   import Chave from '../modulos/Chave.svelte';
   import PopModulo from '../modulos/PopModulo.svelte';
@@ -104,10 +105,9 @@
 </script>
 
 <div class="pagina">
-  <header class="linha larga quebra">
-    <div><h1>Ligue só o que a clínica usa</h1><p class="apoio">{todos.length ? resumo(todos) : 'Buscando os módulos'}</p></div>
+  <Topo titulo="Ligue só o que a clínica usa" sub={todos.length ? resumo(todos) : 'Buscando os módulos'}>
     <label class="busca"><Icone nome="busca" /><input class="entrada" type="search" placeholder="Buscar: faltas, Pix, foto" aria-label="Buscar módulo" bind:value={busca} /></label>
-  </header>
+  </Topo>
   {#if erro && !todos.length}<Vazio titulo="Não deu para buscar" texto={erro}><button class="bt tinta" onclick={carrega}>Tentar de novo</button></Vazio>{/if}
   {#if emTeste}
     {const m = $derived(emTeste)}
@@ -183,10 +183,6 @@
     display: grid;
     gap: 22px;
     align-content: start;
-  }
-  h1 + p {
-    margin-top: 8px;
-    font-size: 16px;
   }
   .busca {
     position: relative;

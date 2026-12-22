@@ -1,4 +1,5 @@
 import type { Registro } from '../gestao/tipos';
+import { hora, SEMANA } from '../nucleo/tempo';
 
 /** Cada registro vira uma frase com sujeito, verbo e de quem se trata. */
 const FEZ: Record<string, string> = {
@@ -7,7 +8,8 @@ const FEZ: Record<string, string> = {
   registrou_alergia: 'registrou uma alergia', retirou_alergia: 'retirou uma alergia', criou_receita: 'começou uma receita', apagou_receita: 'apagou o rascunho da receita', assinou_receita: 'assinou uma receita', cancelou_receita: 'cancelou uma receita',
   criou_infusao: 'começou uma folha de infusão', assinou_infusao: 'assinou a folha de infusão', checou_infusao: 'checou a infusão', corrigiu_checagem: 'corrigiu uma checagem', encerrou_infusao: 'encerrou a infusão', suspendeu_infusao: 'suspendeu a infusão',
   mudou_arcada: 'mudou a arcada', orcou_arcada: 'fez orçamento pela arcada', criou_documento: 'começou um documento', emitiu_documento: 'emitiu um documento', cancelou_documento: 'cancelou um documento', apagou_rascunho: 'apagou um rascunho', leu_documento: 'abriu um documento clínico', mudou_modelo: 'mudou um modelo de documento',
-  criou_link: 'criou um link para o celular do paciente', paciente_abriu_link: 'O paciente abriu o link', link_encerrado_por_erros: 'O link fechou depois de cinco datas erradas', paciente_assinou: 'O paciente assinou pelo celular', paciente_enviou_preconsulta: 'O paciente enviou a preparação da consulta', paciente_respondeu: 'O paciente respondeu ao orçamento',
+  criou_link: 'criou um link para o celular do paciente', paciente_abriu_link: 'abriu o link', link_encerrado_por_erros: 'fechou depois de cinco datas erradas', paciente_assinou: 'assinou pelo celular', paciente_enviou_preconsulta: 'enviou a preparação da consulta', paciente_respondeu: 'respondeu ao orçamento',
+  ouviu: 'ligou a escuta da consulta, com o sim do paciente', apagou_conversa: 'apagou uma conversa ouvida', ligou_ia: 'ligou a IA', desligou_ia: 'desligou a IA', consentimento: 'anotou o que o paciente autorizou',
   registrou_consentimento: 'anotou o que o paciente autorizou', conferiu_aviso: 'conferiu um aviso do paciente', conferiu_preconsulta: 'conferiu a preparação da consulta', mudou_a_situacao: 'mudou a situação do horário', chegou: 'registrou a chegada',
   bloqueou: 'bloqueou um horário', tirou_o_bloqueio: 'liberou um horário', entrou_na_espera: 'pôs alguém na espera', saiu_da_espera: 'tirou alguém da espera', criou_feriado: 'fechou um dia', tirou_feriado: 'reabriu um dia', mudou_o_horario: 'mudou o horário da clínica', mudou_a_ordem: 'mudou a ordem das regras',
   mudou_marca: 'mudou a marca da clínica', mudou_modulo: 'mudou um módulo', passou_o_dia: 'passou o dia', recebeu_o_dia: 'recebeu o dia', publicou: 'pôs um aviso no mural', baixou: 'baixou uma planilha', tratou: 'respondeu a uma opinião', mudou_acesso: 'mudou o acesso de alguém', mudou_pessoa: 'mudou os dados de alguém da equipe',
@@ -17,13 +19,29 @@ const COISA: Record<string, string> = { compromisso: 'o horário', paciente: 'a 
 export function frase(r: Pick<Registro, 'acao' | 'alvo'>): string {
   return FEZ[r.acao] ?? `${r.acao.replaceAll('_', ' ')}${COISA[r.alvo] ? ` ${COISA[r.alvo]}` : ''}`;
 }
+/** Quem fez. Sem usuário, foi o paciente pelo celular, o link ou o próprio sistema. */
+export const sujeito = (r: Pick<Registro, 'acao' | 'usuario'>): string => r.usuario?.nome ?? (r.acao.startsWith('paciente_') ? 'O paciente' : r.acao.startsWith('link_') ? 'O link' : 'O sistema');
+export interface Linha { r: Registro; n: number; quem: string }
+/** Dez vezes a mesma coisa em seguida contam uma história só. Entradas seguidas viram uma linha, com o nome de cada um. */
+export function linhas(l: Registro[], dia: (r: Registro) => string): Linha[] {
+  const s: (Linha & { nomes: string[] })[] = [];
+  for (const r of l) {
+    const u = s.at(-1);
+    const entrou = r.acao === 'entrou' && u?.r.acao === 'entrou';
+    if (u && dia(u.r) === dia(r) && (entrou || (u.r.acao === r.acao && u.r.alvo_id === r.alvo_id && u.r.usuario?.id === r.usuario?.id))) {
+      u.n++;
+      if (!u.nomes.includes(sujeito(r))) u.nomes.push(sujeito(r));
+    } else s.push({ r, n: 1, quem: '', nomes: [sujeito(r)] });
+  }
+  return s.map(({ r, n, nomes }) => ({ r, n, quem: nomes.length < 2 ? nomes[0]! : nomes.length < 4 ? `${nomes.slice(0, -1).join(', ')} e ${nomes.at(-1)}` : `${nomes.slice(0, 2).join(', ')} e mais ${nomes.length - 2}` }));
+}
 export type Tipo = 'saude' | 'agenda' | 'dinheiro' | 'acesso' | 'ajuste' | 'rotina';
 export const TIPOS: { v: Tipo; t: string }[] = [{ v: 'saude', t: 'prontuário e receitas' }, { v: 'agenda', t: 'agenda e ficha' }, { v: 'dinheiro', t: 'dinheiro' }, { v: 'acesso', t: 'entradas e acessos' }, { v: 'ajuste', t: 'ajustes da clínica' }, { v: 'rotina', t: 'rotina da equipe' }];
 export function tipo(r: Pick<Registro, 'acao' | 'alvo'>): Tipo {
   if (r.alvo === 'usuario') return 'acesso';
-  if (/prontuario|alergia|receita|infusao|arcada|atendimento/.test(r.acao) || ['receita', 'infusao', 'atendimento', 'documento', 'link'].includes(r.alvo)) return 'saude';
+  if (/prontuario|alergia|receita|infusao|arcada|atendimento|conversa/.test(r.acao) || ['receita', 'infusao', 'atendimento', 'documento', 'link'].includes(r.alvo)) return 'saude';
   if (['orcamento', 'caixa', 'repasse', 'procedimento', 'convenio', 'autorizacao', 'producao', 'glosa', 'meta', 'guia'].includes(r.alvo)) return 'dinheiro';
-  if (['clinica', 'modulo', 'regra', 'ajuste', 'modelo_documento', 'horario', 'feriado'].includes(r.alvo)) return 'ajuste';
+  if (['clinica', 'modulo', 'regra', 'ajuste', 'modelo_documento', 'horario', 'feriado', 'ia'].includes(r.alvo)) return 'ajuste';
   if (['canal', 'estoque', 'mensagem', 'tarefa', 'mural', 'passagem', 'opiniao', 'relatorio'].includes(r.alvo)) return 'rotina';
   return 'agenda';
 }
@@ -41,8 +59,9 @@ export function olhar(r: Pick<Registro, 'acao' | 'alvo' | 'detalhe'>, minuto: nu
 const CAMPO: Record<string, string> = { aparelho: 'Aparelho', de: 'De', para: 'Para', motivo: 'Motivo', nome: 'Nome', chave: 'O quê', situacao: 'Situação', quantidade: 'Quantidade', tipo: 'Tipo', finalidade: 'Assunto', aceita: 'Aceitou', avisos: 'Avisos', substancia: 'Substância', cargo: 'Cargo', texto: 'Texto', assunto: 'Assunto', de_min: 'De', ate_min: 'Até', valor: 'Valor', total: 'Total', mes: 'Mês', campos: 'Campos' };
 /** O detalhe em pares legíveis. Números de identificação não ajudam ninguém e ficam de fora. */
 export function detalhes(d: Registro['detalhe']): { nome: string; valor: string }[] {
-  const diz = (v: unknown): string => (v === true ? 'sim' : v === false ? 'não' : v === null || v === '' ? 'vazio' : Array.isArray(v) ? v.map(diz).filter(Boolean).join(', ') : typeof v === 'object' ? Object.entries(v as object).map(([k, x]) => `${(CAMPO[k] ?? k.replaceAll('_', ' ')).toLowerCase()} ${diz(x)}`).join(', ') : String(v));
+  const min = (v: unknown): string => (typeof v === 'number' ? hora(v) : '');
+  const diz = (v: unknown): string => (v === true ? 'sim' : v === false ? 'não' : v === null || v === '' ? 'vazio' : Array.isArray(v) ? v.map(diz).filter(Boolean).join(', ') : typeof v === 'object' ? 'de_min' in v && 'ate_min' in v ? `${'dia' in v && typeof v.dia === 'number' ? `${SEMANA[v.dia]} ` : ''}das ${min(v.de_min)} às ${min(v.ate_min)}` : Object.entries(v as object).map(([k, x]) => `${(CAMPO[k] ?? k.replaceAll('_', ' ')).toLowerCase()} ${diz(x)}`).join(', ') : String(v));
   return Object.entries(d ?? {})
     .filter(([k, v]) => !/(^|_)id$|^versao$/.test(k) && !/^[0-9a-f]{8}-[0-9a-f]{4}-/.test(String(v)))
-    .map(([k, v]) => ({ nome: CAMPO[k] ?? (k[0]!.toUpperCase() + k.slice(1)).replaceAll('_', ' '), valor: diz(v) }));
+    .map(([k, v]) => ({ nome: CAMPO[k] ?? (k[0]!.toUpperCase() + k.slice(1)).replaceAll('_', ' '), valor: /_min$/.test(k) && typeof v === 'number' ? hora(v) : diz(v) }));
 }

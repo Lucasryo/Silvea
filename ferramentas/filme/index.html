@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<title>Silvea, o filme</title>
+<style>
+  @font-face { font-family: Onest; src: url(../../web/src/fontes/onest.woff2); font-weight: 100 900; }
+  * { margin: 0; box-sizing: border-box; }
+  body { background: #fff; overflow: hidden; }
+  #palco { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: #fff; color: #1B1712; font-family: Onest, sans-serif; transform-origin: 0 0; }
+  #palco > * { position: absolute; }
+  #janela { overflow: hidden; background: #fff; }
+  #janela img { position: absolute; left: 0; top: 0; width: 1440px; height: 960px; transform-origin: 0 0; }
+  #ouro { position: absolute; inset: 0; background: #F9B52B; }
+  .frase { left: 0; width: 1920px; text-align: center; font-weight: 600; letter-spacing: -.028em; line-height: 1.1; }
+  .frase span { display: inline-block; white-space: pre; }
+  .miudo { left: 0; width: 1920px; bottom: 26px; text-align: center; font-size: 19px; color: #6B665D; }
+  #mao { width: 44px; height: 44px; left: -6px; top: -4px; filter: drop-shadow(0 4px 8px #1B171244); }
+  #toque { width: 120px; height: 120px; left: -60px; top: -60px; border-radius: 999px; border: 5px solid #F9B52B; }
+  #volta { right: 70px; top: 70px; width: 96px; height: 96px; }
+</style>
+<div id="palco">
+  <div id="sombra"></div>
+  <div id="janela"><div id="camera"></div><div id="ouro"></div></div>
+  <div id="toque"></div>
+  <svg id="mao" viewBox="0 0 24 24"><path d="M4 2.5 20 12l-7.2 1.6L9 20.5Z" fill="#1B1712" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>
+  <svg id="gota" viewBox="3 6.4 40 40" width="200" height="200"><g transform="rotate(42 24 26)"><path fill="#F9B52B" d="M24 2C24 2 41 17.5 41 29.5A17 17 0 0 1 7 29.5C7 17.5 24 2 24 2Z"/><path id="canal" d="M24 0C24 11 14.5 14 16 22.5S31 29 31.5 37C31.8 41.5 28 45 25 48" fill="none" stroke="#fff" stroke-width="4.4" pathLength="1" stroke-dasharray="1"/></g></svg>
+  <div id="frases"></div>
+  <p class="miudo" id="credito">Modelo do corpo: BodyParts3D, © DBCLS, CC BY-SA 2.1 JP. Pessoas e números de exemplo.</p>
+</div>
+<script src="telas/lugares.js"></script>
+<script src="filme.js"></script>
+</html>

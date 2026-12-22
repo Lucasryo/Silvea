@@ -13,6 +13,8 @@ export interface Clinica {
   suave: string;
   logo: string | null;
   fuso: string;
+  /** Contrato parado: tudo se lê, nada se grava. */
+  suspensa?: boolean;
 }
 export type Cargo = 'Recepcao' | 'Profissional' | 'Enfermagem' | 'Financeiro' | 'Gerencia';
 export type Permissao =

@@ -615,7 +615,7 @@ async fn guarda(
         let resumo = json!(Guardado { resumo: i.resumo.clone(), ajustes: i.ajustes.clone() });
         let prova =
             json!({ "mes": mes, "profissional_id": i.profissional.id, "resumo": resumo, "linhas": dela });
-        let hash = Sha256::digest(prova.to_string().as_bytes());
+        let hash = Sha256::digest(nucleo::ordem::ordenado(&prova).as_bytes());
         let hash: String = hash.iter().map(|b| format!("{b:02x}")).collect();
         let valor = i.resumo.a_receber;
         fechamentos

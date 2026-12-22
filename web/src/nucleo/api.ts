@@ -19,7 +19,12 @@ export class ErroApi extends Error {
 
 export const semConexao = (e: unknown): boolean => e instanceof ErroApi && e.codigo === 'sem_conexao';
 export const ehErro = (e: unknown, ...codigos: string[]): boolean => e instanceof ErroApi && codigos.includes(e.codigo);
-export const recado = (e: unknown): string => (e instanceof ErroApi ? e.message : 'Algo falhou aqui. Tente de novo.');
+export function recado(e: unknown): string {
+  if (e instanceof ErroApi) return e.message;
+  // Tropeço nosso, não do servidor: a pessoa lê o recado e o motivo fica no console para quem for consertar.
+  console.error(e);
+  return 'Algo falhou aqui. Tente de novo.';
+}
 
 type Metodo = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 export interface Opcoes {

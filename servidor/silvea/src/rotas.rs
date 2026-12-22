@@ -9,6 +9,7 @@ use axum::{
     response::IntoResponse,
     routing::get,
 };
+use ia::Ia;
 use nucleo::{App, Erro, limites::admite, vigia::vigia};
 use serde_json::{Value, json};
 use tower::{ServiceBuilder, util::MapRequestLayer};
@@ -26,7 +27,7 @@ use tower_http::{
 const CSP: &str = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; \
     worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 
-pub fn todas(app: App, web: &str) -> Router {
+pub fn todas(app: App, web: &str, ia: Ia) -> Router {
     let api = Router::new()
         .merge(identidade::rotas())
         .merge(agenda::rotas())
@@ -35,6 +36,7 @@ pub fn todas(app: App, web: &str) -> Router {
         .merge(operacao::rotas())
         .merge(documentos::rotas())
         .merge(relatorios::rotas())
+        .merge(ia::rotas(ia))
         .merge(plataforma::rotas(&app))
         .fallback(async || Erro::NaoEncontrado)
         .layer(from_fn_with_state(app.clone(), admite))
@@ -168,7 +170,9 @@ mod testes {
 
     #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
     async fn fila_da_senha_lotada_nao_atrasa_quem_ja_entrou(dono: PgPool) {
-        let b = std::sync::Arc::new(Banca::nova_com(dono, |app| todas(app, "/nao-existe")).await);
+        let b = std::sync::Arc::new(
+            Banca::nova_com(dono, |app| todas(app, "/nao-existe", Ia::nova(None, None))).await,
+        );
         let entradas: Vec<_> = (0..400)
             .map(|i| {
                 let b = b.clone();
@@ -199,7 +203,7 @@ mod testes {
 
     #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
     async fn painel_e_clinica_nao_se_misturam(dono: PgPool) {
-        let b = Banca::nova_com(dono, |app| todas(app, "/nao-existe")).await;
+        let b = Banca::nova_com(dono, |app| todas(app, "/nao-existe", Ia::nova(None, None))).await;
         let entra = json!({ "email": "a@b", "senha": "x" });
         for (rota, corpo) in
             [("/api/v1/plataforma/eu", None), ("/api/v1/plataforma/entrar", Some(entra.clone()))]
@@ -260,7 +264,7 @@ mod testes {
         use tower::ServiceExt;
         let mut guardada = None;
         let b = Banca::nova_com(dono, |app| {
-            let r = todas(app, "/nao-existe");
+            let r = todas(app, "/nao-existe", Ia::nova(None, None));
             guardada = Some(r.clone());
             r
         })

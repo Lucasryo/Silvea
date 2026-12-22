@@ -35,6 +35,7 @@ export const AUTORIZA: { v: Finalidade; t: string; pergunta: string }[] = [
   { v: 'campanhas', t: 'Campanhas', pergunta: 'Quer receber novidades e campanhas da clínica? Dá para sair quando quiser.' },
   { v: 'imagem', t: 'Uso de imagem', pergunta: 'Podemos fazer fotos do tratamento e guardar no prontuário?' },
   { v: 'pesquisa', t: 'Pesquisa', pergunta: 'Os dados podem ser usados em pesquisa, sem o nome aparecer?' },
+  { v: 'gravacao', t: 'Ouvir a consulta', pergunta: 'Pode deixar o computador ouvir a consulta e escrever as anotações? O som não fica guardado.' },
 ];
 
 /** O número vira (11) 90000-0004 enquanto a pessoa digita. */
