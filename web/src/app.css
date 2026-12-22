@@ -63,6 +63,13 @@
 }
 html {
   -webkit-text-size-adjust: 100%;
+  /* O cabeçalho fica preso no alto: quem anda com Tab não pode parar embaixo dele. */
+  scroll-padding: 72px 0 24px;
+}
+@media (max-width: 900px) {
+  html {
+    scroll-padding-bottom: 76px;
+  }
 }
 body {
   margin: 0;
@@ -128,6 +135,10 @@ button {
 }
 button:disabled {
   cursor: default;
+}
+::placeholder {
+  color: var(--tinta-3);
+  opacity: 1;
 }
 svg {
   display: block;
@@ -271,17 +282,19 @@ svg {
   .entrada {
     font-size: 16px;
   }
-  /* Botão miúdo no meio de outros: por fora continua miúdo, para o dedo tem o tamanho de sempre. */
-  .dedo {
-    position: relative;
-  }
-  .dedo::after {
-    content: '';
-    position: absolute;
-    inset: 50% -6px auto;
-    height: var(--alvo);
-    translate: 0 -50%;
-  }
+}
+/* Botão miúdo no meio de outros, e telefone que liga: por fora continua miúdo, para tocar tem o tamanho de sempre. */
+.dedo,
+a[href^='tel:']:not(.bt) {
+  position: relative;
+}
+.dedo::after,
+a[href^='tel:']:not(.bt)::after {
+  content: '';
+  position: absolute;
+  inset: 50% -6px auto;
+  height: var(--alvo);
+  translate: 0 -50%;
 }
 
 /* Cartões */
@@ -469,12 +482,15 @@ button.carta:hover:not(:disabled) {
   white-space: nowrap;
 }
 .rola {
+  /* Texto de leitor de tela é absoluto: sem isto ele escapa da caixa e alarga a página. */
+  position: relative;
   overflow: auto;
   overscroll-behavior: contain;
 }
 
 /* Escolha curta entre poucas. */
 .pilula {
+  min-width: var(--alvo);
   min-height: var(--alvo);
   padding: 0 12px;
   border: 1px solid var(--linha-forte);

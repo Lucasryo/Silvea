@@ -101,6 +101,8 @@
 
 <style>
   .rio {
+    /* O desenho segue a caixa, nunca o contrário: sem isto, virar o aparelho deixava a tela larga. */
+    contain: inline-size;
     min-width: 0;
   }
   .toque {

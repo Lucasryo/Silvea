@@ -189,6 +189,7 @@
     align-items: center;
     gap: 6px;
     max-width: 100%;
+    min-height: var(--alvo);
     margin: 0 -6px;
     padding: 1px 6px;
     border-radius: var(--r-p);

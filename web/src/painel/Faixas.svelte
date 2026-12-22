@@ -189,7 +189,11 @@
       padding: 0 4px;
       font-size: 12px;
       letter-spacing: -0.02em;
-      text-overflow: clip;
+    }
+  }
+  @container (max-width: 36px) {
+    .bloco span {
+      padding: 0 1px;
     }
   }
   .bloco:hover {

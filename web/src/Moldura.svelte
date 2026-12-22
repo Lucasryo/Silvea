@@ -142,7 +142,7 @@
   </nav>
 
   <header class="cabeca sem-papel">
-    <p class="onde">{#if mae}<a href="/{mae.raiz}" {@attach liga}>{mae.nome}</a><Icone nome="dir" t={14} />{/if}<b>{atual?.nome ?? ''}</b></p>
+    <p class="onde">{#if mae}<a class="dedo" href="/{mae.raiz}" {@attach liga}>{mae.nome}</a><Icone nome="dir" t={14} />{/if}<b>{atual?.nome ?? ''}</b></p>
     {#if busca}<button class="busca" onclick={(e) => abre('busca', e)}><Icone nome="busca" t={17} /><span class="cresce">Buscar ou fazer</span><kbd>Ctrl K</kbd></button>{/if}
     <button class="bt so voltar" aria-label="Voltar no tempo: o que foi feito e o que dá para desfazer" title="Voltar no tempo (Ctrl Z desfaz o último passo)" onclick={(e) => (passos.historia = { corte: null, de: origemDe(e) })}><Icone nome="historia" t={18} /></button>
     <button class="bt so sino" aria-label={sinos ? `Avisos: ${sinos}` : 'Avisos'} onclick={(e) => abre('sino', e)}><Icone nome="sino" t={18} />{#if sinos}<b>{sinos}</b>{/if}</button>
@@ -468,7 +468,7 @@
     align-items: center;
     gap: 11px;
     width: 100%;
-    min-height: 40px;
+    min-height: max(40px, var(--alvo));
     padding: 0 11px;
     border-radius: var(--r);
     font-weight: 550;
@@ -538,7 +538,7 @@
       align-content: center;
       gap: 3px;
       min-height: 56px;
-      min-width: 0;
+      min-width: 44px;
       color: var(--tinta-3);
       font-size: 11px;
       font-weight: 550;

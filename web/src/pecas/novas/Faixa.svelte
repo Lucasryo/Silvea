@@ -25,6 +25,17 @@
     min-width: 110px;
     flex: 0 1 230px;
   }
+  /* Aba, busca e botão não cabem lado a lado numa janela média: as abas ganham a própria linha antes das outras faixas. */
+  @media (min-width: 901px) and (max-width: 1100px) {
+    .faixa:has(> :global([role='tablist'])):has(> :global(.acha), > :global(.bt ~ .bt)) {
+      flex-wrap: wrap;
+      padding-top: 8px;
+    }
+    .faixa:has(> :global(.acha), > :global(.bt ~ .bt)) > :global([role='tablist']) {
+      order: 9;
+      flex: 1 1 100%;
+    }
+  }
   @media (max-width: 900px) {
     .faixa {
       flex-wrap: wrap;

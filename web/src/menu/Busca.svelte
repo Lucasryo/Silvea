@@ -170,6 +170,9 @@
     padding: 12px 0 14px;
     border-bottom: 1px solid var(--linha);
   }
+  .topo:focus-within {
+    border-color: var(--cor);
+  }
   input {
     flex: 1;
     min-width: 0;
@@ -225,7 +228,7 @@
     align-items: center;
     gap: 8px;
     min-height: 48px;
-    margin: 0 -22px -22px;
+    margin: 0 -18px -18px;
     padding: 7px 18px;
     border-top: 1px solid var(--linha);
     overflow-x: auto;

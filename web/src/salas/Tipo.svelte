@@ -122,12 +122,6 @@
     height: var(--alvo);
     border-radius: var(--r-p);
   }
-  /* As nove numa linha só, ao lado da tabela. */
-  @media (min-width: 1400px) {
-    .cores button {
-      width: 32px;
-    }
-  }
   .cores i {
     display: grid;
     place-items: center;
@@ -166,7 +160,7 @@
   .quem {
     display: flex;
     align-items: center;
-    min-height: 42px;
+    min-height: max(42px, var(--alvo));
     padding-right: 4px;
   }
   label:has([type='checkbox']) {
@@ -174,7 +168,7 @@
     flex: 1;
     align-items: center;
     gap: 10px;
-    min-height: 42px;
+    min-height: max(42px, var(--alvo));
     padding-left: 12px;
     cursor: pointer;
   }

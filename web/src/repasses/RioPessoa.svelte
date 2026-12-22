@@ -143,4 +143,14 @@
     line-height: 1.3;
     white-space: nowrap;
   }
+  /* No celular estreito o nome e o valor não cabem na mesma linha: o detalhe fica para o toque. */
+  @media (max-width: 380px) {
+    .cima {
+      flex-wrap: wrap;
+      gap: 0 8px;
+    }
+    .valor small {
+      display: none;
+    }
+  }
 </style>

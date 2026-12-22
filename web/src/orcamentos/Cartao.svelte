@@ -26,7 +26,7 @@
     {#if o.chance !== null}<Chance v={o.chance} onabre={(e) => onabre('chance', o, origemDe(e))} />{/if}
     <div class="acoes">
       {#if vivo}<button class="bt tinta" onclick={(e) => onresolve(origemDe(e))}>Registrar</button>
-      {:else if espera}<button class="bt" onclick={(e) => onabre('resposta', o, origemDe(e))}>Registrar resposta</button>
+      {:else if espera}<button class="bt" aria-label="Registrar resposta de {o.paciente.nome}" onclick={(e) => onabre('resposta', o, origemDe(e))}>Resposta</button>
       {:else if o.situacao === 'recusado'}<button class="bt" onclick={(e) => onabre('resposta', o, origemDe(e))}>{o.chamar_em ? `Chamar em ${diaCurto(o.chamar_em)}` : 'Mudou de ideia'}</button>
       {:else}<button class="bt" onclick={(e) => onabre('ver', o, origemDe(e))}>Ver</button>{/if}
       {#if o.situacao !== 'fechado'}<button class="bt so" title="Mensagem pronta" aria-label="Mensagem pronta para {o.paciente.nome}" onclick={(e) => onabre('conversa', o, origemDe(e))}><Icone nome="conversa" t={16} /></button>{/if}
@@ -111,11 +111,11 @@
     gap: 6px;
   }
   .acoes .bt {
-    min-height: 30px;
+    min-height: var(--alvo);
     font-size: 13px;
   }
   .acoes .so {
-    width: 32px;
+    width: var(--alvo);
   }
   .acoes .bt:first-child {
     flex: 1;
@@ -124,7 +124,7 @@
   @media (hover: hover) {
     .acoes {
       position: absolute;
-      inset: -2px -3px -2px auto;
+      inset: -4px -3px -4px auto;
       padding-left: 34px;
       background: linear-gradient(90deg, transparent, #fff 28px);
       opacity: 0;
@@ -132,9 +132,16 @@
       transition: opacity 160ms, transform 220ms var(--curva);
       pointer-events: none;
     }
-    .cartao:hover .acoes,
-    .cartao:focus-within .acoes,
-    .vivo .acoes {
+    /* A chance fica à direita e se toca: as ações entram pelo outro lado. */
+    .pe:has(> :global(button)) .acoes {
+      inset-inline: -3px auto;
+      padding: 0 24px 0 0;
+      background: linear-gradient(270deg, transparent, #fff 20px);
+      transform: translateX(-8px);
+    }
+    .cartao:hover .pe .acoes.acoes,
+    .cartao:focus-within .pe .acoes.acoes,
+    .vivo .pe .acoes.acoes {
       opacity: 1;
       transform: none;
       pointer-events: auto;

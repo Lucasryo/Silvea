@@ -23,7 +23,7 @@
 </script>
 
 <section class="bandeja" aria-labelledby="t-con">
-  <header><h2 id="t-con" class="cresce">{so ? 'Suas consultas de hoje' : 'Consultas de hoje'}</h2><a href="/agenda" {@attach liga}>Abrir a agenda<Icone nome="dir" t={14} /></a></header>
+  <header><h2 id="t-con" class="cresce">{so ? 'Suas consultas de hoje' : 'Consultas de hoje'}</h2><a class="dedo" href="/agenda" {@attach liga}>Abrir a agenda<Icone nome="dir" t={14} /></a></header>
   <div class="miolo">
     <div class="alto"><strong class="valor">{dia.length}</strong>
       <ul>{#each partes as p (p.t)}<li><i style:background={p.c}></i><b>{p.n}</b> {p.t}</li>{/each}</ul>
@@ -118,6 +118,7 @@
     color: var(--atencao);
   }
   .prox button.corta {
+    min-height: var(--alvo);
     text-align: left;
   }
   .prox span {

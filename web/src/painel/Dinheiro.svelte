@@ -39,7 +39,7 @@
 
 {#if s}
   <section class="bandeja" aria-labelledby="t-din">
-    <header><h2 id="t-din" class="cresce">Dinheiro de hoje</h2><a href={sessao.pode('VerIndicadores') ? '/direcao' : '/caixa'} {@attach liga}>{sessao.pode('VerIndicadores') ? 'Direção' : 'Caixa'}<Icone nome="dir" t={14} /></a></header>
+    <header><h2 id="t-din" class="cresce">Dinheiro de hoje</h2><a class="dedo" href={sessao.pode('VerIndicadores') ? '/direcao' : '/caixa'} {@attach liga}>{sessao.pode('VerIndicadores') ? 'Direção' : 'Caixa'}<Icone nome="dir" t={14} /></a></header>
     <div class="miolo">
       <div class="dois">
         <p><span>Entrou</span><strong class="valor">{@render dinheiro(s.entrou)}</strong></p>

@@ -288,6 +288,7 @@
   }
   .esq {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 18px;
   }
   .busca {
@@ -446,7 +447,7 @@
   }
   @media (max-width: 620px) {
     .favs {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
     .busca {
       flex-wrap: wrap;

@@ -37,6 +37,7 @@
   }
   button {
     flex: 1;
+    min-width: var(--alvo);
     min-height: calc(var(--alvo) - 4px);
     /* A área de toque passa da borda para dar os 44 pontos. */
     position: relative;
@@ -50,10 +51,15 @@
     white-space: nowrap;
     transition: background-color 180ms, color 180ms;
   }
+  @media (max-width: 360px) {
+    button {
+      padding: 0 8px;
+    }
+  }
   button::after {
     content: '';
     position: absolute;
-    inset: -2px 0;
+    inset: -3px 0;
   }
   [aria-checked='true'] {
     background: #fff;

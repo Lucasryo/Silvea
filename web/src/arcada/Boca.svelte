@@ -238,6 +238,7 @@
   }
   .esq {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     align-content: start;
     gap: 12px;
     padding: 22px 28px 16px;

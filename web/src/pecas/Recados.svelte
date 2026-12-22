@@ -149,6 +149,7 @@
   .faixa .fecha {
     display: grid;
     place-items: center;
+    flex: none;
     width: var(--alvo);
     padding: 0;
     color: #fff;

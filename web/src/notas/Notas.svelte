@@ -243,6 +243,11 @@
       padding-inline: 10px;
     }
   }
+  @media (max-width: 360px) {
+    .controle :global([role='radiogroup'] button) {
+      padding-inline: 5px;
+    }
+  }
   .recusa {
     display: flex;
     align-items: center;

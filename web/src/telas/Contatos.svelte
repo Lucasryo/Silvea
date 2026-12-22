@@ -174,6 +174,12 @@
     padding: 0 24px;
     border-bottom: 1px solid var(--linha);
   }
+  @media (max-width: 900px) {
+    .ferramentas {
+      margin: 0 -16px;
+      padding: 0 16px;
+    }
+  }
   .abas {
     align-self: stretch;
     border: 0;
