@@ -24,3 +24,12 @@ export function fitas(t: Tabela, reais: (v: number) => string): Fita[] {
     return { nome: String(l[0]), quantos: num(l[1]) ?? 0, preco: preco ?? 0, sobra: sobra ?? null, margem: num(l[7]), pedacos: pedacos.filter((p) => p.valor > 0), diz: [diz('Preço', preco), diz('repasse', repasse), diz('material', material), diz('taxa', taxa)].join(', '), tamanho: Math.max(preco ?? 0, gasto) };
   });
 }
+
+/** Uma hora de sala rende diferente em cada coisa. A frase compara quem mais deixa com quem menos deixa. */
+export function porHora(t: Tabela, reais: (v: number) => string): string {
+  const v = t.linhas.flatMap((l) => { const h = num(l[9]); return h === null ? [] : [{ nome: String(l[0]), h }]; }).sort((a, b) => b.h - a.h);
+  const [a, z] = [v[0], v.at(-1)];
+  if (!a || !z || v.length < 2 || a.h <= 0 || a.h === z.h) return '';
+  const inteiro = (n: number): string => reais(Math.round(n / 100) * 100);
+  return `Uma hora de sala com ${a.nome} deixa ${inteiro(a.h)}. Com ${z.nome}, ${z.h < 0 ? `tira ${inteiro(-z.h)}` : inteiro(z.h)}.`;
+}

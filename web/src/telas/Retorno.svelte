@@ -82,10 +82,10 @@
     <div class="motivos" role="group" aria-label="Por que voltaram">
       {#each d.grupos as g (g.tipo)}
         {const t = $derived(TIPOS[g.tipo])}
-        <button class={{ vez: tipo === g.tipo }} aria-pressed={tipo === g.tipo} onclick={() => { tipo = tipo === g.tipo ? null : g.tipo; mostra = 12; }}>
+        <button class={{ vez: tipo === g.tipo }} aria-pressed={g.quantos ? tipo === g.tipo : undefined} onclick={() => { if (!g.quantos) return rota.vai(t.vai); tipo = tipo === g.tipo ? null : g.tipo; mostra = 12; }}>
           <span class="linha"><i class={['t', g.tipo]}></i><b class="cresce">{t.t}</b><strong>{g.quantos}</strong></span>
           <small>{t.diz}.</small>
-          {#if g.recebido}<em>{reais(g.recebido)}</em>{/if}
+          {#if g.recebido}<em>{reais(g.recebido)}</em>{:else if !g.quantos}<em class="vai">{t.botao}</em>{/if}
         </button>
       {/each}
     </div>
@@ -99,7 +99,7 @@
             <tr><td><button class="quem" onclick={() => abre(c)}><Rosto nome={c.paciente ?? 'Paciente'} t={28} /><span><b>{c.paciente ?? 'Paciente'}</b>{#if c.profissional}<small>{c.profissional}</small>{/if}</span></button></td>
               <td class="larga-so"><span class="linha"><i class={['t', c.tipo]}></i>{TIPOS[c.tipo].t}</span></td>
               <td>{TIPOS[c.tipo].foi} em {diaCurto(partes(c.desde, sessao.fuso).dia)}</td><td>{diaCurto(partes(c.quando, sessao.fuso).dia)}</td>
-              {#if temValor}<td class="n">{c.recebido ? reais(c.recebido) : 'A receber'}</td>{/if}</tr>
+              {#if temValor}<td class="n">{#if c.recebido}{reais(c.recebido)}{:else}<span class="sem">nada lançado</span>{/if}</td>{/if}</tr>
           {/each}
         </tbody>
       </table>
@@ -335,6 +335,17 @@
     font-size: 13px;
     font-style: normal;
     font-weight: 550;
+  }
+  .vai {
+    color: var(--link);
+  }
+  .motivos button:hover .vai {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .sem {
+    color: var(--tinta-3);
+    font-size: 13px;
   }
   h2 {
     font-size: 15px;

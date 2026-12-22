@@ -27,7 +27,20 @@ from (select h.dia, p, sala, de, ('x' || substr(md5('h' || h.dia || p || de), 1,
         cross join unnest(array[480, 525, 570, 615, 660, 840, 885, 930, 975, 1020]) de
         cross join (select array_agg(nome order by nome) as nomes from pacientes
                     where clinica_id = clinica_atual() and nome not in ('Nair Coelho', 'Joana Tavares')) t
-      where ('x' || substr(md5('v' || h.dia || p || de), 1, 7))::bit(28)::int % 100 < cheia) x;
+      where ('x' || substr(md5('v' || h.dia || p || de), 1, 7))::bit(28)::int % 100 < cheia
+        -- Feriado que passou continua fechado.
+        and not exists (select 1 from bloqueios b where b.clinica_id = clinica_atual() and b.profissional_id is null and b.sala_id is null
+                          and b.inicio < (h.dia + 1)::timestamp at time zone 'America/Sao_Paulo' and b.fim > h.dia::timestamp at time zone 'America/Sao_Paulo')) x;
+-- Quem aparece no repasse esteve aqui naquele dia: uma das visitas já sorteadas passa a ser a dela, sem abrir horário novo.
+create temp table com_repasse on commit drop as
+select v.id, p.id as producao, p.paciente_id as pac, case when r.nome in ('Consulta', 'Retorno') then r.nome when r.nome = 'Eletrocardiograma' then 'Exame' else 'Procedimento' end as tipo
+from (select p.*, row_number() over (partition by p.dia, p.profissional_id order by p.id) as n from producao p where p.clinica_id = clinica_atual() and p.situacao <> 'cancelado'
+        and not exists (select 1 from compromissos c where c.clinica_id = p.clinica_id and c.id = p.compromisso_id and c.id not in (select id from historia))) p
+join procedimentos r on r.clinica_id = p.clinica_id and r.id = p.procedimento_id
+join (select h.*, row_number() over (partition by h.dia, h.p order by h.de) as n from historia h where h.situacao = 'finalizado' and h.s % 5 <> 1) v
+  on v.dia = p.dia and md5('lumiar/prof/' || v.p)::uuid = p.profissional_id and v.n = p.n;
+update historia h set pac = r.pac, tipo = r.tipo from com_repasse r where r.id = h.id;
+
 insert into compromissos (clinica_id, id, paciente_id, profissional_id, sala_id, tipo_id, inicio, fim, situacao, chegou_em, comecou_em, terminou_em,
                           motivo, criado_por, criado_em)
 select clinica_atual(), id, pac, md5('lumiar/prof/' || p)::uuid, md5('lumiar/' || sala)::uuid,
@@ -41,6 +54,17 @@ from historia
 where not exists (select 1 from compromissos c where c.clinica_id = clinica_atual() and not c.encaixe and c.situacao not in ('cancelado','faltou')
         and (c.profissional_id = md5('lumiar/prof/' || p)::uuid or c.sala_id = md5('lumiar/' || sala)::uuid) and tstzrange(c.inicio, c.fim) && tstzrange(i, i + interval '45 minutes'))
 on conflict (clinica_id, id) do nothing;
+
+-- O horário que já era de outra pessoa não aconteceu: nada do que vem abaixo fala dele.
+delete from historia h where not exists (select 1 from compromissos c where c.clinica_id = clinica_atual() and c.id = h.id);
+
+-- A linha do mês fechado só solta e prende de novo: a conta dela não muda.
+create temp table ligada on commit drop as
+select p.id, r.id as visita, p.fechamento_id, p.repasse_fixo from com_repasse r join producao p on p.clinica_id = clinica_atual() and p.id = r.producao
+join compromissos c on c.clinica_id = p.clinica_id and c.id = r.id and c.paciente_id = p.paciente_id where p.compromisso_id is null;
+update producao p set fechamento_id = null, repasse_fixo = false from ligada l where p.clinica_id = clinica_atual() and p.id = l.id and l.fechamento_id is not null;
+update producao p set compromisso_id = l.visita from ligada l where p.clinica_id = clinica_atual() and p.id = l.id;
+update producao p set fechamento_id = l.fechamento_id, repasse_fixo = l.repasse_fixo from ligada l where p.clinica_id = clinica_atual() and p.id = l.id and l.fechamento_id is not null;
 
 -- As próximas três semanas, mais vazias quanto mais longe: é daqui que sai quem pode adiantar quando uma vaga abre.
 insert into compromissos (clinica_id, id, paciente_id, profissional_id, sala_id, tipo_id, inicio, fim, situacao, criado_por, criado_em)
@@ -85,7 +109,9 @@ join (values ('marina', 0, 'Losartana 50 mg', 1, false, null, '1 comprimido de m
              ('davi', 1, 'Paracetamol 500 mg', 4, true, 5, '1 comprimido de 6 em 6 horas se tiver dor, por 5 dias', 20)) x(p, n, med, vezes, precisa, dias, como, qtd)
   on x.p = h.p and x.n = ('x' || substr(md5(h.p || h.pac), 1, 7))::bit(28)::int % case h.p when 'marina' then 4 else 2 end
 join medicamentos m on m.id = md5('med/' || x.med)::uuid
-where h.situacao = 'finalizado' and h.tipo <> 'Exame' and h.s % 3 < 2 on conflict do nothing;
+where h.situacao = 'finalizado' and h.tipo <> 'Exame' and h.s % 3 < 2
+  -- O prontuário das duas é contado à mão.
+  and h.pac not in (md5('lumiar/pac/Nair Coelho')::uuid, md5('lumiar/pac/Joana Tavares')::uuid) on conflict do nothing;
 
 -- O que foi escrito nessas consultas. Uma história por pessoa e por profissional: a primeira vez, a volta e o acompanhamento.
 create temp table contado (p text, n int, vez int, queixa text, exame text, conduta text, orienta text, orgao jsonb, marca jsonb) on commit drop;
@@ -121,7 +147,7 @@ select h.id, h.p, h.pac, h.i, 'Queixa' || e'\n' || t.queixa || e'\n\nExame\n' ||
        coalesce((select jsonb_agg(m || jsonb_build_object('id', md5('lumiar/marca/' || h.id)::uuid, 'desde', null, 'nota', null)) from jsonb_array_elements(t.marca) m), '[]') as marcas
 from (select h.*, ('x' || substr(md5(h.p || h.pac), 1, 7))::bit(28)::int % case h.p when 'marina' then 4 else 2 end as n, row_number() over (partition by h.p, h.pac order by h.i) as v
       from historia h join compromissos c on c.clinica_id = clinica_atual() and c.id = h.id
-      where h.p <> 'paula' and h.situacao = 'finalizado' and h.tipo <> 'Exame') h
+      where h.p <> 'paula' and h.situacao = 'finalizado' and h.tipo <> 'Exame' and h.pac not in (md5('lumiar/pac/Nair Coelho')::uuid, md5('lumiar/pac/Joana Tavares')::uuid)) h
 join contado t on t.p = h.p and t.n = h.n and t.vez = case when h.v < 4 then h.v else (array[0, 2, 3])[1 + (h.v - 4) % 3] end;
 insert into atendimentos (clinica_id, id, paciente_id, profissional_id, compromisso_id, situacao, texto, marcas, exame, comecou_em, encerrado_em, encerrado_por, resumo_hash)
 select clinica_atual(), md5('lumiar/atendimento/' || a.id)::uuid, a.pac, md5('lumiar/prof/' || a.p)::uuid, a.id, 'encerrado', a.texto, a.marcas, a.orgao,

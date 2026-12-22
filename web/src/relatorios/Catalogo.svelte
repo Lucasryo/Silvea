@@ -86,7 +86,9 @@
                 <ul class="miolo">
                   {#each x.v as m (m.id)}
                     {const y = $derived(previas.de(m.id, p))}
-                    {const muda = $derived(y?.v.valor ? compara(y.v, y.antes).replace(/ (que|a)$/, '') : '')}
+                    {const diz = $derived(y?.v.valor ? compara(y.v, y.antes).replace(/ (que|a)$/, '') : '')}
+                    <!-- Salto grande é melhor lido pelo número de antes. -->
+                    {const muda = $derived(diz.endsWith('foi') ? `era ${mostra(y!.v.tipo, y!.antes!.valor)}` : diz)}
                     <li><a href={para(m.id)} {@attach liga}>
                       <span class="nome"><b>{m.nome}</b><small>{m.diz}</small></span>
                       <span class="desenho" aria-hidden="true">{#each y?.perfil ?? [] as h, i (i)}<i style:--h={Math.max(0.05, h)} style:--i={i}></i>{/each}</span>

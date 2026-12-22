@@ -32,6 +32,9 @@
   let pop = $state<Aberto | null>(null);
   let filtro = $state('');
   let dias = $state(30);
+  /** Quem já veio não pede nada: aparecem os últimos, e o resto abre no toque. */
+  const CABE = 5;
+  let todos = $state<Passo | null>(null);
   let leva = $state<Contato | null>(null);
   let sobre = $state<Passo | null>(null);
   const quadro = new Fonte<Quadro>(() => le('/contatos/quadro'));
@@ -105,7 +108,7 @@
     {#if quadro.erro}<p class="erro" role="alert">{quadro.erro} <button class="bt link" onclick={quadro.busca}>Tentar de novo</button></p>{/if}
     {#if chama.length && !acha}
       <section class="fila" aria-label="Quem responder agora"><span class="linha"><i></i><b>{plural(chama.length, 'pessoa espera', 'pessoas esperam')} resposta</b></span>
-        {#each chama.slice(0, 4) as c (c.id)}{const p = $derived(porque(c, sessao.hoje, sessao.agora, sessao.fuso))}
+        {#each chama.slice(0, 5) as c (c.id)}{const p = $derived(porque(c, sessao.hoje, sessao.agora, sessao.fuso))}
           <button onclick={(e) => (pop = { q: 'contato', id: c.id, de: origemDe(e) })}><b>{c.nome}</b><small class={{ tarde: p.tarde }}>{p.t}</small></button>{/each}
       </section>
     {/if}
@@ -113,7 +116,10 @@
       <div class="quadro">
         {#each PASSOS as p (p.v)}
           {const col = $derived(quadro.dado.colunas.find((c) => c.passo === p.v))}
-          {const itens = $derived((col?.itens ?? []).filter(serve))}
+          {const achados = $derived((col?.itens ?? []).filter(serve))}
+          {const longa = $derived((p.v === 'veio' || p.v === 'perdido') && !acha && achados.length > CABE + 1)}
+          {const curta = $derived(longa && todos !== p.v)}
+          {const itens = $derived(curta ? achados.slice(0, CABE) : achados)}
           <section class={{ sobre: sobre === p.v, sai: p.v === 'perdido' }} aria-label={p.t} ondragover={(e) => { if (leva) { e.preventDefault(); sobre = p.v; } }} ondragleave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) sobre = null; }} ondrop={(e) => solta(p.v, e)}>
             <header><h2>{p.t}</h2><span>{col?.quantos ?? 0}</span>{#if col?.valor}<small>{reais(col.valor)}</small>{/if}</header>
             <ul>
@@ -128,10 +134,12 @@
                 </li>
               {:else}<li class="nada">{acha ? 'Ninguém com este nome aqui.' : p.vazio}</li>{/each}
             </ul>
-            {#if col && col.quantos > col.itens.length}<p class="miudo">Mostrando {col.itens.length} de {col.quantos}. Procure pelo nome para achar os outros.</p>{/if}
+            {#if longa}<button class="bt solto todo" aria-expanded={!curta} onclick={() => (todos = curta ? p.v : null)}>{curta ? `Mostrar mais ${achados.length - CABE}` : 'Mostrar menos'}</button>{/if}
+            {#if !curta && col && col.quantos > col.itens.length}<p class="miudo">Mostrando {col.itens.length} de {col.quantos}. Procure pelo nome para achar os outros.</p>{/if}
           </section>
         {/each}
       </div>
+      <p class="apoio">O valor é o preço do que a pessoa procura. No alto de cada coluna, a soma.</p>
     {/if}
   {/if}
 </div>
@@ -366,6 +374,8 @@
     }
     .quadro {
       grid-template-columns: repeat(5, 82vw);
+      align-items: start;
+      min-height: 0;
       scroll-snap-type: x mandatory;
     }
     .quadro > section {
