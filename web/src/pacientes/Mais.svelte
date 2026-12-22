@@ -11,7 +11,7 @@
 
   /** O que se faz com a ficha de vez em quando. O de todo dia está na faixa. */
   const { p, nome, de, onfecha, onmudou }: { p: Paciente; nome: string; de: Origem; onfecha: () => void; onmudou: (p: Paciente) => void } = $props();
-  type Q = '' | 'tarefa' | 'juntar' | 'levar' | 'viu';
+  type Q = '' | 'tarefa' | 'juntar' | 'levar' | 'viu' | 'mudou';
   let q = $state<Q>('');
   const eu = $derived({ id: p.id, nome });
   const itens = $derived(
@@ -23,6 +23,7 @@
         [sessao.tem('recados'), 'certo', 'Criar uma tarefa', 'tarefa'],
         [sessao.pode('EditarPaciente') && !p.junto_de, 'gente', 'Juntar com outra ficha', 'juntar'],
         [true, 'baixa', 'Levar tudo da ficha', 'levar'],
+        [true, 'historia', 'O que mudou nesta ficha', 'mudou'],
         [sessao.pode('VerAuditoria'), 'olho', 'Quem abriu o prontuário', 'viu'],
       ] as [boolean, NomeIcone, string, Q | (() => void)][]
     ).filter((x) => x[0]),
@@ -39,6 +40,7 @@
   </Pop>
 {:else if q === 'juntar'}{#await import('./PopJuntar.svelte') then { default: PopJuntar }}<PopJuntar fica={p.id} {nome} {de} {onfecha} onjuntou={(id) => (id === p.id ? void le<Paciente>(`/pacientes/${id}`).then(onmudou, () => {}) : rota.vai(`/pacientes/${id}`))} />{/await}
 {:else if q === 'levar'}{#await import('./PopLevar.svelte') then { default: PopLevar }}<PopLevar id={p.id} {nome} {de} {onfecha} />{/await}
+{:else if q === 'mudou'}{#await import('../desfazer/Historia.svelte') then { default: Historia }}<Pop titulo="O que mudou" sub={nome} tipo="gaveta" largura={460} {de} {onfecha}>{#snippet children()}<Historia filtro="paciente_id={p.id}" vazio="Nada mudou nesta ficha ainda." />{/snippet}</Pop>{/await}
 {:else if q === 'viu'}{#await import('./PopQuemViu.svelte') then { default: PopQuemViu }}<PopQuemViu id={p.id} {nome} {de} {onfecha} />{/await}
 {:else}{#await import('../interno/PopTarefa.svelte') then { default: PopTarefa }}<PopTarefa paciente={eu} {de} {onfecha} oncriou={() => {}} />{/await}{/if}
 

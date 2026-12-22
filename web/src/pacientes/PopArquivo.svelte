@@ -9,8 +9,6 @@
   import Icone from '../pecas/Icone.svelte';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
-  import Resultado from './Resultado.svelte';
-  import Retira from './Retira.svelte';
   import type { Anexo, TipoAnexo } from './exames';
 
   /** O papel grande de um lado, o que se faz com ele do outro. As setas passam para o próximo sem fechar. */
@@ -87,8 +85,8 @@
         {:else if erro}<p class="erro">{erro}</p>{:else}<span class="girando"><Icone nome="historia" /></span>{/if}
       </div>
       <aside>
-        {#if modo === 'resultado'}<Resultado id={paciente} anexo={a} onvolta={() => (modo = '')} onpronto={(x) => { onmudou(); avisos.mostra(`${x.nome} entrou na linha do tempo.`, () => void pede('POST', `/exames/${x.id}/retirar`, { versao: x.versao, motivo: 'Desfeito logo depois de guardar' }).then(onmudou, (e: unknown) => avisos.ruim(recado(e)))); fecha(); }} />
-        {:else if modo === 'retira'}<Retira acao="Retirar o arquivo" ideias={['É de outra pessoa', 'Está repetido', 'Enviado por engano']} onvolta={() => (modo = '')} onfaz={async (motivo) => { const x = a; const n = await pede<Anexo>('POST', `/anexos/${x.id}/excluir`, { versao: x.versao, motivo }); avisos.mostra('Arquivo retirado.', () => void pede('POST', `/anexos/${x.id}/voltar`, { versao: n.versao }).then(onmudou, (e: unknown) => avisos.ruim(recado(e)))); onmudou(); fecha(); }} />
+        {#if modo === 'resultado'}{#await import('./Resultado.svelte') then { default: Resultado }}<Resultado id={paciente} anexo={a} onvolta={() => (modo = '')} onpronto={(x) => { onmudou(); avisos.mostra(`${x.nome} entrou na linha do tempo.`, () => void pede('POST', `/exames/${x.id}/retirar`, { versao: x.versao, motivo: 'Desfeito logo depois de guardar' }).then(onmudou, (e: unknown) => avisos.ruim(recado(e)))); fecha(); }} />{/await}
+        {:else if modo === 'retira'}{#await import('./Retira.svelte') then { default: Retira }}<Retira acao="Retirar o arquivo" ideias={['É de outra pessoa', 'Está repetido', 'Enviado por engano']} onvolta={() => (modo = '')} onfaz={async (motivo) => { const x = a; const n = await pede<Anexo>('POST', `/anexos/${x.id}/excluir`, { versao: x.versao, motivo }); avisos.mostra('Arquivo retirado.', () => void pede('POST', `/anexos/${x.id}/voltar`, { versao: n.versao }).then(onmudou, (e: unknown) => avisos.ruim(recado(e)))); onmudou(); fecha(); }} />{/await}
         {:else}
           <div class="pilha">
             {#if a.excluido_em}<p class="nota">Retirado: {a.excluido_motivo}</p><button class="bt tinta todo" onclick={() => pede('POST', `/anexos/${a.id}/voltar`, { versao: a.versao }).then(() => { onmudou(); avisos.mostra('Arquivo de volta.'); fecha(); }, (e: unknown) => avisos.ruim(recado(e)))}>Trazer de volta</button>
