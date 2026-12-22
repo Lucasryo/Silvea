@@ -22,7 +22,7 @@ async fn mexe(b: &Banca, c: Value) -> (S, Value) {
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn da_entrada_a_contagem(dono: PgPool) {
-    let b = Banca::nova(dono, operacao::rotas()).await;
+    let b = Banca::com_motor(dono, operacao::rotas(), operacao::area()).await;
     let i = item(&b, 0).await;
     let id = &i["id"];
     assert_eq!((&i["saldo"], &i["pedir"]), (&json!(0), &json!(true)));
@@ -77,7 +77,7 @@ async fn da_entrada_a_contagem(dono: PgPool) {
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn lote_vencido_nao_sai(dono: PgPool) {
-    let b = Banca::nova(dono, operacao::rotas()).await;
+    let b = Banca::com_motor(dono, operacao::rotas(), operacao::area()).await;
     let i = item(&b, 0).await;
     let c = json!({ "item_id": i["id"], "tipo": "entrada", "quantidade": 20, "lote": "V", "vence_em": "2036-01-01" });
     mexe(&b, c).await;
@@ -98,7 +98,7 @@ async fn lote_vencido_nao_sai(dono: PgPool) {
 /// Trinta usos juntos de um estoque de vinte: passam vinte, e o saldo termina em zero, nunca abaixo.
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn usos_ao_mesmo_tempo_nao_deixam_negativo(dono: PgPool) {
-    let b = Arc::new(Banca::nova(dono, operacao::rotas()).await);
+    let b = Arc::new(Banca::com_motor(dono, operacao::rotas(), operacao::area()).await);
     let id = item(&b, 0).await["id"].clone();
     for (lote, n) in [("A", 7), ("B", 13)] {
         mexe(&b, json!({ "item_id": id, "tipo": "entrada", "quantidade": n, "lote": lote })).await;
@@ -125,7 +125,7 @@ async fn usos_ao_mesmo_tempo_nao_deixam_negativo(dono: PgPool) {
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn servidor_nao_escreve_saldo(dono: PgPool) {
-    let b = Banca::nova(dono, operacao::rotas()).await;
+    let b = Banca::com_motor(dono, operacao::rotas(), operacao::area()).await;
     let id = item(&b, 0).await["id"].clone();
     mexe(&b, json!({ "item_id": id, "tipo": "entrada", "quantidade": 5 })).await;
     for sql in [
@@ -141,7 +141,7 @@ async fn servidor_nao_escreve_saldo(dono: PgPool) {
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn vizinho_permissao_e_modulo(dono: PgPool) {
-    let b = Banca::nova(dono, operacao::rotas()).await;
+    let b = Banca::com_motor(dono, operacao::rotas(), operacao::area()).await;
     let i = item(&b, 1).await;
     let (rota, muda) =
         (format!("/estoque/itens/{}", i["id"].as_str().unwrap()), json!({ "versao": 1, "passo": 10 }));

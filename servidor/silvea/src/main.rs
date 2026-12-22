@@ -1,6 +1,13 @@
 //! O programa que vai para o servidor. `silvea migrar` atualiza o banco, `silvea` atende, `silvea pronto` diz se já
 //! dá para mandar gente e `silvea plataforma` cria quem cuida das clínicas.
 
+#[cfg(test)]
+mod cobertura;
+mod comercio;
+mod fichas;
+#[cfg(test)]
+mod juntos;
+mod online;
 mod rotas;
 
 use std::{env, error::Error, path::Path, str::FromStr, time::Duration};

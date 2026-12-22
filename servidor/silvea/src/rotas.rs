@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 use axum::{
     Json, Router,
@@ -10,7 +10,12 @@ use axum::{
     routing::get,
 };
 use ia::Ia;
-use nucleo::{App, Erro, limites::admite, vigia::vigia};
+use nucleo::{
+    App, Erro,
+    desfazer::{self, Motor},
+    limites::admite,
+    vigia::vigia,
+};
 use serde_json::{Value, json};
 use tower::{ServiceBuilder, util::MapRequestLayer};
 use tower_http::{
@@ -26,10 +31,29 @@ use tower_http::{
     trace::TraceLayer,
 };
 
+use crate::{comercio, fichas, online};
+
 const CSP: &str = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; \
     frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 
+/// Como cada área volta atrás. Área nova entra aqui, e o teste em `cobertura` cobra o que faltar.
+pub fn motor() -> Arc<Motor> {
+    Motor::novo(vec![
+        agenda::area(),
+        clinico::area(),
+        financeiro::area(),
+        operacao::area(),
+        documentos::area(),
+        identidade::area(),
+        relatorios::area(),
+        fichas::area(),
+        comercio::area(),
+        online::area(),
+    ])
+}
+
 pub fn todas(app: App, web: &str, ia: Ia) -> Router {
+    let motor = motor();
     let api = Router::new()
         .merge(identidade::rotas())
         .merge(agenda::rotas())
@@ -43,8 +67,11 @@ pub fn todas(app: App, web: &str, ia: Ia) -> Router {
         .merge(sala::rotas())
         .merge(cadastro::rotas())
         .merge(ia::rotas(ia))
+        .merge(online::rotas())
+        .merge(desfazer::rotas(motor.clone()))
         .merge(plataforma::rotas(&app))
         .fallback(async || Erro::NaoEncontrado)
+        .layer(from_fn_with_state((app.clone(), motor), desfazer::camada))
         .layer(from_fn_with_state(app.clone(), admite))
         // Fora da conta de simultâneos: entrar tem fila própria, e a tela ao vivo fica aberta o dia inteiro.
         .merge(identidade::rota_de_entrar())

@@ -37,6 +37,7 @@ async fn toda_tabela_de_clinica_tem_seguranca_por_linha(dono: PgPool) {
             "clinicas",
             "medicamentos",
             "municipios",
+            "passo_tabelas",
             "planos",
             "plataforma_entradas",
             "plataforma_fatores",

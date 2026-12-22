@@ -1,0 +1,449 @@
+//! Como o dinheiro volta atrás. Nada some: o que nasceu errado fica cancelado, com quem e por quê, e o que já
+//! entrou num repasse fechado mostra o caminho em vez de mexer na conta de quem já recebeu.
+
+use nucleo::{
+    Permissao::{
+        self, ConfigurarFaturamento, DefinirMetas, EditarFinanceiro, LancarAtendimento, VenderPacote,
+    },
+    Sessao,
+    banco::Tx,
+    desfazer::{
+        Acao, Area, Barra, Futuro, Linha, NoLugar, Nomes, Olhar,
+        Peso::{Forte, Leve, Motivo},
+        Plano, Recusa,
+        Rota::{self, Passo},
+        Tabela, Tipo,
+    },
+};
+use serde_json::Value;
+use uuid::Uuid;
+
+const DINHEIRO: &[Permissao] = &[EditarFinanceiro];
+const LANCA: &[Permissao] = &[LancarAtendimento, EditarFinanceiro];
+const PRECOS: &[Permissao] = &[ConfigurarFaturamento];
+const VENDE: &[Permissao] = &[VenderPacote];
+
+const ACOES: &[Acao] = &[
+    Acao::nova("caixa", "lancou", "Lançamento no caixa", Motivo, DINHEIRO),
+    Acao::nova("caixa", "confirmou", "Recebimento confirmado", Forte, DINHEIRO),
+    Acao::nova("caixa", "cancelou", "Lançamento cancelado", Forte, DINHEIRO),
+    Acao::nova("caixa", "devolveu", "Dinheiro devolvido", Forte, DINHEIRO)
+        .fica(&["O sistema não busca o dinheiro de volta. Confira com quem recebeu a devolução."]),
+    Acao::nova("caixa", "trocou_a_forma", "Forma de pagamento trocada", Motivo, DINHEIRO),
+    Acao::nova("caixa", "dividiu", "Pagamento dividido em formas", Motivo, DINHEIRO),
+    Acao::nova("caixa", "deu_desconto", "Desconto no pagamento", Forte, DINHEIRO),
+    Acao::nova("producao", "lancou", "Atendimento lançado", Motivo, LANCA),
+    Acao::nova("producao", "mudou", "Atendimento lançado, mudança", Motivo, LANCA),
+    Acao::nova("repasse", "criou_regra", "Regra de repasse criada", Motivo, DINHEIRO),
+    Acao::nova("repasse", "encerrou_regra", "Regra de repasse encerrada", Motivo, DINHEIRO),
+    Acao::nova("repasse", "ajustou", "Ajuste de repasse", Motivo, DINHEIRO),
+    Acao::nova("repasse", "fechou", "Mês de repasse fechado", Forte, DINHEIRO)
+        .fica(&["O fechamento de antes fica guardado, com os números daquele dia."]),
+    Acao::nova("repasse", "reabriu", "Mês de repasse reaberto", Forte, DINHEIRO),
+    Acao::nova("orcamento", "montou", "Orçamento montado", Leve, VENDE),
+    Acao::nova("orcamento", "mudou", "Orçamento mudado", Leve, VENDE),
+    Acao::nova("orcamento", "enviou", "Orçamento enviado", Motivo, VENDE),
+    Acao::nova("orcamento", "respondeu", "Resposta do orçamento", Motivo, VENDE),
+    Acao::nova("autorizacao", "pediu", "Autorização pedida", Leve, &[LancarAtendimento]),
+    Acao::nova("autorizacao", "mudou", "Autorização mudada", Leve, &[LancarAtendimento]),
+    Acao::nova("procedimento", "criou", "Procedimento criado", Leve, PRECOS),
+    Acao::nova("procedimento", "mudou", "Procedimento mudado", Leve, PRECOS),
+    Acao::nova("convenio", "criou", "Convênio criado", Leve, PRECOS),
+    Acao::nova("convenio", "mudou", "Convênio mudado", Leve, PRECOS),
+    Acao::nova("meta", "definiu", "Meta do mês", Leve, &[DefinirMetas]),
+];
+
+const FORMAS: Tipo = Tipo::Palavra(&[
+    ("pix", "Pix"),
+    ("credito", "crédito"),
+    ("debito", "débito"),
+    ("dinheiro", "dinheiro"),
+    ("boleto", "boleto"),
+    ("convenio", "convênio"),
+    ("transferencia", "transferência"),
+]);
+const DO_CAIXA: Tipo =
+    Tipo::Palavra(&[("previsto", "previsto"), ("confirmado", "confirmado"), ("cancelado", "cancelado")]);
+const DA_PRODUCAO: Tipo = Tipo::Palavra(&[
+    ("aguarda", "esperando pagamento"),
+    ("recebido", "recebido"),
+    ("glosa", "glosa"),
+    ("cancelado", "cancelado"),
+]);
+const DO_ORCAMENTO: Tipo = Tipo::Palavra(&[
+    ("rascunho", "rascunho"),
+    ("enviado", "enviado"),
+    ("fechado", "fechado"),
+    ("recusado", "recusado"),
+    ("cancelado", "cancelado"),
+]);
+const DA_AUTORIZACAO: Tipo = Tipo::Palavra(&[
+    ("pedida", "pedida"),
+    ("autorizada", "autorizada"),
+    ("negada", "negada"),
+    ("vencida", "vencida"),
+    ("usada", "usada"),
+    ("cancelada", "cancelada"),
+]);
+
+const TABELAS: &[Tabela] = &[
+    Tabela::nova(
+        "lancamentos",
+        "o lançamento",
+        &[
+            ("situacao", "a situação", DO_CAIXA),
+            ("descricao", "a descrição", Tipo::Texto),
+            ("valor", "o valor", Tipo::Reais),
+            ("taxa", "a taxa", Tipo::Reais),
+            ("desconto", "o desconto", Tipo::Reais),
+            ("forma", "a forma", FORMAS),
+            ("dia", "o dia no caixa", Tipo::Dia),
+            ("confirmado_em", "", Tipo::Calado),
+            ("confirmado_por", "", Tipo::Calado),
+            ("cancelado_em", "", Tipo::Calado),
+            ("cancelado_por", "", Tipo::Calado),
+            ("cancelado_motivo", "", Tipo::Calado),
+        ],
+    )
+    .frase(do_lancamento),
+    Tabela::nova(
+        "producao",
+        "o atendimento lançado",
+        &[
+            ("situacao", "a situação", DA_PRODUCAO),
+            ("valor", "o valor", Tipo::Reais),
+            ("desconto", "o desconto", Tipo::Reais),
+            ("dia", "o dia", Tipo::Dia),
+            ("profissional_id", "quem atendeu", Tipo::Nome),
+            ("procedimento_id", "o procedimento", Tipo::Nome),
+            ("convenio_id", "o convênio", Tipo::Nome),
+            ("lancamento_id", "", Tipo::Calado),
+            ("recebido_em", "", Tipo::Calado),
+            ("explicacao", "", Tipo::Calado),
+            ("desconto_nome", "", Tipo::Calado),
+            ("abatido", "", Tipo::Calado),
+            ("taxa", "", Tipo::Calado),
+            ("mes", "", Tipo::Calado),
+            ("mes_feito", "", Tipo::Calado),
+            ("fechamento_id", "", Tipo::Calado),
+            ("repasse_fixo", "", Tipo::Calado),
+        ],
+    )
+    .frase(da_producao),
+    Tabela::nova(
+        "orcamentos",
+        "o orçamento",
+        &[
+            ("situacao", "a situação", DO_ORCAMENTO),
+            ("titulo", "o título", Tipo::Texto),
+            ("total", "o total", Tipo::Reais),
+            ("desconto", "o desconto", Tipo::Reais),
+            ("parcelas", "as parcelas", Tipo::Texto),
+            ("valido_ate", "a validade", Tipo::Dia),
+            ("chamar_em", "o próximo contato", Tipo::Dia),
+            ("motivo", "", Tipo::Calado),
+            ("enviado_em", "", Tipo::Calado),
+            ("respondido_em", "", Tipo::Calado),
+            ("desconto_aprovado_por", "", Tipo::Calado),
+        ],
+    )
+    .frase(do_orcamento),
+    Tabela::nova("orcamento_itens", "o item do orçamento", &[]).frase(do_item),
+    Tabela::nova("orcamento_contatos", "o contato com o paciente", &[]).frase(do_contato),
+    Tabela::nova(
+        "autorizacoes",
+        "a autorização",
+        &[
+            ("situacao", "a situação", DA_AUTORIZACAO),
+            ("usadas", "as sessões usadas", Tipo::Texto),
+            ("sessoes", "as sessões", Tipo::Texto),
+            ("vence_em", "o vencimento", Tipo::Dia),
+            ("recurso_ate", "o prazo do recurso", Tipo::Dia),
+            ("descricao", "a descrição", Tipo::Texto),
+            ("motivo", "", Tipo::Calado),
+        ],
+    )
+    .frase(da_autorizacao),
+    Tabela::nova(
+        "procedimentos",
+        "o procedimento",
+        &[
+            ("nome", "o nome", Tipo::Texto),
+            ("preco", "o preço", Tipo::Reais),
+            ("ativo", "em uso", Tipo::SimNao),
+        ],
+    ),
+    Tabela::nova(
+        "convenios",
+        "o convênio",
+        &[("nome", "o nome", Tipo::Texto), ("ativo", "em uso", Tipo::SimNao)],
+    ),
+    Tabela::nova("metas", "a meta", &[("valor", "a meta", Tipo::Reais)]),
+    Tabela::nova("repasse_regras", "a regra de repasse", &[("ate", "o fim", Tipo::Dia)]),
+    Tabela::nova("repasse_ajustes", "o ajuste de repasse", &[]).frase(do_ajuste),
+    Tabela::nova("repasse_fechamentos", "o repasse do mês", &[]).frase(do_fechamento),
+];
+
+fn reais(l: &Linha, n: &Nomes, coluna: &str) -> String {
+    n.escreve(Tipo::Reais, l.v(coluna))
+}
+
+fn diz(v: Option<&Value>) -> &str {
+    v.and_then(Value::as_str).unwrap_or_default()
+}
+
+fn do_lancamento(l: &Linha, n: &Nomes) -> Option<String> {
+    let (valor, o_que) = (reais(l, n, "valor"), diz(l.v("descricao")));
+    let entrada = diz(l.v("tipo")) == "entrada";
+    if l.nasceu {
+        if l.v("estorno_de").is_some_and(|v| !v.is_null()) {
+            return Some(format!(
+                "A devolução de {valor} sai do caixa, e o dinheiro volta a contar como recebido."
+            ));
+        }
+        return Some(if l.v("parte_de").is_some_and(|v| !v.is_null()) {
+            format!("A parte de {valor} volta para o pagamento inteiro.")
+        } else {
+            format!("{o_que}, {valor}, fica cancelado no caixa.")
+        });
+    }
+    if l.mudou("situacao") {
+        return Some(match (diz(l.depois.get("situacao")), diz(l.antes.get("situacao"))) {
+            ("confirmado", _) if entrada => {
+                format!("{o_que}, {valor}, sai do que entrou e volta a ser esperado.")
+            }
+            ("confirmado", _) => format!("{o_que}, {valor}, sai do que foi pago e volta a ser esperado."),
+            ("cancelado", "confirmado") => format!("{o_que}, {valor}, volta a contar no caixa."),
+            _ => format!("{o_que}, {valor}, volta a ser esperado no caixa."),
+        });
+    }
+    if l.mudou("forma") || l.mudou("valor") {
+        let v = |c: &str| l.antes.get(c).or_else(|| l.atual.as_ref()?.get(c));
+        return Some(format!(
+            "{o_que} volta a ser {} em {}.",
+            n.escreve(Tipo::Reais, v("valor")),
+            n.escreve(FORMAS, v("forma"))
+        ));
+    }
+    None
+}
+
+fn da_producao(l: &Linha, n: &Nomes) -> Option<String> {
+    let quem = n.nome(l.v("paciente_id")).unwrap_or("o paciente");
+    let com = n.nome(l.v("profissional_id")).unwrap_or("quem atendeu");
+    if l.nasceu {
+        return Some(format!("O atendimento de {quem} sai da produção de {com}."));
+    }
+    if l.mudou("situacao") {
+        return Some(format!(
+            "O atendimento de {quem} com {com} volta de {} para {}.",
+            n.escreve(DA_PRODUCAO, l.depois.get("situacao")),
+            n.escreve(DA_PRODUCAO, l.antes.get("situacao"))
+        ));
+    }
+    if l.mudou("fechamento_id") {
+        // O mês inteiro volta de uma vez: uma frase por atendimento seria uma página.
+        return Some(String::new());
+    }
+    None
+}
+
+fn do_orcamento(l: &Linha, n: &Nomes) -> Option<String> {
+    let quem = n.nome(l.v("paciente_id")).unwrap_or("o paciente");
+    if l.nasceu {
+        return Some(format!("O orçamento de {quem} fica cancelado."));
+    }
+    l.mudou("situacao").then(|| {
+        format!(
+            "O orçamento de {quem} volta de {} para {}.",
+            n.escreve(DO_ORCAMENTO, l.depois.get("situacao")),
+            n.escreve(DO_ORCAMENTO, l.antes.get("situacao"))
+        )
+    })
+}
+
+fn do_item(l: &Linha, _: &Nomes) -> Option<String> {
+    let nome = diz(if l.sumiu { l.antes.get("descricao") } else { l.v("descricao") }).to_owned();
+    Some(if l.nasceu {
+        format!("{nome} sai do orçamento.")
+    } else if l.sumiu {
+        format!("{nome} volta para o orçamento.")
+    } else {
+        format!("{nome} volta a ter o preço e a quantidade de antes.")
+    })
+}
+
+fn do_contato(l: &Linha, _: &Nomes) -> Option<String> {
+    l.nasceu.then(|| "A resposta anotada sai da conversa do orçamento.".into())
+}
+
+fn da_autorizacao(l: &Linha, _: &Nomes) -> Option<String> {
+    l.nasceu.then(|| format!("O pedido de autorização, {}, fica cancelado.", diz(l.v("descricao"))))
+}
+
+fn do_ajuste(l: &Linha, n: &Nomes) -> Option<String> {
+    let com = n.nome(l.v("profissional_id")).unwrap_or("quem atende");
+    let valor = reais(l, n, "valor");
+    Some(if l.nasceu || l.antes.get("desfeito_em").is_some_and(|v| !v.is_null()) {
+        format!("O ajuste de {valor} sai do repasse de {com}.")
+    } else {
+        format!("O ajuste de {valor} volta para o repasse de {com}.")
+    })
+}
+
+fn do_fechamento(l: &Linha, n: &Nomes) -> Option<String> {
+    let com = n.nome(l.v("profissional_id")).unwrap_or("quem atende");
+    let total = reais(l, n, "total");
+    Some(if fecha_de_novo(l) {
+        format!("O repasse de {com}, {total}, volta a ficar fechado como estava.")
+    } else {
+        format!("O repasse de {com}, {total}, volta a ficar aberto.")
+    })
+}
+
+/// A volta deste passo fecha um mês, em vez de abrir.
+fn fecha_de_novo(l: &Linha) -> bool {
+    !l.nasceu && l.depois.get("reaberto_em").is_some_and(|v| !v.is_null())
+}
+
+const ROTAS: &[(&str, &str, Rota)] = &[
+    ("PUT", "/procedimentos/{id}", Passo(&["procedimento.criou", "procedimento.mudou"])),
+    ("PUT", "/convenios/{id}", Passo(&["convenio.criou", "convenio.mudou"])),
+    ("POST", "/orcamentos", Passo(&["orcamento.montou"])),
+    ("PUT", "/orcamentos/{id}", Passo(&["orcamento.mudou"])),
+    ("POST", "/orcamentos/{id}/enviar", Passo(&["orcamento.enviou"])),
+    ("POST", "/orcamentos/{id}/resposta", Passo(&["orcamento.respondeu"])),
+    ("POST", "/autorizacoes", Passo(&["autorizacao.pediu"])),
+    ("PATCH", "/autorizacoes/{id}", Passo(&["autorizacao.mudou"])),
+    ("POST", "/caixa", Passo(&["caixa.lancou"])),
+    ("POST", "/caixa/{id}/confirmar", Passo(&["caixa.confirmou"])),
+    ("POST", "/caixa/{id}/cancelar", Passo(&["caixa.cancelou"])),
+    ("POST", "/caixa/{id}/devolver", Passo(&["caixa.devolveu"])),
+    ("POST", "/caixa/{id}/forma", Passo(&["caixa.trocou_a_forma"])),
+    ("POST", "/caixa/{id}/dividir", Passo(&["caixa.dividiu"])),
+    ("POST", "/caixa/{id}/desconto", Passo(&["caixa.deu_desconto"])),
+    ("POST", "/producao", Passo(&["producao.lancou"])),
+    ("PATCH", "/producao/{id}", Passo(&["producao.mudou"])),
+    ("POST", "/repasses/regras", Passo(&["repasse.criou_regra"])),
+    ("POST", "/repasses/regras/{id}/encerrar", Passo(&["repasse.encerrou_regra"])),
+    ("POST", "/repasses/ajustes", Passo(&["repasse.ajustou"])),
+    ("POST", "/repasses/fechar", Passo(&["repasse.fechou"])),
+    ("POST", "/repasses/reabrir", Passo(&["repasse.reabriu"])),
+    ("PUT", "/metas/{mes}", Passo(&["meta.definiu"])),
+];
+
+pub fn area() -> Area {
+    Area::nova("financeiro", ACOES, TABELAS, ROTAS).olha(olha).socorre(socorre)
+}
+
+fn ids(p: &Plano, tabela: &str, quais: impl Fn(&Linha) -> bool) -> Vec<Uuid> {
+    p.da(tabela).filter(|l| quais(l)).filter_map(|l| l.chave.parse().ok()).collect()
+}
+
+fn olha<'a>(tx: &'a mut Tx, _: &'a Sessao, p: &'a Plano) -> Futuro<'a, Olhar> {
+    Box::pin(async move {
+        let mut o = Olhar::default();
+        // O mês fechou depois: abrir um mês inteiro nunca vai de carona num passo pequeno.
+        let pediu_o_mes =
+            p.passos.first().is_some_and(|b| b.alvo == "repasse" && matches!(&*b.acao, "fechou" | "reabriu"));
+        if !p.refaz && !pediu_o_mes && p.tem("repasse", "fechou") {
+            o.barra = Some(mes_fechado(p));
+            return Ok(o);
+        }
+        let abre = ids(p, "repasse_fechamentos", |l| !fecha_de_novo(l));
+        if !abre.is_empty() {
+            let pago: Option<String> = sqlx::query_scalar(
+                "select string_agg(d.curto, ', ' order by d.curto) from lancamentos l \
+                 join repasse_fechamentos f on f.id = l.repasse_de join profissionais d on d.id = f.profissional_id \
+                 where l.repasse_de = any($1) and l.situacao = 'confirmado'",
+            )
+            .bind(&abre)
+            .fetch_one(&mut **tx)
+            .await?;
+            if let Some(quem) = pago {
+                o.barra = Some(Barra::nova(
+                    format!(
+                        "O repasse de {quem} já foi pago. Volte a confirmação desse pagamento no caixa, ou lance um \
+                         ajuste no mês seguinte."
+                    ),
+                    Some(NoLugar::novo("Lançar um ajuste", "ajustar_repasse", None)),
+                ));
+                return Ok(o);
+            }
+        }
+        // Fechar de novo com os números velhos só vale se nada entrou no mês depois.
+        let fecha = ids(p, "repasse_fechamentos", fecha_de_novo);
+        if !fecha.is_empty() {
+            let meus: Vec<Uuid> = p.passos.iter().map(|x| x.id).collect();
+            // As idas e voltas do próprio passo mexem nas mesmas linhas, e não são novidade no mês.
+            let mudou: bool = sqlx::query_scalar(
+                "with f as (select mes from repasse_fechamentos where id = any($1)), \
+                      novas as (select l.tabela, l.chave from passo_linhas l join passos x on x.id = l.passo_id \
+                        where l.tabela in ('producao','repasse_ajustes') \
+                          and l.passo_id > (select y from unnest($2) y order by y limit 1) and l.passo_id <> all($2) \
+                          and x.desfaz <> all($2) is not false and x.refaz <> all($2) is not false) \
+                 select exists (select 1 from novas n join producao d on n.tabela = 'producao' and d.id = n.chave::uuid \
+                                join f on f.mes in (d.mes, d.mes_feito)) \
+                     or exists (select 1 from novas n join repasse_ajustes a on n.tabela = 'repasse_ajustes' \
+                                and a.id = n.chave::uuid join f on f.mes = a.mes)",
+            )
+            .bind(&fecha)
+            .bind(meus)
+            .fetch_one(&mut **tx)
+            .await?;
+            if mudou {
+                o.barra = Some(Barra::nova(
+                    "O mês mudou depois que foi reaberto. Feche de novo: a conta sai com os números de agora.",
+                    Some(NoLugar::novo("Fechar o mês", "fechar_mes", None)),
+                ));
+            }
+        }
+        Ok(o)
+    })
+}
+
+fn mes_fechado(p: &Plano) -> Barra {
+    let pago = p
+        .da("lancamentos")
+        .find(|l| {
+            l.v("tipo").is_some_and(|t| t == "entrada") && l.v("situacao").is_some_and(|x| x == "confirmado")
+        })
+        .and_then(|l| l.chave.parse().ok());
+    let lugar = match pago {
+        // O mês de quem atendeu fica como está; a devolução desconta no próximo.
+        Some(id) => NoLugar::novo("Devolver o dinheiro", "devolver", Some(id)),
+        None => NoLugar::novo("Ver o repasse do mês", "reabrir_mes", None),
+    };
+    Barra::nova(
+        "Isto já entrou num repasse fechado. Reabra o mês, ou acerte a diferença no mês seguinte.",
+        Some(lugar),
+    )
+}
+
+fn socorre<'a>(_: &'a mut Tx, _: &'a Sessao, p: &'a Plano, r: &'a Recusa) -> Futuro<'a, Option<Barra>> {
+    Box::pin(async move {
+        Ok(match r.regra.as_deref() {
+            Some("mes_fechado") => Some(mes_fechado(p)),
+            Some("ja_devolvido") => Some(Barra::nova(
+                "Este dinheiro já foi devolvido, inteiro ou em parte. Desfaça a devolução antes.",
+                Some(NoLugar::novo(
+                    "Ver o pagamento",
+                    "abrir_lancamento",
+                    r.detalhe.as_ref().and_then(|d| d.parse().ok()),
+                )),
+            )),
+            Some("parcela_do_orcamento") => Some(Barra::nova(
+                "Este orçamento já tem outra parcela igual valendo no caixa.",
+                Some(NoLugar::novo("Ver o caixa", "abrir_caixa", None)),
+            )),
+            Some("uma_regra_por_vez") => Some(Barra::nova(
+                "Já há outra regra de repasse valendo no lugar desta. Encerre aquela antes.",
+                Some(NoLugar::novo("Ver as regras", "ver_regras", None)),
+            )),
+            Some("procedimento_repetido" | "convenio_repetido") => {
+                Some(Barra::nova("Já existe outro com o nome de antes.", None))
+            }
+            _ => None,
+        })
+    })
+}

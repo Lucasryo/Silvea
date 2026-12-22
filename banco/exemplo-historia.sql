@@ -37,7 +37,10 @@ select clinica_atual(), id, pac, md5('lumiar/prof/' || p)::uuid, md5('lumiar/' |
        case when situacao = 'finalizado' then i + make_interval(mins => 26 + s % 17) end,
        case when situacao = 'cancelado' then (array['Paciente pediu', 'Paciente pediu', 'Remarcou por telefone', 'Imprevisto de quem atende'])[1 + (s / 3) % 4] end,
        md5('lumiar/bia')::uuid, i - make_interval(days => 2 + s % 12)
-from historia on conflict do nothing;
+from historia
+where not exists (select 1 from compromissos c where c.clinica_id = clinica_atual() and not c.encaixe and c.situacao not in ('cancelado','faltou')
+        and (c.profissional_id = md5('lumiar/prof/' || p)::uuid or c.sala_id = md5('lumiar/' || sala)::uuid) and tstzrange(c.inicio, c.fim) && tstzrange(i, i + interval '45 minutes'))
+on conflict (clinica_id, id) do nothing;
 
 -- Parte das consultas foi paga no balcão, com o pagamento ligado ao horário: é o que a tela Retorno soma.
 insert into lancamentos (clinica_id, id, tipo, situacao, descricao, categoria, valor, forma, vence_em, dia, confirmado_em, confirmado_por, paciente_id, compromisso_id, criado_por, criado_em)
