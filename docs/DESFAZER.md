@@ -172,6 +172,7 @@ Nenhum lançamento some. Se o mês de quem atendeu já fechou, o passo não volt
 | `POST /p/preconsulta/enviar` | É a palavra do paciente, e a equipe não a desfaz. |
 | `POST /p/documento/assinar` | Assinatura do paciente não se desfaz. A equipe cancela o documento e faz outro. |
 | `POST /p/opiniao` | É a palavra do paciente, e a equipe não a desfaz. |
+| `POST /caixa/extrato` | Só lê: diz que conta cada linha do banco paga. |
 | `POST /p/orcamento/resposta` | Vira aviso, e quem confirma é a equipe. O que ela confirmar se desfaz. |
 | `POST /recados/direta` | Abre a conversa entre duas pessoas, sempre a mesma. Não há o que voltar. |
 | `POST /recados/{id}/lido` | Só marca até onde a pessoa leu. |

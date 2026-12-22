@@ -5,6 +5,7 @@
   import type { Clinica } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
   import { chama, insiste } from './porta';
+  import Pagar from './Pagar.svelte';
   import { quem } from './respostas';
   import { tela } from './tela.svelte';
   import type { Orcamento, Vontade } from './tipos';
@@ -44,8 +45,10 @@
 </script>
 
 <div class="corpo">
-  {#if foi && !muda}<div class="sobe" role="status"><h1>{DEPOIS[foi][0]}</h1><p class="diz">A {clinica.nome} {DEPOIS[foi][1]}</p>{#if o.situacao === 'enviado'}<button class="bt link" onclick={() => (muda = true)}>Mudar minha resposta</button>{/if}</div>
+  {#if foi && !muda && !o.a_pagar}<div class="sobe" role="status"><h1>{DEPOIS[foi][0]}</h1><p class="diz">A {clinica.nome} {DEPOIS[foi][1]}</p>{#if o.situacao === 'enviado'}<button class="bt link" onclick={() => (muda = true)}>Mudar minha resposta</button>{/if}</div>
+  {:else if o.a_pagar}<div class="sobe"><h1>{nome}, está tudo combinado.</h1><p class="diz">{o.titulo}{o.profissional ? `, com ${quem(o.profissional)}` : ''}</p></div>
   {:else}<div class="sobe"><h1>{nome}, seu orçamento.</h1><p class="diz">{o.titulo}{o.profissional ? `, com ${quem(o.profissional)}` : ''}</p></div>{/if}
+  {#if o.a_pagar}<Pagar a={o.a_pagar} clinica={clinica.nome} />{/if}
   <section class="conta sobe" style:--i={1}>
     <ul>
       {#each o.itens as i, k (k)}<li><span class="cresce"><b>{i.descricao}</b>{#if i.detalhe || i.quantidade > 1}<span class="apoio">{[i.detalhe, i.quantidade > 1 ? `${i.quantidade} de ${reais(i.preco)}` : ''].filter(Boolean).join(', ')}</span>{/if}</span><b>{reais(i.preco * i.quantidade)}</b></li>{/each}
@@ -55,7 +58,7 @@
     {#if o.parcelas > 1}<p class="apoio">Em até {o.parcelas} vezes de {reais(Math.ceil(pagar / o.parcelas))}</p>{/if}
     {#if o.valido_ate}<p class="apoio">Vale até {diaCheio(o.valido_ate)}</p>{/if}
   </section>
-  {#if o.situacao === 'fechado'}<p class="apoio">Este orçamento já foi combinado com a clínica.</p>
+  {#if o.situacao === 'fechado'}<p class="apoio">{o.a_pagar ? 'Combinado com a clínica.' : 'Este orçamento já foi combinado com a clínica.'}</p>
   {:else if !foi || muda}
     <section class="sobe resp" style:--i={2} aria-labelledby="t-r">
       <h2 id="t-r">O que você prefere?</h2>

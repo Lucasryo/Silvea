@@ -54,9 +54,9 @@ export function doBanco(t: string): string {
   return v ? v.replace(/(^|\s)(\p{L})(?=\p{L}{2})/gu, (_, e: string, l: string) => e + l.toUpperCase()) : 'Sem descrição';
 }
 
-/** O que a pessoa decidiu de cada linha. */
+/** O que a pessoa decidiu de cada linha. Certeza já vem marcada; palpite espera o toque. */
 export interface Escolha { l: LinhaBanco; p: Par; sim: boolean; conta: Id | null; novo: string }
-export const comeca = (l: LinhaBanco, p: Par): Escolha => ({ l, p, sim: p.jeito === 'certo' || p.jeito === 'provavel', conta: p.jeito === 'certo' || p.jeito === 'provavel' ? p.opcoes[0]!.id : null, novo: '' });
+export const comeca = (l: LinhaBanco, p: Par): Escolha => ({ l, p, sim: p.jeito === 'certo', conta: p.jeito === 'certo' || p.jeito === 'provavel' ? p.opcoes[0]!.id : null, novo: '' });
 export const resolvida = (e: Escolha): boolean => e.p.jeito !== 'ja' && e.sim && (Boolean(e.conta) || e.novo.trim().length > 1);
 export function manda(e: Escolha, id: () => Id): Record<string, unknown> {
   const base = { id: e.l.id, dia: e.l.dia, valor: e.l.valor, forma: e.p.forma };

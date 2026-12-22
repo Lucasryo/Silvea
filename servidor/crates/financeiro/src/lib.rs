@@ -27,6 +27,7 @@ use axum::{
 use nucleo::App;
 
 pub use desfazer::area;
+pub use pix::da_vez as pix_da_vez;
 
 pub fn rotas() -> Router<App> {
     Router::new()
