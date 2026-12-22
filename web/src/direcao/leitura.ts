@@ -31,19 +31,18 @@ export function manchete(d: Direcao, reais: Reais): string {
   if (v <= -300) return `${m} ${verbo} atrás de ${a}`;
   return `${m} ${verbo} no ritmo de ${a}${porem}`;
 }
-/** O porquê da frase, com a comparação honesta quando os dias abertos não são os mesmos. */
+/** O que vai embaixo do número: a comparação honesta, mesmo quando os dias abertos não são os mesmos. */
 export function porque(d: Direcao, reais: Reais): string {
   if (!d.ate) return `Os números daqui vão até ontem, para o dia de hoje não atrapalhar a comparação.`;
   const a = nomeMes(somaMes(d.mes, -1));
-  const inicio = `Entraram ${reais(d.entrou.valor)}${d.acabou ? '' : ' até ontem'}`;
-  if (!d.entrou.antes) return `${inicio}. Não há ${a} para comparar.`;
+  if (!d.entrou.antes) return `${d.acabou ? 'No mês inteiro' : 'Até ontem'}. Não há ${a} para comparar.`;
   const { valor, antes } = d.dias_abertos;
   const dif = valor - antes;
   const n = Math.abs(dif);
   const ate = d.acabou ? '' : ' até o mesmo dia';
   const cada = d.entrou.variacao === null || Math.abs(d.entrou.variacao) < 100 ? 'está igual' : `são ${centoCheio(Math.abs(d.entrou.variacao))} a ${d.entrou.variacao > 0 ? 'mais' : 'menos'}`;
   const dias = dif ? `${alta(nomeMes(d.mes))} teve ${NUMEROS[n] ?? n} ${n === 1 ? 'dia aberto' : 'dias abertos'} a ${dif > 0 ? 'mais' : 'menos'}: por dia, ${cada}.` : `Os dois com ${plural(valor, 'dia aberto', 'dias abertos')}.`;
-  return `${inicio}, ${d.entrou.valor === d.entrou.antes ? `igual a ${a}` : `${contra(d.entrou, reais)} que em ${a}`}${ate}. ${dias}`;
+  return `${d.entrou.valor === d.entrou.antes ? `Igual a ${a}` : `${contra(d.entrou, reais)} que em ${a}`}${ate}. ${dias}`;
 }
 
 export type Acao = { nome: string; vai: string } | { nome: string; abre: 'meta' | 'parados' | 'agenda' };
@@ -64,11 +63,6 @@ export function decisoes(d: Direcao, pode: { meta: boolean }, reais: Reais): Dec
   return v;
 }
 
-/** A escala dos quatro tubos é uma só: entra na esquerda, e o que sai come do que entrou. */
-export function escala(d: Direcao): { teto: Centavos; de: (v: Centavos) => number } {
-  const teto = Math.max(1, d.entrou.valor + d.vai_entrar.valor, d.entrou.antes, d.saiu.valor + d.vai_sair.valor, d.saiu.antes);
-  return { teto, de: (v) => Math.max(0, Math.min(1, v / teto)) };
-}
 /** "E se": prévia da sobra do mês. As duas partes são porcentagens inteiras. */
 export const eSe = (d: Direcao, entra: number, fecha: number): Centavos => d.previsao - Math.round((d.vai_entrar.valor * (100 - entra)) / 100) + Math.round((d.orcamentos_parados.valor * fecha) / 100);
 export const media = (v: { entrou: Centavos }[]): Centavos => (v.length ? Math.round(v.reduce((s, x) => s + x.entrou, 0) / v.length) : 0);

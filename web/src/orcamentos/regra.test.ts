@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Guia, OrcamentoCurto } from '../dinheiro/tipos';
-import { chamar, conversa, faixa, manchete, prazo, urgencia } from './regra';
+import { chamar, conversa, faixa, prazo, quandoCurto, urgencia } from './regra';
 
 const HOJE = '2026-12-21';
 const orc = (m: Partial<OrcamentoCurto> = {}): OrcamentoCurto => ({
@@ -14,10 +14,9 @@ const guia = (m: Partial<Guia> = {}): Guia => ({
 });
 
 describe('orçamentos', () => {
-  it('a manchete conta as pessoas', () => {
-    expect(manchete(0)).toBe('Ninguém para chamar hoje');
-    expect(manchete(1)).toBe('Uma pessoa para chamar hoje');
-    expect(manchete(14)).toBe('14 pessoas para chamar hoje');
+  it('no cartão, o dia de chamar cabe em poucas letras', () => {
+    expect(quandoCurto({ chamar_em: '2026-12-16' }, '2026-12-22')).toEqual({ t: 'Era qua, 16/12', tarde: true });
+    expect(['2026-12-22', '2026-12-23', '2026-12-29', null].map((d) => quandoCurto({ chamar_em: d }, '2026-12-22').t)).toEqual(['Hoje', 'Amanhã', 'Ter, 29/12', 'Sem dia para chamar']);
   });
   it('diz quando chamar, e quando passou', () => {
     expect(chamar({ chamar_em: '2026-12-18' }, HOJE)).toEqual({ t: 'Era para chamar sexta, 18/12', tarde: true });

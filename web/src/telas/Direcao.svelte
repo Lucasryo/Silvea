@@ -1,11 +1,12 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { pasta } from '../agenda/pasta';
   import EscolheMes from '../dinheiro/EscolheMes.svelte';
   import { Fonte, vigia } from '../dinheiro/fonte.svelte';
   import { mesDe, nomeMes, somaMes } from '../dinheiro/mes';
   import type { Direcao, Mes } from '../dinheiro/tipos';
-  import Tubo from '../dinheiro/Tubo.svelte';
-  import { caiu, contra, decisoes, escala, faltas, manchete, porque, temAntes } from '../direcao/leitura';
+  import Dias from '../direcao/Dias.svelte';
+  import { caiu, contra, decisoes, faltas, manchete, porque, temAntes } from '../direcao/leitura';
   import Pede from '../direcao/Pede.svelte';
   import PopAgenda from '../direcao/PopAgenda.svelte';
   import PopMeta from '../direcao/PopMeta.svelte';
@@ -18,6 +19,10 @@
   import type { Centavos } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
+  import Faixa from '../pecas/novas/Faixa.svelte';
+  import { naLinha } from '../pecas/novas/linha';
+  import Osso from '../pecas/novas/Osso.svelte';
+  import Valor from '../pecas/novas/Valor.svelte';
   import Vazio from '../pecas/Vazio.svelte';
 
   let mes = $state<Mes>(mesDe(sessao.hoje));
@@ -36,43 +41,77 @@
     localStorage.setItem(CHAVE, esconde ? '1' : '0');
   }
   const R = $derived((v: Centavos): string => (esconde ? 'R$ \u2022\u2022\u2022' : reais(v)));
-  const e = $derived(d && escala(d));
   const pede = $derived(d ? decisoes(d, { meta: sessao.pode('DefinirMetas') }, R) : []);
-  const LIMITE = 7;
   type Aberto = { q: 'numero'; qual: Qual; de: Origem } | { q: 'agenda'; foco?: string; de: Origem } | { q: 'meta'; de: Origem } | { q: 'parados' | 'guias'; de: Origem };
   let pop = $state.raw<Aberto | null>(null);
   const some = (p: Aberto): void => void (pop === p && (pop = null));
   const num = (qual: Qual) => (ev: Event & { currentTarget: EventTarget | null }): void => void (pop = { q: 'numero', qual, de: origemDe(ev as MouseEvent) });
+  const profs = $derived([...(d?.agenda.profissionais ?? [])].sort((a, b) => b.ocupacao - a.ocupacao));
+  /** O resto, em linhas: nome, valor, o que dizer dele e onde se abre. */
+  const resto = $derived<{ t: string; v: string; s: string; tom?: string; faz: (de: Origem) => Aberto }[]>(
+    !d ? [] : [
+      ...(d.hoje ? [{ t: 'Entrou hoje', v: R(d.hoje.entrou), s: d.hoje.saiu ? `e saiu ${R(d.hoje.saiu)}` : 'até agora', faz: (de: Origem): Aberto => ({ q: 'numero', qual: 'hoje', de }) }] : []),
+      { t: d.acabou ? 'Como o mês ficou' : 'Previsão do mês', v: R(d.previsao), s: d.meta ? (d.meta.falta > 0 ? `faltam ${R(d.meta.falta)} para a meta` : `passa da meta de ${R(d.meta.valor)}`) : d.acabou ? 'não havia meta' : 'ainda sem meta', tom: d.meta && d.meta.falta > 0 ? 'falta' : '', faz: (de) => ({ q: 'meta', de }) },
+      { t: 'Orçamentos parados', v: R(d.orcamentos_parados.valor), s: d.orcamentos_parados.n ? `${d.orcamentos_parados.n} sem resposta há 15 dias` : 'todos tiveram resposta', faz: (de) => ({ q: 'parados', de }) },
+      { t: 'Autorizações esperando', v: String(d.autorizacoes.esperando), s: d.autorizacoes.mais_antigas[0] ? `a mais antiga há ${plural(d.autorizacoes.mais_antigas[0].dias, 'dia', 'dias')}` : 'nenhuma parada', faz: (de) => ({ q: 'guias', de }) },
+      { t: 'Faltas na agenda', v: centoCheio(faltas(d.agenda)), s: `${d.agenda.faltas} em ${plural(d.agenda.horarios, 'horário', 'horários')}${d.agenda.antes.horarios ? `, era ${centoCheio(faltas(d.agenda.antes))}` : ''}`, faz: (de) => ({ q: 'agenda', de }) },
+    ],
+  );
 </script>
 
+<h1 class="so-leitor">Direção</h1>
+<Faixa>
+  <EscolheMes {mes} max={mesDe(sessao.hoje)} onmuda={(m) => { mes = m; void f.busca(); }} />
+  <span class="cresce"></span>
+  <button class="bt" aria-pressed={esconde} onclick={vira}><Icone nome="olho" t={17} />{esconde ? 'Mostrar' : 'Esconder'}<span class="so-leitor"> os valores</span></button>
+</Faixa>
+
 <div class="pagina">
-  <header class="linha larga quebra">
-    <div class="cresce titulo"><h1>{d ? manchete(d, R) : 'Direção'}</h1>{#if d}<p class="apoio">{porque(d, R)} <button class="como" onclick={num('como')}>Como comparamos</button></p>{/if}</div>
-    <div class="linha"><EscolheMes {mes} max={mesDe(sessao.hoje)} onmuda={(m) => { mes = m; void f.busca(); }} /><button class="bt solto" aria-pressed={esconde} onclick={vira}><Icone nome="olho" t={18} />{esconde ? 'Mostrar' : 'Esconder'}</button></div>
-  </header>
-
-  {#if d && e}
+  {#if d}
     <div class={['grade', { indo: d.mes !== mes }]}>
-      <div class="pede"><Pede v={pede} onabre={(q, x, de) => (pop = q === 'agenda' ? { q, foco: x.id.replace('agenda-', ''), de } : { q, de })} /></div>
-      <div class="quatro">
-      <button class="cartao carta sobe" style:--i={1} onclick={num('entrou')}><span class="linha larga"><b>Entrou</b><small>{contra(d.entrou, R)}</small></span><strong>{R(d.entrou.valor)}</strong><Tubo p={e.de(d.entrou.valor)} marca={d.entrou.antes ? e.de(d.entrou.antes) : null} /></button>
-      <button class="cartao carta sobe" style:--i={2} onclick={num('vai_entrar')}><span class="linha larga"><b>{d.acabou ? 'Não entrou' : 'Vai entrar'}</b><small class={{ falta: d.vai_entrar.atrasado }}>{d.vai_entrar.atrasado ? `${R(d.vai_entrar.atrasado)} já venceu` : d.acabou ? 'no mês' : 'até o fim do mês'}</small></span><strong>{R(d.vai_entrar.valor)}</strong><Tubo de={e.de(d.entrou.valor)} p={e.de(d.vai_entrar.valor)} cor="color-mix(in srgb, var(--cor) 45%, #fff)" /></button>
-      <button class="cartao carta sobe" style:--i={3} onclick={num('saiu')}><span class="linha larga"><b>Saiu</b><small>{contra(d.saiu, R)}</small></span><strong>{R(d.saiu.valor)}</strong><Tubo p={e.de(d.saiu.valor)} marca={d.saiu.antes ? e.de(d.saiu.antes) : null} cor="var(--tinta-2)" /></button>
-      <button class="cartao carta sobe" style:--i={4} onclick={num('sobra')}><span class="linha larga"><b>{d.sobra.valor < 0 ? 'Falta' : 'Sobra'}</b><small>{d.acabou ? 'no mês' : 'até ontem'}</small></span><strong>{R(Math.abs(d.sobra.valor))}</strong><Tubo de={e.de(Math.min(d.saiu.valor, d.entrou.valor))} p={e.de(Math.abs(d.sobra.valor))} cor={d.sobra.valor < 0 ? 'var(--critico)' : 'var(--feito)'} /></button>
-      </div>
+      <section class="bandeja" aria-labelledby="t-mes">
+        <header><h2 id="t-mes">{manchete(d, R)}</h2></header>
+        <div class="miolo">
+          <button class="principal" onclick={num('entrou')}><span class="rotulinho">Entrou{d.acabou ? '' : ' até ontem'}</span><Valor v={d.entrou.valor} {esconde} />
+            {#if d.entrou.variacao !== null}<span class={['etiqueta', d.entrou.variacao >= 100 ? 'feito' : d.entrou.variacao <= -100 ? 'atencao' : '']}>{Math.abs(d.entrou.variacao) < 100 ? 'Igual' : `${centoCheio(Math.abs(d.entrou.variacao))} a ${d.entrou.variacao > 0 ? 'mais' : 'menos'}`} por dia aberto</span>{/if}</button>
+          <p class="porque">{porque(d, R)} <button class="como" onclick={num('como')}>Como comparamos</button></p>
+          {#if d.dias.length}<Dias v={d.dias} reais={R} />{/if}
+          <div class="tres">
+            <button onclick={num('saiu')}><span class="rotulinho">Saiu</span><Valor v={d.saiu.valor} {esconde} /><small>{contra(d.saiu, R) || 'até aqui'}</small></button>
+            <button onclick={num('sobra')}><span class="rotulinho">{d.sobra.valor < 0 ? 'Falta' : 'Sobra'}</span><Valor v={Math.abs(d.sobra.valor)} {esconde} /><small>{contra(d.sobra, R) || (d.acabou ? 'no mês' : 'até ontem')}</small></button>
+            <button onclick={num('vai_entrar')}><span class="rotulinho">{d.acabou ? 'Não entrou' : 'Vai entrar'}</span><Valor v={d.vai_entrar.valor} {esconde} /><small class={{ falta: d.vai_entrar.atrasado }}>{d.vai_entrar.atrasado ? `${R(d.vai_entrar.atrasado)} já venceu` : d.acabou ? 'no mês' : 'até o fim do mês'}</small></button>
+          </div>
+        </div>
+      </section>
 
-      {#each d.agenda.profissionais.slice(0, LIMITE) as p, i (p.id)}
-        <button class="cartao carta sobe vaso" style:--i={5 + i} aria-label="{p.nome}: {centoCheio(p.ocupacao)} da agenda ocupada{temAntes(p) ? `, ${antes} ${centoCheio(p.antes.ocupacao)}` : ''}" onclick={(ev) => (pop = { q: 'agenda', foco: p.id, de: origemDe(ev) })}><span class="cresce"><b class="corta">{p.curto}</b><strong>{p.abertas_min ? centoCheio(p.ocupacao) : 'Fechada'}</strong><small class={{ falta: caiu(p) }}>{caiu(p) ? `caiu, era ${centoCheio(p.antes.ocupacao)}` : temAntes(p) ? `${antes}, ${centoCheio(p.antes.ocupacao)}` : 'da agenda ocupada'}</small></span><Tubo em p={p.ocupacao / 10000} marca={temAntes(p) ? p.antes.ocupacao / 10000 : null} cor={caiu(p) ? 'var(--ambar)' : 'var(--cor)'} /></button>
-      {/each}
-      <button class="cartao carta sobe" style:--i={9} onclick={(ev) => (pop = { q: 'agenda', de: origemDe(ev) })}><b>Faltas</b><strong>{centoCheio(faltas(d.agenda))}</strong><small>{d.agenda.faltas} em {plural(d.agenda.horarios, 'horário', 'horários')}{d.agenda.antes.horarios ? `, era ${centoCheio(faltas(d.agenda.antes))}` : ''}{d.agenda.profissionais.length > LIMITE ? `. Ver os ${d.agenda.profissionais.length}` : ''}</small></button>
+      <Pede v={pede} onabre={(q, x, de) => (pop = q === 'agenda' ? { q, foco: x.id.replace('agenda-', ''), de } : { q, de })} />
 
-      <button class="cartao carta sobe se" style:--i={10} onclick={(ev) => (pop = { q: 'meta', de: origemDe(ev) })}><b>{d.acabou ? 'Como ficou' : 'E se...'}</b><strong>{R(d.previsao)}</strong><small>{d.meta ? (d.meta.falta > 0 ? `faltam ${R(d.meta.falta)} para a meta` : `passa da meta, ${R(d.meta.valor)}`) : d.acabou ? 'não havia meta' : 'previsão, ainda sem meta'}</small></button>
-      <button class="cartao carta sobe" style:--i={11} onclick={(ev) => (pop = { q: 'parados', de: origemDe(ev) })}><b>Orçamentos parados</b><strong>{R(d.orcamentos_parados.valor)}</strong><small>{d.orcamentos_parados.n ? `${d.orcamentos_parados.n} sem resposta${d.orcamentos_parados.maiores[0] ? `, o maior é ${R(d.orcamentos_parados.maiores[0].valor)}` : ''}` : 'todos tiveram resposta em 15 dias'}</small></button>
-      <button class="cartao carta sobe" style:--i={12} onclick={(ev) => (pop = { q: 'guias', de: origemDe(ev) })}><b>Autorizações</b><strong>{d.autorizacoes.esperando}</strong><small>{d.autorizacoes.esperando ? `sem resposta${d.autorizacoes.mais_antigas[0] ? `, até ${plural(d.autorizacoes.mais_antigas[0].dias, 'dia', 'dias')}` : ''}` : 'nenhuma esperando o convênio'}</small></button>
-      {#if d.hoje}<button class="cartao carta sobe" style:--i={13} onclick={num('hoje')}><b>Hoje</b><strong>{R(d.hoje.entrou)}</strong><small>{d.hoje.saiu ? `entrou, e saiu ${R(d.hoje.saiu)}` : 'entrou até agora'}</small></button>{/if}
+      <section class="caixa" aria-labelledby="t-ocupa">
+        <h2 id="t-ocupa">Ocupação da agenda <span>{centoCheio(d.agenda.ocupacao)}{d.agenda.antes.horarios ? `, em ${antes} ${centoCheio(d.agenda.antes.ocupacao)}` : ''}</span></h2>
+        <ul>
+          {#each profs as p, i (p.id)}
+            <li><button aria-label="{p.nome}: {centoCheio(p.ocupacao)} da agenda ocupada{temAntes(p) ? `, ${antes} ${centoCheio(p.antes.ocupacao)}` : ''}" onclick={(ev) => (pop = { q: 'agenda', foco: p.id, de: origemDe(ev) })}>
+              <b class="corta">{p.curto}</b>
+              <span class="trilho" style:--pasta={pasta(p.id)}><i style:--i={i} style:width="{Math.min(100, p.ocupacao / 100)}%"></i>{#if temAntes(p)}<u style:left="{Math.min(100, p.antes.ocupacao / 100)}%"></u>{/if}</span>
+              <strong>{p.abertas_min ? centoCheio(p.ocupacao) : 'Fechada'}</strong>
+              <small class={{ falta: caiu(p) }}>{caiu(p) ? `caiu, era ${centoCheio(p.antes.ocupacao)}` : p.faltas ? plural(p.faltas, 'falta', 'faltas') : 'sem falta'}</small>
+            </button></li>
+          {:else}<li class="apoio vazio">Ninguém com agenda aberta neste mês.</li>{/each}
+        </ul>
+        {#if d.agenda.antes.horarios}<p class="miudo">O traço é {antes}{d.acabou ? '' : ' no mesmo dia'}.</p>{/if}
+      </section>
+
+      <section class="caixa" aria-labelledby="t-resto">
+        <h2 id="t-resto">Mais do mês</h2>
+        <table>
+          <tbody>
+            {#each resto as r (r.t)}<tr onclick={naLinha((ev) => (pop = r.faz(origemDe(ev.target as Element))))}><th scope="row"><button onclick={(ev) => (pop = r.faz(origemDe(ev)))}>{r.t}</button><small class={r.tom}>{r.s}</small></th><td class="num">{r.v}</td></tr>{/each}
+          </tbody>
+        </table>
+      </section>
     </div>
-    <p class="miudo">{#if d.entrou.antes}O traço escuro é {antes}{d.acabou ? '' : ' no mesmo dia'}.{' '}{/if}{d.acabou ? '' : 'Tudo vai até ontem, menos o cartão Hoje e a previsão.'}</p>
-  {:else if f.erro}<Vazio titulo="Não deu para buscar" texto={f.erro}><button class="bt tinta" onclick={f.busca}>Tentar de novo</button></Vazio>{/if}
+  {:else if f.erro}<Vazio titulo="Não deu para buscar" texto={f.erro}><button class="bt tinta" onclick={f.busca}>Tentar de novo</button></Vazio>
+  {:else}<Osso n={1} alto={380} /><Osso n={5} />{/if}
 </div>
 
 {#if pop && d}
@@ -87,129 +126,230 @@
 {/if}
 
 <style>
-  .pagina {
-    display: grid;
-    gap: 20px;
-    align-content: start;
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .titulo {
-    min-width: min(420px, 100%);
-  }
-  h1 {
-    text-wrap: balance;
-  }
-  h1 + p {
-    max-width: 72ch;
-    margin-top: 6px;
-    font-size: 14px;
-  }
-  .como {
-    display: inline;
-    padding: 12px 4px;
-    margin: -12px 0;
-    border-radius: var(--r-p);
-    color: var(--link);
-    font-weight: 600;
-  }
-  .como:hover {
-    text-decoration: underline;
-  }
   .grade {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 16px;
+    grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+    gap: 18px 16px;
     transition: opacity 180ms;
+  }
+  .pagina > :global(.ossos + .ossos) {
+    margin-top: 16px;
   }
   .indo {
     opacity: 0.55;
   }
-  .pede {
-    grid-column: span 2;
-    display: grid;
+  header h2 {
+    color: var(--tinta);
+    font-size: 14px;
   }
-  .quatro {
-    grid-column: span 2;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px;
+  .miolo {
+    padding: 14px 16px 6px;
   }
-  .grade button.carta {
-    display: grid;
-    align-content: start;
-    gap: 3px;
-    min-width: 0;
-    padding: 16px 18px;
+  .rotulinho {
+    color: var(--tinta-2);
+    font-size: 13px;
   }
-  .quatro button.carta {
-    padding-bottom: 20px;
-  }
-  .quatro .carta :global(.tubo) {
-    margin-top: 8px;
-  }
-  .grade button.vaso {
+  .principal {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 14px;
+    gap: 2px 12px;
+    border-radius: 6px;
+    text-align: left;
   }
-  .vaso :global(.tubo) {
-    margin-right: 6px;
-    flex: none;
+  .principal .rotulinho {
+    flex: 1 1 100%;
   }
-  b {
-    font-weight: 600;
+  .principal :global(.valor) {
+    font-size: 38px;
+    line-height: 1.15;
   }
-  strong {
-    display: block;
-    font-size: 22px;
-    font-weight: 600;
-    letter-spacing: -0.03em;
-    line-height: 1.25;
-    white-space: nowrap;
+  .principal:hover :global(.valor),
+  .tres button:hover :global(.valor) {
+    color: var(--cor);
+  }
+  .porque {
+    margin: 2px 0 10px;
+    color: var(--tinta-2);
+    font-size: 13px;
+  }
+  .como {
+    padding: 4px;
+    margin: -4px 0;
+    border-radius: 6px;
+    color: var(--cor);
+    font-weight: 550;
+  }
+  .como:hover {
+    text-decoration: underline;
+  }
+  .tres {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    margin: 10px -16px 0;
+    border-top: 1px solid var(--linha);
+  }
+  .tres button {
+    display: grid;
+    justify-items: start;
+    align-content: start;
+    padding: 11px 16px 9px;
+    text-align: left;
+  }
+  .tres button + button {
+    border-left: 1px solid var(--linha);
+  }
+  .tres :global(.valor) {
+    font-size: 20px;
   }
   small {
-    font-size: 13px;
     color: var(--tinta-2);
+    font-size: 13px;
   }
-  .falta {
+  small.falta {
     color: var(--atencao);
     font-weight: 500;
   }
-  .se {
-    background: var(--suave);
-    border-color: transparent;
+  .caixa h2 {
+    margin: 4px 0 8px;
+    font-size: 14px;
   }
-  .se small {
-    color: var(--link);
+  .caixa h2 span {
+    margin-left: 6px;
+    color: var(--tinta-2);
+    font-weight: 400;
+  }
+  ul,
+  table {
+    width: 100%;
+    border: 1px solid var(--linha);
+    border-radius: var(--r-g);
+  }
+  table {
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+  li + li,
+  tr + tr > * {
+    border-top: 1px solid var(--linha);
+  }
+  li button {
+    display: grid;
+    grid-template-columns: 116px 1fr 52px 106px;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    min-height: 48px;
+    padding: 0 14px;
+    border-radius: var(--r-g);
+    text-align: left;
+  }
+  li button:hover,
+  tr:hover {
+    background: var(--nevoa);
+  }
+  li b,
+  strong {
+    font-weight: 600;
+  }
+  strong {
+    text-align: right;
+  }
+  .trilho {
+    position: relative;
+    height: 10px;
+    border-radius: 4px;
+    background: var(--bandeja);
+  }
+  .trilho i {
+    display: block;
+    height: 100%;
+    border-radius: 4px;
+    background: var(--pasta);
+    transform-origin: left;
+    animation: enche 620ms var(--curva) calc(var(--i) * 60ms) backwards;
+    transition: width 420ms var(--curva);
+  }
+  .trilho u {
+    position: absolute;
+    top: -4px;
+    bottom: -4px;
+    width: 2px;
+    margin-left: -1px;
+    border-radius: 2px;
+    background: var(--tinta);
+    box-shadow: 0 0 0 1.5px #fff;
+  }
+  @keyframes enche {
+    from {
+      transform: scaleX(0);
+    }
+  }
+  .caixa .miudo {
+    margin: 7px 2px 0;
+  }
+  .vazio {
+    padding: 14px;
+  }
+  tr {
+    cursor: pointer;
+  }
+  th,
+  td {
+    padding: 8px 14px;
+    text-align: left;
+  }
+  th button {
+    display: block;
+    font-weight: 500;
+  }
+  th small {
+    font-weight: 400;
+  }
+  td.num {
+    color: var(--tinta);
+    font-size: 14px;
+    font-weight: 600;
+    text-align: right;
+    white-space: nowrap;
   }
   @media (max-width: 1180px) {
     .grade {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-columns: minmax(0, 1fr);
     }
   }
   @media (max-width: 620px) {
-    .grade,
-    .quatro {
-      gap: 10px;
+    .miolo {
+      padding: 12px 12px 4px;
     }
-    .grade button.carta {
-      padding: 14px;
+    .tres {
+      grid-template-columns: 1fr;
+      margin: 10px -12px 0;
     }
-    .quatro .linha {
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 0;
+    .tres button {
+      grid-template-columns: 1fr auto;
+      align-items: center;
+      min-height: 52px;
+      padding: 7px 12px;
     }
-    strong {
-      font-size: 18px;
+    .tres button + button {
+      border-left: 0;
+      border-top: 1px solid var(--linha);
     }
-    .grade button.vaso {
-      gap: 8px;
+    .tres :global(.valor) {
+      grid-row: span 2;
+      order: 1;
     }
-    .vaso :global(.tubo) {
-      width: 30px;
-      height: 64px;
-      margin-right: 4px;
+    li button {
+      grid-template-columns: 1fr auto;
+      gap: 4px 10px;
+      padding: 10px 12px;
+    }
+    .trilho {
+      order: 1;
+    }
+    li small {
+      order: 2;
     }
   }
 </style>

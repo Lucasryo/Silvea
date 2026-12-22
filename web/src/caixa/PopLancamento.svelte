@@ -3,63 +3,122 @@
   import { reais } from '../nucleo/dinheiro';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
-  import { alta, diaCheio, horaDe } from '../nucleo/tempo';
+  import { alta, diaCheio, diaCurto, diaFalado, horaDe } from '../nucleo/tempo';
+  import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
+  import Valor from '../pecas/novas/Valor.svelte';
+  import Pessoa from '../pecas/Pessoa.svelte';
   import Pop from '../pecas/Pop.svelte';
+  import Selo from './Selo.svelte';
   import { formaDe, nomeCategoria } from './rio';
-  /** De onde veio este valor, e o que dá para fazer com ele. */
-  const { l, de, onfecha, onvai }: { l: Lancamento; de: Origem; onfecha: () => void; onvai: (q: 'confirmar' | 'cancelar', l: Lancamento, de: Origem) => void } = $props();
+  /** De onde veio este valor, e o que dá para fazer com ele. `irmas` são as outras parcelas que caem neste mês. */
+  const { l, irmas = [], de, onfecha, onvai }: { l: Lancamento; irmas?: Lancamento[]; de: Origem; onfecha: () => void; onvai: (q: 'confirmar' | 'cancelar' | 'ver', l: Lancamento, de: Origem) => void } = $props();
   const entra = $derived(l.tipo === 'entrada');
   const pode = $derived(sessao.pode('EditarFinanceiro') && l.situacao !== 'cancelado');
   const fatos = $derived(
     ([
-      ['Situação', l.situacao === 'confirmado' ? (entra ? 'Entrou' : 'Saiu') : l.situacao === 'cancelado' ? 'Cancelado' : l.atrasado ? 'Atrasado' : 'Previsto'],
-      ['Paciente', l.paciente?.nome],
       ['Convênio', l.convenio?.nome],
-      ['Tipo', nomeCategoria(l.categoria)],
-      ['Forma', l.forma && formaDe(l.forma)],
+      ['Categoria', nomeCategoria(l.categoria)],
+      ['Forma', l.forma ? formaDe(l.forma) : 'Ainda sem forma'],
       ['Parcela', l.parcelas && l.parcelas > 1 ? `${l.parcela} de ${l.parcelas}` : null],
-      ['Vence em', diaCheio(l.vence_em)],
+      ['Vence em', `${diaCheio(l.vence_em)}${l.situacao === 'previsto' && !diaFalado(l.vence_em, sessao.hoje).includes(',') ? `, ${diaFalado(l.vence_em, sessao.hoje)}` : ''}`],
       ['Confirmado', l.confirmado_em && `${diaCheio(l.dia)}, ${horaDe(l.confirmado_em, sessao.fuso)}`],
-      ['Taxa', l.taxa ? `${reais(l.taxa)}, ficam ${reais(l.valor - l.taxa)}` : null],
       ['Motivo', l.cancelado_motivo],
     ] as [string, string | null | undefined][]).filter((f): f is [string, string] => Boolean(f[1])),
   );
 </script>
 
-<Pop titulo="{entra ? '' : '\u2212 '}{reais(l.valor)}" sub={l.descricao} {de} largura={380} {onfecha}>
+<Pop titulo={entra ? 'Entrada' : 'Saída'} sub={l.descricao} tipo="gaveta" {de} largura={440} {onfecha}>
   {#snippet children()}
-    <dl>{#each fatos as [k, v], i (k)}<div class="sobe" style:--i={i}><dt>{k}</dt><dd>{alta(v)}</dd></div>{/each}</dl>
-    {#if l.orcamento_id && sessao.pode('VenderPacote')}<button class="bt link" onclick={() => rota.vai('/orcamentos')}>Nasceu de um orçamento. Ver o quadro</button>{/if}
-    {#if pode}
-      <div class="linha">
-        <button class="bt cresce" onclick={(e) => onvai('cancelar', l, origemDe(e))}>Cancelar lançamento</button>
-        {#if l.situacao === 'previsto'}<button class="bt tinta cresce" data-foco onclick={(e) => onvai('confirmar', l, origemDe(e))}>{entra ? 'Entrou' : 'Saiu'}</button>{/if}
-      </div>
+    <div class="alto"><Valor v={entra ? l.valor : -l.valor} /><Selo {l} /></div>
+    {#if l.taxa}<p class="taxa"><span>Taxa do cartão ou boleto</span><b>{'\u2212'} {reais(l.taxa)}</b><span>Fica para a clínica</span><b>{reais(l.valor - l.taxa)}</b></p>{/if}
+    <dl>
+      {#if l.paciente}<div><dt>Paciente</dt><dd><Pessoa id={l.paciente.id} nome={l.paciente.nome} /></dd></div>{/if}
+      {#each fatos as [k, v] (k)}<div><dt>{k}</dt><dd>{alta(v)}</dd></div>{/each}
+    </dl>
+    {#if irmas.length}
+      <h3>Outras parcelas neste mês</h3>
+      <ul>{#each irmas as x (x.id)}<li><button onclick={(e) => onvai('ver', x, origemDe(e))}><span>{diaCurto(x.dia)}</span><span class="cresce apoio">{x.parcela} de {x.parcelas}</span><Selo l={x} /><b>{reais(x.valor)}</b></button></li>{/each}</ul>
     {/if}
+    {#if l.orcamento_id && sessao.pode('VenderPacote')}<button class="bt todo" onclick={() => rota.vai(`/orcamentos/${l.orcamento_id}`)}><Icone nome="carteira" t={17} />Abrir o orçamento de onde veio</button>{/if}
+    {#if l.situacao === 'confirmado' && pode}<p class="miudo nota">Já contou como dinheiro. Para cancelar, vai pedir motivo e PIN.</p>{/if}
+  {/snippet}
+  {#snippet pe(fecha)}
+    {#if pode}
+      <button class="bt" onclick={(e) => onvai('cancelar', l, origemDe(e))}>Cancelar lançamento</button><span class="cresce"></span>
+      {#if l.situacao === 'previsto'}<button class="bt tinta" data-foco onclick={(e) => onvai('confirmar', l, origemDe(e))}>{entra ? 'Confirmar que entrou' : 'Confirmar que saiu'}</button>{/if}
+    {:else}<button class="bt" onclick={fecha}>Fechar</button>{/if}
   {/snippet}
 </Pop>
 
 <style>
-  dl {
+  .alto {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .alto :global(.valor) {
+    font-size: 28px;
+  }
+  .taxa {
     display: grid;
-    gap: 9px;
-    margin: 6px 0 16px;
+    grid-template-columns: 1fr auto;
+    gap: 6px;
+    margin-top: 14px;
+    padding: 11px 13px;
+    border-radius: var(--r);
+    background: var(--nevoa);
+    font-size: 13px;
+  }
+  .taxa b {
+    text-align: right;
+  }
+  dl {
+    margin: 14px 0 18px;
+    border-block: 1px solid var(--linha);
   }
   dl > div {
     display: flex;
+    align-items: center;
     justify-content: space-between;
     gap: 16px;
+    min-height: 40px;
+  }
+  dl > div + div {
+    border-top: 1px solid var(--linha);
   }
   dt {
     color: var(--tinta-2);
   }
   dd {
+    padding: 6px 0;
     font-weight: 500;
     text-align: right;
   }
-  .link {
-    margin: -6px 0 10px -10px;
-    text-align: left;
+  h3 {
+    margin-bottom: 4px;
+    font-size: 13px;
+  }
+  ul {
+    margin: 0 -10px 18px;
+  }
+  li button {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 42px;
+    padding: 0 10px;
+    border-radius: var(--r);
+  }
+  li button:hover {
+    background: var(--nevoa);
+  }
+  b {
+    font-weight: 600;
+  }
+  .nota {
+    margin-top: 14px;
   }
 </style>

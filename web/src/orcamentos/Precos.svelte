@@ -10,6 +10,8 @@
   import { plural, semAcento } from '../nucleo/texto';
   import type { Centavos, Procedimento } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
+  import Acha from '../pecas/novas/Acha.svelte';
+  import Osso from '../pecas/novas/Osso.svelte';
   import Vazio from '../pecas/Vazio.svelte';
 
   /** A tabela de preços se edita onde está: toca, escreve, Enter. Grava uma linha por vez e dá para desfazer. */
@@ -101,9 +103,9 @@
     <section>
       <div class="linha larga topo">
         <div class="cresce"><h2>{plural(vivos, 'procedimento na tabela', 'procedimentos na tabela')}</h2><p class="apoio">{pode ? 'Toque no nome ou no preço para mudar. Orçamento já montado não muda.' : 'Quem cuida do faturamento muda os preços.'}</p></div>
-        <label class="busca"><Icone nome="busca" t={18} /><input class="entrada" type="search" placeholder="Procurar" aria-label="Procurar procedimento" bind:value={busca} /></label>
+        <Acha nome="Procurar procedimento" dica="Procurar na tabela" bind:valor={busca} />
       </div>
-      <ul class="cartao lista">
+      <ul class="lista">
         {#each vistos as p, i (p.id)}
           {const guardado = $derived(p.ativo === false)}
           <li class={['sobe', { guardado, indo: indo === p.id }]} style:--i={Math.min(i, 12)}>
@@ -113,7 +115,7 @@
             {#if edita?.id === p.id && edita.campo === 'preco'}<input class="entrada preco" inputmode="decimal" aria-label="Preço de {p.nome}" bind:value={edita.texto} onkeydown={(e) => tecla(e, p)} onblur={() => fim(p, true)} {@attach foca} />
             {:else if pode && !guardado}<button class="preco" aria-label="Mudar o preço de {p.nome}, hoje {reais(p.preco)}" onclick={() => (edita = { id: p.id, campo: 'preco', texto: noCampo(p.preco) })}>{reais(p.preco)}</button>
             {:else}<span class="preco">{reais(p.preco)}</span>{/if}
-            {#if pode}<button class="bt solto so" disabled={indo === p.id} aria-label={guardado ? `Voltar ${p.nome} para a tabela` : `Tirar ${p.nome} da tabela`} onclick={() => grava(p, { ativo: guardado }, guardado ? `${p.nome}: de volta à tabela` : `${p.nome}: fora da tabela. O histórico continua`)}><Icone nome={guardado ? 'volta' : 'x'} t={18} /></button>{/if}
+            {#if pode}<button class="bt solto so" disabled={indo === p.id} aria-label={guardado ? `Voltar ${p.nome} para a tabela` : `Tirar ${p.nome} da tabela`} onclick={() => grava(p, { ativo: guardado }, guardado ? `${p.nome}: de volta à tabela` : `${p.nome}: fora da tabela. O histórico continua`)}><Icone nome={guardado ? 'volta' : 'x'} t={16} /></button>{/if}
           </li>
         {:else}<li class="apoio">Nada com esse nome.</li>{/each}
         {#if pode && !busca}
@@ -125,46 +127,49 @@
     {#if veConvenio}
       <section>
         <div class="topo"><h2>Convênios</h2><p class="apoio">Aparecem nas guias, no caixa e nas regras de repasse.</p></div>
-        <ul class="cartao lista">
-          {#each ordena(c.dado ?? []) as x, i (x.id)}<li class={['sobe', { guardado: !x.ativo }]} style:--i={i}><span class="cresce nome">{x.nome}{#if !x.ativo}<small>guardado</small>{/if}</span>{#if pode}<button class="bt solto so" aria-label={x.ativo ? `Guardar ${x.nome}` : `Voltar ${x.nome}`} onclick={() => convenio(x, { ativo: !x.ativo })}><Icone nome={x.ativo ? 'x' : 'volta'} t={18} /></button>{/if}</li>
+        <ul class="lista">
+          {#each ordena(c.dado ?? []) as x, i (x.id)}<li class={['sobe', { guardado: !x.ativo }]} style:--i={i}><span class="cresce nome">{x.nome}{#if !x.ativo}<small>guardado</small>{/if}</span>{#if pode}<button class="bt solto so" aria-label={x.ativo ? `Guardar ${x.nome}` : `Voltar ${x.nome}`} onclick={() => convenio(x, { ativo: !x.ativo })}><Icone nome={x.ativo ? 'x' : 'volta'} t={16} /></button>{/if}</li>
           {:else}<li class="apoio">{c.erro || 'Nenhum convênio ainda.'}</li>{/each}
           {#if pode}<li><form class="novo" onsubmit={(e) => { e.preventDefault(); if (novo.conv.trim().length > 1) void convenio(null, {}); }}><input class="entrada" maxlength="120" placeholder="Novo convênio" aria-label="Nome do novo convênio" bind:value={novo.conv} /><button class="bt">Incluir</button></form></li>{/if}
         </ul>
       </section>
     {/if}
   </div>
-{:else if f.erro}<Vazio titulo="Não deu para buscar" texto={f.erro}><button class="bt tinta" onclick={f.busca}>Tentar de novo</button></Vazio>{/if}
+{:else if f.erro}<Vazio titulo="Não deu para buscar" texto={f.erro}><button class="bt tinta" onclick={f.busca}>Tentar de novo</button></Vazio>
+{:else}<Osso n={8} />{/if}
 
 <style>
   .tela {
     display: grid;
     grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
-    gap: 40px;
+    gap: 24px;
     align-items: start;
   }
   .topo {
     min-height: 50px;
     margin-bottom: 12px;
   }
-  .busca {
-    position: relative;
-    width: 220px;
-    flex: none;
+  h2 {
+    font-size: 14px;
   }
-  .busca > :global(svg) {
-    position: absolute;
-    left: 14px;
-    top: 15px;
-    color: var(--tinta-2);
+  .lista {
+    border: 1px solid var(--linha);
+    border-radius: var(--r-g);
   }
-  .busca input {
-    padding-left: 42px;
+  .lista .so {
+    color: var(--tinta-3);
+  }
+  .lista .so:hover {
+    color: var(--tinta);
+  }
+  .lista .entrada {
+    min-height: var(--alvo);
   }
   .lista li {
     display: flex;
     align-items: center;
     gap: 8px;
-    min-height: 46px;
+    min-height: 48px;
     padding: 4px 8px 4px 10px;
     transition: opacity 180ms;
   }
@@ -235,9 +240,6 @@
     }
     .novo input + input {
       flex: 1;
-    }
-    .busca {
-      width: 100%;
     }
   }
 </style>
