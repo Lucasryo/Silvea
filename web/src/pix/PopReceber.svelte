@@ -45,7 +45,9 @@
   const valor = $derived(cobranca?.valor ?? conta?.valor ?? livre);
   const volta = $derived(forma === 'dinheiro' && valor ? troco(valor, veio) : null);
   const vale = $derived(Boolean(valor) && !indo && (forma !== 'dinheiro' || veio === null || veio >= valor!));
-  const novo = $derived({ valor, ...(conta ? { ...(conta.feitos && { feitos: conta.feitos, descricao: conta.nome }) } : que.trim().length > 1 ? { descricao: que.trim() } : {}) });
+  /** O servidor recusa se outra pessoa mexeu no dinheiro deste horário depois que esta tela leu. */
+  const vistos = $derived([...b.abertas, ...b.recebidas].filter((l) => l.daqui).length);
+  const novo = $derived({ valor, vistos, ...(conta ? { ...(conta.feitos && { feitos: conta.feitos, descricao: conta.nome }) } : que.trim().length > 1 ? { descricao: que.trim() } : {}) });
 
   async function faz(f: () => Promise<void>): Promise<void> {
     indo = true;
@@ -54,7 +56,7 @@
       await f();
     } catch (e) {
       erro = recado(e);
-      if (ehErro(e, 'versao_antiga', 'passo_invalido')) onmudou();
+      if (ehErro(e, 'versao_antiga', 'passo_invalido', 'balcao_mudou')) onmudou();
     } finally {
       indo = false;
     }

@@ -168,3 +168,29 @@ async fn cada_um_confere_a_gaveta_que_mexeu(dono: PgPool) {
     let (_, v) = p.b.pede(1, Gerencia, "GET", "/caixa/gaveta", None).await;
     assert_eq!((&v["dinheiro"], &v["formas"], &v["conferida"]), (&json!(0), &json!([]), &Value::Null));
 }
+
+/// A mesma visita aberta em dois balcões: o preço aparece nos dois, e só um recebe.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn dois_balcoes_nao_recebem_a_mesma_visita(dono: PgPool) {
+    let p = palco(dono).await;
+    let h = horario(&p).await;
+    let balcao = format!("/balcao/{h}");
+    let paga = |vistos: i64| json!({ "id": novo_id(), "valor": 40_000, "forma": "pix", "vistos": vistos });
+    let (um, outro) = (paga(0), paga(0));
+    let (a, b) = tokio::join!(
+        p.pede(Recepcao, "POST", &balcao, um.clone()),
+        p.pede(Financeiro, "POST", &balcao, outro.clone())
+    );
+    let mut st = [a.0.as_u16(), b.0.as_u16()];
+    st.sort_unstable();
+    assert_eq!(st, [201, 409], "{a:?} {b:?}");
+    let (certo, barrado) = if a.0.is_success() { (um, b) } else { (outro, a) };
+    assert_eq!(barrado.1["erro"]["codigo"], "balcao_mudou");
+    assert_eq!(p.conta("select count(*) from lancamentos where compromisso_id is not null").await, 1);
+
+    // O mesmo pedido de novo, por queda de rede, acha o que já fez.
+    p.certo(Recepcao, "POST", &balcao, certo).await;
+    // Quem viu o primeiro recebe o resto: uma visita pode ser paga em duas vezes.
+    p.certo(Recepcao, "POST", &balcao, paga(1)).await;
+    assert_eq!(p.conta("select count(*) from lancamentos where compromisso_id is not null").await, 2);
+}

@@ -4,6 +4,7 @@
 use axum::{Json, extract::State, http::StatusCode};
 use nucleo::{
     App, Erro, Permissao, Resposta, Sessao,
+    banco::Tx,
     erro::{Caminho, Corpo},
     novo_id,
     sessao::Quem,
@@ -82,6 +83,35 @@ pub struct Receber {
     /// Atendimentos já lançados neste horário que o dinheiro cobre.
     #[serde(default)]
     feitos: Vec<Uuid>,
+    /// Quantas cobranças e recebimentos deste horário a tela mostrava (`abertas` e `recebidas` com `daqui`).
+    vistos: Option<i64>,
+}
+
+/// Duas pessoas no balcão, a mesma visita: a segunda não recebe de novo sem ver o que a primeira fez.
+async fn ninguem_mexeu(tx: &mut Tx, compromisso: Uuid, id: Uuid, vistos: i64) -> Resposta<()> {
+    // Trava em um comando e conta em outro: quem esperou precisa ler o que a outra gravou.
+    sqlx::query("select 1 from compromissos where id = $1 for no key update")
+        .bind(compromisso)
+        .execute(&mut **tx)
+        .await?;
+    let (ha, repetido): (i64, bool) = sqlx::query_as(
+        "select count(*), coalesce(bool_or(id = $2), false) from lancamentos \
+         where compromisso_id = $1 and tipo = 'entrada' and convenio_id is null and estorno_de is null \
+           and (situacao = 'confirmado' or situacao = 'previsto' and parte_de is null)",
+    )
+    .bind(compromisso)
+    .bind(id)
+    .fetch_one(&mut **tx)
+    .await?;
+    // O mesmo pedido de novo, por queda de rede, segue e acha o que já fez.
+    if repetido || ha == vistos {
+        Ok(())
+    } else {
+        Err(Erro::conflito(
+            "balcao_mudou",
+            "O dinheiro deste horário mudou enquanto você olhava. Confira antes de receber.",
+        ))
+    }
 }
 
 /// `POST /balcao/{compromisso_id}`: cobra ou recebe por este horário.
@@ -105,6 +135,9 @@ pub async fn recebe(
     }
     let id = r.id.unwrap_or_else(novo_id);
     let mut tx = app.tx(&s).await?;
+    if let Some(v) = r.vistos {
+        ninguem_mexeu(&mut tx, compromisso, id, v).await?;
+    }
     if entrou.is_some() {
         // Dá nome ao passo antes do lançamento, senão a história diria só que foi lançado.
         sqlx::query("select nomeia_passo('recebeu', 'caixa', $1)").bind(id).execute(&mut *tx).await?;
