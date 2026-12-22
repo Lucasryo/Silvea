@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { antesDe, apoioDoDia, cabe, contra, filtraveis, dizAntes, dizPeriodo, gotas, grupos, mancheteDaOpiniao, mancheteDoDia, mostra, ordena, perfil, periodo, principal, recorta, vazias, vitrine } from './leitura';
-import { fitas, porHora } from './margem';
+import { antesDe, apoioDoDia, cabe, contra, filtraveis, dizAntes, dizPeriodo, gotas, grupos, mancheteDaOpiniao, mancheteDoDia, mostra, ordena, perfil, periodo, principal, recorta, noPeriodo, vazias, vitrine } from './leitura';
+import { fitas, porHora, semRepasse } from './margem';
 import type { Forma, Rdo, Tabela } from './tipos';
 
 const HOJE = '2026-12-21';
@@ -64,6 +64,11 @@ describe('valores', () => {
     expect(vazias(m)).toEqual([]);
     expect(vazias({ ...m, linhas: [m.linhas[1]!] })).toEqual([3, 5, 6, 7, 8, 9]);
     expect(porHora(m, String)).toBe('');
+    // Sem repasse na clínica, a sobra é o que sobra do preço. A linha já fechada fica como veio.
+    const livre = semRepasse({ ...m, linhas: [m.linhas[0]!, [...m.linhas[1]!.slice(0, 8), 30, 'sem dado']], id: 'margem', nome: '', de: '', ate: '', definicoes: ['Repasse: x'] } as never);
+    expect(livre.linhas[0]).toEqual(m.linhas[0]);
+    expect(livre.linhas[1]!.slice(5)).toEqual([0, 9000, 10000, 30, 18000]);
+    expect(livre.definicoes[0]).toContain('zero');
     const outra = [...m.linhas[0]!];
     [outra[0], outra[9]] = ['Curativo', -1200];
     expect(porHora({ ...m, linhas: [outra, m.linhas[0]!] }, String)).toBe('Uma hora de sala com Consulta deixa 17600. Com Curativo, tira 1200.');
@@ -121,5 +126,10 @@ describe('opinião', () => {
     expect(mancheteDaOpiniao([1, 0, 0, 0, 0, 0, 1, 2, 0, 3, 4])).toBe('7 de 11 recomendariam');
     expect(mancheteDaOpiniao([0, 0, 0, 0, 0, 0, 10, 20, 0, 0, 70])).toBe('De cada 100, 70 recomendariam e 10 saíram insatisfeitos');
     expect(mancheteDaOpiniao(Array(11).fill(0) as number[])).toBe('Ninguém respondeu ainda');
+  });
+  it('diz o período dentro de uma frase', () => {
+    const h = '2026-12-22';
+    expect((['hoje', 'semana', 'mes', 'passado', 'noventa'] as const).map((x) => noPeriodo(periodo(x, h), h))).toEqual(['hoje', 'nesta semana', 'neste mês', 'no mês passado', 'nos últimos 90 dias']);
+    expect(noPeriodo({ de: '2026-10-01', ate: '2026-10-31' }, h)).toBe('em outubro');
   });
 });

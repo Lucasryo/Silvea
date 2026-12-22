@@ -61,6 +61,14 @@ export function dizPeriodo(p: Periodo, hoje: Dia): string {
   if (p.de === primeiroDia(m) && p.ate === ultimoDia(m)) return `${nomeMes(m)}${m.slice(0, 4) === hoje.slice(0, 4) ? '' : ` de ${m.slice(0, 4)}`}`;
   return `de ${curto(p.de, hoje)} a ${curto(p.ate, hoje)}`;
 }
+/** Dentro de uma frase: "nada no mês passado", "ninguém respondeu nos últimos 90 dias". */
+export function noPeriodo(p: Periodo, hoje: Dia): string {
+  const t = dizPeriodo(p, hoje);
+  if (/^est[ae] /.test(t)) return `n${t}`;
+  if (/^(mês|dia) /.test(t)) return `no ${t}`;
+  if (t.startsWith('últimos')) return `nos ${t}`;
+  return t === 'hoje' || t === 'ontem' || t.startsWith('de ') ? t : `em ${t}`;
+}
 /** O pedaço de tempo igual, logo antes. Mês compara com o mesmo pedaço do mês anterior, o resto com os dias de antes. */
 export function antesDe(p: Periodo): Periodo {
   const m = mesDe(p.de);
@@ -141,6 +149,7 @@ function melhor(t: Tabela): Vitrine | null {
 export function vitrine(id: string, t: Tabela): Vitrine {
   const topo = id === 'margem' && melhor(t);
   if (topo) return topo;
+  if (id === 'margem') return { tipo: 'numero', valor: 0, nome: 'procedimentos', i: -1 };
   const v = VITRINE[id];
   if (!v?.linhas) {
     const posta = v?.coluna ? t.colunas.findIndex((c) => c.nome === v.coluna && t.total) : -1;

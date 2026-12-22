@@ -14,6 +14,7 @@
   import PopParados from '../direcao/PopParados.svelte';
   import { le } from '../nucleo/api';
   import { centoCheio, reais } from '../nucleo/dinheiro';
+  import { liga } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { somaDias } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
@@ -59,7 +60,7 @@
       { t: d.acabou ? 'Sobrou no mês' : 'Deve sobrar no mês', v: R(d.previsao), s: d.meta ? (d.meta.falta > 0 ? `faltam ${R(d.meta.falta)} para a meta` : `passa da meta de ${R(d.meta.valor)}`) : d.acabou ? 'não havia meta' : 'ainda sem meta', tom: d.meta && d.meta.falta > 0 ? 'falta' : '', faz: (de) => ({ q: 'meta', de }) },
       { t: 'Orçamentos parados', v: R(d.orcamentos_parados.valor), s: d.orcamentos_parados.n ? `${d.orcamentos_parados.n} sem resposta há 15 dias` : 'todos tiveram resposta', faz: (de) => ({ q: 'parados', de }) },
       { t: 'Autorizações esperando', v: String(d.autorizacoes.esperando), s: d.autorizacoes.mais_antigas[0] ? `a mais antiga há ${plural(d.autorizacoes.mais_antigas[0].dias, 'dia', 'dias')}` : 'nenhuma parada', faz: (de) => ({ q: 'guias', de }) },
-      { t: 'Faltas na agenda', v: centoCheio(faltas(d.agenda)), s: `${d.agenda.faltas} em ${plural(d.agenda.horarios, 'horário', 'horários')}${d.agenda.antes.horarios ? `, era ${centoCheio(faltas(d.agenda.antes))}` : ''}`, faz: (de) => ({ q: 'agenda', de }) },
+      { t: 'Faltas na agenda', v: centoCheio(faltas(d.agenda)), s: !d.agenda.horarios ? 'nenhum horário ainda' : `${d.agenda.faltas} em ${plural(d.agenda.horarios, 'horário', 'horários')}${d.agenda.antes.horarios ? `, era ${centoCheio(faltas(d.agenda.antes))}` : ''}`, faz: (de) => ({ q: 'agenda', de }) },
     ],
   );
 </script>
@@ -101,7 +102,7 @@
               <strong>{p.abertas_min ? centoCheio(p.ocupacao) : 'Fechada'}</strong>
               <small class={{ falta: caiu(p) }}>{caiu(p) ? `caiu, era ${centoCheio(p.antes.ocupacao)}` : p.faltas ? plural(p.faltas, 'falta', 'faltas') : 'sem falta'}</small>
             </button></li>
-          {:else}<li class="apoio vazio">Ninguém com agenda aberta neste mês.</li>{/each}
+          {:else}<li class="apoio vazio">Ninguém com agenda aberta neste mês.{#if sessao.pode('EditarAgenda')}{' '}<a href="/equipe" {@attach liga}>Abrir a agenda de quem atende</a>{/if}</li>{/each}
         </ul>
         {#if d.agenda.antes.horarios}<p class="miudo">O traço é {antes}{d.acabou ? '' : ' no mesmo dia'}.</p>{/if}
       </section>

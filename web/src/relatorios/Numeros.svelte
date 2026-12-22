@@ -19,15 +19,15 @@
   import Pop from '../pecas/Pop.svelte';
   import Vazio from '../pecas/Vazio.svelte';
   import Equipe from './Equipe.svelte';
-  import { dizMesDaMargem, mesDaMargem, type MesDaMargem } from './fechado';
-  import { antesDe, cabeca, compara, dizAntes, dizPeriodo, filtraveis, mostra, periodo, periodoDoEndereco, recorta, vazias, vitrine } from './leitura';
+  import { dizMesDaMargem, mesDaMargem, pegaRelatorio, type MesDaMargem } from './fechado';
+  import { antesDe, cabeca, compara, dizAntes, dizPeriodo, filtraveis, mostra, noPeriodo, periodo, periodoDoEndereco, recorta, vazias, vitrine } from './leitura';
   import Partes from './Partes.svelte';
   import PopEscolhe from './PopEscolhe.svelte';
   import PopFiltro from './PopFiltro.svelte';
   import PopLeva from './PopLeva.svelte';
   import PopPeriodo from './PopPeriodo.svelte';
   import TabelaViva from './Tabela.svelte';
-  import type { Modelo, Periodo, Relatorio } from './tipos';
+  import type { Modelo, Periodo } from './tipos';
 
   /** Um relatório aberto: o número, a tabela que o explica e o filtro. O endereço guarda qual, quando e de quem. */
   const { id }: { id: string } = $props();
@@ -36,14 +36,15 @@
   let mes = $state.raw<MesDaMargem | null>(null);
   const sozinha = $derived(id === 'margem' && !posto);
   const p = $derived<Periodo>(posto ?? (sozinha ? (mes ?? periodo('passado', sessao.hoje)) : periodo('mes', sessao.hoje)));
+  const noventa = $derived(periodo('noventa', sessao.hoje));
   const quem = $derived(rota.parametros.get('quem') ?? '');
   const lista = new Fonte(() => le<Lista<Modelo>>('/relatorios'));
   const modelos = $derived(lista.dado?.itens ?? []);
   const m = $derived(modelos.find((x) => x.id === id));
   const chama = (x: Periodo, mais: Record<string, string> = {}): string => `/relatorios/${id}${busca({ ...x, profissional_id: m?.por_profissional ? quem : '', ...mais })}`;
-  const f = new Fonte(async () => (m ? await le<Relatorio>(chama(p)) : null));
+  const f = new Fonte(async () => (m ? await pegaRelatorio(m.id, chama(p)) : null));
   /** O mesmo pedaço de antes chega depois, sem segurar a tela. Se falhar, a tela só não compara. */
-  const a = new Fonte(async () => (m ? { id: m.id, p: antesDe(p), r: await le<Relatorio>(chama(antesDe(p))) } : null));
+  const a = new Fonte(async () => (m ? { id: m.id, p: antesDe(p), r: await pegaRelatorio(m.id, chama(antesDe(p))) } : null));
   onMount(() => {
     void lista.busca();
     if (sessao.tem('ia_numeros')) ia.busca().catch(() => {});
@@ -135,7 +136,7 @@
           </div>
         </div>
       {:else}
-        <Vazio titulo="Nada {dizPeriodo(p, sessao.hoje)}" texto={m.diz}><button class="bt" onclick={() => vai(m.id, periodo('noventa', sessao.hoje), quem)}>Ver os últimos 90 dias</button></Vazio>
+        <Vazio titulo="Nada {noPeriodo(p, sessao.hoje)}" texto={p.de > noventa.de ? m.diz : 'Este relatório se enche sozinho conforme a clínica atende e recebe.'}>{#if p.de > noventa.de}<button class="bt" onclick={() => vai(m.id, noventa, quem)}>Ver os últimos 90 dias</button>{:else}<a class="bt" href="/relatorios/lista" {@attach liga}>Todos os relatórios</a>{/if}</Vazio>
       {/if}
     {:else if f.erro}<Vazio titulo="Não deu para buscar" texto={f.erro}><button class="bt tinta" onclick={f.busca}>Tentar de novo</button></Vazio>
     {:else}<Osso n={9} />{/if}

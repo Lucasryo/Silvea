@@ -18,7 +18,7 @@
   import Faixa from '../pecas/novas/Faixa.svelte';
   import Osso from '../pecas/novas/Osso.svelte';
   import Vazio from '../pecas/Vazio.svelte';
-  import { dizPeriodo, grupos, mancheteDaOpiniao, periodo } from './leitura';
+  import { dizPeriodo, noPeriodo, grupos, mancheteDaOpiniao, periodo } from './leitura';
   import Equipe from './Equipe.svelte';
   import Partes from './Partes.svelte';
   import PopPeriodo from './PopPeriodo.svelte';
@@ -128,7 +128,7 @@
       {#if cursor}<div class="pe"><button class="bt" onclick={segue}>Ver mais antigas</button></div>{/if}
     </section>
   {/if}
-{:else if d}<Vazio titulo="Ninguém respondeu {dizPeriodo(p, sessao.hoje)}" texto="Ao fim da consulta, mostre o código para o paciente. Ele responde no próprio celular, em meio minuto." />
+{:else if d}<Vazio titulo="Ninguém respondeu {noPeriodo(p, sessao.hoje)}" texto="Ao fim da consulta, mostre o código para o paciente. Ele responde no próprio celular, em meio minuto." />
 {:else if f.erro}<Vazio titulo="Não deu para buscar" texto={f.erro}><button class="bt tinta" onclick={tudo}>Tentar de novo</button></Vazio>
 {:else}<Osso n={8} />{/if}
 </div>
