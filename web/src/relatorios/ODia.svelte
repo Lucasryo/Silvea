@@ -125,7 +125,7 @@
               {const n = $derived(r.numeros.find((x) => x.chave === r.mudou[0]!.chave))}
               <li class="falta"><Icone nome="historia" t={17} /><span><b>{plural(r.mudou.length, 'número mudou', 'números mudaram')} depois de fechado</b><small>{r.mudou[0]!.nome} era {mostra(r.mudou[0]!.tipo, r.mudou[0]!.era)}.{r.por_quem[0]?.quem ? ` ${r.por_quem[0].quem} mexeu.` : ''} <button class="link" onclick={(ev) => n && (pop = { n, de: origemDe(ev) })}>Ver quem e por quê</button></small></span></li>
             {:else if r.fechado_em}<li class="ok"><Icone nome="certo" t={17} /><span><b>Nada mudou depois</b></span></li>{/if}
-            <li class={r.anotacoes.length ? 'ok' : ''}><Icone nome={r.anotacoes.length ? 'certo' : 'nota'} t={17} /><span><b>{r.anotacoes.length ? plural(r.anotacoes.length, 'ocorrência anotada', 'ocorrências anotadas') : 'Nenhuma ocorrência anotada'}</b><small><button class="link" onclick={() => document.getElementById('anota')?.focus()}>Anotar na folha</button></small></span></li>
+            <li class={r.anotacoes.length ? 'ok' : ''}><Icone nome={r.anotacoes.length ? 'certo' : 'nota'} t={17} /><span><b>{r.anotacoes.length ? plural(r.anotacoes.length, 'ocorrência anotada', 'ocorrências anotadas') : 'Nenhuma ocorrência anotada'}</b><small><button class="link dedo" onclick={() => document.getElementById('anota')?.focus()}>Anotar na folha</button></small></span></li>
           </ul>
         </section>
       </aside>

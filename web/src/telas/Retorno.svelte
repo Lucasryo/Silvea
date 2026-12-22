@@ -49,7 +49,7 @@
 </script>
 
 <div class="pagina">
-  <header class="linha larga quebra">
+  <header class="linha larga quebra topo">
     <div class="cresce"><h1>{d ? frase(d) : 'Retorno'}</h1>
       {#if d && temValor && d.total.recebido}<p class="apoio">{reais(d.total.recebido)} já recebidos.{#if vezes > 1}{' '}Dá para pagar a Silvea {vezes} vezes.{:else if vezes}{' '}A Silvea já se pagou.{/if}</p>{/if}</div>
     <EscolheMes {mes} max={mesDe(sessao.hoje)} onmuda={(m) => (mes = m)} />
@@ -63,7 +63,7 @@
         {#key mes}
           {#if temValor}
             <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="area" d={traco.area} /><path class="linha-soma" d={traco.linha} /></svg>
-            {#if d.mensalidade}<p class={['mensal', { longe: e.pagou >= 0 && e.pagou < dias.length / 2 }]} style:top="calc({y(d.mensalidade)} * var(--alto) / 100)"><span>Mensalidade da Silvea, {reais(d.mensalidade)}</span></p>{/if}
+            {#if d.mensalidade}<p class={['mensal', { longe: e.pagou >= 0 && e.pagou < dias.length / 2 }]} style:top="calc({y(d.mensalidade)} * var(--alto) / 100)"><span>Mensalidade<span class="larga-so">{' da Silvea'}</span>, {reais(d.mensalidade)}</span></p>{/if}
             {#if e.pagou >= 0}<p class="pagou" style:left="{((e.pagou + 0.5) / dias.length) * 100}%" style:top="calc({y(e.degraus[e.pagou]!.soma)} * var(--alto) / 100)"><i></i><span class={{ vira: e.pagou > dias.length * 0.6 }}>Pagou o mês no dia {Number(dias[e.pagou]!.slice(8))}</span></p>{/if}
           {/if}
         {/key}
@@ -173,7 +173,7 @@
     border-top: 1px dashed var(--tinta-3);
     pointer-events: none;
   }
-  .mensal span {
+  .mensal > span {
     position: absolute;
     left: 14px;
     bottom: 3px;
@@ -380,6 +380,13 @@
     }
     .larga-so {
       display: none;
+    }
+    .mensal.longe > span {
+      left: auto;
+      right: 4px;
+    }
+    .topo > .cresce {
+      flex-basis: 100%;
     }
     .dias small {
       font-size: 9.5px;
