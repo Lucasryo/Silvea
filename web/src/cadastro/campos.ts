@@ -80,6 +80,14 @@ export const PARENTESCO = ['Mãe', 'Pai', 'Filha', 'Filho', 'Esposa', 'Marido', 
 export const CONHECEU = ['Indicação de paciente', 'Indicação de médico', 'Google', 'Instagram', 'Convênio', 'Passou na frente'];
 
 export const CONSELHOS = ['CRM', 'CRO', 'COREN', 'CREFITO', 'CRP', 'CRN', 'CRF', 'CREFONO', 'CRBM', 'CREF', 'CRESS', 'CRTR'];
+/** "CRM 123456 SP", "crm/sp 123.456" e "CRO-SP 9876" viram conselho, número e estado. O que não der para ler fica vazio. */
+export function leRegistro(t: string): { conselho: string; numero: string; uf: string } {
+  const p = t.toUpperCase().split(/[^0-9A-Z.]+/).filter(Boolean);
+  const conselho = p.find((x) => CONSELHOS.includes(x)) ?? '';
+  const uf = p.find((x) => /^[A-Z]{2}$/.test(x)) ?? '';
+  const numero = (p.find((x) => /^\d[\d.]*$/.test(x)) ?? '').replace(/\./g, '');
+  return conselho && numero && uf ? { conselho, numero, uf } : { conselho: '', numero: '', uf: '' };
+}
 export const DE_QUEM_ASSINA: Record<'conselho' | 'cpf' | 'contato', { nome: string; campos: Def[] }> = {
   conselho: {
     nome: 'Registro no conselho',

@@ -111,7 +111,9 @@
     <div class="colunas">
       {#if atende && meu}
         <div class="pilha"><Proxima {meu} onabre={horario} />{#if sessao.pode('VerProntuario')}{#await import('../painel/Antes.svelte') then { default: Antes }}<Antes {meu} />{:catch}{''}{/await}{/if}<Faixas so={meu} onabre={horario} /></div>
-        <div class="pilha">{#if sessao.pode('Prescrever')}<Assinar />{/if}{@render decide()}{@render anota()}</div>
+        <div class="pilha">{#if sessao.pode('Prescrever')}<Assinar />{/if}{@render decide()}
+          <!-- A dona que também atende: o consultório de um lado, a casa do outro. -->
+          {#if sessao.pode('VerFinanceiro')}<Dinheiro />{/if}{#if sessao.pode('VerIndicadores')}<Clinica v={p.na_clinica} {veio} onabre={horario} />{#if sessao.pode('EditarAgenda')}<Fechar onabre={fechar} />{/if}<Balanco />{/if}{@render anota()}</div>
       {:else}
         <div class="pilha">{@render decide()}</div>
         <div class="pilha"><Clinica v={p.na_clinica} {veio} onabre={horario} />{#if sessao.pode('EditarAgenda')}<Fechar onabre={fechar} />{/if}{#if sessao.pode('VerIndicadores')}<Balanco />{/if}{@render anota()}</div>

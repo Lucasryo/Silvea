@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cep, cnpj, nomeDoCampo, numaLinha, quemE } from './campos';
+import { cep, cnpj, leRegistro, nomeDoCampo, numaLinha, quemE } from './campos';
 import { pedidoDe } from './grava';
 import { leEndereco } from './endereco';
 
@@ -35,4 +35,13 @@ it('mudar o nome da clínica leva o papel inteiro, para não apagar o resto', ()
   expect(pedidoDe('/clinica/dados', f, { nome: 'Lumiar Sul' })).toEqual({ metodo: 'PUT', corpo: { versao: 4, nome: 'Lumiar Sul', subtitulo: 'Clínica integrada', endereco: 'Rua Exemplo, 1', cnpj: '11222333000181', cnes: null, telefone: '(11) 90000-0100' } });
   expect(pedidoDe('/clinica/dados', f, { cnes: '1234567' })).toEqual({ metodo: 'PATCH', corpo: { versao: 4, cnes: '1234567' } });
   expect(pedidoDe('/pacientes/x/ficha', f, { nome: 'Ana' }).metodo).toBe('PATCH');
+});
+
+describe('registro escrito numa linha só', () => {
+  it.each([
+    ['CRM 123456 SP', 'CRM', '123456', 'SP'],
+    ['crm/sp 123.456', 'CRM', '123456', 'SP'],
+    ['CRO-SP 9876', 'CRO', '9876', 'SP'],
+    ['CRM 123456', '', '', ''],
+  ])('%s', (t, conselho, numero, uf) => expect(leRegistro(t)).toEqual({ conselho, numero, uf }));
 });

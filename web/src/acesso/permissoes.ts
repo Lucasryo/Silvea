@@ -62,9 +62,11 @@ export const DIZ_CARGO: Record<Cargo, string> = {
   Financeiro: 'Cuida do caixa e dos orçamentos',
   Gerencia: 'Cuida da casa, sem ler prontuário',
 };
-export interface Acesso { cargo: Cargo; mais: string[]; menos: string[] }
+/** `atende`: a gerente que também tem agenda lê e escreve prontuário enquanto atender. */
+export interface Acesso { cargo: Cargo; mais: string[]; menos: string[]; atende?: boolean }
+const doCargo = (a: Acesso, id: string): boolean => DO_CARGO[a.cargo].includes(id) || (a.cargo === 'Gerencia' && Boolean(a.atende) && DO_CARGO.Profissional.includes(id));
 export type Estado = 'cargo' | 'mais' | 'menos' | 'nao';
-export const estado = (a: Acesso, id: string): Estado => (a.mais.includes(id) ? 'mais' : a.menos.includes(id) ? 'menos' : DO_CARGO[a.cargo].includes(id) ? 'cargo' : 'nao');
+export const estado = (a: Acesso, id: string): Estado => (a.mais.includes(id) ? 'mais' : a.menos.includes(id) ? 'menos' : doCargo(a, id) ? 'cargo' : 'nao');
 export const efetivas = (a: Acesso): string[] => PERMS.filter((x) => ['cargo', 'mais'].includes(estado(a, x.id))).map((x) => x.id);
 /** Liga ou desliga uma, sempre dizendo a diferença em relação ao cargo. */
 export function vira(a: Acesso, id: string): Acesso {
@@ -74,14 +76,14 @@ export function vira(a: Acesso, id: string): Acesso {
   return e === 'cargo' ? { ...a, menos: [...a.menos, id] } : { ...a, mais: [...a.mais, id] };
 }
 /** Trocar de cargo guarda só a diferença que ainda é diferença. */
-export const noCargo = (a: Acesso, cargo: Cargo): Acesso => ({ cargo, mais: a.mais.filter((x) => !DO_CARGO[cargo].includes(x)), menos: a.menos.filter((x) => DO_CARGO[cargo].includes(x)) });
+export const noCargo = (a: Acesso, cargo: Cargo): Acesso => ({ cargo, mais: a.mais.filter((x) => !DO_CARGO[cargo].includes(x)), menos: a.menos.filter((x) => DO_CARGO[cargo].includes(x)), ...(a.atende && { atende: true }) });
 export const igual = (a: Acesso, b: Acesso): boolean => a.cargo === b.cargo && [...a.mais].sort().join() === [...b.mais].sort().join() && [...a.menos].sort().join() === [...b.menos].sort().join();
 
 /** Combinações que pedem um segundo olhar. Avisam, não proíbem. */
 export function alertas(a: Acesso): { id: string; titulo: string; texto: string; tira: string }[] {
   const t = new Set(efetivas(a));
   const r: { id: string; titulo: string; texto: string; tira: string }[] = [];
-  if (t.has('VerProntuario') && (a.cargo === 'Recepcao' || a.cargo === 'Financeiro' || a.cargo === 'Gerencia')) r.push({ id: 'saude', titulo: 'Lê dado de saúde sem atender', texto: 'Só faz sentido se esta pessoa também cuida de paciente. Cada leitura fica no histórico.', tira: 'VerProntuario' });
+  if (!a.atende && t.has('VerProntuario') && (a.cargo === 'Recepcao' || a.cargo === 'Financeiro' || a.cargo === 'Gerencia')) r.push({ id: 'saude', titulo: 'Lê dado de saúde sem atender', texto: 'Só faz sentido se esta pessoa também cuida de paciente. Cada leitura fica no histórico.', tira: 'VerProntuario' });
   if (t.has('Prescrever') && t.has('ChecarInfusao')) r.push({ id: 'duas', titulo: 'Prescreve e checa', texto: 'Na infusão são duas pessoas: quem prescreve não checa a própria folha.', tira: 'ChecarInfusao' });
   if (a.cargo !== 'Gerencia' && a.cargo !== 'Financeiro' && t.has('VenderPacote') && t.has('EditarFinanceiro')) r.push({ id: 'caixa', titulo: 'Vende e também lança no caixa', texto: 'Peça para outra pessoa conferir o fechamento do dia.', tira: 'EditarFinanceiro' });
   if (a.cargo !== 'Gerencia' && t.has('GerenciarUsuarios')) r.push({ id: 'chave', titulo: 'Pode dar acesso a outras pessoas', texto: 'É a chave da casa. Em geral fica só com a gerência.', tira: 'GerenciarUsuarios' });

@@ -131,7 +131,7 @@ impl App {
         .ok_or(Erro::SemSessao)?;
         tx.commit().await?;
         let s = Arc::new(Sessao {
-            permissoes: Permissoes((l.cargo.padrao().0 | l.permissoes_mais) & !l.permissoes_menos),
+            permissoes: l.cargo.permissoes(l.permissoes_mais, l.permissoes_menos, l.profissional_id.is_some()),
             clinica,
             usuario: l.usuario_id,
             nome: l.nome,

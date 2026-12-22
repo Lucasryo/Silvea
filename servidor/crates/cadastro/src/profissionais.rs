@@ -8,7 +8,6 @@ use nucleo::{
     erro::{Caminho, Corpo},
     eventos::publica,
     novo_id,
-    permissao::Permissoes,
     sessao::Quem,
 };
 use serde::{Deserialize, Deserializer, Serialize};
@@ -159,7 +158,7 @@ fn confere_expediente(e: &mut [Turno]) -> Resposta<()> {
 }
 
 /// Só quem atende, e que ainda entra no sistema.
-async fn confere_usuario(tx: &mut Tx, usuario: Uuid) -> Resposta<()> {
+async fn confere_usuario(tx: &mut Tx, s: &Sessao, usuario: Uuid) -> Resposta<()> {
     let u: Option<(Cargo, bool)> =
         sqlx::query_as("select cargo, ativo from usuarios where id = $1 for share")
             .bind(usuario)
@@ -168,10 +167,12 @@ async fn confere_usuario(tx: &mut Tx, usuario: Uuid) -> Resposta<()> {
     match u {
         None => Err(Erro::NaoEncontrado),
         Some((Cargo::Profissional | Cargo::Enfermagem, true)) => Ok(()),
+        // A gerente que também atende passa a ler prontuário: só outra gerência, ou ela mesma, liga isto.
+        Some((Cargo::Gerencia, true)) if s.cargo == Cargo::Gerencia => Ok(()),
         Some((_, false)) => Err(Erro::conflito("pessoa_desligada", "O acesso desta pessoa está desligado.")),
         Some(_) => Err(Erro::invalido(
             "pessoa_nao_atende",
-            "Só quem tem cargo de Profissional ou Enfermagem atende. Mude o cargo antes.",
+            "Só Profissional, Enfermagem ou Gerência atende. Mude o cargo antes.",
         )),
     }
 }
@@ -197,7 +198,7 @@ pub async fn exige_conselho(tx: &mut Tx, id: Uuid) -> Resposta<()> {
     .fetch_optional(&mut **tx)
     .await?;
     let receita = u.is_some_and(|(c, mais, menos)| {
-        Permissoes((c.padrao().0 | mais) & !menos).tem(Permissao::Prescrever)
+        c.permissoes(mais, menos, true).tem(Permissao::Prescrever)
     });
     if receita {
         return Err(Erro::invalido(
@@ -299,7 +300,7 @@ pub async fn cria(
         return Ok((StatusCode::CREATED, Json(le(&mut tx, id).await?)));
     }
     if let Some(u) = n.usuario_id {
-        confere_usuario(&mut tx, u).await?;
+        confere_usuario(&mut tx, &s, u).await?;
     }
     sqlx::query(
         "with p as (insert into profissionais (clinica_id, id, usuario_id, nome, curto, conselho, sala_id, ordem) \
@@ -386,7 +387,7 @@ pub async fn muda(
     if let Some(Some(u)) = m.usuario_id
         && do_usuario(&antes) != Some(u)
     {
-        confere_usuario(&mut tx, u).await?;
+        confere_usuario(&mut tx, &s, u).await?;
     }
     sqlx::query(
         "update profissionais set nome = coalesce($2, nome), curto = coalesce($3, curto), ordem = coalesce($4, ordem), \
