@@ -211,7 +211,7 @@ async fn encerrar_confere_tudo(dono: PgPool) {
         medica(&b, "POST", &format!("/atendimentos/{id}/adendos"), json!({ "texto": "x", "pin": PIN })).await;
     assert_eq!(codigo(&adendo), (409, "aberto"));
     assert_eq!(codigo(&fecha(1, "0000").await), (422, "pin_errado"));
-    assert_eq!(codigo(&fecha(1, PIN).await), (422, "falta_conduta"));
+    assert_eq!(codigo(&fecha(1, PIN).await), (422, "falta_evolucao"));
     let r =
         medica(&b, "PUT", &format!("/atendimentos/{id}/rascunho"), json!({ "versao": 1, "texto": TEXTO }))
             .await;

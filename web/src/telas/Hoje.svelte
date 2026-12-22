@@ -24,8 +24,7 @@
   import Dinheiro from '../painel/Dinheiro.svelte';
   import Fechar from '../painel/Fechar.svelte';
   import type PopFecha from '../painel/PopFecha.svelte';
-  import Faixas from '../painel/Faixas.svelte';
-  import Proxima from '../painel/Proxima.svelte';
+  import MeuDia from '../painel/MeuDia.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import PopLink from '../pecas/PopLink.svelte';
   import Vazio from '../pecas/Vazio.svelte';
@@ -109,7 +108,7 @@
     {#if !atende}<div class={['numeros', { um: !sessao.pode('VerFinanceiro') }]}><Consultas so={null} onabre={horario} />{#if sessao.pode('VerFinanceiro')}<Dinheiro />{/if}</div>{/if}
     <div class="colunas">
       {#if atende && meu}
-        <div class="pilha"><Proxima {meu} onabre={horario} />{#if sessao.pode('VerProntuario')}{#await import('../painel/Antes.svelte') then { default: Antes }}<Antes {meu} />{:catch}{''}{/await}{/if}<Faixas so={meu} onabre={horario} /></div>
+        <div class="pilha"><MeuDia onabre={horario} />{#if sessao.pode('VerProntuario')}{#await import('../painel/Antes.svelte') then { default: Antes }}<Antes {meu} />{:catch}{''}{/await}{/if}</div>
         <div class="pilha">{#if sessao.pode('Prescrever')}<Assinar />{/if}{@render decide()}
           <!-- A dona que também atende: o consultório de um lado, a casa do outro. -->
           {#if sessao.pode('VerFinanceiro')}<Dinheiro />{/if}{#if sessao.pode('VerIndicadores')}<Clinica v={p.na_clinica} {veio} onabre={horario} />{#if sessao.pode('EditarAgenda')}<Fechar onabre={fechar} />{/if}<Balanco />{/if}{@render anota()}</div>

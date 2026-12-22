@@ -107,7 +107,7 @@ O cliente escolheu o salte.app como referência de recurso e acabamento. Lido no
 | Segundo fator, aparelhos, PIN, permissão por cargo | acessos e PIN prontos, segundo fator na 0035 | certificado A1 que nem nós conseguimos usar |
 
 ### Consulta falada
-Com consentimento do paciente registrado antes de gravar, e um sinal visível enquanto grava. O texto sai separado por quem falou e vira rascunho nos títulos da evolução, cada frase ligada ao trecho de onde veio. Nada entra na evolução sem a pessoa aceitar. O som nunca é guardado: vira texto num servidor da própria instalação e some na hora. O texto da conversa some sete dias depois de encerrar o atendimento, ou trinta dias depois se ele ficar aberto, e dá para apagar na hora.
+Com consentimento do paciente registrado antes de gravar, e um sinal visível enquanto grava. O texto sai separado por quem falou e vira rascunho para a evolução, um parágrafo por assunto, cada frase ligada ao trecho de onde veio. Nada entra na evolução sem a pessoa aceitar. O som nunca é guardado: vira texto num servidor da própria instalação e some na hora. O texto da conversa some sete dias depois de encerrar o atendimento, ou trinta dias depois se ele ficar aberto, e dá para apagar na hora.
 O que chama atenção na conversa ("disse que o remédio não adiantou, e na outra consulta contou que dorme mal") aparece como **lembrete com a fonte**, nunca como diagnóstico.
 
 ### IA
@@ -127,6 +127,7 @@ O cliente mandou 18 vídeos e 60 imagens do Salte. Os arquivos ficam fora do rep
 - **Encerrar em dois passos.** Serviço e valor, depois o material usado, com aviso de estoque baixo na mesma linha. Aqui: o rodapé do atendimento já traz tudo preenchido, e cada item se desfaz.
 - **Consulta falada com prova.** Cada fala tem o minuto. Cada ponto do resumo aponta para o minuto de onde saiu, e existe a lista "ficou sem resposta". Tocar no ponto mostra a fala.
 - **Aviso da IA que não atrapalha.** Um cartão por vez, no ponto da decisão, que se dispensa ou se guarda, com o total no rodapé.
+- **Ditar a evolução (no ar).** O médico fala e o texto entra na caixa, com vírgula, ponto e nova linha ditos em voz alta. Quem ouve é o navegador: neste computador quando ele sabe, senão no serviço de voz dele (Google no Chrome, Microsoft no Edge). A pessoa é avisada antes da primeira vez, e a clínica desliga no módulo `ditado`.
 - **Documento já rascunhado no fim da consulta.** Evolução, receita, atestado, encaminhamento e pedido de exame em rascunho, marcados para revisar, e um lugar só para entregar: celular do paciente, imprimir ou baixar.
 - **Resposta clínica com fonte.** Sem fonte, ela diz que não sabe. Bula e protocolo abrem no trecho citado.
 - **Automação em palavras.** A pessoa escreve o que quer e o caminho se desenha, com teste no passado antes de ligar.

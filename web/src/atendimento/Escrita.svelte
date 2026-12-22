@@ -5,18 +5,22 @@
   import Gota from '../pecas/Gota.svelte';
   import Icone from '../pecas/Icone.svelte';
   import { andou, origemDe, type Origem } from '../pecas/lugar';
-  import { barraEm, lacunas, partesDe, pedacos, proximaLacuna, type Achado, type ChaveParte } from './evolucao';
+  import { ordemDe, pontua } from './ditado';
+  import { barraEm, lacunas, pedacos, proximaLacuna, type Achado, type Pedaco } from './evolucao';
 
   /** O texto que cresce. Por cima, o campo de verdade; por baixo, o espelho com cor, lacuna e frase entendida. */
   interface Props {
     texto: string;
     achados: (Achado & { feito: boolean; sub: string })[];
     frases: Pick<Frase, 'atalho' | 'texto'>[];
+    /** O que a voz está ouvindo agora: aparece em cinza onde vai entrar. */
+    parcial?: string;
+    convite?: string;
     onescreve: (t: string) => void;
     onachado: (a: Achado, de: Origem) => void;
     onignora: (a: Achado) => void;
   }
-  const { texto, achados, frases, onescreve, onachado, onignora }: Props = $props();
+  const { texto, achados, frases, parcial = '', convite = '', onescreve, onachado, onignora }: Props = $props();
   let campo: HTMLTextAreaElement;
   let espelho: HTMLDivElement;
   let grade: HTMLDivElement;
@@ -27,12 +31,19 @@
   let postos = $state.raw<Record<string, number>>({});
   /** A folha cresce se a margem tiver mais cartões que linhas. */
   let pe = $state(0);
+  interface Seg { t: string; tom: Pedaco['tom'] | 'parcial'; de: number }
   const segs = $derived.by(() => {
     let de = 0;
-    return pedacos(texto, achados).map((g) => {
+    let falta = parcial;
+    const cursor = falta ? campo.selectionStart : 0;
+    return pedacos(texto, achados).flatMap((g): Seg[] => {
       const x = { ...g, de };
       de += g.t.length;
-      return x;
+      if (!falta || cursor > de) return [x];
+      const n = cursor - x.de;
+      const meio: Seg = { t: pontua(falta, texto.slice(0, cursor)), tom: 'parcial', de: -1 };
+      falta = '';
+      return [{ ...x, t: g.t.slice(0, n) }, meio, { ...x, t: g.t.slice(n), de: cursor }].filter((q) => q.t);
     });
   });
   const achadas = $derived.by(() => {
@@ -75,12 +86,31 @@
     const l = proximaLacuna(campo.value, campo.selectionEnd, volta);
     if (l) mostra(...l);
   }
-  export async function vaiPara(k: ChaveParte): Promise<void> {
-    await tick();
-    const p = partesDe(campo.value).find((x) => x.k === k);
-    if (!p) return tudo(`${campo.value.trimEnd()}\n\n${{ queixa: 'Queixa', exame: 'Exame', conduta: 'Conduta', orienta: 'Orientações' }[k]}\n`);
-    if (p.corpo === p.fimTitulo) troca(p.fimTitulo, p.fimTitulo, '\n');
-    else mostra(p.corpo + campo.value.slice(p.corpo, p.fim).trimEnd().length);
+  export function noFim(): void {
+    mostra(campo.value.length);
+  }
+  let ultimo: { de: number; novo: string; velho: string } | null = null;
+  /** A fala entra onde está o cursor, ou no lugar da lacuna marcada. */
+  export function dita(bruto: string): void {
+    const o = ordemDe(bruto);
+    if (o === 'lacuna') return lacuna();
+    if (o === 'apaga') {
+      const u = ultimo;
+      ultimo = null;
+      if (u && campo.value.slice(u.de, u.de + u.novo.length) === u.novo) poeFala(u.de, u.de + u.novo.length, u.velho);
+      return;
+    }
+    const [de, ate] = [campo.selectionStart, campo.selectionEnd];
+    const novo = pontua(bruto, campo.value.slice(0, de), campo.value.slice(ate));
+    if (!novo) return;
+    ultimo = { de, novo, velho: campo.value.slice(de, ate) };
+    poeFala(de, ate, novo);
+  }
+  function poeFala(de: number, ate: number, novo: string): void {
+    // Com o cursor na folha, entra como digitado e o Ctrl Z desfaz. Fora dela, não rouba o lugar de onde a pessoa está.
+    if (document.activeElement === campo) return troca(de, ate, novo);
+    campo.setRangeText(novo, de, ate, 'end');
+    onescreve(campo.value);
   }
   /** Onde fica na janela a letra desta posição, medida no espelho. */
   function ondeFica(pos: number): { x: number; y: number } | null {
@@ -179,13 +209,14 @@
 <div class={['grade', { com: achados.length }]} bind:this={grade} style:min-height="{pe}px">
   <div class="escrita">
     <div class="espelho" bind:this={espelho} aria-hidden="true">
-      {#each segs as g, i (i)}<span class={g.tom} data-t data-de={g.tom === 'achado' || g.tom === 'feito' ? g.de : undefined}>{g.t}</span>{#if g.dica}<span class="dica">{g.dica}</span>{/if}{/each}
+      {#each segs as g, i (i)}<span class={g.tom} data-t={g.tom === 'parcial' ? undefined : ''} data-de={g.tom === 'achado' || g.tom === 'feito' ? g.de : undefined}>{g.t}</span>{/each}
     </div>
     <textarea
       bind:this={campo}
       value={texto}
       spellcheck="true"
-      aria-label="Evolução, com Queixa, Exame, Conduta e Orientações. F2 leva à próxima lacuna, barra abre as frases."
+      placeholder={parcial ? '' : convite}
+      aria-label="Evolução. F2 leva à próxima lacuna, barra abre as frases."
       aria-controls={barra ? id : undefined}
       aria-activedescendant={barra && achadas.length ? `${id}-${vez}` : undefined}
       oninput={() => { onescreve(campo.value); confereBarra(); }}
@@ -216,17 +247,17 @@
 </div>
 
 <style>
+  /* A caixa toda é de escrever: tocar em qualquer ponto dela põe o cursor. */
   .grade {
     position: relative;
+    flex: 1;
+    display: grid;
+    grid-template-rows: 1fr;
   }
   .escrita {
     display: grid;
-    min-height: 320px;
+    min-height: 420px;
     transition: margin 0s;
-  }
-  /* O cursor some numa folha comprida: a margem acesa diz que é aqui que se escreve. */
-  .escrita:focus-within {
-    box-shadow: -10px 0 0 #fff, -12px 0 0 var(--cor);
   }
   .com .escrita {
     margin-right: 224px;
@@ -280,15 +311,12 @@
   .espelho .feito {
     text-decoration-color: var(--feito);
   }
-  .dica {
-    position: absolute;
-    left: 0;
-    margin-top: 1.68em;
+  .parcial {
     color: var(--tinta-3);
-    white-space: nowrap;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
+  }
+  textarea::placeholder {
+    color: var(--tinta-3);
+    opacity: 1;
   }
   .fios {
     position: absolute;

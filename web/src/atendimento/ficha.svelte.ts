@@ -3,7 +3,7 @@ import { copia, igual, type Copia } from '../nucleo/guarda';
 import { sessao } from '../nucleo/sessao.svelte';
 import type { Atendimento, Exame, Id, Marca } from '../nucleo/tipos';
 import { Fila, type EstadoFila } from '../nucleo/fila';
-import { FOLHA_EM_BRANCO } from './evolucao';
+import { vazia } from './evolucao';
 
 
 export interface Folha { texto: string; marcas: Marca[]; exame: Exame }
@@ -39,7 +39,8 @@ export class Ficha {
   }
   #recebe(a: Atendimento): void {
     this.dados = a;
-    this.texto = a.texto || (a.situacao === 'aberto' ? FOLHA_EM_BRANCO : '');
+    // Consulta aberta antes da caixa única guardou só os títulos: a caixa abre limpa.
+    this.texto = a.situacao === 'aberto' && vazia(a.texto) ? '' : a.texto;
     this.marcas = a.marcas;
     this.exame = a.exame;
     this.#subiu = { texto: a.texto, marcas: a.marcas, exame: a.exame };
@@ -108,7 +109,7 @@ export class Ficha {
   #recupera(a: Atendimento): void {
     const g = this.#copia.antiga();
     if (!g || mesma(g.v, a)) return this.#copia.tira();
-    this.texto = g.v.texto;
+    this.texto = vazia(g.v.texto) ? '' : g.v.texto;
     this.marcas = g.v.marcas;
     this.exame = g.v.exame;
     this.recuperou = true;

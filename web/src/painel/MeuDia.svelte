@@ -1,0 +1,230 @@
+<script lang="ts">
+  import { agenda } from '../agenda/estado.svelte';
+  import { linhaDe } from '../atendimento/linha';
+  import { pede, recado } from '../nucleo/api';
+  import { avisos } from '../nucleo/avisos.svelte';
+  import { uuid7 } from '../nucleo/id';
+  import { rota } from '../nucleo/rota.svelte';
+  import { sessao } from '../nucleo/sessao.svelte';
+  import { duracao, horaDe } from '../nucleo/tempo';
+  import { plural } from '../nucleo/texto';
+  import type { Atendimento, Compromisso, PacienteCurto, PassoDaLinha } from '../nucleo/tipos';
+  import { origemDe, type Origem } from '../pecas/lugar';
+  import Pessoa from '../pecas/Pessoa.svelte';
+  import Pop from '../pecas/Pop.svelte';
+  import Rosto from '../pecas/Rosto.svelte';
+  import Chamar from '../sala/Chamar.svelte';
+
+  /**
+   * O dia de quem atende, numa lista só: quem está com você, quem espera, quem ainda vem. Um toque começa a consulta.
+   * Serve à tela Hoje e à tela Atendimento. Sem agenda própria, mostra o dia da clínica inteira.
+   */
+  const { onabre }: { onabre: (c: Compromisso, de: Origem) => void } = $props();
+  const meu = $derived(sessao.eu?.usuario.profissional_id);
+  const atende = $derived(Boolean(meu) && sessao.pode('EditarProntuario'));
+  const hoje = $derived(agenda.doDia(sessao.hoje).filter((c) => !meu || c.profissional_id === meu));
+  const chegou = (c: Compromisso): string => c.chegou_em ?? c.inicio;
+  const fila = $derived([
+    ...hoje.filter((c) => c.situacao === 'atendimento'),
+    ...hoje.filter((c) => c.situacao === 'chegou').sort((a, b) => (chegou(a) < chegou(b) ? -1 : 1)),
+    ...hoje.filter((c) => c.situacao === 'confirmado' || c.situacao === 'marcado'),
+  ]);
+  const feitos = $derived(hoje.filter((c) => c.situacao === 'finalizado'));
+  const aqui = (c: Compromisso | undefined): boolean => c?.situacao === 'atendimento' || c?.situacao === 'chegou';
+  let verFeitos = $state(false);
+  let indo = $state('');
+  let busca = $state<Origem | null>(null);
+  let antes = $state<{ passos: PassoDaLinha[]; de: Origem } | null>(null);
+  const minutos = (q: string): number => Math.max(0, Math.floor((sessao.agora - Date.parse(q)) / 60_000));
+  const estado = (c: Compromisso): string =>
+    c.situacao === 'atendimento' ? (minutos(c.comecou_em ?? c.inicio) ? `com você há ${duracao(minutos(c.comecou_em ?? c.inicio))}` : 'acabou de entrar')
+    : c.situacao === 'chegou' ? (minutos(chegou(c)) ? `na recepção há ${duracao(minutos(chegou(c)))}` : 'acabou de chegar')
+    : c.situacao === 'finalizado' ? 'atendido'
+    : c.atraso_min ? `avisou que atrasa ${c.atraso_min} min`
+    : c.situacao === 'confirmado' ? 'confirmou' : 'ainda não confirmou';
+
+  async function abre(corpo: { compromisso_id: string } | { paciente_id: string }, chave: string): Promise<void> {
+    if (indo) return;
+    indo = chave;
+    try {
+      rota.vai(`/atendimento/${(await pede<Atendimento>('POST', '/atendimentos', { id: uuid7(), ...corpo }, { repete: true })).id}`);
+    } catch (e) {
+      avisos.ruim(recado(e));
+    }
+    indo = '';
+  }
+  async function historico(paciente: string, de: Origem): Promise<void> {
+    try {
+      const passos = (await linhaDe(paciente)).filter((x) => x.tipo === 'atendimento');
+      if (passos.length) antes = { passos, de };
+      else avisos.mostra('Nenhuma consulta anterior');
+    } catch (e) {
+      avisos.ruim(recado(e));
+    }
+  }
+</script>
+
+{#snippet pessoa(c: Compromisso, i: number)}
+  {const primeira = $derived(i === 0 && aqui(c))}
+  <li class={['sobe', { primeira, feito: c.situacao === 'finalizado' }]} style:--i={Math.min(i, 10)}>
+    <button class="hora" aria-label="Horário das {horaDe(c.inicio, sessao.fuso)}, {c.paciente.nome}" onclick={(e) => onabre(c, origemDe(e))}>{horaDe(c.inicio, sessao.fuso)}</button>
+    <Rosto nome={c.paciente.nome} t={primeira ? 48 : 34} vivo={primeira} />
+    <div class="cresce">
+      <b><Pessoa id={c.paciente.id} nome={c.paciente.nome} /></b>
+      <small>{agenda.nomeTipo(c.tipo_id)}, {estado(c)}{!meu ? `. ${agenda.prof(c.profissional_id)?.curto ?? ''}` : ''}</small>
+      {#if c.nota && c.situacao !== 'finalizado'}<small class="nota">{c.nota}</small>{/if}
+      {#if primeira && c.situacao === 'chegou'}<Chamar {c} />{/if}
+    </div>
+    {#if sessao.pode('VerProntuario')}<button class="bt solto antes" onclick={(e) => historico(c.paciente.id, origemDe(e))}>Consultas</button>{/if}
+    {#if atende && c.situacao !== 'finalizado'}<button class={['bt', { tinta: primeira }]} disabled={indo === c.id} aria-label="{c.situacao === 'atendimento' ? 'Continuar com' : 'Atender'} {c.paciente.nome}" onclick={() => abre({ compromisso_id: c.id }, c.id)}>{c.situacao === 'atendimento' ? 'Continuar' : 'Atender'}</button>{/if}
+  </li>
+{/snippet}
+
+<section class="cartao" aria-label={meu ? 'Seu dia' : 'O dia'}>
+  <header>
+    <h2>{meu ? 'Seu dia' : 'O dia da clínica'}{#if hoje.length}<small>{fila.length ? plural(fila.length, 'paciente pela frente', 'pacientes pela frente') : 'todos atendidos'}</small>{/if}</h2>
+    {#if atende || sessao.pode('VerProntuario')}<button class="bt solto" onclick={(e) => (busca = origemDe(e))}>Outra pessoa</button>{/if}
+  </header>
+  {#if agenda.pronta && !fila.length}<p class="livre apoio">{hoje.length ? 'Você atendeu todo mundo de hoje. Se alguém encaixar, aparece aqui na hora.' : 'Ninguém marcado para hoje. Quando a recepção marcar, aparece aqui.'}</p>{/if}
+  <ul>{#each fila as c, i (c.id)}{@render pessoa(c, i)}{/each}</ul>
+  {#if feitos.length}
+    <button class="mais" aria-expanded={verFeitos} onclick={() => (verFeitos = !verFeitos)}>{verFeitos ? 'Esconder' : 'Ver'} {plural(feitos.length, 'já atendido', 'já atendidos')}</button>
+    {#if verFeitos}<ul>{#each feitos as c, i (c.id)}{@render pessoa(c, i)}{/each}</ul>{/if}
+  {/if}
+</section>
+
+{#if busca}
+  <Pop titulo="Quem você vai atender?" de={busca} largura={420} onfecha={() => (busca = null)}>
+    {#snippet children(fecha)}
+      {#await import('../pecas/AchaPaciente.svelte') then { default: AchaPaciente }}<AchaPaciente rotulo="Nome ou telefone" escolhido={null} foco onescolhe={(x: PacienteCurto | null) => { if (!x) return; const de = busca!; fecha(); setTimeout(() => void (atende ? abre({ paciente_id: x.id }, x.id) : historico(x.id, de)), 150); }} />{/await}
+    {/snippet}
+  </Pop>
+{/if}
+{#if antes}
+  {const x = $derived(antes)}
+  {#await import('../atendimento/PopUltima.svelte') then { default: PopUltima }}<PopUltima passos={x.passos} de={x.de} leitura onfecha={() => (antes = null)} onpuxa={() => {}} onmarcas={() => {}} />{/await}
+{/if}
+
+<style>
+  section {
+    overflow: hidden;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 14px 12px 24px;
+  }
+  h2 {
+    font-size: 16px;
+  }
+  h2 small {
+    display: inline;
+    margin-left: 10px;
+    font-weight: 400;
+    letter-spacing: 0;
+  }
+  li {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 58px;
+    padding: 8px 14px 8px 14px;
+    border-top: 1px solid var(--linha);
+  }
+  .primeira {
+    padding-block: 16px;
+    background: var(--ambar-suave);
+  }
+  .primeira b {
+    font-size: 17px;
+    letter-spacing: -0.02em;
+  }
+  .primeira .tinta {
+    min-height: 44px;
+    padding: 0 26px;
+    font-size: 14px;
+  }
+  .primeira :global(.chamar) {
+    margin-top: 8px;
+  }
+  .hora {
+    min-width: 54px;
+    min-height: var(--alvo);
+    padding: 0 10px;
+    border-radius: var(--r-p);
+    color: var(--tinta-2);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+  .hora:hover {
+    background: var(--linha);
+  }
+  .cresce {
+    min-width: 0;
+  }
+  header .bt {
+    white-space: nowrap;
+  }
+  b {
+    font-weight: 600;
+  }
+  small {
+    display: block;
+    color: var(--tinta-2);
+    font-size: 13px;
+  }
+  .nota {
+    color: var(--tinta);
+  }
+  .feito b {
+    font-weight: 500;
+    color: var(--tinta-2);
+  }
+  .livre {
+    padding: 4px 24px 18px;
+  }
+  .mais {
+    width: 100%;
+    min-height: var(--alvo-g);
+    padding: 0 24px;
+    text-align: left;
+    border-top: 1px solid var(--linha);
+    color: var(--tinta-2);
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .mais:hover {
+    background: var(--nevoa);
+  }
+  @media (max-width: 560px) {
+    header {
+      padding-left: 16px;
+    }
+    h2 small {
+      display: block;
+      margin: 0;
+    }
+    .mais {
+      padding: 0 16px;
+    }
+    li {
+      padding-inline: 6px 12px;
+      gap: 10px;
+    }
+    .antes {
+      display: none;
+    }
+    .primeira {
+      flex-wrap: wrap;
+    }
+    .primeira .cresce {
+      flex-basis: 50%;
+    }
+    .primeira .tinta {
+      width: 100%;
+    }
+  }
+</style>

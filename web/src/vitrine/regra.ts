@@ -52,17 +52,12 @@ export function minutoEm(nos: No[], y: number): number {
   return b ? a.min + ((y - a.topo) / Math.max(1, b.topo - a.topo)) * (b.min - a.min) : a.min;
 }
 
-export const TEXTO = `Queixa
-Acompanha pressão alta. Dor no joelho direito há duas semanas, pior na escada.
+export const TEXTO = `Acompanha pressão alta. Dor no joelho direito há duas semanas, pior na escada.
 
-Exame
 Pressão 130 por 80, sentada. Joelho sem inchaço.
 
-Conduta
 Prescrevo losartana 50 mg, 1 comprimido pela manhã.
 Retorno em 30 dias.
-
-Orientações
 Medir a pressão duas vezes por semana.`;
 export const COM_LOSARTANA = 'Prescrevo losartana 50 mg, 1 comprimido pela manhã.';
 export const COM_AMOXICILINA = 'Prescrevo amoxicilina 500 mg, 1 cápsula de 8 em 8 horas por 7 dias.';

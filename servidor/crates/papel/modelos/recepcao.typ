@@ -214,11 +214,8 @@
     )
     v(4mm, weak: true)
   }
-  for (t, n) in (("Queixa", 3), ("Exame", 4), ("Conduta", 3), ("Orientações", 2)) {
-    // Linha de escrever a cada 7,5 mm: cabe letra de quem está com pressa.
-    ao-eixo({ v(3.4mm); text(size: corpo - 0.4pt, weight: 700, t) }, for _ in range(n) { v(7.5mm, weak: false); risca(caneta) })
-    v(2.5mm, weak: true)
-  }
+  // Uma folha só para escrever, com linha a cada 7,5 mm: cabe letra de quem está com pressa.
+  ao-eixo({ v(3.4mm); text(size: corpo - 0.4pt, weight: 700, "Evolução") }, for _ in range(12) { v(7.5mm, weak: false); risca(caneta) })
   v(1fr)
   no-eixo(grid(columns: (1.6fr, 1fr), column-gutter: 7mm, linha-para-assinar(f.profissional, "Assinatura e conselho"), linha-para-assinar(none, "Data e hora")))
 }

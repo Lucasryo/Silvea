@@ -340,7 +340,7 @@
   let l = linhas-de(t)
   if l.len() == 0 { return fecho }
   for (i, x) in l.enumerate() {
-    if x == "" { v(0.7em, weak: true) } else if i + 1 == l.len() and fecho != none { com-fecho(x, fecho) } else {
+    if x == "" { v(1.5em, weak: true) } else if i + 1 == l.len() and fecho != none { com-fecho(x, fecho) } else {
       block(above: 0.75em, below: 0.75em, desenha-linha(x))
     }
   }

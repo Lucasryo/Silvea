@@ -16,7 +16,7 @@ use uuid::Uuid;
 use crate::{
     leitura,
     resumo::{self, Dono},
-    texto::{aceita, aceita_json, tem_conduta},
+    texto::{aceita, aceita_json, tem_texto},
 };
 
 const TEXTO_MAX: usize = 50_000;
@@ -360,8 +360,8 @@ pub async fn encerra(
     if a.versao != e.versao {
         return Err(Erro::VersaoAntiga);
     }
-    if !tem_conduta(&a.texto) {
-        return Err(Erro::invalido("falta_conduta", "Escreva a conduta antes de encerrar."));
+    if !tem_texto(&a.texto) {
+        return Err(Erro::invalido("falta_evolucao", "Escreva a evolução antes de encerrar."));
     }
     let dono = Dono { clinica: s.clinica.id, id, paciente: a.paciente_id, profissional, quando: a.agora };
     let r = resumo::de_atendimento(&dono, &a.texto, &a.marcas, &a.exame);

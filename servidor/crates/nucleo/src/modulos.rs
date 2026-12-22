@@ -65,6 +65,7 @@ pub const MODULOS: &[Modulo] = &[
     m("atende", "resumo_antes", "Resumo antes da consulta", "O que mudou desde a última vez, em poucas linhas.", Teste, None),
     m("atende", "ia_escrita", "Organizar as anotações", "Suas notas soltas viram o rascunho da evolução. Cada linha mostra de onde veio, e você escolhe o que entra.", Desligado, None),
     m("atende", "consulta_falada", "Ouvir a consulta", "Com o sim do paciente, a conversa vira rascunho. O som não é guardado.", Desligado, Some("ia_escrita")),
+    m("atende", "ditado", "Ditar a evolução", "O médico fala e o texto entra na folha. Quem ouve é o serviço de voz do navegador, e o som não fica na Silvea.", Ligado, None),
     m("atende", "alergia_interacao", "Alergia e interação na receita", "Avisa antes de assinar, nunca decide sozinho.", Ligado, None),
     m("atende", "modelos_especialidade", "Modelos por especialidade", "Cada área com sua ficha, sem campos que ninguém usa.", Ligado, None),
     m("atende", "campos_proprios", "Campos da sua clínica", "Crie perguntas novas no prontuário sem pedir a ninguém.", Desligado, None),

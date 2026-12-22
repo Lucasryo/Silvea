@@ -1,6 +1,6 @@
 /** Do que a IA sugeriu para a folha, sem perder uma palavra de quem escreveu. */
-import { juntaParte, partesDe } from '../atendimento/evolucao';
-import type { Alerta, Item, Rascunho } from './tipos';
+import { juntaParte, PARTES, partesDe } from '../atendimento/evolucao';
+import type { Alerta, Rascunho } from './tipos';
 
 /** O texto sem os títulos, que é o que se manda organizar. */
 export function semTitulos(t: string): string {
@@ -57,10 +57,10 @@ export function aplica(texto: string, r: Rascunho, vale: boolean[], textos: stri
     t = some ? t.slice(0, linha) + t.slice(Math.min(t.length, fimDaLinha + 1)) : t.slice(0, i) + depois + t.slice(fimDaLinha);
     de = some ? linha : i;
   });
-  r.itens.forEach((x: Item, i) => {
-    const novo = (textos[i] ?? x.texto).trim();
-    if (vale[i] && novo) t = juntaParte(t, x.parte, novo);
-  });
+  const novos = r.itens.flatMap((x, i) => (vale[i] && (textos[i] ?? x.texto).trim() ? [{ parte: x.parte, t: (textos[i] ?? x.texto).trim() }] : []));
+  // Texto livre continua livre: um parágrafo por assunto, sem título.
+  if (!partesDe(t).length) return [t.trim(), ...PARTES.map((p) => novos.filter((n) => n.parte === p.k).map((n) => n.t).join('\n'))].filter(Boolean).join('\n\n');
+  for (const n of novos) t = juntaParte(t, n.parte, n.t);
   return t;
 }
 

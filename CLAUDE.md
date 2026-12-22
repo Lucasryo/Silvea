@@ -18,8 +18,9 @@ Antes de desenhar tela ou recurso, pesquise o design mais recente no mundo e esc
 - Nome: Silvea (antes Seiva). Falta análise de marca por advogado e registrar o domínio.
 - Infusão é módulo opcional, desligado por padrão. O centro é agenda, atendimento, paciente e gestão.
 - Funcionalidades entram por módulos com feature flags: por clínica, por cargo, em teste e por porcentagem.
+- O dia de quem atende abre no alto de Hoje, com Atender em cada paciente (`MeuDia.svelte`). A tela Atendimento, sem ninguém aberto, mostra a mesma lista.
 - Mapa do corpo é 3D de verdade, com modelo anatômico, seletor de órgãos e de regiões. Já está no Atendimento, no lugar do mapa plano.
-- Evolução é um texto só que cresce, com Queixa, Exame, Conduta e Orientações como títulos. Lacuna `___` anda com F2, `/` abre frases. A Silvea lê o texto por regras e liga a frase à ação na margem, sem fazer nada sozinha. O que falta aparece no rodapé, ao lado de Encerrar.
+- Evolução é uma caixa grande de texto livre, para escrever ou ditar, sem campo nem título de Queixa, Exame e Conduta: médico não usa (pedido do cliente em 22/12/2026). Só o texto é obrigatório para encerrar. Texto antigo com títulos continua lido em partes. O ditado usa a voz do navegador, módulo `ditado`. Lacuna `___` anda com F2, `/` abre frases. A Silvea lê o texto por regras e liga a frase à ação na margem, sem fazer nada sozinha. O que falta aparece no rodapé, ao lado de Encerrar.
 - O corpo vem do BodyParts3D, licença CC BY-SA 2.1 JP. O crédito na tela é obrigatório. Ver `ferramentas/modelo/ORIGEM.md`.
 - Arcada dentária em 3D é módulo opcional para clínicas odontológicas, ao lado do Odontograma. A clínica de exemplo é a Aroeira.
 - Na arcada, a boca abre como um livro: fechada, aberta e mapa são três paradas do mesmo movimento. Tocar num dente mostra raiz, faces e caminhos com preço; o caminho aparece no dente antes de escolher. O plano é uma linha do tempo: arrastar muda a boca a cada visita. Sugestão de caminho e leitura do ditado são por regras (`caminhos` e `entende` em `arcada_dados.py`).

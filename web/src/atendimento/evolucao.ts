@@ -2,13 +2,13 @@
 import { remedioSolto, semAcento } from '../nucleo/texto';
 
 export type ChaveParte = 'queixa' | 'exame' | 'conduta' | 'orienta';
-export const PARTES: { k: ChaveParte; nome: string; dica: string }[] = [
-  { k: 'queixa', nome: 'Queixa', dica: 'O que a pessoa conta, com as palavras dela' },
-  { k: 'exame', nome: 'Exame', dica: 'O que você viu e examinou' },
-  { k: 'conduta', nome: 'Conduta', dica: 'O que ficou decidido' },
-  { k: 'orienta', nome: 'Orientações', dica: 'O que a pessoa leva para casa' },
+/** A evolução é texto livre. Os títulos valem para o que já foi escrito com eles e para quem gosta de separar. */
+export const PARTES: { k: ChaveParte; nome: string }[] = [
+  { k: 'queixa', nome: 'Queixa' },
+  { k: 'exame', nome: 'Exame' },
+  { k: 'conduta', nome: 'Conduta' },
+  { k: 'orienta', nome: 'Orientações' },
 ];
-export const FOLHA_EM_BRANCO = PARTES.map((p) => `${p.nome}\n`).join('\n\n');
 export const nomeDa = (k: ChaveParte): string => PARTES.find((p) => p.k === k)!.nome;
 
 export interface Parte { k: ChaveParte; ini: number; fimTitulo: number; corpo: number; fim: number }
@@ -33,13 +33,24 @@ export function conteudo(t: string): Record<ChaveParte, string> {
   return o;
 }
 
+/** Só espaço e título não é evolução. */
+export const vazia = (t: string): boolean => !Object.values(conteudo(t)).some(Boolean);
+/** Para ler: um bloco por título. Sem título, o texto inteiro num bloco só. */
+export function blocos(t: string): { k: ChaveParte; nome: string; t: string }[] {
+  const c = conteudo(t);
+  if (!partesDe(t).length) return c.queixa ? [{ k: 'queixa', nome: '', t: c.queixa }] : [];
+  return PARTES.filter((p) => c[p.k]).map((p) => ({ ...p, t: c[p.k] }));
+}
+
 /** Troca o texto de uma parte sem mexer nas outras. */
 export function poeParte(t: string, k: ChaveParte, novo: string): string {
   const p = partesDe(t).find((x) => x.k === k);
   if (!p) return `${t.trimEnd()}${t.trim() ? '\n\n' : ''}${nomeDa(k)}\n${novo}`;
   return `${t.slice(0, p.fimTitulo)}\n${novo}${p.fim < t.length ? '\n\n' : ''}${t.slice(p.fim)}`;
 }
+/** Texto livre cresce embaixo. Texto com títulos cresce na parte certa. */
 export function juntaParte(t: string, k: ChaveParte, mais: string): string {
+  if (!partesDe(t).length) return t.trim() ? `${t}${t.endsWith('\n') ? '' : '\n'}${mais}` : mais;
   const a = conteudo(t)[k];
   return poeParte(t, k, a ? `${a}\n${mais}` : mais);
 }
@@ -81,6 +92,19 @@ const LUGARES: [RegExp, string, boolean][] = [
   [/\bpanturrilhas?\b/, 'panturrilha', true], [/\btornozelos?\b/, 'tornozelo', true], [/\bcotovelos?\b/, 'cotovelo', true], [/\bpunhos?\b/, 'punho', true],
   [/\blombar\b/, 'lombar', true], [/\b(nuca|pescoco)\b/, 'nuca', false], [/\bpeito\b/, 'peito', true], [/\b(barriga|abdome)\b/, 'barriga', false], [/\bvirilha\b/, 'virilha', true],
 ];
+const semRotulo = (f: string): string => f.replace(/^\s*(?:conduta|cd|receita|prescrição)\s*:\s*/i, '');
+/** Lista do que a pessoa já toma não é receita nova. */
+const TOMA = /\b(em uso|faz uso|usa|usava|toma|tomava|medicacao|medicacoes|medicamentos|remedios)\b/;
+/** "Ibuprofeno 400 mg de 8 em 8 horas" na linha já é prescrever, mesmo sem o verbo. Com títulos, só na conduta. */
+function semVerbo(t: string, de: number, frase: string): { nome: string; como: string } | null {
+  const p = partesDe(t);
+  const vale = p.length ? p.some((x) => x.k === 'conduta' && de >= x.corpo && de < x.fim) : !TOMA.test(semAcento(t.slice(t.lastIndexOf('\n\n', de) + 1, de)));
+  return vale ? remedioSolto(semRotulo(frase)) : null;
+}
+/** As frases que viram item quando a receita abre. */
+export function remediosDitos(t: string): string[] {
+  return [...t.matchAll(/[^.;\n]+/g)].filter((f) => /\b(renovo|prescrevo|receito|inicio)\b/.test(semAcento(f[0])) || semVerbo(t, f.index, f[0])).map((f) => semRotulo(f[0]).trim());
+}
 const alta = (t: string): string => (t ? t[0]!.toUpperCase() + t.slice(1) : t);
 const numero = (t: string): number => N[t] ?? Number(t);
 
@@ -90,7 +114,6 @@ const numero = (t: string): number => N[t] ?? Number(t);
  */
 export function entende(t: string, marcadas: string[] = [], alergias: string[] = []): Achado[] {
   const r: Achado[] = [];
-  const conduta = partesDe(t).filter((p) => p.k === 'conduta');
   for (const f of t.matchAll(/[^.;!?\n]+/g)) {
     const cru = f[0];
     const b = semAcento(cru);
@@ -145,9 +168,8 @@ export function entende(t: string, marcadas: string[] = [], alergias: string[] =
         const nome = cru.slice(ini, ini + m[1]!.length).trim();
         m[0] = m[0].slice(0, m[0].length - m[2]!.length);
         poe(m, { tipo: 'receita', titulo: 'Abrir a receita', texto: alta(nome) });
-      } else if (conduta.some((p) => f.index >= p.corpo && f.index < p.fim)) {
-        // Na conduta, "Ibuprofeno 400 mg de 8 em 8 horas" já é prescrever, mesmo sem o verbo.
-        const s = remedioSolto(cru);
+      } else {
+        const s = semVerbo(t, f.index, cru);
         if (s) poe({ index: cru.indexOf(s.nome), 0: s.nome }, { tipo: 'receita', titulo: 'Abrir a receita', texto: alta(s.nome) });
       }
     }
@@ -164,26 +186,23 @@ export function entende(t: string, marcadas: string[] = [], alergias: string[] =
   return r.sort((a, b) => a.de - b.de).filter((x, i, v) => !i || x.de >= v[i - 1]!.ate);
 }
 
-export interface Pedaco { t: string; tom: 'texto' | 'titulo' | 'lacuna' | 'achado' | 'feito'; dica: string }
+export interface Pedaco { t: string; tom: 'texto' | 'titulo' | 'lacuna' | 'achado' | 'feito' }
 /** O espelho do texto: corta em título, lacuna, frase entendida e texto corrido. */
 export function pedacos(t: string, achados: (Achado & { feito?: boolean })[]): Pedaco[] {
-  const v: { de: number; ate: number; tom: Pedaco['tom']; dica: string }[] = [];
-  for (const p of partesDe(t)) {
-    v.push({ de: p.ini, ate: p.fimTitulo, tom: 'titulo', dica: t.slice(p.corpo, p.fim).trim() ? '' : PARTES.find((x) => x.k === p.k)!.dica });
-  }
-  for (const [de, ate] of lacunas(t)) v.push({ de, ate, tom: 'lacuna', dica: '' });
-  for (const a of achados) v.push({ de: a.de, ate: a.ate, tom: a.feito ? 'feito' : 'achado', dica: '' });
+  const v: { de: number; ate: number; tom: Pedaco['tom'] }[] = partesDe(t).map((p) => ({ de: p.ini, ate: p.fimTitulo, tom: 'titulo' }));
+  for (const [de, ate] of lacunas(t)) v.push({ de, ate, tom: 'lacuna' });
+  for (const a of achados) v.push({ de: a.de, ate: a.ate, tom: a.feito ? 'feito' : 'achado' });
   v.sort((x, y) => x.de - y.de);
   const o: Pedaco[] = [];
   let p = 0;
   for (const x of v) {
     if (x.de < p) continue;
-    if (x.de > p) o.push({ t: t.slice(p, x.de), tom: 'texto', dica: '' });
-    o.push({ t: t.slice(x.de, x.ate), tom: x.tom, dica: x.dica });
+    if (x.de > p) o.push({ t: t.slice(p, x.de), tom: 'texto' });
+    o.push({ t: t.slice(x.de, x.ate), tom: x.tom });
     p = x.ate;
   }
   // Sem este espaço invisível a última linha vazia não ganha altura.
-  o.push({ t: `${t.slice(p)}\u200b`, tom: 'texto', dica: '' });
+  o.push({ t: `${t.slice(p)}\u200b`, tom: 'texto' });
   return o;
 }
 
@@ -195,18 +214,17 @@ export function barraEm(t: string, cursor: number): { de: number; ate: number; b
 
 const PEDIDO: Partial<Record<Achado['tipo'], string>> = { retorno: 'Retorno', atestado: 'Atestado', receita: 'Receita de', exame: 'Pedido de', alergia: 'Registrar alergia a' };
 const emFalta = (a: Achado): string => `${PEDIDO[a.tipo] ?? `${a.titulo}:`} ${a.texto[0]!.toLowerCase()}${a.texto.slice(1)}`;
-export interface Falta { tipo: 'lacuna' | 'parte' | 'receita' | 'achado'; texto: string; acao: string; k?: ChaveParte; impede: boolean }
-/** O que falta para encerrar, na ordem em que importa. Só a conduta impede. */
+export interface Falta { tipo: 'lacuna' | 'texto' | 'receita' | 'achado'; texto: string; acao: string; impede: boolean }
+/** O que falta para encerrar, na ordem em que importa. Só a folha vazia impede. */
 export function faltas(t: string, pendentes: Achado[], rascunhos = 0): Falta[] {
   const l: Falta[] = [];
-  const c = conteudo(t);
   const n = lacunas(t).length;
+  if (vazia(t)) l.push({ tipo: 'texto', texto: 'Evolução em branco', acao: 'Escrever', impede: true });
   if (n) l.push({ tipo: 'lacuna', texto: n === 1 ? '1 lacuna no texto' : `${n} lacunas no texto`, acao: 'Completar', impede: false });
-  for (const p of PARTES) if (!c[p.k]) l.push({ tipo: 'parte', texto: `${p.nome} em branco`, acao: 'Escrever', k: p.k, impede: p.k === 'conduta' });
   if (rascunhos) l.push({ tipo: 'receita', texto: 'Receita sem assinar', acao: 'Abrir', impede: false });
   const a = pendentes.filter((x) => x.tipo !== 'corpo');
   if (a.length) l.push({ tipo: 'achado', texto: a.length === 1 ? emFalta(a[0]!) : `${a.length} pedidos escritos e não preparados`, acao: 'Ver', impede: false });
-  return l.sort((x, y) => Number(y.impede) - Number(x.impede));
+  return l;
 }
 
 /** Compara linha a linha, para mostrar o que mudou quando duas pessoas mexeram no mesmo texto. */

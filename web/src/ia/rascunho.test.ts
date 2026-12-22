@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { FOLHA_EM_BRANCO } from '../atendimento/evolucao';
 import { aplica, deInicio, dizAlertas, relogio, semTitulos } from './rascunho';
 import type { Item, Rascunho } from './tipos';
 
@@ -10,12 +9,16 @@ const tudo = (x: Rascunho): string[] => x.itens.map((i) => i.texto);
 describe('rascunho', () => {
   it('manda o texto sem os títulos', () => {
     expect(semTitulos('Queixa\nDor.\n\nExame\nPA 12x8')).toBe('Dor.\n\n\nPA 12x8');
-    expect(semTitulos(FOLHA_EM_BRANCO)).toBe('');
+    expect(semTitulos('Queixa\n\n\nExame\n\n\nConduta\n')).toBe('');
   });
   it('a frase usada muda de lugar e a que sobrou fica', () => {
     const t = 'Queixa\nDor no joelho. PA 12x8. Gosta de café.\n\nExame\n\n\nConduta\n\n\nOrientações\n';
     const x = r([item('queixa', 'Dor no joelho.', [0]), item('exame', 'PA 12x8.', [1])], 'Dor no joelho.', 'PA 12x8.', 'Gosta de café.');
     expect(aplica(t, x, [true, true], tudo(x))).toBe('Queixa\nGosta de café.\nDor no joelho.\n\nExame\nPA 12x8.\n\nConduta\n\n\nOrientações\n');
+  });
+  it('texto livre fica livre, um parágrafo por assunto', () => {
+    const x = r([item('conduta', 'Repouso.', [2]), item('queixa', 'Dor no joelho.', [0]), item('exame', 'PA 12x8.', [1])], 'Dor no joelho.', 'PA 12x8.', 'repouso');
+    expect(aplica('Dor no joelho. PA 12x8. repouso', x, [true, true, true], tudo(x))).toBe('Dor no joelho.\n\nPA 12x8.\n\nRepouso.');
   });
   it('linha recusada não leva a frase embora', () => {
     const x = r([item('queixa', 'Dor.', [0]), item('conduta', 'Repouso.', [0])], 'Dor, vai repousar.');
@@ -23,7 +26,7 @@ describe('rascunho', () => {
   });
   it('frase repetida sai uma vez só, e a linha vazia some', () => {
     const x = r([item('conduta', 'Repouso.', [0])], 'Repouso', 'Repouso');
-    expect(aplica('- Repouso\nRepouso', x, [true], tudo(x))).toBe('Repouso\n\nConduta\nRepouso.');
+    expect(aplica('- Repouso\nRepouso', x, [true], tudo(x))).toBe('Repouso\n\nRepouso.');
   });
   it('o que foi ouvido só acrescenta, e vale o texto ajustado', () => {
     const x: Rascunho = { ...r([item('queixa', 'Dor.', [0])]), frases: [{ texto: 'Dói.', de: 1000 }] };

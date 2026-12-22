@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { barraEm, conteudo, diferenca, entende, faltas, FOLHA_EM_BRANCO, junta, juntaParte, lacunas, pedacos, poeParte, proximaLacuna } from './evolucao';
+import { barraEm, blocos, conteudo, diferenca, entende, faltas, junta, juntaParte, lacunas, pedacos, poeParte, proximaLacuna, remediosDitos, vazia } from './evolucao';
 
 const T = 'Queixa\nDor lombar voltou.\n\nExame\nPalpação lombar: ___\n\nConduta\nPeço radiografia lombar.\nRetorno em 30 dias.\n\nOrientações\n';
 
@@ -18,6 +18,29 @@ describe('partes', () => {
     expect(conteudo(n)).toEqual({ ...conteudo(T), exame: 'Normal.' });
     expect(conteudo(juntaParte(T, 'orienta', 'Caminhar.')).orienta).toBe('Caminhar.');
     expect(conteudo(poeParte('', 'conduta', 'x')).conduta).toBe('x');
+  });
+});
+
+describe('texto livre', () => {
+  it('cresce embaixo, sem ganhar título', () => {
+    expect(juntaParte('', 'orienta', 'Retorno em 30 dias.')).toBe('Retorno em 30 dias.');
+    expect(juntaParte('Dor lombar.', 'orienta', 'Retorno em 30 dias.')).toBe('Dor lombar.\nRetorno em 30 dias.');
+  });
+  it('lê num bloco só, e o texto antigo em partes', () => {
+    expect(blocos('Dor lombar.\n\nRepouso.')).toEqual([{ k: 'queixa', nome: '', t: 'Dor lombar.\n\nRepouso.' }]);
+    expect(blocos(T).map((b) => b.nome)).toEqual(['Queixa', 'Exame', 'Conduta']);
+    expect(blocos('')).toEqual([]);
+  });
+  it('só os títulos é folha vazia', () => {
+    expect(vazia('Queixa\n\n\nExame\n\n\nConduta\n\n\nOrientações\n')).toBe(true);
+    expect(vazia('Repouso')).toBe(false);
+  });
+  it('acha o remédio escrito sem verbo, e não o que ela já toma', () => {
+    const t = 'Dor de garganta há dois dias.\nIbuprofeno 400 mg de 8 em 8 horas por 5 dias.';
+    expect(entende(t).map((x) => x.texto)).toEqual(['Ibuprofeno 400 mg']);
+    expect(remediosDitos(t)).toEqual(['Ibuprofeno 400 mg de 8 em 8 horas por 5 dias']);
+    expect(remediosDitos('Conduta: ibuprofeno 400 mg de 8 em 8 horas')).toEqual(['ibuprofeno 400 mg de 8 em 8 horas']);
+    expect(entende('Remédios em uso:\nLosartana 50 mg, 1 comprimido à noite')).toEqual([]);
   });
 });
 
@@ -83,7 +106,7 @@ describe('espelho', () => {
     const p = pedacos(T, entende(T));
     expect(p.map((x) => x.t).join('')).toBe(`${T}\u200b`);
     expect(p.find((x) => x.tom === 'lacuna')?.t).toBe('___');
-    expect(p.filter((x) => x.dica).map((x) => x.t)).toEqual(['Orientações']);
+    expect(p.filter((x) => x.tom === 'titulo').map((x) => x.t)).toEqual(['Queixa', 'Exame', 'Conduta', 'Orientações']);
   });
 });
 
@@ -96,11 +119,10 @@ describe('barra', () => {
 });
 
 describe('faltas', () => {
-  it('conduta vazia impede e vem primeiro', () => {
-    const f = faltas(FOLHA_EM_BRANCO, []);
-    expect(f[0]).toMatchObject({ k: 'conduta', impede: true });
-    expect(f).toHaveLength(4);
-    expect(faltas(T, []).map((x) => x.texto)).toEqual(['1 lacuna no texto', 'Orientações em branco']);
+  it('só a folha vazia impede', () => {
+    expect(faltas('', [])).toMatchObject([{ tipo: 'texto', impede: true }]);
+    expect(faltas('Dor lombar. Repouso.', [])).toEqual([]);
+    expect(faltas(T, []).map((x) => [x.texto, x.impede])).toEqual([['1 lacuna no texto', false]]);
     expect(faltas(T, [], 1).map((x) => x.tipo)).toContain('receita');
   });
 });

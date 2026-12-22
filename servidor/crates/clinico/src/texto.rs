@@ -48,16 +48,9 @@ fn escrito(linha: &str) -> bool {
     linha.chars().any(char::is_alphanumeric)
 }
 
-/// A evolução é um texto só, com Queixa, Exame, Conduta e Orientações como títulos.
-pub fn tem_conduta(texto: &str) -> bool {
-    let mut dentro = false;
-    texto.lines().any(|l| match titulo(l) {
-        Some(t) => {
-            dentro = t == "conduta";
-            false
-        }
-        None => dentro && escrito(l),
-    })
+/// A evolução é texto livre. Só título, espaço e lacuna não contam como escrito.
+pub fn tem_texto(texto: &str) -> bool {
+    texto.lines().any(|l| titulo(l).is_none() && escrito(l))
 }
 
 /// O que vem antes do primeiro título, e cada título como a pessoa escreveu com o texto dele. Nada fica de fora.
@@ -146,13 +139,13 @@ mod testes {
     }
 
     #[test]
-    fn conduta_precisa_ter_algo_escrito() {
-        assert!(tem_conduta("Queixa\nDor\n\nConduta\nRepouso.\n\nOrientações\n"));
-        assert!(tem_conduta("conduta:\r\n- alta"));
-        assert!(!tem_conduta("Queixa\nDor\n\nConduta\n\nOrientações\nRepouso"));
-        assert!(!tem_conduta("Conduta\n___\n"), "lacuna não é conduta");
-        assert!(!tem_conduta("A conduta foi repouso"), "sem título não vale");
-        assert!(!tem_conduta(""));
+    fn evolucao_precisa_ter_algo_escrito() {
+        assert!(tem_texto("Dor lombar. Repouso."));
+        assert!(tem_texto("Queixa\nDor\n\nConduta\n\nOrientações\n"));
+        assert!(tem_texto("conduta:\r\n- alta"));
+        assert!(!tem_texto("Queixa\n\n\nConduta\n\n"), "só os títulos é folha vazia");
+        assert!(!tem_texto("___\n"), "lacuna não é texto");
+        assert!(!tem_texto(""));
     }
 
     #[test]
