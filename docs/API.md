@@ -80,8 +80,6 @@ Situação: `marcado`, `confirmado`, `chegou`, `atendimento`, `finalizado`, `fal
 | `GET /agenda/espera` [VerAgenda] | `{itens: [{id, paciente: {id, nome}, profissional_id, tipo_id, preferencia, criado_em, versao}], cursor}`, quem espera há mais tempo primeiro |
 | `POST /agenda/espera` [EditarAgenda], `DELETE /agenda/espera/{id}` | `{id?, paciente_id, profissional_id?, tipo_id, preferencia?}`: 201 item. Sair: 204 |
 | `POST /agenda/bloqueios` [EditarAgenda], `DELETE /agenda/bloqueios/{id}` | `{id?, profissional_id?, sala_id?, inicio, fim, motivo, manter?}`: 201 bloqueio. Sem pessoa e sem sala, fecha a clínica. 409 `tem_compromisso` se já há gente marcada; `manter: true` bloqueia e deixa como está. Tirar: 204 |
-| `GET /agenda/compromissos/{id}/ficha` [VerFichaPaciente] | PDF da folha de anotar à mão, com o nome. A alergia só vai para quem tem VerProntuario, e entra no histórico de leitura; para os outros sai a linha em branco |
-| `GET /agenda/ficha` [VerAgenda] | PDF da ficha em branco, para a pilha do balcão |
 | `GET /ao-vivo` [VerAgenda] | `text/event-stream`. Eventos: `compromisso` (o compromisso inteiro), `espera` `{id}`, `atendimento` `{id, versao}`, `modulos` `{}`, `recarregue` `{}` e `mudou` `{tipo, id, versao}` para `autorizacao`, `aviso`, `caixa`, `convenio`, `documento`, `estoque`, `infusao`, `mensagem`, `meta`, `mural`, `nota`, `opiniao`, `orcamento`, `procedimento`, `producao`, `recado`, `recibo`, `repasse` e `tarefa`: a tela que mostra aquilo busca de novo. Sinal de vida a cada 20 s. Ignore `compromisso` com `versao` menor ou igual à da tela. Quem volta depois de cair recebe `recarregue` |
 
 ## Clínico

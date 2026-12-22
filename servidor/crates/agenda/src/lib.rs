@@ -5,7 +5,6 @@ mod catalogo;
 mod compromissos;
 mod desfazer;
 mod espera;
-mod ficha;
 mod grade;
 mod movimentos;
 mod pacientes;
@@ -42,8 +41,6 @@ pub fn rotas() -> Router<App> {
         .route("/agenda/compromissos/{id}", patch(compromissos::move_).get(compromissos::um))
         .route("/agenda/compromissos/{id}/situacao", post(compromissos::situacao))
         .route("/agenda/compromissos/{id}/retorno", post(retornos::pede))
-        .route("/agenda/compromissos/{id}/ficha", get(ficha::de_quem))
-        .route("/agenda/ficha", get(ficha::em_branco))
         .route("/agenda/trocar", post(troca::troca))
         .route("/agenda/encaixe", get(troca::encaixe))
         .route("/agenda/retornos", get(retornos::lista))
