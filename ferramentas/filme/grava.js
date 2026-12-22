@@ -4,17 +4,20 @@ const { spawnSync } = require('child_process');
 const fs = require('fs');
 const http = require('http');
 const path = require('path');
+// ESCALA=0.5 grava rascunho leve.
+const escala = +(process.env.ESCALA || 1);
 const [saida = 'silvea.mp4', fps = '30', espia] = process.argv.slice(2);
 const raiz = path.resolve(__dirname, '../..');
 const pasta = __dirname + '/quadros';
 (async () => {
-  const tipos = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png', '.woff2': 'font/woff2' };
+  const tipos = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2' };
   const s = http.createServer((q, r) => fs.readFile(path.join(raiz, path.normalize(decodeURI(q.url.split('?')[0]))), (e, d) => { r.writeHead(e ? 404 : 200, { 'content-type': tipos[path.extname(q.url)] || '' }); r.end(d); })).listen(0, '127.0.0.1');
   await new Promise((f) => s.once('listening', f));
   fs.rmSync(pasta, { recursive: true, force: true }); fs.mkdirSync(pasta);
   const b = await chromium.launch({ args: ['--no-proxy-server'] });
   const abre = async () => {
-    const p = await b.newPage({ viewport: { width: 1920, height: 1080 } });
+    const p = await b.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: escala });
+    p.on('console', (m) => m.type() === 'error' && console.log(m.text()));
     p.on('pageerror', (e) => console.log('QUEBROU', e.message));
     await p.goto(`http://127.0.0.1:${s.address().port}/ferramentas/filme/index.html#grava`);
     await p.evaluate(() => window.pronto);
