@@ -5,7 +5,7 @@
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import { agenda } from './estado.svelte';
-  import { buracos } from './grade';
+  import { buracos, espera } from './grade';
   import { pasta } from './pasta';
   import { visao } from './visao.svelte';
 
@@ -21,6 +21,7 @@
   const de = (s: Situacao): Compromisso[] => dia.filter((c) => c.situacao === s);
   const chegou = $derived(de('chegou').sort((a, b) => (a.chegou_em ?? '').localeCompare(b.chegou_em ?? '')));
   const dentro = $derived(de('atendimento'));
+  const tarde = $derived(dia.filter((c) => c.atraso_min && espera(c)));
   const falta = $derived(de('marcado'));
   const passou = (iso: string | null): number => Math.max(0, Math.round((sessao.agora - Date.parse(iso ?? '')) / 60_000) || 0);
   const curto = (c: Compromisso): string => agenda.prof(c.profissional_id)?.curto ?? '';
@@ -64,6 +65,12 @@
         {const fim = $derived(partes(c.fim, sessao.fuso).min - sessao.minuto)}
         {@render pessoa(c, fim >= 0 ? `até ${horaDe(c.fim, sessao.fuso)}` : `passou ${duracao(-fim)}`, `${curto(c)}, ${agenda.nomeSala(c.sala_id)}`, fim < 0)}
       {:else}<p>Nenhuma sala ocupada.</p>{/each}
+    </section>
+  {/if}
+  {#if tarde.length && visao.dia === sessao.hoje}
+    <section>
+      <h2>Vem atrasado<span>{tarde.length}</span></h2>
+      {#each tarde as c (c.id)}<div class="sobe">{@render pessoa(c, `perto das ${horaDe(new Date(Date.parse(c.inicio) + c.atraso_min! * 60_000).toISOString(), sessao.fuso)}`, `era ${horaDe(c.inicio, sessao.fuso)} com ${curto(c)}`)}</div>{/each}
     </section>
   {/if}
   {#if falta.length}

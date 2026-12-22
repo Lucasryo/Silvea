@@ -3,7 +3,7 @@
   import { horaDe } from '../nucleo/tempo';
   import type { Compromisso } from '../nucleo/tipos';
   import { agenda } from './estado.svelte';
-  import { NOME } from './grade';
+  import { espera, NOME } from './grade';
   import { pasta } from './pasta';
 
   /** Um compromisso na grade. Redesenha sozinho quando o aviso ao vivo troca só ele. */
@@ -23,6 +23,7 @@
     { marcado: 'a confirmar', confirmado: 'confirmou', chegou: 'já chegou', atendimento: 'em atendimento', finalizado: 'feito', faltou: 'faltou', cancelado: 'cancelado' }[c.situacao],
   );
   const linha = $derived(alt < 42);
+  const atraso = $derived(espera(c) ? c.atraso_min : 0);
   const h = $derived(horaDe(c.inicio, sessao.fuso));
 </script>
 
@@ -30,14 +31,14 @@
   class={['c', c.situacao, { linha, movel, levando }]}
   style:--parte={parte}
   style:--p={pasta(c.profissional_id)}
-  aria-label="{c.paciente.nome}, {h}, {tipo}, {NOME[c.situacao]}{c.encaixe ? ', encaixe' : ''}"
+  aria-label="{c.paciente.nome}, {h}, {tipo}, {NOME[c.situacao]}{c.encaixe ? ', encaixe' : ''}{atraso ? `, avisou que atrasa ${atraso} minutos` : ''}"
   onclick={onabre}
   onpointerdown={onpega}
 >
   {#if c.situacao === 'atendimento'}<i></i>{/if}
   {#key c.situacao}<span class="muda"></span>{/key}
-  <span class="a"><b class="corta">{c.paciente.nome}</b><small class="corta">{c.situacao === 'atendimento' && !linha ? texto : largo || !linha ? `${h}, ${texto}` : h}</small></span>
-  {#if largo && alt > 24}<span class="t">{#if c.encaixe}<em>Encaixe</em>{/if}{tipo}</span>{/if}
+  <span class="a"><b class="corta">{c.paciente.nome}</b><small class="corta">{c.situacao === 'atendimento' && !linha ? texto : atraso && !largo ? `${h}, atrasa ${atraso} min` : largo || !linha ? `${h}, ${texto}` : h}</small></span>
+  {#if largo && alt > 24}<span class="t">{#if atraso}<em class="tarde">Atrasa {atraso} min</em>{:else if c.encaixe}<em>Encaixe</em>{/if}{tipo}</span>{/if}
   <s></s>
 </button>
 
@@ -131,6 +132,11 @@
     font-style: normal;
     font-weight: 550;
     color: var(--tinta);
+  }
+  .tarde {
+    background: var(--atencao-suave);
+    box-shadow: none;
+    color: var(--atencao);
   }
   /* O ponto diz a situação; o texto ao lado da hora diz a mesma coisa por escrito. */
   s {

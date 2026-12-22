@@ -48,6 +48,8 @@ export function livres(abertas: Faixa[], ocupadas: Faixa[]): Faixa[] {
   return r;
 }
 
+/** Ainda não chegou, e a clínica conta com a pessoa. */
+export const espera = (c: { situacao: Situacao }): boolean => c.situacao === 'marcado' || c.situacao === 'confirmado';
 export const PASSO = 15;
 export const arredonda = (min: number, passo = PASSO): number => Math.round(min / passo) * passo;
 /** Sobe para o próximo quarto de hora. */

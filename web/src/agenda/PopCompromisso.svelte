@@ -15,7 +15,7 @@
   import Chamar from '../sala/Chamar.svelte';
   import { agenda } from './estado.svelte';
   import { passos as feitos } from '../desfazer/passos.svelte';
-  import { CAMINHO, movel, NOME, passos } from './grade';
+  import { CAMINHO, espera, movel, NOME, passos } from './grade';
 
   interface Props { id: Id; de: Origem; onfecha: () => void; onmuda: (id: Id) => void; oncelular: (c: Compromisso) => void }
   const { id, de, onfecha, onmuda, oncelular }: Props = $props();
@@ -55,6 +55,23 @@
     fecha();
     if (atras && (await feitos.voltaDe(id, atras, de))) return;
     if ((await agenda.passa(id, p, m)) && p === 'finalizado') festa.mostra('Atendimento feito', nome);
+  }
+  /** Quem avisou que atrasa pode dar o lugar a quem já está na recepção. */
+  const atraso = $derived(c && espera(c) ? (c.atraso_min ?? 0) : 0);
+  const nolugar = $derived(atraso && edita && c ? agenda.doDia(partes(c.inicio, sessao.fuso).dia).find((x) => x.situacao === 'chegou' && x.profissional_id === c.profissional_id && x.inicio > c.inicio) : undefined);
+  async function troca(fecha: () => void): Promise<void> {
+    if (!c || !nolugar) return;
+    const quem = nolugar.paciente.nome;
+    indo = true;
+    try {
+      const r = await pede<{ itens: Compromisso[] }>('POST', '/agenda/trocar', { a: { id: c.id, versao: c.versao }, b: { id: nolugar.id, versao: nolugar.versao } });
+      r.itens.forEach((x) => agenda.aplica(x));
+      fecha();
+      avisos.mostra(`${primeiro(quem)} entra primeiro.`);
+    } catch (e) {
+      indo = false;
+      avisos.ruim(recado(e));
+    }
   }
   async function atende(fecha: () => void): Promise<void> {
     indo = true;
@@ -100,6 +117,10 @@
         {:else}
           {#if anda}<NoPlano paciente={c.paciente.id} compromisso={c.id} />{/if}
           {#if anda && c.situacao !== 'cancelado' && c.situacao !== 'faltou'}<Falta compromisso={c.id} />{/if}
+          {#if atraso}
+            <div class="tarde sobe"><p><b>Avisou que atrasa {atraso} min.</b> Deve chegar perto das {horaDe(new Date(Date.parse(c.inicio) + atraso * 60_000).toISOString(), sessao.fuso)}.</p>
+              {#if nolugar}<button class="bt" disabled={indo} onclick={() => troca(fecha)}><Icone nome="volta" t={16} />{primeiro(nolugar.paciente.nome)} já chegou: trocar os dois</button>{/if}</div>
+          {/if}
           {#if c.nota}<p class="nota"><Icone nome="nota" t={18} />{c.nota}</p>{/if}
           {#if meu && (c.situacao === 'atendimento' || c.situacao === 'chegou' || c.situacao === 'confirmado' || c.situacao === 'marcado')}
             <button class="bt tinta todo" data-foco disabled={indo} onclick={() => atende(fecha)}>{c.situacao === 'atendimento' ? 'Voltar ao atendimento' : `Atender ${primeiro(c.paciente.nome)}`}</button>
@@ -176,6 +197,14 @@
   }
   .outros > :last-child:nth-child(odd) {
     grid-column: span 2;
+  }
+  .tarde {
+    display: grid;
+    gap: 10px;
+    padding: 12px 14px;
+    border-radius: var(--r);
+    background: var(--atencao-suave);
+    font-size: 13.5px;
   }
   .nota {
     display: flex;

@@ -4,8 +4,9 @@ import { avisos } from '../nucleo/avisos.svelte';
 import { uuid7 } from '../nucleo/id';
 import { aoVivo, sessao } from '../nucleo/sessao.svelte';
 import { diaFalado, horaDe, partes, segunda, somaDias } from '../nucleo/tempo';
+import { primeiro } from '../nucleo/texto';
 import type { AgendaResposta, Bloqueio, Compromisso, Dia, Espera, Id, Lista, Profissional, Sala, Situacao, TipoAtendimento } from '../nucleo/tipos';
-import { NOME } from './grade';
+import { espera, NOME } from './grade';
 
 export interface Lugar { inicio: string; profissional_id: Id; sala_id: Id | null; encaixe?: boolean }
 export interface Marcacao { paciente: { id: Id; nome: string }; profissional_id: Id; sala_id: Id | null; tipo_id: Id; inicio: string; duracao_min: number; encaixe: boolean; nota: string | null; espera_id: Id | null }
@@ -95,6 +96,7 @@ class Agenda {
     const ja = this.comps.get(c.id);
     if (ja && ja.versao >= c.versao) return;
     this.comps.set(c.id, c);
+    if (aoVivoMesmo && c.atraso_min && c.atraso_min !== ja?.atraso_min && espera(c)) avisos.mostra(`${primeiro(c.paciente.nome)} avisou: atrasa ${c.atraso_min} min.`);
     if (aoVivoMesmo && c.situacao === 'chegou' && ja?.situacao !== 'chegou') {
       this.chegadas = [{ id: c.id, nome: c.paciente.nome, quando: c.chegou_em ?? new Date().toISOString() }, ...this.chegadas.filter((x) => x.id !== c.id)].slice(0, 20);
     }

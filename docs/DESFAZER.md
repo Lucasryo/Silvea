@@ -29,6 +29,7 @@ O que cada ação do Silvea faz quando a pessoa volta atrás. A especificação 
 | Trocar o convênio | `compromisso.mudou_o_convenio` | Leve | O convênio de antes | | |
 | Mudar a nota | `compromisso.mudou_a_nota` | Leve | A nota de antes | | |
 | Confirmar | `compromisso.confirmou` | Leve | Volta para marcado | | |
+| Aviso de atraso, pelo celular | `compromisso.avisou_atraso` | Leve | O aviso sai do horário | | A pessoa muda ou tira o próprio aviso no celular |
 | Chegada, no balcão ou pelo celular | `compromisso.chegou` | Leve | Volta para marcado ou confirmado. Pagamento e atendimento da chegada aparecem para voltar junto | | Evolução encerrada: adendo |
 | Chamar na televisão | `compromisso.chamou`, `compromisso.tirou_da_tela` | Leve | A chamada sai da televisão, ou volta | Quem ouviu, ouviu | |
 | Começar | `compromisso.comecou` | Leve | Volta para a fila | | Evolução encerrada: adendo |
