@@ -7,6 +7,7 @@
   import Icone from '../pecas/Icone.svelte';
   import { troco } from '../pix/chave';
   import { dia } from './dia.svelte';
+  import { CAIXA } from './pergunta';
 
   const VALOR = 32_000;
   const FORMAS = [{ v: 'pix', t: 'Pix' }, { v: 'credito', t: 'Crédito' }, { v: 'debito', t: 'Débito' }, { v: 'dinheiro', t: 'Dinheiro' }] as const;
@@ -22,8 +23,7 @@
     const f = forma;
     dia.faz('pago', `${reais(VALOR)} da Nair, ${nome(f).toLowerCase()}`, () => (dia.pago = f), () => (dia.pago = null));
   }
-  const JA = [{ q: 'Joana Tavares', d: 'Consulta', f: 'Débito', v: 32_000 }, { q: 'Rosa Amaral', d: 'Retorno', f: 'Convênio', v: 0 }, { q: 'Pedro Vidal', d: 'Procedimento', f: 'Crédito', v: 54_000 }];
-  const soma = $derived(JA.reduce((s, x) => s + x.v, 0) + (dia.pago ? VALOR : 0));
+  const soma = $derived(CAIXA.reduce((s, x) => s + x.v, 0) + (dia.pago ? VALOR : 0));
 </script>
 
 <div class="duas">
@@ -53,7 +53,7 @@
     <header><h3>Caixa de hoje</h3><b class="total">{#key soma}<span class="sobe">{reais(soma)}</span>{/key}</b></header>
     <ul class="miolo">
       {#if dia.pago}<li class="novo"><span><b>Nair Coelho</b><small>Consulta, {nome(dia.pago).toLowerCase()}</small></span><b>{reais(VALOR)}</b></li>{/if}
-      {#each JA as x (x.q)}<li><span><b>{x.q}</b><small>{x.d}, {x.f.toLowerCase()}</small></span><b>{x.v ? reais(x.v) : 'Guia'}</b></li>{/each}
+      {#each CAIXA as x (x.q)}<li><span><b>{x.q}</b><small>{x.d}, {x.f.toLowerCase()}</small></span><b>{x.v ? reais(x.v) : 'Guia'}</b></li>{/each}
     </ul>
     {#if dia.pago === 'pix'}<p class="vai"><Icone nome="certo" t={15} />Volta a aparecer às 17:30, no extrato.</p>{/if}
   </div>

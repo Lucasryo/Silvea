@@ -3,7 +3,11 @@ html {
   scroll-padding-top: 124px;
 }
 body {
+  padding-top: 59px;
   font-size: 15px;
+}
+.viva body {
+  padding-top: 101px;
 }
 .pula {
   position: fixed;
@@ -19,8 +23,9 @@ body {
   top: 12px;
 }
 .alto {
-  position: sticky;
-  top: 0;
+  /* Fixo, e não grudado: grudado, ele escorregava alguns pontos quando uma peça chegava no meio da rolagem. */
+  position: fixed;
+  inset: 0 0 auto;
   z-index: 30;
   border-bottom: 1px solid var(--linha);
   background: rgb(255 255 255 / 0.98);
@@ -178,6 +183,9 @@ footer a {
 .viva [data-peca='balcao'] {
   min-height: 470px;
 }
+.viva [data-peca='pergunte'] {
+  min-height: 470px;
+}
 .viva [data-peca='extrato'] {
   min-height: 480px;
 }
@@ -286,6 +294,18 @@ footer {
 @media (max-width: 760px) {
   html {
     scroll-padding-top: 108px;
+  }
+  body {
+    padding-top: 55px;
+  }
+  .viva body {
+    padding-top: 97px;
+  }
+  .viva [data-peca='balcao'] {
+    min-height: 850px;
+  }
+  .viva [data-peca='pergunte'] {
+    min-height: 540px;
   }
   .faixa {
     height: 54px;

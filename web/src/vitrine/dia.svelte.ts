@@ -13,6 +13,7 @@ class DiaDaVitrine {
   receita = $state.raw<Receita | null>(null);
   retorno = $state(false);
   pago = $state<'pix' | 'credito' | 'debito' | 'dinheiro' | null>(null);
+  confirmados = $state.raw<string[]>([]);
   conferido = $state(0);
   fechado = $state(false);
   feitos = $state<Feito[]>([]);
