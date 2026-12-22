@@ -19,6 +19,8 @@ use nucleo::{
 use serde_json::Value;
 use uuid::Uuid;
 
+use crate::fica::{Volta, no_caixa};
+
 const DINHEIRO: &[Permissao] = &[EditarFinanceiro];
 /// O que a recepção faz com o dinheiro de quem está na frente dela.
 const BALCAO: &[Permissao] = &[ReceberNoBalcao, EditarFinanceiro];
@@ -369,9 +371,19 @@ fn ids(p: &Plano, tabela: &str, quais: impl Fn(&Linha) -> bool) -> Vec<Uuid> {
     p.da(tabela).filter(|l| quais(l)).filter_map(|l| l.chave.parse().ok()).collect()
 }
 
-fn olha<'a>(tx: &'a mut Tx, _: &'a Sessao, p: &'a Plano) -> Futuro<'a, Olhar> {
+fn olha<'a>(tx: &'a mut Tx, s: &'a Sessao, p: &'a Plano) -> Futuro<'a, Olhar> {
     Box::pin(async move {
-        let mut o = Olhar::default();
+        // Um horário que volta não mexe no dinheiro dele: a prévia diz o que fica.
+        let visitas = ids(p, "compromissos", |l| l.nasceu || l.mudou("situacao"));
+        let base = p.passos.first();
+        let volta = Volta {
+            fora: &ids(p, "lancamentos", |_| true),
+            desde: base.filter(|_| !p.refaz).map(|b| b.id),
+            junto: !p.refaz
+                && base
+                    .is_some_and(|b| b.alvo == "compromisso" && matches!(&*b.acao, "chegou" | "finalizou")),
+        };
+        let mut o = Olhar { fica: no_caixa(tx, s, &visitas, volta).await?, ..Olhar::default() };
         // O mês fechou depois: abrir um mês inteiro nunca vai de carona num passo pequeno.
         let pediu_o_mes =
             p.passos.first().is_some_and(|b| b.alvo == "repasse" && matches!(&*b.acao, "fechou" | "reabriu"));

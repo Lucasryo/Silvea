@@ -80,6 +80,8 @@ export interface Lancamento {
   orcamento_id: Id | null;
   parcela: number | null;
   parcelas: number | null;
+  /** Quanto deste dinheiro já voltou para quem pagou. */
+  devolvido?: Centavos;
   cancelado_motivo: string | null;
   versao: number;
 }

@@ -15,7 +15,7 @@
   import Selo from './Selo.svelte';
   import { formaDe, nomeCategoria } from './rio';
   /** De onde veio este valor, e o que dá para fazer com ele. `irmas` são as outras parcelas que caem neste mês. */
-  const { l, irmas = [], de, onfecha, onvai }: { l: Lancamento; irmas?: Lancamento[]; de: Origem; onfecha: () => void; onvai: (q: 'confirmar' | 'cancelar' | 'ver', l: Lancamento, de: Origem) => void } = $props();
+  const { l, irmas = [], de, onfecha, onvai }: { l: Lancamento; irmas?: Lancamento[]; de: Origem; onfecha: () => void; onvai: (q: 'confirmar' | 'cancelar' | 'devolver' | 'ver', l: Lancamento, de: Origem) => void } = $props();
   const entra = $derived(l.tipo === 'entrada');
   const pode = $derived(sessao.pode('EditarFinanceiro') && l.situacao !== 'cancelado');
   const fatos = $derived(
@@ -26,6 +26,7 @@
       ['Parcela', l.parcelas && l.parcelas > 1 ? `${l.parcela} de ${l.parcelas}` : null],
       ['Vence em', `${diaCheio(l.vence_em)}${l.situacao === 'previsto' && !diaFalado(l.vence_em, sessao.hoje).includes(',') ? `, ${diaFalado(l.vence_em, sessao.hoje)}` : ''}`],
       ['Confirmado', l.confirmado_em && `${diaCheio(l.dia)}, ${horaDe(l.confirmado_em, sessao.fuso)}`],
+      ['Já devolvido', l.devolvido ? reais(l.devolvido) : null],
       ['Motivo', l.cancelado_motivo],
     ] as [string, string | null | undefined][]).filter((f): f is [string, string] => Boolean(f[1])),
   );
@@ -51,6 +52,7 @@
   {#snippet pe(fecha)}
     {#if pode}
       <button class="bt" onclick={(e) => onvai('cancelar', l, origemDe(e))}>Cancelar lançamento</button><span class="cresce"></span>
+      {#if entra && l.situacao === 'confirmado' && l.valor > (l.devolvido ?? 0)}<button class="bt" onclick={(e) => onvai('devolver', l, origemDe(e))}>Devolver</button>{/if}
       {#if l.situacao === 'previsto'}<button class="bt tinta" data-foco onclick={(e) => onvai('confirmar', l, origemDe(e))}>{entra ? 'Confirmar que entrou' : 'Confirmar que saiu'}</button>{/if}
     {:else}<button class="bt" onclick={fecha}>Fechar</button>{/if}
   {/snippet}
