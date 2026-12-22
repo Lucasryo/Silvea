@@ -71,6 +71,9 @@ ok "o navegador é obrigado a usar https" "$(pede $l -I https://$l/ | grep -ci s
 entra() { st $l https://$l/api/v1/entrar -c bolo -H 'content-type: application/json' -H 'x-silvea: 1' --data "{\"email\":\"bia@lumiar.exemplo\",\"senha\":\"$SENHA\"}"; }
 SENHA=$(sed -n '1s/.*senha `\([^`]*\)`.*/\1/p' "$raiz/banco/exemplo.sql")
 ok "a recepção entra" "$(entra)" 204
+printf 'senha-de-ensaio-1' | ./painel.sh dona@$d 'Dona do Ensaio' >/dev/null 2>&1
+ok "o painel exige o segundo fator" "$(pede painel.$d https://painel.$d/api/v1/plataforma/entrar -H 'content-type: application/json' -H 'x-silvea: 1' \
+  --data "{\"email\":\"dona@$d\",\"senha\":\"senha-de-ensaio-1\"}" | grep -o '"falta":"ligar"')" '"falta":"ligar"'
 ok "a busca responde" "$(st $l "https://$l/api/v1/pacientes?busca=Nair" -b bolo)" 200
 { timeout 24 curl -sN --noproxy '*' --cacert ca.crt --resolve "$l:443:127.0.0.1" -b bolo https://$l/api/v1/ao-vivo >vivo.txt || true; } &
 vivo=$!
