@@ -16,7 +16,6 @@
   import { origemDe, type Origem } from '../pecas/lugar';
   import Abas from '../pecas/novas/Abas.svelte';
   import Tabela from '../pecas/novas/Tabela.svelte';
-  import Rosto from '../pecas/Rosto.svelte';
   import Vazio from '../pecas/Vazio.svelte';
 
   /** O plano que a própria clínica vende: dinheiro combinado antes de o mês começar. */
@@ -77,9 +76,9 @@
         <section class={['bandeja', 'sobe', { fora: !x.ativo }]} style:--i={i}>
           <header><b class="cresce corta">{x.nome}</b>{#if !x.ativo}<span class="etiqueta">fora de venda</span>{/if}{#if cuida}<button class="bt solto" onclick={(e) => (pop = { q: 'plano', p: x, de: origemDe(e) })}>Mudar</button>{/if}</header>
           <div class="miolo">
-            <p class="valor">{reais(x.preco)}<small class="por"> por mês</small></p>
+            <p class="valor">{reais(x.preco)}<small class="por">por mês</small></p>
             <ul>{#each x.inclui as c (c.procedimento_id)}<li>{c.nome}<span>{quantas(c)}</span></li>{/each}{#if x.desconto}<li>No que não inclui<span>{x.desconto}% a menos</span></li>{/if}</ul>
-            <p class="pe"><b>{plural(x.pessoas, 'pessoa', 'pessoas')}</b>{#if x.por_mes}<span>{reais(x.por_mes)} por mês</span>{:else if economia(x)}<span>economiza {reais(economia(x)!)} usando tudo</span>{/if}</p>
+            <p class="pe"><b>{plural(x.pessoas, 'pessoa', 'pessoas')}</b>{#if x.por_mes}<span>{reais(x.por_mes)} por mês</span>{:else if economia(x)}<span>{reais(economia(x)!)} menos que a tabela</span>{/if}</p>
           </div>
         </section>
       {/each}
@@ -93,7 +92,7 @@
         {#snippet linhas()}
           {#each gente as a (a.id)}
             <tr class="toca" data-id={a.id} onclick={(e) => (pop = { q: 'adesao', id: a.id, de: origemDe(e) })}>
-              <td class="um"><button class="nome"><Rosto nome={a.titular.nome} t={26} /><span class="corta">{a.titular.nome}</span>{#if a.pessoas.length > 1}<small>e mais {a.pessoas.length - 1}</small>{/if}</button></td>
+              <td class="um"><button class="nome">{a.titular.nome}{#if a.pessoas.length > 1}<span>e mais {a.pessoas.length - 1}</span>{/if}</button></td>
               <td class="tres">{a.contrato.nome}</td>
               <td class="larga">{diaCheio(a.inicio)}</td>
               <td class="quatro">{#if a.situacao === 'cancelada'}{a.motivo}{:else if a.atrasadas}<span class="etiqueta critico">{plural(a.atrasadas, 'atrasada', 'atrasadas')}</span>{:else if renova(a, sessao.hoje)}<span class="etiqueta atencao">hora de renovar</span>{:else if a.proxima}{diaCurto(a.proxima)}{/if}</td>
@@ -128,6 +127,7 @@
     color: var(--tinta-2);
   }
   .por {
+    margin-left: 6px;
     font-size: 13px;
     letter-spacing: 0;
   }
@@ -150,14 +150,16 @@
   }
   .pe {
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
-    gap: 10px;
+    gap: 2px 10px;
     margin-top: auto;
     padding-top: 10px;
     border-top: 1px solid var(--linha);
     font-size: 13.5px;
   }
   .pe b {
+    white-space: nowrap;
     font-weight: 600;
   }
   .novo {
@@ -180,19 +182,5 @@
   .novo span {
     color: var(--tinta-2);
     font-size: 13.5px;
-  }
-  .nome {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    width: 100%;
-    min-width: 0;
-    text-align: left;
-    font-weight: 550;
-  }
-  .nome small {
-    color: var(--tinta-2);
-    font-weight: 400;
-    white-space: nowrap;
   }
 </style>

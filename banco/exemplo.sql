@@ -469,7 +469,7 @@ values (md5('plataforma/equipe')::uuid, 'Equipe Silvea', 'equipe@silvea.exemplo'
 update planos set preco = x.preco, usuarios_ate = x.ate
 from (values ('essencial', 69000, 3), ('clinica', 120000, 25), ('rede', 240000, 60)) x(id, preco, ate) where planos.id = x.id and planos.preco = 0;
 insert into contratos (clinica_id, plano_id, situacao, passo, area, responsavel, desde) values
-  (md5('lumiar')::uuid, 'rede', 'ativa', 5, 'Clínica integrada', 'Sofia Lins', '2026-03-02'),
+  (md5('lumiar')::uuid, 'clinica', 'ativa', 5, 'Clínica integrada', 'Sofia Lins', '2026-03-02'),
   (md5('aroeira')::uuid, 'clinica', 'implantacao', 2, 'Odontologia', 'Dra. Tainá Rocha', '2026-12-01')
 on conflict do nothing;
 commit;

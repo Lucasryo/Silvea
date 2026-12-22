@@ -39,6 +39,13 @@ select clinica_atual(), id, pac, md5('lumiar/prof/' || p)::uuid, md5('lumiar/' |
        md5('lumiar/bia')::uuid, i - make_interval(days => 2 + s % 12)
 from historia on conflict do nothing;
 
+-- Parte das consultas foi paga no balcão, com o pagamento ligado ao horário: é o que a tela Retorno soma.
+insert into lancamentos (clinica_id, id, tipo, situacao, descricao, categoria, valor, forma, vence_em, dia, confirmado_em, confirmado_por, paciente_id, compromisso_id, criado_por, criado_em)
+select clinica_atual(), md5('lumiar/pago/' || id)::uuid, 'entrada', 'confirmado', case tipo when 'Retorno' then 'Retorno' when 'Exame' then 'Exame' else 'Consulta' end, 'atendimentos',
+       case tipo when 'Retorno' then 20000 when 'Exame' then 20000 else 40000 end, (array['pix', 'credito', 'debito', 'pix'])[1 + (s / 5) % 4], dia, dia,
+       i + interval '50 minutes', md5('lumiar/bia')::uuid, pac, id, md5('lumiar/bia')::uuid, i + interval '50 minutes'
+from historia where situacao = 'finalizado' and s % 5 = 1 and i + interval '50 minutes' < now() on conflict do nothing;
+
 insert into opinioes (clinica_id, id, compromisso_id, paciente_id, profissional_id, nota, texto, quando)
 select clinica_atual(), md5('lumiar/opiniao/' || c.id)::uuid, c.id, c.paciente_id, c.profissional_id, h.nota,
        case when s % 5 < 2 then case
