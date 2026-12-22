@@ -188,6 +188,64 @@ Erros: `ia_fora` (sem fornecedor), `sem_acordo`, `teto_da_ia`, `ia_ocupada`, `so
 
 No servidor: `SILVEA_IA_CHAVE` e `SILVEA_IA_MODELO` andam juntas; `SILVEA_IA_PRECOS` é `entrada,saída` em dólares por milhão, para a conta do custo; `SILVEA_OUVIDO` é o endereço de um whisper-server. Sem elas, o sistema funciona e a IA não aparece.
 
+## Comercial (`servidor/crates/comercial`)
+Três módulos: `novos_contatos`, `campanhas` e `planos`. Avisos ao vivo: `contato`, `campanha`, `clube`.
+
+### Novos contatos [GerenciarCampanhas]
+`Contato`: `{id, nome, telefone, email, origem, indicado_por, interesse, valor, passo, etapa, motivo, chamar_em, responsavel, paciente, compromisso_id, marcado_para, criado_em, mudou_em, versao}`. `passo` é onde o cartão está: `novo`, `conversa`, `marcou`, `veio`, `perdido`. `marcou` e `veio` saem da agenda da ficha ligada, então o cartão anda sozinho e volta sozinho quando a recepção desfaz. `etapa` é só o que uma pessoa decidiu.
+
+| Rota | O que faz |
+|---|---|
+| `GET /contatos/quadro` | `{colunas: [{passo, quantos, valor, itens}]}`, até 30 cartões por coluna. Quem veio ou desistiu sai depois de 30 dias |
+| `GET /contatos?passo&busca&cursor` | A lista inteira |
+| `GET /contatos/parecidos?telefone` | `{contatos, pacientes}` com o mesmo telefone, com ou sem o 55 |
+| `POST /contatos`, `PUT /contatos/{id}` | `{id?, versao?, nome, telefone?, email?, origem_id?, indicado_por?, interesse?, valor?, chamar_em?, responsavel?}` |
+| `GET /contatos/{id}` | `{contato, passos: [{id, tipo, texto, por, quando}]}` |
+| `POST /contatos/{id}/etapa` `{versao, etapa, motivo?}` | `novo`, `conversa` ou `perdido`, à vontade. `perdido` pede motivo. 422 `etapa_da_agenda` para `marcou` e `veio` |
+| `POST /contatos/{id}/passos` `{versao, tipo, texto?, chamar_em?}` | `anotacao`, `ligacao` ou `mensagem`. Falar com quem é novo já vira conversa. `chamar_em` nulo tira o lembrete |
+| `POST /contatos/{id}/paciente` `{versao, paciente_id?}` [EditarPaciente] | Liga a uma ficha, ou cria uma com nome, telefone e e-mail |
+| `POST /contatos/{id}/soltar` `{versao}` [EditarPaciente] | Desfaz a ligação. A ficha fica |
+| `POST /contatos/{id}/apagar` `{versao, pin, motivo}` | A pessoa pediu para sair: nome, telefone e anotações somem de vez |
+| `GET /origens`, `PUT /origens/{id}` `{versao?, nome, ativa?}` | 409 `nome_repetido` |
+| `GET /origens/{id}/gastos/{AAAA-MM}` [VerIndicadores] | `{valor, versao}`, ou nulo se ninguém anotou |
+| `PUT /origens/{id}/gastos/{AAAA-MM}` `{versao?, valor}` [VerIndicadores] | Só para a conta, não lança no caixa |
+| `GET /origens/resultado?de&ate` | `{itens: [{origem_id, nome, contatos, marcaram, vieram, desistiram, gasto, recebido, custo_por_pessoa}]}`. `gasto` e `custo_por_pessoa` só com VerIndicadores, `recebido` só com VerFinanceiro |
+
+### Campanhas [GerenciarCampanhas]
+Nada sai sozinho: preparar põe na fila da recepção, que aprova como toda mensagem. Só recebe quem disse sim para `campanhas`, e quem já recebeu nos últimos 30 dias descansa. O público nunca é escolhido por dado de saúde.
+
+`Campanha`: `{id, nome, publico, dias, texto, situacao, preparada_em, criada_em, versao, na_fila, enviadas, marcaram}`. Públicos: `aniversario` (faz anos nos próximos `dias`, 1 a 60), `sumiu` (sem vir há `dias`, 30 a 1825), `orcamento_parado` (enviado há mais de `dias`, 1 a 365). Situações: `rascunho`, `preparada`, `encerrada`.
+
+| Rota | O que faz |
+|---|---|
+| `GET /campanhas`, `GET /campanhas/{id}` | `marcaram` conta quem marcou até 30 dias depois de receber |
+| `PUT /campanhas/{id}` `{versao?, nome, publico, dias, texto}` | Só em rascunho. Aceita `{nome}` e `{clinica}`; outra chave dá 422 `chave_desconhecida`. O servidor acrescenta como sair da lista |
+| `GET /campanhas/{id}/previa` | `{publico, sem_permissao, sem_telefone, receberam_ha_pouco, vao_receber, ficam_para_depois, exemplo}`. Até 500 por vez |
+| `POST /campanhas/{id}/preparar` `{versao}` | 409 `ninguem_para_receber` |
+| `POST /campanhas/{id}/recolher` `{versao}` | Tira da fila o que não saiu. Volta a rascunho se nada saiu, encerra se saiu |
+
+### Plano da clínica
+Toda resposta traz `aviso`: não é plano de saúde. A tela mostra perto do preço. Cada adesão guarda uma cópia do que foi vendido: mudar o plano só vale para quem entrar depois.
+
+`Adesao`: `{id, plano_id, titular, contrato: {nome, preco, carencia_dias, dependentes, desconto, inclui: [{procedimento_id, nome, vezes, cada}]}, inicio, dia_vence, situacao, cancelada_em, motivo, pessoas: [{id, nome, titular}], atrasadas, proxima, vai_ate, versao}`. `vezes` nulo é sem limite, `cada` é `mes` ou `ano`, contados do dia da adesão.
+
+As rotas que mostram ou mudam uma adesão devolvem `{adesao, saldo: [{procedimento_id, vezes, cada, usadas, volta_em}], usos, mensalidades: [{numero, lancamento_id, valor, vence_em, situacao}], libera_em, aviso}`. Receber uma mensalidade é receber o lançamento dela em `/caixa`.
+
+| Rota | O que faz |
+|---|---|
+| `GET /clube/planos` [VenderPacote] | `{itens: [{id, nome, texto, preco, carencia_dias, dependentes, desconto, ativo, versao, inclui, na_tabela, pessoas}], aviso}` |
+| `PUT /clube/planos/{id}` [EditarFinanceiro] | `{versao?, nome, texto?, preco, carencia_dias?, dependentes?, desconto?, ativo?, inclui: [{procedimento_id, vezes, cada}]}` |
+| `GET /clube/adesoes?situacao&cursor` [VenderPacote] | `ativa` (padrão), `atrasada` ou `cancelada` |
+| `POST /clube/adesoes` `{id?, plano_id, paciente_id, dia_vence, dependentes?}` [VenderPacote] | Doze mensalidades previstas no caixa. 409 `ja_tem_plano` |
+| `GET /clube/adesoes/{id}` [VenderPacote], `GET /pacientes/{id}/clube` [VerFichaPaciente] | A segunda devolve `{clube}`, nulo para quem não está em nenhum |
+| `PUT /clube/adesoes/{id}/pessoas/{paciente_id}` `{versao, dentro}` | Dependente entra e sai |
+| `POST /clube/adesoes/{id}/usos` `{id?, paciente_id, procedimento_id, compromisso_id?, liberado?}` | 409 `na_espera`, `em_atraso`, `limite_usado`, `nao_inclui`, `fora_do_plano`. `liberado` é o motivo de quem passa por cima dos três primeiros [EditarFinanceiro] |
+| `POST /clube/usos/{id}/desfazer` `{versao}` | Devolve a vez |
+| `POST /clube/adesoes/{id}/renovar` `{versao}` | Mais doze meses. 409 `cedo_demais` com mais de dois meses pela frente |
+| `GET /clube/adesoes/{id}/conta` | `{pago, meses_pagos, deve, sai_do_caixa, meses_que_saem, usado_na_tabela}`, para mostrar antes de cancelar |
+| `POST /clube/adesoes/{id}/cancelar` `{versao, motivo}` | O vencido continua devido, o que não venceu sai do caixa |
+| `POST /clube/adesoes/{id}/reabrir` `{versao}` | As mesmas pessoas e só as mensalidades que o cancelamento tirou |
+
 ## Identidade, acessos e marca (`servidor/crates/identidade`)
 | Rota | O que faz |
 |---|---|

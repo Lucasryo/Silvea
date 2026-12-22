@@ -36,6 +36,7 @@ pub fn todas(app: App, web: &str, ia: Ia) -> Router {
         .merge(operacao::rotas())
         .merge(documentos::rotas())
         .merge(relatorios::rotas())
+        .merge(comercial::rotas())
         .merge(ia::rotas(ia))
         .merge(plataforma::rotas(&app))
         .fallback(async || Erro::NaoEncontrado)

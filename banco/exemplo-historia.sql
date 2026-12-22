@@ -81,4 +81,53 @@ insert into rdo_fechados (clinica_id, dia, numeros, fechado_em)
 select clinica_atual(), dia, jsonb_build_object('recebido', 40000 + (select coalesce(sum(valor), 0) from lancamentos l
          where l.clinica_id = clinica_atual() and l.dia = fechado.dia and l.tipo = 'entrada' and l.situacao = 'confirmado')), em
 from fechado on conflict do nothing;
+
+-- Comercial: quem perguntou, de onde veio, uma campanha pronta para revisar e o plano da clínica.
+insert into modulos_clinica (clinica_id, modulo, estado)
+select clinica_atual(), m, 'ligado' from unnest(array['novos_contatos', 'campanhas', 'planos']) m
+on conflict (clinica_id, modulo) do update set estado = 'ligado';
+insert into origens (clinica_id, id, nome)
+select clinica_atual(), md5('lumiar/origem/' || n)::uuid, n from unnest(array['Indicação', 'Instagram', 'Google', 'Passou na frente', 'Convênio']) n
+on conflict do nothing;
+insert into origem_gastos (clinica_id, origem_id, mes, valor)
+select clinica_atual(), md5('lumiar/origem/' || n)::uuid, (date_trunc('month', now() at time zone 'America/Sao_Paulo') - make_interval(months => m))::date, v
+from (values ('Instagram', 90000), ('Google', 140000)) g(n, v) cross join generate_series(0, 2) m on conflict do nothing;
+
+-- Quem já é paciente entra pela agenda: o cartão anda até onde ela estiver.
+insert into contatos (clinica_id, id, nome, telefone, origem_id, interesse, valor, etapa, responsavel, paciente_id, criado_por, criado_em, mudou_em)
+select clinica_atual(), md5('lumiar/contato/' || p.nome)::uuid, p.nome, regexp_replace(p.telefone, '\D', '', 'g'),
+       md5('lumiar/origem/' || (array['Indicação', 'Instagram', 'Google', 'Google', 'Convênio'])[1 + (n % 5)::int])::uuid,
+       (array['Consulta', 'Ultrassom', 'Avaliação anual', 'Fisioterapia'])[1 + (n % 4)::int], (array[40000, 40000, 90000, 240000])[1 + (n % 4)::int],
+       'conversa', md5('lumiar/bia')::uuid, p.id, md5('lumiar/bia')::uuid, p.criado_em, p.criado_em
+from (select p.*, row_number() over (order by p.nome) as n from pacientes p where p.clinica_id = clinica_atual() and p.criado_em > now() - interval '40 days') p
+where n <= 14 on conflict do nothing;
+insert into contatos (clinica_id, id, nome, telefone, origem_id, interesse, valor, etapa, motivo, chamar_em, responsavel, criado_por, criado_em, mudou_em)
+select clinica_atual(), md5('lumiar/contato/' || n)::uuid, n, '1190000' || lpad((200 + h)::text, 4, '0'), md5('lumiar/origem/' || o)::uuid, q, v, e, m,
+       (now() at time zone 'America/Sao_Paulo')::date + c, md5('lumiar/bia')::uuid, md5('lumiar/bia')::uuid, now() - h * interval '1 hour', now() - h * interval '30 minutes'
+from (values ('Lívia Sampaio', 'Instagram', 'Consulta, dor no ombro', 40000, 'novo', null, 0, 1), ('Otávio Brito', 'Google', 'Ultrassom', 40000, 'novo', null, null, 3),
+             ('Marta Queiroz', 'Indicação', 'Avaliação anual', 90000, 'novo', null, null, 20), ('Ivo Carneiro', 'Google', 'Fisioterapia, 20 sessões', 240000, 'conversa', null, 0, 48),
+             ('Nádia Freire', 'Instagram', 'Consulta', 40000, 'conversa', null, 1, 70), ('Rui Machado', 'Passou na frente', 'Palmilha sob medida', 60000, 'conversa', null, -2, 120),
+             ('Selma Arruda', 'Google', 'Consulta', 40000, 'perdido', 'Achou caro', null, 200), ('Hugo Pestana', 'Instagram', 'Ultrassom', 40000, 'perdido', 'Marcou em outro lugar', null, 260))
+     x(n, o, q, v, e, m, c, h) on conflict do nothing;
+insert into contato_passos (clinica_id, id, contato_id, tipo, texto, por, quando)
+select clinica_atual(), md5('lumiar/contato/passo/' || n)::uuid, md5('lumiar/contato/' || n)::uuid, t, x, md5('lumiar/bia')::uuid, now() - h * interval '1 hour'
+from (values ('Ivo Carneiro', 'ligacao', 'Quer começar em janeiro, pediu para ver o parcelamento.', 26), ('Nádia Freire', 'mensagem', 'Mandei os horários de quinta.', 30),
+             ('Rui Machado', 'ligacao', 'Não atendeu. Tentar depois do almoço.', 60)) p(n, t, x, h) on conflict do nothing;
+
+-- Metade das pessoas aceitou receber campanha.
+insert into consentimentos (clinica_id, id, paciente_id, finalidade, aceita, origem, quando)
+select clinica_atual(), md5('lumiar/sim/' || nome)::uuid, id, 'campanhas', true, 'no balcão', now() - interval '20 days'
+from (select id, nome, row_number() over (order by nome) as n from pacientes where clinica_id = clinica_atual() and telefone is not null) p
+where n % 2 = 0 on conflict do nothing;
+insert into campanhas (clinica_id, id, nome, publico, dias, texto, criada_por)
+values (clinica_atual(), md5('lumiar/campanha/parabens')::uuid, 'Parabéns do mês', 'aniversario', 30,
+        'Oi, {nome}! A equipe da {clinica} deseja um feliz aniversário.', md5('lumiar/bia')::uuid) on conflict do nothing;
+
+insert into clube_planos (clinica_id, id, nome, texto, preco, carencia_dias, dependentes, desconto)
+values (clinica_atual(), md5('lumiar/clube/cuidado')::uuid, 'Cuidado contínuo', 'Uma consulta a cada mês e o eletro do ano.', 18900, 0, 2, 10),
+       (clinica_atual(), md5('lumiar/clube/movimento')::uuid, 'Movimento', 'Fisioterapia toda semana.', 39900, 15, 0, 10) on conflict do nothing;
+insert into clube_inclui (clinica_id, plano_id, procedimento_id, vezes, cada)
+select clinica_atual(), md5('lumiar/clube/' || p)::uuid, md5('lumiar/proc/' || n)::uuid, v, c
+from (values ('cuidado', 'Consulta', 1, 'mes'), ('cuidado', 'Eletrocardiograma', 1, 'ano'), ('movimento', 'Fisioterapia, 1 sessão', 4, 'mes')) x(p, n, v, c)
+on conflict do nothing;
 commit;

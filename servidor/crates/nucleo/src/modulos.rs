@@ -84,7 +84,7 @@ pub const MODULOS: &[Modulo] = &[
     m("relacao", "retorno_no_prazo", "Retorno no prazo", "O médico pediu 30 dias. A recepção vê quem não marcou.", Ligado, None),
     m("relacao", "caixa_unica", "Caixa de entrada única", "Todas as mensagens num lugar, com um responsável.", Desligado, Some("whatsapp")),
     m("relacao", "respostas_prontas", "Respostas prontas", "Preço, endereço e preparo sem digitar de novo.", Ligado, None),
-    m("relacao", "novos_contatos", "Novos contatos", "Quem perguntou, quem marcou e quem ficou sem resposta.", EmBreve, None),
+    m("relacao", "novos_contatos", "Novos contatos", "Quem perguntou, quem marcou e quem ficou sem resposta.", Desligado, None),
     m("relacao", "indicacao", "Quem indicou", "Saiba de onde cada paciente veio e agradeça.", Desligado, None),
     m("relacao", "campanhas", "Campanhas com permissão", "Só recebe quem autorizou, e sair leva um toque.", Desligado, Some("consentimentos")),
     m("relacao", "convite_avaliacao", "Convite para avaliar", "O pedido certo, sem insistir e sem escolher a nota.", EmBreve, Some("whatsapp")),

@@ -91,7 +91,8 @@ macro_rules! mensagem {
             "select m.id, m.paciente_id, coalesce(p.nome_social, p.nome) as paciente, p.telefone, m.canal, m.texto, \
                     m.situacao, m.assunto, m.assunto_id, m.sair_em, u.nome as aprovada_por, m.enviada_em, m.criada_em, \
                     m.versao, (select c.aceita from consentimentos c where c.paciente_id = m.paciente_id \
-                       and c.finalidade = 'mensagens' order by c.quando desc, c.id desc limit 1) as pode \
+                       and c.finalidade = case m.assunto when 'campanha' then 'campanhas' else 'mensagens' end \
+                       order by c.quando desc, c.id desc limit 1) as pode \
              from (",
             $de,
             ") m join pacientes p on p.clinica_id = m.clinica_id and p.id = m.paciente_id \
@@ -220,8 +221,9 @@ async fn passa(app: &App, s: &Sessao, id: Uuid, versao: i32, para: &'static str)
                       enviada_em = case when $3 = 'enviada' then now() end \
                     where id = $1 and versao = $2 and situacao = any ($5) \
                       and ($3 <> 'aprovada' or coalesce((select c.aceita from consentimentos c \
-                             where c.paciente_id = m.paciente_id and c.finalidade = 'mensagens' \
-                             order by c.quando desc, c.id desc limit 1), true)) \
+                             where c.paciente_id = m.paciente_id \
+                               and c.finalidade = case m.assunto when 'campanha' then 'campanhas' else 'mensagens' end \
+                             order by c.quando desc, c.id desc limit 1), m.assunto <> 'campanha')) \
                     returning clinica_id, id, versao), \
               h as (insert into auditoria (clinica_id, id, usuario_id, acao, alvo, alvo_id) \
                     select clinica_id, id_em_ordem(), $4, $6, 'mensagem', id from m) \
