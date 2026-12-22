@@ -1,95 +1,228 @@
-// Tira as telas do filme do sistema de verdade, com dado de exemplo: node telas.js http://lumiar.localhost:8081
-// Faz e desfaz ações, então rode num banco de exemplo. As posições vão para telas/lugares.js.
+// Tira as telas do filme do sistema de verdade, com dado de exemplo:
+//   BANCO=postgres://... CERTIFICADO=arquivo.pfx SENHA=... node telas.js http://lumiar.localhost:8090
+// Mexe no banco (desmarca, recebe, desfaz, fecha o dia): rode sempre num banco de exemplo recém-criado, só para isto.
+// A hora da tela é a da história, não a do relógio. As posições vão para telas/lugares.js.
 const { chromium } = require('playwright');
 const fs = require('fs');
 const { execFileSync } = require('child_process');
 const base = process.argv[2] || 'http://lumiar.localhost:8081';
 const pasta = __dirname + '/telas';
-fs.mkdirSync(pasta, { recursive: true });
-const lugar = {};
+const [PIN, LARG, ALT] = ['2468', 1360, 850];
+const lugar = {}, rolos = {};
+const sql = (q) => execFileSync('psql', [process.env.BANCO, '-Atc', q]).toString().trim();
+const CASA = "clinica_id = (select id from clinicas where slug = 'lumiar')";
+const doDia = (n) => sql(`select c.id || ' ' || p.nascimento from compromissos c join pacientes p on p.id = c.paciente_id where p.nome = '${n}' and c.inicio::date = current_date and c.${CASA} and c.situacao in ('marcado', 'confirmado', 'chegou') order by c.inicio limit 1`).split(' ');
+
+/* Empurra para a hora da história tudo que o servidor carimbou agora há pouco. */
+const relogio = ([h, m]) => {
+  const alvo = new Date();
+  alvo.setUTCHours(h + 3, m, 20, 0);
+  const d = alvo - Date.now(), min = Math.round(d / 6e4);
+  const anda = (x, k) => {
+    if (typeof x === 'string') {
+      if (/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3,}/.test(x)) { const q = Date.parse(x), n = Date.now(); return q > n - 54e5 && q < n + 6e4 ? new Date(q + d).toISOString() : x; }
+      if (['quando', 'frase'].includes(k)) return x.replace(/(\d\d):(\d\d)/, (_, a, b) => { const t = (+a * 60 + +b + min + 1440) % 1440; return `${String(t / 60 | 0).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; });
+      return x;
+    }
+    if (Array.isArray(x)) return x.map((y) => anda(y, k));
+    if (x && typeof x === 'object') for (const c in x) x[c] = anda(x[c], c);
+    return x;
+  };
+  const espera = window.setTimeout;
+  window.setTimeout = (f, ms = 0, ...q) => espera(f, ms * (window.lento || 1), ...q);
+  const corpo = Response.prototype.json, le = JSON.parse;
+  Response.prototype.json = async function () { return anda(await corpo.call(this)); };
+  JSON.parse = (...q) => anda(le(...q));
+};
+
 (async () => {
-  const b = await chromium.launch({ args: ['--no-proxy-server'] });
-  const entra = async (quem, casa = 'lumiar') => {
-    const site = base.replace('//lumiar.', `//${casa}.`);
-    const p = await (await b.newContext({ viewport: { width: 1440, height: 960 }, deviceScaleFactor: 2, locale: 'pt-BR' })).newPage();
+  // Pedindo só algumas cenas, as outras fotos e posições ficam.
+  const ja = pasta + '/lugares.js', antes = {};
+  if (process.argv.length > 3 && fs.existsSync(ja)) new Function('window', fs.readFileSync(ja, 'utf8'))(antes);
+  else fs.rmSync(pasta, { recursive: true, force: true });
+  fs.mkdirSync(pasta, { recursive: true });
+  const b = await chromium.launch({ channel: 'chromium', args: ['--no-proxy-server'] });
+  const veste = (p, sala) => {
     p.setDefaultTimeout(9000);
-    await p.goto(site + '/entrar');
-    p.api = (m, r, d) => p.evaluate(async ([m, r, d]) => { const x = await fetch('/api/v1' + r, { method: m, headers: { 'x-silvea': '1', 'content-type': 'application/json' }, body: d && JSON.stringify(d) }); return x.status === 204 ? null : x.json(); }, [m, r, d]);
-    await p.api('POST', '/entrar', { email: `${quem}@${casa}.exemplo`, senha: 'silvea-exemplo' });
-    const dia = new Date(); dia.setUTCHours(13, 20, 0, 0);
-    await p.clock.setFixedTime(dia);
-    p.vai = async (c, ms = 2600) => { await p.goto(site + c); await p.waitForTimeout(ms); };
-    p.foto = (n) => p.screenshot({ path: `${pasta}/${n}.png` });
-    // Onde está uma peça, no centro, para a câmera e a mão do filme.
-    p.onde = async (n, l) => { const r = await l.boundingBox(); lugar[n] = [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2), Math.round(r.width), Math.round(r.height)]; return l; };
+    p.on('pageerror', (e) => console.log('QUEBROU', e.message.slice(0, 300)));
+    p.foto = async (n) => { await p.screenshot({ path: `${pasta}/${n}.png` }); };
+    p.onde = async (n, l) => { const r = await l.boundingBox(); lugar[n] = [r.x + r.width / 2, r.y + r.height / 2, r.width, r.height].map((v) => +v.toFixed(1)); return l; };
+    // Um movimento de verdade, em câmera lenta: a tela anda a um sexto da velocidade enquanto as fotos saem.
+    p.rola = async (n, quantos, faz) => {
+      const c = await p.context().newCDPSession(p);
+      await c.send('Animation.enable'); await c.send('Animation.setPlaybackRate', { playbackRate: 1 / 6 });
+      await p.evaluate(() => { window.lento = 6; });
+      await faz();
+      const ini = Date.now(), tempos = [];
+      for (let i = 0; i < quantos; i++) { tempos.push(+((Date.now() - ini) / 6000).toFixed(3)); await p.screenshot({ path: `${pasta}/${n}-${i}.jpg`, type: 'jpeg', quality: 93 }); }
+      await p.evaluate(() => { window.lento = 1; }); await c.send('Animation.setPlaybackRate', { playbackRate: 1 }); await c.detach();
+      rolos[n] = tempos;
+    };
     return p;
   };
-  const cenas = {
-    async agenda() {
-      const p = await entra('bia');
-      await p.vai('/agenda'); await p.foto('agenda');
-      const c = await p.onde('horario', p.locator('button', { hasText: 'Ângela Moura' }).last());
-      await c.click(); await p.waitForTimeout(900); await p.foto('horario');
-      const chegou = await p.onde('chegou', p.getByRole('button', { name: 'Chegou', exact: true }).last());
-      await chegou.click(); await p.waitForTimeout(1100); await p.foto('chegou');
-      const volta = await p.onde('desfazer', p.getByRole('button', { name: 'Desfazer' }).last());
-      await volta.click(); await p.waitForTimeout(1200); await p.foto('desfeito');
-    },
-    async caixa() { const p = await entra('nico'); await p.vai('/caixa'); await p.foto('caixa'); },
-    async atendimento() {
-      const p = await entra('marina');
-      const nair = (await p.api('GET', '/pacientes?busca=Nair')).itens[0];
-      const a = (await p.api('GET', `/pacientes/${nair.id}/linha`)).itens.find((x) => x.tipo === 'atendimento' && x.situacao === 'aberto') ?? (await p.api('POST', '/atendimentos', { id: crypto.randomUUID(), paciente_id: nair.id }));
-      await p.vai(`/atendimento/${a.id}`, 4000);
-      const t = p.locator('textarea').first();
-      const partes = ['Queixa\nDor no joelho direito há 3 semanas, ao subir escada.\n', '\nExame\nPA 12x8. Joelho sem calor.\n', '\nConduta\nRaio X do joelho.\n', '\nOrientações\nGelo por 15 minutos, três vezes ao dia.'];
-      for (let i = 0; i <= partes.length; i++) { await t.fill(partes.slice(0, i).join('') || ' '); await p.waitForTimeout(900); await p.foto('folha' + i); }
-      const corpo = await p.onde('corpo', p.locator('canvas').first());
-      const [x, y] = lugar.corpo; const r = await corpo.boundingBox();
-      await p.mouse.move(x, y); await p.mouse.down();
-      for (let i = 0; i < 24; i++) { await p.mouse.move(x - i * 6, y); await p.waitForTimeout(140); await p.screenshot({ path: `${pasta}/corpo${i}.png`, clip: r }); }
-      await p.mouse.up(); lugar.quadroCorpo = [r.x, r.y, r.width, r.height].map(Math.round);
-    },
-    // Só com IA e transcrição ligadas no servidor: o som é silêncio, quem fala é o transcritor de exemplo.
-    async conversa() {
-      const p = await entra('marina');
-      const nair = (await p.api('GET', '/pacientes?busca=Nair')).itens[0];
-      const a = (await p.api('GET', `/pacientes/${nair.id}/linha`)).itens.find((x) => x.tipo === 'atendimento' && x.situacao === 'aberto') ?? (await p.api('POST', '/atendimentos', { id: crypto.randomUUID(), paciente_id: nair.id }));
-      const g = await p.api('POST', `/atendimentos/${a.id}/gravacoes`, { concordou: true });
-      if (!g?.id) return console.log('conversa: a IA não está ligada, a cena ficou de fora');
-      await p.evaluate(async (id) => {
-        for (let i = 0; i < 7; i++) {
-          const b = new DataView(new ArrayBuffer(3244)), t = (n, x) => [...x].forEach((c, k) => b.setUint8(n + k, c.charCodeAt(0)));
-          t(0, 'RIFF'); t(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, 16000, true); b.setUint32(28, 32000, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true); t(36, 'data'); b.setUint8(44, i + 1);
-          await fetch(`/api/v1/gravacoes/${id}/pedacos/${i}?de_ms=${i * 9000}`, { method: 'PUT', headers: { 'x-silvea': '1' }, body: b.buffer });
-        }
-      }, g.id);
-      await p.waitForTimeout(3500); await p.api('POST', `/gravacoes/${g.id}/parar`);
-      await p.vai(`/atendimento/${a.id}`, 3500);
-      await p.getByRole('button', { name: 'Do que foi dito' }).click(); await p.waitForSelector('.quadro'); await p.waitForTimeout(700);
-      await p.locator('.quadro .texto').nth(1).click(); await p.waitForTimeout(700); await p.foto('rascunho');
-    },
-    // A mesma agenda com a marca de outra clínica, para a cena da cor.
-    async marca() {
-      const outra = await entra('taina', 'aroeira');
-      const dela = (await outra.api('GET', '/eu')).clinica;
-      const p = await entra('bia');
-      const eu = await p.api('GET', '/eu');
-      for (const k of Object.keys(dela)) if (!['id', 'versao', 'fuso'].includes(k)) eu.clinica[k] = dela[k];
-      await p.route('**/api/v1/eu', (r) => r.fulfill({ json: eu }));
-      await p.vai('/agenda'); await p.foto('aroeira');
-    },
+  const entra = async (quem, hora) => {
+    const p = veste(await (await b.newContext({ viewport: { width: LARG, height: ALT }, deviceScaleFactor: 2.5, locale: 'pt-BR' })).newPage());
+    await p.goto(base + '/entrar');
+    p.api = (m, r, d) => p.evaluate(async ([m, r, d]) => { const x = await fetch('/api/v1' + r, { method: m, headers: { 'x-silvea': '1', 'content-type': 'application/json' }, body: d && JSON.stringify(d) }); return x.status === 204 ? null : x.json(); }, [m, r, d]);
+    p.pdf = async (r, n) => {
+      const t = await p.evaluate(async (r) => { const x = await fetch('/api/v1' + r); if (!x.ok) return ''; const u = new Uint8Array(await x.arrayBuffer()); let s = ''; for (const c of u) s += String.fromCharCode(c); return btoa(s); }, r);
+      if (!t) return console.log('papel sem resposta:', r);
+      fs.writeFileSync(`${pasta}/${n}.pdf`, Buffer.from(t, 'base64'));
+      execFileSync('pdftoppm', ['-r', '220', '-png', '-singlefile', `${pasta}/${n}.pdf`, `${pasta}/papel-${n}`]);
+    };
+    await p.api('POST', '/entrar', { email: `${quem}@lumiar.exemplo`, senha: 'silvea-exemplo' });
+    await p.addInitScript(relogio, hora);
+    p.vai = async (c, ms = 2600) => { await p.goto(base + c, { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(ms); };
+    p.cartao = (n) => p.locator('button', { hasText: n }).last();
+    p.linhas = async (n) => { lugar[n] = await p.locator('header .dia i, .dia > i').evaluateAll((v) => v.map((e) => ({ x: parseFloat(e.style.left), w: e.getBoundingClientRect().width / e.parentElement.clientWidth * 100, f: Math.round((parseFloat(e.style.bottom) - 4) / 4), c: getComputedStyle(e).backgroundColor, s: e.className.split(' ')[0] }))); };
+    return p;
   };
-  // Os documentos de exemplo da crate papel, em PDF: PAPEIS=pasta node telas.js <endereço> papeis
-  cenas.papeis = async () => {
-    const de = { laudo: 'laudo', atestado: 'atestado-afastamento', pedido: 'pedido-exame', comprovante: 'comprovante', receita: 'receita' };
-    if (!process.env.PAPEIS) return console.log('papeis: falta PAPEIS, a cena ficou de fora');
-    for (const [n, f] of Object.entries(de)) execFileSync('pdftoppm', ['-r', '200', '-png', '-singlefile', `${process.env.PAPEIS}/${f}.pdf`, `${pasta}/papel-${n}`]);
+  const celular = async (url, nasc) => {
+    const t = veste(await (await b.newContext({ viewport: { width: 390, height: 780 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, locale: 'pt-BR' })).newPage());
+    await t.goto(url); await t.locator('input.data').pressSequentially(nasc.split('-').reverse().join(''));
+    await t.getByRole('button', { name: 'Abrir' }).tap(); await t.waitForTimeout(1800);
+    return t;
+  };
+
+  /* Só o que a história pede: a Ângela vem para consulta, sem plano, e a Odete quer uma tarde. */
+  sql(`update compromissos set tipo_id = (select id from tipos_atendimento where nome = 'Consulta' and ${CASA}) where id = '${doDia('Ângela Moura')[0]}'`);
+  sql(`update clube_pessoas set saiu_em = current_date where paciente_id in (select id from pacientes where nome = 'Ângela Moura' and ${CASA})`);
+  sql(`update espera set preferencia = 'Qualquer dia depois das 14h' where paciente_id in (select id from pacientes where nome = 'Odete Ramos' and ${CASA})`);
+
+  const cenas = {
+    async vaga() {
+      const p = await entra('bia', [10, 20]);
+      await p.vai('/agenda'); await p.linhas('dia0'); await p.foto('agenda');
+      lugar.cartoes = await p.locator('button').evaluateAll((v) => v.filter((e) => e.getBoundingClientRect().x > 280 && e.getBoundingClientRect().x < 1060 && e.getBoundingClientRect().y > 150 && /\d\d:\d\d|em atendimento/.test(e.textContent)).map((e) => { const r = e.getBoundingClientRect(); return { n: e.textContent.trim().slice(0, 24), x: r.x, y: r.y, w: r.width, h: r.height }; }));
+      await p.onde('selma', p.cartao('Selma Duarte'));
+      const [c, n] = doDia('Selma Duarte');
+      const t = await celular((await p.api('POST', '/links', { assunto: 'chegada', assunto_id: c })).url, n);
+      await t.foto('selma0'); const nao = await t.onde('nao', t.getByRole('button', { name: /Não vou/ }));
+      await nao.tap(); await t.waitForTimeout(900); await t.foto('selma1');
+      const so = await t.onde('so', t.getByRole('button', { name: 'Só desmarcar' }));
+      await p.rola('abre', 14, async () => { await so.tap(); await p.waitForSelector('.vaga'); });
+      await t.waitForTimeout(500); await t.foto('selma2');
+      await p.linhas('dia1'); await p.foto('abriu');
+      const ver = await p.onde('ver', p.getByRole('button', { name: 'Ver quem' }));
+      await ver.click(); await p.waitForTimeout(900); await p.foto('quem');
+      await p.evaluate(() => document.querySelectorAll('a[target=_blank]').forEach((a) => a.addEventListener('click', (e) => e.preventDefault())));
+      const chama = await p.onde('chama', p.getByRole('link', { name: 'Chamar' }).first());
+      await chama.click(); await p.mouse.move(5, 5); await p.waitForTimeout(500); await p.foto('chamou');
+      const sim = await p.onde('aceitou', p.getByRole('button', { name: 'Aceitou' }).first());
+      await sim.click(); await p.mouse.move(5, 5); await p.waitForTimeout(1500); await p.foto('odete'); await p.linhas('dia2');
+      await p.onde('odete', p.cartao('Odete R'));
+    },
+    async chegada() {
+      const p = await entra('bia', [10, 48]);
+      await p.vai('/agenda'); await p.foto('espera'); await p.onde('angela', p.cartao('Ângela Moura'));
+      const [c, n] = doDia('Ângela Moura');
+      const t = await celular((await p.api('POST', '/links', { assunto: 'chegada', assunto_id: c })).url, n);
+      await t.foto('angela0'); const cheguei = await t.onde('cheguei', t.getByRole('button', { name: 'Cheguei' }));
+      await t.rola('agua', 16, () => cheguei.tap()); await t.waitForTimeout(700); await t.foto('angela1');
+      await p.waitForTimeout(600); await p.foto('chegou'); await p.linhas('dia3');
+      await p.cartao('Ângela Moura').click(); await p.waitForTimeout(1200); await p.foto('horario');
+      const receber = await p.onde('receber', p.locator('dialog button:visible', { hasText: 'Receber' }).first());
+      await receber.click(); await p.waitForTimeout(800); await p.foto('recebe0');
+      const pix = await p.onde('pix', p.getByRole('radio', { name: 'Pix' }).or(p.getByRole('button', { name: 'Pix', exact: true })).first());
+      await pix.click(); await p.waitForTimeout(600); await p.foto('recebe1');
+      const viu = await p.onde('viu', p.getByRole('button', { name: /receber$/ }).last());
+      await viu.click(); await p.waitForTimeout(1500); await p.foto('recebeu');
+    },
+    async consulta() {
+      sql(`update compromissos set situacao = 'finalizado' where id = '${sql(`select c.id from compromissos c join pacientes p on p.id = c.paciente_id where p.nome = 'Nair Coelho' and c.situacao = 'atendimento' and c.${CASA} limit 1`)}'`);
+      const p = await entra('marina', [10, 58]);
+      await p.vai('/hoje', 3500); await p.foto('bruno'); await p.onde('bruno', p.locator('section, article, aside, div').filter({ hasText: /^Antes de Bruno/ }).last());
+      const bruno = (await p.api('GET', '/pacientes?busca=Bruno')).itens.find((x) => x.nome === 'Bruno Lacerda');
+      const [comp] = doDia('Bruno Lacerda');
+      const a = await p.api('POST', '/atendimentos', { id: crypto.randomUUID(), compromisso_id: comp });
+      if (!a.id) return console.log('atendimento', JSON.stringify(a));
+      await p.vai(`/atendimento/${a.id}`, 4500);
+      const t = p.locator('textarea').first();
+      const corpo = ['Tontura ao levantar', 'rápido, desde sexta.', 'Dor na nuca ao acordar.', 'PA 11x7 em pé.', 'Sem inchaço.', 'Losartana só à noite.', 'Retorno em 15 dias.', 'Levantar devagar', 'e beber mais água.'];
+      const parte = (i) => `Queixa\n${corpo.slice(0, Math.min(i, 3)).join(' ')}\n\nExame\n${corpo.slice(3, Math.min(Math.max(i, 3), 5)).join(' ')}\n\nConduta\n${corpo.slice(5, Math.min(Math.max(i, 5), 7)).join(' ')}\n\nOrientações\n${corpo.slice(7, Math.max(i, 7)).join(' ')}`;
+      for (let i = 0; i < corpo.length; i++) { await t.fill(parte(i)); await p.waitForTimeout(140); await p.foto('folha' + i); }
+      await p.rola('sugere', 12, () => t.fill(parte(9)));
+      await p.waitForTimeout(1500); await p.foto('folha9');
+      const marca = await p.onde('marca', p.locator('button:visible', { hasText: 'Marcar no corpo' }).first());
+      await marca.click(); await p.mouse.move(5, 5); await p.waitForTimeout(2600); await p.foto('doi');
+      const marcar = await p.onde('marcar', p.locator('dialog button.tinta:visible, .pop button.tinta:visible').filter({ hasText: 'Marcar' }).last());
+      await marcar.click(); await p.mouse.move(5, 5); await p.waitForTimeout(2200); await p.foto('marcou');
+      const tela = p.locator('canvas').first(), r = await tela.boundingBox();
+      lugar.corpo = [r.x, r.y, r.width, r.height];
+      // Uma volta inteira, começando fora do corpo para nada acender debaixo da mão. A aproximação vai junto.
+      const [x, y] = [r.x + r.width - 6, r.y + r.height - 60];
+      await tela.evaluate((c) => { c.style.outline = 'none'; c.focus(); }); await p.mouse.move(x, y); await p.mouse.down();
+      rolos.corpo = [];
+      for (let i = 0; i < 112; i++) {
+        if (i === 2 || i === 8) await p.keyboard.press('+');
+        await p.mouse.move(x - i * 2.57, y); await p.waitForTimeout(40);
+        await p.screenshot({ path: `${pasta}/corpo-${i}.jpg`, type: 'jpeg', quality: 93, clip: r }); rolos.corpo.push(+(i / 30).toFixed(3));
+      }
+      await p.mouse.up();
+    },
+    async papeis() {
+      const p = await entra('marina', [10, 58]);
+      if (process.env.CERTIFICADO) await p.api('POST', '/eu/certificado/confirmar', { arquivo: fs.readFileSync(process.env.CERTIFICADO).toString('base64'), senha: process.env.SENHA, pin: PIN });
+      const bruno = (await p.api('GET', '/pacientes?busca=Bruno')).itens.find((x) => x.nome === 'Bruno Lacerda');
+      const item = (nome, o) => ({ medicamento_id: null, nome, unidade: 'comprimido', tipo: 'simples', dose: 1, vezes: 1, dias: 30, quantidade: 30, se_precisar: false, continuo: false, ...o });
+      let r = await p.api('POST', '/receitas', { paciente_id: bruno.id, itens: [item('Losartana 50 mg', { instrucao: '1 comprimido uma vez por dia, à noite, por 30 dias.' })] });
+      r = await p.api('POST', `/receitas/${r.id}/assinar`, { versao: r.versao, pin: PIN, cientes: (r.avisos ?? []).map((a) => ({ id: a.id, justificativa: 'Conferido na consulta.' })) });
+      if (!r.id) console.log('receita', JSON.stringify(r).slice(0, 200));
+      await p.pdf(`/receitas/${r.id}/papel?folha=0`, 'receita');
+      const d = (await p.api('GET', '/documentos')).itens.find((x) => x.situacao === 'rascunho');
+      const inteiro = await p.api('GET', `/documentos/${d.id}`);
+      await p.api('POST', `/documentos/${d.id}/emitir`, { versao: inteiro.versao, pin: PIN });
+      await p.pdf(`/documentos/${d.id}/papel`, 'atestado');
+      const bia = await entra('bia', [10, 58]);
+      await bia.pdf(`/compromissos/${sql(`select id from compromissos where ${CASA} and situacao = 'finalizado' and inicio::date = current_date limit 1`)}/comprovante?de=comparecimento&papel=folha`, 'comprovante');
+      await bia.pdf(`/agenda/papel?de=${new Date().toISOString().slice(0, 10)}`, 'agenda');
+      await bia.pdf(`/orcamentos/${sql(`select id from orcamentos where ${CASA} and situacao = 'enviado' limit 1`)}/papel`, 'orcamento');
+    },
+    async volta() {
+      const p = await entra('bia', [11, 6]);
+      await p.vai('/agenda'); await p.foto('antes'); const cartao = await p.onde('angela2', p.locator('button', { hasText: /Ângela Moura.*chegou/ }).first());
+      await cartao.click(); await p.waitForTimeout(1300); await p.foto('pagou');
+      const des = await p.onde('desfaz', p.getByRole('button', { name: 'Desfazer chegada' }));
+      await des.click(); await p.waitForTimeout(1500); await p.foto('pergunta');
+      const junto = await p.onde('junto', p.locator('dialog input[type=checkbox]').first());
+      await junto.click(); await p.mouse.move(5, 5); await p.waitForTimeout(700); await p.foto('junto');
+      const porque = 'Era outra Ângela';
+      const campo = p.locator('dialog input.entrada:visible').first();
+      for (let i = 1; i <= 4; i++) { await campo.fill(porque.slice(0, i * 4)); await p.waitForTimeout(120); await p.foto('porque' + i); }
+      const pin = await p.onde('pin', p.locator('dialog input[inputmode=numeric]').first());
+      await pin.focus();
+      for (let i = 0; i < 3; i++) { await p.keyboard.type(PIN[i]); await p.waitForTimeout(150); await p.foto('pin' + (i + 1)); }
+      await p.keyboard.type(PIN[3]); await p.waitForTimeout(250); await p.foto('pin4');
+      const vai = p.locator('dialog button.tinta:visible', { hasText: 'Desfazer' }).first();
+      if (await vai.count()) { await p.onde('confirma', vai); await vai.click().catch(() => {}); }
+      await p.mouse.move(5, 5); await p.waitForTimeout(1500); await p.foto('voltou'); await p.linhas('dia4');
+      console.log('Ângela agora:', sql(`select situacao from compromissos where id = '${doDia('Ângela Moura')[0]}'`));
+    },
+    async fecha() {
+      sql(`update compromissos set situacao = 'finalizado' where ${CASA} and inicio::date = current_date and situacao not in ('cancelado', 'faltou')`);
+      sql(`update compromissos set situacao = 'confirmado' where ${CASA} and inicio::date = current_date + 1 and situacao = 'marcado'`);
+      const p = await entra('bia', [17, 56]);
+      await p.vai('/hoje'); await p.linhas('dia5'); await p.foto('noite');
+      const f = p.locator('button:visible', { hasText: 'Fechar o dia' }).first();
+      await p.onde('fechar0', f); await f.click(); await p.waitForTimeout(1500); await p.foto('fecha0');
+      const conta = p.locator('dialog input:visible').first();
+      if (await conta.count()) {
+        const g = (await p.api('GET', '/caixa/gaveta')).dinheiro;
+        await conta.fill(String(Math.round(g / 100))); await p.waitForTimeout(400); await p.foto('fecha1');
+        const c = await p.onde('conferir', p.getByRole('button', { name: 'Conferir', exact: true })); await c.click(); await p.mouse.move(5, 5); await p.waitForTimeout(1500);
+      }
+      await p.foto('fecha2');
+      const ok = await p.onde('encerra', p.locator('dialog button.tinta:visible', { hasText: 'Fechar o dia' }).last());
+      await p.rola('festa', 26, () => ok.click());
+    },
   };
   const so = process.argv.slice(3);
-  await Promise.all(Object.entries(cenas).filter(([n]) => !so.length || so.includes(n)).map(([n, f]) => f().catch((e) => { console.log(n, e.message.slice(0, 300)); process.exitCode = 1; })));
-  const arq = pasta + '/lugares.js';
-  const antes = fs.existsSync(arq) ? JSON.parse(fs.readFileSync(arq, 'utf8').replace(/^window\.LUGAR = |;$/g, '')) : {};
-  fs.writeFileSync(arq, `window.LUGAR = ${JSON.stringify({ ...antes, ...lugar })};`);
+  for (const [n, f] of Object.entries(cenas)) {
+    if (so.length && !so.includes(n)) continue;
+    const z = Date.now();
+    try { await f(); console.log(n, Math.round((Date.now() - z) / 1000) + ' s'); } catch (e) { console.log('FALHOU', n, e.message.slice(0, 400)); process.exitCode = 1; for (const c of b.contexts()) for (const p of c.pages()) await p.screenshot({ path: `${pasta}/erro-${n}.png` }).catch(() => {}); }
+    for (const c of b.contexts()) await c.close();
+  }
+  fs.writeFileSync(pasta + '/lugares.js', `window.LUGAR = ${JSON.stringify({ ...antes.LUGAR, ...lugar })};\nwindow.ROLO = ${JSON.stringify({ ...antes.ROLO, ...rolos })};`);
   await b.close();
 })();
