@@ -65,7 +65,7 @@ struct Alvo {
 }
 
 /// Quanto cada link vale. Pouco, e nunca depois do assunto: documento até o fim do dia (ou do dia seguinte, quando
-/// faltam menos de 2 horas), receita 7 dias, orçamento até a validade dele e no máximo 30 dias, consulta até o
+/// faltam menos de 2 horas), receita 7 dias, orçamento até a validade dele e no máximo 30 dias (fechado, 30 dias, para ver o que vence), consulta até o
 /// fim do dia dela. Trava o paciente: dois links do mesmo assunto saem um de cada vez.
 macro_rules! alvo {
     ($colunas:literal, $tabela:literal) => {
@@ -104,8 +104,9 @@ pub async fn cria(
         Assunto::Orcamento => {
             s.exige(Permissao::VenderPacote)?;
             alvo!(
-                "x.situacao = 'enviado' as serve, null::text as assina, least(now() + interval '30 days', \
-                 coalesce((x.valido_ate + 1)::timestamp at time zone $2, now() + interval '15 days')) as expira_em",
+                "x.situacao in ('enviado', 'fechado') as serve, null::text as assina, case when x.situacao = 'fechado' \
+                 then now() + interval '30 days' else least(now() + interval '30 days', \
+                 coalesce((x.valido_ate + 1)::timestamp at time zone $2, now() + interval '15 days')) end as expira_em",
                 "orcamentos"
             )
         }

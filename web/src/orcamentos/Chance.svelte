@@ -5,7 +5,7 @@
   const f = $derived(faixa(v));
 </script>
 
-<button class={f.tom} title={f.t} aria-label="Chance de fechar: {v}%. {f.t}. Ver por quê" onclick={onabre}><i aria-hidden="true"><b style:transform="scaleX({v / 100})"></b></i>{v}%</button>
+<button class={['dedo', f.tom]} title={f.t} aria-label="Chance de fechar: {v}%. {f.t}. Ver por quê" onclick={onabre}><i aria-hidden="true"><b style:transform="scaleX({v / 100})"></b></i>{v}%</button>
 
 <style>
   button {

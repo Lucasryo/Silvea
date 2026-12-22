@@ -5,6 +5,7 @@
   import Icone from '../pecas/Icone.svelte';
   import { unidades } from '../receita/leitura';
   import { MOMENTOS, momentos } from './marca';
+  import Pdfs from './Pdfs.svelte';
   import { por } from './respostas';
   import { tela } from './tela.svelte';
   import type { Receita } from './tipos';
@@ -27,14 +28,15 @@
           <div class="item">
             <b>{i.nome}</b>
             <p>{i.instrucao ? alta(i.instrucao) : 'Veja como tomar na folha assinada.'}</p>
-            <span class="apoio">{[i.continuo ? 'Uso contínuo' : i.dias ? `Por ${plural(i.dias, 'dia', 'dias')}` : '', i.quantidade ? `${i.quantidade} ${unidades(i.unidade, i.quantidade)} no total` : ''].filter(Boolean).join('. ')}</span>
+            <span class="apoio">{[i.continuo ? 'Uso contínuo' : i.dias && !/\bdias?\b/.test(i.instrucao ?? '') ? `Por ${plural(i.dias, 'dia', 'dias')}` : '', i.quantidade ? `${i.quantidade} ${unidades(i.unidade, i.quantidade)} no total` : ''].filter(Boolean).join('. ')}</span>
           </div>
         {/each}
       </li>
     {/each}
   </ol>
-  <p class="aviso">Para comprar na farmácia, leve a folha com a assinatura à mão. Se algo fizer mal, pare e fale com a {clinica.nome}.</p>
-  <button class="bt todo sem-papel" onclick={() => print()}><Icone nome="papel" />Imprimir ou guardar</button>
+  {#if r.pdfs?.length}<Pdfs pdfs={r.pdfs} principal />{/if}
+  <p class="aviso">{r.pdfs?.length ? 'Na farmácia, mostre o PDF: a assinatura digital vale no arquivo, não na folha impressa.' : 'Para comprar na farmácia, leve a folha com a assinatura à mão.'} Se algo fizer mal, pare e fale com a {clinica.nome}.</p>
+  <button class="bt todo sem-papel" onclick={() => print()}><Icone nome="papel" />{r.pdfs?.length ? 'Imprimir como tomar' : 'Imprimir ou guardar'}</button>
 </div>
 
 <style>

@@ -64,6 +64,12 @@
     t = setTimeout(() => {
       dlg?.close();
       onfecha();
+      // O navegador devolve o foco a quem abriu. Se essa pessoa mudou de tela ou o botão sumiu, ele cai na tela, não no vazio.
+      void tick().then(() => {
+        if (document.activeElement !== document.body) return;
+        const embaixo = [...document.querySelectorAll<HTMLElement>('dialog[open] .carta-pop')].at(-1);
+        (embaixo ?? document.getElementById('tela'))?.focus({ preventScroll: true });
+      });
     }, 140);
   }
 </script>
@@ -108,7 +114,8 @@
     border: 0;
     background: none;
     color: inherit;
-    overflow: hidden;
+    /* Recorta sem rolar: o foco que entra no meio do movimento empurraria a folha para fora da tela. */
+    overflow: clip;
   }
   dialog::backdrop {
     background: rgb(16 32 26 / 0.32);
@@ -242,6 +249,7 @@
     .gaveta .carta-pop {
       right: 0;
       bottom: 0;
+      max-height: 90dvh;
       animation-name: sobe-folha;
     }
     .saindo .carta-pop {

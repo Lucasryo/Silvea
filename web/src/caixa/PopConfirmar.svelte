@@ -66,7 +66,7 @@
       {/if}
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
       <button class="bt tinta todo" disabled={!vale}>{entra ? 'Vi o dinheiro, confirmar' : 'Paguei, confirmar'}</button>
-      <p class="miudo">Conta no caixa de hoje. Se errar, dá para cancelar com motivo e PIN.</p>
+      <p class="miudo">Conta no caixa de hoje.</p>
     </form>{/if}
   {/snippet}
 </Pop>

@@ -29,10 +29,10 @@ export function envia<T>(caminho: string, arquivo: Blob, andou?: (parte: number)
 }
 
 /** Pega um arquivo do servidor. O nome vem do cabeçalho, quando há. */
-export async function pega(caminho: string, corpo?: unknown): Promise<{ blob: Blob; nome: string }> {
+export async function pega(caminho: string, corpo?: unknown, mais: Record<string, string> = {}): Promise<{ blob: Blob; nome: string }> {
   let r: Response;
   try {
-    r = await fetch(BASE + caminho, corpo === undefined ? { credentials: 'same-origin' } : { method: 'POST', credentials: 'same-origin', headers: { 'x-silvea': '1', 'content-type': 'application/json' }, body: JSON.stringify(corpo) });
+    r = await fetch(BASE + caminho, corpo === undefined ? { credentials: 'same-origin', headers: mais } : { method: 'POST', credentials: 'same-origin', headers: { 'x-silvea': '1', 'content-type': 'application/json' }, body: JSON.stringify(corpo) });
   } catch {
     throw new ErroApi(0, 'sem_conexao', 'Sem conexão com o servidor. Confira a internet.');
   }

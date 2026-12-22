@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { enviados } from './enviados.svelte';
   import { onMount, untrack } from 'svelte';
   import { agenda } from '../agenda/estado.svelte';
   import { pasta } from '../agenda/pasta';
@@ -200,6 +201,7 @@
         </div>
         {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
       {/if}
+      {#if enviados.de(p.id).length}{#await import('./AgoraHaPouco.svelte') then { default: AgoraHaPouco }}<AgoraHaPouco paciente={p.id} onmudou={chegou} />{/await}{/if}
       {#if aba === '' && h.eventos.length > 2}<LinhaDaVida eventos={h.eventos} onvai={(d) => rio?.vai(d)} />{/if}
       {#if aba === 'exames' && h.aberto}{#await import('./Exames.svelte') then { default: Exames }}<div class="cartao mesa"><Exames id={p.id} {vez} onmudou={chegou} /></div>{/await}{/if}
       {#if aba === 'dinheiro' && recebe}{#await import('../recibos/DaPessoa.svelte') then { default: DaPessoa }}<DaPessoa id={p.id} {nome} />{/await}{/if}

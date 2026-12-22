@@ -681,10 +681,12 @@ pub(super) async fn lista(
         Filtro::De(_) | Filtro::Todos(_) => format!("{PASSO} where true {filtro}"),
     };
     let liga = if matches!(f, Filtro::Sobre(_)) { "where" } else { "and" };
+    // `case`, e não `coalesce`: com segurança por linha o Postgres não usa índice em filtro que tem `coalesce`.
     let sql = format!(
         "{sql} {liga} p.id < $1 and case when p.desfaz is null and p.refaz is null then p.alvo || '.' || p.acao \
-            else (select o.alvo || '.' || o.acao from passos o where o.id = coalesce(p.desfaz, p.refaz)) end = any($4) \
-         order by p.id desc limit $5"
+            else (select o.alvo || '.' || o.acao from passos o where o.id = case when p.desfaz is null then p.refaz else p.desfaz end) end = any($4) \
+         order by p.id desc limit {}",
+        PAGINA + 1
     );
     let alvo = match f {
         Filtro::Sobre(a) | Filtro::De(a) | Filtro::Todos(a) => a,
@@ -694,7 +696,6 @@ pub(super) async fn lista(
         .bind(&s.clinica.fuso)
         .bind(alvo)
         .bind(motor.das_permissoes(s))
-        .bind(i64::try_from(PAGINA + 1).unwrap_or(31))
         .fetch_all(&mut **tx)
         .await?;
     let tem_mais = l.len() > PAGINA;

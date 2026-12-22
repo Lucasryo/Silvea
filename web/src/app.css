@@ -8,7 +8,7 @@
   /* Tinta: quatro forças de texto, da leitura à dica. */
   --tinta: #10201a;
   --tinta-2: #4b5852;
-  --tinta-3: #66736d;
+  --tinta-3: #616e68;
   /* Papel: branco no trabalho, névoa na bandeja e no campo. */
   --nevoa: #f5f7f5;
   --bandeja: #f2f4f2;
@@ -270,6 +270,17 @@ svg {
 @media (pointer: coarse) {
   .entrada {
     font-size: 16px;
+  }
+  /* Botão miúdo no meio de outros: por fora continua miúdo, para o dedo tem o tamanho de sempre. */
+  .dedo {
+    position: relative;
+  }
+  .dedo::after {
+    content: '';
+    position: absolute;
+    inset: 50% -6px auto;
+    height: var(--alvo);
+    translate: 0 -50%;
   }
 }
 

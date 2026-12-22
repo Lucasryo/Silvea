@@ -54,6 +54,8 @@ pub async fn lista(
     s.exige(Permissao::VerFichaPaciente)?;
     let (quando, ultimo) = le_cursor(p.cursor.as_deref())?;
     let mut tx = app.tx(&s).await?;
+    // `(select $6)`, e não `$6`: um "não" solto faz o Postgres esquecer o paciente, planejar a tabela inteira e chamar
+    // ajudantes para não ler nada.
     let mut itens: Vec<Movimento> = sqlx::query_as(
         "select * from ( \
              (select 'horario' as tipo, c.id, c.inicio as quando, t.nome as titulo, \
@@ -61,7 +63,7 @@ pub async fn lista(
                   null::bigint as valor, d.nome as por \
               from compromissos c join tipos_atendimento t on t.id = c.tipo_id \
                   join profissionais d on d.id = c.profissional_id \
-              where c.paciente_id = $1 and $5 and ($2::timestamptz is null or (c.inicio, c.id) < ($2, $3)) \
+              where c.paciente_id = $1 and (select $5) and ($2::timestamptz is null or (c.inicio, c.id) < ($2, $3)) \
                   and not ($8 and exists (select 1 from atendimentos a where a.compromisso_id = c.id)) \
               order by c.inicio desc, c.id desc limit $4) \
              union all \
@@ -70,13 +72,13 @@ pub async fn lista(
                   case when exists (select 1 from lancamentos e where e.estorno_de = l.id) then 'estornado' else l.situacao end, \
                   case l.tipo when 'saida' then -l.valor else l.valor end, null \
               from (select x.*, coalesce(x.confirmado_em, x.vence_em::timestamp at time zone $9) as q \
-                    from lancamentos x where x.paciente_id = $1 and $6) l \
+                    from lancamentos x where x.paciente_id = $1 and (select $6)) l \
               where l.q < now() + interval '45 days' and ($2::timestamptz is null or (l.q, l.id) < ($2, $3)) \
               order by l.q desc, l.id desc limit $4) \
              union all \
              (select 'mensagem', m.id, m.criada_em, 'Mensagem por ' || m.canal, left(m.texto, 300), m.situacao, null, null \
               from mensagens m \
-              where m.paciente_id = $1 and $7 and ($2::timestamptz is null or (m.criada_em, m.id) < ($2, $3)) \
+              where m.paciente_id = $1 and (select $7) and ($2::timestamptz is null or (m.criada_em, m.id) < ($2, $3)) \
               order by m.criada_em desc, m.id desc limit $4)) x \
          order by quando desc, id desc limit $4",
     )

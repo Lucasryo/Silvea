@@ -14,17 +14,18 @@
    * Leva algo para o celular do paciente. O endereço tem um segredo que só aparece aqui, uma vez:
    * vive na memória deste cartão e some com ele. O sistema não manda nada sozinho, e a tela diz isso.
    */
-  interface Props { assunto: 'documento' | 'receita' | 'orcamento' | 'preconsulta' | 'chegada' | 'opiniao' | 'agendar'; id: Id; nome: string; de: Origem; onfecha: () => void; onpronto?: () => void }
-  const { assunto, id, nome, de, onfecha, onpronto }: Props = $props();
-  const DIZ = {
+  interface Props { assunto: 'documento' | 'receita' | 'orcamento' | 'preconsulta' | 'chegada' | 'opiniao' | 'agendar'; id: Id; nome: string; de: Origem; onfecha: () => void; onpronto?: () => void; paga?: boolean }
+  const { assunto, id, nome, de, onfecha, onpronto, paga = false }: Props = $props();
+  const DIZ: Record<Props['assunto'], [string, string]> = {
     documento: ['Abrir no celular', 'ler e assinar o documento'],
     receita: ['Receita no celular', 'ver a receita e como tomar'],
     orcamento: ['Orçamento no celular', 'ver o orçamento e responder'],
-    preconsulta: ['Antes da consulta', 'contar como está e avisar que chegou'],
+    preconsulta: ['Antes da consulta', 'confirmar, contar como está e avisar que chegou'],
     chegada: ['Avisar que chegou', 'avisar que chegou e ver a vez'],
     opiniao: ['Como foi a consulta?', 'dar uma nota e, se quiser, contar por quê'],
     agendar: ['Marcar sozinho', 'escolher um horário livre'],
   };
+  const diz = $derived(paga ? ['Parcela no celular', 'ver a parcela e copiar o Pix'] : DIZ[assunto]);
   let link = $state.raw<{ url: string; expira_em: string } | null>(null);
   let erro = $state('');
   let copiou = $state(false);
@@ -47,7 +48,7 @@
   onMount(() => void cria());
 </script>
 
-<Pop titulo={DIZ[assunto][0]!} sub="{primeiro(nome)} aponta a câmera do celular para {DIZ[assunto][1]}." {de} tipo="centro" largura={400} {onfecha}>
+<Pop titulo={diz[0]!} sub="{primeiro(nome)} aponta a câmera do celular para {diz[1]}." {de} tipo="centro" largura={400} {onfecha}>
   {#snippet children()}
     <div class="pilha">
       {#if quadro}

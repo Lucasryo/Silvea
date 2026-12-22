@@ -113,6 +113,11 @@ class Agenda {
     if (ja && ja.versao >= c.versao) return;
     this.comps.set(c.id, c);
     if (aoVivoMesmo && c.atraso_min && c.atraso_min !== ja?.atraso_min && espera(c)) avisos.mostra(`${primeiro(c.paciente.nome)} avisou: atrasa ${c.atraso_min} min.`);
+    if (aoVivoMesmo && c.situacao === 'cancelado' && ja && ja.situacao !== 'cancelado' && c.pelo_celular) {
+      avisos.mostra(`${c.paciente.nome} desmarcou pelo celular: ${this.onde(c)}.`);
+      this.#abriu(c);
+    }
+    if (aoVivoMesmo && c.situacao === 'confirmado' && ja && ja.situacao !== 'confirmado' && c.pelo_celular) avisos.mostra(`${c.paciente.nome} confirmou pelo celular: ${this.onde(c)}.`);
     if (aoVivoMesmo && c.situacao === 'chegou' && ja?.situacao !== 'chegou') {
       this.chegadas = [{ id: c.id, nome: c.paciente.nome, quando: c.chegou_em ?? new Date().toISOString() }, ...this.chegadas.filter((x) => x.id !== c.id)].slice(0, 20);
     }

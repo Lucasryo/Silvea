@@ -5,6 +5,7 @@
   import Icone from '../pecas/Icone.svelte';
   import Assina from './Assina.svelte';
   import { chama, insiste } from './porta';
+  import Pdfs from './Pdfs.svelte';
   import { tela } from './tela.svelte';
   import type { Assinatura, Papel } from './tipos';
 
@@ -56,6 +57,7 @@
       <button class="bt tinta todo" disabled={!a || indo} onclick={assina}>{indo ? 'Enviando' : 'Li e assino'}</button>
       <p class="miudo">{a ? `Sua assinatura fica no registro interno da ${clinica.nome}, com a data e a hora.` : 'Escreva seu nome completo e assine para continuar.'}</p>
     </section>
+  {:else if d.pdfs?.length}<Pdfs pdfs={d.pdfs} principal />
   {:else}<button class="bt todo sem-papel" onclick={() => print()}><Icone nome="papel" />Imprimir ou guardar</button>{/if}
 </div>
 

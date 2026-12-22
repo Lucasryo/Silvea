@@ -91,6 +91,14 @@ impl Mesa {
         self.pede(Profissional, "POST", &format!("/receitas/{}/assinar", r["id"].as_str().unwrap()), c).await
     }
 
+    async fn nascimento(&self) -> String {
+        sqlx::query_scalar("update pacientes set nascimento = coalesce(nascimento, '1968-03-14') where id = $1 returning nascimento::text")
+            .bind(self.b.casas[0].paciente)
+            .fetch_one(&self.b.dono)
+            .await
+            .unwrap()
+    }
+
     async fn poe_certificado(&self) -> Value {
         // O e-mail e o nome de quem testa não são os do certificado: só avisa.
         let c = json!({ "arquivo": STANDARD.encode(&teste::cadeia().pessoa_antigo), "senha": SENHA, "pin": "2468" });
@@ -184,6 +192,34 @@ async fn do_certificado_a_farmacia(dono: PgPool) {
     let folhas = r["folhas"].as_array().unwrap();
     assert!(folhas[..3].iter().all(|f| f["papel"]["digital"] == true), "{r}");
     assert_eq!((&folhas[3]["papel"], &r["itens"][3]["talonario"]), (&Value::Null, &json!("12.345678")));
+
+    // O paciente baixa pelo link as três folhas assinadas, e só elas.
+    let nascimento = m.nascimento().await;
+    let (_, l) =
+        m.pede(Profissional, "POST", "/links", json!({ "assunto": "receita", "assunto_id": r["id"] })).await;
+    let segredo = l["url"].as_str().unwrap().split_once('#').unwrap().1.to_owned();
+    let mut k = String::new();
+    let mut toca = async |metodo: &str, rota: &str, corpo: Value| {
+        let p = Request::builder()
+            .method(metodo)
+            .uri(format!("/api/v1{rota}"))
+            .header(header::HOST, "lumiar.localhost:8081");
+        let p = p.header("x-silvea", "1").header("x-link", &segredo).header(header::COOKIE, &k);
+        let p =
+            p.header(header::CONTENT_TYPE, "application/json").body(Body::from(corpo.to_string())).unwrap();
+        let (st, h, b) = m.cru(p).await;
+        if let Some(c) = h.get(header::SET_COOKIE) {
+            k = c.to_str().unwrap().split(';').next().unwrap().to_owned();
+        }
+        (st.as_u16(), b)
+    };
+    assert_eq!(toca("GET", "/p/papel", Value::Null).await.0, 422, "sem a data de nascimento não abre");
+    let (st, b) = toca("POST", "/p/abrir", json!({ "nascimento": nascimento })).await;
+    let v: Value = serde_json::from_slice(&b).unwrap();
+    assert_eq!((st, v["receita"]["pdfs"].as_array().unwrap().len()), (200, 3), "{v}");
+    let (st, b) = toca("GET", "/p/papel?folha=2", Value::Null).await;
+    assert!(st == 200 && assinatura::pdf::confere(&b).is_some());
+    assert_eq!(toca("GET", "/p/papel?folha=3", Value::Null).await.0, 404, "talonário");
 
     let id = folhas[2]["papel"]["id"].as_str().unwrap();
     let codigo = folhas[2]["papel"]["codigo"].as_str().unwrap();

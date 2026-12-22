@@ -54,7 +54,7 @@
     return () => conversas.desliga();
   });
 
-  let pop = $state<{ q: 'mais' | 'busca' | 'criar' | 'sino' | 'perfil' | 'ficha'; de?: Origem } | null>(null);
+  let pop = $state<{ q: 'mais' | 'busca' | 'criar' | 'sino' | 'perfil' | 'ficha' | 'agenda' | 'fichas'; de?: Origem } | null>(null);
   const abre = (q: NonNullable<typeof pop>['q'], e?: Event): void => void (pop = { q, ...(e && { de: origemDe(e) }) });
 
   const meu = $derived(eu.usuario.profissional_id);
@@ -70,6 +70,8 @@
     ...(sessao.pode('EditarPaciente') ? [{ nome: 'Nova ficha de paciente', icone: 'pessoa' as const, faz: () => abre('ficha') }] : []),
     ...(sessao.pode('Prescrever') ? [{ nome: 'Nova receita', icone: 'receita' as const, faz: () => { pedidos.receita = null; rota.vai('/receita'); } }] : []),
     ...(sessao.pode('EditarAgenda') ? [{ nome: 'Fechar o dia', icone: 'cadeado' as const, faz: () => { pedidos.fecha = true; rota.vai('/'); } }] : []),
+    ...(sessao.pode('VerAgenda') ? [{ nome: 'Imprimir a agenda', icone: 'papel' as const, faz: () => abre('agenda') }] : []),
+    ...(sessao.pode('VerFichaPaciente') ? [{ nome: 'Imprimir fichas em branco', icone: 'papel' as const, faz: () => abre('fichas') }] : []),
   ]);
   const busca = $derived(sessao.tem('busca_geral'));
   /** No celular cabem poucos: o que passar vai para Mais, para o alvo não encolher. */
@@ -183,6 +185,8 @@
   <Pop titulo="Ficha nova" sub="O nome já basta para começar." tipo="centro" largura={440} de={pop.de} onfecha={() => (pop = null)}>
     {#snippet children(fecha)}<NovoPaciente onpronto={(p) => { fecha(); rota.vai(`/pacientes/${p.id}`); }} />{/snippet}
   </Pop>
+{:else if pop?.q === 'agenda'}{const de = $derived(pop.de)}{#await import('./agenda/PopPapel.svelte') then { default: PopPapel }}<PopPapel {de} onfecha={() => (pop = null)} />{/await}
+{:else if pop?.q === 'fichas'}{const de = $derived(pop.de)}{#await import('./pacientes/PopFichas.svelte') then { default: PopFichas }}<PopFichas {de} onfecha={() => (pop = null)} />{/await}
 {:else if pop?.q === 'criar'}
   <Pop titulo="Criar" limpo largura={300} de={pop.de} onfecha={() => pop?.q === 'criar' && (pop = null)}>
     {#snippet children(fecha)}

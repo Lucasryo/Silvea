@@ -160,7 +160,9 @@
     {#if v && !v.length}<p class="apoio nada">Nenhum recado ainda. O primeiro pode ser seu.</p>{/if}
     {#each emOrdem as r, i (r.id)}
       {const antes = $derived(emOrdem[i - 1])}
+      {const depois = $derived(emOrdem[i + 1])}
       {const meu = $derived(r.de.id === eu.id)}
+      {const hora = $derived(horaDe(r.enviado_em, sessao.fuso))}
       {const junto = $derived(Boolean(antes && antes.de.id === r.de.id && dia(antes.enviado_em) === dia(r.enviado_em) && Date.parse(r.enviado_em) - Date.parse(antes.enviado_em) < 300_000))}
       {#if !antes || dia(antes.enviado_em) !== dia(r.enviado_em)}<p class="dia"><span>{alta(diaFalado(dia(r.enviado_em), sessao.hoje))}</span></p>{/if}
       <article class={{ meu, junto, falhou: r.estado === 'falhou', aceso: (tocado || ultimoDeles) === r.id }}>
@@ -169,7 +171,8 @@
         <div class="balao" onclick={() => { tocado = r.id; if (r.paciente?.id) onquem(r.paciente.id); }}>
           {#if r.paciente}<p class="sobre"><Icone nome="pessoa" t={15} />{#if r.paciente.id && r.paciente.nome}<Pessoa id={r.paciente.id} nome={r.paciente.nome} />{:else}Um paciente{/if}</p>{/if}
           <p class="texto">{r.texto}</p>
-          <time datetime={r.enviado_em}>{r.estado === 'indo' ? 'enviando' : r.estado === 'falhou' ? 'não foi' : horaDe(r.enviado_em, sessao.fuso)}</time>
+          <!-- Vários no mesmo minuto: a hora sai uma vez, no último. -->
+          {#if r.estado || !depois || depois.estado || depois.de.id !== r.de.id || horaDe(depois.enviado_em, sessao.fuso) !== hora}<time datetime={r.enviado_em}>{r.estado === 'indo' ? 'enviando' : r.estado === 'falhou' ? 'não foi' : hora}</time>{/if}
         </div>
         {#if r.estado === 'falhou'}<button class="bt link" onclick={() => envia(r)}>Enviar de novo</button>{/if}
         {#if r.respostas.length}<p class="disse">{agrupa(r).join('. ')}.</p>{/if}

@@ -18,11 +18,11 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class={['cartao', { vivo }]} onclick={naLinha((e) => onabre('ver', o, origemDe(e)))}>
-  {#if vivo}<div class="diz"><p><b>{vivo.t}</b>{vivo.s}</p><button class="bt solto so" aria-label="Tirar este aviso" onclick={onlarga}><Icone nome="x" t={15} /></button></div>{/if}
-  <div class="linha larga"><h3 class="corta"><Pessoa id={o.paciente.id} nome={o.paciente.nome} /></h3><button class="valor" aria-label="{reais(o.a_pagar)}, ver em parcelas" onclick={(e) => onabre('conta', o, origemDe(e))}>{reais(o.a_pagar)}</button></div>
+  {#if vivo}<div class="diz"><p><b>{vivo.t}</b>{vivo.s}</p><button class="bt solto so dedo" aria-label="Tirar este aviso" onclick={onlarga}><Icone nome="x" t={15} /></button></div>{/if}
+  <div class="linha larga"><h3 class="corta"><Pessoa id={o.paciente.id} nome={o.paciente.nome} /></h3><button class="valor dedo" aria-label="{reais(o.a_pagar)}, ver em parcelas" onclick={(e) => onabre('conta', o, origemDe(e))}>{reais(o.a_pagar)}</button></div>
   <button class="titulo corta" onclick={(e) => onabre('ver', o, origemDe(e))}>{o.titulo}</button>
   <div class="pe">
-    <span class={['quando', { tarde: espera && quando.tarde }]}>{espera ? quando.t : o.situacao === 'recusado' ? (o.motivo ?? 'Sem motivo') : respondeu(o, sessao.fuso)}</span>
+    <span class={['quando', { tarde: espera && quando.tarde }]}>{espera ? quando.t : o.situacao === 'recusado' ? (o.motivo ?? 'Sem motivo') : respondeu(o, sessao.fuso, sessao.hoje)}</span>
     {#if o.chance !== null}<Chance v={o.chance} onabre={(e) => onabre('chance', o, origemDe(e))} />{/if}
     <div class="acoes">
       {#if vivo}<button class="bt tinta" onclick={(e) => onresolve(origemDe(e))}>Registrar</button>

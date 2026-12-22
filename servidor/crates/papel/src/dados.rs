@@ -335,6 +335,10 @@ pub struct Infusao {
     pub itens: Vec<ItemInfusao>,
     /// "1 h 25 min, das 09:30 às 10:55".
     pub tempo: Option<String>,
+    /// "2. Cetoprofeno: paciente recusou". Vazio deixa linhas para escrever à mão.
+    pub nao_feitos: Vec<String>,
+    /// Parada antes do fim, com o motivo.
+    pub suspensa: Option<String>,
     pub assinatura: Assinatura,
 }
 

@@ -1,5 +1,6 @@
 /** O segredo do endereço e a conversa com o servidor. Nada daqui vai para registro, nem sai desta aba. */
 import { ErroApi, pede, type Opcoes } from '../nucleo/api';
+import { pega as pega_ } from '../nucleo/envio';
 
 const CHAVE = 'silvea.p.link';
 const RASCUNHO = 'silvea.p.rascunho';
@@ -58,6 +59,9 @@ export const rascunho = {
   poe: (v: unknown, versao: number): void => cofre.poe(RASCUNHO, JSON.stringify({ v, versao })),
   tira: (): void => cofre.poe(RASCUNHO, null),
 };
+
+/** O arquivo de `/p/papel`, que o servidor só entrega com o segredo do link no cabeçalho. */
+export const arquivo = (caminho: string): Promise<{ blob: Blob; nome: string }> => pega_(`/p${caminho}`, undefined, { 'x-link': segredo });
 
 /** Todo pedido daqui pode ir de novo: o servidor reconhece a repetição. */
 export const chama = <T>(metodo: 'POST' | 'PUT', caminho: string, corpo: unknown = {}, o: Opcoes = {}): Promise<T> =>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Compromisso, Espera, Profissional } from '../nucleo/tipos';
-import { convite, quemCabe, type Vaga } from './vaga';
+import { convite, pedido, quemCabe, type Vaga } from './vaga';
 
 const F = 'America/Sao_Paulo';
 const HOJE = '2026-12-21';
@@ -26,6 +26,9 @@ describe('quemCabe', () => {
   it('não oferece a vaga para quem acabou de sair dela, nem repete quem está nas duas listas', () => {
     expect(nomes([e('1', 'Nair'), e('2', 'Rosa')], [c('saiu', 'Nair', v.inicio, { situacao: 'cancelado' }), c('9', 'Rosa', '2026-12-30T18:00:00Z')])).toEqual(['Rosa']);
   });
+  it('passa para depois quem pediu outra parte do dia', () => {
+    expect(nomes([e('1', 'De manhã', { preferencia: 'De manhã' }), e('2', 'Tanto faz', { criado_em: '2026-12-20T12:00:00Z' })], [])).toEqual(['Tanto faz', 'De manhã']);
+  });
   it('diz o porquê em dias', () => {
     expect(quemCabe(v, [], [c('3', 'Igor', '2026-12-28T18:00:00Z')], marina, HOJE, F)[0]!.porque).toContain('Adianta 7 dias');
   });
@@ -33,4 +36,9 @@ describe('quemCabe', () => {
 
 it('o convite diz o dia, a hora e quem atende', () => {
   expect(convite('Rosa Amaral', v, 'Dra. Marina', 'Lumiar', HOJE, F)).toBe('Oi, Rosa! Aqui é da Lumiar. Abriu um horário hoje às 15:00 com Dra. Marina. Quer ficar com ele? Me responda aqui que eu já separo.');
+});
+
+it('o pedido diz o dia, a hora e quem atende, e leva o endereço no fim', () => {
+  const c = { paciente: { nome: 'Rosa Amaral' }, inicio: '2026-12-22T18:00:00Z' } as Compromisso;
+  expect(pedido(c, 'Dra. Marina', 'Lumiar', 'https://x/p#1', '2026-12-21', 'America/Sao_Paulo')).toBe('Oi, Rosa! Aqui é da Lumiar. Você tem horário amanhã às 15:00 com Dra. Marina. Você vem? Responda por aqui: https://x/p#1');
 });

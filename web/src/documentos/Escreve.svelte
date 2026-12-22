@@ -127,7 +127,6 @@
             {/each}
           </ul>
         </section>
-        {#if falta.some(sozinho)}<p class="miudo">A hora aparece sozinha quando a visita de hoje está na agenda.</p>{/if}
       {:else}<p class="ok linha sobe"><Icone nome="certo" />Nada a preencher</p>{/if}
       <button class="bt tinta todo" disabled={Boolean(falta.length)} onclick={(e) => (pop = { q: 'emite', de: origemDe(e) })}>Emitir</button>
       {#if mexeTexto}
@@ -149,8 +148,7 @@
           <button class="bt tinta todo" onclick={(e) => (pop = { q: 'link', de: origemDe(e) })}><Icone nome="celular" t={18} />Abrir no celular</button>
         </section>
       {/if}
-      <h2>Caminho do documento</h2>
-      <ol>{#each trilha as t, i (t.t)}<li class={['sobe', { ok: t.ok }]} style:--i={i}><b>{t.t}</b><small>{t.s}</small></li>{/each}</ol>
+      <ol aria-label="Caminho do documento">{#each trilha as t, i (t.t)}<li class={['sobe', { ok: t.ok }]} style:--i={i}><b>{t.t}</b><small>{t.s}</small></li>{/each}</ol>
       {#if d.situacao !== 'cancelado'}
         <button class={['bt todo', { tinta: d.situacao !== 'aguarda_paciente' }]} onclick={(e) => (pop = { q: 'papel', de: origemDe(e) })}><Icone nome="papel" />Ver e imprimir</button>
         <p class="miudo">{d.paciente_assinou_em ? 'A assinatura do paciente é um registro interno da clínica.' : porQueAMao(d.aviso_certificado) || (d.papel?.digital ? 'Assinado com certificado digital. Quem receber confere pelo código do papel.' : 'O papel sai com a linha para assinar à mão.')}</p>
@@ -179,6 +177,7 @@
             throw e;
           }
           fecha();
+          avisos.fecha(); // O Desfazer que estava na tela era do rascunho, e emitido não volta por ele.
           festa.mostra('Documento emitido', paciente ? `Agora falta ${primeiro(nome)} assinar.` : `${d.titulo} de ${nome}`);
         }} />
       </div>

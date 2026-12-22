@@ -6,7 +6,7 @@
   import { mesDe, nomeMes, somaMes } from '../dinheiro/mes';
   import type { Direcao, Mes } from '../dinheiro/tipos';
   import Dias from '../direcao/Dias.svelte';
-  import { caiu, contra, decisoes, faltas, manchete, porque, temAntes } from '../direcao/leitura';
+  import { caiu, contra, decisoes, faltas, insatisfeitos, manchete, porque, temAntes } from '../direcao/leitura';
   import Pede from '../direcao/Pede.svelte';
   import PopAgenda from '../direcao/PopAgenda.svelte';
   import PopMeta from '../direcao/PopMeta.svelte';
@@ -15,8 +15,10 @@
   import { le } from '../nucleo/api';
   import { centoCheio, reais } from '../nucleo/dinheiro';
   import { sessao } from '../nucleo/sessao.svelte';
+  import { somaDias } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
   import type { Centavos } from '../nucleo/tipos';
+  import type { Opinioes } from '../relatorios/tipos';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Faixa from '../pecas/novas/Faixa.svelte';
@@ -27,9 +29,12 @@
 
   let mes = $state<Mes>(mesDe(sessao.hoje));
   const f = new Fonte(() => le<Direcao>(`/direcao?mes=${mes}`));
+  const tristes = new Fonte(() => le<Opinioes>(`/opinioes?de=${somaDias(sessao.hoje, -29)}&ate=${sessao.hoje}&abertas=true`));
   onMount(() => {
     void f.busca();
-    return vigia(['caixa', 'orcamento', 'autorizacao', 'meta', 'repasse'], f.busca);
+    void tristes.busca();
+    const larga = [vigia(['caixa', 'orcamento', 'autorizacao', 'meta', 'repasse'], f.busca), vigia(['opiniao'], tristes.busca)];
+    return () => larga.forEach((l) => l());
   });
   const d = $derived(f.dado);
   const antes = $derived(nomeMes(somaMes(mes, -1)));
@@ -41,7 +46,7 @@
     localStorage.setItem(CHAVE, esconde ? '1' : '0');
   }
   const R = $derived((v: Centavos): string => (esconde ? 'R$ \u2022\u2022\u2022' : reais(v)));
-  const pede = $derived(d ? decisoes(d, { meta: sessao.pode('DefinirMetas') }, R) : []);
+  const pede = $derived(d ? [...(d.acabou ? [] : insatisfeitos(tristes.dado?.itens ?? [])), ...decisoes(d, { meta: sessao.pode('DefinirMetas') }, R)] : []);
   type Aberto = { q: 'numero'; qual: Qual; de: Origem } | { q: 'agenda'; foco?: string; de: Origem } | { q: 'meta'; de: Origem } | { q: 'parados' | 'guias'; de: Origem };
   let pop = $state.raw<Aberto | null>(null);
   const some = (p: Aberto): void => void (pop === p && (pop = null));
@@ -51,7 +56,7 @@
   const resto = $derived<{ t: string; v: string; s: string; tom?: string; faz: (de: Origem) => Aberto }[]>(
     !d ? [] : [
       ...(d.hoje ? [{ t: 'Entrou hoje', v: R(d.hoje.entrou), s: d.hoje.saiu ? `e saiu ${R(d.hoje.saiu)}` : 'até agora', faz: (de: Origem): Aberto => ({ q: 'numero', qual: 'hoje', de }) }] : []),
-      { t: d.acabou ? 'Como o mês ficou' : 'Previsão do mês', v: R(d.previsao), s: d.meta ? (d.meta.falta > 0 ? `faltam ${R(d.meta.falta)} para a meta` : `passa da meta de ${R(d.meta.valor)}`) : d.acabou ? 'não havia meta' : 'ainda sem meta', tom: d.meta && d.meta.falta > 0 ? 'falta' : '', faz: (de) => ({ q: 'meta', de }) },
+      { t: d.acabou ? 'Sobrou no mês' : 'Deve sobrar no mês', v: R(d.previsao), s: d.meta ? (d.meta.falta > 0 ? `faltam ${R(d.meta.falta)} para a meta` : `passa da meta de ${R(d.meta.valor)}`) : d.acabou ? 'não havia meta' : 'ainda sem meta', tom: d.meta && d.meta.falta > 0 ? 'falta' : '', faz: (de) => ({ q: 'meta', de }) },
       { t: 'Orçamentos parados', v: R(d.orcamentos_parados.valor), s: d.orcamentos_parados.n ? `${d.orcamentos_parados.n} sem resposta há 15 dias` : 'todos tiveram resposta', faz: (de) => ({ q: 'parados', de }) },
       { t: 'Autorizações esperando', v: String(d.autorizacoes.esperando), s: d.autorizacoes.mais_antigas[0] ? `a mais antiga há ${plural(d.autorizacoes.mais_antigas[0].dias, 'dia', 'dias')}` : 'nenhuma parada', faz: (de) => ({ q: 'guias', de }) },
       { t: 'Faltas na agenda', v: centoCheio(faltas(d.agenda)), s: `${d.agenda.faltas} em ${plural(d.agenda.horarios, 'horário', 'horários')}${d.agenda.antes.horarios ? `, era ${centoCheio(faltas(d.agenda.antes))}` : ''}`, faz: (de) => ({ q: 'agenda', de }) },
@@ -74,7 +79,7 @@
         <div class="miolo">
           <button class="principal" onclick={num('entrou')}><span class="rotulinho">Entrou{d.acabou ? '' : ' até ontem'}</span><Valor v={d.entrou.valor} {esconde} />
             {#if d.entrou.variacao !== null}<span class={['etiqueta', d.entrou.variacao >= 100 ? 'feito' : d.entrou.variacao <= -100 ? 'atencao' : '']}>{Math.abs(d.entrou.variacao) < 100 ? 'Igual' : `${centoCheio(Math.abs(d.entrou.variacao))} a ${d.entrou.variacao > 0 ? 'mais' : 'menos'}`} por dia aberto</span>{/if}</button>
-          <p class="porque">{porque(d, R)} <button class="como" onclick={num('como')}>Como comparamos</button></p>
+          <p class="porque">{porque(d, R)} <button class="como dedo" onclick={num('como')}>Como comparamos</button></p>
           {#if d.dias.length}<Dias v={d.dias} reais={R} />{/if}
           <div class="tres">
             <button onclick={num('saiu')}><span class="rotulinho">Saiu</span><Valor v={d.saiu.valor} {esconde} /><small>{contra(d.saiu, R) || 'até aqui'}</small></button>

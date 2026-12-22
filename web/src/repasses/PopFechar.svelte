@@ -19,14 +19,12 @@
   const deve = $derived(d.itens.filter((r) => r.a_receber < 0));
   const preso = $derived(d.itens.reduce((s, r) => s + r.retido, 0));
   const maior = $derived(Math.max(1, ...paga.map((r) => r.a_receber)));
-  let conferi = $state(false);
   let mudou = $state(false);
   async function vai(fecha: () => void, pin: string): Promise<void> {
     try {
       await pede<Repasses>('POST', '/repasses/fechar', { mes: d.mes, pin, conferido: d.total });
     } catch (e) {
       if (ehErro(e, 'total_mudou')) {
-        conferi = false;
         mudou = true;
       }
       if (ehErro(e, 'total_mudou', 'sem_regra', 'mes_fechado')) void onmudou();
@@ -38,7 +36,7 @@
   }
 </script>
 
-<Pop titulo="Fechar {mes}" sub="Depois de fechado, este mês não muda. O que faltar vira ajuste no próximo." tipo="centro" largura={460} {de} {onfecha}>
+<Pop titulo="Fechar {mes}" sub="A saída de cada pessoa fica prevista no caixa." tipo="centro" largura={460} {de} {onfecha}>
   {#snippet children(fecha)}
     <div class="pilha">
       <ul>{#each paga as r, i (r.profissional.id)}<li class="sobe" style:--i={i}><span class="linha larga"><b>{r.profissional.nome}</b><b>{reais(r.a_receber)}</b></span><Tubo p={r.a_receber / maior} alto={8} /></li>{/each}
@@ -46,9 +44,8 @@
       <p class="total linha larga"><span>Total a repassar</span><strong>{reais(d.total)}</strong></p>
       {#if cedo}<p class="aviso">{mes[0]!.toUpperCase()}{mes.slice(1)} ainda não acabou. O que for atendido depois de fechar conta no próximo mês.</p>{/if}
       {#if preso}<p class="apoio">{reais(preso)} ficam de fora agora e contam no mês em que o dinheiro entrar.</p>{/if}
-      {#if mudou && !conferi}<p class="aviso" role="alert">O total mudou enquanto você conferia. Este já é o novo.</p>{/if}
-      <label class="confere"><input type="checkbox" data-foco bind:checked={conferi} />Conferi, o total é {reais(d.total)}</label>
-      <Pin acao="Fechar {mes}" pronto={conferi} onassina={(p) => vai(fecha, p)} />
+      {#if mudou}<p class="aviso" role="alert">O total mudou enquanto você conferia. Este já é o novo.</p>{/if}
+      <Pin acao="Conferi, fechar em {reais(d.total)}" foco onassina={(p) => vai(fecha, p)} />
     </div>
   {/snippet}
 </Pop>
@@ -84,18 +81,5 @@
     border-radius: var(--r);
     background: var(--atencao-suave);
     font-size: 13px;
-  }
-  .confere {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-height: var(--alvo-g);
-    font-weight: 600;
-    cursor: pointer;
-  }
-  .confere input {
-    width: 24px;
-    height: 24px;
-    accent-color: var(--tinta);
   }
 </style>

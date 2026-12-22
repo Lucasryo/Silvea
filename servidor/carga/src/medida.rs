@@ -12,6 +12,7 @@ use std::{
 use hdrhistogram::Histogram;
 use reqwest::{Client, Method, StatusCode, header};
 use serde_json::Value;
+use uuid::Uuid;
 
 use crate::{Resultado, id};
 
@@ -69,23 +70,38 @@ pub struct Pessoa {
     pub clinica: u32,
     pub numero: u32,
     pub cookie: String,
+    /// O segredo do link, quando é o celular de um paciente.
+    pub link: Option<String>,
+}
+
+/// O mesmo cálculo de `semear::SESSOES`.
+fn segredo(de: &str) -> String {
+    nucleo::sessao::resume(de).iter().map(|b| format!("{b:02x}")).collect()
 }
 
 impl Pessoa {
     pub fn nova(i: u32, clinicas: u32) -> Self {
         // De sete em sete, para qualquer quantidade de gente ter cargos misturados como numa clínica cheia.
         let (clinica, numero) = (i % clinicas, i / clinicas * 7 % crate::POR_CLINICA + 1);
-        // O mesmo cálculo de `semear::SESSOES`.
-        let segredo: String = nucleo::sessao::resume(&format!("carga/{clinica}/{numero}"))
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect();
-        Self { clinica, numero, cookie: format!("{}={segredo}", nucleo::sessao::COOKIE) }
+        let cookie = format!("{}={}", nucleo::sessao::COOKIE, segredo(&format!("carga/{clinica}/{numero}")));
+        Self { clinica, numero, cookie, link: None }
+    }
+    /// Um paciente com o celular na mão. O nome do cookie sai do link, como em `documentos::porta`.
+    pub fn no_celular(i: u32, clinicas: u32) -> Self {
+        let (clinica, numero) = (i % clinicas, i / clinicas % crate::POR_CLINICA + 1);
+        let link = segredo(&format!("carga/{clinica}/link/{numero}"));
+        let passe = segredo(&format!("carga/{clinica}/passe/{numero}"));
+        Self {
+            clinica,
+            numero,
+            cookie: format!("silvea_p_{}={passe}", &segredo(&link)[..8]),
+            link: Some(link),
+        }
     }
     pub fn email(&self) -> String {
         format!("u{}@carga-{:03}.exemplo", self.numero, self.clinica)
     }
-    pub fn id(&self, tipo: u16, n: u64) -> uuid::Uuid {
+    pub fn id(&self, tipo: u16, n: u64) -> Uuid {
         id(self.clinica, tipo, n)
     }
 }
@@ -96,6 +112,14 @@ pub struct Volta {
     pub etag: Option<String>,
     pub espera: u64,
     pub bruto: usize,
+    /// O passo que o pedido gravou, quando dá para voltar atrás.
+    pub passo: Option<Uuid>,
+}
+
+/// `x-passo` vem como a tela lê: JSON com o que não é letra nem número escrito em `%`.
+fn passo(v: &str) -> Option<Uuid> {
+    v.contains("%22pode%22%3Atrue").then_some(())?;
+    v.split_once("%22id%22%3A%22")?.1.get(..36)?.parse().ok()
 }
 
 impl Pedidor {
@@ -112,11 +136,16 @@ impl Pedidor {
     }
 
     pub fn pedido(&self, p: &Pessoa, metodo: Method, caminho: &str) -> reqwest::RequestBuilder {
-        self.http
+        let q = self
+            .http
             .request(metodo, format!("{}/api/v1{caminho}", self.alvo))
             .header(header::HOST, format!("carga-{:03}.{}", p.clinica, self.dominio))
             .header(header::COOKIE, &p.cookie)
-            .header("x-silvea", "1")
+            .header("x-silvea", "1");
+        match &p.link {
+            Some(l) => q.header("x-link", l),
+            None => q,
+        }
     }
 
     /// `nome` é o que aparece na tabela. O tempo vai do envio até a última letra da resposta.
@@ -143,17 +172,19 @@ impl Pedidor {
             let cabeca = |n: header::HeaderName| r.headers().get(n)?.to_str().ok().map(str::to_owned);
             let (codigo, etag) = (r.status().as_u16(), cabeca(header::ETAG));
             let espera = cabeca(header::RETRY_AFTER).and_then(|v| v.parse().ok()).unwrap_or(1);
+            let passo = r.headers().get("x-passo").and_then(|v| passo(v.to_str().ok()?));
             let bruto = r.bytes().await?;
-            Ok::<_, reqwest::Error>((codigo, etag, espera, bruto))
+            Ok::<_, reqwest::Error>((codigo, etag, espera, passo, bruto))
         }
         .await;
         let durou = comeco.elapsed();
         // 0 é "nem respondeu": conexão recusada, cortada ou passou do tempo.
         let volta = match r {
-            Ok((codigo, etag, espera, b)) => Volta {
+            Ok((codigo, etag, espera, passo, b)) => Volta {
                 codigo,
                 etag,
                 espera,
+                passo,
                 bruto: b.len(),
                 corpo: if tipo == Tipo::Escrita || codigo < 300 {
                     serde_json::from_slice(&b).unwrap_or(Value::Null)
@@ -161,7 +192,7 @@ impl Pedidor {
                     Value::Null
                 },
             },
-            Err(_) => Volta { codigo: 0, etag: None, espera: 1, bruto: 0, corpo: Value::Null },
+            Err(_) => Volta { codigo: 0, etag: None, espera: 1, bruto: 0, passo: None, corpo: Value::Null },
         };
         if comeco < self.vale_desde {
             if falha(volta.codigo) {
@@ -201,13 +232,13 @@ impl Pedidor {
     pub fn mostra(&self, segundos: f64, limite_ms: f64) -> Resultado<bool> {
         let linhas = tranca(&self.linhas);
         println!(
-            "\n{:<20} {:>7} {:>7} {:>8} {:>8} {:>8} {:>8} {:>7}  recusas e erros",
+            "\n{:<22} {:>7} {:>7} {:>8} {:>8} {:>8} {:>8} {:>7}  recusas e erros",
             "rota", "pedidos", "por s", "p50 ms", "p95 ms", "p99 ms", "máx ms", "KB"
         );
         let (mut leitura, mut escrita, mut erros) = (novo()?, novo()?, 0);
         let mostra = |nome: &str, h: &Histogram<u64>, kb: f64, resto: &str| {
             println!(
-                "{nome:<20} {:>7} {:>7.1} {:>8.1} {:>8.1} {:>8.1} {:>8.1} {kb:>7.1}  {resto}",
+                "{nome:<22} {:>7} {:>7.1} {:>8.1} {:>8.1} {:>8.1} {:>8.1} {kb:>7.1}  {resto}",
                 h.len(),
                 h.len() as f64 / segundos,
                 ms(h, 0.5),
@@ -243,4 +274,25 @@ impl Pedidor {
 /// O que conta como defeito. 409 é o sistema dizendo que outra pessoa chegou antes.
 pub fn falha(codigo: u16) -> bool {
     codigo == 0 || (codigo >= 400 && codigo != StatusCode::CONFLICT.as_u16())
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn so_guarda_passo_que_volta() {
+        let id = "0193e000-0000-7000-8000-000000000001";
+        let v = |pode| format!("%7B%22id%22%3A%22{id}%22%2C%22peso%22%3A%22leve%22%2C%22pode%22%3A{pode}%7D");
+        assert_eq!(passo(&v(true)), id.parse().ok());
+        assert_eq!(passo(&v(false)), None);
+        assert_eq!(passo(""), None);
+    }
+
+    #[test]
+    fn cada_celular_tem_o_seu_link() {
+        let (a, b) = (Pessoa::no_celular(0, 6), Pessoa::no_celular(6, 6));
+        assert!(a.clinica == b.clinica && a.link != b.link && a.cookie != b.cookie);
+        assert!(a.cookie.starts_with("silvea_p_") && a.cookie.len() == 9 + 8 + 1 + 64);
+    }
 }

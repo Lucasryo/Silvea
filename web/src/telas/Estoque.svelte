@@ -104,7 +104,7 @@
         <header><h2>{manchete(vivos)}</h2><p class="apoio">Conta feita pelo uso dos últimos 30 dias.</p></header>
         {#if vista.length}
           <Tabela nome="Itens do estoque" vez={vista}>
-            {#snippet alto()}<th>Item</th><th class="num">Tem</th><th class="tempo"><span class="so-leitor">Até quando dura</span><span class="dias" aria-hidden="true">{#each semanas as s (s)}<span style:--x={s}>{s ? dia(somaDias(sessao.hoje, s)) : 'hoje'}</span>{/each}</span></th><th class="num">Acaba</th><th class="acao"><span class="so-leitor">Ação</span></th>{/snippet}
+            {#snippet alto()}<th>Item</th><th class="num">Tem</th><th class="tempo"><span class="so-leitor">Até quando dura</span><span class="dias" aria-hidden="true">{#each semanas as s (s)}{#if s}<span style:--x={s}>{dia(somaDias(sessao.hoje, s))}</span>{/if}{/each}</span></th><th class="num">Acaba</th><th class="acao"><span class="so-leitor">Ação</span></th>{/snippet}
             {#snippet linhas()}
               {#each vista as i, k (i.id)}
                 <tr data-id={i.id} class="toca" style:--i={Math.min(k, 10)} onclick={naLinha((e) => (pop = { q: 'item', id: i.id, de: origemDe(e.target as Element) }))}>
