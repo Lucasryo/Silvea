@@ -72,10 +72,11 @@ with veio as materialized ( \
 ) \
 select k.tipo, k.compromisso_id, k.orcamento_id, case when $3 then k.paciente_id end as paciente_id, \
     case when $3 then coalesce(p.nome_social, p.nome) end as paciente, f.curto as profissional, k.desde, k.quando, \
-    case when $4 then (select coalesce(sum(l.valor), 0)::bigint from lancamentos l \
-        where l.tipo = 'entrada' and l.situacao = 'confirmado' and case when k.orcamento_id is not null \
-            then l.orcamento_id = k.orcamento_id \
-            else l.compromisso_id = k.compromisso_id and l.orcamento_id is null end) end as recebido \
+    case when not $4 then null \
+        when k.orcamento_id is not null then (select coalesce(sum(l.valor), 0)::bigint from lancamentos l \
+            where l.orcamento_id = k.orcamento_id and l.tipo = 'entrada' and l.situacao = 'confirmado') \
+        else (select coalesce(sum(l.valor), 0)::bigint from lancamentos l where l.compromisso_id = k.compromisso_id \
+            and l.orcamento_id is null and l.tipo = 'entrada' and l.situacao = 'confirmado') end as recebido \
 from caso k join pacientes p on p.id = k.paciente_id left join profissionais f on f.id = k.profissional_id \
 order by k.quando desc, k.compromisso_id, k.orcamento_id";
 
