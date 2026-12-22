@@ -58,6 +58,8 @@ export class CenaBoca {
   #g = 0;
   #gA = 0;
   #vel = 0;
+  /** O dedo está na boca: o embalo só vale depois de soltar. */
+  #preso = false;
   #inc = 0.06;
   #incA = 0.06;
   #dist = 7;
@@ -264,6 +266,7 @@ export class CenaBoca {
       b = { x: e.clientX, y: e.clientY, g: this.#gA, i: this.#incA, m: 0 };
       c.setPointerCapture(e.pointerId);
       this.#vel = 0;
+      this.#preso = true;
       this.#ouve.sobre(null, 0, 0);
     });
     c.addEventListener('pointermove', (e) => {
@@ -294,6 +297,7 @@ export class CenaBoca {
     const solta = (e: PointerEvent): void => {
       const toque = b && b.m <= 5 && e.type === 'pointerup';
       b = null;
+      this.#preso = false;
       if (toque) {
         const h = this.#acha(e);
         if (h) this.#ouve.toque(h);
@@ -345,7 +349,7 @@ export class CenaBoca {
     const lento = passo(4.2);
     const { boca, aberto, dentro, raizes, brilha, cor } = this.#alvo;
 
-    if (Math.abs(this.#vel) > 0.0004) {
+    if (!this.#preso && Math.abs(this.#vel) > 0.0004) {
       this.#gA += this.#vel;
       this.#vel *= Math.exp(-dt * 4.5);
     }
