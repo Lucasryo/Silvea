@@ -390,7 +390,7 @@ mod testes {
             "ipe",
             Some(&lia),
             "/profissionais",
-            json!({ "nome": "Dr. Caio Reis", "usuario_id": caio["id"] }),
+            json!({ "nome": "Dr. Caio Reis", "usuario_id": caio["id"], "conselho": "CREFITO", "numero": "12345", "uf": "SP" }),
         )
         .await;
         assert_eq!(st, StatusCode::CREATED, "{quem}");

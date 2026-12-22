@@ -15,6 +15,7 @@ use uuid::Uuid;
 use crate::{
     campos::{Campo, Tipo, arruma, c, confere_lugar, mudaram, vazios},
     comum::{Mudanca, registra, traduz},
+    profissionais::exige_conselho,
 };
 
 pub const DO_PACIENTE: &[Campo] = &[
@@ -299,6 +300,9 @@ pub async fn muda_profissional(
         return Err(Erro::VersaoAntiga);
     }
     let f: Value = sqlx::query_scalar(FICHA_DE_QUEM_ASSINA).bind(id).fetch_one(&mut *tx).await?;
+    if ["conselho", "numero", "uf"].iter().any(|c| m.campos.contains_key(*c)) {
+        exige_conselho(&mut tx, id).await?;
+    }
     let mut campos = mudaram(&antes, &f, DO_PROFISSIONAL);
     if antes["especialidades"] != f["especialidades"] {
         campos.push("especialidades");

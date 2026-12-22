@@ -2,8 +2,8 @@
 
 use axum::{extract::State, http::StatusCode};
 use nucleo::{
-    App, Erro, Resposta, Sessao, auditoria,
-    erro::Corpo,
+    App, Cargo, Erro, Permissao, Resposta, Sessao, auditoria,
+    erro::{Caminho, Corpo},
     eventos::publica,
     senha,
     sessao::{Quem, resume},
@@ -11,7 +11,10 @@ use nucleo::{
 use serde::Deserialize;
 use uuid::Uuid;
 
-use crate::fator::esquece_erros;
+use crate::{
+    equipe::{pega, tranca},
+    fator::esquece_erros,
+};
 
 pub const SENHA_MAX: usize = 200;
 const SENHA_MIN: usize = 10;
@@ -190,7 +193,8 @@ pub async fn senha(
     let n = sqlx::query(
         "with zera as (delete from entradas where chave = $4), \
               fora as (delete from sessoes where usuario_id = $1 and token_hash <> $5), \
-              estranhos as (delete from aparelhos_confiaveis where usuario_id = $1) \
+              estranhos as (delete from aparelhos_confiaveis where usuario_id = $1), \
+              propria as (delete from senhas_provisorias where usuario_id = $1) \
          update usuarios set senha_hash = $2, versao = versao + 1 where id = $1 and senha_hash = $3",
     )
     .bind(s.usuario)
@@ -234,6 +238,64 @@ pub async fn confere(
         }
         _ => return Err(Erro::invalido("pedido_invalido", "Mande o PIN ou a senha.")),
     }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+pub struct Provisoria {
+    senha: String,
+    pin: String,
+    motivo: String,
+}
+
+/// Esqueceu a senha. Quem cuida da equipe dá uma provisória, com PIN, motivo e histórico. A pessoa cai de todas as
+/// telas, e o sistema pede que ela escolha a própria ao entrar. O PIN e o segundo fator dela continuam os mesmos.
+pub async fn da_provisoria(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Caminho(id): Caminho<Uuid>,
+    Corpo(c): Corpo<Provisoria>,
+) -> Resposta<StatusCode> {
+    s.exige(Permissao::GerenciarUsuarios)?;
+    let motivo = c.motivo.trim().to_owned();
+    if !(5..=200).contains(&motivo.chars().count()) {
+        return Err(Erro::invalido("falta_motivo", "Escreva o motivo, de 5 a 200 letras."));
+    }
+    if id == s.usuario {
+        return Err(Erro::conflito("proprio_acesso", "A sua você troca na sua conta."));
+    }
+    app.exige_pin(&s, &c.pin).await?;
+    // A conta pesada da senha fica fora da transação, e quem é a pessoa se confere de novo lá dentro.
+    exige_forte(&c.senha, "")?;
+    let nova = senha::embaralha(c.senha.clone()).await?;
+    let mut tx = app.tx(&s).await?;
+    tranca(&mut tx, &s).await?;
+    let p = pega(&mut tx, id).await?.ok_or(Erro::NaoEncontrado)?;
+    if s.cargo != Cargo::Gerencia && p.manda() {
+        return Err(Erro::SemAcesso);
+    }
+    exige_forte(&c.senha, &p.email)?;
+    sqlx::query(
+        "with zera as (delete from entradas where chave = $4), \
+              fora as (delete from sessoes where usuario_id = $2), \
+              passes as (delete from fator_passes where usuario_id = $2), \
+              estranhos as (delete from aparelhos_confiaveis where usuario_id = $2), \
+              marca as (insert into senhas_provisorias (clinica_id, usuario_id, dada_por) values ($1, $2, $5) \
+                        on conflict (clinica_id, usuario_id) do update set dada_por = excluded.dada_por, dada_em = now()) \
+         update usuarios set senha_hash = $3, versao = versao + 1 where id = $2",
+    )
+    .bind(s.clinica.id)
+    .bind(id)
+    .bind(nova)
+    .bind(resume(&p.email).as_slice())
+    .bind(s.usuario)
+    .execute(&mut *tx)
+    .await?;
+    let detalhe = serde_json::json!({ "motivo": motivo });
+    auditoria::registra(&mut tx, &s, "deu_senha", "usuario", Some(id), Some(detalhe)).await?;
+    publica(&mut tx, s.clinica.id, "sessao", id, 0).await?;
+    tx.commit().await?;
+    app.esquece_pessoa(s.clinica.id, id).await;
     Ok(StatusCode::NO_CONTENT)
 }
 

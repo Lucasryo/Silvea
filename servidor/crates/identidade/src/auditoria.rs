@@ -1,5 +1,5 @@
 use axum::{Json, extract::State};
-use nucleo::{App, Permissao, Resposta, erro::Busca, sessao::Quem};
+use nucleo::{App, Permissao, Resposta, erro::Busca, modulos::acha, sessao::Quem};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sqlx::{Postgres, QueryBuilder, types::Json as Jsonb};
@@ -14,6 +14,8 @@ pub struct Filtro {
     cursor: Option<Uuid>,
     alvo_id: Option<Uuid>,
     usuario_id: Option<Uuid>,
+    /// Uma das que vêm em `/auditoria/acoes`.
+    acao: Option<String>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -25,7 +27,19 @@ struct Linha {
     acao: String,
     alvo: String,
     alvo_id: Option<Uuid>,
+    alvo_nome: Option<String>,
+    paciente_id: Option<Uuid>,
+    paciente: Option<String>,
     detalhe: Option<Jsonb<Value>>,
+}
+
+/// O que já aconteceu nesta clínica, para a tela montar o filtro.
+pub async fn acoes(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> {
+    s.exige(Permissao::VerAuditoria)?;
+    let mut tx = app.tx(&s).await?;
+    let l: Vec<String> = sqlx::query_scalar("select acoes_do_historico()").fetch_all(&mut *tx).await?;
+    tx.commit().await?;
+    Ok(Json(json!({ "itens": l })))
 }
 
 pub async fn lista(State(app): State<App>, Quem(s): Quem, Busca(f): Busca<Filtro>) -> Resposta<Json<Value>> {
@@ -33,7 +47,8 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem, Busca(f): Busca<Filtro
     // O texto muda com o filtro. Com "$1 is null or" num texto só, o Postgres guardaria um plano que não usa
     // o índice de nenhum dos dois.
     let mut q = QueryBuilder::<Postgres>::new(
-        "select a.id, a.quando, a.usuario_id, u.nome, a.acao, a.alvo, a.alvo_id, a.detalhe \
+        "select a.id, a.quando, a.usuario_id, u.nome, a.acao, a.alvo, a.alvo_id, a.detalhe, \
+                nome_do_alvo(a.alvo, a.alvo_id) as alvo_nome, p.id as paciente_id, coalesce(p.nome_social, p.nome) as paciente \
          from (select * from auditoria where id < ",
     );
     q.push_bind(f.cursor.unwrap_or(Uuid::max()));
@@ -43,9 +58,13 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem, Busca(f): Busca<Filtro
     if let Some(usuario) = f.usuario_id {
         q.push(" and usuario_id = ").push_bind(usuario);
     }
+    if let Some(acao) = f.acao {
+        q.push(" and acao = ").push_bind(acao);
+    }
     q.push(" order by id desc limit ").push_bind(PAGINA + 1);
     q.push(
-        ") a left join usuarios u on u.clinica_id = a.clinica_id and u.id = a.usuario_id order by a.id desc",
+        ") a left join usuarios u on u.clinica_id = a.clinica_id and u.id = a.usuario_id \
+         left join pacientes p on p.clinica_id = a.clinica_id and p.id = paciente_do_alvo(a.alvo, a.alvo_id) order by a.id desc",
     );
     let mut tx = app.tx(&s).await?;
     let mut l: Vec<Linha> = q.build_query_as().fetch_all(&mut *tx).await?;
@@ -56,9 +75,12 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem, Busca(f): Busca<Filtro
         l.pop();
     }
     let cursor = l.last().filter(|_| tem_mais).map(|x| x.id);
+    let ve = s.permissoes.tem(Permissao::VerFichaPaciente);
     let itens: Vec<Value> = l
         .into_iter()
         .map(|x| {
+            // Módulo não mora no banco: o nome vem do código.
+            let modulo = x.detalhe.as_ref().and_then(|d| d.0["modulo"].as_str()).and_then(acha).map(|m| m.nome.to_owned());
             json!({
                 "id": x.id,
                 "quando": x.quando.format(&Rfc3339).ok(),
@@ -66,6 +88,8 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem, Busca(f): Busca<Filtro
                 "acao": x.acao,
                 "alvo": x.alvo,
                 "alvo_id": x.alvo_id,
+                "alvo_nome": x.alvo_nome.or_else(|| x.paciente.clone().filter(|_| ve && x.alvo == "paciente")).or(modulo),
+                "paciente": x.paciente_id.filter(|_| ve).map(|id| json!({ "id": id, "nome": x.paciente })),
                 "detalhe": x.detalhe.map(|d| d.0),
             })
         })

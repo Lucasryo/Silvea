@@ -77,8 +77,9 @@ const AJUSTES: &[Ajuste] = &[
     a("receita_dias_controle", "Validade da receita de controle especial, em dias. Confira com seu farmacêutico", Numero { min: 1, max: 30, passo: 1, padrao: 30 }, true),
     a("receita_vias_antibiotico", "Vias da receita de antibiótico, no papel. Confira com seu farmacêutico", Numero { min: 1, max: 2, passo: 1, padrao: 2 }, true),
     a("receita_vias_controle", "Vias da receita de controle especial, no papel. Confira com seu farmacêutico", Numero { min: 1, max: 2, passo: 1, padrao: 2 }, true),
-    a("horario_mensagens", "Horário para mandar mensagem", Opcao { opcoes: &["8a18", "8a20"], padrao: "8a18" }, false),
-    a("encarregado_dados", "Quem cuida dos dados pessoais", Texto { maximo: 120 }, false),
+    // Quem obedece é o banco, em `hora_de_mandar`: a mensagem aprovada espera a hora. O de baixo sai no link do paciente.
+    a("horario_mensagens", "Horário para mandar mensagem", Opcao { opcoes: &["8a18", "8a20"], padrao: "8a18" }, true),
+    a("encarregado_dados", "Quem cuida dos dados pessoais", Texto { maximo: 120 }, true),
 ];
 
 #[derive(FromRow)]
