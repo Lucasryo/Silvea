@@ -338,6 +338,7 @@ dependencies = [
  "mimalloc",
  "nucleo",
  "reqwest",
+ "rustls",
  "serde_json",
  "sqlx",
  "time",

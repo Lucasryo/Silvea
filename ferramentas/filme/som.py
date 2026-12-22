@@ -4,8 +4,8 @@ from pathlib import Path
 
 import numpy as np
 
-TAXA, DURA = 44100, 47
-N = TAXA * DURA
+TAXA, DURA = 44100, 51.8
+N = int(TAXA * DURA)
 rng = np.random.default_rng(7)
 seco = np.zeros((N + TAXA * 4, 2))
 
@@ -50,11 +50,11 @@ def toque(em: float) -> None:
 
 
 ACORDES = [[45, 57, 64, 67, 72], [41, 53, 60, 64, 69], [48, 55, 60, 64, 71], [43, 55, 59, 62, 69]]
-for i in range(8):
+for i in range(9):
     cama(4.0 + i * 3.8, 3.8, ACORDES[i % 4], 0.30)
 # Um arpejo leve, que entra depois da agenda.
 passo = 3.8 / 8
-for i in range(int((34.2 - 7.8) / passo)):
+for i in range(int((39.0 - 7.8) / passo)):
     a = ACORDES[int(1 + i // 8) % 4]
     tecla(7.8 + i * passo, a[1 + (i * 3) % 4] + 12, 0.075 if i % 8 else 0.12, [-0.5, 0.3, -0.2, 0.5][i % 4])
 pingo(3.74, 0.5)
@@ -64,8 +64,13 @@ tecla(10.1, 84, 0.16)
 for i, em in enumerate((14.0, 14.8, 15.6, 16.4)):
     tecla(em, [76, 79, 81, 84][i], 0.07)
 
+# As folhas subindo, e o selo da assinatura.
+for k in range(5):
+    tecla(31.95 + k * 0.1, [64, 67, 72, 76, 79][k], 0.09, (k - 2) * 0.3)
+pingo(34.35, 0.3)
+
 # "Errou?" cala tudo; "Desfaz" toca o filme ao contrário.
-i, j = int(33.0 * TAXA), int(34.5 * TAXA)
+i, j = int(37.8 * TAXA), int(39.3 * TAXA)
 seco[i:j] *= np.linspace(1, 0, j - i)[:, None] ** 2
 seco[j:] = 0
 trilha = seco[int(11.6 * TAXA) : int(31.8 * TAXA)][::-1]
@@ -73,13 +78,13 @@ p = np.arange(int(3.1 * TAXA)) / (3.1 * TAXA)
 onde = (1 - (1 - p) ** 2.6) * (len(trilha) - 1)
 fita = trilha[onde.astype(int)] * (np.sin(np.pi * np.clip(p * 1.02, 0, 1)) ** 0.5)[:, None]
 seco[j : j + len(fita)] += fita * 0.75
-tecla(37.65, 79, 0.2)
-tecla(37.75, 84, 0.16)
-cama(38.6, 4.0, ACORDES[1], 0.3)
-pingo(42.5, 0.4)
-cama(42.6, 3.4, [36, 48, 55, 64, 67, 74], 0.42)
+tecla(42.45, 79, 0.2)
+tecla(42.55, 84, 0.16)
+cama(43.4, 4.0, ACORDES[1], 0.3)
+pingo(47.3, 0.4)
+cama(47.4, 3.4, [36, 48, 55, 64, 67, 74], 0.42)
 for k, m in enumerate((72, 76, 79, 86)):
-    tecla(43.5 + k * 0.13, m, 0.13, (-1) ** k * 0.4)
+    tecla(48.3 + k * 0.13, m, 0.13, (-1) ** k * 0.4)
 
 # Sala: ruído que some, sem grave nem agudo demais.
 t = np.arange(int(2.4 * TAXA)) / TAXA

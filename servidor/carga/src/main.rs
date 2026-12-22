@@ -88,6 +88,9 @@ impl Sorte {
 
 #[tokio::main]
 async fn main() -> ExitCode {
+    // Compilado junto do servidor, o cliente HTTP vem sem criptografia escolhida, mesmo para falar sem https.
+    #[allow(deprecated)]
+    let _ = rustls::crypto::ring::default_provider().install_default();
     let mut args = std::env::args().skip(1);
     let r = async {
         match args.next().as_deref() {

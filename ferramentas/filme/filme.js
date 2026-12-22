@@ -2,7 +2,9 @@
    na cena do desfazer, e grava.js tira os quadros em qualquer ordem. Aberto no navegador, toca sozinho. */
 const $ = (id) => document.getElementById(id);
 const L = window.LUGAR;
-const DURA = 47;
+// A história para enquanto os documentos passam na frente, e segue de onde parou.
+const PAPEL = { em: 31.8, dura: 4.8 };
+const DURA = 47 + PAPEL.dura;
 
 // A curva do produto: sai rápido, assenta devagar.
 const curva = (() => {
@@ -21,13 +23,14 @@ const entre = (a, b, p) => a + (b - a) * p;
 
 /* As telas, na ordem em que aparecem. `cam` diz para onde a câmera olha: centro x, centro y e zoom da tela de 1440 por 960. */
 const TELAS = [
-  { de: 4.6, img: 'agenda', cam: [[4.6, 720, 480, 1.05], [6.4, 700, 500, 1.12], [7.6, 760, 520, 1.6]] },
-  { de: 8.3, img: 'horario', cam: [[8.3, 620, 600, 1.6], [9.8, 560, 620, 1.75]] },
-  { de: 10.1, img: 'chegou', cam: [[10.1, 760, 560, 1.6], [12.4, 790, 560, 1.7]] },
-  { de: 12.9, img: 'folha0', cam: [[12.9, 640, 470, 1.35], [15, 620, 470, 1.5]] },
-  { de: 14.0, img: 'folha1' }, { de: 14.8, img: 'folha2' }, { de: 15.6, img: 'folha3' }, { de: 16.4, img: 'folha4', cam: [[16.4, 620, 520, 1.5], [18.1, 860, 520, 1.3], [19, 1190, 560, 1.75], [21.6, 1200, 570, 1.8]] },
-  { de: 21.9, img: 'rascunho', cam: [[21.9, 720, 400, 1.3], [24.4, 760, 380, 1.42], [27, 780, 400, 1.5]] },
-  { de: 27.3, img: 'caixa', cam: [[27.3, 780, 480, 1.05], [29, 790, 420, 1.3], [31.6, 800, 400, 1.36]] },
+  { de: 4.6, img: 'agenda', cam: [[4.6, 720, 360, 1], [5.6, 720, 370, 1], [7.4, 684, 520, 2]] },
+  { de: 8.3, img: 'horario', cam: [[8.3, 480, 700, 1.42], [9.8, 480, 716, 1.5]] },
+  { de: 10.1, img: 'chegou', cam: [[10.1, 684, 500, 2], [11.1, 684, 520, 2], [12.3, 816, 672, 1.25]] },
+  { de: 12.9, img: 'folha0', cam: [[12.9, 628, 440, 1.78], [16.4, 628, 452, 1.9]] },
+  { de: 14.0, img: 'folha1' }, { de: 14.8, img: 'folha2' }, { de: 15.6, img: 'folha3' },
+  { de: 16.4, img: 'folha4', cam: [[16.4, 628, 452, 1.9], [17.6, 628, 452, 1.9], [18.8, 976, 530, 1.55], [21.6, 990, 530, 1.6]] },
+  { de: 21.9, img: 'rascunho', cam: [[21.9, 720, 440, 1.1], [24, 719, 395, 1.4], [27, 719, 420, 1.44]] },
+  { de: 27.3, img: 'caixa', cam: [[27.3, 720, 360, 1], [29.2, 816, 296, 1.23], [31.6, 830, 296, 1.23]] },
 ];
 // A mão: chega, toca, some. Posição na tela de 1440 por 960.
 const TOQUES = [
@@ -42,6 +45,8 @@ const FRASES = [
   { de: 18.2, ate: 21.6, y: 70, t: 62, f: 'E mostra onde dói.' },
   { de: 22.1, ate: 26.9, y: 70, t: 62, f: 'A IA sugere. Você vê de onde veio e decide.' },
   { de: 27.6, ate: 31.7, y: 70, t: 62, f: 'E o dinheiro do mês, até o fim.' },
+  { de: 0.2, ate: 1.95, y: 70, t: 62, f: 'O papel sai pronto.', papel: 1 },
+  { de: 2.05, ate: 4.4, y: 70, t: 62, f: 'E assinado, com o certificado de quem atendeu.', papel: 1 },
   { de: 32.2, ate: 34.3, y: 70, t: 62, f: 'Errou?' },
   { de: 34.6, ate: 38.3, y: 70, t: 62, f: 'Desfaz.' },
   { de: 38.9, ate: 41.7, y: 70, t: 62, f: 'Com a cara da sua clínica.' },
@@ -49,6 +54,11 @@ const FRASES = [
   { de: 44.4, ate: 99, y: 765, t: 38, f: 'Tudo da clínica. E tudo tem volta.', leve: 1 },
 ];
 
+// Folhas em leque, a do meio por último: é ela que chega perto da câmera.
+const FOLHAS = ['laudo', 'atestado', 'pedido', 'comprovante', 'receita'].map((n, i) => {
+  const e = new Image(); e.src = `telas/papel-${n}.png`; e.className = 'folha'; $('papeis').append(e);
+  return { e, lado: [-2, -1, 1, 2, 0][i], i };
+});
 const IMG = {};
 const camera = $('camera');
 const usa = [...new Set([...TELAS.map((x) => x.img), 'desfeito', 'aroeira'])];
@@ -80,7 +90,23 @@ function olha(t) {
 /* Tempo da história. Aos 34,6 ela volta do caixa até a chegada, cada vez mais devagar. */
 const conta = (t) => (t < 34.5 ? Math.min(t, 31.8) : entre(31.8, 11.6, curva(trecho(t, 34.5, 37.6))));
 
-function quadro(t) {
+function papeis(p) {
+  $('papeis').style.display = p > 0 && p < PAPEL.dura ? 'block' : 'none';
+  $('papeis').style.background = `rgba(255,255,255,${macia(trecho(p, 0, 0.45)) - macia(trecho(p, PAPEL.dura - 0.4, PAPEL.dura))})`;
+  const perto = macia(trecho(p, 1.75, 2.75)), desce = trecho(p, PAPEL.dura - 0.55, PAPEL.dura - 0.05) ** 2;
+  for (const { e, lado, i } of FOLHAS) {
+    const sobe = curva(trecho(p, 0.1 + i * 0.1, 1.1 + i * 0.1));
+    const longe = lado ? Math.sign(lado) * 620 * perto : 0;
+    // A folha do meio cresce em volta da assinatura.
+    const z = lado ? 1 : entre(1.04, 2.1, perto), y = lado ? 26 * Math.abs(lado) : entre(0, -150, perto), x = lado ? 0 : entre(0, 240, perto);
+    e.style.transform = `translate(${lado * 318 + longe + x}px,${y + (1 - sobe) * 1050 + desce * 1300}px) rotate(${lado * 3.2 * sobe}deg) scale(${z})`;
+  }
+}
+
+function quadro(real) {
+  const p = real - PAPEL.em;
+  const t = p <= 0 ? real : Math.max(PAPEL.em, real - PAPEL.dura);
+  papeis(p);
   const h = conta(t);
   // A gota cai, amassa, e a tela nasce dela. No fim a tela volta para a gota.
   const cai = trecho(t, 3.0, 3.75);
@@ -94,7 +120,7 @@ function quadro(t) {
 
   // Câmera
   const c = olha(h);
-  if (t > 38.5) { c.x = 720; c.y = 480; c.z = entre(1.15, 1.08, trecho(t, 38.5, 42)); }
+  if (t > 38.5) { c.x = 720; c.y = 360; c.z = 1; }
   const base = J.w / 1440 * c.z;
   const [ox, oy] = [Math.min(0, Math.max(J.w - 1440 * base, J.w / 2 - c.x * base)), Math.min(0, Math.max(J.h - 960 * base, J.h / 2 - c.y * base))];
   const lente = `translate(${ox}px,${oy}px) scale(${base})`;
@@ -151,6 +177,7 @@ function quadro(t) {
 
   // Frases, palavra por palavra
   for (const x of FRASES) {
+    const t = x.papel ? p : p <= 0 ? real : Math.max(PAPEL.em, real - PAPEL.dura);
     const n = x.e.children.length;
     [...x.e.children].forEach((s, i) => {
       const p = curva(trecho(t, x.de + i * 0.07, x.de + i * 0.07 + 0.7)), sai = trecho(t, x.ate - 0.3, x.ate);
@@ -164,7 +191,7 @@ function quadro(t) {
 
 window.quadro = quadro;
 window.DURA = DURA;
-window.pronto = Promise.all([document.fonts.load('600 60px Onest'), document.fonts.load('500 40px Onest'), ...[...Object.values(IMG), ...CORPO].map((i) => i.decode())]).then(() => quadro(0));
+window.pronto = Promise.all([document.fonts.load('600 60px Onest'), document.fonts.load('500 40px Onest'), ...[...Object.values(IMG), ...CORPO, ...FOLHAS.map((f) => f.e)].map((i) => i.decode())]).then(() => quadro(0));
 if (!location.hash) {
   const ajusta = () => ($('palco').style.transform = `scale(${Math.min(innerWidth / 1920, innerHeight / 1080)})`);
   ajusta(); addEventListener('resize', ajusta);

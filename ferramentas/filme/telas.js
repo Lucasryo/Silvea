@@ -2,6 +2,7 @@
 // Faz e desfaz ações, então rode num banco de exemplo. As posições vão para telas/lugares.js.
 const { chromium } = require('playwright');
 const fs = require('fs');
+const { execFileSync } = require('child_process');
 const base = process.argv[2] || 'http://lumiar.localhost:8081';
 const pasta = __dirname + '/telas';
 fs.mkdirSync(pasta, { recursive: true });
@@ -49,6 +50,25 @@ const lugar = {};
       for (let i = 0; i < 24; i++) { await p.mouse.move(x - i * 6, y); await p.waitForTimeout(140); await p.screenshot({ path: `${pasta}/corpo${i}.png`, clip: r }); }
       await p.mouse.up(); lugar.quadroCorpo = [r.x, r.y, r.width, r.height].map(Math.round);
     },
+    // Só com IA e transcrição ligadas no servidor: o som é silêncio, quem fala é o transcritor de exemplo.
+    async conversa() {
+      const p = await entra('marina');
+      const nair = (await p.api('GET', '/pacientes?busca=Nair')).itens[0];
+      const a = (await p.api('GET', `/pacientes/${nair.id}/linha`)).itens.find((x) => x.tipo === 'atendimento' && x.situacao === 'aberto') ?? (await p.api('POST', '/atendimentos', { id: crypto.randomUUID(), paciente_id: nair.id }));
+      const g = await p.api('POST', `/atendimentos/${a.id}/gravacoes`, { concordou: true });
+      if (!g?.id) return console.log('conversa: a IA não está ligada, a cena ficou de fora');
+      await p.evaluate(async (id) => {
+        for (let i = 0; i < 7; i++) {
+          const b = new DataView(new ArrayBuffer(3244)), t = (n, x) => [...x].forEach((c, k) => b.setUint8(n + k, c.charCodeAt(0)));
+          t(0, 'RIFF'); t(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, 16000, true); b.setUint32(28, 32000, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true); t(36, 'data'); b.setUint8(44, i + 1);
+          await fetch(`/api/v1/gravacoes/${id}/pedacos/${i}?de_ms=${i * 9000}`, { method: 'PUT', headers: { 'x-silvea': '1' }, body: b.buffer });
+        }
+      }, g.id);
+      await p.waitForTimeout(3500); await p.api('POST', `/gravacoes/${g.id}/parar`);
+      await p.vai(`/atendimento/${a.id}`, 3500);
+      await p.getByRole('button', { name: 'Do que foi dito' }).click(); await p.waitForSelector('.quadro'); await p.waitForTimeout(700);
+      await p.locator('.quadro .texto').nth(1).click(); await p.waitForTimeout(700); await p.foto('rascunho');
+    },
     // A mesma agenda com a marca de outra clínica, para a cena da cor.
     async marca() {
       const outra = await entra('taina', 'aroeira');
@@ -59,6 +79,12 @@ const lugar = {};
       await p.route('**/api/v1/eu', (r) => r.fulfill({ json: eu }));
       await p.vai('/agenda'); await p.foto('aroeira');
     },
+  };
+  // Os documentos de exemplo da crate papel, em PDF: PAPEIS=pasta node telas.js <endereço> papeis
+  cenas.papeis = async () => {
+    const de = { laudo: 'laudo', atestado: 'atestado-afastamento', pedido: 'pedido-exame', comprovante: 'comprovante', receita: 'receita' };
+    if (!process.env.PAPEIS) return console.log('papeis: falta PAPEIS, a cena ficou de fora');
+    for (const [n, f] of Object.entries(de)) execFileSync('pdftoppm', ['-r', '200', '-png', '-singlefile', `${process.env.PAPEIS}/${f}.pdf`, `${pasta}/papel-${n}`]);
   };
   const so = process.argv.slice(3);
   await Promise.all(Object.entries(cenas).filter(([n]) => !so.length || so.includes(n)).map(([n, f]) => f().catch((e) => { console.log(n, e.message.slice(0, 300)); process.exitCode = 1; })));
