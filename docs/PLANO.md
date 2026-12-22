@@ -16,5 +16,5 @@
 - **Nota de serviço:** padrão nacional 1.02, com fila, recusa, troca e cancelamento. Falta emitir uma no ambiente de teste do governo.
 - **Convênio (TISS):** sem guia eletrônica por enquanto, só o controle de autorizações e glosas.
 - **IA e transcrição:** contrato com o fornecedor e com o tratamento dos dados. Desligadas até lá.
-- **Hospedagem:** servidor, domínio com `*.` e o cofre dos certificados (`SILVEA_COFRE`).
+- **Hospedagem:** servidor, domínio com `*.` e depósito das cópias em outra empresa. O resto está pronto e ensaiado do zero em `entrega/`: https por clínica, cópia contínua cifrada, troca de versão sem parar e vigia.
 - **Conferência clínica e jurídica:** alergias, modelos de documento, termos, contrato do plano, licença dos modelos em 3D e registro da marca.

@@ -3,7 +3,7 @@ import { adivinha, contas, ficou, troco, type Balcao } from './chave';
 
 test('a chave colada diz o que é', () => {
   const v: [string, string | null][] = [
-    ['11.222.333/0001-81', 'cnpj'], ['contato@lumiar.com.br', 'email'], ['529.982.247-25', 'cpf'], ['(11) 98888-0000', 'telefone'],
+    ['11.222.333/0001-81', 'cnpj'], ['contato@lumiar.exemplo', 'email'], ['529.982.247-25', 'cpf'], ['(11) 98888-0000', 'telefone'],
     ['11988880000', 'telefone'], ['+5511988880000', 'telefone'], ['1133330000', 'telefone'], ['123e4567-e12b-12d1-a456-426655440000', 'aleatoria'], ['12AB', null],
   ];
   for (const [t, q] of v) expect(adivinha(t), t).toBe(q);

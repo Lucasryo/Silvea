@@ -42,11 +42,15 @@ jobs:
         id: etiquetas
         run: |
           {
-            echo 'lista<<FIM'
-            echo "$IMAGEM:$COMMIT"
             # Dois CIs podem terminar fora de ordem: a etiqueta `main` só anda para o commit mais novo.
-            if [ "$(git ls-remote origin refs/heads/main | cut -f1)" = "$COMMIT" ]; then echo "$IMAGEM:main"; fi
-            echo FIM
+            ultimo=$(git ls-remote origin refs/heads/main | cut -f1)
+            for saida in "lista $IMAGEM" "banco $IMAGEM-banco"; do
+              read -r nome qual <<<"$saida"
+              echo "$nome<<FIM"
+              echo "$qual:$COMMIT"
+              if [ "$ultimo" = "$COMMIT" ]; then echo "$qual:main"; fi
+              echo FIM
+            done
           } >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -62,6 +66,17 @@ jobs:
           provenance: mode=max
           sbom: true
 
-      # Aqui entraria subir para o servidor. Ainda não há servidor definido, então para na imagem:
-      # os passos à mão estão em entrega/LEIAME.md.
-      - run: echo "Imagem $IMAGEM:$COMMIT publicada. Para subir, siga entrega/LEIAME.md." >> "$GITHUB_STEP_SUMMARY"
+      # O banco com a cópia contínua dentro. Muda pouco, mas leva a mesma etiqueta: as duas andam juntas.
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: entrega
+          file: entrega/Dockerfile.banco
+          push: true
+          pull: true
+          tags: ${{ steps.etiquetas.outputs.banco }}
+          labels: |
+            org.opencontainers.image.revision=${{ env.COMMIT }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+
+      # Para aqui de propósito: quem sobe para o servidor é uma pessoa, com ./troca.sh.
+      - run: echo "Imagem $IMAGEM:$COMMIT publicada. Para subir: ./troca.sh $COMMIT" >> "$GITHUB_STEP_SUMMARY"

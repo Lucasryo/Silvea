@@ -1,5 +1,6 @@
 *
 !banco/migracoes
+!banco/catalogo
 !ferramentas/modelo
 !servidor
 !web

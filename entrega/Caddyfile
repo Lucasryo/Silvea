@@ -1,0 +1,34 @@
+# A porta da rua: https de cada clínica, tirado e renovado sozinho no primeiro acesso.
+{
+	email {$AVISO_EMAIL}
+	admin off
+	# Só para ensaio: `local_certs` usa certificado próprio, sem internet.
+	{$SILVEA_CERTIFICADO}
+	on_demand_tls {
+		# O servidor diz se a clínica existe. Endereço inventado não vira certificado.
+		ask http://balanceador:8082/atende
+	}
+	# Falha de certificado aparece; endereço visitado, que leva nome na busca, nunca.
+	log {
+		level WARN
+		exclude http.log.error http.handlers
+	}
+}
+
+# O endereço da Silvea abre a página pública. Quem procura a clínica dela é levado daqui.
+{$SILVEA_DOMINIO} {
+	@raiz path /
+	redir @raiz /vitrine/
+	reverse_proxy balanceador:80
+}
+
+www.{$SILVEA_DOMINIO} {
+	redir https://{$SILVEA_DOMINIO}{uri} permanent
+}
+
+https:// {
+	tls {
+		on_demand
+	}
+	reverse_proxy balanceador:80
+}

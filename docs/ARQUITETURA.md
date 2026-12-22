@@ -31,6 +31,6 @@ O resultado medido está em `docs/CARGA.md`.
 5. Clínica muito grande: vai para um banco só dela, com o mesmo programa.
 
 ## O que ainda precisa de decisão
-- Onde hospedar. Dado de saúde pede contrato de tratamento de dados e cópia de segurança testada; Brasil de preferência.
+- Onde hospedar: a medida e o roteiro estão em `entrega/LEIAME.md`. Dado de saúde pede contrato de tratamento de dados e cópia de segurança testada; Brasil de preferência.
 - Assinatura digital ICP-Brasil para receita e prontuário sem papel.
 - O repositório é público. Código de produto pago costuma ficar em repositório privado.

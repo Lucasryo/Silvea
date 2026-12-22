@@ -1,9 +1,9 @@
-use std::{sync::Arc, time::Duration};
+use std::{collections::HashMap, sync::Arc, time::Duration};
 
 use axum::{
     Json, Router,
     body::Body,
-    extract::{MatchedPath, State},
+    extract::{MatchedPath, Query, State},
     http::{HeaderName, HeaderValue, Request, StatusCode, header},
     middleware::from_fn_with_state,
     response::IntoResponse,
@@ -128,6 +128,7 @@ pub fn todas(app: App, web: &str, ia: Ia) -> Router {
     Router::new()
         .route("/saude", get(async || "ok"))
         .route("/pronto", get(pronto))
+        .route("/atende", get(atende))
         .nest("/api/v1", api)
         // O que o QR do papel abre: quem confere não tem sessão, então fica fora da API e da tela.
         .merge(assinatura::rotas_publicas().layer(from_fn_with_state(app.clone(), admite)))
@@ -188,6 +189,13 @@ pub fn todas(app: App, web: &str, ia: Ia) -> Router {
             p.headers_mut().remove("x-request-id");
             p
         }))
+}
+
+/// `/atende?domain=lumiar.silvea.app`: 200 se há clínica, ou a plataforma, neste endereço. Só por dentro da rede: a
+/// porta de https pergunta antes de tirar certificado, e endereço inventado não gasta o limite de quem emite.
+async fn atende(State(app): State<App>, Query(q): Query<HashMap<String, String>>) -> Result<StatusCode, Erro> {
+    let sim = app.atende(q.get("domain").map_or("", String::as_str)).await?;
+    Ok(if sim { StatusCode::OK } else { StatusCode::NOT_FOUND })
 }
 
 /// Diz ao balanceador se este servidor pode receber gente.
@@ -286,6 +294,27 @@ mod testes {
             StatusCode::NOT_FOUND
         );
         assert_eq!(b.pede(0, Cargo::Gerencia, "GET", "/api/v1/painel", None).await.0, StatusCode::OK);
+    }
+
+    #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+    async fn certificado_so_para_quem_existe(dono: PgPool) {
+        let b = Banca::nova_com(dono, |app| todas(app, "/nao-existe", Ia::nova(None, None))).await;
+        let base = b.app.config.dominio_base.clone();
+        let casa = b.casas[0].slug;
+        for (onde, espera) in [
+            (format!("{casa}.{base}"), 200),
+            (format!("{}.{base}", casa.to_uppercase()), 200),
+            (format!("painel.{base}"), 200),
+            (base.clone(), 404),
+            (format!("nao-existe.{base}"), 404),
+            (format!("a.{casa}.{base}"), 404),
+            (format!("{casa}.outro.com.br"), 404),
+            ("x%0d%0ay".into(), 404),
+            (String::new(), 404),
+        ] {
+            let r = b.pede_com("painel", None, "GET", &format!("/atende?domain={onde}"), None).await;
+            assert_eq!(r.0.as_u16(), espera, "{onde}");
+        }
     }
 
     #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]

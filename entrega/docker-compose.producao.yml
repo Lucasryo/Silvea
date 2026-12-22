@@ -1,0 +1,85 @@
+# Produção: soma ao docker-compose.yml o https e a cópia contínua fora da máquina.
+# Quem escolhe os dois arquivos é COMPOSE_FILE, no .env. O instala.sh faz isso.
+x-banco: &banco
+  image: ${SILVEA_IMAGEM_BANCO:-ghcr.io/lucasryo/silvea-banco:main}
+  environment:
+    PGBACKREST_REPO1_S3_ENDPOINT: ${COPIA_ENDERECO:?falta no .env}
+    PGBACKREST_REPO1_S3_BUCKET: ${COPIA_BALDE:?falta no .env}
+    PGBACKREST_REPO1_S3_REGION: ${COPIA_REGIAO:?falta no .env}
+    PGBACKREST_REPO1_S3_KEY: ${COPIA_USUARIO:?falta no .env}
+    PGBACKREST_REPO1_S3_KEY_SECRET: ${COPIA_SEGREDO:?falta no .env}
+    PGBACKREST_REPO1_CIPHER_PASS: ${COPIA_CHAVE:?falta no .env}
+
+services:
+  banco:
+    <<: *banco
+    command:
+      - postgres
+      - -cmax_connections=60
+      - -cshared_buffers=${BANCO_MEMORIA:-2GB}
+      - -ceffective_cache_size=${BANCO_CACHE:-5GB}
+      - -cwork_mem=8MB
+      - -cmaintenance_work_mem=256MB
+      - -cwal_compression=on
+      - -cmax_wal_size=2GB
+      - -ccheckpoint_timeout=15min
+      - -crandom_page_cost=1.1
+      - -ceffective_io_concurrency=200
+      - -cautovacuum_vacuum_scale_factor=0.05
+      - -cjit=off
+      - -cshared_preload_libraries=pg_stat_statements
+      - -clog_min_duration_statement=500
+      - -clog_parameter_max_length=0
+      - -clog_parameter_max_length_on_error=0
+      # Cada pedaço do que foi escrito vai para fora na hora, e no máximo a cada minuto.
+      - -carchive_mode=on
+      - -carchive_command=pgbackrest --stanza=silvea archive-push %p
+      - -carchive_timeout=60
+
+  # Só existe enquanto se prova que a cópia volta: outro volume, sem escrever no depósito. Ver restaura.sh.
+  volta:
+    <<: *banco
+    profiles: [volta]
+    user: postgres
+    restart: "no"
+    command: [postgres, -cmax_connections=60, -cshared_buffers=256MB, -carchive_mode=off, -cshared_preload_libraries=pg_stat_statements]
+    volumes: ["volta:/var/lib/postgresql/data"]
+    healthcheck: { disable: true }
+
+  balanceador:
+    ports: !reset []
+
+  https:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    environment:
+      SILVEA_DOMINIO: ${SILVEA_DOMINIO:?falta no .env}
+      AVISO_EMAIL: ${AVISO_EMAIL:?falta no .env}
+      SILVEA_CERTIFICADO: ${SILVEA_CERTIFICADO:-}
+    # Só IPv4: pelo IPv6 o Docker esconde quem é a pessoa, e o limite de tentativas contaria todos como um.
+    ports: ["0.0.0.0:80:80", "0.0.0.0:443:443", "0.0.0.0:443:443/udp"]
+    networks:
+      default: { ipv4_address: 10.77.0.2 }
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificados:/data
+      - ajustes:/config
+    depends_on: [balanceador]
+
+networks:
+  default:
+    # Os outros pegam número do 128 para cima: o do https é fixo, e o nginx confia só nele.
+    ipam: { config: [{ subnet: 10.77.0.0/24, ip_range: 10.77.0.128/25 }] }
+
+volumes:
+  certificados:
+  ajustes:
+  # Voltar a cópia valendo é trocar de volume: o banco antigo fica guardado no dele.
+  dados:
+    name: ${VOLUME_DADOS:-silvea_dados}
+  volta:
+    name: silvea_volta

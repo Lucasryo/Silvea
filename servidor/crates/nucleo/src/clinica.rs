@@ -60,12 +60,14 @@ impl FromRequestParts<App> for DoEndereco {
 }
 
 fn endereco(h: &HeaderMap) -> Option<String> {
-    h.get(header::HOST)
-        .and_then(|h| h.to_str().ok())
-        .map(|h| h.rsplit_once(':').map_or(h, |(nome, _)| nome).trim_end_matches('.').to_ascii_lowercase())
-        .filter(|h| {
-            h.len() <= 253 && h.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'))
-        })
+    limpo(h.get(header::HOST)?.to_str().ok()?)
+}
+
+fn limpo(h: &str) -> Option<String> {
+    let nome = h.rsplit_once(':').map_or(h, |(nome, _)| nome).trim_end_matches('.').to_ascii_lowercase();
+    let vale =
+        nome.len() <= 253 && nome.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'));
+    vale.then_some(nome)
 }
 
 impl App {
@@ -73,6 +75,12 @@ impl App {
     #[must_use]
     pub fn no_painel(&self, h: &HeaderMap) -> bool {
         endereco(h).is_some_and(|e| self.slug(&e) == Some(PAINEL))
+    }
+
+    /// Alguém atende neste endereço? Quem pergunta é a porta de https, antes de pedir um certificado novo.
+    pub async fn atende(&self, onde: &str) -> Resposta<bool> {
+        let Some(onde) = limpo(onde) else { return Ok(false) };
+        Ok(self.slug(&onde) == Some(PAINEL) || self.clinica_do_endereco(onde).await?.is_some())
     }
 
     fn slug<'a>(&self, endereco: &'a str) -> Option<&'a str> {

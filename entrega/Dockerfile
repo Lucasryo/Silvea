@@ -12,11 +12,15 @@ RUN npm run build
 
 FROM rust:1.97.0-slim-bookworm AS rust
 WORKDIR /obra/servidor
+# A versão já vem na imagem: sem isto o rustup baixaria também as ferramentas de quem desenvolve.
+ENV RUSTUP_TOOLCHAIN=1.97.0
 COPY banco/migracoes /obra/banco/migracoes
+COPY banco/catalogo /obra/banco/catalogo
 COPY servidor ./
 # As dependências ficam guardadas entre uma montagem e outra. O programa sai do guardado com a cópia.
+# O `touch` obriga a compilar de novo o que é nosso: pela data do arquivo, o cargo poderia entregar o programa velho.
 RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/obra/servidor/target \
-    cargo build --release --locked -p silvea && cp target/release/silvea /silvea
+    find crates silvea -name '*.rs' -exec touch {} + && cargo build --release --locked -p silvea && cp target/release/silvea /silvea
 
 FROM gcr.io/distroless/cc-debian12:nonroot
 COPY --from=rust /silvea /silvea

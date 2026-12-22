@@ -1,0 +1,6 @@
+# O Postgres de sempre com o pgBackRest dentro: cópia contínua, cifrada antes de sair da máquina.
+# Montar nesta pasta: docker build -f Dockerfile.banco -t silvea-banco .
+FROM postgres:16-bookworm
+RUN apt-get update && apt-get install -y --no-install-recommends pgbackrest ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN install -d -o postgres -g postgres /var/spool/pgbackrest /var/lib/pgbackrest /tmp/pgbackrest
+COPY pgbackrest.conf /etc/pgbackrest/pgbackrest.conf

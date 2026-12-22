@@ -3,39 +3,57 @@
 Uma imagem leva o programa e as telas. O servidor nunca recebe o código, e a imagem não tem terminal nem compilador.
 
 ```
-https ── balanceador (nginx) ── silvea1 e silvea2 ── Postgres 16
+rua ── https (Caddy) ── balanceador (nginx) ── silvea1 e silvea2 ── Postgres 16 ── depósito fora da máquina
 ```
 
 | Arquivo | Para que serve |
 |---|---|
-| `Dockerfile` | Monta as telas, o programa e a imagem final, que não roda como administrador |
-| `docker-compose.yml` | Homologação: o desenho de produção numa máquina só |
+| `instala.sh` | Máquina nova até o ar, num comando. Pode rodar de novo |
+| `painel.sh` | Cria quem entra em `painel.<domínio>`, ou troca a senha |
+| `troca.sh` | Troca de versão sem parar, e volta sozinha se a nova não ficar de pé |
+| `copia-continua.sh`, `restaura.sh` | A cópia de toda noite, a prova de que ela volta e a volta de verdade |
+| `vigia.sh` | A cada 5 minutos confere tudo e avisa quando algo sai do lugar |
+| `ensaio.sh` | Faz tudo isso do zero, com depósito de mentira. O GitHub roda a cada mudança (`ensaio.yml`) |
+| `docker-compose.yml` | O sistema. Sozinho, serve para homologar |
+| `docker-compose.producao.yml`, `Caddyfile`, `Dockerfile.banco`, `pgbackrest.conf` | O que a produção soma: https e cópia contínua |
 | `nginx.conf` | Divide as pessoas entre os servidores, mantém as telas ao vivo abertas e segura quem chuta senha |
-| `papeis.sh` | Cria o papel sem poder com que o servidor entra no banco |
-| `copia.sh`, `testa-copia.sh` | Cópia de segurança e a prova de que ela volta |
+| `papeis.sh`, `confere.sql` | O papel sem poder com que o servidor entra no banco, e o que uma cópia precisa trazer |
+| `copia.sh`, `testa-copia.sh` | Cópia avulsa num arquivo só, para levar a outro lugar |
 
 ## De onde vem a imagem
-Cada commit na `main` com o CI verde publica `ghcr.io/lucasryo/silvea:<commit>` (`.github/workflows/entrega.yml`). A etiqueta `main` aponta para a última. Em servidor de verdade use sempre o commit.
+Cada commit na `main` com o CI verde publica `ghcr.io/lucasryo/silvea:<commit>` e `silvea-banco:<commit>` (`.github/workflows/entrega.yml`). A etiqueta `main` aponta para a última. Em servidor de verdade use sempre o commit.
 
-## Subir pela primeira vez
+## Pôr no ar
+**Antes, tenha em mãos:**
+1. Um servidor Ubuntu 24.04 com 4 núcleos, 8 GB de memória e 100 GB de disco SSD, no Brasil. A medida que sustenta esta conta está em `docs/CARGA.md`.
+2. Um domínio, com três linhas de DNS do tipo A para o número do servidor: o domínio, `www` e `*`. O `*` serve a toda clínica nova sem mexer de novo. Não crie linha AAAA (IPv6).
+3. Um depósito de arquivos no padrão S3, **em outra empresa** que não a do servidor, com um balde fechado, uma chave só para ele e o histórico de versões do balde ligado.
+4. Se o pacote no GitHub estiver fechado, uma chave de leitura para `docker login ghcr.io`.
+
+**No servidor:**
 ```
-cd entrega
-cp .env.exemplo .env      # troque as duas senhas e o endereço
+sudo mkdir -p /opt/silvea && cd /opt/silvea
+curl -fsSL https://github.com/Lucasryo/Silvea/archive/refs/heads/main.tar.gz | sudo tar xz --strip-components=2 --wildcards '*/entrega/*'
+sudo ./instala.sh
+```
+Ele pergunta o que falta e faz o resto: fecha as portas que não são https nem ssh, liga as correções automáticas do sistema, sobe tudo, guarda a primeira cópia fora da máquina e agenda as próximas. No fim diz o que falta você fazer. **Guarde o `.env` num cofre de senhas, fora do servidor: sem ele a cópia não abre.**
+
+**Https.** O Caddy tira o certificado de cada clínica no primeiro acesso e renova sozinho. Antes de pedir, pergunta ao servidor (`/atende`) se a clínica existe, então endereço inventado não vira certificado. O emissor aceita umas 50 clínicas novas por semana no mesmo domínio. Todo certificado fica numa lista pública na internet, então o endereço da clínica não é segredo. O domínio sozinho abre a página pública.
+
+**Aviso de queda.** Ponha em `AVISO_BATIDA` um endereço que espera uma batida a cada 5 minutos e avisa por e-mail ou celular quando ela falta (healthchecks.io ou parecido, tolerância de 10 minutos). Fica do lado de fora: avisa mesmo se a máquina inteira cair. O texto nunca leva nome de clínica nem de paciente.
+
+**Só para olhar na sua máquina,** sem https e com as clínicas fictícias, nunca num banco de verdade:
+```
+cp .env.exemplo .env      # preencha as duas senhas e o cofre
 docker compose up -d
-docker compose ps         # silvea1 e silvea2 precisam estar healthy
-```
-O serviço `migrar` prepara o banco e termina; os servidores só ligam depois dele. Para testar com as clínicas fictícias, nunca num banco de verdade:
-```
 docker compose exec -T banco psql -U silvea_dono silvea < ../banco/exemplo.sql
 ```
 Abra `http://lumiar.localhost:8080`.
 
-**Https.** O cookie de sessão só anda em https (`SILVEA_COOKIE_SEGURO=true`). Ponha na frente o balanceador da hospedagem, ou os certificados no `nginx.conf`. O certificado precisa valer para `*.seudominio`, porque cada clínica tem o próprio endereço. Não exponha a porta 8081: é o balanceador que segura conexão lenta e tentativa de senha. Se houver outro balanceador antes do nginx, configure `set_real_ip_from`, senão o limite de tentativas conta todo mundo como uma pessoa só.
-
 ## Quem cuida das clínicas
-`https://painel.seudominio` é a plataforma: cria clínica, muda plano e suspende. Clínica não pode ter esse endereço. A primeira pessoa nasce por aqui, com a senha (14 letras ou mais) pela entrada padrão, para não ficar no histórico do terminal:
+`https://painel.seudominio` é a plataforma: cria clínica, muda plano e suspende. Clínica não pode ter esse endereço. A primeira pessoa nasce por aqui. A senha, de 14 letras ou mais, é digitada e não fica no histórico do terminal:
 ```
-docker compose run --rm -T migrar plataforma voce@seudominio 'Seu Nome' < arquivo-com-a-senha
+sudo ./painel.sh voce@seudominio 'Seu Nome'
 ```
 Rodar de novo com o mesmo e-mail troca a senha, fecha as sessões dela e zera o segundo fator: é o caminho de quem perdeu o celular e os códigos de reserva. Quem entra aqui alcança todas as clínicas, menos os dados de paciente. O segundo fator é obrigatório: na primeira entrada a tela pede para ligar. Vale também liberar `painel` no nginx só para os endereços de rede da equipe.
 
@@ -44,36 +62,38 @@ Rodar de novo com o mesmo e-mail troca a senha, fecha as sessões dela e zera o 
 Em banco que já existia antes desta versão, a migração 0048 liga sozinha o papel do painel (`silvea_plataforma`) ao do servidor. Se `migrar` avisar que não pôde, rode com o dono: `grant silvea_plataforma to silvea_servidor;`.
 
 ## Trocar de versão sem parar
-Troque `SILVEA_IMAGEM` no `.env` pelo commit novo e siga a ordem:
 ```
-docker compose pull
-docker compose run --rm migrar                 # 1. banco primeiro
-docker compose up -d --no-deps silvea1         # 2. um servidor
-docker compose ps silvea1                      #    espere healthy
-docker compose up -d --no-deps silvea2         # 3. o outro
+sudo ./troca.sh <commit>
+sudo ./troca.sh volta        # a versão de antes
 ```
-Ao desligar, o servidor fecha as telas ao vivo na hora e elas voltam no outro sozinhas. O que já começou termina em até 10 segundos.
+O banco vai primeiro, depois um servidor por vez. Quem está usando não percebe: as telas ao vivo caem num servidor e voltam no outro. Se a versão nova não ficar de pé em 90 segundos, a anterior volta sozinha.
+
+**Voltar não desfaz a migração**: toda migração aceita a versão que estava no ar (`docs/CONSTRUCAO.md`), então o programa antigo trabalha com o banco novo. Se um dado foi estragado, aí sim é caso de cópia.
+
+Se o commit mudou algo nesta pasta, baixe a pasta de novo com o comando do começo e rode `sudo ./instala.sh`. O `.env` fica como está.
+
+**O Postgres** tem correção umas quatro vezes por ano. Troque de madrugada, porque para o sistema por alguns segundos: `docker compose pull banco https balanceador && docker compose up -d`.
 
 Depois da primeira entrega de verdade, escreva em `banco/no-ar` o número da última migração que subiu. Dali para trás o CI barra qualquer edição.
 
-## Voltar à versão anterior
-Ponha o commit anterior em `SILVEA_IMAGEM` e repita os passos 2 e 3. **Não desfaça a migração**: toda migração aceita a versão que estava no ar (`docs/CONSTRUCAO.md`), então o programa antigo trabalha com o banco novo. Se um dado foi estragado, aí sim é caso de cópia de segurança.
-
 ## Cópia de segurança
-```
-./copia.sh /caminho/das/copias        # gera silvea-<data>.dump
-./testa-copia.sh /caminho/arquivo.dump
-```
-- Todo dia, fora do horário da clínica, e guardada **fora desta máquina**, cifrada. Tem dado de saúde.
-- `testa-copia.sh` restaura num banco à parte, confere as tabelas, o isolamento entre clínicas e a trava do histórico, e apaga. Rode toda semana. Cópia que nunca voltou não conta como cópia.
-- A cópia diária perde até um dia de trabalho. Para clínica de verdade, some a gravação contínua do Postgres (WAL), que perde no máximo minutos. Banco gerenciado já traz isso; em máquina própria, `pgBackRest`.
+Cada escrita do banco sai para o depósito em até um minuto, já cifrada (`COPIA_CHAVE`). Toda noite vai uma cópia, inteira no domingo. Dá para voltar a qualquer minuto das últimas cinco semanas.
 
-Para restaurar valendo: pare os servidores, restaure num banco novo com o mesmo comando do `testa-copia.sh`, confira, troque o endereço do banco no `docker-compose.yml` e ligue. Não restaure por cima do banco atual: ele é a prova do que aconteceu.
+| Aconteceu | O que fazer |
+|---|---|
+| Quer ter certeza de que volta | `sudo ./restaura.sh prova`. Roda sozinha todo domingo. Restaura num banco à parte e confere a separação por clínica, a trava do histórico e se o registro mais novo veio |
+| Alguém estragou um dado | `sudo ./restaura.sh valer '2026-12-22 10:15:00-03'`. O sistema para, volta ao minuto escolhido, **para todas as clínicas**, e o banco de antes fica guardado |
+| O servidor se perdeu | Máquina nova, a pasta de novo, o `.env` do cofre de senhas, `sudo ./instala.sh`. Ele prepara a máquina, percebe que o depósito tem cópia e para. Então `sudo ./restaura.sh valer` e `sudo ./instala.sh` outra vez |
+
+Estrago de uma pessoa só raramente pede cópia: quase tudo se desfaz pela tela, em Histórico.
+
+A cópia guarda também o que já foi apagado, por até cinco semanas. Conte isso no contrato com a clínica.
 
 ## O que olhar
+- `sudo ./vigia.sh` diz numa linha se está tudo certo, ou o que não está. `systemctl list-timers 'silvea-*'` mostra as tarefas.
 - `docker compose exec silvea1 /silvea pronto` responde se está atendendo. `/pronto` por dentro da rede mostra memória, vagas, fila de entrada e conexões. De fora ele não existe.
 - Aviso `recusei pedidos por lotação` no registro: passou do que a máquina aguenta.
 - O registro não leva nome, texto clínico nem endereço de busca. Mantenha assim ao mudar o `nginx.conf`.
 
-## O que falta decidir
-Não há servidor de verdade, então a entrega para na imagem publicada: nada sobe sozinho. Quando a hospedagem estiver escolhida, os passos de "Trocar de versão" viram o fim do `entrega.yml`, num ambiente do GitHub com aprovação de uma pessoa.
+## O que esta entrega não faz
+É uma máquina só: se ela cair, a clínica para até ela voltar ou até a cópia subir em outra. Duas máquinas e banco repetido ao vivo fazem sentido quando houver clínica que não pode esperar uma hora, e o desenho já aceita (`docs/ARQUITETURA.md`).

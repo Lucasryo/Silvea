@@ -56,6 +56,7 @@ Nada entra na `main` com vermelho. `.github/workflows/ci.yml` corre em paralelo:
 5. Carga: versão curta do teste de 1200 pessoas, com limite de tempo de resposta.
 
 ## Entrega
+- `ensaio.yml` monta as imagens de verdade e roda `entrega/ensaio.sh`: instala do zero, entra por https, troca de versão com gente usando, volta no tempo e perde a máquina. Vermelho ali é entrega quebrada, mesmo com o CI verde.
 - A `main` verde gera uma imagem com o número do commit. O servidor recebe só o programa pronto, nunca o código.
 - Migração corre antes da troca e é compatível com a versão que está no ar: primeiro acrescenta, depois usa, e só numa entrega seguinte remove. Assim voltar atrás é ligar a imagem anterior.
 - Índice em tabela grande: `create index concurrently`, em migração própria.
