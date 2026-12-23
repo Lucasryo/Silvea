@@ -69,7 +69,7 @@
 <Faixa>
   <Abas nome="Quais clínicas" opcoes={[{ v: 'todas', t: 'Todas', n: casas.length }, { v: 'pedem', t: 'Precisam de você', n: quantas('pedem') }, { v: 'chegando', t: 'Chegando', n: quantas('chegando') }, { v: 'fora', t: 'Paradas', n: quantas('fora') }]} valor={aba} onmuda={(x) => (aba = x)} naFaixa />
   <span class="cresce"></span>
-  {#if tipos.length > 1}<select class="entrada tipo" aria-label="Tipo de sistema" bind:value={tipo}><option value="">Todos os sistemas</option>{#each tipos as x (x.a)}<option value={x.a}>{SISTEMAS[x.a].nome}, {x.n}</option>{/each}</select>{/if}
+  {#if tipos.length > 1}<select class="entrada tipo" aria-label="Tipo de sistema" bind:value={tipo}><option value="">Todos os tipos</option>{#each tipos as x (x.a)}<option value={x.a}>{SISTEMAS[x.a].nome}, {x.n}</option>{/each}</select>{/if}
   <Acha bind:valor={busca} nome="Achar clínica ou pessoa" dica="Achar clínica" />
   {#if posso('clientes')}<button class="bt" onclick={(e) => (pop = { q: 'avisa', de: origemDe(e) })}>Avisar clínicas</button>
   <button class="bt tinta" onclick={(e) => (pop = { q: 'nova', de: origemDe(e) })}>Criar clínica</button>{/if}
@@ -77,13 +77,13 @@
 <div class="pagina-p">
   {#if vistas.length}
     <Tabela nome="Clínicas" vez={vistas.map((l) => l.c.id).join()}>
-      {#snippet alto()}<th class="nome">Clínica</th><th>Como está</th><th class="larga">Contrato</th><th>Pessoas</th><th class="larga">Plano</th><th>Último uso</th><th><span class="so-leitor">Próximo passo</span></th>{/snippet}
+      {#snippet alto()}<th class="nome">Clínica</th><th>Como está</th><th class="larga contrato">Contrato</th><th>Pessoas</th><th class="larga">Plano</th><th>Último uso</th><th><span class="so-leitor">Próximo passo</span></th>{/snippet}
       {#snippet linhas()}
         {#each vistas as { c, p, s } (c.id)}
           <tr class="toca" data-id={c.id} onclick={naLinha((e) => (pop = { q: c.id, de: origemDe(e) }))}>
             <td class="um"><Quem nome={c.nome} sub={nomeDoTipo(c.areas.ids)} fraco={s.nivel === 'fora'} onabre={(e) => (pop = { q: c.id, de: origemDe(e) })} /></td>
             <td class="tres estado"><Saude {s} />{#if c.pedidos.length}<small class="pediu">Pediu {plural(c.pedidos.length, 'recurso', 'recursos')}</small>{/if}</td>
-            <td class="larga">{#if c.situacao === 'implantacao'}<span class="gotas" aria-hidden="true">{#each PASSOS as _, k (k)}<i class={{ cheia: k < c.passo - 1, vez: k === c.passo - 1 }}></i>{/each}</span><small>{c.passo} de 5, {PASSOS[c.passo - 1]!.toLowerCase()}</small>{:else}<span class={['etiqueta', SITUACAO[c.situacao].tom]}>{SITUACAO[c.situacao].t}</span>{/if}</td>
+            <td class="larga contrato">{#if c.situacao === 'implantacao'}<span class="gotas" aria-hidden="true">{#each PASSOS as _, k (k)}<i class={{ cheia: k < c.passo - 1, vez: k === c.passo - 1 }}></i>{/each}</span><small>{c.passo} de 5, {PASSOS[c.passo - 1]!.toLowerCase()}</small>{:else}<span class={['etiqueta', SITUACAO[c.situacao].tom]}>{SITUACAO[c.situacao].t}</span>{/if}</td>
             <td class="dois">{#if p?.usuarios_ate}<span class="cabe">{c.usuarios} de {p.usuarios_ate}<i style:--p={Math.min(1, c.usuarios / p.usuarios_ate)} class={{ cheio: c.usuarios >= p.usuarios_ate }}></i></span>{:else}{c.usuarios}{/if}</td>
             <td class="larga">{c.plano.nome}<small>{reais(precoReal(c, planos))} por mês{c.valor === null ? '' : ', combinado'}</small></td>
             <td class="quatro apagado">{usou(c, agora)}</td>
@@ -162,6 +162,17 @@
     }
     .estado {
       max-width: none;
+    }
+  }
+  /* Notebook: a coluna Como está já diz quem chega e quem parou. O passo de cada uma abre na linha. */
+  @media (min-width: 901px) and (max-width: 1480px) {
+    .contrato {
+      display: none;
+    }
+    .tipo {
+      width: 134px;
+      padding-inline: 12px 4px;
+      text-overflow: ellipsis;
     }
   }
 </style>
