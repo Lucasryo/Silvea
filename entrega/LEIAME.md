@@ -13,9 +13,13 @@ rua ── https (Caddy) ── balanceador (nginx) ── silvea1 e silvea2 ─
 | `troca.sh` | Troca de versão sem parar, e volta sozinha se a nova não ficar de pé |
 | `copia-continua.sh`, `restaura.sh` | A cópia de toda noite, a prova de que ela volta e a volta de verdade |
 | `vigia.sh` | A cada 5 minutos confere tudo e avisa quando algo sai do lugar |
+| `reserva.sh`, `assume.sh`, `volta.sh` | A segunda máquina: nasce, assume, e a antiga volta. Ver Duas máquinas |
+| `celula.sh` | Leva uma clínica para o sistema só dela. Ver Uma clínica no banco só dela |
+| `ensaio-reserva.sh` | Ensaia as duas máquinas: mata a principal com gente gravando e conta o que se perdeu |
 | `ensaio.sh` | Faz tudo isso do zero, com depósito de mentira. O GitHub roda a cada mudança (`ensaio.yml`) |
 | `docker-compose.yml` | O sistema. Sozinho, serve para homologar |
 | `docker-compose.producao.yml`, `Caddyfile`, `Dockerfile.banco`, `pgbackrest.conf` | O que a produção soma: https e cópia contínua |
+| `docker-compose.reserva.yml`, `partida.sh`, `porta.sh`, `replica.sh` | O que as duas máquinas somam: a trava contra duas principais, a porta fechada e o que os roteiros dividem |
 | `nginx.conf` | Divide as pessoas entre os servidores, mantém as telas ao vivo abertas e segura quem chuta senha |
 | `papeis.sh`, `confere.sql` | O papel sem poder com que o servidor entra no banco, e o que uma cópia precisa trazer |
 | `copia.sh`, `testa-copia.sh` | Cópia avulsa num arquivo só, para levar a outro lugar |
@@ -76,7 +80,7 @@ O banco vai primeiro, depois um servidor por vez. Quem está usando não percebe
 
 Se o commit mudou algo nesta pasta, baixe a pasta de novo com o comando do começo e rode `sudo ./instala.sh`. O `.env` fica como está.
 
-**O Postgres** tem correção umas quatro vezes por ano. Troque de madrugada, porque para o sistema por alguns segundos: `docker compose pull banco https balanceador && docker compose up -d`.
+**O Postgres** tem correção umas quatro vezes por ano. Troque de madrugada, porque para o sistema por alguns segundos: `docker compose pull banco https balanceador && docker compose up -d && docker compose restart silvea1 silvea2`. O último passo troca as ligações que o programa tinha com o banco de antes.
 
 Depois da primeira entrega de verdade, escreva em `banco/no-ar` o número da última migração que subiu. Dali para trás o CI barra qualquer edição.
 
@@ -99,5 +103,42 @@ A cópia guarda também o que já foi apagado, por até cinco semanas. Conte iss
 - Aviso `recusei pedidos por lotação` no registro: passou do que a máquina aguenta.
 - O registro não leva nome, texto clínico nem endereço de busca. Mantenha assim ao mudar o `nginx.conf`.
 
-## O que esta entrega não faz
-É uma máquina só: se ela cair, a clínica para até ela voltar ou até a cópia subir em outra. Duas máquinas e banco repetido ao vivo fazem sentido quando houver clínica que não pode esperar uma hora, e o desenho já aceita (`docs/ARQUITETURA.md`).
+## Duas máquinas
+A segunda fica em outro prédio, de preferência de outra empresa, do mesmo tamanho da primeira. Recebe cada gravação na hora e não atende ninguém. Quando sair de uma para duas, e o que cai em cada caso: `docs/ARQUITETURA.md`, Quantas máquinas.
+
+**Criar.** Na principal, `sudo ./reserva.sh prepara <número da reserva>`. O banco reinicia, alguns segundos. Ele gera o `reserva.pacote`, fechado com um código que aparece na tela: leve o arquivo com `scp`, e o código por outro caminho. Na máquina nova, com esta pasta baixada, `sudo ./reserva.sh cria <número da principal>`. Se o provedor também fecha portas pelo painel dele, abra lá a 5433 só entre as duas, nos dois sentidos.
+
+Quem fala com quem: a ligação é cifrada, cada lado confere a chave do outro, há usuário só para isto, e a porta 5433 só responde ao endereço da outra máquina. O Docker abre porta por cima do `ufw`, por isso quem fecha é o `porta.sh`, antes do Docker em toda partida.
+
+| Aconteceu | O que fazer |
+|---|---|
+| A principal caiu e não volta logo | No painel do provedor, confira que ela está **desligada**. Na reserva: `sudo ./assume.sh`. Mude o DNS |
+| A antiga ligou de novo | Nada a temer: o banco dela se recusa a abrir enquanto a outra for a principal. Nela: `sudo ./volta.sh` |
+| Trocar de propósito, para manutenção | Na principal: `sudo ./reserva.sh passa`. Na reserva: `sudo ./assume.sh`. Nada se perde. Desistiu no meio: `sudo ./reserva.sh retoma` |
+| A vigia diz que a reserva não está recebendo | A rede ou a máquina de lá. Ao voltar ela se acerta sozinha, mesmo depois de dias, buscando o que faltou no depósito |
+| Voltou no tempo com `restaura.sh valer` | A reserva ficou com a história de antes. Nela: `sudo ./volta.sh` |
+| Não vai mais ter reserva | `sudo ./reserva.sh desliga` |
+
+**Por que não troca sozinha.** De dentro da reserva, principal morta e rede cortada são a mesma coisa. Se a principal estiver viva e a reserva abrir, as clínicas gravam metade em cada uma, e prontuário partido em dois não se junta. O `assume.sh` pergunta à principal, olha no depósito se ela ainda manda cópia, e pede que alguém escreva que ela está parada. Se responder qualquer sinal de vida, não assume, e não há opção para forçar. Trocar sozinho com segurança pede uma terceira máquina para desempatar: fica para quando dois minutos de gente decidindo custarem mais que ela.
+
+**O que se perdeu.** O `assume.sh` diz a hora da última gravação que chegou. O `volta.sh`, na antiga, dá a conta exata: quantas gravações ela confirmou e a outra não recebeu, e um arquivo `perdidas-...tsv` com clínica, pessoa, ação e hora de cada uma, para alguém refazer. Nesse caso o banco antigo inteiro fica guardado, e a cópia vem para um lugar novo.
+
+**Cuidados.** Cada máquina tem o seu `AVISO_BATIDA`: com o mesmo endereço, uma encobre a falta da outra. A versão nova sobe só na principal, com `./troca.sh`, e a vigia da reserva baixa a mesma. Correção do Postgres: primeiro na reserva, depois na principal. Mudou esta pasta: baixe nas duas. Mudou o `.env` de uma: mude o da outra. Ensaie a troca combinada a cada seis meses.
+
+## Uma clínica no banco só dela
+A célula é o mesmo programa em outra máquina, com um banco que só tem aquela clínica. Vale por contrato ou por tamanho (`docs/ARQUITETURA.md`). O endereço dela não muda, e nada no roteamento geral muda: uma linha de DNS com o nome da clínica vale mais que a linha `*`, e o endereço passa a apontar para a célula.
+
+1. **DNS da célula:** `celula1.seudominio`, `www.celula1.seudominio` e `*.celula1.seudominio`, do tipo A, para a máquina nova. O painel dela fica em `painel.celula1.seudominio`.
+2. **Instalar:** a pasta, `sudo ./instala.sh`, com `celula1.seudominio` no domínio e um **balde de cópias só dela**. Fixe em `SILVEA_IMAGEM` o mesmo commit do sistema geral.
+3. **Cofre:** no `.env` da célula, `SILVEA_COFRE=<a nova>,<a do sistema geral>`, e `docker compose up -d`. A segunda abre os segredos que a clínica já tinha guardado. Isto leva a chave geral para a célula: só faça em máquina nossa. Em máquina da clínica, deixe só a nova, e cada pessoa liga de novo o segundo fator e o certificado.
+4. **Parar de gravar:** no painel geral, suspenda a clínica com o motivo. Ela segue lendo tudo. Baixe antes o prazo do DNS dela para 60 segundos.
+5. **Levar:** no sistema geral, `sudo ./celula.sh tira lumiar | ssh celula 'cd /opt/silvea && sudo ./celula.sh poe lumiar.seudominio'`. Uma foto só, cada tabela conferida linha por linha do outro lado. Se algo faltar, nada é gravado.
+6. **Virar:** no painel da célula, reative a clínica. No DNS, crie `lumiar.seudominio` do tipo A para a célula. O certificado nasce no primeiro acesso.
+7. **Depois:** a clínica continua suspensa no geral, como garantia. O prazo para apagar lá está no contrato, e quem apaga é uma pessoa.
+
+Para voltar atrás antes de alguém gravar na célula: apague a linha de DNS e reative no geral. A sessão de cada pessoa vai junto: ninguém precisa entrar de novo por causa da mudança.
+
+Antes de a célula virar rotina, faltam duas coisas no programa: o painel geral saber que a clínica mora em outra máquina, para não mostrá-la como suspensa, e juntar a situação das células numa tela só. Com uma ou duas, dá para viver sem.
+
+## A IA e o ouvido
+A IA é um fornecedor atrás de uma porta trocável: `SILVEA_IA_CHAVE` e `SILVEA_IA_MODELO`. O ouvido, que transforma som em texto, é um `whisper-server` nosso, em `SILVEA_OUVIDO`. Ele pode morar em máquina própria, e deve, assim que alguém usar de verdade: transcrever ocupa o processador inteiro e deixaria a agenda lenta. O endereço precisa ser da rede particular entre as duas máquinas, ou `https`: o que passa ali é consulta gravada. Se ele cair, só o ditado gravado para.

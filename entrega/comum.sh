@@ -18,6 +18,8 @@ no_banco() { docker compose exec -T banco psql -qAtX -v ON_ERROR_STOP=1 -U silve
 # Anota no banco o que aconteceu aqui, para o painel mostrar. Nunca derruba quem chamou.
 #   marca <copia|prova|vigia|troca> <true|false> [detalhe] [numero]
 marca() {
+  # O banco da reserva só lê: quem conta dela é a principal.
+  case $(papel) in reserva | parada) return 0 ;; esac
   local detalhe=${3:-}
   no_banco -v nome="$1" -v certo="$2" -v detalhe="${detalhe:0:900}" -v numero="${4:-}" >/dev/null 2>&1 <<'SQL' || true
 insert into plataforma_marcas (nome, quando, certo, detalhe, numero)
@@ -25,7 +27,25 @@ values (:'nome', now(), :'certo', nullif(:'detalhe', ''), nullif(:'numero', ''):
 on conflict (nome) do update set quando = excluded.quando, certo = excluded.certo, detalhe = excluded.detalhe, numero = excluded.numero;
 SQL
 }
+# O que a máquina sabe de si e o banco não: o painel mostra quando o disco enche.
+anota_medida() {
+  case $(papel) in reserva | parada) return 0 ;; esac
+  no_banco -c "insert into plataforma_maquina (nome, numero) values ('$1', $2) on conflict (nome) do update set numero = excluded.numero, quando = now()" >/dev/null 2>&1 || true
+}
+# Com duas máquinas, cada uma sabe quem é: principal, reserva ou parada. Sem par, `unica`.
+papel() { cat replica/papel 2>/dev/null || echo unica; }
+na_principal() {
+  case $(papel) in unica | principal) ;; *) para "isto se faz na principal, e esta máquina está como $(papel). Veja ./reserva.sh estado" ;; esac
+}
 guarda() { docker compose exec -T -u postgres banco pgbackrest --stanza=silvea "$@"; }
+
+# Um quarto da memória para o banco, e a conta de quanto o sistema guarda em volta dele.
+mede_memoria() {
+  local mb; mb=$(awk '/MemTotal/ { print int($2 / 1024) }' /proc/meminfo)
+  [ "$mb" -ge 3500 ] || para "a máquina tem $mb MB de memória. O mínimo é 4 GB, e o certo é 8."
+  [ "$mb" -ge 7500 ] || diz "Aviso: $mb MB de memória. Serve para começar, mas o certo é 8 GB."
+  [ -n "$(pega BANCO_MEMORIA)" ] || { poe BANCO_MEMORIA "$((mb / 4))MB"; poe BANCO_CACHE "$((mb * 5 / 8))MB"; }
+}
 
 # Um de cada vez: a cópia da noite não pode encontrar uma troca de versão no meio.
 tranca() {

@@ -3,6 +3,7 @@
 # A senha é digitada aqui e não fica no histórico do terminal.
 set -euo pipefail
 . "$(dirname "$0")/comum.sh"
+na_principal
 email=${1:?diga o e-mail}; nome=${2:?diga o nome}
 if [ -t 0 ]; then
   read -rsp "Senha, 14 letras ou mais: " a; echo; read -rsp "De novo: " b; echo

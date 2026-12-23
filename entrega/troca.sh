@@ -6,6 +6,7 @@
 set -euo pipefail
 . "$(dirname "$0")/comum.sh"
 qual=${1:?diga o commit, ou volta}
+na_principal
 tranca 600
 atual=$(pega SILVEA_IMAGEM)
 if [ "$qual" = volta ]; then

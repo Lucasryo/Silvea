@@ -1,0 +1,14 @@
+# Duas máquinas: soma aos outros dois. As duas usam este mesmo arquivo, e quem manda é a pasta `replica`.
+# Quem o liga é o reserva.sh, pelo COMPOSE_FILE do .env.
+services:
+  banco:
+    entrypoint: [bash, /partida.sh]
+    environment:
+      # O que a principal guarda para uma reserva desligada. Passou disto, solta: o disco dela vale mais.
+      REPLICA_GUARDA: ${REPLICA_GUARDA:-8GB}
+    extra_hosts: ["outra:${REPLICA_OUTRA:?falta no .env}"]
+    # O Docker abre porta por cima do ufw. Quem fecha para todo mundo menos a outra máquina é o porta.sh.
+    ports: ["${REPLICA_ESCUTA:-0.0.0.0}:${REPLICA_PORTA:-5433}:5432"]
+    volumes:
+      - ./partida.sh:/partida.sh:ro
+      - ./replica:/etc/silvea:ro

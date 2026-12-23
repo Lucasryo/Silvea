@@ -1,6 +1,7 @@
 name: Ensaio
 
 # Monta as imagens de verdade e ensaia a produção inteira: instalar, https, trocar de versão, copiar e voltar.
+# Ao lado, em outra máquina e ao mesmo tempo, o ensaio da reserva: mata a principal, assume e traz a antiga de volta.
 # Sem isto, imagem que não monta só apareceria no dia de publicar.
 on:
   push:
@@ -18,9 +19,15 @@ permissions:
 
 jobs:
   ensaio:
-    name: Do zero ao ar
+    name: ${{ matrix.nome }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nome: Do zero ao ar, roteiro: ensaio.sh }
+          - { nome: A reserva assume, roteiro: ensaio-reserva.sh }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
@@ -34,4 +41,4 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - run: docker build --load -t silvea-banco:ensaio -f entrega/Dockerfile.banco entrega
-      - run: sudo entrega/ensaio.sh silvea:ensaio silvea-banco:ensaio
+      - run: sudo entrega/${{ matrix.roteiro }} silvea:ensaio silvea-banco:ensaio

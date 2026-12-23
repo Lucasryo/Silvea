@@ -96,6 +96,14 @@ jobs:
           psql "$SILVEA_BANCO" -q -v ON_ERROR_STOP=1 -f ../banco/exemplo-historia.sql
           psql "$SILVEA_BANCO" -q -v ON_ERROR_STOP=1 -f ../banco/exemplo-painel.sql
 
+      - name: Uma clínica vai para o banco só dela
+        env: { DE: "postgres://silvea_admin:dev@localhost/zero", PARA: "postgres://silvea_admin:dev@localhost/celula" }
+        run: |
+          psql "$DATABASE_URL" -c 'create database celula'
+          SILVEA_BANCO="$PARA" target/release/silvea migrar
+          SILVEA_BANCO_DONO="$DE" ../entrega/celula.sh tira lumiar | SILVEA_BANCO_DONO="$PARA" ../entrega/celula.sh poe lumiar.exemplo.com.br
+          test "$(psql "$PARA" -Atc 'select count(*) || min(dominio) from clinicas')" = 1lumiar.exemplo.com.br
+
       - name: Por cima do banco de antes
         env:
           SILVEA_BANCO: "postgres://silvea_admin:dev@localhost/antes"

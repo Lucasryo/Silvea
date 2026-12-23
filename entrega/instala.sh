@@ -59,11 +59,7 @@ ajustes() {
   gera SENHA_DONO 24; gera SENHA_SERVIDOR 24; gera SILVEA_COFRE 32; gera COPIA_CHAVE 32
   poe SILVEA_COOKIE_SEGURO true
   case $(pega COMPOSE_FILE) in *producao*) ;; *) poe COMPOSE_FILE docker-compose.yml:docker-compose.producao.yml ;; esac
-  # Um quarto da memória para o banco, e a conta de quanto o sistema guarda em volta dele.
-  local mb; mb=$(awk '/MemTotal/ { print int($2 / 1024) }' /proc/meminfo)
-  [ "$mb" -ge 3500 ] || para "a máquina tem $mb MB de memória. O mínimo é 4 GB, e o certo é 8."
-  [ "$mb" -ge 7500 ] || diz "Aviso: $mb MB de memória. Serve para começar, mas o certo é 8 GB."
-  [ -n "$(pega BANCO_MEMORIA)" ] || { poe BANCO_MEMORIA "$((mb / 4))MB"; poe BANCO_CACHE "$((mb * 5 / 8))MB"; }
+  mede_memoria
 }
 
 confere_endereco() {
@@ -123,7 +119,6 @@ WantedBy=timers.target
 F
 }
 tarefas() {
-  diz "5 de 5. Tarefas que rodam sozinhas."
   unidade copia "*-*-* 02:10:00 America/Sao_Paulo" "copia-continua.sh"
   unidade prova "Sun *-*-* 05:20:00 America/Sao_Paulo" "restaura.sh prova"
   unidade vigia "*:0/5" "vigia.sh"
@@ -131,11 +126,21 @@ tarefas() {
   systemctl enable -q --now silvea-copia.timer silvea-prova.timer silvea-vigia.timer
 }
 
+# A reserva usa só um pedaço daqui: preparar a máquina, e depois a vigia. Quando assume, liga as tarefas todas.
+case ${1:-} in
+  maquina) maquina; exit 0 ;;
+  vigia) unidade vigia "*:0/5" "vigia.sh"; systemctl daemon-reload; systemctl enable -q --now silvea-vigia.timer
+    systemctl disable -q --now silvea-copia.timer silvea-prova.timer 2>/dev/null || true; exit 0 ;;
+  tarefas) tarefas; exit 0 ;;
+esac
+na_principal
+
 # O ensaio roda numa máquina que já tem Docker e não pode mexer nela.
 [ "${ENSAIO:-}" = 1 ] || maquina
 ajustes
 confere_endereco
 sobe
+diz "5 de 5. Tarefas que rodam sozinhas."
 [ "${ENSAIO:-}" = 1 ] || tarefas
 d=$(pega SILVEA_DOMINIO)
 diz "" "No ar: https://$d e https://painel.$d" "" \

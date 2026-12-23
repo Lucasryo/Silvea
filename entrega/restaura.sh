@@ -10,6 +10,7 @@ modo=${1:-}; quando=${2:-}
 case $modo in prova | valer) ;; *) para "diga prova ou valer. Veja o começo deste arquivo." ;; esac
 alvo=()
 [ -z "$quando" ] || alvo=(--type=time "--target=$quando" --target-action=promote)
+na_principal
 tranca 3600
 
 # Espera o banco terminar de repor tudo e abrir para escrita.
@@ -73,4 +74,5 @@ date +%s >.ultima-copia
 marca copia true full
 marca prova true
 diz "No ar com o banco da cópia. O anterior continua guardado no volume $antigo."
+[ "$(papel)" != principal ] || diz "A reserva ficou com a história de antes. Rode ./volta.sh nela, para copiar de novo."
 diz "Quando tiver certeza de que não precisa dele: docker volume rm $antigo"
