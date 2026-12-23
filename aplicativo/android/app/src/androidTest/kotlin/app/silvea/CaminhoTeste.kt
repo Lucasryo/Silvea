@@ -1,84 +1,82 @@
 package app.silvea
 
-import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.hasScrollToNodeAction
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.performTextInput
+import android.content.Intent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import java.io.File
 import java.util.regex.Pattern
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Rule
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
  * O caminho inteiro num celular simulado, contra o servidor de exemplo de verdade: achar a clínica, entrar, ver o dia,
- * atender, imprimir e sair. Roda no GitHub. As imagens de cada passo saem com o resultado.
+ * atender, imprimir e sair. Olha e toca só por fora, como uma pessoa: o relógio do aplicativo anda sozinho. Roda no GitHub. As imagens de cada passo saem com o resultado.
  */
 @RunWith(AndroidJUnit4::class)
 class CaminhoTeste {
-    @get:Rule val app = createAndroidComposeRule<Porta>()
     private val celular = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-    private val fotos = File(InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir(null), "passos").apply { mkdirs() }
+    private val casa = InstrumentationRegistry.getInstrumentation().targetContext
+    private val fotos = File(casa.getExternalFilesDir(null), "passos").apply { mkdirs() }
     private var n = 0
 
     private fun foto(nome: String) {
         celular.waitForIdle(1500)
         celular.takeScreenshot(File(fotos, "%02d-$nome.png".format(++n)))
     }
-    /** O que está na tela da Silvea, por dentro do aplicativo. */
     private fun acha(s: BySelector, espera: Long = 30_000): UiObject2 {
         val o = celular.wait(Until.findObject(s), espera)
-        if (o == null) foto("nao-achei")
+        if (o == null) {
+            foto("nao-achei")
+            celular.dumpWindowHierarchy(File(fotos, "nao-achei.xml"))
+        }
         assertNotNull("não achei $s", o)
         return o
     }
-    private fun espera(texto: String, tempo: Long = 30_000) =
-        app.waitUntil(tempo) { app.onAllNodesWithText(texto, substring = true).fetchSemanticsNodes().isNotEmpty() }
+    private fun toca(s: BySelector, espera: Long = 30_000) = acha(s, espera).click()
+    private val entrar = By.text("Entrar").clazz("android.widget.Button")
+    private val dia = By.textContains("pela frente")
+    private val continuar = By.descStartsWith("Continuar com")
 
     @Test fun doComecoAoFim() {
-        espera("Em que clínica")
+        casa.startActivity(Intent(casa, Porta::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        acha(By.textContains("Em que clínica"))
         foto("clinica")
-        app.onNodeWithTag("clinica").performTextInput("lumiar")
-        app.onNodeWithText("Continuar").performClick()
+        acha(By.clazz("android.widget.EditText")).text = "lumiar"
+        toca(By.text("Continuar"))
 
         // A entrada é a tela de sempre.
-        acha(By.text("Entrar").clazz("android.widget.Button"), 60_000)
+        acha(entrar, 60_000)
         val campos = celular.findObjects(By.clazz("android.widget.EditText"))
         campos[0].text = "marina@lumiar.exemplo"
         campos[1].text = "silvea-exemplo"
         foto("entrar")
-        acha(By.text("Entrar").clazz("android.widget.Button")).click()
+        toca(entrar)
 
         // O dia nativo aparece por cima, com quem já está com ela.
-        espera("pela frente", 60_000)
-        app.onNode(hasContentDescription("Continuar com", substring = true)).assertExists()
+        acha(dia, 60_000)
+        acha(continuar)
         foto("dia")
 
         // Tudo de Hoje e de volta, pelo gesto de voltar do aparelho.
-        app.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Ver tudo de hoje"))
-        app.onNodeWithText("Ver tudo de hoje").performClick()
+        val tudo = By.text("Ver tudo de hoje")
+        acha(By.scrollable(true)).scrollUntil(Direction.DOWN, Until.hasObject(tudo))
+        toca(tudo)
         acha(By.textContains("Seu dia"))
         foto("tudo-de-hoje")
         celular.pressBack()
-        espera("pela frente")
+        acha(dia)
 
         // Atender abre a consulta de verdade.
-        app.onNode(hasContentDescription("Continuar com", substring = true)).performClick()
+        if (!celular.hasObject(continuar)) acha(By.scrollable(true)).scrollUntil(Direction.UP, Until.hasObject(continuar))
+        toca(continuar)
         val evolucao = acha(By.clazz("android.widget.EditText").desc(Pattern.compile("Evolução.*")))
         foto("consulta")
         evolucao.click()
@@ -87,22 +85,22 @@ class CaminhoTeste {
 
         // Pela barra, a agenda e o papel dela. O PDF abre no aplicativo.
         if (celular.wait(Until.findObject(By.text("Agenda")), 5_000) == null) celular.pressBack()
-        acha(By.text("Agenda")).click()
-        acha(By.desc(Pattern.compile("Ver: .*"))).click()
-        acha(By.text("Imprimir a agenda")).click()
-        acha(By.text("Abrir, imprimir ou guardar").enabled(true), 60_000).click()
-        espera("folha", 60_000)
-        app.onNodeWithText("Imprimir").assertExists()
+        toca(By.text("Agenda"))
+        toca(By.desc(Pattern.compile("Ver: .*")))
+        toca(By.text("Imprimir a agenda"))
+        toca(By.text("Abrir, imprimir ou guardar").enabled(true), 60_000)
+        acha(By.textContains("folha"), 60_000)
+        acha(By.text("Imprimir"))
         foto("papel")
-        app.onNodeWithText("Fechar").performClick()
+        toca(By.text("Fechar"))
         celular.pressBack()
 
         // Sair vale para os dois lados: o dia some junto.
-        acha(By.text("Eu")).click()
+        toca(By.text("Eu"))
         foto("eu")
-        acha(By.text("Sair")).click()
-        acha(By.text("Entrar").clazz("android.widget.Button"), 60_000)
+        toca(By.text("Sair"))
+        acha(entrar, 60_000)
         foto("saiu")
-        assertNull(celular.findObject(By.textContains("pela frente")))
+        assertTrue(celular.wait(Until.gone(dia), 5_000))
     }
 }

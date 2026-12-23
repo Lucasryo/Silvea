@@ -99,8 +99,6 @@ dependencies {
     debugImplementation(platform(libs.compose.bom))
     debugImplementation(libs.compose.teste.manifesto)
 
-    androidTestImplementation(platform(libs.compose.bom))
-    androidTestImplementation(libs.compose.teste)
     androidTestImplementation(libs.ext.junit)
     androidTestImplementation(libs.uiautomator)
 }
