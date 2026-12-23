@@ -311,14 +311,20 @@ mod testes {
     #[test]
     fn guarda_a_resposta_com_as_palavras_da_pergunta() {
         let p = da_area("veterinaria");
-        let r = confere(p, &dadas(json!({ "notou": "  Manca da pata  ", "come": "menos", "peso": 5.2, "bebe": null,
-            "outros_animais": " ", "objetivo": "emagrecer" })))
+        let r = confere(
+            p,
+            &dadas(json!({ "notou": "  Manca da pata  ", "come": "menos", "peso": 5.2, "bebe": null,
+            "outros_animais": " ", "objetivo": "emagrecer" })),
+        )
         .unwrap();
         assert_eq!(r.len(), 3, "{r:?}");
         assert!(disse_o_motivo(p, &r) && !disse_o_motivo(p, &dadas(json!({ "peso": 5 }))));
         let l = por_escrito(p, &r);
         assert_eq!(l[0]["resposta"], "Manca da pata");
-        assert_eq!((&l[1]["pergunta"], &l[1]["resposta"]), (&json!("Como está comendo?"), &json!("Menos que o normal")));
+        assert_eq!(
+            (&l[1]["pergunta"], &l[1]["resposta"]),
+            (&json!("Como está comendo?"), &json!("Menos que o normal"))
+        );
         assert_eq!(l[2]["resposta"], "5,2 kg");
     }
 

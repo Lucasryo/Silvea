@@ -71,10 +71,8 @@ const CFP_13: Norma = norma(
     "Resolução CFP 13/2022",
     "https://abmes.org.br/public/arquivos/legislacoes/Resolucao-CFP-013-2022-06-15.pdf",
 );
-const CFN_306: Norma = norma(
-    "Resolução CFN 306/2003",
-    "https://cfn.org.br/wp-content/uploads/resolucoes/Res_306_2003.htm",
-);
+const CFN_306: Norma =
+    norma("Resolução CFN 306/2003", "https://cfn.org.br/wp-content/uploads/resolucoes/Res_306_2003.htm");
 const COFFITO_414: Norma = norma(
     "Resolução COFFITO 414/2012",
     "https://www.normasbrasil.com.br/norma/resolucao-414-2012_240928.html",
@@ -91,22 +89,15 @@ const COFFITO_464: Norma = norma(
     "Resolução COFFITO 464/2016",
     "https://www.normasbrasil.com.br/norma/resolucao-464-2016_324103.html",
 );
-const CFFA_645: Norma = norma(
-    "Resolução CFFa 645/2021",
-    "https://www.normasbrasil.com.br/norma/resolucao-645-2021_425791.html",
-);
-const LEI_13643: Norma = norma(
-    "Lei 13.643/2018",
-    "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13643.htm",
-);
-const CODIGO_CIVIL: Norma = norma(
-    "Código Civil, artigo 20",
-    "https://www.planalto.gov.br/ccivil_03/leis/2002/l10406compilada.htm",
-);
+const CFFA_645: Norma =
+    norma("Resolução CFFa 645/2021", "https://www.normasbrasil.com.br/norma/resolucao-645-2021_425791.html");
+const LEI_13643: Norma =
+    norma("Lei 13.643/2018", "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13643.htm");
+const CODIGO_CIVIL: Norma =
+    norma("Código Civil, artigo 20", "https://www.planalto.gov.br/ccivil_03/leis/2002/l10406compilada.htm");
 
-const GENTE: &[&str] = &[
-    "medica", "odonto", "nutricao", "fisioterapia", "fono", "terapia_ocupacional", "estetica", "podologia",
-];
+const GENTE: &[&str] =
+    &["medica", "odonto", "nutricao", "fisioterapia", "fono", "terapia_ocupacional", "estetica", "podologia"];
 const NUTRI: &[&str] = &["nutricao"];
 const VET: &[&str] = &["veterinaria"];
 const PSI: &[&str] = &["psicologia"];
@@ -140,8 +131,10 @@ macro_rules! sigilo {
 macro_rules! identifica {
     ($titulo:literal, $quem:literal) => {
         concat!(
-            "1. Identificação\nTítulo: ", $titulo,
-            "\nPessoa atendida: [nome do paciente]\nQuem pediu: [quem pediu]\nFinalidade: [finalidade]\n", $quem,
+            "1. Identificação\nTítulo: ",
+            $titulo,
+            "\nPessoa atendida: [nome do paciente]\nQuem pediu: [quem pediu]\nFinalidade: [finalidade]\n",
+            $quem,
             ": [profissional], [registro]\n\n"
         )
     };

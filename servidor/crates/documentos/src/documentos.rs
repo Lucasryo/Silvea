@@ -764,7 +764,12 @@ pub async fn papel(State(app): State<App>, Quem(s): Quem, Caminho(id): Caminho<U
         let em = papel::escrita::em_momento(em.to_offset(partes.casa.agora.offset()));
         t.assinam.clear();
         t.secoes.push(papel::Secao {
-            titulo: if partes.tutor.is_some() { "Assinatura do responsável pelo animal" } else { "Assinatura do paciente" }.into(),
+            titulo: if partes.tutor.is_some() {
+                "Assinatura do responsável pelo animal"
+            } else {
+                "Assinatura do paciente"
+            }
+            .into(),
             texto: format!(
                 "Assinado por {nome} no celular, em {em}.\nRegistro: {}",
                 l.paciente_resumo.as_deref().unwrap_or_default()

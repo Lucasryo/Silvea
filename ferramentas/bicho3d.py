@@ -352,12 +352,12 @@ def orgaos(h):
     M.poe([(488, 462, 2, 10, 10, 10), (478, 430, 2, 9.5, 10, 10), (496, 402, 6, 9, 9, 9), (530, 390, 8, 8, 8, 8), (584, 384, 6, 7, 7, 7)], 5); M.poe([(476, 470, 14, 10, 10, 10), (484, 438, 16, 9, 9, 9), (510, 430, 18, 7, 7, 7)], 4); M.poe([(490, 440, -16, 9, 9, 9), (446, 424, -10, 7.5, 7.5, 7.5), (420, 414, -8, 7, 7, 7)], 4)
     M.poe([(478, 490, 36, 2, 2, 2), (508, 520, 41, 2, 2, 2), (536, 556, 34, 2, 2, 2)], 5, tira=True); O['coracao'] = M
     # pulmoes: o que sobra da gaiola, tirando o coracao e a cupula do diafragma
-    M = N((330, 790), (330, 610), 100); forro(M, 7); cora(M, 6, 4, True); M.bola((782, 512, 0), (120, 158, 176), (0, 0, 1), 5, True); x, y, z = M.eixos(); meio = 9 - np.abs(x + np.where(y > 470, -2, 0)); M.f = np.maximum(M.f, meio.astype('f4')); M.f = np.maximum(M.f, (y - (574 - np.maximum(0, z - 560) * .5)).astype('f4'))
+    M = N((262, 790), (270, 610), 100); forro(M, 7); cora(M, 6, 4, True); M.bola((782, 512, 0), (120, 158, 176), (0, 0, 1), 5, True); x, y, z = M.eixos(); meio = 9 - np.abs(x + np.where(y > 470, -2, 0)); M.f = np.maximum(M.f, meio.astype('f4')); M.f = np.maximum(M.f, (y - (574 - np.maximum(0, z - 560) * .5)).astype('f4'))
     abre(M, 9)
     for l in (1, -1):
         M.poe([(520, 372, 96 * l, 30, 3.2, 3.2), (548, 460, 100 * l, 30, 3.2, 3.2), (560, 590, 96 * l, 40, 3.2, 3.2)], 3, tira=True, lado=(1, 0, 0))
         M.poe([(436, 560, 86 * l, 26, 3, 3), (476, 480, 98 * l, 24, 3, 3), (545, 452, 98 * l, 24, 3, 3)], 3, tira=True, lado=(1, 0, 0))
-    M.poe([(330, 420, 0, 7, 7, 7), (400, 420, 0, 7, 7, 7), (470, 424, 0, 7, 7, 7)], 3); O['pulmao'] = M
+    M.poe([(276, 292, 0, 7, 8, 8), (306, 346, 0, 7, 8, 8), (346, 400, 0, 7, 8, 8), (400, 424, 0, 7, 8, 8), (470, 426, 0, 7, 7, 7)], 3); O['pulmao'] = M
     # figado: por tras do diafragma, maior do lado direito
     M = N((590, 760), (380, 590), 90); M.bola((640, 498, -40), (46, 70, 44), (0, 0, 1)); M.bola((636, 510, 34), (42, 60, 32), (0, 0, 1), 14); M.bola((622, 526, 0), (50, 52, 28), (0, 0, 1), 16); M.bola((694, 436, -44), (26, 36, 42), (0, .3, 1), 18); M.bola((666, 556, 6), (52, 22, 34), (0, 0, 1), 16)
     F = N((590, 760), (380, 590), 90); F.bola((778, 510, 0), (112, 152, 168), (0, 0, 1)); G = N((590, 760), (380, 590), 90); forro(G, 6); M.f = np.maximum(np.maximum(M.f, F.f), G.f); M.bola((738, 505, 20), (70, 66, 60), (0, 0, 1), 10, True); abre(M, 6)
@@ -394,6 +394,7 @@ def a_vista(M, esp, s):
     if s >= 4.5: return
     O = esqueleto(esp); mais = 5.5 if s < 2 else 4.5 if s < 3 else 3.2
     for n, l in O.items():
+        if n[:7] == 'costela' and int(n[7:]) > 8: l = [('poe', l[0][1][:9 if int(n[7:]) < 11 else 8], l[0][2])]
         if n[:7] == 'costela' or n[0] in 'TL' and n[1:].isdigit() or n in ('S1', 'S2'): molda(M, l[:2] if n[0] in 'TLS' else l, mais - {'costela11': .8, 'costela12': 2., 'costela13': 3.5}.get(n, 0), 11.)
         elif n in ('escapula', 'bacia'): molda(M, l[:2], mais - 1.5, 14.)
 
@@ -492,7 +493,7 @@ def segue(v, F, A, B, n=10):
         d, g = amostra(C, w); g /= np.maximum(1e-6, np.linalg.norm(g, axis=1))[:, None]; e = P @ w - w; e -= (e * g).sum(1)[:, None] * g; m = np.clip((np.linalg.norm(w - v0, axis=1) - 4) / 12, 0, 1) * .35; v = w + e * m[:, None]; v[b, 0] = 0
     return v
 
-def tudo(esp, h=2.5, faces=(20000, 19000, 23000), saida=None):
+def tudo(esp, h=2.5, faces=(26000, 21000, 25000), saida=None):
     from scipy.ndimage import gaussian_filter
     saida = Path(saida or AQUI.parent / 'web/src/areas/animal/corpo/modelo'); saida.mkdir(parents=True, exist_ok=True); pele = {'cao': pele_cao, 'gato': pele_gato}[esp]; print(esp, flush=True)
     C = {}

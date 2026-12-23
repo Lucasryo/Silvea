@@ -808,7 +808,11 @@ async fn mudar_o_tipo_muda_a_clinica_na_hora(dono: PgPool) {
     let rota = format!("/plataforma/clinicas/{id}/areas");
     let v = json!({ "areas": ["nutricao"], "jeito": "sozinho", "versao": 2 });
     let r = b.pede_cru("painel", Some(&c), "PUT", &rota, Some(v)).await.2;
-    assert_eq!((&r["jeito"], &r["versao"], &eu(0).await["jeito"]), (&json!("sozinho"), &json!(3), &json!("sozinho")), "{r}");
+    assert_eq!(
+        (&r["jeito"], &r["versao"], &eu(0).await["jeito"]),
+        (&json!("sozinho"), &json!(3), &json!("sozinho")),
+        "{r}"
+    );
     let r = muda(json!(["nutricao", "medica"]), 3).await.1;
     assert_eq!((&r["jeito"], &r["versao"]), (&json!("sozinho"), &json!(4)), "{r}");
 

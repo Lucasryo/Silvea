@@ -10,7 +10,8 @@
 | 6 | Painel da Silvea: recursos por clínica, por plano e aos poucos, cobrança, saúde do sistema, equipe e recados às clínicas | pronta |
 | 7 | Console de operação: visão geral, erros agrupados, registros ao vivo, caminhos e versões, alertas com incidente e página de situação, auditoria com selo, acessos, papéis e chaves de leitura | pronta. Falta ligar um canal e um Grafana de verdade |
 | 8 | Outras áreas (nutrição, veterinária, psicologia, fisioterapia, estética, vacinas), vigilância em dia, ligações da clínica com API aberta, painel financeiro, administrativo, operacional e de desenvolvedor, segunda máquina com o banco repetido | pronta. As fichas de cada área pedem leitura de profissional |
-| 9 | O que depende de contrato: WhatsApp oficial, e-mail, convênio (TISS), SNCR. O banco fica por último, por decisão do cliente | WhatsApp preparado, o resto espera |
+| 9 | Um sistema para cada profissão, escolhido na venda: menu, Hoje, consulta, documentos e pré-consulta próprios; peças em 3D da nutrição e da veterinária; grupos, empresas, cirurgia, prevenção, relações e para casa | em andamento |
+| 10 | O que depende de contrato: WhatsApp oficial, e-mail, convênio (TISS), SNCR. O banco fica por último, por decisão do cliente | WhatsApp preparado, o resto espera |
 
 ## O que depende de contrato ou decisão
 - **WhatsApp:** conta oficial. Até lá a mensagem fica pronta e a pessoa abre a conversa com um toque.

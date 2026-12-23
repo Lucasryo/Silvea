@@ -158,8 +158,8 @@
   }
   const curta = (r: Resposta | null): string => (!r ? 'Sem resposta' : [DIZ[r.vale], r.nota, r.quem, r.ate && diaCurto(r.ate)].filter(Boolean).join(', '));
   const diz = $derived(new Map(v ? itensDe(v.roteiro).map((i) => [i.id, i.texto]) : []));
-  const conta = (s: { sim: number; nao: number; nao_se_aplica: number; sem_resposta: number }): string =>
-    [s.sem_resposta ? `${s.sem_resposta === 1 ? 'falta' : 'faltam'} ${s.sem_resposta}` : '', s.nao ? `${s.nao} a acertar` : '', s.sim ? `${s.sim} ${s.sim === 1 ? 'certo' : 'certos'}` : '', s.nao_se_aplica ? `${s.nao_se_aplica} fora` : ''].filter(Boolean).join(', ');
+  const conta = (s: { sim: number; nao: number; sem_resposta: number }): string =>
+    [s.sem_resposta ? `${s.sem_resposta === 1 ? 'falta' : 'faltam'} ${s.sem_resposta}` : '', s.nao ? `${s.nao} a acertar` : '', s.sim ? `${s.sim} ${s.sim === 1 ? 'certo' : 'certos'}` : ''].filter(Boolean).join(', ') || 'não se aplica';
   const ESCOLHAS: Vale[] = ['nao', 'nao_se_aplica', 'sim'];
 </script>
 
@@ -242,7 +242,7 @@
     </div>
   </div>
 
-  {#if vez && !digita}<div class="doca sem-papel" role="group" aria-label="Resposta do item">{@render escolhas(vez)}</div>{/if}
+  {#if vez && !digita}<div class="doca doca-da-visita sem-papel" role="group" aria-label="Resposta do item">{@render escolhas(vez)}</div>{/if}
 {/if}
 
 {#snippet parte(g: { id: string; nome: string; itens: { id: string }[] }, i: number)}
@@ -515,6 +515,11 @@
     }
     .volta {
       flex: 1 1 0;
+      justify-content: flex-start;
+    }
+    /* O recado sobe: em cima dos botões, ele seguraria a próxima resposta. */
+    :global(body:has(.doca-da-visita) .recado:not(.alto)) {
+      bottom: calc(150px + env(safe-area-inset-bottom)) !important;
     }
     .topo > .cresce {
       display: none;

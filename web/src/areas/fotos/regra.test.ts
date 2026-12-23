@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { entre, par, recorte, sugestoes } from './regra';
+import { diaDoArquivo, dizCada, entre, par, recorte, sugestoes } from './regra';
 
 it('começa pela primeira contra a mais nova', () => {
   const f = { anexo_id: 'a', feito_em: '2026-01-01', titulo: '', atendimento_id: null };
@@ -15,4 +15,12 @@ it('recorta o meio na proporção da anterior', () => {
 });
 it('não sugere a série que já existe', () => {
   expect(sugestoes(['podologia'], [{ serie: 'planta do pe direito', fotos: [] }])).toEqual(['Planta do pé esquerdo', 'Unhas do pé direito', 'Unhas do pé esquerdo']);
+});
+it('acha o dia da foto que veio da galeria', () => {
+  const h = '2026-12-21';
+  expect([diaDoArquivo('IMG_20260914_101010.jpg', h, h), diaDoArquivo('IMG-20261102-WA0003.jpg', h, h), diaDoArquivo('foto 14-09-2026.jpg', h, h), diaDoArquivo('IMG_2034.jpg', '2026-10-02', h), diaDoArquivo('IMG_20270101.jpg', '2027-01-01', h)]).toEqual(['2026-09-14', '2026-11-02', '2026-09-14', '2026-10-02', h]);
+});
+it('duas do mesmo dia não ficam iguais na escolha', () => {
+  const f = (feito_em: string) => ({ anexo_id: 'a', feito_em, titulo: '', atendimento_id: null });
+  expect(dizCada([f('a'), f('b'), f('b')], (d) => d)).toEqual(['a', 'b, 1ª', 'b, 2ª']);
 });

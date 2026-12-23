@@ -305,7 +305,7 @@
         <span class="cresce"><b class="corta">{alta(diaLongo(doDia(passos[0].quando)).split(', ')[1]!)}</b><small class="corta">{ultima?.marcas[0] ? `${nomeDaMarca(ultima.marcas[0])}, dor ${ultima.marcas[0].forca}` : (passos[0].resumo ?? `Com ${passos[0].profissional ?? ''}`)}</small></span>
       </button>
     {:else}<div class="cel"><span><b>Primeira vez aqui</b><small>Sem {pal.ato} anterior</small></span></div>{/if}
-    {#if contou}<button class={['cel', { contou: contou.situacao === 'enviada' }]} onclick={(e) => (pop = { q: 'contou', de: origemDe(e) })}><span class="cresce"><b class="corta">Contou antes de chegar</b><small class="corta">{contou.respostas?.conta || contou.respostas?.motivo || 'Toque para ler'}</small></span></button>{/if}
+    {#if contou}<button class={['cel', { contou: contou.situacao === 'enviada' }]} onclick={(e) => (pop = { q: 'contou', de: origemDe(e) })}><span class="cresce"><b class="corta">Contou antes de chegar</b><small class="corta">{contou.respostas?.conta || contou.respostas?.motivo || contou.perguntas?.[0]?.resposta || 'Toque para ler'}</small></span></button>{/if}
     {#each remedios as r (r.nome)}
       <button class="cel" disabled={!f.minha || !sis.receita || !sessao.pode('Prescrever')} onclick={() => vaiReceita()}><span class="cresce"><b class="corta">{r.nome}</b><small class="corta">{comoTomar(r) || (r.continuo ? 'uso contínuo' : '')}</small></span></button>
     {/each}

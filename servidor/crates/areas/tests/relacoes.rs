@@ -24,7 +24,10 @@ async fn so_o_autor_abre_e_o_colega_so_sabe_que_existe(dono: PgPool) {
     let v = certo(&b, "PUT", &rota, mapa(0, "Anselmo")).await;
     assert_eq!((&v["versao"], &v["mapas"][0]["minha"]), (&json!(1), &json!(true)), "{v}");
     let lido = certo(&b, "GET", &rota, json!({})).await;
-    assert_eq!((&lido["pessoas"][1]["nome"], &lido["lacos"][0]["nota"]), (&json!("Anselmo"), &json!("Desde a venda")));
+    assert_eq!(
+        (&lido["pessoas"][1]["nome"], &lido["lacos"][0]["nota"]),
+        (&json!("Anselmo"), &json!("Desde a venda"))
+    );
     assert_eq!(lido["pessoas"][0]["falecida"], false);
 
     let (_, colega) = colega(&b).await;
@@ -32,7 +35,12 @@ async fn so_o_autor_abre_e_o_colega_so_sabe_que_existe(dono: PgPool) {
     let hoje = dia(&b, 0).await;
     let dela = v["id"].as_str().unwrap();
     for t in [&colega, &gerencia] {
-        for r in [rota.clone(), format!("{rota}?mapa={dela}"), format!("{rota}/versoes?mapa={dela}"), format!("{rota}/versoes/{hoje}?mapa={dela}")] {
+        for r in [
+            rota.clone(),
+            format!("{rota}?mapa={dela}"),
+            format!("{rota}/versoes?mapa={dela}"),
+            format!("{rota}/versoes/{hoje}?mapa={dela}"),
+        ] {
             let (st, v) = b.pede_com("lumiar", Some(t), "GET", &r, None).await;
             assert!(!v.to_string().contains("Anselmo") && !v.to_string().contains("venda"), "{r}: {v}");
             if r.contains("mapa=") {
@@ -41,8 +49,14 @@ async fn so_o_autor_abre_e_o_colega_so_sabe_que_existe(dono: PgPool) {
         }
     }
     let (_, v) = b.pede_com("lumiar", Some(&colega), "GET", &rota, None).await;
-    assert_eq!((&v["id"], &v["mapas"][0]["minha"], &v["pessoas"]), (&json!(null), &json!(false), &json!([])), "{v}");
-    let r = b.pede_com("lumiar", Some(&colega), "PUT", &format!("{rota}?mapa={dela}"), Some(mapa(1, "Outro"))).await;
+    assert_eq!(
+        (&v["id"], &v["mapas"][0]["minha"], &v["pessoas"]),
+        (&json!(null), &json!(false), &json!([])),
+        "{v}"
+    );
+    let r = b
+        .pede_com("lumiar", Some(&colega), "PUT", &format!("{rota}?mapa={dela}"), Some(mapa(1, "Outro")))
+        .await;
     assert_eq!(codigo(&r), (403, "so_o_autor"), "{}", r.1);
     // O colega tem o próprio, sem tocar no dela.
     let r = b.pede_com("lumiar", Some(&colega), "PUT", &rota, Some(mapa(0, "Beto"))).await;
@@ -99,7 +113,10 @@ async fn guarda_um_por_dia_e_os_vinte_ultimos(dono: PgPool) {
     assert_eq!((itens.len(), &itens[0]["dia"]), (20, &json!(dia(&b, 0).await)));
     assert_eq!(conta(&b, "select count(*) from relacoes_versoes").await, 20);
     let ontem = dia(&b, -1).await;
-    assert_eq!(certo(&b, "GET", &format!("{rota}/versoes/{ontem}"), json!({})).await["pessoas"][1]["nome"], "Beto");
+    assert_eq!(
+        certo(&b, "GET", &format!("{rota}/versoes/{ontem}"), json!({})).await["pessoas"][1]["nome"],
+        "Beto"
+    );
     recusa(&b, "GET", &format!("{rota}/versoes/2001-01-01"), json!({}), (404, "nao_encontrado")).await;
     recusa(&b, "GET", &format!("{rota}/versoes/ontem"), json!({}), (422, "data_invalida")).await;
     // Quem escreve os dias é só o banco.
@@ -120,7 +137,8 @@ async fn no_banco_so_ha_cifra_do_mesmo_tamanho(dono: PgPool) {
     }
     let e = pelo_sql(&b, "update relacoes set cifra = 'Anselmo'").await;
     assert!(e.contains("relacoes_fechada"), "{e}");
-    let e = pelo_sql(&b, "update relacoes set autor_id = (select id from usuarios where cargo = 'Gerencia')").await;
+    let e = pelo_sql(&b, "update relacoes set autor_id = (select id from usuarios where cargo = 'Gerencia')")
+        .await;
     assert!(e.contains("de quem escreveu"), "{e}");
 }
 
@@ -142,18 +160,29 @@ async fn entre_sessoes_junta_presenca_escala_e_humor(dono: PgPool) {
     let b = banca(dono).await;
     let (c, p) = (b.casas[0].id, b.casas[0].paciente);
     modulo(&b, c, "para_casa", "ligado").await;
-    for (s, d) in [("finalizado", 21), ("faltou", 14), ("cancelado", 7), ("finalizado", 200), ("marcado", -3)] {
+    for (s, d) in [("finalizado", 21), ("faltou", 14), ("cancelado", 7), ("finalizado", 200), ("marcado", -3)]
+    {
         horario(&b, s, d).await;
     }
     let solto = atendimento(&b, p).await;
-    let valores: Value = (1..=7).map(|n| (format!("p{n}"), json!(2))).collect::<serde_json::Map<_, _>>().into();
-    certo(&b, "POST", &format!("/pacientes/{p}/avaliacoes"), json!({ "ficha": "gad7", "valores": valores })).await;
-    certo(&b, "POST", &format!("/pacientes/{p}/avaliacoes"), json!({ "ficha": "antropometria", "valores": { "peso": 70 } })).await;
+    let valores: Value =
+        (1..=7).map(|n| (format!("p{n}"), json!(2))).collect::<serde_json::Map<_, _>>().into();
+    certo(&b, "POST", &format!("/pacientes/{p}/avaliacoes"), json!({ "ficha": "gad7", "valores": valores }))
+        .await;
+    certo(
+        &b,
+        "POST",
+        &format!("/pacientes/{p}/avaliacoes"),
+        json!({ "ficha": "antropometria", "valores": { "peso": 70 } }),
+    )
+    .await;
     let programa = novo_id();
     sqlx::query("insert into casa_programas (clinica_id, id, paciente_id, nome, de, andando_desde, itens, criado_por) \
          values ($1, $2, $3, 'Diário', current_date - 20, current_date - 20, '[{\"id\": \"x\"}]', $4)")
         .bind(c).bind(programa).bind(p).bind(b.casas[0].pessoas[&Profissional].id).execute(&b.dono).await.unwrap();
-    for (vez, nota, tirada, pergunta) in [(1, 3, false, "humor"), (2, 6, false, "humor"), (3, 10, true, "humor"), (4, 9, false, "dor")] {
+    for (vez, nota, tirada, pergunta) in
+        [(1, 3, false, "humor"), (2, 6, false, "humor"), (3, 10, true, "humor"), (4, 9, false, "dor")]
+    {
         sqlx::query("insert into casa_marcas (clinica_id, id, programa_id, item_id, item, pergunta, dia, vez, nota, desmarcada_em) \
              values ($1, $2, $3, $1, 'Como foi o dia', $7, $8::date, $4, $5, case when $6 then now() end)")
             .bind(c).bind(novo_id()).bind(programa).bind(vez).bind(nota).bind(tirada).bind(pergunta).bind(dia(&b, -2).await)
@@ -161,10 +190,15 @@ async fn entre_sessoes_junta_presenca_escala_e_humor(dono: PgPool) {
     }
     let rota = format!("/pacientes/{p}/entre-sessoes");
     let v = certo(&b, "GET", &rota, json!({})).await;
-    let como: Vec<&str> = v["sessoes"].as_array().unwrap().iter().map(|s| s["como"].as_str().unwrap()).collect();
+    let como: Vec<&str> =
+        v["sessoes"].as_array().unwrap().iter().map(|s| s["como"].as_str().unwrap()).collect();
     assert_eq!(como, ["veio", "faltou", "desmarcou", "veio"], "{v}");
     assert_eq!(v["sessoes"][3]["atendimento_id"], json!(solto));
-    assert_eq!((&v["escalas"][0]["itens"], &v["escalas"][1]["itens"][0]["total"]), (&json!([]), &json!(14)), "{v}");
+    assert_eq!(
+        (&v["escalas"][0]["itens"], &v["escalas"][1]["itens"][0]["total"]),
+        (&json!([]), &json!(14)),
+        "{v}"
+    );
     assert_eq!(v["escalas"][1]["itens"].as_array().unwrap().len(), 1);
     assert_eq!(v["humor"], json!([{ "dia": dia(&b, -2).await, "media": 4.5, "vezes": 2 }]));
     assert_eq!(v["ate"], json!(dia(&b, 0).await));

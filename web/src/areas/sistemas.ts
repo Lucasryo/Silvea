@@ -80,6 +80,7 @@ export const SISTEMAS: Record<AreaId, Sistema> = {
       CASA,
     ],
     menu: ['agenda', 'atendimento', 'pacientes', 'tutores', 'internacao', 'cirurgias', 'vacinas', 'receita', ...FIM],
+    nomes: { vacinas: 'Prevenção' },
   },
   psicologia: {
     id: 'psicologia', nome: 'Psicologia', ato: 'sessão',

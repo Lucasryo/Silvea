@@ -140,16 +140,18 @@ O que não levamos: chat como tela principal, robôs com rosto, azul com brilho 
 
 **Vídeo.** Os deles vão de 35 a 70 segundos: problema em uma frase, a marca, três ou quatro cenas de tela real bem de perto, uma ação da IA aprovada por uma pessoa, a troca de sistema sem dor e o endereço. O nosso tem 50 segundos: o que hoje é uma clínica, um objeto por vez (a hora, o telefone, o carimbo, o café frio), tudo cabe numa gota, a gota abre no dia de quem atende, a pessoa fala e a Silvea escreve, ela sugere e a pessoa decide, o corpo e os dentes em 3D, o papel, as áreas, e o erro que se desfaz. Refaz-se em `ferramentas/filme`: `telas.js` captura o sistema, `cena3d.py` faz o 3D, `voz.py` a narração (ElevenLabs), `som.py` a trilha e `grava.js` junta (com `CORTE=em-pe` sai em pé).
 
-## Outras áreas da saúde
-A clínica diz de quais áreas é, e a tela muda a palavra, a ficha, as ferramentas e o papel. Área médica não nota diferença. Contrato em `API-AREAS.md`.
-- **Nutrição:** o plano alimentar se monta por refeição, com a conta de calorias e nutrientes ao vivo, trocas equivalentes, receitas de cozinha e lista de compras no celular do paciente. 596 alimentos da TACO, com a fonte à vista. A Silvea aprende as medidas caseiras que a clínica escreve.
-- **Veterinária:** o tutor e os animais dele, espécie, raça, peso com curva, dose por quilo e carteira de vacinas. A internação é um quadro com o que falta fazer agora em cada box.
-- **Psicologia:** anotação sigilosa à parte do prontuário. O sistema só abre para quem escreveu, e no banco ela fica cifrada. Quem tivesse o banco e a chave do cofre juntos conseguiria ler: não prometer mais que isso.
-- **Fisioterapia e quem trata por sessão:** sessões contadas, com a evolução de cada medida.
-- **Estética:** mapa de aplicação no rosto e no corpo, com produto, lote, dose e teto.
-- **Vacinas:** quem está para tomar, com a mensagem pronta.
+## Um sistema para cada profissão
+Na venda, a Silvea escolhe no painel o tipo da clínica e o jeito de trabalhar, sozinha ou com equipe. Quem entra já encontra o menu, o Hoje, a consulta, as palavras e os documentos da própria profissão. Clínica com mais de uma área mostra a cada pessoa a dela, e ao balcão o que é de todas. Contrato em `API-AREAS.md`.
 
-Quanto devolve: abre clínicas que hoje usam papel ou sistema de médico adaptado.
+A consulta tem tudo dentro, em partes no alto da folha. Cada parte já diz, em duas palavras, o que tem: a pessoa lê a consulta inteira sem abrir nada.
+- **Nutrição:** o corpo em 3D muda enquanto a medida entra, e compara com as visitas anteriores. Em Comeu ontem, a nutricionista escreve ou dita do jeito que a pessoa conta, e a comida cai na mesa com a conta feita. O plano se monta por refeição, com trocas, receitas e compras no celular do paciente. 596 alimentos da TACO, com a fonte à vista. Fora do consultório, Grupos cuida da turma da academia e Empresas guarda a visita técnica, com o que falta acertar e até quando.
+- **Veterinária:** o tutor e os animais dele, peso com curva e dose por quilo. Vacina, vermífugo e antipulgas ficam numa linha só, com a mensagem pronta. A cirurgia tem a conferência antes de começar e a ficha da anestesia. A internação mostra o que falta fazer agora em cada box. Quando o animal morre, os horários e avisos dele saem.
+- **Psicologia:** anotação sigilosa à parte do prontuário e o mapa das relações, que nasce de uma linha escrita, como "mãe Rosa, 61, próxima". No tempo junta humor, escalas e sessões. O sistema só abre a anotação e o mapa para quem escreveu, e no banco eles ficam cifrados. Quem tivesse o banco e a chave do cofre juntos conseguiria ler: não prometer mais que isso.
+- **Fisioterapia, fonoaudiologia e terapia ocupacional:** sessões contadas, a medida de cada vez, exercícios para casa com o que foi feito.
+- **Estética e podologia:** mapa de aplicação com produto, lote, dose e teto, e antes e depois com a foto anterior transparente na câmera, para acertar o ângulo.
+- **Para casa:** exercício, tarefa, diário ou cuidado vão por link, a pessoa marca o que fez, e a consulta seguinte abre com a resposta.
+
+Quanto devolve: abre clínicas que hoje usam papel ou sistema de médico adaptado, e cada uma compra o sistema dela, não um genérico.
 
 ## Vigilância em dia
 Temperatura por turno, validades, roteiros e esterilização num lugar só. Cada anotação leva segundos e o que saiu da faixa vira ocorrência com o que foi feito. No atendimento, o pacote esterilizado fica ligado ao paciente. Quando o fiscal chega, a pasta sai pronta em PDF. Módulos `vigilancia` e `esterilizacao`.

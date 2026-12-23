@@ -60,7 +60,10 @@ pub fn item(id: &str) -> Option<&'static Item> {
 /// `roteiro_desconhecido`.
 pub fn acha(id: &str) -> Resposta<&'static Roteiro> {
     ROTEIROS.iter().find(|r| r.id == id).ok_or_else(|| {
-        Erro::invalido("roteiro_desconhecido", "Este roteiro não existe. Recarregue a tela e escolha de novo.")
+        Erro::invalido(
+            "roteiro_desconhecido",
+            "Este roteiro não existe. Recarregue a tela e escolha de novo.",
+        )
     })
 }
 
@@ -281,7 +284,13 @@ mod testes {
                 .fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3))
         };
         let agora: Vec<_> = ROTEIROS.iter().map(|r| (r.id, r.itens().count(), conta(r))).collect();
-        assert_eq!(agora, [("servico_de_alimentacao", 47, 7_732_157_714_554_014_612), ("industria_de_alimentos", 57, 3_955_842_737_619_759_611)]);
+        assert_eq!(
+            agora,
+            [
+                ("servico_de_alimentacao", 47, 7_732_157_714_554_014_612),
+                ("industria_de_alimentos", 57, 3_955_842_737_619_759_611)
+            ]
+        );
     }
 
     #[test]

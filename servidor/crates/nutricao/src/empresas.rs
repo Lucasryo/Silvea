@@ -85,7 +85,10 @@ pub async fn em_dia(tx: &mut Tx, s: &Sessao, id: Uuid) -> Resposta<Empresa> {
     if e.situacao == "ativa" {
         Ok(e)
     } else {
-        Err(Erro::conflito("empresa_encerrada", "O trabalho nesta empresa foi encerrado. Deixe ativa de novo antes."))
+        Err(Erro::conflito(
+            "empresa_encerrada",
+            "O trabalho nesta empresa foi encerrado. Deixe ativa de novo antes.",
+        ))
     }
 }
 
@@ -115,7 +118,11 @@ fn email_certo(t: Option<&str>) -> Resposta<Option<String>> {
     let certo = |e: &str| {
         !e.contains(char::is_whitespace)
             && e.split_once('@').is_some_and(|(a, b)| {
-                !a.is_empty() && !b.contains('@') && b.contains('.') && !b.starts_with('.') && !b.ends_with('.')
+                !a.is_empty()
+                    && !b.contains('@')
+                    && b.contains('.')
+                    && !b.starts_with('.')
+                    && !b.ends_with('.')
             })
     };
     if t.as_deref().is_none_or(certo) {
@@ -166,7 +173,11 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem, Busca(q): Busca<Quais>
     Ok(Json(json!({ "itens": l })))
 }
 
-pub async fn ve(State(app): State<App>, Quem(s): Quem, Caminho(id): Caminho<Uuid>) -> Resposta<Json<Empresa>> {
+pub async fn ve(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Caminho(id): Caminho<Uuid>,
+) -> Resposta<Json<Empresa>> {
     let mut tx = entra(&app, &s).await?;
     let e = acha(&mut tx, &s, id).await?;
     tx.commit().await?;
@@ -510,7 +521,8 @@ pub async fn muda_pendencia(
     .execute(&mut *tx)
     .await
     .map_err(traduz)?;
-    let fez = if agora == "resolvida" && antes == "aberta" { "resolveu_pendencia" } else { "mudou_pendencia" };
+    let fez =
+        if agora == "resolvida" && antes == "aberta" { "resolveu_pendencia" } else { "mudou_pendencia" };
     auditoria::registra(&mut tx, &s, fez, "pendencia", Some(id), None).await?;
     eventos::publica(&mut tx, s.clinica.id, "empresa", empresa, versao + 1).await?;
     let p = uma(&mut tx, &s, id).await?;

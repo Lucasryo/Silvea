@@ -6,7 +6,7 @@
   import { alta, diaCurto, partes } from '../../nucleo/tempo';
   import { plural } from '../../nucleo/texto';
   import type { Id } from '../../nucleo/tipos';
-  import type { Origem } from '../../pecas/lugar';
+  import { origemDe, type Origem } from '../../pecas/lugar';
   import Osso from '../../pecas/novas/Osso.svelte';
   import Segmento from '../../pecas/Segmento.svelte';
   import { faltaOuFaz } from '../tempo';
@@ -35,7 +35,7 @@
   const VISTAS: { v: Vista; t: string }[] = [{ v: 'planta', t: 'Planta' }, { v: 'dorso', t: 'Dorso' }];
   const conta = (v: Vista): number => abertos.filter((x) => x.a.vista === v).length;
   const de = $derived(Math.min(...(l ?? []).map((a) => Date.parse(a.quando)), sessao.agora - 28 * 86_400_000));
-  const origem = (el: Element, x: number, y: number): Origem => { const r = el.getBoundingClientRect(); return { x: r.left + x * r.width, y: r.top + y * r.height, caixa: new DOMRect(r.left + x * r.width - 12, r.top + y * r.height - 12, 24, 24) } as unknown as Origem; };
+  const origem = (el: Element, x: number, y: number): Origem => { const r = el.getBoundingClientRect(); return { x: r.left + x * r.width - 12, y: r.top + y * r.height - 12, w: 24, h: 24 }; };
   function poe(el: Element, lado: Lado, v: Vista, x: number, y: number): void {
     if (!edita) return;
     const r4 = (n: number): number => Math.round(Math.max(0, Math.min(1, n)) * 1e4) / 1e4;
@@ -45,7 +45,7 @@
     const el = e.currentTarget as HTMLElement, r = el.getBoundingClientRect();
     poe(el, lado, v, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
   }
-  const abre = (a: Achado, el: Element): void => void (pop = { a, ponto: a, de: { ...origem(el, 0.5, 0.5) } });
+  const abre = (a: Achado, el: Element): void => void (pop = { a, ponto: a, de: origemDe(el) });
   /** Pelo teclado, uma mira anda no pé: setas movem, Enter marca. */
   function tecla(e: KeyboardEvent, lado: Lado, v: Vista): void {
     if (!edita || e.target !== e.currentTarget) return;
@@ -77,7 +77,7 @@
             <div class="par">
               {#each LADOS as lado (lado)}
                 <figure>
-                  <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+                  <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_click_events_have_key_events, a11y_no_static_element_interactions, a11y_no_noninteractive_element_interactions -->
                   <div class={['pe', { edita }]} role="group" tabindex={edita ? 0 : undefined} aria-label="{q.t} do pé {lado}{edita ? '. Setas movem a mira, Enter marca' : ''}" onclick={(e) => toca(e, lado, q.v)} onkeydown={(e) => tecla(e, lado, q.v)} onblur={() => (mira = null)}>
                     <svg viewBox="0 0 {LARGO} {ALTO}"><Pe {lado} vista={q.v} />
                       {#each todos.filter((x) => x.a.lado === lado && x.a.vista === q.v && x.a.tamanho_mm) as x (x.a.id)}<circle class={['mancha', { sarou: x.a.situacao !== 'aberto' }]} cx={x.a.x * LARGO} cy={x.a.y * ALTO} r={raioDe(x.a.tamanho_mm)} />{/each}</svg>
@@ -247,7 +247,7 @@
     font-size: 12.5px;
   }
   .quando {
-    flex: none;
+    flex: 0 0 112px;
     color: var(--tinta-2);
     font-size: 13px;
     text-align: right;

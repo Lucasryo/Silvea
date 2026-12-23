@@ -19,11 +19,7 @@ use nucleo::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use time::{
-    Date, OffsetDateTime,
-    format_description::well_known::Rfc3339,
-    macros::format_description,
-};
+use time::{Date, OffsetDateTime, format_description::well_known::Rfc3339, macros::format_description};
 use uuid::Uuid;
 
 use crate::{
@@ -84,7 +80,10 @@ struct Desenho {
 }
 
 fn fora() -> Erro {
-    Erro::invalido("fora_da_faixa", "Uma das pessoas ficou fora do desenho. Arraste de volta e guarde de novo.")
+    Erro::invalido(
+        "fora_da_faixa",
+        "Uma das pessoas ficou fora do desenho. Arraste de volta e guarde de novo.",
+    )
 }
 
 impl Pessoa {
@@ -99,8 +98,16 @@ impl Pessoa {
         }
         // Uma inicial já serve: aqui ninguém precisa do nome inteiro.
         let nome = texto(Some(self.nome.split_whitespace().collect::<Vec<_>>().join(" ")), 40, "O nome")?
-            .ok_or_else(|| Erro::invalido("falta_nome", "Cada pessoa precisa de um nome ou de uma inicial."))?;
-        Ok(Self { nome, papel: texto(self.papel, 40, "O papel")?, x: lugar(self.x)?, y: lugar(self.y)?, ..self })
+            .ok_or_else(|| {
+                Erro::invalido("falta_nome", "Cada pessoa precisa de um nome ou de uma inicial.")
+            })?;
+        Ok(Self {
+            nome,
+            papel: texto(self.papel, 40, "O papel")?,
+            x: lugar(self.x)?,
+            y: lugar(self.y)?,
+            ..self
+        })
     }
 }
 
@@ -126,7 +133,10 @@ impl Desenho {
             let ordem = matches!(l.tipo, Tipo::Filho | Tipo::Cuida) || l.de < l.para;
             let par = if ordem { (&l.de, &l.para) } else { (&l.para, &l.de) };
             if !vistos.insert((par, l.tipo)) {
-                return Err(Erro::invalido("laco_repetido", "As mesmas duas pessoas têm o mesmo laço duas vezes."));
+                return Err(Erro::invalido(
+                    "laco_repetido",
+                    "As mesmas duas pessoas têm o mesmo laço duas vezes.",
+                ));
             }
         }
         let nota_do_laco =
@@ -171,7 +181,12 @@ pub struct Qual {
 type Meu = (Uuid, i32, OffsetDateTime, Vec<u8>);
 
 /// O mapa de quem está na sessão. Pedido pelo id e de outra pessoa, a cifra nem sai do banco.
-async fn meu(tx: &mut Tx, s: &Sessao, paciente: Uuid, qual: Option<Uuid>) -> Resposta<Result<Option<Meu>, Response>> {
+async fn meu(
+    tx: &mut Tx,
+    s: &Sessao,
+    paciente: Uuid,
+    qual: Option<Uuid>,
+) -> Resposta<Result<Option<Meu>, Response>> {
     let achou: Option<Meu> = sqlx::query_as(
         "select id, versao, quando, decode(cifra, 'base64') from relacoes \
          where paciente_id = $1 and autor_id = $2 and ($3::uuid is null or id = $3) order by quando desc, id desc limit 1",
@@ -188,7 +203,11 @@ async fn meu(tx: &mut Tx, s: &Sessao, paciente: Uuid, qual: Option<Uuid>) -> Res
                 .bind(qual)
                 .fetch_one(&mut **tx)
                 .await?;
-        return if ha { Ok(Err(so_o_autor("Só quem desenhou abre este mapa."))) } else { Err(Erro::NaoEncontrado) };
+        return if ha {
+            Ok(Err(so_o_autor("Só quem desenhou abre este mapa.")))
+        } else {
+            Err(Erro::NaoEncontrado)
+        };
     }
     Ok(Ok(achou))
 }
@@ -207,7 +226,13 @@ async fn mapas(tx: &mut Tx, s: &Sessao, paciente: Uuid) -> Resposta<Value> {
     .await?)
 }
 
-fn para_a_tela(d: &Desenho, id: Option<Uuid>, versao: i32, quando: Option<OffsetDateTime>, mapas: &Value) -> Value {
+fn para_a_tela(
+    d: &Desenho,
+    id: Option<Uuid>,
+    versao: i32,
+    quando: Option<OffsetDateTime>,
+    mapas: &Value,
+) -> Value {
     json!({ "id": id, "versao": versao, "quando": quando.and_then(hora), "pessoas": d.pessoas, "lacos": d.lacos,
         "nota": d.nota, "mapas": mapas })
 }
@@ -276,7 +301,8 @@ pub async fn grava(
         None => false,
     };
     // Nada mudou, ou é o mesmo envio de novo por queda de rede: não vira passo nem mexe na data.
-    if let (true, Some((id, versao, quando, _))) = (igual && (tem == e.versao || tem - 1 == e.versao), &atual) {
+    if let (true, Some((id, versao, quando, _))) = (igual && (tem == e.versao || tem - 1 == e.versao), &atual)
+    {
         let mapas = mapas(&mut tx, &s, paciente).await?;
         tx.commit().await?;
         return Ok(Json(para_a_tela(&d, Some(*id), *versao, Some(*quando), &mapas)).into_response());
@@ -370,8 +396,10 @@ pub async fn de_um_dia(
         dias(&mut tx, achou.0, Some(dia)).await?.pop().ok_or(Erro::NaoEncontrado)?;
     tx.commit().await?;
     let d = Desenho::abre(cofre, &assunto(s.clinica.id, achou.0, s.usuario), &cifra)?;
-    Ok(Json(json!({ "dia": dia.format(DIA).ok(), "quando": hora(quando), "versao": versao, "pessoas": d.pessoas,
-        "lacos": d.lacos, "nota": d.nota }))
+    Ok(Json(
+        json!({ "dia": dia.format(DIA).ok(), "quando": hora(quando), "versao": versao, "pessoas": d.pessoas,
+        "lacos": d.lacos, "nota": d.nota }),
+    )
     .into_response())
 }
 
@@ -441,7 +469,10 @@ mod testes {
         ] {
             let mut p = gente("a");
             p[campo] = valor;
-            assert!(codigo(json!({ "pessoas": [p], "lacos": [], "nota": null })).starts_with(certo), "{campo}");
+            assert!(
+                codigo(json!({ "pessoas": [p], "lacos": [], "nota": null })).starts_with(certo),
+                "{campo}"
+            );
         }
         // Cuidar um do outro são dois laços, e inicial basta.
         let mut p = gente("b");

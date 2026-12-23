@@ -6,16 +6,16 @@
   import { envia, paraVer, pega } from '../../nucleo/envio';
   import { uuid7 } from '../../nucleo/id';
   import { sessao } from '../../nucleo/sessao.svelte';
-  import { diaCheio } from '../../nucleo/tempo';
+  import { diaCheio, partes } from '../../nucleo/tempo';
   import { plural, primeiro } from '../../nucleo/texto';
-  import type { Id } from '../../nucleo/tipos';
+  import type { Dia, Id } from '../../nucleo/tipos';
   import { origemDe, type Origem } from '../../pecas/lugar';
   import Osso from '../../pecas/novas/Osso.svelte';
   import Pop from '../../pecas/Pop.svelte';
   import type { Anexo } from '../../pacientes/exames';
   import Camera from './Camera.svelte';
   import Divisa from './Divisa.svelte';
-  import { diaDoArquivo, entre, par, sugestoes, type Foto, type Serie } from './regra';
+  import { diaDoArquivo, dizCada, entre, par, sugestoes, type Foto, type Serie } from './regra';
 
   /** As fotos da mesma parte do corpo, uma contra a outra. Arrastar a divisa mostra o que mudou. */
   interface Props { paciente: Id; nome: string; atendimento: Id | null; leitura: boolean; onmudou?: () => void }
@@ -70,6 +70,7 @@
   });
   onDestroy(() => {
     morta = true;
+    larga();
     Object.values(vistas).forEach((x) => x && URL.revokeObjectURL(x.url));
   });
   const a = $derived(v.antes ? vistas[v.antes.anexo_id] : undefined);
@@ -79,6 +80,7 @@
     const u = l?.find((x) => x.serie === serie)?.fotos.at(-1);
     const f = u && vistas[u.anexo_id];
     novo = null;
+    avisos.fecha();
     camera = { serie, antes: f?.url ?? null, razao: f?.razao ?? 3 / 4 };
   }
   function doAparelho(serie: string): void {
@@ -119,9 +121,18 @@
     campo.value = '';
     if (!f) return;
     if (!/\.(jpe?g|png|webp)$/i.test(f.name) && !/^image\/(jpeg|png|webp)$/.test(f.type)) return void (falhou = { motivo: 'Só entra foto em JPG, PNG ou WebP.', denovo: () => campo.click() });
-    void manda(paraSerie, f, diaDoArquivo(f.name, sessao.hoje));
+    confere = { serie: paraSerie, arquivo: f, url: URL.createObjectURL(f) };
+    dia = diaDoArquivo(f.name, partes(f.lastModified, sessao.fuso).dia, sessao.hoje);
   }
-  const rotulo = (f: Foto): string => diaCheio(f.feito_em);
+  /** Foto que veio do aparelho: a data manda na comparação, então a pessoa confere. */
+  let confere = $state.raw<{ serie: string; arquivo: File; url: string } | null>(null);
+  let dia = $state<Dia>('');
+  function larga(): void {
+    if (confere) URL.revokeObjectURL(confere.url);
+    confere = null;
+  }
+  const datas = $derived(dizCada(s?.fotos ?? [], diaCheio));
+  const rotulo = (f: Foto): string => datas[s!.fotos.indexOf(f)] ?? diaCheio(f.feito_em);
 </script>
 
 <input bind:this={campo} type="file" accept="image/jpeg,image/png,image/webp" hidden onchange={escolheu} />
@@ -158,6 +169,8 @@
       <label class="campo"><span>Nome</span><input class="entrada" bind:value={nomeNovo} maxlength="60" autocomplete="off" /></label>
       <div class="linha"><button type="button" class="bt cresce" disabled={nomeNovo.trim().length < 2} onclick={() => doAparelho(nomeNovo.trim())}>Escolher arquivo</button><button class="bt tinta cresce" disabled={nomeNovo.trim().length < 2}>Abrir a câmera</button></div>
     </form></Pop>{/if}
+{#if confere}{const x = $derived(confere)}<Pop titulo={x.serie} sub="Confira o dia: é ele que põe a foto no lugar certo." de={{ x: innerWidth / 2, y: innerHeight / 2, w: 0, h: 0 }} tipo="centro" largura={380} onfecha={larga}>
+    <form class="pilha" onsubmit={(e) => { e.preventDefault(); const a = x.arquivo, n = x.serie; larga(); void manda(n, a, dia); }}><img class="mostra" src={x.url} alt="A foto escolhida" /><label class="campo"><span>Tirada em</span><input class="entrada" type="date" max={sessao.hoje} required bind:value={dia} /></label><button class="bt tinta todo" disabled={!dia}>Guardar</button></form></Pop>{/if}
 {#if camera}{const c = $derived(camera)}<Camera serie={c.serie} antes={c.antes} razao={c.razao} onfecha={() => (camera = null)} onfoto={(x) => manda(c.serie, x, sessao.hoje)} onarquivo={() => doAparelho(c.serie)} />{/if}
 
 <style>
@@ -199,6 +212,11 @@
     max-height: min(68dvh, 680px);
     margin-inline: auto;
     border-radius: var(--r-g);
+  }
+  .mostra {
+    max-height: 44dvh;
+    margin-inline: auto;
+    border-radius: var(--r);
   }
   .espera {
     max-width: 480px;

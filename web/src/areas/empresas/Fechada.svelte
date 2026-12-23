@@ -30,6 +30,7 @@
     <div class="cresce"><h1>Visita de {diaCheio(v.dia)}</h1><p class="apoio">{v.roteiro.nome}. Assinada por {v.por.nome}{v.por.conselho ? `, ${v.por.conselho}` : ''}{v.fechada_em ? `, em ${diaCurto(partes(v.fechada_em, sessao.fuso).dia)}` : ''}.</p><p><Cita norma={v.roteiro.norma} /></p></div>
     <p class="nota"><b>{v.conta.conforme_pct === null ? 'Sem conta' : pct(v.conta.conforme_pct)}</b><small>{#if v.conta.conforme_pct !== null}certo{#if v.anterior && v.anterior.conforme_pct !== null}. Era {pct(v.anterior.conforme_pct)} em {diaCurto(v.anterior.dia)}{/if}{/if}</small></p>
   </header>
+  {#if v.conta.sem_resposta}<p class="fora">{v.conta.sem_resposta === 1 ? 'Um item não foi visto e ficou' : `${v.conta.sem_resposta} dos ${texto.size} itens não foram vistos e ficaram`} fora da conta.</p>{/if}
   {#if v.texto}<p class="texto">{v.texto}</p>{/if}
   {#each v.roteiro.grupos as g, n (g.id)}
     {const s = $derived(v.conta.por_grupo.find((y) => y.id === g.id))}
@@ -78,6 +79,10 @@
     display: block;
     color: var(--tinta-2);
     font-size: 13px;
+  }
+  .fora {
+    margin-bottom: 14px;
+    font-weight: 550;
   }
   .texto {
     margin-bottom: 18px;

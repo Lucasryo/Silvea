@@ -369,10 +369,16 @@ fn confere(r: &Roteiro, l: Vec<Visto>) -> Resposta<Vec<Visto>> {
     let mut sai = vec![];
     for v in l {
         let Some(n) = ordem.iter().position(|i| *i == v.item_id) else {
-            return Err(Erro::invalido("item_desconhecido", "Um dos itens não é deste roteiro. Recarregue a tela."));
+            return Err(Erro::invalido(
+                "item_desconhecido",
+                "Um dos itens não é deste roteiro. Recarregue a tela.",
+            ));
         };
         if !vistos.insert(n) {
-            return Err(Erro::invalido("item_repetido", "Um item veio com duas respostas. Recarregue a tela."));
+            return Err(Erro::invalido(
+                "item_repetido",
+                "Um item veio com duas respostas. Recarregue a tela.",
+            ));
         }
         let falta = v.vale == Vale::Nao;
         let v = Visto {
@@ -558,7 +564,9 @@ fn folha(l: &Linha, r: &Roteiro, c: &Numeros) -> Vec<Secao> {
 
     let mut t = c.conforme_pct.map_or_else(
         || "Nenhum item deu para dizer se está certo ou se falta.".into(),
-        |p| format!("{p}% conforme: {} de {} que se aplicam.", c.sim, quantos(c.sim + c.nao, "item", "itens")),
+        |p| {
+            format!("{p}% conforme: {} de {} que se aplicam.", c.sim, quantos(c.sim + c.nao, "item", "itens"))
+        },
     );
     if c.nao_se_aplica > 0 {
         let _ = write!(t, " {}.", quantos(c.nao_se_aplica, "não se aplica", "não se aplicam"));
@@ -624,7 +632,11 @@ fn folha(l: &Linha, r: &Roteiro, c: &Numeros) -> Vec<Secao> {
     poe("Observações".into(), l.texto.clone());
 
     let simples = |vale: Option<Vale>| {
-        de(vale).into_iter().map(|(i, _)| format!("- {} ({}).", i.texto, i.onde)).collect::<Vec<_>>().join("\n")
+        de(vale)
+            .into_iter()
+            .map(|(i, _)| format!("- {} ({}).", i.texto, i.onde))
+            .collect::<Vec<_>>()
+            .join("\n")
     };
     poe("O que está certo".into(), simples(Some(Vale::Sim)));
     poe("Não se aplica".into(), simples(Some(Vale::NaoSeAplica)));
@@ -633,11 +645,7 @@ fn folha(l: &Linha, r: &Roteiro, c: &Numeros) -> Vec<Secao> {
     sai
 }
 
-pub async fn papel(
-    State(app): State<App>,
-    Quem(s): Quem,
-    Caminho(id): Caminho<Uuid>,
-) -> Resposta<Response> {
+pub async fn papel(State(app): State<App>, Quem(s): Quem, Caminho(id): Caminho<Uuid>) -> Resposta<Response> {
     let mut tx = entra(&app, &s).await?;
     let l = busca(&mut tx, &s, id).await?;
     let casa = Casa::busca(&mut tx, &app, &s).await?;
@@ -703,7 +711,8 @@ mod testes {
 
     #[test]
     fn compara_com_a_de_antes() {
-        let antes = [visto("a", Vale::Nao), visto("b", Vale::Sim), visto("c", Vale::Nao), visto("d", Vale::Sim)];
+        let antes =
+            [visto("a", Vale::Nao), visto("b", Vale::Sim), visto("c", Vale::Nao), visto("d", Vale::Sim)];
         let agora = [visto("a", Vale::Sim), visto("b", Vale::Nao), visto("c", Vale::Nao)];
         assert_eq!(mudou(&antes, &agora), (vec!["a".to_owned()], vec!["b".to_owned()]));
     }

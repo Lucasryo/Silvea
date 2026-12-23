@@ -641,7 +641,13 @@ fn aprende(antes: &[Refeicao], agora: &[Refeicao], d: &Despensa) -> BTreeMap<Uui
 ///
 /// # Errors
 /// Quando o banco não responde.
-pub async fn ensina(tx: &mut Tx, s: &Sessao, antes: &[Refeicao], agora: &[Refeicao], d: Despensa) -> Resposta<Despensa> {
+pub async fn ensina(
+    tx: &mut Tx,
+    s: &Sessao,
+    antes: &[Refeicao],
+    agora: &[Refeicao],
+    d: Despensa,
+) -> Resposta<Despensa> {
     let novos = aprende(antes, agora, &d);
     if !novos.is_empty() {
         let (ids, resto): (Vec<Uuid>, Vec<_>) = novos.into_iter().unzip();
@@ -796,7 +802,9 @@ pub async fn assina(tx: &mut Tx, s: &Sessao, faz: &str) -> Resposta<(Uuid, Assin
     let sem = || {
         Erro::conflito(
             "sem_conselho",
-            format!("Só quem tem registro no conselho {faz}. Peça a quem atende, ou preencha o registro na ficha da equipe."),
+            format!(
+                "Só quem tem registro no conselho {faz}. Peça a quem atende, ou preencha o registro na ficha da equipe."
+            ),
         )
     };
     let profissional = s.profissional.ok_or_else(sem)?;

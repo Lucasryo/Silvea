@@ -195,10 +195,7 @@ fn olha<'a>(_: &'a mut Tx, s: &'a Sessao, p: &'a Plano) -> Futuro<'a, Olhar> {
         } else {
             None
         };
-        Ok(Olhar {
-            barra: barra.map(|t| Barra::nova(t, None)),
-            ..Olhar::default()
-        })
+        Ok(Olhar { barra: barra.map(|t| Barra::nova(t, None)), ..Olhar::default() })
     })
 }
 

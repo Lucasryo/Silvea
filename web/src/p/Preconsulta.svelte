@@ -289,10 +289,15 @@
 {:else}
   {#if enviada || conferida}<p class="ok sobe fim" role="status">{conferida ? 'A equipe já leu suas respostas.' : `Pronto${oi && `, ${oi}`}. Suas respostas chegaram.`}</p>{/if}
   <Vez {clinica} nome={oi} {ato} animal={bicho ? nome : ''} minutos={Math.ceil(passos.length / 3)} inicial={vez} onmuda={(v) => (vez = { ...vez, ...v })} onadianta={enviada || conferida ? undefined : retoma} onrevisa={enviada && !conferida ? () => vai(1) : undefined} />
-  {#if apoio}<Apoio a={apoio} curto />{/if}
+  {#if apoio}<div class="preso"><Apoio a={apoio} curto /></div>{/if}
 {/if}
 
 <style>
+  /* A quem ligar não pode ficar embaixo da dobra: segue o pé da tela. */
+  .preso {
+    position: sticky;
+    bottom: 12px;
+  }
   b {
     font-weight: 600;
   }

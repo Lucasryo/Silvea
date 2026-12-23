@@ -78,11 +78,7 @@ const TABELAS: &[Tabela] = &[
             ("onde", "o lugar", Tipo::Texto),
             ("contato", "o contato", Tipo::Texto),
             ("telefone", "o telefone", Tipo::Texto),
-            (
-                "situacao",
-                "a situação",
-                Tipo::Palavra(&[("ativo", "ativo"), ("encerrado", "encerrado")]),
-            ),
+            ("situacao", "a situação", Tipo::Palavra(&[("ativo", "ativo"), ("encerrado", "encerrado")])),
         ],
     )
     .frase(do_grupo),
@@ -110,11 +106,7 @@ const TABELAS: &[Tabela] = &[
             ("email", "o e-mail", Tipo::Texto),
             ("horas_mes", "as horas por mês", Tipo::Texto),
             ("responsavel_tecnica", "a responsabilidade técnica", Tipo::SimNao),
-            (
-                "situacao",
-                "a situação",
-                Tipo::Palavra(&[("ativa", "ativa"), ("encerrada", "encerrada")]),
-            ),
+            ("situacao", "a situação", Tipo::Palavra(&[("ativa", "ativa"), ("encerrada", "encerrada")])),
         ],
     )
     .frase(da_empresa),
@@ -193,7 +185,10 @@ fn da_empresa(l: &Linha, _: &Nomes) -> Option<String> {
 }
 
 fn da_visita(l: &Linha, _: &Nomes) -> Option<String> {
-    Some(if l.nasceu { "O rascunho da visita deixa de existir." } else { "O rascunho da visita volta." }.into())
+    Some(
+        if l.nasceu { "O rascunho da visita deixa de existir." } else { "O rascunho da visita volta." }
+            .into(),
+    )
 }
 
 fn da_pendencia(l: &Linha, _: &Nomes) -> Option<String> {
@@ -262,7 +257,11 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("DELETE", "/visitas-tecnicas/{id}", Passo(&["visita_tecnica.apagou_visita"])),
     ("POST", "/visitas-tecnicas/{id}/fechar", Passo(&["visita_tecnica.fechou_visita"])),
     ("POST", "/empresas/{id}/pendencias", Passo(&["pendencia.criou_pendencia"])),
-    ("PATCH", "/empresas/pendencias/{id}", Passo(&["pendencia.mudou_pendencia", "pendencia.resolveu_pendencia"])),
+    (
+        "PATCH",
+        "/empresas/pendencias/{id}",
+        Passo(&["pendencia.mudou_pendencia", "pendencia.resolveu_pendencia"]),
+    ),
 ];
 
 fn socorre<'a>(_: &'a mut Tx, _: &'a Sessao, p: &'a Plano, r: &'a Recusa) -> Futuro<'a, Option<Barra>> {

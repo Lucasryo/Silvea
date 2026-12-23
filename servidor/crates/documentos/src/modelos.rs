@@ -269,7 +269,9 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem, Busca(f): Busca<Filtro
         })
         .collect();
     itens.extend(da_clinica.into_iter().map(ParaTela::from));
-    itens.retain(|m| m.modelo.areas.is_empty() || delas.iter().any(|a| m.modelo.areas.iter().any(|x| x == a.id)));
+    itens.retain(|m| {
+        m.modelo.areas.is_empty() || delas.iter().any(|a| m.modelo.areas.iter().any(|x| x == a.id))
+    });
     Ok(Json(json!({ "itens": itens, "areas": delas.iter().map(|a| a.id).collect::<Vec<_>>() })))
 }
 

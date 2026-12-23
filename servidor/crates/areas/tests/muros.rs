@@ -75,7 +75,12 @@ async fn rotas(b: &apoio::Banca) -> Vec<(&'static str, String, Value, &'static s
         ("PUT", format!("/sigilosas/{s}"), json!({ "versao": 1, "texto": "Mudei" }), sig),
         ("DELETE", format!("/sigilosas/{s}"), versao, sig),
         ("GET", format!("/pacientes/{p}/relacoes"), json!({}), rel),
-        ("PUT", format!("/pacientes/{p}/relacoes"), json!({ "versao": 1, "pessoas": [], "lacos": [], "nota": "Outra" }), rel),
+        (
+            "PUT",
+            format!("/pacientes/{p}/relacoes"),
+            json!({ "versao": 1, "pessoas": [], "lacos": [], "nota": "Outra" }),
+            rel,
+        ),
         ("GET", format!("/pacientes/{p}/entre-sessoes"), json!({}), ""),
         ("GET", format!("/pacientes/{p}/relacoes/versoes"), json!({}), rel),
         ("GET", format!("/pacientes/{p}/relacoes/versoes/{hoje}"), json!({}), rel),

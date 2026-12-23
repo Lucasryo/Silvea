@@ -126,7 +126,10 @@ async fn recordatorio_de_ponta_a_ponta(dono: PgPool) {
     assert_eq!(erro(&b, P, "POST", &planos, duas).await, e422("uma_base"));
     let outra = pessoa(&b, 0, "Rute de Mentira").await;
     let de = json!({ "nome": "De outra pessoa", "a_partir_de_recordatorio": r["id"] });
-    assert_eq!(erro(&b, P, "POST", &format!("/pacientes/{outra}/planos-alimentares"), de).await.0, S::NOT_FOUND);
+    assert_eq!(
+        erro(&b, P, "POST", &format!("/pacientes/{outra}/planos-alimentares"), de).await.0,
+        S::NOT_FOUND
+    );
 
     // Quem não lê prontuário, e a clínica do lado.
     for c in [R, F] {
@@ -175,8 +178,14 @@ async fn grupo_e_quem_esta_nele(dono: PgPool) {
     let gente = format!("{g}/pessoas");
     b.vai_e_volta(P, "PATCH", &g, json!({ "versao": 1, "nome": "Box novo", "contato": "Coach Bento" })).await;
     let v = b.pede(0, P, "GET", &g, None).await.1["versao"].clone();
-    assert_eq!(erro(&b, P, "PATCH", &g, json!({ "versao": 0, "nome": "Box velho" })).await, e409("versao_antiga"));
-    assert_eq!(erro(&b, P, "PATCH", &g, json!({ "versao": v, "situacao": "parado" })).await, e422("situacao_invalida"));
+    assert_eq!(
+        erro(&b, P, "PATCH", &g, json!({ "versao": 0, "nome": "Box velho" })).await,
+        e409("versao_antiga")
+    );
+    assert_eq!(
+        erro(&b, P, "PATCH", &g, json!({ "versao": v, "situacao": "parado" })).await,
+        e422("situacao_invalida")
+    );
 
     let rute = pessoa(&b, 0, "Rute de Mentira").await;
     sqlx::query(
@@ -196,7 +205,8 @@ async fn grupo_e_quem_esta_nele(dono: PgPool) {
     let passo = b.passo(0).await;
     b.pede(0, P, "POST", &gente, Some(json!({ "paciente_id": n }))).await;
     assert_eq!(b.passo(0).await, passo);
-    let da_rute = com["pessoas"].as_array().unwrap().iter().find(|p| p["paciente"]["id"] == json!(rute)).unwrap();
+    let da_rute =
+        com["pessoas"].as_array().unwrap().iter().find(|p| p["paciente"]["id"] == json!(rute)).unwrap();
     assert_eq!((&da_rute["ultima_avaliacao"]["peso"], &da_rute["plano"]), (&json!(61.5), &Value::Null));
     assert_eq!(leituras(&b, rute).await, 1);
     assert_eq!(b.pede(0, P, "GET", "/grupos", None).await.1["itens"][0]["pessoas"], 2);
@@ -210,7 +220,9 @@ async fn grupo_e_quem_esta_nele(dono: PgPool) {
     assert_eq!(b.pede(0, R, "GET", &format!("{g}/metas-sugeridas"), None).await.0, S::FORBIDDEN);
 
     let m = b.pede(0, P, "GET", &format!("{g}/metas-sugeridas"), None).await.1;
-    let da = |p: Uuid| m["itens"].as_array().unwrap().iter().find(|i| i["paciente"]["id"] == json!(p)).unwrap().clone();
+    let da = |p: Uuid| {
+        m["itens"].as_array().unwrap().iter().find(|i| i["paciente"]["id"] == json!(p)).unwrap().clone()
+    };
     assert_eq!((&da(rute)["kcal"], &da(rute)["falta"]), (&json!(2100.0), &Value::Null));
     assert_eq!((&da(n)["kcal"], &da(n)["falta"]), (&Value::Null, &json!("Falta a avaliação de medidas.")));
     assert!(m["fonte"].as_str().unwrap().contains("2001"));
@@ -223,7 +235,13 @@ async fn grupo_e_quem_esta_nele(dono: PgPool) {
         ("POST", gente.clone(), Some(json!({ "ids": [de_la] }))),
         ("DELETE", format!("{gente}/{n}"), None),
         ("GET", format!("{g}/metas-sugeridas"), None),
-        ("POST", format!("{g}/planos"), Some(json!({ "modelo_id": n, "pessoas": [{ "paciente_id": de_la, "plano_id": n, "kcal": null }] }))),
+        (
+            "POST",
+            format!("{g}/planos"),
+            Some(
+                json!({ "modelo_id": n, "pessoas": [{ "paciente_id": de_la, "plano_id": n, "kcal": null }] }),
+            ),
+        ),
     ] {
         assert_eq!(b.pede(1, P, m, &r, v).await.0, S::NOT_FOUND, "{m} {r}");
     }
@@ -247,7 +265,13 @@ async fn um_plano_para_cada_um(dono: PgPool) {
         .bind(b.casas[0].id).bind(rute).bind(b.casas[0].pessoas[&P].id).execute(&b.dono).await.unwrap();
     // O modelo tem 380 kcal.
     let (_, p) = b
-        .pede(0, P, "POST", &format!("/pacientes/{n}/planos-alimentares"), Some(json!({ "nome": "Base do box" })))
+        .pede(
+            0,
+            P,
+            "POST",
+            &format!("/pacientes/{n}/planos-alimentares"),
+            Some(json!({ "nome": "Base do box" })),
+        )
         .await;
     let plano = format!("/planos-alimentares/{}", p["id"].as_str().unwrap());
     let corpo = json!({ "versao": 1, "nome": "Base do box", "meta": { "kcal": 380, "proteina": 20, "carbo": null, "gordura": null },
@@ -281,16 +305,31 @@ async fn um_plano_para_cada_um(dono: PgPool) {
     assert_eq!((&da_rute["meta"]["kcal"], &da_rute["meta"]["proteina"]), (&json!(950.0), &json!(50.0)));
 
     let com = |pessoas: Value| json!({ "modelo_id": m, "pessoas": pessoas });
-    let muitas: Vec<Value> =
-        (10..71u128).map(|i| json!({ "paciente_id": Uuid::from_u128(i), "plano_id": Uuid::from_u128(i), "kcal": null })).collect();
+    let muitas: Vec<Value> = (10..71u128)
+        .map(|i| json!({ "paciente_id": Uuid::from_u128(i), "plano_id": Uuid::from_u128(i), "kcal": null }))
+        .collect();
     for (v, certo) in [
         (com(json!([])), e422("sem_pessoas")),
         (com(json!(muitas)), e422("pessoas_demais")),
-        (com(json!([{ "paciente_id": n, "plano_id": um, "kcal": null }, { "paciente_id": n, "plano_id": dois, "kcal": null }])), e422("pessoa_repetida")),
-        (com(json!([{ "paciente_id": n, "plano_id": Uuid::from_u128(5), "kcal": 100 }])), e422("kcal_invalida")),
-        (com(json!([{ "paciente_id": fora, "plano_id": Uuid::from_u128(5), "kcal": null }])), e422("fora_do_grupo")),
+        (
+            com(
+                json!([{ "paciente_id": n, "plano_id": um, "kcal": null }, { "paciente_id": n, "plano_id": dois, "kcal": null }]),
+            ),
+            e422("pessoa_repetida"),
+        ),
+        (
+            com(json!([{ "paciente_id": n, "plano_id": Uuid::from_u128(5), "kcal": 100 }])),
+            e422("kcal_invalida"),
+        ),
+        (
+            com(json!([{ "paciente_id": fora, "plano_id": Uuid::from_u128(5), "kcal": null }])),
+            e422("fora_do_grupo"),
+        ),
         (com(json!([{ "paciente_id": n, "plano_id": dois, "kcal": null }])), e409("plano_repetido")),
-        (json!({ "modelo_id": um, "pessoas": [{ "paciente_id": n, "plano_id": Uuid::from_u128(5), "kcal": null }] }), e409("nao_e_modelo")),
+        (
+            json!({ "modelo_id": um, "pessoas": [{ "paciente_id": n, "plano_id": Uuid::from_u128(5), "kcal": null }] }),
+            e409("nao_e_modelo"),
+        ),
     ] {
         assert_eq!(erro(&b, P, "POST", &rota, v).await, certo);
     }
@@ -299,7 +338,12 @@ async fn um_plano_para_cada_um(dono: PgPool) {
     }
     // Um já valeu: o lote não volta, e diz por quê.
     let v = b.pede(0, P, "GET", &format!("/planos-alimentares/{um}"), None).await.1["versao"].clone();
-    assert_eq!(b.pede(0, P, "POST", &format!("/planos-alimentares/{um}/valer"), Some(json!({ "versao": v }))).await.0, S::OK);
+    assert_eq!(
+        b.pede(0, P, "POST", &format!("/planos-alimentares/{um}/valer"), Some(json!({ "versao": v })))
+            .await
+            .0,
+        S::OK
+    );
     let previa = b.pede(0, P, "GET", &format!("/passos/{passo}/desfazer"), None).await.1;
     assert_eq!(previa["pode"], false, "{previa}");
 }
@@ -311,10 +355,17 @@ async fn empresa_da_clinica(dono: PgPool) {
     b.vai_e_volta(P, "POST", "/empresas", nova.clone()).await;
     let (st, e) = b.pede(0, P, "POST", "/empresas", Some(nova.clone())).await;
     assert_eq!(st, S::CREATED, "{e}");
-    assert_eq!((&e["cnpj"], &e["horas_mes"], &e["abertas"]), (&json!("11222333000181"), &json!(8.5), &json!(0)));
+    assert_eq!(
+        (&e["cnpj"], &e["horas_mes"], &e["abertas"]),
+        (&json!("11222333000181"), &json!(8.5), &json!(0))
+    );
     let r = format!("/empresas/{}", e["id"].as_str().unwrap());
-    let (m, _) = b.vai_e_volta(P, "PATCH", &r, json!({ "versao": 1, "tipo": "escola", "horas_mes": null })).await;
-    assert_eq!((&m["tipo"], &m["horas_mes"], &m["cnpj"]), (&json!("escola"), &Value::Null, &json!("11222333000181")));
+    let (m, _) =
+        b.vai_e_volta(P, "PATCH", &r, json!({ "versao": 1, "tipo": "escola", "horas_mes": null })).await;
+    assert_eq!(
+        (&m["tipo"], &m["horas_mes"], &m["cnpj"]),
+        (&json!("escola"), &Value::Null, &json!("11222333000181"))
+    );
     for (v, certo) in [
         (json!({ "nome": "Outra", "tipo": "outro", "cnpj": "11222333000181" }), e409("cnpj_repetido")),
         (json!({ "nome": "Outra", "tipo": "outro", "cnpj": "11222333000182" }), e422("cnpj_invalido")),
@@ -340,7 +391,10 @@ async fn empresa_da_clinica(dono: PgPool) {
         assert_eq!(b.pede(0, R, "GET", rota, None).await.0, S::OK, "{rota}");
     }
     // Sem o módulo, nada.
-    sqlx::raw_sql("update modulos_clinica set estado = 'desligado' where modulo = 'empresas'").execute(&b.dono).await.unwrap();
+    sqlx::raw_sql("update modulos_clinica set estado = 'desligado' where modulo = 'empresas'")
+        .execute(&b.dono)
+        .await
+        .unwrap();
     b.app.esquece_modulos(b.casas[0].id).await;
     assert_ne!(b.pede(0, P, "GET", "/empresas", None).await.0, S::OK);
 }
@@ -354,12 +408,24 @@ async fn visita(b: &Banca, empresa: &str) -> String {
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn visita_fecha_e_deixa_pendencia(dono: PgPool) {
     let b = banca(dono).await;
-    let e = b.pede(0, P, "POST", "/empresas", Some(json!({ "nome": "Cantina de Mentira", "tipo": "restaurante" }))).await.1;
+    let e = b
+        .pede(0, P, "POST", "/empresas", Some(json!({ "nome": "Cantina de Mentira", "tipo": "restaurante" })))
+        .await
+        .1;
     let e = format!("/empresas/{}", e["id"].as_str().unwrap());
     let (v, _) = b.vai_e_volta(P, "POST", &format!("{e}/visitas"), json!({})).await;
-    assert_eq!((&v["roteiro"]["id"], &v["conta"]["conforme_pct"]), (&json!("servico_de_alimentacao"), &Value::Null));
-    assert_eq!(erro(&b, P, "POST", &format!("{e}/visitas"), json!({ "roteiro": "xis" })).await, e422("roteiro_desconhecido"));
-    assert_eq!(erro(&b, P, "POST", &format!("{e}/visitas"), json!({ "dia": "2999-01-01" })).await, e422("data_futura"));
+    assert_eq!(
+        (&v["roteiro"]["id"], &v["conta"]["conforme_pct"]),
+        (&json!("servico_de_alimentacao"), &Value::Null)
+    );
+    assert_eq!(
+        erro(&b, P, "POST", &format!("{e}/visitas"), json!({ "roteiro": "xis" })).await,
+        e422("roteiro_desconhecido")
+    );
+    assert_eq!(
+        erro(&b, P, "POST", &format!("{e}/visitas"), json!({ "dia": "2999-01-01" })).await,
+        e422("data_futura")
+    );
 
     let r = visita(&b, &e).await;
     let fecha = format!("{r}/fechar");
@@ -372,10 +438,16 @@ async fn visita_fecha_e_deixa_pendencia(dono: PgPool) {
         { "item_id": "alim_oleo", "vale": "nao_se_aplica", "nota": null, "quem": null, "ate": null }]);
     let (st, v) = b.pede(0, P, "PUT", &r, Some(com(1, sem_prazo.clone()))).await;
     assert_eq!(st, S::OK, "{v}");
-    assert_eq!((&v["conta"]["conforme_pct"], &v["conta"]["sim"], &v["versao"]), (&json!(50), &json!(1), &json!(2)));
+    assert_eq!(
+        (&v["conta"]["conforme_pct"], &v["conta"]["sim"], &v["versao"]),
+        (&json!(50), &json!(1), &json!(2))
+    );
     assert_eq!(v["respostas"][0]["item_id"], "alim_luz", "na ordem do roteiro");
     assert_eq!(erro(&b, P, "PUT", &r, com(1, sem_prazo.clone())).await, e409("versao_antiga"));
-    assert_eq!(erro(&b, P, "PUT", &r, com(2, json!([{ "item_id": "ind_piso", "vale": "sim" }]))).await, e422("item_desconhecido"));
+    assert_eq!(
+        erro(&b, P, "PUT", &r, com(2, json!([{ "item_id": "ind_piso", "vale": "sim" }]))).await,
+        e422("item_desconhecido")
+    );
     assert_eq!(erro(&b, P, "POST", &fecha, json!({ "versao": 2 })).await, e422("falta_prazo"));
     let mut certo = sem_prazo;
     certo[0]["quem"] = json!("Rosa");
@@ -394,15 +466,26 @@ async fn visita_fecha_e_deixa_pendencia(dono: PgPool) {
     assert_eq!(st, S::OK, "{v}");
     assert_eq!((&v["situacao"], &v["por"]["conselho"]), (&json!("fechada"), &json!("CRN 12345 SP")));
     let p = &v["pendencias"][0];
-    assert_eq!((&p["texto"], &p["quem"], &p["onde"], &p["vencida"]), (&json!("Sem sabonete"), &json!("Rosa"), &json!("4.1.14"), &json!(false)));
+    assert_eq!(
+        (&p["texto"], &p["quem"], &p["onde"], &p["vencida"]),
+        (&json!("Sem sabonete"), &json!("Rosa"), &json!("4.1.14"), &json!(false))
+    );
 
     // Fechada não muda, não some e não volta, nem pelo banco.
     let passo = b.passo(0).await;
     let previa = b.pede(0, P, "GET", &format!("/passos/{passo}/desfazer"), None).await.1;
-    assert_eq!((&previa["pode"], &previa["no_lugar"]["acao"]), (&json!(false), &json!("nova_visita_tecnica")));
+    assert_eq!(
+        (&previa["pode"], &previa["no_lugar"]["acao"]),
+        (&json!(false), &json!("nova_visita_tecnica"))
+    );
     assert_eq!(erro(&b, P, "PUT", &r, com(5, json!([]))).await, e409("ja_fechada"));
     assert_eq!(erro(&b, P, "DELETE", &r, json!({ "versao": 5 })).await, e409("ja_fechada"));
-    assert!(sqlx::raw_sql("update visitas_tecnicas set texto = 'x' where situacao = 'fechada'").execute(&b.dono).await.is_err());
+    assert!(
+        sqlx::raw_sql("update visitas_tecnicas set texto = 'x' where situacao = 'fechada'")
+            .execute(&b.dono)
+            .await
+            .is_err()
+    );
 
     // A segunda compara com a primeira, e o item que continua errado não vira duas pendências.
     let r2 = visita(&b, &e).await;
@@ -410,7 +493,10 @@ async fn visita_fecha_e_deixa_pendencia(dono: PgPool) {
         { "item_id": "alim_pia", "vale": "nao", "nota": "Ainda sem sabonete", "quem": "Rosa", "ate": "2999-02-01" },
         { "item_id": "alim_luz", "vale": "nao", "nota": null, "quem": "Bento", "ate": "2999-02-01" }]);
     let (_, v) = b.pede(0, P, "PUT", &r2, Some(com(1, agora))).await;
-    assert_eq!((&v["anterior"]["conforme_pct"], &v["anterior"]["pioraram"]), (&json!(50), &json!(["alim_luz"])));
+    assert_eq!(
+        (&v["anterior"]["conforme_pct"], &v["anterior"]["pioraram"]),
+        (&json!(50), &json!(["alim_luz"]))
+    );
     b.pede(0, P, "POST", &format!("{r2}/fechar"), Some(json!({ "versao": 2 }))).await;
     let l = b.pede(0, P, "GET", "/empresas/pendencias", None).await.1;
     let l = l["itens"].as_array().unwrap();
@@ -419,7 +505,18 @@ async fn visita_fecha_e_deixa_pendencia(dono: PgPool) {
 
     let (st, folha) = b.papel(0, P, &format!("{r2}/papel")).await;
     assert_eq!(st, S::OK);
-    for t in ["Visita técnica", "Cantina de Mentira", "O que falta acertar", "Rosa", "01/02/2999", "Deixou de estar certo", "RDC 216/2004", "Recebi pela empresa", "CRN 12345"] {
+    for t in [
+        "Visita técnica",
+        "Cantina de Mentira",
+        "O que falta",
+        "acertar, 2 itens",
+        "Rosa",
+        "01/02/2999",
+        "Deixou de estar certo",
+        "RDC 216/2004",
+        "Recebi pela empresa",
+        "CRN 12345",
+    ] {
         assert!(folha.contains(t), "falta {t}: {folha}");
     }
     b.papel_do_vizinho(&format!("{r2}/papel")).await;
@@ -437,7 +534,10 @@ async fn visita_fecha_e_deixa_pendencia(dono: PgPool) {
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn rascunho_da_visita_apaga_e_volta(dono: PgPool) {
     let b = banca(dono).await;
-    let e = b.pede(0, G, "POST", "/empresas", Some(json!({ "nome": "Fábrica de Mentira", "tipo": "industria" }))).await.1;
+    let e = b
+        .pede(0, G, "POST", "/empresas", Some(json!({ "nome": "Fábrica de Mentira", "tipo": "industria" })))
+        .await
+        .1;
     let e = format!("/empresas/{}", e["id"].as_str().unwrap());
     let r = visita(&b, &e).await;
     let v = b.pede(0, P, "GET", &r, None).await.1;
@@ -465,7 +565,10 @@ async fn pendencias_de_todas_as_empresas(dono: PgPool) {
     let v = b.pede(0, P, "GET", "/empresas/pendencias", None).await.1["itens"][0]["versao"].clone();
     let (m, _) = b.vai_e_volta(P, "PATCH", &r, json!({ "versao": v, "situacao": "resolvida" })).await;
     assert!(m["resolvida_em"].is_string());
-    assert_eq!(erro(&b, P, "PATCH", &r, json!({ "versao": 0, "quem": "Bento" })).await, e409("versao_antiga"));
+    assert_eq!(
+        erro(&b, P, "PATCH", &r, json!({ "versao": 0, "quem": "Bento" })).await,
+        e409("versao_antiga")
+    );
     assert_eq!(erro(&b, P, "PATCH", &r, json!({ "versao": v, "situacao": "pronta" })).await.0, S::CONFLICT);
     assert_eq!(b.pede(1, P, "PATCH", &r, Some(json!({ "versao": v }))).await.0, S::NOT_FOUND);
     assert_eq!(b.pede(1, P, "GET", "/empresas/pendencias", None).await.1["itens"], json!([]));
@@ -496,6 +599,13 @@ async fn pendencias_de_todas_as_empresas(dono: PgPool) {
     assert_eq!(b.pede(0, P, "GET", &so, None).await.1["itens"].as_array().unwrap().len(), 1);
 
     // Encerrada, nada de novo começa nela.
-    b.pede(0, P, "PATCH", &format!("/empresas/{}", empresas[0]), Some(json!({ "versao": 1, "situacao": "encerrada" }))).await;
+    b.pede(
+        0,
+        P,
+        "PATCH",
+        &format!("/empresas/{}", empresas[0]),
+        Some(json!({ "versao": 1, "situacao": "encerrada" })),
+    )
+    .await;
     assert_eq!(erro(&b, P, "POST", &rota, nova).await, e409("empresa_encerrada"));
 }

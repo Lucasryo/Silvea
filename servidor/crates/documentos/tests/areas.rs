@@ -32,7 +32,8 @@ async fn conselho(b: &Prova, sigla: &str) {
 async fn nomes(b: &Prova, cargo: nucleo::Cargo, rota: &str) -> (Value, Vec<String>) {
     let (st, l) = b.pede(0, cargo, "GET", rota, None).await;
     assert_eq!(st, StatusCode::OK, "{l}");
-    let nomes = l["itens"].as_array().unwrap().iter().map(|m| m["nome"].as_str().unwrap().to_owned()).collect();
+    let nomes =
+        l["itens"].as_array().unwrap().iter().map(|m| m["nome"].as_str().unwrap().to_owned()).collect();
     (l["areas"].clone(), nomes)
 }
 
@@ -72,7 +73,10 @@ async fn cada_um_ve_as_folhas_da_sua_area(dono: PgPool) {
     assert_eq!(areas, json!(["nutricao", "psicologia"]));
     assert!(casa.contains(&"Laudo Psicológico".into()) && casa.contains(&"Relatório nutricional".into()));
     let (_, bichos) = nomes(&b, Profissional, "/documentos/modelos?area=veterinaria").await;
-    assert!(bichos.contains(&"Termo de eutanásia".into()) && !bichos.contains(&"Declaração de comparecimento".into()));
+    assert!(
+        bichos.contains(&"Termo de eutanásia".into())
+            && !bichos.contains(&"Declaração de comparecimento".into())
+    );
     // Conselho que a clínica não tem não esconde nada dela.
     conselho(&b, "CRM 1 SP").await;
     assert_eq!(nomes(&b, Profissional, "/documentos/modelos").await.0, json!(["nutricao", "psicologia"]));
@@ -80,8 +84,12 @@ async fn cada_um_ve_as_folhas_da_sua_area(dono: PgPool) {
     assert_eq!(codigo(&r), (422, "area_desconhecida"));
 
     let (_, l) = b.pede(0, Gerencia, "GET", "/documentos/modelos?area=psicologia", None).await;
-    let laudo = l["itens"].as_array().unwrap().iter().find(|m| m["nome"] == "Laudo Psicológico").unwrap().clone();
-    assert_eq!((&laudo["normas"][0]["nome"], &laudo["conferir"]), (&json!("Resolução CFP 6/2019"), &json!(false)));
+    let laudo =
+        l["itens"].as_array().unwrap().iter().find(|m| m["nome"] == "Laudo Psicológico").unwrap().clone();
+    assert_eq!(
+        (&laudo["normas"][0]["nome"], &laudo["conferir"]),
+        (&json!("Resolução CFP 6/2019"), &json!(false))
+    );
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
@@ -92,13 +100,22 @@ async fn modelo_da_clinica_guarda_a_area(dono: PgPool) {
     let rota = format!("/documentos/modelos/{id}");
     let m = json!({ "versao": 0, "tipo": "outro", "nome": "Orientação da casa", "texto": "Beba água, [nome do paciente].", "assina": "profissional" });
     let (st, v) = b.pede(0, Gerencia, "PUT", &rota, Some(m.clone())).await;
-    assert_eq!((st, &v["areas"], &v["conferir"]), (StatusCode::OK, &json!(["nutricao"]), &json!(false)), "{v}");
+    assert_eq!(
+        (st, &v["areas"], &v["conferir"]),
+        (StatusCode::OK, &json!(["nutricao"]), &json!(false)),
+        "{v}"
+    );
     let mut outra = m.clone();
     outra["versao"] = 1.into();
     outra["areas"] = json!(["podologia", "podologia"]);
     let (_, v) = b.pede(0, Gerencia, "PUT", &rota, Some(outra.clone())).await;
     assert_eq!(v["areas"], json!(["podologia"]), "{v}");
-    assert!(!nomes(&b, Gerencia, "/documentos/modelos?area=nutricao").await.1.contains(&"Orientação da casa".into()));
+    assert!(
+        !nomes(&b, Gerencia, "/documentos/modelos?area=nutricao")
+            .await
+            .1
+            .contains(&"Orientação da casa".into())
+    );
     outra["versao"] = 2.into();
     outra.as_object_mut().unwrap().remove("areas");
     let (_, v) = b.pede(0, Gerencia, "PUT", &rota, Some(outra.clone())).await;
@@ -106,7 +123,12 @@ async fn modelo_da_clinica_guarda_a_area(dono: PgPool) {
     outra["versao"] = 3.into();
     outra["areas"] = json!([]);
     b.pede(0, Gerencia, "PUT", &rota, Some(outra.clone())).await;
-    assert!(nomes(&b, Gerencia, "/documentos/modelos?area=nutricao").await.1.contains(&"Orientação da casa".into()));
+    assert!(
+        nomes(&b, Gerencia, "/documentos/modelos?area=nutricao")
+            .await
+            .1
+            .contains(&"Orientação da casa".into())
+    );
     outra["areas"] = json!(["astrologia"]);
     let r = b.pede(0, Gerencia, "PUT", &rota, Some(outra)).await;
     assert_eq!(codigo(&r), (422, "area_desconhecida"));
@@ -122,16 +144,21 @@ async fn o_papel_do_animal_fala_dele_e_quem_assina_e_o_tutor(dono: PgPool) {
     let (st, d) = b.doc(Profissional, &termo, json!({})).await;
     assert_eq!(st, StatusCode::CREATED, "{d}");
     let t = d["texto"].as_str().unwrap();
-    for x in ["Animal: Pipoca", "Espécie: cão. Raça: não informada. Sexo: fêmea, castrada. Idade: 3 anos e 2 meses.",
-        "Microchip: não informado. Peso: 8,4 kg.", "Responsável: Otto Lemos, CPF 529.982.247-25, Rua das Figueiras, 8."]
-    {
+    for x in [
+        "Animal: Pipoca",
+        "Espécie: cão. Raça: não informada. Sexo: fêmea, castrada. Idade: 3 anos e 2 meses.",
+        "Microchip: não informado. Peso: 8,4 kg.",
+        "Responsável: Otto Lemos, CPF 529.982.247-25, Rua das Figueiras, 8.",
+    ] {
         assert!(t.contains(x), "{x}\n{t}");
     }
     let falta: Vec<&str> = d["faltam"].as_array().unwrap().iter().map(|f| f.as_str().unwrap()).collect();
     assert_eq!(falta, ["cirurgia", "anestesia", "riscos", "jejum e remédios", "observações do responsável"]);
-    let campos: serde_json::Map<String, Value> = falta.iter().map(|f| ((*f).to_owned(), json!("combinado"))).collect();
+    let campos: serde_json::Map<String, Value> =
+        falta.iter().map(|f| ((*f).to_owned(), json!("combinado"))).collect();
     let rota = format!("/documentos/{}", d["id"].as_str().unwrap());
-    let (st, d) = b.pede(0, Profissional, "PUT", &rota, Some(json!({ "versao": d["versao"], "campos": campos }))).await;
+    let (st, d) =
+        b.pede(0, Profissional, "PUT", &rota, Some(json!({ "versao": d["versao"], "campos": campos }))).await;
     assert_eq!(st, StatusCode::OK, "{d}");
     let (st, rascunho) = b.papel(0, Profissional, &format!("{rota}/papel")).await;
     assert_eq!(st, StatusCode::OK);
@@ -147,7 +174,8 @@ async fn toda_folha_pronta_sai_no_papel(dono: PgPool) {
     for a in nucleo::areas::AREAS {
         let (_, l) = b.pede(0, Gerencia, "GET", &format!("/documentos/modelos?area={}", a.id), None).await;
         for m in l["itens"].as_array().unwrap() {
-            let cargo = if m["assina"] == "recepcao" || m["assina"] == "paciente" { Recepcao } else { Profissional };
+            let cargo =
+                if m["assina"] == "recepcao" || m["assina"] == "paciente" { Recepcao } else { Profissional };
             let campos: serde_json::Map<String, Value> = [&m["perguntas"], &m["sozinhos"]]
                 .iter()
                 .flat_map(|l| l.as_array().unwrap().clone())
@@ -175,14 +203,20 @@ async fn cada_area_pergunta_o_seu_antes_de_chegar(dono: PgPool) {
     let (_, _, v) = preconsulta(&b, "medica").await;
     assert_eq!((&v["perguntas"], &v["apoio"], &v["area"]), (&json!([]), &json!(null), &json!("medica")));
     let (mut cel, c, v) = preconsulta(&b, "psicologia").await;
-    let numeros: Vec<&Value> = v["apoio"]["telefones"].as_array().unwrap().iter().map(|t| &t["numero"]).collect();
+    let numeros: Vec<&Value> =
+        v["apoio"]["telefones"].as_array().unwrap().iter().map(|t| &t["numero"]).collect();
     assert_eq!(numeros, ["188", "192"]);
     assert_eq!(v["perguntas"][0]["id"], "trouxe");
     let mut manda = async |metodo, rota: &str, v| {
         let r = b.celular(&mut cel, metodo, rota, v).await;
         (r.0, r.1)
     };
-    let r = manda("PUT", "/p/preconsulta", json!({ "versao": 0, "respostas": { "perguntas": { "ja_fez": "talvez" } } })).await;
+    let r = manda(
+        "PUT",
+        "/p/preconsulta",
+        json!({ "versao": 0, "respostas": { "perguntas": { "ja_fez": "talvez" } } }),
+    )
+    .await;
     assert_eq!(codigo(&r), (422, "resposta_invalida"));
     let tudo = json!({ "dados_certos": true, "alergia": "nao", "sem_remedio": true, "autorizacao": { "nome": "Nair Coelho" }, "chamar": "Nair",
         "perguntas": { "trouxe": "Ando sem dormir", "ja_fez": true, "peso": 4 } });

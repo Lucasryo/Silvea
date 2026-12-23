@@ -19,8 +19,8 @@ it('o tipo se lê com a principal primeiro', () => {
   expect(nomeDoTipo(['odonto', 'medica', 'psicologia'])).toBe('Odontologia, clínica médica e psicologia');
 });
 it('quem atende vê a consulta, e o balcão não', () => {
-  expect(nomes(menuDe(['veterinaria'], false, 'equipe'))).toEqual(['Agenda', 'Atendimento', 'Animais', 'Tutores', 'Internação', 'Cirurgias', 'Vacinas', 'Receitas', 'Documentos', 'Recados']);
-  expect(nomes(menuDe(['veterinaria'], true, 'equipe'))).toEqual(['Agenda', 'Animais', 'Tutores', 'Vacinas', 'Documentos', 'Contatos', 'Recados']);
+  expect(nomes(menuDe(['veterinaria'], false, 'equipe'))).toEqual(['Agenda', 'Atendimento', 'Animais', 'Tutores', 'Internação', 'Cirurgias', 'Prevenção', 'Receitas', 'Documentos', 'Recados']);
+  expect(nomes(menuDe(['veterinaria'], true, 'equipe'))).toEqual(['Agenda', 'Animais', 'Tutores', 'Prevenção', 'Documentos', 'Contatos', 'Recados']);
   expect(nomes(menuDe(['medica'], false, 'equipe'))).not.toContain('Infusão');
   expect(nomes(menuDe(['medica'], false, 'equipe', ['infusao']))).toContain('Infusão');
 });
@@ -35,7 +35,7 @@ it('o que o plano não leva sai da consulta', () => {
 });
 it('a troca diz o que entra, o que sai e a palavra que muda', () => {
   const t = oQueMuda({ ids: ['odonto'], jeito: 'equipe' }, { ids: ['veterinaria'], jeito: 'equipe' });
-  expect(t.entram).toEqual(['Tutores', 'Internação', 'Cirurgias', 'Vacinas', 'Exame e peso', 'Prevenção', 'Dose e receita', 'Cirurgia', 'Fotos', 'Em casa']);
+  expect(t.entram).toEqual(['Tutores', 'Internação', 'Cirurgias', 'Prevenção', 'Exame e peso', 'Dose e receita', 'Cirurgia', 'Fotos', 'Em casa']);
   expect(t.saem).toEqual(['Boca em 3D', 'Boca e plano']);
   expect(t.palavras).toEqual(['paciente vira animal']);
   expect(oQueMuda({ ids: ['psicologia'], jeito: 'equipe' }, { ids: ['psicologia'], jeito: 'sozinho' })).toEqual({ entram: [], saem: ['Recados', 'Salas', 'Repasses', 'Equipe'], palavras: [] });
