@@ -85,7 +85,7 @@
                       {const e = $derived(era(n))}
                       <tr class={['toca', { quieto: !n.dia, mudou: e }]} onclick={naLinha((ev) => (pop = { n, de: origemDe(ev) }))}>
                         <th scope="row"><button onclick={(ev) => (pop = { n, de: origemDe(ev) })}>{n.nome}</button></th>
-                        <td>{#if e}<s><span class="so-leitor">Era </span>{mostra(e.tipo, e.era)}</s>{/if}{mostra(n.tipo, n.dia) || 'sem dado'}</td>
+                        <td>{#if e}<s><span class="so-leitor">Era{' '}</span>{mostra(e.tipo, e.era)}</s>{/if}{mostra(n.tipo, n.dia) || 'sem dado'}</td>
                         <td>{mostra(n.tipo, n.acumulado) || 'sem dado'}</td>
                       </tr>
                     {/each}

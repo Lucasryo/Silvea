@@ -1,0 +1,128 @@
+[
+  {"quem": "marina@lumiar", "nome": "Dra. Marina Falcão", "papel": "Médica", "passos": [
+    {"foto": "dia", "dia": true},
+    {"foto": "consulta", "consulta": true},
+    {"foto": "corpo", "toca": ["Corpo"]},
+    {"foto": "paciente errado", "toca": ["Paciente errado"]},
+    {"foto": "alergia", "toca": ["Alergia a penicilina"]},
+    {"foto": "retorno", "toca": ["Retorno"]},
+    {"foto": "modelos", "toca": ["Modelos"]},
+    {"foto": "frases", "toca": ["/"]},
+    {"foto": "encerrar", "toca": ["Encerrar atendimento"]},
+    {"foto": "receita", "toca": ["Receita"]},
+    {"foto": "pacientes", "vai": "/pacientes"},
+    {"foto": "ficha", "vai": "/pacientes", "toca": ["Nair Coelho"]},
+    {"foto": "receitas", "vai": "/receita"}
+  ]},
+  {"quem": "bia@lumiar", "nome": "Bia Moura", "papel": "Recepção", "passos": [
+    {"foto": "hoje", "vai": "/hoje"},
+    {"foto": "agenda", "vai": "/agenda"},
+    {"foto": "horario", "vai": "/agenda", "toca": ["Bruno Lacerda"]},
+    {"foto": "marcar", "vai": "/agenda", "toca": ["Buraco às"]},
+    {"foto": "novo", "vai": "/agenda", "toca": ["Novo agendamento"]},
+    {"foto": "espera", "vai": "/agenda", "toca": ["Lista de espera"]},
+    {"foto": "ver", "vai": "/agenda", "toca": ["Ver: "]},
+    {"foto": "confirmou", "vai": "/hoje", "toca": ["Confirmou"]},
+    {"foto": "avisos", "vai": "/hoje", "toca": ["Avisos"]},
+    {"foto": "desfazer", "toca": ["Desfazer"]},
+    {"foto": "buscar", "toca": ["Buscar"]},
+    {"foto": "mais", "toca": ["Mais"]},
+    {"foto": "eu", "toca": ["Eu"]},
+    {"foto": "recados", "vai": "/interno"}
+  ]},
+  {"quem": "nico@lumiar", "nome": "Nico Tavares", "papel": "Financeiro", "passos": [
+    {"foto": "hoje", "vai": "/hoje"},
+    {"foto": "caixa", "vai": "/caixa"},
+    {"foto": "notas", "vai": "/notas"},
+    {"foto": "servicos", "vai": "/servicos"}
+  ]},
+  {"quem": "paula@lumiar", "nome": "Enf. Paula Reis", "papel": "Enfermagem", "passos": [
+    {"foto": "hoje", "vai": "/hoje"},
+    {"foto": "estoque", "vai": "/estoque"},
+    {"foto": "vigilancia", "vai": "/vigilancia"}
+  ]},
+  {"quem": "sofia@lumiar", "nome": "Sofia Lins", "papel": "Gerência", "passos": [
+    {"foto": "hoje", "vai": "/hoje"},
+    {"foto": "direcao", "vai": "/direcao"},
+    {"foto": "relatorios", "vai": "/relatorios"},
+    {"foto": "configuracoes", "vai": "/configuracoes"}
+  ]},
+  {"quem": "taina@aroeira", "nome": "Dra. Tainá Rocha", "papel": "Dentista", "passos": [
+    {"foto": "dia", "dia": true},
+    {"foto": "consulta", "consulta": true},
+    {"foto": "boca e plano", "toca": ["Boca e plano"]},
+    {"foto": "boca em 3d", "vai": "/arcada"},
+    {"foto": "receita", "vai": "/atendimento", "toca": ["Receita"], "consulta": true}
+  ]},
+  {"quem": "iris@aroeira", "nome": "Íris Sales", "papel": "Recepção", "passos": [
+    {"foto": "hoje", "vai": "/hoje"},
+    {"foto": "orcamentos", "vai": "/orcamentos"},
+    {"foto": "receber", "vai": "/hoje", "toca": ["Receber"]}
+  ]},
+  {"quem": "lia@horta", "nome": "Lia Prado", "papel": "Nutricionista", "passos": [
+    {"foto": "dia", "dia": true},
+    {"foto": "consulta", "consulta": true},
+    {"foto": "medidas", "toca": ["Medidas"]},
+    {"foto": "corpo", "toca": ["#canvas"]},
+    {"foto": "comeu ontem", "toca": ["Comeu ontem"]},
+    {"foto": "plano", "toca": ["Plano alimentar"]},
+    {"foto": "para casa", "toca": ["Levar para casa"]},
+    {"foto": "grupos", "vai": "/grupos"},
+    {"foto": "empresas", "vai": "/empresas"}
+  ]},
+  {"quem": "inara@ipe", "nome": "Inara Veiga", "papel": "Psicóloga", "passos": [
+    {"foto": "dia", "dia": true},
+    {"foto": "sessao", "consulta": true},
+    {"foto": "so voce le", "toca": ["Só você lê"]},
+    {"foto": "relacoes", "toca": ["Relações"]},
+    {"foto": "escalas", "toca": ["Escalas"]},
+    {"foto": "no tempo", "toca": ["No tempoTudo"]},
+    {"foto": "prescricao", "toca": ["Prescrição"]},
+    {"foto": "acompanhamentos", "vai": "/tratamentos"}
+  ]},
+  {"quem": "yara@quintal", "nome": "Dra. Yara Monte", "papel": "Veterinária", "passos": [
+    {"foto": "dia", "dia": true},
+    {"foto": "consulta", "consulta": true},
+    {"foto": "corpo", "toca": ["#canvas"]},
+    {"foto": "exame", "toca": ["Exame e peso"]},
+    {"foto": "prevencao", "toca": ["Prevenção"]},
+    {"foto": "alergia", "toca": ["Alergia a dipirona"]},
+    {"foto": "animais", "vai": "/pacientes"},
+    {"foto": "internacao", "vai": "/internacao"}
+  ]},
+  {"quem": "teo@quintal", "nome": "Téo Brandão", "papel": "Recepção", "passos": [
+    {"foto": "hoje", "vai": "/hoje"},
+    {"foto": "tutores", "vai": "/tutores"},
+    {"foto": "vacinas", "vai": "/vacinas"}
+  ]},
+  {"quem": "caetano@vertice", "nome": "Caetano Brito", "papel": "Fisioterapeuta", "passos": [
+    {"foto": "dia", "dia": true},
+    {"foto": "sessao", "consulta": true},
+    {"foto": "dor e movimento", "toca": ["Dor e movimento"]},
+    {"foto": "em casa", "toca": ["Em casa"]}
+  ]},
+  {"quem": "nara@vertice", "nome": "Nara Lisboa", "papel": "Fonoaudióloga", "passos": [
+    {"foto": "dia", "dia": true},
+    {"foto": "sessao", "consulta": true},
+    {"foto": "garganta", "toca": ["Boca e garganta"]},
+    {"foto": "fala", "toca": ["Fala e deglutição"]}
+  ]},
+  {"quem": "dora@vertice", "nome": "Dora Quintela", "papel": "Terapeuta ocupacional", "passos": [
+    {"foto": "dia", "dia": true},
+    {"foto": "sessao", "consulta": true},
+    {"foto": "atividades", "toca": ["Atividades do dia"]},
+    {"foto": "a casa", "toca": ["A casa"]}
+  ]},
+  {"quem": "noemi@alva", "nome": "Dra. Noemi Prata", "papel": "Estética", "passos": [
+    {"foto": "dia", "dia": true},
+    {"foto": "sessao", "consulta": true},
+    {"foto": "mapa", "toca": ["Mapa de aplicação"]},
+    {"foto": "pele", "toca": ["Pele"]}
+  ]},
+  {"quem": "rita@alva", "nome": "Rita Sarmento", "papel": "Podóloga", "passos": [
+    {"foto": "dia", "dia": true},
+    {"foto": "sessao", "consulta": true},
+    {"foto": "mapa do pe", "toca": ["Mapa do pé"]},
+    {"foto": "pe", "toca": ["Pé"]}
+  ]}
+]

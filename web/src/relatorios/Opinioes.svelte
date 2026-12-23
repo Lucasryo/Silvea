@@ -123,7 +123,7 @@
       </div>
       <ul class="miolo falas">
         {#each falas as o (o.id)}
-          <li><b class={['nota', faixa(o.nota)]}><span class="so-leitor">Nota </span>{o.nota}</b><b class="quem">{o.paciente ?? pal.Dono}</b><span class="diz">{#if o.texto}<span class="fala">{o.texto}</span>{:else}<span class="nada">Só a nota</span>{/if}{#if o.tratamento}<span class="feito">{o.tratamento}{o.tratada_por ? ` ${o.tratada_por}.` : ''}</span>{/if}</span><small>{quando(o.quando)}, com {o.profissional}</small></li>
+          <li><b class={['nota', faixa(o.nota)]}><span class="so-leitor">Nota{' '}</span>{o.nota}</b><b class="quem">{o.paciente ?? pal.Dono}</b><span class="diz">{#if o.texto}<span class="fala">{o.texto}</span>{:else}<span class="nada">Só a nota</span>{/if}{#if o.tratamento}<span class="feito">{o.tratamento}{o.tratada_por ? ` ${o.tratada_por}.` : ''}</span>{/if}</span><small>{quando(o.quando)}, com {o.profissional}</small></li>
         {:else}<li class="vazia apoio">{texto || nota !== null ? 'Nenhuma resposta assim entre as que já vieram.' : 'Ninguém escreveu, só deram a nota.'}</li>{/each}
       </ul>
       {#if cursor}<div class="pe"><button class="bt" onclick={segue}>Ver mais antigas</button></div>{/if}

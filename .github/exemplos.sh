@@ -13,4 +13,5 @@ for f in exemplo exemplo-historia exemplo-areas exemplo-para-casa exemplo-nutric
   sed "s#America/Sao_Paulo#$fuso#g" "$f.sql" | psql "$banco" -q -v ON_ERROR_STOP=1 -f - >/dev/null
 done
 psql "$banco" -q -v ON_ERROR_STOP=1 -c "update clinicas set fuso = '$fuso'"
+[ -z "${GITHUB_ENV:-}" ] || echo "FUSO=$fuso" >>"$GITHUB_ENV"
 echo "Exemplos no fuso $fuso, onde agora são $(TZ=$fuso date +%H:%M)."

@@ -108,7 +108,7 @@
               <span class="conta"><b>{conta(x)}</b>{#if x.faltas}<small>{plural(x.faltas, 'falta', 'faltas')}</small>{/if}</span>
               {#if fim(x)}<span class="etiqueta atencao">{fim(x)}</span>{/if}
             </div></td>
-            <td class="quatro">{#if x.ultima && !sumiu(x)}<span class="veio">veio </span>{/if}<span class={{ sumiu: sumiu(x), vago: !x.ultima }}>{veio(x)}</span></td>
+            <td class="quatro">{#if x.ultima && !sumiu(x)}<span class="veio">veio{' '}</span>{/if}<span class={{ sumiu: sumiu(x), vago: !x.ultima }}>{veio(x)}</span></td>
             {#if !meus}<td class="larga apagado">{x.profissional?.nome ?? 'sem profissional'}</td>{/if}
             {#if marca}<td class="larga">{#if x.telefone}<a href="tel:{x.telefone.replace(/[^\d+]/g, '')}">{telefone(x.telefone)}</a>{:else}<span class="vago">sem telefone</span>{/if}</td>
               <td class="acao dois">{#if situacao !== 'terminado'}<button class="bt" aria-label="Marcar horário para {x.paciente.nome}" onclick={() => { pedidos.marcar = { paciente: x.paciente }; rota.vai('/agenda'); }}>Marcar</button>{/if}</td>{/if}

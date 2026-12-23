@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Liga um celular simulado, põe o aplicativo nele e percorre o caminho inteiro contra o servidor de exemplo.
-# Uso: .github/celular.sh pasta-das-imagens. O servidor já responde em 8081 e os dois APKs já estão montados.
+# Uso: .github/celular.sh pasta-das-imagens [parte]. O servidor já responde em 8081 e os dois APKs já estão montados.
+# Sem parte, é o caminho inteiro. Com parte, é a galeria só de quem ela diz, como `@lumiar` ou `aparelho`.
 set -euo pipefail
 saida=${1:?diga a pasta das imagens}
+parte=${2:-}
 imagem="system-images;android-${API:-36};google_apis;x86_64"
 sdk=${ANDROID_HOME:?}
 export PATH="$sdk/cmdline-tools/latest/bin:$sdk/emulator:$sdk/platform-tools:$PATH"
@@ -19,7 +21,8 @@ sdkmanager --install emulator platform-tools "$imagem" >/dev/null
 echo no | avdmanager --silent create avd --force -n silvea -k "$imagem" -d pixel_7
 
 passo liga
-emulator -avd silvea -no-window -no-audio -no-boot-anim -no-snapshot -gpu "${GPU:-swiftshader_indirect}" -camera-back emulated -memory 4096 -cores 3 >"$saida/celular.log" 2>&1 &
+# O celular fala português e mora no fuso das clínicas de exemplo.
+emulator -avd silvea -change-locale pt-BR -timezone "${FUSO:-America/Sao_Paulo}" -no-window -no-audio -no-boot-anim -no-snapshot -gpu "${GPU:-swiftshader_indirect}" -camera-back emulated -memory 4096 -cores 3 >"$saida/celular.log" 2>&1 &
 celular=$!
 fim() {
   local r=$?
@@ -55,7 +58,7 @@ teima adb reverse tcp:8081 tcp:8081
 
 apks=aplicativo/android/app/build/outputs/apk
 passo instala
-teima adb install -r -g "$apks/debug/app-debug.apk"
+teima adb install -r "$apks/debug/app-debug.apk"
 teima adb install -r "$apks/androidTest/debug/app-debug-androidTest.apk"
 adb shell dumpsys webviewupdate | grep -i 'current webview' || true
 
@@ -68,5 +71,7 @@ busca=$!
 
 passo percorre
 # O `am` sai com zero mesmo quando o teste falha: quem decide é o texto.
-PRAZO=600 adb shell am instrument -w app.silvea.teste.test/androidx.test.runner.AndroidJUnitRunner | tee "$saida/resultado.txt"
+caso=(-e class app.silvea.CaminhoTeste)
+[ -z "$parte" ] || caso=(-e class app.silvea.GaleriaTeste -e quem "$parte")
+PRAZO=1200 adb shell am instrument -w "${caso[@]}" app.silvea.teste.test/androidx.test.runner.AndroidJUnitRunner | tee "$saida/resultado.txt"
 grep -q '^OK (' "$saida/resultado.txt"
