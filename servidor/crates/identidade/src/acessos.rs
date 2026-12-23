@@ -31,6 +31,7 @@ pub fn aparelho(agente: &str) -> (&'static str, String) {
     };
     // A ordem importa: quase todos também dizem que são Chrome e Safari.
     let navegador = [
+        ("SilveaAndroid/", "Aplicativo"),
         ("Edg", "Edge"),
         ("OPR/", "Opera"),
         ("SamsungBrowser", "Samsung Internet"),
@@ -270,6 +271,11 @@ mod testes {
             ),
             ("Mozilla/5.0 (Linux; Android 15; SM-X) Chrome/140.0 Safari/537.36", "tab", "Chrome no Android"),
             ("<script>alert(1)</script>", "outro", "Aparelho desconhecido"),
+            (
+                "Mozilla/5.0 (Linux; Android 16; Pixel 9; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/148.0 Mobile Safari/537.36 SilveaAndroid/0.1",
+                "cel",
+                "Aplicativo no Android",
+            ),
         ];
         for (agente, tipo, nome) in casos {
             assert_eq!(aparelho(agente), (tipo, nome.to_owned()));

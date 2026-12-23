@@ -105,7 +105,7 @@
   {:else if !c.usada_em && !parada}
     <Grupo titulo="Convite"><div class="dentro pilha">
       {#if chama}<form class="pilha surge" onsubmit={convida}><label class="campo"><span>E-mail de {c.responsavel}, o mesmo do primeiro convite</span><input class="entrada" type="email" required maxlength="200" autocomplete="off" data-foco bind:value={email} /></label>{#if erro}<p class="erro" role="alert">{erro}</p>{/if}<div class="linha"><button class="bt" disabled={indo}>Sortear senha e refazer</button><button type="button" class="bt solto" onclick={() => (chama = '')}>Desistir</button></div></form>
-      {:else}<div class="linha larga quebra"><span class="cresce">Ninguém entrou com a senha do convite ainda.</span>{#if posso('clientes')}<button class="bt" onclick={() => (chama = 'pede')}>Refazer o convite</button>{/if}</div>{/if}
+      {:else}<div class="linha larga quebra"><span>Ninguém entrou com a senha do convite ainda.</span>{#if posso('clientes')}<button class="bt" onclick={() => (chama = 'pede')}>Refazer o convite</button>{/if}</div>{/if}
     </div></Grupo>
   {/if}
 
@@ -260,5 +260,12 @@
   time {
     color: var(--tinta-2);
     font-size: 13px;
+  }
+  @media (pointer: coarse) {
+    dd a {
+      display: inline-block;
+      margin-block: -11px;
+      padding-block: 11px;
+    }
   }
 </style>

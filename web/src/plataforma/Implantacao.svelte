@@ -237,4 +237,10 @@
       font-weight: 600;
     }
   }
+  /* Seis palavras não cabem lado a lado: fica a da etapa de agora. */
+  @media (max-width: 360px) {
+    .ponto:not(.aqui) em {
+      display: none;
+    }
+  }
 </style>

@@ -76,4 +76,15 @@
     text-decoration-color: var(--cor);
     text-underline-offset: 4px;
   }
+  .nome {
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+  @media (pointer: coarse) {
+    .nome {
+      min-width: 44px;
+      margin-block: -12px;
+      padding-block: 12px;
+    }
+  }
 </style>

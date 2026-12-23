@@ -181,7 +181,7 @@
     }
     .coluna button {
       flex: 1 1 28%;
-      min-width: 96px;
+      min-width: 126px;
       padding: 10px 11px;
     }
     .gente {

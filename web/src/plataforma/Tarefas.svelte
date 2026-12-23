@@ -237,4 +237,11 @@
       margin-left: 20px;
     }
   }
+  /* No dedo a área de toque cresce e a linha fica do mesmo tamanho. */
+  @media (pointer: coarse) {
+    .da {
+      margin-block: -12px;
+      padding-block: 12px;
+    }
+  }
 </style>

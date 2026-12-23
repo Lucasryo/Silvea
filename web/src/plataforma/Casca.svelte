@@ -376,13 +376,19 @@
       font-weight: 500;
       text-align: center;
     }
+    /* Cada um ocupa o que a palavra pede: Mensalidades não sai pela borda no celular estreito. */
+    .embaixo .mais,
+    .embaixo a {
+      flex: 1 1 auto;
+      min-width: 0;
+      padding-inline: 2px;
+    }
     .mais[aria-current] {
       color: var(--tinta);
       font-weight: 600;
       box-shadow: inset 0 2px var(--ambar);
     }
     .embaixo a {
-      flex: 1;
       flex-direction: column;
       justify-content: center;
       gap: 3px;

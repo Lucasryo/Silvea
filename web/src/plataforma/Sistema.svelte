@@ -190,4 +190,11 @@
       grid-template-columns: minmax(0, 1fr);
     }
   }
+  /* No dedo a área de toque cresce e a linha fica do mesmo tamanho. */
+  @media (pointer: coarse) {
+    .falhas a {
+      margin-block: -12px;
+      padding-block: 12px;
+    }
+  }
 </style>

@@ -154,4 +154,10 @@
     text-align: left;
     white-space: normal;
   }
+  @media (pointer: coarse) {
+    .mal-l .trecho {
+      margin-block: -12px;
+      padding-block: 12px;
+    }
+  }
 </style>
