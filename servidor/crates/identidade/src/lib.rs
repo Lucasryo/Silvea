@@ -7,6 +7,7 @@ mod entrar;
 mod equipe;
 mod fator;
 mod modulos;
+mod plano;
 mod senha;
 
 use axum::{
@@ -27,6 +28,7 @@ pub fn rotas() -> Router<App> {
         .route("/modulos", get(modulos::lista))
         .route("/modulos/{id}", put(modulos::muda))
         .route("/modulos/{id}/pedir", post(modulos::pede))
+        .route("/plano", get(plano::plano))
         .route("/comunicados", get(entrar::comunicados))
         .route("/equipe", get(equipe::lista).post(equipe::cria))
         .route("/equipe/{id}", patch(equipe::muda))

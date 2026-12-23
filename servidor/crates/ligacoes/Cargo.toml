@@ -12,12 +12,24 @@ workspace = true
 [dependencies]
 nucleo.workspace = true
 axum.workspace = true
+# Já está no programa: o segredo e a assinatura dos avisos são nesta escrita, por norma do Standard Webhooks.
+base64 = "0.23"
+getrandom.workspace = true
+hmac.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 sqlx.workspace = true
 time.workspace = true
+tokio.workspace = true
+tower.workspace = true
+tracing.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+agenda.workspace = true
 apoio.workspace = true
-tokio.workspace = true
+
+[[test]]
+name = "tudo"
+path = "tests/tudo/main.rs"

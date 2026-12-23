@@ -12,19 +12,23 @@ Regras que valem para todas:
 ## Central (módulo `api`, nome na tela "Ligações")
 | Rota | O que faz |
 |---|---|
-| `GET /ligacoes` | `{itens: [{id, nome, texto, grupo, estado: ligada | desligada | com_problema | espera_contrato, saude: {certas, erradas, ultima_em, ultimo_erro}, precisa: [{campo, nome, ajuda, segredo}], final, versao}]}`. Grupos: `mensagens`, `dinheiro`, `agenda`, `site`, `automacao`, `dados` |
-| `PUT /ligacoes/{id}` `{versao, campos, pin}` | Liga ou troca. Segredo em branco mantém o de antes |
+| `GET /ligacoes` | `{itens: [{id, nome, texto, grupo, estado: ligada | desligada | com_problema | espera_contrato, saude: {certas, erradas, ultima_em, ultimo_erro}, precisa: [{campo, nome, ajuda, segredo}], campos, finais, final, parada, versao}]}`. `campos` traz o que não é segredo, `finais` o fim de cada segredo, `parada` o motivo quando a Silvea parou a ligação em todas, `saude` é das últimas 24 horas e nula em quem não usa. Grupos: `mensagens`, `dinheiro`, `agenda`, `site`, `automacao`, `dados` |
+| `PUT /ligacoes/{id}` `{versao, campos, pin}` | Liga ou troca. `versao` 0 na primeira vez. Segredo em branco mantém o de antes. Hoje só `whatsapp_oficial` se liga por aqui: as outras têm tela própria, 409 `tem_tela_propria`, e as que esperam contrato respondem 409 `espera_contrato`. Na primeira vez volta também `chega: {endereco, verificacao}`, uma vez só: é o que se cadastra na Meta |
 | `POST /ligacoes/{id}/testar` | `{certo, texto, passos: [{nome, certo, texto}]}` |
-| `POST /ligacoes/{id}/desligar` `{versao}` | Apaga o segredo |
+| `POST /ligacoes/{id}/desligar` `{versao}` | Apaga o segredo e o endereço de volta. A mensagem aprovada que não saiu continua na lista, para alguém mandar por fora |
 | `GET /ligacoes/registro?ligacao&situacao&cursor` | `{itens: [{id, quando, ligacao, sentido: saiu | entrou, o_que, situacao: certa | errada | espera, status, ms, tentativa, erro, proxima_em}], cursor}`, 30 dias |
 
 Do começo: `chaves`, `avisos`, `calendario`, `botao_no_site`, `whatsapp_oficial` (Cloud API da Meta), `automacao` (receitas para n8n, Make e Zapier, que usam chaves e avisos). `espera_contrato`: `banco` (receber com baixa automática), `tiss`, `laboratorio`. O banco fica por último, e a instituição ainda não foi escolhida: nenhum código, campo ou nome de banco entra antes disso. O Pix da própria chave, que já existe, continua.
 
 ## Chaves
-`GET`, `POST /ligacoes/chaves` `{id?, nome, alcance: [..], dias, pin}`, `DELETE /ligacoes/chaves/{id}` `{motivo}`. A chave (`slc_...`) aparece uma vez. `alcance`: `agenda.ler`, `agenda.marcar`, `pacientes.ler`, `pacientes.gravar`, `contatos.gravar`, `dinheiro.ler`, `opinioes.ler`. Item: `{id, nome, comeco, alcance, quem, criada_em, expira_em, usada_em, usos_hoje, cortada_em, versao}`.
+`GET`, `POST /ligacoes/chaves` `{id?, nome, alcance: [..], dias, pin}`, `DELETE /ligacoes/chaves/{id}` `{motivo}`. A chave (`slc_...`) aparece uma vez. `alcance`: `agenda.ler`, `agenda.marcar`, `pacientes.ler`, `pacientes.gravar`, `contatos.gravar`, `dinheiro.ler`, `opinioes.ler`. Item: `{id, nome, comeco, alcance, quem, criada_em, expira_em, usada_em, usos_hoje, cortada_em, versao}`. A lista traz também `alcances: [{id, texto}]`. Validade de 1 a 730 dias. Ao criar, `chave` traz o texto; repetir com o mesmo `id` devolve o item sem ela.
 
 ## API aberta
-`/api/v1/aberta/...`, no endereço da clínica, com `Authorization: Bearer slc_...`. Sem cookie e sem `x-silvea`. Toda escrita aceita `Idempotency-Key`. 60 por minuto por chave, e o teto do dia vem do plano: 429 `teto_do_dia`. Toda resposta leva `x-restam-hoje`. Leitura de paciente entra no histórico com o nome da chave.
+`/api/v1/aberta/...`, no endereço da clínica, com `Authorization: Bearer slc_...`. Sem cookie e sem `x-silvea`. Toda escrita aceita `Idempotency-Key`. 60 por minuto por chave, e o teto do dia vem do plano: 429 `teto_do_dia`. Toda resposta leva `x-restam-hoje`. Leitura de paciente entra no histórico com o nome da chave, uma linha por dia.
+
+Erros, sempre `{erro: {codigo, mensagem}}`: 401 `chave_invalida`; 403 `fora_do_alcance` e `modulo_desligado`; 404 `nao_encontrado`; 409 `horario_ocupado`, `tipo_fechado`, `ja_passou`, `situacao`, `cpf_repetido`, `versao_antiga`; 413 `pedido_grande`; 422 com o campo no texto, `campo_desconhecido`, `marca_repetida`; 429 `muitas_por_minuto` e `teto_do_dia`, com `retry-after`; 503 `ligacao_parada`. Pedido repetido com a mesma `Idempotency-Key`, em até um dia, devolve a mesma resposta com `idempotency-replayed: true`. `x-restam-hoje` é um número, ou `sem-limite`.
+
+Quem só grava recebe de volta o `id` e a `versao`: ler é outro alcance. Na agenda vem o `id` do paciente; nome e telefone, só se a chave também tem `pacientes.ler`. `mudou_desde` olha até 7 dias atrás, e horário que deixou de existir vem como `{id, tirado: true}`. Não saem por aqui: motivo, observação, o texto da opinião e a descrição do recebimento, porque costumam falar da saúde.
 
 | Rota | Alcance |
 |---|---|
@@ -42,21 +46,36 @@ Do começo: `chaves`, `avisos`, `calendario`, `botao_no_site`, `whatsapp_oficial
 | `GET /aberta/openapi.json` | sem chave. O contrato para máquina, gerado do mesmo lugar que as rotas |
 
 ## Avisos (webhooks)
-`GET`, `POST /ligacoes/avisos` `{id?, nome, endereco, eventos: [..], leva_contato, pin}`, `PATCH`, `DELETE /ligacoes/avisos/{id}`, `POST /ligacoes/avisos/{id}/testar`, `POST /ligacoes/avisos/{id}/segredo` `{pin}` (troca, e o antigo vale por 24 horas), `GET /ligacoes/avisos/{id}/entregas?cursor`, `POST /ligacoes/entregas/{id}/reenviar`. O segredo (`whsec_...`) aparece uma vez.
+`GET`, `POST /ligacoes/avisos` `{id?, nome, endereco, eventos: [..], leva_contato, pin}`, `PATCH`, `DELETE /ligacoes/avisos/{id}`, `POST /ligacoes/avisos/{id}/testar`, `POST /ligacoes/avisos/{id}/segredo` `{pin}` (troca, e o antigo vale por 24 horas), `GET /ligacoes/avisos/{id}/entregas?cursor`, `POST /ligacoes/entregas/{id}/reenviar` (202). O segredo (`whsec_...`) aparece uma vez.
+
+Item: `{id, nome, endereco, eventos, leva_contato, ativo, desligado_porque, falhando_desde, antigo_ate, quem, criado_em, certas, erradas, esperando, versao}`. `endereco` é só o começo e o fim: o meio costuma ser senha. A lista traz também `eventos: [{id, nome}]`. No `PATCH` vai `versao` e só o que mudou; o PIN só para trocar o endereço ou passar a levar contato. Entrega: `{id, quando, tipo, o_que, situacao: certa | errada | espera | retirada, status, ms, tentativa, erro, proxima_em}`.
 
 Eventos: `horario.marcado`, `horario.mudou`, `horario.confirmado`, `horario.desmarcado`, `paciente.chegou`, `atendimento.encerrado`, `paciente.criado`, `pagamento.recebido`, `pagamento.devolvido`, `contato.criado`, `opiniao.recebida`, `documento.emitido`.
 
-Assinatura no padrão Standard Webhooks: `webhook-id`, `webhook-timestamp`, `webhook-signature: v1,<base64>`, HMAC-SHA256 de `id.timestamp.corpo`. O id é o mesmo em toda tentativa, e a hora é a da tentativa. Corpo: `{type, timestamp, data}`. Espera 10 s pela resposta. Falhou: tenta em 5 s, 5 min, 30 min, 2 h, 5 h, 10 h e 24 h. Cinco dias só com falha: desliga e avisa a gerência. A fila grava na mesma transação da mudança, e um servidor só, o que pegar a vez, entrega.
+Assinatura no padrão Standard Webhooks: `webhook-id`, `webhook-timestamp`, `webhook-signature: v1,<base64>`, HMAC-SHA256 de `id.timestamp.corpo`. O id é o mesmo em toda tentativa, e a hora é a da tentativa. Corpo: `{type, timestamp, data}`. Espera 10 s pela resposta. Falhou: tenta em 5 s, 5 min, 30 min, 2 h, 5 h, 10 h e 24 h. Cinco dias só com falha: desliga e avisa a gerência. A fila grava na mesma transação da mudança, e um servidor só, o que pegar a vez, entrega. `retry-after` maior que a nossa espera vale, até um dia. 410 desliga na hora. Reenviar manda com o mesmo id.
+
+**Voltar atrás não deixa notícia falsa.** Todo aviso espera 10 segundos antes de sair. Desfez nesse tempo: a entrega fica `retirada`, e ninguém soube. Desfez depois: sai o evento contrário, com `desfeito: true`. Quem não ouve o contrário, ou o que não tem contrário, recebe `aviso.desfeito` com `{aviso, tipo, id}`: o número do aviso que deixou de valer. `aviso.desfeito` e `aviso.teste` não se escolhem, todo aviso pode receber.
+
+O que vai em `data`: horário `{horario_id, paciente_id, profissional_id, tipo_id, comeca_em, termina_em, situacao}`, e `antes` em `horario.mudou`; `atendimento.encerrado` `{atendimento_id, horario_id, paciente_id, profissional_id}`; `paciente.criado` `{paciente_id}`; pagamento `{lancamento_id, paciente_id, horario_id, valor, forma, dia, devolve}`, em centavos; `contato.criado` `{contato_id, origem_id}`; `opiniao.recebida` `{opiniao_id, horario_id, profissional_id, nota}`; `documento.emitido` `{documento_id, paciente_id}`, sem o tipo, que diria da saúde. Com `leva_contato` vai também `contato: {nome, telefone}`, lido na hora de sair.
 
 ## Calendário
-`GET`, `POST /ligacoes/calendarios` `{profissional_id ou null, mostra: ocupado | iniciais}`, `DELETE`. Devolve um endereço `/calendario/{segredo}.ics` para Google, Apple e Outlook. Nunca leva nome inteiro nem motivo.
+`GET`, `POST /ligacoes/calendarios` `{profissional_id ou null, mostra: ocupado | iniciais}`, `DELETE`. Item: `{id, profissional_id, profissional, mostra, quem, criado_em, lido_em, versao}`. Ao criar vem `endereco`, uma vez só: `/calendario/{segredo}.ics`, para Google, Apple e Outlook. Um mês para trás e seis para a frente, sem o que foi desmarcado. Nunca leva nome inteiro, motivo nem bloqueio. Apagou, o endereço morre. Google e Outlook perguntam de tempos em tempos, então uma mudança pode levar horas para aparecer lá.
 
 ## Botão no site
-`GET /ligacoes/botao` devolve o trecho para colar: um arquivo nosso, sem rastreio, que abre o agendamento pelo link. Depende de `agendamento_online`.
+`GET /ligacoes/botao` devolve `{codigo, endereco}`: o trecho para colar e o endereço da página, para quem prefere um link. O trecho é um arquivo nosso (`/botao.js`), sem rastreio, que põe um botão para `/marcar`. Lá a pessoa diz nome, telefone e nascimento, ganha uma ficha nova e segue para o agendamento pelo link. A ficha é sempre nova, mesmo que os dados já existam: a página nunca conta a um estranho quem é paciente, e a equipe junta as duas depois. Até 30 fichas por hora. Depende de `api` e de `agendamento_online`.
 
 ## O que chega
-`POST /chega/{ligacao}/{segredo}`: confirmação de quem está do outro lado. Hoje, só o WhatsApp. Confere a assinatura ou o segredo, responde 200 na hora, grava e trata depois, uma vez por id do evento.
-- **WhatsApp:** entregue, lida, falhou, e a resposta da pessoa vai para a caixa de entrada. "Confirmo" ou "Não vou" vira sugestão na agenda.
+`POST /chega/{ligacao}/{segredo}`: confirmação de quem está do outro lado. Hoje, só o WhatsApp. Confere a assinatura ou o segredo, responde 200 na hora, grava e trata depois, uma vez por id do evento. O que veio fica fechado no cofre até ser tratado, e então é apagado. `GET` no mesmo endereço é a conferência que a Meta faz ao cadastrar.
+- **WhatsApp:** entregue, lida, falhou, e a resposta da pessoa vai para a caixa de entrada. "Confirmo" ou "Não vou" vira sugestão na agenda, só quando a frase é curta e clara e o horário é um só.
+- **Sai pelo WhatsApp** a mensagem que alguém aprovou. Fora das 24 horas depois da última resposta da pessoa, a Meta só aceita modelo aprovado: vai com o `modelo`, que tem um espaço só, o do texto. Na dúvida se chegou, não manda de novo: marca como falha e pede para conferir.
+
+| Rota [EditarAgenda] | O que faz |
+|---|---|
+| `GET /ligacoes/entrada?cursor` | `{itens: [{id, quando, telefone, texto ou null, pacientes: [{id, nome}], sugere: confirmar | desmarcar | null, sugestao: aberta | aceita | recusada | null, horario: {id, comeca_em, situacao} ou null, lida, versao}], cursor}`. Texto nulo é áudio, foto ou arquivo: ver no aparelho |
+| `POST /ligacoes/entrada/{id}/lida` | Marca que alguém leu |
+| `POST /ligacoes/sugestoes/{id}/aceitar`, `/recusar` | Muda a agenda, ou não. 409 `ja_decidida`, e `mudou` quando o horário já não é o de antes. Os dois se desfazem |
+
+A tela recebe `resposta` no canal ao vivo.
 
 ## Limites
 Do plano, com exceção por clínica. `nucleo::limites_plano`, banco na `0073_limites.sql`.
@@ -75,7 +94,9 @@ Do plano, com exceção por clínica. `nucleo::limites_plano`, banco na `0073_li
 `GET /plano` [ConfigurarModulos]: `{plano: {id, nome}, limites: [{id, nome, usado, teto ou null, passou: barra | avisa, renova_em}]}`. Teto nulo é sem limite.
 
 ## Pedir ajuda
-`GET`, `POST /ajuda` `{id?, assunto, texto, tela?, codigo?}`, `GET /ajuda/{id}`, `POST /ajuda/{id}/mensagens` `{texto}`, `POST /ajuda/{id}/resolvido` `{nota?: 1 a 5}`. A tela avisa: não escreva nome de paciente. O servidor passa o texto por `diario::limpa` de CPF, telefone e e-mail. Quem abriu e a gerência veem.
+`GET`, `POST /ajuda` `{id?, assunto, texto, tela?, codigo?}`, `GET /ajuda/{id}`, `POST /ajuda/{id}/mensagens` `{texto}`, `POST /ajuda/{id}/resolvido` `{nota?: 1 a 5}`. A tela avisa: não escreva nome de paciente. O servidor tira CPF, CNPJ, telefone e e-mail do assunto e do texto antes de gravar, e deixa data, hora e valor. Quem abriu e a gerência veem. Clínica suspensa também pede. 30 por hora por pessoa. Escrever num resolvido abre de novo.
+
+`Ajuda`: `{id, n, quem, meu, assunto, situacao, prioridade, codigo, tela, criado_em, mexeu_em, prazo_em, nota, versao, mensagens: [{quando, de: clinica | silvea, quem, texto}]}`. A lista vem sem `mensagens`, com `cursor` igual ao `n` da última. `codigo` aceita `3F9A-21BC`: 422 `codigo_invalido`. Evento `ajuda` a cada mudança.
 
 # Painel da Silvea: o que soma
 Tudo em `/plataforma/...`, com os papéis de `API-GESTAO.md`. Banco na `0074_empresa.sql`.
@@ -84,11 +105,20 @@ Tudo em `/plataforma/...`, com os papéis de `API-GESTAO.md`. Banco na `0074_emp
 | Rota | O que faz |
 |---|---|
 | `GET /plataforma/financeiro?meses=12` | `{hoje: {recorrente, clinicas, media, a_receber, atrasado}, meses: [{mes, comeco, nova, voltou, cresceu, encolheu, perdida, fim, recebido, gasto, clinicas}], retencao: {liquida, bruta, clinicas}, planos: [{plano, clinicas, valor}], atraso: [{faixa: 1a7 | 8a30 | 31a60 | mais, clinicas, valor}], previsao: [{mes, certo, provavel, conta: "como foi calculado"}], turmas: [{mes, entraram, ficaram: [n]}]}`. Recorrente é a soma do que cada clínica ativa paga por mês |
-| `GET /plataforma/financeiro/movimentos?mes&tipo&cursor` | De onde veio cada número: `{quando, clinica, tipo, de, para, motivo}` |
+| `GET /plataforma/financeiro/movimentos?mes&tipo&clinica&cursor` | De onde veio cada número. Sem `mes`, o de agora; com `clinica` e sem `mes`, todos os dela, e `mes` volta nulo: `{quando, clinica, tipo, de, para, motivo}` |
 | `GET`, `POST /plataforma/gastos` `{id?, nome, valor, mes, todo_mes, tipo: servidor | ferramenta | gente | imposto | venda | outro}`, `PATCH`, `DELETE` | [financeiro] |
 | `POST /plataforma/clinicas/{id}/desconto` `{versao, valor, ate, motivo}`, `DELETE` | [financeiro]. Acaba sozinho no dia |
 
-A tabela `plataforma_receita` guarda cada mudança (entrou, mudou de valor, suspendeu, voltou, saiu) por gatilho em `contratos`: a conta de um mês passado não muda.
+A tabela `plataforma_receita` guarda cada mudança (entrou, mudou de valor, suspendeu, voltou, saiu) por gatilho em `contratos` e no preço dos planos: a conta de um mês passado não muda.
+
+- `comeco + nova + voltou + cresceu - encolheu - perdida = fim`, tudo positivo. `mes` é o primeiro dia, em Brasília. Clínica em implantação só entra quando fica ativa. Fim de desconto conta como `cresceu` no dia seguinte ao último.
+- `retencao` vem em centésimos de por cento: 9310 é 93,1%. Nulo quando não havia ninguém no começo do período.
+- `previsao`: seis meses. `certo` é o contratado, já sem os descontos que acabam. `provavel` soma a média do que os três últimos meses fechados mudaram, e `conta` diz isso com os números.
+- `seguro_desde`: antes deste dia a conta foi montada pelo contrato e pelo histórico (`deduzido` no movimento). Dali em diante, cada mudança foi anotada na hora.
+- `atraso` só olha os meses em que o painel já registrava pagamento da clínica. Ninguém é cobrado nem suspenso por ele.
+- Movimento: `{id, quando, clinica, tipo, o_que, de, para, motivo, deduzido}`. `de` nulo é quem não pagava; `para` nulo é quem parou.
+- Gasto: `PATCH {versao, nome?, valor?, tipo?, ate?, desde_sempre?}`. Valor novo do que se repete vale deste mês em diante, em outra linha; `desde_sempre` corrige também o passado. `DELETE` do que se repete para no mês passado. `GET ?mes` responde `{mes, itens, total}`.
+- Desconto: `valor` em centavos, até a mensalidade inteira. Entra em `ClinicaDaPlataforma` como `desconto: {valor, ate, motivo}` ou nulo. 422 `desconto_invalido`, `dia_invalido`. `DELETE` aceita `?versao=`.
 
 ## Implantação e chamados
 | Rota | O que faz |
@@ -98,7 +128,14 @@ A tabela `plataforma_receita` guarda cada mudança (entrou, mudou de valor, susp
 | `GET /plataforma/chamados?situacao&quem&busca&cursor`, `GET /plataforma/chamados/{id}` | `Chamado`: `{id, n, clinica, quem, assunto, situacao: novo | andando | espera_clinica | resolvido, prioridade: normal | alta | parou, dono, tela, codigo, registro, erro_id, criado_em, primeira_resposta_min, prazo_em, nota, mensagens: [{quando, de: clinica | silvea | nota, quem, texto}], versao}`. O código leva direto ao pedido que falhou |
 | `PATCH /plataforma/chamados/{id}` `{versao, situacao?, prioridade?, dono?}`, `POST /plataforma/chamados/{id}/mensagens` `{texto, interna}` | [atendimento, operacao] |
 | `GET /plataforma/saude-das-clinicas` | `{itens: [{clinica, pontos: 0 a 100, antes, partes: [{nome, pontos, de, porque}]}]}`. Uso, gente ativa, recursos usados, chamados, erros, pagamento. Conta aberta, sem número mágico |
-| `GET`, `POST /plataforma/tarefas-da-equipe` `{id?, texto, clinica_id?, para?, ate?}`, `PATCH`, `DELETE` | |
+| `GET`, `POST /plataforma/tarefas-da-equipe` `{id?, texto, clinica_id?, para?, ate?}`, `PATCH`, `DELETE` | [todos, menos leitura]. As abertas e as feitas em 7 dias: `{id, texto, clinica, para, ate, feita_em, feita_por, pediu, criada_em, versao}`. `PATCH {versao, texto?, clinica_id?, para?, ate?, feita?}` |
+
+- Etapas: `dados`, `modulos`, `migracao`, `equipe`, `primeiro_dia`. O item leva `versao`, que é a do contrato. `trava` aparece depois de cinco dias na mesma etapa.
+- Chamados: `situacao` aceita também `abertos`, `quem` aceita `ninguem`, e há `clinica`. A lista traz `somas: {novo, andando, espera_clinica, atrasados}`. Prazo de resposta: uma hora se parou o trabalho, quatro se é alta, um dia útil no resto. Responder passa a vez para a clínica e zera o prazo.
+- O código se liga ao registro em até um minuto, porque o registro chega ao banco segundos depois do erro.
+- `GET /plataforma/resumo` traz `chamados: {novos_sem_dono, passaram_do_prazo}`: os que ninguém pegou e os que já deviam ter resposta.
+- Texto interno perde CPF, telefone e e-mail. O que vai para a clínica sai como escrito, para a Silvea poder dar o próprio telefone.
+- Saúde: uso 25, gente ativa 20, pagamento 20, recursos 15, chamados 10, erros 10. `antes` é a nota de 30 a 45 dias atrás. Só clínica ativa ou em atenção. Sai uma por dia para `plataforma_saude_dias`.
 
 ## Limites e ligações
 | Rota | O que faz |
@@ -110,9 +147,19 @@ A tabela `plataforma_receita` guarda cada mudança (entrou, mudou de valor, susp
 | `POST /plataforma/ligacoes/{id}/parar` `{motivo}`, `/voltar` | [operacao]. Para em todas |
 | `GET`, `PUT /plataforma/provedores/{id}` | [dono]. As nossas. Hoje, só `email` |
 
+- Limite do plano: `{plano: {id, nome}, versao, limites: {id: n ou null}}`, com a versão do plano. Da clínica: `{itens: [{id, nome, passou, usado, teto, do_plano, excecao: {teto, ate, motivo} ou null}], versao}`, versão 0 quando não há nada combinado. Perto: `{itens: [{clinica, plano, id, nome, passou, usado, teto}]}`. Nos dois `PUT`, só o que vier muda. 422 `limite_desconhecido`, `teto_invalido`.
+- Ligação: `{id, nome, clinicas, certas, erradas, esperando, parada: {motivo, desde, quem} ou null, com_problema: [{clinica, erro, erradas, desde}]}`, até 20 com problema.
+- Provedor: `PUT {versao, ligado, remetente?, servidor?, porta?, usuario?, segredo?}`. Responde `{id, ligado, final, remetente, servidor, porta, usuario, mudou_em, versao}`. Segredo em branco mantém, e desligar apaga. 422 `falta_segredo`, `segredo_invalido`, `email_invalido`, `servidor_invalido`. Nenhum e-mail sai ainda: falta quem mande.
+
 ## Desenvolvedor e estrutura
 | Rota | O que faz |
 |---|---|
 | `GET /plataforma/dev` | `{versao, migracoes: [{n, nome, em}], filas: [{nome, esperando, mais_velha_s, falhas}], tarefas, banco: {conexoes, travas, consultas}, api: {chamadas_24h, erradas, chaves_ativas, por_rota}, avisos: {certos, errados, esperando}}` |
 | `GET /plataforma/dev/entregas?clinica&situacao&cursor` | Sem o corpo |
 | `GET /plataforma/estrutura` | `{pecas: [{id, nome, papel, no_ar, desde, texto}], replica: {ligada, atraso_s, atraso_bytes} ou null, copia: {ultima, prova}, espaco: {usado, total, cheio_em_dias}, folga: {pedidos_s, pico, cabem_clinicas, conta}, ia: {ligada, onde, certas, erradas, ms}, ouvido: {ligado, onde}, falta: [{o_que, porque}]}` |
+
+- Entrega: `{id, quando, clinica, aviso, evento, situacao: certa | errada | espera, status, ms, tentativa, erro, proxima_em}`. Sem o corpo, sem o nome do aviso e sem o endereço, que em muita ferramenta é a própria senha.
+- `replica` vem de `estado_da_replica()` (`0077_replica.sql`): nenhuma linha é `null`. Com a reserva caída, `ligada` é falso e `atraso_s` conta desde a última vez em que a vigia a viu em dia. O tamanho do disco vem da vigia, em `plataforma_maquina`.
+- `estrutura` em MB. `espaco.usado` é do disco, ou do banco enquanto a máquina não conta o dela. `cheio_em_dias` é a tendência de 30 dias do banco, a partir de 7. `folga.medida` diz se a prova de carga foi nesta máquina; sem ela, vale a referência de `CARGA.md`. `copia` leva também `ultima_certa` e `prova_certa`.
+- O que o banco não sabe da máquina, os scripts de `entrega/` escrevem em `plataforma_maquina (nome, numero, detalhe, quando)`: `disco_usado_mb`, `disco_total_mb` e `carga_pedidos_s`.
+- Financeiro, saúde, limites perto, ligações, `dev` e `estrutura` ficam guardados de 10 a 60 segundos, para o painel aberto não pesar em quem atende.
