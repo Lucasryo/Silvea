@@ -63,7 +63,7 @@ O celular simulado desenha com `swangle_indirect`: o outro modo sem placa de ví
 
 A janela de dentro precisa dizer o próprio tamanho (`MATCH_PARENT`, em `Janela.kt`). Sem isso o Android conta a altura da tela como zero para a página, e os pop-outs somem.
 
-Desenho em SVG que cresce não começa em `scaleY(0)`: no navegador do Android, com as animações desligadas, ele não volta a aparecer. Comece em `0.01`. Desenho que depende da largura espera a medida. Para fotografar com o movimento ligado, `ANIMA=1` no `celular.sh`.
+Desenho em SVG que cresce não começa em `scaleY(0)`: no navegador do Android, com as animações desligadas, ele não volta a aparecer. Comece em `0.01`, e tire a animação de vez em `prefers-reduced-motion`: a de um milésimo deixa pedaço de outra parte da tela por baixo. O teste não acusa isso, só a foto. Desenho que depende da largura espera a medida. Para fotografar com o movimento ligado, `ANIMA=1` no `celular.sh`.
 
 ## O que falta
 - **Aviso com o aplicativo fechado** ("Nair chegou"): precisa de uma conta do Firebase, do Google. O aviso vai sem nome de paciente se a clínica preferir.

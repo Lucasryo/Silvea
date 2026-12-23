@@ -58,6 +58,12 @@
     animation: desce 900ms var(--curva) calc(var(--i, 0) * 60ms) backwards;
     transform-origin: 0 0;
   }
+  /* Com o movimento desligado, nem um instante de animação: num desenho, o navegador do Android deixa sobra na tela. */
+  @media (prefers-reduced-motion: reduce) {
+    .desce {
+      animation: none;
+    }
+  }
   @keyframes desce {
     from {
       /* Zero exato, num desenho, some de vez no navegador do Android. */

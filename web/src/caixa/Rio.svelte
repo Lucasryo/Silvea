@@ -122,6 +122,12 @@
     animation: sobe-agua 1000ms var(--curva) backwards;
     transform-origin: 0 104px;
   }
+  /* Com o movimento desligado, nem um instante de animação: num desenho, o navegador do Android deixa sobra na tela. */
+  @media (prefers-reduced-motion: reduce) {
+    .agua {
+      animation: none;
+    }
+  }
   @keyframes sobe-agua {
     from {
       /* Zero exato, num desenho, some de vez no navegador do Android. */
