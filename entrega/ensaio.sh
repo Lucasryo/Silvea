@@ -99,7 +99,10 @@ passo "Cópia de toda noite, prova e vigia"
 ./restaura.sh prova
 ok "a vigia diz que está tudo certo" "$(./vigia.sh)" "Tudo certo."
 ok "o painel fica sabendo de tudo" "$(no_banco -c "select string_agg(nome || case when certo then '' else ' falhou' end, ', ' order by nome) from plataforma_marcas")" "copia, prova, troca, vigia"
-ok "cada servidor diz quem é e que versão roda" "$(no_banco -c "select string_agg(distinct servidor || ' ' || versao, ', ') from plataforma_pulsos where minuto > now() - interval '2 minutes'")" "silvea1 um, silvea2 um"
+# O sinal sai uma vez por minuto: espera o primeiro de cada servidor depois da troca, e olha só o último de cada um.
+quais() { no_banco -c "select string_agg(servidor || ' ' || versao, ', ' order by servidor) from (select distinct on (servidor) servidor, versao from plataforma_pulsos order by servidor, minuto desc) x"; }
+for _ in $(seq 26); do [ "$(quais)" != "silvea1 um, silvea2 um" ] || break; sleep 5; done
+ok "cada servidor diz quem é e que versão roda" "$(quais)" "silvea1 um, silvea2 um"
 docker compose stop -t 1 silvea2 >/dev/null 2>&1
 ok "a vigia percebe um servidor parado" "$(./vigia.sh 2>&1 || true)" "silvea2 está fora do ar"
 docker compose up -d --wait >/dev/null 2>&1

@@ -12,6 +12,7 @@ export ENSAIO=1 SIM=1 VIGIA_DISCO=100 PACOTE_CODIGO=ensaio COMPOSE_PROGRESS=quie
 fim() {
   local r=$? m
   touch "$casa/chega"; wait 2>/dev/null || true
+  [ $r = 0 ] || { iptables -w -t nat -S; nft list table ip ensaio_saida; } >&2 || true
   for m in "$A" "$B"; do
     cd "$m" || continue
     [ $r = 0 ] || { echo "== $m"; docker compose ps -a; docker compose logs --tail 25 banco silvea1; } >&2 || true
@@ -20,7 +21,7 @@ fim() {
   docker rm -fv silvea-deposito >/dev/null 2>&1 || true
   docker volume ls -q --filter name=silvea | xargs -r docker volume rm -f >/dev/null || true
   docker image rm -f ensaio:um >/dev/null 2>&1 || true
-  sai -D 10.77.0.0/24 10.78.0.0/24 $ea 2>/dev/null || true; sai -D 10.78.0.0/24 10.77.0.0/24 $eb 2>/dev/null || true
+  nft delete table ip ensaio_saida 2>/dev/null || true
   entre -D 2>/dev/null || true; ip link del ensaio-rua 2>/dev/null || true
   ip netns del ensaio-rua 2>/dev/null || true
   ip addr del $ea/32 dev lo 2>/dev/null || true; ip addr del $eb/32 dev lo 2>/dev/null || true
@@ -38,7 +39,11 @@ sql() { local m=$1; shift; em "$m" no_banco -c "$*"; }
 
 ip addr add $ea/32 dev lo; ip addr add $eb/32 dev lo
 # Quem sai de uma máquina chega na outra com o endereço dela, como na rua.
-sai() { iptables -w -t nat "$1" POSTROUTING -s "$2" -d "$3" -j SNAT --to-source "$4"; }
+# Corrente própria, que roda antes da do Docker: ele põe a dele no topo sempre que refaz uma rede.
+sai() {
+  nft add table ip ensaio_saida; nft add chain ip ensaio_saida rua '{ type nat hook postrouting priority 90; }'
+  nft add rule ip ensaio_saida rua ip saddr "$1" ip daddr "$2" snat to "$3"
+}
 entre() { iptables -w "$1" DOCKER-USER -s 10.77.0.0/24 -d 10.78.0.0/24 -j ACCEPT; iptables -w "$1" DOCKER-USER -s 10.78.0.0/24 -d 10.77.0.0/24 -j ACCEPT; }
 openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=deposito -addext "subjectAltName=DNS:deposito.$d" -keyout "$casa/chave.pem" -out "$casa/raiz.pem" 2>/dev/null
 chmod 755 "$casa"; chmod 644 "$casa"/*.pem
@@ -93,9 +98,8 @@ em "$A" poe REPLICA_OUTRA 198.51.100.9; (cd "$A" && ./porta.sh)
 ok "abre só para o endereço combinado" "$(bate 198.51.100.9) $(bate 198.51.100.10)" "abre fecha"
 em "$A" poe REPLICA_OUTRA $eb; (cd "$A" && ./porta.sh)
 entre -I
-# A rede da segunda nasce antes, para o endereço de saída valer por cima do que o Docker põe.
 cp "$A/.env" "$B/.env"; (cd "$B" && docker compose run --rm --no-deps -T --entrypoint true https </dev/null)
-sai -I 10.77.0.0/24 10.78.0.0/24 $ea; sai -I 10.78.0.0/24 10.77.0.0/24 $eb
+sai 10.77.0.0/24 10.78.0.0/24 $ea; sai 10.78.0.0/24 10.77.0.0/24 $eb
 cp "$A/reserva.pacote" "$B/"
 tem "sem o código certo o pacote não abre" "$(cd "$B" && PACOTE_CODIGO=errado ./reserva.sh cria $ea 2>&1 || true)" "não abre o pacote"
 (cd "$B" && ./reserva.sh cria $ea) | tail -8
