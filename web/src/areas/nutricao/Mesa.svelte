@@ -154,6 +154,9 @@
     align-content: start;
     gap: 16px;
   }
+  header > .cresce {
+    flex-basis: 260px;
+  }
   header input {
     width: 100%;
     margin: -4px 0 -4px -8px;
