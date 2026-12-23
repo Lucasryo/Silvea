@@ -22,7 +22,7 @@ use uuid::Uuid;
 use crate::{
     avisos::Item,
     catalogo::Folha,
-    leitura,
+    cuidado, leitura,
     texto::{em_partes, palavras},
 };
 
@@ -40,6 +40,8 @@ pub enum TipoFolha {
     Simples,
     Antimicrobiano,
     ControleEspecial,
+    /// Sem remédio nenhum: o que a psicologia prescreve.
+    Cuidado,
     /// Talonário oficial, à mão. O sistema só anota o número.
     Notificacao,
 }
@@ -70,7 +72,14 @@ pub struct FolhaDaReceita {
 
 /// Na ordem em que a pessoa escreveu, dentro de cada tipo.
 #[must_use]
-pub fn separa(itens: &[Item]) -> Vec<(TipoFolha, Vec<usize>)> {
+pub fn separa(itens: &[Item], cuidado: bool) -> Vec<(TipoFolha, Vec<usize>)> {
+    if cuidado {
+        return if itens.is_empty() {
+            vec![]
+        } else {
+            vec![(TipoFolha::Cuidado, (0..itens.len()).collect())]
+        };
+    }
     let mut sai = vec![];
     for t in
         [TipoFolha::Simples, TipoFolha::Antimicrobiano, TipoFolha::ControleEspecial, TipoFolha::Notificacao]
@@ -92,7 +101,7 @@ fn validade(t: TipoFolha, ajustes: &Value) -> Option<String> {
         TipoFolha::Simples => numero(ajustes, "receita_dias_simples", 0),
         TipoFolha::Antimicrobiano => numero(ajustes, "receita_dias_antibiotico", DIAS_ANTIBIOTICO),
         TipoFolha::ControleEspecial => numero(ajustes, "receita_dias_controle", DIAS_CONTROLE),
-        TipoFolha::Notificacao => 0,
+        TipoFolha::Notificacao | TipoFolha::Cuidado => 0,
     };
     (dias > 0)
         .then(|| format!("Vale por {dias} {}, a contar de hoje", if dias == 1 { "dia" } else { "dias" }))
@@ -110,8 +119,14 @@ fn vias(t: TipoFolha, ajustes: &Value, digital: bool) -> Vec<String> {
 
 /// As folhas para a tela. `papeis` são os que já saíram.
 #[must_use]
-pub fn na_tela(itens: &[Item], ajustes: &Value, papeis: &[Papel], rascunho: bool) -> Vec<FolhaDaReceita> {
-    separa(itens)
+pub fn na_tela(
+    itens: &[Item],
+    cuidado: bool,
+    ajustes: &Value,
+    papeis: &[Papel],
+    rascunho: bool,
+) -> Vec<FolhaDaReceita> {
+    separa(itens, cuidado)
         .into_iter()
         .enumerate()
         .map(|(n, (tipo, itens))| FolhaDaReceita {
@@ -224,7 +239,7 @@ fn diz_tudo(i: &Item) -> bool {
     dose && quando && ate && sempre
 }
 
-fn frase(t: &str) -> String {
+pub(crate) fn frase(t: &str) -> String {
     let t = t.trim();
     let mut c = t.chars();
     let Some(p) = c.next() else { return String::new() };
@@ -275,7 +290,7 @@ impl Partes {
     }
 
     /// Uma peça por folha. `None` na que é de talonário.
-    fn receita(&self, itens: &[Item], tinta: &Assinatura) -> Vec<Option<Peca>> {
+    fn receita(&self, itens: &[Item], cuidado: bool, tinta: &Assinatura) -> Vec<Option<Peca>> {
         let digital = matches!(tinta, Assinatura::Digital { .. });
         let ajustes = self.casa.ajustes();
         let uma = |(t, n): (TipoFolha, Vec<usize>)| {
@@ -283,9 +298,13 @@ impl Partes {
                 TipoFolha::Simples => (TipoReceita::Simples, false),
                 TipoFolha::Antimicrobiano => (TipoReceita::Antimicrobiano, true),
                 TipoFolha::ControleEspecial => (TipoReceita::ControleEspecial, true),
+                TipoFolha::Cuidado => (TipoReceita::Cuidado, false),
                 TipoFolha::Notificacao => return None,
             };
-            let item = |n: &usize| item_no_papel(&itens[*n], tipo == TipoReceita::ControleEspecial);
+            let item = |n: &usize| match tipo {
+                TipoReceita::Cuidado => cuidado::no_papel(&itens[*n]),
+                _ => item_no_papel(&itens[*n], tipo == TipoReceita::ControleEspecial),
+            };
             Some(Peca::Receita(papel::Receita {
                 receita: tipo,
                 paciente: if civil { self.doente.com_civil() } else { self.doente.papel.clone() },
@@ -297,12 +316,12 @@ impl Partes {
                 assinatura: tinta.clone(),
             }))
         };
-        separa(itens).into_iter().map(uma).collect()
+        separa(itens, cuidado).into_iter().map(uma).collect()
     }
 
     /// Os papéis da receita, prontos para desenhar.
     #[must_use]
-    pub fn da_receita(&self, id: Uuid, itens: &[Item], caneta: &Caneta) -> Vec<Rascunho> {
+    pub fn da_receita(&self, id: Uuid, itens: &[Item], cuidado: bool, caneta: &Caneta) -> Vec<Rascunho> {
         let um = |(n, p): (usize, Option<Peca>)| {
             let peca = p?;
             let (tipo, titulo) = match &peca {
@@ -312,6 +331,7 @@ impl Partes {
                 Peca::Receita(r) if r.receita == TipoReceita::ControleEspecial => {
                     ("controle_especial", "Receita de controle especial")
                 }
+                Peca::Receita(r) if r.receita == TipoReceita::Cuidado => ("prescricao", "Prescrição"),
                 _ => ("receita", "Receita"),
             };
             Some(Rascunho {
@@ -322,11 +342,12 @@ impl Partes {
                 clinico: true,
                 paciente: Some(self.doente.papel.nome.clone()),
                 emissor: self.medico.por_escrito(),
-                marcas: self.marcas(Documento::Receita),
+                // O validador do governo só conhece receita de remédio.
+                marcas: if cuidado { vec![] } else { self.marcas(Documento::Receita) },
                 peca,
             })
         };
-        let folhas = self.receita(itens, &caneta.assinatura(self.casa.agora));
+        let folhas = self.receita(itens, cuidado, &caneta.assinatura(self.casa.agora));
         folhas.into_iter().enumerate().filter_map(um).collect()
     }
 }
@@ -343,6 +364,7 @@ struct Assinada {
     paciente_id: Uuid,
     profissional_id: Uuid,
     situacao: String,
+    cuidado: bool,
     itens: Jsonb<Vec<Item>>,
 }
 
@@ -357,7 +379,7 @@ pub async fn receita(
     let lida = leitura::comeca(&s, id).await;
     let mut tx = app.tx(&s).await?;
     let l: Assinada = sqlx::query_as(
-        "select paciente_id, profissional_id, situacao, itens, \
+        "select paciente_id, profissional_id, situacao, itens, cuidado, \
              case when $2 then anota_leitura($3, paciente_id) end as anotou from receitas where id = $1",
     )
     .bind(id)
@@ -373,7 +395,11 @@ pub async fn receita(
         return Ok(papeis::resposta(b, "receita"));
     }
     let n = usize::try_from(q.folha).map_err(|_| Erro::NaoEncontrado)?;
-    let peca = partes.receita(&l.itens, &Assinatura::AMao).into_iter().nth(n).ok_or(Erro::NaoEncontrado)?;
+    let peca = partes
+        .receita(&l.itens, l.cuidado, &Assinatura::AMao)
+        .into_iter()
+        .nth(n)
+        .ok_or(Erro::NaoEncontrado)?;
     let peca = peca.ok_or_else(|| {
         Erro::conflito(
             "de_talonario",
@@ -579,7 +605,7 @@ mod testes {
             item(Folha::Controlado, None),
         ];
         assert_eq!(
-            separa(&l),
+            separa(&l, false),
             [
                 (TipoFolha::Simples, vec![1]),
                 (TipoFolha::Antimicrobiano, vec![2]),
@@ -588,7 +614,7 @@ mod testes {
                 (TipoFolha::Notificacao, vec![4]),
             ]
         );
-        assert!(separa(&[]).is_empty());
+        assert!(separa(&[], false).is_empty());
     }
 
     #[test]

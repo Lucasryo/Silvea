@@ -60,7 +60,7 @@
           <li class={['sobe', { pronto: r?.assinado }]} style:--i={i}>
             {#if r?.assinado}<span class="ok"><Icone nome="certo" /></span>
             {:else}<Caixinha nome="Assinar {x.titulo} de {x.paciente.nome}" sim={!fora.has(x.id)} onmuda={() => void (fora.has(x.id) ? fora.delete(x.id) : fora.add(x.id))} />{/if}
-            <button class="nome" onclick={() => { sai(); rota.vai(`${ONDE[x.tipo]}/${x.id}`); }}>
+            <button class="nome" onclick={() => { sai(); rota.vai(`${x.tipo === 'receita' && !sessao.sistema.receita ? '/prescricao' : ONDE[x.tipo]}/${x.id}`); }}>
               <b>{x.paciente.nome}</b><span class="corta">{x.titulo}{x.dentro ? `: ${x.dentro}` : ''}</span>
               {#if r?.erro}<small class="ruim">{r.erro.mensagem}</small>{/if}
             </button>

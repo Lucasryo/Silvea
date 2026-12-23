@@ -9,7 +9,6 @@
   import { horaDe } from '../nucleo/tempo';
   import type { Receita } from '../nucleo/tipos';
   import AchaPaciente from '../pecas/AchaPaciente.svelte';
-  import Assinar from '../painel/Assinar.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import { naLinha } from '../pecas/novas/linha';
   import Tabela from '../pecas/novas/Tabela.svelte';
@@ -77,7 +76,7 @@
   <h1 class="so-leitor">Receitas</h1>
   <div class="pagina duas">
     <section aria-labelledby="t-hoje">
-      {#if sessao.pode('Prescrever')}<div class="falta"><Assinar /></div>{/if}
+      {#if sessao.pode('Prescrever')}<div class="falta">{#await import('../painel/Assinar.svelte') then { default: Assinar }}<Assinar />{/await}</div>{/if}
       <h2 id="t-hoje">Suas pessoas de hoje</h2>
       {#if deHoje.length}
         <Tabela nome="Suas pessoas de hoje" vez={deHoje}>

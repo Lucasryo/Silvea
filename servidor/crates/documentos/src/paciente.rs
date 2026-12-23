@@ -188,7 +188,7 @@ async fn receita(tx: &mut Tx, l: &Aberto) -> Resposta<Conteudo> {
         apelido!(),
         ", jsonb_build_object(",
         pdfs!("receita"),
-        "'assinada_em', r.assinada_em, 'resumo_hash', encode(r.resumo_hash, 'hex'), \
+        "'assinada_em', r.assinada_em, 'cuidado', r.cuidado, 'resumo_hash', encode(r.resumo_hash, 'hex'), \
              'itens', (select coalesce(jsonb_agg(i.v - 'medicamento_id' order by i.n), '[]') \
                  from jsonb_array_elements(r.itens) with ordinality i(v, n)), \
              'profissional', (select jsonb_build_object('nome', f.nome, 'conselho', f.conselho) \

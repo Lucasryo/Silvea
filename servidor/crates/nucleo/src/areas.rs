@@ -140,8 +140,8 @@ pub const AREAS: &[AreaDaSaude] = &[
     AreaDaSaude { palavras: BICHO, ..a("veterinaria", "Veterinária", "Animais e tutores, vacinas, dose por peso e internação.", &["CRMV"], &["veterinaria", "vacinas", "internacao", "cirurgia_animal", "fotos_comparadas", "para_casa", "modelos_especialidade"], DA_VETERINARIA) },
     a("psicologia", "Psicologia", "Sessões, escalas e a anotação que só o autor abre.", &["CRP"], &["sessoes_fisio", "nota_sigilosa", "mapa_relacoes", "para_casa", "modelos_especialidade"], DA_PSICOLOGIA),
     a("fisioterapia", "Fisioterapia", "Sessões contadas, dor, amplitude e força no tempo.", &["CREFITO"], &["sessoes_fisio", "fotos_comparadas", "para_casa", "modelos_especialidade"], DA_FISIOTERAPIA),
-    a("fono", "Fonoaudiologia", "Sessões, fala e deglutição no tempo.", &["CREFONO", "CRFA"], &["sessoes_fisio", "para_casa", "modelos_especialidade"], DA_FONO),
-    a("terapia_ocupacional", "Terapia ocupacional", "Sessões e atividades do dia no tempo.", &["CREFITO"], &["sessoes_fisio", "para_casa", "modelos_especialidade"], DA_TERAPIA_OCUPACIONAL),
+    a("fono", "Fonoaudiologia", "Sessões, fala, e a boca e a garganta em desenho.", &["CREFONO", "CRFA"], &["sessoes_fisio", "boca_garganta", "para_casa", "modelos_especialidade"], DA_FONO),
+    a("terapia_ocupacional", "Terapia ocupacional", "Sessões, atividades do dia e a casa por cômodos.", &["CREFITO"], &["sessoes_fisio", "casa_comodos", "para_casa", "modelos_especialidade"], DA_TERAPIA_OCUPACIONAL),
     a("estetica", "Estética", "Mapa de aplicação com lote, sessões e pele no tempo.", &["CRBM", "CRF"], &["mapa_aplicacao", "sessoes_fisio", "fotos_comparadas", "para_casa", "modelos_especialidade"], DA_ESTETICA),
     a("podologia", "Podologia", "A ficha do pé e as sessões.", &[], &["sessoes_fisio", "mapa_pe", "fotos_comparadas", "para_casa", "modelos_especialidade"], DA_PODOLOGIA),
 ];
@@ -171,7 +171,9 @@ pub fn alguma(escolhidas: &[String], so: &[&str]) -> bool {
 }
 
 /// As profissões que receitam remédio. Nas outras a receita nem aparece na tela, e o servidor recusa do mesmo jeito.
-pub const RECEITAM: &[&str] = &["medica", "odonto", "veterinaria", "estetica"];
+pub const RECEITAM: &[&str] = &["medica", "odonto", "veterinaria"];
+/// As que prescrevem cuidado, nunca remédio: práticas, exercícios e encaminhamento, assinados e em papel.
+pub const PRESCREVEM_CUIDADO: &[&str] = &["psicologia"];
 
 /// As áreas da clínica a que `tx` está presa, como o painel escolheu.
 ///

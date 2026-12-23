@@ -28,4 +28,18 @@ describe('um sistema por profissão', () => {
     expect(nomeDaTela('atendimento', ['psicologia', 'fono'])).toBe('Sessões');
     expect(nomeDaTela('atendimento', ['psicologia', 'medica'])).toBeUndefined();
   });
+  it('receita de remédio é da médica, da odonto e da veterinária, e a psicologia prescreve cuidado', () => {
+    const receitam = Object.values(SISTEMAS).filter((s) => s.receita).map((s) => s.id);
+    expect(receitam).toEqual(['medica', 'odonto', 'veterinaria']);
+    for (const s of Object.values(SISTEMAS)) {
+      expect(ehDoSistema('receita', [s.id])).toBe(Boolean(s.receita));
+      expect(ehDoSistema('prescricao', [s.id])).toBe(s.id === 'psicologia');
+    }
+  });
+  it('o estoque só aparece onde alguém usa material', () => {
+    expect(ehDoSistema('estoque', ['psicologia'])).toBe(false);
+    expect(ehDoSistema('estoque', ['fono'])).toBe(false);
+    expect(ehDoSistema('estoque', ['fono', 'fisioterapia'])).toBe(true);
+    expect(ehDoSistema('estoque', ['medica'])).toBe(true);
+  });
 });

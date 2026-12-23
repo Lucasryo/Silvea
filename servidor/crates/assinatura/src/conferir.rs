@@ -65,6 +65,7 @@ struct Achado {
 fn nome_do_tipo(t: &str) -> &'static str {
     match t {
         "receita" | "antimicrobiano" | "controle_especial" => "Receita",
+        "prescricao" => "Prescrição",
         "atestado" => "Atestado",
         "exame" => "Pedido de exame",
         "encaminhamento" => "Encaminhamento",

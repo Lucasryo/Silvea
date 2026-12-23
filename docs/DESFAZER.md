@@ -123,6 +123,9 @@ Por lei, o que foi encerrado ou assinado não se apaga.
 | Voltar atrás no óbito | `paciente.voltou_obito` | Motivo | O óbito volta, e os horários saem de novo | | |
 | Marcar achado no pé | `paciente.marcou_pe` | Motivo | O achado sai | | O atendimento já encerrou, ou passou um dia: marque como resolvido |
 | Mudar achado no pé | `paciente.mudou_pe` | Leve | O que estava antes | | O atendimento já encerrou, ou passou um dia: registre outro |
+| Marcar na boca e garganta, ou na casa | `paciente.marcou_no_mapa` | Motivo | O achado sai | | O atendimento já encerrou, ou passou um dia: marque como resolvido |
+| Mudar ou resolver o que se marcou | `paciente.mudou_no_mapa` | Leve | O que estava antes | | O atendimento já encerrou, ou passou um dia: registre outro |
+| Registrar prova de deglutição | `paciente.provou_consistencia` | Motivo | A prova sai | | O atendimento já encerrou, ou passou um dia: faça outra |
 | Fazer avaliação | `paciente.fez_avaliacao` | Motivo | A avaliação sai | | O atendimento já encerrou, ou passou um dia sem atendimento: faça outra |
 | Mudar ou apagar avaliação | `paciente.mudou_avaliacao`, `paciente.apagou_avaliacao` | Leve | A avaliação de antes, com as contas | | O atendimento já encerrou, ou passou um dia: faça outra |
 | Registrar vacina | `paciente.registrou_vacina` | Motivo | A dose sai da carteira | | |

@@ -35,6 +35,11 @@ async fn rotas(b: &apoio::Banca) -> Vec<(&'static str, String, Value, &'static s
     let desenho = json!({ "versao": 0, "pessoas": [], "lacos": [] });
     certo(b, "PUT", &format!("/pacientes/{p}/relacoes"), desenho).await;
     let rel = "mapa_relacoes";
+    let (gar, com) = ("boca_garganta", "casa_comodos");
+    let boca = json!({ "lugar": "lingua_dorso", "tipo": "forca" });
+    let tapete = json!({ "lugar": "sala", "tipo": "tapete" });
+    let na_boca = id(&certo(b, "POST", &format!("/pacientes/{p}/mapas/garganta"), boca).await);
+    let na_casa = id(&certo(b, "POST", &format!("/pacientes/{p}/mapas/casa"), tapete).await);
     let (f, vac, ses, sig, map, cas) =
         ("modelos_especialidade", "vacinas", "sessoes_fisio", "nota_sigilosa", "mapa_aplicacao", "para_casa");
     let com_versao = |mut v: Value| {
@@ -81,6 +86,18 @@ async fn rotas(b: &apoio::Banca) -> Vec<(&'static str, String, Value, &'static s
             json!({ "versao": 1, "pessoas": [], "lacos": [], "nota": "Outra" }),
             rel,
         ),
+        ("GET", format!("/pacientes/{p}/mapas/garganta"), json!({}), gar),
+        (
+            "POST",
+            format!("/pacientes/{p}/mapas/garganta"),
+            json!({ "lugar": "labios", "tipo": "forca" }),
+            gar,
+        ),
+        ("PATCH", format!("/mapas/garganta/{na_boca}"), json!({ "versao": 1, "grau": 2 }), gar),
+        ("POST", format!("/pacientes/{p}/degluticoes"), json!({ "nivel": 2, "libera": "sim" }), gar),
+        ("GET", format!("/pacientes/{p}/mapas/casa"), json!({}), com),
+        ("POST", format!("/pacientes/{p}/mapas/casa"), json!({ "lugar": "quarto", "tipo": "escuro" }), com),
+        ("PATCH", format!("/mapas/casa/{na_casa}"), json!({ "versao": 1, "combinado": "Tirar" }), com),
         ("GET", format!("/pacientes/{p}/entre-sessoes"), json!({}), ""),
         ("GET", format!("/pacientes/{p}/relacoes/versoes"), json!({}), rel),
         ("GET", format!("/pacientes/{p}/relacoes/versoes/{hoje}"), json!({}), rel),

@@ -6,14 +6,14 @@ import { lista } from '../nucleo/texto';
 export const TIPOS = Object.keys(SISTEMAS) as AreaId[];
 /** O nome comum de cada tela. `nucleo/telas.ts` traz a sessão da clínica junto, e o painel não tem uma: o teste confere os dois. */
 export const TELA: Record<string, string> = {
-  agenda: 'Agenda', atendimento: 'Atendimento', pacientes: 'Pacientes', contatos: 'Contatos', interno: 'Recados', receita: 'Receitas', documentos: 'Documentos', arcada: 'Arcada', infusao: 'Infusão',
+  agenda: 'Agenda', atendimento: 'Atendimento', pacientes: 'Pacientes', contatos: 'Contatos', interno: 'Recados', receita: 'Receitas', prescricao: 'Prescrições', documentos: 'Documentos', arcada: 'Arcada', infusao: 'Infusão',
   plano: 'Planos alimentares', internacao: 'Internação', vacinas: 'Vacinas', tutores: 'Tutores', tratamentos: 'Tratamentos', orcamentos: 'Orçamentos',
   grupos: 'Grupos', empresas: 'Empresas', cirurgias: 'Cirurgias',
 };
 /** Os recursos que uma área liga, pelo nome curto. */
 const RECURSO: Record<string, string> = {
   arcada_3d: 'Boca em 3D', nutricao: 'Plano alimentar', veterinaria: 'Dose pelo peso', internacao: 'Internação', vacinas: 'Vacinas', sessoes_fisio: 'Sessões contadas', nota_sigilosa: 'Anotação só do autor', mapa_aplicacao: 'Mapa de aplicação', modelos_especialidade: 'Fichas da profissão',
-  para_casa: 'Para casa', mapa_relacoes: 'Mapa das relações', cirurgia_animal: 'Cirurgia', fotos_comparadas: 'Antes e depois', mapa_pe: 'Mapa do pé', grupos: 'Grupos', empresas: 'Empresas',
+  para_casa: 'Para casa', mapa_relacoes: 'Mapa das relações', cirurgia_animal: 'Cirurgia', fotos_comparadas: 'Antes e depois', mapa_pe: 'Mapa do pé', boca_garganta: 'Boca e garganta', casa_comodos: 'A casa por cômodos', grupos: 'Grupos', empresas: 'Empresas',
 };
 export const recursos = (ids: string[]): string => lista(ids.map((m) => RECURSO[m] ?? m.replaceAll('_', ' ')));
 
@@ -29,7 +29,7 @@ export const jeitoDe = (principal: AreaId | undefined): Jeito => (principal === 
 
 export interface Item { raiz: string; nome: string }
 /** O que só abre para quem lê prontuário ou prescreve, e o que é do balcão. */
-const DE_QUEM_ATENDE = ['atendimento', 'receita', 'arcada', 'plano', 'internacao', 'cirurgias', 'infusao'];
+const DE_QUEM_ATENDE = ['atendimento', 'receita', 'prescricao', 'arcada', 'plano', 'internacao', 'cirurgias', 'infusao'];
 const DO_BALCAO = ['contatos', 'orcamentos'];
 /** Infusão é opcional e nasce desligada: só entra na conta de quem já usa. */
 const cabe = (raiz: string, usa: string[]): boolean => raiz !== 'infusao' || usa.includes('infusao');

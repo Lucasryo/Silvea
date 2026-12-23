@@ -88,7 +88,7 @@ pub async fn linha(
                   and (a.enganado_em is not null) = $7 \
               order by a.comecou_em desc, a.id desc limit $4) \
              union all \
-             (select 'receita', r.id, r.criada_em, r.profissional_id, \
+             (select case when r.cuidado then 'prescricao' else 'receita' end, r.id, r.criada_em, r.profissional_id, \
                   (select string_agg(i ->> 'nome', ', ') from jsonb_array_elements(r.itens) i), r.situacao \
               from receitas r where r.paciente_id = $1 and (r.criada_em, r.id) < ($2, $3) and not $7 \
               order by r.criada_em desc, r.id desc limit $4) \

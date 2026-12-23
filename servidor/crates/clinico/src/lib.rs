@@ -6,6 +6,7 @@ pub mod assinar;
 mod atendimentos;
 pub mod avisos;
 mod catalogo;
+mod cuidado;
 mod desfazer;
 mod engano;
 mod ficha;

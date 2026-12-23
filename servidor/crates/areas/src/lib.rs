@@ -7,6 +7,7 @@ mod contas;
 mod desfazer;
 mod entre_sessoes;
 pub mod fichas;
+mod mapas;
 mod metas;
 mod papel;
 mod para_casa;
@@ -59,6 +60,9 @@ pub fn rotas() -> Router<App> {
         .route("/pacientes/{id}/relacoes/versoes", get(relacoes::versoes))
         .route("/pacientes/{id}/relacoes/versoes/{dia}", get(relacoes::de_um_dia))
         .route("/pacientes/{id}/entre-sessoes", get(entre_sessoes::ve))
+        .route("/pacientes/{id}/mapas/{mapa}", get(mapas::lista).post(mapas::cria))
+        .route("/mapas/{mapa}/{id}", patch(mapas::muda))
+        .route("/pacientes/{id}/degluticoes", post(mapas::prova))
         .route("/pacientes/{id}/sigilosas", get(sigilosas::lista).post(sigilosas::cria))
         .route("/sigilosas/{id}", get(sigilosas::abre).put(sigilosas::grava).delete(sigilosas::apaga))
         .route("/pacientes/{id}/aplicacoes", get(aplicacoes::lista).post(aplicacoes::cria))

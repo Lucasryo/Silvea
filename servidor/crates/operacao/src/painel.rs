@@ -157,6 +157,8 @@ struct Devolver {
 #[derive(Deserialize)]
 struct Rascunho {
     id: Uuid,
+    /// Prescrição da psicologia, que mora na mesma tabela.
+    cuidado: bool,
     paciente: String,
     minutos: i32,
 }
@@ -228,7 +230,7 @@ pub async fn painel(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Pain
               where $7 and g.para = $8 and g.lida_em is null and g.dia >= (now() at time zone $1)::date - 3 \
               order by g.criada_em desc limit 1) as passagem, \
            (select coalesce(json_agg(r), '[]') from ( \
-              select r.id, coalesce(p.nome_social, p.nome) as paciente, \
+              select r.id, r.cuidado, coalesce(p.nome_social, p.nome) as paciente, \
                      floor(extract(epoch from now() - r.criada_em) / 60)::int as minutos \
               from (select * from receitas where situacao = 'rascunho' and profissional_id = $10 \
                       and criada_em > now() - interval '7 days' order by criada_em limit 5) r \
@@ -591,13 +593,18 @@ fn do_resto(r: &Resto, regras: &[Regra]) -> Vec<Decisao> {
     }
     if let Some(limite) = frases::limite(regras, "semass", frases::Caso::default()) {
         for x in r.receitas.0.iter().filter(|x| x.minutos > limite).take(3) {
+            let (papel, abre, tela) = if x.cuidado {
+                ("prescrição", "Abrir a prescrição", "prescricao")
+            } else {
+                ("receita", "Abrir a receita", "receita")
+            };
             l.push(nova(
                 "receita",
                 x.id.to_string(),
                 2,
-                format!("Falta assinar a receita de {}", x.paciente),
+                format!("Falta assinar a {papel} de {}", x.paciente),
                 format!("Está em rascunho há {}. Sem assinatura ela não vale.", tempo(x.minutos)),
-                vai("Abrir a receita", "receita", Some(x.id)),
+                vai(abre, tela, Some(x.id)),
             ));
         }
     }

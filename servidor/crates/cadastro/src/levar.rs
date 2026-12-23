@@ -53,6 +53,8 @@ pub const VAI: &[(&str, P)] = &[
     ("cirurgias", P::VerProntuario),
     ("obitos", P::VerProntuario),
     ("pes_achados", P::VerProntuario),
+    ("mapa_achados", P::VerProntuario),
+    ("degluticoes", P::VerProntuario),
     ("prevencoes", P::VerProntuario),
     ("internacao_cuidados", P::VerProntuario),
     ("internacao_feitos", P::VerProntuario),

@@ -62,7 +62,7 @@
   let especial = r.receita == "controle_especial"
   let p = r.profissional
   abertura(
-    if especial { "Receita de Controle Especial" } else { "Receita" },
+    if especial { "Receita de Controle Especial" } else if r.receita == "cuidado" { "Prescrição" } else { "Receita" },
     r.paciente.nome,
     resumo: if not vazio(r.validade) { r.validade } else if r.receita == "antimicrobiano" { "Antimicrobiano" },
     lado: {
@@ -88,7 +88,7 @@
       ao-eixo(rotulo("Orientações"), corrido(r.orientacao))
     }
     no-eixo(assinatura(r.assinatura, p))
-    if r.receita != "simples" { v(if a5 { 7mm } else { 11mm }); para-a-farmacia(r.receita) }
+    if r.receita not in ("simples", "cuidado") { v(if a5 { 7mm } else { 11mm }); para-a-farmacia(r.receita) }
   }
   for (n, i) in r.itens.enumerate() {
     if n > 0 { v(if a5 { 5.5mm } else { 7.5mm }, weak: true) }

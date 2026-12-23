@@ -22,7 +22,7 @@
   .partes {
     position: relative;
     display: grid;
-    grid-template-columns: repeat(var(--n), minmax(152px, 1fr));
+    grid-template-columns: repeat(var(--n), minmax(140px, 1fr));
     overflow-x: auto;
     scrollbar-width: none;
     border-bottom: 1px solid var(--linha);
@@ -31,7 +31,7 @@
     position: relative;
     min-width: 0;
     min-height: 56px;
-    padding: 6px 16px 9px;
+    padding: 6px 10px 9px;
     border-radius: var(--r) var(--r) 0 0;
     line-height: 1.35;
     text-align: left;

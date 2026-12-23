@@ -177,7 +177,7 @@ export interface AvisoReceita {
 }
 /** `digital`: assinada com certificado. Sem ele, o papel tem a linha para assinar à mão. */
 export interface PapelPronto { id: Id; digital: boolean }
-export interface FolhaDaReceita { tipo: 'simples' | 'antimicrobiano' | 'controle_especial' | 'notificacao'; itens: number[]; vias: string[]; validade: string | null; papel: PapelPronto | null }
+export interface FolhaDaReceita { tipo: 'simples' | 'antimicrobiano' | 'controle_especial' | 'cuidado' | 'notificacao'; itens: number[]; vias: string[]; validade: string | null; papel: PapelPronto | null }
 export interface Receita {
   id: Id;
   paciente: { id: Id; nome: string; nome_social?: string | null; nascimento?: Dia | null };
@@ -220,7 +220,7 @@ export interface Atendimento {
   versao: number;
 }
 export interface PassoDaLinha {
-  tipo: 'atendimento' | 'receita';
+  tipo: 'atendimento' | 'receita' | 'prescricao';
   id: Id;
   quando: Instante;
   profissional: string | null;

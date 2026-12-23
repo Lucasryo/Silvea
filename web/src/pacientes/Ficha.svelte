@@ -52,7 +52,8 @@
     h.aberto
       ? ([
           [pal.Ato, h.eventos.find((e) => e.tipo === 'consulta' && e.texto && e.dia < sessao.hoje)],
-          ['Receita', h.eventos.find((e) => e.tipo === 'receita' && !e.etiqueta)],
+          ['Receita', h.eventos.find((e) => e.tipo === 'receita' && !e.cuidado && !e.etiqueta)],
+          ['Prescrição', h.eventos.find((e) => e.cuidado && !e.etiqueta)],
           ['Exame alterado', h.eventos.find((e) => e.tipo === 'exame' && e.etiqueta)],
         ] as [string, Evento | undefined][]).filter((x): x is [string, Evento] => Boolean(x[1]))
       : [],
@@ -137,10 +138,10 @@
   let pop = $state.raw<Aberto | null>(null);
   const some = (): void => void (pop = null);
   const consultas = $derived(h.passos.filter((x) => x.tipo === 'atendimento'));
-  const fixo = (e: Evento): boolean => (e.tipo === 'receita' && !sessao.pode('Prescrever')) || (e.tipo === 'dinheiro' && !sessao.pode('VerFinanceiro'));
+  const fixo = (e: Evento): boolean => (e.tipo === 'receita' && !(sessao.pode('Prescrever') && (e.cuidado ? sessao.sistema.cuidado : sessao.sistema.receita))) || (e.tipo === 'dinheiro' && !sessao.pode('VerFinanceiro'));
   async function toca(e: Evento, de: Origem): Promise<void> {
     if (e.tipo === 'consulta') pop = { q: 'consulta', i: consultas.findIndex((c) => c.id === e.id), de };
-    else if (e.tipo === 'receita') rota.vai(`/receita/${e.id}`);
+    else if (e.tipo === 'receita') rota.vai(`/${e.cuidado ? 'prescricao' : 'receita'}/${e.id}`);
     else if (e.tipo === 'documento') rota.vai(`/documentos/${e.id}`);
     else if (e.tipo === 'orcamento') rota.vai(`/orcamentos/${e.id}`);
     else if (e.tipo === 'dinheiro') {

@@ -216,12 +216,12 @@ const PEDIDO: Partial<Record<Achado['tipo'], string>> = { retorno: 'Retorno', at
 const emFalta = (a: Achado): string => `${PEDIDO[a.tipo] ?? `${a.titulo}:`} ${a.texto[0]!.toLowerCase()}${a.texto.slice(1)}`;
 export interface Falta { tipo: 'lacuna' | 'texto' | 'receita' | 'achado'; texto: string; acao: string; impede: boolean }
 /** O que falta para encerrar, na ordem em que importa. Só a folha vazia impede. */
-export function faltas(t: string, pendentes: Achado[], rascunhos = 0): Falta[] {
+export function faltas(t: string, pendentes: Achado[], rascunhos = 0, folha = 'Receita'): Falta[] {
   const l: Falta[] = [];
   const n = lacunas(t).length;
   if (vazia(t)) l.push({ tipo: 'texto', texto: 'Evolução em branco', acao: 'Escrever', impede: true });
   if (n) l.push({ tipo: 'lacuna', texto: n === 1 ? '1 lacuna no texto' : `${n} lacunas no texto`, acao: 'Completar', impede: false });
-  if (rascunhos) l.push({ tipo: 'receita', texto: 'Receita sem assinar', acao: 'Abrir', impede: false });
+  if (rascunhos) l.push({ tipo: 'receita', texto: `${folha} sem assinar`, acao: 'Abrir', impede: false });
   const a = pendentes.filter((x) => x.tipo !== 'corpo');
   if (a.length) l.push({ tipo: 'achado', texto: a.length === 1 ? emFalta(a[0]!) : `${a.length} pedidos escritos e não preparados`, acao: 'Ver', impede: false });
   return l;

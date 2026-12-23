@@ -46,7 +46,7 @@ pub async fn fila(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>
     // O nome do que está dentro ajuda a reconhecer o papel sem abrir. Rascunho vazio não é para assinar.
     let itens: Vec<Value> = sqlx::query_scalar(
         "with f as ( \
-           select 'receita' as tipo, id, paciente_id, criada_em as quando, versao, 'Receita' as titulo, \
+           select 'receita' as tipo, id, paciente_id, criada_em as quando, versao, case when cuidado then 'Prescrição' else 'Receita' end as titulo, \
              (select string_agg(i.x->>'nome', ', ' order by i.n) from jsonb_array_elements(itens) with ordinality i(x, n) \
                where i.n <= 3) as dentro \
              from receitas where situacao = 'rascunho' and profissional_id = $1 and itens <> '[]' \

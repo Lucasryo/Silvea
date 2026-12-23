@@ -143,6 +143,7 @@ fn titulo(p: &Peca) -> String {
         Peca::Receita(r) if r.receita == crate::TipoReceita::ControleEspecial => {
             "Receita de Controle Especial".into()
         }
+        Peca::Receita(r) if r.receita == crate::TipoReceita::Cuidado => "Prescrição".into(),
         Peca::Receita(_) => "Receita".into(),
         Peca::Atestado(_) => "Atestado".into(),
         Peca::Laudo(l) => l.titulo.clone(),

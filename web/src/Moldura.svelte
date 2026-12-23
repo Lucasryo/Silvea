@@ -86,6 +86,7 @@
     ...(sessao.pode('EditarAgenda') ? [{ nome: 'Novo agendamento', faz: () => { pedidos.marcar = { paciente: null }; rota.vai('/agenda'); } }] : []),
     ...(sessao.pode('EditarPaciente') ? [{ nome: `Nova ficha de ${pal.um}`, faz: () => abre('ficha') }] : []),
     ...(sessao.pode('Prescrever') && sessao.sistema.receita ? [{ nome: 'Nova receita', faz: () => { pedidos.receita = null; rota.vai('/receita'); } }] : []),
+    ...(sessao.pode('Prescrever') && sessao.sistema.cuidado ? [{ nome: 'Nova prescrição', faz: () => rota.vai('/prescricao') }] : []),
     ...(sessao.pode('EditarAgenda') ? [{ nome: 'Fechar o dia', faz: () => { pedidos.fecha = true; rota.vai('/'); } }] : []),
     ...(sessao.pode('VerAgenda') ? [{ nome: 'Imprimir a agenda', faz: () => abre('agenda') }] : []),
     ...(sessao.pode('VerFichaPaciente') ? [{ nome: 'Imprimir fichas em branco', faz: () => abre('fichas') }] : []),

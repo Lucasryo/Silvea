@@ -159,7 +159,7 @@ export const folhaDe = (i: ItemReceita): TipoMedicamento => i.folha ?? i.tipo;
 /** Controlado vai em folha sozinha. Vias e validade não aparecem: ainda dependem de conferência. */
 /** Listas A e B da Portaria 344: só no talonário oficial. A receita impressa não serve na farmácia. */
 export const deTalonario = (i: Pick<ItemReceita, 'lista'>): boolean => Boolean(i.lista && !['C1', 'C5'].includes(i.lista));
-const TIPO_FOLHA: Record<FolhaDaReceita['tipo'], string> = { simples: 'Receita', antimicrobiano: 'Antibiótico', controle_especial: 'Controle especial', notificacao: 'Talonário' };
+const TIPO_FOLHA: Record<FolhaDaReceita['tipo'], string> = { simples: 'Receita', antimicrobiano: 'Antibiótico', controle_especial: 'Controle especial', cuidado: 'Prescrição', notificacao: 'Talonário' };
 /** As folhas que saem em PDF, na ordem do servidor. A de talonário fica de fora: é escrita à mão. */
 export function folhasProntas(r: Pick<Receita, 'id' | 'folhas'>): { nome: string; caminho: string }[] {
   const l = (r.folhas ?? []).map((f, i) => ({ f, i })).filter(({ f }) => f.tipo !== 'notificacao');

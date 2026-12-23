@@ -26,9 +26,7 @@
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Pessoa from '../pecas/Pessoa.svelte';
-  import Pin from '../pecas/Pin.svelte';
   import Pop from '../pecas/Pop.svelte';
-  import Ditar from './Ditar.svelte';
   import Escrita from './Escrita.svelte';
   import { blocos, entende, faltas, juntaParte, lacunas, remediosDitos, type Achado, type Falta } from './evolucao';
   import { Ficha } from './ficha.svelte';
@@ -178,7 +176,7 @@
           .map((x) => ({ ...x, feito: feitos.includes(x.chave) || (x.tipo === 'retorno' && feitos.some((q) => q.startsWith('retorno'))) || (viraPapel(x) && papelDe(x) !== undefined && papelDe(x)!.situacao !== 'rascunho') || (x.tipo === 'receita' && f.dados.receitas.some((r) => r.situacao !== 'cancelada' && r.itens.some((i) => i.nome.toLowerCase().startsWith(x.texto.toLowerCase().split(' ')[0]!)))), sub: x.tipo === 'retorno' ? alta(diaLongo(somaDias(sessao.hoje, x.dias!))) : viraPapel(x) && papelDe(x)?.situacao === 'rascunho' ? 'Começado, falta emitir' : x.texto }))
       : [],
   );
-  const falta = $derived(faltas(f.texto, naMargem.filter((x) => !x.feito), f.dados.receitas.filter((r) => r.situacao === 'rascunho').length));
+  const falta = $derived(faltas(f.texto, naMargem.filter((x) => !x.feito), f.dados.receitas.filter((r) => r.situacao === 'rascunho').length, sis.cuidado ? 'Prescrição' : 'Receita'));
   const nLacunas = $derived(lacunas(f.texto).length);
   const lido = $derived(blocos(f.texto));
   const dita = temVoz && sessao.tem('ditado');
@@ -235,10 +233,10 @@
     });
   });
   /** A receita mora na consulta onde a profissão tem essa parte; nas outras, abre a tela dela. */
-  const receitaAqui = partesDela.some((x) => x.id === 'remedios');
+  const receitaAqui = partesDela.find((x) => x.id === 'remedios' || x.id === 'cuidado')?.id;
   async function vaiReceita(): Promise<void> {
     await f.guardaTudo();
-    if (receitaAqui) return vaiParte('remedios');
+    if (receitaAqui) return vaiParte(receitaAqui);
     const ja = f.dados.receitas.find((r) => r.situacao === 'rascunho');
     if (ja) return rota.vai(`/receita/${ja.id}`);
     // Os remédios escritos na folha já entram como itens, para conferir lá.
@@ -322,7 +320,7 @@
       {#if f.minha}
         <section class="cartao folha" aria-label="Evolução de hoje">
           <div class="ajuda" role="toolbar" aria-label="Ajuda para escrever">
-            {#if dita}<Ditar solto parado={Boolean(pop) || Boolean(escuta && escuta.id)} ondito={(t) => escrita?.dita(t)} />{/if}
+            {#if dita}{#await import('./Ditar.svelte') then { default: Ditar }}<Ditar solto parado={Boolean(pop) || Boolean(escuta && escuta.id)} ondito={(t) => escrita?.dita(t)} />{/await}{/if}
             {#if livre}
             {#if passos.length}<button class="bt solto" onclick={(e) => (pop = { q: 'ultima', de: origemDe(e) })}>Copiar a última</button>{/if}
             <button class="bt solto" onclick={(e) => (pop = { q: 'modelos', de: origemDe(e) })}>Modelos</button>
@@ -373,7 +371,7 @@
 {#if f.minha}
   <footer class="pe">
     <div class="linha" role="group" aria-label="Preparar para a saída">
-      {#if sis.receita && sessao.pode('Prescrever')}<button class="bt solto" onclick={() => vaiReceita()}>Receita{#if f.dados.receitas.some((r) => r.situacao === 'assinada')}<span class="certo"><Icone nome="certo" /></span>{/if}</button>{/if}
+      {#if (sis.receita || sis.cuidado) && sessao.pode('Prescrever')}<button class="bt solto" onclick={() => vaiReceita()}>{sis.cuidado ? 'Prescrição' : 'Receita'}{#if f.dados.receitas.some((r) => r.situacao === 'assinada')}<span class="certo"><Icone nome="certo" /></span>{/if}</button>{/if}
       <button class="bt solto" onclick={(e) => { const x = naMargem.find((q) => q.tipo === 'retorno') ?? null; pop = { q: 'retorno', a: x, dias: x?.dias ?? 30, de: origemDe(e) }; }}>Retorno{#if feitos.some((x) => x.startsWith('retorno'))}<span class="certo"><Icone nome="certo" /></span>{/if}</button>
       {#if sis.alergia}<button class="bt solto" onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}>Alergia</button>{/if}
       {#if sessao.tem('esterilizacao')}<button class="bt solto" onclick={(e) => (pop = { q: 'material', de: origemDe(e) })}>Material</button>{/if}
@@ -442,7 +440,7 @@
         {#if trava}<p class="aviso">A evolução está em branco. <button class="bt link" onclick={() => { fechaPop(); setTimeout(() => noTextoFaz(() => escrita?.noFim()), 150); }}>Escrever</button></p>
         {:else if nLacunas}<p class="aviso">{nLacunas === 1 ? 'Uma lacuna ficou' : `${nLacunas} lacunas ficaram`} em aberto no texto. <button class="bt link" onclick={() => { fechaPop(); setTimeout(() => noTextoFaz(() => escrita?.lacuna()), 150); }}>Completar</button></p>{/if}
         {#each falta.filter((x) => x.tipo === 'receita' || x.tipo === 'achado') as x (x.tipo)}<p class="aviso">{x.texto}. <button class="bt link" onclick={(e) => { const de = origemDe(e); fechaPop(); setTimeout(() => resolve(x, de), 150); }}>{x.acao}</button></p>{/each}
-        <Pin acao="Assinar e encerrar" pronto={!trava} foco={!trava} onassina={async (pin) => { await f.encerra(pin); fechaPop(); scrollTo(0, 0); festa.mostra('Atendimento encerrado', `${primeiro(nome)} já pode ir para a recepção`); }} />
+        {#await import('../pecas/Pin.svelte') then { default: Pin }}<Pin acao="Assinar e encerrar" pronto={!trava} foco={!trava} onassina={async (pin) => { await f.encerra(pin); fechaPop(); scrollTo(0, 0); festa.mostra('Atendimento encerrado', `${primeiro(nome)} já pode ir para a recepção`); }} />{/await}
       </div>
     {/snippet}
   </Pop>

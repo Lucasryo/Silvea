@@ -64,7 +64,7 @@ macro_rules! tela {
                 (select coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'texto', d.texto, 'autor', u.nome, \
                         'criado_em', d.criado_em) order by d.criado_em, d.id), '[]') \
                     from adendos d left join usuarios u on u.id = d.usuario_id where d.atendimento_id = a.id) as adendos, \
-                (select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'situacao', r.situacao, 'itens', r.itens) \
+                (select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'situacao', r.situacao, 'cuidado', r.cuidado, 'itens', r.itens) \
                         order by r.criada_em, r.id), '[]') \
                     from receitas r where r.atendimento_id = a.id) as receitas, \
                 case when $2 then anota_leitura($3, a.paciente_id) end as anotou \

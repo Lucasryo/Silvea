@@ -98,7 +98,7 @@ export interface Orcamento {
 export type Vontade = 'quero' | 'pensando' | 'nao_quero';
 /** Folha com assinatura digital, que a farmácia ou a empresa confere no próprio arquivo. */
 export interface Pdf { folha: number; titulo: string }
-export interface Receita { assinada_em: Instante; itens: ItemReceita[]; profissional: { nome: string; conselho: string | null }; pdfs?: Pdf[] }
+export interface Receita { assinada_em: Instante; itens: ItemReceita[]; profissional: { nome: string; conselho: string | null }; pdfs?: Pdf[]; /** Prescrição da psicologia: não é remédio. */ cuidado?: boolean }
 export interface Opiniao { profissional: string; quando: Instante; nota: number | null; texto: string | null }
 export interface PlanoDoDia {
   nome: string;

@@ -24,7 +24,7 @@ use crate::{
     atendimentos::id_repetido,
     avisos::{self, Alergia, Aviso, Ciente, Item, Uso, alergias_de, usos_de},
     catalogo::{self, Catalogo},
-    leitura,
+    cuidado, leitura,
     papel::{self, FolhaDaReceita, Partes},
     resumo::{self, Dono},
     texto::aceita,
@@ -34,7 +34,7 @@ use crate::{
 macro_rules! colunas {
     () => {
         concat!(
-            "r.id, r.paciente_id, r.profissional_id, r.atendimento_id, r.situacao, r.itens, r.avisos_vistos, r.criada_em, \
+            "r.id, r.paciente_id, r.profissional_id, r.atendimento_id, r.situacao, r.cuidado, r.itens, r.avisos_vistos, r.criada_em, \
          r.assinada_em, encode(r.resumo_hash, 'hex') as resumo_hash, r.cancelada_em, r.cancelada_motivo, r.versao, \
          jsonb_build_object('id', p.id, 'nome', p.nome, 'nome_social', p.nome_social, 'nascimento', p.nascimento) as paciente, \
          jsonb_build_object('id', f.id, 'nome', f.nome, 'conselho', f.conselho) as profissional, \
@@ -64,6 +64,7 @@ struct Linha {
     profissional_id: Uuid,
     atendimento_id: Option<Uuid>,
     situacao: String,
+    cuidado: bool,
     itens: Jsonb<Vec<Item>>,
     avisos_vistos: Jsonb<Vec<Aviso>>,
     criada_em: OffsetDateTime,
@@ -91,6 +92,8 @@ pub struct Receita {
     profissional: Value,
     atendimento_id: Option<Uuid>,
     situacao: String,
+    /// Prescrição de cuidado, sem remédio: a da psicologia.
+    cuidado: bool,
     itens: Vec<Item>,
     avisos: Vec<Aviso>,
     #[serde(with = "rfc3339")]
@@ -123,6 +126,9 @@ impl Regra {
         })
     }
     fn avisos(&self, l: &Linha) -> Vec<Aviso> {
+        if l.cuidado {
+            return vec![];
+        }
         let alergias = l.alergias.as_ref().map_or(&[][..], |a| &a.0);
         let usos = l.usos.as_ref().map_or(&[][..], |u| &u.0);
         avisos::avisos(alergias, usos, &l.itens, &self.catalogo, self.repeticao)
@@ -137,13 +143,14 @@ impl Receita {
             _ => l.avisos_vistos.0,
         };
         Self {
-            folhas: papel::na_tela(&l.itens, &l.ajustes, &l.papeis, l.situacao == "rascunho"),
+            folhas: papel::na_tela(&l.itens, l.cuidado, &l.ajustes, &l.papeis, l.situacao == "rascunho"),
             aviso_certificado: None,
             id: l.id,
             paciente: l.paciente,
             profissional: l.profissional,
             atendimento_id: l.atendimento_id,
             situacao: l.situacao,
+            cuidado: l.cuidado,
             itens: l.itens.0,
             avisos,
             criada_em: l.criada_em,
@@ -164,8 +171,9 @@ pub struct Nova {
     itens: Vec<Item>,
 }
 
-/// Quem não é de profissão que receita não abre receita nova nem assina a que ficou. Ler a antiga continua valendo.
-async fn exige_quem_receita(tx: &mut Tx, profissional: Uuid) -> Resposta<()> {
+/// O que esta pessoa prescreve: `false` é remédio, `true` é cuidado. Quem não prescreve nenhum dos dois não abre nova nem
+/// assina a que ficou. Ler e cancelar a antiga continuam valendo.
+async fn prescreve_cuidado(tx: &mut Tx, profissional: Uuid) -> Resposta<bool> {
     let (area, conselho): (Option<String>, Option<String>) = sqlx::query_as(
         "select p.area, coalesce(f.conselho, p.conselho) from profissionais p \
          left join profissionais_ficha f on f.clinica_id = p.clinica_id and f.profissional_id = p.id \
@@ -178,9 +186,20 @@ async fn exige_quem_receita(tx: &mut Tx, profissional: Uuid) -> Resposta<()> {
     let casa = areas::da_casa(tx).await?;
     let dela = areas::da_pessoa(area.as_deref(), conselho.as_deref(), &casa);
     if areas::RECEITAM.contains(&dela.id) {
-        return Ok(());
+        return Ok(false);
     }
-    Err(Erro::conflito("nao_receita", format!("{} não usa receita de remédio.", dela.nome)))
+    if areas::PRESCREVEM_CUIDADO.contains(&dela.id) {
+        return Ok(true);
+    }
+    Err(nao_receita(dela.nome))
+}
+
+fn nao_receita(area: &str) -> Erro {
+    Erro::conflito("nao_receita", format!("{area} não usa receita de remédio."))
+}
+
+fn arruma(itens: &mut [Item], cuidado: bool, regra: &Regra) -> Resposta<()> {
+    if cuidado { cuidado::arruma(itens, &regra.catalogo) } else { avisos::arruma(itens, &regra.catalogo) }
 }
 
 pub async fn cria(
@@ -191,14 +210,14 @@ pub async fn cria(
     s.exige(Permissao::Prescrever)?;
     let profissional = s.exige_profissional()?;
     let regra = Regra::nova(&app, &s).await?;
-    avisos::arruma(&mut e.itens, &regra.catalogo)?;
     let id = e.id.unwrap_or_else(novo_id);
     let mut tx = app.tx(&s).await?;
-    exige_quem_receita(&mut tx, profissional).await?;
+    let cuidado = prescreve_cuidado(&mut tx, profissional).await?;
+    arruma(&mut e.itens, cuidado, &regra)?;
     let nova = sqlx::query_as::<_, Linha>(concat!(
         "with nova as ( \
-             insert into receitas (clinica_id, id, paciente_id, profissional_id, atendimento_id, itens) \
-             select $2, $3, p.id, $5, $6, $7 from pacientes p where p.id = $4 and ($6 is null \
+             insert into receitas (clinica_id, id, paciente_id, profissional_id, atendimento_id, itens, cuidado) \
+             select $2, $3, p.id, $5, $6, $7, $10 from pacientes p where p.id = $4 and ($6 is null \
                  or exists (select from atendimentos a where a.id = $6 and a.paciente_id = p.id)) \
              on conflict do nothing returning *), \
          hist as ( \
@@ -218,6 +237,7 @@ pub async fn cria(
     .bind(Jsonb(&e.itens))
     .bind(novo_id())
     .bind(s.usuario)
+    .bind(cuidado)
     .fetch_optional(&mut *tx)
     .await?;
     let l = if let Some(l) = nova {
@@ -263,6 +283,7 @@ struct NaLista {
     paciente_id: Uuid,
     paciente: String,
     situacao: String,
+    cuidado: bool,
     remedios: Vec<String>,
     #[serde(with = "rfc3339")]
     criada_em: OffsetDateTime,
@@ -281,7 +302,7 @@ pub async fn minhas(State(app): State<App>, Quem(s): Quem, Busca(f): Busca<Filtr
     }
     let mut tx = app.tx(&s).await?;
     let mut itens: Vec<NaLista> = sqlx::query_as(
-        "select r.id, r.paciente_id, coalesce(p.nome_social, p.nome) as paciente, r.situacao, r.criada_em, r.assinada_em, \
+        "select r.id, r.paciente_id, coalesce(p.nome_social, p.nome) as paciente, r.situacao, r.cuidado, r.criada_em, r.assinada_em, \
              array(select i ->> 'nome' from jsonb_array_elements(r.itens) i) as remedios \
          from receitas r join pacientes p on p.id = r.paciente_id \
          where r.profissional_id = $1 and ($2::text is null or r.situacao = $2) \
@@ -409,8 +430,13 @@ pub async fn grava(
     s.exige(Permissao::Prescrever)?;
     let profissional = s.exige_profissional()?;
     let regra = Regra::nova(&app, &s).await?;
-    avisos::arruma(&mut e.itens, &regra.catalogo)?;
     let mut tx = app.tx(&s).await?;
+    let cuidado: bool = sqlx::query_scalar("select cuidado from receitas where id = $1")
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(Erro::NaoEncontrado)?;
+    arruma(&mut e.itens, cuidado, &regra)?;
     // A leitura enxerga a receita como estava antes da gravação: daí saem a versão antiga e o motivo da recusa.
     let mut l = sqlx::query_as::<_, Linha>(concat!(
         "with muda as ( \
@@ -488,6 +514,12 @@ fn confere(
     if l.itens.is_empty() {
         return Err(Erro::invalido("receita_vazia", "Ponha ao menos um item antes de assinar."));
     }
+    if l.cuidado {
+        return match l.itens.iter().position(|i| !cuidado::completo(i)) {
+            Some(n) => Err(Erro::invalido("falta_como_fazer", format!("Item {}: diga como fazer.", n + 1))),
+            None => Ok(vec![]),
+        };
+    }
     if let Some(n) = l.itens.iter().position(|i| !i.completo()) {
         let m = format!("Item {}: diga quanto, quando, até quando e a quantidade.", n + 1);
         return Err(Erro::invalido("falta_como_tomar", m));
@@ -518,12 +550,16 @@ pub async fn assina_com(
     let profissional = s.exige_profissional()?;
     let regra = Regra::nova(app, s).await?;
     let mut tx = app.tx(s).await?;
-    exige_quem_receita(&mut tx, profissional).await?;
+    let cuidado = prescreve_cuidado(&mut tx, profissional).await?;
     let l = busca(&mut tx, s, id).await?.ok_or(Erro::NaoEncontrado)?;
+    if l.cuidado != cuidado {
+        return Err(nao_receita("Sua profissão de agora"));
+    }
     confere(&l, &regra, profissional, versao, cientes)?;
     let partes = Partes::busca(&mut tx, app, s, l.paciente_id, profissional).await?;
     tx.commit().await?;
-    let prontos = papeis::prepara(&partes.casa, caneta, partes.da_receita(id, &l.itens, caneta)).await?;
+    let prontos =
+        papeis::prepara(&partes.casa, caneta, partes.da_receita(id, &l.itens, l.cuidado, caneta)).await?;
     // A hora que está no papel é a que fica na receita e no resumo.
     let quando = partes.casa.agora;
 

@@ -22,6 +22,8 @@ export interface Evento {
   prof: Id | null;
   etiqueta?: { t: string; tom: Tom } | undefined;
   valor?: Centavos | undefined;
+  /** A receita é uma prescrição da psicologia: abre em outra tela. */
+  cuidado?: boolean;
 }
 /** O que `GET /pacientes/{id}/movimentos` devolve: horário, dinheiro e mensagem de qualquer data. */
 export interface Movimento { tipo: 'horario' | 'dinheiro' | 'mensagem'; id: Id; quando: Instante; titulo: string; texto: string | null; situacao: string; valor: Centavos | null; por: string | null }
@@ -51,9 +53,10 @@ export function daLinha(l: PassoDaLinha[], dia: DiaDe): Evento[] {
       id: p.id,
       dia: dia(p.quando),
       quando: p.quando,
-      titulo: consulta ? 'Consulta' : 'Receita',
+      titulo: consulta ? 'Consulta' : p.tipo === 'prescricao' ? 'Prescrição' : 'Receita',
       texto: consulta ? semTitulos(p.resumo) || 'Sem texto ainda' : (p.resumo ?? ''),
       quem: p.profissional,
+      ...(p.tipo === 'prescricao' && { cuidado: true }),
       prof: null,
       etiqueta: p.situacao === 'aberto' ? { t: 'aberta', tom: 'atencao' } : p.situacao === 'rascunho' ? { t: 'rascunho', tom: 'atencao' } : cancelada ? { t: 'cancelada', tom: '' } : undefined,
     };

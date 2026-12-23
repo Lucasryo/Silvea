@@ -29,7 +29,17 @@ async fn voltar_a_area_da_pessoa_diz_a_frase(dono: PgPool) {
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn juntar_cadastros_leva_tudo_e_a_sigilosa_continua_do_autor(dono: PgPool) {
     let b = casa_inteira(dono).await;
-    b.atende(&["medica", "nutricao", "psicologia", "fisioterapia", "estetica", "podologia"]).await;
+    b.atende(&[
+        "medica",
+        "nutricao",
+        "psicologia",
+        "fisioterapia",
+        "fono",
+        "terapia_ocupacional",
+        "estetica",
+        "podologia",
+    ])
+    .await;
     for m in MODULOS {
         modulo(&b, b.casas[0].id, m, "ligado").await;
     }
@@ -50,6 +60,10 @@ async fn juntar_cadastros_leva_tudo_e_a_sigilosa_continua_do_autor(dono: PgPool)
     let mapa = json!({ "desenho": "corpo", "atendimento_id": a,
         "pontos": [{ "id": "a", "x": 0.5, "y": 0.2, "produto": "Toxina", "quantidade": 4, "unidade": "U" }] });
     certo(&b, "POST", &de(sai, "aplicacoes"), mapa).await;
+    let boca = json!({ "lugar": "epiglote", "tipo": "movimento", "atendimento_id": a });
+    certo(&b, "POST", &de(sai, "mapas/garganta"), boca).await;
+    certo(&b, "POST", &de(sai, "degluticoes"), json!({ "nivel": 3, "libera": "sim", "atendimento_id": a }))
+        .await;
     let nota = id(&certo(&b, "POST", &de(sai, "sigilosas"), json!({ "texto": "Só eu leio" })).await);
     for (p, x) in [(fica, "Um"), (sai, "Outro")] {
         let mapa = json!({ "versao": 0, "lacos": [], "pessoas": [{ "id": "a", "nome": x, "geracao": 0, "x": 0, "y": 1 }] });

@@ -1,5 +1,6 @@
--- Prevenção, cirurgia, óbito e mapa do pé, com gente e bicho inventados. Roda depois de `banco/exemplo-areas.sql`, na
--- Quintal (veterinária) e na Alva (podologia). Rodar de novo não duplica.
+-- O que cada profissão tem de mais fundo, com gente e bicho inventados: prevenção, cirurgia e óbito na Quintal
+-- (veterinária), mapa do pé na Alva (podologia), boca e garganta e a casa por cômodos na Vértice (fono e terapia
+-- ocupacional) e a prescrição de cuidado na Ipê (psicologia). Roda depois de `banco/exemplo-areas.sql`. Rodar de novo não duplica.
 begin;
 create function pg_temp.id(coisa text) returns uuid language sql stable as $$
   select md5((select slug from clinicas where id = clinica_atual()) || '/' || coisa)::uuid
@@ -121,5 +122,56 @@ from (values
   ) x(k, nome, lado, vista, x, y, tipo, mm, nota, ha, sarou)
   join pacientes p on p.clinica_id = clinica_atual() and p.nome = x.nome
   join usuarios u on u.clinica_id = clinica_atual() and u.id = pg_temp.id('rita')
+on conflict do nothing;
+
+-- ---------------------------------------------------------------------------------------------------------
+-- Vértice
+-- ---------------------------------------------------------------------------------------------------------
+select set_config('app.clinica', md5('vertice')::uuid::text, true);
+insert into modulos_clinica (clinica_id, modulo, estado)
+  select clinica_atual(), m, 'ligado' from unnest('{boca_garganta,casa_comodos}'::text[]) m where exists (select 1 from clinicas where id = clinica_atual())
+  on conflict do nothing;
+insert into mapa_achados (clinica_id, id, paciente_id, mapa, lugar, tipo, grau, nota, combinado, situacao, resolvido_em, feita_por, criada_em)
+select clinica_atual(), pg_temp.id('mapa/' || k), p.id, mapa, lugar, tipo, grau, nota, combinado, case when fim is null then 'aberto' else 'resolvido' end,
+  now() - fim * interval '1 day', u.id, now() - ha * interval '1 day'
+from (values
+    ('helio1', 'Hélio Pimentel', 'nara', 'garganta', 'lingua_base', 'forca', 2, 'Depois do derrame. Empurra pouco o bolo.', 'Língua contra a espátula, 3 vezes de 10.', 28, null::int),
+    ('helio2', 'Hélio Pimentel', 'nara', 'garganta', 'epiglote', 'sobra', 2, null, 'Engolir duas vezes a cada colherada.', 28, null),
+    ('helio3', 'Hélio Pimentel', 'nara', 'garganta', 'labios', 'forca', 1, 'Escapava pelo canto direito.', null, 35, 7),
+    ('cora1', 'Cora Belmonte', 'nara', 'garganta', 'lingua_ponta', 'movimento', 2, 'Não vibra no R.', 'Vibrar a língua na frente do espelho.', 14, null),
+    ('zuleica1', 'Zuleica Prado', 'dora', 'casa', 'banheiro', 'sem_apoio', 3, 'Segura no toalheiro para sair do box.', 'Barra presa na parede, no box e ao lado do vaso.', 21, null),
+    ('zuleica2', 'Zuleica Prado', 'dora', 'casa', 'banheiro', 'molhado', 2, null, 'Faixa que não escorrega no piso do box, e banco para o banho.', 21, null),
+    ('zuleica3', 'Zuleica Prado', 'dora', 'casa', 'sala', 'tapete', 2, null, 'Tirar o tapete, ou prender com fita dos dois lados.', 21, 7),
+    ('zuleica4', 'Zuleica Prado', 'dora', 'casa', 'cozinha', 'alcance', 2, 'Sobe no banco para pegar o café.', 'Descer para a altura da cintura o que usa todo dia. Nada de subir em cadeira.', 14, null),
+    ('zuleica5', 'Zuleica Prado', 'dora', 'casa', 'corredor', 'escuro', 1, 'Levanta duas vezes por noite.', 'Luz de noite com sensor, e interruptor nas duas pontas.', 14, null)
+  ) x(k, nome, quem, mapa, lugar, tipo, grau, nota, combinado, ha, fim)
+  join pacientes p on p.clinica_id = clinica_atual() and p.nome = x.nome
+  join usuarios u on u.clinica_id = clinica_atual() and u.id = pg_temp.id(x.quem)
+on conflict do nothing;
+insert into degluticoes (clinica_id, id, paciente_id, nivel, libera, sinais, parou_em, manobra, nota, feita_por, criada_em)
+select clinica_atual(), pg_temp.id('prova/' || k), p.id, nivel, libera, sinais::text[], parou, manobra, nota, u.id, now() - ha * interval '1 day'
+from (values
+    ('h0a', 0, 'nao', '{tosse,voz_molhada}', 'laringe', null, '5 ml no copo.', 28),
+    ('h0b', 0, 'nao', '{pigarro}', 'epiglote', 'Queixo para baixo', '3 ml na colher.', 7),
+    ('h2a', 2, 'cuidado', '{pigarro}', 'epiglote', 'Queixo para baixo', '5 ml no copo, três vezes.', 7),
+    ('h3a', 3, 'sim', '{}', null, null, null, 7),
+    ('h4a', 4, 'sim', '{varios_goles}', null, 'Engolir duas vezes', null, 7),
+    ('h6a', 6, 'cuidado', '{demora,sobra_boca}', 'bochecha', 'Engolir duas vezes', 'Banana e pão macio.', 7)
+  ) x(k, nivel, libera, sinais, parou, manobra, nota, ha)
+  join pacientes p on p.clinica_id = clinica_atual() and p.nome = 'Hélio Pimentel'
+  join usuarios u on u.clinica_id = clinica_atual() and u.id = pg_temp.id('nara')
+on conflict do nothing;
+
+-- ---------------------------------------------------------------------------------------------------------
+-- Ipê
+-- ---------------------------------------------------------------------------------------------------------
+select set_config('app.clinica', md5('ipe')::uuid::text, true);
+insert into receitas (clinica_id, id, paciente_id, profissional_id, cuidado, itens, criada_em)
+select clinica_atual(), pg_temp.id('prescricao/clara'), p.id, d.id, true, '[
+    {"nome": "Respiração lenta", "instrucao": "Com as costas apoiadas, puxe o ar pelo nariz contando até 4 e solte pela boca contando até 6. Faça por 5 minutos.", "vezes": 2, "dias": 15},
+    {"nome": "Registro de pensamentos", "instrucao": "Quando o humor mudar, anote a situação, o que passou pela cabeça e o que sentiu, de 0 a 10.", "se_precisar": true, "continuo": true}
+  ]'::jsonb, now() - interval '50 minutes'
+from pacientes p, profissionais d
+where p.clinica_id = clinica_atual() and p.nome = 'Clara Mendonça' and d.clinica_id = clinica_atual()
 on conflict do nothing;
 commit;

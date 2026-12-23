@@ -330,7 +330,7 @@ async fn so_receita_quem_e_de_profissao_que_receita(dono: PgPool) {
     let b = banca(dono).await;
     let r = cria(&b, json!([item(2)])).await;
     let corpo = || json!({ "id": novo_id(), "paciente_id": b.casas[0].paciente, "itens": [item(2)] });
-    let nao = ["nutricao", "psicologia", "fisioterapia", "fono", "terapia_ocupacional", "podologia"];
+    let nao = ["nutricao", "fisioterapia", "fono", "terapia_ocupacional", "estetica", "podologia"];
     for area in nao {
         b.atende(&[area]).await;
         assert_eq!(codigo(&medica(&b, "POST", "/receitas", corpo()).await), (409, "nao_receita"), "{area}");
@@ -338,8 +338,48 @@ async fn so_receita_quem_e_de_profissao_que_receita(dono: PgPool) {
     }
     let rota = format!("/receitas/{}", r["id"].as_str().unwrap());
     assert_eq!(medica(&b, "GET", &rota, Value::Null).await.0, 200, "a que ficou continua lida");
-    for area in ["medica", "odonto", "veterinaria", "estetica"] {
+    for area in ["medica", "odonto", "veterinaria"] {
         b.atende(&[area]).await;
         assert_eq!(medica(&b, "POST", "/receitas", corpo()).await.0, 201, "{area}");
     }
+}
+
+/// A psicologia prescreve cuidado: assina, tem papel e cancela, e o remédio não entra em nenhum caminho.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_psicologia_prescreve_cuidado_e_nunca_remedio(dono: PgPool) {
+    let b = banca(dono).await;
+    let de_remedio = cria(&b, json!([item(2)])).await;
+    b.atende(&["psicologia"]).await;
+    let p = b.casas[0].paciente;
+    let corpo = |itens: Value| json!({ "id": novo_id(), "paciente_id": p, "itens": itens });
+    let nao = medica(&b, "POST", "/receitas", corpo(json!([item(2)]))).await;
+    assert_eq!(codigo(&nao), (422, "remedio_na_prescricao"));
+    assert_eq!(
+        codigo(&assina(&b, &de_remedio, json!([])).await),
+        (409, "nao_receita"),
+        "a de remédio não se assina aqui"
+    );
+
+    let respira = json!({ "nome": "Respiração em quatro tempos", "instrucao": "conte até quatro", "vezes": 2, "dias": 7 });
+    let (s, r) = medica(&b, "POST", "/receitas", corpo(json!([respira, { "nome": "Diário do sono" }]))).await;
+    assert_eq!((s.as_u16(), &r["cuidado"], &r["avisos"]), (201, &json!(true), &json!([])), "{r}");
+    assert_eq!(r["folhas"][0]["tipo"], "cuidado");
+    assert_eq!(codigo(&assina(&b, &r, json!([])).await), (422, "falta_como_fazer"));
+
+    let rota = format!("/receitas/{}", r["id"].as_str().unwrap());
+    let nao =
+        medica(&b, "PUT", &rota, json!({ "versao": r["versao"], "itens": [{ "nome": "Rivotril" }] })).await;
+    assert_eq!(codigo(&nao), (422, "remedio_na_prescricao"));
+
+    let r = medica(&b, "POST", "/receitas", corpo(json!([respira]))).await.1;
+    let (s, r) = assina(&b, &r, json!([])).await;
+    assert_eq!((s.as_u16(), &r["situacao"]), (200, &json!("assinada")), "{r}");
+    assert_eq!(r["folhas"][0]["papel"]["titulo"], "Prescrição");
+    let linha = medica(&b, "GET", &format!("/pacientes/{p}/linha"), Value::Null).await.1;
+    assert!(linha["itens"].as_array().unwrap().iter().any(|x| x["tipo"] == "prescricao"), "{linha}");
+
+    // Quem receita remédio na mesma casa não a vê como remédio em uso.
+    b.atende(&["medica"]).await;
+    let repetida = cria(&b, json!([{ "nome": "Respiração em quatro tempos", "unidade": "vez", "dose": 1, "vezes": 1, "dias": 1, "quantidade": 1 }])).await;
+    assert_eq!((&repetida["cuidado"], &repetida["avisos"]), (&json!(false), &json!([])));
 }

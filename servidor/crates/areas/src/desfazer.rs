@@ -49,6 +49,9 @@ const ACOES: &[Acao] = &[
     Acao::nova("paciente", "apagou_sigilosa", "Anotação sigilosa apagada", Leve, ESCREVE),
     Acao::nova("paciente", "guardou_relacoes", "Mapa das relações guardado", Motivo, ESCREVE),
     Acao::nova("paciente", "mudou_relacoes", "Mapa das relações mudado", Leve, ESCREVE),
+    Acao::nova("paciente", "marcou_no_mapa", "Achado marcado no desenho", Motivo, ESCREVE),
+    Acao::nova("paciente", "mudou_no_mapa", "Achado do desenho mudado", Leve, ESCREVE),
+    Acao::nova("paciente", "provou_consistencia", "Prova de deglutição registrada", Motivo, ESCREVE),
     Acao::nova("paciente", "marcou_aplicacao", "Aplicação registrada", Motivo, ESCREVE),
     Acao::nova("paciente", "mudou_aplicacao", "Aplicação mudada", Leve, ESCREVE),
 ];
@@ -65,6 +68,8 @@ const TABELAS: &[Tabela] = &[
     Tabela::nova("casa_modelos", "o modelo para casa", &[]).frase(do_modelo),
     Tabela::nova("sigilosas", "a anotação sigilosa", &[]).frase(da_sigilosa),
     Tabela::nova("relacoes", "o mapa das relações", &[]).frase(das_relacoes),
+    Tabela::nova("mapa_achados", "o achado no desenho", &[]).frase(do_achado),
+    Tabela::nova("degluticoes", "a prova de deglutição", &[]).frase(da_prova),
 ];
 
 /// Nasceu, sumiu, foi para outra pessoa ou mudou por dentro. `coisa` já com o artigo e maiúscula.
@@ -98,6 +103,16 @@ fn da_sigilosa(l: &Linha, n: &Nomes) -> Option<String> {
 }
 fn das_relacoes(l: &Linha, n: &Nomes) -> Option<String> {
     Some(do_prontuario(l, n, "O mapa das relações"))
+}
+fn do_achado(l: &Linha, n: &Nomes) -> Option<String> {
+    Some(match (l.mudou("situacao"), l.antes.get("situacao").and_then(Value::as_str)) {
+        (true, Some("aberto")) if !l.sumiu => "O achado volta a ficar aberto.".into(),
+        (true, Some("resolvido")) if !l.sumiu => "O achado volta a ficar resolvido.".into(),
+        _ => do_prontuario(l, n, "O achado"),
+    })
+}
+fn da_prova(l: &Linha, n: &Nomes) -> Option<String> {
+    Some(do_prontuario(l, n, "A prova de deglutição"))
 }
 fn do_programa(l: &Linha, n: &Nomes) -> Option<String> {
     Some(match l.antes.get("situacao").and_then(Value::as_str) {
@@ -173,6 +188,9 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("PUT", "/sigilosas/{id}", Passo(&["paciente.mudou_sigilosa"])),
     ("DELETE", "/sigilosas/{id}", Passo(&["paciente.apagou_sigilosa"])),
     ("PUT", "/pacientes/{id}/relacoes", Passo(&["paciente.guardou_relacoes", "paciente.mudou_relacoes"])),
+    ("POST", "/pacientes/{id}/mapas/{mapa}", Passo(&["paciente.marcou_no_mapa"])),
+    ("PATCH", "/mapas/{mapa}/{id}", Passo(&["paciente.mudou_no_mapa"])),
+    ("POST", "/pacientes/{id}/degluticoes", Passo(&["paciente.provou_consistencia"])),
     ("POST", "/pacientes/{id}/aplicacoes", Passo(&["paciente.marcou_aplicacao"])),
     ("PUT", "/aplicacoes/{id}", Passo(&["paciente.mudou_aplicacao"])),
     ("POST", "/aplicacoes/{id}/repetir", Sem("Só monta o rascunho na tela. Nada é gravado.")),
@@ -203,6 +221,12 @@ fn socorre<'a>(_: &'a mut Tx, _: &'a Sessao, _: &'a Plano, r: &'a Recusa) -> Fut
     Box::pin(async move {
         let nova = |t: &str| Some(Barra::nova(t, None::<NoLugar>));
         Ok(match (r.regra.as_deref(), r.tabela.as_deref()) {
+            (Some("ja_encerrado" | "passou_um_dia"), Some("mapa_achados")) => {
+                nova("O achado já faz parte do prontuário. Marque como resolvido, ou registre outro.")
+            }
+            (Some("ja_encerrado" | "passou_um_dia"), Some("degluticoes")) => {
+                nova("A prova já faz parte do prontuário. Faça outra: a mais nova é a que vale.")
+            }
             (Some("ja_encerrado"), Some("avaliacoes" | "aplicacoes" | "tratamento_meta_passos")) => nova(
                 "O atendimento já foi encerrado, e o que está nele não se apaga nem muda, por lei. Registre de novo com o certo.",
             ),

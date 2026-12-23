@@ -28,7 +28,7 @@ A clínica nova nasce com os atendimentos da área (`tipos_iniciais`, em `nucleo
 Agenda, cadastro, documentos, dinheiro, equipe, segurança e cópias são de todas. O resto tem dono: cada módulo diz em `areas` (`nucleo/src/modulos.rs`) as profissões a que serve.
 - Módulo de outra profissão não funciona nem ligado: a rota responde 403 `modulo_desligado`, e `/eu` não o lista. Trocar o tipo da clínica guarda as escolhas e o que foi escrito, e elas voltam com a profissão.
 - No painel, ligar módulo de outra profissão dá 409 `de_outra_area`, e ele nem aparece na ficha da clínica.
-- Receita de remédio é de quem receita: médica, odonto, veterinária e estética. Nas outras a tela não abre, e criar ou assinar dá 409 `nao_receita`. A receita que já existia continua lida.
+- Receita de remédio é de quem receita: médica, odonto e veterinária. A psicologia usa as mesmas rotas para prescrever cuidado (`cuidado: true`): prática, exercício, orientação e encaminhamento, nunca remédio. Nas outras a tela não abre, e criar ou assinar dá 409 `nao_receita`. A receita que já existia continua lida.
 - Clínica com duas profissões soma as duas. Módulo novo de profissão nasce com `.de(...)`.
 
 ## Fichas da área (módulo `modelos_especialidade`)
@@ -319,6 +319,15 @@ Para estética, podologia, veterinária, nutrição e fisioterapia. O anexo de t
 ## Mapa do pé (módulo `mapa_pe`)
 Para podologia. `Achado`: `{id, paciente_id, atendimento_id, lado: direito | esquerdo, vista: planta | dorso, x, y, tipo: calo | calosidade | fissura | unha_encravada | micose | verruga | ferida | outro, tamanho_mm, nota, situacao: aberto | resolvido, quando, resolvido_em, por, pode_mudar, versao}`. `x` e `y` de 0 a 1, com a origem no alto, à esquerda, dedos para cima. A `planta` é a sola vista por baixo: no pé direito, o dedão fica à direita. O `dorso` é visto de cima: no pé direito, o dedão fica à esquerda.
 `GET /pacientes/{id}/pes` [VerProntuario] → `{itens}`, os abertos na frente. `POST /pacientes/{id}/pes` [EditarProntuario] `{id?, atendimento_id?, lado, vista, x, y, tipo, tamanho_mm?, nota?}` → 201. `PATCH /pes/{id}` `{versao, ...}` muda qualquer campo até encerrar o atendimento, ou por um dia sem ele (409 `ja_encerrado`, `passou_um_dia`); `situacao` muda em qualquer dia, porque é outra consulta quem diz que sarou. 422 `achado_invalido`. Aviso ao vivo `pe`, com o id do paciente.
+
+## Boca e garganta (módulo `boca_garganta`) e a casa por cômodos (módulo `casa_comodos`)
+A primeira é da fono, a segunda da terapia ocupacional. As duas marcam num lugar com nome. `mapa` é `garganta` ou `casa`. `Achado`: `{id, paciente_id, atendimento_id, mapa, lugar, tipo, grau: 1 | 2 | 3 | null, nota, combinado, situacao: aberto | resolvido, quando, resolvido_em, por, pode_mudar, versao}`.
+- `garganta`. `lugar`: `nariz`, `labios`, `dentes`, `bochecha`, `mandibula`, `lingua_ponta`, `lingua_dorso`, `lingua_base`, `palato_duro`, `palato_mole`, `faringe`, `epiglote`, `laringe`, `esofago`. `tipo`: `forca`, `movimento`, `coordenacao`, `sensibilidade`, `postura`, `tamanho`, `sobra`, `lesao`, `dor`, `outro`.
+- `casa`. `lugar`: `entrada`, `sala`, `corredor`, `escada`, `cozinha`, `quarto`, `banheiro`, `quintal`. `tipo`: `tapete`, `escuro`, `sem_apoio`, `molhado`, `degrau`, `fio`, `passagem`, `alcance`, `assento`, `porta`, `calor`, `ajuda`, `outro`.
+
+`GET /pacientes/{id}/mapas/{mapa}` [VerProntuario] → `{itens, provas}`, os abertos na frente; `provas` só na garganta. `POST /pacientes/{id}/mapas/{mapa}` [EditarProntuario] `{id?, atendimento_id?, lugar, tipo, grau?, nota?, combinado?}` → 201. 409 `ja_aberto` para o mesmo tipo no mesmo lugar, 422 `achado_invalido`, e `falta_nota` em `outro`. `PATCH /mapas/{mapa}/{id}` `{versao, tipo?, grau?, nota?, combinado?, situacao?}`: `combinado` e `situacao` mudam em qualquer dia; o resto, até encerrar o atendimento ou por um dia sem ele (409 `ja_encerrado`, `passou_um_dia`).
+
+`Prova` de deglutição: `{id, atendimento_id, nivel: 0 a 7, libera: sim | cuidado | nao, sinais, parou_em, manobra, nota, quando, por, versao}`. `nivel` segue o quadro da IDDSI (iddsi.org), que não pode ser alterado e tem crédito na tela. `sinais`: `tosse`, `pigarro`, `voz_molhada`, `engasgo`, `falta_de_ar`, `demora`, `escapa_labios`, `escapa_nariz`, `sobra_boca`, `varios_goles`. `POST /pacientes/{id}/degluticoes` [EditarProntuario] → 201, 422 `prova_invalida`. A prova não muda: a mais nova de cada consistência é a que vale. Quem libera é a pessoa; o sistema não conclui nada dos sinais. Aviso ao vivo `mapa`, com o id do paciente.
 
 # Vigilância em dia (módulo `vigilancia`, `servidor/crates/vigilancia`, `0078_vigilancia.sql`)
 Toda clínica recebe a vigilância sanitária. Os registros nascem na rotina e ficam prontos para mostrar. Permissão: `RegistrarRotina`, de todos menos o Financeiro. Quem configura (criar e mudar aparelho e roteiro) é `ConfigurarModulos`.

@@ -19,6 +19,7 @@
       [
         [sessao.pode('EditarAgenda') && sessao.tem('agendamento_online'), 'Mandar para marcar sozinho', 'marcar'],
         [sessao.pode('Prescrever') && Boolean(sessao.sistema.receita), 'Fazer uma receita', () => { pedidos.receita = { paciente: eu, atendimento_id: null, frases: [] }; rota.vai('/receita'); }],
+        [sessao.pode('Prescrever') && Boolean(sessao.sistema.cuidado), 'Fazer uma prescrição', () => { pedidos.receita = { paciente: eu, atendimento_id: null, frases: [] }; rota.vai('/prescricao'); }],
         [sessao.pode('VerDocumentos'), 'Fazer um documento', () => rota.vai(`/documentos/novo?paciente=${p.id}`)],
         [sessao.pode('ReceberNoBalcao') || sessao.pode('EditarFinanceiro') || sessao.pode('VerFinanceiro'), 'Recibo para o imposto de renda', 'anual'],
         [sessao.tem('recados'), 'Mandar recado à equipe', () => { pedidos.recado = eu; rota.vai('/interno'); }],

@@ -167,6 +167,8 @@ pub enum TipoReceita {
     Antimicrobiano,
     /// Portaria 344, listas C1 e C5 e os adendos: quadro de comprador e de fornecedor.
     ControleEspecial,
+    /// Prática, exercício e encaminhamento, sem remédio. Não vai à farmácia.
+    Cuidado,
 }
 
 #[derive(Debug, Clone, Serialize)]

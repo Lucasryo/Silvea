@@ -69,7 +69,7 @@
     {:else if aberto?.assunto === 'orcamento'}{#await import('./Orcamento.svelte')}{@render espera()}{:then m}<m.default {clinica} nome={aberto.paciente} o={aberto.orcamento} />{:catch}{@render caiu()}{/await}
     {:else if aberto?.assunto === 'opiniao'}{#await import('./Opiniao.svelte')}{@render espera()}{:then m}<m.default {clinica} nome={aberto.paciente} inicial={aberto.opiniao} />{:catch}{@render caiu()}{/await}
     {:else if aberto?.assunto === 'agendar'}{#await import('./Marcar.svelte')}{@render espera()}{:then m}<m.default {clinica} nome={aberto.paciente} inicial={aberto.agendar} />{:catch}{@render caiu()}{/await}
-    {:else if aberto?.assunto === 'receita'}{#await import('./Receita.svelte')}{@render espera()}{:then m}<m.default {clinica} nome={aberto.paciente} r={aberto.receita} />{:catch}{@render caiu()}{/await}
+    {:else if aberto?.assunto === 'receita'}{#await aberto.receita.cuidado ? import('./Cuidado.svelte') : import('./Receita.svelte')}{@render espera()}{:then m}<m.default {clinica} nome={aberto.paciente} r={aberto.receita} />{:catch}{@render caiu()}{/await}
     {:else if aberto?.assunto === 'plano_alimentar'}{#await import('./Plano.svelte')}{@render espera()}{:then m}<m.default {clinica} nome={aberto.paciente} p={aberto.plano_alimentar} />{:catch}{@render caiu()}{/await}
     {:else if aberto?.assunto === 'para_casa'}{#await import('./Casa.svelte')}{@render espera()}{:then m}<m.default {clinica} nome={aberto.paciente} inicial={aberto.para_casa} />{:catch}{@render caiu()}{/await}
     {:else if porta}{#await import('./Aqui.svelte')}{@render espera()}{:then m}<m.default {clinica} {porta} onachou={chegou} />{:catch}{@render caiu()}{/await}

@@ -111,6 +111,15 @@ export class Receituario {
     this.#muda([...this.linhas, n]);
     return n.chave;
   }
+  /** Item de prescrição, que não é remédio: entra inteiro, como está escrito. */
+  poeItem(i: ItemReceita): string {
+    const n: Linha = { ...i, chave: chave(), total: 0 };
+    this.#muda([...this.linhas, n]);
+    return n.chave;
+  }
+  mexe(k: string, p: Partial<Pick<ItemReceita, 'nome' | 'instrucao' | 'vezes' | 'se_precisar' | 'dias' | 'continuo'>>): void {
+    this.#muda(this.linhas.map((x) => (x.chave === k ? { ...x, ...p } : x)));
+  }
   /** O mesmo lugar e o mesmo jeito de tomar, com outro remédio. */
   troca(k: string, m: Pick<Medicamento, 'nome' | 'unidade' | 'tipo'> & { id: Id | null }): void {
     this.avisos = this.avisos.filter((a) => a.chave !== k);

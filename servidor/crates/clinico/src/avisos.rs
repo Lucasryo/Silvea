@@ -176,7 +176,7 @@ macro_rules! usos_de {
             "(select jsonb_agg(jsonb_build_object('id', u.id, 'itens', u.itens, \
                  'dia', to_char(u.assinada_em at time zone $1, 'DD/MM'), \
                  'idade', extract(epoch from now() - u.assinada_em) / 86400) order by u.assinada_em desc) \
-             from (select o.id, o.itens, o.assinada_em, o.situacao from receitas o where o.paciente_id = ",
+             from (select o.id, o.itens, o.assinada_em, o.situacao from receitas o where not o.cuidado and o.paciente_id = ",
             $paciente,
             " and o.criada_em > now() - interval '1 year' order by o.criada_em desc, o.id desc limit 40) u \
              where u.situacao = 'assinada')"
@@ -266,6 +266,10 @@ const APELIDOS: &[(&str, &[&str])] = &[
     ("sulfametoxazol", &["sulfa"]),
     ("sulfadiazina", &["sulfa"]),
 ];
+/// É nome de marca que se conhece?
+pub fn de_marca(palavra: &str) -> bool {
+    APELIDOS.iter().any(|(a, _)| *a == palavra)
+}
 /// Palavras que aparecem em remédios sem parentesco: sozinhas não dizem nada.
 #[rustfmt::skip]
 const COMUNS: &[&str] = &[

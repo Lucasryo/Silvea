@@ -1,5 +1,6 @@
 import { ErroApi, le, pede, quandoFizer, recado } from '../nucleo/api';
 import { avisos } from '../nucleo/avisos.svelte';
+import { sessao } from '../nucleo/sessao.svelte';
 import type { Origem } from '../pecas/lugar';
 import { leCabecalho, semPergunta, type PassoFeito, type PassoNaLista, type Previa } from './regra';
 
@@ -29,7 +30,8 @@ class Passos {
     this.vez++;
     if (this.#calado || !p.pode) return;
     const volta = (): void => void this.volta(p.original ?? p.id, !!p.desfaz);
-    avisos.oferece(p.titulo, volta);
+    // Na psicologia a folha assinada é prescrição de cuidado, nunca receita.
+    avisos.oferece(sessao.sistema.cuidado ? p.titulo.replace(/^Receita/, 'Prescrição') : p.titulo, volta);
   }
 
   /** Volta o passo. Se há algo para a pessoa ler ou decidir antes, abre o cartão. */

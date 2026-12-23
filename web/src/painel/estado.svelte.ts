@@ -28,6 +28,8 @@ export function leva(d: Decisao): void {
   switch (d.acao.tela) {
     case 'receita':
       return rota.vai(id ? `/receita/${id}` : '/receita');
+    case 'prescricao':
+      return rota.vai(id ? `/prescricao/${id}` : '/prescricao');
     case 'estoque':
       return rota.vai(id ? `/estoque?item=${id}` : '/estoque');
     case 'orcamentos':

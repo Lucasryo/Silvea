@@ -11,6 +11,8 @@ import type { Parte, ParteId } from '../sistemas';
 import { SITUACAO, type Cirurgia } from '../cirurgia/regra';
 import type { Serie } from '../fotos/regra';
 import type { Achado } from '../pe/regra';
+import type { Achado as NoMapa } from '../mapas/regra';
+import type { Prova } from '../garganta/regra';
 import type { MapaGuardado } from '../relacoes/regra';
 import { ate, faltaOuFaz } from '../tempo';
 import type { Aplicacao, Avaliacao, Dose, Ficha, Internado, Sigilosa, Tratamento } from '../tipos';
@@ -33,6 +35,8 @@ export class Vivo {
   cir = $state.raw<Cirurgia[] | null>(null);
   fotos = $state.raw<Serie[] | null>(null);
   pes = $state.raw<Achado[] | null>(null);
+  garganta = $state.raw<{ itens: NoMapa[]; provas: Prova[] } | null>(null);
+  comodos = $state.raw<NoMapa[] | null>(null);
   mapa = $state.raw<MapaGuardado | null>(null);
   receitas = $state.raw<Atendimento['receitas']>([]);
   readonly paciente: string;
@@ -66,6 +70,8 @@ export class Vivo {
     else if (id === 'cirurgia') this.cir = await this.#itens<Cirurgia>('cirurgias');
     else if (id === 'fotos') this.fotos = await this.#itens<Serie>('fotos/series');
     else if (id === 'pes') this.pes = await this.#itens<Achado>('pes');
+    else if (id === 'garganta') this.garganta = await le(`/pacientes/${this.paciente}/mapas/garganta`);
+    else if (id === 'comodos') this.comodos = await this.#itens<NoMapa>('mapas/casa');
     else if (id === 'boca') this.boca = await le<ArcadaApi>(`/pacientes/${this.paciente}/arcada`);
     else if (id === 'internacao') {
       const r = await le<{ itens: Internado[]; boxes: string[] }>('/internacao');
@@ -119,6 +125,10 @@ export class Vivo {
       const n = this.sig?.filter((s) => s.minha).length;
       return !this.sig ? '' : n ? plural(n, 'anotação sua', 'anotações suas') : 'Fora do prontuário';
     }
+    if (p.id === 'cuidado') {
+      const x = this.receitas.find((r) => r.situacao === 'rascunho') ?? this.receitas.find((r) => r.situacao === 'assinada');
+      return !x ? 'Nenhuma nesta sessão' : x.situacao === 'rascunho' ? 'Falta assinar' : plural(x.itens.length, 'item assinado', 'itens assinados');
+    }
     if (p.id === 'casa') {
       const x = this.casa?.find((y) => y.situacao === 'andando');
       return !this.casa ? '' : x ? `${x.resumo.feitos_7d} de ${x.resumo.esperados_7d} na semana` : 'Nada passado ainda';
@@ -135,6 +145,14 @@ export class Vivo {
     if (p.id === 'fotos') {
       const n = this.fotos?.reduce((t, s) => t + s.fotos.length, 0);
       return n === undefined ? '' : n ? plural(n, 'foto para comparar', 'fotos para comparar') : 'Nenhuma foto ainda';
+    }
+    if (p.id === 'garganta') {
+      const g = this.garganta, provadas = new Set(g?.provas.map((x) => x.nivel)).size, n = g?.itens.filter((x) => x.situacao === 'aberto').length;
+      return !g ? '' : provadas ? plural(provadas, 'consistência provada', 'consistências provadas') : n ? plural(n, 'achado aberto', 'achados abertos') : 'Nada marcado ainda';
+    }
+    if (p.id === 'comodos') {
+      const n = this.comodos?.filter((x) => x.situacao === 'aberto').length;
+      return n === undefined ? '' : n ? plural(n, 'risco aberto', 'riscos abertos') : this.comodos!.length ? 'Tudo resolvido' : 'Nada marcado ainda';
     }
     if (p.id === 'pes') {
       const n = this.pes?.filter((x) => x.situacao === 'aberto').length;

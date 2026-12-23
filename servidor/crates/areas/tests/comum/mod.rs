@@ -10,7 +10,7 @@ use uuid::Uuid;
 pub use Cargo::{Enfermagem, Financeiro, Gerencia, Profissional, Recepcao};
 pub use axum::http::StatusCode as S;
 
-pub const MODULOS: [&str; 7] = [
+pub const MODULOS: [&str; 9] = [
     "modelos_especialidade",
     "vacinas",
     "sessoes_fisio",
@@ -18,12 +18,24 @@ pub const MODULOS: [&str; 7] = [
     "mapa_aplicacao",
     "para_casa",
     "mapa_relacoes",
+    "boca_garganta",
+    "casa_comodos",
 ];
 
 /// As duas casas com tudo ligado: assim o vizinho para na clínica, e não no módulo.
 pub async fn banca(dono: PgPool) -> Banca {
     let b = Banca::com_motor(dono, areas::rotas(), areas::area()).await;
-    b.atende(&["medica", "nutricao", "psicologia", "fisioterapia", "estetica", "podologia"]).await;
+    b.atende(&[
+        "medica",
+        "nutricao",
+        "psicologia",
+        "fisioterapia",
+        "fono",
+        "terapia_ocupacional",
+        "estetica",
+        "podologia",
+    ])
+    .await;
     for c in &b.casas {
         for m in MODULOS {
             modulo(&b, c.id, m, "ligado").await;
