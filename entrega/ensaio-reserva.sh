@@ -100,6 +100,12 @@ em "$A" poe REPLICA_OUTRA $eb; (cd "$A" && ./porta.sh)
 entre -I
 cp "$A/.env" "$B/.env"; (cd "$B" && docker compose run --rm --no-deps -T --entrypoint true https </dev/null)
 sai 10.77.0.0/24 10.78.0.0/24 $ea; sai 10.78.0.0/24 10.77.0.0/24 $eb
+# O Docker até o 28 atende por um programa dele quem vem de outra rede da mesma máquina, e o endereço de origem se perde.
+# Entre duas máquinas isso não existe: sem estas linhas, o pedido segue pela regra que a internet usa.
+while r=$(iptables -w -t nat -S DOCKER | grep -m1 -E '^-A DOCKER -i br-[^ ]+ -j RETURN$'); do
+  # shellcheck disable=SC2086
+  iptables -w -t nat ${r/-A/-D}
+done
 cp "$A/reserva.pacote" "$B/"
 tem "sem o código certo o pacote não abre" "$(cd "$B" && PACOTE_CODIGO=errado ./reserva.sh cria $ea 2>&1 || true)" "não abre o pacote"
 (cd "$B" && ./reserva.sh cria $ea) | tail -8
