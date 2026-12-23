@@ -80,20 +80,22 @@ class CaminhoTeste {
         // Atender abre a consulta de verdade.
         rolaAte(continuar, Direction.UP)
         toca(continuar)
-        acha(By.textStartsWith("Encerrar"), 60_000)
-        foto("consulta-abrindo")
-        // O nome do campo sai como descrição ou como dica, conforme a versão do WebView.
-        val nome = Pattern.compile("Evolução.*")
-        val evolucao = celular.wait(Until.findObject(By.clazz("android.widget.EditText").desc(nome)), 5_000) ?: acha(By.clazz("android.widget.EditText").hint(nome))
+        // Na tela de dentro o nome do campo sai como dica, e o do botão como texto.
+        val evolucao = acha(By.clazz("android.widget.EditText").hint(Pattern.compile("Evolução.*")), 60_000)
         foto("consulta")
         evolucao.click()
+        evolucao.text = "Melhora da dor. Mantida a conduta."
+        acha(By.textContains("Mantida a conduta"))
         foto("consulta-teclado")
         celular.pressBack()
 
         // Pela barra, a agenda e o papel dela. O PDF abre no aplicativo.
         if (celular.wait(Until.findObject(By.text("Agenda")), 5_000) == null) celular.pressBack()
         toca(By.text("Agenda"))
-        toca(By.desc(Pattern.compile("Ver: .*")))
+        acha(By.textStartsWith("Ver: "))
+        foto("agenda")
+        toca(By.textStartsWith("Ver: "))
+        rolaAte(By.text("Imprimir a agenda"), Direction.DOWN)
         toca(By.text("Imprimir a agenda"))
         toca(By.text("Abrir, imprimir ou guardar").enabled(true), 60_000)
         acha(By.textContains("folha"), 60_000)
@@ -104,7 +106,9 @@ class CaminhoTeste {
 
         // Sair vale para os dois lados: o dia some junto.
         toca(By.text("Eu"))
+        acha(By.textContains("PIN"))
         foto("eu")
+        rolaAte(By.text("Sair"), Direction.DOWN)
         toca(By.text("Sair"))
         acha(entrar, 60_000)
         foto("saiu")
