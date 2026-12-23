@@ -14,7 +14,6 @@ passo() { echo "== $(date +%T) $*"; }
 adb() { timeout "${PRAZO:-120}" "$sdk/platform-tools/adb" "$@"; }
 
 passo baixa
-
 (yes || true) | sdkmanager --licenses >/dev/null
 sdkmanager --install emulator platform-tools "$imagem" >/dev/null
 echo no | avdmanager --silent create avd --force -n silvea -k "$imagem" -d pixel_7
@@ -27,6 +26,8 @@ fim() {
   tail -n 20 "$saida/celular.log"
   PRAZO=20
   adb logcat -d >"$saida/registro.log" 2>/dev/null || true
+  adb root >/dev/null 2>&1 || true
+  adb wait-for-device || true
   adb pull /sdcard/Android/data/app.silvea.teste/files/passos/. "$saida" >/dev/null 2>&1 || true
   adb emu kill >/dev/null 2>&1 || kill "$celular" 2>/dev/null || true
   exit "$r"
@@ -41,16 +42,17 @@ for _ in $(seq 150); do
 done
 [ -n "$ligou" ] || { echo "O celular simulado não terminou de ligar."; exit 1; }
 passo prepara
-adb root >/dev/null && adb wait-for-device
-for a in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $a 0; done
-adb shell settings put secure show_ime_with_hard_keyboard 1
+# Logo depois de ligar, a conversa ainda cai uma vez ou outra: tenta de novo.
+teima() { for _ in 1 2 3 4 5; do "$@" && return; sleep 4; adb wait-for-device; done; return 1; }
+for a in window_animation_scale transition_animation_scale animator_duration_scale; do teima adb shell settings put global $a 0; done
+teima adb shell settings put secure show_ime_with_hard_keyboard 1
 # O servidor de exemplo da máquina aparece dentro do celular no mesmo endereço.
-adb reverse tcp:8081 tcp:8081
+teima adb reverse tcp:8081 tcp:8081
 
 apks=aplicativo/android/app/build/outputs/apk
 passo instala
-adb install -r -g "$apks/debug/app-debug.apk"
-adb install -r "$apks/androidTest/debug/app-debug-androidTest.apk"
+teima adb install -r -g "$apks/debug/app-debug.apk"
+teima adb install -r "$apks/androidTest/debug/app-debug-androidTest.apk"
 adb shell dumpsys webviewupdate | grep -i 'current webview' || true
 
 passo percorre
