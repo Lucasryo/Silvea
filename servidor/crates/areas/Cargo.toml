@@ -10,6 +10,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+assinatura.workspace = true
 nucleo.workspace = true
 papel.workspace = true
 axum.workspace = true
@@ -20,5 +21,8 @@ time.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+agenda.workspace = true
 apoio.workspace = true
+cadastro.workspace = true
+identidade.workspace = true
 tokio.workspace = true

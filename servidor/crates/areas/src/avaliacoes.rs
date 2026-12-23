@@ -1,0 +1,451 @@
+//! Avaliação: uma ficha preenchida num dia, com as contas guardadas junto. Só quem fez muda, e enquanto o
+//! atendimento está aberto. Depois, faz outra: as duas ficam na linha do tempo.
+
+use std::collections::BTreeMap;
+
+use axum::{Json, extract::State, http::StatusCode};
+use nucleo::{
+    App, Erro, Permissao, Resposta, Sessao,
+    banco::Tx,
+    erro::{Busca, Caminho, Corpo},
+    novo_id,
+    sessao::Quem,
+};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use sqlx::types::Json as Jsonb;
+use time::{Date, OffsetDateTime, serde::rfc3339};
+use uuid::Uuid;
+
+use crate::{
+    comum::{Versao, anota, cursor, em_pagina, fixo, ja_foi, le_cursor, leu, texto, veio},
+    contas::{self, Feitas},
+    fichas::{self, Ficha, Tipo, Valores},
+};
+
+pub const MODULO: &str = "modelos_especialidade";
+const OUTRA: &str = "Faça outra avaliação.";
+/// Até onde um gráfico ainda se lê.
+const PONTOS: usize = 60;
+
+#[derive(Deserialize)]
+pub struct DaArea {
+    area: Option<String>,
+}
+
+pub async fn fichas(State(app): State<App>, Quem(s): Quem, Busca(q): Busca<DaArea>) -> Resposta<Json<Value>> {
+    s.exige(Permissao::VerProntuario)?;
+    app.exige_modulo(&s, MODULO).await?;
+    let itens: Vec<&Ficha> =
+        fichas::FICHAS.iter().filter(|f| q.area.as_deref().is_none_or(|a| f.areas.contains(&a))).collect();
+    Ok(Json(json!({ "itens": itens })))
+}
+
+/// A avaliação `v` como a tela lê. `$1` é quem pede: só o dono recebe `pode_mudar`.
+macro_rules! avaliacao {
+    () => {
+        "jsonb_build_object('id', v.id, 'paciente_id', v.paciente_id, 'ficha', v.ficha, 'quando', v.quando, \
+             'por', (select u.nome from usuarios u where u.clinica_id = v.clinica_id and u.id = v.feita_por), \
+             'valores', v.valores, 'contas', v.contas, 'faltou', v.faltou, 'nota', v.nota, 'atendimento_id', v.atendimento_id, \
+             'pode_mudar', v.feita_por = $1 and case when v.atendimento_id is null then v.criada_em > now() - interval '24 hours' \
+                 else exists (select from atendimentos a where a.clinica_id = v.clinica_id and a.id = v.atendimento_id and a.situacao = 'aberto') end, \
+             'versao', v.versao)"
+    };
+}
+
+fn com_avisos(mut v: Value) -> Value {
+    let ficha = v["ficha"].as_str().unwrap_or_default();
+    let avisos = v["valores"].as_object().map(|x| fichas::avisos(ficha, x)).unwrap_or_default();
+    v["avisos"] = json!(avisos);
+    v
+}
+
+#[derive(Deserialize)]
+pub struct Procura {
+    ficha: Option<String>,
+    cursor: Option<String>,
+}
+
+pub async fn lista(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Caminho(paciente): Caminho<Uuid>,
+    Busca(q): Busca<Procura>,
+) -> Resposta<Json<Value>> {
+    s.exige(Permissao::VerProntuario)?;
+    app.exige_modulo(&s, MODULO).await?;
+    let ate = le_cursor(q.cursor.as_deref())?;
+    let mut tx = app.tx(&s).await?;
+    leu(&mut tx, &s, paciente).await?;
+    // O que foi escrito no prontuário errado sai da linha, como o atendimento.
+    let itens: Vec<(Value, OffsetDateTime, Uuid)> = sqlx::query_as(concat!(
+        "select ",
+        avaliacao!(),
+        ", v.quando, v.id from avaliacoes v where v.paciente_id = $2 and ($3::text is null or v.ficha = $3) \
+             and (v.quando, v.id) < ($4, $5) \
+             and not exists (select from atendimentos a where a.clinica_id = v.clinica_id and a.id = v.atendimento_id and a.enganado_em is not null) \
+         order by v.quando desc, v.id desc limit 31"
+    ))
+    .bind(s.usuario)
+    .bind(paciente)
+    .bind(&q.ficha)
+    .bind(ate.0)
+    .bind(ate.1)
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    let itens = itens.into_iter().map(|(v, q, id)| (com_avisos(v), (q, id))).collect();
+    Ok(Json(em_pagina(itens, |(q, id)| cursor(*q, *id))))
+}
+
+/// Idade e sexo do cadastro, no dia da avaliação. Sem o paciente nesta clínica, nada.
+async fn do_cadastro(
+    tx: &mut Tx,
+    s: &Sessao,
+    paciente: Uuid,
+    quando: OffsetDateTime,
+) -> Resposta<contas::Quem> {
+    let (nasceu, sexo, dia): (Option<Date>, Option<String>, Date) = sqlx::query_as(
+        "select p.nascimento, f.sexo, ($2 at time zone $3)::date \
+         from pacientes p left join pacientes_ficha f on f.clinica_id = p.clinica_id and f.paciente_id = p.id where p.id = $1",
+    )
+    .bind(paciente)
+    .bind(quando)
+    .bind(&s.clinica.fuso)
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or(Erro::NaoEncontrado)?;
+    let idade = nasceu.filter(|n| *n <= dia).map(|n| ::papel::idade(n, dia));
+    Ok(contas::Quem::novo(idade, sexo.as_deref()))
+}
+
+#[derive(Deserialize)]
+pub struct Rascunho {
+    paciente_id: Uuid,
+    #[serde(default)]
+    valores: Valores,
+}
+
+/// A conta ao vivo, enquanto a pessoa preenche. Não grava.
+pub async fn conta(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Caminho(ficha): Caminho<String>,
+    Corpo(e): Corpo<Rascunho>,
+) -> Resposta<Json<Value>> {
+    s.exige(Permissao::EditarProntuario)?;
+    app.exige_modulo(&s, MODULO).await?;
+    let f = fichas::acha(&ficha)?;
+    let mut tx = app.tx(&s).await?;
+    let quem = do_cadastro(&mut tx, &s, e.paciente_id, OffsetDateTime::now_utc()).await?;
+    tx.commit().await?;
+    let (valores, fora) = fichas::aproveita(f, &e.valores);
+    let Feitas { contas, faltou } = contas::faz(f, &valores, quem);
+    Ok(Json(
+        json!({ "contas": contas, "faltou": faltou, "fora": fora, "avisos": fichas::avisos(f.id, &valores) }),
+    ))
+}
+
+#[derive(Deserialize)]
+pub struct Nova {
+    id: Option<Uuid>,
+    ficha: String,
+    #[serde(default, with = "rfc3339::option")]
+    quando: Option<OffsetDateTime>,
+    valores: Valores,
+    nota: Option<String>,
+    atendimento_id: Option<Uuid>,
+}
+
+pub async fn cria(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Caminho(paciente): Caminho<Uuid>,
+    Corpo(e): Corpo<Nova>,
+) -> Resposta<(StatusCode, Json<Value>)> {
+    s.exige(Permissao::EditarProntuario)?;
+    app.exige_modulo(&s, MODULO).await?;
+    let f = fichas::acha(&e.ficha)?;
+    let valores = fichas::confere(f, &e.valores)?;
+    let nota = texto(e.nota, 4000, "A nota")?;
+    let quando = ja_foi(e.quando.unwrap_or_else(OffsetDateTime::now_utc))?;
+    let id = e.id.unwrap_or_else(novo_id);
+
+    let mut tx = app.tx(&s).await?;
+    let quem = do_cadastro(&mut tx, &s, paciente, quando).await?;
+    let Feitas { contas, faltou } = contas::faz(f, &valores, quem);
+    let nova: Option<Value> = sqlx::query_scalar(concat!(
+        "with v as (insert into avaliacoes (clinica_id, id, paciente_id, ficha, quando, valores, contas, faltou, nota, atendimento_id, feita_por) \
+             values ($2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $1) on conflict (clinica_id, id) do nothing returning *) select ",
+        avaliacao!(),
+        " from v"
+    ))
+    .bind(s.usuario)
+    .bind(s.clinica.id)
+    .bind(id)
+    .bind(paciente)
+    .bind(f.id)
+    .bind(quando)
+    .bind(Jsonb(&valores))
+    .bind(Jsonb(&contas))
+    .bind(Jsonb(&faltou))
+    .bind(&nota)
+    .bind(e.atendimento_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|e| fixo(e.into(), OUTRA))?;
+    let Some(v) = nova else {
+        // O mesmo envio, repetido por queda de rede. Um id de outra coisa não existe para esta pessoa.
+        let v: Value = sqlx::query_scalar(concat!(
+            "select ",
+            avaliacao!(),
+            " from avaliacoes v where v.id = $2 and v.paciente_id = $3 and v.feita_por = $1 and v.ficha = $4"
+        ))
+        .bind(s.usuario)
+        .bind(id)
+        .bind(paciente)
+        .bind(f.id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(Erro::NaoEncontrado)?;
+        tx.commit().await?;
+        return Ok((StatusCode::OK, Json(com_avisos(v))));
+    };
+    anota(&mut tx, &s, "fez_avaliacao", paciente, "avaliacao", id, 1).await?;
+    tx.commit().await?;
+    Ok((StatusCode::CREATED, Json(com_avisos(v))))
+}
+
+#[derive(Deserialize)]
+pub struct Mudanca {
+    versao: i32,
+    valores: Option<Valores>,
+    #[serde(default, deserialize_with = "veio")]
+    nota: Option<Option<String>>,
+    #[serde(default, with = "rfc3339::option")]
+    quando: Option<OffsetDateTime>,
+}
+
+#[derive(sqlx::FromRow)]
+struct Guardada {
+    paciente_id: Uuid,
+    ficha: String,
+    quando: OffsetDateTime,
+    valores: Jsonb<Valores>,
+    nota: Option<String>,
+    feita_por: Uuid,
+    versao: i32,
+}
+
+/// Presa até o fim, de quem pede e na versão certa.
+async fn minha(tx: &mut Tx, s: &Sessao, id: Uuid, versao: i32) -> Resposta<Guardada> {
+    let g: Guardada = sqlx::query_as(
+        "select paciente_id, ficha, quando, valores, nota, feita_por, versao from avaliacoes where id = $1 for update",
+    )
+    .bind(id)
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or(Erro::NaoEncontrado)?;
+    if g.feita_por != s.usuario {
+        return Err(Erro::SemAcesso);
+    }
+    if g.versao == versao { Ok(g) } else { Err(Erro::VersaoAntiga) }
+}
+
+pub async fn muda(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Caminho(id): Caminho<Uuid>,
+    Corpo(e): Corpo<Mudanca>,
+) -> Resposta<Json<Value>> {
+    s.exige(Permissao::EditarProntuario)?;
+    app.exige_modulo(&s, MODULO).await?;
+    let mut tx = app.tx(&s).await?;
+    let g = minha(&mut tx, &s, id, e.versao).await?;
+    let f = fichas::acha(&g.ficha)?;
+    let valores = e.valores.map_or_else(|| Ok(g.valores.0), |v| fichas::confere(f, &v))?;
+    let nota = e.nota.map_or(Ok(g.nota), |n| texto(n, 4000, "A nota"))?;
+    let quando = e.quando.map_or(Ok(g.quando), ja_foi)?;
+    let quem = do_cadastro(&mut tx, &s, g.paciente_id, quando).await?;
+    let Feitas { contas, faltou } = contas::faz(f, &valores, quem);
+    let v: Value = sqlx::query_scalar(concat!(
+        "with v as (update avaliacoes set valores = $3, contas = $4, faltou = $5, nota = $6, quando = $7, versao = versao + 1 \
+             where id = $2 returning *) select ",
+        avaliacao!(),
+        " from v"
+    ))
+    .bind(s.usuario)
+    .bind(id)
+    .bind(Jsonb(&valores))
+    .bind(Jsonb(&contas))
+    .bind(Jsonb(&faltou))
+    .bind(&nota)
+    .bind(quando)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|e| fixo(e.into(), OUTRA))?;
+    anota(&mut tx, &s, "mudou_avaliacao", g.paciente_id, "avaliacao", id, g.versao + 1).await?;
+    tx.commit().await?;
+    Ok(Json(com_avisos(v)))
+}
+
+pub async fn apaga(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Caminho(id): Caminho<Uuid>,
+    Corpo(e): Corpo<Versao>,
+) -> Resposta<StatusCode> {
+    s.exige(Permissao::EditarProntuario)?;
+    app.exige_modulo(&s, MODULO).await?;
+    let mut tx = app.tx(&s).await?;
+    let g = minha(&mut tx, &s, id, e.versao).await?;
+    sqlx::query("delete from avaliacoes where id = $1")
+        .bind(id)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| fixo(e.into(), OUTRA))?;
+    anota(&mut tx, &s, "apagou_avaliacao", g.paciente_id, "avaliacao", id, g.versao).await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+pub struct DaFicha {
+    ficha: String,
+}
+
+pub async fn linhas(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Caminho(paciente): Caminho<Uuid>,
+    Busca(q): Busca<DaFicha>,
+) -> Resposta<Json<Value>> {
+    s.exige(Permissao::VerProntuario)?;
+    app.exige_modulo(&s, MODULO).await?;
+    let f = fichas::acha(&q.ficha)?;
+    let mut tx = app.tx(&s).await?;
+    leu(&mut tx, &s, paciente).await?;
+    // 300 de uma vez: numa ficha com grupo, cada linha tem os próprios 60 pontos.
+    let mut itens: Vec<(Value, Jsonb<Valores>, Jsonb<Valores>)> = sqlx::query_as(
+        "select to_jsonb(v.quando), v.valores, v.contas from avaliacoes v where v.paciente_id = $1 and v.ficha = $2 \
+             and not exists (select from atendimentos a where a.clinica_id = v.clinica_id and a.id = v.atendimento_id and a.enganado_em is not null) \
+         order by v.quando desc, v.id desc limit 300",
+    )
+    .bind(paciente)
+    .bind(f.id)
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    itens.reverse();
+    let itens: Vec<_> = itens.into_iter().map(|(q, v, c)| (q, v.0, c.0)).collect();
+    Ok(Json(json!({ "linhas": em_linhas(f, &itens) })))
+}
+
+/// Uma linha por medida, com direito e esquerdo separados, e uma por articulação quando a ficha tem grupo.
+fn em_linhas(f: &Ficha, itens: &[(Value, Valores, Valores)]) -> Vec<Value> {
+    let mut sai = vec![];
+    for id in f.linhas {
+        let campo = f.campo(id);
+        let conta = f.contas.iter().find(|c| c.id == *id);
+        let nome = campo.map(|c| c.curto).or(conta.map(|c| c.nome)).unwrap_or_default();
+        let unidade = campo.and_then(|c| c.unidade).or(conta.and_then(|c| c.unidade));
+        let de_lado = campo.is_some_and(|c| c.tipo == Tipo::Lado);
+        let mut linhas: BTreeMap<(Vec<&str>, &str), Vec<Value>> = BTreeMap::new();
+        for (em, valores, contas) in itens {
+            let v = if campo.is_some() { valores.get(*id) } else { contas.get(*id) };
+            let Some(v) = v else { continue };
+            let grupo: Vec<&str> = if de_lado {
+                f.grupo
+                    .iter()
+                    .filter_map(|g| Some((f.campo(g)?, valores.get(*g)?)))
+                    .filter_map(em_palavra)
+                    .collect()
+            } else {
+                vec![]
+            };
+            let lados = if de_lado { &["d", "e"][..] } else { &[""][..] };
+            for lado in lados {
+                let um = if lado.is_empty() { Some(v) } else { v.get(*lado) };
+                if let Some(um) = um.filter(|u| u.is_number()) {
+                    linhas.entry((grupo.clone(), *lado)).or_default().push(json!({ "em": em, "v": um }));
+                }
+            }
+        }
+        for ((grupo, lado), mut pontos) in linhas {
+            pontos.drain(..pontos.len().saturating_sub(PONTOS));
+            let mut partes = vec![nome.to_owned()];
+            partes.extend(grupo.iter().map(|g| g.to_lowercase()));
+            let mut chave = vec![(*id).to_owned()];
+            chave.extend(grupo.iter().map(|g| (*g).to_owned()));
+            match lado {
+                "d" => partes.push("direito".into()),
+                "e" => partes.push("esquerdo".into()),
+                _ => {}
+            }
+            if !lado.is_empty() {
+                chave.push(lado.to_owned());
+            }
+            sai.push(json!({ "id": chave.join("."), "nome": partes.join(", "), "unidade": unidade, "pontos": pontos }));
+        }
+    }
+    sai
+}
+
+/// A opção escolhida, como a tela escreve.
+fn em_palavra((c, v): (&'static fichas::Campo, &Value)) -> Option<&'static str> {
+    c.opcoes.iter().find(|o| matches!(o.v, fichas::V::T(t) if v.as_str() == Some(t))).map(|o| o.t)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod testes {
+    use super::*;
+
+    fn item(dia: u8, v: Value, c: Value) -> (Value, Valores, Valores) {
+        let o = |v: Value| v.as_object().cloned().unwrap_or_default();
+        (json!(format!("2026-12-{dia:02}")), o(v), o(c))
+    }
+
+    #[test]
+    fn cada_articulacao_e_cada_lado_tem_a_sua_linha() {
+        let f = fichas::acha("dor_e_movimento").unwrap();
+        let j = |d: i32| json!({ "articulacao": "joelho", "movimento": "flexao", "graus": { "d": d, "e": 130 }, "dor": 7 });
+        let l = em_linhas(
+            f,
+            &[
+                item(1, j(90), json!({})),
+                item(
+                    8,
+                    json!({ "articulacao": "ombro", "movimento": "abducao", "graus": { "d": 120 }, "dor": 5 }),
+                    json!({}),
+                ),
+                item(15, j(110), json!({})),
+            ],
+        );
+        let nomes: Vec<&str> = l.iter().map(|x| x["nome"].as_str().unwrap()).collect();
+        assert_eq!(
+            nomes,
+            [
+                "Dor",
+                "Amplitude, joelho, flexão, direito",
+                "Amplitude, joelho, flexão, esquerdo",
+                "Amplitude, ombro, abdução, direito"
+            ]
+        );
+        assert_eq!(l[0]["pontos"].as_array().unwrap().len(), 3);
+        assert_eq!(
+            l[1]["pontos"],
+            json!([{ "em": "2026-12-01", "v": 90 }, { "em": "2026-12-15", "v": 110 }])
+        );
+        assert_eq!(l[1]["unidade"], "graus");
+    }
+
+    #[test]
+    fn conta_vira_linha_e_o_grafico_para_em_60() {
+        let f = fichas::acha("gad7").unwrap();
+        let itens: Vec<_> = (0..70).map(|n| item(1, json!({ "p1": 1 }), json!({ "soma": n }))).collect();
+        let l = em_linhas(f, &itens);
+        let p = l[0]["pontos"].as_array().unwrap();
+        assert_eq!((p.len(), &p[0]["v"], &p[59]["v"]), (60, &json!(10), &json!(69)));
+    }
+}
