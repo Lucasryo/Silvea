@@ -54,6 +54,7 @@ pub async fn abre(
         Assunto::Chegada => chegada::para_o_paciente(&mut tx, &b.clinica, &l).await?,
         Assunto::Agendar => agendar(&mut tx, &app, &b, &l).await?,
         Assunto::Opiniao => opiniao::para_o_paciente(&mut tx, &l).await?,
+        Assunto::PlanoAlimentar => plano_alimentar(&mut tx, &l).await?,
     }
     // Cancelado ou trocado depois do envio: para quem está de fora, é um link que não abre.
     .ok_or_else(fechado)?;
@@ -127,6 +128,19 @@ async fn agendar(tx: &mut Tx, app: &App, b: &Batida, l: &Aberto) -> Resposta<Con
          from pacientes p where p.id = $1"
     ))
     .bind(l.paciente_id)
+    .fetch_optional(&mut **tx)
+    .await?)
+}
+
+/// O texto pronto que `nutricao` guardou quando o plano passou a valer: comida, trocas e compras, sem caloria.
+async fn plano_alimentar(tx: &mut Tx, l: &Aberto) -> Resposta<Conteudo> {
+    Ok(sqlx::query_as(concat!(
+        "select ",
+        apelido!(),
+        ", a.celular from planos_alimentares a join pacientes p on p.id = a.paciente_id \
+         where a.id = $1 and a.situacao = 'valendo'"
+    ))
+    .bind(l.assunto_id)
     .fetch_optional(&mut **tx)
     .await?)
 }

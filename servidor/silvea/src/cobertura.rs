@@ -33,6 +33,12 @@ const FORA_DO_DIARIO: &[(&str, &str)] = &[
     ("juncoes", "tem volta própria"),
     ("nota_arquivos", "os arquivos da nota, que saem com ela"),
     ("numeradores", "número dado não volta"),
+    ("alimento_usos", "conta de uso, para a busca"),
+    ("despensa_palavras", "índice da busca"),
+    ("tutor_palavras", "índice da busca"),
+    ("vig_exige", "a história do que o aparelho pede, feita pelo banco"),
+    ("vig_leituras", "não se apaga: corrige com outra"),
+    ("vig_numeros", "número dado não volta"),
     ("recibo_lancamentos", "vai com o recibo"),
     ("papeis", "papel que saiu não muda, só se cancela"),
     ("papel_bytes", "os bytes do papel"),
@@ -70,6 +76,23 @@ const FORA_DO_DIARIO: &[(&str, &str)] = &[
     ("plataforma_registros", "registro de pedido, da plataforma"),
     ("plataforma_uso_dias", "conta de uso, da plataforma"),
     ("plataforma_uso_horas", "conta de uso, da plataforma"),
+    ("plataforma_receita", "a conta da Silvea, que não se reescreve"),
+    ("plataforma_afazeres", "é da equipe da Silvea"),
+    ("plataforma_saude_dias", "conta de uso, da plataforma"),
+    ("ajuda_chamados", "conversa com a Silvea: resolver e reabrir é na própria tela"),
+    ("ajuda_mensagens", "o que a Silvea já leu"),
+    ("ligacoes", "ligar e desligar tem tela própria, e segredo não volta"),
+    ("ligacoes_avisos", "segredo e endereço não voltam: faz outro"),
+    ("ligacoes_calendarios", "endereço que é segredo não volta: faz outro"),
+    ("ligacoes_chaves", "chave cortada não volta: faz outra"),
+    ("ligacoes_chegou", "notícia de fora, que não se reescreve"),
+    ("ligacoes_contas", "conta de uso das ligações"),
+    ("ligacoes_entregas", "fila de avisos: o desfazer dela é a trava de 10 segundos"),
+    ("ligacoes_pedidos", "evita fazer duas vezes o mesmo pedido"),
+    ("ligacoes_registro", "registro do que passou, que não se reescreve"),
+    ("limites_clinica", "é da plataforma"),
+    ("limites_usos", "conta de uso, da plataforma"),
+    ("mensagens_fora", "o andamento do envio, que é do servidor"),
     ("comunicados", "é da plataforma"),
     ("recursos_clinica", "é da plataforma"),
     ("recursos_pedidos", "é só um recado para a Silvea"),
@@ -134,6 +157,8 @@ fn do_codigo() -> BTreeSet<(String, String)> {
     }
     arquivos(&raiz.join("silvea/src"), &mut fontes);
     let mut l: BTreeSet<_> = fontes.iter().flat_map(|f| escritas(f)).collect();
+    // As da API aberta nascem de uma tabela, a mesma do documento dela.
+    l.extend(ligacoes::aberta::escritas());
     l.retain(|(_, c)| !DO_MOTOR.contains(&c.as_str()));
     l
 }

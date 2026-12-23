@@ -9,6 +9,7 @@ use axum::{Json, Router, extract::State, http::StatusCode, middleware::map_respo
 use documentos::{links::Assunto, nao_guarda, porta::Batida};
 use nucleo::{
     App, Erro, Resposta,
+    banco::Tx,
     clinica::Clinica,
     desfazer::{
         Area,
@@ -79,6 +80,25 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("DELETE", "/plataforma/sessoes/{id}", Sem(DA_PLATAFORMA)),
     ("POST", "/plataforma/chaves", Sem(DA_PLATAFORMA)),
     ("DELETE", "/plataforma/chaves/{id}", Sem(DA_PLATAFORMA)),
+    ("POST", "/plataforma/clinicas/{id}/desconto", Sem(DA_PLATAFORMA)),
+    ("DELETE", "/plataforma/clinicas/{id}/desconto", Sem(DA_PLATAFORMA)),
+    ("PUT", "/plataforma/clinicas/{id}/limites", Sem(DA_PLATAFORMA)),
+    ("PUT", "/plataforma/planos/{id}/limites", Sem(DA_PLATAFORMA)),
+    ("POST", "/plataforma/gastos", Sem(DA_PLATAFORMA)),
+    ("PATCH", "/plataforma/gastos/{id}", Sem(DA_PLATAFORMA)),
+    ("DELETE", "/plataforma/gastos/{id}", Sem(DA_PLATAFORMA)),
+    ("PATCH", "/plataforma/implantacao/{clinica}", Sem(DA_PLATAFORMA)),
+    ("PATCH", "/plataforma/chamados/{id}", Sem(DA_PLATAFORMA)),
+    ("POST", "/plataforma/chamados/{id}/mensagens", Sem(DA_PLATAFORMA)),
+    ("POST", "/plataforma/tarefas-da-equipe", Sem(DA_PLATAFORMA)),
+    ("PATCH", "/plataforma/tarefas-da-equipe/{id}", Sem(DA_PLATAFORMA)),
+    ("DELETE", "/plataforma/tarefas-da-equipe/{id}", Sem(DA_PLATAFORMA)),
+    ("PUT", "/plataforma/provedores/{id}", Sem(DA_PLATAFORMA)),
+    ("POST", "/plataforma/ligacoes/{id}/parar", Sem(DA_PLATAFORMA)),
+    ("POST", "/plataforma/ligacoes/{id}/voltar", Sem(DA_PLATAFORMA)),
+    ("POST", "/ajuda", Sem("A Silvea já recebeu. Quem abriu marca como resolvido.")),
+    ("POST", "/ajuda/{id}/mensagens", Sem("A Silvea já leu. Errou, escreve outra.")),
+    ("POST", "/ajuda/{id}/resolvido", Sem("Escrever de novo abre outra vez.")),
     ("POST", "/plataforma/tropeco", Sem(SO_CONTA)),
     ("POST", "/tropeco", Sem(SO_CONTA)),
 ];
@@ -109,6 +129,36 @@ struct Busca {
     tipo_id: Uuid,
     profissional_id: Option<Uuid>,
     de: Dia,
+}
+
+/// As mesmas vagas para quem marca por outro sistema: `ligacoes` não conhece a agenda.
+pub fn vagas_livres<'a>(
+    tx: &'a mut Tx,
+    fuso: &'a str,
+    p: ligacoes::Procura,
+) -> ligacoes::Futuro<'a, Vec<ligacoes::Livre>> {
+    Box::pin(async move {
+        let agora = OffsetDateTime::now_utc();
+        let p = Procura {
+            profissional_id: p.profissional_id,
+            tipo_id: p.tipo_id,
+            de: Dia(p.de),
+            dias: p.dias,
+            duracao_min: None,
+            online: true,
+            maximo: p.maximo,
+        };
+        let l = procura(tx, fuso, p, agora + ANTES).await?;
+        Ok(l.into_iter()
+            .filter(|v| v.inicio.0 <= agora + LONGE)
+            .map(|v| ligacoes::Livre {
+                profissional_id: v.profissional_id,
+                sala_id: v.sala_id,
+                inicio: v.inicio.0,
+                fim: v.fim.0,
+            })
+            .collect())
+    })
 }
 
 /// Uma semana por vez, com no máximo 60 horários. Diz o que está livre, nunca o que ocupa o resto.

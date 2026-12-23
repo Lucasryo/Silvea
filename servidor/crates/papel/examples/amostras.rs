@@ -8,7 +8,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     let so = args.next().unwrap_or_default();
     fs::create_dir_all(&pasta)?;
     let mut errou = false;
-    for (nome, folha) in papel::exemplos::todas().into_iter().filter(|(n, _)| n.starts_with(&so)) {
+    for (nome, folha) in papel::exemplos::todas()
+        .into_iter()
+        .chain([("etiquetas", papel::exemplos::etiquetas())])
+        .filter(|(n, _)| n.starts_with(&so))
+    {
         match papel::desenha(&folha) {
             Ok(pdf) => fs::write(Path::new(&pasta).join(format!("{nome}.pdf")), pdf)?,
             Err(e) => {

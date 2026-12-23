@@ -33,6 +33,9 @@ pub enum Erro {
     FilaCheia { segundos: i64 },
     #[error("muitas tentativas")]
     MuitasTentativas { segundos: i64 },
+    /// Recusa a outro programa, que decide pelo número da resposta. `espera` é em segundos.
+    #[error("{codigo}: {mensagem}")]
+    Recusa { status: StatusCode, codigo: &'static str, mensagem: String, espera: Option<i64> },
     /// Pedido errado. `codigo` é estável, a tela usa para decidir o que mostrar.
     #[error("{codigo}: {mensagem}")]
     Invalido { codigo: &'static str, mensagem: String },
@@ -107,6 +110,7 @@ impl IntoResponse for Erro {
             Self::Invalido { codigo, mensagem } => {
                 (StatusCode::UNPROCESSABLE_ENTITY, *codigo, mensagem.clone())
             }
+            Self::Recusa { status, codigo, mensagem, .. } => (*status, *codigo, mensagem.clone()),
             Self::Conflito { codigo, mensagem } => (StatusCode::CONFLICT, *codigo, mensagem.clone()),
             Self::PreviaVelha(_) => (
                 StatusCode::CONFLICT,
@@ -121,6 +125,12 @@ impl IntoResponse for Erro {
             Self::Banco(sqlx::Error::RowNotFound) => {
                 (StatusCode::NOT_FOUND, "nao_encontrado", "Isto não existe mais.".into())
             }
+            // O plano acabou. A frase vem pronta do banco e só leva o número do teto.
+            Self::Banco(sqlx::Error::Database(e))
+                if e.constraint().is_some_and(|r| r.starts_with("limite_")) && e.table().is_none() =>
+            {
+                (StatusCode::CONFLICT, "limite_do_plano", e.message().to_owned())
+            }
             Self::Banco(_) | Self::Interno(_) => {
                 // O detalhe fica no registro do servidor. Mensagem do banco pode citar dado de paciente.
                 tracing::error!(erro = %self, "erro interno");
@@ -133,7 +143,9 @@ impl IntoResponse for Erro {
         }
         let mut r = (status, Json(corpo)).into_response();
         let espera = match &self {
-            Self::MuitasTentativas { segundos } | Self::FilaCheia { segundos } => Some((*segundos).max(1)),
+            Self::MuitasTentativas { segundos }
+            | Self::FilaCheia { segundos }
+            | Self::Recusa { espera: Some(segundos), .. } => Some((*segundos).max(1)),
             _ if status == StatusCode::SERVICE_UNAVAILABLE => Some(1),
             _ => None,
         };
@@ -151,6 +163,7 @@ impl IntoResponse for Erro {
 
 /// Só código, tabela e regra. Mensagem do banco e erro de leitura de coluna podem repetir o valor da linha.
 fn do_banco(e: &sqlx::Error) -> String {
+    crate::banco::anota_queda(e);
     match e {
         sqlx::Error::Database(e) => {
             let codigo = e.code().unwrap_or_default();

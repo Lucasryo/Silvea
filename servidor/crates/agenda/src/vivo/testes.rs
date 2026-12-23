@@ -243,3 +243,17 @@ async fn recado_da_silvea_chega_a_todas_as_clinicas(dono: PgPool) {
     telas[0].so("comunicado").await;
     vizinha.so("comunicado").await;
 }
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn resposta_do_pedido_de_ajuda_so_chega_a_clinica_que_pediu(dono: PgPool) {
+    let p = palco(dono, SINAL).await;
+    let mut telas = vec![p.abre(0, Cargo::Recepcao).await];
+    let mut vizinha = p.abre(1, Cargo::Gerencia).await;
+    p.ouvindo(&mut telas).await;
+    while !vizinha.quieta().await {}
+    let mut tx = p.b.app.tx_da_clinica(p.b.casas[0].id).await.unwrap();
+    eventos::publica(&mut tx, p.b.casas[0].id, "ajuda", novo_id(), 1).await.unwrap();
+    tx.commit().await.unwrap();
+    telas[0].so("ajuda").await;
+    assert!(vizinha.quieta().await);
+}

@@ -31,6 +31,17 @@ pub fn onde(alvo: &str) -> String {
         "profissional" => "Quem atende",
         "passagem" => "Passagem do dia",
         "horario" => "Horário",
+        "chave" => "Chave de acesso",
+        "aviso_fora" => "Aviso para outro sistema",
+        "calendario" => "Calendário",
+        "ligacao" => "Ligação",
+        "ajuda" => "Pedido de ajuda",
+        "ocorrencia" => "Ocorrência",
+        "ciclo" => "Esterilização",
+        "pacote" | "uso_de_pacote" => "Pacote esterilizado",
+        "roteiro" | "roteiro_respondido" => "Roteiro",
+        "papel_da_casa" => "Papéis da casa",
+        "internacao" => "Internação",
         _ => return alta(&alvo.replace('_', " ")),
     };
     t.into()
@@ -114,6 +125,50 @@ pub fn fez(alvo: &str, acao: &str) -> String {
         ("profissional", "desligou") => "tirou da agenda alguém que atende",
         ("profissional", "religou") => "devolveu à agenda alguém que atende",
         ("tarefa", "fez") => "terminou uma tarefa",
+        ("caixa", "lancou") => "lançou no caixa",
+        ("producao", "lancou") => "lançou uma produção",
+        ("compromisso", "cancelou") => "cancelou um horário",
+        ("paciente", "criou") => "cadastrou um paciente",
+        ("rdo", "tirou") => "tirou uma anotação do dia",
+        ("recado", "enviou") => "mandou um recado",
+        ("recibo", "emitiu") => "deu um recibo",
+        ("nota", "criou") => "começou uma nota fiscal",
+        ("contato", "anotou") => "anotou na conversa com o contato",
+        ("nota", "recusada") => "recebeu a recusa de uma nota fiscal",
+        ("nota", "recolheu") => "tirou uma nota da fila",
+        ("serie", "cancelou") => "cancelou uma série de horários",
+        ("serie", "marcou") => "marcou uma série de horários",
+        ("serie", "mudou") => "mudou uma série de horários",
+        ("ciclo", "imprimiu") => "imprimiu etiquetas de um lote",
+        ("clinica", "imprimiu") => "imprimiu a pasta da vigilância",
+        ("resposta", "recusou") => "recusou a sugestão de uma resposta",
+        ("chave", "criou") => "criou uma chave de acesso",
+        ("aviso_fora", "criou") => "criou um aviso para outro sistema",
+        ("aviso_fora", "mudou") => "mudou um aviso para outro sistema",
+        ("aviso_fora", "apagou") => "apagou um aviso para outro sistema",
+        ("calendario", "criou") => "criou um endereço de calendário",
+        ("calendario", "apagou") => "apagou um endereço de calendário",
+        ("ligacao", "ligou") => "ligou o WhatsApp oficial",
+        ("ligacao", "trocou") => "trocou os dados do WhatsApp oficial",
+        ("ligacao", "desligou") => "desligou o WhatsApp oficial",
+        ("aparelho", "criou") => "cadastrou um aparelho",
+        ("aparelho", "mudou") => "mudou um aparelho",
+        ("leitura", "leu") => "registrou uma temperatura",
+        ("leitura", "corrigiu") => "corrigiu uma temperatura",
+        ("ocorrencia", "abriu") => "abriu uma ocorrência",
+        ("ocorrencia", "mudou") => "escreveu numa ocorrência",
+        ("ocorrencia", "conferiu") => "conferiu e fechou uma ocorrência",
+        ("roteiro", "criou") => "criou um roteiro",
+        ("roteiro", "mudou") => "mudou um roteiro",
+        ("roteiro_respondido", "respondeu") => "respondeu a um roteiro",
+        ("papel_da_casa", "guardou") => "registrou a validade de um papel",
+        ("papel_da_casa", "mudou") => "mudou a validade de um papel",
+        ("ciclo", "abriu") => "começou um lote de esterilização",
+        ("ciclo", "anotou") => "anotou o indicador de um lote",
+        ("ciclo", "liberou") => "liberou um lote de esterilização",
+        ("ciclo", "reprovou") => "reprovou um lote de esterilização",
+        ("pacote", "recolheu") => "recolheu um pacote esterilizado",
+        ("uso_de_pacote", "usou") => "registrou o uso de um pacote esterilizado",
         (_, "desfez") => "desfez um passo",
         (_, "refez") => "refez um passo",
         (_, "acrescentou" | "emendou_atendimento") => "acrescentou ao atendimento já encerrado",
@@ -222,6 +277,80 @@ pub fn fez(alvo: &str, acao: &str) -> String {
         (_, "trocou_reservas") => "fez novos códigos de reserva",
         (_, "trocou_senha") => "trocou a senha",
         (_, "voltou_a_comparar") => "voltou a comparar duas fichas",
+        (_, "fez_avaliacao") => "fez uma avaliação",
+        (_, "mudou_avaliacao") => "mudou uma avaliação",
+        (_, "apagou_avaliacao") => "apagou uma avaliação",
+        (_, "registrou_vacina") => "registrou uma vacina",
+        (_, "mudou_vacina") => "mudou uma vacina",
+        (_, "apagou_vacina") => "apagou uma vacina",
+        (_, "criou_tutor") => "cadastrou um tutor",
+        (_, "mudou_tutor") => "mudou o cadastro do tutor",
+        (_, "criou_animal") => "cadastrou um animal",
+        (_, "mudou_animal") => "mudou a ficha do animal",
+        (_, "trocou_tutor") => "trocou o tutor do animal",
+        (_, "mudou_internacao") => "mudou a internação",
+        (_, "fez_cuidado") => "fez um cuidado da internação",
+        (_, "deu_alta") => "deu alta da internação",
+        (_, "criou_alimento") => "criou um alimento",
+        (_, "mudou_alimento") => "mudou um alimento",
+        (_, "tirou_alimento") => "tirou um alimento da lista",
+        (_, "criou_receita_de_cozinha") => "criou uma receita de cozinha",
+        (_, "mudou_receita_de_cozinha") => "mudou uma receita de cozinha",
+        (_, "tirou_receita_de_cozinha") => "tirou uma receita de cozinha da lista",
+        (_, "criou_plano_alimentar") => "começou um plano alimentar",
+        (_, "copiou_plano_alimentar") => "copiou um plano alimentar",
+        (_, "guardou_modelo_alimentar") => "guardou um modelo de plano alimentar",
+        (_, "apagou_plano_alimentar") => "apagou o rascunho do plano alimentar",
+        (_, "valeu_plano_alimentar") => "pôs um plano alimentar para valer",
+        (_, "encerrou_plano_alimentar") => "encerrou um plano alimentar",
+        (_, "abriu_tratamento") => "abriu um tratamento",
+        (_, "mudou_tratamento") => "mudou um tratamento",
+        (_, "contou_sessao") => "contou uma sessão",
+        (_, "tirou_sessao") => "tirou uma sessão da conta",
+        (_, "marcou_aplicacao") => "registrou uma aplicação",
+        (_, "mudou_aplicacao") => "mudou uma aplicação",
+        (_, "guardou_sigilosa") => "guardou uma anotação sigilosa",
+        (_, "mudou_sigilosa") => "mudou uma anotação sigilosa",
+        (_, "apagou_sigilosa") => "apagou uma anotação sigilosa",
+        (_, "mudou_areas") => "mudou as áreas da clínica",
+        (_, "mudou_area") => "mudou a área de um profissional",
+        (_, "pediu_modulo") => "pediu um módulo à Silvea",
+        (_, "enviou_arquivo") => "guardou um arquivo na ficha",
+        (_, "excluiu_arquivo") => "tirou um arquivo da ficha",
+        (_, "trouxe_arquivo") => "trouxe de volta um arquivo",
+        (_, "mudou_arquivo") => "mudou os dados de um arquivo",
+        (_, "retirou_exame") => "retirou um exame",
+        (_, "trouxe_exame") => "trouxe de volta um exame",
+        (_, "ligou_paciente") => "ligou o contato à ficha",
+        (_, "ligou_certificado") => "ligou o certificado digital",
+        (_, "tirou_certificado") => "tirou o certificado digital",
+        (_, "vendeu_plano") => "pôs alguém num plano da clínica",
+        (_, "renovou_plano") => "renovou um plano",
+        (_, "usou_plano") => "usou uma consulta do plano",
+        (_, "gravou_plano") => "mudou um plano da clínica",
+        (_, "mudou_etapa") => "mudou a etapa de um contato",
+        (_, "virou_paciente") => "transformou o contato em paciente",
+        (_, "soltou_paciente") => "separou o contato do paciente",
+        (_, "gravou_origem") => "disse de onde veio o contato",
+        (_, "gravou_gasto") => "anotou quanto gastou em divulgação",
+        (_, "avisou_atraso") => "avisou de um atraso",
+        (_, "marcou_pela_ligacao") => "marcou um horário por outro sistema",
+        (_, "confirmou_pela_ligacao") => "confirmou um horário por outro sistema",
+        (_, "cancelou_pela_ligacao") => "desmarcou um horário por outro sistema",
+        (_, "criou_pela_ligacao") => "pôs um cadastro por outro sistema",
+        (_, "mudou_pela_ligacao") => "mudou um cadastro por outro sistema",
+        (_, "leu_pela_ligacao") => "leu um cadastro por outro sistema",
+        (_, "criou_pelo_site") => "chegou pelo botão do site",
+        (_, "confirmou_pela_resposta") => "confirmou um horário pela resposta da pessoa",
+        (_, "cancelou_pela_resposta") => "desmarcou um horário pela resposta da pessoa",
+        (_, "saiu_pela_ligacao") => "mandou uma mensagem pelo WhatsApp oficial",
+        (_, "falhou_pela_ligacao") => "não conseguiu mandar uma mensagem pelo WhatsApp oficial",
+        (_, "trocou_segredo") => "trocou o segredo de um aviso",
+        (_, "desligou_sozinho") => "desligou um aviso que falhava há cinco dias",
+        (_, "pediu_ajuda") => "pediu ajuda à Silvea",
+        (_, "escreveu_ajuda") => "escreveu no pedido de ajuda",
+        (_, "resolveu_ajuda") => "marcou o pedido de ajuda como resolvido",
+        (_, "voltou_sem_assinar") => "devolveu uma nota sem assinatura para emitir de novo",
         (_, "zerou_fator") => "tirou a segunda chave de alguém",
         _ => {
             let verbo = acao.replace('_', " ");
@@ -253,5 +382,27 @@ mod testes {
         ] {
             assert_eq!(fez(alvo, acao), frase);
         }
+    }
+
+    /// A tela e o papel dizem a mesma coisa: ação com frase em `historico.ts` tem frase aqui.
+    #[test]
+    fn toda_frase_da_tela_tem_par_aqui() {
+        let t = include_str!("../../../../web/src/acesso/historico.ts");
+        let mut faltam = Vec::new();
+        for bloco in ["const FEZ", "const NA"] {
+            let b = t.split(bloco).nth(1).unwrap();
+            let b = &b[b.find('{').unwrap()..b.find("};").or(b.find("}\n")).unwrap()];
+            for p in b.split("', ").flat_map(|p| p.split("',\n")) {
+                let Some((k, _)) = p.trim_start_matches(['{', ' ', '\n']).split_once(": '") else { continue };
+                let k = k.trim_matches('\'');
+                let (alvo, acao) = k.split_once('.').unwrap_or(("nada", k));
+                // Verbo solto se completa com a coisa e já sai legível.
+                if (alvo != "nada" || acao.contains('_')) && fez(alvo, acao) == alta(&acao.replace('_', " "))
+                {
+                    faltam.push(k.to_string());
+                }
+            }
+        }
+        assert!(faltam.is_empty(), "sem frase em palavras.rs: {faltam:?}");
     }
 }

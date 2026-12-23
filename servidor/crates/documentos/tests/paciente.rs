@@ -528,3 +528,68 @@ async fn escrita_de_outro_site_nao_entra(dono: PgPool) {
     }
     assert_eq!(b.conta("select count(*) from compromissos where situacao = 'chegou'").await, 0);
 }
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_plano_alimentar_abre_no_celular_enquanto_vale(dono: PgPool) {
+    let b = banca(dono).await;
+    let plano = uuid::Uuid::now_v7();
+    sqlx::query(
+        "insert into planos_alimentares (clinica_id, id, paciente_id, nome, criado_por) values ($1, $2, $3, 'Plano', $4)",
+    )
+    .bind(b.casas[0].id)
+    .bind(plano)
+    .bind(b.casas[0].paciente)
+    .bind(b.casas[0].pessoas[&Profissional].id)
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    let pede = async |casa, cargo| {
+        b.pede(
+            casa,
+            cargo,
+            "POST",
+            "/links",
+            Some(json!({ "assunto": "plano_alimentar", "assunto_id": plano })),
+        )
+        .await
+    };
+    assert_eq!(codigo(&pede(0, Profissional).await), (403, "modulo_desligado"));
+    sqlx::query("insert into modulos_clinica (clinica_id, modulo, estado) select id, 'nutricao', 'ligado' from clinicas")
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    for c in &b.casas {
+        b.app.esquece_modulos(c.id).await;
+    }
+    assert_eq!(codigo(&pede(0, Profissional).await), (409, "rascunho"));
+    assert_eq!(pede(0, Recepcao).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(pede(1, Profissional).await.0, StatusCode::NOT_FOUND);
+    sqlx::query(
+        "update planos_alimentares set situacao = 'valendo', valendo_em = now(), profissional_id = $1, alimentos = '{}', \
+             celular = '{\"nome\": \"Plano\", \"compras_dias\": 7}', ate = current_date + 10",
+    )
+    .bind(b.casas[0].profissional)
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    let mut c = b.link(Profissional, "plano_alimentar", plano).await;
+    let v = b.abre(&mut c, NASCIMENTO).await.1;
+    assert_eq!(
+        (&v["assunto"], &v["plano_alimentar"]),
+        (&json!("plano_alimentar"), &json!({ "nome": "Plano", "compras_dias": 7 })),
+        "{v}"
+    );
+    let dias: f64 = sqlx::query_scalar(
+        "select (extract(epoch from expira_em - now()) / 86400)::float8 from links where encerrado_em is null",
+    )
+    .fetch_one(&b.dono)
+    .await
+    .unwrap();
+    assert!((9.0..=11.1).contains(&dias), "acaba com o plano: {dias}");
+    // Encerrado, o link fecha junto.
+    sqlx::query("update planos_alimentares set situacao = 'encerrado', encerrado_em = now()")
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    assert_eq!(codigo(&b.abre(&mut c, NASCIMENTO).await), (422, "link_fechado"));
+}

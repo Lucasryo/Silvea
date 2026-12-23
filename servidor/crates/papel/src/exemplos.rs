@@ -870,6 +870,25 @@ pub fn relatorio_deitado() -> Folha {
 }
 
 /// Uma folha de cada, com o nome do arquivo.
+/// Uma carga inteira, no rolo. Fica fora de [`todas`]: etiqueta não tem timbre.
+#[must_use]
+pub fn etiquetas() -> Folha {
+    let nomes =
+        ["Kit curativo", "Pinça anatômica", "Caixa de pequena cirurgia com cabo de bisturi e porta-agulha"];
+    let itens = (1..=24)
+        .map(|n| Etiqueta {
+            nome: nomes[n % nomes.len()].into(),
+            codigo: format!("214-{n:02}"),
+            data: HOJE,
+            limite: date!(2027 - 01 - 20),
+            metodo: "Vapor 134 °C".into(),
+            por: "Paula Reis".into(),
+            endereco: format!("https://lumiar.silvea.exemplo/vigilancia/pacote/214-{n:02}"),
+        })
+        .collect();
+    Folha { formato: Formato::Etiqueta, ..folha(Peca::Etiquetas(Etiquetas { itens })) }
+}
+
 #[must_use]
 pub fn todas() -> Vec<(&'static str, Folha)> {
     vec![

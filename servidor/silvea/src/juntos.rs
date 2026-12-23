@@ -221,10 +221,13 @@ async fn paciente_marca_pelo_link_e_a_recepcao_desfaz(dono: PgPool) {
         k.celular(&segredo, &mut cookie, "/p/abrir", json!({ "nascimento": "1968-03-14" })).await;
     assert_eq!((st, &v["agendar"]["tipos"][0]["nome"]), (StatusCode::OK, &json!("Consulta")), "{v}");
 
-    let amanha: String = sqlx::query_scalar("select to_char(now() + interval '1 day', 'YYYY-MM-DD')")
-        .fetch_one(&k.b.dono)
-        .await
-        .unwrap();
+    // No fuso da clínica: à noite, o amanhã de Londres já é daqui a dois dias.
+    let amanha: String = sqlx::query_scalar(
+        "select to_char((now() + interval '1 day') at time zone 'America/Sao_Paulo', 'YYYY-MM-DD')",
+    )
+    .fetch_one(&k.b.dono)
+    .await
+    .unwrap();
     let (st, v, _) =
         k.celular(&segredo, &mut cookie, "/p/vagas", json!({ "tipo_id": k.tipo, "de": amanha })).await;
     assert_eq!(st, StatusCode::OK, "{v}");
@@ -407,4 +410,114 @@ async fn previa_da_recepcao_nao_conta_o_que_e_de_saude(dono: PgPool) {
     assert_eq!((&v["pode"], &v["volta"]), (&json!(false), &json!([])), "{v}");
     assert!(v["por_que_nao"].as_str().unwrap().contains("Registro no prontuário"), "{v}");
     assert!(!v.to_string().to_lowercase().contains("alergia"), "{v}");
+}
+
+/// A regra que não se discute: com o plano estourado em tudo, a consulta acontece do começo ao fim.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn plano_no_fim_nao_para_a_consulta(dono: PgPool) {
+    use Cargo::{Gerencia, Profissional, Recepcao};
+    let k = Casa::nova(dono).await;
+    let casa = &k.b.casas[0];
+    sqlx::query(
+        "insert into limites_clinica (clinica_id, limites) select $1, jsonb_object_agg(r, \
+           '{\"teto\": 0, \"ate\": null, \"motivo\": \"Prova do limite\"}'::jsonb) from unnest(limites_que_existem()) r",
+    )
+    .bind(casa.id)
+    .execute(&k.b.dono)
+    .await
+    .unwrap();
+    sqlx::raw_sql(
+        "insert into medicamentos (id, nome, busca, unidade, tipo, substancias) values \
+         ('00000000-0000-0000-0000-000000000002', 'Paracetamol 500 mg', 'paracetamol 500 mg', 'comprimido', 'simples', '{paracetamol}')",
+    )
+    .execute(&k.b.dono)
+    .await
+    .unwrap();
+    // O teto está mesmo no fim: mais um acesso não entra.
+    let mais = json!({ "id": novo_id(), "nome": "Ana Dias", "email": "ana@x.exemplo", "cargo": "Recepcao",
+        "senha": "uma frase comprida e boa" });
+    let (st, e) = k.b.pede(0, Gerencia, "POST", &format!("{V}/equipe"), Some(mais)).await;
+    assert_eq!((st, &e["erro"]["codigo"]), (StatusCode::CONFLICT, &json!("limite_do_plano")));
+
+    // Chega, é atendida, lida, medicada, assinada e cobrada.
+    let c = k.hoje().await;
+    let chegou = json!({ "versao": 1, "para": "chegou" });
+    k.certo(Recepcao, "POST", &format!("/agenda/compromissos/{c}/situacao"), chegou).await;
+    let a = k.certo(Profissional, "POST", "/atendimentos", json!({ "compromisso_id": c })).await;
+    let rota = format!("/atendimentos/{}", a["id"].as_str().unwrap());
+    k.certo(Profissional, "PUT", &format!("{rota}/rascunho"), json!({ "versao": 1, "texto": "Dor lombar." }))
+        .await;
+    k.certo(Profissional, "GET", &rota, Value::Null).await;
+    k.certo(Profissional, "GET", &format!("/pacientes/{}/linha", casa.paciente), Value::Null).await;
+    let item = json!({ "medicamento_id": "00000000-0000-0000-0000-000000000002", "dose": 1, "vezes": 3, "dias": 5,
+        "quantidade": 15 });
+    let x = k
+        .certo(
+            Profissional,
+            "POST",
+            "/receitas",
+            json!({ "paciente_id": casa.paciente, "atendimento_id": a["id"], "itens": [item] }),
+        )
+        .await;
+    let assina = json!({ "versao": x["versao"], "pin": PIN });
+    let x = k
+        .certo(Profissional, "POST", &format!("/receitas/{}/assinar", x["id"].as_str().unwrap()), assina)
+        .await;
+    assert_eq!(x["situacao"], "assinada");
+    k.certo(Profissional, "POST", &format!("{rota}/encerrar"), json!({ "versao": 2, "pin": PIN })).await;
+    let paga = json!({ "tipo": "entrada", "descricao": "Consulta", "categoria": "consultas", "valor": 30000,
+        "vence_em": k.hoje_e().await, "forma": "pix", "paciente_id": casa.paciente, "compromisso_id": c });
+    let l = k.certo(Gerencia, "POST", "/caixa", paga).await;
+    let id = l["itens"][0]["id"].as_str().or(l["id"].as_str()).unwrap().to_owned();
+    k.certo(Gerencia, "POST", &format!("/caixa/{id}/confirmar"), json!({ "versao": 1, "forma": "pix" }))
+        .await;
+}
+
+/// O que outro programa abre, com o sistema inteiro em volta: sem sessão e sem `x-silvea`.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn quem_e_de_fora_entra_so_pela_porta_dele(dono: PgPool) {
+    let k = Casa::nova(dono).await;
+    let casa = k.b.casas[0].id;
+    sqlx::query("insert into modulos_clinica (clinica_id, modulo, estado) values ($1, 'api', 'ligado')")
+        .bind(casa)
+        .execute(&k.b.dono)
+        .await
+        .unwrap();
+    k.b.app.esquece_modulos(casa).await;
+    let abre = async |host: &str, rota: &str, chave: Option<&str>| {
+        let mut p = Request::get(rota).header(header::HOST, host);
+        if let Some(c) = chave {
+            p = p.header(header::AUTHORIZATION, format!("Bearer {c}"));
+        }
+        let r = k.rotas.clone().oneshot(p.body(Body::empty()).unwrap()).await.unwrap();
+        let (st, h) = (r.status(), r.headers().clone());
+        (st, h, String::from_utf8_lossy(&to_bytes(r.into_body(), 1 << 21).await.unwrap()).into_owned())
+    };
+    const CASA: &str = "lumiar.localhost:8081";
+    let politica = |h: &HeaderMap| h["cross-origin-resource-policy"].to_str().unwrap().to_owned();
+    // Só o botão roda no site dos outros. O resto continua fechado.
+    let (st, h, _) = abre(CASA, "/botao.js", None).await;
+    assert_eq!((st, politica(&h).as_str()), (StatusCode::OK, "cross-origin"));
+    let (_, h, _) = abre(CASA, "/marcar", None).await;
+    assert_eq!(politica(&h), "same-origin");
+    assert!(!h[header::CONTENT_SECURITY_POLICY].to_str().unwrap().contains("unsafe-eval"));
+
+    // Os horários da API são os mesmos do link do paciente.
+    let nova =
+        json!({ "nome": "Robô do site", "alcance": ["agenda.ler", "agenda.marcar"], "dias": 30, "pin": PIN });
+    let v = k.certo(Cargo::Gerencia, "POST", "/ligacoes/chaves", nova).await;
+    let chave = v["chave"].as_str().unwrap();
+    let (de, ate): (String, String) =
+        sqlx::query_as("select (current_date + 1)::text, (current_date + 7)::text")
+            .fetch_one(&k.b.dono)
+            .await
+            .unwrap();
+    let rota = format!("{V}/aberta/horarios?tipo_id={}&de={de}&ate={ate}", k.tipo);
+    let (st, _, t) = abre(CASA, &rota, Some(chave)).await;
+    assert_eq!(st, StatusCode::OK, "{t}");
+    assert!(serde_json::from_str::<Value>(&t).unwrap()["itens"].as_array().unwrap().len() > 10, "{t}");
+    // A chave não abre a tela, e o endereço do painel não atende chave.
+    assert_eq!(abre(CASA, &format!("{V}/pacientes"), Some(chave)).await.0, StatusCode::UNAUTHORIZED);
+    assert!(!abre("painel.localhost:8081", &rota, Some(chave)).await.0.is_success());
+    assert!(!abre("painel.localhost:8081", "/marcar", None).await.2.contains("<form"));
 }

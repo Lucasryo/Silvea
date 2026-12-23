@@ -118,7 +118,7 @@ Nome de paciente em recado, tarefa e mensagem vem em `paciente: {id, nome}` para
 | `GET /regras` [ConfigurarModulos] | `{itens: [{id, frase, quando, limite, acao, exceto, profissional_id, ligada, fixa, cumpre, vencida_por, historico, versao}], fixas: [{id, frase, porque, fixa}], pecas: {quando, acoes, exceto}}`. `pecas` é a lista fechada do que dá para escolher; peça serve quando a `area` do gatilho está em `areas`. `cumpre: true` é regra que o painel já aplica (`conf`, `espera`, `passa`, `semass`); as outras ficam escritas até a tela dona obedecer. `vencida_por` é a regra de cima que manda o contrário |
 | `POST /regras` `{id?, quando, limite?, acao, exceto?, profissional_id?, nota?}`, `PATCH /regras/{id}` `{versao, ..., ligada?, nota?}`, `PUT /regras/ordem` `{ids}` | A frase sai do servidor. 409 `fixa` para as que protegem o paciente. `ids` é a lista inteira. Até 60 por clínica |
 | `POST /regras/testar` `{quando, limite?, acao, exceto?, profissional_id?, caso?: {valor, excecao}}` | `{frase, cumpre, de_hoje, casos: [{caso, acontece, porque}], fez_algo: false}`. Sem `caso`, usa a agenda de hoje para `conf`, `espera` e `passa`. Não grava nada |
-| `GET /mensagens?situacao&cursor` [GerenciarCampanhas] | Sem `situacao`, as prontas. Cada uma traz `telefone`, `paciente_aceita`, `sai_sozinha: false` e `aviso`, porque não há canal contratado: a tela oferece copiar |
+| `GET /mensagens?situacao&cursor` [GerenciarCampanhas] | Sem `situacao`, as prontas. Cada uma traz `telefone`, `paciente_aceita`, `sai_sozinha` e `aviso`. Sem o WhatsApp oficial ligado, `sai_sozinha` é falso e a tela oferece copiar |
 | `POST /mensagens` `{id?, paciente_id, texto, assunto, assunto_id?, sair_em?}`, `POST /mensagens/{id}/aprovar`, `/enviada`, `/cancelar` `{versao}` | Assuntos: `confirmacao`, `aviso`, `retorno`. `aprovar` não envia. `enviada` é a pessoa dizendo que mandou por fora. 409 `paciente_nao_quer` quando a última resposta sobre mensagens foi não |
 
 ## Documentos e paciente (`servidor/crates/documentos`)
@@ -339,6 +339,8 @@ A televisão abre `/tv`, sem usuário nem senha. O segredo fica só no aparelho 
 `Clinica`, em `/clinica` e `/eu`, traz `suspensa`. Com ela, toda escrita responde 409 `clinica_suspensa`, menos entrar, sair, trocar a senha e encerrar acessos. Ler e baixar continuam.
 
 ## Plataforma (`servidor/crates/plataforma`)
+Financeiro, implantação, chamados, saúde das clínicas, limites, ligações, desenvolvedor e estrutura estão em `API-LIGACOES.md`, em "Painel da Silvea: o que soma".
+
 Só no endereço `painel.<base>`, com outra sessão (cookie `silvea_plataforma`, 8 horas) e outro papel no banco, que não enxerga paciente, prontuário nem agenda. Nos outros endereços `/plataforma/*` é 404, e em `painel` todo o resto da API é 404. A primeira pessoa nasce no servidor: `silvea plataforma <e-mail> <nome>`, com a senha na entrada padrão.
 
 `ClinicaDaPlataforma`: `{id, nome, slug, endereco, area, situacao, passo, aviso, plano: {id, nome}, responsavel, desde, usuarios, modulos: [ids ligados], usada_em, versao, valor, dia_vence, telefone, email, pedidos: [id de módulo], experimenta: [{modulo, ate}], uso: [14 números]}`. `valor` nulo é o preço do plano. `uso` conta pessoas por dia, do mais antigo até hoje. Situações: `implantacao`, `ativa`, `atencao`, `suspensa`, `encerrada`. A implantação tem 5 passos.

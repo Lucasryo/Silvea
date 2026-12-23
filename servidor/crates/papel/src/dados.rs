@@ -40,6 +40,8 @@ pub enum Formato {
     A5,
     /// Papel térmico de 80 mm, com a altura do que estiver escrito.
     Bobina,
+    /// Rolo de etiqueta de 60 por 40 mm, uma por página. Só a peça de etiquetas usa.
+    Etiqueta,
 }
 
 /// Onde e como conferir o papel. O QR abre `endereco`; o segredo só vai escrito.
@@ -150,6 +152,7 @@ pub enum Peca {
     Repasse(Repasse),
     Estorno(Estorno),
     Relatorio(Relatorio),
+    Etiquetas(Etiquetas),
 }
 
 // Clínico
@@ -630,6 +633,28 @@ pub struct Numero {
     pub valor: Celula,
     /// "Acumulado: 412" ou "12% a mais que ontem".
     pub detalhe: Option<String>,
+}
+
+/// Uma por pacote. Em [`Formato::Etiqueta`] sai no rolo; em qualquer outro, uma folha A4 para recortar.
+#[derive(Debug, Clone, Serialize)]
+pub struct Etiquetas {
+    pub itens: Vec<Etiqueta>,
+}
+
+/// O que a RDC 15/2012, art. 85, pede no rótulo: produto, lote, data, data limite, método e quem preparou.
+#[derive(Debug, Clone, Serialize)]
+pub struct Etiqueta {
+    pub nome: String,
+    /// O lote e a ordem nele: `214-03`.
+    pub codigo: String,
+    #[serde(serialize_with = "escrita::data")]
+    pub data: Date,
+    #[serde(serialize_with = "escrita::data")]
+    pub limite: Date,
+    pub metodo: String,
+    pub por: String,
+    /// O que o QR abre.
+    pub endereco: String,
 }
 
 #[derive(Debug, Clone, Serialize)]

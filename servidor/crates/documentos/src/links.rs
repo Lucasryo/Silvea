@@ -30,6 +30,9 @@ pub enum Assunto {
     /// O paciente escolhe o próprio horário. O assunto é ele mesmo.
     Agendar,
     Opiniao,
+    #[serde(rename = "plano_alimentar")]
+    #[sqlx(rename = "plano_alimentar")]
+    PlanoAlimentar,
 }
 
 impl Assunto {
@@ -42,6 +45,7 @@ impl Assunto {
             Self::Chegada => "chegada",
             Self::Agendar => "agendar",
             Self::Opiniao => "opiniao",
+            Self::PlanoAlimentar => "plano_alimentar",
         }
     }
 }
@@ -66,7 +70,7 @@ struct Alvo {
 
 /// Quanto cada link vale. Pouco, e nunca depois do assunto: documento até o fim do dia (ou do dia seguinte, quando
 /// faltam menos de 2 horas), receita 7 dias, orçamento até a validade dele e no máximo 30 dias (fechado, 30 dias, para ver o que vence), consulta até o
-/// fim do dia dela. Trava o paciente: dois links do mesmo assunto saem um de cada vez.
+/// fim do dia dela, plano alimentar até ele acabar e no máximo 90 dias. Trava o paciente: dois links do mesmo assunto saem um de cada vez.
 macro_rules! alvo {
     ($colunas:literal, $tabela:literal) => {
         concat!(
@@ -140,6 +144,16 @@ pub async fn cria(
                 "compromissos"
             )
         }
+        // A pessoa segue o plano por semanas: o link dura até ele acabar, e no máximo 90 dias.
+        Assunto::PlanoAlimentar => {
+            s.exige(Permissao::VerProntuario)?;
+            app.exige_modulo(&s, "nutricao").await?;
+            alvo!(
+                "x.situacao = 'valendo' as serve, null::text as assina, least(now() + interval '90 days', \
+                 coalesce((x.ate + 1)::timestamp at time zone $2, now() + interval '90 days')) as expira_em",
+                "planos_alimentares"
+            )
+        }
     };
     let (segredo, resumo) = novo_token()?;
     let mut tx = app.tx(&s).await?;
@@ -151,6 +165,9 @@ pub async fn cria(
         .ok_or(Erro::NaoEncontrado)?;
     if let Some(assina) = &a.assina {
         pode_ler(&s, assina)?;
+    }
+    if e.assunto == Assunto::PlanoAlimentar && !a.serve {
+        return Err(Erro::conflito("rascunho", "Ponha o plano para valer antes de mandar ao paciente."));
     }
     if !a.serve || a.expira_em <= a.agora {
         return Err(Erro::conflito("sem_link", "Isto ainda não está pronto para o paciente, ou já passou."));

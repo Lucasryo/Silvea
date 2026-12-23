@@ -33,8 +33,10 @@ use uuid::Uuid;
 use crate::{grade::repassa, tipos::le_compromisso};
 
 /// O que chega às telas só como endereço. Tipo fora desta lista não sai do servidor.
-const MUDOU: [&str; 24] = [
+const MUDOU: [&str; 32] = [
+    "aplicacao",
     "autorizacao",
+    "avaliacao",
     "aviso",
     "caixa",
     "campanha",
@@ -46,18 +48,24 @@ const MUDOU: [&str; 24] = [
     "estoque",
     "ia",
     "infusao",
+    "internacao",
     "mensagem",
     "meta",
     "mural",
     "nota",
     "opiniao",
     "orcamento",
+    "plano_alimentar",
     "procedimento",
     "producao",
     "recado",
     "recibo",
     "repasse",
     "tarefa",
+    "tratamento",
+    "tutor",
+    "vacina",
+    "vigilancia",
 ];
 const SINAL: Duration = Duration::from_secs(20);
 /// A cada quantos sinais a sessão é conferida no banco, e não na memória. São 40 segundos: quem perdeu o acesso
@@ -67,6 +75,7 @@ const CONFERE_NO_BANCO: u8 = 2;
 const VIVO: Bytes = Bytes::from_static(b": vivo\n\n");
 const RECARREGUE: Bytes = Bytes::from_static(b"event: recarregue\ndata: {}\n\n");
 const MODULOS: Bytes = Bytes::from_static(b"event: modulos\ndata: {}\n\n");
+const AJUDA: Bytes = Bytes::from_static(b"event: ajuda\ndata: {}\n\n");
 const COMUNICADO: Bytes = Bytes::from_static(b"event: comunicado\ndata: {}\n\n");
 
 /// O que as telas deste servidor dividem.
@@ -116,6 +125,8 @@ fn sem_dado(tipo: &str) -> Option<Bytes> {
     match tipo {
         "modulos" => Some(MODULOS),
         "comunicado" => Some(COMUNICADO),
+        // Só avisa que a equipe respondeu. Quem abriu o pedido busca pela rota, que confere quem pode ler.
+        "ajuda" => Some(AJUDA),
         // Raros, e mexem com muitos cartões. A resposta da agenda é lida uma vez para todas as telas.
         "bloqueio" | "paciente" => Some(RECARREGUE),
         _ => None,

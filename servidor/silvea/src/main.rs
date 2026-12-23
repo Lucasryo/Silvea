@@ -27,6 +27,7 @@ use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpStream},
     signal::unix::{SignalKind, signal},
+    sync::watch,
 };
 use tracing_subscriber::prelude::*;
 
@@ -64,6 +65,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             Err(_) => {
                 MIGRACOES.run(&mut con).await?;
                 catalogo::grava(&mut con).await?;
+                catalogo::grava_alimentos(&mut con).await?;
             }
         }
         tracing::info!("banco em dia");
@@ -108,6 +110,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
     tokio::spawn(relatorios::fecha_os_dias(app.clone()));
     tokio::spawn(ia::limpa_conversas(app.clone()));
     tokio::spawn(plataforma::bate_sempre(app.clone()));
+    let (para, parou) = watch::channel(false);
+    let avisos = tokio::spawn(ligacoes::trabalha(app.clone(), parou));
 
     // Resposta curta sai na hora, sem esperar encher um pacote.
     let porta = TcpListener::bind(("0.0.0.0", le("SILVEA_PORTA", 8081)?)).await?.tap_io(|c| {
@@ -118,7 +122,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
     // `into_make_service` importa: sem ele o axum copia a tabela de rotas inteira a cada conexão, uns 100 KB por
     // tela aberta, e piora a cada rota nova.
     let servico = rotas::todas(app.clone(), &web, ia).into_make_service();
-    axum::serve(porta, servico).with_graceful_shutdown(ate_parar(app.clone())).await?;
+    axum::serve(porta, servico).with_graceful_shutdown(ate_parar(app.clone(), para)).await?;
+    // O aviso que já saiu termina de anotar a resposta. Os 10 segundos de `ate_parar` valem para ele também.
+    let _ = avisos.await;
     let _ = plataforma::bate_ja(&app).await;
     app.banco.close().await;
     Ok(())
@@ -172,7 +178,7 @@ async fn pergunta_pronto() -> Result<(), Box<dyn Error>> {
 
 /// Parou de aceitar gente nova e termina o que começou. Tela ao vivo fecha na hora e volta sozinha em outro
 /// servidor. O que passar de 10 segundos é cortado.
-async fn ate_parar(app: App) {
+async fn ate_parar(app: App, para: watch::Sender<bool>) {
     let mut term = match signal(SignalKind::terminate()) {
         Ok(t) => t,
         Err(_) => return std::future::pending().await,
@@ -183,6 +189,7 @@ async fn ate_parar(app: App) {
     }
     tracing::info!("parando");
     app.eventos.fecha_telas();
+    let _ = para.send(true);
     tokio::spawn(async {
         tokio::time::sleep(Duration::from_secs(10)).await;
         std::process::exit(0);

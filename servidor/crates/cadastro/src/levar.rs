@@ -37,9 +37,24 @@ use Permissao as P;
 pub const VAI: &[(&str, P)] = &[
     ("adendos", P::VerProntuario),
     ("alergias", P::VerProntuario),
+    ("alimentos_da_clinica", P::VerProntuario),
     ("anexos", P::VerProntuario),
+    ("animais", P::VerFichaPaciente),
+    ("aplicacoes", P::VerProntuario),
     ("arcada_versoes", P::VerProntuario),
     ("arcadas", P::VerProntuario),
+    ("avaliacoes", P::VerProntuario),
+    ("clinica_areas", P::VerAgenda),
+    // Sai cifrada, e o LEIA-ME avisa: só o autor abre, dentro do sistema.
+    ("sigilosas", P::VerProntuario),
+    ("internacao_cuidados", P::VerProntuario),
+    ("internacao_feitos", P::VerProntuario),
+    ("internacoes", P::VerProntuario),
+    ("planos_alimentares", P::VerProntuario),
+    ("receitas_de_cozinha", P::VerProntuario),
+    ("tratamento_sessoes", P::VerProntuario),
+    ("tratamentos", P::VerProntuario),
+    ("vacinas", P::VerProntuario),
     ("atendimentos", P::VerProntuario),
     ("auditoria", P::VerAuditoria),
     ("autorizacoes", P::VerFichaPaciente),
@@ -83,6 +98,7 @@ pub const VAI: &[(&str, P)] = &[
     ("extrato_linhas", P::VerFinanceiro),
     ("pix_recebe", P::VerFinanceiro),
     ("mensagens", P::VerFichaPaciente),
+    ("mensagens_recebidas", P::VerFichaPaciente),
     ("metas", P::VerIndicadores),
     ("modelos_documento", P::VerDocumentos),
     ("nota_arquivos", P::VerFinanceiro),
@@ -118,12 +134,25 @@ pub const VAI: &[(&str, P)] = &[
     ("salas", P::VerAgenda),
     ("series", P::VerAgenda),
     ("tipos_atendimento", P::VerAgenda),
+    ("tutores", P::VerFichaPaciente),
     ("usuarios", P::GerenciarUsuarios),
+    ("vig_aparelhos", P::RegistrarRotina),
+    ("vig_ciclos", P::RegistrarRotina),
+    ("vig_leituras", P::RegistrarRotina),
+    ("vig_listas", P::RegistrarRotina),
+    ("vig_ocorrencias", P::RegistrarRotina),
+    ("vig_pacotes", P::RegistrarRotina),
+    ("vig_papeis", P::RegistrarRotina),
+    ("vig_respostas", P::RegistrarRotina),
+    ("vig_usos", P::VerProntuario),
 ];
 
 /// O que nunca sai, e por quê. Vai escrito no LEIA-ME.
 pub const FICA: &[(&str, &str)] = &[
+    ("ajuda_chamados", "conversa da equipe com a Silvea: está na tela de ajuda"),
+    ("ajuda_mensagens", "conversa da equipe com a Silvea: está na tela de ajuda"),
     ("ajustes", "configuração do sistema"),
+    ("alimento_usos", "índice da busca de alimentos, refeito pelo uso"),
     (
         "anexo_pedacos",
         "os arquivos dos pacientes: baixe cada um na ficha da pessoa. A lista deles está em anexos.csv",
@@ -134,6 +163,7 @@ pub const FICA: &[(&str, &str)] = &[
     ("certificados", "certificado digital: a chave só abre com o PIN do dono"),
     ("comunicados", "recado da Silvea na tela"),
     ("contratos", "o contrato da clínica com a Silvea"),
+    ("despensa_palavras", "índice da busca, refeito a partir dos alimentos e das receitas"),
     ("entradas", "segurança do acesso"),
     ("fator_exigido", "segurança do acesso"),
     ("fator_passes", "segurança do acesso"),
@@ -146,7 +176,19 @@ pub const FICA: &[(&str, &str)] = &[
     ("importacao_linhas", "cópia de planilha que a própria clínica enviou"),
     ("importacoes", "cópia de planilha que a própria clínica enviou"),
     ("juncao_recusas", "pares de fichas que a clínica disse serem de pessoas diferentes"),
+    ("ligacoes", "segurança das ligações com outros sistemas"),
+    ("ligacoes_avisos", "segurança das ligações com outros sistemas"),
+    ("ligacoes_calendarios", "segurança das ligações com outros sistemas"),
+    ("ligacoes_chaves", "segurança das ligações com outros sistemas"),
+    ("ligacoes_chegou", "guarda interna: o que chegou de fora e já foi tratado"),
+    ("ligacoes_contas", "contagem de uso das ligações"),
+    ("ligacoes_entregas", "guarda interna do envio de avisos, que se apaga sozinha"),
+    ("ligacoes_pedidos", "guarda interna: evita fazer duas vezes o mesmo pedido"),
+    ("ligacoes_registro", "registro técnico das ligações, que se apaga sozinho"),
+    ("limites_clinica", "o contrato da clínica com a Silvea"),
+    ("limites_usos", "contagem de uso, da Silvea"),
     ("links", "segurança dos links enviados"),
+    ("mensagens_fora", "o andamento do envio: a mensagem está em mensagens.csv"),
     ("modulos_clinica", "configuração do sistema"),
     ("mural_leituras", "conversa interna da equipe"),
     ("paciente_palavras", "índice da busca, refeito a partir das fichas"),
@@ -158,10 +200,13 @@ pub const FICA: &[(&str, &str)] = &[
     ),
     ("passo_sobre", "guarda interna do desfazer"),
     ("passos", "guarda interna do desfazer: quem fez está em auditoria"),
+    ("plataforma_afazeres", "tarefa da equipe da Silvea"),
     ("plataforma_erros_clinicas", "conta de falha do sistema, da Silvea"),
     ("plataforma_faturas", "a mensalidade da clínica com a Silvea"),
     ("plataforma_historico", "registro da Silvea"),
+    ("plataforma_receita", "a mensalidade da clínica com a Silvea"),
     ("plataforma_registros", "pedido que falhou ou demorou, sem dizer de quem"),
+    ("plataforma_saude_dias", "contagem de uso, da Silvea"),
     ("plataforma_uso_dias", "contagem de uso, da Silvea"),
     ("plataforma_uso_horas", "contagem de uso, da Silvea"),
     ("recado_respostas", "conversa interna da equipe"),
@@ -174,6 +219,9 @@ pub const FICA: &[(&str, &str)] = &[
     ("tarefas", "conversa interna da equipe"),
     ("numeradores", "contagem interna: cada recibo e cada nota já levam o próprio número"),
     ("telas_sala", "segurança do acesso das televisões"),
+    ("tutor_palavras", "índice da busca, refeito a partir dos tutores"),
+    ("vig_exige", "contagem interna: o que cada aparelho pede está em vig_aparelhos.csv"),
+    ("vig_numeros", "contagem interna: cada lote já leva o próprio número"),
 ];
 
 /// Coluna que não sai de jeito nenhum. Todo `bytea` também fica: é resumo ou segredo.
@@ -293,6 +341,12 @@ fn leia_me(s: &Sessao) -> String {
         for f in faltam {
             t.push_str(&format!("- {f}\r\n"));
         }
+    }
+    if s.permissoes.tem(P::VerProntuario) {
+        t.push_str(
+            "\r\nA anotação sigilosa sai fechada em sigilosas.csv: só quem escreveu abre, dentro do sistema. Para levar o \
+             texto, o autor abre cada uma e copia.\r\n",
+        );
     }
     t.push_str("\r\nNunca sai por aqui:\r\n");
     for (f, porque) in FICA {
@@ -460,6 +514,12 @@ pub async fn paciente(
             "checagens" => Some((t, "x.infusao_id in (select id from infusoes where paciente_id = $1)".into())),
             "preconsultas" => Some((t, "x.compromisso_id in (select id from compromissos where paciente_id = $1)".into())),
             "orcamento_itens" => Some((t, "x.orcamento_id in (select id from orcamentos where paciente_id = $1)".into())),
+            "internacao_cuidados" | "internacao_feitos" => {
+                Some((t, "x.internacao_id in (select id from internacoes where paciente_id = $1)".into()))
+            }
+            "tutores" => Some((t, "x.id in (select tutor_id from animais where paciente_id = $1)".into())),
+            // Pelo telefone viria também a resposta do irmão: só a que responde a uma mensagem dela.
+            "mensagens_recebidas" => Some((t, "x.responde_a in (select id from mensagens where paciente_id = $1)".into())),
             t if do_paciente.iter().any(|d| d == t) => Some((t, "x.paciente_id = $1".into())),
             _ => None,
         })

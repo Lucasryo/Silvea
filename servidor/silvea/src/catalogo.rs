@@ -1,9 +1,12 @@
-//! Os remédios que o médico acha ao receitar, iguais para todas as clínicas. Vêm dos dados abertos da Anvisa pelo
-//! `ferramentas/anvisa.py` e entram no banco com `silvea migrar`: catálogo novo não pede migração nova.
+//! Os remédios que o médico acha ao receitar e os alimentos do plano alimentar, iguais para todas as clínicas. Os
+//! remédios vêm dos dados abertos da Anvisa pelo `ferramentas/anvisa.py`. Entram no banco com `silvea migrar`: catálogo
+//! novo não pede migração nova.
 
 use sqlx::PgConnection;
 
 const REMEDIOS: &str = include_str!("../../../banco/catalogo/medicamentos.tsv");
+/// Da TACO, pelo `ferramentas/alimentos.py`. A licença está em `banco/catalogo/ALIMENTOS-ORIGEM.md`.
+const ALIMENTOS: &str = include_str!("../../../banco/catalogo/alimentos.tsv");
 
 /// Põe os que faltam e acerta os que mudaram. Nenhum sai: receita antiga ainda aponta para ele.
 pub async fn grava(con: &mut PgConnection) -> Result<u64, sqlx::Error> {
@@ -32,9 +35,56 @@ pub async fn grava(con: &mut PgConnection) -> Result<u64, sqlx::Error> {
     Ok(feito)
 }
 
+/// O mesmo para os alimentos. Plano que já vale leva os próprios números: acertar aqui não muda nenhum deles.
+pub async fn grava_alimentos(con: &mut PgConnection) -> Result<u64, sqlx::Error> {
+    let colunas =
+        |n: usize| ALIMENTOS.lines().map(|l| l.split('\t').nth(n).unwrap_or_default()).collect::<Vec<_>>();
+    let feito = sqlx::query(
+        "insert into alimentos (id, nome, busca, grupo, fonte, por_100g) \
+         select md5('alimento/' || nome)::uuid, nome, sem_acento(nome), grupo, fonte, por_100g::jsonb \
+         from unnest($1::text[], $2::text[], $3::text[], $4::text[]) x(nome, grupo, fonte, por_100g) \
+         on conflict (id) do update set grupo = excluded.grupo, fonte = excluded.fonte, por_100g = excluded.por_100g \
+         where (alimentos.grupo, alimentos.fonte, alimentos.por_100g) \
+             is distinct from (excluded.grupo, excluded.fonte, excluded.por_100g)",
+    )
+    .bind(colunas(0))
+    .bind(colunas(1))
+    .bind(colunas(2))
+    .bind(colunas(3))
+    .execute(con)
+    .await?
+    .rows_affected();
+    tracing::info!(feito, "catálogo de alimentos em dia");
+    Ok(feito)
+}
+
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+    async fn alimentos_entram_uma_vez_e_com_a_fonte(banco: sqlx::PgPool) {
+        let mut con = banco.acquire().await.unwrap();
+        let total = u64::try_from(ALIMENTOS.lines().count()).unwrap();
+        assert!(total > 500, "{total}");
+        assert_eq!(grava_alimentos(&mut con).await.unwrap(), total);
+        assert_eq!(grava_alimentos(&mut con).await.unwrap(), 0, "segunda vez não muda nada");
+        let (sem_fonte, sem_energia): (i64, i64) = sqlx::query_as(
+            "select count(*) filter (where fonte not like 'TACO%'), count(*) filter (where not por_100g ? 'kcal') from alimentos",
+        )
+        .fetch_one(&banco)
+        .await
+        .unwrap();
+        assert_eq!(sem_fonte, 0);
+        assert!(sem_energia < 10, "{sem_energia}");
+        let achou: Vec<String> = sqlx::query_scalar(
+            "select a.nome from acha_alimentos('{feijao,cozido}', null, null, 5) f join alimentos a using (id) order by f.ordem",
+        )
+        .fetch_all(&banco)
+        .await
+        .unwrap();
+        assert!(achou.contains(&"Feijão, carioca, cozido".to_owned()), "{achou:?}");
+    }
 
     #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
     async fn catalogo_entra_uma_vez_e_diz_a_folha_certa(banco: sqlx::PgPool) {

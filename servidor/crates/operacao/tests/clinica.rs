@@ -334,6 +334,19 @@ async fn mensagem_fica_pronta_e_nao_sai(dono: PgPool) {
     let (st, m) = b.pede(0, Recepcao, "POST", "/mensagens", Some(c.clone())).await;
     assert_eq!((st, &m["situacao"], &m["sai_sozinha"]), (S::CREATED, &json!("pronta"), &json!(false)), "{m}");
     assert!(m["aviso"].as_str().unwrap().starts_with("Nada foi enviado."));
+    // Com o WhatsApp oficial de pé, a tela diz que sai. Só na clínica que ligou, e não quando a Silvea parou em todas.
+    let liga = "insert into ligacoes (clinica_id, ligacao, ligada, segredos) values ($1, 'whatsapp_oficial', true, '\\x01')";
+    sqlx::query(liga).bind(b.casas[1].id).execute(&b.dono).await.unwrap();
+    let ve =
+        async || b.pede(0, Recepcao, "GET", "/mensagens", None).await.1["itens"][0]["sai_sozinha"].clone();
+    assert_eq!(ve().await, json!(false));
+    sqlx::query(liga).bind(b.casas[0].id).execute(&b.dono).await.unwrap();
+    assert_eq!(ve().await, json!(true));
+    sqlx::query("insert into ligacoes_paradas (ligacao, motivo) values ('whatsapp_oficial', 'instável')")
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    assert_eq!(ve().await, json!(false));
     let mut alheia = c.clone();
     alheia["id"] = json!(novo_id());
     alheia["paciente_id"] = json!(b.casas[1].paciente);

@@ -43,6 +43,15 @@ O que cada ação da Silvea faz quando a pessoa volta atrás. A especificação 
 | Pedir retorno | `compromisso.pediu_retorno` | Leve | O prazo de antes | | |
 | Dispensar retorno | `compromisso.dispensou_retorno` | Leve | Volta para a lista de quem precisa voltar | | |
 | Paciente marcou pelo link | `compromisso.marcou_pelo_link` | Motivo | O horário sai da agenda | O paciente viu a confirmação: avise | Já há atendimento escrito |
+| Outro sistema marcou | `compromisso.marcou_pela_ligacao` | Motivo | O horário sai da agenda, e a ficha que nasceu com ele também | O outro sistema já soube, e recebe o aviso contrário se ouve os avisos | Já há atendimento escrito |
+| Outro sistema confirmou | `compromisso.confirmou_pela_ligacao` | Leve | Volta para marcado | O outro sistema já soube, e recebe o aviso contrário se ouve os avisos | |
+| Outro sistema desmarcou | `compromisso.cancelou_pela_ligacao` | Motivo | O horário volta para a agenda | O outro sistema já soube, e recebe o aviso contrário se ouve os avisos | O lugar foi ocupado: oferece os livres mais perto |
+| Confirmar pela resposta da pessoa | `compromisso.confirmou_pela_resposta` | Leve | Volta para marcado, e a sugestão espera de novo | A resposta continua na caixa de entrada | |
+| Desmarcar pela resposta da pessoa | `compromisso.cancelou_pela_resposta` | Motivo | O horário volta para a agenda, e a sugestão espera de novo | A resposta continua na caixa de entrada | O lugar foi ocupado |
+| Recusar a sugestão | `resposta.recusou` | Leve | A sugestão espera alguém decidir | | |
+| Outro sistema criou paciente | `paciente.criou_pela_ligacao` | Motivo | A ficha sai do cadastro | | Já há algo na ficha |
+| Outro sistema mudou o cadastro | `paciente.mudou_pela_ligacao` | Leve | Os dados de antes | | O CPF de antes já está em outro |
+| Paciente chegou pelo site | `paciente.criou_pelo_site` | Motivo | A ficha sai do cadastro | | Já marcou horário: desfaça o horário antes |
 | Marcar série | `serie.marcou` | Motivo | A série inteira sai | Mensagem que já saiu | Uma das visitas já aconteceu: cancele as próximas |
 | Mudar série | `serie.mudou` | Leve | Todas as visitas que mudaram | | Um dos lugares foi ocupado |
 | Cancelar série | `serie.cancelou` | Motivo | Todas as visitas canceladas | | Um dos lugares foi ocupado |
@@ -52,6 +61,11 @@ O que cada ação da Silvea faz quando a pessoa volta atrás. A especificação 
 | Sair da espera | `espera.saiu_da_espera` | Leve | Volta ao mesmo lugar da lista | | |
 | Cadastrar paciente | `paciente.criou` | Motivo | O cadastro sai da lista | | Já tem história: corrija os dados |
 | Mudar cadastro | `paciente.mudou` | Leve | Os dados de antes | | |
+| Cadastrar animal | `paciente.criou_animal` | Motivo | O animal sai da lista, e o tutor que nasceu junto também | | Já tem história: corrija os dados |
+| Mudar ficha do animal | `paciente.mudou_animal` | Leve | Os dados de antes | | O microchip de antes já está em outro |
+| Trocar o tutor | `paciente.trocou_tutor` | Motivo | O tutor de antes, com o contato dele | O que já foi cobrado ou enviado | |
+| Cadastrar tutor | `tutor.criou_tutor` | Leve | O tutor sai da lista | | Já tem animal: troque o tutor do animal antes |
+| Mudar tutor | `tutor.mudou_tutor` | Leve | Os dados de antes, e o contato em cada animal dele | O recado que já saiu | O CPF de antes já está em outro |
 | Sala | `sala.criou`, `sala.mudou` | Leve | Como era antes | | Já tem horário nela: tire de uso |
 | Equipamento | `equipamento.criou`, `equipamento.mudou` | Leve | Como era antes | | Já tem horário: tire de uso |
 | Tipo de atendimento | `tipo.criou`, `tipo.mudou` | Leve | Como era antes, com quem atende | | Já tem horário: tire de uso |
@@ -82,6 +96,28 @@ Por lei, o que foi encerrado ou assinado não se apaga.
 | Encerrar folha | `infusao.encerrou_infusao` | Forte | A folha volta a correr | As checagens | A poltrona já está com outra pessoa |
 | Suspender folha | `infusao.suspendeu_infusao` | Forte | A folha volta a correr | As checagens | A poltrona já está com outra pessoa |
 | Frase pronta | `frase.gravou`, `frase.apagou` | Leve | A frase de antes | | |
+| Criar alimento ou receita de cozinha | `alimento.criou_alimento`, `receita_de_cozinha.criou_receita_de_cozinha` | Leve | Sai da lista da clínica | O plano que já vale | |
+| Mudar ou tirar alimento | `alimento.mudou_alimento`, `alimento.tirou_alimento` | Leve | O nome, os números e as medidas de antes | O plano que já vale | |
+| Mudar ou tirar receita de cozinha | `receita_de_cozinha.mudou_receita_de_cozinha`, `receita_de_cozinha.tirou_receita_de_cozinha` | Leve | A receita de antes | O plano que já vale | |
+| Começar, copiar ou guardar plano alimentar | `plano_alimentar.criou_plano_alimentar`, `plano_alimentar.copiou_plano_alimentar`, `plano_alimentar.guardou_modelo_alimentar` | Leve | O rascunho ou o modelo sai | | O plano já valeu: encerre |
+| Apagar rascunho de plano alimentar | `plano_alimentar.apagou_plano_alimentar` | Leve | O rascunho volta | | |
+| Pôr plano alimentar para valer | `plano_alimentar.valeu_plano_alimentar` | Motivo | Nada por aqui | O plano, com o texto do dia | Sempre: copie, mude a cópia e ponha no lugar |
+| Encerrar plano alimentar | `plano_alimentar.encerrou_plano_alimentar` | Leve | Volta a valer | | Já há outro valendo: copie este |
+| Internar | `internacao.internou` | Motivo | A internação sai | | Alguém já anotou um cuidado: dê alta, com o motivo na nota |
+| Mudar box, motivo ou cuidados | `internacao.mudou_internacao` | Leve | O que estava antes | O que já foi feito | O box de antes está ocupado |
+| Marcar cuidado feito | `internacao.fez_cuidado` | Leve | O cuidado volta a esperar, na hora de antes | A anotação, riscada | |
+| Dar alta | `internacao.deu_alta` | Motivo | O paciente volta para o box | | O box já tem outro, ou ele foi internado de novo |
+| Fazer avaliação | `paciente.fez_avaliacao` | Motivo | A avaliação sai | | O atendimento já encerrou, ou passou um dia sem atendimento: faça outra |
+| Mudar ou apagar avaliação | `paciente.mudou_avaliacao`, `paciente.apagou_avaliacao` | Leve | A avaliação de antes, com as contas | | O atendimento já encerrou, ou passou um dia: faça outra |
+| Registrar vacina | `paciente.registrou_vacina` | Motivo | A dose sai da carteira | | |
+| Mudar ou apagar vacina | `paciente.mudou_vacina`, `paciente.apagou_vacina` | Leve | A dose de antes | A carteira que já saiu no papel | |
+| Abrir tratamento | `paciente.abriu_tratamento` | Leve | O tratamento sai | | Já tem sessão contada: termine em vez de apagar |
+| Mudar tratamento | `paciente.mudou_tratamento` | Leve | Nome, total, objetivo e situação de antes | As sessões | |
+| Contar ou tirar sessão | `paciente.contou_sessao`, `paciente.tirou_sessao` | Leve | A conta de antes | | O atendimento já contou outra |
+| Guardar anotação sigilosa | `paciente.guardou_sigilosa` | Motivo | A anotação sai | | Quem não escreveu: só o autor volta atrás |
+| Mudar ou apagar anotação sigilosa | `paciente.mudou_sigilosa`, `paciente.apagou_sigilosa` | Leve | O texto de antes, que continua cifrado | | Quem não escreveu: só o autor volta atrás |
+| Registrar aplicação | `paciente.marcou_aplicacao` | Motivo | A aplicação sai | | O atendimento já encerrou, ou passou um dia: registre outra |
+| Mudar aplicação | `paciente.mudou_aplicacao` | Leve | Os pontos de antes | | O atendimento já encerrou, ou passou um dia: registre outra |
 
 ## Documentos e pré-consulta
 | Ação | Nome | Peso | O que volta | O que fica | Quando não dá, e o que fazer |
@@ -156,6 +192,30 @@ Nenhum lançamento some. Se o mês de quem atendeu já fechou, o passo não volt
 | Anotação no dia | `rdo.anotou`, `rdo.tirou`, `rdo.devolveu` | Leve | Sai da folha do dia, ou volta para ela | A linha, com quem escreveu. Os números do dia não mudam | |
 | Tratar opinião | `opiniao.tratou` | Leve | Volta a esperar resposta | A nota e o texto do paciente | |
 
+## Vigilância e esterilização
+A história é a prova na fiscalização. Leitura de temperatura e lote reprovado não voltam.
+
+| Ação | Nome | Peso | O que volta | O que fica | Quando não dá, e o que fazer |
+|---|---|---|---|---|---|
+| Criar aparelho | `aparelho.criou` | Leve | O aparelho sai da lista | | Já tem registro: tire de uso |
+| Mudar aparelho | `aparelho.mudou` | Leve | Nome, lugar, faixa, turnos e datas de antes | As leituras, com a faixa que valia no dia | |
+| Registrar temperatura | `leitura.leu` | Leve | Nada por aqui | A leitura | Sempre: corrija com outra, e as duas ficam na folha |
+| Corrigir temperatura | `leitura.corrigiu` | Leve | Nada por aqui | As duas leituras | Sempre: corrija de novo |
+| Abrir ocorrência | `ocorrencia.abriu` | Leve | A ocorrência sai da lista | | Já há leitura ligada a ela: escreva o que foi feito |
+| Escrever ação, responsável ou prazo | `ocorrencia.mudou` | Leve | O texto, a pessoa e o prazo de antes | | |
+| Conferir ocorrência | `ocorrencia.conferiu` | Motivo | Volta a ficar aberta, com a ação e o responsável | | O mesmo aparelho já tem outra aberta |
+| Criar roteiro | `roteiro.criou` | Leve | O roteiro sai da lista | | |
+| Mudar roteiro | `roteiro.mudou` | Leve | Nome, itens e intervalo de antes | O que já foi respondido | |
+| Responder roteiro | `roteiro_respondido.respondeu` | Motivo | A resposta deixa de existir | | Um item já virou ocorrência |
+| Registrar validade | `papel_da_casa.guardou` | Leve | O papel sai da lista | | |
+| Mudar validade | `papel_da_casa.mudou` | Leve | A data, o número e o lugar de antes | | |
+| Abrir lote | `ciclo.abriu` | Motivo | O lote e os pacotes saem da lista | O número do lote, que não se repete. As etiquetas: jogue fora | O lote já foi liberado: reprove, e os pacotes são recolhidos |
+| Anotar indicador | `ciclo.anotou` | Motivo | O resultado fica em branco | | |
+| Liberar lote | `ciclo.liberou` | Motivo | O lote volta a esperar, e ninguém usa os pacotes | | Já há pacote usado: reprove se há dúvida |
+| Reprovar lote | `ciclo.reprovou` | Motivo | Nada por aqui | O recolhimento e a lista de quem usou | Sempre: embale e esterilize de novo |
+| Recolher um pacote | `pacote.recolheu` | Motivo | O pacote volta para o armário | | O lote foi reprovado |
+| Usar pacote | `uso_de_pacote.usou` | Motivo | O pacote volta a ficar pronto, sem a pessoa | | O lote foi reprovado depois: o registro fica como prova |
+
 ## Equipe e clínica
 | Ação | Nome | Peso | O que volta | O que fica | Quando não dá, e o que fazer |
 |---|---|---|---|---|---|
@@ -163,6 +223,8 @@ Nenhum lançamento some. Se o mês de quem atendeu já fechou, o passo não volt
 | Mudar cargo, permissão, ou desligar | `usuario.mudou_acesso` | Forte | O acesso de antes, com a mesma senha | Ela entra de novo | O próprio acesso, ou o de quem manda sem ser gerente: peça a outra pessoa |
 | Mudar o nome | `usuario.mudou_nome` | Leve | O nome de antes | | |
 | Módulo | `modulo.mudou_modulo` | Leve | Ligado, desligado ou em teste, como antes | O que foi feito com ele | Outro módulo depende: mude aquele antes |
+| Áreas da clínica | `clinica.mudou_areas` | Leve | As áreas de antes, e os módulos que ligaram junto | O que foi preenchido nas fichas | |
+| Área do profissional | `profissional.mudou_area` | Leve | A área de antes | | |
 | Dados da clínica | `clinica.mudou_dados` | Leve | Nome, endereço, CNPJ, CNES e contato de antes | O papel que já saiu | |
 | Quem atende | `profissional.criou`, `profissional.mudou`, `profissional.desligou`, `profissional.religou` | Leve | O cadastro, a agenda e a ficha de antes | O papel que já saiu | Já há horário marcado: remarque antes |
 | Juntar cadastros | `paciente.juntou_fichas` | Forte | Nada por aqui | Tudo | Sempre: abra os cadastros juntados e separe. Cada coisa volta para quem era |
@@ -235,6 +297,25 @@ Nenhum lançamento some. Se o mês de quem atendeu já fechou, o passo não volt
 | `DELETE /plataforma/sessoes/{id}` | É do painel da Silvea, fora de qualquer clínica. Quem caiu entra de novo. |
 | `POST /plataforma/chaves` | É do painel da Silvea, fora de qualquer clínica. Cortar a chave é a volta. |
 | `DELETE /plataforma/chaves/{id}` | É do painel da Silvea, fora de qualquer clínica. Cortada não volta: cria outra. A tela pede confirmação. |
+| `POST /plataforma/clinicas/{id}/desconto` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo ou tira, e fica no histórico de lá. |
+| `DELETE /plataforma/clinicas/{id}/desconto` | É do painel da Silvea, fora de qualquer clínica. Dá o desconto de novo, e fica no histórico de lá. |
+| `PUT /plataforma/clinicas/{id}/limites` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo, e fica no histórico de lá. |
+| `PUT /plataforma/planos/{id}/limites` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo, e fica no histórico de lá. |
+| `POST /plataforma/gastos` | É do painel da Silvea, fora de qualquer clínica. Tirar o gasto é a volta. Fica no histórico de lá. |
+| `PATCH /plataforma/gastos/{id}` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo, e o que já passou não muda. Fica no histórico de lá. |
+| `DELETE /plataforma/gastos/{id}` | É do painel da Silvea, fora de qualquer clínica. Põe o gasto de novo. O que se repetia para, e os meses passados ficam. Fica no histórico de lá. |
+| `PATCH /plataforma/implantacao/{clinica}` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo, e fica no histórico de lá. |
+| `PATCH /plataforma/chamados/{id}` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo, e fica no histórico de lá. |
+| `POST /plataforma/chamados/{id}/mensagens` | É do painel da Silvea, fora de qualquer clínica. A clínica já leu. Errou, escreve outra. Fica no histórico de lá. |
+| `POST /plataforma/tarefas-da-equipe` | É do painel da Silvea, fora de qualquer clínica. Tirar a tarefa é a volta. Fica no histórico de lá. |
+| `PATCH /plataforma/tarefas-da-equipe/{id}` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo, e fica no histórico de lá. |
+| `DELETE /plataforma/tarefas-da-equipe/{id}` | É do painel da Silvea, fora de qualquer clínica. Põe a tarefa de novo. Fica no histórico de lá. |
+| `PUT /plataforma/provedores/{id}` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo. A senha apagada se cola outra vez. Fica no histórico de lá. |
+| `POST /plataforma/ligacoes/{id}/parar` | É do painel da Silvea, fora de qualquer clínica. Voltar é a volta, e a fila anda de onde parou. Fica no histórico de lá. |
+| `POST /plataforma/ligacoes/{id}/voltar` | É do painel da Silvea, fora de qualquer clínica. Parar é a volta. Fica no histórico de lá. |
+| `POST /ajuda` | A Silvea já recebeu. Quem abriu marca como resolvido. |
+| `POST /ajuda/{id}/mensagens` | A Silvea já leu. Errou, escreve outra. |
+| `POST /ajuda/{id}/resolvido` | Escrever de novo abre outra vez. |
 | `POST /plataforma/tropeco` | Só conta que a tela quebrou. Não muda nada de ninguém. |
 | `POST /tropeco` | Só conta que a tela quebrou. Não muda nada da clínica. |
 | `POST /modulos/{id}/pedir` | Só avisa a Silvea que a clínica quer usar. Nada muda até a resposta. |
@@ -296,6 +377,26 @@ Nenhum lançamento some. Se o mês de quem atendeu já fechou, o passo não volt
 | `POST /telas/{id}/desligar` | Desligue ou ligue de novo na lista de televisões. |
 | `POST /tv` | Só mostra o código na televisão. Nada muda antes de alguém ligar. |
 | `POST /p/aqui` | Só abre o link de chegada. A chegada volta na agenda. |
+| `PUT /planos-alimentares/{id}` | Rascunho: a volta é o desfazer da própria tela, antes de valer. |
+| `POST /doses` | Só faz a conta. Nada fica gravado. |
+| `POST /fichas/{id}/conta` | Só faz a conta na tela. Nada é gravado. |
+| `POST /aplicacoes/{id}/repetir` | Só monta o rascunho na tela. Nada é gravado. |
+| `PUT /ligacoes/{id}` | Troque de novo ou desligue na própria tela. |
+| `POST /ligacoes/{id}/testar` | Só prova. Não muda nada. |
+| `POST /ligacoes/{id}/desligar` | O segredo antigo não volta: ninguém o tem. Faça outro. |
+| `POST /ligacoes/chaves` | Corte a chave na própria lista. |
+| `DELETE /ligacoes/chaves/{id}` | Chave cortada não volta: outro sistema pode já ter parado. Faça outra. |
+| `POST /ligacoes/avisos` | Desligue ou apague na própria lista. |
+| `PATCH /ligacoes/avisos/{id}` | Mude de novo na própria tela. |
+| `DELETE /ligacoes/avisos/{id}` | O endereço e o segredo saem junto. Faça outro. |
+| `POST /ligacoes/avisos/{id}/testar` | Só prova. Não muda nada. |
+| `POST /ligacoes/avisos/{id}/segredo` | O antigo ainda vale por 24 horas. Depois, só o novo. |
+| `POST /ligacoes/entregas/{id}/reenviar` | O que já saiu não volta. Quem recebe reconhece pelo número do aviso. |
+| `POST /ligacoes/calendarios` | Apague o endereço na própria lista. |
+| `DELETE /ligacoes/calendarios/{id}` | O endereço apagado não volta. Faça outro. |
+| `POST /ligacoes/entrada/{id}/lida` | Só marca que alguém leu. |
+| `POST /chega/{ligacao}/{segredo}` | É notícia de fora. O que ela muda na agenda espera uma pessoa decidir. |
+| `POST /aberta/contatos` | Apague na ficha do contato. |
 
 ## Rota nova
 1. A escrita passa por `App::tx` e deixa uma linha em `auditoria`. Sem histórico, o banco recusa a mudança (`sem_historico`).

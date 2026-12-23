@@ -360,3 +360,55 @@ async fn plano_da_clinica_ao_juntar(dono: PgPool) {
     assert_eq!(b.pede(0, G, "POST", &d, corpo).await.0, S::OK);
     assert_eq!(retrato(&b).await, antes);
 }
+
+/// A ficha do animal e o contato do tutor não se perdem: com tutores diferentes não junta, e com o mesmo volta igual.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn animais_so_se_juntam_com_o_mesmo_tutor(dono: PgPool) {
+    let b = banca(dono).await;
+    let c = &b.casas[0];
+    let fone = Some("(11) 90000-0101");
+    let mia = paciente(&b, 0, "Mia", None, fone, None).await;
+    let mia2 = paciente(&b, 0, "Mia", None, fone, None).await;
+    let (joana, outro) = (Uuid::now_v7(), Uuid::now_v7());
+    for (id, nome) in [(joana, "Joana Prado"), (outro, "Celso Prado")] {
+        sqlx::query("insert into tutores (clinica_id, id, nome, telefone) values ($1, $2, $3, $4)")
+            .bind(c.id)
+            .bind(id)
+            .bind(nome)
+            .bind(fone)
+            .execute(&b.dono)
+            .await
+            .unwrap();
+    }
+    for (p, t) in [(mia, joana), (mia2, outro)] {
+        sqlx::query(
+            "insert into animais (clinica_id, paciente_id, tutor_id, especie) values ($1, $2, $3, 'gato')",
+        )
+        .bind(c.id)
+        .bind(p)
+        .bind(t)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    }
+    let rota = format!("/pacientes/{mia2}/juntar/{mia}");
+    assert_eq!(b.pede(0, G, "GET", &rota, None).await.1["impede"]["codigo"], "tutor_diferente");
+    assert_eq!(erro(&b, G, "POST", &rota, pedido(1, 1)).await, (S::CONFLICT, "tutor_diferente".into()));
+
+    sqlx::query("update animais set tutor_id = $1").bind(joana).execute(&b.dono).await.unwrap();
+    let antes: Vec<(Uuid, Uuid)> = sqlx::query_as("select paciente_id, tutor_id from animais order by 1")
+        .fetch_all(&b.dono)
+        .await
+        .unwrap();
+    let (st, j) = b.pede(0, G, "POST", &rota, pedido(1, 1)).await;
+    assert_eq!(st, S::CREATED, "{j}");
+    let d = format!("/juncoes/{}/desfazer", j["id"].as_str().unwrap());
+    let corpo = Some(json!({ "versao": 1, "motivo": "eram dois gatos", "pin": PIN }));
+    let (st, v) = b.pede(0, G, "POST", &d, corpo).await;
+    assert!(st.is_success(), "{v}");
+    let depois: Vec<(Uuid, Uuid)> = sqlx::query_as("select paciente_id, tutor_id from animais order by 1")
+        .fetch_all(&b.dono)
+        .await
+        .unwrap();
+    assert_eq!(antes, depois);
+}

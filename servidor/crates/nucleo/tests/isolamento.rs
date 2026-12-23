@@ -34,7 +34,10 @@ async fn toda_tabela_de_clinica_tem_seguranca_por_linha(dono: PgPool) {
         comuns,
         [
             "_sqlx_migrations",
+            "alimento_palavras",
+            "alimentos",
             "clinicas",
+            "ligacoes_paradas",
             "medicamentos",
             "municipios",
             "passo_tabelas",
@@ -47,10 +50,13 @@ async fn toda_tabela_de_clinica_tem_seguranca_por_linha(dono: PgPool) {
             "plataforma_erros_horas",
             "plataforma_falhas",
             "plataforma_fatores",
+            "plataforma_gastos",
             "plataforma_incidentes",
             "plataforma_incidentes_notas",
+            "plataforma_maquina",
             "plataforma_marcas",
             "plataforma_passes",
+            "plataforma_provedores",
             "plataforma_pulsos",
             "plataforma_regras",
             "plataforma_reservas",
@@ -118,4 +124,26 @@ async fn historico_nao_se_apaga(dono: PgPool) {
         .unwrap();
     assert!(sqlx::query("delete from auditoria").execute(&dono).await.is_err());
     assert!(sqlx::query("update auditoria set acao = 'x'").execute(&dono).await.is_err());
+}
+
+/// Banco que reinicia derruba as conexões por fora. Ninguém que venha depois pode pagar por isso.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn banco_que_reiniciou_nao_devolve_conexao_morta(dono: PgPool) {
+    let app = app(&dono).await;
+    let casa = novo_id();
+    let presas =
+        tokio::try_join!(app.tx_da_clinica(casa), app.tx_da_clinica(casa), app.tx_da_clinica(casa)).unwrap();
+    drop(presas);
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    let mortas: i64 = sqlx::query_scalar(
+        "select count(*) filter (where pg_terminate_backend(pid)) from pg_stat_activity \
+         where datname = current_database() and pid <> pg_backend_pid()",
+    )
+    .fetch_one(&dono)
+    .await
+    .unwrap();
+    assert!(mortas >= 3, "só {mortas} caíram");
+    for _ in 0..4 {
+        app.tx_da_clinica(casa).await.unwrap().commit().await.unwrap();
+    }
 }

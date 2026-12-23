@@ -27,13 +27,14 @@ pub const FONTES: [&[u8]; 4] = [
 /// A gota com o canal em S, igual à da tela (`web/src/pecas/Gota.svelte`). Única cor do papel.
 const GOTA: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="3 6.4 40 40"><g transform="rotate(42 24 26)"><path d="M24 2C24 2 41 17.5 41 29.5A17 17 0 0 1 7 29.5C7 17.5 24 2 24 2Z" fill="#F9B52B"/><path d="M24 0C24 11 14.5 14 16 22.5S31 29 31.5 37C31.8 41.5 28 45 25 48" fill="none" stroke="#fff" stroke-width="4.4"/></g></svg>"##;
 
-const MODELOS: [(&str, &str); 6] = [
+const MODELOS: [(&str, &str); 7] = [
     ("papel.typ", include_str!("../modelos/papel.typ")),
     ("base.typ", include_str!("../modelos/base.typ")),
     ("clinico.typ", include_str!("../modelos/clinico.typ")),
     ("recepcao.typ", include_str!("../modelos/recepcao.typ")),
     ("dinheiro.typ", include_str!("../modelos/dinheiro.typ")),
     ("relatorio.typ", include_str!("../modelos/relatorio.typ")),
+    ("etiqueta.typ", include_str!("../modelos/etiqueta.typ")),
 ];
 
 struct Casa {
@@ -160,12 +161,13 @@ fn titulo(p: &Peca) -> String {
         Peca::Repasse(_) => "Demonstrativo de repasse".into(),
         Peca::Estorno(_) => "Comprovante de estorno".into(),
         Peca::Relatorio(r) => r.titulo.clone(),
+        Peca::Etiquetas(_) => "Etiquetas".into(),
     }
 }
 
 /// Peça de lista e relatório não é documento para guardar por décadas: sai sem o peso do formato de arquivo.
 fn para_guardar(p: &Peca) -> bool {
-    !matches!(p, Peca::AgendaDia(_) | Peca::AgendaSemana(_) | Peca::Relatorio(_))
+    !matches!(p, Peca::AgendaDia(_) | Peca::AgendaSemana(_) | Peca::Relatorio(_) | Peca::Etiquetas(_))
 }
 
 /// Só a mensagem do modelo: ela fala do nosso código, não do que a pessoa escreveu.
@@ -197,6 +199,13 @@ fn poe_na_mesa(f: &Folha) -> Result<Mesa, Erro> {
     if let Some(c) = &f.conferencia {
         // Depois da arrumação, para o endereço não ganhar lugar de quebra: quem copia tem de copiar certo.
         dados["conferencia"]["endereco"] = c.endereco.trim_start_matches("https://").into();
+    }
+    if let Peca::Etiquetas(e) = &f.peca {
+        // Também depois da arrumação: o desenho é nosso, e cada etiqueta tem o seu.
+        for (i, x) in e.itens.iter().enumerate() {
+            let svg = desenha_qr(&x.endereco)?;
+            dados["peca"]["itens"][i]["qr"] = String::from_utf8_lossy(&svg).into();
+        }
     }
     let dados = dados.to_string();
     if dados.len() > MAIOR {
@@ -373,6 +382,21 @@ mod testes {
             assert!(ultima.contains("palavraacabou.") && ultima.contains("Assinado"), "{n}");
             assert_eq!(p.concat().matches("palavra").count(), n * 3);
         }
+    }
+
+    #[test]
+    fn etiqueta_leva_tudo_o_que_o_rotulo_pede() {
+        let rolo = paginas(&exemplos::etiquetas());
+        assert_eq!(rolo.len(), 24);
+        for (i, t) in rolo.iter().enumerate() {
+            assert!(t.contains(&format!("214-{:02}", i + 1)), "{t}");
+            for x in ["21/12/2026", "20/01/2027", "Vapor134°C", "PaulaReis"] {
+                assert!(t.contains(x), "{x} em {t}");
+            }
+        }
+        let a4 = paginas(&Folha { formato: crate::Formato::A4, ..exemplos::etiquetas() });
+        assert_eq!(a4.len(), 2);
+        assert!(desenha(&exemplos::etiquetas()).unwrap().starts_with(b"%PDF-1."));
     }
 
     #[test]

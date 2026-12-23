@@ -1,5 +1,5 @@
-//! Mensagens para o paciente. Não há canal contratado, então nada sai daqui sozinho: a mensagem fica pronta,
-//! alguém aprova, copia e manda pelo telefone da clínica.
+//! Mensagens para o paciente. Nada sai sem alguém aprovar. Com o WhatsApp oficial ligado, a aprovada vai por ele
+//! (crate `ligacoes`); sem canal, alguém copia e manda pelo telefone da clínica.
 
 use axum::{Json, extract::State, http::StatusCode};
 use nucleo::{
@@ -16,8 +16,16 @@ use uuid::Uuid;
 use crate::tipos::{Citado, Hora, Lista, exige_texto, traduz};
 
 const PAGINA: usize = 50;
-const AVISO: &str =
-    "Nada foi enviado. A clínica não tem canal contratado: copie o texto e mande pelo telefone.";
+/// O que a tela diz ao lado da mensagem, conforme a clínica tenha ou não o WhatsApp oficial de pé.
+fn aviso(situacao: &str, sozinha: bool) -> &'static str {
+    match (situacao, sozinha) {
+        ("enviada", _) => "Esta mensagem já foi.",
+        ("cancelada", _) => "Esta mensagem não vai sair.",
+        ("aprovada", true) => "Sai pelo WhatsApp da clínica na hora marcada.",
+        (_, true) => "Nada foi enviado. Depois de aprovada, sai pelo WhatsApp da clínica na hora marcada.",
+        _ => "Nada foi enviado. A clínica não tem canal contratado: copie o texto e mande pelo telefone.",
+    }
+}
 const SITUACOES: [&str; 5] = ["pronta", "aprovada", "enviada", "falhou", "cancelada"];
 
 #[derive(FromRow)]
@@ -37,6 +45,7 @@ struct Linha {
     enviada_em: Option<Hora>,
     criada_em: Hora,
     versao: i32,
+    sozinha: bool,
 }
 
 #[derive(Serialize)]
@@ -55,7 +64,7 @@ pub struct Mensagem {
     aprovada_por: Option<String>,
     enviada_em: Option<Hora>,
     criada_em: Hora,
-    /// Sempre falso enquanto não houver canal contratado.
+    /// Verdade quando a clínica ligou o WhatsApp oficial e a mensagem ainda pode sair por ele.
     sai_sozinha: bool,
     aviso: &'static str,
     versao: i32,
@@ -68,6 +77,8 @@ impl Linha {
             paciente: Citado::para(s, Some(self.paciente_id), Some(self.paciente)),
             telefone: self.telefone.filter(|_| ve),
             paciente_aceita: self.pode,
+            sai_sozinha: self.sozinha && matches!(&*self.situacao, "pronta" | "aprovada"),
+            aviso: aviso(&self.situacao, self.sozinha),
             id: self.id,
             canal: self.canal,
             texto: self.texto,
@@ -78,8 +89,6 @@ impl Linha {
             aprovada_por: self.aprovada_por,
             enviada_em: self.enviada_em,
             criada_em: self.criada_em,
-            sai_sozinha: false,
-            aviso: AVISO,
             versao: self.versao,
         }
     }
@@ -90,7 +99,9 @@ macro_rules! mensagem {
         concat!(
             "select m.id, m.paciente_id, coalesce(p.nome_social, p.nome) as paciente, p.telefone, m.canal, m.texto, \
                     m.situacao, m.assunto, m.assunto_id, m.sair_em, u.nome as aprovada_por, m.enviada_em, m.criada_em, \
-                    m.versao, (select c.aceita from consentimentos c where c.paciente_id = m.paciente_id \
+                    m.versao, m.canal = 'whatsapp' and exists (select 1 from ligacoes l where l.ligacao = 'whatsapp_oficial' \
+                       and l.ligada and l.segredos is not null and not exists (select 1 from ligacoes_paradas x \
+                         where x.ligacao = l.ligacao)) as sozinha, (select c.aceita from consentimentos c where c.paciente_id = m.paciente_id \
                        and c.finalidade = case m.assunto when 'campanha' then 'campanhas' else 'mensagens' end \
                        order by c.quando desc, c.id desc limit 1) as pode \
              from (",

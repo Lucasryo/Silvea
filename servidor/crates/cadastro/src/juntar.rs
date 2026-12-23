@@ -22,9 +22,12 @@ use crate::comum::{Hora, Mudanca, motivo, registra};
 pub const NOMES: &[(&str, &str, bool)] = &[
     ("alergias", "Alergias", true),
     ("anexos", "Arquivos", true),
+    ("animais", "Dados do animal", false),
+    ("aplicacoes", "Mapas de aplicação", true),
     ("arcadas", "Arcada dentária", true),
     ("atendimentos", "Atendimentos", true),
     ("autorizacoes", "Autorizações do convênio", false),
+    ("avaliacoes", "Fichas e medidas", true),
     ("avisos_paciente", "Avisos do paciente", false),
     ("clube_adesoes", "Planos contratados", false),
     ("clube_pessoas", "Lugar em plano da clínica", false),
@@ -36,16 +39,22 @@ pub const NOMES: &[(&str, &str, bool)] = &[
     ("espera", "Lista de espera", false),
     ("exames", "Exames", true),
     ("infusoes", "Infusões", true),
+    ("internacoes", "Internações", true),
     ("lancamentos", "Lançamentos do caixa", false),
     ("links", "Links enviados", false),
     ("mensagens", "Mensagens", false),
     ("opinioes", "Opiniões", false),
     ("orcamentos", "Orçamentos", false),
+    ("planos_alimentares", "Planos alimentares", true),
     ("producao", "Produção", false),
     ("recados", "Recados da equipe", false),
     ("receitas", "Receitas", true),
     ("series", "Séries de horários", false),
+    ("sigilosas", "Anotações sigilosas", true),
     ("tarefas", "Tarefas", false),
+    ("tratamentos", "Tratamentos por sessão", true),
+    ("vacinas", "Vacinas", true),
+    ("vig_usos", "Pacotes esterilizados usados", true),
 ];
 
 fn pode(s: &Sessao) -> Resposta<()> {
@@ -244,6 +253,18 @@ fn regra(r: &str) -> Erro {
             "ja_saiu_do_plano",
             "A ficha que fica já saiu do plano em que a outra está. Junte ao contrário: fique com a que ainda está no plano.",
         ),
+        "dois_planos_alimentares" => Erro::conflito(
+            "dois_planos_alimentares",
+            "Cada ficha tem um plano alimentar valendo. Encerre um deles antes.",
+        ),
+        "tutor_diferente" => Erro::conflito(
+            "tutor_diferente",
+            "As duas fichas têm tutor ou contato diferente. Deixe as duas com o mesmo tutor e junte de novo.",
+        ),
+        "dois_internados" => Erro::conflito(
+            "dois_internados",
+            "As duas fichas estão internadas agora. Dê alta em uma delas antes.",
+        ),
         "ja_separado" => Erro::conflito("ja_separado", "Esta junção já foi desfeita."),
         "junto_depois" => Erro::conflito(
             "junto_depois",
@@ -257,8 +278,16 @@ fn traduz(e: sqlx::Error) -> Erro {
     let e = Erro::from(e);
     match e.regra() {
         Some(
-            r @ ("ja_juntado" | "alergia_diferente" | "atendimento_aberto" | "dois_planos"
-            | "ja_saiu_do_plano" | "ja_separado" | "junto_depois"),
+            r @ ("ja_juntado"
+            | "alergia_diferente"
+            | "atendimento_aberto"
+            | "dois_planos"
+            | "ja_saiu_do_plano"
+            | "ja_separado"
+            | "junto_depois"
+            | "dois_planos_alimentares"
+            | "tutor_diferente"
+            | "dois_internados"),
         ) => regra(r),
         Some("paciente_cpf") => Erro::conflito(
             "cpf_repetido",

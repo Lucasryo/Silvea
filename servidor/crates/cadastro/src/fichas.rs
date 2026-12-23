@@ -49,7 +49,8 @@ pub const DO_PROFISSIONAL: &[Campo] = &[
         "conselho",
         "Conselho",
         Tipo::Opcao(&[
-            "CRM", "CRO", "COREN", "CREFITO", "CRP", "CRN", "CRF", "CREFONO", "CRBM", "CREF", "CRESS", "CRTR",
+            "CRM", "CRO", "COREN", "CREFITO", "CRP", "CRN", "CRF", "CREFONO", "CRBM", "CREF", "CRESS",
+            "CRTR", "CRMV",
         ]),
     ),
     c("numero", "Número no conselho", Tipo::Texto(20)),

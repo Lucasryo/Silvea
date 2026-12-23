@@ -184,7 +184,7 @@ const TABELAS: &[Tabela] = &[
         &[("duracao_min", "os minutos", Tipo::Texto), ("preco", "o preço", Tipo::Reais)],
     )
     .frase(de_quem_atende),
-    Tabela::nova("profissionais", "o profissional", &[NOME]),
+    Tabela::nova("profissionais", "o profissional", &[NOME, ("area", "a área", Tipo::Texto)]),
     Tabela::nova("expedientes", "o expediente", &[]),
 ];
 

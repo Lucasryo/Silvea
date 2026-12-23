@@ -27,7 +27,11 @@ const LIVRES: [&str; 8] = [
 ];
 
 fn livre(rota: &str) -> bool {
-    LIVRES.contains(&rota) || (rota.starts_with("/pacientes/") && rota.ends_with("/levar"))
+    // Quem está suspensa é quem mais precisa falar com a Silvea.
+    LIVRES.contains(&rota)
+        || rota == "/ajuda"
+        || rota.starts_with("/ajuda/")
+        || (rota.starts_with("/pacientes/") && rota.ends_with("/levar"))
 }
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
