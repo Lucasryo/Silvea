@@ -138,5 +138,7 @@ export const quemE = (f: Valores, k: 'emergencia' | 'responsavel'): string => [t
 export const vazio = (f: Valores, b: Bloco): boolean => BLOCOS[b].campos.every((c) => !f[c.id]);
 
 const NOMES: Record<string, string> = Object.fromEntries([...LUGAR, IBGE, ...BLOCOS.pessoa.campos, ...DA_CLINICA.fiscal.campos].map((c) => [c.id, c.id === 'cep' || c.id === 'cnpj' || c.id === 'cpf' || c.id === 'cnes' ? c.nome : c.nome.toLowerCase()]));
+/** Na folha, quem trabalha sem empresa põe o CPF. Na nota, só o CNPJ serve. */
+export const naFolha = (id: string, sozinho: boolean): string => (id === 'cnpj' && sozinho ? 'CNPJ ou CPF' : nomeDoCampo(id));
 /** "rua, número e CEP", para dizer o que falta. */
 export const nomeDoCampo = (id: string): string => NOMES[id] ?? { cpf: 'CPF', responsavel_nome: 'nome', responsavel_cpf: 'CPF', responsavel_parentesco: 'parentesco', conselho: 'conselho', endereco: 'endereço', telefone: 'telefone', responsavel_registro: 'registro do responsável técnico' }[id] ?? id;

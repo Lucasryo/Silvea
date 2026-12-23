@@ -1,6 +1,6 @@
 import { pal } from '../areas/palavras.svelte';
 import type { FichaBase } from '../cadastro/campos';
-import { nomeDoCampo } from '../cadastro/campos';
+import { naFolha } from '../cadastro/campos';
 import type { Horarios, PessoaDaEquipe } from '../gestao/tipos';
 import { dias } from '../config/abre';
 import { reais } from '../nucleo/dinheiro';
@@ -48,7 +48,7 @@ export function diz(e: Etapa, c: Casa): string {
   const a = atendem(c), p = precos(c);
   if (e === 'dados') {
     const f = c.dados?.faltam.documento ?? [];
-    return f.length ? (f.length > 3 ? 'O que sai em todo papel' : `Falta ${lista(f.map(nomeDoCampo))}`) : 'Todo papel já sai completo';
+    return f.length ? (f.length > 3 ? 'O que sai em todo papel' : `Falta ${lista(f.map((x) => naFolha(x, pal.sozinho)))}`) : 'Todo papel já sai completo';
   }
   if (e === 'salas' && pal.sozinho) return FEITO.salas(c) ? alta(dias(c.horarios!.dias.map((d) => d.dia))) : 'Os dias e as horas em que você atende';
   if (e === 'salas') return FEITO.salas(c) ? `${plural(salas(c).length, 'sala', 'salas')}, ${dias(c.horarios!.dias.map((d) => d.dia))}` : 'Onde se atende e quando abre';

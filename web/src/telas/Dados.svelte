@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { cep, cnpj, DA_CLINICA, nomeDoCampo, numaLinha, type DaClinica, type FichaBase } from '../cadastro/campos';
+  import { cep, cnpj, DA_CLINICA, naFolha, nomeDoCampo, numaLinha, type DaClinica, type FichaBase } from '../cadastro/campos';
   import { gravaComVolta } from '../cadastro/grava';
   import PopCampos from '../cadastro/PopCampos.svelte';
   import Grupo from '../config/Grupo.svelte';
@@ -86,7 +86,7 @@
             {/if}
           </div>
         </div>
-        <p class={['diz', { falta: faltam.length }]}>{faltam.length ? `Falta ${lista(faltam.map(nomeDoCampo))}.` : papel === 'documento' ? 'Completa: toda folha sai com estes dados.' : 'Completa: a nota tem tudo de que precisa.'}</p>
+        <p class={['diz', { falta: faltam.length }]}>{faltam.length ? `Falta ${lista(faltam.map((x) => (papel === 'documento' ? naFolha(x, pal.sozinho) : nomeDoCampo(x))))}.` : papel === 'documento' ? 'Completa: toda folha sai com estes dados.' : 'Completa: a nota tem tudo de que precisa.'}</p>
       </aside>
     </div>
   {/if}
@@ -125,7 +125,8 @@
     color: var(--tinta-3);
   }
   .nome {
-    flex: 0 0 150px;
+    flex: 0 1 150px;
+    min-width: 92px;
     color: var(--tinta-2);
   }
   .dado .cresce {
@@ -133,8 +134,12 @@
     overflow-wrap: anywhere;
   }
   .dado .vazio {
+    flex-shrink: 0;
     color: var(--tinta-3);
     font-weight: 400;
+  }
+  .dado .etiqueta {
+    white-space: normal;
   }
   .mesa {
     margin-top: 12px;
