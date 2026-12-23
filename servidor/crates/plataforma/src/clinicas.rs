@@ -11,7 +11,7 @@ use nucleo::{
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
-use sqlx::FromRow;
+use sqlx::{FromRow, types::Json as J};
 use time::{Date, OffsetDateTime, format_description::well_known::Rfc3339};
 use uuid::Uuid;
 
@@ -46,6 +46,7 @@ struct Linha {
     telefone: Option<String>,
     email: Option<String>,
     pedidos: Vec<String>,
+    desconto: Option<J<Value>>,
 }
 
 /// Quantas pessoas usaram em cada um dos últimos 14 dias, do mais antigo para hoje.
@@ -84,7 +85,8 @@ impl Linha {
             "desde": self.desde.to_string(), "usuarios": self.usuarios, "modulos": r.funcionam(self.id, &self.plano_id, &self.modulos),
             "usada_em": self.usada_em.and_then(|t| t.format(&Rfc3339).ok()), "versao": self.versao,
             "valor": self.valor, "dia_vence": self.dia_vence, "telefone": self.telefone, "email": self.email,
-            "pedidos": self.pedidos, "experimenta": r.experimenta(self.id), "uso": uso.copied().unwrap_or_default(),
+            "pedidos": self.pedidos, "desconto": self.desconto,
+            "experimenta": r.experimenta(self.id), "uso": uso.copied().unwrap_or_default(),
         })
     }
 }
@@ -95,6 +97,8 @@ macro_rules! clinicas {
             "select c.id, c.slug, c.nome, k.plano_id, p.nome as plano, k.area, k.situacao, k.passo, k.aviso, \
                     k.responsavel, k.desde, k.versao, u.usuarios, u.modulos, u.usada_em, \
                     k.valor, k.dia_vence, k.telefone, k.email, \
+                    case when k.desconto_ate >= (now() at time zone 'America/Sao_Paulo')::date \
+                      then jsonb_build_object('valor', k.desconto, 'ate', k.desconto_ate, 'motivo', k.desconto_motivo) end as desconto, \
                     coalesce((select array_agg(x.modulo order by x.em) from recursos_pedidos x \
                         where x.clinica_id = c.id and x.respondido_em is null), '{}') as pedidos \
              from (select c.id, c.slug, c.nome from clinicas c join contratos k on k.clinica_id = c.id ",
@@ -149,6 +153,12 @@ pub async fn lista(State(casa): State<Casa>, _q: Quem, Busca(f): Busca<Filtro>) 
 async fn inteira(casa: &Casa, tx: &mut Tx, c: Linha) -> Resposta<Value> {
     let mut l = completas(tx, &[c], &casa.app.config.dominio_base).await?;
     Ok(l.pop().unwrap_or_default())
+}
+
+/// A clínica como a tela a conhece, para quem mudou uma parte dela em outro lugar.
+pub async fn uma_inteira(casa: &Casa, tx: &mut Tx, id: Uuid) -> Resposta<Value> {
+    let c = uma(tx, id).await?;
+    inteira(casa, tx, c).await
 }
 
 async fn uma(tx: &mut Tx, id: Uuid) -> Resposta<Linha> {

@@ -13,8 +13,6 @@ workspace = true
 nucleo.workspace = true
 axum.workspace = true
 reqwest = { workspace = true, features = ["rustls-no-provider"] }
-# A mesma conta de segredo do banco, para não trazer uma segunda.
-rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true

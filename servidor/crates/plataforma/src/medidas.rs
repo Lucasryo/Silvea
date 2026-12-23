@@ -362,6 +362,8 @@ pub async fn resumo(State(casa): State<Casa>, _q: Quem) -> Resposta<Json<Value>>
            'paradas', (select count(*) from contratos k where k.situacao = 'ativa' and not exists (select 1 from plataforma_uso_dias d \
               where d.clinica_id = k.clinica_id and d.dia > current_date - 5)), \
            'pedidos', (select count(*) from recursos_pedidos where respondido_em is null), \
+           'chamados', (select jsonb_build_object('novos_sem_dono', count(*) filter (where situacao = 'novo' and dono_id is null), \
+              'passaram_do_prazo', count(*) filter (where prazo_em < now())) from ajuda_chamados where situacao in ('novo', 'andando')), \
            'atrasadas', (select count(*) from contratos k where k.situacao in ('ativa', 'atencao', 'suspensa') \
               and k.desde < (date_trunc('month', $1::date) + interval '1 month')::date and k.dia_vence < extract(day from $1::date) \
               and not exists (select 1 from plataforma_faturas f where f.clinica_id = k.clinica_id \

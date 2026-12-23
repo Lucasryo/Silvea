@@ -1,21 +1,15 @@
 //! Para onde o alerta sai: um canal do Slack, do Discord ou qualquer endereço que receba JSON. O aviso diz o que foi e
-//! aponta para o painel. Nunca leva nome de clínica.
-//!
-//! O endereço é escolha de uma pessoa, então o servidor não confia nele: só https, só rede pública, sem seguir desvio,
-//! e fala com o mesmo número de rede que conferiu.
+//! aponta para o painel. Nunca leva nome de clínica. Quem confere o endereço é `nucleo::saida`.
 
-use std::{
-    net::{IpAddr, SocketAddr},
-    time::Duration,
-};
+use std::time::Duration;
 
 use axum::{Json, extract::State, http::StatusCode};
 use nucleo::{
     Erro, Resposta,
     erro::{Caminho, Corpo},
     novo_id,
+    saida::{self, Falha, Method, Pedido, acha, header, le_endereco, solto},
 };
-use reqwest::Url;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sqlx::types::Json as J;
@@ -52,59 +46,6 @@ fn assunto(id: Uuid) -> String {
     format!("canal/{id}")
 }
 
-fn publico(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(v) => {
-            let [a, b, c, _] = v.octets();
-            !(v.is_private()
-                || v.is_loopback()
-                || v.is_link_local()
-                || v.is_multicast()
-                || v.is_documentation()
-                || a == 0
-                || a >= 240
-                || (a == 100 && (64..128).contains(&b))
-                || (a == 192 && b == 0 && c == 0)
-                || (a == 198 && (b == 18 || b == 19)))
-        }
-        IpAddr::V6(v) => {
-            if let Some(v4) = v.to_ipv4_mapped() {
-                return publico(v4.into());
-            }
-            // Só o que é da internet aberta, e fora os que levam um número da rede de dentro embutido.
-            let s = v.segments();
-            s[0] & 0xe000 == 0x2000 && s[0] != 0x2002 && !(s[0] == 0x2001 && (s[1] < 0x200 || s[1] == 0xdb8))
-        }
-    }
-}
-
-/// Em máquina de quem desenvolve o canal pode ser o próprio computador.
-fn solto(casa: &Casa) -> bool {
-    !casa.app.config.cookie_seguro
-}
-
-fn le_endereco(t: &str, solto: bool) -> Resposta<Url> {
-    let ruim = || Erro::invalido("endereco_invalido", "Cole o endereço inteiro, começando com https.");
-    let u: Url = t.trim().parse().map_err(|_| ruim())?;
-    let serve = (u.scheme() == "https" || (solto && u.scheme() == "http"))
-        && u.host_str().is_some()
-        && u.username().is_empty()
-        && u.password().is_none()
-        && t.len() <= 600;
-    if serve { Ok(u) } else { Err(ruim()) }
-}
-
-/// Onde é, conferido. Quem conecta usa este número, e não pergunta de novo.
-async fn acha(u: &Url, solto: bool) -> Result<SocketAddr, &'static str> {
-    let host = u.host_str().unwrap_or_default().trim_matches(['[', ']']);
-    let porta = u.port_or_known_default().unwrap_or(443);
-    let mut l = tokio::time::timeout(PRAZO, tokio::net::lookup_host((host, porta)))
-        .await
-        .map_err(|_| "o endereço não foi encontrado")?
-        .map_err(|_| "o endereço não foi encontrado")?;
-    l.find(|s| solto || publico(s.ip())).ok_or("o endereço não é da internet aberta")
-}
-
 fn corpo(tipo: &str, a: &Aviso, base: &str) -> Value {
     let painel = format!("https://painel.{base}/plataforma/#alertas/{}", a.id);
     let texto = if a.fechou {
@@ -128,22 +69,22 @@ async fn fala(casa: &Casa, c: &Canal, corpo: &Value) -> Result<(), String> {
         .and_then(|k| k.abre(&assunto(c.id), &c.segredo))
         .map_err(|_| "o endereço não abriu")?;
     let endereco = String::from_utf8(endereco).map_err(|_| "o endereço não abriu")?;
-    let u = le_endereco(&endereco, solto(casa)).map_err(|_| "o endereço não serve")?;
-    let onde = acha(&u, solto(casa)).await?;
-    #[allow(deprecated)]
-    let _ = rustls::crypto::ring::default_provider().install_default();
-    let cliente = reqwest::Client::builder()
-        .timeout(PRAZO)
-        .no_proxy()
-        .redirect(reqwest::redirect::Policy::none())
-        .resolve(u.host_str().unwrap_or_default(), onde)
-        .build()
-        .map_err(|_| "o servidor não montou o pedido")?;
-    match cliente.post(u).json(corpo).send().await {
-        Ok(r) if r.status().is_success() => Ok(()),
-        Ok(r) => Err(format!("o canal respondeu {}", r.status().as_u16())),
-        Err(e) if e.is_timeout() => Err("o canal não respondeu a tempo".into()),
-        Err(_) => Err("não deu para falar com o canal".into()),
+    let u = le_endereco(&endereco, solto(&casa.app)).map_err(|_| "o endereço não serve")?;
+    let json = header::HeaderValue::from_static("application/json");
+    let p = Pedido {
+        metodo: Method::POST,
+        cabecalhos: header::HeaderMap::from_iter([(header::CONTENT_TYPE, json)]),
+        corpo: corpo.to_string().into_bytes(),
+        prazo: PRAZO,
+        le: 0,
+    };
+    match saida::manda(&casa.app, u, p).await {
+        Ok(r) if r.certo() => Ok(()),
+        Ok(r) => Err(format!("o canal respondeu {}", r.status)),
+        Err(Falha::Endereco(e)) => Err(e.into()),
+        Err(Falha::Montagem) => Err("o servidor não montou o pedido".into()),
+        Err(Falha::Demorou) => Err("o canal não respondeu a tempo".into()),
+        Err(Falha::Caiu) => Err("não deu para falar com o canal".into()),
     }
 }
 
@@ -212,8 +153,8 @@ pub async fn cria(
     if !matches!(n.tipo.as_str(), "slack" | "discord" | "outro") {
         return Err(Erro::invalido("tipo_desconhecido", "Escolha o tipo do canal."));
     }
-    let u = le_endereco(&n.endereco, solto(&casa))?;
-    acha(&u, solto(&casa))
+    let u = le_endereco(&n.endereco, solto(&casa.app))?;
+    acha(&u, solto(&casa.app), PRAZO)
         .await
         .map_err(|e| Erro::invalido("endereco_invalido", format!("Não serve: {e}.")))?;
     let texto = u.as_str();
@@ -311,35 +252,6 @@ pub async fn prova(
 mod testes {
     #![allow(clippy::unwrap_used)]
     use super::*;
-
-    #[test]
-    fn so_fala_com_a_internet_aberta() {
-        for ip in [
-            "127.0.0.1",
-            "10.77.0.2",
-            "172.17.0.1",
-            "192.168.1.1",
-            "169.254.169.254",
-            "100.64.0.1",
-            "0.0.0.0",
-            "::1",
-            "::ffff:10.0.0.1",
-            "fd00::1",
-            "fe80::1",
-            "64:ff9b::a00:1",
-            "2002:a00:1::",
-            "::",
-        ] {
-            assert!(!publico(ip.parse().unwrap()), "{ip}");
-        }
-        for ip in ["1.1.1.1", "2606:4700::1111", "::ffff:8.8.8.8"] {
-            assert!(publico(ip.parse().unwrap()), "{ip}");
-        }
-        assert!(le_endereco("https://hooks.slack.com/services/T/B/x", false).is_ok());
-        for u in ["http://hooks.slack.com/x", "ftp://x", "https://a:b@x.com/", "x"] {
-            assert!(le_endereco(u, false).is_err(), "{u}");
-        }
-    }
 
     #[test]
     fn o_aviso_diz_o_que_foi_e_aponta_o_painel() {

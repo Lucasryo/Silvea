@@ -124,21 +124,23 @@ pub struct DoMes {
     mes: Option<String>,
 }
 
-fn primeiro_dia(t: &str) -> Resposta<Date> {
+pub fn primeiro_dia(t: &str) -> Resposta<Date> {
     dia(&format!("{}-01", t.get(..7).unwrap_or_default()))
+}
+
+/// `AAAA-MM`, ou o mês de agora em Brasília.
+pub fn do_mes_ou_hoje(t: Option<&str>) -> Resposta<Date> {
+    t.map_or_else(|| Ok(hoje().replace_day(1).unwrap_or_else(|_| hoje())), primeiro_dia)
 }
 
 /// Quem paga neste mês, quanto, até quando e se já pagou. Clínica que ainda está chegando não entra.
 pub async fn do_mes(State(casa): State<Casa>, _q: Quem, Busca(f): Busca<DoMes>) -> Resposta<Json<Value>> {
-    let mes = match f.mes.as_deref() {
-        Some(m) => primeiro_dia(m)?,
-        None => hoje().replace_day(1).unwrap_or_else(|_| hoje()),
-    };
+    let mes = do_mes_ou_hoje(f.mes.as_deref())?;
     let mut tx = casa.tx().await?;
     let itens: J<Value> = sqlx::query_scalar(
         "select coalesce(jsonb_agg(x order by x.vence, x.nome), '[]') from ( \
            select c.id, c.nome, k.responsavel, k.telefone, k.email, k.situacao as contrato, p.nome as plano, \
-             coalesce(f.valor, k.valor, p.preco) as valor, k.valor is not null as combinado, \
+             coalesce(f.valor, receita_vale(c.id, ($1 + (k.dia_vence - 1))::date), k.valor, p.preco) as valor, k.valor is not null as combinado, \
              ($1 + (k.dia_vence - 1))::date as vence, coalesce(f.situacao, 'aberta') as situacao, f.em, f.como, \
              coalesce(f.versao, 0) as versao \
            from contratos k join clinicas c on c.id = k.clinica_id join planos p on p.id = k.plano_id \

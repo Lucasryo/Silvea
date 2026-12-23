@@ -236,10 +236,25 @@ async fn papel_da_plataforma_nao_le_a_clinica(dono: PgPool) {
         }
     }
     let espera = [
+        // O número, o nome e o dia de cada mudança do banco.
+        "_sqlx_migrations",
+        "ajuda_chamados",
+        "ajuda_mensagens",
         "clinicas",
         "comunicados",
         "contratos",
+        "ligacoes",
+        "ligacoes_avisos",
+        "ligacoes_calendarios",
+        "ligacoes_chaves",
+        "ligacoes_contas",
+        "ligacoes_em_uso",
+        "ligacoes_entregas",
+        "ligacoes_paradas",
+        "ligacoes_registro",
+        "limites_clinica",
         "planos",
+        "plataforma_afazeres",
         "plataforma_canais",
         "plataforma_chaves",
         "plataforma_dias",
@@ -250,21 +265,27 @@ async fn papel_da_plataforma_nao_le_a_clinica(dono: PgPool) {
         "plataforma_falhas",
         "plataforma_fatores",
         "plataforma_faturas",
+        "plataforma_gastos",
         "plataforma_historico",
         "plataforma_incidentes",
         "plataforma_incidentes_notas",
+        "plataforma_maquina",
         "plataforma_marcas",
         "plataforma_passes",
+        "plataforma_provedores",
         "plataforma_pulsos",
+        "plataforma_receita",
         "plataforma_registros",
         "plataforma_regras",
         "plataforma_reservas",
         "plataforma_rotas_horas",
+        "plataforma_saude_dias",
         "plataforma_sessoes",
         "plataforma_tarefas",
         "plataforma_uso_dias",
         "plataforma_uso_horas",
         "plataforma_usuarios",
+        "receita_passos",
         "recursos",
         "recursos_clinica",
         "recursos_pedidos",
@@ -285,6 +306,20 @@ async fn papel_da_plataforma_nao_le_a_clinica(dono: PgPool) {
         "delete from plataforma_faturas",
         "delete from plataforma_incidentes",
         "delete from plataforma_chaves",
+        "update plataforma_receita set para = 0",
+        "delete from plataforma_receita",
+        "delete from ajuda_mensagens",
+        "select checksum from _sqlx_migrations",
+        // Das ligações, contas e situação. Nunca o que passou, para onde, nem com que segredo.
+        "select segredos from ligacoes",
+        "select campos from ligacoes",
+        "select nome from ligacoes_chaves",
+        "select resumo from ligacoes_chaves",
+        "select endereco from ligacoes_avisos",
+        "select dica from ligacoes_avisos",
+        "select dados from ligacoes_entregas",
+        "select alvo_id from ligacoes_entregas",
+        "insert into plataforma_maquina (nome, numero) values ('disco_total_mb', 1)",
     ] {
         assert!(sqlx::raw_sql(sql).execute(&mut *con).await.is_err(), "{sql}");
     }
@@ -298,7 +333,20 @@ async fn papel_da_plataforma_nao_le_a_clinica(dono: PgPool) {
     .fetch_all(&mut *con)
     .await
     .unwrap();
-    assert_eq!(f, ["contas_das_clinicas", "modulos_das_clinicas", "prepara_clinica", "uso_da_clinica"]);
+    assert_eq!(
+        f,
+        [
+            "chegada_das_clinicas",
+            "contas_das_clinicas",
+            "estado_da_replica",
+            "filas_das_clinicas",
+            "ia_das_clinicas",
+            "limites_das_clinicas",
+            "modulos_das_clinicas",
+            "prepara_clinica",
+            "uso_da_clinica"
+        ]
+    );
     // E o caminho contrário: o papel das clínicas não alcança nada da plataforma.
     let mut tx = b.app.tx_da_clinica(b.casas[0].id).await.unwrap();
     assert!(sqlx::query("select * from plataforma_usuarios").fetch_optional(&mut *tx).await.is_err());

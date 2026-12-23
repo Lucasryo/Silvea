@@ -131,4 +131,6 @@ so! {
     AtendeOuCobra: Dono | Atendimento | Financeiro;
     /// O que uma clínica ganha ou perde à parte.
     AtendeOuOpera: Dono | Atendimento | Operacao;
+    /// O combinado da equipe: todos menos quem só olha.
+    Equipe: Dono | Operacao | Atendimento | Financeiro;
 }

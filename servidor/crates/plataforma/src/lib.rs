@@ -1,20 +1,32 @@
 //! O lado do Silvea: quem cria e cuida das clínicas. Vive só em `painel.<base>`, com outra sessão e outro papel no
 //! banco, que não enxerga paciente, prontuário nem agenda.
 
+mod afazeres;
+mod ajuda;
 mod alertas;
 mod auditoria;
 mod canais;
+mod chamados;
 mod chaves;
+mod chegada;
 mod clinicas;
 mod cobranca;
+mod dev;
 mod entrar;
 mod erros;
+mod estrutura;
 mod fator;
+mod financeiro;
 mod gente;
+mod ligacoes;
+mod limites;
 mod medidas;
+mod pecas;
+mod provedores;
 mod quem;
 mod recursos;
 mod registros;
+mod saude;
 mod seguranca;
 mod sistema;
 mod situacao;
@@ -28,12 +40,16 @@ use std::{sync::Arc, time::Duration};
 use axum::{
     Router,
     extract::{FromRef, Request, State},
-    middleware::Next,
+    http::Method,
+    middleware::{Next, from_fn_with_state},
     response::{IntoResponse, Response},
     routing::{delete, get, patch, post, put},
 };
 use nucleo::{App, Erro, Resposta, banco::Tx};
 use sqlx::{PgPool, postgres::PgPoolOptions};
+
+use pecas::{Prontas, Tela};
+use serde_json::Value;
 
 pub use entrar::HORAS;
 pub use quem::COOKIE;
@@ -43,6 +59,7 @@ pub use quem::COOKIE;
 pub(crate) struct Casa {
     app: App,
     banco: PgPool,
+    prontas: Prontas,
 }
 
 impl FromRef<Casa> for App {
@@ -52,6 +69,19 @@ impl FromRef<Casa> for App {
 }
 
 impl Casa {
+    fn nova(app: &App) -> Self {
+        Self { app: app.clone(), banco: banco(app), prontas: Prontas::default() }
+    }
+    /// Uma resposta cara, guardada por alguns segundos. Em máquina de quem desenvolve sai sempre a de agora.
+    async fn guarda(
+        &self,
+        t: Tela,
+        vale_s: u64,
+        faz: impl Future<Output = Resposta<Value>>,
+    ) -> Resposta<Value> {
+        let vale = if self.app.config.cookie_seguro { vale_s } else { 0 };
+        self.prontas.da(t, Duration::from_secs(vale), faz).await
+    }
     async fn tx(&self) -> Resposta<Tx> {
         Ok(self.banco.begin().await?)
     }
@@ -78,7 +108,18 @@ fn banco(app: &App) -> PgPool {
         .connect_lazy_with((*app.banco.connect_options()).clone())
 }
 
+/// Quem muda alguma coisa vê a mudança na tela seguinte, mesmo nas respostas guardadas.
+async fn renova(State(casa): State<Casa>, p: Request, segue: Next) -> Response {
+    let muda = p.method() != Method::GET;
+    let r = segue.run(p).await;
+    if muda && r.status().is_success() {
+        casa.prontas.esquece();
+    }
+    r
+}
+
 pub fn rotas(app: &App) -> Router<App> {
+    let casa = Casa::nova(app);
     Router::new()
         .route("/plataforma/entrar", post(entrar::entrar))
         .route("/plataforma/entrar/ligar", post(fator::liga))
@@ -92,6 +133,32 @@ pub fn rotas(app: &App) -> Router<App> {
         .route("/plataforma/clinicas/{id}/anotar", post(clinicas::anota))
         .route("/plataforma/clinicas/{id}/recursos", get(recursos::da_casa))
         .route("/plataforma/clinicas/{id}/recursos/{modulo}", put(recursos::da))
+        .route(
+            "/plataforma/clinicas/{id}/desconto",
+            post(financeiro::da_desconto).delete(financeiro::tira_desconto),
+        )
+        .route("/plataforma/clinicas/{id}/limites", get(limites::da_clinica).put(limites::muda_da_clinica))
+        .route("/plataforma/planos/{id}/limites", get(limites::do_plano).put(limites::muda_do_plano))
+        .route("/plataforma/limites/perto", get(limites::perto))
+        .route("/plataforma/financeiro", get(financeiro::financeiro))
+        .route("/plataforma/financeiro/movimentos", get(financeiro::movimentos))
+        .route("/plataforma/gastos", get(financeiro::gastos).post(financeiro::poe_gasto))
+        .route("/plataforma/gastos/{id}", patch(financeiro::muda_gasto).delete(financeiro::tira_gasto))
+        .route("/plataforma/implantacao", get(chegada::implantacao))
+        .route("/plataforma/implantacao/{clinica}", patch(chegada::muda))
+        .route("/plataforma/chamados", get(chamados::lista))
+        .route("/plataforma/chamados/{id}", get(chamados::um).patch(chamados::muda))
+        .route("/plataforma/chamados/{id}/mensagens", post(chamados::responde))
+        .route("/plataforma/saude-das-clinicas", get(saude::saude))
+        .route("/plataforma/tarefas-da-equipe", get(afazeres::lista).post(afazeres::poe))
+        .route("/plataforma/tarefas-da-equipe/{id}", patch(afazeres::muda).delete(afazeres::tira))
+        .route("/plataforma/provedores/{id}", get(provedores::um).put(provedores::muda))
+        .route("/plataforma/ligacoes", get(ligacoes::lista))
+        .route("/plataforma/ligacoes/{id}/parar", post(ligacoes::para))
+        .route("/plataforma/ligacoes/{id}/voltar", post(ligacoes::volta))
+        .route("/plataforma/dev", get(dev::dev))
+        .route("/plataforma/dev/entregas", get(ligacoes::entregas))
+        .route("/plataforma/estrutura", get(estrutura::estrutura))
         .route("/plataforma/recursos", get(recursos::lista))
         .route("/plataforma/recursos/{id}", get(recursos::um).put(recursos::alcanca))
         .route("/plataforma/cobranca", get(cobranca::do_mes))
@@ -131,17 +198,23 @@ pub fn rotas(app: &App) -> Router<App> {
         .route("/plataforma/leitura/erros", get(chaves::erros))
         .route("/plataforma/leitura/clinicas", get(chaves::clinicas))
         .route("/plataforma/tropeco", post(tropecos::do_painel))
-        .with_state(Casa { app: app.clone(), banco: banco(app) })
+        .layer(from_fn_with_state(casa.clone(), renova))
+        .with_state(casa)
 }
 
-/// Fica no endereço da clínica: a tela dela conta que quebrou.
+/// O que fica no endereço da clínica: a tela dela conta que quebrou, e a equipe dela pede ajuda.
 pub fn rota_do_tropeco() -> Router<App> {
-    Router::new().route("/tropeco", post(tropecos::da_clinica))
+    Router::new()
+        .route("/tropeco", post(tropecos::da_clinica))
+        .route("/ajuda", get(ajuda::lista).post(ajuda::abre))
+        .route("/ajuda/{id}", get(ajuda::um))
+        .route("/ajuda/{id}/mensagens", post(ajuda::escreve))
+        .route("/ajuda/{id}/resolvido", post(ajuda::resolve))
 }
 
 /// Fora da API e sem sessão: a página que diz se está tudo bem.
 pub fn rota_publica(app: &App) -> Router<App> {
-    let p = situacao::Pagina { casa: Casa { app: app.clone(), banco: banco(app) }, pronta: Arc::default() };
+    let p = situacao::Pagina { casa: Casa::nova(app), pronta: Arc::default() };
     Router::new().route("/situacao", get(situacao::pagina)).with_state(p)
 }
 

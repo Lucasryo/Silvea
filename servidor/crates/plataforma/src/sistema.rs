@@ -21,9 +21,9 @@ use uuid::Uuid;
 use crate::{
     Casa,
     alertas::{self, Regras, Sinal, sinal},
-    banco,
+    chamados,
     quem::Quem,
-    tropecos,
+    saude, tropecos,
 };
 
 const BATIDA: Duration = Duration::from_secs(60);
@@ -41,7 +41,7 @@ pub fn versao() -> String {
 /// Corre enquanto o servidor viver: leva os tropeços a cada poucos segundos, e a cada minuto anota a saúde e confere
 /// se algo pede alguém.
 pub async fn bate_sempre(app: App) {
-    let casa = Casa { banco: banco(&app), app };
+    let casa = Casa::nova(&app);
     let leva = async {
         loop {
             tokio::time::sleep(tropecos::LEVA).await;
@@ -73,7 +73,21 @@ async fn minuto_a_minuto(casa: &Casa) {
             anda("Fechar as contas do dia", 600, "não deu para fechar as contas do dia", fecha_dias(casa))
                 .await;
         }
+        anda(
+            "Ligar chamado ao erro",
+            60,
+            "não deu para ligar os chamados ao pedido que falhou",
+            chamados::liga(casa),
+        )
+        .await;
         if n.is_multiple_of(60) {
+            anda(
+                "Anotar a saúde das clínicas",
+                3600,
+                "não deu para anotar a saúde das clínicas",
+                saude::anota(casa),
+            )
+            .await;
             anda("Apagar medida antiga", 3600, "não deu para limpar as medidas antigas", limpa(casa)).await;
         }
         anda("Conferir os alertas", 60, "não deu para conferir os alertas", alertas::confere(casa)).await;
@@ -93,15 +107,17 @@ async fn anda(nome: &'static str, cada_s: u32, falhou: &'static str, f: impl Fut
 
 /// O que foi contado até agora, já. Ao parar, para o último minuto não se perder.
 pub async fn bate_ja(app: &App) -> Resposta<()> {
-    let casa = Casa { banco: banco(app), app: app.clone() };
+    let casa = Casa::nova(app);
     bate(&casa, &app.medidas.tira(), 0).await?;
     tropecos::guarda(&casa).await
 }
 /// O que cada minuto confere, já. Para os testes não esperarem o relógio.
 #[doc(hidden)]
 pub async fn confere_ja(app: &App) -> Resposta<()> {
-    let casa = Casa { banco: banco(app), app: app.clone() };
+    let casa = Casa::nova(app);
     fecha_dias(&casa).await?;
+    chamados::liga(&casa).await?;
+    saude::anota(&casa).await?;
     alertas::confere(&casa).await
 }
 
@@ -234,6 +250,7 @@ async fn limpa(casa: &Casa) -> Resposta<()> {
         "delete from plataforma_falhas where hora < now() - interval '30 days'",
         "delete from plataforma_uso_horas where hora < now() - interval '60 days'",
         "delete from plataforma_uso_dias where dia < current_date - 400",
+        "delete from plataforma_saude_dias where dia < current_date - 400",
     ] {
         sqlx::query(sql).execute(&mut *tx).await?;
     }

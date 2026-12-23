@@ -220,6 +220,21 @@ async fn casas(tx: &mut Tx, so: Option<Uuid>) -> Resposta<Vec<Uma>> {
     Ok(l)
 }
 
+/// De cada clínica, quantos recursos estão ligados e quantos ela alcança. A base do sistema, que todas têm, não conta.
+pub async fn usados(tx: &mut Tx) -> Resposta<HashMap<Uuid, (i64, i64)>> {
+    let l = casas(tx, None).await?;
+    let r = Regua::le(tx, None).await?;
+    Ok(l.iter()
+        .map(|c| {
+            let a = r.ajustes(c.id, &c.plano_id, &c.mudou);
+            let escolhas = || de_todos().filter(|m| m.padrao != Padrao::Fixo);
+            let usa = escolhas().filter(|m| modulos::funciona(&a, m)).count();
+            let pode = escolhas().filter(|m| a.get(m.id).and_then(|a| a.fora).is_none()).count();
+            (c.id, (i64::try_from(usa).unwrap_or(0), i64::try_from(pode).unwrap_or(0)))
+        })
+        .collect())
+}
+
 fn de_todos() -> impl Iterator<Item = &'static Modulo> {
     MODULOS.iter().filter(|m| m.padrao != Padrao::EmBreve)
 }
