@@ -73,7 +73,7 @@ class Janela(context: Context, private val casa: Casa, private val endereco: End
                 if (principal) m.data?.let { ouve(it, proxy) }
             }
         }
-        loadUrl(endereco.raiz + "/hoje")
+        loadUrl(endereco.raiz + "/")
     }
 
     private fun ouve(texto: String, proxy: JavaScriptReplyProxy) {

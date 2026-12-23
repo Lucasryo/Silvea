@@ -39,6 +39,10 @@ class CaminhoTeste {
         return o
     }
     private fun toca(s: BySelector, espera: Long = 30_000) = acha(s, espera).click()
+    /** Num dia curto tudo cabe e não há o que rolar. */
+    private fun rolaAte(s: BySelector, para: Direction) {
+        if (celular.wait(Until.hasObject(s), 3_000) != true) acha(By.scrollable(true)).scrollUntil(para, Until.hasObject(s))
+    }
     private val entrar = By.text("Entrar").clazz("android.widget.Button")
     private val dia = By.textContains("pela frente")
     private val continuar = By.descStartsWith("Continuar com")
@@ -52,6 +56,7 @@ class CaminhoTeste {
 
         // A entrada é a tela de sempre.
         acha(entrar, 60_000)
+        assertTrue("quem abre pela primeira vez não volta para lugar nenhum", !celular.hasObject(By.textStartsWith("Entre de novo")))
         val campos = celular.findObjects(By.clazz("android.widget.EditText"))
         campos[0].text = "marina@lumiar.exemplo"
         campos[1].text = "silvea-exemplo"
@@ -65,7 +70,7 @@ class CaminhoTeste {
 
         // Tudo de Hoje e de volta, pelo gesto de voltar do aparelho.
         val tudo = By.text("Ver tudo de hoje")
-        acha(By.scrollable(true)).scrollUntil(Direction.DOWN, Until.hasObject(tudo))
+        rolaAte(tudo, Direction.DOWN)
         toca(tudo)
         acha(By.textContains("Seu dia"))
         foto("tudo-de-hoje")
@@ -73,7 +78,7 @@ class CaminhoTeste {
         acha(dia)
 
         // Atender abre a consulta de verdade.
-        if (!celular.hasObject(continuar)) acha(By.scrollable(true)).scrollUntil(Direction.UP, Until.hasObject(continuar))
+        rolaAte(continuar, Direction.UP)
         toca(continuar)
         acha(By.textStartsWith("Encerrar"), 60_000)
         foto("consulta-abrindo")
