@@ -11,6 +11,8 @@ workspace = true
 
 [dependencies]
 nucleo.workspace = true
+# O timbre da clínica na pasta e na etiqueta.
+assinatura.workspace = true
 papel.workspace = true
 axum.workspace = true
 serde.workspace = true
