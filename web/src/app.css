@@ -628,7 +628,7 @@ button.carta:hover:not(:disabled) {
 }
 /* Celular deitado: sobra pouca altura, e o que gruda come a tela e esconde o próprio fim. Só o cabeçalho e o menu ficam. */
 @media (max-height: 560px) {
-  main :is(aside, .preso, .topo, .lado, footer):not(dialog *) {
+  main :is(aside, .preso, .topo, .lado, footer):not(dialog, dialog *) {
     position: static !important;
   }
 }
