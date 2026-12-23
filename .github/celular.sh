@@ -53,9 +53,9 @@ passo prepara
 # Logo depois de ligar, a conversa ainda cai uma vez ou outra: tenta de novo.
 teima() { for _ in 1 2 3 4 5; do "$@" && return; sleep 4; adb wait-for-device; done; return 1; }
 # Em português e no fuso das clínicas de exemplo. Trocar a língua reinicia o Android: feito aqui, com espera, ele não reinicia no meio do teste.
-teima adb root
-sleep 3
-adb wait-for-device
+# O aparelho reinicia a conversa para virar administrador, e às vezes responde antes de virar.
+vira_root() { adb root; sleep 3; adb wait-for-device; [ "$(adb shell id -u | tr -d '\r')" = 0 ]; }
+teima vira_root
 teima adb shell "setprop persist.sys.locale pt-BR; setprop sys.boot_completed 0; stop; start"
 espera_ligar
 sleep 5

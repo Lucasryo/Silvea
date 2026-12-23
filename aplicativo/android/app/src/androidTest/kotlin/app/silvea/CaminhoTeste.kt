@@ -102,6 +102,8 @@ class CaminhoTeste {
         if (celular.wait(Until.hasObject(By.text("Imprimir a agenda")), 8_000) != true) toca(By.textStartsWith("Ver: "))
         toca(By.text("Imprimir a agenda"))
         toca(By.text("Abrir, imprimir ou guardar").enabled(true), 60_000)
+        // Com a máquina sem fôlego, o toque vira toque longo: o botão ganha o foco e não abre.
+        if (celular.wait(Until.hasObject(By.textContains("folha")), 20_000) != true) toca(By.text("Abrir, imprimir ou guardar"))
         acha(By.textContains("folha"), 60_000)
         acha(By.text("Imprimir"))
         foto("papel")
