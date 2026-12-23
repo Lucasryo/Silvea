@@ -48,7 +48,7 @@
 
 {#if f}
   {#if f.junto_de}<p class="faixa">Esta ficha foi juntada à de {f.junto_de.nome}. <a href="/pacientes/{f.junto_de.id}">Abrir a que ficou</a></p>
-  {:else if f.falecido_em}<p class="faixa">Falecimento em {diaCheio(f.falecido_em)}. Nenhuma mensagem sai para esta ficha.{#if edita} <button class="trecho" onclick={(e) => (pop = { q: 'situacao', de: origemDe(e) })}>Corrigir</button>{/if}</p>
+  {:else if f.falecido_em}<p class="faixa">Falecimento em {diaCheio(f.falecido_em)}. Nenhuma mensagem sai para esta ficha.{#if edita && !pal.bicho} <button class="trecho" onclick={(e) => (pop = { q: 'situacao', de: origemDe(e) })}>Corrigir</button>{/if}</p>
   {:else if !f.ativo}<p class="faixa">Esta ficha está parada.{#if edita} <button class="trecho" onclick={(e) => (pop = { q: 'situacao', de: origemDe(e) })}>Voltar a usar</button>{/if}</p>{/if}
   {#if menor.length && edita}
     <button class="chama carta sobe" onclick={(e) => (pop = { q: 'responsavel', faltam: menor, de: origemDe(e) })}><span class="cresce"><b>{primeiro(nome)} tem {anos(f.idade)}. Quem responde?</b><small>Falta {lista(menor.map(nomeDoCampo))}. Sai no termo e na nota.</small></span></button>

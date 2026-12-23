@@ -38,6 +38,7 @@ const ASSUNTOS: [(&str, &[&str]); 7] = [
             "criou_clinica",
             "trocou_senha_inicial",
             "mudou_contrato",
+            "mudou_areas",
             "anotou",
             "avisou",
             "recolheu_aviso",

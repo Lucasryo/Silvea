@@ -10,9 +10,11 @@
   import type { Vez } from './tipos';
 
   /** Chegar, esperar e ser chamado. Dos outros, só quantos são. */
-  const { clinica, nome, inicial, onadianta, onrevisa, onmuda }: { clinica: Clinica; nome: string; inicial: Vez; onadianta?: (() => void) | undefined; onrevisa?: (() => void) | undefined; onmuda?: (v: Vez) => void } = $props();
+  const { clinica, nome, animal = '', ato = 'consulta', minutos = 2, inicial, onadianta, onrevisa, onmuda }: { clinica: Clinica; nome: string; /** De quem é a vez, quando quem lê é o tutor. */ animal?: string; ato?: 'consulta' | 'sessão'; /** Quanto leva a conversa. */ minutos?: number; inicial: Vez; onadianta?: (() => void) | undefined; onrevisa?: (() => void) | undefined; onmuda?: (v: Vez) => void } = $props();
   // svelte-ignore state_referenced_locally
   let v = $state.raw(inicial);
+  /** O tutor pode ainda não ter dito o nome. */
+  const ei = $derived(nome && `, ${nome}`);
   let indo = $state(false);
   let erro = $state('');
   // svelte-ignore state_referenced_locally
@@ -98,31 +100,31 @@
 {#key v.situacao}
   <div class="corpo" aria-live="polite">
     {#if vez}
-      <div class="sobe"><p class="diz">{nome},</p><h1 class="grande">é a sua vez.</h1>{#if v.chamado?.sala}<p class="sala">{v.chamado.sala}</p>{/if}<p class="diz">{alta(quem(v.profissional))} espera você.</p></div>
+      <div class="sobe">{#if animal}<h1 class="grande">É a vez de {animal}.</h1>{:else}<p class="diz">{nome},</p><h1 class="grande">é a sua vez.</h1>{/if}{#if v.chamado?.sala}<p class="sala">{v.chamado.sala}</p>{/if}<p class="diz">{alta(quem(v.profissional))} espera {animal ? 'vocês' : 'você'}.</p></div>
     {:else if v.situacao === 'chegou'}
       <div class="sobe">
-        <p class="diz">Que bom que você chegou, {nome}.</p>
+        <p class="diz">Que bom que você chegou{ei}.</p>
         <h1 class="grande">{#if (v.posicao ?? 1) <= 1}A próxima vez é sua.{:else if v.posicao === 2}Tem uma pessoa na sua frente.{:else}Tem {v.posicao! - 1} pessoas na sua frente.{/if}</h1>
         {#if frente}<p class="fila" aria-hidden="true">{#each { length: Math.min(frente, 8) }, i (i)}<i out:some></i>{/each}<b>você</b></p>{/if}
         <p class="diz">{#if v.previsao}Devemos chamar perto das <b>{h(v.previsao)}</b>.{' '}{/if}Seu horário é às {h(v.inicio)}, com {quem(v.profissional)}.</p>
       </div>
       <div class="depois sobe" style:--i={3}>
-        {#if onadianta}<h2>Enquanto isso</h2><button class="passo" onclick={onadianta}><span class="cresce"><b>Adiantar a conversa</b><span class="apoio">Conte como você está, em 2 minutos</span></span></button>
+        {#if onadianta}<h2>Enquanto isso</h2><button class="passo" onclick={onadianta}><span class="cresce"><b>Adiantar a conversa</b><span class="apoio">Conte como {animal || 'você'} está, em {minutos} minutos</span></span></button>
         {:else if onrevisa}<button class="passo" onclick={onrevisa}><span class="cresce"><b>Ver minhas respostas</b></span></button>{/if}
         <p class="apoio">Pode deixar esta tela aberta: ela avisa quando for a sua vez. Precisa de ajuda? Fale com a recepção.</p>
       </div>
     {:else if v.situacao === 'finalizado'}
-      <div class="sobe"><h1>Consulta feita, {nome}.</h1><p class="diz">Obrigado por vir. Ficou alguma dúvida? Fale com a {clinica.nome}.</p></div>
+      <div class="sobe"><h1>{alta(ato)} feita{ei}.</h1><p class="diz">Obrigado por vir. Ficou alguma dúvida? Fale com a {clinica.nome}.</p></div>
     {:else if v.situacao === 'cancelado'}
       <div class="sobe">
         <h1 class="grande">{v.pode_voltar ? 'Tudo bem, desmarcamos.' : 'Este horário foi desmarcado.'}</h1>
-        <p class="diz">{#if v.quer_outro}A {clinica.nome} já sabe que você quer outro dia, e chama você para combinar.{:else if v.pode_voltar}Obrigado por avisar, {nome}. Outra pessoa pode usar este horário.{:else}Fale com a {clinica.nome} para marcar outro.{/if}</p>
+        <p class="diz">{#if v.quer_outro}A {clinica.nome} já sabe que você quer outro dia, e chama você para combinar.{:else if v.pode_voltar}Obrigado por avisar{ei}. Outra pessoa pode usar este horário.{:else}Fale com a {clinica.nome} para marcar outro.{/if}</p>
       </div>
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
       {#if v.pode_voltar}<div class="chao"><button class="bt todo" disabled={indo} onclick={() => presenca('vou')}>Mudei de ideia, eu vou</button><p class="apoio">Era {diaFalado(dia, hoje)}, às {h(v.inicio)}. Vale enquanto ninguém ficar com ele.</p></div>{/if}
     {:else}
       <div class="sobe">
-        <p class="diz">Oi, {nome}. É {diaFalado(dia, hoje)},</p>
+        <p class="diz">Oi{ei}. {animal ? `${animal} vem` : 'É'} {diaFalado(dia, hoje)},</p>
         <h1 class="grande">{h(v.inicio)}</h1>
         <p class="diz">{v.tipo} com {quem(v.profissional)}. Reserve {tempo(v.duracao_min)}.</p>
         {#if v.preparo}<p class="preparo sobe" style:--i={1}><b>Para esse dia</b>{v.preparo}</p>{/if}

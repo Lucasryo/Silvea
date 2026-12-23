@@ -8,7 +8,7 @@
    * O dia numa barra só, feita das refeições: cada pedaço é uma, do tamanho da caloria dela, e a marca é a meta.
    * Passar por cima de um pedaço acende a refeição na mesa, e o contrário também.
    */
-  const { m, vez, onvez, onmeta }: { m: Mesa; vez: string; onvez: (id: string) => void; onmeta: (de: Origem) => void } = $props();
+  const { m, vez, onvez, onmeta }: { m: Mesa; vez: string; onvez: (id: string) => void; onmeta?: ((de: Origem) => void) | undefined } = $props();
   const kcal = $derived(m.dia.v['kcal'] ?? 0);
   const meta = $derived(m.meta?.kcal ?? null);
   const teto = $derived(Math.max(1, kcal, (meta ?? 0) * 1.08));
@@ -22,7 +22,7 @@
   <div class="miolo">
     <div class="kcal">
       <p class="valor">{escreve(kcal, 0)}<small>{meta ? `de ${escreve(meta, 0)} kcal` : 'kcal no dia'}</small></p>
-      <p class="falta" aria-live="polite">{#if falta === null}{#if m.edita}<button class="trecho" onclick={(e) => onmeta(origemDe(e))}>Escrever a meta</button>{/if}{:else if Math.abs(falta) <= Math.max(20, meta! * 0.02)}Na meta{:else}{falta > 0 ? `Faltam ${escreve(falta, 0)}` : `Passou ${escreve(-falta, 0)}`}{/if}</p>
+      <p class="falta" aria-live="polite">{#if falta === null}{#if m.edita && onmeta}<button class="trecho" onclick={(e) => onmeta(origemDe(e))}>Escrever a meta</button>{/if}{:else if Math.abs(falta) <= Math.max(20, meta! * 0.02)}Na meta{:else}{falta > 0 ? `Faltam ${escreve(falta, 0)}` : `Passou ${escreve(-falta, 0)}`}{/if}</p>
     </div>
     <div class="barra" role="img" aria-label={m.refeicoes.map((r) => `${r.nome}: ${escreve(m.porRefeicao.get(r.id)?.['kcal'] ?? 0, 0)} kcal`).join(', ')}>
       {#each m.refeicoes as r, i (r.id)}{const k = $derived(m.porRefeicao.get(r.id)?.['kcal'] ?? 0)}<!-- svelte-ignore a11y_no_static_element_interactions --><span class={{ vez: vez === r.id, some: vez && vez !== r.id }} style:width="{(k / teto) * 100}%" style:--i={i} onpointerenter={() => onvez(r.id)} onpointerleave={() => onvez('')}>{#if k / teto > 0.09}<em>{r.nome}</em>{/if}</span>{/each}
@@ -36,7 +36,7 @@
       <div class="mais"><dt>Sódio</dt><dd><b>{m.dia.v['sodio'] === undefined && come ? '' : escreve(m.dia.v['sodio'] ?? 0, 0)}</b><small>{m.dia.v['sodio'] === undefined && come ? 'sem dado' : 'mg'}</small></dd></div>
     </dl>
   </div>
-  {#if sem.length || (m.edita && meta)}<p class="rodape">{#if sem.length}<span>A fonte não mediu {dizSem}. A soma conta sem isso.</span>{/if}{#if m.edita && meta}<button class="bt link" onclick={(e) => onmeta(origemDe(e))}>Mudar a meta</button>{/if}</p>{/if}
+  {#if sem.length || (m.edita && meta && onmeta)}<p class="rodape">{#if sem.length}<span>A fonte não mediu {dizSem}. A soma conta sem isso.</span>{/if}{#if m.edita && meta && onmeta}<button class="bt link" onclick={(e) => onmeta(origemDe(e))}>Mudar a meta</button>{/if}</p>{/if}
 </section>
 
 <style>

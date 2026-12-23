@@ -8,11 +8,11 @@
   import type { Internado } from '../tipos';
 
   /** Internar ou mudar: quem, onde, por quê, e o que fazer de quantas em quantas horas. */
-  interface Props { x?: Internado | null; box?: string; livres: string[]; de: Origem; onfecha: () => void; onpronto: (x: Internado) => void }
-  const { x = null, box: comeca = '', livres, de, onfecha, onpronto }: Props = $props();
+  interface Props { x?: Internado | null; box?: string; paciente?: { id: string; nome: string } | null; livres: string[]; de?: Origem | undefined; onfecha: () => void; onpronto: (x: Internado) => void }
+  const { x = null, box: comeca = '', paciente = null, livres, de, onfecha, onpronto }: Props = $props();
   const id = uuid7();
   // svelte-ignore state_referenced_locally
-  let quem = $state.raw<{ id: string; nome: string } | null>(x ? x.paciente : null);
+  let quem = $state.raw<{ id: string; nome: string } | null>(x ? x.paciente : paciente);
   // svelte-ignore state_referenced_locally
   let box = $state(x?.box ?? comeca);
   // svelte-ignore state_referenced_locally
@@ -52,7 +52,7 @@
 <Pop titulo={x ? `${x.paciente.nome}, ${x.box}` : 'Internar'} {de} tipo="gaveta" largura={480} {onfecha}>
   {#snippet children(fecha)}
     <form class="pilha" onsubmit={(e) => guarda(e, fecha)}>
-      {#if !x}<AchaPaciente escolhido={quem} onescolhe={(p) => (quem = p && { id: p.id, nome: p.nome_social ?? p.nome })} foco />{/if}
+      {#if !x && !paciente}<AchaPaciente escolhido={quem} onescolhe={(p) => (quem = p && { id: p.id, nome: p.nome_social ?? p.nome })} foco />{/if}
       <div class="campo"><label for="box-{id}">Box</label><input id="box-{id}" class="entrada" bind:value={box} maxlength="40" autocomplete="off" />
         {#if livres.length}<div class="linha quebra">{#each livres as b (b)}<button type="button" class="pilula" aria-pressed={box === b} onclick={() => (box = b)}>{b}</button>{/each}</div>{/if}</div>
       <label class="campo"><span>Por que fica</span><textarea class="entrada" rows="2" bind:value={motivo} maxlength="500"></textarea></label>

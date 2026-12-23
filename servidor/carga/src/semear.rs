@@ -169,7 +169,7 @@ pub async fn semear(o: &Opcoes) -> Resultado<()> {
 
     let mut con = PgConnection::connect_with(&opcoes).await?;
     let de_verdade: i64 = sqlx::query_scalar(
-        "select count(*) from clinicas where slug not in ('lumiar', 'aroeira') and slug !~ '^carga-[0-9]{3}$'",
+        "select count(*) from clinicas where slug not in ('lumiar', 'aroeira', 'quintal', 'horta', 'vertice', 'ipe', 'alva') and slug !~ '^carga-[0-9]{3}$'",
     )
     .fetch_one(&mut con)
     .await?;

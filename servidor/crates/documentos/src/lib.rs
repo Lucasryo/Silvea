@@ -7,6 +7,7 @@
 mod avisos;
 mod chegada;
 mod consentimentos;
+mod de_que_area;
 mod desfazer;
 mod documentos;
 pub mod links;
@@ -14,9 +15,12 @@ mod lote;
 mod modelos;
 mod opiniao;
 mod paciente;
+mod para_casa;
 pub mod porta;
+mod perguntas;
 mod preconsulta;
 mod presenca;
+mod prontos;
 pub mod resumo;
 mod texto;
 
@@ -42,6 +46,8 @@ pub fn rotas() -> Router<App> {
         .route("/p/documento/assinar", post(paciente::assina))
         .route("/p/opiniao", post(opiniao::responde))
         .route("/p/orcamento/resposta", post(paciente::responde))
+        .route("/p/para-casa/marcar", post(para_casa::marca))
+        .route("/p/para-casa/desmarcar", post(para_casa::desmarca))
         .layer(map_response(nao_guarda));
     Router::new()
         .route("/documentos", get(documentos::lista).post(documentos::cria))

@@ -141,7 +141,7 @@ async fn o_contato_do_tutor_vale_para_todos_os_animais(dono: PgPool) {
     let thor = l["itens"].as_array().unwrap().iter().find(|x| x["paciente_id"] == a["paciente_id"]).unwrap();
     assert_eq!(
         *thor,
-        json!({ "paciente_id": a["paciente_id"], "especie": "cao", "raca": "Labrador",
+        json!({ "paciente_id": a["paciente_id"], "especie": "cao", "raca": "Labrador", "obito": null,
             "tutor": { "id": t["id"], "nome": "Joana Prado Lima", "telefone": "(19) 95555-0202" } })
     );
     assert_eq!(b.pede(1, R, "GET", &ids, None).await.1["itens"], json!([]));

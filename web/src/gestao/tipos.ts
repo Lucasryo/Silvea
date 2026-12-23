@@ -1,4 +1,6 @@
 /** O contrato de docs/API-GESTAO.md em tipos, da operação à plataforma. Mudou lá, muda aqui. */
+import type { Jeito } from '../areas/sistemas';
+import type { AreaId } from '../areas/tipos';
 import type { Cargo, Centavos, Dia, Id, Instante } from '../nucleo/tipos';
 
 export interface Alguem { id: Id; nome: string }
@@ -131,7 +133,10 @@ export interface ClinicaDaPlataforma {
   nome: string;
   slug: string;
   endereco: string;
+  /** A especialidade, em texto livre. O tipo de sistema é `areas`. */
   area: string | null;
+  /** O tipo de sistema, a principal primeiro, e como a casa trabalha. Versão zero é quem ninguém escolheu. */
+  areas: { ids: AreaId[]; jeito: Jeito; versao: number };
   situacao: SituacaoClinica;
   passo: number;
   aviso: string | null;

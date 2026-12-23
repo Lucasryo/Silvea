@@ -33,6 +33,12 @@ it('o convite leva endereço, e-mail e senha, sem travessão', () => {
   for (const x of ['Sofia, ', 'https://ipe.exemplo', 'sofia@ipe.exemplo', 'ab12-cd34']) expect(t).toContain(x);
   expect(t).not.toMatch(/[—–]/);
 });
+it('a troca de tipo se lê como se fala', () => {
+  const r = (detalhe: Record<string, unknown>) => conta({ id: '1', quando: '', acao: 'mudou_areas', quem: '', clinica: null, detalhe }, []);
+  expect(r({ de: ['medica'], para: ['nutricao'], jeito_de: 'equipe', jeito: 'equipe' })).toBe('trocou o sistema de clínica médica para nutrição');
+  expect(r({ de: ['nutricao'], para: ['nutricao'], jeito_de: 'equipe', jeito: 'sozinho' })).toBe('disse que ela trabalha sozinha, sem recepção');
+  expect(r({ de: ['medica'], para: ['medica'], jeito_de: 'equipe', jeito: 'equipe' })).toBe('confirmou o sistema de clínica médica');
+});
 it('o histórico diz só o que mudou', () => {
   const r = (acao: string, detalhe: Record<string, unknown>) => ({ id: '1', quando: '', acao, quem: '', clinica: null, detalhe });
   const planos = [{ id: 'a', nome: 'Um', preco: 1, usuarios_ate: 1, fora: [], versao: 1 }, { id: 'b', nome: 'Dois', preco: 1, usuarios_ate: 9, fora: [], versao: 1 }];

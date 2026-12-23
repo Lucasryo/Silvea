@@ -22,9 +22,21 @@ async fn rotas(b: &apoio::Banca) -> Vec<(&'static str, String, Value, &'static s
     let s =
         id(&certo(b, "POST", &format!("/pacientes/{p}/sigilosas"), json!({ "texto": "Só eu leio" })).await);
     let a = id(&certo(b, "POST", &format!("/pacientes/{p}/aplicacoes"), mapa.clone()).await);
+    let casa = json!({ "nome": "Ombro em casa", "itens": [{ "tipo": "fazer", "nome": "Pêndulo" }] });
+    let prog = id(&certo(b, "POST", &format!("/pacientes/{p}/para-casa"), casa.clone()).await);
+    let fechado = id(&certo(b, "POST", &format!("/pacientes/{p}/para-casa"), casa.clone()).await);
+    certo(b, "POST", &format!("/para-casa/{fechado}/encerrar"), json!({ "versao": 1 })).await;
+    let modelo = id(&certo(b, "POST", "/para-casa/modelos", casa.clone()).await);
+    let meta = json!({ "nome": "Levantar o braço", "alvo": 160 });
+    let m = id(&certo(b, "POST", &format!("/tratamentos/{t}/metas"), meta.clone()).await);
+    let com = certo(b, "POST", &format!("/tratamentos/metas/{m}/passos"), json!({ "valor": 90 })).await;
+    let medida = id(&com["passos"][0]);
     let versao = json!({ "versao": 1 });
-    let (f, vac, ses, sig, map) =
-        ("modelos_especialidade", "vacinas", "sessoes_fisio", "nota_sigilosa", "mapa_aplicacao");
+    let desenho = json!({ "versao": 0, "pessoas": [], "lacos": [] });
+    certo(b, "PUT", &format!("/pacientes/{p}/relacoes"), desenho).await;
+    let rel = "mapa_relacoes";
+    let (f, vac, ses, sig, map, cas) =
+        ("modelos_especialidade", "vacinas", "sessoes_fisio", "nota_sigilosa", "mapa_aplicacao", "para_casa");
     let com_versao = |mut v: Value| {
         v["versao"] = 1.into();
         v
@@ -45,11 +57,28 @@ async fn rotas(b: &apoio::Banca) -> Vec<(&'static str, String, Value, &'static s
         ("PATCH", format!("/tratamentos/{t}"), json!({ "versao": 2, "total": 12 }), ses),
         ("POST", format!("/tratamentos/{t}/sessoes"), json!({ "como": "feita" }), ses),
         ("DELETE", format!("/tratamentos/{t}/sessoes/{sessao}"), json!({}), ses),
+        ("GET", format!("/tratamentos/{t}/metas"), json!({}), ses),
+        ("POST", format!("/tratamentos/{t}/metas"), meta, ses),
+        ("PATCH", format!("/tratamentos/metas/{m}"), json!({ "versao": 2, "alvo": 170 }), ses),
+        ("POST", format!("/tratamentos/metas/{m}/passos"), json!({ "valor": 95 }), ses),
+        ("DELETE", format!("/tratamentos/metas/{m}/passos/{medida}"), json!({}), ses),
+        ("GET", format!("/pacientes/{p}/para-casa"), json!({}), cas),
+        ("GET", format!("/para-casa/{prog}/registros"), json!({}), cas),
+        ("POST", format!("/pacientes/{p}/para-casa"), casa.clone(), cas),
+        ("PUT", format!("/para-casa/{prog}"), com_versao(casa), cas),
+        ("POST", format!("/para-casa/{prog}/encerrar"), versao.clone(), cas),
+        ("POST", format!("/para-casa/{fechado}/retomar"), json!({ "versao": 2 }), cas),
+        ("DELETE", format!("/para-casa/modelos/{modelo}"), json!({}), cas),
         ("GET", format!("/pacientes/{p}/sigilosas"), json!({}), sig),
         ("GET", format!("/sigilosas/{s}"), json!({}), sig),
         ("POST", format!("/pacientes/{p}/sigilosas"), json!({ "texto": "Outra" }), sig),
         ("PUT", format!("/sigilosas/{s}"), json!({ "versao": 1, "texto": "Mudei" }), sig),
         ("DELETE", format!("/sigilosas/{s}"), versao, sig),
+        ("GET", format!("/pacientes/{p}/relacoes"), json!({}), rel),
+        ("PUT", format!("/pacientes/{p}/relacoes"), json!({ "versao": 1, "pessoas": [], "lacos": [], "nota": "Outra" }), rel),
+        ("GET", format!("/pacientes/{p}/entre-sessoes"), json!({}), ""),
+        ("GET", format!("/pacientes/{p}/relacoes/versoes"), json!({}), rel),
+        ("GET", format!("/pacientes/{p}/relacoes/versoes/{hoje}"), json!({}), rel),
         ("GET", format!("/pacientes/{p}/aplicacoes"), json!({}), map),
         ("POST", format!("/pacientes/{p}/aplicacoes"), mapa.clone(), map),
         ("PUT", format!("/aplicacoes/{a}"), com_versao(mapa), map),
@@ -80,12 +109,14 @@ async fn vizinho_nao_acha_nada_e_nada_muda(dono: PgPool) {
             Gerencia,
             "PUT",
             &format!("/profissionais/{}/area", b.casas[0].profissional),
-            Some(json!({ "area": "fono" })),
+            Some(json!({ "area": "medica" })),
         )
         .await;
     assert_eq!(r.0, S::NOT_FOUND);
     assert_eq!(b.foto(0).await, antes);
-    for rota in ["/vacinas/vencendo", "/tratamentos/acabando"] {
+    let r = b.pede(1, Profissional, "GET", "/para-casa/modelos", None).await;
+    assert_eq!((r.0, &r.1["itens"]), (S::OK, &json!([])));
+    for rota in ["/vacinas/vencendo", "/tratamentos/acabando", "/tratamentos"] {
         let r = b.pede(1, Recepcao, "GET", rota, None).await;
         assert_eq!((r.0, &r.1["itens"]), (S::OK, &json!([])), "{rota}");
     }
@@ -113,8 +144,6 @@ async fn cargo_sem_prontuario_nao_passa(dono: PgPool) {
     let rota = format!("/vacinas/{}", r.1["id"].as_str().unwrap());
     let r = b.pede(0, Enfermagem, "DELETE", &rota, Some(json!({ "versao": r.1["versao"] }))).await;
     assert!(r.0.is_success(), "{}", r.1);
-    let r = b.pede(0, Profissional, "PUT", "/areas", Some(json!({ "areas": ["fono"], "versao": 0 }))).await;
-    assert_eq!(codigo(&r), (403, "sem_acesso"));
     let rota = format!("/profissionais/{}/area", b.casas[0].profissional);
     let r = b.pede(0, Profissional, "PUT", &rota, Some(json!({ "area": "fono" }))).await;
     assert_eq!(codigo(&r), (403, "sem_acesso"));
@@ -129,6 +158,8 @@ async fn modulo_desligado_some_com_as_rotas_e_guarda_o_que_havia(dono: PgPool) {
         ("GET", "/fichas".into(), json!({}), "modelos_especialidade"),
         ("GET", "/vacinas/vencendo".into(), json!({}), "vacinas"),
         ("GET", "/tratamentos/acabando".into(), json!({}), "sessoes_fisio"),
+        ("GET", "/tratamentos".into(), json!({}), "sessoes_fisio"),
+        ("GET", "/para-casa/modelos".into(), json!({}), "para_casa"),
         ("GET", format!("/tratamentos/na-agenda?de={hoje}&ate={hoje}"), json!({}), "sessoes_fisio"),
         ("GET", format!("/pacientes/{}/vacinas/papel", b.casas[0].paciente), json!({}), "vacinas"),
     ]);
@@ -142,7 +173,7 @@ async fn modulo_desligado_some_com_as_rotas_e_guarda_o_que_havia(dono: PgPool) {
         }
     }
     assert_eq!(conta(&b, "select count(*) from sigilosas").await, antes);
-    // Escolher as áreas não depende de módulo.
+    // Ler as áreas não depende de módulo.
     assert_eq!(quem_atende(&b, "GET", "/areas", json!({})).await.0, S::OK);
 }
 

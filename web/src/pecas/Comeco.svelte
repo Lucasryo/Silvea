@@ -10,7 +10,7 @@
   interface Props { titulo: string; texto: string; erro?: string; onescolhe: (p: { id: string; nome: string }, compromisso_id: string | null) => void }
   const { titulo, texto, erro = '', onescolhe }: Props = $props();
   const ORDEM = ['atendimento', 'chegou', 'finalizado', 'confirmado', 'marcado'];
-  const JA = { atendimento: 'Em atendimento agora', chegou: 'Na recepção', finalizado: 'Consulta encerrada' } as Record<string, string>;
+  const JA = { atendimento: 'Em atendimento agora', chegou: pal.Espera, finalizado: `${pal.Ato} encerrada` } as Record<string, string>;
   const meu = $derived(sessao.eu?.usuario.profissional_id);
   const deHoje = $derived(
     agenda

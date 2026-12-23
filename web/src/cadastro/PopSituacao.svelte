@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { recado } from '../nucleo/api';
   import { sessao } from '../nucleo/sessao.svelte';
   import { primeiro } from '../nucleo/texto';
@@ -34,7 +35,7 @@
       {#if parada}<button class="bt tinta todo" data-foco disabled={indo} onclick={() => faz({ ativo: true, falecido_em: null }, 'A ficha voltou a ser usada.', fecha)}>Voltar a usar</button>
       {:else}
         <button class="pilula" aria-pressed={quer === 'parar'} onclick={() => (quer = 'parar')}>Não vem mais à clínica</button>
-        <button class="pilula" aria-pressed={quer === 'falecimento'} onclick={() => (quer = 'falecimento')}>Faleceu</button>
+        {#if pal.bicho}<p class="apoio">Se o animal morreu, registre o óbito no menu da ficha: os horários e os lembretes param juntos.</p>{:else}<button class="pilula" aria-pressed={quer === 'falecimento'} onclick={() => (quer = 'falecimento')}>Faleceu</button>{/if}
         {#if quer === 'falecimento'}<label class="campo surge"><span>Dia do falecimento</span><input class="entrada" type="date" max={sessao.hoje} bind:value={dia} /></label><p class="apoio">As mensagens param. Confira se há horário marcado.</p>{/if}
         <button class="bt tinta todo" disabled={indo || !quer || (quer === 'falecimento' && !dia)} onclick={() => faz(quer === 'parar' ? { ativo: false } : { falecido_em: dia }, 'Ficha guardada.', fecha)}>Guardar</button>
       {/if}

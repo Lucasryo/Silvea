@@ -8,22 +8,21 @@
   import { aoVivo, sessao } from '../nucleo/sessao.svelte';
   import { alta, diaFalado, horaDe, partes } from '../nucleo/tempo';
   import { primeiro } from '../nucleo/texto';
-  import type { Documento } from '../nucleo/tipos';
+  import type { Documento, ModeloDocumento } from '../nucleo/tipos';
   import { passos } from '../desfazer/passos.svelte';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Pessoa from '../pecas/Pessoa.svelte';
   import Pin from '../pecas/Pin.svelte';
   import Pop from '../pecas/Pop.svelte';
-  import PopLink from '../pecas/PopLink.svelte';
   import { porQueAMao } from '../certificado/regra';
-  import VerPapel from '../papel/VerPapel.svelte';
   import { Papelada } from './estado.svelte';
   import Folha from './Folha.svelte';
+  import Fonte from './Fonte.svelte';
   import Mesa from './Mesa.svelte';
-  import { chave, fixo, junta, pedacos, situacao, sozinho, sugere } from './texto';
+  import { chave, ehHora, fixo, junta, naHora, pedacos, situacao, sugere } from './texto';
 
-  const { inicial }: { inicial: Documento } = $props();
+  const { inicial, modelo }: { inicial: Documento; /** De onde o texto veio: diz a norma e se falta alguém ler. */ modelo?: ModeloDocumento | undefined } = $props();
   // svelte-ignore state_referenced_locally
   const p = new Papelada(inicial);
   const d = $derived(p.dados);
@@ -40,7 +39,11 @@
   /** Lacuna sem resposta na tela, mesmo antes de o servidor confirmar. */
   const campos = $derived([...new Map(pedacos(p.folha.base).flatMap((x) => ('campo' in x ? [[chave(x.campo), x.campo] as const] : []))).entries()]);
   const falta = $derived(campos.filter(([c]) => !p.folha.campos[c]?.trim() && !p.sozinhos[c]).map(([, n]) => n));
-  const perguntas = $derived(campos.filter(([c, n]) => !fixo(n) && (!p.sozinhos[c] || p.folha.campos[c])).map(([, n]) => n));
+  const perguntas = $derived(campos.filter(([c, n]) => (!fixo(n) || naHora(n)) && (!p.sozinhos[c] || p.folha.campos[c])).map(([, n]) => n));
+  const respondidas = $derived(perguntas.filter((n) => !falta.includes(n)).length);
+  const noCadastro = $derived(falta.filter((n) => fixo(n) && !naHora(n)));
+  /** Quem lê e assina. Do animal, é o tutor. */
+  const assinante = $derived(primeiro(d.paciente_assinatura?.nome ?? (pal.dono === pal.um ? nome : (p.sozinhos['nome do tutor'] ?? ''))) || `O ${pal.dono}`);
   const citaCid = $derived(pedeCid || /\bcid(-?1[01])?\b/i.test(p.folha.base.replace(/\[[^\]]*\]/g, '') + Object.values(p.folha.campos).join(' ')));
   const paciente = $derived(d.assina === 'paciente' || d.assina === 'os_dois');
   const s = $derived(situacao(d, h));
@@ -48,7 +51,7 @@
     { t: 'Escrito', s: `${d.por}, ${quando(d.criado_em)}`, ok: true },
     { t: 'Emitido', s: d.emitido_em ? quando(d.emitido_em) : 'Falta', ok: Boolean(d.emitido_em) },
     ...(d.link || d.visto_em || paciente ? [{ t: 'Lido no celular', s: d.visto_em ? quando(d.visto_em) : d.link ? 'O endereço foi criado e ainda não abriu' : 'Ainda não', ok: Boolean(d.visto_em) }] : []),
-    ...(paciente ? [{ t: `Assinado pelo ${pal.dono}`, s: d.paciente_assinou_em ? `${d.paciente_assinatura?.nome ?? nome}, ${quando(d.paciente_assinou_em)}` : 'Espera a assinatura', ok: Boolean(d.paciente_assinou_em) }] : []),
+    ...(paciente ? [{ t: `Assinado pelo ${pal.dono}`, s: d.paciente_assinou_em ? `${d.paciente_assinatura?.nome ?? assinante}, ${quando(d.paciente_assinou_em)}` : 'Espera a assinatura', ok: Boolean(d.paciente_assinou_em) }] : []),
     ...(d.cancelado_em ? [{ t: 'Cancelado', s: `${quando(d.cancelado_em)}. ${d.cancelado_motivo ?? ''}`, ok: false }] : []),
   ]);
   onMount(() => {
@@ -61,7 +64,7 @@
       void p.recarrega().then(() => {
         if (antes === 'aguarda_paciente' && d.situacao === 'assinado') {
           if (pop?.q === 'link') pop = null;
-          festa.mostra(`${primeiro(nome)} assinou`, d.titulo);
+          festa.mostra(`${assinante} assinou`, d.titulo);
         }
       }, () => {});
     });
@@ -118,20 +121,22 @@
     {#if p.escreve}
       {#if perguntas.length}
         <section class="bandeja">
-          <header><h2 class="cresce">{falta.length ? 'Falta preencher' : 'Tudo preenchido'}</h2><small>{perguntas.length - falta.length} de {perguntas.length}</small></header>
+          <header><h2 class="cresce">{falta.length ? 'Falta preencher' : 'Tudo preenchido'}</h2><small>{respondidas} de {perguntas.length}</small></header>
           <ul class="miolo">
             {#each perguntas as c, i (c)}
               {const v = $derived(p.folha.campos[chave(c)]?.trim() ?? '')}
               <li class={['sobe', { ok: v }]} style:--i={i}>
                 <button class="vai" onclick={() => vaiAte(c)}><i>{#if v}<Icone nome="certo" />{/if}</i><span class="cresce corta">{v || c}</span></button>
-                {const toque = $derived(sozinho(c) && !v ? [h(new Date(sessao.agora).toISOString())] : sugere(c, v))}
+                {const toque = $derived(ehHora(c) && !v ? [h(new Date(sessao.agora).toISOString())] : sugere(c, v, sessao.areas[0]))}
                 {#if toque.length}<p class="linha quebra">{#each toque as x (x)}<button class="bt pequeno" onclick={() => p.responde(c, junta(c, v, x))}>{x}</button>{/each}</p>{/if}
               </li>
             {/each}
           </ul>
         </section>
       {:else}<p class="ok linha sobe">Nada a preencher</p>{/if}
+      {#if noCadastro.length}<p class="apoio">Falta no cadastro: {noCadastro.join(', ')}.</p>{/if}
       <button class="bt tinta todo" disabled={Boolean(falta.length)} onclick={(e) => (pop = { q: 'emite', de: origemDe(e) })}>Emitir</button>
+      {#if modelo}<Fonte de={[modelo]} />{/if}
       {#if mexeTexto}
         <label class="campo sobe"><span>Texto só deste documento</span><textarea class="entrada" rows="8" maxlength="20000" value={p.folha.base} oninput={(e) => p.poe({ base: e.currentTarget.value })}></textarea></label>
         <p class="miudo">O que está entre colchetes vira lacuna na folha. O modelo da clínica não muda.</p>
@@ -147,7 +152,7 @@
     {:else}
       {#if d.situacao === 'aguarda_paciente'}
         <section class="cartao vivo pilha">
-          <p>{primeiro(nome)} lê e assina com o dedo, no próprio celular.</p>
+          <p>{assinante} lê e assina com o dedo, no próprio celular.</p>
           <button class="bt tinta todo" onclick={(e) => (pop = { q: 'link', de: origemDe(e) })}>Abrir no celular</button>
         </section>
       {/if}
@@ -164,13 +169,13 @@
   {/snippet}
 </Mesa>
 
-{#if pop?.q === 'papel'}<VerPapel titulo={d.titulo} sub="Para {nome}" folhas={[{ nome: d.titulo, caminho: `/documentos/${d.id}/papel` }]} de={pop.de} onfecha={() => (pop = null)} />
+{#if pop?.q === 'papel'}{#await import('../papel/VerPapel.svelte') then { default: VerPapel }}<VerPapel titulo={d.titulo} sub="Para {nome}" folhas={[{ nome: d.titulo, caminho: `/documentos/${d.id}/papel` }]} de={pop.de} onfecha={() => (pop = null)} />{/await}
 {:else if pop?.q === 'emite'}
   <Pop titulo="Emitir {p.folha.titulo.toLowerCase()}" sub="Para {nome}. Depois de emitido, o texto não muda mais." de={pop.de} tipo="centro" largura={420} onfecha={() => (pop = null)}>
     {#snippet children(fecha)}
       <div class="pilha">
         {#if citaCid}
-          <label class="cid"><input type="checkbox" bind:checked={cid} /><span><b>{primeiro(nome)} autorizou o CID</b><small>O texto cita um CID, que revela a doença a quem receber. Pergunte antes de emitir.</small></span></label>
+          <label class="cid"><input type="checkbox" bind:checked={cid} /><span><b>{assinante} autorizou o CID</b><small>O texto cita um CID, que revela a doença a quem receber. Pergunte antes de emitir.</small></span></label>
         {/if}
         <Pin acao={paciente ? 'Emitir e pedir a assinatura' : 'Emitir'} pronto={!citaCid || cid} foco onassina={async (pin) => {
           try {
@@ -181,13 +186,13 @@
           }
           fecha();
           avisos.fecha(); // O Desfazer que estava na tela era do rascunho, e emitido não volta por ele.
-          festa.mostra('Documento emitido', paciente ? `Agora falta ${primeiro(nome)} assinar.` : `${d.titulo} de ${nome}`);
+          festa.mostra('Documento emitido', paciente ? `Agora falta ${assinante.replace(/^O /, 'o ')} assinar.` : `${d.titulo} de ${nome}`);
         }} />
       </div>
     {/snippet}
   </Pop>
 {:else if pop?.q === 'link'}
-  <PopLink assunto="documento" id={d.id} {nome} de={pop.de} onfecha={() => (pop = null)} onpronto={() => void p.recarrega().catch(() => {})} />
+  {#await import('../pecas/PopLink.svelte') then { default: PopLink }}<PopLink assunto="documento" id={d.id} {nome} de={pop.de} onfecha={() => (pop = null)} onpronto={() => void p.recarrega().catch(() => {})} />{/await}
 {:else if pop?.q === 'cancela'}
   <Pop titulo="Cancelar documento" sub="O texto e a assinatura ficam no histórico, e o endereço do {pal.dono} para de abrir." de={pop.de} tipo="centro" largura={420} onfecha={() => (pop = null)}>
     {#snippet children(fecha)}

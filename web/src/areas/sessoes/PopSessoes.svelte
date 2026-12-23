@@ -9,6 +9,7 @@
   import Osso from '../../pecas/novas/Osso.svelte';
   import Pop from '../../pecas/Pop.svelte';
   import type { Sessao, Tratamento } from '../tipos';
+  import Metas from './Metas.svelte';
 
   /** O tratamento como uma fila de sessões: cada uma tem o seu lugar, com o dia. A de hoje se marca num toque. */
   const { paciente, nome, atendimento, de, onfecha, onmudou }: { paciente: string; nome: string; atendimento: string | null; de?: Origem | undefined; onfecha: () => void; onmudou?: () => void } = $props();
@@ -98,6 +99,7 @@
             {#if edita && anda}<button class="bt solto" disabled={indo} onclick={() => muda(t, { situacao: 'parado' })}>Parar</button>{:else if edita && t.situacao === 'parado'}<button class="bt solto" disabled={indo} onclick={() => muda(t, { situacao: 'andando' })}>Retomar</button>{/if}</header>
           <ol>{#each casas(t) as c, i (c.s?.id ?? `n${c.n}`)}<li class={[c.s?.como ?? 'falta-fazer', { vez: c.vez }]} style:--i={Math.min(i, 24)} title={c.s?.nota ?? undefined}><b>{c.n ?? (c.s?.como === 'faltou' ? 'faltou' : 'desmarcou')}</b><small>{c.s ? diaCurto(dia(c.s)) : c.vez ? 'agora' : ''}</small></li>{/each}</ol>
           {#if t.objetivo}<p class="obj"><span>Aonde quer chegar</span>{t.objetivo}</p>{/if}
+          {#if anda || t.metas?.total}<Metas tratamento={t.id} {atendimento} edita={edita && anda} />{/if}
           {#if edita && anda}
             {#if h}<div class="linha larga hoje"><span>Hoje: {h.como === 'feita' ? 'sessão feita' : h.como}{h.nota ? `. ${h.nota}` : ''}</span><button class="bt solto" disabled={indo} onclick={() => tira(t, h)}>Tirar a de hoje</button></div>
             {:else}

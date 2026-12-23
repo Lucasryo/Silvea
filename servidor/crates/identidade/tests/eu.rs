@@ -351,3 +351,56 @@ async fn eu_diz_o_que_falta_para_assinar(dono: PgPool) {
     sqlx::query("update profissionais set conselho = 'CRM 123456 SP'").execute(&b.dono).await.unwrap();
     assert_eq!(falta(Cargo::Profissional).await.1, json!(true));
 }
+
+/// O sistema se monta pela profissão de quem entrou, dentro do que a Silvea deu à clínica.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn eu_digo_a_minha_area(dono: PgPool) {
+    let b = banca(dono).await;
+    let area = async |casa: usize, c: Cargo| {
+        let (st, v) = b.pede(casa, c, "GET", "/eu", None).await;
+        assert_eq!(st, S::OK, "{v}");
+        (v["area"].as_str().unwrap().to_owned(), v["areas"].clone())
+    };
+    let conselho = async |c: &str| {
+        sqlx::query("update profissionais set conselho = $1").bind(c).execute(&b.dono).await.unwrap();
+    };
+    let tem = async |casa: usize, areas: &[&str]| {
+        sqlx::query(
+            "insert into clinica_areas (clinica_id, areas) values ($1, $2) on conflict (clinica_id) do update set areas = $2",
+        )
+        .bind(b.casas[casa].id)
+        .bind(areas)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    };
+    let (prof, recepcao) = (Cargo::Profissional, Cargo::Recepcao);
+    // Clínica antiga, sem escolha: nada muda, nem com a ferramenta de outra área ligada.
+    conselho("CRN 1234 SP").await;
+    sqlx::query("insert into modulos_clinica (clinica_id, modulo, estado) select id, 'nutricao', 'ligado' from clinicas")
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    assert_eq!(area(0, prof).await, ("medica".into(), json!(["medica"])));
+    assert_eq!(b.pede(0, prof, "GET", "/eu", None).await.1["jeito"], "equipe");
+
+    tem(0, &["medica", "nutricao"]).await;
+    assert_eq!(area(0, prof).await, ("nutricao".into(), json!(["medica", "nutricao"])));
+    assert_eq!(area(0, recepcao).await.0, "medica", "quem não atende vê a principal");
+    assert_eq!(area(1, prof).await, ("medica".into(), json!(["medica"])), "a vizinha não muda");
+
+    // A técnica da veterinária vê a veterinária, e a gerência diz a de quem tem duas.
+    tem(1, &["veterinaria"]).await;
+    conselho("COREN 777 SP").await;
+    assert_eq!(area(1, prof).await.0, "veterinaria");
+    tem(0, &["fisioterapia", "terapia_ocupacional"]).await;
+    conselho("CREFITO 3").await;
+    assert_eq!(area(0, prof).await.0, "fisioterapia");
+    sqlx::query("update profissionais set area = 'terapia_ocupacional'").execute(&b.dono).await.unwrap();
+    assert_eq!(area(0, prof).await.0, "terapia_ocupacional");
+    assert_eq!(
+        area(1, prof).await.0,
+        "veterinaria",
+        "o que a gerência disse não abre o que a clínica não tem"
+    );
+}

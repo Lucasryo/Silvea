@@ -10,8 +10,15 @@ use uuid::Uuid;
 pub use Cargo::{Enfermagem, Financeiro, Gerencia, Profissional, Recepcao};
 pub use axum::http::StatusCode as S;
 
-pub const MODULOS: [&str; 5] =
-    ["modelos_especialidade", "vacinas", "sessoes_fisio", "nota_sigilosa", "mapa_aplicacao"];
+pub const MODULOS: [&str; 7] = [
+    "modelos_especialidade",
+    "vacinas",
+    "sessoes_fisio",
+    "nota_sigilosa",
+    "mapa_aplicacao",
+    "para_casa",
+    "mapa_relacoes",
+];
 
 /// As duas casas com tudo ligado: assim o vizinho para na clínica, e não no módulo.
 pub async fn banca(dono: PgPool) -> Banca {
@@ -36,6 +43,19 @@ pub async fn modulo(b: &Banca, clinica: Uuid, modulo: &str, estado: &str) {
     .await
     .unwrap();
     b.app.esquece_modulos(clinica).await;
+}
+
+/// O tipo de sistema, como o painel da Silvea grava.
+pub async fn areas_da(b: &Banca, clinica: Uuid, areas: &[&str]) {
+    sqlx::query(
+        "insert into clinica_areas (clinica_id, areas) values ($1, $2) \
+         on conflict (clinica_id) do update set areas = excluded.areas, versao = clinica_areas.versao + 1",
+    )
+    .bind(clinica)
+    .bind(areas)
+    .execute(&b.dono)
+    .await
+    .unwrap();
 }
 
 pub async fn quem_atende(b: &Banca, metodo: &str, rota: &str, corpo: Value) -> (S, Value) {

@@ -4,7 +4,7 @@
   import { parado } from './nucleo/parado.svelte';
   import { rota } from './nucleo/rota.svelte';
   import { aoVivo, sessao } from './nucleo/sessao.svelte';
-  import { TELAS } from './nucleo/telas';
+  import { doSistema, TELAS } from './nucleo/telas';
   import type { Clinica } from './nucleo/tipos';
   import Moldura from './Moldura.svelte';
   import Gota from './pecas/Gota.svelte';
@@ -58,10 +58,12 @@
   });
 
   const minhas = $derived(sessao.eu ? TELAS.filter((t) => t.pode()) : []);
-  const tela = $derived(minhas.find((t) => t.raiz === rota.pedacos[0]));
+  const menu = $derived(doSistema(minhas));
+  const daRota = (t: { raiz: string }): boolean => t.raiz === rota.pedacos[0];
+  const tela = $derived(menu.find(daRota) ?? minhas.find(daRota));
   $effect(() => {
     // Quem está entrando sai da porta por ela mesma, no fim do movimento: ir antes daqui levaria a pessoa duas vezes.
-    if (sessao.eu && rota.caminho !== '/entrar' && !tela && minhas[0]) rota.vai(`/${minhas[0].raiz}`, true);
+    if (sessao.eu && rota.caminho !== '/entrar' && !tela && menu[0]) rota.vai(`/${menu[0].raiz}`, true);
   });
 </script>
 
@@ -70,7 +72,7 @@
 {:else if pronto && sessao.eu?.senha_provisoria}
   {#await import('./acesso/SenhaPropria.svelte') then { default: SenhaPropria }}<SenhaPropria eu={sessao.eu} />{/await}
 {:else if pronto && sessao.eu && sessao.clinica}
-  {#if montou || !parado.travada}<Moldura telas={minhas} atual={tela} eu={sessao.eu} clinica={sessao.clinica} />{/if}
+  {#if montou || !parado.travada}<Moldura telas={menu} atual={tela} eu={sessao.eu} clinica={sessao.clinica} />{/if}
   {#if parado.travada}<Trava aberta={montou} />{/if}
 {:else if erro}
   <Vazio titulo="Não deu para abrir" texto={erro}><button class="bt tinta" onclick={comeca}>Tentar de novo</button></Vazio>

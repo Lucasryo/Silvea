@@ -16,8 +16,8 @@
    * A ficha como planilha: uma coluna de números para o teclado, e do lado o que era da última vez.
    * Enter desce, seta anda, e = repete o valor de antes. Ninguém precisa do mouse.
    */
-  interface Props { ficha: Ficha; paciente: string; atendimento?: string | null; onpronto: (a: Avaliacao, texto: string | null) => void; comTexto?: boolean }
-  const { ficha, paciente, atendimento = null, onpronto, comTexto = false }: Props = $props();
+  interface Props { ficha: Ficha; paciente: string; atendimento?: string | null; onpronto: (a: Avaliacao, texto: string | null) => void; comTexto?: boolean; /** o que está digitado e o que veio antes, para quem desenha ao lado */ onvivo?: (valores: Record<string, unknown>, antes: Avaliacao[]) => void }
+  const { ficha, paciente, atendimento = null, onpronto, comTexto = false, onvivo }: Props = $props();
   // svelte-ignore state_referenced_locally
   const s = new Folha(ficha, paciente, atendimento);
   let erro = $state('');
@@ -31,6 +31,7 @@
     const t = setTimeout(() => void s.calcula().catch(() => {}), 160);
     return () => clearTimeout(t);
   });
+  $effect(() => { if (s.leu) onvivo?.(s.valores, s.antes); });
   const dia = (q: string): string => diaCurto(partes(q, sessao.fuso).dia);
   /** Os dias diferem quando uma medida não foi feita na última vez: aí a data vai na linha, não no alto. */
   const ultimo = $derived(s.antes[0]?.quando);
@@ -41,8 +42,9 @@
   onMount(() => void (pal.bicho && le_<Animal>(`/pacientes/${paciente}/animal`).then((a) => (especie = a.especie), () => {})));
   const comumDe = (c: Campo): string => {
     const x = c.comum?.find((q) => q.especie === especie);
-    return x ? `Comum em ${nomeEspecie(x.especie as Animal['especie']).toLowerCase()}: ${escreve(x.de)} a ${escreve(x.ate)}. ${x.fonte}` : '';
+    return x ? `Comum em ${nomeEspecie(x.especie as Animal['especie']).toLowerCase()}: ${escreve(x.de)} a ${escreve(x.ate)}` : '';
   };
+  const fontes = $derived([...new Set(ficha.partes.flatMap((p) => p.campos).flatMap((c) => c.comum?.filter((q) => q.especie === especie).map((q) => q.fonte) ?? []))]);
   const nomeDe = (c: Celula): string => `${c.campo.nome}${c.lado ? (c.lado === 'd' ? ', direito' : ', esquerdo') : ''}`;
   const leAntes = (c: Celula): string => { const b = anterior(s.antes, c); return b ? le(c, b.v) : ''; };
 
@@ -119,7 +121,7 @@
   </span>
 {/snippet}
 
-<div class="ficha" bind:this={caixa}>
+<div class="lugar"><div class="ficha" bind:this={caixa}>
   <div class="partes">
     {#each ficha.partes as parte, i (parte.nome)}
       <section aria-label={parte.nome}>
@@ -159,6 +161,7 @@
       </section>
     {/each}
     {#each s.conta.avisos ?? [] as x (x)}<p class="aviso sobe" role="alert">{x}</p>{/each}
+    {#if fontes.length}<p class="miudo">O que é comum vem de {fontes.join('. ')}.</p>{/if}
     {#if ficha.credito}<p class="miudo">{ficha.credito}</p>{/if}
     <label class="larga"><span class="nome">Nota</span><textarea class="entrada" rows="2" maxlength="2000" bind:value={nota} placeholder="Se quiser"></textarea></label>
   </div>
@@ -185,9 +188,13 @@
     {#if comTexto}<button class="bt todo" disabled={indo || !s.n} onclick={() => guarda(true)}>Guardar e pôr no texto</button>{/if}
     <p class="miudo so-mouse"><kbd>Enter</kbd> desce, <kbd>↑</kbd> volta{#if s.antes.length}, <kbd>=</kbd> repete o de antes{/if}.</p>
   </aside>
-</div>
+</div></div>
 
 <style>
+  /* A ficha mora em pop-out largo, na folha da consulta e no celular: quem manda é o lugar, não a janela. */
+  .lugar {
+    container-type: inline-size;
+  }
   .ficha {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 264px;
@@ -453,7 +460,7 @@
       min-height: 44px;
     }
   }
-  @media (max-width: 760px) {
+  @container (max-width: 860px) {
     .ficha {
       grid-template-columns: minmax(0, 1fr);
       gap: 16px;
@@ -461,6 +468,8 @@
     aside {
       position: static;
     }
+  }
+  @container (max-width: 560px) {
     .item {
       grid-template-columns: minmax(0, 1fr) 112px 88px;
       gap: 10px;

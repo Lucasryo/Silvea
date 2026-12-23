@@ -6,7 +6,7 @@
   import { comprasEmTexto, pesoDe, quantoDe } from './regra';
   import type { Compras } from './tipos';
 
-  const { id, nome, de, onfecha }: { id: string; nome: string; de: Origem; onfecha: () => void } = $props();
+  const { id, nome, de, onfecha }: { id: string; nome: string; de?: Origem | undefined; onfecha: () => void } = $props();
   let dias = $state(7);
   let l = $state.raw<Compras | null>(null);
   let erro = $state('');

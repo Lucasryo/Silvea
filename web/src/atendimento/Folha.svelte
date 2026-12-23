@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { DA_AREA } from '../areas/modulos';
+  import { Vivo } from '../areas/atendimento/vivo.svelte';
+  import type { ParteId } from '../areas/sistemas';
+  import { legenda } from '../areas/legenda.svelte';
   import { pal } from '../areas/palavras.svelte';
   import { comoTomar } from '../receita/leitura';
   import { onMount, untrack } from 'svelte';
@@ -34,7 +36,6 @@
   import { criaPapel, daConsulta, modelosDeQuemAtende, papeisDeHoje, tipoDoPapel, viraPapel } from './documento';
   import { alergiaContada, atendimento, linhaDe, respostasDe } from './linha';
   import { FRASES } from './modelos';
-  import PopConflito from './PopConflito.svelte';
   import { temVoz, voz } from './voz.svelte';
 
   /** `onoutra`: a consulta mudou de pessoa. A tela inteira nasce de novo, para não sobrar nada da anterior. */
@@ -48,9 +49,29 @@
   let escrita = $state<Escrita>();
   let corpo = $state<Corpo>();
   let Corpo3d = $state.raw<typeof Corpo | null>(null);
-  /** O que a área da clínica acrescenta. Sem módulo de área ligado, nem o arquivo é buscado. */
-  const daArea = DA_AREA.some((m) => sessao.tem(m));
-  let semCorpo = $state(pal.bicho);
+  /** A consulta desta profissão: o que ela tem dentro vem de `areas/sistemas.ts`. */
+  const sis = sessao.sistema;
+  const partesDela = sis.partes.filter((x) => !x.modulo || (sessao.tem(x.modulo) && sessao.pode('VerProntuario')));
+  // svelte-ignore state_referenced_locally
+  const vivo = new Vivo(a.paciente.id, a.id, partesDela);
+  $effect(() => void (vivo.receitas = f.dados.receitas));
+  /** A parte aberta mora no endereço: recarregar e voltar caem no mesmo lugar. */
+  const parte = $derived(partesDela.find((x) => x.id === rota.pedacos[2]) ?? partesDela[0]!);
+  const noTexto = $derived(parte.id === 'texto');
+  /** Parte já aberta continua viva por baixo: ninguém perde o que preencheu porque foi olhar outra. */
+  let abertas = $state<ParteId[]>([]);
+  $effect(() => {
+    const q = parte.id;
+    untrack(() => void (abertas.includes(q) || q === 'texto' || abertas.push(q)));
+  });
+  const vaiParte = (q: ParteId): void => rota.vai(q === 'texto' ? `/atendimento/${a.id}` : `/atendimento/${a.id}/${q}`, true);
+  const poeNoTexto = (t: string): void => f.escreve(f.texto.trim() ? `${f.texto.trimEnd()}\n\n${t}` : t);
+  /** Quem pede o texto precisa do texto à vista: numa parte larga ele está guardado. */
+  function noTextoFaz(q: () => void): void {
+    if (!parte.largo) return q();
+    vaiParte('texto');
+    setTimeout(q, 60);
+  }
   let mediu = $state(0);
   let corpoFalhou = $state(false);
   let frases = $state.raw<Frase[]>([]);
@@ -128,14 +149,14 @@
     }).catch(() => {});
     // O corpo vem depois da folha: escrever não espera o modelo.
     const t = setTimeout(() => {
-      if (!daArea || pal.bicho) return void (pal.bicho || buscaCorpo());
-      // Nutrição, psicologia e fono não apontam onde dói: ali o lado é das medidas no tempo.
-      import('../areas/atendimento/lado').then((m) => m.semCorpo()).then((sim) => (sim ? (semCorpo = true) : buscaCorpo()), buscaCorpo);
+      // Só quem aponta onde dói tem o corpo ao lado. Nas outras, o lado é das medidas no tempo.
+      if (sis.corpo) buscaCorpo();
     }, 60);
     if (f.recuperou && !f.outro) avisos.mostra('Seu texto que não tinha subido voltou');
     // Quem escreve já sabe o que mudou; quem só lê vê chegar.
     const rele = (): void => void (f.minha || f.pendente || f.recarrega().catch(() => {}));
-    const soltas = [aoVivo.ouve('atendimento', (d) => (d as { id: string }).id === a.id && rele()), aoVivo.ouve('recarregue', rele)];
+    const soltas = [aoVivo.ouve('atendimento', (d) => (d as { id: string }).id === a.id && rele()), aoVivo.ouve('recarregue', () => { rele(); vivo.tudo(); })];
+    vivo.tudo();
     return () => {
       clearTimeout(t);
       for (const s of soltas) s();
@@ -152,7 +173,7 @@
   const naMargem = $derived(
     f.minha
       ? achados
-          .filter((x) => !ignorados.includes(x.chave) && (prescreve || (x.tipo !== 'receita' && !viraPapel(x))))
+          .filter((x) => !ignorados.includes(x.chave) && (sis.receita || x.tipo !== 'receita') && (sis.corpo || x.tipo !== 'corpo') && (prescreve || (x.tipo !== 'receita' && !viraPapel(x))))
           .map((x) => ({ ...x, feito: feitos.includes(x.chave) || (x.tipo === 'retorno' && feitos.some((q) => q.startsWith('retorno'))) || (viraPapel(x) && papelDe(x) !== undefined && papelDe(x)!.situacao !== 'rascunho') || (x.tipo === 'receita' && f.dados.receitas.some((r) => r.situacao !== 'cancelada' && r.itens.some((i) => i.nome.toLowerCase().startsWith(x.texto.toLowerCase().split(' ')[0]!)))), sub: x.tipo === 'retorno' ? alta(diaLongo(somaDias(sessao.hoje, x.dias!))) : viraPapel(x) && papelDe(x)?.situacao === 'rascunho' ? 'Começado, falta emitir' : x.texto }))
       : [],
   );
@@ -165,10 +186,12 @@
   const idadeDela = $derived(anos(idade(p.nascimento, sessao.hoje)));
   const minutos = $derived(Math.max(0, Math.floor((sessao.agora - Date.parse(f.dados.comecou_em)) / 60_000)));
   const doDia = (q: string): string => partes(q, sessao.fuso).dia;
+  /** Do animal: a espécie e de quem ele é. Vazio para gente. */
+  const bicho = $derived(legenda.dono.has(p.id) ? alta(legenda.dono.get(p.id)!) : '');
   const sub = $derived(
     aberta
-      ? [idadeDela, `${f.minha ? 'Consulta' : `Com ${f.dados.profissional.nome}`} ${doDia(f.dados.comecou_em) === sessao.hoje ? `desde as ${horaDe(f.dados.comecou_em, sessao.fuso)}` : `de ${diaCheio(doDia(f.dados.comecou_em))}`}`].filter(Boolean).join('. ')
-      : [idadeDela, `${doDia(f.dados.comecou_em) === sessao.hoje ? 'Atendimento de hoje' : `Atendimento de ${diaCheio(doDia(f.dados.comecou_em))}`}, com ${f.dados.profissional.nome}`].filter(Boolean).join('. '),
+      ? [bicho, idadeDela, `${f.minha ? pal.Ato : `Com ${f.dados.profissional.nome}`} ${doDia(f.dados.comecou_em) === sessao.hoje ? `desde as ${horaDe(f.dados.comecou_em, sessao.fuso)}` : `de ${diaCheio(doDia(f.dados.comecou_em))}`}`].filter(Boolean).join('. ')
+      : [bicho, idadeDela, `${doDia(f.dados.comecou_em) === sessao.hoje ? 'Atendimento de hoje' : `Atendimento de ${diaCheio(doDia(f.dados.comecou_em))}`}, com ${f.dados.profissional.nome}`].filter(Boolean).join('. '),
   );
   const salvo = $derived(
     { salvo: `Salvo às ${horaDe(f.salvoEm, sessao.fuso)}`, salvando: 'Salvando', sem_conexao: 'Sem conexão. Guardado neste computador', conflito: 'O texto mudou em outro lugar', recusado: f.recusa || 'Não foi salvo' }[f.estado],
@@ -210,8 +233,11 @@
       }).catch((e: unknown) => void (e instanceof ErroApi && e.status === 404 && rota.vai('/atendimento', true)));
     });
   });
+  /** A receita mora na consulta onde a profissão tem essa parte; nas outras, abre a tela dela. */
+  const receitaAqui = partesDela.some((x) => x.id === 'remedios');
   async function vaiReceita(): Promise<void> {
     await f.guardaTudo();
+    if (receitaAqui) return vaiParte('remedios');
     const ja = f.dados.receitas.find((r) => r.situacao === 'rascunho');
     if (ja) return rota.vai(`/receita/${ja.id}`);
     // Os remédios escritos na folha já entram como itens, para conferir lá.
@@ -219,9 +245,9 @@
     rota.vai('/receita');
   }
   function resolve(x: Falta, de: Origem): void {
-    if (x.tipo === 'lacuna') escrita?.lacuna();
+    if (x.tipo === 'lacuna') noTextoFaz(() => escrita?.lacuna());
     else if (x.tipo === 'receita') void vaiReceita();
-    else if (x.tipo === 'texto') escrita?.noFim();
+    else if (x.tipo === 'texto') noTextoFaz(() => escrita?.noFim());
     else {
       const q = naMargem.find((n) => !n.feito && n.tipo !== 'corpo');
       if (q) age(q, de);
@@ -230,7 +256,7 @@
   function puxaMarcas(de: Atendimento): void {
     const novas = de.marcas.filter((m) => !f.marcas.some((x) => mesmoLugar(x, m))).map((m) => ({ ...m, id: uuid7() }));
     if (novas.length) f.marca([...f.marcas, ...novas]);
-    avisos.mostra(novas.length ? 'As marcas da outra consulta estão no corpo' : 'Essas marcas já estão no corpo');
+    avisos.mostra(novas.length ? 'As marcas da outra vez estão no corpo' : 'Essas marcas já estão no corpo');
   }
   const proximo = $derived(agenda.doDia(sessao.hoje).filter((c) => c.situacao === 'chegou' && c.profissional_id === f.dados.profissional.id).sort((x, y) => ((x.chegou_em ?? x.inicio) < (y.chegou_em ?? y.inicio) ? -1 : 1))[0]);
   let adendo = $state('');
@@ -247,7 +273,8 @@
   onkeydown={(e) => {
     if (e.key === 'F2' && f.minha && !document.querySelector('dialog[open]')) {
       e.preventDefault();
-      escrita?.lacuna(e.shiftKey);
+      const volta = e.shiftKey;
+      noTextoFaz(() => escrita?.lacuna(volta));
     }
   }}
 />
@@ -259,9 +286,8 @@
       <div><h1><Pessoa id={p.id} {nome} /></h1><p class="sub">{sub}</p></div>
     </div>
     <div class="linha quebra">
-    {#if sessao.tem('arcada_3d')}<button class="bt" onclick={() => rota.vai(`/arcada/${p.id}`)}>Arcada</button>{/if}
     {#if f.minha || (!aberta && !f.dados.enganado_em && sessao.pode('EditarProntuario') && f.dados.profissional.id === sessao.eu?.usuario.profissional_id)}<button class="bt solto" onclick={(e) => (pop = { q: 'engano', de: origemDe(e) })}>{pal.Um} errado</button>{/if}
-    {#if aberta && doDia(f.dados.comecou_em) === sessao.hoje}<p class="tempo" aria-label="{duracao(minutos)} de consulta"><i></i>{duracao(minutos)}</p>
+    {#if aberta && doDia(f.dados.comecou_em) === sessao.hoje}<p class="tempo" aria-label="{duracao(minutos)} de {pal.ato}"><i></i>{duracao(minutos)}</p>
     {:else if !aberta && sessao.pode('EditarProntuario') && sessao.eu?.usuario.profissional_id}<button class="bt" onclick={(e) => (pop = { q: 'adendo', de: origemDe(e) })}>Escrever adendo</button>{/if}
     </div>
   </header>
@@ -271,24 +297,27 @@
     <p class="antigo sobe"><span class="cresce"><b>Este atendimento é de {diaLongo(doDia(f.dados.comecou_em))}.</b> Ficou aberto desde aquele dia. Se já acabou, encerre antes de abrir outro.</span></p>
   {/if}
   <section class="agora" aria-label="O que importa agora">
-    <button class={['cel', { alergia: f.dados.alergias.length || contada }]} onclick={(e) => (pop = { q: 'alergia', ...(contada && { sub: contada }), de: origemDe(e) })}>
+    {#if sis.alergia || f.dados.alergias.length || contada}<button class={['cel', { alergia: f.dados.alergias.length || contada }]} onclick={(e) => (pop = { q: 'alergia', ...(contada && { sub: contada }), de: origemDe(e) })}>
       <Icone nome={f.dados.alergias.length || contada ? 'alerta' : f.dados.alergia_perguntada ? 'certo' : 'duvida'} /><span class="cresce"><b class="inteiro">{f.dados.alergias[0] ? `Alergia a ${f.dados.alergias.map((x) => x.substancia.toLowerCase()).join(', ')}` : f.dados.alergia_perguntada ? 'Diz não ter alergia' : 'Sem alergia no registro'}</b><small>{contada ? `Contou alergia a ${contada}. Confira` : f.dados.alergias[0]?.reacao ?? (f.dados.alergias.length ? 'Toque para ver' : f.dados.alergia_perguntada ? naoTem(f.dados.alergia_perguntada) : 'Pergunte, e toque para guardar')}</small></span>
-    </button>
+    </button>{/if}
     {#if passos[0]}
       <button class="cel" onclick={(e) => (pop = { q: 'ultima', de: origemDe(e) })}>
         <span class="cresce"><b class="corta">{alta(diaLongo(doDia(passos[0].quando)).split(', ')[1]!)}</b><small class="corta">{ultima?.marcas[0] ? `${nomeDaMarca(ultima.marcas[0])}, dor ${ultima.marcas[0].forca}` : (passos[0].resumo ?? `Com ${passos[0].profissional ?? ''}`)}</small></span>
       </button>
-    {:else}<div class="cel"><span><b>Primeira vez aqui</b><small>Sem consulta anterior</small></span></div>{/if}
+    {:else}<div class="cel"><span><b>Primeira vez aqui</b><small>Sem {pal.ato} anterior</small></span></div>{/if}
     {#if contou}<button class={['cel', { contou: contou.situacao === 'enviada' }]} onclick={(e) => (pop = { q: 'contou', de: origemDe(e) })}><span class="cresce"><b class="corta">Contou antes de chegar</b><small class="corta">{contou.respostas?.conta || contou.respostas?.motivo || 'Toque para ler'}</small></span></button>{/if}
     {#each remedios as r (r.nome)}
-      <button class="cel" disabled={!f.minha || !sessao.pode('Prescrever')} onclick={() => vaiReceita()}><span class="cresce"><b class="corta">{r.nome}</b><small class="corta">{comoTomar(r) || (r.continuo ? 'uso contínuo' : '')}</small></span></button>
+      <button class="cel" disabled={!f.minha || !sis.receita || !sessao.pode('Prescrever')} onclick={() => vaiReceita()}><span class="cresce"><b class="corta">{r.nome}</b><small class="corta">{comoTomar(r) || (r.continuo ? 'uso contínuo' : '')}</small></span></button>
     {/each}
-    <div class="cel"><span class="cresce"><b class="corta">{p.convenio ?? 'Particular'}</b><small>{f.dados.receitas.length ? `${f.dados.receitas.length} receita${f.dados.receitas.length > 1 ? 's' : ''} nesta consulta` : 'Sem receita ainda'}</small></span></div>
+    <div class="cel"><span class="cresce"><b class="corta">{p.convenio ?? 'Particular'}</b><small>{!sis.receita ? 'Quem paga' : f.dados.receitas.length ? `${f.dados.receitas.length} receita${f.dados.receitas.length > 1 ? 's' : ''} nesta ${pal.ato}` : 'Sem receita ainda'}</small></span></div>
   </section>
-  {#if daArea}{#await import('../areas/atendimento/Faixa.svelte') then { default: Faixa }}<Faixa paciente={p.id} {nome} atendimento={a.id} minha={f.minha} ontexto={(t) => f.escreve(f.texto.trim() ? `${f.texto.trimEnd()}\n\n${t}` : t)} onmudou={() => mediu++} />{/await}{/if}
+  {#if partesDela.length > 1}{#await import('../areas/atendimento/Partes.svelte') then { default: Partes }}<Partes partes={partesDela} parte={parte.id} {vivo} texto={f.texto.trim() ? (f.minha ? salvo : 'Escrita') : aberta ? 'Em branco' : ''} onmuda={vaiParte} />{/await}{/if}
 
-  <div class="meio">
-    <div class="esq">
+  <div class={['meio', { largo: parte.largo, lado: !noTexto }]}>
+    {#each partesDela as x (x.id)}{#if abertas.includes(x.id)}
+      <section class="cartao aberta" hidden={x.id !== parte.id} aria-label={x.nome}>{#await import('../areas/atendimento/ParteAberta.svelte') then { default: ParteAberta }}<ParteAberta p={x} paciente={p.id} {nome} atendimento={a.id} leitura={!f.minha} {vivo} ontexto={poeNoTexto} onmediu={() => mediu++} onvai={vaiParte} onreceita={() => void f.recarrega().catch(() => {})} frases={async () => { await f.guardaTudo(); return remediosDitos(f.texto); }} />{/await}</section>
+    {/if}{/each}
+    <div class="esq" hidden={parte.largo}>
       {#if f.minha}
         <section class="cartao folha" aria-label="Evolução de hoje">
           <div class="ajuda" role="toolbar" aria-label="Ajuda para escrever">
@@ -297,7 +326,7 @@
             {#if passos.length}<button class="bt solto" onclick={(e) => (pop = { q: 'ultima', de: origemDe(e) })}>Copiar a última</button>{/if}
             <button class="bt solto" onclick={(e) => (pop = { q: 'modelos', de: origemDe(e) })}>Modelos</button>
             <button class="bt solto" title="Ou digite / no texto" onclick={(e) => (pop = { q: 'frases', de: origemDe(e) })}><b>/</b>Frases</button>
-            {#if escuta && !escuta.id}<button class="bt solto" onclick={(e) => (pop = { q: 'ouvir', de: origemDe(e) })}><Gota t={18} />Ouvir a consulta</button>{/if}
+            {#if escuta && !escuta.id}<button class="bt solto" onclick={(e) => (pop = { q: 'ouvir', de: origemDe(e) })}><Gota t={18} />Ouvir a {pal.ato}</button>{/if}
             {#if escuta && conversa && !escuta.id}<button class="bt solto sobe" onclick={(e) => (pop = { q: 'organiza', gravacao: conversa, de: origemDe(e) })}>Do que foi dito</button>{/if}
             {#if organiza && semTitulos(f.texto).length > 20}<button class="bt solto sobe" onclick={(e) => (pop = { q: 'organiza', de: origemDe(e) })}><Gota t={18} />Organizar</button>{/if}
             {/if}
@@ -312,7 +341,7 @@
               <button class="ficha sobe" onclick={() => corpo?.abreOrgao(k)}><i class="ponto" style:background="var(--{ESTADOS[x.e].tom})"></i><span><b>{orgaoDe(k)?.nome ?? k}</b>{x.t[0] ? `: ${x.t[0].toLowerCase()}` : ''}</span></button>
             {/each}
           </div>{/if}
-          <Escrita bind:this={escrita} texto={f.texto} parcial={voz.parcial} convite={dita ? 'Escreva ou dite a evolução' : 'Escreva a evolução'} achados={naMargem} frases={[...frases, ...FRASES.filter((x) => !frases.some((y) => y.atalho === x.atalho))]} onescreve={(t) => f.escreve(t)} onachado={age} onignora={(x) => { ignorados.push(x.chave); avisos.mostra('Deixado de lado. O texto fica como está', () => (ignorados = ignorados.filter((k) => k !== x.chave))); }} />
+          <Escrita bind:this={escrita} texto={f.texto} parcial={voz.parcial} convite={`Escreva ${dita ? 'ou dite ' : ''}a ${sis.partes[0]!.nome.toLowerCase()}`} achados={naMargem} frases={[...frases, ...FRASES.filter((x) => !frases.some((y) => y.atalho === x.atalho))]} onescreve={(t) => f.escreve(t)} onachado={age} onignora={(x) => { ignorados.push(x.chave); avisos.mostra('Deixado de lado. O texto fica como está', () => (ignorados = ignorados.filter((k) => k !== x.chave))); }} />
         </section>
       {:else}
         <section class="cartao folha lida" aria-label="Evolução">
@@ -331,8 +360,8 @@
         <button class="cartao carta seguir sobe" disabled={indo} onclick={() => atende(proximo)}><Gota t={30} /><span class="cresce"><small>Atender a seguir</small><b>{proximo.paciente.nome}, às {horaDe(proximo.inicio, sessao.fuso)}</b></span></button>
       {/if}
     </div>
-    <aside>
-      {#if semCorpo}{#await import('../areas/atendimento/AoLado.svelte') then { default: AoLado }}<AoLado paciente={p.id} {nome} vez={mediu} />{/await}
+    <aside hidden={!noTexto}>
+      {#if !sis.corpo}{#await import('../areas/atendimento/AoLado.svelte') then { default: AoLado }}<AoLado paciente={p.id} {nome} vez={mediu} />{/await}
       {:else if Corpo3d}<Corpo3d bind:this={corpo} marcas={f.marcas} exame={f.exame} leitura={!f.minha} onmarcas={(m) => f.marca(m)} onexame={(x) => f.examina(x)} />
       {:else if corpoFalhou}<div class="pilha"><h2>Onde dói</h2><p class="apoio">O corpo não carregou. Pode ser a internet.</p><button class="bt" onclick={buscaCorpo}>Tentar de novo</button></div>
       {:else}<div class="espera"><h2>Onde dói</h2></div>{/if}
@@ -343,9 +372,9 @@
 {#if f.minha}
   <footer class="pe">
     <div class="linha" role="group" aria-label="Preparar para a saída">
-      {#if sessao.pode('Prescrever')}<button class="bt solto" onclick={() => vaiReceita()}>Receita{#if f.dados.receitas.some((r) => r.situacao === 'assinada')}<span class="certo"><Icone nome="certo" /></span>{/if}</button>{/if}
+      {#if sis.receita && sessao.pode('Prescrever')}<button class="bt solto" onclick={() => vaiReceita()}>Receita{#if f.dados.receitas.some((r) => r.situacao === 'assinada')}<span class="certo"><Icone nome="certo" /></span>{/if}</button>{/if}
       <button class="bt solto" onclick={(e) => { const x = naMargem.find((q) => q.tipo === 'retorno') ?? null; pop = { q: 'retorno', a: x, dias: x?.dias ?? 30, de: origemDe(e) }; }}>Retorno{#if feitos.some((x) => x.startsWith('retorno'))}<span class="certo"><Icone nome="certo" /></span>{/if}</button>
-      <button class="bt solto" onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}>Alergia</button>
+      {#if sis.alergia}<button class="bt solto" onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}>Alergia</button>{/if}
       {#if sessao.tem('esterilizacao')}<button class="bt solto" onclick={(e) => (pop = { q: 'material', de: origemDe(e) })}>Material</button>{/if}
       {#if prescreve}<button class="bt solto" onclick={(e) => (pop = { q: 'documento', de: origemDe(e) })}>Documento{#if papeis.length}<span class="certo"><Icone nome="certo" /></span>{/if}</button>{/if}
     </div>
@@ -382,11 +411,11 @@
   {#await import('./PopRespostas.svelte') then { default: PopRespostas }}<PopRespostas {x} {de} leitura={!f.minha} onfecha={fecha} onpuxa={(t) => f.escreve(juntaParte(f.texto, 'queixa', t))} onconfere={lerContou} />{/await}
 {:else if pop?.q === 'modelos' || pop?.q === 'frases'}
   {const q = $derived(pop.q)}{const de = $derived(pop.de)}
-  {#await import('./PopTexto.svelte') then { default: PopTexto }}<PopTexto {q} {de} {frases} prontas={FRASES} selecao={escrita?.selecao() ?? ''} temTexto={lido.length > 0} onfecha={fecha} extras={daArea ? [] : ([['modelos_especialidade', 'medidas', 'Medidas e escalas'], ['vacinas', 'vacinas', 'Carteira de vacinas']] as const).filter(([m]) => sessao.tem(m)).map(([, q, nome]) => ({ nome, faz: () => (pop = { q, de }) }))} onmudou={lerFrases} onfrase={(t) => escrita?.insere(t)}
+  {#await import('./PopTexto.svelte') then { default: PopTexto }}<PopTexto {q} {de} {frases} prontas={FRASES} selecao={escrita?.selecao() ?? ''} temTexto={lido.length > 0} onfecha={fecha} extras={partesDela.length > 1 ? [] : ([['modelos_especialidade', 'medidas', 'Medidas e escalas'], ['vacinas', 'vacinas', 'Carteira de vacinas']] as const).filter(([m]) => sessao.tem(m)).map(([, q, nome]) => ({ nome, faz: () => (pop = { q, de }) }))} onmudou={lerFrases} onfrase={(t) => escrita?.insere(t)}
     onmodelo={(t) => { escrita?.tudo(lido.length ? `${f.texto.trimEnd()}\n\n${t}` : t); setTimeout(() => escrita?.lacuna(), 50); }} />{/await}
 {:else if pop?.q === 'medidas'}
   {const de = $derived(pop.de)}
-  {#await import('../areas/ficha/PopFicha.svelte') then { default: PopFicha }}<PopFicha paciente={p.id} {nome} atendimento={a.id} leitura={!f.minha} {de} onfecha={fecha} ontexto={(t) => f.escreve(f.texto.trim() ? `${f.texto.trimEnd()}\n\n${t}` : t)} />{/await}
+  {#await import('../areas/ficha/PopFicha.svelte') then { default: PopFicha }}<PopFicha paciente={p.id} {nome} atendimento={a.id} leitura={!f.minha} {de} onfecha={fecha} ontexto={poeNoTexto} />{/await}
 {:else if pop?.q === 'vacinas'}
   {const de = $derived(pop.de)}
   {#await import('../areas/vacinas/PopVacinas.svelte') then { default: PopVacinas }}<PopVacinas paciente={p.id} {nome} {de} onfecha={fecha} />{/await}
@@ -396,7 +425,7 @@
   {const g = $derived(pop.gravacao)}{const de = $derived(pop.de)}
   {#await import('../ia/PopRascunho.svelte') then { default: PopRascunho }}<PopRascunho atendimento={a.id} texto={f.texto} gravacao={g} {de} onfecha={fecha} onaplica={(t) => escrita?.tudo(t)} onapaga={() => (conversa = '')} />{/await}
 {:else if pop?.q === 'conflito' && f.outro}
-  <PopConflito {f} onfecha={fecha} />
+  {#await import('./PopConflito.svelte') then { default: PopConflito }}<PopConflito {f} onfecha={fecha} />{/await}
 {:else if pop?.q === 'falta'}
   <Pop titulo="O que falta" sub="Só a evolução é obrigatória." de={pop.de} onfecha={fecha}>
     {#snippet children(fechaPop)}
@@ -409,8 +438,8 @@
     {#snippet children(fechaPop)}
       <div class="pilha">
         {#if lido.length}<p class="resumo sobe">{f.texto.trim()}</p>{/if}
-        {#if trava}<p class="aviso">A evolução está em branco. <button class="bt link" onclick={() => { fechaPop(); setTimeout(() => escrita?.noFim(), 150); }}>Escrever</button></p>
-        {:else if nLacunas}<p class="aviso">{nLacunas === 1 ? 'Uma lacuna ficou' : `${nLacunas} lacunas ficaram`} em aberto no texto. <button class="bt link" onclick={() => { fechaPop(); setTimeout(() => escrita?.lacuna(), 150); }}>Completar</button></p>{/if}
+        {#if trava}<p class="aviso">A evolução está em branco. <button class="bt link" onclick={() => { fechaPop(); setTimeout(() => noTextoFaz(() => escrita?.noFim()), 150); }}>Escrever</button></p>
+        {:else if nLacunas}<p class="aviso">{nLacunas === 1 ? 'Uma lacuna ficou' : `${nLacunas} lacunas ficaram`} em aberto no texto. <button class="bt link" onclick={() => { fechaPop(); setTimeout(() => noTextoFaz(() => escrita?.lacuna()), 150); }}>Completar</button></p>{/if}
         {#each falta.filter((x) => x.tipo === 'receita' || x.tipo === 'achado') as x (x.tipo)}<p class="aviso">{x.texto}. <button class="bt link" onclick={(e) => { const de = origemDe(e); fechaPop(); setTimeout(() => resolve(x, de), 150); }}>{x.acao}</button></p>{/each}
         <Pin acao="Assinar e encerrar" pronto={!trava} foco={!trava} onassina={async (pin) => { await f.encerra(pin); fechaPop(); scrollTo(0, 0); festa.mostra('Atendimento encerrado', `${primeiro(nome)} já pode ir para a recepção`); }} />
       </div>
@@ -543,6 +572,23 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) 392px;
     gap: 16px;
+  }
+  .meio.lado {
+    grid-template-columns: minmax(0, 1fr) minmax(340px, 420px);
+  }
+  .meio.largo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .aberta {
+    align-self: start;
+    min-width: 0;
+    padding: 18px 24px 24px;
+    border-radius: var(--r-g);
+  }
+  .aberta[hidden],
+  .esq[hidden],
+  aside[hidden] {
+    display: none;
   }
   .esq {
     display: grid;
@@ -794,7 +840,8 @@
     resize: vertical;
   }
   @media (max-width: 1180px) {
-    .meio {
+    .meio,
+    .meio.lado {
       grid-template-columns: minmax(0, 1fr);
     }
     aside {
@@ -804,6 +851,9 @@
   @media (max-width: 760px) {
     .cel:first-child {
       min-width: 216px;
+    }
+    .aberta {
+      padding: 14px 16px 18px;
     }
     .folha {
       padding: 6px 16px 18px;

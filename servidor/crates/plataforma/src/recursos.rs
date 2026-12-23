@@ -103,7 +103,7 @@ impl Regua {
         self.dadas.get(&clinica)?.iter().find(|d| d.modulo == modulo)
     }
 
-    fn ajustes(&self, clinica: Uuid, plano: &str, mudou: &[String]) -> Ajustes {
+    pub fn ajustes(&self, clinica: Uuid, plano: &str, mudou: &[String]) -> Ajustes {
         let excecoes: Vec<Excecao> = self
             .dadas
             .get(&clinica)

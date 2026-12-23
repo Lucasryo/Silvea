@@ -5310,8 +5310,10 @@ name = "veterinaria"
 version = "0.1.0"
 dependencies = [
  "apoio",
+ "assinatura",
  "axum",
  "nucleo",
+ "papel",
  "serde",
  "serde_json",
  "sqlx",

@@ -2,14 +2,12 @@
   import { pal } from '../areas/palavras.svelte';
   import { untrack } from 'svelte';
   import { agenda } from '../agenda/estado.svelte';
-  import { ErroApi, le, pede, recado } from '../nucleo/api';
-  import { uuid7 } from '../nucleo/id';
+  import { ErroApi, le, recado } from '../nucleo/api';
   import { pedidos, type ReceitaPedida } from '../nucleo/pedidos.svelte';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
-  import { semAcento } from '../nucleo/texto';
   import { horaDe } from '../nucleo/tempo';
-  import type { ItemReceita, Medicamento, Receita } from '../nucleo/tipos';
+  import type { Receita } from '../nucleo/tipos';
   import AchaPaciente from '../pecas/AchaPaciente.svelte';
   import Assinar from '../painel/Assinar.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
@@ -17,9 +15,8 @@
   import Tabela from '../pecas/novas/Tabela.svelte';
   import Vazio from '../pecas/Vazio.svelte';
   import Escreve from '../receita/Escreve.svelte';
-  import PopReceitas from '../receita/PopReceitas.svelte';
   import Ultimas from '../receita/Ultimas.svelte';
-  import { doTexto, itemDe } from '../receita/leitura';
+  import { criaReceita } from '../receita/cria';
 
   const id = $derived(rota.pedacos[0] === 'receita' ? rota.pedacos[1] : undefined);
   let r = $state.raw<Receita | null>(null);
@@ -30,7 +27,7 @@
   let quem = $state.raw<{ p: { id: string; nome: string }; de: Origem } | null>(null);
   let campo = $state<HTMLElement>();
   const comecaCom = (p: { id: string; nome: string }): Promise<void> => comeca({ paciente: { id: p.id, nome: p.nome }, atendimento_id: null, frases: [] });
-  const JA = { atendimento: { t: 'Com você agora', tom: 'cor' }, chegou: { t: 'Na recepção', tom: 'cor' }, finalizado: { t: 'Consulta encerrada', tom: 'feito' }, confirmado: { t: 'Confirmou', tom: '' }, marcado: { t: 'A confirmar', tom: '' } } as Record<string, { t: string; tom: string }>;
+  const JA = { atendimento: { t: 'Com você agora', tom: 'cor' }, chegou: { t: pal.Espera, tom: 'cor' }, finalizado: { t: `${pal.Ato} encerrada`, tom: 'feito' }, confirmado: { t: 'Confirmou', tom: '' }, marcado: { t: 'A confirmar', tom: '' } } as Record<string, { t: string; tom: string }>;
   const deHoje = $derived(
     agenda
       .doDia(sessao.hoje)
@@ -59,23 +56,11 @@
     });
   });
 
-  /** A frase da evolução vira item. Só casa com o catálogo se o nome começar igual; senão fica como foi escrita. */
-  async function itemDaFrase(frase: string): Promise<ItemReceita | null> {
-    const t = doTexto(frase);
-    if (!t) return null;
-    const b = semAcento(t.nome);
-    const { itens } = await le<{ itens: Medicamento[] }>(`/medicamentos?busca=${encodeURIComponent(t.nome.split(' ')[0]!)}`).catch(() => ({ itens: [] }));
-    const igual = itens.filter((m) => semAcento(m.nome).startsWith(b));
-    // Dois tamanhos do mesmo remédio e a frase não disse qual: não escolhe pela pessoa.
-    const m = igual.length === 1 ? igual[0] : itens.find((x) => semAcento(x.nome) === b);
-    return itemDe(m ?? { id: null, nome: t.nome, unidade: 'comprimido', tipo: 'simples' }, t.como);
-  }
   async function comeca(p: ReceitaPedida): Promise<void> {
     abrindo = true;
     erro = '';
     try {
-      const itens = (await Promise.all(p.frases.map(itemDaFrase))).filter((x) => x !== null);
-      const n = await pede<Receita>('POST', '/receitas', { id: uuid7(), paciente_id: p.paciente.id, atendimento_id: p.atendimento_id, itens }, { repete: true });
+      const n = await criaReceita(p);
       r = n;
       rota.vai(`/receita/${n.id}`, true);
     } catch (e) {
@@ -122,7 +107,7 @@
       </div>
     </aside>
   </div>
-  {#if quem}<PopReceitas p={quem.p} de={quem.de} onfecha={() => (quem = null)} onescreve={comecaCom} />{/if}
+  {#if quem}{const x = $derived(quem)}{#await import('../receita/PopReceitas.svelte') then { default: PopReceitas }}<PopReceitas p={x.p} de={x.de} onfecha={() => (quem = null)} onescreve={comecaCom} />{/await}{/if}
 {:else}<Vazio titulo="Só quem atende faz receita" texto="O seu usuário não está ligado a um profissional." />{/if}
 
 <style>

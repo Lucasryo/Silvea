@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick, type Snippet } from 'svelte';
+  import { getContext, onMount, setContext, tick, type Snippet } from 'svelte';
   import Icone from './Icone.svelte';
   import { aoLado, type Origem } from './lugar';
 
@@ -20,10 +20,16 @@
     children: Snippet<[() => void]>;
     pe?: Snippet<[() => void]> | undefined;
   }
+  /**
+   * Dentro de uma parte da consulta (`NaFolha`), a mesma peça mora na página, sem janela por cima. O que ela abrir
+   * daí em diante volta a ser pop-out.
+   */
+  const naFolha = getContext<boolean | undefined>('na-folha') === true;
+  setContext('na-folha', false);
   const { titulo, sub = '', de, tipo = 'lado', largura = 380, limpo = false, onfecha, children, pe }: Props = $props();
 
-  let dlg: HTMLDialogElement;
-  let carta: HTMLDivElement;
+  let dlg = $state() as HTMLDialogElement;
+  let carta = $state() as HTMLDivElement;
   let saindo = $state(false);
   let t: ReturnType<typeof setTimeout>;
   let pos = $state<{ x: number; y: number } | null>(null);
@@ -31,10 +37,12 @@
 
   const folha = (): boolean => innerWidth <= 760;
   function arruma(): void {
+    if (naFolha) return;
     if (!folha() && tipo === 'lado' && de) pos = aoLado(de, { w: carta.offsetWidth, h: carta.offsetHeight }, { w: innerWidth, h: innerHeight });
     else pos = null;
   }
   onMount(() => {
+    if (naFolha) return;
     dlg.showModal();
     arruma();
     const r = carta.getBoundingClientRect();
@@ -66,6 +74,7 @@
     (embaixo ?? document.getElementById('tela'))?.focus({ preventScroll: true });
   }
   export function fecha(): void {
+    if (naFolha) return onfecha();
     if (saindo) return;
     saindo = true;
     t = setTimeout(() => {
@@ -78,6 +87,13 @@
 </script>
 
 <svelte:window onresize={arruma} />
+{#if naFolha}
+  <section class="na-folha" aria-labelledby={id}>
+    <h2 class="so-leitor" {id}>{titulo}</h2>
+    {@render children(fecha)}
+    {#if pe}<div class="linha pe">{@render pe(fecha)}</div>{/if}
+  </section>
+{:else}
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
 <dialog
   bind:this={dlg}
@@ -103,8 +119,16 @@
     {#if pe}<footer>{@render pe(fecha)}</footer>{/if}
   </div>
 </dialog>
+{/if}
 
 <style>
+  .na-folha {
+    min-width: 0;
+  }
+  .pe {
+    justify-content: flex-end;
+    margin-top: 14px;
+  }
   dialog {
     position: fixed;
     inset: 0;

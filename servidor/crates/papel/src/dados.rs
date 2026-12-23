@@ -153,6 +153,7 @@ pub enum Peca {
     Estorno(Estorno),
     Relatorio(Relatorio),
     Etiquetas(Etiquetas),
+    Anestesia(Anestesia),
 }
 
 // Clínico
@@ -633,6 +634,43 @@ pub struct Numero {
     pub valor: Celula,
     /// "Acumulado: 412" ou "12% a mais que ontem".
     pub detalhe: Option<String>,
+}
+
+/// A ficha anestésica: quem é, o gráfico da linha inteira, o que foi dado, o que aconteceu e quem assina.
+#[derive(Debug, Clone, Serialize)]
+pub struct Anestesia {
+    pub nome: String,
+    pub procedimento: String,
+    /// Espécie, tutor, peso, risco, jejum: o que se confere antes.
+    pub dados: Vec<Par>,
+    /// Vai na tarja preta. Vazio não desenha.
+    pub alergias: Vec<String>,
+    pub grafico: Option<Grafico>,
+    pub quadros: Vec<Quadro>,
+    pub descricao: Option<String>,
+    /// Quem encerrou. Sem isto a folha não tem onde assinar.
+    pub assina: Option<Profissional>,
+}
+
+/// Uma faixa por medida, todas na mesma régua de tempo. Cada uma tem a própria escala: coração e temperatura no mesmo
+/// eixo escondem um dos dois. Já chega em frações de 0 a 1, com `y` de baixo para cima.
+#[derive(Debug, Clone, Serialize)]
+pub struct Grafico {
+    pub faixas: Vec<Faixa>,
+    /// A hora escrita embaixo: `(x, "10:20")`.
+    pub horas: Vec<(f32, String)>,
+    /// Cada remédio, na hora em que foi dado, com o número dele no quadro.
+    pub marcas: Vec<(f32, String)>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Faixa {
+    pub nome: String,
+    pub unidade: String,
+    /// Os extremos do que foi medido, que são os da escala.
+    pub menor: String,
+    pub maior: String,
+    pub pontos: Vec<(f32, f32)>,
 }
 
 /// Uma por pacote. Em [`Formato::Etiqueta`] sai no rolo; em qualquer outro, uma folha A4 para recortar.

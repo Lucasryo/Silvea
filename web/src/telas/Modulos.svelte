@@ -1,12 +1,12 @@
 <script lang="ts">
   import { casa, ordemDe } from '../areas/areas.svelte';
-  import { pal } from '../areas/palavras.svelte';
   import { onMount } from 'svelte';
   import Chave from '../modulos/Chave.svelte';
   import PopModulo from '../modulos/PopModulo.svelte';
   import PopQuem from '../modulos/PopQuem.svelte';
   import { barrado, breve, dizQuem, escolhido, faltam, filtra, fixo, funciona, GRUPOS, NO_AR, param, type Uso } from '../modulos/regra';
   import { ehErro, le, pede, recado } from '../nucleo/api';
+  import { ajuda } from '../nucleo/ajuda.svelte';
   import { avisos, festa } from '../nucleo/avisos.svelte';
   import { aoVivo } from '../nucleo/sessao.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
@@ -55,7 +55,6 @@
       erro = recado(e);
     }
   }
-  let area = $state.raw<Origem | null>(null);
   const areas = $derived(casa.v ? ordemDe(casa.v).map((x) => casa.v!.itens.find((a) => a.id === x)?.nome ?? '') : []);
   onMount(() => {
     void carrega();
@@ -135,7 +134,7 @@
   {#if erro && !todos.length}<Vazio titulo="Não deu para buscar" texto={erro}><button class="bt" onclick={carrega}>Tentar de novo</button></Vazio>
   {:else if !todos.length}<Osso n={10} />
   {:else}
-    {#if casa.v}<div class="area linha quebra"><span class="cresce"><b>{areas.length ? junta(areas) : 'Diga o que a clínica faz'}</b><small>{areas.length ? `A tela diz ${pal.um}, e o atendimento traz as ferramentas da área.` : 'A palavra da tela e as ferramentas do atendimento mudam com a área.'}</small></span><button class="bt" onclick={(e) => (area = origemDe(e))}>{areas.length ? 'Mudar a área' : 'Escolher a área'}</button></div>{/if}
+    {#if areas.length}<div class="area linha quebra"><span class="cresce"><b>Sistema de {junta(areas.map((a) => (a === 'Médica' ? 'clínica médica' : a.toLowerCase())))}</b><small>O menu, a consulta e as palavras vêm dele. Quem muda é a Silvea.</small></span><button class="bt" onclick={(e) => ajuda.abre({ assunto: 'Mudar o tipo de sistema', de: origemDe(e) })}>Pedir para mudar</button></div>{/if}
     {#if emTeste}
       {const m = $derived(emTeste)}
       <aside class="linha quebra teste"><span class="cresce"><b>{m.nome} está em teste.</b> {dizQuem(m, nome).replace('Em teste, ', 'Usando agora: ')}. Deu certo?</span><button class="bt" onclick={(e) => (pop = { q: 'quem', id: m.id, de: origemDe(e) })}>Mudar quem testa</button><button class="bt" disabled={indo.includes(m.id)} onclick={() => guarda(m, { estado: 'ligado', cargos: [], usuarios: [], porcentagem: 100 })}>Liberar para todos</button></aside>
@@ -168,7 +167,6 @@
   {/if}
 </div>
 
-{#if area}<Pop titulo="O que a clínica faz" sub="Veja o que muda antes de confirmar." de={area} tipo="gaveta" largura={760} onfecha={() => (area = null)}>{#snippet children(fecha)}{#await import('../areas/Escolha.svelte') then { default: Escolha }}<Escolha onpronto={() => { fecha(); void carrega(); }} />{/await}{/snippet}</Pop>{/if}
 {#if pop && alvo}
   <!-- svelte-ignore state_referenced_locally -->
   {const de = pop.de}

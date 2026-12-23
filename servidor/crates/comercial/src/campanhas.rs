@@ -164,7 +164,8 @@ macro_rules! publico {
     ($depois:literal) => {
         concat!(
             "with alvo as materialized ( \
-               select p.id, coalesce(p.nome_social, p.nome) as nome, p.telefone from pacientes p where case $1 \
+               select p.id, coalesce(p.nome_social, p.nome) as nome, p.telefone from pacientes p \
+               where not exists (select 1 from pacientes_ficha f where f.paciente_id = p.id and f.falecido_em is not null) and case $1 \
                  when 'aniversario' then p.nascimento is not null and exists ( \
                    select 1 from generate_series(0, $2::int - 1) n \
                    where to_char((now() at time zone $3)::date + n, 'MMDD') = to_char(p.nascimento, 'MMDD')) \

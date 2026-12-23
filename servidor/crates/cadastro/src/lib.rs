@@ -34,6 +34,7 @@ pub fn rotas() -> Router<App> {
         .route("/profissionais/{id}/religar", post(profissionais::religa))
         .route("/clinica/dados", get(fichas::clinica).patch(fichas::muda_clinica).put(fichas::troca_clinica))
         .route("/pacientes/{id}/anexos", get(anexos::lista))
+        .route("/pacientes/{id}/fotos/series", get(anexos::series))
         .route("/anexos/{id}", patch(anexos::muda))
         .route("/anexos/{id}/excluir", post(anexos::exclui))
         .route("/anexos/{id}/voltar", post(anexos::volta))

@@ -1,7 +1,6 @@
 <script lang="ts">
   import { enviados } from './enviados.svelte';
   import { onMount, untrack } from 'svelte';
-  import { DA_AREA } from '../areas/modulos';
   import { pal } from '../areas/palavras.svelte';
   import { agenda } from '../agenda/estado.svelte';
   import { pasta } from '../agenda/pasta';
@@ -36,10 +35,12 @@
   const eu = $derived({ id: p.id, nome });
   // svelte-ignore state_referenced_locally
   const h = historiaDe(p.id);
-  const daArea = ['vacinas', ...DA_AREA].some((m) => sessao.tem(m));
+  const daArea = sessao.tem('vacinas') || sessao.areas.some((a) => a !== 'medica');
   const lePront = $derived(sessao.pode('VerProntuario'));
   const edita = $derived(sessao.pode('EditarPaciente'));
-  const atende = $derived(sessao.pode('EditarProntuario') && Boolean(sessao.eu?.usuario.profissional_id));
+  /** Quem morreu não tem próximo horário nem consulta: a ficha é só para ler. */
+  const morreu = $derived(Boolean((p as { falecido_em?: string | null }).falecido_em));
+  const atende = $derived(!morreu && sessao.pode('EditarProntuario') && Boolean(sessao.eu?.usuario.profissional_id));
   /** Quem recebe ou cuida do dinheiro vê o que foi pago e dá o recibo daqui. */
   const recebe = $derived(sessao.pode('ReceberNoBalcao') || sessao.pode('EditarFinanceiro') || sessao.pode('VerFinanceiro'));
   const vencido = $derived(Boolean(p.convenio_validade && p.convenio_validade < sessao.hoje));
@@ -50,7 +51,7 @@
   const ultimos = $derived(
     h.aberto
       ? ([
-          ['Consulta', h.eventos.find((e) => e.tipo === 'consulta' && e.texto && e.dia < sessao.hoje)],
+          [pal.Ato, h.eventos.find((e) => e.tipo === 'consulta' && e.texto && e.dia < sessao.hoje)],
           ['Receita', h.eventos.find((e) => e.tipo === 'receita' && !e.etiqueta)],
           ['Exame alterado', h.eventos.find((e) => e.tipo === 'exame' && e.etiqueta)],
         ] as [string, Evento | undefined][]).filter((x): x is [string, Evento] => Boolean(x[1]))
@@ -67,8 +68,8 @@
       const n = conta(v);
       if (sempre || n) l.push({ v, t, n: n || undefined });
     };
-    poe('consultas', 'Consultas', true);
-    poe('receitas', 'Receitas', lePront);
+    poe('consultas', pal.ato === 'sessão' ? 'Sessões' : 'Consultas', true);
+    poe('receitas', 'Receitas', lePront && Boolean(sessao.sistema.receita));
     poe('exames', 'Exames', lePront);
     poe('documentos', 'Documentos', true);
     poe('dinheiro', 'Dinheiro', sessao.pode('VenderPacote') || recebe);
@@ -84,7 +85,7 @@
   let completa = $state<string | null>(null);
   const VAZIO: Record<Aba, string> = $derived({
     '': `Ainda não há nada aqui. O primeiro horário de ${primeiro(nome)} começa a história.`,
-    consultas: 'Nenhuma consulta até hoje.',
+    consultas: `Nenhuma ${pal.ato} até hoje.`,
     receitas: 'Nenhuma receita até hoje.',
     exames: 'Nenhum resultado digitado. Arraste o laudo para a ficha ou digite o resultado.',
     documentos: 'Nenhum papel até hoje. Arraste um arquivo para cá.',
@@ -171,7 +172,7 @@
     <Rosto {nome} t={40} vivo={Boolean(hoje)} />
     <div class="nome">
       <h1 class="corta">{nome}</h1>
-      <p class="corta">{[p.nome_social && `registro: ${p.nome}`, anos(idade(p.nascimento, sessao.hoje)), p.convenio ?? 'Particular'].filter(Boolean).join(', ')}{#if p.telefone}<span class="fone">{telefone(p.telefone)}</span>{/if}</p>
+      <p class="corta">{[p.nome_social && `registro: ${p.nome}`, !morreu && anos(idade(p.nascimento, sessao.hoje)), p.convenio ?? 'Particular'].filter(Boolean).join(', ')}{#if p.telefone}<span class="fone">{telefone(p.telefone)}</span>{/if}</p>
     </div>
     <div class="avisos">
       {#if h.aberto}<button class={['etiqueta', { critico: grave, atencao: h.alergias.length && !grave }]} onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}>{#if h.alergias.length}<Icone nome="alerta" />Alergia a {lista(h.alergias.map((a) => a.substancia.toLowerCase()))}{:else}{h.perguntada ? 'Diz não ter alergia' : 'Sem alergia registrada'}{/if}</button>{/if}
@@ -182,8 +183,8 @@
       {#if antes || depois}<span class="passa"><button class="bt solto so" aria-label="Pessoa anterior da lista" title="Anterior (K)" disabled={!antes} onclick={() => vaiPara(antes)}><Icone nome="cima" /></button><button class="bt solto so" aria-label="Próxima pessoa da lista" title="Próxima (J)" disabled={!depois} onclick={() => vaiPara(depois)}><Icone nome="baixo" /></button></span>{/if}
       {#if edita || lePront}<Solta id={p.id} {nome} onpronto={chegou} />{/if}
       <button class="bt so" aria-label="Mais ações" onclick={(e) => (pop = { q: 'mais', de: origemDe(e) })}><Icone nome="tres" /></button>
-      {#if sessao.pode('EditarAgenda')}<button class={['bt', { tinta: !atende }]} onclick={marca}>Marcar</button>{/if}
-      {#if atende}<button class="bt tinta" disabled={indo} onclick={comeca}>{hoje?.situacao === 'atendimento' ? 'Voltar à consulta' : 'Atender'}</button>{/if}
+      {#if sessao.pode('EditarAgenda') && !morreu}<button class={['bt', { tinta: !atende }]} onclick={marca}>Marcar</button>{/if}
+      {#if atende}<button class="bt tinta" disabled={indo} onclick={comeca}>{hoje?.situacao === 'atendimento' ? `Voltar à ${pal.ato}` : 'Atender'}</button>{/if}
     </div>
   </div>
   <div class="abas-daqui"><Abas nome="Partes da ficha" opcoes={abas} valor={aba} onmuda={vaiAba} /></div>
@@ -210,11 +211,11 @@
       {#if !(falta && (aba === 'receitas' || aba === 'exames'))}<Rio {h} {nome} so={aba ? DA_ABA[aba] : null} vazio={falta && aba === '' ? 'Nada fora do prontuário.' : VAZIO[aba]} {fixo} onabre={toca} />{/if}
     </div>
     <aside aria-label="Resumo de {primeiro(nome)}">
-      {#if pal.bicho}{#key p.id}{#await import('../areas/animal/Cartao.svelte') then { default: Cartao }}<Cartao paciente={p.id} {nome} />{/await}{/key}{/if}
+      {#if pal.bicho}{#key p.id}{#await import('../areas/animal/Cartao.svelte') then { default: Cartao }}<Cartao paciente={p.id} {nome} onobito={() => void le<Paciente>(`/pacientes/${p.id}`).then(onmudou, () => {})} />{/await}{/key}{/if}
       <section>
         <h2>{hoje ? 'Agora' : 'Próximo horário'}</h2>
         {#if hoje}
-          <button class="item agora" onclick={(e) => onhorario(hoje!, origemDe(e))}><b>{hoje.situacao === 'atendimento' ? `Em consulta desde ${horaDe(hoje.comecou_em ?? hoje.inicio, sessao.fuso)}` : `Na recepção desde ${horaDe(hoje.chegou_em ?? hoje.inicio, sessao.fuso)}`}</b><small>{agenda.nomeTipo(hoje.tipo_id) || 'Horário'} das {horaDe(hoje.inicio, sessao.fuso)} com {agenda.prof(hoje.profissional_id)?.curto ?? 'a equipe'}</small></button>
+          <button class="item agora" onclick={(e) => onhorario(hoje!, origemDe(e))}><b>{hoje.situacao === 'atendimento' ? `Em ${pal.ato} desde ${horaDe(hoje.comecou_em ?? hoje.inicio, sessao.fuso)}` : `${pal.Espera} desde ${horaDe(hoje.chegou_em ?? hoje.inicio, sessao.fuso)}`}</b><small>{agenda.nomeTipo(hoje.tipo_id) || 'Horário'} das {horaDe(hoje.inicio, sessao.fuso)} com {agenda.prof(hoje.profissional_id)?.curto ?? 'a equipe'}</small></button>
         {:else if proximo}
           <button class="item" style:--p={pasta(proximo.prof)} onclick={(e) => toca(proximo!, origemDe(e))}><b>{alta(diaFalado(partes(proximo.quando, sessao.fuso).dia, sessao.hoje))}, {horaDe(proximo.quando, sessao.fuso)}</b><small>{proximo.titulo}{proximo.prof ? ` com ${agenda.prof(proximo.prof)?.curto ?? ''}` : ''}</small></button>
         {:else}<p class="apoio">Nada marcado daqui para a frente.</p>{/if}

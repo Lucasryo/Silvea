@@ -11,12 +11,11 @@ import type { Coisa, Tipo } from '../salas/catalogo';
 /** Quem atende na agenda. Pode existir sem entrar no sistema. */
 export interface Atende { id: Id; nome: string; curto: string; conselho: string | null; sala_id: Id | null; ativo: boolean; versao: number; horarios_futuros: number; usuario: { id: Id; nome: string } | null; tipos: { id: Id; duracao_min: number }[]; expediente: { dia: number; de_min: number; ate_min: number }[] }
 /** O que a clínica já tem, buscado de verdade. Nenhum passo se marca à mão. */
-export interface Casa { dados: FichaBase | null; equipe: PessoaDaEquipe[]; atendem: Atende[]; horarios: Horarios | null; salas: Coisa[]; tipos: Tipo[]; pacientes: number; mais: boolean; marcado: Compromisso | null; areas: string[] }
-export const VAZIA: Casa = { dados: null, equipe: [], atendem: [], horarios: null, salas: [], tipos: [], pacientes: 0, mais: false, marcado: null, areas: [] };
+export interface Casa { dados: FichaBase | null; equipe: PessoaDaEquipe[]; atendem: Atende[]; horarios: Horarios | null; salas: Coisa[]; tipos: Tipo[]; pacientes: number; mais: boolean; marcado: Compromisso | null }
+export const VAZIA: Casa = { dados: null, equipe: [], atendem: [], horarios: null, salas: [], tipos: [], pacientes: 0, mais: false, marcado: null };
 
-export type Etapa = 'area' | 'dados' | 'salas' | 'equipe' | 'precos' | 'pacientes' | 'marcar';
+export type Etapa = 'dados' | 'salas' | 'equipe' | 'precos' | 'pacientes' | 'marcar';
 export const ETAPAS: { v: Etapa; t: string; curto: string }[] = [
-  { v: 'area', t: 'O que a clínica faz', curto: 'Área' },
   { v: 'dados', t: 'Dados da clínica', curto: 'Dados' },
   { v: 'salas', t: 'Salas e horário', curto: 'Salas' },
   { v: 'equipe', t: 'Quem atende e quem ajuda', curto: 'Equipe' },
@@ -28,7 +27,6 @@ const atendem = (c: Casa): Atende[] => c.atendem.filter((a) => a.ativo);
 const salas = (c: Casa): Coisa[] => c.salas.filter((s) => s.ativo);
 const precos = (c: Casa): Tipo[] => c.tipos.filter((t) => t.ativo && t.preco !== null);
 export const FEITO: Record<Etapa, (c: Casa) => boolean> = {
-  area: (c) => c.areas.length > 0,
   dados: (c) => Boolean(c.dados && !c.dados.faltam.documento?.length),
   // A clínica nasce com uma sala e de segunda a sexta. Só conta quando alguém mexeu, ou disse que é isso mesmo.
   salas: (c) => Boolean(c.horarios?.dias.length) && salas(c).length > 0 && (c.salas.length > 1 || c.salas.some((s) => s.versao > 1)),
@@ -47,7 +45,6 @@ export function proxima(c: Casa, de?: Etapa): Etapa | null {
 /** A linha embaixo de cada passo: o que já existe, ou o que falta, nunca uma promessa. */
 export function diz(e: Etapa, c: Casa): string {
   const a = atendem(c), p = precos(c);
-  if (e === 'area') return c.areas.length ? lista(c.areas) : 'Muda a palavra e as ferramentas';
   if (e === 'dados') {
     const f = c.dados?.faltam.documento ?? [];
     return f.length ? (f.length > 3 ? 'O que sai em todo papel' : `Falta ${lista(f.map(nomeDoCampo))}`) : 'Todo papel já sai completo';

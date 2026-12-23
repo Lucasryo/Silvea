@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use axum::{Json, extract::State, http::StatusCode};
 use nucleo::{
-    Erro, Resposta,
+    Erro, Resposta, areas,
     banco::Tx,
     erro::{Busca, Caminho, Corpo},
     eventos::publica,
@@ -16,7 +16,7 @@ use time::{Date, OffsetDateTime, format_description::well_known::Rfc3339};
 use uuid::Uuid;
 
 use crate::{
-    Casa,
+    Casa, areas as tipos,
     quem::{Atende, AtendeOuCobra, Papel, Quem},
     recursos::{Regua, hoje},
 };
@@ -25,11 +25,11 @@ const PAGINA: usize = 50;
 const SITUACOES: [&str; 5] = ["implantacao", "ativa", "atencao", "suspensa", "encerrada"];
 
 #[derive(FromRow)]
-struct Linha {
+pub struct Linha {
     id: Uuid,
     slug: String,
     nome: String,
-    plano_id: String,
+    pub plano_id: String,
     plano: String,
     area: Option<String>,
     situacao: String,
@@ -39,7 +39,7 @@ struct Linha {
     desde: Date,
     versao: i32,
     usuarios: i64,
-    modulos: Vec<String>,
+    pub modulos: Vec<String>,
     usada_em: Option<OffsetDateTime>,
     valor: Option<i64>,
     dia_vence: i16,
@@ -47,6 +47,10 @@ struct Linha {
     email: Option<String>,
     pedidos: Vec<String>,
     desconto: Option<J<Value>>,
+    /// Quem nunca teve área escolhida é médica, na versão zero.
+    pub areas: Vec<String>,
+    pub areas_versao: i32,
+    pub jeito: String,
 }
 
 /// Quantas pessoas usaram em cada um dos últimos 14 dias, do mais antigo para hoje.
@@ -86,6 +90,7 @@ impl Linha {
             "usada_em": self.usada_em.and_then(|t| t.format(&Rfc3339).ok()), "versao": self.versao,
             "valor": self.valor, "dia_vence": self.dia_vence, "telefone": self.telefone, "email": self.email,
             "pedidos": self.pedidos, "desconto": self.desconto,
+            "areas": { "ids": self.areas, "jeito": self.jeito, "versao": self.areas_versao },
             "experimenta": r.experimenta(self.id), "uso": uso.copied().unwrap_or_default(),
         })
     }
@@ -97,6 +102,8 @@ macro_rules! clinicas {
             "select c.id, c.slug, c.nome, k.plano_id, p.nome as plano, k.area, k.situacao, k.passo, k.aviso, \
                     k.responsavel, k.desde, k.versao, u.usuarios, u.modulos, u.usada_em, \
                     k.valor, k.dia_vence, k.telefone, k.email, \
+                    coalesce(s.areas, '{medica}') as areas, coalesce(s.versao, 0) as areas_versao, \
+                    coalesce(s.jeito, 'equipe') as jeito, \
                     case when k.desconto_ate >= (now() at time zone 'America/Sao_Paulo')::date \
                       then jsonb_build_object('valor', k.desconto, 'ate', k.desconto_ate, 'motivo', k.desconto_motivo) end as desconto, \
                     coalesce((select array_agg(x.modulo order by x.em) from recursos_pedidos x \
@@ -104,6 +111,7 @@ macro_rules! clinicas {
              from (select c.id, c.slug, c.nome from clinicas c join contratos k on k.clinica_id = c.id ",
             $filtro,
             ") c join contratos k on k.clinica_id = c.id join planos p on p.id = k.plano_id \
+             left join clinica_areas s on s.clinica_id = c.id \
              cross join lateral uso_da_clinica(c.id) u order by c.nome, c.id"
         )
     };
@@ -113,6 +121,7 @@ macro_rules! clinicas {
 pub struct Filtro {
     situacao: Option<String>,
     busca: Option<String>,
+    area: Option<String>,
     cursor: Option<Uuid>,
 }
 
@@ -120,18 +129,23 @@ pub async fn lista(State(casa): State<Casa>, _q: Quem, Busca(f): Busca<Filtro>) 
     if f.situacao.as_deref().is_some_and(|s| !SITUACOES.contains(&s)) {
         return Err(Erro::invalido("situacao_desconhecida", "Escolha uma situação da lista."));
     }
+    if f.area.as_deref().is_some_and(|a| areas::acha(a).is_none()) {
+        return Err(Erro::invalido("area_desconhecida", "Escolha uma área da lista."));
+    }
     let busca = f.busca.map(|b| b.trim().chars().take(60).collect::<String>()).unwrap_or_default();
     let mut tx = casa.tx().await?;
     let mut l: Vec<Linha> = sqlx::query_as(clinicas!(
         "where ($1::text is null or k.situacao = $1) \
            and ($2 = '' or position(sem_acento($2) in sem_acento(c.nome || ' ' || c.slug || ' ' || k.responsavel)) > 0) \
            and ($3::uuid is null or (c.nome, c.id) > (select nome, id from clinicas where id = $3)) \
+           and ($5::text is null or $5 = any(coalesce((select s.areas from clinica_areas s where s.clinica_id = c.id), '{medica}'))) \
          order by c.nome, c.id limit $4"
     ))
     .bind(&f.situacao)
     .bind(&busca)
     .bind(f.cursor)
     .bind(PAGINA as i64 + 1)
+    .bind(&f.area)
     .fetch_all(&mut *tx)
     .await?;
     let contas: Vec<(String, i64)> =
@@ -161,7 +175,7 @@ pub async fn uma_inteira(casa: &Casa, tx: &mut Tx, id: Uuid) -> Resposta<Value> 
     inteira(casa, tx, c).await
 }
 
-async fn uma(tx: &mut Tx, id: Uuid) -> Resposta<Linha> {
+pub async fn uma(tx: &mut Tx, id: Uuid) -> Resposta<Linha> {
     sqlx::query_as(clinicas!("where c.id = $1"))
         .bind(id)
         .fetch_optional(&mut **tx)
@@ -202,7 +216,13 @@ pub struct Nova {
     nome: String,
     slug: String,
     plano: String,
+    /// A especialidade, em texto livre. Não muda nada no sistema.
     area: Option<String>,
+    /// O tipo de sistema, a principal primeiro.
+    #[serde(default)]
+    areas: Vec<String>,
+    /// Sozinho ou com equipe. Vazio é com equipe.
+    jeito: Option<String>,
     responsavel: String,
     email: String,
 }
@@ -238,12 +258,15 @@ pub async fn cria(
     let responsavel = medido(&n.responsavel, 2, 120, "Responsável")?;
     let area =
         n.area.as_deref().filter(|a| !a.trim().is_empty()).map(|a| medido(a, 2, 80, "Área")).transpose()?;
+    let tipo = areas::escolhidas(&n.areas)?;
+    let jeito = areas::jeito(n.jeito.as_deref().unwrap_or(areas::JEITOS[0]))?;
     let slug = n.slug.trim().to_lowercase();
     confere_slug(&slug)?;
     let email = n.email.trim().to_lowercase();
     if !parece_email(&email) {
         return Err(Erro::invalido("email_invalido", "Este e-mail não parece certo."));
     }
+    let ids: Vec<&str> = tipo.iter().map(|a| a.id).collect();
     let id = n.id.unwrap_or_else(novo_id);
     let inicial = sorteia()?;
     let hash = senha::embaralha(inicial.clone()).await?;
@@ -270,6 +293,12 @@ pub async fn cria(
         .execute(&mut *tx)
         .await
         .map_err(traduz)?;
+        sqlx::query("insert into clinica_areas (clinica_id, areas, jeito) values ($1, $2, $3)")
+            .bind(id)
+            .bind(&ids)
+            .bind(jeito)
+            .execute(&mut *tx)
+            .await?;
     }
     let vale: bool = sqlx::query_scalar("select prepara_clinica($1, $2, $3, $4, $5)")
         .bind(id)
@@ -279,20 +308,25 @@ pub async fn cria(
         .bind(hash)
         .fetch_one(&mut *tx)
         .await?;
-    let c = uma(&mut tx, id).await?;
-    if c.slug != slug {
+    if uma(&mut tx, id).await?.slug != slug {
         return Err(Erro::conflito("id_repetido", "Este cadastro já foi usado para outra clínica."));
     }
+    // Quem repete porque a resposta se perdeu também precisa saber.
+    let fora = if vale { tipos::liga(&mut tx, id, &tipo).await?.1 } else { vec![] };
     if criou {
-        historia(&mut tx, &q, "criou_clinica", id, json!({ "slug": slug, "plano": n.plano })).await?;
+        let d = json!({ "slug": slug, "plano": n.plano, "areas": ids, "jeito": jeito });
+        historia(&mut tx, &q, "criou_clinica", id, d).await?;
     } else if vale {
         historia(&mut tx, &q, "trocou_senha_inicial", id, json!({})).await?;
     }
     // O endereço pode estar na memória como "não existe".
     publica(&mut tx, id, "cache", id, 1).await?;
+    let c = uma(&mut tx, id).await?;
     let mut r = inteira(&casa, &mut tx, c).await?;
     tx.commit().await?;
     casa.app.esquece(id).await;
+    // Da área, o que o plano não leva: a venda ainda está na tela.
+    r["fora"] = json!(fora);
     // Nulo quando alguém da clínica já entrou: daí em diante a senha é dela.
     r["senha_inicial"] = json!(vale.then_some(inicial));
     Ok((StatusCode::CREATED, Json(r)))

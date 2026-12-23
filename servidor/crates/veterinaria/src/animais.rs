@@ -3,7 +3,7 @@
 use axum::{Json, extract::State, http::StatusCode};
 use nucleo::{
     App, Erro,
-    Permissao::{EditarPaciente, VerFichaPaciente},
+    Permissao::{EditarPaciente, VerFichaPaciente, VerProntuario},
     Resposta, Sessao, auditoria,
     banco::Tx,
     erro::{Busca, Caminho, Corpo},
@@ -37,13 +37,15 @@ pub struct Animal {
     nascimento: Option<Dia>,
     nascimento_estimado: bool,
     peso: Option<Value>,
+    obito: Option<Value>,
     versao: i32,
 }
 
 async fn le(tx: &mut Tx, s: &Sessao, id: Uuid) -> Resposta<Animal> {
-    sqlx::query_as(
+    let mut a: Animal = sqlx::query_as(
         "select a.paciente_id, p.nome, jsonb_build_object('id', t.id, 'nome', t.nome, 'telefone', t.telefone) as tutor, a.especie, a.raca, \
-             a.sexo, a.castrado, a.pelagem, a.microchip, a.porte, p.nascimento, a.nascimento_estimado, peso_do_animal(p.id) as peso, a.versao \
+             a.sexo, a.castrado, a.pelagem, a.microchip, a.porte, p.nascimento, a.nascimento_estimado, peso_do_animal(p.id) as peso, \
+             obito_do_animal(p.id, true) as obito, a.versao \
          from animais a join pacientes p on p.clinica_id = a.clinica_id and p.id = a.paciente_id \
              join tutores t on t.clinica_id = a.clinica_id and t.id = a.tutor_id \
          where a.clinica_id = $1 and a.paciente_id = $2",
@@ -52,7 +54,12 @@ async fn le(tx: &mut Tx, s: &Sessao, id: Uuid) -> Resposta<Animal> {
     .bind(id)
     .fetch_optional(&mut **tx)
     .await?
-    .ok_or(Erro::NaoEncontrado)
+    .ok_or(Erro::NaoEncontrado)?;
+    // O que se escreveu do óbito é prontuário. O balcão só precisa saber que houve.
+    if let Some(o) = a.obito.as_mut().filter(|_| !s.permissoes.tem(VerProntuario)) {
+        o["nota"] = Value::Null;
+    }
+    Ok(a)
 }
 
 pub async fn ve(State(app): State<App>, Quem(s): Quem, Caminho(id): Caminho<Uuid>) -> Resposta<Json<Animal>> {
@@ -82,6 +89,7 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem, Busca(q): Busca<Quais>
     }
     let itens: Vec<Value> = sqlx::query_scalar(
         "select jsonb_build_object('paciente_id', a.paciente_id, 'especie', a.especie, 'raca', a.raca, \
+             'obito', obito_do_animal(a.paciente_id), \
              'tutor', jsonb_build_object('id', t.id, 'nome', t.nome, 'telefone', t.telefone)) \
          from animais a join tutores t on t.clinica_id = a.clinica_id and t.id = a.tutor_id \
          where a.clinica_id = $1 and a.paciente_id = any($2)",

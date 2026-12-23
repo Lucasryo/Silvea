@@ -89,14 +89,14 @@ jobs:
           psql "$DATABASE_URL" -c 'create database zero'
           target/release/silvea migrar
           target/release/silvea migrar
-          psql "$SILVEA_BANCO" -q -v ON_ERROR_STOP=1 -f ../banco/exemplo.sql
-          psql "$SILVEA_BANCO" -q -v ON_ERROR_STOP=1 -f ../banco/exemplo-historia.sql
-          psql "$SILVEA_BANCO" -q -v ON_ERROR_STOP=1 -f ../banco/exemplo-areas.sql
-          psql "$SILVEA_BANCO" -q -v ON_ERROR_STOP=1 -f ../banco/exemplo-painel.sql
-          psql "$SILVEA_BANCO" -q -v ON_ERROR_STOP=1 -f ../banco/exemplo.sql
-          psql "$SILVEA_BANCO" -q -v ON_ERROR_STOP=1 -f ../banco/exemplo-historia.sql
-          psql "$SILVEA_BANCO" -q -v ON_ERROR_STOP=1 -f ../banco/exemplo-areas.sql
-          psql "$SILVEA_BANCO" -q -v ON_ERROR_STOP=1 -f ../banco/exemplo-painel.sql
+          # Os de cada área entram depois de exemplo-areas.sql, que cria as clínicas deles. O do painel fecha.
+          deles=$(ls ../banco/exemplo-*.sql | grep -v -e -historia -e -areas -e -painel)
+          for vez in 1 2; do
+            for f in ../banco/exemplo.sql ../banco/exemplo-historia.sql ../banco/exemplo-areas.sql $deles ../banco/exemplo-painel.sql; do
+              echo "vez $vez: $f"
+              psql "$SILVEA_BANCO" -q -v ON_ERROR_STOP=1 -f "$f" >/dev/null
+            done
+          done
 
       - name: Uma clínica vai para o banco só dela
         env: { DE: "postgres://silvea_admin:dev@localhost/zero", PARA: "postgres://silvea_admin:dev@localhost/celula" }

@@ -1,4 +1,6 @@
 import type { Falta } from '../acesso/tipos';
+import type { Jeito, Sistema } from '../areas/sistemas';
+import type { AreaId } from '../areas/tipos';
 import { pal } from '../areas/palavras.svelte';
 import { AoVivo } from './aovivo';
 import { le, pede, quandoPedirSenha, quandoPerderSessao } from './api';
@@ -55,6 +57,22 @@ class Sessao {
   tem(modulo: string): boolean {
     return this.#modulos.has(modulo);
   }
+  /** As profissões que esta pessoa vê: quem atende, a própria; os outros, todas as da clínica, a principal primeiro. */
+  get areas(): AreaId[] {
+    const e = this.eu;
+    // Servidor de antes desta versão não diz a área.
+    const a = e?.area ?? (e?.modulos.includes('veterinaria') ? 'veterinaria' : 'medica');
+    return e?.usuario.profissional_id || !e?.areas?.length ? [a] : e.areas;
+  }
+  get jeito(): Jeito {
+    return this.eu?.jeito ?? 'equipe';
+  }
+  /** O pedaço que diz o que cada profissão tem. Vem junto com a sessão, e a tela de entrar não o carrega. */
+  sistemas = $state.raw<typeof import('../areas/sistemas') | null>(null);
+  /** O sistema desta sessão: menu, consulta e palavras da profissão. */
+  get sistema(): Sistema {
+    return this.sistemas!.SISTEMAS[this.areas[0]!];
+  }
   veste(c: Clinica): void {
     this.clinica = c;
     document.title = 'Silvea';
@@ -62,10 +80,13 @@ class Sessao {
   /** A senha com que se acabou de entrar, só enquanto falta trocar a que outra pessoa deu. */
   recebida = '';
   async abre(): Promise<void> {
-    const eu = await le<Eu>('/eu');
+    const [eu, sistemas] = await Promise.all([le<Eu>('/eu'), this.sistemas ?? import('../areas/sistemas')]);
+    this.sistemas = sistemas;
     if (!eu.senha_provisoria) this.recebida = '';
-    pal.bicho = eu.modulos.includes('veterinaria');
     this.eu = eu;
+    pal.bicho = this.sistema.id === 'veterinaria';
+    pal.ato = this.sistema.ato;
+    pal.sozinho = this.jeito === 'sozinho';
     this.veste(eu.clinica);
   }
   /** Com segundo fator ligado, a senha certa ainda não abre: volta o que falta. */

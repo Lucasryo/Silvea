@@ -7,7 +7,7 @@ use axum::{
     response::{AppendHeaders, IntoResponse, Response},
 };
 use nucleo::{
-    App, Erro, Resposta, Sessao, auditoria,
+    App, Erro, Resposta, Sessao, areas, auditoria,
     banco::Tx,
     clinica::{Clinica, DoEndereco},
     erro::Corpo,
@@ -329,6 +329,16 @@ struct Eu<'a> {
     profissional_id: Option<Uuid>,
 }
 
+#[derive(sqlx::FromRow)]
+struct DeQuem {
+    tem_pin: bool,
+    tem_conselho: Option<bool>,
+    conselho: Option<String>,
+    area: Option<String>,
+    areas: Vec<String>,
+    jeito: String,
+}
+
 pub async fn eu(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> {
     let a = app.ajustes(s.clinica.id).await?;
     let ligados: Vec<&str> = MODULOS
@@ -337,10 +347,14 @@ pub async fn eu(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> 
         .map(|m| m.id)
         .collect();
     let mut tx = app.tx(&s).await?;
-    // O que falta para assinar. A tela avisa antes, e não na hora em que o paciente está esperando o papel.
-    let (tem_pin, tem_conselho): (bool, Option<bool>) = sqlx::query_as(
-        "select pin_hash is not null, (select nullif(trim(conselho), '') is not null from profissionais where id = $2) \
-         from usuarios where id = $1",
+    // O que falta para assinar, para a tela avisar antes, e a área que dá a cara do sistema a esta pessoa.
+    let e: DeQuem = sqlx::query_as(
+        "select u.pin_hash is not null as tem_pin, \
+                case when p.id is not null then nullif(trim(p.conselho), '') is not null end as tem_conselho, \
+                coalesce(f.conselho, p.conselho) as conselho, p.area, \
+                coalesce(c.areas, '{}') as areas, coalesce(c.jeito, 'equipe') as jeito \
+         from usuarios u left join clinica_areas c on c.clinica_id = u.clinica_id left join profissionais p on p.clinica_id = u.clinica_id and p.id = $2 \
+         left join profissionais_ficha f on f.clinica_id = p.clinica_id and f.profissional_id = p.id where u.id = $1",
     )
     .bind(s.usuario)
     .bind(s.profissional)
@@ -348,8 +362,10 @@ pub async fn eu(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> 
     .await?;
     tx.commit().await?;
     let mut usuario = json!(quem(&s));
-    usuario["tem_pin"] = tem_pin.into();
-    usuario["tem_conselho"] = tem_conselho.into();
+    usuario["tem_pin"] = e.tem_pin.into();
+    usuario["tem_conselho"] = e.tem_conselho.into();
+    let area = areas::da_pessoa(e.area.as_deref(), e.conselho.as_deref(), &e.areas);
+    let da_casa: Vec<&str> = areas::da_clinica(&e.areas).iter().map(|a| a.id).collect();
     Ok(Json(json!({
         "usuario": usuario,
         // Outra pessoa deu esta senha: a tela pede para escolher a própria.
@@ -357,6 +373,9 @@ pub async fn eu(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> 
         "clinica": &*s.clinica,
         "permissoes": s.permissoes.nomes(),
         "modulos": ligados,
+        "area": area.id,
+        "areas": da_casa,
+        "jeito": e.jeito,
     })))
 }
 

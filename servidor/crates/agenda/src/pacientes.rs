@@ -27,6 +27,7 @@ pub struct Curto {
     telefone: Option<String>,
     convenio: Option<String>,
     convenio_validade: Option<Dia>,
+    falecido_em: Option<Dia>,
 }
 
 #[derive(Serialize, FromRow)]
@@ -88,12 +89,13 @@ macro_rules! tambem {
 
 /// Percorre o índice já em ordem de palavra e nome, e para na página cheia. Quem tem duas palavras que batem
 /// (Maria Marta, busca `mar`) só entra na primeira. `sem_acento` do texto fixo vira constante no plano.
-macro_rules! busca {
-    ($depois:literal) => {
+macro_rules! gente {
+    ($quem:literal, $depois:literal) => {
         concat!(
-            "select c.id, c.nome, c.nome_social, c.nascimento, c.telefone, c.convenio, c.convenio_validade \
-             from paciente_palavras w join pacientes c on c.clinica_id = w.clinica_id and c.id = w.paciente_id \
-             where w.palavra >= sem_acento($1) \
+            "(select w.morto, w.palavra, w.nome as ordem, w.paciente_id from paciente_palavras w \
+             where ",
+            $quem,
+            " and w.palavra >= sem_acento($1) \
                and w.palavra < sem_acento($1) || chr(case when $1 = '' then 1 else 1114111 end) \
                and not exists (select 1 from paciente_palavras a \
                                where a.clinica_id = w.clinica_id and a.paciente_id = w.paciente_id \
@@ -103,7 +105,23 @@ macro_rules! busca {
             tambem!(6),
             tambem!(7),
             $depois,
-            " order by w.palavra, w.nome, w.paciente_id limit $2"
+            " order by w.palavra, w.nome, w.paciente_id limit $2)"
+        )
+    };
+}
+/// Os vivos primeiro. Quem morreu vem depois, por um índice só dele, que quase sempre está vazio.
+macro_rules! busca {
+    ($vivos:literal, $mortos:literal) => {
+        concat!(
+            "select c.id, c.nome, c.nome_social, c.nascimento, c.telefone, c.convenio, c.convenio_validade, \
+                 case when q.morto then (select f.falecido_em from pacientes_ficha f \
+                     where f.clinica_id = c.clinica_id and f.paciente_id = c.id) end as falecido_em \
+             from (",
+            gente!("not w.morto", $vivos),
+            " union all ",
+            gente!("w.morto", $mortos),
+            ") q join pacientes c on c.clinica_id = clinica_atual() and c.id = q.paciente_id \
+             order by q.morto, q.palavra, q.ordem, q.paciente_id limit $2"
         )
     };
 }
@@ -129,10 +147,15 @@ pub async fn lista(
         busca!(
             " and (w.palavra, w.nome, w.paciente_id) > \
                  (select x.palavra, x.nome, x.paciente_id from paciente_palavras x \
-                  where x.paciente_id = $3 and x.palavra >= sem_acento($1) order by x.palavra limit 1)"
+                  where x.paciente_id = $3 and not x.morto and x.palavra >= sem_acento($1) order by x.palavra limit 1)",
+            // Parou num vivo: os mortos começam do começo.
+            " and (w.palavra, w.nome, w.paciente_id) > \
+                 (select case when x.morto then x.palavra else '' end, case when x.morto then x.nome else '' end, \
+                      case when x.morto then x.paciente_id else '00000000-0000-0000-0000-000000000000' end \
+                  from paciente_palavras x where x.paciente_id = $3 and x.palavra >= sem_acento($1) order by x.palavra limit 1)"
         )
     } else {
-        busca!(" and $3::uuid is null")
+        busca!(" and $3::uuid is null", " and $3::uuid is null")
     };
     let mut tx = app.tx(&s).await?;
     let itens = sqlx::query_as::<_, Curto>(sql)
@@ -152,7 +175,8 @@ pub async fn lista(
 /// Colunas do `Completo`. O próximo horário vem junto: uma ida só ao banco.
 macro_rules! completo {
     () => {
-        "c.id, c.nome, c.nome_social, c.nascimento, c.telefone, c.convenio, c.convenio_validade, c.cpf, c.email, \
+        "c.id, c.nome, c.nome_social, c.nascimento, c.telefone, c.convenio, c.convenio_validade, \
+         (select f.falecido_em from pacientes_ficha f where f.clinica_id = c.clinica_id and f.paciente_id = c.id) as falecido_em, c.cpf, c.email, \
          c.versao, (select jsonb_build_object('id', a.id, 'paciente', \
                jsonb_build_object('id', c.id, 'nome', coalesce(c.nome_social, c.nome)), \
                'profissional_id', a.profissional_id, 'sala_id', a.sala_id, 'tipo_id', a.tipo_id, \
@@ -309,7 +333,7 @@ pub async fn cria(
                 r.convenio_validade \
          from jsonb_populate_record(null::pacientes, $3) r \
          on conflict (clinica_id, id) do nothing \
-         returning id, nome, nome_social, nascimento, telefone, convenio, convenio_validade, cpf, email, versao, \
+         returning id, nome, nome_social, nascimento, telefone, convenio, convenio_validade, null::date as falecido_em, cpf, email, versao, \
                    null::jsonb as proximo",
     )
     .bind(s.clinica.id)

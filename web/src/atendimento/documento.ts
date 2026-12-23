@@ -1,5 +1,5 @@
 import { chave, clinico } from '../documentos/texto';
-import { le, pede } from '../nucleo/api';
+import { busca, le, pede } from '../nucleo/api';
 import { uuid7 } from '../nucleo/id';
 import { sessao } from '../nucleo/sessao.svelte';
 import type { Documento, DocumentoCurto, Id, Lista, ModeloDocumento } from '../nucleo/tipos';
@@ -14,8 +14,8 @@ const DO_TEXTO: Partial<Record<TipoAchado, { tipo: ModeloDocumento['tipo']; camp
 export const viraPapel = (x: Pick<Achado, 'tipo'>): boolean => x.tipo in DO_TEXTO;
 export const tipoDoPapel = (x: Pick<Achado, 'tipo'>): ModeloDocumento['tipo'] | undefined => DO_TEXTO[x.tipo]?.tipo;
 
-/** Os que saem em nome de quem atende. */
-export const modelosDeQuemAtende = (): Promise<ModeloDocumento[]> => le<{ itens: ModeloDocumento[] }>('/documentos/modelos').then((l) => l.itens.filter((m) => m.ativo && clinico(m)));
+/** Os que saem em nome de quem atende, da profissão dela. */
+export const modelosDeQuemAtende = (): Promise<ModeloDocumento[]> => le<{ itens: ModeloDocumento[] }>(`/documentos/modelos${busca({ area: sessao.areas[0] })}`).then((l) => l.itens.filter((m) => m.ativo && clinico(m)));
 /** Os papéis de hoje desta pessoa: é o que diz se a frase da consulta já virou papel. */
 export const papeisDeHoje = (paciente: Id): Promise<DocumentoCurto[]> => le<Lista<DocumentoCurto>>(`/documentos?paciente_id=${paciente}&dia=${sessao.hoje}`).then((l) => l.itens.filter((d) => d.situacao !== 'cancelado'));
 

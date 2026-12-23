@@ -14,7 +14,7 @@
    * Leva algo para o celular do paciente. O endereço tem um segredo que só aparece aqui, uma vez:
    * vive na memória deste cartão e some com ele. O sistema não manda nada sozinho, e a tela diz isso.
    */
-  interface Props { assunto: 'documento' | 'receita' | 'orcamento' | 'preconsulta' | 'chegada' | 'opiniao' | 'agendar' | 'plano_alimentar'; id: Id; nome: string; de: Origem; onfecha: () => void; onpronto?: () => void; paga?: boolean }
+  interface Props { assunto: 'documento' | 'receita' | 'orcamento' | 'preconsulta' | 'chegada' | 'opiniao' | 'agendar' | 'plano_alimentar' | 'para_casa'; id: Id; nome: string; de: Origem; onfecha: () => void; onpronto?: () => void; paga?: boolean }
   const { assunto, id, nome, de, onfecha, onpronto, paga = false }: Props = $props();
   const DIZ: Record<Props['assunto'], [string, string]> = {
     documento: ['Abrir no celular', 'ler e assinar o documento'],
@@ -24,6 +24,7 @@
     chegada: ['Avisar que chegou', 'avisar que chegou e ver a vez'],
     opiniao: ['Como foi a consulta?', 'dar uma nota e, se quiser, contar por quê'],
     agendar: ['Marcar sozinho', 'escolher um horário livre'],
+    para_casa: ['Para casa, no celular', 'ver o que fazer em cada dia e marcar o que fez'],
     plano_alimentar: ['Plano no celular', 'ver as refeições, as trocas e as compras'],
   };
   const diz = $derived(paga ? ['Parcela no celular', 'ver a parcela e copiar o Pix'] : DIZ[assunto]);

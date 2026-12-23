@@ -317,8 +317,22 @@ macro_rules! sozinhos {
                  'data', to_char(now() at time zone $3, 'DD/MM/YYYY'), \
                  'hora de chegada', to_char(c.chegou_em at time zone $3, 'HH24:MI'), \
                  'hora de saida', to_char(c.terminou_em at time zone $3, 'HH24:MI'), \
-                 'profissional', f.nome, 'registro', f.conselho)) \
+                 'profissional', f.nome, 'registro', f.conselho) || coalesce(b.v, '{}')) \
              from pacientes p left join lateral ( \
+                 select jsonb_build_object('nome do animal', p.nome, \
+                     'especie', case a.especie when 'cao' then 'cão' when 'reptil' then 'réptil' when 'outro' then null else a.especie end, \
+                     'raca', coalesce(a.raca, 'não informada'), 'pelagem', coalesce(a.pelagem, 'não informada'), \
+                     'microchip', coalesce(a.microchip, 'não informado'), \
+                     'sexo do animal', case a.sexo when 'macho' then 'macho' when 'femea' then 'fêmea' end \
+                         || case when a.castrado then case a.sexo when 'femea' then ', castrada' else ', castrado' end else '' end, \
+                     'idade do animal', case when a.nascimento_estimado then 'cerca de ' else '' end \
+                         || idade_escrita(p.nascimento, (now() at time zone $3)::date), \
+                     'peso do animal', replace(peso_do_animal(p.id) ->> 'kg', '.', ',') || ' kg', \
+                     'dia do obito', (select to_char(o.quando, 'DD/MM/YYYY') from obitos o where o.paciente_id = p.id), \
+                     'nome do tutor', t.nome, 'endereco do tutor', t.endereco, 'telefone do tutor', t.telefone, \
+                     'cpf do tutor', regexp_replace(t.cpf, '(\\d{3})(\\d{3})(\\d{3})(\\d{2})', '\\1.\\2.\\3-\\4')) as v \
+                 from animais a join tutores t on t.clinica_id = a.clinica_id and t.id = a.tutor_id where a.paciente_id = p.id) b on true \
+             left join lateral ( \
                  select k.chegou_em, k.terminou_em, k.profissional_id from compromissos k \
                  where k.paciente_id = p.id and k.situacao in ('chegou', 'atendimento', 'finalizado') \
                      and k.inicio >= date_trunc('day', now() at time zone $3) at time zone $3 \
@@ -577,6 +591,8 @@ struct Partes {
     casa: Casa,
     doente: Doente,
     medico: Option<Medico>,
+    /// Animal não assina: quem assina é o tutor.
+    tutor: Option<String>,
 }
 
 impl Partes {
@@ -588,6 +604,13 @@ impl Partes {
                 Some(p) => Some(dados::profissional(tx, p).await?),
                 None => None,
             },
+            tutor: sqlx::query_scalar(
+                "select t.nome from animais a join tutores t on t.clinica_id = a.clinica_id and t.id = a.tutor_id \
+                 where a.paciente_id = $1",
+            )
+            .bind(l.paciente_id)
+            .fetch_optional(&mut **tx)
+            .await?,
             casa,
         })
     }
@@ -598,7 +621,10 @@ impl Partes {
         let linha =
             |nome: &str, papel: &str| papel::Linha { nome: Some(nome.to_owned()), papel: papel.into() };
         let assinam = match l.assina.as_str() {
-            "paciente" | "os_dois" => vec![linha(&self.doente.papel.nome, "Paciente")],
+            "paciente" | "os_dois" => vec![match &self.tutor {
+                Some(t) => linha(t, "Responsável pelo animal"),
+                None => linha(&self.doente.papel.nome, "Paciente"),
+            }],
             "recepcao" => vec![linha(por, "Pela clínica")],
             _ => vec![],
         };
@@ -617,6 +643,8 @@ impl Partes {
     fn rascunho(&self, l: &Linha, texto: String, caneta: &Caneta, por: &str) -> Rascunho {
         let tipo = modelos::TIPOS.iter().find(|t| **t == l.tipo).copied().unwrap_or("outro");
         let marca = match tipo {
+            // As marcas do ITI são de papel de gente.
+            _ if self.tutor.is_some() => None,
             "atestado" => Some(saude::Documento::Atestado),
             "exame" => Some(saude::Documento::PedidoExame),
             // O ITI não tem número para termo, declaração nem encaminhamento: assina igual, sem a marca.
@@ -731,11 +759,12 @@ pub async fn papel(State(app): State<App>, Quem(s): Quem, Caminho(id): Caminho<U
     let por = l.por.clone().unwrap_or_default();
     let mut peca = partes.peca(&l, l.texto.clone(), Assinatura::AMao, &por);
     if let (Peca::Texto(t), Some(em), Some(a)) = (&mut peca, l.paciente_assinou_em, &l.paciente_assinatura) {
-        let nome = a["nome"].as_str().unwrap_or(&partes.doente.papel.nome);
+        let dono = partes.tutor.as_ref().unwrap_or(&partes.doente.papel.nome);
+        let nome = a["nome"].as_str().unwrap_or(dono);
         let em = papel::escrita::em_momento(em.to_offset(partes.casa.agora.offset()));
         t.assinam.clear();
         t.secoes.push(papel::Secao {
-            titulo: "Assinatura do paciente".into(),
+            titulo: if partes.tutor.is_some() { "Assinatura do responsável pelo animal" } else { "Assinatura do paciente" }.into(),
             texto: format!(
                 "Assinado por {nome} no celular, em {em}.\nRegistro: {}",
                 l.paciente_resumo.as_deref().unwrap_or_default()

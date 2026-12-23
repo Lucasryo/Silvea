@@ -40,7 +40,7 @@
   const minutos = (q: string): number => Math.max(0, Math.floor((sessao.agora - Date.parse(q)) / 60_000));
   const estado = (c: Compromisso): string =>
     c.situacao === 'atendimento' ? (minutos(c.comecou_em ?? c.inicio) ? `com você há ${duracao(minutos(c.comecou_em ?? c.inicio))}` : 'acabou de entrar')
-    : c.situacao === 'chegou' ? (minutos(chegou(c)) ? `na recepção há ${duracao(minutos(chegou(c)))}` : 'acabou de chegar')
+    : c.situacao === 'chegou' ? (minutos(chegou(c)) ? `${pal.espera} há ${duracao(minutos(chegou(c)))}` : 'acabou de chegar')
     : c.situacao === 'finalizado' ? 'atendido'
     : c.atraso_min ? `avisou que atrasa ${c.atraso_min} min`
     : c.situacao === 'confirmado' ? 'confirmou' : 'ainda não confirmou';
@@ -59,7 +59,7 @@
     try {
       const passos = (await linhaDe(paciente)).filter((x) => x.tipo === 'atendimento');
       if (passos.length) antes = { passos, de };
-      else avisos.mostra('Nenhuma consulta anterior');
+      else avisos.mostra(`Nenhuma ${pal.ato} anterior`);
     } catch (e) {
       avisos.ruim(recado(e));
     }
@@ -77,7 +77,7 @@
       {#if c.nota && c.situacao !== 'finalizado'}<small class="nota">{c.nota}</small>{/if}
       {#if primeira && c.situacao === 'chegou'}<Chamar {c} />{/if}
     </div>
-    {#if sessao.pode('VerProntuario')}<button class="bt solto antes" onclick={(e) => historico(c.paciente.id, origemDe(e))}>Consultas</button>{/if}
+    {#if sessao.pode('VerProntuario')}<button class="bt solto antes" onclick={(e) => historico(c.paciente.id, origemDe(e))}>Anteriores</button>{/if}
     {#if atende && c.situacao !== 'finalizado'}<button class={['bt', { tinta: primeira }]} disabled={indo === c.id} aria-label="{c.situacao === 'atendimento' ? 'Continuar com' : 'Atender'} {c.paciente.nome}" onclick={() => abre({ compromisso_id: c.id }, c.id)}>{c.situacao === 'atendimento' ? 'Continuar' : 'Atender'}</button>{/if}
   </li>
 {/snippet}
@@ -87,7 +87,7 @@
     <h2>{meu ? 'Seu dia' : 'O dia da clínica'}{#if hoje.length}<small>{fila.length ? plural(fila.length, `${pal.um} pela frente`, `${pal.uns} pela frente`) : 'todos atendidos'}</small>{/if}</h2>
     {#if atende || sessao.pode('VerProntuario')}<button class="bt solto" onclick={(e) => (busca = origemDe(e))}>{pal.bicho ? 'Outro animal' : 'Outra pessoa'}</button>{/if}
   </header>
-  {#if agenda.pronta && !fila.length}<p class="livre apoio">{hoje.length ? 'Você atendeu todo mundo de hoje. Se alguém encaixar, aparece aqui na hora.' : 'Ninguém marcado para hoje. Quando a recepção marcar, aparece aqui.'}</p>{/if}
+  {#if agenda.pronta && !fila.length}<p class="livre apoio">{hoje.length ? 'Você atendeu todo mundo de hoje. Se alguém encaixar, aparece aqui na hora.' : 'Ninguém marcado para hoje. Quando marcarem, aparece aqui.'}</p>{/if}
   <ul>{#each fila as c, i (c.id)}{@render pessoa(c, i)}{/each}</ul>
   {#if feitos.length}
     <button class="mais" aria-expanded={verFeitos} onclick={() => (verFeitos = !verFeitos)}>{verFeitos ? 'Esconder' : 'Ver'} {plural(feitos.length, 'já atendido', 'já atendidos')}</button>

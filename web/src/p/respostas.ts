@@ -1,20 +1,45 @@
 /** As contas da tela do paciente, sem tela. A regra do que falta é a mesma do servidor. */
 import type { Dia } from '../nucleo/tipos';
-import type { Respostas } from './tipos';
+import type { Pergunta, Resposta, Respostas } from './tipos';
 
 export const vazias = (r: Partial<Respostas> = {}): Respostas => ({ dados_certos: false, cadastro: {}, alergias: [], sem_remedio: false, remedios: [], ajudas: [], ...r });
-export const PASSOS = ['dados', 'motivo', 'alergia', 'remedios', 'autorizacao', 'chamar'] as const;
-export type Passo = (typeof PASSOS)[number];
-export function faltam(r: Respostas): Passo[] {
-  const tem: Record<Passo, boolean> = {
+const PASSOS = ['dados', 'motivo', 'alergia', 'remedios', 'autorizacao', 'chamar'] as const;
+export type Fixo = (typeof PASSOS)[number];
+export type Passo = Fixo | Pergunta;
+/** As da profissão entram logo depois do motivo, que é onde a conversa está. A principal toma o lugar dele. */
+export function passosDe(l: Pergunta[]): Passo[] {
+  const p = l.find((x) => x.principal);
+  return PASSOS.flatMap((x): Passo[] => (x === 'motivo' ? [p ?? x, ...l.filter((y) => y !== p)] : [x]));
+}
+export const disse = (r: Respostas, p: Pergunta): boolean => r.perguntas?.[p.id] !== undefined;
+export function faltam(r: Respostas, l: Pergunta[] = []): Fixo[] {
+  const tem: Record<Fixo, boolean> = {
     dados: r.dados_certos,
-    motivo: Boolean(r.motivo?.trim()),
+    motivo: Boolean(r.motivo?.trim()) || l.some((p) => p.principal && disse(r, p)),
     alergia: Boolean(r.alergia) && (r.alergia !== 'sim' || r.alergias.some((a) => a.substancia.trim().length > 1)),
     remedios: r.sem_remedio || r.remedios.length > 0,
     autorizacao: Boolean(r.autorizacao),
     chamar: Boolean(r.chamar?.trim()),
   };
   return PASSOS.filter((p) => !tem[p]);
+}
+/** Onde retomar: a primeira que falta. A que a pessoa pulou antes de seguir adiante não volta a ser feita. */
+export function ondeParou(r: Respostas, l: Pergunta[]): number {
+  const passos = passosDe(l), falta = faltam(r, l);
+  const fixo = (p: Passo): Fixo | null => (typeof p === 'string' ? p : p.principal ? 'motivo' : null);
+  const feito = (p: Passo): boolean => (fixo(p) ? !falta.includes(fixo(p)!) : disse(r, p as Pergunta));
+  const pede = passos.findIndex((p) => fixo(p) && !feito(p));
+  return Math.min(pede < 0 ? passos.length - 1 : pede, passos.findLastIndex(feito) + 1);
+}
+/** Guarda ou tira uma resposta da profissão. Quem conta o que trouxe não precisa mais do motivo. */
+export function comResposta(r: Respostas, p: Pergunta, v: Resposta | null): Partial<Respostas> {
+  const { [p.id]: _, ...resto } = r.perguntas ?? {};
+  return { perguntas: v === null ? resto : { ...resto, [p.id]: v }, ...(p.principal && v !== null && { motivo: null }) };
+}
+/** `5,2` vira 5.2. Fora do que a pergunta aceita, nada. */
+export function leNumero(t: string, p: Pick<Pergunta, 'de' | 'ate'>): number | null {
+  const n = Number(t.trim().replace(',', '.'));
+  return t.trim() && Number.isFinite(n) && n >= (p.de ?? -Infinity) && n <= (p.ate ?? Infinity) ? n : null;
 }
 /** Vai pondo as barras enquanto a pessoa digita só números. */
 export function mascaraData(t: string): string {

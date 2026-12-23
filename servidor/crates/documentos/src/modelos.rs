@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 
 use axum::{Json, extract::State};
 use nucleo::{
-    App, Erro, Permissao, Resposta, auditoria,
-    erro::{Caminho, Corpo},
+    App, Erro, Permissao, Resposta, areas, auditoria,
+    erro::{Busca, Caminho, Corpo},
     sessao::Quem,
 };
 use serde::{Deserialize, Serialize};
@@ -14,7 +14,11 @@ use serde_json::{Value, json};
 use time::{OffsetDateTime, serde::rfc3339};
 use uuid::Uuid;
 
-use crate::texto::{aceita, limpa};
+use crate::{
+    de_que_area,
+    prontos::{Norma, PRONTOS, Pronto},
+    texto::{aceita, limpa},
+};
 
 pub const TIPOS: [&str; 6] = ["atestado", "exame", "termo", "declaracao", "encaminhamento", "outro"];
 pub const ASSINAM: [&str; 4] = ["profissional", "recepcao", "paciente", "os_dois"];
@@ -32,35 +36,6 @@ fn combina(tipo: &str, assina: &str) -> bool {
         && (clinico(assina) || !matches!(tipo, "atestado" | "exame" | "encaminhamento"))
 }
 
-pub struct Pronto {
-    id: Uuid,
-    tipo: &'static str,
-    nome: &'static str,
-    texto: &'static str,
-    assina: &'static str,
-}
-
-const fn pronto(
-    n: u128,
-    tipo: &'static str,
-    nome: &'static str,
-    assina: &'static str,
-    texto: &'static str,
-) -> Pronto {
-    // O mesmo id em toda clínica: a chave da tabela começa pela clínica, então não se misturam.
-    Pronto { id: Uuid::from_u128(0x0193_0000_0000_7000_8000_5113_ea00_0000 + n), tipo, nome, texto, assina }
-}
-
-/// Textos do protótipo aprovado. Precisam da conferência de um profissional e de advogado antes de valer.
-#[rustfmt::skip]
-pub const PRONTOS: &[Pronto] = &[
-    pronto(1, "atestado", "Atestado", "profissional", "Atesto que [nome do paciente] esteve em consulta nesta clínica em [data], das [hora de chegada] às [hora de saída], e precisa de [dias de afastamento] de afastamento."),
-    pronto(2, "exame", "Pedido de exame", "profissional", "Solicito para [nome do paciente]:\n[exames]\n\nMotivo: [motivo]."),
-    pronto(3, "termo", "Termo de consentimento", "os_dois", "Eu, [nome do paciente], ouvi de [profissional] a explicação sobre [procedimento]. Entendi os riscos, tirei minhas dúvidas e concordo. Sei que posso mudar de ideia antes de começar."),
-    pronto(4, "declaracao", "Declaração de comparecimento", "recepcao", "Declaramos que [nome do paciente] compareceu à [clínica] em [data], das [hora de chegada] às [hora de saída]."),
-    pronto(5, "encaminhamento", "Encaminhamento", "profissional", "Encaminho [nome do paciente] para avaliação com [especialidade].\n\nResumo: [resumo].\n\nFico à disposição, [profissional]."),
-];
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Modelo {
     pub id: Uuid,
@@ -68,6 +43,8 @@ pub struct Modelo {
     pub nome: String,
     pub texto: String,
     pub assina: String,
+    /// Vazio serve a todas.
+    pub areas: Vec<String>,
     pub ativo: bool,
     #[serde(with = "rfc3339::option", default)]
     pub mudado_em: Option<OffsetDateTime>,
@@ -83,6 +60,7 @@ impl From<&Pronto> for Modelo {
             nome: p.nome.into(),
             texto: p.texto.into(),
             assina: p.assina.into(),
+            areas: p.areas.iter().map(|a| (*a).to_owned()).collect(),
             ativo: true,
             mudado_em: None,
             mudado_por: None,
@@ -91,9 +69,13 @@ impl From<&Pronto> for Modelo {
     }
 }
 
+fn pronto(id: Uuid) -> Option<&'static Pronto> {
+    PRONTOS.iter().find(|p| p.id == id)
+}
+
 #[must_use]
 pub fn acha_pronto(id: Uuid) -> Option<Modelo> {
-    PRONTOS.iter().find(|p| p.id == id).map(Modelo::from)
+    pronto(id).map(Modelo::from)
 }
 
 /// Pedaço de um texto com campos.
@@ -135,10 +117,34 @@ pub fn chave(nome: &str) -> String {
 }
 
 /// O que o sistema sabe e ninguém troca: nome, data e quem assina não vêm da tela.
-const FIXOS: &[&str] =
-    &["nome do paciente", "nome social", "nascimento", "cpf", "data", "profissional", "registro", "clinica"];
+const FIXOS: &[&str] = &[
+    "nome do paciente",
+    "nome social",
+    "nascimento",
+    "cpf",
+    "data",
+    "profissional",
+    "registro",
+    "clinica",
+    "nome do animal",
+    "nome do tutor",
+    "cpf do tutor",
+];
 /// O que o sistema sugere e a pessoa pode corrigir.
-const SUGERIDOS: &[&str] = &["hora de chegada", "hora de saida"];
+const SUGERIDOS: &[&str] = &[
+    "hora de chegada",
+    "hora de saida",
+    "especie",
+    "raca",
+    "sexo do animal",
+    "idade do animal",
+    "pelagem",
+    "microchip",
+    "peso do animal",
+    "endereco do tutor",
+    "telefone do tutor",
+    "dia do obito",
+];
 
 fn sozinho(nome: &str) -> bool {
     FIXOS.contains(&nome) || SUGERIDOS.contains(&nome)
@@ -194,6 +200,10 @@ pub struct ParaTela {
     modelo: Modelo,
     sozinhos: Vec<String>,
     perguntas: Vec<String>,
+    /// O que manda ter esta folha. Vazio quando a Silvea não achou norma.
+    normas: &'static [Norma],
+    /// Texto da casa que ainda pede a leitura de um profissional. Some quando a clínica põe o dela.
+    conferir: bool,
 }
 
 impl From<Modelo> for ParaTela {
@@ -207,7 +217,9 @@ impl From<Modelo> for ParaTela {
                 }
             }
         }
-        Self { modelo, sozinhos, perguntas }
+        let p = pronto(modelo.id);
+        let conferir = modelo.versao == 0 && p.is_some_and(|p| p.conferir);
+        Self { modelo, sozinhos, perguntas, normas: p.map_or(&[], |p| p.normas), conferir }
     }
 }
 
@@ -215,15 +227,30 @@ impl From<Modelo> for ParaTela {
 macro_rules! modelo_json {
     () => {
         "jsonb_build_object('id', m.id, 'tipo', m.tipo, 'nome', m.nome, 'texto', m.texto, 'assina', m.assina, \
-             'ativo', m.ativo, 'mudado_em', m.mudado_em, 'versao', m.versao, \
+             'areas', m.areas, 'ativo', m.ativo, 'mudado_em', m.mudado_em, 'versao', m.versao, \
              'mudado_por', (select u.nome from usuarios u where u.id = m.mudado_por))"
     };
 }
 pub(crate) use modelo_json;
 
-pub async fn lista(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> {
+fn area_desconhecida() -> Erro {
+    Erro::invalido("area_desconhecida", "Esta área não existe. Recarregue a tela.")
+}
+
+#[derive(Deserialize)]
+pub struct Filtro {
+    area: Option<String>,
+}
+
+/// As folhas da área de quem está na sessão, ou da que a tela pedir. Modelo sem área serve a todas.
+pub async fn lista(State(app): State<App>, Quem(s): Quem, Busca(f): Busca<Filtro>) -> Resposta<Json<Value>> {
     s.exige(Permissao::VerDocumentos)?;
+    let pedida = f.area.map(|a| areas::acha(&a).ok_or_else(area_desconhecida)).transpose()?;
     let mut tx = app.tx(&s).await?;
+    let delas = match pedida {
+        Some(a) => vec![a],
+        None => de_que_area::da_sessao(&mut tx, &s).await?,
+    };
     // Uma clínica tem poucas dezenas de modelos: o limite é só para nunca virar uma lista sem fim.
     let da_clinica: Vec<sqlx::types::Json<Modelo>> = sqlx::query_scalar(concat!(
         "select ",
@@ -242,7 +269,8 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value
         })
         .collect();
     itens.extend(da_clinica.into_iter().map(ParaTela::from));
-    Ok(Json(json!({ "itens": itens })))
+    itens.retain(|m| m.modelo.areas.is_empty() || delas.iter().any(|a| m.modelo.areas.iter().any(|x| x == a.id)));
+    Ok(Json(json!({ "itens": itens, "areas": delas.iter().map(|a| a.id).collect::<Vec<_>>() })))
 }
 
 #[derive(Deserialize)]
@@ -254,6 +282,20 @@ pub struct Mudanca {
     assina: String,
     #[serde(default = "ligado")]
     ativo: bool,
+    /// Sem ela, fica a que já estava.
+    areas: Option<Vec<String>>,
+}
+
+/// Sem repetir e na ordem. Vazia vale: serve a todas.
+fn conhecidas(l: Vec<String>) -> Resposta<Vec<String>> {
+    let mut sai: Vec<String> = Vec::with_capacity(l.len().min(areas::AREAS.len()));
+    for a in l {
+        let id = areas::acha(&a).ok_or_else(area_desconhecida)?.id;
+        if !sai.iter().any(|x| x == id) {
+            sai.push(id.to_owned());
+        }
+    }
+    Ok(sai)
 }
 
 fn ligado() -> bool {
@@ -278,14 +320,16 @@ pub async fn grava(
             "Atestado, pedido de exame e encaminhamento são sempre assinados por quem atende.",
         ));
     }
+    let areas = e.areas.map(conhecidas).transpose()?;
+    let de_fabrica = acha_pronto(id).map(|p| p.areas).unwrap_or_default();
     let mut tx = app.tx(&s).await?;
     let m: Option<sqlx::types::Json<Modelo>> = sqlx::query_scalar(concat!(
         "with m as ( \
-             insert into modelos_documento (clinica_id, id, tipo, nome, texto, assina, ativo, mudado_por) \
-             select $1, $2, $3, $4, $5, $6, $7, $8 where $9 = 0 or exists ( \
+             insert into modelos_documento (clinica_id, id, tipo, nome, texto, assina, ativo, mudado_por, areas) \
+             select $1, $2, $3, $4, $5, $6, $7, $8, coalesce($10, $11) where $9 = 0 or exists ( \
                  select from modelos_documento x where x.id = $2) \
              on conflict (clinica_id, id) do update set tipo = $3, nome = $4, texto = $5, assina = $6, ativo = $7, \
-                 mudado_por = $8, mudado_em = now(), versao = modelos_documento.versao + 1 \
+                 areas = coalesce($10, modelos_documento.areas), mudado_por = $8, mudado_em = now(), versao = modelos_documento.versao + 1 \
              where modelos_documento.versao = $9 returning *) \
          select ",
         modelo_json!(),
@@ -300,6 +344,8 @@ pub async fn grava(
     .bind(e.ativo)
     .bind(s.usuario)
     .bind(e.versao)
+    .bind(areas)
+    .bind(de_fabrica)
     .fetch_optional(&mut *tx)
     .await?;
     let Some(m) = m else {

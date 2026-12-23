@@ -24,7 +24,8 @@ use crate::{
     despensa::{Alimento, Despensa, Medida},
     nutrientes::{Nutriente, Soma, Valores, arredonda},
     receitas::quantidade,
-    tipos::{Dia, Hora, talvez, texto, veio},
+    recordatorios,
+    tipos::{Dia, Hora, hoje, talvez, texto, veio},
 };
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -71,7 +72,7 @@ pub struct Meta {
     pub gordura: Option<f64>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Assina {
     pub nome: String,
     pub conselho: Option<String>,
@@ -83,7 +84,7 @@ pub struct Linha {
     pub paciente_id: Option<Uuid>,
     pub nome: String,
     pub situacao: String,
-    meta: Option<Jsonb<Meta>>,
+    pub meta: Option<Jsonb<Meta>>,
     pub refeicoes: Jsonb<Vec<Refeicao>>,
     pub orientacoes: String,
     pub de: Option<Dia>,
@@ -98,7 +99,7 @@ pub struct Linha {
 }
 
 #[derive(Serialize)]
-struct Somas {
+pub struct Somas {
     total: Valores,
     refeicoes: BTreeMap<Uuid, Valores>,
     sem_dado: BTreeSet<Nutriente>,
@@ -126,7 +127,7 @@ pub struct Plano {
 }
 
 /// Todo alimento citado, na comida e nas trocas.
-fn citados(l: &[Refeicao]) -> BTreeSet<Uuid> {
+pub fn citados(l: &[Refeicao]) -> BTreeSet<Uuid> {
     l.iter()
         .flat_map(|r| &r.itens)
         .flat_map(|i| std::iter::once(i.alimento_id).chain(i.trocas.iter().map(|t| t.alimento_id)))
@@ -134,7 +135,7 @@ fn citados(l: &[Refeicao]) -> BTreeSet<Uuid> {
 }
 
 /// A soma do dia e a de cada refeição. Troca não soma: é no lugar, não a mais.
-fn somas(l: &[Refeicao], d: &Despensa) -> Somas {
+pub fn somas(l: &[Refeicao], d: &Despensa) -> Somas {
     let mut total = Soma::default();
     let mut refeicoes = BTreeMap::new();
     for r in l {
@@ -151,7 +152,7 @@ fn somas(l: &[Refeicao], d: &Despensa) -> Somas {
     Somas { total: total.valores.na_tela(), refeicoes, sem_dado: total.sem_dado }
 }
 
-fn caloria(l: &[Refeicao], d: &Despensa) -> Option<i32> {
+pub fn caloria(l: &[Refeicao], d: &Despensa) -> Option<i32> {
     #[allow(clippy::cast_possible_truncation, reason = "a soma do dia tem teto na entrada")]
     somas(l, d).total.de(Nutriente::Kcal).map(|k| k as i32)
 }
@@ -199,7 +200,7 @@ impl Linha {
 }
 
 /// O nome é sempre o do alimento, nunca o que a tela mandou.
-fn nomeia(l: &mut [Refeicao], d: &Despensa) {
+pub fn nomeia(l: &mut [Refeicao], d: &Despensa) {
     for i in l.iter_mut().flat_map(|r| &mut r.itens) {
         if let Some(a) = d.0.get(&i.alimento_id) {
             i.nome.clone_from(&a.nome);
@@ -230,7 +231,7 @@ pub async fn busca(tx: &mut Tx, s: &Sessao, id: Uuid) -> Resposta<Linha> {
 
 /// Sem anotar, só para quem vai gravar em seguida: a primeira linha do histórico é a que dá nome à mudança, e a
 /// leitura entra depois dela.
-async fn acha(tx: &mut Tx, s: &Sessao, id: Uuid, anota: bool) -> Resposta<Linha> {
+pub async fn acha(tx: &mut Tx, s: &Sessao, id: Uuid, anota: bool) -> Resposta<Linha> {
     sqlx::query_as(concat!(
         "select p.id, p.paciente_id, p.nome, p.situacao, p.meta, p.refeicoes, p.orientacoes, p.de, p.ate, p.alimentos, \
              p.profissional_id, p.valendo_em, p.encerrado_em, p.versao, ",
@@ -255,7 +256,7 @@ async fn mostra(tx: &mut Tx, s: &Sessao, id: Uuid) -> Resposta<Json<Plano>> {
     Ok(Json(l.pronto(&d)))
 }
 
-async fn entra(app: &App, s: &Sessao, p: Permissao) -> Resposta<Tx> {
+pub async fn entra(app: &App, s: &Sessao, p: Permissao) -> Resposta<Tx> {
     s.exige(p)?;
     app.exige_modulo(s, "nutricao").await?;
     app.tx(s).await
@@ -359,6 +360,8 @@ pub struct Novo {
     id: Option<Uuid>,
     nome: String,
     a_partir_de: Option<Uuid>,
+    /// O que a pessoa contou que comeu vira o começo do plano.
+    a_partir_de_recordatorio: Option<Uuid>,
 }
 
 /// O que um plano leva do outro: a comida e o texto. Data, validade e assinatura são de cada um.
@@ -396,7 +399,7 @@ async fn nasce(tx: &mut Tx, s: &Sessao, id: Uuid, b: Base, acao: &'static str) -
     Ok(())
 }
 
-fn traduz(e: sqlx::Error) -> Erro {
+pub fn traduz(e: sqlx::Error) -> Erro {
     let e = Erro::from(e);
     match e.regra() {
         Some(r) if r.ends_with("_fkey") => Erro::NaoEncontrado,
@@ -419,6 +422,12 @@ pub async fn cria(
     let id = e.id.unwrap_or_else(novo_id);
     let mut base =
         Base { paciente_id: Some(paciente), nome, meta: None, refeicoes: vec![], orientacoes: String::new() };
+    if e.a_partir_de.is_some() && e.a_partir_de_recordatorio.is_some() {
+        return Err(Erro::invalido("uma_base", "Comece de um plano ou de um recordatório, não dos dois."));
+    }
+    if let Some(de) = e.a_partir_de_recordatorio {
+        base.refeicoes = recordatorios::comida(&mut tx, &s, de, paciente).await?;
+    }
     if let Some(de) = e.a_partir_de {
         let o = acha(&mut tx, &s, de, false).await?;
         // O plano de outra pessoa não se copia por aqui: vira modelo antes, e perde o nome dela.
@@ -548,7 +557,7 @@ fn hora_certa(h: &str) -> bool {
 }
 
 /// Confere tudo o que a pessoa escreveu e devolve limpo. Id repetido ganha um novo.
-fn confere(l: Vec<Refeicao>) -> Resposta<Vec<Refeicao>> {
+pub fn confere(l: Vec<Refeicao>) -> Resposta<Vec<Refeicao>> {
     if l.len() > 12 || l.iter().any(|r| r.itens.len() > 40 || r.itens.iter().any(|i| i.trocas.len() > 12)) {
         return Err(Erro::invalido(
             "plano_grande",
@@ -628,6 +637,35 @@ fn aprende(antes: &[Refeicao], agora: &[Refeicao], d: &Despensa) -> BTreeMap<Uui
     sai
 }
 
+/// Guarda o que a clínica aprendeu com o que acabou de escrever, e devolve os alimentos já com a medida nova.
+///
+/// # Errors
+/// Quando o banco não responde.
+pub async fn ensina(tx: &mut Tx, s: &Sessao, antes: &[Refeicao], agora: &[Refeicao], d: Despensa) -> Resposta<Despensa> {
+    let novos = aprende(antes, agora, &d);
+    if !novos.is_empty() {
+        let (ids, resto): (Vec<Uuid>, Vec<_>) = novos.into_iter().unzip();
+        let (vezes, medidas): (Vec<i32>, Vec<_>) = resto.into_iter().map(|(v, m)| (v, Jsonb(m))).unzip();
+        // A medida mais nova vem antes, uma por nome. Os ids vão em ordem: dois planos ao mesmo tempo não se travam.
+        sqlx::query(
+            "insert into alimento_usos as u (clinica_id, alimento_id, vezes, medidas) \
+             select $1, * from unnest($2::uuid[], $3::int[], $4::jsonb[]) \
+             on conflict (clinica_id, alimento_id) do update set vezes = u.vezes + excluded.vezes, medidas = coalesce(( \
+                 select jsonb_agg(m order by o) from (select distinct on (m ->> 'nome') m, o \
+                     from jsonb_array_elements(excluded.medidas || u.medidas) with ordinality j(m, o) order by m ->> 'nome', o) x where o <= 12), '[]')",
+        )
+        .bind(s.clinica.id)
+        .bind(ids)
+        .bind(vezes)
+        .bind(medidas)
+        .execute(&mut **tx)
+        .await?;
+        // A medida que ela acabou de ensinar já volta na resposta.
+        return Despensa::busca(tx, &citados(agora)).await;
+    }
+    Ok(d)
+}
+
 pub async fn grava(
     State(app): State<App>,
     Quem(s): Quem,
@@ -680,27 +718,7 @@ pub async fn grava(
     .bind(caloria(&refeicoes, &d))
     .execute(&mut *tx)
     .await?;
-    let novos = aprende(&antes.refeicoes, &refeicoes, &d);
-    if !novos.is_empty() {
-        let (ids, resto): (Vec<Uuid>, Vec<_>) = novos.into_iter().unzip();
-        let (vezes, medidas): (Vec<i32>, Vec<_>) = resto.into_iter().map(|(v, m)| (v, Jsonb(m))).unzip();
-        // A medida mais nova vem antes, uma por nome. Os ids vão em ordem: dois planos ao mesmo tempo não se travam.
-        sqlx::query(
-            "insert into alimento_usos as u (clinica_id, alimento_id, vezes, medidas) \
-             select $1, * from unnest($2::uuid[], $3::int[], $4::jsonb[]) \
-             on conflict (clinica_id, alimento_id) do update set vezes = u.vezes + excluded.vezes, medidas = coalesce(( \
-                 select jsonb_agg(m order by o) from (select distinct on (m ->> 'nome') m, o \
-                     from jsonb_array_elements(excluded.medidas || u.medidas) with ordinality j(m, o) order by m ->> 'nome', o) x where o <= 12), '[]')",
-        )
-        .bind(s.clinica.id)
-        .bind(ids)
-        .bind(vezes)
-        .bind(medidas)
-        .execute(&mut *tx)
-        .await?;
-        // A medida que ela acabou de ensinar já volta na resposta.
-        d = Despensa::busca(&mut tx, &citados(&refeicoes)).await?;
-    }
+    d = ensina(&mut tx, &s, &antes.refeicoes, &refeicoes, d).await?;
     let mut l = busca(&mut tx, &s, id).await?;
     tx.commit().await?;
     l.refeicoes = Jsonb(refeicoes);
@@ -770,6 +788,26 @@ fn no_celular(l: &Linha, refeicoes: &[Refeicao], por: &Assina, de: Dia, d: &Desp
     })
 }
 
+/// Quem está na sessão, se tem registro no conselho. `faz` completa a frase de quem não tem.
+///
+/// # Errors
+/// `sem_conselho`.
+pub async fn assina(tx: &mut Tx, s: &Sessao, faz: &str) -> Resposta<(Uuid, Assina)> {
+    let sem = || {
+        Erro::conflito(
+            "sem_conselho",
+            format!("Só quem tem registro no conselho {faz}. Peça a quem atende, ou preencha o registro na ficha da equipe."),
+        )
+    };
+    let profissional = s.profissional.ok_or_else(sem)?;
+    let quem = dados::profissional(tx, profissional).await?;
+    let conselho = quem.papel.conselho.filter(|c| !c.trim().is_empty());
+    if conselho.is_none() {
+        return Err(sem());
+    }
+    Ok((profissional, Assina { nome: quem.papel.nome, conselho }))
+}
+
 pub async fn vale(
     State(app): State<App>,
     Quem(s): Quem,
@@ -777,12 +815,6 @@ pub async fn vale(
     Corpo(e): Corpo<Versao>,
 ) -> Resposta<Json<Plano>> {
     let mut tx = entra(&app, &s, Permissao::EditarProntuario).await?;
-    let sem_conselho = || {
-        Erro::conflito(
-            "sem_conselho",
-            "Só quem tem registro no conselho põe um plano para valer. Peça a quem atende, ou preencha o registro na ficha da equipe.",
-        )
-    };
     let travada = trava(&mut tx, &s, id).await?;
     let Some(paciente) = travada.paciente_id else {
         return Err(Erro::conflito("e_modelo", "Para usar um modelo, comece um plano na ficha do paciente."));
@@ -793,23 +825,14 @@ pub async fn vale(
     if travada.versao != e.versao {
         return Err(Erro::VersaoAntiga);
     }
-    let profissional = s.profissional.ok_or_else(sem_conselho)?;
-    let quem = dados::profissional(&mut tx, profissional).await?;
-    let por =
-        Assina { nome: quem.papel.nome, conselho: quem.papel.conselho.filter(|c| !c.trim().is_empty()) };
-    if por.conselho.is_none() {
-        return Err(sem_conselho());
-    }
+    let (profissional, por) = assina(&mut tx, &s, "põe um plano para valer").await?;
     // Ler aqui só confere e congela: a leitura fica no histórico depois da frase do que foi feito.
     auditoria::registra(&mut tx, &s, "valeu_plano_alimentar", "plano_alimentar", Some(id), None).await?;
     let l = busca(&mut tx, &s, id).await?;
     if l.refeicoes.iter().all(|r| r.itens.is_empty()) {
         return Err(Erro::conflito("vazio", "O plano está vazio. Ponha pelo menos um alimento."));
     }
-    let hoje: Dia = sqlx::query_scalar("select (now() at time zone $1)::date")
-        .bind(&s.clinica.fuso)
-        .fetch_one(&mut *tx)
-        .await?;
+    let hoje = hoje(&mut tx, &s).await?;
     let de = l.de.unwrap_or(hoje);
     if l.ate.is_some_and(|a| a < de.max(hoje)) {
         return Err(Erro::invalido("ja_passou", "O último dia deste plano já passou. Confira as datas."));

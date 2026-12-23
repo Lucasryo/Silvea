@@ -10,7 +10,7 @@
   import { ehErro, le, pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
-  import { TELAS } from '../nucleo/telas';
+  import { doSistema, TELAS } from '../nucleo/telas';
   import { primeiro, semAcento } from '../nucleo/texto';
   import type { Id } from '../nucleo/tipos';
   import Desfazer from '../pecas/Desfazer.svelte';
@@ -78,7 +78,7 @@
   }
   const grupos = $derived(GRUPOS.map((g) => ({ ...g, v: PERMS.filter((x) => x.g === g.v && semAcento(`${g.t} ${x.nome} ${x.diz}`).includes(semAcento(busca))) })).filter((g) => g.v.length));
   /** As telas que a pessoa abriria com o acesso que está na tela agora. */
-  const telas = $derived(sessao.como(efetivas(a), () => TELAS.filter((t) => t.dentro !== '' && t.pode())));
+  const telas = $derived(sessao.como(efetivas(a), () => doSistema(TELAS.filter((t) => t.dentro !== '' && t.pode()))));
 </script>
 
 {#snippet barra()}<p class="muda cresce" role="status"><b>{diferenca}</b><small>{primeiro(p.nome)} sai dos aparelhos e entra de novo com o acesso novo.</small></p><button class="bt" onclick={() => (novo = null)}>Desistir</button><button class="bt tinta" disabled={indo} onclick={guarda}>Guardar</button>{/snippet}

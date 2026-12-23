@@ -6,7 +6,7 @@
   import { partes } from '../../nucleo/tempo';
   import { plural } from '../../nucleo/texto';
   import { origemDe, type Origem } from '../../pecas/lugar';
-  import { casa, ehDaMinha } from '../areas.svelte';
+  import { SISTEMAS } from '../sistemas';
   import { fichasDaClinica } from '../ficha/estado.svelte';
   import { escreve } from '../numero';
   import { ate, faltaOuFaz } from '../tempo';
@@ -21,7 +21,7 @@
   interface Props { paciente: string; nome: string; atendimento: string | null; minha: boolean; ontexto?: (t: string) => void; onmudou?: () => void }
   const { paciente, nome, atendimento, minha, ontexto, onmudou }: Props = $props();
   const tem = {
-    ficha: sessao.pode('VerProntuario') && sessao.tem('modelos_especialidade') && ['veterinaria', 'nutricao', 'sessoes_fisio', 'nota_sigilosa', 'mapa_aplicacao'].some((m) => sessao.tem(m)),
+    ficha: sessao.pode('VerProntuario') && sessao.tem('modelos_especialidade') && sessao.areas.some((a) => SISTEMAS[a].partes.some((p) => p.fichas)),
     plano: sessao.tem('nutricao') && sessao.pode('VerProntuario'),
     sessoes: sessao.tem('sessoes_fisio'),
     vacinas: sessao.tem('vacinas') && sessao.pode('VerProntuario'),
@@ -60,10 +60,8 @@
     if (tem.sigilosa) lerSig();
   }
   /** Vazia, a ferramenta só aparece para quem é da área dela. Com registro do paciente dentro, aparece para todos. */
-  let soube = $state(false);
-  const cabe = (modulo: string, v: unknown[]): boolean => v.length > 0 || (soube && ehDaMinha(casa.v, modulo));
+  const cabe = (modulo: string, v: unknown[]): boolean => v.length > 0 || sessao.areas.some((a) => SISTEMAS[a].partes.some((p) => p.modulo === modulo));
   onMount(() => {
-    void casa.busca().catch(nada).finally(() => (soube = true));
     tudo();
     return aoVivo.ouve('recarregue', tudo);
   });

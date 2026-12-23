@@ -1,3 +1,4 @@
+import type { AreaId } from '../areas/tipos';
 import type { Compras, Cozinha, Refeicao } from '../areas/nutricao/tipos';
 import type { Centavos, Dia, Id, Instante, ItemReceita, Situacao } from '../nucleo/tipos';
 
@@ -16,7 +17,24 @@ export interface Respostas {
   autorizacao?: Assinatura | null;
   chamar?: string | null;
   ajudas: Ajuda[];
+  /** As da profissão, pelo id da pergunta. */
+  perguntas?: Record<string, Resposta>;
 }
+export type Resposta = string | number | boolean;
+/** O que a profissão pergunta a mais. Quem define é o servidor, e nenhuma é obrigatória. */
+export interface Pergunta {
+  id: string;
+  texto: string;
+  tipo: 'escolha' | 'texto' | 'numero' | 'sim_nao' | 'escala';
+  /** Vale pelo motivo da visita. */
+  principal: boolean;
+  opcoes?: { id: string; texto: string }[];
+  de?: number;
+  ate?: number;
+  unidade?: string;
+}
+/** A quem ligar antes da consulta. Só na psicologia. */
+export interface Apoio { texto: string; telefones: { nome: string; numero: string; texto: string }[] }
 export interface Vez {
   situacao: Situacao;
   inicio: Instante;
@@ -44,6 +62,10 @@ export interface Pre extends Vez {
   versao: number;
   cadastro: { nome: string; telefone_final: string | null; email: string | null; convenio: string | null };
   termo: string;
+  /** A de quem vai atender. */
+  area: AreaId;
+  perguntas: Pergunta[];
+  apoio: Apoio | null;
 }
 export interface Papel {
   tipo: string;
@@ -85,10 +107,22 @@ export interface PlanoDoDia {
   compras_dias: number;
   receitas: Pick<Cozinha, 'id' | 'nome' | 'rende' | 'ingredientes' | 'preparo' | 'minutos'>[];
 }
+export interface EmCasa {
+  nome: string;
+  recado: string | null;
+  de: Dia;
+  ate: Dia | null;
+  dia: Dia;
+  por: { nome: string; conselho: string | null };
+  hoje: { id: Id; tipo: 'fazer' | 'registrar'; nome: string; como: string | null; quantas: string | null; vezes_por_dia: number; pergunta: 'dor' | 'humor' | 'livre' | null; marcas: { id: Id; vez: number; quando: Instante; nota: number | null; texto: string | null }[] }[];
+  semana: { dia: Dia; feitos: number; total: number }[];
+  proximo_dia: Dia | null;
+}
 export type Aberto = { expira_em: Instante; paciente: string; encarregado_dados?: string | null; telefone?: string | null } & (
   | { assunto: 'documento'; documento: Papel }
   | { assunto: 'receita'; receita: Receita }
   | { assunto: 'plano_alimentar'; plano_alimentar: PlanoDoDia }
+  | { assunto: 'para_casa'; para_casa: EmCasa }
   | { assunto: 'orcamento'; orcamento: Orcamento }
   | { assunto: 'preconsulta'; preconsulta: Pre }
   | { assunto: 'chegada'; chegada: Vez }

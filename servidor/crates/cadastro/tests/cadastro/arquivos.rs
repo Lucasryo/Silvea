@@ -332,3 +332,67 @@ async fn exames_no_tempo(dono: PgPool) {
         S::NOT_FOUND
     );
 }
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn fotos_em_serie(dono: PgPool) {
+    let b = banca(dono).await;
+    let nair = b.casas[0].paciente;
+    let jpeg = || [vec![0xFF, 0xD8, 0xFF, 0xE0], vec![7; 200]].concat();
+    let rota = format!("/pacientes/{nair}/fotos/series");
+    sqlx::query("insert into modulos_clinica (clinica_id, modulo, estado) select id, 'fotos_comparadas', 'ligado' from clinicas")
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    let q = "tipo=foto&titulo=Antes&feito_em=2026-10-01&serie=Rosto%20%20de%20frente";
+    let (st, antes) = envia(&b, P, nair, q, jpeg()).await;
+    assert_eq!((st, &antes["serie"]), (S::CREATED, &json!("Rosto de frente")), "{antes}");
+    let (_, depois) = envia(&b, P, nair, "tipo=foto&titulo=Depois&feito_em=2026-12-01", jpeg()).await;
+    assert_eq!(depois["serie"], Value::Null);
+    let (st, r) = envia(&b, P, nair, "tipo=exame&titulo=x&serie=Rosto", jpeg()).await;
+    assert_eq!((st, codigo(&r)), (S::UNPROCESSABLE_ENTITY, "serie_so_de_foto"));
+    let outro = format!("tipo=foto&titulo=x&atendimento_id={}", Uuid::now_v7());
+    assert_eq!(envia(&b, P, nair, &outro, jpeg()).await.0, S::NOT_FOUND);
+
+    let r = format!("/anexos/{}", depois["id"].as_str().unwrap());
+    let muda = |v: i32, serie: Value| Some(json!({ "versao": v, "serie": serie }));
+    assert_eq!(erro(&b, P, "PATCH", &r, muda(1, json!("x"))).await.1, "serie_invalida");
+    let (st, d) = b.pede(0, P, "PATCH", &r, muda(1, json!("rosto de FRENTE"))).await;
+    assert_eq!(st, S::OK, "{d}");
+    let (st, l) = b.pede(0, P, "GET", &rota, None).await;
+    assert_eq!(st, S::OK, "{l}");
+    assert_eq!(l["itens"].as_array().unwrap().len(), 1, "é a mesma série: {l}");
+    let fotos = &l["itens"][0]["fotos"];
+    assert_eq!(
+        (&fotos[0]["anexo_id"], &fotos[1]["anexo_id"]),
+        (&antes["id"], &depois["id"]),
+        "da mais antiga"
+    );
+    assert_eq!(fotos[0]["feito_em"], json!("2026-10-01"));
+
+    // Só mudar o título não tira da série; virar exame tira.
+    let (_, d) = b.pede(0, P, "PATCH", &r, Some(json!({ "versao": 2, "titulo": "Dois meses" }))).await;
+    assert_eq!(d["serie"], json!("rosto de FRENTE"));
+    let (_, d) = b.pede(0, P, "PATCH", &r, Some(json!({ "versao": 3, "tipo": "exame" }))).await;
+    assert_eq!(d["serie"], Value::Null, "{d}");
+    let r = format!("/anexos/{}", antes["id"].as_str().unwrap());
+    assert_eq!(b.pede(0, P, "PATCH", &r, muda(1, Value::Null)).await.1["serie"], Value::Null);
+    assert_eq!(b.pede(0, P, "GET", &rota, None).await.1["itens"], json!([]));
+
+    assert_eq!(b.pede(0, R, "GET", &rota, None).await.0, S::FORBIDDEN);
+    assert_eq!(b.pede(1, P, "GET", &rota, None).await.0, S::NOT_FOUND, "vizinho");
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn sem_o_modulo_nao_ha_serie(dono: PgPool) {
+    let b = banca(dono).await;
+    let nair = b.casas[0].paciente;
+    let foto = [vec![0xFF, 0xD8, 0xFF, 0xE0], vec![7; 200]].concat();
+    let (st, r) = envia(&b, P, nair, "tipo=foto&titulo=x&serie=Rosto", foto.clone()).await;
+    assert_eq!((st, codigo(&r)), (S::FORBIDDEN, "modulo_desligado"));
+    let (st, a) = envia(&b, P, nair, "tipo=foto&titulo=x", foto).await;
+    assert_eq!(st, S::CREATED, "a foto comum continua: {a}");
+    let r = format!("/anexos/{}", a["id"].as_str().unwrap());
+    let muda = Some(json!({ "versao": 1, "serie": "Rosto" }));
+    assert_eq!(erro(&b, P, "PATCH", &r, muda).await.1, "modulo_desligado");
+    assert_eq!(b.pede(0, P, "GET", &format!("/pacientes/{nair}/fotos/series"), None).await.0, S::FORBIDDEN);
+}

@@ -29,6 +29,7 @@ use crate::{
 
 const TAMANHO_MAX: usize = 15 << 20;
 const PAGINA: i64 = 50;
+const SERIES: &str = "fotos_comparadas";
 /// Envios ao mesmo tempo em cada servidor. Cada um guarda no máximo um pedaço na memória.
 static ENVIANDO: Semaphore = Semaphore::const_new(16);
 
@@ -84,6 +85,22 @@ fn titulo_certo(t: &str) -> Resposta<String> {
     }
 }
 
+/// "Rosto de frente", "Unha do hálux". Só foto.
+fn serie_certa(serie: Option<&str>, tipo: &str) -> Resposta<Option<String>> {
+    let t = serie.map(|t| t.split_whitespace().collect::<Vec<_>>().join(" ")).filter(|t| !t.is_empty());
+    let Some(t) = t else { return Ok(None) };
+    if tipo != "foto" {
+        return Err(Erro::invalido(
+            "serie_so_de_foto",
+            "Só foto entra em série. Mude o tipo do arquivo antes.",
+        ));
+    }
+    if !(2..=60).contains(&t.chars().count()) || t.chars().any(char::is_control) {
+        return Err(Erro::invalido("serie_invalida", "Dê um nome curto para a série, de 2 a 60 letras."));
+    }
+    Ok(Some(t))
+}
+
 /// Pelo começo do conteúdo. O nome e o tipo que o navegador diz não contam: qualquer um escreve o que quiser neles.
 fn formato(b: &[u8]) -> Option<&'static str> {
     if b.starts_with(b"%PDF-") {
@@ -106,6 +123,9 @@ pub struct Anexo {
     tipo: String,
     titulo: String,
     feito_em: Option<Dia>,
+    /// A foto que se compara com as outras do mesmo nome.
+    serie: Option<String>,
+    atendimento_id: Option<Uuid>,
     situacao: String,
     formato: Option<String>,
     tamanho: Option<i32>,
@@ -126,7 +146,7 @@ pub struct Anexo {
 
 macro_rules! colunas {
     () => {
-        "select a.id, a.paciente_id, a.tipo, a.titulo, a.feito_em, a.situacao, a.formato, a.tamanho, a.pedacos, a.onde, a.enviado_por, \
+        "select a.id, a.paciente_id, a.tipo, a.titulo, a.feito_em, a.serie, a.atendimento_id, a.situacao, a.formato, a.tamanho, a.pedacos, a.onde, a.enviado_por, \
          u.nome as enviado_por_nome, a.enviado_em, a.enviado_em > now() - interval '15 minutes' as recente, a.excluido_em, a.excluido_motivo, a.versao \
          from anexos a join usuarios u on u.clinica_id = a.clinica_id and u.id = a.enviado_por "
     };
@@ -145,6 +165,8 @@ pub struct Envio {
     tipo: String,
     titulo: String,
     feito_em: Option<Dia>,
+    serie: Option<String>,
+    atendimento_id: Option<Uuid>,
 }
 
 pub async fn envia(
@@ -159,6 +181,10 @@ pub async fn envia(
         return Err(Erro::SemAcesso);
     }
     let titulo = titulo_certo(&e.titulo)?;
+    if e.serie.is_some() {
+        app.exige_modulo(&s, SERIES).await?;
+    }
+    let serie = serie_certa(e.serie.as_deref(), &e.tipo)?;
     let id = e.id.unwrap_or_else(novo_id);
     let _vaga = ENVIANDO.acquire().await.map_err(|e| Erro::Interno(e.to_string()))?;
 
@@ -173,9 +199,17 @@ pub async fn envia(
 
     let mut tx = app.tx(&s).await?;
     sqlx::query("select tira_envios_pela_metade($1)").bind(id).execute(&mut *tx).await?;
+    if e.atendimento_id.is_some() {
+        sqlx::query("select 1 from atendimentos where id = $1 and paciente_id = $2")
+            .bind(e.atendimento_id)
+            .bind(paciente)
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or(Erro::NaoEncontrado)?;
+    }
     let nova = sqlx::query(
-        "insert into anexos (clinica_id, id, paciente_id, tipo, titulo, feito_em, enviado_por) \
-         values ($1, $2, $3, $4, $5, $6, $7) on conflict (clinica_id, id) do nothing",
+        "insert into anexos (clinica_id, id, paciente_id, tipo, titulo, feito_em, enviado_por, serie, atendimento_id) \
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9) on conflict (clinica_id, id) do nothing",
     )
     .bind(s.clinica.id)
     .bind(id)
@@ -184,6 +218,8 @@ pub async fn envia(
     .bind(titulo)
     .bind(e.feito_em)
     .bind(s.usuario)
+    .bind(serie)
+    .bind(e.atendimento_id)
     .execute(&mut *tx)
     .await
     .map_err(|e| traduz(e.into()))?;
@@ -297,6 +333,40 @@ pub async fn lista(
     Ok(Json(json!({ "itens": l, "cursor": cursor })))
 }
 
+/// As fotos do mesmo lugar, da mais antiga para a mais nova. "Rosto de frente" e "rosto de frente" são a mesma série, e
+/// o nome que vale é o da foto mais nova.
+pub async fn series(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Caminho(paciente): Caminho<Uuid>,
+) -> Resposta<Json<Value>> {
+    s.exige(Permissao::VerProntuario)?;
+    app.exige_modulo(&s, SERIES).await?;
+    let mut tx = app.tx(&s).await?;
+    sqlx::query("select anota_leitura($2, p.id) from pacientes p where p.id = $1")
+        .bind(paciente)
+        .bind(s.usuario)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(Erro::NaoEncontrado)?;
+    let itens: Vec<Value> = sqlx::query_scalar(
+        "with f as (select a.id, a.serie, a.titulo, a.atendimento_id, a.enviado_em, \
+                 coalesce(a.feito_em, (a.enviado_em at time zone $2)::date) as dia \
+             from anexos a where a.paciente_id = $1 and a.serie is not null and a.situacao = 'pronto' \
+             order by a.enviado_em desc, a.id desc limit 1000) \
+         select jsonb_build_object('serie', (array_agg(serie order by enviado_em desc, id desc))[1], \
+             'fotos', jsonb_agg(jsonb_build_object('anexo_id', id, 'feito_em', dia, 'titulo', titulo, \
+                 'atendimento_id', atendimento_id) order by dia, enviado_em, id)) \
+         from f group by sem_acento(serie) order by max(enviado_em) desc",
+    )
+    .bind(paciente)
+    .bind(&s.clinica.fuso)
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(json!({ "itens": itens })))
+}
+
 /// O nome no computador de quem baixa. Só o que cabe num cabeçalho sai cru.
 fn nome_do_arquivo(titulo: &str, formato: &str) -> String {
     use std::fmt::Write as _;
@@ -385,12 +455,21 @@ async fn para_mexer(
     if a.versao == versao { Ok(a) } else { Err(Erro::VersaoAntiga) }
 }
 
+/// `null` tira da série, e não vir deixa como está.
+#[allow(clippy::option_option)]
+fn veio<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<String>>, D::Error> {
+    Option::deserialize(d).map(Some)
+}
+
 #[derive(Deserialize)]
+#[allow(clippy::option_option)]
 pub struct Mudar {
     versao: i32,
     tipo: Option<String>,
     titulo: Option<String>,
     feito_em: Option<Dia>,
+    #[serde(default, deserialize_with = "veio")]
+    serie: Option<Option<String>>,
 }
 
 pub async fn muda(
@@ -400,6 +479,9 @@ pub async fn muda(
     Corpo(m): Corpo<Mudar>,
 ) -> Resposta<Json<Anexo>> {
     let titulo = m.titulo.as_deref().map(titulo_certo).transpose()?;
+    if m.serie.as_ref().is_some_and(Option::is_some) {
+        app.exige_modulo(&s, SERIES).await?;
+    }
     let mut tx = app.tx(&s).await?;
     let a = para_mexer(&mut tx, &s, id, m.versao, |s, a| abre(s, &a.tipo) && mexe(s, a)).await?;
     if a.situacao != "pronto" {
@@ -412,14 +494,21 @@ pub async fn muda(
             s.exige(Permissao::EditarProntuario)?;
         }
     }
+    // A foto que vira exame ou papel sai da série dela.
+    let tipo = m.tipo.as_deref().unwrap_or(&a.tipo);
+    let serie = match &m.serie {
+        Some(t) => serie_certa(t.as_deref(), tipo)?,
+        None => a.serie.clone().filter(|_| tipo == "foto"),
+    };
     sqlx::query(
         "update anexos set tipo = coalesce($2, tipo), titulo = coalesce($3, titulo), feito_em = coalesce($4, feito_em), \
-           versao = versao + 1 where id = $1",
+           serie = $5, versao = versao + 1 where id = $1",
     )
     .bind(id)
     .bind(&m.tipo)
     .bind(titulo)
     .bind(m.feito_em)
+    .bind(serie)
     .execute(&mut *tx)
     .await?;
     let novo = pega(&mut tx, id).await?.ok_or(Erro::NaoEncontrado)?;

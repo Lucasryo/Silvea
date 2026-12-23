@@ -4,16 +4,30 @@
   import { Fila } from '../nucleo/fila';
   import { igual } from '../nucleo/igual';
   import { horaDe, diaFalado, partes } from '../nucleo/tempo';
+  import { SISTEMAS } from '../areas/sistemas';
+  import { primeiro } from '../nucleo/texto';
   import type { Clinica } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
+  import Apoio from './Apoio.svelte';
   import Assina from './Assina.svelte';
+  import Pergunta from './Pergunta.svelte';
   import { chama, insiste, passa, rascunho } from './porta';
-  import { faltam, PASSOS, quem, vazias } from './respostas';
+  import { comResposta, disse, faltam, ondeParou, passosDe, quem, vazias } from './respostas';
   import { tela } from './tela.svelte';
   import type { Aberto, Ajuda, Assinatura, Pre, Respostas } from './tipos';
   import Vez from './Vez.svelte';
 
   const { clinica, nome, inicial }: { clinica: Clinica; nome: string; inicial: Pre } = $props();
+  // svelte-ignore state_referenced_locally
+  const { perguntas, apoio } = inicial;
+  const passos = passosDe(perguntas);
+  /** Depois da última pergunta vem o horário. */
+  const FIM = passos.length + 1;
+  // svelte-ignore state_referenced_locally
+  const ato = SISTEMAS[inicial.area].ato;
+  /** O prontuário é do animal, e quem responde é o tutor: o nome que veio no link não é o de quem lê. */
+  // svelte-ignore state_referenced_locally
+  const bicho = inicial.area === 'veterinaria';
   // svelte-ignore state_referenced_locally
   let r = $state.raw(vazias(inicial.respostas));
   // svelte-ignore state_referenced_locally
@@ -22,9 +36,9 @@
   let conferida = $state(inicial.conferida);
   // svelte-ignore state_referenced_locally
   let vez = $state.raw(inicial);
-  /** 0 é a entrada, 1 a 6 as perguntas, 7 o horário. Antes do dia, a primeira pergunta é se a pessoa vem. */
+  /** 0 é a entrada, depois as perguntas e, no `FIM`, o horário. Antes do dia, a primeira pergunta é se a pessoa vem. */
   // svelte-ignore state_referenced_locally
-  let n = $state(enviada || conferida || inicial.situacao === 'cancelado' || (['marcado', 'confirmado'].includes(inicial.situacao) && partes(inicial.inicio, clinica.fuso).dia !== partes(Date.now(), clinica.fuso).dia) ? 7 : 0);
+  let n = $state(enviada || conferida || inicial.situacao === 'cancelado' || (['marcado', 'confirmado'].includes(inicial.situacao) && partes(inicial.inicio, clinica.fuso).dia !== partes(Date.now(), clinica.fuso).dia) ? FIM : 0);
   let volta = $state(false);
   let edita = $state('');
   let outra = $state('');
@@ -36,9 +50,13 @@
   let erro = $state('');
   let salvo = $state(true);
   let titulo = $state<HTMLElement>();
-  const oi = $derived(r.chamar?.trim() || nome);
-  const falta = $derived(faltam(r));
-  const comecou = $derived(falta.length < 6);
+  let ruim = $state(false);
+  /** O nome que já se sabe. O do tutor sai da assinatura que ele acabou de dar. */
+  const sabido = $derived(bicho ? primeiro(r.autorizacao?.nome ?? '') : nome);
+  const oi = $derived(r.chamar?.trim() || (bicho ? '' : nome));
+  const falta = $derived(faltam(r, perguntas));
+  const comecou = $derived(falta.length < 6 || perguntas.some((p) => disse(r, p)));
+  const retoma = (): Promise<void> => vai(ondeParou(r, perguntas) + 1);
   const dia = $derived(partes(inicial.inicio, clinica.fuso).dia);
 
   // svelte-ignore state_referenced_locally
@@ -77,14 +95,15 @@
     n = k;
     erro = '';
     edita = '';
+    ruim = false;
     await tick();
     scrollTo(0, 0);
     titulo?.focus();
   }
   $effect(() => {
-    tela.passo = n > 0 && n < 7;
+    tela.passo = n > 0 && n < FIM;
     tela.letra = r.ajudas.includes('letra');
-    if (n < 7) tela.agua([0.2, 0.28, 0.38, 0.48, 0.58, 0.68, 0.8][n]!);
+    if (n < FIM) tela.agua(0.2 + (0.6 * n) / passos.length);
   });
   onMount(() => {
     const g = rascunho.le<Respostas>();
@@ -108,37 +127,51 @@
     };
   });
 
-  const passo = $derived(PASSOS[n - 1]);
-  const T = $derived({
-    dados: ['Ainda é você aqui?', 'Toque no que mudou.'],
-    motivo: ['O que traz você?', `${inicial.profissional} lê antes de você entrar.`],
-    alergia: ['Tem alergia a alguma coisa?', 'Remédio, comida, látex, qualquer uma.'],
-    remedios: ['Toma algum remédio?', 'Vale vitamina, chá e o que toma de vez em quando.'],
-    autorizacao: ['Sua autorização', ''],
-    chamar: ['Do seu jeito', ''],
-  }[passo ?? 'dados']);
+  const passo = $derived(passos[n - 1]);
+  const T = $derived.by((): [string, string] => {
+    if (typeof passo === 'object') return [passo.texto, passo.principal ? `${inicial.profissional} lê antes de você entrar.` : bicho ? `Sobre ${nome}.` : ''];
+    return ({
+      dados: [bicho ? 'Os dados estão certos?' : 'Ainda é você aqui?', 'Toque no que mudou.'],
+      motivo: ['O que traz você?', `${inicial.profissional} lê antes de você entrar.`],
+      alergia: bicho ? [`${nome} tem alergia a alguma coisa?`, 'Remédio, comida, pulga, qualquer uma.'] : ['Tem alergia a alguma coisa?', 'Remédio, comida, látex, qualquer uma.'],
+      remedios: bicho ? [`${nome} toma algum remédio?`, 'Vale vermífugo, antipulgas e o que toma de vez em quando.'] : ['Toma algum remédio?', 'Vale vitamina, chá e o que toma de vez em quando.'],
+      autorizacao: ['Sua autorização', ''],
+      chamar: ['Do seu jeito', ''],
+    } satisfies Record<string, [string, string]>)[passo ?? 'dados'];
+  });
   const pronto = $derived.by((): string => {
+    if (typeof passo === 'object') return ruim ? 'Confira o número' : '';
     if (passo === 'dados') return edita ? 'Toque em Pronto antes' : '';
     if (passo === 'autorizacao') return r.autorizacao && !refaz ? '' : assinatura ? '' : 'Falta sua assinatura';
-    if (passo === 'chamar') return (r.chamar ?? nome).trim() ? '' : 'Diga como quer ser chamado';
+    if (passo === 'chamar') return (r.chamar ?? sabido).trim() ? '' : bicho ? 'Diga seu nome' : 'Diga como quer ser chamado';
     if (!passo || !falta.includes(passo)) return '';
     return { motivo: 'Escolha um motivo', alergia: r.alergia === 'sim' ? 'Diga a que tem alergia' : 'Escolha uma resposta', remedios: 'Inclua um ou marque que não toma' }[passo as 'motivo'];
   });
+  /** Pergunta da profissão sem resposta: segue do mesmo jeito, e o botão diz isso. */
+  const pula = $derived(typeof passo === 'object' && !ruim && !disse(r, passo));
+  const NA_HORA = `Prefere contar na ${ato}`;
+  const segueDiz = $derived.by((): string => {
+    if (pula) return typeof passo === 'object' && passo.principal ? `Prefiro contar na ${ato}` : 'Pular';
+    if (typeof passo === 'object') return 'Continuar';
+    return passo === 'dados' ? 'Está tudo certo' : passo === 'autorizacao' && assinatura ? 'Autorizo e assino' : passo === 'chamar' ? 'Terminar' : 'Continuar';
+  });
   async function segue(): Promise<void> {
     if (pronto || indo) return;
+    // A visita precisa de um motivo, e preferir contar pessoalmente é um.
+    if (pula && typeof passo === 'object' && passo.principal && !r.motivo) poe({ motivo: NA_HORA });
     if (passo === 'dados' && !r.dados_certos) poe({ dados_certos: true });
     if (passo === 'autorizacao' && assinatura) {
       poe({ autorizacao: assinatura });
       refaz = false;
     }
     if (passo === 'chamar') {
-      if (!r.chamar) poe({ chamar: nome });
+      if (!r.chamar) poe({ chamar: sabido });
       return envia();
     }
     return vai(n + 1);
   }
   async function envia(): Promise<void> {
-    if (falta.length) return vai(PASSOS.indexOf(falta[0]!) + 1);
+    if (falta.length) return vai(passos.findIndex((p) => p === falta[0] || (falta[0] === 'motivo' && typeof p === 'object' && p.principal)) + 1);
     indo = true;
     erro = '';
     try {
@@ -148,16 +181,16 @@
         fila.resolve(x.versao, null);
       }, (e) => (tela.semRede = e));
       enviada = true;
-      await vai(7);
+      await vai(FIM);
     } catch (e) {
       erro = recado(e);
     }
     indo = false;
   }
   const DADOS = $derived([
-    ['nome', 'Nome', r.cadastro.nome ?? inicial.cadastro.nome, inicial.cadastro.nome],
-    ['telefone', 'Celular', r.cadastro.telefone ?? (inicial.cadastro.telefone_final ? `final ${inicial.cadastro.telefone_final}` : 'Não temos'), ''],
-    ['email', 'E-mail', r.cadastro.email ?? inicial.cadastro.email ?? 'Não temos', ''],
+    ['nome', bicho ? 'Nome do animal' : 'Nome', r.cadastro.nome ?? inicial.cadastro.nome, inicial.cadastro.nome],
+    ['telefone', bicho ? 'Seu celular' : 'Celular', r.cadastro.telefone ?? (inicial.cadastro.telefone_final ? `final ${inicial.cadastro.telefone_final}` : 'Não temos'), ''],
+    ['email', bicho ? 'Seu e-mail' : 'E-mail', r.cadastro.email ?? inicial.cadastro.email ?? 'Não temos', ''],
     ['convenio', 'Convênio', r.cadastro.convenio ?? inicial.cadastro.convenio ?? 'Particular', inicial.cadastro.convenio ?? ''],
   ] as const);
   let valor = $state('');
@@ -167,7 +200,7 @@
     if (!igual(cadastro, r.cadastro)) poe({ cadastro });
     edita = '';
   }
-  const COMUNS = ['Dipirona', 'Penicilina', 'Látex', 'Frutos do mar', 'Iodo'];
+  const COMUNS = bicho ? ['Pulga', 'Frango', 'Carne de boi', 'Vacina', 'Penicilina'] : ['Dipirona', 'Penicilina', 'Látex', 'Frutos do mar', 'Iodo'];
   const temAl = (s: string): boolean => r.alergias.some((a) => a.substancia === s);
   const marcaAl = (s: string): void => poe({ alergias: temAl(s) ? r.alergias.filter((a) => a.substancia !== s) : [...r.alergias, { substancia: s }] });
   const reacao = (s: string, v: string): void => poe({ alergias: r.alergias.map((a) => (a.substancia === s ? { substancia: s, ...(v.trim() && { reacao: v }) } : a)) });
@@ -181,28 +214,32 @@
     if (t) poe({ remedios: [...r.remedios, t], sem_remedio: false });
     remedio = '';
   }
+  // svelte-ignore state_referenced_locally
+  const MOTIVOS = inicial.area === 'podologia' ? ['Retorno', 'Dor ou incômodo', 'Unha ou calo', 'Só cuidar dos pés', 'Outro assunto'] : ['Retorno', 'Dor ou incômodo', 'Mostrar exames', 'Receita ou atestado', 'Outro assunto'];
   const AJUDAS: [Ajuda, string][] = [['letra', 'Letra maior'], ['calma', 'Um lugar mais calmo para esperar'], ['roda', 'Acesso para cadeira de rodas'], ['libras', 'Intérprete de Libras']];
 </script>
 
 {#if n === 0}
   <div class="corpo inicio">
-    <div class="sobe"><h1 class="grande">Oi, {oi}.</h1><p class="diz">Sua consulta é {diaFalado(dia, partes(Date.now(), clinica.fuso).dia)}, às <b>{horaDe(inicial.inicio, clinica.fuso)}</b>, com {quem(inicial.profissional)}.</p><p class="apoio sub">Responda seis perguntas agora e não preencha nada no balcão.</p></div>
+    <div class="sobe"><h1 class="grande">Oi{oi && `, ${oi}`}.</h1><p class="diz">{bicho ? `A ${ato} de ${nome}` : `Sua ${ato}`} é {diaFalado(dia, partes(Date.now(), clinica.fuso).dia)}, às <b>{horaDe(inicial.inicio, clinica.fuso)}</b>, com {quem(inicial.profissional)}.</p><p class="apoio sub">Responda {perguntas.length ? passos.length : 'seis'} perguntas{perguntas.length ? ' curtas' : ''} agora e não preencha nada {perguntas.length ? 'ao chegar' : 'no balcão'}.</p></div>
     <div class="chao">
-      <button class="bt tinta todo" onclick={() => vai(Math.max(1, PASSOS.indexOf(falta[0] ?? 'chamar') + 1))}>{comecou ? 'Continuar' : 'Começar'}</button>
-      <button class="bt link" onclick={() => vai(7)}>Só quero avisar que cheguei</button>
-      <p class="miudo">Dá para parar e voltar pelo mesmo endereço. Só a equipe que atende você lê as respostas.</p>
+      <button class="bt tinta todo" onclick={retoma}>{comecou ? 'Continuar' : 'Começar'}</button>
+      <button class="bt link" onclick={() => vai(FIM)}>Só quero avisar que cheguei</button>
+      <p class="miudo">Dá para parar e voltar pelo mesmo endereço. Só a equipe que atende {bicho ? nome : 'você'} lê as respostas.</p>
     </div>
+    {#if apoio}<Apoio a={apoio} />{/if}
   </div>
-{:else if n < 7}
+{:else if n < FIM}
   <header class="linha">
     <button class="bt solto so" aria-label="Voltar" onclick={() => vai(n - 1)}><Icone nome="esq" /></button>
-    <div class="barra" role="progressbar" aria-label="Seu progresso" aria-valuemin="1" aria-valuemax="6" aria-valuenow={n}><i style:transform="scaleX({n / 6})"></i></div>
-    <span class="conta">{n} de 6</span>
+    <div class="barra" role="progressbar" aria-label="Seu progresso" aria-valuemin="1" aria-valuemax={passos.length} aria-valuenow={n}><i style:transform="scaleX({n / passos.length})"></i></div>
+    <span class="conta">{n} de {passos.length}</span>
   </header>
   {#key n}
     <div class={['corpo', volta ? 'vem' : 'entra']}>
-      <div><h1 bind:this={titulo} tabindex="-1">{T[0]}</h1>{#if T[1]}<p class="apoio sub">{T[1]}</p>{/if}</div>
-      {#if passo === 'dados'}
+      <div><h1 bind:this={titulo} id="titulo" tabindex="-1" class={{ longo: T[0].length > 60 }}>{T[0]}</h1>{#if T[1]}<p class="apoio sub">{T[1]}</p>{/if}</div>
+      {#if typeof passo === 'object'}<Pergunta p={passo} v={r.perguntas?.[passo.id]} nomeada="titulo" onresponde={(v) => poe(comResposta(r, passo, v))} onruim={(x) => (ruim = x)} />
+      {:else if passo === 'dados'}
         <div class="dados">
           {#each DADOS as [k, rot, v, base] (k)}
             {#if edita === k}
@@ -211,10 +248,10 @@
           {/each}
         </div>
       {:else if passo === 'motivo'}
-        <div class="ops" role="radiogroup" aria-label="Motivo">{#each ['Retorno', 'Dor ou incômodo', 'Mostrar exames', 'Receita ou atestado', 'Outro assunto'] as m (m)}<button class="op" role="radio" aria-checked={r.motivo === m} onclick={() => poe({ motivo: m })}>{m}{#if r.motivo === m}<Icone nome="certo" />{/if}</button>{/each}</div>
+        <div class="ops" role="radiogroup" aria-label="Motivo">{#each MOTIVOS as m (m)}<button class="op" role="radio" aria-checked={r.motivo === m} onclick={() => poe({ motivo: m })}>{m}{#if r.motivo === m}<Icone nome="certo" />{/if}</button>{/each}</div>
         {#if r.motivo}<label class="campo sobe"><span>Quer contar mais? Se quiser.</span><textarea class="entrada" rows="4" maxlength="4000" placeholder="Do seu jeito, sem termo médico" value={r.conta ?? ''} oninput={(e) => poe({ conta: e.currentTarget.value })}></textarea><small class="miudo">Dá para falar em vez de escrever, no microfone do teclado.</small></label>{/if}
       {:else if passo === 'alergia'}
-        <div class="ops" role="radiogroup" aria-label="Alergia">{#each [['nao', 'Não tenho'], ['sim', 'Tenho'], ['nsei', 'Não sei dizer']] as const as [k, t] (k)}<button class="op" role="radio" aria-checked={r.alergia === k} onclick={() => poe({ alergia: k, ...(k !== 'sim' && { alergias: [] }) })}>{t}{#if r.alergia === k}<Icone nome="certo" />{/if}</button>{/each}</div>
+        <div class="ops" role="radiogroup" aria-label="Alergia">{#each [['nao', bicho ? 'Não tem' : 'Não tenho'], ['sim', bicho ? 'Tem' : 'Tenho'], ['nsei', 'Não sei dizer']] as const as [k, t] (k)}<button class="op" role="radio" aria-checked={r.alergia === k} onclick={() => poe({ alergia: k, ...(k !== 'sim' && { alergias: [] }) })}>{t}{#if r.alergia === k}<Icone nome="certo" />{/if}</button>{/each}</div>
         {#if r.alergia === 'sim'}
           <div class="ops sobe">
             <h2>A quê?</h2>
@@ -226,31 +263,33 @@
       {:else if passo === 'remedios'}
         {#if r.remedios.length}<ul>{#each r.remedios as x, i (`${x}${i}`)}<li class="linha sobe"><b class="cresce">{x}</b><button class="bt solto so" aria-label="Tirar {x}" onclick={() => poe({ remedios: r.remedios.filter((_, k) => k !== i) })}><Icone nome="x" /></button></li>{/each}</ul>{/if}
         <form class="ops" onsubmit={(e) => { e.preventDefault(); incluiRem(); }}><label class="campo"><span>Nome do remédio</span><input class="entrada" autocomplete="off" maxlength="200" placeholder="Como está na caixa" bind:value={remedio} /></label><button class="bt" disabled={!remedio.trim()}>{r.remedios.length ? 'Incluir outro' : 'Incluir'}</button></form>
-        {#if !r.remedios.length}<button class="op" role="checkbox" aria-checked={r.sem_remedio} onclick={() => poe({ sem_remedio: !r.sem_remedio })}>Não tomo nenhum{#if r.sem_remedio}<Icone nome="certo" />{/if}</button>{/if}
+        {#if !r.remedios.length}<button class="op" role="checkbox" aria-checked={r.sem_remedio} onclick={() => poe({ sem_remedio: !r.sem_remedio })}>Não {bicho ? 'toma' : 'tomo'} nenhum{#if r.sem_remedio}<Icone nome="certo" />{/if}</button>{/if}
       {:else if passo === 'autorizacao'}
         <p>{inicial.termo}</p>
         <button class="bt link esq" aria-expanded={termo} onclick={() => (termo = !termo)}>{termo ? 'Fechar a explicação' : 'Ler com mais detalhe'}</button>
         {#if termo}
-          <div class="termo sobe"><p><b>O que guardamos.</b> Suas respostas e esta assinatura.</p><p><b>Para quê.</b> Para a equipe atender você melhor. Nada vai para propaganda.</p><p><b>Quem lê.</b> Só quem participa do seu atendimento. Cada leitura fica registrada.</p><p><b>Seu direito.</b> Ver, corrigir ou pedir uma cópia, falando com a clínica. O prontuário segue o prazo que a lei exige.</p></div>
+          <div class="termo sobe"><p><b>O que guardamos.</b> Suas respostas e esta assinatura.</p><p><b>Para quê.</b> Para a equipe atender {bicho ? nome : 'você'} melhor. Nada vai para propaganda.</p><p><b>Quem lê.</b> Só quem participa {bicho ? `do atendimento de ${nome}` : 'do seu atendimento'}. Cada leitura fica registrada.</p><p><b>Seu direito.</b> Ver, corrigir ou pedir uma cópia, falando com a clínica. O prontuário segue o prazo que a lei exige.</p></div>
         {/if}
         {#if r.autorizacao && !refaz}<p class="ok">Assinado por {r.autorizacao.nome}</p><button class="bt link esq" onclick={() => { refaz = true; assinatura = null; }}>Assinar de novo</button>
-        {:else}<Assina nome={r.cadastro.nome ?? inicial.cadastro.nome} onmuda={(a) => (assinatura = a)} />{/if}
+        {:else}<Assina nome={bicho ? '' : (r.cadastro.nome ?? inicial.cadastro.nome)} onmuda={(a) => (assinatura = a)} />{/if}
       {:else}
-        <label class="campo"><span>Como quer ser chamado</span><input class="entrada" autocomplete="off" maxlength="80" value={r.chamar ?? nome} oninput={(e) => poe({ chamar: e.currentTarget.value })} /></label>
+        <label class="campo"><span>{bicho ? 'Como podemos chamar você' : 'Como quer ser chamado'}</span><input class="entrada" autocomplete="off" maxlength="80" value={r.chamar ?? sabido} oninput={(e) => poe({ chamar: e.currentTarget.value })} /></label>
         <h2 id="t-aj">O que deixa sua visita melhor</h2>
         <div class="dados" role="group" aria-labelledby="t-aj">{#each AJUDAS as [k, t] (k)}{const on = $derived(r.ajudas.includes(k))}<button class="dado" role="switch" aria-checked={on} onclick={() => poe({ ajudas: on ? r.ajudas.filter((x) => x !== k) : [...r.ajudas, k] })}><span class="cresce">{t}</span><i class="chave"></i></button>{/each}</div>
       {/if}
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
       <div class="chao">
-        <button class={['bt todo', { tinta: !pronto }]} aria-disabled={Boolean(pronto)} onclick={segue}>{pronto || (indo ? 'Enviando' : passo === 'dados' ? 'Está tudo certo' : passo === 'autorizacao' && assinatura ? 'Autorizo e assino' : passo === 'chamar' ? 'Terminar' : 'Continuar')}</button>
+        <button class={['bt todo', { tinta: !pronto && !pula }]} aria-disabled={Boolean(pronto)} onclick={segue}>{pronto || (indo ? 'Enviando' : segueDiz)}</button>
         {#if !falta.length && passo !== 'chamar' && !enviada}<button class="bt link" disabled={indo} onclick={envia}>Enviar agora</button>{/if}
         <p class="miudo" role="status">{salvo ? (comecou ? 'Guardado' : '') : 'Guardando'}</p>
       </div>
+      {#if apoio}<Apoio a={apoio} curto />{/if}
     </div>
   {/key}
 {:else}
-  {#if enviada || conferida}<p class="ok sobe fim" role="status">{conferida ? 'A equipe já leu suas respostas.' : `Pronto, ${oi}. Suas respostas chegaram.`}</p>{/if}
-  <Vez {clinica} nome={oi} inicial={vez} onmuda={(v) => (vez = { ...vez, ...v })} onadianta={enviada || conferida ? undefined : () => vai(comecou ? PASSOS.indexOf(falta[0] ?? 'chamar') + 1 : 1)} onrevisa={enviada && !conferida ? () => vai(1) : undefined} />
+  {#if enviada || conferida}<p class="ok sobe fim" role="status">{conferida ? 'A equipe já leu suas respostas.' : `Pronto${oi && `, ${oi}`}. Suas respostas chegaram.`}</p>{/if}
+  <Vez {clinica} nome={oi} {ato} animal={bicho ? nome : ''} minutos={Math.ceil(passos.length / 3)} inicial={vez} onmuda={(v) => (vez = { ...vez, ...v })} onadianta={enviada || conferida ? undefined : retoma} onrevisa={enviada && !conferida ? () => vai(1) : undefined} />
+  {#if apoio}<Apoio a={apoio} curto />{/if}
 {/if}
 
 <style>
@@ -259,6 +298,10 @@
   }
   .inicio {
     padding-top: 66px;
+  }
+  .longo {
+    font-size: 1.5em;
+    line-height: 1.2;
   }
   .sub {
     margin-top: 6px;

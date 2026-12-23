@@ -5,6 +5,7 @@
 #import "dinheiro.typ"
 #import "relatorio.typ"
 #import "etiqueta.typ"
+#import "anestesia.typ"
 
 #let pecas = (
   receita: clinico.receita,
@@ -27,6 +28,7 @@
   estorno: dinheiro.estorno,
   relatorio: relatorio.relatorio,
   etiquetas: etiqueta.etiquetas,
+  anestesia: anestesia.anestesia,
 )
 
 // Etiqueta não tem timbre nem rodapé: a folha dela é outra.

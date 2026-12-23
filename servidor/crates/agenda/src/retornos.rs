@@ -55,6 +55,8 @@ pub async fn lista(
                 c.retorno_em, greatest((now() at time zone $1)::date - c.retorno_em, 0) as atrasado_dias, c.versao \
          from compromissos c join pacientes p on p.clinica_id = c.clinica_id and p.id = c.paciente_id \
          where c.situacao = 'finalizado' and c.retorno_em is not null and c.retorno_dispensado is null \
+           and not exists (select 1 from pacientes_ficha f where f.clinica_id = c.clinica_id and f.paciente_id = c.paciente_id \
+                             and f.falecido_em is not null) \
            and c.retorno_em between (now() at time zone $1)::date - 180 and (now() at time zone $1)::date + 14 \
            and ($2::uuid is null or c.profissional_id = $2) \
            and not exists (select 1 from compromissos n where n.clinica_id = c.clinica_id and n.paciente_id = c.paciente_id \

@@ -16,8 +16,8 @@ export class Papelada {
   /** Quem pode escrever, emitir e cancelar. Documento clínico é só de quem assina. */
   minha = $derived.by(() => (clinico(this.dados) ? sessao.pode('Prescrever') && this.dados.profissional?.id === sessao.eu?.usuario.profissional_id : sessao.pode('ColherAssinaturaPaciente')));
   escreve = $derived.by(() => this.minha && this.dados.situacao === 'rascunho');
-  /** O que o sistema preencheu, lido do texto pronto. */
-  sozinhos = $derived.by(() => valores(this.dados.base, this.dados.texto));
+  /** O que o sistema preencheu, lido do texto pronto. O que a pessoa respondeu fica de fora: apagar tem que apagar. */
+  sozinhos = $derived.by(() => Object.fromEntries(Object.entries(valores(this.dados.base, this.dados.texto)).filter(([c]) => !this.dados.campos[c])));
   #fila: Fila<Folha>;
   #copia: Copia<Folha>;
 

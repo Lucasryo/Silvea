@@ -1,3 +1,5 @@
+import type { Jeito } from '../areas/sistemas';
+import type { AreaId } from '../areas/tipos';
 /** O contrato de docs/API.md em tipos. Mudou lá, muda aqui no mesmo commit. */
 export type Id = string;
 /** Instante em RFC 3339. */
@@ -25,6 +27,11 @@ export interface Eu {
   clinica: Clinica;
   permissoes: string[];
   modulos: string[];
+  /** A profissão desta pessoa, ou a principal da clínica. Quem escolhe o tipo é o painel da Silvea. */
+  area?: AreaId;
+  areas?: AreaId[];
+  /** Sozinha não tem recepção. Quem diz também é o painel. */
+  jeito?: Jeito;
   /** Entrou com a senha que outra pessoa deu: escolhe a própria antes de qualquer tela. */
   senha_provisoria?: boolean;
 }
@@ -273,6 +280,12 @@ export interface ModeloDocumento {
   ativo: boolean;
   sozinhos: string[];
   perguntas: string[];
+  /** A quem serve. Vazia serve a todas. */
+  areas: AreaId[];
+  /** O que o conselho ou a lei pede nesta folha. */
+  normas: { nome: string; link: string }[];
+  /** Texto da Silvea que um profissional ainda precisa ler. Some quando a clínica põe o dela. */
+  conferir: boolean;
   mudado_em: Instante | null;
   mudado_por: string | null;
   versao: number;
@@ -386,6 +399,7 @@ export interface NaSala {
 }
 
 /** O que o paciente respondeu antes da consulta. As respostas só chegam depois do envio. */
+export interface Contada { id: string; pergunta: string; resposta: string; valor: string | number | boolean }
 export interface RespostasDele {
   compromisso_id: Id;
   situacao: 'nao_comecou' | 'comecou' | 'enviada' | 'conferida';
@@ -400,6 +414,8 @@ export interface RespostasDele {
     ajudas?: string[];
     cadastro?: Record<string, string | null>;
   } | null;
+  /** As da profissão, na ordem, com o texto que a pessoa leu e a resposta já em palavras. */
+  perguntas?: Contada[] | null;
   enviada_em: Instante | null;
   conferida_por: string | null;
   versao: number;

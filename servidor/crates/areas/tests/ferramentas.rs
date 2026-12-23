@@ -307,6 +307,7 @@ async fn listas_andam_por_pagina_sem_repetir_nem_pular(dono: PgPool) {
         "/vacinas/vencendo".into(),
         format!("/pacientes/{p}/tratamentos"),
         "/tratamentos/acabando".into(),
+        "/tratamentos".into(),
         format!("/pacientes/{p}/avaliacoes"),
     ] {
         let um = certo(&b, "GET", &rota, json!({})).await;
@@ -398,6 +399,81 @@ async fn sessao_conta_uma_vez_por_atendimento_e_para_no_total(dono: PgPool) {
         (404, "nao_encontrado"),
     )
     .await;
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn os_tratamentos_da_clinica_vem_do_mais_perto_do_fim(dono: PgPool) {
+    let b = banca(dono).await;
+    let (raul, (davi, dele)) = (outra_pessoa(&b).await, colega(&b).await);
+    let abre = async |p: Uuid, nome: &str, total: i32, quem: Uuid| {
+        let c = json!({ "nome": nome, "total": total, "objetivo": "Pentear o cabelo", "area": "fisioterapia", "profissional_id": quem });
+        id(&certo(&b, "POST", &format!("/pacientes/{p}/tratamentos"), c).await)
+    };
+    let (eu, nair) = (b.casas[0].profissional, b.casas[0].paciente);
+    let ombro = abre(nair, "Ombro", 10, eu).await;
+    let joelho = abre(raul, "Joelho", 3, davi).await;
+    let coluna = abre(raul, "Coluna", 3, eu).await;
+    let conta = async |t: &str, como: &str| {
+        certo(&b, "POST", &format!("/tratamentos/{t}/sessoes"), json!({ "como": como })).await
+    };
+    conta(&joelho, "feita").await;
+    conta(&joelho, "faltou").await;
+    let v = conta(&joelho, "feita").await;
+    let v2 = certo(
+        &b,
+        "PATCH",
+        &format!("/tratamentos/{joelho}"),
+        json!({ "versao": v["versao"], "nome": "Joelho direito" }),
+    )
+    .await;
+
+    let (st, l) = b.pede(0, Recepcao, "GET", "/tratamentos", None).await;
+    assert_eq!(st, S::OK, "{l}");
+    let nomes = |l: &Value| -> Vec<String> {
+        l["itens"].as_array().unwrap().iter().map(|t| t["nome"].as_str().unwrap().to_owned()).collect()
+    };
+    assert_eq!(nomes(&l), ["Joelho direito", "Coluna", "Ombro"], "{l}");
+    let j = &l["itens"][0];
+    assert_eq!(
+        [&j["total"], &j["feitas"], &j["faltas"], &j["restam"], &j["versao"], &j["area"], &j["situacao"]],
+        [
+            &json!(3),
+            &json!(2),
+            &json!(1),
+            &json!(1),
+            &v2["versao"],
+            &json!("fisioterapia"),
+            &json!("andando")
+        ]
+    );
+    assert_eq!((&j["paciente"]["nome"], &j["profissional"]["id"]), (&json!("Raul Pimenta"), &json!(davi)));
+    assert!(j["ultima"].is_string() && l["itens"][1]["ultima"].is_null(), "{l}");
+    assert!(!l.to_string().contains("cabelo"), "o objetivo é prontuário: {l}");
+    assert!(j.get("meu").is_none(), "quem não atende não tem os seus: {l}");
+
+    // Quem atende sabe quais são os seus, e vê só eles se quiser.
+    let l = certo(&b, "GET", "/tratamentos", json!({})).await;
+    let meus: Vec<bool> =
+        l["itens"].as_array().unwrap().iter().map(|t| t["meu"].as_bool().unwrap()).collect();
+    assert_eq!(meus, [false, true, true]);
+    assert_eq!(nomes(&certo(&b, "GET", "/tratamentos?meus=true", json!({})).await), ["Coluna", "Ombro"]);
+    let l = b.pede_com("lumiar", Some(&dele), "GET", "/tratamentos?meus=true", None).await.1;
+    assert_eq!(nomes(&l), ["Joelho direito"]);
+    let l = b.pede(0, Recepcao, "GET", "/tratamentos?meus=true", None).await.1;
+    assert_eq!(l["itens"], json!([]));
+
+    for (t, s) in [(&ombro, "parado"), (&coluna, "terminado")] {
+        certo(&b, "PATCH", &format!("/tratamentos/{t}"), json!({ "versao": 1, "situacao": s })).await;
+        let l = certo(&b, "GET", &format!("/tratamentos?situacao={s}"), json!({})).await;
+        assert_eq!((nomes(&l).len(), &l["itens"][0]["id"]), (1, &json!(t)), "{l}");
+    }
+    assert_eq!(nomes(&certo(&b, "GET", "/tratamentos", json!({})).await), ["Joelho direito"]);
+    let r = quem_atende(&b, "GET", "/tratamentos?situacao=perdido", json!({})).await;
+    assert_eq!(r.0, S::UNPROCESSABLE_ENTITY);
+    for s in ["andando", "parado", "terminado"] {
+        let l = b.pede(1, Profissional, "GET", &format!("/tratamentos?situacao={s}"), None).await;
+        assert_eq!((l.0, &l.1["itens"]), (S::OK, &json!([])), "o vizinho não vê nada");
+    }
 }
 
 async fn horario(b: &apoio::Banca, tipo: Uuid, dias: i32, situacao: &str) -> Uuid {

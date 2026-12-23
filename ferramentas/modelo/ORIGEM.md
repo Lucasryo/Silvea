@@ -26,3 +26,22 @@
 - Antes de vender o Silvea com estes modelos, confirmar com advogado o alcance do CompartilhaIgual.
 
 Refazer: `python ferramentas/modelo3d.py PASTA` e `python -I ferramentas/dentes3d.py PASTA_DOS_FJ`. Serve para explicar, não para diagnosticar.
+
+# De onde vem o corpo das medidas (nutrição)
+
+`web/src/areas/nutricao/corpo/medido.bin` vem do MakeHuman. Não tem nada do BodyParts3D e não segue a licença dele.
+
+- Obra: malha `hm08` e formas do MakeHuman, © Data Collection AB, Joel Palmius e Jonas Hauquier, a partir do trabalho de Manuel Bastioni
+- Endereço: https://github.com/makehumancommunity/makehuman
+- Versão: commit `a8bc2d54ff0ac92e78ff71431b1023eda42bf482`, de junho de 2024
+- Licença: CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/. Está no próprio arquivo da malha e no de cada forma ("explicitly released as CC0 in september 2020"), em `LICENSE.md` (parte C) e em `LICENSE.ASSETS.md`. O programa do MakeHuman é AGPL: nenhum código dele entrou aqui.
+- Texto da CC0, no que importa: a pessoa abre mão, no mundo todo e até onde a lei deixa, dos direitos de autor e conexos sobre a obra. Qualquer um copia, muda e distribui, também com fim comercial, sem pedir. A obra vem sem garantia nenhuma.
+- Arquivos usados: `makehuman/data/3dobjs/base.obj` e as formas de `makehuman/data/targets/macrodetails` (sexo, idade, peso, músculo e altura).
+
+## O que mudou
+- Média das três origens que o MakeHuman traz: o manequim não é de nenhuma.
+- Rosto, orelhas, umbigo, mamilos e virilha alisados até sumir. Regata e short são pintura nossa.
+- Meio corpo com 2.500 pontos e 4.889 triângulos, 231 KB. O outro lado é o espelho, e a tela afina a malha.
+- Seis formas de cada sexo, mais as faixas onde a fita passa. A conta que leva da medida à forma é nossa, em `conta.ts`.
+
+O crédito na tela não é obrigatório. Refazer: `python -I ferramentas/corpo_medido.py PASTA_DO_MAKEHUMAN`. Serve para conversar, não para diagnosticar.

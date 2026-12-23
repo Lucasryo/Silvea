@@ -4,6 +4,7 @@
 mod afazeres;
 mod ajuda;
 mod alertas;
+mod areas;
 mod auditoria;
 mod canais;
 mod chamados;
@@ -130,6 +131,8 @@ pub fn rotas(app: &App) -> Router<App> {
         .route("/plataforma/planos/{id}", put(cobranca::muda_plano))
         .route("/plataforma/clinicas", get(clinicas::lista).post(clinicas::cria))
         .route("/plataforma/clinicas/{id}", patch(clinicas::muda))
+        .route("/plataforma/areas", get(areas::lista))
+        .route("/plataforma/clinicas/{id}/areas", put(areas::muda))
         .route("/plataforma/clinicas/{id}/anotar", post(clinicas::anota))
         .route("/plataforma/clinicas/{id}/recursos", get(recursos::da_casa))
         .route("/plataforma/clinicas/{id}/recursos/{modulo}", put(recursos::da))

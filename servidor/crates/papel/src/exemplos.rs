@@ -890,6 +890,68 @@ pub fn etiquetas() -> Folha {
 }
 
 #[must_use]
+pub fn anestesia() -> Folha {
+    let faixa = |nome: &str, unidade: &str, menor: &str, maior: &str, y: &[f32]| Faixa {
+        nome: nome.into(),
+        unidade: unidade.into(),
+        menor: menor.into(),
+        maior: maior.into(),
+        pontos: y.iter().enumerate().map(|(i, y)| (i as f32 / 6.0, *y)).collect(),
+    };
+    folha(Peca::Anestesia(Anestesia {
+        nome: "Mingau".into(),
+        procedimento: "Castração".into(),
+        dados: vec![
+            Par::novo("Espécie", "Gato"),
+            Par::novo("Tutor", "Helena Tavares"),
+            Par::novo("Peso", "4,8 kg"),
+            Par::novo("Risco", "ASA 2"),
+        ],
+        alergias: lista(&["Dipirona"]),
+        grafico: Some(Grafico {
+            faixas: vec![
+                faixa("Coração", "bpm", "118", "164", &[1.0, 0.6, 0.2, 0.0, 0.3, 0.4, 0.7]),
+                faixa("Respiração", "rpm", "16", "28", &[1.0, 0.5, 0.0, 0.2, 0.3, 0.3, 0.8]),
+                faixa("Temperatura", "°C", "37,1", "38,4", &[1.0, 0.8, 0.5, 0.3, 0.1, 0.0, 0.1]),
+            ],
+            horas: vec![(0.0, "09:00".into()), (0.5, "09:30".into()), (1.0, "10:00".into())],
+            marcas: vec![(0.05, "1".into()), (0.7, "2".into())],
+        }),
+        quadros: vec![Quadro {
+            titulo: t("Remédios"),
+            nota: None,
+            colunas: vec![
+                Coluna::nova("Nº", Tipo::Numero),
+                Coluna::nova("Hora", Tipo::Numero),
+                Coluna::nova("Remédio", Tipo::Texto),
+                Coluna::nova("Dose", Tipo::Texto),
+            ],
+            linhas: vec![
+                vec![
+                    Celula::Inteiro(1),
+                    Celula::Texto("09:03".into()),
+                    Celula::Texto("Remédio Exemplo A".into()),
+                    Celula::Texto("0,5 ml".into()),
+                ],
+                vec![
+                    Celula::Inteiro(2),
+                    Celula::Texto("09:42".into()),
+                    Celula::Texto("Remédio Exemplo B".into()),
+                    Celula::Texto("0,2 ml".into()),
+                ],
+            ],
+            total: None,
+        }],
+        descricao: t("Procedimento sem intercorrência. Acordou calmo, com boa temperatura."),
+        assina: Some(Profissional {
+            nome: "Dra. Yara Monte".into(),
+            conselho: t("CRMV 12345 SP"),
+            ..Profissional::default()
+        }),
+    }))
+}
+
+#[must_use]
 pub fn todas() -> Vec<(&'static str, Folha)> {
     vec![
         ("receita", receita()),
@@ -922,6 +984,7 @@ pub fn todas() -> Vec<(&'static str, Folha)> {
         ("estorno", estorno()),
         ("rdo", rdo()),
         ("relatorio-deitado", relatorio_deitado()),
+        ("anestesia", anestesia()),
         ("receita-a5", Folha { formato: Formato::A5, ..receita() }),
         ("receita-rascunho", Folha { marca: t("rascunho"), conferencia: None, ..receita() }),
     ]

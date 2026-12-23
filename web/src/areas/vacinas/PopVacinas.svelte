@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { le, pede, recado } from '../../nucleo/api';
   import { avisos } from '../../nucleo/avisos.svelte';
   import { uuid7 } from '../../nucleo/id';
@@ -7,13 +8,21 @@
   import { origemDe, type Origem } from '../../pecas/lugar';
   import Osso from '../../pecas/novas/Osso.svelte';
   import Pop from '../../pecas/Pop.svelte';
+  import { tudo, vigia } from '../../dinheiro/fonte.svelte';
+  import { pal } from '../palavras.svelte';
   import { ate } from '../tempo';
-  import type { Dose } from '../tipos';
-  import { porVacina, type Vacina } from './regra';
+  import type { Dose, Prevencao, TipoPrevencao } from '../tipos';
+  import Carteira from './Carteira.svelte';
+  import DaPrevencao from './Prevencao.svelte';
+  import { porVacina, type Dado } from './regra';
 
-  /** A carteira: uma linha por vacina, as doses em ordem e a próxima em cima. A data da próxima é sempre a pessoa quem diz. */
+  /** A carteira: uma linha por vacina, as doses em ordem e a próxima em cima. No animal, a prevenção entra na mesma linha do tempo. A data da próxima é sempre a pessoa quem diz. */
   const { paciente, nome, de, onfecha, onmudou }: { paciente: string; nome: string; de?: Origem | undefined; onfecha: () => void; onmudou?: () => void } = $props();
   let l = $state.raw<Dose[] | null>(null);
+  let prevs = $state.raw<Prevencao[]>([]);
+  /** O que está sendo anotado de prevenção. */
+  let p = $state.raw<{ tipo?: TipoPrevencao; produto?: string } | null>(null);
+  const vacina = sessao.tem('vacinas'), previne = pal.bicho && sessao.tem('veterinaria');
   let erro = $state('');
   let indo = $state(false);
   let papel = $state.raw<Origem | null>(null);
@@ -23,16 +32,22 @@
   const id = $props.id();
   async function busca(): Promise<void> {
     try {
-      l = (await le<{ itens: Dose[] }>(`/pacientes/${paciente}/vacinas`)).itens;
+      const [d, q] = await Promise.all([vacina ? le<{ itens: Dose[] }>(`/pacientes/${paciente}/vacinas`).then((r) => r.itens) : [], previne ? tudo<Prevencao>(`/pacientes/${paciente}/prevencoes`).then((r) => r.itens) : []]);
+      l = d;
+      prevs = q;
+      erro = '';
     } catch (e) {
       erro = recado(e);
     }
   }
-  void busca();
+  onMount(() => {
+    void busca();
+    return vigia(['vacina', 'prevencao'], () => void busca());
+  });
   const grupos = $derived(porVacina(l ?? []));
-  function nova(x?: Vacina): void {
+  function nova(nome = '', fabricante: string | null = null): void {
     erro = '';
-    v = { id: uuid7(), vacina: x?.nome ?? '', dose: '', aplicada_em: sessao.hoje, lote: '', fabricante: x?.doses[0]?.fabricante ?? '', validade: '', local: '', fora: false, proxima_em: '' };
+    v = { id: uuid7(), vacina: nome, dose: '', aplicada_em: sessao.hoje, lote: '', fabricante: fabricante ?? '', validade: '', local: '', fora: false, proxima_em: '' };
   }
   const daqui = (dias: number): string => somaDias(v!.aplicada_em || sessao.hoje, dias);
   const ATALHOS = [[21, '21 dias'], [30, '30 dias'], [180, '6 meses'], [365, '1 ano']] as const;
@@ -55,19 +70,21 @@
     }
     indo = false;
   }
-  async function tira(d: Dose): Promise<void> {
+  async function tira(d: { id: string; versao: number }, onde: 'vacinas' | 'prevencoes' = 'vacinas'): Promise<void> {
     try {
-      await pede('DELETE', `/vacinas/${d.id}`, { versao: d.versao });
-      avisos.mostra('Dose tirada da carteira');
+      await pede('DELETE', `/${onde}/${d.id}`, { versao: d.versao });
+      avisos.mostra('Tirado da carteira');
       await busca();
       onmudou?.();
     } catch (x) {
       avisos.ruim(recado(x));
     }
   }
+  const outra = (x: Dado): void => (x.q === 'vacina' ? nova(x.d.vacina, x.d.fabricante) : void (p = { tipo: x.d.tipo, produto: x.d.produto }));
+  const usados = $derived([...new Set(prevs.map((x) => x.produto))]);
 </script>
 
-<Pop titulo="Vacinas" sub={nome} {de} tipo="gaveta" largura={560} {onfecha}>
+<Pop titulo={previne ? 'Vacinas e prevenção' : 'Vacinas'} sub={nome} {de} tipo="gaveta" largura={560} {onfecha}>
   {#snippet children()}
     {#if v}
       <form class="pilha sobe" onsubmit={guarda}>
@@ -89,19 +106,21 @@
         {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
         <div class="linha"><button type="button" class="bt cresce" onclick={() => (v = null)}>Voltar</button><button class="bt tinta cresce" disabled={indo}>Guardar a dose</button></div>
       </form>
+    {:else if p}<DaPrevencao {paciente} {...p} {usados} onvolta={() => (p = null)} onpronto={() => { p = null; void busca(); onmudou?.(); }} />
     {:else}
-      <div class="linha topo">{#if edita}<button class="bt tinta" data-foco onclick={() => nova()}>Registrar dose</button>{/if}{#if l?.length}<button class="bt" onclick={(e) => (papel = origemDe(e))}>Ver a carteira</button>{/if}</div>
+      <div class="linha topo quebra">{#if edita && vacina}<button class="bt tinta" data-foco onclick={() => nova()}>Registrar dose</button>{/if}{#if edita && previne}<button class={['bt', { tinta: !vacina }]} onclick={() => (p = {})}>Registrar prevenção</button>{/if}{#if l?.length}<button class="bt" onclick={(e) => (papel = origemDe(e))}>Ver a carteira</button>{/if}</div>
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
       {#if !l}<Osso n={4} alto={58} />
-      {:else if !l.length}<p class="apoio">A carteira está em branco. A primeira dose, daqui ou de outro lugar, começa a linha de cada vacina.</p>{/if}
-      <ul>
+      {:else if !l.length && !prevs.length}<p class="apoio">A carteira está em branco. {previne ? 'A primeira vacina ou o primeiro vermífugo começa a linha.' : 'A primeira dose, daqui ou de outro lugar, começa a linha de cada vacina.'}</p>
+      {:else if previne}<Carteira doses={l} prevencoes={prevs} {edita} onoutra={outra} ontira={(x) => tira(x.d, x.q === 'vacina' ? 'vacinas' : 'prevencoes')} />
+      {:else}<ul>
         {#each grupos as g, i (g.nome)}
           <li class="sobe" style:--i={i}>
-            <div class="linha larga"><b>{g.nome}</b>{#if g.proxima}<span class={['prox', { tarde: g.proxima <= sessao.hoje }]}>{ate(g.proxima, sessao.hoje)}</span>{/if}{#if edita}<button class="bt solto" aria-label="Registrar outra dose de {g.nome}" onclick={() => nova(g)}>Outra dose</button>{/if}</div>
+            <div class="linha larga"><b>{g.nome}</b>{#if g.proxima}<span class={['prox', { tarde: g.proxima <= sessao.hoje }]}>{ate(g.proxima, sessao.hoje)}</span>{/if}{#if edita}<button class="bt solto" aria-label="Registrar outra dose de {g.nome}" onclick={() => nova(g.nome, g.doses[0]?.fabricante)}>Outra dose</button>{/if}</div>
             <ol>{#each g.doses as d (d.id)}<li class="dose"><span class="dia">{diaCheio(d.aplicada_em)}</span><span class="cresce">{d.dose ?? 'Dose'}<small>{[d.fora ? 'tomada em outro lugar' : '', d.lote && `lote ${d.lote}`, d.fabricante, d.local?.toLowerCase(), d.por && !d.fora && `por ${d.por}`].filter(Boolean).join(', ')}</small></span>{#if edita && d.aplicada_em === sessao.hoje}<button class="bt solto" aria-label="Tirar a dose de {g.nome} de hoje" onclick={() => tira(d)}>Tirar</button>{/if}</li>{/each}</ol>
           </li>
         {/each}
-      </ul>
+      </ul>{/if}
     {/if}
   {/snippet}
 </Pop>

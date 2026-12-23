@@ -63,6 +63,7 @@
     {:else if aberto?.assunto === 'agendar'}{#await import('./Marcar.svelte')}{@render espera()}{:then m}<m.default {clinica} nome={aberto.paciente} inicial={aberto.agendar} />{:catch}{@render caiu()}{/await}
     {:else if aberto?.assunto === 'receita'}{#await import('./Receita.svelte')}{@render espera()}{:then m}<m.default {clinica} nome={aberto.paciente} r={aberto.receita} />{:catch}{@render caiu()}{/await}
     {:else if aberto?.assunto === 'plano_alimentar'}{#await import('./Plano.svelte')}{@render espera()}{:then m}<m.default {clinica} nome={aberto.paciente} p={aberto.plano_alimentar} />{:catch}{@render caiu()}{/await}
+    {:else if aberto?.assunto === 'para_casa'}{#await import('./Casa.svelte')}{@render espera()}{:then m}<m.default {clinica} nome={aberto.paciente} inicial={aberto.para_casa} />{:catch}{@render caiu()}{/await}
     {:else if porta}{#await import('./Aqui.svelte')}{@render espera()}{:then m}<m.default {clinica} {porta} onachou={chegou} />{:catch}{@render caiu()}{/await}
     {:else if !tem}
       <div class="corpo sobe"><h1>Falta um pedaço do endereço.</h1><p class="diz">Aponte a câmera para o código de novo, ou toque outra vez na mensagem que a clínica mandou.</p></div>

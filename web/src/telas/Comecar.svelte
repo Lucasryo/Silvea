@@ -1,6 +1,5 @@
 <script lang="ts">
   import { pal } from '../areas/palavras.svelte';
-  import { casa as areas } from '../areas/areas.svelte';
   import { onMount } from 'svelte';
   import Grupo from '../config/Grupo.svelte';
   import Semana from '../config/Semana.svelte';
@@ -26,7 +25,7 @@
   import { diz, ETAPAS, FEITO, feitas, proxima, VAZIA, type Casa, type Etapa } from '../primeiro/passos';
   import Precos from '../primeiro/Precos.svelte';
 
-  /** Sete passos da clínica vazia até o primeiro horário marcado. Cada um se marca sozinho, quando acontece de verdade. */
+  /** Seis passos da clínica vazia até o primeiro horário marcado. Cada um se marca sozinho, quando acontece de verdade. */
   const cat = new Catalogo();
   let base = $state.raw<Casa>(VAZIA);
   /** Salas e atendimentos se escrevem no lugar: quem manda neles é o catálogo. */
@@ -83,7 +82,6 @@
   }
   const quando = $derived(casa.marcado ? `${diaFalado(partes(casa.marcado.inicio, sessao.fuso).dia, sessao.hoje)}, ${horaDe(casa.marcado.inicio, sessao.fuso)}` : '');
   const AJUDA: Record<Etapa, string> = {
-    area: 'A tela passa a falar a língua de vocês e a trazer as ferramentas certas. Pode ser mais de uma.',
     dados: 'Saem no alto e no pé de receita, atestado e recibo.',
     salas: 'Puxe a ponta da faixa para mudar a hora. Tudo isto muda depois, em Configurações.',
     equipe: 'Quem atende ganha uma coluna na agenda. Quem ajuda ganha só o acesso.',
@@ -97,7 +95,7 @@
 {:else if !veio}<div class="pagina"><Osso n={6} alto={56} /></div>
 {:else}
   <div class="pagina casa">
-    <nav aria-label="Os sete passos">
+    <nav aria-label="Os seis passos">
       <p class="conta"><b>{prontas.length} de {ETAPAS.length}</b> {prontas.length === 1 ? 'pronto' : 'prontos'}</p>
       <ol>
         {#each ETAPAS as e, i (e.v)}{const ok = $derived(FEITO[e.v](casa))}
@@ -112,8 +110,7 @@
         {#if etapa && casa.dados}
           <h2 id="passo">{ETAPAS[n]!.t}</h2>
           <p class="apoio ajuda">{AJUDA[etapa]}</p>
-          {#if etapa === 'area'}{#await import('../areas/Escolha.svelte')}<Osso n={6} />{:then { default: Escolha }}<Escolha acao={falta ? 'Seguir' : 'Terminar'} onpronto={() => { muda({ areas: (areas.v?.itens ?? []).filter((a) => a.escolhida).map((a) => a.nome) }); segue(); }} />{/await}
-          {:else if etapa === 'dados'}<Dados f={casa.dados} {vivo} onguardou={(f) => { muda({ dados: f }); if (typeof f.nome === 'string') sessao.veste({ ...sessao.clinica!, nome: f.nome }); segue(); }} />
+          {#if etapa === 'dados'}<Dados f={casa.dados} {vivo} onguardou={(f) => { muda({ dados: f }); if (typeof f.nome === 'string') sessao.veste({ ...sessao.clinica!, nome: f.nome }); segue(); }} />
           {:else if etapa === 'equipe'}<Equipe {casa} onatende={(a) => { muda({ atendem: [...casa.atendem, a] }); void cat.busca(); }} onpessoa={(p) => muda({ equipe: [...casa.equipe, p] })} />
           {:else if etapa === 'salas'}
             <div class="pilha">
@@ -133,7 +130,7 @@
             {/if}
           {:else if casa.marcado}<div class="feito"><b>{casa.marcado.paciente.nome}</b><span>{alta(quando)}</span><a href="/agenda" {@attach liga}>Ver na agenda</a></div>
           {:else}<Marcar onfechou={fechouHorario} />{/if}
-          {#if etapa === 'area'}{:else if etapa !== 'dados'}<div class="pe"><button class="bt" onclick={() => vai(ETAPAS[n - 1]!.v)}>Voltar</button>{#if FEITO[etapa](casa)}<button class="bt tinta grande" onclick={segue}>{falta ? 'Seguir' : 'Terminar'}</button>{:else if etapa === 'salas'}<button class="bt tinta grande" disabled={!casa.salas.length} onclick={async () => { if (await cat.muda('salas', cat.em('salas')[0]!, {}, 'Salas e horário conferidos.')) segue(); }}>É isso mesmo, seguir</button>{:else if etapa !== 'marcar'}<button class="bt solto" onclick={() => vai(ETAPAS[n + 1]!.v)}>Fazer depois</button>{/if}</div>
+          {#if etapa !== 'dados'}<div class="pe"><button class="bt" onclick={() => vai(ETAPAS[n - 1]!.v)}>Voltar</button>{#if FEITO[etapa](casa)}<button class="bt tinta grande" onclick={segue}>{falta ? 'Seguir' : 'Terminar'}</button>{:else if etapa === 'salas'}<button class="bt tinta grande" disabled={!casa.salas.length} onclick={async () => { if (await cat.muda('salas', cat.em('salas')[0]!, {}, 'Salas e horário conferidos.')) segue(); }}>É isso mesmo, seguir</button>{:else if etapa !== 'marcar'}<button class="bt solto" onclick={() => vai(ETAPAS[n + 1]!.v)}>Fazer depois</button>{/if}</div>
           {:else if FEITO.dados(casa) && falta}<p class="apoio">Já está completo. <button class="bt link" onclick={segue}>Seguir sem mudar</button></p>{/if}
         {:else}
           <h2 id="passo">A clínica está funcionando</h2>
@@ -345,7 +342,7 @@
     }
     ol {
       display: grid;
-      grid-template-columns: repeat(7, minmax(0, 1fr));
+      grid-template-columns: repeat(6, minmax(0, 1fr));
     }
     li a {
       flex-direction: column;

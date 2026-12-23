@@ -10,7 +10,7 @@
   import { comMedida, comQuanto, emGramas, escreveQuanto, GRAMAS, leQuanto, MACROS, medidaNo, porHora, quantoDe } from './regra';
   import type { Alimento, Item, Refeicao } from './tipos';
 
-  interface Props { m: Mesa; r: Refeicao; vez: string; onvez: (id: string) => void; ontrocas: (r: Refeicao, i: Item, de: Origem) => void; onmedida: (r: Refeicao, i: Item, de: Origem) => void; onreceita: (id: string | null, nome: string, refeicao: string, de: Origem) => void; onalimento: (nome: string, refeicao: string, de: Origem) => void }
+  interface Props { m: Mesa; r: Refeicao; vez: string; onvez: (id: string) => void; ontrocas?: ((r: Refeicao, i: Item, de: Origem) => void) | undefined; onmedida: (r: Refeicao, i: Item, de: Origem) => void; onreceita: (id: string | null, nome: string, refeicao: string, de: Origem) => void; onalimento: (nome: string, refeicao: string, de: Origem) => void }
   const { m, r, vez, onvez, ontrocas, onmedida, onreceita, onalimento }: Props = $props();
   const somaR = $derived(m.porRefeicao.get(r.id) ?? {});
   const n = (i: Item, k: string): string => {
@@ -84,12 +84,12 @@
           <select aria-label="Medida de {i.nome}" value={i.medida ?? GRAMAS} onchange={(e) => { const v = e.currentTarget.value; if (v === 'nova') { e.currentTarget.value = i.medida ?? GRAMAS; onmedida(r, i, origemDe(e)); } else m.mudaItem(r.id, i.id, (x) => comMedida(x, a, v)); }}>{#each medidas(i) as x (x.nome)}<option value={x.nome}>{medidaNo(i.medida === x.nome ? (i.quantidade ?? 1) : 1, x.nome)}</option>{/each}<option value={GRAMAS}>gramas</option><option value="nova">Outra medida</option></select></span>{:else}{quantoDe(i)}{/if}</td>
       <!-- Dois ovos sem medida caseira viram dois gramas, e ninguém percebe pela soma. --><td class={['g', { pouco: !i.medida && i.gramas < 5 }]}>{i.medida ? emGramas(i.gramas) : i.gramas < 5 ? `só ${emGramas(i.gramas)}` : ''}</td>
       <td class="k">{n(i, 'kcal')}</td>{#each MACROS as [k] (k)}<td class="n">{n(i, k)}</td>{/each}
-      <td class="acoes">{#if m.edita}<button class="bt solto" onclick={(e) => ontrocas(r, i, origemDe(e))}>Trocas</button><button class="bt so solto" aria-label="Tirar {i.nome}" title="Tirar" onclick={() => tira(i)}><Icone nome="x" /></button>{/if}</td>
+      <td class="acoes">{#if m.edita}{#if ontrocas}<button class="bt solto" onclick={(e) => ontrocas(r, i, origemDe(e))}>Trocas</button>{/if}<button class="bt so solto" aria-label="Tirar {i.nome}" title="Tirar" onclick={() => tira(i)}><Icone nome="x" /></button>{/if}</td>
     </tr>
   {/each}
   {#if m.edita}
     <tr class="pe"><td colspan="3"><AchaComida nome="Pôr alimento em {r.nome}" marca={r.id} onescolhe={entrou} onsobe={() => { const l = r.itens.at(-1); if (l) foca(document.querySelector<HTMLElement>(`[data-q="${l.id}"]`)); }} onnovo={(q, t, de) => (q === 'receita' ? onreceita(null, t, r.id, de) : onalimento(t, r.id, de))} /></td>
-      <td colspan="5"><input class="nota" aria-label="Recado de {r.nome}" value={r.nota ?? ''} maxlength="300" placeholder="Recado para quem vai comer" oninput={(e) => m.muda(r.id, { nota: e.currentTarget.value || null })} /></td></tr>
+      <td colspan="5"><input class="nota" aria-label="{ontrocas ? 'Recado' : 'Anotação'} de {r.nome}" value={r.nota ?? ''} maxlength="300" placeholder={ontrocas ? 'Recado para quem vai comer' : 'Onde, com quem, com que fome'} oninput={(e) => m.muda(r.id, { nota: e.currentTarget.value || null })} /></td></tr>
   {:else if r.nota}<tr class="pe"><td colspan="8" class="lida">{r.nota}</td></tr>{/if}
 </tbody>
 

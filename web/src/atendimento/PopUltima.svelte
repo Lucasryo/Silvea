@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { corDaForca, nomeDaMarca, textoDaForca } from '../corpo/dados';
   import { recado } from '../nucleo/api';
   import { sessao } from '../nucleo/sessao.svelte';
@@ -33,7 +34,7 @@
       {#if passos.length > 1}
         <div class="linha larga"><button class="bt" disabled={i === passos.length - 1} onclick={() => i++}><Icone nome="esq" />Antes</button><span class="miudo">{i + 1} de {passos.length}</span><button class="bt" disabled={i === 0} onclick={() => i--}>Depois</button></div>
       {/if}
-      {#if erro}<p class="erro" role="alert">{erro}</p>{:else if !a || !c}<p class="apoio" role="status">Buscando a consulta</p>
+      {#if erro}<p class="erro" role="alert">{erro}</p>{:else if !a || !c}<p class="apoio" role="status">Buscando a {pal.ato}</p>
       {:else}
         {#if a.marcas.length}
           <div class="marcas sobe">
@@ -46,7 +47,7 @@
             <div class="linha larga"><h3>{p.nome || 'Evolução'}</h3>{#if !leitura}<button class="bt link" disabled={foi.includes(p.k)} onclick={() => { onpuxa(p.k, p.t); foi.push(p.k); }}>{foi.includes(p.k) ? 'Copiado' : 'Copiar'}</button>{/if}</div>
             <p>{p.t}</p>
           </section>
-        {:else}<p class="apoio">Esta consulta não tem texto.</p>{/each}
+        {:else}<p class="apoio">Esta {pal.ato} não tem texto.</p>{/each}
       {/if}
     </div>
   {/snippet}

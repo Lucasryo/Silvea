@@ -123,13 +123,20 @@ pub const MODULOS: &[Modulo] = &[
     m("espec", "arcada_3d", "Arcada em 3D", "A boca abre na tela, dente a dente, e o plano vira orçamento.", Desligado, None),
     m("espec", "mapa_aplicacao", "Mapa de aplicação", "Estética: ponto, produto, lote e quantidade no desenho.", Desligado, None),
     m("espec", "sessoes_fisio", "Sessões contadas", "O tratamento de dez sessões, com a de hoje, as faltas e quem está acabando.", Desligado, None),
+    m("espec", "para_casa", "Para casa", "O que fazer entre uma visita e outra, marcado pela pessoa no próprio celular.", Desligado, None),
     m("espec", "nota_sigilosa", "Anotação sigilosa", "Psicologia: um espaço que só o autor abre.", Desligado, None),
+    m("espec", "mapa_relacoes", "Mapa das relações", "Psicologia: a família e a rede de apoio num desenho que só o autor abre.", Desligado, None),
     m("espec", "crescimento", "Curva de crescimento", "Pediatria: peso, altura e perímetro no tempo.", EmBreve, None),
     m("espec", "pre_natal", "Pré-natal", "Semanas, exames previstos e cartão da gestante.", EmBreve, None),
     m("espec", "vacinas", "Carteira de vacinas", "Doses, lotes e quem tem dose para tomar.", Desligado, None),
     m("espec", "nutricao", "Plano alimentar", "Refeições, trocas e lista de compras, com a soma na hora e o plano no celular.", Desligado, None),
+    m("espec", "grupos", "Grupos", "Academia, box ou turma: todos numa lista, e um plano começado para cada um.", Desligado, Some("nutricao")),
+    m("espec", "empresas", "Empresas e visitas técnicas", "Restaurante e indústria: o roteiro da vigilância, o que falta acertar e o relatório pronto.", Desligado, None),
     m("espec", "veterinaria", "Animais e tutores", "O animal é o paciente, e o tutor recebe o recado e a conta.", Desligado, None),
     m("espec", "internacao", "Internação", "Cada box com o próximo cuidado, e o atrasado na frente.", Desligado, None),
+    m("espec", "cirurgia_animal", "Cirurgia e anestesia", "A lista antes de começar, a linha da anestesia e a ficha pronta no fim.", Desligado, None),
+    m("espec", "fotos_comparadas", "Fotos em série", "A mesma foto, visita a visita, lado a lado.", Desligado, None),
+    m("espec", "mapa_pe", "Mapa do pé", "Cada calo, fissura e unha no lugar certo, até sarar.", Desligado, None),
 ];
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]

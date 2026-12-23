@@ -1,15 +1,21 @@
-//! O animal é o paciente e o tutor é quem responde: cadastro, conta de dose e internação. Contrato em `docs/API-AREAS.md`.
+//! O animal é o paciente e o tutor é quem responde: cadastro, conta de dose, prevenção,
+//! internação, cirurgia e óbito. O mapa do pé, da podologia, mora aqui também. Contrato em `docs/API-AREAS.md`.
 
 use axum::{
     Router,
-    routing::{get, post},
+    routing::{delete, get, patch, post},
 };
 use nucleo::App;
 
+mod anestesia;
 mod animais;
+mod cirurgia;
 mod desfazer;
 mod doses;
 mod internacao;
+mod obito;
+mod pes;
+mod prevencao;
 mod racas;
 mod tipos;
 mod tutores;
@@ -30,4 +36,19 @@ pub fn rotas() -> Router<App> {
         .route("/internacao/{id}/cuidados/{cuidado}/fiz", post(internacao::fiz))
         .route("/internacao/{id}/alta", post(internacao::alta))
         .route("/pacientes/{id}/internacoes", get(internacao::do_paciente))
+        .route("/pacientes/{id}/obito", post(obito::registra))
+        .route("/pacientes/{id}/obito/voltar", post(obito::volta))
+        .route("/pacientes/{id}/prevencoes", get(prevencao::lista).post(prevencao::cria))
+        .route("/prevencoes/vencendo", get(prevencao::vencendo))
+        .route("/prevencoes/{id}", delete(prevencao::apaga))
+        .route("/cirurgias", get(cirurgia::lista))
+        .route("/pacientes/{id}/cirurgias", get(cirurgia::do_paciente).post(cirurgia::cria))
+        .route("/cirurgias/usados", get(cirurgia::usados))
+        .route("/cirurgias/{id}", get(cirurgia::ve).patch(cirurgia::muda))
+        .route("/cirurgias/{id}/linha", post(cirurgia::anota))
+        .route("/cirurgias/{id}/linha/{ponto}", delete(cirurgia::tira))
+        .route("/cirurgias/{id}/encerrar", post(cirurgia::encerra))
+        .route("/cirurgias/{id}/papel", get(cirurgia::papel))
+        .route("/pacientes/{id}/pes", get(pes::lista).post(pes::cria))
+        .route("/pes/{id}", patch(pes::muda))
 }

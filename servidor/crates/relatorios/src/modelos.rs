@@ -595,9 +595,11 @@ pub const MODELOS: &[Modelo] = &[
              join pacientes x on x.id = c.paciente_id join profissionais f on f.id = c.profissional_id \
              join tipos_atendimento t on t.id = c.tipo_id \
              where not exists (select 1 from compromissos y where y.paciente_id = c.paciente_id and y.inicio > c.inicio \
-               and y.situacao not in ('cancelado','faltou')) order by c.inicio, c.id"
+               and y.situacao not in ('cancelado','faltou')) \
+             and not exists (select 1 from pacientes_ficha y where y.paciente_id = c.paciente_id and y.falecido_em is not null) \
+             order by c.inicio, c.id"
         ),
-        definicoes: &["Ter faltado ou cancelado depois não conta como volta."],
+        definicoes: &["Ter faltado ou cancelado depois não conta como volta.", "Quem faleceu não entra."],
     },
     Modelo {
         id: "opiniao",

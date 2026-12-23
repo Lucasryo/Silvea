@@ -1,6 +1,7 @@
 use nucleo::{App, Erro, Permissao, Resposta, Sessao, banco::Tx};
 use serde::{Deserialize, Deserializer, Serialize};
 use time::{Date, OffsetDateTime};
+use uuid::Uuid;
 
 time::serde::format_description!(dia, Date, "[year]-[month]-[day]");
 
@@ -92,4 +93,38 @@ pub async fn entra(app: &App, s: &Sessao, p: Permissao, modulo: &'static str) ->
     s.exige(p)?;
     app.exige_modulo(s, modulo).await?;
     app.tx(s).await
+}
+
+/// Quem cuida do animal: a enfermagem, que checa o que foi feito mas não escreve no prontuário, e quem atende.
+pub fn cuida(s: &Sessao) -> Permissao {
+    if s.permissoes.tem(Permissao::ChecarInfusao) {
+        Permissao::ChecarInfusao
+    } else {
+        Permissao::EditarProntuario
+    }
+}
+
+/// O dia de hoje na hora da clínica.
+///
+/// # Errors
+/// Quando o banco recusa.
+pub async fn hoje(tx: &mut Tx, s: &Sessao) -> Resposta<Date> {
+    Ok(sqlx::query_scalar("select (now() at time zone $1)::date")
+        .bind(&s.clinica.fuso)
+        .fetch_one(&mut **tx)
+        .await?)
+}
+
+/// O paciente existe nesta clínica, e a leitura do prontuário dele fica anotada.
+///
+/// # Errors
+/// `nao_encontrado`.
+pub async fn leu(tx: &mut Tx, s: &Sessao, paciente: Uuid) -> Resposta<()> {
+    sqlx::query("select anota_leitura($2, p.id) from pacientes p where p.id = $1")
+        .bind(paciente)
+        .bind(s.usuario)
+        .fetch_optional(&mut **tx)
+        .await?
+        .map(|_| ())
+        .ok_or(Erro::NaoEncontrado)
 }

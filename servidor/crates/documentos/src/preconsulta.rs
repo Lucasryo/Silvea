@@ -1,11 +1,12 @@
 //! As perguntas antes da consulta. O paciente responde aos poucos, para e volta pelo mesmo link. O que ele diz
 //! chega à equipe como resposta e como aviso: nada entra sozinho no cadastro nem nas alergias.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use axum::{Json, extract::State};
 use nucleo::{
     App, Erro, Permissao, Resposta,
+    areas::AreaDaSaude,
     banco::Tx,
     clinica::Clinica,
     erro::{Caminho, Corpo},
@@ -18,17 +19,23 @@ use sqlx::types::Json as Jsonb;
 use uuid::Uuid;
 
 use crate::{
+    de_que_area,
     links::Assunto,
     paciente::{Assinatura, Conteudo, apelido},
+    perguntas::{self, Pergunta},
     porta::{Aberto, Batida, fechado},
     texto::{aceita, aceita_opcional, limpa},
 };
 
 /// O que o paciente autoriza ao assinar. Vai para o banco com as palavras do dia do envio.
-fn termo(clinica: &Clinica) -> String {
+fn termo(clinica: &Clinica, area: &AreaDaSaude) -> String {
+    let (onde, atende) = match area.palavras.responsavel {
+        Some(_) => ("no prontuário do animal", "o atende"),
+        None => ("no meu prontuário", "me atende"),
+    };
     format!(
-        "A clínica {} pode guardar minhas respostas no meu prontuário. Só quem me atende lê. Posso pedir para ver ou \
-         corrigir quando quiser.",
+        "A clínica {} pode guardar minhas respostas {onde}. Só quem {atende} lê. Posso pedir para ver ou corrigir \
+         quando quiser.",
         clinica.nome
     )
 }
@@ -88,11 +95,14 @@ pub struct Respostas {
     autorizacao: Option<Assinatura>,
     chamar: Option<String>,
     ajudas: BTreeSet<Ajuda>,
+    /// As da área de quem vai atender, pelo id da pergunta.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    perguntas: BTreeMap<String, Value>,
 }
 
 impl Respostas {
     /// Dentro dos limites e sem espaço sobrando.
-    fn confere(self) -> Resposta<Self> {
+    fn confere(self, da_area: &[Pergunta]) -> Resposta<Self> {
         if self.alergias.len() > 30 || self.remedios.len() > 40 {
             return Err(Erro::invalido(
                 "lista_longa",
@@ -128,15 +138,16 @@ impl Respostas {
             remedios: lista(self.remedios)?,
             autorizacao: self.autorizacao.map(Assinatura::confere).transpose()?,
             chamar: aceita_opcional(self.chamar.as_deref(), 80)?,
+            perguntas: perguntas::confere(da_area, &self.perguntas)?,
             ..self
         })
     }
 
     /// As perguntas sem resposta, pelo nome que a tela usa para voltar a elas.
-    fn faltam(&self) -> Vec<&'static str> {
+    fn faltam(&self, da_area: &[Pergunta]) -> Vec<&'static str> {
         [
             (self.dados_certos, "dados"),
-            (self.motivo.is_some(), "motivo"),
+            (self.motivo.is_some() || perguntas::disse_o_motivo(da_area, &self.perguntas), "motivo"),
             (self.alergia.is_some_and(|a| a != TemAlergia::Sim || !self.alergias.is_empty()), "alergia"),
             (self.sem_remedio || !self.remedios.is_empty(), "remedios"),
             (self.autorizacao.is_some(), "autorizacao"),
@@ -215,7 +226,7 @@ fn mascara(email: &str) -> String {
 }
 
 pub async fn para_o_paciente(tx: &mut Tx, clinica: &Clinica, l: &Aberto) -> Resposta<Conteudo> {
-    type Linha = (String, Value, String, Option<String>, Option<String>);
+    type Linha = (String, Value, String, Option<String>, Option<Uuid>);
     let Some(vez) = crate::chegada::busca(tx, clinica, l).await? else { return Ok(None) };
     let l: Option<Linha> = sqlx::query_as(concat!(
         "select ",
@@ -224,7 +235,7 @@ pub async fn para_o_paciente(tx: &mut Tx, clinica: &Clinica, l: &Aberto) -> Resp
              'conferida', q.conferida_em is not null, 'versao', coalesce(q.versao, 0), \
              'cadastro', jsonb_build_object('nome', p.nome, 'telefone_final', right(regexp_replace(p.telefone, '\\D', '', 'g'), 4), \
                  'convenio', p.convenio)), \
-             p.nome, p.email, p.telefone \
+             p.nome, p.email, c.profissional_id \
          from compromissos c join pacientes p on p.id = c.paciente_id \
              left join preconsultas q on q.compromisso_id = c.id \
          where c.id = $1"
@@ -232,15 +243,18 @@ pub async fn para_o_paciente(tx: &mut Tx, clinica: &Clinica, l: &Aberto) -> Resp
     .bind(l.assunto_id)
     .fetch_optional(&mut **tx)
     .await?;
-    Ok(l.map(|(apelido, mut v, _, email, _)| {
-        // O horário, a fila e o que a pessoa já avisou: os mesmos do link de chegada.
-        if let (Some(v), Value::Object(h)) = (v.as_object_mut(), vez.json()) {
-            v.extend(h);
-        }
-        v["cadastro"]["email"] = json!(email.as_deref().map(mascara));
-        v["termo"] = json!(termo(clinica));
-        (apelido, v)
-    }))
+    let Some((apelido, mut v, _, email, profissional)) = l else { return Ok(None) };
+    let area = de_que_area::de_quem_atende(tx, profissional).await?;
+    // O horário, a fila e o que a pessoa já avisou: os mesmos do link de chegada.
+    if let (Some(v), Value::Object(h)) = (v.as_object_mut(), vez.json()) {
+        v.extend(h);
+    }
+    v["cadastro"]["email"] = json!(email.as_deref().map(mascara));
+    v["termo"] = json!(termo(clinica, area));
+    v["area"] = json!(area.id);
+    v["perguntas"] = json!(perguntas::da_area(area.id));
+    v["apoio"] = perguntas::apoio(area.id);
+    Ok(Some((apelido, v)))
 }
 
 #[derive(Deserialize)]
@@ -261,28 +275,30 @@ struct Atual {
     enviada: bool,
     conferida: bool,
     ficha: Jsonb<Ficha>,
+    profissional: Uuid,
 }
 
 async fn trava(tx: &mut Tx, l: &Aberto) -> Resposta<Atual> {
     // O paciente é quem fica travado: a linha da pré-consulta pode ainda não existir.
-    let aberto: Option<bool> = sqlx::query_scalar(
-        "select true from compromissos c join pacientes p on p.id = c.paciente_id \
+    let aberto: Option<Uuid> = sqlx::query_scalar(
+        "select c.profissional_id from compromissos c join pacientes p on p.id = c.paciente_id \
          where c.id = $1 and c.situacao not in ('cancelado', 'faltou', 'finalizado') for no key update of p",
     )
     .bind(l.assunto_id)
     .fetch_optional(&mut **tx)
     .await?;
-    aberto.ok_or_else(fechado)?;
+    let profissional = aberto.ok_or_else(fechado)?;
     Ok(sqlx::query_as(
         "select coalesce(q.versao, 0) as versao, coalesce(q.respostas, '{}') as respostas, \
              q.enviada_em is not null as enviada, q.conferida_em is not null as conferida, \
              jsonb_build_object('nome', p.nome, 'telefone', p.telefone, 'email', p.email, 'convenio', p.convenio, \
                  'alergias', (select coalesce(jsonb_agg(a.substancia), '[]') from alergias a \
-                     where a.paciente_id = p.id and a.retirada_em is null)) as ficha \
+                     where a.paciente_id = p.id and a.retirada_em is null)) as ficha, $3::uuid as profissional \
          from pacientes p left join preconsultas q on q.compromisso_id = $2 where p.id = $1",
     )
     .bind(l.paciente_id)
     .bind(l.assunto_id)
+    .bind(profissional)
     .fetch_one(&mut **tx)
     .await?)
 }
@@ -290,30 +306,32 @@ async fn trava(tx: &mut Tx, l: &Aberto) -> Resposta<Atual> {
 /// Guarda aos poucos. Mudar depois de enviar volta a ser rascunho até enviar de novo.
 pub async fn grava(State(app): State<App>, b: Batida, Corpo(e): Corpo<Envio>) -> Resposta<Json<Value>> {
     let (mut tx, l) = b.para(&app, &[Assunto::Preconsulta]).await?;
-    let r = e.respostas.confere()?;
     let a = trava(&mut tx, &l).await?;
+    let da_area = perguntas::da_area(de_que_area::de_quem_atende(&mut tx, Some(a.profissional)).await?.id);
+    let r = e.respostas.confere(da_area)?;
     if a.conferida {
         return Err(ja_conferida());
     }
     if a.versao == e.versao + 1 && a.respostas.0 == r {
         // O mesmo envio de novo, por queda de rede.
-        return Ok(Json(json!({ "versao": a.versao, "faltam": r.faltam() })));
+        return Ok(Json(json!({ "versao": a.versao, "faltam": r.faltam(da_area) })));
     }
     if a.versao != e.versao {
         return Err(Erro::VersaoAntiga);
     }
     let versao: i32 = sqlx::query_scalar(
-        "insert into preconsultas (clinica_id, compromisso_id, respostas) values ($1, $2, $3) \
-         on conflict (clinica_id, compromisso_id) do update set respostas = $3, enviada_em = null, termo = null, \
+        "insert into preconsultas (clinica_id, compromisso_id, respostas, perguntas) values ($1, $2, $3, $4) \
+         on conflict (clinica_id, compromisso_id) do update set respostas = $3, perguntas = $4, enviada_em = null, termo = null, \
              versao = preconsultas.versao + 1 returning versao",
     )
     .bind(b.clinica.id)
     .bind(l.assunto_id)
     .bind(Jsonb(&r))
+    .bind(perguntas::por_escrito(da_area, &r.perguntas))
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(Json(json!({ "versao": versao, "faltam": r.faltam() })))
+    Ok(Json(json!({ "versao": versao, "faltam": r.faltam(da_area) })))
 }
 
 pub async fn envia(State(app): State<App>, b: Batida) -> Resposta<Json<Value>> {
@@ -326,7 +344,8 @@ pub async fn envia(State(app): State<App>, b: Batida) -> Resposta<Json<Value>> {
     if a.enviada {
         return Ok(Json(json!({ "versao": a.versao, "enviada": true })));
     }
-    let faltam = r.faltam();
+    let area = de_que_area::de_quem_atende(&mut tx, Some(a.profissional)).await?;
+    let faltam = r.faltam(perguntas::da_area(area.id));
     if !faltam.is_empty() {
         return Err(Erro::invalido("falta_responder", "Ainda faltam respostas."));
     }
@@ -355,7 +374,7 @@ pub async fn envia(State(app): State<App>, b: Batida) -> Resposta<Json<Value>> {
     )
     .bind(b.clinica.id)
     .bind(l.assunto_id)
-    .bind(termo(&b.clinica))
+    .bind(termo(&b.clinica, area))
     .bind(Jsonb(&n))
     .bind(l.paciente_id)
     .bind(novo_id())
@@ -377,7 +396,8 @@ pub async fn le(
         "select jsonb_build_object('compromisso_id', c.id, 'paciente_id', c.paciente_id, 'situacao', \
                  case when q.conferida_em is not null then 'conferida' when q.enviada_em is not null then 'enviada' \
                       when q.compromisso_id is not null then 'comecou' else 'nao_comecou' end, \
-                 'respostas', case when q.enviada_em is not null then q.respostas end, 'termo', q.termo, \
+                 'respostas', case when q.enviada_em is not null then q.respostas end, \
+                 'perguntas', case when q.enviada_em is not null then q.perguntas end, 'termo', q.termo, \
                  'enviada_em', q.enviada_em, 'conferida_em', q.conferida_em, \
                  'conferida_por', (select u.nome from usuarios u where u.id = q.conferida_por), \
                  'versao', coalesce(q.versao, 0)), \
@@ -459,7 +479,7 @@ mod testes {
     }
 
     fn respostas(v: Value) -> Respostas {
-        serde_json::from_value::<Respostas>(v).unwrap().confere().unwrap()
+        serde_json::from_value::<Respostas>(v).unwrap().confere(&[]).unwrap()
     }
 
     #[test]
@@ -489,11 +509,11 @@ mod testes {
     #[test]
     fn diz_o_que_falta() {
         assert_eq!(
-            respostas(json!({})).faltam(),
+            respostas(json!({})).faltam(&[]),
             ["dados", "motivo", "alergia", "remedios", "autorizacao", "chamar"]
         );
         assert!(
-            respostas(json!({ "alergia": "sim" })).faltam().contains(&"alergia"),
+            respostas(json!({ "alergia": "sim" })).faltam(&[]).contains(&"alergia"),
             "sim sem dizer qual não vale"
         );
         assert!(serde_json::from_value::<Respostas>(json!({ "diagnostico": "x" })).is_err());

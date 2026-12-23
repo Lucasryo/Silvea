@@ -7,14 +7,14 @@
   import { sessao } from '../../nucleo/sessao.svelte';
   import { alta as alta1, diaCheio, diaFalado, horaDe, partes } from '../../nucleo/tempo';
   import type { Instante } from '../../nucleo/tipos';
-  import type { Origem } from '../../pecas/lugar';
+  import { origemDe, type Origem } from '../../pecas/lugar';
   import Osso from '../../pecas/novas/Osso.svelte';
   import Pop from '../../pecas/Pop.svelte';
   import { especie } from '../dados';
   import type { Internado } from '../tipos';
 
   /** O box por dentro: anotar no cuidado, o que já foi feito e a alta. */
-  interface Props { x: Internado; cuidado?: string; de: Origem; onfecha: () => void; onmudou: () => void; onmuda: (de: Origem) => void }
+  interface Props { x: Internado; cuidado?: string; de?: Origem | undefined; onfecha: () => void; onmudou: () => void; onmuda: (de: Origem) => void }
   const { x, cuidado = '', de, onfecha, onmudou, onmuda }: Props = $props();
   type Feito = { id: string; cuidado_id: string; texto: string; quando: Instante; por: string; nota: string | null };
   let feitos = $state.raw<Feito[] | null>(null);
@@ -54,7 +54,7 @@
   {#snippet children(fecha)}
     <div class="pilha">
       {#if x.motivo}<p>{x.motivo}</p>{/if}
-      <div class="linha quebra"><button class="bt" onclick={() => { rota.vai(`/pacientes/${x.paciente.id}`); fecha(); }}>Abrir a ficha</button>{#if x.paciente.tutor.telefone}<a class="bt" href="tel:{x.paciente.tutor.telefone}">Ligar para {x.paciente.tutor.nome.split(' ')[0]}</a>{/if}{#if edita}<button class="bt" onclick={() => onmuda(de)}>Mudar box e cuidados</button><button class="bt" aria-expanded={alta} onclick={() => (alta = !alta)}>Dar alta</button>{/if}</div>
+      <div class="linha quebra"><button class="bt" onclick={() => { rota.vai(`/pacientes/${x.paciente.id}`); fecha(); }}>Abrir a ficha</button>{#if x.paciente.tutor.telefone}<a class="bt" href="tel:{x.paciente.tutor.telefone}">Ligar para {x.paciente.tutor.nome.split(' ')[0]}</a>{/if}{#if edita}<button class="bt" onclick={(e) => onmuda(de ?? origemDe(e))}>Mudar box e cuidados</button><button class="bt" aria-expanded={alta} onclick={() => (alta = !alta)}>Dar alta</button>{/if}</div>
       {#if alta}
         <form class="pilha caixa surge" onsubmit={(e) => { e.preventDefault(); void faz(() => pede('POST', `/internacao/${x.id}/alta`, { versao: x.versao, nota: texto.trim() }), () => { fecha(); avisos.mostra(`${x.paciente.nome} teve alta. ${x.box} está livre`); }); }}>
           <label class="campo"><span>Como sai, e o que o tutor precisa saber</span><textarea class="entrada" rows="3" bind:value={texto} maxlength="4000"></textarea></label><button class="bt tinta" disabled={indo}>Dar alta a {x.paciente.nome}</button></form>

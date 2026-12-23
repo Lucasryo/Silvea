@@ -522,6 +522,8 @@ async fn escrita_de_outro_site_nao_entra(dono: PgPool) {
         ("POST", "/p/chegada"),
         ("POST", "/p/documento/assinar"),
         ("POST", "/p/orcamento/resposta"),
+        ("POST", "/p/para-casa/marcar"),
+        ("POST", "/p/para-casa/desmarcar"),
     ] {
         let (st, v, _) = b.celular(&mut fora, metodo, rota, json!({})).await;
         assert_eq!(st, StatusCode::FORBIDDEN, "{rota}: {v}");
@@ -592,4 +594,172 @@ async fn o_plano_alimentar_abre_no_celular_enquanto_vale(dono: PgPool) {
         .await
         .unwrap();
     assert_eq!(codigo(&b.abre(&mut c, NASCIMENTO).await), (422, "link_fechado"));
+}
+
+/// Um programa andando, com um exercício duas vezes ao dia e um diário. Devolve o id e os itens.
+async fn programa(b: &Prova) -> (uuid::Uuid, [uuid::Uuid; 3]) {
+    sqlx::query("insert into modulos_clinica (clinica_id, modulo, estado) select id, 'para_casa', 'ligado' from clinicas")
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    for c in &b.casas {
+        b.app.esquece_modulos(c.id).await;
+    }
+    let (id, itens) = (uuid::Uuid::now_v7(), [(); 3].map(|()| uuid::Uuid::now_v7()));
+    sqlx::query(
+        "insert into casa_programas (clinica_id, id, paciente_id, nome, de, ate, andando_desde, recado, criado_por, itens) \
+         select c.id, $2, $3, 'Joelho em casa', h.d, h.d + 10, h.d, 'Devagar', $4, jsonb_build_array( \
+             jsonb_build_object('id', $5::uuid, 'tipo', 'fazer', 'nome', 'Ponte', 'como', 'Suba o quadril', 'quantas', '3 vezes de 12', \
+                 'dias', '[]'::jsonb, 'vezes_por_dia', 2, 'pergunta', 'dor', 'desde', h.d), \
+             jsonb_build_object('id', $6::uuid, 'tipo', 'registrar', 'nome', 'O que comeu', 'como', null, 'quantas', null, \
+                 'dias', '[]'::jsonb, 'vezes_por_dia', 6, 'pergunta', null, 'desde', h.d), \
+             jsonb_build_object('id', $7::uuid, 'tipo', 'fazer', 'nome', 'Só amanhã', 'como', null, 'quantas', null, \
+                 'dias', jsonb_build_array(extract(dow from h.d + 1)::int), 'vezes_por_dia', 1, 'pergunta', null, 'desde', h.d)) \
+         from clinicas c cross join lateral (select (now() at time zone c.fuso)::date as d) h where c.id = $1",
+    )
+    .bind(b.casas[0].id)
+    .bind(id)
+    .bind(b.casas[0].paciente)
+    .bind(b.casas[0].pessoas[&Profissional].id)
+    .bind(itens[0])
+    .bind(itens[1])
+    .bind(itens[2])
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    (id, itens)
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn para_casa_marca_e_desmarca_no_celular(dono: PgPool) {
+    let b = banca(dono).await;
+    let (prog, [ponte, diario, amanha]) = programa(&b).await;
+    let (mut c, v) = b.aberto(Profissional, "para_casa", prog).await;
+    let mut ouve = sqlx::postgres::PgListener::connect_with(&b.dono).await.unwrap();
+    ouve.listen("silvea").await.unwrap();
+    let v = &v["para_casa"];
+    assert_eq!((&v["nome"], &v["recado"]), (&json!("Joelho em casa"), &json!("Devagar")), "{v}");
+    assert_eq!(v["hoje"].as_array().unwrap().len(), 2, "o de amanhã não aparece hoje: {v}");
+    assert!(v["hoje"][0].get("desde").is_none() && v["hoje"][0].get("dias").is_none(), "{v}");
+    assert_eq!((&v["hoje"][0]["marcas"], &v["semana"][0]["total"]), (&json!([]), &json!(8)), "{v}");
+    let dia = v["dia"].clone();
+    assert_ne!(v["proximo_dia"], dia);
+
+    let marcar = "/p/para-casa/marcar";
+    let id = uuid::Uuid::now_v7();
+    let um = json!({ "id": id, "item_id": ponte, "nota": 4, "texto": " Puxou atrás ", "dia": dia });
+    let (st, v, _) = b.celular(&mut c, "POST", marcar, um.clone()).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    let m = &v["hoje"][0]["marcas"][0];
+    assert_eq!((&m["vez"], &m["nota"], &m["texto"]), (&json!(1), &json!(4), &json!("Puxou atrás")), "{v}");
+    assert_eq!(v["semana"][0]["feitos"], 1);
+    let (st, de_novo, _) = b.celular(&mut c, "POST", marcar, um.clone()).await;
+    assert_eq!((st, &de_novo), (StatusCode::OK, &v), "o mesmo toque conta uma vez");
+    // O consultório fica sabendo do paciente, e uma vez só.
+    sqlx::raw_sql("select pg_notify('silvea', 'fim')").execute(&b.dono).await.unwrap();
+    let mut avisos = vec![];
+    loop {
+        let n = ouve.recv().await.unwrap().payload().to_owned();
+        if n == "fim" {
+            break;
+        }
+        let n: Value = serde_json::from_str(&n).unwrap();
+        if n["tipo"] == "para_casa" {
+            avisos.push(n["id"].clone());
+        }
+    }
+    assert_eq!(avisos, [json!(b.casas[0].paciente)]);
+
+    let recusa = async |c: &mut Celular, corpo: Value, certo: (u16, &str)| {
+        let (st, v, _) = b.celular(c, "POST", marcar, corpo).await;
+        assert_eq!((st.as_u16(), v["erro"]["codigo"].as_str().unwrap()), certo, "{v}");
+    };
+    recusa(&mut c, json!({ "item_id": ponte, "vez": 1 }), (409, "ja_marcado")).await;
+    recusa(&mut c, json!({ "item_id": ponte, "vez": 3 }), (422, "fora_da_faixa")).await;
+    recusa(&mut c, json!({ "item_id": ponte, "nota": 11 }), (422, "fora_da_faixa")).await;
+    recusa(&mut c, json!({ "item_id": ponte, "dia": "2020-01-01" }), (409, "virou_o_dia")).await;
+    recusa(&mut c, json!({ "item_id": amanha }), (409, "nao_e_de_hoje")).await;
+    recusa(&mut c, json!({ "item_id": diario }), (422, "falta_texto")).await;
+    recusa(&mut c, json!({ "item_id": diario, "nota": 5 }), (422, "sem_nota")).await;
+    recusa(&mut c, json!({ "item_id": diario, "texto": "x".repeat(601) }), (422, "texto_longo")).await;
+    let (st, v, _) = b.celular(&mut c, "POST", marcar, json!({ "item_id": ponte })).await;
+    assert_eq!((st, &v["hoje"][0]["marcas"][1]["vez"]), (StatusCode::OK, &json!(2)), "a próxima que falta");
+    recusa(&mut c, json!({ "item_id": ponte }), (409, "ja_marcado")).await;
+    let (st, v, _) =
+        b.celular(&mut c, "POST", marcar, json!({ "item_id": diario, "texto": "Pão, café e mamão" })).await;
+    assert_eq!((st, &v["hoje"][1]["marcas"][0]["texto"]), (StatusCode::OK, &json!("Pão, café e mamão")));
+
+    // Desmarcar libera a vez, e o que estava escrito fica no banco.
+    let desmarcar = "/p/para-casa/desmarcar";
+    for _ in 0..2 {
+        let (st, v, _) = b.celular(&mut c, "POST", desmarcar, json!({ "id": id })).await;
+        assert_eq!((st, v["hoje"][0]["marcas"].as_array().unwrap().len()), (StatusCode::OK, 1), "{v}");
+    }
+    let (_, v, _) = b.celular(&mut c, "POST", marcar, um).await;
+    assert_eq!(v["hoje"][0]["marcas"].as_array().unwrap().len(), 1, "o toque velho não marca de novo: {v}");
+    let (st, v, _) = b.celular(&mut c, "POST", marcar, json!({ "item_id": ponte })).await;
+    assert_eq!((st, &v["hoje"][0]["marcas"][0]["vez"]), (StatusCode::OK, &json!(1)));
+    assert_eq!(b.conta("select count(*) from casa_marcas").await, 4);
+    let (st, ..) = b.celular(&mut c, "POST", desmarcar, json!({ "id": uuid::Uuid::now_v7() })).await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+
+    // O programa mudou e o item saiu: o que ele marcou continua contado para a equipe, e a tela só mostra o que há.
+    sqlx::query("update casa_programas set itens = itens - 0").execute(&b.dono).await.unwrap();
+    recusa(&mut c, json!({ "item_id": ponte }), (409, "nao_e_de_hoje")).await;
+    // Encerrado, ou com o módulo desligado, o link não abre e não marca.
+    sqlx::query("update modulos_clinica set estado = 'desligado'").execute(&b.dono).await.unwrap();
+    b.app.esquece_modulos(b.casas[0].id).await;
+    assert_eq!(codigo(&b.abre(&mut c, NASCIMENTO).await), (422, "link_fechado"));
+    let (st, ..) = b.celular(&mut c, "POST", marcar, json!({ "item_id": diario, "texto": "Sopa" })).await;
+    assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(b.conta("select count(*) from casa_marcas").await, 4);
+    sqlx::query("update modulos_clinica set estado = 'ligado'").execute(&b.dono).await.unwrap();
+    b.app.esquece_modulos(b.casas[0].id).await;
+    assert_eq!(b.abre(&mut c, NASCIMENTO).await.0, StatusCode::OK);
+    sqlx::query("update casa_programas set situacao = 'encerrado', encerrado_em = now()")
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    recusa(&mut c, json!({ "item_id": diario, "texto": "Sopa" }), (422, "link_fechado")).await;
+    let r = b
+        .pede(0, Profissional, "POST", "/links", Some(json!({ "assunto": "para_casa", "assunto_id": prog })))
+        .await;
+    assert_eq!(codigo(&r), (409, "encerrado"));
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn para_casa_nao_passa_do_dono(dono: PgPool) {
+    let b = banca(dono).await;
+    let (prog, [ponte, ..]) = programa(&b).await;
+    let corpo = json!({ "assunto": "para_casa", "assunto_id": prog });
+    assert_eq!(b.pede(1, Profissional, "POST", "/links", Some(corpo.clone())).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(b.pede(0, Recepcao, "POST", "/links", Some(corpo)).await.0, StatusCode::FORBIDDEN);
+    let (cel, _) = b.aberto(Profissional, "para_casa", prog).await;
+    // Sem a data conferida neste aparelho, com o segredo no endereço da vizinha, e com link de outro assunto.
+    let compromisso = b.compromisso(0, "marcado", "0").await;
+    let (outro, _) = b.aberto(Recepcao, "preconsulta", compromisso).await;
+    for (mut c, quem) in [
+        (Celular { cookie: None, ..cel.clone() }, "sem data"),
+        (Celular { slug: "aroeira", ..cel.clone() }, "vizinha"),
+        (outro, "outro assunto"),
+    ] {
+        for (rota, corpo) in [
+            ("/p/para-casa/marcar", json!({ "item_id": ponte })),
+            ("/p/para-casa/desmarcar", json!({ "id": uuid::Uuid::now_v7() })),
+        ] {
+            let (st, v, _) = b.celular(&mut c, "POST", rota, corpo).await;
+            assert!(st.is_client_error(), "{quem} {rota}: {st} {v}");
+            assert!(v.get("hoje").is_none(), "{v}");
+        }
+    }
+    assert_eq!(b.conta("select count(*) from casa_marcas").await, 0);
+    // Dois toques juntos, de ids diferentes, não ocupam a mesma vez nem dão erro de banco.
+    let (mut a, mut d) = (cel.clone(), cel);
+    let toque = json!({ "item_id": ponte });
+    let (x, y) = tokio::join!(
+        b.celular(&mut a, "POST", "/p/para-casa/marcar", toque.clone()),
+        b.celular(&mut d, "POST", "/p/para-casa/marcar", toque)
+    );
+    assert_eq!((x.0, y.0), (StatusCode::OK, StatusCode::OK), "{} {}", x.1, y.1);
+    assert_eq!(b.conta("select count(distinct vez) from casa_marcas").await, 2);
 }

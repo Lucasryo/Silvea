@@ -1,6 +1,7 @@
 /** O texto de um documento: pedaços fixos e campos entre colchetes. */
 import { pal } from '../areas/palavras.svelte';
-import { semAcento } from '../nucleo/texto';
+import { lista, plural, semAcento } from '../nucleo/texto';
+import type { AreaId } from '../areas/tipos';
 import type { DocumentoCurto, ModeloDocumento, QuemAssina, SituacaoDocumento } from '../nucleo/tipos';
 
 export type Pedaco = { t: string } | { campo: string };
@@ -12,12 +13,19 @@ export function pedacos(texto: string): Pedaco[] {
 }
 /** `[Hora de saída]` e `hora de saida` são o mesmo campo, aqui e no servidor. */
 export const chave = (nome: string): string => semAcento(nome.trim()).replace(/\s+/g, ' ');
-/** O servidor põe nome, data e quem assina: ninguém troca. As horas ele sugere. */
-const FIXOS = ['nome do paciente', 'nome social', 'nascimento', 'cpf', 'data', 'profissional', 'registro', 'clinica'];
+/** O servidor põe nome, data e quem assina: ninguém troca. As horas e a ficha do animal ele sugere. */
+const FIXOS = ['nome do paciente', 'nome social', 'nascimento', 'cpf', 'data', 'profissional', 'registro', 'clinica', 'nome do animal', 'nome do tutor', 'cpf do tutor'];
 const HORAS = ['hora de chegada', 'hora de saida'];
+const DA_FICHA = ['especie', 'raca', 'sexo do animal', 'idade do animal', 'pelagem', 'microchip', 'peso do animal', 'endereco do tutor', 'telefone do tutor', 'dia do obito'];
 export const fixo = (nome: string): boolean => FIXOS.includes(chave(nome));
-export const sozinho = (nome: string): boolean => fixo(nome) || HORAS.includes(chave(nome));
-export const SOZINHOS = ['nome do paciente', 'nome social', 'nascimento', 'CPF', 'data', 'hora de chegada', 'hora de saída', 'profissional', 'registro', 'clínica'];
+/** Do cadastro, mas a pessoa pode dizer na hora: sem o CPF na ficha, o documento não pode ficar preso. */
+export const naHora = (nome: string): boolean => ['nascimento', 'cpf', 'cpf do tutor'].includes(chave(nome));
+/** A lacuna de hora aceita a hora de agora com um toque. */
+export const ehHora = (nome: string): boolean => HORAS.includes(chave(nome));
+export const sozinho = (nome: string): boolean => fixo(nome) || ehHora(nome) || DA_FICHA.includes(chave(nome));
+const DE_TODOS = ['data', 'hora de chegada', 'hora de saída', 'profissional', 'registro', 'clínica'];
+export const SOZINHOS = ['nome do paciente', 'nome social', 'nascimento', 'CPF', ...DE_TODOS];
+export const DO_ANIMAL = ['nome do animal', 'espécie', 'raça', 'sexo do animal', 'idade do animal', 'pelagem', 'microchip', 'peso do animal', 'nome do tutor', 'CPF do tutor', 'endereço do tutor', 'telefone do tutor', ...DE_TODOS];
 
 const literal = (t: string): string => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** O que o servidor pôs em cada campo, lido do texto pronto. Campo sem resposta não entra. */
@@ -44,9 +52,21 @@ const RESPOSTAS: Record<string, { v: string[]; varias?: true }> = {
   validade: { v: ['30 dias', '60 dias', '90 dias'] },
   especialidade: { v: ['fisioterapia', 'nutrição', 'psicologia', 'cardiologia'] },
 };
+/** O que muda de uma profissão para outra. O resto é o de cima. */
+const DA_AREA: Partial<Record<AreaId, Record<string, string[]>>> = {
+  nutricao: { exames: ['hemograma completo', 'glicemia em jejum', 'hemoglobina glicada', 'colesterol total e frações', 'ferritina', 'vitamina D', 'vitamina B12'], motivo: ['avaliação nutricional', 'acompanhamento'], especialidade: ['endocrinologia', 'gastroenterologia', 'psicologia', 'educação física'] },
+  veterinaria: { exames: ['hemograma completo', 'função renal e hepática', 'exame de urina', 'exame de fezes', 'ultrassom abdominal', 'raio X'], motivo: ['acompanhamento', 'exame de rotina', 'antes de uma cirurgia'], especialidade: ['cardiologia', 'dermatologia', 'oftalmologia', 'ortopedia'], imunizacoes: ['em dia, conforme a carteira'], 'notificacao obrigatoria': ['não se aplica'] },
+  psicologia: { especialidade: ['psiquiatria', 'neurologia', 'neuropsicologia', 'clínica médica'], 'quem pediu': ['a própria pessoa', 'a escola', 'o médico que acompanha'], frequencia: ['uma vez por semana', 'a cada quinze dias'], 'tempo de sessao': ['50 minutos', '60 minutos'], 'presencial ou pela internet': ['presencial', 'pela internet'] },
+  fisioterapia: { especialidade: ['ortopedia', 'neurologia', 'reumatologia', 'educação física'], frequencia: ['duas vezes por semana', 'três vezes por semana'] },
+  fono: { especialidade: ['otorrinolaringologia', 'neurologia', 'odontologia', 'psicologia'], frequencia: ['uma vez por semana', 'duas vezes por semana'] },
+  terapia_ocupacional: { especialidade: ['neurologia', 'fisioterapia', 'fonoaudiologia', 'psicologia'], frequencia: ['uma vez por semana', 'duas vezes por semana'] },
+  estetica: { especialidade: ['dermatologia', 'endocrinologia', 'nutrição'] },
+  podologia: { especialidade: ['angiologia', 'ortopedia', 'endocrinologia', 'dermatologia'], prioridade: ['imediata', 'nesta semana'], 'direito, esquerdo ou os dois': ['direito', 'esquerdo', 'os dois'] },
+};
 /** O que ainda dá para responder com um toque, dado o que já está escrito. */
-export function sugere(campo: string, valor: string): string[] {
-  const r = RESPOSTAS[chave(campo)];
+export function sugere(campo: string, valor: string, area?: AreaId): string[] {
+  const dela = area && DA_AREA[area]?.[chave(campo)];
+  const r = dela ? { v: dela, varias: RESPOSTAS[chave(campo)]?.varias } : RESPOSTAS[chave(campo)];
   if (!r || (valor && !r.varias)) return [];
   const tem = valor.split(',').map((x) => semAcento(x.trim()));
   return r.v.filter((x) => !tem.includes(semAcento(x)));
@@ -55,6 +75,25 @@ export const junta = (campo: string, valor: string, x: string): string => (valor
 
 export const ASSINA: Record<QuemAssina, string> = { profissional: 'Profissional', recepcao: 'Recepção', paciente: 'Paciente', os_dois: 'Profissional e paciente' };
 export const clinico = (m: Pick<ModeloDocumento, 'assina' | 'tipo'>): boolean => m.assina === 'profissional' || m.assina === 'os_dois' || ['atestado', 'exame', 'encaminhamento'].includes(m.tipo);
+
+/** O que se diz do modelo na lista: quanto ele pergunta e se o texto ainda pede leitura. */
+export const pedeQuanto = (m: Pick<ModeloDocumento, 'perguntas' | 'conferir'>): string => `${m.perguntas.length ? `Pergunta ${plural(m.perguntas.length, 'coisa', 'coisas')}` : 'Preenche sozinho'}${m.conferir ? '. Texto a conferir' : ''}`;
+export interface Grupo { nome: string; itens: ModeloDocumento[] }
+/**
+ * Os da profissão primeiro, e depois os que servem a mais gente. O que a clínica médica também usa é comum: atestado,
+ * encaminhamento. Numa casa de várias áreas, cada grupo tem o nome de quem usa. Um grupo só não tem nome.
+ */
+export function grupos(l: ModeloDocumento[], areas: AreaId[], nomes: Record<AreaId, { nome: string }>): Grupo[] {
+  const varias = areas.length > 1;
+  // Modelo sem área é o que a clínica criou para todos.
+  const comum = (m: ModeloDocumento): boolean => (varias ? !m.areas.length || areas.every((a) => m.areas.includes(a)) : areas[0] === 'medica' || m.areas.includes('medica'));
+  const g = new Map<string, Grupo>();
+  const poe = (nome: string, m: ModeloDocumento): void => void (g.get(nome) ?? g.set(nome, { nome, itens: [] }).get(nome)!).itens.push(m);
+  for (const a of areas) for (const m of l) if (!comum(m) && (varias ? areas.find((x) => m.areas.includes(x)) === a : true)) poe(lista((varias ? areas.filter((x) => m.areas.includes(x)) : areas).map((x, i) => (i ? nomes[x].nome.toLowerCase() : nomes[x].nome))), m);
+  for (const m of l) if (comum(m)) poe(varias ? 'De todas as áreas' : 'Outros', m);
+  const r = [...g.values()];
+  return r.length > 1 || varias ? r : r.map((x) => ({ ...x, nome: '' }));
+}
 
 /** A situação em uma etiqueta: nunca só a cor. */
 export function situacao(d: Pick<DocumentoCurto, 'situacao' | 'visto_em' | 'paciente_assinou_em'>, hora: (q: string) => string): { t: string; tom: '' | 'feito' | 'atencao' | 'critico' } {

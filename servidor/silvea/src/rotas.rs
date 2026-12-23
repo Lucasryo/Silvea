@@ -179,7 +179,7 @@ pub fn todas(app: App, web: &str, ia: Ia) -> Router {
         ))
         .layer(fixo(
             HeaderName::from_static("permissions-policy"),
-            "camera=(), geolocation=(), microphone=(self)",
+            "camera=(self), geolocation=(), microphone=(self)",
         ))
         .layer(SetResponseHeaderLayer::overriding(
             header::STRICT_TRANSPORT_SECURITY,
@@ -439,7 +439,7 @@ mod testes {
         let l = manda("painel", None, "/plataforma/entrar/ligar", json!({ "passe": passe })).await.2;
         let c = json!({ "passe": passe, "codigo": apoio::codigo_de(&l["segredo"], 0) });
         let painel = biscoito(&manda("painel", None, "/plataforma/entrar/codigo", c).await.1);
-        let nova = json!({ "nome": "Ipê Fisioterapia", "slug": "ipe", "plano": "essencial", "responsavel": "Lia Fontes", "email": "lia@ipe.exemplo" });
+        let nova = json!({ "nome": "Ipê Fisioterapia", "slug": "ipe", "plano": "essencial", "areas": ["fisioterapia"], "responsavel": "Lia Fontes", "email": "lia@ipe.exemplo" });
         let (st, _, r) = manda("painel", Some(&painel), "/plataforma/clinicas", nova).await;
         assert_eq!(st, StatusCode::CREATED, "{r}");
 

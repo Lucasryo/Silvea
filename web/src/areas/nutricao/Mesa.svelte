@@ -1,11 +1,11 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import { desfazVez } from './volta';
-  import { aprende, despensa, medidas, Mesa } from './mesa.svelte';
-  import Refeicao from './Refeicao.svelte';
+  import { Mesa } from './mesa.svelte';
   import Regua from './Regua.svelte';
-  import { COMUNS, comQuanto } from './regra';
-  import type { Alimento, Item, Plano, PlanoCurto, Refeicao as R } from './tipos';
+  import Tabela from './Tabela.svelte';
+  import { COMUNS } from './regra';
+  import type { Item, Plano, PlanoCurto, Refeicao as R } from './tipos';
   import { escreve } from '../numero';
   import { le, pede, recado } from '../../nucleo/api';
   import { avisos, festa } from '../../nucleo/avisos.svelte';
@@ -22,14 +22,16 @@
   import Pop from '../../pecas/Pop.svelte';
 
   /** O dia inteiro como uma mesa posta: refeições em ordem, cada comida com a sua medida, e a soma andando em cima. */
-  const { id }: { id: string } = $props();
+  interface Folha { onabre: (id: string) => void; onoutros: (e: MouseEvent) => void; onmudou: () => void }
+  /** `folha`: o plano mora dentro da consulta, que já diz de quem é. */
+  const { id, folha }: { id: string; folha?: Folha | undefined } = $props();
   // svelte-ignore state_referenced_locally
   const m = new Mesa(id);
   let dono = $state.raw<Paciente | null>(null);
   let vez = $state('');
   /** No celular a régua rola embora, e sobra dela um fio com o total. */
   let longe = $state(false);
-  type Q = { q: 'compras' | 'papel' | 'celular' | 'valer' | 'mais' | 'modelo' | 'meta'; de: Origem } | { q: 'trocas' | 'medida'; r: R; i: Item; de: Origem } | { q: 'receita'; id: string | null; nome: string; r: string; de: Origem } | { q: 'alimento'; nome: string; r: string; de: Origem };
+  type Q = { q: 'compras' | 'papel' | 'celular' | 'valer' | 'mais' | 'modelo' | 'meta'; de: Origem } | { q: 'trocas'; r: R; i: Item; de: Origem };
   let pop = $state.raw<Q | null>(null);
   const fecha = (): void => void (pop = null);
   const pode = sessao.pode('EditarProntuario');
@@ -43,6 +45,10 @@
   $effect(() => {
     if (desfazVez()) untrack(() => void m.busca());
   });
+  // A régua da consulta mostra o total e a situação: anda junto com o que foi salvo.
+  $effect(() => {
+    if (m.estado === 'salvo' && m.p?.versao) untrack(() => folha?.onmudou());
+  });
   const nome = $derived(dono ? (dono.nome_social ?? dono.nome) : '');
   const SIT = { rascunho: 'Rascunho', valendo: 'Valendo', encerrado: 'Encerrado', modelo: 'Modelo da clínica' } as const;
   const datas = $derived(m.p?.de ? `desde ${diaCheio(m.p.de)}${m.p.ate ? ` até ${diaCheio(m.p.ate)}` : ''}` : '');
@@ -52,11 +58,6 @@
   const dentro = $derived(m.refeicoes.some((r) => r.itens.length));
   function foca(r: string | undefined): void {
     setTimeout(() => document.querySelector<HTMLElement>(`[data-acha="${r}"]`)?.focus(), 60);
-  }
-  function entra(r: string, a: Alimento | null): void {
-    if (!a) return;
-    const i = m.poe(r, a);
-    setTimeout(() => { const x = document.querySelector<HTMLInputElement>(`[data-q="${i.id}"]`); x?.focus(); x?.select(); }, 180);
   }
   let indo = $state(false);
   let erro = $state('');
@@ -74,24 +75,25 @@
     faz(async () => {
       const p = await pede<Plano>('POST', `/planos-alimentares/${id}/copiar`, { id: uuid7() }, { repete: true });
       avisos.mostra('Cópia em rascunho. A que vale continua valendo');
-      rota.vai(`/plano/${p.id}`);
+      if (folha) folha.onabre(p.id);
+      else rota.vai(`/plano/${p.id}`);
     });
   let nomeModelo = $state('');
 </script>
 
 <svelte:window onpagehide={() => void m.guarda()} onbeforeunload={(e) => { if (m.pendente && m.edita) e.preventDefault(); }} />
 
-<div class="pagina">
+<div class={[folha ? 'folha' : 'pagina']}>
   {#if m.erro}<p class="erro" role="alert">{m.erro} <button class="bt link" onclick={() => m.busca()}>Tentar de novo</button></p>
   {:else if !m.p}<Osso n={8} alto={44} />
   {:else}
     <header class="linha larga quebra">
       <div class="cresce">
-        {#if m.edita}<h1><span class="so-leitor">Plano alimentar</span><input aria-label="Nome do plano" value={m.nome} maxlength="120" oninput={(e) => { const v = e.currentTarget.value; m.mexe(() => (m.nome = v)); }} /></h1>{:else}<h1>{m.nome}</h1>{/if}
-        <p class="sub">{#if dono}<b><Pessoa id={dono.id} {nome} /></b>{idade(dono.nascimento, sessao.hoje) === null ? '' : ` ${anos(idade(dono.nascimento, sessao.hoje))}`}{'. '}{/if}{SIT[m.p.situacao]}{datas ? ` ${datas}` : ''}{m.p.por && !m.edita ? `, por ${m.p.por}` : ''}{#if m.edita}.<span class={['salvo', m.estado]} role="status">{salvo}{#if m.estado === 'conflito'}<button class="bt link" onclick={() => m.busca()}>Ver o que está salvo</button>{/if}</span>{/if}</p>
+        {#if m.edita}<svelte:element this={folha ? 'h2' : 'h1'}><span class="so-leitor">Plano alimentar</span><input aria-label="Nome do plano" value={m.nome} maxlength="120" oninput={(e) => { const v = e.currentTarget.value; m.mexe(() => (m.nome = v)); }} /></svelte:element>{:else}<svelte:element this={folha ? 'h2' : 'h1'}>{m.nome}</svelte:element>{/if}
+        <p class="sub">{#if dono && !folha}<b><Pessoa id={dono.id} {nome} /></b>{idade(dono.nascimento, sessao.hoje) === null ? '' : ` ${anos(idade(dono.nascimento, sessao.hoje))}`}{'. '}{/if}{SIT[m.p.situacao]}{datas ? ` ${datas}` : ''}{m.p.por && !m.edita ? `, por ${m.p.por}` : ''}{#if m.edita}.<span class={['salvo', m.estado]} role="status">{salvo}{#if m.estado === 'conflito'}<button class="bt link" onclick={() => m.busca()}>Ver o que está salvo</button>{/if}</span>{/if}</p>
       </div>
       <div class="linha quebra acoes">
-        {#if pedidos.consulta && pedidos.consulta.paciente === m.p.paciente_id}<button class="bt solto" onclick={() => rota.vai(`/atendimento/${pedidos.consulta!.id}`)}>Voltar à consulta</button>{/if}
+        {#if folha}<button class="bt solto" onclick={folha.onoutros}>Outros planos</button>{:else if pedidos.consulta && pedidos.consulta.paciente === m.p.paciente_id}<button class="bt solto" onclick={() => rota.vai(`/atendimento/${pedidos.consulta!.id}`)}>Voltar à consulta</button>{/if}
         <button class="bt" onclick={(e) => (pop = { q: 'compras', de: origemDe(e) })}>Compras</button>
         <button class="bt" onclick={async (e) => { const de = origemDe(e); await m.guarda(); pop = { q: 'papel', de }; }}>Papel</button>
         {#if m.p.situacao === 'valendo'}<button class="bt" onclick={(e) => (pop = { q: 'celular', de: origemDe(e) })}>No celular</button>{/if}
@@ -105,12 +107,7 @@
     {#if longe}{const k = $derived(Math.round(m.dia.v['kcal'] ?? 0))}<p class="tira" aria-hidden="true"><b>{escreve(k, 0)}</b> {m.meta?.kcal ? `de ${escreve(m.meta.kcal, 0)} kcal` : 'kcal'}<i style:width="{m.meta?.kcal ? Math.min(100, (k / m.meta.kcal) * 100) : 0}%"></i></p>{/if}
 
     {#if m.refeicoes.length}
-      <table>
-        <caption class="so-leitor">Refeições do dia</caption>
-        <colgroup><col /><col class="cq" /><col class="cg" /><col class="cn" /><col class="cn" /><col class="cn" /><col class="cn" /><col class="ca" /></colgroup>
-        <thead><tr><th scope="col">Comida</th><th scope="col">Quanto</th><th scope="col" class="num">Peso</th><th scope="col" class="num">kcal</th><th scope="col" class="num">Prot.</th><th scope="col" class="num">Carb.</th><th scope="col" class="num">Gord.</th><th><span class="so-leitor">Ações</span></th></tr></thead>
-        {#each m.refeicoes as r (r.id)}<Refeicao {m} {r} {vez} onvez={(x) => (vez = x)} ontrocas={(q, i, de) => (pop = { q: 'trocas', r: q, i, de })} onmedida={(q, i, de) => (pop = { q: 'medida', r: q, i, de })} onreceita={(x, n, q, de) => (pop = { q: 'receita', id: x, nome: n, r: q, de })} onalimento={(n, q, de) => (pop = { q: 'alimento', nome: n, r: q, de })} />{/each}
-      </table>
+      <Tabela {m} {vez} onvez={(x) => (vez = x)} ontrocas={(q, i, de) => (pop = { q: 'trocas', r: q, i, de })} />
     {:else}
       <div class="vazia"><h2>A mesa está vazia</h2><p class="apoio">Ponha as refeições do dia, depois digite três letras do alimento. A soma aparece em cima.</p>{#if m.edita}<button class="bt tinta" onclick={() => foca(m.novaRefeicao(COMUNS)[0]?.id)}>Pôr as seis refeições</button>{/if}</div>
     {/if}
@@ -125,9 +122,6 @@
 {#if pop && m.p}
   {const de = $derived(pop.de)}
   {#if pop.q === 'trocas'}{const x = $derived(pop)}{#await import('./PopTrocas.svelte') then { default: P }}<P {m} r={x.r} i={x.i} {de} onfecha={fecha} />{/await}
-  {:else if pop.q === 'medida'}{const x = $derived(pop)}{#await import('./PopMedida.svelte') then { default: P }}<P alimento={x.i.nome} tem={medidas(x.i)} {de} onfecha={fecha} onpronto={(y, n) => { aprende(x.i.alimento_id, y); m.mudaItem(x.r.id, x.i.id, (z) => comQuanto({ ...z, medida: y.nome }, despensa.get(z.alimento_id), n)); }} />{/await}
-  {:else if pop.q === 'receita'}{const x = $derived(pop)}{#await import('./PopReceita.svelte') then { default: P }}<P id={x.id} nome={x.nome} {de} onfecha={fecha} onpronto={(a) => (x.id ? void 0 : entra(x.r, a))} />{/await}
-  {:else if pop.q === 'alimento'}{const x = $derived(pop)}{#await import('./PopAlimento.svelte') then { default: P }}<P nome={x.nome} {de} onfecha={fecha} onpronto={(a) => entra(x.r, a)} />{/await}
   {:else if pop.q === 'meta'}{#await import('./PopMeta.svelte') then { default: P }}<P {m} paciente={m.p.paciente_id} {de} onfecha={fecha} />{/await}
   {:else if pop.q === 'compras'}{#await m.guarda().then(() => import('./PopCompras.svelte')) then { default: P }}<P {id} nome={m.nome} {de} onfecha={fecha} />{/await}
   {:else if pop.q === 'papel'}{#await import('../../papel/VerPapel.svelte') then { default: P }}<P titulo={m.nome} sub={nome} folhas={[{ nome: 'Plano', caminho: `/planos-alimentares/${id}/papel` }]} {de} onfecha={fecha} />{/await}
@@ -153,13 +147,14 @@
 {/if}
 
 <style>
-  .pagina {
+  .pagina,
+  .folha {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     align-content: start;
     gap: 16px;
   }
-  h1 input {
+  header input {
     width: 100%;
     margin: -4px 0 -4px -8px;
     padding: 4px 8px;
@@ -169,10 +164,10 @@
     font: inherit;
     letter-spacing: inherit;
   }
-  h1 input:hover {
+  header input:hover {
     background: var(--nevoa);
   }
-  h1 input:focus {
+  header input:focus {
     outline: none;
     border-color: var(--tinta);
     background: #fff;
@@ -205,37 +200,6 @@
   }
   .tira {
     display: none;
-  }
-  table {
-    width: 100%;
-    border-collapse: collapse;
-    table-layout: fixed;
-  }
-  .cq {
-    width: 236px;
-  }
-  .cg {
-    width: 76px;
-  }
-  .cn {
-    width: 62px;
-  }
-  .ca {
-    width: 118px;
-  }
-  thead th {
-    height: 30px;
-    padding: 0 6px;
-    color: var(--tinta-2);
-    font-size: 12.5px;
-    font-weight: 500;
-    text-align: left;
-  }
-  thead th:first-child {
-    padding-left: 60px;
-  }
-  thead .num {
-    text-align: right;
   }
   .por {
     gap: 6px;
@@ -295,17 +259,6 @@
     }
   }
   @media (max-width: 760px) {
-    table,
-    thead {
-      display: block;
-    }
-    thead {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-    }
     .preso {
       position: static;
       box-shadow: none;

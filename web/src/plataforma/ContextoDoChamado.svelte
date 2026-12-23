@@ -8,6 +8,7 @@
   import { PRIORIDADES, type Chamado, type Prioridade } from './empresa';
   import { codigoDe, ha, type Registro } from './console';
   import { posso } from './posso.svelte';
+  import { nomeDoTipo } from './tipos';
 
   /** O que a pessoa precisa saber para responder sem perguntar: quem é a clínica, em que plano está e o pedido que falhou, achado pelo código. */
   interface Props { c: Chamado; casa: ClinicaDaPlataforma | undefined; onclinica: (id: Id) => void; onmuda: (m: { prioridade: Prioridade }, disse: string, volta?: { prioridade: Prioridade }) => Promise<void> }
@@ -21,7 +22,7 @@
 
 <aside aria-label="Contexto">
   <section><h3>Clínica</h3><button class="trecho nome" onclick={() => onclinica(c.clinica.id)}>{c.clinica.nome}</button>
-    <dl>{#if casa}<dt>Plano</dt><dd>{casa.plano.nome}</dd><dt>Situação</dt><dd>{SITUACAO[casa.situacao].t}</dd>{#if casa.area}<dt>Área</dt><dd>{casa.area}</dd>{/if}{/if}<dt>Quem escreveu</dt><dd>{c.quem}</dd>{#if c.tela}<dt>Tela</dt><dd>{alta(c.tela.replaceAll('-', ' '))}</dd>{/if}<dt>Aberto</dt><dd>{ha(c.criado_em)}</dd>{#if c.primeira_resposta_min !== null}<dt>Respondido em</dt><dd>{c.primeira_resposta_min < 60 ? `${c.primeira_resposta_min} min` : `${Math.round(c.primeira_resposta_min / 60)} h`}</dd>{/if}</dl></section>
+    <dl>{#if casa}<dt>Plano</dt><dd>{casa.plano.nome}</dd><dt>Situação</dt><dd>{SITUACAO[casa.situacao].t}</dd><dt>Sistema</dt><dd>{nomeDoTipo(casa.areas.ids)}</dd>{#if casa.area}<dt>Especialidade</dt><dd>{casa.area}</dd>{/if}{/if}<dt>Quem escreveu</dt><dd>{c.quem}</dd>{#if c.tela}<dt>Tela</dt><dd>{alta(c.tela.replaceAll('-', ' '))}</dd>{/if}<dt>Aberto</dt><dd>{ha(c.criado_em)}</dd>{#if c.primeira_resposta_min !== null}<dt>Respondido em</dt><dd>{c.primeira_resposta_min < 60 ? `${c.primeira_resposta_min} min` : `${Math.round(c.primeira_resposta_min / 60)} h`}</dd>{/if}</dl></section>
   {#if c.codigo}<section><h3>O que falhou</h3>
     {#if falhou}<p class="rota">{falhou.metodo} {falhou.rota}</p><p class="apoio">Respondeu {falhou.status}, {ha(falhou.em)}</p>{:else if falhou === null}<p class="apoio">Nenhum registro guardado com este código.</p>{/if}
     <div class="linha quebra"><a class="bt" href="#registros/busca={c.codigo}&periodo=30d">Código {codigoDe(c.codigo)}</a>{#if c.erro_id}<a class="bt" href="#erros/{c.erro_id}">Ver o erro</a>{/if}</div></section>{/if}

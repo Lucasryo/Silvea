@@ -12,7 +12,7 @@
   import type { Plano, PlanoCurto } from './tipos';
 
   /** Por onde começar um plano: o último desta pessoa, um guardado da clínica ou a folha em branco. */
-  const { paciente, nome, de, onfecha }: { paciente: string; nome: string; de?: Origem | undefined; onfecha: () => void } = $props();
+  const { paciente, nome, de, onfecha, onabre = (x) => rota.vai(`/plano/${x}`) }: { paciente: string; nome: string; de?: Origem | undefined; onfecha: () => void; onabre?: (id: string) => void } = $props();
   let dela = $state.raw<PlanoCurto[] | null>(null);
   let modelos = $state.raw<PlanoCurto[]>([]);
   let erro = $state('');
@@ -27,7 +27,7 @@
     indo = true;
     try {
       const p = await pede<Plano>('POST', `/pacientes/${paciente}/planos-alimentares`, { id, nome: x?.nome ?? 'Plano alimentar', ...(x && { a_partir_de: x.id }) }, { repete: true });
-      rota.vai(`/plano/${p.id}`);
+      onabre(p.id);
       onfecha();
     } catch (e) {
       erro = recado(e);
@@ -41,7 +41,7 @@
     {#if !dela}<Osso n={3} alto={48} />{:else}
       {#if edita}<button class="bt tinta todo" data-foco disabled={indo} onclick={() => cria(null)}>Começar em branco</button>{/if}
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
-      {#if dela.length}<h3>De {nome.split(' ')[0]}</h3>{#each dela as x (x.id)}<div class="l"><button onclick={() => { rota.vai(`/plano/${x.id}`); onfecha(); }}><b>{x.nome}</b><small>{[{ valendo: 'Valendo', rascunho: 'Rascunho', encerrado: 'Encerrado', modelo: '' }[x.situacao], x.de && `desde ${diaCheio(x.de)}`, x.kcal && `${escreve(x.kcal, 0)} kcal`].filter(Boolean).join(', ')}</small></button>{#if edita}<button class="bt solto" disabled={indo} onclick={() => cria(x)}>Partir deste</button>{/if}</div>{/each}{/if}
+      {#if dela.length}<h3>De {nome.split(' ')[0]}</h3>{#each dela as x (x.id)}<div class="l"><button onclick={() => { onabre(x.id); onfecha(); }}><b>{x.nome}</b><small>{[{ valendo: 'Valendo', rascunho: 'Rascunho', encerrado: 'Encerrado', modelo: '' }[x.situacao], x.de && `desde ${diaCheio(x.de)}`, x.kcal && `${escreve(x.kcal, 0)} kcal`].filter(Boolean).join(', ')}</small></button>{#if edita}<button class="bt solto" disabled={indo} onclick={() => cria(x)}>Partir deste</button>{/if}</div>{/each}{/if}
       {#if modelos.length}<h3>Guardados pela clínica</h3>{#each modelos as x (x.id)}<div class="l"><span><b>{x.nome}</b>{#if x.kcal}<small>{escreve(x.kcal, 0)} kcal</small>{/if}</span><button class="bt solto" disabled={indo} onclick={() => cria(x)}>Partir deste</button></div>{/each}{/if}
       {#if !dela.length && !edita}<p class="apoio">Nenhum plano ainda. Quem atende monta.</p>{/if}
     {/if}

@@ -23,7 +23,7 @@
   const vez = $derived.by(() => {
     const h = (q: string): string => horaDe(q, sessao.fuso);
     if (hoje?.situacao === 'atendimento') return { t: 'Em atendimento agora', s: `com ${agenda.prof(hoje.profissional_id)?.nome ?? 'a equipe'}` };
-    if (hoje?.situacao === 'chegou') return { t: `Na recepção${hoje.chegou_em ? ` desde ${h(hoje.chegou_em)}` : ''}`, s: `${h(hoje.inicio)} com ${agenda.prof(hoje.profissional_id)?.nome ?? 'a equipe'}` };
+    if (hoje?.situacao === 'chegou') return { t: `${pal.Espera}${hoje.chegou_em ? ` desde ${h(hoje.chegou_em)}` : ''}`, s: `${h(hoje.inicio)} com ${agenda.prof(hoje.profissional_id)?.nome ?? 'a equipe'}` };
     const c = f?.proximo;
     if (c) return { t: `${alta(diaFalado(partes(c.inicio, sessao.fuso).dia, sessao.hoje))}, ${h(c.inicio)}`, s: [agenda.nomeTipo(c.tipo_id), agenda.prof(c.profissional_id)?.nome].filter(Boolean).join(' com ') };
     return { t: f ? 'Nada marcado' : 'Buscando', s: hoje?.situacao === 'finalizado' ? `Atendido hoje, ${h(hoje.inicio)}` : '' };

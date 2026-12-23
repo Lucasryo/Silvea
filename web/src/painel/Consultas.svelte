@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { agenda } from '../agenda/estado.svelte';
   import { liga } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
@@ -12,8 +13,8 @@
   const n = (...s: string[]): number => dia.filter((c) => s.includes(c.situacao)).length;
   const partes = $derived([
     { t: n('finalizado') === 1 ? 'feita' : 'feitas', n: n('finalizado'), c: 'var(--tinta)' },
-    { t: 'em consulta', n: n('atendimento'), c: '#a4a5a9' },
-    { t: 'na recepção', n: n('chegou'), c: 'var(--ambar)' },
+    { t: `em ${pal.ato}`, n: n('atendimento'), c: '#a4a5a9' },
+    { t: pal.espera, n: n('chegou'), c: 'var(--ambar)' },
     { t: 'pela frente', n: n('confirmado', 'marcado'), c: 'var(--linha-forte)' },
     { t: n('faltou') === 1 ? 'faltou' : 'faltaram', n: n('faltou'), c: 'var(--critico)' },
   ].filter((p) => p.n));
@@ -22,7 +23,7 @@
 </script>
 
 <section class="bandeja" aria-labelledby="t-con">
-  <header><h2 id="t-con" class="cresce">{so ? 'Suas consultas de hoje' : 'Consultas de hoje'}</h2><a class="dedo" href="/agenda" {@attach liga}>Abrir a agenda</a></header>
+  <header><h2 id="t-con" class="cresce">{pal.ato === 'sessão' ? (so ? 'Suas sessões de hoje' : 'Sessões de hoje') : so ? 'Suas consultas de hoje' : 'Consultas de hoje'}</h2><a class="dedo" href="/agenda" {@attach liga}>Abrir a agenda</a></header>
   <div class="miolo">
     <div class="alto"><strong class="valor">{dia.length}</strong>
       <ul>{#each partes as p (p.t)}<li><i style:background={p.c}></i><b>{p.n}</b> {p.t}</li>{/each}</ul>

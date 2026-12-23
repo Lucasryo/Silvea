@@ -3,7 +3,10 @@ import { pede } from '../nucleo/api';
 import { reais } from '../nucleo/dinheiro';
 import { diaCheio, diaCurto, MESES, partes } from '../nucleo/tempo';
 import { lista, plural, primeiro, semAcento } from '../nucleo/texto';
+import type { Jeito } from '../areas/sistemas';
+import type { AreaId } from '../areas/tipos';
 import { contaAlcance } from './recursos';
+import { JEITO, nomeDoTipo } from './tipos';
 
 export const FUSO = Intl.DateTimeFormat().resolvedOptions().timeZone;
 /** O que acontece em cada passo, dito para quem conduz a chegada da clínica. */
@@ -66,7 +69,12 @@ export function conta(r: RegistroPlataforma, planos: Plano[]): string {
   const plano = (id?: string): string => planos.find((p) => p.id === id)?.nome ?? id ?? '';
   if (r.acao === 'entrou') return 'entrou na plataforma';
   if (r.acao === 'saiu') return 'saiu da plataforma';
-  if (r.acao === 'criou_clinica') return `criou a clínica, no plano ${plano(d.plano)}`;
+  if (r.acao === 'criou_clinica') return `criou a clínica${x.areas ? `, de ${nomeDoTipo(x.areas as AreaId[]).toLowerCase()}` : ''}, no plano ${plano(d.plano)}`;
+  if (r.acao === 'mudou_areas') {
+    const [de, para] = [x.de, x.para].map((a) => nomeDoTipo(a as AreaId[]).toLowerCase());
+    const jeito = x.jeito && x.jeito !== x.jeito_de ? `disse que ela trabalha ${JEITO[x.jeito as Jeito].t.toLowerCase()}` : '';
+    return lista([de !== para && `trocou o sistema de ${de} para ${para}`, jeito].filter((t): t is string => !!t)) || `confirmou o sistema de ${para}`;
+  }
   if (r.acao === 'trocou_senha_inicial') return 'sorteou outra senha inicial';
   if (r.acao === 'ligou_fator') return 'ligou o código no celular';
   if (r.acao === 'entrou_com_reserva') return 'entrou com um código de reserva';

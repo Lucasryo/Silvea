@@ -1,7 +1,7 @@
 -- Clínicas fictícias para desenvolver. Todos entram com a senha `silvea-exemplo` e o PIN `2468`.
 -- Nunca rode em servidor de verdade: a primeira linha para tudo se houver clínica que não é de exemplo.
 do $$ begin
-  if exists (select 1 from clinicas where slug not in ('lumiar','aroeira','quintal') and slug not like 'carga-%' and slug not like 'ex-%') then
+  if exists (select 1 from clinicas where slug not in ('lumiar', 'aroeira', 'quintal', 'horta', 'vertice', 'ipe', 'alva') and slug not like 'carga-%' and slug not like 'ex-%') then
     raise exception 'este banco tem clínica de verdade: exemplo não entra aqui';
   end if;
 end $$;
@@ -31,6 +31,7 @@ on conflict do nothing;
 
 -- Lumiar
 select set_config('app.clinica', md5('lumiar')::uuid::text, true);
+insert into clinica_areas (clinica_id, areas) values (clinica_atual(), '{medica}') on conflict do nothing;
 insert into salas (clinica_id, id, nome, ordem) values
   (clinica_atual(), md5('lumiar/c1')::uuid, 'Consultório 1', 1),
   (clinica_atual(), md5('lumiar/c2')::uuid, 'Consultório 2', 2),
@@ -137,6 +138,7 @@ on conflict do nothing;
 
 -- Aroeira
 select set_config('app.clinica', md5('aroeira')::uuid::text, true);
+insert into clinica_areas (clinica_id, areas) values (clinica_atual(), '{odonto}') on conflict do nothing;
 insert into salas (clinica_id, id, nome) values (clinica_atual(), md5('aroeira/cadeira')::uuid, 'Cadeira 1') on conflict do nothing;
 insert into usuarios (clinica_id, id, nome, email, cargo, senha_hash, pin_hash) values
   (clinica_atual(), md5('aroeira/taina')::uuid, 'Dra. Tainá Rocha', 'taina@aroeira.exemplo', 'Profissional', '$argon2id$v=19$m=19456,t=2,p=1$2wPFmDC9oOu13MzGf2/S1A$jsf85e+vG4RvWAWF3rjGf4/C2XcEUGwdSSMGR/kVQdk', '$argon2id$v=19$m=19456,t=2,p=1$mKRErtOrqV54Q/rpwCyZJw$TDQ9TIgrAyha1CSVP5JfKUAP+qNJ4HO1/oxXH5tj9jo'),
@@ -372,7 +374,7 @@ commit;
 -- quando a clínica ainda não chegou na hora do último recado.
 begin;
 select set_config('app.clinica', md5('lumiar')::uuid::text, true);
-update clinicas set subtitulo = 'Clínica integrada'
+update clinicas set subtitulo = 'Clínica médica'
 where id = clinica_atual() and versao = 1;
 
 insert into estoque_itens (clinica_id, id, nome, unidade, unidades, passo, criado_em)
@@ -512,7 +514,7 @@ values (md5('plataforma/equipe')::uuid, 'Equipe Silvea', 'equipe@silvea.exemplo'
 update planos set preco = x.preco, usuarios_ate = x.ate
 from (values ('essencial', 10000, 3), ('clinica', 20000, 25), ('rede', 30000, 60)) x(id, preco, ate) where planos.id = x.id and planos.preco = 0;
 insert into contratos (clinica_id, plano_id, situacao, passo, area, responsavel, desde) values
-  (md5('lumiar')::uuid, 'clinica', 'ativa', 5, 'Clínica integrada', 'Sofia Lins', '2026-03-02'),
+  (md5('lumiar')::uuid, 'clinica', 'ativa', 5, 'Clínica médica', 'Sofia Lins', '2026-03-02'),
   (md5('aroeira')::uuid, 'clinica', 'implantacao', 2, 'Odontologia', 'Dra. Tainá Rocha', '2026-12-01')
 on conflict do nothing;
 commit;
@@ -712,6 +714,19 @@ where not exists (select 1 from bloqueios b where b.inicio < f and b.fim > i)
   and not exists (select 1 from compromissos c where c.clinica_id = clinica_atual() and not c.encaixe and c.situacao not in ('cancelado', 'faltou')
         and (c.profissional_id = prof or c.sala_id = sala) and tstzrange(c.inicio, c.fim) && tstzrange(i, f))
 on conflict (clinica_id, id) do nothing;
+-- O que a Dra. Tainá já escreveu do Raul, que está na cadeira, e o que ficou dos que saíram.
+insert into atendimentos (clinica_id, id, paciente_id, profissional_id, compromisso_id, situacao, texto, comecou_em, encerrado_em, encerrado_por, resumo_hash)
+select c.clinica_id, md5('aroeira/atendimento/' || c.id)::uuid, c.paciente_id, c.profissional_id, c.id, case c.situacao when 'finalizado' then 'encerrado' else 'aberto' end, x.texto, c.comecou_em,
+       c.terminou_em, case when c.situacao = 'finalizado' then p.usuario_id end, case when c.situacao = 'finalizado' then sha256(convert_to(x.texto, 'UTF8')) end
+from (values
+  ('a1', e'Limpeza de rotina. Conta que usa fio dental quase todo dia.\n\nPouco tártaro atrás dos dentes de baixo. Gengiva sem sangramento.\n\nVoltar em seis meses.'),
+  ('a2', e'Dente 36 sensível com gelado há duas semanas.\n\nRestauração antiga com a borda aberta. Trocada hoje, com anestesia, sem intercorrência.\n\nComer do outro lado até a anestesia passar. Pode ficar sensível por alguns dias.'),
+  ('a3', e'Quebrou um pedaço do dente da frente em novembro e sente um vão no fundo, do lado direito.\n\nTrinca no 21. Cárie no 46, nas faces de cima e de trás. Falta o 36.\n\n'),
+  ('b1', e'Segunda visita do canal. Sem dor desde a última.\n\nCanais limpos e fechados. Radiografia final feita.\n\nMarcar a coroa em até 30 dias.'),
+  ('b2', e'Veio com a mãe. Escova sozinho à noite.\n\n')) x(k, texto)
+join compromissos c on c.clinica_id = clinica_atual() and c.id = md5('aroeira/comp/' || (now() at time zone 'America/Sao_Paulo')::date || x.k)::uuid and c.situacao in ('finalizado', 'atendimento')
+join profissionais p on p.clinica_id = c.clinica_id and p.id = c.profissional_id
+on conflict do nothing;
 insert into espera (clinica_id, id, paciente_id, profissional_id, tipo_id, preferencia) values
   (clinica_atual(), md5('aroeira/espera/1')::uuid, md5('aroeira/pac/Olga Pimenta')::uuid, md5('aroeira/prof/taina')::uuid, md5('aroeira/Limpeza')::uuid, 'Depois das 16h')
 on conflict do nothing;

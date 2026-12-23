@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { alta, diaDaSemana, diaFalado, duracao, hora, horaDe, SEMANA } from '../nucleo/tempo';
   import { lista, plural, primeiro } from '../nucleo/texto';
@@ -44,9 +45,9 @@
     <span class="bola cor" style:--p={parte(feitos.length)}><b>{visao.modo === 'dia' ? feitos.length : todos.length}</b></span>
     <span class="cresce"><strong>{visao.modo === 'dia' ? `Atendidos de ${todos.length}` : 'Horários marcados'}</strong><small>{agora.length ? `${agora.length} em atendimento agora` : 'ninguém em atendimento'}</small></span>
   </button>
-  <button class="cartao carta sobe" style:--i="1" onclick={(e) => onlista({ titulo: 'Na recepção', sub: chegou.length ? 'Quem já chegou e espera ser chamado.' : '', ids: chegou.map((c) => c.id), passo: null, de: origemDe(e) })}>
+  <button class="cartao carta sobe" style:--i="1" onclick={(e) => onlista({ titulo: pal.Espera, sub: chegou.length ? 'Quem já chegou e espera ser chamado.' : '', ids: chegou.map((c) => c.id), passo: null, de: origemDe(e) })}>
     <span class="bola feito" style:--p={chegou.length ? 0.5 : 0}><b>{chegou.length}</b></span>
-    <span class="cresce"><strong>Na recepção</strong><small>{chegou[0] ? `${primeiro(chegou[0].paciente.nome)} espera há ${duracao(espera(chegou[0]))}` : 'ninguém esperando'}</small></span>
+    <span class="cresce"><strong>{pal.Espera}</strong><small>{chegou[0] ? `${primeiro(chegou[0].paciente.nome)} espera há ${duracao(espera(chegou[0]))}` : 'ninguém esperando'}</small></span>
   </button>
   <button class="cartao carta sobe" style:--i="2" onclick={(e) => onlista({ titulo: 'A confirmar', sub: falta.length ? 'Ligue e marque quem confirmou.' : '', ids: falta.map((c) => c.id), passo: ['confirmado', 'Confirmou'], telefone: true, de: origemDe(e) })}>
     <span class="bola atencao" style:--p={falta.length ? 0.55 : 0}><b>{falta.length}</b></span>

@@ -27,7 +27,7 @@ pub const FONTES: [&[u8]; 4] = [
 /// A gota com o canal em S, igual à da tela (`web/src/pecas/Gota.svelte`). Única cor do papel.
 const GOTA: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="3 6.4 40 40"><g transform="rotate(42 24 26)"><path d="M24 2C24 2 41 17.5 41 29.5A17 17 0 0 1 7 29.5C7 17.5 24 2 24 2Z" fill="#F9B52B"/><path d="M24 0C24 11 14.5 14 16 22.5S31 29 31.5 37C31.8 41.5 28 45 25 48" fill="none" stroke="#fff" stroke-width="4.4"/></g></svg>"##;
 
-const MODELOS: [(&str, &str); 7] = [
+const MODELOS: [(&str, &str); 8] = [
     ("papel.typ", include_str!("../modelos/papel.typ")),
     ("base.typ", include_str!("../modelos/base.typ")),
     ("clinico.typ", include_str!("../modelos/clinico.typ")),
@@ -35,6 +35,7 @@ const MODELOS: [(&str, &str); 7] = [
     ("dinheiro.typ", include_str!("../modelos/dinheiro.typ")),
     ("relatorio.typ", include_str!("../modelos/relatorio.typ")),
     ("etiqueta.typ", include_str!("../modelos/etiqueta.typ")),
+    ("anestesia.typ", include_str!("../modelos/anestesia.typ")),
 ];
 
 struct Casa {
@@ -162,6 +163,7 @@ fn titulo(p: &Peca) -> String {
         Peca::Estorno(_) => "Comprovante de estorno".into(),
         Peca::Relatorio(r) => r.titulo.clone(),
         Peca::Etiquetas(_) => "Etiquetas".into(),
+        Peca::Anestesia(_) => "Ficha anestésica".into(),
     }
 }
 

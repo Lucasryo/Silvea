@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { chave, junta, pedacos, situacao, sugere, tracos, valores } from './texto';
+import { SISTEMAS } from '../areas/sistemas';
+import type { AreaId } from '../areas/tipos';
+import type { ModeloDocumento } from '../nucleo/tipos';
+import { chave, ehHora, fixo, grupos, junta, pedacos, pedeQuanto, situacao, sozinho, sugere, tracos, valores, naHora } from './texto';
 
 const BASE = 'Atesto que [nome do paciente] veio (hoje) em [data], das [hora de chegada] às [hora de saída].\n[exames]';
 describe('texto do documento', () => {
@@ -27,5 +30,34 @@ describe('texto do documento', () => {
   it('a situação tem palavra, não só cor', () => {
     expect(situacao({ situacao: 'aguarda_paciente', visto_em: null, paciente_assinou_em: null }, String).t).toBe('Espera o paciente');
     expect(situacao({ situacao: 'emitido', visto_em: '09:00', paciente_assinou_em: null }, String).t).toBe('Visto às 09:00');
+  });
+});
+
+const m = (nome: string, areas: AreaId[], x: Partial<ModeloDocumento> = {}): ModeloDocumento => ({ id: nome, nome, areas, tipo: 'outro', texto: '', assina: 'profissional', ativo: true, sozinhos: [], perguntas: [], normas: [], conferir: false, mudado_em: null, mudado_por: null, versao: 0, ...x });
+describe('modelos por profissão', () => {
+  const L = [m('Atestado', ['medica', 'fisioterapia']), m('Da casa', []), m('Evolução', ['fisioterapia', 'fono']), m('Relatório', ['nutricao'])];
+  const nomes = (a: AreaId[], l = L): string[] => grupos(l, a, SISTEMAS).map((g) => `${g.nome}: ${g.itens.map((x) => x.nome).join(', ')}`);
+  it('os da profissão vêm antes dos que todos usam', () => {
+    expect(nomes(['fisioterapia'], L.slice(0, 3))).toEqual(['Fisioterapia: Da casa, Evolução', 'Outros: Atestado']);
+  });
+  it('a clínica médica não vê grupo nenhum', () => {
+    expect(nomes(['medica'], L.slice(0, 2))).toEqual([': Atestado, Da casa']);
+  });
+  it('na casa de várias áreas, o grupo diz de quem é', () => {
+    expect(nomes(['fisioterapia', 'fono', 'nutricao'])).toEqual(['Fisioterapia: Atestado', 'Fisioterapia e fonoaudiologia: Evolução', 'Nutrição: Relatório', 'De todas as áreas: Da casa']);
+  });
+  it('diz quando falta alguém ler, e a sugestão é da profissão', () => {
+    expect(pedeQuanto(m('x', [], { conferir: true, perguntas: ['a'] }))).toBe('Pergunta 1 coisa. Texto a conferir');
+    expect(sugere('especialidade', '', 'psicologia')).toContain('psiquiatria');
+    expect(sugere('exames', 'hemograma completo', 'nutricao')).toContain('ferritina');
+    expect(sugere('especialidade', '')).toContain('fisioterapia');
+    expect([ehHora('Hora de saída'), ehHora('espécie'), sozinho('Espécie'), fixo('nome do tutor')]).toEqual([true, false, true, true]);
+  });
+});
+
+describe('o que falta na ficha', () => {
+  it('CPF e nascimento a pessoa diz na hora; nome e registro, não', () => {
+    expect(['CPF', 'CPF do tutor', 'nascimento'].every(naHora)).toBe(true);
+    expect(['nome do paciente', 'registro', 'nome do tutor'].some(naHora)).toBe(false);
   });
 });

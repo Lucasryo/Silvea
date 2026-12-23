@@ -1,4 +1,4 @@
-use nucleo::{Erro, Resposta};
+use nucleo::{Erro, Resposta, Sessao, banco::Tx};
 use serde::{Deserialize, Deserializer, Serialize};
 use time::{Date, OffsetDateTime};
 
@@ -72,4 +72,15 @@ pub fn limpa(t: &str) -> String {
 /// Palavras limpas, na ordem em que aparecem.
 pub fn palavras(t: &str) -> Vec<String> {
     limpa(t).split(|c: char| !c.is_alphanumeric()).filter(|p| !p.is_empty()).map(str::to_owned).collect()
+}
+
+/// Hoje, no fuso da clínica.
+///
+/// # Errors
+/// Quando o banco não responde.
+pub async fn hoje(tx: &mut Tx, s: &Sessao) -> Resposta<Dia> {
+    Ok(sqlx::query_scalar("select (now() at time zone $1)::date")
+        .bind(&s.clinica.fuso)
+        .fetch_one(&mut **tx)
+        .await?)
 }

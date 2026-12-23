@@ -15,7 +15,8 @@
   import Folha from './Folha.svelte';
   import Folhinha from './Folhinha.svelte';
   import Mesa from './Mesa.svelte';
-  import { clinico } from './texto';
+  import Fonte from './Fonte.svelte';
+  import { clinico, grupos, pedeQuanto } from './texto';
 
   /**
    * A folha já aparece com o que se sabe da pessoa, e muda conforme o modelo que se olha.
@@ -23,11 +24,12 @@
    */
   interface Props { modelos: ModeloDocumento[] | null; hoje: Compromisso[]; criando: boolean; erro: string; oncria: (p: { id: string; nome: string }, m: ModeloDocumento) => void }
   const { modelos, hoje, criando, erro, oncria }: Props = $props();
+  const l = $derived(modelos && grupos(modelos, sessao.areas, sessao.sistemas!.SISTEMAS));
   const doEndereco = rota.parametros;
   let quem = $state.raw<{ id: string; nome: string } | null>(null);
   let escolhido = $state(doEndereco.get('modelo'));
   let olhado = $state<string | null>(null);
-  const m = $derived(modelos?.find((x) => x.id === (olhado ?? escolhido)) ?? modelos?.[0]);
+  const m = $derived(modelos?.find((x) => x.id === (olhado ?? escolhido)) ?? l?.[0]?.itens[0]);
 
   // Veio de outra tela já sabendo para quem é.
   untrack(() => {
@@ -48,6 +50,7 @@
     const h = (q: string | null | undefined): string | undefined => (q ? horaDe(q, sessao.fuso) : undefined);
     const v: Record<string, string | null | undefined> = {
       'nome do paciente': ficha?.nome ?? quem?.nome,
+      'nome do animal': ficha?.nome ?? quem?.nome,
       'nome social': ficha?.nome_social,
       nascimento: ficha?.nascimento && diaCheio(ficha.nascimento),
       cpf: ficha?.cpf?.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4'),
@@ -116,12 +119,16 @@
       {#if modelos}
         <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
         <ul class="miolo" onkeydown={anda} onpointerleave={() => (olhado = null)}>
-          {#each modelos as x (x.id)}
-            <li><button class={['mod', { vez: x.id === m?.id }]} aria-pressed={x.id === escolhido} disabled={criando} onclick={() => modelo(x)} onpointerenter={() => (olhado = x.id)} onfocus={() => (olhado = x.id)}><Folhinha texto={x.texto} /><span class="cresce"><b>{x.nome}</b><small>{x.perguntas.length ? `Pergunta ${plural(x.perguntas.length, 'coisa', 'coisas')}` : 'Preenche sozinho'}</small></span></button></li>
+          {#each l ?? [] as g (g.nome)}
+            {#if g.nome}<li class="grupo"><h3>{g.nome}</h3></li>{/if}
+            {#each g.itens as x (x.id)}
+              <li><button class={['mod', { vez: x.id === m?.id }]} aria-pressed={x.id === escolhido} disabled={criando} onclick={() => modelo(x)} onpointerenter={() => (olhado = x.id)} onfocus={() => (olhado = x.id)}><Folhinha texto={x.texto} /><span class="cresce"><b>{x.nome}</b><small>{pedeQuanto(x)}</small></span></button></li>
+            {/each}
           {:else}<li class="apoio">Nenhum modelo para você assinar.</li>{/each}
         </ul>
       {:else}<Osso n={3} />{/if}
     </section>
+    {#if m}<div class="so-larga"><Fonte de={[m]} /></div>{/if}
     {#if m && quem}<p class="miudo so-larga">{falta ? `Você só responde ${plural(falta, 'lacuna', 'lacunas')}. O resto já está na folha.` : 'Tudo se preenche sozinho.'}</p>{/if}
   {/snippet}
 </Mesa>
@@ -169,6 +176,13 @@
   }
   ul.miolo {
     padding: 5px;
+  }
+  .grupo {
+    padding: 10px 8px 4px;
+  }
+  h3 {
+    color: var(--tinta-2);
+    font-size: 13px;
   }
   .mod {
     display: flex;

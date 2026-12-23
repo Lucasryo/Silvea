@@ -35,7 +35,8 @@ macro_rules! tutor {
     ($resto:literal) => {
         concat!(
             "select t.id, t.nome, t.cpf, t.telefone, t.email, t.endereco, t.versao, \
-                 coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'nome', p.nome, 'especie', a.especie) order by p.nome, p.id) \
+                 coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'nome', p.nome, 'especie', a.especie, 'obito', obito_do_animal(p.id)) \
+                         order by obito_do_animal(p.id) is not null, p.nome, p.id) \
                      from animais a join pacientes p on p.clinica_id = a.clinica_id and p.id = a.paciente_id \
                      where a.clinica_id = t.clinica_id and a.tutor_id = t.id), '[]') as animais \
              from tutores t where t.clinica_id = $1 ",

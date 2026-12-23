@@ -29,6 +29,8 @@ pub const NOMES: &[(&str, &str, bool)] = &[
     ("autorizacoes", "Autorizações do convênio", false),
     ("avaliacoes", "Fichas e medidas", true),
     ("avisos_paciente", "Avisos do paciente", false),
+    ("casa_programas", "Programas para casa", true),
+    ("cirurgias", "Cirurgias", true),
     ("clube_adesoes", "Planos contratados", false),
     ("clube_pessoas", "Lugar em plano da clínica", false),
     ("clube_usos", "Usos do plano", false),
@@ -38,17 +40,23 @@ pub const NOMES: &[(&str, &str, bool)] = &[
     ("documentos", "Documentos", false),
     ("espera", "Lista de espera", false),
     ("exames", "Exames", true),
+    ("grupo_pessoas", "Grupos", false),
     ("infusoes", "Infusões", true),
     ("internacoes", "Internações", true),
     ("lancamentos", "Lançamentos do caixa", false),
     ("links", "Links enviados", false),
     ("mensagens", "Mensagens", false),
+    ("obitos", "Óbito", true),
     ("opinioes", "Opiniões", false),
     ("orcamentos", "Orçamentos", false),
+    ("pes_achados", "Achados no pé", true),
     ("planos_alimentares", "Planos alimentares", true),
+    ("prevencoes", "Prevenções", true),
     ("producao", "Produção", false),
     ("recados", "Recados da equipe", false),
     ("receitas", "Receitas", true),
+    ("recordatorios", "Recordatórios", true),
+    ("relacoes", "Mapas das relações", true),
     ("series", "Séries de horários", false),
     ("sigilosas", "Anotações sigilosas", true),
     ("tarefas", "Tarefas", false),
@@ -257,6 +265,10 @@ fn regra(r: &str) -> Erro {
             "dois_planos_alimentares",
             "Cada ficha tem um plano alimentar valendo. Encerre um deles antes.",
         ),
+        "mesmo_grupo" => Erro::conflito(
+            "mesmo_grupo",
+            "As duas fichas estão no mesmo grupo. Tire uma delas do grupo antes.",
+        ),
         "tutor_diferente" => Erro::conflito(
             "tutor_diferente",
             "As duas fichas têm tutor ou contato diferente. Deixe as duas com o mesmo tutor e junte de novo.",
@@ -286,6 +298,7 @@ fn traduz(e: sqlx::Error) -> Erro {
             | "ja_separado"
             | "junto_depois"
             | "dois_planos_alimentares"
+            | "mesmo_grupo"
             | "tutor_diferente"
             | "dois_internados"),
         ) => regra(r),

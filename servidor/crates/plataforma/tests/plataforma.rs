@@ -9,7 +9,7 @@ mod comum;
 use comum::{SENHA, banca, codigo, com_codigo, contrata, entra, liga, senha_certa};
 
 fn nova(slug: &str) -> Value {
-    json!({ "id": novo_id(), "nome": "Ipê Fisioterapia", "slug": slug, "plano": "essencial", "area": "Fisioterapia",
+    json!({ "id": novo_id(), "nome": "Ipê Fisioterapia", "slug": slug, "plano": "essencial", "area": "Fisioterapia", "areas": ["fisioterapia"],
         "responsavel": "Lia Fontes", "email": "lia@ipe.exemplo" })
 }
 
@@ -240,6 +240,8 @@ async fn papel_da_plataforma_nao_le_a_clinica(dono: PgPool) {
         "_sqlx_migrations",
         "ajuda_chamados",
         "ajuda_mensagens",
+        // O tipo de sistema, escolhido na venda. É configuração do contrato: não diz nada de paciente.
+        "clinica_areas",
         "clinicas",
         "comunicados",
         "contratos",
@@ -296,6 +298,9 @@ async fn papel_da_plataforma_nao_le_a_clinica(dono: PgPool) {
         "update clinicas set nome = 'x'",
         "delete from clinicas",
         "delete from contratos",
+        "delete from clinica_areas",
+        "select modulo from modulos_clinica",
+        "insert into modulos_clinica (clinica_id, modulo, estado) select id, 'estoque', 'desligado' from clinicas",
         "update plataforma_historico set acao = 'x'",
         "delete from plataforma_historico",
         "update plataforma_usuarios set senha_hash = 'x'",
@@ -341,6 +346,7 @@ async fn papel_da_plataforma_nao_le_a_clinica(dono: PgPool) {
             "estado_da_replica",
             "filas_das_clinicas",
             "ia_das_clinicas",
+            "liga_modulos",
             "limites_das_clinicas",
             "modulos_das_clinicas",
             "prepara_clinica",
@@ -678,4 +684,152 @@ async fn conta_a_saude_sem_saber_de_quem(dono: PgPool) {
     );
     let l = b.pede_cru("painel", Some(&c), "GET", "/plataforma/clinicas", None).await.2;
     assert_eq!(acha(&l["itens"], "id", &b.casas[0].id.to_string())["uso"][13], 2, "{l}");
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_tipo_de_sistema_nasce_na_venda(dono: PgPool) {
+    let b = banca(dono).await;
+    let c = entra(&b).await;
+    let pede = async |metodo: &str, rota: &str, corpo: Option<Value>| {
+        let (st, _, v) = b.pede_cru("painel", Some(&c), metodo, rota, corpo).await;
+        (st, v)
+    };
+    let l = pede("GET", "/plataforma/areas", None).await.1;
+    assert_eq!(l["itens"].as_array().unwrap().len(), nucleo::areas::AREAS.len());
+    assert!(l["itens"][0]["modulos"].is_array() && l["itens"][0]["texto"].is_string(), "{l}");
+
+    for (areas, cod) in
+        [(json!(null), "sem_area"), (json!([]), "sem_area"), (json!(["astrologia"]), "area_desconhecida")]
+    {
+        let mut n = nova("ipe");
+        if areas.is_null() {
+            n.as_object_mut().unwrap().remove("areas");
+        } else {
+            n["areas"] = areas;
+        }
+        let r = pede("POST", "/plataforma/clinicas", Some(n)).await;
+        assert_eq!((r.0, codigo(&r.1)), (S::UNPROCESSABLE_ENTITY, cod));
+    }
+    assert_eq!(b.pede_com("ipe", None, "GET", "/clinica", None).await.0, S::NOT_FOUND);
+
+    // O plano não leva a anotação sigilosa: a venda fica sabendo na hora, e o resto da área já nasce ligado.
+    sqlx::query("update planos set fora = fora || '{nota_sigilosa}' where id = 'essencial' and not 'nota_sigilosa' = any(fora)")
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    let mut n = nova("ipe");
+    n["areas"] = json!(["psicologia", "nutricao", "psicologia"]);
+    n["jeito"] = json!("dupla");
+    assert_eq!(codigo(&pede("POST", "/plataforma/clinicas", Some(n.clone())).await.1), "jeito_desconhecido");
+    n["jeito"] = json!("sozinho");
+    let (st, r) = pede("POST", "/plataforma/clinicas", Some(n.clone())).await;
+    assert_eq!(st, S::CREATED, "{r}");
+    assert_eq!(r["areas"], json!({ "ids": ["psicologia", "nutricao"], "jeito": "sozinho", "versao": 1 }));
+    assert!(r["fora"].as_array().unwrap().contains(&json!("nota_sigilosa")), "{r}");
+    let usa = |r: &Value, m: &str| r["modulos"].as_array().unwrap().contains(&json!(m));
+    assert!(usa(&r, "sessoes_fisio") && usa(&r, "nutricao") && !usa(&r, "nota_sigilosa"), "{r}");
+    let r = pede("POST", "/plataforma/clinicas", Some(n)).await.1;
+    assert!(r["fora"].as_array().unwrap().contains(&json!("nota_sigilosa")), "repetir diz o mesmo: {r}");
+
+    // A primeira pessoa da clínica abre o sistema já na área dela.
+    let login = json!({ "email": "lia@ipe.exemplo", "senha": r["senha_inicial"] });
+    let (_, h, _) = b.pede_cru("ipe", None, "POST", "/entrar", Some(login)).await;
+    let lia = h["set-cookie"].to_str().unwrap().split(';').next().unwrap().to_owned();
+    let eu = b.pede_cru("ipe", Some(&lia), "GET", "/eu", None).await.2;
+    assert_eq!(
+        (&eu["area"], &eu["areas"], &eu["jeito"]),
+        (&json!("psicologia"), &json!(["psicologia", "nutricao"]), &json!("sozinho")),
+        "{eu}"
+    );
+
+    let quantas = async |area: &str| {
+        let l = pede("GET", &format!("/plataforma/clinicas?area={area}"), None).await.1;
+        l["itens"].as_array().unwrap().len()
+    };
+    assert_eq!((quantas("nutricao").await, quantas("medica").await), (1, 0));
+    contrata_as_antigas(&b).await;
+    assert_eq!(quantas("medica").await, 2, "clínica antiga, sem escolha, é médica");
+    assert_eq!(codigo(&pede("GET", "/plataforma/clinicas?area=x", None).await.1), "area_desconhecida");
+}
+
+async fn contrata_as_antigas(b: &apoio::Banca) {
+    sqlx::query(
+        "insert into contratos (clinica_id, plano_id, situacao, passo, responsavel) \
+         select id, 'essencial', 'ativa', 5, 'Sofia Lins' from clinicas on conflict do nothing",
+    )
+    .execute(&b.dono)
+    .await
+    .unwrap();
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn mudar_o_tipo_muda_a_clinica_na_hora(dono: PgPool) {
+    let b = banca(dono).await;
+    contrata(&b).await;
+    let c = entra(&b).await;
+    let id = b.casas[0].id;
+    let muda = async |areas: Value, versao: i32| {
+        let v = Some(json!({ "areas": areas, "versao": versao }));
+        let (st, _, r) =
+            b.pede_cru("painel", Some(&c), "PUT", &format!("/plataforma/clinicas/{id}/areas"), v).await;
+        (st, r)
+    };
+    let eu = async |casa: usize| b.pede(casa, Cargo::Recepcao, "GET", "/eu", None).await.1;
+    let tem = |v: &Value, m: &str| v["modulos"].as_array().unwrap().contains(&json!(m));
+    assert_eq!(eu(0).await["area"], "medica");
+    assert!(!tem(&eu(0).await, "veterinaria"));
+
+    // A tela aberta na clínica ouve a mudança.
+    let ouvinte = tokio::spawn(nucleo::eventos::ouve(b.app.clone()));
+    let mut ouve = b.app.eventos.escuta(id);
+    // O primeiro `recarregue` diz que o servidor já está ouvindo o banco.
+    ouve.recv().await.unwrap();
+    let (st, r) = muda(json!(["veterinaria"]), 0).await;
+    assert_eq!((st, &r["areas"], &r["versao"]), (S::OK, &json!(["veterinaria"]), &json!(1)), "{r}");
+    assert!(r["ligou"].as_array().unwrap().contains(&json!("internacao")) && r["fora"].is_array(), "{r}");
+    let espera = tokio::time::timeout(std::time::Duration::from_secs(5), ouve.recv()).await.unwrap().unwrap();
+    assert!(format!("{espera:?}").contains("modulos"), "{espera:?}");
+    ouvinte.abort();
+    let agora = eu(0).await;
+    assert_eq!((&agora["area"], &agora["areas"]), (&json!("veterinaria"), &json!(["veterinaria"])));
+    assert!(tem(&agora, "veterinaria") && tem(&agora, "internacao"), "vale no pedido seguinte: {agora}");
+    assert_eq!(eu(1).await["area"], "medica", "só a que mudou");
+    assert!(!tem(&eu(1).await, "veterinaria"));
+
+    // Trocar não desliga o que a clínica já usa, e a versão velha não passa por cima.
+    assert_eq!(codigo(&muda(json!(["nutricao"]), 0).await.1), "versao_antiga");
+    let r = muda(json!(["nutricao"]), 1).await.1;
+    assert_eq!((&r["versao"], &r["ligou"]), (&json!(2), &json!(["nutricao", "grupos", "empresas"])), "{r}");
+    assert!(tem(&eu(0).await, "veterinaria") && eu(0).await["area"] == "nutricao");
+    for (areas, cod) in [(json!([]), "sem_area"), (json!(["x"]), "area_desconhecida")] {
+        assert_eq!(codigo(&muda(areas, 2).await.1), cod);
+    }
+    // O jeito de trabalhar muda sozinho, e quem não o diz deixa como estava.
+    let rota = format!("/plataforma/clinicas/{id}/areas");
+    let v = json!({ "areas": ["nutricao"], "jeito": "sozinho", "versao": 2 });
+    let r = b.pede_cru("painel", Some(&c), "PUT", &rota, Some(v)).await.2;
+    assert_eq!((&r["jeito"], &r["versao"], &eu(0).await["jeito"]), (&json!("sozinho"), &json!(3), &json!("sozinho")), "{r}");
+    let r = muda(json!(["nutricao", "medica"]), 3).await.1;
+    assert_eq!((&r["jeito"], &r["versao"]), (&json!("sozinho"), &json!(4)), "{r}");
+
+    // Fica no histórico do painel, com o selo dele, e não vira passo nem linha no da clínica.
+    let h = b.pede_cru("painel", Some(&c), "GET", "/plataforma/historico", None).await.2;
+    assert_eq!(h["itens"][0]["acao"], "mudou_areas", "{h}");
+    assert_eq!(h["itens"][0]["detalhe"]["de"], json!(["nutricao"]));
+    let conta =
+        async |sql: &'static str| -> i64 { sqlx::query_scalar(sql).fetch_one(&b.dono).await.unwrap() };
+    assert_eq!(conta("select count(*) from passos").await, 0);
+    assert_eq!(conta("select count(*) from auditoria where acao = 'mudou_areas'").await, 0);
+
+    // Quem cuida de sistema, de cobrança ou só olha não troca o tipo de ninguém.
+    for (papel, pode) in
+        [("leitura", false), ("operacao", false), ("financeiro", false), ("atendimento", true)]
+    {
+        sqlx::query("update plataforma_usuarios set papel = $1").bind(papel).execute(&b.dono).await.unwrap();
+        let st = muda(json!(["fono"]), 4).await.0;
+        assert_eq!(st, if pode { S::OK } else { S::FORBIDDEN }, "{papel}");
+    }
+    let r =
+        b.pede(0, Cargo::Gerencia, "PUT", &format!("/plataforma/clinicas/{id}/areas"), Some(json!({}))).await;
+    assert_eq!(r.0, S::NOT_FOUND, "do endereço da clínica a rota nem existe");
 }

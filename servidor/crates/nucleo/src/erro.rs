@@ -131,6 +131,12 @@ impl IntoResponse for Erro {
             {
                 (StatusCode::CONFLICT, "limite_do_plano", e.message().to_owned())
             }
+            // Vale em toda rota que escreve na ficha: a regra é do banco, e a frase é uma só.
+            Self::Banco(sqlx::Error::Database(e)) if e.constraint() == Some("paciente_faleceu") => (
+                StatusCode::CONFLICT,
+                "paciente_faleceu",
+                "Esta ficha tem óbito registrado e fica só para leitura.".into(),
+            ),
             Self::Banco(_) | Self::Interno(_) => {
                 // O detalhe fica no registro do servidor. Mensagem do banco pode citar dado de paciente.
                 tracing::error!(erro = %self, "erro interno");

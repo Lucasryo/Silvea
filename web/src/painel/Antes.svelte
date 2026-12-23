@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { agenda } from '../agenda/estado.svelte';
   import { conteudo } from '../atendimento/evolucao';
+  import { porQueVeio } from '../atendimento/contou';
   import { atendimento, linhaDe } from '../atendimento/linha';
   import PopUltima from '../atendimento/PopUltima.svelte';
   import { le } from '../nucleo/api';
@@ -47,7 +49,7 @@
 
 {#if c && lido}
   <section class="cartao sobe" aria-label="Antes de {nome} entrar">
-    <header><h2>Antes de {nome} entrar</h2>{#if lido.passos.length}<button class="bt solto" onclick={(e) => (ver = origemDe(e))}>{lido.passos.length === 1 ? 'Ler a consulta' : 'Ler as consultas'}</button>{/if}</header>
+    <header><h2>Antes de {nome} entrar</h2>{#if lido.passos.length}<button class="bt solto" onclick={(e) => (ver = origemDe(e))}>{lido.passos.length === 1 ? `Ler a ${pal.ato}` : 'Ler as anteriores'}</button>{/if}</header>
     <dl>
       <div class={{ critico: lido.alergias?.length }}>
         <dt>Alergia</dt>
@@ -60,7 +62,7 @@
         </dd>
       </div>
       {#if r}
-        <div><dt>Por que veio</dt><dd><b>{r.motivo}</b>{#if r.conta}<q>{r.conta}</q>{/if}{#if lido.contou?.enviada_em}<small>Contou no celular {quando(lido.contou.enviada_em)}</small>{/if}</dd></div>
+        <div><dt>Por que veio</dt><dd><b>{porQueVeio(lido.contou)}</b>{#if r.conta}<q>{r.conta}</q>{/if}{#if lido.contou?.enviada_em}<small>Contou no celular {quando(lido.contou.enviada_em)}</small>{/if}</dd></div>
         {#if r.sem_remedio || r.remedios?.length}<div><dt>Toma</dt><dd>{r.sem_remedio ? 'Nenhum remédio, segundo a pessoa' : r.remedios!.join(', ')}</dd></div>{/if}
       {/if}
       {#if lido.ultima && u}
@@ -68,7 +70,7 @@
           <dt>Última vez</dt>
           <dd><b>{alta(diaLongo(partes(lido.ultima.comecou_em, sessao.fuso).dia))}, com {lido.ultima.profissional.nome}</b>{#if u.queixa}<span>{u.queixa}</span>{/if}{#if u.conduta}<span>{u.conduta}</span>{/if}</dd>
         </div>
-      {:else if !lido.falhou}<div><dt>Última vez</dt><dd>É a primeira consulta aqui</dd></div>{/if}
+      {:else if !lido.falhou}<div><dt>Última vez</dt><dd>É a primeira {pal.ato} aqui</dd></div>{/if}
     </dl>
     {#if lido.falhou}<p class="apoio">Uma parte não chegou. Abra a ficha para ver tudo.</p>{/if}
   </section>

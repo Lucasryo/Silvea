@@ -1,7 +1,7 @@
 -- Um dia de vida para o painel da Silvea: mais dez clínicas fictícias, mensalidades, recursos em cada estado e
 -- 24 horas de movimento, erros, registros, incidentes e três meses de disponibilidade. Só para desenvolver. Rode depois de exemplo.sql, com o papel que é dono do banco.
 do $$ begin
-  if exists (select 1 from clinicas where slug not in ('lumiar', 'aroeira', 'quintal') and slug not like 'ex-%') then
+  if exists (select 1 from clinicas where slug not in ('lumiar', 'aroeira', 'quintal', 'horta', 'vertice', 'ipe', 'alva') and slug not like 'ex-%') then
     raise exception 'Este banco tem clínica que não é de exemplo.';
   end if;
 end $$;
@@ -21,6 +21,8 @@ select row_number() over () n, md5('ex/' || slug)::uuid id, * from (values
   ('ex-farol', 'Farol Cardiologia', 'clinica', 'suspensa', 5, 'Cardiologia', 'Ari Vidal', 5, 500)
 ) v(slug, nome, plano, situacao, passo, area, quem, dia, casa);
 insert into clinicas (id, slug, nome) select id, slug, nome from ex on conflict do nothing;
+insert into clinica_areas (clinica_id, areas, jeito)
+select id, array[case area when 'Fisioterapia' then 'fisioterapia' when 'Psicologia' then 'psicologia' when 'Nutrição' then 'nutricao' else 'medica' end], case slug when 'ex-serena' then 'sozinho' else 'equipe' end from ex on conflict do nothing;
 insert into contratos (clinica_id, plano_id, situacao, passo, area, responsavel, desde, dia_vence, telefone, email, aviso)
 select id, plano, situacao, passo, area, quem, current_date - casa, dia, '1190000' || lpad(n::text, 4, '0'), 'contato@' || slug || '.exemplo',
        case situacao when 'atencao' then 'Cartão recusado duas vezes' when 'suspensa' then 'Três mensalidades em aberto' end from ex on conflict do nothing;
@@ -47,6 +49,7 @@ do $$ declare c record; begin
   for c in select id, slug from ex loop
     perform set_config('app.clinica', c.id::text, true);
     insert into modulos_clinica (clinica_id, modulo, estado) select c.id, m, 'ligado' from unnest('{estoque,campanhas,repasses,margem,pasta_contador,planos,agendamento_online,ditado,retorno_no_prazo,painel_chamada,exames_no_tempo,novos_contatos,previsao_caixa,consulta_falada}'::text[]) m where random() < 0.62 on conflict do nothing;
+    insert into modulos_clinica (clinica_id, modulo, estado) select c.id, m, 'ligado' from unnest(case c.slug when 'ex-maresia' then '{sessoes_fisio}' when 'ex-varanda' then '{sessoes_fisio,nota_sigilosa}' when 'ex-serena' then '{nutricao}' else '{}' end::text[]) m on conflict do nothing;
     if c.slug in ('ex-maresia', 'ex-varanda', 'ex-aurora') then
       insert into recursos_pedidos (clinica_id, modulo, quem, em) select c.id, case c.slug when 'ex-aurora' then 'consulta_falada' else 'repasses' end, quem, now() - interval '1 day' * n / 3 from ex where slug = c.slug on conflict do nothing;
     end if;
@@ -204,6 +207,7 @@ on conflict do nothing;
 
 -- Mais duas que estão chegando, para cada etapa ter alguém.
 insert into clinicas (id, slug, nome) values (md5('ex/ex-arara')::uuid, 'ex-arara', 'Arara Otorrino'), (md5('ex/ex-lagoa')::uuid, 'ex-lagoa', 'Lagoa Reumato') on conflict do nothing;
+insert into clinica_areas (clinica_id, areas) values (md5('ex/ex-arara')::uuid, '{medica}'), (md5('ex/ex-lagoa')::uuid, '{medica}') on conflict do nothing;
 insert into contratos (clinica_id, plano_id, situacao, passo, area, responsavel, desde, dia_vence, telefone, email) values
   (md5('ex/ex-arara')::uuid, 'clinica', 'implantacao', 1, null, 'Dalva Pires', current_date - 2, 10, '11900000011', 'contato@ex-arara.exemplo'),
   (md5('ex/ex-lagoa')::uuid, 'essencial', 'implantacao', 5, 'Reumatologia', 'Tadeu Rios', current_date - 33, 5, '11900000012', 'contato@ex-lagoa.exemplo') on conflict do nothing;

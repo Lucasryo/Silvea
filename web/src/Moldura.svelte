@@ -80,7 +80,7 @@
   const acoes = $derived<Acao[]>([
     ...(sessao.pode('EditarAgenda') ? [{ nome: 'Novo agendamento', faz: () => { pedidos.marcar = { paciente: null }; rota.vai('/agenda'); } }] : []),
     ...(sessao.pode('EditarPaciente') ? [{ nome: `Nova ficha de ${pal.um}`, faz: () => abre('ficha') }] : []),
-    ...(sessao.pode('Prescrever') ? [{ nome: 'Nova receita', faz: () => { pedidos.receita = null; rota.vai('/receita'); } }] : []),
+    ...(sessao.pode('Prescrever') && sessao.sistema.receita ? [{ nome: 'Nova receita', faz: () => { pedidos.receita = null; rota.vai('/receita'); } }] : []),
     ...(sessao.pode('EditarAgenda') ? [{ nome: 'Fechar o dia', faz: () => { pedidos.fecha = true; rota.vai('/'); } }] : []),
     ...(sessao.pode('VerAgenda') ? [{ nome: 'Imprimir a agenda', faz: () => abre('agenda') }] : []),
     ...(sessao.pode('VerFichaPaciente') ? [{ nome: 'Imprimir fichas em branco', faz: () => abre('fichas') }] : []),
@@ -129,18 +129,18 @@
     <p class="casa corta" title={clinica.nome}><span class="corta">{clinica.nome}</span></p>
     <div class="indice">
       {#each secoes as g (g.s)}
-        {#if g.s}<h2>{g.s}</h2>{/if}
+        {#if g.s}<h2>{g.s === 'Clínica' && sessao.areas.length < 2 ? sessao.sistema.nome : g.s}</h2>{/if}
         <ul>
           {#each g.itens as t (t.raiz)}
             {const n = $derived(conta(t.raiz))}
             <li>
               <Espia>
                 <a href="/{t.raiz}" {@attach liga} aria-current={aqui(t)}>
-                  <span class="cresce">{t.nome}</span>{#if n}<b class="n" aria-label={t.raiz === 'interno' ? plural(n, 'recado novo', 'recados novos') : `${plural(n, 'pessoa', 'pessoas')} na recepção`}>{n}</b>{/if}
+                  <span class="cresce">{t.nome}</span>{#if n}<b class="n" aria-label={t.raiz === 'interno' ? plural(n, 'recado novo', 'recados novos') : `${plural(n, 'pessoa', 'pessoas')} ${pal.espera}`}>{n}</b>{/if}
                 </a>
                 {#snippet cartao()}
                   {#if t.raiz === 'agenda' || t.raiz === 'atendimento'}
-                    <h3>{esperando[0] ? `${primeiro(esperando[0].paciente.nome)} já está na recepção` : proximos[0] ? `${primeiro(proximos[0].paciente.nome)} é a próxima pessoa` : 'Ninguém esperando'}</h3>
+                    <h3>{esperando[0] ? `${primeiro(esperando[0].paciente.nome)} já está ${pal.espera}` : proximos[0] ? `${primeiro(proximos[0].paciente.nome)} é a próxima pessoa` : 'Ninguém esperando'}</h3>
                     <ul class="prox">
                       {#each proximos as c, i (c.id)}<li class="linha sobe" style:--i={i}><Rosto nome={c.paciente.nome} t={30} /><span><b>{c.paciente.nome}</b><small>{horaDe(c.inicio, sessao.fuso)}, {c.situacao === 'chegou' ? 'já chegou' : c.situacao === 'confirmado' ? 'confirmou' : 'a confirmar'}</small></span></li>{/each}
                     </ul>
@@ -228,7 +228,7 @@
           {/each}
         </ul>
         <button class="bt todo" style:margin-top="12px" onclick={() => { agenda.chegadas = []; fecha(); }}>Já vi todos</button>
-      {:else if !comNovos.length}<p class="apoio">Nenhum aviso agora. Quando alguém chegar na recepção, aparece aqui.</p>{/if}
+      {:else if !comNovos.length}<p class="apoio">Nenhum aviso agora. Quando alguém chegar, aparece aqui.</p>{/if}
     {/snippet}
   </Pop>
 {/if}

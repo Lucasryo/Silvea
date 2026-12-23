@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { pal } from '../areas/palavras.svelte';
   import { le, recado } from '../nucleo/api';
   import { sessao } from '../nucleo/sessao.svelte';
@@ -32,6 +33,9 @@
   let saiu = $state(false);
   let t: ReturnType<typeof setTimeout> | undefined;
   let corta: AbortController | undefined;
+  let campo: HTMLInputElement;
+  /** A peça pode chegar depois de a janela já ter escolhido onde pôr o foco. */
+  onMount(() => void (foco && campo.focus({ preventScroll: true })));
   const nome = (p: PacienteCurto): string => p.nome_social ?? p.nome;
   const total = $derived(itens.length + (onnovo && buscou.length > 2 ? 1 : 0));
 
@@ -90,6 +94,7 @@
   <label class="campo">
     <span>{rotulo}</span>
     <input
+      bind:this={campo}
       class="entrada"
       type="text"
       autocomplete="off"

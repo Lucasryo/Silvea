@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { tick } from 'svelte';
   import { legenda } from '../areas/legenda.svelte';
   import { pede, recado } from '../nucleo/api';
@@ -52,7 +53,7 @@
   });
   function nomeDo(p: Situacao): string {
     if (c?.situacao === 'chegou' && p === 'confirmado') return 'Desfazer chegada';
-    if (c?.situacao === 'atendimento' && p === 'chegou') return 'Voltar à recepção';
+    if (c?.situacao === 'atendimento' && p === 'chegou') return pal.sozinho ? 'Ainda está esperando' : 'Voltar à recepção';
     if (c?.situacao === 'finalizado' && p === 'atendimento') return 'Reabrir o atendimento';
     return { chegou: 'Já chegou', faltou: 'Faltou', confirmado: 'Confirmou', marcado: 'Ainda não confirmou', atendimento: 'Já entrou', finalizado: 'Atendimento feito', cancelado: 'Cancelar' }[p];
   }

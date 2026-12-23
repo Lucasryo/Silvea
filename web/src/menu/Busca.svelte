@@ -42,7 +42,7 @@
     ficha: { pode: () => sessao.pode('VerFichaPaciente'), curto: 'Ficha', frase: (n) => `Abrir a ficha de ${n}`, vai: (q) => rota.vai(`/pacientes/${q.id}`) },
     marcar: { pode: () => sessao.pode('EditarAgenda'), curto: 'Marcar', frase: (n) => `Marcar horário para ${n}`, vai: (q) => { pedidos.marcar = { paciente: q }; rota.vai('/agenda'); } },
     atender: { pode: () => atende, curto: 'Atender', frase: (n) => `Atender ${n}`, vai: (q) => void abreAtendimento(q) },
-    receita: { pode: () => sessao.pode('Prescrever'), curto: 'Receita', frase: (n) => `Receita para ${n}`, vai: (q) => { pedidos.receita = { paciente: q, atendimento_id: null, frases: [] }; rota.vai('/receita'); } },
+    receita: { pode: () => sessao.pode('Prescrever') && Boolean(sessao.sistema.receita), curto: 'Receita', frase: (n) => `Receita para ${n}`, vai: (q) => { pedidos.receita = { paciente: q, atendimento_id: null, frases: [] }; rota.vai('/receita'); } },
     recado: { pode: () => sessao.tem('recados'), curto: 'Recado', frase: (n) => `Recado sobre ${n}`, vai: (q) => { pedidos.recado = q; rota.vai('/interno'); } },
   };
   async function abreAtendimento(q: Quem): Promise<void> {
@@ -60,7 +60,7 @@
   const deAgora = $derived<Item[]>(
     sessao.pode('VerFichaPaciente')
       ? agenda.doDia(sessao.hoje).filter((c) => ['atendimento', 'chegou', 'confirmado', 'marcado'].includes(c.situacao) && (!meu || c.profissional_id === meu)).slice(0, 5)
-          .map((c) => ({ k: c.id, nome: c.paciente.nome, sub: c.situacao === 'atendimento' ? 'em atendimento' : c.situacao === 'chegou' ? 'na recepção' : `às ${horaDe(c.inicio, sessao.fuso)}`, quem: c.paciente, faz: () => FAZ.ficha.vai(c.paciente) }))
+          .map((c) => ({ k: c.id, nome: c.paciente.nome, sub: c.situacao === 'atendimento' ? 'em atendimento' : c.situacao === 'chegou' ? pal.espera : `às ${horaDe(c.inicio, sessao.fuso)}`, quem: c.paciente, faz: () => FAZ.ficha.vai(c.paciente) }))
       : [],
   );
   const itens = $derived<Item[]>(

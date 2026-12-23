@@ -47,11 +47,29 @@ pub const VAI: &[(&str, P)] = &[
     ("clinica_areas", P::VerAgenda),
     // Sai cifrada, e o LEIA-ME avisa: só o autor abre, dentro do sistema.
     ("sigilosas", P::VerProntuario),
+    ("relacoes", P::VerProntuario),
+    ("relacoes_versoes", P::VerProntuario),
+    ("cirurgia_linha", P::VerProntuario),
+    ("cirurgias", P::VerProntuario),
+    ("obitos", P::VerProntuario),
+    ("pes_achados", P::VerProntuario),
+    ("prevencoes", P::VerProntuario),
     ("internacao_cuidados", P::VerProntuario),
     ("internacao_feitos", P::VerProntuario),
     ("internacoes", P::VerProntuario),
     ("planos_alimentares", P::VerProntuario),
+    ("recordatorios", P::VerProntuario),
+    ("grupo_pessoas", P::VerFichaPaciente),
+    ("grupos", P::VerFichaPaciente),
+    ("empresa_pendencias", P::RegistrarRotina),
+    ("empresas", P::RegistrarRotina),
+    ("visitas_tecnicas", P::RegistrarRotina),
     ("receitas_de_cozinha", P::VerProntuario),
+    ("casa_marcas", P::VerProntuario),
+    ("casa_modelos", P::VerProntuario),
+    ("casa_programas", P::VerProntuario),
+    ("tratamento_meta_passos", P::VerProntuario),
+    ("tratamento_metas", P::VerProntuario),
     ("tratamento_sessoes", P::VerProntuario),
     ("tratamentos", P::VerProntuario),
     ("vacinas", P::VerProntuario),
@@ -344,8 +362,9 @@ fn leia_me(s: &Sessao) -> String {
     }
     if s.permissoes.tem(P::VerProntuario) {
         t.push_str(
-            "\r\nA anotação sigilosa sai fechada em sigilosas.csv: só quem escreveu abre, dentro do sistema. Para levar o \
-             texto, o autor abre cada uma e copia.\r\n",
+            "\r\nA anotação sigilosa sai fechada em sigilosas.csv, e o mapa das relações em relacoes.csv e \
+             relacoes_versoes.csv: só quem escreveu abre, dentro do sistema. Para levar o texto, o autor abre cada um \
+             e copia.\r\n",
         );
     }
     t.push_str("\r\nNunca sai por aqui:\r\n");
@@ -517,6 +536,19 @@ pub async fn paciente(
             "internacao_cuidados" | "internacao_feitos" => {
                 Some((t, "x.internacao_id in (select id from internacoes where paciente_id = $1)".into()))
             }
+            "cirurgia_linha" => {
+                Some((t, "x.cirurgia_id in (select id from cirurgias where paciente_id = $1)".into()))
+            }
+            "casa_marcas" => Some((t, "x.programa_id in (select id from casa_programas where paciente_id = $1)".into())),
+            "tratamento_metas" | "tratamento_sessoes" => {
+                Some((t, "x.tratamento_id in (select id from tratamentos where paciente_id = $1)".into()))
+            }
+            "tratamento_meta_passos" => Some((
+                t,
+                "x.meta_id in (select m.id from tratamento_metas m join tratamentos t on t.clinica_id = m.clinica_id and t.id = m.tratamento_id \
+                 where t.paciente_id = $1)"
+                    .into(),
+            )),
             "tutores" => Some((t, "x.id in (select tutor_id from animais where paciente_id = $1)".into())),
             // Pelo telefone viria também a resposta do irmão: só a que responde a uma mensagem dela.
             "mensagens_recebidas" => Some((t, "x.responde_a in (select id from mensagens where paciente_id = $1)".into())),

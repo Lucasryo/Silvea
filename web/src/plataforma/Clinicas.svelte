@@ -16,6 +16,9 @@
   import Vazio from '../pecas/Vazio.svelte';
   import { muda, paga, PASSOS, pior, precoReal, saude, SITUACAO, usou, type Mudanca } from './dados';
   import Saude from './Saude.svelte';
+  import { nomeDoTipo, TIPOS } from './tipos';
+  import { SISTEMAS } from '../areas/sistemas';
+  import type { AreaId } from '../areas/tipos';
 
   interface Props { casas: ClinicaDaPlataforma[]; planos: Plano[]; abre?: string | null; onmudou: (c: ClinicaDaPlataforma) => void; onvelha: () => void }
   const { casas, planos, abre = null, onmudou, onvelha }: Props = $props();
@@ -23,6 +26,9 @@
   type Aba = 'todas' | 'pedem' | 'chegando' | 'fora';
   let aba = $state<Aba>('todas');
   let busca = $state('');
+  /** Só os tipos que alguma clínica usa: filtro que não acha ninguém não ajuda. */
+  let tipo = $state<AreaId | ''>('');
+  const tipos = $derived(TIPOS.map((a) => ({ a, n: casas.filter((c) => c.areas.ids.includes(a)).length })).filter((x) => x.n));
   let pop = $state.raw<{ q: 'nova' | 'avisa' | Id; de?: Origem } | null>(null);
   /** O endereço abre a ficha, e a parte dela: `clinicas/<id>/limites`. */
   const parte = $derived(abre?.split('/')[1] ?? null);
@@ -38,7 +44,7 @@
   type Linha = (typeof linhas)[number];
   const CABE: Record<Aba, (l: Linha) => boolean> = { todas: () => true, pedem: (l) => l.s.nivel === 'mal' || l.s.nivel === 'olhar' || l.c.pedidos.length > 0, chegando: (l) => l.c.situacao === 'implantacao', fora: (l) => l.s.nivel === 'fora' };
   const quantas = (a: Aba): number => linhas.filter(CABE[a]).length;
-  const vistas = $derived(linhas.filter((l) => CABE[aba](l) && semAcento(`${l.c.nome} ${l.c.slug} ${l.c.responsavel} ${l.c.area ?? ''}`).includes(semAcento(busca.trim()))));
+  const vistas = $derived(linhas.filter((l) => CABE[aba](l) && (!tipo || l.c.areas.ids.includes(tipo)) && semAcento(`${nomeDoTipo(l.c.areas.ids)} ${l.c.nome} ${l.c.slug} ${l.c.responsavel} ${l.c.area ?? ''}`).includes(semAcento(busca.trim()))));
   const aberta = $derived(casas.find((c) => c.id === pop?.q));
   const pagam = $derived(linhas.filter((l) => paga(l.c)));
 
@@ -63,6 +69,7 @@
 <Faixa>
   <Abas nome="Quais clínicas" opcoes={[{ v: 'todas', t: 'Todas', n: casas.length }, { v: 'pedem', t: 'Precisam de você', n: quantas('pedem') }, { v: 'chegando', t: 'Chegando', n: quantas('chegando') }, { v: 'fora', t: 'Paradas', n: quantas('fora') }]} valor={aba} onmuda={(x) => (aba = x)} naFaixa />
   <span class="cresce"></span>
+  {#if tipos.length > 1}<select class="entrada tipo" aria-label="Tipo de sistema" bind:value={tipo}><option value="">Todos os sistemas</option>{#each tipos as x (x.a)}<option value={x.a}>{SISTEMAS[x.a].nome}, {x.n}</option>{/each}</select>{/if}
   <Acha bind:valor={busca} nome="Achar clínica ou pessoa" dica="Achar clínica" />
   {#if posso('clientes')}<button class="bt" onclick={(e) => (pop = { q: 'avisa', de: origemDe(e) })}>Avisar clínicas</button>
   <button class="bt tinta" onclick={(e) => (pop = { q: 'nova', de: origemDe(e) })}>Criar clínica</button>{/if}
@@ -74,7 +81,7 @@
       {#snippet linhas()}
         {#each vistas as { c, p, s } (c.id)}
           <tr class="toca" data-id={c.id} onclick={naLinha((e) => (pop = { q: c.id, de: origemDe(e) }))}>
-            <td class="um"><Quem nome={c.nome} sub={c.endereco} fraco={s.nivel === 'fora'} onabre={(e) => (pop = { q: c.id, de: origemDe(e) })} /></td>
+            <td class="um"><Quem nome={c.nome} sub={nomeDoTipo(c.areas.ids)} fraco={s.nivel === 'fora'} onabre={(e) => (pop = { q: c.id, de: origemDe(e) })} /></td>
             <td class="tres estado"><Saude {s} />{#if c.pedidos.length}<small class="pediu">Pediu {plural(c.pedidos.length, 'recurso', 'recursos')}</small>{/if}</td>
             <td class="larga">{#if c.situacao === 'implantacao'}<span class="gotas" aria-hidden="true">{#each PASSOS as _, k (k)}<i class={{ cheia: k < c.passo - 1, vez: k === c.passo - 1 }}></i>{/each}</span><small>{c.passo} de 5, {PASSOS[c.passo - 1]!.toLowerCase()}</small>{:else}<span class={['etiqueta', SITUACAO[c.situacao].tom]}>{SITUACAO[c.situacao].t}</span>{/if}</td>
             <td class="dois">{#if p?.usuarios_ate}<span class="cabe">{c.usuarios} de {p.usuarios_ate}<i style:--p={Math.min(1, c.usuarios / p.usuarios_ate)} class={{ cheio: c.usuarios >= p.usuarios_ate }}></i></span>{:else}{c.usuarios}{/if}</td>
@@ -87,7 +94,7 @@
     </Tabela>
     <p class="miudo">{plural(pagam.length, 'clínica paga', 'clínicas pagam')} {reais(pagam.reduce((t, l) => t + precoReal(l.c, planos), 0))} por mês. {plural(casas.reduce((t, c) => t + c.usuarios, 0), 'pessoa usa', 'pessoas usam')} a Silvea.</p>
   {:else if !casas.length}<Vazio titulo="Nenhuma clínica ainda" texto="Nome, endereço e quem responde por ela. A agenda, o horário e a primeira pessoa já nascem prontos.">{#if posso('clientes')}<button class="bt tinta" onclick={(e) => (pop = { q: 'nova', de: origemDe(e) })}>Criar a primeira</button>{/if}</Vazio>
-  {:else if busca.trim()}<Vazio titulo={`Nenhuma clínica com "${busca.trim()}"`} texto="Procure pelo nome, pelo endereço ou por quem responde."><button class="bt" onclick={() => { busca = ''; aba = 'todas'; }}>Ver todas</button></Vazio>
+  {:else if busca.trim() || tipo}<Vazio titulo={busca.trim() ? `Nenhuma clínica com "${busca.trim()}"` : `Nenhuma de ${nomeDoTipo([tipo as AreaId]).toLowerCase()} aqui`} texto={busca.trim() ? 'Procure pelo nome, pelo endereço, pelo tipo ou por quem responde.' : 'Pode estar em outra aba.'}><button class="bt" onclick={() => { busca = ''; tipo = ''; aba = 'todas'; }}>Ver todas</button></Vazio>
   {:else}<Vazio titulo={aba === 'pedem' ? 'Ninguém precisa de você agora' : aba === 'chegando' ? 'Nenhuma clínica chegando' : 'Nenhuma clínica parada'} texto={aba === 'pedem' ? 'Aparece aqui quem parou de entrar, quem encheu o plano e quem você marcou para acompanhar.' : ''} />{/if}
 </div>
 
@@ -100,6 +107,11 @@
     display: block;
     color: var(--tinta-2);
     font-size: 13px;
+  }
+  .tipo {
+    width: auto;
+    min-height: var(--alvo);
+    padding-block: 4px;
   }
   .estado {
     max-width: 320px;

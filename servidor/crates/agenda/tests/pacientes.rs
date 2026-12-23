@@ -148,6 +148,54 @@ async fn paginas_nao_repetem_nem_pulam(dono: PgPool) {
     }
 }
 
+/// Quem morreu vem depois de todos os vivos, em qualquer página, e volta para o lugar se foi engano.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn quem_morreu_vem_depois(dono: PgPool) {
+    let p = palco(dono).await;
+    let casa = p.b.casas[0].id;
+    sqlx::query("insert into pacientes (clinica_id, id, nome) select $1, gen_random_uuid(), 'Maria Marta ' || lpad(i::text, 3, '0') from generate_series(1, 75) i")
+        .bind(casa).execute(&p.b.dono).await.unwrap();
+    // Um em cada dois, começando pelo primeiro da lista.
+    sqlx::query("insert into pacientes_ficha (clinica_id, paciente_id, falecido_em) select clinica_id, id, date '2026-01-10' from pacientes \
+                 where nome like 'Maria%' and right(nome, 3)::int % 2 = 1")
+        .execute(&p.b.dono).await.unwrap();
+    for (busca, vivos, mortos) in [("mar", 37, 38), ("", 38, 38), ("mar mart", 37, 38)] {
+        let (mut l, mut cursor) = (vec![], String::new());
+        loop {
+            let rota = format!("/pacientes?busca={}{cursor}", busca.replace(' ', "+"));
+            let r = p.b.pede(0, Cargo::Recepcao, "GET", &rota, None).await.1;
+            l.extend(r["itens"].as_array().unwrap().clone());
+            let Some(c) = r["cursor"].as_str() else { break };
+            cursor = format!("&cursor={c}");
+        }
+        let morto = |i: &Value| i["falecido_em"].is_string();
+        assert_eq!(l.iter().position(morto), Some(vivos), "{busca}");
+        assert_eq!((l.len(), l.iter().filter(|i| morto(i)).count()), (vivos + mortos, mortos), "{busca}");
+        let nomes = |m: bool| {
+            l.iter()
+                .filter(|i| morto(i) == m)
+                .map(|i| i["nome"].as_str().unwrap().to_lowercase())
+                .collect::<Vec<_>>()
+        };
+        assert!(
+            [true, false].iter().all(|m| nomes(*m).windows(2).all(|n| n[0] < n[1])),
+            "em ordem, sem repetir"
+        );
+    }
+    // Trocar o nome não perde a marca, e voltar atrás tira.
+    sqlx::query("update pacientes set nome = 'Alma Marta' where nome = 'Maria Marta 001'")
+        .execute(&p.b.dono)
+        .await
+        .unwrap();
+    assert_eq!(
+        acha(&p, 0, "").await.iter().position(|n| n == "Alma Marta"),
+        None,
+        "não está na primeira página"
+    );
+    sqlx::query("update pacientes_ficha set falecido_em = null").execute(&p.b.dono).await.unwrap();
+    assert_eq!(acha(&p, 0, "").await[0], "Alma Marta");
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn permissao_e_vizinho(dono: PgPool) {
     let p = palco(dono).await;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { convite, momentos, porDia, porTurno } from './marca';
-import { faltam, leData, mascaraData, nomeInteiro, por, quem, Traco, vazias } from './respostas';
+import { comResposta, faltam, leData, leNumero, mascaraData, nomeInteiro, ondeParou, passosDe, por, quem, Traco, vazias } from './respostas';
+import type { Pergunta } from './tipos';
 
 describe('celular do paciente', () => {
   it('diz o que falta com a regra do servidor', () => {
@@ -9,6 +10,27 @@ describe('celular do paciente', () => {
     expect(faltam(r)).toEqual(['alergia']);
     expect(faltam({ ...r, alergias: [{ substancia: 'Látex' }] })).toEqual([]);
     expect(faltam({ ...r, alergia: 'nsei' })).toEqual([]);
+  });
+  const q = (id: string, x: Partial<Pergunta> = {}): Pergunta => ({ id, texto: id, tipo: 'texto', principal: false, ...x });
+  const L = [q('notou', { principal: true }), q('come'), q('peso', { tipo: 'numero', de: 0.01, ate: 1500 })];
+  const ids = (l: Pergunta[]): string[] => passosDe(l).map((p) => (typeof p === 'string' ? p : p.id));
+  it('as da profissão entram depois do motivo, e a principal fica no lugar dele', () => {
+    expect(ids([])).toEqual(['dados', 'motivo', 'alergia', 'remedios', 'autorizacao', 'chamar']);
+    expect(ids(L)).toEqual(['dados', 'notou', 'come', 'peso', 'alergia', 'remedios', 'autorizacao', 'chamar']);
+    expect(ids(L.slice(1))).toEqual(['dados', 'motivo', 'come', 'peso', 'alergia', 'remedios', 'autorizacao', 'chamar']);
+  });
+  it('quem conta o que notou não deve motivo, e pular as outras não trava', () => {
+    const r = { ...vazias({ dados_certos: true, motivo: 'Prefere contar na consulta' }), ...comResposta(vazias(), L[0]!, 'Manca') };
+    expect(r.motivo).toBeNull();
+    expect(faltam(r, L)).toEqual(['alergia', 'remedios', 'autorizacao', 'chamar']);
+    expect(comResposta(r, L[0]!, null)).toEqual({ perguntas: {} });
+    expect(ondeParou(vazias(), L)).toBe(0);
+    expect(ondeParou(r, L)).toBe(2);
+    expect(ondeParou({ ...r, alergia: 'nao' }, L)).toBe(5);
+    expect(ondeParou({ ...r, dados_certos: false }, L)).toBe(0);
+  });
+  it('lê o número como a pessoa digita', () => {
+    expect([leNumero('5,2', L[2]!), leNumero('0', L[2]!), leNumero('dois', L[2]!), leNumero(' ', L[2]!), leNumero('1600', L[2]!)]).toEqual([5.2, null, null, null, null]);
   });
   it('diz de quem é sem tropeçar no artigo', () => {
     expect([por('Dra. Marina'), por('Dr. Davi'), por('Paula')]).toEqual(['pela Dra. Marina', 'pelo Dr. Davi', 'por Paula']);

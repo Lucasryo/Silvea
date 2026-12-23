@@ -24,7 +24,9 @@ macro_rules! tratamento {
              'feitas', x.feitas, 'faltas', x.faltas, 'objetivo', t.objetivo, \
              'profissional', (select jsonb_build_object('id', f.id, 'nome', f.nome) from profissionais f \
                  where f.clinica_id = t.clinica_id and f.id = t.profissional_id), \
-             'situacao', t.situacao, 'sessoes', x.sessoes, 'versao', t.versao)"
+             'situacao', t.situacao, 'sessoes', x.sessoes, 'versao', t.versao, \
+             'metas', (select jsonb_build_object('total', count(*), 'alcancadas', count(*) filter (where m.situacao = 'alcancada')) \
+                 from tratamento_metas m where m.clinica_id = t.clinica_id and m.tratamento_id = t.id and m.situacao <> 'deixada'))"
     };
 }
 macro_rules! conta {
@@ -420,6 +422,68 @@ pub async fn acabando(
     tx.commit().await?;
     let itens = itens.into_iter().map(|(v, q, id)| (v, (q, id))).collect();
     Ok(Json(em_pagina(itens, |(q, id)| cursor(*q, *id))))
+}
+
+#[derive(Deserialize)]
+pub struct Quais {
+    situacao: Option<Situacao>,
+    #[serde(default)]
+    meus: bool,
+    cursor: Option<String>,
+}
+
+/// Os da clínica inteira, na situação pedida. Quem está mais perto do fim primeiro. Sem o objetivo, que é prontuário.
+pub async fn da_clinica(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Busca(q): Busca<Quais>,
+) -> Resposta<Json<Value>> {
+    s.exige(Permissao::VerFichaPaciente)?;
+    app.exige_modulo(&s, MODULO).await?;
+    // Quantas faltam, e no empate o mais antigo.
+    let depois = match q.cursor.as_deref().filter(|c| !c.is_empty()) {
+        Some(c) => {
+            let (n, resto) = c.split_once('_').unwrap_or_default();
+            let (quando, id) = le_cursor(Some(resto).filter(|r| !r.is_empty()))?;
+            (
+                n.parse::<i64>()
+                    .map_err(|_| Erro::invalido("pedido_invalido", "O endereço veio incompleto."))?,
+                quando,
+                id,
+            )
+        }
+        None => (-1, OffsetDateTime::UNIX_EPOCH, Uuid::nil()),
+    };
+    let mut tx = app.tx(&s).await?;
+    let itens: Vec<(Value, i64, OffsetDateTime, Uuid)> = sqlx::query_as(
+        "select jsonb_build_object('id', t.id, 'paciente', jsonb_build_object('id', p.id, 'nome', coalesce(p.nome_social, p.nome)), \
+                 'telefone', p.telefone, 'nome', t.nome, 'area', t.area, 'profissional', (select jsonb_build_object('id', f.id, 'nome', f.nome) \
+                 from profissionais f where f.clinica_id = t.clinica_id and f.id = t.profissional_id), \
+             'total', t.total, 'feitas', x.feitas, 'faltas', x.faltas, 'restam', t.total - x.feitas, 'ultima', x.ultima, \
+             'situacao', t.situacao, 'versao', t.versao) \
+             || case when $2::uuid is null then '{}' else jsonb_build_object('meu', t.profissional_id is not distinct from $2) end, \
+             t.total - x.feitas, t.criado_em, t.id \
+         from tratamentos t join pacientes p on p.clinica_id = t.clinica_id and p.id = t.paciente_id \
+         cross join lateral (select count(*) filter (where s.como = 'feita') as feitas, count(*) filter (where s.como = 'faltou') as faltas, \
+                 max(s.quando) filter (where s.como = 'feita') as ultima from tratamento_sessoes s \
+             where s.clinica_id = t.clinica_id and s.tratamento_id = t.id) x \
+         where t.situacao = $1 and (not $3 or t.profissional_id = $2) and p.junto_de is null \
+             and (t.total - x.feitas, t.criado_em, t.id) > ($4, $5, $6) \
+             and ($1 <> 'andando' or not exists (select from pacientes_ficha f where f.clinica_id = p.clinica_id and f.paciente_id = p.id \
+                 and (f.falecido_em is not null or not f.ativo))) \
+         order by t.total - x.feitas, t.criado_em, t.id limit 31",
+    )
+    .bind(q.situacao.unwrap_or(Situacao::Andando).t())
+    .bind(s.profissional)
+    .bind(q.meus)
+    .bind(depois.0)
+    .bind(depois.1)
+    .bind(depois.2)
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    let itens = itens.into_iter().map(|(v, n, q, id)| (v, (n, q, id))).collect();
+    Ok(Json(em_pagina(itens, |(n, q, id)| format!("{n}_{}", cursor(*q, *id)))))
 }
 
 #[derive(Deserialize)]

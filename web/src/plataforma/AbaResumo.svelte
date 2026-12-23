@@ -76,7 +76,7 @@
     mexe = true;
     erro = '';
     try {
-      const n = await pede<ClinicaDaPlataforma & { senha_inicial: string | null }>('POST', '/plataforma/clinicas', { id: c.id, nome: c.nome, slug: c.slug, plano: c.plano.id, area: c.area, responsavel: c.responsavel, email: email.trim() }, { repete: true });
+      const n = await pede<ClinicaDaPlataforma & { senha_inicial: string | null }>('POST', '/plataforma/clinicas', { id: c.id, nome: c.nome, slug: c.slug, plano: c.plano.id, areas: c.areas.ids, jeito: c.areas.jeito, area: c.area, responsavel: c.responsavel, email: email.trim() }, { repete: true });
       onmudou(n);
       senha = n.senha_inicial;
       if (senha) chama = 'pronto';
@@ -97,7 +97,7 @@
     <div><dt>Telefone</dt><dd>{#if c.telefone}<a href={conversa(c.telefone, '')} target="_blank" rel="noreferrer">{c.telefone}</a>{:else if posso('clientes')}<button class="bt link" onclick={() => (edita = true)}>Pôr o telefone</button>{:else}Sem telefone{/if}</dd></div>
     {#if c.email}<div><dt>E-mail</dt><dd><span class="corta">{c.email}</span></dd></div>{/if}
   </dl>
-  {#if edita}<form class="pilha caixa surge" onsubmit={(e) => { e.preventDefault(); void vai(cadastro(resp, area, tel, mail), 'Cadastro mudado.', cadastro(c.responsavel, c.area, c.telefone, c.email)); }}><label class="campo"><span>Quem responde</span><input class="entrada" required minlength="2" maxlength="120" data-foco bind:value={resp} /></label><label class="campo"><span>O que a clínica atende</span><input class="entrada" maxlength="80" bind:value={area} /></label><label class="campo"><span>Telefone com DDD</span><input class="entrada" type="tel" maxlength="20" bind:value={tel} /></label><label class="campo"><span>E-mail</span><input class="entrada" type="email" maxlength="200" bind:value={mail} /></label><div class="linha"><button class="bt tinta" disabled={indo}>Guardar</button><button type="button" class="bt solto" onclick={() => (edita = false)}>Desistir</button></div></form>{/if}
+  {#if edita}<form class="pilha caixa surge" onsubmit={(e) => { e.preventDefault(); void vai(cadastro(resp, area, tel, mail), 'Cadastro mudado.', cadastro(c.responsavel, c.area, c.telefone, c.email)); }}><label class="campo"><span>Quem responde</span><input class="entrada" required minlength="2" maxlength="120" data-foco bind:value={resp} /></label><label class="campo"><span>Especialidade, se tiver</span><input class="entrada" maxlength="80" bind:value={area} /></label><label class="campo"><span>Telefone com DDD</span><input class="entrada" type="tel" maxlength="20" bind:value={tel} /></label><label class="campo"><span>E-mail</span><input class="entrada" type="email" maxlength="200" bind:value={mail} /></label><div class="linha"><button class="bt tinta" disabled={indo}>Guardar</button><button type="button" class="bt solto" onclick={() => (edita = false)}>Desistir</button></div></form>{/if}
 
   {#if mostra}<section><h2>Pessoas por dia</h2><div class="uso" role="img" aria-label="Pessoas que usaram nos últimos 14 dias: {c.uso.join(', ')}">{#each c.uso as n, i (i)}<span title="{i === 13 ? 'Hoje' : `Há ${13 - i} dias`}: {plural(n, 'pessoa', 'pessoas')}"><i class={{ vez: i === 13 }} style:height="{n ? Math.max(4, (n / pico) * 44) : 2}px"></i></span>{/each}</div><p class="apoio">Hoje, {plural(c.uso[13] ?? 0, 'pessoa', 'pessoas')}. No melhor dos últimos 14, {pico}.</p></section>{/if}
 

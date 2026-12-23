@@ -103,10 +103,26 @@ Por lei, o que foi encerrado ou assinado não se apaga.
 | Apagar rascunho de plano alimentar | `plano_alimentar.apagou_plano_alimentar` | Leve | O rascunho volta | | |
 | Pôr plano alimentar para valer | `plano_alimentar.valeu_plano_alimentar` | Motivo | Nada por aqui | O plano, com o texto do dia | Sempre: copie, mude a cópia e ponha no lugar |
 | Encerrar plano alimentar | `plano_alimentar.encerrou_plano_alimentar` | Leve | Volta a valer | | Já há outro valendo: copie este |
+| Guardar ou mudar recordatório de 24 horas | `recordatorio.criou_recordatorio`, `recordatorio.mudou_recordatorio` | Leve | O recordatório sai, ou a comida de antes volta | | Passou um dia: faça outro |
+| Apagar recordatório | `recordatorio.apagou_recordatorio` | Leve | O recordatório volta | | |
+| Criar ou mudar grupo | `grupo.criou_grupo`, `grupo.mudou_grupo` | Leve | O grupo sai, ou o que estava antes | | Já há gente nele: encerre |
+| Pôr ou tirar gente do grupo | `grupo.entrou_no_grupo`, `grupo.saiu_do_grupo` | Leve | A pessoa sai ou volta | A ficha e os planos dela | |
+| Começar planos para o grupo | `grupo.comecou_planos` | Motivo | Os rascunhos do lote saem, todos de uma vez | | Um deles já valeu |
 | Internar | `internacao.internou` | Motivo | A internação sai | | Alguém já anotou um cuidado: dê alta, com o motivo na nota |
 | Mudar box, motivo ou cuidados | `internacao.mudou_internacao` | Leve | O que estava antes | O que já foi feito | O box de antes está ocupado |
 | Marcar cuidado feito | `internacao.fez_cuidado` | Leve | O cuidado volta a esperar, na hora de antes | A anotação, riscada | |
 | Dar alta | `internacao.deu_alta` | Motivo | O paciente volta para o box | | O box já tem outro, ou ele foi internado de novo |
+| Registrar prevenção | `paciente.registrou_prevencao` | Motivo | O registro sai | | |
+| Apagar prevenção | `paciente.apagou_prevencao` | Leve | O registro volta | | |
+| Começar cirurgia | `cirurgia.criou_cirurgia` | Motivo | A cirurgia sai | | Já tem anotação da anestesia: encerre dizendo por que não aconteceu |
+| Mudar cirurgia | `cirurgia.mudou_cirurgia` | Leve | Situação, equipe, checagem e textos de antes | A linha da anestesia | A cirurgia já foi encerrada |
+| Anotar na linha da anestesia | `cirurgia.anotou_cirurgia` | Leve | O ponto sai | | Passaram 15 minutos da chegada, foi outra pessoa quem anotou, ou já encerrou: anote um evento |
+| Tirar ponto da linha | `cirurgia.tirou_ponto_da_cirurgia` | Leve | O ponto volta, na hora de antes | | A cirurgia já foi encerrada |
+| Encerrar cirurgia | `cirurgia.encerrou_cirurgia` | Forte | Nada | Tudo | Sempre: escreva na evolução do atendimento |
+| Registrar óbito | `paciente.registrou_obito` | Motivo | A ficha volta a ser de quem está vivo, com os horários, a espera, a internação e as mensagens que saíram | | Um horário já foi ocupado: volte pela ficha, que devolve os que ainda estão livres |
+| Voltar atrás no óbito | `paciente.voltou_obito` | Motivo | O óbito volta, e os horários saem de novo | | |
+| Marcar achado no pé | `paciente.marcou_pe` | Motivo | O achado sai | | O atendimento já encerrou, ou passou um dia: marque como resolvido |
+| Mudar achado no pé | `paciente.mudou_pe` | Leve | O que estava antes | | O atendimento já encerrou, ou passou um dia: registre outro |
 | Fazer avaliação | `paciente.fez_avaliacao` | Motivo | A avaliação sai | | O atendimento já encerrou, ou passou um dia sem atendimento: faça outra |
 | Mudar ou apagar avaliação | `paciente.mudou_avaliacao`, `paciente.apagou_avaliacao` | Leve | A avaliação de antes, com as contas | | O atendimento já encerrou, ou passou um dia: faça outra |
 | Registrar vacina | `paciente.registrou_vacina` | Motivo | A dose sai da carteira | | |
@@ -114,8 +130,17 @@ Por lei, o que foi encerrado ou assinado não se apaga.
 | Abrir tratamento | `paciente.abriu_tratamento` | Leve | O tratamento sai | | Já tem sessão contada: termine em vez de apagar |
 | Mudar tratamento | `paciente.mudou_tratamento` | Leve | Nome, total, objetivo e situação de antes | As sessões | |
 | Contar ou tirar sessão | `paciente.contou_sessao`, `paciente.tirou_sessao` | Leve | A conta de antes | | O atendimento já contou outra |
+| Criar meta | `paciente.criou_meta_do_tratamento` | Leve | A meta sai | | Já tem medida: deixe para trás em vez de apagar |
+| Mudar meta | `paciente.mudou_meta_do_tratamento` | Leve | Nome, começo, alvo, agora e situação de antes | As medidas já feitas | |
+| Medir ou tirar medida da meta | `paciente.mediu_meta_do_tratamento`, `paciente.tirou_medida_do_tratamento` | Leve | As medidas de antes | | O atendimento já encerrou, ou passou um dia: registre outra |
+| Passar para casa | `paciente.passou_para_casa` | Leve | O programa sai, e o link do celular para de abrir | | A pessoa já marcou alguma coisa: encerre em vez de apagar |
+| Mudar programa para casa | `paciente.mudou_para_casa` | Leve | Itens, datas e recado de antes | O que a pessoa já marcou | |
+| Encerrar ou retomar programa para casa | `paciente.encerrou_para_casa`, `paciente.retomou_para_casa` | Leve | A situação e a data de antes | O que a pessoa já marcou | |
+| Modelo para casa | `modelo_de_casa.guardou_modelo_de_casa`, `modelo_de_casa.apagou_modelo_de_casa` | Leve | O modelo de antes | O que já foi passado com ele | |
 | Guardar anotação sigilosa | `paciente.guardou_sigilosa` | Motivo | A anotação sai | | Quem não escreveu: só o autor volta atrás |
 | Mudar ou apagar anotação sigilosa | `paciente.mudou_sigilosa`, `paciente.apagou_sigilosa` | Leve | O texto de antes, que continua cifrado | | Quem não escreveu: só o autor volta atrás |
+| Guardar mapa das relações | `paciente.guardou_relacoes` | Motivo | O mapa sai | | Quem não desenhou: só o autor volta atrás |
+| Mudar mapa das relações | `paciente.mudou_relacoes` | Leve | O desenho de antes, que continua cifrado, e o do dia acerta junto | Os dias anteriores | Quem não desenhou: só o autor volta atrás |
 | Registrar aplicação | `paciente.marcou_aplicacao` | Motivo | A aplicação sai | | O atendimento já encerrou, ou passou um dia: registre outra |
 | Mudar aplicação | `paciente.mudou_aplicacao` | Leve | Os pontos de antes | | O atendimento já encerrou, ou passou um dia: registre outra |
 
@@ -216,6 +241,14 @@ A história é a prova na fiscalização. Leitura de temperatura e lote reprovad
 | Recolher um pacote | `pacote.recolheu` | Motivo | O pacote volta para o armário | | O lote foi reprovado |
 | Usar pacote | `uso_de_pacote.usou` | Motivo | O pacote volta a ficar pronto, sem a pessoa | | O lote foi reprovado depois: o registro fica como prova |
 
+## Empresas e visita técnica
+| Ação | Nome | Peso | O que volta | O que fica | Quando não dá, e o que fazer |
+|---|---|---|---|---|---|
+| Cadastrar ou mudar empresa | `empresa.criou_empresa`, `empresa.mudou_empresa` | Leve | A empresa sai, ou o que estava antes | | Já tem visita ou pendência: encerre. Outra empresa já usa o CNPJ de antes |
+| Começar ou apagar visita | `visita_tecnica.comecou_visita`, `visita_tecnica.apagou_visita` | Leve | O rascunho sai ou volta | | Já foi fechada |
+| Fechar visita | `visita_tecnica.fechou_visita` | Motivo | Nada por aqui | A visita assinada e as pendências dela | Sempre: abra outra visita |
+| Anotar, mudar ou resolver pendência | `pendencia.criou_pendencia`, `pendencia.mudou_pendencia`, `pendencia.resolveu_pendencia` | Leve | Sai da lista, ou volta o que era | | O item já tem outra pendência aberta |
+
 ## Equipe e clínica
 | Ação | Nome | Peso | O que volta | O que fica | Quando não dá, e o que fazer |
 |---|---|---|---|---|---|
@@ -223,7 +256,6 @@ A história é a prova na fiscalização. Leitura de temperatura e lote reprovad
 | Mudar cargo, permissão, ou desligar | `usuario.mudou_acesso` | Forte | O acesso de antes, com a mesma senha | Ela entra de novo | O próprio acesso, ou o de quem manda sem ser gerente: peça a outra pessoa |
 | Mudar o nome | `usuario.mudou_nome` | Leve | O nome de antes | | |
 | Módulo | `modulo.mudou_modulo` | Leve | Ligado, desligado ou em teste, como antes | O que foi feito com ele | Outro módulo depende: mude aquele antes |
-| Áreas da clínica | `clinica.mudou_areas` | Leve | As áreas de antes, e os módulos que ligaram junto | O que foi preenchido nas fichas | |
 | Área do profissional | `profissional.mudou_area` | Leve | A área de antes | | |
 | Dados da clínica | `clinica.mudou_dados` | Leve | Nome, endereço, CNPJ, CNES e contato de antes | O papel que já saiu | |
 | Quem atende | `profissional.criou`, `profissional.mudou`, `profissional.desligou`, `profissional.religou` | Leve | O cadastro, a agenda e a ficha de antes | O papel que já saiu | Já há horário marcado: remarque antes |
@@ -246,6 +278,8 @@ A história é a prova na fiscalização. Leitura de temperatura e lote reprovad
 | `POST /p/preconsulta/enviar` | É a palavra do paciente, e a equipe não a desfaz. |
 | `POST /p/documento/assinar` | Assinatura do paciente não se desfaz. A equipe cancela o documento e faz outro. |
 | `POST /p/opiniao` | É a palavra do paciente, e a equipe não a desfaz. |
+| `POST /p/para-casa/marcar` | É a palavra do paciente. Ele mesmo desmarca, no mesmo dia. |
+| `POST /p/para-casa/desmarcar` | O paciente marca de novo. O que ele tinha escrito fica guardado. |
 | `POST /caixa/extrato` | Só lê: diz que conta cada linha do banco paga. |
 | `POST /p/orcamento/resposta` | Vira aviso, e quem confirma é a equipe. O que ela confirmar se desfaz. |
 | `POST /recados/direta` | Abre a conversa entre duas pessoas, sempre a mesma. Não há o que voltar. |
@@ -275,6 +309,7 @@ A história é a prova na fiscalização. Leitura de temperatura e lote reprovad
 | `POST /plataforma/clinicas` | É do painel da Silvea, fora de qualquer clínica. Fica no histórico de lá. |
 | `PATCH /plataforma/clinicas/{id}` | É do painel da Silvea, fora de qualquer clínica. Fica no histórico de lá. |
 | `PUT /plataforma/planos/{id}` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo, e fica no histórico de lá. |
+| `PUT /plataforma/clinicas/{id}/areas` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo, e fica no histórico de lá. Nada se desliga na clínica. |
 | `POST /plataforma/clinicas/{id}/anotar` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo, e fica no histórico de lá. |
 | `PUT /plataforma/clinicas/{id}/recursos/{modulo}` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo, e fica no histórico de lá. |
 | `PUT /plataforma/recursos/{id}` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo, e fica no histórico de lá. |
@@ -378,6 +413,7 @@ A história é a prova na fiscalização. Leitura de temperatura e lote reprovad
 | `POST /tv` | Só mostra o código na televisão. Nada muda antes de alguém ligar. |
 | `POST /p/aqui` | Só abre o link de chegada. A chegada volta na agenda. |
 | `PUT /planos-alimentares/{id}` | Rascunho: a volta é o desfazer da própria tela, antes de valer. |
+| `PUT /visitas-tecnicas/{id}` | Rascunho: a volta é na própria tela, antes de fechar. |
 | `POST /doses` | Só faz a conta. Nada fica gravado. |
 | `POST /fichas/{id}/conta` | Só faz a conta na tela. Nada é gravado. |
 | `POST /aplicacoes/{id}/repetir` | Só monta o rascunho na tela. Nada é gravado. |

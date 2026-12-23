@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { duracao, hora, horaDe, partes } from '../nucleo/tempo';
   import type { Compromisso, Dia, Id, Situacao } from '../nucleo/tipos';
@@ -52,7 +53,7 @@
 <aside aria-label="Agora na clínica">
   {#if visao.dia === sessao.hoje}
     <section>
-      <h2>Na recepção<span>{chegou.length}</span></h2>
+      <h2>{pal.Espera}<span>{chegou.length}</span></h2>
       {#each chegou as c (c.id)}
         <div class="com sobe">
           {@render pessoa(c, duracao(passou(c.chegou_em)), `${horaDe(c.inicio, sessao.fuso)} com ${curto(c)}`, passou(c.chegou_em) >= 20)}
@@ -61,7 +62,7 @@
       {:else}<p>Ninguém esperando.</p>{/each}
     </section>
     <section>
-      <h2>Em consulta<span>{dentro.length}</span></h2>
+      <h2>Em {pal.ato}<span>{dentro.length}</span></h2>
       {#each dentro as c (c.id)}
         {const fim = $derived(partes(c.fim, sessao.fuso).min - sessao.minuto)}
         {@render pessoa(c, fim >= 0 ? `até ${horaDe(c.fim, sessao.fuso)}` : `passou ${duracao(-fim)}`, `${curto(c)}, ${agenda.nomeSala(c.sala_id)}`, fim < 0)}

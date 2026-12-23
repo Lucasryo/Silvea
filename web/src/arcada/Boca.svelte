@@ -25,7 +25,7 @@
   import PopOrcamento from './PopOrcamento.svelte';
   import Tempo from './Tempo.svelte';
 
-  const { a, p, ontroca }: { a: Arcada; p: Paciente; ontroca: () => void } = $props();
+  const { a, p, ontroca, folha = false }: { a: Arcada; p: Paciente; ontroca: () => void; /** Dentro da consulta, que já diz de quem é. */ folha?: boolean } = $props();
   const nome = $derived(p.nome_social ?? p.nome);
   let palco = $state<Palco>();
   let raiz: HTMLDivElement;
@@ -146,18 +146,19 @@
 </script>
 
 <svelte:window onkeydown={(e) => { if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return; if (aberto) fecha(); else if (mostra) void paraPaciente(false); }} />
-<div class={['arcada', { mostra }]} bind:this={raiz}>
+<div class={['arcada', { mostra, folha }]} bind:this={raiz}>
   <div class="esq">
     <header class="linha">
       {#if mostra && sessao.clinica}<Logo t={18} />{/if}
       <div class="cresce">
         {#if mostra}<p class="apoio">{passo ? nomeVisita(passo) : 'Como está hoje'}</p>
+        {:else if folha}<p class="apoio"><span class={['estado', a.estado]} role="status">{ESTADO}</span></p>
         {:else}<p class="apoio"><b><PessoaNome id={p.id} {nome} /></b>{p.nascimento ? anos(idade(p.nascimento, sessao.hoje)) : ''}<span class={['estado', a.estado]} role="status">{ESTADO}</span></p>{/if}
-        {#key titulo}<h1 class="surge">{titulo}</h1>{/key}
+        {#key titulo}<svelte:element this={folha ? 'h2' : 'h1'} class="manchete surge">{titulo}</svelte:element>{/key}
       </div>
       {#if mostra}<button class="bt" id="sai" onclick={() => paraPaciente(false)}>Voltar</button>
       {:else}
-        {#if pedidos.consulta?.paciente === p.id}{const c = $derived(pedidos.consulta.id)}<button class="bt solto troca" onclick={() => rota.vai(`/atendimento/${c}`)}><Icone nome="esq" />Voltar ao atendimento</button>
+        {#if folha}{:else if pedidos.consulta?.paciente === p.id}{const c = $derived(pedidos.consulta.id)}<button class="bt solto troca" onclick={() => rota.vai(`/atendimento/${c}`)}><Icone nome="esq" />Voltar ao atendimento</button>
         {:else}<button class="bt solto troca" onclick={ontroca}>Outra pessoa</button>{/if}
         <button class="bt" id="mostra" onclick={() => paraPaciente(true)}>Mostrar a {primeiro(nome)}</button>
       {/if}
@@ -236,6 +237,10 @@
     grid-template-columns: minmax(0, 1fr) 340px;
     min-height: 100dvh;
   }
+  .arcada.folha:not(.mostra) {
+    min-height: 0;
+    margin: -14px -18px;
+  }
   .esq {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -248,7 +253,7 @@
     flex-wrap: wrap;
     row-gap: 6px;
   }
-  h1 {
+  .manchete {
     font-size: 23px;
   }
   .estado {
@@ -371,7 +376,7 @@
     overflow-y: auto;
     animation: surge 280ms;
   }
-  .mostra h1 {
+  .mostra .manchete {
     font-size: clamp(26px, 4vw, 40px);
   }
   .frases {
@@ -409,7 +414,7 @@
     .esq {
       padding: 14px 16px;
     }
-    h1 {
+    .manchete {
       font-size: 19px;
     }
     header .cresce {

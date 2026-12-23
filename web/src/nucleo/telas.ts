@@ -30,8 +30,13 @@ export const TELAS: Tela[] = [
   { raiz: 'arcada', nome: 'Arcada', secao: 'Clínica', diz: 'A boca em 3D, os caminhos no próprio dente e o plano visita a visita.', pode: () => sessao.tem('arcada_3d') && sessao.pode('VerProntuario'), carrega: () => import('../telas/Arcada.svelte') },
   { raiz: 'infusao', nome: 'Infusão', secao: 'Clínica', diz: 'A sala com cada bolsa no nível de agora, a folha e a checagem.', pode: () => sessao.tem('infusao') && sessao.pode('VerProntuario'), carrega: () => import('../telas/Infusao.svelte') },
   { raiz: 'plano', nome: 'Planos alimentares', secao: 'Clínica', diz: 'O dia montado comida a comida, com a soma na hora, e as receitas da clínica.', palavras: 'dieta cardapio nutricao receita cozinha modelo alimento', pode: () => sessao.tem('nutricao') && sessao.pode('VerProntuario'), carrega: () => import('../telas/PlanoAlimentar.svelte') },
+  { raiz: 'grupos', nome: 'Grupos', secao: 'Clínica', diz: 'A turma da academia: a medida, o plano e o que falta para cada pessoa.', palavras: 'academia crossfit box turma alunos equipe', pode: () => sessao.tem('grupos') && sessao.pode('VerFichaPaciente'), carrega: () => import('../telas/Grupos.svelte') },
+  { raiz: 'empresas', nome: 'Empresas', secao: 'Clínica', diz: 'A visita técnica, o que ficou para acertar e até quando.', palavras: 'restaurante industria cozinha visita tecnica vigilancia responsavel pendencia', pode: () => sessao.tem('empresas') && sessao.pode('RegistrarRotina'), carrega: () => import('../telas/Empresas.svelte') },
   { raiz: 'internacao', nome: 'Internação', secao: 'Clínica', diz: 'Cada box com o próximo cuidado na hora, e o atrasado primeiro.', palavras: 'internado box gaiola canil gatil cuidado alta', pode: () => sessao.tem('internacao') && sessao.pode('VerProntuario'), carrega: () => import('../telas/Internacao.svelte') },
+  { raiz: 'cirurgias', nome: 'Cirurgias', secao: 'Clínica', diz: 'Quem está na mesa, quem acorda e quem espera a vez.', palavras: 'centro cirurgico anestesia castracao operar', pode: () => sessao.tem('cirurgia_animal') && sessao.pode('VerProntuario'), carrega: () => import('../telas/Cirurgias.svelte') },
   { raiz: 'vacinas', nome: 'Vacinas', secao: 'Clínica', get diz() { return `Quem está para tomar dose, com a mensagem pronta para o ${pal.dono}.`; }, palavras: 'dose reforco carteira vencendo chamar', pode: () => sessao.tem('vacinas') && sessao.pode('VerFichaPaciente'), carrega: () => import('../telas/Vacinas.svelte') },
+  { raiz: 'tutores', nome: 'Tutores', secao: 'Clínica', diz: 'Quem cuida de cada animal, com o contato e todos os bichos da pessoa.', palavras: 'dono responsavel cliente telefone', pode: () => sessao.tem('veterinaria') && sessao.pode('VerFichaPaciente'), carrega: () => import('../telas/Tutores.svelte') },
+  { raiz: 'tratamentos', nome: 'Tratamentos', secao: 'Clínica', diz: 'Quem está em tratamento, em que sessão, e quem parou de vir.', palavras: 'sessoes pacote acompanhamento contadas', pode: () => sessao.tem('sessoes_fisio') && sessao.pode('VerFichaPaciente'), carrega: () => import('../telas/Tratamentos.svelte') },
   { raiz: 'orcamentos', nome: 'Orçamentos', secao: 'Dinheiro', diz: 'Quem chamar hoje, a chance de cada um, os convênios e a tabela de preços.', pode: () => sessao.pode('VenderPacote') || sessao.pode('VerFaturamento') || sessao.pode('LancarAtendimento'), carrega: () => import('../telas/Orcamentos.svelte') },
   { raiz: 'planos', nome: 'Planos', secao: 'Dinheiro', diz: 'O plano que a clínica vende: quem está dentro, o que ainda pode usar e o que entra todo mês.', palavras: 'clube assinatura mensalidade recorrente adesao carteirinha', pode: () => sessao.tem('planos') && sessao.pode('VenderPacote'), carrega: () => import('../telas/Planos.svelte') },
   { raiz: 'caixa', nome: 'Caixa', secao: 'Dinheiro', diz: 'O dinheiro do mês como um rio: o que entra, o que sai e o que falta confirmar.', pode: () => sessao.pode('VerFinanceiro'), carrega: () => import('../telas/Caixa.svelte') },
@@ -58,3 +63,22 @@ export const TELAS: Tela[] = [
   { raiz: 'comecar', nome: 'Primeiro dia', dentro: '', diz: 'Sete passos até o primeiro horário marcado.', palavras: 'comecar implantacao passos instalar novo guia', pode: () => configura() && sessao.pode('GerenciarUsuarios') && sessao.pode('EditarAgenda') && sessao.pode('EditarPaciente') && sessao.pode('ConfigurarFaturamento'), carrega: () => import('../telas/Comecar.svelte') },
   { raiz: 'conta', nome: 'Minha conta', dentro: '', palavras: 'pin senha assinatura certificado', pode: () => true, carrega: () => import('../telas/Conta.svelte') },
 ];
+
+/** O que esta pessoa vê: o sistema da profissão dela, na ordem dela. O endereço direto continua valendo para o resto. */
+export function doSistema(l: Tela[]): Tela[] {
+  const sis = sessao.sistemas;
+  if (!sis) return [];
+  const areas = sessao.areas, jeito = sessao.jeito, { ehDoSistema, nomeDaTela, ordemDoMenu } = sis, ordem = ordemDoMenu(areas, jeito);
+  const vez = (t: Tela): number => {
+    const i = ordem.indexOf(t.raiz);
+    return t.raiz === 'hoje' ? -1 : i < 0 ? ordem.length : i;
+  };
+  const dela = l.filter((t) => ehDoSistema(t.raiz, areas, jeito)).map((t) => {
+    const nome = nomeDaTela(t.raiz, areas);
+    // Odonto e estética vivem de orçamento: nelas ele sobe para o dia.
+    const sobe = ordem.includes(t.raiz) && t.secao === 'Dinheiro';
+    return nome || sobe ? Object.create(t, { ...(nome && { nome: { value: nome } }), ...(sobe && { secao: { value: 'Clínica' } }) }) as Tela : t;
+  });
+  const dia = dela.filter((t) => t.raiz === 'hoje' || t.secao === 'Clínica').sort((a, b) => vez(a) - vez(b));
+  return [...dia, ...dela.filter((t) => !dia.includes(t))];
+}

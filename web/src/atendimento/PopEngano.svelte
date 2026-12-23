@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { agenda } from '../agenda/estado.svelte';
   import { ErroApi, le, pede, recado } from '../nucleo/api';
   import { sessao } from '../nucleo/sessao.svelte';
@@ -54,7 +55,7 @@
 </script>
 
 {#if a.situacao === 'aberto'}
-  <Pop titulo="De quem é esta consulta?" sub="Aberta agora no prontuário de {nome}." {de} largura={420} {onfecha}>
+  <Pop titulo="De quem é esta {pal.ato}?" sub="Aberta agora no prontuário de {nome}." {de} largura={420} {onfecha}>
     {#snippet children(fecha)}
       <div class="pilha">
         {#if para}
@@ -75,7 +76,7 @@
   <Pop titulo="Registrado na pessoa errada" sub="O texto fica guardado como está e sai da história de {nome}." {de} largura={420} {onfecha}>
     {#snippet children(fecha)}
       <div class="pilha">
-        <label class="campo"><span>O que aconteceu?</span><input class="entrada" maxlength="300" data-foco placeholder="A consulta era de outra pessoa" bind:value={motivo} /></label>
+        <label class="campo"><span>O que aconteceu?</span><input class="entrada" maxlength="300" data-foco placeholder="A {pal.ato} era de outra pessoa" bind:value={motivo} /></label>
         <Pin acao="Marcar como engano" pronto={motivo.trim().length > 2} onassina={async (pin) => { await pede('POST', `/atendimentos/${a.id}/engano`, { versao: a.versao, pin, motivo: motivo.trim() }); await onmudou(); fecha(); }} />
       </div>
     {/snippet}

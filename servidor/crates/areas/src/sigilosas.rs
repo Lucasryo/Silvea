@@ -27,7 +27,7 @@ const MODULO: &str = "nota_sigilosa";
 /// O que o cofre fecha, sempre inteiro: 4 bytes de tamanho, o texto e zeros até o fim. Perto de 16 mil letras. Mudou
 /// aqui, muda a regra `sigilosa_fechada` do banco.
 const CHEIO: usize = 16_384;
-const CABE: usize = CHEIO - 4;
+const DE_OUTRO: &str = "Só quem escreveu abre esta anotação.";
 
 /// O autor no assunto: trocar o dono da linha no banco não abre o texto. O paciente fica de fora porque muda quando
 /// dois cadastros viram um.
@@ -40,17 +40,22 @@ fn fecha(cofre: &Cofre, assunto: &str, texto: &str) -> Resposta<Vec<u8>> {
     if texto.is_empty() {
         return Err(Erro::invalido("vazia", "Escreva a anotação."));
     }
-    let tamanho = u32::try_from(texto.len()).ok().filter(|_| texto.len() <= CABE);
-    let tamanho = tamanho
+    let claro = enche(texto, CHEIO)
         .ok_or_else(|| Erro::invalido("texto_longo", "A anotação passou do tamanho. Divida em duas."))?;
-    let mut claro = Vec::with_capacity(CHEIO);
-    claro.extend_from_slice(&tamanho.to_be_bytes());
-    claro.extend_from_slice(texto.as_bytes());
-    claro.resize(CHEIO, 0);
     cofre.fecha(assunto, &claro)
 }
 
-fn abre_texto(cofre: &Cofre, assunto: &str, cifra: &[u8]) -> Resposta<String> {
+/// 4 bytes de tamanho, o texto e zeros até `cheio`. Nada quando não cabe.
+pub fn enche(texto: &str, cheio: usize) -> Option<Vec<u8>> {
+    let tamanho = u32::try_from(texto.len()).ok().filter(|_| texto.len() + 4 <= cheio)?;
+    let mut claro = Vec::with_capacity(cheio);
+    claro.extend_from_slice(&tamanho.to_be_bytes());
+    claro.extend_from_slice(texto.as_bytes());
+    claro.resize(cheio, 0);
+    Some(claro)
+}
+
+pub fn abre_texto(cofre: &Cofre, assunto: &str, cifra: &[u8]) -> Resposta<String> {
     let claro = cofre.abre(assunto, cifra)?;
     let quebrou = || Erro::Interno("anotação com formato estranho".into());
     let (n, resto) = claro.split_first_chunk::<4>().ok_or_else(quebrou)?;
@@ -60,9 +65,8 @@ fn abre_texto(cofre: &Cofre, assunto: &str, cifra: &[u8]) -> Resposta<String> {
 }
 
 /// 403 com o porquê: é de outra pessoa, e nenhum acesso abre.
-fn so_o_autor() -> Response {
-    let corpo =
-        json!({ "erro": { "codigo": "so_o_autor", "mensagem": "Só quem escreveu abre esta anotação." } });
+pub fn so_o_autor(mensagem: &str) -> Response {
+    let corpo = json!({ "erro": { "codigo": "so_o_autor", "mensagem": mensagem } });
     let mut r = (StatusCode::FORBIDDEN, Json(corpo)).into_response();
     r.extensions_mut().insert(Codigo("so_o_autor"));
     r
@@ -126,7 +130,7 @@ pub async fn abre(State(app): State<App>, Quem(s): Quem, Caminho(id): Caminho<Uu
     let cofre = app.cofre()?;
     let mut tx = app.tx(&s).await?;
     let (paciente, _, cifra, mut v, _) = acha(&mut tx, &s, id, true).await?;
-    let Some(cifra) = cifra else { return Ok(so_o_autor()) };
+    let Some(cifra) = cifra else { return Ok(so_o_autor(DE_OUTRO)) };
     leu(&mut tx, &s, paciente).await?;
     tx.commit().await?;
     v["texto"] = abre_texto(cofre, &assunto(s.clinica.id, id, s.usuario), &cifra)?.into();
@@ -195,7 +199,7 @@ pub async fn grava(
     let mut tx = app.tx(&s).await?;
     let (paciente, minha, ..) = acha(&mut tx, &s, id, false).await?;
     if !minha {
-        return Ok(so_o_autor());
+        return Ok(so_o_autor(DE_OUTRO));
     }
     let v: Value = sqlx::query_scalar(concat!(
         "with g as (update sigilosas set cifra = translate(encode($4, 'base64'), E'\\n', ''), versao = versao + 1 \
@@ -226,7 +230,7 @@ pub async fn apaga(
     let mut tx = app.tx(&s).await?;
     let (paciente, minha, ..) = acha(&mut tx, &s, id, false).await?;
     if !minha {
-        return Ok(so_o_autor());
+        return Ok(so_o_autor(DE_OUTRO));
     }
     let saiu = sqlx::query("delete from sigilosas where id = $1 and autor_id = $2 and versao = $3")
         .bind(id)
@@ -247,6 +251,8 @@ pub async fn apaga(
 #[allow(clippy::unwrap_used)]
 mod testes {
     use super::*;
+
+    const CABE: usize = CHEIO - 4;
 
     #[test]
     fn todo_texto_fecha_do_mesmo_tamanho() {

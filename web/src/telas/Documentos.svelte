@@ -4,9 +4,8 @@
   import Escreve from '../documentos/Escreve.svelte';
   import Folhinha from '../documentos/Folhinha.svelte';
   import Novo from '../documentos/Novo.svelte';
-  import PopModelo from '../documentos/PopModelo.svelte';
   import Recebidos from '../documentos/Recebidos.svelte';
-  import { clinico, situacao } from '../documentos/texto';
+  import { clinico, grupos, pedeQuanto, situacao } from '../documentos/texto';
   import { agenda } from '../agenda/estado.svelte';
   import { busca, ErroApi, le, pede, recado } from '../nucleo/api';
   import type { Mudou } from '../nucleo/aovivo';
@@ -14,7 +13,7 @@
   import { rota } from '../nucleo/rota.svelte';
   import { aoVivo, sessao } from '../nucleo/sessao.svelte';
   import { alta, diaFalado, horaDe, partes } from '../nucleo/tempo';
-  import { plural, semAcento } from '../nucleo/texto';
+  import { semAcento } from '../nucleo/texto';
   import type { Compromisso, Dia, Documento, DocumentoCurto, Lista, ModeloDocumento } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
@@ -108,6 +107,7 @@
 
   /** Quem não assina este tipo não começa: o servidor recusaria. */
   const pode = (m: ModeloDocumento): boolean => (clinico(m) ? sessao.pode('Prescrever') && Boolean(sessao.eu?.usuario.profissional_id) : sessao.pode('ColherAssinaturaPaciente'));
+  const emGrupos = (l: ModeloDocumento[]): ReturnType<typeof grupos> => grupos(l, sessao.areas, sessao.sistemas!.SISTEMAS);
   const usaveis = $derived((modelos ?? []).filter((m) => arruma || (m.ativo && pode(m))));
   const deles = $derived.by((): DocumentoCurto[] => {
     if (!listas) return [];
@@ -134,12 +134,15 @@
   const PERTO: Record<string, number> = { atendimento: 0, chegou: 1, finalizado: 2 };
   const meu = (c: Compromisso): number => (sessao.eu?.usuario.profissional_id && c.profissional_id !== sessao.eu.usuario.profissional_id ? 1 : 0);
   const deHoje = $derived(agenda.doDia(sessao.hoje).filter((c) => c.situacao in PERTO).sort((a, b) => meu(a) - meu(b) || PERTO[a.situacao]! - PERTO[b.situacao]! || (a.inicio < b.inicio ? 1 : -1)).filter((c, i, l) => l.findIndex((x) => x.paciente.id === c.paciente.id) === i));
-  /** Os que mais saem nesta clínica vêm primeiro. */
+  /** Os que mais saem nesta clínica vêm primeiro. No empate, os da profissão. */
   const porUso = $derived.by(() => {
     const n = new Map<string, number>();
     for (const d of listas?.todos.itens ?? []) n.set(d.titulo, (n.get(d.titulo) ?? 0) + 1);
-    return modelos?.filter((m) => m.ativo && pode(m)).sort((a, b) => (n.get(b.nome) ?? 0) - (n.get(a.nome) ?? 0));
+    return modelos && emGrupos(modelos.filter((m) => m.ativo && pode(m))).flatMap((g) => g.itens).sort((a, b) => (n.get(b.nome) ?? 0) - (n.get(a.nome) ?? 0));
   });
+
+  /** Nome comprido ocupa a linha toda: os de um toque cabem em duas, e sempre há pelo menos dois. */
+  const deUmToque = $derived((porUso ?? []).slice(0, 3).filter((_, i, l) => i < 2 || l.reduce((n, m) => n + m.nome.length, 0) <= 45));
 
   async function cria(p: { id: string }, m: ModeloDocumento): Promise<void> {
     if (criando) return;
@@ -155,10 +158,10 @@
     }
     criando = false;
   }
-  const emBranco = (): ModeloDocumento => ({ id: uuid7(), tipo: 'termo', nome: '', texto: 'Eu, [nome do paciente], ', assina: 'paciente', ativo: true, sozinhos: [], perguntas: [], mudado_em: null, mudado_por: null, versao: 0 });
+  const emBranco = (): ModeloDocumento => ({ id: uuid7(), tipo: 'termo', nome: '', texto: pal.bicho ? 'Eu, [nome do tutor], responsável por [nome do animal], ' : 'Eu, [nome do paciente], ', assina: 'paciente', ativo: true, sozinhos: [], perguntas: [], areas: [], normas: [], conferir: false, mudado_em: null, mudado_por: null, versao: 0 });
 </script>
 
-{#if aberto && aberto.id === id}{#key aberto.id}<Escreve inicial={aberto} />{/key}
+{#if aberto && aberto.id === id}{#key aberto.id}<Escreve inicial={aberto} modelo={modelos?.find((m) => m.id === aberto?.modelo_id)} />{/key}
 {:else if id && erro}<Vazio titulo="Não abriu" texto={erro}><div class="linha"><button class="bt" onclick={() => rota.vai('/documentos')}>Ver os do dia</button><button class="bt tinta" onclick={() => vez++}>Tentar de novo</button></div></Vazio>
 {:else if novo}<Novo modelos={porUso ?? null} hoje={deHoje} {criando} erro={naoCriou} oncria={cria} />
 {:else if id}<p class="pagina apoio surge" role="status">Abrindo o documento</p>
@@ -211,7 +214,7 @@
               {#each deHoje.slice(0, 3) as c, i (c.id)}
                 <li class="sobe" style:--i={i}>
                   <p class="linha"><Rosto nome={c.paciente.nome} t={26} /><b class="cresce corta">{c.paciente.nome}</b><small>{c.situacao === 'atendimento' ? 'Agora' : c.situacao === 'chegou' ? 'Na recepção' : `Saiu ${h(c.terminou_em ?? c.fim)}`}</small></p>
-                  <p class="linha quebra">{#each porUso.slice(0, 3) as m (m.id)}<button class="bt pequeno" disabled={criando} aria-label="{m.nome} para {c.paciente.nome}" onclick={() => cria(c.paciente, m)}>{m.nome}</button>{/each}</p>
+                  <p class="linha quebra">{#each deUmToque as m (m.id)}<button class="bt pequeno" disabled={criando} aria-label="{m.nome} para {c.paciente.nome}" onclick={() => cria(c.paciente, m)}>{m.nome}</button>{/each}</p>
                 </li>
               {/each}
             </ul>
@@ -221,14 +224,17 @@
         <section class={['bandeja', { sobra: !arruma }]} aria-labelledby="t-novo">
           <header><h2 id="t-novo" class="cresce">Modelos</h2>{#if arruma}<button class="bt solto so" aria-label="Criar outro modelo" title="Outro modelo" onclick={(e) => (edita = { m: emBranco(), de: origemDe(e) })}><Icone nome="mais" /></button>{/if}</header>
           <ul class="miolo modelos">
-            {#each usaveis as m, i (m.id)}
+            {#each emGrupos(usaveis) as g (g.nome)}
+            {#if g.nome}<li class="grupo"><h3>{g.nome}</h3></li>{/if}
+            {#each g.itens as m, i (m.id)}
               <li class={['sobe', { apagado: !m.ativo }]} style:--i={i}>
                 <button class="mod" onclick={(e) => { if (pode(m) && m.ativo) rota.vai(`/documentos/novo?modelo=${m.id}`); else edita = { m, de: origemDe(e) }; }}>
                   <Folhinha texto={m.texto} />
-                  <span class="cresce"><b>{m.nome}</b><small>{!m.ativo ? 'Fora de uso' : m.perguntas.length ? `Pergunta ${plural(m.perguntas.length, 'coisa', 'coisas')}` : 'Preenche sozinho'}</small></span>
+                  <span class="cresce"><b>{m.nome}</b><small>{!m.ativo ? 'Fora de uso' : pedeQuanto(m)}</small></span>
                 </button>
                 {#if arruma}<button class="bt solto so" aria-label="Mudar o modelo {m.nome}" onclick={(e) => (edita = { m, de: origemDe(e) })}><Icone nome="lapis" /></button>{/if}
               </li>
+            {/each}
             {/each}
           </ul>
         </section>
@@ -237,7 +243,7 @@
   </div>
 {/if}
 
-{#if edita}<PopModelo m={edita.m} de={edita.de} onfecha={() => (edita = null)} onsalvo={() => void lerModelos()} />{/if}
+{#if edita}{const e = $derived(edita)}{#await import('../documentos/PopModelo.svelte') then { default: PopModelo }}<PopModelo m={e.m} de={e.de} onfecha={() => (edita = null)} onsalvo={() => void lerModelos()} />{/await}{/if}
 
 <style>
   .duas {
@@ -293,6 +299,13 @@
   .modelos li {
     display: flex;
     align-items: center;
+  }
+  .grupo {
+    padding: 10px 8px 4px;
+  }
+  h3 {
+    color: var(--tinta-2);
+    font-size: 13px;
   }
   .mod {
     display: flex;
@@ -357,9 +370,12 @@
     .gente li + li {
       display: none;
     }
+    .modelos .grupo {
+      display: none;
+    }
     .modelos li {
       flex: none;
-      width: 218px;
+      width: 250px;
     }
   }
   @media (max-width: 760px) {

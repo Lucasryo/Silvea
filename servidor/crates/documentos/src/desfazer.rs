@@ -135,6 +135,8 @@ const ROTAS: &[(&str, &str, Rota)] = &[
         Sem("Assinatura do paciente não se desfaz. A equipe cancela o documento e faz outro."),
     ),
     ("POST", "/p/opiniao", Sem(DO_PACIENTE)),
+    ("POST", "/p/para-casa/marcar", Rapida("A própria pessoa desmarca no mesmo dia. A equipe não mexe.")),
+    ("POST", "/p/para-casa/desmarcar", Rapida("A pessoa marca de novo. O que estava escrito fica guardado.")),
     (
         "POST",
         "/p/orcamento/resposta",

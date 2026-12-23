@@ -1,0 +1,218 @@
+//! O que muda por profissão: as folhas, o papel do animal e as perguntas antes de chegar.
+#![allow(clippy::unwrap_used)]
+mod comum;
+
+use axum::http::StatusCode;
+use comum::*;
+use nucleo::novo_id;
+use serde_json::{Value, json};
+use sqlx::PgPool;
+
+async fn areas_da(b: &Prova, casa: usize, areas: &[&str]) {
+    sqlx::query(
+        "insert into clinica_areas (clinica_id, areas) values ($1, $2) \
+         on conflict (clinica_id) do update set areas = excluded.areas",
+    )
+    .bind(b.casas[casa].id)
+    .bind(areas)
+    .execute(&b.dono)
+    .await
+    .unwrap();
+}
+
+async fn conselho(b: &Prova, sigla: &str) {
+    sqlx::query("update profissionais set conselho = $1 where clinica_id = $2")
+        .bind(sigla)
+        .bind(b.casas[0].id)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+}
+
+async fn nomes(b: &Prova, cargo: nucleo::Cargo, rota: &str) -> (Value, Vec<String>) {
+    let (st, l) = b.pede(0, cargo, "GET", rota, None).await;
+    assert_eq!(st, StatusCode::OK, "{l}");
+    let nomes = l["itens"].as_array().unwrap().iter().map(|m| m["nome"].as_str().unwrap().to_owned()).collect();
+    (l["areas"].clone(), nomes)
+}
+
+/// O id da folha pronta, pelo nome, na área pedida.
+async fn folha(b: &Prova, area: &str, nome: &str) -> String {
+    let (_, l) = b.pede(0, Gerencia, "GET", &format!("/documentos/modelos?area={area}"), None).await;
+    let l = l["itens"].as_array().unwrap().clone();
+    l.iter().find(|m| m["nome"] == nome).unwrap()["id"].as_str().unwrap().to_owned()
+}
+
+/// A paciente da casa 0 vira animal, com tutor.
+async fn vira_animal(b: &Prova) {
+    let (c, t) = (&b.casas[0], novo_id());
+    sqlx::query("update pacientes set nome = 'Pipoca', cpf = null, nascimento = current_date - interval '3 years 2 months' where id = $1")
+        .bind(c.paciente).execute(&b.dono).await.unwrap();
+    sqlx::query("insert into tutores (clinica_id, id, nome, cpf, telefone, endereco) values ($1, $2, 'Otto Lemos', '52998224725', '(11) 90000-0001', 'Rua das Figueiras, 8')")
+        .bind(c.id).bind(t).execute(&b.dono).await.unwrap();
+    sqlx::query("insert into animais (clinica_id, paciente_id, tutor_id, especie, sexo, castrado) values ($1, $2, $3, 'cao', 'femea', true)")
+        .bind(c.id).bind(c.paciente).bind(t).execute(&b.dono).await.unwrap();
+    sqlx::query("insert into avaliacoes (clinica_id, id, paciente_id, ficha, quando, valores, feita_por) values ($1, $2, $3, 'sinais_animal', now(), '{\"peso\": 8.4}', $4)")
+        .bind(c.id).bind(novo_id()).bind(c.paciente).bind(c.pessoas[&Profissional].id).execute(&b.dono).await.unwrap();
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn cada_um_ve_as_folhas_da_sua_area(dono: PgPool) {
+    let b = banca(dono).await;
+    let (areas, medicas) = nomes(&b, Profissional, "/documentos/modelos").await;
+    assert_eq!((areas, medicas.len()), (json!(["medica"]), 5), "a médica não nota diferença");
+
+    areas_da(&b, 0, &["nutricao", "psicologia"]).await;
+    conselho(&b, "CRP 12345 SP").await;
+    let (areas, dela) = nomes(&b, Profissional, "/documentos/modelos").await;
+    assert_eq!(areas, json!(["psicologia"]));
+    assert!(dela.contains(&"Laudo Psicológico".into()) && !dela.contains(&"Relatório nutricional".into()));
+    assert!(!dela.contains(&"Atestado".into()), "psicologia tem o próprio atestado");
+    let (areas, casa) = nomes(&b, Recepcao, "/documentos/modelos").await;
+    assert_eq!(areas, json!(["nutricao", "psicologia"]));
+    assert!(casa.contains(&"Laudo Psicológico".into()) && casa.contains(&"Relatório nutricional".into()));
+    let (_, bichos) = nomes(&b, Profissional, "/documentos/modelos?area=veterinaria").await;
+    assert!(bichos.contains(&"Termo de eutanásia".into()) && !bichos.contains(&"Declaração de comparecimento".into()));
+    // Conselho que a clínica não tem não esconde nada dela.
+    conselho(&b, "CRM 1 SP").await;
+    assert_eq!(nomes(&b, Profissional, "/documentos/modelos").await.0, json!(["nutricao", "psicologia"]));
+    let r = b.pede(0, Profissional, "GET", "/documentos/modelos?area=astrologia", None).await;
+    assert_eq!(codigo(&r), (422, "area_desconhecida"));
+
+    let (_, l) = b.pede(0, Gerencia, "GET", "/documentos/modelos?area=psicologia", None).await;
+    let laudo = l["itens"].as_array().unwrap().iter().find(|m| m["nome"] == "Laudo Psicológico").unwrap().clone();
+    assert_eq!((&laudo["normas"][0]["nome"], &laudo["conferir"]), (&json!("Resolução CFP 6/2019"), &json!(false)));
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn modelo_da_clinica_guarda_a_area(dono: PgPool) {
+    let b = banca(dono).await;
+    areas_da(&b, 0, &["nutricao", "podologia"]).await;
+    let id = folha(&b, "nutricao", "Orientação nutricional").await;
+    let rota = format!("/documentos/modelos/{id}");
+    let m = json!({ "versao": 0, "tipo": "outro", "nome": "Orientação da casa", "texto": "Beba água, [nome do paciente].", "assina": "profissional" });
+    let (st, v) = b.pede(0, Gerencia, "PUT", &rota, Some(m.clone())).await;
+    assert_eq!((st, &v["areas"], &v["conferir"]), (StatusCode::OK, &json!(["nutricao"]), &json!(false)), "{v}");
+    let mut outra = m.clone();
+    outra["versao"] = 1.into();
+    outra["areas"] = json!(["podologia", "podologia"]);
+    let (_, v) = b.pede(0, Gerencia, "PUT", &rota, Some(outra.clone())).await;
+    assert_eq!(v["areas"], json!(["podologia"]), "{v}");
+    assert!(!nomes(&b, Gerencia, "/documentos/modelos?area=nutricao").await.1.contains(&"Orientação da casa".into()));
+    outra["versao"] = 2.into();
+    outra.as_object_mut().unwrap().remove("areas");
+    let (_, v) = b.pede(0, Gerencia, "PUT", &rota, Some(outra.clone())).await;
+    assert_eq!(v["areas"], json!(["podologia"]), "quem não manda não muda");
+    outra["versao"] = 3.into();
+    outra["areas"] = json!([]);
+    b.pede(0, Gerencia, "PUT", &rota, Some(outra.clone())).await;
+    assert!(nomes(&b, Gerencia, "/documentos/modelos?area=nutricao").await.1.contains(&"Orientação da casa".into()));
+    outra["areas"] = json!(["astrologia"]);
+    let r = b.pede(0, Gerencia, "PUT", &rota, Some(outra)).await;
+    assert_eq!(codigo(&r), (422, "area_desconhecida"));
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_papel_do_animal_fala_dele_e_quem_assina_e_o_tutor(dono: PgPool) {
+    let b = banca(dono).await;
+    areas_da(&b, 0, &["veterinaria"]).await;
+    conselho(&b, "CRMV 1234 SP").await;
+    vira_animal(&b).await;
+    let termo = folha(&b, "veterinaria", "Termo de cirurgia e anestesia").await;
+    let (st, d) = b.doc(Profissional, &termo, json!({})).await;
+    assert_eq!(st, StatusCode::CREATED, "{d}");
+    let t = d["texto"].as_str().unwrap();
+    for x in ["Animal: Pipoca", "Espécie: cão. Raça: não informada. Sexo: fêmea, castrada. Idade: 3 anos e 2 meses.",
+        "Microchip: não informado. Peso: 8,4 kg.", "Responsável: Otto Lemos, CPF 529.982.247-25, Rua das Figueiras, 8."]
+    {
+        assert!(t.contains(x), "{x}\n{t}");
+    }
+    let falta: Vec<&str> = d["faltam"].as_array().unwrap().iter().map(|f| f.as_str().unwrap()).collect();
+    assert_eq!(falta, ["cirurgia", "anestesia", "riscos", "jejum e remédios", "observações do responsável"]);
+    let campos: serde_json::Map<String, Value> = falta.iter().map(|f| ((*f).to_owned(), json!("combinado"))).collect();
+    let rota = format!("/documentos/{}", d["id"].as_str().unwrap());
+    let (st, d) = b.pede(0, Profissional, "PUT", &rota, Some(json!({ "versao": d["versao"], "campos": campos }))).await;
+    assert_eq!(st, StatusCode::OK, "{d}");
+    let (st, rascunho) = b.papel(0, Profissional, &format!("{rota}/papel")).await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(rascunho.contains("Otto Lemos") && rascunho.contains("Responsável pelo animal"), "{rascunho}");
+    let (st, d) = b.emite(Profissional, &d, json!({})).await;
+    assert_eq!((st, &d["situacao"]), (StatusCode::OK, &json!("aguarda_paciente")), "{d}");
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn toda_folha_pronta_sai_no_papel(dono: PgPool) {
+    let b = banca(dono).await;
+    vira_animal(&b).await;
+    for a in nucleo::areas::AREAS {
+        let (_, l) = b.pede(0, Gerencia, "GET", &format!("/documentos/modelos?area={}", a.id), None).await;
+        for m in l["itens"].as_array().unwrap() {
+            let cargo = if m["assina"] == "recepcao" || m["assina"] == "paciente" { Recepcao } else { Profissional };
+            let campos: serde_json::Map<String, Value> = [&m["perguntas"], &m["sozinhos"]]
+                .iter()
+                .flat_map(|l| l.as_array().unwrap().clone())
+                .map(|p| (p.as_str().unwrap().to_owned(), json!("ok")))
+                .collect();
+            let (st, d) = b.doc(cargo, m["id"].as_str().unwrap(), Value::Object(campos)).await;
+            assert_eq!(st, StatusCode::CREATED, "{}: {d}", m["nome"]);
+            assert_eq!(d["faltam"], json!([]), "{}", m["nome"]);
+            let (st, d) = b.emite(cargo, &d, json!({})).await;
+            assert_eq!(st, StatusCode::OK, "{}: {d}", m["nome"]);
+        }
+    }
+}
+
+async fn preconsulta(b: &Prova, area: &str) -> (Celular, uuid::Uuid, Value) {
+    areas_da(b, 0, &[area]).await;
+    let c = b.compromisso(0, "confirmado", "0").await;
+    let (cel, v) = b.aberto(Recepcao, "preconsulta", c).await;
+    (cel, c, v["preconsulta"].clone())
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn cada_area_pergunta_o_seu_antes_de_chegar(dono: PgPool) {
+    let b = banca(dono).await;
+    let (_, _, v) = preconsulta(&b, "medica").await;
+    assert_eq!((&v["perguntas"], &v["apoio"], &v["area"]), (&json!([]), &json!(null), &json!("medica")));
+    let (mut cel, c, v) = preconsulta(&b, "psicologia").await;
+    let numeros: Vec<&Value> = v["apoio"]["telefones"].as_array().unwrap().iter().map(|t| &t["numero"]).collect();
+    assert_eq!(numeros, ["188", "192"]);
+    assert_eq!(v["perguntas"][0]["id"], "trouxe");
+    let mut manda = async |metodo, rota: &str, v| {
+        let r = b.celular(&mut cel, metodo, rota, v).await;
+        (r.0, r.1)
+    };
+    let r = manda("PUT", "/p/preconsulta", json!({ "versao": 0, "respostas": { "perguntas": { "ja_fez": "talvez" } } })).await;
+    assert_eq!(codigo(&r), (422, "resposta_invalida"));
+    let tudo = json!({ "dados_certos": true, "alergia": "nao", "sem_remedio": true, "autorizacao": { "nome": "Nair Coelho" }, "chamar": "Nair",
+        "perguntas": { "trouxe": "Ando sem dormir", "ja_fez": true, "peso": 4 } });
+    let ida = json!({ "versao": 0, "respostas": tudo });
+    let (st, v) = manda("PUT", "/p/preconsulta", ida.clone()).await;
+    assert_eq!((st, &v["faltam"]), (StatusCode::OK, &json!([])), "a principal vale pelo motivo: {v}");
+    assert_eq!(manda("PUT", "/p/preconsulta", ida).await, (st, v), "o mesmo envio de novo");
+    // Antes de enviar, a equipe não vê.
+    let rota = format!("/preconsultas/{c}");
+    assert_eq!(b.pede(0, Profissional, "GET", &rota, None).await.1["perguntas"], json!(null));
+    assert_eq!(manda("POST", "/p/preconsulta/enviar", json!({})).await.0, StatusCode::OK);
+    let (_, q) = b.pede(0, Profissional, "GET", &rota, None).await;
+    assert_eq!(
+        q["perguntas"],
+        json!([
+            { "id": "trouxe", "pergunta": "O que trouxe você até aqui? Escreva só o que quiser contar agora.", "resposta": "Ando sem dormir", "valor": "Ando sem dormir" },
+            { "id": "ja_fez", "pergunta": "Já fez terapia antes?", "resposta": "Sim", "valor": true }
+        ])
+    );
+    assert_eq!(b.pede(1, Profissional, "GET", &rota, None).await.0, StatusCode::NOT_FOUND);
+    // O que ela respondeu volta para a tela dela.
+    let (_, v, _) = b.celular(&mut cel, "POST", "/p/abrir", json!({})).await;
+    assert_eq!(v["preconsulta"]["respostas"]["perguntas"]["ja_fez"], true);
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn na_veterinaria_o_termo_fala_do_animal(dono: PgPool) {
+    let b = banca(dono).await;
+    let (_, _, v) = preconsulta(&b, "veterinaria").await;
+    assert!(v["termo"].as_str().unwrap().contains("no prontuário do animal"), "{v}");
+    let peso = v["perguntas"].as_array().unwrap().iter().find(|p| p["id"] == "peso").unwrap().clone();
+    assert_eq!((&peso["tipo"], &peso["unidade"]), (&json!("numero"), &json!("kg")));
+}

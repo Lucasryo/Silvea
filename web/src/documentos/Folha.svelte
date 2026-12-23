@@ -4,7 +4,7 @@
   import { diaCheio, horaDe, partes } from '../nucleo/tempo';
   import type { Clinica, Documento } from '../nucleo/tipos';
   import Logo from '../pecas/Logo.svelte';
-  import { chave, exemplo, fixo, pedacos } from './texto';
+  import { chave, exemplo, fixo, naHora, pedacos } from './texto';
 
   /**
    * A folha é o formulário: o que falta é uma lacuna no próprio texto, e quem escreve já vê como sai no papel.
@@ -23,6 +23,8 @@
   const { d, clinica, base, titulo, campos = {}, sozinhos = {}, onresponde, papel = false }: Props = $props();
   const rascunho = $derived(d.situacao === 'rascunho');
   const dia = $derived(d.emitido_em ? partes(d.emitido_em, sessao.fuso).dia : sessao.hoje);
+  /** Animal não assina: embaixo da linha vai o nome do tutor, quando se sabe. */
+  const assinante = $derived(d.paciente_assinatura?.nome ?? (pal.dono === pal.um ? (d.paciente.nome_social ?? d.paciente.nome) : sozinhos['nome do tutor']));
   const valor = (c: string): string => campos[chave(c)] ?? sozinhos[chave(c)] ?? '';
 </script>
 
@@ -31,7 +33,7 @@
   <h2>{titulo}</h2>
   {#if rascunho}
     <p class="texto">
-      {#each pedacos(base) as p, i (i)}{#if 't' in p}{p.t}{:else if fixo(p.campo) || !onresponde}{#key valor(p.campo)}<span class={valor(p.campo) ? 'auto' : 'falta'}>{valor(p.campo) || p.campo}</span>{/key}{:else}{const v = $derived(valor(p.campo))}<span class={['lacuna', { cheia: v }]}><i aria-hidden="true">{v || exemplo(p.campo)}&#8203;</i><textarea id="campo-{chave(p.campo)}" rows="1" aria-label={p.campo} placeholder={exemplo(p.campo)} maxlength="2000" value={v} oninput={(e) => onresponde(p.campo, e.currentTarget.value)}></textarea></span>{/if}{/each}
+      {#each pedacos(base) as p, i (i)}{#if 't' in p}{p.t}{:else if !onresponde || (fixo(p.campo) && (!naHora(p.campo) || sozinhos[chave(p.campo)]))}{#key valor(p.campo)}<span class={valor(p.campo) ? 'auto' : 'falta'}>{valor(p.campo) || p.campo}</span>{/key}{:else}{const v = $derived(valor(p.campo))}<span class={['lacuna', { cheia: v }]}><i aria-hidden="true">{v || exemplo(p.campo)}&#8203;</i><textarea id="campo-{chave(p.campo)}" rows="1" aria-label={p.campo} placeholder={exemplo(p.campo)} maxlength="2000" value={v} oninput={(e) => onresponde(p.campo, e.currentTarget.value)}></textarea></span>{/if}{/each}
     </p>
   {:else}<p class="texto">{d.texto}</p>{/if}
   <footer>
@@ -41,7 +43,7 @@
     {#if d.assina === 'paciente' || d.assina === 'os_dois'}
       <div class="ass">
         {#if d.paciente_assinatura?.traco}<svg viewBox="0 0 320 120" aria-label="Assinatura de {d.paciente_assinatura.nome}" role="img"><path d={d.paciente_assinatura.traco} /></svg>{/if}
-        <b>{d.paciente_assinatura?.nome ?? d.paciente.nome_social ?? d.paciente.nome}</b><span>{d.paciente_assinou_em ? `${pal.Dono}, em ${diaCheio(partes(d.paciente_assinou_em, sessao.fuso).dia)} às ${horaDe(d.paciente_assinou_em, sessao.fuso)}` : pal.Dono}</span>
+        {#if assinante}<b>{assinante}</b>{/if}<span>{d.paciente_assinou_em ? `${pal.Dono}, em ${diaCheio(partes(d.paciente_assinou_em, sessao.fuso).dia)} às ${horaDe(d.paciente_assinou_em, sessao.fuso)}` : pal.Dono}</span>
       </div>
     {/if}
   </footer>

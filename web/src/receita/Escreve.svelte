@@ -1,7 +1,6 @@
 <script lang="ts">
   import { pal } from '../areas/palavras.svelte';
   import { onMount, untrack } from 'svelte';
-  import PopAlergia from '../atendimento/PopAlergia.svelte';
   import { alergiaContada, atendimento, linhaDe, respostasDe } from '../atendimento/linha';
   import { passos } from '../desfazer/passos.svelte';
   import { le, recado } from '../nucleo/api';
@@ -29,13 +28,18 @@
   import Papel from './Papel.svelte';
   import Remedio from './Remedio.svelte';
 
-  const { inicial }: { inicial: Receita } = $props();
+  interface Folha { onmudou: () => void; onsai: () => void; onnova: (() => void) | undefined }
+  /** `folha`: a receita escrita dentro da consulta, que já mostra de quem é e a alergia. */
+  const { inicial, folha }: { inicial: Receita; folha?: Folha | undefined } = $props();
   // svelte-ignore state_referenced_locally
   const r = new Receituario(inicial);
   const p = $derived(r.dados.paciente);
   const nome = $derived(p.nome_social ?? p.nome);
   const clinica = $derived(sessao.clinica!);
   const situacao = $derived(r.dados.situacao);
+  $effect(() => {
+    if (situacao !== inicial.situacao) untrack(() => folha?.onmudou());
+  });
   let aberto = $state<string | null>(null);
   let alergias = $state.raw<Alergia[] | null>(null);
   let perguntada = $state.raw<Perguntada | null>(null);
@@ -95,7 +99,7 @@
   const prontas = $derived(folhasProntas(r.dados));
   const digital = $derived(prontas.length > 0 && (r.dados.folhas ?? []).every((f) => f.tipo === 'notificacao' || f.papel?.digital));
   const controlado = $derived(r.linhas.some((x) => (x.folha ?? x.tipo) === 'controlado'));
-  const volta = (): void => rota.vai(r.dados.atendimento_id ? `/atendimento/${r.dados.atendimento_id}` : '/receita', true);
+  const volta = (): void => folha ? folha.onsai() : rota.vai(r.dados.atendimento_id ? `/atendimento/${r.dados.atendimento_id}` : '/receita', true);
   async function descarta(fechaPop: () => void): Promise<void> {
     try {
       await r.descarta();
@@ -111,8 +115,8 @@
 
 <svelte:window onbeforeunload={(e) => r.pendente && e.preventDefault()} onpagehide={() => r.despede()} ononline={() => r.acorda()} />
 
-<div class="pagina sem-papel">
-  <header class="linha larga quebra">
+<div class={[folha ? 'folha' : 'pagina', 'sem-papel']}>
+  {#if !folha}<header class="linha larga quebra">
     <div>
       <h1>Receita de <Pessoa id={p.id} {nome} /></h1>
       <p class="linha quebra sub"><span>{[anos(idade(p.nascimento, sessao.hoje)), `com ${r.dados.profissional.nome}`].filter(Boolean).join(', ')}</span>{#if situacao === 'rascunho'}<span class="etiqueta">Rascunho</span>{:else if situacao === 'assinada'}<span class="etiqueta feito">Assinada {quando ? `${diaFalado(quando.dia, sessao.hoje)}, ${horaDe(r.dados.assinada_em!, sessao.fuso)}` : ''}</span>{:else}<span class="etiqueta critico">Cancelada</span>{/if}</p>
@@ -120,7 +124,7 @@
     {#if alergias}
       <button class={['cartao carta alergia sobe', { tem: alergias.length || contada }]} onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}><Icone nome={alergias.length || contada ? 'alerta' : perguntada ? 'certo' : 'duvida'} /><span><b>{alergias.length ? `Alergia a ${alergias.map((a) => a.substancia.toLowerCase()).join(', ')}` : perguntada ? 'Diz não ter alergia' : 'Sem alergia no registro'}</b><small>{contada ? `Contou alergia a ${contada}. Toque para conferir` : alergias.length ? 'Confiro cada remédio com ela' : perguntada ? naoTem(perguntada) : 'Pergunte, e toque para guardar'}</small></span></button>
     {/if}
-  </header>
+  </header>{/if}
 
   {#if situacao === 'cancelada'}<p class="cancelada">Cancelada: {r.dados.cancelada_motivo}. Fica no histórico e não vale mais.</p>{/if}
 
@@ -187,7 +191,8 @@
         <p class={['miudo', { aviso: porQueAMao(r.dados.aviso_certificado) }]}>{porQueAMao(r.dados.aviso_certificado) || (digital ? 'Assinada com o seu certificado digital. A farmácia confere pelo código do papel.' : 'O papel sai com a linha para assinar à mão.')}{controlado && !digital ? ' O controlado sai em folha separada, com as vias que a farmácia pede.' : ''}</p>
       {/if}
       <div class="linha quebra">
-        {#if r.dados.atendimento_id}<button class="bt cresce" onclick={volta}><Icone nome="esq" />Voltar ao atendimento</button>{/if}
+        {#if folha}{#if !r.minha && folha.onnova}<button class="bt cresce" onclick={folha.onnova}>Outra receita</button>{/if}
+        {:else if r.dados.atendimento_id}<button class="bt cresce" onclick={volta}><Icone nome="esq" />Voltar ao atendimento</button>{/if}
         {#if r.minha}<button class="bt solto" onclick={(e) => (pop = { q: 'descarta', de: origemDe(e) })}>Descartar</button>
         {:else if situacao === 'assinada' && r.dados.profissional.id === sessao.eu?.usuario.profissional_id}<button class="bt critico" onclick={(e) => (pop = { q: 'cancela', de: origemDe(e) })}>Cancelar receita</button>{/if}
       </div>
@@ -197,7 +202,7 @@
 
 {#if pop?.q === 'papel'}{const de = $derived(pop.de)}{#await import('../papel/VerPapel.svelte') then { default: VerPapel }}<VerPapel titulo="Receita de {nome}" folhas={prontas} {de} onfecha={() => (pop = null)} />{/await}
 {:else if pop?.q === 'alergia'}
-  <PopAlergia paciente={p.id} alergias={alergias ?? []} {perguntada} substancia={contada ?? ''} de={pop.de} leitura={!sessao.pode('EditarProntuario')} onfecha={fecha} onmuda={async () => { await lerAlergias(); await r.recarrega(); }} />
+  {#await import('../atendimento/PopAlergia.svelte') then { default: PopAlergia }}<PopAlergia paciente={p.id} alergias={alergias ?? []} {perguntada} substancia={contada ?? ''} de={pop.de} leitura={!sessao.pode('EditarProntuario')} onfecha={fecha} onmuda={async () => { await lerAlergias(); await r.recarrega(); }} />{/await}
 {:else if pop?.q === 'troca'}
   <!-- svelte-ignore state_referenced_locally -->
   {const k = pop.k}
@@ -253,7 +258,8 @@
     gap: 8px;
     margin-top: 12px;
   }
-  .pagina {
+  .pagina,
+  .folha {
     display: grid;
     gap: 16px;
     align-content: start;

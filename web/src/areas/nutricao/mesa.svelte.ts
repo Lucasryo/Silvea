@@ -57,7 +57,8 @@ export class Mesa {
   #indo: Promise<void> | null = null;
   #vez = 0;
 
-  constructor(id: Id) {
+  /** `solto`: a mesa não se guarda sozinha. Quem usa decide a hora, no botão. */
+  constructor(id: Id, readonly solto = false) {
     this.id = id;
   }
   async busca(): Promise<void> {
@@ -90,6 +91,7 @@ export class Mesa {
     f();
     this.#vez++;
     this.estado = 'esperando';
+    if (this.solto) return;
     clearTimeout(this.#t);
     this.#t = setTimeout(() => void this.guarda(), 700);
   }
@@ -131,6 +133,7 @@ export class Mesa {
   }
   /** Guarda o rascunho inteiro. Se a pessoa mexeu enquanto ia, o que ela escreveu fica e vai de novo. */
   async guarda(): Promise<void> {
+    if (this.solto) return;
     clearTimeout(this.#t);
     if (this.#indo) {
       await this.#indo;

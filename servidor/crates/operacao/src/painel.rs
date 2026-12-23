@@ -210,7 +210,9 @@ pub async fn painel(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Pain
            case when $5 then (select coalesce(json_agg(o), '[]') from ( \
               select o.id, o.titulo, coalesce(p.nome_social, p.nome) as paciente, o.visto_em is not null as visto, \
                      coalesce(floor(extract(epoch from now() - o.enviado_em) / 86400), 0)::bigint as dias \
-              from (select * from orcamentos where situacao = 'enviado' and chamar_em <= (now() at time zone $1)::date \
+              from (select * from orcamentos q where situacao = 'enviado' and chamar_em <= (now() at time zone $1)::date \
+                      and not exists (select 1 from pacientes_ficha f where f.clinica_id = q.clinica_id \
+                                        and f.paciente_id = q.paciente_id and f.falecido_em is not null) \
                     order by chamar_em, id limit 3) o \
               join pacientes p on p.clinica_id = o.clinica_id and p.id = o.paciente_id) o) end as orcamentos, \
            (select coalesce(json_agg(a), '[]') from (select tipo, count(*) as quantos from avisos_paciente \
