@@ -11,7 +11,7 @@
   import { FUSO } from './dados';
 
   /** Um recado no alto da tela de quem está usando. Embaixo do texto já se vê como a clínica vai ler. */
-  interface Props { casas: ClinicaDaPlataforma[]; para?: Id | null; de: Origem; onfecha: () => void }
+  interface Props { casas: ClinicaDaPlataforma[]; para?: Id | null; de?: Origem | undefined; onfecha: () => void }
   const { casas, para = null, de, onfecha }: Props = $props();
   interface Recado { id: Id; texto: string; de: Instante; ate: Instante; valendo: boolean; clinica: { id: Id; nome: string } | null }
   const hoje = partes(Date.now(), FUSO).dia;

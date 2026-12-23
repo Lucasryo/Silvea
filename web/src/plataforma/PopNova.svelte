@@ -10,7 +10,7 @@
   import EscolhePlano from './EscolhePlano.svelte';
 
   /** Uma clínica nova em uma tela só. O endereço nasce do nome, e o convite se escreve ao lado. */
-  const { planos, de, onfecha, onmudou }: { planos: Plano[]; de: Origem; onfecha: () => void; onmudou: (c: ClinicaDaPlataforma) => void } = $props();
+  const { planos, de, onfecha, onmudou }: { planos: Plano[]; de?: Origem | undefined; onfecha: () => void; onmudou: (c: ClinicaDaPlataforma) => void } = $props();
   const id = uuid7();
   let nome = $state('');
   let meu = $state<string | null>(null);

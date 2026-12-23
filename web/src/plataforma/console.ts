@@ -51,7 +51,7 @@ export function comSegundo(t: Instante): string {
   return `${horaDe(t, FUSO)}:${doisZeros(d.getUTCSeconds())}`;
 }
 /** O código que a pessoa lê para nós: os oito primeiros do número do pedido. */
-export const codigoDe = (id: string): string => `${id.slice(0, 4)}-${id.slice(4, 8)}`.toUpperCase();
+export const codigoDe = (id: string): string => id.replaceAll('-', '').slice(0, 8).replace(/^(.{4})/, '$1-').toUpperCase();
 
 export type NivelRegistro = 'erro' | 'lotado' | 'recusado' | 'lento' | 'aviso' | 'normal';
 export const NIVEIS: { v: NivelRegistro; t: string; um: string }[] = [

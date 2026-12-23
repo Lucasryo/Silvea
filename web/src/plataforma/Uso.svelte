@@ -6,6 +6,7 @@
   import { plural, semAcento } from '../nucleo/texto';
   import type { Dia, Id } from '../nucleo/tipos';
   import Acha from '../pecas/novas/Acha.svelte';
+  import Abas from '../pecas/novas/Abas.svelte';
   import Faixa from '../pecas/novas/Faixa.svelte';
   import { naLinha } from '../pecas/novas/linha';
   import Osso from '../pecas/novas/Osso.svelte';
@@ -44,7 +45,7 @@
   const leva = (): Promise<void> => exporta('uso', {}).catch((e: unknown) => avisos.ruim(recado(e)));
 </script>
 
-<Faixa><Acha nome="Procurar clínica" dica="Nome da clínica" bind:valor={acha} /><span class="cresce"></span><Segmento nome="Ordem" opcoes={[{ v: 'usa', t: 'Mais usam' }, { v: 'cai', t: 'Mais caíram' }, { v: 'parada', t: 'Paradas' }, { v: 'cheia', t: 'Plano cheio' }]} valor={ordem} onmuda={(o) => (ordem = o)} /><button class="bt" onclick={leva}>Baixar planilha</button></Faixa>
+<Faixa><Abas nome="Saúde e uso" opcoes={[{ v: 'saude', t: 'Saúde' }, { v: 'uso', t: 'Uso' }]} valor="uso" onmuda={(x) => (location.hash = x)} naFaixa /><Acha nome="Procurar clínica" dica="Nome da clínica" bind:valor={acha} /><span class="cresce"></span><Segmento nome="Ordem" opcoes={[{ v: 'usa', t: 'Mais usam' }, { v: 'cai', t: 'Mais caíram' }, { v: 'parada', t: 'Paradas' }, { v: 'cheia', t: 'Plano cheio' }]} valor={ordem} onmuda={(o) => (ordem = o)} /><button class="bt" onclick={leva}>Baixar planilha</button></Faixa>
 <div class="pagina-p tudo">
   {#if erro}<p class="erro" role="alert">{erro} <button class="bt link" onclick={olha}>Tentar de novo</button></p>{/if}
   {#if !v}{#if !erro}<Osso n={8} />{/if}

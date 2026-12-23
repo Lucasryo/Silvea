@@ -1,7 +1,7 @@
 import type { ClinicaDaPlataforma, Plano, RegistroPlataforma, SituacaoClinica } from '../gestao/tipos';
 import { pede } from '../nucleo/api';
 import { reais } from '../nucleo/dinheiro';
-import { diaCurto, MESES, partes } from '../nucleo/tempo';
+import { diaCheio, diaCurto, MESES, partes } from '../nucleo/tempo';
 import { lista, plural, primeiro, semAcento } from '../nucleo/texto';
 import { contaAlcance } from './recursos';
 
@@ -54,6 +54,8 @@ export const slugDe = (nome: string): string => semAcento(nome).replace(/^(clini
 export const enderecoDe = (slug: string): string => `${slug}.${location.host.replace(/^painel\./, '')}`;
 export const linkDe = (slug: string): string => `${location.protocol}//${enderecoDe(slug)}`;
 export type Mudanca = Partial<{ plano: string; situacao: SituacaoClinica; passo: number; area: string; responsavel: string; aviso: string; telefone: string; email: string; valor: number; dia_vence: number }>;
+/** Grava uma mudança na clínica e deixa o Desfazer. Falso quando o servidor recusou. */
+export type Vai = (m: Mudanca, texto: string, volta: Mudanca) => Promise<boolean>;
 export const muda = (c: ClinicaDaPlataforma, m: Mudanca): Promise<ClinicaDaPlataforma> => pede('PATCH', `/plataforma/clinicas/${c.id}`, { versao: c.versao, ...m }, { repete: false });
 
 interface Foto { plano?: string; situacao?: SituacaoClinica; passo?: number; aviso?: string | null; valor?: number | null; dia_vence?: number }
@@ -108,6 +110,12 @@ export function conta(r: RegistroPlataforma, planos: Plano[]): string {
 const LIDAS: Record<string, string> = { metricas: 'medidas', auditoria: 'auditoria', erros: 'erros', clinicas: 'clínicas' };
 const PLANILHA: Record<string, string> = { auditoria: 'a auditoria', registros: 'os registros', uso: 'o uso das clínicas' };
 const NOME_DO_PAPEL: Record<string, string> = { dono: 'dono', operacao: 'operação', atendimento: 'atendimento', financeiro: 'financeiro', leitura: 'leitura' };
+const ETAPAS: Record<string, string> = { dados: 'dados da clínica', modulos: 'módulos escolhidos', migracao: 'dados do sistema antigo', equipe: 'equipe dentro', primeiro_dia: 'primeiro dia acompanhado' };
+function contaChegada(x: Record<string, unknown>): string {
+  const [de, para] = [x.de, x.para] as { etapa?: string; quem?: string | null }[];
+  if (de?.quem !== para?.quem) return para?.quem ? `pôs ${para.quem} para cuidar da chegada` : 'deixou a chegada sem ninguém cuidando';
+  return `levou a chegada para ${ETAPAS[para?.etapa ?? ''] ?? 'outra etapa'}`;
+}
 /** O que a equipe faz para cuidar do sistema: erros, alertas, chaves, papéis e o que saiu daqui. */
 function daCasa(acao: string, x: Record<string, unknown>): string | null {
   const [nome, titulo] = [String(x.nome ?? ''), String(x.titulo ?? '')];
@@ -139,6 +147,23 @@ function daCasa(acao: string, x: Record<string, unknown>): string | null {
       const l = x.limite as number;
       return l < 0 ? `voltou a regra ${nome} ao padrão` : `mudou a regra ${nome} para ${l}${x.unidade === '%' ? '%' : ` ${x.unidade}`}`;
     }
+    case 'deu_desconto': return `deu ${reais(x.valor as number)} de desconto por mês, até ${diaCheio(x.ate as string)}: ${x.motivo}`;
+    case 'tirou_desconto': return `tirou o desconto de ${reais(x.valor as number)}`;
+    case 'pos_gasto': return `lançou o gasto ${nome}, ${reais(x.valor as number)}`;
+    case 'mudou_gasto': return `mudou o gasto ${nome}`;
+    case 'tirou_gasto': return `${x.parou ? 'parou de contar' : 'tirou'} o gasto ${nome}`;
+    case 'mudou_chegada': return contaChegada(x);
+    case 'mudou_chamado': return `mudou o chamado ${x.n}`;
+    case 'respondeu_chamado': return `respondeu o chamado ${x.n}`;
+    case 'anotou_chamado': return `anotou no chamado ${x.n}`;
+    case 'pos_tarefa': return `anotou a tarefa: ${x.texto}`;
+    case 'mudou_tarefa': return `${x.feita === true ? 'terminou' : x.feita === false ? 'abriu de novo' : 'mudou'} a tarefa: ${x.texto}`;
+    case 'tirou_tarefa': return `tirou a tarefa: ${x.texto}`;
+    case 'mudou_limites_do_plano': return `mudou os limites do plano ${nome}`;
+    case 'mudou_limites_da_clinica': return 'combinou outros limites com a clínica';
+    case 'parou_ligacao': return `parou ${nome} em todas as clínicas: ${x.motivo}`;
+    case 'voltou_ligacao': return `voltou ${nome} em todas as clínicas`;
+    case 'mudou_provedor': return `${x.ligado ? 'mudou' : 'desligou'} o correio dos avisos`;
     default: return null;
   }
 }

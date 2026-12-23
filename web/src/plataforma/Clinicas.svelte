@@ -23,8 +23,16 @@
   type Aba = 'todas' | 'pedem' | 'chegando' | 'fora';
   let aba = $state<Aba>('todas');
   let busca = $state('');
-  // svelte-ignore state_referenced_locally
-  let pop = $state.raw<{ q: 'nova' | 'avisa' | Id; de?: Origem } | null>(abre ? { q: abre } : null);
+  let pop = $state.raw<{ q: 'nova' | 'avisa' | Id; de?: Origem } | null>(null);
+  /** O endereço abre a ficha, e a parte dela: `clinicas/<id>/limites`. */
+  const parte = $derived(abre?.split('/')[1] ?? null);
+  $effect(() => {
+    if (abre) pop = { q: abre.split('/')[0]! };
+  });
+  function fecha(): void {
+    pop = null;
+    if (abre) location.replace('#clinicas');
+  }
   const planoDe = (c: ClinicaDaPlataforma): Plano | undefined => planos.find((p) => p.id === c.plano.id);
   const linhas = $derived(casas.map((c) => ({ c, p: planoDe(c), s: saude(c, planoDe(c)?.usuarios_ate ?? null, agora) })).sort((a, b) => pior(a.s, b.s) || a.c.nome.localeCompare(b.c.nome, 'pt-BR')));
   type Linha = (typeof linhas)[number];
@@ -83,9 +91,9 @@
   {:else}<Vazio titulo={aba === 'pedem' ? 'Ninguém precisa de você agora' : aba === 'chegando' ? 'Nenhuma clínica chegando' : 'Nenhuma clínica parada'} texto={aba === 'pedem' ? 'Aparece aqui quem parou de entrar, quem encheu o plano e quem você marcou para acompanhar.' : ''} />{/if}
 </div>
 
-{#if pop?.q === 'nova'}{#await import('./PopNova.svelte') then { default: PopNova }}<PopNova {planos} de={pop!.de!} onfecha={() => (pop = null)} {onmudou} />{/await}
-{:else if pop?.q === 'avisa'}{#await import('./PopAviso.svelte') then { default: PopAviso }}<PopAviso {casas} de={pop!.de!} onfecha={() => (pop = null)} />{/await}
-{:else if pop && aberta}{#await import('./PopClinica.svelte') then { default: PopClinica }}<PopClinica c={aberta!} {planos} de={pop!.de} onfecha={() => (pop = null)} {faz} {passo} {onmudou} onmexeu={onvelha} />{/await}{/if}
+{#if pop?.q === 'nova'}{#await import('./PopNova.svelte') then { default: PopNova }}<PopNova {planos} de={pop!.de} onfecha={fecha} {onmudou} />{/await}
+{:else if pop?.q === 'avisa'}{#await import('./PopAviso.svelte') then { default: PopAviso }}<PopAviso {casas} de={pop!.de} onfecha={fecha} />{/await}
+{:else if pop && aberta}{#await import('./PopClinica.svelte') then { default: PopClinica }}<PopClinica c={aberta!} {planos} {parte} de={pop!.de} onfecha={fecha} {faz} {passo} {onmudou} onmexeu={onvelha} />{/await}{/if}
 
 <style>
   small {
