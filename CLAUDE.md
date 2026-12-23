@@ -92,7 +92,7 @@ Dia: segunda, 21/12/2026, 10:20. Equipe: Dra. Marina Falcão, Dr. Davi Arantes, 
 As telas do produto estão em `web/src`, todas no visual de `docs/IDENTIDADE.md`. O que entrou em cada onda e o que depende de contrato está em `docs/PLANO.md`; o que cada recurso faz, em `docs/PRODUTO.md`.
 
 ## Próximos passos
-1. Pôr no ar: `entrega/instala.sh` faz tudo numa máquina nova (https, cópia contínua, vigia), e `entrega/ensaio.sh` prova do zero. Falta servidor, domínio com `*.`, depósito das cópias em outra empresa e levar o ramo para a `main`, que é o que publica a imagem.
+1. Pôr no ar: `entrega/instala.sh` faz tudo numa máquina nova (https, cópia contínua, vigia), e `entrega/ensaio.sh` prova do zero. A `main` publica a imagem do sistema e a do banco sozinha, depois dos testes (primeira vez em 23/12/2026). Falta servidor, domínio com `*.` e depósito das cópias em outra empresa.
 2. Conferir com o mundo de fora: certificado A1 real no validador do ITI, uma nota no ambiente de teste do governo, uma chave Pix real, impressora de folha e de bobina.
 3. Leitura de profissional de saúde e de advogado: alergias, modelos de documento, termos, contrato do plano, licença CompartilhaIgual dos modelos em 3D e registro da marca.
 4. Contratos: WhatsApp oficial, aviso automático de Pix, IA e transcrição, convênio (TISS).
