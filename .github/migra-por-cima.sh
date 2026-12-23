@@ -11,6 +11,12 @@ if ! git cat-file -e "${ANTES:-nada}^{commit}" 2>/dev/null; then
   exit 0
 fi
 
+# O primeiro envio do produto para a main vem por cima do protótipo, que não tinha banco.
+if [ -z "$(git ls-tree "$ANTES" -- banco/migracoes)" ]; then
+  echo "::notice::O commit de antes não tinha banco. Não há o que subir por cima."
+  exit 0
+fi
+
 # banco/no-ar guarda o número da última migração que já foi para um servidor. Dali para trás, nada muda.
 no_ar=$(cat banco/no-ar)
 editou_fora_do_ar=nao
