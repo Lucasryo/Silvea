@@ -317,9 +317,13 @@ struct Falta {
     proxima_em: Date,
 }
 
-/// Quem tem dose para tomar até o dia, com o recado pronto. Com `de`, os atrasados de antes dele ficam fora. Sai da lista quem já tomou outra dose da mesma vacina
-/// depois, quem morreu e o cadastro que foi juntado em outro.
-pub async fn vencendo(State(app): State<App>, Quem(s): Quem, Busca(q): Busca<Janela>) -> Resposta<Json<Value>> {
+/// Quem tem dose para tomar até o dia, com o recado pronto. Com `de`, os atrasados de antes dele ficam fora. Sai da
+/// lista quem já tomou outra dose da mesma vacina depois, quem morreu e o cadastro que foi juntado em outro.
+pub async fn vencendo(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Busca(q): Busca<Janela>,
+) -> Resposta<Json<Value>> {
     s.exige(Permissao::VerFichaPaciente)?;
     app.exige_modulo(&s, MODULO).await?;
     // O `date` do Postgres começa depois do `Date::MIN` daqui.

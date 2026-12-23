@@ -139,7 +139,7 @@ pub const AREAS: &[AreaDaSaude] = &[
     AreaDaSaude { palavras: BICHO, ..a("veterinaria", "Veterinária", "Animais e tutores, vacinas, dose por peso e internação.", &["CRMV"], &["veterinaria", "vacinas", "internacao", "cirurgia_animal", "fotos_comparadas", "para_casa", "modelos_especialidade"], DA_VETERINARIA) },
     a("psicologia", "Psicologia", "Sessões, escalas e a anotação que só o autor abre.", &["CRP"], &["sessoes_fisio", "nota_sigilosa", "mapa_relacoes", "para_casa", "modelos_especialidade"], DA_PSICOLOGIA),
     a("fisioterapia", "Fisioterapia", "Sessões contadas, dor, amplitude e força no tempo.", &["CREFITO"], &["sessoes_fisio", "fotos_comparadas", "para_casa", "modelos_especialidade"], DA_FISIOTERAPIA),
-    a("fono", "Fonoaudiologia", "Sessões, fala e deglutição no tempo.", &["CRFA"], &["sessoes_fisio", "para_casa", "modelos_especialidade"], DA_FONO),
+    a("fono", "Fonoaudiologia", "Sessões, fala e deglutição no tempo.", &["CREFONO", "CRFA"], &["sessoes_fisio", "para_casa", "modelos_especialidade"], DA_FONO),
     a("terapia_ocupacional", "Terapia ocupacional", "Sessões e atividades do dia no tempo.", &["CREFITO"], &["sessoes_fisio", "para_casa", "modelos_especialidade"], DA_TERAPIA_OCUPACIONAL),
     a("estetica", "Estética", "Mapa de aplicação com lote, sessões e pele no tempo.", &["CRBM", "CRF"], &["mapa_aplicacao", "sessoes_fisio", "fotos_comparadas", "para_casa", "modelos_especialidade"], DA_ESTETICA),
     a("podologia", "Podologia", "A ficha do pé e as sessões.", &[], &["sessoes_fisio", "mapa_pe", "fotos_comparadas", "para_casa", "modelos_especialidade"], DA_PODOLOGIA),
@@ -295,6 +295,36 @@ mod testes {
         assert_eq!(da(None, Some("CREFITO 3"), &duas), "fisioterapia");
         assert_eq!(da(Some("terapia_ocupacional"), Some("CREFITO 3"), &duas), "terapia_ocupacional");
         assert_eq!(da(Some("estetica"), Some("CREFITO 3"), &duas), "fisioterapia");
+    }
+
+    /// As siglas que a ficha oferece, em `web/src/cadastro/campos.ts` e `cadastro/src/fichas.rs`, com todas as áreas
+    /// na clínica: cada uma leva à profissão dela, e a que não é de nenhuma não inventa.
+    #[test]
+    fn cada_sigla_da_ficha_leva_a_area_dela() {
+        let casa: Vec<String> = AREAS.iter().map(|a| a.id.to_owned()).collect();
+        for (sigla, area) in [
+            ("CRM", Some("medica")),
+            ("COREN", Some("medica")),
+            ("CRO", Some("odonto")),
+            ("CRN", Some("nutricao")),
+            ("CRMV", Some("veterinaria")),
+            ("CRP", Some("psicologia")),
+            // Serve também à terapia ocupacional: com as duas, vale a ordem da clínica ou o que a gerência disser.
+            ("CREFITO", Some("fisioterapia")),
+            ("CREFONO", Some("fono")),
+            ("CRFa", Some("fono")),
+            ("CRBM", Some("estetica")),
+            ("CRF", Some("estetica")),
+            ("CREF", None),
+            ("CRESS", None),
+            ("CRTR", None),
+        ] {
+            for registro in [sigla.to_owned(), format!("{sigla} 12345 SP"), format!("{sigla}-2/12345")] {
+                assert_eq!(reconhece(None, Some(&registro), &casa).map(|a| a.id), area, "{registro}");
+            }
+        }
+        // Quem usa a primeira sigla da área como sugestão recebe uma que a ficha aceita.
+        assert_eq!(acha("fono").map(|a| a.conselho[0]), Some("CREFONO"));
     }
 
     #[test]

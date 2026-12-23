@@ -25,6 +25,7 @@
   import Fechar from '../painel/Fechar.svelte';
   import type PopFecha from '../painel/PopFecha.svelte';
   import MeuDia from '../painel/MeuDia.svelte';
+  import { pal } from '../areas/palavras.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import PopLink from '../pecas/PopLink.svelte';
   import Vazio from '../pecas/Vazio.svelte';
@@ -112,10 +113,10 @@
         <div class="pilha"><MeuDia onabre={horario} />{#if sessao.pode('VerProntuario')}{#await import('../painel/Antes.svelte') then { default: Antes }}<Antes {meu} />{:catch}{''}{/await}{/if}</div>
         <div class="pilha">{#if sessao.pode('Prescrever')}<Assinar />{/if}{@render daArea()}{@render decide()}
           <!-- A dona que também atende: o consultório de um lado, a casa do outro. -->
-          {#if sessao.pode('VerFinanceiro')}<Dinheiro />{/if}{#if sessao.pode('VerIndicadores')}<Clinica v={p.na_clinica} {veio} onabre={horario} />{#if sessao.pode('EditarAgenda')}<Fechar onabre={fechar} />{/if}<Balanco />{/if}{@render anota()}</div>
+          {#if sessao.pode('VerFinanceiro')}<Dinheiro />{/if}{#if sessao.pode('VerIndicadores')}{#if !pal.sozinho}<Clinica v={p.na_clinica} {veio} onabre={horario} />{/if}{#if sessao.pode('EditarAgenda')}<Fechar onabre={fechar} />{/if}<Balanco />{/if}{@render anota()}</div>
       {:else}
         <div class="pilha">{@render decide()}</div>
-        <div class="pilha">{@render daArea()}<Clinica v={p.na_clinica} {veio} onabre={horario} />{#if sessao.pode('EditarAgenda')}<Fechar onabre={fechar} />{/if}{#if sessao.pode('VerIndicadores')}<Balanco />{/if}{@render anota()}</div>
+        <div class="pilha">{@render daArea()}{#if !pal.sozinho}<Clinica v={p.na_clinica} {veio} onabre={horario} />{/if}{#if sessao.pode('EditarAgenda')}<Fechar onabre={fechar} />{/if}{#if sessao.pode('VerIndicadores')}<Balanco />{/if}{@render anota()}</div>
       {/if}
     </div>
   {:else if f.erro}<Vazio titulo="Não deu para ver o dia" texto={f.erro}><button class="bt tinta" onclick={f.busca}>Tentar de novo</button></Vazio>{/if}

@@ -94,13 +94,15 @@ export class Vivo {
       if (!a) return this.av ? 'Nada medido ainda' : '';
       const f = this.fichas.find((x) => x.id === a.ficha);
       const antes = this.av!.find((x) => x.ficha === a.ficha && x.id !== a.id);
-      return [f && resumoDaFicha(f, a, antes), quando(a.quando)].filter(Boolean).join(', ');
+      const r = f ? resumoDaFicha(f, a, antes) : '';
+      // Cabe em uma linha: quando o número já diz o quanto mudou, a data fica para dentro da parte.
+      return r.includes(',') && /(mais|menos) \S+$/.test(r) ? r : [r, quando(a.quando)].filter(Boolean).join(', ');
     }
     if (p.id === 'plano') {
       const x = this.plano;
       return !this.planos ? '' : !x ? 'Nenhum ainda' : [x.kcal ? `${escreve(x.kcal, 0)} kcal` : '', { valendo: 'valendo', rascunho: 'rascunho', encerrado: 'encerrado', modelo: '' }[x.situacao]].filter(Boolean).join(', ');
     }
-    if (p.id === 'entrega') return !this.planos ? '' : this.planos.some((x) => x.situacao === 'valendo') ? 'Compras, papel e celular' : 'Depois do plano';
+    if (p.id === 'entrega') return !this.planos ? '' : this.planos.some((x) => x.situacao === 'valendo') ? 'Compras e papel' : 'Depois do plano';
     if (p.id === 'tratamento') {
       const t = this.trat?.find((x) => x.situacao === 'andando');
       return !this.trat ? '' : t ? `${naVez(t, this.atendimento)} de ${t.total}, ${t.nome.toLowerCase()}` : 'Nenhum andando';
@@ -119,7 +121,7 @@ export class Vivo {
     }
     if (p.id === 'casa') {
       const x = this.casa?.find((y) => y.situacao === 'andando');
-      return !this.casa ? '' : x ? `Fez ${x.resumo.feitos_7d} de ${x.resumo.esperados_7d} na semana` : 'Nada passado ainda';
+      return !this.casa ? '' : x ? `${x.resumo.feitos_7d} de ${x.resumo.esperados_7d} na semana` : 'Nada passado ainda';
     }
     if (p.id === 'ontem') {
       const x = this.dias?.[0];

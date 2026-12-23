@@ -110,13 +110,13 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem, Busca(q): Busca<Procur
         (p, ate)
     };
     let mut l: Vec<Tutor> = sqlx::query_as(LISTA)
-    .bind(s.clinica.id)
-    .bind(de)
-    .bind(ate)
-    .bind(b)
-    .bind(q.cursor)
-    .fetch_all(&mut *tx)
-    .await?;
+        .bind(s.clinica.id)
+        .bind(de)
+        .bind(ate)
+        .bind(b)
+        .bind(q.cursor)
+        .fetch_all(&mut *tx)
+        .await?;
     tx.commit().await?;
     let tem_mais = l.len() > PAGINA;
     l.truncate(PAGINA);
