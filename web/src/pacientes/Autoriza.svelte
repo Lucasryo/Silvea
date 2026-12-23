@@ -6,7 +6,6 @@
   import { uuid7 } from '../nucleo/id';
   import { sessao } from '../nucleo/sessao.svelte';
   import { diaCheio, partes } from '../nucleo/tempo';
-  import { primeiro } from '../nucleo/texto';
   import type { Id } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
@@ -14,7 +13,7 @@
   import { AUTORIZA } from './diz';
 
   /** O que a pessoa autorizou. Sem resposta não é sim, e a tela diz isso com todas as letras. */
-  const { paciente, nome }: { paciente: Id; nome: string } = $props();
+  const { paciente }: { paciente: Id } = $props();
   let c = $state.raw<Consentimentos | null>(null);
   let falhou = $state('');
   let pop = $state.raw<{ q: (typeof AUTORIZA)[number]; de: Origem } | null>(null);
@@ -61,7 +60,7 @@
       <div class="pilha">
         <p class="fala">{pop!.q.pergunta}</p>
         {#if pode}
-          <div class="como" role="radiogroup" aria-label="Como {primeiro(nome)} respondeu">{#each COMO as o (o)}<button role="radio" aria-checked={como === o} class="pilula" onclick={() => (como = o)}>{o}</button>{/each}</div>
+          <div class="como" role="radiogroup" aria-label="Como veio a resposta">{#each COMO as o (o)}<button role="radio" aria-checked={como === o} class="pilula" onclick={() => (como = o)}>{o}</button>{/each}</div>
           {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
           <div class="dois"><button class="bt tinta" data-foco disabled={indo} onclick={() => responde(true, fecha)}>Aceitou</button><button class="bt" disabled={indo} onclick={() => responde(false, fecha)}>Não quer</button></div>
         {/if}

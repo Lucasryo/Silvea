@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { le, recado } from '../nucleo/api';
+  import { pal } from '../areas/palavras.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { anos, diaCheio } from '../nucleo/tempo';
   import { lista, primeiro } from '../nucleo/texto';
@@ -27,10 +28,8 @@
   const busca = (): Promise<void> => le<Ficha>(rotaDaFicha).then((x) => { f = x; erro = ''; }, (e: unknown) => void (erro = recado(e)));
   onMount(() => void busca());
   const s = (k: string): string => (typeof f?.[k] === 'string' ? (f[k] as string) : '');
-  const ORDEM: { b: Bloco;  }[] = [
-    { b: 'endereco',  }, { b: 'emergencia',  }, { b: 'responsavel',  },
-    { b: 'convenio',  }, { b: 'pessoa',  }, { b: 'conheceu',  },
-  ];
+  /** Bicho não tem mãe na ficha nem é menor de idade: quem responde por ele é o tutor, no cartão dele. */
+  const ORDEM = $derived((['endereco', 'emergencia', 'responsavel', 'convenio', 'pessoa', 'conheceu'] as Bloco[]).filter((b) => !pal.bicho || (b !== 'responsavel' && b !== 'pessoa')).map((b) => ({ b })));
   function diz(b: Bloco): string {
     if (b === 'endereco') return numaLinha(f!) || 'Endereço pela metade';
     if (b === 'emergencia') return `Emergência: ${quemE(f!, 'emergencia') || 'sem nome'}`;
@@ -41,7 +40,7 @@
   }
   /** O que falta em cada bloco, e para quê. Só fala do que a pessoa já começou ou do que é obrigatório. */
   const nota = $derived((f?.faltam.nota ?? []).filter((c) => BLOCOS.endereco.campos.some((x) => x.id === c)));
-  const menor = $derived(f?.faltam.menor ?? []);
+  const menor = $derived(pal.bicho ? [] : (f?.faltam.menor ?? []));
   const cheios = $derived(f ? ORDEM.filter((o) => !vazio(f!, o.b)) : []);
   const faltos = $derived(f ? ORDEM.filter((o) => vazio(f!, o.b) && !(o.b === 'responsavel' && (menor.length || !f!.menor))) : []);
   const fones: Partial<Record<Bloco, string>> = { emergencia: 'emergencia_telefone', responsavel: 'responsavel_telefone' };
@@ -71,7 +70,7 @@
       {#if !s('observacao')}<button class="pilula" onclick={(e) => (pop = { q: 'recado', faltam: [], de: origemDe(e) })}>Recado de balcão</button>{/if}
       {#if f.ativo && !f.falecido_em}<button class="bt solto" onclick={(e) => (pop = { q: 'situacao', de: origemDe(e) })}>Parar de usar esta ficha</button>{/if}
     </div>
-  {/if}
+  {:else if !cheios.length && !s('observacao')}<p class="apoio">Nada anotado.</p>{/if}
 {:else if erro}<p class="erro" role="alert">{erro} <button class="bt link" onclick={busca}>Tentar de novo</button></p>{/if}
 
 {#if pop && f}

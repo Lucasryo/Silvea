@@ -78,7 +78,7 @@
   </section>
   <div class="lado">
     <section class="cartao"><h2>Endereço, contatos e recados</h2><DoPaciente id={p.id} {nome} /></section>
-    {#if sessao.tem('consentimentos')}<section class="cartao"><h2>O que {primeiro(nome)} autorizou</h2><Autoriza paciente={p.id} {nome} /></section>{/if}
+    {#if sessao.tem('consentimentos')}<section class="cartao"><h2>{pal.bicho ? 'O que o tutor autorizou' : `O que ${primeiro(nome)} autorizou`}</h2><Autoriza paciente={p.id} /></section>{/if}
   </div>
 </div>
 
