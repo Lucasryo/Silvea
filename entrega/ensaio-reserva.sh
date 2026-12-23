@@ -12,7 +12,7 @@ export ENSAIO=1 SIM=1 VIGIA_DISCO=100 PACOTE_CODIGO=ensaio COMPOSE_PROGRESS=quie
 fim() {
   local r=$? m
   touch "$casa/chega"; wait 2>/dev/null || true
-  [ $r = 0 ] || { iptables -w -t nat -S; nft list table ip ensaio_saida; } >&2 || true
+  [ $r = 0 ] || { iptables -w -t nat -S; nft list table ip ensaio_saida; echo '== quem usa 80 e 443'; ss -tuanp '( sport = :80 or sport = :443 )'; } >&2 || true
   for m in "$A" "$B"; do
     cd "$m" || continue
     [ $r = 0 ] || { echo "== $m"; docker compose ps -a; docker compose logs --tail 25 banco silvea1; } >&2 || true

@@ -89,6 +89,7 @@ Cada escrita do banco sai para o depósito em até um minuto, já cifrada (`COPI
 
 | Aconteceu | O que fazer |
 |---|---|
+| O instalador parou dizendo que a porta 80 ou 443 está em uso | O servidor já veio com outro site no ar, em geral nginx ou apache, e ele diz qual. Remova (`sudo apt remove nginx`) e rode de novo |
 | Quer ter certeza de que volta | `sudo ./restaura.sh prova`. Roda sozinha todo domingo. Restaura num banco à parte e confere a separação por clínica, a trava do histórico e se o registro mais novo veio |
 | Alguém estragou um dado | `sudo ./restaura.sh valer '2026-12-22 10:15:00-03'`. O sistema para, volta ao minuto escolhido, **para todas as clínicas**, e o banco de antes fica guardado |
 | O servidor se perdeu | Máquina nova, a pasta de novo, o `.env` do cofre de senhas, `sudo ./instala.sh`. Ele prepara a máquina, percebe que o depósito tem cópia e para. Então `sudo ./restaura.sh valer` e `sudo ./instala.sh` outra vez |

@@ -71,7 +71,19 @@ confere_endereco() {
   done
 }
 
+# Servidor alugado às vezes já vem com nginx ou apache. Melhor saber antes de baixar tudo, e pelo nome.
+portas() {
+  [ -z "$(docker compose ps -q --status running https 2>/dev/null)" ] || return 0
+  local p usa quem; for p in 80 443; do
+    usa=$(ss -Hltunp "sport = :$p")
+    [ -n "$usa" ] || continue
+    quem=$(grep -oP 'users:\(\("\K[^"]+' <<<"$usa" | sort -u | paste -sd ' ' || true)
+    para "a porta $p já está em uso por ${quem:-outro programa}. Desligue ou remova o que a ocupa e rode ./instala.sh de novo."
+  done
+}
+
 sobe() {
+  portas
   diz "3 de 5. Baixando e subindo o banco."
   # Só o que falta: trocar de versão é assunto do troca.sh.
   docker compose --profile volta pull -q --policy missing ||

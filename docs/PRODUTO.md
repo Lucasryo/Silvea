@@ -149,6 +149,7 @@ A consulta tem tudo dentro, em partes no alto da folha. Cada parte já diz, em d
 - **Psicologia:** anotação sigilosa à parte do prontuário e o mapa das relações, que nasce de uma linha escrita, como "mãe Rosa, 61, próxima". No tempo junta humor, escalas e sessões. O sistema só abre a anotação e o mapa para quem escreveu, e no banco eles ficam cifrados. Quem tivesse o banco e a chave do cofre juntos conseguiria ler: não prometer mais que isso.
 - **Fisioterapia, fonoaudiologia e terapia ocupacional:** sessões contadas, a medida de cada vez, exercícios para casa com o que foi feito.
 - **Estética e podologia:** mapa de aplicação com produto, lote, dose e teto, e antes e depois com a foto anterior transparente na câmera, para acertar o ângulo.
+- **Chegada no celular:** a pessoa avisa que chegou e vê a vez. O texto muda com a clínica: quem não tem recepção é quem fica sabendo, consulta por vídeo diz que não precisa sair de casa, e o tutor abre com o fim do próprio telefone.
 - **Para casa:** exercício, tarefa, diário ou cuidado vão por link, a pessoa marca o que fez, e a consulta seguinte abre com a resposta.
 
 Quanto devolve: abre clínicas que hoje usam papel ou sistema de médico adaptado, e cada uma compra o sistema dela, não um genérico.
