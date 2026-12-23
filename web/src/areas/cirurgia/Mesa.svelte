@@ -23,8 +23,8 @@
   import Teclado from './Teclado.svelte';
 
   /** A cirurgia inteira numa página: o roteiro, a linha da anestesia andando com o relógio, e o que se anota ao lado. */
-  interface Props { id: Id; leitura?: boolean; onmudou?: () => void }
-  const { id, leitura = false, onmudou = () => {} }: Props = $props();
+  interface Props { id: Id; leitura?: boolean; /** Altura da barra fixa de quem hospeda, no pé da janela. */ barra?: number; onmudou?: () => void }
+  const { id, leitura = false, barra = 0, onmudou = () => {} }: Props = $props();
   // Outra cirurgia é outra peça: quem usa põe `{#key id}`.
   // svelte-ignore state_referenced_locally
   const m = new Mesa(id, onmudou);
@@ -108,7 +108,7 @@
       <div class="quem">
         <h2>{c.procedimento}</h2>
         <p><b>{nomePac}</b>, {quem}</p>
-        {#if c.paciente.alergias.length}<p class="alergia"><Icone nome="alerta" /> Alergia a {lista(c.paciente.alergias)}</p>{/if}
+        {#if c.paciente.alergias.length}<p class="alergia"><Icone nome="alerta" /> Alergia a {lista(c.paciente.alergias).toLowerCase()}</p>{/if}
       </div>
       <div class="tempo">
         {#if c.situacao === 'andando' && passou}<b class="relogio" role="timer" aria-label="Tempo de cirurgia">{relogio(m.agora - passou.desde)}</b><small>em cirurgia desde {horaDe(c.comecou_em!, sessao.fuso)}</small>
@@ -136,13 +136,13 @@
           <div class="sala"><dt>Na sala</dt><dd>{#if c.equipe.length}{#each c.equipe as g, i (i)}<span>{g.nome}<small>{PAPEIS.find((x) => x.v === g.papel)?.t.toLowerCase()}</small></span>{/each}{:else}Ninguém disse{/if}</dd></div>
           {#if anota}<button class="bt solto" onclick={(e) => (pop = { q: 'muda', de: origemDe(e) })}>Mudar</button>{/if}
         </dl>
-        {#if !emCurso}{@render linhaViva()}{/if}
+        {#if !emCurso && (viva || m.linha.length)}{@render linhaViva()}{/if}
         {#if c.situacao === 'recuperacao' && manda}
           <section class="texto"><div class="linha larga"><label for="{id}-t">Como foi a cirurgia</label>{#if !texto.trim()}<button class="bt solto" onclick={() => { texto = rascunho(c, m.linha, sessao.fuso); guarda.poe(texto); }}>Começar pelo que foi anotado</button>{/if}</div>
             <textarea id="{id}-t" class="entrada" rows="7" maxlength="20000" bind:value={texto} oninput={() => guarda.poe(texto)} onblur={sobeTexto}></textarea></section>
         {:else if c.descricao && c.situacao !== 'preparo'}<section class="texto"><h3>Como foi a cirurgia</h3><p>{c.descricao}</p></section>{/if}
       </div>
-      {#if anota}<aside aria-label="Anotar" bind:clientHeight={alto} style:top="{Math.min(76, janela - alto - 14)}px"><Teclado ultimas={ultimas(m.linha)} agora={m.agora} {sem} onanota={(x) => m.anota({ tipo: 'medida', ...x })} /><Rapido {c} linha={m.linha} {usados} onanota={(x) => m.anota(x)} /></aside>{/if}
+      {#if anota}<aside aria-label="Anotar" bind:clientHeight={alto} style:top="{Math.min(76, janela - barra - alto - 14)}px"><Teclado ultimas={ultimas(m.linha)} agora={m.agora} {sem} onanota={(x) => m.anota({ tipo: 'medida', ...x })} /><Rapido {c} linha={m.linha} {usados} onanota={(x) => m.anota(x)} /></aside>{/if}
       <section class="diario" aria-label="Tudo o que foi anotado">
         <div class="linha larga"><h3>{!m.linha.length ? 'Nada anotado ainda' : m.linha.length === 1 ? '1 anotação' : `${m.linha.length} anotações`}</h3>{#if m.linha.length}<button class="bt" onclick={(e) => (pop = { q: 'papel', de: origemDe(e) })}>Ver a ficha em papel</button>{/if}</div>
         <ol>{#each diario as x (x.id)}<li class={{ preso: x.preso }}><time>{horaDe(x.quando, sessao.fuso)}</time>{#if x.tipo === 'remedio'}<span class="n">{numeros.get(x.id)}</span>{:else}<span class={['ponto', { ev: x.tipo === 'evento' }]}></span>{/if}<span class="cresce">{dizPonto(x)}{#if x.nota && x.tipo !== 'evento'}<small>{x.nota}</small>{/if}</span><small class="por">{x.preso ? 'subindo' : (x.por ?? '')}</small>{#if tira(x)}<button class="bt solto" aria-label="Tirar: {dizPonto(x)}, {horaDe(x.quando, sessao.fuso)}" onclick={() => m.tira(x)}>Tirar</button>{/if}</li>{/each}</ol>

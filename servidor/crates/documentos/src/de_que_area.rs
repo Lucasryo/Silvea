@@ -20,6 +20,15 @@ async fn le(tx: &mut Tx, profissional: Option<Uuid>) -> Resposta<Linha> {
     .await?)
 }
 
+/// Como a área chama o encontro: "a consulta" ou "a sessão". O par é `ato`, em `web/src/areas/sistemas.ts`.
+#[must_use]
+pub fn ato(a: &AreaDaSaude) -> &'static str {
+    match a.id {
+        "medica" | "odonto" | "nutricao" | "veterinaria" => "consulta",
+        _ => "sessão",
+    }
+}
+
 /// As áreas de quem está na sessão. Recepção e gerência veem as da clínica inteira.
 pub async fn da_sessao(tx: &mut Tx, s: &Sessao) -> Resposta<Vec<&'static AreaDaSaude>> {
     let (casa, dita, conselho) = le(tx, s.profissional).await?;

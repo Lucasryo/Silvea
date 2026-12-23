@@ -39,16 +39,19 @@
   // Quem tocou em "medir de novo" quer medir hoje outra vez: aí a pessoa entra mesmo já medida.
   const f = $derived(fila(gente, sessao.hoje, sessao.fuso, depois));
   const vez = $derived(gente.find((p) => p.paciente.id === escolha) ?? f.faltam[0] ?? null);
+  /** Só o nome: alguém mexer no grupo em outro aparelho não tira o cursor de quem está digitando. */
+  const quem = $derived(vez?.paciente.id);
   const curta = $derived(ficha && encurta(ficha, campos));
   onMount(() => {
     if (so?.length === 1) escolha = so[0]!;
   });
   /** O cursor vai para a primeira medida de quem acabou de chegar. */
   $effect(() => {
-    void [vez?.paciente.id, curta];
+    void [quem, curta];
     if (!palco || untrack(() => quais)) return;
-    void tick().then(() => palco?.querySelector<HTMLElement>('[data-foco]')?.focus({ preventScroll: true }));
+    void tick().then(mira);
   });
+  const mira = (): void => palco?.querySelector<HTMLElement>('[data-foco]')?.focus({ preventScroll: true });
   function guardou(p: Pessoa, a: Avaliacao): void {
     const peso = typeof a.valores['peso'] === 'number' ? a.valores['peso'] : null;
     antes[p.paciente.id] ??= p.ultima_avaliacao?.peso ?? null;
@@ -119,7 +122,7 @@
 </div>
 
 {#if quais && ficha}
-  <Pop titulo="O que medir hoje" sub="Vale para esta turma, neste aparelho." de={quais} largura={400} onfecha={() => (quais = null)}>
+  <Pop titulo="O que medir hoje" sub="Vale para esta turma, neste aparelho." de={quais} largura={400} onfecha={() => { quais = null; setTimeout(mira, 60); }}>
     <div class="pilha">
       {#each ficha.partes as p (p.nome)}<div class="campo"><span>{p.nome}</span><div class="linha quebra pil">{#each p.campos as c (c.id)}<button class="pilula" aria-pressed={vale(c.id)} onclick={() => mede(c.id)}>{c.nome}</button>{/each}</div></div>{/each}
       <p class="miudo" role="status">Enter vai passar por {dizMede}.{#if !['peso', 'altura', 'atividade'].every(vale)} Sem peso, altura e nível de atividade não sai o gasto do dia, que é a sugestão de energia do plano.{/if}</p>

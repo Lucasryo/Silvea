@@ -12,7 +12,7 @@
   import { faltaOuFaz } from '../tempo';
   import Pe from './Pe.svelte';
   import PopAchado from './PopAchado.svelte';
-  import { ALTO, faixa, LARGO, nomeDe, numera, onde, raioDe, voltou, type Achado, type Lado, type Vista } from './regra';
+  import { ladosDe, ALTO, faixa, LARGO, nomeDe, numera, onde, raioDe, voltou, type Achado, type Lado, type Vista } from './regra';
 
   /** A planta e o dorso dos dois pés. Um toque marca; o que sarou fica em cinza, no lugar, para se ver quando volta. */
   interface Props { paciente: Id; nome: string; atendimento: Id | null; leitura: boolean; onmudou?: () => void }
@@ -31,7 +31,6 @@
   });
   const todos = $derived(numera(l ?? []));
   const abertos = $derived(todos.filter((x) => x.a.situacao === 'aberto'));
-  const LADOS: Lado[] = ['esquerdo', 'direito'];
   const VISTAS: { v: Vista; t: string }[] = [{ v: 'planta', t: 'Planta' }, { v: 'dorso', t: 'Dorso' }];
   const conta = (v: Vista): number => abertos.filter((x) => x.a.vista === v).length;
   const de = $derived(Math.min(...(l ?? []).map((a) => Date.parse(a.quando)), sessao.agora - 28 * 86_400_000));
@@ -75,7 +74,7 @@
         {#each VISTAS as q (q.v)}
           <section class={['vista', { fora: vista !== q.v }]} aria-label={q.t}><h3>{q.t}</h3>
             <div class="par">
-              {#each LADOS as lado (lado)}
+              {#each ladosDe(q.v) as lado (lado)}
                 <figure>
                   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_click_events_have_key_events, a11y_no_static_element_interactions, a11y_no_noninteractive_element_interactions -->
                   <div class={['pe', { edita }]} role="group" tabindex={edita ? 0 : undefined} aria-label="{q.t} do pé {lado}{edita ? '. Setas movem a mira, Enter marca' : ''}" onclick={(e) => toca(e, lado, q.v)} onkeydown={(e) => tecla(e, lado, q.v)} onblur={() => (mira = null)}>
@@ -92,7 +91,7 @@
     </div>
     <div class="lista">
       <div class="linha larga"><h3>{abertos.length ? plural(abertos.length, 'achado aberto', 'achados abertos') : todos.length ? 'Nada aberto' : `Os pés de ${nome.split(' ')[0]} estão limpos aqui`}</h3>{#if todos.length}<span class="miudo">{diaCurto(partes(de, sessao.fuso).dia)} até hoje</span>{/if}</div>
-      {#if !todos.length}<p class="apoio">{edita ? 'Toque no desenho, no lugar do que você viu. Vista como a pegada no chão: o dedão fica sempre do lado de dentro.' : 'Ninguém marcou nada no mapa.'}</p>{/if}
+      {#if !todos.length}<p class="apoio">{edita ? 'Toque no desenho, no lugar do que você viu. A planta é vista por baixo, com o pé direito à esquerda, como a pessoa sentada à sua frente mostra.' : 'Ninguém marcou nada no mapa.'}</p>{/if}
       <ol>{#each todos as x (x.a.id)}{const f = $derived(faixa(x.a, de, sessao.agora))}{const sarou = $derived(x.a.situacao !== 'aberto')}
         <li><button class={{ sarou, olha: olha === x.a.id }} onpointerenter={() => (olha = x.a.id)} onpointerleave={() => (olha = '')} onfocus={() => (olha = x.a.id)} onclick={(e) => { vista = x.a.vista; abre(x.a, e.currentTarget); }}>
           <span class="n">{x.n}</span>

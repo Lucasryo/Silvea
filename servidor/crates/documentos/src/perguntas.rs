@@ -3,11 +3,11 @@
 
 use std::collections::BTreeMap;
 
-use nucleo::{Erro, Resposta};
+use nucleo::{Erro, Resposta, areas::AreaDaSaude};
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::texto::aceita;
+use crate::{de_que_area::ato, texto::aceita};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -30,7 +30,7 @@ pub struct Pergunta {
     id: &'static str,
     texto: &'static str,
     tipo: Tipo,
-    /// Vale pelo motivo da visita: respondida, ele deixa de faltar.
+    /// Já diz o motivo da visita: a tela não pergunta de novo.
     principal: bool,
     #[serde(skip_serializing_if = "<[Opcao]>::is_empty")]
     opcoes: &'static [Opcao],
@@ -39,12 +39,25 @@ pub struct Pergunta {
     de: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     ate: Option<f64>,
+    /// Uma e várias: "1 copo", "2 copos".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    unidade_um: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     unidade: Option<&'static str>,
 }
 
 const fn nova(id: &'static str, tipo: Tipo, texto: &'static str) -> Pergunta {
-    Pergunta { id, texto, tipo, principal: false, opcoes: &[], de: None, ate: None, unidade: None }
+    Pergunta {
+        id,
+        texto,
+        tipo,
+        principal: false,
+        opcoes: &[],
+        de: None,
+        ate: None,
+        unidade_um: None,
+        unidade: None,
+    }
 }
 const fn texto(id: &'static str, t: &'static str) -> Pergunta {
     nova(id, Tipo::Texto, t)
@@ -52,8 +65,20 @@ const fn texto(id: &'static str, t: &'static str) -> Pergunta {
 const fn escolha(id: &'static str, t: &'static str, opcoes: &'static [Opcao]) -> Pergunta {
     Pergunta { opcoes, ..nova(id, Tipo::Escolha, t) }
 }
-const fn numero(id: &'static str, t: &'static str, unidade: &'static str, de: f64, ate: f64) -> Pergunta {
-    Pergunta { de: Some(de), ate: Some(ate), unidade: Some(unidade), ..nova(id, Tipo::Numero, t) }
+const fn numero(
+    id: &'static str,
+    t: &'static str,
+    (um, uns): (&'static str, &'static str),
+    de: f64,
+    ate: f64,
+) -> Pergunta {
+    Pergunta {
+        de: Some(de),
+        ate: Some(ate),
+        unidade_um: Some(um),
+        unidade: Some(uns),
+        ..nova(id, Tipo::Numero, t)
+    }
 }
 const fn escala(id: &'static str, t: &'static str) -> Pergunta {
     Pergunta { de: Some(0.0), ate: Some(10.0), ..nova(id, Tipo::Escala, t) }
@@ -100,8 +125,8 @@ const NUTRICAO: &[Pergunta] = &[
         o("todo_dia", "Todo dia"), o("dia_sim_dia_nao", "Dia sim, dia não"), o("menos", "Menos que isso"),
         o("solto", "Costuma ser solto"), o("varia", "Varia muito"),
     ]),
-    numero("agua", "Quantos copos de água você bebe por dia?", "copos", 0.0, 40.0),
-    numero("sono", "Quantas horas você dorme por noite?", "horas", 0.0, 24.0),
+    numero("agua", "Quantos copos de água você bebe por dia?", ("copo", "copos"), 0.0, 40.0),
+    numero("sono", "Quantas horas você dorme por noite?", ("hora", "horas"), 0.0, 24.0),
     texto("treino", "Você treina? Conte o quê, quantas vezes e em que horário."),
     texto("restricao", "Tem alguma restrição, intolerância ou dieta que siga?"),
     texto("nao_come", "O que você não come de jeito nenhum?"),
@@ -124,7 +149,7 @@ const VETERINARIA: &[Pergunta] = &[
         o("dentro", "Dentro de casa"), o("fora", "Fora de casa"), o("os_dois", "Dentro e fora"),
     ]),
     texto("outros_animais", "Tem outros animais em casa? Quais?"),
-    numero("peso", "Quanto pesa, se você souber?", "kg", 0.01, 1500.0),
+    numero("peso", "Quanto pesa, se você souber?", ("kg", "kg"), 0.01, 1500.0),
 ];
 
 #[rustfmt::skip]
@@ -190,12 +215,12 @@ pub fn da_area(id: &str) -> &'static [Pergunta] {
 
 /// Na psicologia, ninguém pergunta sobre risco pelo celular: a tela mostra a quem ligar, sempre, a quem quer que seja.
 #[must_use]
-pub fn apoio(id: &str) -> Value {
-    if id != "psicologia" {
+pub fn apoio(a: &AreaDaSaude) -> Value {
+    if a.id != "psicologia" {
         return Value::Null;
     }
     json!({
-        "texto": "Se você precisa conversar agora, ou se há perigo, não espere a consulta.",
+        "texto": format!("Se você precisa conversar agora, ou se há perigo, não espere a {}.", ato(a)),
         "telefones": [
             { "nome": "CVV", "numero": "188", "texto": "Conversa de graça e em sigilo, a qualquer hora." },
             { "nome": "SAMU", "numero": "192", "texto": "Emergência, a qualquer hora." },
@@ -244,7 +269,8 @@ fn escreve(p: &Pergunta, v: &Value) -> Option<String> {
             let cabe = p.de.is_none_or(|d| n >= d) && p.ate.is_none_or(|a| n <= a);
             let inteiro = p.tipo == Tipo::Numero || n.fract() == 0.0;
             let numero = n.to_string().replace('.', ",");
-            (cabe && inteiro).then(|| match p.unidade {
+            let unidade = if n > 0.0 && n < 2.0 { p.unidade_um } else { p.unidade };
+            (cabe && inteiro).then(|| match unidade {
                 Some(u) => format!("{numero} {u}"),
                 None => format!("{numero} de 10"),
             })
@@ -264,18 +290,12 @@ pub fn por_escrito(perguntas: &[Pergunta], dadas: &BTreeMap<String, Value>) -> V
         .collect()
 }
 
-/// A pergunta que vale pelo motivo já tem resposta?
-#[must_use]
-pub fn disse_o_motivo(perguntas: &[Pergunta], dadas: &BTreeMap<String, Value>) -> bool {
-    perguntas.iter().any(|p| p.principal && dadas.contains_key(p.id))
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod testes {
     use std::collections::BTreeSet;
 
-    use nucleo::areas::AREAS;
+    use nucleo::areas::{AREAS, acha};
 
     use super::*;
 
@@ -300,8 +320,13 @@ mod testes {
 
     #[test]
     fn psicologia_mostra_a_quem_ligar_e_nao_pergunta_de_risco() {
-        let a = apoio("psicologia").to_string();
-        assert!(a.contains("188") && a.contains("192") && apoio("medica").is_null());
+        let a = apoio(acha("psicologia").unwrap());
+        assert_eq!(a["texto"], "Se você precisa conversar agora, ou se há perigo, não espere a sessão.");
+        assert_eq!(
+            (&a["telefones"][0]["numero"], &a["telefones"][1]["numero"]),
+            (&json!("188"), &json!("192"))
+        );
+        assert!(AREAS.iter().filter(|x| x.id != "psicologia").all(|x| apoio(x).is_null()));
         for p in PSICOLOGIA {
             let t = p.texto.to_lowercase();
             assert!(["morr", "suic", "machuc", "risco"].iter().all(|x| !t.contains(x)), "{t}");
@@ -318,7 +343,6 @@ mod testes {
         )
         .unwrap();
         assert_eq!(r.len(), 3, "{r:?}");
-        assert!(disse_o_motivo(p, &r) && !disse_o_motivo(p, &dadas(json!({ "peso": 5 }))));
         let l = por_escrito(p, &r);
         assert_eq!(l[0]["resposta"], "Manca da pata");
         assert_eq!(
@@ -326,6 +350,15 @@ mod testes {
             (&json!("Como está comendo?"), &json!("Menos que o normal"))
         );
         assert_eq!(l[2]["resposta"], "5,2 kg");
+    }
+
+    #[test]
+    fn um_copo_e_dois_copos() {
+        let p = da_area("nutricao");
+        for (agua, sono, certo) in [(1.0, 1.5, ["1 copo", "1,5 hora"]), (8.0, 2.0, ["8 copos", "2 horas"])] {
+            let l = por_escrito(p, &dadas(json!({ "agua": agua, "sono": sono })));
+            assert_eq!([&l[0]["resposta"], &l[1]["resposta"]], certo);
+        }
     }
 
     #[test]

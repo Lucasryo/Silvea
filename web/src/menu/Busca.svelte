@@ -7,6 +7,7 @@
   import { pedidos } from '../nucleo/pedidos.svelte';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
+  import { PALAVRAS } from '../nucleo/procura';
   import type { Tela } from '../nucleo/telas';
   import { anos, horaDe, idade } from '../nucleo/tempo';
   import type { Atendimento, Id, Lista, PacienteCurto } from '../nucleo/tipos';
@@ -73,7 +74,7 @@
             return { k: x.id, nome: f ? f.frase(q.nome) : q.nome, sub: [anos(idade(x.nascimento, sessao.hoje)), x.telefone].filter(Boolean).join(', '), quem: q, faz: () => (f ?? FAZ.ficha).vai(q) };
           }),
           ...acoes.filter((a) => casa(a.nome, texto)).map((a) => ({ k: a.nome, nome: a.nome, sub: 'Ação', faz: a.faz })),
-          ...telas.filter((x) => casa(`${x.nome} ${x.palavras ?? ''}`, texto)).map((x) => ({ k: x.raiz, nome: x.nome, sub: x.dentro ? 'Configurações' : 'Tela', faz: () => rota.vai(`/${x.raiz}`) })),
+          ...telas.filter((x) => casa(`${x.nome} ${PALAVRAS[x.raiz] ?? ''}`, texto)).map((x) => ({ k: x.raiz, nome: x.nome, sub: x.dentro ? 'Configurações' : 'Tela', faz: () => rota.vai(`/${x.raiz}`) })),
         ],
   );
   const pilulas = $derived(!pergunta && itens[vez]?.quem && !p.verbo ? (['marcar', 'atender', 'receita', 'recado'] as Verbo[]).filter((v) => FAZ[v].pode()) : []);

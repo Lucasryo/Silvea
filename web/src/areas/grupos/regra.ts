@@ -35,10 +35,12 @@ export function fila(l: Pessoa[], hoje: Dia, fuso: string, depois: Id[]): { falt
   const vez = (p: Pessoa): number => depois.indexOf(p.paciente.id);
   return { faltam: [...faltam.filter((p) => vez(p) < 0), ...faltam.filter((p) => vez(p) >= 0).sort((a, b) => vez(a) - vez(b))], feitas };
 }
+/** Conta que não vai sair com o que se mede hoje nem aparece: oito linhas pedindo dobra só atrapalham quem está na balança. */
+const PRECISA: Record<string, string[]> = { imc: ['peso', 'altura'], cintura_altura: ['cintura', 'altura'], cintura_quadril: ['cintura', 'quadril'], gordura_3: ['coxa'], gordura_7: ['coxa', 'axilar_media'], massa_magra: ['peso', 'coxa'], gasto_repouso: ['peso', 'altura'], gasto_dia: ['peso', 'altura', 'atividade'] };
 /** A ficha só com o que se mede hoje: na academia ninguém tira oito dobras de trinta pessoas. Vazio é a ficha inteira. */
 export function encurta(f: Ficha, campos: string[]): Ficha {
   const fica = f.partes.map((p) => ({ ...p, campos: p.campos.filter((c) => campos.includes(c.id)) })).filter((p) => p.campos.length);
-  return fica.length ? { ...f, partes: fica } : f;
+  return fica.length ? { ...f, partes: fica, contas: f.contas.filter((c) => (PRECISA[c.id] ?? []).every((x) => campos.includes(x))) } : f;
 }
 
 export const MENOR = 500, MAIOR = 8000, PASSO = 50, POR_VEZ = 60;
@@ -71,9 +73,17 @@ export function emPartes<T>(l: T[], n = POR_VEZ): T[][] {
 }
 /** Quem tem aviso de alergia primeiro. */
 export const avisadosAntes = (l: Feito[]): Feito[] => [...l].sort((a, b) => Number(b.avisos.length > 0) - Number(a.avisos.length > 0) || a.paciente.nome.localeCompare(b.paciente.nome, 'pt'));
-/** "Pão francês e Aveia (glúten)": o que bateu com a ficha, uma vez cada. */
+/** "Alergia a leite: tem queijo": o que bateu com a ficha, uma vez cada. */
 export function dizAvisos(a: { alimento: string; alergia: string }[]): string {
   const m = new Map<string, Set<string>>();
-  for (const x of a) m.set(x.alergia, (m.get(x.alergia) ?? new Set()).add(x.alimento.split(',')[0]!));
+  for (const x of a) {
+    const k = x.alergia.toLocaleLowerCase('pt');
+    m.set(k, (m.get(k) ?? new Set()).add(x.alimento.split(',')[0]!.toLocaleLowerCase('pt')));
+  }
   return [...m].map(([alergia, c]) => `Alergia a ${alergia}: tem ${[...c].join(', ')}`).join('. ');
+}
+/** Energia digitada. Aqui ponto é de milhar: "2.100" é dois mil e cem, e não dois. Vazio e texto sem número voltam ao modelo. */
+export function leKcal(t: string): number | null {
+  const n = t.split(',')[0]!.replace(/\D/g, '');
+  return n ? cabe(Number(n)) : null;
 }

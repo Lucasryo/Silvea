@@ -19,6 +19,7 @@
   import Tabela from '../../pecas/novas/Tabela.svelte';
   import { escreve } from '../numero';
   import { faltaOuFaz } from '../tempo';
+  import { ultimos } from './feitos';
   import { dizPlano, PASSOS, tabua, type Passo } from './regra';
   import type { GrupoAberto, Pessoa } from './tipos';
 
@@ -28,7 +29,9 @@
   const edita = sessao.pode('EditarProntuario');
   let g = $state.raw<GrupoAberto | null>(null);
   let erro = $state('');
-  let modo = $state.raw<{ q: 'dia' | 'turma'; so: Id[] | null } | null>(null);
+  /** O que está aberto mora no endereço: o voltar do celular sai do dia de avaliação, e não do grupo. */
+  const fazer = $derived(edita ? rota.parametros.get('fazer') : null);
+  let so = $state.raw<Id[] | null>(null);
   let pop = $state.raw<{ q: 'pessoa'; p: Pessoa; de: Origem } | { q: 'gente' | 'muda'; de: Origem } | null>(null);
   let n = 0;
   async function busca(): Promise<void> {
@@ -55,25 +58,26 @@
     return a ? `${a.peso === null ? 'Medida' : `${escreve(a.peso, 1)} kg`} ${faltaOuFaz(partes(a.quando, sessao.fuso).dia, sessao.hoje)}` : p.plano || p.rascunho ? 'Sem medida ainda' : 'Sem medida e sem plano';
   };
   const VAZIO: Record<Passo, string> = { medir: 'Todo mundo tem medida.', plano: 'Ninguém sem plano.', valer: 'Nenhum rascunho esperando.', dia: 'Quem tem medida e plano valendo aparece aqui.' };
-  const abre = (q: 'dia' | 'turma', so: Id[] | null = null): void => {
-    modo = { q, so };
+  const abre = (q: 'dia' | 'turma', l: Id[] | null = null): void => {
+    so = l;
+    ultimos.grupo = '';
+    rota.vai(`/grupos/${id}?fazer=${q}`);
     scrollTo({ top: 0 });
   };
   const volta = (): void => {
-    modo = null;
+    rota.vai(`/grupos/${id}`);
     void busca();
   };
 </script>
 
-{#if g && modo?.q === 'dia'}{#await import('./Dia.svelte') then { default: Dia }}<Dia g={g!} so={modo!.so} onmediu={(p) => (g = { ...g!, pessoas: g!.pessoas.map((x) => (x.paciente.id === p.paciente.id ? p : x)) })} onfim={volta} onplano={() => abre('turma')} />{/await}
-{:else if g && modo?.q === 'turma'}{#await import('./Turma.svelte') then { default: Turma }}<Turma g={g!} so={modo!.so} onfim={volta} onmede={(l) => abre('dia', l)} />{/await}
+{#if g && fazer === 'dia'}{#await import('./Dia.svelte') then { default: Dia }}<Dia g={g!} {so} onmediu={(p) => (g = { ...g!, pessoas: g!.pessoas.map((x) => (x.paciente.id === p.paciente.id ? p : x)) })} onfim={volta} onplano={() => abre('turma')} />{/await}
+{:else if g && fazer === 'turma'}{#await import('./Turma.svelte') then { default: Turma }}<Turma g={g!} {so} onfim={volta} onmede={(l) => abre('dia', l)} />{/await}
 {:else}
   <Faixa>
     <button class="bt solto volta" onclick={() => rota.vai('/grupos')}><Icone nome="esq" />Grupos</button>
     <span class="cresce"></span>
-    {#if g && edita && ativo}
-      <button class="bt" onclick={(e) => (pop = { q: 'gente', de: origemDe(e) })}>Pôr gente</button>
-      {#if g.pessoas.length}<button class="bt" onclick={() => abre('turma')}>Plano para a turma</button><button class="bt tinta" onclick={() => abre('dia')}>Dia de avaliação</button>{/if}
+    {#if g?.pessoas.length && edita && ativo}
+      <button class="bt" onclick={(e) => (pop = { q: 'gente', de: origemDe(e) })}>Pôr gente</button><button class="bt" onclick={() => abre('turma')}>Plano para a turma</button><button class="bt tinta" onclick={() => abre('dia')}>Dia de avaliação</button>
     {/if}
   </Faixa>
   <div class="pagina pilha">

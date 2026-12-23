@@ -1,7 +1,14 @@
 //! "Já cheguei", do celular do paciente. Faz o mesmo que o toque da recepção, e só no dia.
 
 use axum::{Json, extract::State};
-use nucleo::{App, Erro, Resposta, banco::Tx, clinica::Clinica, erro::Corpo, modulos, novo_id};
+use nucleo::{
+    App, Erro, Resposta,
+    areas::{self, AreaDaSaude},
+    banco::Tx,
+    clinica::Clinica,
+    erro::Corpo,
+    modulos, novo_id,
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use time::{Duration, OffsetDateTime, format_description::well_known::Rfc3339};
@@ -39,6 +46,14 @@ pub struct Vez {
     /// A recepção ou quem atende chamou, e para qual sala.
     chamado_em: Option<OffsetDateTime>,
     chamado_para: Option<String>,
+    /// A clínica e quem atende, para a tela falar como a área fala.
+    casa_areas: Vec<String>,
+    jeito: String,
+    area_dita: Option<String>,
+    conselho: Option<String>,
+    por_video: bool,
+    /// Como se chama quem responde pelo animal. A saudação é com ele.
+    tutor: Option<String>,
 }
 
 /// Quando deve ser chamado: ninguém entra antes da própria hora, nem antes de quem está na frente.
@@ -57,6 +72,11 @@ fn atraso_da_casa(v: &Vez) -> Option<i64> {
 }
 
 impl Vez {
+    /// A área de quem vai atender.
+    pub fn area(&self) -> &'static AreaDaSaude {
+        areas::da_pessoa(self.area_dita.as_deref(), self.conselho.as_deref(), &self.casa_areas)
+    }
+
     /// Nada sobre os outros além de quantos são.
     pub fn json(&self) -> Value {
         let hora = |q: OffsetDateTime| q.format(&Rfc3339).ok();
@@ -77,6 +97,10 @@ impl Vez {
             "atraso_min": self.atraso_min,
             "posicao": espera.then_some(self.na_frente + 1),
             "previsao": espera.then(|| hora(previsao(self))),
+            "area": self.area().id,
+            "jeito": self.jeito,
+            "por_video": self.por_video,
+            "tutor": self.tutor,
             "chamado": self.chamado_em.and_then(hora).map(|q| json!({ "quando": q, "sala": self.chamado_para })),
         })
     }
@@ -92,10 +116,18 @@ macro_rules! vez {
                  (select f.nome from profissionais f where f.id = c.profissional_id) as profissional, \
                  y.nome as tipo, (extract(epoch from c.fim - c.inicio) / 60)::int as duracao_min, nullif(btrim(y.preparo), '') as preparo, \
                  now() >= date_trunc('day', c.inicio at time zone $2) at time zone $2 as e_hoje, \
-                 q.livre_em, q.na_frente, q.minutos_na_frente, q.minutos_antes, h.quando as chamado_em, h.sala as chamado_para \
+                 q.livre_em, q.na_frente, q.minutos_na_frente, q.minutos_antes, h.quando as chamado_em, h.sala as chamado_para, \
+                 coalesce(z.areas, '{}') as casa_areas, coalesce(z.jeito, 'equipe') as jeito, o.area as area_dita, o.conselho, \
+                 y.por_video, (select split_part(t.nome, ' ', 1) from animais n join tutores t on t.id = n.tutor_id \
+                     where n.paciente_id = p.id) as tutor \
              from ",
             $origem,
-            " c join pacientes p on p.id = c.paciente_id join tipos_atendimento y on y.id = c.tipo_id cross join lateral ( \
+            " c join pacientes p on p.id = c.paciente_id join tipos_atendimento y on y.id = c.tipo_id \
+             left join clinica_areas z on z.clinica_id = c.clinica_id \
+             left join lateral (select i.area, coalesce(j.conselho, i.conselho) as conselho from profissionais i \
+                 left join profissionais_ficha j on j.clinica_id = i.clinica_id and j.profissional_id = i.id \
+                 where i.id = c.profissional_id) o on true \
+             cross join lateral ( \
                  select max(k.comecou_em + (k.fim - k.inicio)) filter (where k.situacao = 'atendimento') as livre_em, \
                      count(*) filter (where k.situacao = 'chegou' and (k.chegou_em, k.id) < (c.chegou_em, c.id)) as na_frente, \
                      coalesce(sum(extract(epoch from k.fim - k.inicio) / 60) filter (where k.situacao = 'chegou' \
@@ -169,7 +201,7 @@ pub async fn chega(State(app): State<App>, b: Batida) -> Resposta<Json<Value>> {
         return Err(if v.e_hoje {
             Erro::VersaoAntiga
         } else {
-            Erro::conflito("ainda_nao", "Avise a chegada no dia da consulta.")
+            Erro::conflito("ainda_nao", "Avise a chegada no dia marcado.")
         });
     }
     tx.commit().await?;
@@ -177,11 +209,11 @@ pub async fn chega(State(app): State<App>, b: Batida) -> Resposta<Json<Value>> {
 }
 
 pub fn passou() -> Erro {
-    Erro::conflito("passou", "Este horário já passou. Fale com a recepção.")
+    Erro::conflito("passou", "Este horário já passou. Fale com a clínica.")
 }
 
 fn desmarcado() -> Erro {
-    Erro::conflito("desmarcado", "Este horário foi desmarcado. Fale com a recepção.")
+    Erro::conflito("desmarcado", "Este horário foi desmarcado. Fale com a clínica.")
 }
 
 #[derive(Deserialize)]
@@ -230,7 +262,7 @@ pub async fn atrasa(State(app): State<App>, b: Batida, Corpo(p): Corpo<Atraso>) 
         return Err(if v.e_hoje {
             passou()
         } else {
-            Erro::conflito("ainda_nao", "Avise o atraso no dia da consulta.")
+            Erro::conflito("ainda_nao", "Avise o atraso no dia marcado.")
         });
     }
     tx.commit().await?;
@@ -262,6 +294,12 @@ mod testes {
             minutos_antes: minutos,
             chamado_em: None,
             chamado_para: None,
+            casa_areas: vec![],
+            jeito: "equipe".into(),
+            area_dita: None,
+            conselho: None,
+            por_video: false,
+            tutor: None,
         }
     }
 

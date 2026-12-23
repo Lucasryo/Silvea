@@ -69,8 +69,16 @@
   .papel {
     width: 148px;
   }
+  @media (max-width: 480px) {
+    .papel {
+      width: 112px;
+    }
+  }
   .gente {
     gap: 6px;
+  }
+  .gente .cresce {
+    min-width: 0;
   }
   legend,
   .campo > label {

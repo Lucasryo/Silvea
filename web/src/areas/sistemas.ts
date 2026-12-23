@@ -124,7 +124,7 @@ export const SISTEMAS: Record<AreaId, Sistema> = {
   },
   podologia: {
     id: 'podologia', nome: 'Podologia', ato: 'sessão', alergia: true,
-    partes: [{ id: 'texto', nome: 'Sessão' }, { id: 'exame', nome: 'Pé', modulo: 'modelos_especialidade', fichas: ['pe'] }, FOTOS, CASA, TRATA],
+    partes: [{ id: 'texto', nome: 'Sessão' }, { id: 'exame', nome: 'Pé', modulo: 'modelos_especialidade', fichas: ['pe'] }, { id: 'pes', nome: 'Mapa do pé', modulo: 'mapa_pe', largo: true }, FOTOS, CASA, TRATA],
     menu: DE_SESSAO,
   },
 };

@@ -162,6 +162,9 @@
     max-width: 42ch;
     text-align: center;
   }
+  .nao .bt {
+    color: var(--tinta);
+  }
   footer {
     display: grid;
     justify-items: center;

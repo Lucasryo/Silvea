@@ -2,6 +2,7 @@
   import type { Snippet } from 'svelte';
   import { liga, rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
+  import { PALAVRAS } from '../nucleo/procura';
   import type { Tela } from '../nucleo/telas';
   import { casa } from '../menu/frase';
   import Icone from '../pecas/Icone.svelte';
@@ -23,7 +24,7 @@
   let texto = $state('');
   let folha = $state.raw<Origem | null>(null);
   const minhas = $derived(telas.filter((t) => t.raiz === 'configuracoes' || t.raiz === 'conta' || t.dentro === 'configuracoes'));
-  const grupos = $derived(GRUPOS.map((g) => ({ t: g.t, v: g.v.flatMap((r) => minhas.filter((t) => t.raiz === r && casa(`${nome(t)} ${t.palavras ?? ''} ${t.diz ?? ''}`, texto))) })).filter((g) => g.v.length));
+  const grupos = $derived(GRUPOS.map((g) => ({ t: g.t, v: g.v.flatMap((r) => minhas.filter((t) => t.raiz === r && casa(`${nome(t)} ${PALAVRAS[t.raiz] ?? ''} ${t.diz ?? ''}`, texto))) })).filter((g) => g.v.length));
   const pontos = $derived(sessao.pode('ConfigurarModulos') || sessao.pode('GerenciarEquipe') ? achaAjuste(texto, parado.valem) : []);
   const primeira = $derived(pontos[0]?.para ?? (grupos[0] && `/${grupos[0].v[0]!.raiz}`));
   const vez = $derived(minhas.find((t) => t.raiz === atual));

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Ficha } from '../tipos';
-import { daRegua, dizAvisos, dizPlano, eixo, emPartes, encurta, fila, linhas, naRegua, passoDe, redondo, tabua } from './regra';
+import { daRegua, dizAvisos, dizPlano, eixo, emPartes, encurta, fila, leKcal, linhas, naRegua, passoDe, redondo, tabua } from './regra';
 import type { Pessoa } from './tipos';
 
 const FUSO = 'America/Sao_Paulo';
@@ -63,11 +63,14 @@ describe('plano para a turma', () => {
     // Sem medida para a conta, ou com plano valendo, a pessoa não entra sozinha.
     expect(linhas([p('c'), p('d', { plano: vale })], [{ ...m[0]!, paciente: { id: 'd', nome: 'd' } }], null, () => 'x').map((x) => x.dentro)).toEqual([false, false]);
   });
+  it('lê a energia com ponto de milhar', () => {
+    expect(['2.100', '1850', '1.850,7', '90', '', 'igual'].map(leKcal)).toEqual([2100, 1850, 1850, 500, null, null]);
+  });
   it('manda de sessenta em sessenta', () => {
     expect(emPartes(Array.from({ length: 130 }, (_, i) => i)).map((x) => x.length)).toEqual([60, 60, 10]);
     expect(emPartes([])).toEqual([]);
   });
   it('junta os avisos por alergia', () => {
-    expect(dizAvisos([{ alimento: 'Leite, de vaca', alergia: 'leite' }, { alimento: 'Queijo, minas', alergia: 'leite' }, { alimento: 'Leite, de vaca', alergia: 'leite' }])).toBe('Alergia a leite: tem Leite, Queijo');
+    expect(dizAvisos([{ alimento: 'Leite, de vaca', alergia: 'leite' }, { alimento: 'Queijo, minas', alergia: 'leite' }, { alimento: 'Leite, de vaca', alergia: 'leite' }])).toBe('Alergia a leite: tem leite, queijo');
   });
 });

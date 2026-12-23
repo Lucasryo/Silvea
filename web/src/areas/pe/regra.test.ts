@@ -1,11 +1,14 @@
 import { expect, it } from 'vitest';
-import { faixa, lugar, numera, raioDe, voltou, type Achado } from './regra';
+import { faixa, ladosDe, lugar, numera, raioDe, voltou, type Achado } from './regra';
 
 const a = (id: string, m: Partial<Achado> = {}): Achado => ({ id, paciente_id: 'p', atendimento_id: null, lado: 'direito', vista: 'planta', x: 0.5, y: 0.9, tipo: 'calo', tamanho_mm: null, nota: null, situacao: 'aberto', quando: '2026-10-01T10:00:00Z', resolvido_em: null, por: null, pode_mudar: true, versao: 1, ...m });
 
-it('diz a parte do pé, e o esquerdo é o direito virado', () => {
-  expect([lugar(a('1')), lugar(a('2', { x: 0.8, y: 0.3 })), lugar(a('3', { lado: 'esquerdo', x: 0.2, y: 0.3 })), lugar(a('4', { vista: 'dorso', x: 0.27, y: 0.1 })), lugar(a('5', { lado: 'esquerdo', vista: 'dorso', x: 0.72, y: 0.12 })), lugar(a('6', { x: 0.82, y: 0.2 })), lugar(a('7', { vista: 'dorso', y: 0.5 }))])
+it('diz a parte do pé, e a sola é vista por baixo', () => {
+  expect([lugar(a('1')), lugar(a('2', { x: 0.2, y: 0.3 })), lugar(a('3', { lado: 'esquerdo', x: 0.8, y: 0.3 })), lugar(a('4', { vista: 'dorso', x: 0.27, y: 0.1 })), lugar(a('5', { lado: 'esquerdo', vista: 'dorso', x: 0.72, y: 0.12 })), lugar(a('6', { x: 0.18, y: 0.2 })), lugar(a('7', { vista: 'dorso', y: 0.5 }))])
     .toEqual(['no calcanhar', 'embaixo do dedinho', 'embaixo do dedinho', 'no dedão', 'no dedão', 'no dedinho', 'em cima do pé']);
+});
+it('na sola o pé direito fica à esquerda de quem olha, e de cima não', () => {
+  expect([ladosDe('planta')[0], ladosDe('dorso')[0]]).toEqual(['direito', 'esquerdo']);
 });
 it('o número é o da ordem em que apareceu, e os abertos vêm antes', () => {
   const l = [a('novo', { quando: '2026-12-01T10:00:00Z' }), a('velho', { situacao: 'resolvido', resolvido_em: '2026-11-01T10:00:00Z' })];

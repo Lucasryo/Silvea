@@ -11,10 +11,11 @@
   import Caixinha from '../../pecas/novas/Caixinha.svelte';
   import Faixa from '../../pecas/novas/Faixa.svelte';
   import Osso from '../../pecas/novas/Osso.svelte';
-  import { diferenca, escreve, leNumero } from '../numero';
+  import { diferenca, escreve } from '../numero';
   import type { PlanoCurto } from '../nutricao/tipos';
   import { faltaOuFaz } from '../tempo';
-  import { avisadosAntes, cabe, daRegua, dizAvisos, eixo, emPartes, linhas, MAIOR, MENOR, naRegua, PASSO, type Linha } from './regra';
+  import { ultimos } from './feitos';
+  import { avisadosAntes, cabe, daRegua, dizAvisos, eixo, emPartes, leKcal, linhas, MAIOR, MENOR, naRegua, PASSO, type Linha } from './regra';
   import type { Feito, GrupoAberto, Metas } from './tipos';
 
   /**
@@ -30,9 +31,11 @@
   let erro = $state('');
   let indo = $state(false);
   let puxa = $state<Id | null>(null);
-  let feitos = $state.raw<Feito[]>([]);
+  // svelte-ignore state_referenced_locally
+  const antes = ultimos.grupo === g.id ? ultimos : null;
+  let feitos = $state.raw<Feito[]>(antes?.feitos ?? []);
   /** O que já foi para o servidor não vai outra vez, mesmo que a segunda parte da turma falhe. */
-  let pediu = $state.raw<Record<Id, number | null>>({});
+  let pediu = $state.raw<Record<Id, number | null>>(antes?.pediu ?? {});
   async function busca(): Promise<void> {
     erro = '';
     try {
@@ -46,7 +49,7 @@
       erro = recado(x);
     }
   }
-  onMount(() => void busca());
+  onMount(() => void (antes || busca()));
   const m = $derived(modelos?.find((x) => x.id === modelo) ?? null);
   /** Modelo sem energia somada não tem de onde tirar proporção: todos saem iguais a ele. */
   const mexe = $derived(!m || m.kcal !== null);
@@ -79,6 +82,7 @@
         const r = await pede<{ pessoas: Feito[] }>('POST', `/grupos/${g.id}/planos`, { modelo_id: m.id, pessoas: parte.map((x) => ({ paciente_id: x.paciente.id, plano_id: x.plano_id, kcal: mexe ? x.kcal : null })) }, { repete: true });
         pediu = { ...pediu, ...Object.fromEntries(parte.map((x) => [x.paciente.id, mexe ? x.kcal : null])) };
         feitos = [...feitos, ...r.pessoas];
+        Object.assign(ultimos, { grupo: g.id, feitos, pediu });
         const foi = new Set(parte.map((x) => x.paciente.id));
         l = l.filter((x) => !foi.has(x.paciente.id));
       }
@@ -90,8 +94,18 @@
     indo = false;
   }
   const pronto = $derived(feitos.length > 0 && !vao.length);
-  const vistos = $derived(avisadosAntes(feitos));
-  const comAviso = $derived(feitos.filter((x) => x.avisos.length).length);
+  /** Desfez, ou apagou o rascunho em outra tela: sai daqui também. Só depois de o grupo chegar com eles, para a lista não piscar vazia. */
+  const noGrupo = $derived(new Set(g.pessoas.flatMap((p) => [p.plano?.id, p.rascunho?.id])));
+  let chegou = $state(false);
+  $effect(() => {
+    if (feitos.some((x) => noGrupo.has(x.plano_id))) chegou = true;
+    else if (chegou && feitos.length) {
+      ultimos.grupo = '';
+      onfim();
+    }
+  });
+  const vistos = $derived(avisadosAntes(chegou ? feitos.filter((x) => noGrupo.has(x.plano_id)) : feitos));
+  const comAviso = $derived(vistos.filter((x) => x.avisos.length).length);
 </script>
 
 <Faixa>
@@ -129,7 +143,7 @@
       {#if !mexe}<p class="aviso">Este modelo não tem energia somada. Os rascunhos saem iguais a ele, sem ajuste por pessoa.</p>{/if}
       <section class={{ parada: !mexe }}>
         <header class="linha larga quebra"><h2>Energia de cada um</h2>
-          {#if mexe && vao.length}<div class="linha"><button class="bt" onclick={() => todos(-100)}>Menos 100 em todos</button><button class="bt" onclick={() => todos(100)}>Mais 100 em todos</button>{#if mexidas}<button class="bt solto" onclick={() => todos(null)}>Voltar ao sugerido</button>{/if}</div>{/if}
+          {#if mexe && vao.length}<div class="linha quebra"><button class="bt" onclick={() => todos(-100)}>Menos 100 em todos</button><button class="bt" onclick={() => todos(100)}>Mais 100 em todos</button>{#if mexidas}<button class="bt solto" onclick={() => todos(null)}>Voltar ao sugerido</button>{/if}</div>{/if}
         </header>
         <p class="conta">O risco é o sugerido: {metas.formula.toLowerCase()}. Fonte: {metas.fonte}. É conta publicada sobre a última medida, não conselho. A bola é o que você decide.</p>
         <div class="mesa">
@@ -151,7 +165,7 @@
                   {#if lugar !== null && mexe}<span class={['bola', { solta: x.kcal === null }]} style:left="{naRegua(e, lugar)}%" role="slider" tabindex={x.dentro ? 0 : -1} aria-label="Energia de {x.paciente.nome}" aria-valuemin={MENOR} aria-valuemax={MAIOR} aria-valuenow={lugar} aria-valuetext={x.kcal === null ? 'igual ao modelo' : `${escreve(x.kcal, 0)} kcal`} aria-disabled={!x.dentro} onkeydown={(ev) => tecla(x, ev)}
                     onpointerdown={(ev) => { if (!x.dentro || ev.pointerType === 'mouse') return; puxa = x.paciente.id; ev.currentTarget.setPointerCapture(ev.pointerId); }}></span>{/if}
                 </div>
-                <label class="num"><span class="so-leitor">Energia de {x.paciente.nome}, em kcal</span><input inputmode="numeric" autocomplete="off" disabled={!x.dentro || !mexe} placeholder="modelo" value={x.kcal === null ? '' : escreve(x.kcal, 0)} onfocus={(ev) => ev.currentTarget.select()} onkeydown={(ev) => { if (ev.key === 'Enter') { const v = [...document.querySelectorAll<HTMLInputElement>('.mesa .num input:not(:disabled)')]; v[v.indexOf(ev.currentTarget) + 1]?.focus(); } }} onchange={(ev) => { const n = leNumero(ev.currentTarget.value); if (n === null) x.kcal = null; else if (!Number.isNaN(n)) poe(x, n); ev.currentTarget.value = x.kcal === null ? '' : escreve(x.kcal, 0); }} /><i>kcal</i></label>
+                <label class="num"><span class="so-leitor">Energia de {x.paciente.nome}, em kcal</span><input inputmode="numeric" autocomplete="off" disabled={!x.dentro || !mexe} placeholder="modelo" value={x.kcal === null ? '' : escreve(x.kcal, 0)} onfocus={(ev) => ev.currentTarget.select()} onkeydown={(ev) => { if (ev.key === 'Enter') { const v = [...document.querySelectorAll<HTMLInputElement>('.mesa .num input:not(:disabled)')]; v[v.indexOf(ev.currentTarget) + 1]?.focus(); } }} onchange={(ev) => { poe(x, leKcal(ev.currentTarget.value)); ev.currentTarget.value = x.kcal === null ? '' : escreve(x.kcal, 0); }} /><i>kcal</i></label>
                 <span class="dif">{!x.dentro ? 'fica de fora' : x.kcal === null ? 'igual ao modelo' : x.sugerida !== null && x.kcal !== cabe(x.sugerida) ? `${diferenca(x.kcal, x.sugerida, 0)} do sugerido` : x.sugerida !== null ? 'o sugerido' : ''}</span>
               </li>
             {/each}
@@ -202,7 +216,7 @@
   }
   .conta {
     max-width: 860px;
-    margin-bottom: 14px;
+    margin: 6px 0 14px;
     color: var(--tinta-2);
     font-size: 13px;
   }

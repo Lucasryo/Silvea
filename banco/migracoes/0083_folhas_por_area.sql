@@ -8,6 +8,9 @@
 alter table modelos_documento add column areas text[] not null default '{}'
   constraint areas_do_modelo check (cardinality(areas) <= 20 and array_position(areas, null) is null);
 
+-- Atendimento por vídeo: a pessoa não vai à clínica, e o celular dela não pode mandar que vá.
+alter table tipos_atendimento add column por_video boolean not null default false;
+
 -- "3 anos e 2 meses", "5 meses", "12 dias". Idade de animal se diz assim, e o papel também.
 create function idade_escrita(p_nascimento date, p_hoje date) returns text language sql immutable as $$
   select case

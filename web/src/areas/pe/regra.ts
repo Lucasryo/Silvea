@@ -17,9 +17,13 @@ export const nomeDe = (t: TipoAchado): string => TIPOS.find((x) => x.v === t)!.t
 export const LARGO = 200, ALTO = 460;
 export const raioDe = (mm: number | null): number => Math.max(5, Math.min(60, ((mm ?? 0) / 250) * ALTO * 0.5));
 
-/** Em que parte do pé caiu o toque. O dedão fica sempre do lado de dentro, então o esquerdo é o direito virado. */
+/** De que lado do desenho fica o dedão. A sola é vista por baixo, por quem cuida: no pé direito, o dedão fica à direita. De cima é o contrário. */
+export const virado = (lado: Lado, vista: Vista): boolean => (lado === 'esquerdo') !== (vista === 'planta');
+/** Quem está à esquerda na tela: na sola, o pé direito, como a pessoa sentada de frente mostra. */
+export const ladosDe = (v: Vista): Lado[] => (v === 'planta' ? ['direito', 'esquerdo'] : ['esquerdo', 'direito']);
+/** Em que parte do pé caiu o toque. */
 export function lugar(p: Pick<Achado, 'lado' | 'vista' | 'x' | 'y'>): string {
-  const u = p.lado === 'direito' ? p.x : 1 - p.x;
+  const u = virado(p.lado, p.vista) ? 1 - p.x : p.x;
   if (p.y < 0.13 + 0.12 * u) return u < 0.4 ? 'no dedão' : u < 0.54 ? 'no segundo dedo' : u < 0.66 ? 'no terceiro dedo' : u < 0.78 ? 'no quarto dedo' : 'no dedinho';
   if (p.vista === 'dorso') return p.y > 0.8 ? 'no tornozelo' : 'em cima do pé';
   if (p.y < 0.42) return u < 0.4 ? 'embaixo do dedão' : u < 0.68 ? 'na bola do pé' : 'embaixo do dedinho';

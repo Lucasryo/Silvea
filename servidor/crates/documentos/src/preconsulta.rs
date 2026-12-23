@@ -104,10 +104,7 @@ impl Respostas {
     /// Dentro dos limites e sem espaço sobrando.
     fn confere(self, da_area: &[Pergunta]) -> Resposta<Self> {
         if self.alergias.len() > 30 || self.remedios.len() > 40 {
-            return Err(Erro::invalido(
-                "lista_longa",
-                "A lista ficou longa demais. Conte o resto na consulta.",
-            ));
+            return Err(Erro::invalido("lista_longa", "A lista ficou longa demais. Conte o resto no dia."));
         }
         let lista = |l: Vec<String>| -> Resposta<Vec<String>> {
             Ok(l.iter()
@@ -143,11 +140,11 @@ impl Respostas {
         })
     }
 
-    /// As perguntas sem resposta, pelo nome que a tela usa para voltar a elas.
-    fn faltam(&self, da_area: &[Pergunta]) -> Vec<&'static str> {
+    /// As perguntas sem resposta, pelo nome que a tela usa para voltar a elas. O motivo não entra: quem prefere
+    /// contar só para quem atende manda sem ele.
+    fn faltam(&self) -> Vec<&'static str> {
         [
             (self.dados_certos, "dados"),
-            (self.motivo.is_some() || perguntas::disse_o_motivo(da_area, &self.perguntas), "motivo"),
             (self.alergia.is_some_and(|a| a != TemAlergia::Sim || !self.alergias.is_empty()), "alergia"),
             (self.sem_remedio || !self.remedios.is_empty(), "remedios"),
             (self.autorizacao.is_some(), "autorizacao"),
@@ -226,7 +223,7 @@ fn mascara(email: &str) -> String {
 }
 
 pub async fn para_o_paciente(tx: &mut Tx, clinica: &Clinica, l: &Aberto) -> Resposta<Conteudo> {
-    type Linha = (String, Value, String, Option<String>, Option<Uuid>);
+    type Linha = (String, Value, Option<String>);
     let Some(vez) = crate::chegada::busca(tx, clinica, l).await? else { return Ok(None) };
     let l: Option<Linha> = sqlx::query_as(concat!(
         "select ",
@@ -235,7 +232,7 @@ pub async fn para_o_paciente(tx: &mut Tx, clinica: &Clinica, l: &Aberto) -> Resp
              'conferida', q.conferida_em is not null, 'versao', coalesce(q.versao, 0), \
              'cadastro', jsonb_build_object('nome', p.nome, 'telefone_final', right(regexp_replace(p.telefone, '\\D', '', 'g'), 4), \
                  'convenio', p.convenio)), \
-             p.nome, p.email, c.profissional_id \
+             p.email \
          from compromissos c join pacientes p on p.id = c.paciente_id \
              left join preconsultas q on q.compromisso_id = c.id \
          where c.id = $1"
@@ -243,17 +240,16 @@ pub async fn para_o_paciente(tx: &mut Tx, clinica: &Clinica, l: &Aberto) -> Resp
     .bind(l.assunto_id)
     .fetch_optional(&mut **tx)
     .await?;
-    let Some((apelido, mut v, _, email, profissional)) = l else { return Ok(None) };
-    let area = de_que_area::de_quem_atende(tx, profissional).await?;
+    let Some((apelido, mut v, email)) = l else { return Ok(None) };
+    let area = vez.area();
     // O horário, a fila e o que a pessoa já avisou: os mesmos do link de chegada.
     if let (Some(v), Value::Object(h)) = (v.as_object_mut(), vez.json()) {
         v.extend(h);
     }
     v["cadastro"]["email"] = json!(email.as_deref().map(mascara));
     v["termo"] = json!(termo(clinica, area));
-    v["area"] = json!(area.id);
     v["perguntas"] = json!(perguntas::da_area(area.id));
-    v["apoio"] = perguntas::apoio(area.id);
+    v["apoio"] = perguntas::apoio(area);
     Ok(Some((apelido, v)))
 }
 
@@ -264,7 +260,7 @@ pub struct Envio {
 }
 
 fn ja_conferida() -> Erro {
-    Erro::conflito("ja_conferida", "A equipe já leu suas respostas. Conte o resto na consulta.")
+    Erro::conflito("ja_conferida", "A equipe já leu suas respostas. Conte o resto no dia.")
 }
 
 /// A linha deste compromisso, travada, com a versão 0 quando ainda não existe.
@@ -314,7 +310,7 @@ pub async fn grava(State(app): State<App>, b: Batida, Corpo(e): Corpo<Envio>) ->
     }
     if a.versao == e.versao + 1 && a.respostas.0 == r {
         // O mesmo envio de novo, por queda de rede.
-        return Ok(Json(json!({ "versao": a.versao, "faltam": r.faltam(da_area) })));
+        return Ok(Json(json!({ "versao": a.versao, "faltam": r.faltam() })));
     }
     if a.versao != e.versao {
         return Err(Erro::VersaoAntiga);
@@ -331,7 +327,7 @@ pub async fn grava(State(app): State<App>, b: Batida, Corpo(e): Corpo<Envio>) ->
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(Json(json!({ "versao": versao, "faltam": r.faltam(da_area) })))
+    Ok(Json(json!({ "versao": versao, "faltam": r.faltam() })))
 }
 
 pub async fn envia(State(app): State<App>, b: Batida) -> Resposta<Json<Value>> {
@@ -345,8 +341,7 @@ pub async fn envia(State(app): State<App>, b: Batida) -> Resposta<Json<Value>> {
         return Ok(Json(json!({ "versao": a.versao, "enviada": true })));
     }
     let area = de_que_area::de_quem_atende(&mut tx, Some(a.profissional)).await?;
-    let faltam = r.faltam(perguntas::da_area(area.id));
-    if !faltam.is_empty() {
+    if !r.faltam().is_empty() {
         return Err(Erro::invalido("falta_responder", "Ainda faltam respostas."));
     }
     let n = novidades(&r, &a.ficha.0);
@@ -508,12 +503,9 @@ mod testes {
 
     #[test]
     fn diz_o_que_falta() {
-        assert_eq!(
-            respostas(json!({})).faltam(&[]),
-            ["dados", "motivo", "alergia", "remedios", "autorizacao", "chamar"]
-        );
+        assert_eq!(respostas(json!({})).faltam(), ["dados", "alergia", "remedios", "autorizacao", "chamar"]);
         assert!(
-            respostas(json!({ "alergia": "sim" })).faltam(&[]).contains(&"alergia"),
+            respostas(json!({ "alergia": "sim" })).faltam().contains(&"alergia"),
             "sim sem dizer qual não vale"
         );
         assert!(serde_json::from_value::<Respostas>(json!({ "diagnostico": "x" })).is_err());

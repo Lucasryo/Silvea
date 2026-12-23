@@ -1,10 +1,10 @@
 <script lang="ts">
-  import type { Lado, Vista } from './regra';
-  /** Desenho nosso: o pé direito visto de cima, com o dedão do lado de dentro. O esquerdo é o mesmo, virado. */
+  import { virado, type Lado, type Vista } from './regra';
+  /** Desenho nosso, com o dedão à esquerda. `virado` diz quando ele troca de lado. */
   const { lado, vista }: { lado: Lado; vista: Vista } = $props();
 </script>
 
-<g transform={lado === 'esquerdo' ? 'translate(200) scale(-1 1)' : undefined} aria-hidden="true">
+<g transform={virado(lado, vista) ? 'translate(200) scale(-1 1)' : undefined} aria-hidden="true">
   {#if vista === 'planta'}
     <path class="pele" d="M33 112C36 90 60 84 86 82c32-3 62 10 80 36 15 22 12 56 4 92-8 34-12 64-13 98-1 40 4 78-12 112-13 26-40 34-62 28-27-8-37-34-34-64 3-32 19-58 17-92-2-32-19-60-28-96-6-28-10-56-5-84Z" />
     <ellipse class="pele" cx="56" cy="47" rx="24" ry="34" transform="rotate(-5 56 47)" /><ellipse class="pele" cx="95" cy="42" rx="13.5" ry="24" /><ellipse class="pele" cx="121" cy="54" rx="12" ry="21" transform="rotate(7 121 54)" /><ellipse class="pele" cx="144" cy="72" rx="11" ry="18" transform="rotate(13 144 72)" /><ellipse class="pele" cx="165" cy="95" rx="10.5" ry="16" transform="rotate(22 165 95)" />

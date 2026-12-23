@@ -74,7 +74,7 @@ pub async fn responde(State(app): State<App>, b: Batida, Corpo(p): Corpo<Presenc
             return Err(passou());
         }
         if !(foi_ela || matches!(c.situacao.as_str(), "marcado" | "confirmado")) {
-            return Err(Erro::conflito("mudou", "Este horário mudou. Fale com a recepção."));
+            return Err(Erro::conflito("mudou", "Este horário mudou. Fale com a clínica."));
         }
         sqlx::query(
             "insert into auditoria (clinica_id, id, acao, alvo, alvo_id, detalhe) values ($1, $2, $3, 'compromisso', $4, $5)",
@@ -142,7 +142,7 @@ async fn avisa(tx: &mut nucleo::banco::Tx, tipo: &str, id: Uuid, versao: i32) ->
 fn ocupado(e: Erro) -> Erro {
     match e.regra() {
         Some("sem_choque_profissional" | "sem_choque_sala" | "sem_choque_equipamento" | "bloqueado") => {
-            Erro::conflito("horario_ocupado", "Este horário já foi para outra pessoa. Fale com a recepção.")
+            Erro::conflito("horario_ocupado", "Este horário já foi para outra pessoa. Fale com a clínica.")
         }
         _ => e,
     }

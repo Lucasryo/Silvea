@@ -34,7 +34,7 @@
   <div class="nova"><h2>Preparar a cirurgia de {nome}</h2><Prepara paciente={{ id: paciente, nome }} {atendimento} onpronto={(c) => { quis = c.id; mudou(); }} />{#if l.length}<button class="bt solto" onclick={() => (quis = null)}>Voltar</button>{/if}</div>
 {:else if qual}
   {#if l.length > 1}<button class="bt solto outras" onclick={() => (quis = 'lista')}>{l.length === 2 ? 'A outra cirurgia' : `As outras ${l.length - 1} cirurgias`}</button>{/if}
-  {#key qual}<Mesa id={qual} {leitura} onmudou={mudou} />{/key}
+  {#key qual}<Mesa id={qual} {leitura} barra={62} onmudou={mudou} />{/key}
 {:else}
   <div class="linha larga alto"><h2>Cirurgias</h2>{#if edita}<button class="bt tinta" onclick={() => (quis = 'nova')}>Preparar cirurgia</button>{/if}</div>
   {#if !l.length}<p class="apoio">{nome} não fez cirurgia aqui.</p>{/if}

@@ -10,6 +10,7 @@ import type { PlanoCurto } from '../nutricao/tipos';
 import type { Parte, ParteId } from '../sistemas';
 import { SITUACAO, type Cirurgia } from '../cirurgia/regra';
 import type { Serie } from '../fotos/regra';
+import type { Achado } from '../pe/regra';
 import type { MapaGuardado } from '../relacoes/regra';
 import { ate, faltaOuFaz } from '../tempo';
 import type { Aplicacao, Avaliacao, Dose, Ficha, Internado, Sigilosa, Tratamento } from '../tipos';
@@ -31,6 +32,7 @@ export class Vivo {
   dias = $state.raw<{ dia: string; kcal: number | null }[] | null>(null);
   cir = $state.raw<Cirurgia[] | null>(null);
   fotos = $state.raw<Serie[] | null>(null);
+  pes = $state.raw<Achado[] | null>(null);
   mapa = $state.raw<MapaGuardado | null>(null);
   receitas = $state.raw<Atendimento['receitas']>([]);
   readonly paciente: string;
@@ -63,6 +65,7 @@ export class Vivo {
     else if (id === 'relacoes') this.mapa = await le<MapaGuardado>(`/pacientes/${this.paciente}/relacoes`);
     else if (id === 'cirurgia') this.cir = await this.#itens<Cirurgia>('cirurgias');
     else if (id === 'fotos') this.fotos = await this.#itens<Serie>('fotos/series');
+    else if (id === 'pes') this.pes = await this.#itens<Achado>('pes');
     else if (id === 'boca') this.boca = await le<ArcadaApi>(`/pacientes/${this.paciente}/arcada`);
     else if (id === 'internacao') {
       const r = await le<{ itens: Internado[]; boxes: string[] }>('/internacao');
@@ -130,6 +133,10 @@ export class Vivo {
     if (p.id === 'fotos') {
       const n = this.fotos?.reduce((t, s) => t + s.fotos.length, 0);
       return n === undefined ? '' : n ? plural(n, 'foto para comparar', 'fotos para comparar') : 'Nenhuma foto ainda';
+    }
+    if (p.id === 'pes') {
+      const n = this.pes?.filter((x) => x.situacao === 'aberto').length;
+      return n === undefined ? '' : n ? plural(n, 'achado para cuidar', 'achados para cuidar') : this.pes!.length ? 'Tudo sarado' : 'Nada marcado ainda';
     }
     if (p.id === 'tempo') return 'Tudo numa linha';
     if (p.id === 'internacao') return !this.box ? '' : this.box.x ? `Em ${this.box.x.box}, ${quando(this.box.x.desde)}` : 'Não está internado';

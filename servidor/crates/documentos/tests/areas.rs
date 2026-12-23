@@ -222,7 +222,7 @@ async fn cada_area_pergunta_o_seu_antes_de_chegar(dono: PgPool) {
         "perguntas": { "trouxe": "Ando sem dormir", "ja_fez": true, "peso": 4 } });
     let ida = json!({ "versao": 0, "respostas": tudo });
     let (st, v) = manda("PUT", "/p/preconsulta", ida.clone()).await;
-    assert_eq!((st, &v["faltam"]), (StatusCode::OK, &json!([])), "a principal vale pelo motivo: {v}");
+    assert_eq!((st, &v["faltam"]), (StatusCode::OK, &json!([])), "{v}");
     assert_eq!(manda("PUT", "/p/preconsulta", ida).await, (st, v), "o mesmo envio de novo");
     // Antes de enviar, a equipe não vê.
     let rota = format!("/preconsultas/{c}");
@@ -240,6 +240,71 @@ async fn cada_area_pergunta_o_seu_antes_de_chegar(dono: PgPool) {
     // O que ela respondeu volta para a tela dela.
     let (_, v, _) = b.celular(&mut cel, "POST", "/p/abrir", json!({})).await;
     assert_eq!(v["preconsulta"]["respostas"]["perguntas"]["ja_fez"], true);
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn da_para_mandar_sem_dizer_o_motivo(dono: PgPool) {
+    let b = banca(dono).await;
+    for (n, area) in ["medica", "psicologia"].into_iter().enumerate() {
+        let (mut cel, _, _) = preconsulta(&b, area).await;
+        let r = json!({ "dados_certos": true, "alergia": "nao", "sem_remedio": true, "autorizacao": { "nome": "Nair Coelho" }, "chamar": "Nair" });
+        let (_, v, _) =
+            b.celular(&mut cel, "PUT", "/p/preconsulta", json!({ "versao": 0, "respostas": r })).await;
+        assert_eq!(v["faltam"], json!([]), "{area}: {v}");
+        let (st, v, _) = b.celular(&mut cel, "POST", "/p/preconsulta/enviar", json!({})).await;
+        assert_eq!((st, &v["enviada"]), (StatusCode::OK, &json!(true)), "{area}: {v}");
+        assert_eq!(
+            b.conta("select count(*) from preconsultas where enviada_em is not null").await,
+            n as i64 + 1
+        );
+    }
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_link_de_chegada_diz_a_area_o_jeito_o_video_e_o_tutor(dono: PgPool) {
+    let b = banca(dono).await;
+    let c = b.compromisso(0, "confirmado", "0").await;
+    let (_, v) = b.aberto(Recepcao, "chegada", c).await;
+    let diz = |v: &Value| ["area", "jeito", "por_video", "tutor"].map(|k| v[k].clone());
+    assert_eq!(diz(&v["chegada"]), [json!("medica"), json!("equipe"), json!(false), json!(null)]);
+
+    // Quem atende é da psicologia, numa clínica que começou pela nutrição e não tem recepção.
+    areas_da(&b, 0, &["nutricao", "psicologia"]).await;
+    conselho(&b, "CRP 12345 SP").await;
+    sqlx::raw_sql(
+        "update clinica_areas set jeito = 'sozinho'; update tipos_atendimento set por_video = true",
+    )
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    let certo = [json!("psicologia"), json!("sozinho"), json!(true), json!(null)];
+    let (mut cel, v) = b.aberto(Recepcao, "chegada", c).await;
+    assert_eq!(diz(&v["chegada"]), certo);
+    let (st, v, _) = b.celular(&mut cel, "POST", "/p/chegada", json!({})).await;
+    assert_eq!((st, diz(&v)), (StatusCode::OK, certo));
+
+    areas_da(&b, 0, &["veterinaria"]).await;
+    conselho(&b, "CRMV 1234 SP").await;
+    vira_animal(&b).await;
+    let nascimento: String = sqlx::query_scalar("select nascimento::text from pacientes where id = $1")
+        .bind(b.casas[0].paciente)
+        .fetch_one(&b.dono)
+        .await
+        .unwrap();
+    for assunto in ["chegada", "preconsulta"] {
+        let mut cel = b.link(Recepcao, assunto, c).await;
+        let (st, v) = b.abre(&mut cel, &nascimento).await;
+        assert_eq!(
+            (st, &v["paciente"], &v[assunto]["tutor"]),
+            (StatusCode::OK, &json!("Pipoca"), &json!("Otto")),
+            "{v}"
+        );
+        assert_eq!(v[assunto]["area"], "veterinaria");
+        assert!(
+            !v.to_string().contains("Lemos") && !v.to_string().contains("52998224725"),
+            "só o primeiro nome"
+        );
+    }
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]

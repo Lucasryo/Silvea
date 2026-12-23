@@ -267,6 +267,13 @@ Até 60 pessoas e 120 laços; nota do laço até 200 letras e a do mapa até 200
 `{de, ate, sessoes: [{quando, como: veio | faltou | desmarcou, com: {id, nome}, atendimento_id ou null}], escalas: [{ficha: phq9 | gad7, nome, maximo, itens: [{id, quando, total, faixa}]}], humor: [{dia, media, vezes}]}`. Tudo do mais velho ao mais novo. `de` e `ate` são dias, na hora da clínica. `media` é de 0 a 10, com uma casa, das marcas de humor do para casa naquele dia, sem as desmarcadas.
 `escalas` só com o módulo `modelos_especialidade`, e `humor` só com o `para_casa`: sem ele, `null`, que é diferente de lista vazia. Escala sem todas as respostas não tem soma e não entra. Até 500 sessões, 200 de cada escala.
 
+## O link de chegada fala como a área
+`POST /p/abrir` (`chegada` e `preconsulta`), `POST /p/chegada`, `/p/atraso` e `/p/presenca` (com esses links) trazem:
+- `area`: id da área de quem vai atender, ou a principal da clínica. Diz se é consulta ou sessão (`ato`, em `web/src/areas/sistemas.ts`).
+- `jeito`: `sozinho` ou `equipe`. Sozinho, não há recepção para avisar.
+- `por_video`: `true` quando o tipo de atendimento é por vídeo (`tipos_atendimento.por_video`). Aí ninguém precisa ir à clínica.
+- `tutor`: só o primeiro nome de quem responde pelo animal, ou `null`. `paciente`, no alto da resposta, continua sendo o nome do animal: a saudação é com o tutor.
+
 ## Folhas por profissão (`0083_folhas_por_area.sql`, `documentos/src/prontos.rs`)
 Os modelos da casa têm `areas`, e cada um vê os da sua (`GET /documentos/modelos`, em `API-GESTAO.md`). A declaração de comparecimento serve a todas, menos psicologia e veterinária, que têm as próprias. Texto de norma não se copia: o modelo é nosso, com a estrutura que ela pede. `normas` traz o link, e `conferir: true` marca o que ainda precisa da leitura de um profissional ou de um advogado antes de valer.
 
@@ -291,7 +298,7 @@ Para estética, podologia, veterinária, nutrição e fisioterapia. O anexo de t
 `GET /pacientes/{id}/fotos/series` [VerProntuario] → `{itens: [{serie, fotos: [{anexo_id, feito_em, titulo, atendimento_id}]}]}`, da mais antiga para a mais nova, a série mexida por último na frente. "Rosto de frente" e "rosto de frente" são a mesma. Sem `feito_em`, vale o dia do envio.
 
 ## Mapa do pé (módulo `mapa_pe`)
-Para podologia. `Achado`: `{id, paciente_id, atendimento_id, lado: direito | esquerdo, vista: planta | dorso, x, y, tipo: calo | calosidade | fissura | unha_encravada | micose | verruga | ferida | outro, tamanho_mm, nota, situacao: aberto | resolvido, quando, resolvido_em, por, pode_mudar, versao}`. `x` e `y` de 0 a 1, com a origem no alto, à esquerda.
+Para podologia. `Achado`: `{id, paciente_id, atendimento_id, lado: direito | esquerdo, vista: planta | dorso, x, y, tipo: calo | calosidade | fissura | unha_encravada | micose | verruga | ferida | outro, tamanho_mm, nota, situacao: aberto | resolvido, quando, resolvido_em, por, pode_mudar, versao}`. `x` e `y` de 0 a 1, com a origem no alto, à esquerda, dedos para cima. A `planta` é a sola vista por baixo: no pé direito, o dedão fica à direita. O `dorso` é visto de cima: no pé direito, o dedão fica à esquerda.
 `GET /pacientes/{id}/pes` [VerProntuario] → `{itens}`, os abertos na frente. `POST /pacientes/{id}/pes` [EditarProntuario] `{id?, atendimento_id?, lado, vista, x, y, tipo, tamanho_mm?, nota?}` → 201. `PATCH /pes/{id}` `{versao, ...}` muda qualquer campo até encerrar o atendimento, ou por um dia sem ele (409 `ja_encerrado`, `passou_um_dia`); `situacao` muda em qualquer dia, porque é outra consulta quem diz que sarou. 422 `achado_invalido`. Aviso ao vivo `pe`, com o id do paciente.
 
 # Vigilância em dia (módulo `vigilancia`, `servidor/crates/vigilancia`, `0078_vigilancia.sql`)

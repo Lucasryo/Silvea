@@ -114,8 +114,8 @@ select clinica_atual(), pg_temp.id('pe/' || k), p.id, lado, vista, x, y, tipo, m
 from (values
     ('norma1', 'Norma Siqueira', 'esquerdo', 'planta', 0.50, 0.91, 'fissura', 14, 'Rachou com o calor. Tem diabetes: olhar todo dia.', 2, null::int),
     ('norma2', 'Norma Siqueira', 'direito', 'planta', 0.47, 0.90, 'calosidade', 20, null, 44, 2),
-    ('osvaldo1', 'Osvaldo Rangel', 'direito', 'planta', 0.80, 0.30, 'calo', 6, 'Embaixo do dedinho. Sapato apertado.', 56, 14),
-    ('osvaldo2', 'Osvaldo Rangel', 'esquerdo', 'planta', 0.20, 0.30, 'calo', 8, 'Embaixo do dedinho.', 56, null),
+    ('osvaldo1', 'Osvaldo Rangel', 'direito', 'planta', 0.20, 0.30, 'calo', 6, 'Embaixo do dedinho. Sapato apertado.', 56, 14),
+    ('osvaldo2', 'Osvaldo Rangel', 'esquerdo', 'planta', 0.80, 0.30, 'calo', 8, 'Embaixo do dedinho.', 56, null),
     ('wagner1', 'Wagner Dias', 'direito', 'dorso', 0.27, 0.10, 'unha_encravada', null, 'Canto de fora do dedão.', 28, null),
     ('luzia1', 'Luzia Campelo', 'esquerdo', 'dorso', 0.72, 0.12, 'micose', null, 'Unha do dedão grossa e amarelada.', 30, null)
   ) x(k, nome, lado, vista, x, y, tipo, mm, nota, ha, sarou)

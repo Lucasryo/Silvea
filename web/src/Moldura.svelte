@@ -13,7 +13,7 @@
   import { plural, primeiro } from './nucleo/texto';
   import type { Clinica, Eu } from './nucleo/tipos';
   import { passos } from './desfazer/passos.svelte';
-  import Busca, { type Acao } from './menu/Busca.svelte';
+  import type { Acao } from './menu/Busca.svelte';
   import Perfil from './menu/Perfil.svelte';
   import Espia from './pecas/Espia.svelte';
   import Logo from './pecas/Logo.svelte';
@@ -60,6 +60,11 @@
       saiu = true;
       solta?.();
     };
+  });
+  // A busca vem logo depois da tela, para o primeiro Ctrl K abrir na hora.
+  $effect(() => {
+    const t = setTimeout(() => void import('./menu/Busca.svelte').catch(() => {}), 1200);
+    return () => clearTimeout(t);
   });
   $effect(() => {
     conversas.liga();
@@ -189,7 +194,7 @@
 {#if Camada}<Camada />{/if}
 {#if Vaga && agenda.vaga}{#key agenda.vaga}<Vaga v={agenda.vaga} />{/key}{/if}
 {#if pop?.q === 'busca'}
-  <Busca {telas} acoes={daBusca} de={pop.de} onfecha={() => pop?.q === 'busca' && (pop = null)} />
+  {#await import('./menu/Busca.svelte') then { default: Busca }}<Busca {telas} acoes={daBusca} de={pop.de} onfecha={() => pop?.q === 'busca' && (pop = null)} />{/await}
 {:else if pop?.q === 'mais'}
   <Pop titulo="Mais telas" de={pop.de} largura={320} onfecha={() => pop?.q === 'mais' && (pop = null)}>
     {#snippet children(fecha)}
