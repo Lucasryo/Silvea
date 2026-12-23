@@ -100,5 +100,6 @@ dependencies {
     debugImplementation(libs.compose.teste.manifesto)
 
     androidTestImplementation(libs.ext.junit)
+    androidTestImplementation(libs.executor.teste)
     androidTestImplementation(libs.uiautomator)
 }

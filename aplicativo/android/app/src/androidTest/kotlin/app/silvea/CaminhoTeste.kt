@@ -30,13 +30,11 @@ class CaminhoTeste {
     private fun foto(nome: String) {
         celular.waitForIdle(1500)
         celular.takeScreenshot(File(fotos, "%02d-$nome.png".format(++n)))
+        celular.dumpWindowHierarchy(File(fotos, "%02d-$nome.xml".format(n)))
     }
     private fun acha(s: BySelector, espera: Long = 30_000): UiObject2 {
         val o = celular.wait(Until.findObject(s), espera)
-        if (o == null) {
-            foto("nao-achei")
-            celular.dumpWindowHierarchy(File(fotos, "nao-achei.xml"))
-        }
+        if (o == null) foto("nao-achei")
         assertNotNull("não achei $s", o)
         return o
     }
@@ -77,7 +75,11 @@ class CaminhoTeste {
         // Atender abre a consulta de verdade.
         if (!celular.hasObject(continuar)) acha(By.scrollable(true)).scrollUntil(Direction.UP, Until.hasObject(continuar))
         toca(continuar)
-        val evolucao = acha(By.clazz("android.widget.EditText").desc(Pattern.compile("Evolução.*")))
+        acha(By.textStartsWith("Encerrar"), 60_000)
+        foto("consulta-abrindo")
+        // O nome do campo sai como descrição ou como dica, conforme a versão do WebView.
+        val nome = Pattern.compile("Evolução.*")
+        val evolucao = celular.wait(Until.findObject(By.clazz("android.widget.EditText").desc(nome)), 5_000) ?: acha(By.clazz("android.widget.EditText").hint(nome))
         foto("consulta")
         evolucao.click()
         foto("consulta-teclado")
