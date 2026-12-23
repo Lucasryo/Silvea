@@ -140,6 +140,23 @@ O que não levamos: chat como tela principal, robôs com rosto, azul com brilho 
 
 **Vídeo.** Os deles vão de 35 a 70 segundos: problema em uma frase, a marca, três ou quatro cenas de tela real bem de perto, uma ação da IA aprovada por uma pessoa, a troca de sistema sem dor e o endereço. O nosso tem 50 segundos: o que hoje é uma clínica, um objeto por vez (a hora, o telefone, o carimbo, o café frio), tudo cabe numa gota, a gota abre no dia de quem atende, a pessoa fala e a Silvea escreve, ela sugere e a pessoa decide, o corpo e os dentes em 3D, o papel, as áreas, e o erro que se desfaz. Refaz-se em `ferramentas/filme`: `telas.js` captura o sistema, `cena3d.py` faz o 3D, `voz.py` a narração (ElevenLabs), `som.py` a trilha e `grava.js` junta (com `CORTE=em-pe` sai em pé).
 
+## Outras áreas da saúde
+A clínica diz de quais áreas é, e a tela muda a palavra, a ficha, as ferramentas e o papel. Área médica não nota diferença. Contrato em `API-AREAS.md`.
+- **Nutrição:** o plano alimentar se monta por refeição, com a conta de calorias e nutrientes ao vivo, trocas equivalentes, receitas de cozinha e lista de compras no celular do paciente. 596 alimentos da TACO, com a fonte à vista. A Silvea aprende as medidas caseiras que a clínica escreve.
+- **Veterinária:** o tutor e os animais dele, espécie, raça, peso com curva, dose por quilo e carteira de vacinas. A internação é um quadro com o que falta fazer agora em cada box.
+- **Psicologia:** anotação sigilosa à parte do prontuário. O sistema só abre para quem escreveu, e no banco ela fica cifrada. Quem tivesse o banco e a chave do cofre juntos conseguiria ler: não prometer mais que isso.
+- **Fisioterapia e quem trata por sessão:** sessões contadas, com a evolução de cada medida.
+- **Estética:** mapa de aplicação no rosto e no corpo, com produto, lote, dose e teto.
+- **Vacinas:** quem está para tomar, com a mensagem pronta.
+
+Quanto devolve: abre clínicas que hoje usam papel ou sistema de médico adaptado.
+
+## Vigilância em dia
+Temperatura por turno, validades, roteiros e esterilização num lugar só. Cada anotação leva segundos e o que saiu da faixa vira ocorrência com o que foi feito. No atendimento, o pacote esterilizado fica ligado ao paciente. Quando o fiscal chega, a pasta sai pronta em PDF. Módulos `vigilancia` e `esterilizacao`.
+
+## Ligações da clínica
+Chaves com alcance e prazo, API aberta (`INTEGRAR.md`), avisos assinados para outro sistema com nova tentativa sozinha, agenda no Google, na Apple ou no Outlook por endereço secreto, botão de marcar no site da clínica e WhatsApp oficial quando houver conta. Cada ligação mostra se está funcionando e a última conversa. Nenhuma ligação com banco por enquanto.
+
 ## Painel da Silvea
 Para quem vende e cuida do sistema, em `painel.<domínio>`, com segundo fator obrigatório. Não enxerga paciente, prontuário nem agenda.
 - **Clínicas:** quem precisa de alguém vem primeiro. A ficha junta uso dos últimos 14 dias, contato, plano, valor combinado, recursos, anotações e tudo o que já foi feito.
@@ -158,6 +175,12 @@ Para quem vende e cuida do sistema, em `painel.<domínio>`, com segundo fator ob
 - **Papéis:** dono, operação, atendimento, financeiro e leitura. Todos veem o painel, cada um muda só a sua parte.
 - **Ctrl K:** um campo acha tela, clínica, recurso, erro e código de pedido.
 - **Avisar:** recado no alto da tela de todas ou de uma, com prazo para sumir.
+- **Receita:** o mês contado como história: com quanto começou, o que entrou, o que se perdeu e onde chegou, com cada número abrindo quem está por trás. Mais quem fica, atraso, previsão e gastos nossos.
+- **Implantação e chamados:** os passos de cada clínica nova, com o que o próprio sistema já confere sozinho, e a fila de pedidos de ajuda com prazo, conversa e o contexto da clínica ao lado. A gerência pede ajuda de dentro da tela dela e recebe a resposta ali.
+- **Saúde das clínicas:** uma nota de 0 a 100 com as seis partes à vista. Quem está para sair aparece antes de sair.
+- **Limites:** quanto cada plano leva de pessoas, espaço, mensagens, IA e chamadas da API, e quem está perto do teto.
+- **Desenvolvedor:** entregas de aviso que falharam, uso da API aberta, versões e migrações no ar.
+- **Estrutura:** o desenho das máquinas, o que cada uma tem de folga e há quanto tempo a cópia foi feita.
 
 Quanto devolve: vender o recurso a quem já pediu, parar um defeito sem tirar o sistema do ar, e saber do problema antes de a clínica ligar.
 

@@ -1,7 +1,7 @@
 -- Um dia de vida para o painel da Silvea: mais dez clínicas fictícias, mensalidades, recursos em cada estado e
 -- 24 horas de movimento, erros, registros, incidentes e três meses de disponibilidade. Só para desenvolver. Rode depois de exemplo.sql, com o papel que é dono do banco.
 do $$ begin
-  if exists (select 1 from clinicas where slug not in ('lumiar', 'aroeira') and slug not like 'ex-%') then
+  if exists (select 1 from clinicas where slug not in ('lumiar', 'aroeira', 'quintal') and slug not like 'ex-%') then
     raise exception 'Este banco tem clínica que não é de exemplo.';
   end if;
 end $$;
@@ -27,11 +27,12 @@ select id, plano, situacao, passo, area, quem, current_date - casa, dia, '119000
 update contratos set telefone = '11900000100', email = 'sofia@lumiar.exemplo' where clinica_id = md5('lumiar')::uuid and telefone is null;
 update contratos set valor = 15000 where clinica_id = md5('ex/ex-ipe')::uuid;
 
--- Seis meses de mensalidade. No mês de agora, quem vence depois ainda está em aberto.
+-- Doze meses de mensalidade, menos as três que a Farol deve. No mês de agora, quem vence depois ainda está em aberto.
 insert into plataforma_faturas (clinica_id, mes, situacao, valor, em, como)
 select c.clinica_id, m::date, case when random() < 0.04 then 'perdoada' else 'paga' end, coalesce(c.valor, p.preco), least(current_date, m::date + c.dia_vence - 1 + (random() * 3)::int), (array['Pix','Pix','Boleto','Cartão'])[1 + (random() * 3)::int]
-from contratos c join planos p on p.id = c.plano_id, generate_series(date_trunc('month', current_date) - interval '5 months', date_trunc('month', current_date), interval '1 month') m
+from contratos c join planos p on p.id = c.plano_id, generate_series(date_trunc('month', current_date) - interval '11 months', date_trunc('month', current_date), interval '1 month') m
 where c.situacao in ('ativa', 'atencao', 'suspensa') and c.desde < m + interval '1 month'
+  and not (c.situacao = 'suspensa' and m > date_trunc('month', current_date) - interval '3 months')
   and not (m = date_trunc('month', current_date) and (c.dia_vence > extract(day from current_date) or c.situacao <> 'ativa'))
 on conflict do nothing;
 
@@ -155,4 +156,111 @@ from (values
   (4, 50.2, 'rafa', 'anotou', 'ex-pequi', '{"texto":"Vão trocar o cartão na segunda."}'), (5, 27.0, 'ines', 'exportou', '', '{"o_que":"uso","linhas":12}'), (6, 26.4, 'lia', 'mudou_regra', '', '{"nome":"Sistema lento","ligada":null,"limite":1200,"unidade":"ms"}'),
   (7, 4.93, 'lia', 'assumiu_incidente', '', '{"titulo":"Linha do tempo dos exames fora do ar"}'), (8, 4.9, 'lia', 'publicou_incidente', '', '{"titulo":"Linha do tempo dos exames fora do ar"}'), (9, 3.1, 'lia', 'assumiu_erro', '', '{"titulo":"Banco: duas gravações se travaram, código \"40P01\", tabela estoque_lotes"}'), (10, 1.4, 'rafa', 'entrou', '', '{}')
 ) v(i, h, quem, acao, slug, d) where not exists (select 1 from plataforma_historico where id = md5('hist/1')::uuid) order by i;
+commit;
+
+-- A Silvea como empresa: receita, gastos, ajuda, chegada, limites e avisos. Todo valor daqui é de exemplo.
+begin;
+create temp table quem on commit drop as select s, coalesce((select id from plataforma_usuarios where id = md5('silvea/' || s)::uuid),
+  (select id from plataforma_usuarios where email = 'equipe@silvea.exemplo')) id from unnest('{lia,rafa,ines}'::text[]) s;
+
+-- Doze meses de receita. O gatilho só sabe escrever hoje: aqui a história das dez é contada no dia em que foi.
+update contratos set desconto = 3000, desconto_ate = current_date + 40, desconto_motivo = 'Exemplo: três meses para começar'
+ where clinica_id = md5('ex/ex-varanda')::uuid and desconto is null;
+alter table plataforma_receita disable trigger plataforma_receita_fixa;
+delete from plataforma_receita r using clinicas c where c.id = r.clinica_id and c.slug like 'ex-%';
+insert into plataforma_receita (clinica_id, quando, tipo, contava, conta, de, para, cheio, desconto_ate, motivo, deduzido, anotado_em)
+select clinica_id, em, tipo, contava, conta, case when not contava then 0 when antes_ate < em::date then antes_cheio else antes_para end,
+       case when conta then cheio - tira else 0 end, case when conta then cheio else 0 end, case when conta and tira > 0 then ate end, motivo, false, em
+from (select x.*, lag(conta, 1, false) over w as contava, lag(cheio) over w as antes_cheio, lag(cheio - tira) over w as antes_para,
+        lag(case when tira > 0 then ate end) over w as antes_ate
+  from (select k.clinica_id, (current_date - dias)::timestamp + interval '15 hours' as em, tipo, tipo not in ('suspendeu', 'saiu') as conta,
+          round(p.preco * parte)::bigint as cheio, round(p.preco * tira)::bigint as tira, current_date - ate as ate, motivo
+    from (values
+      ('ex-cais', 700, 'entrou', .67, 0, null, 'Contrato novo'), ('ex-cais', 150, 'mudou', 1, 0, null, 'Do plano Clínica para o Rede'),
+      ('ex-horizonte', 610, 'entrou', 1, .2, 245, 'Primeiro ano com desconto'),
+      ('ex-farol', 500, 'entrou', 1, 0, null, 'Contrato novo'), ('ex-farol', 62, 'suspendeu', 0, 0, null, 'Três mensalidades em aberto'),
+      ('ex-ipe', 420, 'entrou', 1, 0, null, 'Contrato novo'), ('ex-ipe', least(4, extract(day from current_date)::int - 1), 'mudou', .75, 0, null, 'Valor combinado'),
+      ('ex-jatoba', 340, 'entrou', 1, .3, 250, 'Três meses para começar'),
+      ('ex-maresia', 300, 'entrou', 1, 0, null, 'Contrato novo'), ('ex-maresia', 170, 'suspendeu', 0, 0, null, 'Reforma da sala'), ('ex-maresia', 118, 'voltou', 1, 0, null, 'Ficou ativa'),
+      ('ex-aurora', 260, 'entrou', .5, 0, null, 'Contrato novo'), ('ex-aurora', least(9, extract(day from current_date)::int - 1), 'mudou', 1, 0, null, 'Do plano Essencial para o Clínica'),
+      ('ex-pequi', 190, 'entrou', 1, 0, null, 'Contrato novo'), ('ex-varanda', 80, 'entrou', 1, .3, -40, 'Três meses para começar')
+    ) v(slug, dias, tipo, parte, tira, ate, motivo) join contratos k on k.clinica_id = md5('ex/' || v.slug)::uuid join planos p on p.id = k.plano_id) x
+  window w as (partition by clinica_id order by em)) y order by em;
+alter table plataforma_receita enable trigger plataforma_receita_fixa;
+-- A história precisa terminar no contrato de hoje. Se alguém mudar as dez clínicas acima, isto avisa.
+do $$ declare t text; begin
+  select string_agg(c.slug, ', ') into t from contratos k join clinicas c on c.id = k.clinica_id join planos p on p.id = k.plano_id
+   where c.slug like 'ex-%' and receita_vale(c.id, current_date) is distinct from
+     case when k.situacao in ('ativa', 'atencao') then coalesce(k.valor, p.preco) - coalesce(k.desconto, 0) end;
+  if t is not null then raise exception 'receita de exemplo fora do contrato: %', t; end if;
+end $$;
+
+insert into plataforma_gastos (id, nome, valor, tipo, mes, todo_mes, ate, criado_por)
+select md5('gasto/' || nome)::uuid, nome, valor, tipo, (date_trunc('month', current_date) - make_interval(months => de))::date, todo, (date_trunc('month', current_date) - make_interval(months => ate))::date, (select id from quem where s = 'ines')
+from (values ('Exemplo: máquinas', 18000, 'servidor', 11, true, 5), ('Exemplo: máquinas, com a reserva', 29000, 'servidor', 4, true, null), ('Exemplo: depósito das cópias', 4000, 'servidor', 8, true, null),
+  ('Exemplo: ferramentas da equipe', 6500, 'ferramenta', 11, true, null), ('Exemplo: atendimento de meio período', 60000, 'gente', 6, true, null), ('Exemplo: imposto do mês', 7200, 'imposto', 11, true, null),
+  ('Exemplo: evento de clínicas', 35000, 'venda', 3, false, null), ('Exemplo: análise da marca', 28000, 'outro', 1, false, null)) v(nome, valor, tipo, de, todo, ate)
+on conflict do nothing;
+
+-- Mais duas que estão chegando, para cada etapa ter alguém.
+insert into clinicas (id, slug, nome) values (md5('ex/ex-arara')::uuid, 'ex-arara', 'Arara Otorrino'), (md5('ex/ex-lagoa')::uuid, 'ex-lagoa', 'Lagoa Reumato') on conflict do nothing;
+insert into contratos (clinica_id, plano_id, situacao, passo, area, responsavel, desde, dia_vence, telefone, email) values
+  (md5('ex/ex-arara')::uuid, 'clinica', 'implantacao', 1, null, 'Dalva Pires', current_date - 2, 10, '11900000011', 'contato@ex-arara.exemplo'),
+  (md5('ex/ex-lagoa')::uuid, 'essencial', 'implantacao', 5, 'Reumatologia', 'Tadeu Rios', current_date - 33, 5, '11900000012', 'contato@ex-lagoa.exemplo') on conflict do nothing;
+update contratos k set passo_desde = now() - v.dias * interval '1 day', cuida_id = (select id from quem where s = v.quem)
+from (values ('ex-arara', 2, null), ('ex-serena', 8, 'rafa'), ('ex-lagoa', 3, 'rafa')) v(slug, dias, quem) where k.clinica_id = md5('ex/' || v.slug)::uuid;
+
+-- Pedidos de ajuda: um parado, um fora do prazo, um esperando a clínica, dois resolvidos.
+create temp table pede on commit drop as select md5('ajuda/' || i)::uuid id, md5('ex/' || slug)::uuid clinica_id, u.id usuario_id, u.nome quem, v.*
+from (values
+  (1, 'ex-cais', 'Fechamento do mês não bate', 'O repasse do mês passado mostra um valor e a planilha mostra outro.', 'resolvido', 'alta', 'repasse', 190, 2.0, 5, 'Eram dois horários marcados depois do fechamento. Reabrimos o mês e agora bate.'),
+  (2, 'ex-jatoba', 'Como trocar a cor da pasta', 'Queria outra cor para a agenda de um médico.', 'resolvido', 'normal', 'ajustes', 140, 5.5, 4, 'Fica em Ajustes, Quem atende. Mudou, vale na hora para todos.'),
+  (3, 'ex-aurora', 'Impressora corta a última linha', 'A receita sai sem o rodapé na folha pequena.', 'espera_clinica', 'normal', 'documentos', 27, 3.0, null, 'Pode mandar uma foto da folha, sem dado de paciente?'),
+  (4, 'ex-pequi', 'Lembrete não saiu ontem', 'As mensagens da tarde ficaram aprovadas e não saíram.', 'andando', 'alta', 'mensagens', 6, null, null, null),
+  (5, 'ex-horizonte', 'Agenda não abre na recepção', 'A tela fica em branco nos dois computadores da frente.', 'novo', 'parou', 'agenda', .4, null, null, null),
+  (6, 'ex-ipe', 'Importar pacientes do outro sistema', 'Tenho a planilha pronta. Quem pode olhar comigo?', 'novo', 'normal', 'importar', 3, null, null, null)
+) v(i, slug, assunto, texto, situacao, prioridade, tela, horas, respondeu_h, nota, resposta)
+cross join lateral (select id, nome from usuarios where clinica_id = md5('ex/' || v.slug)::uuid order by (cargo = 'Gerencia') desc, id limit 1) u;
+insert into ajuda_chamados (clinica_id, id, usuario_id, quem, assunto, situacao, prioridade, dono_id, tela, criado_em, mexeu_em, respondido_em, resolvido_em, prazo_em, nota)
+select clinica_id, id, usuario_id, quem, assunto, situacao, prioridade, case when situacao <> 'novo' then (select id from quem where s = 'rafa') end, tela, now() - horas * interval '1 hour',
+  now() - (horas - coalesce(respondeu_h, 0)) * interval '1 hour', now() - (horas - respondeu_h) * interval '1 hour', case when situacao = 'resolvido' then now() - (horas - respondeu_h - 1) * interval '1 hour' end,
+  case when situacao in ('novo', 'andando') then now() - horas * interval '1 hour' + case prioridade when 'parou' then interval '1 hour' when 'alta' then interval '4 hours' else interval '1 day' end end, nota
+from pede order by i on conflict do nothing;
+insert into ajuda_mensagens (clinica_id, id, chamado_id, quando, de, quem, texto)
+select clinica_id, md5('fala/' || i)::uuid, id, now() - horas * interval '1 hour', 'clinica', quem, texto from pede
+union all select clinica_id, md5('volta/' || i)::uuid, id, now() - (horas - respondeu_h) * interval '1 hour', 'silvea', 'Rafael Nogueira', resposta from pede where resposta is not null
+union all select clinica_id, md5('nota/' || i)::uuid, id, now() - (horas - 1) * interval '1 hour', 'nota', 'Lia Prado', 'A fila ficou parada das 14 às 15. Já anda.' from pede where i = 4
+on conflict do nothing;
+
+insert into plataforma_afazeres (id, texto, clinica_id, para_id, ate, criado_por, criado_em, feito_em, feito_por)
+select md5('tarefa/' || i)::uuid, texto, case when slug <> '' then md5('ex/' || slug)::uuid end, (select id from quem where s = para), current_date + dia, (select id from quem where s = 'lia'), now() - interval '3 days', case when feita then now() - interval '5 hours' end, case when feita then (select id from quem where s = para) end
+from (values (1, 'Ligar para combinar as mensalidades abertas', 'ex-farol', 'ines', 0, false), (2, 'Ajudar a trazer a planilha de pacientes', 'ex-serena', 'rafa', 1, false), (3, 'Conferir se a cópia volta inteira', '', 'lia', 4, false),
+  (4, 'Mostrar o relatório de faltas', 'ex-varanda', 'rafa', null, false), (5, 'Explicar o plano novo', 'ex-aurora', 'rafa', -1, true)) v(i, texto, slug, para, dia, feita) on conflict do nothing;
+insert into plataforma_saude_dias (clinica_id, dia, pontos)
+select md5('ex/' || slug)::uuid, current_date - d, greatest(0, least(100, agora + round((antes - agora) * d / 45.0)::int + (d % 3) - 1)) from generate_series(1, 45) d,
+  (values ('ex-ipe', 88, 92), ('ex-maresia', 60, 78), ('ex-horizonte', 90, 85), ('ex-pequi', 74, 55), ('ex-aurora', 80, 88), ('ex-varanda', 70, 62), ('ex-cais', 93, 94), ('ex-jatoba', 86, 84)) v(slug, antes, agora) on conflict do nothing;
+
+-- Tetos perto do fim, e um combinado à parte.
+insert into limites_usos (clinica_id, recurso, dia, quantos) values (md5('ex/ex-cais')::uuid, 'chamadas_dia', current_date, 1790) on conflict do nothing;
+insert into limites_clinica (clinica_id, limites) values
+  (md5('ex/ex-horizonte')::uuid, jsonb_build_object('pessoas', jsonb_build_object('teto', 16, 'ate', null, 'motivo', 'Exemplo: começou menor'))),
+  (md5('ex/ex-cais')::uuid, jsonb_build_object('chamadas_dia', jsonb_build_object('teto', 2000, 'ate', current_date + 60, 'motivo', 'Exemplo: troca do sistema de senhas'))) on conflict do nothing;
+
+-- A máquina, como os scripts da entrega contariam.
+insert into plataforma_maquina (nome, numero, detalhe) values ('disco_usado_mb', 41000, 'Exemplo'), ('disco_total_mb', 160000, 'Exemplo') on conflict do nothing;
+
+-- Avisos para outros sistemas. O endereço e o segredo não abrem: nada disto sai daqui.
+insert into ligacoes_avisos (clinica_id, id, nome, endereco, dica, eventos, segredo, ativo, falhando_desde, desligado_porque, criado_por)
+select md5('ex/' || slug)::uuid, md5('aviso/' || slug)::uuid, 'Exemplo', '\x00', 'https://' || slug || '.exemplo/...', '{horario.marcado,pagamento.recebido}', '\x00', ativo, falha, porque,
+  (select id from usuarios where clinica_id = md5('ex/' || slug)::uuid order by id limit 1)
+from (values ('ex-cais', true, null::timestamptz, null), ('ex-horizonte', true, now() - interval '7 hours', null), ('ex-jatoba', false, now() - interval '6 days', 'Cinco dias só com falha')) v(slug, ativo, falha, porque) on conflict do nothing;
+insert into ligacoes_entregas (clinica_id, id, aviso_id, tipo, alvo_id, dados, aconteceu_em, situacao, tentativa, proxima_em, saiu_em, status, ms, erro, terminou_em)
+select md5('ex/' || slug)::uuid, md5('entrega/' || slug || i)::uuid, md5('aviso/' || slug)::uuid, case i % 3 when 0 then 'pagamento.recebido' else 'horario.marcado' end, md5('alvo/' || slug || i)::uuid, '{}',
+  t, sit, case sit when 'certa' then 1 when 'espera' then 3 else 8 end, case when sit = 'espera' then now() + interval '2 days' end, t, case sit when 'certa' then 200 else 503 end, case sit when 'certa' then 90 + i * 7 % 160 else 10000 end,
+  case when sit <> 'certa' then 'O outro lado respondeu 503' end, case when sit <> 'espera' then t + interval '1 second' end
+from (select s as slug, i, now() - i * interval '37 minutes' as t, case when s = 'ex-cais' then case when i = 9 then 'errada' else 'certa' end when s = 'ex-horizonte' and i < 11 then 'espera' when s = 'ex-jatoba' then 'errada' else 'certa' end as sit
+  from unnest('{ex-cais,ex-horizonte,ex-jatoba}'::text[]) s, generate_series(1, 30) i) x on conflict do nothing;
+insert into ligacoes_contas (clinica_id, ligacao, hora, certas, erradas, ultima_em, ultima_certa, ultimo_erro)
+select clinica_id, 'avisos', date_trunc('hour', aconteceu_em), count(*) filter (where situacao = 'certa'), count(*) filter (where situacao <> 'certa'), max(aconteceu_em),
+  (array_agg(situacao = 'certa' order by aconteceu_em desc))[1], max(erro) from ligacoes_entregas where clinica_id in (select id from clinicas where slug like 'ex-%') group by 1, 3 on conflict do nothing;
 commit;

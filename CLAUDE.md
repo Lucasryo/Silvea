@@ -9,7 +9,7 @@ Sistema multi-clínica para clínicas brasileiras, com a marca Silvea na tela e 
 - Toda ação que grava diz como volta em `docs/DESFAZER.md`; sem a linha, o teste `cobertura.rs` falha. Tabela nova com paciente entra em `cadastro/src/levar.rs`, e ação nova tem frase em `web/src/acesso/historico.ts`.
 - Migração é só acréscimo, com número na sequência. Mexeu em `banco/migracoes`, toque em `servidor/crates/nucleo/src/banco.rs` para compilar com ela.
 - Quatro agentes em `.claude/agents/`: `alicerce`, `agenda`, `clinico`, `telas`. Cada um só edita a própria área; a sessão principal junta e faz o commit.
-- Rodar: Postgres 16 no ar, `cd servidor`, `cargo run -p silvea -- migrar`, `psql < ../banco/exemplo.sql`, `psql < ../banco/exemplo-historia.sql` (dois meses de passado, para relatórios e direção), `psql < ../banco/exemplo-painel.sql` (dez clínicas e um dia de movimento, para o painel), `cargo run -p silvea`. Endereço `http://lumiar.localhost:8081`, painel da Silvea em `http://painel.localhost:8081` (precisa de `SILVEA_COFRE`), senha dos exemplos em `banco/exemplo.sql`.
+- Rodar: Postgres 16 no ar, `cd servidor`, `cargo run -p silvea -- migrar`, `psql < ../banco/exemplo.sql`, `psql < ../banco/exemplo-historia.sql` (dois meses de passado, para relatórios e direção), `psql < ../banco/exemplo-areas.sql` (nutrição, vigilância e a veterinária Quintal), `psql < ../banco/exemplo-painel.sql` (dez clínicas e um dia de movimento, para o painel), `cargo run -p silvea`. Endereço `http://lumiar.localhost:8081`, painel da Silvea em `http://painel.localhost:8081` (precisa de `SILVEA_COFRE`), senha dos exemplos em `banco/exemplo.sql`.
 
 ## Regra principal: inovar sempre
 Antes de desenhar tela ou recurso, pesquise o design mais recente no mundo e escolha uma solução atual, não a padrão. Pergunta de corte: isso existe igual em qualquer SaaS? Se sim, repense. O cliente pede MUITOS pop-outs e cartões animados, 3D onde ele explica algo, e IA com controle.
@@ -32,6 +32,8 @@ Antes de desenhar tela ou recurso, pesquise o design mais recente no mundo e esc
 - O dono tem outro produto, o Bopra (bopra.com.br), para a nutricionista responsável técnica de cozinha. A Silvea é para o consultório: não repetir o Bopra aqui. Dele veio o princípio da Vigilância em dia.
 - Servidores: um sistema geral, uma segunda máquina com o banco repetido e troca confirmada por gente, cópia em outra empresa. Máquina só de uma clínica apenas por contrato ou tamanho. IA por fornecedor, atrás de porta trocável.
 - Preço não se escreve neste repositório, que é público. Cada recurso responde: quanto isto devolve para a clínica e quanto trabalho tira de alguém?
+- A TACO (596 alimentos) está em `banco/catalogo`, com a origem ao lado. A TBCA é paga: não entra.
+- Em clínica de animal, a ficha do paciente é o animal e os contatos são do tutor. Animal, vacina e sessão usam as mesmas telas com a palavra trocada (`web/src/areas/palavras.svelte.ts`).
 
 ## Design system
 Vale `docs/IDENTIDADE.md`, com as variáveis em `web/src/app.css`. Em resumo:
@@ -71,7 +73,7 @@ Só para quem for mexer em `prototipo/`. Tela do produto é Svelte, em `web/src`
 - Tela de sistema: 1440x960 no estado inicial, sem rolagem lateral em 500px.
 
 ## Dados fictícios
-Dia: segunda, 21/12/2026, 10:20. Equipe: Dra. Marina Falcão, Dr. Davi Arantes, Enf. Paula Reis, Bia Moura (recepção), Nico Tavares (financeiro), Sofia Lins (gerência). Nair Coelho, 58 anos, alergia a penicilina, em consulta. Na Aroeira: Dra. Tainá Rocha e Raul Pimenta, 41 anos; preços da arcada são exemplo. Nunca use dado de paciente real. Este repositório é público.
+Dia: segunda, 21/12/2026, 10:20. Equipe: Dra. Marina Falcão, Dr. Davi Arantes, Enf. Paula Reis, Bia Moura (recepção), Nico Tavares (financeiro), Sofia Lins (gerência). Nair Coelho, 58 anos, alergia a penicilina, em consulta. Na Quintal, veterinária: Dra. Yara Monte. Na Aroeira: Dra. Tainá Rocha e Raul Pimenta, 41 anos; preços da arcada são exemplo. Nunca use dado de paciente real. Este repositório é público.
 
 ## Ver e testar
 - `python -m http.server 8080` na raiz.

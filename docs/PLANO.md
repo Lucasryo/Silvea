@@ -9,11 +9,13 @@
 | 5 | Cadastro completo, importação, anexos e exames, contatos e campanhas, planos da clínica, IA e consulta falada, sala de espera, presença pelo celular | pronta. IA e voz esperam o fornecedor |
 | 6 | Painel da Silvea: recursos por clínica, por plano e aos poucos, cobrança, saúde do sistema, equipe e recados às clínicas | pronta |
 | 7 | Console de operação: visão geral, erros agrupados, registros ao vivo, caminhos e versões, alertas com incidente e página de situação, auditoria com selo, acessos, papéis e chaves de leitura | pronta. Falta ligar um canal e um Grafana de verdade |
-| 8 | Ligações com fora: WhatsApp oficial, Pix automático e boleto, convênio (TISS), SNCR | preparadas, esperam contrato |
+| 8 | Outras áreas (nutrição, veterinária, psicologia, fisioterapia, estética, vacinas), vigilância em dia, ligações da clínica com API aberta, painel financeiro, administrativo, operacional e de desenvolvedor, segunda máquina com o banco repetido | pronta. As fichas de cada área pedem leitura de profissional |
+| 9 | O que depende de contrato: WhatsApp oficial, e-mail, convênio (TISS), SNCR. O banco fica por último, por decisão do cliente | WhatsApp preparado, o resto espera |
 
 ## O que depende de contrato ou decisão
 - **WhatsApp:** conta oficial. Até lá a mensagem fica pronta e a pessoa abre a conversa com um toque.
 - **Pix e cartão:** o QR sai com a chave da clínica. Saber sozinho que o dinheiro entrou pede um provedor. Até lá quem confirma é gente.
+- **E-mail:** a Silvea ainda não manda. Falta escolher quem entrega e o registro no domínio.
 - **Certificado:** o A1 da pessoa e o da empresa assinam de verdade. Falta conferir com um certificado real no validador do ITI.
 - **Nota de serviço:** padrão nacional 1.02, com fila, recusa, troca e cancelamento. Falta emitir uma no ambiente de teste do governo.
 - **Convênio (TISS):** sem guia eletrônica por enquanto, só o controle de autorizações e glosas.
