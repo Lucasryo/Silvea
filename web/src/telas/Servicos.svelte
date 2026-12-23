@@ -43,7 +43,7 @@
   const tipos = $derived(c.em('tipos'));
   const vistos = $derived(tipos.filter((t) => semAcento(t.nome).includes(semAcento(acha.trim()))));
   const sem = $derived(tipos.filter((t) => t.preco === null));
-  const sugere = $derived(sugeridos(sessao.areas, [...tipos, ...(f.dado ?? [])]));
+  const sugere = $derived(sugeridos(sessao.eu?.areas ?? sessao.areas, [...tipos, ...(f.dado ?? [])]));
   const temPreco = $derived(tipos.some((t) => t.preco) || Boolean(f.dado?.some((p) => p.ativo !== false && p.preco)));
 </script>
 
