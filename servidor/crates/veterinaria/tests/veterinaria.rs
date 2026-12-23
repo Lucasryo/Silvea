@@ -11,6 +11,7 @@ use uuid::Uuid;
 
 async fn banca(dono: PgPool) -> Banca {
     let b = Banca::com_motor(dono, veterinaria::rotas(), veterinaria::area()).await;
+    b.atende(&["veterinaria"]).await;
     sqlx::query("insert into modulos_clinica (clinica_id, modulo, estado) select c.id, m, 'ligado' from clinicas c, unnest('{veterinaria,internacao}'::text[]) m")
         .execute(&b.dono)
         .await
@@ -673,4 +674,21 @@ async fn dois_no_mesmo_box_ao_mesmo_tempo(dono: PgPool) {
     let mut st = [x.0, y.0, z.0, w.0];
     st.sort_unstable();
     assert_eq!(st, [S::CREATED, S::CONFLICT, S::CONFLICT, S::CONFLICT]);
+}
+
+/// O pedido do cliente: nada de animal na odonto. Nem com o módulo ligado no banco.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn outra_profissao_nao_entra_nem_com_o_modulo_ligado(dono: PgPool) {
+    let b = banca(dono).await;
+    let (st, _) = b.pede(0, Cargo::Profissional, "GET", "/tutores", None).await;
+    assert!(st.is_success());
+    for outra in ["odonto", "medica", "nutricao", "estetica"] {
+        b.atende(&[outra]).await;
+        for rota in ["/tutores", "/internacao"] {
+            let (st, v) = b.pede(0, Cargo::Profissional, "GET", rota, None).await;
+            assert_eq!(v["erro"]["codigo"], "modulo_desligado", "{outra} {rota}: {st} {v}");
+        }
+    }
+    b.atende(&["odonto", "veterinaria"]).await;
+    assert!(b.pede(0, Cargo::Profissional, "GET", "/tutores", None).await.0.is_success());
 }

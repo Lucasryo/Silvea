@@ -2,7 +2,7 @@
 
 use axum::{Json, extract::State, http::StatusCode};
 use nucleo::{
-    App, Erro, Resposta, Sessao,
+    App, Erro, Resposta, Sessao, areas,
     banco::Tx,
     erro::{Busca, Caminho, Corpo},
     novo_id,
@@ -97,8 +97,11 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value
         .bind(&s.clinica.fuso)
         .fetch_one(&mut *tx)
         .await?;
+    // Geladeira de vacina é de quem vacina.
+    let vacina = areas::alguma(&areas::da_casa(&mut tx).await?, &["medica", "veterinaria"]);
     tx.commit().await?;
-    Ok(Json(json!({ "itens": itens, "turno": turno, "sugestoes": sugestoes() })))
+    let sugestoes = if vacina { sugestoes() } else { json!([]) };
+    Ok(Json(json!({ "itens": itens, "turno": turno, "sugestoes": sugestoes })))
 }
 
 #[derive(Debug, Clone, Copy, Deserialize, Serialize)]

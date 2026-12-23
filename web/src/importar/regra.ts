@@ -17,7 +17,7 @@ export interface Linha { linha: number; situacao: SituacaoLinha; porque: string 
 export const PLANILHAS: { v: TipoPlanilha; t: string; d: string }[] = [
   { v: 'pacientes', t: 'Pacientes', d: 'Nome, telefone, CPF, convênio e endereço. Comece por aqui.' },
   { v: 'agenda', t: 'Agenda', d: 'Dia, hora, paciente e quem atende. Precisa dos pacientes já aqui.' },
-  { v: 'procedimentos', t: 'Procedimentos', d: 'O nome e o preço de cada um, para os orçamentos.' },
+  { v: 'procedimentos', t: 'Serviços', d: 'O nome e o preço do que é cobrado à parte, para os orçamentos.' },
 ];
 const NOMES: Record<TipoPlanilha, [string, string]> = { pacientes: ['paciente', 'pacientes'], agenda: ['horário', 'horários'], procedimentos: ['procedimento', 'procedimentos'] };
 export const quantos = (n: number, t: TipoPlanilha): string => plural(n, ...NOMES[t]);

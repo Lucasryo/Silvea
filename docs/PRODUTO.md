@@ -117,6 +117,9 @@ O que volta é conferido por regra antes de a pessoa ver: número que ninguém d
 ### Comercial
 Contato que chega (WhatsApp, site, indicação) vira cartão num funil com valor por etapa; quem marca vira paciente sem redigitar. Recuperação de falta, retorno vencido, orçamento parado e aniversário são listas do dia com a mensagem pronta. Só recebe campanha quem autorizou, e sair leva um toque.
 
+### Serviços e preços
+Uma tela no menu de toda clínica, em Dinheiro. Em cima, o que tem hora marcada: duração, preço, quanto dá por hora, cor na agenda, preparo e quem faz, com preço próprio se precisar. Embaixo, o que se cobra à parte, com sugestões da profissão. Se o mesmo serviço está com dois preços, a tela avisa e iguala. Reajustar mostra cada preço de antes e de depois, e só então grava, num passo que volta inteiro. A recepção consulta e não muda.
+
 ### Plano da clínica
 A clínica vende o próprio plano: o que inclui, preço por mês, carência, dependentes, carteirinha no celular com QR, uso à vista, cobrança mensal prevista no caixa e cancelamento com a conta feita. Não é plano de saúde: a tela e o termo dizem isso, e um advogado confere antes de vender.
 

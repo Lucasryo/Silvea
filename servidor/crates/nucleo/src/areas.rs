@@ -4,6 +4,7 @@ use serde::Serialize;
 
 use crate::{
     Erro, Resposta,
+    banco::Tx,
     modulos::{self, Ajustes},
 };
 
@@ -161,6 +162,23 @@ fn sigla(conselho: &str) -> &str {
 pub fn da_clinica(escolhidas: &[String]) -> Vec<&'static AreaDaSaude> {
     let l: Vec<_> = escolhidas.iter().filter_map(|a| acha(a)).collect();
     if l.is_empty() { vec![&AREAS[0]] } else { l }
+}
+
+/// Uma das áreas da clínica está nesta lista? Quem nunca teve área escolhida é médica.
+#[must_use]
+pub fn alguma(escolhidas: &[String], so: &[&str]) -> bool {
+    da_clinica(escolhidas).iter().any(|a| so.contains(&a.id))
+}
+
+/// As áreas da clínica a que `tx` está presa, como o painel escolheu.
+///
+/// # Errors
+/// Quando o banco não responde.
+pub async fn da_casa(tx: &mut Tx) -> Resposta<Vec<String>> {
+    Ok(sqlx::query_scalar("select areas from clinica_areas")
+        .fetch_optional(&mut **tx)
+        .await?
+        .unwrap_or_default())
 }
 
 /// O que a tela pública pergunta antes de saber de quem se fala: `nascimento`, `telefone` do tutor, ou `as_duas` na

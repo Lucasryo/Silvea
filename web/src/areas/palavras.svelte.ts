@@ -14,6 +14,10 @@ class Fala {
   sozinho = $state(false);
   /** A sigla do conselho da profissão. Vazia quando ela não tem um. */
   conselho = $state('CRM');
+  /** A profissão receita remédio. Sem isto, a tela fala de documento e nunca de receita. */
+  receita = $state(true);
+  /** Quem ajuda quem atende. Enfermagem é da clínica médica. */
+  apoio = $state<'Enfermagem' | 'Auxiliar'>('Enfermagem');
   #p = $derived(this.bicho ? BICHO : GENTE);
   get espera(): string { return this.sozinho ? 'esperando' : 'na recepção'; }
   get Espera(): string { return grande(this.espera); }

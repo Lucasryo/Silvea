@@ -4,13 +4,15 @@
   const { mapa, nomes, grande = false }: { mapa: string; nomes?: string[]; grande?: boolean } = $props();
   const CABEM = $derived(grande ? 80 : 24);
   const ordem = 'upf';
-  const gotas = $derived([...mapa].map((l, i) => ({ l, i, n: nomes?.[i] ?? '' })).sort((a, b) => (grande ? 0 : ordem.indexOf(a.l) - ordem.indexOf(b.l))));
+  const gotas = $derived([...mapa].map((l, i) => ({ l, i, n: nomes?.[i] ?? '' })).filter((g) => g.l !== 'x').sort((a, b) => (grande ? 0 : ordem.indexOf(a.l) - ordem.indexOf(b.l))));
   const n = $derived(contaMapa(mapa));
+  /** Clínica de outra profissão não conta: a ela o recurso nem se oferece. */
+  const total = $derived(n.usam + n.podem + n.fora);
 </script>
 
 <span class={['fileira', { grande }]} role="img" aria-label={dizMapa(mapa)}>
-  {#if mapa.length <= CABEM}{#each gotas as g (g.i)}<i class={g.l} title={g.n || undefined}></i>{/each}
-  {:else}<span class="faixa" style:--u="{(n.usam / mapa.length) * 100}%" style:--p="{((n.usam + n.podem) / mapa.length) * 100}%"></span>{/if}
+  {#if total <= CABEM}{#each gotas as g (g.i)}<i class={g.l} title={g.n || undefined}></i>{/each}
+  {:else}<span class="faixa" style:--u="{(n.usam / total) * 100}%" style:--p="{((n.usam + n.podem) / total) * 100}%"></span>{/if}
 </span>
 
 <style>

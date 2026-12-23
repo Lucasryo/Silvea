@@ -99,7 +99,7 @@
 
   {#if !sessao.clinica?.suspensa && sessao.pode('ConfigurarModulos') && sessao.pode('GerenciarUsuarios')}<Chegada />{/if}
   {#if sessao.eu?.usuario.tem_pin === false}<article class="mural sobe"><div class="cresce"><b>Crie o seu PIN</b><p>É o número que assina, encerra e confirma por você.</p></div><button class="bt" onclick={(e) => (pop = { q: 'pin', de: origemDe(e) })}>Criar o PIN</button></article>{/if}
-  {#if sessao.eu?.usuario.tem_conselho === false}<article class="mural sobe"><div class="cresce"><b>Falta o seu registro no conselho</b><p>{sessao.pode('GerenciarUsuarios') ? 'Sem ele você não assina receita nem documento.' : 'Sem ele você não assina receita nem documento. Quem cuida da equipe cadastra para você.'}</p></div>{#if sessao.pode('GerenciarUsuarios')}<button class="bt" onclick={() => rota.vai('/equipe')}>Abrir a equipe</button>{/if}</article>{/if}
+  {#if sessao.eu?.usuario.tem_conselho === false}<article class="mural sobe"><div class="cresce"><b>Falta o seu registro no conselho</b><p>Sem ele você não assina {pal.receita ? 'receita nem documento' : 'documento'}.{sessao.pode('GerenciarUsuarios') ? '' : ' Quem cuida da equipe cadastra para você.'}</p></div>{#if sessao.pode('GerenciarUsuarios')}<button class="bt" onclick={() => rota.vai('/equipe')}>Abrir a equipe</button>{/if}</article>{/if}
   {#if p}
     {#each mural as a (a.id)}
       <article class="mural sobe"><div class="cresce"><b>{a.titulo}</b><p>{a.texto}</p><small>{a.de.nome}</small></div><button class="bt" onclick={() => leu(a)}>Li</button></article>

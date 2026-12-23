@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { dizAjuste } from '../config/ajustes';
+  import { cabe, dizAjuste } from '../config/ajustes';
   import Grupo from '../config/Grupo.svelte';
   import Item from '../config/Item.svelte';
   import PopAjuste from '../config/PopAjuste.svelte';
@@ -34,7 +34,7 @@
   }
   onMount(() => void busca());
 
-  const grupos = $derived((['Rotina', 'Receita', 'Dados'] as const).map((g) => ({ g, v: (ajustes ?? []).filter((a) => a.cumpre && dizAjuste(a.chave, a.nome).grupo === g) })).filter((x) => x.v.length));
+  const grupos = $derived((['Rotina', 'Receita', 'Dados'] as const).map((g) => ({ g, v: (ajustes ?? []).filter((a) => { const d = dizAjuste(a.chave, a.nome); return a.cumpre && d.grupo === g && cabe(d); }) })).filter((x) => x.v.length));
   const TITULO = { Rotina: 'Rotina', Receita: 'Receita no papel', Dados: 'Dados pessoais' };
   async function guarda(a: Ajuste, valor: string | number): Promise<void> {
     const antes = a.valor;

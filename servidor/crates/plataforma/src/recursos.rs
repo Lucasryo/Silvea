@@ -1,4 +1,4 @@
-//! O que cada clínica alcança. Três respostas, da mais forte para a mais fraca: parado em todas, a exceção dada à
+//! O que cada clínica alcança. Quatro respostas, da mais forte para a mais fraca: a profissão da clínica, parado em todas, a exceção dada à
 //! clínica, e o plano junto da liberação aos poucos. A conta mora em `nucleo::modulos`; aqui só se lê e se muda.
 
 use std::collections::HashMap;
@@ -9,7 +9,7 @@ use nucleo::{
     banco::Tx,
     erro::{Caminho, Corpo},
     eventos::publica,
-    modulos::{self, Ajuste, Ajustes, Alcance, Excecao, MODULOS, Modulo, Padrao, acha},
+    modulos::{self, Ajuste, Ajustes, Alcance, Excecao, Fora, MODULOS, Modulo, Padrao, acha},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -52,6 +52,8 @@ pub struct Regua {
     planos: HashMap<String, Vec<String>>,
     alcances: Vec<Alcance>,
     dadas: HashMap<Uuid, Vec<Dada>>,
+    /// De que profissão é cada clínica. Decide antes do plano.
+    areas: HashMap<Uuid, Vec<String>>,
 }
 
 /// `estoque desligado` vira ajuste. Quem usa dentro da clínica não chega à plataforma, nem precisa.
@@ -93,11 +95,20 @@ impl Regua {
         for d in l {
             dadas.entry(d.clinica_id).or_default().push(d);
         }
-        Ok(Self { planos: planos.into_iter().collect(), alcances, dadas })
+        let areas: Vec<(Uuid, Vec<String>)> = sqlx::query_as(
+            "select clinica_id, areas from clinica_areas where $1::uuid[] is null or clinica_id = any($1)",
+        )
+        .bind(so)
+        .fetch_all(&mut **tx)
+        .await?;
+        Ok(Self { planos: planos.into_iter().collect(), alcances, dadas, areas: areas.into_iter().collect() })
     }
 
     fn do_plano(&self, plano: &str) -> &[String] {
         self.planos.get(plano).map_or(&[], Vec::as_slice)
+    }
+    fn areas(&self, clinica: Uuid) -> &[String] {
+        self.areas.get(&clinica).map_or(&[], Vec::as_slice)
     }
     fn dada(&self, clinica: Uuid, modulo: &str) -> Option<&Dada> {
         self.dadas.get(&clinica)?.iter().find(|d| d.modulo == modulo)
@@ -112,7 +123,14 @@ impl Regua {
             .filter(|d| d.vale())
             .map(|d| Excecao { modulo: d.modulo.clone(), estado: d.estado.clone() })
             .collect();
-        modulos::junta(proprios(mudou), clinica, self.do_plano(plano), &self.alcances, &excecoes)
+        modulos::junta(
+            proprios(mudou),
+            clinica,
+            self.areas(clinica),
+            self.do_plano(plano),
+            &self.alcances,
+            &excecoes,
+        )
     }
 
     pub fn funcionam(&self, clinica: Uuid, plano: &str, mudou: &[String]) -> Vec<&'static str> {
@@ -124,6 +142,7 @@ impl Regua {
     pub fn experimenta(&self, clinica: Uuid) -> Vec<Value> {
         let l = self.dadas.get(&clinica).into_iter().flatten();
         l.filter(|d| d.vale() && d.estado == "ligado")
+            .filter(|d| acha(&d.modulo).is_some_and(|m| m.serve(self.areas(clinica))))
             .filter_map(|d| Some(json!({ "modulo": d.modulo, "ate": d.ate?.to_string() })))
             .collect()
     }
@@ -246,7 +265,8 @@ fn cola(mut a: Value, b: Value) -> Value {
     a
 }
 
-/// Todos os recursos. `mapa` tem uma letra por clínica, na ordem de `clinicas`: `u` usa, `p` pode e não usa, `f` fora.
+/// Todos os recursos. `mapa` tem uma letra por clínica, na ordem de `clinicas`: `u` usa, `p` pode e não usa, `f` fora,
+/// `x` quando o recurso é de outra profissão e não se oferece a ela.
 pub async fn lista(State(casa): State<Casa>, _q: Quem) -> Resposta<Json<Value>> {
     let mut tx = casa.tx().await?;
     let l = casas(&mut tx, None).await?;
@@ -260,11 +280,13 @@ pub async fn lista(State(casa): State<Casa>, _q: Quem) -> Resposta<Json<Value>> 
                 .map(|a| match (modulos::funciona(a, m), a.get(m.id).and_then(|a| a.fora)) {
                     (true, _) => 'u',
                     (_, None) => 'p',
+                    (_, Some(Fora::Area)) => 'x',
                     _ => 'f',
                 })
                 .collect();
             let experimentam = l
                 .iter()
+                .filter(|c| m.serve(r.areas(c.id)))
                 .filter(|c| {
                     r.dada(c.id, m.id).is_some_and(|d| d.vale() && d.estado == "ligado" && d.ate.is_some())
                 })
@@ -307,6 +329,7 @@ async fn detalhe(tx: &mut Tx, m: &'static Modulo) -> Resposta<Value> {
     let mut usam = vec![];
     let clinicas: Vec<Value> = l
         .iter()
+        .filter(|c| m.serve(r.areas(c.id)))
         .map(|c| {
             let a = r.ajustes(c.id, &c.plano_id, &c.mudou);
             if modulos::funciona(&a, m) {
@@ -411,8 +434,10 @@ async fn da_clinica(tx: &mut Tx, id: Uuid) -> Resposta<Value> {
     let c = l.first().ok_or(Erro::NaoEncontrado)?;
     let r = Regua::le(tx, Some(&[id])).await?;
     let a = r.ajustes(c.id, &c.plano_id, &c.mudou);
-    let itens: Vec<Value> =
-        de_todos().map(|m| cola(cola(json!(m), r.alcance(m.id)), r.um(c, &a, m))).collect();
+    let itens: Vec<Value> = de_todos()
+        .filter(|m| m.serve(r.areas(id)))
+        .map(|m| cola(cola(json!(m), r.alcance(m.id)), r.um(c, &a, m)))
+        .collect();
     Ok(json!({ "itens": itens }))
 }
 
@@ -462,6 +487,12 @@ pub async fn da(
     let r = Regua::le(&mut tx, Some(&[id])).await?;
     if r.dada(id, m.id).map_or(0, |d| d.versao) != c.versao {
         return Err(Erro::VersaoAntiga);
+    }
+    if !m.serve(r.areas(id)) {
+        return Err(Erro::conflito(
+            "de_outra_area",
+            format!("{} é de outra profissão. Mude o tipo da clínica antes.", m.nome),
+        ));
     }
     let a = r.ajustes(id, &clinica.plano_id, &clinica.mudou);
     let mut juntos = vec![m];
@@ -534,6 +565,7 @@ mod testes {
             planos: HashMap::from([("a".to_owned(), vec!["estoque".to_owned()])]),
             alcances: vec![],
             dadas: HashMap::from([(c, vec![d])]),
+            areas: HashMap::new(),
         };
         let usa = |d| r(d).funcionam(c, "a", &[]).contains(&"estoque");
         assert!(usa(da("ligado", None)) && usa(da("ligado", Some(hoje()))));
@@ -544,7 +576,8 @@ mod testes {
 
     #[test]
     fn modulo_ligado_e_o_padrao_mais_o_que_mudou() {
-        let r = Regua { planos: HashMap::new(), alcances: vec![], dadas: HashMap::new() };
+        let r =
+            Regua { planos: HashMap::new(), alcances: vec![], dadas: HashMap::new(), areas: HashMap::new() };
         let l = r.funcionam(
             Uuid::nil(),
             "x",

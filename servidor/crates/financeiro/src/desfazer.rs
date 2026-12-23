@@ -56,6 +56,8 @@ const ACOES: &[Acao] = &[
     Acao::nova("autorizacao", "mudou", "Autorização mudada", Leve, &[LancarAtendimento]),
     Acao::nova("procedimento", "criou", "Procedimento criado", Leve, PRECOS),
     Acao::nova("procedimento", "mudou", "Procedimento mudado", Leve, PRECOS),
+    Acao::nova("clinica", "reajustou_precos", "Reajuste de preços", Leve, PRECOS)
+        .fica(&["O que já foi cobrado e os orçamentos já montados."]),
     Acao::nova("convenio", "criou", "Convênio criado", Leve, PRECOS),
     Acao::nova("convenio", "mudou", "Convênio mudado", Leve, PRECOS),
     Acao::nova("clinica", "trocou_pix", "Chave Pix trocada", Forte, PRECOS)
@@ -359,6 +361,7 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("POST", "/repasses/reabrir", Passo(&["repasse.reabriu"])),
     ("POST", "/caixa/extrato", Rota::Sem("Só lê: diz que conta cada linha do banco paga.")),
     ("POST", "/caixa/extrato/confirmar", Passo(&["caixa.conciliou"])),
+    ("POST", "/precos/reajuste", Passo(&["clinica.reajustou_precos"])),
     ("PUT", "/pix", Passo(&["clinica.trocou_pix"])),
     ("PUT", "/metas/{mes}", Passo(&["meta.definiu"])),
 ];

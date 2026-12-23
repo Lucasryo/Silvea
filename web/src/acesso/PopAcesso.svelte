@@ -76,7 +76,7 @@
     fecha?.();
     if (n) avisos.mostra(ativo ? `${primeiro(n.nome)} pode entrar de novo.` : `${primeiro(n.nome)} não entra mais. O que fez continua no histórico.`, () => void manda(n, { ativo: !ativo }));
   }
-  const grupos = $derived(GRUPOS.map((g) => ({ ...g, v: PERMS.filter((x) => x.g === g.v && semAcento(`${g.t} ${x.nome} ${x.diz}`).includes(semAcento(busca))) })).filter((g) => g.v.length));
+  const grupos = $derived(GRUPOS.map((g) => ({ ...g, v: PERMS.filter((x) => x.g === g.v && (!x.modulo || sessao.tem(x.modulo)) && semAcento(`${g.t} ${x.nome} ${x.diz}`).includes(semAcento(busca))) })).filter((g) => g.v.length));
   /** As telas que a pessoa abriria com o acesso que está na tela agora. */
   const telas = $derived(sessao.como(efetivas(a), () => doSistema(TELAS.filter((t) => t.dentro !== '' && t.pode()))));
 </script>

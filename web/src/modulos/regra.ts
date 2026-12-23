@@ -1,3 +1,4 @@
+import { pal } from '../areas/palavras.svelte';
 import { lista, plural, semAcento } from '../nucleo/texto';
 import type { Cargo, Id, Modulo } from '../nucleo/tipos';
 
@@ -16,7 +17,7 @@ export const GRUPOS: { v: string; t: string }[] = [
 export const CARGOS: { v: Cargo; t: string }[] = [
   { v: 'Recepcao', t: 'Recepção' },
   { v: 'Profissional', t: 'Quem atende' },
-  { v: 'Enfermagem', t: 'Enfermagem' },
+  { v: 'Enfermagem', get t() { return pal.apoio; } },
   { v: 'Financeiro', t: 'Financeiro' },
   { v: 'Gerencia', t: 'Gerência' },
 ];

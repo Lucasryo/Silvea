@@ -556,6 +556,7 @@ async fn o_plano_alimentar_abre_no_celular_enquanto_vale(dono: PgPool) {
         .await
     };
     assert_eq!(codigo(&pede(0, Profissional).await), (403, "modulo_desligado"));
+    b.atende(&["nutricao"]).await;
     sqlx::query("insert into modulos_clinica (clinica_id, modulo, estado) select id, 'nutricao', 'ligado' from clinicas")
         .execute(&b.dono)
         .await
@@ -598,6 +599,7 @@ async fn o_plano_alimentar_abre_no_celular_enquanto_vale(dono: PgPool) {
 
 /// Um programa andando, com um exercício duas vezes ao dia e um diário. Devolve o id e os itens.
 async fn programa(b: &Prova) -> (uuid::Uuid, [uuid::Uuid; 3]) {
+    b.atende(&["fisioterapia"]).await;
     sqlx::query("insert into modulos_clinica (clinica_id, modulo, estado) select id, 'para_casa', 'ligado' from clinicas")
         .execute(&b.dono)
         .await

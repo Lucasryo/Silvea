@@ -60,7 +60,7 @@
   {#snippet children(fecha)}
     <div class="pilha">
       {#if grupo}
-        <label class="campo"><span>Nome</span><input class="entrada" maxlength="60" placeholder="Enfermagem da tarde" data-foco bind:value={nome} /></label>
+        <label class="campo"><span>Nome</span><input class="entrada" maxlength="60" placeholder="Turno da tarde" data-foco bind:value={nome} /></label>
       {/if}
       <ul>
         {#each gente as p, i (p.id)}

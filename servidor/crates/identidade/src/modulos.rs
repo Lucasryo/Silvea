@@ -50,8 +50,10 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value
     .await
     .map(|(p, m): (Vec<String>, Value)| (p, Json(m)))?;
     tx.commit().await?;
+    // O que é de outra profissão nem aparece.
+    let da_casa = MODULOS.iter().filter(|m| a.get(m.id).and_then(|a| a.fora) != Some(Fora::Area));
     Ok(Json(json!({
-        "itens": MODULOS.iter().map(|m| item(&a, m)).collect::<Vec<_>>(), "pedidos": pedidos, "motivos": motivos.0,
+        "itens": da_casa.map(|m| item(&a, m)).collect::<Vec<_>>(), "pedidos": pedidos, "motivos": motivos.0,
     })))
 }
 
@@ -141,6 +143,7 @@ pub async fn muda(
     let mut tx = app.tx(&s).await?;
     let mut ajustes = modulos::le(&mut tx, s.clinica.id).await?;
     match ajustes.get(m.id).and_then(|a| a.fora) {
+        Some(Fora::Area) => return Err(Erro::NaoEncontrado),
         Some(Fora::Parado) => {
             return Err(Erro::conflito(
                 "parado",

@@ -24,6 +24,12 @@ A clínica nova nasce com os atendimentos da área (`tipos_iniciais`, em `nucleo
 | `estetica` | Avaliação, Aplicação, Cuidado da pele, Retorno |
 | `podologia` | Avaliação, Podologia, Retorno |
 
+## O que é de cada profissão
+Agenda, cadastro, documentos, dinheiro, equipe, segurança e cópias são de todas. O resto tem dono: cada módulo diz em `areas` (`nucleo/src/modulos.rs`) as profissões a que serve.
+- Módulo de outra profissão não funciona nem ligado: a rota responde 403 `modulo_desligado`, e `/eu` não o lista. Trocar o tipo da clínica guarda as escolhas e o que foi escrito, e elas voltam com a profissão.
+- No painel, ligar módulo de outra profissão dá 409 `de_outra_area`, e ele nem aparece na ficha da clínica.
+- Clínica com duas profissões soma as duas. Módulo novo de profissão nasce com `.de(...)`.
+
 ## Fichas da área (módulo `modelos_especialidade`)
 Uma peça só para antropometria, sinais do animal, dor, amplitude, força e escalas. A definição mora no servidor (`areas::fichas`), e a tela desenha pelo que ela diz.
 

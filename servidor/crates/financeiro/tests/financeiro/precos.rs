@@ -110,3 +110,67 @@ async fn autorizacao_conta_sessoes_e_vence(dono: PgPool) {
     p.barrados(&[Profissional, Enfermagem, Financeiro], "POST", "/autorizacoes", corpo).await;
     p.barrados(&[Profissional, Financeiro], "PATCH", &rota, json!({ "versao": 6 })).await;
 }
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn reajuste_grava_o_que_foi_visto_e_volta_inteiro(dono: PgPool) {
+    let p = palco(dono).await;
+    let casa = p.b.casas[0].id;
+    let tipo = novo_id();
+    for sql in [
+        "insert into tipos_atendimento (clinica_id, id, nome, duracao_min, preco) values ($1, $2, 'Consulta', 45, 30000)",
+        "insert into profissional_tipos (clinica_id, profissional_id, tipo_id) select $1, id, $2 from profissionais where clinica_id = $1",
+    ] {
+        sqlx::query(sql).bind(casa).bind(tipo).execute(&p.b.dono).await.unwrap();
+    }
+    // O preço do atendimento, o de quem atende (zero é o da casa) e a versão.
+    let do_tipo = async || -> (i64, i64, i32) {
+        sqlx::query_as(
+            "select t.preco, coalesce(p.preco, 0), t.versao from tipos_atendimento t join profissional_tipos p \
+             on p.clinica_id = t.clinica_id and p.tipo_id = t.id where t.id = $1 and p.profissional_id = $2",
+        )
+        .bind(tipo)
+        .bind(p.marina())
+        .fetch_one(&p.b.dono)
+        .await
+        .unwrap()
+    };
+    let antes = do_tipo().await;
+    let lista = p.certo(Gerencia, "GET", "/procedimentos", Value::Null).await["itens"].clone();
+    let linha = |x: &Value, preco: i64| json!({ "id": x["id"], "versao": x["versao"], "preco": preco });
+    let novo = json!({ "id": tipo, "versao": antes.2, "preco": 33_000,
+        "pessoas": [{ "id": p.marina(), "preco": 35_000 }] });
+    let corpo = json!({ "atendimentos": [novo], "procedimentos": [linha(&lista[0], 44_000), linha(&lista[1], 66_000)] });
+
+    let rota = "/precos/reajuste";
+    p.barrados(&[Recepcao, Profissional, Enfermagem, Financeiro], "POST", rota, corpo.clone()).await;
+    let (st, v) = p.b.pede(1, Gerencia, "POST", rota, Some(corpo.clone())).await;
+    assert_eq!(
+        (st.as_u16(), &v["erro"]["codigo"]),
+        (409, &json!("versao_antiga")),
+        "o preço do vizinho não muda"
+    );
+    assert_eq!(p.erro(Gerencia, "POST", rota, json!({})).await, e(422, "nada_escolhido"));
+    let dobrado = json!({ "procedimentos": [linha(&lista[0], 1), linha(&lista[0], 2)] });
+    assert_eq!(p.erro(Gerencia, "POST", rota, dobrado).await, e(422, "valor_invalido"));
+
+    p.certo(Gerencia, "POST", rota, corpo.clone()).await;
+    let agora = p.certo(Gerencia, "GET", "/procedimentos", Value::Null).await["itens"].clone();
+    assert_eq!((&agora[0]["preco"], &agora[1]["preco"]), (&json!(44_000), &json!(66_000)));
+    let t = do_tipo().await;
+    assert_eq!((t.0, t.1), (33_000, 35_000));
+
+    let passo = p.b.passo(0).await;
+
+    // Uma linha velha segura todas: ou entra a prévia inteira, ou nada.
+    let meio = json!({ "procedimentos": [linha(&agora[0], 1), linha(&lista[1], 2)] });
+    assert_eq!(p.erro(Gerencia, "POST", rota, meio).await, e(409, "versao_antiga"));
+    let igual = p.certo(Gerencia, "GET", "/procedimentos", Value::Null).await["itens"].clone();
+    assert_eq!(igual, agora);
+
+    // Um passo só desfaz os três preços e o da pessoa.
+    assert!(p.b.volta(0, Gerencia, passo, "desfazer").await.0.is_success());
+    let volta = p.certo(Gerencia, "GET", "/procedimentos", Value::Null).await["itens"].clone();
+    assert_eq!((&volta[0]["preco"], &volta[1]["preco"]), (&lista[0]["preco"], &lista[1]["preco"]));
+    let t = do_tipo().await;
+    assert_eq!((t.0, t.1), (antes.0, antes.1));
+}

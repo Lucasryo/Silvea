@@ -18,6 +18,7 @@ Repasse, uma vez só por atendimento e nunca para cancelado:
 | Rota | O que faz |
 |---|---|
 | `GET /procedimentos` [VerFinanceiro, VenderPacote ou LancarAtendimento], `PUT /procedimentos/{id}` [ConfigurarFaturamento] `{versao, nome, preco, ativo?}` | Tabela de preços. `versao` 0 cria. 409 `nome_repetido` |
+| `POST /precos/reajuste` [ConfigurarFaturamento, e GerenciarEquipe se mexe em atendimento] `{atendimentos: [{id, versao, preco, pessoas: [{id, preco}]}], procedimentos: [{id, versao, preco}]}` | Grava os preços da prévia, todos ou nenhum. 422 `nada_escolhido`, `valor_invalido`. 409 `versao_antiga`. Devolve `{mudaram}`. Volta num passo só, e o que já foi cobrado não muda |
 | `GET /convenios` [VerFaturamento, VerFinanceiro ou LancarAtendimento], `PUT /convenios/{id}` [ConfigurarFaturamento] `{versao, nome, ativo?}` | Igual |
 | `GET /orcamentos?situacao&paciente_id&cursor` [VenderPacote] | Item curto, sem itens |
 | `GET /orcamentos/quadro` [VenderPacote] | `{hoje: [...], adiante: [...], fecharam: [...], recusaram: [...], somas: {hoje: {n, valor, esperado}, ...}}` numa ida. Até 100 por coluna, `somas` conta todos. Quem respondeu fica 30 dias. `esperado` é valor vezes chance, só em `hoje` e `adiante` |

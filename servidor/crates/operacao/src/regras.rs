@@ -5,7 +5,7 @@ use nucleo::{
     App, Erro, Permissao, Resposta, Sessao,
     banco::Tx,
     erro::{Caminho, Corpo},
-    novo_id,
+    modulos, novo_id,
     sessao::Quem,
 };
 use serde::{Deserialize, Serialize};
@@ -15,7 +15,9 @@ use uuid::Uuid;
 
 use crate::{
     dia,
-    frases::{self, ACOES, EXCETO, FIXAS, QUANDO, Quando, Regra, acao_de, exceto_de, frase, vencida_por},
+    frases::{
+        self, ACOES, EXCETO, FIXAS, Fixa, QUANDO, Quando, Regra, acao_de, exceto_de, frase, vencida_por,
+    },
     tipos::{Hora, Mudanca, registra, texto, traduz, veio},
 };
 
@@ -114,13 +116,17 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value
     s.exige(Permissao::ConfigurarModulos)?;
     let mut tx = app.tx(&s).await?;
     let itens = todas(&mut tx).await?;
+    let areas = nucleo::areas::da_casa(&mut tx).await?;
     tx.commit().await?;
+    let receita = nucleo::areas::alguma(&areas, modulos::RECEITA);
+    let da_casa = |f: &&Fixa| f.modulo.and_then(modulos::acha).is_none_or(|m| m.serve(&areas));
     let quando: Vec<Value> = QUANDO
         .iter()
+        .filter(|q| q.area != "receita" || receita)
         .map(|q| json!({ "id": q.id, "area": q.area, "faixa": q.faixa, "texto": q.exemplo(), "cumpre": q.cumpre }))
         .collect();
     Ok(Json(json!({
-        "itens": itens, "fixas": FIXAS,
+        "itens": itens, "fixas": FIXAS.iter().filter(da_casa).collect::<Vec<_>>(),
         // Do que a frase pode ser feita. A tela monta os botões com isto.
         "pecas": { "quando": quando, "acoes": ACOES, "exceto": EXCETO },
     })))

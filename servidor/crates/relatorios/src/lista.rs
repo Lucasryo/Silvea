@@ -5,7 +5,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use nucleo::{
-    App, Erro, Resposta, Sessao, auditoria,
+    App, Erro, Resposta, Sessao, areas, auditoria,
     banco::Tx,
     erro::{Busca, Caminho},
     sessao::Quem,
@@ -34,12 +34,28 @@ fn modulo(m: &Modelo) -> Option<&'static str> {
     (m.id == "margem").then_some("margem")
 }
 
+/// De que profissões é o relatório. Vazio, de todas. O Receita Saúde é destas seis: IN RFB 2.240/2024.
+fn das_areas(m: &Modelo) -> &'static [&'static str] {
+    if m.id == "receita_saude" {
+        &["medica", "odonto", "psicologia", "fisioterapia", "fono", "terapia_ocupacional"]
+    } else {
+        &[]
+    }
+}
+fn serve(m: &Modelo, areas: &[String]) -> bool {
+    let so = das_areas(m);
+    so.is_empty() || areas::alguma(areas, so)
+}
+
 /// Só os que a pessoa pode abrir. Sem nenhum, a tela nem aparece no menu.
 pub async fn quais(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> {
     let com_margem = app.modulo_ligado(&s, "margem").await?;
+    let mut tx = app.tx(&s).await?;
+    let casa = areas::da_casa(&mut tx).await?;
+    tx.commit().await?;
     let itens: Vec<Value> = MODELOS
         .iter()
-        .filter(|m| pode(&s, m) && (com_margem || modulo(m).is_none()))
+        .filter(|m| pode(&s, m) && (com_margem || modulo(m).is_none()) && serve(m, &casa))
         .map(|m| {
             json!({ "id": m.id, "grupo": m.grupo, "nome": m.nome, "diz": m.diz, "por_profissional": m.por_profissional })
         })
@@ -141,6 +157,9 @@ pub async fn acha(
     }
     if let Some(id) = modulo(modelo) {
         app.exige_modulo(s, id).await?;
+    }
+    if !das_areas(modelo).is_empty() && !serve(modelo, &areas::da_casa(tx).await?) {
+        return Err(Erro::NaoEncontrado);
     }
     let t = trecho(tx, &s.clinica.fuso, b.de, b.ate).await?;
     let quem: Option<String> = match b.profissional_id.filter(|_| modelo.por_profissional) {

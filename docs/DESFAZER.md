@@ -192,6 +192,7 @@ Nenhum lançamento some. Se o mês de quem atendeu já fechou, o passo não volt
 | Cancelar nota emitida | `nota.cancelou` | Forte | Não volta | A nota, cancelada no governo | Faça outra para o mesmo pagamento |
 | Configurar a nota | `nota.configurou` | Leve | As respostas de antes | As notas que já saíram | |
 | Preço de procedimento | `procedimento.criou`, `procedimento.mudou` | Leve | O preço de antes | O que já foi cobrado | |
+| Reajustar vários preços | `clinica.reajustou_precos` | Leve | Todos os preços de antes, de uma vez | O que já foi cobrado e os orçamentos já montados | Um dos preços mudou depois: volte esse antes |
 | Convênio | `convenio.criou`, `convenio.mudou` | Leve | Como era antes | O que já foi cobrado | |
 | Chave Pix | `clinica.trocou_pix` | Forte | A chave de antes, ou nenhuma | O que já foi pago na chave de agora | |
 | Meta | `meta.definiu` | Leve | A meta de antes | | |

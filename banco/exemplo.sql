@@ -163,7 +163,7 @@ select clinica_atual(), md5('lumiar/conv/' || n)::uuid, 'Convênio ' || n from u
 insert into procedimentos (clinica_id, id, nome, preco)
 select clinica_atual(), md5('lumiar/proc/' || n)::uuid, n, v * 100
 from (values ('Consulta', 400), ('Retorno', 200), ('Infiltração', 600), ('Ultrassom', 400), ('Eletrocardiograma', 200), ('Curativo', 150),
-             ('Retirada de pontos', 80), ('Fisioterapia, 1 sessão', 120), ('Cuidado da pele, 1 sessão', 600), ('Palmilha sob medida', 600),
+             ('Retirada de pontos', 80), ('Acupuntura, 1 sessão', 120), ('Cuidado da pele, 1 sessão', 600), ('Palmilha sob medida', 600),
              ('Órtese de punho', 400), ('Avaliação completa anual', 900)) x(n, v)
 on conflict do nothing;
 insert into repasse_regras (clinica_id, id, profissional_id, procedimento_id, convenio_id, tipo, valor, de, criada_por)
@@ -279,25 +279,25 @@ select clinica_atual(), md5('lumiar/orc/' || k)::uuid, md5('lumiar/pac/' || pac)
        now() + make_interval(days => env), now() + make_interval(days => visto), vezes, now() + make_interval(days => resp),
        md5('lumiar/bia')::uuid, now() + make_interval(days => env, mins => -10), case when s = 'enviado' then 2 else 3 end
 from (values (1, 'Otávio Senna', 'Avaliação completa anual', 900, 1, 'enviado', -10, null, 0, -3, null, null),
-             (2, 'Bruno Lacerda', 'Fisioterapia, 10 sessões', 1200, 3, 'enviado', -7, -6, 3, 0, null, null),
+             (2, 'Bruno Lacerda', 'Acupuntura, 10 sessões', 1200, 3, 'enviado', -7, -6, 3, 0, null, null),
              (3, 'Rosa Amaral', 'Cuidado da pele, 3 sessões', 1800, 3, 'enviado', -5, -5, 2, 0, null, null),
              (4, 'Joana Tavares', 'Palmilha sob medida', 600, 1, 'enviado', -3, -3, 1, 2, null, null),
              (5, 'Teresa Nunes', 'Pequeno procedimento', 2500, 5, 'enviado', -4, -2, 2, 7, null, null),
              (6, 'Lívia Monteiro', 'Cuidado da pele, 2 sessões', 1400, 2, 'fechado', -9, -9, 2, null, null, -3),
-             (7, 'Pedro Vidal', 'Fisioterapia, 10 sessões', 1200, 3, 'fechado', -14, -13, 1, null, null, -11),
+             (7, 'Pedro Vidal', 'Acupuntura, 10 sessões', 1200, 3, 'fechado', -14, -13, 1, null, null, -11),
              (8, 'Ângela Moura', 'Órtese de punho', 400, 1, 'fechado', -12, -12, 1, null, null, -10),
              (9, 'Caio Bastos', 'Pequeno procedimento', 2000, 1, 'recusado', -20, -19, 1, 30, 'Preço', -6),
-             (10, 'Rui Sampaio', 'Fisioterapia, 8 sessões', 1000, 1, 'recusado', -18, -17, 1, 21, 'Vai esperar', -4))
+             (10, 'Rui Sampaio', 'Acupuntura, 8 sessões', 1000, 1, 'recusado', -18, -17, 1, 21, 'Vai esperar', -4))
      o(k, pac, titulo, valor, x, s, env, visto, vezes, chamar, mot, resp),
      (select (now() at time zone 'America/Sao_Paulo')::date as hoje) h
 on conflict do nothing;
 insert into orcamento_itens (clinica_id, orcamento_id, ordem, procedimento_id, descricao, quantidade, preco)
 select clinica_atual(), md5('lumiar/orc/' || k)::uuid, 1, md5('lumiar/proc/' || proc)::uuid, d, q, v * 100
-from (values (1, 'Avaliação completa anual', 'Avaliação completa anual', 1, 900), (2, 'Fisioterapia, 1 sessão', 'Fisioterapia, 1 sessão', 10, 120),
+from (values (1, 'Avaliação completa anual', 'Avaliação completa anual', 1, 900), (2, 'Acupuntura, 1 sessão', 'Acupuntura, 1 sessão', 10, 120),
              (3, 'Cuidado da pele, 1 sessão', 'Cuidado da pele, 1 sessão', 3, 600), (4, 'Palmilha sob medida', 'Palmilha sob medida', 1, 600),
              (5, null, 'Pequeno procedimento', 1, 2500), (6, null, 'Cuidado da pele, 1 sessão', 2, 700),
-             (7, 'Fisioterapia, 1 sessão', 'Fisioterapia, 1 sessão', 10, 120), (8, 'Órtese de punho', 'Órtese de punho', 1, 400),
-             (9, null, 'Pequeno procedimento', 1, 2000), (10, null, 'Fisioterapia, 1 sessão', 8, 125)) x(k, proc, d, q, v)
+             (7, 'Acupuntura, 1 sessão', 'Acupuntura, 1 sessão', 10, 120), (8, 'Órtese de punho', 'Órtese de punho', 1, 400),
+             (9, null, 'Pequeno procedimento', 1, 2000), (10, null, 'Acupuntura, 1 sessão', 8, 125)) x(k, proc, d, q, v)
 on conflict do nothing;
 insert into orcamento_contatos (clinica_id, id, orcamento_id, quando, usuario_id, resposta, texto, chamar_em)
 select clinica_atual(), md5('lumiar/contato/' || k)::uuid, md5('lumiar/orc/' || k)::uuid, now() + make_interval(days => em), md5('lumiar/bia')::uuid,
@@ -315,10 +315,10 @@ insert into autorizacoes (clinica_id, id, paciente_id, convenio_id, descricao, s
 select clinica_atual(), md5('lumiar/aut/' || pac)::uuid, md5('lumiar/pac/' || pac)::uuid, md5('lumiar/conv/' || conv)::uuid, d, s, n, u, hoje - ha,
        hoje + vence, hoje + recurso, mot
 from (values ('Rui Sampaio', 'Ressonância do joelho', 'Cedro', 'negada', null, 0, 6, null, 7, 'Faltou o laudo.'),
-             ('Pedro Vidal', 'Fisioterapia, 10 sessões', 'Lavanda', 'autorizada', 10, 4, 28, 2, null, null),
+             ('Pedro Vidal', 'Acupuntura, 10 sessões', 'Lavanda', 'autorizada', 10, 4, 28, 2, null, null),
              ('Teresa Nunes', 'Pequeno procedimento', 'Cedro', 'pedida', null, 0, 7, null, null, 'Pediram um relatório.'),
              ('Ângela Moura', 'Ultrassom do punho', 'Cedro', 'pedida', null, 0, 9, null, null, null),
-             ('Joana Tavares', 'Fisioterapia, 10 sessões', 'Lavanda', 'autorizada', 10, 2, 20, 39, null, null),
+             ('Joana Tavares', 'Acupuntura, 10 sessões', 'Lavanda', 'autorizada', 10, 2, 20, 39, null, null),
              ('Lívia Monteiro', 'Consulta de retorno', 'Cedro', 'autorizada', 1, 0, 5, 25, null, null)) x(pac, d, conv, s, n, u, ha, vence, recurso, mot),
      (select (now() at time zone 'America/Sao_Paulo')::date as hoje) h
 on conflict do nothing;

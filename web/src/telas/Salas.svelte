@@ -2,36 +2,31 @@
   import { pal } from '../areas/palavras.svelte';
   import { onMount } from 'svelte';
   import { rota } from '../nucleo/rota.svelte';
-  import type { Id } from '../nucleo/tipos';
-  import { origemDe, type Origem } from '../pecas/lugar';
   import Abas from '../pecas/novas/Abas.svelte';
   import Faixa from '../pecas/novas/Faixa.svelte';
   import Osso from '../pecas/novas/Osso.svelte';
   import { Catalogo } from '../salas/catalogo.svelte';
   import Lista from '../salas/Lista.svelte';
-  import NovoTipo from '../salas/NovoTipo.svelte';
   import QuemOnde from '../salas/QuemOnde.svelte';
-  import Tipos from '../salas/Tipos.svelte';
 
-  /** O que se marca, onde se atende e por que não aconteceu. Tudo se escreve no lugar e nada se apaga. */
+  /** Onde se atende e por que não aconteceu. Tudo se escreve no lugar e nada se apaga. */
   const c = new Catalogo();
   onMount(() => c.liga());
-  const ABAS = [{ v: 'atendimentos', t: 'Atendimentos' }, { v: 'salas', t: 'Salas e aparelhos' }, { v: 'motivos', t: 'Motivos' }] as const;
+  const ABAS = [{ v: 'salas', t: 'Salas e aparelhos' }, { v: 'motivos', t: 'Motivos' }] as const;
   type Aba = (typeof ABAS)[number]['v'];
-  const aba = $derived<Aba>(ABAS.find((a) => a.v === rota.pedacos[1])?.v ?? 'atendimentos');
-  let pop = $state<Origem | null>(null);
-  let novo = $state<Id | null>(null);
+  const aba = $derived<Aba>(ABAS.find((a) => a.v === rota.pedacos[1])?.v ?? 'salas');
+  // O que se marca e quanto custa mudou de casa. Endereço antigo continua valendo.
+  $effect(() => {
+    if (rota.pedacos[1] === 'atendimentos') rota.vai('/servicos', true);
+  });
 </script>
 
 <Faixa>
   <Abas nome="O que arrumar" opcoes={[...ABAS]} valor={aba} onmuda={(a) => rota.vai(`/salas/${a}`, true)} naFaixa />
-  <span class="cresce"></span>
-  {#if aba === 'atendimentos'}<button class="bt tinta" disabled={!c.v} onclick={(e) => (pop = origemDe(e))}>Atendimento novo</button>{/if}
 </Faixa>
 <div class="pagina">
   {#if c.erro}<p class="erro" role="alert">{c.erro} <button class="bt link" onclick={() => c.busca()}>Tentar de novo</button></p>
   {:else if !c.v}<Osso n={6} />
-  {:else if aba === 'atendimentos'}<Tipos {c} {novo} />
   {:else if aba === 'salas'}
     <div class="duas">
       <div class="pilha">
@@ -47,7 +42,6 @@
     </div>
   {/if}
 </div>
-{#if pop}<NovoTipo {c} de={pop} onfecha={() => (pop = null)} onpronto={(id) => (novo = id)} />{/if}
 
 <style>
   .duas {

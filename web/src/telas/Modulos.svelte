@@ -40,7 +40,7 @@
   // Só o que funciona hoje. O que ainda está sendo feito não aparece: ninguém compra promessa.
   const mostra = $derived(todos.filter((m) => !breve(m) && NO_AR.has(m.id) && m.fora !== 'ainda_nao'));
   const vistos = $derived(filtra(mostra, '', filtro === 'tudo' ? 'usar' : filtro, busca));
-  const grupos = $derived(GRUPOS.map((g) => { const m = vistos.filter((x) => x.grupo === g.v); return { ...g, m, on: m.filter((x) => escolhido(x) && !barrado(x)).length }; }).filter((g) => g.m.length));
+  const grupos = $derived(GRUPOS.map((x) => (x.v === 'espec' ? { ...x, t: 'Da sua profissão' } : x)).map((g) => { const m = vistos.filter((x) => x.grupo === g.v); return { ...g, m, on: m.filter((x) => escolhido(x) && !barrado(x)).length }; }).filter((g) => g.m.length));
   const nome = (id: string): string => primeiro(equipe?.find((p) => p.id === id)?.nome ?? (id === eu ? sessao.eu!.usuario.nome : 'uma pessoa'));
   const emTeste = $derived(mostra.find((m) => m.estado === 'teste' && m.versao > 0 && !barrado(m) && funciona(todos, m)));
 

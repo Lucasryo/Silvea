@@ -452,6 +452,12 @@ async fn liga_e_desliga_por_clinica(dono: PgPool) {
     );
     assert_eq!(ve(0, "estoque").await, ("desligado".into(), json!("plano")));
     assert_eq!(ve(1, "estoque").await, plano("ligado"));
+    // Recurso de outra profissão não se dá nem se tira: muda o tipo da clínica antes.
+    for estado in ["ligado", "fora"] {
+        let r =
+            pede("PUT", &format!("{da}/internacao"), Some(json!({ "versao": 0, "estado": estado }))).await;
+        assert_eq!((r.0, codigo(&r.1)), (S::CONFLICT, "de_outra_area"));
+    }
     let liga = json!({ "versao": 0, "estado": "ligado", "cargos": [], "usuarios": [], "porcentagem": 100 });
     let r = b.pede(0, g, "PUT", "/modulos/estoque", Some(liga.clone())).await;
     assert_eq!((r.0, codigo(&r.1)), (S::CONFLICT, "fora_do_plano"), "a gerência não passa por cima");
@@ -900,11 +906,21 @@ async fn mudar_o_tipo_muda_a_clinica_na_hora(dono: PgPool) {
     assert_eq!(eu(1).await["area"], "medica", "só a que mudou");
     assert!(!tem(&eu(1).await, "veterinaria"));
 
-    // Trocar não desliga o que a clínica já usa, e a versão velha não passa por cima.
+    // O que era da outra profissão some na hora, sem apagar a escolha, e a versão velha não passa por cima.
     assert_eq!(codigo(&muda(json!(["nutricao"]), 0).await.1), "versao_antiga");
     let r = muda(json!(["nutricao"]), 1).await.1;
     assert_eq!((&r["versao"], &r["ligou"]), (&json!(2), &json!(["nutricao", "grupos", "empresas"])), "{r}");
-    assert!(tem(&eu(0).await, "veterinaria") && eu(0).await["area"] == "nutricao");
+    let agora = eu(0).await;
+    assert!(!tem(&agora, "veterinaria") && !tem(&agora, "internacao") && tem(&agora, "nutricao"), "{agora}");
+    assert_eq!(agora["area"], "nutricao");
+    let guardado: i64 = sqlx::query_scalar(
+        "select count(*) from modulos_clinica where clinica_id = $1 and modulo = 'veterinaria' and estado = 'ligado'",
+    )
+    .bind(id)
+    .fetch_one(&b.dono)
+    .await
+    .unwrap();
+    assert_eq!(guardado, 1, "voltou a ser veterinária, volta como estava");
     for (areas, cod) in [(json!([]), "sem_area"), (json!(["x"]), "area_desconhecida")] {
         assert_eq!(codigo(&muda(areas, 2).await.1), cod);
     }

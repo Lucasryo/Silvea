@@ -1,0 +1,91 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { Fonte, tudo, vigia } from '../dinheiro/fonte.svelte';
+  import type { Convenio } from '../dinheiro/tipos';
+  import { pede, recado } from '../nucleo/api';
+  import { avisos } from '../nucleo/avisos.svelte';
+  import { uuid7 } from '../nucleo/id';
+  import { sessao } from '../nucleo/sessao.svelte';
+  import { plural } from '../nucleo/texto';
+  import Icone from '../pecas/Icone.svelte';
+  import Osso from '../pecas/novas/Osso.svelte';
+
+  const pode = $derived(sessao.pode('ConfigurarFaturamento'));
+  const c = new Fonte(async () => (await tudo<Convenio>('/convenios')).itens);
+  onMount(() => {
+    void c.busca();
+    return vigia(['convenio'], c.busca);
+  });
+  let nome = $state('');
+  const vistos = $derived([...(c.dado ?? [])].sort((a, b) => Number(b.ativo) - Number(a.ativo) || a.nome.localeCompare(b.nome, 'pt-BR')));
+  async function grava(x: Convenio | null, muda: Partial<Convenio>): Promise<void> {
+    try {
+      const r = await pede<Convenio>('PUT', `/convenios/${x?.id ?? uuid7()}`, { versao: x?.versao ?? 0, nome: x?.nome ?? nome.trim(), ativo: x?.ativo ?? true, ...muda });
+      c.dado = x ? (c.dado ?? []).map((y) => (y.id === r.id ? r : y)) : [...(c.dado ?? []), r];
+      if (!x) nome = '';
+      avisos.mostra(x ? `${r.nome}: ${r.ativo ? 'de volta à lista' : 'guardado, o histórico continua'}` : `${r.nome} entrou na lista`);
+    } catch (e) {
+      avisos.ruim(recado(e));
+      void c.busca();
+    }
+  }
+</script>
+
+{#if c.dado}
+  <section>
+    <div class="topo"><h2>{vistos.length ? plural(vistos.filter((x) => x.ativo).length, 'convênio aceito', 'convênios aceitos') : 'Nenhum convênio ainda'}</h2><p class="apoio">Aparecem nas guias, no caixa e nas regras de repasse. Quem só atende particular não precisa de nenhum.</p></div>
+    {#if vistos.length || pode}
+      <ul class="lista">
+        {#each vistos as x, i (x.id)}<li class={['sobe', { guardado: !x.ativo }]} style:--i={Math.min(i, 12)}><span class="cresce nome">{x.nome}{#if !x.ativo}<small>guardado</small>{/if}</span>{#if pode}<button class="bt solto so" aria-label={x.ativo ? `Guardar ${x.nome}` : `Voltar ${x.nome}`} onclick={() => grava(x, { ativo: !x.ativo })}><Icone nome={x.ativo ? 'x' : 'volta'} /></button>{/if}</li>{/each}
+        {#if pode}<li><form class="novo" onsubmit={(e) => { e.preventDefault(); if (nome.trim().length > 1) void grava(null, {}); }}><input class="entrada" maxlength="120" placeholder="Novo convênio" aria-label="Nome do novo convênio" bind:value={nome} /><button class="bt">Incluir</button></form></li>{/if}
+      </ul>
+    {/if}
+  </section>
+{:else if c.erro}<p class="erro" role="alert">{c.erro} <button class="bt link" onclick={c.busca}>Tentar de novo</button></p>
+{:else}<Osso n={5} />{/if}
+
+<style>
+  section {
+    max-width: 620px;
+  }
+  .topo {
+    margin-bottom: 12px;
+  }
+  h2 {
+    font-size: 14px;
+  }
+  .lista {
+    border: 1px solid var(--linha);
+    border-radius: var(--r-g);
+  }
+  li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 48px;
+    padding: 4px 8px 4px 20px;
+  }
+  li + li {
+    border-top: 1px solid var(--linha);
+  }
+  .so {
+    color: var(--tinta-3);
+  }
+  .guardado > span {
+    color: var(--tinta-3);
+  }
+  small {
+    display: block;
+    font-size: 12.5px;
+  }
+  .novo {
+    display: flex;
+    gap: 8px;
+    width: 100%;
+    margin-left: -10px;
+    padding: 6px 0;
+  }
+  .entrada {
+    min-height: var(--alvo);
+  }
+</style>

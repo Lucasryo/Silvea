@@ -6,7 +6,7 @@ import { NO_AR } from '../modulos/regra';
 export type Alcance = 'todas' | 'parte' | 'nenhuma';
 export interface Regra { alcance: Alcance; porcentagem: number; motivo: string | null; versao: number }
 interface Base extends Regra { id: string; nome: string; texto: string; grupo: string; padrao: Padrao; depende: string | null }
-/** `mapa` tem uma letra por clínica: `u` usa, `p` pode e não usa, `f` está fora. */
+/** `mapa` tem uma letra por clínica: `u` usa, `p` pode e não usa, `f` está fora, `x` é de outra profissão. */
 export interface Recurso extends Base { mapa: string; pediram: number; experimentam: number }
 /** Como um recurso está numa clínica, e por quê. */
 export interface NaClinica {

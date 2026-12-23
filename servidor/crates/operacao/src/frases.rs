@@ -161,21 +161,24 @@ pub struct Fixa {
     pub frase: &'static str,
     pub porque: &'static str,
     pub fixa: bool,
+    /// Protege o uso deste módulo. Sem ele, a clínica não tem o que proteger, e a frase não aparece.
+    #[serde(skip)]
+    pub modulo: Option<&'static str>,
 }
 
 /// As que protegem o paciente. Moram no código de quem as cumpre e não desligam.
 #[rustfmt::skip]
 pub const FIXAS: &[Fixa] = &[
-    Fixa { id: "alergia", fixa: true,
+    Fixa { id: "alergia", fixa: true, modulo: Some("alergia_interacao"),
         frase: "Quando a receita tem item a que o paciente é alérgico, travar a assinatura, exceto se houver justificativa escrita.",
         porque: "Ela impede que a pessoa receba de novo algo que já fez mal." },
-    Fixa { id: "duas_pessoas", fixa: true,
+    Fixa { id: "duas_pessoas", fixa: true, modulo: Some("infusao"),
         frase: "Quando quem prescreveu tenta checar a própria infusão, não deixar.",
         porque: "Dois pares de olhos acham o erro que um só não vê." },
-    Fixa { id: "leitura", fixa: true,
+    Fixa { id: "leitura", fixa: true, modulo: None,
         frase: "Quando alguém abre um prontuário, registrar quem abriu e a que horas.",
         porque: "O paciente tem direito de saber quem leu o que é dele." },
-    Fixa { id: "assinado", fixa: true,
+    Fixa { id: "assinado", fixa: true, modulo: None,
         frase: "Quando alguém corrige um registro já assinado, guardar o texto anterior e o motivo.",
         porque: "Quem cuidar depois precisa saber o que estava escrito antes, e por que mudou." },
 ];

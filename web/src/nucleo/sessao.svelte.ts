@@ -88,6 +88,8 @@ class Sessao {
     pal.ato = this.sistema.ato;
     pal.sozinho = this.jeito === 'sozinho';
     pal.conselho = this.sistema.conselho ?? '';
+    pal.receita = this.areas.some((a) => sistemas.SISTEMAS[a].receita);
+    pal.apoio = (eu.areas ?? this.areas).includes('medica') ? 'Enfermagem' : 'Auxiliar';
     this.veste(eu.clinica);
   }
   /** Com segundo fator ligado, a senha certa ainda não abre: volta o que falta. */

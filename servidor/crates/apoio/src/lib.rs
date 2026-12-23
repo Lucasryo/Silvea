@@ -103,6 +103,21 @@ impl Banca {
         Self { rotas: rotas(app.clone()), app, dono, casas }
     }
 
+    /// A profissão das duas casas. Módulo que não é dela não funciona nem ligado.
+    pub async fn atende(&self, areas: &[&str]) {
+        sqlx::query(
+            "insert into clinica_areas (clinica_id, areas) select id, $1 from clinicas \
+             on conflict (clinica_id) do update set areas = excluded.areas",
+        )
+        .bind(areas)
+        .execute(&self.dono)
+        .await
+        .unwrap();
+        for c in &self.casas {
+            self.app.esquece_modulos(c.id).await;
+        }
+    }
+
     /// Pedido de uma pessoa da casa `n`. Devolve o status e o corpo.
     pub async fn pede(
         &self,

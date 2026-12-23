@@ -2,7 +2,7 @@
 
 use assinatura::{Casa, papeis};
 use axum::{extract::State, response::Response};
-use nucleo::{App, Resposta, Sessao, auditoria, banco::Tx, erro::Busca, sessao::Quem};
+use nucleo::{App, Resposta, Sessao, areas, auditoria, banco::Tx, erro::Busca, sessao::Quem};
 use papel::{
     Celula, Coluna, Formato, Numero, Peca, Quadro, Relatorio, Tipo,
     escrita::{em_data, em_hora},
@@ -528,6 +528,7 @@ pub async fn pasta(State(app): State<App>, Quem(s): Quem, Busca(p): Busca<Period
     for x in t.textos() {
         *x = sem_nomes(x, &nomes);
     }
+    let vacina = areas::alguma(&areas::da_casa(&mut tx).await?, &["medica", "veterinaria"]);
     let casa = Casa::busca(&mut tx, &app, &s).await?.em(Formato::A4Deitado);
     let d = json!({ "de": "pasta", "do_dia": de, "ao_dia": ate });
     auditoria::registra(&mut tx, &s, "imprimiu", "clinica", Some(s.clinica.id), Some(d)).await?;
@@ -539,6 +540,7 @@ pub async fn pasta(State(app): State<App>, Quem(s): Quem, Busca(p): Busca<Period
         NORMAS
             .iter()
             .filter(|n| esteriliza || n.id != "rdc15")
+            .filter(|n| vacina || !["rdc197", "rede_de_frio"].contains(&n.id))
             .map(|n| vec![n.nome.into(), n.assunto.into(), Celula::Texto(conferida(n.conferida_em))])
             .collect(),
     ));

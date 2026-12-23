@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { ajuda } from '../nucleo/ajuda.svelte';
   import { parado } from '../nucleo/parado.svelte';
   import { rota } from '../nucleo/rota.svelte';
@@ -9,7 +10,7 @@
   import Rosto from '../pecas/Rosto.svelte';
 
   const { eu, de, onfecha }: { eu: Eu; de: Origem | undefined; onfecha: () => void } = $props();
-  const CARGO: Record<Cargo, string> = { Recepcao: 'Recepção', Profissional: 'Quem atende', Enfermagem: 'Enfermagem', Financeiro: 'Financeiro', Gerencia: 'Gerência' };
+  const CARGO: Record<Cargo, string> = { Recepcao: 'Recepção', Profissional: 'Quem atende', Enfermagem: pal.apoio, Financeiro: 'Financeiro', Gerencia: 'Gerência' };
   const assina = $derived(sessao.pode('Prescrever') || sessao.pode('EditarProntuario'));
 </script>
 

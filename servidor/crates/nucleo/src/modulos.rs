@@ -30,6 +30,20 @@ pub struct Modulo {
     pub texto: &'static str,
     pub padrao: Padrao,
     pub depende: Option<&'static str>,
+    /// De que áreas ele é. Vazio, serve a todas. Clínica de outra área não o vê nem o usa.
+    pub areas: &'static [&'static str],
+}
+
+impl Modulo {
+    const fn de(self, areas: &'static [&'static str]) -> Self {
+        Self { areas, ..self }
+    }
+
+    /// Serve a esta clínica?
+    #[must_use]
+    pub fn serve(&self, areas: &[String]) -> bool {
+        self.areas.is_empty() || crate::areas::alguma(areas, self.areas)
+    }
 }
 
 const fn m(
@@ -40,23 +54,53 @@ const fn m(
     padrao: Padrao,
     depende: Option<&'static str>,
 ) -> Modulo {
-    Modulo { grupo, id, nome, texto, padrao, depende }
+    Modulo { grupo, id, nome, texto, padrao, depende, areas: &[] }
 }
 
 use Padrao::{Desligado, EmBreve, Fixo, Ligado, Teste};
+
+/// Quem receita remédio. As outras áreas não veem alergia na receita, validade nem via.
+pub const RECEITA: &[&str] = &["medica", "odonto", "veterinaria", "estetica"];
+const DE_SESSAO: &[&str] =
+    &["psicologia", "fisioterapia", "fono", "terapia_ocupacional", "estetica", "podologia"];
+const DE_CASA: &[&str] = &[
+    "nutricao",
+    "veterinaria",
+    "psicologia",
+    "fisioterapia",
+    "fono",
+    "terapia_ocupacional",
+    "estetica",
+    "podologia",
+];
+const DE_FOTO: &[&str] = &["nutricao", "veterinaria", "fisioterapia", "estetica", "podologia"];
+const DE_MATERIAL: &[&str] = &["medica", "odonto", "veterinaria", "estetica", "podologia"];
+const DE_SALA: &[&str] = &["medica", "odonto", "veterinaria", "fisioterapia", "estetica", "podologia"];
+const DE_GENTE: &[&str] = &[
+    "medica",
+    "odonto",
+    "nutricao",
+    "psicologia",
+    "fisioterapia",
+    "fono",
+    "terapia_ocupacional",
+    "estetica",
+    "podologia",
+];
+const PEDE_EXAME: &[&str] = &["medica", "odonto", "nutricao", "veterinaria", "fisioterapia", "estetica"];
 
 #[rustfmt::skip]
 pub const MODULOS: &[Modulo] = &[
     m("base", "agenda", "Agenda", "Dia, semana, profissionais, salas e lista de espera.", Fixo, None),
     m("base", "prontuario", "Prontuário e evolução", "O histórico do paciente e o atendimento de hoje.", Fixo, None),
-    m("base", "documentos", "Receitas e documentos", "Receita, exame, atestado e termo com os dados da clínica.", Fixo, None),
+    m("base", "documentos", "Documentos", "As folhas com os dados da clínica, prontas para assinar.", Fixo, None),
     m("base", "permissoes", "Permissões e auditoria", "Quem pode o quê e quem fez o quê.", Fixo, None),
     m("base", "repasses", "Repasses", "O que cada profissional tem a receber, linha a linha.", Ligado, None),
     m("base", "whatsapp", "WhatsApp da clínica", "Confirmações e avisos saem do número da clínica.", Ligado, None),
     m("base", "recados", "Equipe e recados", "Conversas, tarefas e passagem do dia.", Ligado, None),
     m("base", "estoque", "Estoque", "Entrada, saída, lote e validade.", Ligado, None),
     m("agenda", "previsao_falta", "Risco de falta", "Mostra quem costuma faltar para a recepção ligar antes.", Teste, Some("whatsapp")),
-    m("agenda", "atraso_ao_vivo", "Atraso ao vivo", "O médico atrasou, a recepção vê quem avisar e o recado já sai escrito.", Fixo, None),
+    m("agenda", "atraso_ao_vivo", "Atraso ao vivo", "Quem atende atrasou, a recepção vê quem avisar e o recado já sai escrito.", Fixo, None),
     m("agenda", "duracao_real", "Duração real", "Aprende quanto cada consulta demora e sugere ajustar a grade.", EmBreve, None),
     m("agenda", "encaixe_certo", "Encaixe certo", "Diz onde cabe mais um sem atrasar os outros.", Ligado, None),
     m("agenda", "sinal_reserva", "Sinal na reserva", "O horário só fica garantido depois do Pix.", Desligado, Some("pix")),
@@ -66,23 +110,23 @@ pub const MODULOS: &[Modulo] = &[
     m("atende", "resumo_antes", "Resumo antes da consulta", "O que mudou desde a última vez, em poucas linhas.", Teste, None),
     m("atende", "ia_escrita", "Organizar as anotações", "Suas notas soltas viram o rascunho da evolução. Cada linha mostra de onde veio, e você escolhe o que entra.", Desligado, None),
     m("atende", "consulta_falada", "Ouvir a consulta", "Com o sim do paciente, a conversa vira rascunho. O som não é guardado.", Desligado, Some("ia_escrita")),
-    m("atende", "ditado", "Ditar a evolução", "O médico fala e o texto entra na folha. Quem ouve é o serviço de voz do navegador, e o som não fica na Silvea.", Ligado, None),
-    m("atende", "alergia_interacao", "Alergia e interação na receita", "Avisa antes de assinar, nunca decide sozinho.", Ligado, None),
+    m("atende", "ditado", "Ditar a evolução", "Você fala e o texto entra na folha. Quem ouve é o serviço de voz do navegador, e o som não fica na Silvea.", Ligado, None),
+    m("atende", "alergia_interacao", "Alergia e interação na receita", "Avisa antes de assinar, nunca decide sozinho.", Ligado, None).de(RECEITA),
     m("atende", "modelos_especialidade", "Modelos por especialidade", "Cada área com sua ficha, sem campos que ninguém usa.", Ligado, None),
     m("atende", "campos_proprios", "Campos da sua clínica", "Crie perguntas novas no prontuário sem pedir a ninguém.", Desligado, None),
     m("atende", "exames_no_tempo", "Exames no tempo", "Cada resultado vira uma linha que mostra a direção.", Fixo, None),
     m("atende", "atalhos", "Atalhos de escrita", "Digite / na evolução e a frase da clínica entra pronta.", Fixo, None),
     m("atende", "parecer", "Parecer de colega", "Peça opinião a outro profissional dentro do prontuário.", EmBreve, None),
     m("paciente", "plano_cuidado", "Plano de cuidado", "O que fazer em casa, passo a passo, no celular.", EmBreve, None),
-    m("paciente", "lembrete_remedio", "Lembrete de remédio", "Horários tirados da receita, se o paciente quiser.", EmBreve, Some("whatsapp")),
-    m("paciente", "envio_exames", "Envio de exames", "O paciente fotografa e o exame chega ao prontuário certo.", Desligado, None),
-    m("paciente", "familia", "Família", "Uma pessoa cuida dos horários dos filhos ou dos pais.", Desligado, None),
-    m("paciente", "resumo_simples", "Consulta em palavras simples", "Um resumo fácil de entender, revisado pelo médico.", EmBreve, None),
+    m("paciente", "lembrete_remedio", "Lembrete de remédio", "Horários tirados da receita, se o paciente quiser.", EmBreve, Some("whatsapp")).de(RECEITA),
+    m("paciente", "envio_exames", "Envio de exames", "O paciente fotografa e o exame chega ao prontuário certo.", Desligado, None).de(PEDE_EXAME),
+    m("paciente", "familia", "Família", "Uma pessoa cuida dos horários dos filhos ou dos pais.", Desligado, None).de(DE_GENTE),
+    m("paciente", "resumo_simples", "Consulta em palavras simples", "Um resumo fácil de entender, revisado por quem atendeu.", EmBreve, None),
     m("paciente", "como_foi", "Como foi a consulta", "Uma pergunta depois. Nota baixa avisa a gerente.", Ligado, Some("whatsapp")),
-    m("paciente", "preferencias", "Do jeito de cada um", "Nome social, melhor horário, cadeira de rodas, intérprete.", Ligado, None),
+    m("paciente", "preferencias", "Do jeito de cada um", "Nome social, melhor horário, cadeira de rodas, intérprete.", Ligado, None).de(DE_GENTE),
     m("paciente", "acessivel", "Letra grande e áudio", "Mensagens e documentos que todo mundo consegue usar.", EmBreve, None),
     m("relacao", "quem_sumiu", "Quem sumiu", "Pacientes que pararam no meio, com o motivo provável.", Teste, None),
-    m("relacao", "retorno_no_prazo", "Retorno no prazo", "O médico pediu 30 dias. A recepção vê quem não marcou.", Ligado, None),
+    m("relacao", "retorno_no_prazo", "Retorno no prazo", "Quem atendeu pediu 30 dias. A recepção vê quem não marcou.", Ligado, None),
     m("relacao", "caixa_unica", "Caixa de entrada única", "Todas as mensagens num lugar, com um responsável.", Desligado, Some("whatsapp")),
     m("relacao", "respostas_prontas", "Respostas prontas", "Preço, endereço e preparo sem digitar de novo.", Ligado, None),
     m("relacao", "novos_contatos", "Novos contatos", "Quem perguntou, quem marcou e quem ficou sem resposta.", Desligado, None),
@@ -105,8 +149,8 @@ pub const MODULOS: &[Modulo] = &[
     m("equipe", "treinamento", "Treinamento no lugar certo", "A explicação aparece na tela em que a dúvida nasce.", EmBreve, None),
     m("equipe", "compras", "Compras", "O estoque pede, três cotações, uma aprovação.", EmBreve, Some("estoque")),
     m("equipe", "metas", "Metas às claras", "Cada pessoa vê a sua, e a equipe vê a de todos.", Desligado, None),
-    m("equipe", "vigilancia", "Vigilância em dia", "Temperatura por turno, validades, listas e o que saiu do padrão, prontos para o fiscal.", Desligado, None),
-    m("equipe", "esterilizacao", "Esterilização rastreada", "Do pacote ao paciente, com ciclo, etiqueta e validade.", Desligado, Some("vigilancia")),
+    m("equipe", "vigilancia", "Vigilância em dia", "Temperatura por turno, validades, listas e o que saiu do padrão, prontos para o fiscal.", Desligado, None).de(DE_SALA),
+    m("equipe", "esterilizacao", "Esterilização rastreada", "Do pacote ao paciente, com ciclo, etiqueta e validade.", Desligado, Some("vigilancia")).de(DE_MATERIAL),
     m("equipe", "consertos", "Quebrou, avisou", "Foto do problema, responsável e prazo.", Desligado, None),
     m("seguro", "consentimentos", "Central de consentimentos", "O que cada paciente autorizou, desde quando e como sair.", Ligado, None),
     m("seguro", "acesso_emergencia", "Acesso de emergência", "Abre o prontuário na urgência, com motivo e aviso à direção.", Desligado, None),
@@ -116,26 +160,26 @@ pub const MODULOS: &[Modulo] = &[
     m("seguro", "acesso_estranho", "Acesso fora do comum", "Prontuário aberto sem consulta vira pergunta, não acusação.", Teste, None),
     m("seguro", "assinar_lote", "Assinar em lote", "Confira a lista e assine tudo de uma vez.", Fixo, None),
     m("seguro", "api", "Ligações", "Chaves, avisos e calendário para outros sistemas, com o registro de tudo que saiu.", Desligado, None),
-    m("espec", "infusao", "Infusão", "Prescrição, sala, checagem e folha impressa.", Desligado, None),
+    m("espec", "infusao", "Infusão", "Prescrição, sala, checagem e folha impressa.", Desligado, None).de(&["medica"]),
     m("espec", "telemedicina", "Telemedicina", "Consulta por vídeo ligada ao prontuário.", EmBreve, None),
-    m("espec", "odontograma", "Odontograma", "Dente a dente: feito, planejado e orçado.", EmBreve, None),
-    m("espec", "arcada_3d", "Arcada em 3D", "A boca abre na tela, dente a dente, e o plano vira orçamento.", Desligado, None),
-    m("espec", "mapa_aplicacao", "Mapa de aplicação", "Estética: ponto, produto, lote e quantidade no desenho.", Desligado, None),
-    m("espec", "sessoes_fisio", "Sessões contadas", "O tratamento de dez sessões, com a de hoje, as faltas e quem está acabando.", Desligado, None),
-    m("espec", "para_casa", "Para casa", "O que fazer entre uma visita e outra, marcado pela pessoa no próprio celular.", Desligado, None),
-    m("espec", "nota_sigilosa", "Anotação sigilosa", "Psicologia: um espaço que só o autor abre.", Desligado, None),
-    m("espec", "mapa_relacoes", "Mapa das relações", "Psicologia: a família e a rede de apoio num desenho que só o autor abre.", Desligado, None),
-    m("espec", "crescimento", "Curva de crescimento", "Pediatria: peso, altura e perímetro no tempo.", EmBreve, None),
-    m("espec", "pre_natal", "Pré-natal", "Semanas, exames previstos e cartão da gestante.", EmBreve, None),
-    m("espec", "vacinas", "Carteira de vacinas", "Doses, lotes e quem tem dose para tomar.", Desligado, None),
-    m("espec", "nutricao", "Plano alimentar", "Refeições, trocas e lista de compras, com a soma na hora e o plano no celular.", Desligado, None),
-    m("espec", "grupos", "Grupos", "Academia, box ou turma: todos numa lista, e um plano começado para cada um.", Desligado, Some("nutricao")),
-    m("espec", "empresas", "Empresas e visitas técnicas", "Restaurante e indústria: o roteiro da vigilância, o que falta acertar e o relatório pronto.", Desligado, None),
-    m("espec", "veterinaria", "Animais e tutores", "O animal é o paciente, e o tutor recebe o recado e a conta.", Desligado, None),
-    m("espec", "internacao", "Internação", "Cada box com o próximo cuidado, e o atrasado na frente.", Desligado, None),
-    m("espec", "cirurgia_animal", "Cirurgia e anestesia", "A lista antes de começar, a linha da anestesia e a ficha pronta no fim.", Desligado, None),
-    m("espec", "fotos_comparadas", "Fotos em série", "A mesma foto, visita a visita, lado a lado.", Desligado, None),
-    m("espec", "mapa_pe", "Mapa do pé", "Cada calo, fissura e unha no lugar certo, até sarar.", Desligado, None),
+    m("espec", "odontograma", "Odontograma", "Dente a dente: feito, planejado e orçado.", EmBreve, None).de(&["odonto"]),
+    m("espec", "arcada_3d", "Arcada em 3D", "A boca abre na tela, dente a dente, e o plano vira orçamento.", Desligado, None).de(&["odonto"]),
+    m("espec", "mapa_aplicacao", "Mapa de aplicação", "Ponto, produto, lote e quantidade no desenho.", Desligado, None).de(&["estetica"]),
+    m("espec", "sessoes_fisio", "Sessões contadas", "O tratamento de dez sessões, com a de hoje, as faltas e quem está acabando.", Desligado, None).de(DE_SESSAO),
+    m("espec", "para_casa", "Para casa", "O que fazer entre uma visita e outra, marcado pela pessoa no próprio celular.", Desligado, None).de(DE_CASA),
+    m("espec", "nota_sigilosa", "Anotação sigilosa", "Um espaço que só o autor abre.", Desligado, None).de(&["psicologia"]),
+    m("espec", "mapa_relacoes", "Mapa das relações", "A família e a rede de apoio num desenho que só o autor abre.", Desligado, None).de(&["psicologia"]),
+    m("espec", "crescimento", "Curva de crescimento", "Peso, altura e perímetro no tempo.", EmBreve, None).de(&["medica"]),
+    m("espec", "pre_natal", "Pré-natal", "Semanas, exames previstos e cartão da gestante.", EmBreve, None).de(&["medica"]),
+    m("espec", "vacinas", "Carteira de vacinas", "Doses, lotes e quem tem dose para tomar.", Desligado, None).de(&["medica", "veterinaria"]),
+    m("espec", "nutricao", "Plano alimentar", "Refeições, trocas e lista de compras, com a soma na hora e o plano no celular.", Desligado, None).de(&["nutricao"]),
+    m("espec", "grupos", "Grupos", "Academia, box ou turma: todos numa lista, e um plano começado para cada um.", Desligado, Some("nutricao")).de(&["nutricao"]),
+    m("espec", "empresas", "Empresas e visitas técnicas", "Restaurante e indústria: o roteiro da vigilância, o que falta acertar e o relatório pronto.", Desligado, None).de(&["nutricao"]),
+    m("espec", "veterinaria", "Animais e tutores", "O animal é o paciente, e o tutor recebe o recado e a conta.", Desligado, None).de(&["veterinaria"]),
+    m("espec", "internacao", "Internação", "Cada box com o próximo cuidado, e o atrasado na frente.", Desligado, None).de(&["veterinaria"]),
+    m("espec", "cirurgia_animal", "Cirurgia e anestesia", "A lista antes de começar, a linha da anestesia e a ficha pronta no fim.", Desligado, None).de(&["veterinaria"]),
+    m("espec", "fotos_comparadas", "Fotos em série", "A mesma foto, visita a visita, lado a lado.", Desligado, None).de(DE_FOTO),
+    m("espec", "mapa_pe", "Mapa do pé", "Cada calo, fissura e unha no lugar certo, até sarar.", Desligado, None).de(&["podologia"]),
 ];
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
@@ -156,6 +200,8 @@ pub struct Ajuste {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Fora {
+    /// É de outra profissão. Vale antes de tudo: nem o plano nem a exceção o trazem de volta.
+    Area,
     /// O plano dela não leva, ou a Silvea tirou. Dá para pedir.
     Plano,
     /// Parado em todas as clínicas.
@@ -207,18 +253,22 @@ pub fn lugar(clinica: Uuid, modulo: &str) -> i16 {
     i16::try_from(u32::from_le_bytes([h[0], h[1], h[2], h[3]]) % 100).unwrap_or(0)
 }
 
-/// Por que a clínica não alcança o módulo, ou `None` se alcança. Parar em todas vence a exceção; a exceção vence o
+/// Por que a clínica não alcança o módulo, ou `None` se alcança. A área vem antes de tudo. Parar em todas vence a exceção; a exceção vence o
 /// plano e a liberação aos poucos.
 #[must_use]
 pub fn fora(
     m: &Modulo,
     clinica: Uuid,
+    areas: &[String],
     do_plano: &[String],
     alcance: Option<&Alcance>,
     excecao: Option<&Excecao>,
 ) -> Option<Fora> {
     if matches!(m.padrao, Fixo | EmBreve) {
         return None;
+    }
+    if !m.serve(areas) {
+        return Some(Fora::Area);
     }
     if alcance.is_some_and(|a| a.alcance == "nenhuma") {
         return Some(Fora::Parado);
@@ -242,13 +292,14 @@ pub fn fora(
 pub fn junta(
     mut proprios: Ajustes,
     clinica: Uuid,
+    areas: &[String],
     do_plano: &[String],
     alcances: &[Alcance],
     excecoes: &[Excecao],
 ) -> Ajustes {
     for m in MODULOS {
         let excecao = excecoes.iter().find(|e| e.modulo == m.id);
-        let porque = fora(m, clinica, do_plano, alcances.iter().find(|a| a.modulo == m.id), excecao);
+        let porque = fora(m, clinica, areas, do_plano, alcances.iter().find(|a| a.modulo == m.id), excecao);
         let dado = porque.is_none() && m.padrao == Desligado && excecao.is_some_and(|e| e.estado == "ligado");
         if porque.is_none() && !dado {
             continue;
@@ -279,9 +330,10 @@ pub async fn le(tx: &mut Tx, clinica: Uuid) -> Resposta<Ajustes> {
     )
     .fetch_all(&mut **tx)
     .await?;
-    type Regua = (Vec<String>, sqlx::types::Json<Vec<Alcance>>, sqlx::types::Json<Vec<Excecao>>);
-    let (do_plano, alcances, excecoes): Regua = sqlx::query_as(
-        "select coalesce((select p.fora from contratos c join planos p on p.id = c.plano_id), '{}'), \
+    type Regua = (Vec<String>, Vec<String>, sqlx::types::Json<Vec<Alcance>>, sqlx::types::Json<Vec<Excecao>>);
+    let (areas, do_plano, alcances, excecoes): Regua = sqlx::query_as(
+        "select coalesce((select a.areas from clinica_areas a), '{}'), \
+           coalesce((select p.fora from contratos c join planos p on p.id = c.plano_id), '{}'), \
            (select coalesce(json_agg(r), '[]') from recursos r), \
            (select coalesce(json_agg(x), '[]') from recursos_clinica x \
               where x.ate is null or x.ate >= (now() at time zone 'America/Sao_Paulo')::date)",
@@ -289,7 +341,7 @@ pub async fn le(tx: &mut Tx, clinica: Uuid) -> Resposta<Ajustes> {
     .fetch_one(&mut **tx)
     .await?;
     let proprios = proprios.into_iter().map(|a| (a.modulo.clone(), a)).collect();
-    Ok(junta(proprios, clinica, &do_plano, &alcances, &excecoes))
+    Ok(junta(proprios, clinica, &areas, &do_plano, &alcances, &excecoes))
 }
 
 /// O estado na clínica, sem olhar cargo nem pessoa: `ligado`, `teste` ou `desligado`.
@@ -412,11 +464,12 @@ mod testes {
         let (c, u) = (Uuid::now_v7(), Uuid::now_v7());
         let plano = ["estoque".to_owned(), "infusao".to_owned(), "agenda".to_owned()];
         let liga = |a: &Ajustes, m: &str| ligado(a, m, c, u, Cargo::Gerencia);
-        let a = junta(Ajustes::new(), c, &plano, &[], &[]);
+        let a = junta(Ajustes::new(), c, &[], &plano, &[], &[]);
         assert!(!liga(&a, "estoque") && liga(&a, "agenda"), "a base não sai com o plano");
         let a = junta(
             Ajustes::new(),
             c,
+            &[],
             &plano,
             &[],
             &[excecao("estoque", "ligado"), excecao("infusao", "ligado")],
@@ -424,14 +477,55 @@ mod testes {
         assert!(liga(&a, "estoque") && liga(&a, "infusao"), "quem ganhou já encontra ligado");
         let mut desligou = Ajustes::new();
         desligou.insert("infusao".into(), ajuste("desligado", &[], vec![], 100));
-        let a = junta(desligou, c, &plano, &[], &[excecao("infusao", "ligado")]);
+        let a = junta(desligou, c, &[], &plano, &[], &[excecao("infusao", "ligado")]);
         assert!(!liga(&a, "infusao"), "a escolha da clínica continua valendo");
         let para = [alcance("estoque", "nenhuma", 0), alcance("pix", "nenhuma", 0)];
-        let mut a = junta(Ajustes::new(), c, &[], &para, &[excecao("estoque", "ligado")]);
+        let mut a = junta(Ajustes::new(), c, &[], &[], &para, &[excecao("estoque", "ligado")]);
         assert!(!liga(&a, "estoque"));
         assert_eq!(a["estoque"].fora, Some(Fora::Parado));
         a.insert("sinal_reserva".into(), ajuste("ligado", &[], vec![], 100));
         assert!(!liga(&a, "sinal_reserva"), "quem depende do que parou para junto");
+    }
+
+    #[test]
+    fn o_que_e_de_outra_profissao_nao_entra_nem_com_excecao() {
+        let (c, u) = (Uuid::now_v7(), Uuid::now_v7());
+        let de = |areas: &[&str], m: &str| {
+            let areas: Vec<String> = areas.iter().map(|a| (*a).to_owned()).collect();
+            let a = junta(
+                HashMap::from([(m.to_owned(), ajuste("ligado", &[], vec![], 100))]),
+                c,
+                &areas,
+                &[],
+                &[],
+                &[excecao(m, "ligado")],
+            );
+            (ligado(&a, m, c, u, Cargo::Gerencia), a[m].fora)
+        };
+        for (area, m) in
+            [("odonto", "veterinaria"), ("nutricao", "mapa_aplicacao"), ("veterinaria", "arcada_3d")]
+        {
+            assert_eq!(de(&[area], m), (false, Some(Fora::Area)), "{m} em {area}");
+        }
+        assert!(de(&["odonto", "estetica"], "mapa_aplicacao").0, "quem atende as duas tem as duas");
+        assert!(de(&[], "vacinas").0 && !de(&[], "grupos").0, "sem escolha é médica");
+        assert!(de(&["psicologia"], "estoque").0, "o essencial é de todas");
+    }
+
+    /// Área digitada errada esconderia o módulo de todo mundo.
+    #[test]
+    fn a_area_do_modulo_existe_e_a_de_baixo_vai_junto() {
+        for m in MODULOS {
+            assert!(m.areas.iter().all(|a| crate::areas::acha(a).is_some()), "{}", m.id);
+            if let Some(b) = m.depende.and_then(acha) {
+                assert!(b.areas.is_empty() || m.areas.iter().all(|a| b.areas.contains(a)), "{}", m.id);
+            }
+        }
+        for a in crate::areas::AREAS {
+            for m in a.modulos {
+                assert!(acha(m).is_some_and(|m| m.serve(&[a.id.into()])), "{}: {m}", a.id);
+            }
+        }
     }
 
     #[test]
@@ -440,7 +534,7 @@ mod testes {
         let m = acha("estoque").unwrap();
         let entra = |p| -> Vec<bool> {
             let a = alcance("estoque", "parte", p);
-            casas.iter().map(|c| fora(m, *c, &[], Some(&a), None).is_none()).collect()
+            casas.iter().map(|c| fora(m, *c, &[], &[], Some(&a), None).is_none()).collect()
         };
         let (dez, trinta) = (entra(10), entra(30));
         assert!(dez.iter().zip(&trinta).all(|(d, t)| !d || *t));

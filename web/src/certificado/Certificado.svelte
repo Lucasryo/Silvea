@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { onMount } from 'svelte';
   import { le, pede, recado } from '../nucleo/api';
   import { avisos, festa } from '../nucleo/avisos.svelte';
@@ -91,7 +92,7 @@
     {:else if veio}
       <b>Certificado digital A1</b>
       {#if ligada}
-        <p>{empresa ? 'Ponha o arquivo do CNPJ para as notas saírem assinadas.' : 'Ponha o arquivo uma vez. Depois, receita, atestado e laudo saem em PDF com a sua assinatura digital, só com o PIN.'}</p>
+        <p>{empresa ? 'Ponha o arquivo do CNPJ para as notas saírem assinadas.' : `Ponha o arquivo uma vez. Depois, ${pal.receita ? 'receita, atestado' : 'atestado, relatório'} e laudo saem em PDF com a sua assinatura digital, só com o PIN.`}</p>
         <button class="bt tinta" onclick={(e) => comeca(origemDe(e))}>Pôr o certificado</button>
       {:else}<p>Este servidor ainda não tem o cofre que guarda certificados. Quem cuida da instalação liga. Até lá, o papel sai com a linha para assinar à mão.</p>{/if}
     {:else}<p class="erro" role="alert">{erro} <button class="bt link" onclick={busca}>Tentar de novo</button></p>{/if}

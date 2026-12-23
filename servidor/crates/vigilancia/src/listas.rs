@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use axum::{Json, extract::State, http::StatusCode};
 use nucleo::{
-    App, Erro, Resposta, Sessao,
+    App, Erro, Resposta, Sessao, areas,
     banco::Tx,
     erro::{Busca, Caminho, Corpo},
     novo_id,
@@ -49,10 +49,10 @@ async fn da_clinica(tx: &mut Tx, id: Uuid) -> Resposta<Option<Value>> {
     Ok(l)
 }
 
-fn da_norma(r: &Roteiro) -> Value {
+fn da_norma(r: &Roteiro, areas: &[String]) -> Value {
     let itens: Vec<_> =
         r.itens.iter().map(|i| json!({ "id": i.id, "texto": i.texto, "onde": i.onde })).collect();
-    json!({ "id": r.id, "nome": r.nome, "da_casa": false, "vale": r.vale, "norma": r.norma, "cada_dias": null,
+    json!({ "id": r.id, "nome": r.nome, "da_casa": false, "vale": r.vale_para(areas), "norma": r.norma, "cada_dias": null,
             "itens": itens, "ativo": true, "versao": 0 })
 }
 
@@ -62,7 +62,8 @@ async fn acha(app: &App, s: &Sessao, tx: &mut Tx, id: &str) -> Resposta<Value> {
         if let Some(m) = r.modulo {
             app.exige_modulo(s, m).await?;
         }
-        return Ok(da_norma(r));
+        let casa = areas::da_casa(tx).await?;
+        return if r.serve(&casa) { Ok(da_norma(r, &casa)) } else { Err(Erro::NaoEncontrado) };
     }
     let id = id.parse().map_err(|_| Erro::NaoEncontrado)?;
     achou(da_clinica(tx, id).await?)
@@ -78,8 +79,12 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value
     )
     .fetch_all(&mut *tx)
     .await?;
+    let casa = areas::da_casa(&mut tx).await?;
     itens.extend(
-        ROTEIROS.iter().filter(|r| r.modulo.is_none_or(|m| m == "esterilizacao" && esteriliza)).map(da_norma),
+        ROTEIROS
+            .iter()
+            .filter(|r| r.serve(&casa) && r.modulo.is_none_or(|m| m == "esterilizacao" && esteriliza))
+            .map(|r| da_norma(r, &casa)),
     );
     let ultimas: Vec<Value> = sqlx::query_scalar(concat!(
         "select distinct on (r.lista) jsonb_build_object('id', r.id, 'lista', r.lista, 'quando', r.quando, \

@@ -48,8 +48,8 @@
   {#snippet children(fecha)}
     <form class="pilha" onsubmit={(e) => manda(e, fecha)}>
       {#key paciente?.id}<AchaPaciente escolhido={paciente} foco={!paciente} onescolhe={(p) => (paciente = p && { id: p.id, nome: p.nome_social ?? p.nome })} />{/key}
-      {#if convenios.length}<Chips nome="Convênio" opcoes={convenios.map((c) => ({ v: c.id, t: c.nome }))} valor={convenio} onmuda={(v) => (convenio = v)} />{:else if !erro}<p class="apoio">Nenhum convênio cadastrado. Inclua um em Preços.</p>{/if}
-      <label class="campo"><span>O que foi pedido</span><input class="entrada" maxlength="160" placeholder="Fisioterapia, 10 sessões" bind:value={descricao} /></label>
+      {#if convenios.length}<Chips nome="Convênio" opcoes={convenios.map((c) => ({ v: c.id, t: c.nome }))} valor={convenio} onmuda={(v) => (convenio = v)} />{:else if !erro}<p class="apoio">Nenhum convênio cadastrado. Inclua um em Serviços e preços.</p>{/if}
+      <label class="campo"><span>O que foi pedido</span><input class="entrada" maxlength="160" placeholder="O nome do procedimento" bind:value={descricao} /></label>
       <div class="campo"><span>Sessões</span><Passo nome="Sessões" texto={String(sessoes)} menos={sessoes > 1} mais={sessoes < 999} onmenos={() => sessoes--} onmais={() => sessoes++} /></div>
       <Quando nome="Pedida em" opcoes={[{ v: sessao.hoje, t: 'Hoje' }, { v: somaDias(sessao.hoje, -1), t: 'Ontem' }]} valor={dia} max={sessao.hoje} onmuda={(d) => (dia = d)} />
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}

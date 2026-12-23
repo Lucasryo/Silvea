@@ -42,6 +42,7 @@ async fn a_clinica_le_as_areas_e_nao_escolhe(dono: PgPool) {
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn area_de_cada_um_vem_do_conselho_ou_da_gerencia(dono: PgPool) {
     let b = banca(dono).await;
+    b.atende(&["medica"]).await;
     let p = b.casas[0].profissional;
     sqlx::query("update profissionais set conselho = 'CREFITO 3 1234' where id = $1")
         .bind(p)

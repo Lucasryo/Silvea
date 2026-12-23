@@ -1,7 +1,10 @@
+import { pal } from '../areas/palavras.svelte';
 import type { Cargo } from '../nucleo/tipos';
 
 /** Cada permissão dita como a clínica fala. Quem decide o que ela abre é o servidor. */
-export interface Perm { id: string; g: string; nome: string; diz: string; saude?: boolean }
+export interface Perm { id: string; g: string; nome: string; diz: string; saude?: boolean;
+  /** Só aparece onde este módulo está ligado. */
+  modulo?: string }
 export const GRUPOS: { v: string; t: string }[] = [
   { v: 'agenda', t: 'Agenda e balcão' },
   { v: 'pac', t: 'Cadastro do paciente' },
@@ -21,10 +24,10 @@ export const PERMS: Perm[] = [
   p('EditarPaciente', 'pac', 'Cadastrar e mudar paciente', 'Dados da ficha e o que a pessoa autorizou.'),
   p('VerDocumentos', 'pac', 'Abrir os documentos', 'Só as folhas que os outros acessos alcançam.'),
   p('AnonimizarDados', 'pac', 'Anonimizar um paciente', 'A pedido da própria pessoa. Não tem volta.'),
-  { ...p('VerProntuario', 'clin', 'Ler o prontuário', 'Evolução, alergias e receitas. Cada leitura fica registrada.'), saude: true },
+  { id: 'VerProntuario', g: 'clin', nome: 'Ler o prontuário', get diz() { return `${pal.receita ? 'Evolução, alergias e receitas' : 'Evolução, medidas e documentos'}. Cada leitura fica registrada.`; }, saude: true },
   { ...p('EditarProntuario', 'clin', 'Escrever no prontuário', 'Evolução, alergias e medidas.'), saude: true },
-  { ...p('Prescrever', 'clin', 'Prescrever', 'Receita, atestado e pedido de exame, com a própria assinatura.'), saude: true },
-  { ...p('ChecarInfusao', 'clin', 'Checar a infusão', 'Afirma que o prescrito foi feito.'), saude: true },
+  { id: 'Prescrever', g: 'clin', get nome() { return pal.receita ? 'Prescrever' : 'Assinar documentos'; }, get diz() { return pal.receita ? 'Receita, atestado e pedido de exame, com a própria assinatura.' : 'Atestado, relatório e laudo, com a própria assinatura.'; }, saude: true },
+  { ...p('ChecarInfusao', 'clin', 'Checar a infusão', 'Afirma que o prescrito foi feito.'), saude: true, modulo: 'infusao' },
   p('VenderPacote', 'fin', 'Fazer orçamento', 'Montar, enviar e fechar com o paciente.'),
   p('ReceberNoBalcao', 'agenda', 'Receber no balcão', 'Cobrar e receber de quem está na frente, sem ver o caixa da clínica.'),
   p('VerFinanceiro', 'fin', 'Ver o caixa', 'Entradas, saídas, contas e repasses.'),
@@ -59,8 +62,8 @@ export const DO_CARGO: Record<Cargo, string[]> = {
 };
 export const DIZ_CARGO: Record<Cargo, string> = {
   Recepcao: 'Marca, recebe, cadastra e faz orçamento',
-  Profissional: 'Atende, prescreve e assina',
-  Enfermagem: 'Prepara, checa e lê o prontuário',
+  get Profissional() { return pal.receita ? 'Atende, prescreve e assina' : 'Atende, escreve e assina'; },
+  get Enfermagem() { return pal.apoio === 'Enfermagem' ? 'Prepara, checa e lê o prontuário' : 'Prepara a sala e lê o prontuário'; },
   Financeiro: 'Cuida do caixa e dos orçamentos',
   Gerencia: 'Cuida da casa, sem ler prontuário',
 };

@@ -30,14 +30,17 @@
   import Segmento from '../pecas/Segmento.svelte';
   import Vazio from '../pecas/Vazio.svelte';
 
-  type Aba = 'quadro' | 'autorizacoes' | 'precos';
+  type Aba = 'quadro' | 'autorizacoes';
   const vende = sessao.pode('VenderPacote');
   const guias = sessao.pode('VerFaturamento') || sessao.pode('LancarAtendimento');
   const ABAS: { v: Aba; t: string }[] = [
     ...(vende ? [{ v: 'quadro' as const, t: 'Orçamentos' }] : []),
     ...(guias ? [{ v: 'autorizacoes' as const, t: 'Autorizações' }] : []),
-    { v: 'precos', t: 'Preços' },
   ];
+  // A tabela de preços mudou de casa. Endereço antigo continua valendo.
+  $effect(() => {
+    if (rota.pedacos[1] === 'precos') rota.vai('/servicos', true);
+  });
   const aba = $derived<Aba>(ABAS.find((a) => a.v === rota.pedacos[1])?.v ?? ABAS[0]!.v);
 
   const q = new Fonte(() => le<Quadro>('/orcamentos/quadro'));
@@ -155,8 +158,7 @@
       {/if}
     {:else if q.erro}<Vazio titulo="Não deu para buscar" texto={q.erro}><button class="bt tinta" onclick={q.busca}>Tentar de novo</button></Vazio>
     {:else}<Osso n={4} alto={110} />{/if}
-  {:else if aba === 'autorizacoes'}{#await import('../orcamentos/Autorizacoes.svelte') then { default: Autorizacoes }}<Autorizacoes f={g} />{/await}
-  {:else}{#await import('../orcamentos/Precos.svelte') then { default: Precos }}<Precos />{/await}{/if}
+  {:else}{#await import('../orcamentos/Autorizacoes.svelte') then { default: Autorizacoes }}<Autorizacoes f={g} />{/await}{/if}
 </div>
 
 {#if pop}

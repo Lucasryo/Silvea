@@ -1,3 +1,4 @@
+import { pal } from '../areas/palavras.svelte';
 import { cpf, telefone } from '../pacientes/diz';
 
 /** Um campo das fichas, como o servidor o conhece em `cadastro/src/fichas.rs`. */
@@ -79,7 +80,7 @@ export const BLOCOS: Record<Bloco, { nome: string; pergunta: string; campos: Def
   recado: { nome: 'Recado de balcão', pergunta: 'O que a recepção precisa saber?', campos: [{ id: 'observacao', nome: 'Recado', tipo: 'longo', maximo: 500, largo: true, dica: 'Toda a equipe vê. Nada de saúde aqui: isso é prontuário.' }] },
 };
 export const PARENTESCO = ['Mãe', 'Pai', 'Filha', 'Filho', 'Esposa', 'Marido', 'Irmã', 'Irmão'];
-export const CONHECEU = ['Indicação de paciente', 'Indicação de médico', 'Google', 'Instagram', 'Convênio', 'Passou na frente'];
+export const CONHECEU = ['Indicação de conhecido', 'Indicação de profissional', 'Google', 'Instagram', 'Convênio', 'Passou na frente'];
 
 export const CONSELHOS = ['CRM', 'CRO', 'COREN', 'CREFITO', 'CRP', 'CRN', 'CRF', 'CREFONO', 'CRBM', 'CREF', 'CRESS', 'CRTR', 'CRMV'];
 /** "CRM 123456 SP", "crm/sp 123.456" e "CRO-SP 9876" viram conselho, número e estado. O que não der para ler fica vazio. */
@@ -99,7 +100,7 @@ export const DE_QUEM_ASSINA: Record<'conselho' | 'cpf' | 'contato', { nome: stri
       { id: 'uf', nome: 'Estado', maximo: 2, arruma: maiuscula },
     ],
   },
-  cpf: { nome: 'CPF de quem assina', campos: [{ id: 'cpf', nome: 'CPF', tipo: 'tel', maximo: 14, arruma: cpf, largo: true, dica: 'Só aparece na receita de controle.' }] },
+  cpf: { nome: 'CPF de quem assina', campos: [{ id: 'cpf', nome: 'CPF', tipo: 'tel', maximo: 14, arruma: cpf, largo: true, get dica() { return pal.receita ? 'Só aparece na receita de controle.' : undefined; } }] },
   contato: {
     nome: 'Contato no papel',
     campos: [

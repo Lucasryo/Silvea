@@ -7,13 +7,7 @@ import { diaFalado, horaDe, partes } from '../nucleo/tempo';
 import type { Cargo, Id } from '../nucleo/tipos';
 import { anotado } from './anota';
 
-export const CARGOS: { v: Cargo; t: string }[] = [
-  { v: 'Recepcao', t: 'Recepção' },
-  { v: 'Profissional', t: 'Quem atende' },
-  { v: 'Enfermagem', t: 'Enfermagem' },
-  { v: 'Financeiro', t: 'Financeiro' },
-  { v: 'Gerencia', t: 'Gerência' },
-];
+export { CARGOS } from '../modulos/regra';
 /** "hoje, 15:00" ou "amanhã, 08:00". */
 export const quandoVence = (prazo: string): string => `${diaFalado(partes(prazo, sessao.fuso).dia, sessao.hoje).toLowerCase()}, ${horaDe(prazo, sessao.fuso)}`;
 export const lida = (texto: string): ReturnType<typeof anotado> => anotado(texto, sessao.hoje, sessao.minuto, sessao.fuso);

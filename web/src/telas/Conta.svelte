@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import Frases from '../acesso/Frases.svelte';
   import Chaves from '../acesso/Chaves.svelte';
   import Dentro from '../acesso/Dentro.svelte';
@@ -25,7 +26,7 @@
   <header class="linha"><Rosto nome={eu.nome} t={44} /><div class="cresce"><b>{eu.nome}</b><p class="apoio corta">{CARGOS.find((c) => c.v === eu.cargo)?.t} na {clinica.nome}, {eu.email}</p></div><button class="bt" onclick={() => sessao.sai()}>Sair</button></header>
   <Grupo titulo="Como você entra e confirma">
     <Item id="senha" nome="Senha" diz="Trocar tira você dos outros aparelhos na hora."><button class="bt" aria-label="Trocar a senha" onclick={(e) => (pop = { q: 'senha', de: origemDe(e) })}>Trocar</button></Item>
-    <Item id="pin" nome="PIN" diz={assina ? 'Assina receita e documento, e confirma o que não tem volta.' : 'Confirma o que não tem volta, como passar o dia e estornar.'}><button class="bt" aria-label="Criar ou trocar o PIN" onclick={(e) => (pop = { q: 'pin', de: origemDe(e) })}>Criar ou trocar</button></Item>
+    <Item id="pin" nome="PIN" diz={assina ? `Assina ${pal.receita ? 'receita e documento' : 'documento'}, e confirma o que não tem volta.` : 'Confirma o que não tem volta, como passar o dia e estornar.'}><button class="bt" aria-label="Criar ou trocar o PIN" onclick={(e) => (pop = { q: 'pin', de: origemDe(e) })}>Criar ou trocar</button></Item>
     <Chaves />
     {#if sessao.pode('GerenciarUsuarios')}<Item nome="Aparelhos da equipe" diz="Quem está dentro agora, e onde." onabre={() => rota.vai('/acessos')} />{/if}
   </Grupo>
@@ -35,7 +36,7 @@
       <div class="assina">
         <div class="folha"><DoProfissional id={eu.profissional_id!} /></div>
         <div class="texto">
-          <p>Com o certificado, o papel sai em PDF assinado por você e a farmácia confere pelo código. Sem ele, sai com a linha para assinar à mão.</p>
+          <p>Com o certificado, o papel sai em PDF assinado por você, e {pal.receita ? 'a farmácia' : 'quem recebe'} confere pelo código. Sem ele, sai com a linha para assinar à mão.</p>
           <Certificado />
         </div>
       </div>

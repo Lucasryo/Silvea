@@ -1,6 +1,7 @@
 //! As normas que a tela cita e os roteiros que saem delas. Só entra o que foi aberto no texto oficial, com o artigo
 //! ao lado e o dia da conferência. Cada pergunta resume o artigo; quem quer a letra abre o endereço.
 
+use nucleo::areas;
 use serde::Serialize;
 
 #[derive(Debug, Clone, Copy, Serialize)]
@@ -64,7 +65,30 @@ pub struct Roteiro {
     pub norma: Norma,
     /// Aparece só com este módulo ligado.
     pub modulo: Option<&'static str>,
+    /// De que profissões é. Vazio, de todas.
+    pub areas: &'static [&'static str],
     pub itens: &'static [Pergunta],
+}
+
+/// A RDC 15 deixa estas profissões fora do alcance dela: para elas o roteiro é um guia, não uma obrigação.
+const SO_DE_GUIA: &[&str] = &["odonto", "veterinaria"];
+
+impl Roteiro {
+    #[must_use]
+    pub fn serve(&self, areas: &[String]) -> bool {
+        self.areas.is_empty() || areas::alguma(areas, self.areas)
+    }
+
+    /// Para quem vale, dito a esta clínica e sem falar das outras profissões.
+    #[must_use]
+    pub fn vale_para(&self, areas: &[String]) -> &'static str {
+        let de_fora = areas::da_clinica(areas).iter().all(|a| SO_DE_GUIA.contains(&a.id));
+        if self.id == "esterilizacao" && de_fora {
+            "Esta norma não obriga a sua clínica. Use como guia, se quiser."
+        } else {
+            self.vale
+        }
+    }
 }
 
 const fn p(id: &'static str, onde: &'static str, texto: &'static str) -> Pergunta {
@@ -78,6 +102,7 @@ pub const ROTEIROS: [Roteiro; 5] = [
         vale: "Vale para todo serviço de saúde.",
         norma: FUNCIONAMENTO,
         modulo: None,
+        areas: &[],
         itens: &[
             p("licenca", "Art. 10", "A licença sanitária está em dia e à vista do público?"),
             p("contratos", "Art. 11", "Todo serviço terceirizado tem contrato, e a empresa está regular?"),
@@ -125,6 +150,7 @@ pub const ROTEIROS: [Roteiro; 5] = [
         vale: "Vale para quem aplica vacina em gente.",
         norma: VACINACAO,
         modulo: None,
+        areas: &["medica"],
         itens: &[
             p("licenca", "Art. 4", "A licença inclui a atividade de vacinação?"),
             p("calendario", "Art. 6", "O calendário de vacinação do SUS está à vista de quem chega?"),
@@ -165,6 +191,7 @@ pub const ROTEIROS: [Roteiro; 5] = [
         vale: "Boas práticas do Ministério da Saúde para câmara refrigerada.",
         norma: REDE_DE_FRIO,
         modulo: None,
+        areas: &["medica", "veterinaria"],
         itens: &[
             p("parede", "Pág. 66", "Há pelo menos 15 cm livres em volta do equipamento?"),
             p(
@@ -190,9 +217,10 @@ pub const ROTEIROS: [Roteiro; 5] = [
     Roteiro {
         id: "residuos",
         nome: "Resíduos",
-        vale: "Vale para quem gera resíduo de saúde, em gente ou em animal.",
+        vale: "Vale para quem gera resíduo de saúde.",
         norma: RESIDUOS,
         modulo: None,
+        areas: &[],
         itens: &[
             p("plano", "Art. 5", "O plano de gerenciamento de resíduos existe e é o desta clínica?"),
             p("atual", "Art. 7", "O plano foi revisto no prazo que o responsável definiu?"),
@@ -213,9 +241,10 @@ pub const ROTEIROS: [Roteiro; 5] = [
     Roteiro {
         id: "esterilizacao",
         nome: "Esterilização",
-        vale: "A norma não alcança consultório odontológico, consultório individual, endoscopia, diálise nem veterinária. Quem está fora dela pode usar como guia, se quiser.",
+        vale: "A norma não alcança consultório individual, endoscopia nem diálise. Quem está fora dela pode usar como guia, se quiser.",
         norma: ESTERILIZACAO,
         modulo: Some("esterilizacao"),
+        areas: &[],
         itens: &[
             p("pop", "Art. 24", "Cada etapa tem um procedimento escrito, divulgado e à mão?"),
             p("guarda", "Art. 26", "Os registros ficam guardados por pelo menos cinco anos?"),

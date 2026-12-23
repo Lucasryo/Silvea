@@ -23,6 +23,7 @@ pub const MODULOS: [&str; 7] = [
 /// As duas casas com tudo ligado: assim o vizinho para na clínica, e não no módulo.
 pub async fn banca(dono: PgPool) -> Banca {
     let b = Banca::com_motor(dono, areas::rotas(), areas::area()).await;
+    b.atende(&["medica", "nutricao", "psicologia", "fisioterapia", "estetica", "podologia"]).await;
     for c in &b.casas {
         for m in MODULOS {
             modulo(&b, c.id, m, "ligado").await;

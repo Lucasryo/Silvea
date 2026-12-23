@@ -339,6 +339,7 @@ async fn fotos_em_serie(dono: PgPool) {
     let nair = b.casas[0].paciente;
     let jpeg = || [vec![0xFF, 0xD8, 0xFF, 0xE0], vec![7; 200]].concat();
     let rota = format!("/pacientes/{nair}/fotos/series");
+    b.atende(&["estetica"]).await;
     sqlx::query("insert into modulos_clinica (clinica_id, modulo, estado) select id, 'fotos_comparadas', 'ligado' from clinicas")
         .execute(&b.dono)
         .await

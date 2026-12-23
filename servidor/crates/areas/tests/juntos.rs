@@ -29,6 +29,7 @@ async fn voltar_a_area_da_pessoa_diz_a_frase(dono: PgPool) {
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn juntar_cadastros_leva_tudo_e_a_sigilosa_continua_do_autor(dono: PgPool) {
     let b = casa_inteira(dono).await;
+    b.atende(&["medica", "nutricao", "psicologia", "fisioterapia", "estetica", "podologia"]).await;
     for m in MODULOS {
         modulo(&b, b.casas[0].id, m, "ligado").await;
     }

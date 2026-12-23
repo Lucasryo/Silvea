@@ -134,7 +134,7 @@ insert into contado values
 ('marina', 3, 2, 'Melhorou bastante. Azia só quando janta pizza.', 'Abdome sem dor.', 'Boa resposta. Completar o tempo de tratamento.', 'Seguir com o horário do jantar.', '{"estomago": {"e": "olho", "t": ["Azia"]}}', null),
 ('marina', 3, 3, 'Azia voltou depois de uma semana sem remédio.', 'Dor leve na boca do estômago.', 'Pedida endoscopia.', 'Jejum de oito horas antes do exame. Trazer o resultado.', '{"estomago": {"e": "alt", "t": ["Azia"]}}', '[{"regiao": "boca do estômago", "lado": null, "tipo": "Queima", "forca": 4}]'),
 ('marina', 3, 0, 'Trouxe a endoscopia. Sem azia há dez dias.', 'Gastrite leve, sem úlcera. Pesquisa de bactéria negativa.', 'Reduzir o remédio aos poucos.', 'Voltar se a azia passar de duas vezes por semana.', '{"estomago": {"e": "olho", "t": ["Gastrite"]}}', null),
-('davi', 0, 1, 'Dor no joelho direito há um mês, pior ao descer escada. Começou depois de voltar a correr.', 'Dor na frente do joelho ao agachar. Sem inchaço. Ligamentos firmes.', 'Sobrecarga na frente do joelho. Fisioterapia, 10 sessões.', 'Trocar a corrida por bicicleta por quatro semanas. Gelo 15 minutos depois do exercício.', '{}', '[{"regiao": "joelho", "lado": "direito", "tipo": "Pontada", "forca": 6}]'),
+('davi', 0, 1, 'Dor no joelho direito há um mês, pior ao descer escada. Começou depois de voltar a correr.', 'Dor na frente do joelho ao agachar. Sem inchaço. Ligamentos firmes.', 'Sobrecarga na frente do joelho. Acupuntura, 10 sessões.', 'Trocar a corrida por bicicleta por quatro semanas. Gelo 15 minutos depois do exercício.', '{}', '[{"regiao": "joelho", "lado": "direito", "tipo": "Pontada", "forca": 6}]'),
 ('davi', 0, 2, 'Fez quatro sessões. Desce escada quase sem dor.', 'Agacha até 60 graus sem dor. Coxa ainda fraca.', 'Seguir a fisioterapia, com foco em força.', 'Exercícios em casa três vezes por semana.', '{}', '[{"regiao": "joelho", "lado": "direito", "tipo": "Aperta", "forca": 3}]'),
 ('davi', 0, 3, 'Voltou a correr 2 km. Dói no dia seguinte.', 'Sem inchaço. Força melhor que na última vez.', 'Volta à corrida em etapas. Sem imagem por enquanto.', 'Correr em dias alternados e parar se a dor passar de 3.', '{}', '[{"regiao": "joelho", "lado": "direito", "tipo": "Aperta", "forca": 3}]'),
 ('davi', 0, 0, 'Corre 5 km sem dor.', 'Joelho estável, força igual dos dois lados.', 'Alta da fisioterapia.', 'Manter os exercícios de força duas vezes por semana.', '{}', null),
@@ -163,7 +163,7 @@ select clinica_atual(), md5('lumiar/antes/' || quem || atras)::uuid, md5('lumiar
 from (select x.*, ((now() at time zone 'America/Sao_Paulo')::date - atras - case extract(isodow from (now() at time zone 'America/Sao_Paulo')::date - atras) when 7 then 2 when 6 then 1 else 0 end + hora) at time zone 'America/Sao_Paulo' as i
 from (values
  ('Nair Coelho', 'marina', 118, time '09:10', e'Pressão alta há seis anos, em tratamento. Veio para renovar a receita e ver os exames.\n\nPA 138 x 86 mmHg. Ritmo regular. Glicose 98, creatinina normal.\n\nMantida losartana 50 mg, 1 comprimido de manhã.\nMedir a pressão três vezes por semana. Voltar em dois meses.', '[]'::jsonb, '{"coracao": {"e": "olho", "t": ["Pressão alta"]}}'::jsonb),
- ('Nair Coelho', 'marina', 47, time '10:05', e'Dor no ombro direito há três semanas, depois de pendurar cortinas. Piora ao levantar o braço e à noite. Pressão boa em casa.\n\nPA 132 x 84 mmHg. Dor ao levantar o braço acima do ombro. Força preservada.\n\nTendinite provável no ombro direito. Pedido ultrassom. Fisioterapia, 10 sessões. Sem anti-inflamatório por causa da pressão.\nEvitar peso acima da cabeça. Gelo 15 minutos, duas vezes por dia. Lembrar a alergia a penicilina em qualquer atendimento.', '[{"id": "7b6f0c1e-5b0a-4c53-9a52-0d1f3f6f1a01", "regiao": "ombro", "lado": "direito", "tipo": "Pontada", "forca": 7, "desde": null, "nota": null}]', '{"coracao": {"e": "ok", "t": []}}'),
+ ('Nair Coelho', 'marina', 47, time '10:05', e'Dor no ombro direito há três semanas, depois de pendurar cortinas. Piora ao levantar o braço e à noite. Pressão boa em casa.\n\nPA 132 x 84 mmHg. Dor ao levantar o braço acima do ombro. Força preservada.\n\nTendinite provável no ombro direito. Pedido ultrassom. Acupuntura, 10 sessões. Sem anti-inflamatório por causa da pressão.\nEvitar peso acima da cabeça. Gelo 15 minutos, duas vezes por dia. Lembrar a alergia a penicilina em qualquer atendimento.', '[{"id": "7b6f0c1e-5b0a-4c53-9a52-0d1f3f6f1a01", "regiao": "ombro", "lado": "direito", "tipo": "Pontada", "forca": 7, "desde": null, "nota": null}]', '{"coracao": {"e": "ok", "t": []}}'),
  ('Nair Coelho', 'marina', 19, time '10:15', e'Fez seis sessões. O ombro dói menos de dia, mas ainda acorda à noite quando vira para o lado direito.\n\nPA 130 x 82 mmHg. Levanta o braço até 140 graus. Ultrassom com inflamação do tendão, sem ruptura.\n\nSeguir a fisioterapia até completar. Reavaliar em três semanas.\nDormir do lado esquerdo com um travesseiro embaixo do braço.', '[{"id": "7b6f0c1e-5b0a-4c53-9a52-0d1f3f6f1a02", "regiao": "ombro", "lado": "direito", "tipo": "Aperta", "forca": 4, "desde": null, "nota": null}]', '{"coracao": {"e": "ok", "t": []}}')
 ) x(quem, p, atras, hora, texto, marcas, orgao)) y on conflict do nothing;
 
@@ -195,21 +195,21 @@ where clinica_id = clinica_atual() and nota <= 6 and tratada_em is null and quan
 
 -- Um orçamento esquecido, para a direção ter o que cobrar.
 insert into orcamentos (clinica_id, id, paciente_id, titulo, situacao, total, parcelas, valido_ate, chamar_em, enviado_em, visto_em, visto_vezes, criado_por, criado_em)
-select clinica_atual(), md5('lumiar/orc/esquecido')::uuid, md5('lumiar/pac/Alice Bandeira')::uuid, 'Fisioterapia, 20 sessões', 'enviado', 240000, 4,
+select clinica_atual(), md5('lumiar/orc/esquecido')::uuid, md5('lumiar/pac/Alice Bandeira')::uuid, 'Acupuntura, 20 sessões', 'enviado', 240000, 4,
        (now() at time zone 'America/Sao_Paulo')::date + 9, (now() at time zone 'America/Sao_Paulo')::date - 6, now() - interval '21 days',
        now() - interval '20 days', 4, md5('lumiar/bia')::uuid, now() - interval '21 days'
 on conflict do nothing;
 insert into orcamento_itens (clinica_id, orcamento_id, ordem, procedimento_id, descricao, quantidade, preco) values
-  (clinica_atual(), md5('lumiar/orc/esquecido')::uuid, 1, md5('lumiar/proc/Fisioterapia, 1 sessão')::uuid, 'Fisioterapia, 1 sessão', 20, 12000)
+  (clinica_atual(), md5('lumiar/orc/esquecido')::uuid, 1, md5('lumiar/proc/Acupuntura, 1 sessão')::uuid, 'Acupuntura, 1 sessão', 20, 12000)
 on conflict do nothing;
 
 -- O plano que a clínica vende, com quem já está dentro: mensalidades pagas, duas atrasadas e uma pessoa que saiu.
 insert into clube_planos (clinica_id, id, nome, texto, preco, carencia_dias, dependentes, desconto)
 values (clinica_atual(), md5('lumiar/clube/cuidado')::uuid, 'Cuidado contínuo', 'Uma consulta a cada mês e o eletro do ano.', 18900, 0, 2, 10),
-       (clinica_atual(), md5('lumiar/clube/movimento')::uuid, 'Movimento', 'Fisioterapia toda semana.', 39900, 15, 0, 10) on conflict do nothing;
+       (clinica_atual(), md5('lumiar/clube/movimento')::uuid, 'Movimento', 'Acupuntura toda semana.', 39900, 15, 0, 10) on conflict do nothing;
 insert into clube_inclui (clinica_id, plano_id, procedimento_id, vezes, cada)
 select clinica_atual(), md5('lumiar/clube/' || p)::uuid, md5('lumiar/proc/' || n)::uuid, v, c
-from (values ('cuidado', 'Consulta', 1, 'mes'), ('cuidado', 'Eletrocardiograma', 1, 'ano'), ('movimento', 'Fisioterapia, 1 sessão', 4, 'mes')) x(p, n, v, c)
+from (values ('cuidado', 'Consulta', 1, 'mes'), ('cuidado', 'Eletrocardiograma', 1, 'ano'), ('movimento', 'Acupuntura, 1 sessão', 4, 'mes')) x(p, n, v, c)
 on conflict do nothing;
 create temp table no_plano on commit drop as
 select p.id, p.nome, n, case when n % 3 = 0 then 'movimento' else 'cuidado' end as plano, (array[5, 10, 15, 20])[1 + (n % 4)::int] as vence,
@@ -282,7 +282,7 @@ from (values ('Instagram', 90000), ('Google', 140000)) g(n, v) cross join genera
 insert into contatos (clinica_id, id, nome, telefone, origem_id, interesse, valor, etapa, responsavel, paciente_id, criado_por, criado_em, mudou_em)
 select clinica_atual(), md5('lumiar/contato/' || p.nome)::uuid, p.nome, regexp_replace(p.telefone, '\D', '', 'g'),
        md5('lumiar/origem/' || (array['Indicação', 'Instagram', 'Google', 'Google', 'Convênio'])[1 + (n % 5)::int])::uuid,
-       (array['Consulta', 'Ultrassom', 'Avaliação anual', 'Fisioterapia'])[1 + (n % 4)::int], (array[40000, 40000, 90000, 240000])[1 + (n % 4)::int],
+       (array['Consulta', 'Ultrassom', 'Avaliação anual', 'Acupuntura'])[1 + (n % 4)::int], (array[40000, 40000, 90000, 240000])[1 + (n % 4)::int],
        'conversa', md5('lumiar/bia')::uuid, p.id, md5('lumiar/bia')::uuid, p.criado_em, p.criado_em
 from (select p.*, row_number() over (order by p.nome) as n from pacientes p where p.clinica_id = clinica_atual() and p.criado_em > now() - interval '40 days') p
 where n <= 14 on conflict do nothing;
@@ -290,7 +290,7 @@ insert into contatos (clinica_id, id, nome, telefone, origem_id, interesse, valo
 select clinica_atual(), md5('lumiar/contato/' || n)::uuid, n, '1190000' || lpad((200 + h)::text, 4, '0'), md5('lumiar/origem/' || o)::uuid, q, v, e, m,
        (now() at time zone 'America/Sao_Paulo')::date + c, md5('lumiar/bia')::uuid, md5('lumiar/bia')::uuid, now() - h * interval '1 hour', now() - h * interval '30 minutes'
 from (values ('Lívia Sampaio', 'Instagram', 'Consulta, dor no ombro', 40000, 'novo', null, 0, 1), ('Otávio Brito', 'Google', 'Ultrassom', 40000, 'novo', null, null, 3),
-             ('Marta Queiroz', 'Indicação', 'Avaliação anual', 90000, 'novo', null, null, 20), ('Ivo Carneiro', 'Google', 'Fisioterapia, 20 sessões', 240000, 'conversa', null, 0, 48),
+             ('Marta Queiroz', 'Indicação', 'Avaliação anual', 90000, 'novo', null, null, 20), ('Ivo Carneiro', 'Google', 'Acupuntura, 20 sessões', 240000, 'conversa', null, 0, 48),
              ('Nádia Freire', 'Instagram', 'Consulta', 40000, 'conversa', null, 1, 70), ('Rui Machado', 'Passou na frente', 'Palmilha sob medida', 60000, 'conversa', null, -2, 120),
              ('Selma Arruda', 'Google', 'Consulta', 40000, 'perdido', 'Achou caro', null, 200), ('Hugo Pestana', 'Instagram', 'Ultrassom', 40000, 'perdido', 'Marcou em outro lugar', null, 260))
      x(n, o, q, v, e, m, c, h) on conflict do nothing;

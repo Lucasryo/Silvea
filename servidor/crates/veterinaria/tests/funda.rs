@@ -11,6 +11,7 @@ use uuid::Uuid;
 
 async fn banca(dono: PgPool) -> Banca {
     let b = Banca::com_motor(dono, veterinaria::rotas(), veterinaria::area()).await;
+    b.atende(&["veterinaria", "podologia"]).await;
     sqlx::query("insert into modulos_clinica (clinica_id, modulo, estado) select c.id, m, 'ligado' from clinicas c, unnest('{veterinaria,internacao,cirurgia_animal,mapa_pe}'::text[]) m")
         .execute(&b.dono)
         .await

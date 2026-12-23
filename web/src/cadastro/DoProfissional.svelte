@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { onMount } from 'svelte';
   import { le, recado } from '../nucleo/api';
   import { sessao } from '../nucleo/sessao.svelte';
@@ -38,7 +39,7 @@
       <p class="nome">{f.nome}</p>
       <p><Trecho fraco={!s('numero')} onabre={abre('conselho')}>{s('numero') ? `${s('conselho')} ${s('numero')} ${s('uf')}` : 'Registro no conselho'}</Trecho></p>
       {#each f.especialidades as e (e.nome)}<p><Trecho onabre={abre('rqe')}>{e.nome}{e.rqe ? `, RQE ${e.rqe}` : ', falta o RQE'}</Trecho></p>{:else}<p><Trecho fraco onabre={abre('rqe')}>Especialidade e RQE</Trecho></p>{/each}
-      <p><Trecho fraco={!s('cpf')} onabre={abre('cpf')}>{s('cpf') ? `CPF ${cpf(s('cpf'))}` : 'CPF, na receita de controle'}</Trecho></p>
+      {#if pal.receita || s('cpf')}<p><Trecho fraco={!s('cpf')} onabre={abre('cpf')}>{s('cpf') ? `CPF ${cpf(s('cpf'))}` : 'CPF, na receita de controle'}</Trecho></p>{/if}
       <p><Trecho fraco={!s('endereco')} onabre={abre('contato')}>{[s('endereco'), s('telefone') && telefone(s('telefone'))].filter(Boolean).join(', ') || 'Endereço e telefone'}</Trecho></p>
     </div>
   </div>

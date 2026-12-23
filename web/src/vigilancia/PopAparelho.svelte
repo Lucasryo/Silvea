@@ -16,6 +16,9 @@
   let f = $state({ tipo: (a?.tipo ?? null) as TipoAparelho | null, nome: a?.nome ?? '', onde: a?.onde ?? '', de: a?.faixa ? grau(a.faixa.de) : '', ate: a?.faixa ? grau(a.faixa.ate) : '', turnos: [...(a?.turnos ?? [])], todo_dia: a?.todo_dia ?? false, calibrado_ate: a?.calibrado_ate ?? null, revisado_ate: a?.revisado_ate ?? null });
   let erro = $state('');
   let indo = $state(false);
+  /** O servidor só sugere a geladeira de vacina a quem vacina. A que já existe continua com o nome dela. */
+  const vacina = $derived(sugestoes.some((s) => s.tipo === 'geladeira_vacina'));
+  const TIPOS = $derived(Object.entries(TIPO).filter(([t]) => t !== 'geladeira_vacina' || vacina));
   const sug = $derived(sugestoes.find((s) => s.tipo === f.tipo));
   const le = (t: string): number | null => numero(t.trim().replace('\u2212', '-').replace('.', ','));
   const vaziaFaixa = $derived(!f.de.trim() && !f.ate.trim());
@@ -53,10 +56,10 @@
 {/snippet}
 <Pop titulo={a ? a.nome : 'Aparelho novo'} tipo="gaveta" largura={440} {de} {onfecha}>
   <div class="pilha">
-    {#if !a}<div class="campo"><span>O que é</span><div class="linha quebra" role="radiogroup" aria-label="O que é">{#each Object.entries(TIPO) as [t, n] (t)}<button class="pilula" role="radio" aria-checked={f.tipo === t} onclick={() => escolhe(t as TipoAparelho)}>{n}</button>{/each}</div></div>{/if}
+    {#if !a}<div class="campo"><span>O que é</span><div class="linha quebra" role="radiogroup" aria-label="O que é">{#each TIPOS as [t, n] (t)}<button class="pilula" role="radio" aria-checked={f.tipo === t} onclick={() => escolhe(t as TipoAparelho)}>{n}</button>{/each}</div></div>{/if}
     {#if f.tipo}
       <label class="campo"><span>Nome, como a equipe chama</span><input class="entrada" maxlength="80" bind:value={f.nome} /></label>
-      <label class="campo"><span>Onde fica</span><input class="entrada" maxlength="80" placeholder="Sala de vacina" bind:value={f.onde} /></label>
+      <label class="campo"><span>Onde fica</span><input class="entrada" maxlength="80" placeholder={vacina ? 'Sala de vacina' : 'Sala de material'} bind:value={f.onde} /></label>
       <div class="campo"><span>Faixa de temperatura, em °C</span>
         <div class="linha"><span class="apoio">de</span><input class="entrada curta" inputmode="text" aria-label="Menor temperatura" bind:value={f.de} /><span class="apoio">a</span><input class="entrada curta" inputmode="text" aria-label="Maior temperatura" bind:value={f.ate} /></div>
         {#if !faixaCerta}<p class="erro">Escreva as duas, com a menor primeiro.</p>

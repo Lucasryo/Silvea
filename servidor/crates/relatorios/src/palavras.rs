@@ -278,6 +278,7 @@ pub fn fez(alvo: &str, acao: &str) -> String {
         (_, "tirou_o_bloqueio") => "liberou um horário",
         (_, "trocou_a_forma") => "trocou a forma de um pagamento",
         (_, "trocou_pin") => "trocou o PIN",
+        (_, "reajustou_precos") => "reajustou os preços",
         (_, "trocou_pix") => "trocou a chave Pix",
         (_, "trocou_reservas") => "fez novos códigos de reserva",
         (_, "trocou_senha") => "trocou a senha",

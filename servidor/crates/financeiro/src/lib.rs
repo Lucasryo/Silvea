@@ -19,6 +19,7 @@ mod papel;
 mod pix;
 mod precos;
 mod producao;
+mod reajuste;
 mod regras;
 mod repasses;
 mod tipos;
@@ -36,6 +37,7 @@ pub fn rotas() -> Router<App> {
     Router::new()
         .route("/procedimentos", get(precos::procedimentos))
         .route("/procedimentos/{id}", put(precos::grava_procedimento))
+        .route("/precos/reajuste", post(reajuste::reajusta))
         .route("/convenios", get(precos::convenios))
         .route("/convenios/{id}", put(precos::grava_convenio))
         .route("/orcamentos", get(orcamentos::lista).post(orcamentos::cria))
