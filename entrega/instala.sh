@@ -74,12 +74,15 @@ confere_endereco() {
 # Servidor alugado às vezes já vem com nginx ou apache. Melhor saber antes de baixar tudo, e pelo nome.
 portas() {
   [ -z "$(docker compose ps -q --status running https 2>/dev/null)" ] || return 0
-  local p usa quem; for p in 80 443; do
-    usa=$(ss -Hltunp "sport = :$p")
+  local onde p usa quem; while read -r onde p; do
+    # Só é choque se for o mesmo endereço, ou se um dos dois quer todos. Quem escuta só em IPv6 não atrapalha.
+    usa=$(ss -Hltunp "sport = :$p" | awk -v onde="$onde" '{ a = $5; sub(/:[0-9]+$/, "", a); sub(/%.*/, "", a) }
+      a == "*" || a == "0.0.0.0" || a == "[::]" || a == onde || (onde == "0.0.0.0" && a !~ /^\[/)')
     [ -n "$usa" ] || continue
     quem=$(grep -oP 'users:\(\("\K[^"]+' <<<"$usa" | sort -u | paste -sd ' ' || true)
     para "a porta $p já está em uso por ${quem:-outro programa}. Desligue ou remova o que a ocupa e rode ./instala.sh de novo."
-  done
+  done < <(docker compose config https | awk '{ gsub(/"/, "") } /mode: ingress/ { h = "0.0.0.0" } $1 == "host_ip:" { h = $2 }
+    $1 == "published:" && ($2 == 80 || $2 == 443) { print h, $2 }' | sort -u)
 }
 
 sobe() {

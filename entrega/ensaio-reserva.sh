@@ -58,6 +58,7 @@ docker run -d --name silvea-deposito -p 192.0.2.1:9443:443 -v "$casa:/c:ro" -v s
   versity/versitygw:latest --port :443 --cert /c/raiz.pem --key /c/chave.pem --region br posix /guardado >/dev/null
 docker exec silvea-deposito mkdir -p /guardado/copias
 for m in "$A" "$B"; do
+  e=$ea; [ "$m" = "$A" ] || e=$eb
   cp "$raiz"/entrega/* "$raiz/entrega/.env.exemplo" "$m"
   cat >"$m/docker-compose.ensaio.yml" <<F
 services:
@@ -66,6 +67,8 @@ services:
     volumes: ["$casa/raiz.pem:/raiz.pem:ro"]
     extra_hosts: ["deposito.$d:$ea"]
   volta: *raiz
+  # Cada uma no endereço dela e em 127.0.0.1. A máquina que roda o ensaio pode ter programa dela na 443 de outro endereço.
+  https: { ports: !override ["127.0.0.1:80:80", "127.0.0.1:443:443", "$e:80:80", "$e:443:443"] }
 F
 done
 # A segunda finge ser outra máquina: nomes, volumes e rede próprios.

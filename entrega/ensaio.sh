@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Ensaio geral da produção, do zero, com https e depósito de cópias de mentira na própria máquina.
 # Instala, entra na clínica, troca de versão com gente usando, recusa versão ruim, volta no tempo e perde a máquina.
-# Uso: ensaio.sh <imagem do sistema> <imagem do banco>. Precisa das portas 80 e 443 livres. Nunca rode num servidor de verdade.
+# Uso: ensaio.sh <imagem do sistema> <imagem do banco>. Precisa das portas 80 e 443 livres em 127.0.0.1. Nunca rode num servidor de verdade.
 set -euo pipefail
 imagem=${1:?diga a imagem do sistema}; banco=${2:?diga a imagem do banco}
 raiz=$(cd "$(dirname "$0")/.." && pwd)
@@ -39,6 +39,8 @@ services:
     environment: { PGBACKREST_REPO1_STORAGE_CA_FILE: /raiz.pem }
     volumes: ["$casa/raiz.pem:/raiz.pem:ro"]
   volta: *raiz
+  # Só aqui dentro: a máquina que roda o ensaio pode ter programa dela na 443 de outro endereço.
+  https: { ports: !override ["127.0.0.1:80:80", "127.0.0.1:443:443"] }
 volumes: { deposito: { name: silvea_deposito } }
 F
 cp .env.exemplo .env
