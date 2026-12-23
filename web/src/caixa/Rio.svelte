@@ -114,6 +114,8 @@
     user-select: none;
   }
   svg {
+    /* Camada própria: sem ela, há placa de vídeo que repete atrás do desenho um pedaço de outra parte da tela. */
+    will-change: transform;
     position: absolute;
     left: 0;
     top: 0;
@@ -122,7 +124,7 @@
     animation: sobe-agua 1000ms var(--curva) backwards;
     transform-origin: 0 104px;
   }
-  /* Com o movimento desligado, nem um instante de animação: num desenho, o navegador do Android deixa sobra na tela. */
+  /* Com o movimento desligado, a água já aparece pronta. */
   @media (prefers-reduced-motion: reduce) {
     .agua {
       animation: none;
