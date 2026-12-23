@@ -22,8 +22,8 @@ echo no | avdmanager --silent create avd --force -n silvea -k "$imagem" -d pixel
 
 passo liga
 # Com swiftshader, o emulador 37 cai (falha dele) quando uma tela desenha em 3D.
-# O celular fala português e mora no fuso das clínicas de exemplo.
-emulator -avd silvea -change-locale pt-BR -timezone "${FUSO:-America/Sao_Paulo}" -no-window -no-audio -no-boot-anim -no-snapshot -gpu "${GPU:-swangle_indirect}" -camera-back emulated -memory 4096 -cores 3 >"$saida/celular.log" 2>&1 &
+# O celular mora no fuso das clínicas de exemplo.
+emulator -avd silvea -timezone "${FUSO:-America/Sao_Paulo}" -no-window -no-audio -no-boot-anim -no-snapshot -gpu "${GPU:-swangle_indirect}" -camera-back emulated -memory 4096 -cores 3 >"$saida/celular.log" 2>&1 &
 celular=$!
 fim() {
   local r=$?
@@ -34,24 +34,32 @@ fim() {
   tail -n 20 "$saida/celular.log"
   PRAZO=20
   adb pull /data/local/tmp/passos/. "$saida" >/dev/null 2>&1 || true
-  adb root >/dev/null 2>&1 || true
-  adb wait-for-device || true
   adb pull /sdcard/Android/data/app.silvea.teste/files/passos/. "$saida" >/dev/null 2>&1 || true
   adb emu kill >/dev/null 2>&1 || kill "$celular" 2>/dev/null || true
   exit "$r"
 }
 trap fim EXIT
 
-ligou=
-for _ in $(seq 150); do
-  kill -0 "$celular" 2>/dev/null || { echo "O celular simulado não ligou."; exit 1; }
-  if [ "$(PRAZO=5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then ligou=1; break; fi
-  sleep 2
-done
-[ -n "$ligou" ] || { echo "O celular simulado não terminou de ligar."; exit 1; }
+espera_ligar() {
+  for _ in $(seq 150); do
+    kill -0 "$celular" 2>/dev/null || { echo "O celular simulado não ligou."; exit 1; }
+    [ "$(PRAZO=5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" != 1 ] || return 0
+    sleep 2
+  done
+  echo "O celular simulado não terminou de ligar."
+  exit 1
+}
+espera_ligar
 passo prepara
 # Logo depois de ligar, a conversa ainda cai uma vez ou outra: tenta de novo.
 teima() { for _ in 1 2 3 4 5; do "$@" && return; sleep 4; adb wait-for-device; done; return 1; }
+# Em português. Trocar a língua reinicia o Android: feito aqui, com espera, ele não reinicia no meio do teste.
+teima adb root
+sleep 3
+adb wait-for-device
+teima adb shell 'setprop persist.sys.locale pt-BR; setprop sys.boot_completed 0; stop; start'
+espera_ligar
+sleep 5
 for a in window_animation_scale transition_animation_scale animator_duration_scale; do teima adb shell settings put global $a 0; done
 teima adb shell settings put secure show_ime_with_hard_keyboard 1
 # O servidor de exemplo da máquina aparece dentro do celular no mesmo endereço.
