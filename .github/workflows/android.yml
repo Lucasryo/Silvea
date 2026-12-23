@@ -3,7 +3,7 @@ name: Android
 # O aplicativo: monta, confere, testa e percorre num celular simulado, contra o servidor de exemplo de verdade.
 on:
   pull_request:
-    paths: &onde [aplicativo/android/**, web/src/nucleo/noapp*, web/src/atendimento/falaDoApp.ts, web/src/Moldura.svelte, web/src/app.css, .github/celular.sh, .github/exemplos.sh, .github/workflows/android.yml]
+    paths: &onde [aplicativo/android/**, web/src/nucleo/noapp*, web/src/atendimento/falaDoApp.ts, web/src/Moldura.svelte, web/src/app.css, web/src/caixa/Rio.svelte, web/src/repasses/RioPessoa.svelte, .github/celular.sh, .github/exemplos.sh, .github/workflows/android.yml]
   push:
     branches: [main, "claude/**"]
     paths: *onde
