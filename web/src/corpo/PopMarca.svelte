@@ -15,7 +15,7 @@
     <form class="pilha" onsubmit={(e) => { e.preventDefault(); if (!leitura) onguarda($state.snapshot(m)); fecha(); }}>
       <div class="forca" style:--c={corDaForca(m.forca)}>
         <output style:color={textoDaForca(m.forca)}>{m.forca}</output>
-        <input type="range" min="0" max="10" step="1" aria-label="Força da dor, de 0 a 10" disabled={leitura} data-foco bind:value={m.forca} style:--v="{m.forca * 10}%" />
+        <input type="range" min="0" max="10" step="1" aria-label="Força da dor, de 0 a 10" disabled={leitura} data-foco bind:value={m.forca} style:--v="{(m.forca ?? 0) * 10}%" />
       </div>
       <div class="fichas" role="group" aria-label="Como é a dor">
         {#each TIPOS as t (t)}<button type="button" class={{ sim: m.tipo === t }} aria-pressed={m.tipo === t} disabled={leitura} onclick={() => (m.tipo = m.tipo === t ? null : t)}>{t}</button>{/each}

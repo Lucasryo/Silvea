@@ -538,6 +538,11 @@ pub async fn planos(
     }
     if !novos.is_empty() {
         anota(&mut tx, &s, id, &novos).await?;
+        // A tela junta avisos seguidos: a turma inteira vira uma busca só.
+        sqlx::query("select avisa('plano_alimentar', p, 1) from unnest($1::uuid[]) p")
+            .bind(&novos)
+            .execute(&mut *tx)
+            .await?;
     }
     sqlx::query("select anota_leitura($1, p) from unnest($2::uuid[]) p order by p")
         .bind(s.usuario)

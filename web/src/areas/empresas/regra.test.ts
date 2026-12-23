@@ -73,7 +73,7 @@ describe('prazos', () => {
   });
   it('a empresa com vencido vem primeiro e a encerrada no fim', () => {
     const emp = (nome: string, x: Partial<Empresa>): Empresa => ({ id: nome, nome, cnpj: null, tipo: 'restaurante', endereco: null, contato: null, telefone: null, email: null, horas_mes: null, responsavel_tecnica: false, situacao: 'ativa', versao: 1, ultima_visita: null, abertas: 0, vencidas: 0, ...x });
-    const v = (dia: string, situacao: 'rascunho' | 'fechada' = 'fechada'): Empresa['ultima_visita'] => ({ id: 'v', dia, situacao, conforme_pct: 80 });
+    const v = (dia: string, situacao: 'rascunho' | 'fechada' = 'fechada'): Empresa['ultima_visita'] => ({ id: 'v', dia, situacao, conforme_pct: 80, sem_resposta: 0 });
     expect(emOrdem([emp('fim', { situacao: 'encerrada', vencidas: 9 }), emp('nova', { ultima_visita: v('2026-12-20') }), emp('meio', { ultima_visita: v('2026-12-21', 'rascunho') }), emp('velha', { ultima_visita: v('2026-10-01') }), emp('pior', { vencidas: 2 })]).map((x) => x.nome)).toEqual(['pior', 'meio', 'velha', 'nova', 'fim']);
   });
   it('oferece os nomes já usados, sem repetir', () => {

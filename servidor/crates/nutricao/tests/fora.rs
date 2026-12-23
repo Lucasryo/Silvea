@@ -2,7 +2,7 @@
 
 #![allow(clippy::unwrap_used)]
 
-use apoio::Banca;
+use apoio::{Banca, PIN};
 use axum::http::StatusCode as S;
 use nucleo::permissao::Cargo::{self, Financeiro as F, Gerencia as G, Profissional as P, Recepcao as R};
 use serde_json::{Value, json};
@@ -285,7 +285,16 @@ async fn um_plano_para_cada_um(dono: PgPool) {
     let lote = json!({ "modelo_id": m, "pessoas": [
         { "paciente_id": n, "plano_id": um, "kcal": null }, { "paciente_id": rute, "plano_id": dois, "kcal": 950 }] });
 
+    let mut ouve = sqlx::postgres::PgListener::connect_with(&b.dono).await.unwrap();
+    ouve.listen("silvea").await.unwrap();
     let (feito, previa) = b.vai_e_volta(P, "POST", &rota, lote.clone()).await;
+    // Os outros aparelhos ficam sabendo, um aviso por plano e sem nome de ninguém.
+    for plano in [um, dois] {
+        let n = tokio::time::timeout(std::time::Duration::from_secs(10), ouve.recv()).await.unwrap().unwrap();
+        let v: Value = serde_json::from_str(n.payload()).unwrap();
+        assert_eq!((&v["tipo"], &v["id"]), (&json!("plano_alimentar"), &json!(plano)), "{v}");
+        assert_eq!(v["clinica"], json!(b.casas[0].id));
+    }
     assert_eq!(previa["volta"].as_array().unwrap().len(), 2, "{previa}");
     assert_eq!((&feito["pessoas"][0]["kcal"], &feito["pessoas"][0]["avisos"]), (&json!(380), &json!([])));
     assert_eq!(feito["pessoas"][1]["avisos"][0]["alergia"], "Leite");
@@ -429,7 +438,7 @@ async fn visita_fecha_e_deixa_pendencia(dono: PgPool) {
 
     let r = visita(&b, &e).await;
     let fecha = format!("{r}/fechar");
-    assert_eq!(erro(&b, P, "POST", &fecha, json!({ "versao": 1 })).await, e409("vazia"));
+    assert_eq!(erro(&b, P, "POST", &fecha, json!({ "versao": 1, "pin": PIN })).await, e409("vazia"));
     let hoje = b.pede(0, P, "GET", &r, None).await.1["dia"].clone();
     let com = |versao: i32, respostas: Value| json!({ "versao": versao, "dia": hoje, "respostas": respostas, "texto": "Cozinha em reforma." });
     let sem_prazo = json!([
@@ -448,21 +457,27 @@ async fn visita_fecha_e_deixa_pendencia(dono: PgPool) {
         erro(&b, P, "PUT", &r, com(2, json!([{ "item_id": "ind_piso", "vale": "sim" }]))).await,
         e422("item_desconhecido")
     );
-    assert_eq!(erro(&b, P, "POST", &fecha, json!({ "versao": 2 })).await, e422("falta_prazo"));
+    assert_eq!(erro(&b, P, "POST", &fecha, json!({ "versao": 2, "pin": PIN })).await, e422("falta_prazo"));
     let mut certo = sem_prazo;
     certo[0]["quem"] = json!("Rosa");
     certo[0]["ate"] = json!("2000-01-01");
     b.pede(0, P, "PUT", &r, Some(com(2, certo.clone()))).await;
-    assert_eq!(erro(&b, P, "POST", &fecha, json!({ "versao": 3 })).await, e422("prazo_antes"));
+    assert_eq!(erro(&b, P, "POST", &fecha, json!({ "versao": 3, "pin": PIN })).await, e422("prazo_antes"));
     certo[0]["ate"] = json!("2999-01-01");
     b.pede(0, P, "PUT", &r, Some(com(3, certo.clone()))).await;
     // Quem não tem conselho escreve, mas não fecha.
-    assert_eq!(erro(&b, R, "POST", &fecha, json!({ "versao": 4 })).await, e409("sem_conselho"));
+    assert_eq!(erro(&b, R, "POST", &fecha, json!({ "versao": 4, "pin": PIN })).await, e409("sem_conselho"));
     let (st, rascunho) = b.papel(0, P, &format!("{r}/papel")).await;
     assert_eq!(st, S::OK);
     // A marca atravessada sai em pedaços na leitura. O que importa: ninguém recebe nem assina um rascunho.
     assert!(rascunho.contains("Sem sabonete") && !rascunho.contains("Recebi pela empresa"), "{rascunho}");
-    let (st, v) = b.pede(0, P, "POST", &fecha, Some(json!({ "versao": 4 }))).await;
+    // Sem o PIN certo não fecha, e quem é de fora nem chega nele.
+    assert_eq!(erro(&b, P, "POST", &fecha, json!({ "versao": 4 })).await.0, S::UNPROCESSABLE_ENTITY);
+    assert_eq!(erro(&b, P, "POST", &fecha, json!({ "versao": 4, "pin": "0000" })).await, e422("pin_errado"));
+    assert_eq!(erro(&b, F, "POST", &fecha, json!({ "versao": 4, "pin": PIN })).await.0, S::FORBIDDEN);
+    let u = &b.pede(0, P, "GET", "/empresas", None).await.1["itens"][0]["ultima_visita"];
+    assert_eq!((&u["situacao"], &u["sem_resposta"]), (&json!("rascunho"), &v["conta"]["sem_resposta"]));
+    let (st, v) = b.pede(0, P, "POST", &fecha, Some(json!({ "versao": 4, "pin": PIN }))).await;
     assert_eq!(st, S::OK, "{v}");
     assert_eq!((&v["situacao"], &v["por"]["conselho"]), (&json!("fechada"), &json!("CRN 12345 SP")));
     let p = &v["pendencias"][0];
@@ -497,7 +512,7 @@ async fn visita_fecha_e_deixa_pendencia(dono: PgPool) {
         (&v["anterior"]["conforme_pct"], &v["anterior"]["pioraram"]),
         (&json!(50), &json!(["alim_luz"]))
     );
-    b.pede(0, P, "POST", &format!("{r2}/fechar"), Some(json!({ "versao": 2 }))).await;
+    b.pede(0, P, "POST", &format!("{r2}/fechar"), Some(json!({ "versao": 2, "pin": PIN }))).await;
     let l = b.pede(0, P, "GET", "/empresas/pendencias", None).await.1;
     let l = l["itens"].as_array().unwrap();
     assert_eq!(l.len(), 2);
@@ -522,13 +537,42 @@ async fn visita_fecha_e_deixa_pendencia(dono: PgPool) {
     b.papel_do_vizinho(&format!("{r2}/papel")).await;
     let visitas = b.pede(0, P, "GET", &format!("{e}/visitas"), None).await.1;
     assert_eq!(visitas["itens"].as_array().unwrap().len(), 2);
+    let mut faltou: Vec<_> =
+        visitas["itens"].as_array().unwrap().iter().map(|v| v["sem_resposta"].as_i64()).collect();
+    faltou.sort_unstable();
+    assert_eq!(faltou, [Some(44), Some(45)], "47 itens, com três e dois vistos");
     let e = b.pede(0, P, "GET", &e, None).await.1;
     assert_eq!((&e["ultima_visita"]["conforme_pct"], &e["abertas"]), (&json!(0), &json!(2)));
     assert_eq!(b.pede(1, P, "GET", &r, None).await.0, S::NOT_FOUND);
     assert_eq!(b.pede(1, P, "PUT", &r, Some(com(5, json!([])))).await.0, S::NOT_FOUND);
-    assert_eq!(b.pede(1, P, "POST", &fecha, Some(json!({ "versao": 5 }))).await.0, S::NOT_FOUND);
+    assert_eq!(b.pede(1, P, "POST", &fecha, Some(json!({ "versao": 5, "pin": PIN }))).await.0, S::NOT_FOUND);
     assert_eq!(b.pede(1, P, "DELETE", &r, Some(json!({ "versao": 5 }))).await.0, S::NOT_FOUND);
     assert_eq!(b.pede(0, F, "GET", &r, None).await.0, S::FORBIDDEN);
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn pin_errado_cinco_vezes_prende(dono: PgPool) {
+    let b = banca(dono).await;
+    let e = b
+        .pede(0, P, "POST", "/empresas", Some(json!({ "nome": "Cantina de Mentira", "tipo": "outro" })))
+        .await
+        .1;
+    let r = visita(&b, &format!("/empresas/{}", e["id"].as_str().unwrap())).await;
+    let fecha = format!("{r}/fechar");
+    for _ in 0..5 {
+        assert_eq!(
+            erro(&b, P, "POST", &fecha, json!({ "versao": 1, "pin": "0000" })).await,
+            e422("pin_errado")
+        );
+    }
+    let preso = (S::TOO_MANY_REQUESTS, "muitas_tentativas".to_owned());
+    assert_eq!(erro(&b, P, "POST", &fecha, json!({ "versao": 1, "pin": PIN })).await, preso);
+    assert_eq!(b.pede(0, P, "GET", &r, None).await.1["situacao"], "rascunho");
+    sqlx::raw_sql("update usuarios set pin_hash = null, pin_erros = 0, pin_preso_ate = null")
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    assert_eq!(erro(&b, P, "POST", &fecha, json!({ "versao": 1, "pin": PIN })).await, e422("sem_pin"));
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]

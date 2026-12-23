@@ -6,7 +6,7 @@ use nucleo::{
     banco::Tx,
     desfazer::{
         Acao, Area, Barra, Futuro, Linha, NoLugar, Nomes,
-        Peso::{Leve, Motivo},
+        Peso::{Forte, Leve, Motivo},
         Plano, Recusa,
         Rota::{self, Passo, Sem},
         Tabela, Tipo,
@@ -51,7 +51,7 @@ const ACOES: &[Acao] = &[
     Acao::nova("empresa", "mudou_empresa", "Empresa mudada", Leve, ROTINA),
     Acao::nova("visita_tecnica", "comecou_visita", "Visita técnica começada", Leve, ROTINA),
     Acao::nova("visita_tecnica", "apagou_visita", "Rascunho da visita apagado", Leve, ROTINA),
-    Acao::nova("visita_tecnica", "fechou_visita", "Visita técnica fechada", Motivo, ROTINA).nao(
+    Acao::nova("visita_tecnica", "fechou_visita", "Visita técnica fechada", Forte, ROTINA).nao(
         "A visita foi assinada e mostra o que foi visto no dia. Abra outra visita com o certo.",
         "Abrir outra visita",
         "nova_visita_tecnica",

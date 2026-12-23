@@ -132,7 +132,8 @@ export interface Marca {
   regiao: string;
   lado: string | null;
   tipo: string | null;
-  forca: number;
+  /** Vazia quando o achado não é dor: só no animal. */
+  forca: number | null;
   desde: string | null;
   nota: string | null;
   /** Onde a pessoa tocou no corpo em 3D. Sem isto, o ponto vai para o meio da região. */

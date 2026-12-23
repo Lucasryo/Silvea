@@ -323,6 +323,8 @@ struct EmUso {
     nome: String,
     situacao: String,
     ate: Option<Dia>,
+    /// O rascunho não tem data de começo: a tela diz de quando ele é.
+    criado_em: Hora,
     paciente: Jsonb<Value>,
     por: Option<String>,
 }
@@ -332,7 +334,7 @@ struct EmUso {
 pub async fn em_uso(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> {
     let mut tx = entra(&app, &s, Permissao::VerProntuario).await?;
     let l: Vec<EmUso> = sqlx::query_as(concat!(
-        "select p.id, p.nome, p.situacao, p.ate, jsonb_build_object('id', q.id, 'nome', coalesce(q.nome_social, q.nome)) as paciente, ",
+        "select p.id, p.nome, p.situacao, p.ate, p.criado_em, jsonb_build_object('id', q.id, 'nome', coalesce(q.nome_social, q.nome)) as paciente, ",
         por!(),
         " as por from planos_alimentares p join pacientes q on q.clinica_id = p.clinica_id and q.id = p.paciente_id \
          where p.clinica_id = $1 and p.situacao in ('rascunho', 'valendo') \

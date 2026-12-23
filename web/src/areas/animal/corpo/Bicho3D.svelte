@@ -57,6 +57,7 @@
   const util = $derived(esp ? PONTOS[esp].find((p) => p.k === ponto) : undefined);
   const nomeEsp = $derived(ESPECIES.find((e) => e.v === especie)?.t.toLowerCase() ?? 'animal');
 
+  const celular = (): boolean => innerWidth <= 760;
   const alta = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
   /** Achado em órgão, ou na pele toda, não tem ponto no corpo. */
   const pontoDe = (m: Achado): Ponto | null => m.ponto ?? (esp ? pontoDaRegiao(esp, m.regiao, m.lado) : null);
@@ -122,14 +123,14 @@
     const m: Achado = { id: uuid7(), regiao: onde.regiao, lado: onde.lado, tipo: null, forca: null, desde: null, nota: null };
     if (onde.ponto) m.ponto = onde.ponto.map((v) => Math.round(v * 1e4) / 1e4) as Ponto;
     pop = { m, nova: true, de };
-    if (onde.ponto) cena?.mira(m.id, onde.ponto);
+    if (onde.ponto) cena?.mira(m.id, onde.ponto, undefined, undefined, celular());
   }
   export function abreMarca(id: string): void {
     const m = achados.find((x) => x.id === id);
     if (!m) return;
     const p = pontoDe(m);
     pop = { m: { ...m }, nova: false, de: origemDoPonto(p) };
-    if (p) cena?.mira(id, p);
+    if (p) cena?.mira(id, p, undefined, undefined, celular());
   }
   /** Marca uma região pelo nome: da lista, ou de uma frase do texto. */
   export function novaEm(regiao: string, qual: string | null): void {

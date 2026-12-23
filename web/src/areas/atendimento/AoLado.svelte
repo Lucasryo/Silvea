@@ -5,11 +5,15 @@
   import { origemDe, type Origem } from '../../pecas/lugar';
   import { fichasDaClinica } from '../ficha/estado.svelte';
   import Curva from '../ficha/Curva.svelte';
+  import type { Ficha as Consulta } from '../../atendimento/ficha.svelte';
+  import type Bicho3D from '../animal/corpo/Bicho3D.svelte';
   import { pal } from '../palavras.svelte';
   import type { Ficha, Linha } from '../tipos';
 
   /** No lugar do corpo humano: quem é o animal, e as medidas que esta área acompanha, no tempo. */
-  const { paciente, nome, vez }: { paciente: string; nome: string; vez: number } = $props();
+  interface Props { f: Consulta; nome: string; vez: number; onmediu: () => void; corpo?: Bicho3D | undefined }
+  let { f, nome, vez, onmediu, corpo = $bindable() }: Props = $props();
+  const paciente = $derived(f.dados.paciente.id);
   let l = $state.raw<{ f: Ficha; linhas: Linha[] }[] | null>(null);
   let erro = $state('');
   let pop = $state.raw<{ f: string; de: Origem } | null>(null);
@@ -23,7 +27,7 @@
   const com = $derived((l ?? []).filter((x) => x.linhas.length));
 </script>
 
-{#if pal.bicho}{#await import('../animal/Cartao.svelte') then { default: Cartao }}<Cartao {paciente} {nome} curva={com[0]?.linhas.find((x) => /peso/i.test(x.id)) ?? null} />{/await}{/if}
+{#if pal.bicho}{#await import('../animal/corpo/NaConsulta.svelte') then { default: NaConsulta }}<div class="bicho"><NaConsulta {paciente} atendimento={f.dados.id} marcas={f.marcas} leitura={!f.minha} {vez} onmarcas={(m) => f.marca(m)} {onmediu} bind:corpo /></div>{/await}{#await import('../animal/Cartao.svelte') then { default: Cartao }}<Cartao {paciente} {nome} curva={com[0]?.linhas.find((x) => /peso/i.test(x.id)) ?? null} />{/await}{/if}
 {#each com as x (x.f.id)}
   <section class="sobe">
     <header class="linha larga"><h2>{x.f.nome}</h2><button class="bt solto" onclick={(e) => (pop = { f: x.f.id, de: origemDe(e) })}>Ver tudo</button></header>
@@ -37,6 +41,9 @@
 {#if pop}{const de = $derived(pop.de)}{const f = $derived(pop.f)}{#await import('../ficha/PopFicha.svelte') then { default: P }}<P {paciente} {nome} ficha={f} leitura {de} onfecha={() => (pop = null)} />{/await}{/if}
 
 <style>
+  .bicho {
+    margin-bottom: 18px;
+  }
   section + section {
     margin-top: 14px;
     padding-top: 6px;

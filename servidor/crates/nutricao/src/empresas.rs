@@ -23,10 +23,45 @@ use crate::{
 pub const PAGINA: usize = 30;
 const TIPOS: [&str; 5] = ["restaurante", "industria", "escola", "hospital", "outro"];
 
-pub async fn entra(app: &App, s: &Sessao) -> Resposta<Tx> {
+/// # Errors
+/// Sem a permissão, ou com o módulo desligado.
+pub async fn pode(app: &App, s: &Sessao) -> Resposta<()> {
     s.exige(Permissao::RegistrarRotina)?;
-    app.exige_modulo(s, "empresas").await?;
+    app.exige_modulo(s, "empresas").await
+}
+
+pub async fn entra(app: &App, s: &Sessao) -> Resposta<Tx> {
+    pode(app, s).await?;
     app.tx(s).await
+}
+
+#[derive(Deserialize)]
+struct DoBanco {
+    id: Uuid,
+    dia: Dia,
+    situacao: String,
+    conforme_pct: Option<i16>,
+    roteiro: String,
+    vistos: i32,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(try_from = "DoBanco")]
+struct Ultima {
+    id: Uuid,
+    dia: Dia,
+    situacao: String,
+    conforme_pct: Option<i16>,
+    sem_resposta: i32,
+}
+
+impl TryFrom<DoBanco> for Ultima {
+    type Error = &'static str;
+    fn try_from(v: DoBanco) -> Result<Self, Self::Error> {
+        let sem_resposta =
+            roteiros::sem_resposta(&v.roteiro, v.vistos).map_err(|_| "roteiro desconhecido")?;
+        Ok(Self { id: v.id, dia: v.dia, situacao: v.situacao, conforme_pct: v.conforme_pct, sem_resposta })
+    }
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -43,7 +78,7 @@ pub struct Empresa {
     responsavel_tecnica: bool,
     pub situacao: String,
     versao: i32,
-    ultima_visita: Option<Jsonb<Value>>,
+    ultima_visita: Option<Jsonb<Ultima>>,
     abertas: i64,
     vencidas: i64,
 }
@@ -54,7 +89,7 @@ macro_rules! empresa {
             "select e.id, e.nome, e.cnpj, e.tipo, e.endereco, e.contato, e.telefone, e.email, e.horas_mes::float8 as horas_mes, \
                  e.responsavel_tecnica, e.situacao, e.versao, v.v as ultima_visita, p.abertas, p.vencidas \
              from empresas e \
-             left join lateral (select jsonb_build_object('id', v.id, 'dia', v.dia, 'situacao', v.situacao, 'conforme_pct', v.conforme_pct) as v \
+             left join lateral (select jsonb_build_object('id', v.id, 'dia', v.dia, 'situacao', v.situacao, 'conforme_pct', v.conforme_pct, 'roteiro', v.roteiro, 'vistos', jsonb_array_length(v.respostas)) as v \
                  from visitas_tecnicas v where v.clinica_id = e.clinica_id and v.empresa_id = e.id order by v.dia desc, v.id desc limit 1) v on true \
              left join lateral (select count(*) as abertas, count(*) filter (where p.ate < (now() at time zone $2)::date) as vencidas \
                  from empresa_pendencias p where p.clinica_id = e.clinica_id and p.empresa_id = e.id and p.situacao = 'aberta') p on true \

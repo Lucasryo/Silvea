@@ -278,6 +278,42 @@ async fn vacina_do_registro_ao_aviso_e_ao_papel(dono: PgPool) {
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn vencendo_pula_os_atrasados_com_o_primeiro_dia(dono: PgPool) {
+    let b = banca(dono).await;
+    let p = b.casas[0].paciente;
+    let (antes, ontem, hoje, logo) =
+        (dia(&b, -30).await, dia(&b, -1).await, dia(&b, 0).await, dia(&b, 10).await);
+    // Mais de uma página de atrasados na frente, como numa clínica que nunca chamou ninguém.
+    for (nome, quando) in (0..33)
+        .map(|n| (format!("Atrasada {n}"), &ontem))
+        .chain([("De hoje".into(), &hoje)])
+        .chain((0..32).map(|n| (format!("Logo {n}"), &logo)))
+    {
+        let corpo = json!({ "vacina": nome, "aplicada_em": antes, "proxima_em": quando });
+        certo(&b, "POST", &format!("/pacientes/{p}/vacinas"), corpo).await;
+    }
+    let todas = certo(&b, "GET", "/vacinas/vencendo", json!({})).await;
+    assert!(todas["itens"].as_array().unwrap().iter().all(|i| i["atrasada"] == true), "{todas}");
+    let rota = format!("/vacinas/vencendo?de={hoje}");
+    let um = certo(&b, "GET", &rota, json!({})).await;
+    assert_eq!(um["itens"][0]["vacina"], "De hoje", "o próprio dia entra: {um}");
+    let segue = |c: &Value| format!("{rota}&cursor={}", c["cursor"].as_str().unwrap());
+    let dois = certo(&b, "GET", &segue(&um), json!({})).await;
+    assert!(dois["cursor"].is_null());
+    let mut ids: Vec<String> =
+        [&um, &dois].iter().flat_map(|v| v["itens"].as_array().unwrap()).map(id).collect();
+    ids.sort();
+    ids.dedup();
+    assert_eq!(ids.len(), 33);
+    // Cursor de uma lista sem `de` não traz os atrasados de volta.
+    let l = certo(&b, "GET", &segue(&todas), json!({})).await;
+    assert_eq!(l["itens"][0]["vacina"], "De hoje", "{l}");
+    let l = certo(&b, "GET", &format!("{rota}&ate={ontem}"), json!({})).await;
+    assert_eq!(l["itens"], json!([]));
+    recusa(&b, "GET", "/vacinas/vencendo?de=ontem", json!({}), (422, "pedido_invalido")).await;
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn listas_andam_por_pagina_sem_repetir_nem_pular(dono: PgPool) {
     let b = banca(dono).await;
     let p = b.casas[0].paciente;

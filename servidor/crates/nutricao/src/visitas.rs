@@ -19,7 +19,7 @@ use sqlx::types::Json as Jsonb;
 use uuid::Uuid;
 
 use crate::{
-    empresas::{PAGINA, Pendencia, da_visita, em_dia, entra},
+    empresas::{PAGINA, Pendencia, da_visita, em_dia, entra, pode},
     planos::{Assina, assina},
     roteiros::{self, Item, Roteiro},
     tipos::{Dia, Hora, hoje, talvez, texto},
@@ -232,6 +232,8 @@ struct Curta {
     roteiro: String,
     situacao: String,
     conforme_pct: Option<i16>,
+    /// Vem do banco como quantos foram vistos, e sai como quantos faltou ver.
+    sem_resposta: i32,
     por: String,
     versao: i32,
 }
@@ -255,7 +257,7 @@ pub async fn lista(
         .await?
         .ok_or(Erro::NaoEncontrado)?;
     let mut l: Vec<Curta> = sqlx::query_as(
-        "select v.id, v.dia, v.roteiro, v.situacao, v.conforme_pct, coalesce(f.nome, u.nome) as por, v.versao \
+        "select v.id, v.dia, v.roteiro, v.situacao, v.conforme_pct, jsonb_array_length(v.respostas) as sem_resposta, coalesce(f.nome, u.nome) as por, v.versao \
          from visitas_tecnicas v join usuarios u on u.clinica_id = v.clinica_id and u.id = v.criada_por \
          left join profissionais f on f.clinica_id = v.clinica_id and f.id = v.profissional_id \
          where v.clinica_id = $1 and v.empresa_id = $2 and ($3::uuid is null or (v.dia, v.id) < \
@@ -270,6 +272,9 @@ pub async fn lista(
     tx.commit().await?;
     let mais = l.len() > PAGINA;
     l.truncate(PAGINA);
+    for v in &mut l {
+        v.sem_resposta = roteiros::sem_resposta(&v.roteiro, v.sem_resposta)?;
+    }
     let cursor = l.last().filter(|_| mais).map(|v| v.id);
     Ok(Json(json!({ "itens": l, "cursor": cursor })))
 }
@@ -456,14 +461,22 @@ pub async fn apaga(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Congela o que foi visto, com quem assina, e abre uma pendência para cada item que falta.
+#[derive(Deserialize)]
+pub struct Fecho {
+    versao: i32,
+    pin: String,
+}
+
+/// Congela o que foi visto, com quem assina, e abre uma pendência para cada item que falta. Não tem volta: pede o PIN.
 pub async fn fecha(
     State(app): State<App>,
     Quem(s): Quem,
     Caminho(id): Caminho<Uuid>,
-    Corpo(e): Corpo<Versao>,
+    Corpo(e): Corpo<Fecho>,
 ) -> Resposta<Json<Visita>> {
-    let mut tx = entra(&app, &s).await?;
+    pode(&app, &s).await?;
+    app.exige_pin(&s, &e.pin).await?;
+    let mut tx = app.tx(&s).await?;
     let v = aberta(&mut tx, &s, id, e.versao).await?;
     if v.respostas.is_empty() {
         return Err(Erro::conflito("vazia", "Nenhum item foi respondido. Responda pelo menos um."));

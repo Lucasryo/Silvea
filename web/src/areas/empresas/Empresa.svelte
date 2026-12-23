@@ -122,7 +122,7 @@
               {#if antigas}<button class="bt solto" onclick={() => mais('visitas')}>Mais antigas</button>{/if}
               {#each degraus as v, i (v.id)}
                 <button class={['degrau sobe', { meio: v.situacao === 'rascunho' }]} style:--i={i} onclick={() => rota.vai(`/empresas/visitas/${v.id}`)} aria-label="Visita de {diaCheio(v.dia)}, {v.situacao === 'rascunho' ? 'no meio' : v.conforme_pct === null ? 'fechada' : `${pct(v.conforme_pct)} certo`}">
-                  <b>{v.situacao === 'rascunho' ? 'No meio' : pct(v.conforme_pct) || 'Sem conta'}</b><i style:--h={Math.max(3, v.conforme_pct ?? 0) / 100}></i><small>{diaCurto(v.dia)}</small>
+                  <b>{v.situacao === 'rascunho' ? 'No meio' : pct(v.conforme_pct) || 'Sem conta'}</b><i style:--h={Math.max(3, v.conforme_pct ?? 0) / 100}></i><small>{diaCurto(v.dia)}{#if v.situacao === 'fechada' && v.sem_resposta}<br />{v.sem_resposta} sem ver{/if}</small>
                 </button>
               {/each}
             </div>

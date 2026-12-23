@@ -246,7 +246,7 @@ A história é a prova na fiscalização. Leitura de temperatura e lote reprovad
 |---|---|---|---|---|---|
 | Cadastrar ou mudar empresa | `empresa.criou_empresa`, `empresa.mudou_empresa` | Leve | A empresa sai, ou o que estava antes | | Já tem visita ou pendência: encerre. Outra empresa já usa o CNPJ de antes |
 | Começar ou apagar visita | `visita_tecnica.comecou_visita`, `visita_tecnica.apagou_visita` | Leve | O rascunho sai ou volta | | Já foi fechada |
-| Fechar visita | `visita_tecnica.fechou_visita` | Motivo | Nada por aqui | A visita assinada e as pendências dela | Sempre: abra outra visita |
+| Fechar visita | `visita_tecnica.fechou_visita` | Forte | Nada por aqui | A visita assinada e as pendências dela | Sempre: abra outra visita |
 | Anotar, mudar ou resolver pendência | `pendencia.criou_pendencia`, `pendencia.mudou_pendencia`, `pendencia.resolveu_pendencia` | Leve | Sai da lista, ou volta o que era | | O item já tem outra pendência aberta |
 
 ## Equipe e clínica

@@ -39,14 +39,51 @@ macro_rules! tutor {
                          order by obito_do_animal(p.id) is not null, p.nome, p.id) \
                      from animais a join pacientes p on p.clinica_id = a.clinica_id and p.id = a.paciente_id \
                      where a.clinica_id = t.clinica_id and a.tutor_id = t.id), '[]') as animais \
-             from tutores t where t.clinica_id = $1 ",
+             from tutores t ",
             $resto
         )
     };
 }
 
+/// Mais uma palavra que precisa bater. O banco junta uma vez quem tem a palavra e depois só confere.
+macro_rules! tambem {
+    ($n:literal) => {
+        concat!(
+            " and (($4::text[])[",
+            $n,
+            "] is null or w.tutor_id in (select a.tutor_id from tutor_palavras a where a.clinica_id = $1 \
+                 and a.palavra >= ($4::text[])[",
+            $n,
+            "] collate \"C\" and a.palavra < (($4::text[])[",
+            $n,
+            "] || chr(1114111)) collate \"C\"))"
+        )
+    };
+}
+
+/// As palavras do tutor e as dos animais dele, juntas: `thor joana` acha a Joana do Thor. Percorre o índice já em
+/// ordem de palavra e nome e para na página cheia. Quem tem duas palavras que batem só entra na primeira.
+const LISTA: &str = concat!(
+    tutor!(
+        "join (select w.palavra, w.nome as ordem, w.tutor_id from tutor_palavras w \
+         where w.clinica_id = $1 and w.palavra >= $2 and w.palavra < $3 \
+             and not exists (select 1 from tutor_palavras a where $2 <> '' and a.clinica_id = $1 and a.tutor_id = w.tutor_id \
+                 and a.palavra >= $2 and a.palavra < w.palavra)"
+    ),
+    tambem!(1),
+    tambem!(2),
+    tambem!(3),
+    tambem!(4),
+    tambem!(5),
+    " and ($5::uuid is null or (w.palavra, w.nome, w.tutor_id) > \
+         (select x.palavra, x.nome, x.tutor_id from tutor_palavras x where x.clinica_id = $1 and x.tutor_id = $5 \
+             and x.palavra >= $2 and x.palavra < $3 order by x.palavra limit 1)) \
+     order by w.palavra, w.nome, w.tutor_id limit 31) q on q.tutor_id = t.id \
+     where t.clinica_id = $1 order by q.palavra, q.ordem, q.tutor_id"
+);
+
 async fn le(tx: &mut Tx, s: &Sessao, id: Uuid) -> Resposta<Tutor> {
-    sqlx::query_as(tutor!("and t.id = $2"))
+    sqlx::query_as(tutor!("where t.clinica_id = $1 and t.id = $2"))
         .bind(s.clinica.id)
         .bind(id)
         .fetch_optional(&mut **tx)
@@ -72,15 +109,7 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem, Busca(q): Busca<Procur
         let ate = format!("{p}{}", char::MAX);
         (p, ate)
     };
-    let mut l: Vec<Tutor> = sqlx::query_as(tutor!(
-        "and t.id in (select w.tutor_id from tutor_palavras w where w.clinica_id = $1 \
-             and w.palavra >= $2 and w.palavra < $3 \
-             and not exists (select 1 from unnest($4::text[]) c where not exists (select 1 from tutor_palavras o \
-                 where o.clinica_id = $1 and o.tutor_id = w.tutor_id and o.palavra >= c collate \"C\" and o.palavra < (c || chr(1114111)) collate \"C\"))) \
-         and ($5::uuid is null or (sem_acento(t.nome) collate \"C\", t.id) > \
-             (select sem_acento(x.nome) collate \"C\", x.id from tutores x where x.clinica_id = $1 and x.id = $5)) \
-         order by sem_acento(t.nome) collate \"C\", t.id limit 31"
-    ))
+    let mut l: Vec<Tutor> = sqlx::query_as(LISTA)
     .bind(s.clinica.id)
     .bind(de)
     .bind(ate)

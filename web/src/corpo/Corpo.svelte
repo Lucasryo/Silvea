@@ -77,7 +77,7 @@
   $effect(() => {
     if (pele && cena) cena.marcas(naCena());
   });
-  const naCena = (): MarcaNaCena[] => vendo.map((m) => ({ id: m.id, p: pontoDe(m), forca: m.forca }));
+  const naCena = (): MarcaNaCena[] => vendo.map((m) => ({ id: m.id, p: pontoDe(m), forca: m.forca ?? 0 }));
   const maiuscula = (t: string): string => (t ? t[0]!.toUpperCase() + t.slice(1) : t);
   const celular = (): boolean => innerWidth <= 760;
 
@@ -156,7 +156,7 @@
             const o = orgaoDe(k);
             return o ? [{ id: k, nome: x.t[0] ? `${o.nome}: ${x.t[0].toLowerCase()}` : o.nome, n: '', p: cena!.centro(k), cor: `var(--${ESTADOS[x.e].tom})`, tom: `var(--${ESTADOS[x.e].tom})` }] : [];
           })
-        : [...marcas].sort((a, b) => b.forca - a.forca).slice(0, 5).map((m) => ({ id: m.id, nome: nomeDaMarca(m), n: String(m.forca), p: pontoDe(m), cor: corDaForca(m.forca), tom: textoDaForca(m.forca) }));
+        : [...marcas].sort((a, b) => (b.forca ?? 0) - (a.forca ?? 0)).slice(0, 5).map((m) => ({ id: m.id, nome: nomeDaMarca(m), n: String(m.forca), p: pontoDe(m), cor: corDaForca(m.forca), tom: textoDaForca(m.forca) }));
     const r: typeof etiquetas = [];
     const postos = itens.map((i) => ({ i, t: cena!.naTela(i.p) })).filter((x): x is { i: (typeof itens)[number]; t: { x: number; y: number; z: number } } => x.t !== null);
     for (const esq of [true, false]) {

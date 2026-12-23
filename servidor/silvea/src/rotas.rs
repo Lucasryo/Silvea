@@ -502,7 +502,7 @@ mod testes {
             let c = json!({ "paciente_id": nair["id"], "profissional_id": quem["id"], "tipo_id": tipo["id"], "inicio": vagas["itens"][0]["inicio"] });
             let (st, _, c) = pede(slug, Some(&lia), "POST", "/agenda/compromissos", Some(c)).await;
             assert_eq!(st, StatusCode::CREATED, "{c}");
-            let a = json!({ "paciente_id": nair["id"], "compromisso_id": c["id"] });
+            let a = json!({ "compromisso_id": c["id"] });
             let (st, _, a) = pede(slug, Some(&lia), "POST", "/atendimentos", Some(a)).await;
             assert_eq!(st, StatusCode::CREATED, "{a}");
         }

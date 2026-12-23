@@ -180,8 +180,8 @@ export class Cena {
     this.#vel = 0;
     this.acorda();
   }
-  /** Chega perto de um ponto da base. `g` e `inc` são o melhor lado para ver, quando se sabe. */
-  mira(id: string | null, base: Ponto, g?: number, inc?: number): void {
+  /** Chega perto de um ponto da base. `g` e `inc` são o melhor lado para ver, quando se sabe. `sobe` deixa lugar para a folha do celular. */
+  mira(id: string | null, base: Ponto, g?: number, inc?: number, sobe = false): void {
     const pele = this.#pecas.get('pele');
     if (!pele) return;
     const i = perto(pele, base);
@@ -191,7 +191,7 @@ export class Cena {
     this.vira(g ?? (Math.abs(n[0]) > 0.25 || Math.abs(p[0]) > 0.02 ? -Math.sign(n[0] || p[0]) * (p[2] < -0.3 ? 1.9 : 1.15) : p[2] > 0.3 ? -0.5 : -1.2));
     this.#incA = inc ?? Math.max(-0.35, Math.min(0.9, n[1] * 0.9));
     this.#zA = 0.55;
-    this.#focoA = [p[0] * 0.4, p[1], p[2]];
+    this.#focoA = [p[0] * 0.4, p[1] - (sobe ? 0.16 : 0), p[2]];
   }
   miraOrgao(k: string | null): void {
     this.#orgao = k;

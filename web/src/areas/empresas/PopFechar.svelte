@@ -4,6 +4,7 @@
   import { sessao } from '../../nucleo/sessao.svelte';
   import { diaCheio, diaCurto } from '../../nucleo/tempo';
   import type { Origem } from '../../pecas/lugar';
+  import Pin from '../../pecas/Pin.svelte';
   import Pop from '../../pecas/Pop.svelte';
   import { falta, itensDe, mudou, pct } from './regra';
   import type { Pendencia } from './tipos';
@@ -11,8 +12,6 @@
 
   /** O relatório em resumo, antes de assinar. O que impede de fechar aparece primeiro, e cada linha leva ao lugar. */
   const { x, de, onfecha, onvai }: { x: Vistoria; de: Origem; onfecha: () => void; onvai: (item: string | null) => void } = $props();
-  let erro = $state('');
-  let indo = $state(false);
   const c = $derived(x.conta!);
   const itens = $derived(itensDe(x.v!.roteiro));
   const acertar = $derived(itens.filter((i) => x.r[i.id]?.vale === 'nao'));
@@ -31,24 +30,17 @@
       avisos.ruim(recado(e));
     }
   }
-  async function fechar(fecha: () => void): Promise<void> {
-    indo = true;
-    erro = '';
-    try {
-      const nome = x.v!.empresa.nome;
-      await x.fecha();
-      fecha();
-      festa.mostra('Visita fechada', `O relatório de ${nome} está pronto.`);
-      scrollTo({ top: 0 });
-    } catch (e) {
-      erro = recado(e);
-    }
-    indo = false;
+  async function fechar(pin: string, fecha: () => void): Promise<void> {
+    const nome = x.v!.empresa.nome;
+    await x.fecha(pin);
+    fecha();
+    festa.mostra('Visita fechada', `O relatório de ${nome} está pronto.`);
+    scrollTo({ top: 0 });
   }
 </script>
 
 <Pop titulo="Fechar a visita" sub="{x.v!.empresa.nome}, {diaCheio(x.dia)}" {de} tipo="gaveta" largura={460} {onfecha}>
-  <div class="pilha">
+  {#snippet children(fecha)}<div class="pilha">
     <div class="conta"><b>{c.conforme_pct === null ? 'Sem conta' : pct(c.conforme_pct)}</b><p>{c.conforme_pct === null ? 'Nenhum item certo nem a acertar ainda.' : `certo: ${c.sim} de ${c.sim + c.nao} itens que se aplicam`}{#if melhorou || piorou}<small>{[melhorou ? `${melhorou} ${melhorou === 1 ? 'melhorou' : 'melhoraram'}` : '', piorou ? `${piorou} ${piorou === 1 ? 'piorou' : 'pioraram'}` : ''].filter(Boolean).join(' e ')} desde {diaCurto(x.v!.anterior!.dia)}</small>{/if}</p></div>
     {#if faltam.length || antesDoDia.length}
       <section class="pare"><h3>{faltam.length ? `Falta completar ${faltam.length === 1 ? 'um item' : `${faltam.length} itens`}` : 'Prazo antes do dia da visita'}</h3>
@@ -61,9 +53,9 @@
     {#if c.sem_resposta}<div class="solta"><p class="apoio cresce">{c.sem_resposta === 1 ? 'Um item ficou' : `${c.sem_resposta} itens ficaram`} sem resposta. O relatório diz isso, e a conta não inclui {c.sem_resposta === 1 ? 'esse item' : 'esses itens'}.</p><button class="bt" onclick={() => onvai(x.ids.find((i) => !x.r[i]) ?? null)}>Responder</button></div>{/if}
     <div class="assina"><small>Quem assina</small><b>{eu.nome}</b>{#if eu.tem_conselho === false}<p class="erro">Falta o seu registro no conselho. Quem põe é a gerência, em Equipe.</p>{/if}
       <p>Depois de fechar, nada aqui muda. Se algo ficou errado, o certo é fazer outra visita.</p></div>
-    {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
-  </div>
-  {#snippet pe(fecha)}<button class="bt" onclick={fecha}>Continuar respondendo</button><button class="bt tinta" disabled={!pode || indo} onclick={() => fechar(fecha)}>{indo ? 'Fechando' : 'Fechar e assinar'}</button>{/snippet}
+    <Pin acao="Fechar e assinar" pronto={pode} onassina={(pin) => fechar(pin, fecha)} />
+  </div>{/snippet}
+  {#snippet pe(fecha)}<button class="bt" onclick={fecha}>Continuar respondendo</button>{/snippet}
 </Pop>
 
 <style>

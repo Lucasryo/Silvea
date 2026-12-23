@@ -431,7 +431,8 @@ fn no_corpo(marcas: &Value, exame: &Value) -> Vec<String> {
         let lado = diz(m, "lado").map_or_else(String::new, |l| format!(", lado {l}"));
         let resto: Vec<String> = [
             m["forca"].as_f64().map(|f| format!("dor {} de 10", f.to_string().replace('.', ","))),
-            diz(m, "tipo").map(|t| t.to_lowercase()),
+            // A força já disse "dor": o achado do animal com esse nome não repete a palavra.
+            diz(m, "tipo").map(|t| t.to_lowercase()).filter(|t| t != "dor" || m["forca"].is_null()),
             diz(m, "desde").map(|d| {
                 if ["há ", "desde "].iter().any(|p| d.to_lowercase().starts_with(p)) {
                     d
@@ -554,6 +555,14 @@ mod testes {
             ]
         );
         assert!(no_corpo(&json!([]), &json!({})).is_empty());
+        let bicho = json!([
+            { "regiao": "joelho", "lado": "esquerdo", "tipo": "Dor", "forca": 6 },
+            { "regiao": "flanco", "lado": "direito", "tipo": "Nódulo de 2 cm", "forca": null }
+        ]);
+        assert_eq!(
+            no_corpo(&bicho, &json!({})),
+            ["Joelho, lado esquerdo: dor 6 de 10", "Flanco, lado direito: nódulo de 2 cm"]
+        );
     }
 
     #[test]

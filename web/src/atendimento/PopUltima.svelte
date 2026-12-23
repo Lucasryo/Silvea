@@ -38,7 +38,7 @@
       {:else}
         {#if a.marcas.length}
           <div class="marcas sobe">
-            {#each a.marcas as m (m.id)}<span class="etiqueta" style:border-left="3px solid {corDaForca(m.forca)}"><b style:color={textoDaForca(m.forca)}>{m.forca}</b>{nomeDaMarca(m)}</span>{/each}
+            {#each a.marcas as m (m.id)}<span class="etiqueta" style:border-left="3px solid {corDaForca(m.forca)}">{#if m.forca !== null}<b style:color={textoDaForca(m.forca)}>{m.forca}</b>{nomeDaMarca(m)}{:else}{nomeDaMarca(m)}, {m.tipo?.toLowerCase()}{/if}</span>{/each}
             {#if !leitura}<button class="bt link" disabled={foi.includes('corpo')} onclick={() => { onmarcas(a!); foi.push('corpo'); }}>{foi.includes('corpo') ? 'No corpo' : 'Pôr no corpo'}</button>{/if}
           </div>
         {/if}

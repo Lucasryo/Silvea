@@ -5,7 +5,7 @@ import type { Dia, Id, Instante } from '../../nucleo/tipos';
 export type TipoEmpresa = 'restaurante' | 'industria' | 'escola' | 'hospital' | 'outro';
 export interface Empresa {
   id: Id; nome: string; cnpj: string | null; tipo: TipoEmpresa; endereco: string | null; contato: string | null; telefone: string | null; email: string | null; horas_mes: number | null; responsavel_tecnica: boolean;
-  situacao: 'ativa' | 'encerrada'; versao: number; ultima_visita: { id: Id; dia: Dia; situacao: 'rascunho' | 'fechada'; conforme_pct: number | null } | null; abertas: number; vencidas: number;
+  situacao: 'ativa' | 'encerrada'; versao: number; ultima_visita: { id: Id; dia: Dia; situacao: 'rascunho' | 'fechada'; conforme_pct: number | null; sem_resposta: number } | null; abertas: number; vencidas: number;
 }
 export interface ItemDoRoteiro { id: string; texto: string; onde: string | null }
 export interface GrupoDoRoteiro { id: string; nome: string; itens: ItemDoRoteiro[] }
@@ -19,5 +19,5 @@ export interface Visita {
   id: Id; empresa: { id: Id; nome: string }; dia: Dia; roteiro: Roteiro; situacao: 'rascunho' | 'fechada'; respostas: Resposta[]; texto: string | null; conta: Conta;
   anterior: { id: Id; dia: Dia; conforme_pct: number | null; melhoraram: string[]; pioraram: string[] } | null; pendencias: Pendencia[]; por: { nome: string; conselho: string | null }; fechada_em: Instante | null; versao: number;
 }
-export interface VisitaCurta { id: Id; dia: Dia; roteiro: string; situacao: 'rascunho' | 'fechada'; conforme_pct: number | null; por: string; versao: number }
+export interface VisitaCurta { id: Id; dia: Dia; roteiro: string; situacao: 'rascunho' | 'fechada'; conforme_pct: number | null; sem_resposta: number; por: string; versao: number }
 export const TIPOS: Record<TipoEmpresa, string> = { restaurante: 'Restaurante', industria: 'Indústria', escola: 'Escola', hospital: 'Hospital', outro: 'Outro' };

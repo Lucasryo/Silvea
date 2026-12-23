@@ -67,6 +67,15 @@ pub fn acha(id: &str) -> Resposta<&'static Roteiro> {
     })
 }
 
+/// Quantos itens ficaram sem ver, para quem só tem a contagem das respostas. Item não se repete na mesma visita.
+///
+/// # Errors
+/// `roteiro_desconhecido`.
+pub fn sem_resposta(roteiro: &str, vistos: i32) -> Resposta<i32> {
+    let total = i32::try_from(acha(roteiro)?.itens().count()).unwrap_or(i32::MAX);
+    Ok(total.saturating_sub(vistos))
+}
+
 /// O roteiro por onde a visita a esta empresa começa.
 pub fn do_tipo(tipo: &str) -> &'static Roteiro {
     ROTEIROS.iter().find(|r| r.tipos.contains(&tipo)).unwrap_or(&ROTEIROS[0])

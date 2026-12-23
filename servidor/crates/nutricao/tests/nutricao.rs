@@ -577,6 +577,7 @@ async fn o_plano_e_de_uma_clinica_e_de_quem_pode_ler(dono: PgPool) {
         }
     }
     let (_, uso) = b.pede(0, P, "GET", "/planos-alimentares", None).await;
+    assert!(uso["itens"][0]["criado_em"].is_string(), "{uso}");
     assert_eq!(uso["itens"].as_array().unwrap().len(), 1, "{uso}");
     assert_eq!(uso["itens"][0]["paciente"]["id"], json!(n));
     assert_eq!(

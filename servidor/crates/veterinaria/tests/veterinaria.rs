@@ -150,6 +150,101 @@ async fn o_contato_do_tutor_vale_para_todos_os_animais(dono: PgPool) {
     assert_eq!(erro(&b, R, "GET", &format!("/animais?ids={muitos}"), Value::Null).await.1, "ids_demais");
 }
 
+/// Quem liga diz o nome do bicho: "é do Thor".
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_tutor_se_acha_pelo_nome_do_animal(dono: PgPool) {
+    let b = banca(dono).await;
+    let joana = tutor(&b, "Joana Prado", "(11) 95555-0101").await;
+    let caio = tutor(&b, "Caio Mel Reis", "(11) 95555-0202").await;
+    let thor = animal(&b, "Thor", &joana["id"]).await;
+    animal(&b, "Mel Açucena", &joana["id"]).await;
+    animal(&b, "Thorin", &caio["id"]).await;
+    let nomes = async |casa: usize, q: &str| -> Vec<String> {
+        let (st, l) = b.pede(casa, R, "GET", &format!("/tutores?busca={q}"), None).await;
+        assert_eq!(st, S::OK, "{l}");
+        l["itens"].as_array().unwrap().iter().map(|t| t["nome"].as_str().unwrap().to_owned()).collect()
+    };
+    assert_eq!(nomes(0, "thor").await, ["Joana Prado", "Caio Mel Reis"]);
+    assert_eq!(nomes(0, "THORI").await, ["Caio Mel Reis"]);
+    // A palavra do animal e a do tutor juntas, em qualquer ordem, e a de dois animais do mesmo tutor.
+    for q in ["thor%20joana", "prado%20tho", "acucena%20thor%20jo"] {
+        assert_eq!(nomes(0, q).await, ["Joana Prado"], "{q}");
+    }
+    assert_eq!(nomes(0, "thorin%20joana").await, [""; 0]);
+    // Um tutor é uma linha só, mesmo quando ele e o animal batem.
+    assert_eq!(nomes(0, "mel").await, ["Caio Mel Reis", "Joana Prado"]);
+    assert_eq!(nomes(1, "thor").await, [""; 0], "o vizinho não vê");
+
+    // O animal mudou de nome, trocou de tutor, e o tutor mudou de nome.
+    let id = thor["paciente_id"].as_str().unwrap();
+    let nome = async |n: &str| {
+        sqlx::query("update pacientes set nome = $1 where id = $2::uuid")
+            .bind(n)
+            .bind(id)
+            .execute(&b.dono)
+            .await
+            .unwrap();
+    };
+    nome("Bidu").await;
+    assert_eq!(nomes(0, "bidu").await, ["Joana Prado"]);
+    assert_eq!(nomes(0, "thor").await, ["Caio Mel Reis"]);
+    let troca = json!({ "tutor_id": caio["id"], "motivo": "Mudou de casa" });
+    let r = format!("/pacientes/{id}/animal/tutor");
+    let (st, v) = b.pede(0, R, "POST", &r, Some(troca)).await;
+    assert_eq!(st, S::OK, "{v}");
+    assert_eq!(nomes(0, "bidu").await, ["Caio Mel Reis"]);
+    let r = format!("/tutores/{}", caio["id"].as_str().unwrap());
+    let versao = b.pede(0, R, "GET", &r, None).await.1["versao"].clone();
+    let muda = json!({ "versao": versao, "nome": "Caio Dias" });
+    assert_eq!(b.pede(0, R, "PATCH", &r, Some(muda)).await.0, S::OK);
+    assert_eq!(nomes(0, "bidu%20dias").await, ["Caio Dias"]);
+    assert_eq!(nomes(0, "reis").await, [""; 0]);
+}
+
+/// Dois balcões cadastrando animal do mesmo tutor no mesmo instante: os dois entram, e os dois se acham.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn animais_do_mesmo_tutor_ao_mesmo_tempo(dono: PgPool) {
+    let b = banca(dono).await;
+    let t = tutor(&b, "Joana Prado", "(11) 95555-0101").await;
+    let novo = |n: &str| Some(json!({ "nome": n, "especie": "cao", "tutor_id": t["id"] }));
+    let (a, c, d, e) = tokio::join!(
+        b.pede(0, R, "POST", "/animais", novo("Thor")),
+        b.pede(0, R, "POST", "/animais", novo("Mia")),
+        b.pede(0, R, "POST", "/animais", novo("Bidu")),
+        b.pede(0, R, "POST", "/animais", novo("Rex")),
+    );
+    for (st, v) in [a, c, d, e] {
+        assert!(st.is_success(), "{st} {v}");
+    }
+    let l = b.pede(0, R, "GET", "/tutores?busca=thor%20mia%20bidu%20rex", None).await.1;
+    assert_eq!(l["itens"].as_array().unwrap().len(), 1, "{l}");
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn tutores_andam_por_pagina_sem_repetir(dono: PgPool) {
+    let b = banca(dono).await;
+    for n in 0..35 {
+        let t = tutor(&b, &format!("Tutor{n:02} Lima"), "(11) 95555-0101").await;
+        animal(&b, "Luna", &t["id"]).await;
+        // O segundo animal bate de novo na mesma busca, com outra palavra.
+        animal(&b, "Lunares", &t["id"]).await;
+    }
+    for q in ["", "luna", "lima%20lun"] {
+        let r = format!("/tutores?busca={q}");
+        let um = b.pede(0, R, "GET", &r, None).await.1;
+        let cursor = um["cursor"].as_str().unwrap_or_else(|| panic!("{q} sem cursor"));
+        let dois = b.pede(0, R, "GET", &format!("{r}&cursor={cursor}"), None).await.1;
+        assert!(dois["cursor"].is_null(), "{q}");
+        let nomes: Vec<&str> = [&um, &dois]
+            .iter()
+            .flat_map(|v| v["itens"].as_array().unwrap())
+            .map(|t| t["nome"].as_str().unwrap())
+            .collect();
+        let certo: Vec<String> = (0..35).map(|n| format!("Tutor{n:02} Lima")).collect();
+        assert_eq!(nomes, certo, "{q}");
+    }
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn animal_muda_e_troca_de_tutor(dono: PgPool) {
     let b = banca(dono).await;

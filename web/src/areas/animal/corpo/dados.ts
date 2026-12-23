@@ -150,7 +150,7 @@ const MSD = { t: 'MSD Veterinary Manual, exame do coração', url: 'https://www.
 const DURHAM = { t: 'dvm360, Durham, ausculta cardíaca', url: 'https://dvm360.com/view/veterinary-cardiac-auscultation-made-easy' };
 const VT = { t: 'Virginia Tech, injeções em cães e gatos', url: 'https://www.research.vt.edu/content/dam/ouv_vt_edu/sops/small-animal/sop-dogs-and-cats-injections.pdf' };
 const AAFP = { t: 'AAHA e AAFP, vacinação de gatos, 2020', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC11135662/' };
-const VOLUME = 'Até 2 ml por ponto no gato e no cão pequeno, até 5 ml no cão médio e grande.';
+const VOLUME = 'Puxe o êmbolo antes: não pode vir sangue. Até 2 ml por ponto no gato e no cão pequeno, até 5 ml no cão médio e grande.';
 /** Só entra ponto com fonte publicada. */
 export const PONTOS: Record<Esp3d, PontoUtil[]> = {
   cao: [

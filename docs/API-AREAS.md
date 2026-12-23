@@ -100,7 +100,7 @@ Catálogo aberto em `banco/catalogo/alimentos.tsv`, gravado pelo `silvea migrar`
 | `POST /alimentos` [EditarProntuario] `{id?, nome, grupo?, por_100g, medidas}`, `PATCH`, `DELETE /alimentos/{id}` | Só os da clínica |
 | `GET /alimentos/{id}/trocas?gramas` [VerProntuario] | `{itens: [{alimento, gramas, medida, quantidade, diferenca: {kcal, proteina, carbo, gordura}}]}`. Mesmo grupo, a quantidade que iguala a energia, do mais parecido |
 | `GET /pacientes/{id}/planos-alimentares` [VerProntuario], `GET /planos-alimentares/{id}` | |
-| `GET /planos-alimentares` [VerProntuario] | Os que a clínica está usando: `{itens: [{id, nome, situacao, ate, paciente: {id, nome}, por}]}`, rascunho primeiro, depois o que vence antes. Até 100, sem a comida |
+| `GET /planos-alimentares` [VerProntuario] | Os que a clínica está usando: `{itens: [{id, nome, situacao, ate, criado_em, paciente: {id, nome}, por}]}`, rascunho primeiro, depois o que vence antes. Até 100, sem a comida |
 | `POST /pacientes/{id}/planos-alimentares` [EditarProntuario] `{id?, nome, a_partir_de?}` | Rascunho. `a_partir_de` copia outro, do mesmo paciente ou de um modelo da clínica |
 | `PUT /planos-alimentares/{id}` `{versao, nome, meta, refeicoes, orientacoes, de, ate}` | O rascunho inteiro. A soma volta pronta. 409 `ja_vale` |
 | `POST /planos-alimentares/{id}/valer` `{versao}` | Congela o texto e encerra o anterior. Só quem tem conselho. 409 `sem_conselho`, `vazio` |
@@ -152,14 +152,14 @@ A academia, o box, a turma. `Grupo`: `{id, nome, onde, contato, telefone, situac
 | `GET /grupos/{id}/metas-sugeridas` [VerProntuario] | `{itens: [{paciente: {id, nome}, quando, kcal ou null, repouso ou null, falta: texto ou null}], formula, fonte}`: o gasto do dia que a última antropometria já calculou. É conta publicada, não conselho: mostre a fonte junto. Sem conta, `falta` diz o motivo |
 | `POST /grupos/{id}/planos` [EditarProntuario] | `{modelo_id, pessoas: [{paciente_id, plano_id, kcal ou null}]}`: 201 `{pessoas: [{paciente: {id, nome}, plano_id, kcal ou null, avisos: [os do plano]}]}` |
 
-- O lote faz um rascunho por pessoa e nunca põe para valer. Até 60 de uma vez. `plano_id` é um uuid da tela: repetir o pedido não faz dois. Com `kcal`, o peso de tudo segue a proporção, em passos de 5 g (o que pesa menos de 5 g vai de 1 em 1, a pitada fica igual), e a meta também; por isso o `kcal` que volta pode ficar perto do pedido, não igual. Sem `kcal`, é igual ao modelo. O nome do plano é o do modelo. Desfazer volta o lote inteiro.
+- O lote faz um rascunho por pessoa e nunca põe para valer. Até 60 de uma vez. `plano_id` é um uuid da tela: repetir o pedido não faz dois. Com `kcal`, o peso de tudo segue a proporção, em passos de 5 g (o que pesa menos de 5 g vai de 1 em 1, a pitada fica igual), e a meta também; por isso o `kcal` que volta pode ficar perto do pedido, não igual. Sem `kcal`, é igual ao modelo. O nome do plano é o do modelo. Desfazer volta o lote inteiro. Cada rascunho novo avisa ao vivo com `mudou` `{tipo: "plano_alimentar", id do plano, versao}`.
 - 422 `sem_pessoas`, `pessoas_demais`, `pessoa_repetida`, `fora_do_grupo`, `kcal_invalida` (de 500 a 8.000), `situacao_invalida`, `texto_invalido`. 409 `versao_antiga`, `grupo_encerrado`, `grupo_cheio`, `nao_e_modelo`, `modelo_sem_energia`, `plano_repetido`. Duas fichas no mesmo grupo não se juntam: tire uma antes.
 - O dia de avaliação usa `POST /pacientes/{id}/avaliacoes`, uma por pessoa.
 
 ### Empresas (módulo `empresas`)
 Restaurante, indústria e cozinha que a profissional visita. Só a visita técnica e o que ela deixou para acertar: temperatura, planilha e escala de limpeza do dia a dia da cozinha não entram aqui. Tudo com `RegistrarRotina`; fechar visita pede registro no conselho.
 
-`Empresa`: `{id, nome, cnpj ou null, tipo: restaurante | industria | escola | hospital | outro, endereco, contato, telefone, email, horas_mes ou null, responsavel_tecnica, situacao: ativa | encerrada, versao, ultima_visita: {id, dia, situacao, conforme_pct ou null} ou null, abertas, vencidas}`. As duas últimas são quantas pendências. `cnpj` volta sem ponto nem barra e pode ter letra.
+`Empresa`: `{id, nome, cnpj ou null, tipo: restaurante | industria | escola | hospital | outro, endereco, contato, telefone, email, horas_mes ou null, responsavel_tecnica, situacao: ativa | encerrada, versao, ultima_visita: {id, dia, situacao, conforme_pct ou null, sem_resposta} ou null, abertas, vencidas}`. As duas últimas são quantas pendências. `cnpj` volta sem ponto nem barra e pode ter letra.
 
 `Roteiro`: `{id: servico_de_alimentacao | industria_de_alimentos, nome, vale, tipos: [tipo de empresa], norma: {id, nome, assunto, situacao, conferida_em, endereco}, grupos: [{id, nome, itens: [{id, texto, onde}]}]}`. `texto` é o item escrito como fica quando está certo; `onde` é o item da norma.
 
@@ -175,18 +175,18 @@ Restaurante, indústria e cozinha que a profissional visita. Só a visita técni
 | `POST /empresas` | `{id?, nome, tipo, cnpj?, endereco?, contato?, telefone?, email?, horas_mes?, responsavel_tecnica?}`: 201 `Empresa` |
 | `GET /empresas/{id}`, `PATCH /empresas/{id}` | `PATCH {versao, ...o que mudou, situacao?}`. Devolvem `Empresa` |
 | `GET /empresas/roteiros` | `{itens: [Roteiro]}` |
-| `GET /empresas/{id}/visitas?cursor` | `{itens: [{id, dia, roteiro: id, situacao, conforme_pct ou null, por, versao}], cursor ou null}`, a mais nova primeiro, 30 por vez |
+| `GET /empresas/{id}/visitas?cursor` | `{itens: [{id, dia, roteiro: id, situacao, conforme_pct ou null, sem_resposta, por, versao}], cursor ou null}`, a mais nova primeiro, 30 por vez. `sem_resposta` é quantos itens não foram vistos: mostre junto da porcentagem |
 | `POST /empresas/{id}/visitas` | `{id?, dia?, roteiro?}`: 201 `Visita`, em rascunho. Sem `dia`, é hoje; sem `roteiro`, o do tipo da empresa |
 | `GET /visitas-tecnicas/{id}` | `Visita` |
 | `PUT /visitas-tecnicas/{id}` | `{versao, dia, respostas, texto}`, o rascunho inteiro, a cada pausa. A conta volta pronta |
 | `DELETE /visitas-tecnicas/{id}` | `{versao}`: 204. Só rascunho |
-| `POST /visitas-tecnicas/{id}/fechar` | `{versao}`: `Visita` congelada, com quem assina. Cada `nao` vira pendência; se o item já tinha uma aberta, ela continua, com o prazo e o responsável novos. Não volta atrás: o certo é abrir outra visita |
+| `POST /visitas-tecnicas/{id}/fechar` | `{versao, pin}`, porque não tem volta: `Visita` congelada, com quem assina. Cada `nao` vira pendência; se o item já tinha uma aberta, ela continua, com o prazo e o responsável novos. Não volta atrás: o certo é abrir outra visita |
 | `GET /visitas-tecnicas/{id}/papel` | PDF: o que falta com quem e até quando, o que está certo, a comparação com a visita anterior e a assinatura. O rascunho sai marcado |
 | `GET /empresas/pendencias?situacao&empresa_id&cursor` | `{itens: [Pendencia], cursor ou null}`, de todas as empresas, 30 por vez. `situacao` sem dizer é `aberta`, a vencida há mais tempo primeiro; `resolvida` vem da mais nova |
 | `POST /empresas/{id}/pendencias` | `{id?, texto, quem, ate}`: 201 `Pendencia`, anotada fora de visita |
 | `PATCH /empresas/pendencias/{id}` | `{versao, texto?, quem?, ate?, situacao?}`. `Pendencia` |
 
-- 422 `cnpj_invalido`, `email_invalido`, `horas_invalidas`, `tipo_desconhecido`, `situacao_invalida`, `roteiro_desconhecido`, `item_desconhecido`, `item_repetido`, `data_futura`, `falta_prazo` (cada `nao` pede quem e até quando para fechar), `prazo_antes` (prazo antes do dia da visita), `texto_invalido`. 409 `versao_antiga`, `cnpj_repetido`, `empresa_encerrada`, `ja_fechada`, `vazia`, `sem_conselho`, `ja_tem_pendencia` (reabrir um item que já tem outra aberta).
+- 422 `cnpj_invalido`, `email_invalido`, `horas_invalidas`, `tipo_desconhecido`, `situacao_invalida`, `roteiro_desconhecido`, `item_desconhecido`, `item_repetido`, `data_futura`, `falta_prazo` (cada `nao` pede quem e até quando para fechar), `prazo_antes` (prazo antes do dia da visita), `texto_invalido`; ao fechar, `sem_pin` e `pin_errado`, e 429 `muitas_tentativas` por cinco minutos depois de cinco erros. O PIN é conferido antes da versão e dos itens. 409 `versao_antiga`, `cnpj_repetido`, `empresa_encerrada`, `ja_fechada`, `vazia`, `sem_conselho`, `ja_tem_pendencia` (reabrir um item que já tem outra aberta).
 - Resposta `sim` num item com pendência aberta não resolve a pendência sozinha: a tela oferece, e a pessoa decide.
 
 Avisos ao vivo novos em `mudou`: `recordatorio` com o id do paciente, `grupo` com o id do grupo e `empresa` com o id da empresa (cadastro, visita e pendência). O rascunho da visita não avisa a cada pausa.
@@ -198,7 +198,7 @@ O animal é o paciente. O tutor é uma pessoa à parte, com um ou mais animais. 
 
 | Rota | O que faz |
 |---|---|
-| `GET /tutores?busca&cursor` [VerFichaPaciente], `POST /tutores` [EditarPaciente], `GET`, `PATCH /tutores/{id}` | |
+| `GET /tutores?busca&cursor` [VerFichaPaciente], `POST /tutores` [EditarPaciente], `GET`, `PATCH /tutores/{id}` | A busca acha pelo nome, CPF e telefone do tutor e pelo nome de qualquer animal dele, pelo começo da palavra e em qualquer ordem: `thor joana` traz a Joana do Thor. Vem na ordem da palavra achada e depois do nome do tutor; sem busca, por nome |
 | `POST /animais` [EditarPaciente] `{id?, tutor_id ou tutor: {...}, nome, especie, raca?, sexo?, castrado?, pelagem?, microchip?, porte?, nascimento?, nascimento_estimado?}` | Cria o paciente, o animal e, se vier, o tutor, juntos. Se `id` já é de uma ficha sem dados de animal (lista importada, ou clínica que ligou a veterinária depois), completa aquela ficha em vez de criar outra: o CPF, o telefone e o e-mail que estavam nela passam para o tutor, no que ele não tiver, e o nascimento só muda se vier. 409 `microchip_repetido`, `cpf_repetido` quando o CPF da ficha já é de outro tutor. A ficha da clínica ao lado nem se vê: o `id` dela aqui conta como novo |
 | `GET`, `PATCH /pacientes/{id}/animal` | |
 | `POST /pacientes/{id}/animal/tutor` [EditarPaciente] `{tutor_id, motivo, versao?}` | Trocou de tutor. O histórico guarda |
@@ -243,8 +243,8 @@ A ficha fica para leitura: horário, espera, atendimento, receita, vacina, preve
 
 ## Vacinas (módulo `vacinas`), para gente e para animal
 `Dose`: `{id, vacina, dose, aplicada_em, lote, fabricante, validade, local, por, fora: bool, proxima_em, versao}`. `fora` é a que foi tomada em outro lugar.
-`GET`, `POST /pacientes/{id}/vacinas`, `PATCH`, `DELETE /vacinas/{id}` [EditarProntuario ou ChecarInfusao: a enfermagem dá a vacina e escreve na carteira]; `GET /vacinas/vencendo?ate&cursor` [VerFichaPaciente]: quem tem dose para tomar, com telefone e a mensagem pronta; `GET /pacientes/{id}/vacinas/papel`: a carteira. A data da próxima é a pessoa quem diz; o sistema não inventa calendário.
-`vencendo` devolve `{itens: [{id, paciente: {id, nome}, tutor: {id, nome, telefone} ou null, telefone, vacina, dose, proxima_em, atrasada, mensagem}], cursor}`, até 30 dias à frente quando não vem `ate`. Do animal, o telefone é o do tutor e a mensagem fala com ele. Sai da lista quem já tomou outra dose da mesma vacina. 422 `lote_vencido` (menos a de fora), `proxima_antes`.
+`GET`, `POST /pacientes/{id}/vacinas`, `PATCH`, `DELETE /vacinas/{id}` [EditarProntuario ou ChecarInfusao: a enfermagem dá a vacina e escreve na carteira]; `GET /vacinas/vencendo?de&ate&cursor` [VerFichaPaciente]: quem tem dose para tomar, com telefone e a mensagem pronta; `GET /pacientes/{id}/vacinas/papel`: a carteira. A data da próxima é a pessoa quem diz; o sistema não inventa calendário.
+`vencendo` devolve `{itens: [{id, paciente: {id, nome}, tutor: {id, nome, telefone} ou null, telefone, vacina, dose, proxima_em, atrasada, mensagem}], cursor}`, até 30 dias à frente quando não vem `ate`. Com `de` (dia, e ele entra), a lista começa nesse dia e pula os atrasados de antes; sem ele, os atrasados vêm na frente. Do animal, o telefone é o do tutor e a mensagem fala com ele. Sai da lista quem já tomou outra dose da mesma vacina. 422 `lote_vencido` (menos a de fora), `proxima_antes`.
 
 ## Sessões (módulo `sessoes_fisio`, nome na tela "Sessões contadas")
 Para fisioterapia, fono, psicologia, estética. `Tratamento`: `{id, paciente_id, nome, area, total, feitas, faltas, objetivo, profissional, situacao: andando | terminado | parado, sessoes: [{n, quando, atendimento_id, como: feita | faltou | desmarcou, nota}], versao}`.

@@ -7,7 +7,7 @@
   import { onMount, untrack } from 'svelte';
   import { agenda } from '../agenda/estado.svelte';
   import type Corpo from '../corpo/Corpo.svelte';
-  import { ESTADOS, mesmoLugar, nomeDaMarca, orgaoDe, textoDaForca } from '../corpo/dados';
+  import { dizMarca, ESTADOS, mesmoLugar, nomeDaMarca, orgaoDe, textoDaForca } from '../corpo/dados';
   import { ErroApi, le, pede, recado } from '../nucleo/api';
   import { avisos, festa } from '../nucleo/avisos.svelte';
   import { uuid7 } from '../nucleo/id';
@@ -47,7 +47,7 @@
   const aberta = $derived(f.dados.situacao === 'aberto');
 
   let escrita = $state<Escrita>();
-  let corpo = $state<Corpo>();
+  let corpo = $state<Pick<Corpo, 'abreMarca' | 'novaEm' | 'escolheLado' | 'abreOrgao'>>();
   let Corpo3d = $state.raw<typeof Corpo | null>(null);
   /** A consulta desta profissão: o que ela tem dentro vem de `areas/sistemas.ts`. */
   const sis = sessao.sistema;
@@ -302,7 +302,7 @@
     </button>{/if}
     {#if passos[0]}
       <button class="cel" onclick={(e) => (pop = { q: 'ultima', de: origemDe(e) })}>
-        <span class="cresce"><b class="corta">{alta(diaLongo(doDia(passos[0].quando)).split(', ')[1]!)}</b><small class="corta">{ultima?.marcas[0] ? `${nomeDaMarca(ultima.marcas[0])}, dor ${ultima.marcas[0].forca}` : (passos[0].resumo ?? `Com ${passos[0].profissional ?? ''}`)}</small></span>
+        <span class="cresce"><b class="corta">{alta(diaLongo(doDia(passos[0].quando)).split(', ')[1]!)}</b><small class="corta">{ultima?.marcas[0] ? `${nomeDaMarca(ultima.marcas[0])}, ${dizMarca(ultima.marcas[0])}` : (passos[0].resumo ?? `Com ${passos[0].profissional ?? ''}`)}</small></span>
       </button>
     {:else}<div class="cel"><span><b>Primeira vez aqui</b><small>Sem {pal.ato} anterior</small></span></div>{/if}
     {#if contou}<button class={['cel', { contou: contou.situacao === 'enviada' }]} onclick={(e) => (pop = { q: 'contou', de: origemDe(e) })}><span class="cresce"><b class="corta">Contou antes de chegar</b><small class="corta">{contou.respostas?.conta || contou.respostas?.motivo || contou.perguntas?.[0]?.resposta || 'Toque para ler'}</small></span></button>{/if}
@@ -335,7 +335,7 @@
           </div>
           {#if f.marcas.length || Object.keys(f.exame).length}<div class="fichas" role="group" aria-label="Marcado no corpo">
             {#each f.marcas as m (m.id)}
-              <button class="ficha sobe" onclick={() => corpo?.abreMarca(m.id)}><b class="n" style:color={textoDaForca(m.forca)}>{m.forca}</b><span><b>{nomeDaMarca(m)}</b>{m.tipo ? `, ${m.tipo.toLowerCase()}` : ''}</span></button>
+              <button class="ficha sobe" onclick={() => corpo?.abreMarca(m.id)}>{#if m.forca !== null}<b class="n" style:color={textoDaForca(m.forca)}>{m.forca}</b>{/if}<span><b>{nomeDaMarca(m)}</b>{m.tipo ? `, ${m.tipo.toLowerCase()}` : ''}</span></button>
             {/each}
             {#each Object.entries(f.exame) as [k, x] (k)}
               <button class="ficha sobe" onclick={() => corpo?.abreOrgao(k)}><i class="ponto" style:background="var(--{ESTADOS[x.e].tom})"></i><span><b>{orgaoDe(k)?.nome ?? k}</b>{x.t[0] ? `: ${x.t[0].toLowerCase()}` : ''}</span></button>
@@ -348,7 +348,7 @@
           <div class="linha larga quebra"><h2>Evolução de {diaCheio(doDia(f.dados.comecou_em))}</h2>{#if f.dados.encerrado_em}<span class="etiqueta feito">Encerrada às {horaDe(f.dados.encerrado_em, sessao.fuso)}</span>{:else}<span class="etiqueta atencao">Em andamento</span>{/if}<button class="bt solto" onclick={(e) => (pop = { q: 'papel', de: origemDe(e) })}>Ver o papel</button></div>
           <dl>
             {#each lido as x (x.k)}<div class={['parte', { inteira: !x.nome }]}><dt class={{ 'so-leitor': !x.nome }}>{x.nome || 'Evolução'}</dt><dd>{x.t}</dd></div>{:else}<p class="apoio">Nada escrito{aberta ? ' ainda' : ''}.</p>{/each}
-            {#if f.marcas.length || Object.keys(f.exame).length}<div class="parte"><dt>No corpo</dt><dd>{[...f.marcas.map((m) => [nomeDaMarca(m), `dor ${m.forca}`, m.tipo?.toLowerCase(), m.desde].filter(Boolean).join(', ')), ...Object.entries(f.exame).map(([k, x]) => `${orgaoDe(k)?.nome ?? k}: ${x.t.join(', ').toLowerCase() || ESTADOS[x.e].nome.toLowerCase()}`)].join('\n')}</dd></div>{/if}
+            {#if f.marcas.length || Object.keys(f.exame).length}<div class="parte"><dt>No corpo</dt><dd>{[...f.marcas.map((m) => `${nomeDaMarca(m)}, ${dizMarca(m)}`), ...Object.entries(f.exame).map(([k, x]) => `${orgaoDe(k)?.nome ?? k}: ${x.t.join(', ').toLowerCase() || ESTADOS[x.e].nome.toLowerCase()}`)].join('\n')}</dd></div>{/if}
           </dl>
           {#each f.dados.adendos as d (d.id)}
             <div class="parte sobe"><div><b>Adendo</b><p class="miudo">{diaCheio(doDia(d.criado_em))}, {horaDe(d.criado_em, sessao.fuso)}</p></div><div><p class="lido">{d.texto}</p><p class="miudo">{typeof d.autor === 'string' ? d.autor : (d.autor?.nome ?? '')}</p></div></div>
@@ -361,7 +361,7 @@
       {/if}
     </div>
     <aside hidden={!noTexto}>
-      {#if !sis.corpo}{#await import('../areas/atendimento/AoLado.svelte') then { default: AoLado }}<AoLado paciente={p.id} {nome} vez={mediu} />{/await}
+      {#if !sis.corpo}{#await import('../areas/atendimento/AoLado.svelte') then { default: AoLado }}<AoLado {f} bind:corpo {nome} vez={mediu} onmediu={() => { mediu++; vivo.tudo(); }} />{/await}
       {:else if Corpo3d}<Corpo3d bind:this={corpo} marcas={f.marcas} exame={f.exame} leitura={!f.minha} onmarcas={(m) => f.marca(m)} onexame={(x) => f.examina(x)} />
       {:else if corpoFalhou}<div class="pilha"><h2>Onde dói</h2><p class="apoio">O corpo não carregou. Pode ser a internet.</p><button class="bt" onclick={buscaCorpo}>Tentar de novo</button></div>
       {:else}<div class="espera"><h2>Onde dói</h2></div>{/if}

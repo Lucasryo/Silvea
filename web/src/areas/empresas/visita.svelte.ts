@@ -209,10 +209,10 @@ export class Vistoria {
     if (await this.tudoLa()) return this.v!.versao;
     throw new ErroApi(0, 'sem_conexao', this.estado === 'recusado' ? this.recusa : 'O que você respondeu ainda não subiu. Fica guardado aqui: tente de novo quando a internet voltar.');
   }
-  async fecha(): Promise<void> {
+  async fecha(pin: string): Promise<void> {
     const versao = await this.#certa();
     try {
-      this.#recebe(await pede<Visita>('POST', `/visitas-tecnicas/${this.id}/fechar`, { versao }), null);
+      this.#recebe(await pede<Visita>('POST', `/visitas-tecnicas/${this.id}/fechar`, { versao, pin }), null);
     } catch (e) {
       // A resposta se perdeu, mas fechou: a segunda vez encontra a visita fechada, e isso não é erro.
       if (!ehErro(e, 'ja_fechada')) throw e;

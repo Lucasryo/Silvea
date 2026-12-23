@@ -100,7 +100,7 @@
                 <tr class="toca" data-id={e.id} onclick={naLinha(() => abre(e))}>
                   <td class="um"><button class="nome" onclick={() => abre(e)}>{e.nome}<small>{[TIPOS[e.tipo], e.contato].filter(Boolean).join(', ')}</small></button></td>
                   <td class="tres">{#if e.vencidas}<span class="etiqueta critico">{plural(e.vencidas, 'vencida', 'vencidas')}</span>{/if}{#if e.abertas - e.vencidas}<span class="prazo">{e.abertas - e.vencidas} no prazo</span>{:else if !e.abertas}<span class="prazo">Nada</span>{/if}</td>
-                  <td class="larga">{#if !u}<span class="vago">nenhuma ainda</span>{:else if u.situacao === 'rascunho'}<span class="etiqueta cor">No meio, de {faltaOuFaz(u.dia, sessao.hoje)}</span>{:else}{faltaOuFaz(u.dia, sessao.hoje)}{#if u.conforme_pct !== null}<small class="pct">{pct(u.conforme_pct)} certo</small>{/if}{/if}</td>
+                  <td class="larga">{#if !u}<span class="vago">nenhuma ainda</span>{:else if u.situacao === 'rascunho'}<span class="etiqueta cor">No meio, de {faltaOuFaz(u.dia, sessao.hoje)}</span>{:else}{faltaOuFaz(u.dia, sessao.hoje)}{#if u.conforme_pct !== null}<small class="pct">{pct(u.conforme_pct)} certo{u.sem_resposta ? `, ${u.sem_resposta} sem ver` : ''}</small>{/if}{/if}</td>
                   <td class="acao dois">{#if e.situacao === 'ativa'}<button class="bt" aria-label="{u?.situacao === 'rascunho' ? 'Continuar a visita em' : 'Visitar'} {e.nome}" onclick={(ev) => vai(e, ev)}>{u?.situacao === 'rascunho' ? 'Continuar' : 'Visitar'}</button>{/if}</td>
                 </tr>
               {/each}
