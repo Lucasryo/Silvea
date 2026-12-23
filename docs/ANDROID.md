@@ -57,6 +57,12 @@ Confere e testa. As telas nativas saem desenhadas em `app/build/imagens`. `TemaT
 
 No GitHub, `android.yml` faz isso, monta a versão de loja e percorre o caminho inteiro num celular simulado (`.github/celular.sh`), do nome da clínica até sair. As imagens de cada passo ficam no resultado.
 
+Commit com `[galeria]` na mensagem fotografa também as clínicas de cada profissão, pessoa por pessoa, os pop-outs e o que é do próprio aparelho. O roteiro é `galeria.json`, ao lado dos testes, e as clínicas de exemplo são postas num fuso em que agora são 10h (`.github/exemplos.sh`). Pop-out que abre fora da tela reprova a prova.
+
+O celular simulado desenha com `swangle_indirect`: o outro modo sem placa de vídeo cai quando a consulta mostra a peça em 3D. Os testes olham a tela só por fora, com UiAutomator, porque metade dela é página.
+
+A janela de dentro precisa dizer o próprio tamanho (`MATCH_PARENT`, em `Janela.kt`). Sem isso o Android conta a altura da tela como zero para a página, e os pop-outs somem.
+
 ## O que falta
 - **Aviso com o aplicativo fechado** ("Nair chegou"): precisa de uma conta do Firebase, do Google. O aviso vai sem nome de paciente se a clínica preferir.
 - **Entrar com a digital sem senha** depois que a sessão vence: hoje a digital abre o aplicativo, e a senha volta a cada sessão nova.
