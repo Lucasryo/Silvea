@@ -149,6 +149,10 @@ pub fn todas(app: App, web: &str, ia: Ia) -> Router {
         .merge(plataforma::rota_publica(&app).layer(from_fn_with_state(app.clone(), admite)))
         // Calendário, notícia do WhatsApp e o botão do site: outro programa, sem sessão. O corpo tem teto na própria rota.
         .merge(ligacoes::rotas_publicas().layer(from_fn_with_state(app.clone(), admite)))
+        .route(
+            "/app.webmanifest",
+            get(crate::instalar::manifesto).layer(from_fn_with_state(app.clone(), admite)),
+        )
         .nest_service("/pecas", pecas)
         .fallback_service(telas)
         .with_state(app)
@@ -341,6 +345,25 @@ mod testes {
             let r = b.pede_com("painel", None, "GET", &format!("/atende?domain={onde}"), None).await;
             assert_eq!(r.0.as_u16(), espera, "{onde}");
         }
+    }
+
+    #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+    async fn cada_endereco_instala_o_seu(dono: PgPool) {
+        let b = Banca::nova_com(dono, |app| todas(app, "/nao-existe", Ia::nova(None, None))).await;
+        let pede = async |onde: &str| b.pede_cru(onde, None, "GET", "/app.webmanifest", None).await;
+        let mut nomes = vec![];
+        for casa in &b.casas[..2] {
+            let (st, h, m) = pede(casa.slug).await;
+            assert_eq!(st, StatusCode::OK);
+            assert_eq!(h[header::CONTENT_TYPE], "application/manifest+json; charset=utf-8");
+            assert_eq!((&m["start_url"], &m["short_name"]), (&json!("/"), &json!("Silvea")));
+            // Fica gravado no aparelho e sai sem sessão: nada além do nome que a tela de entrar já mostra.
+            assert!(!m.to_string().contains(&casa.id.to_string()));
+            nomes.push(m["name"].as_str().unwrap().to_owned());
+        }
+        assert_ne!(nomes[0], nomes[1], "o nome é o da clínica deste endereço, nunca o da vizinha");
+        assert_eq!(pede("painel").await.2["start_url"], "/plataforma/");
+        assert_eq!(pede("nao-existe").await.0, StatusCode::NOT_FOUND);
     }
 
     #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]

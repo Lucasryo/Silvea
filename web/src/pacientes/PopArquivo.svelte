@@ -2,6 +2,7 @@
   import { onDestroy, untrack } from 'svelte';
   import { ehErro, pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
+  import { noAppDoIphone } from '../nucleo/aparelho';
   import { guardaNoAparelho, paraVer, pega, tamanho } from '../nucleo/envio';
   import { sessao } from '../nucleo/sessao.svelte';
   import { diaFalado, diaCheio, partes } from '../nucleo/tempo';
@@ -71,6 +72,8 @@
       l = [...l];
     }
   }
+  const iphone = noAppDoIphone();
+  const guardaEste = (): void => void (ver && guardaNoAparelho(ver.blob, `${a.titulo}.${a.formato}`));
   const TECLA: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1 };
 </script>
 
@@ -79,7 +82,7 @@
   {#snippet children(fecha)}
     <div class="dois">
       <div class={['palco', { grande }]}>
-        {#if ver?.tipo === 'pdf' && !navigator.pdfViewerEnabled}<div class="semvisor"><p>Este navegador não mostra PDF aqui dentro.</p><a class="bt tinta" href={ver.url} target="_blank" rel="noopener">Abrir em outra aba</a></div>
+        {#if ver?.tipo === 'pdf' && (iphone || !navigator.pdfViewerEnabled)}<div class="semvisor"><p>{iphone ? 'O PDF abre na folha do aparelho.' : 'Este navegador não mostra PDF aqui dentro.'}</p>{#if iphone}<button class="bt tinta" onclick={guardaEste}>Abrir</button>{:else}<a class="bt tinta" href={ver.url} target="_blank" rel="noopener">Abrir em outra aba</a>{/if}</div>
         {:else if ver?.tipo === 'pdf'}<iframe src="{ver.url}#navpanes=0&view=FitH" title={a.titulo}></iframe>
         {:else if ver}<button aria-label={grande ? 'Ver inteiro' : 'Ver de perto'} onclick={() => (grande = !grande)}><img class="surge" src={ver.url} alt={a.titulo} /></button>
         {:else if erro}<p class="erro">{erro}</p>{:else}<span class="girando"></span>{/if}
@@ -100,7 +103,7 @@
             {/if}
             <p class="apoio">Enviado por {a.enviado_por_nome}, {diaFalado(partes(a.enviado_em, sessao.fuso).dia, sessao.hoje)}. {a.formato.toUpperCase()}, {tamanho(a.tamanho)}.</p>
             <div class="linha quebra">
-              {#if ver}<a class="bt" href={ver.url} target="_blank" rel="noopener">Abrir em outra aba</a><button class="bt" onclick={() => ver && guardaNoAparelho(ver.blob, `${a.titulo}.${a.formato}`)}>Baixar</button>{/if}
+              {#if ver}{#if !iphone}<a class="bt" href={ver.url} target="_blank" rel="noopener">Abrir em outra aba</a>{/if}<button class="bt" onclick={guardaEste}>{iphone ? 'Abrir ou guardar' : 'Baixar'}</button>{/if}
               {#if muda && !a.excluido_em}<button class="bt solto critico" onclick={() => (modo = 'retira')}>Retirar</button>{/if}
             </div>
             {#if l.length > 1}<div class="linha larga passa"><button class="bt so" aria-label="Anterior" onclick={() => anda(-1)}><Icone nome="esq" /></button><span class="miudo">{vez + 1} de {l.length}</span><button class="bt so" aria-label="Próximo" onclick={() => anda(1)}><Icone nome="dir" /></button></div>{/if}

@@ -46,6 +46,9 @@ O que cada ação volta está em `DESFAZER.md`. Toda escrita que muda dado da cl
 | `GET /auditoria?cursor&alvo_id&paciente_id&usuario_id&acao` [VerAuditoria] | `{itens: [{id, quando, usuario: {id, nome} ou null, acao, alvo, alvo_id, alvo_nome, paciente: {id, nome} ou null, detalhe}], cursor}`. `alvo_nome` é a coisa ou a pessoa em que se mexeu, nulo quando não há nome. Nome de paciente só para quem tem VerFichaPaciente |
 | `GET /auditoria/acoes` [VerAuditoria] | `{itens: [acao]}`, só as que já aconteceram nesta clínica, para o filtro |
 
+### Instalar no aparelho
+`GET /app.webmanifest`, fora de `/api/v1` e sem sessão: o cartão que o navegador lê para instalar. O nome vem da clínica do endereço; em `painel`, abre a plataforma. Endereço sem clínica dá 404.
+
 ## Pacientes
 | Rota | O que faz |
 |---|---|

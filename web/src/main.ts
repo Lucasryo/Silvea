@@ -2,6 +2,7 @@ import './app.css';
 import { gotaNoToque } from './pecas/toque';
 import { mount } from 'svelte';
 import App from './App.svelte';
+import { app } from './nucleo/app.svelte';
 import { ouveTropecos } from './nucleo/tropeco';
 
 // Depois de publicar uma versão nova, a peça antiga some do servidor. Recarrega uma vez só.
@@ -16,5 +17,8 @@ addEventListener('vite:preloadError', (e) => {
 ouveTropecos('/api/v1/tropeco', () => location.hash.replace(/^#\/?/, '').split(/[/?]/)[0] || location.pathname.split('/')[1] || 'inicio');
 // Em `painel` só existe a plataforma, que é outro pacote. Hoje o servidor entrega esta página lá também.
 if (location.hostname.startsWith('painel.')) location.replace('/plataforma/');
-else mount(App, { target: document.getElementById('app')! });
+else {
+  app.liga('/');
+  mount(App, { target: document.getElementById('app')! });
+}
 gotaNoToque();

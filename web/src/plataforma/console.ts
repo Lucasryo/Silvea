@@ -1,5 +1,6 @@
 import type { Plano, RegistroPlataforma } from '../gestao/tipos';
 import { busca, ErroApi } from '../nucleo/api';
+import { guardaNoAparelho } from '../nucleo/envio';
 import { alta, diaFalado, horaDe, partes } from '../nucleo/tempo';
 import { plural } from '../nucleo/texto';
 import type { Dia, Id, Instante } from '../nucleo/tipos';
@@ -113,9 +114,5 @@ export async function exporta(o_que: 'auditoria' | 'registros' | 'uso', filtro: 
     const j = (await r.json().catch(() => null)) as { erro?: { codigo: string; mensagem: string } } | null;
     throw new ErroApi(r.status, j?.erro?.codigo ?? 'interno', j?.erro?.mensagem ?? 'A planilha não saiu. Tente de novo.');
   }
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(await r.blob());
-  a.download = `silvea-${o_que}-${partes(Date.now(), FUSO).dia}.csv`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+  guardaNoAparelho(await r.blob(), `silvea-${o_que}-${partes(Date.now(), FUSO).dia}.csv`);
 }

@@ -157,6 +157,14 @@ A consulta tem tudo dentro, em partes no alto da folha. Cada parte já diz, em d
 
 Quanto devolve: abre clínicas que hoje usam papel ou sistema de médico adaptado, e cada uma compra o sistema dela, não um genérico.
 
+## No aparelho
+A Silvea se instala pelo navegador, sem loja, no Android, no iPhone, no iPad e no computador. Cada clínica instala a sua, com o nome dela.
+- **Convite:** no celular, uma faixa no alto, uma vez só. Depois fica no menu da pessoa e na busca. Onde o navegador sabe instalar é um botão; no iPhone, três passos.
+- **Sem internet:** no lugar do erro do navegador, uma página nossa que volta sozinha para onde a pessoa estava. Nada é guardado para usar sem rede, de propósito: computador de recepção é de todo mundo.
+- **Versão nova:** quem deixa aberto por dias vê uma faixa com Atualizar. Nunca recarrega sozinha.
+- **Papel no iPhone instalado:** lá a página não imprime, e um PDF aberto na janela prende a pessoa. O papel vai para a folha do aparelho, que abre, imprime e guarda (`nucleo/envio.ts`).
+- **O que falta para as lojas:** aviso com o aplicativo fechado, digital ou rosto no lugar do PIN, e servidor no ar para quem avalia.
+
 ## Vigilância em dia
 Temperatura por turno, validades, roteiros e esterilização num lugar só. Cada anotação leva segundos e o que saiu da faixa vira ocorrência com o que foi feito. No atendimento, o pacote esterilizado fica ligado ao paciente. Quando o fiscal chega, a pasta sai pronta em PDF. Módulos `vigilancia` e `esterilizacao`.
 

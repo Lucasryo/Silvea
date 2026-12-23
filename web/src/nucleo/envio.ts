@@ -1,4 +1,6 @@
 import { ErroApi } from './api';
+import { noAppDoIphone } from './aparelho';
+import { avisos } from './avisos.svelte';
 
 /** Arquivo que sobe e arquivo que desce. Fica fora de `api.ts` porque só algumas telas precisam. */
 const BASE = '/api/v1';
@@ -58,7 +60,23 @@ export async function paraVer(blob: Blob): Promise<{ url: string; tipo: 'pdf' | 
   const tipo = t.startsWith('%PDF-') ? 'application/pdf' : t.startsWith('\xff\xd8\xff') ? 'image/jpeg' : t.startsWith('\x89PNG') ? 'image/png' : t.startsWith('RIFF') && t.slice(8) === 'WEBP' ? 'image/webp' : '';
   return tipo ? { url: URL.createObjectURL(new Blob([blob], { type: tipo })), tipo: tipo === 'application/pdf' ? 'pdf' : 'imagem' } : null;
 }
+/**
+ * No aplicativo do iPhone quem recebe o arquivo é a folha do aparelho, que abre, imprime e guarda. Ela só abre logo
+ * depois de um toque: se o arquivo demorou a chegar, o recado pede mais um.
+ */
+function naFolhaDoIphone(blob: Blob, nome: string): boolean {
+  const files = [new File([blob], nome, { type: blob.type })];
+  if (!noAppDoIphone() || !navigator.canShare?.({ files })) return false;
+  const manda = (): void =>
+    void navigator.share({ files }).catch((e: unknown) => {
+      // Fechar a folha é desistir, não é erro.
+      if (!(e instanceof DOMException && e.name === 'AbortError')) avisos.mostra('O arquivo está pronto.', manda, 'Abrir');
+    });
+  manda();
+  return true;
+}
 export function guardaNoAparelho(blob: Blob, nome: string): void {
+  if (naFolhaDoIphone(blob, nome)) return;
   const u = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = u;

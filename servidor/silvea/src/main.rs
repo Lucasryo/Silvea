@@ -6,6 +6,7 @@ mod catalogo;
 mod cobertura;
 mod comercio;
 mod fichas;
+mod instalar;
 #[cfg(test)]
 mod juntos;
 mod online;

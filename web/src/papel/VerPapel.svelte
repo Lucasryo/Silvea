@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, untrack, type Snippet } from 'svelte';
   import { ErroApi, recado } from '../nucleo/api';
+  import { noAppDoIphone } from '../nucleo/aparelho';
   import { guardaNoAparelho, paraVer, pega } from '../nucleo/envio';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
@@ -18,7 +19,8 @@
   let tenta = $state(true);
   let quadro = $state<HTMLIFrameElement>();
   // Celular não mostra PDF dentro da página: ali o papel abre no leitor do aparelho.
-  const cabe = navigator.pdfViewerEnabled !== false && !matchMedia('(max-width: 760px)').matches;
+  const iphone = noAppDoIphone();
+  const cabe = !iphone && navigator.pdfViewerEnabled !== false && !matchMedia('(max-width: 760px)').matches;
   const solta = (): void => {
     if (ver) URL.revokeObjectURL(ver.url);
     ver = null;
@@ -84,8 +86,9 @@
     {#if erro}<button class="bt" onclick={fecha}>Fechar</button>
     {:else}<div class="linha pe">
       {#if cabe}{#if !bobina}<button class="bt zoom" disabled={!ver} onclick={() => (inteira = !toda)}>{toda ? 'Ver de perto' : 'Folha inteira'}</button>{/if}<button class="bt tinta" disabled={!ver} onclick={imprime}>Imprimir</button>
+      {:else if iphone}<button class="bt tinta cresce" disabled={!ver} onclick={() => ver && guardaNoAparelho(ver.blob, ver.nome)}>Abrir, imprimir ou guardar</button>
       {:else}<a class={['bt tinta cresce', { parado: !ver }]} href={ver?.url} target="_blank" rel="noopener">Abrir o papel</a>{/if}
-      <button class={['bt', { cresce: !cabe }]} disabled={!ver} onclick={() => ver && guardaNoAparelho(ver.blob, ver.nome)}>Guardar{cabe ? ' no aparelho' : ''}</button>
+      {#if !iphone}<button class={['bt', { cresce: !cabe }]} disabled={!ver} onclick={() => ver && guardaNoAparelho(ver.blob, ver.nome)}>Guardar{cabe ? ' no aparelho' : ''}</button>{/if}
     </div>{/if}
   {/snippet}
 </Pop>

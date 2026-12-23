@@ -4,6 +4,7 @@
   import { agenda } from './agenda/estado.svelte';
   import { liga, rota } from './nucleo/rota.svelte';
   import { ajuda } from './nucleo/ajuda.svelte';
+  import { app } from './nucleo/app.svelte';
   import { conversas } from './nucleo/conversas.svelte';
   import { pedidos } from './nucleo/pedidos.svelte';
   import { comunicados } from './nucleo/comunicados.svelte';
@@ -71,7 +72,7 @@
     return () => conversas.desliga();
   });
 
-  let pop = $state<{ q: 'mais' | 'busca' | 'criar' | 'sino' | 'perfil' | 'ficha' | 'agenda' | 'fichas'; de?: Origem } | null>(null);
+  let pop = $state<{ q: 'mais' | 'busca' | 'criar' | 'sino' | 'perfil' | 'instalar' | 'ficha' | 'agenda' | 'fichas'; de?: Origem } | null>(null);
   const abre = (q: NonNullable<typeof pop>['q'], e?: Event): void => void (pop = { q, ...(e && { de: origemDe(e) }) });
 
   const meu = $derived(eu.usuario.profissional_id);
@@ -92,7 +93,7 @@
     ...(sessao.pode('VerFichaPaciente') ? [{ nome: 'Imprimir fichas em branco', faz: () => abre('fichas') }] : []),
   ]);
   /** Pedir ajuda não é criar nada: fica só na busca, com os outros verbos. */
-  const daBusca = $derived<Acao[]>([...acoes, { nome: 'Pedir ajuda à Silvea', faz: () => ajuda.abre() }]);
+  const daBusca = $derived<Acao[]>([...acoes, { nome: 'Pedir ajuda à Silvea', faz: () => ajuda.abre() }, ...(app.jeito ? [{ nome: 'Instalar a Silvea neste aparelho', faz: () => abre('instalar') }] : [])]);
   const busca = $derived(sessao.tem('busca_geral'));
   /** No celular cabem poucos: o que passar vai para Mais, para o alvo não encolher. */
   const noMenu = $derived(telas.filter((t) => t.dentro === undefined));
@@ -173,6 +174,8 @@
 
   <main id="tela" tabindex="-1">
     {#each comunicados.itens as c (c.id)}<p class="recado sem-papel surge" role="status"><b>Silvea</b><span class="cresce">{c.texto}</span><button class="bt solto" onclick={() => comunicados.vi(c.id)}>Entendi</button></p>{/each}
+    {#if app.nova}<p class="recado sem-papel surge" role="status"><span class="cresce">Há uma versão nova da Silvea. Atualize quando terminar o que está fazendo.</span><button class="bt solto" onclick={() => location.reload()}>Atualizar</button></p>
+    {:else if app.convida}<p class="recado sem-papel surge"><span class="cresce">Deixe a Silvea na tela inicial do celular, com ícone e tela cheia.</span><button class="bt solto" onclick={(e) => abre('instalar', e)}>Ver como</button><button class="bt solto so" aria-label="Agora não" onclick={() => app.dispensa()}><Icone nome="x" /></button></p>{/if}
     {#if clinica.suspensa}<p class="so-leitura sem-papel" role="status">A clínica está só para leitura. Nada se perdeu: dá para ler, imprimir e baixar.</p>{/if}
     {#if falhou}
       <Vazio titulo="A tela não abriu" texto="Pode ser a internet."><button class="bt tinta" onclick={() => location.reload()}>Tentar de novo</button><button class="bt" onclick={(e) => ajuda.abre({ assunto: `A tela ${atual?.nome ?? ''} não abre`, de: origemDe(e) })}>Pedir ajuda</button></Vazio>
@@ -203,7 +206,8 @@
     {/snippet}
   </Pop>
 {:else if pop?.q === 'perfil'}
-  <Perfil {eu} de={pop.de} onfecha={() => (pop = null)} />
+  <Perfil {eu} de={pop.de} onfecha={() => pop?.q === 'perfil' && (pop = null)} oninstala={() => abre('instalar')} />
+{:else if pop?.q === 'instalar'}{const de = $derived(pop.de)}{#await import('./menu/Instalar.svelte') then { default: Instalar }}<Instalar {de} onfecha={() => (pop = null)} />{/await}
 {:else if pop?.q === 'ficha'}
   <Pop titulo="Ficha nova" sub="O nome já basta para começar." tipo="centro" largura={440} de={pop.de} onfecha={() => (pop = null)}>
     {#snippet children(fecha)}<NovoPaciente onpronto={(p) => { fecha(); rota.vai(`/pacientes/${p.id}`); }} />{/snippet}
@@ -537,6 +541,9 @@
     }
     .menu {
       display: none;
+    }
+    .recado {
+      padding: 6px 8px 6px 16px;
     }
     .cabeca {
       height: 54px;

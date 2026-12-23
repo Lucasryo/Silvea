@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { guardaNoAparelho } from '../nucleo/envio';
 
   /** Os dez códigos de reserva aparecem uma vez só. Só dá para seguir depois de levar para algum lugar. */
   const { codigos, de, acao = 'Já guardei', onpronto }: { codigos: string[]; de: string; acao?: string; onpronto: () => void } = $props();
@@ -13,12 +14,7 @@
     }
   }
   function baixa(): void {
-    const u = URL.createObjectURL(new Blob([texto], { type: 'text/plain' }));
-    const a = document.createElement('a');
-    a.href = u;
-    a.download = 'codigos-de-reserva.txt';
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(u), 1000);
+    guardaNoAparelho(new Blob([texto], { type: 'text/plain' }), 'codigos-de-reserva.txt');
     levou = 'Baixado. Leve para fora deste computador.';
   }
 </script>

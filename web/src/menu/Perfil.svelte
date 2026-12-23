@@ -1,6 +1,7 @@
 <script lang="ts">
   import { pal } from '../areas/palavras.svelte';
   import { ajuda } from '../nucleo/ajuda.svelte';
+  import { app } from '../nucleo/app.svelte';
   import { parado } from '../nucleo/parado.svelte';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
@@ -9,7 +10,7 @@
   import Pop from '../pecas/Pop.svelte';
   import Rosto from '../pecas/Rosto.svelte';
 
-  const { eu, de, onfecha }: { eu: Eu; de: Origem | undefined; onfecha: () => void } = $props();
+  const { eu, de, onfecha, oninstala }: { eu: Eu; de: Origem | undefined; onfecha: () => void; oninstala: () => void } = $props();
   const CARGO: Record<Cargo, string> = { Recepcao: 'Recepção', Profissional: 'Quem atende', Enfermagem: pal.apoio, Financeiro: 'Financeiro', Gerencia: 'Gerência' };
   const assina = $derived(sessao.pode('Prescrever') || sessao.pode('EditarProntuario'));
 </script>
@@ -25,6 +26,7 @@
         <button data-foco onclick={() => { fecha(); rota.vai('/conta'); }}><span>Minha conta<small>{assina ? 'Assinatura, PIN e senha' : 'PIN, senha e aparelhos'}</small></span></button>
         {#if parado.limite}<button onclick={() => { fecha(); setTimeout(() => parado.trava(), 160); }}><span>Travar a tela<small>Volta com o seu PIN, do jeito que estava</small></span></button>{/if}
         <button onclick={() => { fecha(); setTimeout(() => (ajuda.respostas ? rota.vai('/ajuda') : ajuda.abre()), 160); }}><span>{ajuda.respostas ? 'A Silvea respondeu' : 'Pedir ajuda'}<small>{ajuda.respostas ? 'Abra para ler e responder' : 'Uma pessoa da Silvea responde aqui dentro'}</small></span></button>
+        {#if app.jeito}<button onclick={() => { fecha(); setTimeout(oninstala, 160); }}><span>Instalar neste aparelho<small>Ícone próprio e tela cheia, sem loja</small></span></button>{/if}
         <button onclick={() => sessao.sai()}><span>Sair</span></button>
       </div>
     </div>
