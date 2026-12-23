@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { agenda } from '../agenda/estado.svelte';
   import type { NaClinica } from '../gestao/tipos';
   import { sessao } from '../nucleo/sessao.svelte';
@@ -32,7 +33,7 @@
 <section class="bandeja" aria-labelledby="t-cli">
   <header><h2 id="t-cli">Na clínica agora</h2></header>
   <div class="miolo">
-  {#if espera.length}<h3>{plural(espera.length, 'pessoa espera', 'pessoas esperam')}</h3><ul>{#each espera as x, i (x.compromisso_id)}{@render gente(x, i)}{/each}</ul>{/if}
+  {#if espera.length}<h3>{plural(espera.length, `${pal.bicho ? 'animal' : 'pessoa'} espera`, `${pal.bicho ? 'animais' : 'pessoas'} esperam`)}</h3><ul>{#each espera as x, i (x.compromisso_id)}{@render gente(x, i)}{/each}</ul>{/if}
   {#if salas.length}<h3>{salas.length === 1 ? 'Em atendimento' : `${salas.length} em atendimento`}</h3><ul>{#each salas as x, i (x.compromisso_id)}{@render gente(x, espera.length + i)}{/each}</ul>{/if}
   {#if !v.length}<p class="apoio">Ninguém por aqui neste momento.</p>{/if}
   </div>

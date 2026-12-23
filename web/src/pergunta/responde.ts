@@ -1,3 +1,4 @@
+import { pal } from '../areas/palavras.svelte';
 import { agenda } from '../agenda/estado.svelte';
 import { busca, le } from '../nucleo/api';
 import { reais } from '../nucleo/dinheiro';
@@ -110,7 +111,7 @@ const FAZ: Record<Tema, (p: Pedido) => Promise<Resposta>> = {
   },
   async esperando() {
     const v = agenda.doDia(sessao.hoje).filter((c) => c.situacao === 'chegou').sort((a, b) => ((a.chegou_em ?? '') < (b.chegou_em ?? '') ? -1 : 1));
-    return Promise.resolve({ frase: v.length ? `${plural(v.length, 'pessoa espera', 'pessoas esperam')} na recepção.` : 'Ninguém esperando agora.', sub: '', ...corta(v.map((c) => ({ id: c.id, nome: c.paciente.nome, sub: `${agenda.prof(c.profissional_id)?.curto ?? ''}, às ${horaDe(c.inicio, sessao.fuso)}`, ...(c.chegou_em && { valor: `${Math.max(0, Math.round((sessao.agora - Date.parse(c.chegou_em)) / 60_000))} min` }), vai: ficha(c.paciente.id) }))), fonte: 'Agenda', abre: naAgenda(sessao.hoje) });
+    return Promise.resolve({ frase: v.length ? `${plural(v.length, `${pal.bicho ? 'animal' : 'pessoa'} espera`, `${pal.bicho ? 'animais' : 'pessoas'} esperam`)} ${pal.sozinho ? 'agora' : 'na recepção'}.` : 'Ninguém esperando agora.', sub: '', ...corta(v.map((c) => ({ id: c.id, nome: c.paciente.nome, sub: `${agenda.prof(c.profissional_id)?.curto ?? ''}, às ${horaDe(c.inicio, sessao.fuso)}`, ...(c.chegou_em && { valor: `${Math.max(0, Math.round((sessao.agora - Date.parse(c.chegou_em)) / 60_000))} min` }), vai: ficha(c.paciente.id) }))), fonte: 'Agenda', abre: naAgenda(sessao.hoje) });
   },
   async livre(p) {
     const de = p.quando.de < sessao.hoje ? sessao.hoje : p.quando.de;

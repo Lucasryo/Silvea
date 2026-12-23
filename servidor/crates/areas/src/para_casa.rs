@@ -554,10 +554,10 @@ mod testes {
 
     use super::*;
 
-    fn item(v: Value) -> ItemNovo {
-        let mut i = json!({ "tipo": "fazer", "nome": "Ponte" });
-        i.as_object_mut().unwrap().extend(v.as_object().unwrap().clone());
-        serde_json::from_value(i).unwrap()
+    fn item(mut v: Value) -> ItemNovo {
+        v["tipo"] = "fazer".into();
+        v["nome"] = "Ponte".into();
+        serde_json::from_value(v).unwrap()
     }
 
     #[test]

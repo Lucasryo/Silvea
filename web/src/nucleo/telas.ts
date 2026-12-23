@@ -58,7 +58,7 @@ export const TELAS: Tela[] = [
   { raiz: 'ligacoes', nome: 'Ligações', dentro: 'configuracoes', diz: 'Outros sistemas ligados à clínica, com tudo que saiu e entrou.', pode: () => sessao.tem('api') && sessao.pode('GerenciarLigacoes'), carrega: () => import('../ligacoes/Ligacoes.svelte') },
   { raiz: 'meu-plano', nome: 'Meu plano', dentro: 'configuracoes', diz: 'O que o plano dá e quanto já foi usado.', pode: configura, carrega: () => import('../ligacoes/MeuPlano.svelte') },
   { raiz: 'ajuda', nome: 'Ajuda da Silvea', dentro: '', diz: 'O que você pediu e o que a Silvea respondeu.', pode: () => true, carrega: () => import('../ligacoes/Ajuda.svelte') },
-  { raiz: 'comecar', nome: 'Primeiro dia', dentro: '', diz: 'Sete passos até o primeiro horário marcado.', pode: () => configura() && sessao.pode('GerenciarUsuarios') && sessao.pode('EditarAgenda') && sessao.pode('EditarPaciente') && sessao.pode('ConfigurarFaturamento'), carrega: () => import('../telas/Comecar.svelte') },
+  { raiz: 'comecar', nome: 'Primeiro dia', dentro: '', diz: 'Seis passos até o primeiro horário marcado.', pode: () => configura() && sessao.pode('GerenciarUsuarios') && sessao.pode('EditarAgenda') && sessao.pode('EditarPaciente') && sessao.pode('ConfigurarFaturamento'), carrega: () => import('../telas/Comecar.svelte') },
   { raiz: 'conta', nome: 'Minha conta', dentro: '', pode: () => true, carrega: () => import('../telas/Conta.svelte') },
 ];
 
