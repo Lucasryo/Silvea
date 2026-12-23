@@ -62,7 +62,8 @@ sleep 5
 teima adb shell settings put global auto_time_zone 0
 teima adb shell cmd alarm set-timezone "${FUSO:-America/Sao_Paulo}"
 adb shell date
-for a in window_animation_scale transition_animation_scale animator_duration_scale; do teima adb shell settings put global $a 0; done
+# Parado por padrão. Com ANIMA=1, o celular fica como sai da loja, com tudo em movimento.
+for a in window_animation_scale transition_animation_scale animator_duration_scale; do teima adb shell settings put global $a "${ANIMA:-0}"; done
 teima adb shell settings put secure show_ime_with_hard_keyboard 1
 # O servidor de exemplo da máquina aparece dentro do celular no mesmo endereço.
 teima adb reverse tcp:8081 tcp:8081

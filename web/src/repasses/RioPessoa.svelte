@@ -60,7 +60,8 @@
   }
   @keyframes desce {
     from {
-      transform: scaleY(0);
+      /* Zero exato, num desenho, some de vez no navegador do Android. */
+      transform: scaleY(0.01);
     }
   }
   path {

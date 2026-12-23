@@ -22,7 +22,7 @@
     {"foto": "novo", "vai": "/agenda", "toca": ["Novo agendamento"]},
     {"foto": "espera", "vai": "/agenda", "toca": ["Lista de espera"]},
     {"foto": "ver", "vai": "/agenda", "toca": ["Ver: "]},
-    {"foto": "confirmou", "vai": "/hoje", "toca": ["Confirmou"]},
+    {"foto": "chegou", "vai": "/agenda", "toca": ["Artur Lins", "Chegou"]},
     {"foto": "avisos", "vai": "/hoje", "toca": ["Avisos"]},
     {"foto": "desfazer", "toca": ["Desfazer"]},
     {"foto": "buscar", "toca": ["Buscar"]},
