@@ -70,7 +70,6 @@ pub const MODULOS: &[Modulo] = &[
     m("atende", "alergia_interacao", "Alergia e interação na receita", "Avisa antes de assinar, nunca decide sozinho.", Ligado, None),
     m("atende", "modelos_especialidade", "Modelos por especialidade", "Cada área com sua ficha, sem campos que ninguém usa.", Ligado, None),
     m("atende", "campos_proprios", "Campos da sua clínica", "Crie perguntas novas no prontuário sem pedir a ninguém.", Desligado, None),
-    m("atende", "foto_comparada", "Foto antes e depois", "Mesma posição, mesma luz, com o termo de imagem assinado.", EmBreve, Some("consentimentos")),
     m("atende", "exames_no_tempo", "Exames no tempo", "Cada resultado vira uma linha que mostra a direção.", Fixo, None),
     m("atende", "atalhos", "Atalhos de escrita", "Digite / na evolução e a frase da clínica entra pronta.", Fixo, None),
     m("atende", "parecer", "Parecer de colega", "Peça opinião a outro profissional dentro do prontuário.", EmBreve, None),

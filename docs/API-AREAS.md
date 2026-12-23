@@ -12,6 +12,18 @@ Servidor em `servidor/crates/areas` (`0071_areas.sql`), `servidor/crates/nutrica
 | `GET /areas` | `{itens: [{id, nome, texto, conselho, modulos: [id], escolhida}], ordem: [ids escolhidos, o principal primeiro], palavras: {um, uns, este, novo, responsavel}, minha: id ou null, mais: [id], jeito, versao}`. `palavras` é da área principal, a primeira escolhida: `paciente`, `pacientes`, `este paciente`, `Novo paciente`; em veterinária `animal`, `animais`, `este animal`, `Novo animal` e `responsavel: "tutor"`. `minha` é a do profissional que está na sessão: a que a gerência disse, ou a do conselho; CREFITO serve a duas, e vale a primeira que a clínica tem. Área que a clínica não tem não vale: fica a principal. `mais` são as escolhidas depois da principal. `versao` é 0 para quem nunca escolheu. Quem tem GerenciarUsuarios recebe também `profissionais: [{id, nome, conselho, area, dita}]`, e `dita` é a que a gerência escreveu |
 | `PUT /profissionais/{id}/area` [GerenciarUsuarios] `{area ou null}` | 204. Nulo volta ao que o conselho diz. 422 `area_desconhecida`, `fora_da_clinica` |
 
+A clínica nova nasce com os atendimentos da área (`tipos_iniciais`, em `nucleo::areas`), sem preço. Trocar a área depois não mexe neles.
+
+| Área | Nasce com |
+|---|---|
+| `medica`, `odonto` | Consulta, Retorno, Procedimento |
+| `nutricao` | Primeira consulta, Retorno, Medidas |
+| `veterinaria` | Consulta, Retorno, Vacina, Cirurgia |
+| `psicologia` | Primeira conversa, Sessão, Sessão por vídeo |
+| `fisioterapia`, `fono`, `terapia_ocupacional` | Avaliação, a Sessão com o nome da área, Reavaliação |
+| `estetica` | Avaliação, Aplicação, Cuidado da pele, Retorno |
+| `podologia` | Avaliação, Podologia, Retorno |
+
 ## Fichas da área (módulo `modelos_especialidade`)
 Uma peça só para antropometria, sinais do animal, dor, amplitude, força e escalas. A definição mora no servidor (`areas::fichas`), e a tela desenha pelo que ela diz.
 

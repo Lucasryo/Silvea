@@ -752,6 +752,110 @@ async fn o_tipo_de_sistema_nasce_na_venda(dono: PgPool) {
     assert_eq!(codigo(&pede("GET", "/plataforma/clinicas?area=x", None).await.1), "area_desconhecida");
 }
 
+/// O que a clínica tem na lista de atendimentos, na ordem da tela, sem o id.
+async fn atendimentos(b: &apoio::Banca, slug: &str) -> Vec<Value> {
+    sqlx::query_scalar(
+        "select to_jsonb(t) - '{clinica_id,id,versao}'::text[] from tipos_atendimento t join clinicas c on c.id = t.clinica_id \
+         where c.slug = $1 order by t.ordem",
+    )
+    .bind(slug)
+    .fetch_all(&b.dono)
+    .await
+    .unwrap()
+}
+
+/// A clínica nova nasce pronta para a profissão: os atendimentos dela, sem preço, e os módulos ligados.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn cada_profissao_nasce_com_o_que_e_dela(dono: PgPool) {
+    let b = banca(dono).await;
+    let c = entra(&b).await;
+    let pede = async |metodo: &str, rota: &str, corpo: Value| {
+        let (st, _, r) = b.pede_cru("painel", Some(&c), metodo, rota, Some(corpo)).await;
+        (st, r)
+    };
+    let igual_a_hoje = |t: &[Value]| {
+        let l: Vec<_> =
+            t.iter().map(|t| (t["nome"].as_str().unwrap(), &t["duracao_min"], &t["ordem"])).collect();
+        assert_eq!(
+            l,
+            [
+                ("Consulta", &json!(45), &json!(1)),
+                ("Retorno", &json!(30), &json!(2)),
+                ("Procedimento", &json!(30), &json!(3))
+            ]
+        );
+        assert!(
+            t.iter().all(|t| t["cor"].is_null() && t["retorno_dias"].is_null() && t["por_video"] == false)
+        );
+    };
+    for a in nucleo::areas::AREAS {
+        let slug = a.id.replace('_', "-");
+        let mut n = nova(&slug);
+        n["areas"] = json!([a.id]);
+        let (st, r) = pede("POST", "/plataforma/clinicas", n).await;
+        assert_eq!(st, S::CREATED, "{r}");
+        let usa = r["modulos"].as_array().unwrap();
+        assert!(a.modulos.iter().all(|m| usa.contains(&json!(m))) && r["fora"] == json!([]), "{}: {r}", a.id);
+
+        let t = atendimentos(&b, &slug).await;
+        assert!(
+            t.iter().all(|t| t["preco"].is_null() && t["online"] == false && t["ativo"] == true),
+            "{t:?}"
+        );
+        let do_banco: Vec<Value> = t
+            .iter()
+            .map(|t| {
+                let mut o = json!({});
+                for k in ["nome", "duracao_min", "cor", "retorno_dias", "por_video"] {
+                    o[k] = t[k].clone();
+                }
+                o
+            })
+            .collect();
+        assert_eq!(json!(do_banco), json!(a.tipos), "{}", a.id);
+        if ["medica", "odonto"].contains(&a.id) {
+            igual_a_hoje(&t);
+        }
+    }
+    let videos: Vec<Value> = atendimentos(&b, "psicologia").await;
+    assert_eq!((&videos[2]["nome"], &videos[2]["por_video"]), (&json!("Sessão por vídeo"), &json!(true)));
+
+    // Duas áreas somam, e o nome das duas entra uma vez. Repetir o pedido não soma de novo.
+    let mut n = nova("duas");
+    n["areas"] = json!(["fisioterapia", "fono"]);
+    let r = pede("POST", "/plataforma/clinicas", n.clone()).await.1;
+    assert_eq!(pede("POST", "/plataforma/clinicas", n).await.0, S::CREATED);
+    let antes = atendimentos(&b, "duas").await;
+    let nomes: Vec<_> = antes.iter().map(|t| t["nome"].as_str().unwrap()).collect();
+    assert_eq!(nomes, ["Avaliação", "Sessão de fisioterapia", "Reavaliação", "Sessão de fonoaudiologia"]);
+
+    // Trocar a área depois liga os módulos e não mexe no que a clínica já arrumou.
+    let rota = format!("/plataforma/clinicas/{}/areas", r["id"].as_str().unwrap());
+    let (st, r) = pede("PUT", &rota, json!({ "areas": ["veterinaria"], "versao": 1 })).await;
+    assert!(st == S::OK && r["ligou"].as_array().unwrap().contains(&json!("internacao")), "{r}");
+    assert_eq!(atendimentos(&b, "duas").await, antes);
+
+    // A versão no ar, que ainda chama sem a lista, segue como era.
+    let id = novo_id();
+    sqlx::query("insert into clinicas (id, slug, nome) values ($1, 'antiga', 'Antiga')")
+        .bind(id)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    let mut con = b.dono.acquire().await.unwrap();
+    sqlx::query("set role silvea_plataforma").execute(&mut *con).await.unwrap();
+    let fez: bool =
+        sqlx::query_scalar("select prepara_clinica($1, $2, 'Lia Fontes', 'lia@antiga.exemplo', 'x')")
+            .bind(id)
+            .bind(novo_id())
+            .fetch_one(&mut *con)
+            .await
+            .unwrap();
+    sqlx::query("reset role").execute(&mut *con).await.unwrap();
+    assert!(fez);
+    igual_a_hoje(&atendimentos(&b, "antiga").await);
+}
+
 async fn contrata_as_antigas(b: &apoio::Banca) {
     sqlx::query(
         "insert into contratos (clinica_id, plano_id, situacao, passo, responsavel) \

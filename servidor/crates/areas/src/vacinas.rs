@@ -295,7 +295,9 @@ pub async fn apaga(
 }
 
 #[derive(Deserialize)]
-pub struct Ate {
+pub struct Janela {
+    #[serde(default, with = "dia::option")]
+    de: Option<Date>,
     #[serde(default, with = "dia::option")]
     ate: Option<Date>,
     cursor: Option<String>,
@@ -315,14 +317,15 @@ struct Falta {
     proxima_em: Date,
 }
 
-/// Quem tem dose para tomar até o dia, com o recado pronto. Sai da lista quem já tomou outra dose da mesma vacina
+/// Quem tem dose para tomar até o dia, com o recado pronto. Com `de`, os atrasados de antes dele ficam fora. Sai da lista quem já tomou outra dose da mesma vacina
 /// depois, quem morreu e o cadastro que foi juntado em outro.
-pub async fn vencendo(State(app): State<App>, Quem(s): Quem, Busca(q): Busca<Ate>) -> Resposta<Json<Value>> {
+pub async fn vencendo(State(app): State<App>, Quem(s): Quem, Busca(q): Busca<Janela>) -> Resposta<Json<Value>> {
     s.exige(Permissao::VerFichaPaciente)?;
     app.exige_modulo(&s, MODULO).await?;
-    let de = le_cursor_de_dia(q.cursor.as_deref(), (Date::MIN, Uuid::nil()))?;
     // O `date` do Postgres começa depois do `Date::MIN` daqui.
-    let de = (de.0.max(time::macros::date!(1900 - 01 - 01)), de.1);
+    let cedo = q.de.unwrap_or(Date::MIN).max(time::macros::date!(1900 - 01 - 01));
+    // A página seguinte anda pelo cursor, e nunca volta para antes do primeiro dia pedido.
+    let de = le_cursor_de_dia(q.cursor.as_deref(), (cedo, Uuid::nil()))?.max((cedo, Uuid::nil()));
     let mut tx = app.tx(&s).await?;
     let hoje = hoje(&mut tx, &s).await?;
     let ate = q.ate.unwrap_or(hoje + Duration::days(30));

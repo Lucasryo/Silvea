@@ -33,6 +33,77 @@ const BICHO: Palavras = Palavras {
     responsavel: Some("tutor"),
 };
 
+/// Um tipo de atendimento com que a clínica nasce. Sem preço: quem põe é ela.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct TipoInicial {
+    pub nome: &'static str,
+    pub duracao_min: i16,
+    /// Vazia, a agenda usa a de sempre.
+    pub cor: Option<&'static str>,
+    /// Em quantos dias se espera a pessoa de novo. Quem já tem horário marcado não é cobrado.
+    pub retorno_dias: Option<i16>,
+    pub por_video: bool,
+}
+
+const fn t(nome: &'static str, duracao_min: i16) -> TipoInicial {
+    TipoInicial { nome, duracao_min, cor: None, retorno_dias: None, por_video: false }
+}
+
+impl TipoInicial {
+    const fn cor(self, cor: &'static str) -> Self {
+        Self { cor: Some(cor), ..self }
+    }
+    const fn volta(self, dias: i16) -> Self {
+        Self { retorno_dias: Some(dias), ..self }
+    }
+    const fn video(self) -> Self {
+        Self { por_video: true, ..self }
+    }
+}
+
+// As mesmas cores que a tela oferece, em `web/src/salas/catalogo.ts`.
+const INDIGO: &str = "#5B6BD6";
+const LILAS: &str = "#7A5AA6";
+const COBRE: &str = "#A85800";
+const AZUL: &str = "#2F5FD0";
+const ROSA: &str = "#B83A6E";
+const AREIA: &str = "#8A6D3B";
+
+const AVALIACAO: TipoInicial = t("Avaliação", 50).cor(INDIGO).volta(7);
+const REAVALIACAO: TipoInicial = t("Reavaliação", 30).cor(AREIA).volta(7);
+const VOLTA_CURTA: TipoInicial = t("Retorno", 20);
+
+const DA_CASA: &[TipoInicial] = &[t("Consulta", 45), t("Retorno", 30), t("Procedimento", 30)];
+const DA_NUTRICAO: &[TipoInicial] = &[
+    t("Primeira consulta", 60).cor(INDIGO).volta(30),
+    t("Retorno", 40).volta(30),
+    t("Medidas", 30).cor(AREIA).volta(30),
+];
+const DA_VETERINARIA: &[TipoInicial] = &[
+    t("Consulta", 30).volta(15),
+    VOLTA_CURTA,
+    // A próxima dose quem lembra é a carteira de vacinas.
+    t("Vacina", 15).cor(AZUL),
+    t("Cirurgia", 90).cor(COBRE).volta(10),
+];
+const DA_PSICOLOGIA: &[TipoInicial] = &[
+    t("Primeira conversa", 60).cor(INDIGO).volta(7),
+    t("Sessão", 50).volta(7),
+    t("Sessão por vídeo", 50).cor(LILAS).volta(7).video(),
+];
+const DA_FISIOTERAPIA: &[TipoInicial] = &[AVALIACAO, t("Sessão de fisioterapia", 45).volta(7), REAVALIACAO];
+const DA_FONO: &[TipoInicial] = &[AVALIACAO, t("Sessão de fonoaudiologia", 40).volta(7), REAVALIACAO];
+const DA_TERAPIA_OCUPACIONAL: &[TipoInicial] =
+    &[AVALIACAO, t("Sessão de terapia ocupacional", 45).volta(7), REAVALIACAO];
+const DA_ESTETICA: &[TipoInicial] = &[
+    t("Avaliação", 40).cor(INDIGO),
+    t("Aplicação", 40).cor(ROSA).volta(15),
+    t("Cuidado da pele", 60).volta(30),
+    VOLTA_CURTA,
+];
+const DA_PODOLOGIA: &[TipoInicial] =
+    &[t("Avaliação", 40).cor(INDIGO), t("Podologia", 45).volta(30), VOLTA_CURTA];
+
 #[derive(Debug, Clone, Copy, Serialize)]
 pub struct AreaDaSaude {
     pub id: &'static str,
@@ -44,6 +115,9 @@ pub struct AreaDaSaude {
     pub modulos: &'static [&'static str],
     #[serde(skip)]
     pub palavras: Palavras,
+    /// Os atendimentos com que a clínica nova nasce.
+    #[serde(skip)]
+    pub tipos: &'static [TipoInicial],
 }
 
 const fn a(
@@ -52,22 +126,23 @@ const fn a(
     texto: &'static str,
     conselho: &'static [&'static str],
     modulos: &'static [&'static str],
+    tipos: &'static [TipoInicial],
 ) -> AreaDaSaude {
-    AreaDaSaude { id, nome, texto, conselho, modulos, palavras: GENTE }
+    AreaDaSaude { id, nome, texto, conselho, modulos, palavras: GENTE, tipos }
 }
 
 #[rustfmt::skip]
 pub const AREAS: &[AreaDaSaude] = &[
-    a("medica", "Médica", "Consulta, exame, receita e o corpo em 3D.", &["CRM", "COREN"], &["modelos_especialidade", "vacinas"]),
-    a("odonto", "Odontologia", "A boca em 3D, o plano por visita e o orçamento.", &["CRO"], &["arcada_3d", "modelos_especialidade"]),
-    a("nutricao", "Nutrição", "Medidas, plano alimentar, trocas e lista de compras.", &["CRN"], &["nutricao", "grupos", "empresas", "fotos_comparadas", "para_casa", "modelos_especialidade"]),
-    AreaDaSaude { palavras: BICHO, ..a("veterinaria", "Veterinária", "Animais e tutores, vacinas, dose por peso e internação.", &["CRMV"], &["veterinaria", "vacinas", "internacao", "cirurgia_animal", "fotos_comparadas", "para_casa", "modelos_especialidade"]) },
-    a("psicologia", "Psicologia", "Sessões, escalas e a anotação que só o autor abre.", &["CRP"], &["sessoes_fisio", "nota_sigilosa", "mapa_relacoes", "para_casa", "modelos_especialidade"]),
-    a("fisioterapia", "Fisioterapia", "Sessões contadas, dor, amplitude e força no tempo.", &["CREFITO"], &["sessoes_fisio", "fotos_comparadas", "para_casa", "modelos_especialidade"]),
-    a("fono", "Fonoaudiologia", "Sessões, fala e deglutição no tempo.", &["CRFA"], &["sessoes_fisio", "para_casa", "modelos_especialidade"]),
-    a("terapia_ocupacional", "Terapia ocupacional", "Sessões e atividades do dia no tempo.", &["CREFITO"], &["sessoes_fisio", "para_casa", "modelos_especialidade"]),
-    a("estetica", "Estética", "Mapa de aplicação com lote, sessões e pele no tempo.", &["CRBM", "CRF"], &["mapa_aplicacao", "sessoes_fisio", "fotos_comparadas", "para_casa", "modelos_especialidade"]),
-    a("podologia", "Podologia", "A ficha do pé e as sessões.", &[], &["sessoes_fisio", "mapa_pe", "fotos_comparadas", "para_casa", "modelos_especialidade"]),
+    a("medica", "Médica", "Consulta, exame, receita e o corpo em 3D.", &["CRM", "COREN"], &["modelos_especialidade", "vacinas"], DA_CASA),
+    a("odonto", "Odontologia", "A boca em 3D, o plano por visita e o orçamento.", &["CRO"], &["arcada_3d", "modelos_especialidade"], DA_CASA),
+    a("nutricao", "Nutrição", "Medidas, plano alimentar, trocas e lista de compras.", &["CRN"], &["nutricao", "grupos", "empresas", "fotos_comparadas", "para_casa", "modelos_especialidade"], DA_NUTRICAO),
+    AreaDaSaude { palavras: BICHO, ..a("veterinaria", "Veterinária", "Animais e tutores, vacinas, dose por peso e internação.", &["CRMV"], &["veterinaria", "vacinas", "internacao", "cirurgia_animal", "fotos_comparadas", "para_casa", "modelos_especialidade"], DA_VETERINARIA) },
+    a("psicologia", "Psicologia", "Sessões, escalas e a anotação que só o autor abre.", &["CRP"], &["sessoes_fisio", "nota_sigilosa", "mapa_relacoes", "para_casa", "modelos_especialidade"], DA_PSICOLOGIA),
+    a("fisioterapia", "Fisioterapia", "Sessões contadas, dor, amplitude e força no tempo.", &["CREFITO"], &["sessoes_fisio", "fotos_comparadas", "para_casa", "modelos_especialidade"], DA_FISIOTERAPIA),
+    a("fono", "Fonoaudiologia", "Sessões, fala e deglutição no tempo.", &["CRFA"], &["sessoes_fisio", "para_casa", "modelos_especialidade"], DA_FONO),
+    a("terapia_ocupacional", "Terapia ocupacional", "Sessões e atividades do dia no tempo.", &["CREFITO"], &["sessoes_fisio", "para_casa", "modelos_especialidade"], DA_TERAPIA_OCUPACIONAL),
+    a("estetica", "Estética", "Mapa de aplicação com lote, sessões e pele no tempo.", &["CRBM", "CRF"], &["mapa_aplicacao", "sessoes_fisio", "fotos_comparadas", "para_casa", "modelos_especialidade"], DA_ESTETICA),
+    a("podologia", "Podologia", "A ficha do pé e as sessões.", &[], &["sessoes_fisio", "mapa_pe", "fotos_comparadas", "para_casa", "modelos_especialidade"], DA_PODOLOGIA),
 ];
 
 #[must_use]
@@ -128,6 +203,18 @@ pub fn escolhidas(ids: &[String]) -> Resposta<Vec<&'static AreaDaSaude>> {
         return Err(Erro::invalido("sem_area", "Escolha pelo menos uma área."));
     }
     Ok(l)
+}
+
+/// Os atendimentos com que nasce a clínica destas áreas. Nome que duas usam entra uma vez, como a primeira diz.
+#[must_use]
+pub fn tipos_iniciais(areas: &[&AreaDaSaude]) -> Vec<TipoInicial> {
+    let mut l: Vec<TipoInicial> = vec![];
+    for t in areas.iter().flat_map(|a| a.tipos) {
+        if !l.iter().any(|x| x.nome == t.nome) {
+            l.push(*t);
+        }
+    }
+    l
 }
 
 /// Como a clínica trabalha. Muda a tela, não o que o servidor deixa fazer. O primeiro é o de quem não disse.
@@ -208,6 +295,35 @@ mod testes {
         assert_eq!(da(None, Some("CREFITO 3"), &duas), "fisioterapia");
         assert_eq!(da(Some("terapia_ocupacional"), Some("CREFITO 3"), &duas), "terapia_ocupacional");
         assert_eq!(da(Some("estetica"), Some("CREFITO 3"), &duas), "fisioterapia");
+    }
+
+    #[test]
+    fn a_clinica_nasce_com_os_atendimentos_dela() {
+        for a in AREAS {
+            assert!((3..=5).contains(&a.tipos.len()), "{}", a.id);
+            for t in a.tipos {
+                assert!((5..=720).contains(&t.duracao_min) && t.nome.chars().count() <= 80, "{t:?}");
+                assert!(t.retorno_dias.is_none_or(|d| (1..=730).contains(&d)), "{t:?}");
+            }
+        }
+        let nomes = |ids: &[&str]| -> Vec<(&str, i16)> {
+            let l: Vec<_> = ids.iter().filter_map(|i| acha(i)).collect();
+            tipos_iniciais(&l).iter().map(|t| (t.nome, t.duracao_min)).collect()
+        };
+        let de_sempre = [("Consulta", 45), ("Retorno", 30), ("Procedimento", 30)];
+        assert_eq!((nomes(&["medica"]), nomes(&["odonto"])), (de_sempre.to_vec(), de_sempre.to_vec()));
+        assert_eq!(
+            nomes(&["fisioterapia", "fono"]),
+            [
+                ("Avaliação", 50),
+                ("Sessão de fisioterapia", 45),
+                ("Reavaliação", 30),
+                ("Sessão de fonoaudiologia", 40)
+            ]
+        );
+        // O mesmo nome vale como a principal diz.
+        assert_eq!(nomes(&["veterinaria", "medica"])[0], ("Consulta", 30));
+        assert_eq!(nomes(&["medica", "veterinaria"])[0], ("Consulta", 45));
     }
 
     #[test]

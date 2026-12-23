@@ -421,24 +421,101 @@ mod testes {
         }
     }
 
-    /// Da Plataforma ao primeiro horário marcado, só pelas rotas, como uma clínica de verdade.
-    #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
-    async fn clinica_nova_chega_ao_primeiro_horario(dono: PgPool) {
-        let b = Banca::nova_com(dono, |app| todas(app, "/nao-existe", Ia::nova(None, None))).await;
+    fn biscoito(h: &axum::http::HeaderMap) -> String {
+        h[header::SET_COOKIE].to_str().unwrap().split(';').next().unwrap().to_owned()
+    }
+
+    /// Uma pessoa da Silvea, com senha e segundo fator. Devolve a sessão dela.
+    async fn entra_no_painel(b: &Banca) -> String {
         let hash = nucleo::senha::embaralha("senha só deste teste".into()).await.unwrap();
         sqlx::query("insert into plataforma_usuarios (id, nome, email, senha_hash) values ($1, 'Equipe', 'equipe@silvea.exemplo', $2)")
             .bind(nucleo::novo_id()).bind(hash).execute(&b.dono).await.unwrap();
         let manda = async |onde: &str, cookie: Option<&str>, rota: &str, corpo: Value| {
             b.pede_cru(onde, cookie, "POST", &format!("/api/v1{rota}"), Some(corpo)).await
         };
-        let biscoito = |h: &axum::http::HeaderMap| {
-            h[header::SET_COOKIE].to_str().unwrap().split(';').next().unwrap().to_owned()
-        };
         let e = json!({ "email": "equipe@silvea.exemplo", "senha": "senha só deste teste" });
         let passe = manda("painel", None, "/plataforma/entrar", e).await.2["passe"].clone();
         let l = manda("painel", None, "/plataforma/entrar/ligar", json!({ "passe": passe })).await.2;
         let c = json!({ "passe": passe, "codigo": apoio::codigo_de(&l["segredo"], 0) });
-        let painel = biscoito(&manda("painel", None, "/plataforma/entrar/codigo", c).await.1);
+        biscoito(&manda("painel", None, "/plataforma/entrar/codigo", c).await.1)
+    }
+
+    /// Quem atende sozinho: a dona nasce gerência, põe o próprio registro e só então lê prontuário e atende.
+    #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+    async fn quem_trabalha_sozinho_poe_o_registro_e_atende(dono: PgPool) {
+        let b = Banca::nova_com(dono, |app| todas(app, "/nao-existe", Ia::nova(None, None))).await;
+        let painel = entra_no_painel(&b).await;
+        for (slug, area, conselho, primeiro) in [
+            ("horta", "nutricao", "CRN", "Primeira consulta"),
+            ("ipe", "psicologia", "CRP", "Primeira conversa"),
+        ] {
+            let nova = json!({ "nome": "Consultório Exemplo", "slug": slug, "plano": "essencial", "areas": [area], "jeito": "sozinho",
+                "responsavel": "Lia Fontes", "email": "lia@exemplo.exemplo" });
+            let pede =
+                async |onde: &str, quem: Option<&str>, metodo: &str, rota: &str, corpo: Option<Value>| {
+                    b.pede_cru(onde, quem, metodo, &format!("/api/v1{rota}"), corpo).await
+                };
+            let r = pede("painel", Some(&painel), "POST", "/plataforma/clinicas", Some(nova)).await.2;
+            let e = json!({ "email": "lia@exemplo.exemplo", "senha": r["senha_inicial"] });
+            let lia = biscoito(&pede(slug, None, "POST", "/entrar", Some(e)).await.1);
+            let t = json!({ "atual": r["senha_inicial"], "nova": "a senha que Lia escolheu 7" });
+            assert_eq!(pede(slug, Some(&lia), "PUT", "/eu/senha", Some(t)).await.0, StatusCode::NO_CONTENT);
+
+            let eu = async || pede(slug, Some(&lia), "GET", "/eu", None).await.2;
+            let pode = |eu: &Value, p: &str| eu["permissoes"].as_array().unwrap().contains(&json!(p));
+            let antes = eu().await;
+            assert_eq!((&antes["area"], &antes["jeito"]), (&json!(area), &json!("sozinho")), "{antes}");
+            assert!(!pode(&antes, "VerProntuario") && !pode(&antes, "EditarProntuario"), "{antes}");
+
+            // Sem o registro a gerência não vira quem atende: é ele que abre o prontuário.
+            let mut p = json!({ "nome": "Lia Fontes", "usuario_id": antes["usuario"]["id"] });
+            let (st, _, e) = pede(slug, Some(&lia), "POST", "/profissionais", Some(p.clone())).await;
+            assert_eq!(
+                (st, &e["erro"]["codigo"]),
+                (StatusCode::UNPROCESSABLE_ENTITY, &json!("falta_conselho")),
+                "{e}"
+            );
+            assert!(!pode(&eu().await, "VerProntuario"), "a recusa não deixa nada pela metade");
+            for (k, v) in [("conselho", conselho), ("numero", "12345"), ("uf", "SP")] {
+                p[k] = json!(v);
+            }
+            let (st, _, quem) = pede(slug, Some(&lia), "POST", "/profissionais", Some(p)).await;
+            assert_eq!(st, StatusCode::CREATED, "{quem}");
+
+            let agora = eu().await;
+            assert_eq!(agora["area"], area, "{agora}");
+            assert!(
+                pode(&agora, "VerProntuario") && pode(&agora, "EditarProntuario"),
+                "vale no pedido seguinte: {agora}"
+            );
+
+            // Marca no primeiro atendimento da profissão dela, sem ninguém para dizer que o paciente chegou, e atende.
+            let n = json!({ "nome": "Paciente Exemplo" });
+            let nair = pede(slug, Some(&lia), "POST", "/pacientes", Some(n)).await.2;
+            let agenda = pede(slug, Some(&lia), "GET", "/agenda/catalogo", None).await.2;
+            let tipo = &agenda["tipos"][0];
+            assert_eq!((&tipo["nome"], &tipo["preco"]), (&json!(primeiro), &Value::Null), "{agenda}");
+            let hoje = time::OffsetDateTime::now_utc().date();
+            let rota = format!("/agenda/vagas?tipo_id={}&de={hoje}&dias=14", tipo["id"].as_str().unwrap());
+            let vagas = pede(slug, Some(&lia), "GET", &rota, None).await.2;
+            assert_eq!(vagas["itens"][0]["profissional_id"], quem["id"], "{vagas}");
+            let c = json!({ "paciente_id": nair["id"], "profissional_id": quem["id"], "tipo_id": tipo["id"], "inicio": vagas["itens"][0]["inicio"] });
+            let (st, _, c) = pede(slug, Some(&lia), "POST", "/agenda/compromissos", Some(c)).await;
+            assert_eq!(st, StatusCode::CREATED, "{c}");
+            let a = json!({ "paciente_id": nair["id"], "compromisso_id": c["id"] });
+            let (st, _, a) = pede(slug, Some(&lia), "POST", "/atendimentos", Some(a)).await;
+            assert_eq!(st, StatusCode::CREATED, "{a}");
+        }
+    }
+
+    /// Da Plataforma ao primeiro horário marcado, só pelas rotas, como uma clínica de verdade.
+    #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+    async fn clinica_nova_chega_ao_primeiro_horario(dono: PgPool) {
+        let b = Banca::nova_com(dono, |app| todas(app, "/nao-existe", Ia::nova(None, None))).await;
+        let painel = entra_no_painel(&b).await;
+        let manda = async |onde: &str, cookie: Option<&str>, rota: &str, corpo: Value| {
+            b.pede_cru(onde, cookie, "POST", &format!("/api/v1{rota}"), Some(corpo)).await
+        };
         let nova = json!({ "nome": "Ipê Fisioterapia", "slug": "ipe", "plano": "essencial", "areas": ["fisioterapia"], "responsavel": "Lia Fontes", "email": "lia@ipe.exemplo" });
         let (st, _, r) = manda("painel", Some(&painel), "/plataforma/clinicas", nova).await;
         assert_eq!(st, StatusCode::CREATED, "{r}");

@@ -45,3 +45,15 @@ Refazer: `python ferramentas/modelo3d.py PASTA` e `python -I ferramentas/dentes3
 - Seis formas de cada sexo, mais as faixas onde a fita passa. A conta que leva da medida à forma é nossa, em `conta.ts`.
 
 O crédito na tela não é obrigatório. Refazer: `python -I ferramentas/corpo_medido.py PASTA_DO_MAKEHUMAN`. Serve para conversar, não para diagnosticar.
+
+# De onde vêm o cão e o gato (veterinária)
+
+Os seis arquivos de `web/src/areas/animal/corpo/modelo/` são escultura nossa, feita por função de distância em `ferramentas/bicho3d.py`. Nenhuma malha de fora entrou: não há licença de terceiro nem crédito obrigatório.
+
+- Proporção do esqueleto do cão: conferida na prancha de Ellenberger e Baum, em domínio público, https://commons.wikimedia.org/wiki/File:Dog_anatomy_lateral_skeleton_view.jpg
+- Escore de 1 a 9: segue o que descrevem as tabelas da WSAVA. As figuras delas serviram só de comparação, sem copiar traço nem texto. Cão: https://wsava.org/wp-content/uploads/2020/01/Body-Condition-Score-Dog.pdf. Gato: https://wsava.org/wp-content/uploads/2020/01/Cat-Body-Condition-Scoring-2017.pdf
+- O que ficou de fora: os esqueletos da Universidade de Edimburgo, CC BY 4.0, https://open.ed.ac.uk/?p=1487, porque só baixam com conta e não trazem pele nem órgão. Modelo de pesquisa, como o SMAL, não serve para uso comercial.
+- Pele e ossos são meio corpo, e o outro lado é o espelho. Os órgãos são inteiros, porque não são iguais dos dois lados.
+- Ossos e órgãos são esquemáticos, e a tela diz isso.
+
+Refazer: `python ferramentas/bicho3d.py`. Precisa de numpy, scipy, scikit-image, trimesh, fast_simplification, numba, embreex e pillow. Serve para explicar, não para diagnosticar.

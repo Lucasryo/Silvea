@@ -300,12 +300,13 @@ pub async fn cria(
             .execute(&mut *tx)
             .await?;
     }
-    let vale: bool = sqlx::query_scalar("select prepara_clinica($1, $2, $3, $4, $5)")
+    let vale: bool = sqlx::query_scalar("select prepara_clinica($1, $2, $3, $4, $5, $6)")
         .bind(id)
         .bind(novo_id())
         .bind(&responsavel)
         .bind(&email)
         .bind(hash)
+        .bind(json!(areas::tipos_iniciais(&tipo)))
         .fetch_one(&mut *tx)
         .await?;
     if uma(&mut tx, id).await?.slug != slug {
