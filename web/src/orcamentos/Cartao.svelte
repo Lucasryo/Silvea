@@ -152,6 +152,12 @@
       pointer-events: auto;
     }
   }
+  /* No cartão aberto as ações não saem da frente: o dia, que a coluna já diz, não fica espremido embaixo. */
+  @media (hover: hover) {
+    .vivo .pe:has(.acoes) > .quando {
+      visibility: hidden;
+    }
+  }
   @media (hover: none) {
     .pe {
       flex-wrap: wrap;

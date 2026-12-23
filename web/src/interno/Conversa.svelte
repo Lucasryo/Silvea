@@ -387,7 +387,7 @@
     outline: 0;
     background: none;
     font: inherit;
-    font-size: 14px;
+    font-size: max(var(--campo), 14px);
     line-height: 22px;
     resize: none;
     field-sizing: content;

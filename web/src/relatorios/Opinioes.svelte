@@ -398,6 +398,12 @@
       text-align: left;
     }
   }
+  /* Onze notas lado a lado no celular mais estreito: a fileira usa a margem para o dedo caber. */
+  @media (max-width: 360px) {
+    .colunas {
+      margin-inline: -8px;
+    }
+  }
   @media (max-width: 500px) {
     .faixas {
       grid-template-columns: 1fr;
