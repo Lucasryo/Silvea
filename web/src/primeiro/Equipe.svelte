@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import Grupo from '../config/Grupo.svelte';
   import type { PessoaDaEquipe } from '../gestao/tipos';
   import { CARGOS } from '../modulos/regra';
@@ -27,19 +28,19 @@
 </script>
 
 <div class="pilha">
-  <Grupo titulo="Quem atende" sub="Uma coluna na agenda para cada um">
-    {#snippet acao()}<button class="bt" onclick={(e) => (pop = { q: 'atende', de: origemDe(e), quem: livres[0] ?? null })}>Pôr na agenda</button>{/snippet}
+  <Grupo titulo={pal.sozinho ? 'Você' : 'Quem atende'} sub={pal.sozinho ? 'O registro vai em tudo o que você assina' : 'Uma coluna na agenda para cada um'}>
+    {#snippet acao()}{#if !pal.sozinho}<button class="bt" onclick={(e) => (pop = { q: 'atende', de: origemDe(e), quem: livres[0] ?? null })}>Pôr na agenda</button>{/if}{/snippet}
     {#each atendem as a, i (a.id)}<div class="gente surge"><i style:background="var(--pasta-{(i % 8) + 1})"></i><span class="cresce"><b>{a.nome}</b><small>{a.conselho ?? 'Sem registro no conselho ainda'}</small></span>{#if !a.usuario}<small>Não entra no sistema</small>{/if}</div>
-    {:else}<p class="nada">Ninguém ainda. Sem isto a agenda não tem onde marcar.</p>{/each}
-    {#if eu || falta}<div class="atalho surge">
-      {#if eu}<button class={['bt', { tinta: !atendem.length }]} onclick={(e) => (pop = { q: 'atende', de: origemDe(e), quem: eu, pronto: souEu ? tecnico : null })}>Eu também atendo</button>{/if}
-      {#if falta}<button class={['bt', { tinta: !eu && !atendem.length }]} onclick={(e) => (pop = { q: 'atende', de: origemDe(e), quem: null, pronto: falta })}>Pôr {primeiro(falta.nome)} na agenda</button>{/if}
+    {:else}<p class="nada">{pal.sozinho ? 'Falta o registro. Com ele você marca, atende e escreve o prontuário.' : 'Ninguém ainda. Sem isto a agenda não tem onde marcar.'}</p>{/each}
+    {#if eu || (falta && !pal.sozinho)}<div class="atalho surge">
+      {#if eu}<button class={['bt', { tinta: !atendem.length }]} onclick={(e) => (pop = { q: 'atende', de: origemDe(e), quem: eu, pronto: souEu ? tecnico : null })}>{pal.sozinho ? 'Pôr o meu registro' : 'Eu também atendo'}</button>{/if}
+      {#if falta && !pal.sozinho}<button class={['bt', { tinta: !eu && !atendem.length }]} onclick={(e) => (pop = { q: 'atende', de: origemDe(e), quem: null, pronto: falta })}>Pôr {primeiro(falta.nome)} na agenda</button>{/if}
     </div>{/if}
   </Grupo>
-  <Grupo titulo="Quem entra no sistema" sub="Cada um com a própria senha">
+  {#if !pal.sozinho}<Grupo titulo="Quem entra no sistema" sub="Cada um com a própria senha">
     {#snippet acao()}<button class="bt" onclick={(e) => (pop = { q: 'pessoa', de: origemDe(e) })}>Dar acesso</button>{/snippet}
     {#each dentro as p (p.id)}<div class="gente surge"><Rosto nome={p.nome} t={30} /><span class="cresce"><b>{p.nome}{p.id === sessao.eu?.usuario.id ? ', você' : ''}</b><small>{cargo(p.cargo)}</small></span>{#if livres.includes(p)}<button class="bt solto" onclick={(e) => (pop = { q: 'atende', de: origemDe(e), quem: p })}>Pôr na agenda</button>{/if}</div>{/each}
-  </Grupo>
+  </Grupo>{/if}
 </div>
 
 {#if pop?.q === 'atende'}{#await import('../cadastro/PopAtende.svelte') then { default: PopAtende }}<PopAtende livres={pop.quem?.cargo === 'Gerencia' ? [] : livres} comeca={pop.quem} pronto={pop.pronto ?? null} de={pop.de} onfecha={() => (pop = null)} onpronto={onatende} />{/await}

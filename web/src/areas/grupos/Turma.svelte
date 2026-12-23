@@ -22,7 +22,7 @@
    * A turma inteira numa régua só: o risco é o que a conta sugere, a bola é o que a pessoa decide, e o modelo passa por
    * todos. Dá para ver quem foge do grupo antes de criar qualquer plano.
    */
-  const { g, so, onfim, onmede }: { g: GrupoAberto; so: Id[] | null; onfim: () => void; onmede: (l: Id[]) => void } = $props();
+  const { g, so, onfim, onfez, onmede }: { g: GrupoAberto; so: Id[] | null; onfim: () => void; onfez: () => void; onmede: (l: Id[]) => void } = $props();
   let modelos = $state.raw<PlanoCurto[] | null>(null);
   let metas = $state.raw<Metas | null>(null);
   let l = $state<Linha[]>([]);
@@ -86,6 +86,7 @@
         const foi = new Set(parte.map((x) => x.paciente.id));
         l = l.filter((x) => !foi.has(x.paciente.id));
       }
+      onfez();
       festa.mostra(feitos.length === 1 ? 'Rascunho criado' : `${feitos.length} rascunhos criados`, 'Nenhum está valendo. Abra, confira e ponha para valer.');
       scrollTo({ top: 0 });
     } catch (x) {
@@ -111,7 +112,7 @@
 <Faixa>
   <button class="bt solto volta" onclick={onfim}><Icone nome="esq" />{g.nome}</button>
   <span class="cresce"></span>
-  {#if !pronto && l.length && modelos?.length}<button class="bt tinta" disabled={!m || !vao.length || indo} onclick={cria}>{indo ? 'Criando' : `Criar ${vao.length === 1 ? '1 rascunho' : `${vao.length} rascunhos`}`}</button>{:else if pronto}<button class="bt" onclick={onfim}>Voltar ao grupo</button>{/if}
+  {#if !pronto && l.length && modelos?.length}<button class="bt tinta" disabled={!m || !vao.length || indo} onclick={cria}>{indo ? 'Criando' : `Criar ${!vao.length ? 'rascunhos' : vao.length === 1 ? '1 rascunho' : `${vao.length} rascunhos`}`}</button>{:else if pronto}<button class="bt" onclick={onfim}>Voltar ao grupo</button>{/if}
 </Faixa>
 <div class="pagina pilha">
   <div><h1>{pronto ? 'Rascunhos da turma' : 'Plano para a turma'}</h1><p class="apoio">{pronto ? 'Nenhum está valendo. Quem põe para valer é você, um por um, depois de conferir.' : 'Cada pessoa ganha um rascunho a partir do mesmo modelo. Nada passa a valer sozinho.'}</p></div>
@@ -146,6 +147,7 @@
           {#if mexe && vao.length}<div class="linha quebra"><button class="bt" onclick={() => todos(-100)}>Menos 100 em todos</button><button class="bt" onclick={() => todos(100)}>Mais 100 em todos</button>{#if mexidas}<button class="bt solto" onclick={() => todos(null)}>Voltar ao sugerido</button>{/if}</div>{/if}
         </header>
         <p class="conta">O risco é o sugerido: {metas.formula.toLowerCase()}. Fonte: {metas.fonte}. É conta publicada sobre a última medida, não conselho. A bola é o que você decide.</p>
+        {#if fora.length && !so}<div class="sem"><p class="cresce">{fora.length === 1 ? 'Uma pessoa ficou de fora porque está' : `${fora.length} pessoas ficaram de fora porque estão`} sem medida para a conta.</p><button class="bt" onclick={() => onmede(fora.map((x) => x.paciente.id))}>Medir antes</button><button class="bt" onclick={() => { for (const x of fora) x.dentro = true; }}>Pôr com a energia do modelo</button></div>{/if}
         <div class="mesa">
           <div class="regua" aria-hidden="true"><div class="trilho">{#each e.marcas as n (n)}<span style:left="{naRegua(e, n)}%">{escreve(n, 0)}</span>{/each}{#if m?.kcal}<b style:left="{naRegua(e, m.kcal)}%">modelo</b>{/if}</div></div>
           <ul>
@@ -171,7 +173,6 @@
             {/each}
           </ul>
         </div>
-        {#if fora.length && !so}<div class="sem"><p class="cresce">{fora.length === 1 ? 'Uma pessoa ficou de fora porque está' : `${fora.length} pessoas ficaram de fora porque estão`} sem medida para a conta.</p><button class="bt" onclick={() => onmede(fora.map((x) => x.paciente.id))}>Medir antes</button><button class="bt" onclick={() => { for (const x of fora) x.dentro = true; }}>Pôr com a energia do modelo</button></div>{/if}
         {#if semConta && mexe}<p class="miudo">{semConta === 1 ? 'Uma pessoa está' : `${semConta} pessoas estão`} sem conta: o rascunho sai igual ao modelo, a não ser que você escreva a energia.</p>{/if}
       </section>
     {/if}
@@ -399,7 +400,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
-    margin-top: 14px;
+    margin-bottom: 14px;
     padding: 10px 10px 10px 14px;
     border-radius: var(--r);
     background: var(--nevoa);

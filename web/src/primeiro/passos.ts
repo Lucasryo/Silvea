@@ -4,6 +4,7 @@ import { nomeDoCampo } from '../cadastro/campos';
 import type { Horarios, PessoaDaEquipe } from '../gestao/tipos';
 import { dias } from '../config/abre';
 import { reais } from '../nucleo/dinheiro';
+import { alta } from '../nucleo/tempo';
 import { lista, plural } from '../nucleo/texto';
 import type { Compromisso, Id } from '../nucleo/tipos';
 import type { Coisa, Tipo } from '../salas/catalogo';
@@ -17,8 +18,8 @@ export const VAZIA: Casa = { dados: null, equipe: [], atendem: [], horarios: nul
 export type Etapa = 'dados' | 'salas' | 'equipe' | 'precos' | 'pacientes' | 'marcar';
 export const ETAPAS: { v: Etapa; t: string; curto: string }[] = [
   { v: 'dados', t: 'Dados da clínica', curto: 'Dados' },
-  { v: 'salas', t: 'Salas e horário', curto: 'Salas' },
-  { v: 'equipe', t: 'Quem atende e quem ajuda', curto: 'Equipe' },
+  { v: 'salas', get t() { return pal.sozinho ? 'O seu horário' : 'Salas e horário'; }, get curto() { return pal.sozinho ? 'Horário' : 'Salas'; } },
+  { v: 'equipe', get t() { return pal.sozinho ? 'O seu registro' : 'Quem atende e quem ajuda'; }, get curto() { return pal.sozinho ? 'Registro' : 'Equipe'; } },
   { v: 'precos', t: 'O que se atende, e o preço', curto: 'Preços' },
   { v: 'pacientes', get t() { return `Trazer os ${pal.uns}`; }, get curto() { return pal.Uns; } },
   { v: 'marcar', t: 'O primeiro horário', curto: 'Marcar' },
@@ -49,7 +50,9 @@ export function diz(e: Etapa, c: Casa): string {
     const f = c.dados?.faltam.documento ?? [];
     return f.length ? (f.length > 3 ? 'O que sai em todo papel' : `Falta ${lista(f.map(nomeDoCampo))}`) : 'Todo papel já sai completo';
   }
+  if (e === 'salas' && pal.sozinho) return FEITO.salas(c) ? alta(dias(c.horarios!.dias.map((d) => d.dia))) : 'Os dias e as horas em que você atende';
   if (e === 'salas') return FEITO.salas(c) ? `${plural(salas(c).length, 'sala', 'salas')}, ${dias(c.horarios!.dias.map((d) => d.dia))}` : 'Onde se atende e quando abre';
+  if (e === 'equipe' && pal.sozinho) return a.length ? (a[0]!.conselho ?? a[0]!.nome) : 'Abre a sua agenda e o prontuário';
   if (e === 'equipe') return a.length ? `${plural(a.length, 'pessoa atende', 'pessoas atendem')}, ${plural(c.equipe.filter((x) => x.ativo).length, 'tem acesso', 'têm acesso')}` : 'Quem aparece na agenda';
   if (e === 'precos') return p.length ? (p.length === 1 ? `${p[0]!.nome} por ${reais(p[0]!.preco!)}` : `${p.length} atendimentos com preço`) : 'Quanto dura e quanto custa';
   if (e === 'pacientes') return c.pacientes ? `${c.mais ? 'Mais de ' : ''}${plural(c.pacientes, pal.um, pal.uns)} na clínica` : 'Da planilha, ou um por um';

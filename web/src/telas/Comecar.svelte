@@ -81,14 +81,14 @@
     if (!antes && casa.pacientes) avisos.mostra(`Os ${pal.uns} já estão na clínica.`);
   }
   const quando = $derived(casa.marcado ? `${diaFalado(partes(casa.marcado.inicio, sessao.fuso).dia, sessao.hoje)}, ${horaDe(casa.marcado.inicio, sessao.fuso)}` : '');
-  const AJUDA: Record<Etapa, string> = {
-    dados: 'Saem no alto e no pé de receita, atestado e recibo.',
+  const AJUDA: Record<Etapa, string> = $derived({
+    dados: sessao.sistema.receita ? 'Saem no alto e no pé de receita, atestado e recibo.' : 'Saem no alto e no pé de declaração, relatório e recibo.',
     salas: 'Puxe a ponta da faixa para mudar a hora. Tudo isto muda depois, em Configurações.',
-    equipe: 'Quem atende ganha uma coluna na agenda. Quem ajuda ganha só o acesso.',
+    equipe: pal.sozinho ? 'O conselho exige o número em todo papel assinado. Sem ele, ninguém escreve em prontuário.' : 'Quem atende ganha uma coluna na agenda. Quem ajuda ganha só o acesso.',
     precos: 'O tempo reserva a agenda. O preço já vem escrito na hora de receber.',
     pacientes: 'Do sistema antigo ou do Excel. Você confere antes, e tudo que entra se desfaz.',
     marcar: 'Toque numa vaga. Fica na agenda de verdade.',
-  };
+  });
 </script>
 
 {#if erro && !veio}<div class="pagina"><p class="erro" role="alert">{erro} <button class="bt link" onclick={busca}>Tentar de novo</button></p></div>
@@ -115,7 +115,7 @@
           {:else if etapa === 'salas'}
             <div class="pilha">
               <Grupo titulo="Quando abre"><div class="semana"><Semana v={casa.horarios!.dias} pode={sessao.pode('GerenciarEquipe')} onmudou={(h) => muda({ horarios: { ...casa.horarios!, dias: h.dias } })} /></div></Grupo>
-              <Lista c={cat} q="salas" titulo="Salas" sub="Toque no nome para mudar" um="Nome da sala nova" dica="Outra sala" vazio="Nenhuma sala ainda." minimo={1} porque="A agenda precisa de pelo menos uma" />
+              {#if !pal.sozinho}<Lista c={cat} q="salas" titulo="Salas" sub="Toque no nome para mudar" um="Nome da sala nova" dica="Outra sala" vazio="Nenhuma sala ainda." minimo={1} porque="A agenda precisa de pelo menos uma" />{/if}
             </div>
           {:else if etapa === 'precos'}<Grupo titulo="Atendimentos" sub="Toque para mudar o nome, o tempo ou o preço"><Precos c={cat} atendem={casa.atendem.filter((a) => a.ativo).map((a) => a.id)} /></Grupo>
           {:else if etapa === 'pacientes'}
@@ -130,14 +130,14 @@
             {/if}
           {:else if casa.marcado}<div class="feito"><b>{casa.marcado.paciente.nome}</b><span>{alta(quando)}</span><a href="/agenda" {@attach liga}>Ver na agenda</a></div>
           {:else}<Marcar onfechou={fechouHorario} />{/if}
-          {#if etapa !== 'dados'}<div class="pe"><button class="bt" onclick={() => vai(ETAPAS[n - 1]!.v)}>Voltar</button>{#if FEITO[etapa](casa)}<button class="bt tinta grande" onclick={segue}>{falta ? 'Seguir' : 'Terminar'}</button>{:else if etapa === 'salas'}<button class="bt tinta grande" disabled={!casa.salas.length} onclick={async () => { if (await cat.muda('salas', cat.em('salas')[0]!, {}, 'Salas e horário conferidos.')) segue(); }}>É isso mesmo, seguir</button>{:else if etapa !== 'marcar'}<button class="bt solto" onclick={() => vai(ETAPAS[n + 1]!.v)}>Fazer depois</button>{/if}</div>
+          {#if etapa !== 'dados'}<div class="pe"><button class="bt" onclick={() => vai(ETAPAS[n - 1]!.v)}>Voltar</button>{#if FEITO[etapa](casa)}<button class="bt tinta grande" onclick={segue}>{falta ? 'Seguir' : 'Terminar'}</button>{:else if etapa === 'salas'}<button class="bt tinta grande" disabled={!casa.salas.length} onclick={async () => { if (await cat.muda('salas', cat.em('salas')[0]!, {}, pal.sozinho ? 'Horário conferido.' : 'Salas e horário conferidos.')) segue(); }}>É isso mesmo, seguir</button>{:else if etapa !== 'marcar'}<button class="bt solto" onclick={() => vai(ETAPAS[n + 1]!.v)}>Fazer depois</button>{/if}</div>
           {:else if FEITO.dados(casa) && falta}<p class="apoio">Já está completo. <button class="bt link" onclick={segue}>Seguir sem mudar</button></p>{/if}
         {:else}
           <h2 id="passo">A clínica está funcionando</h2>
           <p class="apoio ajuda">{#if ['marcado', 'confirmado'].includes(casa.marcado!.situacao)}{casa.marcado!.paciente.nome} vem {quando.toLowerCase()}.{' '}{/if}O que foi feito aqui muda quando você quiser, em Configurações.</p>
           <div class="fim">{#await import('../pix/Chave.svelte') then { default: Chave }}<Chave nome={String(casa.dados?.nome ?? '')} cidade={String(casa.dados?.cidade ?? '')} />{/await}
           <Grupo titulo="O que vale fazer agora">
-            <a class="agora" href="/equipe" {@attach liga}><span class="cresce"><b>Entregar o acesso à equipe</b><small>Cada pessoa troca a senha e cria o próprio PIN.</small></span></a>
+            {#if !pal.sozinho}<a class="agora" href="/equipe" {@attach liga}><span class="cresce"><b>Entregar o acesso à equipe</b><small>Cada pessoa troca a senha e cria o próprio PIN.</small></span></a>{/if}
             <a class="agora" href="/modulos" {@attach liga}><span class="cresce"><b>Escolher os módulos</b><small>Ligue só o que a clínica usa. O resto não aparece.</small></span></a>
             <a class="agora" href="/regras" {@attach liga}><span class="cresce"><b>Conferir as regras</b><small>O que o sistema avisa e o que ele não deixa passar.</small></span></a>
           </Grupo></div>

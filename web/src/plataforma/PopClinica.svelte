@@ -12,7 +12,7 @@
   import AbaResumo from './AbaResumo.svelte';
   import { saude, SITUACAO, type Mudanca } from './dados';
   import Saude from './Saude.svelte';
-  import { nomeDoTipo } from './tipos';
+  import { nomeDoTipo, TIPOS } from './tipos';
 
   /** Tudo de uma clínica num lugar, em sete partes curtas. Cada parte só busca o dela quando alguém abre. */
   interface Props { c: ClinicaDaPlataforma; planos: Plano[]; parte?: string | null; de?: Origem | undefined; onfecha: () => void; faz: (c: ClinicaDaPlataforma, m: Mudanca, texto: string, volta: Mudanca) => Promise<boolean>; passo: (c: ClinicaDaPlataforma) => Promise<boolean>; onmudou: (c: ClinicaDaPlataforma) => void; onmexeu: () => void }
@@ -31,7 +31,7 @@
   }
 </script>
 
-<Pop titulo={c.nome} sub="{nomeDoTipo(c.areas.ids)}{c.area && !nomeDoTipo(c.areas.ids).toLowerCase().includes(c.area.toLowerCase()) ? `, ${c.area.toLowerCase()}` : ''}. Cliente desde {diaCheio(c.desde)}" tipo="gaveta" {de} largura={640} {onfecha}>
+<Pop titulo={c.nome} sub="{nomeDoTipo(c.areas.ids)}{c.area && ![nomeDoTipo(c.areas.ids), ...TIPOS.map((t) => nomeDoTipo([t]))].some((t) => t.toLowerCase().includes(c.area!.toLowerCase())) ? `, ${c.area.toLowerCase()}` : ''}. Cliente desde {diaCheio(c.desde)}" tipo="gaveta" {de} largura={640} {onfecha}>
   {#snippet children()}
     <div class="alto"><div class="linha quebra"><span class={['etiqueta', SITUACAO[c.situacao].tom]}>{SITUACAO[c.situacao].t}</span>{#if s.t !== c.aviso}<Saude {s} />{/if}</div>
       {#if c.aviso}<blockquote><small>{parada ? 'A gerência lê isto no lugar da tela de escrever' : 'Por que pede atenção'}</small>{c.aviso}</blockquote>{/if}</div>

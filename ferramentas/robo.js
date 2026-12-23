@@ -614,7 +614,7 @@ async function monta() {
   const env = { ...process.env, SILVEA_BANCO: `${POSTGRES}/${BANCO}`, SILVEA_PORTA: String(PORTA), SILVEA_COOKIE_SEGURO: 'false', SILVEA_COFRE: randomBytes(32).toString('hex'), SILVEA_WEB: path.join(RAIZ, 'web/dist'), SILVEA_REGISTRO: 'error' };
   delete env.SILVEA_MIGRACOES;
   roda(PROGRAMA, ['migrar'], { env });
-  for (const f of ['exemplo', 'exemplo-historia']) roda('psql', [`${POSTGRES}/${BANCO}`, '-q', '-v', 'ON_ERROR_STOP=1', '-f', path.join(RAIZ, `banco/${f}.sql`)], { stdio: ['ignore', 'ignore', 'pipe'] });
+  for (const f of ['exemplo', 'exemplo-historia', 'exemplo-areas', 'exemplo-para-casa', 'exemplo-nutricao-fora', 'exemplo-veterinaria-funda']) roda('psql', [`${POSTGRES}/${BANCO}`, '-q', '-v', 'ON_ERROR_STOP=1', '-f', path.join(RAIZ, `banco/${f}.sql`)], { stdio: ['ignore', 'ignore', 'pipe'] });
   const s = spawn(PROGRAMA, [], { env, stdio: ['ignore', 'pipe', 'inherit'] });
   s.stdout.on('data', (d) => String(d).split('\n').filter((l) => l.includes('"ERROR"')).forEach((l) => anota('servidor', 'erro no registro', l.slice(0, 200), '', '', 0)));
   for (let i = 0; i < 60; i++) {

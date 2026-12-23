@@ -101,7 +101,7 @@
 
   {#if mostra}<section><h2>Pessoas por dia</h2><div class="uso" role="img" aria-label="Pessoas que usaram nos últimos 14 dias: {c.uso.join(', ')}">{#each c.uso as n, i (i)}<span title="{i === 13 ? 'Hoje' : `Há ${13 - i} dias`}: {plural(n, 'pessoa', 'pessoas')}"><i class={{ vez: i === 13 }} style:height="{n ? Math.max(4, (n / pico) * 44) : 2}px"></i></span>{/each}</div><p class="apoio">Hoje, {plural(c.uso[13] ?? 0, 'pessoa', 'pessoas')}. No melhor dos últimos 14, {pico}.</p></section>{/if}
 
-  {#if chama === 'pronto'}<div class="pilha surge"><Convite nome={c.nome} slug={c.slug} responsavel={c.responsavel} email={email.trim()} {senha} /></div>
+  {#if chama === 'pronto'}<div class="pilha surge"><Convite jeito={c.areas.jeito} nome={c.nome} slug={c.slug} responsavel={c.responsavel} email={email.trim()} {senha} /></div>
   {:else if !c.usada_em && !parada}
     <Grupo titulo="Convite"><div class="dentro pilha">
       {#if chama}<form class="pilha surge" onsubmit={convida}><label class="campo"><span>E-mail de {c.responsavel}, o mesmo do primeiro convite</span><input class="entrada" type="email" required maxlength="200" autocomplete="off" data-foco bind:value={email} /></label>{#if erro}<p class="erro" role="alert">{erro}</p>{/if}<div class="linha"><button class="bt" disabled={indo}>Sortear senha e refazer</button><button type="button" class="bt solto" onclick={() => (chama = '')}>Desistir</button></div></form>

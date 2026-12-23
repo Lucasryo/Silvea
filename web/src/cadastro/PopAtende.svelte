@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
+  import { pal } from '../areas/palavras.svelte';
   import { agenda } from '../agenda/estado.svelte';
   import type { PessoaDaEquipe } from '../gestao/tipos';
   import { ehErro, pede, recado } from '../nucleo/api';
@@ -22,7 +23,8 @@
   let nome = $state(pronto?.nome ?? comeca?.nome ?? '');
   // svelte-ignore state_referenced_locally
   const lido = leRegistro(pronto?.registro ?? '');
-  let conselho = $state(lido.conselho);
+  // svelte-ignore state_referenced_locally
+  let conselho = $state(lido.conselho || (comeca?.cargo === 'Gerencia' && pal.sozinho ? pal.conselho : ''));
   let numero = $state(lido.numero);
   let uf = $state(lido.uf);
   let dura = $state(0);
@@ -64,11 +66,11 @@
   }
 </script>
 
-<Pop titulo="Quem atende" sub="Ganha uma coluna na agenda, no horário da clínica." {de} tipo="gaveta" largura={440} {onfecha}>
+<Pop titulo={pal.sozinho ? 'O seu registro' : 'Quem atende'} sub={pal.sozinho ? 'Abre a sua agenda e o prontuário.' : 'Ganha uma coluna na agenda, no horário da clínica.'} {de} tipo="gaveta" largura={440} {onfecha}>
   {#snippet children(fecha)}
     <form class="pilha" onsubmit={(e) => cria(e, fecha)}>
       {#if livres.length}<label class="campo"><span>Já entra no sistema?</span><select class="entrada" value={quem} onchange={(e) => troca(e.currentTarget.value)}><option value="">Não, só atende</option>{#each livres as l (l.id)}<option value={l.id}>Sim, é {l.nome}</option>{/each}</select></label>{/if}
-      {#if comeca?.cargo === 'Gerencia'}<p class="apoio">Continua na gerência e passa a ler e escrever prontuário enquanto tiver agenda. Por isso o registro no conselho é obrigatório.</p>{/if}
+      {#if comeca?.cargo === 'Gerencia' && !pal.sozinho}<p class="apoio">Continua na gerência e passa a ler e escrever prontuário enquanto tiver agenda. Por isso o registro no conselho é obrigatório.</p>{/if}
       <label class="campo"><span>Nome</span><input class="entrada" required minlength="2" maxlength="120" autocomplete="off" data-foco bind:value={nome} placeholder="Como sai no papel" /></label>
       <div class={['campo registro', { falta }]} bind:this={bloco}><span>Conselho</span><div class="opcoes" role="group" aria-label="Conselho">{#each CONSELHOS as c (c)}<button type="button" class="pilula" aria-pressed={conselho === c} aria-describedby={falta ? 'falta-conselho' : undefined} onclick={() => (conselho = conselho === c ? '' : c)}>{c}</button>{/each}</div>
       {#if conselho}<div class="dois surge"><label class="campo"><span>Número</span><input id="numero-conselho" class="entrada" aria-invalid={(falta && !numero.trim()) || undefined} aria-describedby={falta ? 'falta-conselho' : undefined} maxlength="20" autocomplete="off" value={numero} oninput={(e) => (numero = e.currentTarget.value = maiuscula(e.currentTarget.value))} /></label><label class="campo"><span>Estado</span><input id="uf-conselho" class="entrada" aria-invalid={(falta && uf.length !== 2) || undefined} aria-describedby={falta ? 'falta-conselho' : undefined} maxlength="2" autocomplete="off" value={uf} oninput={(e) => (uf = e.currentTarget.value = maiuscula(e.currentTarget.value.replace(/[^a-z]/gi, '')))} /></label></div>

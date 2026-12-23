@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
 import type { Compromisso } from '../nucleo/tipos';
 import type { Coisa, Tipo } from '../salas/catalogo';
-import { diz, feitas, proxima, VAZIA, type Atende, type Casa } from './passos';
+import { pal } from '../areas/palavras.svelte';
+import { diz, ETAPAS, feitas, proxima, VAZIA, type Atende, type Casa } from './passos';
 
 const atende = (ativo = true): Atende => ({ id: 'a', nome: 'Dra. Marina Falcão', curto: 'Dra. Marina', conselho: null, sala_id: null, ativo, versao: 1, horarios_futuros: 0, usuario: null, tipos: [], expediente: [] });
 const tipo = (preco: number | null = 40000, ativo = true): Tipo => ({ id: 'p', nome: 'Consulta', ordem: 1, duracao_min: 45, cor: null, preparo: null, preco, retorno_dias: null, online: false, profissionais: [], ativo, versao: 1 });
@@ -40,4 +41,13 @@ it('a linha do passo diz o que há ou o que falta', () => {
   expect(diz('dados', com({ dados: { versao: 1, faltam: { documento: ['cnpj', 'endereco'] } } }))).toBe('Falta CNPJ e endereço');
   expect(diz('precos', com({ tipos: [tipo()] })).replace(/\s/g, ' ')).toBe('Consulta por R$ 400');
   expect(diz('pacientes', com({ pacientes: 50, mais: true }))).toBe('Mais de 50 pacientes na clínica');
+});
+it('quem atende sozinha lê o próprio registro e o próprio horário, sem sala nem equipe', () => {
+  const nomes = () => ETAPAS.map((e) => e.t);
+  expect(nomes()).toContain('Salas e horário');
+  pal.sozinho = true;
+  expect(nomes()).toEqual(['Dados da clínica', 'O seu horário', 'O seu registro', 'O que se atende, e o preço', 'Trazer os pacientes', 'O primeiro horário']);
+  expect(diz('salas', com({ horarios, salas: [sala(2)] }))).toBe('Segunda a sexta');
+  expect(diz('equipe', com({ atendem: [{ ...atende(), conselho: 'CRN 12345 SP' }] }))).toBe('CRN 12345 SP');
+  pal.sozinho = false;
 });

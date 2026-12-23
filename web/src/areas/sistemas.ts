@@ -20,6 +20,8 @@ export interface Sistema {
   nome: string;
   /** Como a profissão chama o encontro. As duas palavras são femininas: o artigo serve para as duas. */
   ato: 'consulta' | 'sessão';
+  /** O conselho de quem atende. Sem ele, a profissão não tem um. */
+  conselho?: string;
   /** O que a consulta tem dentro, em ordem. A primeira é sempre onde se escreve. */
   partes: Parte[];
   /** As telas do dia, em ordem. O dinheiro e a gestão vêm depois, iguais para todas. */
@@ -43,18 +45,18 @@ const DE_SESSAO = ['agenda', 'atendimento', 'pacientes', 'tratamentos', ...FIM];
 
 export const SISTEMAS: Record<AreaId, Sistema> = {
   medica: {
-    id: 'medica', nome: 'Clínica médica', ato: 'consulta', corpo: true, alergia: true, receita: true,
+    id: 'medica', nome: 'Clínica médica', ato: 'consulta', conselho: 'CRM', corpo: true, alergia: true, receita: true,
     partes: [{ id: 'texto', nome: 'Evolução' }],
     menu: ['agenda', 'atendimento', 'pacientes', 'receita', 'infusao', 'vacinas', ...FIM],
   },
   odonto: {
-    id: 'odonto', nome: 'Odontologia', ato: 'consulta', alergia: true, receita: true,
+    id: 'odonto', nome: 'Odontologia', ato: 'consulta', conselho: 'CRO', alergia: true, receita: true,
     partes: [{ id: 'texto', nome: 'Evolução' }, { id: 'boca', nome: 'Boca e plano', modulo: 'arcada_3d', largo: true }],
     menu: ['agenda', 'atendimento', 'arcada', 'pacientes', 'orcamentos', 'receita', ...FIM],
     nomes: { arcada: 'Boca em 3D' },
   },
   nutricao: {
-    id: 'nutricao', nome: 'Nutrição', ato: 'consulta', alergia: true,
+    id: 'nutricao', nome: 'Nutrição', ato: 'consulta', conselho: 'CRN', alergia: true,
     partes: [
       { id: 'texto', nome: 'Conversa' },
       { id: 'medidas', nome: 'Medidas', modulo: 'modelos_especialidade', fichas: ['antropometria'], largo: true },
@@ -68,7 +70,7 @@ export const SISTEMAS: Record<AreaId, Sistema> = {
     nomes: { plano: 'Planos e receitas' },
   },
   veterinaria: {
-    id: 'veterinaria', nome: 'Veterinária', ato: 'consulta', alergia: true, receita: true,
+    id: 'veterinaria', nome: 'Veterinária', ato: 'consulta', conselho: 'CRMV', alergia: true, receita: true,
     partes: [
       { id: 'texto', nome: 'Consulta' },
       { id: 'exame', nome: 'Exame e peso', modulo: 'modelos_especialidade', fichas: ['sinais_animal'] },
@@ -83,7 +85,7 @@ export const SISTEMAS: Record<AreaId, Sistema> = {
     nomes: { vacinas: 'Prevenção' },
   },
   psicologia: {
-    id: 'psicologia', nome: 'Psicologia', ato: 'sessão',
+    id: 'psicologia', nome: 'Psicologia', ato: 'sessão', conselho: 'CRP',
     partes: [
       { id: 'texto', nome: 'Sessão' },
       { id: 'sigilosa', nome: 'Só você lê', modulo: 'nota_sigilosa' },
@@ -96,22 +98,22 @@ export const SISTEMAS: Record<AreaId, Sistema> = {
     menu: DE_SESSAO, nomes: { atendimento: 'Sessões', tratamentos: 'Acompanhamentos' },
   },
   fisioterapia: {
-    id: 'fisioterapia', nome: 'Fisioterapia', ato: 'sessão', corpo: true,
+    id: 'fisioterapia', nome: 'Fisioterapia', ato: 'sessão', conselho: 'CREFITO', corpo: true,
     partes: [{ id: 'texto', nome: 'Sessão' }, { id: 'exame', nome: 'Dor e movimento', modulo: 'modelos_especialidade', fichas: ['dor_e_movimento'] }, FOTOS, CASA, TRATA],
     menu: DE_SESSAO, nomes: { atendimento: 'Sessões' },
   },
   fono: {
-    id: 'fono', nome: 'Fonoaudiologia', ato: 'sessão',
+    id: 'fono', nome: 'Fonoaudiologia', ato: 'sessão', conselho: 'CREFONO',
     partes: [{ id: 'texto', nome: 'Sessão' }, { id: 'exame', nome: 'Fala e deglutição', modulo: 'modelos_especialidade', fichas: ['fala_e_degluticao'] }, CASA, TRATA],
     menu: DE_SESSAO, nomes: { atendimento: 'Sessões' },
   },
   terapia_ocupacional: {
-    id: 'terapia_ocupacional', nome: 'Terapia ocupacional', ato: 'sessão',
+    id: 'terapia_ocupacional', nome: 'Terapia ocupacional', ato: 'sessão', conselho: 'CREFITO',
     partes: [{ id: 'texto', nome: 'Sessão' }, { id: 'exame', nome: 'Atividades do dia', modulo: 'modelos_especialidade', fichas: ['atividades_do_dia'] }, CASA, TRATA],
     menu: DE_SESSAO, nomes: { atendimento: 'Sessões' },
   },
   estetica: {
-    id: 'estetica', nome: 'Estética', ato: 'sessão', alergia: true, receita: true,
+    id: 'estetica', nome: 'Estética', ato: 'sessão', conselho: 'CRBM', alergia: true, receita: true,
     partes: [
       { id: 'texto', nome: 'Sessão' },
       { id: 'mapa', nome: 'Mapa de aplicação', modulo: 'mapa_aplicacao', largo: true },

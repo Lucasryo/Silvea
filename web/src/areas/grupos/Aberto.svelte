@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { cubicOut } from 'svelte/easing';
   import { prefersReducedMotion } from 'svelte/motion';
   import { crossfade, fade } from 'svelte/transition';
@@ -17,6 +17,7 @@
   import { naLinha } from '../../pecas/novas/linha';
   import Osso from '../../pecas/novas/Osso.svelte';
   import Tabela from '../../pecas/novas/Tabela.svelte';
+  import { desfazVez } from '../nutricao/volta';
   import { escreve } from '../numero';
   import { faltaOuFaz } from '../tempo';
   import { ultimos } from './feitos';
@@ -49,6 +50,9 @@
     void busca();
     return vigia(['grupo', 'avaliacao', 'plano_alimentar'], () => void busca());
   });
+  $effect(() => {
+    if (desfazVez()) untrack(() => void busca());
+  });
   const t = $derived(tabua(g?.pessoas ?? []));
   const ativo = $derived(g?.situacao === 'ativo');
   const dura = $derived(prefersReducedMotion.current ? 0 : 380);
@@ -71,7 +75,7 @@
 </script>
 
 {#if g && fazer === 'dia'}{#await import('./Dia.svelte') then { default: Dia }}<Dia g={g!} {so} onmediu={(p) => (g = { ...g!, pessoas: g!.pessoas.map((x) => (x.paciente.id === p.paciente.id ? p : x)) })} onfim={volta} onplano={() => abre('turma')} />{/await}
-{:else if g && fazer === 'turma'}{#await import('./Turma.svelte') then { default: Turma }}<Turma g={g!} {so} onfim={volta} onmede={(l) => abre('dia', l)} />{/await}
+{:else if g && fazer === 'turma'}{#await import('./Turma.svelte') then { default: Turma }}<Turma g={g!} {so} onfim={volta} onfez={busca} onmede={(l) => abre('dia', l)} />{/await}
 {:else}
   <Faixa>
     <button class="bt solto volta" onclick={() => rota.vai('/grupos')}><Icone nome="esq" />Grupos</button>

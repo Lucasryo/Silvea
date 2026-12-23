@@ -61,7 +61,7 @@
   {#snippet children(fecha)}
     {#if pronta}
       <div class="pilha">
-        <Convite nome={nome.trim()} {slug} responsavel={responsavel.trim()} email={email.trim()} {senha} />
+        <Convite {jeito} nome={nome.trim()} {slug} responsavel={responsavel.trim()} email={email.trim()} {senha} />
         {#if fora.length}<p class="fora">O plano não leva {recursos(fora)}. Dá para liberar na ficha dela, em Recursos.</p>{/if}
         {#if !senha}<p class="apoio">Alguém dessa clínica já entrou e tem a própria senha.</p>{/if}
         <button class="bt solto todo" onclick={fecha}>Já mandei</button>
@@ -79,7 +79,7 @@
           {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
           <button class="bt tinta todo" disabled={indo || !slug || !plano}>Criar a clínica</button>
         </form>
-        <aside><Convite nome={nome.trim()} {slug} responsavel={responsavel.trim()} email={email.trim()} senha={null} /></aside>
+        <aside><Convite {jeito} nome={nome.trim()} {slug} responsavel={responsavel.trim()} email={email.trim()} senha={null} /></aside>
       </div>
     {/if}
   {/snippet}

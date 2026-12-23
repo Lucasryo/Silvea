@@ -13,6 +13,7 @@
   import Escore from './Escore.svelte';
   import { arruma, type Etiqueta } from './etiquetas';
   import PopAchado from './PopAchado.svelte';
+  import Regua from './Regua.svelte';
 
   interface Props {
     especie: string;
@@ -102,7 +103,7 @@
     cena?.inteiro();
     try {
       await cena?.camada(c);
-      if (camada === c) corte = c === 'orgaos' ? 0.29 : c === 'ossos' ? ABERTO : FECHADO;
+      if (camada === c) corte = c === 'orgaos' ? 0.3 : c === 'ossos' ? ABERTO : FECHADO;
     } catch {
       falhou = 'Esta parte não veio. Confira a internet e toque de novo.';
     }
@@ -165,7 +166,7 @@
     const h = cena.tela.clientHeight;
     pega = muda && camada === 'corpo' && !pop && cena.inteiroAgora ? cena.pega() : null;
     bolas = camada === 'pontos' ? PONTOS[esp].map((p) => ({ k: p.k, nome: p.nome, ...(cena!.naTela(p.p) ?? { x: -99, y: 0, frente: false }) })) : [];
-    const l = pop || camada === 'pontos' ? [] : achados.flatMap((m) => { const p = pontoDe(m); const t = p && cena!.naTela(p); return t ? [{ id: m.id, nome: alta(m.regiao), tipo: m.forca !== null && ehDor(m) ? `Dor ${m.forca}` : (m.tipo ?? ''), px: t.x, py: t.y, frente: t.frente }] : []; });
+    const l = pop || orgao || camada === 'pontos' ? [] : achados.flatMap((m) => { const p = pontoDe(m); const t = p && cena!.naTela(p); return t ? [{ id: m.id, nome: alta(m.regiao), tipo: m.forca !== null && ehDor(m) ? `Dor ${m.forca}` : (m.tipo ?? ''), px: t.x, py: t.y, frente: t.frente }] : []; });
     if (l.length || etiquetas.length) etiquetas = arruma(l, w, h);
   }
 
@@ -210,7 +211,7 @@
   {#if l.length}<ul class="escritos" aria-label="Achados">{#each l as m (m.id)}<li><button onclick={() => abreMarca(m.id)}>{fraseDoAchado(m)}</button></li>{/each}</ul>{/if}
 {/snippet}
 {#snippet regua()}
-  {#if esp}<Escore {esp} {nota} {muda} onvive={(n) => (viva = n)} onpronto={anota} />{/if}
+  {#if esp}<Escore {esp} {nota} {muda} desenho={!sem3d} onvive={(n) => (viva = n)} onpronto={anota} />{/if}
 {/snippet}
 {#snippet palco(g: boolean)}
   <Segmento nome="O que ver" cheio opcoes={[{ v: 'corpo', t: 'Corpo' }, { v: 'orgaos', t: 'Órgãos' }, { v: 'ossos', t: 'Ossos' }, { v: 'pontos', t: 'Pontos' }]} valor={camada} onmuda={troca} />
@@ -246,7 +247,7 @@
       <div class="util" role="status"><h3>{util.nome}</h3><p>{util.texto}</p><p class="miudo">Fonte: {#each util.fontes as f, i (f.url)}{i ? ' e ' : ''}<a href={f.url} target="_blank" rel="noreferrer">{f.t}</a>{/each}.</p></div>
     {:else}<p class="apoio">Toque num ponto para ver onde é e como se faz.</p>{/if}
   {:else}
-    <label class="corte"><span>Corte</span><input type="range" min={FECHADO} max={ABERTO} step="0.01" value={corte} aria-valuetext="{Math.round(((corte - FECHADO) / (ABERTO - FECHADO)) * 100)}% aberto" oninput={(e) => { corte = Number(e.currentTarget.value); cena?.corte(corte); }} /></label>
+    <div class="corte"><span>Corte</span><Regua nome="Corte, da cauda à cabeça" diz="{Math.round(((corte - FECHADO) / (ABERTO - FECHADO)) * 100)}% aberto" min={FECHADO} max={ABERTO} passo={0.01} valor={corte} onvive={(n) => { corte = n; cena?.corte(n); }} /></div>
     {#if camada === 'orgaos'}
       <div class="fichas">{#each ORGAOS as o (o.k)}<button class={['ficha', { sim: orgao === o.k }]} aria-pressed={orgao === o.k} onpointerenter={() => cena?.espia(null, o.k)} onpointerleave={() => cena?.espia(null)} onclick={() => abreOrgao(o.k)}><i style:background="rgb({o.cor.map((v) => Math.round(v * 235)).join(',')})"></i>{o.nome}</button>{/each}</div>
       {#if orgao && !leitura}<button class="bt" onclick={(e) => nova({ regiao: orgaoDe(orgao)!.nome.toLowerCase(), lado: null }, origemDe(e))}>Marcar achado: {orgaoDe(orgao)!.nome.toLowerCase()}</button>{/if}
@@ -486,11 +487,6 @@
     gap: 14px;
     font-size: 13px;
     font-weight: 500;
-  }
-  .corte input {
-    height: var(--alvo);
-    margin: 0;
-    accent-color: var(--cor);
   }
   .util {
     display: grid;

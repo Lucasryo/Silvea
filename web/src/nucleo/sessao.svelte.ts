@@ -87,6 +87,7 @@ class Sessao {
     pal.bicho = this.sistema.id === 'veterinaria';
     pal.ato = this.sistema.ato;
     pal.sozinho = this.jeito === 'sozinho';
+    pal.conselho = this.sistema.conselho ?? '';
     this.veste(eu.clinica);
   }
   /** Com segundo fator ligado, a senha certa ainda não abre: volta o que falta. */

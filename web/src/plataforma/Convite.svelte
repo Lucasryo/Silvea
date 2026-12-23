@@ -1,9 +1,10 @@
 <script lang="ts">
+  import type { Jeito } from '../areas/sistemas';
   import { avisos } from '../nucleo/avisos.svelte';
   import { convite, linkDe } from './dados';
   /** O recado como a pessoa vai receber. Sem senha ainda, ele se forma enquanto o cadastro é preenchido. */
-  const { nome, slug, responsavel, email, senha }: { nome: string; slug: string; responsavel: string; email: string; senha: string | null } = $props();
-  const texto = $derived(convite({ nome: nome || 'clínica', responsavel: responsavel || 'Nome', endereco: linkDe(slug || 'endereco'), email: email || 'e-mail', senha: senha ?? 'aparece quando criar' }));
+  const { nome, slug, responsavel, email, senha, jeito }: { nome: string; slug: string; responsavel: string; email: string; senha: string | null; jeito?: Jeito | undefined } = $props();
+  const texto = $derived(convite({ nome: nome || 'clínica', responsavel: responsavel || 'Nome', endereco: linkDe(slug || 'endereco'), email: email || 'e-mail', senha: senha ?? 'aparece quando criar', jeito }));
   const copia = (): Promise<void> => navigator.clipboard.writeText(texto).then(() => avisos.mostra('Convite copiado. Mande só para a pessoa.'), () => avisos.ruim('O navegador não deixou copiar.'));
 </script>
 

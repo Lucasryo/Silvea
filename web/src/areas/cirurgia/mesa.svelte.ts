@@ -1,5 +1,6 @@
 import { vigia } from '../../dinheiro/fonte.svelte';
 import { ehErro, le, pede, recado, semConexao } from '../../nucleo/api';
+import { avisos } from '../../nucleo/avisos.svelte';
 import { espera } from '../../nucleo/espera';
 import { sessao } from '../../nucleo/sessao.svelte';
 import type { Id } from '../../nucleo/tipos';
@@ -9,6 +10,7 @@ import type { Checagem, Cirurgia, Parada, Ponto } from './regra';
 /** Uma cirurgia aberta: o que veio do servidor, o que ainda está subindo e o relógio de segundo em segundo. */
 export class Mesa {
   c = $state.raw<Cirurgia | null>(null);
+  /** Só o que impede de ler a ficha. Ação que não deu certo sai no recado da tela, perto de quem tocou. */
   erro = $state('');
   indo = $state(false);
   agora = $state(sessao.agora);
@@ -58,7 +60,6 @@ export class Mesa {
   /** Muda a ficha. Se outra pessoa mudou antes, lê de novo e repete: cada campo é de quem mexe nele. */
   async muda(corpo: Record<string, unknown>): Promise<boolean> {
     this.indo = true;
-    this.erro = '';
     try {
       try {
         this.c = await pede<Cirurgia>('PATCH', `/cirurgias/${this.id}`, { versao: this.c!.versao, ...corpo }, { repete: true });
@@ -69,7 +70,7 @@ export class Mesa {
       }
       return true;
     } catch (e) {
-      this.erro = recado(e);
+      avisos.ruim(recado(e));
       return false;
     } finally {
       this.indo = false;
@@ -102,7 +103,7 @@ export class Mesa {
         this.#t = setTimeout(() => void this.#sobe(), espera(this.#falhas++, 1500, 20_000));
       } else {
         this.#marcas = {};
-        this.erro = recado(e);
+        avisos.ruim(recado(e));
       }
     } finally {
       this.#subindo = false;
@@ -117,8 +118,9 @@ export class Mesa {
     try {
       await pede('DELETE', `/cirurgias/${this.id}/linha/${p.id}`);
       if (this.c) this.c = { ...this.c, linha: (this.c.linha ?? []).filter((x) => x.id !== p.id) };
+      avisos.mostra('Anotação tirada');
     } catch (e) {
-      this.erro = recado(e);
+      avisos.ruim(recado(e));
     }
   }
   fecha(): void {

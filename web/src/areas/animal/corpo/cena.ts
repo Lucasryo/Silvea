@@ -21,7 +21,7 @@ export interface Ouvinte {
 /** Onde o corte para: fora da cauda, na paleta e no focinho. */
 export const FECHADO = -0.9;
 export const ABERTO = 0.72;
-const CORTE: Record<Camada, number> = { corpo: FECHADO, pontos: FECHADO, orgaos: 0.29, ossos: ABERTO };
+const CORTE: Record<Camada, number> = { corpo: FECHADO, pontos: FECHADO, orgaos: 0.3, ossos: ABERTO };
 const GIRO: Record<Vista, [number, number]> = { esquerdo: [-1.2, 0.1], direito: [1.2, 0.1], frente: [-0.12, 0.08], cima: [-Math.PI / 2, 1.42] };
 const T = Math.tan(0.21);
 const UNI = ['uP', 'uM', 'uS', 'uI', 'uN', 'uH', 'uT', 'uTipo', 'uSel', 'uApaga', 'uCor', 'uVe', 'uCorte', 'uFundo', 'uGato'] as const;
@@ -206,6 +206,8 @@ export class Cena {
     this.#escolhida = this.#orgao = null;
     this.#focoA = this.#meio;
     this.#zA = 1;
+    // Quem viu de baixo volta à altura do olho.
+    this.#incA = Math.max(0.1, this.#incA);
     this.acorda();
   }
   zoom(f: number): void {
@@ -404,7 +406,7 @@ export class Cena {
     this.#meio = [0, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2];
     if (this.#zA === 1) this.#focoA = this.#meio;
     // O animal inteiro cabe em qualquer giro: o comprimento manda na coluna estreita, a altura na larga.
-    this.#longe = Math.max(((hi[1] - lo[1]) / 2) * 1.22, (((hi[2] - lo[2]) / 2) * 1.06) / (w / h)) / T + 0.12;
+    this.#longe = Math.max(((hi[1] - lo[1]) / 2) * 1.22, (((hi[2] - lo[2]) / 2) * 1.13) / (w / h)) / T + 0.12;
     this.#g += (this.#gA - this.#g) * k;
     this.#inc += (this.#incA - this.#inc) * k;
     this.#z += (this.#zA - this.#z) * k;
@@ -441,6 +443,20 @@ export class Cena {
     if (this.#hov) this.#hp = this.#hov;
     gl.uniform4f(u.uH, ...this.#hp, 0.008 + 0.04 * this.#hv);
 
+    // A sombra no chão é o próprio animal achatado: o tom mais forte vence, e onde o pé pisa fica mais escuro.
+    if (this.#inc > 0.02) {
+      gl.uniform1f(u.uFundo, 2);
+      gl.disable(gl.CULL_FACE);
+      gl.disable(gl.DEPTH_TEST);
+      gl.blendEquation(gl.MAX);
+      gl.bindVertexArray(pele.vao);
+      gl.uniformMatrix4fv(u.uM, false, mul(M, new Float32Array([1, 0, 0, 0, -0.12, 0, -0.16, 0, 0, 0, 1, 0, 0, lo[1], 0, 1])));
+      gl.drawElements(gl.TRIANGLES, pele.n, gl.UNSIGNED_INT, 0);
+      gl.blendEquation(gl.FUNC_ADD);
+      gl.enable(gl.DEPTH_TEST);
+      gl.enable(gl.CULL_FACE);
+      gl.uniform1f(u.uFundo, 0);
+    }
     const bota = (nome: string, tipo: number, cor: Ponto, apaga = 0, mat: M4 = M): void => {
       const m = this.#naPlaca(nome, tipo);
       if (!m) return;
@@ -478,8 +494,8 @@ export class Cena {
       }
       bota('ossos', 1, [1, 1, 1], orgaos ? 0.93 : 0);
     }
-    bota('nariz', 3, [0.17, 0.14, 0.14]);
-    bota('olhos', 3, this.#esp === 'gato' ? [0.42, 0.36, 0.14] : [0.22, 0.13, 0.08]);
+    bota('nariz', 3, this.#esp === 'gato' ? [0.66, 0.44, 0.41] : [0.17, 0.14, 0.14]);
+    bota('olhos', 4, this.#esp === 'gato' ? [0.86, 0.62, 0.2] : [0.22, 0.13, 0.08]);
     // Primeiro só a profundidade do que está fechado, depois a cor: o pelo não mostra o lado de trás dele mesmo.
     gl.uniform1f(u.uTipo, 0);
     gl.uniform3fv(u.uCor, PELO[this.#esp]);

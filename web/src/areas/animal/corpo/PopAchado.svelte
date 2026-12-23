@@ -2,6 +2,7 @@
   import type { Origem } from '../../../pecas/lugar';
   import Pop from '../../../pecas/Pop.svelte';
   import { centimetros, ehDor, escreveTipo, fraseDoAchado, leTipo, QUANTO, TIPOS, type Achado } from './dados';
+  import Regua from './Regua.svelte';
 
   /** O achado num ponto do animal: o que é, quanto é, desde quando. */
   interface Props { m: Achado; nova: boolean; par: boolean; de: Origem; leitura: boolean; onmuda: (m: Achado) => void; onfecha: () => void; onguarda: (m: Achado) => void; ontira: (m: Achado) => void }
@@ -38,7 +39,7 @@
         {#each TIPOS as t (t.k)}<button type="button" class={{ sim: lido.k === t.k }} aria-pressed={lido.k === t.k} disabled={leitura} onclick={() => escolhe(t.k)}>{t.nome}</button>{/each}
       </div>
       {#if tipo?.mais === 'dor' && ehDor(m)}
-        <label class="regua"><span>Dor, de 0 a 10</span><output>{m.forca ?? 0}</output><input type="range" min="0" max="10" step="1" disabled={leitura} value={m.forca ?? 0} oninput={(e) => onmuda({ ...m, forca: Number(e.currentTarget.value) })} style:--v="{(m.forca ?? 0) * 10}%" /></label>
+        <div class="regua"><span>Dor, de 0 a 10</span><output>{m.forca ?? 0}</output><div class="toda"><Regua nome="Dor, de 0 a 10" min={0} max={10} valor={m.forca ?? 0} parada={leitura} onvive={(n) => onmuda({ ...m, forca: n })} /></div></div>
       {:else if tipo?.mais === 'tamanho'}
         <label class="campo"><span>Tamanho, em centímetros</span><input class="entrada" inputmode="decimal" placeholder="2,5" maxlength="5" readonly={leitura} value={cm} aria-invalid={torto} oninput={(e) => mede(e.currentTarget.value)} /></label>
         {#if torto}<p class="erro">Escreva um número de 0,1 a 60. Exemplo: 2,5.</p>{/if}
@@ -95,11 +96,7 @@
     color: var(--tinta);
     font-variant-numeric: tabular-nums;
   }
-  .regua input {
+  .toda {
     grid-column: 1 / -1;
-    width: 100%;
-    height: var(--alvo);
-    margin: 0;
-    accent-color: var(--cor);
   }
 </style>

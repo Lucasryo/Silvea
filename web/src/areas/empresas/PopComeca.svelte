@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { le, recado } from '../../nucleo/api';
   import { uuid7 } from '../../nucleo/id';
   import { rota } from '../../nucleo/rota.svelte';
@@ -22,13 +22,17 @@
   let dia = $state(sessao.hoje);
   let erro = $state('');
   let indo = $state(false);
+  let botao = $state<HTMLButtonElement>();
   const id = uuid7();
   onMount(() => {
     le<{ itens: Roteiro[] }>('/empresas/roteiros').then(
       (r) => {
         l = r.itens;
         lembraRoteiros(l);
+        const vazio = !qual;
         qual ||= roteiroDe(l, e.tipo)?.id ?? (l.length === 1 ? l[0]!.id : '');
+        // O botão nasceu apagado na primeira vez: agora que dá, o Enter já começa.
+        if (vazio) void tick().then(() => botao?.focus());
       },
       (x: unknown) => (erro = l ? '' : recado(x)),
     );
@@ -58,7 +62,7 @@
     {:else if !erro}<Osso n={3} alto={52} />{/if}
     {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
   </div>
-  {#snippet pe(fecha)}<button class="bt tinta" data-foco disabled={!r || indo} onclick={() => vai(fecha)}>Começar</button>{/snippet}
+  {#snippet pe(fecha)}<button bind:this={botao} class="bt tinta" data-foco disabled={!r || indo} onclick={() => vai(fecha)}>Começar</button>{/snippet}
 </Pop>
 
 <style>

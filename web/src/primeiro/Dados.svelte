@@ -2,6 +2,7 @@
   import { cep, cnpj, numaLinha, type FichaBase, type Valores } from '../cadastro/campos';
   import { leEndereco } from '../cadastro/endereco';
   import { grava } from '../cadastro/grava';
+  import { pal } from '../areas/palavras.svelte';
   import { recado } from '../nucleo/api';
   import { telefone } from '../pacientes/diz';
 
@@ -49,8 +50,8 @@
     <div id="partes" class="partes" aria-live="polite">{#if mudouLugar && v.lugar.trim()}{#each PARTES.filter(([k]) => e[k]) as [k, t] (k)}<span class="surge"><small>{t}</small>{k === 'cep' ? cep(e[k]!) : e[k]}</span>{/each}{:else if !v.lugar}<small>Escreva ou cole numa linha só. Eu separo as partes.</small>{/if}</div></div>
   <div class="par"><label class="campo"><span>CNPJ</span><input class="entrada" inputmode="numeric" maxlength="18" autocomplete="off" placeholder="00.000.000/0000-00" value={v.cnpj} oninput={(x) => (v.cnpj = x.currentTarget.value = cnpj(x.currentTarget.value))} /></label>
     <label class="campo"><span>Telefone</span><input class="entrada" type="tel" maxlength="16" autocomplete="off" placeholder="(11) 90000-0000" value={v.telefone} oninput={(x) => (v.telefone = x.currentTarget.value = telefone(x.currentTarget.value))} /></label></div>
-  <div class="par"><label class="campo"><span>Responsável técnico</span><input class="entrada" maxlength="160" autocomplete="off" bind:value={v.tecnico} /></label>
-    <label class="campo"><span>Registro dessa pessoa</span><input class="entrada" maxlength="40" autocomplete="off" placeholder="CRM 000000 SP" bind:value={v.registro} /></label></div>
+  <div class="par"><label class="campo"><span>{pal.sozinho ? 'O seu nome, como sai no papel' : 'Responsável técnico'}</span><input class="entrada" maxlength="160" autocomplete="off" bind:value={v.tecnico} /></label>
+    <label class="campo"><span>{pal.sozinho ? 'O seu registro' : 'Registro dessa pessoa'}</span><input class="entrada" maxlength="40" autocomplete="off" placeholder={pal.conselho && `${pal.conselho} 000000 SP`} bind:value={v.registro} /></label></div>
   {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
   <div class="pe"><button class="bt tinta grande" disabled={indo}>Guardar e seguir</button></div>
 </form>

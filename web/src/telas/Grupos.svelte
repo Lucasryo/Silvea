@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
+  import { desfazVez } from '../areas/nutricao/volta';
   import type { Grupo } from '../areas/grupos/tipos';
   import { vigia } from '../dinheiro/fonte.svelte';
   import { le, recado } from '../nucleo/api';
@@ -30,7 +31,8 @@
     }
   }
   $effect(() => {
-    if (!id) void busca();
+    void desfazVez();
+    if (!id) untrack(() => void busca());
   });
   onMount(() => vigia(['grupo'], () => void (id || busca())));
   const vistos = $derived((l ?? []).filter((g) => g.situacao === quais));

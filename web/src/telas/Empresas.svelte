@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { esperando } from '../areas/empresas/cofre';
   import Prazos from '../areas/empresas/Prazos.svelte';
   import { emOrdem, pct } from '../areas/empresas/regra';
   import { TIPOS, type Empresa, type Pendencia } from '../areas/empresas/tipos';
+  import { desfazVez } from '../areas/nutricao/volta';
   import { faltaOuFaz } from '../areas/tempo';
   import { vigia } from '../dinheiro/fonte.svelte';
   import { busca as com, le, recado } from '../nucleo/api';
@@ -45,7 +46,8 @@
     paradas = esperando();
   }
   $effect(() => {
-    if (!id) void busca();
+    void desfazVez();
+    if (!id) untrack(() => void busca());
   });
   onMount(() => {
     // Na cozinha pode não haver rede: o que a visita usa já desce agora, com a lista na tela.

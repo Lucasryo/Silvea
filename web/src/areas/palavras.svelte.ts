@@ -12,6 +12,8 @@ class Fala {
   ato = $state<'consulta' | 'sessão'>('consulta');
   /** Quem atende sem recepção não tem ninguém "na recepção": a pessoa está esperando. */
   sozinho = $state(false);
+  /** A sigla do conselho da profissão. Vazia quando ela não tem um. */
+  conselho = $state('CRM');
   #p = $derived(this.bicho ? BICHO : GENTE);
   get espera(): string { return this.sozinho ? 'esperando' : 'na recepção'; }
   get Espera(): string { return grande(this.espera); }

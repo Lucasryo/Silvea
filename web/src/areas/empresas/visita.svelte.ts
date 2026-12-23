@@ -65,12 +65,18 @@ export class Vistoria {
       else this.#recebe(v, null);
       void this.#deAntes();
     } catch (e) {
-      if (ehErro(e, 'nao_encontrado')) {
-        this.v = null;
-        this.erro = 'Esta visita não existe mais. Ela pode ter sido apagada em outro aparelho.';
-      } else if (!g) this.erro = recado(e);
+      if (ehErro(e, 'nao_encontrado')) this.#sumiu();
+      else if (!g) this.erro = recado(e);
       else if (g.meu) this.#fila!.poe(this.#agora());
     }
+  }
+  /** Apagada em outro aparelho, ou desfeita logo depois de começar: não há onde guardar, e insistir seria mentir. */
+  #sumiu(): void {
+    this.#fila?.encerra();
+    this.#fila = null;
+    esquece(this.id);
+    this.v = null;
+    this.erro = 'Esta visita não existe mais. Ela foi apagada ou desfeita.';
   }
   #poe(e: Escrito): void {
     this.dia = e.dia;
@@ -94,6 +100,7 @@ export class Vistoria {
       manda: (e) => this.#manda(e),
       entende: (e) => (ehErro(e, 'versao_antiga', 'ja_fechada') ? 'conflito' : e instanceof ErroApi && (e.status === 0 || e.status === 401 || e.status >= 500) ? 'repete' : 'recusado'),
       muda: (s, e) => {
+        if (s === 'recusado' && ehErro(e, 'nao_encontrado')) return this.#sumiu();
         this.estado = s;
         this.recusa = s === 'recusado' ? recado(e) : '';
         if (s === 'conflito') void this.#confere();
