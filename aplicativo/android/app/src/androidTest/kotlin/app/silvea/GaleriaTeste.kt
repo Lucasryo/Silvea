@@ -55,6 +55,9 @@ class GaleriaTeste {
         // Pop-out aberto tem de caber na tela: escurecer o fundo sem mostrar o cartão já passou uma vez.
         val fora = pergunta("[...document.querySelectorAll('dialog[open] .carta-pop')].filter((c) => { const r = c.getBoundingClientRect(); return r.height < 60 || r.top < -1 || r.bottom > innerHeight + 1 }).length")
         if (fora.isNotEmpty() && fora != "0") faltou += "$quem: $nome abriu fora da tela"
+        // Página mais larga que a tela empurra a barra de baixo para fora.
+        val larga = pergunta("(() => { const p = document.scrollingElement.scrollWidth - document.documentElement.clientWidth, b = document.querySelector('.barra')?.getBoundingClientRect().bottom ?? 0; return p > 1 || b > visualViewport.height + 2 ? 'sobra ' + p + ', barra em ' + Math.round(b) + ' de ' + Math.round(visualViewport.height) : '' })()")
+        if (larga.isNotEmpty()) faltou += "$quem: $nome, $larga"
         celular.executeShellCommand("screencap -p /data/local/tmp/passos/$quem-%02d-${nome.replace(' ', '-')}.png".format(++n))
     }
 

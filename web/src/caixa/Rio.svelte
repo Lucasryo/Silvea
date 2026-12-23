@@ -13,7 +13,8 @@
    * e o leitor de tela ouve o dia inteiro em palavras.
    */
   const { v, dia, onmuda }: { v: DiaDoRio[]; dia: Dia; onmuda: (d: Dia) => void } = $props();
-  let w = $state(900);
+  /** Zero até a tela medir: desenhar antes disso, largo demais, empurrava a página inteira no celular. */
+  let w = $state(0);
   const id = $props.id();
   const AGUA = 104;
   const EIXO = 142;
@@ -37,7 +38,7 @@
   let nasceu = false;
   $effect(() => {
     void boia.set({ x: x(i), y: y(c.acumulado) }, { duration: nasceu && !prefersReducedMotion.current ? 260 : 0 });
-    nasceu = true;
+    nasceu = w > 0;
   });
   const diz = $derived.by(() => {
     const p = [c.entrou && `entrou ${reais(c.entrou)}`, c.saiu && `saiu ${reais(c.saiu)}`, c.a_entrar && `falta entrar ${reais(c.a_entrar)}`, c.a_sair && `falta sair ${reais(c.a_sair)}`].filter(Boolean);
@@ -58,13 +59,12 @@
   const meio = $derived(Math.max(88, Math.min(w - 88, boia.current.x)));
 </script>
 
-<!-- Antes de a tela montar a medida é zero, e desenho sem largura fica torto até o próximo ajuste. -->
-<div class="rio" bind:clientWidth={() => w, (x) => { if (x) w = x; }}>
+<div class="rio" bind:clientWidth={w}>
   <div
     class="toque" role="slider" tabindex="0" aria-label="Dia do mês" aria-valuemin={1} aria-valuemax={v.length} aria-valuenow={i + 1} aria-valuetext={diz} onkeydown={anda}
     onpointerdown={(e) => { puxa = true; e.currentTarget.setPointerCapture(e.pointerId); toca(e); }} onpointermove={(e) => puxa && toca(e)} onpointerup={() => (puxa = false)} onpointercancel={() => (puxa = false)}
   >
-    <svg width={w} height="196" aria-hidden="true">
+    {#if w}<svg width={w} height="196" aria-hidden="true">
       <defs>
         <pattern id="{id}p" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="var(--suave)" /><rect width="3" height="7" fill="color-mix(in srgb, var(--cor) 24%, #fff)" /></pattern>
         <pattern id="{id}s" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#fff" /><rect width="2.5" height="6" fill="var(--tinta-3)" /></pattern>
@@ -94,7 +94,7 @@
       {#if corte > 0 && corte < v.length}<line x1={passo * corte} x2={passo * corte} y1="26" y2="172" stroke="var(--tinta)" stroke-width="1" stroke-dasharray="3 4" />{/if}
       <path class="gota" transform="translate({boia.current.x} {boia.current.y - 3}) rotate(-45)" d="M-7 -7H4A7 7 0 1 1 -7 4Z" />
     </svg>
-    <span class="diz" style:left="{meio}px" aria-hidden="true"><b>{comSinal(c.acumulado).replace('+ ', '')}</b> {c.dia === sessao.hoje ? 'até hoje' : c.previsto ? `previsto em ${diaCurto(c.dia)}` : `até ${diaCurto(c.dia)}`}</span>
+    <span class="diz" style:left="{meio}px" aria-hidden="true"><b>{comSinal(c.acumulado).replace('+ ', '')}</b> {c.dia === sessao.hoje ? 'até hoje' : c.previsto ? `previsto em ${diaCurto(c.dia)}` : `até ${diaCurto(c.dia)}`}</span>{/if}
   </div>
   <p class="so-leitor">{alta(diz)}</p>
 </div>

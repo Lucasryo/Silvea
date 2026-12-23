@@ -24,6 +24,8 @@
     extras?: { nome: string; faz: () => void }[];
   }
   const { q, de, frases, prontas, selecao, temTexto, onfecha, onmodelo, onfrase, onmudou, extras = [] }: Props = $props();
+  /** No dedo, o teclado subiria sozinho e taparia a lista: a busca espera o toque. */
+  const dedo = matchMedia('(pointer: coarse)').matches;
   let vendo = $state(0);
   let busca = $state('');
   let novo = $state('');
@@ -78,7 +80,7 @@
             <div class="linha"><input class="entrada cresce" aria-label="Nome curto da frase" placeholder="Nome curto" maxlength="30" bind:value={novo} data-foco /><button class="bt tinta" disabled={atalho.length < 2}>Guardar</button></div>
           </form>
         {/if}
-        <input class="entrada" type="search" aria-label="Achar frase" placeholder="Achar frase" bind:value={busca} data-foco={selecao ? undefined : true} />
+        <input class="entrada" type="search" aria-label="Achar frase" placeholder="Achar frase" bind:value={busca} data-foco={selecao || dedo ? undefined : true} />
         {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
         <ul class="frs">
           {#each achadas as f, i (f.atalho)}

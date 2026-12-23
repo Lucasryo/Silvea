@@ -53,7 +53,8 @@ jobs:
       # O caminho roda sempre. As fotos de cada pessoa em cada tipo de clínica, só quando o commit pede.
       matrix:
         parte: >-
-          ${{ fromJSON('["nico@", "nara@", "lia@"]') }}
+          ${{ fromJSON(contains(github.event.head_commit.message, '[galeria]')
+          && '["caminho", "@lumiar", "@(aroeira|horta)", "@(ipe|quintal)", "@(vertice|alva)", "aparelho"]' || '["caminho"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     services:
@@ -65,7 +66,7 @@ jobs:
           --health-cmd "pg_isready -U silvea_admin -d postgres" --health-interval 2s --health-timeout 3s --health-retries 15
     env:
       CARGO_INCREMENTAL: 0
-      GPU: ${{ matrix.parte == 'lia@' && 'swangle_indirect' || 'swiftshader_indirect' }}
+      GPU: swangle_indirect
       SILVEA_BANCO: postgres://silvea_admin:dev@localhost/postgres
       SILVEA_COOKIE_SEGURO: "false"
       SILVEA_DOMINIO: localhost

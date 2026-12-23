@@ -21,7 +21,6 @@
   import Logo from './pecas/Logo.svelte';
   import Icone from './pecas/Icone.svelte';
   import { origemDe, type Origem } from './pecas/lugar';
-  import NovoPaciente from './pecas/NovoPaciente.svelte';
   import Pop from './pecas/Pop.svelte';
   import Rosto from './pecas/Rosto.svelte';
   import Vazio from './pecas/Vazio.svelte';
@@ -221,10 +220,10 @@
 {:else if pop?.q === 'perfil'}
   <Perfil {eu} de={pop.de} onfecha={() => pop?.q === 'perfil' && (pop = null)} oninstala={() => abre('instalar')} />
 {:else if pop?.q === 'instalar'}{const de = $derived(pop.de)}{#await import('./menu/Instalar.svelte') then { default: Instalar }}<Instalar {de} onfecha={() => (pop = null)} />{/await}
-{:else if pop?.q === 'ficha'}
-  <Pop titulo="Ficha nova" sub="O nome já basta para começar." tipo="centro" largura={440} de={pop.de} onfecha={() => (pop = null)}>
+{:else if pop?.q === 'ficha'}{const de = $derived(pop.de)}{#await import('./pecas/NovoPaciente.svelte') then { default: NovoPaciente }}
+  <Pop titulo="Ficha nova" sub="O nome já basta para começar." tipo="centro" largura={440} {de} onfecha={() => (pop = null)}>
     {#snippet children(fecha)}<NovoPaciente onpronto={(p) => { fecha(); rota.vai(`/pacientes/${p.id}`); }} />{/snippet}
-  </Pop>
+  </Pop>{/await}
 {:else if pop?.q === 'agenda'}{const de = $derived(pop.de)}{#await import('./agenda/PopPapel.svelte') then { default: PopPapel }}<PopPapel {de} onfecha={() => (pop = null)} />{/await}
 {:else if pop?.q === 'fichas'}{const de = $derived(pop.de)}{#await import('./pacientes/PopFichas.svelte') then { default: PopFichas }}<PopFichas {de} onfecha={() => (pop = null)} />{/await}
 {:else if pop?.q === 'criar'}
