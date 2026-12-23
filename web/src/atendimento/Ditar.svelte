@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
+  import { noAndroid } from '../nucleo/noapp';
   import { voz } from './voz.svelte';
 
   /** Um botão que ouve. Enquanto ouve, a dica do que dá para falar fica no lugar das outras ferramentas. */
@@ -34,7 +35,7 @@
 
 {#if voz.estado === 'avisa'}
   <div class="avisa surge" role="group" aria-label="Antes de ditar">
-    <p>O som vai para o serviço de voz do seu navegador e volta como texto. A Silvea não guarda o som.</p>
+    <p>O som vai para o serviço de voz do seu {noAndroid ? 'celular' : 'navegador'} e volta como texto. A Silvea não guarda o som.</p>
     <!-- svelte-ignore a11y_autofocus -->
     <button class="bt tinta" autofocus onclick={aceita}>Entendi, ditar</button>
     <button class="bt solto" onclick={() => voz.para()}>Agora não</button>

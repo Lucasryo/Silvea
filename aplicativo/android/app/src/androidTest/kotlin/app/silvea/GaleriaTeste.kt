@@ -102,6 +102,8 @@ class GaleriaTeste {
         campos[0].text = "$email.exemplo"
         campos[1].text = "silvea-exemplo"
         toca(entrar)
+        // Celular simulado cansado às vezes segura o dedo demais: se a tela não saiu do lugar, toca de novo.
+        if (!celular.wait(Until.gone(entrar), 10_000)) toca(entrar)
         if (atende) { if (espera(By.textContains("pela frente"), 60_000) == null) faltou += "$quem: o dia" }
         else (1..40).any { pergunta("location.pathname") !in listOf("", "/entrar") || run { Thread.sleep(500); false } }
         assenta()
@@ -167,6 +169,9 @@ class GaleriaTeste {
             passo(JsonObject(mapOf("foto" to JsonPrimitive("consulta"), "consulta" to JsonPrimitive(true))))
             tocaDentro("Ditar")
             Thread.sleep(1500)
+            foto("aviso do ditado")
+            tocaDentro("Entendi, ditar")
+            Thread.sleep(3_000)
             foto("pede o microfone")
             celular.pressBack()
 

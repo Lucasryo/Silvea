@@ -150,6 +150,14 @@ button {
   text-align: inherit;
   -webkit-tap-highlight-color: transparent;
 }
+/* No dedo, segurar o botão um pouco mais abria a seleção de texto por cima dele. */
+@media (pointer: coarse) {
+  button {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+}
 button:disabled {
   cursor: default;
 }

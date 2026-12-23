@@ -58,18 +58,18 @@
 <div class={['corte', { edita }]}>
   <svg viewBox="-96 62 660 464" role="group" aria-label="Corte da boca à garganta, de perfil">
     <defs>
-      <!-- O corte se desfaz para cima e para trás: o que importa é da boca ao esôfago, e os nomes ficam fora dele. -->
-      <linearGradient id="g-tras" x1="0" x2="1" y1="0" y2="0"><stop offset=".86" stop-color="#fff" /><stop offset="1" stop-color="#000" /></linearGradient>
-      <linearGradient id="g-alto" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#000" /><stop offset=".16" stop-color="#fff" /></linearGradient>
-      <mask id="g-some" maskUnits="userSpaceOnUse" x="0" y="62" width="412" height="464"><rect x="0" y="62" width="412" height="464" fill="url(#g-tras)" /></mask>
-      <mask id="g-sobe" maskUnits="userSpaceOnUse" x="0" y="62" width="412" height="464"><rect x="0" y="62" width="412" height="464" fill="url(#g-alto)" /></mask>
+      <!-- O corte se desfaz para cima e para trás: o que importa é da boca ao esôfago, e os nomes ficam fora dele.
+           É um véu branco por cima, e não máscara: com máscara, celular simples apaga o que está em volta. -->
+      <linearGradient id="g-tras" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0" /><stop offset="1" stop-color="#fff" /></linearGradient>
+      <linearGradient id="g-alto" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fff" /><stop offset="1" stop-color="#fff" stop-opacity="0" /></linearGradient>
       <clipPath id="g-ponta"><path d="M90 200h84v170h-84z" /></clipPath><clipPath id="g-dorso"><path d="M174 180h72v190h-72z" /></clipPath><clipPath id="g-base"><path d="M246 180h70v190h-70z" /></clipPath></defs>
     <!-- Cabeça e pescoço, com o crânio e a coluna só para situar -->
-    <g mask="url(#g-some)"><g mask="url(#g-sobe)">
+    <g>
       <path class="pele" d="M164 20C132 52 116 88 116 118C116 134 113 143 107 153C96 171 78 181 63 193C55 200 59 211 72 212C82 213 91 212 94 216C93 221 84 219 76 225C68 232 70 239 80 242C85 244 83 247 78 251C72 258 76 267 86 271C93 275 92 282 88 290C80 306 82 326 98 337C114 347 144 346 172 351C200 356 216 366 219 384C221 398 213 408 215 422C221 452 226 482 227 540H440V20Z" />
       <path class="osso" d="M160 62c60-26 170-30 222 30 28 34 30 72 12 100-20 14-46 6-60-6-22-10-46-12-70-14-34-4-64-10-90-18-20-24-26-66-14-92Z" />
       {#each [206, 246, 286, 326, 366, 406, 446, 486] as y, i (y)}<rect class="osso" x={344 + Math.abs(i - 3) * 2.5} {y} width="42" height="32" rx="7" />{/each}
-    </g></g>
+    </g>
+    <g class="veu-branco"><rect x="354" y="62" width="58" height="464" fill="url(#g-tras)" /><rect x="411.5" y="62" width="60" height="464" fill="#fff" /><rect x="0" y="62" width="412" height="74" fill="url(#g-alto)" /></g>
     <!-- O vazio por onde passam o ar e a comida -->
     <path class="vazio" d="M80 204c14-26 40-50 70-52 50-2 108 6 146 18 22 8 30 24 32 46 4 40 6 90 4 134 0 20-2 32-4 44l-2 132h-20l-6-120-14-18-10 20-2 118h-46l4-116c4-30 14-46 22-66l-8-46-110-40-52-6-2-8 50-4 104-24c-50 8-110 12-140 6Z" />
     <path class="vazio" d="M84 240c40-8 70-28 120-26 40 2 70 16 86 46l-10 60-70-40-120-30Z" />
@@ -140,6 +140,9 @@
   }
   .vazio {
     fill: #dfdfdb;
+  }
+  .veu-branco {
+    pointer-events: none;
   }
   .chao {
     fill: #efefec;
