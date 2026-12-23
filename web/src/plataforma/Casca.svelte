@@ -380,8 +380,13 @@
     .embaixo .mais,
     .embaixo a {
       flex: 1 1 auto;
-      min-width: 0;
       padding-inline: 2px;
+    }
+    .embaixo .mais {
+      min-width: 0;
+    }
+    .embaixo a {
+      flex-shrink: 0;
     }
     .mais[aria-current] {
       color: var(--tinta);

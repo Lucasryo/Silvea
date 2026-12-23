@@ -90,4 +90,9 @@
       display: none;
     }
   }
+  @media (max-width: 360px) {
+    .meses {
+      gap: 0;
+    }
+  }
 </style>

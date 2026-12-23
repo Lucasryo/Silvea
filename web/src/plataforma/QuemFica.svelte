@@ -130,4 +130,15 @@
   ul {
     max-width: 640px;
   }
+  @media (max-width: 360px) {
+    li {
+      gap: 8px;
+    }
+    li b {
+      min-width: 0;
+    }
+    .fatia {
+      width: 34px;
+    }
+  }
 </style>
