@@ -12,7 +12,9 @@
   let tudo = $state(false);
   const presas = $derived((f.v?.filas ?? []).filter((x) => x.mais_velha_s > 300));
   const migracoes = $derived([...(f.v?.migracoes ?? [])].sort((a, b) => b.n - a.n));
-  const nome = (t: string): string => t.replaceAll('_', ' ').replace(/^./, (l) => l.toUpperCase());
+  /** O nome do arquivo não leva acento. Quem lê, lê com ele. */
+  const ACENTO: Record<string, string> = { clinico: 'clínico', operacao: 'operação', relatorios: 'relatórios', anotacoes: 'anotações', municipios: 'municípios', ligacoes: 'ligações', orcamento: 'orçamento', juncao: 'junção', historico: 'histórico', areas: 'áreas', nutricao: 'nutrição', veterinaria: 'veterinária', replica: 'réplica', vigilancia: 'vigilância' };
+  const nome = (t: string): string => t.split('_').map((x) => ACENTO[x] ?? x).join(' ').replace(/^./, (l) => l.toUpperCase());
 </script>
 
 <div class="pagina-p tudo">
