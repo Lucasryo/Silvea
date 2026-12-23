@@ -27,6 +27,15 @@ jobs:
         with: { persist-credentials: false }
       - &java
         run: echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+      - &guardado
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+            ~/.m2/repository
+          key: gradle-${{ hashFiles('aplicativo/android/gradle/**', 'aplicativo/android/**/*.kts') }}
+          restore-keys: gradle-
       - run: ./gradlew :app:lintDebug :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest --continue
       # A versão de loja também monta: é nela que o código encolhe e alguma coisa pode sumir.
       - run: ./gradlew :app:assembleRelease -Psilvea.dominio=exemplo.invalid
@@ -57,6 +66,7 @@ jobs:
     steps:
       - *baixa
       - *java
+      - *guardado
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
       - run: rustup toolchain install

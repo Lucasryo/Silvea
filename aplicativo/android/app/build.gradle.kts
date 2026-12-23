@@ -45,7 +45,12 @@ android {
     }
     testOptions {
         unitTests.isIncludeAndroidResources = true
-        unitTests.all { it.systemProperty("roborazzi.test.record", "true") }
+        unitTests.all {
+            it.systemProperty("roborazzi.test.record", "true")
+            // O Robolectric busca o Android dele por conta própria: que venha do mesmo espelho.
+            it.systemProperty("robolectric.dependency.repo.id", "espelho")
+            it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
+        }
         animationsDisabled = true
     }
     lint {
