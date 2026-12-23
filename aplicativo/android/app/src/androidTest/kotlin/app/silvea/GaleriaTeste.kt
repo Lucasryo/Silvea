@@ -98,7 +98,10 @@ class GaleriaTeste {
         casa.startActivity(Intent(casa, Porta::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
         val entrar = By.text("Entrar").clazz("android.widget.Button")
         espera(entrar, 60_000)
-        val campos = celular.findObjects(By.clazz("android.widget.EditText"))
+        // Entre uma pessoa e outra a tela recomeça: os campos somem por um instante depois de aparecer.
+        val campo = By.clazz("android.widget.EditText")
+        (1..40).any { celular.findObjects(campo).size >= 2 || run { Thread.sleep(500); false } }
+        val campos = celular.findObjects(campo)
         campos[0].text = "$email.exemplo"
         campos[1].text = "silvea-exemplo"
         toca(entrar)
