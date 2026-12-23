@@ -1,6 +1,7 @@
 import { ErroApi } from './api';
 import { noAppDoIphone } from './aparelho';
 import { avisos } from './avisos.svelte';
+import { noAndroid } from './noapp';
 
 /** Arquivo que sobe e arquivo que desce. Fica fora de `api.ts` porque só algumas telas precisam. */
 const BASE = '/api/v1';
@@ -76,6 +77,7 @@ function naFolhaDoIphone(blob: Blob, nome: string): boolean {
   return true;
 }
 export function guardaNoAparelho(blob: Blob, nome: string): void {
+  if (noAndroid) return void import('./noapp-arquivo').then((m) => m.entrega(blob, nome));
   if (naFolhaDoIphone(blob, nome)) return;
   const u = URL.createObjectURL(blob);
   const a = document.createElement('a');

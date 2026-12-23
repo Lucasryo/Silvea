@@ -17,6 +17,7 @@
   import type { Acao } from './menu/Busca.svelte';
   import Perfil from './menu/Perfil.svelte';
   import Espia from './pecas/Espia.svelte';
+  import { noAndroid } from './nucleo/noapp';
   import Logo from './pecas/Logo.svelte';
   import Icone from './pecas/Icone.svelte';
   import { origemDe, type Origem } from './pecas/lugar';
@@ -103,6 +104,18 @@
   const mae = $derived(atual?.dentro ? telas.find((t) => t.raiz === atual.dentro) : undefined);
   const naBarra = $derived(noMenu.length > 4 ? noMenu.slice(0, 3) : noMenu);
   const resto = $derived(noMenu.slice(naBarra.length));
+  // No aplicativo do Android, o dia de quem atende é desenhado por ele, com esta mesma barra.
+  $effect(() => {
+    if (!noAndroid) return;
+    let solta: (() => void) | undefined, saiu = false;
+    void import('./nucleo/noapp-liga.svelte').then((m) => {
+      if (!saiu) solta = m.ligaNoApp(() => ({ abas: naBarra.map((t) => ({ raiz: t.raiz, nome: t.nome, n: conta(t.raiz) })), mais: resto.length > 0, busca }), abre);
+    }, () => {});
+    return () => {
+      saiu = true;
+      solta?.();
+    };
+  });
   $effect(() => comunicados.liga());
   // O desfazer vale no sistema inteiro. A gaveta e o cartão dele só carregam quando alguém pede.
   $effect(() => passos.liga());

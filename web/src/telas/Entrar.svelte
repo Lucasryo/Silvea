@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { diz, noAndroid } from '../nucleo/noapp';
   import { tick } from 'svelte';
   import type { Falta } from '../acesso/tipos';
   import { ErroApi, recado } from '../nucleo/api';
@@ -72,7 +73,7 @@
 </script>
 
 <main class={{ entrou }}>
-  <div class="marca linha sobe"><Logo t={30} /><strong>{clinica.nome}</strong></div>
+  <div class="marca linha sobe"><Logo t={30} /><strong>{clinica.nome}</strong>{#if noAndroid}<button type="button" class="bt solto" onclick={() => diz({ t: 'outraClinica' })}>Outra clínica</button>{/if}</div>
 
   {#if falta}
     <div class="fator">

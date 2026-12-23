@@ -1,3 +1,6 @@
+import { noAndroid } from '../nucleo/noapp';
+import { FalaDoApp } from './falaDoApp';
+
 /**
  * O microfone do ditado. Quem transforma a fala em texto é o navegador, não a Silvea: neste computador, quando ele
  * sabe fazer isso, ou no serviço de voz dele. No segundo caso a pessoa lê o aviso antes, uma vez por computador.
@@ -19,7 +22,7 @@ interface Opcoes { langs: string[]; processLocally: boolean }
 interface FazFala { new (): Fala; available?: (o: Opcoes) => Promise<string>; install?: (o: Opcoes) => Promise<boolean> }
 
 const w = globalThis as unknown as { SpeechRecognition?: FazFala; webkitSpeechRecognition?: FazFala };
-const Fala = w.SpeechRecognition ?? w.webkitSpeechRecognition;
+const Fala: FazFala | undefined = noAndroid ? FalaDoApp : (w.SpeechRecognition ?? w.webkitSpeechRecognition);
 export const temVoz = Boolean(Fala);
 
 const CHAVE = 'silvea:ditado';

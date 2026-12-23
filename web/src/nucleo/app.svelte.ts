@@ -1,5 +1,6 @@
 import { festa } from './avisos.svelte';
 import { instalado, jeitoDe, mesmaVersao } from './aparelho';
+import { noAndroid } from './noapp';
 
 /** O navegador avisa que sabe instalar. Ainda não está nos tipos do TypeScript. */
 interface Oferta extends Event {
@@ -21,7 +22,7 @@ class Aplicativo {
 
   /** Antes de desenhar a tela: a oferta do navegador vem cedo e uma vez só. `porta` é a página que abriu esta tela. */
   liga(porta: string): void {
-    this.#dentro = instalado();
+    this.#dentro = noAndroid || instalado();
     try {
       this.#dispensou = localStorage.getItem(DISPENSOU) !== null;
     } catch {

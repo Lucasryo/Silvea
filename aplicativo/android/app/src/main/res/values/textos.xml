@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nome" translatable="false">Silvea</string>
+    <color name="branco">#FFFFFF</color>
+    <style name="Silvea" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/branco</item>
+        <item name="android:colorAccent">#F2A60F</item>
+        <item name="android:forceDarkAllowed" tools:targetApi="29" xmlns:tools="http://schemas.android.com/tools">false</item>
+    </style>
+    <style name="Abertura" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/branco</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/gota_abertura</item>
+        <item name="postSplashScreenTheme">@style/Silvea</item>
+    </style>
+</resources>
