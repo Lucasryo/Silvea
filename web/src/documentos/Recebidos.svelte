@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { onMount } from 'svelte';
   import { ehErro, le, pede, recado } from '../nucleo/api';
   import type { Mudou } from '../nucleo/aovivo';
@@ -71,7 +72,7 @@
 
 {#if itens.length}
   <section class="bandeja" aria-labelledby="t-rec">
-    <header><h2 id="t-rec" class="cresce">Chegou do celular dos pacientes</h2><span>{itens.length}{mais ? ' ou mais' : ''} para conferir</span></header>
+    <header><h2 id="t-rec" class="cresce">Chegou do celular dos {pal.donos}</h2><span>{itens.length}{mais ? ' ou mais' : ''} para conferir</span></header>
     <div class="miolo">
       {#each itens as a, i (a.id)}
         {const x = $derived(diz(a))}

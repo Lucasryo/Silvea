@@ -11,7 +11,7 @@ export const AJUSTES: Record<string, DizAjuste> = {
   falta_min: { nome: 'Tempo até sugerir a falta', diz: 'Passou disso sem chegar, a agenda pergunta se a pessoa faltou.', valor: min, busca: 'atraso agenda', grupo: 'Rotina' },
   parado_min: { nome: 'Tela travada sozinha', diz: 'Computador parado por esse tempo cobre tudo e pede o PIN de quem estava.', valor: min, busca: 'seguranca bloqueio computador senha', grupo: 'Rotina' },
   papel: { nome: 'Tamanho do papel', diz: 'Vale para receita, documento e recibo.', valor: (v) => String(v).toUpperCase(), busca: 'impressora impressao folha', grupo: 'Rotina' },
-  horario_mensagens: { nome: 'Horário das mensagens', diz: 'Fora dele, a mensagem para o paciente espera.', valor: (v) => (v === '8a18' ? 'Das 8h às 18h' : v === '8a20' ? 'Das 8h às 20h' : String(v)), busca: 'whatsapp celular', grupo: 'Rotina' },
+  horario_mensagens: { nome: 'Horário das mensagens', diz: 'Fora dele, a mensagem espera.', valor: (v) => (v === '8a18' ? 'Das 8h às 18h' : v === '8a20' ? 'Das 8h às 20h' : String(v)), busca: 'whatsapp celular', grupo: 'Rotina' },
   receita_dias_simples: { nome: 'Validade da receita comum', diz: 'Sem prazo, a folha não escreve validade.', valor: (v) => (Number(v) ? dias(v) : 'Sem prazo'), busca: 'prazo vencimento', grupo: 'Receita' },
   receita_dias_antibiotico: { nome: 'Validade do antibiótico', diz: 'Confira a regra da sua cidade com o farmacêutico.', valor: dias, busca: 'prazo vencimento receita', grupo: 'Receita' },
   receita_dias_controle: { nome: 'Validade do controle especial', diz: 'Confira a regra da sua cidade com o farmacêutico.', valor: dias, busca: 'prazo vencimento receita controlado', grupo: 'Receita' },

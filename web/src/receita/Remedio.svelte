@@ -21,8 +21,10 @@
     onajusta: (p: { unidade?: string; tipo?: TipoMedicamento; talonario?: string | null }) => void;
     ontroca: (de: Origem) => void;
     ontira: () => void;
+    /** Só para animal: abre a conta da dose pelo peso. */
+    animal?: string | null;
   }
-  const { x, n, aberto, leitura, avisos, onabre, onescreve, onconta, onajusta, ontroca, ontira }: Props = $props();
+  const { x, n, aberto, leitura, avisos, onabre, onescreve, onconta, onajusta, ontroca, ontira, animal = null }: Props = $props();
   const como = $derived(comoTomar(x));
   const l = $derived(leInstrucao(como));
   const falta = $derived(faltaDe(x));
@@ -59,6 +61,7 @@
       <div class="dicas" role="group" aria-label="Completar a frase">
         {#each dicas(l, x.unidade) as d, i (d.t)}<button class="sobe" style:--i={i} onclick={() => { onescreve(completa(como, d)); campo?.focus(); }}>{d.t}</button>{/each}
       </div>
+      {#if animal}{#await import('../areas/animal/Dose.svelte') then { default: Dose }}<Dose paciente={animal} remedio={x.nome} unidade={x.unidade} onusa={(d) => { onescreve(x.dose ? como.replace(/^\S+\s+\S+/, d) : [d, como].filter(Boolean).join(' ')); campo?.focus(); }} />{/await}{/if}
       <div class="lido">
         <div class="tres">
           <i class="nivel"><b style:transform="scaleX({parte})"></b></i>

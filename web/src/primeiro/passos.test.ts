@@ -9,9 +9,10 @@ const sala = (versao = 1): Coisa => ({ id: 's', nome: 'Consultório 1', ordem: 1
 const horarios = { dias: [1, 2, 3, 4, 5].map((dia) => ({ dia, de_min: 480, ate_min: 1080 })), feriados: [] };
 const com = (m: Partial<Casa>): Casa => ({ ...VAZIA, ...m });
 
-it('clínica nova tem tudo por fazer, a começar pelos dados', () => {
+it('clínica nova tem tudo por fazer, a começar pela área', () => {
   expect(feitas(VAZIA)).toEqual([]);
-  expect(proxima(VAZIA)).toBe('dados');
+  expect(proxima(VAZIA)).toBe('area');
+  expect(diz('area', com({ areas: ['Nutrição', 'Psicologia'] }))).toBe('Nutrição e Psicologia');
 });
 it('só conta o que existe de verdade: desligado e preço tirado não valem', () => {
   expect(feitas(com({ atendem: [atende(false)] }))).toEqual([]);
@@ -29,10 +30,10 @@ it('segue para a frente e depois volta ao que ficou para trás', () => {
   const c = com({ atendem: [atende()], pacientes: 3 });
   expect(proxima(c, 'dados')).toBe('salas');
   expect(proxima(c, 'precos')).toBe('marcar');
-  expect(proxima(c, 'marcar')).toBe('dados');
+  expect(proxima(c, 'marcar')).toBe('area');
 });
 it('o último passo que falta continua sendo ele, e acabou é nulo', () => {
-  const tudo = com({ dados: { versao: 2, faltam: { documento: [] } }, atendem: [atende()], horarios, salas: [sala(2)], tipos: [tipo()], pacientes: 1 });
+  const tudo = com({ areas: ['Médica'], dados: { versao: 2, faltam: { documento: [] } }, atendem: [atende()], horarios, salas: [sala(2)], tipos: [tipo()], pacientes: 1 });
   expect(proxima(tudo, 'marcar')).toBe('marcar');
   expect(proxima({ ...tudo, marcado: { paciente: { id: 'x', nome: 'Nair Coelho' } } as Compromisso }, 'marcar')).toBe(null);
 });

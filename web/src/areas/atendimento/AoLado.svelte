@@ -1,0 +1,55 @@
+<script lang="ts">
+  import { le, recado } from '../../nucleo/api';
+  import { sessao } from '../../nucleo/sessao.svelte';
+  import { diaCheio, partes } from '../../nucleo/tempo';
+  import { origemDe, type Origem } from '../../pecas/lugar';
+  import { fichasDaClinica } from '../ficha/estado.svelte';
+  import Curva from '../ficha/Curva.svelte';
+  import { pal } from '../palavras.svelte';
+  import type { Ficha, Linha } from '../tipos';
+
+  /** No lugar do corpo humano: quem é o animal, e as medidas que esta área acompanha, no tempo. */
+  const { paciente, nome, vez }: { paciente: string; nome: string; vez: number } = $props();
+  let l = $state.raw<{ f: Ficha; linhas: Linha[] }[] | null>(null);
+  let erro = $state('');
+  let pop = $state.raw<{ f: string; de: Origem } | null>(null);
+  $effect(() => {
+    void vez;
+    fichasDaClinica()
+      .then((fs) => Promise.all(fs.slice(0, 4).map(async (f) => ({ f, linhas: (await le<{ linhas: Linha[] }>(`/pacientes/${paciente}/avaliacoes/linhas?ficha=${f.id}`)).linhas.filter((x) => x.pontos.length) }))))
+      .then((r) => { l = r; erro = ''; }, (e: unknown) => (erro = recado(e)));
+  });
+  const casasDe = (f: Ficha, chave: string): number => { const i = chave.split('.')[0]; return f.contas.find((c) => c.id === i)?.casas ?? f.partes.flatMap((p) => p.campos).find((c) => c.id === i)?.casas ?? 1; };
+  const com = $derived((l ?? []).filter((x) => x.linhas.length));
+</script>
+
+{#if pal.bicho}{#await import('../animal/Cartao.svelte') then { default: Cartao }}<Cartao {paciente} {nome} curva={com[0]?.linhas.find((x) => /peso/i.test(x.id)) ?? null} />{/await}{/if}
+{#each com as x (x.f.id)}
+  <section class="sobe">
+    <header class="linha larga"><h2>{x.f.nome}</h2><button class="bt solto" onclick={(e) => (pop = { f: x.f.id, de: origemDe(e) })}>Ver tudo</button></header>
+    {#each x.linhas.filter((s) => !pal.bicho || !/peso/i.test(s.id)).slice(0, 4) as s (s.id)}<Curva {s} casas={casasDe(x.f, s.id)} />{/each}
+    <p class="miudo">Desde {diaCheio(partes(x.linhas[0]!.pontos[0]!.em, sessao.fuso).dia)}.</p>
+  </section>
+{:else}
+  {#if l && !pal.bicho}<h2>No tempo</h2><p class="apoio">As medidas de {nome.split(' ')[0]} aparecem aqui como linhas, a partir da primeira ficha preenchida.</p>{/if}
+{/each}
+{#if erro}<p class="erro" role="alert">{erro}</p>{/if}
+{#if pop}{const de = $derived(pop.de)}{const f = $derived(pop.f)}{#await import('../ficha/PopFicha.svelte') then { default: P }}<P {paciente} {nome} ficha={f} leitura {de} onfecha={() => (pop = null)} />{/await}{/if}
+
+<style>
+  section + section {
+    margin-top: 14px;
+    padding-top: 6px;
+    border-top: 1px solid var(--linha);
+  }
+  header .bt {
+    margin-right: -10px;
+    color: var(--link);
+  }
+  h2 {
+    font-size: 15px;
+  }
+  .miudo {
+    margin-top: 6px;
+  }
+</style>

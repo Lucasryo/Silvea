@@ -1,0 +1,122 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { ajuda } from '../nucleo/ajuda.svelte';
+  import { Fonte } from '../nucleo/fonte.svelte';
+  import { sessao } from '../nucleo/sessao.svelte';
+  import { diaFalado, partes } from '../nucleo/tempo';
+  import { lista } from '../nucleo/texto';
+  import { origemDe } from '../pecas/lugar';
+  import Espera from '../pecas/novas/Espera.svelte';
+  import { folgaDe, LIMITES, parte, quanto, resta, so, type Limite } from './limites';
+
+  /** O que o plano dá e quanto já foi usado. Primeiro a frase que importa: nada daqui para o atendimento. */
+  const f = new Fonte<{ plano: { id: string; nome: string } | null; limites: (Limite & { texto?: string })[] }>(() => '/plano');
+  onMount(() => void f.olha());
+  const PESO = { cheio: 0, perto: 1, cabe: 2, livre: 3 } as const;
+  const com = $derived((f.v?.limites ?? []).filter((l) => l.teto !== null).sort((a, b) => PESO[folgaDe(a)] - PESO[folgaDe(b)] || parte(b.usado, b.teto) - parte(a.usado, a.teto)));
+  const livres = $derived((f.v?.limites ?? []).filter((l) => l.teto === null));
+  const apertado = $derived(com.filter((l) => folgaDe(l) !== 'cabe'));
+  const nome = (l: Limite): string => LIMITES[l.id]?.t ?? l.nome;
+  function renova(l: Limite): string {
+    if (!l.renova_em) return '';
+    const dia = l.renova_em.length > 10 ? partes(l.renova_em, sessao.fuso).dia : l.renova_em;
+    return `Recomeça ${diaFalado(dia, sessao.hoje)}.`;
+  }
+</script>
+
+<div class="pagina">
+  <Espera {f} n={5} />
+  {#if f.v}
+    <p class="frase">{f.v.plano ? `Plano ${f.v.plano.nome}.` : 'Sem plano marcado.'} <span>{apertado.length ? `${apertado.length === 1 ? 'Um item está' : `${apertado.length} itens estão`} perto do limite, e vêm primeiro.` : 'Cabe tudo com folga.'} Nenhum limite impede atender, ler, prescrever, assinar nem cobrar.</span></p>
+    <ul>{#each com as l, i (l.id)}{const g = $derived(folgaDe(l))}<li class={['sobe', g]} style:--i={i}><div class="nome"><h2>{nome(l)}</h2><p>{resta(l)}.{renova(l) ? ` ${renova(l)}` : ''}</p></div><div class="conta"><div class="barra" role="img" aria-label="{quanto(l.id, l.usado)} de {so(l.id, l.teto!)}"><i style:--p={parte(l.usado, l.teto)}></i></div><p><b>{so(l.id, l.usado)}</b> de {quanto(l.id, l.teto!)}</p></div>{#if g !== 'cabe'}<p class="passou">{LIMITES[l.id]?.passou ?? ''}</p>{/if}</li>{/each}</ul>
+    {#if livres.length}<p class="livres"><b>Sem limite:</b> {lista(livres.map((l) => nome(l).toLowerCase().replace(/\bia\b/, 'IA')))}.</p>{/if}
+    <div class="linha quebra fala"><p class="cresce">Precisa de mais espaço, ou de menos plano? Uma pessoa responde, e nada muda sem você concordar.</p><button class="bt" onclick={(e) => ajuda.abre({ assunto: 'Mudar o plano', de: origemDe(e) })}>Falar sobre o plano</button></div>
+  {/if}
+</div>
+
+<style>
+  .frase {
+    max-width: 62ch;
+    margin-bottom: 22px;
+    font-size: 21px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1.35;
+  }
+  .frase span {
+    color: var(--tinta-2);
+    font-weight: 400;
+  }
+  li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    gap: 4px 28px;
+    align-items: center;
+    padding: 15px 0;
+    border-top: 1px solid var(--linha);
+  }
+  h2 {
+    font-size: 15px;
+    font-weight: 600;
+  }
+  li p {
+    color: var(--tinta-2);
+  }
+  .conta b {
+    color: var(--tinta);
+    font-weight: 600;
+  }
+  .barra {
+    height: 8px;
+    margin-bottom: 6px;
+    border-radius: 4px;
+    background: var(--bandeja);
+    overflow: hidden;
+  }
+  .barra i {
+    display: block;
+    height: 100%;
+    border-radius: 4px;
+    background: var(--cor);
+    transform: translateX(calc((var(--p) - 1) * 100%));
+    animation: enche 700ms var(--curva) backwards;
+  }
+  .cheio .barra i {
+    background: var(--atencao);
+  }
+  .passou {
+    grid-column: 1 / -1;
+    padding: 9px 12px;
+    border-radius: var(--r-p);
+    background: var(--nevoa);
+  }
+  .livres {
+    padding: 15px 0;
+    border-top: 1px solid var(--linha);
+    color: var(--tinta-2);
+  }
+  .livres b {
+    color: var(--tinta);
+    font-weight: 600;
+  }
+  .fala {
+    margin-top: 8px;
+    padding: 14px 16px;
+    border: 1px solid var(--linha);
+    border-radius: var(--r-g);
+  }
+  @keyframes enche {
+    from {
+      transform: translateX(-100%);
+    }
+  }
+  @media (max-width: 760px) {
+    li {
+      grid-template-columns: 1fr;
+      gap: 8px;
+    }
+    .fala .cresce {
+      flex-basis: 100%;
+    }
+  }
+</style>

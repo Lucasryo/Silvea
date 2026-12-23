@@ -1,4 +1,5 @@
 import type { Falta } from '../acesso/tipos';
+import { pal } from '../areas/palavras.svelte';
 import { AoVivo } from './aovivo';
 import { le, pede, quandoPedirSenha, quandoPerderSessao } from './api';
 import { parado } from './parado.svelte';
@@ -63,6 +64,7 @@ class Sessao {
   async abre(): Promise<void> {
     const eu = await le<Eu>('/eu');
     if (!eu.senha_provisoria) this.recebida = '';
+    pal.bicho = eu.modulos.includes('veterinaria');
     this.eu = eu;
     this.veste(eu.clinica);
   }

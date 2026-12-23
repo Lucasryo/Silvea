@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
   import { plural } from '../nucleo/texto';
@@ -14,7 +15,7 @@
       <a href={arquivo('xlsx')} download onclick={() => fecha()}><span class="cresce"><b>Planilha</b><small>Excel, com soma e formato de cada coluna</small></span></a>
       <a href={arquivo('csv')} download onclick={() => fecha()}><span class="cresce"><b>CSV</b><small>Para outro sistema ler</small></span></a>
     </div>
-    <p class="miudo">{filtrado ? 'A planilha leva todas as linhas do período, sem o filtro desta tela. ' : ''}Lista com nome de paciente fica no histórico: quem levou, qual e quando.</p>
+    <p class="miudo">{filtrado ? 'A planilha leva todas as linhas do período, sem o filtro desta tela. ' : ''}Lista com nome de {pal.um} fica no histórico: quem levou, qual e quando.</p>
   {/snippet}
 </Pop>
 

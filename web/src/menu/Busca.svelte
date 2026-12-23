@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { agenda } from '../agenda/estado.svelte';
   import { le, pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
@@ -124,7 +125,7 @@
         oninput={digita}
         onkeydown={(e) => tecla(e, fecha)}
         placeholder="Nome, tela ou pergunta: quanto entrou hoje?"
-        aria-label="Buscar paciente ou tela, ou perguntar"
+        aria-label="Buscar {pal.um} ou tela, ou perguntar"
         role="combobox"
         aria-expanded="true"
         aria-controls="achados"

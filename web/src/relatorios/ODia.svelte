@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { onMount, untrack } from 'svelte';
   import { Fonte, vigia } from '../dinheiro/fonte.svelte';
   import { le } from '../nucleo/api';
@@ -44,7 +45,7 @@
   let pop = $state.raw<{ n: NumeroDoDia; de: Origem } | null>(null);
   const NOME_TABELA: Record<string, string> = { atendimentos: 'Agenda de cada profissional', recebido: 'Recebido por forma', producao: 'Produção' };
   const folhas = $derived<[string, Tabela][]>(r ? Object.entries(r.tabelas).filter((x): x is [string, Tabela] => Boolean(x[1]?.linhas.length)) : []);
-  const LADOS = [['Agenda', 'Pacientes'], ['Dinheiro', 'Produção']];
+  const LADOS = [['Agenda', pal.Uns], ['Dinheiro', 'Produção']];
   const fechou = $derived(r?.fechado_em ? partes(r.fechado_em, sessao.fuso) : null);
 </script>
 

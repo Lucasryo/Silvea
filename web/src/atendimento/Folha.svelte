@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { DA_AREA } from '../areas/modulos';
+  import { pal } from '../areas/palavras.svelte';
   import { comoTomar } from '../receita/leitura';
   import { onMount, untrack } from 'svelte';
   import { agenda } from '../agenda/estado.svelte';
@@ -32,7 +34,6 @@
   import { criaPapel, daConsulta, modelosDeQuemAtende, papeisDeHoje, tipoDoPapel, viraPapel } from './documento';
   import { alergiaContada, atendimento, linhaDe, respostasDe } from './linha';
   import { FRASES } from './modelos';
-  import PopAlergia from './PopAlergia.svelte';
   import PopConflito from './PopConflito.svelte';
   import { temVoz, voz } from './voz.svelte';
 
@@ -47,6 +48,10 @@
   let escrita = $state<Escrita>();
   let corpo = $state<Corpo>();
   let Corpo3d = $state.raw<typeof Corpo | null>(null);
+  /** O que a área da clínica acrescenta. Sem módulo de área ligado, nem o arquivo é buscado. */
+  const daArea = DA_AREA.some((m) => sessao.tem(m));
+  let semCorpo = $state(pal.bicho);
+  let mediu = $state(0);
   let corpoFalhou = $state(false);
   let frases = $state.raw<Frase[]>([]);
   let passos = $state.raw<PassoDaLinha[]>([]);
@@ -60,8 +65,9 @@
   $effect(() => void Object.assign(margem, { ignorados: [...ignorados], feitos: [...feitos] }));
   type Aberto =
     | { q: 'alergia'; sub?: string; de: Origem }
+    | { q: 'material'; de: Origem }
     | { q: 'retorno'; a: Achado | null; dias: number; de: Origem }
-    | { q: 'modelos' | 'frases' | 'ultima' | 'contou' | 'encerrar' | 'falta' | 'adendo'; de: Origem }
+    | { q: 'modelos' | 'medidas' | 'vacinas' | 'frases' | 'ultima' | 'contou' | 'encerrar' | 'falta' | 'adendo'; de: Origem }
     | { q: 'documento' | 'engano'; de: Origem }
     | { q: 'ouvir'; de: Origem }
     | { q: 'organiza'; gravacao?: string; de?: Origem }
@@ -121,7 +127,11 @@
       if (passos[0]) atendimento(passos[0].id).then((x) => (ultima = x)).catch(() => {});
     }).catch(() => {});
     // O corpo vem depois da folha: escrever não espera o modelo.
-    const t = setTimeout(buscaCorpo, 60);
+    const t = setTimeout(() => {
+      if (!daArea || pal.bicho) return void (pal.bicho || buscaCorpo());
+      // Nutrição, psicologia e fono não apontam onde dói: ali o lado é das medidas no tempo.
+      import('../areas/atendimento/lado').then((m) => m.semCorpo()).then((sim) => (sim ? (semCorpo = true) : buscaCorpo()), buscaCorpo);
+    }, 60);
     if (f.recuperou && !f.outro) avisos.mostra('Seu texto que não tinha subido voltou');
     // Quem escreve já sabe o que mudou; quem só lê vê chegar.
     const rele = (): void => void (f.minha || f.pendente || f.recarrega().catch(() => {}));
@@ -250,7 +260,7 @@
     </div>
     <div class="linha quebra">
     {#if sessao.tem('arcada_3d')}<button class="bt" onclick={() => rota.vai(`/arcada/${p.id}`)}>Arcada</button>{/if}
-    {#if f.minha || (!aberta && !f.dados.enganado_em && sessao.pode('EditarProntuario') && f.dados.profissional.id === sessao.eu?.usuario.profissional_id)}<button class="bt solto" onclick={(e) => (pop = { q: 'engano', de: origemDe(e) })}>Paciente errado</button>{/if}
+    {#if f.minha || (!aberta && !f.dados.enganado_em && sessao.pode('EditarProntuario') && f.dados.profissional.id === sessao.eu?.usuario.profissional_id)}<button class="bt solto" onclick={(e) => (pop = { q: 'engano', de: origemDe(e) })}>{pal.Um} errado</button>{/if}
     {#if aberta && doDia(f.dados.comecou_em) === sessao.hoje}<p class="tempo" aria-label="{duracao(minutos)} de consulta"><i></i>{duracao(minutos)}</p>
     {:else if !aberta && sessao.pode('EditarProntuario') && sessao.eu?.usuario.profissional_id}<button class="bt" onclick={(e) => (pop = { q: 'adendo', de: origemDe(e) })}>Escrever adendo</button>{/if}
     </div>
@@ -275,6 +285,7 @@
     {/each}
     <div class="cel"><span class="cresce"><b class="corta">{p.convenio ?? 'Particular'}</b><small>{f.dados.receitas.length ? `${f.dados.receitas.length} receita${f.dados.receitas.length > 1 ? 's' : ''} nesta consulta` : 'Sem receita ainda'}</small></span></div>
   </section>
+  {#if daArea}{#await import('../areas/atendimento/Faixa.svelte') then { default: Faixa }}<Faixa paciente={p.id} {nome} atendimento={a.id} minha={f.minha} ontexto={(t) => f.escreve(f.texto.trim() ? `${f.texto.trimEnd()}\n\n${t}` : t)} onmudou={() => mediu++} />{/await}{/if}
 
   <div class="meio">
     <div class="esq">
@@ -321,7 +332,8 @@
       {/if}
     </div>
     <aside>
-      {#if Corpo3d}<Corpo3d bind:this={corpo} marcas={f.marcas} exame={f.exame} leitura={!f.minha} onmarcas={(m) => f.marca(m)} onexame={(x) => f.examina(x)} />
+      {#if semCorpo}{#await import('../areas/atendimento/AoLado.svelte') then { default: AoLado }}<AoLado paciente={p.id} {nome} vez={mediu} />{/await}
+      {:else if Corpo3d}<Corpo3d bind:this={corpo} marcas={f.marcas} exame={f.exame} leitura={!f.minha} onmarcas={(m) => f.marca(m)} onexame={(x) => f.examina(x)} />
       {:else if corpoFalhou}<div class="pilha"><h2>Onde dói</h2><p class="apoio">O corpo não carregou. Pode ser a internet.</p><button class="bt" onclick={buscaCorpo}>Tentar de novo</button></div>
       {:else}<div class="espera"><h2>Onde dói</h2></div>{/if}
     </aside>
@@ -334,6 +346,7 @@
       {#if sessao.pode('Prescrever')}<button class="bt solto" onclick={() => vaiReceita()}>Receita{#if f.dados.receitas.some((r) => r.situacao === 'assinada')}<span class="certo"><Icone nome="certo" /></span>{/if}</button>{/if}
       <button class="bt solto" onclick={(e) => { const x = naMargem.find((q) => q.tipo === 'retorno') ?? null; pop = { q: 'retorno', a: x, dias: x?.dias ?? 30, de: origemDe(e) }; }}>Retorno{#if feitos.some((x) => x.startsWith('retorno'))}<span class="certo"><Icone nome="certo" /></span>{/if}</button>
       <button class="bt solto" onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}>Alergia</button>
+      {#if sessao.tem('esterilizacao')}<button class="bt solto" onclick={(e) => (pop = { q: 'material', de: origemDe(e) })}>Material</button>{/if}
       {#if prescreve}<button class="bt solto" onclick={(e) => (pop = { q: 'documento', de: origemDe(e) })}>Documento{#if papeis.length}<span class="certo"><Icone nome="certo" /></span>{/if}</button>{/if}
     </div>
     <div class="linha fecho">
@@ -347,7 +360,10 @@
 {#if pop?.q === 'papel'}
   {#await import('../papel/VerPapel.svelte') then { default: VerPapel }}<VerPapel titulo="Atendimento de {p.nome}" folhas={[{ nome: 'Atendimento', caminho: `/atendimentos/${a.id}/papel` }]} de={pop.de} onfecha={fecha} />{/await}
 {:else if pop?.q === 'alergia'}
-  <PopAlergia paciente={p.id} alergias={f.dados.alergias} perguntada={f.dados.alergia_perguntada} substancia={pop.sub ?? ''} de={pop.de} leitura={!sessao.pode('EditarProntuario')} onfecha={fecha} onmuda={() => f.recarrega()} />
+  {const x = $derived(pop)}
+  {#await import('./PopAlergia.svelte') then { default: PopAlergia }}<PopAlergia paciente={p.id} alergias={f.dados.alergias} perguntada={f.dados.alergia_perguntada} substancia={x.sub ?? ''} de={x.de} leitura={!sessao.pode('EditarProntuario')} onfecha={fecha} onmuda={() => f.recarrega()} />{/await}
+{:else if pop?.q === 'material'}
+  {#await import('../vigilancia/PopMaterial.svelte') then { default: PopMaterial }}<PopMaterial atendimento={{ id: a.id, nome }} paciente={p.id} escreve={f.minha} de={pop.de} onfecha={fecha} />{/await}
 {:else if pop?.q === 'retorno'}
   {const x = $derived(pop.a)}
   {const dias = $derived(pop.dias)}{const de = $derived(pop.de)}
@@ -366,8 +382,14 @@
   {#await import('./PopRespostas.svelte') then { default: PopRespostas }}<PopRespostas {x} {de} leitura={!f.minha} onfecha={fecha} onpuxa={(t) => f.escreve(juntaParte(f.texto, 'queixa', t))} onconfere={lerContou} />{/await}
 {:else if pop?.q === 'modelos' || pop?.q === 'frases'}
   {const q = $derived(pop.q)}{const de = $derived(pop.de)}
-  {#await import('./PopTexto.svelte') then { default: PopTexto }}<PopTexto {q} {de} {frases} prontas={FRASES} selecao={escrita?.selecao() ?? ''} temTexto={lido.length > 0} onfecha={fecha} onmudou={lerFrases} onfrase={(t) => escrita?.insere(t)}
+  {#await import('./PopTexto.svelte') then { default: PopTexto }}<PopTexto {q} {de} {frases} prontas={FRASES} selecao={escrita?.selecao() ?? ''} temTexto={lido.length > 0} onfecha={fecha} extras={daArea ? [] : ([['modelos_especialidade', 'medidas', 'Medidas e escalas'], ['vacinas', 'vacinas', 'Carteira de vacinas']] as const).filter(([m]) => sessao.tem(m)).map(([, q, nome]) => ({ nome, faz: () => (pop = { q, de }) }))} onmudou={lerFrases} onfrase={(t) => escrita?.insere(t)}
     onmodelo={(t) => { escrita?.tudo(lido.length ? `${f.texto.trimEnd()}\n\n${t}` : t); setTimeout(() => escrita?.lacuna(), 50); }} />{/await}
+{:else if pop?.q === 'medidas'}
+  {const de = $derived(pop.de)}
+  {#await import('../areas/ficha/PopFicha.svelte') then { default: PopFicha }}<PopFicha paciente={p.id} {nome} atendimento={a.id} leitura={!f.minha} {de} onfecha={fecha} ontexto={(t) => f.escreve(f.texto.trim() ? `${f.texto.trimEnd()}\n\n${t}` : t)} />{/await}
+{:else if pop?.q === 'vacinas'}
+  {const de = $derived(pop.de)}
+  {#await import('../areas/vacinas/PopVacinas.svelte') then { default: PopVacinas }}<PopVacinas paciente={p.id} {nome} {de} onfecha={fecha} />{/await}
 {:else if pop?.q === 'ouvir'}
   {#await import('../ia/PopOuvir.svelte') then { default: PopOuvir }}<PopOuvir atendimento={a.id} nome={primeiro(nome)} de={(pop as { de: Origem }).de} onfecha={fecha} />{/await}
 {:else if pop?.q === 'organiza'}

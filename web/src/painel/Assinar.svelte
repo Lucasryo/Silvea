@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import { le, pede } from '../nucleo/api';
   import { festa } from '../nucleo/avisos.svelte';
@@ -45,7 +46,7 @@
 {#if itens.length}
   <button class="cartao falta sobe" onclick={(e) => (de = origemDe(e))}>
     <svg viewBox="0 0 64 28" width="64" height="28" aria-hidden="true"><path pathLength="1" d="M3 20c6-14 12-18 13-12 1 5-8 14-4 14s8-12 12-12-2 10 2 10 5-8 9-8 0 7 4 7 6-6 10-6 6 4 12 1" /></svg>
-    <span class="cresce"><b>{plural(itens.length, 'papel espera', 'papéis esperam')} a sua assinatura</b><small>De {plural(pessoas, 'paciente', 'pacientes')}. Um PIN assina tudo.</small></span>
+    <span class="cresce"><b>{plural(itens.length, 'papel espera', 'papéis esperam')} a sua assinatura</b><small>De {plural(pessoas, pal.um, pal.uns)}. Um PIN assina tudo.</small></span>
     
   </button>
 {/if}

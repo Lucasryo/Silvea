@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { contada, legenda } from '../areas/legenda.svelte';
+  import { pal } from '../areas/palavras.svelte';
   import { agenda } from '../agenda/estado.svelte';
   import { linhaDe } from '../atendimento/linha';
   import { pede, recado } from '../nucleo/api';
@@ -6,7 +8,7 @@
   import { uuid7 } from '../nucleo/id';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
-  import { duracao, horaDe } from '../nucleo/tempo';
+  import { alta, duracao, horaDe } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
   import type { Atendimento, Compromisso, PacienteCurto, PassoDaLinha } from '../nucleo/tipos';
   import { origemDe, type Origem } from '../pecas/lugar';
@@ -71,7 +73,7 @@
     <Rosto nome={c.paciente.nome} t={primeira ? 48 : 34} vivo={primeira} />
     <div class="cresce">
       <b><Pessoa id={c.paciente.id} nome={c.paciente.nome} /></b>
-      <small>{agenda.nomeTipo(c.tipo_id)}, {estado(c)}{!meu ? `. ${agenda.prof(c.profissional_id)?.curto ?? ''}` : ''}</small>
+      <small>{legenda.dono.has(c.paciente.id) ? `${alta(legenda.dono.get(c.paciente.id)!)}. ` : ''}{agenda.nomeTipo(c.tipo_id)}{contada(c.id) ? ` ${contada(c.id)}` : ''}, {estado(c)}{!meu ? `. ${agenda.prof(c.profissional_id)?.curto ?? ''}` : ''}</small>
       {#if c.nota && c.situacao !== 'finalizado'}<small class="nota">{c.nota}</small>{/if}
       {#if primeira && c.situacao === 'chegou'}<Chamar {c} />{/if}
     </div>
@@ -82,8 +84,8 @@
 
 <section class="cartao" aria-label={meu ? 'Seu dia' : 'O dia'}>
   <header>
-    <h2>{meu ? 'Seu dia' : 'O dia da clínica'}{#if hoje.length}<small>{fila.length ? plural(fila.length, 'paciente pela frente', 'pacientes pela frente') : 'todos atendidos'}</small>{/if}</h2>
-    {#if atende || sessao.pode('VerProntuario')}<button class="bt solto" onclick={(e) => (busca = origemDe(e))}>Outra pessoa</button>{/if}
+    <h2>{meu ? 'Seu dia' : 'O dia da clínica'}{#if hoje.length}<small>{fila.length ? plural(fila.length, `${pal.um} pela frente`, `${pal.uns} pela frente`) : 'todos atendidos'}</small>{/if}</h2>
+    {#if atende || sessao.pode('VerProntuario')}<button class="bt solto" onclick={(e) => (busca = origemDe(e))}>{pal.bicho ? 'Outro animal' : 'Outra pessoa'}</button>{/if}
   </header>
   {#if agenda.pronta && !fila.length}<p class="livre apoio">{hoje.length ? 'Você atendeu todo mundo de hoje. Se alguém encaixar, aparece aqui na hora.' : 'Ninguém marcado para hoje. Quando a recepção marcar, aparece aqui.'}</p>{/if}
   <ul>{#each fila as c, i (c.id)}{@render pessoa(c, i)}{/each}</ul>

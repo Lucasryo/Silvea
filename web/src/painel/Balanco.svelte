@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { onMount } from 'svelte';
   import { vigia } from '../dinheiro/fonte.svelte';
   import { le } from '../nucleo/api';
@@ -14,7 +15,7 @@
     void busca();
     return vigia(['opiniao'], () => void busca());
   });
-  const diz = $derived(!o ? 'O que os pacientes acharam' : o.itens.length ? `${plural(o.itens.length, 'pessoa saiu triste e espera', 'pessoas saíram tristes e esperam')} resposta` : o.respostas ? `${plural(o.respostas, 'resposta', 'respostas')} em 30 dias, ninguém esperando` : 'Ninguém respondeu nos últimos 30 dias');
+  const diz = $derived(!o ? `O que os ${pal.donos} acharam` : o.itens.length ? `${plural(o.itens.length, 'pessoa saiu triste e espera', 'pessoas saíram tristes e esperam')} resposta` : o.respostas ? `${plural(o.respostas, 'resposta', 'respostas')} em 30 dias, ninguém esperando` : 'Ninguém respondeu nos últimos 30 dias');
 </script>
 
 <nav class="cartao" aria-label="Relatórios do dia">

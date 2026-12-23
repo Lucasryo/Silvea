@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { casa, ordemDe } from '../areas/areas.svelte';
+  import { pal } from '../areas/palavras.svelte';
   import { onMount } from 'svelte';
   import Chave from '../modulos/Chave.svelte';
   import PopModulo from '../modulos/PopModulo.svelte';
@@ -53,8 +55,11 @@
       erro = recado(e);
     }
   }
+  let area = $state.raw<Origem | null>(null);
+  const areas = $derived(casa.v ? ordemDe(casa.v).map((x) => casa.v!.itens.find((a) => a.id === x)?.nome ?? '') : []);
   onMount(() => {
     void carrega();
+    casa.busca().catch(() => {});
     if (sessao.pode('GerenciarUsuarios')) le<{ itens: PessoaEquipe[] }>('/equipe').then((r) => (equipe = r.itens.filter((p) => p.ativo))).catch(() => {});
     const para = [aoVivo.ouve('modulos', () => void (indo.length || carrega())), aoVivo.ouve('recarregue', () => void carrega())];
     return () => para.forEach((f) => f());
@@ -130,6 +135,7 @@
   {#if erro && !todos.length}<Vazio titulo="Não deu para buscar" texto={erro}><button class="bt" onclick={carrega}>Tentar de novo</button></Vazio>
   {:else if !todos.length}<Osso n={10} />
   {:else}
+    {#if casa.v}<div class="area linha quebra"><span class="cresce"><b>{areas.length ? junta(areas) : 'Diga o que a clínica faz'}</b><small>{areas.length ? `A tela diz ${pal.um}, e o atendimento traz as ferramentas da área.` : 'A palavra da tela e as ferramentas do atendimento mudam com a área.'}</small></span><button class="bt" onclick={(e) => (area = origemDe(e))}>{areas.length ? 'Mudar a área' : 'Escolher a área'}</button></div>{/if}
     {#if emTeste}
       {const m = $derived(emTeste)}
       <aside class="linha quebra teste"><span class="cresce"><b>{m.nome} está em teste.</b> {dizQuem(m, nome).replace('Em teste, ', 'Usando agora: ')}. Deu certo?</span><button class="bt" onclick={(e) => (pop = { q: 'quem', id: m.id, de: origemDe(e) })}>Mudar quem testa</button><button class="bt" disabled={indo.includes(m.id)} onclick={() => guarda(m, { estado: 'ligado', cargos: [], usuarios: [], porcentagem: 100 })}>Liberar para todos</button></aside>
@@ -162,6 +168,7 @@
   {/if}
 </div>
 
+{#if area}<Pop titulo="O que a clínica faz" sub="Veja o que muda antes de confirmar." de={area} tipo="gaveta" largura={760} onfecha={() => (area = null)}>{#snippet children(fecha)}{#await import('../areas/Escolha.svelte') then { default: Escolha }}<Escolha onpronto={() => { fecha(); void carrega(); }} />{/await}{/snippet}</Pop>{/if}
 {#if pop && alvo}
   <!-- svelte-ignore state_referenced_locally -->
   {const de = pop.de}
@@ -193,6 +200,23 @@
 {/if}
 
 <style>
+  .area {
+    margin-bottom: 16px;
+    padding: 10px 10px 10px 16px;
+    border-radius: var(--r-g);
+    background: var(--bandeja);
+  }
+  .area b,
+  .area small {
+    display: block;
+  }
+  .area b {
+    font-weight: 600;
+  }
+  .area small {
+    color: var(--tinta-2);
+    font-size: 13px;
+  }
   .teste.linha {
     margin-bottom: 14px;
     padding: 8px 8px 8px 14px;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { fly } from 'svelte/transition';
   import { rota } from '../nucleo/rota.svelte';
   import Icone from '../pecas/Icone.svelte';
@@ -21,7 +22,7 @@
     <button class="bt ruim" onclick={() => void g.apaga()}>Apagar tudo</button><button class="bt" onclick={() => (certeza = false)}>Continuar</button>
   {:else if !g.terminando}
     <button class="bt so" aria-label={g.pausada ? 'Voltar a ouvir' : 'Pausar'} title={g.pausada ? 'Voltar a ouvir' : 'Pausar'} onclick={() => g.pausa()}>{#if g.pausada}<Icone nome="toca" />{:else}<span class="barras" aria-hidden="true"></span>{/if}</button>
-    <button class="bt so" aria-label="Apagar a conversa" title="O paciente mudou de ideia" onclick={() => (certeza = true)}><Icone nome="lixo" /></button>
+    <button class="bt so" aria-label="Apagar a conversa" title="O {pal.dono} mudou de ideia" onclick={() => (certeza = true)}><Icone nome="lixo" /></button>
     <button class="bt tinta" onclick={() => void g.termina()}>Terminar</button>
   {/if}
 </section>

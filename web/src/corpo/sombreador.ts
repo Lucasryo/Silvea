@@ -15,8 +15,8 @@ void main(){
   else { b = uCor * mix(.46, 1.16, c * .85 + ceu * .15) * mix(vec3(.45, .38, .40), vec3(1.), ao) + vec3(.34) * pow(esp, 1.6) + uCor * c2 * .10 + vec3(.14, .10, .09) * rim; }
   if (uTipo < .5) {
     float onda = uNivel + .010 * sin(vp.x * 26. + uT * 4.) + .007 * sin(vp.z * 34. - uT * 5.), dentro = smoothstep(.004, -.004, vp.y - onda);
-    if (uNivel > -.5) { vec3 agua = mix(vec3(.04, .27, .20), vec3(.16, .56, .42), c) + .3 * esp; b = mix(b, agua, dentro); b = mix(b, vec3(.98, .71, .17), smoothstep(.016, .0, abs(vp.y - onda)) * .9); }
-    b = mix(b, vec3(.09, .44, .33), smoothstep(uH.w, uH.w * .2, distance(vp, uH.xyz)) * .45);
+    if (uNivel > -.5) { vec3 agua = mix(vec3(.72, .47, .08), vec3(.99, .80, .42), c) + .3 * esp; b = mix(b, agua, dentro); b = mix(b, vec3(.98, .71, .17), smoothstep(.016, .0, abs(vp.y - onda)) * .9); }
+    b = mix(b, vec3(.93, .62, .12), smoothstep(uH.w, uH.w * .2, distance(vp, uH.xyz)) * .45);
   }
   float brilho = 0.;
   for (int i = 0; i < 10; i++) { if (i >= uN || uTipo > 1.5) break; float q = uI[i]; if (q < .02) continue; float r = uS[i].w, e = distance(vp, uS[i].xyz) + .003 * sin(vp.y * 90. + uT * 2. + float(i)) + .002 * sin(vp.x * 120. - uT * 1.6);

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import EscolheMes from '../dinheiro/EscolheMes.svelte';
   import { Fonte, tudo, vigia } from '../dinheiro/fonte.svelte';
   import { mesDe, mesFalado, primeiroDia, ultimoDia } from '../dinheiro/mes';
@@ -52,7 +53,7 @@
 {:else if !f.dado}<Osso n={6} />
 {:else if lista.length}
   <Tabela nome="Recibos de {mesFalado(mes, sessao.hoje)}" vez={lista}>
-    {#snippet alto()}<th>Número</th><th>Quem pagou</th><th class="larga">Paciente</th><th>Pago em</th><th>Estado</th><th class="num">Valor</th>{/snippet}
+    {#snippet alto()}<th>Número</th><th>Quem pagou</th><th class="larga">{pal.Um}</th><th>Pago em</th><th>Estado</th><th class="num">Valor</th>{/snippet}
     {#snippet linhas()}
       {#each lista as r (r.id)}
         <tr data-id={r.id} class={['toca', { riscado: r.cancelado_em }]} onclick={naLinha((e) => abre(r, origemDe(e.target as Element)))}>
@@ -69,7 +70,7 @@
   <p class="apoio pe">{plural(bons.length, 'recibo vale', 'recibos valem')}, {reais(soma).replace('-', '\u2212 ')}</p>
 {:else}
   <div class="nada surge">{#if acha || ver !== 'todos'}<p>Nada com esse filtro.</p><button class="bt" onclick={() => { acha = ''; ver = 'todos'; }}>Limpar o filtro</button>
-    {:else}<p>Nenhum recibo de {mesFalado(mes, sessao.hoje)}. Ele nasce do pagamento: no caixa, na visita ou na ficha do paciente.</p><button class="bt" onclick={() => rota.vai('/caixa')}>Abrir o caixa</button>{/if}</div>
+    {:else}<p>Nenhum recibo de {mesFalado(mes, sessao.hoje)}. Ele nasce do pagamento: no caixa, na visita ou na ficha do {pal.um}.</p><button class="bt" onclick={() => rota.vai('/caixa')}>Abrir o caixa</button>{/if}</div>
 {/if}
 {#if pop}{const x = $derived(pop)}<PopRecibo r={x.r} de={x.de} onfecha={() => (pop = null)} onmudou={f.busca} />{/if}
 

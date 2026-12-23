@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { agenda } from '../agenda/estado.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { horaDe } from '../nucleo/tempo';
@@ -22,7 +23,7 @@
 
 <div class="pagina comeco">
   <div><h1>{titulo}</h1><p class="apoio">{texto}</p></div>
-  <div class="acha"><AchaPaciente rotulo="Paciente" escolhido={null} onescolhe={(p) => p && onescolhe(p, null)} /></div>
+  <div class="acha"><AchaPaciente rotulo={pal.Um} escolhido={null} onescolhe={(p) => p && onescolhe(p, null)} /></div>
   {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
   {#if deHoje.length}
     <section>

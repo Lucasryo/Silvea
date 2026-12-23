@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import { recado } from '../nucleo/api';
   import { rota } from '../nucleo/rota.svelte';
@@ -49,7 +50,7 @@
   {/if}
 {/snippet}
 
-<Pop titulo={p.titulo} sub={[p.quem ?? 'O paciente, pelo celular', p.quando].join(', ')} de={a.de} tipo={a.de ? 'lado' : 'centro'} largura={430} {onfecha}>
+<Pop titulo={p.titulo} sub={[p.quem ?? `O ${pal.dono}, pelo celular`, p.quando].join(', ')} de={a.de} tipo={a.de ? 'lado' : 'centro'} largura={430} {onfecha}>
   {#snippet children(fecha)}
     <div class="pilha">
       {#if p.pode || ocupado}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import EscolheMes from '../dinheiro/EscolheMes.svelte';
   import { Fonte, tudo, vigia } from '../dinheiro/fonte.svelte';
   import { mesDe, mesFalado, primeiroDia, somaMes, ultimoDia } from '../dinheiro/mes';
@@ -168,7 +169,7 @@
           <tr data-id={x.id} class={[{ toca: faz, sim: marca.ids.has(x.id) }]} onclick={faz ? naLinha((e) => fazUma(x, origemDe(e.target as Element))) : undefined}>
             {#if faz}<td class="marca"><Caixinha nome="Marcar {x.paciente ?? x.descricao}, {reais(x.valor)}" sim={marca.ids.has(x.id)} onmuda={(t) => marca.toca(x.id, ordem, t)} /></td>{/if}
             <td class="tres apagado">{diaCurto(x.dia)}</td>
-            <td class="um">{#if faz}<button class="nome" onclick={(e) => fazUma(x, origemDe(e))}>{x.paciente ?? 'Sem paciente'}<span>{x.descricao}</span></button>{:else}<span class="nome">{x.paciente ?? 'Sem paciente'}<span>{x.descricao}</span></span>{/if}</td>
+            <td class="um">{#if faz}<button class="nome" onclick={(e) => fazUma(x, origemDe(e))}>{x.paciente ?? `Sem ${pal.um}`}<span>{x.descricao}</span></button>{:else}<span class="nome">{x.paciente ?? `Sem ${pal.um}`}<span>{x.descricao}</span></span>{/if}</td>
             <td class="larga apagado">{x.pagador && x.pagador !== x.paciente ? x.pagador : ''}</td>
             <td class="quatro">{#if !x.paciente_id}<span class="etiqueta atencao">Falta o nome</span>{:else if x.falta_cpf}<span class="etiqueta atencao">Falta CPF</span>{:else}<span class="etiqueta feito">Pronto</span>{/if}</td>
             <td class="num dois">{reais(x.valor)}</td>
@@ -183,7 +184,7 @@
 {:else if !base}<Osso n={6} />
 {:else if notas.length}
   <Tabela nome="Notas, {opcoes.find((o) => o.v === ver)?.t}" vez={notas}>
-    {#snippet alto()}<th>Número</th><th>Para quem</th><th class="larga">Paciente</th><th>Dia</th><th>Situação</th><th class="num">Valor</th>{/snippet}
+    {#snippet alto()}<th>Número</th><th>Para quem</th><th class="larga">{pal.Um}</th><th>Dia</th><th>Situação</th><th class="num">Valor</th>{/snippet}
     {#snippet linhas()}
       {#each notas as n (n.id)}
         {const e = $derived(estadoDe(n))}

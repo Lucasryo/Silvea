@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { diaCheio, horaDe, partes } from '../nucleo/tempo';
   import type { Clinica, Documento } from '../nucleo/tipos';
@@ -40,7 +41,7 @@
     {#if d.assina === 'paciente' || d.assina === 'os_dois'}
       <div class="ass">
         {#if d.paciente_assinatura?.traco}<svg viewBox="0 0 320 120" aria-label="Assinatura de {d.paciente_assinatura.nome}" role="img"><path d={d.paciente_assinatura.traco} /></svg>{/if}
-        <b>{d.paciente_assinatura?.nome ?? d.paciente.nome_social ?? d.paciente.nome}</b><span>{d.paciente_assinou_em ? `Paciente, em ${diaCheio(partes(d.paciente_assinou_em, sessao.fuso).dia)} às ${horaDe(d.paciente_assinou_em, sessao.fuso)}` : 'Paciente'}</span>
+        <b>{d.paciente_assinatura?.nome ?? d.paciente.nome_social ?? d.paciente.nome}</b><span>{d.paciente_assinou_em ? `${pal.Dono}, em ${diaCheio(partes(d.paciente_assinou_em, sessao.fuso).dia)} às ${horaDe(d.paciente_assinou_em, sessao.fuso)}` : pal.Dono}</span>
       </div>
     {/if}
   </footer>

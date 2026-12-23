@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { pede, recado } from '../nucleo/api';
   import { uuid7 } from '../nucleo/id';
   import type { Paciente } from '../nucleo/tipos';
@@ -29,7 +30,8 @@
   }
 </script>
 
-<form class="pilha" onsubmit={salva}>
+{#if pal.bicho}{#await import('../areas/animal/NovoAnimal.svelte') then { default: NovoAnimal }}<NovoAnimal nome={comeco} {onpronto} />{/await}
+{:else}<form class="pilha" onsubmit={salva}>
   <label class="campo"><span>Nome completo</span><input class="entrada" bind:value={nome} autocomplete="off" data-foco aria-invalid={erro ? 'true' : undefined} /></label>
   <div class="dois">
     <label class="campo"><span>Nascimento</span><input class="entrada" type="date" bind:value={nascimento} /></label>
@@ -38,7 +40,7 @@
   <label class="campo"><span>Convênio</span><input class="entrada" bind:value={convenio} autocomplete="off" placeholder="Em branco é particular" /></label>
   <p class="erro" role="alert">{erro}</p>
   <button class="bt tinta todo" disabled={indo}>Criar a ficha</button>
-</form>
+</form>{/if}
 
 <style>
   .dois {

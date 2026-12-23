@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { onMount } from 'svelte';
   import Frase from '../config/Frase.svelte';
   import { AREAS } from '../config/frase';
@@ -109,7 +110,7 @@
       <p class="miudo pe">Quando duas mandam o contrário, vale a de cima. Arraste pelo número para mudar a ordem.</p>
     {:else}<Vazio titulo="Nenhuma regra aqui" texto="A primeira pode ser avisar quem atende quando a espera passa de 20 minutos." />{/if}
     {#if !area}
-      <div class="fixas"><Grupo titulo="Protegem o paciente" sub="Sempre ligadas">{#each v.fixas as f (f.id)}<Item nome={f.frase.replace(/\.$/, '')} onabre={(e) => (fixa = { r: f, de: origemDe(e) })} />{/each}</Grupo></div>
+      <div class="fixas"><Grupo titulo="Protegem o {pal.um}" sub="Sempre ligadas">{#each v.fixas as f (f.id)}<Item nome={f.frase.replace(/\.$/, '')} onabre={(e) => (fixa = { r: f, de: origemDe(e) })} />{/each}</Grupo></div>
     {/if}
   {/if}
 </div>

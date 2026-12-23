@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { contada, legenda } from '../areas/legenda.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { horaDe } from '../nucleo/tempo';
   import type { Compromisso } from '../nucleo/tipos';
@@ -30,6 +31,9 @@
   /** Enquanto a pessoa não chega, a recepção vê que foi ela quem marcou. */
   const sozinho = $derived(c.marcou_sozinho && espera(c));
   const h = $derived(horaDe(c.inicio, sessao.fuso));
+  const dono = $derived(legenda.dono.get(c.paciente.id));
+  /** "4 de 10": quem recebe já sabe que a próxima compra está chegando. */
+  const vez = $derived(contada(c.id));
 </script>
 
 <button
@@ -37,17 +41,31 @@
   style:--parte={parte}
   style:--p={pasta(c.profissional_id)}
   style:--t={dele?.cor}
-  aria-label="{c.paciente.nome}, {h}, {tipo}, {NOME[c.situacao]}{c.encaixe ? ', encaixe' : ''}{sozinho ? ', marcou pelo celular' : ''}{atraso ? `, avisou que atrasa ${atraso} minutos` : ''}"
+  aria-label="{c.paciente.nome}{dono ? `, ${dono}` : ''}, {h}, {tipo}, {NOME[c.situacao]}{vez ? `, sessão ${vez}` : ''}{c.encaixe ? ', encaixe' : ''}{sozinho ? ', marcou pelo celular' : ''}{atraso ? `, avisou que atrasa ${atraso} minutos` : ''}"
   onclick={onabre}
   onpointerdown={onpega}
 >
   {#if c.situacao === 'atendimento'}<i></i>{/if}
   {#key c.situacao}<span class="muda"></span>{/key}
-  <span class="a"><b class="corta">{c.paciente.nome}</b><small class="corta">{#if dele?.cor && !(largo && alt > 24)}<u></u>{/if}{c.situacao === 'atendimento' && !linha ? texto : atraso && !largo ? `${h}, atrasa ${atraso} min` : largo || !linha ? `${h}, ${texto}` : h}</small></span>
-  {#if largo && alt > 24}<span class="t">{#if atraso}<em class="tarde">Atrasa {atraso} min</em>{:else if c.encaixe}<em>Encaixe</em>{:else if sozinho}<em title="Marcou pelo celular">Pelo celular</em>{/if}{#if dele?.cor}<u></u>{/if}{tipo}</span>{/if}
+  <span class="a"><b class="corta">{c.paciente.nome}{#if dono}<span class="dono">{dono}</span>{/if}</b><small class="corta">{#if dele?.cor && !(largo && alt > 24)}<u></u>{/if}{c.situacao === 'atendimento' && !linha ? texto : atraso && !largo ? `${h}, atrasa ${atraso} min` : largo || !linha ? `${h}, ${texto}` : h}</small></span>
+  {#if largo && alt > 24}<span class="t">{#if atraso}<em class="tarde">Atrasa {atraso} min</em>{:else if c.encaixe}<em>Encaixe</em>{:else if sozinho}<em title="Marcou pelo celular">Pelo celular</em>{/if}{#if dele?.cor}<u></u>{/if}{tipo}{#if vez}<b class="vez">{vez}</b>{/if}</span>{/if}
 </button>
 
 <style>
+  .dono {
+    margin-left: 6px;
+    color: var(--tinta-2);
+    font-weight: 400;
+  }
+  .chegou .dono,
+  .chegou .vez {
+    color: inherit;
+  }
+  .vez {
+    margin-left: 7px;
+    color: var(--tinta);
+    font-weight: 600;
+  }
   .c {
     position: absolute;
     inset: 0;

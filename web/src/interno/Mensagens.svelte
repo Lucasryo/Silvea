@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { onMount } from 'svelte';
   import { tudo, vigia } from '../dinheiro/fonte.svelte';
   import type { Mensagem } from '../gestao/tipos';
@@ -60,7 +61,7 @@
   }
   const vista = $derived((fila ?? []).filter((m) => !indo.includes(m.id)));
   const m = $derived(vista.find((x) => x.id === vez) ?? vista[0]);
-  const nomeDe = (x: Mensagem): string => x.paciente?.nome ?? 'Paciente';
+  const nomeDe = (x: Mensagem): string => x.paciente?.nome ?? pal.Dono;
   $effect(() => onconta(vista.length));
   function abre(x: Mensagem, e: Event): void {
     vez = x.id;

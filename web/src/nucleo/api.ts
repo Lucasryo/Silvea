@@ -65,10 +65,19 @@ export function quandoFizer(f: ((passo: string) => void) | null): void {
   aoFazer = f;
 }
 
+let aoErrar: ((codigo: string) => void) | null = null;
+/** Passou um erro nosso, com código. O pedido de ajuda guarda, para a pessoa não ter de copiar. */
+export function quandoErrar(f: ((codigo: string) => void) | null): void {
+  aoErrar = f;
+}
+
 /** Em falha nossa, o recado leva o código do pedido: a pessoa lê para o suporte, e o painel acha na hora. */
 function comCodigo(r: Response, m: string): string {
   const id = r.status === 500 ? (r.headers.get('x-request-id') ?? '') : '';
-  return /^[0-9a-f]{8}/.test(id) ? `${m} Código ${`${id.slice(0, 4)}-${id.slice(4, 8)}`.toUpperCase()}.` : m;
+  if (!/^[0-9a-f]{8}/.test(id)) return m;
+  const codigo = `${id.slice(0, 4)}-${id.slice(4, 8)}`.toUpperCase();
+  aoErrar?.(codigo);
+  return `${m} Código ${codigo}.`;
 }
 
 async function leErro(r: Response): Promise<ErroApi> {
@@ -106,7 +115,7 @@ async function uma<T>(metodo: Metodo, caminho: string, corpo: unknown, o: Opcoes
   const passo = metodo === 'GET' ? null : r.headers.get('x-passo');
   if (passo) aoFazer?.(passo);
   if (o.etiqueta) o.etiqueta.v = r.headers.get('etag') ?? '';
-  return (r.status === 204 ? undefined : await r.json()) as T;
+  return (r.status === 204 || r.headers.get('content-length') === '0' ? undefined : await r.json()) as T;
 }
 
 export async function pede<T>(metodo: Metodo, caminho: string, corpo?: unknown, o: Opcoes = {}): Promise<T> {

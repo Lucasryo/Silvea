@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { untrack } from 'svelte';
   import { agenda } from '../agenda/estado.svelte';
   import { rota } from '../nucleo/rota.svelte';
@@ -63,7 +64,7 @@
     const p = clinico(m) ? eu : undefined;
     return {
       id: '', tipo: m.tipo, titulo: m.nome, assina: m.assina, situacao: 'rascunho', por: sessao.eu?.usuario.nome ?? '', visto_em: null, paciente_assinou_em: null,
-      paciente: { id: quem?.id ?? '', nome: quem?.nome ?? 'Paciente', nome_social: null }, profissional: p ? { id: p.id, nome: p.nome, conselho: null } : null,
+      paciente: { id: quem?.id ?? '', nome: quem?.nome ?? pal.Um, nome_social: null }, profissional: p ? { id: p.id, nome: p.nome, conselho: null } : null,
       atendimento_id: null, modelo_id: m.id, base: m.texto, campos: {}, faltam: [], texto: '', emitido_em: null, resumo_hash: null, paciente_assinatura: null,
       cancelado_em: null, cancelado_motivo: null, link: null, criado_em: '', versao: 0,
     };
@@ -104,7 +105,7 @@
         {#if quem}
           <p class="linha sobe"><Rosto nome={quem.nome} t={36} /><b class="cresce corta">{quem.nome}</b></p>
         {:else}
-          <AchaPaciente rotulo="Paciente" foco escolhido={null} onescolhe={(p) => p && pessoa({ id: p.id, nome: p.nome_social ?? p.nome })} />
+          <AchaPaciente rotulo={pal.Um} foco escolhido={null} onescolhe={(p) => p && pessoa({ id: p.id, nome: p.nome_social ?? p.nome })} />
           {#if hoje.length}<div class="gente">{#each hoje.slice(0, 4) as c, i (c.id)}<button class="linha sobe" style:--i={i} disabled={criando} onclick={() => pessoa(c.paciente)}><Rosto nome={c.paciente.nome} t={30} /><span class="cresce corta">{c.paciente.nome}</span><small>{c.situacao === 'atendimento' ? 'Agora' : horaDe(c.inicio, sessao.fuso)}</small></button>{/each}</div>{/if}
         {/if}
         {#if erro}<p class="erro" role="alert">{erro}</p>{/if}

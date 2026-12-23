@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { untrack } from 'svelte';
   import { agenda } from '../agenda/estado.svelte';
   import { ErroApi, le, pede, recado } from '../nucleo/api';
@@ -95,7 +96,7 @@
       <h2 id="t-hoje">Suas pessoas de hoje</h2>
       {#if deHoje.length}
         <Tabela nome="Suas pessoas de hoje" vez={deHoje}>
-          {#snippet alto()}<th>Paciente</th><th>Horário</th><th class="larga">Consulta</th><th>Situação</th><th class="acao"><span class="so-leitor">Ação</span></th>{/snippet}
+          {#snippet alto()}<th>{pal.Um}</th><th>Horário</th><th class="larga">Consulta</th><th>Situação</th><th class="acao"><span class="so-leitor">Ação</span></th>{/snippet}
           {#snippet linhas()}
             {#each deHoje as c (c.id)}
               {const p = $derived({ id: c.paciente.id, nome: c.paciente.nome })}
@@ -116,7 +117,7 @@
     <aside class="bandeja" aria-labelledby="t-outra">
       <header><h2 id="t-outra">Outra pessoa</h2></header>
       <div class="miolo pilha" bind:this={campo}>
-        {#key quem}<AchaPaciente rotulo="Paciente" escolhido={null} onescolhe={(p) => p && (quem = { p: { id: p.id, nome: p.nome_social ?? p.nome }, de: origemDe(campo) })} />{/key}
+        {#key quem}<AchaPaciente rotulo={pal.Um} escolhido={null} onescolhe={(p) => p && (quem = { p: { id: p.id, nome: p.nome_social ?? p.nome }, de: origemDe(campo) })} />{/key}
         <p class="miudo">Abre as receitas que ela já tem. Escreva como fala: a dose, as vezes e os dias se arrumam sozinhos.</p>
       </div>
     </aside>

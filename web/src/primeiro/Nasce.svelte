@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { reais } from '../nucleo/dinheiro';
   import { sessao } from '../nucleo/sessao.svelte';
   import { alta, diaDaSemana, diaFalado, hora, partes, somaDias } from '../nucleo/tempo';
@@ -27,7 +28,7 @@
   });
 </script>
 
-<div class="bandeja" role="img" aria-label="Como a agenda está ficando: {vivo.nome || 'clínica sem nome'}, {plural(casa.atendem.filter((a) => a.ativo).length, 'pessoa atende', 'pessoas atendem')}, {plural(precos.length, 'preço', 'preços')}, {plural(casa.pacientes, 'paciente', 'pacientes')}.">
+<div class="bandeja" role="img" aria-label="Como a agenda está ficando: {vivo.nome || 'clínica sem nome'}, {plural(casa.atendem.filter((a) => a.ativo).length, 'pessoa atende', 'pessoas atendem')}, {plural(precos.length, 'preço', 'preços')}, {plural(casa.pacientes, pal.um, pal.uns)}.">
   <div class="folha" aria-hidden="true">
     <header><Logo t={16} /><p><b class={{ falta: !vivo.nome }}>{vivo.nome || 'Nome da clínica'}</b><small class={['corta', { falta: !vivo.lugar }]}>{vivo.lugar || 'Endereço'}</small></p></header>
     <p class="dia">{alta(diaFalado(dia, sessao.hoje))}</p>
@@ -41,7 +42,7 @@
         {#if cartao}<div class="cartao-novo" style:--pasta="var(--pasta-{(cartao.c % 8) + 1})" style:top="{cartao.y}%" style:min-height="{cartao.h}%" style:left="{(cartao.c / atendem.length) * 100}%" style:width="{100 / atendem.length}%"><span><b class="corta">{cartao.nome}</b>{cartao.hora}</span></div>{/if}
       </div>
     </div>
-    <footer><span class={{ falta: !precos.length }}>{precos.length ? `${precos[0]!.nome} ${reais(precos[0]!.preco!)}${precos.length > 1 ? ` e mais ${precos.length - 1}` : ''}` : 'Preços'}</span><span class={{ falta: !casa.pacientes }}>{casa.pacientes ? `${casa.mais ? 'Mais de ' : ''}${plural(casa.pacientes, 'paciente', 'pacientes')}` : 'Pacientes'}</span></footer>
+    <footer><span class={{ falta: !precos.length }}>{precos.length ? `${precos[0]!.nome} ${reais(precos[0]!.preco!)}${precos.length > 1 ? ` e mais ${precos.length - 1}` : ''}` : 'Preços'}</span><span class={{ falta: !casa.pacientes }}>{casa.pacientes ? `${casa.mais ? 'Mais de ' : ''}${plural(casa.pacientes, pal.um, pal.uns)}` : pal.Uns}</span></footer>
   </div>
   {#if sobra > 0}<p class="miudo">E mais {sobra} na agenda.</p>{/if}
 </div>

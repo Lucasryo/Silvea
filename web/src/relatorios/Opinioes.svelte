@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { onMount } from 'svelte';
   import { agenda } from '../agenda/estado.svelte';
   import { Fonte, vigia } from '../dinheiro/fonte.svelte';
@@ -106,7 +107,7 @@
         <header><h2 class="cresce">{tristes.dado?.itens.length ? 'Ligue para eles' : 'Ninguém esperando uma ligação'}</h2>{#if tristes.dado?.itens.length}<span>{tristes.dado.itens.length}{tristes.dado.cursor ? ' ou mais' : ''}</span>{/if}</header>
         {#if tristes.dado?.itens.length}
           <ul class="miolo tristes">{#each tristes.dado.itens as o (o.id)}
-            <li><b class="nota">{o.nota}</b><span class="cresce"><b>{o.paciente ?? 'Paciente'}</b>{#if o.texto}<span class="fala">{o.texto}</span>{/if}<small>{quando(o.quando)}, com {o.profissional}{#if o.telefone}. <a href="tel:{o.telefone.replace(/\D/g, '')}">{o.telefone}</a>{/if}</small></span><button class="bt" onclick={(e) => (pop = { q: 'trata', o, de: origemDe(e) })}>Já falei</button></li>
+            <li><b class="nota">{o.nota}</b><span class="cresce"><b>{o.paciente ?? pal.Dono}</b>{#if o.texto}<span class="fala">{o.texto}</span>{/if}<small>{quando(o.quando)}, com {o.profissional}{#if o.telefone}. <a href="tel:{o.telefone.replace(/\D/g, '')}">{o.telefone}</a>{/if}</small></span><button class="bt" onclick={(e) => (pop = { q: 'trata', o, de: origemDe(e) })}>Já falei</button></li>
           {/each}</ul>
         {:else}<p class="miolo apoio">Nota até 6 aparece aqui na hora e vira uma tarefa da gerência.</p>{/if}
       </section>
@@ -118,17 +119,17 @@
       <div class="controle">
         {#if nota !== null}<button class="bt ligado" onclick={() => (nota = null)}>Nota {nota}<Icone nome="x" /></button>
         {:else}<Segmento nome="Quais respostas" opcoes={[{ v: 'fala', t: 'Quem escreveu' }, { v: 'todas', t: 'Todas' }]} valor={quais} onmuda={(v) => (quais = v)} />{/if}
-        <span class="cresce"></span><Acha nome="Procurar nas respostas" dica="Paciente ou palavra" bind:valor={texto} />
+        <span class="cresce"></span><Acha nome="Procurar nas respostas" dica="{pal.Um} ou palavra" bind:valor={texto} />
       </div>
       <ul class="miolo falas">
         {#each falas as o (o.id)}
-          <li><b class={['nota', faixa(o.nota)]}><span class="so-leitor">Nota </span>{o.nota}</b><b class="quem">{o.paciente ?? 'Paciente'}</b><span class="diz">{#if o.texto}<span class="fala">{o.texto}</span>{:else}<span class="nada">Só a nota</span>{/if}{#if o.tratamento}<span class="feito">{o.tratamento}{o.tratada_por ? ` ${o.tratada_por}.` : ''}</span>{/if}</span><small>{quando(o.quando)}, com {o.profissional}</small></li>
+          <li><b class={['nota', faixa(o.nota)]}><span class="so-leitor">Nota </span>{o.nota}</b><b class="quem">{o.paciente ?? pal.Dono}</b><span class="diz">{#if o.texto}<span class="fala">{o.texto}</span>{:else}<span class="nada">Só a nota</span>{/if}{#if o.tratamento}<span class="feito">{o.tratamento}{o.tratada_por ? ` ${o.tratada_por}.` : ''}</span>{/if}</span><small>{quando(o.quando)}, com {o.profissional}</small></li>
         {:else}<li class="vazia apoio">{texto || nota !== null ? 'Nenhuma resposta assim entre as que já vieram.' : 'Ninguém escreveu, só deram a nota.'}</li>{/each}
       </ul>
       {#if cursor}<div class="pe"><button class="bt" onclick={segue}>Ver mais antigas</button></div>{/if}
     </section>
   {/if}
-{:else if d}<Vazio titulo="Ninguém respondeu {noPeriodo(p, sessao.hoje)}" texto="Ao fim da consulta, mostre o código para o paciente. Ele responde no próprio celular, em meio minuto." />
+{:else if d}<Vazio titulo="Ninguém respondeu {noPeriodo(p, sessao.hoje)}" texto="Ao fim da consulta, mostre o código para o {pal.dono}. Ele responde no próprio celular, em meio minuto." />
 {:else if f.erro}<Vazio titulo="Não deu para buscar" texto={f.erro}><button class="bt tinta" onclick={tudo}>Tentar de novo</button></Vazio>
 {:else}<Osso n={8} />{/if}
 </div>
@@ -139,7 +140,7 @@
     {const x = pop}
     {#if x.q === 'quando'}<PopPeriodo {p} de={x.de} onescolhe={(n) => { p = n; tudo(); }} onfecha={() => some(x)} />
     {:else if x.q === 'como'}
-      <Pop titulo="O que é o NPS" de={x.de} onfecha={() => some(x)}>{#snippet children()}<div class="como"><p>A pergunta é uma só: de 0 a 10, quanto você recomendaria a clínica?</p><p><b>Quem deu 9 ou 10</b> recomenda. <b>Quem deu até 6</b> saiu insatisfeito. Quem deu 7 ou 8 não entra na conta.</p><p>O NPS é quantos em cada cem recomendam, menos quantos saíram insatisfeitos. Vai de menos 100 a 100.</p><p class="apoio">Cada visita responde uma vez, e cada paciente recebe no máximo um convite por mês.</p></div>{/snippet}</Pop>
+      <Pop titulo="O que é o NPS" de={x.de} onfecha={() => some(x)}>{#snippet children()}<div class="como"><p>A pergunta é uma só: de 0 a 10, quanto você recomendaria a clínica?</p><p><b>Quem deu 9 ou 10</b> recomenda. <b>Quem deu até 6</b> saiu insatisfeito. Quem deu 7 ou 8 não entra na conta.</p><p>O NPS é quantos em cada cem recomendam, menos quantos saíram insatisfeitos. Vai de menos 100 a 100.</p><p class="apoio">Cada visita responde uma vez, e cada {pal.dono} recebe no máximo um convite por mês.</p></div>{/snippet}</Pop>
     {:else if x.q === 'convite'}
       <Pop titulo="Quem saiu da consulta hoje" sub="Escolha a pessoa e mostre o código." de={x.de} onfecha={() => some(x)}>{#snippet children()}<div class="lista">{#each convidar as c (c.id)}<button onclick={(e) => (pop = { q: 'link', c, de: origemDe(e) })}><Rosto nome={c.paciente.nome} t={34} /><span class="cresce"><b>{c.paciente.nome}</b><small>{horaDe(c.inicio, sessao.fuso)}</small></span></button>{:else}<p class="apoio vazia">Ninguém terminou a consulta ainda.</p>{/each}</div>{/snippet}</Pop>
     {:else if x.q === 'link'}<PopLink assunto="opiniao" id={x.c.id} nome={x.c.paciente.nome} de={x.de} onfecha={() => some(x)} />

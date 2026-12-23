@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { onMount, untrack } from 'svelte';
   import { detalhes, escolhas, frase, linhas, olhar, sobreO, sujeito, tipo, TIPOS, type Tipo } from '../acesso/historico';
   import PopPeca from '../config/PopPeca.svelte';
@@ -90,7 +91,7 @@
   <span class="cresce"></span>
   <button class={['bt', { posto: que || acao }]} onclick={abre('que')}>{acao ? exatas.find((x) => x.id === acao)?.texto : que ? alta(TIPOS.find((t) => t.v === que)!.t) : 'O que fez'}<Icone nome="baixo" /></button>
   <button class={['bt', { posto: quem }]} onclick={abre('quem')}>{quem ? (lista.find((g) => g.id === quem)?.nome ?? 'Uma pessoa') : 'Pessoa'}<Icone nome="baixo" /></button>
-  <button class={['bt', { posto: sobre }]} onclick={abre('sobre')}>{sobre?.nome ?? 'Paciente'}<Icone nome="baixo" /></button>
+  <button class={['bt', { posto: sobre }]} onclick={abre('sobre')}>{sobre?.nome ?? pal.Um}<Icone nome="baixo" /></button>
   {#if que || acao || quem || sobre}<button class="bt solto" onclick={() => { que = acao = null; quem = null; sobre = null; }}>Limpar</button>{/if}
 </Faixa>
 <div class="pagina">
@@ -124,13 +125,13 @@
 
 {#if pop?.q === 'que'}<PopPeca titulo="Mostrar" de={pop.de} valor={acao ?? que} opcoes={[{ id: null, texto: 'Tudo' }, ...TIPOS.map((t) => ({ id: t.v, texto: alta(t.t), grupo: 'Um assunto' })), ...exatas.map((x) => ({ ...x, grupo: 'Uma ação só' }))]} onfecha={() => (pop = null)} onescolhe={(x) => { const t = TIPOS.find((y) => y.v === x); que = t?.v ?? null; acao = t ? null : x; }} />
 {:else if pop?.q === 'quem'}<PopPeca titulo="De quem" de={pop.de} valor={quem} opcoes={[{ id: null, texto: 'Todo mundo' }, ...lista.map((g) => ({ id: g.id, texto: g.nome }))]} onfecha={() => (pop = null)} onescolhe={(x) => (quem = x)} />
-{:else if pop?.q === 'sobre'}<Pop titulo="Sobre qual paciente" de={pop.de} onfecha={() => (pop = null)}>{#snippet children(fecha)}<div class="alto"><AchaPaciente foco onescolhe={(p) => { if (p) { sobre = { id: p.id, nome: p.nome_social ?? p.nome }; fecha(); } }} />{#if sobre}<button class="bt solto" onclick={() => { sobre = null; fecha(); }}>Qualquer paciente</button>{/if}</div>{/snippet}</Pop>
+{:else if pop?.q === 'sobre'}<Pop titulo="Sobre qual {pal.um}" de={pop.de} onfecha={() => (pop = null)}>{#snippet children(fecha)}<div class="alto"><AchaPaciente foco onescolhe={(p) => { if (p) { sobre = { id: p.id, nome: p.nome_social ?? p.nome }; fecha(); } }} />{#if sobre}<button class="bt solto" onclick={() => { sobre = null; fecha(); }}>Qualquer {pal.um}</button>{/if}</div>{/snippet}</Pop>
 {:else if pop?.q === 'ver'}
   {const r = $derived(pop.r)}
   {const alvo = $derived(r.paciente ?? (r.alvo_id && r.alvo_nome && r.alvo_id !== r.usuario?.id ? { id: r.alvo_id, nome: r.alvo_nome } : null))}
   <Pop titulo="{sujeito(r)} {frase(r)}" sub="{alta(diaFalado(dia(r), sessao.hoje))}, {horaDe(r.quando, sessao.fuso)}" de={pop.de} tipo="gaveta" largura={440} onfecha={() => (pop = null)}>
     {#snippet children(fecha)}
-      <dl>{#if r.paciente}<dt>Paciente</dt><dd>{r.paciente.nome}</dd>{/if}{#if r.alvo_nome && r.alvo_nome !== r.paciente?.nome && r.alvo_nome !== r.usuario?.nome}<dt>Sobre</dt><dd>{r.alvo_nome}</dd>{/if}{#each detalhes(r.detalhe) as d (d.nome)}<dt>{d.nome}</dt><dd>{d.valor}</dd>{/each}<dt>Registro</dt><dd class="miudo">{r.id}</dd></dl>
+      <dl>{#if r.paciente}<dt>{pal.Um}</dt><dd>{r.paciente.nome}</dd>{/if}{#if r.alvo_nome && r.alvo_nome !== r.paciente?.nome && r.alvo_nome !== r.usuario?.nome}<dt>Sobre</dt><dd>{r.alvo_nome}</dd>{/if}{#each detalhes(r.detalhe) as d (d.nome)}<dt>{d.nome}</dt><dd>{d.valor}</dd>{/each}<dt>Registro</dt><dd class="miudo">{r.id}</dd></dl>
       <div class="linha quebra">{#if r.usuario}<button class="bt" onclick={() => { quem = r.usuario!.id; fecha(); }}>Tudo de {r.usuario.nome}</button>{/if}{#if alvo}<button class="bt" onclick={() => { sobre = alvo; fecha(); }}>Tudo sobre {alvo.nome}</button>{/if}</div>
     {/snippet}
   </Pop>

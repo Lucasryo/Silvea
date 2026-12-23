@@ -1,5 +1,6 @@
 import type { FichaBase } from '../cadastro/campos';
 import type { Horarios, PessoaDaEquipe } from '../gestao/tipos';
+import { casa as areas } from '../areas/areas.svelte';
 import { le } from '../nucleo/api';
 import { sessao } from '../nucleo/sessao.svelte';
 import { somaDias } from '../nucleo/tempo';
@@ -13,7 +14,8 @@ export async function primeiroMarcado(): Promise<Compromisso | null> {
   return r.compromissos.filter((c) => c.situacao !== 'cancelado').sort((a, b) => a.inicio.localeCompare(b.inicio))[0] ?? null;
 }
 export async function buscaCasa(): Promise<Casa> {
-  const [dados, equipe, atendem, horarios, cat, pac, marcado] = await Promise.all([
+  const [quais, dados, equipe, atendem, horarios, cat, pac, marcado] = await Promise.all([
+    areas.busca(true),
     le<FichaBase>('/clinica/dados'),
     le<{ itens: PessoaDaEquipe[] }>('/equipe'),
     le<{ itens: Atende[] }>('/profissionais'),
@@ -22,5 +24,5 @@ export async function buscaCasa(): Promise<Casa> {
     le<Lista<Paciente>>('/pacientes'),
     primeiroMarcado(),
   ]);
-  return { dados, equipe: equipe.itens, atendem: atendem.itens, horarios, salas: cat.salas.map(reto), tipos: cat.tipos, pacientes: pac.itens.length, mais: Boolean(pac.cursor), marcado };
+  return { dados, equipe: equipe.itens, atendem: atendem.itens, horarios, salas: cat.salas.map(reto), tipos: cat.tipos, pacientes: pac.itens.length, mais: Boolean(pac.cursor), marcado, areas: quais.itens.filter((a) => a.escolhida).map((a) => a.nome) };
 }

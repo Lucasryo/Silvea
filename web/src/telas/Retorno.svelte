@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { onMount, untrack } from 'svelte';
   import EscolheMes from '../dinheiro/EscolheMes.svelte';
   import { Fonte, vigia } from '../dinheiro/fonte.svelte';
@@ -95,7 +96,7 @@
         <thead><tr><th>Quem</th><th class="larga-so">Por quê</th><th>O que foi feito</th><th>{tipo === 'orcamento' ? 'Fechou' : 'Veio'}</th>{#if temValor}<th class="n">Recebido</th>{/if}</tr></thead>
         <tbody>
           {#each lista.slice(0, mostra) as c, i (c.compromisso_id ?? c.orcamento_id ?? i)}
-            <tr><td><button class="quem" onclick={() => abre(c)}><Rosto nome={c.paciente ?? 'Paciente'} t={28} /><span><b>{c.paciente ?? 'Paciente'}</b>{#if c.profissional}<small>{c.profissional}</small>{/if}</span></button></td>
+            <tr><td><button class="quem" onclick={() => abre(c)}><Rosto nome={c.paciente ?? pal.Um} t={28} /><span><b>{c.paciente ?? pal.Um}</b>{#if c.profissional}<small>{c.profissional}</small>{/if}</span></button></td>
               <td class="larga-so"><span class="linha"><i class={['t', c.tipo]}></i>{TIPOS[c.tipo].t}</span></td>
               <td>{TIPOS[c.tipo].foi} em {diaCurto(partes(c.desde, sessao.fuso).dia)}</td><td>{diaCurto(partes(c.quando, sessao.fuso).dia)}</td>
               {#if temValor}<td class="n">{#if c.recebido}{reais(c.recebido)}{:else}<span class="sem">nada lançado</span>{/if}</td>{/if}</tr>

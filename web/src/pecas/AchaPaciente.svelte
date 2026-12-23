@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { le, recado } from '../nucleo/api';
   import { sessao } from '../nucleo/sessao.svelte';
   import { anos, idade } from '../nucleo/tempo';
@@ -16,7 +17,7 @@
     onnovo?: ((nome: string) => void) | undefined;
     foco?: boolean;
   }
-  const { rotulo = 'Paciente', dica = 'Nome, telefone ou CPF', escolhido = null, onescolhe, onnovo, foco = false }: Props = $props();
+  const { rotulo = pal.Um, dica = pal.bicho ? 'Nome do animal ou telefone do tutor' : 'Nome, telefone ou CPF', escolhido = null, onescolhe, onnovo, foco = false }: Props = $props();
   const id = $props.id();
   // svelte-ignore state_referenced_locally
   let texto = $state(escolhido?.nome ?? '');

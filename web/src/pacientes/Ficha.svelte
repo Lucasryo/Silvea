@@ -1,6 +1,8 @@
 <script lang="ts">
   import { enviados } from './enviados.svelte';
   import { onMount, untrack } from 'svelte';
+  import { DA_AREA } from '../areas/modulos';
+  import { pal } from '../areas/palavras.svelte';
   import { agenda } from '../agenda/estado.svelte';
   import { pasta } from '../agenda/pasta';
   import { le, pede, recado } from '../nucleo/api';
@@ -34,6 +36,7 @@
   const eu = $derived({ id: p.id, nome });
   // svelte-ignore state_referenced_locally
   const h = historiaDe(p.id);
+  const daArea = ['vacinas', ...DA_AREA].some((m) => sessao.tem(m));
   const lePront = $derived(sessao.pode('VerProntuario'));
   const edita = $derived(sessao.pode('EditarPaciente'));
   const atende = $derived(sessao.pode('EditarProntuario') && Boolean(sessao.eu?.usuario.profissional_id));
@@ -199,6 +202,7 @@
         </div>
         {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
       {/if}
+      {#if h.aberto && !aba && daArea}{#key p.id}{#await import('../areas/atendimento/Faixa.svelte') then { default: Faixa }}<Faixa paciente={p.id} {nome} atendimento={null} minha={atende} />{/await}{/key}{/if}
       {#if enviados.de(p.id).length}{#await import('./AgoraHaPouco.svelte') then { default: AgoraHaPouco }}<AgoraHaPouco paciente={p.id} onmudou={chegou} />{/await}{/if}
       {#if aba === 'exames' && h.aberto}{#await import('./Exames.svelte') then { default: Exames }}<div class="cartao mesa"><Exames id={p.id} {vez} onmudou={chegou} /></div>{/await}{/if}
       {#if aba === 'dinheiro' && recebe}{#await import('../recibos/DaPessoa.svelte') then { default: DaPessoa }}<DaPessoa id={p.id} {nome} />{/await}{/if}
@@ -206,6 +210,7 @@
       {#if !(falta && (aba === 'receitas' || aba === 'exames'))}<Rio {h} {nome} so={aba ? DA_ABA[aba] : null} vazio={falta && aba === '' ? 'Nada fora do prontuário.' : VAZIO[aba]} {fixo} onabre={toca} />{/if}
     </div>
     <aside aria-label="Resumo de {primeiro(nome)}">
+      {#if pal.bicho}{#key p.id}{#await import('../areas/animal/Cartao.svelte') then { default: Cartao }}<Cartao paciente={p.id} {nome} />{/await}{/key}{/if}
       <section>
         <h2>{hoje ? 'Agora' : 'Próximo horário'}</h2>
         {#if hoje}

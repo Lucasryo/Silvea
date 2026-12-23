@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { onMount, untrack } from 'svelte';
   import Escreve from '../documentos/Escreve.svelte';
   import Folhinha from '../documentos/Folhinha.svelte';
@@ -119,7 +120,7 @@
   const mais = $derived(listas?.[filtro === 'pronto' ? 'todos' : filtro].cursor);
   // A lista vem aos poucos: enquanto há mais para buscar, o número diz que passa.
   const quantos = (k: 'rascunho' | 'espera'): string | undefined => (listas?.[k].itens.length ? `${listas[k].itens.length}${listas[k].cursor ? '+' : ''}` : undefined);
-  const OPCOES = $derived([{ v: 'todos' as const, t: 'Todos' }, { v: 'rascunho' as const, t: 'Rascunhos', n: quantos('rascunho') }, { v: 'espera' as const, t: 'Espera o paciente', n: quantos('espera') }, { v: 'pronto' as const, t: 'Prontos' }]);
+  const OPCOES = $derived([{ v: 'todos' as const, t: 'Todos' }, { v: 'rascunho' as const, t: 'Rascunhos', n: quantos('rascunho') }, { v: 'espera' as const, t: `Espera o ${pal.dono}`, n: quantos('espera') }, { v: 'pronto' as const, t: 'Prontos' }]);
   const doDia = (q: string): Dia => partes(q, sessao.fuso).dia;
   /** Em ordem de dia, com o nome do dia uma vez só. */
   const dias = $derived.by(() => {
@@ -166,7 +167,7 @@
   <Faixa>
     <Abas naFaixa nome="Mostrar" opcoes={OPCOES} valor={filtro} onmuda={(v) => (filtro = v)} />
     <span class="cresce"></span>
-    <Acha nome="Achar na lista" dica="Paciente ou documento" bind:valor={procura} />
+    <Acha nome="Achar na lista" dica="{pal.Um} ou documento" bind:valor={procura} />
     <Data nome="Dia" curto valor={dia} max={sessao.hoje} dica="Todos os dias" onmuda={(d) => (dia = d)} />
     {#if dia}<button class="bt solto so" aria-label="Ver todos os dias" onclick={() => (dia = null)}><Icone nome="x" /></button>{/if}
     {#if porUso?.length}<button class="bt tinta" onclick={() => rota.vai('/documentos/novo')}>Novo documento</button>{/if}
@@ -181,7 +182,7 @@
         <div class="nada"><p>{procura || filtro !== 'todos' ? 'Nenhum documento com este filtro.' : dia ? `Nenhum documento em ${diaFalado(dia, sessao.hoje).toLowerCase()}.` : !sessao.pode('VerProntuario') ? 'Nenhum documento da recepção ainda. Os de quem atende só aparecem para quem vê o prontuário.' : usaveis.length ? 'Nenhum documento ainda. Escolha um modelo e a pessoa: o resto se preenche.' : 'Nenhum documento ainda.'}</p>{#if procura || filtro !== 'todos' || dia}<button class="bt" onclick={() => { procura = ''; filtro = 'todos'; dia = null; }}>Ver todos</button>{/if}</div>
       {:else}
         <Tabela nome="Documentos" vez={vistos}>
-          {#snippet alto()}<th>Paciente</th><th>Documento</th><th class="larga">Quem fez</th><th>Hora</th><th>Situação</th>{/snippet}
+          {#snippet alto()}<th>{pal.Um}</th><th>Documento</th><th class="larga">Quem fez</th><th>Hora</th><th>Situação</th>{/snippet}
           {#snippet linhas()}
             {#each dias as [q, v] (q)}
               <tr class="dia"><th colspan="5">{alta(diaFalado(q, sessao.hoje))}</th></tr>

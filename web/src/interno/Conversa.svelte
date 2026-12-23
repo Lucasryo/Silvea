@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { tick } from 'svelte';
   import type { Canal, Recado, Resposta } from '../gestao/tipos';
   import { ErroApi, le, pede, recado as recadoErro } from '../nucleo/api';
@@ -169,7 +170,7 @@
         {#if !junto && !meu}<p class="quem">{r.de.nome}</p>{/if}
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
         <div class="balao" onclick={() => { tocado = r.id; if (r.paciente?.id) onquem(r.paciente.id); }}>
-          {#if r.paciente}<p class="sobre">{#if r.paciente.id && r.paciente.nome}<Pessoa id={r.paciente.id} nome={r.paciente.nome} />{:else}Um paciente{/if}</p>{/if}
+          {#if r.paciente}<p class="sobre">{#if r.paciente.id && r.paciente.nome}<Pessoa id={r.paciente.id} nome={r.paciente.nome} />{:else}Um {pal.um}{/if}</p>{/if}
           <p class="texto">{r.texto}</p>
           <!-- Vários no mesmo minuto: a hora sai uma vez, no último. -->
           {#if r.estado || !depois || depois.estado || depois.de.id !== r.de.id || horaDe(depois.enviado_em, sessao.fuso) !== hora}<time datetime={r.enviado_em}>{r.estado === 'indo' ? 'enviando' : r.estado === 'falhou' ? 'não foi' : hora}</time>{/if}
@@ -190,7 +191,7 @@
   <form data-fala onsubmit={(e) => { e.preventDefault(); manda(); }}>
     {#if sobre}<p class="sobre anexo surge">Sobre {sobre.nome}<button type="button" class="bt solto so" aria-label="Tirar {sobre.nome} do recado" onclick={() => (sobre = null)}><Icone nome="x" /></button></p>{/if}
     <div class="escreve">
-      {#if sessao.pode('VerFichaPaciente')}<button type="button" class="bt solto so" aria-label="Citar um paciente" onclick={(e) => (pop = { q: 'paciente', de: origemDe(e) })}><Icone nome="pessoa" /></button>{/if}
+      {#if sessao.pode('VerFichaPaciente')}<button type="button" class="bt solto so" aria-label="Citar um {pal.um}" onclick={(e) => (pop = { q: 'paciente', de: origemDe(e) })}><Icone nome="pessoa" /></button>{/if}
       <textarea bind:this={campo} rows="1" maxlength="2000" placeholder="Recado para {canal.direta ? primeiro(conversas.nome(canal)) : 'todos daqui'}" aria-label="Escrever recado" bind:value={texto} oninput={() => rascunho.poe(texto)}
         onkeydown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(hover: hover)').matches) { e.preventDefault(); manda(); } }}></textarea>
       <button class="bt tinta so" aria-label="Enviar" disabled={!texto.trim()}><Icone nome="mandar" /></button>
@@ -200,7 +201,7 @@
 
 {#if pop?.q === 'tarefa'}<PopTarefa texto={pop.r.texto} recado_id={pop.r.id} paciente={pop.r.paciente?.id ? { id: pop.r.paciente.id, nome: pop.r.paciente.nome ?? '' } : null} de={pop.de} onfecha={() => (pop = null)} oncriou={() => void busca()} />
 {:else if pop}
-  <Pop titulo="Citar um paciente" sub="Quem não pode ver a ficha não vê o nome." de={pop.de} onfecha={() => { pop = null; campo?.focus(); }}>
+  <Pop titulo="Citar um {pal.um}" sub="Quem não pode ver a ficha não vê o nome." de={pop.de} onfecha={() => { pop = null; campo?.focus(); }}>
     {#snippet children(fecha)}<div class="alto"><AchaPaciente foco onescolhe={(p) => { if (p) { sobre = { id: p.id, nome: p.nome_social ?? p.nome }; onquem(p.id); fecha(); } }} /></div>{/snippet}
   </Pop>
 {/if}

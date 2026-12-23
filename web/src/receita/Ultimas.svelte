@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { busca, le, recado } from '../nucleo/api';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
@@ -42,7 +43,7 @@
   <header><h2 id="t-ultimas">O que você já escreveu</h2><Abas nome="Quais receitas" valor={qual} onmuda={(x) => (qual = x)} opcoes={[{ v: 'todas', t: 'Todas' }, { v: 'rascunho', t: 'Rascunhos' }, { v: 'assinada', t: 'Assinadas' }, { v: 'cancelada', t: 'Canceladas' }]} /></header>
   {#if v?.length}
     <Tabela nome="O que você já escreveu" vez={v}>
-      {#snippet alto()}<th>Paciente</th><th>Remédios</th><th class="larga">Quando</th><th>Situação</th>{/snippet}
+      {#snippet alto()}<th>{pal.Um}</th><th>Remédios</th><th class="larga">Quando</th><th>Situação</th>{/snippet}
       {#snippet linhas()}
         {#each v! as r (r.id)}
           <tr data-id={r.id} class="toca" onclick={naLinha(() => abre(r))}>

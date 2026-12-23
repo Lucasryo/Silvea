@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { onMount, untrack } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
   import { Fonte, tudo, vigia } from '../dinheiro/fonte.svelte';
@@ -135,7 +136,7 @@
   <Abas naFaixa nome="Parte da tela" opcoes={ABAS.map((a) => (a.v === 'autorizacoes' && cedo ? { ...a, n: cedo } : a))} valor={aba} onmuda={(v) => rota.vai(v === ABAS[0]!.v ? '/orcamentos' : `/orcamentos/${v}`, true)} />
   <span class="cresce"></span>
   {#if aba === 'quadro'}
-    <Acha nome="Procurar orçamento" dica="Paciente ou serviço" bind:valor={busca} />
+    <Acha nome="Procurar orçamento" dica="{pal.Um} ou serviço" bind:valor={busca} />
     {#if !estreito.current}<Segmento nome="Ver como" opcoes={[{ v: 'quadro', t: 'Quadro' }, { v: 'lista', t: 'Lista' }]} valor={ver} onmuda={troca} />{/if}
     <button class="bt tinta" onclick={(e) => (pop = { q: 'montar', o: null, de: origemDe(e) })}>{justo.current ? 'Montar' : 'Montar orçamento'}</button>
   {:else if aba === 'autorizacoes' && sessao.pode('LancarAtendimento')}<button class="bt tinta" onclick={(e) => (pop = { q: 'pedir', de: origemDe(e) })}>Pedir autorização</button>{/if}

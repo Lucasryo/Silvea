@@ -1,3 +1,4 @@
+import type { Compras, Cozinha, Refeicao } from '../areas/nutricao/tipos';
 import type { Centavos, Dia, Id, Instante, ItemReceita, Situacao } from '../nucleo/tipos';
 
 export interface Assinatura { nome: string; traco?: string }
@@ -73,9 +74,21 @@ export type Vontade = 'quero' | 'pensando' | 'nao_quero';
 export interface Pdf { folha: number; titulo: string }
 export interface Receita { assinada_em: Instante; itens: ItemReceita[]; profissional: { nome: string; conselho: string | null }; pdfs?: Pdf[] }
 export interface Opiniao { profissional: string; quando: Instante; nota: number | null; texto: string | null }
+export interface PlanoDoDia {
+  nome: string;
+  por: { nome: string; conselho: string | null };
+  de: Dia | null;
+  ate: Dia | null;
+  orientacoes: string | null;
+  refeicoes: Refeicao[];
+  compras: Compras;
+  compras_dias: number;
+  receitas: Pick<Cozinha, 'id' | 'nome' | 'rende' | 'ingredientes' | 'preparo' | 'minutos'>[];
+}
 export type Aberto = { expira_em: Instante; paciente: string; encarregado_dados?: string | null; telefone?: string | null } & (
   | { assunto: 'documento'; documento: Papel }
   | { assunto: 'receita'; receita: Receita }
+  | { assunto: 'plano_alimentar'; plano_alimentar: PlanoDoDia }
   | { assunto: 'orcamento'; orcamento: Orcamento }
   | { assunto: 'preconsulta'; preconsulta: Pre }
   | { assunto: 'chegada'; chegada: Vez }

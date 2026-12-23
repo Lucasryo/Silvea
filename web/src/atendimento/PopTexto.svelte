@@ -20,8 +20,10 @@
     onmodelo: (t: string) => void;
     onfrase: (t: string) => void;
     onmudou: () => Promise<void>;
+    /** O que mais se abre daqui, para quem quiser: medidas com a conta pronta, a carteira de vacinas. */
+    extras?: { nome: string; faz: () => void }[];
   }
-  const { q, de, frases, prontas, selecao, temTexto, onfecha, onmodelo, onfrase, onmudou }: Props = $props();
+  const { q, de, frases, prontas, selecao, temTexto, onfecha, onmodelo, onfrase, onmudou, extras = [] }: Props = $props();
   let vendo = $state(0);
   let busca = $state('');
   let novo = $state('');
@@ -60,6 +62,7 @@
             <button class={['item sobe', { sim: i === vendo }]} style:--i={i} data-foco={i === 0 || undefined} onpointerenter={() => (vendo = i)} onfocus={() => (vendo = i)} onclick={() => { fecha(); setTimeout(() => onmodelo(m.texto), 150); }}><b>{m.nome}</b><small>{m.sub}</small></button>
           {/each}
         </div>
+        {#if extras.length}<div class="linha extras">{#each extras as x (x.nome)}<button class="bt" onclick={x.faz}>{x.nome}</button>{/each}</div>{/if}
         {#key vendo}<pre class="surge" aria-hidden="true">{MODELOS[vendo]!.texto}</pre>{/key}
       </div>
     {/snippet}
@@ -95,6 +98,10 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 16px;
+  }
+  .extras {
+    grid-row: 2;
+    grid-column: 1 / -1;
   }
   pre {
     margin: 0;

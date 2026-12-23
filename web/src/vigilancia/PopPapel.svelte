@@ -1,0 +1,63 @@
+<script lang="ts">
+  import { recado } from '../nucleo/api';
+  import { avisos } from '../nucleo/avisos.svelte';
+  import { sessao } from '../nucleo/sessao.svelte';
+  import { somaDias } from '../nucleo/tempo';
+  import type { Dia } from '../nucleo/tipos';
+  import type { Origem } from '../pecas/lugar';
+  import Data from '../pecas/novas/Data.svelte';
+  import Pop from '../pecas/Pop.svelte';
+  import Cita from './Cita.svelte';
+  import { cria, muda, type Papeis, type Papel, TIPO_PAPEL, type TipoPapel } from './dados';
+  interface Props { p: Papel | null; ajuda: Papeis['ajuda']; de: Origem; onmudou: () => void; onfecha: () => void }
+  const { p, ajuda, de, onmudou, onfecha }: Props = $props();
+  // svelte-ignore state_referenced_locally
+  let f = $state({ tipo: (p?.tipo ?? null) as TipoPapel | null, nome: p?.nome ?? '', numero: p?.numero ?? '', onde: p?.onde ?? '', vence_em: (p?.vence_em ?? null) as Dia | null });
+  let indo = $state(false);
+  let erro = $state('');
+  const a = $derived(ajuda.find((x) => x.tipo === f.tipo));
+  function meses(n: number): Dia {
+    const h = new Date(`${sessao.hoje}T12:00:00Z`);
+    const dia = h.getUTCDate();
+    h.setUTCDate(1);
+    h.setUTCMonth(h.getUTCMonth() + n);
+    h.setUTCDate(Math.min(dia, new Date(Date.UTC(h.getUTCFullYear(), h.getUTCMonth() + 1, 0)).getUTCDate()));
+    return h.toISOString().slice(0, 10);
+  }
+  function escolhe(t: TipoPapel): void {
+    if (f.tipo && f.nome === TIPO_PAPEL[f.tipo]) f.nome = '';
+    f.tipo = t;
+    if (!f.nome.trim() && t !== 'outro') f.nome = TIPO_PAPEL[t];
+  }
+  async function guarda(fecha: () => void, ativo?: boolean): Promise<void> {
+    indo = true;
+    erro = '';
+    const corpo = { nome: f.nome.trim(), tipo: f.tipo, numero: f.numero.trim() || null, onde: f.onde.trim() || null, vence_em: f.vence_em };
+    try {
+      await (p ? muda(`/papeis-da-casa/${p.id}`, ativo === undefined ? { versao: p.versao, ...corpo } : { versao: p.versao, ativo }) : cria('/papeis-da-casa', corpo));
+      onmudou();
+      fecha();
+      avisos.mostra(ativo === false ? 'Fora de uso. Não avisa mais.' : p && p.vence_em !== f.vence_em ? 'Validade renovada. A de antes fica no histórico.' : 'Guardado. O sistema avisa antes de vencer.');
+    } catch (e) {
+      erro = recado(e);
+    } finally {
+      indo = false;
+    }
+  }
+</script>
+
+<Pop titulo={p ? p.nome : 'Guardar validade'} tipo="gaveta" largura={440} {de} {onfecha}>
+  <div class="pilha">
+    <div class="campo"><span>O que é</span><div class="linha quebra" role="radiogroup" aria-label="O que é">{#each Object.entries(TIPO_PAPEL) as [t, n] (t)}<button class="pilula" role="radio" aria-checked={f.tipo === t} onclick={() => escolhe(t as TipoPapel)}>{n}</button>{/each}</div></div>
+    {#if a}<p class="apoio">{a.texto} <Cita norma={a.norma} onde={a.onde} /></p>{/if}
+    {#if f.tipo}
+      <label class="campo"><span>Nome</span><input class="entrada" maxlength="120" bind:value={f.nome} /></label>
+      <div class="campo"><span>Vale até</span><div class="linha quebra"><Data nome="Vale até" valor={f.vence_em} min={somaDias(sessao.hoje, -3650)} onmuda={(x) => (f.vence_em = x)} />
+        {#if a?.meses}<button class="pilula" onclick={() => (f.vence_em = meses(a.meses!))}>Feito hoje, vale {a.meses} meses</button>{:else}<button class="pilula" onclick={() => (f.vence_em = meses(12))}>Daqui a um ano</button>{/if}</div></div>
+      <label class="campo"><span>Número, se tiver</span><input class="entrada" maxlength="60" bind:value={f.numero} /></label>
+      <label class="campo"><span>Onde está o papel</span><input class="entrada" maxlength="200" placeholder="Pasta azul da recepção" bind:value={f.onde} /></label>
+    {/if}
+    {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
+  </div>
+  {#snippet pe(fecha)}{#if p}<button class="bt solto" disabled={indo} onclick={() => guarda(fecha, !p.ativo)}>{p.ativo ? 'Tirar de uso' : 'Voltar a usar'}</button><span class="cresce"></span>{/if}<button class="bt tinta" disabled={indo || !f.tipo || f.nome.trim().length < 2 || !f.vence_em} onclick={() => guarda(fecha)}>Guardar</button>{/snippet}
+</Pop>

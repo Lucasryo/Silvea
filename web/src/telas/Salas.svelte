@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { onMount } from 'svelte';
   import { rota } from '../nucleo/rota.svelte';
   import type { Id } from '../nucleo/tipos';
@@ -41,7 +42,7 @@
     </div>
   {:else}
     <div class="duas">
-      <Lista {c} q="motivos" uso="cancelamento" titulo="Por que cancelou" sub="Aparecem ao cancelar um horário" um="Motivo novo de cancelar" dica="Outro motivo" vazio="Nenhum. A pessoa escreve o motivo à mão." sugere={['O paciente pediu', 'O paciente quer outro dia', 'Quem atende não pode vir', 'Convênio não autorizou', 'Marcado por engano']} />
+      <Lista {c} q="motivos" uso="cancelamento" titulo="Por que cancelou" sub="Aparecem ao cancelar um horário" um="Motivo novo de cancelar" dica="Outro motivo" vazio="Nenhum. A pessoa escreve o motivo à mão." sugere={[`O ${pal.dono} pediu`, `O ${pal.dono} quer outro dia`, 'Quem atende não pode vir', 'Convênio não autorizou', 'Marcado por engano']} />
       <Lista {c} q="motivos" uso="falta" titulo="Por que faltou" sub="Aparecem ao marcar uma falta" um="Motivo novo de faltar" dica="Outro motivo" vazio="Nenhum. A falta fica sem motivo." sugere={['Não avisou', 'Avisou em cima da hora', 'Não conseguiu chegar']} />
     </div>
   {/if}

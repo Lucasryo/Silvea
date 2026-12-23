@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { untrack } from 'svelte';
   import type { Canal, Mensagem } from '../gestao/tipos';
   import Conversa from '../interno/Conversa.svelte';
@@ -23,7 +24,7 @@
   import Pop from '../pecas/Pop.svelte';
   import Vazio from '../pecas/Vazio.svelte';
 
-  type Aba = 'conversas' | 'tarefas' | 'mensagens' | 'passagem' | 'mural';
+  type Aba = 'conversas' | 'tarefas' | 'mensagens' | 'passagem' | 'mural' | 'respostas';
   let aMandar = $state<number | undefined>();
   // O número aparece antes de abrir a aba. Dentro dela, quem conta é a própria lista.
   if (sessao.pode('GerenciarCampanhas') && rota.pedacos[1] !== 'mensagens')
@@ -32,6 +33,7 @@
     { v: 'conversas', t: 'Conversas', n: conversas.novos || undefined }, { v: 'tarefas', t: 'Tarefas' },
     ...(sessao.pode('GerenciarCampanhas') ? [{ v: 'mensagens' as const, t: 'A mandar', n: aMandar || undefined }] : []),
     { v: 'passagem', t: 'Passagem' }, { v: 'mural', t: 'Mural' },
+    ...(sessao.tem('api') && sessao.pode('EditarAgenda') ? [{ v: 'respostas' as const, t: 'Respostas' }] : []),
   ]);
   const aba = $derived(ABAS.find((a) => a.v === rota.pedacos[1])?.v ?? 'conversas');
   let largo = $state(innerWidth > 900);
@@ -100,11 +102,11 @@
       <aside class="voce">{@render pessoa(() => {})}<Tarefas curta /></aside>
     </div>
   {:else}
-    <div class="pagina">{#if aba === 'tarefas'}<Tarefas bind:nova={novo} />{:else if aba === 'mensagens'}<Mensagens onconta={(n) => (aMandar = n)} />{:else if aba === 'passagem'}<Passagens />{:else}<Mural bind:novo />{/if}</div>
+    <div class="pagina">{#if aba === 'tarefas'}<Tarefas bind:nova={novo} />{:else if aba === 'mensagens'}<Mensagens onconta={(n) => (aMandar = n)} />{:else if aba === 'respostas'}{#await import('../ligacoes/Respostas.svelte') then { default: Respostas }}<Respostas />{/await}{:else if aba === 'passagem'}<Passagens />{:else}<Mural bind:novo />{/if}</div>
   {/if}
 </div>
 {#if pop}<PopCanal canal={pop.canal} de={pop.de} onfecha={() => (pop = null)} onabre={vai} />{/if}
-{#if sobre && deQuem}<Pop titulo="Sobre o paciente" tipo="gaveta" de={sobre} largura={380} onfecha={() => (sobre = null)}>{#snippet children(fecha)}{@render pessoa(fecha)}{/snippet}</Pop>{/if}
+{#if sobre && deQuem}<Pop titulo="Sobre o {pal.um}" tipo="gaveta" de={sobre} largura={380} onfecha={() => (sobre = null)}>{#snippet children(fecha)}{@render pessoa(fecha)}{/snippet}</Pop>{/if}
 
 <style>
   .tela {

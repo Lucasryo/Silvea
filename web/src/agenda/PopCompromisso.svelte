@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
+  import { legenda } from '../areas/legenda.svelte';
   import { pede, recado } from '../nucleo/api';
   import { avisos, festa } from '../nucleo/avisos.svelte';
   import { uuid7 } from '../nucleo/id';
@@ -104,6 +105,8 @@
     {#snippet children(fecha)}
       <div class="pilha" bind:this={corpo}>
         <p class="apoio">{agenda.nomeTipo(c.tipo_id)} com {agenda.prof(c.profissional_id)?.curto ?? ''}, {agenda.nomeSala(c.sala_id).toLowerCase()}{#if c.equipamento_id}, com {agenda.nomeAparelho(c.equipamento_id).toLowerCase()}{/if}{#if c.encaixe}. Encaixe{/if}{#if c.marcou_sozinho}. Marcou pelo celular{/if}</p>
+        {#if legenda.dono.get(c.paciente.id)}<p class="apoio">{alta(legenda.dono.get(c.paciente.id)!)}</p>{/if}
+        {#if legenda.sessao.get(c.id)}{const s = $derived(legenda.sessao.get(c.id)!)}<p class="sessao"><b>Sessão {s.n} de {s.total}</b><span class="apoio">{s.nome}{s.n === s.total ? '. É a última' : s.n === s.total - 1 ? '. Falta uma depois desta' : ''}</span><i style:--v={s.n / s.total}></i></p>{/if}
         <div class="via" aria-hidden="true">{#each [1, 2, 3, 4, 5] as n (n)}<i class={{ feito: n <= CAMINHO[c.situacao] }} style:--i={n}></i>{/each}</div>
         <div class="linha larga estado">
           <b class={c.situacao}>{NOME[c.situacao]}{c.situacao === 'chegou' && c.chegou_em ? ` às ${horaDe(c.chegou_em, sessao.fuso)}` : c.situacao === 'atendimento' && c.comecou_em ? ` desde ${horaDe(c.comecou_em, sessao.fuso)}` : ''}</b>
@@ -162,6 +165,17 @@
 {/if}
 
 <style>
+  .sessao {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 4px 8px;
+  }
+  .sessao i {
+    grid-column: 1 / -1;
+    height: 4px;
+    border-radius: 2px;
+    background: linear-gradient(90deg, var(--cor) calc(var(--v) * 100%), var(--linha) 0);
+  }
   .parte:focus {
     outline: none;
   }

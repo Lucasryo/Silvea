@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import type { Fonte } from '../dinheiro/fonte.svelte';
   import type { Guia, SituacaoGuia } from '../dinheiro/tipos';
   import Tubo from '../dinheiro/Tubo.svelte';
@@ -32,10 +33,10 @@
 </script>
 
 {#if f.dado}
-  <div class="controle"><Abas nome="Situação" opcoes={abas} valor={parte} onmuda={(p) => { parte = p; quantos = 50; }} /><span class="cresce"></span><Acha nome="Procurar guia" dica="Paciente ou convênio" bind:valor={busca} /></div>
+  <div class="controle"><Abas nome="Situação" opcoes={abas} valor={parte} onmuda={(p) => { parte = p; quantos = 50; }} /><span class="cresce"></span><Acha nome="Procurar guia" dica="{pal.Um} ou convênio" bind:valor={busca} /></div>
   {#if v.length}
     <Tabela nome="Autorizações" vez={v}>
-      {#snippet alto()}<th>Paciente</th><th class="larga">Convênio</th><th class="larga">Pedida em</th><th class="larga">Sessões</th><th>Prazo</th><th>Estado</th><th class="acao"><span class="so-leitor">Ação</span></th>{/snippet}
+      {#snippet alto()}<th>{pal.Um}</th><th class="larga">Convênio</th><th class="larga">Pedida em</th><th class="larga">Sessões</th><th>Prazo</th><th>Estado</th><th class="acao"><span class="so-leitor">Ação</span></th>{/snippet}
       {#snippet linhas()}
         {#each v.slice(0, quantos) as g (g.id)}
           {const p = $derived(prazo(g, sessao.hoje))}

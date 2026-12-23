@@ -16,10 +16,10 @@ export interface Clinica {
 export type Cargo = 'Recepcao' | 'Profissional' | 'Enfermagem' | 'Financeiro' | 'Gerencia';
 export type Permissao =
   | 'VerAgenda' | 'EditarAgenda' | 'MovimentarFila' | 'VerFichaPaciente' | 'EditarPaciente'
-  | 'VerProntuario' | 'EditarProntuario' | 'Prescrever' | 'ConfigurarModulos' | 'GerenciarUsuarios'
+  | 'VerProntuario' | 'EditarProntuario' | 'Prescrever' | 'ChecarInfusao' | 'ConfigurarModulos' | 'GerenciarUsuarios'
   | 'VerDocumentos' | 'ColherAssinaturaPaciente' | 'VenderPacote' | 'VerFinanceiro' | 'LancarAtendimento'
   | 'EditarFinanceiro' | 'VerFaturamento' | 'ConfigurarFaturamento' | 'RegistrarGlosa' | 'VerIndicadores' | 'DefinirMetas'
-  | 'GerenciarEquipe' | 'VerAuditoria' | 'DesfazerDosOutros' | 'ReceberNoBalcao' | 'GerenciarCampanhas';
+  | 'GerenciarEquipe' | 'VerAuditoria' | 'DesfazerDosOutros' | 'ReceberNoBalcao' | 'GerenciarCampanhas' | 'GerenciarLigacoes' | 'RegistrarRotina';
 export interface Eu {
   usuario: { id: Id; nome: string; email: string; cargo: Cargo; profissional_id: Id | null; /** Falso para quem nunca criou. Servidor antigo não diz. */ tem_pin?: boolean; /** Nulo para quem não atende. */ tem_conselho?: boolean | null };
   clinica: Clinica;

@@ -14,6 +14,8 @@ class Avisos {
   #em = 0;
   #oferta: { ate: number; faz: () => void } | null = null;
   #falta: ReturnType<typeof setTimeout> | undefined;
+  /** Onde há quem ajude, o recado com código de erro ganha o botão. No painel da Silvea, não. */
+  aoPedirAjuda: ((codigo: string) => void) | null = null;
   /**
    * O desfazer do passo que acabou de acontecer. Entra no recado que a tela já deu, ou no próximo que ela der.
    * Se ela não disser nada, sai um recado com o nome do passo.
@@ -41,6 +43,8 @@ class Avisos {
     this.segue();
   }
   ruim(texto: string, faz?: () => void, nome = 'Tentar de novo'): void {
+    const codigo = !faz && this.aoPedirAjuda ? /Código ([0-9A-F]{4}-[0-9A-F]{4})/.exec(texto)?.[1] : undefined;
+    if (codigo) [faz, nome] = [() => this.aoPedirAjuda?.(codigo), 'Pedir ajuda'];
     this.mostra(texto, faz, nome, 'ruim');
   }
   segura(): void {

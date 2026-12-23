@@ -16,6 +16,7 @@ export const PERMS: Perm[] = [
   p('EditarAgenda', 'agenda', 'Marcar e remarcar', 'Marcar, remarcar e cancelar horário.'),
   p('MovimentarFila', 'agenda', 'Mover a fila', 'Registrar chegada, chamar e concluir. Não marca horário.'),
   p('ColherAssinaturaPaciente', 'agenda', 'Colher assinatura do paciente', 'Declaração, termo e link para o celular.'),
+  p('RegistrarRotina', 'agenda', 'Registrar a rotina da vigilância', 'Temperatura, ocorrência, roteiro, validade e lote de esterilização.'),
   p('VerFichaPaciente', 'pac', 'Ver a ficha', 'Contato, convênio e autorizações. Nada das consultas.'),
   p('EditarPaciente', 'pac', 'Cadastrar e mudar paciente', 'Dados da ficha e o que a pessoa autorizou.'),
   p('VerDocumentos', 'pac', 'Abrir os documentos', 'Só as folhas que os outros acessos alcançam.'),
@@ -44,14 +45,15 @@ export const PERMS: Perm[] = [
   p('GerenciarUsuarios', 'dir', 'Dar e tirar acessos', 'Criar pessoa, mudar cargo e encerrar acesso.'),
   p('VerAuditoria', 'dir', 'Ler o histórico', 'Quem fez o quê, e a que horas.'),
   p('DesfazerDosOutros', 'dir', 'Desfazer o que outra pessoa fez', 'Também o que ficou de outro dia. O próprio passo, no dia, cada um desfaz.'),
+  p('GerenciarLigacoes', 'dir', 'Ligar a outros sistemas', 'Chaves, avisos, calendário e WhatsApp da clínica.'),
   p('ConfigurarModulos', 'dir', 'Configurar o sistema', 'Módulos, regras e ajustes da clínica.'),
 ];
 const A = ['VerAgenda', 'MovimentarFila', 'VerFichaPaciente'];
 /** O ponto de partida de cada cargo, igual ao servidor. */
 export const DO_CARGO: Record<Cargo, string[]> = {
-  Recepcao: [...A, 'EditarAgenda', 'EditarPaciente', 'VerDocumentos', 'VenderPacote', 'LancarAtendimento', 'ColherAssinaturaPaciente', 'GerenciarCampanhas', 'ReceberNoBalcao'],
-  Profissional: [...A, 'VerProntuario', 'EditarProntuario', 'VerDocumentos', 'ColherAssinaturaPaciente', 'Prescrever'],
-  Enfermagem: [...A, 'VerProntuario', 'ColherAssinaturaPaciente', 'ChecarInfusao'],
+  Recepcao: [...A, 'EditarAgenda', 'EditarPaciente', 'VerDocumentos', 'VenderPacote', 'LancarAtendimento', 'ColherAssinaturaPaciente', 'GerenciarCampanhas', 'ReceberNoBalcao', 'RegistrarRotina'],
+  Profissional: [...A, 'VerProntuario', 'EditarProntuario', 'VerDocumentos', 'ColherAssinaturaPaciente', 'Prescrever', 'RegistrarRotina'],
+  Enfermagem: [...A, 'VerProntuario', 'ColherAssinaturaPaciente', 'ChecarInfusao', 'RegistrarRotina'],
   Financeiro: ['VerAgenda', 'VerFichaPaciente', 'VerDocumentos', 'VenderPacote', 'VerFinanceiro', 'EditarFinanceiro', 'ReceberNoBalcao'],
   Gerencia: PERMS.filter((x) => !x.saude).map((x) => x.id),
 };

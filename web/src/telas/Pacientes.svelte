@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { onDestroy, onMount, tick, untrack } from 'svelte';
   import { agenda } from '../agenda/estado.svelte';
   import { NOME } from '../agenda/grade';
@@ -155,12 +156,12 @@
   {:else}<div class="pagina"><Osso n={5} alto={64} /></div>{/if}
 {:else}
   <Faixa>
-    <Abas nome="Quais pacientes" opcoes={abas} valor={repetidos ? 'repetidos' : l.quais} onmuda={troca} naFaixa />
+    <Abas nome="Quais {pal.uns}" opcoes={abas} valor={repetidos ? 'repetidos' : l.quais} onmuda={troca} naFaixa />
     <span class="cresce"></span>
     {#if !repetidos}
-      <label class="acha"><Icone nome="busca" /><input bind:this={campo} class="entrada" type="search" placeholder="Nome, telefone ou CPF" aria-label="Procurar paciente" autocomplete="off" spellcheck="false" bind:value={l.texto} oninput={() => l.digita()} {@attach (n) => { if (matchMedia('(hover: hover)').matches) n.focus({ preventScroll: true }); }} /><kbd>/</kbd></label>
+      <label class="acha"><Icone nome="busca" /><input bind:this={campo} class="entrada" type="search" placeholder={pal.bicho ? 'Animal, tutor ou telefone' : 'Nome, telefone ou CPF'} aria-label="Procurar {pal.um}" autocomplete="off" spellcheck="false" bind:value={l.texto} oninput={() => l.digita()} {@attach (n) => { if (matchMedia('(hover: hover)').matches) n.focus({ preventScroll: true }); }} /><kbd>/</kbd></label>
     {/if}
-    {#if edita}<button class="bt tinta" onclick={nova}>Nova ficha</button>{/if}
+    {#if edita}<button class="bt tinta" onclick={nova}>{pal.bicho ? 'Novo animal' : 'Nova ficha'}</button>{/if}
   </Faixa>
   {#if repetidos}{#await import('../pacientes/Repetidos.svelte') then { default: Repetidos }}<Repetidos />{/await}
   {:else}
@@ -173,7 +174,7 @@
           {#if !l.texto.trim() && !l.quais && sessao.pode('ConfigurarModulos')}<button class="bt" onclick={() => rota.vai('/importar')}>Trazer de uma planilha</button>{/if}
         </Vazio>
       {:else}
-        <Tabela nome="Pacientes" vez={l.quais}>
+        <Tabela nome={pal.Uns} vez={l.quais}>
           {#snippet alto()}
             <th class="marca"><Caixinha nome="Marcar todos os que aparecem" sim={marcados.length > 0 && marcados.length === vista.length} meio={marcados.length > 0} onmuda={() => marca.tudo(l.ordem)} /></th>
             <th>Nome</th><th class="fone">Telefone</th><th class="larga conv">Convênio</th>
@@ -216,7 +217,7 @@
     <!-- svelte-ignore state_referenced_locally -->
     {const x = pop}
     {#if x.q === 'novo'}
-      <Pop titulo="Nova ficha" sub="O nome já basta para começar." de={x.de} tipo="gaveta" largura={440} onfecha={() => some(x)}>
+      <Pop titulo={pal.bicho ? 'Novo animal' : 'Nova ficha'} sub="O nome já basta para começar." de={x.de} tipo="gaveta" largura={440} onfecha={() => some(x)}>
         {#snippet children(fecha)}<NovoPaciente nome={/\d/.test(l.texto) ? '' : l.texto.trim()} onpronto={(n) => { fecha(); l.texto = ''; void l.busca(); rota.vai(`/pacientes/${n.id}`); }} />{/snippet}
       </Pop>
     {:else if x.q === 'horario'}{#await import('../agenda/PopCompromisso.svelte') then { default: PopCompromisso }}<PopCompromisso id={x.id} de={x.de} onfecha={() => some(x)} onmuda={(c) => { pedidos.muda = c; rota.vai('/agenda'); }} oncelular={(c) => (pop = { q: 'celular', c, de: x.de })} />{/await}

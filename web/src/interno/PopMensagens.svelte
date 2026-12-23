@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { onMount } from 'svelte';
   import type { Mensagem } from '../gestao/tipos';
   import { ehErro, le, pede, recado } from '../nucleo/api';
@@ -17,7 +18,7 @@
   let erro = $state('');
   let indo = $state(false);
   const m = $derived(fila?.[0]);
-  const quem = $derived(m?.paciente?.nome ?? 'paciente');
+  const quem = $derived(m?.paciente?.nome ?? pal.dono);
 
   onMount(async () => {
     try {

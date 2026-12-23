@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ajuda } from '../nucleo/ajuda.svelte';
   import { parado } from '../nucleo/parado.svelte';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
@@ -22,6 +23,7 @@
       <div class="lista">
         <button data-foco onclick={() => { fecha(); rota.vai('/conta'); }}><span>Minha conta<small>{assina ? 'Assinatura, PIN e senha' : 'PIN, senha e aparelhos'}</small></span></button>
         {#if parado.limite}<button onclick={() => { fecha(); setTimeout(() => parado.trava(), 160); }}><span>Travar a tela<small>Volta com o seu PIN, do jeito que estava</small></span></button>{/if}
+        <button onclick={() => { fecha(); setTimeout(() => (ajuda.respostas ? rota.vai('/ajuda') : ajuda.abre()), 160); }}><span>{ajuda.respostas ? 'A Silvea respondeu' : 'Pedir ajuda'}<small>{ajuda.respostas ? 'Abra para ler e responder' : 'Uma pessoa da Silvea responde aqui dentro'}</small></span></button>
         <button onclick={() => sessao.sai()}><span>Sair</span></button>
       </div>
     </div>

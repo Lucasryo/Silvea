@@ -7,6 +7,7 @@
   import { diaCheio } from '../nucleo/tempo';
   import { primeiro } from '../nucleo/texto';
   import type { Paciente } from '../nucleo/tipos';
+  import { pal } from '../areas/palavras.svelte';
   import Autoriza from './Autoriza.svelte';
   import Campo from './Campo.svelte';
   import { cpf, telefone } from './diz';
@@ -38,6 +39,9 @@
     }
   }
   const DIZ: Record<Chave, string> = { nome: 'Nome', nome_social: 'Nome social', nascimento: 'Nascimento', telefone: 'Telefone', email: 'E-mail', cpf: 'CPF', convenio: 'Convênio', convenio_validade: 'Validade' };
+  /** Bicho não tem CPF nem telefone: esses são do tutor, e o banco repete os dele aqui. */
+  const DO_TUTOR: Chave[] = ['nome_social', 'telefone', 'email', 'cpf'];
+  const quais = $derived((Object.keys(DIZ) as Chave[]).filter((k) => !pal.bicho || !DO_TUTOR.includes(k)));
   const guarda = (k: Chave) => async (v: string | null): Promise<string> => {
     const antes = p[k];
     try {
@@ -53,7 +57,7 @@
 
 <div class="duas">
   <section class="cartao" aria-label="Dados de {primeiro(nome)}">
-    {#each Object.keys(DIZ) as Chave[] as k (k)}
+    {#each quais as k (k)}
       {#if edita ? k !== 'convenio_validade' || p.convenio : p[k]}
         <Campo
           bind:this={campos[k]}
@@ -70,6 +74,7 @@
         />
       {/if}
     {/each}
+    {#if pal.bicho}<p class="apoio">Telefone, e-mail e CPF são do tutor. Mude pelo cartão dele, na aba Tudo.</p>{/if}
   </section>
   <div class="lado">
     <section class="cartao"><h2>Endereço, contatos e recados</h2><DoPaciente id={p.id} {nome} /></section>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import type { Coluna, OrcamentoCurto, Quadro } from '../dinheiro/tipos';
   import { reais } from '../nucleo/dinheiro';
   import { sessao } from '../nucleo/sessao.svelte';
@@ -56,7 +57,7 @@
   <Tabela nome="Orçamentos" vez={vistos}>
     {#snippet alto()}
       <th class="marca"><Caixinha nome="Marcar todos" sim={falaveis.length > 0 && falaveis.every((x) => marca.ids.has(x))} meio={marcados.length > 0} onmuda={() => marca.tudo(falaveis)} /></th>
-      <Ordem v="quem" {ordem} onmuda={muda}>Paciente</Ordem>
+      <Ordem v="quem" {ordem} onmuda={muda}>{pal.Um}</Ordem>
       <Ordem v="enviado" class="larga" {ordem} onmuda={muda}>Enviado</Ordem>
       <Ordem v="chance" class="larga" {ordem} onmuda={muda}>Chance</Ordem>
       <Ordem v="quando" {ordem} onmuda={muda}>Próximo passo</Ordem>

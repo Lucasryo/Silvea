@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { onMount, untrack } from 'svelte';
   import PopAlergia from '../atendimento/PopAlergia.svelte';
   import { alergiaContada, atendimento, linhaDe, respostasDe } from '../atendimento/linha';
@@ -148,7 +149,7 @@
           {#each r.linhas as x, n (x.chave)}
             <Remedio {x} {n} aberto={aberto === x.chave} leitura={!r.minha} avisos={vistos.filter((a) => a.chave === x.chave)}
               onabre={() => (aberto = aberto === x.chave ? null : x.chave)} onescreve={(t) => r.escreve(x.chave, t)} onconta={(q) => r.conta(x.chave, q)} onajusta={(m) => r.ajusta(x.chave, m)}
-              ontroca={(de) => (pop = { q: 'troca', k: x.chave, de })} ontira={() => avisos.mostra(`${x.nome} saiu da receita`, r.tira(x.chave))} />
+              ontroca={(de) => (pop = { q: 'troca', k: x.chave, de })} animal={pal.bicho ? r.dados.paciente.id : null} ontira={() => avisos.mostra(`${x.nome} saiu da receita`, r.tira(x.chave))} />
           {:else}<li class="vazia"><p class="apoio">Busque o remédio e escreva como fala: "1 comprimido de 8 em 8 horas por 5 dias".</p></li>{/each}
         </ul>
         {#if r.minha && sobram.length}
@@ -182,7 +183,7 @@
         <p class="miudo">Só você pode assinar. Os avisos cobrem uma lista curta de remédios e não substituem a sua conferência.</p>
       {:else if situacao === 'assinada'}
         <button class="bt tinta todo assinar" disabled={!prontas.length} onclick={(e) => (pop = { q: 'papel', de: origemDe(e) })}>Ver e imprimir</button>
-        {#if sessao.pode('VerDocumentos')}<button class="bt todo" onclick={(e) => (pop = { q: 'celular', de: origemDe(e) })}>Mostrar no celular do paciente</button>{/if}
+        {#if sessao.pode('VerDocumentos')}<button class="bt todo" onclick={(e) => (pop = { q: 'celular', de: origemDe(e) })}>Mostrar no celular do {pal.dono}</button>{/if}
         <p class={['miudo', { aviso: porQueAMao(r.dados.aviso_certificado) }]}>{porQueAMao(r.dados.aviso_certificado) || (digital ? 'Assinada com o seu certificado digital. A farmácia confere pelo código do papel.' : 'O papel sai com a linha para assinar à mão.')}{controlado && !digital ? ' O controlado sai em folha separada, com as vias que a farmácia pede.' : ''}</p>
       {/if}
       <div class="linha quebra">

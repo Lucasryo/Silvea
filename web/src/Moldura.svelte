@@ -1,7 +1,9 @@
 <script lang="ts">
+  import { pal } from './areas/palavras.svelte';
   import type { Component, Snippet } from 'svelte';
   import { agenda } from './agenda/estado.svelte';
   import { liga, rota } from './nucleo/rota.svelte';
+  import { ajuda } from './nucleo/ajuda.svelte';
   import { conversas } from './nucleo/conversas.svelte';
   import { pedidos } from './nucleo/pedidos.svelte';
   import { comunicados } from './nucleo/comunicados.svelte';
@@ -49,6 +51,16 @@
     agenda.liga();
     return () => agenda.desliga();
   });
+  // O dono do bicho e a sessão contada só interessam a quem tem o módulo: o pedaço nem baixa nas outras clínicas.
+  $effect(() => {
+    if (!sessao.pode('VerAgenda') || !(sessao.tem('veterinaria') || sessao.tem('sessoes_fisio'))) return;
+    let solta: (() => void) | undefined, saiu = false;
+    void import('./areas/legenda-busca.svelte').then((m) => (saiu ? undefined : (solta = m.segue())), () => {});
+    return () => {
+      saiu = true;
+      solta?.();
+    };
+  });
   $effect(() => {
     conversas.liga();
     return () => conversas.desliga();
@@ -67,12 +79,14 @@
 
   const acoes = $derived<Acao[]>([
     ...(sessao.pode('EditarAgenda') ? [{ nome: 'Novo agendamento', faz: () => { pedidos.marcar = { paciente: null }; rota.vai('/agenda'); } }] : []),
-    ...(sessao.pode('EditarPaciente') ? [{ nome: 'Nova ficha de paciente', faz: () => abre('ficha') }] : []),
+    ...(sessao.pode('EditarPaciente') ? [{ nome: `Nova ficha de ${pal.um}`, faz: () => abre('ficha') }] : []),
     ...(sessao.pode('Prescrever') ? [{ nome: 'Nova receita', faz: () => { pedidos.receita = null; rota.vai('/receita'); } }] : []),
     ...(sessao.pode('EditarAgenda') ? [{ nome: 'Fechar o dia', faz: () => { pedidos.fecha = true; rota.vai('/'); } }] : []),
     ...(sessao.pode('VerAgenda') ? [{ nome: 'Imprimir a agenda', faz: () => abre('agenda') }] : []),
     ...(sessao.pode('VerFichaPaciente') ? [{ nome: 'Imprimir fichas em branco', faz: () => abre('fichas') }] : []),
   ]);
+  /** Pedir ajuda não é criar nada: fica só na busca, com os outros verbos. */
+  const daBusca = $derived<Acao[]>([...acoes, { nome: 'Pedir ajuda à Silvea', faz: () => ajuda.abre() }]);
   const busca = $derived(sessao.tem('busca_geral'));
   /** No celular cabem poucos: o que passar vai para Mais, para o alvo não encolher. */
   const noMenu = $derived(telas.filter((t) => t.dentro === undefined));
@@ -89,6 +103,7 @@
   $effect(() => {
     if (!Camada && (passos.historia || passos.aberto)) import('./desfazer/Camada.svelte').then((m) => (Camada = m.default), () => {});
   });
+  $effect(() => ajuda.liga((onde) => rota.vai(onde)));
   let Vaga = $state.raw<Component<{ v: NonNullable<typeof agenda.vaga> }> | null>(null);
   $effect(() => {
     if (!Vaga && agenda.vaga) import('./agenda/AbriuVaga.svelte').then((m) => (Vaga = m.default), () => {});
@@ -154,7 +169,7 @@
     {#each comunicados.itens as c (c.id)}<p class="recado sem-papel surge" role="status"><b>Silvea</b><span class="cresce">{c.texto}</span><button class="bt solto" onclick={() => comunicados.vi(c.id)}>Entendi</button></p>{/each}
     {#if clinica.suspensa}<p class="so-leitura sem-papel" role="status">A clínica está só para leitura. Nada se perdeu: dá para ler, imprimir e baixar.</p>{/if}
     {#if falhou}
-      <Vazio titulo="A tela não abriu" texto="Pode ser a internet."><button class="bt tinta" onclick={() => location.reload()}>Tentar de novo</button></Vazio>
+      <Vazio titulo="A tela não abriu" texto="Pode ser a internet."><button class="bt tinta" onclick={() => location.reload()}>Tentar de novo</button><button class="bt" onclick={(e) => ajuda.abre({ assunto: `A tela ${atual?.nome ?? ''} não abre`, de: origemDe(e) })}>Pedir ajuda</button></Vazio>
     {:else if Casa && daCasa(atual)}<Casa {telas} atual={atual!.raiz}>{#if Atual && raiz === atual!.raiz}{#key raiz}<Atual />{/key}{/if}</Casa>
     {:else if Atual && raiz === atual?.raiz}{#key raiz}<Atual />{/key}{/if}
   </main>
@@ -170,10 +185,11 @@
   </nav>
 </div>
 
+{#if ajuda.pedido}{#await import('./ligacoes/PedeAjuda.svelte') then { default: PedeAjuda }}<PedeAjuda tela={atual} />{/await}{/if}
 {#if Camada}<Camada />{/if}
 {#if Vaga && agenda.vaga}{#key agenda.vaga}<Vaga v={agenda.vaga} />{/key}{/if}
 {#if pop?.q === 'busca'}
-  <Busca {telas} {acoes} de={pop.de} onfecha={() => pop?.q === 'busca' && (pop = null)} />
+  <Busca {telas} acoes={daBusca} de={pop.de} onfecha={() => pop?.q === 'busca' && (pop = null)} />
 {:else if pop?.q === 'mais'}
   <Pop titulo="Mais telas" de={pop.de} largura={320} onfecha={() => pop?.q === 'mais' && (pop = null)}>
     {#snippet children(fecha)}

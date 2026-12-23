@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { onMount } from 'svelte';
   import { agenda } from '../agenda/estado.svelte';
   import type { DadosRegra, Regra, Regras } from '../gestao/tipos';
@@ -71,7 +72,7 @@
     indo = false;
   }
   onMount(() => void agenda.pronta);
-  const quem = $derived(d.profissional_id ? `os pacientes de ${agenda.prof(d.profissional_id)?.curto ?? 'um profissional'}` : 'todos os pacientes');
+  const quem = $derived(d.profissional_id ? `os ${pal.uns} de ${agenda.prof(d.profissional_id)?.curto ?? 'um profissional'}` : `todos os ${pal.uns}`);
   const area = (v: string): string => AREAS.find((a) => a.v === v)?.t ?? '';
   const abre = (x: Parte | 'historia') => (e: Event): void => void (pop = { q: x, de: origemDe(e) });
   function voltaPara(x: DadosRegra): void {
@@ -102,7 +103,7 @@
 {#if pop?.q === 'quando'}<PopPeca titulo="Quando acontecer" de={pop.de} valor={d.quando} opcoes={AREAS.flatMap((a) => pecas.quando.filter((x) => x.cumpre && x.area === a.v).map((x) => ({ id: x.id, texto: alta(x.texto), grupo: area(x.area) })))} onfecha={() => (pop = null)} onescolhe={escolheQuando} />
 {:else if pop?.q === 'acao'}<PopPeca titulo="O sistema vai" de={pop.de} valor={d.acao} opcoes={pecas.acoes.filter((a) => a.areas.includes(q.area)).map((a) => ({ id: a.id, texto: alta(a.texto), miudo: a.fez }))} onfecha={() => (pop = null)} onescolhe={(x) => (d.acao = x!)} />
 {:else if pop?.q === 'exceto'}<PopPeca titulo="Exceto se" de={pop.de} valor={d.exceto} opcoes={[{ id: null, texto: 'Sem exceção' }, ...pecas.exceto.filter((a) => a.areas.includes(q.area)).map((a) => ({ id: a.id, texto: alta(a.texto) }))]} onfecha={() => (pop = null)} onescolhe={(x) => { d.exceto = x; excecao = false; }} />
-{:else if pop?.q === 'quem'}<PopPeca titulo="Vale para" de={pop.de} valor={d.profissional_id} opcoes={[{ id: null, texto: 'Todos os pacientes' }, ...agenda.profissionais.map((p) => ({ id: p.id as string | null, texto: `Os pacientes de ${p.nome}` }))]} onfecha={() => (pop = null)} onescolhe={(x) => (d.profissional_id = x as Id | null)} />
+{:else if pop?.q === 'quem'}<PopPeca titulo="Vale para" de={pop.de} valor={d.profissional_id} opcoes={[{ id: null, texto: `Todos os ${pal.uns}` }, ...agenda.profissionais.map((p) => ({ id: p.id as string | null, texto: `Os ${pal.uns} de ${p.nome}` }))]} onfecha={() => (pop = null)} onescolhe={(x) => (d.profissional_id = x as Id | null)} />
 {:else if pop?.q === 'historia' && regra}
   <Pop titulo="Como já foi" sub="Voltar põe a frase na tela. Só vale quando você guardar." de={pop.de} largura={420} onfecha={() => (pop = null)}>
     {#snippet children(fecha)}<ol>{#each [...regra.historico].reverse() as v (v.versao)}{const vq = $derived(pecas.quando.find((x) => x.id === v.dados.quando))}<li><div class="cresce"><b>{v.quem}, {diaFalado(partes(v.quando, sessao.fuso).dia, sessao.hoje)} às {horaDe(v.quando, sessao.fuso)}</b><span>{vq ? comLimite(vq, v.dados.limite) : ''}, {pecas.acoes.find((x) => x.id === v.dados.acao)?.texto}{v.dados.ligada ? '' : ' (desligada)'}</span></div>{#if v.versao !== regra.versao}<button class="bt" onclick={() => { voltaPara(v.dados); fecha(); }}>Voltar</button>{:else}<span class="etiqueta cor">agora</span>{/if}</li>{/each}</ol>{/snippet}

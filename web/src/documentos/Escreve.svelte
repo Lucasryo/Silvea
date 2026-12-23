@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { onMount, untrack } from 'svelte';
   import { ehErro, ErroApi, pede, recado } from '../nucleo/api';
   import type { Mudou } from '../nucleo/aovivo';
@@ -47,7 +48,7 @@
     { t: 'Escrito', s: `${d.por}, ${quando(d.criado_em)}`, ok: true },
     { t: 'Emitido', s: d.emitido_em ? quando(d.emitido_em) : 'Falta', ok: Boolean(d.emitido_em) },
     ...(d.link || d.visto_em || paciente ? [{ t: 'Lido no celular', s: d.visto_em ? quando(d.visto_em) : d.link ? 'O endereço foi criado e ainda não abriu' : 'Ainda não', ok: Boolean(d.visto_em) }] : []),
-    ...(paciente ? [{ t: 'Assinado pelo paciente', s: d.paciente_assinou_em ? `${d.paciente_assinatura?.nome ?? nome}, ${quando(d.paciente_assinou_em)}` : 'Espera a assinatura', ok: Boolean(d.paciente_assinou_em) }] : []),
+    ...(paciente ? [{ t: `Assinado pelo ${pal.dono}`, s: d.paciente_assinou_em ? `${d.paciente_assinatura?.nome ?? nome}, ${quando(d.paciente_assinou_em)}` : 'Espera a assinatura', ok: Boolean(d.paciente_assinou_em) }] : []),
     ...(d.cancelado_em ? [{ t: 'Cancelado', s: `${quando(d.cancelado_em)}. ${d.cancelado_motivo ?? ''}`, ok: false }] : []),
   ]);
   onMount(() => {
@@ -153,7 +154,7 @@
       <ol aria-label="Caminho do documento">{#each trilha as t, i (t.t)}<li class={['sobe', { ok: t.ok }]} style:--i={i}><b>{t.t}</b><small>{t.s}</small></li>{/each}</ol>
       {#if d.situacao !== 'cancelado'}
         <button class={['bt todo', { tinta: d.situacao !== 'aguarda_paciente' }]} onclick={(e) => (pop = { q: 'papel', de: origemDe(e) })}>Ver e imprimir</button>
-        <p class="miudo">{d.paciente_assinou_em ? 'A assinatura do paciente é um registro interno da clínica.' : porQueAMao(d.aviso_certificado) || (d.papel?.digital ? 'Assinado com certificado digital. Quem receber confere pelo código do papel.' : 'O papel sai com a linha para assinar à mão.')}</p>
+        <p class="miudo">{d.paciente_assinou_em ? `A assinatura do ${pal.dono} é um registro interno da clínica.` : porQueAMao(d.aviso_certificado) || (d.papel?.digital ? 'Assinado com certificado digital. Quem receber confere pelo código do papel.' : 'O papel sai com a linha para assinar à mão.')}</p>
         <div class="linha quebra">
           {#if d.situacao !== 'aguarda_paciente'}<button class="bt cresce" onclick={(e) => (pop = { q: 'link', de: origemDe(e) })}>Abrir no celular</button>{/if}
           {#if p.minha}<button class="bt critico" onclick={(e) => { motivo = ''; pop = { q: 'cancela', de: origemDe(e) }; }}>Cancelar documento</button>{/if}
@@ -188,7 +189,7 @@
 {:else if pop?.q === 'link'}
   <PopLink assunto="documento" id={d.id} {nome} de={pop.de} onfecha={() => (pop = null)} onpronto={() => void p.recarrega().catch(() => {})} />
 {:else if pop?.q === 'cancela'}
-  <Pop titulo="Cancelar documento" sub="O texto e a assinatura ficam no histórico, e o endereço do paciente para de abrir." de={pop.de} tipo="centro" largura={420} onfecha={() => (pop = null)}>
+  <Pop titulo="Cancelar documento" sub="O texto e a assinatura ficam no histórico, e o endereço do {pal.dono} para de abrir." de={pop.de} tipo="centro" largura={420} onfecha={() => (pop = null)}>
     {#snippet children(fecha)}
       <div class="pilha">
         <label class="campo"><span>Por quê?</span><input class="entrada" maxlength="300" data-foco bind:value={motivo} /></label>

@@ -66,6 +66,7 @@ const LUGARES: Record<string, string> = {
   ajustar_repasse: '/repasses', fechar_mes: '/repasses', reabrir_mes: '/repasses',
   ver_regras: '/regras', abrir_modulos: '/modulos', abrir_item: '/estoque', contar: '/estoque',
   mensagem: '/interno', recado: '/interno', abrir_canal: '/interno',
+  corrigir_leitura: '/vigilancia/temperatura', abrir_aparelho: '/vigilancia/temperatura', abrir_lote: '/vigilancia/esterilizacao', novo_lote: '/vigilancia/esterilizacao',
 };
 /** Quando não dá para voltar, para onde ir. Vazio é só o texto, sem botão. */
 export const lugarDe = (acao: string): string => LUGARES[acao] ?? '';

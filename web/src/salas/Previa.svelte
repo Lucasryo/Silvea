@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { agenda } from '../agenda/estado.svelte';
   import Cartao from '../agenda/Cartao.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
@@ -13,7 +14,7 @@
   const dura = $derived(t.profissionais.find((p) => p.id === prof?.id)?.duracao_min ?? t.duracao_min);
   const alto = $derived(Math.max(150, Math.min(dura, 150) * PX + 66));
   const c = $derived<Compromisso>({
-    id: 'previa', paciente: { id: '', nome: 'Paciente' }, profissional_id: prof?.id ?? '', sala_id: null, tipo_id: t.id,
+    id: 'previa', paciente: { id: '', nome: pal.Um }, profissional_id: prof?.id ?? '', sala_id: null, tipo_id: t.id,
     inicio: instante(sessao.hoje, 600, sessao.fuso), fim: instante(sessao.hoje, 600 + dura, sessao.fuso), situacao: 'confirmado', encaixe: false, nota: null, chegou_em: null, comecou_em: null, terminou_em: null, versao: 1,
   });
 </script>
