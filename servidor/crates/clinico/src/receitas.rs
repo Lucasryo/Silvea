@@ -8,7 +8,8 @@ use assinatura::{
 };
 use axum::{Json, extract::State, http::StatusCode};
 use nucleo::{
-    App, Erro, Permissao, Resposta, Sessao,
+    App, Erro, Permissao, Resposta, Sessao, areas,
+    banco::Tx,
     erro::{Busca, Caminho, Corpo},
     novo_id,
     sessao::Quem,
@@ -163,6 +164,25 @@ pub struct Nova {
     itens: Vec<Item>,
 }
 
+/// Quem não é de profissão que receita não abre receita nova nem assina a que ficou. Ler a antiga continua valendo.
+async fn exige_quem_receita(tx: &mut Tx, profissional: Uuid) -> Resposta<()> {
+    let (area, conselho): (Option<String>, Option<String>) = sqlx::query_as(
+        "select p.area, coalesce(f.conselho, p.conselho) from profissionais p \
+         left join profissionais_ficha f on f.clinica_id = p.clinica_id and f.profissional_id = p.id \
+         where p.id = $1",
+    )
+    .bind(profissional)
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or(Erro::SemAcesso)?;
+    let casa = areas::da_casa(tx).await?;
+    let dela = areas::da_pessoa(area.as_deref(), conselho.as_deref(), &casa);
+    if areas::RECEITAM.contains(&dela.id) {
+        return Ok(());
+    }
+    Err(Erro::conflito("nao_receita", format!("{} não usa receita de remédio.", dela.nome)))
+}
+
 pub async fn cria(
     State(app): State<App>,
     Quem(s): Quem,
@@ -174,6 +194,7 @@ pub async fn cria(
     avisos::arruma(&mut e.itens, &regra.catalogo)?;
     let id = e.id.unwrap_or_else(novo_id);
     let mut tx = app.tx(&s).await?;
+    exige_quem_receita(&mut tx, profissional).await?;
     let nova = sqlx::query_as::<_, Linha>(concat!(
         "with nova as ( \
              insert into receitas (clinica_id, id, paciente_id, profissional_id, atendimento_id, itens) \
@@ -497,6 +518,7 @@ pub async fn assina_com(
     let profissional = s.exige_profissional()?;
     let regra = Regra::nova(app, s).await?;
     let mut tx = app.tx(s).await?;
+    exige_quem_receita(&mut tx, profissional).await?;
     let l = busca(&mut tx, s, id).await?.ok_or(Erro::NaoEncontrado)?;
     confere(&l, &regra, profissional, versao, cientes)?;
     let partes = Partes::busca(&mut tx, app, s, l.paciente_id, profissional).await?;

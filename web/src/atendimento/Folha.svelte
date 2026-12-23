@@ -30,7 +30,6 @@
   import Pop from '../pecas/Pop.svelte';
   import Ditar from './Ditar.svelte';
   import Escrita from './Escrita.svelte';
-  import { pontua } from './ditado';
   import { blocos, entende, faltas, juntaParte, lacunas, remediosDitos, type Achado, type Falta } from './evolucao';
   import { Ficha } from './ficha.svelte';
   import { criaPapel, daConsulta, modelosDeQuemAtende, papeisDeHoje, tipoDoPapel, viraPapel } from './documento';
@@ -58,6 +57,8 @@
   /** A parte aberta mora no endereço: recarregar e voltar caem no mesmo lugar. */
   const parte = $derived(partesDela.find((x) => x.id === rota.pedacos[2]) ?? partesDela[0]!);
   const noTexto = $derived(parte.id === 'texto');
+  /** Sem corpo, animal, medidas nem boca para pôr ao lado, o texto usa a largura toda. */
+  const temLado = sis.corpo || pal.bicho || partesDela.some((x) => x.fichas || x.id === 'boca');
   /** Parte já aberta continua viva por baixo: ninguém perde o que preencheu porque foi olhar outra. */
   let abertas = $state<ParteId[]>([]);
   $effect(() => {
@@ -313,7 +314,7 @@
   </section>
   {#if partesDela.length > 1}{#await import('../areas/atendimento/Partes.svelte') then { default: Partes }}<Partes partes={partesDela} parte={parte.id} {vivo} texto={f.texto.trim() ? (f.minha ? salvo : 'Escrita') : aberta ? 'Em branco' : ''} onmuda={vaiParte} />{/await}{/if}
 
-  <div class={['meio', { largo: parte.largo, lado: !noTexto }]}>
+  <div class={['meio', { largo: parte.largo || (noTexto && !temLado), lado: !noTexto }]}>
     {#each partesDela as x (x.id)}{#if abertas.includes(x.id)}
       <section class="cartao aberta" hidden={x.id !== parte.id} aria-label={x.nome}>{#await import('../areas/atendimento/ParteAberta.svelte') then { default: ParteAberta }}<ParteAberta p={x} paciente={p.id} {nome} atendimento={a.id} leitura={!f.minha} {vivo} ontexto={poeNoTexto} onmediu={() => mediu++} onvai={vaiParte} onreceita={() => void f.recarrega().catch(() => {})} frases={async () => { await f.guardaTudo(); return remediosDitos(f.texto); }} />{/await}</section>
     {/if}{/each}
@@ -360,8 +361,8 @@
         <button class="cartao carta seguir sobe" disabled={indo} onclick={() => atende(proximo)}><Gota t={30} /><span class="cresce"><small>Atender a seguir</small><b>{proximo.paciente.nome}, às {horaDe(proximo.inicio, sessao.fuso)}</b></span></button>
       {/if}
     </div>
-    <aside hidden={!noTexto}>
-      {#if !sis.corpo}{#await import('../areas/atendimento/AoLado.svelte') then { default: AoLado }}<AoLado {f} bind:corpo {nome} vez={mediu} onmediu={() => { mediu++; vivo.tudo(); }} />{/await}
+    <aside hidden={!noTexto || !temLado}>
+      {#if !sis.corpo}{#await import('../areas/atendimento/AoLado.svelte') then { default: AoLado }}<AoLado {f} {vivo} onboca={() => vaiParte('boca')} bind:corpo {nome} vez={mediu} onmediu={() => { mediu++; vivo.tudo(); }} />{/await}
       {:else if Corpo3d}<Corpo3d bind:this={corpo} marcas={f.marcas} exame={f.exame} leitura={!f.minha} onmarcas={(m) => f.marca(m)} onexame={(x) => f.examina(x)} />
       {:else if corpoFalhou}<div class="pilha"><h2>Onde dói</h2><p class="apoio">O corpo não carregou. Pode ser a internet.</p><button class="bt" onclick={buscaCorpo}>Tentar de novo</button></div>
       {:else}<div class="espera"><h2>Onde dói</h2></div>{/if}
@@ -446,15 +447,8 @@
     {/snippet}
   </Pop>
 {:else if pop?.q === 'adendo'}
-  <Pop titulo="Adendo" sub="O texto encerrado fica como está. O adendo entra logo abaixo." de={pop.de} largura={440} onfecha={fecha}>
-    {#snippet children(fechaPop)}
-      <div class="pilha">
-        <label class="campo"><span>O que faltou dizer?</span><textarea class="entrada" rows="4" maxlength="10000" data-foco bind:value={adendo}></textarea></label>
-        {#if dita}<div class="linha quebra"><Ditar ondito={(t) => (adendo += pontua(t, adendo))} /></div>{#if voz.parcial}<p class="apoio">{voz.parcial}</p>{/if}{/if}
-        <Pin acao="Assinar o adendo" pronto={adendo.trim().length > 2} onassina={async (pin) => { await pede('POST', `/atendimentos/${a.id}/adendos`, { id: uuid7(), texto: adendo.trim(), pin }); await f.recarrega(); adendo = ''; fechaPop(); avisos.mostra('Adendo assinado'); }} />
-      </div>
-    {/snippet}
-  </Pop>
+  {const de = $derived(pop.de)}
+  {#await import('./PopAdendo.svelte') then { default: PopAdendo }}<PopAdendo atendimento={a.id} bind:texto={adendo} dita={Boolean(dita)} {de} onfecha={fecha} onassinado={() => f.recarrega()} />{/await}
 {/if}
 
 <style>
@@ -835,9 +829,6 @@
     background: var(--atencao-suave);
     color: var(--atencao);
     font-size: 13px;
-  }
-  textarea {
-    resize: vertical;
   }
   @media (max-width: 1180px) {
     .meio,

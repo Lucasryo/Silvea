@@ -170,6 +170,9 @@ pub fn alguma(escolhidas: &[String], so: &[&str]) -> bool {
     da_clinica(escolhidas).iter().any(|a| so.contains(&a.id))
 }
 
+/// As profissões que receitam remédio. Nas outras a receita nem aparece na tela, e o servidor recusa do mesmo jeito.
+pub const RECEITAM: &[&str] = &["medica", "odonto", "veterinaria", "estetica"];
+
 /// As áreas da clínica a que `tx` está presa, como o painel escolheu.
 ///
 /// # Errors

@@ -28,6 +28,7 @@ A clínica nova nasce com os atendimentos da área (`tipos_iniciais`, em `nucleo
 Agenda, cadastro, documentos, dinheiro, equipe, segurança e cópias são de todas. O resto tem dono: cada módulo diz em `areas` (`nucleo/src/modulos.rs`) as profissões a que serve.
 - Módulo de outra profissão não funciona nem ligado: a rota responde 403 `modulo_desligado`, e `/eu` não o lista. Trocar o tipo da clínica guarda as escolhas e o que foi escrito, e elas voltam com a profissão.
 - No painel, ligar módulo de outra profissão dá 409 `de_outra_area`, e ele nem aparece na ficha da clínica.
+- Receita de remédio é de quem receita: médica, odonto, veterinária e estética. Nas outras a tela não abre, e criar ou assinar dá 409 `nao_receita`. A receita que já existia continua lida.
 - Clínica com duas profissões soma as duas. Módulo novo de profissão nasce com `.de(...)`.
 
 ## Fichas da área (módulo `modelos_especialidade`)

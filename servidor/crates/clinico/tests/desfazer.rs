@@ -217,6 +217,7 @@ async fn arcada_e_infusao(dono: PgPool) {
         .execute(&b.dono)
         .await
         .unwrap();
+    b.atende(&["medica", "odonto"]).await;
     let r = format!("/pacientes/{}/arcada", b.casas[0].paciente);
     b.vai_e_volta(
         Profissional,

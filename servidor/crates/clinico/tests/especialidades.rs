@@ -13,6 +13,8 @@ async fn ligada(dono: PgPool) -> Banca {
     let b = banca(dono).await;
     sqlx::query("insert into modulos_clinica (clinica_id, modulo, estado) select c.id, m, 'ligado' from clinicas c, unnest('{arcada_3d,infusao}'::text[]) m")
         .execute(&b.dono).await.unwrap();
+    // A arcada é da odonto e a infusão é da médica: a clínica de teste tem as duas.
+    b.atende(&["medica", "odonto"]).await;
     b
 }
 

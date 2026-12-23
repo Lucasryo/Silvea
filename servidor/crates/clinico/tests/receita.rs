@@ -323,3 +323,23 @@ async fn cada_um_lista_as_suas(dono: PgPool) {
     let v = b.pede(1, nucleo::Cargo::Profissional, "GET", "/receitas/costumo", None).await.1;
     assert!(v["itens"].as_array().is_none_or(Vec::is_empty), "vizinha vê: {v}");
 }
+
+/// Só receita quem é de profissão que receita. A receita que já existia continua lida.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn so_receita_quem_e_de_profissao_que_receita(dono: PgPool) {
+    let b = banca(dono).await;
+    let r = cria(&b, json!([item(2)])).await;
+    let corpo = || json!({ "id": novo_id(), "paciente_id": b.casas[0].paciente, "itens": [item(2)] });
+    let nao = ["nutricao", "psicologia", "fisioterapia", "fono", "terapia_ocupacional", "podologia"];
+    for area in nao {
+        b.atende(&[area]).await;
+        assert_eq!(codigo(&medica(&b, "POST", "/receitas", corpo()).await), (409, "nao_receita"), "{area}");
+        assert_eq!(codigo(&assina(&b, &r, json!([])).await), (409, "nao_receita"), "{area}");
+    }
+    let rota = format!("/receitas/{}", r["id"].as_str().unwrap());
+    assert_eq!(medica(&b, "GET", &rota, Value::Null).await.0, 200, "a que ficou continua lida");
+    for area in ["medica", "odonto", "veterinaria", "estetica"] {
+        b.atende(&[area]).await;
+        assert_eq!(medica(&b, "POST", "/receitas", corpo()).await.0, 201, "{area}");
+    }
+}

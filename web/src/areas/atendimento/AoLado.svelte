@@ -9,16 +9,19 @@
   import type Bicho3D from '../animal/corpo/Bicho3D.svelte';
   import { pal } from '../palavras.svelte';
   import type { Ficha, Linha } from '../tipos';
+  import type { Vivo } from './vivo.svelte';
 
-  /** No lugar do corpo humano: quem é o animal, e as medidas que esta área acompanha, no tempo. */
-  interface Props { f: Consulta; nome: string; vez: number; onmediu: () => void; corpo?: Bicho3D | undefined }
-  let { f, nome, vez, onmediu, corpo = $bindable() }: Props = $props();
+  /** No lugar do corpo humano: quem é o animal, e as medidas que esta área acompanha, no tempo. Na odonto, o que a boca pede e o plano. */
+  interface Props { f: Consulta; vivo: Vivo; onboca: () => void; nome: string; vez: number; onmediu: () => void; corpo?: Bicho3D | undefined }
+  let { f, vivo, onboca, nome, vez, onmediu, corpo = $bindable() }: Props = $props();
+  const daBoca = $derived(vivo.partes.some((x) => x.id === 'boca'));
   const paciente = $derived(f.dados.paciente.id);
   let l = $state.raw<{ f: Ficha; linhas: Linha[] }[] | null>(null);
   let erro = $state('');
   let pop = $state.raw<{ f: string; de: Origem } | null>(null);
   $effect(() => {
     void vez;
+    if (daBoca) return;
     fichasDaClinica()
       .then((fs) => Promise.all(fs.slice(0, 4).map(async (f) => ({ f, linhas: (await le<{ linhas: Linha[] }>(`/pacientes/${paciente}/avaliacoes/linhas?ficha=${f.id}`)).linhas.filter((x) => x.pontos.length) }))))
       .then((r) => { l = r; erro = ''; }, (e: unknown) => (erro = recado(e)));
@@ -27,6 +30,7 @@
   const com = $derived((l ?? []).filter((x) => x.linhas.length));
 </script>
 
+{#if daBoca && vivo.boca}{const boca = $derived(vivo.boca)}{#await import('./BocaAoLado.svelte') then { default: BocaAoLado }}<BocaAoLado {boca} onvai={onboca} />{/await}{/if}
 {#if pal.bicho}{#await import('../animal/corpo/NaConsulta.svelte') then { default: NaConsulta }}<div class="bicho"><NaConsulta {paciente} atendimento={f.dados.id} marcas={f.marcas} leitura={!f.minha} {vez} onmarcas={(m) => f.marca(m)} {onmediu} bind:corpo /></div>{/await}{#await import('../animal/Cartao.svelte') then { default: Cartao }}<Cartao {paciente} {nome} curva={com[0]?.linhas.find((x) => /peso/i.test(x.id)) ?? null} />{/await}{/if}
 {#each com as x (x.f.id)}
   <section class="sobe">

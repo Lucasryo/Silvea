@@ -181,6 +181,21 @@
     .par.igual {
       display: none;
     }
+    /* O preço da agenda desce para a linha de baixo: nome, preço e tirar nunca saem da tela. */
+    .lista li:has(.par:not(.igual)) {
+      flex-wrap: wrap;
+      padding-bottom: 6px;
+    }
+    .lista li:has(.par:not(.igual)) > .cresce {
+      flex: 1 1 calc(100% - 172px);
+    }
+    .par:not(.igual) {
+      order: 1;
+      margin-left: 10px;
+    }
+    .par + .bt {
+      order: 2;
+    }
     .preco {
       width: 104px;
     }

@@ -29,7 +29,7 @@ Antes de desenhar tela ou recurso, pesquise o design mais recente no mundo e esc
 - A UI se baseia na do salte.app: estrutura, densidade e padrões de peça. Cor, marca, texto e assinatura são nossos, em `docs/IDENTIDADE.md`. Nada de logo, imagem, texto ou arquivo deles no repositório.
 - Cada profissão tem o seu sistema (pedido do cliente em 22/12/2026). O tipo da clínica e o jeito, sozinha ou com equipe, são escolhidos no painel da Silvea, na venda. A pessoa entra e já encontra o menu, o Hoje, a consulta, as palavras e os papéis da profissão dela. Áreas em `nucleo/src/areas.rs`, contrato em `docs/API-AREAS.md`. Área médica e odonto não notam diferença.
 - A peça central é `web/src/areas/sistemas.ts`: diz o menu e as partes da consulta de cada profissão. Ferramenta nova de profissão entra ali e em `areas/atendimento/ParteAberta.svelte`, dentro da consulta, nunca como tela solta. Quem atende vê a própria área; quem não atende vê as da clínica.
-- Uma profissão não vê nada da outra (pedido do cliente em 23/12/2026): só o essencial é comum (agenda, cadastro, documentos, dinheiro, segurança). O módulo diz a quem serve em `nucleo/src/modulos.rs` (`.de(...)`), e o servidor recusa mesmo ligado. Palavra que muda por profissão vem de `areas/palavras.svelte.ts`.
+- Uma profissão não vê nada da outra (pedido do cliente em 23/12/2026): só o essencial é comum (agenda, cadastro, documentos, dinheiro, segurança). O módulo diz a quem serve em `nucleo/src/modulos.rs` (`.de(...)`), e o servidor recusa mesmo ligado. Receita de remédio só existe na médica, odonto, veterinária e estética. Palavra que muda por profissão vem de `areas/palavras.svelte.ts`.
 - Serviços e preços é uma tela só, no menu de toda clínica (`web/src/precos`, `telas/Servicos.svelte`): com hora marcada, cobrados à parte, convênios e reajuste com prévia.
 - Nutrição e psicologia nascem no jeito sozinha, sem recepção, recados nem salas. A nutricionista atende também grupos de academia e empresas de alimento, com visita técnica. O controle diário da cozinha é do Bopra.
 - Peças em 3D: corpo e arcada (médica e odonto), corpo que muda com as medidas (nutrição, `areas/nutricao/corpo`), cão e gato (veterinária). A origem e a licença de cada malha ficam em `ferramentas/modelo/ORIGEM.md`.
@@ -86,6 +86,7 @@ Dia: segunda, 21/12/2026, 10:20. Equipe: Dra. Marina Falcão, Dr. Davi Arantes, 
 ## Ver e testar
 - `python -m http.server 8080` na raiz.
 - `node ferramentas/ver.js Corpo3D saida.png "Coração"` clica nos botões pelo texto e captura (precisa de Playwright e do servidor no ar).
+- `node ferramentas/volta.js 1440` e `390`: entra na clínica de cada profissão e abre todas as telas e abas, acusando erro. Mudou tela comum, rode em todas, nunca só na médica.
 
 ## Estado
 As telas do produto estão em `web/src`, todas no visual de `docs/IDENTIDADE.md`. O que entrou em cada onda e o que depende de contrato está em `docs/PLANO.md`; o que cada recurso faz, em `docs/PRODUTO.md`.
