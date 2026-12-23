@@ -47,7 +47,10 @@ jobs:
           retention-days: 14
 
   celular:
-    name: Num celular simulado
+    name: Num celular simulado (${{ matrix.gpu }})
+    strategy:
+      fail-fast: false
+      matrix: { gpu: [swiftshader_indirect, swangle_indirect, lavapipe] }
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     services:
@@ -59,6 +62,7 @@ jobs:
           --health-cmd "pg_isready -U silvea_admin -d postgres" --health-interval 2s --health-timeout 3s --health-retries 15
     env:
       CARGO_INCREMENTAL: 0
+      GPU: ${{ matrix.gpu }}
       SILVEA_BANCO: postgres://silvea_admin:dev@localhost/postgres
       SILVEA_COOKIE_SEGURO: "false"
       SILVEA_DOMINIO: localhost
@@ -96,7 +100,7 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:
-          name: passos-no-celular
+          name: passos-no-celular-${{ matrix.gpu }}
           path: |
             passos
             servidor/servidor.log

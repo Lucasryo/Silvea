@@ -19,13 +19,17 @@ sdkmanager --install emulator platform-tools "$imagem" >/dev/null
 echo no | avdmanager --silent create avd --force -n silvea -k "$imagem" -d pixel_7
 
 passo liga
-emulator -avd silvea -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back emulated -memory 3072 -cores 3 >"$saida/celular.log" 2>&1 &
+emulator -avd silvea -no-window -no-audio -no-boot-anim -no-snapshot -gpu "${GPU:-swiftshader_indirect}" -camera-back emulated -memory 4096 -cores 3 >"$saida/celular.log" 2>&1 &
 celular=$!
 fim() {
   local r=$?
+  # Celular morto e celular ocupado têm causas diferentes: o registro diz qual foi.
+  if kill -0 "$celular" 2>/dev/null; then echo "O celular simulado continua de pé."; else echo "O celular simulado caiu."; sudo dmesg 2>/dev/null | tail -n 6 || true; fi
+  free -m
+  [ -z "${busca:-}" ] || kill "$busca" "$ouve" 2>/dev/null || true
   tail -n 20 "$saida/celular.log"
   PRAZO=20
-  adb logcat -d >"$saida/registro.log" 2>/dev/null || true
+  adb pull /data/local/tmp/passos/. "$saida" >/dev/null 2>&1 || true
   adb root >/dev/null 2>&1 || true
   adb wait-for-device || true
   adb pull /sdcard/Android/data/app.silvea.teste/files/passos/. "$saida" >/dev/null 2>&1 || true
@@ -54,6 +58,13 @@ passo instala
 teima adb install -r -g "$apks/debug/app-debug.apk"
 teima adb install -r "$apks/androidTest/debug/app-debug-androidTest.apk"
 adb shell dumpsys webviewupdate | grep -i 'current webview' || true
+
+# As imagens e o registro saem enquanto o caminho anda: se o celular cair, o que já foi visto fica.
+teima adb shell 'rm -rf /data/local/tmp/passos; mkdir -p /data/local/tmp/passos'
+PRAZO=1500 adb logcat >"$saida/registro.log" 2>/dev/null &
+ouve=$!
+while sleep 10; do adb pull /data/local/tmp/passos/. "$saida" >/dev/null 2>&1 || true; done &
+busca=$!
 
 passo percorre
 # O `am` sai com zero mesmo quando o teste falha: quem decide é o texto.

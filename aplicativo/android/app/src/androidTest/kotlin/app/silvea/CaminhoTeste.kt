@@ -29,7 +29,7 @@ class CaminhoTeste {
 
     private fun foto(nome: String) {
         celular.waitForIdle(1500)
-        celular.takeScreenshot(File(fotos, "%02d-$nome.png".format(++n)))
+        celular.executeShellCommand("screencap -p /data/local/tmp/passos/%02d-$nome.png".format(++n))
         celular.dumpWindowHierarchy(File(fotos, "%02d-$nome.xml".format(n)))
     }
     private fun acha(s: BySelector, espera: Long = 30_000): UiObject2 {
