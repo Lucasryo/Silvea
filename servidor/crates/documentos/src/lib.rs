@@ -2,7 +2,7 @@
 //! Contrato em `docs/API-GESTAO.md`.
 //!
 //! Dois lados que não se misturam: a equipe entra com sessão e permissão; o paciente entra só por
-//! `porta`, com o segredo do link e a data de nascimento, e enxerga um assunto só.
+//! `porta`, com o segredo do link e a chave de quem abre, e enxerga um assunto só.
 
 mod avisos;
 mod chegada;

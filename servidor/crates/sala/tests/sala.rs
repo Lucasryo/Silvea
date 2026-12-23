@@ -188,3 +188,38 @@ async fn chega_pelo_codigo_da_tela_e_quem_erra_nao_descobre_nada(dono: PgPool) {
     assert_eq!(st, S::OK);
     assert_eq!((&r["situacao"], &r["chamado"]), (&json!("chegou"), &Value::Null));
 }
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_animal_chega_com_o_nome_dele_e_o_telefone_do_tutor(dono: PgPool) {
+    let b = Banca::nova(dono, sala::rotas()).await;
+    let (segredo, tela) = liga(&b).await;
+    consulta(&b, 0, "confirmado").await;
+    let (c, t) = (&b.casas[0], novo_id());
+    sqlx::query("insert into tutores (clinica_id, id, nome, telefone) values ($1, $2, 'Otto Lemos', '(11) 90000-4321')")
+        .bind(c.id).bind(t).execute(&b.dono).await.unwrap();
+    sqlx::query("insert into animais (clinica_id, paciente_id, tutor_id, especie, nascimento_estimado) values ($1, $2, $3, 'cao', true)")
+        .bind(c.id).bind(c.paciente).bind(t).execute(&b.dono).await.unwrap();
+    let porta = na_tv(&b, 0, &segredo).await.1["porta"].clone();
+    let manda = async |casa: usize, nome: &str, chave: Value| {
+        let mut corpo = json!({ "tela": tela, "porta": porta, "nome": nome });
+        corpo.as_object_mut().unwrap().extend(chave.as_object().unwrap().clone());
+        let (st, _, r) = fora(&b, casa, "POST", "/p/aqui", Some(corpo), &[]).await;
+        (st, r)
+    };
+    let fim = json!({ "telefone_final": "4321" });
+    // Nem a data certa, nem o nome do tutor, nem outra clínica.
+    for (casa, nome, chave) in [
+        (0, "Rosa", json!({ "nascimento": "1980-03-02" })),
+        (0, "Rosa", json!({ "telefone_final": "1234" })),
+        (0, "Otto", fim.clone()),
+        (1, "Rosa", fim.clone()),
+    ] {
+        let (st, r) = manda(casa, nome, chave).await;
+        assert_eq!((st, &r["erro"]["codigo"]), (S::UNPROCESSABLE_ENTITY, &json!("nao_achei")), "{r}");
+    }
+    assert_eq!(manda(0, "Rosa", json!({})).await.1["erro"]["codigo"], "pedido_invalido");
+    let (st, r) = manda(0, "rosa", fim.clone()).await;
+    assert_eq!(st, S::OK, "{r}");
+    let link = r["link"].as_str().unwrap();
+    assert_eq!(fora(&b, 0, "POST", "/p/abrir", Some(fim), &[("x-link", link)]).await.0, S::OK);
+}

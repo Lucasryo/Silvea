@@ -39,7 +39,16 @@ export function lePessoa(linha: string): Lida | null {
   const palavras = partes[0]!.split(/\s+/);
   const p0 = palavras[0]!.toLowerCase();
   const papel = PAPEIS.find(([r]) => r.test(p0));
-  if (papel) palavras.shift();
+  let dito = p0;
+  if (papel) {
+    palavras.shift();
+    // "terapeuta de antes Célia": o que explica o papel é do papel. "Irmã da Rita" não diz o nome de ninguém: fica inteiro.
+    const liga = /^(d[eoa]s?|mais)$/;
+    if (liga.test(palavras[0] ?? '')) {
+      const n = palavras.findIndex((x) => /^\p{Lu}/u.test(x));
+      dito = [p0, ...palavras.splice(0, n < 0 || liga.test(palavras[n - 1]!) ? palavras.length : n)].join(' ');
+    }
+  }
   let falecida = false;
   let idade: number | null = null;
   let tipo: TipoLaco | null = null;
@@ -53,8 +62,8 @@ export function lePessoa(linha: string): Lida | null {
     else if (l) tipo = l[1];
     else sobra.push(x);
   }
-  const nome = cap([palavras.join(' '), ...sobra].filter(Boolean).join(', ')) || cap(p0);
-  return { nome, papel: papel ? p0 : null, idade, geracao: papel?.[2] ?? 0, falecida, tipo: tipo ?? (/^ex/.test(p0) ? 'separado' : CASAL.test(p0) ? 'casal' : /^(pai|m[ãa]e|filh[oa])$/.test(p0) ? 'filho' : 'proximo') };
+  const nome = cap([palavras.join(' '), ...sobra].filter(Boolean).join(', ')) || cap(dito);
+  return { nome, papel: papel ? (palavras.length ? dito : p0) : null, idade, geracao: papel?.[2] ?? 0, falecida, tipo: tipo ?? (/^ex/.test(p0) ? 'separado' : CASAL.test(p0) ? 'casal' : /^(pai|m[ãa]e|filh[oa])$/.test(p0) ? 'filho' : 'proximo') };
 }
 export const ALTURA = (g: number): number => 0.5 + g * 0.205;
 /** Quanto um ponto está longe da linha entre dois outros, com a largura contada na proporção da mesa. */

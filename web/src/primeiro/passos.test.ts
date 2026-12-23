@@ -5,7 +5,7 @@ import { pal } from '../areas/palavras.svelte';
 import { diz, ETAPAS, feitas, proxima, VAZIA, type Atende, type Casa } from './passos';
 
 const atende = (ativo = true): Atende => ({ id: 'a', nome: 'Dra. Marina Falcão', curto: 'Dra. Marina', conselho: null, sala_id: null, ativo, versao: 1, horarios_futuros: 0, usuario: null, tipos: [], expediente: [] });
-const tipo = (preco: number | null = 40000, ativo = true): Tipo => ({ id: 'p', nome: 'Consulta', ordem: 1, duracao_min: 45, cor: null, preparo: null, preco, retorno_dias: null, online: false, profissionais: [], ativo, versao: 1 });
+const tipo = (preco: number | null = 40000, ativo = true): Tipo => ({ id: 'p', nome: 'Consulta', ordem: 1, duracao_min: 45, cor: null, preparo: null, preco, retorno_dias: null, online: false, por_video: false, profissionais: [], ativo, versao: 1 });
 const sala = (versao = 1): Coisa => ({ id: 's', nome: 'Consultório 1', ordem: 1, ativo: true, versao });
 const horarios = { dias: [1, 2, 3, 4, 5].map((dia) => ({ dia, de_min: 480, ate_min: 1080 })), feriados: [] };
 const com = (m: Partial<Casa>): Casa => ({ ...VAZIA, ...m });

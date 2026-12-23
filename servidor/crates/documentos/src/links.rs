@@ -7,6 +7,7 @@ use axum::{
 };
 use nucleo::{
     App, Erro, Permissao, Resposta, Sessao,
+    chave::Chave,
     erro::Corpo,
     novo_id,
     sessao::{Quem, novo_token},
@@ -63,7 +64,9 @@ pub struct Novo {
 #[derive(sqlx::FromRow)]
 struct Alvo {
     paciente_id: Uuid,
-    tem_nascimento: bool,
+    chave: Chave,
+    /// A ficha tem o que a chave pede.
+    tem_chave: bool,
     /// Está num estado que o paciente pode ver.
     serve: bool,
     /// Só documento: quem assina diz quem pode ler.
@@ -78,11 +81,12 @@ struct Alvo {
 macro_rules! alvo {
     ($colunas:literal, $tabela:literal) => {
         concat!(
-            "select p.id as paciente_id, p.nascimento is not null as tem_nascimento, now() as agora, ",
+            "select p.id as paciente_id, k.chave, k.valor is not null as tem_chave, now() as agora, ",
             $colunas,
             " from ",
             $tabela,
-            " x join pacientes p on p.id = x.paciente_id where x.id = $1 for no key update of p"
+            " x join pacientes p on p.id = x.paciente_id cross join lateral chave_do_paciente(p.id) k \
+             where x.id = $1 for no key update of p"
         )
     };
 }
@@ -188,11 +192,16 @@ pub async fn cria(
     if !a.serve || a.expira_em <= a.agora {
         return Err(Erro::conflito("sem_link", "Isto ainda não está pronto para o paciente, ou já passou."));
     }
-    if !a.tem_nascimento {
-        return Err(Erro::invalido(
-            "falta_nascimento",
-            "Preencha a data de nascimento na ficha: é ela que abre o link.",
-        ));
+    if !a.tem_chave {
+        return Err(match a.chave {
+            Chave::Nascimento => Erro::invalido(
+                "falta_nascimento",
+                "Preencha a data de nascimento na ficha: é ela que abre o link.",
+            ),
+            Chave::Telefone => {
+                Erro::invalido("falta_telefone", "Preencha o telefone do tutor: é ele que abre o link.")
+            }
+        });
     }
     grava(&mut tx, &s, &e, &a, &resumo).await?;
     tx.commit().await?;

@@ -31,6 +31,8 @@
   let link = $state.raw<{ url: string; expira_em: string } | null>(null);
   let erro = $state('');
   let copiou = $state(false);
+  /** Só animal, só gente ou, no balcão de quem atende os dois, as duas chaves ditas. */
+  const abreCom = $derived(pal.bicho ? 'os quatro últimos números do telefone do tutor' : sessao.areas.includes('veterinaria') ? 'a data de nascimento ou, se for animal, os quatro últimos números do telefone do tutor' : 'a data de nascimento');
   const quadro = $derived(link ? qr(link.url) : null);
   const ate = $derived.by(() => {
     if (!link) return '';
@@ -50,13 +52,13 @@
   onMount(() => void cria());
 </script>
 
-<Pop titulo={diz[0]!} sub="{primeiro(nome)} aponta a câmera do celular para {diz[1]}." {de} tipo="centro" largura={400} {onfecha}>
+<Pop titulo={diz[0]!} sub="{pal.bicho ? `O tutor de ${primeiro(nome)}` : primeiro(nome)} aponta a câmera do celular para {diz[1]}." {de} tipo="centro" largura={400} {onfecha}>
   {#snippet children()}
     <div class="pilha">
       {#if quadro}
         <svg class="qr" viewBox="-3 -3 {quadro.length + 6} {quadro.length + 6}" role="img" aria-label="Código para a câmera do celular"><path d={desenhoQr(quadro)} /></svg>
         <button class="bt todo" data-foco onclick={() => navigator.clipboard.writeText(link!.url).then(() => (copiou = true), () => (erro = 'Não deu para copiar. Use o código.'))}>{copiou ? 'Copiado' : 'Copiar o endereço'}</button>
-        <p class="apoio">Vale até {ate}. Na primeira vez, o celular pede a data de nascimento.</p>
+        <p class="apoio">Vale até {ate}. Na primeira vez, o celular pede {abreCom}.</p>
         <p class="miudo">Nada foi enviado. Mande só para o próprio {pal.dono}. Abrir de novo cria outro endereço, e este para de valer.</p>
       {:else if erro}
         <p class="erro" role="alert">{erro}</p><button class="bt" onclick={cria}>Tentar de novo</button>

@@ -163,6 +163,19 @@ pub fn da_clinica(escolhidas: &[String]) -> Vec<&'static AreaDaSaude> {
     if l.is_empty() { vec![&AREAS[0]] } else { l }
 }
 
+/// O que a tela pública pergunta antes de saber de quem se fala: `nascimento`, `telefone` do tutor, ou `as_duas` na
+/// clínica que atende gente e animal.
+#[must_use]
+pub fn chave_do_link(escolhidas: &[String]) -> &'static str {
+    let casa = da_clinica(escolhidas);
+    let de_animal = casa.iter().filter(|a| a.palavras.responsavel.is_some()).count();
+    match de_animal {
+        0 => "nascimento",
+        n if n == casa.len() => "telefone",
+        _ => "as_duas",
+    }
+}
+
 /// A área de quem está na sessão: a que a gerência disse, senão a do conselho, na ordem da clínica quando ele serve
 /// a duas. Só vale área que a clínica tem; fora disso, e para quem não atende, vale a principal dela.
 #[must_use]

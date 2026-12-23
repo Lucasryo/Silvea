@@ -14,7 +14,8 @@
   import Osso from '../pecas/novas/Osso.svelte';
   import Trecho from '../pecas/Trecho.svelte';
   import Chave from '../pix/Chave.svelte';
-  import { telefone } from '../pacientes/diz';
+  import { pal } from '../areas/palavras.svelte';
+  import { cpf, telefone } from '../pacientes/diz';
 
   /** Os dados da empresa em linhas, e ao lado o papel onde eles saem. Os dois se tocam para mudar. */
   let f = $state.raw<FichaBase | null>(null);
@@ -36,7 +37,7 @@
   };
   const grupos = $derived<{ t: string; v: { nome: string; q: DaClinica; valor: string; falta: string }[] }[]>([
     { t: 'Como a clínica aparece', v: [{ nome: 'Nome', q: 'nome', valor: s('nome') || clinica.nome, falta: '' }, { nome: 'Embaixo do nome', q: 'nome', valor: s('subtitulo'), falta: '' }, { nome: 'Telefone', q: 'contato', valor: s('telefone') && telefone(s('telefone')), falta: onde('telefone') }, { nome: 'E-mail', q: 'contato', valor: s('email'), falta: onde('email') }, { nome: 'Endereço', q: 'lugar', valor: lugar, falta: onde('rua', 'numero', 'bairro', 'cidade', 'uf', 'cep', 'ibge', 'endereco') }] },
-    { t: 'Empresa', v: [{ nome: 'Razão social', q: 'fiscal', valor: s('razao_social'), falta: onde('razao_social') }, { nome: 'CNPJ', q: 'fiscal', valor: s('cnpj') && cnpj(s('cnpj')), falta: onde('cnpj') }, { nome: 'Inscrição municipal', q: 'fiscal', valor: s('inscricao_municipal'), falta: onde('inscricao_municipal') }, { nome: 'CNES', q: 'fiscal', valor: s('cnes'), falta: onde('cnes') }] },
+    { t: 'Empresa', v: [{ nome: 'Razão social', q: 'fiscal', valor: s('razao_social'), falta: onde('razao_social') }, { nome: 'CNPJ', q: 'fiscal', valor: s('cnpj') && cnpj(s('cnpj')), falta: onde('cnpj') }, ...(pal.sozinho || s('cpf') ? [{ nome: 'CPF', q: 'fiscal' as const, valor: s('cpf') && cpf(s('cpf')), falta: '' }] : []), { nome: 'Inscrição municipal', q: 'fiscal', valor: s('inscricao_municipal'), falta: onde('inscricao_municipal') }, { nome: 'CNES', q: 'fiscal', valor: s('cnes'), falta: onde('cnes') }] },
     { t: 'Responsável técnico', v: [{ nome: 'Nome', q: 'tecnico', valor: s('responsavel_nome'), falta: onde('responsavel_nome') }, { nome: 'Registro', q: 'tecnico', valor: s('responsavel_registro'), falta: onde('responsavel_registro') }] },
   ]);
 </script>

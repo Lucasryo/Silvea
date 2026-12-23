@@ -74,8 +74,8 @@ create function pg_temp.vida(p_casa text, p_marca text) returns void language pl
 begin
   insert into bloqueios (clinica_id, id, inicio, fim, motivo, sobre_marcados, criado_por)
     select clinica_id, pg_temp.id('feriado/' || dia), pg_temp.as_horas(dia, '00:00'), pg_temp.as_horas(dia + 1, '00:00'), nome, true, pg_temp.id(p_marca) from feriados where clinica_id = clinica_atual() on conflict do nothing;
-  insert into tipos_atendimento (clinica_id, id, nome, duracao_min, ordem, preco, retorno_dias, online, preparo)
-    select clinica_atual(), pg_temp.id(nome), nome, minutos, ordem, preco * 100, volta, online, preparo from tipo_de where casa = p_casa on conflict do nothing;
+  insert into tipos_atendimento (clinica_id, id, nome, duracao_min, ordem, preco, retorno_dias, online, preparo, por_video)
+    select clinica_atual(), pg_temp.id(nome), nome, minutos, ordem, preco * 100, volta, online, preparo, nome like '% por vídeo' from tipo_de where casa = p_casa on conflict do nothing;
   insert into procedimentos (clinica_id, id, nome, preco) select clinica_atual(), pg_temp.id('proc/' || nome), nome, preco * 100 from tipo_de where casa = p_casa and preco > 0 on conflict do nothing;
   insert into profissional_tipos (clinica_id, profissional_id, tipo_id) select clinica_atual(), pg_temp.id('prof/' || q), pg_temp.id(nome) from tipo_de, unnest(quem) q where casa = p_casa on conflict do nothing;
   insert into pacientes (clinica_id, id, nome, nascimento, telefone, criado_em)

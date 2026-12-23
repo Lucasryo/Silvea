@@ -1,11 +1,13 @@
 //! A única porta sem senha para dado de paciente.
 //!
 //! - O segredo tem 32 bytes sorteados e vem no cabeçalho `x-link`. O banco só conhece o resumo.
-//! - A primeira abertura em cada aparelho pede a data de nascimento. Acertou, o aparelho recebe um segundo
-//!   segredo num cookie que a tela não lê: link repassado a outra pessoa não abre sem a data. Vale o último aparelho.
-//! - Cinco datas erradas encerram o link. O erro é gravado antes da resposta, e em fila na linha do link: cem
-//!   tentativas juntas também contam cem.
+//! - A primeira abertura em cada aparelho pede a chave: a data de nascimento ou, do animal, os 4 últimos números do
+//!   telefone do tutor. Acertou, o aparelho recebe um segundo segredo num cookie que a tela não lê: link repassado a
+//!   outra pessoa não abre sem a chave. Vale o último aparelho.
+//! - Cinco erros encerram o link, e a chave do outro tipo é um erro. Ele é gravado antes da resposta, e em fila na
+//!   linha do link: cem tentativas juntas também contam cem.
 //! - Link que não existe, venceu, é de outra clínica ou veio com a data errada: a resposta é a mesma, letra por letra.
+//!   A do animal difere em duas coisas, só para quem já tem o segredo na mão: pede o telefone, e diz quando esgotou.
 
 use std::{
     sync::{
@@ -21,13 +23,14 @@ use axum::{
 };
 use moka::future::Cache;
 use nucleo::{
-    App, Erro, Resposta,
+    App, Erro, Resposta, areas,
     banco::Tx,
+    chave::Chave,
     clinica::{Clinica, DoEndereco},
     novo_id,
     sessao::{exige_marca, novo_token, resume},
 };
-use time::{Date, OffsetDateTime};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::links::Assunto;
@@ -39,12 +42,36 @@ const JANELA: Duration = Duration::from_secs(600);
 static ORIGENS: LazyLock<Cache<(Uuid, String), Arc<AtomicU32>>> =
     LazyLock::new(|| Cache::builder().max_capacity(20_000).time_to_live(JANELA).build());
 
-/// A resposta de todo link que não abre.
-pub fn fechado() -> Erro {
-    Erro::invalido(
-        "link_fechado",
-        "Não deu para abrir. Confira a data de nascimento. Se continuar, peça outro link à clínica.",
+#[derive(sqlx::FromRow)]
+struct Recusado {
+    chave: Option<Chave>,
+    areas: Vec<String>,
+    esgotou: bool,
+    vivo: bool,
+}
+
+/// O que dizer de um link que não abriu. O que não existe pede a chave da clínica, como se existisse.
+async fn recusa(tx: &mut Tx, link: Option<&[u8; 32]>) -> Resposta<Recusado> {
+    Ok(sqlx::query_as(
+        "select k.chave, coalesce((select areas from clinica_areas), '{}') as areas, \
+             coalesce(k.chave = 'telefone' and l.erros >= 5, false) as esgotou, \
+             coalesce(l.encerrado_em is null and l.expira_em > now(), false) as vivo \
+         from (values ($1::bytea)) x(token) left join links l on l.token_hash = x.token \
+             left join lateral chave_do_paciente(l.paciente_id) k on true",
     )
+    .bind(link.map(<[u8; 32]>::as_slice))
+    .fetch_one(&mut **tx)
+    .await?)
+}
+
+impl From<Recusado> for Erro {
+    fn from(r: Recusado) -> Self {
+        let da_casa = match areas::chave_do_link(&r.areas) {
+            "telefone" => Chave::Telefone,
+            _ => Chave::Nascimento,
+        };
+        Self::LinkFechado { chave: r.chave.unwrap_or(da_casa), esgotou: r.esgotou }
+    }
 }
 
 /// Pedido do lado do paciente, ainda sem saber se o link vale.
@@ -91,7 +118,9 @@ impl FromRequestParts<App> for Batida {
             c.fetch_sub(1, Relaxed);
             return Err(Erro::MuitasTentativas { segundos: 600 });
         }
-        let link = segredo(p.headers.get("x-link").and_then(|v| v.to_str().ok())).ok_or_else(fechado)?;
+        let Some(link) = segredo(p.headers.get("x-link").and_then(|v| v.to_str().ok())) else {
+            return Err(recusa(&mut app.tx_da_clinica(clinica.id).await?, None).await?.into());
+        };
         // Um cookie por link: abrir o orçamento não derruba a pré-consulta no mesmo celular.
         let cookie = format!("silvea_p_{:02x}{:02x}{:02x}{:02x}", link[0], link[1], link[2], link[3]);
         let passe = segredo(le_cookie(&p.headers, &cookie));
@@ -106,11 +135,20 @@ pub struct Aberto {
     pub assunto: Assunto,
     pub assunto_id: Uuid,
     pub expira_em: OffsetDateTime,
+    chave: Chave,
+}
+
+impl Aberto {
+    /// Abriu, e o que havia dentro não está mais lá: para quem está de fora, é um link que não abre.
+    pub fn fechado(&self) -> Erro {
+        Erro::LinkFechado { chave: self.chave, esgotou: false }
+    }
 }
 
 #[derive(sqlx::FromRow)]
 struct Tentativa {
     certa: bool,
+    erros: i16,
     #[sqlx(flatten)]
     link: Aberto,
 }
@@ -122,11 +160,15 @@ impl Batida {
         }
     }
 
-    /// Com a data de nascimento: conta o erro ou dá o passe deste aparelho. Devolve também o cookie.
+    /// Com a chave: conta o erro ou dá o passe deste aparelho. Devolve também o cookie.
     ///
     /// # Errors
-    /// `link_fechado` para tudo o que não abre.
-    pub async fn com_data(&self, app: &App, nascimento: Date) -> Resposta<(Tx, Aberto, HeaderValue)> {
+    /// `link_fechado` para tudo o que não abre; `muitas_tentativas` quando o telefone do tutor esgotou as dele.
+    pub async fn com_chave(
+        &self,
+        app: &App,
+        (chave, valor): (Chave, String),
+    ) -> Resposta<(Tx, Aberto, HeaderValue)> {
         let (passe, resumo) = novo_token()?;
         let mut tx = app.tx_da_clinica(self.clinica.id).await?;
         // Um comando só: a linha do link fica travada, e quem espera relê a conta de erros já somada.
@@ -138,22 +180,23 @@ impl Batida {
                      aberturas = l.aberturas + c.certa::int, \
                      aberto_em = case when c.certa then coalesce(l.aberto_em, now()) else l.aberto_em end, \
                      passe_hash = case when c.certa then $3 else l.passe_hash end \
-                 from links o join pacientes p on p.id = o.paciente_id \
-                     cross join lateral (select coalesce(p.nascimento = $2, false) as certa) c \
+                 from links o cross join lateral chave_do_paciente(o.paciente_id) k \
+                     cross join lateral (select coalesce(k.chave = $2 and k.valor = $6, false) as certa) c \
                  where o.token_hash = $1 and l.clinica_id = o.clinica_id and l.token_hash = o.token_hash \
                      and l.encerrado_em is null and l.expira_em > now() \
-                 returning c.certa, l.encerrado_em, l.paciente_id, l.assunto, l.assunto_id, l.expira_em), \
+                 returning c.certa, k.chave, l.erros, l.encerrado_em, l.paciente_id, l.assunto, l.assunto_id, l.expira_em), \
              hist as ( \
                  insert into auditoria (clinica_id, id, acao, alvo, alvo_id) \
                  select $4, $5, case when t.certa then 'paciente_abriu_link' else 'link_encerrado_por_erros' end, \
                      t.assunto, t.assunto_id from t where t.certa or t.encerrado_em is not null) \
-             select certa, paciente_id, assunto, assunto_id, expira_em from t",
+             select certa, chave, erros, paciente_id, assunto, assunto_id, expira_em from t",
         )
         .bind(self.link.as_slice())
-        .bind(nascimento)
+        .bind(chave)
         .bind(resumo.as_slice())
         .bind(self.clinica.id)
         .bind(novo_id())
+        .bind(valor)
         .fetch_optional(&mut *tx)
         .await?;
         match t {
@@ -163,14 +206,19 @@ impl Batida {
                 Ok((tx, t.link, cookie))
             }
             // O erro precisa ficar gravado: sair com `?` daqui desfaria a conta.
-            _ => {
+            Some(t) => {
                 tx.commit().await?;
-                Err(fechado())
+                let esgotou = t.link.chave == Chave::Telefone && t.erros >= 5;
+                Err(Erro::LinkFechado { chave: t.link.chave, esgotou })
+            }
+            None => {
+                let r = recusa(&mut tx, Some(&self.link)).await?;
+                Err(r.into())
             }
         }
     }
 
-    /// Com o passe que este aparelho recebeu quando a data foi conferida.
+    /// Com o passe que este aparelho recebeu quando a chave foi conferida.
     ///
     /// # Errors
     /// `link_fechado` para tudo o que não abre.
@@ -180,9 +228,12 @@ impl Batida {
 
     async fn com_passe_em(&self, app: &App, anota: bool) -> Resposta<(Tx, Aberto)> {
         let Some(passe) = self.passe else {
-            // Aparelho novo, sem data ainda: nem vai ao banco, e não é erro de ninguém.
-            self.acertou();
-            return Err(fechado());
+            // Aparelho novo, sem chave ainda: a resposta diz qual perguntar. Se o link vale, não é erro de ninguém.
+            let r = recusa(&mut app.tx_da_clinica(self.clinica.id).await?, Some(&self.link)).await?;
+            if r.vivo {
+                self.acertou();
+            }
+            return Err(r.into());
         };
         let mut tx = if anota {
             app.tx_do_paciente(self.clinica.id).await?
@@ -190,14 +241,15 @@ impl Batida {
             app.tx_da_clinica(self.clinica.id).await?
         };
         let l = sqlx::query_as::<_, Aberto>(
-            "select paciente_id, assunto, assunto_id, expira_em from links \
+            "select l.paciente_id, l.assunto, l.assunto_id, l.expira_em, k.chave \
+             from links l cross join lateral chave_do_paciente(l.paciente_id) k \
              where token_hash = $1 and passe_hash = $2 and encerrado_em is null and expira_em > now()",
         )
         .bind(self.link.as_slice())
         .bind(passe.as_slice())
         .fetch_optional(&mut *tx)
-        .await?
-        .ok_or_else(fechado)?;
+        .await?;
+        let Some(l) = l else { return Err(recusa(&mut tx, Some(&self.link)).await?.into()) };
         self.acertou();
         Ok((tx, l))
     }
@@ -208,7 +260,7 @@ impl Batida {
     /// `link_fechado` também quando o link é de outro assunto: ele não conta o que mais existe.
     pub async fn para(&self, app: &App, assuntos: &[Assunto]) -> Resposta<(Tx, Aberto)> {
         let (tx, l) = self.com_passe(app).await?;
-        if assuntos.contains(&l.assunto) { Ok((tx, l)) } else { Err(fechado()) }
+        if assuntos.contains(&l.assunto) { Ok((tx, l)) } else { Err(l.fechado()) }
     }
 
     /// Igual a `para`, para o que a equipe depois pode desfazer: a mudança vira um passo, sem ninguém dela como autor.
@@ -217,7 +269,7 @@ impl Batida {
     /// Os mesmos de `para`.
     pub async fn para_mudar(&self, app: &App, assuntos: &[Assunto]) -> Resposta<(Tx, Aberto)> {
         let (tx, l) = self.com_passe_em(app, true).await?;
-        if assuntos.contains(&l.assunto) { Ok((tx, l)) } else { Err(fechado()) }
+        if assuntos.contains(&l.assunto) { Ok((tx, l)) } else { Err(l.fechado()) }
     }
 
     pub fn link_resumo(&self) -> &[u8; 32] {

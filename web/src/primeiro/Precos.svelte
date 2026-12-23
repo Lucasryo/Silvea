@@ -26,7 +26,7 @@
     if (v.some((t) => semAcento(t.nome) === semAcento(n))) return void (erro = `${n} já está na lista.`);
     indo = true;
     const cor = CORES.find((x) => !v.some((t) => t.cor?.toLowerCase() === x.v.toLowerCase()))?.v ?? null;
-    if (await c.cria('tipos', n, { duracao_min: 30, cor, preparo: null, preco: p, retorno_dias: null, online: false, profissionais: atendem.map((id) => ({ id, duracao_min: null, preco: null })) }, `${n} entrou na lista.`)) nome = preco = erro = '';
+    if (await c.cria('tipos', n, { duracao_min: 30, cor, preparo: null, preco: p, retorno_dias: null, online: false, por_video: false, profissionais: atendem.map((id) => ({ id, duracao_min: null, preco: null })) }, `${n} entrou na lista.`)) nome = preco = erro = '';
     indo = false;
   }
 </script>

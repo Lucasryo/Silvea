@@ -48,7 +48,7 @@ export class Catalogo {
     const corpo = {
       versao, nome, ordem, ativo,
       ...(q === 'motivos' && { uso: m.uso }),
-      ...(q === 'tipos' && { duracao_min: t.duracao_min, cor: t.cor, preparo: t.preparo, preco: t.preco, retorno_dias: t.retorno_dias, online: t.online, ...(comQuem && { profissionais: t.profissionais }) }),
+      ...(q === 'tipos' && { duracao_min: t.duracao_min, cor: t.cor, preparo: t.preparo, preco: t.preco, retorno_dias: t.retorno_dias, online: t.online, por_video: t.por_video, ...(comQuem && { profissionais: t.profissionais }) }),
     };
     this.indo = new Set([...this.indo, id]);
     try {

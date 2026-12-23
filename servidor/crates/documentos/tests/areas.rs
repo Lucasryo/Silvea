@@ -4,21 +4,8 @@ mod comum;
 
 use axum::http::StatusCode;
 use comum::*;
-use nucleo::novo_id;
 use serde_json::{Value, json};
 use sqlx::PgPool;
-
-async fn areas_da(b: &Prova, casa: usize, areas: &[&str]) {
-    sqlx::query(
-        "insert into clinica_areas (clinica_id, areas) values ($1, $2) \
-         on conflict (clinica_id) do update set areas = excluded.areas",
-    )
-    .bind(b.casas[casa].id)
-    .bind(areas)
-    .execute(&b.dono)
-    .await
-    .unwrap();
-}
 
 async fn conselho(b: &Prova, sigla: &str) {
     sqlx::query("update profissionais set conselho = $1 where clinica_id = $2")
@@ -42,19 +29,6 @@ async fn folha(b: &Prova, area: &str, nome: &str) -> String {
     let (_, l) = b.pede(0, Gerencia, "GET", &format!("/documentos/modelos?area={area}"), None).await;
     let l = l["itens"].as_array().unwrap().clone();
     l.iter().find(|m| m["nome"] == nome).unwrap()["id"].as_str().unwrap().to_owned()
-}
-
-/// A paciente da casa 0 vira animal, com tutor.
-async fn vira_animal(b: &Prova) {
-    let (c, t) = (&b.casas[0], novo_id());
-    sqlx::query("update pacientes set nome = 'Pipoca', cpf = null, nascimento = current_date - interval '3 years 2 months' where id = $1")
-        .bind(c.paciente).execute(&b.dono).await.unwrap();
-    sqlx::query("insert into tutores (clinica_id, id, nome, cpf, telefone, endereco) values ($1, $2, 'Otto Lemos', '52998224725', '(11) 90000-0001', 'Rua das Figueiras, 8')")
-        .bind(c.id).bind(t).execute(&b.dono).await.unwrap();
-    sqlx::query("insert into animais (clinica_id, paciente_id, tutor_id, especie, sexo, castrado) values ($1, $2, $3, 'cao', 'femea', true)")
-        .bind(c.id).bind(c.paciente).bind(t).execute(&b.dono).await.unwrap();
-    sqlx::query("insert into avaliacoes (clinica_id, id, paciente_id, ficha, quando, valores, feita_por) values ($1, $2, $3, 'sinais_animal', now(), '{\"peso\": 8.4}', $4)")
-        .bind(c.id).bind(novo_id()).bind(c.paciente).bind(c.pessoas[&Profissional].id).execute(&b.dono).await.unwrap();
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
@@ -286,14 +260,9 @@ async fn o_link_de_chegada_diz_a_area_o_jeito_o_video_e_o_tutor(dono: PgPool) {
     areas_da(&b, 0, &["veterinaria"]).await;
     conselho(&b, "CRMV 1234 SP").await;
     vira_animal(&b).await;
-    let nascimento: String = sqlx::query_scalar("select nascimento::text from pacientes where id = $1")
-        .bind(b.casas[0].paciente)
-        .fetch_one(&b.dono)
-        .await
-        .unwrap();
     for assunto in ["chegada", "preconsulta"] {
         let mut cel = b.link(Recepcao, assunto, c).await;
-        let (st, v) = b.abre(&mut cel, &nascimento).await;
+        let (st, v) = b.abre_com(&mut cel, json!({ "telefone_final": "0001" })).await;
         assert_eq!(
             (st, &v["paciente"], &v[assunto]["tutor"]),
             (StatusCode::OK, &json!("Pipoca"), &json!("Otto")),

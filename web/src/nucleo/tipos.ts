@@ -14,6 +14,8 @@ export interface Clinica {
   fuso: string;
   /** Contrato parado: tudo se lê, nada se grava. */
   suspensa?: boolean;
+  /** O que a tela pública pergunta a quem chega, pelas áreas da clínica. */
+  chave?: 'nascimento' | 'telefone' | 'as_duas';
 }
 export type Cargo = 'Recepcao' | 'Profissional' | 'Enfermagem' | 'Financeiro' | 'Gerencia';
 export type Permissao =

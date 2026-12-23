@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use crate::{
     links::Assunto,
     paciente::{Conteudo, apelido},
-    porta::{Aberto, Batida, fechado},
+    porta::{Aberto, Batida},
 };
 
 pub async fn para_o_paciente(tx: &mut Tx, l: &Aberto) -> Resposta<Conteudo> {
@@ -72,7 +72,7 @@ pub async fn responde(State(app): State<App>, b: Batida, Corpo(e): Corpo<Opiniao
                 .bind(l.assunto_id)
                 .fetch_optional(&mut *tx)
                 .await?
-                .ok_or_else(fechado)?;
+                .ok_or_else(|| l.fechado())?;
         if (nota, &antes) != (e.nota, &texto) {
             return Err(Erro::conflito("ja_respondeu", "Sua opinião já foi enviada. Obrigado."));
         }

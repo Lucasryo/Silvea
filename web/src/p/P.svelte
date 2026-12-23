@@ -1,12 +1,12 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { ehErro, pede, recado } from '../nucleo/api';
+  import { ehErro, ErroApi, pede, recado } from '../nucleo/api';
   import type { Clinica } from '../nucleo/tipos';
   import Gota from '../pecas/Gota.svelte';
   import Icone from '../pecas/Icone.svelte';
   import Logo from '../pecas/Logo.svelte';
-  import { chama, insiste, type Porta } from './porta';
-  import { leData, mascaraData } from './respostas';
+  import { chama, insiste, type Chave, type Porta } from './porta';
+  import { leData, mascaraData, quatro } from './respostas';
   import { tela } from './tela.svelte';
   import type { Aberto } from './tipos';
 
@@ -14,27 +14,34 @@
   let clinica = $state.raw<Clinica | null>(null);
   let aberto = $state.raw<Aberto | null>(null);
   let pedeData = $state(false);
+  /** Gente abre com a data de nascimento. O animal, com o fim do telefone do tutor: a idade dele costuma ser estimada. */
+  let qual = $state<'nascimento' | 'telefone'>('nascimento');
   let data = $state('');
+  let fim = $state('');
   let erro = $state('');
   let errou = $state(false);
+  /** Cinco erros: o link fechou de vez, e insistir não adianta. */
+  let acabou = $state(false);
   let indo = $state(false);
 
-  async function abre(nascimento?: string): Promise<void> {
+  async function abre(chave?: Chave): Promise<void> {
     indo = true;
     erro = '';
     try {
-      aberto = await insiste(() => chama<Aberto>('POST', '/abrir', nascimento ? { nascimento } : {}), (e) => (tela.semRede = e));
+      aberto = await insiste(() => chama<Aberto>('POST', '/abrir', chave ?? {}), (e) => (tela.semRede = e));
     } catch (e) {
-      // Sem data ainda, o servidor só diz que não abre. Aí a tela pergunta.
-      if (nascimento || !ehErro(e, 'link_fechado')) erro = recado(e);
-      errou = Boolean(nascimento);
+      // Sem a chave ainda, o servidor só diz que não abre e o que perguntar. Aí a tela pergunta.
+      if (chave || !ehErro(e, 'link_fechado')) erro = recado(e);
+      if (e instanceof ErroApi && (e.corpo as { erro?: { chave?: string } } | undefined)?.erro?.chave === 'telefone') qual = 'telefone';
+      errou = Boolean(chave);
+      acabou = errou && qual === 'telefone' && ehErro(e, 'muitas_tentativas') && !(e as ErroApi).segundos;
       pedeData = true;
     }
     indo = false;
   }
   /** Veio pela sala: já está aqui, então a chegada é marcada no mesmo toque. */
-  async function chegou(nascimento: string): Promise<void> {
-    const a = await insiste(() => chama<Aberto>('POST', '/abrir', { nascimento }), (e) => (tela.semRede = e));
+  async function chegou(chave: Chave): Promise<void> {
+    const a = await insiste(() => chama<Aberto>('POST', '/abrir', chave), (e) => (tela.semRede = e));
     if (a.assunto === 'chegada') a.chegada = { ...a.chegada, ...(await insiste(() => chama<typeof a.chegada>('POST', '/chegada'), (e) => (tela.semRede = e))) };
     aberto = a;
     navigator.vibrate?.(30);
@@ -47,6 +54,7 @@
     if (tem) void abre();
   });
   const dia = $derived(leData(data));
+  const chave = $derived<Chave | null>(qual === 'telefone' ? (fim.length === 4 ? { telefone_final: fim } : null) : dia ? { nascimento: dia } : null);
 </script>
 
 {#snippet espera()}<div class="espera" role="status"><Gota t={44} /><span class="so-leitor">Abrindo</span></div>{/snippet}
@@ -56,7 +64,7 @@
   {#if clinica}
     {#if !tela.passo}<header class="linha"><Logo t={22} nome={false} /><b>{clinica.nome}</b></header>{/if}
     {#if aberto?.assunto === 'preconsulta'}{#await import('./Preconsulta.svelte')}{@render espera()}{:then m}<m.default {clinica} nome={aberto.paciente} inicial={aberto.preconsulta} />{:catch}{@render caiu()}{/await}
-    {:else if aberto?.assunto === 'chegada'}{#await import('./Vez.svelte')}{@render espera()}{:then m}<m.default {clinica} nome={aberto.paciente} inicial={aberto.chegada} />{:catch}{@render caiu()}{/await}
+    {:else if aberto?.assunto === 'chegada'}{#await import('./Vez.svelte')}{@render espera()}{:then m}<m.default {clinica} paciente={aberto.paciente} inicial={aberto.chegada} />{:catch}{@render caiu()}{/await}
     {:else if aberto?.assunto === 'documento'}{#await import('./Documento.svelte')}{@render espera()}{:then m}<m.default {clinica} inicial={aberto.documento} />{:catch}{@render caiu()}{/await}
     {:else if aberto?.assunto === 'orcamento'}{#await import('./Orcamento.svelte')}{@render espera()}{:then m}<m.default {clinica} nome={aberto.paciente} o={aberto.orcamento} />{:catch}{@render caiu()}{/await}
     {:else if aberto?.assunto === 'opiniao'}{#await import('./Opiniao.svelte')}{@render espera()}{:then m}<m.default {clinica} nome={aberto.paciente} inicial={aberto.opiniao} />{:catch}{@render caiu()}{/await}
@@ -67,14 +75,21 @@
     {:else if porta}{#await import('./Aqui.svelte')}{@render espera()}{:then m}<m.default {clinica} {porta} onachou={chegou} />{:catch}{@render caiu()}{/await}
     {:else if !tem}
       <div class="corpo sobe"><h1>Falta um pedaço do endereço.</h1><p class="diz">Aponte a câmera para o código de novo, ou toque outra vez na mensagem que a clínica mandou.</p></div>
+    {:else if acabou}
+      <div class="corpo sobe"><h1>Este endereço fechou.</h1><p class="diz">{erro}</p></div>
     {:else if pedeData}
-      <form class="corpo sobe" onsubmit={(e) => { e.preventDefault(); if (dia && !indo) void abre(dia); }}>
+      <form class="corpo sobe" onsubmit={(e) => { e.preventDefault(); if (chave && !indo) void abre(chave); }}>
         <h1>É você?</h1>
-        <p class="diz">Diga sua data de nascimento. Assim, só você abre.</p>
-        <label class="campo"><span>Dia, mês e ano</span><!-- svelte-ignore a11y_autofocus --><input class="entrada data" inputmode="numeric" autocomplete="off" placeholder="00/00/0000" autofocus value={data} oninput={(e) => { data = mascaraData(e.currentTarget.value); e.currentTarget.value = data; }} /></label>
+        {#if qual === 'telefone'}
+          <p class="diz">Diga os quatro últimos números do seu telefone, o que você deu na clínica. Assim, só você abre.</p>
+          <label class="campo"><span>Fim do telefone</span><!-- svelte-ignore a11y_autofocus --><input class="entrada data" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="0000" autofocus value={fim} oninput={(e) => (fim = e.currentTarget.value = quatro(e.currentTarget.value))} /></label>
+        {:else}
+          <p class="diz">Diga sua data de nascimento. Assim, só você abre.</p>
+          <label class="campo"><span>Dia, mês e ano</span><!-- svelte-ignore a11y_autofocus --><input class="entrada data" inputmode="numeric" autocomplete="off" placeholder="00/00/0000" autofocus value={data} oninput={(e) => { data = mascaraData(e.currentTarget.value); e.currentTarget.value = data; }} /></label>
+        {/if}
         {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
-        {#if errou && erro}<p class="apoio">Depois de cinco datas erradas, este endereço para de abrir.</p>{/if}
-        <div class="chao"><button class="bt tinta todo" disabled={!dia || indo}>{indo ? 'Abrindo' : 'Abrir'}</button></div>
+        {#if errou && erro}<p class="apoio">Depois de cinco {qual === 'telefone' ? 'tentativas erradas' : 'datas erradas'}, este endereço para de abrir.</p>{/if}
+        <div class="chao"><button class="bt tinta todo" disabled={!chave || indo}>{indo ? 'Abrindo' : 'Abrir'}</button></div>
       </form>
     {:else}{@render espera()}{/if}
     <footer class="linha sem-papel"><Gota t={15} /><span>silvea</span>{#if aberto?.telefone}<a href="tel:{aberto.telefone.replace(/\D/g, '')}">Ligar para a clínica</a>{/if}{#if aberto?.encarregado_dados}<span class="dados">Seus dados: {aberto.encarregado_dados}</span>{/if}</footer>

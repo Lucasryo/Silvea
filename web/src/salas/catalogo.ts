@@ -4,7 +4,7 @@ import type { Centavos, Id } from '../nucleo/tipos';
 export type Qual = 'tipos' | 'salas' | 'equipamentos' | 'motivos';
 export interface Coisa { id: Id; nome: string; ordem: number; ativo: boolean; versao: number }
 export interface Motivo extends Coisa { uso: 'cancelamento' | 'falta' }
-export interface Tipo extends Coisa { duracao_min: number; cor: string | null; preparo: string | null; preco: Centavos | null; retorno_dias: number | null; online: boolean; profissionais: { id: Id; duracao_min: number | null; preco: Centavos | null }[] }
+export interface Tipo extends Coisa { duracao_min: number; cor: string | null; preparo: string | null; preco: Centavos | null; retorno_dias: number | null; online: boolean; por_video: boolean; profissionais: { id: Id; duracao_min: number | null; preco: Centavos | null }[] }
 export interface Tudo { tipos: Tipo[]; salas: Coisa[]; equipamentos: Coisa[]; motivos: Motivo[] }
 
 /** A cor do tipo vai para o servidor escrita assim. São oito, com nome, longe o bastante uma da outra para achar na semana. */

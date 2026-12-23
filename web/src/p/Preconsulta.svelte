@@ -52,8 +52,8 @@
   let titulo = $state<HTMLElement>();
   let ruim = $state(false);
   /** O nome que já se sabe. O do tutor sai da assinatura que ele acabou de dar. */
-  const sabido = $derived(bicho ? primeiro(r.autorizacao?.nome ?? '') : nome);
-  const oi = $derived(r.chamar?.trim() || (bicho ? '' : nome));
+  const sabido = $derived(bicho ? primeiro(r.autorizacao?.nome ?? '') || (inicial.tutor ?? '') : nome);
+  const oi = $derived(r.chamar?.trim() || (bicho ? (inicial.tutor ?? '') : nome));
   const falta = $derived(faltam(r, perguntas));
   const comecou = $derived(falta.length < 6 || perguntas.some((p) => disse(r, p)));
   const retoma = (): Promise<void> => vai(ondeParou(r, perguntas) + 1);
@@ -288,7 +288,7 @@
   {/key}
 {:else}
   {#if enviada || conferida}<p class="ok sobe fim" role="status">{conferida ? 'A equipe já leu suas respostas.' : `Pronto${oi && `, ${oi}`}. Suas respostas chegaram.`}</p>{/if}
-  <Vez {clinica} nome={oi} {ato} animal={bicho ? nome : ''} minutos={Math.ceil(passos.length / 3)} inicial={vez} onmuda={(v) => (vez = { ...vez, ...v })} onadianta={enviada || conferida ? undefined : retoma} onrevisa={enviada && !conferida ? () => vai(1) : undefined} />
+  <Vez {clinica} paciente={nome} chamar={oi || sabido} minutos={Math.ceil(passos.length / 3)} inicial={vez} onmuda={(v) => (vez = { ...vez, ...v })} onadianta={enviada || conferida ? undefined : retoma} onrevisa={enviada && !conferida ? () => vai(1) : undefined} />
   {#if apoio}<div class="preso"><Apoio a={apoio} curto /></div>{/if}
 {/if}
 

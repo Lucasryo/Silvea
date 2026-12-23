@@ -36,6 +36,12 @@ export interface Pergunta {
 /** A quem ligar antes da consulta. Só na psicologia. */
 export interface Apoio { texto: string; telefones: { nome: string; numero: string; texto: string }[] }
 export interface Vez {
+  /** A de quem vai atender: diz se é consulta ou sessão. */
+  area: AreaId;
+  jeito: 'sozinho' | 'equipe';
+  por_video: boolean;
+  /** Primeiro nome de quem responde pelo animal. O nome do paciente é o do animal. */
+  tutor: string | null;
   situacao: Situacao;
   inicio: Instante;
   profissional: string;
@@ -62,8 +68,6 @@ export interface Pre extends Vez {
   versao: number;
   cadastro: { nome: string; telefone_final: string | null; email: string | null; convenio: string | null };
   termo: string;
-  /** A de quem vai atender. */
-  area: AreaId;
   perguntas: Pergunta[];
   apoio: Apoio | null;
 }

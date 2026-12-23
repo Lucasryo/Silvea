@@ -51,6 +51,7 @@
       <button type="button" role="radio" class="nenhuma" aria-checked={!t.cor} aria-label="Sem cor" title="Sem cor" onclick={() => { if (t.cor) void c.muda('tipos', t, { cor: null }, `${t.nome} ficou sem cor.`); }}><i></i></button>
     </div>
   </fieldset>
+  <div class="ficha video"><span class="cresce">Por vídeo<small>Quem abre o link lê que não precisa ir até a clínica</small></span><Chave nome="{t.nome} por vídeo" on={t.por_video} onmuda={() => c.muda('tipos', t, { por_video: !t.por_video }, t.por_video ? `${t.nome} volta a ser na clínica.` : `${t.nome} é por vídeo.`)} /></div>
   <label class="campo"><span>Preparo</span><textarea class="entrada" rows="2" maxlength="1000" placeholder="O que a pessoa precisa saber antes de vir" value={preparo} oninput={(e) => (preparo = e.currentTarget.value)} onblur={guardaPreparo}></textarea></label>
   {#if agenda.profissionais.length}
     <fieldset>
@@ -106,6 +107,14 @@
   }
   .ficha:has(.cresce) > span:first-child {
     flex: none;
+  }
+  .ficha.video > span:first-child {
+    flex: 1;
+    color: var(--tinta);
+  }
+  .video small {
+    display: block;
+    color: var(--tinta-3);
   }
   .ficha > :global(.campo-vivo) {
     flex: 1;

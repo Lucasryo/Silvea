@@ -140,6 +140,58 @@ async fn cada_acao_da_agenda_vai_volta_e_vai_de_novo(dono: PgPool) {
     }
 }
 
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn tipo_por_video_se_liga_se_le_e_volta(dono: PgPool) {
+    use Cargo::{Gerencia, Recepcao};
+    let p = palco(dono).await;
+    let id = novo_id();
+    let rota = format!("/agenda/tipos/{id}");
+    let ficha = |versao: &Value, mais: Value| {
+        com(json!({ "versao": versao, "nome": "Sessão a distância", "duracao_min": 50 }), mais)
+    };
+    let le = async || {
+        let hoje = &amanha(9).to_string()[..10];
+        let (st, dia) = p.b.pede(0, Recepcao, "GET", &format!("/agenda?de={hoje}&ate={hoje}"), None).await;
+        assert_eq!(st, StatusCode::OK, "{dia}");
+        let tudo = p.b.pede(0, Recepcao, "GET", "/agenda/catalogo", None).await.1;
+        let [a, b] = [&dia, &tudo].map(|v| {
+            let l = v["tipos"].as_array().unwrap();
+            l.iter().find(|t| t["id"] == json!(id)).unwrap()["por_video"].clone()
+        });
+        assert_eq!(a, b, "o dia e o catálogo dizem o mesmo");
+        a
+    };
+    // Quem não fala do assunto cria na clínica.
+    let (st, v) = p.b.pede(0, Gerencia, "PUT", &rota, Some(ficha(&json!(0), json!({})))).await;
+    assert_eq!((st, &v["por_video"]), (StatusCode::OK, &json!(false)), "{v}");
+    assert_eq!(le().await, false);
+    let liga = ficha(&v["versao"], json!({ "por_video": true }));
+    let (feito, previa) = p.b.vai_e_volta(Gerencia, "PUT", &rota, liga).await;
+    assert_eq!(feito["por_video"], true);
+    assert!(previa["volta"][0].as_str().unwrap().contains("por vídeo"), "{previa}");
+    let agora = p.b.pede(0, Recepcao, "GET", "/agenda/catalogo", None).await.1;
+    let versao =
+        agora["tipos"].as_array().unwrap().iter().find(|t| t["id"] == json!(id)).unwrap()["versao"].clone();
+    let (_, v) =
+        p.b.pede(0, Gerencia, "PUT", &rota, Some(ficha(&versao, json!({ "por_video": true })))).await;
+    // Tela antiga, que não manda o campo, não desliga.
+    let (st, v) = p.b.pede(0, Gerencia, "PUT", &rota, Some(ficha(&v["versao"], json!({ "ordem": 3 })))).await;
+    assert_eq!((st, &v["por_video"], &v["ordem"]), (StatusCode::OK, &json!(true), &json!(3)), "{v}");
+    assert_eq!(le().await, true);
+    let (_, v) =
+        p.b.pede(0, Gerencia, "PUT", &rota, Some(ficha(&v["versao"], json!({ "por_video": false })))).await;
+    assert_eq!(v["por_video"], false, "{v}");
+    // Quem marca não configura.
+    let r =
+        p.b.pede(0, Recepcao, "PUT", &rota, Some(ficha(&v["versao"], json!({ "por_video": true })))).await;
+    assert_eq!(r.0, StatusCode::FORBIDDEN);
+    // A clínica ao lado tem o tipo dela, com o mesmo id, e não mexe neste.
+    let r =
+        p.b.pede(1, Gerencia, "PUT", &rota, Some(ficha(&v["versao"], json!({ "por_video": true })))).await;
+    assert_ne!(r.0, StatusCode::OK, "{}", r.1);
+    assert_eq!(le().await, false);
+}
+
 async fn versao(p: &Palco, c: &Value) -> i64 {
     p.b.pede(0, Cargo::Recepcao, "GET", &rota(c, ""), None).await.1["versao"].as_i64().unwrap()
 }
@@ -242,12 +294,12 @@ async fn passo_no_meio_leva_os_que_vieram_depois(dono: PgPool) {
     let frase = v["junto"][0]["frase"].as_str().unwrap();
     assert!(frase.starts_with("Chegada, em ") && frase.ends_with("por Recepcao"), "{frase}");
     assert_eq!(p.b.volta(0, Recepcao, confirmou, "desfazer").await.0, StatusCode::OK);
-    apoio::igual(&p.b.foto(0).await, &so_marcado, "voltou ao marcado");
+    apoio::igual(&p.b.foto(0).await, &so_marcado, "voltouu ao marcado");
     // Refazer o que foi pedido traz os dois de volta.
     assert_eq!(p.b.volta(0, Recepcao, confirmou, "refazer").await.0, StatusCode::OK);
     apoio::igual(&p.b.foto(0).await, &tudo, "refez os dois");
     assert_eq!(p.b.volta(0, Recepcao, marcou, "desfazer").await.0, StatusCode::OK);
-    apoio::igual(&p.b.foto(0).await, &antes, "voltou ao começo");
+    apoio::igual(&p.b.foto(0).await, &antes, "voltouu ao começo");
     let v = previa(&p, Recepcao, chegou).await;
     assert_eq!((&v["pode"], &v["no_lugar"]["acao"]), (&json!(false), &json!("refazer")), "{v}");
 

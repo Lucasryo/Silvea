@@ -176,6 +176,7 @@ const TABELAS: &[Tabela] = &[
             ("preco", "o preço", Tipo::Reais),
             ("retorno_dias", "os dias para voltar", Tipo::Texto),
             ("online", "pelo link do paciente", Tipo::SimNao),
+            ("por_video", "por vídeo", Tipo::SimNao),
         ],
     ),
     Tabela::nova(

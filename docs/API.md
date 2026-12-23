@@ -25,7 +25,7 @@ O que cada ação volta está em `DESFAZER.md`. Toda escrita que muda dado da cl
 ## Identidade
 | Rota | O que faz |
 |---|---|
-| `GET /clinica` | Público. `{id, slug, nome, fuso, suspensa}` |
+| `GET /clinica` | Público. `{id, slug, nome, fuso, suspensa, chave}`. `chave` é o que a tela pública pergunta a quem chega: `nascimento`, `telefone` (só animal) ou `as_duas` (gente e animal), pelas áreas da clínica |
 | `POST /entrar` `{email, senha}` | 204 e o cookie, quando a pessoa não tem segundo fator ou está num aparelho confiável. Senão 200 `{falta: codigo ou ligar, passe, segundos}`, sem cookie: o resto está em `API-GESTAO.md`, em Segundo fator. 422 `entrada_errada`, 429 depois de 5 erros. 503 `cheio` quando muita gente entra junto, com a espera certa em `Retry-After` |
 | `POST /sair` | 204 |
 | `POST /tropeco` `{texto, onde, pilha}` | 204, com ou sem sessão. A tela quebrou: vai o nome do defeito, a tela e a linha do código, sem nada digitado. O servidor limpa de novo, junta os iguais e recusa enxurrada |
@@ -63,7 +63,7 @@ Situação: `marcado`, `confirmado`, `chegou`, `atendimento`, `finalizado`, `fal
 
 | Rota | O que faz |
 |---|---|
-| `GET /agenda?de&ate` [VerAgenda] | `de` e `ate` são dias da clínica e os dois entram. Até 42 dias. `{agora, profissionais: [{id, nome, curto, sala_id, usuario_id, tipos: [{id, duracao_min}], expediente: [{dia, de_min, ate_min}]}], salas: [{id, nome}], tipos: [{id, nome, duracao_min, cor}], equipamentos: [{id, nome}], compromissos: [...], bloqueios: [{id, profissional_id, sala_id, inicio, fim, motivo}]}`. Com `ETag`: guarde e mande em `If-None-Match`, o 304 vem sem corpo. Inclui os cancelados |
+| `GET /agenda?de&ate` [VerAgenda] | `de` e `ate` são dias da clínica e os dois entram. Até 42 dias. `{agora, profissionais: [{id, nome, curto, sala_id, usuario_id, tipos: [{id, duracao_min}], expediente: [{dia, de_min, ate_min}]}], salas: [{id, nome}], tipos: [{id, nome, duracao_min, cor, por_video}], equipamentos: [{id, nome}], compromissos: [...], bloqueios: [{id, profissional_id, sala_id, inicio, fim, motivo}]}`. Com `ETag`: guarde e mande em `If-None-Match`, o 304 vem sem corpo. Inclui os cancelados |
 | `GET /agenda/papel?de&dias&profissional_id&notas` [VerAgenda] | PDF. `dias` 1 (padrão) é o dia, uma folha por profissional, com os horários livres; de 2 a 7, uma folha deitada por profissional. Sem cancelados. A `nota` do horário só sai com `notas=true`, porque a folha fica no balcão. Telefone e idade só para quem tem `VerFichaPaciente`. 422 `periodo_invalido`. Entra no histórico |
 | `POST /agenda/compromissos` [EditarAgenda] `{id?, paciente_id, profissional_id, sala_id?, tipo_id, inicio, duracao_min?, encaixe?, nota?, espera_id?, convenio_id?, equipamento_id?, confirmado?}` | 201 compromisso, `confirmado` se a pessoa acabou de dizer sim. 409 `horario_ocupado`, `sala_ocupada`, `equipamento_ocupado`, `bloqueado`. Sem `sala_id` vale a sala do profissional; `null` é sem sala. Encaixe passa por cima de pessoa e sala, nunca de bloqueio |
 | `GET /agenda/compromissos/{id}` [VerAgenda] | Compromisso |
@@ -78,8 +78,8 @@ Situação: `marcado`, `confirmado`, `chegou`, `atendimento`, `finalizado`, `fal
 | `POST /agenda/series` [EditarAgenda] `{id?, nome?, paciente_id, profissional_id, sala_id?, tipo_id, convenio_id?, equipamento_id?, duracao_min?, nota?, inicios: [de 2 a 60]}` | 201 `{id, itens}`. Ou entram todos, ou nenhum |
 | `GET /agenda/series/{id}` [VerAgenda], `PATCH` [EditarAgenda] `{a_partir, versao, inicio?, duracao_min?, profissional_id?, sala_id?, tipo_id?}` | Muda este e os seguintes que ainda não aconteceram, guardando a distância entre eles. Para mudar um só, use o `PATCH` do compromisso |
 | `POST /agenda/series/{id}/cancelar` [EditarAgenda] `{a_partir?, motivo?, motivo_id?}` | Os que ainda não aconteceram |
-| `GET /agenda/catalogo` [VerAgenda] | `{salas, equipamentos, motivos, tipos}` com tudo, também o que saiu de uso. Cada tipo traz `profissionais: [{id, duracao_min, preco}]` |
-| `PUT /agenda/salas/{id}`, `/equipamentos/{id}` `{versao, nome, ordem?, ativo?}`, `/motivos/{id}` `{versao, uso: cancelamento ou falta, nome, ordem?, ativo?}`, `/tipos/{id}` `{versao, nome, duracao_min, cor?, preparo?, preco?, retorno_dias?, online?, ordem?, ativo?, profissionais?}` [GerenciarEquipe] | `versao` 0 cria. 409 `nome_repetido` em motivo. Preço e duração do profissional ganham dos do tipo |
+| `GET /agenda/catalogo` [VerAgenda] | `{salas, equipamentos, motivos, tipos}` com tudo, também o que saiu de uso. Cada tipo traz `profissionais: [{id, duracao_min, preco}]` e `por_video`, verdadeiro quando ninguém precisa ir à clínica |
+| `PUT /agenda/salas/{id}`, `/equipamentos/{id}` `{versao, nome, ordem?, ativo?}`, `/motivos/{id}` `{versao, uso: cancelamento ou falta, nome, ordem?, ativo?}`, `/tipos/{id}` `{versao, nome, duracao_min, cor?, preparo?, preco?, retorno_dias?, online?, por_video?, ordem?, ativo?, profissionais?}` [GerenciarEquipe] | `versao` 0 cria. Sem `por_video`, o tipo novo é na clínica e o que já existe fica como está. 409 `nome_repetido` em motivo. Preço e duração do profissional ganham dos do tipo |
 | `GET /agenda/vagas?profissional_id&tipo_id&de&dias` [VerAgenda] | `{itens: [{profissional_id, sala_id, inicio, fim}]}`, no máximo 60. Dentro do horário da clínica. Sem `profissional_id`, todos que fazem o tipo. `dias` até 42, padrão 7 |
 | `GET /agenda/espera` [VerAgenda] | `{itens: [{id, paciente: {id, nome}, profissional_id, tipo_id, preferencia, criado_em, versao}], cursor}`, quem espera há mais tempo primeiro |
 | `POST /agenda/espera` [EditarAgenda], `DELETE /agenda/espera/{id}` | `{id?, paciente_id, profissional_id?, tipo_id, preferencia?}`: 201 item. Sair: 204 |

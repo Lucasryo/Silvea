@@ -404,3 +404,30 @@ async fn eu_digo_a_minha_area(dono: PgPool) {
         "o que a gerência disse não abre o que a clínica não tem"
     );
 }
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_clinica_diz_o_que_perguntar_a_quem_chega(dono: PgPool) {
+    let b = banca(dono).await;
+    let chave = async |casa: &str| {
+        let (st, v) = b.pede_com(casa, None, "GET", "/clinica", None).await;
+        assert_eq!((st, &v["slug"]), (S::OK, &json!(casa)), "{v}");
+        v["chave"].as_str().unwrap().to_owned()
+    };
+    assert_eq!(chave("lumiar").await, "nascimento", "quem nunca escolheu área");
+    for (areas, certo) in [
+        (["veterinaria"].as_slice(), "telefone"),
+        (&["medica", "veterinaria"], "as_duas"),
+        (&["medica", "nutricao"], "nascimento"),
+    ] {
+        sqlx::query(
+            "insert into clinica_areas (clinica_id, areas) values ($1, $2) on conflict (clinica_id) do update set areas = $2",
+        )
+        .bind(b.casas[0].id)
+        .bind(areas)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+        assert_eq!(chave("lumiar").await, certo);
+        assert_eq!(chave("aroeira").await, "nascimento", "a vizinha não muda junto");
+    }
+}

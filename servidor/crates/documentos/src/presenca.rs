@@ -10,7 +10,7 @@ use uuid::Uuid;
 use crate::{
     chegada::{busca, passou},
     links::Assunto,
-    porta::{Batida, fechado},
+    porta::Batida,
 };
 
 /// O motivo guardado diz que foi a pessoa quem respondeu, e a agenda lê isto (`agenda::tipos`). Só o que ela desmarcou, ela traz de volta.
@@ -59,7 +59,7 @@ pub async fn responde(State(app): State<App>, b: Batida, Corpo(p): Corpo<Presenc
     .bind(l.paciente_id)
     .fetch_optional(&mut *tx)
     .await?
-    .ok_or_else(fechado)?;
+    .ok_or_else(|| l.fechado())?;
     let foi_ela = c.situacao == "cancelado" && matches!(c.motivo.as_deref(), Some(NAO_VEM | OUTRO_DIA));
     let (acao, para, motivo) = match p.resposta {
         Resp::Vou if foi_ela => ("reabriu", "confirmado", VEM),
@@ -128,7 +128,7 @@ pub async fn responde(State(app): State<App>, b: Batida, Corpo(p): Corpo<Presenc
             avisa(&mut tx, "espera", id, 1).await?;
         }
     }
-    let v = busca(&mut tx, &b.clinica, &l).await?.ok_or_else(fechado)?;
+    let v = busca(&mut tx, &b.clinica, &l).await?.ok_or_else(|| l.fechado())?;
     tx.commit().await?;
     Ok(Json(v.json()))
 }

@@ -28,6 +28,8 @@ export function cnpj(t: string): string {
   const n = t.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 14);
   return n.replace(/^(.{2})(.)/, '$1.$2').replace(/^(.{6})(.)/, '$1.$2').replace(/^(.{10})(.)/, '$1/$2').replace(/^(.{15})(.)/, '$1-$2');
 }
+/** Um campo para os dois: até onze números é CPF, passou disso ou tem letra é CNPJ. */
+export const cnpjOuCpf = (t: string): string => (/^\d{0,11}$/.test(t.replace(/[^0-9A-Z]/gi, '')) ? cpf(t) : cnpj(t));
 
 const LUGAR: Def[] = [
   { id: 'rua', nome: 'Rua', maximo: 160, largo: true, completa: 'address-line1' },
@@ -115,6 +117,7 @@ export const DA_CLINICA: Record<DaClinica, { nome: string; campos: Def[] }> = {
     campos: [
       { id: 'razao_social', nome: 'Razão social', maximo: 160, largo: true },
       { id: 'cnpj', nome: 'CNPJ', maximo: 18, arruma: cnpj, largo: true },
+      { id: 'cpf', nome: 'CPF', tipo: 'tel', maximo: 14, arruma: cpf, largo: true, dica: 'Para quem atende sem empresa. Fica só aqui: não sai em papel nenhum.' },
       { id: 'inscricao_municipal', nome: 'Inscrição municipal', maximo: 30 },
       { id: 'cnes', nome: 'CNES', tipo: 'tel', maximo: 7, arruma: numeros(7) },
     ],
@@ -134,6 +137,6 @@ export function numaLinha(f: Valores): string {
 export const quemE = (f: Valores, k: 'emergencia' | 'responsavel'): string => [t(f, `${k}_nome`), t(f, `${k}_parentesco`).toLowerCase()].filter(Boolean).join(', ');
 export const vazio = (f: Valores, b: Bloco): boolean => BLOCOS[b].campos.every((c) => !f[c.id]);
 
-const NOMES: Record<string, string> = Object.fromEntries([...LUGAR, IBGE, ...BLOCOS.pessoa.campos, ...DA_CLINICA.fiscal.campos].map((c) => [c.id, c.id === 'cep' || c.id === 'cnpj' || c.id === 'cnes' ? c.nome : c.nome.toLowerCase()]));
+const NOMES: Record<string, string> = Object.fromEntries([...LUGAR, IBGE, ...BLOCOS.pessoa.campos, ...DA_CLINICA.fiscal.campos].map((c) => [c.id, c.id === 'cep' || c.id === 'cnpj' || c.id === 'cpf' || c.id === 'cnes' ? c.nome : c.nome.toLowerCase()]));
 /** "rua, número e CEP", para dizer o que falta. */
 export const nomeDoCampo = (id: string): string => NOMES[id] ?? { cpf: 'CPF', responsavel_nome: 'nome', responsavel_cpf: 'CPF', responsavel_parentesco: 'parentesco', conselho: 'conselho', endereco: 'endereço', telefone: 'telefone', responsavel_registro: 'registro do responsável técnico' }[id] ?? id;

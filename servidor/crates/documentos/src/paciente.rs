@@ -11,36 +11,27 @@ use axum::{
 use nucleo::{
     App, Erro, Resposta,
     banco::Tx,
+    chave::Dita,
     erro::{Busca, Corpo},
     novo_id,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use time::{Date, OffsetDateTime, format_description::well_known::Rfc3339};
+use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 use crate::{
     chegada,
     links::Assunto,
     opiniao, para_casa,
-    porta::{Aberto, Batida, fechado},
+    porta::{Aberto, Batida},
     preconsulta, resumo,
-    texto::{aceita_opcional, dia, nome_inteiro, traco},
+    texto::{aceita_opcional, nome_inteiro, traco},
 };
 
-#[derive(Deserialize)]
-pub struct Abertura {
-    /// Só na primeira vez em cada aparelho.
-    #[serde(default, with = "dia::option")]
-    nascimento: Option<Date>,
-}
-
-pub async fn abre(
-    State(app): State<App>,
-    b: Batida,
-    Corpo(e): Corpo<Abertura>,
-) -> Resposta<impl IntoResponse> {
-    let (mut tx, l, cookie) = if let Some(n) = e.nascimento {
-        let (tx, l, c) = b.com_data(&app, n).await?;
+pub async fn abre(State(app): State<App>, b: Batida, Corpo(e): Corpo<Dita>) -> Resposta<impl IntoResponse> {
+    // A chave só vem na primeira vez em cada aparelho.
+    let (mut tx, l, cookie) = if let Some(chave) = e.le()? {
+        let (tx, l, c) = b.com_chave(&app, chave).await?;
         (tx, l, Some(c))
     } else {
         let (tx, l) = b.com_passe(&app).await?;
@@ -58,7 +49,7 @@ pub async fn abre(
         Assunto::ParaCasa => para_casa::para_o_paciente(&mut tx, &app, &b.clinica, &l).await?,
     }
     // Cancelado ou trocado depois do envio: para quem está de fora, é um link que não abre.
-    .ok_or_else(fechado)?;
+    .ok_or_else(|| l.fechado())?;
     // Quem o paciente procura para falar dos dados dele. A lei pede que esteja à vista.
     let (encarregado, telefone): (Option<String>, Option<String>) = sqlx::query_as(
         "select (select nullif(btrim(valor #>> '{}'), '') from ajustes where chave = 'encarregado_dados'), \
@@ -274,7 +265,7 @@ pub async fn assina(State(app): State<App>, b: Batida, Corpo(e): Corpo<Assinatur
     .bind(l.assunto_id)
     .fetch_optional(&mut *tx)
     .await?
-    .ok_or_else(fechado)?;
+    .ok_or_else(|| l.fechado())?;
     let devolve = |q: OffsetDateTime| {
         Json(
             json!({ "situacao": "assinado", "assinado_em": q.format(&Rfc3339).ok(), "assinado_por": e.nome }),

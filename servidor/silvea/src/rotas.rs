@@ -556,7 +556,10 @@ mod testes {
         assert_eq!(cru("PUT", "/clinica/dados", Some(d)).await["versao"], 2);
         let c = b.pede_com("ipe", None, "GET", "/api/v1/clinica", None).await.1;
         assert_eq!(c["nome"], "Ipê Movimento", "a memória foi trocada");
-        assert_eq!(c.as_object().unwrap().len(), 5, "sem marca nem registro para quem não entrou: {c}");
+        let mut campos: Vec<_> = c.as_object().unwrap().keys().map(String::as_str).collect();
+        campos.sort_unstable();
+        // Só isto para quem não entrou: nem marca, nem registro, nem as áreas.
+        assert_eq!(campos, ["chave", "fuso", "id", "nome", "slug", "suspensa"], "{c}");
         // A primeira vaga já aparece: tipos e horário vieram do que a clínica nasceu tendo.
         let hoje = time::OffsetDateTime::now_utc().date();
         let vagas = le(&format!(

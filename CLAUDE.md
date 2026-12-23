@@ -31,6 +31,8 @@ Antes de desenhar tela ou recurso, pesquise o design mais recente no mundo e esc
 - A peça central é `web/src/areas/sistemas.ts`: diz o menu e as partes da consulta de cada profissão. Ferramenta nova de profissão entra ali e em `areas/atendimento/ParteAberta.svelte`, dentro da consulta, nunca como tela solta. Quem atende vê a própria área; quem não atende vê as da clínica.
 - Nutrição e psicologia nascem no jeito sozinha, sem recepção, recados nem salas. A nutricionista atende também grupos de academia e empresas de alimento, com visita técnica. O controle diário da cozinha é do Bopra.
 - Peças em 3D: corpo e arcada (médica e odonto), corpo que muda com as medidas (nutrição, `areas/nutricao/corpo`), cão e gato (veterinária). A origem e a licença de cada malha ficam em `ferramentas/modelo/ORIGEM.md`.
+- Link do celular: gente abre com a data de nascimento, animal abre com os 4 últimos números do telefone do tutor. Visita técnica fecha com PIN.
+- Clínica sozinha guarda CPF no lugar do CNPJ, e ele não sai em papel.
 - O mapa das relações da psicologia é como a anotação sigilosa: só quem escreveu abre, e não vai para o papel nem para a busca.
 - Asaas não entra. A instituição bancária fica por último e ainda não foi escolhida: nenhum código, campo ou nome de banco antes disso (pedido do cliente em 22/12/2026).
 - O dono tem outro produto, o Bopra (bopra.com.br), para a nutricionista responsável técnica de cozinha. A Silvea é para o consultório: não repetir o Bopra aqui. Dele veio o princípio da Vigilância em dia.

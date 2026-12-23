@@ -135,7 +135,7 @@
           {#if c.tipo === 'escolha' || c.tipo === 'escala'}
             {const ops = $derived(c.tipo === 'escala' ? Array.from({ length: (c.max ?? 10) - (c.min ?? 0) + 1 }, (_, j) => ({ v: String((c.min ?? 0) + j), t: String((c.min ?? 0) + j) })) : c.opcoes)}
             {const cel = $derived({ k: c.id, campo: { ...c, opcoes: ops } })}
-            <div class={['larga', { longa: c.nome.length > 34 }]}>
+            <div class={['larga', { longa: parte.campos.some((x) => (x.tipo === 'escolha' || x.tipo === 'escala') && x.nome.length > 34) }]}>
               <span class="nome">{c.nome}{#if c.ajuda}<small>{c.ajuda}</small>{/if}</span>
               <div class={['ops', { escala: c.tipo === 'escala' }]} role="radiogroup" aria-label={c.nome} tabindex="0" data-cel={c.id} data-foco={primeira || undefined} onkeydown={(e) => teclaEscolha(e, cel)}>
                 {#each ops as o, j (o.v)}{const sim = $derived(s.t[c.id] === String(o.v))}<button type="button" role="radio" tabindex="-1" aria-checked={sim} class={{ antes: a && String(a.v) === String(o.v) }} onclick={() => s.poe(c.id, sim ? '' : String(o.v))}>{#if c.tipo === 'escolha'}{const n = $derived(tecla1(o.v, j))}{#if n}<kbd>{n}</kbd>{/if}{/if}{o.t}</button>{/each}

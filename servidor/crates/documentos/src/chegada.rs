@@ -16,7 +16,7 @@ use time::{Duration, OffsetDateTime, format_description::well_known::Rfc3339};
 use crate::{
     links::Assunto,
     paciente::{Conteudo, apelido},
-    porta::{Aberto, Batida, fechado},
+    porta::{Aberto, Batida},
     presenca::{NAO_VEM, OUTRO_DIA},
 };
 
@@ -191,7 +191,7 @@ pub async fn chega(State(app): State<App>, b: Batida) -> Resposta<Json<Value>> {
     .await?;
     let v = match mudou {
         Some(v) => v,
-        None => busca(&mut tx, &b.clinica, &l).await?.ok_or_else(fechado)?,
+        None => busca(&mut tx, &b.clinica, &l).await?.ok_or_else(|| l.fechado())?,
     };
     if v.situacao == "cancelado" {
         return Err(desmarcado());
@@ -253,7 +253,7 @@ pub async fn atrasa(State(app): State<App>, b: Batida, Corpo(p): Corpo<Atraso>) 
     .await?;
     let v = match mudou {
         Some(v) => v,
-        None => busca(&mut tx, &b.clinica, &l).await?.ok_or_else(fechado)?,
+        None => busca(&mut tx, &b.clinica, &l).await?.ok_or_else(|| l.fechado())?,
     };
     if v.situacao == "cancelado" {
         return Err(desmarcado());

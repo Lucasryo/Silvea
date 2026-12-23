@@ -70,7 +70,7 @@ impl Nomes {
             let Some(t) = v.as_str() else { continue };
             if let Ok(id) = t.parse::<Uuid>() {
                 ids.insert(id);
-            } else if t.len() >= 20 && t.as_bytes().get(10) == Some(&b'T') && t.is_ascii() {
+            } else if e_hora(t) {
                 horas.insert(t.to_owned());
             }
         }
@@ -214,11 +214,30 @@ pub(super) fn conta(motor: &Motor, linhas: &[Linha], n: &Nomes) -> Vec<String> {
     frases
 }
 
+/// Hora como o banco escreve. Só o formato não basta: "Paciente: Tomou dipirona" também tem `T` na 11ª letra, e o
+/// banco recusaria a conta inteira, com o texto da ficha no registro de erro dele.
+fn e_hora(t: &str) -> bool {
+    use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+    t.len() <= 40 && OffsetDateTime::parse(t, &Rfc3339).is_ok()
+}
+
 #[cfg(test)]
 mod testes {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn so_hora_de_verdade_vira_hora() {
+        for t in ["2026-12-21T13:20:00+00:00", "2026-12-21T10:20:00.123456-03:00", "2026-12-21T13:20:00Z"] {
+            assert!(e_hora(t), "{t}");
+        }
+        for t in
+            ["Paciente: Tomou dipirona", "a8Fh2kLm0qTz91xYb7Rw3Pd", "2026-12-21", "2026-13-41T10:20:00Z", ""]
+        {
+            assert!(!e_hora(t), "{t}");
+        }
+    }
 
     #[test]
     fn dinheiro_com_ponto_e_virgula() {

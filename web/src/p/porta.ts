@@ -23,6 +23,9 @@ const cofre = {
   },
 };
 
+/** O que só a própria pessoa sabe dizer: o dia em que nasceu ou, no animal, o fim do telefone do tutor. */
+export type Chave = { nascimento: string } | { telefone_final: string };
+
 /** O que veio no código da televisão da sala. Troca a cada dez minutos e não abre nada sozinho. */
 export interface Porta { tela: string; porta: string }
 export function daSala(): Porta | null {

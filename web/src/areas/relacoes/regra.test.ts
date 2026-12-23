@@ -8,6 +8,9 @@ it('uma linha vira uma pessoa no mapa', () => {
   expect(lePessoa('marido Ivan')).toMatchObject({ nome: 'Ivan', tipo: 'casal' });
   expect(lePessoa('Turma do trabalho, distante')).toMatchObject({ nome: 'Turma do trabalho', papel: null, geracao: 0, tipo: 'distante' });
   expect(lePessoa('ex-marido Ivo, 44 anos')).toMatchObject({ nome: 'Ivo', idade: 44, tipo: 'separado' });
+  expect(lePessoa('terapeuta de antes Célia')).toMatchObject({ nome: 'Célia', papel: 'terapeuta de antes' });
+  expect(lePessoa('amiga do trabalho, próxima')).toMatchObject({ nome: 'Amiga do trabalho', papel: 'amiga' });
+  expect(lePessoa('irmã da Rita')).toMatchObject({ nome: 'Irmã da Rita', papel: 'irmã' });
   expect(lePessoa('  ')).toBeNull();
 });
 it('cada pessoa ganha um lugar livre', () => {

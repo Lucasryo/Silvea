@@ -4,6 +4,7 @@
 pub mod areas;
 pub mod auditoria;
 pub mod banco;
+pub mod chave;
 pub mod clinica;
 pub mod cofre;
 pub mod desfazer;

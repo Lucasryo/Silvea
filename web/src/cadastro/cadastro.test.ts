@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cep, cnpj, leRegistro, nomeDoCampo, numaLinha, quemE } from './campos';
+import { cep, cnpj, cnpjOuCpf, leRegistro, nomeDoCampo, numaLinha, quemE } from './campos';
 import { pedidoDe } from './grava';
 import { leEndereco } from './endereco';
 
@@ -23,6 +23,9 @@ describe('fichas', () => {
   it('escreve como no papel', () => {
     expect(cep('01310100')).toBe('01310-100');
     expect(cnpj('12abc34501de35')).toBe('12.ABC.345/01DE-35');
+    expect(cnpjOuCpf('11144477735')).toBe('111.444.777-35');
+    expect(cnpjOuCpf('111.444.777-351')).toBe('11.144.477/7351');
+    expect(cnpjOuCpf('12abc')).toBe('12.ABC');
     expect(numaLinha({ rua: 'Rua do Sol', numero: '10', cidade: 'Recife', uf: 'PE', cep: '50000000' })).toBe('Rua do Sol, 10, Recife PE, CEP 50000-000');
     expect(numaLinha({ cep: '50000000' })).toBe('');
     expect(quemE({ emergencia_nome: 'Lia Coelho', emergencia_parentesco: 'Filha' }, 'emergencia')).toBe('Lia Coelho, filha');

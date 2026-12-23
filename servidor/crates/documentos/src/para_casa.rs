@@ -11,7 +11,7 @@ use uuid::Uuid;
 use crate::{
     links::Assunto,
     paciente::{Conteudo, apelido},
-    porta::{Aberto, Batida, fechado},
+    porta::{Aberto, Batida},
     texto::{aceita_opcional, dia},
 };
 
@@ -69,7 +69,7 @@ async fn prende(tx: &mut Tx, c: &Clinica, l: &Aberto, item: Option<Uuid>) -> Res
         .bind(l.assunto_id)
         .fetch_optional(&mut **tx)
         .await?
-        .ok_or_else(fechado)?;
+        .ok_or_else(|| l.fechado())?;
     sqlx::query_as(
         "select c.paciente_id, c.versao, h.hoje, (select i.v from jsonb_array_elements(c.itens) i(v) \
              where i.v ->> 'id' = $3::text and h.hoje >= c.de \
@@ -82,12 +82,12 @@ async fn prende(tx: &mut Tx, c: &Clinica, l: &Aberto, item: Option<Uuid>) -> Res
     .bind(item.map(|i| i.to_string()))
     .fetch_optional(&mut **tx)
     .await?
-    .ok_or_else(fechado)
+    .ok_or_else(|| l.fechado())
 }
 
 /// O de hoje, depois da mudança: a tela troca tudo de uma vez.
 async fn devolve(mut tx: Tx, app: &App, b: &Batida, l: &Aberto) -> Resposta<Json<Value>> {
-    let (_, v) = para_o_paciente(&mut tx, app, &b.clinica, l).await?.ok_or_else(fechado)?;
+    let (_, v) = para_o_paciente(&mut tx, app, &b.clinica, l).await?.ok_or_else(|| l.fechado())?;
     tx.commit().await?;
     Ok(Json(v))
 }
@@ -136,7 +136,7 @@ pub async fn marca(State(app): State<App>, b: Batida, Corpo(e): Corpo<Marca>) ->
             .await?;
         match dele {
             Some(d) if d == l.assunto_id => return devolve(tx, &app, &b, &l).await,
-            Some(_) => return Err(fechado()),
+            Some(_) => return Err(l.fechado()),
             None => {}
         }
     }

@@ -1,7 +1,9 @@
 //! O que a clínica configura para marcar: salas, equipamentos, tipos de atendimento e motivos.
 //! Guardar é sempre a ficha inteira, com `versao` 0 para a que nasce.
 
-use axum::{Json, extract::State};
+use std::sync::Arc;
+
+use axum::{Extension, Json, extract::State};
 use nucleo::{
     App, Erro, Permissao, Resposta,
     erro::{Caminho, Corpo},
@@ -11,7 +13,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::tipos::{Mudanca, registra_e_avisa, texto, traduz};
+use crate::{
+    grade::Memoria,
+    tipos::{Mudanca, registra_e_avisa, texto, traduz},
+};
 
 fn sim() -> bool {
     true
@@ -62,6 +67,9 @@ pub struct Tipo {
     retorno_dias: Option<i16>,
     #[serde(default)]
     online: bool,
+    /// Ninguém precisa ir à clínica. Sem o campo, fica como está, e o tipo que nasce não é por vídeo.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    por_video: Option<bool>,
     #[serde(default)]
     ordem: i16,
     #[serde(default = "sim")]
@@ -111,8 +119,8 @@ const MOTIVO: Tabela =
 const TIPO: Tabela = tabela!(
     "tipo",
     "tipos_atendimento",
-    "nome, duracao_min, cor, preparo, preco, retorno_dias, online, ordem, ativo",
-    "r.nome, r.duracao_min, r.cor, r.preparo, r.preco, r.retorno_dias, r.online, r.ordem, r.ativo"
+    "nome, duracao_min, cor, preparo, preco, retorno_dias, online, por_video, ordem, ativo",
+    "r.nome, r.duracao_min, r.cor, r.preparo, r.preco, r.retorno_dias, r.online, coalesce(r.por_video, false), r.ordem, r.ativo"
 );
 
 fn exige_nome(nome: String) -> Resposta<String> {
@@ -121,8 +129,10 @@ fn exige_nome(nome: String) -> Resposta<String> {
         .ok_or_else(|| Erro::invalido("nome_invalido", "Escreva o nome."))
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn guarda(
     app: &App,
+    memoria: &Memoria,
     s: &nucleo::Sessao,
     t: &Tabela,
     id: Uuid,
@@ -170,44 +180,49 @@ async fn guarda(
     // Todas as agendas abertas mostram nome, cor e sala: buscam o dia de novo.
     sqlx::query("select avisa('bloqueio', $1, 0)").bind(id).execute(&mut *tx).await?;
     tx.commit().await?;
+    memoria.esquece(s.clinica.id).await;
     Ok(Json(v))
 }
 
 pub async fn sala(
     State(app): State<App>,
+    Extension(memoria): Extension<Arc<Memoria>>,
     Quem(s): Quem,
     Caminho(id): Caminho<Uuid>,
     Corpo(f): Corpo<Sala>,
 ) -> Resposta<Json<Value>> {
     s.exige(Permissao::GerenciarEquipe)?;
     let ficha = json!({ "nome": exige_nome(f.nome)?, "ordem": f.ordem, "ativa": f.ativa });
-    guarda(&app, &s, &SALA, id, f.versao, ficha, None).await
+    guarda(&app, &memoria, &s, &SALA, id, f.versao, ficha, None).await
 }
 
 pub async fn equipamento(
     State(app): State<App>,
+    Extension(memoria): Extension<Arc<Memoria>>,
     Quem(s): Quem,
     Caminho(id): Caminho<Uuid>,
     Corpo(f): Corpo<Sala>,
 ) -> Resposta<Json<Value>> {
     s.exige(Permissao::GerenciarEquipe)?;
     let ficha = json!({ "nome": exige_nome(f.nome)?, "ordem": f.ordem, "ativo": f.ativa });
-    guarda(&app, &s, &EQUIPAMENTO, id, f.versao, ficha, None).await
+    guarda(&app, &memoria, &s, &EQUIPAMENTO, id, f.versao, ficha, None).await
 }
 
 pub async fn motivo(
     State(app): State<App>,
+    Extension(memoria): Extension<Arc<Memoria>>,
     Quem(s): Quem,
     Caminho(id): Caminho<Uuid>,
     Corpo(mut f): Corpo<Motivo>,
 ) -> Resposta<Json<Value>> {
     s.exige(Permissao::GerenciarEquipe)?;
     f.nome = exige_nome(f.nome)?;
-    guarda(&app, &s, &MOTIVO, id, f.versao, json!(f), None).await
+    guarda(&app, &memoria, &s, &MOTIVO, id, f.versao, json!(f), None).await
 }
 
 pub async fn tipo(
     State(app): State<App>,
+    Extension(memoria): Extension<Arc<Memoria>>,
     Quem(s): Quem,
     Caminho(id): Caminho<Uuid>,
     Corpo(mut f): Corpo<Tipo>,
@@ -232,7 +247,7 @@ pub async fn tipo(
     if !f.cor.as_ref().is_none_or(cor_certa) {
         return Err(Erro::invalido("cor_invalida", "Escolha uma cor."));
     }
-    guarda(&app, &s, &TIPO, id, f.versao, json!(f), donos).await
+    guarda(&app, &memoria, &s, &TIPO, id, f.versao, json!(f), donos).await
 }
 
 /// Tudo de uma vez: cabe numa tela e muda pouco.

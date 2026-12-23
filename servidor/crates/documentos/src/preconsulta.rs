@@ -23,7 +23,7 @@ use crate::{
     links::Assunto,
     paciente::{Assinatura, Conteudo, apelido},
     perguntas::{self, Pergunta},
-    porta::{Aberto, Batida, fechado},
+    porta::{Aberto, Batida},
     texto::{aceita, aceita_opcional, limpa},
 };
 
@@ -283,7 +283,7 @@ async fn trava(tx: &mut Tx, l: &Aberto) -> Resposta<Atual> {
     .bind(l.assunto_id)
     .fetch_optional(&mut **tx)
     .await?;
-    let profissional = aberto.ok_or_else(fechado)?;
+    let profissional = aberto.ok_or_else(|| l.fechado())?;
     Ok(sqlx::query_as(
         "select coalesce(q.versao, 0) as versao, coalesce(q.respostas, '{}') as respostas, \
              q.enviada_em is not null as enviada, q.conferida_em is not null as conferida, \

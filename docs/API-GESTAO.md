@@ -136,7 +136,7 @@ Nome de paciente em recado, tarefa e mensagem vem em `paciente: {id, nome}` para
 | `GET /documentos/{id}/papel` | PDF: o que saiu, ou o rascunho com a marca. Assinado pelo paciente no celular, sai com o registro dessa assinatura. 409 `cancelado` |
 | `POST /documentos/{id}/emitir` `{versao, pin, cid_autorizado?}` | Gera e guarda o PDF, com o certificado se houver: a resposta traz `papel` e, se for o caso, `aviso_certificado` (ver Papel em `API.md`). `emitido`, ou `aguarda_paciente` quando o paciente assina. 422 `falta_preencher`, 422 `falta_autorizacao_cid` quando há CID: a tela pergunta ao paciente e manda de novo com `cid_autorizado: true` |
 | `POST /documentos/{id}/cancelar` `{versao, pin, motivo}` | O texto e a assinatura ficam, e o link para de abrir |
-| `POST /links` `{assunto, assunto_id}` | 201 `{url, expira_em}`. O segredo aparece uma vez, depois do `#`. Link novo encerra o anterior do mesmo assunto. 422 `falta_nascimento`, 409 `sem_link` quando ainda não é hora ou já passou |
+| `POST /links` `{assunto, assunto_id}` | 201 `{url, expira_em}`. O segredo aparece uma vez, depois do `#`. Link novo encerra o anterior do mesmo assunto. 422 `falta_nascimento`, ou `falta_telefone` quando é animal e o tutor está sem telefone (aí o nascimento não faz falta), 409 `sem_link` quando ainda não é hora ou já passou |
 | `GET /pacientes/{id}/consentimentos` [VerFichaPaciente] | `{atual: {mensagens, campanhas, imagem, pesquisa, gravacao}, itens}`. Nulo é que ninguém perguntou, e não vale como sim |
 | `POST /pacientes/{id}/consentimentos` [EditarPaciente] `{id?, finalidade, aceita, origem}` | 201. Cada resposta é uma linha nova; vale a última |
 | `GET /avisos?paciente_id&cursor` | O que o paciente disse pelo celular e espera alguém, do mais antigo: `{itens: [{id, tipo, paciente, assunto_id, dados, criado_em}], cursor}`. `alergia` só com `VerProntuario`, `cadastro` com `EditarPaciente`, `orcamento` com `VenderPacote` |
@@ -149,11 +149,18 @@ Assunto do link, quem cria e até quando vale: `documento` já emitido (quem pod
 A assinatura do paciente é registro interno, com resumo do texto. Não é assinatura digital com certificado ICP-Brasil, e a tela não pode dizer que é.
 
 ### Lado do paciente
-Sem sessão. O segredo vem do `#` do endereço e vai no cabeçalho `x-link`, com `x-silvea: 1`. A primeira abertura em cada aparelho pede a data de nascimento e devolve um cookie que a tela não lê; dali em diante `POST /p/abrir {}` reabre sem a data. Vale o último aparelho. Cinco datas erradas encerram o link. Link que não existe, venceu, foi encerrado, é de outra clínica ou veio com a data errada: sempre 422 `link_fechado`, com a mesma frase. Nada fica guardado no aparelho (`no-store`). Muitos erros da mesma origem: 429.
+Sem sessão. O segredo vem do `#` do endereço e vai no cabeçalho `x-link`, com `x-silvea: 1`. A primeira abertura em cada aparelho pede a chave e devolve um cookie que a tela não lê; dali em diante `POST /p/abrir {}` reabre sem ela. Vale o último aparelho, mesmo que a ficha mude depois. Cinco erros encerram o link. Link que não existe, venceu, foi encerrado, é de outra clínica ou veio com a chave errada: sempre 422 `link_fechado`, com a mesma frase.
+
+**A chave**, em todos os assuntos: de gente, a data de nascimento; de animal, os 4 últimos números do telefone do tutor (`tutores.telefone`), porque a data dele costuma ser estimada. Quem decide é o servidor (`chave_do_paciente`, na 0087).
+- `link_fechado` diz o que perguntar: `erro: {codigo, mensagem, chave: "nascimento" ou "telefone"}`. A tela manda `POST /p/abrir {}`, lê `erro.chave` e mostra o campo certo. Link que não existe responde com a chave da clínica.
+- A chave do outro tipo conta como erro. 422 `telefone_invalido` (não são 4 números) e `pedido_invalido` (vieram as duas) não contam.
+- No link de animal, o quinto erro e tudo depois dele respondem 429 `muitas_tentativas`, também com `erro.chave` e sem `Retry-After`: esperar não adianta, a clínica manda outro. No de gente continua `link_fechado`.
+
+Nada fica guardado no aparelho (`no-store`). Muitos erros da mesma origem: 429.
 
 | Rota | O que faz |
 |---|---|
-| `POST /p/abrir` `{nascimento?}` | `{assunto, expira_em, paciente, [assunto]: {...}}`. `paciente` é só como a pessoa é chamada. `encarregado_dados` é o texto do ajuste de mesmo nome, ou nulo: mostre no rodapé. `telefone` é o da clínica, ou nulo |
+| `POST /p/abrir` `{nascimento}`, `{telefone_final: "0000"}` ou `{}` | `{assunto, expira_em, paciente, [assunto]: {...}}`. `paciente` é só como a pessoa é chamada. `encarregado_dados` é o texto do ajuste de mesmo nome, ou nulo: mostre no rodapé. `telefone` é o da clínica, ou nulo |
 | `PUT /p/preconsulta` `{versao, respostas}` | `{versao, faltam}`. Pode vir pela metade. Mudar depois de enviar volta a rascunho. 409 `ja_conferida` |
 | `POST /p/preconsulta/enviar` | `{versao, enviada}`. 422 `falta_responder`. Alergia nova, cadastro mudado e alergia registrada que o paciente nega viram aviso, nunca registro |
 | `POST /p/chegada` | Com link de `chegada` ou de `preconsulta`: `{situacao, inicio, tipo, duracao_min, preparo, profissional, chegou_em, posicao, previsao}`, com o `preparo` só até a chegada, e `area`, `jeito`, `por_video` e `tutor`, em `API-AREAS.md`. Marca `chegou`; repetir devolve a mesma chegada. 409 `ainda_nao` antes do dia |
@@ -335,7 +342,7 @@ A televisão abre `/tv`, sem usuário nem senha. O segredo fica só no aparelho 
 | `GET /chamadas` [VerAgenda] | A última de cada pessoa, hoje: `{itens: [{id, compromisso_id, sala, quando, por, vezes}]}` |
 | `POST /chamadas` `{id?, compromisso_id, sala_id?}` [MovimentarFila] | Só quem já chegou: 409 `nao_chegou`. Dois toques em quatro segundos são uma chamada |
 | `POST /chamadas/{id}/tirar` [MovimentarFila] | Sai da televisão |
-| `POST /p/aqui` `{tela, porta, nome, nascimento}` (pública) | `porta` é o código que a televisão mostra e troca a cada dez minutos. Devolve `{link}` de chegada, que segue por `/p/abrir` e `/p/chegada`. 422 `nao_achei` para tudo que não bate, 422 `porta_velha`, 429 depois de 30 erros na mesma tela |
+| `POST /p/aqui` `{tela, porta, nome, nascimento}` ou `{tela, porta, nome, telefone_final}` (pública) | Para animal, `nome` é o dele e `telefone_final` é do tutor. Qual perguntar vem em `chave`, de `GET /clinica`. `porta` é o código que a televisão mostra e troca a cada dez minutos. Devolve `{link}` de chegada, que segue por `/p/abrir` e `/p/chegada`. 422 `nao_achei` para tudo que não bate, 422 `porta_velha`, 429 depois de 30 erros na mesma tela |
 
 `/p/chegada` devolve também `chamado: {quando, sala}`, nulo enquanto ninguém chamou.
 

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { SISTEMAS } from '../areas/sistemas';
   import { recado } from '../nucleo/api';
   import { alta, diaFalado, horaDe, partes } from '../nucleo/tempo';
   import type { Clinica } from '../nucleo/tipos';
@@ -10,11 +11,16 @@
   import type { Vez } from './tipos';
 
   /** Chegar, esperar e ser chamado. Dos outros, só quantos são. */
-  const { clinica, nome, animal = '', ato = 'consulta', minutos = 2, inicial, onadianta, onrevisa, onmuda }: { clinica: Clinica; nome: string; /** De quem é a vez, quando quem lê é o tutor. */ animal?: string; ato?: 'consulta' | 'sessão'; /** Quanto leva a conversa. */ minutos?: number; inicial: Vez; onadianta?: (() => void) | undefined; onrevisa?: (() => void) | undefined; onmuda?: (v: Vez) => void } = $props();
+  const { clinica, paciente, chamar = '', minutos = 2, inicial, onadianta, onrevisa, onmuda }: { clinica: Clinica; paciente: string; /** Como quem lê pediu para ser chamado. */ chamar?: string; /** Quanto leva a conversa. */ minutos?: number; inicial: Vez; onadianta?: (() => void) | undefined; onrevisa?: (() => void) | undefined; onmuda?: (v: Vez) => void } = $props();
   // svelte-ignore state_referenced_locally
   let v = $state.raw(inicial);
-  /** O tutor pode ainda não ter dito o nome. */
+  const ato = $derived(SISTEMAS[v.area].ato);
+  /** Quem lê é o tutor, e a vez é do animal. */
+  const animal = $derived(v.area === 'veterinaria' ? paciente : '');
+  const nome = $derived(chamar || (animal ? (v.tutor ?? '') : paciente));
   const ei = $derived(nome && `, ${nome}`);
+  /** Quem trabalha sozinha não tem recepção: o aviso cai direto para ela. */
+  const avisa = $derived(v.jeito === 'sozinho' ? quem(v.profissional) : 'a recepção');
   let indo = $state(false);
   let erro = $state('');
   // svelte-ignore state_referenced_locally
@@ -103,7 +109,7 @@
       <div class="sobe">{#if animal}<h1 class="grande">É a vez de {animal}.</h1>{:else}<p class="diz">{nome},</p><h1 class="grande">é a sua vez.</h1>{/if}{#if v.chamado?.sala}<p class="sala">{v.chamado.sala}</p>{/if}<p class="diz">{alta(quem(v.profissional))} espera {animal ? 'vocês' : 'você'}.</p></div>
     {:else if v.situacao === 'chegou'}
       <div class="sobe">
-        <p class="diz">Que bom que você chegou{ei}.</p>
+        <p class="diz">{v.por_video ? 'Tudo pronto' : 'Que bom que você chegou'}{ei}.</p>
         <h1 class="grande">{#if (v.posicao ?? 1) <= 1}A próxima vez é sua.{:else if v.posicao === 2}Tem uma pessoa na sua frente.{:else}Tem {v.posicao! - 1} pessoas na sua frente.{/if}</h1>
         {#if frente}<p class="fila" aria-hidden="true">{#each { length: Math.min(frente, 8) }, i (i)}<i out:some></i>{/each}<b>você</b></p>{/if}
         <p class="diz">{#if v.previsao}Devemos chamar perto das <b>{h(v.previsao)}</b>.{' '}{/if}Seu horário é às {h(v.inicio)}, com {quem(v.profissional)}.</p>
@@ -111,10 +117,10 @@
       <div class="depois sobe" style:--i={3}>
         {#if onadianta}<h2>Enquanto isso</h2><button class="passo" onclick={onadianta}><span class="cresce"><b>Adiantar a conversa</b><span class="apoio">Conte como {animal || 'você'} está, em {minutos} minutos</span></span></button>
         {:else if onrevisa}<button class="passo" onclick={onrevisa}><span class="cresce"><b>Ver minhas respostas</b></span></button>{/if}
-        <p class="apoio">Pode deixar esta tela aberta: ela avisa quando for a sua vez. Precisa de ajuda? Fale com a recepção.</p>
+        <p class="apoio">Pode deixar esta tela aberta: ela avisa quando for a sua vez. Precisa de ajuda? Fale com {avisa}.</p>
       </div>
     {:else if v.situacao === 'finalizado'}
-      <div class="sobe"><h1>{alta(ato)} feita{ei}.</h1><p class="diz">Obrigado por vir. Ficou alguma dúvida? Fale com a {clinica.nome}.</p></div>
+      <div class="sobe"><h1>{alta(ato)} feita{ei}.</h1><p class="diz">{v.por_video ? 'Obrigado pela conversa' : 'Obrigado por vir'}. Ficou alguma dúvida? Fale com a {clinica.nome}.</p></div>
     {:else if v.situacao === 'cancelado'}
       <div class="sobe">
         <h1 class="grande">{v.pode_voltar ? 'Tudo bem, desmarcamos.' : 'Este horário foi desmarcado.'}</h1>
@@ -127,10 +133,11 @@
         <p class="diz">Oi{ei}. {animal ? `${animal} vem` : 'É'} {diaFalado(dia, hoje)},</p>
         <h1 class="grande">{h(v.inicio)}</h1>
         <p class="diz">{v.tipo} com {quem(v.profissional)}. Reserve {tempo(v.duracao_min)}.</p>
+        {#if v.por_video}<p class="preparo sobe" style:--i={1}><b>É por vídeo</b>Você não precisa ir até a clínica. Separe um lugar calmo e o celular carregado.</p>{/if}
         {#if v.preparo}<p class="preparo sobe" style:--i={1}><b>Para esse dia</b>{v.preparo}</p>{/if}
         {#if v.situacao === 'confirmado' && dia !== hoje}<p class="tarde sobe" role="status"><span><b>Presença confirmada.</b> Esperamos você.</span></p>{/if}
         {#if v.casa_atrasada_min && !v.atraso_min}<p class="tarde sobe"><span>Hoje a agenda corre uns <b>{v.casa_atrasada_min} minutos atrasada</b>. Pode vir com calma: avisamos aqui a sua vez.</span></p>{/if}
-        {#if v.atraso_min}<p class="tarde sobe" role="status"><span>A recepção já sabe: você chega perto das <b>{h(new Date(Date.parse(v.inicio) + v.atraso_min * 60_000).toISOString())}</b>.</span></p>{/if}
+        {#if v.atraso_min}<p class="tarde sobe" role="status"><span>{alta(avisa)} já sabe: você chega perto das <b>{h(new Date(Date.parse(v.inicio) + v.atraso_min * 60_000).toISOString())}</b>.</span></p>{/if}
       </div>
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
       <div class="chao">
@@ -140,15 +147,15 @@
             <button class="bt todo" disabled={indo} onclick={() => presenca('nao_vou')}>Só desmarcar</button>
             <button class="bt link" onclick={() => (sai = false)}>Deixar como está</button></div>
         {:else}
-          {#if dia === hoje}<button class="bt tinta todo" disabled={indo} onclick={chega}>{indo ? 'Avisando' : 'Cheguei'}</button><p class="apoio">Toque quando estiver na clínica. A recepção fica sabendo na hora.</p>
+          {#if dia === hoje}<button class="bt tinta todo" disabled={indo} onclick={chega}>{indo ? 'Avisando' : v.por_video ? 'Estou aqui' : 'Cheguei'}</button><p class="apoio">{v.por_video ? 'Toque quando puder começar' : 'Toque quando estiver na clínica'}. {alta(avisa)} fica sabendo na hora.</p>
             {#if escolhe}
               <div class="sobe quanto" role="group" aria-labelledby="t-quanto"><h2 id="t-quanto">Quanto você atrasa?</h2>
                 <div class="linha">{#each [10, 20, 30, 45] as m (m)}<button class="bt cresce" aria-pressed={v.atraso_min === m} disabled={indo} onclick={() => atrasa(m)}>{m} min</button>{/each}</div></div>
             {:else}<div class="linha dois"><button class="bt link" onclick={() => (escolhe = true)}>{v.atraso_min ? 'Mudar o atraso' : 'Vou me atrasar'}</button>{#if v.atraso_min}<button class="bt link" disabled={indo} onclick={() => atrasa(0)}>Chego na hora</button>{/if}</div>{/if}
           {:else}
             {#if v.situacao === 'marcado'}<button class="bt tinta todo" disabled={indo} onclick={() => presenca('vou')}>{indo ? 'Avisando' : 'Vou sim'}</button>
-            {:else}<Guarda id="{v.inicio}-{clinica.slug}" inicio={v.inicio} titulo="{v.tipo} na {clinica.nome}" min={v.duracao_min} nota={[`Com ${v.profissional}.`, v.preparo, 'Abra o link da clínica quando chegar.'].filter(Boolean).join(' ')} /><p class="apoio">No dia, abra este mesmo endereço na clínica e avise que chegou.</p>{/if}{/if}
-          {#if Date.parse(v.inicio) > Date.now()}<button class="bt link" onclick={() => (sai = true)}>Não vou conseguir ir</button>{/if}
+            {:else}<Guarda id="{v.inicio}-{clinica.slug}" inicio={v.inicio} titulo="{v.tipo} na {clinica.nome}" min={v.duracao_min} nota={[`Com ${v.profissional}.`, v.preparo, v.por_video ? 'É por vídeo. Abra o link da clínica na hora.' : 'Abra o link da clínica quando chegar.'].filter(Boolean).join(' ')} /><p class="apoio">No dia, abra este mesmo endereço na clínica e avise que chegou.</p>{/if}{/if}
+          {#if Date.parse(v.inicio) > Date.now()}<button class="bt link" onclick={() => (sai = true)}>{v.por_video ? 'Não vou conseguir' : 'Não vou conseguir ir'}</button>{/if}
           {#if onadianta}<button class="bt todo" onclick={onadianta}>Adiantar a conversa</button>
           {:else if onrevisa}<button class="bt link" onclick={onrevisa}>Ver minhas respostas</button>{/if}
         {/if}

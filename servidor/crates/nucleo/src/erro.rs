@@ -6,7 +6,10 @@ use axum::{
 };
 use serde_json::json;
 
-use crate::diario::{Codigo, Falha};
+use crate::{
+    chave::Chave,
+    diario::{Codigo, Falha},
+};
 
 pub type Resposta<T> = Result<T, Erro>;
 
@@ -42,6 +45,10 @@ pub enum Erro {
     /// O estado atual não permite: horário ocupado, já assinado.
     #[error("{codigo}: {mensagem}")]
     Conflito { codigo: &'static str, mensagem: String },
+    /// O link do celular não abriu. Diz o que a tela deve perguntar, e nada sobre de quem ele é. `esgotou`: errou as
+    /// vezes que podia, e o link fechou de vez.
+    #[error("link fechado")]
+    LinkFechado { chave: Chave, esgotou: bool },
     /// Algo mudou entre a prévia do desfazer e o sim. Leva a prévia nova, para a pessoa conferir ali mesmo.
     #[error("prévia velha")]
     PreviaVelha(Box<serde_json::Value>),
@@ -112,6 +119,22 @@ impl IntoResponse for Erro {
             }
             Self::Recusa { status, codigo, mensagem, .. } => (*status, *codigo, mensagem.clone()),
             Self::Conflito { codigo, mensagem } => (StatusCode::CONFLICT, *codigo, mensagem.clone()),
+            Self::LinkFechado { esgotou: true, .. } => (
+                StatusCode::TOO_MANY_REQUESTS,
+                "muitas_tentativas",
+                "Foram cinco erros, e este link fechou. Peça outro à clínica.".into(),
+            ),
+            Self::LinkFechado { chave, .. } => (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "link_fechado",
+                format!(
+                    "Não deu para abrir. Confira {}. Se continuar, peça outro link à clínica.",
+                    match chave {
+                        Chave::Nascimento => "a data de nascimento",
+                        Chave::Telefone => "os 4 últimos números do telefone",
+                    }
+                ),
+            ),
             Self::PreviaVelha(_) => (
                 StatusCode::CONFLICT,
                 "previa_velha",
@@ -146,6 +169,9 @@ impl IntoResponse for Erro {
         let mut corpo = json!({ "erro": { "codigo": codigo, "mensagem": mensagem } });
         if let Self::PreviaVelha(p) = &self {
             corpo["previa"] = (**p).clone();
+        }
+        if let Self::LinkFechado { chave, .. } = &self {
+            corpo["erro"]["chave"] = chave.nome().into();
         }
         let mut r = (status, Json(corpo)).into_response();
         let espera = match &self {

@@ -41,6 +41,8 @@ export function leNumero(t: string, p: Pick<Pergunta, 'de' | 'ate'>): number | n
   const n = Number(t.trim().replace(',', '.'));
   return t.trim() && Number.isFinite(n) && n >= (p.de ?? -Infinity) && n <= (p.ate ?? Infinity) ? n : null;
 }
+/** O fim do telefone do tutor. */
+export const quatro = (t: string): string => t.replace(/\D/g, '').slice(0, 4);
 /** Vai pondo as barras enquanto a pessoa digita só números. */
 export function mascaraData(t: string): string {
   const n = t.replace(/\D/g, '').slice(0, 8);

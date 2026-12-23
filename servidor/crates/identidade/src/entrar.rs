@@ -24,8 +24,20 @@ use crate::acessos::aparelho;
 use crate::fator;
 use crate::senha::{Achar, SENHA_MAX, tenta};
 
-pub async fn clinica(DoEndereco(c): DoEndereco) -> Json<Arc<Clinica>> {
-    Json(c)
+#[derive(Serialize)]
+pub struct Publica {
+    #[serde(flatten)]
+    clinica: Arc<Clinica>,
+    /// O que a tela pública pergunta a quem chega: `nascimento`, `telefone` do tutor, ou `as_duas`.
+    chave: &'static str,
+}
+
+pub async fn clinica(State(app): State<App>, DoEndereco(c): DoEndereco) -> Resposta<Json<Publica>> {
+    let mut tx = app.tx_da_clinica(c.id).await?;
+    let casa: Option<Vec<String>> =
+        sqlx::query_scalar("select areas from clinica_areas").fetch_optional(&mut *tx).await?;
+    tx.commit().await?;
+    Ok(Json(Publica { chave: areas::chave_do_link(&casa.unwrap_or_default()), clinica: c }))
 }
 
 #[derive(Deserialize)]

@@ -26,7 +26,7 @@
     if (preco.trim() && p === null) return void (erro = 'Escreva só o valor, como 400 ou 80,50.');
     if (repetido) return void (erro = repetido.ativo ? 'Já existe um com este nome.' : 'Já existe, fora de uso. Feche aqui e traga de volta no pé da lista.');
     indo = true;
-    const t = await c.cria('tipos', nome, { duracao_min: dura, cor, preparo: null, preco: p, retorno_dias: null, online: false, profissionais: agenda.profissionais.map((x) => ({ id: x.id, duracao_min: null, preco: null })) }, `${nome.trim()} entrou na lista.`);
+    const t = await c.cria('tipos', nome, { duracao_min: dura, cor, preparo: null, preco: p, retorno_dias: null, online: false, por_video: false, profissionais: agenda.profissionais.map((x) => ({ id: x.id, duracao_min: null, preco: null })) }, `${nome.trim()} entrou na lista.`);
     indo = false;
     if (!t) return;
     onpronto(t.id);

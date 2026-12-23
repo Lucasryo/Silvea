@@ -1,4 +1,5 @@
 //! "Cheguei", sem link: a pessoa aponta a câmera para a televisão da sala e diz o primeiro nome e quando nasceu.
+//! Do animal, o tutor diz o nome dele e os 4 últimos números do próprio telefone.
 //!
 //! O código na televisão troca a cada dez minutos, então só quem está na sala avisa. Quem acerta recebe um link de
 //! chegada igual ao que a recepção mandaria, e dali em diante vale a porta de sempre, em `documentos`. Quem erra lê
@@ -20,6 +21,7 @@ use axum::{
 use moka::future::Cache;
 use nucleo::{
     App, Erro, Resposta,
+    chave::Dita,
     clinica::DoEndereco,
     erro::Corpo,
     novo_id,
@@ -27,7 +29,7 @@ use nucleo::{
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
-use time::{Date, OffsetDateTime};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::telas::porta_vale;
@@ -37,15 +39,13 @@ const ERROS: u32 = 30;
 static CONTAS: LazyLock<Cache<(Uuid, Uuid), Arc<AtomicU32>>> =
     LazyLock::new(|| Cache::builder().max_capacity(5_000).time_to_live(Duration::from_secs(600)).build());
 
-time::serde::format_description!(dia, Date, "[year]-[month]-[day]");
-
 #[derive(Deserialize)]
 pub struct Chega {
     tela: Uuid,
     porta: String,
     nome: String,
-    #[serde(with = "dia")]
-    nascimento: Date,
+    #[serde(flatten)]
+    chave: Dita,
 }
 
 fn nao_achei() -> Erro {
@@ -62,6 +62,8 @@ pub async fn chega(
     Corpo(e): Corpo<Chega>,
 ) -> Resposta<Json<Value>> {
     exige_marca(&Method::POST, &h)?;
+    let (chave, valor) =
+        e.chave.le()?.ok_or_else(|| Erro::invalido("pedido_invalido", "O pedido veio incompleto."))?;
     let conta = CONTAS.get_with((c.id, e.tela), async { Arc::default() }).await;
     if conta.fetch_add(1, Relaxed) >= ERROS {
         return Err(Erro::MuitasTentativas { segundos: 600 });
@@ -83,18 +85,20 @@ pub async fn chega(
             "Este código já trocou. Aponte a câmera de novo para a tela.",
         ));
     }
-    // O próximo horário de hoje de quem tem este primeiro nome e nasceu neste dia. Duas pessoas iguais: a recepção resolve.
+    // O próximo horário de hoje de quem tem este primeiro nome e esta chave. Duas pessoas iguais: a recepção resolve.
     let achei: Vec<(Uuid, Uuid)> = sqlx::query_as(
         "select distinct on (c.paciente_id) c.paciente_id, c.id from compromissos c join pacientes p on p.id = c.paciente_id \
+             cross join lateral chave_do_paciente(p.id) k \
          where c.inicio >= date_trunc('day', now() at time zone $1) at time zone $1 \
              and c.inicio < (date_trunc('day', now() at time zone $1) + interval '1 day') at time zone $1 \
-             and c.situacao in ('marcado', 'confirmado', 'chegou') and p.nascimento = $2 \
+             and c.situacao in ('marcado', 'confirmado', 'chegou') and k.chave = $2 and k.valor = $4 \
              and sem_acento($3) in (sem_acento(split_part(p.nome, ' ', 1)), sem_acento(split_part(p.nome_social, ' ', 1))) \
          order by c.paciente_id, c.situacao = 'chegou', c.inicio limit 2",
     )
     .bind(&c.fuso)
-    .bind(e.nascimento)
+    .bind(chave)
     .bind(&nome)
+    .bind(valor)
     .fetch_all(&mut *tx)
     .await?;
     let [(paciente, compromisso)] = achei[..] else { return Err(nao_achei()) };

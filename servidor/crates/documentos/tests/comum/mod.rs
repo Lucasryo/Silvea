@@ -104,7 +104,11 @@ impl Prova {
     }
 
     pub async fn abre(&self, c: &mut Celular, nascimento: &str) -> (StatusCode, Value) {
-        let (st, v, _) = self.celular(c, "POST", "/p/abrir", json!({ "nascimento": nascimento })).await;
+        self.abre_com(c, json!({ "nascimento": nascimento })).await
+    }
+
+    pub async fn abre_com(&self, c: &mut Celular, chave: Value) -> (StatusCode, Value) {
+        let (st, v, _) = self.celular(c, "POST", "/p/abrir", chave).await;
         (st, v)
     }
 
@@ -181,4 +185,29 @@ pub fn codigo(v: &(StatusCode, Value)) -> (u16, &str) {
 
 pub fn uuid(v: &Value) -> Uuid {
     v.as_str().unwrap().parse().unwrap()
+}
+
+pub async fn areas_da(b: &Prova, casa: usize, areas: &[&str]) {
+    sqlx::query(
+        "insert into clinica_areas (clinica_id, areas) values ($1, $2) \
+         on conflict (clinica_id) do update set areas = excluded.areas",
+    )
+    .bind(b.casas[casa].id)
+    .bind(areas)
+    .execute(&b.dono)
+    .await
+    .unwrap();
+}
+
+/// A paciente da casa 0 vira animal, com tutor.
+pub async fn vira_animal(b: &Prova) {
+    let (c, t) = (&b.casas[0], novo_id());
+    sqlx::query("update pacientes set nome = 'Pipoca', cpf = null, nascimento = current_date - interval '3 years 2 months' where id = $1")
+        .bind(c.paciente).execute(&b.dono).await.unwrap();
+    sqlx::query("insert into tutores (clinica_id, id, nome, cpf, telefone, endereco) values ($1, $2, 'Otto Lemos', '52998224725', '(11) 90000-0001', 'Rua das Figueiras, 8')")
+        .bind(c.id).bind(t).execute(&b.dono).await.unwrap();
+    sqlx::query("insert into animais (clinica_id, paciente_id, tutor_id, especie, sexo, castrado) values ($1, $2, $3, 'cao', 'femea', true)")
+        .bind(c.id).bind(c.paciente).bind(t).execute(&b.dono).await.unwrap();
+    sqlx::query("insert into avaliacoes (clinica_id, id, paciente_id, ficha, quando, valores, feita_por) values ($1, $2, $3, 'sinais_animal', now(), '{\"peso\": 8.4}', $4)")
+        .bind(c.id).bind(novo_id()).bind(c.paciente).bind(c.pessoas[&Profissional].id).execute(&b.dono).await.unwrap();
 }
