@@ -44,7 +44,13 @@ sai() {
   nft add table ip ensaio_saida; nft add chain ip ensaio_saida rua '{ type nat hook postrouting priority 90; }'
   nft add rule ip ensaio_saida rua ip saddr "$1" ip daddr "$2" snat to "$3"
 }
-entre() { iptables -w "$1" DOCKER-USER -s 10.77.0.0/24 -d 10.78.0.0/24 -j ACCEPT; iptables -w "$1" DOCKER-USER -s 10.78.0.0/24 -d 10.77.0.0/24 -j ACCEPT; }
+# As duas se alcançam, e as duas alcançam o depósito, que mora na rede padrão do Docker. Entre redes ele barra.
+entre() {
+  iptables -w "$1" DOCKER-USER -s 10.77.0.0/24 -d 10.78.0.0/24 -j ACCEPT; iptables -w "$1" DOCKER-USER -s 10.78.0.0/24 -d 10.77.0.0/24 -j ACCEPT
+  local r; for r in 10.77.0.0/24 10.78.0.0/24; do
+    iptables -w "$1" DOCKER-USER -s $r -o docker0 -j ACCEPT; iptables -w "$1" DOCKER-USER -d $r -i docker0 -j ACCEPT
+  done
+}
 openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=deposito -addext "subjectAltName=DNS:deposito.$d" -keyout "$casa/chave.pem" -out "$casa/raiz.pem" 2>/dev/null
 chmod 755 "$casa"; chmod 644 "$casa"/*.pem
 docker tag "$imagem" ensaio:um
