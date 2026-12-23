@@ -22,8 +22,7 @@ echo no | avdmanager --silent create avd --force -n silvea -k "$imagem" -d pixel
 
 passo liga
 # Com swiftshader, o emulador 37 cai (falha dele) quando uma tela desenha em 3D.
-# O celular mora no fuso das clínicas de exemplo.
-emulator -avd silvea -timezone "${FUSO:-America/Sao_Paulo}" -no-window -no-audio -no-boot-anim -no-snapshot -gpu "${GPU:-swangle_indirect}" -camera-back emulated -memory 4096 -cores 3 >"$saida/celular.log" 2>&1 &
+emulator -avd silvea -no-window -no-audio -no-boot-anim -no-snapshot -gpu "${GPU:-swangle_indirect}" -camera-back emulated -memory 4096 -cores 3 >"$saida/celular.log" 2>&1 &
 celular=$!
 fim() {
   local r=$?
@@ -53,11 +52,12 @@ espera_ligar
 passo prepara
 # Logo depois de ligar, a conversa ainda cai uma vez ou outra: tenta de novo.
 teima() { for _ in 1 2 3 4 5; do "$@" && return; sleep 4; adb wait-for-device; done; return 1; }
-# Em português. Trocar a língua reinicia o Android: feito aqui, com espera, ele não reinicia no meio do teste.
+# Em português e no fuso das clínicas de exemplo. Trocar a língua reinicia o Android: feito aqui, com espera, ele não reinicia no meio do teste.
 teima adb root
 sleep 3
 adb wait-for-device
-teima adb shell 'setprop persist.sys.locale pt-BR; setprop sys.boot_completed 0; stop; start'
+teima adb shell settings put global auto_time_zone 0
+teima adb shell "setprop persist.sys.locale pt-BR; setprop persist.sys.timezone ${FUSO:-America/Sao_Paulo}; setprop sys.boot_completed 0; stop; start"
 espera_ligar
 sleep 5
 for a in window_animation_scale transition_animation_scale animator_duration_scale; do teima adb shell settings put global $a 0; done
