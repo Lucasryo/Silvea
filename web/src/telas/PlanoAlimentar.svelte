@@ -6,10 +6,12 @@
   import { escreveQuanto, medidaNo } from '../areas/nutricao/regra';
   import type { Cozinha, PlanoCurto } from '../areas/nutricao/tipos';
   import { escreve } from '../areas/numero';
+  import { ate } from '../areas/tempo';
   import { le, pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
+  import { somaDias } from '../nucleo/tempo';
   import { semAcento } from '../nucleo/texto';
   import AchaPaciente from '../pecas/AchaPaciente.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
@@ -19,12 +21,14 @@
   const id = $derived(rota.pedacos[1]);
   const edita = sessao.pode('EditarProntuario');
   let modelos = $state.raw<PlanoCurto[]>([]);
+  let usos = $state.raw<{ id: string; nome: string; situacao: 'rascunho' | 'valendo'; ate: string | null; paciente: { id: string; nome: string }; por: string | null }[]>([]);
   let receitas = $state.raw<Omit<Cozinha, 'ingredientes' | 'preparo' | 'sem_dado'>[] | null>(null);
   let erro = $state('');
   let filtro = $state('');
   let pop = $state.raw<{ q: 'novo'; paciente: string; nome: string } | { q: 'receita'; id: string | null; de: Origem } | null>(null);
   function busca(): void {
     le<{ itens: NonNullable<typeof receitas> }>('/receitas-de-cozinha').then((r) => ((receitas = r.itens), (erro = '')), (e: unknown) => (erro = recado(e)));
+    le<{ itens: typeof usos }>('/planos-alimentares').then((r) => (usos = r.itens), () => {});
     if (edita) le<{ itens: PlanoCurto[] }>('/modelos-alimentares').then((r) => (modelos = r.itens), () => {});
   }
   onMount(() => void (id || busca()));
@@ -48,6 +52,7 @@
   <div class="pagina pilha">
     <h1 class="so-leitor">Planos alimentares</h1>
     <div class="quem"><AchaPaciente rotulo="De quem é o plano" onescolhe={(p) => p && (pop = { q: 'novo', paciente: p.id, nome: p.nome_social ?? p.nome })} /></div>
+    {#if usos.length}<section><h2>Em uso agora</h2>{#each usos as u (u.id)}<div class="l"><button class="abre" onclick={() => rota.vai(`/plano/${u.id}`)}><b>{u.paciente.nome}</b> <span>{u.nome}</span></button><span class={{ perto: u.situacao === 'valendo' && u.ate !== null && u.ate <= somaDias(sessao.hoje, 7) }}>{u.situacao === 'rascunho' ? 'rascunho, falta pôr para valer' : u.ate ? ate(u.ate, sessao.hoje) : 'sem data para acabar'}</span></div>{/each}</section>{/if}
     {#if modelos.length}<section><h2>Modelos da clínica</h2>{#each modelos as m (m.id)}<div class="l"><button class="abre" onclick={() => rota.vai(`/plano/${m.id}`)}><b>{m.nome}</b></button><span>{m.kcal ? `${escreve(m.kcal, 0)} kcal` : ''}</span><button class="bt solto" onclick={() => tira(m)}>Tirar</button></div>{/each}</section>{/if}
     <section>
       <div class="linha larga"><h2>Receitas da clínica</h2><div class="linha">{#if (receitas?.length ?? 0) > 8}<input class="entrada filtro" type="search" aria-label="Achar receita" placeholder="Achar receita" bind:value={filtro} />{/if}{#if edita}<button class="bt" onclick={(e) => (pop = { q: 'receita', id: null, de: origemDe(e) })}>Nova receita</button>{/if}</div></div>
@@ -94,6 +99,9 @@
   }
   .l span {
     color: var(--tinta-2);
+  }
+  .l .perto {
+    color: var(--atencao);
   }
   .abre {
     flex: 1;

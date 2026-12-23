@@ -50,6 +50,7 @@ Catálogo aberto em `banco/catalogo/alimentos.tsv`, gravado pelo `silvea migrar`
 | `POST /alimentos` [EditarProntuario] `{id?, nome, grupo?, por_100g, medidas}`, `PATCH`, `DELETE /alimentos/{id}` | Só os da clínica |
 | `GET /alimentos/{id}/trocas?gramas` [VerProntuario] | `{itens: [{alimento, gramas, medida, quantidade, diferenca: {kcal, proteina, carbo, gordura}}]}`. Mesmo grupo, a quantidade que iguala a energia, do mais parecido |
 | `GET /pacientes/{id}/planos-alimentares` [VerProntuario], `GET /planos-alimentares/{id}` | |
+| `GET /planos-alimentares` [VerProntuario] | Os que a clínica está usando: `{itens: [{id, nome, situacao, ate, paciente: {id, nome}, por}]}`, rascunho primeiro, depois o que vence antes. Até 100, sem a comida |
 | `POST /pacientes/{id}/planos-alimentares` [EditarProntuario] `{id?, nome, a_partir_de?}` | Rascunho. `a_partir_de` copia outro, do mesmo paciente ou de um modelo da clínica |
 | `PUT /planos-alimentares/{id}` `{versao, nome, meta, refeicoes, orientacoes, de, ate}` | O rascunho inteiro. A soma volta pronta. 409 `ja_vale` |
 | `POST /planos-alimentares/{id}/valer` `{versao}` | Congela o texto e encerra o anterior. Só quem tem conselho. 409 `sem_conselho`, `vazio` |

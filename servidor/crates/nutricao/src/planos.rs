@@ -316,6 +316,34 @@ pub async fn lista(
     Ok(Json(json!({ "itens": l })))
 }
 
+#[derive(Serialize, sqlx::FromRow)]
+struct EmUso {
+    id: Uuid,
+    nome: String,
+    situacao: String,
+    ate: Option<Dia>,
+    paciente: Jsonb<Value>,
+    por: Option<String>,
+}
+
+/// Os planos com que a clínica está trabalhando: rascunho parado primeiro, depois o que vence antes. Só o nome do
+/// plano e de quem é: o que a pessoa come aparece ao abrir, e aí fica anotado.
+pub async fn em_uso(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> {
+    let mut tx = entra(&app, &s, Permissao::VerProntuario).await?;
+    let l: Vec<EmUso> = sqlx::query_as(concat!(
+        "select p.id, p.nome, p.situacao, p.ate, jsonb_build_object('id', q.id, 'nome', coalesce(q.nome_social, q.nome)) as paciente, ",
+        por!(),
+        " as por from planos_alimentares p join pacientes q on q.clinica_id = p.clinica_id and q.id = p.paciente_id \
+         where p.clinica_id = $1 and p.situacao in ('rascunho', 'valendo') \
+         order by p.situacao = 'rascunho' desc, p.ate nulls last, p.id desc limit 100"
+    ))
+    .bind(s.clinica.id)
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(json!({ "itens": l })))
+}
+
 pub async fn modelos(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> {
     let mut tx = entra(&app, &s, Permissao::EditarProntuario).await?;
     let l: Vec<Curto> = sqlx::query_as(curtos!("and p.modelo order by p.nome, p.id limit 200"))

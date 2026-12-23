@@ -24,7 +24,7 @@
   const logo = $derived(resto.filter((i) => i.urgencia === 'logo'));
   const COMECA = { manha: '', tarde: '12h', noite: '18h' };
   const proximo = $derived(TURNOS.find((t) => TURNOS.indexOf(t) > TURNOS.indexOf(turno) && le.some((a) => a.hoje.some((h) => h.turno === t))));
-  const titulo = $derived(faltam ? `${faltam === 1 ? 'Falta 1 leitura' : `Faltam ${faltam} leituras`} da ${TURNO[turno]}` : proximo ? `Leitura da ${TURNO[turno]} feita. A da ${TURNO[proximo]} é a partir das ${COMECA[proximo]}` : 'As leituras de hoje estão feitas');
+  const titulo = $derived(faltam ? `${faltam === 1 ? 'Falta 1 leitura' : `Faltam ${faltam} leituras`} da ${TURNO[turno]}` : proximo ? `Leitura da ${TURNO[turno]} feita. A da ${TURNO[proximo]} é a partir das ${COMECA[proximo]}` : pede.length > feitas ? `O dia fechou com ${pede.length - feitas} ${pede.length - feitas === 1 ? 'leitura a menos' : 'leituras a menos'}` : 'As leituras de hoje estão feitas');
   const falta = (a: Aparelho): boolean => a.hoje.some((h) => h.turno === turno && h.falta);
   const celula = (a: Aparelho, h: DoTurno): string => (h.leitura ? `${grau(h.leitura.atual)} °C` : h.falta ? (h.turno === turno ? 'falta' : 'sem leitura') : a.turnos.includes(h.turno) ? `às ${COMECA[h.turno]}` : '');
   const ABRE: Record<ItemHoje['tipo'], { t: string; vai: (i: ItemHoje) => void }> = {

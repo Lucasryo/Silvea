@@ -393,11 +393,15 @@ mod testes {
             let b = t.split(bloco).nth(1).unwrap();
             let b = &b[b.find('{').unwrap()..b.find("};").or(b.find("}\n")).unwrap()];
             for p in b.split("', ").flat_map(|p| p.split("',\n")) {
-                let Some((k, _)) = p.trim_start_matches(['{', ' ', '\n']).split_once(": '") else { continue };
+                let Some((k, frase)) = p.trim_start_matches(['{', ' ', '\n']).split_once(": '") else {
+                    continue;
+                };
                 let k = k.trim_matches('\'');
                 let (alvo, acao) = k.split_once('.').unwrap_or(("nada", k));
-                // Verbo solto se completa com a coisa e já sai legível.
-                if (alvo != "nada" || acao.contains('_')) && fez(alvo, acao) == alta(&acao.replace('_', " "))
+                // Verbo solto se completa com a coisa e já sai legível. E há frase que é o próprio nome da ação.
+                if frase.trim_end_matches(['\'', ',', '\n']) != acao.replace('_', " ")
+                    && (alvo != "nada" || acao.contains('_'))
+                    && fez(alvo, acao) == alta(&acao.replace('_', " "))
                 {
                     faltam.push(k.to_string());
                 }

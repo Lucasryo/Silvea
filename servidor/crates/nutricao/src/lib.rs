@@ -31,6 +31,7 @@ pub fn rotas() -> Router<App> {
         .route("/receitas-de-cozinha/{id}", get(receitas::ve).put(receitas::muda).delete(receitas::tira))
         .route("/modelos-alimentares", get(planos::modelos))
         .route("/pacientes/{id}/planos-alimentares", get(planos::lista).post(planos::cria))
+        .route("/planos-alimentares", get(planos::em_uso))
         .route("/planos-alimentares/{id}", get(planos::ve).put(planos::grava).delete(planos::apaga))
         .route("/planos-alimentares/{id}/valer", post(planos::vale))
         .route("/planos-alimentares/{id}/encerrar", post(planos::encerra))

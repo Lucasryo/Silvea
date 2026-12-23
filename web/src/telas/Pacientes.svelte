@@ -1,5 +1,6 @@
 <script lang="ts">
   import { pal } from '../areas/palavras.svelte';
+  import { donos, esquece, traz } from '../areas/animal/donos.svelte';
   import { onDestroy, onMount, tick, untrack } from 'svelte';
   import { agenda } from '../agenda/estado.svelte';
   import { NOME } from '../agenda/grade';
@@ -88,6 +89,11 @@
   $effect(() => {
     if (l.quais === 'hoje') for (const c of l.deHoje.values()) if (!fichas.de(c.paciente.id)) fichas.busca(c.paciente.id);
   });
+  // Numa clínica de animal, a linha diz de quem ele é. A cada visita à lista pergunta de novo: tutor troca.
+  if (pal.bicho) esquece();
+  $effect(() => {
+    if (pal.bicho && sessao.tem('veterinaria') && vista.length) void traz(vista.map((x) => x.id));
+  });
   const comDatas = $derived(l.itens.some((x) => x.ultima !== undefined));
   const vivo = (c: Compromisso): boolean => c.situacao === 'chegou' || c.situacao === 'atendimento';
   const quando = (q: string): string => { const d = partes(q, sessao.fuso).dia; const f = diaFalado(d, sessao.hoje); return `${f.length > 12 ? diaCurto(d) : f}, ${horaDe(q, sessao.fuso)}`; };
@@ -159,7 +165,7 @@
     <Abas nome="Quais {pal.uns}" opcoes={abas} valor={repetidos ? 'repetidos' : l.quais} onmuda={troca} naFaixa />
     <span class="cresce"></span>
     {#if !repetidos}
-      <label class="acha"><Icone nome="busca" /><input bind:this={campo} class="entrada" type="search" placeholder={pal.bicho ? 'Animal, tutor ou telefone' : 'Nome, telefone ou CPF'} aria-label="Procurar {pal.um}" autocomplete="off" spellcheck="false" bind:value={l.texto} oninput={() => l.digita()} {@attach (n) => { if (matchMedia('(hover: hover)').matches) n.focus({ preventScroll: true }); }} /><kbd>/</kbd></label>
+      <label class="acha"><Icone nome="busca" /><input bind:this={campo} class="entrada" type="search" placeholder={pal.bicho ? 'Animal ou tutor' : 'Nome, telefone ou CPF'} aria-label="Procurar {pal.um}" autocomplete="off" spellcheck="false" bind:value={l.texto} oninput={() => l.digita()} {@attach (n) => { if (matchMedia('(hover: hover)').matches) n.focus({ preventScroll: true }); }} /><kbd>/</kbd></label>
     {/if}
     {#if edita}<button class="bt tinta" onclick={nova}>{pal.bicho ? 'Novo animal' : 'Nova ficha'}</button>{/if}
   </Faixa>
@@ -177,7 +183,7 @@
         <Tabela nome={pal.Uns} vez={l.quais}>
           {#snippet alto()}
             <th class="marca"><Caixinha nome="Marcar todos os que aparecem" sim={marcados.length > 0 && marcados.length === vista.length} meio={marcados.length > 0} onmuda={() => marca.tudo(l.ordem)} /></th>
-            <th>Nome</th><th class="fone">Telefone</th><th class="larga conv">Convênio</th>
+            <th>Nome</th><th class="fone">{pal.bicho ? 'Tutor' : 'Telefone'}</th>{#if !pal.bicho}<th class="larga conv">Convênio</th>{/if}
             {#if comDatas}<th class="larga">Última vez</th><th>Próximo horário</th>{/if}<th class="hoje">Hoje</th>
           {/snippet}
           {#snippet linhas()}
@@ -186,9 +192,9 @@
               {const vencido = $derived(Boolean(x.validade && x.validade < sessao.hoje))}
               <tr data-id={x.id} class={['toca', { sim: marca.ids.has(x.id), vez: l.vez === x.id }]} onclick={naLinha(() => rota.vai(`/pacientes/${x.id}`))}>
                 <td class="marca"><Caixinha nome="Marcar {x.nome}" sim={marca.ids.has(x.id)} onmuda={(t) => marca.toca(x.id, l.ordem, t)} /></td>
-                <td class="um"><a class="nome" href="/pacientes/{x.id}" {@attach liga}>{x.nome}<span>{anos(i)}</span></a></td>
-                <td class={['tres', { apagado: !x.telefone }]}>{x.telefone ? telefone(x.telefone) : x.telefone === null ? 'Sem telefone' : ''}</td>
-                <td class="larga">{x.convenio ?? (x.convenio === null ? 'Particular' : '')}{#if vencido}<span class="etiqueta critico vence">vencido</span>{/if}</td>
+                <td class="um"><a class="nome" href="/pacientes/{x.id}" {@attach liga}>{x.nome}<span>{[donos.get(x.id)?.especie, anos(i)].filter(Boolean).join(', ')}</span></a></td>
+                <td class={['tres', { apagado: !x.telefone }]}>{#if donos.get(x.id)}<span class="tutor">{donos.get(x.id)!.tutor}</span>{/if}{x.telefone ? telefone(x.telefone) : x.telefone === null ? 'Sem telefone' : ''}</td>
+                {#if !pal.bicho}<td class="larga">{x.convenio ?? (x.convenio === null ? 'Particular' : '')}{#if vencido}<span class="etiqueta critico vence">vencido</span>{/if}</td>{/if}
                 {#if comDatas}<td class="larga apagado">{x.ultima ? faz(partes(x.ultima, sessao.fuso).dia, sessao.hoje) : 'nunca veio'}</td><td>{x.proximo ? quando(x.proximo) : ''}</td>{/if}
                 <td class="quatro">{#if x.hoje}<span class={['etiqueta', tomHoje(x.hoje)]} style:--p={pasta(x.hoje.profissional_id)}>{#if vivo(x.hoje)}<i class="aqui"></i>{/if}{horaDe(x.hoje.inicio, sessao.fuso)}, {NOME[x.hoje.situacao].toLowerCase()}</span>{/if}</td>
               </tr>
@@ -203,7 +209,7 @@
 {/if}
 
 {#if marcados.length && !pedaco}
-  <Lote diz={plural(marcados.length, 'pessoa marcada', 'pessoas marcadas')} onlimpa={() => marca.limpa()}>
+  <Lote diz={pal.bicho ? plural(marcados.length, 'animal marcado', 'animais marcados') : plural(marcados.length, 'pessoa marcada', 'pessoas marcadas')} onlimpa={() => marca.limpa()}>
     {#snippet children()}
       {#if edita && marcados.length === 2}<button class="bt" onclick={(e) => (pop = { q: 'juntar', sai: marcados[1]!.id, fica: marcados[0]!.id, de: origemDe(e) })}>Juntar as duas</button>{/if}
       <button class="bt" onclick={copia}>Copiar telefones</button>
@@ -273,6 +279,10 @@
   }
   .fone {
     min-width: 170px;
+  }
+  .tutor {
+    margin-right: 10px;
+    color: var(--tinta);
   }
   .conv {
     min-width: 200px;

@@ -196,7 +196,7 @@ insert into compromissos (clinica_id, id, paciente_id, profissional_id, sala_id,
 select clinica_atual(), md5('quintal/comp/' || n)::uuid, md5('quintal/pac/' || n)::uuid, md5('quintal/prof/yara')::uuid, md5('quintal/c1')::uuid, md5('quintal/' || t)::uuid,
        h.i, h.i + make_interval(mins => m), 'marcado', md5('quintal/teo')::uuid
 from (values ('Thor', 'Consulta', 600, 30), ('Pipoca', 'Retorno', 660, 20), ('Louro', 'Consulta', 900, 30)) x(n, t, min, m),
-     lateral (select (current_date + make_interval(mins => x.min)) at time zone (select fuso from clinicas where id = clinica_atual()) as i) h on conflict (clinica_id, id) do nothing;
+     lateral (select ((now() at time zone c.fuso)::date + make_interval(mins => x.min)) at time zone c.fuso as i from clinicas c where c.id = clinica_atual()) h on conflict (clinica_id, id) do nothing;
 commit;
 
 -- Vigilância da Lumiar: dois meses de temperatura, ocorrências, papéis e lotes. Tudo é inventado.

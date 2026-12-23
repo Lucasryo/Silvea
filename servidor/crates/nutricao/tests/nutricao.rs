@@ -576,6 +576,17 @@ async fn o_plano_e_de_uma_clinica_e_de_quem_pode_ler(dono: PgPool) {
             assert_eq!(b.pede(0, c, m, &rota, v.clone()).await.0, S::FORBIDDEN, "{c:?} {m} {rota}");
         }
     }
+    let (_, uso) = b.pede(0, P, "GET", "/planos-alimentares", None).await;
+    assert_eq!(uso["itens"].as_array().unwrap().len(), 1, "{uso}");
+    assert_eq!(uso["itens"][0]["paciente"]["id"], json!(n));
+    assert_eq!(
+        b.pede(1, P, "GET", "/planos-alimentares", None).await.1,
+        json!({ "itens": [] }),
+        "a vizinha não vê"
+    );
+    for c in [R, F] {
+        assert_eq!(b.pede(0, c, "GET", "/planos-alimentares", None).await.0, S::FORBIDDEN);
+    }
     assert_eq!(b.papel(1, P, &format!("{r}/papel")).await.0, S::NOT_FOUND);
     assert_eq!(b.papel(0, R, &format!("{r}/papel")).await.0, S::FORBIDDEN);
     // Copiar o de outra pessoa da mesma clínica também não: só por modelo.

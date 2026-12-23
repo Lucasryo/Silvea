@@ -211,7 +211,7 @@ async fn senha_errada_prende_e_pessoa_cortada_cai(dono: PgPool) {
 async fn papel_da_plataforma_nao_le_a_clinica(dono: PgPool) {
     let b = banca(dono).await;
     let tabelas: Vec<String> = sqlx::query_scalar(
-        "select c.oid::regclass::text from pg_class c join pg_namespace n on n.oid = c.relnamespace \
+        "select c.oid::regclass::text collate \"C\" from pg_class c join pg_namespace n on n.oid = c.relnamespace \
          where n.nspname = 'public' and c.relkind in ('r','p','v','m') order by 1",
     )
     .fetch_all(&b.dono)
