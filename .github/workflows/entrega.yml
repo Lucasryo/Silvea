@@ -25,7 +25,7 @@ jobs:
       contents: read
       packages: write
     env:
-      IMAGEM: ghcr.io/${{ github.repository_owner }}/silvea
+      DONO: ${{ github.repository_owner }}
       COMMIT: ${{ github.event.workflow_run.head_sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -41,6 +41,9 @@ jobs:
       - name: Etiquetas
         id: etiquetas
         run: |
+          # Endereço de imagem só aceita letra minúscula, e o nome do dono pode ter maiúscula.
+          IMAGEM="ghcr.io/${DONO,,}/silvea"
+          echo "IMAGEM=$IMAGEM" >> "$GITHUB_ENV"
           {
             # Dois CIs podem terminar fora de ordem: a etiqueta `main` só anda para o commit mais novo.
             ultimo=$(git ls-remote origin refs/heads/main | cut -f1)
