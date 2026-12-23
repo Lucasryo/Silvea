@@ -291,4 +291,13 @@
       transform: translateY(100%);
     }
   }
+  /* No bolso pequeno, o recado do pé fica em cima do botão, na largura toda. */
+  @media (max-width: 360px) {
+    footer {
+      flex-wrap: wrap;
+    }
+    footer > :global(:is(.miudo, .erro).cresce:not(:empty)) {
+      flex-basis: 100%;
+    }
+  }
 </style>

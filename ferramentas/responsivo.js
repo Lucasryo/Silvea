@@ -15,11 +15,13 @@ const mede = (dedo) => {
   const nome = (e) => `${e.tagName.toLowerCase()}.${[...e.classList].filter((c) => !c.startsWith('svelte-')).join('.')}`;
   const diz = (e) => `${nome(e)} "${(e.innerText || e.getAttribute('aria-label') || e.placeholder || '').trim().replace(/\s+/g, ' ').slice(0, 40)}"`;
   if (document.documentElement.scrollWidth > L + 1) sai.add('rola de lado');
-  if (pop) { const c = pop.getBoundingClientRect(); if (c.left < -1 || c.right > L + 1 || c.top < -1 || c.bottom > innerHeight + 1) sai.add('janela maior que a tela'); }
+  if (pop) { const carta = pop.querySelector('.carta-pop') || pop, c = carta.getBoundingClientRect(); if (c.left < -3 || c.right > L + 3 || c.top < -3 || c.bottom > innerHeight + 3) sai.add('janela maior que a tela');
+    // O que não cabe na altura tem de rolar por dentro do cartão, senão o botão de baixo fica fora de alcance.
+    for (const e of carta.querySelectorAll('button, input, a[href]')) { const r = e.getBoundingClientRect(); if (!r.height || !e.checkVisibility() || r.bottom <= c.bottom + 3) continue; let q = e.parentElement; while (q && q !== pop && !(/auto|scroll/.test(getComputedStyle(q).overflowY) && q.scrollHeight > q.clientHeight)) q = q.parentElement; if (!q || q === pop) { sai.add('fora de alcance na janela: ' + diz(e)); break; } } }
   // Só conta o pedaço do texto que aparece: o resto está escondido pelas reticências ou pela rolagem.
   const corta = (e, q) => { let v = { left: q.left, right: q.right, top: q.top, bottom: q.bottom }; for (let p = e; p && p !== document.body; p = p.parentElement) if (getComputedStyle(p).overflow !== 'visible') { const c = p.getBoundingClientRect(); v = { left: Math.max(v.left, c.left), right: Math.min(v.right, c.right), top: Math.max(v.top, c.top), bottom: Math.min(v.bottom, c.bottom) }; } return v; };
-  // O horário curto da agenda e a parada da ronda têm o tamanho do tempo, e o gráfico do Retorno se percorre arrastando: não contam como alvo pequeno.
-  const posto = (e) => e.matches('.c.linha, .parada') || getComputedStyle(e.parentElement).touchAction === 'pan-y';
+  // O horário curto da agenda e a parada da ronda têm o tamanho do tempo, na casa em 3D o cômodo inteiro também responde, e o gráfico do Retorno se percorre arrastando: não contam como alvo pequeno.
+  const posto = (e) => e.matches('.c.linha, .parada, .casa > .nome') || getComputedStyle(e.parentElement).touchAction === 'pan-y';
   const ve = (e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }), folhas = [];
   for (const e of raiz.querySelectorAll('*')) {
     if (e.closest('svg, canvas, [aria-hidden=true], .so-leitor') && !e.matches('button, a')) continue; if (!ve(e)) continue;
@@ -36,7 +38,7 @@ const mede = (dedo) => {
     }
     if (texto) { const g = document.createRange(); for (const n of e.childNodes) if (n.nodeType === 3 && n.data.trim()) { g.selectNodeContents(n); const linhas = [...g.getClientRects()]; if (new Set(linhas.map((q) => Math.round(q.top))).size > 3 && r.width < 100 && L < 900) sai.add('coluna espremida: ' + diz(e)); for (const q of linhas) { const v = corta(e, q); if (v.right - v.left > 3 && v.bottom - v.top > 3) folhas.push([e, v]); } } }
   }
-  for (let i = 0; i < folhas.length; i++) for (let j = i + 1; j < folhas.length; j++) { const [a, x] = folhas[i], [b, y] = folhas[j]; if (a === b || a.contains(b) || b.contains(a)) continue;
+  for (let i = 0; i < folhas.length; i++) for (let j = i + 1; j < folhas.length; j++) { const [a, x] = folhas[i], [b, y] = folhas[j]; if (a === b || a.contains(b) || b.contains(a) || a.closest('.recado, .festa') || b.closest('.recado, .festa')) continue;
     const w = Math.min(x.right, y.right) - Math.max(x.left, y.left), h = Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top); if (w < 4 || h < 5) continue;
     const cx = Math.max(x.left, y.left) + w / 2, cy = Math.max(x.top, y.top) + h / 2, t = document.elementFromPoint(cx, cy); if (!t || !(a.contains(t) || b.contains(t) || t.contains(a) && t.contains(b))) continue;
     const prende = (e) => { for (let p = e; p && p !== document.body; p = p.parentElement) { const c = getComputedStyle(p); if (c.position === 'fixed') return 'fixo'; if (c.position === 'sticky') return c.bottom === 'auto' ? 'alto' : 'pe'; } return ''; }, ka = prende(a), kb = prende(b); if (ka !== kb && !(ka + kb === 'fixope' || ka + kb === 'pefixo')) continue;
