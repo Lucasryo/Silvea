@@ -132,6 +132,7 @@
     min-width: 44px;
     padding: 0 8px;
     font: inherit;
+    font-size: max(var(--campo), 1em);
     line-height: inherit;
     white-space: pre-wrap;
     overflow-wrap: anywhere;

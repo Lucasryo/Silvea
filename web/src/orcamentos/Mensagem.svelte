@@ -36,7 +36,7 @@
     border: 1px solid transparent;
     border-radius: var(--r-g) var(--r-g) var(--r-g) 4px;
     background: var(--suave);
-    font-size: 14px;
+    font-size: max(var(--campo), 14px);
     line-height: 1.5;
     resize: vertical;
     animation: sobe 320ms var(--curva);

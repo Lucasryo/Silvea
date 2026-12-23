@@ -47,7 +47,7 @@
     outline: 0;
     background: none;
     text-align: center;
-    font-size: 15px;
+    font-size: max(var(--campo), 15px);
     font-weight: 600;
     font-variant-numeric: tabular-nums;
   }

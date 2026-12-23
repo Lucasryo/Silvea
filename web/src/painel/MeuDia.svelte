@@ -229,4 +229,28 @@
       width: 100%;
     }
   }
+  /* Celular estreito: a linha de baixo usa a largura toda, em vez de virar uma coluna de uma palavra. */
+  @media (max-width: 380px) {
+    li:not(.primeira) {
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      gap: 0 10px;
+    }
+    li:not(.primeira) > :global(.rosto) {
+      display: none;
+    }
+    li:not(.primeira) .cresce {
+      display: contents;
+    }
+    li:not(.primeira) b {
+      grid-area: 1 / 2;
+      min-width: 0;
+    }
+    li:not(.primeira) small {
+      grid-column: 2 / -1;
+    }
+    li:not(.primeira) .bt {
+      grid-area: 1 / 3;
+    }
+  }
 </style>

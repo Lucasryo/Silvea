@@ -128,7 +128,7 @@
   .titulo {
     flex: 1;
     min-width: 0;
-    font-size: 15px;
+    font-size: max(var(--campo), 15px);
     font-weight: 600;
   }
   input:not([data-q]),
@@ -264,18 +264,15 @@
   .acesa .cab {
     background: var(--suave);
   }
-  @media (max-width: 760px) {
+  @container refeicoes (max-width: 860px) {
     tbody {
       display: block;
     }
     tr {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) auto auto;
+      grid-template-columns: minmax(0, 1fr) 236px 84px 124px;
       align-items: center;
       height: auto;
-    }
-    .hora {
-      width: 70px;
     }
     .cab,
     .pe {
@@ -284,21 +281,20 @@
     .cab {
       min-height: 48px;
     }
+    .cab th {
+      grid-column: 1 / 3;
+    }
     .g,
     .n {
       display: none;
     }
     .item {
       height: auto;
-      padding: 8px 0;
+      padding: 6px 0;
       border-top: 1px solid var(--linha);
     }
     .item > * {
       border: 0;
-    }
-    .item th {
-      grid-column: 1 / -1;
-      padding-left: 6px;
     }
     .item .k::after,
     .cab .k::after {
@@ -307,23 +303,43 @@
       font-size: 12.5px;
       font-weight: 400;
     }
-    .dupla input,
-    .dupla select,
-    .quem input {
-      height: 44px;
-      font-size: 16px;
-    }
     .pe {
-      grid-template-columns: minmax(0, 1fr);
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       border-top: 1px solid var(--linha);
     }
     .pe > * {
       border: 0;
     }
+  }
+  @container refeicoes (max-width: 600px) {
+    tr {
+      grid-template-columns: minmax(0, 1fr) auto auto;
+    }
+    .cab th {
+      grid-column: auto;
+    }
+    .hora {
+      width: 70px;
+    }
+    .item {
+      padding: 8px 0;
+    }
+    .item th {
+      grid-column: 1 / -1;
+      padding-left: 6px;
+    }
+    .pe {
+      grid-template-columns: minmax(0, 1fr);
+    }
     .pe td:first-child {
       padding-left: 0;
     }
-    .nota {
+  }
+  @media (pointer: coarse) {
+    .dupla input,
+    .dupla select,
+    .quem input,
+    input.nota {
       height: 44px;
       font-size: 16px;
     }

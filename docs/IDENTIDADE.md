@@ -35,6 +35,7 @@ A regra de cima: **limpo primeiro**. Branco, preto e cinza fazem a tela. A cor d
 ## Medidas
 - Inter, 14 px no corpo e 13 no apoio. Título da tela 21. Números com a mesma largura.
 - Raio: `--r-p` 7, `--r` 9, `--r-g` 14. Alvo `--alvo` 34 no mouse e 44 no dedo, sozinho. Botão `.bt`, principal `.bt.tinta`.
+- Tamanhos: de 320 px a 1440, em pé e deitado. O que gruda no pé da tela para em `var(--menu)`, acima do menu de baixo. Campo usa letra de no mínimo `var(--campo)`, 16 no dedo, para o iPhone não dar zoom. Peça que mora em mais de um lugar olha o próprio espaço (`container-type`), não a tela. Prova: `ferramentas/responsivo.js`.
 - Espaço de 4 em 4. Dentro 12 a 16, entre blocos 16, borda da página 20 por 24.
 - Uma linha separa; sombra só no que flutua.
 - Foco de teclado em tinta. Campo em uso: borda em tinta e halo âmbar.

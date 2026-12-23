@@ -44,6 +44,13 @@
     p += ` H${e.degraus.length * L}`;
     return { linha: p, area: `${p} V100 Z` };
   });
+  /** No dedo, 31 dias não cabem num toque certo: correr o dedo pelo desenho passa de dia em dia. */
+  function corre(ev: PointerEvent & { currentTarget: HTMLElement }): void {
+    if (ev.pointerType !== 'touch') return;
+    const c = ev.currentTarget.getBoundingClientRect();
+    const i = Math.floor(((ev.clientX - c.left) / c.width) * dias.length);
+    if (e?.degraus[i]?.casos.length) dia = i;
+  }
   const y = (v: number): number => 100 - (v / teto) * 100;
   const abre = (c: Caso): void => rota.vai(c.orcamento_id && sessao.pode('VenderPacote') ? `/orcamentos/${c.orcamento_id}` : c.paciente_id ? `/pacientes/${c.paciente_id}` : `/agenda?dia=${partes(c.quando, sessao.fuso).dia}`);
 </script>
@@ -64,10 +71,10 @@
           {#if temValor}
             <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="area" d={traco.area} /><path class="linha-soma" d={traco.linha} /></svg>
             {#if d.mensalidade}<p class={['mensal', { longe: e.pagou >= 0 && e.pagou < dias.length / 2 }]} style:top="calc({y(d.mensalidade)} * var(--alto) / 100)"><span><span class={{ 'larga-so': e.pagou >= 0 }}>Mensalidade</span><span class="larga-so">{' da Silvea'}</span><span class={{ 'larga-so': e.pagou >= 0 }}>{', '}</span>{reais(d.mensalidade)}</span></p>{/if}
-            {#if e.pagou >= 0}<p class="pagou" style:left="{((e.pagou + 0.5) / dias.length) * 100}%" style:top="calc({y(e.degraus[e.pagou]!.soma)} * var(--alto) / 100)"><i></i><span class={{ vira: e.pagou > dias.length * 0.6 }}>Pagou o mês no dia {Number(dias[e.pagou]!.slice(8))}</span></p>{/if}
+            {#if e.pagou >= 0}{const lado = $derived(((e.pagou + 0.5) / dias.length) * 100)}<p class="pagou" style:left="{lado}%" style:top="calc({y(e.degraus[e.pagou]!.soma)} * var(--alto) / 100)"><i></i><span style:translate="-{lado}% 0">Pagou o mês no dia {Number(dias[e.pagou]!.slice(8))}</span></p>{/if}
           {/if}
         {/key}
-        <div class="dias">
+        <div class="dias" role="group" aria-label="Dias do mês" onpointermove={corre}>
           {#each dias as dd, i (dd)}
             {const g = $derived(e.degraus[i])}
             <button class={{ vez: dia === i, futuro: !g, apaga: dia !== null && dia !== i }} disabled={!g?.casos.length} aria-pressed={dia === i} aria-label="Dia {i + 1}, {g?.casos.length ? plural(g.casos.length, 'pessoa', 'pessoas') : 'ninguém'}" onclick={() => (dia = dia === i ? null : i)}>
@@ -211,8 +218,8 @@
   }
   .pagou span {
     position: absolute;
-    left: 14px;
-    top: -34px;
+    left: 0;
+    top: -42px;
     padding: 4px 10px;
     border-radius: var(--r);
     background: var(--tinta);
@@ -221,12 +228,9 @@
     font-weight: 550;
     white-space: nowrap;
   }
-  .pagou .vira {
-    right: 14px;
-    left: auto;
-  }
   .dias {
     position: relative;
+    touch-action: pan-y;
     display: grid;
     grid-template-columns: repeat(var(--n), minmax(0, 1fr));
     padding-top: calc(var(--alto) - 62px);

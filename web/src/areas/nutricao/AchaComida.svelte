@@ -184,11 +184,13 @@
     padding: 8px 10px;
     color: var(--tinta-2);
   }
-  @media (max-width: 760px) {
+  @media (pointer: coarse) {
     input {
       height: 44px;
       font-size: 16px;
     }
+  }
+  @media (max-width: 760px) {
     .lista {
       width: 100%;
     }

@@ -209,7 +209,7 @@
     border: 0;
     outline: 0;
     background: none;
-    font-size: 15px;
+    font-size: max(var(--campo), 15px);
   }
   .leu {
     margin-top: -6px;
@@ -422,6 +422,31 @@
     }
     tbody th {
       padding-right: 8px;
+    }
+  }
+  /* No bolso o nome fica em cima e os sete dias usam a largura toda. */
+  @media (max-width: 480px) {
+    table,
+    thead,
+    tbody {
+      display: block;
+    }
+    tr {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+    }
+    thead th:first-child {
+      display: none;
+    }
+    tbody tr {
+      padding-bottom: 6px;
+    }
+    tbody th {
+      grid-column: 1 / -1;
+      padding: 8px 0 2px;
+    }
+    td {
+      width: auto;
     }
   }
 </style>

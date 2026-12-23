@@ -109,7 +109,7 @@
     <tbody>
       {#each fonte.dado.itens as c (c.id)}
         <tr><td><b>{c.nome}</b><small>{c.preparada_em ? `Preparada em ${diaCurto(partes(c.preparada_em, sessao.fuso).dia)}` : `Criada em ${diaCurto(partes(c.criada_em, sessao.fuso).dia)}`}</small></td>
-          <td>{paraQuem(c)}</td><td><span class={['etiqueta', { atencao: c.situacao === 'preparada', feito: c.situacao === 'encerrada' }]}>{situacao[c.situacao]}</span></td>
+          <td class="quem">{paraQuem(c)}</td><td><span class={['etiqueta', { atencao: c.situacao === 'preparada', feito: c.situacao === 'encerrada' }]}>{situacao[c.situacao]}</span></td>
           <td class="n">{c.enviadas}{c.na_fila ? ` de ${c.enviadas + c.na_fila}` : ''}</td><td class="n"><b>{c.marcaram || (c.enviadas ? 0 : '')}</b></td>
           <td class="acao">{#if c.situacao === 'rascunho'}<button class="bt" onclick={(e) => abre(c, origemDe(e))}>Continuar</button>{:else if c.situacao === 'preparada' && c.na_fila}<button class="bt solto" onclick={() => recolhe(c)}>Recolher</button>{/if}</td></tr>
       {/each}
@@ -149,6 +149,9 @@
     display: block;
     color: var(--tinta-2);
     font-size: 12.5px;
+  }
+  .quem {
+    min-width: 150px;
   }
   .n {
     text-align: right;

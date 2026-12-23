@@ -84,4 +84,10 @@
       font-size: 12.5px;
     }
   }
+  @media (pointer: coarse) {
+    .recebe button {
+      margin-block: -12px;
+      padding-block: 12px;
+    }
+  }
 </style>

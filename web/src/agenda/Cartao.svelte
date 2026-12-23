@@ -48,7 +48,7 @@
   {#if c.situacao === 'atendimento'}<i></i>{/if}
   {#key c.situacao}<span class="muda"></span>{/key}
   <span class="a"><b class="corta">{c.paciente.nome}{#if dono}<span class="dono">{dono}</span>{/if}</b><small class="corta">{#if dele?.cor && !(largo && alt > 24)}<u></u>{/if}{c.situacao === 'atendimento' && !linha ? texto : atraso && !largo ? `${h}, atrasa ${atraso} min` : largo || !linha ? `${h}, ${texto}` : h}</small></span>
-  {#if largo && alt > 24}<span class="t">{#if atraso}<em class="tarde">Atrasa {atraso} min</em>{:else if c.encaixe}<em>Encaixe</em>{:else if sozinho}<em title="Marcou pelo celular">Pelo celular</em>{/if}{#if dele?.cor}<u></u>{/if}{tipo}{#if vez}<b class="vez">{vez}</b>{/if}</span>{/if}
+  {#if largo && alt > 24}<span class="t">{#if atraso}<em class="tarde">Atrasa {atraso} min</em>{:else if c.encaixe}<em>Encaixe</em>{:else if sozinho}<em title="Marcou pelo celular">Pelo celular</em>{/if}{#if dele?.cor}<u></u>{/if}<span class="corta">{tipo}</span>{#if vez}<b class="vez">{vez}</b>{/if}</span>{/if}
 </button>
 
 <style>
@@ -62,7 +62,8 @@
     color: inherit;
   }
   .vez {
-    margin-left: 7px;
+    flex: none;
+    margin-left: 1px;
     color: var(--tinta);
     font-weight: 600;
   }
@@ -137,6 +138,8 @@
   .t {
     position: relative;
     display: flex;
+    min-width: 0;
+    max-width: 60%;
     align-items: center;
     gap: 6px;
     height: 19px;

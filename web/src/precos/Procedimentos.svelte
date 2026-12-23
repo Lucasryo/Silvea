@@ -200,4 +200,15 @@
       width: 104px;
     }
   }
+  @media (max-width: 360px) {
+    .nome {
+      min-width: 0;
+      padding: 0 4px;
+      overflow-wrap: anywhere;
+    }
+    .preco {
+      width: 84px;
+      padding: 0 4px;
+    }
+  }
 </style>

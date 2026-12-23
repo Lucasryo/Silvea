@@ -88,6 +88,7 @@
   .um small {
     display: block;
     margin: 0;
+    white-space: normal;
   }
   small {
     margin-left: 6px;

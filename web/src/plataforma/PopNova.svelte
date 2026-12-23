@@ -144,6 +144,7 @@
     outline: 0;
     background: none;
     font: inherit;
+    font-size: max(var(--campo), 1em);
   }
   .juntos small {
     padding: 0 12px 0 2px;

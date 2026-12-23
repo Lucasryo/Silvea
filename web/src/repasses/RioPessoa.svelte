@@ -105,7 +105,8 @@
   .cima {
     display: flex;
     justify-content: space-between;
-    gap: 8px;
+    flex-wrap: wrap;
+    gap: 0 8px;
     font-size: 13.5px;
     white-space: nowrap;
   }
@@ -150,6 +151,11 @@
     }
     .valor small {
       display: none;
+    }
+  }
+  @media (max-width: 340px) {
+    strong {
+      font-size: 18px;
     }
   }
 </style>

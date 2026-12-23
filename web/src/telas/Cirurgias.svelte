@@ -165,4 +165,7 @@
     border: 1px dashed var(--linha-forte);
     border-radius: var(--r-g);
   }
+  td.um small {
+    white-space: normal;
+  }
 </style>

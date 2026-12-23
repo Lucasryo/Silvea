@@ -19,6 +19,12 @@
     border-radius: 6px;
     text-align: left;
   }
+  @media (pointer: coarse) {
+    .quem {
+      padding-block: 5px;
+      margin-block: -5px;
+    }
+  }
   span {
     min-width: 0;
   }

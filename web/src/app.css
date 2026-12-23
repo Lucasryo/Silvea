@@ -47,13 +47,23 @@
   /* Alvo: compacto no mouse, 44 no dedo. */
   --alvo: 34px;
   --alvo-g: 40px;
+  /* Quanto o menu de baixo ocupa: o que gruda no pé da tela para em cima dele. */
+  --menu: 0px;
+  /* Letra mínima de um campo. No dedo é 16: abaixo disso o iPhone dá zoom na página ao tocar. */
+  --campo: 0px;
   --sombra-p: 0 1px 2px rgb(20 20 22 / 0.06);
   --sombra: 0 1px 2px rgb(20 20 22 / 0.05), 0 12px 32px -10px rgb(20 20 22 / 0.18);
   --sombra-alta: 0 2px 4px rgb(20 20 22 / 0.05), 0 28px 64px -18px rgb(20 20 22 / 0.3);
   color-scheme: light;
 }
+@media (max-width: 900px) {
+  :root:has(nav.barra) {
+    --menu: calc(56px + env(safe-area-inset-bottom));
+  }
+}
 @media (pointer: coarse) {
   :root {
+    --campo: 16px;
     --alvo: 44px;
     --alvo-g: 48px;
   }
@@ -126,6 +136,11 @@ select {
   font: inherit;
   color: inherit;
   letter-spacing: inherit;
+}
+input,
+textarea,
+select {
+  font-size: max(var(--campo), 1em);
 }
 button {
   background: none;
@@ -309,6 +324,14 @@ svg {
 @media (pointer: coarse) {
   .entrada {
     font-size: 16px;
+  }
+}
+/* Nome que abre a ficha, dentro da linha: cresce para o dedo sem empurrar nada. */
+@media (pointer: coarse) {
+  :is(td, li, article) :is(a, button):is(.nome, .titulo):not(.cresce),
+  h1 > .titulo {
+    padding-block: 12px;
+    margin-block: -12px;
   }
 }
 /* Botão miúdo no meio de outros, e telefone que liga: por fora continua miúdo, para tocar tem o tamanho de sempre. */
@@ -601,6 +624,12 @@ button.carta:hover:not(:disabled) {
   }
   h1 {
     font-size: 19px;
+  }
+}
+/* Celular deitado: sobra pouca altura, e o que gruda come a tela e esconde o próprio fim. Só o cabeçalho e o menu ficam. */
+@media (max-height: 560px) {
+  main :is(aside, .preso, .topo, .lado, footer):not(dialog *) {
+    position: static !important;
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -142,6 +142,11 @@
     margin-left: -13px;
     transition: left 600ms var(--curva);
   }
+  @media (pointer: coarse) {
+    .parada {
+      height: 44px;
+    }
+  }
   .parada i {
     position: absolute;
     bottom: 11px;

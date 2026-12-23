@@ -100,7 +100,7 @@
   {#if parte === 'campanhas' || !temQuadro}
     <Campanhas />
   {:else if parte === 'origens'}
-    <div class="linha larga"><p class="apoio">Cada faixa afina de quem falou para quem marcou e quem veio.</p>
+    <div class="linha larga quebra"><p class="apoio">Cada faixa afina de quem falou para quem marcou e quem veio.</p>
       <span class="linha">{#each [30, 90, 180] as d (d)}<button class={['bt', { solto: dias !== d }]} aria-pressed={dias === d} onclick={() => (dias = d)}>{d} dias</button>{/each}</span></div>
     {#if origens.erro}<p class="erro" role="alert">{origens.erro} <button class="bt link" onclick={origens.busca}>Tentar de novo</button></p>{/if}
     {#if origens.dado}{#if origens.dado.itens.some((o) => o.contatos)}<Caminho itens={origens.dado.itens} onorigem={(o, de) => (pop = { q: 'origem', o, de })} />{:else}<Vazio titulo="Ninguém falou com a clínica neste período" texto="Registre quem liga ou manda mensagem, com a origem, e a conta aparece aqui." />{/if}{/if}

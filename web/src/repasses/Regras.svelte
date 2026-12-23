@@ -39,7 +39,7 @@
               <td class="num dois">{emPalavras(r)}</td>
               <td class="acao quatro">{#if !r.ate}<button class="bt solto" aria-label="Encerrar: {nome(r)}" onclick={(e) => onencerra(r, origemDe(e))}>Encerrar</button>{:else}<span class="etiqueta">Acaba {diaCurto(r.ate)}</span>{/if}</td>
             </tr>
-          {:else}<tr><td colspan="4" class="um apagado">Nenhuma regra. Os atendimentos ficam sem repasse até alguém criar.</td></tr>{/each}
+          {:else}<tr><td colspan="4" class="um apagado vazio">Nenhuma regra. Os atendimentos ficam sem repasse até alguém criar.</td></tr>{/each}
         {/each}
       {/snippet}
     </Tabela>
@@ -96,6 +96,9 @@
 
   .nome {
     font-weight: 500;
+  }
+  td.um.vazio {
+    white-space: normal;
   }
   em {
     margin-left: 8px;

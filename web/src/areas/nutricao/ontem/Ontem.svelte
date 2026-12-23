@@ -254,7 +254,7 @@
     outline: 0;
     background: none;
     font: inherit;
-    font-size: 15.5px;
+    font-size: max(var(--campo), 15.5px);
     line-height: 1.6;
     resize: vertical;
   }

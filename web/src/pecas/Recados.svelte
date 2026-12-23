@@ -88,7 +88,7 @@
   }
   /* Com linhas marcadas, a barra delas ocupa o pé: o recado sobe, e os dois se leem. */
   :global(body:has(.lote[role='toolbar'])) .recado:not(:global(.alto)) {
-    bottom: 88px;
+    bottom: calc(88px + var(--menu));
   }
   /* No celular, a barra de baixo é o caminho de saída: o recado fica acima dela. */
   @media (max-width: 900px) {
@@ -99,7 +99,7 @@
   /* Na consulta, o pé tem Receita, Documento e Encerrar: o recado fica acima deles. */
   @media (min-width: 761px) {
     :global(body:has(footer.pe)) .recado:not(:global(.alto)) {
-      bottom: 76px;
+      bottom: calc(76px + var(--menu));
     }
   }
   @media (max-width: 760px) {

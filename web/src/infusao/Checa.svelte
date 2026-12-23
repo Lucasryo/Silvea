@@ -342,7 +342,7 @@
   }
   footer {
     position: sticky;
-    bottom: 16px;
+    bottom: calc(16px + var(--menu));
     z-index: 2;
     display: flex;
     flex-wrap: wrap;

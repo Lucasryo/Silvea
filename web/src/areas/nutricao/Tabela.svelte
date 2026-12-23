@@ -18,12 +18,12 @@
   }
 </script>
 
-<table>
+<div class="caixa"><table>
   <caption class="so-leitor">Refeições do dia</caption>
   <colgroup><col /><col class="cq" /><col class="cg" /><col class="cn" /><col class="cn" /><col class="cn" /><col class="cn" /><col class="ca" /></colgroup>
   <thead><tr><th scope="col">Comida</th><th scope="col">Quanto</th><th scope="col" class="num">Peso</th><th scope="col" class="num">kcal</th><th scope="col" class="num">Prot.</th><th scope="col" class="num">Carb.</th><th scope="col" class="num">Gord.</th><th><span class="so-leitor">Ações</span></th></tr></thead>
   {#each m.refeicoes as r (r.id)}<Refeicao {m} {r} {vez} {onvez} {ontrocas} onmedida={(q, i, de) => (pop = { q: 'medida', r: q, i, de })} onreceita={(x, n, q, de) => (pop = { q: 'receita', id: x, nome: n, r: q, de })} onalimento={(n, q, de) => (pop = { q: 'alimento', nome: n, r: q, de })} />{/each}
-</table>
+</table></div>
 
 {#if pop}
   {const de = $derived(pop.de)}
@@ -33,6 +33,10 @@
 {/if}
 
 <style>
+  /* A tabela olha para o próprio espaço, não para a tela: dentro da consulta ela tem bem menos. */
+  .caixa {
+    container: refeicoes / inline-size;
+  }
   table {
     width: 100%;
     border-collapse: collapse;
@@ -64,7 +68,7 @@
   thead .num {
     text-align: right;
   }
-  @media (max-width: 760px) {
+  @container refeicoes (max-width: 860px) {
     table,
     thead {
       display: block;

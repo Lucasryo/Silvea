@@ -227,7 +227,7 @@
     border: 0;
     outline: 0;
     background: none;
-    font-size: 15px;
+    font-size: max(var(--campo), 15px);
   }
   .leu {
     padding: 6px 0 0 14px;

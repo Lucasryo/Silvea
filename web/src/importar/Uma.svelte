@@ -289,7 +289,7 @@
   }
   footer {
     position: sticky;
-    bottom: 16px;
+    bottom: calc(16px + var(--menu));
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -346,9 +346,6 @@
     }
     dl {
       padding-left: 0;
-    }
-    footer {
-      bottom: 84px;
     }
   }
 </style>

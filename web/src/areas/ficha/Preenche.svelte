@@ -501,4 +501,13 @@
       grid-template-columns: repeat(6, 1fr);
     }
   }
+  @container (max-width: 330px) {
+    .item:not(.lado, .opc) {
+      grid-template-columns: minmax(0, 1fr) 100px;
+      padding: 7px 0;
+    }
+    .item > .nome {
+      grid-column: 1 / -1;
+    }
+  }
 </style>

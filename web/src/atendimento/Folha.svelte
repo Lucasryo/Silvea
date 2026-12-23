@@ -729,7 +729,7 @@
   }
   .pe {
     position: sticky;
-    bottom: 0;
+    bottom: var(--menu);
     z-index: 4;
     display: flex;
     flex-wrap: wrap;

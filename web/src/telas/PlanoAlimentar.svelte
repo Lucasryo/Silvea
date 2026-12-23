@@ -105,7 +105,7 @@
   }
   .abre {
     flex: 1;
-    min-height: 34px;
+    min-height: var(--alvo);
     text-align: left;
   }
   .abre:hover b {

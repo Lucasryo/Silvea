@@ -162,6 +162,7 @@
     border-radius: var(--r-p);
     background: none;
     font: inherit;
+    font-size: max(var(--campo), 1em);
     letter-spacing: inherit;
   }
   header input:hover {

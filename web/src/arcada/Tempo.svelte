@@ -123,6 +123,12 @@
     color: var(--link);
     font-weight: 600;
   }
+  @media (pointer: coarse) {
+    li button {
+      margin: -2px -10px -14px;
+      padding: 2px 10px 14px;
+    }
+  }
   @media (max-width: 600px) {
     .tempo {
       gap: 12px;

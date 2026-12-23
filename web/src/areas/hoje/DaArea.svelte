@@ -152,7 +152,13 @@
     font-weight: 400;
     letter-spacing: 0;
   }
+  @media (max-width: 420px) {
+    h2 small {
+      white-space: normal;
+    }
+  }
   header .bt {
+    flex: none;
     color: var(--tinta-2);
     font-weight: 500;
     white-space: nowrap;

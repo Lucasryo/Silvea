@@ -129,4 +129,17 @@
       left: 102px;
     }
   }
+  @media (max-width: 360px) {
+    li {
+      grid-template-columns: 92px minmax(0, 1fr);
+    }
+    li > :global(.bt) {
+      grid-column: 2;
+      justify-self: start;
+      margin-top: 6px;
+    }
+    li > :global(.bt.solto) {
+      margin: 0 0 0 -10px;
+    }
+  }
 </style>

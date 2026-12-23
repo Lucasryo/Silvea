@@ -124,7 +124,7 @@
     border: 0;
     outline: 0;
     background: none;
-    font-size: 15px;
+    font-size: max(var(--campo), 15px);
     line-height: 1.6;
     resize: vertical;
   }
