@@ -614,6 +614,12 @@
       font-size: 11px;
     }
   }
+  /* Com o teclado aberto sobra meia tela: quem escreve fica com ela inteira. */
+  @media (max-width: 900px) and (max-height: 600px) {
+    :global(body:has(textarea:focus, input:focus:not([type='checkbox'], [type='radio'], [type='range']))) .barra {
+      display: none;
+    }
+  }
   @media print {
     .moldura,
     main {

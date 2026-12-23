@@ -21,8 +21,9 @@ sdkmanager --install emulator platform-tools "$imagem" >/dev/null
 echo no | avdmanager --silent create avd --force -n silvea -k "$imagem" -d pixel_7
 
 passo liga
+# Com swiftshader, o emulador 37 cai (falha dele) quando uma tela desenha em 3D.
 # O celular fala português e mora no fuso das clínicas de exemplo.
-emulator -avd silvea -change-locale pt-BR -timezone "${FUSO:-America/Sao_Paulo}" -no-window -no-audio -no-boot-anim -no-snapshot -gpu "${GPU:-swiftshader_indirect}" -camera-back emulated -memory 4096 -cores 3 >"$saida/celular.log" 2>&1 &
+emulator -avd silvea -change-locale pt-BR -timezone "${FUSO:-America/Sao_Paulo}" -no-window -no-audio -no-boot-anim -no-snapshot -gpu "${GPU:-swangle_indirect}" -camera-back emulated -memory 4096 -cores 3 >"$saida/celular.log" 2>&1 &
 celular=$!
 fim() {
   local r=$?

@@ -41,7 +41,10 @@ class CaminhoTeste {
     private fun toca(s: BySelector, espera: Long = 30_000) = acha(s, espera).click()
     /** Num dia curto tudo cabe e não há o que rolar. */
     private fun rolaAte(s: BySelector, para: Direction) {
-        if (celular.wait(Until.hasObject(s), 3_000) != true) acha(By.scrollable(true)).scrollUntil(para, Until.hasObject(s))
+        repeat(8) {
+            if (celular.wait(Until.hasObject(s), 2_000) == true) return
+            celular.findObject(By.scrollable(true))?.scroll(para, 0.7f)
+        }
     }
     private val entrar = By.text("Entrar").clazz("android.widget.Button")
     private val dia = By.textContains("pela frente")
@@ -95,7 +98,8 @@ class CaminhoTeste {
         acha(By.textStartsWith("Ver: "))
         foto("agenda")
         toca(By.textStartsWith("Ver: "))
-        rolaAte(By.text("Imprimir a agenda"), Direction.DOWN)
+        // Logo depois de trocar de tela, um toque pode cair antes de ela responder.
+        if (celular.wait(Until.hasObject(By.text("Imprimir a agenda")), 8_000) != true) toca(By.textStartsWith("Ver: "))
         toca(By.text("Imprimir a agenda"))
         toca(By.text("Abrir, imprimir ou guardar").enabled(true), 60_000)
         acha(By.textContains("folha"), 60_000)
