@@ -52,6 +52,9 @@ class GaleriaTeste {
     }
     private fun foto(nome: String) {
         celular.waitForIdle(1200)
+        // Pop-out aberto tem de caber na tela: escurecer o fundo sem mostrar o cartão já passou uma vez.
+        val fora = pergunta("[...document.querySelectorAll('dialog[open] .carta-pop')].filter((c) => { const r = c.getBoundingClientRect(); return r.height < 60 || r.top < -1 || r.bottom > innerHeight + 1 }).length")
+        if (fora.isNotEmpty() && fora != "0") faltou += "$quem: $nome abriu fora da tela"
         celular.executeShellCommand("screencap -p /data/local/tmp/passos/$quem-%02d-${nome.replace(' ', '-')}.png".format(++n))
     }
 
@@ -100,7 +103,7 @@ class GaleriaTeste {
         campos[1].text = "silvea-exemplo"
         toca(entrar)
         if (atende) { if (espera(By.textContains("pela frente"), 60_000) == null) faltou += "$quem: o dia" }
-        else repeat(40) { if (pergunta("location.pathname") !in listOf("", "/entrar")) return@repeat else Thread.sleep(500) }
+        else (1..40).any { pergunta("location.pathname") !in listOf("", "/entrar") || run { Thread.sleep(500); false } }
         assenta()
     }
 
@@ -161,7 +164,6 @@ class GaleriaTeste {
             foto("usar a digital")
             toca(By.text("Agora não"))
 
-            teste.runOnMainSync { janela() }
             passo(JsonObject(mapOf("foto" to JsonPrimitive("consulta"), "consulta" to JsonPrimitive(true))))
             tocaDentro("Ditar")
             Thread.sleep(1500)
@@ -176,7 +178,7 @@ class GaleriaTeste {
             tocaDentro("Imprimir a agenda")
             assenta()
             foto("imprimir a agenda")
-            repeat(20) { if (tocaDentro("Abrir, imprimir ou guardar")) return@repeat else Thread.sleep(500) }
+            (1..20).any { tocaDentro("Abrir, imprimir ou guardar") || run { Thread.sleep(500); false } }
             espera(By.textContains("folha"), 40_000)
             foto("papel")
             toca(By.text("Imprimir"))

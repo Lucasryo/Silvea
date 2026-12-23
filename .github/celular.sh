@@ -56,10 +56,12 @@ teima() { for _ in 1 2 3 4 5; do "$@" && return; sleep 4; adb wait-for-device; d
 teima adb root
 sleep 3
 adb wait-for-device
-teima adb shell settings put global auto_time_zone 0
-teima adb shell "setprop persist.sys.locale pt-BR; setprop persist.sys.timezone ${FUSO:-America/Sao_Paulo}; setprop sys.boot_completed 0; stop; start"
+teima adb shell "setprop persist.sys.locale pt-BR; setprop sys.boot_completed 0; stop; start"
 espera_ligar
 sleep 5
+teima adb shell settings put global auto_time_zone 0
+teima adb shell cmd alarm set-timezone "${FUSO:-America/Sao_Paulo}"
+adb shell date
 for a in window_animation_scale transition_animation_scale animator_duration_scale; do teima adb shell settings put global $a 0; done
 teima adb shell settings put secure show_ime_with_hard_keyboard 1
 # O servidor de exemplo da máquina aparece dentro do celular no mesmo endereço.
