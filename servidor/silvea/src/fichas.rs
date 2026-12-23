@@ -83,6 +83,18 @@ fn da_clinica(l: &Linha, _: &Nomes) -> Option<String> {
     if l.nasceu {
         return Some("Os dados da clínica voltam a ficar em branco.".into());
     }
+    // O número é de uma pessoa: a frase diz o que volta, não qual é.
+    if l.mudou("cpf") {
+        let so_ele = l.antes.keys().chain(l.depois.keys()).all(|c| c == "cpf" || !l.mudou(c));
+        return Some(
+            if so_ele {
+                "O CPF da clínica volta ao de antes."
+            } else {
+                "O CPF e os outros dados da clínica voltam a ser como eram."
+            }
+            .into(),
+        );
+    }
     sobra(l).then(|| "Os dados da clínica voltam a ser como eram.".into())
 }
 

@@ -75,6 +75,8 @@ const DA_CLINICA: &[Campo] = &[
     c("ibge", "Município", Tipo::Municipio),
     c("responsavel_nome", "Responsável técnico", Tipo::Nome),
     c("responsavel_registro", "Registro do responsável", Tipo::Texto(40)),
+    // De quem atende sem CNPJ. Só fica guardado: não entra em `DO_PAPEL`, e o timbre não o lê.
+    c("cpf", "CPF", Tipo::Cpf),
     // Estes dois moram em `clinicas`, porque o papel já os lê de lá.
     c("cnpj", "CNPJ", Tipo::Cnpj),
     c("cnes", "CNES", Tipo::Cnes),
@@ -325,8 +327,14 @@ const DADOS: &str = "select coalesce(to_jsonb(f), to_jsonb(jsonb_populate_record
      from clinicas c left join clinica_ficha f on f.clinica_id = c.id where c.id = $1";
 
 fn da_clinica(mut f: Value) -> Value {
+    let mut documento =
+        vazios(&f, &["cnpj", "endereco", "telefone", "responsavel_nome", "responsavel_registro"]);
+    // Quem atende com CPF não tem CNPJ a preencher. A nota continua pedindo.
+    if !f["cpf"].is_null() {
+        documento.retain(|c| *c != "cnpj");
+    }
     f["faltam"] = json!({
-        "documento": vazios(&f, &["cnpj", "endereco", "telefone", "responsavel_nome", "responsavel_registro"]),
+        "documento": documento,
         "nota": vazios(&f, &["cnpj", "razao_social", "inscricao_municipal", "cep", "rua", "numero", "bairro", "cidade", "uf", "ibge"]),
     });
     f
@@ -417,9 +425,9 @@ async fn grava_clinica(
         .await?;
     sqlx::query(
         "update clinica_ficha f set (razao_social, inscricao_municipal, telefone, email, cep, rua, numero, complemento, bairro, \
-             cidade, uf, ibge, responsavel_nome, responsavel_registro) = \
+             cidade, uf, ibge, responsavel_nome, responsavel_registro, cpf) = \
            (select r.razao_social, r.inscricao_municipal, r.telefone, r.email, r.cep, r.rua, r.numero, r.complemento, r.bairro, \
-              r.cidade, r.uf, r.ibge, r.responsavel_nome, r.responsavel_registro from jsonb_populate_record(f, $2) r) \
+              r.cidade, r.uf, r.ibge, r.responsavel_nome, r.responsavel_registro, r.cpf from jsonb_populate_record(f, $2) r) \
          where f.clinica_id = $1",
     )
     .bind(s.clinica.id)
@@ -472,6 +480,18 @@ mod testes {
         let p = pronta(json!({ "idade": 58, "cpf": null }));
         assert_eq!((&p["menor"], &p["faltam"]["documento"]), (&json!(false), &json!(["cpf"])));
         assert_eq!(pronta(json!({ "idade": null }))["menor"], false);
+    }
+
+    #[test]
+    fn quem_tem_cpf_nao_deve_cnpj() {
+        let falta = |f: Value| da_clinica(f)["faltam"].clone();
+        let f = falta(json!({ "cpf": "52998224725", "cnpj": null }));
+        assert_eq!(
+            f["documento"],
+            json!(["endereco", "telefone", "responsavel_nome", "responsavel_registro"])
+        );
+        assert_eq!(f["nota"][0], "cnpj", "a nota só sai com CNPJ");
+        assert_eq!(falta(json!({ "cpf": null, "cnpj": null }))["documento"][0], "cnpj");
     }
 
     #[test]

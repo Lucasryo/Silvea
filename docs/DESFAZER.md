@@ -257,7 +257,7 @@ A história é a prova na fiscalização. Leitura de temperatura e lote reprovad
 | Mudar o nome | `usuario.mudou_nome` | Leve | O nome de antes | | |
 | Módulo | `modulo.mudou_modulo` | Leve | Ligado, desligado ou em teste, como antes | O que foi feito com ele | Outro módulo depende: mude aquele antes |
 | Área do profissional | `profissional.mudou_area` | Leve | A área de antes | | |
-| Dados da clínica | `clinica.mudou_dados` | Leve | Nome, endereço, CNPJ, CNES e contato de antes | O papel que já saiu | |
+| Dados da clínica | `clinica.mudou_dados` | Leve | Nome, endereço, CNPJ, CPF, CNES e contato de antes. Do CPF, a prévia diz que volta, sem o número | O papel que já saiu | |
 | Quem atende | `profissional.criou`, `profissional.mudou`, `profissional.desligou`, `profissional.religou` | Leve | O cadastro, a agenda e a ficha de antes | O papel que já saiu | Já há horário marcado: remarque antes |
 | Juntar cadastros | `paciente.juntou_fichas` | Forte | Nada por aqui | Tudo | Sempre: abra os cadastros juntados e separe. Cada coisa volta para quem era |
 | Separar cadastros | `paciente.separou_fichas` | Forte | Nada | Tudo | Sempre: junte de novo |

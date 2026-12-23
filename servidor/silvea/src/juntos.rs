@@ -412,6 +412,53 @@ async fn previa_da_recepcao_nao_conta_o_que_e_de_saude(dono: PgPool) {
     assert!(!v.to_string().to_lowercase().contains("alergia"), "{v}");
 }
 
+/// O CPF de quem atende sem CNPJ só fica guardado: não aparece fora da ficha, não serve à nota, e volta sem dizer o número.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn cpf_da_clinica_so_fica_guardado(dono: PgPool) {
+    use Cargo::{Gerencia, Recepcao};
+    let k = Casa::nova(dono).await;
+    let m = json!({ "versao": 1, "telefone": "11900000100" });
+    k.certo(Gerencia, "PATCH", "/clinica/dados", m).await;
+    let poe = json!({ "versao": 2, "cpf": "529.982.247-25" });
+    k.certo(Gerencia, "PATCH", "/clinica/dados", poe).await;
+    let pos = k.b.passo(0).await;
+
+    let publica = k.b.pede_com("lumiar", None, "GET", &format!("{V}/clinica"), None).await.1;
+    let eu = k.certo(Gerencia, "GET", "/eu", Value::Null).await;
+    let nota = k.certo(Gerencia, "GET", "/notas/configuracao", Value::Null).await;
+    for v in [&publica, &eu, &nota] {
+        assert!(v.is_object() && !v.to_string().contains("52998224725"), "{v}");
+    }
+    assert!(nota["falta"].as_array().unwrap().iter().any(|f| f["o_que"] == "cnpj"), "{nota}");
+
+    let previa = format!("/passos/{pos}/desfazer");
+    let v = k.certo(Gerencia, "GET", &previa, Value::Null).await;
+    assert_eq!(v["volta"], json!(["O CPF da clínica volta ao de antes."]), "{v}");
+    assert!(!v.to_string().contains("52998224725"), "{v}");
+    let v = k.b.pede(0, Recepcao, "GET", &format!("{V}{previa}"), None).await.1;
+    assert!(v["pode"] != json!(true) && !v.to_string().contains("52998224725"), "{v}");
+
+    let cpf = async || k.certo(Gerencia, "GET", "/clinica/dados", Value::Null).await["cpf"].clone();
+    assert_eq!(k.volta(Gerencia, pos, "desfazer").await.0, StatusCode::OK);
+    assert_eq!(cpf().await, Value::Null);
+    assert_eq!(k.volta(Gerencia, pos, "refazer").await.0, StatusCode::OK);
+    assert_eq!(cpf().await, "52998224725");
+
+    // Com o endereço junto, a prévia fala dos dois.
+    let versao = k.certo(Gerencia, "GET", "/clinica/dados", Value::Null).await["versao"].clone();
+    let m =
+        json!({ "versao": versao, "cpf": "", "rua": "Rua das Acácias", "cidade": "São Paulo", "uf": "SP" });
+    k.certo(Gerencia, "PATCH", "/clinica/dados", m).await;
+    let v = k.certo(Gerencia, "GET", &format!("/passos/{}/desfazer", k.b.passo(0).await), Value::Null).await;
+    assert!(
+        v["volta"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("O CPF e os outros dados da clínica voltam a ser como eram.")),
+        "{v}"
+    );
+}
+
 /// A regra que não se discute: com o plano estourado em tudo, a consulta acontece do começo ao fim.
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn plano_no_fim_nao_para_a_consulta(dono: PgPool) {

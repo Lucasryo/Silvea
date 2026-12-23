@@ -24,4 +24,6 @@ it('a medida vem com o quanto mudou, e sem número fica o nome da ficha', () => 
   expect(resumoDaFicha(ficha, av(62.4), av(62.4))).toBe('62,4 kg');
   expect(resumoDaFicha(ficha, av(62.4))).toBe('62,4 kg');
   expect(resumoDaFicha(ficha, av())).toBe('Medidas');
+  const escore = { nome: 'Sinais', partes: [{ nome: '', campos: [{ id: 'escore', nome: 'Escore corporal', curto: 'Escore', unidade: null, casas: 0 }] }], contas: [], linhas: ['peso', 'escore'] } as unknown as Ficha;
+  expect(resumoDaFicha(escore, { valores: { escore: 7 }, contas: {} } as unknown as Avaliacao)).toBe('Escore 7');
 });

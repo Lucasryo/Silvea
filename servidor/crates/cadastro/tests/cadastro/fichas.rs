@@ -210,3 +210,53 @@ async fn dados_da_clinica(dono: PgPool) {
         sqlx::query_scalar("select clinica_id from clinica_ficha").fetch_all(&b.dono).await.unwrap();
     assert_eq!(l, [b.casas[0].id]);
 }
+
+/// Quem atende sozinho com CPF: a ficha fica completa, a nota continua pedindo CNPJ e só a gerência lê.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn clinica_sem_cnpj_usa_o_cpf(dono: PgPool) {
+    let b = banca(dono).await;
+    let manda = |v: i32, cpf: Value| Some(json!({ "versao": v, "cpf": cpf }));
+    for errado in ["529.982.247-24", "111.111.111-11", "5299822472", "ligue"] {
+        assert_eq!(
+            erro(&b, G, "PATCH", "/clinica/dados", manda(1, json!(errado))).await,
+            (S::UNPROCESSABLE_ENTITY, "cpf_invalido".into()),
+            "{errado}"
+        );
+    }
+    let (st, f) = b.pede(0, G, "PATCH", "/clinica/dados", manda(1, json!("529.982.247-25"))).await;
+    assert_eq!((st, &f["cpf"], &f["versao"]), (S::OK, &json!("52998224725"), &json!(2)), "{f}");
+    let tem = |f: &Value, onde: &str| f["faltam"][onde].as_array().unwrap().contains(&json!("cnpj"));
+    assert!(!tem(&f, "documento") && tem(&f, "nota"), "{f}");
+    assert_eq!(f, b.pede(0, G, "GET", "/clinica/dados", None).await.1);
+
+    // Mudar outra coisa, ou o que sai no papel, não apaga nem leva o CPF.
+    let m = json!({ "versao": 2, "nome": "Lumiar", "telefone": "(11) 90000-0100" });
+    let f = b.pede(0, G, "PUT", "/clinica/dados", Some(m)).await.1;
+    assert_eq!((&f["cpf"], &f["versao"]), (&json!("52998224725"), &json!(3)), "{f}");
+    let m = json!({ "versao": 3, "nome": "Lumiar", "cpf": "52998224725" });
+    assert_eq!(erro(&b, G, "PUT", "/clinica/dados", Some(m)).await.1, "pedido_invalido");
+
+    for c in [R, P, E] {
+        assert_eq!(b.pede(0, c, "GET", "/clinica/dados", None).await.0, S::FORBIDDEN);
+        assert_eq!(b.pede(0, c, "PATCH", "/clinica/dados", manda(3, Value::Null)).await.0, S::FORBIDDEN);
+    }
+    // A casa ao lado não vê, e guardar lá não encosta na daqui.
+    let f = b.pede(1, G, "GET", "/clinica/dados", None).await.1;
+    assert!(f["cpf"].is_null() && tem(&f, "documento"), "{f}");
+    let f = b.pede(1, G, "PATCH", "/clinica/dados", manda(1, json!("111.444.777-35"))).await.1;
+    assert_eq!(f["cpf"], "11144477735", "{f}");
+    let f = b.pede(0, G, "GET", "/clinica/dados", None).await.1;
+    assert_eq!(f["cpf"], "52998224725");
+
+    // O histórico diz que mudou, nunca o número.
+    let h: Vec<Value> = sqlx::query_scalar("select detalhe from auditoria where acao = 'mudou_dados'")
+        .fetch_all(&b.dono)
+        .await
+        .unwrap();
+    assert!(h.iter().any(|d| d["campos"] == json!(["cpf"])), "{h:?}");
+    assert!(!json!(h).to_string().contains("52998224725"));
+
+    // Vazio limpa, e o CNPJ volta a faltar.
+    let f = b.pede(0, G, "PATCH", "/clinica/dados", manda(3, json!(""))).await.1;
+    assert!(f["cpf"].is_null() && tem(&f, "documento"), "{f}");
+}

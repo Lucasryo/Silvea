@@ -18,9 +18,11 @@ export function resumoDaFicha(f: Ficha, a: Avaliacao, antes?: Avaliacao): string
     const c = campos.find((x) => x.id === id) ?? f.contas.find((x) => x.id === id);
     const v = a.valores[id] ?? a.contas[id];
     if (!c || typeof v !== 'number') continue;
+    // Sem unidade, o número sozinho não diz de que é: leva o nome junto.
+    const nome = c.unidade ? '' : `${('curto' in c && c.curto) || c.nome} `;
     const casas = c.casas ?? 1, w = antes && (antes.valores[id] ?? antes.contas[id]);
     const d = typeof w === 'number' ? Number((v - w).toFixed(casas)) : 0;
-    return `${escreve(v, casas)}${c.unidade ? (c.unidade === '°' ? '°' : ` ${c.unidade}`) : ''}${d ? `, ${d > 0 ? 'mais' : 'menos'} ${escreve(Math.abs(d), casas)}` : ''}`;
+    return `${nome}${escreve(v, casas)}${c.unidade ? (c.unidade === '°' ? '°' : ` ${c.unidade}`) : ''}${d ? `, ${d > 0 ? 'mais' : 'menos'} ${escreve(Math.abs(d), casas)}` : ''}`;
   }
   return f.nome;
 }
