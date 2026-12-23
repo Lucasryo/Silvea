@@ -95,6 +95,8 @@ struct Resto {
     pagar: Jsonb<Vec<SemPagar>>,
     devolver: Jsonb<Vec<Devolver>>,
     mensagens: i64,
+    /// Clínica que só atende animal: quem espera e quem faltou são animais.
+    so_animal: bool,
 }
 
 #[derive(Deserialize)]
@@ -268,7 +270,8 @@ pub async fn painel(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Pain
                   and o.paciente_id = c.paciente_id and o.tipo_id = c.tipo_id \
                   and o.situacao not in ('cancelado', 'faltou') \
                   and o.inicio >= least(c.inicio, date_trunc('day', now() at time zone $1) at time zone $1)) \
-              order by c.inicio limit 10) x) as devolver"
+              order by c.inicio limit 10) x) as devolver, \
+           coalesce((select areas = '{veterinaria}' from clinica_areas), false) as so_animal"
     ))
     .bind(&s.clinica.fuso)
     .bind(FALTA_MIN)
@@ -339,8 +342,14 @@ fn monta(s: &Sessao, dia: &[DoDia], mut r: Resto) -> Painel {
         faltaram: conta(&["faltou"]),
         texto: String::new(),
     };
-    resumo.texto = resumo_escrito(&resumo, faltam);
-    Painel { frase: manchete(dia, r.hora, r.agora), agora: r.agora, decisoes, na_clinica, resumo }
+    resumo.texto = resumo_escrito(&resumo, faltam, r.so_animal);
+    Painel {
+        frase: manchete(dia, r.hora, r.agora, r.so_animal),
+        agora: r.agora,
+        decisoes,
+        na_clinica,
+        resumo,
+    }
 }
 
 fn fuso(segundos: i32) -> UtcOffset {
@@ -713,11 +722,12 @@ fn extenso(n: usize, um: &str, dois: &str) -> String {
     }
 }
 
-fn resumo_escrito(r: &Resumo, faltam: usize) -> String {
+fn resumo_escrito(r: &Resumo, faltam: usize, animal: bool) -> String {
+    let (um, uns) = if animal { ("animal", "animais") } else { ("paciente", "pacientes") };
     let em = match r.em_atendimento {
         0 => "Ninguém em atendimento agora.".into(),
-        1 => "Um paciente em atendimento.".into(),
-        n => format!("{} pacientes em atendimento.", extenso(n, "", "Dois")),
+        1 => format!("Um {um} em atendimento."),
+        n => format!("{} {uns} em atendimento.", extenso(n, "", "Dois")),
     };
     let espera = match faltam {
         0 => "Nada mais espera por você.".into(),
@@ -727,7 +737,7 @@ fn resumo_escrito(r: &Resumo, faltam: usize) -> String {
     format!("{em} {espera}")
 }
 
-fn manchete(dia: &[DoDia], hora: i32, agora: Hora) -> String {
+fn manchete(dia: &[DoDia], hora: i32, agora: Hora, animal: bool) -> String {
     let turno = match hora {
         0..12 => "Manhã",
         12..18 => "Tarde",
@@ -741,7 +751,9 @@ fn manchete(dia: &[DoDia], hora: i32, agora: Hora) -> String {
         let como = if hora >= 17 { "O dia terminou." } else { "Ninguém mais marcado por enquanto." };
         return match faltaram {
             0 => format!("{como} Todos foram atendidos."),
+            1 if animal => format!("{como} Um animal faltou."),
             1 => format!("{como} Uma pessoa faltou."),
+            n if animal => format!("{como} {n} animais faltaram."),
             n => format!("{como} {n} pessoas faltaram."),
         };
     }
@@ -757,6 +769,7 @@ fn manchete(dia: &[DoDia], hora: i32, agora: Hora) -> String {
             let nome = c.paciente.split_whitespace().next().unwrap_or(&c.paciente);
             format!("{ritmo} {nome} já chegou.")
         }
+        _ if animal => format!("{ritmo} {} animais esperam.", extenso(esperam.len(), "", "Dois")),
         _ => format!("{ritmo} {} pessoas esperam.", extenso(esperam.len(), "", "Duas")),
     }
 }
@@ -791,15 +804,22 @@ mod testes {
     #[test]
     fn manchete_como_na_tela() {
         let dia = [c("Nair Coelho", "atendimento", -5), c("Bruno Lacerda", "chegou", 40)];
-        assert_eq!(manchete(&dia, 10, AGORA), "Manhã no horário. Bruno já chegou.");
+        assert_eq!(manchete(&dia, 10, AGORA, false), "Manhã no horário. Bruno já chegou.");
         let dia = [c("Nair Coelho", "atendimento", -65)];
-        assert_eq!(manchete(&dia, 14, AGORA), "Dra. Marina passou 20 minutos do horário.");
-        assert_eq!(manchete(&[], 10, AGORA), "Ninguém marcado para hoje.");
+        assert_eq!(manchete(&dia, 14, AGORA, false), "Dra. Marina passou 20 minutos do horário.");
+        assert_eq!(manchete(&[], 10, AGORA, false), "Ninguém marcado para hoje.");
         let todos = [c("A", "finalizado", 0)];
-        assert_eq!(manchete(&todos, 18, AGORA), "O dia terminou. Todos foram atendidos.");
-        assert_eq!(manchete(&todos, 8, AGORA), "Ninguém mais marcado por enquanto. Todos foram atendidos.");
+        assert_eq!(manchete(&todos, 18, AGORA, false), "O dia terminou. Todos foram atendidos.");
+        assert_eq!(
+            manchete(&todos, 8, AGORA, false),
+            "Ninguém mais marcado por enquanto. Todos foram atendidos."
+        );
         let um = [c("A", "finalizado", 0), c("B", "faltou", 0)];
-        assert_eq!(manchete(&um, 18, AGORA), "O dia terminou. Uma pessoa faltou.");
+        assert_eq!(manchete(&um, 18, AGORA, false), "O dia terminou. Uma pessoa faltou.");
+        assert_eq!(manchete(&um, 18, AGORA, true), "O dia terminou. Um animal faltou.");
+        let sala = [c("Nina", "chegou", 5), c("Pipoca", "chegou", 40)];
+        assert_eq!(manchete(&sala, 10, AGORA, true), "Manhã no horário. Dois animais esperam.");
+        assert_eq!(manchete(&sala, 10, AGORA, false), "Manhã no horário. Duas pessoas esperam.");
     }
 
     #[test]
@@ -826,9 +846,12 @@ mod testes {
     #[test]
     fn resumo_por_extenso() {
         let r = Resumo { em_atendimento: 2, ..Resumo::default() };
-        assert_eq!(resumo_escrito(&r, 3), "Dois pacientes em atendimento. Três coisas esperam por você.");
         assert_eq!(
-            resumo_escrito(&Resumo::default(), 1),
+            resumo_escrito(&r, 3, false),
+            "Dois pacientes em atendimento. Três coisas esperam por você."
+        );
+        assert_eq!(
+            resumo_escrito(&Resumo::default(), 1, false),
             "Ninguém em atendimento agora. Uma coisa espera por você."
         );
     }
