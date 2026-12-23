@@ -47,14 +47,16 @@ jobs:
           retention-days: 14
 
   celular:
-    name: Num celular simulado (${{ matrix.parte }})
+    name: Num celular simulado (${{ matrix.v }})
     strategy:
       fail-fast: false
       # O caminho roda sempre. As fotos de cada pessoa em cada tipo de clínica, só quando o commit pede.
       matrix:
-        parte: >-
-          ${{ fromJSON(contains(github.event.head_commit.message, '[galeria]')
-          && '["caminho", "@lumiar", "@(aroeira|horta)", "@(ipe|quintal)", "@(vertice|alva)", "aparelho"]' || '["caminho"]') }}
+        include:
+          - { parte: "nico@", v: igual, gpu: swangle_indirect, api: 36 }
+          - { parte: "nico@", v: outromotor, gpu: swiftshader_indirect, api: 36 }
+          - { parte: "nico@", v: outroandroid, gpu: swangle_indirect, api: 35 }
+          - { parte: "nico@", v: camada, gpu: swangle_indirect, api: 36 }
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     services:
@@ -66,7 +68,8 @@ jobs:
           --health-cmd "pg_isready -U silvea_admin -d postgres" --health-interval 2s --health-timeout 3s --health-retries 15
     env:
       CARGO_INCREMENTAL: 0
-      GPU: swangle_indirect
+      GPU: ${{ matrix.gpu }}
+      API: ${{ matrix.api }}
       SILVEA_BANCO: postgres://silvea_admin:dev@localhost/postgres
       SILVEA_COOKIE_SEGURO: "false"
       SILVEA_DOMINIO: localhost
@@ -81,6 +84,10 @@ jobs:
         working-directory: servidor
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with: { workspaces: servidor, cache-on-failure: true }
+      - if: matrix.v == 'camada'
+        run: |
+          sed -i 's/^  svg {$/&\n    will-change: transform;/' web/src/caixa/Rio.svelte
+          grep -A1 '^  svg {' web/src/caixa/Rio.svelte
       - run: npm ci && npm run build
         working-directory: web
       - run: cargo build --locked -p silvea
@@ -104,7 +111,7 @@ jobs:
         timeout-minutes: 28
       # Nome de arquivo guardado não aceita os sinais da parte.
       - if: always()
-        env: { PARTE: "${{ matrix.parte }}" }
+        env: { PARTE: "${{ matrix.v }}" }
         run: echo "NOME=$(tr -cd 'a-z' <<<"$PARTE")" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
