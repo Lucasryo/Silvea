@@ -45,7 +45,12 @@ pub fn codigo_de(segredo: &Value, passos: i64) -> String {
             bits &= (1 << n) - 1;
         }
     }
-    nucleo::fator::codigo_de(&s, time::OffsetDateTime::now_utc().unix_timestamp() + passos * 30)
+    // O código anterior só vale até a virada: em cima dela, ele envelhece antes de o servidor conferir.
+    let agora = || time::OffsetDateTime::now_utc().unix_timestamp();
+    while passos < 0 && agora() % 30 >= 27 {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    nucleo::fator::codigo_de(&s, agora() + passos * 30)
 }
 
 pub struct Pessoa {
