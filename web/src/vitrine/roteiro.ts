@@ -4,7 +4,7 @@ import type { Ponto } from '../corpo/dados';
 export const CLINICAS = ['medica', 'odontologia', 'veterinaria', 'nutricao', 'psicologia', 'fisioterapia', 'fonoaudiologia', 'terapia-ocupacional', 'estetica', 'podologia'] as const;
 export type Clinica = (typeof CLINICAS)[number];
 /** O melhor momento de cada cena, para quem só espia, prefere sem movimento ou não tem placa de vídeo. A imagem parada sai daqui também. */
-export const PARADA: Record<Clinica, number> = { medica: 0.72, odontologia: 1, veterinaria: 0.5, nutricao: 0.6, psicologia: 0.33, fisioterapia: 0.72, fonoaudiologia: 0.6, 'terapia-ocupacional': 1, estetica: 0.86, podologia: 0.51 };
+export const PARADA: Record<Clinica, number> = { medica: 0.72, odontologia: 1, veterinaria: 0.5, nutricao: 0.68, psicologia: 0.33, fisioterapia: 0.72, fonoaudiologia: 0.6, 'terapia-ocupacional': 1, estetica: 0.86, podologia: 0.51 };
 
 export const prende = (x: number, a = 0, b = 1): number => Math.min(b, Math.max(a, x));
 export const suave = (x: number, a = 0, b = 1): number => {
@@ -16,7 +16,12 @@ export const suave = (x: number, a = 0, b = 1): number => {
 export function tempo(t: number): { f: number; u: number; fora: number } {
   const entra = suave(t, 0.02, 0.24);
   const sai = suave(t, 0.84, 0.985);
-  return { f: entra * (1 - sai), u: prende((t - 0.06) / 0.84), fora: suave(t, 0, 0.2) * (1 - suave(t, 0.84, 1)) };
+  return { f: entra * (1 - sai), u: prende((t - 0.06) / 0.84), fora: atravessa(t) };
+}
+/** De uma clínica à outra a gota passa pelo meio sem frear: devagar, parada ali pareceria travada. */
+export function atravessa(t: number): number {
+  const [vem, vai] = [1 - prende(t / 0.2), prende((t - 0.84) / 0.16)];
+  return (1 - vem * vem) * (1 - vai * vai);
 }
 /** O tempo da inércia, pela distância que falta, em telas: devagar a cena desliza, depressa ela responde na hora. */
 export const inercia = (falta: number): number => 0.22 - 0.15 * suave(falta, 0.1, 0.7);

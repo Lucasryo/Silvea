@@ -4,7 +4,8 @@
     python3 ferramentas/vitrine_movimento.py PASTA_DOS_PNG SAIDA [clinica...]
 
 Sai `medica.npz`, com a ida e a volta de cada par em fração do quadro, para `vitrine_quadros.py` guardar no pacote. Precisa
-de OpenCV e numpy. Tirar o deslocamento da própria cena foi medido e não ficou melhor do que lê-lo das duas imagens.
+de OpenCV e numpy. Quando a pasta de saída já tem `nutricao-cena.npz`, feito por `vitrine/anda.py`, o caminho vem da própria cena:
+na laranja, a casca toda igual e a fresta preta enganavam a leitura das imagens, e o corte se rasgava.
 """
 import json
 import sys
@@ -65,9 +66,23 @@ def leva(f, de, para):
     return (f * (1 - m) + np.float32([dx, dy]) * n * m).astype(np.float32)
 
 
+def da_cena(arquivo, saida):
+    d = np.load(arquivo)
+    def malha(f):
+        ha = ~np.isnan(f[..., 0])
+        f = np.nan_to_num(f)
+        _, qual = cv2.distanceTransformWithLabels((~ha).astype(np.uint8), cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
+        tab = np.zeros((qual.max() + 1, 2), np.float32)
+        tab[qual[ha]] = f[ha]
+        return cv2.resize(tab[qual], (90, 90), interpolation=cv2.INTER_AREA)
+    ida, volta = (np.array([malha(f) for f in d[k]], np.float32) for k in ('ida', 'volta'))
+    np.savez_compressed(saida, pontos=d['pontos'], ida=ida, volta=volta)
+    return len(d['pontos'])
+
+
 def nome(c, i):
     """`podologia-059.png` e, no meio do caminho, `podologia-059.5.png`."""
-    return f"{c}-{f'{i:05.1f}'.removesuffix('.0')}.png"
+    return f"{c}-{int(i):03d}{f'{i % 1:g}'[1:]}.png"
 
 
 def par(a, b, de=None, para=None):
@@ -87,6 +102,9 @@ def main():
     saida.mkdir(exist_ok=True)
     cv2.setNumThreads(1)
     for c in sys.argv[3:] or CLINICAS:
+        if (saida / f'{c}-cena.npz').exists():
+            print(c, da_cena(saida / f'{c}-cena.npz', saida / f'{c}.npz'), 'quadros, pela cena', flush=True)
+            continue
         # O número do arquivo é o ponto da cena, de 0 a 140: onde a peça muda muito, eles são mais juntos.
         pontos = sorted(float(p.name[len(c) + 1:-4]) for p in png.glob(f'{c}-[0-9]*.png'))
         ida, volta, solta = [], [], SOLTA.get(c, {})

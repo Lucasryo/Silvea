@@ -22,11 +22,13 @@ SAIDA = Path(__file__).resolve().parent.parent / 'web/src/vitrine/quadros'
 
 
 def ordem(n, comeca=0):
-    """Os espaçados, que já contam a cena inteira, e depois um par atrás do outro, com o caminho. A mesma conta de `quadros.ts`."""
+    """Os espaçados, que já contam a cena inteira, e depois um par atrás do outro, com o caminho: três para a frente de onde a pessoa cai, um para trás. A mesma conta de `quadros.ts`."""
     l = [i for i in range(n) if i % SALTO == 0 or i == n - 1]
-    for k in range(n - 1):
-        i = (k + comeca) % (n - 1)
-        l += [i, i + 1, VAI + i]
+    frente, tras = list(range(comeca, n - 1)), list(range(comeca - 1, -1, -1))
+    while frente or tras:
+        for i in frente[:3] + tras[:1]:
+            l += [i, i + 1, VAI + i]
+        del frente[:3], tras[:1]
     return list(dict.fromkeys(l))
 
 
@@ -35,7 +37,7 @@ def lugares(pontos, anda, c):
     dp = np.diff(np.array(pontos, float))
     if c == 'nutricao':
         v = np.percentile(np.sqrt((anda['ida'].astype(float) ** 2).sum(-1)).reshape(len(dp), -1), 95, axis=1) / dp
-        dp = dp * np.sqrt(np.convolve(np.pad(v, 1, 'edge'), [.25, .5, .25], 'valid'))
+        dp = dp * np.convolve(np.pad(v, 1, 'edge'), [.25, .5, .25], 'valid') ** .72
     if c == 'podologia':
         p = np.array(pontos[:-1])
         dp = dp * np.where((p >= 57) & (p < 77), 1.7, 1)
@@ -120,6 +122,14 @@ def poca(im, i):
     return ImageChops.multiply(im, Image.merge('RGB', [m.resize(im.size, Image.BICUBIC)] * 3))
 
 
+def redonda(im, i):
+    """De perto a laranja passa dos quatro lados do filme: a luz cai em roda, como na fruta, e não num quadrado."""
+    liso = lambda t: (lambda k: k * k * (3 - 2 * k))(np.clip(t, 0, 1))
+    y, x = (np.mgrid[0:270, 0:270] + .5) / 270 - .5
+    m = liso((.5 + .4 * liso((i - 28) / 14) - np.hypot(x, y)) / .17)
+    return ImageChops.multiply(im, Image.merge('RGB', [Image.fromarray(np.uint8(np.round(m * 255))).resize(im.size, Image.BICUBIC)] * 3))
+
+
 def pacote(lugar, quadros, anda, lado, qualidade):
     n = len(quadros)
     itens = []
@@ -141,9 +151,11 @@ def main():
         (SAIDA / f'{c}.webp').write_bytes(webp(macia(parada(pasta, c)), 86))
         anda = np.load(movimento / f'{c}.npz')
         pontos = [float(i) for i in anda['pontos']]
-        quadros = [Image.open(pasta / f"{c}-{f'{i:05.1f}'.removesuffix('.0')}.png").convert('RGB') for i in pontos]
+        quadros = [Image.open(pasta / f"{c}-{int(i):03d}{f'{i % 1:g}'[1:]}.png").convert('RGB') for i in pontos]
         if c == 'fonoaudiologia':
             quadros = [poca(q, i) for q, i in zip(quadros, pontos)]
+        if c == 'nutricao':
+            quadros = [redonda(q, i) for q, i in zip(quadros, pontos)]
         # Corda e gomo de laranja têm fibra demais: um pouco menos de qualidade corta muito o arquivo, igual aos olhos.
         g, p = {
             'psicologia': ((1080, 60), (750, 50)),

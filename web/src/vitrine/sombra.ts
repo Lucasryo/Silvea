@@ -81,7 +81,7 @@ vec4 meio(vec2 t){
   vec2 ea = (va + anda(a + va, .5)) * 180., eb = (vb + anda(b + vb, 0.)) * 180.;
   float wa = (1. - uMix) * (exp(-dot(ea, ea)) + 1e-3), wb = uMix * (exp(-dot(eb, eb)) + 1e-3);
   // Nas duas pontas o par é um quadro só. Sem isto, o pedaço que só um deles tem entrava inteiro no último instante.
-  float w = mix(smoothstep(.55, 1., uMix), smoothstep(0., .45, uMix), wb / (wa + wb));
+  float w = clamp(wb / (wa + wb), smoothstep(.55, 1., uMix), smoothstep(0., .45, uMix));
   // Ler entre dois pontos amacia a imagem, e só no meio do caminho: devagar, ela parecia respirar. O detalhe volta na mesma medida.
   vec2 h = 1. / vec2(textureSize(uA, 0)); vec4 x = mix(texture(uA, a), texture(uB, b), w), y = vec4(0);
   for (int i = 0; i < 4; i++) { vec2 v = (i < 2 ? vec2(h.x, 0.) : vec2(0., h.y)) * (i % 2 == 0 ? 1. : -1.); y += mix(texture(uA, a + v), texture(uB, b + v), w); }

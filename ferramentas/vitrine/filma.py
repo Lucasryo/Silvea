@@ -19,7 +19,7 @@ import cenas2
 from estudio import camera, limpa, tira
 
 PONTOS, PASSO = 140, 4
-# As mesmas paradas de `PARADA`, em web/src/vitrine/roteiro.ts.
+# O mesmo instante de `PARADA`, em web/src/vitrine/roteiro.ts, que conta em rolagem e não em ponto da cena.
 PARADA = {'medica': .72, 'odontologia': 1, 'veterinaria': .5, 'nutricao': .6, 'psicologia': .3, 'fisioterapia': .72, 'fonoaudiologia': .6, 'terapia-ocupacional': 1, 'estetica': .86, 'podologia': .51}
 
 clinica, pasta, quais = sys.argv[1], sys.argv[2], (sys.argv[3] if len(sys.argv) > 3 else '')
@@ -48,7 +48,7 @@ elif solta:
     tira(f'{pasta}/{clinica}-solta.png')
 else:
     for i in [float(x) for x in quais.split(',')] if quais else range(0, PONTOS + 1, PASSO):
-        arquivo = f"{pasta}/{clinica}-{f'{i:05.1f}'.removesuffix('.0')}.png"
+        arquivo = f"{pasta}/{clinica}-{int(i):03d}{f'{i % 1:g}'[1:]}.png"
         if not os.path.exists(arquivo):
             faz(i / PONTOS)
             tira(arquivo)

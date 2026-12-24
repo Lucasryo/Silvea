@@ -11,11 +11,15 @@ export const VAI = 1000;
 /** Os que já contam a cena inteira. */
 export const largos = (n: number): number[] => Array.from({ length: n }, (_, i) => i).filter((i) => i % SALTO === 0 || i === n - 1);
 /**
- * A ordem em que tudo viaja: os espaçados e depois um par atrás do outro, já com o caminho, a partir de onde quem vem pelo menu cai.
+ * A ordem em que tudo viaja: os espaçados e depois um par atrás do outro, já com o caminho, a partir de onde quem vem pelo menu cai:
+ * três para a frente, um para trás.
  * Assim, em rede lenta, o que a rolagem vai pedir chega antes dela. É a mesma de `ferramentas/vitrine_quadros.py`.
  */
 export function ordem(n: number, comeca = 0): number[] {
-  const pares = Array.from({ length: n - 1 }, (_, i) => (i + comeca) % (n - 1));
+  const frente = Array.from({ length: n - 1 - comeca }, (_, i) => comeca + i);
+  const tras = Array.from({ length: comeca }, (_, i) => comeca - 1 - i);
+  const pares: number[] = [];
+  while (frente.length || tras.length) pares.push(...frente.splice(0, 3), ...tras.splice(0, 1));
   return [...new Set([...largos(n), ...pares.flatMap((i) => [i, i + 1, VAI + i])])];
 }
 

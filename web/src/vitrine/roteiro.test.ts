@@ -3,7 +3,7 @@ import pagina from '../../vitrine/index.html?raw';
 import { conversa } from './contato';
 import { gota } from './gota';
 import { Fita, leitor, ordem, VAI } from './quadros';
-import { CLINICAS, inercia, janela, PARADA, resta, roda, tempo } from './roteiro';
+import { atravessa, CLINICAS, inercia, janela, PARADA, resta, roda, tempo } from './roteiro';
 
 describe('o roteiro do site', () => {
   it('começa e termina cada capítulo na mesma gota, sem peça nenhuma', () => {
@@ -25,6 +25,13 @@ describe('o roteiro do site', () => {
     for (let f = 0; f < 1; f += 0.01) {
       if (!resta(f).ve) expect(janela(f, 0.4).ve).toBeGreaterThan(0.999);
       expect(resta(f).luz - resta(f + 0.01).luz).toBeLessThan(0.03);
+    }
+  });
+  it('entre duas clínicas a gota nunca fica parada', () => {
+    expect([atravessa(0), atravessa(0.5), atravessa(1)]).toEqual([0, 1, 0]);
+    for (let t = 0; t < 0.1; t += 0.01) {
+      expect(atravessa(t + 0.01) - atravessa(t)).toBeGreaterThan(0.04);
+      expect(atravessa(1 - t - 0.01) - atravessa(1 - t)).toBeGreaterThan(0.03);
     }
   });
   it('na roda do mouse, a cena nunca para entre um clique e o outro', () => {
