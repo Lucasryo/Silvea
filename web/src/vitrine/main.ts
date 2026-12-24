@@ -2,8 +2,8 @@ import './vitrine.css';
 import type { Ponto } from '../corpo/dados';
 import { MEIA, monta, type Foto, type Palco, type Quadro } from './cena';
 import { conversa, WHATSAPP } from './contato';
-import { Fita, TOTAL } from './quadros';
-import { assenta, batida, CLINICAS, falando, janela, PARADA, roda, suave, tempo, type Clinica } from './roteiro';
+import { Fita } from './quadros';
+import { batida, CLINICAS, falando, inercia, janela, PARADA, roda, suave, tempo, type Clinica } from './roteiro';
 
 const raiz = document.documentElement;
 const quieto = matchMedia('(prefers-reduced-motion: reduce)');
@@ -99,7 +99,8 @@ async function roda3d(pl: Palco): Promise<void> {
   }
   /** Quanto a peça já pôde aparecer: se o quadro chega no meio da cena, ela se abre, não pula. */
   const pronta = new Map<Clinica, number>();
-  /** Onde a fita estava no último quadro, para saber a pressa. */
+  let agora = 0;
+  /** Onde a fita estava há pouco e para que lado vai. */
   let onde: { c: Clinica | null; x: number; v: number } = { c: null, x: 0, v: 0 };
 
   let [larga, alta, asp] = [1, 1, 1];
@@ -130,6 +131,7 @@ async function roda3d(pl: Palco): Promise<void> {
   const entre = (a: Ponto, b: Ponto, k: number): Ponto => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, 0];
 
   let y = scrollY;
+  let mira = y;
   let [mx, my, ax, ay] = [0, 0, 0, 0];
   let T = 3;
   let antes = performance.now();
@@ -186,11 +188,13 @@ async function roda3d(pl: Palco): Promise<void> {
       const w = quieto.matches ? { f: 1, u: PARADA[q], fora: 1 } : tempo(t);
       const fita = fitas.get(q)!;
       // O mouse também gira a peça: um nada para cada lado, em volta de onde a rolagem parou.
-      const x = Math.min(TOTAL - 1, Math.max(0, (w.u + (quieto.matches ? 0 : mx * 0.022)) * (TOTAL - 1)));
-      const v = onde.c === q ? (x - onde.x) / Math.max(passou, 0.004) : 0;
-      onde = { c: q, x, v: onde.v + (v - onde.v) * 0.25 };
+      const cru = fita.acha(w.u + (quieto.matches ? 0 : mx * 0.022));
+      const x = quieto.matches ? Math.round(cru) : cru;
+      agora = x;
+      // Só o sentido importa: diz para que lado abrir os próximos.
+      if (onde.c !== q || Math.abs(x - onde.x) > 0.2) onde = { c: q, x, v: onde.c === q ? x - onde.x : 1 };
       fita.quer(x, onde.v);
-      const par = fita.par(assenta(x, Math.abs(onde.v) / 2.5));
+      const par = fita.par(x);
       const abriu = par ? Math.min(1, (pronta.get(q) ?? 0) + (quieto.matches ? 1 : passou / 0.6)) : 0;
       pronta.set(q, abriu);
       const f = w.f * junta * suave(abriu);
@@ -249,9 +253,11 @@ async function roda3d(pl: Palco): Promise<void> {
     antes = agora;
     passou = dt;
     T += dt;
-    const puxa = 1 - Math.exp(-dt / 0.12);
-    const v = scrollY - y;
-    y += Math.abs(v) < 0.3 ? v : v * puxa;
+    // Dois passos de inércia: a roda do mouse anda aos degraus, e a cena desliza de um ao outro. Quanto mais perto, mais macia.
+    const puxa = 1 - Math.exp(-dt / inercia(Math.abs(scrollY - y) / alta));
+    mira += (scrollY - mira) * puxa;
+    const v = mira - y;
+    y += Math.abs(v) < 0.05 && Math.abs(scrollY - mira) < 0.05 ? scrollY - y : v * puxa;
     mole += (Math.min(1, Math.abs(v) / alta) * 0.8 - mole) * (1 - Math.exp(-dt / 0.2));
     mx += (ax - mx) * (1 - Math.exp(-dt / 0.35));
     my += (ay - my) * (1 - Math.exp(-dt / 0.35));
@@ -259,7 +265,7 @@ async function roda3d(pl: Palco): Promise<void> {
       junta = Math.max(0, junta - dt / 0.30);
       if (!junta) {
         scrollTo({ top: pulo, behavior: 'instant' });
-        y = pulo;
+        y = mira = pulo;
         pulo = null;
       }
     } else junta = Math.min(1, junta + dt / 0.75);
@@ -310,7 +316,7 @@ async function roda3d(pl: Palco): Promise<void> {
     repinta();
   }).observe(tela);
   quieto.addEventListener('change', () => location.reload());
-  if (location.hash) y = scrollY;
+  if (location.hash) y = mira = scrollY;
   if (quieto.matches) {
     let marcado = false;
     repinta = (): void => {
@@ -334,8 +340,7 @@ async function roda3d(pl: Palco): Promise<void> {
           passou = 1;
           const q = quadro();
           const c = CLINICAS.find((x) => x === atual);
-          const x = c && Math.round(onde.x);
-          if (!c || pl.tem(`${c}:${x}`)) {
+          if (!c || fitas.get(c)!.cheia(agora)) {
             pl.pinta(q);
             return q;
           }

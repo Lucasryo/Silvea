@@ -18,6 +18,8 @@ export function tempo(t: number): { f: number; u: number; fora: number } {
   const sai = suave(t, 0.84, 0.985);
   return { f: entra * (1 - sai), u: prende((t - 0.08) / 0.78), fora: suave(t, 0, 0.2) * (1 - suave(t, 0.84, 1)) };
 }
+/** O tempo da inércia, pela distância que falta, em telas: devagar a cena desliza, depressa ela responde na hora. */
+export const inercia = (falta: number): number => 0.22 - 0.15 * suave(falta, 0.1, 0.7);
 /** O texto fica enquanto a peça está inteira. */
 export const falando = (t: number): boolean => t > 0.13 && t < 0.83;
 
@@ -31,12 +33,6 @@ export function batida(T: number): number {
 export function janela(f: number, gota: number): { raio: number; redonda: number; ve: number } {
   const k = suave(f, 0.14, 1);
   return { raio: gota * (1.75 / gota) ** k, redonda: suave(f, 0.3, 0.9), ve: suave(f, 0.02, 0.2) };
-}
-
-/** Parado, a imagem assenta num quadro inteiro e fica nítida; andando, passa de um para o outro sem degrau. */
-export function assenta(x: number, pressa: number): number {
-  const r = Math.round(x);
-  return r + (x - r) * prende(pressa);
 }
 
 /** No fim, uma lembrança de cada profissão gira em volta da mesma gota. */

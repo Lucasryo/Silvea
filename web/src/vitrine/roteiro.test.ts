@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import pagina from '../../vitrine/index.html?raw';
 import { conversa } from './contato';
 import { gota } from './gota';
-import { Fita, leitor, ordem, TOTAL } from './quadros';
-import { assenta, CLINICAS, janela, PARADA, roda, tempo } from './roteiro';
+import { Fita, leitor, ordem, VAI } from './quadros';
+import { CLINICAS, inercia, janela, PARADA, roda, tempo } from './roteiro';
 
 describe('o roteiro do site', () => {
   it('começa e termina cada capítulo na mesma gota, sem peça nenhuma', () => {
@@ -20,9 +20,20 @@ describe('o roteiro do site', () => {
       antes = raio;
     }
   });
-  it('parado assenta num quadro inteiro, andando mistura os vizinhos', () => {
-    expect(assenta(7.4, 0)).toBe(7);
-    expect(assenta(7.4, 3)).toBeCloseTo(7.4);
+  it('na roda do mouse, a cena nunca para entre um clique e o outro', () => {
+    let [mira, y, antes] = [0, 0, 0];
+    for (let i = 0; i < 300; i++) {
+      // Um clique de 100 pontos a cada 0,65 segundo, numa tela de 900: a pessoa que lê com calma.
+      const scroll = 100 * (1 + Math.floor(i / 39));
+      const puxa = 1 - Math.exp(-1 / 60 / inercia((scroll - y) / 900));
+      mira += (scroll - mira) * puxa;
+      y += (mira - y) * puxa;
+      if (i > 40) expect(y - antes).toBeGreaterThan(0.3);
+      expect(y - antes).toBeLessThan(8);
+      antes = y;
+    }
+    // Quem rola depressa é atendido na hora.
+    expect(inercia(1)).toBeLessThan(0.08);
   });
   it('a roda traz as dez, de trás para a frente, dentro da tela', () => {
     const r = roda([0, 0, 0], 1.15, 2.7, 4, 0.5);
@@ -48,48 +59,91 @@ describe('o roteiro do site', () => {
 });
 
 describe('a fita de quadros', () => {
+  const peso = (id: number): number => (id % VAI) + 1;
+  /** Quadros mais juntos no fim, como nas cenas em que a peça muda muito ali. */
+  const lugar = (i: number, n: number): number => Math.sqrt(i / (n - 1));
   const pacote = (n: number): Uint8Array => {
     const o = ordem(n);
-    const b = new Uint8Array(8 + n * 8 + o.reduce((t, i) => t + i + 1, 0));
+    const b = new Uint8Array(8 + o.length * 12 + o.reduce((t, i) => t + peso(i), 0));
     const v = new DataView(b.buffer);
-    v.setUint32(0, 0x53513031);
-    v.setUint32(4, n, true);
-    let de = 8 + n * 8;
+    v.setUint32(0, 0x53513032);
+    v.setUint32(4, o.length, true);
+    let de = 8 + o.length * 12;
     o.forEach((i, k) => {
-      v.setUint32(8 + k * 8, i, true);
-      v.setUint32(12 + k * 8, i + 1, true);
-      b.fill(i, de, (de += i + 1));
+      v.setUint32(8 + k * 12, i, true);
+      v.setUint32(12 + k * 12, peso(i), true);
+      v.setFloat32(16 + k * 12, i < VAI ? lugar(i, n) : 0.5, true);
+      b.fill(i % VAI, de, (de += peso(i)));
     });
     return b;
   };
+  const vez = (): Promise<void> => new Promise((r) => setTimeout(r));
+  const monta = (cabem?: number): { f: Fita<number>; placa: Set<string> } => {
+    const placa = new Set<string>();
+    return { placa, f: new Fita<number>('x', '', { abre: () => Promise.resolve(1), sobe: (k) => placa.add(k), desce: (k) => placa.delete(k) }, cabem) };
+  };
   it('lê o pacote em qualquer picada, e os espaçados chegam primeiro', () => {
-    for (const passo of [1, 7, 5000]) {
-      const veio: [number, number[]][] = [];
-      const le = leitor((i, b) => veio.push([i, [...b]]));
-      const p = pacote(TOTAL);
-      for (let i = 0; i < p.length; i += passo) le(p.subarray(i, i + passo));
-      expect(veio.map((x) => x[0])).toEqual(ordem());
-      for (const [i, b] of veio) expect(b).toEqual(Array(i + 1).fill(i));
-      expect(veio.slice(0, 6).map((x) => x[0])).toEqual([0, 7, 14, 21, 28, 35]);
+    for (const n of [36, 50]) {
+      for (const passo of [1, 7, 5000]) {
+        const veio: [number, number[]][] = [];
+        const le = leitor((l) => expect(l).toHaveLength(2 * n - 1), (i, b) => veio.push([i, [...b]]));
+        const p = pacote(n);
+        for (let i = 0; i < p.length; i += passo) le(p.subarray(i, i + passo));
+        expect(veio.map((x) => x[0])).toEqual(ordem(n));
+        for (const [i, b] of veio) expect(b).toEqual(Array(peso(i)).fill(i % VAI));
+        expect(veio.slice(0, 6).map((x) => x[0])).toEqual([0, 7, 14, 21, 28, 35]);
+      }
     }
-    expect(() => leitor(() => undefined)(new Uint8Array(99))).toThrow('quadros');
+    expect(() => leitor(() => undefined, () => undefined)(new Uint8Array(99))).toThrow('quadros');
+  });
+  it('acha o ponto da cena entre quadros que não são igualmente espaçados, sem salto', () => {
+    const { f } = monta();
+    expect(f.acha(0.5)).toBe(0);
+    f.poe(pacote(50));
+    for (const i of [0, 1, 20, 49]) expect(f.acha(lugar(i, 50))).toBeCloseTo(i, 3);
+    expect([f.acha(-1), f.acha(2)]).toEqual([0, 49]);
+    let antes = 0;
+    for (let u = 0; u <= 1; u += 0.001) {
+      const x = f.acha(u);
+      expect(x).toBeGreaterThanOrEqual(antes);
+      antes = x;
+    }
+  });
+  it('rolando devagar, a peça sempre anda: há caminho entre os dois vizinhos e a mistura nunca para', async () => {
+    const { f } = monta();
+    f.poe(pacote(36));
+    for (let k = 0; k < 4; k++) {
+      f.quer(3);
+      await vez();
+    }
+    let antes = -1;
+    for (let x = 3.01; x < 30; x += 0.01) {
+      f.quer(x);
+      if (Math.round(x * 100) % 10 === 0) await vez();
+      const p = f.par(x)!;
+      const onde = Number(p.a.slice(1)) + p.mix;
+      expect(onde).toBeCloseTo(x, 6);
+      expect(onde).toBeGreaterThan(antes);
+      if (p.mix) expect(p.vai).toBe(`x${VAI + Math.floor(x)}`);
+      expect(f.cheia(x)).toBe(true);
+      antes = onde;
+    }
   });
   it('abre só os vizinhos, solta os distantes e nunca mistura quadros longe um do outro', async () => {
-    const placa = new Set<string>();
-    const f = new Fita<number>('x', '', { abre: () => Promise.resolve(1), sobe: (k) => placa.add(k), desce: (k) => placa.delete(k) }, 12);
+    const { f, placa } = monta(18);
     expect(f.par(3)).toBeNull();
-    f.poe(Array.from({ length: TOTAL }, () => new Blob(['q'])));
+    f.poe(pacote(36));
     f.quer(3.4);
-    await new Promise((r) => setTimeout(r));
+    await vez();
     expect(f.par(3.4)).toMatchObject({ a: 'x3', b: 'x4' });
     expect(f.par(12)).toMatchObject({ mix: 0 });
     for (let x = 3; x < 34; x += 0.5) {
       f.quer(x);
-      await new Promise((r) => setTimeout(r));
+      await vez();
       const p = f.par(x)!;
       expect(placa.has(p.a) && placa.has(p.b)).toBe(true);
     }
-    expect(placa.size).toBeLessThanOrEqual(15);
+    expect(placa.size).toBeLessThanOrEqual(28);
     f.solta();
     expect(placa.size).toBe(0);
   });

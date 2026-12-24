@@ -65,7 +65,23 @@ uniform mat4 uP, uV, uM; out vec2 q;
 void main(){ q = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2. - 1.; gl_Position = uP * uV * uM * vec4(q, 0., 1.); }`;
 export const FRAG_FOTO = `#version 300 es
 precision highp float; in vec2 q; out vec4 cor;
-uniform sampler2D uA, uB; uniform float uMix, uVe, uPulso, uT, uSolta; uniform vec2 uJanela;
+uniform sampler2D uA, uB, uVai; uniform float uMix, uPasso, uVe, uPulso, uT, uSolta; uniform vec2 uJanela;
+// Quanto cada ponto anda até o quadro seguinte (metade esquerda) e de volta (direita), em fração do quadro.
+vec2 anda(vec2 p, float lado){
+  vec2 h = vec2(1., .5) / vec2(textureSize(uVai, 0)); p = clamp(p, h, 1. - h);
+  return (texture(uVai, vec2(p.x * .5 + lado, p.y)).rg * 255. - 128.) / 127. * uPasso;
+}
+// O instante entre dois quadros: cada um leva a sua imagem até lá, e onde os dois discordam vale o que não estava escondido.
+vec4 meio(vec2 t){
+  if (uMix < .002) return texture(uA, t);
+  if (uPasso <= 0.) return mix(texture(uA, t), texture(uB, t), uMix);
+  vec2 a = t, b = t;
+  for (int i = 0; i < 4; i++) { a = t - uMix * anda(a, 0.); b = t - (1. - uMix) * anda(b, .5); }
+  vec2 va = anda(a, 0.), vb = anda(b, .5);
+  vec2 ea = (va + anda(a + va, .5)) * 180., eb = (vb + anda(b + vb, 0.)) * 180.;
+  float wa = (1. - uMix) * (exp(-dot(ea, ea)) + 1e-3), wb = uMix * (exp(-dot(eb, eb)) + 1e-3);
+  return mix(texture(uA, a), texture(uB, b), wb / (wa + wb));
+}
 void main(){
   // O contorno da gota da marca, inclinada 42 graus, que cresce e arredonda.
   float l = length(q); vec2 d = l > 1e-4 ? q / l : vec2(0, 1); d = vec2(.7431 * d.x - .6691 * d.y, .6691 * d.x + .7431 * d.y);
@@ -76,7 +92,7 @@ void main(){
   vec2 s = q * (1. - .42 * abre * pow(clamp(l / max(r, .01), 0., 1.), 3.));
   s *= 1. - uPulso * .030 * smoothstep(.95, .1, l);
   vec2 t = vec2(s.x, -s.y) * .5 + .5;
-  vec4 x = uMix < .002 ? texture(uA, t) : mix(texture(uA, t), texture(uB, t), uMix);
+  vec4 x = meio(t);
   // Recortada, a imagem traz a própria borda; filmada, ela se apaga antes de o quadrado acabar.
   vec2 b = smoothstep(1., .72, abs(q)); float some = uSolta > .5 ? 1. : b.x * b.y, dentro = uJanela.x > 1.7 ? 1. : smoothstep(fio, -fio, fora);
   vec3 luz = x.rgb + vec3(.92, .96, 1.) * abre * (.55 * exp(-pow(fora / .016, 2.)) + .20 * smoothstep(-.22, 0., fora));

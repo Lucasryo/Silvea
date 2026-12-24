@@ -8,7 +8,7 @@ for (const nome of readdirSync(pasta, { recursive: true })) {
   if (!/\.(js|css|html|svg|json|bin|txt)$/.test(nome)) continue;
   const b = readFileSync(pasta + nome);
   // Os quadros do site já chegam comprimidos, um por um.
-  if (b.length < 200 || b.subarray(0, 4).toString() === 'SQ01') continue;
+  if (b.length < 200 || b.subarray(0, 4).toString() === 'SQ02') continue;
   const texto = !nome.endsWith('.bin');
   const br = brotliCompressSync(b, {
     params: {

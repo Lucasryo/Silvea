@@ -54,7 +54,7 @@ linha('vitrine, para abrir', pesa('vitrine/index.html') + soma(vitrine), 25 * KB
 for (const k of m['vitrine/index.html'].dynamicImports) junto(k, vitrine);
 linha('vitrine, com o que monta o palco', pesa('vitrine/index.html') + soma(vitrine), 30 * KB);
 const quadros = Object.values(m).filter((e) => e.src?.startsWith('src/vitrine/quadros/'));
-for (const [fim, nome, teto] of [['-g.bin', 'clínica mais pesada, em tela larga', 3000], ['-p.bin', 'clínica mais pesada, no celular', 1600]]) linha(`vitrine, ${nome}`, Math.max(...quadros.filter((e) => e.src.endsWith(fim)).map((e) => pesa(e.file))), teto * KB);
+for (const [fim, nome, teto] of [['-g.bin', 'clínica mais pesada, em tela larga', 4500], ['-p.bin', 'clínica mais pesada, no celular', 2600]]) linha(`vitrine, ${nome}`, Math.max(...quadros.filter((e) => e.src.endsWith(fim)).map((e) => pesa(e.file))), teto * KB);
 linha('vitrine, as dez imagens paradas', quadros.filter((e) => e.src.endsWith('.webp')).reduce((t, e) => t + pesa(e.file), 0), 700 * KB);
 for (const e of Object.values(m)) {
   if (e.file.endsWith('.woff2')) linha('fonte', pesa(e.file), FONTE);

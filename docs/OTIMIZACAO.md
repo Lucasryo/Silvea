@@ -13,7 +13,8 @@ Primeiro medir, depois mudar, depois medir de novo. Otimização sem número ant
 | Primeira tela | até 70 KB comprimidos de código, mais a fonte |
 | Cada tela depois | até 45 KB comprimidos |
 | Site, para abrir | até 25 KB, mais a fonte |
-| Site, cada clínica | até 3 MB em tela larga e 1,6 MB no celular, só ao chegar perto dela; as dez imagens paradas, até 700 KB |
+| Site, cada clínica | até 4,5 MB em tela larga e 2,6 MB no celular, só ao chegar perto dela e já aparecendo com os primeiros quadros; as dez imagens paradas, até 700 KB |
+| Site, rolagem | a peça anda em todo quadro da tela em qualquer velocidade, também a 80 px por segundo; nenhum quadro muda três vezes mais que os vizinhos |
 | Corpo e arcada em 3D | só carregam quando aparecem, e o navegador guarda |
 | Toque na tela | resposta visível em até 100 ms, 60 quadros na animação |
 

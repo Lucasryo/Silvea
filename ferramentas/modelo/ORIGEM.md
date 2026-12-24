@@ -82,6 +82,6 @@ Os dois desenhos são nossos, feitos em código: `web/src/areas/comodos` e `web/
 | Ossos do pé | [Right Foot Bones](https://sketchfab.com/3d-models/e80b6eb57bdb4eeea749fc23409e8022) | IRevans |
 
 - Nosso, feito de conta em `ferramentas/vitrine`: laranja, novelo, água e botão. A gota é ao vivo, em `web/src/vitrine/gota.ts`.
-- Os modelos não entram no repositório, só as imagens. Para refazer: baixar cada um com as seis primeiras letras do endereço (`3928ac.glb`), rodar `ferramentas/vitrine/filma.py` e depois `ferramentas/vitrine_quadros.py`.
+- Os modelos não entram no repositório, só as imagens. Para refazer: baixar cada um com as seis primeiras letras do endereço (`3928ac.glb`), rodar `ferramentas/vitrine/filma.py`, depois `ferramentas/vitrine_movimento.py` e `ferramentas/vitrine_quadros.py`.
 - Antes de trocar uma peça, conferir a página dela no Sketchfab: modelo que o autor retirou do ar não se usa, mesmo que continue no acervo.
 - O rosto é de um modelo digital, não de uma pessoa conhecida. São ilustração, não anatomia para estudo.

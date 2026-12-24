@@ -9,6 +9,9 @@ export interface Foto {
   a: string;
   b: string;
   mix: number;
+  /** O caminho de um ao outro e o maior passo dele. Sem caminho, os dois só se misturam. */
+  vai?: string;
+  passo?: number;
   p: Ponto;
   /** Meio lado do quadrado, no mundo. */
   e: number;
@@ -186,7 +189,9 @@ export function monta(tela: HTMLCanvasElement): Palco | null {
         gl.uniformMatrix4fv(u['uP']!, false, P);
         gl.uniformMatrix4fv(u['uV']!, false, V);
         gl.uniformMatrix4fv(u['uM']!, false, mul(mul(mul(move(...x.p), giraX(q.my * 0.07)), giraY(q.mx * 0.10)), escala(x.e)));
+        const vai = x.vai ? imagens.get(x.vai) : undefined;
         gl.uniform1f(u['uMix']!, x.mix);
+        gl.uniform1f(u['uPasso']!, vai ? x.passo! : 0);
         gl.uniform1f(u['uVe']!, x.ve);
         gl.uniform1f(u['uPulso']!, x.pulso ?? 0);
         gl.uniform1f(u['uT']!, q.T);
@@ -194,6 +199,9 @@ export function monta(tela: HTMLCanvasElement): Palco | null {
         gl.uniform2f(u['uJanela']!, x.raio, x.redonda);
         gl.uniform1i(u['uA']!, 0);
         gl.uniform1i(u['uB']!, 1);
+        gl.uniform1i(u['uVai']!, 2);
+        gl.activeTexture(gl.TEXTURE2);
+        gl.bindTexture(gl.TEXTURE_2D, vai ?? a);
         gl.activeTexture(gl.TEXTURE1);
         gl.bindTexture(gl.TEXTURE_2D, b);
         gl.activeTexture(gl.TEXTURE0);

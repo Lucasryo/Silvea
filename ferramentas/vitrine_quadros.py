@@ -1,27 +1,41 @@
 #!/usr/bin/env python3
 """Junta os quadros filmados de cada peça do site em um arquivo por clínica.
 
-    python3 ferramentas/vitrine_quadros.py PASTA_DOS_PNG [clinica...]
+    python3 ferramentas/vitrine_quadros.py PASTA_DOS_PNG PASTA_DO_MOVIMENTO [clinica...]
 
-PASTA tem `medica-00.png` a `medica-35.png` (fundo preto) e `medica-solta.png` (fundo transparente).
+PASTA_DOS_PNG tem `medica-000.png` a `medica-140.png` (fundo preto; o número é o ponto da cena, de 0 a 140: de 4 em 4,
+e mais juntos onde a peça muda muito) e `medica-solta.png` (fundo transparente). PASTA_DO_MOVIMENTO vem de `vitrine_movimento.py`.
 Saem em `web/src/vitrine/quadros`: `medica-g.bin` (telas largas), `medica-p.bin` (celular) e `medica.webp` (parada).
-Como as peças foram filmadas, com modelos e licenças: `ferramentas/vitrine/` e `ferramentas/modelo/ORIGEM.md`. Precisa de Pillow.
+Como as peças foram filmadas, com modelos e licenças: `ferramentas/vitrine/` e `ferramentas/modelo/ORIGEM.md`. Precisa de Pillow e numpy.
 """
 import io
 import struct
 import sys
 from pathlib import Path
 
+import numpy as np
 from PIL import Image, ImageChops
 
-TOTAL, SALTO = 36, 7
+PONTOS, SALTO, VAI = 140, 7, 1000
 CLINICAS = 'medica odontologia veterinaria nutricao psicologia fisioterapia fonoaudiologia terapia-ocupacional estetica podologia'.split()
 SAIDA = Path(__file__).resolve().parent.parent / 'web/src/vitrine/quadros'
 
 
-def ordem():
-    """Primeiro os espaçados, que já contam a cena inteira. A mesma conta de `quadros.ts`."""
-    return [i for i in range(TOTAL) if i % SALTO == 0] + [i for i in range(TOTAL) if i % SALTO]
+def ordem(n):
+    """Primeiro os espaçados, que já contam a cena inteira, depois os caminhos, depois o resto. A mesma conta de `quadros.ts`."""
+    largos = [i for i in range(n) if i % SALTO == 0 or i == n - 1]
+    return largos + [VAI + i for i in range(n - 1)] + [i for i in range(n) if i not in largos]
+
+
+def caminho(ida, volta):
+    """A ida e a volta lado a lado, dentro do vermelho e do verde de uma imagem sem perda, na escala do maior passo do par."""
+    junto = np.hstack([ida, volta])
+    passo = max(float(np.abs(junto).max()), 1e-5)
+    cor = np.zeros((*junto.shape[:2], 3), np.uint8)
+    cor[..., :2] = np.clip(np.round(junto / passo * 127 + 128), 1, 255)
+    b = io.BytesIO()
+    Image.fromarray(cor).save(b, 'WEBP', lossless=True, method=6, exact=True)
+    return passo, b.getvalue()
 
 
 def webp(im, qualidade):
@@ -68,7 +82,7 @@ def claridade(im, forte):
 
 def parada(pasta, c):
     if c == 'podologia':  # a pele de vidro só existe sobre o preto
-        return claridade(Image.open(pasta / 'podologia-18.png').convert('RGB').resize((760, 760), Image.LANCZOS), 4)
+        return claridade(Image.open(pasta / 'podologia-072.png').convert('RGB').resize((760, 760), Image.LANCZOS), 4)
     im = Image.open(pasta / f'{c}-solta.png').convert('RGBA')
     return claridade(im, 4) if c in ('fonoaudiologia', 'terapia-ocupacional') else im
 
@@ -83,30 +97,40 @@ def poca(im, i):
         for x in range(w):
             u, v = (x + .5) / w - .5, (y + .5) / w
             roda = liso((1 - ((u / .5) ** 2 + ((v - .64) / .40) ** 2) ** .5) / .55)
-            queda = liso((.16 - abs(u)) / .08) * liso((.36 - v) / .08) * liso((15 - i) / 3)
+            queda = liso((.16 - abs(u)) / .08) * liso((.36 - v) / .08) * liso((60 - i) / 12)
             p[x, y] = round(255 * max(roda, queda))
     return ImageChops.multiply(im, Image.merge('RGB', [m.resize(im.size, Image.BICUBIC)] * 3))
 
 
-def pacote(quadros, lado, qualidade):
-    dados = [(i, webp(quadros[i].resize((lado, lado), Image.LANCZOS) if quadros[i].width != lado else quadros[i], qualidade)) for i in ordem()]
-    return b'SQ01' + struct.pack('<I', TOTAL) + b''.join(struct.pack('<II', i, len(d)) for i, d in dados) + b''.join(d for _, d in dados)
+def pacote(pontos, quadros, anda, lado, qualidade):
+    n = len(quadros)
+    itens = []
+    for i in ordem(n):
+        if i >= VAI:
+            passo, b = caminho(anda['ida'][i - VAI], anda['volta'][i - VAI])
+            itens.append((i, passo, b))
+        else:
+            q = quadros[i]
+            itens.append((i, pontos[i] / PONTOS, webp(q.resize((lado, lado), Image.LANCZOS) if q.width != lado else q, qualidade)))
+    return b'SQ02' + struct.pack('<I', len(itens)) + b''.join(struct.pack('<IIf', i, len(b), m) for i, m, b in itens) + b''.join(b for *_, b in itens)
 
 
 def main():
-    pasta = Path(sys.argv[1])
+    pasta, movimento = Path(sys.argv[1]), Path(sys.argv[2])
     SAIDA.mkdir(exist_ok=True)
-    for c in sys.argv[2:] or CLINICAS:
+    for c in sys.argv[3:] or CLINICAS:
         (SAIDA / f'{c}.webp').write_bytes(webp(macia(parada(pasta, c)), 86))
-        quadros = [Image.open(pasta / f'{c}-{i:02d}.png').convert('RGB') for i in range(TOTAL)]
+        anda = np.load(movimento / f'{c}.npz')
+        pontos = [int(i) for i in anda['pontos']]
+        quadros = [Image.open(pasta / f'{c}-{i:03d}.png').convert('RGB') for i in pontos]
         if c == 'fonoaudiologia':
-            quadros = [poca(q, i) for i, q in enumerate(quadros)]
+            quadros = [poca(q, i) for q, i in zip(quadros, pontos)]
         # A corda tem fibra demais: um pouco menos de qualidade corta o arquivo quase pela metade, igual aos olhos.
         g, p = (72, 62) if c == 'psicologia' else (86, 82)
         for nome, lado, q in (('g', 1080, g), ('p', 800, p)):
-            b = pacote(quadros, lado, q)
+            b = pacote(pontos, quadros, anda, lado, q)
             (SAIDA / f'{c}-{nome}.bin').write_bytes(b)
-            print(f'{c}-{nome}: {len(b) / 1e6:.2f} MB')
+            print(f'{c}-{nome}: {len(quadros)} quadros, {len(b) / 1e6:.2f} MB', flush=True)
 
 
 if __name__ == '__main__':
