@@ -30,6 +30,10 @@ body {
 .sem3d #palco {
   display: none;
 }
+/* Sem placa de vídeo, a peça parada fica atrás do texto. */
+.sem3d [data-cena] {
+  background: var(--peca, none) 50% 12% / min(92vw, 52svh) auto no-repeat;
+}
 a {
   color: inherit;
 }
@@ -264,7 +268,7 @@ h2 small {
     visibility: visible;
     transition-delay: 0s;
   }
-  .viva .on :is(a, p, h1, h2) {
+  .viva .on :is(a, p, h1, h2, summary) {
     pointer-events: auto;
   }
   .viva .fala span {
@@ -319,6 +323,15 @@ footer {
 footer p {
   margin: 4px 0 0;
 }
+footer details p {
+  max-width: 46em;
+}
+footer summary {
+  width: fit-content;
+  min-height: 34px;
+  align-content: center;
+  cursor: pointer;
+}
 /* No fim o botão grande já está na frente da pessoa. */
 [data-onde='fim'] header .quero {
   opacity: 0;
@@ -350,6 +363,12 @@ footer p {
   }
   .fala > p {
     max-width: min(26em, 37vw);
+  }
+  .sem3d [data-cena] {
+    background: var(--peca, none) 92% 50% / min(48vw, 88svh) auto no-repeat;
+  }
+  .sem3d [data-cena]:nth-child(odd) {
+    background-position-x: 8%;
   }
   /* A peça troca de lado a cada capítulo, e o texto cede o lugar. */
   main > section:nth-child(odd):not(#topo, #todas, #fim) .fala {

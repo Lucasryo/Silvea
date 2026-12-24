@@ -1,29 +1,44 @@
 /** Desenha um quadro do site. Quem decide o que aparece é `roteiro.ts`; aqui só há placa de vídeo. */
 import type { Ponto } from '../corpo/dados';
-import { giraX, giraY, move, mul, persp, type M4 } from '../corpo/matriz';
-import type { Forma } from './pecas';
-import { giraZ, type Desenho, type Risco } from './roteiro';
-import { FRAG, FRAG_BRILHO, FRAG_FIM, FRAG_RISCO, VERT, VERT_RISCO, VERT_TELA } from './sombra';
+import { escala, giraX, giraY, move, mul, persp, type M4 } from '../corpo/matriz';
+import type { Forma } from './gota';
+import { FRAG, FRAG_BRILHO, FRAG_FIM, FRAG_FOTO, VERT, VERT_FOTO, VERT_TELA } from './sombra';
 
+export interface Foto {
+  /** Os dois quadros vizinhos e quanto já passou de um para o outro. */
+  a: string;
+  b: string;
+  mix: number;
+  p: Ponto;
+  /** Meio lado do quadrado, no mundo. */
+  e: number;
+  raio: number;
+  redonda: number;
+  ve: number;
+  pulso?: number;
+  /** Recortada: tem fundo transparente e passa na frente ou atrás da gota. */
+  solta?: boolean;
+}
 export interface Quadro {
   gota: { p: Ponto; e: number; mole: number; corta: number; ve: number };
-  desenhos: Desenho[];
-  riscos: Risco[];
-  luz: number;
+  fotos: Foto[];
   /** De que lado está o texto (0 é embaixo) e quanto a cena se apaga ali. */
   veu: [number, number];
   T: number;
   mx: number;
   my: number;
 }
-interface Peca { va: WebGLVertexArrayObject; vb: WebGLBuffer; n: number }
-export interface Palco { poe(nome: string, f: Forma): void; tem(nome: string): boolean; mede(largura: number, altura: number, nitido: number): void; pinta(q: Quadro): void }
+export interface Palco { gota(f: Forma): void; sobe(chave: string, b: ImageBitmap): void; desce(chave: string): void; tem(chave: string): boolean; mede(largura: number, altura: number, nitido: number): void; pinta(q: Quadro): void }
 
 export const OLHO: Ponto = [0, 0, 6.4];
 const CAMPO = (30 * Math.PI) / 180;
 /** Meia altura do que a câmera vê no plano da peça. */
 export const MEIA = OLHO[2] * Math.tan(CAMPO / 2);
 const TOMBO = (-42 * Math.PI) / 180;
+function giraZ(a: number): M4 {
+  const [c, s] = [Math.cos(a), Math.sin(a)];
+  return new Float32Array([c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+}
 
 export function monta(tela: HTMLCanvasElement): Palco | null {
   const gl = tela.getContext('webgl2', { alpha: false, antialias: false, depth: false, powerPreference: 'high-performance' });
@@ -47,17 +62,15 @@ export function monta(tela: HTMLCanvasElement): Palco | null {
     return { p, u };
   };
   const obra = programa(VERT, FRAG);
-  const risco = programa(VERT_RISCO, FRAG_RISCO);
+  const foto = programa(VERT_FOTO, FRAG_FOTO);
   const brilho = programa(VERT_TELA, FRAG_BRILHO);
   const fim = programa(VERT_TELA, FRAG_FIM);
-  const pecas = new Map<string, Peca>();
+  let gota: { va: WebGLVertexArrayObject; n: number } | null = null;
+  const imagens = new Map<string, WebGLTexture>();
+  /** Textura que saiu de cena serve à próxima do mesmo tamanho: rolar não fica pedindo memória. */
+  const livres = new Map<string, WebGLTexture[]>();
+  const medida = new Map<WebGLTexture, string>();
   const vazio = gl.createVertexArray();
-  const riscoVa = gl.createVertexArray();
-  const riscoVb = gl.createBuffer();
-  gl.bindVertexArray(riscoVa);
-  gl.bindBuffer(gl.ARRAY_BUFFER, riscoVb);
-  gl.enableVertexAttribArray(0);
-  gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
 
   let L = 0;
   let A = 0;
@@ -82,26 +95,52 @@ export function monta(tela: HTMLCanvasElement): Palco | null {
   const RETO = giraZ(TOMBO);
 
   return {
-    tem: (n) => pecas.has(n),
-    poe(nome, f) {
-      const ja = pecas.get(nome);
-      if (ja) {
-        gl.bindBuffer(gl.ARRAY_BUFFER, ja.vb);
-        gl.bufferSubData(gl.ARRAY_BUFFER, 0, f.V as Float32Array<ArrayBuffer>);
-        return;
+    tem: (n) => imagens.has(n),
+    sobe(chave, b) {
+      if (gl.isContextLost()) return;
+      const m = `${b.width}x${b.height}`;
+      const solta = chave.startsWith('p:');
+      let t = livres.get(m)?.pop();
+      gl.activeTexture(gl.TEXTURE0);
+      if (t) {
+        gl.bindTexture(gl.TEXTURE_2D, t);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, b);
+      } else {
+        t = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, t);
+        gl.texStorage2D(gl.TEXTURE_2D, solta ? 1 + Math.floor(Math.log2(Math.max(b.width, b.height))) : 1, gl.RGBA8, b.width, b.height);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, b);
+        for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, solta ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]] as const) gl.texParameteri(gl.TEXTURE_2D, k, v);
+        if (solta) gl.generateMipmap(gl.TEXTURE_2D);
+        else medida.set(t, m);
       }
+      b.close();
+      imagens.set(chave, t);
+    },
+    desce(chave) {
+      const t = imagens.get(chave);
+      if (!t) return;
+      imagens.delete(chave);
+      const m = medida.get(t)!;
+      const l = livres.get(m) ?? livres.set(m, []).get(m)!;
+      if (l.length < 12) l.push(t);
+      else {
+        medida.delete(t);
+        gl.deleteTexture(t);
+      }
+    },
+    gota(f) {
       const va = gl.createVertexArray();
       gl.bindVertexArray(va);
-      const vb = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, vb);
-      gl.bufferData(gl.ARRAY_BUFFER, f.V as Float32Array<ArrayBuffer>, nome === 'fio' ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ARRAY_BUFFER, f.V as Float32Array<ArrayBuffer>, gl.STATIC_DRAW);
       for (const [i, n, de] of [[0, 3, 0], [1, 3, 12], [2, 1, 24]] as const) {
         gl.enableVertexAttribArray(i);
         gl.vertexAttribPointer(i, n, gl.FLOAT, false, 28, de);
       }
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, f.I as Uint32Array<ArrayBuffer>, gl.STATIC_DRAW);
-      pecas.set(nome, { va, vb, n: f.I.length });
+      gota = { va, n: f.I.length };
     },
     mede(l, a, nitido) {
       const [nl, na] = [Math.max(2, Math.round(l * nitido)), Math.max(2, Math.round(a * nitido))];
@@ -114,7 +153,8 @@ export function monta(tela: HTMLCanvasElement): Palco | null {
       gl.deleteFramebuffer(cheio);
       cheio = gl.createFramebuffer();
       gl.bindFramebuffer(gl.FRAMEBUFFER, cheio);
-      const lisa = Math.min(4, gl.getParameter(gl.MAX_SAMPLES) as number);
+      // Só a gota precisa de borda alisada; em tela muito fina, duas amostras bastam.
+      const lisa = Math.min(L * A > 4e6 ? 2 : 4, gl.getParameter(gl.MAX_SAMPLES) as number);
       for (const [formato, onde] of [[gl.RGBA8, gl.COLOR_ATTACHMENT0], [gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT]] as const) {
         const r = gl.createRenderbuffer();
         gl.bindRenderbuffer(gl.RENDERBUFFER, r);
@@ -135,68 +175,54 @@ export function monta(tela: HTMLCanvasElement): Palco | null {
       gl.clearColor(0, 0, 0, 1);
       gl.depthMask(true);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      gl.enable(gl.DEPTH_TEST);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      const u = obra.u;
-      gl.useProgram(obra.p);
-      gl.uniformMatrix4fv(u['uP']!, false, P);
-      gl.uniformMatrix4fv(u['uV']!, false, V);
-      gl.uniformMatrix3fv(u['uInc']!, false, INC);
-      gl.uniform3fv(u['uOlho']!, OLHO);
-      gl.uniform1f(u['uT']!, q.T);
-      gl.uniform1f(u['uLuz']!, q.luz);
       const { p, e } = q.gota;
-      gl.uniform4f(u['uG']!, p[0], p[1], p[2], e);
-      gl.uniform1f(u['uMole']!, q.gota.mole);
-      const risca = (d: Desenho): void => {
-        const x = pecas.get(d.q);
-        if (!x) return;
-        gl.uniformMatrix4fv(u['uM']!, false, d.m);
-        gl.uniform3fv(u['uC']!, d.c ?? [0, 0, 0]);
-        gl.uniform3fv(u['uCor']!, d.cor ?? [1, 1, 1]);
-        gl.uniform1f(u['uF']!, d.f);
-        gl.uniform1f(u['uMat']!, d.mat);
-        gl.uniform1f(u['uVe']!, d.ve ?? 1);
-        gl.uniform1f(u['uPulso']!, d.pulso ?? 0);
-        gl.uniform1f(u['uCresce']!, d.cresce ?? 99);
-        gl.uniform1f(u['uAgua']!, d.mat === 4 ? 1 : 0);
-        gl.uniform1f(u['uVoz']!, d.voz ?? 0);
-        gl.uniform4fv(u['uCorte']!, d.corte && Math.abs(d.corte[3]) < 80 ? d.corte : [0, 0, 0, 99]);
-        gl.uniform2f(u['uFaixa']!, d.faixa?.[0] ?? 0, d.faixa?.[1] ?? 0);
-        gl.uniform1f(u['uSome']!, d.faixa?.[2] ?? 1);
-        gl.bindVertexArray(x.va);
-        gl.drawElements(gl.TRIANGLES, x.n, gl.UNSIGNED_INT, 0);
+      const mostra = (x: Foto): void => {
+        const [a, b] = [imagens.get(x.a), imagens.get(x.b)];
+        if (!a || !b || x.ve < 0.003) return;
+        gl.useProgram(foto.p);
+        const u = foto.u;
+        gl.uniformMatrix4fv(u['uP']!, false, P);
+        gl.uniformMatrix4fv(u['uV']!, false, V);
+        gl.uniformMatrix4fv(u['uM']!, false, mul(mul(mul(move(...x.p), giraX(q.my * 0.07)), giraY(q.mx * 0.10)), escala(x.e)));
+        gl.uniform1f(u['uMix']!, x.mix);
+        gl.uniform1f(u['uVe']!, x.ve);
+        gl.uniform1f(u['uPulso']!, x.pulso ?? 0);
+        gl.uniform1f(u['uT']!, q.T);
+        gl.uniform1f(u['uSolta']!, x.solta ? 1 : 0);
+        gl.uniform2f(u['uJanela']!, x.raio, x.redonda);
+        gl.uniform1i(u['uA']!, 0);
+        gl.uniform1i(u['uB']!, 1);
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, b);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, a);
+        gl.bindVertexArray(vazio);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       };
-      if (q.gota.ve > 0.01) {
+      for (const x of q.fotos) if (x.p[2] < 0) mostra(x);
+      if (gota && q.gota.ve > 0.01) {
+        gl.enable(gl.DEPTH_TEST);
+        const u = obra.u;
+        gl.useProgram(obra.p);
+        gl.uniformMatrix4fv(u['uP']!, false, P);
+        gl.uniformMatrix4fv(u['uV']!, false, V);
+        gl.uniformMatrix3fv(u['uInc']!, false, INC);
+        gl.uniform3fv(u['uOlho']!, OLHO);
+        gl.uniform1f(u['uT']!, q.T);
+        gl.uniform1f(u['uMole']!, q.gota.mole);
+        gl.uniform1f(u['uF']!, q.gota.corta);
         const s = e * q.gota.ve;
         const g = mul(mul(mul(move(...p), giraX(q.my * 0.16)), giraY(q.mx * 0.5 + Math.sin(q.T * 0.45) * 0.22)), RETO);
         for (let i = 0; i < 12; i++) g[i] = g[i]! * s;
         gl.uniform4f(u['uG']!, p[0], p[1], p[2], s);
-        risca({ q: 'gota', m: g as M4, mat: 1, f: q.gota.corta, pulso: 0.12 });
-        gl.uniform4f(u['uG']!, p[0], p[1], p[2], e);
-      }
-      for (const d of q.desenhos) if (d.mat !== 2 && (d.ve ?? 1) > 0.003) risca(d);
-      gl.depthMask(false);
-      for (const d of q.desenhos) if (d.mat === 2) risca(d);
-      if (q.riscos.length) {
+        gl.uniformMatrix4fv(u['uM']!, false, g);
+        gl.bindVertexArray(gota.va);
+        gl.drawElements(gl.TRIANGLES, gota.n, gl.UNSIGNED_INT, 0);
         gl.disable(gl.DEPTH_TEST);
-        gl.blendFunc(gl.ONE, gl.ONE);
-        gl.useProgram(risco.p);
-        gl.uniformMatrix4fv(risco.u['uP']!, false, P);
-        gl.uniformMatrix4fv(risco.u['uV']!, false, V);
-        gl.bindVertexArray(riscoVa);
-        gl.bindBuffer(gl.ARRAY_BUFFER, riscoVb);
-        const v: number[] = [];
-        for (const { a, b, largo: w } of q.riscos) for (const [o, s] of [[a, -1], [a, 1], [b, -1], [b, -1], [a, 1], [b, 1]] as const) v.push(o[0] + w[0] * s, o[1] + w[1] * s, o[2] + w[2] * s, s);
-        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.DYNAMIC_DRAW);
-        q.riscos.forEach((r, i) => {
-          gl.uniform4fv(risco.u['uTom']!, r.tom);
-          gl.uniform1f(risco.u['uFino']!, r.fino);
-          gl.drawArrays(gl.TRIANGLES, i * 6, 6);
-        });
       }
-      gl.disable(gl.DEPTH_TEST);
+      for (const x of q.fotos) if (x.p[2] >= 0) mostra(x);
       gl.disable(gl.BLEND);
       const [nitida, b1, b2] = alvos as [typeof alvos[0], typeof alvos[0], typeof alvos[0]];
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, cheio);
@@ -226,7 +252,7 @@ export function monta(tela: HTMLCanvasElement): Palco | null {
       gl.uniform1i(fim.u['uA']!, 0);
       gl.uniform1i(fim.u['uB']!, 1);
       gl.uniform1f(fim.u['uT']!, q.T);
-      gl.uniform1f(fim.u['uForca']!, 0.42);
+      gl.uniform1f(fim.u['uForca']!, 0.16 + 0.26 * q.gota.ve);
       gl.uniform2f(fim.u['uVeu']!, ...q.veu);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.activeTexture(gl.TEXTURE0);

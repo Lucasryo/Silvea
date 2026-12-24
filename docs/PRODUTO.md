@@ -202,10 +202,11 @@ Quanto devolve: vender o recurso a quem já pediu, parar um defeito sem tirar o 
 Decisão do cliente em 24/12/2026: o site é uma imersão, não uma demonstração. Não mostra tela, recurso nem jeito de funcionar, porque concorrente também lê. Não tem Entrar, porque cada clínica entra pelo próprio endereço. Não tem filme por enquanto. Tem um botão só: Quero ver funcionando.
 
 - Abre com "Qual é a sua clínica?". Passar o mouse num nome transforma a gota na peça daquela profissão; tocar leva ao capítulo dela.
-- São dez capítulos, um por profissão, e cada um tem um acontecimento em 3D: o coração que vira o rio de artérias, o dente que vira a boca, a luz que mostra os ossos do cão, a laranja que se abre, o nó que vira linha. Entre um e outro tudo volta a ser a gota da marca, e por isso nada corta.
-- O dourado é só da marca: a gota e o botão (pedido do cliente em 24/12/2026). Cada peça tem a cor da vida real: músculo e artéria vermelhos, veia azul, pele em três tons, osso, dente, pelo, água e lã. A luz do estúdio é branca. O teste recusa peça de âmbar.
-- O 3D é ao vivo, na placa de vídeo do aparelho, e não filme gravado: responde ao mouse e abre com menos de 25 KB. Quem prefere sem movimento vê uma cena parada por capítulo; sem placa de vídeo ou sem JavaScript, a página é texto.
-- As frases não prometem resultado de saúde e não contam recurso. O teste `roteiro.test.ts` confere o crédito e recusa Entrar, imagem e filme.
+- São dez capítulos, um por profissão, e cada um tem um acontecimento: o coração que se revela, a boca que se abre dente por dente, o cachorro que levanta os olhos, a laranja que se abre em rodelas, o novelo que vira um fio só, o joelho que estica, a voz na água, a mão que alcança o botão, a luz que passa pelo rosto e a que mostra os ossos do pé. A peça nasce dentro da gota, que se abre até a tela inteira, e no fim volta a ser gota: por isso nada corta.
+- O dourado é só da marca: a gota e o botão (pedido do cliente em 24/12/2026). Cada peça tem a cor da vida real.
+- As peças são imagens de estúdio, não 3D ao vivo (pedido do cliente em 24/12/2026: a qualidade do 3D não bastava). São 36 quadros por clínica, em 1080 por 1080, com pele, osso, esmalte e pelo de verdade, e a rolagem passa de um para o outro: é o movimento que a pessoa conduz. O mouse gira a peça de leve. A gota continua ao vivo.
+- Cada clínica pesa de 1 a 2 MB e só é baixada quando se chega perto dela; o celular recebe quadros menores. Quem prefere sem movimento vê um quadro parado por capítulo; sem placa de vídeo, a imagem parada fica ao lado do texto; sem JavaScript, a página é texto.
+- As frases não prometem resultado de saúde e não contam recurso. O teste `roteiro.test.ts` confere o crédito e recusa Entrar e filme.
 - O contato fica em `web/src/vitrine/contato.ts`. Com o número, o botão abre a conversa já dizendo a clínica.
 
 ## Migrações

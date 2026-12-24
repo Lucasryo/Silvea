@@ -68,8 +68,20 @@ Os dois desenhos são nossos, feitos em código: `web/src/areas/comodos` e `web/
 
 # De onde vêm as peças do site
 
-`web/src/vitrine/pecas/*.bin` são recortes reduzidos dos modelos acima, feitos por `ferramentas/vitrine3d.py`.
+`web/src/vitrine/quadros` são imagens feitas por nós, quadro a quadro, com luz calculada no Blender (`ferramentas/vitrine`). Os modelos abaixo foram baixados do acervo Objaverse (Hugging Face, `allenai/objaverse`) e a licença de cada um foi conferida no Sketchfab em 24/12/2026: Creative Commons Atribuição, CC BY 4.0, que aceita uso comercial. Todos foram modificados: material, cor, recorte e movimento. O crédito no pé do site é obrigatório.
 
-- Do BodyParts3D, modificados, na mesma licença CC BY-SA 2.1 JP: `coracao.bin` (com artérias e veias), `boca.bin`, `perna.bin`, `mao.bin`, `busto.bin` e `pe.bin`. O crédito no pé do site é obrigatório.
-- Nosso: `cao.bin`, e as formas feitas em código em `web/src/vitrine/pecas.ts` (gota, laranja, fio, botão e água).
-- Refazer: `python3 -I ferramentas/vitrine3d.py [peça]`. São ilustração, não anatomia para estudo.
+| Peça | Nome no Sketchfab | Autor |
+| --- | --- | --- |
+| Coração | [Human heart](https://sketchfab.com/3d-models/3928acc031924b49af53b9be02423d5b) | Freddan755 |
+| Dentes | [Teeth](https://sketchfab.com/3d-models/3a0fb31b9d864b27a0846aca8579461c) | dewa |
+| Cachorro | [Dog](https://sketchfab.com/3d-models/a89b49b3d9c647a8805d8d5287f47f48) | Yury Misiyuk |
+| Joelho | [Femur, Patella, Tibia, Fibula, and Foot](https://sketchfab.com/3d-models/e0401c95f53c46df97b1db1cf21f3a56) | Kayla Carter |
+| Mão | [hand](https://sketchfab.com/3d-models/a43c9c9059b24e2aa4af08d1a76f0916) | kevinruiz |
+| Rosto | [Female Head Textured](https://sketchfab.com/3d-models/e774147bf2224e6f83ec89f67ec2ecb6) | Alexander Antipov |
+| Pé | [Foot](https://sketchfab.com/3d-models/509d9d6331ce4bafa386ae7b87d0e61b) | mitch.harvey |
+| Ossos do pé | [Right Foot Bones](https://sketchfab.com/3d-models/e80b6eb57bdb4eeea749fc23409e8022) | IRevans |
+
+- Nosso, feito de conta em `ferramentas/vitrine`: laranja, novelo, água e botão. A gota é ao vivo, em `web/src/vitrine/gota.ts`.
+- Os modelos não entram no repositório, só as imagens. Para refazer: baixar cada um com as seis primeiras letras do endereço (`3928ac.glb`), rodar `ferramentas/vitrine/filma.py` e depois `ferramentas/vitrine_quadros.py`.
+- Antes de trocar uma peça, conferir a página dela no Sketchfab: modelo que o autor retirou do ar não se usa, mesmo que continue no acervo.
+- O rosto é de um modelo digital, não de uma pessoa conhecida. São ilustração, não anatomia para estudo.

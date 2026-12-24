@@ -48,15 +48,17 @@ for (const chave of Object.keys(m).filter((k) => m[k].isDynamicEntry && k !== 's
 linha('celular do paciente, inteiro', pesa('p/index.html') + soma(junto('p/index.html')), CADA);
 linha('televisão da sala, inteira', pesa('tv/index.html') + soma(junto('tv/index.html')), CADA);
 linha('plataforma, inteira', pesa('plataforma/index.html') + soma(junto('plataforma/index.html')), CADA);
-// O site abre leve; as peças em 3D vêm depois, uma de cada vez.
+// O site abre leve; as peças filmadas vêm depois, uma clínica de cada vez, no tamanho da tela.
 const vitrine = junto('vitrine/index.html');
 linha('vitrine, para abrir', pesa('vitrine/index.html') + soma(vitrine), 25 * KB);
 for (const k of m['vitrine/index.html'].dynamicImports) junto(k, vitrine);
-linha('vitrine, com o que monta as peças', pesa('vitrine/index.html') + soma(vitrine), 30 * KB);
-linha('vitrine, peças em 3D', Object.values(m).filter((e) => e.src?.startsWith('src/vitrine/') && e.file.endsWith('.bin')).reduce((t, e) => t + pesa(e.file), 0), 550 * KB);
+linha('vitrine, com o que monta o palco', pesa('vitrine/index.html') + soma(vitrine), 30 * KB);
+const quadros = Object.values(m).filter((e) => e.src?.startsWith('src/vitrine/quadros/'));
+for (const [fim, nome, teto] of [['-g.bin', 'clínica mais pesada, em tela larga', 3000], ['-p.bin', 'clínica mais pesada, no celular', 1600]]) linha(`vitrine, ${nome}`, Math.max(...quadros.filter((e) => e.src.endsWith(fim)).map((e) => pesa(e.file))), teto * KB);
+linha('vitrine, as dez imagens paradas', quadros.filter((e) => e.src.endsWith('.webp')).reduce((t, e) => t + pesa(e.file), 0), 700 * KB);
 for (const e of Object.values(m)) {
   if (e.file.endsWith('.woff2')) linha('fonte', pesa(e.file), FONTE);
-  if (e.file.endsWith('.bin')) linha(`modelo ${e.src}`, pesa(e.file), e.src?.includes('pele') ? PELE : 0);
+  if (e.file.endsWith('.bin') && !e.src?.startsWith('src/vitrine/')) linha(`modelo ${e.src}`, pesa(e.file), e.src?.includes('pele') ? PELE : 0);
 }
 if (ruim) {
   console.error('Passou do orçamento de peso. Veja docs/OTIMIZACAO.md.');
