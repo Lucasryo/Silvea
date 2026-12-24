@@ -75,10 +75,11 @@ def fonoaudiologia(cam):
     raio=[math.hypot(v[0],v[1]) for v in vs]
     bpy.ops.mesh.primitive_uv_sphere_add(segments=64,ring_count=40,radius=.105); g=bpy.context.object; g.data.materials.append(agua)
     for p in g.data.polygons: p.use_smooth=True
-    macia(luz('f1',(0,4.4,2.0),(0,0,0),300,5.0,(.62,.82,1),2.4)); macia(luz('f2',(-3.4,1.6,1.6),(0,0,0),150,1.6,(1,.90,.78),3)); macia(luz('f3',(3.2,1.8,2.6),(0,0,0),90,2.2,(.8,.9,1)))
+    macia(luz('f1',(0,4.4,4.6),(0,0,0),230,4.2,(.62,.82,1),.8)); macia(luz('f2',(-3.4,1.6,1.6),(0,0,0),150,1.6,(1,.90,.78),3)); macia(luz('f3',(3.2,1.8,2.6),(0,0,0),90,2.2,(.8,.9,1)))
     apaga_raio(agua,.95,1.55)
     def q(u):
-        cai=sv(u,0,.13); sub=max(0,u-.13)/.87; z=[]
+        # Comeca com a gota ja no ar, a um palmo da agua.
+        u=vai(.055,1,u); z=[]
         for (x,y,_),r in zip(vs,raio):
             h=0
             for n,(t0,am) in enumerate(((.13,1.0),(.30,.75),(.47,1.1),(.64,.9),(.80,1.1))):
