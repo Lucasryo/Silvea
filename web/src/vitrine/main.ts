@@ -124,6 +124,8 @@ async function roda3d(pl: Palco): Promise<void> {
   const casa = (lado: number): Ponto => (deitada() ? [lado * Math.min(1.12, meia() * 0.40), 0, 0] : [0, MEIA * (alta < 700 ? 0.38 : 0.29), 0]);
   /** Meio lado do quadro filmado. */
   const tam = (): number => (deitada() ? Math.min(MEIA * 1.02, meia() * 0.74) : Math.min(1.15, meia() * 1.14) * (alta < 700 ? 0.82 : 1));
+  /** A arcada aberta é a peça mais larga: um pouco menor, para os dentes de trás não encostarem no texto. */
+  const cabe = (q: Clinica): number => (deitada() && q === 'odontologia' ? 0.82 : 1);
   const gotinha = (): number => (deitada() ? 0.42 : 0.31);
   const entre = (a: Ponto, b: Ponto, k: number): Ponto => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, 0];
 
@@ -193,9 +195,10 @@ async function roda3d(pl: Palco): Promise<void> {
       pronta.set(q, abriu);
       const f = w.f * junta * suave(abriu);
       const p = entre(TROCA(), casa(ld), w.fora);
-      const j = janela(f, gotinha() / tam());
+      const e = tam() * cabe(q);
+      const j = janela(f, gotinha() / e);
       gota = { p, e: gotinha(), mole, corta: 0, ve: j.ve > 0.99 ? 0 : 1 };
-      if (par && f > 0.001) fotos = [{ ...par, p, e: tam(), ...j, pulso: q === 'medica' ? batida(T) : 0 }];
+      if (par && f > 0.001) fotos = [{ ...par, p, e, ...j, pulso: q === 'medica' ? batida(T) : 0 }];
       fala = quieto.matches || falando(t);
       veu = [deitada() ? -ld : 0, w.fora];
     }
