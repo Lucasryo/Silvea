@@ -33,14 +33,17 @@ def ordem(n, comeca=0):
 
 
 def lugares(pontos, anda, c):
-    """Onde cada quadro cai na rolagem, de 0 a 1. Na laranja e no pé o corte é bem mais rápido que o resto: ele ganha mais rolagem, sem mudar a cena."""
-    dp = np.diff(np.array(pontos, float))
-    if c == 'nutricao':
-        v = np.percentile(np.sqrt((anda['ida'].astype(float) ** 2).sum(-1)).reshape(len(dp), -1), 95, axis=1) / dp
-        dp = dp * np.convolve(np.pad(v, 1, 'edge'), [.25, .5, .25], 'valid') ** .72
-    if c == 'podologia':
-        p = np.array(pontos[:-1])
-        dp = dp * np.where((p >= 57) & (p < 77), 1.7, 1)
+    """Onde cada quadro cai na rolagem, de 0 a 1. Na laranja e no pé o corte é bem mais rápido que o resto: ele ganha mais rolagem, sem mudar a cena,
+    e a velocidade muda aos poucos de um par ao outro. Um degrau ali se sente como tranco."""
+    p = np.array(pontos, float)
+    dp = np.diff(p)
+    iguala = {'nutricao': .72, 'podologia': .45}.get(c)
+    if iguala:
+        v = np.sqrt((anda['ida'].astype(float) ** 2).sum(-1).reshape(len(dp), -1).mean(1)) / dp
+        meio = (p[1:] + p[:-1]) / 2
+        perto = np.exp(-((meio[:, None] - meio) / 7) ** 2 / 2) * dp
+        macia = np.exp((perto * np.log(v + 1e-5)).sum(1) / perto.sum(1))
+        dp = dp * np.clip(v, macia * .5, macia * 2) / macia ** (1 - iguala)
     s = np.concatenate([[0], np.cumsum(dp)])
     return [float(x) for x in s / s[-1]]
 

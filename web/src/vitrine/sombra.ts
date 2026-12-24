@@ -79,7 +79,9 @@ vec4 meio(vec2 t){
   for (int i = 0; i < 4; i++) { a = t - uMix * anda(a, 0.); b = t - (1. - uMix) * anda(b, .5); }
   vec2 va = anda(a, 0.), vb = anda(b, .5);
   vec2 ea = (va + anda(a + va, .5)) * 180., eb = (vb + anda(b + vb, 0.)) * 180.;
-  float wa = (1. - uMix) * (exp(-dot(ea, ea)) + 1e-3), wb = uMix * (exp(-dot(eb, eb)) + 1e-3);
+  // Conta que não fechou não vale: sem isto, onde uma parte descobre a outra, sobravam estilhaços.
+  vec2 ra = (a + uMix * va - t) * 300., rb = (b + (1. - uMix) * vb - t) * 300.;
+  float wa = (1. - uMix) * (exp(-dot(ra, ra)) + 1e-3) * (exp(-dot(ea, ea)) + 1e-2), wb = uMix * (exp(-dot(rb, rb)) + 1e-3) * (exp(-dot(eb, eb)) + 1e-2);
   // Nas duas pontas o par é um quadro só. Sem isto, o pedaço que só um deles tem entrava inteiro no último instante.
   float w = clamp(wb / (wa + wb), smoothstep(.55, 1., uMix), smoothstep(0., .45, uMix));
   // Ler entre dois pontos amacia a imagem, e só no meio do caminho: devagar, ela parecia respirar. O detalhe volta na mesma medida.

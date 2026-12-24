@@ -4,7 +4,7 @@ import type { Ponto } from '../corpo/dados';
 export const CLINICAS = ['medica', 'odontologia', 'veterinaria', 'nutricao', 'psicologia', 'fisioterapia', 'fonoaudiologia', 'terapia-ocupacional', 'estetica', 'podologia'] as const;
 export type Clinica = (typeof CLINICAS)[number];
 /** O melhor momento de cada cena, para quem só espia, prefere sem movimento ou não tem placa de vídeo. A imagem parada sai daqui também. */
-export const PARADA: Record<Clinica, number> = { medica: 0.72, odontologia: 1, veterinaria: 0.5, nutricao: 0.68, psicologia: 0.33, fisioterapia: 0.72, fonoaudiologia: 0.6, 'terapia-ocupacional': 1, estetica: 0.86, podologia: 0.51 };
+export const PARADA: Record<Clinica, number> = { medica: 0.72, odontologia: 1, veterinaria: 0.5, nutricao: 0.68, psicologia: 0.33, fisioterapia: 0.72, fonoaudiologia: 0.6, 'terapia-ocupacional': 1, estetica: 0.86, podologia: 0.59 };
 
 export const prende = (x: number, a = 0, b = 1): number => Math.min(b, Math.max(a, x));
 export const suave = (x: number, a = 0, b = 1): number => {
