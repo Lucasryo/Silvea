@@ -31,8 +31,10 @@ def caminho(ida, volta):
     """A ida e a volta lado a lado, dentro do vermelho e do verde de uma imagem sem perda, na escala do maior passo do par."""
     junto = np.hstack([ida, volta])
     passo = max(float(np.abs(junto).max()), 1e-5)
+    # Menos de meio ponto não se vê: arredondar assim deixa o arquivo menor.
+    degrau = max(1, 127 * .5 / (passo * 1080))
     cor = np.zeros((*junto.shape[:2], 3), np.uint8)
-    cor[..., :2] = np.clip(np.round(junto / passo * 127 + 128), 1, 255)
+    cor[..., :2] = np.clip(np.round(np.round(junto / passo * 127 / degrau) * degrau) + 128, 1, 255)
     b = io.BytesIO()
     Image.fromarray(cor).save(b, 'WEBP', lossless=True, method=6, exact=True)
     return passo, b.getvalue()
@@ -126,8 +128,8 @@ def main():
         if c == 'fonoaudiologia':
             quadros = [poca(q, i) for q, i in zip(quadros, pontos)]
         # A corda tem fibra demais: um pouco menos de qualidade corta o arquivo quase pela metade, igual aos olhos.
-        g, p = (72, 62) if c == 'psicologia' else (86, 82)
-        for nome, lado, q in (('g', 1080, g), ('p', 800, p)):
+        g, p = ((1080, 60), (750, 50)) if c == 'psicologia' else ((1080, 86), (800, 82))
+        for nome, (lado, q) in (('g', g), ('p', p)):
             b = pacote(pontos, quadros, anda, lado, q)
             (SAIDA / f'{c}-{nome}.bin').write_bytes(b)
             print(f'{c}-{nome}: {len(quadros)} quadros, {len(b) / 1e6:.2f} MB', flush=True)
