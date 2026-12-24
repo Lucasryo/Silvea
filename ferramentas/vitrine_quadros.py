@@ -73,6 +73,21 @@ def parada(pasta, c):
     return claridade(im, 4) if c in ('fonoaudiologia', 'terapia-ocupacional') else im
 
 
+def poca(im, i):
+    """A água some em roda, nunca em quadrado. A gota que cai, lá em cima, fica inteira."""
+    w = 270
+    m = Image.new('L', (w, w))
+    p = m.load()
+    liso = lambda t: (lambda k: k * k * (3 - 2 * k))(min(1, max(0, t)))
+    for y in range(w):
+        for x in range(w):
+            u, v = (x + .5) / w - .5, (y + .5) / w
+            roda = liso((1 - ((u / .5) ** 2 + ((v - .64) / .40) ** 2) ** .5) / .55)
+            queda = liso((.16 - abs(u)) / .08) * liso((.36 - v) / .08) * liso((15 - i) / 3)
+            p[x, y] = round(255 * max(roda, queda))
+    return ImageChops.multiply(im, Image.merge('RGB', [m.resize(im.size, Image.BICUBIC)] * 3))
+
+
 def pacote(quadros, lado, qualidade):
     dados = [(i, webp(quadros[i].resize((lado, lado), Image.LANCZOS) if quadros[i].width != lado else quadros[i], qualidade)) for i in ordem()]
     return b'SQ01' + struct.pack('<I', TOTAL) + b''.join(struct.pack('<II', i, len(d)) for i, d in dados) + b''.join(d for _, d in dados)
@@ -84,7 +99,11 @@ def main():
     for c in sys.argv[2:] or CLINICAS:
         (SAIDA / f'{c}.webp').write_bytes(webp(macia(parada(pasta, c)), 86))
         quadros = [Image.open(pasta / f'{c}-{i:02d}.png').convert('RGB') for i in range(TOTAL)]
-        for nome, lado, q in (('g', 1080, 86), ('p', 800, 82)):
+        if c == 'fonoaudiologia':
+            quadros = [poca(q, i) for i, q in enumerate(quadros)]
+        # A corda tem fibra demais: um pouco menos de qualidade corta o arquivo quase pela metade, igual aos olhos.
+        g, p = (72, 62) if c == 'psicologia' else (86, 82)
+        for nome, lado, q in (('g', 1080, g), ('p', 800, p)):
             b = pacote(quadros, lado, q)
             (SAIDA / f'{c}-{nome}.bin').write_bytes(b)
             print(f'{c}-{nome}: {len(b) / 1e6:.2f} MB')

@@ -124,8 +124,8 @@ async function roda3d(pl: Palco): Promise<void> {
   const casa = (lado: number): Ponto => (deitada() ? [lado * Math.min(1.12, meia() * 0.40), 0, 0] : [0, MEIA * (alta < 700 ? 0.38 : 0.29), 0]);
   /** Meio lado do quadro filmado. */
   const tam = (): number => (deitada() ? Math.min(MEIA * 1.02, meia() * 0.64) : Math.min(1.15, meia() * 1.14) * (alta < 700 ? 0.82 : 1));
-  /** Arcada aberta e mão são as peças mais largas: um pouco menores, para não encostarem no texto. */
-  const cabe = (q: Clinica): number => (!deitada() ? 1 : q === 'odontologia' ? 0.82 : q === 'terapia-ocupacional' ? 0.92 : 1);
+  /** Arcada aberta, laranja cortada e mão são as peças mais largas: um pouco menores, para não encostarem no texto. */
+  const cabe = (q: Clinica): number => (!deitada() ? 1 : q === 'odontologia' ? 0.82 : q === 'nutricao' ? 0.76 : q === 'terapia-ocupacional' ? 0.92 : 1);
   const gotinha = (): number => (deitada() ? 0.42 : 0.31);
   const entre = (a: Ponto, b: Ponto, k: number): Ponto => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, 0];
 
