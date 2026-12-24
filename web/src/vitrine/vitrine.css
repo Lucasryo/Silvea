@@ -203,7 +203,7 @@ h2 {
 h2 small {
   display: block;
   margin-bottom: 0.9em;
-  color: var(--cor);
+  color: var(--luz-2);
   font-size: 17px;
   font-weight: 500;
   letter-spacing: -0.01em;
@@ -298,15 +298,8 @@ h2 small {
   }
 }
 
-/* O âmbar encheu a tela: a letra vira tinta. */
-#fim .fala {
-  color: var(--sobre-cor);
-}
 .viva #fim h2 {
   max-width: 11em;
-}
-#fim .fala > p {
-  color: #3b2d0c;
 }
 #fim .acao {
   margin-top: 28px;
@@ -315,33 +308,21 @@ h2 small {
 #fim .quero {
   min-height: 56px;
   padding: 0 30px;
-  background: var(--sobre-cor);
-  color: #fff;
   font-size: 18px;
 }
 footer {
   margin-top: 44px;
+  color: var(--luz-2);
   font-size: 13px;
   line-height: 1.5;
 }
 footer p {
   margin: 4px 0 0;
 }
-.dourado header .quero {
+/* No fim o botão grande já está na frente da pessoa. */
+[data-onde='fim'] header .quero {
   opacity: 0;
   visibility: hidden;
-}
-.dourado header {
-  color: var(--sobre-cor);
-}
-.dourado header .marca path:first-child {
-  fill: var(--sobre-cor);
-}
-.dourado header .veio {
-  stroke: var(--cor);
-}
-.dourado header .troca {
-  color: #3b2d0c;
 }
 /* Sem o palco a página é só texto que rola, e o alto vai embora com ele. */
 :root:not(.viva) header {
@@ -349,10 +330,6 @@ footer p {
 }
 :root:not(.viva) .trilho {
   display: none;
-}
-.sem3d #fim,
-:root:not(.viva) #fim {
-  background: var(--cor);
 }
 
 @media (min-width: 700px) and (min-aspect-ratio: 21 / 20) {
@@ -372,7 +349,7 @@ footer p {
     font-size: 19px;
   }
   .fala > p {
-    max-width: min(26em, 40vw);
+    max-width: min(26em, 37vw);
   }
   /* A peça troca de lado a cada capítulo, e o texto cede o lugar. */
   main > section:nth-child(odd):not(#topo, #todas, #fim) .fala {

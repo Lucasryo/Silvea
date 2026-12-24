@@ -84,7 +84,7 @@ def caixa(p): return (p[0].min(0) + p[0].max(0)) / 2, (p[0].max(0) - p[0].min(0)
 
 
 def coracao():
-    c = le('corpo/modelo/orgaos.bin')['coracao']; a = le('corpo/modelo/vasos.bin')['arterias']; m, t = caixa(c); grava('coracao.bin', [('coracao', c), ('arterias', reduz(a, 20000))], m, t, 8191)
+    c = le('corpo/modelo/orgaos.bin')['coracao']; a = le('corpo/modelo/vasos.bin')['arterias']; m, t = caixa(c); v = le('corpo/modelo/vasos.bin')['veias']; grava('coracao.bin', [('coracao', c), ('arterias', reduz(a, 20000)), ('veias', reduz(v, 14000))], m, t, 8191)
 def boca():
     d = le('arcada/modelo/dentes.bin'); n = [k for k in d if k.isdigit() and k not in ('18', '48')]; todos = junta(*[espelho(d[k]) for k in n]); m, t = caixa(todos); grava('boca.bin', [(k, d[k] if k == '46' else reduz(d[k], 1500)) for k in n], m, t, 8191)
 def cao():

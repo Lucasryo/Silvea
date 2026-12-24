@@ -22,6 +22,13 @@ describe('o roteiro do site', () => {
     }
     expect(roda(lugar, 0.5, 1).desenhos.length).toBe(9);
   });
+  it('guarda o dourado para a marca: nenhuma peça é feita de âmbar nem tem luz âmbar', () => {
+    const cenas = CLINICAS.flatMap((c) => [0.1, 0.35, 0.5, 0.7, 0.9].map((u) => capitulo(c, lugar, u, 1)));
+    for (const { desenhos, riscos } of [...cenas, roda(lugar, 0.5, 1)]) {
+      for (const d of desenhos) expect(d.mat).not.toBe(1);
+      for (const r of riscos) expect(r.tom[2]).toBeGreaterThan(r.tom[0]);
+    }
+  });
   it('tem uma cena e um caminho para cada clínica na página', () => {
     for (const c of CLINICAS) {
       expect(pagina).toContain(`id="${c}" data-cena="${c}"`);

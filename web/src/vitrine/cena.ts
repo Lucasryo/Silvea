@@ -10,8 +10,6 @@ export interface Quadro {
   desenhos: Desenho[];
   riscos: Risco[];
   luz: number;
-  /** Quanto o âmbar já encheu a tela, de baixo para cima. */
-  nivel: number;
   /** De que lado está o texto (0 é embaixo) e quanto a cena se apaga ali. */
   veu: [number, number];
   T: number;
@@ -228,8 +226,6 @@ export function monta(tela: HTMLCanvasElement): Palco | null {
       gl.uniform1i(fim.u['uA']!, 0);
       gl.uniform1i(fim.u['uB']!, 1);
       gl.uniform1f(fim.u['uT']!, q.T);
-      gl.uniform1f(fim.u['uNivel']!, q.nivel);
-      gl.uniform1f(fim.u['uAsp']!, L / A);
       gl.uniform1f(fim.u['uForca']!, 0.42);
       gl.uniform2f(fim.u['uVeu']!, ...q.veu);
       gl.drawArrays(gl.TRIANGLES, 0, 3);

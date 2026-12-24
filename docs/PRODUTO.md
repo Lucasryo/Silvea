@@ -203,6 +203,7 @@ Decisão do cliente em 24/12/2026: o site é uma imersão, não uma demonstraç�
 
 - Abre com "Qual é a sua clínica?". Passar o mouse num nome transforma a gota na peça daquela profissão; tocar leva ao capítulo dela.
 - São dez capítulos, um por profissão, e cada um tem um acontecimento em 3D: o coração que vira o rio de artérias, o dente que vira a boca, a luz que mostra os ossos do cão, a laranja que se abre, o nó que vira linha. Entre um e outro tudo volta a ser a gota da marca, e por isso nada corta.
+- O dourado é só da marca: a gota e o botão (pedido do cliente em 24/12/2026). Cada peça tem a cor da vida real: músculo e artéria vermelhos, veia azul, pele em três tons, osso, dente, pelo, água e lã. A luz do estúdio é branca. O teste recusa peça de âmbar.
 - O 3D é ao vivo, na placa de vídeo do aparelho, e não filme gravado: responde ao mouse e abre com menos de 25 KB. Quem prefere sem movimento vê uma cena parada por capítulo; sem placa de vídeo ou sem JavaScript, a página é texto.
 - As frases não prometem resultado de saúde e não contam recurso. O teste `roteiro.test.ts` confere o crédito e recusa Entrar, imagem e filme.
 - O contato fica em `web/src/vitrine/contato.ts`. Com o número, o botão abre a conversa já dizendo a clínica.

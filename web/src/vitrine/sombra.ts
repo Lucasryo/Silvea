@@ -39,7 +39,7 @@ vec3 estudio(vec3 r0, float s){ vec3 r = vira(r0), c = vec3(0);
   c += vec3(1.00, .985, .96) * 1.55 * caixa(r, normalize(vec3(-.75, .62, .55)), normalize(vec3(.4, .8, -.3)), vec2(.34, .62), .05 + s);
   c += vec3(.92, .96, 1.0) * 1.10 * caixa(r, normalize(vec3(.96, .18, -.10)), vec3(0, 1, 0), vec2(.10, 1.1), .04 + s);
   c += vec3(1.0, .97, .92) * 1.25 * caixa(r, normalize(vec3(-.55, .12, -.83)), vec3(0, 1, 0), vec2(.22, 1.3), .05 + s);
-  c += vec3(1.0, .80, .42) * .55 * caixa(r, normalize(vec3(.35, -.85, .30)), normalize(vec3(1., .3, 0.)), vec2(.5, .3), .25 + s);
+  c += vec3(.88, .93, 1.0) * .34 * caixa(r, normalize(vec3(.35, -.85, .30)), normalize(vec3(1., .3, 0.)), vec2(.5, .3), .25 + s);
   return c + vec3(.016, .016, .018) * (r.y * .5 + .5); }`;
 
 export const FRAG = `#version 300 es
@@ -60,11 +60,16 @@ vec3 porcelana(vec3 n, vec3 v, float ao, vec3 base, float brilho){
   float nv = clamp(dot(n, v), 0., 1.), fr = .045 + .955 * pow(1. - nv, 5.); vec3 L1 = vira(n);
   float a = clamp(dot(L1, normalize(vec3(-.75, .62, .55))) * .62 + .38, 0., 1.), b = clamp(dot(L1, normalize(vec3(.96, .18, -.10))) * .7 + .3, 0., 1.), c = clamp(dot(L1, normalize(vec3(-.55, .12, -.83))), 0., 1.);
   float q = clamp(dot(L1, normalize(vec3(.35, -.85, .30))), 0., 1.);
-  vec3 luz = vec3(1., .975, .94) * pow(a, 1.7) * 1.12 + vec3(.80, .88, 1.) * b * b * b * .42 + vec3(1., .96, .9) * c * .50 + vec3(1., .72, .30) * q * .16 + .012;
-  // No fio entre a luz e a sombra a peça esquenta, como louça fina contra o sol.
-  luz += vec3(.10, .042, .014) * smoothstep(.0, .35, a) * smoothstep(.62, .30, a);
-  vec3 s = base * luz * mix(vec3(.16, .10, .07), vec3(1.), ao * ao * .5 + ao * .5);
+  vec3 luz = vec3(1., .975, .94) * pow(a, 1.7) * 1.12 + vec3(.80, .88, 1.) * b * b * b * .42 + vec3(1., .96, .9) * c * .50 + vec3(.80, .88, 1.) * q * .11 + .012;
+  vec3 s = base * luz * mix(vec3(.13, .11, .11), vec3(1.), ao * ao * .5 + ao * .5);
   return s + estudio(reflect(-v, n), .16) * fr * brilho * mix(.25, 1., ao); }
+// Coisa viva: a luz entra e sai mais vermelha do outro lado. passa é o quanto entra em cada cor.
+vec3 viva(vec3 n, vec3 v, float ao, vec3 base, vec3 passa, float molhado){
+  float nv = clamp(dot(n, v), 0., 1.), fr = .04 + .96 * pow(1. - nv, 5.); vec3 L1 = vira(n);
+  vec3 a = pow(clamp((dot(L1, normalize(vec3(-.75, .62, .55))) + passa) / (1. + passa), 0., 1.), vec3(1.6));
+  vec3 b = pow(clamp((dot(L1, normalize(vec3(.96, .18, -.10))) + passa) / (1. + passa), 0., 1.), vec3(2.6)); vec3 c = clamp((dot(L1, normalize(vec3(-.55, .12, -.83))) + passa) / (1. + passa), 0., 1.);
+  vec3 luz = vec3(1., .98, .96) * a * 1.15 + vec3(.80, .88, 1.) * b * .46 + c * c * .34 + .014;
+  vec3 r = reflect(-v, n); return base * luz * mix(vec3(.22, .12, .11), vec3(1.), ao * .6 + ao * ao * .4) + (estudio(r, .20) * fr * 1.1 * (1. - molhado) + (estudio(r, .09) * (fr * 2. + .055)) * molhado) * mix(.2, 1., ao); }
 void main(){
   vec3 v = normalize(uOlho - vw), n = normalize(vn); if (!gl_FrontFacing) n = -n;
   float corte = uCorte.w > 90. ? -9. : dot(vw, uCorte.xyz) - uCorte.w; if (corte > 0.) discard;
@@ -78,20 +83,32 @@ void main(){
     float face = smoothstep(.75, .9, abs(vnl.x)), raio = sqrt(max(1. - vl.x * vl.x, .0001)), rr = length(vl.yz) / raio, an = atan(vl.z, vl.y) / 6.28318 * 11., g = abs(fract(an) - .5) * 2.;
     float poro = ruido(vl * 58.), casca2 = ruido(vl * 90.);
     vec3 nc = normalize(n + (vec3(ruido(vl * 58. + 3.), poro, ruido(vl * 58. + 11.)) - .5) * .20);
-    vec3 fora = porcelana(nc, v, 1., vec3(1., .40, .035) * (.80 + .32 * poro), 1.) + vec3(.10, .022, 0.);
+    vec3 fora = porcelana(nc, v, 1., vec3(.98, .33, .055) * (.80 + .32 * poro), 1.) + vec3(.09, .014, .002);
     float tela = smoothstep(.93, .975, g) * smoothstep(.10, .2, rr) + smoothstep(.13, .09, rr), pele = smoothstep(.885, .915, rr), borda = smoothstep(.965, .985, rr);
     float veia = ruido(vec3(an * 9., rr * 9., vl.x * 4.)) * .6 + ruido(vec3(an * 26., rr * 13., 2.)) * .4;
     vec3 np = normalize(n + (vec3(0., veia, casca2) - .5) * .55);
-    vec3 polpa = vec3(1., .43, .04) * (.75 + .75 * veia) * (.70 + .5 * nv) + estudio(reflect(-v, np), .06) * .20; vec3 alva = porcelana(n, v, 1., vec3(1., .93, .78), .4) + vec3(.22, .19, .13);
+    vec3 polpa = vec3(.86, .105, .085) * (.75 + .75 * veia) * (.70 + .5 * nv) + estudio(reflect(-v, np), .06) * .20; vec3 alva = porcelana(n, v, 1., vec3(1., .93, .86), .4) + vec3(.20, .18, .16);
     vec3 corteza = mix(mix(polpa, alva, clamp(max(tela * .85, pele), 0., 1.)), fora, borda); c = mix(fora, corteza, face); }
-  else { // líquido: espelho escuro com o âmbar por baixo
-    float fr = .05 + .95 * pow(1. - nv, 4.); c = estudio(reflect(-v, n), .01) * (fr * 1.6 + .34) + AMBAR * (.04 + 1.15 * pow(clamp(1. - n.y, 0., 1.), .6)); float f = smoothstep(1.55, .55, length(vl.xz)); c *= f; a = f; }
-  // Saindo da gota, tudo ainda é âmbar.
-  if (uMat < .5 || uMat > 2.5) { float m = 1. - smoothstep(.55, .98, vk); if (m > .001) { c = mix(c, ambar(n, v, 1., 1.), m); if (uMat > 3.5) a = max(a, m); } }
+  else if (uMat > 4.5 && uMat < 5.5) { // carne: músculo molhado, com a fibra e as manchas de quem está vivo
+    float e = 3.4, m1 = ruido(vl * e), m2 = ruido(vl * 11. + 4.), fib = ruido(vec3(vl.x * 16. + vl.y * 9., vl.y * 5. - vl.x * 3., vl.z * 14.));
+    vec3 nb = normalize(n + (vec3(ruido(vl * 26.), ruido(vl * 26. + 5.), ruido(vl * 26. + 9.)) - .5) * .07 + (fib - .5) * .05);
+    c = viva(nb, v, vo, uCor * (.66 + .34 * m1 + .30 * fib) * mix(vec3(1.), vec3(1.10, .80, .86), m2), vec3(.38, .10, .10), 1.); }
+  else if (uMat > 5.5 && uMat < 6.5) { // pele: poro, rubor, e a borda que a luz atravessa
+    float e = 95.; vec3 g = vec3(ruido(vl * e), ruido(vl * e + 7.), ruido(vl * e + 19.)) - .5; float rub = ruido(vl * 3.1 + 2.), mancha = ruido(vl * 17.);
+    c = viva(normalize(n + g * .07), v, vo, uCor * mix(vec3(1.03, .95, .93), vec3(.98, 1.02, 1.03), rub) * (.96 + .08 * mancha), vec3(.34, .24, .20), .10); }
+  else if (uMat > 6.5) { // pelo curto: branco com manchas escuras, penteado para trás
+    float fio = ruido(vec3(vl.x * 60., vl.y * 60., vl.z * 13.)), fino = ruido(vec3(vl.x * 120., vl.y * 120., vl.z * 26.));
+    float onde = ruido(vec3(abs(vl.x) * 1.6 + 8.3, vl.y * 2.2 + 1.7, vl.z * 2.1 + 5.2)) + (fio - .5) * .16; float mc = smoothstep(.57, .63, onde);
+    vec3 nb = normalize(n + (vec3(fio, fino, fio * fino) - .4) * .20);
+    c = viva(nb, v, vo, mix(uCor, vec3(.27, .15, .10), mc) * (.78 + .22 * fio + .16 * fino), vec3(.26, .20, .17), .04); }
+  else { // água: espelho escuro com o fundo azul por baixo
+    float fr = .05 + .95 * pow(1. - nv, 4.); c = estudio(reflect(-v, n), .01) * (fr * 1.6 + .34) + vec3(.10, .42, .74) * (.10 + 1.05 * pow(clamp(1. - n.y, 0., 1.), .6)); float f = smoothstep(1.55, .55, length(vl.xz)); c *= f; a = f; }
+  // Só a gota é âmbar. Mal ela se abre, a peça já está na cor dela.
+  if (uMat < .5 || uMat > 2.5) { float m = 1. - smoothstep(.02, .24, vk); if (m > .001) { c = mix(c, ambar(n, v, 1., 1.), m); if (uMat > 3.5) a = max(a, m); } }
   if (uMat > 1.5 && uMat < 2.5) c *= smoothstep(.6, 1., vk);
-  c += AMBAR * uPulso * (.35 + .65 * pow(1. - nv, 1.5));
-  if (uCorte.w < 90.) c += vec3(1., .86, .55) * 1.5 * smoothstep(-.03, -.001, corte);
-  if (uCresce < 90.) c += AMBAR * 1.8 * smoothstep(uCresce * .82, uCresce, longe);
+  c += (uMat > .5 && uMat < 1.5 ? AMBAR : uCor) * uPulso * (.35 + .65 * pow(1. - nv, 1.5));
+  if (uCorte.w < 90.) c += vec3(.86, .94, 1.) * 1.5 * smoothstep(-.03, -.001, corte);
+  if (uCresce < 90.) c += uCor * 1.6 * smoothstep(uCresce * .82, uCresce, longe);
   float faixa = uFaixa.y > uFaixa.x ? smoothstep(uFaixa.x, uFaixa.y, vl.y * uSome) : 1.; c *= faixa * uVe; a *= faixa * uVe;
   // O claro demais vai para o branco sem trocar de cor: âmbar não vira amarelo.
   float mx = max(c.r, max(c.g, c.b)); if (mx > .7) { float cabe = .7 + .3 * (1. - exp(-(mx - .7) * 1.3)); c = mix(c / mx, vec3(1.), .55 * smoothstep(1.1, 2.6, mx)) * cabe; }
@@ -111,17 +128,14 @@ out vec2 q; void main(){ q = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_P
 export const FRAG_BRILHO = `#version 300 es
 precision highp float; in vec2 q; out vec4 cor; uniform sampler2D uA; uniform vec2 uPasso; uniform float uSo;
 void main(){ vec3 s = vec3(0); float t = 0.; for (int i = -6; i <= 6; i++) { float w = exp(-float(i * i) / 14.); vec3 c = texture(uA, q + uPasso * float(i)).rgb; if (uSo > .5) c *= smoothstep(.62, 1., max(c.r, max(c.g, c.b))); s += c * w; t += w; } cor = vec4(s / t, 1.); }`;
-/** Junta tudo, põe grão para o preto não fazer degrau, e no fim o âmbar sobe e enche a tela. */
+/** Junta tudo e põe grão para o preto não fazer degrau. */
 export const FRAG_FIM = `#version 300 es
-precision highp float; in vec2 q; out vec4 cor; uniform sampler2D uA, uB; uniform float uT, uNivel, uAsp, uForca; uniform vec2 uVeu;
+precision highp float; in vec2 q; out vec4 cor; uniform sampler2D uA, uB; uniform float uT, uForca; uniform vec2 uVeu;
 float gr(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void main(){
-  float x = q.x * uAsp, on = uNivel + (.020 * sin(x * 3.2 + uT * 1.4) + .011 * sin(x * 7.1 - uT * 2.1)) * smoothstep(0., .08, uNivel) * smoothstep(1.12, .9, uNivel), d = on - q.y;
-  vec2 u = q; if (d > 0.) u.x += .012 * sin(q.y * 24. + uT * 2.) * smoothstep(0., .1, d);
-  vec3 c = texture(uA, u).rgb + texture(uB, u).rgb * uForca;
+  vec3 c = texture(uA, q).rgb + texture(uB, q).rgb * uForca;
   c *= 1. - .30 * smoothstep(.45, 1.05, length((q - .5) * vec2(1.15, 1.)));
   // Onde há texto, a cena baixa a luz: a palavra nunca briga com a peça.
   float perto = uVeu.x == 0. ? smoothstep(.50, .36, q.y) : smoothstep(.55, .34, uVeu.x < 0. ? q.x : 1. - q.x); c *= (1. - .84 * uVeu.y * perto) * (1. - .65 * smoothstep(.86, .97, q.y) * uVeu.y);
-  if (uNivel > .001) { vec3 am = vec3(.976, .710, .169); vec3 fu = mix(am, am * 1.03 + .02, smoothstep(.0, .5, d)) + c * .10; c = mix(c, fu, smoothstep(-.0015, .0015, d)); c += vec3(1., .80, .45) * .30 * smoothstep(.007, .0, abs(d - .002)) * smoothstep(1.12, .98, uNivel); }
   c += (gr(gl_FragCoord.xy + fract(uT) * 61.) - .5) * .014; cor = vec4(c, 1.);
 }`;

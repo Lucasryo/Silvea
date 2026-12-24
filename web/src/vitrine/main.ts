@@ -87,7 +87,7 @@ async function roda3d(pl: Palco): Promise<void> {
       if (!arq) return;
       const m = await P.busca(arq);
       if (c === 'medica') {
-        pl.poe('arterias', m.get('arterias')!);
+        for (const k of ['arterias', 'veias']) pl.poe(k, m.get(k)!);
         pl.poe('coracao', P.alisa(m.get('coracao')!));
       } else if (c === 'odontologia') {
         for (const n of DENTES) {
@@ -166,7 +166,6 @@ async function roda3d(pl: Palco): Promise<void> {
     const lado: 1 | -1 = 1;
     let gota: Quadro['gota'] = { p: TROCA(), e: gotinha(), mole, corta: 0, ve: 1 };
     let c: Cena = { desenhos: [], riscos: [], luz: 0 };
-    let nivel = 0;
     let veu: Quadro['veu'] = [deitada() ? -1 : 0, 0];
     let fala = true;
     const l = (p: Ponto, e: number, ld: 1 | -1 = lado): Lugar => ({ p, e, lado: ld, T, mx, my, vao: meia() });
@@ -190,10 +189,11 @@ async function roda3d(pl: Palco): Promise<void> {
       if (!CLINICAS.every((x) => chega.has(x))) c.desenhos = c.desenhos.filter((d) => pl.tem(d.q));
     } else if (s.nome === 'fim') {
       const k = quieto.matches ? 1 : t;
-      const p = TROCA();
-      gota = { p: [p[0], p[1] - suave(k, 0, 0.16) * (MEIA + p[1] + 0.5), 0], e: gotinha(), mole: mole + suave(k, 0, 0.1) * 0.5, corta: 0, ve: 1 };
-      nivel = suave(k, 0.13, 0.42) * 1.14;
-      fala = k > 0.32;
+      // Termina onde começou: a gota inteira, com o corte da marca, e a página em volta dela.
+      const vai = suave(k, 0, 0.42);
+      gota = { p: entre(TROCA(), ALTO(), vai), e: gotinha() + ((deitada() ? 1.06 : 0.56) - gotinha()) * vai, mole, corta: vai, ve: 1 };
+      fala = k > 0.22;
+      veu[1] = vai;
     } else {
       const q = s.nome as Clinica;
       const ld: 1 | -1 = CLINICAS.indexOf(q) % 2 ? -1 : 1;
@@ -223,13 +223,12 @@ async function roda3d(pl: Palco): Promise<void> {
       }
     }
     for (const x of cenas) x.el.classList.toggle('on', x === s && fala && (junta > 0.5 || s.nome === 'topo'));
-    raiz.classList.toggle('dourado', nivel > 0.93);
     // Quem anda pelo teclado chega junto com o texto.
     if (foca && pulo === null && foca.closest('.on')) {
       foca.focus({ preventScroll: true });
       foca = null;
     }
-    return { gota, ...c, nivel, veu, T, mx, my };
+    return { gota, ...c, veu, T, mx, my };
   }
 
   let lentos = 0;

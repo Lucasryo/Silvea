@@ -70,6 +70,6 @@ Os dois desenhos são nossos, feitos em código: `web/src/areas/comodos` e `web/
 
 `web/src/vitrine/pecas/*.bin` são recortes reduzidos dos modelos acima, feitos por `ferramentas/vitrine3d.py`.
 
-- Do BodyParts3D, modificados, na mesma licença CC BY-SA 2.1 JP: `coracao.bin`, `boca.bin`, `perna.bin`, `mao.bin`, `busto.bin` e `pe.bin`. O crédito no pé do site é obrigatório.
+- Do BodyParts3D, modificados, na mesma licença CC BY-SA 2.1 JP: `coracao.bin` (com artérias e veias), `boca.bin`, `perna.bin`, `mao.bin`, `busto.bin` e `pe.bin`. O crédito no pé do site é obrigatório.
 - Nosso: `cao.bin`, e as formas feitas em código em `web/src/vitrine/pecas.ts` (gota, laranja, fio, botão e água).
 - Refazer: `python3 -I ferramentas/vitrine3d.py [peça]`. São ilustração, não anatomia para estudo.
