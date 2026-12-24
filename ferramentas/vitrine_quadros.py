@@ -147,7 +147,7 @@ def main():
         # Corda e gomo de laranja têm fibra demais: um pouco menos de qualidade corta muito o arquivo, igual aos olhos.
         g, p = {
             'psicologia': ((1080, 60), (750, 50)),
-            'nutricao': ((1080, 83), (800, 78)),
+            'nutricao': ((1080, 82), (800, 77)),
         }.get(c, ((1080, 86), (800, 82)))
         for nome, (lado, q) in (('g', g), ('p', p)):
             b = pacote(lugares(pontos, anda, c), quadros, anda, lado, q)
