@@ -99,6 +99,13 @@ async function roda3d(pl: Palco): Promise<void> {
   }
   /** Quanto a peça já pôde aparecer: se o quadro chega no meio da cena, ela se abre, não pula. */
   const pronta = new Map<Clinica, number>();
+  /** O mesmo na roda do fim: a peça que a rede traz depois surge aos poucos no lugar dela. */
+  const surgiu = new Map<Clinica, number>();
+  const surge = (c: Clinica): number => {
+    const v = pl.tem(`p:${c}`) ? Math.min(1, (surgiu.get(c) ?? 0) + (quieto.matches ? 1 : passou / 0.6)) : 0;
+    surgiu.set(c, v);
+    return suave(v);
+  };
   /** Há quanto tempo a gota segura a cena, à espera do que a rede ainda traz. */
   const espera = new Map<Clinica, number>();
   let agora = 0;
@@ -174,7 +181,7 @@ async function roda3d(pl: Palco): Promise<void> {
       const f = w.f * junta;
       const p = entre(TROCA(), [0, deitada() ? 0.42 : MEIA * 0.42, 0], suave(t, 0, 0.2) * (1 - suave(t, 0.84, 1)));
       gota = { p, e: gotinha(), mole, corta: suave(f), ve: 1, luz: 1 };
-      fotos = roda(p, deitada() ? 1.15 : 0.74, meia(), T, w.u).map((x): Foto => ({ a: `p:${x.c}`, b: `p:${x.c}`, mix: 0, p: x.p, e: x.e * suave(f, 0.1, 1), raio: 9, redonda: 1, ve: suave(f, 0.05, 0.4), solta: true }));
+      fotos = roda(p, deitada() ? 1.15 : 0.74, meia(), T, w.u).map((x): Foto => ({ a: `p:${x.c}`, b: `p:${x.c}`, mix: 0, p: x.p, e: x.e * suave(f, 0.1, 1), raio: 9, redonda: 1, ve: suave(f, 0.05, 0.4) * surge(x.c), solta: true }));
       if (!deitada()) veu[1] = w.fora;
       fala = quieto.matches || falando(t);
     } else if (s.nome === 'fim') {
