@@ -3,7 +3,7 @@ import type { Ponto } from '../corpo/dados';
 import { MEIA, monta, type Foto, type Palco, type Quadro } from './cena';
 import { conversa, WHATSAPP } from './contato';
 import { Fita } from './quadros';
-import { batida, CLINICAS, falando, inercia, janela, PARADA, roda, suave, tempo, type Clinica } from './roteiro';
+import { batida, CLINICAS, falando, inercia, janela, PARADA, resta, roda, suave, tempo, type Clinica } from './roteiro';
 
 const raiz = document.documentElement;
 const quieto = matchMedia('(prefers-reduced-motion: reduce)');
@@ -99,6 +99,8 @@ async function roda3d(pl: Palco): Promise<void> {
   }
   /** Quanto a peça já pôde aparecer: se o quadro chega no meio da cena, ela se abre, não pula. */
   const pronta = new Map<Clinica, number>();
+  /** Há quanto tempo a gota segura a cena, à espera do que a rede ainda traz. */
+  const espera = new Map<Clinica, number>();
   let agora = 0;
   /** Onde a fita estava há pouco e para que lado vai. */
   let onde: { c: Clinica | null; x: number; v: number } = { c: null, x: 0, v: 0 };
@@ -152,7 +154,7 @@ async function roda3d(pl: Palco): Promise<void> {
     while (i > 0 && cenas[i]!.topo > y + 0.5) i--;
     const s = cenas[i]!;
     const t = quieto.matches ? 0.5 : Math.min(1, Math.max(0, (y - s.topo) / s.alto));
-    let gota: Quadro['gota'] = { p: TROCA(), e: gotinha(), mole, corta: 0, ve: 1 };
+    let gota: Quadro['gota'] = { p: TROCA(), e: gotinha(), mole, corta: 0, ve: 1, luz: 1 };
     let fotos: Foto[] = [];
     let veu: Quadro['veu'] = [deitada() ? -1 : 0, 0];
     let fala = true;
@@ -163,7 +165,7 @@ async function roda3d(pl: Palco): Promise<void> {
       const f = suave(espia) * (1 - suave(t, 0, 0.3)) * junta;
       const lado = e * 1.42;
       const j = janela(f, e / lado);
-      gota = { p, e, mole, corta: 1 - suave(k, 0.1, 0.7), ve: j.ve > 0.99 ? 0 : 1 };
+      gota = { p, e, mole, corta: 1 - suave(k, 0.1, 0.7), ...resta(f) };
       if (mostra && f > 0.001) fotos = [{ a: `p:${mostra}`, b: `p:${mostra}`, mix: 0, p, e: lado, ...j, solta: true, pulso: mostra === 'medica' ? batida(T) : 0 }];
       fala = t < 0.34;
       veu[1] = 1 - suave(t, 0.2, 0.5);
@@ -171,7 +173,7 @@ async function roda3d(pl: Palco): Promise<void> {
       const w = quieto.matches ? { f: 1, u: 0.5, fora: 1 } : tempo(t);
       const f = w.f * junta;
       const p = entre(TROCA(), [0, deitada() ? 0.42 : MEIA * 0.42, 0], suave(t, 0, 0.2) * (1 - suave(t, 0.84, 1)));
-      gota = { p, e: gotinha(), mole, corta: suave(f), ve: 1 };
+      gota = { p, e: gotinha(), mole, corta: suave(f), ve: 1, luz: 1 };
       fotos = roda(p, deitada() ? 1.15 : 0.74, meia(), T, w.u).map((x): Foto => ({ a: `p:${x.c}`, b: `p:${x.c}`, mix: 0, p: x.p, e: x.e * suave(f, 0.1, 1), raio: 9, redonda: 1, ve: suave(f, 0.05, 0.4), solta: true }));
       if (!deitada()) veu[1] = w.fora;
       fala = quieto.matches || falando(t);
@@ -179,7 +181,7 @@ async function roda3d(pl: Palco): Promise<void> {
       const k = quieto.matches ? 1 : t;
       // Termina onde começou: a gota inteira, com o corte da marca, e a página em volta dela.
       const vai = suave(k, 0, 0.42);
-      gota = { p: entre(TROCA(), ALTO(), vai), e: gotinha() + ((deitada() ? 1.06 : 0.56) - gotinha()) * vai, mole, corta: vai, ve: 1 };
+      gota = { p: entre(TROCA(), ALTO(), vai), e: gotinha() + ((deitada() ? 1.06 : 0.56) - gotinha()) * vai, mole, corta: vai, ve: 1, luz: 1 };
       fala = k > 0.22;
       veu[1] = vai;
     } else {
@@ -195,13 +197,18 @@ async function roda3d(pl: Palco): Promise<void> {
       if (onde.c !== q || Math.abs(x - onde.x) > 0.2) onde = { c: q, x, v: onde.c === q ? x - onde.x : 1 };
       fita.quer(x, onde.v);
       const par = fita.par(x);
-      const abriu = par ? Math.min(1, (pronta.get(q) ?? 0) + (quieto.matches ? 1 : passou / 0.6)) : 0;
+      // Em rede lenta a gota segura mais um instante e se abre já com a cena andando, em vez de se abrir numa imagem parada.
+      const ja = pronta.get(q) ?? 0;
+      const segura = ja ? 0 : (espera.get(q) ?? 0) + passou;
+      espera.set(q, segura);
+      const abre = par && (ja > 0 || quieto.matches || fita.veio(x) || segura > 2.5);
+      const abriu = abre ? Math.min(1, ja + (quieto.matches ? 1 : passou / 0.6)) : 0;
       pronta.set(q, abriu);
       const f = w.f * junta * suave(abriu);
       const p = entre(TROCA(), casa(ld), w.fora);
       const e = tam() * cabe(q);
       const j = janela(f, gotinha() / e);
-      gota = { p, e: gotinha(), mole, corta: 0, ve: j.ve > 0.99 ? 0 : 1 };
+      gota = { p, e: gotinha(), mole, corta: 0, ...resta(f) };
       if (par && f > 0.001) fotos = [{ ...par, p, e, ...j, pulso: q === 'medica' ? batida(T) : 0 }];
       fala = quieto.matches || falando(t);
       veu = [deitada() ? -ld : 0, w.fora];
@@ -223,6 +230,7 @@ async function roda3d(pl: Palco): Promise<void> {
         if (Math.abs(j - n) < 2) return;
         fitas.get(c)!.solta();
         pronta.delete(c);
+        espera.delete(c);
       });
     }
     // Perto do fim de um capítulo, o começo do próximo já se abre.
@@ -238,6 +246,10 @@ async function roda3d(pl: Palco): Promise<void> {
   }
 
   let lentos = 0;
+  /** Quanto dura um quadro, em média, e quanto durava antes de baixar a nitidez. */
+  let dura = 16;
+  let durava = 0;
+  let deTrinta = false;
   let parado = false;
   function passo(agora: number): void {
     requestAnimationFrame(passo);
@@ -245,9 +257,17 @@ async function roda3d(pl: Palco): Promise<void> {
     const dt = Math.min(0.05, Math.max(0, (agora - antes) / 1000));
     // Aparelho que não acompanha ganha uma imagem menos fina, nunca um movimento travado.
     lentos = agora - antes > 26 ? lentos + 1 : Math.max(0, lentos - 0.5);
-    if (lentos > 24 && nitido > 1) {
-      nitido = Math.max(1, nitido * 0.8);
+    dura += (Math.min(100, agora - antes) - dura) * 0.08;
+    if (lentos > 24 && nitido > 1 && !deTrinta) {
       lentos = 0;
+      // Baixou e não ficou mais rápido? A tela é que anda a 30 quadros: devolve a nitidez e não mexe mais.
+      if (durava && dura > durava * 0.88) {
+        nitido = Math.min(2, nitido / 0.8);
+        deTrinta = true;
+      } else {
+        durava = dura;
+        nitido = Math.max(1, nitido * 0.8);
+      }
       pl.mede(larga, alta, nitido);
     }
     antes = agora;

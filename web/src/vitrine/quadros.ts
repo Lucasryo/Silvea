@@ -10,10 +10,13 @@ export const VAI = 1000;
 
 /** Os que já contam a cena inteira. */
 export const largos = (n: number): number[] => Array.from({ length: n }, (_, i) => i).filter((i) => i % SALTO === 0 || i === n - 1);
-/** A ordem em que tudo viaja: os espaçados, os caminhos e depois o resto. É a mesma de `ferramentas/vitrine_quadros.py`. */
-export function ordem(n: number): number[] {
-  const l = largos(n);
-  return [...l, ...Array.from({ length: n - 1 }, (_, i) => VAI + i), ...Array.from({ length: n }, (_, i) => i).filter((i) => !l.includes(i))];
+/**
+ * A ordem em que tudo viaja: os espaçados e depois um par atrás do outro, já com o caminho, a partir de onde quem vem pelo menu cai.
+ * Assim, em rede lenta, o que a rolagem vai pedir chega antes dela. É a mesma de `ferramentas/vitrine_quadros.py`.
+ */
+export function ordem(n: number, comeca = 0): number[] {
+  const pares = Array.from({ length: n - 1 }, (_, i) => (i + comeca) % (n - 1));
+  return [...new Set([...largos(n), ...pares.flatMap((i) => [i, i + 1, VAI + i])])];
 }
 
 /** Número, começo e fim no arquivo, e uma medida: do quadro, em que ponto da cena ele está; do caminho, o maior passo. */
@@ -129,7 +132,7 @@ export class Fita<B> {
     this.prontos.delete(i);
     this.s.desce(`${this.nome}${i}`);
   }
-  /** Dois vizinhos, um andando até o outro; se só há um distante, mostra ele inteiro, sem fantasma. */
+  /** Dois vizinhos, um andando até o outro. Enquanto só há distantes, um se desfaz no outro: a cena segue andando, nunca espera. */
   par(x: number): Par | null {
     let [a, b] = [-1, VAI];
     for (const i of this.prontos) {
@@ -140,14 +143,20 @@ export class Fita<B> {
     if (a < 0 && b === VAI) return null;
     if (a < 0) a = b;
     if (b === VAI) b = a;
-    if (b - a > 1) a = b = x - a < b - x ? a : b;
-    const r: Par = { a: `${this.nome}${a}`, b: `${this.nome}${b}`, mix: a === b ? 0 : x - a };
-    return a !== b && this.prontos.has(VAI + a) ? { ...r, vai: `${this.nome}${VAI + a}`, passo: this.passo[a]! } : r;
+    const r: Par = { a: `${this.nome}${a}`, b: `${this.nome}${b}`, mix: a === b ? 0 : (x - a) / (b - a) };
+    return b - a === 1 && this.prontos.has(VAI + a) ? { ...r, vai: `${this.nome}${VAI + a}`, passo: this.passo[a]! } : r;
+  }
+  private pede(x: number): number[] {
+    const a = Math.floor(x);
+    return a === x ? [a] : [a, a + 1, VAI + a];
   }
   /** Já dá para mostrar este ponto inteiro, com o caminho? */
   cheia(x: number): boolean {
-    const a = Math.floor(x);
-    return (a === x ? [a] : [a, a + 1, VAI + a]).every((i) => this.prontos.has(i));
+    return this.pede(x).every((i) => this.prontos.has(i));
+  }
+  /** O que este ponto pede já baixou? */
+  veio(x: number): boolean {
+    return this.lugar.length > 0 && this.pede(x).every((i) => this.partes.has(i));
   }
   /** Longe da vista: o arquivo fica, as imagens abertas saem da memória. */
   solta(): void {

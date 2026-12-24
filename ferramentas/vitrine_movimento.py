@@ -65,6 +65,11 @@ def leva(f, de, para):
     return (f * (1 - m) + np.float32([dx, dy]) * n * m).astype(np.float32)
 
 
+def nome(c, i):
+    """`podologia-059.png` e, no meio do caminho, `podologia-059.5.png`."""
+    return f"{c}-{f'{i:05.1f}'.removesuffix('.0')}.png"
+
+
 def par(a, b, de=None, para=None):
     n = a.shape[0]
     ida, volta = anda(a, b), anda(b, a)
@@ -83,12 +88,12 @@ def main():
     cv2.setNumThreads(1)
     for c in sys.argv[3:] or CLINICAS:
         # O número do arquivo é o ponto da cena, de 0 a 140: onde a peça muda muito, eles são mais juntos.
-        pontos = sorted(int(p.stem.rsplit('-', 1)[1]) for p in png.glob(f'{c}-[0-9][0-9][0-9].png'))
+        pontos = sorted(float(p.name[len(c) + 1:-4]) for p in png.glob(f'{c}-[0-9]*.png'))
         ida, volta, solta = [], [], SOLTA.get(c, {})
-        a = abre(png / f'{c}-{pontos[0]:03d}.png')
+        a = abre(png / nome(c, pontos[0]))
         for antes, i in zip(pontos, pontos[1:]):
-            b = abre(png / f'{c}-{i:03d}.png')
-            f, g = par(a, b, solta.get(str(antes)), solta.get(str(i)))
+            b = abre(png / nome(c, i))
+            f, g = par(a, b, solta.get(f'{antes:g}'), solta.get(f'{i:g}'))
             ida.append(f)
             volta.append(g)
             a = b

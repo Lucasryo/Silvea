@@ -4,7 +4,7 @@ import type { Ponto } from '../corpo/dados';
 export const CLINICAS = ['medica', 'odontologia', 'veterinaria', 'nutricao', 'psicologia', 'fisioterapia', 'fonoaudiologia', 'terapia-ocupacional', 'estetica', 'podologia'] as const;
 export type Clinica = (typeof CLINICAS)[number];
 /** O melhor momento de cada cena, para quem só espia, prefere sem movimento ou não tem placa de vídeo. A imagem parada sai daqui também. */
-export const PARADA: Record<Clinica, number> = { medica: 0.72, odontologia: 1, veterinaria: 0.5, nutricao: 0.6, psicologia: 0.3, fisioterapia: 0.72, fonoaudiologia: 0.6, 'terapia-ocupacional': 1, estetica: 0.86, podologia: 0.51 };
+export const PARADA: Record<Clinica, number> = { medica: 0.72, odontologia: 1, veterinaria: 0.5, nutricao: 0.6, psicologia: 0.33, fisioterapia: 0.72, fonoaudiologia: 0.6, 'terapia-ocupacional': 1, estetica: 0.86, podologia: 0.51 };
 
 export const prende = (x: number, a = 0, b = 1): number => Math.min(b, Math.max(a, x));
 export const suave = (x: number, a = 0, b = 1): number => {
@@ -12,11 +12,11 @@ export const suave = (x: number, a = 0, b = 1): number => {
   return t * t * (3 - 2 * t);
 };
 
-/** Entra da gota, vive e volta para a gota. Nas duas pontas é sempre a mesma gota no mesmo lugar: por isso nada corta. */
+/** Entra da gota, vive e volta para a gota. A peça ainda anda quando a janela começa a fechar: a cena nunca espera parada. Nas duas pontas é sempre a mesma gota no mesmo lugar: por isso nada corta. */
 export function tempo(t: number): { f: number; u: number; fora: number } {
   const entra = suave(t, 0.02, 0.24);
   const sai = suave(t, 0.84, 0.985);
-  return { f: entra * (1 - sai), u: prende((t - 0.08) / 0.78), fora: suave(t, 0, 0.2) * (1 - suave(t, 0.84, 1)) };
+  return { f: entra * (1 - sai), u: prende((t - 0.06) / 0.84), fora: suave(t, 0, 0.2) * (1 - suave(t, 0.84, 1)) };
 }
 /** O tempo da inércia, pela distância que falta, em telas: devagar a cena desliza, depressa ela responde na hora. */
 export const inercia = (falta: number): number => 0.22 - 0.15 * suave(falta, 0.1, 0.7);
@@ -33,6 +33,11 @@ export function batida(T: number): number {
 export function janela(f: number, gota: number): { raio: number; redonda: number; ve: number } {
   const k = suave(f, 0.14, 1);
   return { raio: gota * (1.75 / gota) ** k, redonda: suave(f, 0.3, 0.9), ve: suave(f, 0.02, 0.2) };
+}
+
+/** A gota sai de cena só quando a peça já a cobre inteira, e a luz dela se apaga aos poucos: desligar de uma vez dava um tranco. */
+export function resta(f: number): { ve: 0 | 1; luz: number } {
+  return { ve: f >= 0.2 ? 0 : 1, luz: 1 - suave(f, 0.08, 0.7) };
 }
 
 /** No fim, uma lembrança de cada profissão gira em volta da mesma gota. */

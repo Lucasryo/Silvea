@@ -23,7 +23,7 @@ export interface Foto {
   solta?: boolean;
 }
 export interface Quadro {
-  gota: { p: Ponto; e: number; mole: number; corta: number; ve: number };
+  gota: { p: Ponto; e: number; mole: number; corta: number; ve: number; /** Quanto ela ainda ilumina em volta. */ luz: number };
   fotos: Foto[];
   /** De que lado está o texto (0 é embaixo) e quanto a cena se apaga ali. */
   veu: [number, number];
@@ -260,7 +260,7 @@ export function monta(tela: HTMLCanvasElement): Palco | null {
       gl.uniform1i(fim.u['uA']!, 0);
       gl.uniform1i(fim.u['uB']!, 1);
       gl.uniform1f(fim.u['uT']!, q.T);
-      gl.uniform1f(fim.u['uForca']!, 0.16 + 0.26 * q.gota.ve);
+      gl.uniform1f(fim.u['uForca']!, 0.16 + 0.26 * q.gota.luz);
       gl.uniform2f(fim.u['uVeu']!, ...q.veu);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.activeTexture(gl.TEXTURE0);

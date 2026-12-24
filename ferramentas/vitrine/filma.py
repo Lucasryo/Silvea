@@ -1,7 +1,7 @@
 """Filma as peças do site, quadro a quadro, com luz calculada (Blender Cycles como pacote: `pip install bpy`).
 
     MODELOS=pasta_dos_glb python filma.py medica saida              36 quadros, 1080 x 1080, fundo preto
-    MODELOS=pasta_dos_glb python filma.py medica saida 43,45,47     só estes pontos, de 0 a 140
+    MODELOS=pasta_dos_glb python filma.py medica saida 43,45,47     só estes pontos, de 0 a 140 (59.5 também vale)
     MODELOS=pasta_dos_glb python filma.py medica saida solta        a imagem parada, recortada
     python filma.py fonoaudiologia . gotinha                        onde está a gotinha da água em cada ponto (gotinha.json)
 
@@ -47,8 +47,8 @@ elif solta:
     faz(PARADA[clinica])
     tira(f'{pasta}/{clinica}-solta.png')
 else:
-    for i in [int(x) for x in quais.split(',')] if quais else range(0, PONTOS + 1, PASSO):
-        arquivo = f'{pasta}/{clinica}-{i:03d}.png'
+    for i in [float(x) for x in quais.split(',')] if quais else range(0, PONTOS + 1, PASSO):
+        arquivo = f"{pasta}/{clinica}-{f'{i:05.1f}'.removesuffix('.0')}.png"
         if not os.path.exists(arquivo):
             faz(i / PONTOS)
             tira(arquivo)

@@ -3,7 +3,7 @@ import pagina from '../../vitrine/index.html?raw';
 import { conversa } from './contato';
 import { gota } from './gota';
 import { Fita, leitor, ordem, VAI } from './quadros';
-import { CLINICAS, inercia, janela, PARADA, roda, tempo } from './roteiro';
+import { CLINICAS, inercia, janela, PARADA, resta, roda, tempo } from './roteiro';
 
 describe('o roteiro do site', () => {
   it('começa e termina cada capítulo na mesma gota, sem peça nenhuma', () => {
@@ -18,6 +18,13 @@ describe('o roteiro do site', () => {
       const { raio } = janela(f, 0.24);
       expect(raio).toBeGreaterThanOrEqual(antes);
       antes = raio;
+    }
+  });
+  it('a gota só sai quando a peça já a cobre, e a luz dela se apaga aos poucos', () => {
+    expect([resta(0), resta(1)]).toEqual([{ ve: 1, luz: 1 }, { ve: 0, luz: 0 }]);
+    for (let f = 0; f < 1; f += 0.01) {
+      if (!resta(f).ve) expect(janela(f, 0.4).ve).toBeGreaterThan(0.999);
+      expect(resta(f).luz - resta(f + 0.01).luz).toBeLessThan(0.03);
     }
   });
   it('na roda do mouse, a cena nunca para entre um clique e o outro', () => {
@@ -129,14 +136,31 @@ describe('a fita de quadros', () => {
       antes = onde;
     }
   });
-  it('abre só os vizinhos, solta os distantes e nunca mistura quadros longe um do outro', async () => {
+  it('em rede lenta, com só os espaçados à mão, a cena anda do mesmo jeito e nunca volta', async () => {
+    const { f } = monta();
+    const p = pacote(36);
+    // Os espaçados e o primeiro par de quem vem pelo menu.
+    const chega = 8 + 71 * 12 + [0, 7, 14, 21, 28, 35, 1, VAI].reduce((t, i) => t + peso(i), 0);
+    f.poe(p.subarray(0, chega));
+    expect([f.veio(0.5), f.veio(1.5), f.veio(9)]).toEqual([true, false, false]);
+    let antes = 6;
+    for (let x = 7.05; x < 34; x += 0.05) {
+      f.quer(x);
+      await vez();
+      const q = f.par(x)!;
+      const [a, b] = [Number(q.a.slice(1)), Number(q.b.slice(1))];
+      expect(a + (b - a) * q.mix).toBeGreaterThan(antes);
+      expect(q.vai).toBeUndefined();
+      antes = a + (b - a) * q.mix;
+    }
+  });
+  it('abre só os vizinhos e solta os distantes', async () => {
     const { f, placa } = monta(18);
     expect(f.par(3)).toBeNull();
     f.poe(pacote(36));
     f.quer(3.4);
     await vez();
     expect(f.par(3.4)).toMatchObject({ a: 'x3', b: 'x4' });
-    expect(f.par(12)).toMatchObject({ mix: 0 });
     for (let x = 3; x < 34; x += 0.5) {
       f.quer(x);
       await vez();

@@ -16,15 +16,31 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageChops
 
-PONTOS, SALTO, VAI = 140, 7, 1000
+SALTO, VAI = 7, 1000
 CLINICAS = 'medica odontologia veterinaria nutricao psicologia fisioterapia fonoaudiologia terapia-ocupacional estetica podologia'.split()
 SAIDA = Path(__file__).resolve().parent.parent / 'web/src/vitrine/quadros'
 
 
-def ordem(n):
-    """Primeiro os espaçados, que já contam a cena inteira, depois os caminhos, depois o resto. A mesma conta de `quadros.ts`."""
-    largos = [i for i in range(n) if i % SALTO == 0 or i == n - 1]
-    return largos + [VAI + i for i in range(n - 1)] + [i for i in range(n) if i not in largos]
+def ordem(n, comeca=0):
+    """Os espaçados, que já contam a cena inteira, e depois um par atrás do outro, com o caminho. A mesma conta de `quadros.ts`."""
+    l = [i for i in range(n) if i % SALTO == 0 or i == n - 1]
+    for k in range(n - 1):
+        i = (k + comeca) % (n - 1)
+        l += [i, i + 1, VAI + i]
+    return list(dict.fromkeys(l))
+
+
+def lugares(pontos, anda, c):
+    """Onde cada quadro cai na rolagem, de 0 a 1. Na laranja e no pé o corte é bem mais rápido que o resto: ele ganha mais rolagem, sem mudar a cena."""
+    dp = np.diff(np.array(pontos, float))
+    if c == 'nutricao':
+        v = np.percentile(np.sqrt((anda['ida'].astype(float) ** 2).sum(-1)).reshape(len(dp), -1), 95, axis=1) / dp
+        dp = dp * np.sqrt(np.convolve(np.pad(v, 1, 'edge'), [.25, .5, .25], 'valid'))
+    if c == 'podologia':
+        p = np.array(pontos[:-1])
+        dp = dp * np.where((p >= 57) & (p < 77), 1.7, 1)
+    s = np.concatenate([[0], np.cumsum(dp)])
+    return [float(x) for x in s / s[-1]]
 
 
 def caminho(ida, volta):
@@ -104,16 +120,17 @@ def poca(im, i):
     return ImageChops.multiply(im, Image.merge('RGB', [m.resize(im.size, Image.BICUBIC)] * 3))
 
 
-def pacote(pontos, quadros, anda, lado, qualidade):
+def pacote(lugar, quadros, anda, lado, qualidade):
     n = len(quadros)
     itens = []
-    for i in ordem(n):
+    # Quem vem pelo menu cai perto de um quinto da cena.
+    for i in ordem(n, next(k for k, x in enumerate(lugar) if x >= .16)):
         if i >= VAI:
             passo, b = caminho(anda['ida'][i - VAI], anda['volta'][i - VAI])
             itens.append((i, passo, b))
         else:
             q = quadros[i]
-            itens.append((i, pontos[i] / PONTOS, webp(q.resize((lado, lado), Image.LANCZOS) if q.width != lado else q, qualidade)))
+            itens.append((i, lugar[i], webp(q.resize((lado, lado), Image.LANCZOS) if q.width != lado else q, qualidade)))
     return b'SQ02' + struct.pack('<I', len(itens)) + b''.join(struct.pack('<IIf', i, len(b), m) for i, m, b in itens) + b''.join(b for *_, b in itens)
 
 
@@ -123,8 +140,8 @@ def main():
     for c in sys.argv[3:] or CLINICAS:
         (SAIDA / f'{c}.webp').write_bytes(webp(macia(parada(pasta, c)), 86))
         anda = np.load(movimento / f'{c}.npz')
-        pontos = [int(i) for i in anda['pontos']]
-        quadros = [Image.open(pasta / f'{c}-{i:03d}.png').convert('RGB') for i in pontos]
+        pontos = [float(i) for i in anda['pontos']]
+        quadros = [Image.open(pasta / f"{c}-{f'{i:05.1f}'.removesuffix('.0')}.png").convert('RGB') for i in pontos]
         if c == 'fonoaudiologia':
             quadros = [poca(q, i) for q, i in zip(quadros, pontos)]
         # Corda e gomo de laranja têm fibra demais: um pouco menos de qualidade corta muito o arquivo, igual aos olhos.
@@ -133,7 +150,7 @@ def main():
             'nutricao': ((1080, 83), (800, 78)),
         }.get(c, ((1080, 86), (800, 82)))
         for nome, (lado, q) in (('g', g), ('p', p)):
-            b = pacote(pontos, quadros, anda, lado, q)
+            b = pacote(lugares(pontos, anda, c), quadros, anda, lado, q)
             (SAIDA / f'{c}-{nome}.bin').write_bytes(b)
             print(f'{c}-{nome}: {len(quadros)} quadros, {len(b) / 1e6:.2f} MB', flush=True)
 
