@@ -1,377 +1,460 @@
-/* A página é um dia: o texto à esquerda, a peça à direita e a hora de cada cena na margem, como na agenda. */
-html {
-  scroll-padding-top: 82px;
+@import '../app.css';
+
+:root {
+  --noite: #000;
+  --luz: #f6f4f0;
+  --luz-2: #a9a8a4;
+  --borda: max(20px, env(safe-area-inset-left));
+  background: var(--noite);
+  color-scheme: dark;
+}
+@media (min-width: 900px) {
+  :root {
+    --borda: clamp(32px, 5vw, 88px);
+  }
 }
 body {
-  padding-top: 59px;
-  font-size: 15px;
+  margin: 0;
+  background: var(--noite);
+  color: var(--luz);
+  font: 400 17px/1.5 Inter, sans-serif;
+  overflow-x: clip;
+}
+#palco {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100lvh;
+  background: var(--noite);
+}
+.sem3d #palco {
+  display: none;
+}
+a {
+  color: inherit;
 }
 .pula {
   position: fixed;
+  z-index: 9;
   left: 12px;
   top: -60px;
-  z-index: 60;
-  padding: 10px 14px;
-  border-radius: var(--r);
-  background: var(--tinta);
-  color: #fff;
+  padding: 10px 16px;
+  border-radius: 9px;
+  background: var(--cor);
+  color: var(--sobre-cor);
 }
 .pula:focus {
   top: 12px;
 }
-.alto {
-  /* Fixo, e não grudado: grudado, ele escorregava alguns pontos quando uma peça chegava no meio da rolagem. */
-  position: fixed;
-  inset: 0 0 auto;
-  z-index: 30;
-  border-bottom: 1px solid var(--linha);
-  background: rgb(255 255 255 / 0.98);
-  backdrop-filter: blur(14px);
+:focus-visible {
+  outline: 2px solid var(--cor);
+  outline-offset: 5px;
+  border-radius: 6px;
 }
-.faixa {
+h1:focus,
+h2:focus {
+  outline: none;
+}
+
+header {
+  position: fixed;
+  z-index: 5;
+  inset: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: 58px;
-  padding: 0 24px;
+  gap: 26px;
+  padding: max(16px, env(safe-area-inset-top)) var(--borda) 16px;
+  transition: color 300ms;
 }
 .marca {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
   min-height: 44px;
   margin-right: auto;
-  font-size: 20px;
-  font-weight: 680;
-  letter-spacing: -0.045em;
-}
-.entrar {
-  display: grid;
-  place-items: center;
-  min-height: 44px;
-  padding: 0 12px;
-  color: var(--tinta-2);
-  font-weight: 500;
-}
-.entrar:hover {
-  color: var(--tinta);
-}
-.faixa .bt {
-  transition: opacity 200ms, transform 200ms var(--curva), visibility 200ms;
-}
-.faixa .some {
-  visibility: hidden;
-  opacity: 0;
-  transform: translateY(-6px);
-}
-main a.bt,
-.faixa .bt {
-  min-height: 40px;
-  padding-inline: 16px;
-}
-section {
-  position: relative;
-}
-.abre .fala,
-.cena {
-  max-width: 1328px;
-  margin: 0 auto;
-  padding: 0 24px;
-}
-.abre .fala {
-  display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
-  gap: 24px 64px;
-  align-items: end;
-  padding-block: 52px 44px;
-}
-.abre h1 {
-  font-size: clamp(32px, 4.3vw, 56px);
-  letter-spacing: -0.04em;
-  line-height: 1.04;
-  text-wrap: balance;
-}
-.guia {
-  max-width: 54ch;
-  color: var(--tinta-2);
-  font-size: 17px;
-  line-height: 1.55;
-}
-.acoes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 20px;
-}
-.cena {
-  display: grid;
-  grid-template-columns: 88px 264px minmax(0, 1fr);
-  gap: 0 32px;
-  align-items: start;
-  padding-block: 28px 96px;
-}
-.cena::before {
-  content: '';
-  grid-column: 1 / -1;
-  height: 1px;
-  margin-bottom: 28px;
-  background: var(--linha-forte);
-}
-.hora {
-  position: sticky;
-  top: 124px;
-  color: var(--tinta-3);
-  font-size: 22px;
-  font-weight: 550;
-  letter-spacing: -0.03em;
-  line-height: 30px;
-}
-.cena > .fala {
-  position: sticky;
-  top: 124px;
-  display: grid;
-  gap: 12px;
-  color: var(--tinta-2);
-  line-height: 1.55;
-}
-.cena h2,
-.chamada h2 {
-  color: var(--tinta);
-  font-size: 25px;
-  letter-spacing: -0.03em;
-  line-height: 1.14;
-  text-wrap: balance;
-}
-/* A agenda usa a largura toda: a grade é o começo do dia. */
-.larga .fala {
-  position: static;
-  grid-column: 2 / -1;
-  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.2fr);
-  gap: 12px 40px;
-  align-items: start;
-  margin-bottom: 20px;
-}
-.larga [data-peca] {
-  grid-column: 2 / -1;
-}
-.credito,
-footer {
-  color: var(--tinta-3);
-  font-size: 13px;
-}
-.credito a,
-footer a {
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-/* Guarda o lugar de cada peça para a página não pular quando ela chega. */
-.viva [data-peca='agenda'] {
-  min-height: 463px;
-}
-.viva [data-peca='consulta'] {
-  min-height: 620px;
-}
-.viva [data-peca='corpo'] {
-  min-height: 660px;
-}
-.viva [data-peca='balcao'] {
-  min-height: 470px;
-}
-.viva [data-peca='pergunte'] {
-  min-height: 470px;
-}
-.viva [data-peca='extrato'] {
-  min-height: 480px;
-}
-.viva [data-peca='fim'] {
-  min-height: 300px;
-}
-.tarde {
-  font-size: 14px;
-}
-.tarde tbody th {
-  width: 190px;
-  height: 52px;
-  background: none;
-  color: var(--tinta);
-  font-size: 14px;
+  font-size: 21px;
   font-weight: 600;
-  border-bottom: 1px solid var(--linha);
+  letter-spacing: -0.03em;
+  text-decoration: none;
 }
-.tarde tr:last-child th {
-  border-bottom: 0;
+.veio {
+  stroke: #000;
 }
-.tarde td {
-  height: 52px;
-  color: var(--tinta-2);
+.troca {
+  min-height: 44px;
+  align-content: center;
+  color: var(--luz-2);
+  font-size: 15px;
+  text-decoration: none;
+  transition: opacity 300ms, color 160ms;
 }
-/* A noite: a mesma tinta do texto, sem luz. */
-.noite {
-  background: #17181a;
-  color: #fff;
+.troca:hover {
+  color: var(--luz);
 }
-.noite .cena {
-  padding-block: 44px 56px;
+[data-onde='topo'] .troca,
+:root:not([data-onde]) .troca {
+  opacity: 0;
+  visibility: hidden;
 }
-.noite .cena::before {
-  background: rgb(255 255 255 / 0.16);
-}
-.noite .hora {
-  color: #a9abb0;
-}
-.noite .fala {
-  color: #c9cacd;
-}
-.noite h2 {
-  color: #fff;
-}
-.chamada {
-  display: flex;
-  flex-wrap: wrap;
+.quero {
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 20px 32px;
-  max-width: 1328px;
-  margin: 0 auto;
-  padding: 40px 24px 72px;
-}
-.chamada h2 {
-  font-size: clamp(27px, 3vw, 38px);
-}
-main .bt.claro {
-  min-height: 48px;
-  padding-inline: 22px;
-  border-color: var(--cor);
+  min-height: 44px;
+  padding: 0 20px;
+  border-radius: 999px;
   background: var(--cor);
   color: var(--sobre-cor);
-  font-size: 16px;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: scale 220ms var(--curva), background-color 160ms;
 }
-.noite :focus-visible {
-  outline-color: #fff;
+.quero:hover {
+  background: #ffc64f;
+  scale: 1.03;
+}
+.quero:active {
+  scale: 0.98;
+}
+
+/* As clínicas ao lado, como marcas numa régua: a de agora acende e diz o nome. */
+.trilho {
+  position: fixed;
+  z-index: 4;
+  right: 0;
+  top: 50%;
+  display: none;
+  translate: 0 -50%;
+  transition: opacity 300ms;
+}
+.trilho a {
+  position: relative;
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 12px;
+  height: 30px;
+  padding: 0 26px 0 14px;
+  font-size: 13px;
+  text-decoration: none;
+}
+.trilho i {
+  width: 14px;
+  height: 2px;
+  border-radius: 2px;
+  background: #5c5b58;
+  transition: width 320ms var(--curva), background-color 200ms;
+}
+.trilho span {
+  opacity: 0;
+  translate: 8px 0;
+  transition: opacity 200ms, translate 320ms var(--curva);
+}
+.trilho a:hover i,
+.trilho a:focus-visible i {
+  width: 26px;
+  background: var(--luz);
+}
+.trilho [aria-current] i {
+  width: 34px;
+  background: var(--cor);
+}
+.trilho a:hover span,
+.trilho a:focus-visible span {
+  opacity: 1;
+  translate: 0;
+}
+[data-onde='topo'] .trilho,
+[data-onde='roda'] .trilho,
+[data-onde='fim'] .trilho {
+  opacity: 0;
+  visibility: hidden;
+}
+
+section {
+  position: relative;
+  min-height: 100svh;
+}
+.fala {
+  position: relative;
+  z-index: 2;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 100svh;
+  padding: 90px var(--borda) max(48px, calc(env(safe-area-inset-bottom) + 28px));
+}
+h1,
+h2 {
+  margin: 0;
+  font-weight: 600;
+  letter-spacing: -0.045em;
+  line-height: 1.02;
+  text-wrap: balance;
+}
+h1 {
+  font-size: clamp(2.5rem, 11.4vw, 3.4rem);
+}
+h2 {
+  font-size: clamp(2.5rem, 11.4vw, 3.6rem);
+}
+h2 small {
+  display: block;
+  margin-bottom: 0.9em;
+  color: var(--cor);
+  font-size: 17px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+.fala > p {
+  max-width: 26em;
+  margin: 18px 0 0;
+  color: var(--luz-2);
+  font-size: clamp(1.06rem, 0.9rem + 0.5vw, 1.32rem);
+  text-wrap: pretty;
+}
+#clinicas {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 14px;
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+}
+#clinicas a {
+  display: flex;
+  align-items: center;
+  min-height: 46px;
+  border-top: 1px solid rgb(255 255 255 / 0.13);
+  font-size: clamp(0.98rem, 4.1vw, 1.12rem);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+  transition: color 180ms, padding 320ms var(--curva), opacity 200ms;
+}
+
+/* Com o palco no ar, a página é só o tempo do filme: o texto fica preso e entra na hora dele. */
+@media (prefers-reduced-motion: no-preference) {
+  .viva section {
+    height: 270lvh;
+  }
+  .viva #topo {
+    height: 170lvh;
+  }
+  .viva #medica,
+  .viva #odontologia {
+    height: 330lvh;
+  }
+  .viva #fim {
+    height: 250lvh;
+  }
+  .viva .fala {
+    position: fixed;
+    inset: 0;
+    min-height: 0;
+    height: 100svh;
+    visibility: hidden;
+    pointer-events: none;
+    transition: visibility 0s 260ms;
+  }
+  .viva .on .fala {
+    visibility: visible;
+    transition-delay: 0s;
+  }
+  .viva .on :is(a, p, h1, h2) {
+    pointer-events: auto;
+  }
+  .viva .fala span {
+    display: inline-block;
+    opacity: 0;
+    filter: blur(8px);
+    translate: 0 0.35em;
+    transition: opacity 200ms, filter 200ms, translate 0s 220ms;
+  }
+  .viva .on .fala span {
+    opacity: 1;
+    filter: none;
+    translate: 0;
+    transition: opacity 620ms var(--curva), filter 620ms var(--curva), translate 760ms var(--curva);
+    transition-delay: calc(var(--i) * 55ms + var(--d, 0ms));
+  }
+  .viva .fala > p {
+    --d: 260ms;
+  }
+  .viva #clinicas li,
+  .viva .acao,
+  .viva footer {
+    opacity: 0;
+    transition: opacity 180ms;
+  }
+  .viva .on #clinicas li,
+  .viva .on .acao,
+  .viva .on footer {
+    opacity: 1;
+    transition: opacity 700ms var(--curva) 480ms;
+  }
+}
+
+/* O âmbar encheu a tela: a letra vira tinta. */
+#fim .fala {
+  color: var(--sobre-cor);
+}
+.viva #fim h2 {
+  max-width: 11em;
+}
+#fim .fala > p {
+  color: #3b2d0c;
+}
+#fim .acao {
+  margin-top: 28px;
+  max-width: none;
+}
+#fim .quero {
+  min-height: 56px;
+  padding: 0 30px;
+  background: var(--sobre-cor);
+  color: #fff;
+  font-size: 18px;
 }
 footer {
-  display: grid;
-  gap: 6px;
-  max-width: 1328px;
-  margin: 0 auto;
-  padding: 28px 24px 88px;
+  margin-top: 44px;
+  font-size: 13px;
+  line-height: 1.5;
 }
-.semjs {
-  max-width: 1328px;
-  margin: 0 auto;
-  padding: 0 24px 32px;
-  color: var(--tinta-3);
+footer p {
+  margin: 4px 0 0;
 }
-@media (max-width: 1120px) {
-  .cena {
-    grid-template-columns: 72px minmax(0, 1fr);
-    gap: 20px 16px;
+.dourado header .quero {
+  opacity: 0;
+  visibility: hidden;
+}
+.dourado header {
+  color: var(--sobre-cor);
+}
+.dourado header .marca path:first-child {
+  fill: var(--sobre-cor);
+}
+.dourado header .veio {
+  stroke: var(--cor);
+}
+.dourado header .troca {
+  color: #3b2d0c;
+}
+/* Sem o palco a página é só texto que rola, e o alto vai embora com ele. */
+:root:not(.viva) header {
+  position: absolute;
+}
+:root:not(.viva) .trilho {
+  display: none;
+}
+.sem3d #fim,
+:root:not(.viva) #fim {
+  background: var(--cor);
+}
+
+@media (min-width: 700px) and (min-aspect-ratio: 21 / 20) {
+  .fala {
+    justify-content: center;
+    padding-block: 90px;
   }
-  .cena::before {
-    margin-bottom: 4px;
+  h1 {
+    max-width: 8em;
+    font-size: clamp(2.5rem, 6.2vw, 6.6rem);
   }
-  .hora,
-  .cena > .fala {
-    position: static;
+  h2 {
+    max-width: min(8.4em, 43vw);
+    font-size: clamp(2.1rem, 5vw, 5.6rem);
   }
-  .cena > .fala {
-    max-width: 640px;
+  h2 small {
+    font-size: 19px;
   }
-  .larga .fala {
-    grid-template-columns: 1fr;
+  .fala > p {
+    max-width: min(26em, 40vw);
   }
-  .cena > [data-peca],
-  .cena > .tarde {
-    grid-column: 1 / -1;
+  /* A peça troca de lado a cada capítulo, e o texto cede o lugar. */
+  main > section:nth-child(odd):not(#topo, #todas, #fim) .fala {
+    padding-left: 55vw;
+  }
+  #clinicas {
+    gap: 0 clamp(14px, 2vw, 28px);
+    margin-top: 30px;
+    width: min(44vw, 660px);
+  }
+  #clinicas a {
+    min-height: 50px;
+    font-size: clamp(0.95rem, 1.55vw, 1.45rem);
+  }
+  #clinicas:has(a:hover) a:not(:hover) {
+    opacity: 0.45;
+  }
+  #clinicas a:hover,
+  #clinicas a:focus-visible {
+    padding-left: 12px;
+    color: var(--cor);
+  }
+  #todas .fala {
+    justify-content: flex-end;
+    align-items: center;
+    text-align: center;
+  }
+  #todas .fala > p {
+    max-width: 28em;
+  }
+  #todas h2 {
+    max-width: none;
+    font-size: clamp(2.6rem, 4.4vw, 4.6rem);
+  }
+  .trilho {
+    display: block;
   }
 }
-@media (max-width: 760px) {
-  html {
-    scroll-padding-top: 66px;
-  }
-  body {
-    padding-top: 55px;
-  }
-  .viva [data-peca='balcao'] {
-    min-height: 850px;
-  }
-  .viva [data-peca='pergunte'] {
-    min-height: 540px;
-  }
-  .faixa {
-    height: 54px;
-    padding: 0 12px 0 16px;
-  }
-  .faixa .bt {
-    min-height: 40px;
-    padding-inline: 12px;
-    font-size: 13.5px;
-  }
-  .abre .fala {
-    grid-template-columns: 1fr;
-    gap: 16px;
-    padding: 28px 16px 28px;
-  }
-  .guia {
-    font-size: 16px;
-  }
-  .acoes .bt {
-    min-height: 48px;
-  }
-  .cena {
-    display: block;
-    padding: 20px 16px 72px;
-  }
-  .cena::before {
-    display: block;
-    margin-bottom: 18px;
-  }
-  .hora {
-    margin-bottom: 4px;
-    font-size: 17px;
-  }
-  .cena > .fala {
-    margin-bottom: 20px;
-  }
-  .larga {
-    padding-inline: 8px;
-  }
-  .larga .hora,
-  .larga .fala {
-    padding-inline: 8px;
-  }
-  .tarde,
-  .tarde tbody,
-  .tarde tr,
-  .tarde th,
-  .tarde td {
-    display: block;
-    width: auto;
-    height: auto;
-  }
-  .tarde thead {
+@media (max-width: 899px) {
+  .troca {
     display: none;
   }
-  .tarde tbody th {
-    height: auto;
-    width: auto;
-    padding: 12px 14px 0;
-    border: 0;
+}
+@media (max-width: 360px) {
+  header .quero {
+    padding: 0 14px;
+    font-size: 14px;
   }
-  .tarde td {
-    height: auto;
-    padding: 2px 14px 12px;
+}
+@media (max-height: 700px) and (min-width: 700px) {
+  h1 {
+    font-size: clamp(2.5rem, 6.2vw, 3.4rem);
   }
-  .chamada {
-    padding: 24px 16px 56px;
+  #clinicas a {
+    min-height: 44px;
+    font-size: clamp(0.95rem, 1.55vw, 1.05rem);
   }
-  main .bt.claro {
-    width: 100%;
+}
+/* Tela baixa: a pergunta e as dez respostas cabem sem rolar. */
+@media (max-height: 640px) {
+  #topo .fala {
+    padding-bottom: 20px;
   }
-  .chamada p {
-    width: 100%;
+  #topo .fala > p {
+    display: none;
+  }
+}
+@media (max-height: 520px) and (min-width: 640px) {
+  .fala {
+    padding-block: 66px 14px;
+  }
+  h1 {
+    max-width: none;
+    font-size: 2rem;
+  }
+  h2 {
+    font-size: 2.2rem;
+  }
+  #clinicas {
+    margin-top: 10px;
   }
   footer {
-    padding-inline: 16px;
+    margin-top: 16px;
   }
 }

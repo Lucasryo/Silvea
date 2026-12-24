@@ -12,6 +12,7 @@ Primeiro medir, depois mudar, depois medir de novo. Otimização sem número ant
 | Memória do servidor com 1200 telas abertas | até 300 MB |
 | Primeira tela | até 70 KB comprimidos de código, mais a fonte |
 | Cada tela depois | até 45 KB comprimidos |
+| Site, para abrir | até 25 KB, mais a fonte; peças em 3D até 550 KB no total, uma de cada vez e depois da abertura |
 | Corpo e arcada em 3D | só carregam quando aparecem, e o navegador guarda |
 | Toque na tela | resposta visível em até 100 ms, 60 quadros na animação |
 

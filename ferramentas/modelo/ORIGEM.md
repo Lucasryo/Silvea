@@ -65,3 +65,11 @@ Os dois desenhos são nossos, feitos em código: `web/src/areas/comodos` e `web/
 - Consistências de 0 a 7: quadro da IDDSI, https://iddsi.org/framework/, licença CC BY-SA 4.0. Só a tradução é permitida: número, nome e definição não mudam, e o crédito na tela é obrigatório. Eles pedem para não usar o nome nem o quadro em propaganda ou venda: não citar na vitrine nem no vídeo.
 - Riscos da casa: banheiro, cozinha, escada e circulação seguem a lista do Manual MSD, https://www.msdmanuals.com/professional/multimedia/table/home-assessment-checklist-for-hazards-that-increase-risk-of-falling. Quarto, sala, entrada e quintal são de uso comum e pedem leitura de terapeuta ocupacional.
 - Servem para explicar e registrar, não para diagnosticar.
+
+# De onde vêm as peças do site
+
+`web/src/vitrine/pecas/*.bin` são recortes reduzidos dos modelos acima, feitos por `ferramentas/vitrine3d.py`.
+
+- Do BodyParts3D, modificados, na mesma licença CC BY-SA 2.1 JP: `coracao.bin`, `boca.bin`, `perna.bin`, `mao.bin`, `busto.bin` e `pe.bin`. O crédito no pé do site é obrigatório.
+- Nosso: `cao.bin`, e as formas feitas em código em `web/src/vitrine/pecas.ts` (gota, laranja, fio, botão e água).
+- Refazer: `python3 -I ferramentas/vitrine3d.py [peça]`. São ilustração, não anatomia para estudo.

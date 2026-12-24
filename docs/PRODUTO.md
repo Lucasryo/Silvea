@@ -198,6 +198,15 @@ Para quem vende e cuida do sistema, em `painel.<domínio>`, com segundo fator ob
 
 Quanto devolve: vender o recurso a quem já pediu, parar um defeito sem tirar o sistema do ar, e saber do problema antes de a clínica ligar.
 
+## O site
+Decisão do cliente em 24/12/2026: o site é uma imersão, não uma demonstração. Não mostra tela, recurso nem jeito de funcionar, porque concorrente também lê. Não tem Entrar, porque cada clínica entra pelo próprio endereço. Não tem filme por enquanto. Tem um botão só: Quero ver funcionando.
+
+- Abre com "Qual é a sua clínica?". Passar o mouse num nome transforma a gota na peça daquela profissão; tocar leva ao capítulo dela.
+- São dez capítulos, um por profissão, e cada um tem um acontecimento em 3D: o coração que vira o rio de artérias, o dente que vira a boca, a luz que mostra os ossos do cão, a laranja que se abre, o nó que vira linha. Entre um e outro tudo volta a ser a gota da marca, e por isso nada corta.
+- O 3D é ao vivo, na placa de vídeo do aparelho, e não filme gravado: responde ao mouse e abre com menos de 25 KB. Quem prefere sem movimento vê uma cena parada por capítulo; sem placa de vídeo ou sem JavaScript, a página é texto.
+- As frases não prometem resultado de saúde e não contam recurso. O teste `roteiro.test.ts` confere o crédito e recusa Entrar, imagem e filme.
+- O contato fica em `web/src/vitrine/contato.ts`. Com o número, o botão abre a conversa já dizendo a clínica.
+
 ## Migrações
 
 O próximo número livre é o que vem depois do último arquivo em `banco/migracoes/`. O que falta na sequência ficou livre e não se usa.
