@@ -75,14 +75,15 @@ def veterinaria(cam):
 def nutricao(cam):
     e=Est(k=.8,contra=1.0,cheia=3); fundo=luz('fundo',(0,3.2,.4),(0,0,0),300,2.4,(1,.93,.82)); fundo.parent=e.p
     # polpa: gomos com vesiculas, atravessados pela luz
-    casca=mat('casca',Roughness=.36,Subsurface_Weight=.25,Subsurface_Scale=.03,Coat_Weight=.35,Coat_Roughness=.25); casca.node_tree.nodes
+    casca=mat('casca',Roughness=.36,Coat_Weight=.35,Coat_Roughness=.25); casca.node_tree.nodes
     poe(casca,Base_Color=(.90,.235,.012,1),Roughness=.42); rele(casca,75,.35,.006,tipo='VORONOI'); rele(casca,34,.30,.012); rele(casca,7,.25,.03)
-    branco=mat('albedo',Base_Color=(.98,.80,.50,1),Roughness=.7,Subsurface_Weight=.3,Subsurface_Scale=.03,Emission_Color=(1,.72,.36,1),Emission_Strength=.10); rele(branco,40,.5,.01)
-    polpa=mat('polpa',Base_Color=(.98,.36,.03,1),Roughness=.24,Subsurface_Weight=.35,Subsurface_Scale=.16,Subsurface_Radius=(1,.45,.08),Coat_Weight=.12,Coat_Roughness=.1,Specular_IOR_Level=.3)
+    branco=mat('albedo',Base_Color=(.98,.80,.50,1),Roughness=.7,Emission_Color=(1,.72,.36,1),Emission_Strength=.10); rele(branco,40,.5,.01)
+    polpa=mat('polpa',Base_Color=(.98,.36,.03,1),Roughness=.24,Coat_Weight=.12,Coat_Roughness=.1,Specular_IOR_Level=.3)
     t=polpa.node_tree; N=t.nodes; b=bsdf(polpa); at=N.new('ShaderNodeAttribute'); at.attribute_name='gomo'; vo=N.new('ShaderNodeTexVoronoi'); vo.inputs['Scale'].default_value=1; vo.inputs['Randomness'].default_value=.95
     bp=N.new('ShaderNodeBump'); bp.inputs['Strength'].default_value=.55; bp.inputs['Distance'].default_value=.02; bp.invert=True
     t.links.new(at.outputs['Vector'],vo.inputs['Vector']); t.links.new(vo.outputs['Distance'],bp.inputs['Height']); t.links.new(bp.outputs[0],b.inputs['Normal'])
     rp=N.new('ShaderNodeValToRGB'); rp.color_ramp.elements[0].color=(1,.42,.04,1); rp.color_ramp.elements[1].color=(.90,.22,.01,1); rp.color_ramp.elements[1].position=.7; t.links.new(vo.outputs['Distance'],rp.inputs[0]); t.links.new(rp.outputs[0],b.inputs['Base Color']); t.links.new(rp.outputs[0],b.inputs['Emission Color']); b.inputs['Emission Strength'].default_value=.42
+    branco.cycles.emission_sampling=polpa.cycles.emission_sampling='NONE'  # o brilho e so da cor, nao ilumina nada
     n=7; R=.80; G=11; objs=[]; random.seed(4)
     esp=[random.uniform(.88,1.12) for _ in range(G)]; s=sum(esp); lim=[0]
     for v in esp: lim.append(lim[-1]+v/s*2*math.pi)
