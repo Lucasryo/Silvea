@@ -16,7 +16,7 @@ from estudio import camera, limpa, tira
 
 TOTAL = 36
 # As mesmas paradas de `PARADA`, em web/src/vitrine/roteiro.ts.
-PARADA = {'medica': .72, 'odontologia': 1, 'veterinaria': .5, 'nutricao': .6, 'psicologia': .3, 'fisioterapia': .72, 'fonoaudiologia': .6, 'terapia-ocupacional': 1, 'estetica': .86, 'podologia': .62}
+PARADA = {'medica': .72, 'odontologia': 1, 'veterinaria': .5, 'nutricao': .6, 'psicologia': .3, 'fisioterapia': .72, 'fonoaudiologia': .6, 'terapia-ocupacional': 1, 'estetica': .86, 'podologia': .51}
 
 clinica, pasta, quais = sys.argv[1], sys.argv[2], (sys.argv[3] if len(sys.argv) > 3 else '')
 os.makedirs(pasta, exist_ok=True)

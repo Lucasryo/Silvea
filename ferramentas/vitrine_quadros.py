@@ -48,6 +48,31 @@ def macia(im):
     return im
 
 
+def claridade(im, forte):
+    """Peça que se apaga no escuro (água, braço, vidro): o que é preto vira transparente, sem mudar a cor do resto."""
+    r, g, b = im.convert('RGB').split()
+    luz = ImageChops.lighter(ImageChops.lighter(r, g), b).point(lambda v: min(255, round(v * forte)))
+    cor = im.convert('RGB')
+    # Desfaz a mistura com o preto onde a transparência é parcial.
+    p = cor.load()
+    m = luz.load()
+    for y in range(im.height):
+        for x in range(im.width):
+            if 0 < m[x, y] < 255:
+                p[x, y] = tuple(min(255, round(v * 255 / m[x, y])) for v in p[x, y])
+    if im.mode == 'RGBA':
+        luz = ImageChops.multiply(luz, im.getchannel('A'))
+    cor.putalpha(luz)
+    return cor
+
+
+def parada(pasta, c):
+    if c == 'podologia':  # a pele de vidro só existe sobre o preto
+        return claridade(Image.open(pasta / 'podologia-18.png').convert('RGB').resize((760, 760), Image.LANCZOS), 4)
+    im = Image.open(pasta / f'{c}-solta.png').convert('RGBA')
+    return claridade(im, 4) if c in ('fonoaudiologia', 'terapia-ocupacional') else im
+
+
 def pacote(quadros, lado, qualidade):
     dados = [(i, webp(quadros[i].resize((lado, lado), Image.LANCZOS) if quadros[i].width != lado else quadros[i], qualidade)) for i in ordem()]
     return b'SQ01' + struct.pack('<I', TOTAL) + b''.join(struct.pack('<II', i, len(d)) for i, d in dados) + b''.join(d for _, d in dados)
@@ -57,9 +82,7 @@ def main():
     pasta = Path(sys.argv[1])
     SAIDA.mkdir(exist_ok=True)
     for c in sys.argv[2:] or CLINICAS:
-        solta = pasta / f'{c}-solta.png'
-        if solta.exists():
-            (SAIDA / f'{c}.webp').write_bytes(webp(macia(Image.open(solta).convert('RGBA')), 86))
+        (SAIDA / f'{c}.webp').write_bytes(webp(macia(parada(pasta, c)), 86))
         quadros = [Image.open(pasta / f'{c}-{i:02d}.png').convert('RGB') for i in range(TOTAL)]
         for nome, lado, q in (('g', 1080, 86), ('p', 800, 82)):
             b = pacote(quadros, lado, q)
