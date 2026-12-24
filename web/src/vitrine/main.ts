@@ -223,7 +223,10 @@ async function roda3d(pl: Palco): Promise<void> {
         contatos();
         // As duas próximas já vêm vindo, uma de cada vez.
         void (async () => {
-          for (const c of CLINICAS.slice(n, n + 3)) await traz(c);
+          // Primeiro a do lado para onde a pessoa vai: quem entra pelo menu também sobe.
+          await traz(CLINICAS[n]!);
+          const vai = mira < y ? -1 : 1;
+          for (const k of [n + vai, n - vai, n + 2 * vai]) if (CLINICAS[k]) await traz(CLINICAS[k]);
         })();
       }
       CLINICAS.forEach((c, j) => {
@@ -233,9 +236,11 @@ async function roda3d(pl: Palco): Promise<void> {
         espera.delete(c);
       });
     }
-    // Perto do fim de um capítulo, o começo do próximo já se abre.
+    // Perto do fim de um capítulo, o começo do próximo já se abre; perto do começo, o fim do anterior.
     const segue = CLINICAS[CLINICAS.indexOf(s.nome as Clinica) + 1];
     if (segue && (s.nome === 'topo' || t > 0.6)) fitas.get(segue)!.quer(0);
+    const volta = CLINICAS[CLINICAS.indexOf(s.nome as Clinica) - 1];
+    if (volta && t < 0.3 && mira < y) fitas.get(volta)!.quer(fitas.get(volta)!.acha(1));
     for (const x of cenas) x.el.classList.toggle('on', x === s && fala && (junta > 0.5 || s.nome === 'topo'));
     // Quem anda pelo teclado chega junto com o texto.
     if (foca && pulo === null && foca.closest('.on')) {
