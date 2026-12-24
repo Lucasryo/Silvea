@@ -127,8 +127,11 @@ def main():
         quadros = [Image.open(pasta / f'{c}-{i:03d}.png').convert('RGB') for i in pontos]
         if c == 'fonoaudiologia':
             quadros = [poca(q, i) for q, i in zip(quadros, pontos)]
-        # A corda tem fibra demais: um pouco menos de qualidade corta o arquivo quase pela metade, igual aos olhos.
-        g, p = ((1080, 60), (750, 50)) if c == 'psicologia' else ((1080, 86), (800, 82))
+        # Corda e gomo de laranja têm fibra demais: um pouco menos de qualidade corta muito o arquivo, igual aos olhos.
+        g, p = {
+            'psicologia': ((1080, 60), (750, 50)),
+            'nutricao': ((1080, 83), (800, 78)),
+        }.get(c, ((1080, 86), (800, 82)))
         for nome, (lado, q) in (('g', g), ('p', p)):
             b = pacote(pontos, quadros, anda, lado, q)
             (SAIDA / f'{c}-{nome}.bin').write_bytes(b)
