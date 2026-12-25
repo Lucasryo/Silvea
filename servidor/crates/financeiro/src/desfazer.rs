@@ -33,7 +33,7 @@ const GLOSA: &[Permissao] = &[RegistrarGlosa, EditarFinanceiro];
 
 const ACOES: &[Acao] = &[
     Acao::nova("caixa", "lancou", "Lançamento no caixa", Motivo, BALCAO),
-    Acao::nova("caixa", "confirmou", "Recebimento confirmado", Forte, BALCAO),
+    Acao::nova("caixa", "confirmou", "Confirmado no caixa", Forte, BALCAO),
     Acao::nova("caixa", "conciliou", "Extrato levado ao caixa", Forte, DINHEIRO),
     Acao::nova("extrato", "trouxe", "Extrato trazido", Leve, DINHEIRO),
     Acao::nova("extrato", "ensinou", "Linha do extrato explicada", Leve, DINHEIRO),
