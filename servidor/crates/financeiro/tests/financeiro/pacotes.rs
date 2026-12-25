@@ -254,3 +254,17 @@ async fn a_devolucao_do_pacote_sabe_que_pagamento_devolve(dono: PgPool) {
     let d = json!({ "versao": l["versao"], "valor": 50_000, "forma": "pix", "pin": apoio::PIN, "motivo": "Pediu de volta" });
     assert_eq!(p.erro(Gerencia, "POST", &r, d).await, e(422, "estorno_maior"));
 }
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn visita_do_convenio_mostra_o_preco_mesmo_com_pacote(dono: PgPool) {
+    let p = palco(dono).await;
+    liga(&p).await;
+    p.sql("update tipos_atendimento set preco = 20000").await;
+    p.certo(Recepcao, "POST", "/pacotes-vendidos", venda(&p)).await;
+    let c = marca(&p, 9).await;
+    let r = format!("/balcao/{c}");
+    assert_eq!(p.certo(Recepcao, "GET", &r, Value::Null).await["no_pacote"], true);
+    sqlx::query("update compromissos set convenio_id = $1").bind(p.cedro).execute(&p.b.dono).await.unwrap();
+    // Ela não gasta sessão do pacote: o balcão não pode dizer que gasta.
+    assert_eq!(p.certo(Recepcao, "GET", &r, Value::Null).await["no_pacote"], false);
+}
