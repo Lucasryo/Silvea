@@ -144,6 +144,20 @@ async fn parear_bater_e_cortar(dono: PgPool) {
         (&l["aparelhos"][0]["situacao"], &l["aparelhos"][0]["modalidade"]),
         (&json!("aceito"), &json!("US"))
     );
+    assert_eq!(l["aparelhos"][0]["ip"], "192.168.0.20", "aceitar prende ao endereço de onde ele falou");
+    // Sem endereço, qualquer máquina com aquele nome entraria: só passa se alguém disser que é isso mesmo.
+    let solto = json!({ "ae": "SOLTO", "nome": "Sem endereço" });
+    assert_eq!(erro(&b, 0, G, "POST", "/imagens/aparelhos", solto.clone()).await.1, "sem_endereco");
+    assert_eq!(erro(&b, 0, G, "PATCH", &r, json!({ "versao": 2, "ip": null })).await.1, "sem_endereco");
+    let mut solto = solto;
+    solto["qualquer_endereco"] = json!(true);
+    let l = faz(&b, G, "POST", "/imagens/aparelhos", solto).await;
+    let x = l["aparelhos"].as_array().unwrap().iter().find(|x| x["ae"] == "SOLTO").unwrap().clone();
+    assert_eq!((&x["ip"], &x["situacao"]), (&Value::Null, &json!("aceito")));
+    // Dar outro nome a quem já entrou assim não cobra o endereço de novo.
+    let x = format!("/imagens/aparelhos/{}", t(&x["id"]));
+    faz(&b, G, "PATCH", &x, json!({ "versao": 1, "nome": "Portátil" })).await;
+    faz(&b, G, "DELETE", &x, json!({})).await;
     assert_eq!(erro(&b, 0, G, "PATCH", &r, json!({ "versao": 1, "nome": "Outro" })).await.0, 409);
     faz(&b, G, "POST", "/imagens/testar", json!({ "tipo": "aparelho", "alvo_id": a["id"] })).await;
     faz(&b, G, "POST", "/imagens/testar", json!({ "tipo": "aparelho", "alvo_id": a["id"] })).await;
@@ -412,7 +426,7 @@ async fn cada_um_no_seu_lugar(dono: PgPool) {
     let m = t(&faz(&b, P, "POST", &format!("/imagens/estudos/{e}/marcas"), mede.clone()).await["id"]);
     let ped = t(&pede(&b).await["id"]);
     let a = uuid::Uuid::now_v7();
-    let ap = json!({ "id": a, "ae": "RX", "nome": "Raio-x" });
+    let ap = json!({ "id": a, "ae": "RX", "nome": "Raio-x", "ip": "192.168.0.31" });
     faz(&b, G, "POST", "/imagens/aparelhos", ap.clone()).await;
     let v = json!({ "versao": 1, "motivo": "Engano" });
     let pedido = json!({ "modalidade": "US", "descricao": "Abdome" });
@@ -473,11 +487,20 @@ async fn cada_acao_tem_volta(dono: PgPool) {
     let ped = t(&pede(&b).await["id"]);
     b.vai_e_volta(P, "POST", &format!("/imagens/pedidos/{ped}/cancelar"), json!({ "versao": 1 })).await;
     let (a, k, d) = (uuid::Uuid::now_v7(), uuid::Uuid::now_v7(), uuid::Uuid::now_v7());
-    let ap = json!({ "id": a, "ae": "RX", "nome": "Raio-x" });
+    let ap = json!({ "id": a, "ae": "RX", "nome": "Raio-x", "ip": "192.168.0.31" });
     b.vai_e_volta(G, "POST", "/imagens/aparelhos", ap.clone()).await;
     faz(&b, G, "POST", "/imagens/aparelhos", ap).await;
     assert_eq!(
-        erro(&b, 0, G, "POST", "/imagens/aparelhos", json!({ "ae": "RX", "nome": "Outro" })).await.1,
+        erro(
+            &b,
+            0,
+            G,
+            "POST",
+            "/imagens/aparelhos",
+            json!({ "ae": "RX", "nome": "Outro", "ip": "192.168.0.32" })
+        )
+        .await
+        .1,
         "ja_existe"
     );
     b.vai_e_volta(

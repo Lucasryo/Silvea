@@ -1,4 +1,4 @@
-//! A tela Aparelhos, da gerência: parear a Ponte, dizer sim ou não a cada aparelho, os PACS, as pastas e o Testar.
+//! A tela Ligar aparelhos, da gerência: parear a Ponte, dizer sim ou não a cada aparelho, os PACS, as pastas e o Testar.
 
 use axum::{Json, extract::State, http::StatusCode};
 use nucleo::{
@@ -164,6 +164,16 @@ pub struct NovoAparelho {
     nome: String,
     modalidade: Option<String>,
     sala_id: Option<Uuid>,
+    #[serde(default)]
+    qualquer_endereco: bool,
+}
+
+/// O nome na rede qualquer máquina pode copiar. Sem endereço, só entra se alguém disser que é isso mesmo.
+fn sem_endereco() -> Erro {
+    Erro::invalido(
+        "sem_endereco",
+        "Diga o endereço do aparelho na rede. Sem ele, qualquer máquina com este nome entraria.",
+    )
 }
 
 async fn volta(tx: Tx, status: StatusCode) -> Resposta<(StatusCode, Json<Value>)> {
@@ -180,6 +190,10 @@ pub async fn cria_aparelho(
 ) -> Resposta<(StatusCode, Json<Value>)> {
     let mut tx = entra(&app, &s, GerenciarLigacoes).await?;
     let id = n.id.unwrap_or_else(novo_id);
+    let endereco = ip(n.ip.as_deref())?;
+    if endereco.is_none() && !n.qualquer_endereco {
+        return Err(sem_endereco());
+    }
     let novo = sqlx::query(
         "insert into imagem_aparelhos (clinica_id, id, ae, ip, nome, modalidade, sala_id, situacao) values ($1, $2, $3, $4, $5, $6, $7, 'aceito') \
          on conflict (clinica_id, id) do nothing",
@@ -187,7 +201,7 @@ pub async fn cria_aparelho(
     .bind(s.clinica.id)
     .bind(id)
     .bind(ae(&n.ae)?)
-    .bind(ip(n.ip.as_deref())?)
+    .bind(endereco)
     .bind(exige(&n.nome, 2, 60, "Nome")?)
     .bind(modalidade(n.modalidade.as_deref())?)
     .bind(n.sala_id)
@@ -221,9 +235,12 @@ pub struct MudaAparelho {
     modalidade: Option<Option<String>>,
     #[serde(default, deserialize_with = "veio")]
     sala_id: Option<Option<Uuid>>,
+    #[serde(default)]
+    qualquer_endereco: bool,
 }
 
-/// Aceitar, recusar, dar nome, dizer a sala. Nada passa do aparelho enquanto ninguém aceita.
+/// Aceitar, recusar, dar nome, dizer a sala. Nada passa do aparelho enquanto ninguém aceita, e aceitar prende o
+/// aparelho ao endereço de onde ele falou: outra máquina com o mesmo nome não entra no lugar dele.
 pub async fn muda_aparelho(
     State(app): State<App>,
     Quem(s): Quem,
@@ -237,10 +254,10 @@ pub async fn muda_aparelho(
     let nome = m.nome.as_deref().map(|n| exige(n, 2, 60, "Nome")).transpose()?;
     let endereco = m.ip.as_ref().map(|i| ip(i.as_deref())).transpose()?;
     let tipo = m.modalidade.as_ref().map(|t| modalidade(t.as_deref())).transpose()?;
-    let foi = sqlx::query(
-        "update imagem_aparelhos set situacao = coalesce($3, situacao), nome = coalesce($4, nome), ip = case when $5 then $6 else ip end, \
+    let foi: Option<(String, Option<String>)> = sqlx::query_as(
+        "update imagem_aparelhos set situacao = coalesce($3, situacao), nome = coalesce($4, nome), ip = coalesce(case when $5 then $6 else ip end, case when $3 = 'aceito' and not $11 then visto_ip end), \
              modalidade = case when $7 then $8 else modalidade end, sala_id = case when $9 then $10 else sala_id end, versao = versao + 1 \
-         where id = $1 and versao = $2",
+         where id = $1 and versao = $2 returning situacao, ip",
     )
     .bind(id)
     .bind(m.versao)
@@ -252,11 +269,16 @@ pub async fn muda_aparelho(
     .bind(tipo.flatten())
     .bind(m.sala_id.is_some())
     .bind(m.sala_id.flatten())
-    .execute(&mut *tx)
-    .await?
-    .rows_affected();
-    if foi == 0 {
+    .bind(m.qualquer_endereco)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some((situacao, preso)) = foi else {
         return Err(velho(&mut tx, "select 1 from imagem_aparelhos where id = $1", id).await?);
+    };
+    // Só cobra de quem está abrindo a porta agora: dar nome a um aparelho antigo não pede o endereço de novo.
+    let abre = m.situacao.is_some() || m.ip.is_some();
+    if situacao == "aceito" && preso.is_none() && abre && !m.qualquer_endereco {
+        return Err(sem_endereco());
     }
     let acao = match m.situacao.as_deref() {
         Some("aceito") => "aceitou",

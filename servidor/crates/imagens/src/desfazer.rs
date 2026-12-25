@@ -131,7 +131,7 @@ fn dos_ajustes(_: &Linha, _: &Nomes) -> Option<String> {
 
 const DA_PONTE: &str = "É o programa da clínica falando, sem ninguém da equipe no pedido.";
 const ROTAS: &[(&str, &str, Rota)] = &[
-    ("POST", "/ponte/parear", Sem("Corte a Ponte na tela Aparelhos.")),
+    ("POST", "/ponte/parear", Sem("Corte a Ponte na tela Ligar aparelhos.")),
     ("POST", "/ponte/batida", Rapida(DA_PONTE)),
     ("POST", "/ponte/pedidos/{id}", Rapida(DA_PONTE)),
     (
@@ -151,7 +151,11 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("POST", "/imagens/pontes/{id}/cortar", Sem("Chave cortada não volta. Pareie de novo com outro código.")),
     ("PATCH", "/imagens/ajustes", Passo(&["ponte.ajustou"])),
     ("POST", "/imagens/aparelhos", Passo(&["aparelho_de_imagem.cadastrou"])),
-    ("PATCH", "/imagens/aparelhos/{id}", Passo(&["aparelho_de_imagem.aceitou", "aparelho_de_imagem.recusou", "aparelho_de_imagem.mudou"])),
+    (
+        "PATCH",
+        "/imagens/aparelhos/{id}",
+        Passo(&["aparelho_de_imagem.aceitou", "aparelho_de_imagem.recusou", "aparelho_de_imagem.mudou"]),
+    ),
     ("DELETE", "/imagens/aparelhos/{id}", Passo(&["aparelho_de_imagem.tirou"])),
     ("PUT", "/imagens/pacs/{id}", Passo(&["pacs.guardou"])),
     ("DELETE", "/imagens/pacs/{id}", Passo(&["pacs.tirou"])),
