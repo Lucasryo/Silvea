@@ -43,7 +43,7 @@ O que cada ação da Silvea faz quando a pessoa volta atrás. A especificação 
 | Pedir retorno | `compromisso.pediu_retorno` | Leve | O prazo de antes | | |
 | Dispensar retorno | `compromisso.dispensou_retorno` | Leve | Volta para a lista de quem precisa voltar | | |
 | Paciente marcou pelo link | `compromisso.marcou_pelo_link` | Motivo | O horário sai da agenda | O paciente viu a confirmação: avise | Já há atendimento escrito |
-| Outro sistema marcou | `compromisso.marcou_pela_ligacao` | Motivo | O horário sai da agenda, e a ficha que nasceu com ele também | O outro sistema já soube, e recebe o aviso contrário se ouve os avisos | Já há atendimento escrito |
+| Outro sistema marcou, ou uma IA, sozinha ou com o sim de alguém | `compromisso.marcou_pela_ligacao` | Motivo | O horário sai da agenda, e a ficha que nasceu com ele também | O outro sistema já soube, e recebe o aviso contrário se ouve os avisos | Já há atendimento escrito |
 | Outro sistema confirmou | `compromisso.confirmou_pela_ligacao` | Leve | Volta para marcado | O outro sistema já soube, e recebe o aviso contrário se ouve os avisos | |
 | Outro sistema desmarcou | `compromisso.cancelou_pela_ligacao` | Motivo | O horário volta para a agenda | O outro sistema já soube, e recebe o aviso contrário se ouve os avisos | O lugar foi ocupado: oferece os livres mais perto |
 | Confirmar pela resposta da pessoa | `compromisso.confirmou_pela_resposta` | Leve | Volta para marcado, e a sugestão espera de novo | A resposta continua na caixa de entrada | |
@@ -440,6 +440,11 @@ A história é a prova na fiscalização. Leitura de temperatura e lote reprovad
 | `DELETE /ligacoes/calendarios/{id}` | O endereço apagado não volta. Faça outro. |
 | `POST /ligacoes/entrada/{id}/lida` | Só marca que alguém leu. |
 | `POST /chega/{ligacao}/{segredo}` | É notícia de fora. O que ela muda na agenda espera uma pessoa decidir. |
+| `POST /ligacoes/ia` | Desligue a IA na própria lista. |
+| `POST /ligacoes/ia/entrada` | Desligue a IA na própria lista. |
+| `POST /ligacoes/ia/pedidos/{id}/recusar` | Nada mudou. Se ainda precisar, a IA pede de novo. |
+| `POST /oauth/passe` | É a IA renovando a entrada. Quem corta é a clínica, na lista. |
+| `POST /oauth/sair` | A IA saiu por conta própria. Para voltar, ligue de novo. |
 | `POST /aberta/contatos` | Apague na ficha do contato. |
 
 ## Rota nova

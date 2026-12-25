@@ -13,6 +13,7 @@
   import { conversas } from '../nucleo/conversas.svelte';
   import { pedidos } from '../nucleo/pedidos.svelte';
   import { rota } from '../nucleo/rota.svelte';
+  import { decideIa, pedemIa } from '../ligacoes/decide.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { diaCurto, horaDe, partes } from '../nucleo/tempo';
   import { primeiro } from '../nucleo/texto';
@@ -24,7 +25,7 @@
   import Pop from '../pecas/Pop.svelte';
   import Vazio from '../pecas/Vazio.svelte';
 
-  type Aba = 'conversas' | 'tarefas' | 'mensagens' | 'passagem' | 'mural' | 'respostas';
+  type Aba = 'conversas' | 'tarefas' | 'mensagens' | 'passagem' | 'mural' | 'respostas' | 'ia';
   let aMandar = $state<number | undefined>();
   // O número aparece antes de abrir a aba. Dentro dela, quem conta é a própria lista.
   if (sessao.pode('GerenciarCampanhas') && rota.pedacos[1] !== 'mensagens')
@@ -34,6 +35,7 @@
     ...(sessao.pode('GerenciarCampanhas') ? [{ v: 'mensagens' as const, t: 'A mandar', n: aMandar || undefined }] : []),
     { v: 'passagem', t: 'Passagem' }, { v: 'mural', t: 'Mural' },
     ...(sessao.tem('api') && sessao.pode('EditarAgenda') ? [{ v: 'respostas' as const, t: 'Respostas' }] : []),
+    ...(decideIa() ? [{ v: 'ia' as const, t: 'Pedidos da IA', n: pedemIa.n || undefined }] : []),
   ]);
   const aba = $derived(ABAS.find((a) => a.v === rota.pedacos[1])?.v ?? 'conversas');
   let largo = $state(innerWidth > 900);
@@ -102,7 +104,7 @@
       <aside class="voce">{@render pessoa(() => {})}<Tarefas curta /></aside>
     </div>
   {:else}
-    <div class="pagina">{#if aba === 'tarefas'}<Tarefas bind:nova={novo} />{:else if aba === 'mensagens'}<Mensagens onconta={(n) => (aMandar = n)} />{:else if aba === 'respostas'}{#await import('../ligacoes/Respostas.svelte') then { default: Respostas }}<Respostas />{/await}{:else if aba === 'passagem'}<Passagens />{:else}<Mural bind:novo />{/if}</div>
+    <div class="pagina">{#if aba === 'tarefas'}<Tarefas bind:nova={novo} />{:else if aba === 'mensagens'}<Mensagens onconta={(n) => (aMandar = n)} />{:else if aba === 'respostas'}{#await import('../ligacoes/Respostas.svelte') then { default: Respostas }}<Respostas />{/await}{:else if aba === 'ia'}{#await import('../ligacoes/PedidosDaIa.svelte') then { default: PedidosDaIa }}<PedidosDaIa inteira />{/await}{:else if aba === 'passagem'}<Passagens />{:else}<Mural bind:novo />{/if}</div>
   {/if}
 </div>
 {#if pop}<PopCanal canal={pop.canal} de={pop.de} onfecha={() => (pop = null)} onabre={vai} />{/if}

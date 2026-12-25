@@ -66,6 +66,7 @@ pub type Futuro<'a, T> = Pin<Box<dyn Future<Output = Resposta<T>> + Send + 'a>>;
 /// Só o que o paciente pode marcar sozinho, nos mesmos prazos do link.
 pub type Vagas = for<'a> fn(&'a mut Tx, &'a str, Procura) -> Futuro<'a, Vec<Livre>>;
 
+#[derive(Clone)]
 pub struct Chave {
     pub id: Uuid,
     pub nome: String,
@@ -73,6 +74,8 @@ pub struct Chave {
     pub alcance: Vec<String>,
     pub expira_em: OffsetDateTime,
     pub restam: Option<i32>,
+    /// Só chave de IA tem: `le`, `pede` ou `faz`.
+    pub modo: Option<String>,
 }
 impl Chave {
     pub fn pode(&self, a: &str) -> bool {
@@ -106,23 +109,23 @@ impl Ped {
 
 type Faz = for<'a> fn(&'a Ped, &'a mut Tx) -> Futuro<'a, (StatusCode, Value)>;
 
-struct Rota {
-    metodo: Method,
-    caminho: &'static str,
+pub(crate) struct Rota {
+    pub metodo: Method,
+    pub caminho: &'static str,
     /// Nenhum é para qualquer chave que valha.
-    alcance: Option<&'static str>,
+    pub alcance: Option<&'static str>,
     /// O que aconteceu, no registro da tela.
-    nome: &'static str,
-    texto: &'static str,
-    busca: &'static [Campo],
-    corpo: &'static [Campo],
-    sai: &'static [Campo],
+    pub nome: &'static str,
+    pub texto: &'static str,
+    pub busca: &'static [Campo],
+    pub corpo: &'static [Campo],
+    pub sai: &'static [Campo],
     /// Vem em `{itens, cursor}`.
-    lista: bool,
-    faz: Faz,
+    pub lista: bool,
+    pub faz: Faz,
 }
 impl Rota {
-    fn grava(&self) -> bool {
+    pub fn grava(&self) -> bool {
         self.metodo != Method::GET
     }
 }
@@ -199,7 +202,7 @@ const PACIENTE: &[Campo] = &[
     pode("convenio_validade", Tipo::Dia, "Até quando a carteirinha vale."),
 ];
 
-const ROTAS: &[Rota] = &[
+pub(crate) const ROTAS: &[Rota] = &[
     Rota {
         metodo: Method::GET,
         caminho: "/aberta",
@@ -211,6 +214,7 @@ const ROTAS: &[Rota] = &[
         sai: &[
             precisa("clinica", Tipo::Texto(120), "O nome da clínica."),
             precisa("fuso", Tipo::Texto(60), "O fuso dela, como America/Sao_Paulo."),
+            precisa("agora", Tipo::Hora, "O dia e a hora no relógio da clínica."),
             precisa("chave", Tipo::Texto(60), "O nome desta chave."),
             precisa("alcance", Tipo::Textos, "O que ela pode."),
             precisa("expira_em", Tipo::Hora, "Até quando vale."),
@@ -542,6 +546,7 @@ struct Entrou {
     passou: bool,
     parada: Option<String>,
     volta_em_s: i32,
+    modo: Option<String>,
 }
 
 fn da_chave(h: &HeaderMap) -> Option<&str> {
@@ -590,48 +595,16 @@ async fn passa(
     if !ligado(app, clinica.id, MODULO).await? {
         return Err(Erro::ModuloDesligado);
     }
-    let mut marca = [0u8; 16];
-    marca.copy_from_slice(&resumo[..16]);
-    if !app.freios.passa(Uuid::from_bytes(marca), minuto_de_agora(), POR_MINUTO) {
-        let falta = 60 - OffsetDateTime::now_utc().unix_timestamp().rem_euclid(60);
+    let chave = entra(app, &clinica, &resumo, restam).await?.ok_or_else(nao_vale)?;
+    // Aqui ela faria na hora o que combinou pedir antes.
+    if chave.modo.is_some() {
         return Err(recusa(
-            429,
-            "muitas_por_minuto",
-            format!("São {POR_MINUTO} pedidos por minuto. Espere {falta} segundos."),
-            Some(falta),
+            403,
+            "chave_de_ia",
+            "Esta chave é de uma IA. Ela fala com o endereço /mcp, e não com este.",
+            None,
         ));
     }
-    let e: Entrou = sqlx::query_as("select * from chave_entra($1, $2)")
-        .bind(clinica.id)
-        .bind(resumo.as_slice())
-        .fetch_optional(&app.banco)
-        .await?
-        .ok_or_else(nao_vale)?;
-    if let Some(motivo) = e.parada {
-        return Err(recusa(
-            503,
-            "ligacao_parada",
-            format!("A API está parada por agora: {motivo}"),
-            Some(300),
-        ));
-    }
-    *restam = Some(e.restam);
-    if e.passou {
-        return Err(recusa(
-            429,
-            "teto_do_dia",
-            "Acabaram os pedidos de hoje. A conta zera à meia-noite da clínica.",
-            Some(e.volta_em_s.into()),
-        ));
-    }
-    let chave = Chave {
-        id: e.id,
-        nome: e.nome,
-        criada_por: e.criada_por,
-        alcance: e.alcance,
-        expira_em: e.expira_em,
-        restam: e.restam,
-    };
     let inicio = std::time::Instant::now();
     let feito = faz(app, vagas, r, &clinica, chave, &mut partes, corpo).await;
     if let Err(e) = &feito {
@@ -645,7 +618,59 @@ async fn passa(
     feito
 }
 
-fn resumo_do_erro(e: &Erro) -> (u16, String, bool) {
+/// Quem é e quanto ainda pode, numa ida só ao banco. `None` é chave que não vale nesta clínica.
+pub(crate) async fn entra(
+    app: &App,
+    clinica: &Clinica,
+    resumo: &[u8; 32],
+    restam: &mut Option<Option<i32>>,
+) -> Resposta<Option<Chave>> {
+    let mut marca = [0u8; 16];
+    marca.copy_from_slice(&resumo[..16]);
+    if !app.freios.passa(Uuid::from_bytes(marca), minuto_de_agora(), POR_MINUTO) {
+        let falta = 60 - OffsetDateTime::now_utc().unix_timestamp().rem_euclid(60);
+        return Err(recusa(
+            429,
+            "muitas_por_minuto",
+            format!("São {POR_MINUTO} pedidos por minuto. Espere {falta} segundos."),
+            Some(falta),
+        ));
+    }
+    let e: Option<Entrou> = sqlx::query_as("select * from chave_ou_passe($1, $2)")
+        .bind(clinica.id)
+        .bind(resumo.as_slice())
+        .fetch_optional(&app.banco)
+        .await?;
+    let Some(e) = e else { return Ok(None) };
+    if let Some(motivo) = e.parada {
+        return Err(recusa(
+            503,
+            "ligacao_parada",
+            format!("Esta ligação está parada por agora: {motivo}"),
+            Some(300),
+        ));
+    }
+    *restam = Some(e.restam);
+    if e.passou {
+        return Err(recusa(
+            429,
+            "teto_do_dia",
+            "Acabaram os pedidos de hoje. A conta zera à meia-noite da clínica.",
+            Some(e.volta_em_s.into()),
+        ));
+    }
+    Ok(Some(Chave {
+        id: e.id,
+        nome: e.nome,
+        criada_por: e.criada_por,
+        alcance: e.alcance,
+        expira_em: e.expira_em,
+        restam: e.restam,
+        modo: e.modo,
+    }))
+}
+
+pub(crate) fn resumo_do_erro(e: &Erro) -> (u16, String, bool) {
     match e {
         Erro::Conflito { mensagem, .. } => (409, mensagem.clone(), false),
         Erro::VersaoAntiga => (409, "Outra pessoa mudou antes.".into(), false),

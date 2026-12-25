@@ -89,6 +89,12 @@ pub const LIGACOES: &[Ligacao] = &[
     l("avisos", "automacao", "Avisos", "Outro sistema fica sabendo na hora do que mudou aqui."),
     l("automacao", "automacao", "n8n, Make e Zapier", "Receitas prontas, que usam uma chave e um aviso."),
     l("chaves", "dados", "Chaves de acesso", "Outro sistema lê e grava aqui, só no que a chave deixar."),
+    l(
+        "ia",
+        "automacao",
+        "Ligar uma IA",
+        "Claude, ChatGPT ou outra conversa com a agenda, e o que ela quer mudar espera o seu sim.",
+    ),
     espera("banco", "dinheiro", "Banco", "Receber com baixa automática. Falta escolher a instituição."),
     espera(
         "tiss",
@@ -358,6 +364,8 @@ pub struct Filtro {
     ligacao: Option<String>,
     situacao: Option<String>,
     cursor: Option<Uuid>,
+    /// Só o que uma IA fez, pela chave dela.
+    chave: Option<Uuid>,
 }
 
 pub async fn registro(
@@ -388,16 +396,17 @@ async fn passou(app: &App, s: &Sessao, f: &Filtro) -> Resposta<Vec<Passou>> {
     let l = sqlx::query_as(
         "(select id, aconteceu_em as quando, 'avisos' as ligacao, 'saiu' as sentido, tipo as o_que, case situacao when 'mandando' then 'espera' else situacao end as situacao, \
                  status, ms, tentativa, erro, proxima_em from ligacoes_entregas \
-          where ($1::uuid is null or id < $1) and ($2::text is null or $2 = 'avisos') and situacao <> 'retirada' \
+          where ($1::uuid is null or id < $1) and ($2::text is null or $2 = 'avisos') and situacao <> 'retirada' and $4::uuid is null \
             and ($3::text is null or $3 = case situacao when 'mandando' then 'espera' else situacao end) order by id desc limit 51) \
          union all \
          (select id, quando, ligacao, sentido, o_que, situacao, status, ms, tentativa, erro, proxima_em from ligacoes_registro \
-          where ($1::uuid is null or id < $1) and ($2::text is null or ligacao = $2) and ($3::text is null or situacao = $3) order by id desc limit 51) \
+          where ($1::uuid is null or id < $1) and ($2::text is null or ligacao = $2) and ($3::text is null or situacao = $3) and ($4::uuid is null or chave_id = $4) order by id desc limit 51) \
          order by id desc limit 51",
     )
     .bind(f.cursor)
     .bind(&f.ligacao)
     .bind(&f.situacao)
+    .bind(f.chave)
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;

@@ -212,6 +212,12 @@ pub const FICA: &[(&str, &str)] = &[
     ("ligacoes_chegou", "guarda interna: o que chegou de fora e já foi tratado"),
     ("ligacoes_contas", "contagem de uso das ligações"),
     ("ligacoes_entregas", "guarda interna do envio de avisos, que se apaga sozinha"),
+    ("ligacoes_ia_codigos", "segurança das ligações com outros sistemas"),
+    ("ligacoes_ia_passes", "segurança das ligações com outros sistemas"),
+    (
+        "ligacoes_ia_pedidos",
+        "o que uma IA pediu para mudar, que se apaga sozinho: o aprovado está na agenda e nas fichas",
+    ),
     ("ligacoes_pedidos", "guarda interna: evita fazer duas vezes o mesmo pedido"),
     ("ligacoes_registro", "registro técnico das ligações, que se apaga sozinho"),
     ("limites_clinica", "o contrato da clínica com a Silvea"),

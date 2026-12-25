@@ -11,14 +11,23 @@ mod chega;
 mod comum;
 mod desfazer;
 mod envio;
+mod ia;
 mod whatsapp;
 
 use axum::{
     Router,
-    extract::DefaultBodyLimit,
+    body::Bytes,
+    extract::{DefaultBodyLimit, State},
+    http::HeaderMap,
     routing::{delete, get, patch, post, put},
 };
-use nucleo::App;
+use nucleo::{
+    App,
+    clinica::DoEndereco,
+    erro::{Caminho, Corpo},
+    sessao::Quem,
+};
+use uuid::Uuid;
 
 pub use aberta::{Futuro, Livre, Procura, Vagas};
 pub use desfazer::area;
@@ -50,16 +59,41 @@ pub fn rotas(vagas: Vagas) -> Router<App> {
         .route("/ligacoes/entrada/{id}/lida", post(chega::lida))
         .route("/ligacoes/sugestoes/{id}/aceitar", post(chega::aceita))
         .route("/ligacoes/sugestoes/{id}/recusar", post(chega::recusa_sugestao))
+        .route("/ligacoes/ia", get(ia::lista).post(ia::cria))
+        .route("/ligacoes/ia/entrada", get(ia::entrada::mostra).post(ia::entrada::aceita))
+        .route("/ligacoes/ia/pedidos", get(ia::pedidos::lista))
+        .route(
+            "/ligacoes/ia/pedidos/{id}/aprovar",
+            post(
+                move |State(app): State<App>,
+                      Quem(s): Quem,
+                      Caminho(id): Caminho<Uuid>,
+                      Corpo(sim): Corpo<_>| { ia::pedidos::aprova(app, vagas, s, id, sim) },
+            ),
+        )
+        .route("/ligacoes/ia/pedidos/{id}/recusar", post(ia::pedidos::recusa))
         .merge(aberta::rotas(vagas))
 }
 
 /// O que se abre sem sessão e fora de `/api/v1`: o calendário, a notícia da Meta, o botão e a página dele. A Meta junta
 /// até mil notícias num pedido, e por isso a dela cabe mais.
-pub fn rotas_publicas() -> Router<App> {
+pub fn rotas_publicas(vagas: Vagas) -> Router<App> {
     Router::new()
         .route("/chega/{ligacao}/{segredo}", get(chega::verifica).post(chega::chega))
         .layer(DefaultBodyLimit::max(3 * 1024 * 1024))
         .route("/calendario/{arquivo}", get(calendario::le))
         .route("/botao.js", get(botao::arquivo))
         .route("/marcar", get(botao::mostra).post(botao::comeca))
+        // A IA, e por onde ela entra quando não aceita chave colada.
+        .route(
+            "/mcp",
+            post(move |State(app): State<App>, DoEndereco(c): DoEndereco, h: HeaderMap, corpo: Bytes| {
+                ia::mcp::atende(app, c, vagas, h, corpo)
+            }),
+        )
+        .route("/.well-known/oauth-protected-resource", get(ia::entrada::do_recurso))
+        .route("/.well-known/oauth-protected-resource/mcp", get(ia::entrada::do_recurso))
+        .route("/.well-known/oauth-authorization-server", get(ia::entrada::do_servidor))
+        .route("/oauth/passe", post(ia::entrada::passe))
+        .route("/oauth/sair", post(ia::entrada::sai))
 }

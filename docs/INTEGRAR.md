@@ -185,3 +185,23 @@ O que cada evento leva em `data` está em `docs/API-LIGACOES.md`.
 
 ## 7. Sem programar
 n8n, Make e Zapier fazem as duas pontas: um passo de webhook para receber os avisos, e um passo HTTP com o cabeçalho `Authorization: Bearer slc_...` para perguntar. Se a ferramenta não confere assinatura, trate o endereço dela como senha, e antes de agir leia o horário de novo com a chave.
+
+## 8. Ligar uma IA
+Para quem usa Claude, ChatGPT, Cursor ou outro programa que fale MCP. Não precisa programar. A clínica liga o módulo **Ligar uma IA**, e quem cuida das ligações abre **Ligações, Ligar uma IA**.
+
+O endereço é um só: `https://suaclinica.silvea.app/mcp`.
+
+- **Claude:** Configurações, Conectores, Adicionar conector personalizado. Cole o endereço e toque em Conectar.
+- **ChatGPT:** Configurações, Apps e conectores, Avançado, modo de desenvolvedor. Crie com o endereço e escolha OAuth.
+- **Claude Code:** `claude mcp add --transport http silvea https://suaclinica.silvea.app/mcp`, depois `/mcp` lá dentro.
+- **Cursor e outros:** crie a chave na tela e cole o texto pronto que ela dá. Por fora, é `Authorization: Bearer slc_...` no mesmo endereço.
+
+Nos três primeiros, a Silvea abre e mostra quem está pedindo. A gerência marca o que a IA alcança, escolhe como ela age e confirma com o PIN. O programa pode mudar o nome dos botões dele.
+
+**Como ela age.** *Só lê*: responde e não muda nada. *Pede e espera o sim*: o que ela quer mudar aparece em Hoje, no sino e em Recados, Pedidos da IA, com o antes e o depois; alguém aprova, ajusta ou recusa. *Faz sozinha*: marca, confirma, desmarca e corrige cadastro na hora, e tudo se desfaz pelo histórico.
+
+**O que experimentar:** "quem falta confirmar amanhã?", "feche o dia de hoje para mim", "marque a Vera no primeiro horário livre de quinta". Os roteiros prontos aparecem no programa que mostra prompts.
+
+**O que nunca sai:** prontuário, receita, exame, anotação e o texto da opinião. O que sai, com nome e telefone se você deixar, passa pela empresa que faz a IA: confira o contrato dela com a clínica antes de ligar.
+
+Quem programa um cliente encontra o contrato em `API-LIGACOES.md`. `node ferramentas/mcp_prova.mjs` faz o caminho inteiro com o cliente oficial.

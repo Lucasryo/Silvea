@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { espaco, folgaDe, LIMITES, ORDEM, parte, quanto, resta } from './limites';
+import { acerta, ensaio, frase, prazo, valor, type PedidoIa } from './ia';
 import { codigoNo, enderecoRuim, levaDe, muda, pareceDado, podeEmPalavras, saudeDe, separa, venceDe, type Ligacao } from './tipos';
 
 const l = (id: string, estado: Ligacao['estado'], grupo = 'dados'): Ligacao => ({ id, nome: id, texto: '', grupo, estado, saude: null, precisa: [], final: null, versao: 0 });
@@ -18,7 +19,7 @@ describe('o diretório', () => {
     expect(s(0, 0)).toBe('Nada passou por ela ainda.');
   });
   it('toda ligação diz o que nunca sai, até uma que ainda não existe', () => {
-    for (const id of ['chaves', 'avisos', 'calendario', 'whatsapp_oficial', 'botao_no_site', 'automacao', 'outra']) expect(levaDe(id).nunca.length).toBeGreaterThan(10);
+    for (const id of ['chaves', 'avisos', 'calendario', 'whatsapp_oficial', 'botao_no_site', 'automacao', 'ia', 'outra']) expect(levaDe(id).nunca.length).toBeGreaterThan(10);
   });
 });
 
@@ -73,5 +74,29 @@ describe('limites do plano', () => {
     expect(resta({ id: 'avisos', usado: 3, teto: 3 })).toBe('Chegou ao limite');
     expect(resta({ id: 'ia_mes', usado: 3, teto: null })).toContain('Sem limite');
     expect([espaco(900), espaco(8602), quanto('arquivos_mb', 2048)]).toEqual(['900 MB', '8,4 GB', '2 GB']);
+  });
+});
+
+describe('a IA ligada', () => {
+  const p = (ferramenta: string, mudancas: PedidoIa['mudancas'] = [], quando: string | null = null): PedidoIa => ({ ferramenta, titulo: 'x', quem: 'Otto Lemos', quando, mudancas }) as PedidoIa;
+  it('o ensaio muda com o que está marcado e com o modo', () => {
+    const r = (a: string[], m: 'le' | 'pede' | 'faz'): string[] => ensaio(a, m).map((x) => x.r);
+    expect(new Set(r([], 'faz'))).toEqual(new Set(['nao_alcanca']));
+    const tudo = ['agenda.ler', 'agenda.marcar', 'pacientes.ler', 'pacientes.gravar', 'contatos.gravar', 'dinheiro.ler', 'opinioes.ler'];
+    expect(r(tudo, 'le')).not.toContain('faz');
+    expect(r(tudo, 'pede')).not.toContain('faz');
+    // Contato novo não tem volta: espera alguém até no modo sozinha.
+    expect(ensaio(tudo, 'faz').filter((x) => x.r === 'espera')).toHaveLength(1);
+  });
+  it('fala o pedido numa frase', () => {
+    expect(frase(p('marcar_horario', [], 'z'), () => 'amanhã, 10:00').join('|')).toBe('Marcar|Otto Lemos|, amanhã, 10:00');
+    expect(frase(p('anotar_contato'), () => '').join('|')).toBe('Pôr|Otto Lemos| nos contatos');
+    expect([valor('telefone', '11977770003'), valor('nascimento', '1990-02-03'), valor('situacao', 'cancelado'), valor('email', null)]).toEqual(['(11) 97777-0003', '03/02/1990', 'Desmarcado', '']);
+  });
+  it('só deixa acertar o que é escrito, e avisa do prazo perto do fim', () => {
+    const m = [{ campo: 'situacao', antes: 'marcado', depois: 'cancelado' }, { campo: 'motivo', antes: null, depois: 'Viajou' }];
+    expect([acerta(p('desmarcar_horario', m)), acerta(p('confirmar_horario', m))]).toEqual([['motivo'], []]);
+    const agora = Date.parse('2026-12-21T13:20:00Z');
+    expect(['2026-12-21T13:20:00Z', '2026-12-21T13:55:00Z', '2026-12-21T16:20:00Z', '2026-12-22T13:00:00Z'].map((t) => prazo(t, agora))).toEqual(['Venceu', 'Vence em 35 min', 'Vence em 3 h', '']);
   });
 });

@@ -20,13 +20,14 @@ use crate::{
 
 const PAGINA: usize = 50;
 /// As que existem hoje. As que esperam contrato não têm o que somar.
-const LIGACOES: [(&str, &str); 6] = [
+const LIGACOES: [(&str, &str); 7] = [
     ("chaves", "Chaves de acesso"),
     ("avisos", "Avisos para outros sistemas"),
     ("calendario", "Calendário"),
     ("whatsapp_oficial", "WhatsApp oficial"),
     ("botao_no_site", "Botão no site"),
     ("automacao", "Automação"),
+    ("ia", "IAs ligadas"),
 ];
 
 fn nome(id: &str) -> Resposta<&'static str> {

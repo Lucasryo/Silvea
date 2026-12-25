@@ -45,6 +45,42 @@ Quem só grava recebe de volta o `id` e a `versao`: ler é outro alcance. Na age
 | `GET /aberta/opinioes?de&ate&cursor` | `opinioes.ler` |
 | `GET /aberta/openapi.json` | sem chave. O contrato para máquina, gerado do mesmo lugar que as rotas |
 
+## IA ligada por MCP (módulo `ia_ligada`, desligado por padrão, depende de `api`)
+Claude, ChatGPT, Cursor ou outro programa conversa com a operação da clínica em `POST /mcp`, no endereço dela. Servidor em `ligacoes/src/ia`, banco na `0089_ia_ligada.sql`, telas `Ia`, `PedidosDaIa` e `Entrada` em `web/src/ligacoes`. Para quem liga, `INTEGRAR.md`, parte 8.
+
+1. **Não há segunda regra.** Cada ferramenta aponta uma rota da API aberta e roda a mesma função, com os mesmos campos, erros, alcances, limites e desfazer.
+2. **Chave de IA e chave de sistema não se misturam.** A de IA tem `modo` e só abre `/mcp`: na API aberta recebe 403 `chave_de_ia`, senão escaparia da fila. A de sistema em `/mcp` recebe 403 `chave_de_sistema`.
+3. **O modo decide o que acontece com uma mudança.** `le`: nem vê a ferramenta. `pede`, o de sempre: vira pedido. `faz`: vale na hora, só o que tem desfazer; `anotar_contato` vira pedido em qualquer modo.
+4. **O que a IA pede é ensaiado antes de entrar na fila.** Roda dentro de uma transação que é jogada fora. O que daria errado volta para a IA, e ninguém recebe para aprovar.
+
+### Protocolo
+Streamable HTTP sem sessão: um pedido, uma resposta JSON, e qualquer servidor atende. Fala a versão 2026-07-28 (`server/discover`, `_meta` e os cabeçalhos `MCP-Protocol-Version`, `Mcp-Method`, `Mcp-Name`, que precisam bater com o corpo) e, no mesmo endereço, as de antes, que começam com `initialize`: 2025-11-25, 2025-06-18 e 2025-03-26. `GET` e `DELETE` respondem 405. `Origin` de outro lugar recebe 403. Corpo até 64 KB, uma mensagem por vez. Notificação recebe 202.
+
+Ferramentas: `ver_clinica`, `ver_agenda`, `ver_horarios_livres`, `ver_profissionais`, `ver_tipos_de_atendimento`, `procurar_paciente`, `ver_paciente`, `ver_recebimentos`, `ver_opinioes`, `marcar_horario`, `confirmar_horario`, `desmarcar_horario`, `cadastrar_paciente`, `corrigir_cadastro`, `anotar_contato` e, para quem pede, `ver_pedidos`. `tools/list` traz só as que a chave alcança, com `inputSchema`, `outputSchema`, `readOnlyHint`, `destructiveHint`, `idempotentHint`. A resposta vem em `structuredContent` e em texto. Hora sai no relógio da clínica. Erro da clínica volta com `isError: true`, para a IA tentar de outro jeito; erro do programa volta como erro JSON-RPC. Roteiros prontos em `prompts/list`: `quem_falta_confirmar`, `fechar_o_dia`, `encaixar_buracos`, cada um só para quem alcança o que ele usa.
+
+### Pedido
+Na ferramenta que muda, a IA pode mandar `por_que`. Recebe `{pedido, ferramenta, situacao, vence_em, ajustado, recado, id}`. `situacao`: `espera`, `aprovado`, `recusado`, `vencido`, `desfeito`. O número é da clínica e anda de um em um. O mesmo pedido, repetido enquanto espera, devolve o mesmo número. Vence em um dia, ou quando o horário começa. Até 30 esperando por chave: 409 `fila_cheia`. Pedir o que já está assim: `nada_muda`, e nada entra na fila. A chave cortada leva a fila dela junto.
+
+| Rota | O que faz |
+|---|---|
+| `GET /ligacoes/ia` [GerenciarLigacoes] | `{endereco, itens: [chave com modo, esperando, de, entre_de_novo], alcances, modos: [{id, nome, texto}]}`. `de` é a casa de quem entrou por consentimento |
+| `POST /ligacoes/ia` `{id?, nome, alcance, modo, dias, pin}` [GerenciarLigacoes] | Chave para colar. De 1 a 365 dias. `chave` aparece uma vez. Desligar é `DELETE /ligacoes/chaves/{id}` |
+| `GET /ligacoes/ia/pedidos?situacao=espera ou decididos&cursor` | Cada um vê só o que poderia fazer: `EditarAgenda` nos horários, `EditarPaciente` no cadastro, `GerenciarCampanhas` nos contatos. `{itens: [{id, numero, versao, ia, ferramenta, titulo, por_que, situacao, quem, tipo, profissional, quando, mudancas: [{campo, antes, depois}], visto, pode, tem_volta, vence_em, ajustado, recado, feito...}], cursor}` |
+| `POST /ligacoes/ia/pedidos/{id}/aprovar` `{versao, visto, corpo?}` | `visto` é a versão do horário ou da ficha que a tela mostrou: mudou depois, 409 `versao_antiga`, e a pessoa confere de novo. `corpo` é o que ela ajustou. Roda no passo de quem aprovou, e volta pelo histórico como qualquer ação |
+| `POST /ligacoes/ia/pedidos/{id}/recusar` `{versao, recado?}` | Nada muda. A IA lê o recado |
+| `GET /ligacoes/registro?ligacao=ia&chave` | Cada chamada, com a ferramenta, a demora e se deu certo. Leitura também. Nunca o que foi pedido nem de quem |
+
+409 `ja_decidido` e `pedido_vencido`. Evento ao vivo: `pedido_ia`.
+
+### Entrada por consentimento (OAuth 2.1)
+Para programa que não aceita chave colada. `GET /.well-known/oauth-protected-resource/mcp` (RFC 9728) e `GET /.well-known/oauth-authorization-server` (RFC 8414) dizem onde; o 401 de `/mcp` aponta para o primeiro. A tela é `/ligar-ia`, `POST /oauth/passe` troca o código e renova, `POST /oauth/sair` desliga (RFC 7009).
+
+- **Quem é o programa:** documento de metadados do cliente (CIMD). O `client_id` é um endereço https do próprio programa, lido só por `nucleo::saida`, sem seguir desvio, até 64 KB. O documento precisa dizer o próprio endereço e a volta. Cadastro automático (RFC 7591) não existe de propósito: a especificação atual o deixou para trás, e aceitaria qualquer nome sem prova.
+- **PKCE** só S256. **Volta** exata, menos a porta quando é o próprio computador. **Código** vale um minuto e uma vez. **`resource`** precisa ser o `/mcp` desta clínica: 400 `invalid_target`.
+- **Passes:** `sla_` abre `/mcp` por uma hora; `slr_` renova, vale 30 dias parado e troca a cada uso. Só o resumo fica no banco.
+- **Corte sozinho:** código usado duas vezes, prova errada, volta trocada, programa trocado ou passe antigo usado de novo depois de dez segundos cortam a ligação inteira, e fica no histórico.
+- `GET /ligacoes/ia/entrada?client_id&redirect_uri&...` devolve `{programa: {nome, casa, volta, so_aqui}, alcances, nao, torto}`. `POST` com `{pedida, alcance, modo, dias, pin}` devolve `{vai}`. Aceitar é da gerência, com PIN, e nunca mais do que o programa pediu.
+
 ## Avisos (webhooks)
 `GET`, `POST /ligacoes/avisos` `{id?, nome, endereco, eventos: [..], leva_contato, pin}`, `PATCH`, `DELETE /ligacoes/avisos/{id}`, `POST /ligacoes/avisos/{id}/testar`, `POST /ligacoes/avisos/{id}/segredo` `{pin}` (troca, e o antigo vale por 24 horas), `GET /ligacoes/avisos/{id}/entregas?cursor`, `POST /ligacoes/entregas/{id}/reenviar` (202). O segredo (`whsec_...`) aparece uma vez.
 

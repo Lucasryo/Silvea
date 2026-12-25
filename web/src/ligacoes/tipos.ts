@@ -30,6 +30,7 @@ const LEVA: Record<string, { sai: string; nunca: string }> = {
   calendario: { sai: 'Dia, hora e a palavra Ocupado. Ou as iniciais, se você preferir.', nunca: 'Nome inteiro, telefone e motivo da consulta.' },
   whatsapp_oficial: { sai: 'A mensagem que a clínica manda e o telefone de quem recebe.', nunca: 'Prontuário, receita e exame.' },
   botao_no_site: { sai: 'Os horários livres, os mesmos do link que a recepção manda.', nunca: 'Quem está marcado, e se a pessoa já é paciente.' },
+  ia: { sai: 'Só o que você marcar em cada IA. Nome e telefone passam pela empresa que faz a IA.', nunca: 'Prontuário, receita, exame, anotação e o texto que o paciente escreveu.' },
   automacao: { sai: 'O que a chave e o aviso da receita deixarem.', nunca: 'Prontuário, receita e exame.' },
 };
 export const levaDe = (id: string): { sai: string; nunca: string } => LEVA[id] ?? { sai: 'Só o que está escrito acima.', nunca: 'Prontuário, receita e exame.' };

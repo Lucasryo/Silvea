@@ -161,7 +161,7 @@ async fn a_central_mostra_o_que_ha_e_o_que_passou(dono: PgPool) {
             .collect()
     };
     let e = estados(&m.gerencia("GET", "/ligacoes", Value::Null).await);
-    assert_eq!(e.len(), 9);
+    assert_eq!(e.len(), 10);
     for (id, estado) in [
         ("chaves", "desligada"),
         ("botao_no_site", "ligada"),

@@ -138,6 +138,15 @@ pub fn todas(app: App, web: &str, ia: Ia) -> Router {
         ))
         .service(ServeDir::new(format!("{web}/pecas")).precompressed_br().precompressed_gzip());
 
+    let abridor = HeaderName::from_static("cross-origin-opener-policy");
+    let ligar_ia = ServiceBuilder::new()
+        .layer(SetResponseHeaderLayer::overriding(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("no-cache"),
+        ))
+        .layer(SetResponseHeaderLayer::overriding(abridor.clone(), HeaderValue::from_static("unsafe-none")))
+        .service(ServeFile::new(format!("{web}/index.html")).precompressed_br().precompressed_gzip());
+
     let fixo = |nome: HeaderName, v: &'static str| {
         SetResponseHeaderLayer::overriding(nome, HeaderValue::from_static(v))
     };
@@ -152,11 +161,13 @@ pub fn todas(app: App, web: &str, ia: Ia) -> Router {
         .merge(assinatura::rotas_publicas().layer(from_fn_with_state(app.clone(), admite)))
         .merge(plataforma::rota_publica(&app).layer(from_fn_with_state(app.clone(), admite)))
         // Calendário, notícia do WhatsApp e o botão do site: outro programa, sem sessão. O corpo tem teto na própria rota.
-        .merge(ligacoes::rotas_publicas().layer(from_fn_with_state(app.clone(), admite)))
+        .merge(ligacoes::rotas_publicas(online::vagas_livres).layer(from_fn_with_state(app.clone(), admite)))
         .route(
             "/app.webmanifest",
             get(crate::instalar::manifesto).layer(from_fn_with_state(app.clone(), admite)),
         )
+        // O consentimento abre em janela de outro programa, que precisa saber quando ela termina. Só esta tela.
+        .route_service("/ligar-ia", ligar_ia)
         .nest_service("/pecas", pecas)
         .fallback_service(telas)
         .with_state(app)
@@ -179,7 +190,7 @@ pub fn todas(app: App, web: &str, ia: Ia) -> Router {
         ))
         .layer(fixo(header::X_CONTENT_TYPE_OPTIONS, "nosniff"))
         .layer(fixo(header::REFERRER_POLICY, "same-origin"))
-        .layer(fixo(HeaderName::from_static("cross-origin-opener-policy"), "same-origin"))
+        .layer(SetResponseHeaderLayer::if_not_present(abridor, HeaderValue::from_static("same-origin")))
         // O botão que roda no site da clínica diz a própria regra. Ele é o único.
         .layer(SetResponseHeaderLayer::if_not_present(
             HeaderName::from_static("cross-origin-resource-policy"),

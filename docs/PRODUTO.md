@@ -186,6 +186,8 @@ Chaves com alcance e prazo, API aberta (`INTEGRAR.md`), avisos assinados para ou
 
 **A Ponte** é um programa pequeno que fica num computador do consultório e liga ultrassom, raio-x, tomógrafo, endoscópio, ECG e o PACS à Silvea. O paciente do dia aparece no aparelho, e a imagem cai sozinha no prontuário. Só fala para fora, sem abrir porta no roteador. Se a internet cai, as imagens esperam no disco e saem quando ela volta. Pareia com um código de 8 letras, e Testar diz em palavras o que está errado. Ver `docs/PONTE.md`.
 
+**Ligar uma IA.** Módulo opcional. A clínica liga a IA que já usa (Claude, ChatGPT, Cursor ou outra que fale MCP) e pergunta à agenda, ao cadastro e ao caixa sem abrir tela. A gerência escolhe o que ela alcança e como age, e vê na hora o que cada frase faria. O que a IA quer mudar vira um pedido: aparece em Hoje e no sino para quem poderia fazer aquilo, com o antes, o depois e o dia em volta; a pessoa aprova, ajusta ou recusa, e pode desfazer. Só depois do ensaio o pedido chega a alguém, então ninguém aprova o que não daria certo. Prontuário não sai em nenhum modo. Devolve o tempo de procurar e digitar, sem entregar a agenda a um robô.
+
 ## Painel da Silvea
 Para quem vende e cuida do sistema, em `painel.<domínio>`, com segundo fator obrigatório. Não enxerga paciente, prontuário nem agenda.
 - **Clínicas:** quem precisa de alguém vem primeiro. A ficha junta uso dos últimos 14 dias, contato, plano, valor combinado, recursos, anotações e tudo o que já foi feito.

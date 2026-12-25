@@ -7,6 +7,7 @@
   import Calendarios from './Calendarios.svelte';
   import Chaves from './Chaves.svelte';
   import Formulario from './Formulario.svelte';
+  import Ia from './Ia.svelte';
   import Leva from './Leva.svelte';
   import type { Ligacao } from './tipos';
 
@@ -20,11 +21,12 @@
   ];
 </script>
 
-<Pop titulo={l.nome} sub={l.texto} tipo="gaveta" largura={600} {de} {onfecha}>
+<Pop titulo={l.nome} sub={l.texto} tipo="gaveta" largura={l.id === 'ia' ? 860 : 600} {de} {onfecha}>
   {#snippet children(fecha)}
     <div class="pilha">
       {#if l.parada}<p class="parada"><b>A Silvea parou esta ligação em todas as clínicas.</b> {l.parada} O que estava na fila espera, e nada se perde.</p>{/if}
       {#if l.id === 'chaves'}<Chaves {onmudou} />
+      {:else if l.id === 'ia'}<Ia {onmudou} />
       {:else if l.id === 'avisos'}<Avisos {onmudou} />
       {:else if l.id === 'calendario'}<Calendarios {onmudou} />
       {:else if l.id === 'botao_no_site'}<Botao {l} />

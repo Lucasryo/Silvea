@@ -38,6 +38,8 @@ test('o registro vira frase', () => {
   expect([tipo({ acao: 'entrou', alvo: 'usuario' }), tipo({ acao: 'leu_prontuario', alvo: 'paciente' }), tipo({ acao: 'mudou', alvo: 'compromisso' })]).toEqual(['acesso', 'saude', 'agenda']);
   expect(olhar({ acao: 'entrou', alvo: 'usuario', detalhe: null }, 180)).toBe('Fora do horário');
   expect(olhar({ acao: 'entrou', alvo: 'usuario', detalhe: null }, 600)).toBeNull();
+  // Horário desmarcado por outro sistema não é papel assinado que caiu.
+  expect(olhar({ acao: 'cancelou_pela_ligacao', alvo: 'compromisso', detalhe: null }, 600)).toBeNull();
   expect(detalhes({ aparelho: 'Chrome', paciente_id: 'x', aceita: true, para: { valor: 3 } })).toEqual([{ nome: 'Aparelho', valor: 'Chrome' }, { nome: 'Aceitou', valor: 'sim' }, { nome: 'Para', valor: 'valor 3' }]);
 });
 
