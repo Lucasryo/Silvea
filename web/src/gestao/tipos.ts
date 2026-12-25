@@ -91,7 +91,7 @@ export interface Mensagem {
 export type Aceita = { tipo: 'numero'; min: number; max: number; passo: number; padrao: number } | { tipo: 'opcao'; opcoes: string[]; padrao: string } | { tipo: 'texto'; maximo: number };
 export interface Ajuste { chave: string; nome: string; aceita: Aceita; padrao: number | string; valor: number | string; cumpre: boolean; versao: number }
 export interface Aberta { dia: number; de_min: number; ate_min: number }
-export interface Horarios { dias: Aberta[]; feriados: { dia: Dia; nome: string }[] }
+export interface Horarios { dias: Aberta[]; feriados: { dia: Dia; nome: string }[]; /** A parada de quem atende no horário da clínica, e quantos têm o próprio horário. */ pausa?: { de_min: number; ate_min: number } | null; proprios?: number }
 
 export interface DadosRegra { quando: string; limite: number | null; acao: string; exceto: string | null; profissional_id: Id | null; ligada: boolean; nota: string | null }
 export interface Regra {

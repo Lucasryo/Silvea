@@ -21,6 +21,7 @@
   import Dados from '../primeiro/Dados.svelte';
   import Equipe from '../primeiro/Equipe.svelte';
   import Marcar from '../primeiro/Marcar.svelte';
+  import Horas from '../primeiro/Horas.svelte';
   import Nasce from '../primeiro/Nasce.svelte';
   import { diz, ETAPAS, FEITO, feitas, proxima, VAZIA, type Casa, type Etapa } from '../primeiro/passos';
   import Precos from '../primeiro/Precos.svelte';
@@ -33,6 +34,7 @@
   let veio = $state(false);
   let erro = $state('');
   let ficha = $state.raw<Origem | null>(null);
+  let porDia = $state(false);
   let planilha = $state<Id | null>(null);
   const vivo = $state({ nome: '', lugar: '' });
   const prontas = $derived(feitas(casa));
@@ -83,7 +85,7 @@
   const quando = $derived(casa.marcado ? `${diaFalado(partes(casa.marcado.inicio, sessao.fuso).dia, sessao.hoje)}, ${horaDe(casa.marcado.inicio, sessao.fuso)}` : '');
   const AJUDA: Record<Etapa, string> = $derived({
     dados: sessao.sistema.receita ? 'Saem no alto e no pé de receita, atestado e recibo.' : 'Saem no alto e no pé de declaração, relatório e recibo.',
-    salas: 'Puxe a ponta da faixa para mudar a hora. Tudo isto muda depois, em Configurações.',
+    salas: 'Toque na palavra para trocar. Tudo isto muda depois, em Configurações.',
     equipe: pal.sozinho ? 'O conselho exige o número em todo papel assinado. Sem ele, ninguém escreve em prontuário.' : 'Quem atende ganha uma coluna na agenda. Quem ajuda ganha só o acesso.',
     precos: 'O tempo reserva a agenda. O preço já vem escrito na hora de receber.',
     pacientes: 'Do sistema antigo ou do Excel. Você confere antes, e tudo que entra se desfaz.',
@@ -114,10 +116,12 @@
           {:else if etapa === 'equipe'}<Equipe {casa} onatende={(a) => { muda({ atendem: [...casa.atendem, a] }); void cat.busca(); }} onpessoa={(p) => muda({ equipe: [...casa.equipe, p] })} />
           {:else if etapa === 'salas'}
             <div class="pilha">
-              <Grupo titulo="Quando abre"><div class="semana"><Semana v={casa.horarios!.dias} pode={sessao.pode('GerenciarEquipe')} onmudou={(h) => muda({ horarios: { ...casa.horarios!, dias: h.dias } })} /></div></Grupo>
+              <Horas h={casa.horarios!} dura={casa.tipos.find((t) => t.ativo)?.duracao_min ?? 60} pode={sessao.pode('GerenciarEquipe')} onmudou={(h) => muda({ horarios: h })} />
+              {#if porDia}<Grupo titulo="Dia por dia" sub="Puxe a ponta da faixa para mudar a hora"><div class="semana"><Semana v={casa.horarios!.dias} pode={sessao.pode('GerenciarEquipe')} junto={{ pausa: casa.horarios!.pausa ?? null }} onmudou={(h) => muda({ horarios: { ...casa.horarios!, dias: h.dias } })} /></div></Grupo>
+              {:else}<button class="bt link dia-a-dia" onclick={() => (porDia = true)}>Ajustar dia por dia</button>{/if}
               {#if !pal.sozinho}<Lista c={cat} q="salas" titulo="Salas" sub="Toque no nome para mudar" um="Nome da sala nova" dica="Outra sala" vazio="Nenhuma sala ainda." minimo={1} porque="A agenda precisa de pelo menos uma" />{/if}
             </div>
-          {:else if etapa === 'precos'}<Grupo titulo="Atendimentos" sub="Toque para mudar o nome, o tempo ou o preço"><Precos c={cat} atendem={casa.atendem.filter((a) => a.ativo).map((a) => a.id)} /></Grupo>
+          {:else if etapa === 'precos'}<Grupo titulo="Atendimentos" sub="Toque na palavra para trocar"><Precos c={cat} atendem={casa.atendem.filter((a) => a.ativo).map((a) => a.id)} /></Grupo>
           {:else if etapa === 'pacientes'}
             {#if planilha}
               <button class="bt solto volta" onclick={() => (planilha = null)}><Icone nome="esq" />Outra planilha</button>
@@ -252,6 +256,10 @@
   }
   .semana {
     padding: 14px 16px 10px;
+  }
+  .dia-a-dia {
+    justify-self: start;
+    margin-top: -4px;
   }
   .um {
     display: flex;
