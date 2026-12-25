@@ -86,6 +86,19 @@ Todo documento sai do servidor em PDF, igual na tela, no e-mail, na impressora e
 
 De 0 a 10 e uma frase, pelo link, depois do atendimento. Uma vez por visita, no máximo uma por mês. Nota até 6 vira tarefa para a gerência no mesmo dia. O profissional vê a própria nota; comentário só com quem tem permissão. Nunca escolher quem recebe o convite pela nota esperada.
 
+## Rotinas
+
+O trabalho repetido anda sozinho, com freio. Fica em Regras, no menu da gerência.
+
+- **Escrever em palavras.** "Avise quem não confirmou até as 16h do dia anterior" vira o caminho desenhado. A frase acende onde a Silvea entendeu, e ela diz o que faltou. É por regras, sem fornecedor de fora. Cada pedaço se troca com um toque.
+- **Prova no passado.** Antes de ligar, a linha do tempo mostra o que a rotina teria feito em 30 ou 90 dias com os dados da clínica: dia, hora, com quem, e quem teria recebido demais. Nada é gravado.
+- **Caminho com mais de um passo.** Espera, confere de novo e para quando a pessoa respondeu ou o horário mudou. São dez prontas: confirmação, falta, horário vago, retorno, orçamento, conta em aberto, aniversário, preparo, resumo do dia seguinte e estoque no fim.
+- **Três níveis.** Só mostra, espera o sim, faz sozinha. Dinheiro e preparo nunca passam do segundo.
+- **Freios.** Horário de silêncio, limite por pessoa na semana somando tudo, limite por dia, convite só com permissão e um botão que para tudo. Rotina que sai do normal para sozinha e diz por quê.
+- **O que a Silvea fez.** Em palavras, com o caso atrás de cada número. Só conta quem confirmou, remarcou ou pagou depois de a mensagem sair, e a tela diz que parte faria isso de qualquer jeito. O que não saiu se desfaz.
+
+Devolve horário que ficaria vazio e tira da recepção a lista diária de quem avisar. O que depende de contrato: sair sozinha pede a conta oficial de WhatsApp da clínica; sem ela, a mensagem fica pronta para um toque.
+
 ## Trazer a clínica para dentro
 
 Importar pacientes, agenda e procedimentos de planilha, com prévia, duplicados à vista e **desfazer a importação inteira**. Levar tudo embora quando quiser, em arquivo aberto.
@@ -133,7 +146,7 @@ O cliente mandou 18 vídeos e 60 imagens do Salte. Os arquivos ficam fora do rep
 - **Ditar a evolução (no ar).** O médico fala e o texto entra na caixa, com vírgula, ponto e nova linha ditos em voz alta. Quem ouve é o navegador: neste computador quando ele sabe, senão no serviço de voz dele (Google no Chrome, Microsoft no Edge). A pessoa é avisada antes da primeira vez, e a clínica desliga no módulo `ditado`.
 - **Documento já rascunhado no fim da consulta.** Evolução, receita, atestado, encaminhamento e pedido de exame em rascunho, marcados para revisar, e um lugar só para entregar: celular do paciente, imprimir ou baixar.
 - **Resposta clínica com fonte.** Sem fonte, ela diz que não sabe. Bula e protocolo abrem no trecho citado.
-- **Automação em palavras.** A pessoa escreve o que quer e o caminho se desenha, com teste no passado antes de ligar.
+- **Automação em palavras (no ar).** A pessoa escreve o que quer e o caminho se desenha, com teste no passado antes de ligar. Ver Rotinas.
 - **Recibo e mensagem do jeito da clínica.** Texto e acabamento, vendo o papel de verdade ao lado.
 - **Repasse em três passos.** Escolher, conferir sozinho e confirmar com código, com comprovante para cada pessoa.
 - **Vários de uma vez.** Marcar linhas abre uma barra com as ações e o desfazer do conjunto.

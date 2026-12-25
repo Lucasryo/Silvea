@@ -369,4 +369,41 @@ from (select x.quando, x.quem, x.acao, 'compromisso' as alvo, c.id as alvo_id
       union all
       select r.assinada_em, r.assinada_por, 'assinou', 'receita', r.id from receitas r where r.clinica_id = clinica_atual() and r.assinada_em > now() - interval '4 days') t
 where quando < now() and quem is not null on conflict do nothing;
+
+-- As rotinas: quem confirmou, quem desmarcou a tempo, e duas que já andam há duas semanas. É daqui que a prova no
+-- passado e "O que a Silvea fez" tiram os números.
+insert into auditoria (clinica_id, id, quando, usuario_id, acao, alvo, alvo_id)
+select clinica_id, pg_temp.na_hora(quando, acao || id), quando, md5('lumiar/bia')::uuid, acao, 'compromisso', id
+from (select c.clinica_id, c.id, case c.situacao when 'cancelado' then 'cancelou' else 'confirmou' end as acao,
+             c.inicio - make_interval(mins => case when c.situacao = 'cancelado' then 180 + s % 2600 when s % 10 < 5 then 1500 + s % 2400 else 240 + s % 900 end) as quando, c.situacao, s
+      from (select c.*, ('x' || substr(md5('sim' || c.id), 1, 7))::bit(28)::int as s from compromissos c where c.clinica_id = clinica_atual()) c) c
+where quando < now() and (situacao = 'cancelado' or (situacao in ('finalizado', 'confirmado') and s % 10 < 8) or (situacao = 'faltou' and s % 10 < 2))
+on conflict do nothing;
+
+insert into regras (clinica_id, id, ordem, quando, limite, acao, exceto, profissional_id, ligada, criada_por, nivel, passos, valendo_em, normal)
+select clinica_atual(), md5('lumiar/rotina/' || q)::uuid, 900 + n, q, null, 'rotina', null, null, true, md5('lumiar/sofia')::uuid, 'prepara', p::jsonb, now() - interval '14 days', '{"media": 9, "pico": 16}'
+from (values (1, 'r_confirma', '[{"n": 0, "dias": -1, "hora": 960, "fazer": "mensagem"}, {"n": 1, "min": -180, "fazer": "mensagem"}]'),
+             (2, 'r_falta', '[{"n": 0, "dias": 1, "hora": 600, "fazer": "mensagem"}, {"n": 1, "dias": 3, "hora": 600, "fazer": "mensagem"}]')) v(n, q, p) on conflict do nothing;
+create temp table feito on commit drop as
+select c.clinica_id, c.id as sobre, c.paciente_id, 'r_confirma' as q, c.id::text || '/' || extract(epoch from c.inicio)::bigint as alvo, 'confirmacao' as assunto,
+       (((c.inicio at time zone 'America/Sao_Paulo')::date - 1) + time '16:00') at time zone 'America/Sao_Paulo' as em, c.inicio, p.nome, f.curto
+from compromissos c join pacientes p on p.clinica_id = c.clinica_id and p.id = c.paciente_id join profissionais f on f.clinica_id = c.clinica_id and f.id = c.profissional_id
+where c.clinica_id = clinica_atual() and c.situacao <> 'cancelado' and p.telefone is not null and c.inicio between now() - interval '13 days' and now()
+  and not exists (select 1 from auditoria h where h.clinica_id = c.clinica_id and h.alvo_id = c.id and h.acao = 'confirmou'
+                    and h.quando < (((c.inicio at time zone 'America/Sao_Paulo')::date - 1) + time '16:00') at time zone 'America/Sao_Paulo')
+union all
+select c.clinica_id, c.id, c.paciente_id, 'r_falta', c.id::text, 'retorno',
+       (((c.inicio at time zone 'America/Sao_Paulo')::date + 1) + time '10:00') at time zone 'America/Sao_Paulo', c.inicio, p.nome, f.curto
+from compromissos c join pacientes p on p.clinica_id = c.clinica_id and p.id = c.paciente_id join profissionais f on f.clinica_id = c.clinica_id and f.id = c.profissional_id
+where c.clinica_id = clinica_atual() and c.situacao = 'faltou' and p.telefone is not null and c.inicio between now() - interval '13 days' and now() - interval '1 day';
+delete from feito where em > now() - interval '3 hours';
+insert into mensagens (clinica_id, id, paciente_id, texto, assunto, assunto_id, situacao, aprovada_por, enviada_em, sair_em, criada_em)
+select clinica_id, pg_temp.na_hora(em, 'rotina/' || q || sobre), paciente_id,
+       case q when 'r_confirma' then format('Olá, %s. Sua consulta com %s é %s às %s. Você vem? Responda sim ou não.', split_part(nome, ' ', 1), curto, to_char(inicio at time zone 'America/Sao_Paulo', 'DD/MM'), to_char(inicio at time zone 'America/Sao_Paulo', 'HH24:MI'))
+              else format('Olá, %s. Sentimos sua falta na consulta com %s. Quer que a gente veja outro horário?', split_part(nome, ' ', 1), curto) end,
+       assunto, sobre, 'enviada', md5('lumiar/bia')::uuid, em + interval '9 minutes', em, em
+from feito on conflict do nothing;
+insert into rotina_feitos (clinica_id, id, regra_id, alvo, passo, dia, quando, situacao, sobre, paciente_id, mensagem_id)
+select clinica_id, pg_temp.na_hora(em, 'feito/' || q || sobre), md5('lumiar/rotina/' || q)::uuid, alvo, 0, (em at time zone 'America/Sao_Paulo')::date, em, 'fez', sobre, paciente_id, pg_temp.na_hora(em, 'rotina/' || q || sobre)
+from feito on conflict do nothing;
 commit;
