@@ -176,7 +176,7 @@
       {#if l.erro}<p class="erro" role="alert">{l.erro} <button class="bt link" onclick={() => l.busca()}>Tentar de novo</button></p>
       {:else if !l.buscou && l.quais !== 'hoje'}<Osso n={10} alto={47} />
       {:else if !vista.length}
-        {#if !l.texto.trim() && !l.quais}{#await import('../pecas/Previa.svelte') then { default: Previa }}<Previa ver="pacientes" titulo="{pal.Uns} começam a entrar aqui" texto="Quem é, quando veio e quando volta, numa linha. A primeira ficha pede só o nome." botao={edita ? 'Criar a primeira ficha' : undefined} onfaz={nova}>{#if sessao.pode('ConfigurarModulos')}<button class="trecho" onclick={() => rota.vai('/importar')}>Já tenho uma planilha</button>{/if}</Previa>{/await}
+        {#if !l.texto.trim() && !l.quais}{#await import('../pecas/Previa.svelte') then { default: Previa }}<Previa ver="pacientes" titulo="{pal.Uns} começam a entrar aqui" texto="Quem é, quando veio e quando volta, numa linha. A primeira ficha pede só o nome." botao={edita ? 'Criar a primeira ficha' : undefined} onfaz={nova}>{#if sessao.pode('ConfigurarModulos')}<button class="trecho" onclick={() => rota.vai('/importar/mudanca')}>Vim de outro sistema</button>{/if}</Previa>{/await}
         {:else}<Vazio titulo={l.texto.trim() ? `Ninguém com "${l.texto.trim()}"` : 'Nenhuma ficha aqui'} texto={l.texto.trim() ? 'Tente o telefone, o CPF ou só o começo do nome.' : 'Ninguém nesta situação.'}>
           {#if edita && !l.quais}<button class="bt" onclick={nova}>{!/\d/.test(l.texto) ? `Criar a ficha de ${l.texto.trim()}` : 'Criar uma ficha'}</button>{/if}</Vazio>{/if}
       {:else}

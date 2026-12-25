@@ -19,8 +19,9 @@ use axum::{
     extract::Request,
     middleware::{Next, from_fn},
     response::{IntoResponse, Response},
-    routing::{get, patch, post},
+    routing::{delete, get, patch, post},
 };
+use importar::mudanca;
 use nucleo::{App, Erro};
 
 pub fn rotas() -> Router<App> {
@@ -54,6 +55,23 @@ pub fn rotas() -> Router<App> {
         .route("/importacoes/{id}/conferir", post(importar::confere))
         .route("/importacoes/{id}/confirmar", post(importar::confirma))
         .route("/importacoes/{id}/desfazer", post(importar::desfaz))
+        .route("/mudancas", get(mudanca::rotas::lista).post(mudanca::rotas::cria))
+        .route("/mudancas/carta", get(mudanca::papel::carta))
+        .route("/mudancas/{id}", get(mudanca::rotas::uma).delete(mudanca::rotas::larga))
+        .route("/mudancas/{id}/arquivos", post(mudanca::rotas::arquivos))
+        .route("/mudancas/{id}/arquivos/{arquivo}", delete(mudanca::rotas::tira))
+        .route("/mudancas/{id}/ler", post(mudanca::rotas::le))
+        .route("/mudancas/{id}/partes/{parte}", patch(mudanca::rotas::parte))
+        .route("/mudancas/{id}/nomes", post(mudanca::rotas::nomes))
+        .route("/mudancas/{id}/confirmar", post(mudanca::rotas::confirma))
+        .route("/mudancas/{id}/desfazer", post(mudanca::rotas::desfaz))
+        .route("/mudancas/{id}/prova", get(mudanca::papel::prova))
+        .route("/mudancas/{id}/prova/papel", get(mudanca::papel::prova_no_papel))
+        .route("/mudancas/{id}/amostra", get(mudanca::amostra::mostra).post(mudanca::amostra::responde))
+        .route("/pacientes/{id}/trazidos", get(mudanca::trazidos::lista))
+        .route("/trazidos/{id}", get(mudanca::trazidos::um))
+        .route("/trazidos/{id}/conferir", post(mudanca::trazidos::confere))
+        .route("/alergias/{id}/conferir", post(mudanca::trazidos::confere_alergia))
 }
 
 /// Todas as tabelas de clínica que o arquivo dela conhece, para o teste que compara com o banco.
@@ -79,6 +97,7 @@ const PRAZO: Duration = Duration::from_secs(180);
 pub fn rotas_de_arquivo() -> Router<App> {
     Router::new()
         .route("/importacoes/enviar", post(importar::envia))
+        .route("/mudancas/{id}/enviar", post(mudanca::rotas::envia))
         .route("/pacientes/{id}/anexos/enviar", post(anexos::envia))
         .route("/anexos/{id}/arquivo", get(anexos::baixa))
         .route("/levar", post(levar::clinica))

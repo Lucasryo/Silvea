@@ -6,8 +6,8 @@
   import type { Coluna, Importacao } from './regra';
 
   /** O que é esta coluna. Os exemplos dela ficam à vista enquanto a pessoa escolhe. */
-  interface Props { coluna: Coluna; atual: string | null; usados: (string | null)[]; campos: Importacao['campos']; de: Origem; onescolhe: (c: string | null) => void; onfecha: () => void }
-  const { coluna, atual, usados, campos, de, onescolhe, onfecha }: Props = $props();
+  interface Props { coluna: Coluna; atual: string | null; usados: (string | null)[]; campos: Importacao['campos']; de: Origem; nada?: string; onescolhe: (c: string | null) => void; onfecha: () => void }
+  const { coluna, atual, usados, campos, de, nada = 'Não trazer esta coluna', onescolhe, onfecha }: Props = $props();
   let busca = $state('');
   const vista = $derived(campos.filter((c) => semAcento(c.nome).includes(semAcento(busca))));
 </script>
@@ -17,7 +17,7 @@
     {#if campos.length > 9}<input class="entrada" type="search" placeholder="Achar" aria-label="Achar um campo" data-foco bind:value={busca} />{/if}
     <ul>
       {#each vista as c (c.id)}<li><button aria-pressed={atual === c.id} onclick={() => { onescolhe(c.id); fecha(); }}><span class="cresce">{c.nome}</span>{#if atual === c.id}<Icone nome="certo" />{:else if usados.includes(c.id)}<small>já é outra coluna</small>{/if}</button></li>{/each}
-      <li><button aria-pressed={atual === null} onclick={() => { onescolhe(null); fecha(); }}><span class="cresce">Não trazer esta coluna</span></button></li>
+      <li><button aria-pressed={atual === null} onclick={() => { onescolhe(null); fecha(); }}><span class="cresce">{nada}</span></button></li>
     </ul>
   {/snippet}
 </Pop>

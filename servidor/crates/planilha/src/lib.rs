@@ -2,7 +2,7 @@
 //! o extrato da conta. Tudo aqui desconfia do arquivo: tamanho
 //! aberto, quantidade de linhas, de colunas e de letras têm teto, e nada do que está escrito nele é executado.
 
-use std::io::{BufReader, Cursor, Read};
+use std::io::{BufReader, Cursor, Read, Seek};
 
 use nucleo::{Erro, Resposta};
 use quick_xml::{
@@ -12,13 +12,38 @@ use quick_xml::{
 };
 use zip::ZipArchive;
 
-pub const LINHAS_MAX: usize = 20_000;
-const COLUNAS_MAX: usize = 60;
-/// Letras de uma célula. O que passa disso não é cadastro.
-const CELULA_MAX: usize = 1000;
-/// Bytes abertos de cada peça da planilha. Um arquivo de 10 MB feito de zeros se abre em 10 GB: aqui ele para.
-const ABERTO_MAX: u64 = 120 << 20;
-const TEXTOS_MAX: u64 = 40 << 20;
+/// Até onde se lê. O que passa disso não é cadastro, é arquivo feito para derrubar.
+#[derive(Clone, Copy)]
+pub struct Limites {
+    pub linhas: usize,
+    pub colunas: usize,
+    /// Letras de uma célula.
+    pub celula: usize,
+    /// Bytes abertos de cada peça da planilha. Um arquivo de 10 MB feito de zeros se abre em 10 GB: aqui ele para.
+    aberto: u64,
+    textos: u64,
+    /// Na planilha solta a célula grande é cortada calada. Na mudança, o corte fica escrito no fim dela.
+    avisa_corte: bool,
+}
+pub const SOLTA: Limites = Limites {
+    linhas: 20_000,
+    colunas: 60,
+    celula: 1000,
+    aberto: 120 << 20,
+    textos: 40 << 20,
+    avisa_corte: false,
+};
+/// A mudança traz o prontuário inteiro: mais linhas, e texto comprido.
+pub const MUDANCA: Limites = Limites {
+    linhas: 500_000,
+    colunas: 250,
+    celula: 300_000,
+    aberto: 1 << 30,
+    textos: 200 << 20,
+    avisa_corte: true,
+};
+#[cfg(test)]
+const LINHAS_MAX: usize = SOLTA.linhas;
 const PECAS_MAX: usize = 2000;
 
 #[cfg(test)]
@@ -33,20 +58,42 @@ fn grande() -> Erro {
     Erro::invalido("planilha_grande", "A planilha passa de 20 mil linhas ou 60 colunas. Divida em partes.")
 }
 
+impl Limites {
+    fn grande(self) -> Erro {
+        if self.linhas == SOLTA.linhas {
+            return grande();
+        }
+        Erro::invalido(
+            "planilha_grande",
+            "Esta lista passa de 500 mil linhas ou 250 colunas. Divida em partes.",
+        )
+    }
+}
+
 /// Pelo começo do arquivo, nunca pelo nome.
 ///
 /// # Errors
 /// `planilha_estragada`, `planilha_grande` ou `planilha_vazia`.
 pub fn le(bytes: &[u8]) -> Resposta<Numerada> {
-    let mut t = if bytes.starts_with(b"PK\x03\x04") {
-        do_xlsx(bytes)?
+    let mut t: Numerada = vec![];
+    if bytes.starts_with(b"PK\x03\x04") {
+        let mut z = ZipArchive::new(Cursor::new(bytes)).map_err(|_| estragado())?;
+        do_xlsx(&mut z, SOLTA, true, &mut |p| {
+            if let Peca::Linha(n, l) = p {
+                t.push((n, l));
+            }
+            Ok(())
+        })?;
     } else if bytes.starts_with(&[0xD0, 0xCF, 0x11, 0xE0]) {
         return Err(Erro::invalido("planilha_antiga", "Este é o Excel antigo. Salve como XLSX ou CSV."));
     } else if bytes.starts_with(b"%PDF") || bytes.iter().take(4096).any(|b| *b == 0) {
         return Err(estragado());
     } else {
-        do_csv(&texto(bytes))?
-    };
+        do_csv(bytes, SOLTA, &mut |n, l| {
+            t.push((n, l));
+            Ok(())
+        })?;
+    }
     // Linha toda vazia não conta, nem coluna vazia no fim.
     t.retain(|l| l.1.iter().any(|c| !c.is_empty()));
     let largura = t.iter().filter_map(|l| l.1.iter().rposition(|c| !c.is_empty())).max().map_or(0, |n| n + 1);
@@ -103,68 +150,137 @@ fn separador(t: &str) -> char {
     [';', ',', '\t'].into_iter().max_by_key(|s| (conta(*s), *s == ';')).unwrap_or(';')
 }
 
-fn poe(linha: &mut Vec<String>, celula: &mut String) -> Resposta<()> {
-    if linha.len() >= COLUNAS_MAX {
-        // Vírgula sobrando no fim da linha é comum: só reclama se houver algo escrito.
-        if celula.trim().is_empty() {
-            celula.clear();
-            return Ok(());
-        }
-        return Err(grande());
-    }
+fn poe(linha: &mut Vec<String>, celula: &str, lim: Limites) -> Resposta<()> {
     let limpa = celula.trim();
-    linha.push(limpa.chars().filter(|c| !c.is_control() || *c == '\n').take(CELULA_MAX).collect());
-    celula.clear();
+    if linha.len() >= lim.colunas {
+        // Vírgula sobrando no fim da linha é comum: só reclama se houver algo escrito.
+        return if limpa.is_empty() { Ok(()) } else { Err(lim.grande()) };
+    }
+    let mut letras = limpa.chars().filter(|c| !c.is_control() || *c == '\n');
+    let mut sai: String = letras.by_ref().take(lim.celula).collect();
+    if lim.avisa_corte && letras.next().is_some() {
+        sai.push_str("\n[Texto cortado aqui: passava de 300 mil letras.]");
+    }
+    linha.push(sai);
     Ok(())
 }
 
-fn do_csv(t: &str) -> Resposta<Numerada> {
+/// CSV de qualquer tamanho, lido aos poucos. Cada célula é decodificada sozinha: arquivo que mistura duas codificações,
+/// comum em sistema antigo, ainda sai legível.
+///
+/// # Errors
+/// `planilha_grande` ou `planilha_estragada`.
+pub fn do_csv(
+    mut r: impl Read,
+    lim: Limites,
+    f: &mut dyn FnMut(i32, Vec<String>) -> Resposta<()>,
+) -> Resposta<()> {
+    let quebrou = |_| estragado();
+    let mut comeco = vec![];
+    r.by_ref().take(64 << 10).read_to_end(&mut comeco).map_err(quebrou)?;
+    // O "texto Unicode" do Excel. É raro e pequeno: vira UTF-8 de uma vez.
+    if let Some(menor) = match comeco.get(..2) {
+        Some([0xFF, 0xFE]) => Some(true),
+        Some([0xFE, 0xFF]) => Some(false),
+        _ => None,
+    } {
+        r.take(lim.aberto / 8).read_to_end(&mut comeco).map_err(quebrou)?;
+        let pares = comeco[2..]
+            .chunks_exact(2)
+            .map(|p| if menor { u16::from_le_bytes([p[0], p[1]]) } else { u16::from_be_bytes([p[0], p[1]]) });
+        let t: String = char::decode_utf16(pares).map(|c| c.unwrap_or(' ')).collect();
+        return do_csv(t.as_bytes(), lim, f);
+    }
+    if comeco.starts_with(&[0xEF, 0xBB, 0xBF]) {
+        comeco.drain(..3);
+    }
     // `sep=;` na primeira linha é um recado do Excel para ele mesmo.
-    let (sep, t, mut n) = match t.strip_prefix("sep=") {
-        Some(r) => (r.chars().next().unwrap_or(';'), r.split_once('\n').map_or("", |x| x.1), 1),
-        None => (separador(t), t, 0),
+    let mut n = 0;
+    let sep = if comeco.starts_with(b"sep=") {
+        let s = comeco.get(4).copied().unwrap_or(b';');
+        let fim = comeco.iter().position(|b| *b == b'\n').map_or(comeco.len(), |i| i + 1);
+        comeco.drain(..fim);
+        n = 1;
+        s
+    } else {
+        separador(&texto(&comeco)) as u8
     };
-    let (mut tabela, mut linha, mut celula) = (vec![], vec![], String::new());
-    let mut letras = t.chars().peekable();
-    let mut dentro = false;
-    while let Some(c) = letras.next() {
-        match c {
-            '"' if dentro && letras.peek() == Some(&'"') => {
-                letras.next();
-                celula.push('"');
-            }
-            '"' if dentro => dentro = false,
-            // Aspa só abre no começo da célula. No meio, é letra: `Rua 7 "B"`.
-            '"' if celula.trim().is_empty() => {
-                celula.clear();
-                dentro = true;
-            }
-            c if c == sep && !dentro => poe(&mut linha, &mut celula)?,
-            '\r' if !dentro => {}
-            '\n' if !dentro => {
-                poe(&mut linha, &mut celula)?;
-                n += 1;
-                tabela.push((n, std::mem::take(&mut linha)));
-                // Uma a mais por causa do cabeçalho.
-                if tabela.len() > LINHAS_MAX + 1 {
-                    return Err(grande());
-                }
-            }
-            c => celula.push(c),
+    let mut r = BufReader::with_capacity(256 << 10, Cursor::new(comeco).chain(r));
+    let (mut linha, mut celula, mut linhas) = (vec![], Vec::<u8>::new(), 0usize);
+    // `talvez`: dentro das aspas veio outra. Se a próxima também for, é uma aspa de verdade; senão, fechou.
+    let (mut dentro, mut talvez, mut abriu) = (false, false, 0);
+    let teto = lim.celula * 4 + 8;
+    let vazia = |c: &[u8]| c.iter().all(u8::is_ascii_whitespace);
+    loop {
+        let bloco = std::io::BufRead::fill_buf(&mut r).map_err(quebrou)?;
+        if bloco.is_empty() {
+            break;
         }
+        for &c in bloco {
+            if talvez {
+                talvez = false;
+                if c == b'"' {
+                    celula.push(b'"');
+                    continue;
+                }
+                dentro = false;
+            }
+            match c {
+                b'"' if dentro => talvez = true,
+                // Aspa só abre no começo da célula. No meio, é letra: `Rua 7 "B"`.
+                b'"' if celula.len() < 64 && vazia(&celula) => {
+                    celula.clear();
+                    dentro = true;
+                    abriu = n + 1;
+                }
+                c if c == sep && !dentro => {
+                    poe(&mut linha, &texto(&celula), lim)?;
+                    celula.clear();
+                }
+                b'\r' if !dentro => {}
+                b'\n' if !dentro => {
+                    poe(&mut linha, &texto(&celula), lim)?;
+                    celula.clear();
+                    n += 1;
+                    linhas += 1;
+                    // Uma a mais por causa do cabeçalho.
+                    if linhas > lim.linhas + 1 {
+                        return Err(lim.grande());
+                    }
+                    f(n, std::mem::take(&mut linha))?;
+                }
+                c if celula.len() < teto => celula.push(c),
+                _ => {}
+            }
+        }
+        let k = bloco.len();
+        std::io::BufRead::consume(&mut r, k);
+    }
+    if dentro && !talvez && lim.avisa_corte {
+        // Seguir daqui engoliria calado tudo que vem depois da aspa.
+        let m =
+            format!("Na linha {abriu} uma aspa abre e não fecha, e o resto do arquivo ficou dentro dela.");
+        return Err(Erro::invalido("aspa_aberta", m));
     }
     if !celula.is_empty() || !linha.is_empty() {
-        poe(&mut linha, &mut celula)?;
-        tabela.push((n + 1, linha));
+        poe(&mut linha, &texto(&celula), lim)?;
+        if linhas > lim.linhas {
+            return Err(lim.grande());
+        }
+        f(n + 1, linha)?;
     }
-    if tabela.len() > LINHAS_MAX + 1 { Err(grande()) } else { Ok(tabela) }
+    Ok(())
 }
 
-type Pacote<'a> = ZipArchive<Cursor<&'a [u8]>>;
+/// O que a planilha vai entregando: o nome da folha que começa e as linhas dela.
+pub enum Peca {
+    Folha(String),
+    Linha(i32, Vec<String>),
+}
 
 /// Uma peça de dentro, com teto. O teto conta o que sai da compressão, e não o que o arquivo diz que tem.
-fn abre<'a>(
-    z: &'a mut Pacote<'_>,
+fn abre<'a, R: Read + Seek>(
+    z: &'a mut ZipArchive<R>,
     nome: &str,
     teto: u64,
 ) -> Resposta<Option<Reader<impl std::io::BufRead + 'a>>> {
@@ -178,9 +294,9 @@ fn abre<'a>(
     Ok(Some(r))
 }
 
-struct Teto<R> {
-    de: R,
-    resta: u64,
+pub struct Teto<R> {
+    pub de: R,
+    pub resta: u64,
 }
 impl<R: Read> Read for Teto<R> {
     fn read(&mut self, b: &mut [u8]) -> std::io::Result<usize> {
@@ -191,7 +307,7 @@ impl<R: Read> Read for Teto<R> {
 }
 
 /// Anda pela peça, um evento por vez. Texto e referência (`&amp;`) já chegam como texto.
-fn percorre(
+pub fn percorre(
     r: &mut Reader<impl std::io::BufRead>,
     mut f: impl FnMut(Pedaco<'_>) -> Resposta<bool>,
 ) -> Resposta<()> {
@@ -233,13 +349,13 @@ fn percorre(
     }
 }
 
-enum Pedaco<'a> {
+pub enum Pedaco<'a> {
     Abre(&'a BytesStart<'a>),
     Texto(&'a str),
     Fecha(&'a str),
 }
 
-fn atributo(t: &BytesStart<'_>, nome: &str) -> Option<String> {
+pub fn atributo(t: &BytesStart<'_>, nome: &str) -> Option<String> {
     let a = t.attributes().with_checks(false).flatten().find(|a| a.key.local_name().as_ref() == nome)?;
     a.normalized_value(XmlVersion::Implicit1_0).ok().map(|v| v.into_owned())
 }
@@ -334,22 +450,32 @@ fn numero(v: &str, como: Como, de_1904: bool) -> String {
     format!("{n}").replace('.', ",")
 }
 
-fn do_xlsx(bytes: &[u8]) -> Resposta<Numerada> {
-    let mut z = ZipArchive::new(Cursor::new(bytes)).map_err(|_| estragado())?;
+/// As folhas que não estão escondidas, na ordem. `so_a_primeira` é a planilha solta.
+///
+/// # Errors
+/// `planilha_estragada` ou `planilha_grande`.
+pub fn do_xlsx<R: Read + Seek>(
+    z: &mut ZipArchive<R>,
+    lim: Limites,
+    so_a_primeira: bool,
+    f: &mut dyn FnMut(Peca) -> Resposta<()>,
+) -> Resposta<()> {
     if z.len() > PECAS_MAX {
         return Err(estragado());
     }
-    // A primeira folha que não está escondida.
-    let (mut folha, mut de_1904) = (None, false);
-    if let Some(mut r) = abre(&mut z, "xl/workbook.xml", 4 << 20)? {
+    let (mut folhas, mut de_1904) = (Vec::<(String, String)>::new(), false);
+    if let Some(mut r) = abre(z, "xl/workbook.xml", 4 << 20)? {
         percorre(&mut r, |p| {
             if let Pedaco::Abre(t) = p {
                 match t.local_name().as_ref() {
                     "workbookPr" => {
                         de_1904 = matches!(atributo(t, "date1904").as_deref(), Some("1" | "true"));
                     }
-                    "sheet" if folha.is_none() && atributo(t, "state").is_none_or(|s| s == "visible") => {
-                        folha = atributo(t, "id");
+                    "sheet" if atributo(t, "state").is_none_or(|s| s == "visible") && folhas.len() < 100 => {
+                        folhas.push((
+                            atributo(t, "id").unwrap_or_default(),
+                            atributo(t, "name").unwrap_or_default(),
+                        ));
                     }
                     _ => {}
                 }
@@ -357,24 +483,53 @@ fn do_xlsx(bytes: &[u8]) -> Resposta<Numerada> {
             Ok(true)
         })?;
     }
-    let mut caminho = "xl/worksheets/sheet1.xml".to_owned();
-    if let (Some(id), Some(mut r)) = (folha, abre(&mut z, "xl/_rels/workbook.xml.rels", 4 << 20)?) {
+    if so_a_primeira {
+        folhas.truncate(1);
+    }
+    let mut caminhos = std::collections::HashMap::new();
+    if !folhas.is_empty()
+        && let Some(mut r) = abre(z, "xl/_rels/workbook.xml.rels", 4 << 20)?
+    {
         percorre(&mut r, |p| {
             if let Pedaco::Abre(t) = p
-                && atributo(t, "Id").as_ref() == Some(&id)
-                && let Some(alvo) = atributo(t, "Target")
+                && let (Some(id), Some(alvo)) = (atributo(t, "Id"), atributo(t, "Target"))
+                && caminhos.len() < PECAS_MAX
             {
-                caminho = alvo.strip_prefix('/').map_or_else(|| format!("xl/{alvo}"), str::to_owned);
-                return Ok(false);
+                let alvo = alvo.strip_prefix('/').map_or_else(|| format!("xl/{alvo}"), str::to_owned);
+                caminhos.insert(id, alvo);
             }
             Ok(true)
         })?;
     }
-    let formatos = le_formatos(&mut z)?;
-    let textos = le_textos(&mut z)?;
-    let mut r = abre(&mut z, &caminho, ABERTO_MAX)?.ok_or_else(estragado)?;
+    let mut folhas: Vec<(String, String)> =
+        folhas.into_iter().filter_map(|(id, nome)| Some((caminhos.remove(&id)?, nome))).collect();
+    if folhas.is_empty() {
+        folhas.push(("xl/worksheets/sheet1.xml".to_owned(), String::new()));
+    }
+    let formatos = le_formatos(z)?;
+    let textos = le_textos(z, lim)?;
+    for (caminho, nome) in folhas {
+        // Folha de gráfico não tem linhas.
+        if !so_a_primeira && !caminho.contains("worksheets/") {
+            continue;
+        }
+        f(Peca::Folha(nome))?;
+        folha(z, &caminho, &formatos, &textos, de_1904, lim, f)?;
+    }
+    Ok(())
+}
 
-    let (mut tabela, mut numero_da_linha): (Numerada, i32) = (vec![], 0);
+fn folha<R: Read + Seek>(
+    z: &mut ZipArchive<R>,
+    caminho: &str,
+    formatos: &[Como],
+    textos: &[String],
+    de_1904: bool,
+    lim: Limites,
+    f: &mut dyn FnMut(Peca) -> Resposta<()>,
+) -> Resposta<()> {
+    let mut r = abre(z, caminho, lim.aberto)?.ok_or_else(estragado)?;
+    let (mut linhas, mut numero_da_linha) = (0usize, 0i32);
     let mut linha: Vec<String> = vec![];
     // A célula de agora: coluna, tipo, formato e o texto que já chegou.
     let (mut col, mut tipo, mut como, mut valor) = (0usize, String::new(), Como::Numero, String::new());
@@ -403,7 +558,7 @@ fn do_xlsx(bytes: &[u8]) -> Resposta<Numerada> {
                 "v" | "t" => lendo = true,
                 _ => {}
             },
-            Pedaco::Texto(t) if lendo && valor.len() < CELULA_MAX * 4 => valor.push_str(t),
+            Pedaco::Texto(t) if lendo && valor.len() < lim.celula * 4 + 8 => valor.push_str(t),
             Pedaco::Texto(_) => {}
             Pedaco::Fecha(n) => match n {
                 "v" | "t" => lendo = false,
@@ -419,23 +574,23 @@ fn do_xlsx(bytes: &[u8]) -> Resposta<Numerada> {
                     };
                     let v = v.unwrap_or_default();
                     if !v.trim().is_empty() {
-                        if col >= COLUNAS_MAX {
-                            return Err(grande());
+                        if col >= lim.colunas {
+                            return Err(lim.grande());
                         }
                         if linha.len() < col {
                             linha.resize(col, String::new());
                         }
                         linha.truncate(col);
-                        let mut v = v;
-                        poe(&mut linha, &mut v)?;
+                        poe(&mut linha, &v, lim)?;
                     }
                 }
                 "row" => {
                     if !linha.is_empty() {
-                        tabela.push((numero_da_linha, std::mem::take(&mut linha)));
-                        if tabela.len() > LINHAS_MAX + 1 {
-                            return Err(grande());
+                        linhas += 1;
+                        if linhas > lim.linhas + 1 {
+                            return Err(lim.grande());
                         }
+                        f(Peca::Linha(numero_da_linha, std::mem::take(&mut linha)))?;
                     }
                 }
                 "sheetData" => return Ok(false),
@@ -443,11 +598,10 @@ fn do_xlsx(bytes: &[u8]) -> Resposta<Numerada> {
             },
         }
         Ok(true)
-    })?;
-    Ok(tabela)
+    })
 }
 
-fn le_formatos(z: &mut Pacote<'_>) -> Resposta<Vec<Como>> {
+fn le_formatos<R: Read + Seek>(z: &mut ZipArchive<R>) -> Resposta<Vec<Como>> {
     let Some(mut r) = abre(z, "xl/styles.xml", 8 << 20)? else { return Ok(vec![]) };
     let (mut proprios, mut sai, mut dentro) = (std::collections::HashMap::new(), vec![], false);
     percorre(&mut r, |p| {
@@ -475,8 +629,8 @@ fn le_formatos(z: &mut Pacote<'_>) -> Resposta<Vec<Como>> {
 }
 
 /// Os textos ficam todos numa peça só, e a folha aponta para eles pelo número.
-fn le_textos(z: &mut Pacote<'_>) -> Resposta<Vec<String>> {
-    let Some(mut r) = abre(z, "xl/sharedStrings.xml", TEXTOS_MAX)? else { return Ok(vec![]) };
+fn le_textos<R: Read + Seek>(z: &mut ZipArchive<R>, lim: Limites) -> Resposta<Vec<String>> {
+    let Some(mut r) = abre(z, "xl/sharedStrings.xml", lim.textos)? else { return Ok(vec![]) };
     let (mut sai, mut atual, mut lendo, mut fora) = (vec![], String::new(), false, false);
     percorre(&mut r, |p| {
         match p {
@@ -486,15 +640,15 @@ fn le_textos(z: &mut Pacote<'_>) -> Resposta<Vec<String>> {
                 "rPh" => fora = true,
                 _ => {}
             },
-            Pedaco::Texto(t) if lendo && atual.len() < CELULA_MAX * 4 => atual.push_str(t),
+            Pedaco::Texto(t) if lendo && atual.len() < lim.celula * 4 + 8 => atual.push_str(t),
             Pedaco::Texto(_) => {}
             Pedaco::Fecha(n) => match n {
                 "t" => lendo = false,
                 "rPh" => fora = false,
                 "si" => {
                     sai.push(std::mem::take(&mut atual));
-                    if sai.len() > LINHAS_MAX * COLUNAS_MAX {
-                        return Err(grande());
+                    if sai.len() > lim.linhas.min(100_000) * 60 {
+                        return Err(lim.grande());
                     }
                 }
                 _ => {}

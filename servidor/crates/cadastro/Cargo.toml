@@ -11,9 +11,13 @@ workspace = true
 
 [dependencies]
 nucleo.workspace = true
+# A prova da mudança e a carta ao fornecedor antigo saem no papel da clínica.
+assinatura.workspace = true
 axum.workspace = true
 futures-util.workspace = true
+papel.workspace = true
 planilha.workspace = true
+quick-xml.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

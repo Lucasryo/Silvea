@@ -102,7 +102,7 @@ fn serie_certa(serie: Option<&str>, tipo: &str) -> Resposta<Option<String>> {
 }
 
 /// Pelo começo do conteúdo. O nome e o tipo que o navegador diz não contam: qualquer um escreve o que quiser neles.
-fn formato(b: &[u8]) -> Option<&'static str> {
+pub fn formato(b: &[u8]) -> Option<&'static str> {
     if b.starts_with(b"%PDF-") {
         Some("pdf")
     } else if b.starts_with(&[0xFF, 0xD8, 0xFF]) {

@@ -104,3 +104,14 @@ Uma clínica com 105 mil horários, 81 mil lançamentos, 211 mil linhas de hist�
 | `GET /relatorios/convenios`, o mês | 71 ms | 4 ms |
 | `GET /relatorios/equipe`, o mês | 81 ms | 8 ms |
 | `GET /relatorios/receita_saude`, o mês | 150 ms | 23 ms |
+
+### A mudança de sistema, inteira
+20 mil pacientes e 200 mil evoluções num ZIP (134 MB de texto aberto), servidor sem otimização, na mesma máquina do banco e com outros programas compilando ao lado. Mede de novo com `cargo test -p cadastro --test cadastro mudanca_grande -- --ignored --nocapture`.
+
+| Passo | Tempo |
+|---|---|
+| Ler e conferir cada linha | 157 s |
+| Entrar e provar, abrindo tudo de novo | 184 s |
+| Desfazer tudo | 131 s |
+
+Enquanto isso, uma pessoa procurava paciente e gravava a cada 100 ms, na mesma clínica: metade em até 30 ms, 99 em cada 100 em até 146 ms, a pior em 152 ms. Nenhuma recusa.

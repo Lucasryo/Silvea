@@ -1,0 +1,21 @@
+//! A mudança inteira: a clínica solta o que o sistema antigo exportou, e a Silvea lê, confere, faz entrar, prova e desfaz.
+
+mod abre;
+pub mod amostra;
+mod anda;
+mod classifica;
+mod confere;
+mod entra;
+mod formas;
+mod linha;
+mod midias;
+pub mod papel;
+mod pedacos;
+mod prova;
+mod quem;
+mod recebe;
+pub mod rotas;
+mod tipos;
+pub mod trazidos;
+
+pub use tipos::e_clinico;

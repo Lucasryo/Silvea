@@ -3,7 +3,7 @@
   import { agenda } from '../agenda/estado.svelte';
   import { conteudo } from '../atendimento/evolucao';
   import { porQueVeio } from '../atendimento/contou';
-  import { atendimento, linhaDe } from '../atendimento/linha';
+  import { antesDesta, leAnterior, linhaDe } from '../atendimento/linha';
   import PopUltima from '../atendimento/PopUltima.svelte';
   import { le } from '../nucleo/api';
   import { naoTem } from '../atendimento/alergia';
@@ -32,8 +32,8 @@
     void Promise.all([
       ou(le<{ itens: Alergia[]; perguntada?: Perguntada | null }>(`/pacientes/${p}/alergias`), null),
       ou(linhaDe(p).then(async (l) => {
-        const passos = l.filter((x) => x.tipo === 'atendimento' && x.situacao === 'encerrado');
-        return { passos, ultima: passos[0] ? await atendimento(passos[0].id) : null };
+        const passos = antesDesta(l);
+        return { passos, ultima: passos[0] ? await leAnterior(passos[0]) : null };
       }), { passos: [], ultima: null }),
       ou(le<RespostasDele>(`/preconsultas/${h}`), null),
     ]).then(([alergias, l, contou]) => id === h && (lido = { alergias: alergias?.itens ?? null, perguntada: alergias?.perguntada ?? null, ...l, contou, falhou }));
@@ -68,7 +68,7 @@
       {#if lido.ultima && u}
         <div>
           <dt>Última vez</dt>
-          <dd><b>{alta(diaLongo(partes(lido.ultima.comecou_em, sessao.fuso).dia))}, com {lido.ultima.profissional.nome}</b>{#if u.queixa}<span>{u.queixa}</span>{/if}{#if u.conduta}<span>{u.conduta}</span>{/if}</dd>
+          <dd><b>{alta(diaLongo(partes(lido.ultima.comecou_em, sessao.fuso).dia))}, com {lido.ultima.profissional.nome}</b>{#if u.queixa}<span>{u.queixa}</span>{/if}{#if u.conduta}<span>{u.conduta}</span>{/if}{#if lido.passos[0]?.tipo === 'trazido'}<small>Do sistema antigo</small>{/if}</dd>
         </div>
       {:else if !lido.falhou}<div><dt>Última vez</dt><dd>É a primeira {pal.ato} aqui</dd></div>{/if}
     </dl>

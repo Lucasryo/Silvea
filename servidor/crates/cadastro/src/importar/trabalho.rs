@@ -236,7 +236,7 @@ struct Casa {
 }
 
 /// `Dra. Marina Falcão` e `marina falcao` são a mesma pessoa.
-fn sem_titulo(t: &str) -> String {
+pub fn sem_titulo(t: &str) -> String {
     let t = limpo(t);
     let p = t
         .split_once(' ')

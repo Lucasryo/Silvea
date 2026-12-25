@@ -2,7 +2,7 @@
   import { contada, legenda } from '../areas/legenda.svelte';
   import { pal } from '../areas/palavras.svelte';
   import { agenda } from '../agenda/estado.svelte';
-  import { linhaDe } from '../atendimento/linha';
+  import { antesDesta, linhaDe } from '../atendimento/linha';
   import { pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
   import { uuid7 } from '../nucleo/id';
@@ -57,7 +57,7 @@
   }
   async function historico(paciente: string, de: Origem): Promise<void> {
     try {
-      const passos = (await linhaDe(paciente)).filter((x) => x.tipo === 'atendimento');
+      const passos = antesDesta(await linhaDe(paciente));
       if (passos.length) antes = { passos, de };
       else avisos.mostra(`Nenhuma ${pal.ato} anterior`);
     } catch (e) {

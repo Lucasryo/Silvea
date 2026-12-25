@@ -14,20 +14,31 @@ use planilha::{Numerada, dia_do_excel};
 pub struct Coluna {
     pub campo: Campo,
     pub obrigatorio: bool,
-    nomes: &'static [&'static str],
+    pub nomes: &'static [&'static str],
 }
 
-const fn col(campo: Campo, obrigatorio: bool, nomes: &'static [&'static str]) -> Coluna {
+pub const fn col(campo: Campo, obrigatorio: bool, nomes: &'static [&'static str]) -> Coluna {
     Coluna { campo, obrigatorio, nomes }
 }
 
-const SEXO: &[&str] = &["feminino", "masculino", "intersexo"];
+pub const SEXO: &[&str] = &["feminino", "masculino", "intersexo"];
 
 pub const PACIENTES: &[Coluna] = &[
     col(
         c("nome", "Nome", Tipo::Nome),
         true,
-        &["nome", "paciente", "nome completo", "nome do paciente", "cliente", "nome paciente"],
+        &[
+            "nome",
+            "paciente",
+            "nome completo",
+            "nome do paciente",
+            "cliente",
+            "nome paciente",
+            "nome do cliente",
+            "name",
+            "full name",
+            "patient name",
+        ],
     ),
     col(c("nome_social", "Nome social", Tipo::Nome), false, &["nome social", "apelido"]),
     col(c("cpf", "CPF", Tipo::Cpf), false, &["cpf", "cpf do paciente", "cpf cnpj", "documento"]),
@@ -43,6 +54,10 @@ pub const PACIENTES: &[Coluna] = &[
             "dt nasc",
             "nasc",
             "aniversario",
+            "data de nasc",
+            "birth date",
+            "birthday",
+            "birthdate",
         ],
     ),
     col(
@@ -56,11 +71,20 @@ pub const PACIENTES: &[Coluna] = &[
             "tel",
             "telefone celular",
             "telefone 1",
+            "telefone1",
             "contato",
             "telefone principal",
+            "celular 1",
+            "phone",
+            "mobile phone",
+            "phone 1 value",
         ],
     ),
-    col(c("email", "E-mail", Tipo::Email), false, &["email", "e mail", "correio eletronico"]),
+    col(
+        c("email", "E-mail", Tipo::Email),
+        false,
+        &["email", "e mail", "correio eletronico", "e mail address", "e mail 1 value", "email 1"],
+    ),
     col(
         c("convenio", "Convênio", Tipo::Texto(80)),
         false,
@@ -76,19 +100,27 @@ pub const PACIENTES: &[Coluna] = &[
         false,
         &["carteirinha", "numero da carteirinha", "carteira", "matricula", "numero do convenio"],
     ),
-    col(c("cep", "CEP", Tipo::Cep), false, &["cep"]),
-    col(c("rua", "Rua", Tipo::Texto(160)), false, &["rua", "endereco", "logradouro"]),
-    col(c("numero", "Número", Tipo::Texto(20)), false, &["numero", "n", "num", "no", "numero da casa"]),
-    col(c("complemento", "Complemento", Tipo::Texto(80)), false, &["complemento", "compl"]),
-    col(c("bairro", "Bairro", Tipo::Texto(80)), false, &["bairro"]),
-    col(c("cidade", "Cidade", Tipo::Texto(80)), false, &["cidade", "municipio"]),
-    col(c("uf", "Estado", Tipo::Uf), false, &["uf", "estado"]),
+    col(c("cep", "CEP", Tipo::Cep), false, &["cep", "endereco cep"]),
+    col(c("rua", "Rua", Tipo::Texto(160)), false, &["rua", "endereco", "logradouro", "endereco rua"]),
+    col(
+        c("numero", "Número", Tipo::Texto(20)),
+        false,
+        &["numero", "n", "num", "no", "numero da casa", "numero logradouro", "endereco numero"],
+    ),
+    col(
+        c("complemento", "Complemento", Tipo::Texto(80)),
+        false,
+        &["complemento", "compl", "complemento logradouro", "endereco complemento"],
+    ),
+    col(c("bairro", "Bairro", Tipo::Texto(80)), false, &["bairro", "endereco bairro"]),
+    col(c("cidade", "Cidade", Tipo::Texto(80)), false, &["cidade", "municipio", "endereco cidade"]),
+    col(c("uf", "Estado", Tipo::Uf), false, &["uf", "estado", "endereco uf", "endereco estado"]),
     col(c("mae", "Nome da mãe", Tipo::Nome), false, &["mae", "nome da mae", "filiacao"]),
     col(c("sexo", "Sexo de registro", Tipo::Opcao(SEXO)), false, &["sexo", "genero"]),
     col(
         c("responsavel_nome", "Responsável", Tipo::Nome),
         false,
-        &["responsavel", "nome do responsavel", "responsavel legal"],
+        &["responsavel", "nome do responsavel", "responsavel legal", "nome responsavel"],
     ),
     col(
         c("responsavel_cpf", "CPF do responsável", Tipo::Cpf),
@@ -184,6 +216,9 @@ pub struct Achada {
     pub nome: String,
     pub exemplos: Vec<String>,
     pub campo: Option<String>,
+    /// Por onde se soube: `nome`, `conteudo` ou `pessoa`, quando alguém escolheu.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub como: Option<String>,
 }
 
 /// Minúscula, sem acento e sem sinal, com um espaço só. Serve para comparar nome de coluna.
@@ -211,12 +246,12 @@ pub fn limpo(t: &str) -> String {
     s
 }
 
-fn numeros(t: &str) -> String {
+pub fn numeros(t: &str) -> String {
     t.chars().filter(char::is_ascii_digit).collect()
 }
 
 /// O Excel come o zero da frente: 05299822472 vira 5299822472.
-fn com_zeros(t: &str, n: usize, menos: usize) -> String {
+pub fn com_zeros(t: &str, n: usize, menos: usize) -> String {
     let d = so_letras(t);
     if d.len() < n && d.len() + menos >= n && d.bytes().all(|b| b.is_ascii_digit()) {
         format!("{d:0>n$}")
@@ -226,7 +261,7 @@ fn com_zeros(t: &str, n: usize, menos: usize) -> String {
 }
 
 /// Esta célula tem jeito de quê?
-fn parece(t: &str) -> Option<&'static str> {
+pub fn parece(t: &str) -> Option<&'static str> {
     let d = numeros(t);
     if t.contains('@') && t.contains('.') && !t.contains(' ') {
         return Some("email");
@@ -255,14 +290,25 @@ fn parece(t: &str) -> Option<&'static str> {
 
 /// Tira o cabeçalho e diz o que é cada coluna: primeiro pelo nome, depois pelo que está escrito nela.
 pub fn reconhece(tipo: &str, mut t: Numerada) -> (Vec<Achada>, Numerada) {
-    let campos = campos(tipo);
+    let campos: Vec<&Coluna> = campos(tipo).iter().collect();
     let primeira = t.first().map(|l| l.1.clone()).unwrap_or_default();
-    // Cabeçalho não tem CPF, e-mail nem data. Se tem, a planilha começa direto nos dados.
-    let conhece = |l: &str| campos.iter().any(|c| c.nomes.contains(&limpo(l).as_str()));
-    let com_nome = primeira.iter().any(|l| conhece(l))
-        || !primeira.iter().any(|l| matches!(parece(l), Some("cpf" | "email" | "dia" | "telefone" | "cep")));
+    let com_nome = conhecidas(&campos, &primeira) > 0 || !tem_dado(&primeira);
     let nomes: Vec<String> =
         if com_nome { t.remove(0).1 } else { (1..=primeira.len()).map(|n| format!("Coluna {n}")).collect() };
+    (acha_colunas(tipo, &campos, nomes, &t), t)
+}
+
+/// Quantas células desta linha têm nome de coluna.
+pub fn conhecidas(campos: &[&Coluna], linha: &[String]) -> usize {
+    linha.iter().filter(|l| campos.iter().any(|c| c.nomes.contains(&limpo(l).as_str()))).count()
+}
+/// Cabeçalho não tem CPF, e-mail nem data. Se tem, a planilha começa direto nos dados.
+pub fn tem_dado(linha: &[String]) -> bool {
+    linha.iter().any(|l| matches!(parece(l), Some("cpf" | "email" | "dia" | "telefone" | "cep")))
+}
+
+/// O que é cada coluna, pelos nomes e por uma amostra das linhas.
+pub fn acha_colunas(tipo: &str, campos: &[&Coluna], nomes: Vec<String>, t: &Numerada) -> Vec<Achada> {
     let mut usados: Vec<&str> = vec![];
     let mut achadas: Vec<Achada> = nomes
         .into_iter()
@@ -282,6 +328,7 @@ pub fn reconhece(tipo: &str, mut t: Numerada) -> (Vec<Achada>, Numerada) {
                 nome: nome.chars().take(80).collect(),
                 exemplos,
                 campo: campo.map(|c| c.campo.id.to_owned()),
+                como: campo.map(|_| "nome".into()),
             }
         })
         .collect();
@@ -298,18 +345,20 @@ pub fn reconhece(tipo: &str, mut t: Numerada) -> (Vec<Achada>, Numerada) {
             continue;
         }
         let campo = match (tipo, jeito) {
-            ("procedimentos", _) => continue,
+            ("procedimentos" | "financeiro" | "fora" | "arquivos", _) => continue,
             // Data sem nome numa lista de pacientes pode ser a última consulta: a pessoa escolhe.
-            ("pacientes", "dia" | "hora") => continue,
-            ("agenda", "nome") => "paciente",
+            ("pacientes" | "complemento", "dia" | "hora") => continue,
+            ("pacientes", "nome") => "nome",
+            (_, "nome") => "paciente",
             (_, j) => j,
         };
         if campos.iter().any(|c| c.campo.id == campo) && !usados.contains(&campo) {
             usados.push(campo);
             a.campo = Some(campo.to_owned());
+            a.como = Some("conteudo".into());
         }
     }
-    (achadas, t)
+    achadas
 }
 
 fn mes(t: &str) -> Option<u8> {
@@ -348,7 +397,7 @@ pub fn dia_e_hora(t: &str) -> Option<(Date, Option<(u8, u8)>)> {
 }
 
 /// `10:30`, `10h30`, `10h`, `10:30:00`, `9`.
-fn hora(t: &str) -> Option<(u8, u8)> {
+pub fn hora(t: &str) -> Option<(u8, u8)> {
     let t = t.trim().to_lowercase().replace("hs", "h").replace("min", "");
     let mut p = t.trim_end_matches('h').split([':', 'h']);
     let h: u8 = p.next()?.trim().parse().ok()?;
@@ -358,7 +407,7 @@ fn hora(t: &str) -> Option<(u8, u8)> {
 }
 
 /// `R$ 1.234,56`, `1234.56`, `1.234` ou `80`, em centavos.
-fn reais(t: &str) -> Option<i64> {
+pub fn reais(t: &str) -> Option<i64> {
     let t: String =
         t.chars().filter(|c| !c.is_whitespace()).collect::<String>().replace("R$", "").replace("r$", "");
     if t.is_empty() || !t.chars().all(|c| c.is_ascii_digit() || ",.".contains(c)) {
@@ -381,10 +430,12 @@ pub struct Linha {
     pub dados: Map<String, Value>,
     pub avisos: Vec<String>,
     pub erro: Option<String>,
+    /// Colunas cujo valor não coube no campo. Na mudança ele vai para uma anotação, com o nome da coluna.
+    pub sobra: Vec<usize>,
 }
 
 /// O valor do jeito que a ficha espera, antes de passar pela mesma regra da tela.
-fn ajeita(campo: &Campo, v: &str) -> Value {
+pub fn ajeita(campo: &Campo, v: &str) -> Value {
     match campo.tipo {
         Tipo::Cpf => json!(com_zeros(v, 11, 2)),
         Tipo::Cep => json!(com_zeros(v, 8, 1)),
@@ -403,7 +454,7 @@ fn ajeita(campo: &Campo, v: &str) -> Value {
     }
 }
 
-fn recado(e: &nucleo::Erro) -> String {
+pub fn recado(e: &nucleo::Erro) -> String {
     match e {
         nucleo::Erro::Invalido { mensagem, .. } => mensagem.clone(),
         _ => "não deu para entender.".into(),
@@ -414,7 +465,9 @@ fn recado(e: &nucleo::Erro) -> String {
 /// perder um telefone torto é melhor que perder o paciente. O obrigatório vira erro.
 pub fn entende(tipo: &str, mapa: &[Option<&Coluna>], celulas: &[String]) -> Linha {
     let mut l = Linha::default();
-    for (c, v) in mapa.iter().zip(celulas).filter_map(|(c, v)| c.map(|c| (c, v.trim()))) {
+    for (i, c, v) in
+        mapa.iter().zip(celulas).enumerate().filter_map(|(i, (c, v))| c.map(|c| (i, c, v.trim())))
+    {
         let campo = &c.campo;
         if v.is_empty() || v == "-" {
             continue;
@@ -470,10 +523,15 @@ pub fn entende(tipo: &str, mapa: &[Option<&Coluna>], celulas: &[String]) -> Linh
                 l.dados.insert(campo.id.into(), v);
             }
             Err(e) if c.obrigatorio => l.erro = Some(recado(&e)),
-            Err(e) => l.avisos.push(format!("{} Ficou em branco.", recado(&e))),
+            Err(e) => {
+                l.avisos.push(format!("{} Ficou em branco.", recado(&e)));
+                l.sobra.push(i);
+            }
         }
     }
+    // Dado a mais de quem já está em outra lista não precisa trazer o nome de novo.
     if l.erro.is_none()
+        && tipo != "complemento"
         && let Some(c) = campos(tipo).iter().find(|c| c.obrigatorio && !l.dados.contains_key(c.campo.id))
     {
         l.erro = Some(format!("Falta {}.", c.campo.nome.to_lowercase()));

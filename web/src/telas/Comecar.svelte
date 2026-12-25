@@ -128,6 +128,7 @@
               {#await import('../importar/Uma.svelte')}<Osso n={5} />{:then { default: Uma }}<Uma id={planilha} onmudou={entrou} />{/await}
             {:else}
               <div class="pilha">
+                <a class="vim" href="/importar/mudanca?volta=comecar" {@attach liga}><span class="cresce"><b>Vim de outro sistema</b><small>Solte tudo que ele exportou, até o ZIP inteiro: pacientes, evoluções, agenda, contas e fotos.</small></span><span class="bt tinta">Trazer tudo</span></a>
                 <Grupo titulo="De uma planilha">{#await import('../importar/Traz.svelte') then { default: Traz }}<Traz tipos={['pacientes', 'agenda']} onpronto={(id) => void (planilha = id)} />{/await}</Grupo>
                 <Grupo titulo="Um por um"><div class="um"><span class="cresce">{casa.pacientes ? diz('pacientes', casa) : 'O nome já basta para começar.'}</span><button class="bt" onclick={(e) => (ficha = origemDe(e))}>Cadastrar {pal.um}</button></div></Grupo>
               </div>
@@ -260,6 +261,26 @@
   .dia-a-dia {
     justify-self: start;
     margin-top: -4px;
+  }
+  .vim {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 14px;
+    padding: 16px;
+    border-radius: var(--r-g);
+    background: var(--suave);
+  }
+  .vim .cresce {
+    min-width: 200px;
+  }
+  .vim b,
+  .vim small {
+    display: block;
+  }
+  .vim small {
+    color: var(--tinta-2);
+    font-size: 13px;
   }
   .um {
     display: flex;

@@ -22,6 +22,8 @@ export interface Evento {
   prof: Id | null;
   etiqueta?: { t: string; tom: Tom } | undefined;
   valor?: Centavos | undefined;
+  /** Veio do sistema antigo. */
+  trazido?: boolean;
   /** A receita é uma prescrição da psicologia: abre em outra tela. */
   cuidado?: boolean;
 }
@@ -38,6 +40,7 @@ export const DA_ABA: Record<Exclude<Aba, '' | 'cadastro' | 'imagens'>, TipoEvent
   mensagens: ['mensagem'],
 };
 
+const TRAZIDO: Record<string, string> = { evolucao: 'Evolução', anotacao: 'Registro', remedio: 'Remédio em uso', horario: 'Horário de antes' };
 type DiaDe = (q: Instante) => Dia;
 const TOM: Partial<Record<Situacao, Tom>> = { faltou: 'atencao', cancelado: '', confirmado: '', chegou: 'cor', atendimento: 'cor' };
 /** Atendido é o esperado: só leva etiqueta o que foge disso. */
@@ -45,6 +48,7 @@ const doHorario = (s: Situacao): Evento['etiqueta'] => (s === 'finalizado' ? und
 
 export function daLinha(l: PassoDaLinha[], dia: DiaDe): Evento[] {
   return l.map((p) => {
+    if (p.tipo === 'trazido') return { chave: `trazido:${p.id}`, tipo: 'consulta', id: p.id, dia: dia(p.quando), quando: p.quando, titulo: p.titulo ?? TRAZIDO[p.situacao] ?? 'Registro', texto: p.resumo ?? '', quem: p.profissional, prof: null, trazido: true, etiqueta: { t: 'do sistema antigo', tom: '' } };
     const consulta = p.tipo === 'atendimento';
     const cancelada = p.situacao === 'cancelada';
     return {

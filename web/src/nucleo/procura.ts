@@ -23,7 +23,7 @@ export const PALAVRAS: Record<string, string> = {
   salas: 'sala consultorio aparelho equipamento tipo duracao preco valor preparo retorno cor internet motivo cancelar falta',
   regras: 'automatico quando avisar travar desconto falta',
   modulos: 'ligar desligar recursos',
-  importar: 'trazer levar importar planilha excel csv exportar backup migrar sistema antigo baixar dados',
+  importar: 'trazer levar importar planilha excel csv exportar backup migrar sistema antigo baixar dados mudança mudar trocar de sistema histórico',
   clinica: 'cnpj cnes endereco telefone razao social nota fiscal inscricao responsavel tecnico',
   equipe: 'quem pode o que pessoas permissoes cargo usuario convidar senha',
   acessos: 'seguranca aparelhos entrou sessao encerrar',

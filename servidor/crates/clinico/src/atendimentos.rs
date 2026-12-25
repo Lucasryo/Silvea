@@ -57,7 +57,8 @@ macro_rules! tela {
                     'nascimento', p.nascimento, 'convenio', p.convenio) as paciente, \
                 jsonb_build_object('id', f.id, 'nome', f.nome) as profissional, \
                 (select coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'substancia', l.substancia, \
-                        'reacao', l.reacao, 'gravidade', l.gravidade) order by l.registrada_em), '[]') \
+                        'reacao', l.reacao, 'gravidade', l.gravidade, 'trazida', l.trazida_de is not null, \
+                        'conferida', l.conferida_em is not null) order by l.registrada_em), '[]') \
                     from alergias l where l.paciente_id = a.paciente_id and l.retirada_em is null) as alergias, ",
             crate::avisos::perguntou_de!(),
             " as alergia_perguntada, \
