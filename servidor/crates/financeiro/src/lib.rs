@@ -8,15 +8,19 @@ mod chance;
 mod conta;
 mod convenios;
 mod corrige;
+mod custo;
 mod desfazer;
+mod devedores;
 mod dinheiro;
 mod direcao;
 mod extrato;
 pub mod fica;
+mod frente;
 mod gaveta;
 mod leitor;
 mod ocupacao;
 mod orcamentos;
+mod pacotes;
 mod papel;
 mod pix;
 mod precos;
@@ -71,6 +75,9 @@ pub fn rotas() -> Router<App> {
         .route("/caixa", get(caixa::lista).post(caixa::lanca))
         .route("/caixa/maiores", get(caixa::maiores))
         .route("/caixa/gaveta", get(gaveta::ve).post(gaveta::confere))
+        .route("/caixa/frente", get(frente::ve))
+        .route("/caixa/saldo", post(frente::diz_o_saldo))
+        .route("/caixa/{id}/adiar", post(caixa::adia))
         .route("/caixa/{id}/confirmar", post(caixa::confirma))
         .route("/caixa/{id}/cancelar", post(caixa::cancela))
         .route("/caixa/{id}/devolver", get(fica::antes_de_devolver).post(corrige::devolve))
@@ -86,6 +93,15 @@ pub fn rotas() -> Router<App> {
         .route("/extrato/repete", post(extrato::repete))
         .route("/extrato/maquininha", get(extrato::maquininha::ve))
         .route("/extrato/maquininha/combinado", put(extrato::maquininha::combina))
+        .route("/custo", get(custo::ve).put(custo::diz))
+        .route("/pacotes-vendidos", get(pacotes::lista).post(pacotes::vende))
+        .route("/pacotes-vendidos/{id}", get(pacotes::abre_um).put(pacotes::muda))
+        .route("/pacotes-vendidos/{id}/usos", post(pacotes::usa))
+        .route("/pacotes-vendidos/{id}/usos/{uso}/tirar", post(pacotes::tira))
+        .route("/pacotes-vendidos/{id}/parar", post(pacotes::para))
+        .route("/devedores", get(devedores::lista))
+        .route("/devedores/{paciente_id}/conversas", post(devedores::anota))
+        .route("/devedores/{paciente_id}/parcelar", post(devedores::parcela))
         .route("/pix", get(pix::ve).put(pix::troca))
         .route("/producao", post(producao::lanca))
         .route("/producao/{id}", patch(producao::muda))

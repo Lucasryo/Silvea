@@ -16,6 +16,8 @@ export interface Balcao {
   convenio: string | null;
   tem_pix: boolean;
   preco: Centavos | null;
+  /** Um pacote de sessões cobre esta visita: o preço da tabela não se cobra de novo. */
+  no_pacote?: boolean;
   abertas: Aberta[];
   recebidas: Recebida[];
   feitos: { id: Id; nome: string; valor: Centavos }[];

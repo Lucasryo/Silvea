@@ -450,7 +450,7 @@ pub const MODELOS: &[Modelo] = &[
             "Material: o que foi lançado junto do atendimento. Se diz sem dado, ninguém lançou, e a sobra está maior do que deve.",
             "Repasse: só depois que o mês da pessoa fecha. Antes disso não há como saber a sobra.",
             "Sala: do começo ao fim marcados na agenda, quando a pessoa fez só esse procedimento na visita.",
-            "Aluguel, equipe e impostos não entram nesta conta.",
+            "Aluguel, equipe e impostos não entram nesta conta: eles estão em Quanto custa abrir a porta.",
         ],
     },
     Modelo {

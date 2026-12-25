@@ -36,7 +36,11 @@ pub async fn ve(
     let v: Option<J<Value>> = sqlx::query_scalar(
         "with c as (select c.id, c.paciente_id, t.nome as tipo, coalesce(pt.preco, t.preco) as preco, \
              coalesce(v.nome, nullif(p.convenio, 'Particular')) as convenio, coalesce(p.nome_social, p.nome) as nome, \
-             (now() at time zone $2)::date as hoje \
+             (now() at time zone $2)::date as hoje, \
+             (exists (select 1 from pacote_usos u where u.compromisso_id = c.id and u.vale) or exists (select 1 from pacotes k \
+                where k.paciente_id = c.paciente_id and k.vale and k.parado_em is null and (k.tipo_id is null or k.tipo_id = c.tipo_id) \
+                  and (k.validade is null or k.validade >= (c.inicio at time zone $2)::date) \
+                  and k.antes + (select count(*) from pacote_usos u where u.pacote_id = k.id and u.vale) < k.total)) as no_pacote \
            from compromissos c join pacientes p on p.id = c.paciente_id join tipos_atendimento t on t.id = c.tipo_id \
              left join profissional_tipos pt on pt.tipo_id = c.tipo_id and pt.profissional_id = c.profissional_id \
              left join convenios v on v.id = c.convenio_id where c.id = $1), \
@@ -49,7 +53,7 @@ pub async fn ve(
              join procedimentos r on r.id = o.procedimento_id \
              where o.situacao = 'aguarda' and o.lancamento_id is null and o.convenio_id is null) \
          select jsonb_build_object('paciente', jsonb_build_object('id', c.paciente_id, 'nome', c.nome), 'tipo', c.tipo, \
-           'convenio', c.convenio, 'tem_pix', exists (select 1 from pix_recebe), \
+           'convenio', c.convenio, 'no_pacote', c.no_pacote, 'tem_pix', exists (select 1 from pix_recebe), \
            'abertas', coalesce((select jsonb_agg(jsonb_build_object('id', l.id, 'descricao', l.descricao, 'valor', l.valor, \
                'vence_em', l.vence_em, 'atrasado', l.atrasado, 'parcela', l.parcela, 'parcelas', l.parcelas, \
                'versao', l.versao, 'daqui', l.daqui) order by not l.daqui, l.vence_em, l.id) \
@@ -59,7 +63,7 @@ pub async fn ve(
                'daqui', l.daqui, 'forma', l.forma, 'quando', l.confirmado_em) order by l.confirmado_em) \
              from l where l.situacao = 'confirmado'), '[]'), \
            'feitos', coalesce((select jsonb_agg(to_jsonb(f) order by f.nome, f.id) from f), '[]'), \
-           'preco', case when not exists (select 1 from l where l.daqui) then nullif(c.preco, 0) end) from c",
+           'preco', case when not exists (select 1 from l where l.daqui) and not c.no_pacote then nullif(c.preco, 0) end) from c",
     )
     .bind(compromisso)
     .bind(&s.clinica.fuso)

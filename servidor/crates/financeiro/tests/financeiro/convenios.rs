@@ -618,3 +618,41 @@ async fn o_que_veio_curto_e_voltou_chega_a_quem_atendeu(dono: PgPool) {
     assert_eq!(p.repasses(&p.outro_mes()).await["total"], 0);
     assert_eq!(b.uma_glosa().await["situacao"], "aberta");
 }
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_sessao_do_pacote_nao_vira_outra_conta(dono: PgPool) {
+    let b = monta(dono).await;
+    let p = &b.p;
+    let gasto = "select count(*) from pacote_usos where vale";
+    p.sql("insert into pacotes (clinica_id, id, paciente_id, nome, total, preco, vendido_em, criado_por) select a.clinica_id, gen_random_uuid(), a.id, 'Duas sessões', 2, 60000, current_date - 9, (select id from usuarios u where u.clinica_id = a.clinica_id limit 1) from pacientes a").await;
+    b.ficha(None).await;
+    // Já pagou o pacote: gasta a sessão e ninguém fica devendo de novo.
+    assert_eq!(b.acaba().await, Value::Null);
+    assert_eq!(p.conta(gasto).await, 1);
+    // Convênio na ficha, mas a pessoa comprou o pacote: vale o pacote, e a tela não pergunta por esta visita.
+    b.ficha(Some("Convênio Cedro")).await;
+    let v = b.marca(60).await;
+    b.passa(v, "finalizado").await;
+    assert_eq!((b.da_visita(v).await, p.conta(gasto).await), (Value::Null, 2));
+    let t = p.certo(Gerencia, "GET", "/convenios/caminho", Value::Null).await;
+    assert!(!t.to_string().contains(&b.tipo.to_string()), "{t}");
+    // Reabriu: a sessão volta. Marcada no convênio, é ele quem paga, e o pacote não anda.
+    b.passa(v, "atendimento").await;
+    assert_eq!(p.conta(gasto).await, 1);
+    sqlx::query("update compromissos set convenio_id = $2 where id = $1")
+        .bind(v)
+        .bind(p.cedro)
+        .execute(&p.b.dono)
+        .await
+        .unwrap();
+    b.passa(v, "finalizado").await;
+    assert_eq!(b.da_visita(v).await["convenio_id"], json!(p.cedro));
+    assert_eq!(p.conta(gasto).await, 1);
+    // Acabou o pacote: a próxima, particular, volta a ser cobrada.
+    b.ficha(None).await;
+    for h in [120, 180] {
+        let v = b.marca(h).await;
+        b.passa(v, "finalizado").await;
+        assert_eq!(b.da_visita(v).await.is_null(), h == 120);
+    }
+}

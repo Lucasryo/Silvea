@@ -7,7 +7,7 @@ const { chromium } = require('playwright'); const fs = require('fs');
 const TAMANHOS = { 320: [320, 568, 1], 360: [360, 740, 1], 390: [390, 844, 1], deitado: [844, 390, 1], tablet: [820, 1180, 1], 'tablet-deitado': [1180, 820, 1], 1280: [1280, 720, 0], 1440: [1440, 900, 0] };
 const [, , qual = '390', ...resto] = process.argv; const JANELAS = resto.includes('janelas'), DENTRO = resto.includes('dentro'); const T = TAMANHOS[qual]; const PASTA = process.env.CAPTURAS || '';
 const GENTE = 'marina@lumiar sofia@lumiar bia@lumiar taina@aroeira gerencia@aroeira lia@horta yara@quintal celia@quintal inara@ipe caetano@vertice nara@vertice dora@vertice berta@vertice noemi@alva rita@alva'.split(' ').map((x) => `${x}.exemplo`);
-const TELAS = 'hoje agenda atendimento pacientes contatos interno receita prescricao documentos arcada infusao plano grupos empresas internacao cirurgias vacinas tutores tratamentos orcamentos servicos planos convenios caixa extrato notas repasses direcao retorno relatorios estoque vigilancia configuracoes salas regras modulos importar clinica equipe acessos historico ia ligacoes meu-plano ajuda comecar conta'.split(' ');
+const TELAS = 'hoje agenda atendimento pacientes contatos interno receita prescricao documentos arcada infusao plano grupos empresas internacao cirurgias vacinas tutores tratamentos orcamentos servicos planos convenios pacotes custo caixa adiante devedores extrato notas repasses direcao retorno relatorios estoque vigilancia configuracoes salas regras modulos importar clinica equipe acessos historico ia ligacoes meu-plano ajuda comecar conta'.split(' ');
 const PERIGO = /^(sair|travar|atualizar|instalar|entrar|desfazer|voltar)$/i;
 
 const mede = (dedo) => {

@@ -47,7 +47,8 @@ macro_rules! sem_conta {
            t.fora_do_convenio \
            where (c.convenio_id is not null or coalesce(p.convenio, 'Particular') <> 'Particular') \
              and not exists (select 1 from producao o where o.compromisso_id = c.id and o.situacao <> \
-             'cancelado')) "
+             'cancelado') \
+             and not exists (select 1 from pacote_usos u where u.compromisso_id = c.id and u.vale)) "
     };
 }
 pub(crate) use sem_conta;

@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { Fonte, tudo, vigia } from '../dinheiro/fonte.svelte';
+  import { conta, piso, type Custo } from '../custo/regra';
+  import { le } from '../nucleo/api';
   import { reais } from '../nucleo/dinheiro';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
@@ -26,10 +28,16 @@
   const cobra = sessao.pode('ConfigurarFaturamento');
   const tabela = sessao.pode('VerFinanceiro') || sessao.pode('VenderPacote') || sessao.pode('LancarAtendimento');
   const convenios = tabela || sessao.pode('VerFaturamento');
+  /** O preço que empata, por serviço. Só para quem vê o dinheiro, e só quando a casa já tem custo e agenda. */
+  const dinheiro = sessao.pode('VerFinanceiro');
+  const custo = new Fonte(() => le<Custo>('/custo'));
+  const k = $derived(custo.dado ? conta(custo.dado) : null);
+  const empata = (t: { duracao_min: number }): number | null => (k ? piso(k, t.duracao_min) : null);
   let mexendo = false;
   onMount(() => {
     const para = [agenda ? c.liga() : () => {}, vigia(['procedimento', 'bloqueio'], () => void (mexendo || busca()))];
     if (tabela) void f.busca();
+    if (dinheiro) void custo.busca();
     return () => para.forEach((x) => x());
   });
   const busca = (): void => {
@@ -61,6 +69,7 @@
   {#if convenios}<Abas naFaixa nome="Parte da tela" opcoes={[{ v: 'servicos', t: 'Serviços' }, { v: 'convenios', t: 'Convênios' }]} valor={aba} onmuda={(v) => rota.vai(v === 'convenios' ? '/servicos/convenios' : '/servicos', true)} />{/if}
   <span class="cresce"></span>
   {#if aba === 'servicos'}
+    {#if dinheiro}<button class="bt" onclick={() => rota.vai('/custo')}>Quanto custa abrir a porta</button>{/if}
     <Acha nome="Procurar serviço" dica="Procurar serviço" bind:valor={acha} />
     {#if arruma && cobra && temPreco}<button class="bt" onclick={(e) => (pop = { q: 'reajuste', de: origemDe(e) })}>Reajustar</button>{/if}
     {#if (arruma && agenda) || cobra}<button class="bt tinta" disabled={(agenda && !c.v) || (tabela && !f.dado)} onclick={(e) => (pop = { q: 'novo', nome: '', de: origemDe(e) })}>Serviço novo</button>{/if}
@@ -75,7 +84,7 @@
         <div class="topo"><h2>Com hora marcada</h2><p class="apoio">{arruma ? 'Escreva direto na linha. O que já foi cobrado não muda.' : 'Quem cuida da clínica muda os preços.'}{#if sem.length && arruma}{' '}<b>{sem.length === 1 ? `${sem[0]!.nome} está sem preço.` : `${plural(sem.length, 'serviço', 'serviços')} sem preço.`}</b>{/if}</p></div>
         {#if c.erro}<p class="erro" role="alert">{c.erro} <button class="bt link" onclick={() => c.busca()}>Tentar de novo</button></p>
         {:else if !c.v}<Osso n={5} />
-        {:else if arruma}<Tipos {c} {novo} filtro={acha} depois={aparte} />
+        {:else if arruma}<Tipos {c} {novo} filtro={acha} depois={aparte} {empata} />
         {:else}
           <ul>{#each vistos as t (t.id)}<li><span class="cresce">{t.nome}<small>{duracao(t.duracao_min)}</small></span><b>{t.preco === null ? 'Sem preço' : t.preco ? reais(t.preco) : 'Sem custo'}</b></li>{:else}<li class="apoio">Nada com esse nome.</li>{/each}</ul>
         {/if}

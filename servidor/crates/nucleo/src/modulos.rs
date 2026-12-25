@@ -63,6 +63,8 @@ use Padrao::{Desligado, EmBreve, Fixo, Ligado, Teste};
 pub const RECEITA: &[&str] = crate::areas::RECEITAM;
 const DE_SESSAO: &[&str] =
     &["psicologia", "fisioterapia", "fono", "terapia_ocupacional", "estetica", "podologia"];
+const DE_PACOTE: &[&str] =
+    &["psicologia", "fisioterapia", "fono", "terapia_ocupacional", "estetica", "odonto", "nutricao"];
 const DE_CASA: &[&str] = &[
     "nutricao",
     "veterinaria",
@@ -156,6 +158,7 @@ pub const MODULOS: &[Modulo] = &[
     m("dinheiro", "ia_numeros", "Perguntar aos números", "Escreva a pergunta e o relatório certo se abre. Nenhum número sai da clínica.", Desligado, None),
     m("dinheiro", "previsao_caixa", "Previsão de caixa", "O mês até o fim, com tudo o que já está previsto entrar e sair.", Fixo, None),
     m("dinheiro", "planos", "Planos mensais", "Assinatura do paciente com o que já foi usado.", Desligado, Some("pix")),
+    m("dinheiro", "pacotes", "Pacotes de sessões", "Sessões vendidas por um preço só: quantas faltam, o que falta pagar e o que devolver se parar.", Desligado, None).de(DE_PACOTE),
     m("dinheiro", "aprovar_contas", "Contas com aprovação", "Acima de um valor, a direção aprova pelo celular.", Desligado, None),
     m("dinheiro", "pasta_contador", "Pasta do contador", "O dinheiro do mês num arquivo só, conferido antes de sair.", Ligado, None),
     m("equipe", "escala", "Escala e folgas", "Troca de plantão pedida, aceita e refletida na agenda.", Desligado, None),

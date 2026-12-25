@@ -179,6 +179,52 @@ async fn chegada_com_pagamento_e_atendimento_volta_de_uma_vez(dono: PgPool) {
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn finalizar_gasta_a_sessao_do_pacote_e_desfazer_devolve(dono: PgPool) {
+    use Cargo::Recepcao;
+    let k = Casa::nova(dono).await;
+    let casa = &k.b.casas[0];
+    sqlx::query(
+        "insert into pacotes (clinica_id, id, paciente_id, nome, total, preco, vendido_em, criado_por) \
+         select $1, $2, $3, 'Cinco sessões', 5, 50000, (now() at time zone 'America/Sao_Paulo')::date - 1, $4",
+    )
+    .bind(casa.id)
+    .bind(novo_id())
+    .bind(casa.paciente)
+    .bind(casa.pessoas[&Recepcao].id)
+    .execute(&k.b.dono)
+    .await
+    .unwrap();
+    let usos = async || -> i64 {
+        sqlx::query_scalar("select count(*) from pacote_usos where vale").fetch_one(&k.b.dono).await.unwrap()
+    };
+    let c = k.hoje().await;
+    for (versao, para) in [(1, "chegou"), (2, "atendimento")] {
+        k.certo(
+            Recepcao,
+            "POST",
+            &format!("/agenda/compromissos/{c}/situacao"),
+            json!({ "versao": versao, "para": para }),
+        )
+        .await;
+    }
+    k.certo(
+        Recepcao,
+        "POST",
+        &format!("/agenda/compromissos/{c}/situacao"),
+        json!({ "versao": 3, "para": "finalizado" }),
+    )
+    .await;
+    assert_eq!(usos().await, 1);
+    let passo = k.b.passo(0).await;
+    let r = k.volta(Recepcao, passo, "desfazer").await;
+    assert!(r.0.is_success(), "{r:?}");
+    assert_eq!(usos().await, 0);
+    let r = k.volta(Recepcao, passo, "refazer").await;
+    assert!(r.0.is_success(), "{r:?}");
+    assert_eq!(usos().await, 1, "refeito, gasta uma só");
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn chegada_com_texto_no_prontuario_nao_volta_por_baixo(dono: PgPool) {
     use Cargo::{Gerencia, Profissional, Recepcao};
     let k = Casa::nova(dono).await;

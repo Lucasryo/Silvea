@@ -295,7 +295,7 @@ async fn preve(tx: &mut Tx, s: &Sessao, f: &Fixa, desde: Date, hoje: Date) -> Re
 /// Mantém sempre os próximos meses à vista. O vencimento que a pessoa cancelou não volta.
 async fn estica_as_fixas(tx: &mut Tx, s: &Sessao, hoje: Date) -> Resposta<()> {
     let fixas: Vec<(Uuid, String, String, i64, i16, Date)> = sqlx::query_as(
-        "select f.id, f.nome, f.categoria, f.valor, f.dia, max(l.vence_em) from extrato_fixas f \
+        "select f.id, f.nome, f.categoria, f.valor, f.dia, max(coalesce(l.adiado_de, l.vence_em)) from extrato_fixas f \
          join lancamentos l on l.fixa_id = f.id where f.repete group by f.clinica_id, f.id, f.nome, f.categoria, f.valor, f.dia",
     )
     .fetch_all(&mut **tx)

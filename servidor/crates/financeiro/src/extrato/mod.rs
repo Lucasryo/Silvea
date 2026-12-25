@@ -11,6 +11,7 @@ pub mod maquininha;
 mod quadro;
 
 pub use chega::recebe;
+pub(crate) use entende::{ENTRE_CONTAS, Mov, Repete, repetidas};
 pub use fecha::{fecha, repete, responde};
 
 use std::collections::{HashMap, HashSet};
@@ -28,7 +29,7 @@ use crate::{
     tipos::{Dia, Mes},
 };
 use casa::{Conta, Linha, Par, casa};
-use entende::{Gente, Mov, Sabe, entende, faltam, repetidas};
+use entende::{Gente, Sabe, entende, faltam};
 use quadro::Cena;
 
 /// Treze meses: o ano inteiro e o mesmo mês do ano passado.
@@ -65,7 +66,7 @@ const SAI: [&str; 16] = [
     "outros",
 ];
 
-async fn hoje(tx: &mut Tx, s: &Sessao) -> Resposta<Date> {
+pub(crate) async fn hoje(tx: &mut Tx, s: &Sessao) -> Resposta<Date> {
     Ok(sqlx::query_scalar("select (now() at time zone $1)::date")
         .bind(&s.clinica.fuso)
         .fetch_one(&mut **tx)
@@ -251,6 +252,34 @@ async fn as_contas(tx: &mut Tx) -> Resposta<Vec<NaTela>> {
     Ok(contas)
 }
 
+/// O que o caixa para a frente precisa saber do banco.
+pub(crate) struct DoBanco {
+    pub movs: Vec<Mov>,
+    /// Nome, saldo e o dia dele. Fatura de cartão não é dinheiro que se tem.
+    pub saldos: Vec<(String, i64, Dia)>,
+    /// Até que dia o banco já contou.
+    pub ate: Option<Dia>,
+}
+
+pub(crate) async fn do_banco(tx: &mut Tx, s: &Sessao, hoje: Date) -> Resposta<DoBanco> {
+    let movs = poe_a_mesa(tx, s, hoje).await?.movs;
+    let contas: Vec<NaTela> = as_contas(tx).await?.into_iter().filter(|c| !c.cartao).collect();
+    Ok(DoBanco {
+        movs,
+        ate: contas.iter().map(|c| c.ate).max(),
+        saldos: contas.into_iter().filter_map(|c| Some((c.nome, c.saldo?, c.saldo_em?))).collect(),
+    })
+}
+
+/// O que a pessoa já disse de cada conta que parece se repetir.
+pub(crate) async fn respondidas(tx: &mut Tx) -> Resposta<HashMap<String, bool>> {
+    let v: Vec<(String, bool)> =
+        sqlx::query_as("select grupo, repete from extrato_fixas where repete is not null")
+            .fetch_all(&mut **tx)
+            .await?;
+    Ok(v.into_iter().collect())
+}
+
 #[derive(Debug, Serialize)]
 struct Vence {
     nome: String,
@@ -267,11 +296,7 @@ pub async fn ve(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> 
     let hoje = hoje(&mut tx, &s).await?;
     let mesa = poe_a_mesa(&mut tx, &s, hoje).await?;
     let contas = as_contas(&mut tx).await?;
-    let fixas: Vec<(String, bool)> =
-        sqlx::query_as("select grupo, repete from extrato_fixas where repete is not null")
-            .fetch_all(&mut *tx)
-            .await?;
-    let fixas: HashMap<String, bool> = fixas.into_iter().collect();
+    let fixas = respondidas(&mut tx).await?;
     let fim = Mes::de(hoje).ultimo();
     let previstas: Vec<(String, Dia, i64, String)> = sqlx::query_as(
         "select descricao, vence_em, valor, tipo from lancamentos where situacao = 'previsto' and dia between $1 and $2 \

@@ -35,7 +35,7 @@ O que cada ação da Silvea faz quando a pessoa volta atrás. A especificação 
 | Chegada, no balcão ou pelo celular | `compromisso.chegou` | Leve | Volta para marcado ou confirmado. Pagamento e atendimento da chegada aparecem para voltar junto | O dinheiro que a pessoa não marcar para voltar | Evolução encerrada: adendo |
 | Chamar na televisão | `compromisso.chamou`, `compromisso.tirou_da_tela` | Leve | A chamada sai da televisão, ou volta | Quem ouviu, ouviu | |
 | Começar | `compromisso.comecou` | Leve | Volta para a fila | | Evolução encerrada: adendo |
-| Finalizar | `compromisso.finalizou` | Motivo | Volta para atendimento | | Evolução encerrada: adendo, ou "registrada no paciente errado" |
+| Finalizar | `compromisso.finalizou` | Motivo | Volta para atendimento, e a sessão gasta volta para o pacote | | Evolução encerrada: adendo, ou "registrada no paciente errado" |
 | Falta | `compromisso.faltou` | Leve | O horário volta | O que já entrou por esta visita, ou o que foi devolvido | Lugar ocupado: oferece os livres mais perto |
 | Cancelar | `compromisso.cancelou` | Motivo | O horário volta, com tudo o que tinha | Mensagem que já saiu. O que já entrou por esta visita, ou o que foi devolvido | Lugar ocupado: oferece os livres mais perto. Dia que passou: marcar de novo |
 | Reabrir | `compromisso.reabriu` | Leve | Volta a ficar cancelado ou com falta | | |
@@ -167,6 +167,16 @@ Nenhum lançamento some. Se o mês de quem atendeu já fechou, o passo não volt
 | Lançar no caixa | `caixa.lancou` | Motivo | O lançamento fica cancelado | A linha, riscada | Mês fechado |
 | Confirmar recebimento | `caixa.confirmou` | Forte | Volta a previsto, e a produção volta a esperar | | Já devolvido: desfaça a devolução antes. Mês fechado |
 | Receber no balcão | `caixa.recebeu` | Forte | O recebimento fica cancelado, e o atendimento volta a esperar | A linha, riscada. Devolva o dinheiro à pessoa | Já devolvido: desfaça a devolução antes. Mês fechado |
+| Dizer o saldo das contas | `caixa.disse_saldo` | Leve | O saldo de antes volta a valer | | |
+| Mudar o vencimento de uma conta | `caixa.adiou` | Leve | O vencimento de antes | | Já confirmada ou cancelada |
+| Trocar contas vencidas por parcelas | `caixa.parcelou` | Motivo | As parcelas ficam canceladas, e as contas de antes voltam a ser esperadas | | Uma das parcelas já entrou: desfaça o recebimento antes |
+| Dizer quanto é um gasto da casa | `custo.mudou` | Leve | Vale de novo o que estava escrito, ou a média do caixa | | |
+| Anotar a conversa com quem deve | `cobranca.anotou` | Leve | A anotação, a promessa ou a parada sai da fila | O que foi dito à pessoa | |
+| Vender um pacote de sessões | `pacote_vendido.vendeu` | Motivo | O pacote deixa de valer, e as parcelas saem do caixa | | Já tem sessão feita: pare o pacote e devolva a diferença. Parcela já recebida: desfaça o recebimento antes |
+| Mudar a validade de um pacote | `pacote_vendido.mudou` | Leve | A validade de antes | | |
+| Anotar uma sessão do pacote | `pacote_vendido.usou` | Leve | A sessão volta para o saldo | | |
+| Devolver uma sessão ao pacote | `pacote_vendido.devolveu` | Leve | A sessão volta a contar como feita | | |
+| Parar um pacote | `pacote_vendido.parou` | Motivo | O pacote volta a valer, as parcelas voltam a ser esperadas e a devolução sai do caixa | O que já foi devolvido à pessoa | A devolução já foi paga: desfaça o pagamento antes |
 | Levar o extrato ao caixa | `caixa.conciliou` | Forte | O conjunto inteiro: as contas confirmadas ali voltam a previstas, com o valor de antes, e o que nasceu fica cancelado. As linhas voltam a esperar | | Alguém mudou depois um lançamento que nasceu ali: desfaça a mudança antes. Algo foi devolvido depois. Mês fechado |
 | Trazer extrato ou relatório da maquininha | `extrato.trouxe` | Leve | As linhas daquele arquivo saem, e a conta que nasceu com ele também | O que veio repetido em outro arquivo | Uma linha dele já foi para o caixa: desfaça o fechamento antes |
 | Dizer o que é uma linha | `extrato.ensinou` | Leve | A linha, ou todas as iguais, volta a ser pergunta, e a Silvea esquece | | |
