@@ -114,7 +114,7 @@ Nome de paciente em recado, tarefa e mensagem vem em `paciente: {id, nome}` para
 | `POST /passagem/{id}/lida` `{pin}` | Só quem recebe. As tarefas abertas da lista passam a ser dela |
 | `GET /mural`, `POST /mural` `{id?, titulo, texto?, ate?}`, `DELETE /mural/{id}` [GerenciarEquipe para escrever], `POST /mural/{id}/lido` | `leram` é a conta; `faltam`, com nomes, só para quem publica |
 | `GET /ajustes`, `PUT /ajustes/{chave}` [ConfigurarModulos para mudar] `{valor, versao}` | `{itens: [{chave, nome, aceita, padrao, valor, cumpre, versao}]}`. `versao` 0 é nunca mexido. `aceita` diz o tipo e os limites. Chaves: `desconto_livre`, `falta_min`, `parado_min`, `papel`, `receita_dias_simples`, `receita_dias_antibiotico`, `receita_dias_controle`, `receita_vias_antibiotico`, `receita_vias_controle`, `horario_mensagens`, `encarregado_dados`. `cumpre: false` é ajuste guardado que nenhuma parte obedece ainda |
-| `GET /horarios` [VerAgenda], `PUT /horarios` [GerenciarEquipe] `{dias: [{dia, de_min, ate_min}]}` | A semana inteira de uma vez; dia que não vem fica fechado. O `GET` traz também `feriados: [{dia, nome}]` de hoje em diante |
+| `GET /horarios` [VerAgenda], `PUT /horarios` [GerenciarEquipe] `{dias: [{dia, de_min, ate_min}], quem_atende?: {pausa?: {de_min, ate_min}}}` | A semana inteira de uma vez; dia que não vem fica fechado. O `GET` traz também `feriados: [{dia, nome}]` de hoje em diante, `pausa`, o intervalo comum de quem acompanha a clínica, e `proprios`, quantos têm expediente diferente. Com `quem_atende`, o expediente de quem acompanhava a clínica muda junto, com a pausa ou sem ela; quem tem horário próprio não é tocado. 422 `pausa_invalida` |
 | `PUT /feriados/{dia}` `{nome, manter?}`, `DELETE /feriados/{dia}` [GerenciarEquipe] | Cria um bloqueio do dia inteiro, que a agenda respeita. Com gente marcada, 409 `tem_compromisso`, e `manter: true` fecha assim mesmo sem desmarcar |
 | `GET /regras` [ConfigurarModulos] | `{itens: [{id, frase, quando, limite, acao, exceto, profissional_id, ligada, fixa, cumpre, vencida_por, historico, versao}], fixas: [{id, frase, porque, fixa}], pecas: {quando, acoes, exceto}}`. `pecas` é a lista fechada do que dá para escolher; peça serve quando a `area` do gatilho está em `areas`. `cumpre: true` é regra que o painel já aplica (`conf`, `espera`, `passa`, `semass`); as outras ficam escritas até a tela dona obedecer. `vencida_por` é a regra de cima que manda o contrário |
 | `POST /regras` `{id?, quando, limite?, acao, exceto?, profissional_id?, nota?}`, `PATCH /regras/{id}` `{versao, ..., ligada?, nota?}`, `PUT /regras/ordem` `{ids}` | A frase sai do servidor. 409 `fixa` para as que protegem o paciente. `ids` é a lista inteira. Até 60 por clínica |
@@ -397,6 +397,18 @@ Só no endereço `painel.<base>`, com outra sessão (cookie `silvea_plataforma`,
 | `GET`, `POST /plataforma/chaves` `{nome, alcance, dias, codigo}`, `DELETE /plataforma/chaves/{id}` | `alcance`: `metricas`, `auditoria`, `erros`, `clinicas`. De 1 a 366 dias. `chave` aparece uma vez |
 | `GET /plataforma/leitura`, `/leitura/metricas`, `/leitura/auditoria?depois`, `/leitura/erros`, `/leitura/clinicas` | Para outra ferramenta, com `Authorization: Bearer slv_...`. Só lê. `metricas` vem no texto do Prometheus. 120 por minuto |
 | `POST /plataforma/tropeco`, e `POST /tropeco` no endereço da clínica `{texto, onde?, pilha?}` | A tela conta que quebrou. Do texto sai tudo o que pode ser de alguém. Sempre 204 |
+
+### Abertura
+Quem recebe um convite abre a própria clínica em `abrir.<base>`; o lado de fora está em `API.md`, em Abertura. Ver é de todos, mudar é do dono e de quem cuida do atendimento, e a porta é só do dono.
+
+| Rota | O que faz |
+|---|---|
+| `GET /plataforma/abertura` | `{porta: {porta, plano, teste_dias, por_dia, versao}, convites, pedidos, funil, testes}`. `funil` são os últimos 30 dias, de quem abriu o link até a primeira consulta, com `visitas` dizendo só a área e o passo em que cada uma parou. Nome só de quem pediu para entrar, nunca de paciente |
+| `POST /plataforma/abertura/convites` `{id?, para, plano, teste_dias?, area?, jeito?, usos, vale_dias}` | `segredo` aparece uma vez: no banco fica só o resumo. Sem `area`, a pessoa escolhe. Sem `teste_dias`, a clínica nasce contratada |
+| `DELETE /plataforma/abertura/convites/{id}` | Corta na hora. A clínica que já nasceu dele continua |
+| `PUT /plataforma/abertura/porta` `{versao, porta, plano, teste_dias, por_dia}` [dono] | `porta`: `fechada`, como ela nasce, `fila` ou `aberta`. `por_dia` é quantas clínicas nascem por dia sem convite; passou disso, vira fila |
+| `POST /plataforma/abertura/pedidos/{id}/aprovar`, `.../recusar` | Aprovar devolve um convite de um uso, para mandar a quem pediu. O contato de quem foi recusado sai da lista |
+| `POST /plataforma/clinicas/{id}/teste` `{versao, faz, dias?, aviso?}` | `faz`: `estender` (também devolve quem ficou só leitura), `avisei`, `cliente` ou `leitura`. O fim do prazo não muda nada sozinho: quem passa para só leitura é uma pessoa daqui, só em clínica que nasceu em teste, com o prazo vencido e o aviso dado há três dias ou mais. 409 `sem_teste`, `teste_sem_aviso`, `versao_antiga`. Em só leitura, levar os dados embora continua funcionando |
 
 ### Papéis da equipe
 Todos veem tudo, porque aqui não há dado de paciente. Mudar depende do papel, e o servidor responde 403 `sem_acesso` a quem não pode.

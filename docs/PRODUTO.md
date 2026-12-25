@@ -86,6 +86,14 @@ Todo documento sai do servidor em PDF, igual na tela, no e-mail, na impressora e
 
 De 0 a 10 e uma frase, pelo link, depois do atendimento. Uma vez por visita, no máximo uma por mês. Nota até 6 vira tarefa para a gerência no mesmo dia. O profissional vê a própria nota; comentário só com quem tem permissão. Nunca escolher quem recebe o convite pela nota esperada.
 
+## Abrir a clínica sozinho
+O convite leva a pessoa a `abrir.<domínio>`: profissão, nome e endereço da clínica, quem atende, senha e PIN, em menos de três minutos, no celular ou no computador. A gota vira a peça da profissão escolhida, e no fim a pessoa já está dentro, sem entrar de novo.
+- **Horários numa frase:** "Atendo segunda a sexta, das 08:00 às 18:00, com almoço das 12:00 às 13:00." Cada palavra se troca com um toque, e a semana se monta ao lado. Os preços falam do mesmo jeito.
+- **Teste:** uma linha no menu diz quantos dias faltam. Quando acaba, nada para sozinho e nenhum dado fica preso: quem decide é uma pessoa da Silvea, depois de avisar, e levar tudo embora continua funcionando.
+- **Telas vazias que ensinam:** Hoje, Agenda, Pacientes, Atendimento, Caixa, Relatórios, Direção, Estoque, Orçamentos, Documentos e Retorno mostram um desenho vivo do que vão ser e um botão que dá o primeiro passo. Ver com exemplo escreve nomes inventados só no desenho, nunca nos números da clínica.
+
+Quanto devolve: a clínica que decidiu à noite começa à noite, sem reunião marcada nem ninguém digitando por ela.
+
 ## Trazer a clínica para dentro
 
 Importar pacientes, agenda e procedimentos de planilha, com prévia, duplicados à vista e **desfazer a importação inteira**. Levar tudo embora quando quiser, em arquivo aberto.
@@ -174,6 +182,7 @@ Chaves com alcance e prazo, API aberta (`INTEGRAR.md`), avisos assinados para ou
 ## Painel da Silvea
 Para quem vende e cuida do sistema, em `painel.<domínio>`, com segundo fator obrigatório. Não enxerga paciente, prontuário nem agenda.
 - **Clínicas:** quem precisa de alguém vem primeiro. A ficha junta uso dos últimos 14 dias, contato, plano, valor combinado, recursos, anotações e tudo o que já foi feito.
+- **Abertura:** o convite com plano, dias de teste, área e prazo, pronto para o WhatsApp. O caminho de quem abriu mostra onde cada um parou, da profissão à primeira consulta, sem dado de paciente. A porta para quem não tem convite nasce fechada, e só o dono mexe nela: por pedido, com fila para aprovar, ou aberta. Quem está em teste aparece pelo que falta, com o botão de avisar, estender ou virar cliente.
 - **Recursos:** cada recurso mostra uma gota por clínica: cheia usa, vazia pode e não usa, traço está fora. Dá para liberar em todas, aos poucos ou parar com motivo, e antes de confirmar aparece quem ganha e quem perde. Numa clínica só, dá para dar, tirar ou emprestar até um dia.
 - **Pedido:** a gerência toca em Quero usar no que o plano não leva, e o pedido chega aqui com um botão que libera 14 dias.
 - **Cobrança:** quem pagou, quem venceu e quanto entrou, com o lembrete pronto para o WhatsApp. Quem diz que recebeu é uma pessoa.

@@ -36,6 +36,12 @@ const ASSUNTOS: [(&str, &[&str]); 7] = [
         "clientes",
         &[
             "criou_clinica",
+            "abriu_clinica",
+            "criou_convite",
+            "cortou_convite",
+            "aprovou_pedido",
+            "recusou_pedido",
+            "mudou_teste",
             "trocou_senha_inicial",
             "mudou_contrato",
             "mudou_areas",
@@ -49,7 +55,7 @@ const ASSUNTOS: [(&str, &[&str]); 7] = [
             "mudou_limites_da_clinica",
         ],
     ),
-    ("recursos", &["mudou_recurso", "mudou_recurso_da_clinica"]),
+    ("recursos", &["mudou_recurso", "mudou_recurso_da_clinica", "mudou_porta"]),
     (
         "cobranca",
         &[

@@ -5,7 +5,7 @@ use nucleo::{
     App, Cargo, Erro, Permissao, Resposta, Sessao, auditoria,
     erro::{Caminho, Corpo},
     eventos::publica,
-    senha,
+    senha::{self, exige_forte},
     sessao::{Quem, resume},
 };
 use serde::Deserialize;
@@ -16,8 +16,7 @@ use crate::{
     fator::esquece_erros,
 };
 
-pub const SENHA_MAX: usize = 200;
-const SENHA_MIN: usize = 10;
+pub use senha::SENHA_MAX;
 /// Erros seguidos até prender, e por quanto tempo.
 const ERROS: i16 = 5;
 const PRESA_SEG: i32 = 60;
@@ -110,22 +109,6 @@ pub async fn exige_senha(app: &App, s: &Sessao, senha: String) -> Resposta<Strin
     Ok(p.senha_hash)
 }
 
-/// # Errors
-/// `senha_fraca` quando é curta, longa demais ou igual ao e-mail.
-pub fn exige_forte(senha: &str, email: &str) -> Resposta<()> {
-    let n = senha.chars().count();
-    if n < SENHA_MIN || senha.len() > SENHA_MAX {
-        return Err(Erro::invalido(
-            "senha_fraca",
-            format!("Use uma senha com pelo menos {SENHA_MIN} letras."),
-        ));
-    }
-    if senha.eq_ignore_ascii_case(email) || senha.chars().all(|c| senha.starts_with(c)) {
-        return Err(Erro::invalido("senha_fraca", "Esta senha é fácil demais. Tente uma frase curta."));
-    }
-    Ok(())
-}
-
 #[derive(Deserialize)]
 pub struct NovoPin {
     senha: String,
@@ -135,9 +118,7 @@ pub struct NovoPin {
 }
 
 pub async fn pin(State(app): State<App>, Quem(s): Quem, Corpo(c): Corpo<NovoPin>) -> Resposta<StatusCode> {
-    if !(4..=6).contains(&c.pin.len()) || !c.pin.bytes().all(|b| b.is_ascii_digit()) {
-        return Err(Erro::invalido("pin_invalido", "O PIN tem de 4 a 6 números."));
-    }
+    senha::exige_pin_novo(&c.pin)?;
     let atual = exige_senha(&app, &s, c.senha).await?;
     let levado = match &c.pin_antigo {
         Some(antigo) => {
@@ -297,17 +278,4 @@ pub async fn da_provisoria(
     tx.commit().await?;
     app.esquece_pessoa(s.clinica.id, id).await;
     Ok(StatusCode::NO_CONTENT)
-}
-
-#[cfg(test)]
-mod testes {
-    use super::*;
-
-    #[test]
-    fn senha_facil_nao_passa() {
-        assert!(exige_forte("curta", "a@b").is_err());
-        assert!(exige_forte("aaaaaaaaaaaa", "a@b").is_err());
-        assert!(exige_forte("Pessoa@lumiar.exemplo", "pessoa@lumiar.exemplo").is_err());
-        assert!(exige_forte("café com pão", "a@b").is_ok());
-    }
 }

@@ -292,6 +292,8 @@ A história é a prova na fiscalização. Leitura de temperatura e lote reprovad
 | `POST /mural/{id}/lido` | Só marca que a pessoa leu. |
 | `POST /regras/testar` | Só simula, não grava nada. |
 | `POST /entrar` | Entrar não muda nada da clínica. |
+| `POST /entrar/chegada` | Entrar não muda nada da clínica. O bilhete vale uma vez. |
+| `POST /teste/visto` | Só guarda que a gerência viu o prazo do teste. |
 | `POST /sair` | Para voltar, entre de novo. |
 | `PUT /eu/pin` | Segredo não se guarda para voltar. Troque de novo. |
 | `PUT /eu/senha` | Segredo não se guarda para voltar. Troque de novo. |
@@ -352,6 +354,17 @@ A história é a prova na fiscalização. Leitura de temperatura e lote reprovad
 | `PUT /plataforma/provedores/{id}` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo. A senha apagada se cola outra vez. Fica no histórico de lá. |
 | `POST /plataforma/ligacoes/{id}/parar` | É do painel da Silvea, fora de qualquer clínica. Voltar é a volta, e a fila anda de onde parou. Fica no histórico de lá. |
 | `POST /plataforma/ligacoes/{id}/voltar` | É do painel da Silvea, fora de qualquer clínica. Parar é a volta. Fica no histórico de lá. |
+| `PUT /plataforma/abertura/porta` | É do painel da Silvea, fora de qualquer clínica. A própria tela fecha e abre de novo, e fica no histórico de lá. |
+| `POST /plataforma/abertura/convites` | É do painel da Silvea, fora de qualquer clínica. Cortar o convite é a volta. Fica no histórico de lá. |
+| `DELETE /plataforma/abertura/convites/{id}` | É do painel da Silvea, fora de qualquer clínica. Cortado não volta: cria outro. A clínica que já nasceu dele continua. |
+| `POST /plataforma/abertura/pedidos/{id}/aprovar` | É do painel da Silvea, fora de qualquer clínica. Vira um convite, e cortar o convite é a volta. |
+| `POST /plataforma/abertura/pedidos/{id}/recusar` | É do painel da Silvea, fora de qualquer clínica. A pessoa pede de novo, ou recebe um convite. Fica no histórico de lá. |
+| `POST /plataforma/clinicas/{id}/teste` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo: estender o prazo devolve a clínica que ficou só leitura. Fica no histórico de lá. |
+| `POST /abertura/comeco` | Abrir o link só conta a visita. Não há clínica ainda. |
+| `POST /abertura/passo` | Só diz em que passo a pessoa está. Não há clínica ainda. |
+| `POST /abertura/endereco` | Só confere se o endereço está livre. Não guarda nada. |
+| `POST /abertura/criar` | A clínica nasce. O painel suspende ou encerra, e o histórico dela começa ali. |
+| `POST /abertura/pedido` | Só avisa a Silvea. Recusar tira da fila. |
 | `POST /ajuda` | A Silvea já recebeu. Quem abriu marca como resolvido. |
 | `POST /ajuda/{id}/mensagens` | A Silvea já leu. Errou, escreve outra. |
 | `POST /ajuda/{id}/resolvido` | Escrever de novo abre outra vez. |

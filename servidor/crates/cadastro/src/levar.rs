@@ -45,6 +45,8 @@ pub const VAI: &[(&str, P)] = &[
     ("arcadas", P::VerProntuario),
     ("avaliacoes", P::VerProntuario),
     ("clinica_areas", P::VerAgenda),
+    // O que a gerência aceitou ao abrir a clínica, com a versão e a hora.
+    ("aceites", P::VerAgenda),
     // Sai cifrada, e o LEIA-ME avisa: só o autor abre, dentro do sistema.
     ("sigilosas", P::VerProntuario),
     ("relacoes", P::VerProntuario),
@@ -169,6 +171,7 @@ pub const VAI: &[(&str, P)] = &[
 
 /// O que nunca sai, e por quê. Vai escrito no LEIA-ME.
 pub const FICA: &[(&str, &str)] = &[
+    ("abertura_visitas", "o caminho de quem abriu a clínica: é da Silvea, e não diz quem"),
     ("ajuda_chamados", "conversa da equipe com a Silvea: está na tela de ajuda"),
     ("ajuda_mensagens", "conversa da equipe com a Silvea: está na tela de ajuda"),
     ("ajustes", "configuração do sistema"),
@@ -179,6 +182,7 @@ pub const FICA: &[(&str, &str)] = &[
     ),
     ("aparelhos_confiaveis", "segurança do acesso"),
     ("canais", "conversa interna da equipe"),
+    ("chegada_passes", "segurança do acesso"),
     ("canal_pessoas", "conversa interna da equipe"),
     ("certificados", "certificado digital: a chave só abre com o PIN do dono"),
     ("comunicados", "recado da Silvea na tela"),

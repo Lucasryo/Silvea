@@ -24,6 +24,35 @@ fn argon() -> Resposta<Argon2<'static>> {
     Ok(Argon2::new(Algorithm::Argon2id, Version::V0x13, p))
 }
 
+pub const SENHA_MAX: usize = 200;
+const SENHA_MIN: usize = 10;
+
+/// # Errors
+/// `senha_fraca` quando é curta, longa demais ou igual ao e-mail.
+pub fn exige_forte(senha: &str, email: &str) -> Resposta<()> {
+    let n = senha.chars().count();
+    if n < SENHA_MIN || senha.len() > SENHA_MAX {
+        return Err(Erro::invalido(
+            "senha_fraca",
+            format!("Use uma senha com pelo menos {SENHA_MIN} letras."),
+        ));
+    }
+    if senha.eq_ignore_ascii_case(email) || senha.chars().all(|c| senha.starts_with(c)) {
+        return Err(Erro::invalido("senha_fraca", "Esta senha é fácil demais. Tente uma frase curta."));
+    }
+    Ok(())
+}
+
+/// # Errors
+/// `pin_invalido` quando não são de 4 a 6 números.
+pub fn exige_pin_novo(pin: &str) -> Resposta<()> {
+    if (4..=6).contains(&pin.len()) && pin.bytes().all(|b| b.is_ascii_digit()) {
+        Ok(())
+    } else {
+        Err(Erro::invalido("pin_invalido", "O PIN tem de 4 a 6 números."))
+    }
+}
+
 /// Quanto a fila de entrar pode demorar para esvaziar. Passou disso, melhor pedir que volte do que segurar.
 const FILA_SEGUNDOS: u64 = 10;
 
@@ -236,5 +265,13 @@ mod testes {
         assert!(confere("uma senha boa".into(), Some(h.clone())).await.unwrap());
         assert!(!confere("outra".into(), Some(h)).await.unwrap());
         assert!(!confere("outra".into(), None).await.unwrap());
+    }
+
+    #[test]
+    fn senha_facil_nao_passa() {
+        assert!(exige_forte("curta", "a@b").is_err());
+        assert!(exige_forte("aaaaaaaaaaaa", "a@b").is_err());
+        assert!(exige_forte("Pessoa@lumiar.exemplo", "pessoa@lumiar.exemplo").is_err());
+        assert!(exige_forte("café com pão", "a@b").is_ok());
     }
 }

@@ -46,7 +46,7 @@ A regra de cima: **limpo primeiro**. Branco, preto e cinza fazem a tela. A cor d
 - Fundo colorido em cartão que não está acontecendo agora.
 - Título com frase de efeito. O título diz o que é ou o que aconteceu.
 - Número grande sozinho. Número vem com a comparação ou com o que fazer.
-- Tela vazia com desenho e parabéns. Diga o que vai aparecer ali e dê a primeira ação.
+- Tela vazia com desenho e parabéns. Diga o que vai aparecer ali e dê a primeira ação. Nas telas principais o desenho é a própria tela, em silhueta e viva (`pecas/Previa.svelte`), nunca enfeite.
 - Cor fixa no componente. Tudo sai das variáveis de `web/src/app.css`.
 
 ## Movimento

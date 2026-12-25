@@ -13,7 +13,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::senha::exige_forte;
+use nucleo::senha::exige_forte;
 
 const COLUNAS: &str = "select id, nome, email, cargo, permissoes_mais as mais, permissoes_menos as menos, ativo, \
      pin_hash is not null as tem_pin, versao, \

@@ -199,7 +199,7 @@ pub fn traduz(e: sqlx::Error) -> Erro {
         Some("clinicas_slug_key") => {
             Erro::conflito("slug_repetido", "Já existe uma clínica com este endereço.")
         }
-        Some("slug_reservado") => {
+        Some("slug_reservado" | "slug_proibido") => {
             Erro::invalido("slug_reservado", "Este endereço é da Silvea. Escolha outro.")
         }
         Some("contratos_telefone_check") => {
@@ -237,7 +237,7 @@ pub fn sorteia() -> Resposta<String> {
     Ok([&l[0..4], &l[4..8], &l[8..12], &l[12..16]].join("-"))
 }
 
-fn confere_slug(s: &str) -> Resposta<()> {
+pub fn confere_slug(s: &str) -> Resposta<()> {
     let serve = (1..=40).contains(&s.len())
         && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
         && !s.starts_with('-')
@@ -341,17 +341,30 @@ pub async fn historia(
     clinica: impl Into<Option<Uuid>>,
     detalhe: Value,
 ) -> Resposta<()> {
+    historia_de(tx, Some(q.id), acao, clinica, detalhe, q.origem.clone(), q.aparelho.clone()).await
+}
+
+/// O mesmo, quando quem fez não é da equipe: a clínica que se abriu sozinha.
+pub async fn historia_de(
+    tx: &mut Tx,
+    quem: Option<Uuid>,
+    acao: &str,
+    clinica: impl Into<Option<Uuid>>,
+    detalhe: Value,
+    origem: Option<String>,
+    aparelho: Option<String>,
+) -> Resposta<()> {
     sqlx::query(
         "insert into plataforma_historico (id, usuario_id, acao, clinica_id, detalhe, origem, aparelho) \
          values ($1, $2, $3, $4, $5, $6, $7)",
     )
     .bind(novo_id())
-    .bind(q.id)
+    .bind(quem)
     .bind(acao)
     .bind(clinica.into())
     .bind(detalhe)
-    .bind(&q.origem)
-    .bind(&q.aparelho)
+    .bind(origem)
+    .bind(aparelho)
     .execute(&mut **tx)
     .await?;
     Ok(())

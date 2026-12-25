@@ -13,10 +13,13 @@ use crate::{App, Erro, Resposta, medidas::Marca};
 
 /// `painel.<base>` é a plataforma. Nenhuma clínica pode ter este endereço, e o banco também recusa.
 pub const PAINEL: &str = "painel";
+/// `abrir.<base>` é onde a clínica nova nasce. Também não é de clínica nenhuma.
+pub const ABRIR: &str = "abrir";
 /// O que a equipe ainda faz com a clínica suspensa, além de ler: entrar, sair, cuidar do próprio acesso e levar os
 /// dados, que são dela, inclusive a pasta do contador. Levar é `POST` só porque pede o PIN.
-const LIVRES: [&str; 8] = [
+const LIVRES: [&str; 9] = [
     "/entrar",
+    "/entrar/chegada",
     "/entrar/ligar",
     "/entrar/codigo",
     "/sair",
@@ -66,6 +69,10 @@ impl FromRequestParts<App> for DoEndereco {
     }
 }
 
+fn da_silvea(slug: &str) -> bool {
+    slug == PAINEL || slug == ABRIR
+}
+
 fn endereco(h: &HeaderMap) -> Option<String> {
     limpo(h.get(header::HOST)?.to_str().ok()?)
 }
@@ -84,10 +91,16 @@ impl App {
         endereco(h).is_some_and(|e| self.slug(&e) == Some(PAINEL))
     }
 
+    /// O pedido veio para `abrir.<base>`, a página de abrir a clínica?
+    #[must_use]
+    pub fn na_abertura(&self, h: &HeaderMap) -> bool {
+        endereco(h).is_some_and(|e| self.slug(&e) == Some(ABRIR))
+    }
+
     /// Alguém atende neste endereço? Quem pergunta é a porta de https, antes de pedir um certificado novo.
     pub async fn atende(&self, onde: &str) -> Resposta<bool> {
         let Some(onde) = limpo(onde) else { return Ok(false) };
-        Ok(self.slug(&onde) == Some(PAINEL) || self.clinica_do_endereco(onde).await?.is_some())
+        Ok(self.slug(&onde).is_some_and(da_silvea) || self.clinica_do_endereco(onde).await?.is_some())
     }
 
     fn slug<'a>(&self, endereco: &'a str) -> Option<&'a str> {
@@ -99,7 +112,7 @@ impl App {
             return Ok(c);
         }
         let slug = self.slug(&endereco);
-        if slug == Some(PAINEL) {
+        if slug.is_some_and(da_silvea) {
             return Ok(None);
         }
         let epoca = self.epoca();

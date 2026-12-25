@@ -1,6 +1,7 @@
 //! O lado do Silvea: quem cria e cuida das clínicas. Vive só em `painel.<base>`, com outra sessão e outro papel no
 //! banco, que não enxerga paciente, prontuário nem agenda.
 
+mod abertura;
 mod afazeres;
 mod ajuda;
 mod alertas;
@@ -12,6 +13,7 @@ mod chaves;
 mod chegada;
 mod clinicas;
 mod cobranca;
+mod convites;
 mod dev;
 mod entrar;
 mod erros;
@@ -23,6 +25,7 @@ mod ligacoes;
 mod limites;
 mod medidas;
 mod pecas;
+mod prazos;
 mod provedores;
 mod quem;
 mod recursos;
@@ -31,6 +34,7 @@ mod saude;
 mod seguranca;
 mod sistema;
 mod situacao;
+mod termos;
 mod tropecos;
 mod uso;
 
@@ -147,6 +151,13 @@ pub fn rotas(app: &App) -> Router<App> {
         .route("/plataforma/financeiro/movimentos", get(financeiro::movimentos))
         .route("/plataforma/gastos", get(financeiro::gastos).post(financeiro::poe_gasto))
         .route("/plataforma/gastos/{id}", patch(financeiro::muda_gasto).delete(financeiro::tira_gasto))
+        .route("/plataforma/abertura", get(convites::tudo))
+        .route("/plataforma/abertura/porta", put(convites::muda_porta))
+        .route("/plataforma/abertura/convites", post(convites::cria))
+        .route("/plataforma/abertura/convites/{id}", delete(convites::corta))
+        .route("/plataforma/abertura/pedidos/{id}/aprovar", post(convites::aprova))
+        .route("/plataforma/abertura/pedidos/{id}/recusar", post(convites::recusa))
+        .route("/plataforma/clinicas/{id}/teste", post(prazos::muda))
         .route("/plataforma/implantacao", get(chegada::implantacao))
         .route("/plataforma/implantacao/{clinica}", patch(chegada::muda))
         .route("/plataforma/chamados", get(chamados::lista))
@@ -205,6 +216,18 @@ pub fn rotas(app: &App) -> Router<App> {
         .with_state(casa)
 }
 
+/// O que responde em `abrir.<base>`, sem sessão. Grupo de conexões próprio: gente de fora não ocupa o do painel.
+pub fn rotas_da_abertura(app: &App) -> Router<App> {
+    Router::new()
+        .route("/abertura/comeco", post(abertura::comeco))
+        .route("/abertura/termos", get(abertura::le_termos))
+        .route("/abertura/passo", post(abertura::passo))
+        .route("/abertura/endereco", post(abertura::endereco))
+        .route("/abertura/criar", post(abertura::criar))
+        .route("/abertura/pedido", post(abertura::pede))
+        .with_state(Casa::nova(app))
+}
+
 /// O que fica no endereço da clínica: a tela dela conta que quebrou, e a equipe dela pede ajuda.
 pub fn rota_do_tropeco() -> Router<App> {
     Router::new()
@@ -221,8 +244,14 @@ pub fn rota_publica(app: &App) -> Router<App> {
     Router::new().route("/situacao", get(situacao::pagina)).with_state(p)
 }
 
-/// Vai em volta de toda a API. No endereço `painel` só existe a plataforma; nos outros, ela não existe.
+/// Vai em volta de toda a API. No endereço `painel` só existe a plataforma, em `abrir` só a abertura, e nos outros
+/// nenhuma das duas existe.
 pub async fn separa(State(app): State<App>, p: Request, segue: Next) -> Response {
-    let daqui = p.uri().path().starts_with("/plataforma/");
-    if app.no_painel(p.headers()) == daqui { segue.run(p).await } else { Erro::NaoEncontrado.into_response() }
+    let da_plataforma = p.uri().path().starts_with("/plataforma/");
+    let da_abertura = p.uri().path().starts_with("/abertura/");
+    if app.no_painel(p.headers()) == da_plataforma && app.na_abertura(p.headers()) == da_abertura {
+        segue.run(p).await
+    } else {
+        Erro::NaoEncontrado.into_response()
+    }
 }

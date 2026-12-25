@@ -85,6 +85,38 @@ pub async fn entrar(
     Ok((StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie(&app, &token, HORAS * 3600)?)]).into_response())
 }
 
+#[derive(Deserialize)]
+pub struct Chegada {
+    passe: String,
+}
+
+/// `POST /entrar/chegada`: quem acabou de abrir a clínica em `abrir.<base>` entra nela sem digitar tudo de novo. O
+/// bilhete vale uma vez e dez minutos, e só existe até a primeira entrada.
+pub async fn chegada(
+    State(app): State<App>,
+    DoEndereco(c): DoEndereco,
+    h: HeaderMap,
+    Corpo(e): Corpo<Chegada>,
+) -> Resposta<Response> {
+    exige_marca(&Method::POST, &h)?;
+    let vencido =
+        || Erro::invalido("passe_vencido", "Passou do tempo. Entre com o seu e-mail e a sua senha.");
+    let mut tx = app.tx_da_clinica(c.id).await?;
+    let quem: Option<(Uuid, String)> = sqlx::query_as(
+        "with p as (delete from chegada_passes where resumo = $1 returning usuario_id, expira_em) \
+         select u.id, u.senha_hash from p join usuarios u on u.id = p.usuario_id and u.ativo where p.expira_em > now()",
+    )
+    .bind(resume(&e.passe).as_slice())
+    .fetch_optional(&mut *tx)
+    .await?;
+    let (usuario, senha_hash) = quem.ok_or_else(vencido)?;
+    let token = abre_sessao(&mut tx, &c, usuario, &resume(&senha_hash), agente(&h), None)
+        .await?
+        .ok_or_else(vencido)?;
+    tx.commit().await?;
+    Ok((StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie(&app, &token, HORAS * 3600)?)]).into_response())
+}
+
 fn agente(h: &HeaderMap) -> Option<String> {
     h.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).map(|v| v.chars().take(200).collect())
 }
@@ -372,6 +404,7 @@ pub async fn eu(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> 
     .bind(s.profissional)
     .fetch_one(&mut *tx)
     .await?;
+    let teste = crate::teste::prazo(&mut tx, &s).await?;
     tx.commit().await?;
     let mut usuario = json!(quem(&s));
     usuario["tem_pin"] = e.tem_pin.into();
@@ -388,6 +421,8 @@ pub async fn eu(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> 
         "area": area.id,
         "areas": da_casa,
         "jeito": e.jeito,
+        // Só para quem cuida do sistema, e só enquanto a clínica está em teste.
+        "teste": teste,
     })))
 }
 
