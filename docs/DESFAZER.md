@@ -465,6 +465,7 @@ Imagem que chegou não se apaga nem se troca. O que volta é de quem ela é, o q
 | `PUT /visitas-tecnicas/{id}` | Rascunho: a volta é na própria tela, antes de fechar. |
 | `POST /doses` | Só faz a conta. Nada fica gravado. |
 | `POST /fichas/{id}/conta` | Só faz a conta na tela. Nada é gravado. |
+| `POST /pacientes/{id}/calculos` | Só refaz as contas na tela. Nada é gravado. |
 | `POST /aplicacoes/{id}/repetir` | Só monta o rascunho na tela. Nada é gravado. |
 | `PUT /ligacoes/{id}` | Troque de novo ou desligue na própria tela. |
 | `POST /ligacoes/{id}/testar` | Só prova. Não muda nada. |

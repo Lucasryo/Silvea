@@ -164,6 +164,7 @@ fn da_sessao(l: &Linha, _: &Nomes) -> Option<String> {
 const ROTAS: &[(&str, &str, Rota)] = &[
     ("PUT", "/profissionais/{id}/area", Passo(&["profissional.mudou_area"])),
     ("POST", "/fichas/{id}/conta", Sem("Só faz a conta na tela. Nada é gravado.")),
+    ("POST", "/pacientes/{id}/calculos", Sem("Só refaz as contas na tela. Nada é gravado.")),
     ("POST", "/pacientes/{id}/avaliacoes", Passo(&["paciente.fez_avaliacao"])),
     ("PATCH", "/avaliacoes/{id}", Passo(&["paciente.mudou_avaliacao"])),
     ("DELETE", "/avaliacoes/{id}", Passo(&["paciente.apagou_avaliacao"])),
