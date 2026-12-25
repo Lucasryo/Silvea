@@ -147,6 +147,7 @@ pub const VAI: &[(&str, P)] = &[
     ("receitas", P::VerProntuario),
     ("regra_versoes", P::VerFinanceiro),
     ("regras", P::VerFinanceiro),
+    ("rotina_feitos", P::VerFichaPaciente),
     ("repasse_ajustes", P::VerFinanceiro),
     ("repasse_fechamentos", P::VerFinanceiro),
     ("repasse_linhas", P::VerFinanceiro),

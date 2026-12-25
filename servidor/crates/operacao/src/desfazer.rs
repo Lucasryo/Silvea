@@ -49,6 +49,8 @@ const ACOES: &[Acao] = &[
     Acao::nova("regra", "mudou", "Regra mudada", Leve, CONFIGURA)
         .fica(&["O que a regra já fez até agora não volta."]),
     Acao::nova("regra", "mudou_a_ordem", "Ordem das regras", Leve, CONFIGURA),
+    Acao::nova("regra", "desfez_rotina", "O que uma rotina fez, desfeito", Leve, CONFIGURA)
+        .fica(&["Volta para a fila só o que ainda está com a clínica."]),
     Acao::nova("mensagem", "criou", "Mensagem criada", Leve, MANDA),
     Acao::nova("mensagem", "aprovou", "Mensagem aprovada", Leve, MANDA),
     Acao::nova("mensagem", "mandou_por_fora", "Mensagem marcada como enviada", Leve, MANDA)
@@ -128,6 +130,7 @@ const TABELAS: &[Tabela] = &[
         ],
     )
     .frase(da_regra),
+    Tabela::nova("rotina_feitos", "o que a rotina fez", &[]).frase(calada),
 ];
 
 fn diz(v: Option<&Value>) -> &str {
@@ -171,6 +174,9 @@ fn da_tarefa(l: &Linha, _: &Nomes) -> Option<String> {
     let texto = diz(if l.sumiu { l.antes.get("texto") } else { l.v("texto") }).to_owned();
     if l.nasceu {
         return Some(format!("A tarefa \"{texto}\" some da lista."));
+    }
+    if l.sumiu {
+        return Some(format!("A tarefa \"{texto}\" volta para a lista."));
     }
     if l.mudou("para") {
         return Some(format!("A tarefa \"{texto}\" volta para quem estava com ela."));
@@ -288,6 +294,9 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("POST", "/regras", Passo(&["regra.criou"])),
     ("PUT", "/regras/ordem", Passo(&["regra.mudou_a_ordem"])),
     ("POST", "/regras/testar", Sem("Só simula, não grava nada.")),
+    ("POST", "/regras/entender", Sem("Só lê a frase e desenha a regra, não grava nada.")),
+    ("POST", "/regras/provar", Sem("Só faz a conta no passado, não grava nada.")),
+    ("POST", "/regras/feitos/desfazer", Passo(&["regra.desfez_rotina"])),
     ("PATCH", "/regras/{id}", Passo(&["regra.mudou"])),
     ("POST", "/mensagens", Passo(&["mensagem.criou"])),
     ("POST", "/mensagens/{id}/aprovar", Passo(&["mensagem.aprovou"])),
@@ -356,6 +365,10 @@ fn socorre<'a>(_: &'a mut Tx, _: &'a Sessao, p: &'a Plano, r: &'a Recusa) -> Fut
             _ if r.tabela.as_deref().is_some_and(|t| matches!(t, "canais" | "recados")) => Some(Barra::nova(
                 "Já há conversa neste canal, e ela não pode sumir. Tire as pessoas dele.",
                 Some(NoLugar::novo("Mudar o canal", "abrir_canal", p.passos.first().and_then(|p| p.alvo_id))),
+            )),
+            _ if p.tem("regra", "criou") => Some(Barra::nova(
+                "Esta rotina já agiu, e a história dela não some. Desligue.",
+                Some(NoLugar::novo("Desligar a rotina", "ver_regras", None)),
             )),
             _ if r.tabela.as_deref().is_some_and(|t| t.starts_with("estoque")) => Some(Barra::nova(
                 "Este item já teve movimento, e a história dele não some. Tire de uso.",

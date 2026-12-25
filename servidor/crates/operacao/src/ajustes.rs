@@ -10,6 +10,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::FromRow;
 
+use crate::rotinas;
+
 #[derive(Clone, Copy, Serialize)]
 #[serde(tag = "tipo", rename_all = "snake_case")]
 enum Aceita {
@@ -79,6 +81,10 @@ const AJUSTES: &[Ajuste] = &[
     a("receita_vias_controle", "Vias da receita de controle especial, no papel. Confira com seu farmacêutico", Numero { min: 1, max: 2, passo: 1, padrao: 2 }, true),
     // Quem obedece é o banco, em `hora_de_mandar`: a mensagem aprovada espera a hora. O de baixo sai no link do paciente.
     a("horario_mensagens", "Horário para mandar mensagem", Opcao { opcoes: &["8a18", "8a20"], padrao: "8a18" }, true),
+    // Os freios das rotinas. A conta soma tudo o que a pessoa recebeu, não só de uma regra.
+    a(rotinas::SEMANA, "Mensagens por pessoa em sete dias", Numero { min: 1, max: 7, passo: 1, padrao: rotinas::SEMANA_PADRAO }, true),
+    a(rotinas::DIA, "Mensagens das rotinas por dia, na clínica inteira", Numero { min: 10, max: 500, passo: 10, padrao: rotinas::DIA_PADRAO }, true),
+    a(rotinas::PARADAS, "Rotinas andando ou paradas", Opcao { opcoes: &["andando", "paradas"], padrao: "andando" }, true),
     a("encarregado_dados", "Quem cuida dos dados pessoais", Texto { maximo: 120 }, true),
 ];
 
@@ -144,6 +150,15 @@ pub async fn muda(
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(Erro::VersaoAntiga)?;
+    // Parar tudo segura também o que as rotinas já tinham aprovado e ainda não saiu: volta a esperar alguém.
+    if x.chave == rotinas::PARADAS && l.valor == "paradas" {
+        sqlx::query(
+            "update mensagens m set situacao = 'pronta', versao = m.versao + 1 where m.situacao = 'aprovada' and m.aprovada_por is null \
+             and exists (select 1 from rotina_feitos f where f.mensagem_id = m.id)",
+        )
+        .execute(&mut *tx)
+        .await?;
+    }
     tx.commit().await?;
     Ok(Json(mostra(x, Some(&l))))
 }

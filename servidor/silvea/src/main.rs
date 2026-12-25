@@ -112,6 +112,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     tokio::spawn(ia::limpa_conversas(app.clone()));
     tokio::spawn(plataforma::bate_sempre(app.clone()));
     let (para, parou) = watch::channel(false);
+    let rotinas = tokio::spawn(operacao::roda_rotinas(app.clone(), parou.clone()));
     let avisos = tokio::spawn(ligacoes::trabalha(app.clone(), parou));
 
     // Resposta curta sai na hora, sem esperar encher um pacote.
@@ -126,6 +127,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     axum::serve(porta, servico).with_graceful_shutdown(ate_parar(app.clone(), para)).await?;
     // O aviso que já saiu termina de anotar a resposta. Os 10 segundos de `ate_parar` valem para ele também.
     let _ = avisos.await;
+    let _ = rotinas.await;
     let _ = plataforma::bate_ja(&app).await;
     app.banco.close().await;
     Ok(())

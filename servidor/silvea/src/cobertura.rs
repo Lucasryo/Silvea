@@ -53,6 +53,7 @@ const FORA_DO_DIARIO: &[(&str, &str)] = &[
     ("contatos", "volta na própria ficha"),
     ("origem_gastos", "muda de novo quando quiser"),
     ("origens", "muda de novo quando quiser"),
+    ("rotina_vez", "de quem é a vez no relógio das rotinas"),
     ("telas_sala", "liga e desliga na própria lista"),
     ("arcada_versoes", "é a própria história da arcada"),
     ("relacoes_versoes", "é a própria história do mapa, feita pelo banco"),

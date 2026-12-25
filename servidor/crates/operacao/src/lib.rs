@@ -13,6 +13,7 @@ mod passagem;
 mod previsao;
 mod recados;
 mod regras;
+mod rotinas;
 mod tarefas;
 mod tipos;
 
@@ -23,6 +24,7 @@ use axum::{
 use nucleo::App;
 
 pub use desfazer::area;
+pub use rotinas::relogio::{passa as passa_rotinas, roda_sempre as roda_rotinas};
 
 pub fn rotas() -> Router<App> {
     Router::new()
@@ -54,6 +56,10 @@ pub fn rotas() -> Router<App> {
         .route("/regras", get(regras::lista).post(regras::cria))
         .route("/regras/ordem", put(regras::ordem))
         .route("/regras/testar", post(regras::testa))
+        .route("/regras/entender", post(rotinas::entende::entende))
+        .route("/regras/provar", post(rotinas::prova::prova))
+        .route("/regras/feitos", get(rotinas::feitos::lista))
+        .route("/regras/feitos/desfazer", post(rotinas::feitos::desfaz))
         .route("/regras/{id}", patch(regras::muda))
         .route("/mensagens", get(mensagens::lista).post(mensagens::cria))
         .route("/mensagens/{id}/aprovar", post(mensagens::aprova))
