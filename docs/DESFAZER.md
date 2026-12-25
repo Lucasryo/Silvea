@@ -182,7 +182,7 @@ Nenhum lançamento some. Se o mês de quem atendeu já fechou, o passo não volt
 | Anotar uma sessão do pacote | `pacote_vendido.usou` | Leve | A sessão volta para o saldo | | |
 | Devolver uma sessão ao pacote | `pacote_vendido.devolveu` | Leve | A sessão volta a contar como feita | | |
 | Parar um pacote | `pacote_vendido.parou` | Motivo | O pacote volta a valer, as parcelas voltam a ser esperadas e a devolução sai do caixa | O que já foi devolvido à pessoa | A devolução já foi paga: desfaça o pagamento antes |
-| Levar o extrato ao caixa | `caixa.conciliou` | Forte | O conjunto inteiro: as contas confirmadas ali voltam a previstas, com o valor de antes, e o que nasceu fica cancelado. As linhas voltam a esperar | | Alguém mudou depois um lançamento que nasceu ali: desfaça a mudança antes. Algo foi devolvido depois. Mês fechado |
+| Levar o extrato ao caixa | `caixa.conciliou` | Forte | O conjunto inteiro: as contas confirmadas ali voltam a previstas, com o valor de antes, e o que nasceu fica cancelado. As linhas voltam a esperar | | Alguém mudou depois um lançamento que nasceu ali: desfaça a mudança antes. O depósito já paga atendimentos: desfaça o recebimento antes. Algo foi devolvido depois. Mês fechado |
 | Trazer extrato ou relatório da maquininha | `extrato.trouxe` | Leve | As linhas daquele arquivo saem, e a conta que nasceu com ele também | O que veio repetido em outro arquivo | Uma linha dele já foi para o caixa: desfaça o fechamento antes |
 | Dizer o que é uma linha | `extrato.ensinou` | Leve | A linha, ou todas as iguais, volta a ser pergunta, e a Silvea esquece | | |
 | Pôr no caixa a conta que se repete | `extrato.repete` | Leve | Os vencimentos que nasceram saem do caixa, e a pergunta volta | | Um vencimento já foi pago |
@@ -224,7 +224,7 @@ Nenhum lançamento some. Se o mês de quem atendeu já fechou, o passo não volt
 | Levar visitas à conta do convênio | `convenio.cobrou` | Leve | As linhas saem, e a pergunta volta | | |
 | Convênio não paga este tipo | `tipo.nao_cobra` | Leve | A pergunta volta | | |
 | Guias entregues ao convênio | `convenio.enviou` | Leve | Voltam a esperar envio | O que o convênio já recebeu | |
-| Pagamento do convênio | `convenio.recebeu` | Forte | A entrada sai do caixa, e os atendimentos voltam a esperar | O lançamento, riscado | Mês fechado |
+| Pagamento do convênio | `convenio.recebeu` | Forte | A entrada sai do caixa, e os atendimentos voltam a esperar. A que veio do extrato fica | O lançamento, riscado | Mês fechado |
 | Recusa do convênio | `convenio.negou` | Leve | Os atendimentos voltam para onde estavam, e a recusa sai da fila | | |
 | Passos da recusa | `glosa.corrigiu`, `glosa.recorreu`, `glosa.perdeu`, `glosa.reabriu` | Leve | O passo de antes | A carta que já saiu | |
 | Dinheiro recuperado do convênio | `glosa.recuperou` | Forte | A entrada sai do caixa, e a recusa volta à fila | O lançamento, riscado | Mês fechado |
