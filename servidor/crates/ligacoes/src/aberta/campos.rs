@@ -49,16 +49,26 @@ fn que_e(t: Tipo) -> String {
     }
 }
 
+/// O leitor aceita mais do que o banco lê de volta: `+2026-12-21`, o ano zero.
 pub fn le_dia(t: &str) -> Option<Date> {
-    Date::parse(t, format_description!("[year]-[month]-[day]")).ok()
+    Date::parse(t, format_description!("[year]-[month]-[day]"))
+        .ok()
+        .filter(|d| t.len() == 10 && (1900..=2200).contains(&d.year()))
+}
+
+/// O id fica guardado como veio, e quem lê depois é o banco, que não conhece `urn:uuid:`.
+fn e_id(t: &str) -> bool {
+    matches!(t.len(), 32 | 36) && Uuid::try_parse(t).is_ok()
 }
 
 fn serve(t: Tipo, v: &Value) -> bool {
     match (t, v) {
         (Tipo::Texto(n), Value::String(s)) => s.chars().count() <= n && !s.contains('\0'),
-        (Tipo::Id, Value::String(s)) => Uuid::try_parse(s).is_ok(),
+        (Tipo::Id, Value::String(s)) => e_id(s),
         (Tipo::Dia, Value::String(s)) => le_dia(s).is_some(),
-        (Tipo::Hora, Value::String(s)) => OffsetDateTime::parse(s, &Rfc3339).is_ok(),
+        (Tipo::Hora, Value::String(s)) => {
+            OffsetDateTime::parse(s, &Rfc3339).is_ok_and(|h| (1900..=2200).contains(&h.year()))
+        }
         (Tipo::Inteiro, Value::Number(n)) => n.is_i64(),
         (Tipo::SimNao, Value::Bool(_)) => true,
         (Tipo::Um(l), Value::String(s)) => l.contains(&s.as_str()),
@@ -165,10 +175,15 @@ mod testes {
             json!({ "nome": "Nair Coelho" }),
             json!({ "nome": 1 }),
             json!({ "nome": "Nair", "quando": "2026-12-21" }),
+            json!({ "nome": "Nair", "quando": "9999-12-31T23:59:59-03:00" }),
             json!({ "nome": "Nair", "dentro": {} }),
+            json!({ "nome": "Nair", "dentro": { "id": Uuid::nil().urn().to_string() } }),
             json!({ "nome": "Nair", "dentro": { "id": Uuid::nil(), "x": 1 } }),
         ] {
             assert!(v(ruim.clone()).is_err(), "{ruim}");
+        }
+        for ruim in ["+2026-12-21", "0000-01-01", "2026-2-1", "9999-12-31"] {
+            assert!(le_dia(ruim).is_none(), "{ruim}");
         }
         let e = v(json!({ "nome": "Nair", "penicilina": 1 })).unwrap_err().to_string();
         assert!(!e.contains("penicilina"), "o que veio de fora não volta no erro nem no registro: {e}");
