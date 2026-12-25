@@ -435,6 +435,8 @@ pub fn fez(alvo: &str, acao: &str) -> String {
         (_, "escreveu_ajuda") => "escreveu no pedido de ajuda",
         (_, "resolveu_ajuda") => "marcou o pedido de ajuda como resolvido",
         (_, "voltou_sem_assinar") => "devolveu uma nota sem assinatura para emitir de novo",
+        (_, "desfez_rotina") => "desfez o que uma rotina tinha preparado",
+        (_, "parou_sozinha") => "parou uma rotina que saiu do normal",
         (_, "zerou_fator") => "tirou a segunda chave de alguém",
         _ => {
             let verbo = acao.replace('_', " ");
