@@ -61,7 +61,7 @@
 {/each}
 <form class="outro" onsubmit={cria}>
   <input class="entrada cresce" maxlength="80" aria-label="Outro atendimento" placeholder="Outro atendimento" autocomplete="off" bind:value={nome} oninput={() => (erro = '')} />
-  <input class="entrada valor" inputmode="decimal" aria-label="Preço do outro atendimento" placeholder="Preço" maxlength="14" autocomplete="off" bind:value={preco} oninput={() => (erro = '')} />
+  <input class="entrada quanto" inputmode="decimal" aria-label="Preço do outro atendimento" placeholder="Preço" maxlength="14" autocomplete="off" bind:value={preco} oninput={() => (erro = '')} />
   <button class="bt" disabled={indo || nome.trim().length < 2}>Incluir</button>
 </form>
 {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
@@ -112,7 +112,7 @@
   .outro .cresce {
     min-width: 0;
   }
-  .valor {
+  .quanto {
     width: 96px;
     flex: none;
     text-align: right;
@@ -147,7 +147,7 @@
     margin: 8px 0 0 -13px;
   }
   @media (max-width: 480px) {
-    .valor {
+    .quanto {
       width: 78px;
     }
   }

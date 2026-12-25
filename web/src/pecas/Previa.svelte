@@ -28,9 +28,9 @@
 {#snippet papel(x: number, y: number, w: number, h: number)}<rect {x} {y} width={w} height={h} rx="7" class="papel" />{/snippet}
 
 {#snippet agenda()}
-  {#each [0, 1, 2, 3] as i (i)}{@render t(14, 45 + i * 40, 22, HORAS[i]!)}<path class="linha" d="M46 {42 + i * 40}H352" />{/each}
-  {#each [0, 1, 2] as c (c)}{@render t(56 + c * 102, 24, 46, ['Marina', 'Davi', 'Paula'][c]!, true)}<rect x={50 + c * 102} y="32" width="28" height="3" rx="1.5" fill="var(--pasta-{c + 1})" />{/each}
-  {#each [[0, 46, 34, 1], [1, 86, 52, 2], [2, 46, 52, 3], [0, 126, 34, 3], [2, 126, 34, 0]] as [c, y, h, g], i (i)}<g class="entra" style:--i={i}>{@render papel(50 + c! * 102, y!, 96, h!)}<rect x={50 + c! * 102} y={y! + 5} width="3" height={h! - 10} rx="1.5" fill="var(--pasta-{c! + 1})" />{@render t(60 + c! * 102, y! + 20, 50, curto(g!), true)}</g>{/each}
+  {#each [0, 1, 2, 3] as i (i)}{@render t(14, 45 + i * 40, 22, HORAS[i]!)}<path class="linha" d="M50 {42 + i * 40}H352" />{/each}
+  {#each [0, 1, 2] as c (c)}{@render t(56 + c * 102, 24, 46, (pal.sozinho ? ['Segunda', 'Terça', 'Quarta'] : ['Marina', 'Davi', 'Paula'])[c]!, true)}<rect x={50 + c * 102} y="32" width="28" height="3" rx="1.5" fill="var(--pasta-{c + 1})" />{/each}
+  {#each [[0, 46, 34, 1], [1, 86, 52, 2], [2, 46, 52, 3], [0, 126, 34, 3], [2, 126, 34, 0], [1, 146, 42, 1]] as [c, y, h, g], i (i)}<g class="entra" style:--i={i}>{@render papel(50 + c! * 102, y!, 96, h!)}<rect x={50 + c! * 102} y={y! + 5} width="3" height={h! - 10} rx="1.5" fill="var(--pasta-{c! + 1})" />{@render t(60 + c! * 102, y! + 20, 50, curto(g!), true)}</g>{/each}
   <g class="cai"><rect x="152" y="46" width="96" height="34" rx="7" class="ambar" />{@render t(162, 66, 44, curto(0), true)}</g>
 {/snippet}
 
@@ -43,14 +43,14 @@
 
 {#snippet pacientes()}
   {@render t(18, 26, 40, pal.Uns, true)}{@render t(250, 26, 44, 'Próximo')}
-  {#each [1, 2, 3] as g, i (i)}<g class="desce" style:--i={i}><path class="linha" d="M14 {78 + i * 36}H346" /><circle cx="28" cy={60 + i * 36} r="10" class="fio" />{#if exemplo}<text x="28" y={63.5 + i * 36} text-anchor="middle" class="mini">{curto(g)[0]}</text>{/if}{@render t(48, 64 + i * 36, 82, gente[g]!, true)}{@render t(160, 64 + i * 36, 60, pal.bicho ? ['Rita Lemos', 'Caio Brandt', 'Rita Lemos'][i]! : '(11) 90000')}{@render t(250, 64 + i * 36, 52, ['hoje, 10:00', 'terça', 'dia 28'][i]!)}</g>{/each}
+  {#each [1, 2, 3] as g, i (i)}<g class="desce" style:--i={i}><path class="linha" d="M14 {114 + i * 36}H346" /><circle cx="28" cy={96 + i * 36} r="10" class="fio" />{#if exemplo}<text x="28" y={99.5 + i * 36} text-anchor="middle" class="mini">{curto(g)[0]}</text>{/if}{@render t(48, 100 + i * 36, 82, gente[g]!, true)}{@render t(160, 100 + i * 36, 60, pal.bicho ? ['Rita Lemos', 'Caio Brandt', 'Rita Lemos'][i]! : '(11) 90000')}{@render t(250, 100 + i * 36, 52, ['hoje, 10:00', 'terça', 'dia 28'][i]!)}</g>{/each}
   <g class="chega"><rect x="10" y="36" width="340" height="36" rx="8" class="claro" /><circle cx="28" cy="54" r="10" class="ambar" />{#if exemplo}<text x="28" y="57.5" text-anchor="middle" class="mini">{curto(0)[0]}</text>{/if}{@render t(48, 58, 82, gente[0]!, true)}{@render t(160, 58, 60, pal.bicho ? 'Dora Assis' : '(11) 90000')}{@render t(250, 58, 52, 'hoje, 9:00')}</g>
 {/snippet}
 
 {#snippet atendimento()}
   {@render papel(14, 14, 214, 172)}<circle cx="36" cy="36" r="10" class="fio" />{@render t(54, 40, 84, gente[0]!, true)}
   {#each [[180, 0], [164, 1], [186, 2], [112, 3]] as [w, i] (i)}{#if exemplo}<text x="26" y={72 + i! * 22} class="escreve" style:--i={i}>{['Dorme melhor desde a última', `${pal.ato}. Segue o que foi`, 'combinado e volta em trinta', 'dias, ou antes se precisar.'][i!]}</text>{:else}<rect x="26" y={65 + i! * 22} width={w} height="6" rx="3" class="fio escreve" style:--i={i} />{/if}{/each}
-  <rect class="cursor" x="142" y="126" width="2" height="16" rx="1" />
+  <rect class="cursor" x={exemplo ? 154 : 142} y="126" width="2" height="16" rx="1" />
   {#each ['O que mudou', 'Da última vez', 'Combinado'] as q, i (q)}<g class="entra" style:--i={i + 1}>{@render papel(242, 14 + i * 60, 106, 52)}{@render t(254, 34 + i * 60, 54, q, true)}{@render t(254, 52 + i * 60, 78, ['Dorme bem', 'há 30 dias', 'Volta em 30 dias'][i]!)}</g>{/each}
 {/snippet}
 
@@ -87,7 +87,7 @@
   {@render papel(76, 10, 172, 180)}{@render t(94, 36, 86, 'Declaração', true)}
   {#each [136, 128, 140, 84] as w, i (i)}<g class="escreve" style:--i={i}>{@render t(94, 62 + i * 18, w, ['Declaro que', `${gente[0]} esteve`, 'aqui hoje, das 09:00', 'às 09:50.'][i]!)}</g>{/each}
   <path class="linha" d="M94 164H190" /><path class="assina" pathLength="1" d="M100 158C108 134 114 138 112 154C110 166 122 146 128 146C134 146 126 160 134 158C142 156 144 142 150 146C156 150 148 160 160 156C168 153 172 148 184 150" />
-  <g class="entra" style:--i="6"><rect x="206" y="138" width="78" height="26" rx="13" class="ambar" />{@render t(222, 155, 46, 'Assinado', true)}</g>
+  <g class="entra selo" style:--i="6"><rect x="206" y="138" width="78" height="26" rx="13" class="ambar" />{@render t(222, 155, 46, 'Assinado', true)}</g>
 {/snippet}
 
 {#snippet retorno()}
@@ -117,6 +117,11 @@
 </section>
 
 <style>
+  /* Um botão âmbar só: com a prévia na tela, o da faixa espera em branco. */
+  :global(body:has(.previa) .faixa > .bt.tinta) {
+    border-color: var(--linha-forte);
+    background: #fff;
+  }
   .previa {
     container: previa / inline-size;
   }
@@ -237,11 +242,12 @@
   /* Em cima da gota, a silhueta escurece para continuar à vista. */
   .cai rect:not(.ambar),
   .anda rect:not(.ambar),
-  .ambar ~ :is(.risco, .fio) {
+  .selo rect:not(.ambar) {
     fill: rgb(29 22 8 / 0.42);
   }
   .cai text,
-  .anda text {
+  .anda text,
+  .selo text {
     fill: var(--sobre-cor);
   }
   .traco,

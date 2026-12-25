@@ -145,6 +145,7 @@ pub fn fez(alvo: &str, acao: &str) -> String {
         ("serie", "marcou") => "marcou uma série de horários",
         ("serie", "mudou") => "mudou uma série de horários",
         ("ciclo", "imprimiu") => "imprimiu etiquetas de um lote",
+        ("clinica", "abriu") => "abriu a clínica na Silvea",
         ("clinica", "imprimiu") => "imprimiu a pasta da vigilância",
         ("resposta", "recusou") => "recusou a sugestão de uma resposta",
         ("chave", "criou") => "criou uma chave de acesso",

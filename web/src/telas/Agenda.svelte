@@ -195,6 +195,7 @@
         {#each visao.colunas as c, i (c.chave)}<button role="tab" aria-selected={i === visao.coluna} onclick={() => (visao.coluna = i)}><b>{agenda.prof(visao.modo === 'dia' ? c.profissional_id : null)?.curto ?? c.nome}</b><small>{c.sub}</small></button>{/each}
       </div>
     {/if}
+    {#if edita}{#await import('../primeiro/Primeiro.svelte') then { default: Primeiro }}<Primeiro />{/await}{/if}
     <div class="mesa">
     <Grade
       {pondo}

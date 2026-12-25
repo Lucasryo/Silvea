@@ -79,7 +79,7 @@
     padding: 16px 18px 12px;
     border: 1px solid var(--linha);
     border-radius: var(--r-g);
-    background: rgb(255 255 255 / 0.94);
+    background: #fff;
     box-shadow: var(--sombra);
     position: relative;
     transition: transform 520ms var(--curva), box-shadow 520ms var(--curva), border-color 300ms;

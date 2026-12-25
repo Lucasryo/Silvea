@@ -99,6 +99,7 @@
       {/each}
     </div>
 
+    {#if d.grupos.some((g) => g.quantos)}
     <div class="linha larga"><h2>{tipo ? TIPOS[tipo].t : 'Todo mundo que voltou'}{dia === null ? '' : `, dia ${dia + 1}`}</h2>{#if tipo}<button class="bt" onclick={() => rota.vai(TIPOS[tipo!].vai)}>{TIPOS[tipo].botao}</button>{/if}</div>
     {#if lista.length}
       <table class="tabela">
@@ -114,6 +115,7 @@
       </table>
       {#if lista.length > mostra}<button class="bt todo" onclick={() => (mostra += 40)}>Mostrar mais {Math.min(40, lista.length - mostra)}</button>{/if}
     {:else}<p class="apoio nada">{tipo ? TIPOS[tipo].vazio : 'Quando alguém da espera ocupar uma vaga, ou um orçamento parado fechar, aparece aqui.'}</p>{/if}
+    {/if}
     <p class="miudo"> Conta só quem veio ou fechou, uma vez por consulta. Parte dessas pessoas talvez viesse sozinha: isto mostra o que aconteceu depois que a equipe agiu.{d.cortada ? ' A lista mostra os 300 mais recentes; os totais contam todos.' : ''}</p>
   {/if}
 </div>
