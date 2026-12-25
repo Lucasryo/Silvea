@@ -1,0 +1,68 @@
+name: Ponte
+
+# O programa que liga os aparelhos do consultório: confere, testa com um aparelho e um PACS de verdade (dcmtk) e monta
+# para Windows.
+on:
+  pull_request:
+    paths: &onde [aplicativo/ponte/**, web/src/app.css, web/src/fontes/**, web/public/gota.svg, .github/workflows/ponte.yml]
+  push:
+    branches: [main, "claude/**"]
+    paths: *onde
+
+concurrency:
+  group: ponte-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  linux:
+    name: Confere e testa
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults: { run: { working-directory: aplicativo/ponte } }
+    steps:
+      - &baixa
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: rustup toolchain install
+      - run: cargo fmt --check
+      - &guardado
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with: { workspaces: aplicativo/ponte }
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends dcmtk
+      - run: cargo test --locked --no-fail-fast
+      - name: O serviço do Linux passa na conferência do próprio systemd
+        run: |
+          sudo install target/debug/ponte /usr/local/bin/ponte
+          ponte instalar --mostrar | sed '1,/^$/d' > silvea-ponte.service
+          systemd-analyze verify ./silvea-ponte.service
+      - name: Dependência com falha conhecida
+        uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+        with: { tool: cargo-audit@0.22.2 }
+      - run: cargo audit --deny warnings
+
+  windows:
+    name: Monta para Windows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults: { run: { working-directory: aplicativo/ponte } }
+    steps:
+      - *baixa
+      - run: rustup toolchain install
+      - *guardado
+      - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends gcc-mingw-w64-x86-64
+      - run: cargo clippy --target x86_64-pc-windows-gnu --locked -- -D warnings
+      - run: cargo build --release --target x86_64-pc-windows-gnu --locked
+      # Sem assinatura: serve para testar, não para entregar. Ver docs/PONTE.md.
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ponte-windows
+          path: aplicativo/ponte/target/x86_64-pc-windows-gnu/release/ponte.exe
+          retention-days: 14
