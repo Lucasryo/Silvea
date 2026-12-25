@@ -7,6 +7,7 @@
   import { app } from './nucleo/app.svelte';
   import { conversas } from './nucleo/conversas.svelte';
   import { pedidos } from './nucleo/pedidos.svelte';
+  import { decideIa, pedemIa } from './ligacoes/decide.svelte';
   import { comunicados } from './nucleo/comunicados.svelte';
   import { sessao } from './nucleo/sessao.svelte';
   import type { Tela } from './nucleo/telas';
@@ -81,7 +82,7 @@
   const proximos = $derived(hoje.filter((c) => (c.situacao === 'chegou' || c.situacao === 'confirmado' || c.situacao === 'marcado') && (!meu || c.profissional_id === meu)).slice(0, 3));
   const conta = (r: string): number => (r === 'agenda' && !meu ? esperando.length : r === 'atendimento' && meu ? esperando.length : r === 'interno' ? conversas.novos : 0);
   const comNovos = $derived((conversas.canais ?? []).filter((c) => c.novos && c.id !== conversas.aberta));
-  const sinos = $derived(agenda.chegadas.length + comNovos.length);
+  const sinos = $derived(agenda.chegadas.length + comNovos.length + (pedemIa.n ? 1 : 0));
 
   const acoes = $derived<Acao[]>([
     ...(sessao.pode('EditarAgenda') ? [{ nome: 'Novo agendamento', faz: () => { pedidos.marcar = { paciente: null }; rota.vai('/agenda'); } }] : []),
@@ -116,6 +117,7 @@
     };
   });
   $effect(() => comunicados.liga());
+  $effect(() => (decideIa() ? pedemIa.liga() : undefined));
   // O desfazer vale no sistema inteiro. A gaveta e o cartão dele só carregam quando alguém pede.
   $effect(() => passos.liga());
   let Camada = $state.raw<Component | null>(null);
@@ -237,8 +239,9 @@
 {:else if pop?.q === 'sino'}
   <Pop titulo="Avisos" sub={agenda.chegadas.length ? 'Quem chegou desde que você abriu o sistema.' : ''} largura={360} de={pop.de} onfecha={() => (pop = null)}>
     {#snippet children(fecha)}
-      {#if comNovos.length}
+      {#if comNovos.length || pedemIa.n}
         <div class="lista novos">
+          {#if pedemIa.n}<button class="sobe" onclick={() => { fecha(); rota.vai('/interno/ia'); }}><span class="cresce corta">A IA pede o seu sim<small class="corta">O que ela quer mudar e ainda não mudou</small></span><b class="n">{pedemIa.n}</b></button>{/if}
           {#each comNovos as c, i (c.id)}<button class="sobe" style:--i={i} onclick={() => { fecha(); rota.vai(`/interno?c=${c.id}`); }}><span class="cresce corta">{conversas.nome(c)}<small class="corta">{c.ultimo?.texto ?? ''}</small></span><b class="n">{c.novos}</b></button>{/each}
         </div>
       {/if}
@@ -250,7 +253,7 @@
           {/each}
         </ul>
         <button class="bt todo" style:margin-top="12px" onclick={() => { agenda.chegadas = []; fecha(); }}>Já vi todos</button>
-      {:else if !comNovos.length}<p class="apoio">Nenhum aviso agora. Quando alguém chegar, aparece aqui.</p>{/if}
+      {:else if !comNovos.length && !pedemIa.n}<p class="apoio">Nenhum aviso agora. Quando alguém chegar, aparece aqui.</p>{/if}
     {/snippet}
   </Pop>
 {/if}

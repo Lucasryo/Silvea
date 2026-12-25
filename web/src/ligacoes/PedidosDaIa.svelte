@@ -1,5 +1,6 @@
 <script lang="ts">
   import { slide } from 'svelte/transition';
+  import { passos } from '../desfazer/passos.svelte';
   import { vigia } from '../dinheiro/fonte.svelte';
   import { ehErro, le, pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
@@ -34,6 +35,9 @@
   let varios = $state(false);
   let marcados = $state<Id[]>([]);
   const quando = $derived(quandoFoi(sessao.fuso, sessao.hoje));
+  /** No Hoje ele divide a tela com o que espera pela pessoa: mostra poucos, e a gota fica com o cartão principal. */
+  const vistos = $derived(inteira || varios ? (l ?? []) : (l ?? []).slice(0, 4));
+  const tinta = $derived(inteira ? 'bt tinta' : 'bt');
   const vivo = $derived(l?.find((p) => p.id === escolhido) ?? l?.[0]);
   const lote = $derived((l ?? []).filter((p) => marcados.includes(p.id)));
   const calmo = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -117,7 +121,9 @@
     indo = false;
     if (ultimo) avisos.ruim(`${certos ? `${plural(certos, 'foi', 'foram')}. ` : ''}${plural(marcados.length, 'ficou', 'ficaram')} na fila: ${ultimo}`);
     else {
-      avisos.mostra(sim ? plural(certos, 'pedido aprovado', 'pedidos aprovados') + '.' : plural(certos, 'pedido recusado', 'pedidos recusados') + '. Nada mudou.');
+      // Cada pedido é um passo. Desfazer aqui voltaria só o último: com vários, abre a história, que volta um a um.
+      if (sim && certos > 1) avisos.mostra(`${certos} pedidos aprovados.`, () => (passos.historia = {}), 'Ver o que mudou');
+      else avisos.mostra(sim ? 'Pedido aprovado.' : plural(certos, 'pedido recusado', 'pedidos recusados') + '. Nada mudou.');
       varios = false;
     }
     void olha();
@@ -131,10 +137,10 @@
 {:else if l.length}
   <section class="cartao" aria-labelledby="t-ia">
     <header><h2 id="t-ia">A IA pede o seu sim<span>{l.length}</span></h2>{#if l.length > 1}<button class="bt solto" aria-pressed={varios} onclick={() => { varios = !varios; marcados = []; }}>{varios ? 'Um por vez' : 'Escolher vários'}</button>{/if}</header>
-    <ul>{#each l as p (p.id)}
+    <ul>{#each vistos as p (p.id)}
       {const aberto = $derived(p.id === vivo?.id && !varios)}
       {const falta = $derived(prazo(p.vence_em, sessao.agora))}
-      <li class={{ viva: aberto }} out:slide={{ duration: calmo ? 0 : 240 }}>
+      <li class={{ viva: aberto, luz: aberto && inteira }} out:slide={{ duration: calmo ? 0 : 240 }}>
         {#if varios}<label class="topo"><input type="checkbox" value={p.id} bind:group={marcados} disabled={!p.pode} /><span class="cresce">{@render dito(p)}</span></label>
         {:else}<button class="topo" aria-expanded={aberto} onclick={() => abre(p)}><span class="cresce">{@render dito(p)}</span>{#if falta && !aberto}<small class="logo">{falta}</small>{/if}</button>{/if}
         {#if aberto}<div class="corpo" transition:slide={{ duration: calmo ? 0 : 280 }}>
@@ -144,12 +150,13 @@
           {#if p.mudancas.length}<dl>{#each p.mudancas as m (m.campo)}{const antes = $derived(valor(m.campo, m.antes))}<div><dt>{campo(m.campo)}</dt><dd>{#if faz === 'acerta' && m.campo in novo}<input class="entrada" aria-label={campo(m.campo)} type={/^\d{4}-\d\d-\d\d$/.test(String(m.depois ?? '')) ? 'date' : 'text'} bind:value={novo[m.campo]} />{#if antes}<small>Hoje está {antes}</small>{/if}{:else}{#if antes}<s>{antes}</s>{/if}<b>{valor(m.campo, m.depois) || 'Fica vazio'}</b>{/if}</dd></div>{/each}</dl>{/if}
           {#if !p.tem_volta}<p class="apoio">Este não tem desfazer. Se errar, apague o contato em Contatos.</p>{/if}
           {#if faz === 'recusa'}<form class="nao surge" onsubmit={(e) => { e.preventDefault(); void decide(p, false); }}><label class="campo"><span>Recado para a IA, se quiser</span><!-- svelte-ignore a11y_autofocus --><input class="entrada" autofocus maxlength="300" placeholder="Prefere à tarde" bind:value={disse} /></label><div class="linha"><button class="bt critico" disabled={indo}>Recusar</button><button type="button" class="bt" onclick={() => (faz = '')}>Voltar</button></div></form>
-          {:else if p.pode}<div class="linha quebra acoes"><button class="bt tinta" disabled={indo} onclick={() => decide(p, true)}>{faz === 'acerta' && corpo(p) ? 'Aprovar com o acerto' : 'Aprovar'}</button>
+          {:else if p.pode}<div class="linha quebra acoes"><button class={tinta} disabled={indo} onclick={() => decide(p, true)}>{faz === 'acerta' && corpo(p) ? 'Aprovar com o acerto' : 'Aprovar'}</button>
             {#if faz === 'acerta'}<button class="bt" onclick={() => { faz = ''; hora = null; }}>Deixar como veio</button>{:else if p.ferramenta === 'marcar_horario' || acerta(p).length}<button class="bt" onclick={() => comeca(p)}>Ajustar</button>{/if}
             <button class="bt solto" onclick={() => { disse = ''; faz = 'recusa'; }}>Recusar</button>{#if p.paciente_id && sessao.pode('VerFichaPaciente')}<a class="bt solto" href="/pacientes/{p.paciente_id}" {@attach liga}>Abrir a ficha</a>{/if}</div>{/if}
         </div>{/if}
       </li>{/each}</ul>
-    {#if varios}<footer class="linha quebra surge"><span class="cresce" role="status">{marcados.length ? plural(marcados.length, 'marcado', 'marcados') : 'Marque os que você já leu.'}</span>{#if marcados.length < l.filter((p) => p.pode).length}<button class="bt solto" onclick={() => (marcados = l!.filter((p) => p.pode).map((p) => p.id))}>Marcar todos</button>{/if}<button class="bt" disabled={indo || !marcados.length} onclick={() => { disse = ''; void todos(false); }}>Recusar</button><button class="bt tinta" disabled={indo || !marcados.length} onclick={() => todos(true)}>Aprovar</button></footer>{/if}
+    {#if vistos.length < l.length}<a class="bt solto todo" href="/interno/ia" {@attach liga}>Ver os {l.length}</a>{/if}
+    {#if varios}<footer class="linha quebra surge"><span class="cresce" role="status">{marcados.length ? plural(marcados.length, 'marcado', 'marcados') : 'Marque os que você já leu.'}</span>{#if marcados.length < l.filter((p) => p.pode).length}<button class="bt solto" onclick={() => (marcados = l!.filter((p) => p.pode).map((p) => p.id))}>Marcar todos</button>{/if}<button class="bt" disabled={indo || !marcados.length} onclick={() => { disse = ''; void todos(false); }}>Recusar</button><button class={tinta} disabled={indo || !marcados.length} onclick={() => todos(true)}>Aprovar</button></footer>{/if}
   </section>
 {:else if inteira}<Vazio titulo="Nenhum pedido esperando" texto="Quando uma IA quiser marcar, desmarcar ou corrigir algo, o pedido aparece aqui antes de mudar qualquer coisa." />{/if}
 
@@ -194,7 +201,7 @@
   .viva {
     background: var(--nevoa);
   }
-  .viva::before {
+  .luz::before {
     content: '';
     position: absolute;
     left: 0;
@@ -310,6 +317,13 @@
     }
     dl > div {
       grid-template-columns: 96px minmax(0, 1fr);
+    }
+    footer span,
+    .foram li > * {
+      flex-basis: 100%;
+    }
+    footer .bt {
+      flex: 1;
     }
   }
 </style>

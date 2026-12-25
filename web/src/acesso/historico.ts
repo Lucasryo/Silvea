@@ -87,7 +87,7 @@ export function tipo(r: Pick<Registro, 'acao' | 'alvo'>): Tipo {
 /** O que merece um segundo olhar, e por quê. São lembretes: quase sempre há uma boa explicação. */
 export function olhar(r: Pick<Registro, 'acao' | 'alvo' | 'detalhe'>, minuto: number): string | null {
   if (/^(baixou|levou)/.test(r.acao)) return 'Saiu do sistema em planilha';
-  if (/^(cancelou|suspendeu)_/.test(r.acao)) return 'Foi cancelado depois de assinado';
+  if (/^(cancelou|suspendeu)_(?!pela_ligacao)/.test(r.acao)) return 'Foi cancelado depois de assinado';
   if (r.acao === 'retirou_alergia') return 'Alergia a menos no prontuário';
   if (r.acao === 'link_encerrado_por_erros') return 'Alguém errou a data cinco vezes';
   if (/estorn/.test(r.acao) || (r.alvo === 'caixa' && r.acao === 'devolveu')) return 'Dinheiro que voltou';

@@ -7,7 +7,7 @@
   import Anota from '../interno/Anota.svelte';
   import PopMensagens from '../interno/PopMensagens.svelte';
   import PopReceber from '../interno/PopReceber.svelte';
-  import { decideIa } from '../ligacoes/decide';
+  import { decideIa } from '../ligacoes/decide.svelte';
   import { le, pede } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
   import { pedidos } from '../nucleo/pedidos.svelte';

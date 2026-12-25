@@ -13,7 +13,7 @@
   import { conversas } from '../nucleo/conversas.svelte';
   import { pedidos } from '../nucleo/pedidos.svelte';
   import { rota } from '../nucleo/rota.svelte';
-  import { decideIa } from '../ligacoes/decide';
+  import { decideIa, pedemIa } from '../ligacoes/decide.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { diaCurto, horaDe, partes } from '../nucleo/tempo';
   import { primeiro } from '../nucleo/texto';
@@ -35,7 +35,7 @@
     ...(sessao.pode('GerenciarCampanhas') ? [{ v: 'mensagens' as const, t: 'A mandar', n: aMandar || undefined }] : []),
     { v: 'passagem', t: 'Passagem' }, { v: 'mural', t: 'Mural' },
     ...(sessao.tem('api') && sessao.pode('EditarAgenda') ? [{ v: 'respostas' as const, t: 'Respostas' }] : []),
-    ...(decideIa() ? [{ v: 'ia' as const, t: 'Pedidos da IA' }] : []),
+    ...(decideIa() ? [{ v: 'ia' as const, t: 'Pedidos da IA', n: pedemIa.n || undefined }] : []),
   ]);
   const aba = $derived(ABAS.find((a) => a.v === rota.pedacos[1])?.v ?? 'conversas');
   let largo = $state(innerWidth > 900);

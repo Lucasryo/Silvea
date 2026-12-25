@@ -21,7 +21,7 @@
   ];
 </script>
 
-<Pop titulo={l.nome} sub={l.texto} tipo="gaveta" largura={600} {de} {onfecha}>
+<Pop titulo={l.nome} sub={l.texto} tipo="gaveta" largura={l.id === 'ia' ? 860 : 600} {de} {onfecha}>
   {#snippet children(fecha)}
     <div class="pilha">
       {#if l.parada}<p class="parada"><b>A Silvea parou esta ligação em todas as clínicas.</b> {l.parada} O que estava na fila espera, e nada se perde.</p>{/if}
