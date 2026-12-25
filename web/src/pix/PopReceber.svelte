@@ -86,7 +86,7 @@
     });
 </script>
 
-<Pop titulo="Receber de {primeiro(b.paciente.nome)}" sub={b.convenio ? `${b.tipo}, ${b.convenio}` : b.tipo} {de} largura={430} {onfecha}>
+<Pop capa="recebe" titulo="Receber de {primeiro(b.paciente.nome)}" sub={b.convenio ? `${b.tipo}, ${b.convenio}` : b.tipo} {de} largura={430} {onfecha}>
   {#snippet children(fecha)}
     {#if entrou}<Recebido p={entrou.p} diz={entrou.diz} {fecha} />
     {:else}<form class="pilha" onsubmit={(e) => { e.preventDefault(); if (vale && forma) void recebe(); }}>

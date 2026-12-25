@@ -155,7 +155,7 @@
 </div>
 
 {#if pop?.q === 'novo'}
-  <Pop titulo="Novo animal" sub="Quem já é tutor aqui aparece pelo nome ou telefone." de={pop.de} tipo="gaveta" largura={480} onfecha={() => (pop = null)}>
+  <Pop capa="ficha" titulo="Novo animal" sub="Quem já é tutor aqui aparece pelo nome ou telefone." de={pop.de} tipo="centro" largura={480} onfecha={() => (pop = null)}>
     {#snippet children(fecha)}<NovoAnimal onpronto={(p) => { fecha(); rota.vai(`/pacientes/${p.id}`); }} />{/snippet}
   </Pop>
 {:else if pop?.q === 'tutor'}

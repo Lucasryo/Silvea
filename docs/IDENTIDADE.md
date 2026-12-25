@@ -41,19 +41,23 @@ Cada pessoa escolhe em Minha conta: Clara, que é o padrão, Escura ou Como o ap
 - Ícone novo em `icones.ts` só depois de tentar com palavra.
 
 ## Peças
-- **Barra lateral** de 224 px, só texto, com Clínica, Dinheiro e Gestão. **Cabeçalho** de 60 px com o nome da tela: a tela não repete o próprio nome em letra grande.
+- **Barra lateral** de 204 px, só texto, com no máximo oito lugares. Parar o mouse num nome abre ao lado o cartão com as outras telas do lugar, quem vem agora e o que dá para fazer ali; ao trocar de nome, o cartão escorre. Fixar deixa até quatro telas à vista, por pessoa e por aparelho. No dedo é o primeiro toque; no teclado, a seta para a direita. Tela nova ganha lugar em `web/src/menu/lugares.ts`.
+- **Em repouso, só o que se lê.** Numa lista, a ação da linha aparece com o mouse em cima ou com o foco, no lugar da hora ou do detalhe. No dedo ela fica à vista. O que aparece assim nunca é o único caminho.
+- **Cada coisa num lugar só.** Uma pessoa ou um aviso não se repete em dois cartões da mesma tela.
+- **Cabeçalho** de 60 px com o nome da tela: a tela não repete o próprio nome em letra grande.
 - **Faixa de ferramentas** logo abaixo, 54 px: filtro à esquerda, ação principal à direita. O que se usa pouco mora nos três pontos, por extenso.
 - **`.bandeja`** (`header` e `.miolo`) para número e resumo: moldura cinza com rótulo pequeno, miolo branco.
 - **`.tabela`** para tudo que é lista de verdade: cabeçalho discreto, linha de 46 a 52 px, etiqueta de estado, ação no fim da linha. Lista com mais de dez itens não vira cartão.
 - **Seleção em lote**: marcou uma linha, sobe uma barra no pé com quantas são e o que dá para fazer.
 - **`.abas`** com traço âmbar embaixo para as partes de uma mesma coisa.
-- **Gaveta** à direita (`Pop lado`) para criar, editar e ver detalhe sem perder a lista. Fluxo comprido tem passos no alto. Janela no centro só para decisão curta.
+- **Capa** (`<Pop capa="ficha">`, lista em `web/src/pecas/capas/capas.ts`): foto da natureza emoldurada no alto e, sobre ela, a miniatura viva do que vai acontecer. Vai em começo, conclusão e explicação. Não vai em cancelar, desfazer, conflito, alergia nem dado de saúde. Cada assunto tem a sua luz: mar é agenda, lago é gente e celular, luz na água é papel e assinatura, praia é dinheiro, serra é regra e número, nuvem é aviso, arquivo e aparelho. O título fica embaixo da foto, nunca em cima. A miniatura conta a história uma vez, em menos de cinco segundos, e para. Conteúdo comprido encolhe a foto sozinho. Foto nova só com licença de uso comercial, escrita em `capas/ORIGEM.md`.
+- **Janela no centro** para criar e para decidir. **Gaveta** à direita para ver e mexer num item sem perder a lista. Formulário curto nunca abre em gaveta, onde sobraria vazio. Fluxo comprido tem passos no alto.
 - **`.valor`** para dinheiro grande, com o cifrão em `small`.
 - **Etiqueta** de raio 6, nunca cápsula. Estado tem sempre palavra, nunca só cor.
 
 ## Medidas
 - Inter, 14 px no corpo e 13 no apoio. Título da tela 21. Números com a mesma largura.
-- Raio: `--r-p` 7, `--r` 9, `--r-g` 14. Alvo `--alvo` 34 no mouse e 44 no dedo, sozinho. Botão `.bt`, principal `.bt.tinta`.
+- Raio: `--r-p` 7, `--r` 9, `--r-g` 14, e 20 no pop-out. Alvo `--alvo` 34 no mouse e 44 no dedo, sozinho. Botão `.bt`, principal `.bt.tinta`.
 - Tamanhos: de 320 px a 1440, em pé e deitado. O que gruda no pé da tela para em `var(--menu)`, acima do menu de baixo. Campo usa letra de no mínimo `var(--campo)`, 16 no dedo, para o iPhone não dar zoom. Peça que mora em mais de um lugar olha o próprio espaço (`container-type`), não a tela. Prova: `ferramentas/responsivo.js`.
 - Espaço de 4 em 4. Dentro 12 a 16, entre blocos 16, borda da página 20 por 24.
 - Uma linha separa; sombra só no que flutua.

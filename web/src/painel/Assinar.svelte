@@ -53,7 +53,7 @@
 {/if}
 
 {#if de}
-  <Pop titulo="Assinar tudo de uma vez" sub="Confira a lista. Toque no nome para abrir e ler antes." tipo="gaveta" largura={470} {de} onfecha={fecha}>
+  <Pop capa="assina" titulo="Assinar tudo de uma vez" sub="Confira a lista. Toque no nome para abrir e ler antes." tipo="centro" largura={470} {de} onfecha={fecha}>
     {#snippet children(sai)}
       <ul>
         {#each itens as x, i (x.id)}

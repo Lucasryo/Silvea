@@ -42,7 +42,7 @@
   }
 </script>
 
-<Pop titulo={mexeu ? `E se: ${reais(fim)}` : `Previsão: ${reais(d.previsao)}`} sub="Quanto deve sobrar em {nomeMes(d.mes)}" tipo="gaveta" largura={480} {de} {onfecha}>
+<Pop capa="grafico" titulo={mexeu ? `E se: ${reais(fim)}` : `Previsão: ${reais(d.previsao)}`} sub="Quanto deve sobrar em {nomeMes(d.mes)}" tipo="gaveta" largura={480} {de} {onfecha}>
   {#snippet children()}
     <div class="vista" aria-live="polite">
       <Tubo p={Math.max(0, fim) / teto} marca={alvo ? alvo / teto : null} alto={22} cor={alvo && fim >= alvo ? 'var(--feito)' : 'var(--cor)'} />

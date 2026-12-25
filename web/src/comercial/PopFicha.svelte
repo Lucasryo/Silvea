@@ -62,7 +62,7 @@
   }
 </script>
 
-<Pop titulo={ini ? 'Dados do contato' : 'Quem está falando?'} sub={ini ? '' : 'O nome já basta para começar.'} tipo="centro" largura={460} {de} {onfecha}>
+<Pop capa="ficha" titulo={ini ? 'Dados do contato' : 'Quem está falando?'} sub={ini ? '' : 'O nome já basta para começar.'} tipo="centro" largura={460} {de} {onfecha}>
   {#snippet children(fecha)}
     <form class="pilha" onsubmit={(e) => manda(e, fecha)}>
       <label class="campo"><span>Nome</span><input class="entrada" data-foco maxlength="160" autocomplete="off" bind:value={nome} /></label>

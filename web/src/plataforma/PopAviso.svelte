@@ -44,7 +44,7 @@
   }
 </script>
 
-<Pop titulo="Avisar as clínicas" sub="Aparece agora no alto da tela e some sozinho no fim do prazo." tipo="gaveta" {de} largura={460} {onfecha}>
+<Pop capa="aviso" titulo="Avisar as clínicas" sub="Aparece agora no alto da tela e some sozinho no fim do prazo." tipo="centro" {de} largura={460} {onfecha}>
   {#snippet children(fecha)}
     <div class="pilha">
       <form class="pilha" onsubmit={(e) => manda(e, fecha)}>

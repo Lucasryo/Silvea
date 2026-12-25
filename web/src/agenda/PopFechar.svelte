@@ -36,7 +36,7 @@
   const tudo = $derived(ini === visao.regua.de && fim === visao.regua.ate);
 </script>
 
-<Pop titulo="Fechar um horário" sub="Ninguém marca enquanto estiver fechado." {de} largura={400} {onfecha}>
+<Pop capa="fecha" titulo="Fechar um horário" sub="Ninguém marca enquanto estiver fechado." {de} largura={400} {onfecha}>
   {#snippet children(fecha)}
     <form class="pilha" onsubmit={(e) => salva(e, fecha, tem)}>
       <label class="campo"><span>Motivo</span><input class="entrada" data-mao data-foco maxlength="120" placeholder="Reunião da equipe" bind:value={motivo} /></label>

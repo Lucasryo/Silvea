@@ -25,7 +25,7 @@
   }
 </script>
 
-<Pop titulo={vagas.itens.length === 1 ? 'Uma vaga aberta' : vagas.itens.length ? `${vagas.itens.length} vagas abertas` : 'Nenhuma vaga aberta'} sub={vagas.itens.length ? 'Toda a equipe vê a mesma lista.' : 'Quando alguém desmarcar, o horário espera aqui até ser preenchido.'} {de} tipo="centro" largura={580} {onfecha}>
+<Pop capa="agenda" titulo={vagas.itens.length === 1 ? 'Uma vaga aberta' : vagas.itens.length ? `${vagas.itens.length} vagas abertas` : 'Nenhuma vaga aberta'} sub={vagas.itens.length ? 'Toda a equipe vê a mesma lista.' : 'Quando alguém desmarcar, o horário espera aqui até ser preenchido.'} {de} tipo="centro" largura={580} {onfecha}>
   {#snippet children(fecha)}
     <ul>
       {#each vagas.itens as v, i (v.id)}

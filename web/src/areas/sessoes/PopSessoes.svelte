@@ -78,7 +78,7 @@
   const comeca = (): void => void ((erro = ''), (novo = { id: uuid7(), nome: '', total: '10', objetivo: '' }));
 </script>
 
-<Pop titulo="Sessões contadas" sub={nome} {de} tipo="gaveta" largura={520} {onfecha}>
+<Pop capa="sessoes" titulo="Sessões contadas" sub={nome} {de} tipo="gaveta" largura={520} {onfecha}>
   {#snippet children()}
     {#if novo}
       <form class="pilha sobe" onsubmit={cria}>

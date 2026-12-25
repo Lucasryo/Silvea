@@ -20,7 +20,7 @@
   import type { Resposta } from '../pergunta/responde';
   import { casa, pareceP, pedido, type Verbo } from './frase';
 
-  export interface Acao { nome: string; faz: () => void }
+  export interface Acao { nome: string; faz: () => void; /** O lugar do menu onde ela também aparece. */ onde?: string }
   interface Props { telas: Tela[]; tela?: string; acoes: Acao[]; de: Origem | undefined; onfecha: () => void }
   const { telas, tela = '', acoes, de, onfecha }: Props = $props();
 

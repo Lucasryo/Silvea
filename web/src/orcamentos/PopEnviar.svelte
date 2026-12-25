@@ -52,7 +52,7 @@
   }
 </script>
 
-<Pop titulo={mensagem ? 'A mensagem está pronta' : 'Conferir e enviar'} sub={mensagem ? `Copie e mande para ${primeiro(curto.paciente.nome)}. O sistema não manda nada sozinho.` : `${curto.titulo}, para ${curto.paciente.nome}`} tipo="centro" largura={460} {de} {onfecha}>
+<Pop capa="celular" titulo={mensagem ? 'A mensagem está pronta' : 'Conferir e enviar'} sub={mensagem ? `Copie e mande para ${primeiro(curto.paciente.nome)}. O sistema não manda nada sozinho.` : `${curto.titulo}, para ${curto.paciente.nome}`} tipo="centro" largura={460} {de} {onfecha}>
   {#snippet children(fecha)}
     {#if mensagem && o}
       {const x = $derived(o)}

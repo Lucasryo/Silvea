@@ -20,6 +20,8 @@
   --cor: #f9b52b;
   --cor-funda: #f2a60f;
   --sobre-cor: #1d1608;
+  /* O que se lê em cima de foto, na tela clara e na escura. */
+  --sobre-foto: #fff;
   --suave: #fff7e4;
   --ambar: var(--cor);
   --ambar-suave: var(--suave);

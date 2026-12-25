@@ -56,7 +56,7 @@
   }
 </script>
 
-<Pop titulo="Pasta do contador" sub="O dinheiro do mês num arquivo só, para mandar a quem faz a contabilidade" tipo="centro" largura={840} de={c.de} onfecha={c.onfecha}>
+<Pop capa="papel" titulo="Pasta do contador" sub="O dinheiro do mês num arquivo só, para mandar a quem faz a contabilidade" tipo="centro" largura={840} de={c.de} onfecha={c.onfecha}>
   {#snippet children(fecha)}
     <div class="corpo">
       <section class={['pasta', { muda }]} aria-label="O que vai na pasta" aria-busy={muda}>

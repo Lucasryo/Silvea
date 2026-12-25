@@ -14,7 +14,7 @@
   const grupos = $derived([...new Set(achados.map((m) => m.grupo))].map((g) => ({ g, v: achados.filter((m) => m.grupo === g) })));
 </script>
 
-<Pop titulo="O que você quer saber?" tipo="centro" largura={860} {de} {onfecha}>
+<Pop capa="grafico" titulo="O que você quer saber?" tipo="centro" largura={860} {de} {onfecha}>
   {#snippet children(fecha)}
     <label class="so-leitor" for="qual-relatorio">Procurar relatório</label>
     <input id="qual-relatorio" class="entrada" data-foco placeholder="Faltas, Pix, convênio, quem não voltou" bind:value={texto} onkeydown={(e) => { if (e.key === 'Enter' && achados[0]) { onescolhe(achados[0].id); fecha(); } }} />

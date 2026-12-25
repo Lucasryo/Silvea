@@ -64,7 +64,7 @@
   }
 </script>
 
-<Pop titulo="Juntar duas fichas" sub="Nada se apaga. Dá para separar depois." tipo="gaveta" largura={560} {de} {onfecha}>
+<Pop capa="gente" titulo="Juntar duas fichas" sub="Nada se apaga. Dá para separar depois." tipo="gaveta" largura={560} {de} {onfecha}>
   {#snippet children(fecha)}
     <div class="pilha">
       {#if !sai && !p}<AchaPaciente rotulo="Qual é a outra ficha de {nome}?" onescolhe={escolhe} foco />{/if}

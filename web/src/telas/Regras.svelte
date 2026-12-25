@@ -123,7 +123,7 @@
   {/if}
 </div>
 {#if aberta && v && (aberta.id === 'nova' || atual)}
-  <Pop titulo={atual ? `Regra ${n(atual.id)}` : 'Regra nova'} sub="Toque no que está sublinhado para mudar." de={aberta.de} tipo="gaveta" largura={500} onfecha={() => (aberta = null)}>
+  <Pop capa="regra" titulo={atual ? `Regra ${n(atual.id)}` : 'Regra nova'} sub="Toque no que está sublinhado para mudar." de={aberta.de} tipo="centro" largura={500} onfecha={() => (aberta = null)}>
     {#snippet children()}{#key `${aberta!.id} ${atual?.versao}`}<Frase regra={atual} lida={aberta!.lida ?? null} pecas={v!.pecas} onvelha={busca} onpronto={(r) => { const de = aberta?.de; void busca().then(() => { parte = 'tela'; if (de) aberta = { id: r.id, de }; }); }} />{/key}{/snippet}
   </Pop>
 {/if}

@@ -36,7 +36,7 @@
   }
 </script>
 
-<Pop titulo="Fechar {mes}" sub="A saída de cada pessoa fica prevista no caixa." tipo="centro" largura={460} {de} {onfecha}>
+<Pop capa="soma" titulo="Fechar {mes}" sub="A saída de cada pessoa fica prevista no caixa." tipo="centro" largura={460} {de} {onfecha}>
   {#snippet children(fecha)}
     <div class="pilha">
       <ul>{#each paga as r, i (r.profissional.id)}<li class="sobe" style:--i={i}><span class="linha larga"><b>{r.profissional.nome}</b><b>{reais(r.a_receber)}</b></span><Tubo p={r.a_receber / maior} alto={8} /></li>{/each}

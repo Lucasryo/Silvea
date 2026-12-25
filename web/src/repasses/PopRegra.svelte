@@ -65,7 +65,7 @@
   }
 </script>
 
-<Pop titulo="Nova regra" sub={para?.falta ? `${para.falta.procedimento ?? 'Atendimento'} de ${para.falta.paciente ?? 'paciente'}, ${reais(para.falta.valor)}, está sem regra` : 'Vale para atendimentos do dia escolhido em diante'} tipo="gaveta" largura={480} {de} {onfecha}>
+<Pop capa="regra" titulo="Nova regra" sub={para?.falta ? `${para.falta.procedimento ?? 'Atendimento'} de ${para.falta.paciente ?? 'paciente'}, ${reais(para.falta.valor)}, está sem regra` : 'Vale para atendimentos do dia escolhido em diante'} tipo="centro" largura={480} {de} {onfecha}>
   {#snippet children(fecha)}
     <form id="regra" class="pilha" onsubmit={(e) => { e.preventDefault(); void cria(fecha); }}>
       <label class="campo"><span>Quem recebe</span><select class="entrada" bind:value={prof}>{#each quem as q (q.id)}<option value={q.id}>{q.nome}</option>{/each}</select></label>

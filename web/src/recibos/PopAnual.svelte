@@ -40,7 +40,7 @@
   const preso = $derived(Boolean(d && quem && semSaida(d, quem)));
 </script>
 
-<Pop titulo="Recibo para o imposto de renda" sub={nome} tipo="gaveta" largura={460} {de} {onfecha}>
+<Pop capa="papel" titulo="Recibo para o imposto de renda" sub={nome} tipo="centro" largura={460} {de} {onfecha}>
   {#snippet children()}
     <div class="pilha">
       <div class="ano" role="group" aria-label="Ano">

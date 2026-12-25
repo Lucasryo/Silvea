@@ -51,7 +51,7 @@
   }
 </script>
 
-<Pop titulo="Vender pacote" {de} largura={460} {onfecha}>
+<Pop capa="sessoes" titulo="Vender pacote" {de} largura={460} {onfecha}>
   {#snippet children(fecha)}
     <form class="pilha" onsubmit={(e) => { e.preventDefault(); void manda(fecha); }}>
       <Fita p={{ total: Math.max(1, Math.min(200, total || 1)), preco: preco || 1, feitas: ja ? antes : 0, pago: ja ? (pago ?? 0) : 0 }} alta />

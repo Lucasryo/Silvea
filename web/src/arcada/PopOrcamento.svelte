@@ -35,7 +35,7 @@
   }
 </script>
 
-<Pop titulo={ja ? 'Atualizar o orçamento' : 'Virar orçamento'} sub="Escolha o que entra. {ja ? 'O rascunho que já existe muda' : 'Vai como rascunho'}, e nada é enviado ao paciente." {de} tipo="centro" largura={480} {onfecha}>
+<Pop capa="preco" titulo={ja ? 'Atualizar o orçamento' : 'Virar orçamento'} sub="Escolha o que entra. {ja ? 'O rascunho que já existe muda' : 'Vai como rascunho'}, e nada é enviado ao paciente." {de} tipo="centro" largura={480} {onfecha}>
   {#snippet children()}
     <div class="itens" role="group" aria-label="Itens">
       {#each itens as p, i (p.n)}

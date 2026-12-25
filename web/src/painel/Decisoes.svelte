@@ -17,11 +17,13 @@
   const { v, onhorario, onreceber, onmensagens, onmudou, vivo = true }: Props = $props();
   /** Para quem atende, a ação cheia da tela é a pessoa da vez. */
   const tinta = $derived(vivo ? 'bt tinta' : 'bt');
-  let escolhida = $state('');
+  /** Com mouse a lista fica em uma linha cada, e a ação aparece ao passar por cima. No dedo a primeira já vem aberta. */
+  const mouse = matchMedia('(hover: hover)').matches;
+  let escolhida = $state<string | null>(null);
   let indo = $state('');
   let tudo = $state(false);
   let volta = $state<{ id: string; de: Origem } | null>(null);
-  const viva = $derived(v.some((d) => d.id === escolhida) ? escolhida : (v[0]?.id ?? ''));
+  const viva = $derived(escolhida === '' || v.some((d) => d.id === escolhida) ? escolhida : mouse ? '' : (v[0]?.id ?? ''));
   const CABEM = 6;
   const vistas = $derived(tudo || v.length <= CABEM + 1 ? v : v.slice(0, CABEM));
   // Ligar é o primeiro passo destas: o telefone já vem na mão.
@@ -49,6 +51,17 @@
   }
 </script>
 
+{#snippet principal(d: Decisao, c: Compromisso | undefined, classe: string)}
+  {#if d.tipo === 'confirmar' && c && sessao.pode('MovimentarFila')}<button class={classe} disabled={indo === d.id} onclick={() => situacao(d, 'confirmado')}>Confirmou</button>
+  {:else if d.tipo === 'nao_chegou' && c && sessao.pode('MovimentarFila')}<button class={classe} disabled={indo === d.id} onclick={() => situacao(d, 'chegou')}>Chegou</button>
+  {:else if d.tipo === 'tarefa' && d.acao.id}<button class={classe} disabled={indo === d.id} onclick={() => feita(d)}>Feita</button>
+  {:else if d.tipo === 'passagem' && d.acao.id}<button class={classe} onclick={(e) => onreceber(d, origemDe(e))}>Ler e receber</button>
+  {:else if d.tipo === 'devolver' && d.acao.id}<button class={classe} onclick={(e) => (volta = { id: d.acao.id!, de: origemDe(e) })}>{d.acao.texto}</button>
+  {:else if d.tipo === 'mensagem'}<button class={classe} onclick={(e) => onmensagens(origemDe(e))}>{d.acao.texto}</button>
+  {:else if c}<button class={classe} onclick={(e) => onhorario(c, origemDe(e))}>{d.acao.texto}</button>
+  {:else}<button class={classe} onclick={() => leva(d)}>{d.acao.texto}</button>{/if}
+{/snippet}
+
 <section class="cartao" aria-labelledby="t-dec">
   <h2 id="t-dec">{v.length ? 'Espera por você' : 'Nada espera por você'}{#if v.length}<span>{v.length}</span>{/if}</h2>
   {#if !v.length}
@@ -60,27 +73,23 @@
       {const c = $derived(horario(d))}
       {const fone = $derived(c && fichas.de(c.paciente.id)?.telefone)}
       <li class={['sobe', { viva: d.id === viva, luz: vivo }]} style:--i={i}>
-        <button class="topo" aria-expanded={d.id === viva} onclick={() => (escolhida = d.id)}>
+        <button class="topo" aria-expanded={d.id === viva} onclick={() => (escolhida = d.id === viva ? '' : d.id)}>
           <i class={cara.tom}></i>
           <span class="cresce"><b>{d.titulo}</b></span>
           {#if d.hora && d.id !== viva}<small>{hora(partes(d.hora, sessao.fuso).min)}</small>{/if}
         </button>
+        {#if mouse && d.id !== viva}<span class="rapida" title={d.texto}>{@render principal(d, c, 'bt')}</span>{/if}
         <div class="corpo" inert={d.id !== viva}>
           <div>
             <p class="apoio">{d.texto}</p>
             <div class="acoes linha quebra">
-              {#if (d.tipo === 'confirmar' || d.tipo === 'nao_chegou') && c && sessao.pode('MovimentarFila')}
-                {#if fone}<a class="bt" href="tel:{fone.replace(/\D/g, '')}">{fone}</a>{/if}
-                {#if d.tipo === 'confirmar'}<button class={tinta} disabled={indo === d.id} onclick={() => situacao(d, 'confirmado')}>Confirmou</button>
-                {:else}<button class={tinta} disabled={indo === d.id} onclick={() => situacao(d, 'chegou')}>Chegou</button><button class="bt" disabled={indo === d.id} onclick={() => situacao(d, 'faltou')}>Faltou</button>{/if}
+              {const daFila = $derived((d.tipo === 'confirmar' || d.tipo === 'nao_chegou') && sessao.pode('MovimentarFila'))}
+              {#if daFila && c && fone}<a class="bt" href="tel:{fone.replace(/\D/g, '')}">{fone}</a>{/if}
+              {@render principal(d, c, tinta)}
+              {#if daFila && c}
+                {#if d.tipo === 'nao_chegou'}<button class="bt" disabled={indo === d.id} onclick={() => situacao(d, 'faltou')}>Faltou</button>{/if}
                 <button class="bt solto" onclick={(e) => onhorario(c, origemDe(e))}>{d.tipo === 'confirmar' ? 'Não vem ou quer mudar' : 'Outra coisa'}</button>
-              {:else if d.tipo === 'tarefa' && d.acao.id}
-                <button class={tinta} disabled={indo === d.id} onclick={() => feita(d)}>Feita</button><button class="bt solto" onclick={() => leva(d)}>Ver a tarefa</button>
-              {:else if d.tipo === 'passagem' && d.acao.id}<button class={tinta} onclick={(e) => onreceber(d, origemDe(e))}>Ler e receber</button>
-              {:else if d.tipo === 'devolver' && d.acao.id}<button class={tinta} onclick={(e) => (volta = { id: d.acao.id!, de: origemDe(e) })}>{d.acao.texto}</button>
-              {:else if d.tipo === 'mensagem'}<button class={tinta} onclick={(e) => onmensagens(origemDe(e))}>{d.acao.texto}</button>
-              {:else if c}<button class={tinta} onclick={(e) => onhorario(c, origemDe(e))}>{d.acao.texto}</button>
-              {:else}<button class={tinta} onclick={() => leva(d)}>{d.acao.texto}</button>{/if}
+              {:else if d.tipo === 'tarefa' && d.acao.id}<button class="bt solto" onclick={() => leva(d)}>Ver a tarefa</button>{/if}
             </div>
           </div>
         </div>
@@ -144,8 +153,29 @@
     padding: 6px 16px;
     text-align: left;
   }
-  li:not(.viva) .topo:hover {
+  li:not(.viva):hover {
     background: var(--nevoa);
+  }
+  /* A ação da linha entra no lugar da hora: em repouso, só o que se lê. */
+  .rapida {
+    position: absolute;
+    right: 8px;
+    top: 6px;
+    opacity: 0;
+    translate: 6px 0;
+    transition: opacity 140ms, translate 220ms var(--curva);
+  }
+  li:hover .rapida,
+  .rapida:focus-within {
+    opacity: 1;
+    translate: 0 0;
+  }
+  .topo small {
+    transition: opacity 140ms;
+  }
+  li:hover:has(.rapida) small,
+  li:has(.rapida:focus-within) small {
+    opacity: 0;
   }
   b {
     font-weight: 550;

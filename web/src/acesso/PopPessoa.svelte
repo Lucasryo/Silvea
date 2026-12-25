@@ -38,7 +38,7 @@
   }
 </script>
 
-<Pop titulo={pronta ? `Entregue a ${primeiro(pronta.nome)}` : 'Pessoa nova'} sub={pronta ? 'A senha aparece só agora.' : ''} {de} tipo="gaveta" largura={440} {onfecha}>
+<Pop capa="ficha" titulo={pronta ? `Entregue a ${primeiro(pronta.nome)}` : 'Pessoa nova'} sub={pronta ? 'A senha aparece só agora.' : ''} {de} tipo="centro" largura={440} {onfecha}>
   {#snippet children(fecha)}
     {#if pronta}
       <Entrega nome={pronta.nome} email={pronta.email} {senha} onentregue={() => { fecha(); festa.mostra(`${primeiro(pronta!.nome)} é da equipe`, 'O primeiro acesso já está a caminho.'); }} />

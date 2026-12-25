@@ -41,7 +41,7 @@
   };
 </script>
 
-<Pop {titulo} {sub} {de} tipo="centro" largura={480} {onfecha}>
+<Pop capa="assina" {titulo} {sub} {de} tipo="centro" largura={480} {onfecha}>
   {#snippet children(fecha)}
     <div class="pilha">
       {#each faltas as x, i (x.chave)}

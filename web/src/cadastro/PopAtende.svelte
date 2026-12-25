@@ -66,7 +66,7 @@
   }
 </script>
 
-<Pop titulo={pal.sozinho ? 'O seu registro' : 'Quem atende'} sub={pal.sozinho ? 'Abre a sua agenda e o prontuário.' : 'Ganha uma coluna na agenda, no horário da clínica.'} {de} tipo="gaveta" largura={440} {onfecha}>
+<Pop capa="ficha" titulo={pal.sozinho ? 'O seu registro' : 'Quem atende'} sub={pal.sozinho ? 'Abre a sua agenda e o prontuário.' : 'Ganha uma coluna na agenda, no horário da clínica.'} {de} tipo="centro" largura={440} {onfecha}>
   {#snippet children(fecha)}
     <form class="pilha" onsubmit={(e) => cria(e, fecha)}>
       {#if livres.length}<label class="campo"><span>Já entra no sistema?</span><select class="entrada" value={quem} onchange={(e) => troca(e.currentTarget.value)}><option value="">Não, só atende</option>{#each livres as l (l.id)}<option value={l.id}>Sim, é {l.nome}</option>{/each}</select></label>{/if}

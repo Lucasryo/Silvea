@@ -48,7 +48,7 @@
   }
 </script>
 
-<Pop titulo="Falta confirmar" sub={!confirmacoes.leu ? '' : fila.length ? `${plural(fila.length, 'pessoa', 'pessoas')} até ${diaFalado(ate, sessao.hoje)}. ${chamados ? `${plural(chamados, 'já foi chamada', 'já foram chamadas')}.` : 'Ninguém foi chamado ainda.'}` : ''} {de} tipo="centro" largura={600} {onfecha}>
+<Pop capa="celular" titulo="Falta confirmar" sub={!confirmacoes.leu ? '' : fila.length ? `${plural(fila.length, 'pessoa', 'pessoas')} até ${diaFalado(ate, sessao.hoje)}. ${chamados ? `${plural(chamados, 'já foi chamada', 'já foram chamadas')}.` : 'Ninguém foi chamado ainda.'}` : ''} {de} tipo="centro" largura={600} {onfecha}>
   {#snippet children(fecha)}
     {#each grupos as g (g.t)}
       <section>

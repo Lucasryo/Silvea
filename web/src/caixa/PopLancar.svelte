@@ -59,7 +59,7 @@
   }
 </script>
 
-<Pop titulo="Lançar no caixa" sub="Entra como previsto. Conta quando alguém confirmar." tipo="gaveta" {de} largura={480} {onfecha}>
+<Pop capa="recebe" titulo="Lançar no caixa" sub="Entra como previsto. Conta quando alguém confirmar." tipo="centro" {de} largura={480} {onfecha}>
   {#snippet children(fecha)}
     <form id="lancar" class="pilha" onsubmit={(e) => lanca(e, fecha)}>
       <Segmento nome="Entra ou sai" cheio opcoes={[{ v: 'saida', t: 'Vai sair' }, { v: 'entrada', t: 'Vai entrar' }]} valor={tipo} onmuda={(v) => { tipo = v; categoria = v === 'entrada' ? 'atendimentos' : 'outros'; }} />

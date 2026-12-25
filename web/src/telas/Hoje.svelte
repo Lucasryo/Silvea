@@ -59,6 +59,11 @@
   const meu = $derived(sessao.eu?.usuario.profissional_id ?? null);
   const atende = $derived(Boolean(meu) && sessao.pode('EditarProntuario'));
 
+  const comClinica = $derived(!pal.sozinho && (!atende || sessao.pode('VerIndicadores')));
+  /** Cada coisa num lugar só: quem espera e quem atrasou já está no cartão do dia, e o que falta assinar tem o cartão dele. */
+  const JA_NO_DIA = ['espera', 'atraso'];
+  const decisoes = $derived((p?.decisoes ?? []).filter((d) => !JA_NO_DIA.includes(d.tipo) && !(d.tipo === 'receita' && atende && sessao.pode('Prescrever'))));
+
   type Aberto = { q: 'horario'; id: Id; de: Origem; volta?: boolean } | { q: 'fecha'; de: Origem | undefined } | { q: 'receber'; id: Id; de: Origem } | { q: 'mensagens' | 'pin'; de: Origem } | { q: 'celular'; c: Compromisso; de: Origem };
   let pop = $state.raw<Aberto | null>(null);
   const some = (x: Aberto): void => void (pop === x && (pop = null));
@@ -98,12 +103,11 @@
   {#if !sessao.clinica?.suspensa && sessao.pode('ConfigurarModulos') && sessao.pode('GerenciarUsuarios')}<Chegada />{/if}
   {#if sessao.eu?.usuario.tem_pin === false}<article class="mural sobe"><div class="cresce"><b>Crie o seu PIN</b><p>É o número que assina, encerra e confirma por você.</p></div><button class="bt" onclick={(e) => (pop = { q: 'pin', de: origemDe(e) })}>Criar o PIN</button></article>{/if}
   {#if sessao.eu?.usuario.tem_conselho === false}<article class="mural sobe"><div class="cresce"><b>Falta o seu registro no conselho</b><p>Sem ele você não assina {pal.receita ? 'receita nem documento' : 'documento'}.{sessao.pode('GerenciarUsuarios') ? '' : ' Quem cuida da equipe cadastra para você.'}</p></div>{#if sessao.pode('GerenciarUsuarios')}<button class="bt" onclick={() => rota.vai('/equipe')}>Abrir a equipe</button>{/if}</article>{/if}
-  {#if p?.rotinas}<p class="rotinas"><span>As rotinas, de ontem para cá: {p.rotinas.texto}</span> <a class="bt link ver" href="/regras?feitos=1" {@attach liga}>Ver o que foi feito</a></p>{/if}
   {#if p}
     {#each mural as a (a.id)}
       <article class="mural sobe"><div class="cresce"><b>{a.titulo}</b><p>{a.texto}</p><small>{a.de.nome}</small></div><button class="bt" onclick={() => leu(a)}>Li</button></article>
     {/each}
-    {#snippet decide()}{#if decideIa()}{#await import('../ligacoes/PedidosDaIa.svelte') then { default: PedidosDaIa }}<PedidosDaIa />{:catch}{''}{/await}{/if}<Decisoes v={p.decisoes} vivo={!atende} onhorario={horario} onreceber={(d, de) => (pop = { q: 'receber', id: d.acao.id!, de })} onmensagens={(de) => (pop = { q: 'mensagens', de })} onmudou={f.busca} />{/snippet}
+    {#snippet decide()}{#if decideIa()}{#await import('../ligacoes/PedidosDaIa.svelte') then { default: PedidosDaIa }}<PedidosDaIa />{:catch}{''}{/await}{/if}{#if decisoes.length || !atende}<Decisoes v={decisoes} vivo={!atende} onhorario={horario} onreceber={(d, de) => (pop = { q: 'receber', id: d.acao.id!, de })} onmensagens={(de) => (pop = { q: 'mensagens', de })} onmudou={f.busca} />{/if}{/snippet}
     {#snippet daArea()}{#if sessao.areas.some((a) => a !== 'medica')}{#await import('../areas/hoje/DaArea.svelte') then { default: DaArea }}{#each sessao.areas as area (area)}<DaArea {area} />{/each}{:catch}{''}{/await}{/if}{/snippet}
     {#snippet anota()}{#if sessao.tem('recados')}<Anota oncriou={() => void f.busca()} />{/if}{/snippet}
     {#if !atende}<div class={['numeros', { um: !sessao.pode('VerFinanceiro') }]}><Consultas so={null} onabre={horario} />{#if sessao.pode('VerFinanceiro')}<Dinheiro />{/if}</div>{/if}
@@ -112,12 +116,13 @@
         <div class="pilha"><MeuDia onabre={horario} />{#if sessao.pode('VerProntuario')}{#await import('../painel/Antes.svelte') then { default: Antes }}<Antes {meu} />{:catch}{''}{/await}{/if}</div>
         <div class="pilha">{#if sessao.pode('Prescrever')}<Assinar />{/if}{@render daArea()}{@render decide()}
           <!-- A dona que também atende: o consultório de um lado, a casa do outro. -->
-          {#if sessao.pode('VerFinanceiro')}<Dinheiro />{/if}{#if sessao.pode('VerIndicadores')}{#if !pal.sozinho}<Clinica v={p.na_clinica} {veio} onabre={horario} />{/if}{#if sessao.pode('EditarAgenda')}<Fechar onabre={fechar} />{/if}<Balanco />{/if}{@render anota()}</div>
+          {#if sessao.pode('VerFinanceiro')}<Dinheiro />{/if}{#if sessao.pode('VerIndicadores')}{#if comClinica}<Clinica v={p.na_clinica} {veio} onabre={horario} />{/if}{#if sessao.pode('EditarAgenda')}<Fechar onabre={fechar} />{/if}<Balanco />{/if}{@render anota()}</div>
       {:else}
         <div class="pilha">{@render decide()}</div>
-        <div class="pilha">{@render daArea()}{#if !pal.sozinho}<Clinica v={p.na_clinica} {veio} onabre={horario} />{/if}{#if sessao.pode('EditarAgenda')}<Fechar onabre={fechar} />{/if}{#if sessao.pode('VerIndicadores')}<Balanco />{/if}{@render anota()}</div>
+        <div class="pilha">{@render daArea()}{#if comClinica}<Clinica v={p.na_clinica} {veio} onabre={horario} />{/if}{#if sessao.pode('EditarAgenda')}<Fechar onabre={fechar} />{/if}{#if sessao.pode('VerIndicadores')}<Balanco />{/if}{@render anota()}</div>
       {/if}
     </div>
+    {#if p.rotinas}<p class="rotinas"><span>As rotinas, de ontem para cá: {p.rotinas.texto}</span> <a class="bt link ver" href="/regras?feitos=1" {@attach liga}>Ver o que foi feito</a></p>{/if}
   {:else if f.erro}<Vazio titulo="Não deu para ver o dia" texto={f.erro}><button class="bt tinta" onclick={f.busca}>Tentar de novo</button></Vazio>{/if}
 </div>
 

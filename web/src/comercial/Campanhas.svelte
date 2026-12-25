@@ -118,7 +118,7 @@
 {:else if fonte.dado}<Vazio titulo="Nenhuma campanha ainda" texto="Quem não volta há seis meses é o melhor começo: já conhece a clínica." ><button class="bt" onclick={(e) => abre(null, origemDe(e))}>Ver quem são</button></Vazio>{/if}
 
 {#if pop}
-  <Pop titulo={pop.c ? pop.c.nome : 'Nova campanha'} tipo="gaveta" largura={480} de={pop.de} onfecha={() => { clearTimeout(t); pop = null; }}>
+  <Pop capa="aviso" titulo={pop.c ? pop.c.nome : 'Nova campanha'} tipo="centro" largura={480} de={pop.de} onfecha={() => { clearTimeout(t); pop = null; }}>
     {#snippet children(fecha)}
       <div class="pilha">
         <fieldset><legend>Por que falar com a pessoa</legend>{#each PUBLICOS as p (p.v)}<label class={{ vez: f.publico === p.v }}><input type="radio" name="publico" checked={f.publico === p.v} onchange={() => escolhe(p.v)} /><span><b>{p.t}</b><small>{p.diz}</small></span></label>{/each}</fieldset>

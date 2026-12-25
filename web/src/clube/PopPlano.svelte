@@ -50,7 +50,7 @@
   <div class="linha larga passo"><span>{rotulo}</span><span class="linha"><button type="button" class="bt so" aria-label="Menos, {rotulo}" onclick={menos}><Icone nome="menos" /></button><b aria-live="polite">{valor}</b><button type="button" class="bt so" aria-label="Mais, {rotulo}" onclick={mais}><Icone nome="mais" /></button></span></div>
 {/snippet}
 
-<Pop titulo={ini ? ini.nome : 'Novo plano'} sub={ini?.titulares ? 'Mudar aqui vale só para quem entrar depois.' : ''} tipo="gaveta" largura={440} {de} {onfecha}>
+<Pop capa="preco" titulo={ini ? ini.nome : 'Novo plano'} sub={ini?.titulares ? 'Mudar aqui vale só para quem entrar depois.' : ''} tipo="centro" largura={440} {de} {onfecha}>
   {#snippet children(fecha)}
     <form class="pilha" onsubmit={(e) => { e.preventDefault(); if (vale) void grava(fecha); }}>
       <label class="campo"><span>Nome</span><input class="entrada" data-foco maxlength="60" placeholder="Cuidado contínuo" bind:value={nome} /></label>

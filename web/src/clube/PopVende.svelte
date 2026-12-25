@@ -38,7 +38,7 @@
   }
 </script>
 
-<Pop titulo="Pôr no plano" tipo="gaveta" largura={420} {de} {onfecha}>
+<Pop capa="preco" titulo="Pôr no plano" tipo="centro" largura={420} {de} {onfecha}>
   {#snippet children(fecha)}
     <form class="pilha" onsubmit={(e) => { e.preventDefault(); void vai(fecha); }}>
       <AchaPaciente rotulo="Quem entra" foco={!pessoa} escolhido={quem} onescolhe={(x) => (quem = x && { id: x.id, nome: x.nome_social ?? x.nome })} />

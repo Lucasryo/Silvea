@@ -171,7 +171,7 @@
 
 {#if pop?.q === 'papel'}{#await import('../papel/VerPapel.svelte') then { default: VerPapel }}<VerPapel titulo={d.titulo} sub="Para {nome}" folhas={[{ nome: d.titulo, caminho: `/documentos/${d.id}/papel` }]} de={pop.de} onfecha={() => (pop = null)} />{/await}
 {:else if pop?.q === 'emite'}
-  <Pop titulo="Emitir {p.folha.titulo.toLowerCase()}" sub="Para {nome}. Depois de emitido, o texto não muda mais." de={pop.de} tipo="centro" largura={420} onfecha={() => (pop = null)}>
+  <Pop capa="assina" titulo="Emitir {p.folha.titulo.toLowerCase()}" sub="Para {nome}. Depois de emitido, o texto não muda mais." de={pop.de} tipo="centro" largura={420} onfecha={() => (pop = null)}>
     {#snippet children(fecha)}
       <div class="pilha">
         {#if citaCid}

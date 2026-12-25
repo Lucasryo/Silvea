@@ -16,13 +16,13 @@
   import { sessao } from './nucleo/sessao.svelte';
   import type { Tela } from './nucleo/telas';
   import { horaDe } from './nucleo/tempo';
-  import { dizPrazo, plural, primeiro } from './nucleo/texto';
+  import { dizPrazo } from './nucleo/texto';
   import type { Clinica, Eu } from './nucleo/tipos';
   import { passos } from './desfazer/passos.svelte';
   import type { Acao } from './menu/Busca.svelte';
-  import Espia from './pecas/Espia.svelte';
+  import Lateral from './menu/Lateral.svelte';
+  import { lugaresDe } from './menu/lugares';
   import { noAndroid } from './nucleo/noapp';
-  import Logo from './pecas/Logo.svelte';
   import Icone from './pecas/Icone.svelte';
   import { origemDe, type Origem } from './pecas/lugar';
   import { seguraFoco } from './pecas/foco';
@@ -77,25 +77,24 @@
     return () => conversas.desliga();
   });
 
-  let pop = $state<{ q: 'mais' | 'busca' | 'criar' | 'sino' | 'perfil' | 'instalar' | 'ficha' | 'agenda' | 'fichas'; de?: Origem } | null>(null);
+  let pop = $state<{ q: 'mais' | 'lugar' | 'busca' | 'criar' | 'sino' | 'perfil' | 'instalar' | 'ficha' | 'agenda' | 'fichas'; de?: Origem } | null>(null);
   const abre = (q: NonNullable<typeof pop>['q'], e?: Event): void => void (pop = { q, ...(e && { de: origemDe(e) }) });
 
   const meu = $derived(eu.usuario.profissional_id);
   const hoje = $derived(agenda.doDia(sessao.hoje));
   const esperando = $derived(hoje.filter((c) => c.situacao === 'chegou' && (!meu || c.profissional_id === meu)));
-  const proximos = $derived(hoje.filter((c) => (c.situacao === 'chegou' || c.situacao === 'confirmado' || c.situacao === 'marcado') && (!meu || c.profissional_id === meu)).slice(0, 3));
   const conta = (r: string): number => (r === 'agenda' && !meu ? esperando.length : r === 'atendimento' && meu ? esperando.length : r === 'interno' ? conversas.novos : 0);
   const comNovos = $derived((conversas.canais ?? []).filter((c) => c.novos && c.id !== conversas.aberta));
   const sinos = $derived(agenda.chegadas.length + comNovos.length + (pedemIa.n ? 1 : 0));
 
   const acoes = $derived<Acao[]>([
-    ...(sessao.pode('EditarAgenda') ? [{ nome: 'Novo agendamento', faz: () => { pedidos.marcar = { paciente: null }; rota.vai('/agenda'); } }] : []),
-    ...(sessao.pode('EditarPaciente') ? [{ nome: `Nova ficha de ${pal.um}`, faz: () => abre('ficha') }] : []),
-    ...(sessao.pode('Prescrever') && sessao.sistema.receita ? [{ nome: 'Nova receita', faz: () => { pedidos.receita = null; rota.vai('/receita'); } }] : []),
-    ...(sessao.pode('Prescrever') && sessao.sistema.cuidado ? [{ nome: 'Nova prescrição', faz: () => rota.vai('/prescricao') }] : []),
-    ...(sessao.pode('EditarAgenda') ? [{ nome: 'Fechar o dia', faz: () => { pedidos.fecha = true; rota.vai('/'); } }] : []),
-    ...(sessao.pode('VerAgenda') ? [{ nome: 'Imprimir a agenda', faz: () => abre('agenda') }] : []),
-    ...(sessao.pode('VerFichaPaciente') ? [{ nome: 'Imprimir fichas em branco', faz: () => abre('fichas') }] : []),
+    ...(sessao.pode('EditarAgenda') ? [{ nome: 'Novo agendamento', onde: 'agenda', faz: () => { pedidos.marcar = { paciente: null }; rota.vai('/agenda'); } }] : []),
+    ...(sessao.pode('EditarPaciente') ? [{ nome: `Nova ficha de ${pal.um}`, onde: 'pacientes', faz: () => abre('ficha') }] : []),
+    ...(sessao.pode('Prescrever') && sessao.sistema.receita ? [{ nome: 'Nova receita', onde: 'atendimento', faz: () => { pedidos.receita = null; rota.vai('/receita'); } }] : []),
+    ...(sessao.pode('Prescrever') && sessao.sistema.cuidado ? [{ nome: 'Nova prescrição', onde: 'atendimento', faz: () => rota.vai('/prescricao') }] : []),
+    ...(sessao.pode('EditarAgenda') ? [{ nome: 'Fechar o dia', onde: 'agenda', faz: () => { pedidos.fecha = true; rota.vai('/'); } }] : []),
+    ...(sessao.pode('VerAgenda') ? [{ nome: 'Imprimir a agenda', onde: 'agenda', faz: () => abre('agenda') }] : []),
+    ...(sessao.pode('VerFichaPaciente') ? [{ nome: 'Imprimir fichas em branco', onde: 'pacientes', faz: () => abre('fichas') }] : []),
   ]);
   /** Pedir ajuda não é criar nada: fica só na busca, com os outros verbos. */
   const daBusca = $derived<Acao[]>([...acoes, { nome: 'Pedir ajuda à Silvea', faz: () => ajuda.abre() }, ...(app.jeito ? [{ nome: 'Instalar a Silvea neste aparelho', faz: () => abre('instalar') }] : [])]);
@@ -103,11 +102,14 @@
   /** No celular cabem poucos: o que passar vai para Mais, para o alvo não encolher. */
   const noMenu = $derived(telas.filter((t) => t.dentro === undefined));
   const aqui = (t: Tela): 'page' | undefined => (t === atual || (atual?.dentro && atual.dentro === t.raiz) ? 'page' : undefined);
-  const SECOES = ['', 'Clínica', 'Dinheiro', 'Gestão'] as const;
-  const secoes = $derived(SECOES.map((s) => ({ s, itens: noMenu.filter((t) => (t.secao ?? '') === s) })).filter((x) => x.itens.length));
+  const lugares = $derived(lugaresDe(noMenu));
+  /** O lugar da tela aberta, quando ele tem mais de uma: o nome no alto vira a porta para as irmãs. */
+  const lugar = $derived(lugares.find((l) => l.telas.length > 1 && atual && l.telas.includes(atual)));
   const mae = $derived(atual?.dentro ? telas.find((t) => t.raiz === atual.dentro) : undefined);
-  const naBarra = $derived(noMenu.length > 4 ? noMenu.slice(0, 3) : noMenu);
-  const resto = $derived(noMenu.slice(naBarra.length));
+  const naBarra = $derived((noMenu.length > 4 ? lugares.slice(0, 3) : lugares).map((l) => l.telas[0]!));
+  /** O que não coube na barra, com o nome do lugar em cima. */
+  const resto = $derived(noMenu.filter((t) => !naBarra.includes(t)));
+  const noMais = $derived(lugares.map((l) => ({ ...l, telas: l.telas.filter((t) => !naBarra.includes(t)) })).filter((l) => l.telas.length));
   // No aplicativo do Android, o dia de quem atende é desenhado por ele, com esta mesma barra.
   $effect(() => {
     if (!noAndroid) return;
@@ -164,47 +166,16 @@
 <svelte:window onkeydown={tecla} />
 <a class="pula" href="#tela">Pular para a tela</a>
 <div class="moldura">
-  <nav class="menu sem-papel" aria-label="Menu">
-    <a class="marca" href="/{noMenu[0]?.raiz ?? ''}" {@attach liga} aria-label="Silvea"><Logo t={22} /></a>
-    <p class="casa corta" title={clinica.nome}><span class="corta">{clinica.nome}</span></p>
-    <div class="indice">
-      {#each secoes as g (g.s)}
-        {#if g.s}<h2>{g.s === 'Clínica' && sessao.areas.length < 2 ? sessao.sistema.nome : g.s}</h2>{/if}
-        <ul>
-          {#each g.itens as t (t.raiz)}
-            {const n = $derived(conta(t.raiz))}
-            <li>
-              <Espia>
-                <a href="/{t.raiz}" {@attach liga} aria-current={aqui(t)}>
-                  <span class="cresce">{t.nome}</span>{#if n}<b class="n" aria-label={t.raiz === 'interno' ? plural(n, 'recado novo', 'recados novos') : `${plural(n, 'pessoa', 'pessoas')} ${pal.espera}`}>{n}</b>{/if}
-                </a>
-                {#snippet cartao()}
-                  {#if t.raiz === 'agenda' || t.raiz === 'atendimento'}
-                    <h3>{esperando[0] ? `${primeiro(esperando[0].paciente.nome)} já está ${pal.espera}` : proximos[0] ? `${primeiro(proximos[0].paciente.nome)} é a próxima pessoa` : 'Ninguém esperando'}</h3>
-                    <ul class="prox">
-                      {#each proximos as c, i (c.id)}<li class="linha sobe" style:--i={i}><Rosto nome={c.paciente.nome} t={30} /><span><b>{c.paciente.nome}</b><small>{horaDe(c.inicio, sessao.fuso)}, {c.situacao === 'chegou' ? 'já chegou' : c.situacao === 'confirmado' ? 'confirmou' : 'a confirmar'}</small></span></li>{/each}
-                    </ul>
-                  {:else}<h3>{t.nome}</h3><p class="apoio">{t.diz ?? 'Escreva como fala, e a dose, as vezes e os dias se arrumam sozinhos.'}</p>{/if}
-                {/snippet}
-              </Espia>
-            </li>
-          {/each}
-        </ul>
-      {/each}
-    </div>
-    {#if eu.teste && !clinica.suspensa}<p class="teste">Teste, {dizPrazo(eu.teste.dias)}</p>{/if}
-    <button class="eu" onclick={(e) => abre('perfil', e)}>
-      <Rosto nome={eu.usuario.nome} t={32} vivo={sessao.ligado} /><span class="cresce"><b class="corta">{eu.usuario.nome}</b><small>{sessao.ligado ? 'Ao vivo' : 'Reconectando'}</small></span>
-    </button>
-  </nav>
+  <Lateral {lugares} {atual} {eu} {clinica} {acoes} {conta} onperfil={(e) => abre('perfil', e)} />
 
   <header class="cabeca sem-papel">
-    <p class="onde">{#if mae}<a class="dedo" href="/{mae.raiz}" {@attach liga}>{mae.nome}</a><Icone nome="dir" />{/if}<b>{atual?.nome ?? ''}</b></p>
+    <p class="onde">{#if mae}<a class="dedo" href="/{mae.raiz}" {@attach liga}>{mae.nome}</a><Icone nome="dir" />{/if}{#if lugar && atual}<button class="irmas" aria-haspopup="dialog" aria-label="{atual.nome}, ver as outras de {lugar.nome}" onclick={(e) => abre('lugar', e)}><b>{atual.nome}</b><Icone nome="baixo" /></button>{:else}<b>{atual?.nome ?? ''}</b>{/if}</p>
     {#if busca}<button class="busca" onclick={(e) => abre('busca', e)}><Icone nome="busca" /><span class="cresce">Buscar ou fazer</span><kbd>Ctrl K</kbd></button>{/if}
     {#if vagas.itens.length}<button class="bt surge vagas" data-vagas title="Horários que abriram e ninguém preencheu ainda" onclick={(e) => (vagas.pop = { id: null, de: origemDe(e) })}>{vagas.itens.length === 1 ? 'Vaga' : 'Vagas'}<b class="n">{vagas.itens.length}</b></button>{/if}
-    <button class="bt solto voltar" title="Tudo que foi feito, com volta. Ctrl Z desfaz o último passo" onclick={(e) => (passos.historia = { de: origemDe(e) })}>Desfazer</button>
+    <button class="bt solto so voltar" aria-label="Desfazer" title="Desfazer: tudo que foi feito, com volta. Ctrl Z desfaz o último passo" onclick={(e) => (passos.historia = { de: origemDe(e) })}><Icone nome="volta" /></button>
     <button class="bt solto so sino" aria-label={sinos ? `Avisos: ${sinos}` : 'Avisos'} onclick={(e) => abre('sino', e)}><Icone nome="sino" />{#if sinos}<b>{sinos}</b>{/if}</button>
-    {#if acoes.length}<button class="bt criar" onclick={(e) => abre('criar', e)}>Criar</button>{/if}
+    <!-- Com a busca ligada, criar já está nela, no menu e no botão de cada tela. -->
+    {#if acoes.length && !busca}<button class="bt criar" onclick={(e) => abre('criar', e)}>Criar</button>{/if}
   </header>
 
   <main id="tela" tabindex="-1" {@attach seguraFoco}>
@@ -238,16 +209,25 @@
 {#if pop?.q === 'busca'}
   {#await import('./menu/Busca.svelte') then { default: Busca }}<Busca {telas} tela={atual?.raiz ?? ''} acoes={daBusca} de={pop.de} onfecha={() => pop?.q === 'busca' && (pop = null)} />{/await}
 {:else if pop?.q === 'mais'}
-  <Pop titulo="Mais telas" de={pop.de} largura={320} onfecha={() => pop?.q === 'mais' && (pop = null)}>
+  <Pop titulo="Mais telas" de={pop.de} largura={360} onfecha={() => pop?.q === 'mais' && (pop = null)}>
     {#snippet children(fecha)}
-      <div class="lista">{#each resto as t, i (t.raiz)}<button class="sobe" style:--i={i} data-foco={i === 0 || undefined} onclick={() => { fecha(); rota.vai(`/${t.raiz}`); }}>{t.nome}</button>{/each}</div>
+      {#each noMais as l, k (l.id)}
+        {#if l.telas.length > 1 || naBarra.some((t) => l.telas[0]?.nome !== l.nome && t.nome === l.nome)}<h3 class="grupo">{l.nome}</h3>{/if}
+        <div class="lista dois">{#each l.telas as t, i (t.raiz)}{const n = $derived(conta(t.raiz))}<button class="sobe" style:--i={i + k} data-foco={(!k && !i) || undefined} aria-current={aqui(t)} onclick={() => { fecha(); rota.vai(`/${t.raiz}`); }}><span class="cresce">{t.nome}</span>{#if n}<b class="n">{n}</b>{/if}</button>{/each}</div>
+      {/each}
+    {/snippet}
+  </Pop>
+{:else if pop?.q === 'lugar' && lugar}
+  <Pop titulo={lugar.nome} de={pop.de} largura={300} onfecha={() => pop?.q === 'lugar' && (pop = null)}>
+    {#snippet children(fecha)}
+      <div class="lista">{#each lugar?.telas ?? [] as t, i (t.raiz)}<button class="sobe" style:--i={i} data-foco={t === atual || undefined} aria-current={aqui(t)} onclick={() => { fecha(); rota.vai(`/${t.raiz}`); }}>{t.nome}</button>{/each}</div>
     {/snippet}
   </Pop>
 {:else if pop?.q === 'perfil'}
   {const de = $derived(pop.de)}{#await import('./menu/Perfil.svelte') then { default: Perfil }}<Perfil {eu} {de} onfecha={() => pop?.q === 'perfil' && (pop = null)} oninstala={() => abre('instalar')} />{/await}
 {:else if pop?.q === 'instalar'}{const de = $derived(pop.de)}{#await import('./menu/Instalar.svelte') then { default: Instalar }}<Instalar {de} onfecha={() => (pop = null)} />{/await}
 {:else if pop?.q === 'ficha'}{const de = $derived(pop.de)}{#await import('./pecas/NovoPaciente.svelte') then { default: NovoPaciente }}
-  <Pop titulo="Ficha nova" sub="O nome já basta para começar." tipo="centro" largura={440} {de} onfecha={() => (pop = null)}>
+  <Pop capa="ficha" titulo="Ficha nova" sub="O nome já basta para começar." tipo="centro" largura={440} {de} onfecha={() => (pop = null)}>
     {#snippet children(fecha)}<NovoPaciente onpronto={(p) => { fecha(); rota.vai(`/pacientes/${p.id}`); }} />{/snippet}
   </Pop>{/await}
 {:else if pop?.q === 'agenda'}{const de = $derived(pop.de)}{#await import('./agenda/PopPapel.svelte') then { default: PopPapel }}<PopPapel {de} onfecha={() => (pop = null)} />{/await}
@@ -318,93 +298,8 @@
   }
   .moldura {
     display: grid;
-    grid-template: 60px minmax(0, 1fr) / 224px minmax(0, 1fr);
+    grid-template: 60px minmax(0, 1fr) / 204px minmax(0, 1fr);
     min-height: 100dvh;
-  }
-  .menu {
-    grid-row: 1 / 3;
-    position: sticky;
-    top: 0;
-    display: flex;
-    flex-direction: column;
-    height: 100dvh;
-    border-right: 1px solid var(--linha);
-  }
-  .marca {
-    display: flex;
-    align-items: center;
-    flex: none;
-    height: 60px;
-    padding: 0 20px;
-    border-bottom: 1px solid var(--linha);
-  }
-  .casa {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    min-height: 38px;
-    flex: none;
-    margin: 12px 12px 0;
-    padding: 0 11px;
-    font-size: 13.5px;
-    font-weight: 600;
-  }
-  .indice {
-    flex: 1;
-    min-height: 0;
-    padding: 8px 12px 16px;
-    overflow-y: auto;
-    scrollbar-width: thin;
-    scrollbar-color: var(--linha-forte) transparent;
-  }
-  .indice h2 {
-    padding: 14px 11px 5px;
-    color: var(--tinta-3);
-    font-size: 11.5px;
-    font-weight: 550;
-    letter-spacing: 0;
-  }
-  .indice a {
-    position: relative;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-height: var(--alvo);
-    padding: 0 11px;
-    border-radius: var(--r);
-    color: var(--tinta-2);
-    font-size: 13.5px;
-    font-weight: 500;
-    transition: color 140ms, background-color 140ms;
-  }
-  .indice a:hover {
-    background: var(--nevoa);
-    color: var(--tinta);
-  }
-  .indice a[aria-current] {
-    color: var(--tinta);
-    font-weight: 600;
-  }
-  .indice a[aria-current] :global(svg) {
-    color: var(--tinta);
-  }
-  /* Onde você está: um fio de âmbar, não uma mancha. */
-  .indice a[aria-current]::before {
-    content: '';
-    position: absolute;
-    left: -12px;
-    top: 50%;
-    width: 3px;
-    height: 16px;
-    border-radius: 0 3px 3px 0;
-    background: var(--ambar);
-    translate: 0 -50%;
-    animation: cresce 260ms var(--curva);
-  }
-  @keyframes cresce {
-    from {
-      height: 0;
-    }
   }
   .n {
     display: grid;
@@ -418,36 +313,12 @@
     font-size: 11.5px;
     font-weight: 600;
   }
-  .teste {
-    flex: none;
-    padding: 9px 18px;
-    border-top: 1px solid var(--linha);
-    color: var(--tinta-2);
-    font-size: 12.5px;
-  }
   .vagas {
     gap: 7px;
   }
-  .eu {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex: none;
-    min-height: 58px;
-    padding: 8px 18px;
-    border-top: 1px solid var(--linha);
-    font-size: 13px;
-  }
-  .eu:hover {
-    background: var(--nevoa);
-  }
-  .eu b,
   .prox b {
     display: block;
     font-weight: 600;
-  }
-  .eu span {
-    min-width: 0;
   }
   small {
     display: block;
@@ -483,6 +354,29 @@
     color: var(--tinta);
     font-weight: 600;
     letter-spacing: -0.014em;
+  }
+  .irmas {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    min-width: 0;
+    min-height: var(--alvo);
+    margin-left: -8px;
+    padding: 0 4px 0 8px;
+    border-radius: var(--r);
+  }
+  .irmas:hover {
+    background: var(--nevoa);
+  }
+  .grupo {
+    margin: 14px 0 2px;
+    color: var(--tinta-3);
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .lista [aria-current] {
+    box-shadow: inset 2px 0 var(--ambar);
+    border-radius: 2px;
   }
   .busca {
     display: flex;
@@ -557,6 +451,11 @@
   .lista button :global(svg) {
     color: var(--tinta-3);
   }
+  .dois {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    margin-bottom: 0;
+  }
   .novos {
     margin: 0 -10px 10px;
   }
@@ -594,9 +493,6 @@
     .moldura {
       display: block;
       padding-bottom: calc(56px + env(safe-area-inset-bottom));
-    }
-    .menu {
-      display: none;
     }
     .recado {
       padding: 6px 8px 6px 16px;

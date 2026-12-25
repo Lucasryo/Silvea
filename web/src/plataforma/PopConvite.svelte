@@ -44,7 +44,7 @@
   const copia = (t: string, disse: string): Promise<void> => navigator.clipboard.writeText(t).then(() => avisos.mostra(disse), () => avisos.ruim('O navegador não deixou copiar.'));
 </script>
 
-<Pop titulo={feito ? 'O link está pronto' : 'Convite de abertura'} sub={feito ? 'Ele aparece só agora. Perdeu, corte e crie outro.' : 'A pessoa abre a própria clínica em três minutos.'} tipo="centro" {de} largura={500} {onfecha}>
+<Pop capa="celular" titulo={feito ? 'O link está pronto' : 'Convite de abertura'} sub={feito ? 'Ele aparece só agora. Perdeu, corte e crie outro.' : 'A pessoa abre a própria clínica em três minutos.'} tipo="centro" {de} largura={500} {onfecha}>
   {#if feito}
     <div class="pilha surge">
       <div class="balao">{#each texto.split('\n\n') as p, i (i)}<p class={{ link: p === link }}>{p}</p>{/each}</div>

@@ -52,7 +52,7 @@
   onMount(() => void cria());
 </script>
 
-<Pop titulo={diz[0]!} sub="{pal.bicho ? `O tutor de ${primeiro(nome)}` : primeiro(nome)} aponta a câmera do celular para {diz[1]}." {de} tipo="centro" largura={400} {onfecha}>
+<Pop capa="celular" titulo={diz[0]!} sub="{pal.bicho ? `O tutor de ${primeiro(nome)}` : primeiro(nome)} aponta a câmera do celular para {diz[1]}." {de} tipo="centro" largura={400} {onfecha}>
   {#snippet children()}
     <div class="pilha">
       {#if quadro}

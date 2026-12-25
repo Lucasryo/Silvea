@@ -8,7 +8,7 @@
   const g = $derived(guiaDe(fonte));
 </script>
 
-<Pop titulo="Como pedir o arquivo" sub="Quem exporta é você. Nunca pedimos a senha de lá." {de} tipo="gaveta" largura={460} {onfecha}>
+<Pop capa="traz" titulo="Como pedir o arquivo" sub="Quem exporta é você. Nunca pedimos a senha de lá." {de} tipo="centro" largura={460} {onfecha}>
   {#snippet children()}
     <div class="pilha">
       <div class="linha quebra" role="group" aria-label="De qual sistema">{#each [...GUIAS, OUTRO] as x (x.nome)}<button class="pilula" aria-pressed={g === x} onclick={() => onescolhe(x === OUTRO ? '' : x.nome)}>{x.nome}</button>{/each}</div>

@@ -78,7 +78,7 @@
 {#if erro}<p class="erro" role="alert">{erro} <button class="bt link" onclick={busca}>Tentar de novo</button></p>{:else if !v}<Osso n={3} alto={90} />{/if}
 
 {#if pop}
-  <Pop titulo="Aviso para todos" tipo="gaveta" de={pop} largura={420} onfecha={() => (pop = null)}>
+  <Pop capa="aviso" titulo="Aviso para todos" tipo="centro" de={pop} largura={420} onfecha={() => (pop = null)}>
     {#snippet children(fecha)}
       <form class="pilha" onsubmit={(e) => publica(e, fecha)}>
         <label class="campo"><span>O aviso em uma frase</span><input class="entrada" maxlength="120" data-foco bind:value={titulo} placeholder="Sexta fechamos ao meio-dia" /></label>

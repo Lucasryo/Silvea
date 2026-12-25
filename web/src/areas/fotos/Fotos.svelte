@@ -163,7 +163,7 @@
   {/if}
 {/if}
 
-{#if novo}<Pop titulo="Nova série" sub="O nome diz a parte do corpo e o lado." de={novo} largura={400} onfecha={() => (novo = null)}>
+{#if novo}<Pop capa="ficha" titulo="Nova série" sub="O nome diz a parte do corpo e o lado." de={novo} largura={400} onfecha={() => (novo = null)}>
     <form class="pilha" onsubmit={(e) => { e.preventDefault(); if (nomeNovo.trim().length > 1) abre(nomeNovo.trim()); }}>
       <div class="linha quebra">{#each sugestoes(sessao.areas, l ?? []) as n (n)}<button type="button" class="pilula" aria-pressed={nomeNovo === n} onclick={() => (nomeNovo = n)}>{n}</button>{/each}</div>
       <label class="campo"><span>Nome</span><input class="entrada" bind:value={nomeNovo} maxlength="60" autocomplete="off" /></label>

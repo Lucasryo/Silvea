@@ -34,7 +34,7 @@
   }
 </script>
 
-<Pop titulo={feito ? 'Chegou na Silvea' : 'Pedir ajuda'} sub={feito ? '' : 'Uma pessoa da Silvea lê e responde aqui dentro.'} tipo="centro" largura={480} de={p.de} onfecha={() => (ajuda.pedido = null)}>
+<Pop capa="aviso" titulo={feito ? 'Chegou na Silvea' : 'Pedir ajuda'} sub={feito ? '' : 'Uma pessoa da Silvea lê e responde aqui dentro.'} tipo="centro" largura={480} de={p.de} onfecha={() => (ajuda.pedido = null)}>
   {#snippet children(fecha)}
     {#if feito}
       <div class="pilha sobe"><p>É o pedido número {feito.n}. Pode fechar e seguir: quando responderem, você recebe um aviso.</p><div class="linha quebra"><button class="bt tinta" data-foco onclick={fecha}>Voltar ao trabalho</button><button class="bt" onclick={() => { fecha(); rota.vai(`/ajuda/${feito!.id}`); }}>Ver o pedido</button></div></div>

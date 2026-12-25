@@ -46,7 +46,7 @@
   }
 </script>
 
-<Pop titulo={p ? p.nome : 'Guardar validade'} tipo="gaveta" largura={440} {de} {onfecha}>
+<Pop capa="papel" titulo={p ? p.nome : 'Guardar validade'} tipo="centro" largura={440} {de} {onfecha}>
   <div class="pilha">
     <div class="campo"><span>O que é</span><div class="linha quebra" role="radiogroup" aria-label="O que é">{#each tipos as t (t)}<button class="pilula" role="radio" aria-checked={f.tipo === t} onclick={() => escolhe(t)}>{TIPO_PAPEL[t]}</button>{/each}</div></div>
     {#if a}<p class="apoio">{a.texto} <Cita norma={a.norma} onde={a.onde} /></p>{/if}

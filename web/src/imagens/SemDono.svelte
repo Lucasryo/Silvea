@@ -62,7 +62,7 @@
   const PARECE = { alta: 'Parece muito', media: 'Parece', baixa: 'Pode ser' };
 </script>
 
-<Pop titulo="Chegou sem dono" sub="O aparelho mandou, mas o número não é de nenhum pedido daqui." {de} tipo="centro" largura={620} {onfecha}>
+<Pop capa="traz" titulo="Chegou sem dono" sub="O aparelho mandou, mas o número não é de nenhum pedido daqui." {de} tipo="centro" largura={620} {onfecha}>
   {#if erro}<p class="erro" role="alert">{erro}</p><button class="bt" onclick={busca}>Tentar de novo</button>
   {:else if !l}<Osso n={3} alto={92} />
   {:else if !l.length}<p class="fim">Nenhum exame esperando. Todos já têm ficha.</p>

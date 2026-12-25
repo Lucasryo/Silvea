@@ -57,7 +57,7 @@
   }
 </script>
 
-<Pop titulo="Outro horário para {c.paciente.nome}" sub="{alta(agenda.nomeTipo(c.tipo_id))} com {curto}, perto da hora de costume." {de} tipo="centro" largura={480} {onfecha}>
+<Pop capa="agenda" titulo="Outro horário para {c.paciente.nome}" sub="{alta(agenda.nomeTipo(c.tipo_id))} com {curto}, perto da hora de costume." {de} tipo="centro" largura={480} {onfecha}>
   {#snippet children(fecha)}
     <div class="pilha">
       {#if proximo}<p class="ja"><b>Já tem horário {fala(proximo.inicio)}.</b> Talvez só falte confirmar esse.</p>{/if}

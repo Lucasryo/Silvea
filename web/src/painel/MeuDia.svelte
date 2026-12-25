@@ -211,6 +211,17 @@
   .mais:hover {
     background: var(--nevoa);
   }
+  /* Com mouse, reler as anteriores aparece na linha apontada. A primeira pessoa já mostra. */
+  @media (hover: hover) {
+    li:not(:first-child) .antes {
+      opacity: 0;
+      transition: opacity 140ms;
+    }
+    li:hover .antes,
+    li .antes:focus-visible {
+      opacity: 1;
+    }
+  }
   @media (max-width: 560px) {
     header {
       padding-left: 16px;

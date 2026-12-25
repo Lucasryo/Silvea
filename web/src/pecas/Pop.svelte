@@ -1,5 +1,6 @@
 <script lang="ts">
   import { getContext, onMount, setContext, tick, type Snippet } from 'svelte';
+  import type { Capa } from './capas/capas';
   import Icone from './Icone.svelte';
   import { aoLado, type Origem } from './lugar';
 
@@ -16,6 +17,8 @@
     largura?: number;
     /** Esconde o título de quem vê, mas não do leitor de tela. */
     limpo?: boolean;
+    /** A foto e a miniatura do alto, em começo, conclusão e explicação. Quais existem está em `capas/capas.ts`. */
+    capa?: Capa | undefined;
     onfecha: () => void;
     children: Snippet<[() => void]>;
     pe?: Snippet<[() => void]> | undefined;
@@ -26,10 +29,18 @@
    */
   const naFolha = getContext<boolean | undefined>('na-folha') === true;
   setContext('na-folha', false);
-  const { titulo, sub = '', de, tipo = 'lado', largura = 380, limpo = false, onfecha, children, pe }: Props = $props();
+  const { titulo, sub = '', de, tipo = 'lado', largura = 380, limpo = false, capa, onfecha, children, pe }: Props = $props();
 
   let dlg = $state() as HTMLDialogElement;
   let carta = $state() as HTMLDivElement;
+  let quadro = $state<HTMLDivElement>();
+  let miolo = $state<HTMLDivElement>();
+  /**
+   * O que a pessoa veio fazer vale mais que a foto: conteúdo comprido faz dela uma faixa (1) e, se nem assim couber, ela
+   * sai (2). Só encolhe enquanto a janela está aberta, para nada pular de volta.
+   */
+  let aperto = $state(0);
+  const foto = $derived(capa && aperto < 2 ? capa : undefined);
   let saindo = $state(false);
   let t: ReturnType<typeof setTimeout>;
   let pos = $state<{ x: number; y: number } | null>(null);
@@ -38,6 +49,10 @@
   const folha = (): boolean => innerWidth <= 760;
   function arruma(): void {
     if (naFolha) return;
+    if (quadro && miolo) {
+      const resto = carta.offsetHeight - quadro.offsetHeight + miolo.scrollHeight - miolo.clientHeight;
+      aperto = Math.max(aperto, resto + 84 > innerHeight - 24 ? 2 : resto + 156 > innerHeight * 0.86 ? 1 : 0);
+    }
     if (!folha() && tipo === 'lado' && de) pos = aoLado(de, { w: carta.offsetWidth, h: carta.offsetHeight }, { w: innerWidth, h: innerHeight });
     else pos = null;
   }
@@ -108,14 +123,15 @@
 >
   {#if de}<span class="gota" aria-hidden="true"></span>{/if}
   <div bind:this={carta} class="carta-pop" tabindex="-1" style:--largura="{largura}px" style:left={pos ? `${pos.x}px` : null} style:top={pos ? `${pos.y}px` : null}>
-    <header class={{ 'so-leitor': limpo }}>
+    {#if foto}<div bind:this={quadro} class={['foto', { faixa: aperto }]}>{#await import('./capas/Capa.svelte') then { default: Foto }}<Foto nome={foto} />{:catch}{''}{/await}</div>{/if}
+    <header class={{ 'so-leitor': limpo, 'com-foto': foto }}>
       <div class="cresce">
         <h2 {id}>{titulo}</h2>
         {#if sub}<p class="apoio">{sub}</p>{/if}
       </div>
       {#if !limpo}<button class="bt solto so" aria-label="Fechar" onclick={fecha}><Icone nome="x" /></button>{/if}
     </header>
-    <div class="miolo">{@render children(fecha)}</div>
+    <div bind:this={miolo} class="miolo">{@render children(fecha)}</div>
     {#if pe}<footer>{@render pe(fecha)}</footer>{/if}
   </div>
 </dialog>
@@ -168,7 +184,7 @@
     flex-direction: column;
     width: min(var(--largura), calc(100vw - 24px));
     max-height: calc(100dvh - 24px);
-    border-radius: var(--r-g);
+    border-radius: 20px;
     background: var(--papel);
     box-shadow: var(--sombra-alta);
     outline: none;
@@ -184,8 +200,8 @@
   .gaveta > .carta-pop {
     right: 8px;
     top: 8px;
-    bottom: 8px;
-    max-height: none;
+    min-height: 220px;
+    max-height: calc(100dvh - 16px);
     animation: desliza 320ms var(--curva);
   }
   .saindo .carta-pop {
@@ -210,8 +226,7 @@
     display: flex;
     align-items: flex-start;
     gap: 12px;
-    padding: 11px 9px 9px 18px;
-    border-bottom: 1px solid var(--linha);
+    padding: 13px 11px 3px 20px;
   }
   /* A primeira linha do título fica na altura do X, no mouse e no dedo. */
   header > div {
@@ -220,7 +235,7 @@
   .miolo {
     flex: 1;
     min-height: 0;
-    padding: 16px 18px 18px;
+    padding: 13px 20px 20px;
     overflow: auto;
     overscroll-behavior: contain;
   }
@@ -229,8 +244,58 @@
     align-items: center;
     justify-content: flex-end;
     gap: 8px;
-    padding: 12px 18px;
+    padding: 12px 20px 16px;
     border-top: 1px solid var(--linha);
+  }
+  h2 {
+    font-size: 17px;
+    letter-spacing: -0.015em;
+  }
+  /* A foto fica emoldurada no papel, e o X vira vidro em cima dela. */
+  .foto {
+    flex: none;
+    height: 156px;
+    margin: 7px 7px 0;
+    border-radius: 14px;
+    background: var(--bandeja);
+    overflow: hidden;
+  }
+  .faixa {
+    height: 84px;
+  }
+  .com-foto {
+    padding: 15px 20px 2px;
+  }
+  .com-foto > div {
+    padding-top: 0;
+  }
+  .com-foto h2 {
+    font-size: 21px;
+    line-height: 1.25;
+    letter-spacing: -0.025em;
+  }
+  .com-foto > .bt {
+    position: absolute;
+    top: 15px;
+    right: 15px;
+    border-radius: 50%;
+    background: rgb(20 20 22 / 0.34);
+    backdrop-filter: blur(10px) saturate(1.3);
+    color: var(--sobre-foto);
+  }
+  .com-foto > .bt:hover {
+    background: rgb(20 20 22 / 0.52);
+  }
+  /* Tela baixa: o que a pessoa veio fazer vale mais que a foto. */
+  @media (max-height: 700px) {
+    .foto {
+      height: 84px;
+    }
+  }
+  @media (max-height: 520px) {
+    .foto {
+      height: 52px;
+    }
   }
   @keyframes abre {
     from {
@@ -270,7 +335,7 @@
       width: 100%;
       max-height: 90dvh;
       translate: none !important;
-      border-radius: var(--r-g) var(--r-g) 0 0;
+      border-radius: 20px 20px 0 0;
       animation-name: sobe-folha;
       animation-duration: 320ms;
     }

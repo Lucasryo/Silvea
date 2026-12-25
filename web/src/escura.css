@@ -51,7 +51,7 @@
     color-scheme: dark;
   }
   /* No escuro a sombra quase some: quem flutua se separa por ser mais claro. */
-  :root[data-escura] dialog:not(.sempre-claro) {
+  :root[data-escura] :is(dialog, .cartao-menu, .espia):not(.sempre-claro) {
     --papel: #23211f;
     --nevoa: #2e2c29;
     --bandeja: #1a1917;

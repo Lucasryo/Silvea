@@ -50,7 +50,7 @@
   }
 </script>
 
-<Pop titulo={m.nome ? `Modelo de ${m.nome.toLowerCase()}` : 'Modelo novo'} sub={m.mudado_em ? `Mudado em ${diaCheio(partes(m.mudado_em, sessao.fuso).dia)}${m.mudado_por ? ` por ${m.mudado_por}` : ''}.` : ''} {de} tipo="gaveta" largura={640} {onfecha}>
+<Pop capa="papel" titulo={m.nome ? `Modelo de ${m.nome.toLowerCase()}` : 'Modelo novo'} sub={m.mudado_em ? `Mudado em ${diaCheio(partes(m.mudado_em, sessao.fuso).dia)}${m.mudado_por ? ` por ${m.mudado_por}` : ''}.` : ''} {de} tipo="gaveta" largura={640} {onfecha}>
   {#snippet children()}
     <div class="pilha">
       {#if m.nome || f.texto.trim()}<Ajuste bind:texto={f.texto} bind:esperam nome={f.nome} assina={f.assina} conhecidos={preenche} {norma} />{/if}

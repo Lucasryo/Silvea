@@ -54,7 +54,7 @@
 {#snippet data(nome: string, chave: 'calibrado_ate' | 'revisado_ate', dica: string)}
   <div class="campo"><span>{nome}</span><div class="linha"><Data {nome} valor={f[chave]} {dica} min={somaDias(sessao.hoje, -3650)} onmuda={(x: Dia) => (f[chave] = x)} />{#if f[chave]}<button class="bt solto" onclick={() => (f[chave] = null)}>Tirar</button>{/if}</div></div>
 {/snippet}
-<Pop titulo={a ? a.nome : 'Aparelho novo'} tipo="gaveta" largura={440} {de} {onfecha}>
+<Pop capa="aparelho" titulo={a ? a.nome : 'Aparelho novo'} tipo="centro" largura={440} {de} {onfecha}>
   <div class="pilha">
     {#if !a}<div class="campo"><span>O que é</span><div class="linha quebra" role="radiogroup" aria-label="O que é">{#each TIPOS as [t, n] (t)}<button class="pilula" role="radio" aria-checked={f.tipo === t} onclick={() => escolhe(t as TipoAparelho)}>{n}</button>{/each}</div></div>{/if}
     {#if f.tipo}

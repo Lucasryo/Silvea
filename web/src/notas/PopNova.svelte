@@ -30,7 +30,7 @@
   }
 </script>
 
-<Pop titulo={nome ? 'Falta o CPF para a nota' : 'Para quem é a nota?'} sub="{reais(valor)}{nome ? `, ${nome}` : ''}. Vale só para esta nota, o cadastro não muda." tipo="gaveta" {de} largura={480} {onfecha}>
+<Pop capa="papel" titulo={nome ? 'Falta o CPF para a nota' : 'Para quem é a nota?'} sub="{reais(valor)}{nome ? `, ${nome}` : ''}. Vale só para esta nota, o cadastro não muda." tipo="centro" {de} largura={480} {onfecha}>
   {#snippet children(fecha)}<form id="nova" onsubmit={(e) => manda(e, fecha)}><ParaQuem valor={nome ? { nome, documento: '' } : null} bind:t />{#if erro}<p class="erro" role="alert">{erro}</p>{/if}</form>{/snippet}
   {#snippet pe()}<span class="cresce"></span><button class="bt tinta" form="nova" disabled={!t || indo}>Conferir a nota</button>{/snippet}
 </Pop>

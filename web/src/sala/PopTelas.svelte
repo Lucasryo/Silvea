@@ -53,7 +53,7 @@
   }
 </script>
 
-<Pop titulo="Tela da sala" sub="Chama pelo nome e mostra o código de chegada" tipo="gaveta" {de} largura={420} {onfecha}>
+<Pop capa="aparelho" titulo="Tela da sala" sub="Chama pelo nome e mostra o código de chegada" tipo="centro" {de} largura={420} {onfecha}>
   {#snippet children()}
     <div class="pilha">
       {#each telas ?? [] as t (t.id)}

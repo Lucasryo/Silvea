@@ -54,7 +54,7 @@
 
 {#snippet valor(a: Centavos, b: Centavos)}<span class="de">{reais(a)}</span><span class="seta" aria-hidden="true">→</span><span class="so-leitor">passa para</span><b>{reais(b)}</b>{/snippet}
 
-<Pop titulo="Reajustar preços" sub="Confira cada um antes. Nada muda até você aplicar." tipo="gaveta" largura={500} {de} {onfecha}>
+<Pop capa="preco" titulo="Reajustar preços" sub="Confira cada um antes. Nada muda até você aplicar." tipo="gaveta" largura={500} {de} {onfecha}>
   {#snippet children()}
     <div class="pilha">
       <div class="linha quebra conta">

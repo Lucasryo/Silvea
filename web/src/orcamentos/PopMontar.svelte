@@ -100,7 +100,7 @@
   }
 </script>
 
-<Pop titulo={base ? 'Continuar o orçamento' : 'Montar orçamento'} tipo="gaveta" largura={520} {de} {onfecha}>
+<Pop capa="preco" titulo={base ? 'Continuar o orçamento' : 'Montar orçamento'} tipo="gaveta" largura={520} {de} {onfecha}>
   {#snippet children()}
     {#if nova !== null}
       <NovoPaciente nome={nova} onpronto={(p) => { paciente = { id: p.id, nome: p.nome_social ?? p.nome }; nova = null; }} /><button class="bt solto todo" onclick={() => (nova = null)}>Voltar</button>

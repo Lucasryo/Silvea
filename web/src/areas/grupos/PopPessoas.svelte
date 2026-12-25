@@ -41,7 +41,7 @@
   }
 </script>
 
-<Pop titulo="Pôr gente no grupo" sub={g.nome} {de} tipo="gaveta" largura={440} {onfecha}>
+<Pop capa="gente" titulo="Pôr gente no grupo" sub={g.nome} {de} tipo="centro" largura={440} {onfecha}>
   {#if cria !== null}
     <button class="bt solto volta" onclick={() => (cria = null)}>Voltar</button>
     <NovoPaciente nome={cria} onpronto={poe} />

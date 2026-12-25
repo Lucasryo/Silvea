@@ -30,7 +30,7 @@
   }
 </script>
 
-<Pop titulo={g ? 'Mudar o grupo' : 'Novo grupo'} sub={g ? '' : 'Depois é só pôr a gente.'} {de} tipo="gaveta" largura={440} {onfecha}>
+<Pop capa="gente" titulo={g ? 'Mudar o grupo' : 'Novo grupo'} sub={g ? '' : 'Depois é só pôr a gente.'} {de} tipo="centro" largura={440} {onfecha}>
   {#snippet children(fecha)}
     <form class="pilha" id="do-grupo" onsubmit={(e) => { e.preventDefault(); void guarda(fecha); }}>
       <label class="campo"><span>Nome</span><input class="entrada" maxlength="120" data-foco autocomplete="off" placeholder="Turma das 7, CrossFit Vila" bind:value={v.nome} /></label>

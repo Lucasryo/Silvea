@@ -32,7 +32,7 @@
   }
 </script>
 
-<Pop titulo="Silvea neste aparelho" sub="Ícone próprio e tela cheia, sem passar por loja." tipo="centro" largura={420} {de} {onfecha}>
+<Pop capa="aparelho" titulo="Silvea neste aparelho" sub="Ícone próprio e tela cheia, sem passar por loja." tipo="centro" largura={420} {de} {onfecha}>
   <div class="pilha">
     <div class={['tela', { mesa: !dedo }]} aria-hidden="true">
       {#each { length: !dedo ? 6 : passos.length ? 4 : 8 } as _, i (i)}

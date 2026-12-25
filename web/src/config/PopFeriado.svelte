@@ -31,7 +31,7 @@
   }
 </script>
 
-<Pop titulo="Fechar um dia" {de} largura={400} {onfecha}>
+<Pop capa="fecha" titulo="Fechar um dia" {de} largura={400} {onfecha}>
   {#snippet children(fecha)}
     <form class="pilha" onsubmit={(e) => { e.preventDefault(); void fechaDia(fecha); }}>
       <div class="linha quebra">{#each sugere(sessao.hoje, tem) as f (f.dia)}<button type="button" class="pilula" aria-pressed={dia === f.dia} onclick={() => { dia = f.dia; nome = f.nome; gente = ''; }}>{f.nome}</button>{/each}</div>

@@ -23,7 +23,7 @@
   });
 </script>
 
-<Pop titulo="Ligar um computador" {de} tipo="centro" largura={480} {onfecha}>
+<Pop capa="aparelho" titulo="Ligar um computador" {de} tipo="centro" largura={480} {onfecha}>
   {#snippet children(fecha)}
     {#if nova}
       <div class="pronto surge" role="status"><span class="gota" aria-hidden="true"></span><h3>{nova.maquina} está ligado</h3><p>Agora ponha os três dados da Ponte no menu do aparelho e mande um teste de lá. Ele vai aparecer aqui pedindo para entrar.</p><button class="bt tinta" onclick={fecha}>Ver os dados</button></div>
