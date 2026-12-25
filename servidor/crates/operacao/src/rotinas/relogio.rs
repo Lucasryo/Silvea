@@ -17,7 +17,7 @@ use super::{
     Cena, MODULO, alvos,
     caminho::{Alvo, Evento, Que, Rotina, Trecho, limite_do_normal, planeja},
     gatilhos::{Fazer, Gatilho, Nivel, Para, Passo, acha},
-    ja_receberam, na_hora_boa,
+    ja_pediram, ja_receberam, na_hora_boa,
     prova::alcance,
 };
 
@@ -143,6 +143,7 @@ async fn da_regra(
     let mut casos =
         alvos::le(&mut tx, g, agora - atras - ESPERA_O_SIM, agora + frente, l.profissional_id, fuso).await?;
     na_hora_boa(&mut tx, &cena, &mut casos).await?;
+    ja_pediram(&mut tx, g, &mut casos, agora).await?;
     responderam(&mut tx, id, &mut casos, agora).await?;
     let mudou = retira(&mut tx, id, &casos, agora).await?;
 
@@ -219,6 +220,7 @@ fn por_que_parou(por: Option<&str>) -> &'static str {
         "marcou" => "A pessoa marcou antes.",
         "respondeu" => "A pessoa respondeu, e a conversa é com a equipe.",
         "ocupado" => "O horário já foi ocupado.",
+        "bloqueado" => "Este horário não está mais aberto na agenda.",
         "com_gente" => "A equipe já está cuidando desta vaga.",
         "fechado" | "recusado" => "O orçamento já teve resposta.",
         _ => "Já tinha se resolvido.",
@@ -245,6 +247,9 @@ async fn retira(tx: &mut Tx, id: Uuid, casos: &[Alvo], agora: OffsetDateTime) ->
         let caso = casos.get(chave.as_str());
         let porque = match caso {
             Some(a) if a.parou_em.is_some_and(|t| t <= agora) => por_que_parou(a.parou_por.as_deref()),
+            Some(a) if mensagem.is_some() && a.pediram.iter().any(|q| *q > quando && *q <= agora) => {
+                "A equipe já pediu esta confirmação."
+            }
             // Tarefa de gente só sai quando o caso se resolveu: atrasada, ela continua valendo.
             _ if tarefa.is_some() => continue,
             Some(a) if a.prazo <= agora => "Passou da hora de mandar.",

@@ -6,7 +6,7 @@
   import { origemDe, type Origem } from '../pecas/lugar';
   import Cartao from './Cartao.svelte';
   import type { Lugar } from './estado.svelte';
-  import { arredonda, cruza, movel } from './grade';
+  import { arredonda, cruza, movel, ondeCabe } from './grade';
   import { pasta } from './pasta';
   import { opcoes, visao, type Coluna } from './visao.svelte';
 
@@ -127,11 +127,14 @@
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
       <div class={['col', { clica: podeMarcar && !pondo, recebe: leva?.alvo?.col.chave === c.chave }]} style:--i={i} style:background-size="100% {60 * PX}px" onclick={(e) => vazio(e, c)}>
         <!-- Dia inteiro fechado, como feriado, começa antes da grade: só o pedaço que cabe nela aparece. -->
+        <!-- O nome e o botão ficam onde ninguém cobre: quem usa o teclado vê onde está. -->
         {#each c.fechados.filter((f) => f.ate > r.de && f.de < r.ate) as f (`${f.de}${f.nome}`)}
-          {#if f.bloqueio}
+          {const cabe = $derived(ondeCabe({ de: Math.max(f.de, r.de), ate: Math.min(f.ate, r.ate) }, f.bloqueio ? c.cartoes : [...c.cartoes, ...c.fechados.filter((k) => k.bloqueio)], (f.bloqueio ? 50 : 26) / PX))}
+          <div class="fechado" style:top="{y(Math.max(f.de, r.de))}px" style:height="{(Math.min(f.ate, r.ate) - Math.max(f.de, r.de)) * PX}px"></div>
+          {#if f.bloqueio && cabe}
             {const b = $derived(f.bloqueio)}
-            <button class="fechado motivo" style:top="{y(Math.max(f.de, r.de))}px" style:height="{(Math.min(f.ate, r.ate) - Math.max(f.de, r.de)) * PX}px" onclick={(e) => onbloqueio(b, origemDe(e))}><b>{f.nome}</b><small>{f.sub}</small></button>
-          {:else}<div class="fechado" style:top="{y(Math.max(f.de, r.de))}px" style:height="{(Math.min(f.ate, r.ate) - Math.max(f.de, r.de)) * PX}px">{f.nome}</div>{/if}
+            <button class="fechado motivo" style:top="{y(cabe.de)}px" style:height="{(cabe.ate - cabe.de) * PX}px" onclick={(e) => onbloqueio(b, origemDe(e))}><b>{f.nome}</b><small>{f.sub}</small></button>
+          {:else if cabe}<div class="fechado nome" style:top="{y(cabe.de)}px">{f.nome}</div>{/if}
         {/each}
         {#if c.dia === sessao.hoje && temHoje}<i class="agora" style:transform="translateY({y(sessao.minuto)}px)"></i>{/if}
         {#each c.cartoes as k (k.c.id)}
@@ -280,6 +283,9 @@
     font-weight: 500;
     overflow: hidden;
     cursor: default;
+  }
+  .nome {
+    background: none;
   }
   .motivo {
     display: flex;

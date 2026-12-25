@@ -312,7 +312,7 @@ fn da_vaga(l: &Linha, n: &Nomes) -> Option<String> {
 
 fn do_chamado(l: &Linha, n: &Nomes) -> Option<String> {
     let quem = n.nome(l.v("paciente_id")).or_else(|| n.nome(l.atual.as_ref()?.get("paciente_id")))?;
-    Some(if l.nasceu {
+    Some(if l.nasceu || l.mudou("chamado_em") {
         format!("{quem} sai da lista de chamados desta vaga.")
     } else {
         format!("{quem} volta a esperar resposta.")

@@ -14,7 +14,7 @@ use super::{
     Cena, MODULO, alvos,
     caminho::{Alvo, Evento, Plano, Que, Rotina, Trecho, exageros, planeja},
     gatilhos::{Fazer, Gatilho, Nivel, Passo, acha, numera},
-    ja_receberam, na_hora_boa,
+    ja_pediram, ja_receberam, na_hora_boa,
 };
 use crate::tipos::{Dia, Hora};
 
@@ -69,6 +69,7 @@ pub async fn no_passado(
     let (atras, frente) = alcance(r.passos);
     let mut alvos = alvos::le(tx, r.g, de - atras, cena.agora + frente, profissional, fuso).await?;
     na_hora_boa(tx, cena, &mut alvos).await?;
+    ja_pediram(tx, r.g, &mut alvos, cena.agora).await?;
     let antes = ja_receberam(tx, de, cena.agora, cena.off, fora).await?;
     let t = Trecho { de, ate: cena.agora, off: cena.off, sai_agora: false };
     let ja = HashSet::new();

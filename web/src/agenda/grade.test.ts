@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arredonda, buracos, cruza, falaFechado, fechados, foraDoExpediente, livres, naRegua, primeiroLivre, raias, regua } from './grade';
+import { arredonda, buracos, cruza, falaFechado, fechados, foraDoExpediente, livres, naRegua, ondeCabe, primeiroLivre, raias, regua } from './grade';
 
 describe('raias', () => {
   it('sozinho usa a largura toda', () => {
@@ -27,6 +27,22 @@ describe('falaFechado', () => {
   });
   it('o recesso diz os dois dias', () => {
     expect(falaFechado({ inicio: '2026-12-24T03:00:00Z', fim: '2027-01-03T03:00:00Z' }, f)).toBe('De 24/12 a 02/01');
+  });
+});
+
+describe('ondeCabe', () => {
+  const natal = { de: 480, ate: 1080 };
+  it('sem ninguém marcado, o nome fica no alto e o fechado inteiro responde', () => {
+    expect(ondeCabe(natal, [], 40)).toEqual(natal);
+  });
+  it('com gente por cima, desce para o primeiro pedaço em que cabe', () => {
+    expect(ondeCabe(natal, [{ de: 480, ate: 540 }, { de: 560, ate: 600 }], 40)).toEqual({ de: 600, ate: 1080 });
+  });
+  it('a reunião curta continua com o botão dela', () => {
+    expect(ondeCabe({ de: 600, ate: 615 }, [{ de: 540, ate: 600 }], 40)).toEqual({ de: 600, ate: 615 });
+  });
+  it('dia tomado de ponta a ponta não mostra nome por baixo de ninguém', () => {
+    expect(ondeCabe(natal, [{ de: 480, ate: 1070 }], 40)).toBeNull();
   });
 });
 

@@ -94,6 +94,12 @@ export function falaFechado(b: { inicio: Instante; fim: Instante }, fuso: string
   return inteiro ? `De ${diaCurto(a.dia)} a ${diaCurto(z.dia)}` : `De ${diaCurto(a.dia)}, ${horaDe(b.inicio, fuso)}, a ${diaCurto(z.dia)}, ${horaDe(b.fim, fuso)}`;
 }
 
+/** Onde o nome do que está fechado aparece inteiro: o primeiro pedaço sem ninguém por cima, com altura para ele. Fechado
+    menor que isso, e sem ninguém em cima, mostra o que der. */
+export function ondeCabe(f: Faixa, porCima: Faixa[], minimo: number): Faixa | null {
+  return livres([f], porCima).find((v) => v.ate - v.de >= Math.min(minimo, f.ate - f.de)) ?? null;
+}
+
 /** Os intervalos fechados da coluna, com o do meio do dia chamado de almoço. */
 export function fechados(abertas: Faixa[], r: Faixa): (Faixa & { nome: string })[] {
   if (!abertas.length) return [{ ...r, nome: 'Não atende' }];

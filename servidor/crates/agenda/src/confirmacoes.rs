@@ -94,7 +94,10 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem, Busca(q): Busca<Period
                  union all \
                  select null, 'mensagem', coalesce(m.enviada_em, m.criada_em), (select e.nome from usuarios e where e.id = m.aprovada_por), null \
                  from mensagens m where m.clinica_id = c.clinica_id and m.paciente_id = c.paciente_id \
-                   and m.assunto = 'confirmacao' and m.assunto_id = c.id and m.situacao in ('aprovada','enviada')) y) u on true \
+                   and m.assunto = 'confirmacao' and m.assunto_id = c.id and m.situacao in ('aprovada','enviada') \
+                   and coalesce(m.enviada_em, m.criada_em) >= coalesce(( \
+                     select min(h.quando) from auditoria h where h.clinica_id = c.clinica_id and h.alvo_id = c.id and h.alvo = 'compromisso' \
+                       and h.acao = 'mudou_de_lugar' and (h.detalhe ->> 'inicio')::timestamptz = c.inicio), '-infinity')) y) u on true \
          cross join lateral ( \
            select (coalesce((select max(g.d)::date from generate_series((c.inicio at time zone $3)::date - 7, (c.inicio at time zone $3)::date - 1, interval '1 day') g(d) \
                              where exists (select 1 from horarios_clinica h where h.dia = extract(dow from g.d)::int) \
