@@ -93,6 +93,7 @@
   });
 </script>
 
+<h1 class="so-leitor">Primeiro dia</h1>
 {#if erro && !veio}<div class="pagina"><p class="erro" role="alert">{erro} <button class="bt link" onclick={busca}>Tentar de novo</button></p></div>
 {:else if !veio}<div class="pagina"><Osso n={6} alto={56} /></div>
 {:else}
