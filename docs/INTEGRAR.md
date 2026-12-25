@@ -198,7 +198,7 @@ O endereço é um só: `https://suaclinica.silvea.app/mcp`.
 
 Nos três primeiros, a Silvea abre e mostra quem está pedindo. A gerência marca o que a IA alcança, escolhe como ela age e confirma com o PIN. O programa pode mudar o nome dos botões dele.
 
-**Como ela age.** *Só lê*: responde e não muda nada. *Pede e espera o sim*: o que ela quer mudar aparece em Hoje e em Recados, Pedidos da IA, com o antes e o depois; alguém aprova, ajusta ou recusa. *Faz sozinha*: marca, confirma, desmarca e corrige cadastro na hora, e tudo se desfaz pelo histórico.
+**Como ela age.** *Só lê*: responde e não muda nada. *Pede e espera o sim*: o que ela quer mudar aparece em Hoje, no sino e em Recados, Pedidos da IA, com o antes e o depois; alguém aprova, ajusta ou recusa. *Faz sozinha*: marca, confirma, desmarca e corrige cadastro na hora, e tudo se desfaz pelo histórico.
 
 **O que experimentar:** "quem falta confirmar amanhã?", "feche o dia de hoje para mim", "marque a Vera no primeiro horário livre de quinta". Os roteiros prontos aparecem no programa que mostra prompts.
 
