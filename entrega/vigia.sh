@@ -26,7 +26,8 @@ for s in "${pecas[@]}"; do
   case $e in healthy | running) ;; *) ruim+=("$s está ${e:-fora do ar}") ;; esac
 done
 onde=$(pega SILVEA_DOMINIO)
-case $eu in unica | principal) curl -fsS -m 10 --noproxy '*' -o /dev/null --resolve "painel.$onde:443:127.0.0.1" ${VIGIA_CURL:-} "https://painel.$onde/saude" 2>/dev/null || ruim+=("o https não responde") ;; esac
+# No segundo em que um servidor para, um pedido pode cair no caminho. Só é queda se a porta continua sem responder.
+case $eu in unica | principal) curl -fsS -m 10 --retry 2 --retry-delay 3 --retry-all-errors --noproxy '*' -o /dev/null --resolve "painel.$onde:443:127.0.0.1" ${VIGIA_CURL:-} "https://painel.$onde/saude" 2>/dev/null || ruim+=("o https não responde") ;; esac
 df -m --output=used,size /var/lib/docker 2>/dev/null | tail -1 | { read -r usado tamanho && anota_medida disco_usado_mb "$usado" && anota_medida disco_total_mb "$tamanho"; }
 for onde in "$aqui" /var/lib/docker; do
   uso=$(df --output=pcent "$onde" 2>/dev/null | tr -dc '0-9\n' | tail -1)

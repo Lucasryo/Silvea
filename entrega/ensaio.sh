@@ -10,7 +10,7 @@ casa=$(mktemp -d); cp "$raiz"/entrega/* "$raiz/entrega/.env.exemplo" "$casa"; cd
 export ENSAIO=1 SIM=1 VIGIA_DISCO=100
 fim() {
   local r=$?
-  [ $r = 0 ] || { docker compose ps -a; docker compose logs --tail 25 banco https silvea1; } >&2 || true
+  [ $r = 0 ] || { docker compose ps -a; docker compose logs --tail 25 banco https balanceador silvea1 silvea2; } >&2 || true
   kill "${gente:-}" 2>/dev/null || true
   docker compose --profile volta down -v --remove-orphans >/dev/null 2>&1 || true
   docker volume ls -q --filter name=silvea_ | xargs -r docker volume rm -f >/dev/null || true
