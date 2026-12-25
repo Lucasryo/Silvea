@@ -68,6 +68,24 @@ export function ditos(t: string, hoje: Dia): Dito[] {
 }
 export const valoresDitos = (l: Dito[]): Record<string, ValorDaConta> => Object.fromEntries(l.filter((x) => x.campo).map((x) => [x.campo!, x.valor]));
 
+/** O número do texto que perdeu para o que a pessoa corrigiu e guardou na ficha. */
+export type Vencidos = Record<string, { dito: ValorDaConta; guardado: ValorDaConta }>;
+/** O que se guardou agora vence o que o texto dizia. A gestação que terminou vence a data dela: nulo é "não vale mais". */
+export function vence(texto: Record<string, ValorDaConta>, guardou: Record<string, number | string>): Vencidos {
+  const r: Vencidos = {};
+  for (const [k, v] of Object.entries(guardou)) if (k in texto && texto[k] !== v) r[k] = { dito: texto[k]!, guardado: v };
+  if ('terminou' in guardou && 'dum' in texto) r.dum = { dito: texto.dum!, guardado: null };
+  return r;
+}
+/** Enquanto o texto disser o mesmo número antigo, vale a ficha. Escreveu outro, vale o texto. */
+export const semVencidos = (d: Record<string, ValorDaConta>, v: Vencidos): Record<string, ValorDaConta> => Object.fromEntries(Object.entries(d).filter(([k, x]) => !(k in v) || v[k]!.dito !== x));
+/** Desfez a correção, a ficha não tem mais aquele número: o texto volta a valer. */
+export function aindaVencidos(v: Vencidos, contas: Calculo[], trocas: Record<string, ValorDaConta>): Vencidos {
+  const na = new Map(contas.flatMap((c) => c.usou).map((x) => [x.id, x.valor]));
+  const fica = Object.entries(v).filter(([k, x]) => x.guardado === null || k in trocas || na.get(k) === x.guardado);
+  return fica.length === Object.keys(v).length ? v : Object.fromEntries(fica);
+}
+
 export const quer = (c: Calculo): Falta[] => c.falta.filter((x) => !x.opcional);
 const e = (l: string[]): string => (l.length > 1 ? `${l.slice(0, -1).join(', ')} e ${l.at(-1)}` : (l[0] ?? ''));
 export const oQueFalta = (c: Calculo): string => `Falta ${e(quer(c).map((x) => x.nome.toLowerCase()))}`;

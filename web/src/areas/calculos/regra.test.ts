@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { entende, faltas } from '../../atendimento/evolucao';
-import { ditos, naMargemAsContas, oQueFalta, mesa, origem, paraGuardar, semBriga, valoresDitos } from './regra';
+import { aindaVencidos, ditos, naMargemAsContas, oQueFalta, mesa, origem, paraGuardar, semBriga, semVencidos, valoresDitos, vence } from './regra';
 import type { Calculo, Falta, Usou } from './tipos';
 
 const HOJE = '2026-12-21';
@@ -67,5 +67,24 @@ describe('a mesa', () => {
     expect([...paraGuardar([conta({ usou: [usou({ de: 'agora' }), usou({ id: 'altura' }), usou({ id: 'creatinina', ficha: null, de: 'agora' })] })])]).toEqual([['antropometria', { peso: 72 }]]);
     expect(paraGuardar([conta({ usou: [usou({ ...g, id: 'us_semanas', valor: 9 })] })]).size).toBe(0);
     expect(paraGuardar([conta({ usou: [usou({ ...g, id: 'us_semanas', valor: 9 }), usou({ ...g, id: 'us_dia', valor: '2026-10-10' })] })]).get('gestacao')).toEqual({ us_semanas: 9, us_dia: '2026-10-10' });
+  });
+});
+
+describe('a correção guardada', () => {
+  const v = { dum: { dito: '2026-08-10', guardado: '2026-08-15' } };
+  it('não perde para o texto antigo, e perde para o texto que mudou', () => {
+    expect(semVencidos({ dum: '2026-08-10', peso: 64 }, v)).toEqual({ peso: 64 });
+    expect(semVencidos({ dum: '2026-08-12' }, v)).toEqual({ dum: '2026-08-12' });
+  });
+  it('a gestação que terminou não volta pela data que ficou no texto', () => {
+    expect(vence({ dum: '2026-08-10', peso: 64 }, { dum: '2026-08-15', peso: 64 })).toEqual(v);
+    const f = vence({ dum: '2026-08-10' }, { terminou: '2026-12-20' });
+    expect(semVencidos({ dum: '2026-08-10' }, aindaVencidos(f, [conta({})], {}))).toEqual({});
+  });
+  it('desfeita, devolve a vez ao texto', () => {
+    const com = (valor: string): Calculo[] => [conta({ usou: [usou({ id: 'dum', tipo: 'dia', valor })] })];
+    expect(aindaVencidos(v, com('2026-08-15'), {})).toBe(v);
+    expect(aindaVencidos(v, com('2026-08-01'), {})).toEqual({});
+    expect(aindaVencidos(v, com('2026-08-20'), { dum: '2026-08-20' })).toBe(v);
   });
 });

@@ -1,9 +1,11 @@
 import { le, pede } from '../../nucleo/api';
+import { untrack } from 'svelte';
+import { passos } from '../../desfazer/passos.svelte';
 import { avisos } from '../../nucleo/avisos.svelte';
 import { uuid7 } from '../../nucleo/id';
 import type { Avaliacao } from '../tipos';
 import { sessao } from '../../nucleo/sessao.svelte';
-import { ditos, escrito, naMargemAsContas, semBriga, valoresDitos, type Dito, type Nota } from './regra';
+import { aindaVencidos, ditos, escrito, naMargemAsContas, semBriga, semVencidos, valoresDitos, vence, type Dito, type Nota, type Vencidos } from './regra';
 import type { Calculo, Resposta, ValorDaConta } from './tipos';
 
 /** As contas da pessoa, uma vez só para a consulta inteira: a margem do texto, a parte Contas e o pop-out leem daqui. */
@@ -19,9 +21,20 @@ export class Contas {
   #vez = 0;
   #t: ReturnType<typeof setTimeout> | undefined;
   #pedido = '';
+  /** O que a pessoa corrigiu e guardou: o texto continua com o antigo, e ele não volta por cima. */
+  #vencidos: Vencidos = {};
+  #texto: Record<string, ValorDaConta> = {};
+  #solta: () => void;
 
   constructor(paciente: string) {
     this.paciente = paciente;
+    // Desfez ou refez algo na ficha: o número que a conta usou pode ser outro.
+    this.#solta = $effect.root(() => {
+      let vez = passos.vez;
+      $effect(() => {
+        if (passos.vez !== vez) untrack(() => { vez = passos.vez; if (this.lista) this.#logo(200); });
+      });
+    });
   }
   /** Responde a mais nova: a resposta que chega atrasada não volta o número. */
   async le(): Promise<void> {
@@ -34,6 +47,11 @@ export class Contas {
       this.lista = r.contas;
       this.fora = r.fora;
       this.erro = null;
+      const l = aindaVencidos(this.#vencidos, r.contas, this.trocas);
+      if (l !== this.#vencidos) {
+        this.#vencidos = l;
+        this.#ouveTexto();
+      }
     } catch (e) {
       if (vez === this.#vez) this.erro = e;
       throw e;
@@ -67,18 +85,25 @@ export class Contas {
   }
   /** O texto mudou. Espera a pessoa parar de digitar, e só pede quando algum número é outro. */
   doTexto(l: Dito[]): void {
-    const novos = valoresDitos(l);
+    this.#texto = valoresDitos(l);
+    this.#ouveTexto();
+  }
+  #ouveTexto(): void {
+    const novos = semVencidos(this.#texto, this.#vencidos);
     if (JSON.stringify(novos) !== JSON.stringify(this.ditos)) this.ditos = novos;
     if (JSON.stringify({ ...novos, ...this.trocas }) !== this.#pedido || !this.lista) this.#logo(this.lista ? 500 : 0);
   }
   larga(): void {
     clearTimeout(this.#t);
     this.#vez++;
+    this.#solta();
   }
   /** O digitado vira ficha de verdade, com volta pelo desfazer de sempre. */
   async guarda(fichas: Map<string, Record<string, number | string>>, atendimento: string | null): Promise<void> {
     for (const [ficha, valores] of fichas) {
       await pede<Avaliacao>('POST', `/pacientes/${this.paciente}/avaliacoes`, { id: uuid7(), ficha, valores, atendimento_id: atendimento }, { repete: true });
+      this.#vencidos = { ...this.#vencidos, ...vence(this.#texto, valores) };
+      this.ditos = semVencidos(this.ditos, this.#vencidos);
       this.trocas = Object.fromEntries(Object.entries(this.trocas).filter(([k]) => !(k in valores)));
     }
     avisos.mostra('Guardado na ficha');
