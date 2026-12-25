@@ -1,0 +1,17 @@
+# O relé da consulta por vídeo: soma aos outros. Quem o liga é o rele.sh, pelo COMPOSE_FILE do .env.
+# Só repassa pacote já cifrado de um aparelho ao outro. Não abre, não grava e não sabe de quem é.
+services:
+  rele:
+    image: coturn/coturn:4.6-alpine
+    restart: unless-stopped
+    # Precisa das portas de verdade da máquina: centenas de portas UDP pelo Docker custam memória e escondem quem é quem.
+    network_mode: host
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    tmpfs: [/var/lib/coturn, /tmp]
+    entrypoint: [turnserver]
+    command: [-c, /etc/coturn/rele.conf]
+    volumes: ["./rele.conf:/etc/coturn/rele.conf:ro"]

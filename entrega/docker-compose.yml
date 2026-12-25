@@ -23,6 +23,9 @@ x-silvea: &silvea
     SILVEA_IA_MODELO: ${SILVEA_IA_MODELO:-}
     SILVEA_IA_PRECOS: ${SILVEA_IA_PRECOS:-}
     SILVEA_OUVIDO: ${SILVEA_OUVIDO:-}
+    # O relé da consulta por vídeo. Vazio, o vídeo só funciona na mesma rede ou com IPv6. Ver LEIAME.md.
+    SILVEA_RELE: ${SILVEA_RELE:-}
+    SILVEA_RELE_SEGREDO: ${SILVEA_RELE_SEGREDO:-}
     # O que o painel mostra em Sistema: qual versão e qual servidor.
     SILVEA_VERSAO: ${SILVEA_IMAGEM:-}
   depends_on:

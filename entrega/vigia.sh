@@ -19,6 +19,7 @@ if [ "$eu" = principal ] && [ "$(quem_e_a_outra)" = principal ]; then
 fi
 pecas=(banco silvea1 silvea2 balanceador https)
 case $eu in reserva) pecas=(banco) ;; parada) pecas=(); ruim+=("esta máquina está parada. Se a outra já assumiu, rode ./volta.sh nesta") ;; esac
+case $eu:$(pega COMPOSE_FILE) in unica:*rele* | principal:*rele*) pecas+=(rele) ;; esac
 for s in "${pecas[@]}"; do
   id=$(docker compose ps -q "$s")
   e=$([ -n "$id" ] && docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$id")

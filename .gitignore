@@ -9,3 +9,4 @@ Thumbs.db
 target/
 web/dist/
 .svelte-kit/
+entrega/rele.conf*
