@@ -126,11 +126,12 @@
     {#each cols as c, i (c.chave)}
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
       <div class={['col', { clica: podeMarcar && !pondo, recebe: leva?.alvo?.col.chave === c.chave }]} style:--i={i} style:background-size="100% {60 * PX}px" onclick={(e) => vazio(e, c)}>
-        {#each c.fechados as f (`${f.de}${f.nome}`)}
+        <!-- Dia inteiro fechado, como feriado, começa antes da grade: só o pedaço que cabe nela aparece. -->
+        {#each c.fechados.filter((f) => f.ate > r.de && f.de < r.ate) as f (`${f.de}${f.nome}`)}
           {#if f.bloqueio}
             {const b = $derived(f.bloqueio)}
-            <button class="fechado motivo" style:top="{y(f.de)}px" style:height="{(f.ate - f.de) * PX}px" onclick={(e) => onbloqueio(b, origemDe(e))}><b>{f.nome}</b><small>{f.sub}</small></button>
-          {:else}<div class="fechado" style:top="{y(f.de)}px" style:height="{(f.ate - f.de) * PX}px">{f.nome}</div>{/if}
+            <button class="fechado motivo" style:top="{y(Math.max(f.de, r.de))}px" style:height="{(Math.min(f.ate, r.ate) - Math.max(f.de, r.de)) * PX}px" onclick={(e) => onbloqueio(b, origemDe(e))}><b>{f.nome}</b><small>{f.sub}</small></button>
+          {:else}<div class="fechado" style:top="{y(Math.max(f.de, r.de))}px" style:height="{(Math.min(f.ate, r.ate) - Math.max(f.de, r.de)) * PX}px">{f.nome}</div>{/if}
         {/each}
         {#if c.dia === sessao.hoje && temHoje}<i class="agora" style:transform="translateY({y(sessao.minuto)}px)"></i>{/if}
         {#each c.cartoes as k (k.c.id)}
