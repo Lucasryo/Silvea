@@ -74,7 +74,7 @@
           <div class="cresce">
             <h3>{nomeDo(e)}</h3>
             <p class="apoio">{quando(e.feito_em)}{e.aparelho ? `, ${e.aparelho}` : ''}, {quanto(e)}</p>
-            <p>{#if e.dito.nome}O aparelho diz <b>{e.dito.nome}</b>{e.dito.nascimento ? `, ${diaCheio(e.dito.nascimento)}` : ''}.{:else}O aparelho não disse nome nenhum.{/if}{#if e.duvida} <em>{e.duvida}</em>{/if}</p>
+            <p>{#if e.dito.nome}O aparelho diz <b>{e.dito.nome}</b>{e.dito.nascimento ? `, ${diaCheio(e.dito.nascimento)}` : ''}.{:else}O aparelho não disse nome nenhum.{/if}{#if e.duvida}{' '}<em>{e.duvida}</em>{/if}</p>
             {#each e.sugestoes as s (s.paciente.id + (s.pedido_id ?? ''))}
               <button class="parece" disabled={Boolean(indo)} onclick={() => eDe(e, s.paciente, s.pedido_id)}><span class="cresce"><b>{s.paciente.nome}</b><small>{PARECE[s.certeza]}: {s.porque.map((x) => x.charAt(0).toLowerCase() + x.slice(1)).join(', ')}</small></span><span class="diz">É {pal.bicho ? 'este' : 'desta pessoa'}</span></button>
             {/each}
