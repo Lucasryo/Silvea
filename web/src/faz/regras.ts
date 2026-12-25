@@ -112,7 +112,7 @@ async function quando(c: Caso, prof: Id | null, tipo: Id | null): Promise<void> 
   const palpite = p.dia?.palpite || p.hora?.palpite;
   if (!prof || !tipo) {
     if (p.dia && p.hora) c.poe({ ...base, v: { dia: p.dia.v, min: p.hora.v }, t: dizQuando({ dia: p.dia.v, min: p.hora.v }), de: 'da sua frase', trecho });
-    else c.poe(vazio('quando', 'Quando', 'quando', 'Que dia e que hora?', { trecho }));
+    else c.poe(vazio('quando', 'Quando', 'quando', p.dia || p.turno ? 'A vaga depende de quem atende' : 'Que dia e que hora?', { trecho }));
     return;
   }
   const de = p.dia?.v ?? m.hoje;

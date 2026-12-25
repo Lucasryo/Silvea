@@ -37,6 +37,8 @@
       dela.focus({ preventScroll: true });
       dela.classList.add('mao-dela');
       requestAnimationFrame(() => poe(dela));
+      // A gaveta ainda pode estar chegando: assenta de novo quando ela parar.
+      setTimeout(() => dela.isConnected && poe(dela), 340);
     }
     fala = Boolean(dela);
     setTimeout(() => {

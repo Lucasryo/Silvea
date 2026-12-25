@@ -5,7 +5,6 @@
   import Gota from '../pecas/Gota.svelte';
   import Icone from '../pecas/Icone.svelte';
   import type { Campo, Caso } from './caso.svelte';
-  import Editor from './Editor.svelte';
   import { simples, type Passo } from './entende';
   import { pedindo } from './estado.svelte';
   import { plano } from './frase';
@@ -20,6 +19,8 @@
    */
   interface Props { texto: string; ontem: (n: number) => void; onsai: () => void; onvolta: () => void }
   const { texto, ontem, onsai, onvolta }: Props = $props();
+  /** Vem junto, em arquivo à parte: quem só aperta Enter não espera por ele. */
+  const editor = import('./Editor.svelte');
   let casos = $state.raw<Caso[]>(pedindo.volta ?? []);
   let lida = $state('');
   // svelte-ignore state_referenced_locally
@@ -156,7 +157,7 @@
         {/each}
         {#if c.vendo && !c.campos.length}<span class="vendo" role="status">Vendo</span>{/if}
       </div>
-      {#if campo && !c.vendo}{#key `${campo.k}${campo.v === null}`}<Editor caso={c} {campo} onpronto={respondeu} />{/key}{/if}
+      {#if campo && !c.vendo}{#key `${campo.k}${campo.v === null}`}{#await editor then { default: Editor }}<Editor caso={c} {campo} onpronto={respondeu} />{/await}{/key}{/if}
       {#if c.nao}<p class="nao" role="status">{c.nao}</p>{/if}
       {#if c.erro}<p class="erro" role="alert">{c.erro}</p>{/if}
       <footer>
