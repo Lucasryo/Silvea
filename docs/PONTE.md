@@ -23,7 +23,7 @@ Mora em `aplicativo/ponte`, em Rust, com `Cargo.lock` e versão do Rust próprio
 7. **O registro não leva paciente**: nem nome, nem número de acesso, nem nome de arquivo.
 
 ## Instalar
-Antes, na Silvea, abra Ligar aparelhos e peça um código. São 8 letras, valem por pouco tempo e servem uma vez.
+Antes, na Silvea, abra Ligar aparelhos e peça um código. São 8 letras, valem dez minutos e servem uma vez.
 
 ### Windows (10 e 11, 64 bits)
 1. Copie `ponte.exe` para o computador que fica ligado durante o expediente.
@@ -33,6 +33,8 @@ Antes, na Silvea, abra Ligar aparelhos e peça um código. São 8 letras, valem 
 O que o instalar faz: põe o programa em `C:\Program Files\Silvea Ponte`, cria o serviço `SilveaPonte`, que liga com o computador e volta sozinho se cair, fecha a pasta `C:\ProgramData\Silvea Ponte` para todos menos o serviço e os administradores, e libera o programa no firewall só para a rede local, nunca em rede pública. `ponte instalar --mostrar` mostra cada comando sem fazer nada. O serviço usa a conta `NT SERVICE\SilveaPonte`, que não é administradora.
 
 A rede precisa estar marcada como Particular no Windows. Em rede Pública o firewall segura o aparelho.
+
+Pasta vigiada: o serviço tem conta própria e não entra na pasta das pessoas. Use uma pasta fora de `C:\Users`, como `C:\Exames`, ou dê leitura à conta: `icacls C:\Exames /grant "NT SERVICE\SilveaPonte:(OI)(CI)R"`. Unidade de rede com letra (`Z:`) só existe para quem entrou no computador.
 
 ### macOS
 `sudo ./ponte instalar`. Vira um serviço do launchd (`/Library/LaunchDaemons/br.com.silvea.ponte.plist`) na conta de quem instalou. Dados em `/Library/Application Support/Silvea Ponte`. Pasta vigiada dentro de Documentos ou Mesa pede liberação em Ajustes, Privacidade.
@@ -92,7 +94,7 @@ No PACS, cadastre a Ponte com o mesmo nome e o endereço deste computador.
 
 ## Limites, com honestidade
 - **Nunca falou com um aparelho físico.** Foi testada com o dcmtk, o programa de referência do DICOM, no papel de aparelho e de PACS. Fabricante tem mania própria: reserve uma hora para o primeiro de cada modelo.
-- O serviço do Windows, o do macOS e o firewall não foram ligados numa máquina de verdade. O programa monta para Windows, e o arquivo do systemd passou na conferência do sistema.
+- **Nunca rodou num Windows nem num macOS de verdade.** O programa do Windows foi montado e rodou no Wine, que imita o Windows: instalou, atualizou e tirou o serviço, pareou, recebeu imagem e entregou. O firewall e as permissões de pasta o Wine não prova. O do macOS nunca foi montado. No Linux, o arquivo do systemd passou na conferência do sistema.
 - `ponte.exe` ainda não tem assinatura de código. O Windows vai avisar. Assinar pede um certificado da empresa.
 - Não se atualiza sozinha. A Silvea vê a versão de cada uma na batida.
 - Não busca exame antigo no PACS (C-FIND, C-MOVE), não responde a Storage Commitment nem a MPPS, e não fala DICOM com TLS. A conversa com o aparelho fica na rede da clínica, sem cifra, como em quase todo consultório: não deixe o Wi-Fi dos pacientes na mesma rede.

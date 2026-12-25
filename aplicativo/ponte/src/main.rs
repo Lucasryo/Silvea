@@ -216,7 +216,7 @@ fn parear(p: &Pedido, endereco: &str, codigo: &str) -> Result<(), String> {
             ponte.pareia(endereco, codigo)?
         }
     };
-    diz(format!("Pronto. Esta Ponte agora é da clínica {clinica}."));
+    diz(format!("Pronto. Esta Ponte agora fala com {clinica}."));
     Ok(())
 }
 

@@ -253,7 +253,7 @@ function linhaDaPasta(p) {
     try { await pede('/pasta', { id: p.id, permitir: !p.permitida }); await atualiza(); } catch (x) { b.textContent = x.message; }
   });
   const texto = p.erro ?? (p.permitida
-    ? `Olhando. ${conta(p.enviados, 'arquivo', 'arquivos')} desde que a Ponte ligou.`
+    ? p.enviados ? `Olhando. ${conta(p.enviados, 'arquivo', 'arquivos')} desde que a Ponte ligou.` : 'Olhando. Nenhum arquivo novo desde que a Ponte ligou.'
     : 'A clínica pediu na Silvea. A Ponte só lê depois que alguém permite aqui, neste computador.');
   return el('li', [el('strong', p.caminho), el('p', texto, p.erro ? 'torto' : ''), b]);
 }

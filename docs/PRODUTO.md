@@ -171,6 +171,8 @@ Temperatura por turno, validades, roteiros e esterilização num lugar só. Cada
 ## Ligações da clínica
 Chaves com alcance e prazo, API aberta (`INTEGRAR.md`), avisos assinados para outro sistema com nova tentativa sozinha, agenda no Google, na Apple ou no Outlook por endereço secreto, botão de marcar no site da clínica e WhatsApp oficial quando houver conta. Cada ligação mostra se está funcionando e a última conversa. Nenhuma ligação com banco por enquanto.
 
+**A Ponte** é um programa pequeno que fica num computador do consultório e liga ultrassom, raio-x, tomógrafo, endoscópio, ECG e o PACS à Silvea. O paciente do dia aparece no aparelho, e a imagem cai sozinha no prontuário. Só fala para fora, sem abrir porta no roteador. Se a internet cai, as imagens esperam no disco e saem quando ela volta. Pareia com um código de 8 letras, e Testar diz em palavras o que está errado. Ver `docs/PONTE.md`.
+
 ## Painel da Silvea
 Para quem vende e cuida do sistema, em `painel.<domínio>`, com segundo fator obrigatório. Não enxerga paciente, prontuário nem agenda.
 - **Clínicas:** quem precisa de alguém vem primeiro. A ficha junta uso dos últimos 14 dias, contato, plano, valor combinado, recursos, anotações e tudo o que já foi feito.
