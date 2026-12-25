@@ -155,6 +155,11 @@ do $$ begin
   execute regexp_replace(pg_get_functiondef('impede_juntar(uuid, uuid)'::regprocedure), 'select case', $r$select case
     when exists (select 1 from vaga_chamados a join vaga_chamados b on b.clinica_id = a.clinica_id and b.vaga_id = a.vaga_id and b.paciente_id = p_para and b.resposta is null
                  where a.clinica_id = clinica_atual() and a.paciente_id = p_de and a.resposta is null) then 'mesma_vaga'$r$);
+  -- O Histórico diz de quem é o pedido e a vaga.
+  execute regexp_replace(pg_get_functiondef('alvo_do_historico(text, uuid)'::regprocedure), 'case p_alvo', $r$case p_alvo
+    when 'confirmacao' then (select paciente_id from pedidos_confirmacao where clinica_id = clinica_atual() and id = p_id)
+    when 'vaga' then (select c.paciente_id from vagas_abertas v join compromissos c on c.clinica_id = v.clinica_id and c.id = v.compromisso_id
+                      where v.clinica_id = clinica_atual() and v.id = p_id)$r$, 1, 2);
 end $$;
 select captura('vaga_chamados', p_evento => 'vaga:vaga_id');
 
