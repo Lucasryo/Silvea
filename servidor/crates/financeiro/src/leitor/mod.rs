@@ -188,6 +188,13 @@ mod testes {
     }
 
     #[test]
+    fn arquivo_so_de_menor_acaba_logo() {
+        let agora = std::time::Instant::now();
+        assert!(ofx::le(&format!("<OFX>{}", "<".repeat(3 << 20))).is_empty());
+        assert!(agora.elapsed().as_secs() < 10, "{:?}", agora.elapsed());
+    }
+
+    #[test]
     fn ofx_antigo_em_windows_1252() {
         let c = contas(&amostra("banco-a-antigo.ofx"));
         assert_eq!(c.len(), 1);
