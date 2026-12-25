@@ -72,7 +72,7 @@
       </dl>
       {#if d.parcelas.length}
         <h3>O dinheiro</h3>
-        <ul>{#each d.parcelas as x (x.id)}<li><span class="cresce">{x.entrada ? (x.situacao === 'confirmado' ? 'Entrou' : 'Vence') : 'Devolver'}<small>{diaCurto(x.vence_em)}</small></span><b>{reais(x.valor)}</b></li>{/each}</ul>
+        <ul>{#each d.parcelas as x (x.id)}<li><span class="cresce">{x.entrada ? (x.situacao === 'confirmado' ? 'Entrou' : 'Vence') : x.situacao === 'confirmado' ? 'Devolvido' : 'Devolver'}<small>{diaCurto(x.vence_em)}</small></span><b>{reais(x.valor)}</b></li>{/each}</ul>
         {#if sessao.pode('VerFinanceiro')}<button class="bt" onclick={cobra}>Ver no caixa</button>{/if}
       {/if}
       <h3>As sessões</h3>

@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { fita, resumo, situacao, type Pacote } from './regra';
+import { fita, nomeDoPacote, resumo, situacao, type Pacote } from './regra';
 
-const p = (x: Partial<Pacote>): Pacote => ({ id: '1', versao: 1, paciente_id: 'p', paciente: 'Rui', nome: 'Dez sessões', tipo_id: null, tipo: null, total: 10, preco: 100_000, validade: null, vendido_em: '2026-12-01', antes: 0, feitas: 0, pago: 0, a_receber: 0, atrasado: 0, ultima: null, proxima: null, parado_em: null, parado_motivo: null, devolvido: null, venceu: false, feito: 0, a_atender: 0, passou: 0, ...x });
+const p = (x: Partial<Pacote>): Pacote => ({ id: '1', versao: 1, paciente_id: 'p', paciente: 'Rui', nome: 'Dez sessões', tipo_id: null, tipo: null, total: 10, preco: 100_000, validade: null, vendido_em: '2026-12-01', antes: 0, feitas: 0, pago: 0, a_receber: 0, atrasado: 0, ultima: null, proxima: null, parado_em: null, parado_motivo: null, devolvido: null, a_devolver: 0, venceu: false, feito: 0, a_atender: 0, passou: 0, ...x });
 const conta = (v: string[]): Record<string, number> => v.reduce<Record<string, number>>((t, c) => ({ ...t, [c]: (t[c] ?? 0) + 1 }), {});
 
 describe('pacotes', () => {
+  it('o nome não repete a palavra sessão', () => {
+    expect(nomeDoPacote(10, 'Sessão de fisioterapia')).toBe('10 sessões de fisioterapia');
+    expect(nomeDoPacote(1, 'Acupuntura')).toBe('1 sessão de acupuntura');
+    expect(nomeDoPacote(5, 'RPG')).toBe('5 sessões de RPG');
+    expect(nomeDoPacote(8)).toBe('Pacote de 8 sessões');
+  });
   it('a fita mostra o que cada lado deve', () => {
     expect(conta(fita(p({ feitas: 3, pago: 50_000 })))).toEqual({ feita: 3, paga: 2, livre: 5 });
     expect(conta(fita(p({ feitas: 6, pago: 40_000 })))).toEqual({ feita: 4, deve: 2, livre: 4 });
@@ -17,6 +23,8 @@ describe('pacotes', () => {
     expect(situacao(p({ proxima: '2026-12-28' }))).toEqual({ t: 'Próxima em 28/12', pesa: false });
     expect(situacao(p({ feitas: 10, passou: 20_000 })).t).toMatch(/Terminou, falta pagar R\$\s200/);
     expect(situacao(p({ parado_em: '2026-12-20', devolvido: 0 })).t).toBe('Parou em 20/12');
+    expect(situacao(p({ parado_em: '2026-12-20', devolvido: 5_000, a_devolver: 5_000 })).t).toMatch(/50 a devolver/);
+    expect(situacao(p({ parado_em: '2026-12-20', devolvido: 5_000 })).t).toMatch(/50 de volta à pessoa/);
     expect([resumo(p({ feitas: 9 })), resumo(p({ feitas: 10 }))]).toEqual(['9 de 10 feitas, falta 1', '10 de 10 feitas']);
   });
 });

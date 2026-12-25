@@ -112,6 +112,7 @@ async fn vende_atende_e_para_com_a_conta_certa(dono: PgPool) {
     assert_eq!(p.erro(Gerencia, "POST", &r, para(60_000)).await, e(422, "devolve_demais"));
     let v = p.certo(Gerencia, "POST", &r, para(16_666)).await;
     assert_eq!((&v["a_receber"], &v["devolvido"]), (&json!(0), &json!(16_666)));
+    assert_eq!(v["a_devolver"], 16_666);
     let passo = p.b.passo(0).await;
     let sai: Vec<(String, String, i64)> = sqlx::query_as(
         "select tipo, situacao, valor from lancamentos where pacote_id is not null order by tipo, valor, situacao",
@@ -131,6 +132,16 @@ async fn vende_atende_e_para_com_a_conta_certa(dono: PgPool) {
     assert!(r.0.is_success(), "{r:?}");
     let v = p.certo(Gerencia, "GET", &rota, Value::Null).await;
     assert_eq!((&v["pacote"]["parado_em"], &v["pacote"]["a_receber"]), (&Value::Null, &json!(50_000)));
+    // Paga a devolução, ela deixa de estar "a devolver".
+    let de_novo = json!({ "versao": v["pacote"]["versao"], "devolver": 16_666, "motivo": "Mudou de cidade" });
+    p.certo(Gerencia, "POST", &format!("{rota}/parar"), de_novo).await;
+    p.sql(
+        "update lancamentos set situacao = 'confirmado', confirmado_em = now(), confirmado_por = criado_por, forma = 'pix' \
+         where tipo = 'saida' and situacao = 'previsto'",
+    )
+    .await;
+    let v = p.certo(Gerencia, "GET", &rota, Value::Null).await;
+    assert_eq!((&v["pacote"]["a_devolver"], &v["pacote"]["devolvido"]), (&json!(0), &json!(16_666)));
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]

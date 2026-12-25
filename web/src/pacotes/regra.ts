@@ -7,7 +7,7 @@ import type { Centavos, Dia, Id } from '../nucleo/tipos';
 export interface Pacote {
   id: Id; versao: number; paciente_id: Id; paciente: string; nome: string; tipo_id: Id | null; tipo: string | null;
   total: number; preco: Centavos; validade: Dia | null; vendido_em: Dia; antes: number; feitas: number; pago: Centavos;
-  a_receber: Centavos; atrasado: Centavos; ultima: Dia | null; proxima: Dia | null; parado_em: Dia | null; parado_motivo: string | null; devolvido: Centavos | null; venceu: boolean;
+  a_receber: Centavos; atrasado: Centavos; ultima: Dia | null; proxima: Dia | null; parado_em: Dia | null; parado_motivo: string | null; devolvido: Centavos | null; a_devolver: Centavos; venceu: boolean;
   feito: Centavos; a_atender: Centavos; passou: Centavos;
 }
 export interface Uso { id: Id; versao: number; dia: Dia; nota: string | null; sozinha: boolean; com: string | null }
@@ -35,7 +35,7 @@ export const faltam = (p: Pacote): number => Math.max(0, p.total - p.feitas);
 export const vivo = (p: Pacote): boolean => !p.parado_em && faltam(p) > 0;
 /** A frase de cada pacote: o que mais importa saber agora, uma coisa só. */
 export function situacao(p: Pacote): { t: string; pesa: boolean } {
-  if (p.parado_em) return { t: `Parou em ${diaCurto(p.parado_em)}${p.devolvido ? `, ${reais(p.devolvido)} a devolver` : ''}`, pesa: false };
+  if (p.parado_em) return { t: `Parou em ${diaCurto(p.parado_em)}${p.a_devolver ? `, ${reais(p.a_devolver)} a devolver` : p.devolvido ? `, ${reais(p.devolvido)} de volta à pessoa` : ''}`, pesa: false };
   if (p.venceu) return { t: `Venceu em ${diaCurto(p.validade!)} com ${plural(faltam(p), 'sessão', 'sessões')}`, pesa: true };
   if (p.atrasado) return { t: `${reais(p.atrasado)} em atraso`, pesa: true };
   if (!faltam(p)) return { t: p.passou ? `Terminou, falta pagar ${reais(p.passou)}` : 'Terminou', pesa: Boolean(p.passou) };
