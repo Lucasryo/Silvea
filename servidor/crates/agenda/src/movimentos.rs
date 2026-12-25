@@ -64,7 +64,7 @@ pub async fn lista(
               from compromissos c join tipos_atendimento t on t.id = c.tipo_id \
                   join profissionais d on d.id = c.profissional_id \
               where c.paciente_id = $1 and (select $5) and ($2::timestamptz is null or (c.inicio, c.id) < ($2, $3)) \
-                  and not ($8 and exists (select 1 from atendimentos a where a.compromisso_id = c.id)) \
+                  and not ($8 and exists (select 1 from atendimentos a where a.compromisso_id = c.id and a.enganado_em is null)) \
               order by c.inicio desc, c.id desc limit $4) \
              union all \
              (select 'dinheiro', l.id, l.q, l.descricao, \

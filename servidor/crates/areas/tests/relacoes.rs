@@ -210,3 +210,32 @@ async fn entre_sessoes_junta_presenca_escala_e_humor(dono: PgPool) {
     assert_eq!(b.pede(1, Profissional, "GET", &rota, None).await.0, S::NOT_FOUND);
     assert_eq!(b.pede(0, Recepcao, "GET", &rota, None).await.0, S::FORBIDDEN);
 }
+
+/// Evolução escrita no paciente errado sai da linha dele, e daqui também: só conta a que valeu.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn entre_sessoes_nao_conta_a_evolucao_marcada_como_engano(dono: PgPool) {
+    let b = banca(dono).await;
+    let (c, p) = (&b.casas[0], b.casas[0].paciente);
+    let h = horario(&b, "finalizado", 5).await;
+    let valeu = novo_id();
+    for (id, onde, engano) in [(novo_id(), Some(h), true), (valeu, Some(h), false), (novo_id(), None, true)] {
+        sqlx::query(
+            "insert into atendimentos (clinica_id, id, paciente_id, profissional_id, compromisso_id, situacao, texto, comecou_em, \
+                 encerrado_em, encerrado_por, resumo_hash, enganado_em, enganado_por, enganado_motivo) \
+             values ($1, $2, $3, $4, $5, 'encerrado', 'Texto', now() - interval '4 days', now(), $2, '\\x00', \
+                 case when $6 then now() end, case when $6 then $2 end, case when $6 then 'Era de outra pessoa' end)",
+        )
+        .bind(c.id)
+        .bind(id)
+        .bind(p)
+        .bind(c.profissional)
+        .bind(onde)
+        .bind(engano)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    }
+    let v = certo(&b, "GET", &format!("/pacientes/{p}/entre-sessoes"), json!({})).await;
+    let quais: Vec<&Value> = v["sessoes"].as_array().unwrap().iter().map(|s| &s["atendimento_id"]).collect();
+    assert_eq!(quais, [&json!(valeu)], "{v}");
+}
