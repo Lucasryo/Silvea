@@ -82,12 +82,15 @@ pub struct Entrar {
     aviso_min: Option<i32>,
 }
 
+/// Os dias da semana e as partes do dia, prontos para o banco. Nulo é sem preferência.
+type DiasEPeriodos = (Option<Vec<i16>>, Option<Vec<String>>);
+
 /// Lista vazia ou cheia é o mesmo que não ter preferência.
 fn confere(
     dias: Option<Vec<i16>>,
     periodos: Option<Vec<String>>,
     aviso: Option<i32>,
-) -> Resposta<(Option<Vec<i16>>, Option<Vec<String>>)> {
+) -> Resposta<DiasEPeriodos> {
     let ruim = || Erro::invalido("quando_invalido", "Confira os dias, o período e o aviso.");
     let mut dias = dias.unwrap_or_default();
     let mut periodos = periodos.unwrap_or_default();

@@ -44,6 +44,9 @@ struct Marcado {
     preco: Option<i64>,
 }
 
+/// O que se guarda de cada pessoa em cada dia.
+type PorDia<T> = HashMap<(Uuid, Dia), T>;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Minuto {
     Fora,
@@ -165,7 +168,7 @@ pub async fn mapa(State(app): State<App>, Quem(s): Quem, Busca(q): Busca<Periodo
     .await?;
     tx.commit().await?;
 
-    let mut dias: HashMap<(Uuid, Dia), [Vec<(i32, i32)>; 2]> = HashMap::new();
+    let mut dias: PorDia<[Vec<(i32, i32)>; 2]> = HashMap::new();
     for a in abertos {
         dias.entry((a.profissional_id, a.dia)).or_default()[0].push((a.de_min, a.ate_min));
     }
@@ -175,7 +178,7 @@ pub async fn mapa(State(app): State<App>, Quem(s): Quem, Busca(q): Busca<Periodo
             d[1].push((f.de_min, f.ate_min));
         }
     }
-    let mut por_dia: HashMap<(Uuid, Dia), Vec<(i32, i32, Minuto)>> = HashMap::new();
+    let mut por_dia: PorDia<Vec<(i32, i32, Minuto)>> = HashMap::new();
     let mut contas = vec![[(Conta::default(), Dinheiro::default()); 24]; 7];
     let (mut entrou, mut usado) = (0_i64, 0_i64);
     for m in &marcados {
