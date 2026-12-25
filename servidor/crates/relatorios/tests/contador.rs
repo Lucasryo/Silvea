@@ -91,7 +91,10 @@ async fn nota(b: &Banca, ambiente: i16, chave: Option<&str>, situacao: &str) {
         sqlx::query("insert into nota_arquivos (clinica_id, nota_id, tipo, xml) values ($1, $2, 'nfse', $3)")
             .bind(c.id)
             .bind(id)
-            .bind(format!("<NFSe><ambiente>{ambiente}</ambiente></NFSe>"))
+            .bind(format!(
+                "<NFSe><ambiente>{ambiente}</ambiente><valores><vISSQN>10.00</vISSQN></valores><IBSCBS><totCIBS>\
+                 <gIBS><vIBSTot>0.20</vIBSTot></gIBS><gCBS><vCBS>1.80</vCBS></gCBS></totCIBS></IBSCBS><DPS/></NFSe>"
+            ))
             .execute(&mut *tx)
             .await
             .unwrap();
@@ -221,6 +224,7 @@ async fn a_pasta_abre_na_planilha_e_leva_so_nota_de_verdade(dono: PgPool) {
     let n = texto(&z, "notas.csv");
     assert_eq!(n.lines().count(), 2, "a de teste e a recusada ficam de fora: {n}");
     assert!(n.contains("3550 3082"), "a chave não vira número: {n}");
+    assert!(n.contains(";CBS;IBS;ISS retido pela empresa") && n.contains(";1,80;0,20;"), "{n}");
     let e = texto(&z, "estornos.csv");
     assert!(
         e.contains("Devolução;") && e.contains("Entrada cancelada;") && e.contains("Lançado duas vezes"),

@@ -19,6 +19,7 @@ pub mod medidas;
 pub mod modulos;
 pub mod ordem;
 pub mod permissao;
+pub mod prazos;
 pub mod registros;
 pub mod saida;
 pub mod senha;

@@ -126,6 +126,9 @@ pub fn traduz(e: impl Into<Erro>) -> Erro {
         Some("nota_anda" | "nota_fixa") => {
             Erro::conflito("passo_invalido", "A nota já mudou de situação. Veja como ela está agora.")
         }
+        Some("nota_retida") => {
+            Erro::invalido("nao_retem", "Só empresa retém o ISS. Para pessoa, tire a retenção da nota.")
+        }
         Some("recibo_fixo") => Erro::conflito("ja_cancelado", "Este recibo já está cancelado."),
         // Id que não existe ou é de outra clínica dá no mesmo: não contamos qual dos dois.
         Some(r) if r.contains("_fkey") => Erro::NaoEncontrado,

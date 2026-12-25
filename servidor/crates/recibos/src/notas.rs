@@ -64,18 +64,31 @@ pub struct Nota {
     saindo: bool,
     criada_em: Hora,
     lancamentos: Vec<Uuid>,
+    /// `clinica`, `fora` (na casa da pessoa, na mesma cidade) ou `distancia`.
+    onde: String,
+    /// A empresa que paga retém o ISS.
+    iss_retido: bool,
+    /// O que o arquivo diz de imposto. Só na nota aberta, e só depois que ela saiu da mão.
+    imposto: Option<NoBanco<serde_json::Value>>,
     versao: i32,
 }
 
 macro_rules! colunas {
     () => {
+        colunas!("null::jsonb")
+    };
+    ($imposto:literal) => {
+        concat!(
         "select n.id, n.situacao, n.ambiente, n.serie, n.numero, n.paciente_id, coalesce(p.nome_social, p.nome) as paciente, \
             n.tomador, n.valor, n.competencia, n.descricao, n.substitui, n.substitui_codigo, \
             (select x.id from notas x where x.substitui = n.id and x.situacao <> 'cancelada' limit 1) as substituida_por, \
             n.chave, n.numero_nfse, n.emitida_em, n.recusa_codigo, n.recusa_texto, n.cancelada_em, n.cancelada_motivo, \
             n.incerta as saindo, n.criada_em, \
             array(select l.lancamento_id from nota_lancamentos l where l.nota_id = n.id order by l.lancamento_id) as lancamentos, \
-            n.versao from notas n left join pacientes p on p.id = n.paciente_id "
+            n.onde, n.iss_retido, ",
+            $imposto,
+            " as imposto, n.versao from notas n left join pacientes p on p.id = n.paciente_id "
+        )
     };
 }
 
@@ -170,7 +183,13 @@ pub async fn por_fazer(
 }
 
 async fn busca(tx: &mut Tx, id: Uuid) -> Resposta<Nota> {
-    sqlx::query_as(concat!(colunas!(), "where n.id = $1"))
+    sqlx::query_as(concat!(
+        colunas!(
+            "case when n.situacao not in ('rascunho','recusada') then (select imposto_da_nota(a.xml) from nota_arquivos a \
+                where a.nota_id = n.id and a.tipo in ('nfse','dps') order by a.tipo = 'dps' limit 1) end"
+        ),
+        "where n.id = $1"
+    ))
         .bind(id)
         .fetch_optional(&mut **tx)
         .await?
@@ -270,6 +289,17 @@ pub struct Nova {
     tomador: Option<Tomador>,
     descricao: Option<String>,
     competencia: Option<Dia>,
+    onde: Option<String>,
+    /// Sem isto, empresa segue o que a configuração diz.
+    iss_retido: Option<bool>,
+}
+
+fn confere_onde(o: Option<&str>) -> Resposta<()> {
+    if o.is_none_or(|o| matches!(o, "clinica" | "fora" | "distancia")) {
+        Ok(())
+    } else {
+        Err(Erro::invalido("pedido_invalido", "Escolha na clínica, fora dela ou à distância."))
+    }
 }
 
 fn descreve(d: Option<String>) -> Resposta<Option<String>> {
@@ -282,6 +312,7 @@ fn descreve(d: Option<String>) -> Resposta<Option<String>> {
 pub async fn cria(State(app): State<App>, Quem(s): Quem, Corpo(n): Corpo<Nova>) -> Resposta<Response> {
     entra(&app, &s).await?;
     let descricao = descreve(n.descricao)?;
+    confere_onde(n.onde.as_deref())?;
     let tomador = n.tomador.map(confere_tomador).transpose()?;
     let id = n.id.unwrap_or_else(novo_id);
     let mut tx = app.tx(&s).await?;
@@ -304,20 +335,21 @@ pub async fn cria(State(app): State<App>, Quem(s): Quem, Corpo(n): Corpo<Nova>) 
         None => tomador_do_cadastro(&mut tx, &s, l[0].paciente_id).await?,
     };
     let dia = l.iter().map(|x| x.dia).max().unwrap_or(l[0].dia);
+    let config = config::busca(&mut tx).await?.config;
+    let empresa = tomador.documento.len() == 14;
+    let retido = n.iss_retido.unwrap_or(empresa && config.as_ref().is_some_and(|c| c.iss_retido_empresa));
     let descricao = match descricao {
         Some(d) => d,
         // Diz que foi serviço de saúde, sem dizer qual: a nota corre por fora da clínica.
-        None => config::busca(&mut tx)
-            .await?
-            .config
+        None => config
             .and_then(|c| c.descricao)
             .map(|d| latim(&d))
             .filter(|d| d.len() > 2)
             .unwrap_or_else(|| "Serviços de saúde".into()),
     };
     sqlx::query(
-        "insert into notas (clinica_id, id, paciente_id, tomador, valor, competencia, descricao, criada_por) \
-         values ($1, $2, $3, $4, $5, $6, $7, $8)",
+        "insert into notas (clinica_id, id, paciente_id, tomador, valor, competencia, descricao, criada_por, onde, iss_retido) \
+         values ($1, $2, $3, $4, $5, $6, $7, $8, coalesce($9, 'clinica'), $10)",
     )
     .bind(s.clinica.id)
     .bind(id)
@@ -327,6 +359,8 @@ pub async fn cria(State(app): State<App>, Quem(s): Quem, Corpo(n): Corpo<Nova>) 
     .bind(n.competencia.unwrap_or(dia))
     .bind(descricao)
     .bind(s.usuario)
+    .bind(n.onde)
+    .bind(retido)
     .execute(&mut *tx)
     .await
     .map_err(traduz)?;
@@ -353,6 +387,8 @@ pub struct Muda {
     tomador: Option<Tomador>,
     descricao: Option<String>,
     competencia: Option<Dia>,
+    onde: Option<String>,
+    iss_retido: Option<bool>,
 }
 
 /// Rascunho ou recusada. O valor não muda aqui: ele é a soma dos pagamentos.
@@ -364,11 +400,13 @@ pub async fn muda(
 ) -> Resposta<Json<Nota>> {
     entra(&app, &s).await?;
     let descricao = descreve(m.descricao)?;
+    confere_onde(m.onde.as_deref())?;
     let tomador = m.tomador.map(confere_tomador).transpose()?;
     let mut tx = app.tx(&s).await?;
     let versao: Option<i32> = sqlx::query_scalar(
         "update notas set tomador = coalesce($3, tomador), descricao = coalesce($4, descricao), \
-             competencia = coalesce($5, competencia), versao = versao + 1 \
+             competencia = coalesce($5, competencia), onde = coalesce($6, onde), \
+             iss_retido = coalesce($7, iss_retido and length(coalesce($3, tomador) ->> 'documento') = 14), versao = versao + 1 \
          where id = $1 and versao = $2 and situacao in ('rascunho','recusada') returning versao",
     )
     .bind(id)
@@ -376,6 +414,8 @@ pub async fn muda(
     .bind(tomador.map(NoBanco))
     .bind(descricao)
     .bind(m.competencia)
+    .bind(m.onde)
+    .bind(m.iss_retido)
     .fetch_optional(&mut *tx)
     .await
     .map_err(traduz)?;
@@ -423,7 +463,15 @@ pub async fn emite(
         ));
     }
     let mut tx = app.tx(&s).await?;
-    let clinica = config::busca(&mut tx).await?.para_a_dps()?;
+    let config = config::busca(&mut tx).await?;
+    let clinica = config.para_a_dps()?;
+    let declara = config.declara(antes.competencia.0, &antes.onde)?;
+    if declara.as_ref().is_some_and(|d| d.indicador == "100301") && antes.tomador.endereco.is_none() {
+        return Err(Erro::invalido(
+            "falta_endereco",
+            "Neste atendimento o imposto é da cidade de quem recebe a nota. Ponha o endereço da pessoa.",
+        ));
+    }
     let casa = Casa::busca(&mut tx, &app, &s).await?;
     // Troca só o que ainda vale: a outra pode ter sido cancelada enquanto esta era rascunho.
     let troca: Option<(String, String)> = match antes.substitui {
@@ -489,6 +537,8 @@ pub async fn emite(
             tomador: &antes.tomador,
             descricao: &antes.descricao,
             valor: antes.valor,
+            iss_retido: antes.iss_retido,
+            declara: declara.as_ref(),
             troca: troca.as_ref().zip(motivo).map(|((chave, _), codigo)| {
                 (chave.as_str(), codigo, (codigo == "99").then_some("Correção de dados da nota"))
             }),
@@ -675,8 +725,9 @@ pub async fn substitui(
         return Err(Erro::conflito("passo_invalido", "Só se troca nota emitida que ainda vale."));
     }
     sqlx::query(
-        "insert into notas (clinica_id, id, paciente_id, tomador, valor, competencia, descricao, substitui, substitui_codigo, \
-             criada_por) select clinica_id, $2, paciente_id, tomador, valor, competencia, descricao, id, $3, $4 \
+        "insert into notas (clinica_id, id, paciente_id, tomador, valor, competencia, descricao, onde, iss_retido, \
+             substitui, substitui_codigo, criada_por) \
+         select clinica_id, $2, paciente_id, tomador, valor, competencia, descricao, onde, iss_retido, id, $3, $4 \
          from notas where id = $1",
     )
     .bind(velha)

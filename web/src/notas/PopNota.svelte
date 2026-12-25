@@ -4,6 +4,7 @@
   import { avisos } from '../nucleo/avisos.svelte';
   import { reais } from '../nucleo/dinheiro';
   import { guardaNoAparelho, pega } from '../nucleo/envio';
+  import Chips from '../dinheiro/Chips.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { diaCheio, horaDe, partes } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
@@ -17,8 +18,8 @@
   import Falta from './Falta.svelte';
   import ParaQuem from './ParaQuem.svelte';
   import PopMotivo from './PopMotivo.svelte';
-  import { documento, editavel, estadoDe, lugarFalado, nomeDa, trava } from './regra';
-  import type { Nota, Respostas, Tomador } from './tipos';
+  import { classeDe, desdeQuando, documento, editavel, estadoDe, lugarFalado, nomeDa, ONDE, trava } from './regra';
+  import type { Nota, Onde, Respostas, Tomador } from './tipos';
 
   /** A nota inteira: conferir, corrigir, emitir e o que ainda dá para fazer depois que ela saiu. */
   const { n: dada, de, onfecha, onmudou, onabre }: { n: Nota; de: Origem; onfecha: () => void; onmudou?: () => void; onabre?: (q: 'config' | 'certificado', de: Origem) => void } = $props();
@@ -29,6 +30,8 @@
   let t = $state.raw<Tomador | null>(null);
   let descricao = $state('');
   let dia = $state<Dia>('');
+  let onde = $state<Onde>('clinica');
+  let retido = $state(false);
   let erro = $state('');
   let indo = $state(false);
   let pop = $state.raw<{ q: 'cancelar' | 'trocar' | 'config' | 'certificado'; de: Origem } | null>(null);
@@ -38,6 +41,11 @@
   const travas = $derived(r ? trava(r.falta) : []);
   const teste = $derived((n.ambiente ?? r?.config?.ambiente) === 2);
   const semEnvio = $derived(Boolean(r?.falta.some((f) => f.o_que === 'emissor')));
+  const lugares = $derived(r?.servicos.find((s) => s.codigo === r?.config?.servico)?.onde ?? []);
+  const leva = $derived(Boolean(r?.config && n.competencia >= desdeQuando(r.config, r.ibscbs)));
+  /** Antes de sair, o que a configuração diz. Depois, o que está escrito no arquivo. */
+  const classe = $derived(n.imposto ? classeDe(r, r?.config?.servico, n.imposto.nbs, n.imposto.classe) : leva ? classeDe(r, r?.config?.servico, r?.config?.nbs, r?.config?.classe) : undefined);
+  const soCodigo = $derived(!classe && n.imposto?.classe ? `Classificação ${n.imposto.classe}` : '');
   const quando = (q: string): string => `${diaCheio(partes(q, sessao.fuso).dia)}, ${horaDe(q, sessao.fuso)}`;
 
   async function busca(): Promise<void> {
@@ -56,6 +64,8 @@
   function abreMuda(): void {
     descricao = n.descricao;
     dia = n.competencia;
+    onde = n.onde;
+    retido = n.iss_retido;
     erro = '';
     muda = true;
   }
@@ -81,7 +91,7 @@
       indo = false;
     }
   }
-  const guarda = (): Promise<void> => tenta(async () => veio(await pede<Nota>('PUT', `/notas/${n.id}`, { versao: n.versao, tomador: t, descricao: descricao.trim(), competencia: dia })));
+  const guarda = (): Promise<void> => tenta(async () => veio(await pede<Nota>('PUT', `/notas/${n.id}`, { versao: n.versao, tomador: t, descricao: descricao.trim(), competencia: dia, onde, iss_retido: retido && (t?.documento.length ?? 0) > 11 })));
   const recolhe = (): Promise<void> => tenta(async () => veio(await pede<Nota>('POST', `/notas/${n.id}/recolher`, { versao: n.versao })));
   async function emite(pin: string): Promise<void> {
     try {
@@ -89,7 +99,7 @@
       if (n.situacao === 'emitida') avisos.mostra(`${nomeDa(n)} emitida${teste ? ', em teste' : ''}`);
     } catch (e) {
       if (ehErro(e, 'versao_antiga', 'passo_invalido')) void busca();
-      if (ehErro(e, 'falta_configurar', 'falta_cadastro', 'falta_certificado')) void buscaR();
+      if (ehErro(e, 'falta_configurar', 'falta_cadastro', 'falta_certificado', 'falta_classificacao', 'falta_aliquota')) void buscaR();
       throw e;
     }
   }
@@ -130,6 +140,8 @@
           <ParaQuem valor={n.tomador} bind:t />
           <label class="campo"><span>O que sai escrito</span><textarea class="entrada" rows="3" maxlength="2000" bind:value={descricao}></textarea><small class="apoio">Não escreva doença nem exame: a nota circula fora da clínica.</small></label>
           <div class="campo"><span>Dia do serviço</span><Data nome="Dia do serviço" valor={dia} max={sessao.hoje} onmuda={(d) => (dia = d)} /></div>
+          {#if lugares.length > 1}<div><Chips nome="Onde foi o atendimento?" opcoes={lugares.map((v) => ({ v, t: ONDE[v] }))} valor={onde} onmuda={(v) => (onde = v)} />{#if onde === 'distancia'}<small>O IBS vai para a cidade de quem recebe a nota: o endereço da pessoa é obrigatório.</small>{/if}</div>{/if}
+          {#if (t?.documento.length ?? 0) > 11 && r?.config?.simples !== 'mei' && !r?.config?.regime_especial}<label class="marca"><input type="checkbox" bind:checked={retido} /><span>A empresa retém o ISS<small>Só quando a cidade dela manda. O valor da nota é o cheio, sem descontar o ISS.</small></span></label>{/if}
         </form>
       {:else}
         <section class="folha" aria-label="O que sai na nota">
@@ -140,6 +152,9 @@
             {#if n.tomador.email}<div><dt>E-mail</dt><dd>{n.tomador.email}</dd></div>{/if}
             <div><dt>Serviço</dt><dd>{n.descricao}</dd></div>
             <div><dt>Dia</dt><dd>{diaCheio(n.competencia)}</dd></div>
+            {#if n.onde !== 'clinica'}<div><dt>Onde</dt><dd>{ONDE[n.onde]}</dd></div>{/if}
+            {#if n.iss_retido || n.imposto?.iss !== undefined}<div><dt>ISS</dt><dd>{n.imposto?.iss !== undefined ? reais(n.imposto.iss) : 'Retido pela empresa que paga'}{#if n.iss_retido && n.imposto?.iss !== undefined}<small>Retido pela empresa. A clínica recebe {reais(n.imposto.liquido ?? n.valor)}</small>{/if}</dd></div>{/if}
+            {#if classe || soCodigo}<div><dt>IBS e CBS</dt><dd>{n.imposto?.cbs !== undefined ? `CBS ${reais(n.imposto.cbs)} e IBS ${reais(n.imposto.ibs ?? 0)}` : (classe?.nome ?? soCodigo)}<small>{n.imposto?.cbs !== undefined ? `Calculado pelo governo. ${classe ? `${classe.nome}, ${classe.efeito.toLowerCase()}` : soCodigo}` : classe ? `${classe.efeito}. O governo calcula o valor` : ''}</small></dd></div>{/if}
             {#if n.emitida_em}<div><dt>Emitida</dt><dd>{quando(n.emitida_em)}</dd></div>{/if}
             {#if n.chave}<div><dt>Chave</dt><dd class="chave">{n.chave}<button class="bt solto so" aria-label="Copiar a chave" onclick={copia}><Icone nome="copia" /></button></dd></div>{/if}
             {#if n.lancamentos.length}<div><dt>Vem de</dt><dd>{plural(n.lancamentos.length, 'pagamento', 'pagamentos')}{n.paciente ? ` de ${n.paciente}` : ''}</dd></div>{/if}
@@ -257,5 +272,17 @@
   }
   textarea {
     resize: vertical;
+  }
+  .marca {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: var(--alvo);
+  }
+  .marca input {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    accent-color: var(--cor);
   }
 </style>

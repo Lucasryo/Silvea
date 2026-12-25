@@ -3,6 +3,7 @@
 //!
 //! - [`recibos`] e [`anual`]: a clínica mesma dá;
 //! - [`notas`] cuida do rascunho até a fila, [`dps`] monta o arquivo, [`assina`] assina e [`fila`] manda;
+//! - [`reforma`] diz o IBS e a CBS de cada nota, com as datas e os códigos num lugar só;
 //! - [`emissor`] é a porta de quem emite. Hoje só há o desligado: ver o que falta lá.
 
 mod anual;
@@ -14,6 +15,7 @@ pub mod emissor;
 mod fila;
 mod notas;
 mod recibos;
+mod reforma;
 mod tipos;
 
 use std::sync::Arc;

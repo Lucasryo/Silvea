@@ -10,7 +10,7 @@
   import { uuid7 } from '../nucleo/id';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
-  import { diaCurto } from '../nucleo/tempo';
+  import { diaCheio, diaCurto, somaDias } from '../nucleo/tempo';
   import { plural, semAcento } from '../nucleo/texto';
   import type { Id, Lista } from '../nucleo/tipos';
   import { origemDe, type Origem } from '../pecas/lugar';
@@ -25,7 +25,7 @@
   import Vazio from '../pecas/Vazio.svelte';
   import Falta from './Falta.svelte';
   import PopNota from './PopNota.svelte';
-  import { estadoDe, porPessoa } from './regra';
+  import { desdeQuando, estadoDe, porPessoa } from './regra';
   import type { Nota, PorFazer, Respostas, Situacao } from './tipos';
 
   /** Do pagamento sem nota até a emitida. O que pede uma pessoa vem primeiro, e a recusada antes de todas. */
@@ -79,6 +79,13 @@
   const notas = $derived((base ?? []).filter((n) => !p || semAcento(`${n.numero_nfse ?? ''} ${n.tomador.nome} ${n.paciente ?? ''} ${reais(n.valor)}`).includes(p)));
   const fonte = $derived(ver === 'fazer' ? fazer : ver === 'aberto' ? aberto : saidas);
   const falta = $derived(respostas.dado?.falta ?? []);
+  /** Antes do dia, a classificação que falta ainda não impede nada: só avisa. Confirmada, some. */
+  const vemAi = $derived.by(() => {
+    const r = respostas.dado;
+    if (!r?.config || r.config.classe) return null;
+    const dia = desdeQuando(r.config, r.ibscbs);
+    return dia > sessao.hoje && dia <= somaDias(sessao.hoje, 90) ? dia : null;
+  });
   const teste = $derived(respostas.dado?.config?.ambiente === 2);
   const recusadas = $derived((aberto.dado ?? []).filter((n) => n.situacao === 'recusada').length);
   const PAGINA = 50;
@@ -94,8 +101,15 @@
     { v: 'canceladas', t: 'Canceladas' },
   ]);
 
-  type Aberto = { q: 'nota'; n: Nota; de: Origem } | { q: 'nova'; x: PorFazer; de: Origem } | { q: 'config' | 'certificado'; de: Origem };
+  type Aberto = { q: 'nota'; n: Nota; de: Origem } | { q: 'nova'; x: PorFazer; de: Origem } | { q: 'config' | 'certificado'; de: Origem | undefined };
   let pop = $state.raw<Aberto | null>(null);
+  /** O aviso do Hoje chega com a configuração já aberta. */
+  $effect(() => {
+    const q = rota.parametros.get('abre');
+    if (q !== 'config' && q !== 'certificado') return;
+    rota.vai('/notas', true);
+    if (sessao.pode('ConfigurarFaturamento') && sessao.tem('nota_fiscal')) pop = { q, de: undefined };
+  });
   const some = (x: Aberto): void => void (pop === x && (pop = null));
   let indo = $state<Id | 'lote' | null>(null);
   function muda(v: Ver): void {
@@ -144,9 +158,12 @@
 
 {#if falta.length && sessao.tem('nota_fiscal')}
   <section class="bandeja aviso" aria-labelledby="t-falta">
-    <header><h2 id="t-falta" class="cresce">{falta.length === 1 && falta[0]!.o_que === 'emissor' ? 'Tudo pronto do seu lado' : 'Falta para a primeira nota sair'}</h2></header>
+    <header><h2 id="t-falta" class="cresce">{falta.length === 1 && falta[0]!.o_que === 'emissor' ? 'Tudo pronto do seu lado' : 'Falta para a nota sair'}</h2></header>
     <div class="miolo"><Falta {falta} onabre={(q, de) => (pop = { q, de })} /></div>
   </section>
+{/if}
+{#if vemAi && sessao.tem('nota_fiscal')}
+  <p class="recusa vem surge"><span class="cresce">Em {diaCheio(vemAi)} a nota passa a levar IBS e CBS. Falta confirmar a classificação com o contador.</span>{#if sessao.pode('ConfigurarFaturamento')}<button class="bt" onclick={(e) => (pop = { q: 'config', de: origemDe(e) })}>Conferir</button>{/if}</p>
 {/if}
 <div class="controle">
   <Segmento nome="Situação" {opcoes} valor={ver} onmuda={muda} />
@@ -258,6 +275,10 @@
     background: var(--critico-suave);
     color: var(--critico);
     font-weight: 550;
+  }
+  .vem {
+    background: var(--atencao-suave);
+    color: var(--atencao);
   }
   .riscado .num {
     color: var(--tinta-3);

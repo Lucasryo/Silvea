@@ -133,6 +133,12 @@ impl Palco {
             "tributos_federais": 600, "versao": 0 });
         self.certo(Cargo::Gerencia, "PUT", "/notas/configuracao", corpo).await;
     }
+    async fn configurada(&self, c: Value) -> Value {
+        let v = self.certo(Cargo::Gerencia, "GET", "/notas/configuracao", Value::Null).await;
+        let mut corpo = json!({ "ambiente": 2, "serie": 1, "versao": v["config"]["versao"] });
+        corpo.as_object_mut().unwrap().extend(c.as_object().unwrap().clone());
+        self.certo(Cargo::Gerencia, "PUT", "/notas/configuracao", corpo).await
+    }
     async fn certifica(&self) {
         let c = cadeia();
         let corpo = json!({ "arquivo": STANDARD.encode(&c.empresa), "senha": SENHA, "pin": PIN });
@@ -475,6 +481,129 @@ async fn nota_vai_volta_e_e_trocada(dono: PgPool) {
     ] {
         assert_eq!(p.b.pede(1, Gerencia, m, &r, corpo).await.0, StatusCode::NOT_FOUND, "{m} {r}");
     }
+}
+
+/// O que o governo devolve, com os impostos que ele calculou.
+const VOLTA: &str = "<NFSe><infNFSe><valores><vBC>100.00</vBC><vISSQN>2.00</vISSQN><vLiq>98.00</vLiq></valores><IBSCBS>\
+    <valores><vBC>98.00</vBC></valores><totCIBS><vTotNF>100.00</vTotNF><gIBS><vIBSTot>0.04</vIBSTot></gIBS><gCBS><vCBS>4.08</vCBS>\
+    </gCBS></totCIBS></IBSCBS><DPS versao=\"1.02\"><infDPS><tpRetISSQN>2</tpRetISSQN><cNBS>123012100</cNBS>\
+    <cClassTrib>200029</cClassTrib></infDPS></DPS></infNFSe></NFSe>";
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn ibs_e_cbs_entram_no_dia_de_cada_regime(dono: PgPool) {
+    use Cargo::{Financeiro, Gerencia, Recepcao};
+    let p = Palco::novo(dono, true).await;
+    p.configura().await;
+    p.certifica().await;
+    let regular = json!({ "simples": "nao", "servico": "040303", "tributos_federais": 600 });
+    let v = p.configurada(regular.clone()).await;
+    // Regime regular: o prazo já passou, e a nota não sai para ser recusada.
+    assert_eq!((&v["falta"][0]["o_que"], &v["proposto"]), (&json!("classificacao"), &json!("040303")), "{v}");
+    let l = p.pago(10_000, json!({})).await;
+    let n = p.nota(&l).await;
+    let emitir = json!({ "versao": n["versao"], "pin": PIN });
+    let rota = format!("/notas/{}", s(&n["id"]));
+    let barra = p.erro(Financeiro, "POST", &format!("{rota}/emitir"), emitir).await;
+    assert_eq!(barra, (409, "falta_classificacao".into()));
+
+    // Confirmar é da gerência, só do serviço dela, e fica com quem confirmou.
+    let com = |nbs: &str, classe: &str| {
+        let mut c = regular.clone();
+        c.as_object_mut()
+            .unwrap()
+            .extend(json!({ "nbs": nbs, "classe": classe }).as_object().unwrap().clone());
+        c
+    };
+    let mut errada = com("114051200", "000001");
+    errada
+        .as_object_mut()
+        .unwrap()
+        .extend(json!({ "ambiente": 2, "serie": 1, "versao": 2 }).as_object().unwrap().clone());
+    assert_eq!(p.erro(Gerencia, "PUT", "/notas/configuracao", errada.clone()).await.0, 422, "de bicho");
+    assert_eq!(p.erro(Recepcao, "PUT", "/notas/configuracao", errada).await.0, 403);
+    let v = p.configurada(com("123012100", "200029")).await;
+    assert_eq!(v["falta"], json!([]), "{v}");
+    assert!(v["config"]["classe_por"].is_string() && v["config"]["classe_em"].is_string(), "{v}");
+    let antes = v["config"]["classe_em"].clone();
+    let v = p.configurada(com("123012100", "200029")).await;
+    assert_eq!(v["config"]["classe_em"], antes, "guardar de novo não muda quem confirmou");
+
+    let r = p.emite(&n).await;
+    assert_eq!((&r["situacao"], &r["iss_retido"]), (&json!("emitida"), &json!(false)), "{r}");
+    let xml = p.governo.recebeu.lock().unwrap()[0].xml.clone();
+    assert!(xml.contains("<cIndOp>030101</cIndOp>") && xml.contains("<cClassTrib>200029</cClassTrib>"));
+    confere_xml(&xml, "DPS_v1.02.xsd");
+
+    // O que o governo calculou aparece na nota, sem conta nossa.
+    sqlx::query("update nota_arquivos set xml = $1 where tipo = 'nfse'")
+        .bind(VOLTA)
+        .execute(&p.b.dono)
+        .await
+        .unwrap();
+    let r = p.certo(Financeiro, "GET", &rota, Value::Null).await;
+    assert_eq!(
+        r["imposto"],
+        json!({ "nbs": "123012100", "classe": "200029", "retido": true, "cbs": 408, "ibs": 4, "iss": 200, "liquido": 9800 })
+    );
+
+    // Simples: sem nada a confirmar até a véspera de março, e a nota sai sem o grupo.
+    let v = p.configurada(json!({ "simples": "me_epp", "simples_apuracao": 1, "servico": "040303", "tributos_federais": 600 })).await;
+    if p.hoje.as_str() < "2027-03-01" {
+        assert_eq!(v["falta"], json!([]), "{v}");
+        p.emite(&p.nota(&p.pago(5_000, json!({})).await).await).await;
+        assert!(!p.governo.recebeu.lock().unwrap()[1].xml.contains("IBSCBS"));
+    }
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn empresa_retem_o_iss_e_distancia_pede_endereco(dono: PgPool) {
+    use Cargo::{Financeiro, Gerencia};
+    let p = Palco::novo(dono, true).await;
+    p.configura().await;
+    p.certifica().await;
+    let empresa = json!({ "nome": "Cedro & Filhos Ltda", "documento": "11.444.777/0001-61",
+        "endereco": { "ibge": "3550308", "cep": "01310-100", "rua": "Avenida Paulista", "numero": "1000", "bairro": "Bela Vista" } });
+    let base = json!({ "simples": "me_epp", "simples_apuracao": 1, "servico": "040101", "iss_retido_empresa": true, "versao": 1,
+        "ambiente": 2, "serie": 1 });
+    assert_eq!(p.erro(Gerencia, "PUT", "/notas/configuracao", base.clone()).await.0, 422, "sem alíquota");
+    p.configurada(
+        json!({ "simples": "me_epp", "simples_apuracao": 1, "ibscbs_regular": true, "servico": "040101",
+        "iss_retido_empresa": true, "aliquota": 200, "nbs": "123012200", "classe": "200029" }),
+    )
+    .await;
+
+    // Para empresa, já nasce retido. Para pessoa, não, e nem dá.
+    let l = p.pago(10_000, json!({})).await;
+    let n =
+        p.certo(Financeiro, "POST", "/notas", json!({ "lancamentos": [l["id"]], "tomador": empresa })).await;
+    assert_eq!(n["iss_retido"], true, "{n}");
+    p.emite(&n).await;
+    let xml = p.governo.recebeu.lock().unwrap()[0].xml.clone();
+    assert!(xml.contains("<tpRetISSQN>2</tpRetISSQN><pAliq>2.00</pAliq>"), "{xml}");
+    confere_xml(&xml, "DPS_v1.02.xsd");
+    let l = p.pago(10_000, json!({})).await;
+    let n = p.nota(&l).await;
+    assert_eq!(n["iss_retido"], false);
+    let rota = format!("/notas/{}", s(&n["id"]));
+    let retem = json!({ "versao": 1, "iss_retido": true });
+    assert_eq!(p.erro(Financeiro, "PUT", &rota, retem).await, (422, "nao_retem".into()));
+
+    // À distância o imposto é da cidade da pessoa: sem endereço o governo recusaria.
+    assert_eq!(p.erro(Financeiro, "PUT", &rota, json!({ "versao": 1, "onde": "lua" })).await.0, 422);
+    let n = p.certo(Financeiro, "PUT", &rota, json!({ "versao": 1, "onde": "distancia" })).await;
+    let emitir = json!({ "versao": n["versao"], "pin": PIN });
+    let r = p.erro(Financeiro, "POST", &format!("{rota}/emitir"), emitir).await;
+    assert_eq!(r, (422, "falta_endereco".into()));
+    let pessoa = json!({ "nome": "Nair Coelho", "documento": "11144477735",
+        "endereco": { "ibge": "3550308", "cep": "01310-100", "rua": "Rua Um", "numero": "10", "bairro": "Centro" } });
+    let n = p.certo(Financeiro, "PUT", &rota, json!({ "versao": n["versao"], "tomador": pessoa })).await;
+    p.emite(&n).await;
+    let xml = p.governo.recebeu.lock().unwrap()[1].xml.clone();
+    assert!(
+        xml.contains("<tpRetISSQN>1</tpRetISSQN></tribMun>") && xml.contains("<cIndOp>100301</cIndOp>"),
+        "{xml}"
+    );
+    confere_xml(&xml, "DPS_v1.02.xsd");
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]

@@ -214,14 +214,21 @@ static NOTAS: Modelo = parte(
         c("Situação", Texto, Nada),
         c("Motivo do cancelamento", Texto, Nada),
         c("Chave", Texto, Nada),
+        c("CBS", Dinheiro, Nada),
+        c("IBS", Dinheiro, Nada),
+        c("ISS retido pela empresa", Dinheiro, Nada),
     ],
     consulta!(
         "select t.numero_nfse as a, t.competencia as b, to_char(t.emitida_em at time zone p.fuso, 'DD/MM/YYYY HH24:MI') as c, \
            t.tomador ->> 'nome' as d, ",
         documento!("(t.tomador ->> 'documento')"),
         " as e, t.valor as f, case t.situacao when 'emitida' then 'Vale' when 'substituida' then 'Substituída' \
-             else 'Cancelada' end as g, t.cancelada_motivo as h, trim(regexp_replace(t.chave, '(.{4})', '\\1 ', 'g')) as i \
+             else 'Cancelada' end as g, t.cancelada_motivo as h, trim(regexp_replace(t.chave, '(.{4})', '\\1 ', 'g')) as i, \
+             (v.lido ->> 'cbs')::bigint as j, (v.lido ->> 'ibs')::bigint as k, \
+             case when t.iss_retido then (v.lido ->> 'iss')::bigint end as l \
          from p join notas t on t.competencia between p.de and p.ate and t.ambiente = 1 and t.chave is not null \
+         left join lateral (select imposto_da_nota(q.xml) as lido from nota_arquivos q \
+             where q.nota_id = t.id and q.tipo = 'nfse' limit 1) v on true \
          order by t.emitida_em, t.id"
     ),
 );
