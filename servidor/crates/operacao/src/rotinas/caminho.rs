@@ -41,6 +41,9 @@ pub struct Alvo {
     /// O minuto do dia em que a pessoa costuma responder. Só com o módulo `hora_do_lembrete`.
     #[sqlx(skip)]
     pub hora_boa: Option<i16>,
+    /// Quando alguém da equipe já pediu o mesmo sim, por fora da rotina.
+    #[sqlx(skip)]
+    pub pediram: Vec<OffsetDateTime>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -177,6 +180,14 @@ pub fn planeja(
                 || quando > ate
                 || quando < t.de
                 || p.n.is_some_and(|n| ja.contains(&(a.chave.clone(), n)))
+            {
+                continue;
+            }
+            // A recepção já pediu este sim hoje: a pessoa não ouve a mesma pergunta duas vezes no dia. A tarefa continua.
+            let sai = if t.sai_agora { ate } else { quando };
+            let dia = |q: OffsetDateTime| q.to_offset(off).date();
+            if p.fazer == Fazer::Mensagem
+                && a.pediram.iter().any(|q| *q <= sai && (dia(*q) == dia(quando) || dia(*q) == dia(sai)))
             {
                 continue;
             }
@@ -327,6 +338,7 @@ mod testes {
             fim: None,
             campos: json!({}),
             hora_boa: None,
+            pediram: vec![],
         }
     }
 

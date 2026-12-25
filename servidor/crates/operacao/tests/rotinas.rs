@@ -862,3 +862,208 @@ async fn cada_um_na_hora_em_que_costuma_responder(dono: PgPool) {
     assert_eq!(corre(&b, nove_e_meia).await, 1, "só a Nair, na hora dela");
     assert_eq!(corre(&b, TARDE).await, 1, "o Raul, na hora que a clínica escreveu");
 }
+
+/// Uma clínica com um horário de amanhã às 14h, a rotina da vaga ligada e quem espera, na ordem, com o aviso de cada um.
+async fn com_espera(b: &Banca, nomes: &[(&str, Option<i32>)]) -> (Uuid, Vec<Uuid>) {
+    let c = &b.casas[0];
+    let dela = gente(b, "Quem Desmarcou", Some("5511988880000")).await;
+    let x = marca(b, dela, AMANHA, "marcado").await;
+    let mut gentes = vec![];
+    for (i, (nome, aviso)) in nomes.iter().enumerate() {
+        let p = gente(b, nome, Some(&format!("551198888111{i}"))).await;
+        espera(b, p, 100 - i32::try_from(i).unwrap(), *aviso).await;
+        gentes.push(p);
+    }
+    assert_eq!(c.id, b.casas[0].id);
+    liga(b, "r_vaga", "prepara").await;
+    (x, gentes)
+}
+
+async fn espera(b: &Banca, paciente: Uuid, ha: i32, aviso: Option<i32>) {
+    sqlx::query(
+        "insert into espera (clinica_id, id, paciente_id, tipo_id, criado_em, aviso_min) \
+                 values ($1, $2, $3, $1, now() - make_interval(mins => $4), $5)",
+    )
+    .bind(b.casas[0].id)
+    .bind(novo_id())
+    .bind(paciente)
+    .bind(ha)
+    .bind(aviso)
+    .execute(&b.dono)
+    .await
+    .unwrap();
+}
+
+async fn chamados(b: &Banca) -> Vec<String> {
+    sqlx::query_scalar(
+        "select p.nome from mensagens m join pacientes p on p.id = m.paciente_id order by m.criada_em",
+    )
+    .fetch_all(&b.dono)
+    .await
+    .unwrap()
+}
+
+/// Quem desmarca pelo WhatsApp ou pela ligação solta o horário do mesmo jeito que a recepção.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn vaga_de_quem_desmarcou_pela_resposta_tambem_e_oferecida(dono: PgPool) {
+    let b = banca(dono).await;
+    let (x, _) = com_espera(&b, &[("Ana Prado", None)]).await;
+    anota(&b, x, "cancelado", "cancelou_pela_resposta", TARDE).await;
+    corre(&b, TARDE + Duration::minutes(6)).await;
+    assert_eq!(chamados(&b).await, ["Ana Prado"]);
+}
+
+/// A série desmarcada de uma vez deixa um registro só, no nome dela. O que está perto é oferecido, o que está longe não.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn vaga_da_serie_desmarcada_tambem_e_oferecida(dono: PgPool) {
+    let b = banca(dono).await;
+    let c = &b.casas[0];
+    let (x, _) = com_espera(&b, &[("Ana Prado", None), ("Beto Reis", None)]).await;
+    let dono: Uuid = sqlx::query_scalar("select paciente_id from compromissos where id = $1")
+        .bind(x)
+        .fetch_one(&b.dono)
+        .await
+        .unwrap();
+    let longe = marca(&b, dono, AMANHA + Duration::days(28), "marcado").await;
+    let serie = novo_id();
+    sqlx::query(
+        "insert into series (clinica_id, id, paciente_id, total, criado_por) values ($1, $2, $3, 2, $4)",
+    )
+    .bind(c.id)
+    .bind(serie)
+    .bind(dono)
+    .bind(c.pessoas[&G].id)
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    for (n, id) in [(1_i16, x), (2, longe)] {
+        sqlx::query(
+            "update compromissos set serie_id = $2, serie_n = $3, situacao = 'cancelado' where id = $1",
+        )
+        .bind(id)
+        .bind(serie)
+        .bind(n)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    }
+    sqlx::query("update compromissos set cancelado_em = $1").bind(TARDE).execute(&b.dono).await.unwrap();
+    sqlx::query("insert into auditoria (clinica_id, id, acao, alvo, alvo_id, quando) values ($1, $2, 'cancelou', 'serie', $3, $4)")
+        .bind(c.id).bind(novo_id()).bind(serie).bind(TARDE).execute(&b.dono).await.unwrap();
+    corre(&b, TARDE + Duration::minutes(6)).await;
+    assert_eq!(chamados(&b).await, ["Ana Prado"], "uma pessoa, para o horário de amanhã");
+}
+
+/// Quem atende ficou doente: a recepção bloqueou o dia e desmarcou. Ninguém é convidado para um horário fechado.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn vaga_em_hora_bloqueada_nao_e_oferecida(dono: PgPool) {
+    let b = banca(dono).await;
+    let c = &b.casas[0];
+    let (x, _) = com_espera(&b, &[("Ana Prado", None), ("Beto Reis", None)]).await;
+    anota(&b, x, "cancelado", "cancelou", TARDE).await;
+    corre(&b, TARDE + Duration::minutes(6)).await;
+    assert_eq!(conta(&b, PRONTAS).await, 1);
+    sqlx::query(
+        "insert into bloqueios (clinica_id, id, inicio, fim, motivo, sobre_marcados, criado_por) \
+                 values ($1, $2, $3, $4, 'Feriado', true, $5)",
+    )
+    .bind(c.id)
+    .bind(novo_id())
+    .bind(AMANHA - Duration::hours(14))
+    .bind(AMANHA + Duration::hours(10))
+    .bind(c.pessoas[&G].id)
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    corre(&b, TARDE + Duration::minutes(70)).await;
+    assert_eq!((conta(&b, TODAS).await, conta(&b, PRONTAS).await), (1, 0), "e o convite parado sai da fila");
+}
+
+/// A mesma pessoa espera em duas linhas, com quem atende e com qualquer um: é um convite só, e a vez passa adiante.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn vaga_nao_chama_a_mesma_pessoa_duas_vezes(dono: PgPool) {
+    let b = banca(dono).await;
+    let (x, g) = com_espera(&b, &[("Ana Prado", None), ("Beto Reis", None)]).await;
+    espera(&b, g[0], 101, Some(30)).await;
+    anota(&b, x, "cancelado", "cancelou", TARDE).await;
+    corre(&b, TARDE + Duration::minutes(6)).await;
+    corre(&b, TARDE + Duration::minutes(70)).await;
+    corre(&b, TARDE + Duration::minutes(130)).await;
+    assert_eq!(chamados(&b).await, ["Ana Prado", "Beto Reis"]);
+}
+
+/// O aviso conta de quando a pessoa é chamada, não de quando o horário abriu.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn vaga_nao_chama_em_cima_da_hora_quem_pediu_aviso(dono: PgPool) {
+    let b = banca(dono).await;
+    let (x, _) = com_espera(&b, &[("Ana Prado", None), ("Beto Reis", Some(180))]).await;
+    // Abriu às 10h45 para as 14h: há 195 minutos. Quando chega a vez do Beto, faltam 130.
+    let abriu = AMANHA - Duration::minutes(195);
+    anota(&b, x, "cancelado", "cancelou", abriu).await;
+    corre(&b, abriu + Duration::minutes(6)).await;
+    corre(&b, abriu + Duration::minutes(65)).await;
+    assert_eq!(chamados(&b).await, ["Ana Prado"]);
+}
+
+/// O que a recepção pede à mão e o que a rotina pede são a mesma pergunta.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_rotina_nao_pede_o_sim_que_a_recepcao_acabou_de_pedir(dono: PgPool) {
+    let b = banca(dono).await;
+    let mut horario = vec![];
+    for (i, nome) in ["Nair Coelho", "Raul Pimenta", "Ana Prado", "Beto Reis"].iter().enumerate() {
+        let p = gente(&b, nome, Some(&format!("551198888111{i}"))).await;
+        horario.push(marca(&b, p, AMANHA, "marcado").await);
+    }
+    let pede = async |c: Uuid, por: &str, resposta: Option<&str>, quando: OffsetDateTime| {
+        sqlx::query(
+            "insert into pedidos_confirmacao (clinica_id, id, compromisso_id, paciente_id, inicio, por, resposta, quando) \
+             select clinica_id, $2, id, paciente_id, inicio, $3, $4, $5 from compromissos where id = $1",
+        )
+        .bind(c)
+        .bind(novo_id())
+        .bind(por)
+        .bind(resposta)
+        .bind(quando)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    };
+    let antes = TARDE - Duration::minutes(30);
+    pede(horario[0], "mensagem", None, antes).await;
+    pede(horario[1], "ligacao", Some("nao_atendeu"), antes).await;
+    pede(horario[2], "ligacao", Some("vai_ver"), antes).await;
+    liga(&b, "r_confirma", "prepara").await;
+    corre(&b, TARDE).await;
+    assert_eq!(chamados(&b).await.len(), 2, "{:?}", chamados(&b).await);
+    let vezes = async |nome: &str| chamados(&b).await.iter().filter(|n| *n == nome).count();
+    assert_eq!(
+        (vezes("Raul Pimenta").await, vezes("Beto Reis").await),
+        (1, 1),
+        "quem não atendeu ainda não foi perguntado"
+    );
+    // A mensagem do Beto espera o sim da gerência, e a recepção liga antes: a escrita sai da fila.
+    pede(horario[3], "ligacao", None, TARDE + Duration::minutes(20)).await;
+    corre(&b, TARDE + Duration::minutes(30)).await;
+    assert_eq!(conta(&b, PRONTAS).await, 1);
+    // No dia seguinte a segunda pergunta sai para quem ainda deve o sim, e não para quem disse que vai ver.
+    corre(&b, datetime!(2030-06-12 11:01 -3)).await;
+    assert_eq!((vezes("Nair Coelho").await, vezes("Ana Prado").await, vezes("Beto Reis").await), (1, 0, 2));
+}
+
+/// O sim que veio pela resposta do WhatsApp conta como volta da mensagem.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_sim_do_whatsapp_conta_como_volta(dono: PgPool) {
+    let b = banca(dono).await;
+    let nair = gente(&b, "Nair Coelho", Some("5511988887777")).await;
+    let x = marca(&b, nair, AMANHA, "marcado").await;
+    liga(&b, "r_confirma", "prepara").await;
+    corre(&b, TARDE).await;
+    sqlx::query("update mensagens set situacao = 'enviada', enviada_em = $1")
+        .bind(TARDE + Duration::minutes(5))
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    anota(&b, x, "confirmado", "confirmou_pela_resposta", TARDE + Duration::hours(1)).await;
+    let v = certo(&b, "GET", "/regras/feitos", Value::Null).await;
+    assert_eq!(v["itens"][0]["voltaram"], 1, "{v}");
+}

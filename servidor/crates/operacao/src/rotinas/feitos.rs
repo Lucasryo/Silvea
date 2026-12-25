@@ -29,7 +29,7 @@ const CASOS: i64 = 400;
 macro_rules! voltou {
     () => {
         "case when m.enviada_em is null then null else case r.quando \
-             when 'r_confirma' then (select min(h.quando) from auditoria h where h.alvo_id = f.sobre and h.acao = 'confirmou' \
+             when 'r_confirma' then (select min(h.quando) from auditoria h where h.alvo_id = f.sobre and h.acao like 'confirmou%' \
                  and h.quando > m.enviada_em and h.quando < m.enviada_em + interval '7 days') \
              when 'r_falta' then (select min(n.criado_em) from compromissos n where n.paciente_id = f.paciente_id \
                  and n.criado_em > m.enviada_em and n.criado_em < m.enviada_em + interval '30 days' and n.situacao <> 'cancelado') \

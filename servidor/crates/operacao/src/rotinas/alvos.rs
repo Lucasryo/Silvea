@@ -44,8 +44,8 @@ const CONFIRMA: &str = alvos!(
      from compromissos c join tipos_atendimento y on y.id = c.tipo_id \
      left join lateral (select min(h.quando) as em from auditoria h where h.alvo_id = c.id and h.acao = 'mudou_de_lugar' \
          and (h.detalhe ->> 'inicio')::timestamptz = c.inicio) m on true \
-     left join lateral (select h.quando as em, h.acao as por from auditoria h where c.situacao <> 'marcado' and h.alvo_id = c.id \
-         and h.alvo = 'compromisso' and h.acao in ('confirmou', 'cancelou', 'chegou', 'comecou') \
+     left join lateral (select h.quando as em, split_part(h.acao, '_', 1) as por from auditoria h where c.situacao <> 'marcado' and h.alvo_id = c.id \
+         and h.alvo = 'compromisso' and split_part(h.acao, '_', 1) in ('confirmou', 'cancelou', 'chegou', 'comecou') \
          and h.quando >= coalesce(m.em, '-infinity') order by h.id limit 1) e on true \
      where c.inicio >= $1 and c.inicio < $2 and $4::text is not null"
 );
@@ -59,7 +59,7 @@ const PREPARO: &str = alvos!(
      from compromissos c join tipos_atendimento y on y.id = c.tipo_id and btrim(y.preparo) <> '' \
      left join lateral (select min(h.quando) as em from auditoria h where h.alvo_id = c.id and h.acao = 'mudou_de_lugar' \
          and (h.detalhe ->> 'inicio')::timestamptz = c.inicio) m on true \
-     left join lateral (select min(h.quando) as em from auditoria h where h.alvo_id = c.id and h.acao = 'cancelou') e on true \
+     left join lateral (select min(h.quando) as em from auditoria h where h.alvo_id = c.id and h.acao like 'cancelou%') e on true \
      where c.inicio >= $1 and c.inicio < $2 and $4::text is not null"
 );
 
@@ -76,18 +76,30 @@ const FALTA: &str = alvos!(
 );
 
 /// Cada pessoa da espera tem o seu passo: a segunda só é chamada quando a primeira teve tempo de responder. Só entra quem
-/// disse que pode naquele dia e hora, e a rotina sai de cena quando alguém da equipe pega, fecha ou chama para a vaga.
+/// disse que pode naquele dia e hora, uma vez só mesmo que espere em duas linhas, e o convite não sai quando já falta menos
+/// tempo do que a pessoa pediu de aviso. A rotina sai de cena quando alguém da equipe pega, fecha ou chama para a vaga, e
+/// não oferece hora bloqueada nem de quem não atende mais. Desmarcar pelo celular, pela resposta do WhatsApp e pela
+/// ligação vale igual. Da série desmarcada entram só os próximos dias, como em `abre_vaga`.
 const VAGA: &str = alvos!(
     "select s.id::text || '/' || e.id as chave, s.id as sobre, e.paciente_id, s.profissional_id, s.quando as ancora, \
-        s.quando as nasceu, least(o.em, e.saiu, g.em) as parou_em, \
-        case when g.em < coalesce(least(o.em, e.saiu), 'infinity') then 'com_gente' else 'ocupado' end as parou_por, \
-        s.inicio - interval '1 hour' as prazo, \
+        s.quando as nasceu, case when b.fechado then s.quando else least(o.em, e.saiu, g.em) end as parou_em, \
+        case when b.fechado then 'bloqueado' when g.em < coalesce(least(o.em, e.saiu), 'infinity') then 'com_gente' else 'ocupado' end as parou_por, \
+        s.inicio - make_interval(mins => greatest(60, e.aviso_min)) as prazo, \
         (e.n - 1)::smallint as so_passo, case when o.em is not null then 'ocupado' end as fim, \
         jsonb_build_object('inicio', s.inicio, 'tipo', y.nome) as campos \
-     from (select h.quando, c.id, c.inicio, c.fim, c.profissional_id, c.tipo_id, c.paciente_id from auditoria h \
+     from (select h.quando, c.id, c.inicio, c.fim, c.profissional_id, c.sala_id, c.tipo_id, c.paciente_id from auditoria h \
              join compromissos c on c.id = h.alvo_id and c.situacao = 'cancelado' and c.inicio > h.quando + interval '2 hours' \
-             where h.quando >= $1 and h.quando < $2 and h.acao = 'cancelou' and h.alvo = 'compromisso') s \
+             where h.quando >= $1 and h.quando < $2 and h.acao in ('cancelou', 'cancelou_pela_resposta', 'cancelou_pela_ligacao') \
+               and h.alvo = 'compromisso' \
+           union all \
+           select h.quando, c.id, c.inicio, c.fim, c.profissional_id, c.sala_id, c.tipo_id, c.paciente_id from auditoria h \
+             join compromissos c on c.serie_id = h.alvo_id and c.situacao = 'cancelado' and c.cancelado_em = h.quando \
+               and c.inicio > h.quando + interval '2 hours' and c.inicio <= h.quando + interval '8 days' \
+             where h.quando >= $1 and h.quando < $2 and h.acao = 'cancelou' and h.alvo = 'serie') s \
      join tipos_atendimento y on y.id = s.tipo_id \
+     cross join lateral (select exists (select 1 from bloqueios k where k.inicio < s.fim and k.fim > s.inicio \
+           and (k.profissional_id = s.profissional_id or k.sala_id = s.sala_id or (k.profissional_id is null and k.sala_id is null))) \
+         or not exists (select 1 from profissionais d where d.id = s.profissional_id and d.ativo) as fechado) b \
      left join lateral (select min(greatest(n.criado_em, s.quando)) as em from compromissos n \
          where n.profissional_id = s.profissional_id and n.situacao <> 'cancelado' and n.inicio < s.fim and n.fim > s.inicio \
            and n.inicio > s.inicio - interval '12 hours') o on true \
@@ -95,15 +107,17 @@ const VAGA: &str = alvos!(
          and h.acao in ('pegou', 'fechou', 'chamou') and h.quando >= s.quando \
          where v.profissional_id = s.profissional_id and v.inicio = s.inicio) g on true \
      cross join lateral (select w.*, row_number() over (order by w.criado_em, w.id) as n from ( \
-         select e.id, e.paciente_id, e.criado_em, case when e.situacao <> 'esperando' then coalesce((select min(h.quando) from auditoria h \
-             where h.alvo_id = e.id and h.acao = 'saiu_da_espera'), e.criado_em) end as saiu \
-         from espera e where e.criado_em < s.quando and e.tipo_id = s.tipo_id and e.paciente_id <> s.paciente_id \
+         select distinct on (e.paciente_id) e.id, e.paciente_id, e.criado_em, coalesce(e.aviso_min, 0) as aviso_min, z.saiu \
+         from espera e cross join lateral (select case when e.situacao <> 'esperando' then coalesce((select min(h.quando) from auditoria h \
+             where h.alvo_id = e.id and h.acao = 'saiu_da_espera'), e.criado_em) end as saiu) z \
+         where e.criado_em < s.quando and e.tipo_id = s.tipo_id and e.paciente_id <> s.paciente_id \
            and (e.profissional_id is null or e.profissional_id = s.profissional_id) \
            and (e.dias is null or extract(dow from s.inicio at time zone $4)::smallint = any(e.dias)) \
            and (e.periodos is null or case when extract(hour from s.inicio at time zone $4) < 12 then 'manha' \
                   when extract(hour from s.inicio at time zone $4) < 18 then 'tarde' else 'noite' end = any(e.periodos)) \
-           and s.inicio >= s.quando + make_interval(mins => coalesce(e.aviso_min, 0))) w \
-         where w.saiu is null or w.saiu > s.quando order by w.criado_em, w.id limit 5) e \
+           and s.inicio >= s.quando + make_interval(mins => coalesce(e.aviso_min, 0)) \
+           and (z.saiu is null or z.saiu > s.quando) \
+         order by e.paciente_id, e.criado_em, e.id) w order by w.criado_em, w.id limit 5) e \
      where $4::text is not null"
 );
 

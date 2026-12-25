@@ -222,6 +222,45 @@ pub async fn na_hora_boa(tx: &mut Tx, cena: &Cena, alvos: &mut [Alvo]) -> Respos
     Ok(())
 }
 
+/// Quem da equipe já pediu o mesmo sim: o que a recepção anotou e a mensagem que ela mandou pela fila. Ligação que ninguém
+/// atendeu não conta. Quem disse que vai ver já respondeu, e daí em diante a conversa é com a equipe.
+pub async fn ja_pediram(tx: &mut Tx, g: &Gatilho, alvos: &mut [Alvo], agora: OffsetDateTime) -> Resposta<()> {
+    if g.assunto != "confirmacao" || alvos.is_empty() {
+        return Ok(());
+    }
+    let sobre: Vec<Uuid> = alvos.iter().map(|a| a.sobre).collect();
+    let l: Vec<(Uuid, Option<OffsetDateTime>, OffsetDateTime, bool)> = sqlx::query_as(
+        "select compromisso_id, inicio, quando, resposta is not null from pedidos_confirmacao \
+           where compromisso_id = any($1) and quando <= $2 and resposta is distinct from 'nao_atendeu' \
+         union all \
+         select m.assunto_id, null, coalesce(m.enviada_em, m.criada_em), false from mensagens m \
+           where m.assunto = 'confirmacao' and m.assunto_id = any($1) and m.situacao in ('aprovada', 'enviada') \
+             and coalesce(m.enviada_em, m.criada_em) <= $2 and not exists (select 1 from rotina_feitos f where f.mensagem_id = m.id)",
+    )
+    .bind(&sobre)
+    .bind(agora)
+    .fetch_all(&mut **tx)
+    .await?;
+    let mut de: HashMap<Uuid, Vec<_>> = HashMap::new();
+    for (id, inicio, em, respondeu) in l {
+        de.entry(id).or_default().push((inicio, em, respondeu));
+    }
+    for a in alvos {
+        for (inicio, em, respondeu) in de.get(&a.sobre).into_iter().flatten() {
+            // Pedido de antes de mudar a hora era para outra hora.
+            if inicio.is_some_and(|i| i != a.ancora) || *em < a.nasceu {
+                continue;
+            }
+            a.pediram.push(*em);
+            if *respondeu && a.parou_em.is_none_or(|p| *em < p) {
+                a.parou_em = Some(*em);
+                a.parou_por = Some("respondeu".into());
+            }
+        }
+    }
+    Ok(())
+}
+
 /// O que as pessoas já receberam desde `de`, somando tudo o que é mensagem, de rotina ou não. `fora` tira da conta as
 /// de uma regra, para a prova de uma rotina que já está ligada não contar com ela mesma.
 pub async fn ja_receberam(
