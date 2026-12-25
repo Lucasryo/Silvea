@@ -24,6 +24,7 @@ O que foi conferido com as skills de `.claude/skills` em 25/12/2026, no código 
 - **Listas.** As que têm página seguem por cursor e desempatam pelo id.
 - **Migrações.** São só acréscimo, e o CI sobe as novas por cima do banco de antes.
 - **Contas de dinheiro.** Em `financeiro/src/dinheiro.rs`, trocar um sinal de cada vez (49 trocas) mostrou 10 que nenhum teste da conta pegava. Com os testes novos sobram duas, que não mudam o resultado.
+- **Certificado e assinatura.** Tirar uma regra de cada vez (10, em `certificado.rs` e `cms.rs`) mostrou 8 que nenhum teste pegava. O código estava certo; com os testes novos, as 10 são acusadas.
 
 ## Medida
 Um banco com 20 mil pacientes, 150 mil horários e 132 mil atendimentos numa clínica só, com o programa sem otimizar e a máquina dividida com outros trabalhos. Das 90 consultas que a gerência abre, 83 responderam em até 60 ms, na pior de três voltas. As mais lentas ficaram entre 270 e 370 ms: o papel da agenda, a pasta da Vigilância e o relatório do dia.

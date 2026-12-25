@@ -231,7 +231,7 @@ fn um_byte_diferente_e_a_assinatura_cai() {
         }
     }
     // Mexer na própria assinatura também derruba: ela é o fim da mensagem, antes dos zeros que sobram.
-    let fim = vao.start + sai[vao.clone()].iter().rposition(|b| *b != b'0').unwrap() - 40;
+    let fim = vao.start + sai[vao].iter().rposition(|b| *b != b'0').unwrap() - 40;
     let mut m = sai.clone();
     m[fim] = if m[fim] == b'0' { b'1' } else { b'0' };
     assert!(pdf::confere(&sai).is_some() && pdf::confere(&m).is_none(), "a conta não fecha e passou");
