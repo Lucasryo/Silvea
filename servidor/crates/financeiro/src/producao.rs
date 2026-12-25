@@ -41,6 +41,10 @@ pub struct Producao {
     fechado: bool,
     /// Repassada por valor fixo: ainda aceita pagamento e glosa, e mais nada.
     repasse_fixo: bool,
+    /// Nasceu quando o atendimento acabou.
+    automatica: bool,
+    entrega_id: Option<Uuid>,
+    senha: Option<String>,
     versao: i32,
 }
 
@@ -48,7 +52,7 @@ async fn le(tx: &mut Tx, id: Uuid) -> Resposta<Producao> {
     sqlx::query_as(
         "select id, profissional_id, paciente_id, procedimento_id, convenio_id, compromisso_id, lancamento_id, dia, mes, \
             valor, desconto, desconto_nome, taxa, situacao, recebido_em, explicacao, fechamento_id is not null as fechado, \
-            repasse_fixo, versao from producao where id = $1",
+            repasse_fixo, automatica, entrega_id, senha, versao from producao where id = $1",
     )
     .bind(id)
     .fetch_optional(&mut **tx)
@@ -144,6 +148,9 @@ struct Coberta {
     /// O que ela rendeu no mês fechado, menos o que já foi descontado por devolução.
     repassado: Option<i64>,
     descontado: i64,
+    /// O que o convênio deixou de pagar nesta linha: é dela, e não se divide com as outras. E o que disso já voltou.
+    curto: i64,
+    voltou: i64,
     fechada: bool,
 }
 
@@ -184,7 +191,9 @@ pub async fn acerta(
             (select l.repasse from repasse_linhas l where l.fechamento_id = p.fechamento_id and l.producao_id = p.id \
                and not p.repasse_fixo) as repassado, \
             (select coalesce(sum(a.valor), 0)::bigint from repasse_ajustes a where a.producao_id = p.id \
-               and a.estorno_id is not null and a.desfeito_em is null) as descontado \
+               and a.desfeito_em is null and exists (select 1 from lancamentos d where d.id = a.estorno_id and d.estorno_de is not null)) as descontado, \
+            (select coalesce(sum(g.valor), 0)::bigint from glosas g where g.producao_id = p.id and g.origem_id = $1 and g.situacao <> 'cancelada') as curto, \
+            (select coalesce(sum(g.recuperado), 0)::bigint from glosas g where g.producao_id = p.id and g.origem_id = $1 and g.situacao <> 'cancelada') as voltou \
          from producao p where p.lancamento_id = $1 and p.situacao <> 'cancelado' order by p.id",
     )
     .bind(raiz)
@@ -193,7 +202,12 @@ pub async fn acerta(
     let tudo = devolvido > 0 && devolvido >= pago;
     let cheio = pago + desconto;
     let valores: Vec<i64> = linhas.iter().map(|l| l.valor).collect();
-    let abatidos = reparte(desconto + devolvido, cheio, &valores);
+    let curtos: i64 = linhas.iter().map(|l| l.curto).sum();
+    let abatidos: Vec<i64> = reparte((desconto - curtos).max(0) + devolvido, cheio, &valores)
+        .into_iter()
+        .zip(&linhas)
+        .map(|(a, l)| a + l.curto - l.voltou)
+        .collect();
     let contas: Vec<_> = linhas.iter().map(|l| (l.valor, l.desconto - l.abatido.min(l.desconto))).collect();
     let taxas = reparte_taxa(taxa, cheio, (0, 0), &contas);
     let (mut ids, mut descontos, mut partes, mut novas) = (vec![], vec![], vec![], vec![]);
@@ -368,6 +382,24 @@ pub async fn lanca(
     let desconto_nome = texto(n.desconto_nome, 80, "Desconto")?;
     let id = n.id.unwrap_or_else(novo_id);
     let mut tx = app.tx(&s).await?;
+    if let Some(c) = n.compromisso_id {
+        // O atendimento que acaba já lança o serviço dele. O mesmo serviço de novo seria cobrar duas vezes.
+        let ja: bool = sqlx::query_scalar(
+            "select exists (select 1 from producao where compromisso_id = $1 and procedimento_id = $2 and automatica \
+               and situacao <> 'cancelado' and id <> $3)",
+        )
+        .bind(c)
+        .bind(n.procedimento_id)
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
+        if ja {
+            return Err(Erro::conflito(
+                "ja_lancado",
+                "Este serviço já foi lançado quando o atendimento acabou.",
+            ));
+        }
+    }
     let mut valor = n.valor;
     let mut ligada = Ligada { situacao: "aguarda", recebido_em: None, taxa: 0 };
     if let Some(l) = n.lancamento_id {
@@ -387,7 +419,7 @@ pub async fn lanca(
             "with m as (insert into producao (clinica_id, id, profissional_id, paciente_id, procedimento_id, convenio_id, \
                           compromisso_id, lancamento_id, dia, valor, desconto, desconto_nome, situacao, recebido_em, taxa) \
                         select $1, $3, $4, $5, p.id, $7, $8, $9, coalesce($10, (now() at time zone $11)::date), \
-                          coalesce($12, p.preco), $13, $14, $15, $16, $17 \
+                          coalesce($12, preco_do_convenio($1, $7, p.id, coalesce($10, (now() at time zone $11)::date)), p.preco), $13, $14, $15, $16, $17 \
                         from procedimentos p where p.id = $6 and p.ativo \
                         on conflict (clinica_id, id) do nothing \
                         returning id, versao, jsonb_build_object('profissional_id', profissional_id, 'valor', valor, \
@@ -437,6 +469,9 @@ pub struct Mudar {
     /// `aguarda`, `glosa` ou `cancelado`. `recebido` só vem de pagamento confirmado.
     situacao: Option<String>,
     explicacao: Option<String>,
+    /// O número que o convênio deu para este atendimento.
+    #[serde(default, deserialize_with = "veio")]
+    senha: Option<Option<String>>,
 }
 
 pub async fn muda(
@@ -460,6 +495,8 @@ pub async fn muda(
             return Err(Erro::invalido("situacao_invalida", "Recebido só vem de pagamento confirmado."));
         }
     };
+    let mexe_na_senha = m.senha.is_some();
+    let senha = texto(m.senha.flatten(), 40, "Senha")?.filter(|t| t.chars().count() > 1);
     let mut tx = app.tx(&s).await?;
     // Sem prender a linha: quem decide se a versão ainda vale é a escrita, lá embaixo.
     let antes = le(&mut tx, id).await?;
@@ -520,7 +557,7 @@ pub async fn muda(
                           valor = $10, desconto = $11, desconto_nome = coalesce($12, p.desconto_nome), \
                           lancamento_id = $13, situacao = $14, recebido_em = $15, taxa = $16, \
                           explicacao = case when $17::text is not null then $17 when $14 = p.situacao then p.explicacao end, \
-                          versao = p.versao + 1 \
+                          senha = case when $18 then $19 else p.senha end, versao = p.versao + 1 \
                         where p.id = $3 and p.versao = $4 \
                         returning p.id, p.versao, jsonb_build_object('situacao', p.situacao, 'valor', p.valor, \
                           'desconto', p.desconto, 'lancamento_id', p.lancamento_id, 'explicacao', p.explicacao) as detalhe)",
@@ -543,6 +580,8 @@ pub async fn muda(
     .bind(recebido_em)
     .bind(taxa)
     .bind(explicacao)
+    .bind(mexe_na_senha)
+    .bind(senha)
     .fetch_optional(&mut *tx)
     .await
     .map_err(|e| traduz(e.into()))?;

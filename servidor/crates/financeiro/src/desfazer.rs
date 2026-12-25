@@ -3,8 +3,8 @@
 
 use nucleo::{
     Permissao::{
-        self, ConfigurarFaturamento, DefinirMetas, EditarFinanceiro, LancarAtendimento, ReceberNoBalcao,
-        VenderPacote,
+        self, BaixarGuia, ConfigurarFaturamento, DefinirMetas, EditarFinanceiro, GerenciarLotesTiss,
+        LancarAtendimento, ReceberNoBalcao, RegistrarGlosa, VenderPacote,
     },
     Sessao,
     banco::Tx,
@@ -27,6 +27,9 @@ const BALCAO: &[Permissao] = &[ReceberNoBalcao, EditarFinanceiro];
 const LANCA: &[Permissao] = &[LancarAtendimento, EditarFinanceiro];
 const PRECOS: &[Permissao] = &[ConfigurarFaturamento];
 const VENDE: &[Permissao] = &[VenderPacote];
+const ENTREGA: &[Permissao] = &[GerenciarLotesTiss, EditarFinanceiro];
+const BAIXA: &[Permissao] = &[BaixarGuia, EditarFinanceiro];
+const GLOSA: &[Permissao] = &[RegistrarGlosa, EditarFinanceiro];
 
 const ACOES: &[Acao] = &[
     Acao::nova("caixa", "lancou", "Lançamento no caixa", Motivo, BALCAO),
@@ -65,6 +68,20 @@ const ACOES: &[Acao] = &[
         .fica(&["O que já foi cobrado e os orçamentos já montados."]),
     Acao::nova("convenio", "criou", "Convênio criado", Leve, PRECOS),
     Acao::nova("convenio", "mudou", "Convênio mudado", Leve, PRECOS),
+    Acao::nova("convenio", "combinou", "Combinado do convênio", Leve, PRECOS),
+    Acao::nova("convenio", "mudou_o_que_pede", "O que o convênio pede", Leve, PRECOS),
+    Acao::nova("convenio", "combinou_precos", "Preço combinado com o convênio", Leve, PRECOS),
+    Acao::nova("convenio", "cobrou", "Visitas levadas à conta do convênio", Leve, PRECOS),
+    Acao::nova("tipo", "nao_cobra", "Tipo que o convênio não paga", Leve, PRECOS),
+    Acao::nova("convenio", "enviou", "Guias entregues ao convênio", Leve, ENTREGA)
+        .fica(&["O que já foi entregue continua com o convênio. Avise a eles, se for o caso."]),
+    Acao::nova("convenio", "recebeu", "Pagamento do convênio", Forte, BAIXA),
+    Acao::nova("convenio", "negou", "Recusa do convênio", Leve, GLOSA),
+    Acao::nova("glosa", "corrigiu", "Recusa corrigida", Leve, GLOSA),
+    Acao::nova("glosa", "recorreu", "Recusa contestada", Leve, GLOSA),
+    Acao::nova("glosa", "recuperou", "Dinheiro recuperado do convênio", Forte, BAIXA),
+    Acao::nova("glosa", "perdeu", "Perda assumida", Leve, GLOSA),
+    Acao::nova("glosa", "reabriu", "Recusa reaberta", Leve, GLOSA),
     Acao::nova("clinica", "trocou_pix", "Chave Pix trocada", Forte, PRECOS)
         .fica(&["O que já foi pago na chave de agora continua na conta dela."]),
     Acao::nova("meta", "definiu", "Meta do mês", Leve, &[DefinirMetas]),
@@ -144,6 +161,9 @@ const TABELAS: &[Tabela] = &[
             ("mes_feito", "", Tipo::Calado),
             ("fechamento_id", "", Tipo::Calado),
             ("repasse_fixo", "", Tipo::Calado),
+            ("entrega_id", "", Tipo::Calado),
+            ("autorizacao_id", "", Tipo::Calado),
+            ("senha", "a senha", Tipo::Texto),
         ],
     )
     .frase(da_producao),
@@ -178,6 +198,8 @@ const TABELAS: &[Tabela] = &[
             ("recurso_ate", "o prazo do recurso", Tipo::Dia),
             ("descricao", "a descrição", Tipo::Texto),
             ("motivo", "", Tipo::Calado),
+            ("senha", "a senha", Tipo::Texto),
+            ("procedimento_id", "o serviço", Tipo::Nome),
         ],
     )
     .frase(da_autorizacao),
@@ -193,8 +215,26 @@ const TABELAS: &[Tabela] = &[
     Tabela::nova(
         "convenios",
         "o convênio",
-        &[("nome", "o nome", Tipo::Texto), ("ativo", "em uso", Tipo::SimNao)],
+        &[
+            ("nome", "o nome", Tipo::Texto),
+            ("ativo", "em uso", Tipo::SimNao),
+            ("tambem", "os outros nomes", Tipo::Calado),
+            ("contato", "o contato", Tipo::Texto),
+            ("dia_entrega", "o dia da entrega", Tipo::Texto),
+            ("enviar_em", "o prazo para enviar", Tipo::Texto),
+            ("contestar_em", "o prazo para contestar", Tipo::Texto),
+            ("responde_em", "o prazo da resposta", Tipo::Texto),
+            ("paga_em", "o prazo para pagar", Tipo::Texto),
+            ("dias_uteis", "a conta em dias úteis", Tipo::SimNao),
+            ("cai_no_util", "o prazo que passa ao próximo útil", Tipo::SimNao),
+            ("contrato_em", "o começo do contrato", Tipo::Dia),
+            ("observacao", "a observação", Tipo::Texto),
+        ],
     ),
+    Tabela::nova("convenio_servicos", "o que o serviço pede", &[]).frase(do_servico),
+    Tabela::nova("convenio_precos", "o preço combinado", &[]).frase(do_preco),
+    Tabela::nova("convenio_entregas", "a entrega ao convênio", &[]).frase(da_entrega),
+    Tabela::nova("glosas", "a recusa", &[]).frase(da_glosa),
     Tabela::nova("metas", "a meta", &[("valor", "a meta", Tipo::Reais)]),
     Tabela::nova(
         "pix_recebe",
@@ -316,6 +356,39 @@ fn da_autorizacao(l: &Linha, _: &Nomes) -> Option<String> {
     l.nasceu.then(|| format!("O pedido de autorização, {}, fica cancelado.", diz(l.v("descricao"))))
 }
 
+fn do_servico(l: &Linha, n: &Nomes) -> Option<String> {
+    let qual = n.nome(l.v("procedimento_id")).unwrap_or("O serviço");
+    Some(format!("{qual} volta a pedir o que pedia antes."))
+}
+
+fn do_preco(l: &Linha, n: &Nomes) -> Option<String> {
+    let qual = n.nome(l.v("procedimento_id")).unwrap_or("o serviço");
+    Some(format!("O preço combinado de {qual} volta a ser o de antes."))
+}
+
+fn da_entrega(l: &Linha, _: &Nomes) -> Option<String> {
+    l.nasceu.then(|| "A entrega sai do sistema, e as guias voltam a esperar envio.".into())
+}
+
+fn da_glosa(l: &Linha, n: &Nomes) -> Option<String> {
+    let quem = n.nome(l.v("paciente_id")).unwrap_or("o paciente");
+    let valor = reais(l, n, "valor");
+    if l.nasceu {
+        return Some(format!("A recusa de {valor}, de {quem}, sai da fila."));
+    }
+    if !l.mudou("situacao") {
+        return Some(format!("A recusa de {valor}, de {quem}, volta a ser como estava."));
+    }
+    let era = match diz(l.antes.get("situacao")) {
+        "aberta" => "volta para a fila, à espera da clínica",
+        "recorrida" => "volta a esperar a resposta do convênio",
+        "perdida" => "volta a contar como perda",
+        "recuperada" => "volta a contar como recuperada",
+        _ => "volta a ficar fora da fila",
+    };
+    Some(format!("A recusa de {valor}, de {quem}, {era}."))
+}
+
 /// O lançamento ao lado já conta a história.
 fn da_linha(_: &Linha, _: &Nomes) -> Option<String> {
     Some(String::new())
@@ -395,6 +468,18 @@ fn fecha_de_novo(l: &Linha) -> bool {
 const ROTAS: &[(&str, &str, Rota)] = &[
     ("PUT", "/procedimentos/{id}", Passo(&["procedimento.criou", "procedimento.mudou"])),
     ("PUT", "/convenios/{id}", Passo(&["convenio.criou", "convenio.mudou"])),
+    ("PUT", "/convenios/{id}/ficha", Passo(&["convenio.combinou"])),
+    ("PUT", "/convenios/{id}/servicos", Passo(&["convenio.mudou_o_que_pede"])),
+    ("POST", "/convenios/{id}/precos", Passo(&["convenio.combinou_precos"])),
+    ("POST", "/convenios/cobrar", Passo(&["convenio.cobrou", "tipo.nao_cobra"])),
+    ("POST", "/convenios/{id}/enviar", Passo(&["convenio.enviou"])),
+    ("POST", "/convenios/{id}/receber", Passo(&["convenio.recebeu"])),
+    ("POST", "/convenios/{id}/negar", Passo(&["convenio.negou"])),
+    (
+        "PATCH",
+        "/glosas/{id}",
+        Passo(&["glosa.corrigiu", "glosa.recorreu", "glosa.recuperou", "glosa.perdeu", "glosa.reabriu"]),
+    ),
     ("POST", "/orcamentos", Passo(&["orcamento.montou"])),
     ("PUT", "/orcamentos/{id}", Passo(&["orcamento.mudou"])),
     ("POST", "/orcamentos/{id}/enviar", Passo(&["orcamento.enviou"])),

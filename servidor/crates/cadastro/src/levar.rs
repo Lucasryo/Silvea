@@ -97,6 +97,10 @@ pub const VAI: &[(&str, P)] = &[
     ("compromissos", P::VerAgenda),
     ("consentimentos", P::VerFichaPaciente),
     ("convenios", P::VerAgenda),
+    ("convenio_servicos", P::VerAgenda),
+    ("convenio_precos", P::VerFinanceiro),
+    ("convenio_entregas", P::VerFinanceiro),
+    ("glosas", P::VerFinanceiro),
     // Atestado e exame dizem do que a pessoa trata.
     ("documentos", P::VerProntuario),
     ("equipamentos", P::VerAgenda),
