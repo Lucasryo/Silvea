@@ -440,8 +440,8 @@ export function desenha(texto: string, partes: Parte[], viva = -1): Traco[] {
 }
 /** Frases que dão certo nesta folha. Exemplo que não funciona aqui não aparece. */
 export function exemplos(f: Folha, dono = 'paciente'): string[] {
-  const p = camposDe(f.texto).find((c) => !sozinho(c));
-  return [p && `tira ${p}`, `troca ${dono} por ${dono === 'paciente' ? 'cliente' : 'responsável'}`, 'põe a data no alto', 'acrescenta que precisa de acompanhante', 'deixa mais curto o último parágrafo']
-    .filter((x): x is string => Boolean(x) && ajusta(x as string, f).partes.length > 0)
-    .slice(0, 4);
+  const serve = (x: string): boolean => ajusta(x, f).partes.length > 0;
+  const tirar = camposDe(f.texto).filter((c) => !sozinho(c)).map((c) => `tira ${c}`).find(serve);
+  const outros = [`troca ${dono} por ${dono === 'paciente' ? 'cliente' : 'responsável'}`, 'põe a data no alto', 'acrescenta que precisa de acompanhante', 'deixa mais curto o último parágrafo'];
+  return [...(tirar ? [tirar] : []), ...outros.filter(serve)].slice(0, 4);
 }
