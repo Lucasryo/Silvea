@@ -15,6 +15,13 @@ export interface Parcela { id: Id; valor: Centavos; vence_em: Dia; situacao: 'pr
 export interface Aberto { pacote: Pacote; usos: Uso[]; parcelas: Parcela[] }
 export interface Lista { itens: Pacote[]; soma: { a_atender: Centavos; passou: Centavos; sessoes: number; a_receber: Centavos } | null }
 
+/** O nome de quem não escreveu nome: "10 sessões de fisioterapia", sem repetir a palavra quando o serviço já se chama sessão. */
+export function nomeDoPacote(total: number, tipo?: string): string {
+  const oque = tipo?.replace(/^sess(?:ão|ões) (?:de |do |da )?/i, '').trim();
+  const baixo = oque && /^.[a-zà-ú]/.test(oque) ? oque[0]!.toLowerCase() + oque.slice(1) : oque;
+  return (baixo ? `${plural(total, 'sessão', 'sessões')} de ${baixo}` : `Pacote de ${plural(total, 'sessão', 'sessões')}`).slice(0, 120);
+}
+
 export type Casa = 'feita' | 'deve' | 'paga' | 'livre';
 /**
  * Uma casa por sessão. Feita e paga é tinta; feita e ainda não paga é o que a pessoa deve; paga e não feita é o que a

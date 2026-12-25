@@ -7,13 +7,12 @@
   import { uuid7 } from '../nucleo/id';
   import { sessao } from '../nucleo/sessao.svelte';
   import { somaDias } from '../nucleo/tempo';
-  import { plural } from '../nucleo/texto';
   import type { Centavos, Dia, Id } from '../nucleo/tipos';
   import AchaPaciente from '../pecas/AchaPaciente.svelte';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
   import Fita from './Fita.svelte';
-  import type { Pacote } from './regra';
+  import { nomeDoPacote, type Pacote } from './regra';
 
   /** A venda: a fita se desenha enquanto a pessoa escreve, e o preço de cada sessão aparece antes de fechar. */
   const { tipos, quem = null, de, onfecha, onvendeu }: { tipos: { id: Id; nome: string; preco: Centavos | null }[]; quem?: { id: Id; nome: string } | null; de: Origem; onfecha: () => void; onvendeu: (p: Pacote) => void } = $props();
@@ -41,7 +40,7 @@
     indo = true;
     erro = '';
     try {
-      const p = await pede<Pacote>('POST', '/pacotes-vendidos', { id, paciente_id: paciente!.id, nome: t ? `${plural(total, 'sessão', 'sessões')} de ${t.nome}`.slice(0, 120) : `Pacote de ${plural(total, 'sessão', 'sessões')}`, tipo_id: tipo || null, total, preco, validade, parcelas: vezes, ...(ja && { antes, pago_antes: pago ?? 0 }) });
+      const p = await pede<Pacote>('POST', '/pacotes-vendidos', { id, paciente_id: paciente!.id, nome: nomeDoPacote(total, t?.nome), tipo_id: tipo || null, total, preco, validade, parcelas: vezes, ...(ja && { antes, pago_antes: pago ?? 0 }) });
       fecha();
       avisos.mostra(`Pacote vendido para ${paciente!.nome}`);
       onvendeu(p);
