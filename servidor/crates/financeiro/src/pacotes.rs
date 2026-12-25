@@ -55,6 +55,7 @@ struct Linha {
     tipo_id: Option<Uuid>,
     tipo: Option<String>,
     total: i16,
+    /// Já sem o desconto dado numa parcela depois da venda: sem isto, quem quitou ficaria devendo o desconto.
     preco: i64,
     validade: Option<Dia>,
     vendido_em: Dia,
@@ -91,7 +92,7 @@ impl From<Linha> for Pacote {
 macro_rules! linhas {
     () => {
         "select p.id, p.versao, p.paciente_id, coalesce(c.nome_social, c.nome) as paciente, p.nome, p.tipo_id, t.nome as tipo, \
-        p.total, p.preco, p.validade, p.vendido_em, p.antes, p.antes + u.n as feitas, p.pago_antes + d.pago as pago, d.a_receber, d.atrasado, \
+        p.total, p.preco - d.desconto as preco, p.validade, p.vendido_em, p.antes, p.antes + u.n as feitas, p.pago_antes + d.pago as pago, d.a_receber, d.atrasado, \
         u.ultima, (select min((k.inicio at time zone $1)::date) from compromissos k where k.paciente_id = p.paciente_id \
              and k.inicio > now() and k.situacao in ('marcado','confirmado') and (p.tipo_id is null or k.tipo_id = p.tipo_id)) as proxima, \
         p.parado_em, p.parado_motivo, p.devolvido, \
@@ -100,6 +101,7 @@ macro_rules! linhas {
      cross join lateral (select count(*) as n, max(x.dia) as ultima from pacote_usos x where x.pacote_id = p.id and x.vale) u \
      cross join lateral (select \
           coalesce(sum(case l.tipo when 'entrada' then l.valor else -l.valor end) filter (where l.situacao = 'confirmado'), 0)::bigint as pago, \
+          coalesce(sum(l.desconto) filter (where l.situacao <> 'cancelado' and l.tipo = 'entrada'), 0)::bigint as desconto, \
           coalesce(sum(l.valor) filter (where l.situacao = 'previsto' and l.tipo = 'entrada'), 0)::bigint as a_receber, \
           coalesce(sum(l.valor) filter (where l.situacao = 'previsto' and l.tipo = 'entrada' \
              and l.vence_em < (now() at time zone $1)::date), 0)::bigint as atrasado \
@@ -438,7 +440,30 @@ pub struct Parar {
     motivo: String,
 }
 
-/// `POST /pacotes-vendidos/{id}/parar`: as parcelas abertas saem do caixa, e a devolução entra como conta a pagar.
+/// De quais pagamentos sai a devolução. Um só, o mais novo em que ela couber: quem paga faz uma transferência só, e o extrato
+/// acha. Não coube em nenhum, sai dos mais novos primeiro. O que sobra foi pago antes da Silvea e não tem de onde sair.
+/// Cada pagamento é (id, o que ainda resta dele), do mais novo ao mais velho.
+fn de_onde_volta(devolver: i64, pagos: &[(Uuid, i64)]) -> Vec<(Option<Uuid>, i64)> {
+    if let Some(p) = pagos.iter().find(|p| p.1 >= devolver) {
+        return if devolver > 0 { vec![(Some(p.0), devolver)] } else { vec![] };
+    }
+    let mut falta = devolver;
+    let mut v = vec![];
+    for (id, resta) in pagos.iter().filter(|p| p.1 > 0) {
+        let parte = falta.min(*resta);
+        if parte > 0 {
+            v.push((Some(*id), parte));
+        }
+        falta -= parte;
+    }
+    if falta > 0 {
+        v.push((None, falta));
+    }
+    v
+}
+
+/// `POST /pacotes-vendidos/{id}/parar`: as parcelas abertas saem do caixa, e a devolução entra como conta a pagar, ligada ao
+/// pagamento que ela devolve: é assim que recibo, nota e declaração do ano sabem que o dinheiro voltou.
 pub async fn para(
     State(app): State<App>,
     Quem(s): Quem,
@@ -458,6 +483,17 @@ pub async fn para(
     if !(0..=antes.l.pago.max(0)).contains(&d.devolver) {
         return Err(Erro::invalido("devolve_demais", "Não dá para devolver mais do que a pessoa pagou."));
     }
+    let pagos: Vec<(Uuid, i64)> = sqlx::query_as(
+        "select l.id, l.valor - (select coalesce(sum(d.valor), 0) from lancamentos d where d.estorno_de = l.id and d.situacao <> 'cancelado')::bigint \
+         from lancamentos l where l.pacote_id = $1 and l.tipo = 'entrada' and l.situacao = 'confirmado' order by l.dia desc, l.id desc for update",
+    )
+    .bind(id)
+    .fetch_all(&mut *tx)
+    .await?;
+    let voltas: Vec<Value> = de_onde_volta(d.devolver, &pagos)
+        .into_iter()
+        .map(|(de, valor)| json!({ "id": novo_id(), "de": de, "valor": valor }))
+        .collect();
     let nova = escrita(
         concat!(
             "with n as (update pacotes p set parado_em = $5, parado_motivo = $6, devolvido = $7, versao = p.versao + 1 \
@@ -465,8 +501,9 @@ pub async fn para(
                   a as (update lancamentos l set situacao = 'cancelado', cancelado_em = now(), cancelado_por = $2, \
                           cancelado_motivo = 'O pacote parou', versao = l.versao + 1 \
                         from n where l.pacote_id = n.id and l.situacao = 'previsto'), \
-                  v as (insert into lancamentos (clinica_id, id, tipo, descricao, categoria, valor, vence_em, dia, paciente_id, pacote_id, criado_por) \
-                          select $1, $8, 'saida', 'Devolver do pacote ' || n.nome, 'devolucoes', $7, $5, $5, n.paciente_id, n.id, $2 from n where $7 > 0), \
+                  v as (insert into lancamentos (clinica_id, id, tipo, descricao, categoria, valor, vence_em, dia, paciente_id, pacote_id, estorno_de, criado_por) \
+                          select $1, x.id, 'saida', 'Devolver do pacote ' || n.nome, 'devolucoes', x.valor, $5, $5, n.paciente_id, n.id, x.de, $2 \
+                          from n, jsonb_to_recordset($8) x(id uuid, de uuid, valor bigint)), \
                   m as (select id, versao, jsonb_build_object('motivo', parado_motivo, 'valor', devolvido) as detalhe from n)",
             com_historico!("parou", "pacote_vendido")
         ),
@@ -477,7 +514,7 @@ pub async fn para(
     .bind(Dia(hoje))
     .bind(&porque)
     .bind(d.devolver)
-    .bind(novo_id())
+    .bind(Value::from(voltas))
     .fetch_optional(&mut *tx)
     .await
     .map_err(|e| traduz(e.into()))?;
@@ -492,6 +529,17 @@ pub async fn para(
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn a_devolucao_sai_do_pagamento_em_que_couber() {
+        let (a, b) = (Uuid::now_v7(), Uuid::now_v7());
+        let pagos = [(b, 30_000), (a, 50_000)];
+        assert_eq!(de_onde_volta(20_000, &pagos), [(Some(b), 20_000)]);
+        assert_eq!(de_onde_volta(40_000, &pagos), [(Some(a), 40_000)], "uma transferência só");
+        assert_eq!(de_onde_volta(70_000, &pagos), [(Some(b), 30_000), (Some(a), 40_000)]);
+        assert_eq!(de_onde_volta(90_000, &pagos), [(Some(b), 30_000), (Some(a), 50_000), (None, 10_000)]);
+        assert!(de_onde_volta(0, &pagos).is_empty() && de_onde_volta(0, &[]).is_empty());
+    }
 
     #[test]
     fn o_que_se_deve_em_atendimento_fecha_no_centavo() {

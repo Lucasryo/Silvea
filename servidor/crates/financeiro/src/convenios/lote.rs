@@ -18,6 +18,7 @@ use super::{ENVIA, NEGA, RECEBE, exige, existe, glosas, sem_conta};
 use crate::{
     caixa::{self, Confirmar},
     dinheiro::TETO,
+    producao,
     tipos::{Dia, Mes, confere_dia, texto, traduz},
 };
 
@@ -168,7 +169,8 @@ pub async fn recebe(
         return Ok(Json(json!({ "id": id, "repetido": true })));
     }
     let pagos: BTreeMap<Uuid, i64> = n.linhas.iter().map(|l| (l.id, l.pago)).collect();
-    let a_menos = paga(&mut tx, &s, convenio, id, &pagos, dia, "recebeu", ("convenio", convenio)).await?;
+    let (id, a_menos) =
+        paga(&mut tx, &s, convenio, id, &pagos, dia, "recebeu", ("convenio", convenio)).await?;
     avisa(&mut tx, convenio).await?;
     tx.commit().await?;
     Ok(Json(
@@ -176,7 +178,28 @@ pub async fn recebe(
     ))
 }
 
-/// Liga as linhas a uma entrada nova, já confirmada. O que veio a menos abate da linha, e devolve quantas foram.
+/// O depósito que já entrou no caixa pelo extrato, sem ninguém dizer que atendimentos ele paga: mesmo convênio, mesmo valor,
+/// de até um mês e meio antes. Lançar outro contaria o mesmo dinheiro duas vezes.
+async fn do_extrato(tx: &mut Tx, convenio: Uuid, total: i64, dia: Dia) -> Resposta<Option<(Uuid, Dia)>> {
+    Ok(sqlx::query_as(
+        "update lancamentos set versao = versao + 1 where id = (select l.id from lancamentos l join convenios v on v.id = $1 \
+           where l.tipo = 'entrada' and l.situacao = 'confirmado' and l.categoria = 'convenios' and l.valor = $2 \
+             and l.convenio_id is null and l.dia between $3::date - 45 and $3::date + 5 \
+             and exists (select 1 from unnest(v.tambem || v.nome) n where position(nome_de_convenio(n) in sem_acento(l.descricao)) > 0) \
+             and exists (select 1 from extrato_fechadas f where f.lancamento_id = l.id and f.vale and f.nasceu) \
+             and not exists (select 1 from producao p where p.lancamento_id = l.id and p.situacao <> 'cancelado') \
+             and not exists (select 1 from lancamentos d where (d.estorno_de = l.id or d.parte_de = l.id) and d.situacao <> 'cancelado') \
+           order by abs(l.dia - $3::date), l.id limit 1 for update of l) returning id, dia",
+    )
+    .bind(convenio)
+    .bind(total)
+    .bind(dia)
+    .fetch_optional(&mut **tx)
+    .await?)
+}
+
+/// Liga as linhas a uma entrada nova, já confirmada, ou à que o extrato já trouxe. O que veio a menos abate da linha.
+/// Devolve o pagamento e quantas vieram a menos.
 #[allow(clippy::too_many_arguments)]
 pub async fn paga(
     tx: &mut Tx,
@@ -187,7 +210,7 @@ pub async fn paga(
     dia: Dia,
     acao: &'static str,
     alvo: (&'static str, Uuid),
-) -> Resposta<usize> {
+) -> Resposta<(Uuid, usize)> {
     let ids: Vec<Uuid> = pagos.keys().copied().collect();
     let linhas: Vec<Linha> = sqlx::query_as(
         "select id, paciente_id, valor, desconto, fechamento_id is not null as fechada from producao \
@@ -203,28 +226,32 @@ pub async fn paga(
     }
     let total: i64 = pagos.values().sum();
     let deviam: i64 = linhas.iter().map(|l| l.valor.max(pagos[&l.id])).sum();
+    let achado = do_extrato(tx, convenio, total, dia).await?;
+    let lancamento = achado.map_or(lancamento, |a| a.0);
     let d = json!({ "quantos": linhas.len(), "valor": total, "a_menos": deviam - total, "lancamento_id": lancamento });
     // A primeira linha do histórico dá nome ao passo inteiro: o caixa escreve a dele depois.
     auditoria::registra(tx, s, acao, alvo.0, Some(alvo.1), Some(d)).await?;
-    sqlx::query(
-        "insert into lancamentos (clinica_id, id, tipo, descricao, categoria, valor, desconto, vence_em, \
-         dia, paciente_id, convenio_id, criado_por) \
-         select $1, $2, 'entrada', left(v.nome || ', ' || case when $5 = 1 then '1 atendimento' else $5 || \
-         ' atendimentos' end, 200), 'atendimentos', $6, $7, $8, $8, $9, v.id, $4 \
-         from convenios v where v.id = $3",
-    )
-    .bind(s.clinica.id)
-    .bind(lancamento)
-    .bind(convenio)
-    .bind(s.usuario)
-    .bind(i32::try_from(linhas.len()).unwrap_or(0))
-    .bind(total)
-    .bind(deviam - total)
-    .bind(dia)
-    .bind((linhas.len() == 1).then(|| linhas[0].paciente_id))
-    .execute(&mut **tx)
-    .await
-    .map_err(|e| traduz(e.into()))?;
+    if achado.is_none() {
+        sqlx::query(
+            "insert into lancamentos (clinica_id, id, tipo, descricao, categoria, valor, desconto, vence_em, \
+             dia, paciente_id, convenio_id, criado_por) \
+             select $1, $2, 'entrada', left(v.nome || ', ' || case when $5 = 1 then '1 atendimento' else $5 || \
+             ' atendimentos' end, 200), 'atendimentos', $6, $7, $8, $8, $9, v.id, $4 \
+             from convenios v where v.id = $3",
+        )
+        .bind(s.clinica.id)
+        .bind(lancamento)
+        .bind(convenio)
+        .bind(s.usuario)
+        .bind(i32::try_from(linhas.len()).unwrap_or(0))
+        .bind(total)
+        .bind(deviam - total)
+        .bind(dia)
+        .bind((linhas.len() == 1).then(|| linhas[0].paciente_id))
+        .execute(&mut **tx)
+        .await
+        .map_err(|e| traduz(e.into()))?;
+    }
     let (mut valores, mut faltas) = (vec![], vec![]);
     for l in &linhas {
         let pago = pagos[&l.id];
@@ -266,7 +293,11 @@ pub async fn paga(
     .bind(&ids)
     .fetch_all(&mut **tx)
     .await?;
-    caixa::confirma_em(tx, s, lancamento, &Confirmar::nova(1, "convenio".into(), 0), Some(dia)).await?;
+    if let Some((_, caiu)) = achado {
+        producao::recebe(tx, lancamento, total, 0, caiu).await?;
+    } else {
+        caixa::confirma_em(tx, s, lancamento, &Confirmar::nova(1, "convenio".into(), 0), Some(dia)).await?;
+    }
     let curtas: Vec<(Uuid, i64)> = linhas
         .iter()
         .map(|l| (l.id, l.valor - pagos[&l.id]))
@@ -275,7 +306,7 @@ pub async fn paga(
     if !curtas.is_empty() {
         glosas::nasce(tx, s, convenio, &curtas, "pagou_menos", None, dia, Some(lancamento)).await?;
     }
-    Ok(curtas.len())
+    Ok((lancamento, curtas.len()))
 }
 
 #[derive(Deserialize)]

@@ -37,7 +37,7 @@ pub async fn ve(
         "with c as (select c.id, c.paciente_id, t.nome as tipo, coalesce(pt.preco, t.preco) as preco, \
              coalesce(v.nome, nullif(p.convenio, 'Particular')) as convenio, coalesce(p.nome_social, p.nome) as nome, \
              (now() at time zone $2)::date as hoje, \
-             (exists (select 1 from pacote_usos u where u.compromisso_id = c.id and u.vale) or exists (select 1 from pacotes k \
+             (exists (select 1 from pacote_usos u where u.compromisso_id = c.id and u.vale) or c.convenio_id is null and exists (select 1 from pacotes k \
                 where k.paciente_id = c.paciente_id and k.vale and k.parado_em is null and (k.tipo_id is null or k.tipo_id = c.tipo_id) \
                   and (k.validade is null or k.validade >= (c.inicio at time zone $2)::date) \
                   and k.antes + (select count(*) from pacote_usos u where u.pacote_id = k.id and u.vale) < k.total)) as no_pacote \

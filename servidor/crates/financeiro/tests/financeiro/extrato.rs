@@ -398,3 +398,36 @@ async fn um_ano_inteiro_de_uma_vez(dono: PgPool) {
     eprintln!("trouxe {trouxe:?}, leu {leu:?}, fechou {fechou:?}, desfez {:?}", t.elapsed());
     assert_eq!(p.conta("select count(*) from lancamentos where situacao = 'confirmado'").await, 0);
 }
+
+/// O extrato vem antes, e só depois alguém abre os Convênios e dá as guias por pagas: é um dinheiro só.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn deposito_do_convenio_que_ja_entrou_pelo_extrato_nao_entra_de_novo(dono: PgPool) {
+    let p = palco(dono).await;
+    let guias = [
+        p.atende(json!({ "convenio_id": p.cedro })).await,
+        p.atende(json!({ "convenio_id": p.cedro })).await,
+    ];
+    let caiu = p.hoje - Duration::days(4);
+    chega(&p, "", &csv("4455-1", &[(caiu, "CEDRO SAUDE PGTO PRESTADOR", 80_000)])).await;
+    let v = ve(&p).await;
+    p.certo(Financeiro, "POST", "/extrato/fechar", prontas(&v)).await;
+    let fechou = p.b.passo(0).await;
+    let entrou = "select coalesce(sum(valor), 0)::bigint from lancamentos where tipo = 'entrada' and situacao = 'confirmado'";
+    assert_eq!(p.conta(entrou).await, 80_000);
+
+    let r = format!("/convenios/{}/receber", p.cedro);
+    let linhas = json!([{ "id": guias[0]["id"], "pago": 40_000 }, { "id": guias[1]["id"], "pago": 40_000 }]);
+    p.b.vai_e_volta(Financeiro, "POST", &r, json!({ "linhas": linhas })).await;
+    p.certo(Financeiro, "POST", &r, json!({ "linhas": linhas })).await;
+    assert_eq!(p.conta(entrou).await, 80_000, "o mesmo depósito não conta duas vezes");
+    let dia: String = sqlx::query_scalar(
+        "select string_agg(distinct p.recebido_em::text, ',') from producao p join lancamentos l on l.id = p.lancamento_id where p.situacao = 'recebido'",
+    )
+    .fetch_one(&p.b.dono)
+    .await
+    .unwrap();
+    assert_eq!(dia, caiu.to_string(), "vale o dia em que caiu no banco");
+    // O fechamento do extrato não tira o dinheiro de baixo do atendimento já recebido.
+    let v = p.certo(Gerencia, "GET", &format!("/passos/{fechou}/desfazer"), Value::Null).await;
+    assert_eq!(v["pode"], json!(false), "{v}");
+}

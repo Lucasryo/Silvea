@@ -74,3 +74,26 @@ async fn parcelar_troca_as_contas_sem_mudar_o_total(dono: PgPool) {
     assert_eq!(p.conta(abertas).await, 15_001 * 100 + 2);
     assert_eq!(fila(&p).await["soma"], 15_001);
 }
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn combinar_de_novo_nao_esquece_quem_atendeu(dono: PgPool) {
+    let p = palco(dono).await;
+    p.regra(json!({})).await;
+    let feito = p.atende(json!({})).await;
+    let c = json!({ "tipo": "entrada", "descricao": "Consulta", "valor": 40_000, "paciente_id": p.paciente(),
+        "vence_em": (p.hoje - Duration::days(9)).to_string(), "producao": [feito["id"]] });
+    let conta = p.certo(Financeiro, "POST", "/caixa", c).await["itens"][0].clone();
+    let r = format!("/devedores/{}/parcelar", p.paciente());
+    let pede = json!({ "contas": [{ "id": conta["id"], "versao": conta["versao"] }], "parcelas": 1, "vence_em": p.hoje.to_string() });
+    p.b.vai_e_volta(Financeiro, "POST", &r, pede).await;
+    let versao = p.conta("select versao::bigint from lancamentos where situacao = 'previsto'").await;
+    let pede = json!({ "contas": [{ "id": conta["id"], "versao": versao }], "parcelas": 1, "vence_em": p.hoje.to_string() });
+    p.certo(Financeiro, "POST", &r, pede).await;
+    // A conta nova entrou: a metade de quem atendeu conta, como contaria com a velha.
+    let nova: uuid::Uuid = sqlx::query_scalar("select id from lancamentos where situacao = 'previsto'")
+        .fetch_one(&p.b.dono)
+        .await
+        .unwrap();
+    p.confirma(&json!({ "id": nova, "versao": 1 }), 0).await;
+    assert_eq!(p.conta("select count(*) from producao where situacao = 'recebido'").await, 1);
+}
