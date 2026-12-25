@@ -17,6 +17,7 @@
 
   let c = $state.raw<Comeco | null>(null);
   let fora = $state('');
+  let vencido = $state(false);
   let onde = $state<Onde>('area');
   let f = $state({ area: null as AreaId | null, jeito: null as 'sozinho' | 'equipe' | null, nome: '', slug: '', pessoa: '', atende: true, conselho: '', numero: '', uf: '', email: '', telefone: '' });
   let senha = $state('');
@@ -40,7 +41,7 @@
   const conselho = $derived(area?.conselhos.includes(f.conselho) ? f.conselho : (area?.conselhos[0] ?? ''));
   const pedeRegistro = $derived(atende && !!area?.conselhos.length);
   const passos = $derived((c?.area ? PASSOS.slice(1) : PASSOS).slice(0, c?.porta === 'fila' ? 1 : 4));
-  const n = $derived(passos.indexOf(onde));
+  const n = $derived(c && c.porta !== 'fechada' ? passos.indexOf(onde) : -1);
   const serve = $derived<Record<Onde, boolean>>({
     area: !!f.area,
     clinica: f.nome.trim().length > 1 && !!end?.livre && end.slug === f.slug && !conferindo,
@@ -60,11 +61,16 @@
     const veio = location.hash.slice(1);
     const segredo = veio || g.segredo || '';
     if (g.f && (!veio || veio === g.segredo)) Object.assign(f, g.f);
-    if (veio) history.replaceState(null, '', location.pathname);
+    if (veio) {
+      history.replaceState(null, '', location.pathname);
+      // Já guardado: se a rede cair agora, tentar de novo ainda sabe qual é o convite.
+      sessionStorage.setItem(GUARDA, JSON.stringify({ ...(veio === g.segredo ? g : {}), segredo }));
+    }
     try {
       c = await manda<Comeco>('comeco', { convite: segredo || null }, true);
     } catch (e) {
-      sessionStorage.removeItem(GUARDA);
+      vencido = ehErro(e, 'convite_nao_vale');
+      if (vencido) sessionStorage.removeItem(GUARDA);
       return void (fora = recado(e));
     }
     if (c.enigma) conta = resolve(c.enigma.sal, c.enigma.bits);
@@ -182,9 +188,9 @@
 {#if fora || c?.porta === 'fechada'}
   <main class="so">
     <Gota t={44} />
-    <h1>{fora ? 'Este link não abriu' : 'A Silvea abre por convite'}</h1>
-    <p class="apoio">{fora || 'Quem conversa com você na Silvea manda um link pelo WhatsApp. É por ele que a sua clínica nasce.'}</p>
-    {#if fora}<button class="bt" onclick={() => location.reload()}>Tentar de novo</button>{/if}
+    <h1>{vencido ? 'Este convite não vale mais' : fora ? 'Este link não abriu' : 'A Silvea abre por convite'}</h1>
+    <p class="apoio">{vencido ? 'Ele venceu ou já foi usado. Peça outro a quem mandou.' : fora || 'Quem conversa com você na Silvea manda um link pelo WhatsApp. É por ele que a sua clínica nasce.'}</p>
+    {#if fora && !vencido}<button class="bt" onclick={() => location.reload()}>Tentar de novo</button>{/if}
   </main>
 {:else if c}
   <main class={['dupla', onde]}>
@@ -332,6 +338,7 @@
   }
   form {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 20px;
     align-content: center;
   }

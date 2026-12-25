@@ -6,6 +6,7 @@
   import { avisos } from '../nucleo/avisos.svelte';
   import { Fonte } from '../nucleo/fonte.svelte';
   import { plural } from '../nucleo/texto';
+  import { telefone } from '../pacientes/diz';
   import type { Id } from '../nucleo/tipos';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Espera from '../pecas/novas/Espera.svelte';
@@ -83,7 +84,7 @@
     </section>
 
     {#if v.pedidos.length}<section aria-labelledby="fila"><h2 id="fila">Pediram para entrar</h2>
-      <ul>{#each v.pedidos as p (p.id)}<li class="surge"><span class="cresce"><b>{p.clinica}</b><small>{p.nome}, {p.telefone}. {SISTEMAS[p.area].nome}, {ha(p.em)}</small></span>{#if manda}<button class="bt" disabled={indo} onclick={() => responde(p.id, false, { x: 0, y: 0, w: 0, h: 0 })}>Recusar</button><button class="bt tinta" disabled={indo} onclick={(e) => responde(p.id, true, origemDe(e))}>Aprovar</button>{/if}</li>{/each}</ul></section>{/if}
+      <ul>{#each v.pedidos as p (p.id)}<li class="surge"><span class="cresce"><b>{p.clinica}</b><small>{p.nome}, {telefone(p.telefone)}. {SISTEMAS[p.area].nome}, {ha(p.em)}</small></span>{#if manda}<button class="bt" disabled={indo} onclick={() => responde(p.id, false, { x: 0, y: 0, w: 0, h: 0 })}>Recusar</button><button class="bt tinta" disabled={indo} onclick={(e) => responde(p.id, true, origemDe(e))}>Aprovar</button>{/if}</li>{/each}</ul></section>{/if}
 
     <div class="lado">
       <section aria-labelledby="quem"><div class="linha larga"><h2 id="quem">{so ? NOME[so] : 'Onde cada um está'}</h2>{#if so}<button class="bt solto" onclick={() => (so = null)}>Ver todos</button>{/if}</div>

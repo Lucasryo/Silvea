@@ -49,9 +49,9 @@
 
 {#snippet atendimento()}
   {@render papel(14, 14, 214, 172)}<circle cx="36" cy="36" r="10" class="fio" />{@render t(54, 40, 84, gente[0]!, true)}
-  {#each [[180, 0], [164, 1], [186, 2], [112, 3]] as [w, i] (i)}{#if exemplo}<text x="26" y={72 + i! * 22} class="escreve" style:--i={i}>{['Dorme melhor desde a última', `${pal.ato}. Segue o que foi`, 'combinado e volta em trinta', 'dias, ou antes se precisar.'][i!]}</text>{:else}<rect x="26" y={65 + i! * 22} width={w} height="6" rx="3" class="fio escreve" style:--i={i} />{/if}{/each}
+  {#each [[180, 0], [164, 1], [186, 2], [112, 3]] as [w, i] (i)}{#if exemplo}<text x="26" y={72 + i! * 22} class="escreve" style:--i={i}>{[pal.bicho ? 'Come melhor desde a última' : 'Dorme melhor desde a última', `${pal.ato}. Segue o que foi`, 'combinado e volta em trinta', 'dias, ou antes se precisar.'][i!]}</text>{:else}<rect x="26" y={65 + i! * 22} width={w} height="6" rx="3" class="fio escreve" style:--i={i} />{/if}{/each}
   <rect class="cursor" x={exemplo ? 154 : 142} y="126" width="2" height="16" rx="1" />
-  {#each ['O que mudou', 'Da última vez', 'Combinado'] as q, i (q)}<g class="entra" style:--i={i + 1}>{@render papel(242, 14 + i * 60, 106, 52)}{@render t(254, 34 + i * 60, 54, q, true)}{@render t(254, 52 + i * 60, 78, ['Dorme bem', 'há 30 dias', 'Volta em 30 dias'][i]!)}</g>{/each}
+  {#each ['O que mudou', 'Da última vez', 'Combinado'] as q, i (q)}<g class="entra" style:--i={i + 1}>{@render papel(242, 14 + i * 60, 106, 52)}{@render t(254, 34 + i * 60, 54, q, true)}{@render t(254, 52 + i * 60, 78, [pal.bicho ? 'Come bem' : 'Dorme bem', 'há 30 dias', 'Volta em 30 dias'][i]!)}</g>{/each}
 {/snippet}
 
 {#snippet mes(linha: boolean)}
