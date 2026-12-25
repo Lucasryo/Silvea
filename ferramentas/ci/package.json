@@ -1,0 +1,6 @@
+{
+  "name": "silvea-telas",
+  "private": true,
+  "description": "O navegador que percorre as telas no CI: volta.js e responsivo.js, da pasta de cima.",
+  "devDependencies": { "playwright": "1.63.0" }
+}

@@ -80,7 +80,7 @@ jobs:
       - run: rustup toolchain install
         working-directory: servidor
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with: { workspaces: servidor, cache-on-failure: true }
+        with: { workspaces: servidor, shared-key: exemplo, cache-on-failure: true }
       - run: npm ci && npm run build
         working-directory: web
       - run: cargo build --locked -p silvea

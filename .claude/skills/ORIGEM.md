@@ -14,23 +14,25 @@ O que mudou na cópia: saíram as notas de Elixir e o `agents/openai.yaml`; os l
 
 ## Qual usar quando
 
-| Vou mexer em | Use | O que já temos |
-|---|---|---|
-| Rota nova ou com id | `authorization-scope`, `error-contract` | `exige`, `App::tx`, `proteger()`, teste de vizinho |
-| Escrita que duas pessoas fazem juntas | `concurrency`, `idempotency` | `versao` no `where`, `id` de quem cria, regra no banco |
-| Aviso, fila, tempo real | `post-commit-effects`, `external-call-resilience` | `eventos::publica` na transação, fila `saida` |
-| Migração | `migration-safety`, `deploy-compatibility` | só acréscimo, `concurrently`, `migra-por-cima.sh` |
-| Consulta ou lista lenta | `query-plan`, `index-efficiency`, `pagination`, `preload` | `docs/OTIMIZACAO.md`, cursor sem `offset`. Não há ORM: `preload` vale para consulta dentro de laço |
-| Guardado na memória | `cache-efficiency` | sessão, módulos e clínica no `nucleo` |
-| Dinheiro | `money-types`, `invalid-states`, `rule-owner`, `mutation-coverage` | centavos inteiros, regras puras em `regras.rs` |
-| Dia, mês, vencimento | `time-calendar` | fuso da clínica |
-| Dado de paciente, registro, papel | `sensitive-data`, `data-lifecycle` | `nucleo::diario`, `levar.rs`, guarda de anos |
-| Contrato | `api-compatibility`, `api-documentation`, `documentation-drift` | `docs/API*.md` no mesmo commit |
-| Módulo ou recurso aos poucos | `feature-flag` | `nucleo/src/modulos.rs` e o painel |
-| Tela | `page-accessibility` | `docs/IDENTIDADE.md`, `volta.js`, `responsivo.js`, `robo.js` |
-| Teste | `test`, `mocking`, `flaky-test`, `test-performance` | Postgres de verdade pela `apoio::Banca` |
-| CI, entrega, cópia, defeito no ar | `ci-efficiency`, `operability`, `disaster-recovery` | `ensaio.yml`, alertas do painel, `entrega/` |
-| Limpeza | `duplication`, `dead-code`, `yagni`, `domain-language` | clippy sem aviso, `npm run check` |
+A última coluna já é cobrada em todo envio: não gaste a skill com isso. Regra é de `ferramentas/ci`, rodada por `node ferramentas/ci/confere.mjs`. O resto pede julgamento, e é para isso que a skill serve.
+
+| Vou mexer em | Use | O que já temos | A máquina já cobra |
+|---|---|---|---|
+| Rota nova ou com id | `authorization-scope`, `error-contract` | `exige`, `App::tx`, `proteger()`, teste de vizinho | trava em toda tabela (`isolamento.rs`); toda rota recusa quem não entrou, o vizinho e quem não tem papel (`muros.rs`); regras "Rota do painel com papel" e "Banco pela clínica" |
+| Escrita que duas pessoas fazem juntas | `concurrency`, `idempotency` | `versao` no `where`, `id` de quem cria, regra no banco | todo caminho que grava diz como volta (`cobertura.rs`) |
+| Aviso, fila, tempo real | `post-commit-effects`, `external-call-resilience` | `eventos::publica` na transação, fila `saida` | regras "Conversa com serviço de fora" e "Pedido fora do núcleo das telas" |
+| Migração | `migration-safety`, `deploy-compatibility` | só acréscimo, `concurrently`, `migra-por-cima.sh` | sobe do zero e por cima; regras "Número da migração" e "Migração com gente usando" |
+| Consulta ou lista lenta | `query-plan`, `index-efficiency`, `pagination`, `preload` | `docs/OTIMIZACAO.md`, cursor sem `offset`. Não há ORM: `preload` vale para consulta dentro de laço | carga curta com limite; regra "Consulta que engana" |
+| Guardado na memória | `cache-efficiency` | sessão, módulos e clínica no `nucleo` | |
+| Dinheiro | `money-types`, `invalid-states`, `rule-owner`, `mutation-coverage` | centavos inteiros, regras puras em `regras.rs` | regra "Dinheiro em número quebrado" |
+| Dia, mês, vencimento | `time-calendar` | fuso da clínica | regras "Consulta que engana" e "Dia tirado do aparelho" |
+| Dado de paciente, registro, papel | `sensitive-data`, `data-lifecycle` | `nucleo::diario`, `levar.rs`, guarda de anos | tabela de paciente em `levar.rs`; `gitleaks`; regra "HTML montado com texto" |
+| Contrato | `api-compatibility`, `api-documentation`, `documentation-drift` | `docs/API*.md` no mesmo commit | regras "Rota no contrato", "Caminho nos documentos", "Comando nos documentos" e "Prova da auditoria" |
+| Módulo ou recurso aos poucos | `feature-flag` | `nucleo/src/modulos.rs` e o painel | |
+| Tela | `page-accessibility` | `docs/IDENTIDADE.md`, `volta.js`, `responsivo.js`, `robo.js` | `svelte-check` sem aviso; toda tela de toda profissão, no computador e no celular; regras "Cor escrita à mão", "Travessão e emoji", "Janela de criar sem capa" e "Palavra de médico" |
+| Teste | `test`, `mocking`, `flaky-test`, `test-performance` | Postgres de verdade pela `apoio::Banca` | |
+| CI, entrega, cópia, defeito no ar | `ci-efficiency`, `operability`, `disaster-recovery` | `ensaio.yml`, alertas do painel, `entrega/` | ensaio da produção; regra "Travas da esteira" |
+| Limpeza | `duplication`, `dead-code`, `yagni`, `domain-language` | clippy sem aviso, `npm run check` | clippy sem aviso, `npm run check` |
 
 Todos os nomes levam `-audit` no fim.
 

@@ -45,15 +45,31 @@ Valem para gente e para agente. Quem quebrar uma regra explica no pedido de muda
 - Regra pura tem teste de unidade ao lado do código.
 - Defeito corrigido ganha teste que falhava antes.
 - Teste que falha às vezes é defeito. Não se pula nem se desliga.
-- Mexeu em tela: `NODE_PATH=$(npm root -g) node ferramentas/robo.js --telas=agenda` anda por ela como cada cargo, nas cinco larguras e só com o teclado, num banco só dele, e sai com 1 se achar algo torto. Sem `--telas` vê o sistema inteiro. Fica fora da CI.
+- Mexeu em tela: `NODE_PATH=$(npm root -g) node ferramentas/robo.js --telas=agenda` anda por ela como cada cargo, nas cinco larguras e só com o teclado, num banco só dele, e sai com 1 se achar algo torto. Sem `--telas` vê o sistema inteiro. Fica fora do CI, que passa por todas as telas de outro jeito.
 
 ## CI
-Nada entra na `main` com vermelho. `.github/workflows/ci.yml` corre em paralelo:
-1. Rust: formatação, clippy sem aviso, testes com Postgres.
-2. Web: tipos, testes, montagem e orçamento de peso.
-3. Migrações: do zero, e em cima do banco da `main`.
-4. Segurança: dependência com falha conhecida e segredo no código.
-5. Carga: versão curta do teste de 1200 pessoas, com limite de tempo de resposta.
+Nada entra na `main` com vermelho. `.github/workflows/ci.yml` corre em paralelo, e "Tudo verde" espera por todos:
+1. **Regras da casa**: `node ferramentas/ci/confere.mjs`, um segundo. É a parte das skills de auditoria que uma máquina sabe conferir. Rode antes de enviar.
+2. **Formatação e clippy**, sem aviso.
+3. **Testes do servidor**, com Postgres. `ferramentas/ci/molde.sh` põe as migrações uma vez no molde do banco, e cada teste nasce pronto.
+4. **Web**: tipos, testes, montagem e orçamento de peso.
+5. **Migrações e carga**: do zero, em cima do banco de antes, e a versão curta do teste de 1200 pessoas, com limite de tempo de resposta.
+6. **Segurança**: dependência com falha conhecida e segredo no código.
+7. **Telas** (`telas.yml`): sobe o sistema com os exemplos e passa pela clínica de cada profissão, no computador e no celular, com `volta.js` e `responsivo.js`. As capturas ficam guardadas só quando falha. Toda noite, na `main`, vão os outros tamanhos, as janelas e a consulta aberta.
+
+### Regra nova
+- Fica em `ferramentas/ci`, num dos arquivos por assunto: `banco`, `servidor`, `telas`, `documentos`, `esteira`. Lê texto, não instala nada e diz arquivo, linha e conserto.
+- Entra só se pegar o erro e não acusar o que está certo. As duas coisas se provam em `prova.test.mjs`, que quebra a regra na memória. Falso alarme ensina a ignorar o vermelho.
+- Se um teste ao lado do código dá conta, é lá que mora. Se pede julgamento, fica na skill.
+- Exceção se escreve na lista da regra, com motivo. A que não serve mais também é acusada.
+
+### Travas da esteira
+A regra "Travas da esteira" cobra de todo trabalho novo:
+- só leitura do repositório; escrever, só a entrega, e só no depósito de imagens;
+- ação de fora presa pelo código do commit, com a versão ao lado;
+- prazo em todo trabalho, e "Tudo verde" esperando por ele;
+- nenhum segredo ao alcance de pedido de fora, e texto de pedido nunca escrito dentro de comando;
+- arquivo baixado com a soma conferida.
 
 ## Entrega
 - `ensaio.yml` monta as imagens de verdade e roda `entrega/ensaio.sh`: instala do zero, entra por https, troca de versão com gente usando, volta no tempo e perde a máquina. Vermelho ali é entrega quebrada, mesmo com o CI verde.

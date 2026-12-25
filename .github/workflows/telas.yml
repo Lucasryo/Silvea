@@ -1,0 +1,97 @@
+name: Telas
+
+# Sobe o sistema com os exemplos e passa pela clínica de cada profissão: toda tela e toda aba, com quem atende, quem
+# recebe e quem cuida. Acusa recusa do servidor, erro de página, texto quebrado e coisa que não cabe.
+# Em todo envio, chamado pelo CI: computador e celular. Toda noite, na main: os outros tamanhos, as janelas e a consulta aberta.
+on:
+  workflow_call:
+  workflow_dispatch:
+  schedule:
+    - cron: '43 5 * * *'
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  percorre:
+    name: ${{ matrix.parte.nome }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: >-
+          ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '[
+          {"nome": "Celular pequeno", "volta": "", "mede": "320;360"},
+          {"nome": "Deitado e tablet", "volta": "", "mede": "deitado;tablet;tablet-deitado"},
+          {"nome": "Janelas no celular", "volta": "", "mede": "390 janelas"},
+          {"nome": "Janelas no computador", "volta": "", "mede": "1280 janelas"},
+          {"nome": "Ficha e consulta abertas", "volta": "", "mede": "390 dentro;1280 dentro"}
+          ]' || '[
+          {"nome": "No computador", "volta": "1440", "mede": "1280"},
+          {"nome": "No celular", "volta": "390", "mede": "390"}
+          ]') }}
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: silvea_admin, POSTGRES_PASSWORD: dev, POSTGRES_DB: postgres }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U silvea_admin -d postgres" --health-interval 2s --health-timeout 3s --health-retries 15
+    env:
+      # Senha só do Postgres descartável deste trabalho.
+      SILVEA_BANCO: postgres://silvea_admin:dev@localhost/postgres
+      SILVEA_COOKIE_SEGURO: "false"
+      SILVEA_DOMINIO: localhost
+      SILVEA_PORTA: "8081"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22, cache: npm, cache-dependency-path: "web/package-lock.json\nferramentas/ci/package-lock.json" }
+      - run: rustup toolchain install
+        working-directory: servidor
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with: { workspaces: servidor, shared-key: exemplo, cache-on-failure: true }
+      - run: npm ci && npm run build
+        working-directory: web
+      - run: cargo build --locked -p silvea
+        working-directory: servidor
+      # Nada de roteiro na instalação: o navegador vem só pela linha de baixo.
+      - run: npm ci --ignore-scripts && npx playwright install --with-deps --only-shell chromium
+        working-directory: ferramentas/ci
+      - name: Servidor de exemplo no ar
+        working-directory: servidor
+        run: |
+          target/debug/silvea migrar
+          ../.github/exemplos.sh "$SILVEA_BANCO"
+          SILVEA_COFRE=$(openssl rand -hex 32) target/debug/silvea > servidor.log 2>&1 &
+          curl -sf --retry 20 --retry-delay 1 --retry-all-errors http://lumiar.localhost:8081/api/v1/clinica
+      - name: Percorre
+        env:
+          NODE_PATH: ${{ github.workspace }}/ferramentas/ci/node_modules
+          CAPTURAS: capturas
+          VOLTA: ${{ matrix.parte.volta }}
+          MEDE: ${{ matrix.parte.mede }}
+        run: |
+          # As duas conferências rodam sempre: um erro na primeira não esconde o da segunda.
+          ruim=0
+          [ -z "$VOLTA" ] || node ferramentas/volta.js "$VOLTA" || ruim=1
+          IFS=';' read -ra partes <<<"$MEDE"
+          for parte in "${partes[@]}"; do
+            read -ra como <<<"$parte"
+            node ferramentas/responsivo.js "${como[@]}" || ruim=1
+          done
+          exit $ruim
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: failure()
+        with:
+          name: capturas ${{ matrix.parte.nome }}
+          path: |
+            capturas
+            servidor/servidor.log
+          retention-days: 7

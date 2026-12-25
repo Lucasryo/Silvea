@@ -21,17 +21,27 @@ env:
   DATABASE_URL: postgres://silvea_admin:dev@localhost/postgres
 
 jobs:
-  rust:
-    name: Rust
+  regras:
+    name: Regras da casa
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    services:
-      postgres:
-        image: postgres:16
-        env: { POSTGRES_USER: silvea_admin, POSTGRES_PASSWORD: dev, POSTGRES_DB: postgres }
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U silvea_admin" --health-interval 2s --health-timeout 3s --health-retries 15
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22 }
+      # O que as skills de auditoria ensinam a procurar e uma máquina sabe conferir. Cada achado diz arquivo, linha e conserto.
+      - run: node ferramentas/ci/confere.mjs
+        env: { ANTES: "${{ github.event.pull_request.base.sha || github.event.before }}" }
+      # Regra que parou de pegar é pior do que regra nenhuma: cada uma é quebrada de propósito, na memória.
+      - run: node --test ferramentas/ci/prova.test.mjs
+        if: always()
+
+  # À parte dos testes: o aviso de formato e de clippy chega antes, e os testes não esperam por ele.
+  clippy:
+    name: Formatação e clippy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     defaults: { run: { working-directory: servidor } }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -41,8 +51,31 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with: { workspaces: servidor }
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+  rust:
+    name: Testes do servidor
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: silvea_admin, POSTGRES_PASSWORD: dev, POSTGRES_DB: postgres }
+        ports: ["5432:5432"]
+        # Na memória: cada teste cria e apaga um banco inteiro.
+        options: >-
+          --tmpfs /var/lib/postgresql/data
+          --health-cmd "pg_isready -U silvea_admin -d postgres" --health-interval 2s --health-timeout 3s --health-retries 15
+    defaults: { run: { working-directory: servidor } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with: { workspaces: servidor }
       # Os testes de papel leem o PDF que o servidor entrega.
       - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends poppler-utils
+      # Cada teste nasce com as migrações já postas, em vez de subir todas de novo.
+      - run: ../ferramentas/ci/molde.sh
       - run: cargo test --workspace --locked --no-fail-fast
 
   web:
@@ -71,10 +104,14 @@ jobs:
         env: { POSTGRES_USER: silvea_admin, POSTGRES_PASSWORD: dev, POSTGRES_DB: postgres }
         ports: ["5432:5432"]
         options: >-
-          --health-cmd "pg_isready -U silvea_admin" --health-interval 2s --health-timeout 3s --health-retries 15
+          --health-cmd "pg_isready -U silvea_admin -d postgres" --health-interval 2s --health-timeout 3s --health-retries 15
     defaults: { run: { working-directory: servidor } }
     env:
       SILVEA_COOKIE_SEGURO: "false"
+      # Sem a última otimização, que leva metade da montagem e não muda o que se confere aqui. O programa que vai para
+      # o ar sai com ela: é montado e ensaiado em ensaio.yml e entrega.yml.
+      CARGO_PROFILE_RELEASE_LTO: "off"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 16
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false, fetch-depth: 0 }
@@ -148,6 +185,9 @@ jobs:
       - name: Dependência das telas com falha conhecida
         run: npm audit --audit-level=high
         working-directory: web
+      - name: O navegador que percorre as telas, sem falha conhecida
+        run: npm audit --audit-level=high
+        working-directory: ferramentas/ci
       - name: Segredo no código e no histórico
         run: |
           curl -sSfL -o gitleaks.tgz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
@@ -155,14 +195,20 @@ jobs:
           tar xzf gitleaks.tgz gitleaks
           ./gitleaks git --no-banner --redact .
 
+  # A clínica de cada profissão, no computador e no celular.
+  telas:
+    name: Telas
+    uses: ./.github/workflows/telas.yml
+
   verde:
     name: Tudo verde
     if: always()
-    needs: [rust, web, programa, seguranca]
+    needs: [regras, clippy, rust, web, programa, seguranca, telas]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
       # Uma conferência só para proteger a main. Trabalho pulado ou cancelado também não passa.
-      - run: test "$RESULTADOS" = "success success success success"
-        env:
-          RESULTADOS: ${{ join(needs.*.result, ' ') }}
+      - run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$TODOS"
+          jq -e 'length > 0 and all(.[]; .result == "success")' <<<"$TODOS" >/dev/null
+        env: { TODOS: "${{ toJSON(needs) }}" }
