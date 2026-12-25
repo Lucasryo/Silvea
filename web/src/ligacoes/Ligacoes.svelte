@@ -15,9 +15,11 @@
 
   /** A clínica ligada a outros sistemas: o que está ligado e como vai, no alto; o que dá para ligar, embaixo. */
   const f = new Fonte<{ itens: Ligacao[] }>(() => '/ligacoes');
-  deTempos(f.olha, 60_000);
+  deTempos(() => (sessao.tem('api') ? f.olha() : Promise.resolve()), 60_000);
   const parte = $derived(rota.pedacos[1] ?? '');
-  const aba = $derived(parte === 'registro' ? 'registro' : 'todas');
+  /** Os aparelhos têm módulo próprio: a clínica pode ter só eles, sem o resto das ligações. */
+  const temApi = $derived(sessao.tem('api')), temImagem = $derived(sessao.tem('imagens'));
+  const aba = $derived(parte === 'aparelhos' || !temApi ? 'aparelhos' : parte === 'registro' ? 'registro' : 'todas');
   const v = $derived(separa(f.v?.itens ?? []));
   const aberta = $derived(f.v?.itens.find((x) => x.id === parte && x.estado !== 'espera_contrato'));
   const mal = $derived(v.ligadas.filter((x) => x.estado === 'com_problema'));
@@ -29,8 +31,9 @@
   };
 </script>
 
-<Faixa><Abas nome="Ligações" opcoes={[{ v: 'todas', t: 'Ligações', ponto: mal.length > 0 }, { v: 'registro', t: 'O que passou' }]} valor={aba} onmuda={(x) => rota.vai(x === 'registro' ? '/ligacoes/registro' : '/ligacoes')} naFaixa /></Faixa>
-{#if aba === 'registro'}<Registro ligacoes={f.v?.itens ?? []} qual={rota.parametros.get('de')} />
+<Faixa><Abas nome="Ligações" opcoes={[...(temApi ? [{ v: 'todas' as const, t: 'Ligações', ponto: mal.length > 0 }] : []), ...(temImagem ? [{ v: 'aparelhos' as const, t: 'Ligar aparelhos' }] : []), ...(temApi ? [{ v: 'registro' as const, t: 'O que passou' }] : [])]} valor={aba} onmuda={(x) => rota.vai(x === 'todas' ? '/ligacoes' : `/ligacoes/${x}`)} naFaixa /></Faixa>
+{#if aba === 'aparelhos'}{#await import('../imagens/Aparelhos.svelte') then { default: Aparelhos }}<Aparelhos />{/await}
+{:else if aba === 'registro'}<Registro ligacoes={f.v?.itens ?? []} qual={rota.parametros.get('de')} />
 {:else}<div class="pagina">
   <Espera {f} n={6} />
   {#if f.v}

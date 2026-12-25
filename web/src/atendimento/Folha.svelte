@@ -12,6 +12,7 @@
   import { avisos, festa } from '../nucleo/avisos.svelte';
   import { uuid7 } from '../nucleo/id';
   import { pedidos } from '../nucleo/pedidos.svelte';
+  import type { Mudou } from '../nucleo/aovivo';
   import { rota } from '../nucleo/rota.svelte';
   import { aoVivo, sessao } from '../nucleo/sessao.svelte';
   import { naoTem } from './alergia';
@@ -154,7 +155,14 @@
     if (f.recuperou && !f.outro) avisos.mostra('Seu texto que não tinha subido voltou');
     // Quem escreve já sabe o que mudou; quem só lê vê chegar.
     const rele = (): void => void (f.minha || f.pendente || f.recarrega().catch(() => {}));
-    const soltas = [aoVivo.ouve('atendimento', (d) => (d as { id: string }).id === a.id && rele()), aoVivo.ouve('recarregue', () => { rele(); vivo.tudo(); })];
+    // O exame saiu do aparelho com a pessoa ainda na sala: quem escreve fica sabendo sem sair do texto.
+    const chegouImagem = (d: unknown): void => {
+      const m = d as Mudou;
+      if (m.tipo !== 'imagem' || m.id !== p.id || !partesDela.some((x) => x.id === 'imagens')) return;
+      vivo.le('imagens');
+      if (parte.id !== 'imagens') void import('../imagens/chegou').then((q) => q.confere(p.id, (e) => rota.vai(`/atendimento/${a.id}/imagens?estudo=${e}`, true))).catch(() => {});
+    };
+    const soltas = [aoVivo.ouve('atendimento', (d) => (d as { id: string }).id === a.id && rele()), aoVivo.ouve('recarregue', () => { rele(); vivo.tudo(); }), aoVivo.ouve('mudou', chegouImagem)];
     vivo.tudo();
     return () => {
       clearTimeout(t);
@@ -410,7 +418,7 @@
   {#await import('./PopRespostas.svelte') then { default: PopRespostas }}<PopRespostas {x} {de} leitura={!f.minha} onfecha={fecha} onpuxa={(t) => f.escreve(juntaParte(f.texto, 'queixa', t))} onconfere={lerContou} />{/await}
 {:else if pop?.q === 'modelos' || pop?.q === 'frases'}
   {const q = $derived(pop.q)}{const de = $derived(pop.de)}
-  {#await import('./PopTexto.svelte') then { default: PopTexto }}<PopTexto {q} {de} {frases} prontas={FRASES} selecao={escrita?.selecao() ?? ''} temTexto={lido.length > 0} onfecha={fecha} extras={partesDela.length > 1 ? [] : ([['modelos_especialidade', 'medidas', 'Medidas e escalas'], ['vacinas', 'vacinas', 'Carteira de vacinas']] as const).filter(([m]) => sessao.tem(m)).map(([, q, nome]) => ({ nome, faz: () => (pop = { q, de }) }))} onmudou={lerFrases} onfrase={(t) => escrita?.insere(t)}
+  {#await import('./PopTexto.svelte') then { default: PopTexto }}<PopTexto {q} {de} {frases} prontas={FRASES} selecao={escrita?.selecao() ?? ''} temTexto={lido.length > 0} onfecha={fecha} extras={partesDela.filter((x) => x.id !== 'imagens').length > 1 ? [] : ([['modelos_especialidade', 'medidas', 'Medidas e escalas'], ['vacinas', 'vacinas', 'Carteira de vacinas']] as const).filter(([m]) => sessao.tem(m)).map(([, q, nome]) => ({ nome, faz: () => (pop = { q, de }) }))} onmudou={lerFrases} onfrase={(t) => escrita?.insere(t)}
     onmodelo={(t) => { escrita?.tudo(lido.length ? `${f.texto.trimEnd()}\n\n${t}` : t); setTimeout(() => escrita?.lacuna(), 50); }} />{/await}
 {:else if pop?.q === 'medidas'}
   {const de = $derived(pop.de)}

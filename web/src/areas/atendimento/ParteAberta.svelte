@@ -26,6 +26,7 @@
 {:else if p.id === 'tempo'}{#await import('../relacoes/Entre.svelte')}{@render espera()}{:then { default: P }}<P {paciente} />{/await}
 {:else if p.id === 'cirurgia'}{#await import('../cirurgia/NaMesa.svelte')}{@render espera()}{:then { default: P }}<P {paciente} {nome} {atendimento} {leitura} onmudou={mudou} />{/await}
 {:else if p.id === 'fotos'}{#await import('../fotos/Fotos.svelte')}{@render espera()}{:then { default: P }}<P {paciente} {nome} {atendimento} {leitura} onmudou={mudou} />{/await}
+{:else if p.id === 'imagens'}{#await import('../../imagens/NaConsulta.svelte')}{@render espera()}{:then { default: P }}<P {paciente} {nome} {atendimento} {leitura} {ontexto} onmudou={mudou} />{/await}
 {:else if p.id === 'pes'}{#await import('../pe/MapaPe.svelte')}{@render espera()}{:then { default: P }}<P {paciente} {nome} {atendimento} {leitura} onmudou={mudou} />{/await}
 {:else if p.id === 'garganta'}{#await import('../garganta/Garganta.svelte')}{@render espera()}{:then { default: P }}<P {paciente} {nome} {atendimento} {leitura} {ontexto} onmudou={mudou} />{/await}
 {:else if p.id === 'comodos'}{#await import('../comodos/Comodos.svelte')}{@render espera()}{:then { default: P }}<P {paciente} {nome} {atendimento} {leitura} {ontexto} onmudou={mudou} />{/await}

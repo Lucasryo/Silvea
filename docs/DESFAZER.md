@@ -266,6 +266,31 @@ A história é a prova na fiscalização. Leitura de temperatura e lote reprovad
 | Juntar cadastros | `paciente.juntou_fichas` | Forte | Nada por aqui | Tudo | Sempre: abra os cadastros juntados e separe. Cada coisa volta para quem era |
 | Separar cadastros | `paciente.separou_fichas` | Forte | Nada | Tudo | Sempre: junte de novo |
 
+## Exames de imagem
+Imagem que chegou não se apaga nem se troca. O que volta é de quem ela é, o que se pediu e o que se mediu em cima.
+
+| Ação | Nome | Peso | O que volta | O que fica | Quando não dá, e o que fazer |
+|---|---|---|---|---|---|
+| Dizer de quem é o exame | `imagem.ligou` | Leve | O exame volta a esperar em Chegou sem dono | | |
+| Trocar de ficha | `imagem.trocou` | Motivo | O exame volta para a pessoa de antes | | |
+| Soltar o exame | `imagem.soltou` | Leve | Volta para a pessoa e para o pedido | | |
+| Tirar da ficha | `imagem.tirou` | Leve | O exame volta para a ficha | | |
+| Medir | `imagem.mediu` | Leve | A medida sai da imagem | | É de outra pessoa: só quem mediu volta |
+| Dar outro nome à medida | `imagem.mudou_medida` | Leve | O nome de antes | | É de outra pessoa |
+| Apagar a medida | `imagem.apagou_medida` | Leve | A medida volta | | É de outra pessoa |
+| Pedir o exame | `paciente.pediu_imagem` | Leve | O pedido sai da lista do aparelho | O nome pode continuar no aparelho que já leu a lista | O exame já chegou: abra e troque |
+| Cancelar o pedido | `paciente.cancelou_pedido_de_imagem` | Leve | O pedido volta à lista | | |
+| Cadastrar aparelho | `aparelho_de_imagem.cadastrou` | Leve | O aparelho sai da lista | A Ponte sabe em até meio minuto | |
+| Aceitar aparelho | `aparelho_de_imagem.aceitou` | Leve | O aparelho volta a esperar um sim, sem o endereço preso | As imagens que já mandou | |
+| Recusar aparelho | `aparelho_de_imagem.recusou` | Leve | A situação de antes | | |
+| Mudar aparelho | `aparelho_de_imagem.mudou` | Leve | Nome, tipo, endereço e sala | | |
+| Tirar aparelho | `aparelho_de_imagem.tirou` | Leve | O aparelho volta à lista | | Já há outro com o mesmo nome na rede |
+| Guardar PACS | `pacs.guardou` | Leve | O PACS sai ou volta a ser como era | | |
+| Tirar PACS | `pacs.tirou` | Leve | O PACS volta à lista | | |
+| Guardar pasta vigiada | `pasta.guardou` | Leve | A pasta sai ou volta a ser como era | | |
+| Tirar pasta vigiada | `pasta.tirou` | Leve | A pasta volta à lista | | |
+| Mudar os ajustes da Ponte | `ponte.ajustou` | Leve | Nome na rede, porta e dias guardados | | |
+
 ## O que não vira passo
 | Rota | Por quê |
 |---|---|
@@ -437,6 +462,13 @@ A história é a prova na fiscalização. Leitura de temperatura e lote reprovad
 | `POST /ligacoes/entrada/{id}/lida` | Só marca que alguém leu. |
 | `POST /chega/{ligacao}/{segredo}` | É notícia de fora. O que ela muda na agenda espera uma pessoa decidir. |
 | `POST /aberta/contatos` | Apague na ficha do contato. |
+| `POST /ponte/parear` | Corte a Ponte na tela Ligar aparelhos. |
+| `POST /ponte/batida` | É o programa da clínica falando, sem ninguém da equipe no pedido. |
+| `POST /ponte/pedidos/{id}` | É o programa da clínica falando, sem ninguém da equipe no pedido. |
+| `PUT /ponte/instancias/{sha256}` | O exame que chega pode mudar de dono ou sair da ficha, na própria tela. |
+| `POST /imagens/pontes/codigo` | O código vale dez minutos e uma vez só. |
+| `POST /imagens/pontes/{id}/cortar` | Chave cortada não volta. Pareie de novo com outro código. |
+| `POST /imagens/testar` | Só prova. Não muda nada. |
 
 ## Rota nova
 1. A escrita passa por `App::tx` e deixa uma linha em `auditoria`. Sem histórico, o banco recusa a mudança (`sem_historico`).

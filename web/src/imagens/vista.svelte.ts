@@ -33,7 +33,9 @@ export class Vista {
   readonly n = $derived.by(() => (this.imagem?.formato === 'dicom' ? Math.max(1, this.imagem.quadros) : 1));
   readonly ehPapel = $derived.by(() => this.imagem?.formato === 'pdf' || Boolean(this.imagem?.dados.pdf));
   readonly ritmo = $derived.by(() => ritmo(this.dados));
-  readonly janela = $derived.by<Janela>(() => this.minha ?? (this.atual?.tipo === 'cor' ? { c: 127.5, l: 255 } : janelaDe(this.dados, this.#faixa)));
+  /** A janela que o aparelho pediu, ou a que a imagem tem. É para ela que se volta. */
+  readonly dela = $derived.by<Janela>(() => (this.atual?.tipo === 'cor' ? { c: 127.5, l: 255 } : janelaDe(this.dados, this.#faixa)));
+  readonly janela = $derived.by<Janela>(() => this.minha ?? this.dela);
   readonly avesso = $derived.by(() => (this.atual?.tipo !== 'cor' && escura(this.dados)) !== this.inverte);
 
   constructor(e: Estudo, imagem?: string, quadro = 0) {
@@ -118,6 +120,11 @@ export class Vista {
   para(): void {
     this.tocando = false;
     cancelAnimationFrame(this.#volta);
+  }
+  /** O mesmo ajuste que se fez ao lado, na proporção da janela desta imagem. */
+  segue(j: Janela, dela: Janela): void {
+    const k = this.dela.l / (dela.l || 1);
+    this.minha = { c: this.dela.c + (j.c - dela.c) * k, l: j.l * k };
   }
   inteira(): void {
     this.olho = RETO;

@@ -5,7 +5,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { pincel, type Pincel } from './pinta';
-  import { aproxima, conta, diz, estica, mapa, paraImagem, paraTela, rotulo, type Olho } from './regra';
+  import { aproxima, conta, diz, estica, mapa, paraImagem, paraTela, rotulo, type Janela, type Olho } from './regra';
   import type { Marca, Ponto, TipoMarca } from './tipos';
   import type { Vista } from './vista.svelte';
 
@@ -22,12 +22,13 @@
     acesa: string;
     nome: string;
     onolho: (o: Olho) => void;
+    onjanela: (j: Janela) => void;
     onpega: () => void;
     onrascunho: (r: Rascunho | null) => void;
     onpassa: (d: number) => void;
     onmarca: (m: Marca) => void;
   }
-  const { v, ferramenta, rascunho, marcas, acesa, nome, onolho, onpega, onrascunho, onpassa, onmarca }: Props = $props();
+  const { v, ferramenta, rascunho, marcas, acesa, nome, onolho, onjanela, onpega, onrascunho, onpassa, onmarca }: Props = $props();
 
   let caixa = $state<HTMLDivElement>();
   let tela = $state<HTMLCanvasElement>();
@@ -140,7 +141,7 @@
       else if (g.q === 'brilho') {
         // Para o lado, contraste. Para cima, mais claro. O passo segue o tamanho da janela de agora.
         const l = Math.max(1, g.l * Math.exp(dx / 260));
-        v.minha = { c: g.c + ((dy * g.l) / 420) * (v.avesso ? -1 : 1), l };
+        onjanela({ c: g.c + ((dy * g.l) / 420) * (v.avesso ? -1 : 1), l });
       } else if (rascunho) {
         const i = dentro(paraImagem(m, a)), pts = [...rascunho.pontos];
         pts[g.q === 'ponta' ? g.ponta! : pts.length - 1] = i;
@@ -238,7 +239,7 @@
         </g>
       {/each}
     </svg>
-    {#if rascunho}{#each rascunho.pontos as x, i (i)}{@const t = paraTela(m, x)}<button class="ponta" data-ponta={i} style:left="{t[0]}px" style:top="{t[1]}px" aria-label="Ponta {i + 1}. As setas levam um ponto, com Shift dez." onkeydown={(e) => setas(e, i)}></button>{/each}{/if}
+    {#if rascunho}{#each rascunho.pontos as x, i (i)}{const t = $derived(paraTela(m, x))}<button class="ponta" data-ponta={i} style:left="{t[0]}px" style:top="{t[1]}px" aria-label="Ponta {i + 1}. As setas levam um ponto, com Shift dez." onkeydown={(e) => setas(e, i)}></button>{/each}{/if}
   {/if}
 </div>
 
