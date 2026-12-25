@@ -85,7 +85,7 @@ Por lei, o que foi encerrado ou assinado não se apaga.
 | Abrir atendimento | `atendimento.abriu_atendimento` | Motivo | O atendimento sai, e a pessoa volta para a fila | | Já há texto: leve para a pessoa certa |
 | Levar o rascunho para a pessoa certa | `atendimento.mudou_de_paciente` | Motivo | Texto, marcas, exame, receita em rascunho e os dois horários | | Já encerrado |
 | Encerrar | `atendimento.encerrou_atendimento` | Forte | Nada | Tudo | Sempre: adendo, ou marcar como registrada no paciente errado |
-| Marcar como registrada no paciente errado | `atendimento.marcou_engano` | Forte | Volta para a linha do paciente, sem a marca | Texto, assinatura e resumo nunca mudam | |
+| Marcar como registrada no paciente errado | `atendimento.marcou_engano` | Forte | Volta para a linha do paciente, sem a marca, e a sessão do pacote volta a contar | Texto, assinatura e resumo nunca mudam | |
 | Registrar alergia | `paciente.registrou_alergia` | Motivo | Sai da ficha | A história de que foi registrada e retirada | |
 | Retirar alergia | `paciente.retirou_alergia` | Leve | Volta para a ficha e para os avisos | | Já foi registrada de novo |
 | Guardar que perguntou e não tem alergia | `paciente.perguntou_alergia` | Leve | A ficha volta a pedir para perguntar | | |

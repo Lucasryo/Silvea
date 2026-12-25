@@ -268,3 +268,49 @@ async fn visita_do_convenio_mostra_o_preco_mesmo_com_pacote(dono: PgPool) {
     // Ela não gasta sessão do pacote: o balcão não pode dizer que gasta.
     assert_eq!(p.certo(Recepcao, "GET", &r, Value::Null).await["no_pacote"], false);
 }
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn registro_no_paciente_errado_devolve_a_sessao(dono: PgPool) {
+    let p = palco(dono).await;
+    liga(&p).await;
+    let id = p.certo(Recepcao, "POST", "/pacotes-vendidos", venda(&p)).await["id"].clone();
+    let c = marca(&p, 9).await;
+    poe(&p, c, "finalizado").await;
+    assert_eq!(um(&p, &id).await["pacote"]["feitas"], 1);
+    sqlx::query(
+        "insert into atendimentos (clinica_id, id, paciente_id, profissional_id, compromisso_id) select clinica_id, gen_random_uuid(), paciente_id, profissional_id, id \
+         from compromissos where id = $1",
+    )
+    .bind(c)
+    .execute(&p.b.dono)
+    .await
+    .unwrap();
+    p.sql("update atendimentos set enganado_em = now(), enganado_por = (select id from usuarios limit 1), enganado_motivo = 'Era a irmã dela'").await;
+    assert_eq!(um(&p, &id).await["pacote"]["feitas"], 0, "quem não foi atendido não perde a sessão");
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn dois_atendimentos_ao_mesmo_tempo_nao_passam_do_total(dono: PgPool) {
+    let p = palco(dono).await;
+    liga(&p).await;
+    let mut v = venda(&p);
+    v["antes"] = json!(2);
+    let id = p.certo(Recepcao, "POST", "/pacotes-vendidos", v).await["id"].clone();
+    let (a, b) = (marca(&p, 9).await, marca(&p, 11).await);
+    let acaba = "update compromissos set situacao = 'finalizado' where id = $1";
+    let mut tx = p.b.dono.begin().await.unwrap();
+    sqlx::query(acaba).bind(a).execute(&mut *tx).await.unwrap();
+    let dono = p.b.dono.clone();
+    let outro = tokio::spawn(async move { sqlx::query(acaba).bind(b).execute(&dono).await.unwrap() });
+    // Só solta o primeiro quando o segundo já está na fila dele.
+    let espera = "select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'";
+    for _ in 0..200 {
+        if p.conta(espera).await > 0 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    tx.commit().await.unwrap();
+    outro.await.unwrap();
+    assert_eq!(um(&p, &id).await["pacote"]["feitas"], 3, "eram três, e a quarta não existe");
+}
