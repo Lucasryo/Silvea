@@ -130,13 +130,23 @@ A pessoa escreve ou fala no Ctrl K o que quer, do jeito dela: "atestado de 2 dia
 - **De novo:** o pedido feito duas vezes vira atalho, só naquele aparelho, sem nome, remédio nem texto.
 - **Onde fica:** `web/src/faz`. `entende.ts` lê, `regras.ts` completa e faz, `leitor.ts` é a porta para outro leitor.
 
+## A agenda que responde
+
+- **Repetir:** dentro de Marcar, uma vez ou toda semana, a cada 2 ou a cada 4, em um ou mais dias da semana, por vezes ou até um dia. Antes de gravar, cada data aparece numa faixa por mês: a que cabe é um número quieto, a do feriado ou do horário cheio chama e se troca ali mesmo pelos livres mais perto, uma por uma. Mudar ou cancelar vale só para este, daqui em diante ou para todos, com a mesma prévia. No último da série, um toque continua.
+- **Encaixe:** o dia numa linha, com quem espera a mais e quantos minutos, e os três pontos em que pesa menos. A gerência diz em Salas quantos encaixes por dia cada um recebe; acima disso, só ela põe.
+- **Com quem se fala:** ao escolher a pessoa em Marcar, aparece se ela já tem horário, a última visita e as faltas do ano. São fatos para ajudar: nada barra. O horário que ela já tem pode vir para o novo lugar num toque.
+- **Quem faltou:** a Silvea oferece três horários parecidos com o de costume e a mensagem pronta, sem cobrança.
+- **Confirmação com memória:** uma fila só, igual em todos os computadores, com quem pediu, quando e por onde. Quem não quer mensagem só recebe ligação, e o servidor recusa. Passou da hora limite, a pessoa sobe na fila e alguém decide: nada sai da agenda sozinho.
+- **A vaga que não se perde:** quem desmarca ou muda de dia deixa uma vaga à vista de toda a equipe até alguém preencher, fechar ou a hora passar. Ela tem dono, prazo de resposta e recusa. A espera guarda dias, parte do dia e com quanto aviso a pessoa vem, e quem serve aparece primeiro.
+- **Onde vaza:** a semana por hora, com o tempo vazio, a falta, o que desmarcou em cima da hora e o atraso. Tocar numa hora mostra a conta e quem da espera pode vir na próxima vez em que ela estiver livre. Em reais, só para quem vê dinheiro, e o vazio é uma estimativa pelo que a hora atendida rendeu.
+
 ## Régua de recursos
 
 O cliente escolheu o salte.app como referência de recurso e acabamento. Lido no site deles em 22/12/2026. A estrutura da UI segue a deles; cor, texto e marca são nossos, e nenhum arquivo ou imagem de lá entra aqui.
 
 | Lá existe | Aqui | Onde queremos passar na frente |
 |---|---|---|
-| Agenda, confirmação, espera por vaga | pronto | desfazer completo, encaixe que diz quanto atrasa os outros |
+| Agenda, confirmação, espera por vaga | pronto | desfazer completo, encaixe que diz quanto atrasa os outros, vaga com dono e prazo |
 | Painel de chamadas, recepção | em construção (agenda) | chega pelo celular, sem totem |
 | Caixa, cobrança, boleto, Pix, nota, repasse | caixa e repasse prontos, nota na 0034 | conta do repasse aberta linha a linha, mês reaberto com registro |
 | Prontuário, consulta transcrita, hipóteses durante a consulta | corpo e arcada em 3D prontos, consulta falada na 0037 | a frase vira ação na margem, e a pessoa vê de onde saiu cada linha |

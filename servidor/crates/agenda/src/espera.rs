@@ -24,6 +24,12 @@ pub struct Espera {
     profissional_id: Option<Uuid>,
     tipo_id: Uuid,
     preferencia: Option<String>,
+    /// 0 domingo a 6 sábado. Sem lista, qualquer dia.
+    dias: Option<Vec<i16>>,
+    /// `manha`, `tarde`, `noite`. Sem lista, qualquer hora.
+    periodos: Option<Vec<String>>,
+    /// Com quantos minutos de aviso a pessoa consegue vir.
+    aviso_min: Option<i32>,
     criado_em: Hora,
     versao: i32,
 }
@@ -36,7 +42,7 @@ pub struct Pagina {
 macro_rules! colunas {
     () => {
         "e.id, e.paciente_id, coalesce(p.nome_social, p.nome) as paciente_nome, e.profissional_id, e.tipo_id, \
-         e.preferencia, e.criado_em, e.versao"
+         e.preferencia, e.dias, e.periodos, e.aviso_min, e.criado_em, e.versao"
     };
 }
 
@@ -71,6 +77,37 @@ pub struct Entrar {
     profissional_id: Option<Uuid>,
     tipo_id: Uuid,
     preferencia: Option<String>,
+    dias: Option<Vec<i16>>,
+    periodos: Option<Vec<String>>,
+    aviso_min: Option<i32>,
+}
+
+/// Os dias da semana e as partes do dia, prontos para o banco. Nulo é sem preferência.
+type DiasEPeriodos = (Option<Vec<i16>>, Option<Vec<String>>);
+
+/// Lista vazia ou cheia é o mesmo que não ter preferência.
+fn confere(
+    dias: Option<Vec<i16>>,
+    periodos: Option<Vec<String>>,
+    aviso: Option<i32>,
+) -> Resposta<DiasEPeriodos> {
+    let ruim = || Erro::invalido("quando_invalido", "Confira os dias, o período e o aviso.");
+    let mut dias = dias.unwrap_or_default();
+    let mut periodos = periodos.unwrap_or_default();
+    dias.sort_unstable();
+    dias.dedup();
+    periodos.sort_unstable();
+    periodos.dedup();
+    if dias.iter().any(|d| !(0..=6).contains(d))
+        || periodos.iter().any(|p| !["manha", "tarde", "noite"].contains(&p.as_str()))
+        || aviso.is_some_and(|a| !(0..=20160).contains(&a))
+    {
+        return Err(ruim());
+    }
+    Ok((
+        Some(dias).filter(|d| !d.is_empty() && d.len() < 7),
+        Some(periodos).filter(|p| !p.is_empty() && p.len() < 3),
+    ))
 }
 
 pub async fn entra(
@@ -81,10 +118,11 @@ pub async fn entra(
     s.exige(Permissao::EditarAgenda)?;
     let id = n.id.unwrap_or_else(novo_id);
     let preferencia = texto(n.preferencia, 200, "Preferência")?;
+    let (dias, periodos) = confere(n.dias, n.periodos, n.aviso_min)?;
     let mut tx = app.tx(&s).await?;
     let nova = sqlx::query_as::<_, Espera>(concat!(
-        "with e as (insert into espera (clinica_id, id, paciente_id, profissional_id, tipo_id, preferencia) \
-                    values ($1, $2, $3, $4, $5, $6) on conflict (clinica_id, id) do nothing returning *) \
+        "with e as (insert into espera (clinica_id, id, paciente_id, profissional_id, tipo_id, preferencia, dias, periodos, aviso_min) \
+                    values ($1, $2, $3, $4, $5, $6, $7, $8, $9) on conflict (clinica_id, id) do nothing returning *) \
          select ",
         colunas!(),
         " from e join pacientes p on p.clinica_id = e.clinica_id and p.id = e.paciente_id"
@@ -95,6 +133,9 @@ pub async fn entra(
     .bind(n.profissional_id)
     .bind(n.tipo_id)
     .bind(preferencia)
+    .bind(dias)
+    .bind(periodos)
+    .bind(n.aviso_min)
     .fetch_optional(&mut *tx)
     .await
     .map_err(|e| traduz(e.into()))?;
@@ -133,4 +174,63 @@ pub async fn sai(State(app): State<App>, Quem(s): Quem, Caminho(id): Caminho<Uui
     registra_e_avisa(&mut tx, &s, m).await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+pub struct Mudar {
+    versao: i32,
+    profissional_id: Option<Uuid>,
+    preferencia: Option<String>,
+    dias: Option<Vec<i16>>,
+    periodos: Option<Vec<String>>,
+    aviso_min: Option<i32>,
+}
+
+/// Quando a pessoa pode e com quem. Vai tudo junto: o que não veio fica sem preferência.
+pub async fn muda(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Caminho(id): Caminho<Uuid>,
+    Corpo(m): Corpo<Mudar>,
+) -> Resposta<Json<Espera>> {
+    s.exige(Permissao::EditarAgenda)?;
+    let preferencia = texto(m.preferencia, 200, "Preferência")?;
+    let (dias, periodos) = confere(m.dias, m.periodos, m.aviso_min)?;
+    let mut tx = app.tx(&s).await?;
+    let e = sqlx::query_as::<_, Espera>(concat!(
+        "with e as (update espera a set profissional_id = $3, preferencia = $4, dias = $5, periodos = $6, aviso_min = $7, \
+                      versao = a.versao + 1 \
+                    where a.id = $1 and a.versao = $2 and a.situacao = 'esperando' returning *) select ",
+        colunas!(),
+        " from e join pacientes p on p.clinica_id = e.clinica_id and p.id = e.paciente_id"
+    ))
+    .bind(id)
+    .bind(m.versao)
+    .bind(m.profissional_id)
+    .bind(preferencia)
+    .bind(dias)
+    .bind(periodos)
+    .bind(m.aviso_min)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|e| traduz(e.into()))?;
+    let Some(e) = e else {
+        let espera: Option<bool> =
+            sqlx::query_scalar("select situacao = 'esperando' from espera where id = $1")
+                .bind(id)
+                .fetch_optional(&mut *tx)
+                .await?;
+        return Err(if espera == Some(true) { Erro::VersaoAntiga } else { Erro::NaoEncontrado });
+    };
+    let m = Mudanca {
+        acao: "mudou_a_espera",
+        alvo: "espera",
+        id,
+        versao: e.versao,
+        detalhe: json!({ "dias": e.dias, "periodos": e.periodos, "aviso_min": e.aviso_min }),
+        avisa: true,
+    };
+    registra_e_avisa(&mut tx, &s, m).await?;
+    tx.commit().await?;
+    Ok(Json(e))
 }

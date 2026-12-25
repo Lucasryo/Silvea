@@ -75,10 +75,13 @@ const FALTA: &str = alvos!(
      where c.situacao = 'faltou' and c.inicio >= $1 and c.inicio < $2 and $4::text is not null"
 );
 
-/// Cada pessoa da espera tem o seu passo: a segunda só é chamada quando a primeira teve tempo de responder.
+/// Cada pessoa da espera tem o seu passo: a segunda só é chamada quando a primeira teve tempo de responder. Só entra quem
+/// disse que pode naquele dia e hora, e a rotina sai de cena quando alguém da equipe pega, fecha ou chama para a vaga.
 const VAGA: &str = alvos!(
     "select s.id::text || '/' || e.id as chave, s.id as sobre, e.paciente_id, s.profissional_id, s.quando as ancora, \
-        s.quando as nasceu, least(o.em, e.saiu) as parou_em, 'ocupado' as parou_por, s.inicio - interval '1 hour' as prazo, \
+        s.quando as nasceu, least(o.em, e.saiu, g.em) as parou_em, \
+        case when g.em < coalesce(least(o.em, e.saiu), 'infinity') then 'com_gente' else 'ocupado' end as parou_por, \
+        s.inicio - interval '1 hour' as prazo, \
         (e.n - 1)::smallint as so_passo, case when o.em is not null then 'ocupado' end as fim, \
         jsonb_build_object('inicio', s.inicio, 'tipo', y.nome) as campos \
      from (select h.quando, c.id, c.inicio, c.fim, c.profissional_id, c.tipo_id, c.paciente_id from auditoria h \
@@ -88,11 +91,18 @@ const VAGA: &str = alvos!(
      left join lateral (select min(greatest(n.criado_em, s.quando)) as em from compromissos n \
          where n.profissional_id = s.profissional_id and n.situacao <> 'cancelado' and n.inicio < s.fim and n.fim > s.inicio \
            and n.inicio > s.inicio - interval '12 hours') o on true \
+     left join lateral (select min(h.quando) as em from vagas_abertas v join auditoria h on h.alvo_id = v.id and h.alvo = 'vaga' \
+         and h.acao in ('pegou', 'fechou', 'chamou') and h.quando >= s.quando \
+         where v.profissional_id = s.profissional_id and v.inicio = s.inicio) g on true \
      cross join lateral (select w.*, row_number() over (order by w.criado_em, w.id) as n from ( \
          select e.id, e.paciente_id, e.criado_em, case when e.situacao <> 'esperando' then coalesce((select min(h.quando) from auditoria h \
              where h.alvo_id = e.id and h.acao = 'saiu_da_espera'), e.criado_em) end as saiu \
          from espera e where e.criado_em < s.quando and e.tipo_id = s.tipo_id and e.paciente_id <> s.paciente_id \
-           and (e.profissional_id is null or e.profissional_id = s.profissional_id)) w \
+           and (e.profissional_id is null or e.profissional_id = s.profissional_id) \
+           and (e.dias is null or extract(dow from s.inicio at time zone $4)::smallint = any(e.dias)) \
+           and (e.periodos is null or case when extract(hour from s.inicio at time zone $4) < 12 then 'manha' \
+                  when extract(hour from s.inicio at time zone $4) < 18 then 'tarde' else 'noite' end = any(e.periodos)) \
+           and s.inicio >= s.quando + make_interval(mins => coalesce(e.aviso_min, 0))) w \
          where w.saiu is null or w.saiu > s.quando order by w.criado_em, w.id limit 5) e \
      where $4::text is not null"
 );

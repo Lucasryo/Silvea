@@ -1,22 +1,21 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import Agora from '../agenda/Agora.svelte';
   import Cartoes from '../agenda/Cartoes.svelte';
   import { agenda, type Lugar } from '../agenda/estado.svelte';
   import Grade from '../agenda/Grade.svelte';
   import { foraDoExpediente, primeiroLivre } from '../agenda/grade';
   import PopCalendario from '../agenda/PopCalendario.svelte';
-  import PopCompromisso from '../agenda/PopCompromisso.svelte';
-  import PopEspera from '../agenda/PopEspera.svelte';
   import PopVer from '../agenda/PopVer.svelte';
   import { pega } from '../agenda/mao';
-  import PopMarcar, { type Rascunho } from '../agenda/PopMarcar.svelte';
+  import type { Conta } from '../agenda/Encaixe.svelte';
+  import type { Rascunho } from '../agenda/PopMarcar.svelte';
   import { visao, type Coluna } from '../agenda/visao.svelte';
   import { avisos } from '../nucleo/avisos.svelte';
   import { pedidos, type FecharPedido } from '../nucleo/pedidos.svelte';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
-  import { alta, diaDaSemana, hora, horaDe, instante, MESES, partes, SEMANA } from '../nucleo/tempo';
+  import { alta, diaDaSemana, horaDe, instante, MESES, partes, SEMANA } from '../nucleo/tempo';
   import type { Bloqueio, Compromisso, Espera, Id, Situacao } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
@@ -36,7 +35,7 @@
   type Aberto =
     | { q: 'comp'; id: Id; de: Origem }
     | { q: 'marcar'; r: Rascunho; de?: Origem | undefined }
-    | { q: 'dia' | 'linha' | 'ver' | 'telas'; de: Origem }
+    | { q: 'dia' | 'linha' | 'ver' | 'telas' | 'vaza'; de: Origem }
     | { q: 'fechar'; de: Origem; inicial?: FecharPedido }
     | { q: 'papel'; de?: Origem }
     | { q: 'espera'; de: Origem; cabe: { nome: string; ids: Id[]; marca: (e: Espera) => void } | null }
@@ -44,14 +43,24 @@
     | { q: 'bloqueio'; b: Bloqueio; de: Origem }
     | { q: 'encaixe'; c: Compromisso; l: Lugar; choca: Compromisso; de: Origem }
     | { q: 'celular'; c: Compromisso; de: Origem }
+    | { q: 'serie'; c: Compromisso; l: Lugar; choca: Compromisso | null; de: Origem }
     | { q: 'fora'; c: Compromisso; l: Lugar; porque: string; de: Origem };
   let pop = $state.raw<Aberto | null>(null);
+  let conta = $state<Conta>({ pode: true, acima: false });
   let sombra = $state<{ chave: string; de: number; ate: number } | null>(null);
   /** Quem está sendo posto num horário novo: um compromisso que muda ou alguém da espera. */
   let pondo = $state.raw<{ nome: string; dur: number; id: Id | null; prof?: Id | null; espera?: Espera; paciente?: { id: Id; nome: string }; tipo_id?: Id | undefined } | null>(null);
   const trazido = pega();
   if (trazido && sessao.pode('EditarAgenda')) pondo = { nome: trazido.nome, dur: 30, id: null, paciente: trazido };
   const fecha = (): void => void (pop = null);
+  // As janelas de todo dia vêm logo depois da grade: a agenda aparece antes, e o primeiro toque não espera.
+  const abrir = () => import('../agenda/PopCompromisso.svelte');
+  const marcar = () => import('../agenda/PopMarcar.svelte');
+  const esperar = () => import('../agenda/PopEspera.svelte');
+  onMount(() => {
+    const t = setTimeout(() => void Promise.allSettled([abrir(), marcar(), esperar()]), 400);
+    return () => clearTimeout(t);
+  });
 
   function muda(id: Id): void {
     const c = agenda.comps.get(id);
@@ -81,7 +90,8 @@
     return foraDoExpediente(abertas, { de: min, ate: min + (Date.parse(c.fim) - Date.parse(c.inicio)) / 60_000 }, `${s === 0 || s === 6 ? 'no' : 'na'} ${SEMANA[s]}`);
   }
   /** Muda direto quando cabe no expediente; fora dele, pergunta antes. */
-  function leva(c: Compromisso, l: Lugar, de: Origem): void {
+  function leva(c: Compromisso, l: Lugar, de: Origem, so = false): void {
+    if (c.serie_id && !so) return void (pop = { q: 'serie', c, l, choca: null, de });
     const porque = fora(c, l);
     if (porque) pop = { q: 'fora', c, l, porque, de };
     else void agenda.move(c.id, l);
@@ -100,7 +110,8 @@
   }
   function solta(c: Compromisso, l: Lugar, choca: Compromisso | null, de: Origem): void {
     if (c.inicio === l.inicio && c.profissional_id === l.profissional_id && c.sala_id === l.sala_id) return;
-    if (choca) pop = { q: 'encaixe', c, l, choca, de };
+    if (c.serie_id) pop = { q: 'serie', c, l, choca, de };
+    else if (choca) pop = { q: 'encaixe', c, l, choca, de };
     else leva(c, l, de);
   }
   // Outra tela pediu para marcar.
@@ -113,7 +124,7 @@
       if (m.vaga) {
         const { dia, min } = partes(m.vaga.inicio, sessao.fuso);
         visao.vai(dia);
-        pop = { q: 'marcar', r: { paciente: m.paciente, profissional_id: m.vaga.profissional_id, dia, min, tipo_id: m.tipo_id } };
+        pop = { q: 'marcar', r: { paciente: m.paciente, profissional_id: m.vaga.profissional_id, dia, min, tipo_id: m.tipo_id, espera_id: m.espera_id ?? null, repete: m.repete } };
       } else novo(undefined, m.paciente, m.tipo_id);
     });
   });
@@ -235,21 +246,26 @@
   </div>
 {/if}
 
-{#if pop?.q === 'comp'}
+{#if pop?.q === 'lista' && pop.passo?.[0] === 'confirmado'}
+  {const de = $derived(pop.de)}
+  {#await import('../agenda/PopConfirma.svelte') then { default: PopConfirma }}<PopConfirma {de} dia={visao.dia} onfecha={fecha} onabre={(c) => (pop = { q: 'comp', id: c.id, de })} />{/await}
+{:else if pop?.q === 'comp'}
   {const p = $derived(pop)}
-  {#key p}<PopCompromisso id={p.id} de={p.de} onfecha={fecha} onmuda={muda} oncelular={(c) => (pop = { q: 'celular', c, de: p.de })} />{/key}
+  {#key p}{#await abrir() then { default: PopCompromisso }}<PopCompromisso id={p.id} de={p.de} onfecha={fecha} onmuda={muda} oncelular={(c) => (pop = { q: 'celular', c, de: p.de })} />{/await}{/key}
 {:else if pop?.q === 'marcar'}
-  {#key pop}<PopMarcar r={pop.r} de={pop.de} onfecha={fecha} onsombra={(s) => (sombra = s)} />{/key}
+  {const p = $derived(pop)}
+  {#key p}{#await marcar() then { default: PopMarcar }}<PopMarcar r={p.r} de={p.de} onfecha={fecha} onsombra={(s) => (sombra = s)} />{/await}{/key}
 {:else if pop?.q === 'dia'}
   <PopCalendario dia={visao.dia} de={pop.de} onfecha={fecha} onescolhe={(d) => visao.vai(d)} />
 {:else if pop?.q === 'ver'}
   <PopVer
     de={pop.de}
     onfecha={() => pop?.q === 'ver' && fecha()}
-    acoes={[...(edita ? [{ nome: 'Quem está na linha?', faz: (de: Origem) => (pop = { q: 'linha', de }) }, { nome: 'Fechar horário', faz: (de: Origem) => (pop = { q: 'fechar', de }) }] as const : []), { nome: 'Imprimir a agenda', faz: (de) => (pop = { q: 'papel', de }) }, ...(sessao.pode('MovimentarFila') ? [{ nome: 'Tela da sala', faz: (de: Origem) => (pop = { q: 'telas', de }) }] : [])]}
+    acoes={[...(edita ? [{ nome: 'Quem está na linha?', faz: (de: Origem) => (pop = { q: 'linha', de }) }, { nome: 'Fechar horário', faz: (de: Origem) => (pop = { q: 'fechar', de }) }] as const : []), ...(edita || sessao.pode('VerIndicadores') ? [{ nome: 'Onde a agenda vaza', faz: (de: Origem) => (pop = { q: 'vaza', de }) }] : []), { nome: 'Imprimir a agenda', faz: (de) => (pop = { q: 'papel', de }) }, ...(sessao.pode('MovimentarFila') ? [{ nome: 'Tela da sala', faz: (de: Origem) => (pop = { q: 'telas', de }) }] : [])]}
   />
 {:else if pop?.q === 'espera'}
-  <PopEspera de={pop.de} cabe={pop.cabe} onfecha={fecha} onacha={acha} />
+  {const p = $derived(pop)}
+  {#await esperar() then { default: PopEspera }}<PopEspera de={p.de} cabe={p.cabe} onfecha={fecha} onacha={acha} />{/await}
 {:else if pop?.q === 'linha'}
   {#await import('../agenda/PopLinha.svelte') then { default: PopLinha }}<PopLinha de={pop.de} onfecha={fecha} onmarca={(x) => novo(undefined, x)} onmuda={muda} />{/await}
 {:else if pop?.q === 'fechar'}
@@ -257,6 +273,9 @@
 {:else if pop?.q === 'telas'}
   {const de = $derived(pop.de)}
   {#await import('../sala/PopTelas.svelte') then { default: PopTelas }}<PopTelas {de} onfecha={fecha} />{/await}
+{:else if pop?.q === 'vaza'}
+  {const de = $derived(pop.de)}
+  {#await import('../agenda/PopVaza.svelte') then { default: PopVaza }}<PopVaza {de} onfecha={fecha} />{/await}
 {:else if pop?.q === 'papel'}
   {const de = $derived(pop.de)}
   {#await import('../agenda/PopPapel.svelte') then { default: PopPapel }}<PopPapel {de} onfecha={fecha} />{/await}
@@ -270,16 +289,20 @@
   </Pop>
 {:else if pop?.q === 'encaixe'}
   {const p = $derived(pop)}
-  <Pop titulo="Já tem alguém às {horaDe(p.l.inicio, sessao.fuso)}" sub="{p.choca.paciente.nome}, {horaDe(p.choca.inicio, sessao.fuso)} às {horaDe(p.choca.fim, sessao.fuso)}." de={p.de} largura={360} onfecha={fecha}>
+  <Pop titulo="Já tem alguém às {horaDe(p.choca.inicio, sessao.fuso)}" sub="{p.choca.paciente.nome}, {horaDe(p.choca.inicio, sessao.fuso)} às {horaDe(p.choca.fim, sessao.fuso)}." de={p.de} largura={360} onfecha={fecha}>
     {#snippet children(f)}
       <div class="pilha">
         {#if fora(p.c, p.l)}<p class="aviso"><span><b>{agenda.prof(p.l.profissional_id)?.curto}, fora do expediente.</b> {fora(p.c, p.l)}</span></p>{/if}
         <p>Quer pôr {p.c.paciente.nome} como encaixe? Os dois ficam lado a lado.</p>
-        <button class="bt tinta todo" data-foco onclick={() => { f(); void agenda.move(p.c.id, { ...p.l, encaixe: true }); }}>Encaixar às {hora(Math.round((Date.parse(p.l.inicio) - Date.parse(instante(visao.dia, 0, sessao.fuso))) / 60_000) % 1440)}</button>
+        {#if sessao.tem('encaixe_certo')}{const q = $derived(partes(p.l.inicio, sessao.fuso))}{#await import('../agenda/Encaixe.svelte') then { default: Encaixe }}<Encaixe prof={p.l.profissional_id} tipo={p.c.tipo_id} dur={(Date.parse(p.c.fim) - Date.parse(p.c.inicio)) / 60_000} dia={q.dia} min={q.min} sem={p.c.id} onmin={(m) => (pop = { ...p, l: { ...p.l, inicio: instante(q.dia, m, sessao.fuso) } })} onconta={(x) => (conta = x)} />{/await}{/if}
+        <button class="bt tinta todo" data-foco disabled={sessao.tem('encaixe_certo') && !conta.pode} onclick={() => { f(); void agenda.move(p.c.id, { ...p.l, encaixe: true, ...(conta.acima && { acima_do_teto: true }) }); }}>Encaixar às {horaDe(p.l.inicio, sessao.fuso)}</button>
         <button class="bt todo" onclick={f}>Deixar onde estava</button>
       </div>
     {/snippet}
   </Pop>
+{:else if pop?.q === 'serie'}
+  {const p = $derived(pop)}
+  {#await import('../agenda/PopSerie.svelte') then { default: PopSerie }}<PopSerie c={p.c} l={p.l} choca={p.choca} de={p.de} onfecha={fecha} onso={(c, l, choca, de) => (choca ? (pop = { q: 'encaixe', c, l, choca, de }) : leva(c, l, de, true))} />{/await}
 {:else if pop?.q === 'fora'}
   {const p = $derived(pop)}
   {const nome = $derived(agenda.prof(p.l.profissional_id)?.curto ?? 'Quem atende')}

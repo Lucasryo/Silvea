@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arredonda, buracos, cruza, fechados, foraDoExpediente, livres, primeiroLivre, raias, regua } from './grade';
+import { arredonda, buracos, cruza, fechados, foraDoExpediente, livres, naRegua, primeiroLivre, raias, regua } from './grade';
 
 describe('raias', () => {
   it('sozinho usa a largura toda', () => {
@@ -16,6 +16,19 @@ describe('raias', () => {
     expect(r.get('b')).toEqual({ raia: 1, de: 2 });
     expect(r.get('c')).toEqual({ raia: 1, de: 2 });
     expect(r.get('d')).toEqual({ raia: 0, de: 1 });
+  });
+});
+
+describe('naRegua', () => {
+  const r = { de: 480, ate: 1080 };
+  it('o feriado de dia inteiro fica do tamanho da grade, nunca fora dela', () => {
+    expect(naRegua({ de: 0, ate: 1440 }, r)).toEqual(r);
+    expect(naRegua({ de: 0, ate: 540 }, r)).toEqual({ de: 480, ate: 540 });
+    expect(naRegua({ de: 600, ate: 660 }, r)).toEqual({ de: 600, ate: 660 });
+  });
+  it('o que está todo fora da régua não se desenha', () => {
+    expect(naRegua({ de: 0, ate: 480 }, r)).toBeNull();
+    expect(naRegua({ de: 1200, ate: 1440 }, r)).toBeNull();
   });
 });
 

@@ -3,7 +3,7 @@ import { sessao } from '../nucleo/sessao.svelte';
 import { alta, diaDaSemana, MESES, partes, segunda, SEMANA, somaDias } from '../nucleo/tempo';
 import type { Bloqueio, Compromisso, Dia, Id } from '../nucleo/tipos';
 import { agenda } from './estado.svelte';
-import { fechados, livres, parado, primeiroLivre, raias, regua, sobe, type Faixa } from './grade';
+import { fechados, livres, naRegua, parado, primeiroLivre, raias, regua, sobe, type Faixa } from './grade';
 
 export interface Coluna {
   chave: string;
@@ -61,7 +61,10 @@ class Visao {
       cartoes: faixas.map((x) => ({ ...x, raia: r.get(x.c.id)!.raia, raiasTotal: r.get(x.c.id)!.de })),
       fechados: [
         ...fechados(abertas, this.regua).map((f) => ({ ...f, sub: '', bloqueio: null })),
-        ...bloq.map((x) => ({ ...x.f, nome: x.b.motivo, sub: 'Horário fechado', bloqueio: x.b })),
+        ...bloq.flatMap((x) => {
+          const f = naRegua(x.f, this.regua);
+          return f ? [{ ...f, nome: x.b.motivo, sub: 'Horário fechado', bloqueio: x.b }] : [];
+        }),
       ],
       livres: vagas,
     };

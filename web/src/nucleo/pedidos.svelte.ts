@@ -9,7 +9,7 @@ export interface ReceitaPedida { paciente: { id: string; nome: string }; atendim
 export interface LancaPedido { tipo: 'entrada' | 'saida'; descricao: string; valor: number | null; vence: string | null; parcelas: number; forma: Forma | null; categoria?: string; paciente?: QuemMarcar | null }
 export interface FecharPedido { dia: string; quem: string; ini: number; fim: number; motivo: string }
 class Pedidos {
-  marcar = $state<{ paciente: QuemMarcar | null; tipo_id?: string; desde?: string; vaga?: { profissional_id: string; inicio: string } } | null>(null);
+  marcar = $state<{ paciente: QuemMarcar | null; tipo_id?: string; desde?: string; vaga?: { profissional_id: string; inicio: string }; /** Quem sai da lista de espera quando marcar. */ espera_id?: string; /** Abre já com a repetição escolhida. */ repete?: boolean } | null>(null);
   /** Um compromisso que vai mudar de horário: a agenda abre já escolhendo o lugar. */
   muda = $state<string | null>(null);
   /** A consulta aberta de quem saiu para a arcada: é o caminho de volta. */

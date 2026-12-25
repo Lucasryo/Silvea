@@ -71,6 +71,8 @@ const AJUSTES: &[Ajuste] = &[
     // Em centésimos de por cento: 1000 é 10%. Quem lê é o orçamento, em financeiro.
     a("desconto_livre", "Desconto que não pede aprovação", Numero { min: 0, max: 10_000, passo: 100, padrao: 1000 }, true),
     a(FALTA_MIN, "Minutos de atraso até sugerir a falta", Numero { min: 5, max: 60, passo: 5, padrao: FALTA_MIN_PADRAO }, true),
+    // Quem lê é a fila de confirmações, em `agenda::confirmacoes`, com o mesmo padrão.
+    a("confirma_ate", "Hora do dia anterior até quando esperar a confirmação", Numero { min: 8, max: 20, passo: 1, padrao: 17 }, true),
     a("parado_min", "Minutos parado até a tela travar", Numero { min: 5, max: 60, passo: 5, padrao: 10 }, true),
     a("papel", "Folha impressa", Opcao { opcoes: &["a4", "a5"], padrao: "a4" }, true),
     // Quem lê estes é `clinico::papel` e `assinatura::dados`, com os mesmos padrões. Zero dia não escreve validade.

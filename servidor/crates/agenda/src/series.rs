@@ -63,10 +63,44 @@ fn traduz_da_serie(e: Erro) -> Erro {
 pub struct Ver {
     profissional_id: Uuid,
     tipo_id: Uuid,
-    inicio: Hora,
-    cada_dias: i32,
-    vezes: i32,
+    inicio: Option<Hora>,
+    cada_dias: Option<i32>,
+    vezes: Option<i32>,
     duracao_min: Option<i32>,
+    /// Os horários já escolhidos, no lugar de começo, distância e vezes: dois dias na semana, uma data trocada.
+    #[serde(default)]
+    inicios: Vec<Hora>,
+    /// Sem ela, a sala fixa de quem atende.
+    #[serde(default, deserialize_with = "veio")]
+    #[allow(clippy::option_option)]
+    sala_id: Option<Option<Uuid>>,
+    equipamento_id: Option<Uuid>,
+    /// Ao mudar uma série, os horários dela que vão andar não contam como ocupados.
+    a_partir: Option<Uuid>,
+}
+
+impl Ver {
+    fn confere(&mut self) -> Resposta<()> {
+        confere_duracao(self.duracao_min)?;
+        let limite = || {
+            Erro::invalido("serie_invalida", "Uma série tem de 2 a 60 horários, com até 180 dias entre eles.")
+        };
+        if self.inicios.is_empty() {
+            let (Some(i), Some(cada), Some(vezes)) = (self.inicio, self.cada_dias, self.vezes) else {
+                return Err(limite());
+            };
+            if !(2..=60).contains(&vezes) || !(1..=180).contains(&cada) {
+                return Err(limite());
+            }
+            return confere_periodo(i, Hora(i.0 + Duration::MINUTE));
+        }
+        self.inicios.sort_unstable();
+        self.inicios.dedup();
+        if self.inicios.len() > MAIOR {
+            return Err(limite());
+        }
+        self.inicios.iter().try_for_each(|i| confere_periodo(*i, Hora(i.0 + Duration::MINUTE)))
+    }
 }
 
 #[derive(FromRow)]
@@ -74,41 +108,39 @@ struct Ponto {
     inicio: OffsetDateTime,
     dia: Dia,
     ocupado: bool,
-    bloqueado: bool,
+    /// O que está escrito no horário fechado: feriado, reunião.
+    fechado: Option<String>,
     fora: bool,
 }
 
 /// Os horários da série antes de marcar, com o porquê de cada um que não cabe e os livres mais perto dele.
-pub async fn ve(State(app): State<App>, Quem(s): Quem, Corpo(v): Corpo<Ver>) -> Resposta<Json<Value>> {
+pub async fn ve(State(app): State<App>, Quem(s): Quem, Corpo(mut v): Corpo<Ver>) -> Resposta<Json<Value>> {
     s.exige(Permissao::EditarAgenda)?;
-    confere_duracao(v.duracao_min)?;
-    if !(2..=60).contains(&v.vezes) || !(1..=180).contains(&v.cada_dias) {
-        return Err(Erro::invalido(
-            "serie_invalida",
-            "Uma série tem de 2 a 60 horários, com até 180 dias entre eles.",
-        ));
-    }
-    confere_periodo(v.inicio, Hora(v.inicio.0 + Duration::MINUTE))?;
+    v.confere()?;
     let mut tx = app.tx(&s).await?;
     let pontos: Vec<Ponto> = sqlx::query_as(
-        "with t as (select coalesce($6, p.duracao_min, t.duracao_min)::int as dura, d.sala_id \
+        "with t as (select coalesce($6, p.duracao_min, t.duracao_min)::int as dura, \
+                           case when $9 then $10 else d.sala_id end as sala_id \
                     from tipos_atendimento t join profissionais d on d.id = $1 and d.ativo \
                     left join profissional_tipos p on p.tipo_id = t.id and p.profissional_id = d.id \
                     where t.id = $2 and t.ativo), \
               x as (select ((($3::timestamptz at time zone $7) + make_interval(days => $4 * g)) at time zone $7) as inicio, \
                            (($3::timestamptz at time zone $7) + make_interval(days => $4 * g)) as aqui, \
-                           t.dura, t.sala_id from t, generate_series(0, $5 - 1) g) \
+                           t.dura, t.sala_id from t, generate_series(0, $5 - 1) g where cardinality($8::timestamptz[]) = 0 \
+                    union all \
+                    select q, q at time zone $7, t.dura, t.sala_id from t, unnest($8::timestamptz[]) q) \
          select x.inicio, x.aqui::date as dia, \
            exists (select 1 from compromissos c where c.inicio > x.inicio - interval '12 hours' \
                      and c.inicio < x.inicio + make_interval(mins => x.dura) and c.fim > x.inicio and not c.encaixe \
-                     and c.situacao not in ('cancelado','faltou') and (c.profissional_id = $1 or c.sala_id = x.sala_id)) as ocupado, \
-           exists (select 1 from bloqueios b where b.fim > x.inicio and b.inicio < x.inicio + make_interval(mins => x.dura) \
+                     and not coalesce(c.serie_id = k.serie_id and c.serie_n >= k.serie_n and c.situacao in ('marcado','confirmado'), false) \
+                     and c.situacao not in ('cancelado','faltou') and (c.profissional_id = $1 or c.sala_id = x.sala_id or c.equipamento_id = $11)) as ocupado, \
+           (select b.motivo from bloqueios b where b.fim > x.inicio and b.inicio < x.inicio + make_interval(mins => x.dura) \
                      and (b.profissional_id = $1 or b.sala_id = x.sala_id \
-                          or (b.profissional_id is null and b.sala_id is null))) as bloqueado, \
+                          or (b.profissional_id is null and b.sala_id is null)) order by b.inicio limit 1) as fechado, \
            not exists (select 1 from expedientes e where e.profissional_id = $1 and e.dia = extract(dow from x.aqui)::int \
                      and make_interval(mins => e.de_min) <= x.aqui - x.aqui::date::timestamp \
                      and make_interval(mins => e.ate_min) >= x.aqui - x.aqui::date::timestamp + make_interval(mins => x.dura)) as fora \
-         from x order by x.inicio",
+         from x left join compromissos k on k.id = $12 and k.serie_id is not null order by x.inicio",
     )
     .bind(v.profissional_id)
     .bind(v.tipo_id)
@@ -117,6 +149,11 @@ pub async fn ve(State(app): State<App>, Quem(s): Quem, Corpo(v): Corpo<Ver>) -> 
     .bind(v.vezes)
     .bind(v.duracao_min)
     .bind(&s.clinica.fuso)
+    .bind(&v.inicios)
+    .bind(v.sala_id.is_some())
+    .bind(v.sala_id.flatten())
+    .bind(v.equipamento_id)
+    .bind(v.a_partir)
     .fetch_all(&mut *tx)
     .await?;
     if pontos.is_empty() {
@@ -126,7 +163,7 @@ pub async fn ve(State(app): State<App>, Quem(s): Quem, Corpo(v): Corpo<Ver>) -> 
     // Poucas buscas, e só para quem precisa: numa série torta de ponta a ponta o começo é errado, não os dias.
     let mut buscas = 0;
     for p in pontos {
-        let porque = if p.bloqueado {
+        let porque = if p.fechado.is_some() {
             Some("bloqueado")
         } else if p.ocupado {
             Some("ocupado")
@@ -146,7 +183,7 @@ pub async fn ve(State(app): State<App>, Quem(s): Quem, Corpo(v): Corpo<Ver>) -> 
             perto = mais_perto(&mut tx, &s.clinica.fuso, quer, 4).await?;
         }
         itens.push(
-            json!({ "inicio": Hora(p.inicio), "livre": porque.is_none(), "por_que": porque, "perto": perto }),
+            json!({ "inicio": Hora(p.inicio), "livre": porque.is_none(), "por_que": porque, "motivo": p.fechado, "perto": perto }),
         );
     }
     tx.commit().await?;
@@ -198,6 +235,10 @@ pub struct Criar {
     nota: Option<String>,
     /// Os horários já conferidos na tela.
     inicios: Vec<Hora>,
+    /// Todas as datas fogem do jeito do tipo.
+    por_video: Option<bool>,
+    /// Quem estava na lista de espera sai dela junto.
+    espera_id: Option<Uuid>,
 }
 
 pub async fn cria(
@@ -240,9 +281,9 @@ pub async fn cria(
     }
     let feitos = sqlx::query(
         "insert into compromissos (clinica_id, id, paciente_id, profissional_id, sala_id, tipo_id, inicio, fim, nota, \
-                                   criado_por, convenio_id, equipamento_id, serie_id, serie_n) \
+                                   criado_por, convenio_id, equipamento_id, serie_id, serie_n, por_video) \
          select $1, x.id, $3, d.id, case when $5 then $6 else d.sala_id end, t.id, x.inicio, \
-                x.inicio + make_interval(mins => coalesce($8, p.duracao_min, t.duracao_min)), $9, $10, $11, $12, $2, x.n \
+                x.inicio + make_interval(mins => coalesce($8, p.duracao_min, t.duracao_min)), $9, $10, $11, $12, $2, x.n, nullif($15, t.por_video) \
          from unnest($13::uuid[], $14::timestamptz[]) with ordinality x(id, inicio, n) \
          join profissionais d on d.id = $4 and d.ativo join tipos_atendimento t on t.id = $7 and t.ativo \
          left join profissional_tipos p on p.profissional_id = d.id and p.tipo_id = t.id order by x.n",
@@ -261,11 +302,26 @@ pub async fn cria(
     .bind(n.equipamento_id)
     .bind(&ids)
     .bind(&n.inicios)
+    .bind(n.por_video)
     .execute(&mut *tx)
     .await
     .map_err(|e| traduz_da_serie(e.into()))?;
     if feitos.rows_affected() == 0 {
         return Err(Erro::NaoEncontrado);
+    }
+    if let Some(espera) = n.espera_id {
+        let saiu = sqlx::query(
+            "update espera set situacao = 'marcado', compromisso_id = $2, versao = versao + 1 \
+             where id = $1 and paciente_id = $3 and situacao = 'esperando'",
+        )
+        .bind(espera)
+        .bind(ids.first())
+        .bind(n.paciente_id)
+        .execute(&mut *tx)
+        .await?;
+        if saiu.rows_affected() == 0 {
+            return Err(Erro::NaoEncontrado);
+        }
     }
     let itens = todos(&mut tx, id).await?;
     fecha(tx, &s, "marcou", id, json!({ "quantos": ids.len(), "profissional_id": n.profissional_id }))
@@ -297,6 +353,15 @@ pub struct Mudar {
     #[allow(clippy::option_option)]
     sala_id: Option<Option<Uuid>>,
     tipo_id: Option<Uuid>,
+    /// Os que não cabem na hora nova e vão para outra, um a um.
+    #[serde(default)]
+    trocas: Vec<Troca>,
+}
+
+#[derive(Deserialize)]
+pub struct Troca {
+    id: Uuid,
+    inicio: Hora,
 }
 
 pub async fn muda(
@@ -311,6 +376,13 @@ pub async fn muda(
     if let Some(i) = m.inicio {
         confere_periodo(i, Hora(i.0 + Duration::MINUTE))?;
     }
+    if m.trocas.len() > MAIOR {
+        return Err(Erro::invalido("serie_invalida", "Uma série tem de 2 a 60 horários."));
+    }
+    for t in &m.trocas {
+        confere_periodo(t.inicio, Hora(t.inicio.0 + Duration::MINUTE))?;
+    }
+    let (troca_ids, troca_horas): (Vec<Uuid>, Vec<Hora>) = m.trocas.iter().map(|t| (t.id, t.inicio)).unzip();
     let mut tx = app.tx(&s).await?;
     // Empurrar uma semana põe cada um no lugar do seguinte por um instante.
     sqlx::query("set constraints sem_choque_profissional, sem_choque_sala, sem_choque_equipamento deferred")
@@ -319,17 +391,19 @@ pub async fn muda(
     let quantos = sqlx::query(
         "with b as (select c.serie_n, case when $4::timestamptz is null then interval '0' \
                       else ($4 at time zone $10) - (c.inicio at time zone $10) end as anda \
-                    from compromissos c where c.id = $2 and c.serie_id = $1 and c.versao = $3) \
+                    from compromissos c where c.id = $2 and c.serie_id = $1 and c.versao = $3), \
+              z as (select c.id, coalesce(t.inicio, ((c.inicio at time zone $10) + b.anda) at time zone $10) as inicio \
+                    from b, compromissos c left join unnest($11::uuid[], $12::timestamptz[]) t(id, inicio) on t.id = c.id \
+                    where c.serie_id = $1 and c.serie_n >= b.serie_n and c.situacao in ('marcado','confirmado')) \
          update compromissos a set \
-             inicio = ((a.inicio at time zone $10) + b.anda) at time zone $10, \
-             fim = (((a.inicio at time zone $10) + b.anda) at time zone $10) \
-                   + coalesce(make_interval(mins => $5), a.fim - a.inicio), \
+             inicio = z.inicio, \
+             fim = z.inicio + coalesce(make_interval(mins => $5), a.fim - a.inicio), \
              profissional_id = coalesce($6, a.profissional_id), \
              sala_id = case when $7 then $8 \
                             when $6 <> a.profissional_id then (select d.sala_id from profissionais d where d.id = $6) \
                             else a.sala_id end, \
              tipo_id = coalesce($9, a.tipo_id), versao = a.versao + 1 \
-         from b where a.serie_id = $1 and a.serie_n >= b.serie_n and a.situacao in ('marcado','confirmado')",
+         from z where a.id = z.id and a.situacao in ('marcado','confirmado')",
     )
     .bind(id)
     .bind(m.a_partir)
@@ -341,6 +415,8 @@ pub async fn muda(
     .bind(m.sala_id.flatten())
     .bind(m.tipo_id)
     .bind(&s.clinica.fuso)
+    .bind(&troca_ids)
+    .bind(&troca_horas)
     .execute(&mut *tx)
     .await
     .map_err(|e| traduz_da_serie(e.into()))?

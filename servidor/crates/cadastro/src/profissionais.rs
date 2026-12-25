@@ -29,7 +29,7 @@ macro_rules! linha {
     ($resto:literal) => {
         concat!(
             "select jsonb_build_object('id', p.id, 'nome', p.nome, 'curto', p.curto, 'conselho', p.conselho, 'sala_id', p.sala_id, \
-               'ordem', p.ordem, 'ativo', p.ativo, 'versao', p.versao, \
+               'ordem', p.ordem, 'ativo', p.ativo, 'versao', p.versao, 'encaixes_dia', p.encaixes_dia, \
                'usuario', (select jsonb_build_object('id', u.id, 'nome', u.nome, 'cargo', u.cargo, 'ativo', u.ativo) from usuarios u \
                            where u.clinica_id = p.clinica_id and u.id = p.usuario_id), \
                'tipos', (select coalesce(jsonb_agg(jsonb_build_object('id', t.tipo_id, 'duracao_min', t.duracao_min) order by t.tipo_id), '[]') \
@@ -334,7 +334,7 @@ pub async fn cria(
 
 /// Campo que veio nulo é diferente de campo que não veio.
 #[expect(clippy::option_option, reason = "são três respostas mesmo: não veio, veio vazio e veio com valor")]
-fn veio<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Option<Uuid>>, D::Error> {
+fn veio<'de, T: Deserialize<'de>, D: Deserializer<'de>>(d: D) -> Result<Option<Option<T>>, D::Error> {
     Option::deserialize(d).map(Some)
 }
 
@@ -353,6 +353,10 @@ pub struct Mudar {
     duracao_min: Option<i16>,
     tipos: Option<Vec<Faz>>,
     expediente: Option<Vec<Turno>>,
+    /// Quantos encaixes por dia ela aceita. Nulo tira o limite.
+    #[serde(default, deserialize_with = "veio")]
+    #[expect(clippy::option_option, reason = "nulo tira o limite")]
+    encaixes_dia: Option<Option<i16>>,
 }
 
 /// Prende a linha e confere a versão.
@@ -381,6 +385,9 @@ pub async fn muda(
     if let Some(e) = &mut m.expediente {
         confere_expediente(e)?;
     }
+    if m.encaixes_dia.flatten().is_some_and(|n| !(0..=50).contains(&n)) {
+        return Err(Erro::invalido("fora_do_limite", "O limite de encaixes vai de 0 a 50 por dia."));
+    }
     let mut tx = app.tx(&s).await?;
     let antes = prende(&mut tx, id, m.versao).await?;
     if let Some(Some(u)) = m.usuario_id
@@ -391,7 +398,7 @@ pub async fn muda(
     sqlx::query(
         "update profissionais set nome = coalesce($2, nome), curto = coalesce($3, curto), ordem = coalesce($4, ordem), \
            usuario_id = case when $5 then $6 else usuario_id end, sala_id = case when $7 then $8 else sala_id end, \
-           versao = versao + 1 where id = $1",
+           encaixes_dia = case when $9 then $10 else encaixes_dia end, versao = versao + 1 where id = $1",
     )
     .bind(id)
     .bind(nome)
@@ -401,6 +408,8 @@ pub async fn muda(
     .bind(m.usuario_id.flatten())
     .bind(m.sala_id.is_some())
     .bind(m.sala_id.flatten())
+    .bind(m.encaixes_dia.is_some())
+    .bind(m.encaixes_dia.flatten())
     .execute(&mut *tx)
     .await
     .map_err(traduz_)?;
@@ -425,10 +434,11 @@ pub async fn muda(
         grava_expediente(&mut tx, &s, id, Some(e)).await?;
     }
     let p = le(&mut tx, id).await?;
-    let campos: Vec<&str> = ["nome", "curto", "ordem", "usuario", "sala_id", "tipos", "expediente"]
-        .into_iter()
-        .filter(|c| antes[c] != p[c])
-        .collect();
+    let campos: Vec<&str> =
+        ["nome", "curto", "ordem", "usuario", "sala_id", "tipos", "expediente", "encaixes_dia"]
+            .into_iter()
+            .filter(|c| antes[c] != p[c])
+            .collect();
     let detalhe = json!({ "campos": campos });
     registra(&mut tx, &s, Mudanca { acao: "mudou", alvo: "profissional", id, detalhe, avisa: None }).await?;
     // O usuário que saiu e o que entrou precisam saber.

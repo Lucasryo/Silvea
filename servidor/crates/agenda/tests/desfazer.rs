@@ -238,6 +238,71 @@ async fn serie_e_troca_voltam_inteiras(dono: PgPool) {
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn serie_com_datas_escolhidas_uma_a_uma(dono: PgPool) {
+    use Cargo::{Enfermagem, Recepcao};
+    let p = palco(dono).await;
+    let casa = &p.b.casas[0];
+    sqlx::query("insert into expedientes (clinica_id, id, profissional_id, dia, de_min, ate_min) select $1, gen_random_uuid(), $2, d, 480, 1080 from generate_series(0, 6) d")
+        .bind(casa.id).bind(casa.profissional).execute(&p.b.dono).await.unwrap();
+    let dia = |n: i64, h: u8| {
+        let d = time::OffsetDateTime::now_utc().date() + time::Duration::days(n);
+        format!("{d}T{h:02}:00:00Z")
+    };
+    // Uma data com gente e outra com a clínica fechada, e o motivo escrito aparece.
+    p.marcado(&dia(9, 14)).await;
+    let fecha =
+        json!({ "inicio": dia(16, 3), "fim": dia(17, 3), "motivo": "Aniversário da cidade", "manter": true });
+    assert_eq!(p.b.pede(0, Recepcao, "POST", "/agenda/bloqueios", Some(fecha)).await.0, StatusCode::CREATED);
+    let quer = json!({ "profissional_id": casa.profissional, "tipo_id": p.tipos[0], "inicios": [dia(2, 14), dia(9, 14), dia(16, 14), dia(23, 14)] });
+    let (st, v) = p.b.pede(0, Recepcao, "POST", "/agenda/series/ver", Some(quer.clone())).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    let porque: Vec<&Value> = v["itens"].as_array().unwrap().iter().map(|i| &i["por_que"]).collect();
+    assert_eq!(porque, [&Value::Null, &json!("ocupado"), &json!("bloqueado"), &Value::Null], "{v}");
+    assert_eq!(v["itens"][2]["motivo"], "Aniversário da cidade");
+    assert_eq!(v["itens"][1]["perto"].as_array().unwrap().len(), 4);
+    assert_eq!(
+        p.b.pede(0, Enfermagem, "POST", "/agenda/series/ver", Some(quer)).await.0,
+        StatusCode::FORBIDDEN
+    );
+    let falta = json!({ "profissional_id": casa.profissional, "tipo_id": p.tipos[0] });
+    let r = p.b.pede(0, Recepcao, "POST", "/agenda/series/ver", Some(falta)).await;
+    assert_eq!(codigo(&r), "serie_invalida");
+
+    // Quem esperava sai da lista junto com a série, e volta para ela se a série se desfaz.
+    let e = json!({ "paciente_id": casa.paciente, "tipo_id": p.tipos[0] });
+    let (_, e) = p.b.pede(0, Recepcao, "POST", "/agenda/espera", Some(e)).await;
+    let nova = com(
+        p.pedido(""),
+        json!({ "id": novo_id(), "espera_id": e["id"], "inicios": [dia(2, 14), dia(9, 15), dia(23, 14)] }),
+    );
+    let (st, r) = p.b.pede(0, Recepcao, "POST", "/agenda/series", Some(nova)).await;
+    assert_eq!(st, StatusCode::CREATED, "{r}");
+    let passo = p.b.passo(0).await;
+    let espera = || p.b.pede(0, Recepcao, "GET", "/agenda/espera", None);
+    assert_eq!(espera().await.1["itens"].as_array().unwrap().len(), 0);
+
+    // Todas passam para as 15h, menos a do meio, que vai para as 16h.
+    let (serie, um, dois) = (r["id"].as_str().unwrap(), &r["itens"][0], &r["itens"][1]);
+    let quer = json!({ "profissional_id": casa.profissional, "tipo_id": p.tipos[0], "a_partir": um["id"], "inicios": [dia(2, 14), dia(9, 14)] });
+    let (_, v) = p.b.pede(0, Recepcao, "POST", "/agenda/series/ver", Some(quer)).await;
+    // O horário da própria série não atrapalha; o de outra pessoa, sim.
+    assert_eq!((&v["itens"][0]["livre"], &v["itens"][1]["livre"]), (&json!(true), &json!(false)));
+    let muda = json!({ "a_partir": um["id"], "versao": 1, "inicio": dia(2, 15), "trocas": [{ "id": dois["id"], "inicio": dia(9, 17) }] });
+    let rota = format!("/agenda/series/{serie}");
+    let (st, m) = p.b.pede(0, Recepcao, "PATCH", &rota, Some(muda.clone())).await;
+    assert_eq!(st, StatusCode::OK, "{m}");
+    let horas: Vec<&str> =
+        m["itens"].as_array().unwrap().iter().map(|i| &i["inicio"].as_str().unwrap()[11..13]).collect();
+    assert_eq!(horas, ["15", "17", "15"], "{m}");
+    assert_eq!(p.b.pede(1, Recepcao, "PATCH", &rota, Some(muda)).await.0, StatusCode::NOT_FOUND);
+
+    let ultimo = p.b.passo(0).await;
+    p.b.volta(0, Recepcao, ultimo, "desfazer").await;
+    p.b.volta(0, Recepcao, passo, "desfazer").await;
+    assert_eq!(espera().await.1["itens"].as_array().unwrap().len(), 1);
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn lugar_ocupado_oferece_os_livres_mais_perto(dono: PgPool) {
     use Cargo::Recepcao;
     let p = palco(dono).await;

@@ -435,6 +435,77 @@ async fn vaga_uma_pessoa_por_vez(dono: PgPool) {
     assert_eq!(conta(&b, PRONTAS).await, 0);
 }
 
+/// Quem disse que não pode naquele dia não é chamado, e quando a recepção pega a vaga a rotina para.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn vaga_respeita_quando_a_pessoa_pode_e_quem_ja_cuida(dono: PgPool) {
+    let b = banca(dono).await;
+    let c = &b.casas[0];
+    let dela = gente(&b, "Quem Desmarcou", Some("5511988880000")).await;
+    let x = marca(&b, dela, AMANHA, "marcado").await;
+    // A vaga é amanhã às 14:00. Os três primeiros não servem: outro dia, outra hora, aviso maior que o tempo que há.
+    let dia: i32 = sqlx::query_scalar("select extract(dow from $1 at time zone 'America/Sao_Paulo')::int")
+        .bind(AMANHA)
+        .fetch_one(&b.dono)
+        .await
+        .unwrap();
+    let espera = [
+        ("Outro Dia", Some((dia + 1) % 7), None, None),
+        ("Só De Manhã", None, Some("manha"), None),
+        ("Avisa Antes", None, None, Some(10_000)),
+        ("Ana Prado", Some(dia), Some("tarde"), Some(60)),
+        ("Beto Reis", None, None, None),
+    ];
+    for (i, (nome, d, periodo, aviso)) in espera.into_iter().enumerate() {
+        let p = gente(&b, nome, Some(&format!("551198888111{i}"))).await;
+        sqlx::query(
+            "insert into espera (clinica_id, id, paciente_id, tipo_id, criado_em, dias, periodos, aviso_min) \
+             values ($1, $2, $3, $1, now() - make_interval(mins => $4), case when $5::int is not null then array[$5]::smallint[] end, \
+                     case when $6::text is not null then array[$6] end, $7)",
+        )
+        .bind(c.id)
+        .bind(novo_id())
+        .bind(p)
+        .bind(100 - i32::try_from(i).unwrap())
+        .bind(d)
+        .bind(periodo)
+        .bind(aviso)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    }
+    liga(&b, "r_vaga", "prepara").await;
+    anota(&b, x, "cancelado", "cancelou", TARDE).await;
+    corre(&b, TARDE + Duration::minutes(6)).await;
+    let nomes = "select string_agg(p.nome, ', ' order by m.criada_em) from mensagens m join pacientes p on p.id = m.paciente_id";
+    let quem = async || -> Option<String> { sqlx::query_scalar(nomes).fetch_one(&b.dono).await.unwrap() };
+    assert_eq!(quem().await.as_deref(), Some("Ana Prado"));
+    // Alguém da recepção pegou a vaga: ninguém mais é chamado pela rotina, e a mensagem parada sai da fila.
+    let vaga = novo_id();
+    sqlx::query(
+        "insert into vagas_abertas (clinica_id, id, profissional_id, inicio, fim, compromisso_id) \
+                 select clinica_id, $2, profissional_id, inicio, fim, id from compromissos where id = $1 \
+                 on conflict on constraint uma_vaga_por_horario do nothing",
+    )
+    .bind(x)
+    .bind(vaga)
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    sqlx::query(
+        "insert into auditoria (clinica_id, id, quando, acao, alvo, alvo_id) \
+                 select clinica_id, $1, $2, 'pegou', 'vaga', id from vagas_abertas where clinica_id = $3",
+    )
+    .bind(novo_id())
+    .bind(TARDE + Duration::minutes(20))
+    .bind(c.id)
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    corre(&b, TARDE + Duration::minutes(70)).await;
+    assert_eq!(quem().await.as_deref(), Some("Ana Prado"));
+    assert_eq!(conta(&b, PRONTAS).await, 0);
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn retorno_resumo_estoque_e_preparo(dono: PgPool) {
     let b = banca(dono).await;

@@ -1,11 +1,9 @@
 <script lang="ts">
   import { onMount, type Component, type ComponentProps } from 'svelte';
   import { agenda } from '../agenda/estado.svelte';
-  import PopCompromisso from '../agenda/PopCompromisso.svelte';
   import { Fonte, vigia } from '../dinheiro/fonte.svelte';
   import type { AvisoMural, Painel } from '../gestao/tipos';
   import Anota from '../interno/Anota.svelte';
-  import PopReceber from '../interno/PopReceber.svelte';
   import { decideIa } from '../ligacoes/decide.svelte';
   import { le, pede } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
@@ -127,10 +125,10 @@
   {#key pop}
     <!-- svelte-ignore state_referenced_locally -->
     {const x = pop}
-    {#if x.q === 'horario'}<PopCompromisso id={x.id} de={x.de} onfecha={() => { some(x); void f.busca(); if (x.volta && !pop) fechar(x.de); }} onmuda={(id) => { pedidos.muda = id; rota.vai('/agenda'); }} oncelular={(c) => (pop = { q: 'celular', c, de: x.de })} />
+    {#if x.q === 'horario'}{#await import('../agenda/PopCompromisso.svelte') then { default: PopCompromisso }}<PopCompromisso id={x.id} de={x.de} onfecha={() => { some(x); void f.busca(); if (x.volta && !pop) fechar(x.de); }} onmuda={(id) => { pedidos.muda = id; rota.vai('/agenda'); }} oncelular={(c) => (pop = { q: 'celular', c, de: x.de })} />{/await}
     {:else if x.q === 'celular'}<PopLink assunto="preconsulta" id={x.c.id} nome={x.c.paciente.nome} de={x.de} onfecha={() => some(x)} />
     {:else if x.q === 'fecha'}{#if Fecha}<Fecha de={x.de} onfecha={() => some(x)} onabre={(c, de) => (pop = { q: 'horario', id: c.id, de, volta: true })} onmensagens={(de) => (pop = { q: 'mensagens', de })} />{/if}
-    {:else if x.q === 'receber'}<PopReceber id={x.id} de={x.de} onfecha={() => some(x)} onpronto={f.busca} />
+    {:else if x.q === 'receber'}{#await import('../interno/PopReceber.svelte') then { default: PopReceber }}<PopReceber id={x.id} de={x.de} onfecha={() => some(x)} onpronto={f.busca} />{/await}
     {:else if x.q === 'pin'}{#await import('../acesso/PopSegredo.svelte') then { default: PopSegredo }}<PopSegredo que="pin" de={x.de} onfecha={() => some(x)} />{/await}
     {:else}{#await import('../interno/PopMensagens.svelte') then { default: PopMensagens }}<PopMensagens de={x.de} onfecha={() => { some(x); void f.busca(); }} />{/await}{/if}
   {/key}

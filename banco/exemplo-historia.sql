@@ -353,6 +353,10 @@ insert into recibo_lancamentos (clinica_id, recibo_id, lancamento_id, valor, val
 select d.clinica_id, r.id, d.id, d.valor, r.cancelado_em is null
 from recibo_de d join recibos r on r.clinica_id = d.clinica_id and r.id in (pg_temp.na_hora(d.confirmado_em + interval '7 minutes' + d.n * interval '1 millisecond', d.id::text), pg_temp.na_hora(d.confirmado_em + interval '1 minute' + d.n * interval '1 millisecond', 'torto/' || d.id));
 
+-- Uns desmarcam dias antes, outros em cima da hora: é o que o mapa de onde a agenda vaza separa.
+update compromissos set cancelado_em = inicio - (array['3 hours', '4 days', '40 minutes', '2 days', '20 hours']::interval[])[1 + abs(hashtext(id::text)) % 5]
+where clinica_id = clinica_atual() and situacao = 'cancelado' and cancelado_em is null and inicio < now();
+
 -- O Histórico de ontem e de hoje: quem marcou, quem recebeu na porta, quem atendeu, quem pegou o dinheiro e deu o recibo.
 insert into auditoria (clinica_id, id, quando, usuario_id, acao, alvo, alvo_id)
 select clinica_atual(), pg_temp.na_hora(quando, acao || alvo_id), quando, quem, acao, alvo, alvo_id

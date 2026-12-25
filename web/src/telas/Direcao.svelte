@@ -5,6 +5,7 @@
   import { Fonte, vigia } from '../dinheiro/fonte.svelte';
   import { mesDe, nomeMes, somaMes } from '../dinheiro/mes';
   import type { Direcao, Mes } from '../dinheiro/tipos';
+  import Vaza from '../agenda/Vaza.svelte';
   import Dias from '../direcao/Dias.svelte';
   import { caiu, contra, decisoes, faltas, insatisfeitos, manchete, porque, temAntes } from '../direcao/leitura';
   import Pede from '../direcao/Pede.svelte';
@@ -119,6 +120,10 @@
           </tbody>
         </table>
       </section>
+      <section class="caixa inteira" aria-labelledby="t-vaza">
+        <h2 id="t-vaza">Onde a agenda vaza</h2>
+        <Vaza {R} />
+      </section>
     </div>
   {:else if f.erro}<Vazio titulo="Não deu para buscar" texto={f.erro}><button class="bt tinta" onclick={f.busca}>Tentar de novo</button></Vazio>
   {:else}<Osso n={1} alto={380} /><Osso n={5} />{/if}
@@ -141,6 +146,9 @@
     grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
     gap: 18px 16px;
     transition: opacity 180ms;
+  }
+  .inteira {
+    grid-column: 1 / -1;
   }
   .pagina > :global(.ossos + .ossos) {
     margin-top: 16px;

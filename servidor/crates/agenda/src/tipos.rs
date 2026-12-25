@@ -172,6 +172,13 @@ pub fn traduz(e: Erro) -> Erro {
             "equipamento_ocupado",
             "O equipamento está em uso neste horário. Escolha outro horário ou outro equipamento.",
         ),
+        Some("teto_de_encaixe") => Erro::conflito(
+            "teto_de_encaixe",
+            "Os encaixes deste dia já chegaram ao limite de quem atende. Escolha outro dia ou fale com a gerência.",
+        ),
+        Some("um_chamado_por_pessoa") => {
+            Erro::conflito("ja_chamado", "Esta pessoa já foi chamada para esta vaga e ainda não respondeu.")
+        }
         Some("motivo_repetido") => Erro::conflito("nome_repetido", "Já existe um com este nome."),
         Some("bloqueado") => {
             Erro::conflito("bloqueado", "Este horário está bloqueado. Escolha outro ou tire o bloqueio.")
@@ -188,6 +195,15 @@ pub fn traduz(e: Erro) -> Erro {
         Some(r) if r.ends_with("_fkey") => Erro::NaoEncontrado,
         _ => e,
     }
+}
+
+/// A gerência pode passar do limite de encaixes que ela mesma definiu, dizendo que é isso que quer.
+pub async fn libera_teto(tx: &mut Tx, s: &Sessao, acima: bool) -> Resposta<()> {
+    if acima {
+        s.exige(nucleo::Permissao::GerenciarEquipe)?;
+        sqlx::query("select set_config('app.acima_do_teto', 'sim', true)").execute(&mut **tx).await?;
+    }
+    Ok(())
 }
 
 /// Tira espaço das pontas, vazio vira nada, e recusa o que passa do limite.

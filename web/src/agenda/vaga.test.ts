@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Compromisso, Espera, Profissional } from '../nucleo/tipos';
-import { convite, pedido, quemCabe, type Vaga } from './vaga';
+import { convite, falaQuando, pedido, quemCabe, recadoDaFalta, tresPerto, type Vaga } from './vaga';
 
 const F = 'America/Sao_Paulo';
 const HOJE = '2026-12-21';
@@ -42,4 +42,30 @@ it('o pedido diz o dia, a hora e quem atende, e leva o endereço no fim', () => 
   const c = { paciente: { nome: 'Rosa Amaral' }, inicio: '2026-12-22T18:00:00Z' } as Compromisso;
   expect(pedido(c, 'Dra. Marina', 'Lumiar', 'https://x/p#1', '2026-12-21', 'America/Sao_Paulo')).toBe('Oi, Rosa! Aqui é da Lumiar. Você tem horário amanhã às 15:00 com Dra. Marina. Você vem? Responda por aqui: https://x/p#1');
   expect(pedido(c, 'Dra. Marina', 'Lumiar', 'https://x/p#1', '2026-12-21', 'America/Sao_Paulo', true)).toContain('É por vídeo, por este mesmo endereço, sem instalar nada. Você pode?');
+});
+
+describe('quando a pessoa da espera pode vir', () => {
+  it('fala os dias na ordem da semana, a parte do dia e o aviso', () => {
+    expect(falaQuando({ dias: [4, 0, 2], periodos: ['tarde'], aviso_min: 120 })).toBe('terça, quinta e domingo, de tarde, com 2 h de aviso');
+    expect(falaQuando({ dias: null, periodos: null, aviso_min: 1440 })).toBe('com 1 dia de aviso');
+    expect(falaQuando({ dias: [], periodos: null, aviso_min: null })).toBe('');
+  });
+  it('quem não pode naquele dia, naquela hora ou com tão pouco aviso vai para depois, com o porquê', () => {
+    const agora = Date.parse('2026-12-21T17:00:00Z');
+    const lista = quemCabe(v, [e('1', 'Só terça', { dias: [2] }), e('2', 'Só de manhã', { periodos: ['manha'] }), e('3', 'Um dia antes', { aviso_min: 1440 }), e('4', 'Serve', { dias: [1], periodos: ['tarde'], aviso_min: 30, criado_em: '2026-12-20T12:00:00Z' })], [], marina, HOJE, F, agora);
+    expect(lista.map((x) => x.paciente.nome)).toEqual(['Serve', 'Só terça', 'Só de manhã', 'Um dia antes']);
+    expect(lista.slice(1).map((x) => x.porque.split('. ')[1])).toEqual(['Prefere outro dia', 'Prefere outra hora', 'Pediu 1 dia de aviso']);
+  });
+});
+
+describe('quem faltou', () => {
+  const x = (inicio: string): { inicio: string } => ({ inicio });
+  it('ganha três dias diferentes, cada um na hora mais parecida com a de antes', () => {
+    const livres = [x('2026-12-22T11:00:00Z'), x('2026-12-22T17:30:00Z'), x('2026-12-23T18:00:00Z'), x('2026-12-24T11:00:00Z'), x('2026-12-28T18:30:00Z')];
+    expect(tresPerto(livres, v.inicio, F).map((y) => y.inicio)).toEqual(['2026-12-22T17:30:00Z', '2026-12-23T18:00:00Z', '2026-12-28T18:30:00Z']);
+  });
+  it('recebe uma mensagem sem cobrança', () => {
+    const m = recadoDaFalta('Rosa Amaral', v.inicio, [x('2026-12-22T18:00:00Z')], 'Dra. Marina', 'Lumiar', HOJE, F);
+    expect(m).toBe('Oi, Rosa! Aqui é da Lumiar. Sentimos sua falta hoje às 15:00. Quer marcar outro horário? Tenho amanhã às 15:00, com Dra. Marina. Fica bom para você?');
+  });
 });

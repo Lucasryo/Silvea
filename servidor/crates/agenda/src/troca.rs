@@ -130,6 +130,8 @@ pub struct Pedido {
     #[serde(with = "time::serde::rfc3339")]
     inicio: OffsetDateTime,
     duracao_min: Option<i32>,
+    /// Quem já está neste dia e vai mudar de lugar: não atrasa a si mesmo.
+    sem: Option<Uuid>,
 }
 
 #[derive(FromRow)]
@@ -161,13 +163,14 @@ pub async fn encaixe(
     let fila: Vec<NaFila> = sqlx::query_as(
         "select c.id, coalesce(p.nome_social, p.nome) as paciente, c.inicio, c.fim \
          from compromissos c join pacientes p on p.id = c.paciente_id \
-         where c.profissional_id = $1 and c.situacao in ('marcado','confirmado','chegou','atendimento') \
+         where c.profissional_id = $1 and c.id is distinct from $4 and c.situacao in ('marcado','confirmado','chegou','atendimento') \
            and c.inicio >= ($2 at time zone $3)::date::timestamp at time zone $3 \
            and c.inicio < (($2 at time zone $3)::date + 1)::timestamp at time zone $3 order by c.inicio, c.id",
     )
     .bind(q.profissional_id)
     .bind(q.inicio)
     .bind(&s.clinica.fuso)
+    .bind(q.sem)
     .fetch_all(&mut *tx)
     .await?;
     let turnos: Vec<Turno> = sqlx::query_as(
@@ -181,6 +184,19 @@ pub async fn encaixe(
     .bind(&s.clinica.fuso)
     .fetch_all(&mut *tx)
     .await?;
+    let (teto, ja): (Option<i16>, i64) = sqlx::query_as(
+        "select p.encaixes_dia, (select count(*) from compromissos c where c.profissional_id = p.id and c.encaixe \
+             and c.situacao not in ('cancelado','faltou') \
+             and c.inicio >= ($2 at time zone $3)::date::timestamp at time zone $3 \
+             and c.inicio < (($2 at time zone $3)::date + 1)::timestamp at time zone $3) \
+         from profissionais p where p.id = $1",
+    )
+    .bind(q.profissional_id)
+    .bind(q.inicio)
+    .bind(&s.clinica.fuso)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(Erro::NaoEncontrado)?;
     tx.commit().await?;
 
     let dura = Duration::minutes(dura.into());
@@ -226,6 +242,8 @@ pub async fn encaixe(
         "espera_min": espera,
         "maior_atraso_min": aqui.iter().max().copied().unwrap_or(0),
         "atrasados": atrasados,
+        "teto": teto,
+        "encaixes": ja,
         "melhores": melhores,
     })))
 }

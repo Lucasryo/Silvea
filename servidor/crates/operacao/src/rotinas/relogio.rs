@@ -219,6 +219,7 @@ fn por_que_parou(por: Option<&str>) -> &'static str {
         "marcou" => "A pessoa marcou antes.",
         "respondeu" => "A pessoa respondeu, e a conversa é com a equipe.",
         "ocupado" => "O horário já foi ocupado.",
+        "com_gente" => "A equipe já está cuidando desta vaga.",
         "fechado" | "recusado" => "O orçamento já teve resposta.",
         _ => "Já tinha se resolvido.",
     }

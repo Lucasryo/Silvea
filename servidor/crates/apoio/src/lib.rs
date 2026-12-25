@@ -172,6 +172,8 @@ impl Banca {
                 "rdo_anotacoes" => "tirada_em is null",
                 "chamadas" => "tirada_em is null",
                 "usuarios" => "ativo",
+                // Nasce do cancelamento e some sozinha quando alguém volta ao lugar: só conta a que alguém pegou ou fechou.
+                "vagas_abertas" => "dono is not null or situacao = 'fechada'",
                 "arcadas" => "dentes <> '{}' or plano <> '[]'",
                 _ => "true",
             };

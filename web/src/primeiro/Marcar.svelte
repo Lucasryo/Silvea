@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { agenda } from '../agenda/estado.svelte';
-  import PopMarcar, { type Rascunho } from '../agenda/PopMarcar.svelte';
+  import type { Rascunho } from '../agenda/PopMarcar.svelte';
   import { busca as q, le, recado } from '../nucleo/api';
   import { liga } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
@@ -55,7 +55,7 @@
     {:else}<p class="nada">Nenhuma vaga nos próximos 14 dias. Confira os dias em que a clínica abre. <a href="/comecar/salas" {@attach liga}>Ver os horários</a></p>{/each}
   {/if}
 {/if}
-{#if pop}<PopMarcar r={pop.r} de={pop.de} onsombra={() => {}} onfecha={() => { pop = null; onfechou(); }} />{/if}
+{#if pop}{const p = $derived(pop)}{#await import('../agenda/PopMarcar.svelte') then { default: PopMarcar }}<PopMarcar r={p.r} de={p.de} onsombra={() => {}} onfecha={() => { pop = null; onfechou(); }} />{/await}{/if}
 
 <style>
   section {

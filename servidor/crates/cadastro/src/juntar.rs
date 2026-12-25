@@ -56,6 +56,7 @@ pub const NOMES: &[(&str, &str, bool)] = &[
     ("opinioes", "Opiniões", false),
     ("orcamentos", "Orçamentos", false),
     ("pacotes", "Pacotes de sessões", false),
+    ("pedidos_confirmacao", "Pedidos de confirmação", false),
     ("pes_achados", "Achados no pé", true),
     ("planos_alimentares", "Planos alimentares", true),
     ("prevencoes", "Prevenções", true),
@@ -70,6 +71,7 @@ pub const NOMES: &[(&str, &str, bool)] = &[
     ("tarefas", "Tarefas", false),
     ("tratamentos", "Tratamentos por sessão", true),
     ("vacinas", "Vacinas", true),
+    ("vaga_chamados", "Chamados para vaga", false),
     ("vig_usos", "Pacotes esterilizados usados", true),
 ];
 
@@ -277,6 +279,10 @@ fn regra(r: &str) -> Erro {
             "mesmo_grupo",
             "As duas fichas estão no mesmo grupo. Tire uma delas do grupo antes.",
         ),
+        "mesma_vaga" => Erro::conflito(
+            "mesma_vaga",
+            "As duas fichas foram chamadas para a mesma vaga da agenda. Anote a resposta de uma delas antes.",
+        ),
         "tutor_diferente" => Erro::conflito(
             "tutor_diferente",
             "As duas fichas têm tutor ou contato diferente. Deixe as duas com o mesmo tutor e junte de novo.",
@@ -307,6 +313,7 @@ fn traduz(e: sqlx::Error) -> Erro {
             | "junto_depois"
             | "dois_planos_alimentares"
             | "mesmo_grupo"
+            | "mesma_vaga"
             | "tutor_diferente"
             | "dois_internados"),
         ) => regra(r),

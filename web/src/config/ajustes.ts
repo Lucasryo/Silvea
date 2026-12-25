@@ -10,6 +10,7 @@ const vias = plural('via', 'vias');
 export const AJUSTES: Record<string, DizAjuste> = {
   desconto_livre: { nome: 'Desconto livre', diz: 'Acima disso, a gerência aprova o orçamento.', valor: (v) => `${(Number(v) / 100).toLocaleString('pt-BR')}%`, busca: 'dinheiro orcamento aprovar aprovacao', grupo: 'Rotina' },
   falta_min: { nome: 'Tempo até sugerir a falta', diz: 'Passou disso sem chegar, a agenda pergunta se a pessoa faltou.', valor: min, busca: 'atraso agenda', grupo: 'Rotina' },
+  confirma_ate: { nome: 'Hora limite da confirmação', diz: 'No dia de trabalho anterior. Quem não respondeu até lá sobe na fila e pede uma decisão.', valor: (v) => `${v}h`, busca: 'confirmar agenda falta mensagem', grupo: 'Rotina' },
   parado_min: { nome: 'Tela travada sozinha', diz: 'Computador parado por esse tempo cobre tudo e pede o PIN de quem estava.', valor: min, busca: 'seguranca bloqueio computador senha', grupo: 'Rotina' },
   papel: { nome: 'Tamanho do papel', get diz() { return `Vale para ${pal.receita ? 'receita, documento' : 'documento'} e recibo.`; }, valor: (v) => String(v).toUpperCase(), busca: 'impressora impressao folha', grupo: 'Rotina' },
   horario_mensagens: { nome: 'Horário das mensagens', diz: 'Fora dele, a mensagem espera.', valor: (v) => (v === '8a18' ? 'Das 8h às 18h' : v === '8a20' ? 'Das 8h às 20h' : String(v)), busca: 'whatsapp celular', grupo: 'Rotina' },
