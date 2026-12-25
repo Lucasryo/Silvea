@@ -480,6 +480,9 @@ async fn vagas_na_hora_da_clinica(dono: PgPool) {
     assert_eq!(vagas("de=2037-03-09&dias=1").await, [segunda[1], segunda[3]]);
     assert_eq!(vagas(&format!("de=2037-03-09&dias=1&profissional_id={}", p.davi)).await.len(), 0);
     assert_eq!(vagas("de=2037-03-01&dias=42").await.len(), 60);
+    // Ano que o banco não soma não vira erro interno.
+    let longe = format!("/agenda/vagas?tipo_id={}&de=9999-12-31", p.tipos[0]);
+    assert_eq!(p.b.pede(0, Cargo::Recepcao, "GET", &longe, None).await.0, StatusCode::UNPROCESSABLE_ENTITY);
     let r =
         p.b.pede(
             0,

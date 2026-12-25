@@ -112,6 +112,9 @@ pub struct Procura {
 /// # Errors
 /// Quando o banco não responde.
 pub async fn procura(tx: &mut Tx, fuso: &str, p: Procura, agora: OffsetDateTime) -> Resposta<Vec<Vaga>> {
+    if !(2000..2200).contains(&p.de.0.year()) {
+        return Err(Erro::invalido("periodo_invalido", "Confira a data."));
+    }
     let turnos: Vec<Turno> = sqlx::query_as(
         "select d.id as profissional_id, d.sala_id, \
                 coalesce($6, pt.duracao_min, t.duracao_min)::int as duracao_min, \
