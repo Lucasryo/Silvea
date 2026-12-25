@@ -34,6 +34,8 @@ export interface Eu {
   areas?: AreaId[];
   /** Sozinha não tem recepção. Quem diz também é o painel. */
   jeito?: Jeito;
+  /** O prazo do teste, só para quem cuida do sistema. Passou do prazo, `dias` fica negativo e nada muda sozinho. */
+  teste?: { ate: Dia; dias: number; perto: boolean; avisada: boolean } | null;
   /** Entrou com a senha que outra pessoa deu: escolhe a própria antes de qualquer tela. */
   senha_provisoria?: boolean;
 }

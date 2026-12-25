@@ -1,0 +1,107 @@
+<script lang="ts">
+  import type { Plano } from '../gestao/tipos';
+  import { ehErro, pede, recado } from '../nucleo/api';
+  import { avisos } from '../nucleo/avisos.svelte';
+  import type { Origem } from '../pecas/lugar';
+  import Pop from '../pecas/Pop.svelte';
+  import { PORTA, type Porta } from './abertura';
+
+  /** A chave da porta: abrir clínica sem convite. Só o dono mexe, e ela nasce fechada. */
+  const { porta, planos, manda, de, onfecha, onmudou }: { porta: Porta; planos: Plano[]; manda: boolean; de: Origem; onfecha: () => void; onmudou: () => void } = $props();
+  // svelte-ignore state_referenced_locally
+  let v = $state({ ...porta });
+  let erro = $state('');
+  let indo = $state(false);
+  const mudou = $derived(JSON.stringify(v) !== JSON.stringify(porta));
+  const endereco = `abrir.${location.host.replace(/^painel\./, '')}`;
+  async function guarda(fecha: () => void): Promise<void> {
+    indo = true;
+    erro = '';
+    try {
+      await pede('PUT', '/plataforma/abertura/porta', v);
+      const antes = porta;
+      avisos.mostra(v.porta === 'fechada' ? 'Porta fechada. Só entra quem tem convite.' : v.porta === 'fila' ? `Quem abrir ${endereco} pode pedir para entrar.` : `Quem abrir ${endereco} cria a clínica na hora.`, () => void pede('PUT', '/plataforma/abertura/porta', { ...antes, versao: antes.versao + 1 }).then(onmudou, (e) => avisos.ruim(recado(e))));
+      onmudou();
+      fecha();
+    } catch (e) {
+      erro = recado(e);
+      if (ehErro(e, 'versao_antiga')) onmudou();
+    }
+    indo = false;
+  }
+</script>
+
+<Pop titulo="Abrir sem convite" sub="Vale para {endereco}. O site não ganha botão nenhum." {de} largura={420} {onfecha}>
+  {#snippet children(fecha)}
+    <div class="pilha">
+      <div class="modos" role="radiogroup" aria-label="A porta">{#each ['fechada', 'fila', 'aberta'] as const as p (p)}<button role="radio" aria-checked={v.porta === p} disabled={!manda} data-foco={v.porta === p || undefined} onclick={() => (v.porta = p)}><i></i><span><b>{PORTA[p].t}</b><small>{PORTA[p].faz}</small></span></button>{/each}</div>
+      {#if v.porta !== 'fechada'}
+        <div class="dois surge">
+          <label class="campo"><span>Plano</span><select class="entrada" disabled={!manda} bind:value={v.plano}>{#each planos as p (p.id)}<option value={p.id}>{p.nome}</option>{/each}</select></label>
+          <label class="campo"><span>Dias de teste</span><input class="entrada" type="number" min="1" max="90" disabled={!manda} bind:value={v.teste_dias} /></label>
+          {#if v.porta === 'aberta'}<label class="campo"><span>Clínicas por dia, no máximo</span><input class="entrada" type="number" min="1" max="500" disabled={!manda} bind:value={v.por_dia} /></label>{/if}
+        </div>
+      {/if}
+      {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
+      {#if manda}<button class="bt tinta todo" disabled={indo || !mudou} onclick={() => guarda(fecha)}>{v.porta === 'fechada' ? 'Fechar a porta' : v.porta === 'fila' ? 'Receber pedidos' : 'Abrir a porta'}</button>
+      {:else}<p class="apoio">Só quem é dono mexe na porta.</p>{/if}
+    </div>
+  {/snippet}
+</Pop>
+
+<style>
+  .modos {
+    border: 1px solid var(--linha);
+    border-radius: var(--r-g);
+    overflow: hidden;
+  }
+  .modos button {
+    display: flex;
+    gap: 12px;
+    width: 100%;
+    padding: 11px 14px;
+    text-align: left;
+  }
+  .modos button + button {
+    border-top: 1px solid var(--linha);
+  }
+  .modos button:hover:not(:disabled) {
+    background: var(--nevoa);
+  }
+  .modos button:focus-visible {
+    outline-offset: -2px;
+  }
+  .modos [aria-checked='true'] {
+    background: var(--suave);
+  }
+  i {
+    width: 17px;
+    height: 17px;
+    margin-top: 2px;
+    flex: none;
+    border: 1.5px solid var(--tinta-3);
+    border-radius: 50%;
+    background: #fff;
+    transition: border 160ms var(--curva);
+  }
+  [aria-checked='true'] i {
+    border: 5.5px solid var(--cor);
+  }
+  b,
+  small {
+    display: block;
+  }
+  b {
+    font-weight: 600;
+  }
+  small {
+    color: var(--tinta-2);
+    font-size: 13px;
+  }
+  .dois {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    align-items: end;
+  }
+</style>

@@ -1,3 +1,5 @@
+/** O prazo do teste, na linha discreta do menu e no aviso do fim. */
+export const dizPrazo = (dias: number): string => (dias < 0 ? 'terminou' : dias === 0 ? 'termina hoje' : `termina em ${plural(dias, 'dia', 'dias')}`);
 export const semAcento = (t: string): string => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
 const TITULO = /^(dra?\.|enf\.|prof\.|profa\.)\s+/i;

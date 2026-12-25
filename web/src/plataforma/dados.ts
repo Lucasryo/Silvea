@@ -62,6 +62,8 @@ export type Vai = (m: Mudanca, texto: string, volta: Mudanca) => Promise<boolean
 export const muda = (c: ClinicaDaPlataforma, m: Mudanca): Promise<ClinicaDaPlataforma> => pede('PATCH', `/plataforma/clinicas/${c.id}`, { versao: c.versao, ...m }, { repete: false });
 
 interface Foto { plano?: string; situacao?: SituacaoClinica; passo?: number; aviso?: string | null; valor?: number | null; dia_vence?: number }
+/** Quem fez. A clínica que se abriu sozinha não tem ninguém da Silvea por trás. */
+export const quemFez = (r: Pick<RegistroPlataforma, 'quem' | 'acao'>): string => r.quem ?? (r.acao === 'abriu_clinica' ? 'A própria clínica' : 'O servidor');
 /** O que cada registro conta. A mudança de contrato diz só o que mudou. */
 export function conta(r: RegistroPlataforma, planos: Plano[]): string {
   const d = (r.detalhe ?? {}) as { slug?: string; plano?: string; de?: Foto; para?: Foto };
@@ -70,6 +72,7 @@ export function conta(r: RegistroPlataforma, planos: Plano[]): string {
   if (r.acao === 'entrou') return 'entrou na plataforma';
   if (r.acao === 'saiu') return 'saiu da plataforma';
   if (r.acao === 'criou_clinica') return `criou a clínica${x.areas ? `, de ${nomeDoTipo(x.areas as AreaId[]).toLowerCase()}` : ''}, no plano ${plano(d.plano)}`;
+  if (r.acao === 'abriu_clinica') return `se abriu ${x.convite ? 'pelo convite' : 'sem convite'}${x.areas ? `, de ${nomeDoTipo(x.areas as AreaId[]).toLowerCase()}` : ''}`;
   if (r.acao === 'mudou_areas') {
     const [de, para] = [x.de, x.para].map((a) => nomeDoTipo(a as AreaId[]).toLowerCase());
     const jeito = x.jeito && x.jeito !== x.jeito_de ? `disse que ela trabalha ${JEITO[x.jeito as Jeito].t.toLowerCase()}` : '';
@@ -160,6 +163,12 @@ function daCasa(acao: string, x: Record<string, unknown>): string | null {
     case 'pos_gasto': return `lançou o gasto ${nome}, ${reais(x.valor as number)}`;
     case 'mudou_gasto': return `mudou o gasto ${nome}`;
     case 'tirou_gasto': return `${x.parou ? 'parou de contar' : 'tirou'} o gasto ${nome}`;
+    case 'criou_convite': return `criou o convite de ${x.para}`;
+    case 'cortou_convite': return `cortou o convite de ${x.para}`;
+    case 'aprovou_pedido': return `aprovou o pedido de ${x.para}`;
+    case 'recusou_pedido': return `recusou o pedido de ${x.para}`;
+    case 'mudou_porta': return { fechada: 'fechou a abertura sem convite', fila: 'passou a receber pedidos de abertura', aberta: 'abriu a porta para clínicas sem convite' }[x.para as string] ?? 'mudou a porta da abertura';
+    case 'mudou_teste': return { estender: `deu mais ${x.dias} dias de teste`, avisei: 'avisou a clínica do fim do teste', cliente: 'transformou o teste em contrato', leitura: 'deixou a clínica só para leitura, no fim do teste' }[x.faz as string] ?? 'mudou o teste';
     case 'mudou_chegada': return contaChegada(x);
     case 'mudou_chamado': return `mudou o chamado ${x.n}`;
     case 'respondeu_chamado': return `respondeu o chamado ${x.n}`;

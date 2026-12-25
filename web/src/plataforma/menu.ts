@@ -8,7 +8,7 @@ export const ASSUNTOS: Assunto[] = [
     { v: 'receita', t: 'Receita', p: 'mrr recorrente retencao turmas previsao atraso perda crescimento' }, { v: 'cobranca', t: 'Mensalidades', p: 'cobranca pagar recebi plano preco' }, { v: 'gastos', t: 'Gastos', p: 'despesa custo sobra lucro' },
   ] },
   { g: 'gente', t: 'Administrativo', l: [
-    { v: 'clinicas', t: 'Clínicas', p: 'cliente contrato' }, { v: 'chamados', t: 'Chamados', p: 'suporte ajuda ticket' }, { v: 'implantacao', t: 'Implantação', p: 'chegada comecar trava' }, { v: 'saude', t: 'Saúde das clínicas', p: 'uso risco pontos' },
+    { v: 'clinicas', t: 'Clínicas', p: 'cliente contrato' }, { v: 'abertura', t: 'Abertura', p: 'convite link teste funil porta whatsapp' }, { v: 'chamados', t: 'Chamados', p: 'suporte ajuda ticket' }, { v: 'implantacao', t: 'Implantação', p: 'chegada comecar trava' }, { v: 'saude', t: 'Saúde das clínicas', p: 'uso risco pontos' },
     { v: 'limites', t: 'Limites', p: 'teto plano uso' }, { v: 'recursos', t: 'Recursos', p: 'modulo ligar parar' }, { v: 'tarefas', t: 'Tarefas', p: 'fazer equipe' },
   ] },
   { g: 'casa', t: 'Operação', l: [
@@ -31,6 +31,7 @@ export const PLANTAO = ['visao', 'clinicas', 'chamados', 'alertas'];
 /** O que se faz direto do Procurar, para quem o papel deixa. */
 export const ACOES: { t: string; p: string; h: string; de: Area[] }[] = [
   { t: 'Criar clínica', p: 'nova cliente', h: '#clinicas/nova', de: ['clientes'] },
+  { t: 'Criar convite de abertura', p: 'link whatsapp teste novo', h: '#abertura/novo', de: ['clientes'] },
   { t: 'Avisar clínicas', p: 'recado comunicado', h: '#clinicas/avisa', de: ['clientes'] },
   { t: 'Lançar gasto', p: 'despesa novo', h: '#gastos/novo', de: ['cobranca'] },
   { t: 'Criar tarefa', p: 'nova fazer', h: '#tarefas/nova', de: ['clientes', 'cobranca', 'operacao'] },

@@ -48,6 +48,7 @@ for (const chave of Object.keys(m).filter((k) => m[k].isDynamicEntry && k !== 's
 linha('celular do paciente, inteiro', pesa('p/index.html') + soma(junto('p/index.html')), CADA);
 linha('televisão da sala, inteira', pesa('tv/index.html') + soma(junto('tv/index.html')), CADA);
 linha('plataforma, inteira', pesa('plataforma/index.html') + soma(junto('plataforma/index.html')), CADA);
+linha('abertura, inteira', pesa('abrir/index.html') + soma(junto('abrir/index.html')), CADA);
 // O site abre leve; as peças filmadas vêm depois, uma clínica de cada vez, no tamanho da tela.
 const vitrine = junto('vitrine/index.html');
 linha('vitrine, para abrir', pesa('vitrine/index.html') + soma(vitrine), 25 * KB);

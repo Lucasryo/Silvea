@@ -4,14 +4,16 @@
   import { agenda } from './agenda/estado.svelte';
   import { liga, rota } from './nucleo/rota.svelte';
   import { ajuda } from './nucleo/ajuda.svelte';
+  import { pede, recado } from './nucleo/api';
   import { app } from './nucleo/app.svelte';
+  import { avisos } from './nucleo/avisos.svelte';
   import { conversas } from './nucleo/conversas.svelte';
   import { pedidos } from './nucleo/pedidos.svelte';
   import { comunicados } from './nucleo/comunicados.svelte';
   import { sessao } from './nucleo/sessao.svelte';
   import type { Tela } from './nucleo/telas';
   import { horaDe } from './nucleo/tempo';
-  import { plural, primeiro } from './nucleo/texto';
+  import { dizPrazo, plural, primeiro } from './nucleo/texto';
   import type { Clinica, Eu } from './nucleo/tipos';
   import { passos } from './desfazer/passos.svelte';
   import type { Acao } from './menu/Busca.svelte';
@@ -115,6 +117,15 @@
       solta?.();
     };
   });
+  /** Quem cuida do sistema viu que o teste está no fim. Sem isso, ninguém da Silvea pode deixar a clínica só para leitura. */
+  async function viuPrazo(): Promise<void> {
+    try {
+      await pede('POST', '/teste/visto');
+      if (sessao.eu?.teste) sessao.eu = { ...sessao.eu, teste: { ...sessao.eu.teste, avisada: true } };
+    } catch (e) {
+      avisos.ruim(recado(e));
+    }
+  }
   $effect(() => comunicados.liga());
   // O desfazer vale no sistema inteiro. A gaveta e o cartão dele só carregam quando alguém pede.
   $effect(() => passos.liga());
@@ -171,6 +182,7 @@
         </ul>
       {/each}
     </div>
+    {#if eu.teste && !clinica.suspensa}<p class="teste">Teste, {dizPrazo(eu.teste.dias)}</p>{/if}
     <button class="eu" onclick={(e) => abre('perfil', e)}>
       <Rosto nome={eu.usuario.nome} t={32} vivo={sessao.ligado} /><span class="cresce"><b class="corta">{eu.usuario.nome}</b><small>{sessao.ligado ? 'Ao vivo' : 'Reconectando'}</small></span>
     </button>
@@ -188,6 +200,7 @@
     {#each comunicados.itens as c (c.id)}<p class="recado sem-papel surge" role="status"><b>Silvea</b><span class="cresce">{c.texto}</span><button class="bt solto" onclick={() => comunicados.vi(c.id)}>Entendi</button></p>{/each}
     {#if app.nova}<p class="recado sem-papel surge" role="status"><span class="cresce">Há uma versão nova da Silvea. Atualize quando terminar o que está fazendo.</span><button class="bt solto" onclick={() => location.reload()}>Atualizar</button></p>
     {:else if app.convida}<p class="recado sem-papel surge"><span class="cresce">Deixe a Silvea na tela inicial do celular, com ícone e tela cheia.</span><button class="bt solto" onclick={(e) => abre('instalar', e)}>Ver como</button><button class="bt solto so" aria-label="Agora não" onclick={() => app.dispensa()}><Icone nome="x" /></button></p>{/if}
+    {#if eu.teste?.perto && !eu.teste.avisada && !clinica.suspensa}<p class="recado sem-papel surge" role="status"><span class="cresce"><b>O teste {dizPrazo(eu.teste.dias)}.</b> Nada se apaga e nada é cobrado sozinho. Quer seguir, ou levar os seus dados? Fale com a Silvea.</span><button class="bt solto" onclick={(e) => ajuda.abre({ assunto: 'O fim do teste', de: origemDe(e) })}>Falar</button><button class="bt solto" onclick={viuPrazo}>Entendi</button></p>{/if}
     {#if clinica.suspensa}<p class="so-leitura sem-papel" role="status">A clínica está só para leitura. Nada se perdeu: dá para ler, imprimir e baixar.</p>{/if}
     {#if falhou}
       <Vazio titulo="A tela não abriu" texto="Pode ser a internet."><button class="bt tinta" onclick={() => location.reload()}>Tentar de novo</button><button class="bt" onclick={(e) => ajuda.abre({ assunto: `A tela ${atual?.nome ?? ''} não abre`, de: origemDe(e) })}>Pedir ajuda</button></Vazio>
@@ -390,6 +403,13 @@
     color: var(--tinta-2);
     font-size: 11.5px;
     font-weight: 600;
+  }
+  .teste {
+    flex: none;
+    padding: 9px 18px;
+    border-top: 1px solid var(--linha);
+    color: var(--tinta-2);
+    font-size: 12.5px;
   }
   .eu {
     display: flex;

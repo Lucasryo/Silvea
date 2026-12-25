@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { ehErro, le, recado } from './nucleo/api';
+  import { ehErro, le, pede, recado } from './nucleo/api';
+  import { pausa } from './nucleo/espera';
   import { parado } from './nucleo/parado.svelte';
   import { rota } from './nucleo/rota.svelte';
   import { aoVivo, sessao } from './nucleo/sessao.svelte';
@@ -16,8 +17,23 @@
   let erro = $state('');
   let pronto = $state(false);
 
+  /** Quem acabou de abrir a clínica chega com um bilhete de uma vez só. Ele sai do endereço antes de ser usado. */
+  async function chega(passe: string): Promise<void> {
+    rota.vai('/comecar/salas', true);
+    // O endereço acabou de nascer: outro servidor pode levar um instante para saber dele.
+    for (let i = 0; ; i++) {
+      try {
+        return await pede('POST', '/entrar/chegada', { passe }, { publica: true });
+      } catch (e) {
+        if (i > 3 || !ehErro(e, 'nao_encontrado')) return;
+        await pausa(600);
+      }
+    }
+  }
   async function comeca(): Promise<void> {
     erro = '';
+    const passe = /^#chegada=([0-9a-f]{64})$/.exec(location.hash)?.[1];
+    if (passe) await chega(passe);
     try {
       if (rota.caminho === '/entrar') sessao.veste(await le<Clinica>('/clinica'));
       else {
