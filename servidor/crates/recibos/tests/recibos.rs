@@ -493,6 +493,7 @@ const VOLTA: &str = "<NFSe><infNFSe><valores><vBC>100.00</vBC><vISSQN>2.00</vISS
 async fn ibs_e_cbs_entram_no_dia_de_cada_regime(dono: PgPool) {
     use Cargo::{Financeiro, Gerencia, Recepcao};
     let p = Palco::novo(dono, true).await;
+    p.b.atende(&["medica"]).await;
     p.configura().await;
     p.certifica().await;
     let regular = json!({ "simples": "nao", "servico": "040303", "tributos_federais": 600 });

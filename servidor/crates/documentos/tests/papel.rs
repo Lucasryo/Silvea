@@ -114,7 +114,11 @@ impl Mesa {
     }
 
     async fn assina(&self, r: &Value, pin: &str) -> (u16, Value) {
-        let c = json!({ "versao": r["versao"], "pin": pin, "cientes": [] });
+        self.assina_ciente(r, pin, json!([])).await
+    }
+
+    async fn assina_ciente(&self, r: &Value, pin: &str, cientes: Value) -> (u16, Value) {
+        let c = json!({ "versao": r["versao"], "pin": pin, "cientes": cientes });
         self.pede(Profissional, "POST", &format!("/receitas/{}/assinar", r["id"].as_str().unwrap()), c).await
     }
 
@@ -520,7 +524,14 @@ async fn depois_do_prazo_a_receita_retida_so_sai_no_papel(dono: PgPool) {
             "{f}"
         );
     }
-    let (st, depois) = m.assina(&r, "2468").await;
+    // Os mesmos remédios da véspera: o aviso de repetido pede a ciência.
+    let cientes: Vec<Value> = r["avisos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| json!({ "id": a["id"], "justificativa": "Troca da receita" }))
+        .collect();
+    let (st, depois) = m.assina_ciente(&r, "2468", json!(cientes)).await;
     assert_eq!(st, 200, "{depois}");
     assert_eq!(digitais(&depois), [true, false, false, false], "a comum segue com o certificado: {depois}");
     let (st, _, pdf) = m
@@ -547,7 +558,8 @@ async fn depois_do_prazo_a_receita_retida_so_sai_no_papel(dono: PgPool) {
         "{v}"
     );
 
-    // De uma vez só, a lista diz qual ainda pede caneta.
+    // De uma vez só, a lista diz qual ainda pede caneta. Os sete dias de remédio já acabaram.
+    m.no_dia("2027-04-20").await;
     let (so_comum, com_retida) = (m.receita(json!([med(2)])).await, m.receita(json!([med(3)])).await);
     let item = |r: &Value| json!({ "tipo": "receita", "id": r["id"], "versao": r["versao"] });
     let c = json!({ "pin": "2468", "itens": [item(&so_comum), item(&com_retida)] });

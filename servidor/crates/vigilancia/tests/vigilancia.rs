@@ -698,7 +698,7 @@ async fn psicologia_tem_so_os_papeis(dono: PgPool) {
     b.atende(&["psicologia"]).await;
     let novo = json!({ "nome": "Registro no CRP", "tipo": "conselho", "vence_em": "2099-01-01" });
     let (st, _) = b.pede(0, GERENCIA, "POST", "/papeis-da-casa", Some(novo.clone())).await;
-    assert_eq!(st, StatusCode::CONFLICT, "a vigilância não é desta profissão, nem ligada");
+    assert_eq!(st, StatusCode::FORBIDDEN, "a vigilância não é desta profissão, nem ligada");
     modulo(&b, 0, "papeis_em_dia", "ligado").await;
     let p = faz(&b, GERENCIA, "POST", "/papeis-da-casa", novo).await;
     let l = faz(&b, RECEPCAO, "GET", "/papeis-da-casa", Value::Null).await;
@@ -706,7 +706,11 @@ async fn psicologia_tem_so_os_papeis(dono: PgPool) {
     assert!(l["tipos"].as_array().unwrap().iter().all(|t| t != "agua" && t != "pragas"), "{l}");
     let rota = format!("/papeis-da-casa/{}", id(&p));
     let c = json!({ "versao": 1, "vence_em": "2100-01-01" });
-    assert_eq!(b.pede(1, GERENCIA, "PATCH", &rota, Some(c.clone())).await.0, StatusCode::CONFLICT, "vizinha");
+    assert_eq!(
+        b.pede(1, GERENCIA, "PATCH", &rota, Some(c.clone())).await.0,
+        StatusCode::FORBIDDEN,
+        "vizinha"
+    );
     modulo(&b, 1, "papeis_em_dia", "ligado").await;
     assert_eq!(b.pede(1, GERENCIA, "PATCH", &rota, Some(c.clone())).await.0, StatusCode::NOT_FOUND);
     assert_eq!(b.pede(0, Cargo::Financeiro, "GET", "/papeis-da-casa", None).await.0, StatusCode::FORBIDDEN);
