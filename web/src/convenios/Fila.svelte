@@ -107,6 +107,10 @@
     color: var(--tinta-2);
   }
   @media (max-width: 1180px) {
+    /* O prazo é o que importa: quebra a linha, e nunca vira reticências. */
+    td.tres {
+      white-space: normal;
+    }
     .so-estreita {
       display: inline;
     }

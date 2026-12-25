@@ -212,6 +212,11 @@
     padding: 7px 0;
     border-top: 1px solid var(--linha);
   }
+  @media (max-width: 360px) {
+    li .dois {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
   @media (max-width: 420px) {
     .quanto {
       flex-basis: 116px;
