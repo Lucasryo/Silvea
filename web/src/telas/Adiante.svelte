@@ -229,6 +229,8 @@
   }
   .tudo > header {
     flex-wrap: wrap;
+    row-gap: 2px;
+    padding-block: 7px;
   }
   .tudo > header h2 {
     flex-basis: 230px;

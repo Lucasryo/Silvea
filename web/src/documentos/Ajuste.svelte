@@ -273,7 +273,7 @@
     border: 1px solid var(--linha);
     border-top: 2px solid var(--cor);
     border-radius: var(--r);
-    background: #fff;
+    background: var(--papel);
     box-shadow: var(--sombra);
     font-size: 13px;
     line-height: 1.5;

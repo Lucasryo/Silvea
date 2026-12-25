@@ -75,7 +75,7 @@
       </div>
       <Segmento nome="Como calcula" cheio opcoes={[{ v: 'percentual', t: 'Uma parte' }, { v: 'fixo', t: 'Valor fixo' }]} valor={tipo} onmuda={(t) => (tipo = t)} />
       {#if tipo === 'percentual'}
-        <div class="parte"><label class="campo"><span>Parte da pessoa, em %</span><input class="entrada" inputmode="decimal" data-foco maxlength="6" bind:value={pc} aria-invalid={leCento(pc) === null ? 'true' : undefined} /></label><input type="range" min="0" max="100" step="5" aria-label="Parte da pessoa" value={(leCento(pc) ?? 0) / 100} oninput={(e) => (pc = e.currentTarget.value)} /></div>
+        <div class="parte"><label class="campo"><span>Parte da pessoa, em %</span><input class="entrada" inputmode="decimal" data-foco maxlength="6" bind:value={pc} aria-invalid={leCento(pc) === null ? 'true' : undefined} /></label><input class="puxador" type="range" style:--p="{(leCento(pc) ?? 0) / 100}%" min="0" max="100" step="5" aria-label="Parte da pessoa" value={(leCento(pc) ?? 0) / 100} oninput={(e) => (pc = e.currentTarget.value)} /></div>
         <div class="barra" aria-hidden="true"><i style:flex-grow={leCento(pc) ?? 0}>{#if (leCento(pc) ?? 0) > 1500}pessoa{/if}</i><u style:flex-grow={10000 - (leCento(pc) ?? 0)}>{#if (leCento(pc) ?? 0) < 8500}clínica{/if}</u></div>
       {:else}<CampoReais rotulo="Quanto por atendimento" valor={fixo} foco onmuda={(v) => (fixo = v)} apoio="Conta pelo atendimento feito, mesmo que o dinheiro ainda não tenha entrado." />{/if}
       <Quando nome="Começa em" opcoes={[{ v: primeiroDia(mes), t: `1º de ${mesFalado(mes, sessao.hoje)}` }, { v: sessao.hoje, t: 'Hoje' }, { v: primeiroDia(somaMes(mes, 1)), t: `1º de ${mesFalado(somaMes(mes, 1), sessao.hoje)}` }]} valor={desde} onmuda={(d) => d && (desde = d)} />
@@ -107,7 +107,6 @@
   }
   input[type='range'] {
     height: var(--alvo-g);
-    accent-color: var(--cor);
     min-width: 0;
   }
   .barra {

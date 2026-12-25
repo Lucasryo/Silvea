@@ -50,8 +50,8 @@
     </div>
     {#if !d.acabou}
       <h3>E se...</h3>
-      <label class="se"><span class="linha larga"><span>Do que falta entrar, entra</span><b>{entra}%</b></span><input type="range" min="0" max="100" step="10" data-foco bind:value={entra} aria-valuetext="{entra}%, {reais(Math.round((d.vai_entrar.valor * entra) / 100))}" /><small>{reais(Math.round((d.vai_entrar.valor * entra) / 100))} de {reais(d.vai_entrar.valor)}</small></label>
-      {#if d.orcamentos_parados.n}<label class="se"><span class="linha larga"><span>Dos orçamentos parados, fecha</span><b>{fecha}%</b></span><input type="range" min="0" max="100" step="10" bind:value={fecha} aria-valuetext="{fecha}%, {reais(Math.round((d.orcamentos_parados.valor * fecha) / 100))}" /><small>{reais(Math.round((d.orcamentos_parados.valor * fecha) / 100))} de {reais(d.orcamentos_parados.valor)}, pagos ainda neste mês</small></label>{/if}
+      <label class="se"><span class="linha larga"><span>Do que falta entrar, entra</span><b>{entra}%</b></span><input class="puxador" type="range" min="0" max="100" step="10" data-foco bind:value={entra} style:--p="{entra}%" aria-valuetext="{entra}%, {reais(Math.round((d.vai_entrar.valor * entra) / 100))}" /><small>{reais(Math.round((d.vai_entrar.valor * entra) / 100))} de {reais(d.vai_entrar.valor)}</small></label>
+      {#if d.orcamentos_parados.n}<label class="se"><span class="linha larga"><span>Dos orçamentos parados, fecha</span><b>{fecha}%</b></span><input class="puxador" type="range" min="0" max="100" step="10" bind:value={fecha} style:--p="{fecha}%" aria-valuetext="{fecha}%, {reais(Math.round((d.orcamentos_parados.valor * fecha) / 100))}" /><small>{reais(Math.round((d.orcamentos_parados.valor * fecha) / 100))} de {reais(d.orcamentos_parados.valor)}, pagos ainda neste mês</small></label>{/if}
       {#if mexeu}<button class="bt link" onclick={() => { entra = 100; fecha = 0; }}>Voltar à previsão</button>{/if}
     {/if}
     <h3>De onde vem a previsão</h3>
@@ -94,7 +94,6 @@
   .se input {
     width: 100%;
     height: var(--alvo);
-    accent-color: var(--cor);
   }
   small {
     font-size: 12.5px;

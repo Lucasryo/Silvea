@@ -66,7 +66,7 @@
             <div class="cresce">
               <h3><Pessoa id={e.paciente.id} nome={e.paciente.nome} /></h3>
               <p class="miudo">{agenda.nomeTipo(e.tipo_id)} de {duracao(agenda.duracaoDe(e.profissional_id ?? '', e.tipo_id))}, {agenda.prof(e.profissional_id)?.curto ?? 'qualquer pessoa'}. Desde {diaCurto(partes(e.criado_em, sessao.fuso).dia)}.</p>
-              {#if edita && !cabe}<button class="pref" onclick={() => edit(e)}>{alta([falaQuando(e), e.preferencia].filter(Boolean).join('. ')) || 'Dizer quando pode vir'}</button>
+              {#if edita && !cabe}<button class="pref dedo" onclick={() => edit(e)}>{alta([falaQuando(e), e.preferencia].filter(Boolean).join('. ')) || 'Dizer quando pode vir'}</button>
               {:else if falaQuando(e) || e.preferencia}<p class="pref">{alta([falaQuando(e), e.preferencia].filter(Boolean).join('. '))}</p>{/if}
             </div>
             {#if edita}

@@ -173,7 +173,7 @@
       {#if l.estado === 'ligada' && l.sala.comecou_em}<p class="ha"><i></i>{minutos ? duracao(minutos) : 'agora'}</p>{/if}
       {#if l.meu && l.camera}<div class="eu"><Fluxo fluxo={l.meu} mudo espelho rotulo="A sua imagem" /></div>{/if}
       <div class="alto">
-        {#if forma === 'solto' && !fora}<button class="bt" onclick={() => { video.solto = false; if (!aVista) posto?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }}>Prender</button>{/if}
+        {#if forma === 'solto' && !fora}<button class="bt" onclick={() => { video.solto = false; if (!aVista) posto?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }}>Prender</button>{/if}
         {#if fora}<button class="bt" onclick={() => rota.vai(`/atendimento/${video.de!.id}`)}>Voltar à consulta</button>{/if}
         <button class="bt so" aria-label={video.grande ? 'Diminuir o vídeo' : 'Aumentar o vídeo'} onclick={() => (video.grande = !video.grande)}><Icone nome={video.grande ? 'menos' : 'amplia'} /></button>
       </div>
@@ -361,9 +361,15 @@
     gap: 2px;
   }
   .mandos .bt {
-    min-width: 0;
+    min-width: var(--alvo);
     padding-inline: 6px;
     white-space: nowrap;
+  }
+  /* No bolso pequeno não cabem os cinco numa linha: Encerrar desce, em vez de um entrar no outro. */
+  @media (max-width: 360px) {
+    .mandos {
+      flex-wrap: wrap;
+    }
   }
   .mandos .bt[aria-pressed='true'] {
     background: var(--atencao-suave);

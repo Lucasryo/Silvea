@@ -115,7 +115,7 @@
   <div class="cab">
     <span></span>
     {#each cols as c (c.chave)}
-      <div class={{ hoje: visao.modo === 'semana' && c.dia === sessao.hoje }} style:--p={c.profissional_id ? pasta(c.profissional_id) : 'var(--tinta-3)'}><h3 class="corta">{c.nome}</h3><p class="corta">{c.sub}&nbsp;</p></div>
+      <div class={{ hoje: visao.modo === 'semana' && c.dia === sessao.hoje }} style:--p={c.profissional_id ? pasta(c.profissional_id) : 'var(--tinta-3)'}><h2 class="corta">{c.nome}</h2><p class="corta">{c.sub}&nbsp;</p></div>
     {/each}
   </div>
   <div class="corpo" bind:this={corpo} style:height="{y(r.ate)}px">
@@ -204,12 +204,18 @@
     border-radius: 3px;
     background: var(--p);
   }
+  /* Falta espaço: quem encolhe é o recado, não o dia. */
   .cab p {
+    flex-shrink: 99;
     margin-left: auto;
     color: var(--tinta-3);
     font-size: 12.5px;
   }
-  .cab .hoje h3 {
+  .cab h2 {
+    font-size: 14px;
+    letter-spacing: normal;
+  }
+  .cab .hoje h2 {
     color: var(--link);
   }
   .corpo {

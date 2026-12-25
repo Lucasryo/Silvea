@@ -18,6 +18,10 @@
   .faixa > :global(.bt) {
     flex: none;
   }
+  /* O voltar que abre a faixa começa na margem da página, não no respiro do botão. */
+  .faixa > :global(.bt.solto:first-child:not(.so)) {
+    margin-left: -14px;
+  }
   .faixa > :global([role='tablist']) {
     flex: none;
   }
@@ -62,6 +66,9 @@
     }
     .faixa > :global(.bt) {
       flex: 1 1 auto;
+    }
+    .faixa > :global(.bt.solto:first-child:not(.so)) {
+      flex: none;
     }
   }
 </style>

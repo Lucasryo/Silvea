@@ -86,7 +86,7 @@
                   {#each casos as c (c.id)}
                     <li>
                       <div class="cresce">
-                        <p class="nome">{#if c.paciente_id}<button class="titulo" onclick={() => { fecha(); rota.vai(`/pacientes/${c.paciente_id}`); }}>{c.nome ?? pal.Um}</button>{:else}<b>{c.tarefa ? 'Equipe' : (c.nome ?? 'Equipe')}</b>{/if}<small>{quando(c.quando)}</small></p>
+                        <p class="nome">{#if c.paciente_id}<button class="titulo dedo" onclick={() => { fecha(); rota.vai(`/pacientes/${c.paciente_id}`); }}>{c.nome ?? pal.Um}</button>{:else}<b>{c.tarefa ? 'Equipe' : (c.nome ?? 'Equipe')}</b>{/if}<small>{quando(c.quando)}</small></p>
                         {#if c.texto}<p class="disse">{c.texto}</p>{/if}
                         <p class="estado">{estado(c)}{#if c.voltou_em}<b>{alta((x.voltou ?? 'voltaram').replace(/aram\b/, 'ou'))} {quando(c.voltou_em).toLowerCase()}</b>{/if}</p>
                       </div>

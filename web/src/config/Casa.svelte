@@ -39,6 +39,8 @@
   {#if texto.trim() && !grupos.length && !pontos.length}<p class="apoio">Nada com "{texto.trim()}".</p>{/if}
 {/snippet}
 
+<!-- As partes começam no segundo título: o primeiro é o nome delas, igual para todas. -->
+<h1 class="so-leitor">{vez ? nome(vez) : 'Configurações'}</h1>
 {#if minhas.length < 2}{@render children()}
 {:else}
   <div class="casa">

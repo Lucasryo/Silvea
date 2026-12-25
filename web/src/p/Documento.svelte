@@ -26,7 +26,7 @@
       const r = await insiste(() => chama<Pick<Papel, 'situacao' | 'assinado_em' | 'assinado_por'>>('POST', '/documento/assinar', a), (e) => (tela.semRede = e));
       d = { ...d, ...r };
       pousa = a.traco ?? '';
-      scrollTo({ top: 0, behavior: 'smooth' });
+      scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
       navigator.vibrate?.(30);
     } catch (e) {
       erro = recado(e);

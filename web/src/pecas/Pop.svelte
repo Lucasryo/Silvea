@@ -213,8 +213,9 @@
     padding: 11px 9px 9px 18px;
     border-bottom: 1px solid var(--linha);
   }
+  /* A primeira linha do título fica na altura do X, no mouse e no dedo. */
   header > div {
-    padding-top: 5px;
+    padding-top: calc((var(--alvo) - 24px) / 2);
   }
   .miolo {
     flex: 1;
