@@ -274,11 +274,11 @@ pub async fn divide(
                   o as (update lancamentos l set forma = x.forma, valor = x.valor, taxa = x.taxa, versao = l.versao + 1 \
                         from x where l.id = $3 and l.versao = $4 and x.n = 0 returning l.*), \
                   n as (insert into lancamentos (clinica_id, id, tipo, situacao, descricao, categoria, valor, taxa, forma, \
-                          vence_em, dia, confirmado_em, confirmado_por, paciente_id, convenio_id, compromisso_id, orcamento_id, \
+                          vence_em, dia, confirmado_em, confirmado_por, paciente_id, convenio_id, compromisso_id, orcamento_id, pacote_id, \
                           parcela, parcelas, parte_de, criado_por) \
                         select $1, x.id, o.tipo, o.situacao, o.descricao, o.categoria, x.valor, x.taxa, x.forma, o.vence_em, \
                           o.dia, o.confirmado_em, o.confirmado_por, o.paciente_id, o.convenio_id, o.compromisso_id, \
-                          o.orcamento_id, o.parcela, o.parcelas, o.id, $2 \
+                          o.orcamento_id, o.pacote_id, o.parcela, o.parcelas, o.id, $2 \
                         from o, x where x.n > 0 order by x.n), \
                   m as (select o.id, o.versao, jsonb_build_object('partes', $5, 'motivo', $6::text) as detalhe from o)",
             com_historico!("dividiu", "caixa")

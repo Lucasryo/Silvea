@@ -55,6 +55,7 @@ struct Linha {
     tipo_id: Option<Uuid>,
     tipo: Option<String>,
     total: i16,
+    /// Já sem o desconto dado numa parcela depois da venda: sem isto, quem quitou ficaria devendo o desconto.
     preco: i64,
     validade: Option<Dia>,
     vendido_em: Dia,
@@ -91,7 +92,7 @@ impl From<Linha> for Pacote {
 macro_rules! linhas {
     () => {
         "select p.id, p.versao, p.paciente_id, coalesce(c.nome_social, c.nome) as paciente, p.nome, p.tipo_id, t.nome as tipo, \
-        p.total, p.preco, p.validade, p.vendido_em, p.antes, p.antes + u.n as feitas, p.pago_antes + d.pago as pago, d.a_receber, d.atrasado, \
+        p.total, p.preco - d.desconto as preco, p.validade, p.vendido_em, p.antes, p.antes + u.n as feitas, p.pago_antes + d.pago as pago, d.a_receber, d.atrasado, \
         u.ultima, (select min((k.inicio at time zone $1)::date) from compromissos k where k.paciente_id = p.paciente_id \
              and k.inicio > now() and k.situacao in ('marcado','confirmado') and (p.tipo_id is null or k.tipo_id = p.tipo_id)) as proxima, \
         p.parado_em, p.parado_motivo, p.devolvido, \
@@ -100,6 +101,7 @@ macro_rules! linhas {
      cross join lateral (select count(*) as n, max(x.dia) as ultima from pacote_usos x where x.pacote_id = p.id and x.vale) u \
      cross join lateral (select \
           coalesce(sum(case l.tipo when 'entrada' then l.valor else -l.valor end) filter (where l.situacao = 'confirmado'), 0)::bigint as pago, \
+          coalesce(sum(l.desconto) filter (where l.situacao <> 'cancelado' and l.tipo = 'entrada'), 0)::bigint as desconto, \
           coalesce(sum(l.valor) filter (where l.situacao = 'previsto' and l.tipo = 'entrada'), 0)::bigint as a_receber, \
           coalesce(sum(l.valor) filter (where l.situacao = 'previsto' and l.tipo = 'entrada' \
              and l.vence_em < (now() at time zone $1)::date), 0)::bigint as atrasado \

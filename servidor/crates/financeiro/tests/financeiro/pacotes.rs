@@ -193,3 +193,39 @@ async fn desfazer_a_venda_que_ja_andou(dono: PgPool) {
     let v = p.certo(Gerencia, "GET", &format!("/passos/{vendeu}/desfazer"), Value::Null).await;
     assert_eq!(v["pode"], json!(false), "{v}");
 }
+
+async fn um(p: &Palco, id: &Value) -> Value {
+    p.certo(Gerencia, "GET", &format!("/pacotes-vendidos/{}", id.as_str().unwrap()), Value::Null).await
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn dividir_ou_descontar_a_parcela_nao_muda_a_conta_do_pacote(dono: PgPool) {
+    let p = palco(dono).await;
+    liga(&p).await;
+    let id = p.certo(Recepcao, "POST", "/pacotes-vendidos", venda(&p)).await["id"].clone();
+    let parcelas = um(&p, &id).await["parcelas"].clone();
+    let a = p.confirma(&json!({ "id": parcelas[0]["id"], "versao": 1 }), 0).await;
+    // Metade no Pix, metade no cartão: o pacote continua com os 500 pagos.
+    let partes = json!([{ "forma": "pix", "valor": 20_000 }, { "forma": "credito", "valor": 30_000 }]);
+    let r = format!("/caixa/{}/dividir", a["id"].as_str().unwrap());
+    let motivo = "Pagou de dois jeitos";
+    p.certo(Gerencia, "POST", &r, json!({ "versao": a["versao"], "partes": partes, "motivo": motivo })).await;
+    assert_eq!(um(&p, &id).await["pacote"]["pago"], 50_000);
+    // Cem de desconto na segunda parcela: feitas as três sessões, ninguém deve nada a ninguém.
+    let r = format!("/caixa/{}/desconto", parcelas[1]["id"].as_str().unwrap());
+    let d = json!({ "versao": 1, "valor": 10_000, "pin": apoio::PIN, "motivo": "Combinado na recepção" });
+    let b = p.certo(Gerencia, "POST", &r, d).await;
+    p.confirma(&b, 0).await;
+    for h in [8, 10, 12] {
+        poe(&p, marca(&p, h).await, "finalizado").await;
+    }
+    let v = um(&p, &id).await["pacote"].clone();
+    assert_eq!(
+        [&v["pago"], &v["feito"], &v["passou"], &v["a_atender"], &v["a_receber"]],
+        [&json!(90_000), &json!(90_000), &json!(0), &json!(0), &json!(0)],
+        "{v}"
+    );
+    // Só tem pacote pago: não está entre quem deve, nem o dinheiro dele volta a ser esperado nos próximos 90 dias.
+    assert_eq!(p.certo(Gerencia, "GET", "/devedores", Value::Null).await["itens"], json!([]));
+    assert_eq!(p.certo(Gerencia, "GET", "/caixa/frente", Value::Null).await["itens"], json!([]));
+}
