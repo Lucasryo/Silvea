@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { onMount } from 'svelte';
   import CampoReais from '../dinheiro/CampoReais.svelte';
   import { le, pede, recado } from '../nucleo/api';
@@ -54,7 +55,7 @@
   {#snippet children(fecha)}
     <form class="pilha" onsubmit={(e) => { e.preventDefault(); if (vale) void grava(fecha); }}>
       <label class="campo"><span>Nome</span><input class="entrada" data-foco maxlength="60" placeholder="Cuidado contínuo" bind:value={nome} /></label>
-      <label class="campo"><span>Numa frase, o que ele é</span><input class="entrada" maxlength="500" placeholder="Uma consulta por mês e o eletro do ano." bind:value={texto} /></label>
+      <label class="campo"><span>Numa frase, o que ele é</span><input class="entrada" maxlength="500" placeholder={pal.ato === 'sessão' ? 'Quatro sessões por mês e uma avaliação.' : 'Uma consulta por mês e a avaliação do ano.'} bind:value={texto} /></label>
       <CampoReais rotulo="Preço por mês" valor={preco} onmuda={(v) => (preco = v)} />
       <section>
         <p class="rotulo">O que inclui</p>

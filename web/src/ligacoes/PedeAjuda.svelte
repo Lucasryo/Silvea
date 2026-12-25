@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { untrack } from 'svelte';
   import { ajuda } from '../nucleo/ajuda.svelte';
   import { pede, recado } from '../nucleo/api';
@@ -40,8 +41,8 @@
       <div class="pilha sobe"><p>É o pedido número {feito.n}. Pode fechar e seguir: quando responderem, você recebe um aviso.</p><div class="linha quebra"><button class="bt tinta" data-foco onclick={fecha}>Voltar ao trabalho</button><button class="bt" onclick={() => { fecha(); rota.vai(`/ajuda/${feito!.id}`); }}>Ver o pedido</button></div></div>
     {:else}
       <form class="pilha" onsubmit={manda}>
-        <label class="campo"><span>Assunto</span><input class="entrada" data-foco={!p.assunto || undefined} maxlength="120" placeholder="A receita não imprime" bind:value={assunto} /></label>
-        <label class="campo"><span>O que aconteceu</span><textarea class="entrada" rows="5" data-foco={p.assunto ? true : undefined} maxlength="4000" placeholder="O que você fez, e o que esperava que acontecesse" bind:value={texto} onkeydown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void manda(); }}></textarea><small class={{ mal: cuidado }}>{cuidado || 'Não escreva nome de paciente. Diga só o que houve.'}</small></label>
+        <label class="campo"><span>Assunto</span><input class="entrada" data-foco={!p.assunto || undefined} maxlength="120" placeholder="A folha não imprime" bind:value={assunto} /></label>
+        <label class="campo"><span>O que aconteceu</span><textarea class="entrada" rows="5" data-foco={p.assunto ? true : undefined} maxlength="4000" placeholder="O que você fez, e o que esperava que acontecesse" bind:value={texto} onkeydown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void manda(); }}></textarea><small class={{ mal: cuidado }}>{cuidado || `Não escreva nome de ${pal.um}. Diga só o que houve.`}</small></label>
         {#if tela || p.codigo}<div class="vai"><b>Vai junto</b>{#if tela}<span>A tela em que você está: {tela.nome}.</span>{/if}{#if p.codigo}<label><input type="checkbox" bind:checked={levaCodigo} /><span>O código do erro que apareceu: <code>{p.codigo}</code></span></label>{/if}</div>{/if}
         {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
         <button class="bt tinta todo" disabled={indo || assunto.trim().length < 3 || !texto.trim()}>Mandar</button>

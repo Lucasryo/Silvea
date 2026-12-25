@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { untrack } from 'svelte';
   import { busca, le, recado } from '../nucleo/api';
   import { rota } from '../nucleo/rota.svelte';
@@ -47,7 +48,7 @@
   {#if !l}{#if !erro}<Osso n={6} />{/if}
   {:else if !l.length}<p class="vazio">{so ? 'Nada falhou nos últimos 30 dias.' : 'Nada passou por aqui nos últimos 30 dias. Leitura de outro sistema que deu certo não vira linha: só entra na conta da ligação. A de uma IA vira sempre.'}</p>
   {:else}{#each dias as [dia, itens] (dia)}<h2>{alta(diaFalado(dia, sessao.hoje))}</h2><ul>{#each itens ?? [] as x (x.id)}<li><time>{horaDe(x.quando, sessao.fuso)}</time><span class="sentido">{x.sentido === 'saiu' ? 'Saiu' : 'Entrou'}</span><span class="cresce"><b>{x.o_que}</b><small>{nome(x.ligacao)}{x.erro && x.situacao !== 'certa' ? `. ${x.erro}` : ''}</small></span><span class={['como', { mal: x.situacao === 'errada' }]}>{x.situacao === 'certa' ? 'Certo' : x.situacao === 'espera' ? 'Na fila' : x.situacao === 'retirada' ? 'Desfeito' : `Falhou${x.status ? `, ${x.status}` : ''}`}</span></li>{/each}</ul>{/each}
-    {#if cursor}<button class="bt todo mais" onclick={() => olha(true)}>Ver mais antigas</button>{:else}<p class="apoio mais">É tudo. O registro guarda 30 dias, sem o que foi escrito e sem nome de paciente. Leitura de outro sistema que deu certo só entra na conta da ligação. A de uma IA vira sempre linha.</p>{/if}{/if}
+    {#if cursor}<button class="bt todo mais" onclick={() => olha(true)}>Ver mais antigas</button>{:else}<p class="apoio mais">É tudo. O registro guarda 30 dias, sem o que foi escrito e sem nome de {pal.um}. Leitura de outro sistema que deu certo só entra na conta da ligação. A de uma IA vira sempre linha.</p>{/if}{/if}
 </div>
 
 <style>

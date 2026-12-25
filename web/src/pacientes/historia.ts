@@ -1,3 +1,4 @@
+import { pal } from '../areas/palavras.svelte';
 import type { OrcamentoCurto } from '../dinheiro/tipos';
 import { NOME } from '../agenda/grade';
 import type { Centavos, Compromisso, Dia, DocumentoCurto, Id, Instante, PassoDaLinha, Situacao } from '../nucleo/tipos';
@@ -57,7 +58,7 @@ export function daLinha(l: PassoDaLinha[], dia: DiaDe): Evento[] {
       id: p.id,
       dia: dia(p.quando),
       quando: p.quando,
-      titulo: consulta ? 'Consulta' : p.tipo === 'prescricao' ? 'Prescrição' : 'Receita',
+      titulo: consulta ? pal.Ato : p.tipo === 'prescricao' ? 'Prescrição' : 'Receita',
       texto: consulta ? semTitulos(p.resumo) || 'Sem texto ainda' : (p.resumo ?? ''),
       quem: p.profissional,
       ...(p.tipo === 'prescricao' && { cuidado: true }),

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { onMount } from 'svelte';
   import { ehErro, le, recado } from '../nucleo/api';
   import { liga } from '../nucleo/rota.svelte';
@@ -11,14 +12,14 @@
   let v = $state.raw<{ codigo: string; endereco: string } | null>(null);
   let erro = $state('');
   let sem = $state(false);
-  let texto = $state('Marcar consulta');
+  let texto = $state(`Marcar ${pal.ato}`);
   onMount(() => void le<{ codigo: string; endereco: string }>('/ligacoes/botao').then((r) => (v = r), (e) => { sem = ehErro(e, 'modulo_desligado'); erro = recado(e); }));
-  const codigo = $derived(v?.codigo.replace(/data-texto="[^"]*"/, `data-texto="${texto.trim().replace(/[<>"&]/g, '') || 'Marcar consulta'}"`) ?? '');
+  const codigo = $derived(v?.codigo.replace(/data-texto="[^"]*"/, `data-texto="${texto.trim().replace(/[<>"&]/g, '') || `Marcar ${pal.ato}`}"`) ?? '');
 </script>
 
 {#if v}
-  <div class="janela" aria-label="Como fica no site"><header aria-hidden="true"><i></i><i></i><i></i></header><div><p>Agende sua visita quando quiser.</p><a href={v.endereco} target="_blank" rel="noopener">{texto.trim() || 'Marcar consulta'}</a></div></div>
-  <p class="apoio">Este botão já é o de verdade: toque nele para ver a página que o paciente vê.</p>
+  <div class="janela" aria-label="Como fica no site"><header aria-hidden="true"><i></i><i></i><i></i></header><div><p>Agende sua visita quando quiser.</p><a href={v.endereco} target="_blank" rel="noopener">{texto.trim() || `Marcar ${pal.ato}`}</a></div></div>
+  <p class="apoio">Este botão já é o de verdade: toque nele para ver a página que o {pal.dono} vê.</p>
   <label class="campo"><span>O que está escrito nele</span><input class="entrada" maxlength="40" bind:value={texto} /></label>
   <UmaVez nome="Para colar no site" valor={codigo} fica foco nota="Quem cuida do site cola onde o botão deve aparecer. Não guarda nada de quem visita e não conta visita." />
   <UmaVez nome="Sem site? Use o endereço" valor={v.endereco} fica nota="Serve no perfil do Instagram, no Google e na assinatura do e-mail." />

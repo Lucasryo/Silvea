@@ -3,13 +3,12 @@
   import { agenda } from '../agenda/estado.svelte';
   import { Fonte, vigia } from '../dinheiro/fonte.svelte';
   import { ia } from '../ia/pede.svelte';
-  import { busca, le } from '../nucleo/api';
+  import { busca } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
   import { liga, rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { alta } from '../nucleo/tempo';
   import { semAcento } from '../nucleo/texto';
-  import type { Lista } from '../nucleo/tipos';
   import Gota from '../pecas/Gota.svelte';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
@@ -17,7 +16,7 @@
   import Faixa from '../pecas/novas/Faixa.svelte';
   import Osso from '../pecas/novas/Osso.svelte';
   import Vazio from '../pecas/Vazio.svelte';
-  import { dizMesDaMargem, mesDaMargem, type MesDaMargem } from './fechado';
+  import { dizMesDaMargem, mesDaMargem, modelos, type MesDaMargem } from './fechado';
   import { compara, dizAntes, antesDe, dizPeriodo, mostra, periodo, periodoDoEndereco } from './leitura';
   import Partes from './Partes.svelte';
   import PopPeriodo from './PopPeriodo.svelte';
@@ -35,7 +34,7 @@
     if (posto || mes || !ids.includes('margem')) return void previas.busca(ids, p, outro);
     void mesDaMargem(sessao.hoje).then((x) => (mes = x));
   };
-  const f = new Fonte(() => le<Lista<Modelo>>('/relatorios'));
+  const f = new Fonte(modelos);
   onMount(() => {
     void f.busca();
     if (sessao.tem('ia_numeros')) ia.busca().catch(() => {});

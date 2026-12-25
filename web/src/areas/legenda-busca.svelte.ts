@@ -26,7 +26,7 @@ export function segue(): () => void {
     const novas = [...new Set([...agenda.comps.values()].map((c) => segunda(partes(c.inicio, sessao.fuso).dia)))].filter((s) => !semanas.has(s));
     for (const s of novas) {
       semanas.add(s);
-      const r = await le<{ itens: { compromisso_id: Id; nome: string; n: number; total: number }[] }>(`/tratamentos/na-agenda?de=${s}&ate=${somaDias(s, 6)}`).catch(() => (semanas.delete(s), null));
+      const r = await le<{ itens: { compromisso_id: Id; nome: string | null; n: number; total: number }[] }>(`/tratamentos/na-agenda?de=${s}&ate=${somaDias(s, 6)}`).catch(() => (semanas.delete(s), null));
       for (const x of r?.itens ?? []) legenda.sessao.set(x.compromisso_id, x);
     }
   }

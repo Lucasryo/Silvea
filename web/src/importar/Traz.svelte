@@ -3,6 +3,7 @@
   import { envia } from '../nucleo/envio';
   import { uuid7 } from '../nucleo/id';
   import type { Id } from '../nucleo/tipos';
+  import { naFala } from '../areas/palavras.svelte';
   import { PLANILHAS, type Importacao, type TipoPlanilha } from './regra';
 
   /** Uma linha por tipo de planilha: solte o arquivo em cima dela ou escolha. Nada entra antes de conferir. */
@@ -31,9 +32,9 @@
 </script>
 
 {#each PLANILHAS.filter((c) => tipos.includes(c.v)) as c (c.v)}
-  <div class={['solta', { sobre: sobre === c.v }]} role="group" aria-label={c.t} ondragover={(e) => { e.preventDefault(); sobre = c.v; }} ondragleave={() => (sobre = '')} ondrop={(e) => { e.preventDefault(); void manda(c.v, e.dataTransfer?.files[0]); }}>
+  <div class={['solta', { sobre: sobre === c.v }]} role="group" aria-label={naFala(c.t)} ondragover={(e) => { e.preventDefault(); sobre = c.v; }} ondragleave={() => (sobre = '')} ondrop={(e) => { e.preventDefault(); void manda(c.v, e.dataTransfer?.files[0]); }}>
     {#if indo?.tipo === c.v}<i class="nivel" style:transform="scaleX({indo.andou})"></i>{/if}
-    <span class="cresce"><b>{c.t}</b><small>{c.d}</small></span>
+    <span class="cresce"><b>{naFala(c.t)}</b><small>{naFala(c.d)}</small></span>
     {#if sobre === c.v}<span class="aqui">Solte aqui</span>{/if}
     <button class="bt" disabled={Boolean(indo)} onclick={() => { qual = c.v; campo?.click(); }}>{indo?.tipo === c.v ? 'Lendo a planilha' : 'Escolher planilha'}</button>
   </div>

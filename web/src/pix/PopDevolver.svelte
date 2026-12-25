@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import CampoReais from '../dinheiro/CampoReais.svelte';
   import Chips from '../dinheiro/Chips.svelte';
   import type { Forma, Lancamento } from '../dinheiro/tipos';
@@ -67,7 +68,7 @@
           <h3>O que fica</h3>
           <ul>{#each a.fica as t (t)}<li><span>{t}</span></li>{/each}</ul>
         </section>
-        <label class="campo"><span>Por quê?</span><input class="entrada" maxlength="200" placeholder="A consulta não aconteceu" bind:value={motivo} /></label>
+        <label class="campo"><span>Por quê?</span><input class="entrada" maxlength="200" placeholder="A {pal.ato} não aconteceu" bind:value={motivo} /></label>
         <Pin acao="Devolver{valor && !passa ? ` ${reais(valor)}` : ''}" {pronto} onassina={devolve} />
       {:else if erro}<p class="erro" role="alert">{erro}</p><button class="bt todo" onclick={fecha}>Fechar</button>
       {:else}<p class="apoio" role="status">Conferindo o recibo e a nota</p>{/if}

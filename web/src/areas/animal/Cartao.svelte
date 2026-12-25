@@ -71,13 +71,13 @@
 {/if}
 
 {#if pop?.q === 'completa'}
-  {#await import('./NovoAnimal.svelte') then { default: Novo }}<Pop capa="ficha" titulo="Completar a ficha" sub={nome} de={pop!.de} tipo="centro" largura={480} onfecha={fecha}>{#snippet children(f)}<Novo {nome} completa={paciente} onpronto={() => { f(); void busca(); }} />{/snippet}</Pop>{/await}
+  {#await import('./NovoAnimal.svelte') then { default: Novo }}<Pop capa="paciente" titulo="Completar a ficha" sub={nome} de={pop!.de} tipo="centro" largura={480} onfecha={fecha}>{#snippet children(f)}<Novo {nome} completa={paciente} onpronto={() => { f(); void busca(); }} />{/snippet}</Pop>{/await}
 {/if}
 {#if pop && a}
   {#if pop.q === 'obito'}{#await import('./PopObito.svelte') then { default: PopObito }}<PopObito {paciente} {nome} de={pop!.de} onfecha={fecha} onpronto={() => { void busca(); onobito?.(); }} />{/await}
-  {:else if pop.q === 'muda'}{#await import('./Muda.svelte') then { default: Muda }}<Pop capa="ficha" titulo="Mudar a ficha" sub={nome} de={pop!.de} tipo="centro" largura={480} onfecha={fecha}>{#snippet children(f)}<Muda a={a!} {nome} onpronto={(x) => { a = x; f(); }} />{/snippet}</Pop>{/await}
-  {:else if pop.q === 'novo' && tutor}{#await import('./NovoAnimal.svelte') then { default: Novo }}<Pop capa="ficha" titulo="Novo animal" sub="De {tutor!.nome}" de={pop!.de} tipo="centro" largura={480} onfecha={fecha}>{#snippet children(f)}<Novo tutor={tutor!} onpronto={(p) => { f(); rota.vai(`/pacientes/${p.id}`); }} />{/snippet}</Pop>{/await}
-  {:else if pop.q === 'tutor'}{#await import('./TrocaTutor.svelte') then { default: Troca }}<Pop capa="gente" titulo="Trocar de tutor" sub="{nome} hoje é de {a!.tutor.nome}" de={pop!.de} largura={400} onfecha={fecha}>{#snippet children(f)}<Troca a={a!} onpronto={() => { f(); void busca(); }} />{/snippet}</Pop>{/await}
+  {:else if pop.q === 'muda'}{#await import('./Muda.svelte') then { default: Muda }}<Pop capa="paciente" titulo="Mudar a ficha" sub={nome} de={pop!.de} tipo="centro" largura={480} onfecha={fecha}>{#snippet children(f)}<Muda a={a!} {nome} onpronto={(x) => { a = x; f(); }} />{/snippet}</Pop>{/await}
+  {:else if pop.q === 'novo' && tutor}{#await import('./NovoAnimal.svelte') then { default: Novo }}<Pop capa="paciente" titulo="Novo animal" sub="De {tutor!.nome}" de={pop!.de} tipo="centro" largura={480} onfecha={fecha}>{#snippet children(f)}<Novo tutor={tutor!} onpronto={(p) => { f(); rota.vai(`/pacientes/${p.id}`); }} />{/snippet}</Pop>{/await}
+  {:else if pop.q === 'tutor'}{#await import('./TrocaTutor.svelte') then { default: Troca }}<Pop capa="tutor" titulo="Trocar de tutor" sub="{nome} hoje é de {a!.tutor.nome}" de={pop!.de} largura={400} onfecha={fecha}>{#snippet children(f)}<Troca a={a!} onpronto={() => { f(); void busca(); }} />{/snippet}</Pop>{/await}
   {:else if pop.q === 'pessoa' && tutor}{#await import('./DoTutor.svelte') then { default: Do }}<Pop titulo={tutor!.nome} sub="Mudou aqui, muda em todos os animais desta pessoa." de={pop!.de} largura={420} onfecha={fecha}>{#snippet children(f)}<Do t={tutor!} onpronto={() => { f(); void busca(); }} />{/snippet}</Pop>{/await}{/if}
 {/if}
 
@@ -141,6 +141,7 @@
     border-top: 1px solid var(--linha);
   }
   .pessoa {
+    min-height: var(--alvo);
     text-align: left;
     border-radius: 6px;
   }

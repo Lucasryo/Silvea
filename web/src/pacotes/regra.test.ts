@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fita, nomeDoPacote, resumo, situacao, type Pacote } from './regra';
+import { deFora, fita, nomeDoPacote, resumo, situacao, type Pacote } from './regra';
 
 const p = (x: Partial<Pacote>): Pacote => ({ id: '1', versao: 1, paciente_id: 'p', paciente: 'Rui', nome: 'Dez sessões', tipo_id: null, tipo: null, total: 10, preco: 100_000, validade: null, vendido_em: '2026-12-01', antes: 0, feitas: 0, pago: 0, a_receber: 0, atrasado: 0, ultima: null, proxima: null, parado_em: null, parado_motivo: null, devolvido: null, a_devolver: 0, venceu: false, feito: 0, a_atender: 0, passou: 0, ...x });
 const conta = (v: string[]): Record<string, number> => v.reduce<Record<string, number>>((t, c) => ({ ...t, [c]: (t[c] ?? 0) + 1 }), {});
@@ -27,4 +27,9 @@ describe('pacotes', () => {
     expect(situacao(p({ parado_em: '2026-12-20', devolvido: 5_000 })).t).toMatch(/50 de volta à pessoa/);
     expect([resumo(p({ feitas: 9 })), resumo(p({ feitas: 10 }))]).toEqual(['9 de 10 feitas, falta 1', '10 de 10 feitas']);
   });
+});
+it('diz quantos ficaram fora da lista, e só fala do total para quem o vê', () => {
+  const soma = { a_atender: 0, passou: 0, sessoes: 0, a_receber: 0 };
+  expect([0, 1, 12].map((mais) => deFora({ mais, soma }))).toEqual(['', 'Mais 1 pacote não aparece aqui. O total conta todos.', 'Mais 12 pacotes não aparecem aqui. O total conta todos.']);
+  expect(deFora({ mais: 2, soma: null })).toBe('Mais 2 pacotes não aparecem aqui.');
 });

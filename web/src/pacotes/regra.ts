@@ -13,7 +13,10 @@ export interface Pacote {
 export interface Uso { id: Id; versao: number; dia: Dia; nota: string | null; sozinha: boolean; com: string | null }
 export interface Parcela { id: Id; valor: Centavos; vence_em: Dia; situacao: 'previsto' | 'confirmado'; entrada: boolean }
 export interface Aberto { pacote: Pacote; usos: Uso[]; parcelas: Parcela[] }
-export interface Lista { itens: Pacote[]; soma: { a_atender: Centavos; passou: Centavos; sessoes: number; a_receber: Centavos } | null }
+export interface Lista { itens: Pacote[]; soma: { a_atender: Centavos; passou: Centavos; sessoes: number; a_receber: Centavos } | null; /** Os que passaram do limite da lista. */ mais: number }
+/** Avisa que a lista não traz todos. Vazio quando traz. */
+export const deFora = (l: Pick<Lista, 'mais' | 'soma'>): string =>
+  l.mais > 0 ? `Mais ${l.mais} ${l.mais === 1 ? 'pacote não aparece' : 'pacotes não aparecem'} aqui.${l.soma ? ' O total conta todos.' : ''}` : '';
 
 /** O nome de quem não escreveu nome: "10 sessões de fisioterapia", sem repetir a palavra quando o serviço já se chama sessão. */
 export function nomeDoPacote(total: number, tipo?: string): string {

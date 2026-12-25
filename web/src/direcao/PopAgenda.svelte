@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { nomeMes, somaMes } from '../dinheiro/mes';
   import type { Direcao } from '../dinheiro/tipos';
   import Tubo from '../dinheiro/Tubo.svelte';
@@ -16,7 +17,7 @@
   const horas = (m: number): string => duracao(Math.round(m / 60) * 60);
 </script>
 
-<Pop titulo="A agenda de {nomeMes(d.mes)}" sub="{centoCheio(d.agenda.ocupacao)} do tempo aberto teve paciente marcado{d.acabou ? '' : ', até ontem'}{d.agenda.antes.horarios ? `. Em ${antes}, ${centoCheio(d.agenda.antes.ocupacao)}` : ''}." tipo="gaveta" largura={480} {de} {onfecha}>
+<Pop titulo="A agenda de {nomeMes(d.mes)}" sub="{centoCheio(d.agenda.ocupacao)} do tempo aberto teve {pal.um} marcado{d.acabou ? '' : ', até ontem'}{d.agenda.antes.horarios ? `. Em ${antes}, ${centoCheio(d.agenda.antes.ocupacao)}` : ''}." tipo="gaveta" largura={480} {de} {onfecha}>
   {#snippet children()}
     <ul>
       {#each v as p, i (p.id)}

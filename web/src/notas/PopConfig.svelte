@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { onMount } from 'svelte';
   import Chips from '../dinheiro/Chips.svelte';
   import { ehErro, le, pede, recado } from '../nucleo/api';
@@ -117,7 +118,7 @@
           </section>
         {/if}
         <label class="campo"><span>O que sai escrito na nota</span><input class="entrada" maxlength="500" placeholder="Serviços de saúde" bind:value={() => c.descricao ?? '', (v) => (c.descricao = v)} /><small class="apoio">Dá para mudar em cada nota. Evite dizer qual foi o exame.</small></label>
-        <fieldset><legend>Quanto do valor é imposto, em média?</legend><div class="tres">{@render parte('Federal', 'federais')}{@render parte('Estadual', 'estaduais')}{@render parte('Municipal', 'municipais')}</div><small class="apoio">Só informa o paciente, não muda o que a clínica paga.</small></fieldset>
+        <fieldset><legend>Quanto do valor é imposto, em média?</legend><div class="tres">{@render parte('Federal', 'federais')}{@render parte('Estadual', 'estaduais')}{@render parte('Municipal', 'municipais')}</div><small class="apoio">Só informa o {pal.dono}, não muda o que a clínica paga.</small></fieldset>
         <details open={!nova && (c.regime_especial !== 0 || c.leva_inscricao || c.iss_retido_empresa || Boolean(c.servico_municipal) || c.aliquota !== null)}>
           <summary>Só se o contador pedir</summary>
           <div class="pilha">

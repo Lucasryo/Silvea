@@ -1,5 +1,6 @@
 <script lang="ts">
   import { ehErro, recado } from '../nucleo/api';
+  import type { Capa } from '../pecas/capas/capas';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
   import type { Def, FichaBase } from './campos';
@@ -13,6 +14,7 @@
   interface Props {
     titulo: string;
     sub?: string;
+    capa?: Capa;
     campos: Def[];
     ficha: FichaBase;
     /** Os que alguém está esperando: vêm marcados. */
@@ -22,7 +24,7 @@
     onguarda: (mudou: Record<string, string | null>) => Promise<void>;
     onfecha: () => void;
   }
-  const { titulo, sub = '', campos, ficha, faltam = [], sugere = {}, de, onguarda, onfecha }: Props = $props();
+  const { titulo, sub = '', capa = 'ficha', campos, ficha, faltam = [], sugere = {}, de, onguarda, onfecha }: Props = $props();
   const texto = (c: Def): string => {
     const v = ficha[c.id];
     return typeof v === 'string' ? (c.arruma ? c.arruma(v) : v) : '';
@@ -64,7 +66,7 @@
   }
 </script>
 
-<Pop capa="ficha" {titulo} {sub} {de} largura={440} {onfecha}>
+<Pop {capa} {titulo} {sub} {de} largura={440} {onfecha}>
   {#snippet children(fecha)}
     <form onsubmit={(e) => manda(e, fecha)}>
       {#if deLugar}

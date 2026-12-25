@@ -17,6 +17,15 @@ export interface Meios<T> {
   sorte?: () => number;
 }
 export const CALMA = 800;
+/** As que ainda podem ter texto por subir: sair do sistema espera por elas. */
+const VIVAS = new Set<{ esvazia: () => Promise<boolean> }>();
+/** Sobe o que falta de todas. Falso se algo ficou, ou se a internet não respondeu a tempo. */
+export function esvaziaTodas(teto = 4000): Promise<boolean> {
+  if (!VIVAS.size) return Promise.resolve(true);
+  let t: ReturnType<typeof setTimeout>;
+  const tarde = new Promise<boolean>((ok) => (t = setTimeout(() => ok(false), teto)));
+  return Promise.race([Promise.all([...VIVAS].map((f) => f.esvazia())).then((l) => l.every(Boolean)), tarde]).finally(() => clearTimeout(t));
+}
 
 export class Fila<T> {
   #m: Meios<T>;
@@ -32,6 +41,7 @@ export class Fila<T> {
   constructor(versao: number, meios: Meios<T>) {
     this.#versao = versao;
     this.#m = meios;
+    VIVAS.add(this);
   }
   get versao(): number {
     return this.#versao;
@@ -124,6 +134,7 @@ export class Fila<T> {
   }
   encerra(): void {
     this.#fim = true;
+    VIVAS.delete(this);
     clearTimeout(this.#t);
   }
 }

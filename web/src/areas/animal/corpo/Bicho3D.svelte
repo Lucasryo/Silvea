@@ -424,6 +424,7 @@
   }
   .vistas {
     display: flex;
+    flex-wrap: wrap;
     gap: 2px;
   }
   .vistas .solto {

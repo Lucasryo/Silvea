@@ -1,3 +1,4 @@
+import { naFala, pal } from '../areas/palavras.svelte';
 import { diaFalado, horaDe, partes } from '../nucleo/tempo';
 import { lista, plural } from '../nucleo/texto';
 import type { Dia, Id, Instante } from '../nucleo/tipos';
@@ -31,13 +32,15 @@ const LEVA: Record<string, { sai: string; nunca: string }> = {
   whatsapp_oficial: { sai: 'A mensagem que a clínica manda e o telefone de quem recebe.', nunca: 'Prontuário, receita e exame.' },
   botao_no_site: { sai: 'Os horários livres, os mesmos do link que a recepção manda.', nunca: 'Quem está marcado, e se a pessoa já é paciente.' },
   ia: { sai: 'Só o que você marcar em cada IA. Nome e telefone passam pela empresa que faz a IA.', nunca: 'Prontuário, receita, exame, anotação e o texto que o paciente escreveu.' },
-  automacao: { sai: 'O que a chave e o aviso da receita deixarem.', nunca: 'Prontuário, receita e exame.' },
+  automacao: { sai: 'O que a chave e o aviso deixarem.', nunca: 'Prontuário, receita e exame.' },
 };
-export const levaDe = (id: string): { sai: string; nunca: string } => LEVA[id] ?? { sai: 'Só o que está escrito acima.', nunca: 'Prontuário, receita e exame.' };
+const naDaCasa = (t: string): string => naFala(pal.receita ? t : t.replace('receita', 'documento'));
+export function levaDe(id: string): { sai: string; nunca: string } {
+  const l = LEVA[id] ?? { sai: 'Só o que está escrito acima.', nunca: 'Prontuário, receita e exame.' };
+  return { sai: naDaCasa(l.sai), nunca: naDaCasa(l.nunca) };
+}
 export const GRUPOS: Record<string, string> = { mensagens: 'Mensagens', dinheiro: 'Dinheiro', agenda: 'Agenda', site: 'Site', automacao: 'Automação', dados: 'Dados' };
 export const ESTADOS: Record<EstadoLigacao, string> = { ligada: 'Ligada', desligada: 'Desligada', com_problema: 'Com problema', espera_contrato: 'Ainda não dá' };
-/** As que têm lista própria. O resto liga e desliga por um formulário só. */
-export const COM_LISTA = ['chaves', 'avisos', 'calendario'];
 
 /** Ligada vem primeiro, e a que tem problema antes de todas. */
 export function separa(l: Ligacao[]): { ligadas: Ligacao[]; paraLigar: { t: string; v: Ligacao[] }[]; esperam: Ligacao[] } {

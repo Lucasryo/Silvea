@@ -34,7 +34,7 @@
   import { Ficha } from './ficha.svelte';
   import { criaPapel, daConsulta, modelosDeQuemAtende, papeisDeHoje, tipoDoPapel, viraPapel } from './documento';
   import { alergiaContada, antesDesta, atendimento, leAnterior, linhaDe, respostasDe } from './linha';
-  import { FRASES } from './modelos';
+  import { frasesDe } from './prontas';
   import { temVoz, voz } from './voz.svelte';
 
   /** `onoutra`: a consulta mudou de pessoa. A tela inteira nasce de novo, para não sobrar nada da anterior. */
@@ -373,7 +373,7 @@
               <button class="ficha sobe" onclick={() => corpo?.abreOrgao(k)}><i class="ponto" style:background="var(--{ESTADOS[x.e].tom})"></i><span><b>{orgaoDe(k)?.nome ?? k}</b>{x.t[0] ? `: ${x.t[0].toLowerCase()}` : ''}</span></button>
             {/each}
           </div>{/if}
-          <Escrita bind:this={escrita} texto={f.texto} parcial={voz.parcial} convite={`Escreva ${dita ? 'ou dite ' : ''}a ${sis.partes[0]!.nome.toLowerCase()}`} achados={notas} frases={[...frases, ...FRASES.filter((x) => !frases.some((y) => y.atalho === x.atalho))]} onescreve={(t) => f.escreve(t)} onachado={age} onignora={(x) => { ignorados.push(x.chave); avisos.mostra('Deixado de lado. O texto fica como está', () => (ignorados = ignorados.filter((k) => k !== x.chave))); }} />
+          <Escrita bind:this={escrita} texto={f.texto} parcial={voz.parcial} convite={`Escreva ${dita ? 'ou dite ' : ''}a ${sis.partes[0]!.nome.toLowerCase()}`} achados={notas} frases={[...frases, ...frasesDe(sis.id).filter((x) => !frases.some((y) => y.atalho === x.atalho))]} onescreve={(t) => f.escreve(t)} onachado={age} onignora={(x) => { ignorados.push(x.chave); avisos.mostra('Deixado de lado. O texto fica como está', () => (ignorados = ignorados.filter((k) => k !== x.chave))); }} />
         </section>
       {:else}
         <section class="cartao folha lida" aria-label="Evolução">
@@ -447,7 +447,7 @@
   {#await import('./PopRespostas.svelte') then { default: PopRespostas }}<PopRespostas {x} {de} leitura={!f.minha} onfecha={fecha} onpuxa={(t) => f.escreve(juntaParte(f.texto, 'queixa', t))} onconfere={lerContou} />{/await}
 {:else if pop?.q === 'modelos' || pop?.q === 'frases'}
   {const q = $derived(pop.q)}{const de = $derived(pop.de)}
-  {#await import('./PopTexto.svelte') then { default: PopTexto }}<PopTexto {q} {de} {frases} prontas={FRASES} selecao={escrita?.selecao() ?? ''} temTexto={lido.length > 0} onfecha={fecha} extras={partesDela.filter((x) => x.id !== 'imagens' && x.id !== 'calculos').length > 1 ? [] : ([['modelos_especialidade', 'medidas', 'Medidas e escalas'], ['vacinas', 'vacinas', 'Carteira de vacinas']] as const).filter(([m]) => sessao.tem(m)).map(([, q, nome]) => ({ nome, faz: () => (pop = { q, de }) }))} onmudou={lerFrases} onfrase={(t) => escrita?.insere(t)}
+  {#await import('./PopTexto.svelte') then { default: PopTexto }}<PopTexto {q} {de} {frases} area={sis.id} prontas={frasesDe(sis.id)} selecao={escrita?.selecao() ?? ''} temTexto={lido.length > 0} onfecha={fecha} extras={partesDela.filter((x) => x.id !== 'imagens' && x.id !== 'calculos').length > 1 ? [] : ([['modelos_especialidade', 'medidas', 'Medidas e escalas'], ['vacinas', 'vacinas', 'Carteira de vacinas']] as const).filter(([m]) => sessao.tem(m)).map(([, q, nome]) => ({ nome, faz: () => (pop = { q, de }) }))} onmudou={lerFrases} onfrase={(t) => escrita?.insere(t)}
     onmodelo={(t) => { escrita?.tudo(lido.length ? `${f.texto.trimEnd()}\n\n${t}` : t); setTimeout(() => escrita?.lacuna(), 50); }} />{/await}
 {:else if pop?.q === 'medidas'}
   {const de = $derived(pop.de)}
@@ -480,7 +480,7 @@
         {#if trava}<p class="aviso">A evolução está em branco. <button class="bt link" onclick={() => { fechaPop(); setTimeout(() => noTextoFaz(() => escrita?.noFim()), 150); }}>Escrever</button></p>
         {:else if nLacunas}<p class="aviso">{nLacunas === 1 ? 'Uma lacuna ficou' : `${nLacunas} lacunas ficaram`} em aberto no texto. <button class="bt link" onclick={() => { fechaPop(); setTimeout(() => noTextoFaz(() => escrita?.lacuna()), 150); }}>Completar</button></p>{/if}
         {#each falta.filter((x) => x.tipo === 'receita' || x.tipo === 'achado') as x (x.tipo)}<p class="aviso">{x.texto}. <button class="bt link" onclick={(e) => { const de = origemDe(e); fechaPop(); setTimeout(() => resolve(x, de), 150); }}>{x.acao}</button></p>{/each}
-        {#await import('../pecas/Pin.svelte') then { default: Pin }}<Pin acao="Assinar e encerrar" pronto={!trava} foco={!trava} onassina={async (pin) => { await f.encerra(pin); fechaPop(); scrollTo(0, 0); festa.mostra('Atendimento encerrado', `${primeiro(nome)} já pode ir para a recepção`); }} />{/await}
+        {#await import('../pecas/Pin.svelte') then { default: Pin }}<Pin acao="Assinar e encerrar" pronto={!trava} foco={!trava} onassina={async (pin) => { await f.encerra(pin); fechaPop(); scrollTo(0, 0); festa.mostra('Atendimento encerrado', `${primeiro(nome)} ${pal.sozinho ? 'já pode ir' : 'já pode ir para a recepção'}`); }} />{/await}
       </div>
     {/snippet}
   </Pop>

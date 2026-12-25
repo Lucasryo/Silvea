@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import { ehErro, ErroApi, le, pede, recado } from '../nucleo/api';
+  import { ehErro, le, pede, recado } from '../nucleo/api';
   import { parado } from '../nucleo/parado.svelte';
+  import { presa } from '../nucleo/presa.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { alta, diaLongo, hora } from '../nucleo/tempo';
   import { primeiro } from '../nucleo/texto';
@@ -21,15 +22,12 @@
   let por = $state<'pin' | 'senha'>('pin');
   let v = $state('');
   let erro = $state('');
-  let espera = $state(0);
+  /** O PIN e a senha prendem cada um por si: com um preso, o outro ainda abre. */
+  const presas = { pin: presa(), senha: presa() };
+  const espera = $derived(presas[por].falta);
   let indo = $state(false);
   let troca = $state(false);
   let treme = $state(0);
-  $effect(() => {
-    if (!espera) return;
-    const t = setTimeout(() => espera--, 1000);
-    return () => clearTimeout(t);
-  });
   onMount(() => {
     const antes = document.activeElement as HTMLElement | null;
     document.documentElement.classList.add('travada');
@@ -83,8 +81,7 @@
         indo = false;
         return void muda('senha', 'Você ainda não criou o PIN. Entre com a senha.');
       }
-      if (x instanceof ErroApi && x.codigo === 'muitas_tentativas') espera = Math.max(5, x.segundos);
-      else erro = recado(x);
+      if (!presas[por].pega(x)) erro = recado(x);
       treme++;
     }
     v = '';
@@ -94,11 +91,8 @@
   }
   async function sai(): Promise<void> {
     indo = true;
-    // O que ainda está subindo sobe antes: as telas já guardam ao fechar a página.
-    dispatchEvent(new Event('pagehide'));
-    await new Promise((ok) => setTimeout(ok, 700));
-    parado.entrou();
-    await sessao.sai();
+    // Continua coberta até a página trocar. O que ainda está subindo sobe antes.
+    await sessao.sai(true);
   }
 </script>
 
@@ -119,7 +113,7 @@
         <label class="campo"><span>{por === 'pin' ? `PIN de ${nome}` : `Senha de ${nome}`}</span>
           {#key treme}<span class={{ treme: treme > 0 }}>{#if por === 'pin'}<input bind:this={campo} class="entrada pin" type="password" inputmode="numeric" autocomplete="off" maxlength="6" value={v} oninput={(e) => (v = e.currentTarget.value = e.currentTarget.value.replace(/\D/g, ''))} aria-invalid={erro ? 'true' : undefined} />
           {:else}<input bind:this={campo} class="entrada" type="password" autocomplete="current-password" bind:value={v} aria-invalid={erro ? 'true' : undefined} />{/if}</span>{/key}</label>
-        <p class="erro" role="alert">{espera ? `Muitas tentativas. Volte em ${espera} segundos.` : erro}</p>
+        <p class="erro" role="alert">{espera ? `Muitas tentativas. Espere ${presas[por].diz}${presas[por === 'pin' ? 'senha' : 'pin'].falta ? '' : por === 'pin' ? ', ou use a sua senha' : ', ou use o PIN'}.` : erro}</p>
         <button class="bt tinta todo" disabled={indo || espera > 0 || (por === 'pin' ? v.length < 4 : !v)}>{#if indo}<span class="girando"></span>{/if}Voltar</button>
         <div class="linha larga"><button type="button" class="bt solto" onclick={() => muda(por === 'pin' ? 'senha' : 'pin')}>{por === 'pin' ? 'Usar a senha' : 'Usar o PIN'}</button><button type="button" class="bt solto" onclick={() => (troca = true)}>Não é {nome}?</button></div>
       </form>

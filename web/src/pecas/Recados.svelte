@@ -6,6 +6,18 @@
   /** Fica sempre na página: o leitor de tela só anuncia região que já existia. */
   let casa: HTMLDivElement;
   let caixa: HTMLDivElement;
+  let carta: HTMLElement | null = null;
+  /**
+   * O botão da janela fica no pé dela: se o recado cairia em cima, ele vai para o alto. Vale o lugar de verdade do recado,
+   * que na consulta é acima do pé da tela, e o lugar final da carta, sem contar a entrada animada.
+   */
+  function desvia(): void {
+    caixa.classList.remove('alto');
+    const j = carta, r = caixa.getBoundingClientRect();
+    caixa.classList.toggle('alto', Boolean(j && j.offsetTop + j.offsetHeight > r.top && j.offsetTop < r.bottom && j.offsetLeft < r.right && j.offsetLeft + j.offsetWidth > r.left));
+  }
+  // A janela cresce quando a lista dela chega.
+  const olhoDaCarta = new ResizeObserver(desvia);
   /** Sobe para a camada de cima, dentro da janela aberta: fora dela o recado aparece, mas não aceita toque. */
   function aloja(): void {
     const onde = palco(document.querySelectorAll('dialog'), document.activeElement) ?? casa;
@@ -14,12 +26,10 @@
     if (caixa.matches(':popover-open')) caixa.hidePopover();
     onde.append(caixa);
     caixa.showPopover();
-    // Janela que chega até o pé tem o botão dela ali: o recado vai para o alto e não o cobre.
-    // Pelo lugar final da carta, sem contar a entrada animada, e só depois de ela achar esse lugar.
-    requestAnimationFrame(() => {
-      const j = onde === casa ? null : onde.querySelector<HTMLElement>('.carta-pop'), r = caixa.getBoundingClientRect();
-      caixa.classList.toggle('alto', Boolean(j && j.offsetTop + j.offsetHeight > innerHeight - 24 - r.height && j.offsetLeft < r.right && j.offsetLeft + j.offsetWidth > r.left));
-    });
+    olhoDaCarta.disconnect();
+    carta = onde === casa ? null : onde.querySelector<HTMLElement>('.carta-pop');
+    if (carta) olhoDaCarta.observe(carta);
+    requestAnimationFrame(desvia);
     foco?.focus({ preventScroll: true });
   }
   /** Com a tela travada o recado espera: ele pode ter nome de paciente. */
@@ -40,6 +50,7 @@
     olho.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] });
     return () => {
       olho.disconnect();
+      olhoDaCarta.disconnect();
       if (caixa.matches(':popover-open')) caixa.hidePopover();
       casa?.append(caixa);
     };

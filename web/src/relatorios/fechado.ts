@@ -1,12 +1,13 @@
 import { mesDe, nomeMes, primeiroDia, somaMes, ultimoDia } from '../dinheiro/mes';
 import type { Repasses } from '../dinheiro/tipos';
+import { naFala } from '../areas/palavras.svelte';
 import { le } from '../nucleo/api';
 import { sessao } from '../nucleo/sessao.svelte';
-import type { Dia } from '../nucleo/tipos';
+import type { Dia, Lista } from '../nucleo/tipos';
 import { semRepasse } from '../repasses/sozinho';
 import { SEM_DADO } from './leitura';
 import { semRepasse as comSobra } from './margem';
-import type { Periodo, Relatorio } from './tipos';
+import type { Modelo, Periodo, Rdo, Relatorio } from './tipos';
 
 /** O mês em que a margem abre sozinha: `certo` diz se o repasse dele está mesmo fechado. */
 export interface MesDaMargem extends Periodo { certo: boolean; corre?: boolean }
@@ -28,6 +29,17 @@ export const dizMesDaMargem = (m: MesDaMargem, curto = false): string => `De ${n
 
 /** O relatório como ele deve ser lido. Na margem de quem atende sozinho, a sobra não espera um repasse que não existe. */
 export async function pegaRelatorio(id: string, caminho: string, sinal?: AbortSignal): Promise<Relatorio> {
-  const r = await le<Relatorio>(caminho, { sinal });
+  const veio = await le<Relatorio>(caminho, { sinal });
+  const r: Relatorio = { ...veio, nome: naFala(veio.nome), definicoes: veio.definicoes.map((x) => naFala(x)), colunas: veio.colunas.map((c) => ({ ...c, nome: naFala(c.nome) })) };
   return id === 'margem' && r.linhas.some((l) => l[5] === SEM_DADO) && (await semRepasse()) ? comSobra(r) : r;
 }
+
+/** Os relatórios que a pessoa pode tirar, com as palavras da profissão. */
+export const modelos = (): Promise<Lista<Modelo>> =>
+  le<Lista<Modelo>>('/relatorios').then((l) => ({ ...l, itens: l.itens.map((m) => ({ ...m, grupo: naFala(m.grupo), nome: naFala(m.nome), diz: naFala(m.diz) })) }));
+export const diaNaFala = (r: Rdo): Rdo => ({
+  ...r,
+  numeros: r.numeros.map((x) => ({ ...x, grupo: naFala(x.grupo), nome: naFala(x.nome), diz: naFala(x.diz) })),
+  mudou: r.mudou.map((x) => ({ ...x, nome: naFala(x.nome) })),
+  tabelas: Object.fromEntries(Object.entries(r.tabelas).map(([k, t]) => [k, { ...t, colunas: t.colunas.map((c) => ({ ...c, nome: naFala(c.nome) })) }])),
+});

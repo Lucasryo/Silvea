@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { ehErro, le, pede, recado } from '../nucleo/api';
   import { festa } from '../nucleo/avisos.svelte';
   import { uuid7 } from '../nucleo/id';
@@ -21,7 +22,7 @@
   let lados = $state<{ sai: Id | null; fica: Id }>({ sai: sai ?? null, fica });
   let p = $state.raw<Previa | null>(null);
   let erro = $state('');
-  let motivo = $state('Mesma pessoa cadastrada duas vezes');
+  let motivo = $state(pal.bicho ? 'Mesmo animal cadastrado duas vezes' : 'Mesma pessoa cadastrada duas vezes');
   const id = uuid7();
   async function olha(): Promise<void> {
     const l = lados;
@@ -64,7 +65,7 @@
   }
 </script>
 
-<Pop capa="gente" titulo="Juntar duas fichas" sub="Nada se apaga. Dá para separar depois." tipo="gaveta" largura={560} {de} {onfecha}>
+<Pop capa="pacientes" titulo="Juntar duas fichas" sub="Nada se apaga. Dá para separar depois." tipo="gaveta" largura={560} {de} {onfecha}>
   {#snippet children(fecha)}
     <div class="pilha">
       {#if !sai && !p}<AchaPaciente rotulo="Qual é a outra ficha de {nome}?" onescolhe={escolhe} foco />{/if}

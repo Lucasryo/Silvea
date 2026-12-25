@@ -167,7 +167,7 @@
     {:else}
       {#if p.exageros.length}
         <div class="exageros">
-          <h4>{p.quantos_exageros === 1 ? 'Seria demais para 1 pessoa' : `Seria demais para ${p.quantos_exageros} pessoas`}</h4>
+          <h4>{p.quantos_exageros === 1 ? `Seria demais para 1 ${pal.pessoa}` : `Seria demais para ${p.quantos_exageros} ${pal.pessoas}`}</h4>
           <ul>{#each p.exageros.slice(0, 3) as e, i (i)}<li class="sobe" style:--i={i}><span class="fila" aria-hidden="true">{#each e.horas.slice(0, 14) as _, n (n)}<i class={n < e.recebe ? 'vai' : 'segura'}></i>{/each}</span><p>{dizExagero(e)}</p></li>{/each}</ul>
         </div>
       {/if}

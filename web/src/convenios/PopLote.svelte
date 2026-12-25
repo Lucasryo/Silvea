@@ -66,7 +66,7 @@
   }
 </script>
 
-<Pop titulo={TITULO[faz]} sub="{N} de {l.nome}, {reais(total)}" tipo="centro" largura={460} {de} {onfecha}>
+<Pop capa={faz === 'enviar' ? 'papel' : faz === 'receber' ? 'recebe' : undefined} titulo={TITULO[faz]} sub="{N} de {l.nome}, {reais(total)}" tipo="centro" largura={460} {de} {onfecha}>
   {#snippet children(fecha)}
     <form class="pilha" onsubmit={(e) => manda(e, fecha)}>
       {#if faz === 'enviar' && semSenha.length}<p class="cuidado sobe">{semSenha.length === itens.length ? 'Nenhum tem' : plural(semSenha.length, 'está sem', 'estão sem')} a senha que {l.nome} pede{semSenha.length <= 3 ? `: ${lista(semSenha.map((c) => c.paciente.nome))}` : ''}. Sem ela, costuma voltar negado.</p>{/if}

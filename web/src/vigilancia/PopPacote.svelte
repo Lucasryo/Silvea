@@ -62,7 +62,7 @@
 <Pop titulo="Pacote {p?.codigo ?? codigo}" sub={p ? `${p.o_que}. Lote ${p.lote}, ${p.metodo}, ${diaFalado(partes(p.esterilizado_em, sessao.fuso).dia, sessao.hoje)}` : ''} tipo="centro" largura={430} {de} {onfecha}>
   {#if p}
     <div class="pilha">
-      <div class={['diz', p.situacao]}><b>{DIZ[p.situacao][0]}</b><p>{p.situacao === 'usado' ? `${p.usado!.paciente.oculto ? 'Em paciente que você não pode ver' : `Em ${p.usado!.paciente.nome}`}. ${alta(quando(p.usado!.quando))}, por ${p.usado!.por.nome}.` : p.situacao === 'recolhido' ? `${p.recolhido!.motivo}. ${alta(quando(p.recolhido!.quando))}.` : DIZ[p.situacao][1]}</p>{#if p.situacao === 'usado' && p.recolhido}<p class="ruim">O lote foi reprovado depois do uso: {p.recolhido.motivo.toLowerCase()}.</p>{/if}</div>
+      <div class={['diz', p.situacao]}><b>{DIZ[p.situacao][0]}</b><p>{p.situacao === 'usado' ? `${p.usado!.paciente.oculto ? `Em ${pal.um} que você não pode ver` : `Em ${p.usado!.paciente.nome}`}. ${alta(quando(p.usado!.quando))}, por ${p.usado!.por.nome}.` : p.situacao === 'recolhido' ? `${p.recolhido!.motivo}. ${alta(quando(p.recolhido!.quando))}.` : DIZ[p.situacao][1]}</p>{#if p.situacao === 'usado' && p.recolhido}<p class="ruim">O lote foi reprovado depois do uso: {p.recolhido.motivo.toLowerCase()}.</p>{/if}</div>
       {#if p.situacao !== 'usado'}<p class="apoio">Vale até {diaCheio(p.vence_em)}.</p>{/if}
       {#if p.situacao === 'pronto' && !recolhe}
         {#if atendimento}<p>Vai ficar no atendimento de <b>{atendimento.nome}</b>.</p>

@@ -44,7 +44,7 @@
     indo = true;
     erro = '';
     try {
-      await pede('POST', `/atendimentos/${a.id}/mover`, { versao: previa!.versao, paciente_id: para!.id, motivo: 'Aberto no prontuário da pessoa errada' });
+      await pede('POST', `/atendimentos/${a.id}/mover`, { versao: previa!.versao, paciente_id: para!.id, motivo: `Aberto no prontuário ${pal.bicho ? 'do animal errado' : 'da pessoa errada'}` });
       await onmudou();
       fecha();
     } catch (e) {
@@ -65,18 +65,18 @@
           {:else if previa}<p class="aviso">{previa.por_que_nao}</p>
           {:else if !erro}<p class="apoio" role="status">Conferindo o que muda</p>{/if}
         {:else}
-          {#if perto.length}<div class="perto">{#each perto as c, i (c.id)}<button class="sobe" style:--i={i} onclick={() => escolhe(c.paciente)}><Rosto nome={c.paciente.nome} t={32} /><b class="cresce corta">{c.paciente.nome}</b><small>{c.situacao === 'chegou' ? 'Na recepção' : horaDe(c.inicio, sessao.fuso)}</small></button>{/each}</div>{/if}
-          <AchaPaciente rotulo="Outra pessoa" escolhido={null} foco={!perto.length} onescolhe={(p) => p && void escolhe({ id: p.id, nome: p.nome_social ?? p.nome })} />
+          {#if perto.length}<div class="perto">{#each perto as c, i (c.id)}<button class="sobe" style:--i={i} onclick={() => escolhe(c.paciente)}><Rosto nome={c.paciente.nome} t={32} /><b class="cresce corta">{c.paciente.nome}</b><small>{c.situacao === 'chegou' ? pal.Espera : horaDe(c.inicio, sessao.fuso)}</small></button>{/each}</div>{/if}
+          <AchaPaciente rotulo={pal.bicho ? 'Outro animal' : 'Outra pessoa'} escolhido={null} foco={!perto.length} onescolhe={(p) => p && void escolhe({ id: p.id, nome: p.nome_social ?? p.nome })} />
         {/if}
         {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
       </div>
     {/snippet}
   </Pop>
 {:else}
-  <Pop titulo="Registrado na pessoa errada" sub="O texto fica guardado como está e sai da história de {nome}." {de} largura={420} {onfecha}>
+  <Pop titulo="Registrado {pal.bicho ? 'no animal errado' : 'na pessoa errada'}" sub="O texto fica guardado como está e sai da história de {nome}." {de} largura={420} {onfecha}>
     {#snippet children(fecha)}
       <div class="pilha">
-        <label class="campo"><span>O que aconteceu?</span><input class="entrada" maxlength="300" data-foco placeholder="A {pal.ato} era de outra pessoa" bind:value={motivo} /></label>
+        <label class="campo"><span>O que aconteceu?</span><input class="entrada" maxlength="300" data-foco placeholder="A {pal.ato} era de {pal.outra}" bind:value={motivo} /></label>
         <Pin acao="Marcar como engano" pronto={motivo.trim().length > 2} onassina={async (pin) => { await pede('POST', `/atendimentos/${a.id}/engano`, { versao: a.versao, pin, motivo: motivo.trim() }); await onmudou(); fecha(); }} />
       </div>
     {/snippet}

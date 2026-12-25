@@ -110,7 +110,7 @@
     {/key}
   </main>
 </div>
-{#if pop?.q === 've'}<Pop titulo="O que a Silvea vê" de={pop.de} largura={400} onfecha={() => (pop = null)}>{#snippet children()}<ul class="ve"><li>Nome, endereço, plano e situação da clínica</li><li>Quantas pessoas usam e quando usaram</li><li>Quais recursos e ligações estão ligados, o que ela paga e se já pagou</li><li>O que falhou, em que caminho, em que clínica e em que aparelho. Nunca quem pediu, nem o que escreveu</li><li>O chamado que alguém da clínica escreveu para nós</li><li class="nao">Paciente, prontuário, agenda e dinheiro da clínica não chegam aqui. O banco recusa, mesmo se alguém tentar.</li></ul>{/snippet}</Pop>
+{#if pop?.q === 've'}<Pop capa="regra" titulo="O que a Silvea vê" de={pop.de} largura={400} onfecha={() => (pop = null)}>{#snippet children()}<ul class="ve"><li>Nome, endereço, plano e situação da clínica</li><li>Quantas pessoas usam e quando usaram</li><li>Quais recursos e ligações estão ligados, o que ela paga e se já pagou</li><li>O que falhou, em que caminho, em que clínica e em que aparelho. Nunca quem pediu, nem o que escreveu</li><li>O chamado que alguém da clínica escreveu para nós</li><li class="nao">Paciente, prontuário, agenda e dinheiro da clínica não chegam aqui. O banco recusa, mesmo se alguém tentar.</li></ul>{/snippet}</Pop>
 {:else if pop?.q === 'menu'}<Pop titulo="Painel" de={pop.de} tipo="centro" largura={400} onfecha={() => (pop = null)}>{#snippet children(fecha)}<div class="tudo"><div>{@render item(INICIO, fecha)}</div>{#each ASSUNTOS as a (a.g)}<div><p class="grupo">{a.t}</p><div class="dois">{#each a.l as m (m.v)}{@render item(m, fecha)}{/each}</div></div>{/each}</div>{/snippet}</Pop>
 {:else if pop}<Pop titulo={eu.nome} sub="{eu.email}. {PAPEIS[eu.papel].t}: {PAPEIS[eu.papel].faz.toLowerCase()}" de={pop.de} largura={320} onfecha={() => (pop = null)}>{#snippet children()}<button class="bt todo" data-foco onclick={sai}>Sair da plataforma</button>{/snippet}</Pop>{/if}
 {#if busca}{#await import('./Busca.svelte') then { default: Busca }}<Busca {casas} de={busca?.de} onfecha={() => (busca = null)} />{/await}{/if}
@@ -388,6 +388,7 @@
     }
     .embaixo a {
       flex-shrink: 0;
+      min-width: 44px;
     }
     .mais[aria-current] {
       color: var(--tinta);

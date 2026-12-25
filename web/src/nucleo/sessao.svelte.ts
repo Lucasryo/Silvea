@@ -3,7 +3,9 @@ import type { Jeito, Sistema } from '../areas/sistemas';
 import type { AreaId } from '../areas/tipos';
 import { pal } from '../areas/palavras.svelte';
 import { AoVivo } from './aovivo';
-import { le, pede, quandoPedirSenha, quandoPerderSessao } from './api';
+import { le, pede, quandoPedirSenha, quandoPerderSessao, terminaDeGravar } from './api';
+import { avisos } from './avisos.svelte';
+import { esvaziaTodas } from './fila';
 import { parado } from './parado.svelte';
 import { rota } from './rota.svelte';
 import { partes } from './tempo';
@@ -11,6 +13,8 @@ import type { Clinica, Eu, Permissao } from './tipos';
 
 /** Guarda do que ainda não subiu. Some ao sair: é dado de saúde. */
 export const RASCUNHO = 'silvea.rascunho.';
+/** Quem está nesta clínica, neste navegador. A sessão é uma só para todas as abas: trocou numa, as outras largam o que mostram. */
+const QUEM = 'silvea.quem';
 function esqueceRascunhos(): void {
   for (const k of Object.keys(sessionStorage)) if (k.startsWith(RASCUNHO)) sessionStorage.removeItem(k);
 }
@@ -81,6 +85,8 @@ class Sessao {
   recebida = '';
   async abre(): Promise<void> {
     const [eu, sistemas] = await Promise.all([le<Eu>('/eu'), this.sistemas ?? import('../areas/sistemas')]);
+    if (this.eu && this.eu.usuario.id !== eu.usuario.id) return this.#larga('/');
+    if (localStorage.getItem(QUEM) !== eu.usuario.id) localStorage.setItem(QUEM, eu.usuario.id);
     this.sistemas = sistemas;
     if (!eu.senha_provisoria) this.recebida = '';
     this.eu = eu;
@@ -101,20 +107,47 @@ class Sessao {
     await this.abre();
     return null;
   }
-  async sai(): Promise<void> {
+  #avisou = 0;
+  /** Sai depois de subir o que ainda faltava. Sem internet, avisa, e só o segundo toque deixa o texto para trás. */
+  async sai(mesmoAssim = false): Promise<void> {
+    const subiu = await esvaziaTodas();
+    if (!subiu && !mesmoAssim && Date.now() - this.#avisou > 15_000) {
+      this.#avisou = Date.now();
+      return avisos.mostra('O que você escreveu ainda não foi salvo. Confira a internet antes de sair.', () => void this.sai(true), 'Sair mesmo assim');
+    }
+    // Quem guarda do próprio jeito já ouve a página fechar.
+    dispatchEvent(new Event('pagehide'));
+    await terminaDeGravar();
     await pede('POST', '/sair').catch(() => {});
     aoVivo.desliga();
     esqueceRascunhos();
+    localStorage.removeItem(QUEM);
     // Página nova: nada do que esteve aberto fica na memória.
     location.replace('/entrar');
   }
   perdeu(): void {
-    if (location.pathname === '/entrar') return;
+    if (location.pathname === '/entrar' || this.#indo) return;
+    const volta = location.pathname + location.search;
+    const porta = volta === '/' ? '/entrar' : `/entrar?volta=${encodeURIComponent(volta)}`;
+    if (this.eu) return this.#larga(porta);
+    this.recebida = '';
+    rota.vai(porta, true);
+  }
+  #indo = false;
+  /** Página nova: quem entrar depois não encontra na memória o que a pessoa de antes tinha aberto. */
+  #larga(para: string): void {
+    this.#indo = true;
     aoVivo.desliga();
     this.recebida = '';
     this.eu = null;
-    const volta = location.pathname + location.search;
-    rota.vai(volta === '/' ? '/entrar' : `/entrar?volta=${encodeURIComponent(volta)}`, true);
+    // A tela sai antes, com o texto já na cópia desta aba. Só então a página troca, sem pergunta do navegador.
+    setTimeout(() => location.replace(para));
+  }
+  /** Outra aba saiu, ou entrou com outra pessoa. */
+  outraAba(quem: string | null): void {
+    if (!this.eu || quem === this.eu.usuario.id) return;
+    if (quem) this.#larga('/');
+    else this.perdeu();
   }
 }
 export const sessao = new Sessao();
@@ -130,4 +163,5 @@ quandoPerderSessao(() => sessao.perdeu());
 quandoPedirSenha(() => {
   if (sessao.eu) sessao.eu = { ...sessao.eu, senha_provisoria: true };
 });
+addEventListener('storage', (e) => e.key === QUEM && sessao.outraAba(e.newValue));
 document.addEventListener('visibilitychange', () => aoVivo.visivel(!document.hidden));

@@ -1,8 +1,8 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it, test } from 'vitest';
 import type { Registro } from '../gestao/tipos';
 import { detalhes, escolhas, frase, linhas, olhar, sobreO, sujeito, tipo } from './historico';
-import { alertas, DO_CARGO, efetivas, estado, noCargo, PERMS, senhaNova, vira, type Acesso } from './permissoes';
+import { alertas, conta, DO_CARGO, efetivas, estado, noCargo, PERMS, podeDar, podeDeixar, senhaNova, vira, type Acesso, type QuemDa } from './permissoes';
 import { faltaNaSenha } from './senha';
 
 const bia: Acesso = { cargo: 'Recepcao', mais: [], menos: [] };
@@ -22,6 +22,29 @@ test('a lista é a mesma do servidor', () => {
   const todas = [...rs.slice(rs.indexOf('permissoes! {')).split('}')[0]!.matchAll(/(\w+) = \d+/g)].map((m) => m[1]!).sort();
   expect(PERMS.map((p) => p.id).sort()).toEqual(todas);
 });
+it('fora da gerência, ninguém dá o que não tem, nem a chave da casa', () => {
+  const chefe: QuemDa = { cargo: 'Recepcao', tem: [...DO_CARGO.Recepcao, 'GerenciarUsuarios'] };
+  const novo = (cargo: Acesso['cargo']): Acesso => ({ cargo, mais: [], menos: [] });
+  const cargos = Object.keys(DO_CARGO) as Acesso['cargo'][];
+  expect(cargos.filter((c) => podeDeixar(chefe, novo(c), null))).toEqual(['Recepcao']);
+  expect(cargos.filter((c) => podeDeixar({ cargo: 'Gerencia', tem: [] }, novo(c), null))).toEqual(cargos);
+  expect([podeDar(chefe, 'EditarAgenda'), podeDar(chefe, 'VerProntuario'), podeDar(chefe, 'GerenciarUsuarios')]).toEqual([true, false, false]);
+  // Tirar pode, e o que a pessoa já tinha não conta como ganho.
+  const medica = novo('Profissional');
+  expect(podeDeixar(chefe, vira(medica, 'Prescrever'), medica)).toBe(true);
+  expect(podeDeixar(chefe, medica, vira(medica, 'Prescrever'))).toBe(false);
+});
+it('a tela só oferece a permissão que o servidor usa, e a que passar a valer volta para a lista', () => {
+  const crates = new URL('../../../servidor/crates/', import.meta.url);
+  const rs = readdirSync(crates).flatMap((c) => {
+    const src = new URL(`${c}/src/`, crates);
+    return existsSync(src) ? (readdirSync(src, { recursive: true }) as string[]).filter((f) => f.endsWith('.rs') && !f.endsWith('permissao.rs')).map((f) => readFileSync(new URL(f.replaceAll('\\', '/'), src), 'utf8')) : [];
+  }).join('\n');
+  expect(PERMS.filter((p) => !new RegExp(`\\b${p.id}\\b`).test(rs)).map((p) => p.id)).toEqual(PERMS.filter((p) => p.espera).map((p) => p.id));
+  // Quem já recebeu continua com ela: trocar outra coisa não a tira, e a conta da tela não a mostra.
+  const a: Acesso = { cargo: 'Recepcao', mais: ['AnonimizarDados'], menos: [] };
+  expect([vira(a, 'VerFinanceiro').mais, conta(a.mais)]).toEqual([['AnonimizarDados', 'VerFinanceiro'], 0]);
+});
 test('avisa do que pede um segundo olhar', () => {
   expect(alertas(bia)).toEqual([]);
   expect(alertas(vira(vira(bia, 'EditarFinanceiro'), 'VerProntuario')).map((a) => a.id)).toEqual(['saude', 'caixa']);
@@ -34,6 +57,7 @@ test('o registro vira frase', () => {
   expect(frase({ acao: 'leu_prontuario', alvo: 'paciente' })).toBe('abriu o prontuário');
   expect([sujeito({ acao: 'paciente_assinou', usuario: null }), frase({ acao: 'paciente_assinou', alvo: 'documento' })]).toEqual(['O paciente', 'assinou pelo celular']);
   expect(frase({ acao: 'mudou', alvo: 'regra' })).toBe('mudou uma regra');
+  expect(frase({ acao: 'criou', alvo: 'regra', detalhe: { quando: 'faltou', passos: [{ fazer: 'mensagem' }] } })).toBe('criou uma rotina');
   expect(frase({ acao: 'fez_algo_novo', alvo: 'x' })).toBe('fez algo novo');
   expect([tipo({ acao: 'entrou', alvo: 'usuario' }), tipo({ acao: 'leu_prontuario', alvo: 'paciente' }), tipo({ acao: 'mudou', alvo: 'compromisso' })]).toEqual(['acesso', 'saude', 'agenda']);
   expect(olhar({ acao: 'entrou', alvo: 'usuario', detalhe: null }, 180)).toBe('Fora do horário');

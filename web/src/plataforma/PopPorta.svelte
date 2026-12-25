@@ -31,7 +31,7 @@
   }
 </script>
 
-<Pop capa="ficha" titulo="Abrir sem convite" sub="Vale para {endereco}. O site não ganha botão nenhum." {de} largura={420} {onfecha}>
+<Pop capa="empresa" titulo="Abrir sem convite" sub="Vale para {endereco}. O site não ganha botão nenhum." {de} largura={420} {onfecha}>
   {#snippet children(fecha)}
     <div class="pilha">
       <div class="modos" role="radiogroup" aria-label="A porta">{#each ['fechada', 'fila', 'aberta'] as const as p (p)}<button role="radio" aria-checked={v.porta === p} disabled={!manda} data-foco={v.porta === p || undefined} onclick={() => (v.porta = p)}><i></i><span><b>{PORTA[p].t}</b><small>{PORTA[p].faz}</small></span></button>{/each}</div>

@@ -42,8 +42,8 @@ export function carteira(doses: Dose[], prevencoes: Prevencao[]): { vence: Dado[
 }
 
 /** Uma linha da lista de quem chamar, venha de vacina ou de prevenção. */
-export interface AChamar { id: string; q: 'vacina' | 'prevencao'; paciente: { id: string; nome: string }; tutor?: TutorCurto | null; telefone: string | null; o_que: string; proxima_em: Dia; mensagem: string }
-export const daVacina = (v: Vencendo): AChamar => ({ id: v.id, q: 'vacina', paciente: v.paciente, tutor: v.tutor ?? null, telefone: v.telefone, o_que: v.vacina + (v.dose ? `, ${v.dose.toLowerCase()}` : ''), proxima_em: v.proxima_em, mensagem: v.mensagem });
+export interface AChamar { id: string; q: 'vacina' | 'prevencao'; paciente: { id: string; nome: string }; tutor?: TutorCurto | null; telefone: string | null; /** Vazio para quem não lê prontuário. */ o_que: string | null; proxima_em: Dia; mensagem: string }
+export const daVacina = (v: Vencendo): AChamar => ({ id: v.id, q: 'vacina', paciente: v.paciente, tutor: v.tutor ?? null, telefone: v.telefone, o_que: v.vacina && v.vacina + (v.dose ? `, ${v.dose.toLowerCase()}` : ''), proxima_em: v.proxima_em, mensagem: v.mensagem });
 export const daPrevencao = (v: PrevencaoVencendo): AChamar => ({ id: v.id, q: 'prevencao', paciente: v.paciente, tutor: v.tutor ?? null, telefone: v.telefone, o_que: dizPrevencao(v), proxima_em: v.proxima_em, mensagem: v.mensagem });
 export interface Fio { itens: AChamar[]; cursor: string | null }
 /**

@@ -115,7 +115,7 @@
       </div>
     </section>
     <section class="bandeja" aria-labelledby="t-modelo">
-      <header><h2 id="t-modelo" class="cresce">Modelo</h2><small role="status">{criando ? 'Abrindo a folha' : quem || !escolhido ? 'Os mais usados primeiro' : 'Agora escolha a pessoa'}</small></header>
+      <header><h2 id="t-modelo" class="cresce">Modelo</h2><small role="status">{criando ? 'Abrindo a folha' : quem || !escolhido ? 'Os mais usados primeiro' : `Agora escolha ${pal.bicho ? 'o animal' : 'a pessoa'}`}</small></header>
       {#if modelos}
         <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
         <ul class="miolo" onkeydown={anda} onpointerleave={() => (olhado = null)}>

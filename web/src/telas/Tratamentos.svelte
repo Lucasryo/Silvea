@@ -21,7 +21,7 @@
 
   /** Quem está em tratamento e em que ponto. O fim do tratamento e o sumiço são as duas coisas que pedem alguém. */
   type Situacao = Tratamento['situacao'];
-  interface Andamento { id: Id; paciente: { id: Id; nome: string }; telefone: string | null; nome: string; area: string | null; profissional: { id: Id; nome: string } | null; total: number; feitas: number; faltas: number; restam: number; ultima: Instante | null; situacao: Situacao; meu: boolean; versao: number }
+  interface Andamento { id: Id; paciente: { id: Id; nome: string }; telefone: string | null; /** Vazio para quem não lê prontuário. */ nome: string | null; area: string | null; profissional: { id: Id; nome: string } | null; total: number; feitas: number; faltas: number; restam: number; ultima: Instante | null; situacao: Situacao; meu: boolean; versao: number }
   const SUMIU = 14;
   /** Mais casas que isto não se contam no olho: a fila vira um traço só. */
   const CASAS = 20;
@@ -101,7 +101,7 @@
       {#snippet linhas()}
         {#each l ?? [] as x (x.id)}
           <tr class="toca" data-id={x.id} onclick={naLinha((e) => abre(x, e))}>
-            <td class="um"><button class="nome" onclick={(e) => abre(x, e)}>{x.paciente.nome}<small>{x.nome}</small></button></td>
+            <td class="um"><button class="nome" onclick={(e) => abre(x, e)}>{x.paciente.nome}{#if x.nome}<small>{x.nome}</small>{/if}</button></td>
             <td class="inteira"><div class="ponto">
               {#if x.total <= CASAS}<span class="casas" aria-hidden="true">{#each { length: x.total } as _, i (i)}<i class={{ feita: i < x.feitas, vez: i === x.feitas && x.situacao === 'andando' }}></i>{/each}</span>
               {:else}<span class="traco" aria-hidden="true" style:--p="{(Math.min(x.feitas, x.total) / x.total) * 100}%"><i class={{ vez: x.situacao === 'andando' && x.restam > 0 }}></i></span>{/if}

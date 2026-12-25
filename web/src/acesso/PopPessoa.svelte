@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import type { PessoaDaEquipe } from '../gestao/tipos';
   import { CARGOS } from '../modulos/regra';
   import { pede, recado } from '../nucleo/api';
@@ -10,7 +11,7 @@
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
   import Entrega from './Entrega.svelte';
-  import { DIZ_CARGO, senhaNova } from './permissoes';
+  import { DIZ_CARGO, podeDeixar, senhaNova } from './permissoes';
 
   /** Pessoa nova em três respostas. No fim, um recado pronto com o que ela precisa para entrar. */
   const { de, onfecha, onpronto }: { de: Origem; onfecha: () => void; onpronto: (p: PessoaDaEquipe) => void } = $props();
@@ -22,7 +23,7 @@
   let indo = $state(false);
   let pronta = $state.raw<PessoaDaEquipe | null>(null);
   const id = uuid7();
-  const cargos = $derived(CARGOS.filter((c) => c.v !== 'Gerencia' || sessao.eu?.usuario.cargo === 'Gerencia'));
+  const cargos = $derived(CARGOS.filter((c) => podeDeixar({ cargo: sessao.eu!.usuario.cargo, tem: sessao.eu!.permissoes }, { cargo: c.v, mais: [], menos: [] }, null)));
   async function cria(e: SubmitEvent): Promise<void> {
     e.preventDefault();
     if (!cargo) return void (erro = 'Escolha o cargo. Dá para ajustar depois.');
@@ -44,7 +45,7 @@
       <Entrega nome={pronta.nome} email={pronta.email} {senha} onentregue={() => { fecha(); festa.mostra(`${primeiro(pronta!.nome)} é da equipe`, 'O primeiro acesso já está a caminho.'); }} />
     {:else}
       <form class="pilha" onsubmit={cria}>
-        <label class="campo"><span>Nome</span><input class="entrada" maxlength="120" autocomplete="off" required data-foco bind:value={nome} placeholder="Como aparece para o paciente" /></label>
+        <label class="campo"><span>Nome</span><input class="entrada" maxlength="120" autocomplete="off" required data-foco bind:value={nome} placeholder="Como aparece para o {pal.dono}" /></label>
         <label class="campo"><span>E-mail</span><input class="entrada" type="email" maxlength="160" autocomplete="off" required bind:value={email} /></label>
         <div class="campo"><span>Cargo</span>
           <div role="radiogroup" aria-label="Cargo">{#each cargos as c (c.v)}<button type="button" role="radio" aria-checked={cargo === c.v} onclick={() => (cargo = c.v)}><b>{c.t}</b><small>{DIZ_CARGO[c.v]}</small></button>{/each}</div></div>

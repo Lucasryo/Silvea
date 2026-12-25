@@ -56,7 +56,7 @@
       <div class="linha-t alto" aria-hidden="true"><span>Clínica</span><div class="marcos">{#each ORDEM_MARCOS as m (m)}{const n = $derived(param(m))}<span class={{ pior: n && n === pior && pior > 1 }}>{MARCOS[m]}<small>{n ? plural(n, 'parada', 'paradas') : ''}</small></span>{/each}</div><span class="trava">O que trava</span></div>
       <ul>{#each vistas as x, i (x.clinica.id)}{const p = $derived(paradaEm(x.feito))}
         <li class="linha-t sobe" style:--i={i}>
-          <span class="quem"><button class="nome" onclick={() => onclinica(x.clinica.id)}>{x.clinica.nome}</button><small>{x.dias ? plural(x.dias, 'dia', 'dias') : 'Chegou hoje'}, {etapa(x.etapa).toLowerCase()}</small></span>
+          <span class="quem"><button class="nome dedo" onclick={() => onclinica(x.clinica.id)}>{x.clinica.nome}</button><small>{x.dias ? plural(x.dias, 'dia', 'dias') : 'Chegou hoje'}, {etapa(x.etapa).toLowerCase()}</small></span>
           <div class="marcos" role="img" aria-label={ORDEM_MARCOS.map((m) => `${MARCOS[m]}: ${x.feito[m] ? 'feito' : m === p ? 'parou aqui' : 'falta'}`).join(', ')}>{#each ORDEM_MARCOS as m, k (m)}<span class={['ponto', { feito: x.feito[m], aqui: m === p, liga: k > 0, veio: k > 0 && x.feito[ORDEM_MARCOS[k - 1]!] && (x.feito[m] || m === p) }]}><i></i><em>{MARCOS[m]}</em></span>{/each}</div>
           <span class="trava">{x.trava ?? (p ? 'Andando' : 'Tudo feito')}<small>{x.quem ? `Com ${x.quem.nome}` : 'Sem ninguém cuidando'}</small></span>
           {#if manda}<button class="bt" onclick={(e) => (pop = { id: x.clinica.id, de: origemDe(e) })}>Mudar</button>{/if}
@@ -197,7 +197,7 @@
     width: 14px;
     color: var(--tinta-3);
   }
-  @media (max-width: 1000px) {
+  @media (max-width: 1100px) {
     .alto {
       display: none;
     }

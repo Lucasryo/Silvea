@@ -120,7 +120,7 @@
                 <button class="bt solto so" aria-label="Tirar {x.descricao}" onclick={() => itens.splice(i, 1)}><Icone nome="x" /></button></li>
             {/each}
           </ul>
-          <label class="busca"><Icone nome="busca" /><input class="entrada" type="search" autocomplete="off" placeholder={itens.length ? 'Incluir mais um' : 'Procure na tabela: consulta, curativo'} aria-label="Procurar na tabela de preços" bind:value={busca} onkeydown={(e) => { if (e.key === 'Enter' && achados[0]) { e.preventDefault(); inclui(achados[0]); } }} /></label>
+          <label class="busca"><Icone nome="busca" /><input class="entrada" type="search" autocomplete="off" placeholder={itens.length ? 'Incluir mais um' : 'Procure na tabela pelo nome'} aria-label="Procurar na tabela de preços" bind:value={busca} onkeydown={(e) => { if (e.key === 'Enter' && achados[0]) { e.preventDefault(); inclui(achados[0]); } }} /></label>
           {#if busca || !itens.length}
             <ul class="achados">
               {#each achados as p, i (p.id)}<li class="sobe" style:--i={i}><button onclick={() => inclui(p)}><span class="cresce corta">{p.nome}</span><span>{reais(p.preco)}</span></button></li>

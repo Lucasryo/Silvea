@@ -223,7 +223,7 @@
     <!-- svelte-ignore state_referenced_locally -->
     {const x = pop}
     {#if x.q === 'novo'}
-      <Pop capa="ficha" titulo={pal.bicho ? 'Novo animal' : 'Nova ficha'} sub="O nome já basta para começar." de={x.de} tipo="centro" largura={440} onfecha={() => some(x)}>
+      <Pop capa="paciente" titulo={pal.bicho ? 'Novo animal' : 'Nova ficha'} sub="O nome já basta para começar." de={x.de} tipo="centro" largura={440} onfecha={() => some(x)}>
         {#snippet children(fecha)}<NovoPaciente nome={/\d/.test(l.texto) ? '' : l.texto.trim()} onpronto={(n) => { fecha(); l.texto = ''; void l.busca(); rota.vai(`/pacientes/${n.id}`); }} />{/snippet}
       </Pop>
     {:else if x.q === 'horario'}{#await import('../agenda/PopCompromisso.svelte') then { default: PopCompromisso }}<PopCompromisso id={x.id} de={x.de} onfecha={() => some(x)} onmuda={(c) => { pedidos.muda = c; rota.vai('/agenda'); }} oncelular={(c) => (pop = { q: 'celular', c, de: x.de })} />{/await}

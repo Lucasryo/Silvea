@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { ehErro, ErroApi, pede, recado } from '../nucleo/api';
+  import { ehErro, pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
+  import { presa } from '../nucleo/presa.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { primeiro } from '../nucleo/texto';
   import type { Eu } from '../nucleo/tipos';
@@ -22,19 +23,14 @@
   let naAtual = $state(false);
   let pedeAtual = $state(!recebida);
   let indo = $state(false);
-  let espera = $state(0);
+  const pausa = presa();
   let campoAtual = $state<HTMLInputElement>();
   let campoNova: HTMLInputElement;
   const falta = $derived(faltaNaSenha(nova, atual, eu.usuario.email));
   onMount(() => (campoAtual ?? campoNova).focus());
-  $effect(() => {
-    if (!espera) return;
-    const t = setTimeout(() => espera--, 1000);
-    return () => clearTimeout(t);
-  });
   async function guarda(e: SubmitEvent): Promise<void> {
     e.preventDefault();
-    if (indo || espera || falta || !atual) return;
+    if (indo || pausa.falta || falta || !atual) return;
     indo = true;
     erro = '';
     naAtual = false;
@@ -43,7 +39,7 @@
       await sessao.abre();
       avisos.mostra('Pronto. Só você sabe esta senha.');
     } catch (x) {
-      if (x instanceof ErroApi && x.codigo === 'muitas_tentativas') espera = Math.max(5, x.segundos);
+      if (pausa.pega(x)) erro = '';
       else if (!ehErro(x, 'senha_errada')) erro = recado(x);
       else {
         // A gerência deu outra enquanto esta tela estava aberta: agora é preciso escrever.
@@ -71,8 +67,8 @@
       </div>
       <small id="falta-nova" class={['apoio', { ok: !falta }]}>{falta || 'Está boa.'}</small>
     </div>
-    <p id="erro-propria" class={['erro', { pausa: espera }]} role="alert">{espera ? `Muitas tentativas. Tente de novo em ${espera} ${espera === 1 ? 'segundo' : 'segundos'}.` : erro}</p>
-    <button class="bt tinta todo sobe" style:--i="3" disabled={indo || espera > 0 || Boolean(falta) || !atual}>{indo ? 'Guardando' : 'Guardar e entrar'}</button>
+    <p id="erro-propria" class={['erro', { pausa: pausa.falta }]} role="alert">{pausa.falta ? `Muitas tentativas. Espere ${pausa.diz}.` : erro}</p>
+    <button class="bt tinta todo sobe" style:--i="3" disabled={indo || pausa.falta > 0 || Boolean(falta) || !atual}>{indo ? 'Guardando' : 'Guardar e entrar'}</button>
   </form>
 </main>
 

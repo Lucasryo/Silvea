@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
   import { uuid7 } from '../nucleo/id';
@@ -40,7 +41,7 @@
   }
 </script>
 
-<Pop titulo="Alergias" sub={alergias.length ? 'O aviso aparece na receita antes de assinar.' : perguntada ? naoTem(perguntada) : 'Nenhuma registrada até agora.'} {de} {onfecha}>
+<Pop titulo="Alergias" sub={alergias.length ? pal.receita ? 'O aviso aparece na receita antes de assinar.' : `Aparece no alto da ficha e da ${pal.ato}.` : perguntada ? naoTem(perguntada) : 'Nenhuma registrada até agora.'} {de} {onfecha}>
   {#snippet children(fecha)}
     <div class="pilha">
       {#if tirando}

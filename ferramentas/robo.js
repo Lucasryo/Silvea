@@ -31,6 +31,10 @@ const GENTE = [
   { quem: 'marina', casa: 'lumiar' }, { quem: 'paula', casa: 'lumiar' }, { quem: 'bia', casa: 'lumiar' },
   { quem: 'nico', casa: 'lumiar' }, { quem: 'sofia', casa: 'lumiar' },
   { quem: 'taina', casa: 'aroeira' }, { quem: 'iris', casa: 'aroeira' }, { quem: 'gil', casa: 'aroeira' }, { quem: 'gerencia', casa: 'aroeira' },
+  { quem: 'lia', casa: 'horta' }, { quem: 'inara', casa: 'ipe' },
+  { quem: 'yara', casa: 'quintal' }, { quem: 'celia', casa: 'quintal' },
+  { quem: 'caetano', casa: 'vertice' }, { quem: 'nara', casa: 'vertice' }, { quem: 'dora', casa: 'vertice' }, { quem: 'berta', casa: 'vertice' },
+  { quem: 'noemi', casa: 'alva' }, { quem: 'rita', casa: 'alva' },
   { quem: 'plataforma', casa: 'painel' },
 ].filter((g) => !lista('quem') || lista('quem').includes(g.quem));
 /** O mouse e o dedo têm medidas diferentes. A janela encolhe sem recarregar, como quem vira o aparelho. */
@@ -431,7 +435,9 @@ async function pops(a, tela, dedo, larguras, achou = () => {}) {
 
 async function telas(b, g) {
   const tudo = [...fs.readFileSync(path.join(RAIZ, 'web/src/nucleo/telas.ts'), 'utf8').matchAll(/raiz: '(\w+)'/g)].map((m) => `/${m[1]}`);
-  const minhas = (g.casa === 'painel' ? ['#clinicas', '#planos', '#historico'] : tudo).filter((t) => !lista('telas') || lista('telas').includes(t.slice(1)));
+  // O painel diz as próprias telas no menu dele: tela nova entra na volta sozinha.
+  const doPainel = [...fs.readFileSync(path.join(RAIZ, 'web/src/plataforma/menu.ts'), 'utf8').split('const ANTIGO')[0].matchAll(/\{ v: '(\w+)'/g)].map((m) => `#${m[1]}`);
+  const minhas = (g.casa === 'painel' ? doPainel : tudo).filter((t) => !lista('telas') || lista('telas').includes(t.slice(1)));
   let vistas = 0;
   for (const { dedo, larguras } of MAOS) {
     const a = await abre(b, g, dedo, larguras[0]);
@@ -614,7 +620,7 @@ async function monta() {
   const env = { ...process.env, SILVEA_BANCO: `${POSTGRES}/${BANCO}`, SILVEA_PORTA: String(PORTA), SILVEA_COOKIE_SEGURO: 'false', SILVEA_COFRE: randomBytes(32).toString('hex'), SILVEA_WEB: path.join(RAIZ, 'web/dist'), SILVEA_REGISTRO: 'error' };
   delete env.SILVEA_MIGRACOES;
   roda(PROGRAMA, ['migrar'], { env });
-  for (const f of ['exemplo', 'exemplo-historia', 'exemplo-areas', 'exemplo-para-casa', 'exemplo-nutricao-fora', 'exemplo-veterinaria-funda']) roda('psql', [`${POSTGRES}/${BANCO}`, '-q', '-v', 'ON_ERROR_STOP=1', '-f', path.join(RAIZ, `banco/${f}.sql`)], { stdio: ['ignore', 'ignore', 'pipe'] });
+  for (const f of ['exemplo', 'exemplo-historia', 'exemplo-areas', 'exemplo-para-casa', 'exemplo-nutricao-fora', 'exemplo-veterinaria-funda', 'exemplo-contas', 'exemplo-dinheiro', 'exemplo-painel']) roda('psql', [`${POSTGRES}/${BANCO}`, '-q', '-v', 'ON_ERROR_STOP=1', '-f', path.join(RAIZ, `banco/${f}.sql`)], { stdio: ['ignore', 'ignore', 'pipe'] });
   const s = spawn(PROGRAMA, [], { env, stdio: ['ignore', 'pipe', 'inherit'] });
   s.stdout.on('data', (d) => String(d).split('\n').filter((l) => l.includes('"ERROR"')).forEach((l) => anota('servidor', 'erro no registro', l.slice(0, 200), '', '', 0)));
   for (let i = 0; i < 60; i++) {

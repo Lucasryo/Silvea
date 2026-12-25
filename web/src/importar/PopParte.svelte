@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { untrack } from 'svelte';
   import { busca as q, le, recado } from '../nucleo/api';
   import { origemDe, type Origem } from '../pecas/lugar';
@@ -59,7 +60,7 @@
           <section aria-label="O que entendi de cada coluna"><h3>O que entendi de cada coluna</h3>
             <ul class="colunas">{#each p.colunas as c, i (i)}{const f = $derived(campos.find((x) => x.id === mapa[i]))}
               <li class="sobe" style:--i={Math.min(i, 8)}><button onclick={(e) => (campo = { i, de: origemDe(e) })} aria-label="{c.nome}: {f?.nome ?? 'vai para uma anotação'}. Trocar"><span class="dela"><b class="corta">{c.nome}</b><small class="corta">{c.exemplos.filter(Boolean).slice(0, 2).join(', ') || (p.escondida ? 'Texto de saúde' : 'Vazia')}</small></span><span class={['vira', { fora: !f }]}>{f?.nome ?? 'Anotação'}</span></button></li>{/each}</ul>
-            <p class="apoio">O que não tem campo aqui vai inteiro para uma anotação do paciente. Nada se joga fora.</p>
+            <p class="apoio">O que não tem campo aqui vai inteiro para uma anotação do {pal.um}. Nada se joga fora.</p>
           </section>
         {:else if tipo !== p.tipo && tipo !== 'fora'}<p class="aviso surge">Leio as colunas de novo com os nomes desta lista e confiro cada linha.</p>{/if}
       {/if}

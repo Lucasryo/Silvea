@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { le, pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
@@ -66,7 +67,7 @@
   {#snippet children(fecha)}
     {#if sai}
       <p class="nota">Sai o exame inteiro: <b>{sai.nome}</b> de {diaCheio(sai.feito_em)}, com {lista(sai.itens.slice(0, 5).map((i) => i.nome))}{sai.itens.length > 5 ? ` e mais ${sai.itens.length - 5}` : ''}.</p>
-      <Retira acao="Retirar o exame" ideias={['É de outra pessoa', 'Valor digitado errado', 'Está repetido']} onvolta={() => (sai = null)} onfaz={async (motivo) => { const e = sai!; const n = await pede<Exame>('POST', `/exames/${e.id}/retirar`, { versao: e.versao, motivo }); onmudou(); avisos.mostra(`${e.nome} saiu da linha do tempo.`, () => void pede('POST', `/exames/${e.id}/voltar`, { versao: n.versao }).then(onmudou, (x: unknown) => avisos.ruim(recado(x)))); fecha(); }} />
+      <Retira acao="Retirar o exame" ideias={[`É de ${pal.outra}`, 'Valor digitado errado', 'Está repetido']} onvolta={() => (sai = null)} onfaz={async (motivo) => { const e = sai!; const n = await pede<Exame>('POST', `/exames/${e.id}/retirar`, { versao: e.versao, motivo }); onmudou(); avisos.mostra(`${e.nome} saiu da linha do tempo.`, () => void pede('POST', `/exames/${e.id}/voltar`, { versao: n.versao }).then(onmudou, (x: unknown) => avisos.ruim(recado(x)))); fecha(); }} />
     {:else}
       {#if comNumero.length}
         <div class="quadro" bind:clientWidth={cabe}>

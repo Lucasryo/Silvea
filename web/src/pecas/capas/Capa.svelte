@@ -1,9 +1,14 @@
 <script lang="ts">
+  import { pal } from '../../areas/palavras.svelte';
   import { CENAS, CORES, FOTOS, type Capa } from './capas';
 
   /** A foto e a miniatura. É só imagem: o leitor de tela pula, e o título diz o que é. */
   const { nome }: { nome: Capa } = $props();
   const foto = $derived(CENAS[nome]);
+  type Vulto = 'gente' | 'cao' | 'gato' | 'casa';
+  /** Quem aparece na ficha e nos dois cartões: na veterinária, o paciente é o animal. */
+  const um = $derived<Vulto>(nome === 'empresa' ? 'casa' : nome === 'paciente' && pal.bicho ? 'cao' : 'gente');
+  const dois = $derived<Vulto[]>(nome === 'tutor' ? ['cao', 'gente'] : nome === 'pacientes' && pal.bicho ? ['cao', 'gato'] : ['gente', 'gente']);
   let x = $state(0);
   let y = $state(0);
   function anda(e: PointerEvent & { currentTarget: HTMLElement }): void {
@@ -16,6 +21,14 @@
 
 {#snippet linhas(px: number, py: number, a: number, b: number)}<rect class="t2" x={px} y={py} width={a} height="5" rx="2.5" /><rect class="t3" x={px} y={py + 10} width={b} height="4" rx="2" />{/snippet}
 {#snippet gota(cx: number, cy: number, k: number)}<g transform="translate({cx} {cy}) scale({k}) rotate(42) translate(-24 -26)"><path class="cor" d="M24 2C24 2 41 17.5 41 29.5A17 17 0 0 1 7 29.5C7 17.5 24 2 24 2Z" /><path class="veio" d="M24 0C24 11 14.5 14 16 22.5S31 29 31.5 37C31.8 41.5 28 45 25 48" /></g>{/snippet}
+{#snippet vulto(v: Vulto, x: number, y: number)}<g transform="translate({x} {y})">
+  {#if v === 'gente'}<circle cy="-4" r="6" /><path d="M-11 11a11 9 0 0 1 22 0z" />
+  {:else if v === 'casa'}<path d="M-9 11V-10.5a1.5 1.5 0 0 1 1.5-1.5h15A1.5 1.5 0 0 1 9 -10.5V11H3V5h-6v6zM-5.5 -8v3h4v-3zM1.5 -8v3h4v-3zM-5.5 -2.5v3h4v-3zM1.5 -2.5v3h4v-3z" fill-rule="evenodd" />
+  {:else}
+    {#if v === 'cao'}<path d="M-6.8 -5C-6.8 -9 6.8 -9 6.8 -5L7 2.5C7 8 3.5 11 0 11S-7 8 -7 2.5ZM-7.6 -8.2C-12 -7.6 -13 -1.5 -11.2 3.4C-10.4 5.6 -8.2 4.6 -8.2 1.6ZM7.6 -8.2C12 -7.6 13 -1.5 11.2 3.4C10.4 5.6 8.2 4.6 8.2 1.6Z" />
+    {:else}<path d="M-9.4 1.5C-9.4 -4 -5.4 -6.6 0 -6.6S9.4 -4 9.4 1.5S5.4 10 0 10S-9.4 7 -9.4 1.5Z" /><path d="M-9.4 1L-9.2 -9.8Q-9 -11.2 -7.9 -10.3L-2 -6ZM9.4 1L9.2 -9.8Q9 -11.2 7.9 -10.3L2 -6Z" />{/if}
+    <path class="furo" d="M-3.6 -1a1.15 1.15 0 1 0 0 2.3a1.15 1.15 0 1 0 0 -2.3M3.6 -1a1.15 1.15 0 1 0 0 2.3a1.15 1.15 0 1 0 0 -2.3M-2 4.4h4L0 6.6z" />{/if}
+</g>{/snippet}
 {#snippet certo(cx: number, cy: number)}<g class="certo" style:transform-origin="{cx}px {cy}px"><circle {cx} {cy} r="11" class="cor" /><path class="risco" d="M{cx - 4.5} {cy + 0.5}l3 3.2 6-6.6" /></g>{/snippet}
 
 <div class="capa" aria-hidden="true" style:--x={x} style:--y={y} style:background-color={CORES[foto]} onpointermove={anda} onpointerleave={() => (x = y = 0)}>
@@ -27,13 +40,13 @@
       {#each [[46, 50, 1], [46, 104, 2], [104, 78, 3], [162, 50, 4], [220, 50, 1], [220, 104, 5]] as [a, b, c] (`${a}${b}`)}<rect class="bloco" x={a} y={b} width="47" height="22" rx="5" /><rect x={a} y={b} width="3" height="22" rx="1.5" fill="var(--pasta-{c})" />{@render linhas(a! + 9, b! + 6, 26, 18)}{/each}
       {#if nome === 'agenda'}<g class="pousa"><rect class="cor" x="162" y="78" width="47" height="22" rx="5" /><rect class="sobre" x="171" y="84" width="28" height="5" rx="2.5" /><rect class="sobre fraco" x="171" y="92" width="18" height="4" rx="2" /></g>
       {:else}<g class="desce"><rect class="trava" x="157" y="44" width="57" height="100" /><path class="listra" d="M157 70l57-26M157 92l57-26M157 114l57-26M157 136l57-26" /></g>{/if}
-    {:else if nome === 'ficha'}
+    {:else if nome === 'ficha' || nome === 'paciente' || nome === 'empresa'}
       <rect class="folha" x="62" y="20" width="196" height="130" rx="12" />
-      <circle class="bloco" cx="94" cy="50" r="17" /><g class="chega"><circle class="cor" cx="94" cy="46" r="6" /><path class="cor" d="M83 61a11 9 0 0 1 22 0z" /></g>
+      <circle class="bloco" cx="94" cy="50" r="17" /><g class="chega cor">{@render vulto(um, 94, 50)}</g>
       <g class="escreve"><rect class="t1" x="122" y="40" width="104" height="7" rx="3.5" /></g><g class="escreve d2"><rect class="t3" x="122" y="54" width="66" height="5" rx="2.5" /></g>
       {#each [82, 104, 126] as a, i (a)}<rect class="bloco" x="78" y={a} width="164" height="15" rx="5" /><g class="escreve" style:animation-delay="{900 + i * 320}ms"><rect class="t2" x="86" y={a + 5} width={[92, 70, 112][i]} height="5" rx="2.5" /></g>{/each}
-    {:else if nome === 'gente'}
-      {#each [[109, 4], [211, 3]] as [a, c], i (a)}<g class={i ? 'junta outro' : 'junta'}><rect class="folha" x={a! - 46} y="26" width="92" height="104" rx="12" /><circle cx={a} cy="58" r="16" fill="var(--pasta-{c})" opacity="0.2" /><circle cx={a} cy="54" r="5.5" fill="var(--pasta-{c})" /><path d="M{a! - 10} 68a10 8 0 0 1 20 0z" fill="var(--pasta-{c})" />{@render linhas(a! - 28, 88, 56, 36)}</g>{/each}
+    {:else if nome === 'gente' || nome === 'pacientes' || nome === 'tutor'}
+      {#each [[109, 4], [211, 3]] as [a, c], i (a)}<g class={i ? 'junta outro' : 'junta'}><rect class="folha" x={a! - 46} y="26" width="92" height="104" rx="12" /><circle cx={a} cy="58" r="16" fill="var(--pasta-{c})" opacity="0.2" /><g fill="var(--pasta-{c})">{@render vulto(dois[i]!, a!, 58)}</g>{@render linhas(a! - 28, 88, 56, 36)}</g>{/each}
       {@render certo(160, 78)}
     {:else if nome === 'celular'}
       <rect class="folha" x="118" y="14" width="84" height="150" rx="15" /><rect class="t3" x="146" y="21" width="28" height="4" rx="2" />
@@ -75,6 +88,12 @@
     {:else if nome === 'tarefa'}
       <rect class="folha" x="62" y="16" width="196" height="150" rx="12" />
       {#each [30, 58, 86, 114] as a, i (a)}<rect class="bloco" x="78" y={a} width="18" height="18" rx="5" />{@render linhas(108, a + 2, [104, 84, 112, 70][i]!, [60, 72, 48, 54][i]!)}{#if i < 2}<g class="certo" style:animation-delay="{600 + i * 500}ms" style:transform-origin="87px {a + 9}px"><rect class="cor" x="78" y={a} width="18" height="18" rx="5" /><path class="risco" d="M82.5 {a + 9.5}l3 3.2 6-6.6" /></g>{/if}{/each}
+    {:else if nome === 'prato'}
+      <g class="cai"><path class="folha" d="M74 34v26a7 7 0 0 0 5 6.7V132a4 4 0 0 0 8 0V66.7A7 7 0 0 0 92 60V34h-4v22h-3V34h-4v22h-3V34z" /><path class="folha" d="M232 34c-7 8 -9 22 -9 36c0 5 2 8 5 8v54a4 4 0 0 0 8 0V37c0 -3 -2 -5 -4 -3z" /></g>
+      <circle class="folha" cx="160" cy="84" r="62" /><circle class="bloco" cx="160" cy="84" r="46" />
+      {#each ['M160 84L160 42A42 42 0 0 0 160 126Z', 'M160 84L160 42A42 42 0 0 1 202 84Z', 'M160 84L202 84A42 42 0 0 1 160 126Z'] as d, i (d)}{const c = $derived([6, 5, 0][i])}<g class="cai" style:animation-delay="{400 + i * 380}ms"><path {d} transform="translate({i ? 2 : -2} {i === 1 ? -1.5 : i ? 1.5 : 0})" class={{ cor: !c }} fill={c ? `var(--pasta-${c})` : null} opacity={c ? 0.34 : 1} /></g>{/each}
+    {:else if nome === 'fotos'}
+      {#each [40, 164] as a, i (a)}<g class={i ? 'junta outro' : 'junta'}><rect class="folha" x={a} y="20" width="116" height="122" rx="12" /><rect class="bloco" x={a + 8} y="28" width="100" height="84" rx="7" /><circle class={i ? 'cor' : 't3'} cx={a + 80} cy="48" r="8" /><path class={i ? 't2' : 't3'} d="M{a + 8} 105v-3l26 -29a5 5 0 0 1 7.5 0l17 19l9 -10a5 5 0 0 1 7.5 0l33 23a7 7 0 0 1 -7 7h-86a7 7 0 0 1 -7 -7z" /><rect class="t3" x={a + 8} y="122" width={i ? 54 : 40} height="6" rx="3" /></g>{/each}
     {:else if nome === 'estoque'}
       <rect class="folha" x="46" y="16" width="228" height="150" rx="12" />
       {#each [[62, 36, 1], [130, 24, 3], [198, 40, 5]] as [a, h, c], i (a)}<g class="cai" style:animation-delay="{i * 220}ms"><rect x={a} y={72 - h!} width="58" height={h} rx="6" fill="var(--pasta-{c})" opacity="0.22" /><rect class="t2" x={a! + 10} y={72 - h! / 2 - 2.5} width="30" height="5" rx="2.5" /></g>{/each}
@@ -136,6 +155,9 @@
     text-anchor: start;
   }
   .folha {
+    fill: var(--papel);
+  }
+  .furo {
     fill: var(--papel);
   }
   .beira {

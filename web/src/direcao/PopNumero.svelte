@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { formaDe, nomeCategoria } from '../caixa/rio';
   import { nomeMes, somaMes } from '../dinheiro/mes';
   import type { Direcao, Numero } from '../dinheiro/tipos';
@@ -23,7 +24,7 @@
   const sinal = (v: number): string => (v < 0 ? comSinal(v) : reais(v));
 </script>
 
-<Pop {titulo} {sub} tipo={n ? 'gaveta' : 'lado'} largura={n ? 500 : 420} {de} {onfecha}>
+<Pop {titulo} capa={qual === 'como' ? 'grafico' : undefined} {sub} tipo={n ? 'gaveta' : 'lado'} largura={n ? 500 : 420} {de} {onfecha}>
   {#snippet children()}
     {#if n}
       {#if qual === 'entrou' && d.dias.length}<Dias v={d.dias} />{/if}
@@ -49,7 +50,7 @@
         <p><b>Mesmo pedaço do mês.</b> {d.ate ? `${ate}, contra ${antes}${d.antes_ate ? ` até ${diaCurto(d.antes_ate)}` : ''}.` : ''}</p>
         <p><b>Por dia aberto.</b> Foram {d.dias_abertos.valor} dias abertos agora e {d.dias_abertos.antes} antes. A frase do alto usa o valor por dia, para feriado e fim de semana não enganarem.</p>
         <p><b>Só o que foi confirmado.</b> O previsto aparece à parte, e nunca soma no que entrou.</p>
-        <p><b>Ocupação.</b> É o tempo com paciente marcado dividido pelo tempo aberto da agenda. Cancelado não conta, e bloqueio não é tempo aberto.</p>
+        <p><b>Ocupação.</b> É o tempo com {pal.um} marcado dividido pelo tempo aberto da agenda. Cancelado não conta, e bloqueio não é tempo aberto.</p>
       </div>
     {/if}
   {/snippet}

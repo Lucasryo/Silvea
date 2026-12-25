@@ -72,7 +72,7 @@
     <section><h3>Código no celular, por clínica</h3><p class="apoio">{gente.f} de {gente.p} pessoas entram com senha e código. {plural(gente.s, 'sessão aberta', 'sessões abertas')} agora. Quem exige é a gerência de cada clínica.</p>
       <Tabela nome="Segundo fator por clínica">
         {#snippet alto()}<th>Clínica</th><th>Com código</th><th class="num">Pessoas</th><th class="num larga">Sessões abertas</th><th class="larga">Presas por senha errada</th>{/snippet}
-        {#snippet linhas()}{#each casas as c (c.id)}<tr><td class="um"><a class="nome" href="#clinicas/{c.id}">{c.nome}</a></td><td class="tres"><span class="quanto"><i style:width="{(c.com_fator / c.pessoas) * 100}%"></i></span>{c.com_fator ? `${c.com_fator} de ${c.pessoas}` : 'Ninguém'}</td><td class="num dois">{c.pessoas}</td><td class="num larga">{c.sessoes}</td><td class="larga">{c.presas || ''}</td></tr>{/each}{/snippet}
+        {#snippet linhas()}{#each casas as c (c.id)}<tr><td class="um"><a class="nome dedo" href="#clinicas/{c.id}">{c.nome}</a></td><td class="tres"><span class="quanto"><i style:width="{(c.com_fator / c.pessoas) * 100}%"></i></span>{c.com_fator ? `${c.com_fator} de ${c.pessoas}` : 'Ninguém'}</td><td class="num dois">{c.pessoas}</td><td class="num larga">{c.sessoes}</td><td class="larga">{c.presas || ''}</td></tr>{/each}{/snippet}
       </Tabela></section>
   {/if}
 </div>

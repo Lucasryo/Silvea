@@ -2,6 +2,7 @@ import { le, pede } from '../../nucleo/api';
 import { untrack } from 'svelte';
 import { passos } from '../../desfazer/passos.svelte';
 import { avisos } from '../../nucleo/avisos.svelte';
+import { copia, type Copia } from '../../nucleo/guarda';
 import { uuid7 } from '../../nucleo/id';
 import type { Avaliacao } from '../tipos';
 import { sessao } from '../../nucleo/sessao.svelte';
@@ -21,13 +22,16 @@ export class Contas {
   #vez = 0;
   #t: ReturnType<typeof setTimeout> | undefined;
   #pedido = '';
-  /** O que a pessoa corrigiu e guardou: o texto continua com o antigo, e ele não volta por cima. */
-  #vencidos: Vencidos = {};
+  /** O que a pessoa corrigiu e guardou: o texto continua com o antigo, e ele não volta por cima. Nem depois de recarregar a página. */
+  #vencidos: Vencidos;
+  #copia: Copia<Vencidos>;
   #texto: Record<string, ValorDaConta> = {};
   #solta: () => void;
 
   constructor(paciente: string) {
     this.paciente = paciente;
+    this.#copia = copia<Vencidos>(`contas.${paciente}`, () => 0);
+    this.#vencidos = this.#copia.le() ?? {};
     // Desfez ou refez algo na ficha: o número que a conta usou pode ser outro.
     this.#solta = $effect.root(() => {
       let vez = passos.vez;
@@ -49,13 +53,18 @@ export class Contas {
       this.erro = null;
       const l = aindaVencidos(this.#vencidos, r.contas, this.trocas);
       if (l !== this.#vencidos) {
-        this.#vencidos = l;
+        this.#vence(l);
         this.#ouveTexto();
       }
     } catch (e) {
       if (vez === this.#vez) this.erro = e;
       throw e;
     }
+  }
+  #vence(v: Vencidos): void {
+    this.#vencidos = v;
+    if (Object.keys(v).length) this.#copia.poe(v);
+    else this.#copia.tira();
   }
   #logo(ms: number): void {
     clearTimeout(this.#t);
@@ -102,7 +111,7 @@ export class Contas {
   async guarda(fichas: Map<string, Record<string, number | string>>, atendimento: string | null): Promise<void> {
     for (const [ficha, valores] of fichas) {
       await pede<Avaliacao>('POST', `/pacientes/${this.paciente}/avaliacoes`, { id: uuid7(), ficha, valores, atendimento_id: atendimento }, { repete: true });
-      this.#vencidos = { ...this.#vencidos, ...vence(this.#texto, valores) };
+      this.#vence({ ...this.#vencidos, ...vence(this.#texto, valores) });
       this.ditos = semVencidos(this.ditos, this.#vencidos);
       this.trocas = Object.fromEntries(Object.entries(this.trocas).filter(([k]) => !(k in valores)));
     }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { pede, recado } from '../nucleo/api';
   import { avisos, festa } from '../nucleo/avisos.svelte';
   import { uuid7 } from '../nucleo/id';
@@ -43,7 +44,7 @@
   <header><a class="bt solto volta" href="/ajuda" {@attach liga}>Voltar</a><div class="cresce"><h2>{a.assunto}</h2><p class="apoio">Pedido {a.n}. {VEZ[a.situacao]}.{a.prazo_em && a.situacao !== 'resolvido' && a.situacao !== 'espera_clinica' ? ` Resposta até ${quando(a.prazo_em)}.` : ''}{a.codigo ? ` Código ${a.codigo.slice(0, 4).toUpperCase()}-${a.codigo.replace('-', '').slice(4).toUpperCase()}.` : ''}</p></div>{#if a.situacao !== 'resolvido' && respondeu}<button class="bt" disabled={indo} onclick={() => resolve()}>Já resolveu</button>{/if}</header>
   <ol>{#each a.mensagens ?? [] as m, i (i)}<li class={[m.de, 'sobe']} style:--i={i}><span><b>{m.de === 'silvea' && !m.quem.includes('Silvea') ? `${m.quem}, da Silvea` : m.quem}</b> <time>{alta(quando(m.quando))}</time></span><p>{m.texto}</p></li>{/each}</ol>
   {#if a.situacao === 'resolvido' && a.meu && respondeu}<div class="nota">{#if a.nota}<p>Você deu nota {a.nota} de 5 para esta ajuda.</p>{:else}<p id="nota">Como foi esta ajuda? <span>1 é ruim, 5 é ótima.</span></p><div class="linha" role="group" aria-labelledby="nota">{#each [1, 2, 3, 4, 5] as n (n)}<button class="bt so" aria-label="Nota {n}" disabled={indo} onclick={() => resolve(n)}>{n}</button>{/each}</div>{/if}</div>{/if}
-  <form onsubmit={manda}><textarea rows="3" maxlength="4000" aria-label="Escrever para a Silvea" placeholder={a.situacao === 'resolvido' ? 'Voltou a acontecer? Escreva e o pedido abre de novo' : 'Responder'} bind:value={texto} onkeydown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void manda(); }}></textarea><div class="linha"><small class={['cresce', { mal: cuidado }]}>{cuidado || 'Não escreva nome de paciente.'}</small><button class="bt tinta" disabled={indo || !texto.trim()}>Mandar</button></div></form>
+  <form onsubmit={manda}><textarea rows="3" maxlength="4000" aria-label="Escrever para a Silvea" placeholder={a.situacao === 'resolvido' ? 'Voltou a acontecer? Escreva e o pedido abre de novo' : 'Responder'} bind:value={texto} onkeydown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void manda(); }}></textarea><div class="linha"><small class={['cresce', { mal: cuidado }]}>{cuidado || `Não escreva nome de ${pal.um}.`}</small><button class="bt tinta" disabled={indo || !texto.trim()}>Mandar</button></div></form>
   {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
 </section>
 

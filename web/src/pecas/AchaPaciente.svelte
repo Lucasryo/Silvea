@@ -113,7 +113,7 @@
     />
   </label>
   {#if erro}<p class="erro" role="alert">{erro}</p>
-  {:else if saiu && !pego && !aberto && texto.trim()}<p class="miudo" role="status">Ninguém escolhido ainda. Toque no nome na lista para ligar a pessoa.</p>{/if}
+  {:else if saiu && !pego && !aberto && texto.trim()}<p class="miudo" role="status">Ninguém escolhido ainda. Toque no nome na lista para ligar {pal.bicho ? 'o animal' : 'a pessoa'}.</p>{/if}
   <ul id="{id}l" role="listbox" aria-label="Pessoas encontradas" hidden={!aberto}>
     {#each itens as p, i (p.id)}
       <!-- svelte-ignore a11y_click_events_have_key_events -->

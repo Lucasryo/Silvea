@@ -83,6 +83,11 @@ export function anterior(l: Avaliacao[], c: Celula): { v: number | string; quand
 /** Pontos de uma célula no tempo, do mais antigo ao mais novo. */
 export const pontosDe = (l: Avaliacao[], c: Celula): { em: string; v: number }[] => l.flatMap((a) => { const v = daCelula(a.valores, c); return typeof v === 'number' ? [{ em: a.quando, v }] : []; }).reverse();
 
+/** Quem atende escolhe entre as fichas da própria profissão. A de outra só aparece quando foi ela que se pediu para abrir. */
+export function daProfissao(l: Ficha[], areas: AreaId[], pedida: string): Ficha[] {
+  const minhas = l.filter((f) => f.id === pedida || (f.areas ?? [f.area]).some((a) => areas.includes(a)));
+  return minhas.length ? minhas : l;
+}
 /** O servidor manda todas. Escala de humor não é ferramenta de quem atende bicho: fica o que é da área da pessoa e da casa. */
 export function fichasDe(todas: Ficha[], minha: AreaId | null, ordem: AreaId[]): Ficha[] {
   const vez = (f: Ficha): number => {

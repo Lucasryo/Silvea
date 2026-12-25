@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { onMount, tick } from 'svelte';
   import { escreve } from '../areas/numero';
   import { ehErro, le, pede, recado } from '../nucleo/api';
@@ -241,7 +242,7 @@
   function noTexto(m: Marca): void {
     const x = v!, p = anterior(dela.medidas, m.nome, m.unidade, x.estudo.id);
     ontexto?.(frase(m, nomeDo(x.estudo), dia(x.estudo.feito_em), p && { valor: p.valor, dia: dia(p.feito_em) }));
-    avisos.mostra('Entrou no texto da consulta.');
+    avisos.mostra(`Entrou no texto da ${pal.ato}.`);
   }
   const mudouDesde = (m: Marca): string => {
     const p = v && anterior(dela.medidas, m.nome, m.unidade, v.estudo.id);

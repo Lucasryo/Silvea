@@ -2,8 +2,9 @@
   import { diz, noAndroid } from '../nucleo/noapp';
   import { tick } from 'svelte';
   import type { Falta } from '../acesso/tipos';
-  import { ErroApi, recado } from '../nucleo/api';
+  import { recado } from '../nucleo/api';
   import { parado } from '../nucleo/parado.svelte';
+  import { presa } from '../nucleo/presa.svelte';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { saudacao } from '../nucleo/tempo';
@@ -21,7 +22,7 @@
   let erro = $state('');
   let indo = $state(false);
   let entrou = $state(false);
-  let espera = $state(0);
+  const pausa = presa();
   let ajuda = $state<Origem | null>(null);
   let falta = $state.raw<Falta | null>(null);
   let campoEmail = $state<HTMLInputElement>();
@@ -33,12 +34,6 @@
   );
   const volta = $derived(rota.parametros.get('volta'));
 
-  $effect(() => {
-    if (!espera) return;
-    const t = setTimeout(() => espera--, 1000);
-    return () => clearTimeout(t);
-  });
-
   function vai(): void {
     entrou = true;
     const parado = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -46,7 +41,7 @@
   }
   async function entra(e: SubmitEvent): Promise<void> {
     e.preventDefault();
-    if (indo || espera) return;
+    if (indo || pausa.falta) return;
     erro = '';
     if (!email.trim()) {
       erro = 'Escreva o seu e-mail.';
@@ -64,8 +59,7 @@
       if (!falta) vai();
     } catch (x) {
       indo = false;
-      if (x instanceof ErroApi && x.codigo === 'muitas_tentativas') espera = Math.max(5, x.segundos);
-      else erro = recado(x);
+      if (!pausa.pega(x)) erro = recado(x);
       senha = '';
       campoSenha?.focus();
     }
@@ -84,8 +78,8 @@
   {:else}
   <form onsubmit={entra} novalidate>
     <div class="sobe" style:--i="1">
-      <h1>{espera ? 'Uma pausa.' : `${oi}.`}</h1>
-      <p class="chama">{volta && !espera ? 'Entre de novo para voltar para onde estava.' : apoio}</p>
+      <h1>{pausa.falta ? 'Uma pausa.' : `${oi}.`}</h1>
+      <p class="chama">{volta && !pausa.falta ? 'Entre de novo para voltar para onde estava.' : apoio}</p>
     </div>
     <label class="campo sobe" style:--i="2">
       <span>E-mail</span>
@@ -102,11 +96,10 @@
         <button type="button" class="bt solto so" aria-label="Mostrar a senha" aria-pressed={ve} onclick={() => (ve = !ve)}><Icone nome="olho" /></button>
       </div>
     </div>
-    <p id="recado" class={['erro', { pausa: espera }]} role="alert">
-      {#if espera}Muitas tentativas. Tente de novo em {espera}
-        {espera === 1 ? 'segundo' : 'segundos'}.{:else}{erro}{/if}
+    <p id="recado" class={['erro', { pausa: pausa.falta }]} role="alert">
+      {#if pausa.falta}Muitas tentativas. Espere {pausa.diz}.{:else}{erro}{/if}
     </p>
-    <button class="bt tinta todo sobe" style:--i="4" disabled={indo || espera > 0}>
+    <button class="bt tinta todo sobe" style:--i="4" disabled={indo || pausa.falta > 0}>
       {#if indo}<span class="girando"></span>Entrando{:else}Entrar{/if}
     </button>
   </form>

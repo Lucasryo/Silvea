@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { naFala, pal } from '../areas/palavras.svelte';
   import { onMount, untrack } from 'svelte';
   import EscolheMes from '../dinheiro/EscolheMes.svelte';
   import { Fonte } from '../dinheiro/fonte.svelte';
@@ -105,7 +106,7 @@
           {#if falta.length}
             <ul class="falta">
               {#each falta as x, i (x.t)}
-                <li style:--i={i}><span><b>{x.t}</b><small>{x.diz}</small></span><button class="bt" aria-label="{x.acao}: {x.t}" onclick={() => { fecha(); rota.vai(x.href); }}>{x.acao}</button></li>
+                <li style:--i={i}><span><b>{x.t}</b><small>{naFala(x.diz, 'dono')}</small></span><button class="bt" aria-label="{x.acao}: {x.t}" onclick={() => { fecha(); rota.vai(x.href); }}>{x.acao}</button></li>
               {/each}
             </ul>
             <p class="miudo">Nada disso impede de baixar. A lista vai no resumo, e o contador fica sabendo.</p>
@@ -113,7 +114,7 @@
         {/if}
         <div class="baixar">
           {#if saiu}
-            <p class="pronto surge" role="status"><b>Pasta de {mesFalado(mes, sessao.hoje)} baixada.</b> Tem nome e CPF de paciente: mande por um caminho seguro.</p>
+            <p class="pronto surge" role="status"><b>Pasta de {mesFalado(mes, sessao.hoje)} baixada.</b> Tem nome e CPF de {pal.dono}: mande por um caminho seguro.</p>
             <button class="bt todo" onclick={() => (saiu = null)}>Baixar de novo</button>
           {:else}
             {#if cheio}<p class="aviso surge" role="status"><span><b>O PIN está certo.</b> {cheio}</span></p>{/if}

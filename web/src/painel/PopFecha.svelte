@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { onMount } from 'svelte';
   import { agenda } from '../agenda/estado.svelte';
   import Pede from '../agenda/Pede.svelte';
@@ -92,7 +93,7 @@
   }
 </script>
 
-<Pop capa="soma" titulo="Fechar o dia" sub={porVir ? `Ainda ${porVir === 1 ? 'vem 1 pessoa' : `vêm ${porVir} pessoas`} hoje. Dá para adiantar.` : alta(diaFalado(sessao.hoje, sessao.hoje)) + ', última conferida antes de sair.'} {de} tipo="centro" largura={560} {onfecha}>
+<Pop capa="soma" titulo="Fechar o dia" sub={porVir ? `Ainda ${porVir === 1 ? `vem 1 ${pal.pessoa}` : `vêm ${porVir} ${pal.pessoas}`} hoje. Dá para adiantar.` : alta(diaFalado(sessao.hoje, sessao.hoje)) + ', última conferida antes de sair.'} {de} tipo="centro" largura={560} {onfecha}>
   {#snippet children(fecha)}
     {#if falhou}
       <p class="apoio" role="alert">Não deu para juntar o dia agora.</p>

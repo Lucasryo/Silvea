@@ -36,7 +36,7 @@
   }
 </script>
 
-<Pop capa="papel" titulo="Plano alimentar" sub={nome} {de} largura={440} {onfecha}>
+<Pop capa="prato" titulo="Plano alimentar" sub={nome} {de} largura={440} {onfecha}>
   {#snippet children()}
     {#if !dela}<Osso n={3} alto={48} />{:else}
       {#if edita}<button class="bt tinta todo" data-foco disabled={indo} onclick={() => cria(null)}>Começar em branco</button>{/if}

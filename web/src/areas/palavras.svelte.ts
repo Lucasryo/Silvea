@@ -25,9 +25,25 @@ class Fala {
   get uns(): string { return this.#p.uns; }
   get dono(): string { return this.#p.dono; }
   get donos(): string { return this.#p.donos; }
+  /** Quem é atendido, onde a tela conta gente: três pessoas, ou três animais. */
+  get pessoa(): string { return this.bicho ? 'animal' : 'pessoa'; }
+  get pessoas(): string { return this.bicho ? 'animais' : 'pessoas'; }
+  get outra(): string { return this.bicho ? 'outro animal' : 'outra pessoa'; }
   get Ato(): string { return grande(this.ato); }
   get Um(): string { return grande(this.#p.um); }
   get Uns(): string { return grande(this.#p.uns); }
   get Dono(): string { return grande(this.#p.dono); }
 }
 export const pal = new Fala();
+
+/**
+ * O que o servidor escreve igual para todas as profissões, com as palavras desta. `quem` diz de quem a frase fala:
+ * de quem é atendido, ou de quem recebe o recado, assina e responde.
+ */
+export function naFala(t: string, quem: 'um' | 'dono' = 'um'): string {
+  const como = (era: string, novo: string): string => (era[0] === era[0]!.toUpperCase() ? grande(novo) : novo);
+  if (pal.bicho) t = t.replace(/\bpaciente(s?)\b/gi, (m, s: string) => como(m, quem === 'um' ? (s ? pal.uns : pal.um) : s ? pal.donos : pal.dono));
+  if (pal.ato === 'sessão') t = t.replace(/\bconsulta(s?)\b/gi, (m, s: string) => como(m, s ? 'sessões' : 'sessão'));
+  if (pal.sozinho) t = t.replace(/\b(a) recepção\b/gi, (_, a: string) => (a === 'A' ? 'Você' : 'você'));
+  return t;
+}

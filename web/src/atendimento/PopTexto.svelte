@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { AreaId } from '../areas/tipos';
   import { pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
   import { semAcento } from '../nucleo/texto';
@@ -6,13 +7,14 @@
   import Icone from '../pecas/Icone.svelte';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
-  import { MODELOS } from './modelos';
+  import { modelosDe } from './modelos';
 
   /** Modelos para começar a folha e frases para o meio do caminho. Passar o mouse mostra o texto antes. */
   interface Props {
     q: 'modelos' | 'frases';
     de: Origem;
     frases: Frase[];
+    area: AreaId;
     prontas: { atalho: string; texto: string }[];
     selecao: string;
     temTexto: boolean;
@@ -23,9 +25,10 @@
     /** O que mais se abre daqui, para quem quiser: medidas com a conta pronta, a carteira de vacinas. */
     extras?: { nome: string; faz: () => void }[];
   }
-  const { q, de, frases, prontas, selecao, temTexto, onfecha, onmodelo, onfrase, onmudou, extras = [] }: Props = $props();
+  const { q, de, frases, area, prontas, selecao, temTexto, onfecha, onmodelo, onfrase, onmudou, extras = [] }: Props = $props();
   /** No dedo, o teclado subiria sozinho e taparia a lista: a busca espera o toque. */
   const dedo = matchMedia('(pointer: coarse)').matches;
+  const modelos = $derived(modelosDe(area));
   let vendo = $state(0);
   let busca = $state('');
   let novo = $state('');
@@ -60,12 +63,12 @@
     {#snippet children(fecha)}
       <div class="dois">
         <div class="lista">
-          {#each MODELOS as m, i (m.nome)}
+          {#each modelos as m, i (m.nome)}
             <button class={['item sobe', { sim: i === vendo }]} style:--i={i} data-foco={i === 0 || undefined} onpointerenter={() => (vendo = i)} onfocus={() => (vendo = i)} onclick={() => { fecha(); setTimeout(() => onmodelo(m.texto), 150); }}><b>{m.nome}</b><small>{m.sub}</small></button>
           {/each}
         </div>
         {#if extras.length}<div class="linha extras">{#each extras as x (x.nome)}<button class="bt" onclick={x.faz}>{x.nome}</button>{/each}</div>{/if}
-        {#key vendo}<pre class="surge" aria-hidden="true">{MODELOS[vendo]!.texto}</pre>{/key}
+        {#key vendo}<pre class="surge" aria-hidden="true">{modelos[vendo]!.texto}</pre>{/key}
       </div>
     {/snippet}
   </Pop>

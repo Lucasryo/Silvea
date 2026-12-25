@@ -162,7 +162,9 @@
     padding: 0;
   }
   .barras a {
+    align-items: center;
     width: 100%;
+    min-height: var(--alvo);
   }
   .barras a:hover span {
     text-decoration: underline;

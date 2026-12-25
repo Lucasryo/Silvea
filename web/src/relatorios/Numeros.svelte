@@ -2,12 +2,11 @@
   import { onMount, tick } from 'svelte';
   import { Fonte, vigia } from '../dinheiro/fonte.svelte';
   import { ia } from '../ia/pede.svelte';
-  import { busca, le } from '../nucleo/api';
+  import { busca } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
   import { liga, rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { alta, diaCheio } from '../nucleo/tempo';
-  import type { Lista } from '../nucleo/tipos';
   import { agenda } from '../agenda/estado.svelte';
   import Gota from '../pecas/Gota.svelte';
   import Icone from '../pecas/Icone.svelte';
@@ -19,7 +18,7 @@
   import Pop from '../pecas/Pop.svelte';
   import Vazio from '../pecas/Vazio.svelte';
   import Equipe from './Equipe.svelte';
-  import { dizMesDaMargem, mesDaMargem, pegaRelatorio, type MesDaMargem } from './fechado';
+  import { dizMesDaMargem, mesDaMargem, modelos as osModelos, pegaRelatorio, type MesDaMargem } from './fechado';
   import { antesDe, cabeca, compara, dizAntes, dizPeriodo, filtraveis, mostra, noPeriodo, periodo, periodoDoEndereco, recorta, vazias, vitrine } from './leitura';
   import Partes from './Partes.svelte';
   import PopEscolhe from './PopEscolhe.svelte';
@@ -27,7 +26,7 @@
   import PopLeva from './PopLeva.svelte';
   import PopPeriodo from './PopPeriodo.svelte';
   import TabelaViva from './Tabela.svelte';
-  import type { Modelo, Periodo } from './tipos';
+  import type { Periodo } from './tipos';
 
   /** Um relatório aberto: o número, a tabela que o explica e o filtro. O endereço guarda qual, quando e de quem. */
   const { id }: { id: string } = $props();
@@ -38,7 +37,7 @@
   const p = $derived<Periodo>(posto ?? (sozinha ? (mes ?? periodo('passado', sessao.hoje)) : periodo('mes', sessao.hoje)));
   const noventa = $derived(periodo('noventa', sessao.hoje));
   const quem = $derived(rota.parametros.get('quem') ?? '');
-  const lista = new Fonte(() => le<Lista<Modelo>>('/relatorios'));
+  const lista = new Fonte(osModelos);
   const modelos = $derived(lista.dado?.itens ?? []);
   const m = $derived(modelos.find((x) => x.id === id));
   const chama = (x: Periodo, mais: Record<string, string> = {}): string => `/relatorios/${id}${busca({ ...x, profissional_id: m?.por_profissional ? quem : '', ...mais })}`;

@@ -12,7 +12,7 @@
   /** Antes de voltar um passo, a pessoa vê o que volta, o que vai junto e o que fica. Foi o servidor que experimentou: não é palpite. */
   const { a, onfecha }: { a: Aberto & { previa: Previa }; onfecha: () => void } = $props();
   /** O motivo é obrigatório, digitar não: um toque responde o de sempre. */
-  const MOTIVOS = ['Toquei sem querer', 'Era outra pessoa', 'A pessoa mudou de ideia'];
+  const MOTIVOS = ['Toquei sem querer', `Era ${pal.outra}`, 'A pessoa mudou de ideia'];
   let nova = $state.raw<Previa | null>(null);
   const p = $derived(nova ?? a.previa);
   const marcados = new SvelteSet<string>();

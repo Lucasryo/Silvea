@@ -78,7 +78,7 @@
         <div class="dias" role="group" aria-label="Dias do mês" onpointermove={corre}>
           {#each dias as dd, i (dd)}
             {const g = $derived(e.degraus[i])}
-            <button class={{ vez: dia === i, futuro: !g, apaga: dia !== null && dia !== i }} disabled={!g?.casos.length} aria-pressed={dia === i} aria-label="Dia {i + 1}, {g?.casos.length ? plural(g.casos.length, 'pessoa', 'pessoas') : 'ninguém'}" onclick={() => (dia = dia === i ? null : i)}>
+            <button class={{ vez: dia === i, futuro: !g, apaga: dia !== null && dia !== i }} disabled={!g?.casos.length} aria-pressed={dia === i} aria-label="Dia {i + 1}, {g?.casos.length ? plural(g.casos.length, pal.pessoa, pal.pessoas) : 'ninguém'}" onclick={() => (dia = dia === i ? null : i)}>
               <span class="pilha-casos" style:--h="{Math.min(9, 54 / maisCasos)}px">{#each g?.casos ?? [] as c, n (n)}<i class={['t', c.tipo, { some: tipo && tipo !== c.tipo }]} style:--i={i + n}></i>{/each}</span>
               <small><span>{i + 1}</span></small>
             </button>
@@ -116,7 +116,7 @@
       {#if lista.length > mostra}<button class="bt todo" onclick={() => (mostra += 40)}>Mostrar mais {Math.min(40, lista.length - mostra)}</button>{/if}
     {:else}<p class="apoio nada">{tipo ? TIPOS[tipo].vazio : 'Quando alguém da espera ocupar uma vaga, ou um orçamento parado fechar, aparece aqui.'}</p>{/if}
     {/if}
-    <p class="miudo"> Conta só quem veio ou fechou, uma vez por consulta. Parte dessas pessoas talvez viesse sozinha: isto mostra o que aconteceu depois que a equipe agiu.{d.cortada ? ' A lista mostra os 300 mais recentes; os totais contam todos.' : ''}</p>
+    <p class="miudo"> Conta só quem veio ou fechou, uma vez por {pal.ato}. Parte dessas pessoas talvez viesse sozinha: isto mostra o que aconteceu depois que a equipe agiu.{d.cortada ? ' A lista mostra os 300 mais recentes; os totais contam todos.' : ''}</p>
   {/if}
 </div>
 

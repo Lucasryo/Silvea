@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
+  import { naFala, pal } from '../areas/palavras.svelte';
   import { busca as q, ehErro, le, pede, recado } from '../nucleo/api';
   import { festa } from '../nucleo/avisos.svelte';
   import { rota } from '../nucleo/rota.svelte';
@@ -47,7 +48,7 @@
       so = (['erro', 'ficou', 'nova', 'entrou', 'voltou', 'repete'] as const).find((s) => n.contas[s]) ?? '';
       void buscaLinhas(null);
       onmudou();
-      if (antes === 'entrando' && n.contas.entrou) festa.mostra(`${quantos(n.contas.entrou, n.tipo)} na clínica`, 'Se algo estiver errado, dá para desfazer tudo de uma vez.');
+      if (antes === 'entrando' && n.contas.entrou) festa.mostra(`${naFala(quantos(n.contas.entrou, n.tipo))} na clínica`, 'Se algo estiver errado, dá para desfazer tudo de uma vez.');
     }
     // Entendeu todas as colunas que precisa: já confere sozinho. Conferir não grava nada.
     if (n.situacao === 'lida' && !n.faltam.length) void confere();
@@ -109,7 +110,7 @@
     {/if}
     {#if p.length && v.situacao !== 'lida'}
       <section class={['contas', { velho: mudou }]} aria-label="O que cada linha vira">
-        <h2>{v.situacao === 'conferida' ? (novas ? `De ${v.total.toLocaleString('pt-BR')} linhas, ${novas.toLocaleString('pt-BR')} vão entrar` : 'Nada para entrar') : v.situacao === 'pronta' ? `${quantos(v.contas.entrou ?? 0, v.tipo)} ${v.contas.entrou === 1 ? 'entrou' : 'entraram'}` : 'Esta planilha foi desfeita'}</h2>
+        <h2>{v.situacao === 'conferida' ? (novas ? `De ${v.total.toLocaleString('pt-BR')} linhas, ${novas.toLocaleString('pt-BR')} vão entrar` : 'Nada para entrar') : v.situacao === 'pronta' ? `${naFala(quantos(v.contas.entrou ?? 0, v.tipo))} ${v.contas.entrou === 1 ? 'entrou' : 'entraram'}` : 'Esta planilha foi desfeita'}</h2>
         <div class="barra" aria-hidden="true">{#each p as x (x.v)}<i class={PARTES[x.v].tom} style:flex-grow={x.n}></i>{/each}</div>
         <div class="linha quebra" role="group" aria-label="Mostrar linhas">{#each p as x (x.v)}<button class="pilula" aria-pressed={so === x.v} onclick={() => { so = x.v; abre = null; void buscaLinhas(null); }}><i class={PARTES[x.v].tom}></i>{x.n.toLocaleString('pt-BR')} {x.v === 'nova' && x.n === 1 ? 'vai entrar' : PARTES[x.v].t}</button>{/each}</div>
         {#if so === 'erro'}<p class="apoio">Conserte estas linhas na planilha e mande o arquivo de novo depois. Quem já entrou é reconhecido e não repete.</p>
@@ -123,15 +124,15 @@
   {/if}
   {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
   {#if v.situacao === 'conferida' && !mudou}
-    <footer class="surge"><p class="cresce">{novas ? 'Nada entrou ainda.' : 'Todas as linhas já estavam aqui ou têm problema.'} {novas ? 'Depois de entrar, dá para desfazer tudo de uma vez.' : ''}</p><button class="bt tinta" disabled={indo || !novas} onclick={() => anda('confirmar', {})}>Trazer {quantos(novas, v.tipo)}</button></footer>
+    <footer class="surge"><p class="cresce">{novas ? 'Nada entrou ainda.' : 'Todas as linhas já estavam aqui ou têm problema.'} {novas ? 'Depois de entrar, dá para desfazer tudo de uma vez.' : ''}</p><button class="bt tinta" disabled={indo || !novas} onclick={() => anda('confirmar', {})}>Trazer {naFala(quantos(novas, v.tipo))}</button></footer>
   {:else if v.situacao === 'pronta'}
-    <footer><button class="bt" onclick={() => rota.vai(v!.tipo === 'pacientes' ? '/pacientes' : v!.tipo === 'agenda' ? '/agenda' : '/orcamentos')}>Ver {v.tipo === 'pacientes' ? 'os pacientes' : v.tipo === 'agenda' ? 'a agenda' : 'nos orçamentos'}</button><span class="cresce"></span><button class="bt solto critico" onclick={(e) => (pop = { q: 'volta', de: origemDe(e) })}>Desfazer esta planilha</button></footer>
+    <footer><button class="bt" onclick={() => rota.vai(v!.tipo === 'pacientes' ? '/pacientes' : v!.tipo === 'agenda' ? '/agenda' : '/orcamentos')}>Ver {v.tipo === 'pacientes' ? `os ${pal.uns}` : v.tipo === 'agenda' ? 'a agenda' : 'nos orçamentos'}</button><span class="cresce"></span><button class="bt solto critico" onclick={(e) => (pop = { q: 'volta', de: origemDe(e) })}>Desfazer esta planilha</button></footer>
   {/if}
 {:else if erro}<p class="erro" role="alert">{erro}</p>{/if}
 
 {#if pop?.q === 'campo' && v}{const i = $derived(pop.i)}<PopCampo coluna={v.colunas[i]!} atual={mapa[i] ?? null} usados={mapa} campos={v.campos} de={pop.de} onfecha={() => (pop = null)} onescolhe={(c) => (mapa = troca(mapa, i, c))} />
 {:else if pop && v}
-  <Desfazer titulo="Desfazer esta planilha?" sub={v.arquivo} volta={[`Saem ${quantos(v.contas.entrou ?? 0, v.tipo)} que ninguém tocou desde então.`]} fica={['Quem já teve consulta, horário ou mudança continua, e aparece numa lista com o motivo.', 'O que já estava na clínica antes da planilha.']} pede="pin" acao="Desfazer a planilha" de={pop.de} onfecha={() => (pop = null)} onfaz={async (o) => { await pede('POST', `/importacoes/${id}/desfazer`, { versao: v!.versao, ...o }); void busca(); }} />
+  <Desfazer titulo="Desfazer esta planilha?" sub={v.arquivo} volta={[`Saem ${naFala(quantos(v.contas.entrou ?? 0, v.tipo))} que ninguém tocou desde então.`]} fica={['Quem já teve consulta, horário ou mudança continua, e aparece numa lista com o motivo.', 'O que já estava na clínica antes da planilha.']} pede="pin" acao="Desfazer a planilha" de={pop.de} onfecha={() => (pop = null)} onfaz={async (o) => { await pede('POST', `/importacoes/${id}/desfazer`, { versao: v!.versao, ...o }); void busca(); }} />
 {/if}
 
 <style>

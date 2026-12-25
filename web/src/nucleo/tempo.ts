@@ -69,6 +69,15 @@ export function idade(nascimento: Dia | null | undefined, hoje: Dia): number | n
   return hoje.slice(5) < nascimento.slice(5) ? n - 1 : n;
 }
 export const anos = (n: number | null): string => (n === null ? '' : n === 1 ? '1 ano' : `${n} anos`);
+/** Quanto falta para tentar de novo, com as mesmas palavras do servidor. Arredonda para cima, para ninguém voltar cedo demais. */
+export function demora(segundos: number): string {
+  const conta = (n: number, um: string): string => `${n} ${um}${n === 1 ? '' : 's'}`;
+  const s = Math.max(1, Math.ceil(segundos));
+  if (s <= 90) return conta(s, 'segundo');
+  const m = Math.ceil(s / 60);
+  const h = Math.floor(m / 60);
+  return !h ? conta(m, 'minuto') : m % 60 ? `${conta(h, 'hora')} e ${conta(m % 60, 'minuto')}` : conta(h, 'hora');
+}
 export const duracao = (min: number): string => (min < 60 ? `${min} min` : min % 60 ? `${Math.floor(min / 60)} h ${min % 60}` : `${min / 60} h`);
 export function saudacao(min: number): string {
   return min >= 300 && min < 720 ? 'Bom dia' : min >= 720 && min < 1080 ? 'Boa tarde' : 'Boa noite';

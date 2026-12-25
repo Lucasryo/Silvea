@@ -179,7 +179,7 @@
       {/await}
     {/if}
     {#if !pergunta}
-    {#if vazio && deAgora.length}<p class="miudo rotulo-lista">{meu ? 'Suas pessoas de agora' : 'Na clínica e a seguir'}</p>{/if}
+    {#if vazio && deAgora.length}<p class="miudo rotulo-lista">{meu ? `${pal.bicho ? 'Seus animais' : 'Suas pessoas'} de agora` : 'Na clínica e a seguir'}</p>{/if}
       <ul id="achados" role="listbox" aria-label="Resultados" bind:this={lista}>
         {#each itens as i, n (i.k)}
           <!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -188,11 +188,11 @@
             <b class="cresce corta">{i.nome}</b><span class="miudo">{i.sub}</span>
           </li>
         {:else}
-          <li class="apoio nada" role="option" aria-selected="false">{procurando ? 'Procurando' : p.verbo && !p.nome ? 'Agora diga o nome da pessoa.' : 'Nada com esse nome. Tente o telefone ou os quatro últimos números.'}</li>
+          <li class="apoio nada" role="option" aria-selected="false">{procurando ? 'Procurando' : p.verbo && !p.nome ? `Agora diga o nome ${pal.bicho ? 'do animal' : 'da pessoa'}.` : 'Nada com esse nome. Tente o telefone ou os quatro últimos números.'}</li>
         {/each}
       </ul>
     {/if}
-    <div class="pe" aria-label="Fazer com esta pessoa" role="group">
+    <div class="pe" aria-label="Fazer com {pal.bicho ? 'este animal' : 'esta pessoa'}" role="group">
       {#each pilulas as v (v)}<button class="surge" onclick={() => { const q = itens[vez]!.quem!; escolhe(() => FAZ[v].vai(q), fecha); }}>{FAZ[v].curto}</button>{/each}
       {#if pergunta}<span class="miudo">{#if resposta?.abre}<span class="tecla">Enter abre {resposta.fonte}.{' '}</span>{/if}A Silvea responde só com os dados da clínica.</span>{:else if !pilulas.length}<span class="miudo">Setas escolhem, Enter abre.</span>{/if}
     </div>

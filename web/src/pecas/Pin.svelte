@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
   import { ehErro, pede, recado } from '../nucleo/api';
+  import { presa } from '../nucleo/presa.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
 
   /** PIN de quem assina. Um campo só, para teclado, colar e leitor de tela funcionarem sem truque. */
@@ -23,7 +24,11 @@
   /** Quem nunca criou um PIN cria aqui mesmo, com a senha de entrar, e segue. Só vale para quem está na tela. */
   let cria = $state(untrack(() => rotulo === 'Seu PIN' && sessao.eu?.usuario.tem_pin === false));
   let senha = $state('');
-  const vale = $derived((!cria || senha.length > 0) && pronto && /^\d{4,6}$/.test(pin) && !indo);
+  /** Preso depois de cinco erros. O dono troca o PIN aqui mesmo, com a senha de entrar, e segue: a troca solta na hora. */
+  const pausa = presa();
+  const meu = $derived(rotulo === 'Seu PIN');
+  let troca = $state(false);
+  const vale = $derived((!cria || senha.length > 0) && pronto && /^\d{4,6}$/.test(pin) && !indo && (cria || !pausa.falta));
 
   // Quando o PIN entra no lugar de outro formulário, o cursor ainda está no campo que saiu, e o foco automático não vem.
   onMount(() => {
@@ -39,12 +44,15 @@
       if (cria) {
         await pede('PUT', '/eu/pin', { senha, pin });
         if (sessao.eu) sessao.eu = { ...sessao.eu, usuario: { ...sessao.eu.usuario, tem_pin: true } };
-        cria = false;
+        cria = troca = false;
         senha = '';
+        pausa.solta();
       }
       await onassina(pin);
     } catch (x) {
-      if (ehErro(x, 'sem_pin') && rotulo === 'Seu PIN') cria = true;
+      if (ehErro(x, 'sem_pin') && meu) cria = true;
+      // A senha também prende, e o recado dela já diz quanto falta.
+      else if (!cria && pausa.pega(x)) treme++;
       else {
         erro = recado(x);
         treme++;
@@ -61,12 +69,12 @@
     indo = false;
     // O campo renasce para tremer: o foco vai para o novo.
     await tick();
-    if (erro || cria) campo?.focus();
+    if (erro || cria || pausa.falta) campo?.focus();
   }
 </script>
 
 <form onsubmit={manda} class="pilha">
-  {#if cria}<p class="novo surge"><b>Você ainda não tem PIN.</b> Escolha um agora, de 4 a 6 números. É ele que confirma daqui para a frente.</p>{/if}
+  {#if cria}<p class="novo surge"><b>{troca ? 'Um PIN novo solta na hora.' : 'Você ainda não tem PIN.'}</b> Escolha um agora, de 4 a 6 números. É ele que confirma daqui para a frente.{troca && sessao.pode('Prescrever') ? ' Se você usa certificado digital, ponha o arquivo de novo na sua conta.' : ''}</p>{/if}
   <label class="campo">
     <span>{cria ? 'PIN novo' : rotulo}</span>
     {#key treme}
@@ -89,10 +97,11 @@
     {/key}
   </label>
   {#if cria}<label class="campo surge"><span>A senha com que você entra</span><input bind:this={campoSenha} class="entrada" type="password" autocomplete="current-password" bind:value={senha} disabled={indo} /></label>{/if}
-  <p class="erro" role="alert">{erro}</p>
+  <p class="erro" role="alert">{pausa.falta && !cria ? `Muitas tentativas. Espere ${pausa.diz}${meu ? ', ou troque o PIN com a sua senha' : ''}.` : erro}</p>
   <button class="bt tinta todo" disabled={!vale}>
-    {#if indo}<span class="girando"></span>{/if}{cria ? `Criar o PIN e ${acao.charAt(0).toLowerCase()}${acao.slice(1)}` : acao}
+    {#if indo}<span class="girando"></span>{/if}{cria ? `${troca ? 'Trocar' : 'Criar'} o PIN e ${acao.charAt(0).toLowerCase()}${acao.slice(1)}` : acao}
   </button>
+  {#if pausa.falta && meu && !cria}<button type="button" class="bt solto" onclick={async () => { cria = troca = true; erro = pin = ''; await tick(); campo?.focus(); }}>Trocar o PIN</button>{/if}
 </form>
 
 <style>

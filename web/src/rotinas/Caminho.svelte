@@ -36,7 +36,8 @@
   }
   const FAZ = $derived([
     ...(g.de_casa ? [] : [{ id: 'mensagem', texto: `Mensagem para o ${pal.dono}` }]),
-    { id: 'recepcao', texto: 'Tarefa para a recepção' }, { id: 'quem', texto: 'Tarefa para quem atende' }, { id: 'financeiro', texto: 'Tarefa para o financeiro' }, { id: 'gerencia', texto: 'Tarefa para a gerência' },
+    { id: 'recepcao', texto: pal.sozinho ? 'Tarefa para mim' : 'Tarefa para a recepção' },
+    ...(pal.sozinho ? [] : [{ id: 'quem', texto: 'Tarefa para quem atende' }, { id: 'financeiro', texto: 'Tarefa para o financeiro' }, { id: 'gerencia', texto: 'Tarefa para a gerência' }]),
   ]);
   const sinal = $derived(g.lado === 'antes' ? 'antes' : 'depois');
   const quem = $derived(profissional ? `com ${agenda.prof(profissional)?.curto ?? 'um profissional'}` : 'com qualquer profissional');
@@ -146,6 +147,7 @@
     line-height: 1.9;
   }
   .texto {
+    min-height: var(--alvo);
     min-width: 0;
     margin-top: 4px;
     padding: 9px 12px;

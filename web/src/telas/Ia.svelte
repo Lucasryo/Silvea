@@ -80,7 +80,7 @@
           {#if cuida}<button class="bt" onclick={abre('teto')}>Mudar o limite</button>{/if}
         </Item>
       {/if}
-      <Item nome={s.ouvido ? 'Pronta para ouvir consultas' : 'Ainda não ouve consultas'} diz={s.ouvido ? `O som vira texto no nosso servidor e some na hora. Só com o sim do ${pal.dono}.` : 'Falta o servidor que transforma som em texto.'} />
+      <Item nome={s.ouvido ? `Pronta para ouvir ${pal.ato === 'sessão' ? 'sessões' : 'consultas'}` : `Ainda não ouve ${pal.ato === 'sessão' ? 'sessões' : 'consultas'}`} diz={s.ouvido ? `O som vira texto no nosso servidor e some na hora. Só com o sim do ${pal.dono}.` : 'Falta o servidor que transforma som em texto.'} />
     </Grupo>
   {/if}
 
@@ -116,7 +116,7 @@
           <div class="pilha">
             <div class="lados">
               <div class="sobe"><b>Sai daqui</b><p>As anotações que a pessoa mandar organizar, a idade do {pal.um} e as perguntas sobre relatórios.</p></div>
-              <div class="sobe fica" style:--i={1}><b>Fica aqui</b><p>Nome, documento, telefone, e-mail, som da consulta e os números da clínica.</p></div>
+              <div class="sobe fica" style:--i={1}><b>Fica aqui</b><p>Nome, documento, telefone, e-mail, som da {pal.ato} e os números da clínica.</p></div>
             </div>
             <p class="apoio">O fornecedor da IA pode guardar o que recebe por até 30 dias, por segurança. Fale com quem cuida dos dados da clínica antes de ligar.</p>
             {@render limite()}

@@ -78,14 +78,14 @@
         </button></li>
       {/each}
     </ul>
-    <div class="linha larga pe"><p class="miudo"><i class="mostra"></i>faixa escrita no laudo. É conta, não é leitura médica.</p>{#if ordem.length > 7}<button class="bt solto" onclick={() => (tudo = !tudo)}>{tudo ? 'Ver menos' : `Ver os ${ordem.length}`}</button>{/if}</div>
+    <div class="linha larga pe"><p class="miudo"><i class="mostra"></i>faixa escrita no laudo. É conta, não é laudo.</p>{#if ordem.length > 7}<button class="bt solto" onclick={() => (tudo = !tudo)}>{tudo ? 'Ver menos' : `Ver os ${ordem.length}`}</button>{/if}</div>
   {:else if l}<p class="apoio">Nenhum resultado escrito. Cole as linhas do laudo e elas viram história aqui.</p>{/if}
   {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
   <button class="bt solto tirados" onclick={(e) => (fora = origemDe(e))}>Exames retirados</button>
 </section>
 {#if fora}{#await import('./PopRetirados.svelte') then { default: PopRetirados }}<PopRetirados paciente={id} de={fora!} onfecha={() => (fora = null)} {onmudou} />{/await}{/if}
 {#if pop?.s}{#await import('./PopExame.svelte') then { default: PopExame }}<PopExame paciente={id} serie={pop!.s!} de={pop!.de} onfecha={() => (pop = null)} {onmudou} />{/await}
-{:else if pop}<Pop titulo="Resultado de exame" de={pop.de} largura={460} onfecha={() => (pop = null)}>{#snippet children(fecha)}<Resultado {id} onpronto={(e) => { entrou(e); fecha(); }} />{/snippet}</Pop>{/if}
+{:else if pop}<Pop capa="papel" titulo="Resultado de exame" de={pop.de} largura={460} onfecha={() => (pop = null)}>{#snippet children(fecha)}<Resultado {id} onpronto={(e) => { entrou(e); fecha(); }} />{/snippet}</Pop>{/if}
 
 <style>
   header {

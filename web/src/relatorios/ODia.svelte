@@ -3,6 +3,7 @@
   import { onMount, untrack } from 'svelte';
   import { Fonte, vigia } from '../dinheiro/fonte.svelte';
   import { le } from '../nucleo/api';
+  import { diaNaFala } from './fechado';
   import { liga, rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { SEMANA, alta, diaCheio, diaCurto, diaDaSemana, diaFalado, diaLongo, horaDe, partes, segunda, somaDias } from '../nucleo/tempo';
@@ -26,7 +27,7 @@
   const pedido = $derived(rota.parametros.get('dia') ?? '');
   const dia = $derived<Dia>(/^\d{4}-\d\d-\d\d$/.test(pedido) && pedido <= sessao.hoje ? pedido : sessao.hoje);
   const vai = (d: Dia): void => rota.vai(d === sessao.hoje ? '/relatorios/dia' : `/relatorios/dia?dia=${d}`, true);
-  const f = new Fonte(() => le<Rdo>(`/rdo?dia=${dia}`));
+  const f = new Fonte(() => le<Rdo>(`/rdo?dia=${dia}`).then(diaNaFala));
   $effect(() => {
     void dia;
     untrack(() => void f.busca());

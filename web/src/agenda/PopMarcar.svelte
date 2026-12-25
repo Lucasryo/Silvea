@@ -117,7 +117,7 @@
         {/if}
         <Repete bind:this={repete} ja={ini.repete} {prof} {tipo} sala={salaFinal} {aparelho} {dur} {dia} {min} onmuda={(s) => (serie = s)} />
         {#if preparo}<p class="preparo"><b>Avise antes de desligar</b>{preparo}</p>{/if}
-        <input class="entrada" aria-label="Recado para a equipe" placeholder="Recado para a equipe, se tiver" maxlength="500" bind:value={nota} />
+        <input class="entrada" aria-label="Recado para a equipe, sem dado de saúde" placeholder="Recado, sem dado de saúde" maxlength="500" bind:value={nota} />
         {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
       </form>
     {/if}

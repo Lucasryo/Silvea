@@ -158,6 +158,7 @@
     flex-basis: 260px;
   }
   header input {
+    min-height: var(--alvo);
     width: 100%;
     margin: -4px 0 -4px -8px;
     padding: 4px 8px;

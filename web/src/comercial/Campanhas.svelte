@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { onMount } from 'svelte';
   import { Fonte, vigia } from '../dinheiro/fonte.svelte';
   import { le, pede, recado } from '../nucleo/api';
@@ -26,7 +27,7 @@
   let indo = $state(false);
   let guardado = '';
   let t: ReturnType<typeof setTimeout> | undefined;
-  const situacao = { rascunho: 'Rascunho', preparada: 'Na fila da recepção', encerrada: 'Encerrada' } as const;
+  const situacao = { rascunho: 'Rascunho', preparada: pal.sozinho ? 'Na fila para mandar' : 'Na fila da recepção', encerrada: 'Encerrada' } as const;
   const publico = $derived(PUBLICOS.find((p) => p.v === f.publico)!);
 
   function abre(c: Campanha | null, de: Ponto): void {
@@ -75,7 +76,7 @@
       try {
         const c = await pede<Campanha>('POST', `/campanhas/${f.id}/preparar`, { versao: f.versao });
         fecha();
-        avisos.mostra(`${plural(c.na_fila, 'mensagem foi', 'mensagens foram')} para a fila da recepção.`, () => void recolhe(c));
+        avisos.mostra(`${plural(c.na_fila, 'mensagem foi', 'mensagens foram')} para a fila${pal.sozinho ? '' : ' da recepção'}.`, () => void recolhe(c));
         void fonte.busca();
       } catch (e) {
         erro = recado(e);

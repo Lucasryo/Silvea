@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import type { Lancamento } from '../dinheiro/tipos';
   import { reais } from '../nucleo/dinheiro';
   import { rota } from '../nucleo/rota.svelte';
@@ -36,7 +37,7 @@
     <div class="alto"><Valor v={entra ? l.valor : -l.valor} /><Selo {l} /></div>
     {#if l.taxa}<p class="taxa"><span>Taxa do cartão ou boleto</span><b>{'\u2212'} {reais(l.taxa)}</b><span>Fica para a clínica</span><b>{reais(l.valor - l.taxa)}</b></p>{/if}
     <dl>
-      {#if l.paciente}<div><dt>Paciente</dt><dd><Pessoa id={l.paciente.id} nome={l.paciente.nome} /></dd></div>{/if}
+      {#if l.paciente}<div><dt>{pal.Um}</dt><dd><Pessoa id={l.paciente.id} nome={l.paciente.nome} /></dd></div>{/if}
       {#each fatos as [k, v] (k)}<div><dt>{k}</dt><dd>{alta(v)}</dd></div>{/each}
     </dl>
     {#if temPapel(l)}<DoPagamento p={{ id: l.id, valor: l.valor, dia: l.dia, paciente: l.paciente, volta: voltou(l) }} />{/if}

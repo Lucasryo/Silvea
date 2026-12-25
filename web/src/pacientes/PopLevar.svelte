@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { avisos } from '../nucleo/avisos.svelte';
   import { guardaNoAparelho, pega } from '../nucleo/envio';
   import { sessao } from '../nucleo/sessao.svelte';
@@ -26,7 +27,7 @@
 <Pop capa="traz" titulo="Levar tudo da ficha" sub={nome} {de} largura={400} {onfecha}>
   {#snippet children(fecha)}
     <div class="pilha">
-      <p class="apoio">{sessao.pode('VerProntuario') ? `Cadastro, consultas, receitas, exames, horários e o resto que a clínica guarda de ${primeiro(nome)}.` : 'Sai sem o prontuário, porque o seu acesso não o inclui. Para levar completo, peça a quem atende.'} Fica registrado que você tirou.</p>
+      <p class="apoio">{sessao.pode('VerProntuario') ? `Cadastro, atendimentos, ${pal.receita ? 'receitas' : 'documentos'}, exames, horários e o resto que a clínica guarda de ${primeiro(nome)}.` : 'Sai sem o prontuário, porque o seu acesso não o inclui. Para levar completo, peça a quem atende.'} Fica registrado que você tirou.</p>
       <Segmento nome="Para quem é" opcoes={[{ v: 'ler', t: 'Para a pessoa ler' }, { v: 'sistema', t: 'Para outro sistema' }]} valor={como} onmuda={(v) => (como = v)} cheio />
       <Pin acao="Baixar o arquivo" onassina={(p) => leva(p, fecha)} foco />
     </div>

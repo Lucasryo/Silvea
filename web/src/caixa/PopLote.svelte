@@ -35,7 +35,7 @@
   }
 </script>
 
-<Pop titulo={faz === 'confirmar' ? `Confirmar ${itens.length} de uma vez` : `Cancelar ${itens.length} previstos`} sub={faz === 'confirmar' ? 'Só confirme o que você viu no extrato ou no caixa.' : 'Ficam na lista, riscados, com o motivo.'} tipo="centro" largura={460} {de} {onfecha}>
+<Pop capa={faz === 'confirmar' ? 'recebe' : undefined} titulo={faz === 'confirmar' ? `Confirmar ${itens.length} de uma vez` : `Cancelar ${itens.length} previstos`} sub={faz === 'confirmar' ? 'Só confirme o que você viu no extrato ou no caixa.' : 'Ficam na lista, riscados, com o motivo.'} tipo="centro" largura={460} {de} {onfecha}>
   {#snippet children(fecha)}
     <form class="pilha" onsubmit={(e) => { e.preventDefault(); pronto(fecha); }}>
       <ul class="rola">{#each itens as l (l.id)}<li><span class="cresce corta">{quem(l)}</span><small>{sabida(l) ? formaDe(sabida(l)) : faz === 'confirmar' ? (forma ? formaDe(forma) : 'sem forma') : ''}</small><b>{l.tipo === 'saida' ? '\u2212 ' : ''}{reais(l.valor)}</b></li>{/each}</ul>

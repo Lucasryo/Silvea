@@ -150,7 +150,7 @@
 {:else if pop?.q === 'poltrona'}
   <PopPoltrona atual={d.poltrona} {nome} de={pop.de} onfecha={() => (pop = null)} onescolhe={(poltrona) => p.passo('poltrona', { poltrona }, 'PUT')} />
 {:else if pop?.q === 'encerra'}
-  <Pop titulo="Encerrar a folha de {primeiro(nome)}?" sub="Depois, nada mais se registra nem se corrige aqui." de={pop.de} tipo="centro" largura={420} onfecha={() => (pop = null)}>
+  <Pop capa="assina" titulo="Encerrar a folha de {primeiro(nome)}?" sub="Depois, nada mais se registra nem se corrige aqui." de={pop.de} tipo="centro" largura={420} onfecha={() => (pop = null)}>
     {#snippet children(fecha)}
       <div class="pilha">
         <ul class="resumo">{#each d.itens as i (i.id)}{const c = $derived(valeDe(i.id, d.checagens))}<li class="linha larga"><span>{i.medicamento} {i.dose}</span><b class={c?.tipo === 'feito' ? 'feito' : c ? 'nao' : ''}>{c ? (c.tipo === 'feito' ? `Feito às ${hm(c.hora)}` : 'Não feito') : 'Não precisou'}</b></li>{/each}</ul>

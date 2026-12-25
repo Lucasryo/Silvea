@@ -2,14 +2,14 @@
   import type { Modulo } from '../nucleo/tipos';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
-  import { acha, barrado, breve, escolhido, faltam, fixo, funciona } from './regra';
+  import { acha, aparece, barrado, breve, escolhido, faltam, fixo, funciona } from './regra';
 
   /** O que o módulo faz, com quem ele se liga e o que acontece ao desligar. */
   interface Props { m: Modulo; todos: Modulo[]; quem: string; motivo: string; pedido: boolean; onquer: () => void; de: Origem; onfecha: () => void; onvira: (de: Origem) => void; onquem: (de: Origem) => void; onabre: (m: Modulo, de: Origem) => void }
   const { m, todos, quem, motivo, pedido, onquer, de, onfecha, onvira, onquem, onabre }: Props = $props();
   const on = $derived(escolhido(m) && !barrado(m));
   const dep = $derived(acha(todos, m.depende));
-  const filhos = $derived(todos.filter((x) => x.depende === m.id));
+  const filhos = $derived(todos.filter((x) => x.depende === m.id && aparece(x)));
   const fato = $derived([
     { k: 'Situação', v: m.fora === 'parado' ? `Parado pela Silvea por um tempo. ${motivo}` : m.fora === 'plano' ? 'O plano de vocês não leva' : fixo(m) ? 'Sempre ligado, o sistema precisa dele' : breve(m) ? 'Em breve' : !on ? 'Desligado' : funciona(todos, m) ? (m.estado === 'teste' ? 'Ligado, em teste' : 'Ligado') : `Parado até ligar ${faltam(todos, m)[0]!.nome}` },
     { k: 'Quem usa', v: on ? quem : 'Ninguém por enquanto' },
@@ -26,7 +26,7 @@
     <div class="pilha">
       {#if dep || filhos.length}
         <div class="rede" aria-label="Ligado com">
-          {#each [...(dep ? [{ x: dep, s: escolhido(dep) ? 'este precisa dele' : 'precisa dele, desligado' }] : []), ...filhos.map((x) => ({ x, s: breve(x) ? 'em breve' : escolhido(x) ? 'depende deste' : 'desligado' }))] as n, i (n.x.id)}
+          {#each [...(dep ? [{ x: dep, s: escolhido(dep) ? 'este precisa dele' : 'precisa dele, desligado' }] : []), ...filhos.map((x) => ({ x, s: escolhido(x) ? 'depende deste' : 'desligado' }))] as n, i (n.x.id)}
             <button class={['sobe', { on: escolhido(n.x) }]} style:--i={i} onclick={(e) => { const d = origemDe(e); const x = n.x; depois(fecha, () => onabre(x, d)); }}><i></i><span class="cresce"><b>{n.x.nome}</b><small>{n.s}</small></span></button>
           {/each}
         </div>

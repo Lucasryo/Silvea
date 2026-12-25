@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { onMount } from 'svelte';
   import { agenda } from '../agenda/estado.svelte';
   import { clinicaNova } from '../primeiro/nova';
@@ -21,7 +22,7 @@
 
 <div class="pagina">
   <header><h1>Quem você atende hoje</h1><p class="apoio">{alta(diaLongo(sessao.hoje))}</p></header>
-  {#if nova}{#await import('../pecas/Previa.svelte') then { default: Previa }}<Previa ver="atendimento" titulo="A consulta se escreve aqui" texto="Uma folha em branco para escrever ou ditar, com o que importa ao lado. Encerrou, está assinada." botao={sessao.pode('EditarAgenda') ? 'Marcar o primeiro horário' : undefined} onfaz={() => { pedidos.marcar = { paciente: null }; rota.vai('/agenda'); }} />{/await}
+  {#if nova}{#await import('../pecas/Previa.svelte') then { default: Previa }}<Previa ver="atendimento" titulo="A {pal.ato} se escreve aqui" texto="Uma folha em branco para escrever ou ditar, com o que importa ao lado. Encerrou, está assinada." botao={sessao.pode('EditarAgenda') ? 'Marcar o primeiro horário' : undefined} onfaz={() => { pedidos.marcar = { paciente: null }; rota.vai('/agenda'); }} />{/await}
   {:else}<MeuDia onabre={(c, de) => (pop = { id: c.id, de })} />{/if}
 </div>
 {#if pop}

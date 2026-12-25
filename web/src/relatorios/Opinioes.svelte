@@ -129,7 +129,7 @@
       {#if cursor}<div class="pe"><button class="bt" onclick={segue}>Ver mais antigas</button></div>{/if}
     </section>
   {/if}
-{:else if d}<Vazio titulo="Ninguém respondeu {noPeriodo(p, sessao.hoje)}" texto="Ao fim da consulta, mostre o código para o {pal.dono}. Ele responde no próprio celular, em meio minuto." />
+{:else if d}<Vazio titulo="Ninguém respondeu {noPeriodo(p, sessao.hoje)}" texto="Ao fim da {pal.ato}, mostre o código para o {pal.dono}. Ele responde no próprio celular, em meio minuto." />
 {:else if f.erro}<Vazio titulo="Não deu para buscar" texto={f.erro}><button class="bt tinta" onclick={tudo}>Tentar de novo</button></Vazio>
 {:else}<Osso n={8} />{/if}
 </div>
@@ -142,7 +142,7 @@
     {:else if x.q === 'como'}
       <Pop capa="grafico" titulo="O que é o NPS" de={x.de} onfecha={() => some(x)}>{#snippet children()}<div class="como"><p>A pergunta é uma só: de 0 a 10, quanto você recomendaria a clínica?</p><p><b>Quem deu 9 ou 10</b> recomenda. <b>Quem deu até 6</b> saiu insatisfeito. Quem deu 7 ou 8 não entra na conta.</p><p>O NPS é quantos em cada cem recomendam, menos quantos saíram insatisfeitos. Vai de menos 100 a 100.</p><p class="apoio">Cada visita responde uma vez, e cada {pal.dono} recebe no máximo um convite por mês.</p></div>{/snippet}</Pop>
     {:else if x.q === 'convite'}
-      <Pop titulo="Quem saiu da consulta hoje" sub="Escolha a pessoa e mostre o código." de={x.de} onfecha={() => some(x)}>{#snippet children()}<div class="lista">{#each convidar as c (c.id)}<button onclick={(e) => (pop = { q: 'link', c, de: origemDe(e) })}><Rosto nome={c.paciente.nome} t={34} /><span class="cresce"><b>{c.paciente.nome}</b><small>{horaDe(c.inicio, sessao.fuso)}</small></span></button>{:else}<p class="apoio vazia">Ninguém terminou a consulta ainda.</p>{/each}</div>{/snippet}</Pop>
+      <Pop titulo="Quem saiu da {pal.ato} hoje" sub="Escolha a pessoa e mostre o código." de={x.de} onfecha={() => some(x)}>{#snippet children()}<div class="lista">{#each convidar as c (c.id)}<button onclick={(e) => (pop = { q: 'link', c, de: origemDe(e) })}><Rosto nome={c.paciente.nome} t={34} /><span class="cresce"><b>{c.paciente.nome}</b><small>{horaDe(c.inicio, sessao.fuso)}</small></span></button>{:else}<p class="apoio vazia">Ninguém terminou a {pal.ato} ainda.</p>{/each}</div>{/snippet}</Pop>
     {:else if x.q === 'link'}<PopLink assunto="opiniao" id={x.c.id} nome={x.c.paciente.nome} de={x.de} onfecha={() => some(x)} />
     {:else if x.q === 'trata'}<PopTrata o={x.o} de={x.de} onfecha={() => some(x)} onmudou={tudo} />{/if}
   {/key}

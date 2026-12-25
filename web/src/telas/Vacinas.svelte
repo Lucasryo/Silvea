@@ -12,7 +12,7 @@
   import { pedidos } from '../nucleo/pedidos.svelte';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
-  import { diaCheio, somaDias } from '../nucleo/tempo';
+  import { alta, diaCheio, somaDias } from '../nucleo/tempo';
   import Mensagem from '../orcamentos/Mensagem.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Osso from '../pecas/novas/Osso.svelte';
@@ -51,6 +51,9 @@
     void busca();
     return vigia(['vacina', 'prevencao'], () => void busca());
   });
+  /** Quem não lê prontuário chama a pessoa pelo dia, sem saber de quê. */
+  const comNome = $derived(l.itens.some((v) => v.o_que));
+  const veCarteira = $derived(sessao.pode('VerProntuario'));
   const passou = $derived(l.itens.filter((v) => v.proxima_em < sessao.hoje).length);
   const fone = (v: AChamar): string | null => v.telefone ?? v.tutor?.telefone ?? null;
 </script>
@@ -66,13 +69,13 @@
   {:else if !l.itens.length}<div class="vazia"><h2>Ninguém para chamar {dias === 7 ? 'esta semana' : `em ${dias} dias`}</h2><p class="apoio">Quando você registra {previne ? 'uma vacina ou um vermífugo' : 'uma dose'} e escreve a data da próxima, o {pal.um} aparece aqui antes de vencer.</p></div>
   {:else}
     <Tabela nome={previne ? 'Vacina e prevenção que vencem' : 'Quem está para tomar dose'}>
-      {#snippet alto()}<th>{pal.Um}</th><th>{previne ? 'O que vence' : 'Vacina'}</th><th>{previne ? 'Quando' : 'Próxima dose'}</th><th class="larga">Telefone</th><th></th>{/snippet}
+      {#snippet alto()}<th>{pal.Um}</th>{#if comNome}<th>{previne ? 'O que vence' : 'Vacina'}</th>{/if}<th>{previne ? 'Quando' : 'Próxima dose'}</th><th class="larga">Telefone</th><th></th>{/snippet}
       {#snippet linhas()}{#each l.itens as v (v.id)}
         <tr data-id={v.id}><td class="um"><b><Pessoa id={v.paciente.id} nome={v.paciente.nome} /></b>{#if v.tutor}<small>de {v.tutor.nome}</small>{/if}</td>
-          <td class="tres">{v.o_que}</td>
+          {#if comNome}<td class="tres">{v.o_que ?? ''}</td>{/if}
           <td class="quatro"><span class={{ atrasou: v.proxima_em < sessao.hoje }}>{v.proxima_em < sessao.hoje ? `passou ${faltaOuFaz(v.proxima_em, sessao.hoje)}` : faltaOuFaz(v.proxima_em, sessao.hoje)}</span> <small>{diaCheio(v.proxima_em)}</small></td>
           <td class="larga">{fone(v) ? telefone(fone(v)!) : 'sem telefone'}</td>
-          <td class="acao dois"><button class="bt solto fora" onclick={(e) => (pop = { q: 'carteira', v, de: origemDe(e) })}>Carteira</button><button class="bt" onclick={(e) => (pop = { q: 'chama', v, de: origemDe(e) })}>{falados.includes(v.id) ? 'Chamado' : 'Chamar'}</button></td></tr>{/each}{/snippet}
+          <td class="acao dois">{#if veCarteira}<button class="bt solto fora" onclick={(e) => (pop = { q: 'carteira', v, de: origemDe(e) })}>Carteira</button>{/if}<button class="bt" onclick={(e) => (pop = { q: 'chama', v, de: origemDe(e) })}>{falados.includes(v.id) ? 'Chamado' : 'Chamar'}</button></td></tr>{/each}{/snippet}
     </Tabela>
     {#if l.falta !== null}<button class="bt" onclick={() => busca(true)}>Mostrar mais</button>{/if}
   {/if}
@@ -80,9 +83,9 @@
 
 {#if pop?.q === 'carteira'}<PopVacinas paciente={pop.v.paciente.id} nome={pop.v.paciente.nome} de={pop.de} onfecha={() => (pop = null)} onmudou={() => busca()} />
 {:else if pop?.q === 'chama'}{const v = $derived(pop.v)}{const f = $derived(fone(v))}
-  <Pop capa="aviso" titulo="Chamar {v.tutor?.nome ?? v.paciente.nome}" sub="{v.o_que}, {pal.bicho ? `para ${v.paciente.nome}, ` : ''}{diaCheio(v.proxima_em)}." de={pop.de} largura={400} onfecha={() => (pop = null)}>
+  <Pop capa="aviso" titulo="Chamar {v.tutor?.nome ?? v.paciente.nome}" sub="{alta([v.o_que ?? 'próxima dose', pal.bicho && `para ${v.paciente.nome}`, diaCheio(v.proxima_em)].filter(Boolean).join(', '))}." de={pop.de} largura={400} onfecha={() => (pop = null)}>
     {#snippet children(fecha)}<Mensagem texto={v.mensagem} oncopia={() => (falados = [...falados, v.id])} />
-      <div class="linha quebra pes">{#if f}<a class="bt" href={zap(f.replace(/\D/g, ''), v.mensagem)} target="_blank" rel="noreferrer" onclick={() => (falados = [...falados, v.id])}>Abrir no WhatsApp</a><a class="bt" href="tel:{f}">Ligar</a>{/if}{#if sessao.pode('EditarAgenda')}<button class="bt" onclick={() => { pedidos.marcar = { paciente: v.paciente }; rota.vai('/agenda'); fecha(); }}>Marcar</button>{/if}<button class="bt solto dentro" onclick={() => (pop = { q: 'carteira', v, de: pop!.de })}>Ver a carteira</button></div>{/snippet}</Pop>{/if}
+      <div class="linha quebra pes">{#if f}<a class="bt" href={zap(f.replace(/\D/g, ''), v.mensagem)} target="_blank" rel="noreferrer" onclick={() => (falados = [...falados, v.id])}>Abrir no WhatsApp</a><a class="bt" href="tel:{f}">Ligar</a>{/if}{#if sessao.pode('EditarAgenda')}<button class="bt" onclick={() => { pedidos.marcar = { paciente: v.paciente }; rota.vai('/agenda'); fecha(); }}>Marcar</button>{/if}{#if veCarteira}<button class="bt solto dentro" onclick={() => (pop = { q: 'carteira', v, de: pop!.de })}>Ver a carteira</button>{/if}</div>{/snippet}</Pop>{/if}
 
 <style>
   .um small {

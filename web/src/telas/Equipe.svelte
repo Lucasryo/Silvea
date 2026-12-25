@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import type { Acesso } from '../acesso/permissoes';
+  import { conta, type Acesso } from '../acesso/permissoes';
   import PopAcesso from '../acesso/PopAcesso.svelte';
   import PopPessoa from '../acesso/PopPessoa.svelte';
   import type { Acessos, PessoaDaEquipe } from '../gestao/tipos';
@@ -87,7 +87,7 @@
           <tr data-id={x.id} class="toca" onclick={naLinha(abre(x.id))}>
             <td class="um"><Quem nome="{x.nome}{x.id === eu ? ', você' : ''}" sub={x.email} rosto={x.nome} href="/equipe/{x.id}" onabre={(e) => (de = origemDe(e))} /></td>
             <td class="tres">{CARGOS.find((c) => c.v === x.cargo)?.t ?? x.cargo}</td>
-            <td class="dois">{#if x.mais.length}<span class="etiqueta atencao">{x.mais.length} a mais</span>{/if} {#if x.menos.length}<span class="etiqueta">{x.menos.length} a menos</span>{/if}</td>
+            <td class="dois">{#if conta(x.mais)}<span class="etiqueta atencao">{conta(x.mais)} a mais</span>{/if} {#if conta(x.menos)}<span class="etiqueta">{conta(x.menos)} a menos</span>{/if}</td>
             <td class={['larga', { apagado: x.tem_pin }]}>{x.tem_pin ? 'Criado' : 'Falta criar'}</td>
             <td class="larga apagado">{x.fator ? 'Ligada' : 'Só senha'}</td>
             <td class="quatro apagado">{usou(x.id)}</td>

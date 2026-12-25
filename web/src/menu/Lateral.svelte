@@ -91,7 +91,7 @@
         <div class={['item', { aqui: dentro(l) && !filhas.some(eAqui), aberto: aberto?.id === l.id }]} role="presentation" onpointerenter={(e) => entra(e, l)} onpointerleave={sai}>
           <a href="/{p.raiz}" {@attach liga} aria-current={eAqui(p) ? 'page' : dentro(l) ? 'true' : undefined} onclickcapture={(e) => toca(e, l)}
             onkeydown={(e) => { if (e.key === 'ArrowRight' && abrivel(l)) { e.preventDefault(); mostra(l, e.currentTarget.parentElement!, true); } }}>
-            <span class="cresce corta">{l.nome}</span>{#if n}<b class="n" aria-label={l.id === 'interno' ? plural(n, 'recado novo', 'recados novos') : `${plural(n, 'pessoa', 'pessoas')} ${pal.espera}`}>{n}</b>{/if}
+            <span class="cresce corta">{l.nome}</span>{#if n}<b class="n" aria-label={l.id === 'interno' ? plural(n, 'recado novo', 'recados novos') : `${plural(n, pal.pessoa, pal.pessoas)} ${pal.espera}`}>{n}</b>{/if}
           </a>
           {#if abrivel(l)}<button class="abre" aria-label="O que há em {l.nome}" aria-expanded={aberto?.id === l.id} onclick={(e) => (aberto?.id === l.id && aberto.foco ? fecha() : mostra(l, e.currentTarget.parentElement!, true))}><Icone nome="dir" /></button>{/if}
         </div>

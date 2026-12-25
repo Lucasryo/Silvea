@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { busca, le } from '../nucleo/api';
   import { sessao } from '../nucleo/sessao.svelte';
   import { duracao, hora, horaDe, instante, partes } from '../nucleo/tempo';
@@ -39,7 +40,7 @@
   const cheio = $derived(Boolean(r && r.teto !== null && r.encaixes >= r.teto));
   $effect(() => onconta({ pode: !cheio || acima, acima: cheio && acima }));
   const curto = $derived(agenda.prof(prof)?.curto ?? '');
-  const nesse = $derived(r?.atrasados.length ? `${r.atrasados.length === 1 ? `${primeiro(r.atrasados[0]!.paciente)} espera` : `${r.atrasados.length} pessoas esperam`} até ${duracao(r.maior_atraso_min)} a mais` : 'Ninguém espera a mais');
+  const nesse = $derived(r?.atrasados.length ? `${r.atrasados.length === 1 ? `${primeiro(r.atrasados[0]!.paciente)} espera` : `${r.atrasados.length} ${pal.pessoas} esperam`} até ${duracao(r.maior_atraso_min)} a mais` : 'Ninguém espera a mais');
   const pesa = (p: Ponto): string => (p.atraso_min + p.espera_min ? `${p.atraso_min + p.espera_min} min de espera` : 'ninguém espera');
 
   // O dia numa linha: do primeiro ao último horário, com o encaixe dentro.
@@ -65,7 +66,7 @@
     <p class="frase" role="status"><b>{nesse}</b>{r.espera_min ? `. Quem entra espera ${duracao(r.espera_min)}` : ''}.</p>
     {#if r.atrasados.length}
       <ul>{#each r.atrasados.slice(0, 4) as a (a.id)}<li><span class="cresce corta">{a.paciente}</span><small>{horaDe(a.inicio, sessao.fuso)} vira {hora(minDe(a.inicio) + a.atraso_min)}</small><b>{a.atraso_min} min</b></li>{/each}</ul>
-      {#if r.atrasados.length > 4}<p class="miudo">E mais {plural(r.atrasados.length - 4, 'pessoa', 'pessoas')}.</p>{/if}
+      {#if r.atrasados.length > 4}<p class="miudo">E mais {plural(r.atrasados.length - 4, pal.pessoa, pal.pessoas)}.</p>{/if}
     {/if}
     {#if r.melhores.some((p) => minDe(p.inicio) !== min)}
       <p class="rotulo">Onde pesa menos</p>

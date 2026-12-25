@@ -1,3 +1,4 @@
+import { naFala, pal } from '../areas/palavras.svelte';
 import { reais } from '../nucleo/dinheiro';
 import { MESES, diaCheio, diaCurto, duracao, segunda, somaDias } from '../nucleo/tempo';
 import { semAcento } from '../nucleo/texto';
@@ -162,7 +163,7 @@ export function vitrine(id: string, t: Tabela): Vitrine {
     if (typeof x === 'number') return { tipo: t.colunas[i]!.tipo, valor: x, nome: v?.nome ?? cabeca(t.colunas[i]!).toLowerCase().replace('nps', 'NPS'), i };
   }
   const n = t.linhas.length;
-  return { tipo: 'numero', valor: n, nome: `${(v?.linhas ?? ['linha', 'linhas'])[n === 1 ? 0 : 1]}${t.cortada ? ' ou mais' : ''}`, i: -1 };
+  return { tipo: 'numero', valor: n, nome: `${naFala((v?.linhas ?? ['linha', 'linhas'])[n === 1 ? 0 : 1]!)}${t.cortada ? ' ou mais' : ''}`, i: -1 };
 }
 /** A vitrine contra a de antes. Nota não se compara por porcentagem, e nomes diferentes não se comparam. */
 export function compara(v: Vitrine, antes: Vitrine | null | undefined): string {
@@ -237,7 +238,7 @@ export function mancheteDoDia(r: Rdo): string {
   if (m === null) return entrou === null ? 'O dia' : entrou ? `Entrou ${reais(entrou)}` : 'Nada entrou ainda';
   if (!m) return r.dia === r.hoje ? 'Ninguém marcado hoje' : 'Dia sem atendimento';
   if (r.dia === r.hoje && g.espera) return g.atendido ? `${g.atendido} de ${m} já atendidos` : `${m} ${m === 1 ? 'pessoa marcada' : 'pessoas marcadas'}, ninguém atendido ainda`;
-  return g.atendido === m ? (m === 1 ? 'A única pessoa marcada veio' : `As ${m} pessoas marcadas vieram`) : `${g.atendido} de ${m} atendidos`;
+  return g.atendido === m ? (m === 1 ? pal.bicho ? 'O único animal marcado veio' : 'A única pessoa marcada veio' : pal.bicho ? `Os ${m} animais marcados vieram` : `As ${m} pessoas marcadas vieram`) : `${g.atendido} de ${m} atendidos`;
 }
 export function apoioDoDia(r: Rdo): string {
   const e = valor(r, 'recebido');

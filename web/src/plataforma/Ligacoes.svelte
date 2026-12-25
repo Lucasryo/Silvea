@@ -149,7 +149,7 @@
   }
   .moldes .pilula {
     height: auto;
-    min-height: 34px;
+    min-height: var(--alvo);
     padding-block: 6px;
     text-align: left;
     white-space: normal;

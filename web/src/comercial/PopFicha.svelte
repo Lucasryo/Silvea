@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { onMount } from 'svelte';
   import CampoReais from '../dinheiro/CampoReais.svelte';
   import Chips from '../dinheiro/Chips.svelte';
@@ -70,8 +71,8 @@
       {#each iguais.contatos as x (x.id)}
         <button type="button" class="igual sobe" onclick={() => { fecha(); setTimeout(() => onabre(x.id), 160); }}><span class="cresce"><b>{x.nome}</b> já falou com este telefone há {espera(x.criado_em, sessao.agora)}. {nomePasso(x.passo)}.</span></button>
       {/each}
-      {#each iguais.pacientes as p (p.id)}<p class="igual sobe"><span><b>{p.nome}</b> já é paciente com este telefone.</span></p>{/each}
-      <label class="campo"><span>O que procura</span><input class="entrada" maxlength="200" placeholder="Consulta, dor no ombro" bind:value={interesse} /></label>
+      {#each iguais.pacientes as p (p.id)}<p class="igual sobe"><span><b>{p.nome}</b> já {pal.bicho ? 'tem ficha' : 'é paciente'} com este telefone.</span></p>{/each}
+      <label class="campo"><span>O que procura</span><input class="entrada" maxlength="200" placeholder={pal.bicho ? 'Consulta, vacina do ano' : `${pal.Ato}, avaliação`} bind:value={interesse} /></label>
       <CampoReais rotulo="Quanto vale, se fechar" {valor} onmuda={(v) => (valor = v)} />
       {#if outra === null}<Chips nome="Como chegou até aqui" opcoes={[...origens.map((o) => ({ v: o.id, t: o.nome })), { v: 'outra', t: 'Outra' }]} valor={origem} onmuda={(v) => (v === 'outra' ? (outra = '') : (origem = v === origem ? null : v))} />
       {:else}<label class="campo sobe"><span>Como chegou até aqui</span><input class="entrada" maxlength="60" placeholder="Nome da origem" bind:value={outra} /></label><button type="button" class="bt solto" onclick={() => (outra = null)}>Voltar para a lista</button>{/if}

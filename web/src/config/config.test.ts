@@ -1,7 +1,8 @@
-import { expect, test } from 'vitest';
-import type { PecaQuando } from '../gestao/tipos';
+import { afterEach, expect, test } from 'vitest';
+import { pal } from '../areas/palavras.svelte';
+import type { PecaQuando, Regras } from '../gestao/tipos';
 import { dias, feriados, fraseDaSemana, sugere } from './abre';
-import { comLimite, dizLimite } from './frase';
+import { comLimite, dizLimite, faladas } from './frase';
 
 const ab = (dia: number, de: number, ate: number): { dia: number; de_min: number; ate_min: number } => ({ dia, de_min: de * 60, ate_min: ate * 60 });
 test('a semana vira frase', () => {
@@ -23,4 +24,26 @@ test('o número entra na frase da regra', () => {
   expect(comLimite(q('noite', 1080, 'a mensagem sairia depois das 18:00'), 1140)).toBe('a mensagem sairia depois das 19:00');
   expect(comLimite({ ...q('cart', 0, 'a carteirinha está vencida'), faixa: null }, null)).toBe('a carteirinha está vencida');
   expect(dizLimite('desc', 15)).toBe('15%');
+});
+const receitava = pal.receita;
+afterEach(() => {
+  pal.bicho = false;
+  pal.ato = 'consulta';
+  pal.receita = receitava;
+});
+test('a regra fala a língua da profissão, e só oferece receita a quem receita', () => {
+  const q = (id: string, area: string, texto: string): PecaQuando => ({ id, area, texto, cumpre: true, faixa: null });
+  const v: Regras = {
+    itens: [],
+    fixas: [{ id: 'leitura', frase: 'Quando o paciente entra.', porque: 'O paciente tem direito de saber quem leu o que é dele.' }],
+    pecas: { quando: [q('passa', 'atend', 'a consulta passa do horário'), q('semass', 'receita', 'a receita fica sem assinar')], acoes: [], exceto: [] },
+  };
+  pal.receita = true;
+  pal.bicho = true;
+  expect([faladas(v).fixas[0]!.frase, faladas(v).fixas[0]!.porque]).toEqual(['Quando o animal entra.', 'O tutor tem direito de saber quem leu o que é dele.']);
+  expect(faladas(v).pecas.quando).toHaveLength(2);
+  pal.bicho = false;
+  pal.receita = false;
+  pal.ato = 'sessão';
+  expect(faladas(v).pecas.quando.map((x) => x.texto)).toEqual(['a sessão passa do horário']);
 });

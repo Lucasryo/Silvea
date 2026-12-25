@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import { ehErro, ErroApi, pede, recado } from '../nucleo/api';
+  import { ehErro, pede, recado } from '../nucleo/api';
   import { avisos, festa } from '../nucleo/avisos.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import type { Origem } from '../pecas/lugar';
@@ -22,7 +22,7 @@
   let ligou = false;
   onDestroy(() => ligou && festa.mostra('Duas chaves na porta', 'A senha sozinha não abre mais.'));
   function falhou(e: unknown): void {
-    erro = e instanceof ErroApi && e.codigo === 'muitas_tentativas' ? `Muitas tentativas. Tente de novo em ${Math.ceil(e.segundos / 60)} min.` : recado(e);
+    erro = recado(e);
     // A senha só se confere junto com o código ao desligar.
     if (ehErro(e, 'senha_errada')) {
       passo = 'senha';

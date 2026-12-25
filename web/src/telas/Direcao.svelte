@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { onMount } from 'svelte';
   import { pasta } from '../agenda/pasta';
   import EscolheMes from '../dinheiro/EscolheMes.svelte';
@@ -77,7 +78,7 @@
 
 <div class="pagina">
   {#if vazia}
-    {#await import('../pecas/Previa.svelte') then { default: Previa }}<Previa ver="direcao" titulo="O seu mês aparece aqui, começa na primeira consulta" texto="Quanto entrou, quanto sobra e o que pede uma decisão sua, sem planilha." botao={sessao.pode('EditarAgenda') ? 'Marcar um horário' : undefined} onfaz={() => { pedidos.marcar = { paciente: null }; rota.vai('/agenda'); }} />{/await}
+    {#await import('../pecas/Previa.svelte') then { default: Previa }}<Previa ver="direcao" titulo="O seu mês aparece aqui, começa na primeira {pal.ato}" texto="Quanto entrou, quanto sobra e o que pede uma decisão sua, sem planilha." botao={sessao.pode('EditarAgenda') ? 'Marcar um horário' : undefined} onfaz={() => { pedidos.marcar = { paciente: null }; rota.vai('/agenda'); }} />{/await}
   {:else if d}
     <div class={['grade', { indo: d.mes !== mes }]}>
       <section class="bandeja" aria-labelledby="t-mes">

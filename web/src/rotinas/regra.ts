@@ -1,3 +1,4 @@
+import { pal } from '../areas/palavras.svelte';
 import type { Regra } from '../gestao/tipos';
 import { somaDias } from '../nucleo/tempo';
 import type { Dia, Id, Instante } from '../nucleo/tipos';
@@ -89,7 +90,8 @@ export function diaDoPasso(d: number): string {
   return d < 0 ? `${-d} dias antes` : `${d} dias depois`;
 }
 export const quandoDoPasso = (p: Passo): string => (p.min === undefined ? diaDoPasso(p.dias ?? 0) : `${tempo(Math.abs(p.min))} ${p.min < 0 ? 'antes' : 'depois'}`);
-const EQUIPE: Record<Para, string> = { recepcao: 'a recepção', quem: 'quem atende', financeiro: 'o financeiro', gerencia: 'a gerência' };
+/** Quem trabalha sozinha recebe as próprias tarefas: não há recepção para onde mandar. */
+const EQUIPE: Record<Para, string> = { get recepcao() { return pal.sozinho ? 'você' : 'a recepção'; }, quem: 'quem atende', financeiro: 'o financeiro', gerencia: 'a gerência' };
 export const quemRecebe = (p: Passo, dono: string): string => (p.fazer === 'mensagem' ? `uma mensagem para o ${dono}` : `uma tarefa para ${EQUIPE[p.para ?? 'recepcao']}`);
 /** A mesma ordem do servidor: sem saber a hora do acontecido, vale o meio-dia. */
 export const ordemDo = (p: Passo): number => p.min ?? (p.dias ?? 0) * 1440 + (p.hora ?? 720) - 720;

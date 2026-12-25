@@ -122,6 +122,9 @@
   </form>{/snippet}</Pop>{/if}
 
 <style>
+  label.linha {
+    min-height: var(--alvo);
+  }
   section + section {
     margin-top: 28px;
   }

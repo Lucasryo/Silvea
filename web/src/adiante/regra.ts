@@ -103,7 +103,6 @@ export function saidas(f: Frente, costume: boolean, e: Ensaio = NADA): Saida[] {
 
 const semSemana = (d: Dia): string => diaLongo(d).replace(/^[^,]+, /, '');
 export const emDia = (d: Dia, hoje: Dia): string => (d === hoje ? 'hoje' : d === somaDias(hoje, 1) ? 'amanhã' : `em ${semSemana(d)}`);
-export const ateDia = (d: Dia, hoje: Dia): string => (d === hoje ? 'hoje' : `até ${semSemana(d)}`);
 export const paraDia = (d: Dia, hoje: Dia): string => (d === hoje ? 'hoje' : d === somaDias(hoje, 1) ? 'amanhã' : semSemana(d));
 
 export function manchete(f: Frente, x: Falta | null): string {

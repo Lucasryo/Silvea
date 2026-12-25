@@ -77,7 +77,7 @@ export const BLOCOS: Record<Bloco, { nome: string; pergunta: string; campos: Def
     ],
   },
   conheceu: { nome: 'Como nos conheceu', pergunta: 'Como conheceu a clínica?', campos: [{ id: 'conheceu', nome: 'Como conheceu', maximo: 80, largo: true }] },
-  recado: { nome: 'Recado de balcão', pergunta: 'O que a recepção precisa saber?', campos: [{ id: 'observacao', nome: 'Recado', tipo: 'longo', maximo: 500, largo: true, dica: 'Toda a equipe vê. Nada de saúde aqui: isso é prontuário.' }] },
+  recado: { get nome() { return pal.sozinho ? 'Recado' : 'Recado de balcão'; }, get pergunta() { return pal.sozinho ? 'O que lembrar quando a pessoa chegar?' : 'O que a recepção precisa saber?'; }, campos: [{ id: 'observacao', nome: 'Recado', tipo: 'longo', maximo: 500, largo: true, dica: 'Toda a equipe vê. Nada de saúde aqui: isso é prontuário.' }] },
 };
 export const PARENTESCO = ['Mãe', 'Pai', 'Filha', 'Filho', 'Esposa', 'Marido', 'Irmã', 'Irmão'];
 export const CONHECEU = ['Indicação de conhecido', 'Indicação de profissional', 'Google', 'Instagram', 'Convênio', 'Passou na frente'];
@@ -111,7 +111,7 @@ export const DE_QUEM_ASSINA: Record<'conselho' | 'cpf' | 'contato', { nome: stri
 };
 export type DaClinica = 'nome' | 'lugar' | 'fiscal' | 'contato' | 'tecnico';
 export const DA_CLINICA: Record<DaClinica, { nome: string; campos: Def[] }> = {
-  nome: { nome: 'Nome da clínica', campos: [{ id: 'nome', nome: 'Nome', maximo: 80, largo: true, dica: 'Como a equipe e os pacientes conhecem.' }, { id: 'subtitulo', nome: 'Embaixo do nome', maximo: 60, largo: true, dica: 'Por exemplo: Clínica integrada.' }] },
+  nome: { nome: 'Nome da clínica', campos: [{ id: 'nome', nome: 'Nome', maximo: 80, largo: true, dica: 'Como a equipe e quem é atendido conhecem.' }, { id: 'subtitulo', nome: 'Embaixo do nome', maximo: 60, largo: true, dica: 'Por exemplo: Clínica integrada.' }] },
   lugar: { nome: 'Endereço da clínica', campos: [...LUGAR, IBGE] },
   fiscal: {
     nome: 'Registro da empresa',
@@ -124,7 +124,7 @@ export const DA_CLINICA: Record<DaClinica, { nome: string; campos: Def[] }> = {
     ],
   },
   contato: { nome: 'Contato da clínica', campos: [{ id: 'telefone', nome: 'Telefone', tipo: 'tel', maximo: 16, arruma: telefone, largo: true }, { id: 'email', nome: 'E-mail', tipo: 'email', maximo: 160, largo: true }] },
-  tecnico: { nome: 'Responsável técnico', campos: [{ id: 'responsavel_nome', nome: 'Nome', maximo: 160, largo: true }, { id: 'responsavel_registro', nome: 'Registro', maximo: 40, largo: true, dica: 'Por exemplo: CRM 000000 SP.' }] },
+  tecnico: { nome: 'Responsável técnico', campos: [{ id: 'responsavel_nome', nome: 'Nome', maximo: 160, largo: true }, { id: 'responsavel_registro', nome: 'Registro', maximo: 40, largo: true, get dica() { return pal.conselho ? `Por exemplo: ${pal.conselho} 000000 SP.` : 'Conselho, número e estado.'; } }] },
 };
 
 const t = (f: Valores, k: string): string => (typeof f[k] === 'string' ? (f[k] as string) : '');

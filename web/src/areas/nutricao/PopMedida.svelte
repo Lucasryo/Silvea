@@ -26,7 +26,7 @@
   const cada = $derived.by(() => { const g = leNumero(gramas), n = leQuanto(quantas); return g && n && n !== 1 ? `Cada uma pesa ${emGramas(g / n)}.` : ''; });
 </script>
 
-<Pop titulo="Medida de {alimento.split(',')[0]!.toLowerCase()}" sub="Escreva uma vez. Da próxima ela já aparece." {de} largura={380} {onfecha}>
+<Pop capa="prato" titulo="Medida de {alimento.split(',')[0]!.toLowerCase()}" sub="Escreva uma vez. Da próxima ela já aparece." {de} largura={380} {onfecha}>
   {#snippet children(fecha)}
     <form class="pilha" onsubmit={(e) => guarda(e, fecha)}>
       <div class="linha quebra" role="group" aria-label="Medidas comuns">{#each COSTUMA.filter((c) => !tem.some((m) => m.nome === c)) as c (c)}<button type="button" class="pilula" aria-pressed={nome === c} onclick={(e) => { nome = c; e.currentTarget.closest('form')?.querySelector<HTMLInputElement>('[data-g]')?.focus(); }}>{c}</button>{/each}</div>

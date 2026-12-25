@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { zap } from '../comercial/regra';
   import { avisos } from '../nucleo/avisos.svelte';
   import { pedidos } from '../nucleo/pedidos.svelte';
@@ -114,10 +115,10 @@
       </li>
     {:else}<li class="apoio">{lista ? (recusaram.length ? 'Quem cabia já disse que não.' : 'Ninguém da espera nem dos próximos dias cabe aqui.') : 'Vendo quem cabe'}</li>{/each}
   </ul>
-  {#if candidatos.length > vistos.length}<button class="bt solto todo" onclick={() => (tudo = true)}>Mais {plural(candidatos.length - vistos.length, 'pessoa que cabe', 'pessoas que cabem')}</button>{/if}
+  {#if candidatos.length > vistos.length}<button class="bt solto todo" onclick={() => (tudo = true)}>Mais {plural(candidatos.length - vistos.length, `${pal.pessoa} que cabe`, `${pal.pessoas} que cabem`)}</button>{/if}
   {#if recusaram.length}<p class="miudo">{recusaram.map((c) => primeiro(c.paciente.nome)).join(', ')} {recusaram.length === 1 ? 'não quis' : 'não quiseram'}.</p>{/if}
   <div class="linha quebra pe">
-    <button class="bt" onclick={outra}>Marcar outra pessoa</button>
+    <button class="bt" onclick={outra}>Marcar {pal.outra}</button>
     <button class="bt solto" onclick={() => void vagas.fecha(v, `Vaga das ${horaDe(v.inicio, sessao.fuso)} fechada. O horário continua livre.`).then(onpronto)}>Deixar livre</button>
     {#if vivo}<small class="miudo">Alguém ainda está para responder.</small>{/if}
   </div>

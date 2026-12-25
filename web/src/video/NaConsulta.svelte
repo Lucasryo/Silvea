@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { onMount, untrack } from 'svelte';
   import { recado } from '../nucleo/api';
   import { pedidos } from '../nucleo/pedidos.svelte';
@@ -80,7 +81,7 @@
         {:else}<p class="apoio">Este animal ainda não teve consulta presencial aqui.</p><button class="bt" onclick={() => (escreve = true)}>Abrir mesmo assim</button>{/if}
       {:else}
         <div class="linha quebra"><button class={['bt', { tinta: espera || (d.por_video && !ja) }]} disabled={video.abrindo} onclick={() => abre()}>{video.abrindo ? 'Abrindo' : d.sala?.comecou_em ? 'Voltar ao vídeo' : ja ? 'Abrir de novo' : 'Abrir o vídeo'}</button>
-          {#if !espera && !ja && compromisso && sessao.pode('EditarAgenda')}<button class="bt solto" onclick={(e) => (pop = { q: 'link', i: 0, de: origemDe(e) })}>Link do paciente</button>{/if}</div>
+          {#if !espera && !ja && compromisso && sessao.pode('EditarAgenda')}<button class="bt solto" onclick={(e) => (pop = { q: 'link', i: 0, de: origemDe(e) })}>Link do {pal.dono}</button>{/if}</div>
       {/if}
     {:else}<p class="apoio">Este horário já passou. Para falar por vídeo, marque outro.</p>{/if}
     {#if video.erro}<p class="erro" role="alert">{video.erro}</p>{/if}

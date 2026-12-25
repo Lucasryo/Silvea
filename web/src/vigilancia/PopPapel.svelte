@@ -55,7 +55,7 @@
       <div class="campo"><span>Vale até</span><div class="linha quebra"><Data nome="Vale até" valor={f.vence_em} min={somaDias(sessao.hoje, -3650)} onmuda={(x) => (f.vence_em = x)} />
         {#if a?.meses}<button class="pilula" onclick={() => (f.vence_em = meses(a.meses!))}>Feito hoje, vale {a.meses} meses</button>{:else}<button class="pilula" onclick={() => (f.vence_em = meses(12))}>Daqui a um ano</button>{/if}</div></div>
       <label class="campo"><span>Número, se tiver</span><input class="entrada" maxlength="60" bind:value={f.numero} /></label>
-      <label class="campo"><span>Onde está o papel</span><input class="entrada" maxlength="200" placeholder="Pasta azul da recepção" bind:value={f.onde} /></label>
+      <label class="campo"><span>Onde está o papel</span><input class="entrada" maxlength="200" placeholder="Pasta azul do armário" bind:value={f.onde} /></label>
     {/if}
     {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
   </div>

@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { ErroApi, pede, recado } from '../nucleo/api';
+  import { pede, recado } from '../nucleo/api';
+  import { presa } from '../nucleo/presa.svelte';
   import type { Falta } from '../acesso/tipos';
   import Logo from '../pecas/Logo.svelte';
   const { onentrou }: { onentrou: () => Promise<void> } = $props();
@@ -7,14 +8,9 @@
   let senha = $state('');
   let erro = $state('');
   let indo = $state(false);
-  let espera = $state(0);
+  const pausa = presa();
   let falta = $state.raw<Falta | null>(null);
   let campo = $state<HTMLInputElement>();
-  $effect(() => {
-    if (!espera) return;
-    const t = setTimeout(() => espera--, 1000);
-    return () => clearTimeout(t);
-  });
   async function entra(e: SubmitEvent): Promise<void> {
     e.preventDefault();
     indo = true;
@@ -24,8 +20,7 @@
       senha = '';
       indo = false;
     } catch (x) {
-      if (x instanceof ErroApi && x.codigo === 'muitas_tentativas') espera = Math.max(5, x.segundos);
-      else erro = recado(x);
+      if (!pausa.pega(x)) erro = recado(x);
       senha = '';
       indo = false;
       campo?.focus();
@@ -47,8 +42,8 @@
     <label class="campo"><span>E-mail</span><input class="entrada" type="email" autocomplete="username" required bind:value={email} /></label>
     <label class="campo"><span>Senha</span><input class="entrada" type="password" autocomplete="current-password" required bind:value={senha} bind:this={campo} /></label>
     {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
-    {#if espera}<p class="erro" role="alert">Muitas tentativas. Volte em {espera} segundos.</p>{/if}
-    <button class="bt tinta todo" disabled={indo || espera > 0}>Entrar</button>
+    {#if pausa.falta}<p class="erro" role="alert">Muitas tentativas. Espere {pausa.diz}.</p>{/if}
+    <button class="bt tinta todo" disabled={indo || pausa.falta > 0}>Entrar</button>
   </form>
   {/if}
 </main>

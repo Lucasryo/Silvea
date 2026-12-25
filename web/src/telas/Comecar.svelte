@@ -84,7 +84,7 @@
   }
   const quando = $derived(casa.marcado ? `${diaFalado(partes(casa.marcado.inicio, sessao.fuso).dia, sessao.hoje)}, ${horaDe(casa.marcado.inicio, sessao.fuso)}` : '');
   const AJUDA: Record<Etapa, string> = $derived({
-    dados: sessao.sistema.receita ? 'Saem no alto e no pé de receita, atestado e recibo.' : 'Saem no alto e no pé de declaração, relatório e recibo.',
+    dados: sessao.sistema.receita ? pal.receita ? 'Saem no alto e no pé de receita, atestado e recibo.' : 'Saem no alto e no pé de documento, declaração e recibo.' : 'Saem no alto e no pé de declaração, relatório e recibo.',
     salas: 'Toque na palavra para trocar. Tudo isto muda depois, em Configurações.',
     equipe: pal.sozinho ? 'O conselho exige o número em todo papel assinado. Sem ele, ninguém escreve em prontuário.' : 'Quem atende ganha uma coluna na agenda. Quem ajuda ganha só o acesso.',
     precos: 'O tempo reserva a agenda. O preço já vem escrito na hora de receber.',
@@ -129,7 +129,7 @@
               {#await import('../importar/Uma.svelte')}<Osso n={5} />{:then { default: Uma }}<Uma id={planilha} onmudou={entrou} />{/await}
             {:else}
               <div class="pilha">
-                <a class="vim" href="/importar/mudanca?volta=comecar" {@attach liga}><span class="cresce"><b>Vim de outro sistema</b><small>Solte tudo que ele exportou, até o ZIP inteiro: pacientes, evoluções, agenda, contas e fotos.</small></span><span class="bt tinta">Trazer tudo</span></a>
+                <a class="vim" href="/importar/mudanca?volta=comecar" {@attach liga}><span class="cresce"><b>Vim de outro sistema</b><small>Solte tudo que ele exportou, até o ZIP inteiro: {pal.uns}, evoluções, agenda, contas e fotos.</small></span><span class="bt tinta">Trazer tudo</span></a>
                 <Grupo titulo="De uma planilha">{#await import('../importar/Traz.svelte') then { default: Traz }}<Traz tipos={['pacientes', 'agenda']} onpronto={(id) => void (planilha = id)} />{/await}</Grupo>
                 <Grupo titulo="Um por um"><div class="um"><span class="cresce">{casa.pacientes ? diz('pacientes', casa) : 'O nome já basta para começar.'}</span><button class="bt" onclick={(e) => (ficha = origemDe(e))}>Cadastrar {pal.um}</button></div></Grupo>
               </div>
@@ -155,7 +155,7 @@
     <aside><Nasce {casa} {vivo} />{#if prontas.length && falta}<p class="miudo">Falta {lista(ETAPAS.filter((e) => !prontas.includes(e.v)).map((e) => e.curto.toLowerCase()))}.</p>{/if}</aside>
   </div>
 {/if}
-{#if ficha}<Pop capa="ficha" titulo="Ficha nova" sub="O nome já basta para começar." de={ficha} largura={420} onfecha={() => (ficha = null)}>{#snippet children(fecha)}<NovoPaciente onpronto={(p) => { muda({ pacientes: casa.pacientes + 1 }); avisos.mostra(`${p.nome} tem ficha.`); fecha(); }} />{/snippet}</Pop>{/if}
+{#if ficha}<Pop capa="paciente" titulo={pal.bicho ? 'Novo animal' : 'Nova ficha'} sub="O nome já basta para começar." de={ficha} largura={420} onfecha={() => (ficha = null)}>{#snippet children(fecha)}<NovoPaciente onpronto={(p) => { muda({ pacientes: casa.pacientes + 1 }); avisos.mostra(`${p.nome} tem ficha.`); fecha(); }} />{/snippet}</Pop>{/if}
 
 <style>
   .casa {

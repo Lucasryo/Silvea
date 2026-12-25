@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import Segmento from '../pecas/Segmento.svelte';
   import { ensaio, REAGE, type Alcance, type Modo } from './ia';
   import { muda } from './tipos';
@@ -20,10 +21,10 @@
   </div>
   <section aria-label="O que acontece se alguém pedir">
     <h4>Se alguém disser a ela</h4>
-    <ul>{#each frases as f (f.t)}<li><p>{f.t}</p>{#key f.r}<span class={f.r}>{REAGE[f.r]}</span>{/key}</li>{/each}<li><p>O que o médico escreveu na última consulta?</p><span class="nunca">Nunca, em nenhum modo</span></li></ul>
+    <ul>{#each frases as f (f.t)}<li><p>{f.t}</p>{#key f.r}<span class={f.r}>{REAGE[f.r]}</span>{/key}</li>{/each}<li><p>O que {pal.bicho || pal.apoio !== 'Enfermagem' ? 'o profissional' : 'o médico'} escreveu na última {pal.ato}?</p><span class="nunca">Nunca, em nenhum modo</span></li></ul>
   </section>
 </div>
-{#if levaNome}<p class="aviso surge">O que a IA lê, com nome e telefone de paciente, passa pela empresa que faz essa IA. Confira se o contrato dela protege dado de saúde antes de ligar.</p>{/if}</div>
+{#if levaNome}<p class="aviso surge">O que a IA lê, com nome e telefone de {pal.dono}, passa pela empresa que faz essa IA. Confira se o contrato dela protege dado de saúde antes de ligar.</p>{/if}</div>
 
 <style>
   .fora {

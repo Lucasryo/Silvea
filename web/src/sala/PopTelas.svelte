@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { onMount } from 'svelte';
   import Chave from '../modulos/Chave.svelte';
   import { le, pede, recado } from '../nucleo/api';
@@ -82,7 +83,7 @@
         </form>
       {:else if telas}<button class="bt" onclick={() => (nova = true)}>Ligar outra tela</button>{/if}
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
-      <p class="apoio">Na sala aparecem só o primeiro nome, a inicial do sobrenome, a sala e quem atende. Nunca o motivo da consulta.</p>
+      <p class="apoio">Na sala aparecem só o primeiro nome, a inicial do sobrenome, a sala e quem atende. Nunca o motivo da {pal.ato}.</p>
     </div>
   {/snippet}
 </Pop>

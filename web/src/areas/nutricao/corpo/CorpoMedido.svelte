@@ -26,10 +26,10 @@
     onfoca?: (campo: string) => void;
     foco?: string | null;
     guarda?: string;
-    hoje?: string;
+    hoje: string;
     gestante?: boolean;
   }
-  const { pessoa, agora, antes, meta = null, onfoca, foco = null, guarda = '', hoje = new Date().toLocaleDateString('en-CA'), gestante = false }: Props = $props();
+  const { pessoa, agora, antes, meta = null, onfoca, foco = null, guarda = '', hoje, gestante = false }: Props = $props();
 
   // Quem prefere não se ver.
   const chave = $derived(`silvea.corpo.sem.${guarda}`);

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { recado } from '../nucleo/api';
   import type { Id } from '../nucleo/tipos';
   import type { Origem } from '../pecas/lugar';
@@ -26,10 +27,10 @@
 <Pop titulo="Pergunte a {nome}" {de} largura={400} {onfecha}>
   {#snippet children(fecha)}
     <div class="pilha">
-      <blockquote class="sobe">Posso deixar o computador ouvir a consulta e escrever as anotações por mim? O som não fica guardado, e você pode pedir para parar quando quiser.</blockquote>
+      <blockquote class="sobe">Posso deixar o computador ouvir a {pal.ato} e escrever as anotações por mim? O som não fica guardado, e você pode pedir para parar quando quiser.</blockquote>
       <ul>
         <li class="sobe" style:--i={1}>O som vira texto neste servidor e some na hora.</li>
-        <li class="sobe" style:--i={2}>O texto da conversa some sete dias depois da consulta.</li>
+        <li class="sobe" style:--i={2}>O texto da conversa some sete dias depois da {pal.ato}.</li>
         <li class="sobe" style:--i={3}>Nada entra na ficha sem você escolher.</li>
       </ul>
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}

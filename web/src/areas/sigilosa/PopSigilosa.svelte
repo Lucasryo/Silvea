@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../palavras.svelte';
   import { le, pede, recado } from '../../nucleo/api';
   import { avisos } from '../../nucleo/avisos.svelte';
   import { uuid7 } from '../../nucleo/id';
@@ -61,7 +62,7 @@
   {#snippet children()}
     <dl class="quem">
       <div><dt>Quem lê</dt><dd>Só quem escreveu. {sessao.eu?.usuario.nome}, no que é seu.</dd></div>
-      <div><dt>Quem não lê</dt><dd>A gerência, os colegas, a recepção e a Silvea. Eles veem que existe, de quem é e o dia.</dd></div>
+      <div><dt>Quem não lê</dt><dd>{pal.sozinho ? 'Ninguém além de você, nem a Silvea.' : 'A gerência, os colegas, a recepção e a Silvea. Eles veem que existe, de quem é e o dia.'}</dd></div>
       <div><dt>Onde não aparece</dt><dd>No prontuário, no resumo, na busca, no papel e em nada que vai para o celular.</dd></div>
     </dl>
     {#if v}

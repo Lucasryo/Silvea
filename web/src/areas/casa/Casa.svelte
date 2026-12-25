@@ -97,6 +97,8 @@
     if (foi) r = null;
   }
   async function viraModelo(): Promise<void> {
+    if (indo) return;
+    indo = true;
     try {
       await pede('POST', '/para-casa/modelos', { id: uuid7(), area: sessao.areas.length === 1 ? sessao.areas[0] : null, nome: r!.nome.trim(), itens: r!.itens.map(({ desde: _, ...i }) => i), recado: r!.recado.trim() || null }, { repete: true });
       modelos = null;
@@ -104,6 +106,7 @@
     } catch (e) {
       erro = recado(e);
     }
+    indo = false;
   }
   const PERGUNTAS: [Pergunta, string][] = [[null, 'Nada'], ['dor', 'Dor, de 0 a 10'], ['humor', 'Humor, de 0 a 10'], ['livre', 'Uma frase']];
   const D = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];

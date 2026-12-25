@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { onMount } from 'svelte';
   import { vigia } from '../dinheiro/fonte.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
@@ -66,7 +67,7 @@
 
 {#if ler && d.aparelhos}{#key ler}<PopLeitura fila={d.ronda(ler.id)} turno={d.aparelhos.turno} de={ler.de} onmudou={(a) => d.troca(a)} onfecha={() => { ler = null; void d.busca(); }} />{/key}{/if}
 {#if pasta}
-  <VerPapel titulo="Pasta do fiscal" sub="Temperatura, faltas, ocorrências, roteiros e validades. Sem nome de paciente." folhas={[{ nome: 'Pasta', caminho: `/vigilancia/pasta?de=${de}&ate=${ate}` }]} de={pasta} onfecha={() => (pasta = null)}>
+  <VerPapel titulo="Pasta do fiscal" sub="Temperatura, faltas, ocorrências, roteiros e validades. Sem nome de {pal.um}." folhas={[{ nome: 'Pasta', caminho: `/vigilancia/pasta?de=${de}&ate=${ate}` }]} de={pasta} onfecha={() => (pasta = null)}>
     {#snippet escolha()}<div class="linha quebra"><span class="apoio">De</span><Data nome="Começo" valor={de} max={ate} min={somaDias(ate, -185)} curto onmuda={(x) => (de = x)} /><span class="apoio">a</span><Data nome="Fim" valor={ate} max={sessao.hoje} curto onmuda={(x) => { ate = x; if (de > x || de < somaDias(x, -185)) de = somaDias(x, -29); }} /><button class="bt solto" onclick={() => { ate = sessao.hoje; de = somaDias(sessao.hoje, -89); }}>Últimos 90 dias</button></div>{/snippet}
   </VerPapel>
 {/if}

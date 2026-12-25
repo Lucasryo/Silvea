@@ -3,7 +3,7 @@ import { AoVivo, ESQUECIDA, type Fio } from './aovivo';
 import { depoisDe, espera } from './espera';
 import { uuid7 } from './id';
 import { ErroApi, pede, quandoPerderSessao } from './api';
-import { idade, instante, partes, segunda, somaDias } from './tempo';
+import { demora, idade, instante, partes, segunda, somaDias } from './tempo';
 import { iniciais, primeiro } from './texto';
 import { destino } from './volta';
 
@@ -47,6 +47,9 @@ describe('tempo na hora da clínica', () => {
   });
 });
 
+it('a espera é dita como o servidor diz, e nunca em milhares de segundos', () => {
+  for (const [s, t] of [[0, '1 segundo'], [60, '60 segundos'], [91, '2 minutos'], [300, '5 minutos'], [3600, '1 hora'], [3601, '1 hora e 1 minuto'], [19_200, '5 horas e 20 minutos']] as const) expect(demora(s)).toBe(t);
+});
 describe('texto', () => {
   it('tira o título do nome', () => {
     expect(primeiro('Dra. Marina Falcão')).toBe('Marina');

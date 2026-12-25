@@ -258,7 +258,7 @@
   }
   .oque {
     display: grid;
-    min-height: 40px;
+    min-height: max(40px, var(--alvo));
     align-content: center;
     text-align: left;
   }

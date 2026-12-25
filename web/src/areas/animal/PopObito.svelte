@@ -66,7 +66,7 @@
   {#snippet children(fecha)}
     {#if ja === undefined}<Osso n={3} alto={44} />
     {:else if perdidos}
-      <div class="pilha"><p>{perdidos.length === 1 ? 'Este horário já é de outra pessoa e não voltou:' : 'Estes horários já são de outras pessoas e não voltaram:'}</p><ul>{#each perdidos as h (h.id)}<li>{falada(h.inicio)}</li>{/each}</ul><button class="bt tinta todo" onclick={fecha}>Entendi</button></div>
+      <div class="pilha"><p>{perdidos.length === 1 ? 'Este horário já é de outro animal e não voltou:' : 'Estes horários já são de outros animais e não voltaram:'}</p><ul>{#each perdidos as h (h.id)}<li>{falada(h.inicio)}</li>{/each}</ul><button class="bt tinta todo" onclick={fecha}>Entendi</button></div>
     {:else if ja}
       <div class="pilha">
         <p>{COMO.find((c) => c.v === ja!.como)?.t}{ja.por ? `. Anotado por ${ja.por}` : ''}.</p>

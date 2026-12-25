@@ -152,7 +152,7 @@
 
   {#if pop?.q === 'muda'}<Pop titulo="Antes da cirurgia" sub={nomePac} de={pop.de} tipo="gaveta" largura={500} onfecha={() => (pop = null)}>{#snippet children(fecha)}<Prepara paciente={c!.paciente} c={c!} onpronto={(n: Cirurgia) => { m.c = n; onmudou(); fecha(); }} />{/snippet}</Pop>
   {:else if pop?.q === 'papel'}{#await import('../../papel/VerPapel.svelte') then { default: VerPapel }}<VerPapel titulo="Ficha anestésica de {nomePac}" folhas={[{ nome: 'Ficha', caminho: `/cirurgias/${id}/papel` }]} de={pop!.de} onfecha={() => (pop = null)} />{/await}
-  {:else if pop?.q === 'encerra'}<Pop titulo="Encerrar a ficha?" sub="Depois disso ela não muda mais, e sai com o seu conselho." de={pop.de} onfecha={() => (pop = null)}>{#snippet children(fecha)}<div class="pilha">
+  {:else if pop?.q === 'encerra'}<Pop capa="assina" titulo="Encerrar a ficha?" sub="Depois disso ela não muda mais, e sai com o seu conselho." de={pop.de} onfecha={() => (pop = null)}>{#snippet children(fecha)}<div class="pilha">
       {#if !texto.trim()}<p>Falta escrever como foi a cirurgia.</p>{/if}
       {#if deixou.length}<p>Sem marcar no roteiro: {lista(deixou)}. Vai assim no papel.</p>{/if}
       {#if m.presas}<p>{m.presas === 1 ? 'Uma anotação ainda está' : `${m.presas} anotações ainda estão`} subindo. Espere um instante.</p>{/if}

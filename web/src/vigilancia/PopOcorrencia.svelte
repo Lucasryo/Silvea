@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
@@ -54,11 +55,11 @@
   </div>
 {/snippet}
 
-<Pop titulo={o ? (o.aparelho && o.origem === 'leitura' ? o.aparelho : o.lote ? `Lote ${o.lote}` : 'Ocorrência') : 'Ocorrência nova'} sub={o ? `${quando(o.aberta_em)}, por ${o.por.nome}` : 'O que saiu do esperado, e o que você já fez.'} tipo="gaveta" largura={460} {de} {onfecha}>
+<Pop capa={o ? undefined : 'aviso'} titulo={o ? (o.aparelho && o.origem === 'leitura' ? o.aparelho : o.lote ? `Lote ${o.lote}` : 'Ocorrência') : 'Ocorrência nova'} sub={o ? `${quando(o.aberta_em)}, por ${o.por.nome}` : 'O que saiu do esperado, e o que você já fez.'} tipo="gaveta" largura={460} {de} {onfecha}>
   {#if !o}
     <div class="pilha">
       <label class="campo"><span>O que aconteceu</span><textarea class="entrada" rows="3" maxlength="500" placeholder="A pia da sala 2 está vazando" bind:value={oQue}></textarea></label>
-      <p class="apoio">Não escreva nome de paciente: isto vai para a pasta do fiscal.</p>
+      <p class="apoio">Não escreva nome de {pal.um}: isto vai para a pasta do fiscal.</p>
       {@render feito()}
     </div>
   {:else}

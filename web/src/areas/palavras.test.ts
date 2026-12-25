@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { pal } from './palavras.svelte';
+import { naFala, pal } from './palavras.svelte';
 
 afterEach(() => void (pal.bicho = false));
 describe('palavras da área', () => {
@@ -9,5 +9,19 @@ describe('palavras da área', () => {
   it('na veterinária, o animal é atendido e o tutor responde', () => {
     pal.bicho = true;
     expect([`Novo ${pal.um}`, `Quais ${pal.uns}`, `Espera o ${pal.dono}`, `O que os ${pal.donos} acharam`]).toEqual(['Novo animal', 'Quais animais', 'Espera o tutor', 'O que os tutores acharam']);
+  });
+});
+describe('o que o servidor escreve, na fala da profissão', () => {
+  afterEach(() => void (pal.ato = 'consulta'));
+  it('na médica, nada muda', () => {
+    expect(naFala('Pacientes sem retorno desde a última consulta')).toBe('Pacientes sem retorno desde a última consulta');
+  });
+  it('na veterinária, quem é atendido é o animal e quem responde é o tutor', () => {
+    pal.bicho = true;
+    expect([naFala('Pacientes novos'), naFala('Paciente'), naFala('criou um link para o celular do paciente', 'dono')]).toEqual(['Animais novos', 'Animal', 'criou um link para o celular do tutor']);
+  });
+  it('onde se diz sessão, consulta vira sessão', () => {
+    pal.ato = 'sessão';
+    expect([naFala('Ouvir a consulta'), naFala('Consultas do mês')]).toEqual(['Ouvir a sessão', 'Sessões do mês']);
   });
 });

@@ -121,7 +121,21 @@ async function uma<T>(metodo: Metodo, caminho: string, corpo: unknown, o: Opcoes
 /** Arquivo não passa por `pede`, e também tem volta. */
 export const anotaPasso = (passo: string | null): void => void (passo && aoFazer?.(passo));
 
-export async function pede<T>(metodo: Metodo, caminho: string, corpo?: unknown, o: Opcoes = {}): Promise<T> {
+/** O que está gravando agora. */
+const GRAVANDO = new Set<Promise<unknown>>();
+/** Espera as gravações em curso, dando certo ou não, por no máximo `teto`. */
+export const terminaDeGravar = (teto = 2000): Promise<unknown> => (GRAVANDO.size ? Promise.race([Promise.allSettled([...GRAVANDO]), pausa(teto)]) : Promise.resolve());
+
+export function pede<T>(metodo: Metodo, caminho: string, corpo?: unknown, o: Opcoes = {}): Promise<T> {
+  const p = tenta<T>(metodo, caminho, corpo, o);
+  if (metodo !== 'GET') {
+    GRAVANDO.add(p);
+    const tira = (): void => void GRAVANDO.delete(p);
+    p.then(tira, tira);
+  }
+  return p;
+}
+async function tenta<T>(metodo: Metodo, caminho: string, corpo: unknown, o: Opcoes): Promise<T> {
   const vezes = o.tentativas ?? 3;
   for (let i = 0; ; i++) {
     try {

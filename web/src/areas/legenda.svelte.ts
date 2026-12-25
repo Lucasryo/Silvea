@@ -6,7 +6,7 @@ export const legenda = {
   /** Por animal: "cão, de Osmar Lima". */
   dono: new SvelteMap<Id, string>(),
   /** Por horário: a sessão que ele é. */
-  sessao: new SvelteMap<Id, { n: number; total: number; nome: string }>(),
+  sessao: new SvelteMap<Id, { n: number; total: number; /** Vazio para quem não lê prontuário. */ nome: string | null }>(),
 };
 export const contada = (compromisso: Id): string => {
   const s = legenda.sessao.get(compromisso);

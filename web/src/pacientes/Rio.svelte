@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { agenda } from '../agenda/estado.svelte';
   import { pasta } from '../agenda/pasta';
   import { recado } from '../nucleo/api';
@@ -56,7 +57,7 @@
 
 <div class="rio">
   {#if n.ultima && n.novos.size && (!so || so.includes('consulta'))}
-    <p class="novo"><span class="cresce"><b>{plural(n.novos.size, 'coisa nova', 'coisas novas')}</b> desde a sua última consulta com {primeiro(nome)}, {faz(n.ultima.dia, sessao.hoje)}.</span><button class="bt solto" aria-pressed={soNovos} onclick={() => (soNovos = !soNovos)}>{soNovos ? 'Ver tudo' : 'Ver só elas'}</button></p>
+    <p class="novo"><span class="cresce"><b>{plural(n.novos.size, 'coisa nova', 'coisas novas')}</b> desde a sua última {pal.ato} com {primeiro(nome)}, {faz(n.ultima.dia, sessao.hoje)}.</span><button class="bt solto" aria-pressed={soNovos} onclick={() => (soNovos = !soNovos)}>{soNovos ? 'Ver tudo' : 'Ver só elas'}</button></p>
   {/if}
   {#if adiante.length}
     <ol>{#each adiante as d, i (d.dia)}{@render umDia(d, i)}{/each}</ol>

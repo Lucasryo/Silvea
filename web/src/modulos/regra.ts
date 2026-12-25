@@ -1,13 +1,13 @@
-import { pal } from '../areas/palavras.svelte';
+import { naFala, pal } from '../areas/palavras.svelte';
 import { lista, plural, semAcento } from '../nucleo/texto';
 import type { Cargo, Id, Modulo } from '../nucleo/tipos';
 
 /** As mesmas regras do servidor, para a tela explicar antes de pedir. Quem decide é ele. */
 export const GRUPOS: { v: string; t: string }[] = [
   { v: 'base', t: 'Essenciais' },
-  { v: 'agenda', t: 'Agenda e recepção' },
+  { v: 'agenda', get t() { return pal.sozinho ? 'Agenda' : 'Agenda e recepção'; } },
   { v: 'atende', t: 'Atendimento' },
-  { v: 'paciente', t: 'Paciente' },
+  { v: 'paciente', get t() { return pal.Um; } },
   { v: 'relacao', t: 'Relacionamento' },
   { v: 'dinheiro', t: 'Financeiro' },
   { v: 'equipe', t: 'Equipe e operação' },
@@ -21,6 +21,14 @@ export const CARGOS: { v: Cargo; t: string }[] = [
   { v: 'Financeiro', t: 'Financeiro' },
   { v: 'Gerencia', t: 'Gerência' },
 ];
+/** Quem ouve, paga e responde é o tutor. Quem tem histórico, é achado na busca e recebe o material é o animal. */
+const DO_ANIMAL = new Set(['prontuario', 'busca_geral', 'esterilizacao', 'indicacao']);
+/** O nome e a frase do módulo com as palavras da profissão. O que fala dos dois já nasce certo no servidor. */
+export const daFala = (m: Modulo): Modulo => {
+  if (m.id === 'veterinaria') return m;
+  const q = DO_ANIMAL.has(m.id) ? 'um' : 'dono';
+  return { ...m, nome: naFala(m.nome, q), texto: naFala(m.texto, q) };
+};
 /** Os que ligar e desligar muda alguma coisa. Chave que não faz nada não aparece: o resto fica de fora da lista. */
 export const NO_AR = new Set(['agenda', 'prontuario', 'documentos', 'permissoes', 'alergia_interacao', 'busca_geral', 'faz_para_mim', 'recados', 'estoque', 'consentimentos', 'repasses', 'pacotes', 'arcada_3d', 'infusao', 'ia_escrita', 'consulta_falada', 'ditado', 'ia_numeros', 'planos', 'novos_contatos', 'campanhas', 'levar_dados',
   'agendamento_online', 'encaixe_certo', 'painel_chamada', 'atraso_ao_vivo', 'atalhos', 'exames_no_tempo', 'retorno_no_prazo', 'rotinas', 'hora_do_lembrete', 'nota_fiscal', 'previsao_caixa', 'pasta_contador', 'margem', 'assinar_lote', 'api',
@@ -42,6 +50,8 @@ export const fixo = (m: Modulo): boolean => m.padrao === 'fixo';
 export const escolhido = (m: Modulo): boolean => !breve(m) && m.estado !== 'desligado';
 /** O plano da clínica não leva, ou a Silvea parou por um tempo. A escolha dela fica guardada. */
 export const barrado = (m: Modulo): boolean => m.fora === 'plano' || m.fora === 'parado';
+/** Só o que funciona hoje. O que ainda está sendo feito não aparece em lugar nenhum: ninguém compra promessa. */
+export const aparece = (m: Modulo): boolean => !breve(m) && NO_AR.has(m.id) && m.fora !== 'ainda_nao';
 export const acha = (v: Modulo[], id: string | null): Modulo | undefined => v.find((m) => m.id === id);
 
 /** Do que ele precisa e está desligado, do mais fundo para o mais perto: é a ordem de ligar. */

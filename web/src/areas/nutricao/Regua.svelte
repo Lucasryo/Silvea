@@ -89,7 +89,7 @@
     background: var(--cor);
   }
   .barra .some {
-    opacity: 0.5;
+    opacity: 0.75;
   }
   .barra i {
     position: absolute;

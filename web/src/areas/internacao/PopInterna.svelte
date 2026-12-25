@@ -49,7 +49,7 @@
   }
 </script>
 
-<Pop titulo={x ? `${x.paciente.nome}, ${x.box}` : 'Internar'} {de} tipo="gaveta" largura={480} {onfecha}>
+<Pop capa={x ? undefined : 'paciente'} titulo={x ? `${x.paciente.nome}, ${x.box}` : 'Internar'} {de} tipo="gaveta" largura={480} {onfecha}>
   {#snippet children(fecha)}
     <form class="pilha" onsubmit={(e) => guarda(e, fecha)}>
       {#if !x && !paciente}<AchaPaciente escolhido={quem} onescolhe={(p) => (quem = p && { id: p.id, nome: p.nome_social ?? p.nome })} foco />{/if}

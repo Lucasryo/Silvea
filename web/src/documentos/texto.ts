@@ -73,7 +73,7 @@ export function sugere(campo: string, valor: string, area?: AreaId): string[] {
 }
 export const junta = (campo: string, valor: string, x: string): string => (valor && RESPOSTAS[chave(campo)]?.varias ? `${valor.replace(/[,\s]+$/, '')}, ${x}` : x);
 
-export const ASSINA: Record<QuemAssina, string> = { profissional: 'Profissional', recepcao: 'Recepção', paciente: 'Paciente', os_dois: 'Profissional e paciente' };
+export const ASSINA: Record<QuemAssina, string> = { profissional: 'Profissional', recepcao: 'Recepção', get paciente() { return pal.Dono; }, get os_dois() { return `Profissional e ${pal.dono}`; } };
 export const clinico = (m: Pick<ModeloDocumento, 'assina' | 'tipo'>): boolean => m.assina === 'profissional' || m.assina === 'os_dois' || ['atestado', 'exame', 'encaminhamento'].includes(m.tipo);
 
 /** O que se diz do modelo na lista: quanto ele pergunta e se o texto ainda pede leitura. */

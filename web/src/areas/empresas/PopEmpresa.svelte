@@ -34,7 +34,7 @@
   }
 </script>
 
-<Pop capa="ficha" titulo={e ? 'Mudar a empresa' : 'Nova empresa'} sub={e ? '' : 'Nome e tipo bastam para começar.'} {de} tipo="centro" largura={460} {onfecha}>
+<Pop capa="empresa" titulo={e ? 'Mudar a empresa' : 'Nova empresa'} sub={e ? '' : 'Nome e tipo bastam para começar.'} {de} tipo="centro" largura={460} {onfecha}>
   {#snippet children(fecha)}
     <form class="pilha" onsubmit={(x) => { x.preventDefault(); void guarda(fecha); }}>
       <label class="campo"><span>Nome</span><input class="entrada" maxlength="160" data-foco autocomplete="off" bind:value={v.nome} /></label>

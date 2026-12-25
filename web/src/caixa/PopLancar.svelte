@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { onMount } from 'svelte';
   import CampoReais from '../dinheiro/CampoReais.svelte';
   import Chips from '../dinheiro/Chips.svelte';
@@ -73,7 +74,7 @@
       {/if}
       <Chips nome={tipo === 'entrada' ? 'Como deve entrar' : 'Como deve sair'} opcoes={tipo === 'entrada' ? FORMAS : FORMAS.filter((f) => f.v !== 'convenio')} valor={forma} onmuda={(f) => (forma = f)} />
       {#if tipo === 'entrada'}
-        {#key paciente?.id}<AchaPaciente rotulo="De quem (se for de paciente)" escolhido={paciente} onescolhe={(p) => (paciente = p && { id: p.id, nome: p.nome_social ?? p.nome })} />{/key}
+        {#key paciente?.id}<AchaPaciente rotulo="De quem (se for de {pal.dono})" escolhido={paciente} onescolhe={(p) => (paciente = p && { id: p.id, nome: p.nome_social ?? p.nome })} />{/key}
         {#if forma === 'convenio' && convenios.length}<Chips nome="Convênio" opcoes={convenios.map((c) => ({ v: c.id, t: c.nome }))} valor={convenio} onmuda={(c) => (convenio = c)} />{/if}
       {/if}
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}

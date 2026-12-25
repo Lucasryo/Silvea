@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { onMount } from 'svelte';
   import { traz } from '../agenda/mao';
   import Chips from '../dinheiro/Chips.svelte';
@@ -136,7 +137,7 @@
           <div class="linha quebra fim">
             {#if c.paciente}<a class="bt solto" href="/pacientes/{c.paciente.id}" onclick={(e) => { e.preventDefault(); const p = c.paciente!.id; fecha(); rota.vai(`/pacientes/${p}`); }}>Abrir ficha</a>
               <button class="bt solto" disabled={indo} onclick={() => { const p = c.paciente!.id; void faz('soltar', {}, (n) => avisos.mostra('Solto da ficha', () => void pede('POST', `/contatos/${n.id}/paciente`, { versao: n.versao, paciente_id: p }).then(() => { onmudou(); void f.busca(); }, (e) => avisos.ruim(recado(e))))); }}>Soltar da ficha</button>
-            {:else}<button class="bt solto" onclick={() => (parte = 'ficha')}>Já é paciente</button>{/if}
+            {:else}<button class="bt solto" onclick={() => (parte = 'ficha')}>{pal.bicho ? 'Já tem ficha' : 'Já é paciente'}</button>{/if}
             <button class="bt solto critico" onclick={() => { livre = ''; parte = 'apagar'; }}>Apagar contato</button>
           </div>
         {/if}

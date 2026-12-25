@@ -35,7 +35,7 @@
   <div class="ops" role="radiogroup" aria-labelledby="{id}-e">{#each ESPECIES as e (e.v)}<button type="button" class="pilula" role="radio" aria-checked={a.especie === e.v} onclick={() => { if (a.especie !== e.v) a.raca = ''; a.especie = e.v; }}>{e.t}</button>{/each}</div>
 </div>
 <div class="dois">
-  <label class="campo"><span>Raça</span><input class="entrada" list="{id}-r" bind:value={a.raca} autocomplete="off" maxlength="60" placeholder="Em branco, sem raça definida" /><datalist id="{id}-r">{#each racas as r (r)}<option value={r}></option>{/each}</datalist></label>
+  <label class="campo"><span>Raça</span><input class="entrada" list="{id}-r" bind:value={a.raca} autocomplete="off" maxlength="60" placeholder="Sem raça definida" /><datalist id="{id}-r">{#each racas as r (r)}<option value={r}></option>{/each}</datalist></label>
   <div class="campo"><span id="{id}-s">Sexo</span><div class="ops" role="group" aria-labelledby="{id}-s">{#each SEXO as s (s.v)}<button type="button" class="pilula" aria-pressed={a.sexo === s.v} onclick={() => (a.sexo = a.sexo === s.v ? null : s.v)}>{s.t}</button>{/each}<button type="button" class="pilula" aria-pressed={a.castrado === true} onclick={() => (a.castrado = a.castrado ? null : true)}>{a.sexo === 'femea' ? 'Castrada' : 'Castrado'}</button></div></div>
 </div>
 <div class="dois">

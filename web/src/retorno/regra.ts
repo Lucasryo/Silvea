@@ -1,3 +1,4 @@
+import { pal } from '../areas/palavras.svelte';
 import { partes } from '../nucleo/tempo';
 import { plural } from '../nucleo/texto';
 import type { Centavos, Dia, Id, Instante } from '../nucleo/tipos';
@@ -12,9 +13,9 @@ export interface Retorno { de: Dia; ate: Dia; total: Soma; grupos: (Soma & { tip
 
 export const TIPOS: Record<Tipo, { t: string; diz: string; foi: string; vazio: string; vai: string; botao: string }> = {
   espera: { t: 'Vaga ocupada', diz: 'Alguém desmarcou e a lista de espera entrou no lugar', foi: 'Entrou na espera', vazio: 'Nenhuma vaga foi ocupada pela espera.', vai: '/agenda', botao: 'Ver quem espera' },
-  campanha: { t: 'Respondeu à mensagem', diz: 'Recebeu uma mensagem e marcou em até 30 dias', foi: 'Recebeu a mensagem', vazio: 'Nenhuma mensagem virou consulta ainda.', vai: '/contatos/campanhas', botao: 'Chamar quem sumiu' },
+  campanha: { t: 'Respondeu à mensagem', diz: 'Recebeu uma mensagem e marcou em até 30 dias', foi: 'Recebeu a mensagem', get vazio() { return `Nenhuma mensagem virou ${pal.ato} ainda.`; }, vai: '/contatos/campanhas', botao: 'Chamar quem sumiu' },
   falta: { t: 'Faltou e voltou', diz: 'Faltou, e alguém remarcou em até 30 dias', foi: 'Faltou', vazio: 'Ninguém que faltou voltou neste mês.', vai: '/hoje', botao: 'Ver faltas de hoje' },
-  contato: { t: 'Virou paciente', diz: 'Procurou a clínica e veio pela primeira vez', foi: 'Falou com a clínica', vazio: 'Nenhum contato novo veio neste mês.', vai: '/contatos', botao: 'Responder contatos' },
+  contato: { get t() { return pal.bicho ? 'Ganhou ficha' : 'Virou paciente'; }, diz: 'Procurou a clínica e veio pela primeira vez', foi: 'Falou com a clínica', vazio: 'Nenhum contato novo veio neste mês.', vai: '/contatos', botao: 'Responder contatos' },
   orcamento: { t: 'Orçamento que fechou', diz: 'Estava parado, alguém chamou e a pessoa fechou', foi: 'Última conversa', vazio: 'Nenhum orçamento chamado fechou neste mês.', vai: '/orcamentos', botao: 'Ver quem chamar' },
 };
 
@@ -40,7 +41,7 @@ export function escada(r: Retorno, dias: Dia[], hoje: Dia, fuso: string): { degr
 export function frase(r: Retorno): string {
   const o = r.grupos.find((g) => g.tipo === 'orcamento')?.quantos ?? 0;
   const c = r.total.quantos - o;
-  const partes = [c ? plural(c, 'consulta', 'consultas') : '', o ? plural(o, 'orçamento', 'orçamentos') : ''].filter(Boolean);
+  const partes = [c ? plural(c, pal.ato, pal.ato === 'sessão' ? 'sessões' : 'consultas') : '', o ? plural(o, 'orçamento', 'orçamentos') : ''].filter(Boolean);
   if (!partes.length) return 'Ninguém voltou por aqui neste mês ainda';
   return `${partes.join(' e ')} ${r.total.quantos === 1 ? 'aconteceu' : 'aconteceram'} porque alguém foi atrás`;
 }

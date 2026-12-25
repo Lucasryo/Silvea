@@ -1,6 +1,5 @@
 import type { Finalidade } from '../gestao/tipos';
 import type { Dia } from '../nucleo/tipos';
-import { MESES } from '../nucleo/tempo';
 
 /** O começo do texto da consulta, sem os títulos das partes. */
 export const semTitulos = (t: string | null): string => (t ?? '').replace(/(^|\s)(Queixa|Exame|Conduta|Orientações)(?=\s|$)/g, '$1').replace(/\s+/g, ' ').trim();
@@ -15,7 +14,6 @@ export function faz(dia: Dia, hoje: Dia): string {
   const a = Math.floor(n / 365);
   return a === 1 ? 'há 1 ano' : `há ${a} anos`;
 }
-export const mesEAno = (dia: Dia): string => `${MESES[+dia.slice(5, 7) - 1]} de ${dia.slice(0, 4)}`;
 
 /** A pergunta inteira, para ler em voz alta no balcão. */
 export const AUTORIZA: { v: Finalidade; t: string; pergunta: string }[] = [

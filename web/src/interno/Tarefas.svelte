@@ -279,6 +279,13 @@
     .um .nome {
       white-space: normal;
     }
+    /* O prazo fica ao lado de quem, para o nome da tarefa ter a linha inteira. */
+    tr:not(.grupo) > td.um {
+      grid-area: 1 / 2 / 2 / 4;
+    }
+    tr:not(.grupo) > td.prazo {
+      grid-area: 2 / 3;
+    }
     .gente > :global(.rosto),
     .gente > :global(svg) {
       display: none;

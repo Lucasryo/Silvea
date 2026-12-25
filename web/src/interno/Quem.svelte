@@ -13,7 +13,7 @@
 <div role="radiogroup" aria-label="Para quem">
   {#if eu}<button type="button" class="pilula" role="radio" aria-checked={nada} onclick={() => onmuda({})}>Para mim</button>{/if}
   {#each conversas.gente as p (p.id)}<button type="button" class="pilula gente" role="radio" aria-checked={valor.para === p.id} onclick={() => onmuda({ para: p.id })}><Rosto nome={p.nome} t={26} />{p.nome}</button>{/each}
-  {#if cargos}{#each CARGOS as c (c.v)}<button type="button" class="pilula" role="radio" aria-checked={valor.para_cargo === c.v} onclick={() => onmuda({ para_cargo: c.v })}>Toda a {c.t === 'Quem atende' ? 'equipe que atende' : c.t.toLowerCase().replace('financeiro', 'equipe do financeiro')}</button>{/each}{/if}
+  {#if cargos && conversas.gente.length}{#each CARGOS as c (c.v)}<button type="button" class="pilula" role="radio" aria-checked={valor.para_cargo === c.v} onclick={() => onmuda({ para_cargo: c.v })}>Toda a {c.t === 'Quem atende' ? 'equipe que atende' : c.t.toLowerCase().replace('financeiro', 'equipe do financeiro')}</button>{/each}{/if}
 </div>
 
 <style>

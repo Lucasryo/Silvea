@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { pal } from '../areas/palavras.svelte';
+  import { naFala, pal } from '../areas/palavras.svelte';
   import { onMount } from 'svelte';
   import { agenda } from '../agenda/estado.svelte';
   import type { DadosRegra, Regra, Regras } from '../gestao/tipos';
@@ -91,7 +91,7 @@
     {#if exceto}<div class="linha"><button class="pilula" aria-pressed={!excecao} onclick={() => (excecao = false)}>Caso comum</button><button class="pilula" aria-pressed={excecao} onclick={() => (excecao = true)}>{exceto.sim.replace(/\.$/, '')}</button></div>{/if}
     {#if teste}
       {#if teste.casos.length}
-        <ul>{#each teste.casos as c, i (i)}<li class={['surge', { sim: c.acontece }]}><i><Icone nome={c.acontece ? 'certo' : 'menos'} /></i><span><b>{c.caso}</b>{c.porque}</span></li>{/each}</ul>
+        <ul>{#each teste.casos as c, i (i)}<li class={['surge', { sim: c.acontece }]}><i><Icone nome={c.acontece ? 'certo' : 'menos'} /></i><span><b>{naFala(c.caso)}</b>{naFala(c.porque)}</span></li>{/each}</ul>
       {:else}<p class="apoio">Hoje ninguém cairia nesta regra. {#if !excecao}<button class="trecho" onclick={() => (valor = (d.limite ?? 0) + (q.faixa?.passo ?? 1))}>Ver um caso inventado</button>{/if}</p>{/if}
     {/if}
   </div>

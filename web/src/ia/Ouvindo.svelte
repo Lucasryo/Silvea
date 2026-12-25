@@ -12,7 +12,7 @@
   const calmo = matchMedia('(prefers-reduced-motion: reduce)').matches;
 </script>
 
-<section class={['ouvindo', { pausada: g.pausada }]} aria-label="Ouvindo a consulta de {g.nome}" transition:fly={{ y: -24, duration: calmo ? 0 : 280 }}>
+<section class={['ouvindo', { pausada: g.pausada }]} aria-label="Ouvindo a {pal.ato} de {g.nome}" transition:fly={{ y: -24, duration: calmo ? 0 : 280 }}>
   <span class="gota" style:--n={g.nivel} aria-hidden="true"></span>
   <button class="fala cresce" title="Voltar para o atendimento" onclick={() => rota.vai(`/atendimento/${g.atendimento}`)}>
     <b>{g.terminando ? 'Terminando de escrever' : g.pausada ? 'Em pausa' : `Ouvindo ${g.nome}`} <span class="tempo">{relogio(g.tempo)}</span></b>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { diaFalado, horaDe, partes } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
@@ -30,7 +31,7 @@
     <Encostado titulo="{falta.paciente.nome} não veio" sub="Três horários e a mensagem já estão prontos." botao="Oferecer outro" tempo={20_000} dispensa="Agora não" onabre={(de) => { remarca = { c: falta, de }; agenda.faltou = null; }} onsai={() => (agenda.faltou = null)} />
   {/key}{/if}
   {#if nova && !vagas.pop}{#key nova.id}
-    <Encostado titulo="Abriu uma vaga {quando}" sub="{cabem.length ? plural(cabem.length, 'pessoa cabe', 'pessoas cabem') : 'Ninguém da espera cabe'} nela com {agenda.prof(nova.profissional_id)?.curto ?? ''}" botao="Ver quem" tempo={14_000} para="[data-vagas]" dispensa="Guardar em Vagas" onabre={(de) => { vagas.pop = { id: nova.id, de }; vagas.nova = null; }} onsai={() => (vagas.nova = null)} />
+    <Encostado titulo="Abriu uma vaga {quando}" sub="{cabem.length ? plural(cabem.length, `${pal.pessoa} cabe`, `${pal.pessoas} cabem`) : 'Ninguém da espera cabe'} nela com {agenda.prof(nova.profissional_id)?.curto ?? ''}" botao="Ver quem" tempo={14_000} para="[data-vagas]" dispensa="Guardar em Vagas" onabre={(de) => { vagas.pop = { id: nova.id, de }; vagas.nova = null; }} onsai={() => (vagas.nova = null)} />
   {/key}{/if}
 </div>
 {#if vagas.pop}{#key vagas.pop}<PopVagas id={vagas.pop.id} de={vagas.pop.de} onfecha={() => (vagas.pop = null)} />{/key}{/if}

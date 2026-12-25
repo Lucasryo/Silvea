@@ -1,3 +1,4 @@
+import { pal } from '../areas/palavras.svelte';
 import { mount, unmount } from 'svelte';
 import { ErroApi, le, pede } from '../nucleo/api';
 import type { Mudou } from '../nucleo/aovivo';
@@ -39,7 +40,7 @@ class Gravador {
 
   /** `concordou`: a pessoa perguntou ao paciente e ouviu sim. O microfone abre antes, para o erro vir antes do registro. */
   async comeca(atendimento: Id, nome: string): Promise<void> {
-    if (this.id) throw new ErroApi(0, 'ouvindo', `Já estou ouvindo a consulta de ${this.nome}. Termine essa antes.`);
+    if (this.id) throw new ErroApi(0, 'ouvindo', `Já estou ouvindo a ${pal.ato} de ${this.nome}. Termine essa antes.`);
     const fio = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).catch((e: DOMException) => {
       throw new ErroApi(0, 'sem_microfone', e.name === 'NotAllowedError' ? 'O navegador não deixou usar o microfone. Libere no cadeado ao lado do endereço.' : 'Não achei um microfone neste computador.');
     });

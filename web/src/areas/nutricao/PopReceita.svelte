@@ -114,7 +114,7 @@
   }
 </script>
 
-<Pop capa="papel" titulo={id ? nome || 'Receita' : 'Nova receita'} sub={id && !edita ? 'Receita da clínica' : 'Fica para todos os planos da clínica.'} {de} tipo="gaveta" largura={720} {onfecha}>
+<Pop capa="prato" titulo={id ? nome || 'Receita' : 'Nova receita'} sub={id && !edita ? 'Receita da clínica' : 'Fica para todos os planos da clínica.'} {de} tipo="gaveta" largura={720} {onfecha}>
   {#snippet children(fecha)}
     {#if lendo}<Osso n={6} alto={40} />
     {:else}
@@ -211,7 +211,7 @@
   }
   li input,
   li select {
-    height: 32px;
+    height: var(--alvo);
     padding: 0 8px;
     border: 1px solid var(--linha-forte);
     border-radius: var(--r-p);

@@ -215,7 +215,7 @@
             <ul class="miolo gente">
               {#each deHoje.slice(0, 3) as c, i (c.id)}
                 <li class="sobe" style:--i={i}>
-                  <p class="linha"><Rosto nome={c.paciente.nome} t={26} /><b class="cresce corta">{c.paciente.nome}</b><small>{c.situacao === 'atendimento' ? 'Agora' : c.situacao === 'chegou' ? 'Na recepção' : `Saiu ${h(c.terminou_em ?? c.fim)}`}</small></p>
+                  <p class="linha"><Rosto nome={c.paciente.nome} t={26} /><b class="cresce corta">{c.paciente.nome}</b><small>{c.situacao === 'atendimento' ? 'Agora' : c.situacao === 'chegou' ? pal.Espera : `Saiu ${h(c.terminou_em ?? c.fim)}`}</small></p>
                   <p class="linha quebra">{#each deUmToque as m (m.id)}<button class="bt pequeno" disabled={criando} aria-label="{m.nome} para {c.paciente.nome}" onclick={() => cria(c.paciente, m)}>{m.nome}</button>{/each}</p>
                 </li>
               {/each}

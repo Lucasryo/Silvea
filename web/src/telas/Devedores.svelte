@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { onMount } from 'svelte';
   import { zap } from '../comercial/regra';
   import { atraso, GRUPOS, HOJE, mensagem, oDito, type Como, type Deve, type Fila } from '../devedores/regra';
@@ -88,7 +89,7 @@
 
 <div class="pagina">
   {#if d}
-    {#if !d.itens.length}<Vazio titulo="Ninguém deve" texto="Conta de paciente que passar do vencimento aparece aqui, com a mensagem pronta." />
+    {#if !d.itens.length}<Vazio titulo="Ninguém deve" texto="Conta de {pal.dono} que passar do vencimento aparece aqui, com a mensagem pronta." />
     {:else}
       <p class="alto"><b>{hoje ? `${plural(hoje, 'conversa', 'conversas')} para hoje` : 'Ninguém para chamar hoje'}</b><span>{reais(d.soma)} em atraso, de {plural(d.itens.length, 'pessoa', 'pessoas')}{d.prometido ? `. ${reais(d.prometido)} com dia prometido` : ''}</span></p>
       <div class="mesa">

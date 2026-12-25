@@ -1,10 +1,11 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { casa, ordemDe } from '../areas/areas.svelte';
   import { onMount } from 'svelte';
   import Chave from '../modulos/Chave.svelte';
   import PopModulo from '../modulos/PopModulo.svelte';
   import PopQuem from '../modulos/PopQuem.svelte';
-  import { barrado, breve, dizQuem, escolhido, faltam, filtra, fixo, funciona, GRUPOS, NO_AR, param, type Uso } from '../modulos/regra';
+  import { aparece, barrado, daFala, dizQuem, escolhido, faltam, filtra, fixo, funciona, GRUPOS, param, type Uso } from '../modulos/regra';
   import { ehErro, le, pede, recado } from '../nucleo/api';
   import { ajuda } from '../nucleo/ajuda.svelte';
   import { avisos, festa } from '../nucleo/avisos.svelte';
@@ -37,8 +38,7 @@
   let pop = $state.raw<Aberto | null>(null);
   const eu = $derived(sessao.eu!.usuario.id);
   const alvo = $derived(pop && todos.find((m) => m.id === pop!.id));
-  // Só o que funciona hoje. O que ainda está sendo feito não aparece: ninguém compra promessa.
-  const mostra = $derived(todos.filter((m) => !breve(m) && NO_AR.has(m.id) && m.fora !== 'ainda_nao'));
+  const mostra = $derived(todos.filter(aparece));
   const vistos = $derived(filtra(mostra, '', filtro === 'tudo' ? 'usar' : filtro, busca));
   const grupos = $derived(GRUPOS.map((x) => (x.v === 'espec' ? { ...x, t: 'Da sua profissão' } : x)).map((g) => { const m = vistos.filter((x) => x.grupo === g.v); return { ...g, m, on: m.filter((x) => escolhido(x) && !barrado(x)).length }; }).filter((g) => g.m.length));
   const nome = (id: string): string => primeiro(equipe?.find((p) => p.id === id)?.nome ?? (id === eu ? sessao.eu!.usuario.nome : 'uma pessoa'));
@@ -47,7 +47,7 @@
   async function carrega(): Promise<void> {
     try {
       const r = await le<{ itens: Modulo[]; pedidos: string[]; motivos: Record<string, string> }>('/modulos');
-      todos = r.itens;
+      todos = r.itens.map(daFala);
       pediu = r.pedidos;
       motivos = r.motivos;
       erro = '';
@@ -134,7 +134,7 @@
   {#if erro && !todos.length}<Vazio titulo="Não deu para buscar" texto={erro}><button class="bt" onclick={carrega}>Tentar de novo</button></Vazio>
   {:else if !todos.length}<Osso n={10} />
   {:else}
-    {#if areas.length}<div class="area linha quebra"><span class="cresce"><b>Sistema de {junta(areas.map((a) => (a === 'Médica' ? 'clínica médica' : a.toLowerCase())))}</b><small>O menu, a consulta e as palavras vêm dele. Quem muda é a Silvea.</small></span><button class="bt" onclick={(e) => ajuda.abre({ assunto: 'Mudar o tipo de sistema', de: origemDe(e) })}>Pedir para mudar</button></div>{/if}
+    {#if areas.length}<div class="area linha quebra"><span class="cresce"><b>Sistema de {junta(areas.map((a) => (a === 'Médica' ? 'clínica médica' : a.toLowerCase())))}</b><small>O menu, a {pal.ato} e as palavras vêm dele. Quem muda é a Silvea.</small></span><button class="bt" onclick={(e) => ajuda.abre({ assunto: 'Mudar o tipo de sistema', de: origemDe(e) })}>Pedir para mudar</button></div>{/if}
     {#if emTeste}
       {const m = $derived(emTeste)}
       <aside class="linha quebra teste"><span class="cresce"><b>{m.nome} está em teste.</b> {dizQuem(m, nome).replace('Em teste, ', 'Usando agora: ')}. Deu certo?</span><button class="bt" onclick={(e) => (pop = { q: 'quem', id: m.id, de: origemDe(e) })}>Mudar quem testa</button><button class="bt" disabled={indo.includes(m.id)} onclick={() => guarda(m, { estado: 'ligado', cargos: [], usuarios: [], porcentagem: 100 })}>Liberar para todos</button></aside>

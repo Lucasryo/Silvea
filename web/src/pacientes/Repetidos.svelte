@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { untrack } from 'svelte';
   import { le, pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
@@ -41,7 +42,7 @@
       if (diferentes) {
         l = l!.filter((x) => x !== p);
         pacientes.repetidos = l.length;
-        avisos.mostra(`${p.fichas[0].nome}: são duas pessoas.`, () => void recusa(p, false));
+        avisos.mostra(`${p.fichas[0].nome}: são ${pal.bicho ? 'dois animais' : 'duas pessoas'}.`, () => void recusa(p, false));
       } else await busca();
     } catch (e) {
       avisos.ruim(recado(e));
@@ -70,7 +71,7 @@
             {@render lado(p.fichas[0], p.iguais)}
             <span class="mesmo">mesmo {lista(p.iguais.map((k) => DIZ[k]))}</span>
             {@render lado(p.fichas[1], p.iguais)}
-            <div class="acoes"><button class="bt solto" onclick={() => recusa(p, true)}>São duas pessoas</button><button class="bt" onclick={(e) => (pop = { q: 'juntar', ...quemFica(...p.fichas), de: origemDe(e) })}>Comparar e juntar</button></div>
+            <div class="acoes"><button class="bt solto" onclick={() => recusa(p, true)}>São {pal.bicho ? 'dois animais' : 'duas pessoas'}</button><button class="bt" onclick={(e) => (pop = { q: 'juntar', ...quemFica(...p.fichas), de: origemDe(e) })}>Comparar e juntar</button></div>
           </li>
         {/each}
       </ul>

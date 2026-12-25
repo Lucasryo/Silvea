@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { onMount, tick, untrack } from 'svelte';
   import { aplica, doEstado, filtra, oque, quem, somas, type Coluna, type Estado, type Feito, type Sentido } from '../caixa/lista';
   import PopCancelar from '../caixa/PopCancelar.svelte';
@@ -179,7 +180,7 @@
 
 <div class="pagina">
   {#if d && s && !d.itens.length && !passou}
-    {#await import('../pecas/Previa.svelte') then { default: Previa }}<Previa ver="caixa" titulo="O seu mês aparece aqui" texto="Começa na primeira consulta paga, ou no que você lançar. O que ainda vai entrar já fica no lugar." botao={edita ? 'Lançar o primeiro' : undefined} onfaz={(e) => (pop = { q: 'lancar', de: origemDe(e) })} />{/await}
+    {#await import('../pecas/Previa.svelte') then { default: Previa }}<Previa ver="caixa" titulo="O seu mês aparece aqui" texto="Começa na primeira {pal.ato} paga, ou no que você lançar. O que ainda vai entrar já fica no lugar." botao={edita ? 'Lançar o primeiro' : undefined} onfaz={(e) => (pop = { q: 'lancar', de: origemDe(e) })} />{/await}
   {:else if d && s}
     <div class={['corpo', { indo: d.mes !== mes }]}>
       <section class="bandeja" aria-labelledby="t-mes">

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { onMount } from 'svelte';
   import { le } from '../nucleo/api';
   import { sessao } from '../nucleo/sessao.svelte';
@@ -32,7 +33,7 @@
   const pedir = $derived(fila.filter((f) => !f.passou && !f.ultimo));
   const esperando = $derived(fila.filter((f) => !f.passou && f.ultimo));
   const grupos = $derived([
-    { t: 'Passou da hora limite', diz: 'Ligue uma última vez, ou solte o horário para outra pessoa.', v: passou },
+    { t: 'Passou da hora limite', diz: `Ligue uma última vez, ou solte o horário para ${pal.outra}.`, v: passou },
     { t: 'Falta pedir', diz: '', v: pedir },
     { t: 'Já pedido, esperando resposta', diz: '', v: esperando },
   ].filter((g) => g.v.length));
@@ -48,7 +49,7 @@
   }
 </script>
 
-<Pop capa="celular" titulo="Falta confirmar" sub={!confirmacoes.leu ? '' : fila.length ? `${plural(fila.length, 'pessoa', 'pessoas')} até ${diaFalado(ate, sessao.hoje)}. ${chamados ? `${plural(chamados, 'já foi chamada', 'já foram chamadas')}.` : 'Ninguém foi chamado ainda.'}` : ''} {de} tipo="centro" largura={600} {onfecha}>
+<Pop capa="celular" titulo="Falta confirmar" sub={!confirmacoes.leu ? '' : fila.length ? `${plural(fila.length, pal.pessoa, pal.pessoas)} até ${diaFalado(ate, sessao.hoje)}. ${chamados ? `${plural(chamados, 'já foi chamada', 'já foram chamadas')}.` : 'Ninguém foi chamado ainda.'}` : ''} {de} tipo="centro" largura={600} {onfecha}>
   {#snippet children(fecha)}
     {#each grupos as g (g.t)}
       <section>

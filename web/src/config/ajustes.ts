@@ -22,7 +22,7 @@ export const AJUSTES: Record<string, DizAjuste> = {
   receita_dias_controle: { nome: 'Validade do controle especial', diz: 'Confira a regra da sua cidade com o farmacêutico.', valor: dias, busca: 'prazo vencimento receita controlado', grupo: 'Receita' },
   receita_vias_antibiotico: { nome: 'Vias do antibiótico', diz: 'Quantas folhas saem na impressora.', valor: vias, busca: 'copia impressao receita', grupo: 'Receita' },
   receita_vias_controle: { nome: 'Vias do controle especial', diz: 'Quantas folhas saem na impressora.', valor: vias, busca: 'copia impressao receita controlado', grupo: 'Receita' },
-  encarregado_dados: { nome: 'Encarregado dos dados', diz: 'Quem o paciente procura para falar dos dados dele.', valor: (v) => String(v) || 'Ninguém ainda', busca: 'lgpd privacidade pessoais', grupo: 'Dados' },
+  encarregado_dados: { nome: 'Encarregado dos dados', diz: 'Quem a pessoa procura para falar dos dados dela.', valor: (v) => String(v) || 'Ninguém ainda', busca: 'lgpd privacidade pessoais', grupo: 'Dados' },
 };
 /** O que chegar novo do servidor aparece com o nome dele, sem esperar a tela. */
 export const dizAjuste = (chave: string, nome = chave): DizAjuste => AJUSTES[chave] ?? { nome, diz: '', valor: (v) => String(v), busca: '', grupo: 'Rotina' };

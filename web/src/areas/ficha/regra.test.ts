@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AreaId, Avaliacao, Campo, Ficha } from '../tipos';
-import { anterior, celulas, erroDe, fichasDe, pontosDe, resumo, textosDe, valoresDe } from './regra';
+import { anterior, celulas, daProfissao, erroDe, fichasDe, pontosDe, resumo, textosDe, valoresDe } from './regra';
 
 const campo = (id: string, m: Partial<Campo> = {}): Campo => ({ id, nome: id, curto: id, tipo: 'numero', unidade: 'cm', min: 1, max: 200, casas: 1, opcoes: [], ajuda: null, ...m });
 const f: Ficha = {
@@ -45,6 +45,12 @@ describe('as fichas de quem atende', () => {
     expect(ids('veterinaria', ['veterinaria'])).toEqual(['sinais']);
     expect(ids('estetica', ['psicologia', 'estetica'])).toEqual(['pele', 'humor']);
     expect(ids('medica', ['medica'])).toEqual(['medidas', 'humor', 'pele']);
+  });
+  it('na janela, quem atende escolhe entre as da própria profissão, e a pedida abre sempre', () => {
+    const l = fichasDe(todas, 'estetica', ['psicologia', 'estetica']);
+    expect(daProfissao(l, ['estetica'], '').map((x) => x.id)).toEqual(['pele']);
+    expect(daProfissao(l, ['estetica'], 'humor').map((x) => x.id)).toEqual(['pele', 'humor']);
+    expect(daProfissao(l, ['odonto'], '')).toHaveLength(2);
   });
   it('sem área escolhida, ou sem ficha da área, mostra todas', () => {
     expect(ids(null, [])).toHaveLength(4);

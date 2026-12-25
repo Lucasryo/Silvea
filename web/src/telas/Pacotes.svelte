@@ -10,7 +10,7 @@
   import Fita from '../pacotes/Fita.svelte';
   import PopPacote from '../pacotes/PopPacote.svelte';
   import PopVender from '../pacotes/PopVender.svelte';
-  import { resumo, situacao, vivo, type Lista } from '../pacotes/regra';
+  import { deFora, resumo, situacao, vivo, type Lista } from '../pacotes/regra';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Abas from '../pecas/novas/Abas.svelte';
   import Acha from '../pecas/novas/Acha.svelte';
@@ -84,6 +84,7 @@
     {:else if acha}<div class="nada"><p>Nada com esse nome.</p><button class="bt" onclick={() => (acha = '')}>Limpar</button></div>
     {:else if aba === 'andando'}<Vazio titulo="Nenhum pacote andando" texto="Venda um conjunto de sessões por um preço só. Cada atendimento encerrado gasta uma, e aqui aparece o que ainda se deve a cada {pal.um}.">{#if vende}<button class="bt tinta" onclick={(e) => (pop = { q: 'vender', de: origemDe(e) })}>Vender o primeiro</button>{/if}</Vazio>
     {:else}<p class="apoio nada">{aba === 'olhar' ? 'Nenhum pacote pede olhar agora.' : 'Nenhum pacote terminou nos últimos três meses.'}</p>{/if}
+    {#if deFora(d)}<p class="apoio">{deFora(d)}</p>{/if}
   {:else if f.erro}<Vazio titulo="Não deu para buscar" texto={f.erro}><button class="bt tinta" onclick={f.busca}>Tentar de novo</button></Vazio>
   {:else}<Osso n={1} alto={110} /><Osso n={6} alto={64} />{/if}
 </div>

@@ -31,6 +31,11 @@
   }
   /* Aba, busca e botão não cabem lado a lado numa janela média: as abas ganham a própria linha antes das outras faixas. */
   @media (min-width: 901px) and (max-width: 1100px) {
+    /* Só botões, e muitos: o último desce em vez de sair pela borda. */
+    .faixa:not(:has(> :global(.acha))) {
+      flex-wrap: wrap;
+      padding-block: 8px;
+    }
     .faixa:has(> :global([role='tablist'])):has(> :global(.acha), > :global(.bt ~ .bt)) {
       flex-wrap: wrap;
       padding-top: 8px;

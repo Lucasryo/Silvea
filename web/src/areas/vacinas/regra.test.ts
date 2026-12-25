@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { Dose, Prevencao } from '../tipos';
-import { carteira, junta, porVacina, proximaDose, type AChamar } from './regra';
+import { carteira, daVacina, junta, porVacina, proximaDose, type AChamar } from './regra';
 const d = (vacina: string, aplicada_em: string, proxima_em: string | null): Dose => ({ id: aplicada_em + vacina, vacina, dose: null, aplicada_em, lote: null, fabricante: null, validade: null, local: null, por: null, fora: false, proxima_em, versao: 1 });
 it('a dose nova atende a data que a antiga pedia', () => {
   const l = [d('Antirrábica', '2025-12-01', '2026-12-01'), d('antirrabica', '2026-11-30', '2027-11-30'), d('V10', '2026-12-01', '2026-12-22')];
@@ -21,4 +21,9 @@ it('duas listas por página viram uma, sem buraco no meio', () => {
   expect(junta(vac, prev)).toEqual({ itens: [vac.itens[0], ...prev.itens], falta: 1 });
   expect(junta(vac, { ...prev, cursor: null }).itens.map((i) => i.id)).toEqual(['a', 'c', 'd', 'b']);
   expect(junta()).toEqual({ itens: [], falta: null });
+});
+it('sem o nome da vacina, a linha fica sem ele, e nunca escreve o vazio', () => {
+  const v = { id: '1', paciente: { id: '2', nome: 'Teresa Nunes' }, telefone: null, vacina: 'Gripe', dose: 'Reforço', proxima_em: '2026-12-28', mensagem: '' };
+  expect(daVacina(v).o_que).toBe('Gripe, reforço');
+  expect(daVacina({ ...v, vacina: null, dose: null }).o_que).toBeNull();
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Modulo } from '../nucleo/tipos';
-import { dizQuem, faltam, filtra, funciona, param, quemDe, usoDe } from './regra';
+import { aparece, dizQuem, faltam, filtra, funciona, param, quemDe, usoDe } from './regra';
 
 const m = (id: string, x: Partial<Modulo> = {}): Modulo => ({ grupo: 'agenda', id, nome: id, texto: '', padrao: 'desligado', depende: null, estado: 'desligado', cargos: [], usuarios: [], porcentagem: 100, versao: 0, ...x });
 
@@ -33,4 +33,8 @@ describe('módulos', () => {
     expect(filtra(v, 'agenda', 'breve', '').map((x) => x.id)).toEqual(['tele']);
     expect(filtra(v, 'agenda', 'tudo', '')).toHaveLength(3);
   });
+});
+it('o que ainda não existe não aparece nem na janela de outro módulo', () => {
+  const m = (id: string, x: Partial<Modulo> = {}): Modulo => ({ id, nome: id, texto: '', grupo: 'relacao', padrao: 'desligado', estado: 'desligado', depende: 'whatsapp', fora: null, ...x }) as Modulo;
+  expect([m('hora_do_lembrete'), m('lembrete_remedio', { padrao: 'em_breve' }), m('entrada_unica'), m('hora_do_lembrete', { fora: 'ainda_nao' })].map(aparece)).toEqual([true, false, false, false]);
 });

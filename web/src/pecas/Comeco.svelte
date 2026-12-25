@@ -27,7 +27,7 @@
   {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
   {#if deHoje.length}
     <section>
-      <h2>{meu ? 'Suas pessoas de hoje' : 'Quem vem hoje'}</h2>
+      <h2>{meu ? `${pal.bicho ? 'Seus animais' : 'Suas pessoas'} de hoje` : 'Quem vem hoje'}</h2>
       <div class="grade">
         {#each deHoje as c, i (c.id)}
           <button class={['cartao carta linha sobe', { vivo: c.situacao === 'atendimento' }]} style:--i={i} onclick={() => onescolhe(c.paciente, c.id)}

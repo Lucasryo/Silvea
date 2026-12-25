@@ -91,7 +91,7 @@
     </div>
   {/if}
 </div>
-{#if pop && f}{const b = $derived(DA_CLINICA[pop.q])}<PopCampos titulo={b.nome} campos={b.campos} ficha={f} faltam={[...f.faltam.documento!, ...f.faltam.nota!]} de={pop.de} onfecha={() => (pop = null)} onguarda={(m) => gravaComVolta('/clinica/dados', f!, m, `${b.nome}: guardado.`, (n) => { f = n; const k = n as unknown as { nome?: string }; if (k.nome) sessao.veste({ ...clinica, nome: k.nome }); })} />{/if}
+{#if pop && f}{const b = $derived(DA_CLINICA[pop.q])}<PopCampos capa="empresa" titulo={b.nome} campos={b.campos} ficha={f} faltam={[...f.faltam.documento!, ...f.faltam.nota!]} de={pop.de} onfecha={() => (pop = null)} onguarda={(m) => gravaComVolta('/clinica/dados', f!, m, `${b.nome}: guardado.`, (n) => { f = n; const k = n as unknown as { nome?: string }; if (k.nome) sessao.veste({ ...clinica, nome: k.nome }); })} />{/if}
 
 <style>
   .duas {

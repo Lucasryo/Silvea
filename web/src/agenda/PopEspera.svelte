@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { alta, diaCurto, duracao, partes } from '../nucleo/tempo';
   import type { Espera, Id } from '../nucleo/tipos';
@@ -76,7 +77,7 @@
           </li>
         {:else}<li class="apoio">{cabe ? 'Ninguém da espera pode neste horário.' : 'Ninguém esperando por horário.'}</li>{/each}
       </ul>
-      {#if outro && edita}<button class="bt todo" onclick={() => { fecha(); setTimeout(outro, 150); }}>Marcar outra pessoa</button>{/if}
+      {#if outro && edita}<button class="bt todo" onclick={() => { fecha(); setTimeout(outro, 150); }}>Marcar {pal.outra}</button>{/if}
       {#if edita && !cabe}<button class="bt todo" onclick={() => (novo = true)}>Pôr alguém na lista</button>{/if}
     {/if}
   {/snippet}

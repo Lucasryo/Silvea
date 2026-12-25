@@ -1,4 +1,3 @@
-import { pal } from '../areas/palavras.svelte';
 import { primeiro, semAcento } from '../nucleo/texto';
 import type { Contexto, Passo } from './entende';
 
@@ -88,4 +87,3 @@ export function exemplos(c: Contexto, tela: string, aberto: string | null, outro
   const gira = (a: string[]): string[] => (a.length ? [...a.slice(vez % a.length), ...a.slice(0, vez % a.length)] : a);
   return [...gira(daqui), ...gira(resto)].slice(0, 3);
 }
-export const dicaDeNome = (): string => `nome d${pal.dono === 'dono' ? 'o animal' : 'a pessoa'}`;

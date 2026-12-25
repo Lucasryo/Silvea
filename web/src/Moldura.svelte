@@ -227,7 +227,7 @@
   {const de = $derived(pop.de)}{#await import('./menu/Perfil.svelte') then { default: Perfil }}<Perfil {eu} {de} onfecha={() => pop?.q === 'perfil' && (pop = null)} oninstala={() => abre('instalar')} />{/await}
 {:else if pop?.q === 'instalar'}{const de = $derived(pop.de)}{#await import('./menu/Instalar.svelte') then { default: Instalar }}<Instalar {de} onfecha={() => (pop = null)} />{/await}
 {:else if pop?.q === 'ficha'}{const de = $derived(pop.de)}{#await import('./pecas/NovoPaciente.svelte') then { default: NovoPaciente }}
-  <Pop capa="ficha" titulo="Ficha nova" sub="O nome já basta para começar." tipo="centro" largura={440} {de} onfecha={() => (pop = null)}>
+  <Pop capa="paciente" titulo={pal.bicho ? 'Novo animal' : 'Nova ficha'} sub="O nome já basta para começar." tipo="centro" largura={440} {de} onfecha={() => (pop = null)}>
     {#snippet children(fecha)}<NovoPaciente onpronto={(p) => { fecha(); rota.vai(`/pacientes/${p.id}`); }} />{/snippet}
   </Pop>{/await}
 {:else if pop?.q === 'agenda'}{const de = $derived(pop.de)}{#await import('./agenda/PopPapel.svelte') then { default: PopPapel }}<PopPapel {de} onfecha={() => (pop = null)} />{/await}

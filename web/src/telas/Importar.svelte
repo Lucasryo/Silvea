@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { naFala, pal } from '../areas/palavras.svelte';
   import { onMount } from 'svelte';
   import Grupo from '../config/Grupo.svelte';
   import Item from '../config/Item.svelte';
@@ -39,7 +40,7 @@
   });
   const aberta = $derived(mudancas.find((x) => x.situacao !== 'pronta' && x.situacao !== 'desfeita'));
   const DIZ = { chegando: 'Esperando os arquivos', lendo: 'Lendo agora', conferindo: 'Conferindo agora', conferida: 'Espera você dizer sim', entrando: 'Entrando agora', provando: 'Conferindo o que entrou', pronta: 'Entrou, com a prova', desfazendo: 'Desfazendo', desfeita: 'Desfeita' } as const;
-  const nome = (r: Resumo): string => PLANILHAS.find((c) => c.v === r.tipo)!.t;
+  const nome = (r: Resumo): string => naFala(PLANILHAS.find((c) => c.v === r.tipo)!.t);
   async function baixa(pin: string, fecha: () => void): Promise<void> {
     cheio = '';
     let saiu: Awaited<ReturnType<typeof pega>>;
@@ -68,7 +69,7 @@
     {#if erro}<p class="erro" role="alert">{erro} <button class="bt link" onclick={busca}>Tentar de novo</button></p>{/if}
     <a class="venha sobe" href="/importar/mudanca" {@attach liga}>
       <GotaLe nivel={aberta ? 0.6 : 0.3} viva t={70} />
-      <span class="cresce"><b>{aberta ? 'Continuar a mudança' : 'Vim de outro sistema'}</b><small>{aberta ? `${DIZ[aberta.situacao]}. Começou com ${aberta.criada_por}.` : 'Solte tudo que ele exportou, do jeito que veio: pacientes, evoluções, agenda, contas, fotos e PDF. Eu leio, mostro e provo que nada se perdeu.'}</small></span>
+      <span class="cresce"><b>{aberta ? 'Continuar a mudança' : 'Vim de outro sistema'}</b><small>{aberta ? `${DIZ[aberta.situacao]}. Começou com ${aberta.criada_por}.` : `Solte tudo que ele exportou, do jeito que veio: ${pal.uns}, evoluções, agenda, contas, fotos e PDF. Eu leio, mostro e provo que nada se perdeu.`}</small></span>
       <span class="bt tinta">{aberta ? 'Abrir' : 'Trazer tudo'}</span>
     </a>
     {#if mudancas.some((x) => x !== aberta)}<Grupo titulo="Mudanças de antes">{#each mudancas.filter((x) => x !== aberta) as x (x.id)}<Item nome="Veio de {x.fonte}" diz="{alta(diaFalado(partes(x.criada_em, sessao.fuso).dia, sessao.hoje))}, com {x.criada_por}. {DIZ[x.situacao]}."><a class="bt" href="/importar/mudanca/{x.id}" {@attach liga}>{x.situacao === 'pronta' ? 'Ver a prova' : 'Ver'}</a></Item>{/each}</Grupo>{/if}
@@ -79,7 +80,7 @@
         {#snippet linhas()}{#each l as r (r.id)}
           <tr data-id={r.id} class="toca" onclick={naLinha(() => rota.vai(`/importar/${r.id}`))}>
             <td class="um"><a class="nome" href="/importar/{r.id}" {@attach liga}>{r.arquivo}</a></td>
-            <td class="tres">{quantos(r.total, r.tipo)}</td><td class="apagado">{alta(diaFalado(partes(r.criada_em, sessao.fuso).dia, sessao.hoje))}</td><td class="larga apagado">{r.criada_por}</td>
+            <td class="tres">{naFala(quantos(r.total, r.tipo))}</td><td class="apagado">{alta(diaFalado(partes(r.criada_em, sessao.fuso).dia, sessao.hoje))}</td><td class="larga apagado">{r.criada_por}</td>
             <td class="dois"><span class={['etiqueta', { feito: r.situacao === 'pronta', atencao: r.situacao === 'lida' || r.situacao === 'conferida' }]}>{dizPasso(r)}</span></td>
           </tr>{/each}{/snippet}
       </Tabela>

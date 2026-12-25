@@ -178,12 +178,12 @@
       <p class="corta">{[p.nome_social && `registro: ${p.nome}`, !morreu && anos(idade(p.nascimento, sessao.hoje)), p.convenio ?? 'Particular'].filter(Boolean).join(', ')}{#if p.telefone}<span class="fone">{telefone(p.telefone)}</span>{/if}</p>
     </div>
     <div class="avisos">
-      {#if h.aberto}<button class={['etiqueta', { critico: grave, atencao: h.alergias.length && !grave }]} onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}>{#if h.alergias.length}<Icone nome="alerta" />Alergia a {lista(h.alergias.map((a) => a.substancia.toLowerCase()))}{:else}{h.perguntada ? 'Diz não ter alergia' : 'Sem alergia registrada'}{/if}</button>{/if}
-      {#if vencido}<button class="etiqueta critico" onclick={() => vaiAba('cadastro')}>Convênio venceu em {diaCheio(p.convenio_validade!)}</button>{/if}
+      {#if h.aberto && (sessao.sistema.alergia || h.alergias.length)}<button class={['etiqueta dedo', { critico: grave, atencao: h.alergias.length && !grave }]} onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}>{#if h.alergias.length}<Icone nome="alerta" />Alergia a {lista(h.alergias.map((a) => a.substancia.toLowerCase()))}{:else}{h.perguntada ? 'Diz não ter alergia' : 'Sem alergia registrada'}{/if}</button>{/if}
+      {#if vencido}<button class="etiqueta critico dedo" onclick={() => vaiAba('cadastro')}>Convênio venceu em {diaCheio(p.convenio_validade!)}</button>{/if}
     </div>
     <div class="acoes">
       {#if p.telefone}<a class="bt so liga" href="tel:{p.telefone.replace(/\D/g, '')}" aria-label="Ligar para {primeiro(nome)}"><Icone nome="telefone" /></a>{/if}
-      {#if antes || depois}<span class="passa"><button class="bt solto so" aria-label="Pessoa anterior da lista" title="Anterior (K)" disabled={!antes} onclick={() => vaiPara(antes)}><Icone nome="cima" /></button><button class="bt solto so" aria-label="Próxima pessoa da lista" title="Próxima (J)" disabled={!depois} onclick={() => vaiPara(depois)}><Icone nome="baixo" /></button></span>{/if}
+      {#if antes || depois}<span class="passa"><button class="bt solto so" aria-label="{pal.bicho ? 'Animal' : 'Pessoa'} anterior da lista" title="Anterior (K)" disabled={!antes} onclick={() => vaiPara(antes)}><Icone nome="cima" /></button><button class="bt solto so" aria-label="{pal.bicho ? 'Próximo animal' : 'Próxima pessoa'} da lista" title="Próxima (J)" disabled={!depois} onclick={() => vaiPara(depois)}><Icone nome="baixo" /></button></span>{/if}
       {#if edita || lePront}<Solta id={p.id} {nome} onpronto={chegou} />{/if}
       <button class="bt so" aria-label="Mais ações" onclick={(e) => (pop = { q: 'mais', de: origemDe(e) })}><Icone nome="tres" /></button>
       {#if sessao.pode('EditarAgenda') && !morreu}<button class={['bt', { tinta: !atende }]} onclick={marca}>Marcar</button>{/if}
@@ -285,7 +285,7 @@
     flex: 1;
     gap: 6px;
     min-width: 0;
-    overflow: hidden;
+    overflow-x: clip;
   }
   .acoes {
     display: flex;
@@ -414,6 +414,9 @@
     min-width: 0;
     font-style: normal;
   }
+  a.dado {
+    min-height: var(--alvo);
+  }
   a.dado:hover {
     color: var(--link);
   }
@@ -430,6 +433,10 @@
     white-space: pre-wrap;
   }
   @media (max-width: 1180px) {
+    /* O telefone sai do alto antes de o aviso de alergia perder letra: ele está em Cadastro. */
+    .fone {
+      display: none;
+    }
     .corpo {
       grid-template-columns: minmax(0, 1fr);
     }
@@ -461,6 +468,7 @@
       display: none;
     }
     .acoes {
+      flex-wrap: wrap;
       order: 4;
       flex: 1 1 100%;
       padding-left: 10px;

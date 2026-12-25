@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { pal } from '../areas/palavras.svelte';
   import { conta, diasQuePagam, NADA, semResposta, soma, valeDe, type Custo, type Ensaio, type Onde, type Parte } from '../custo/regra';
   import Gotas from '../custo/Gotas.svelte';
   import PopServico from '../custo/PopServico.svelte';
@@ -54,7 +55,7 @@
     return `${k.precisa} dos ${k.atendimentos} atendimentos do mês pagam a casa${dias ? `: são os primeiros ${plural(dias, 'dia', 'dias')} de trabalho` : ''}. Dali em diante, sobra.`;
   });
   const GRUPOS: { onde: Onde; t: string; diz: string }[] = [
-    { onde: 'casa', t: 'A casa', diz: 'Paga com ou sem paciente' },
+    { onde: 'casa', t: 'A casa', diz: `Paga com ou sem ${pal.um}` },
     { onde: 'atendimento', t: 'Vai junto com cada atendimento', diz: 'Só existe porque houve atendimento' },
     { onde: 'fora', t: 'Fica fora da conta', diz: 'Não é gasto de atender' },
   ];

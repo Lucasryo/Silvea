@@ -120,6 +120,7 @@
   }
   .nova input {
     width: 100%;
+    min-height: 44px;
     padding: 14px 16px 6px;
     border: 0;
     outline: 0;
@@ -154,9 +155,10 @@
   .caixa {
     display: grid;
     place-items: center;
-    width: 34px;
+    width: 44px;
     height: 44px;
-    margin-left: -8px;
+    margin-left: -13px;
+    margin-right: -5px;
     cursor: pointer;
   }
   .caixa input {
@@ -169,6 +171,8 @@
     line-height: 1.4;
   }
   .da {
+    margin-block: -8px;
+    padding-block: 8px;
     color: var(--tinta-2);
     font-size: 13px;
   }
@@ -209,7 +213,7 @@
     margin: 4px -8px 0;
   }
   .lista button {
-    min-height: 38px;
+    min-height: max(38px, var(--alvo));
     padding: 4px 10px;
     border-radius: var(--r);
   }

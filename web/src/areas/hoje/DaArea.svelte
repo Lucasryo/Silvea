@@ -19,7 +19,7 @@
   const POR_SESSAO: AreaId[] = ['psicologia', 'fisioterapia', 'fono', 'terapia_ocupacional', 'estetica', 'podologia'];
 
   interface EmUso { id: Id; nome: string; situacao: 'rascunho' | 'valendo'; ate: Dia | null; paciente: { id: Id; nome: string } }
-  interface Acabando { id: Id; paciente: { id: Id; nome: string }; nome: string; profissional: { id: Id; nome: string } | null; total: number; restam: number }
+  interface Acabando { id: Id; paciente: { id: Id; nome: string }; /** Vazio para quem não lê prontuário. */ nome: string | null; profissional: { id: Id; nome: string } | null; total: number; restam: number }
   interface Linha { id: Id; quem: string; oque: string; quando: string; pede?: boolean; vai: string }
   interface Parte { titulo: string; nota: string; ver: string; vai: string; linhas: Linha[] }
 
@@ -100,7 +100,7 @@
       return { id: x.id, quem: x.paciente.nome, oque: `${x.box}. ${c?.texto ?? 'Sem cuidado marcado'}`, quando: c ? diz(f) : '', pede: f < 0, vai: '/internacao' };
     });
     const vem = doses.filter((d) => d.proxima_em >= sessao.hoje), passaram = doses.length - vem.length;
-    const vacinas = vem.map((d): Linha => ({ id: d.id, quem: d.paciente.nome, oque: d.vacina + (d.tutor ? `, de ${d.tutor.nome}` : ''), quando: diaPerto(d.proxima_em), vai: '/vacinas' }));
+    const vacinas = vem.map((d): Linha => ({ id: d.id, quem: d.paciente.nome, oque: (d.vacina ?? 'Dose para tomar') + (d.tutor ? `, de ${d.tutor.nome}` : ''), quando: diaPerto(d.proxima_em), vai: '/vacinas' }));
     // Cinco linhas no cartão todo: quem está internado escolhe primeiro, sem expulsar as vacinas.
     const n = Math.min(dentro.length, Math.max(3, CABEM - vacinas.length));
     return [
@@ -109,7 +109,7 @@
     ].filter((p) => p.linhas.length);
   });
   const dosFins = $derived.by((): Parte[] => {
-    const linhas = fins.filter(minha).sort((a, b) => a.restam - b.restam).map((x): Linha => ({ id: x.id, quem: x.paciente.nome, oque: x.nome, quando: x.restam <= 0 ? `fez as ${x.total}, falta encerrar` : x.restam === 1 ? 'só falta a última' : `faltam ${x.restam} de ${x.total}`, pede: x.restam <= 1, vai: '/tratamentos' }));
+    const linhas = fins.filter(minha).sort((a, b) => a.restam - b.restam).map((x): Linha => ({ id: x.id, quem: x.paciente.nome, oque: x.nome ?? x.profissional?.nome ?? '', quando: x.restam <= 0 ? `fez as ${x.total}, falta encerrar` : x.restam === 1 ? 'só falta a última' : `faltam ${x.restam} de ${x.total}`, pede: x.restam <= 1, vai: '/tratamentos' }));
     return linhas.length ? [{ titulo: 'Nas últimas sessões', nota: '', ver: `Abrir os ${(nomeDaTela('tratamentos', sessao.areas) ?? 'Tratamentos').toLowerCase()}`, vai: '/tratamentos', linhas }] : [];
   });
   const partes = $derived([...dePlanos, ...daVet, ...dosFins]);
@@ -119,7 +119,7 @@
   <section class="cartao sobe" aria-label={partes.map((p) => p.titulo).join(' e ') || 'Da sua área'}>
     {#each partes as p (p.titulo)}
       <header><h2>{p.titulo}{#if p.nota}<small>{p.nota}</small>{/if}</h2><button class="bt solto" onclick={() => rota.vai(p.vai)}>{p.ver}</button></header>
-      <ul>{#each p.linhas.slice(0, CABEM) as x, i (x.id)}<li class="sobe" style:--i={i}><button onclick={() => rota.vai(x.vai)}><span class="cresce"><b class="corta">{x.quem}</b><small class="corta">{x.oque}</small></span><span class={['quando', { pede: x.pede }]}>{x.quando}</span></button></li>{/each}</ul>
+      <ul>{#each p.linhas.slice(0, CABEM) as x, i (x.id)}<li class="sobe" style:--i={i}><button onclick={() => rota.vai(x.vai)}><span class="cresce"><b class="corta">{x.quem}</b>{#if x.oque}<small class="corta">{x.oque}</small>{/if}</span><span class={['quando', { pede: x.pede }]}>{x.quando}</span></button></li>{/each}</ul>
     {/each}
     {#if erro}<p class="erro" role="alert">{erro} <button class="bt link" onclick={busca}>Tentar de novo</button></p>{/if}
   </section>

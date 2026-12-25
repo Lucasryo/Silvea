@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { onDestroy, untrack } from 'svelte';
   import { ehErro, pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
@@ -89,7 +90,7 @@
       </div>
       <aside>
         {#if modo === 'resultado'}{#await import('./Resultado.svelte') then { default: Resultado }}<Resultado id={paciente} anexo={a} onvolta={() => (modo = '')} onpronto={(x) => { onmudou(); avisos.mostra(`${x.nome} entrou na linha do tempo.`, () => void pede('POST', `/exames/${x.id}/retirar`, { versao: x.versao, motivo: 'Desfeito logo depois de guardar' }).then(onmudou, (e: unknown) => avisos.ruim(recado(e)))); fecha(); }} />{/await}
-        {:else if modo === 'retira'}{#await import('./Retira.svelte') then { default: Retira }}<Retira acao="Retirar o arquivo" ideias={['É de outra pessoa', 'Está repetido', 'Enviado por engano']} onvolta={() => (modo = '')} onfaz={async (motivo) => { const x = a; const n = await pede<Anexo>('POST', `/anexos/${x.id}/excluir`, { versao: x.versao, motivo }); avisos.mostra('Arquivo retirado.', () => void pede('POST', `/anexos/${x.id}/voltar`, { versao: n.versao }).then(onmudou, (e: unknown) => avisos.ruim(recado(e)))); onmudou(); fecha(); }} />{/await}
+        {:else if modo === 'retira'}{#await import('./Retira.svelte') then { default: Retira }}<Retira acao="Retirar o arquivo" ideias={[`É de ${pal.outra}`, 'Está repetido', 'Enviado por engano']} onvolta={() => (modo = '')} onfaz={async (motivo) => { const x = a; const n = await pede<Anexo>('POST', `/anexos/${x.id}/excluir`, { versao: x.versao, motivo }); avisos.mostra('Arquivo retirado.', () => void pede('POST', `/anexos/${x.id}/voltar`, { versao: n.versao }).then(onmudou, (e: unknown) => avisos.ruim(recado(e)))); onmudou(); fecha(); }} />{/await}
         {:else}
           <div class="pilha">
             {#if a.excluido_em}<p class="nota">Retirado: {a.excluido_motivo}</p><button class="bt tinta todo" onclick={() => pede('POST', `/anexos/${a.id}/voltar`, { versao: a.versao }).then(() => { onmudou(); avisos.mostra('Arquivo de volta.'); fecha(); }, (e: unknown) => avisos.ruim(recado(e)))}>Trazer de volta</button>

@@ -5,7 +5,9 @@
   import Osso from '../../pecas/novas/Osso.svelte';
   import Pop from '../../pecas/Pop.svelte';
   import type { Avaliacao, Ficha } from '../tipos';
+  import { sessao } from '../../nucleo/sessao.svelte';
   import { fichasDaClinica } from './estado.svelte';
+  import { daProfissao } from './regra';
   import NoTempo from './NoTempo.svelte';
   import Preenche from './Preenche.svelte';
 
@@ -18,7 +20,7 @@
   let qual = $state(ficha ?? '');
   // svelte-ignore state_referenced_locally
   let ver = $state<'medir' | 'tempo'>(leitura ? 'tempo' : 'medir');
-  fichasDaClinica().then((r) => { l = r; if (!r.some((f) => f.id === qual)) qual = r[0]?.id ?? ''; }, (e: unknown) => (erro = recado(e)));
+  fichasDaClinica().then((t) => { const r = daProfissao(t, sessao.areas, qual); l = r; if (!r.some((f) => f.id === qual)) qual = r[0]?.id ?? ''; }, (e: unknown) => (erro = recado(e)));
   const f = $derived(l?.find((x) => x.id === qual));
 </script>
 

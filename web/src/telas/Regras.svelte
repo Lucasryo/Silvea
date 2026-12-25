@@ -2,7 +2,7 @@
   import { pal } from '../areas/palavras.svelte';
   import { onMount } from 'svelte';
   import Frase from '../config/Frase.svelte';
-  import { AREAS } from '../config/frase';
+  import { AREAS, faladas } from '../config/frase';
   import Grupo from '../config/Grupo.svelte';
   import Item from '../config/Item.svelte';
   import type { Regra, Regras } from '../gestao/tipos';
@@ -33,7 +33,7 @@
   let fixa = $state.raw<{ r: Regras['fixas'][number]; de: Origem } | null>(null);
   async function busca(): Promise<void> {
     try {
-      v = await le<Regras>('/regras');
+      v = faladas(await le<Regras>('/regras'));
       erro = '';
     } catch (e) {
       erro = recado(e);

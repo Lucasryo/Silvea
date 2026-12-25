@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { busca, le, recado } from '../nucleo/api';
   import { centoCheio, reais } from '../nucleo/dinheiro';
   import { pedidos } from '../nucleo/pedidos.svelte';
@@ -52,8 +53,8 @@
   const dura = (min: number): string => (min >= 60 ? `${Math.round(min / 60)} h` : `${min} min`);
   const linhas = $derived(viva ? [
     { t: 'Ficou vazio', min: viva.conta.vazio_min, s: '', v: viva.valor?.vazio },
-    { t: 'Faltou', min: viva.conta.falta_min, s: viva.conta.faltas ? plural(viva.conta.faltas, 'pessoa', 'pessoas') : '', v: viva.valor?.falta },
-    { t: 'Desmarcou em cima da hora', min: viva.conta.desmarcou_min, s: viva.conta.desmarcados ? plural(viva.conta.desmarcados, 'pessoa', 'pessoas') : '', v: viva.valor?.desmarcou },
+    { t: 'Faltou', min: viva.conta.falta_min, s: viva.conta.faltas ? plural(viva.conta.faltas, pal.pessoa, pal.pessoas) : '', v: viva.valor?.falta },
+    { t: 'Desmarcou em cima da hora', min: viva.conta.desmarcou_min, s: viva.conta.desmarcados ? plural(viva.conta.desmarcados, pal.pessoa, pal.pessoas) : '', v: viva.valor?.desmarcou },
   ] : []);
 
   // As setas andam pela grade, como numa planilha.

@@ -161,7 +161,8 @@
     font-size: 13px;
   }
   .fala a {
-    padding-block: 4px;
+    padding-block: 8px;
+    margin-block: -4px;
     text-decoration: underline;
     text-decoration-color: var(--cor);
     text-underline-offset: 3px;

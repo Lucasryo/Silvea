@@ -133,7 +133,7 @@
   }
   input:not([data-q]),
   select {
-    height: 32px;
+    height: var(--alvo);
     padding: 0 7px;
     border: 1px solid transparent;
     border-radius: var(--r-p);
@@ -191,7 +191,7 @@
     gap: 4px;
   }
   .dupla input {
-    height: 32px;
+    height: var(--alvo);
     padding: 0 8px;
     border: 1px solid var(--linha-forte);
     border-radius: var(--r-p);
@@ -232,13 +232,12 @@
     padding: 0;
   }
   @media (hover: hover) {
-    .acoes .so,
-    .item .acoes .bt {
-      opacity: 0.45;
+    .acoes .bt {
+      opacity: 0;
       transition: opacity 140ms;
     }
-    tr:hover .bt,
-    tr:focus-within .bt {
+    tr:hover .acoes .bt,
+    tr:focus-within .acoes .bt {
       opacity: 1;
     }
   }

@@ -26,7 +26,7 @@ export interface Cuidado { id: Id; texto: string; a_cada_h: number; ultimo: { qu
 export interface Internado { id: Id; paciente: { id: Id; nome: string; especie: Especie; tutor: TutorCurto }; box: string; desde: Instante; motivo: string; por: string; cuidados: Cuidado[]; alta: { quando: Instante; por: string; nota: string } | null; versao: number }
 
 export interface Dose { id: Id; vacina: string; dose: string | null; aplicada_em: Dia; lote: string | null; fabricante: string | null; validade: Dia | null; local: string | null; por: string | null; fora: boolean; proxima_em: Dia | null; versao: number }
-export interface Vencendo { id: Id; paciente: { id: Id; nome: string }; tutor?: TutorCurto | null; telefone: string | null; vacina: string; dose: string | null; proxima_em: Dia; mensagem: string }
+export interface Vencendo { id: Id; paciente: { id: Id; nome: string }; tutor?: TutorCurto | null; telefone: string | null; /** Vazia para quem não lê prontuário, quando o paciente é gente. */ vacina: string | null; dose: string | null; proxima_em: Dia; mensagem: string }
 
 export type TipoPrevencao = 'vermifugo' | 'pulgas' | 'carrapato' | 'outro';
 export interface Prevencao { id: Id; paciente_id: Id; tipo: TipoPrevencao; produto: string; dado_em: Dia; peso_kg: number | null; proxima_em: Dia | null; por: string | null; em_casa: boolean; pode_apagar: boolean; versao: number }
@@ -34,7 +34,6 @@ export interface PrevencaoVencendo { id: Id; paciente: { id: Id; nome: string };
 
 export interface Sessao { id: Id; n: number; quando: Instante; atendimento_id: Id | null; como: 'feita' | 'faltou' | 'desmarcou'; nota: string | null }
 export interface Tratamento { id: Id; paciente_id: Id; paciente?: { id: Id; nome: string }; nome: string; area: string | null; total: number; feitas: number; faltas: number; objetivo: string | null; profissional: { id: Id; nome: string } | null; situacao: 'andando' | 'terminado' | 'parado'; sessoes: Sessao[]; metas?: { total: number; alcancadas: number }; versao: number }
-export interface SessaoDoHorario { compromisso_id: Id; tratamento_id: Id; nome: string; n: number; total: number }
 
 export interface Sigilosa { id: Id; de: { id: Id; nome: string }; minha: boolean; quando: Instante; versao: number; texto?: string }
 
