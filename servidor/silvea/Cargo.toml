@@ -27,6 +27,7 @@ relatorios.workspace = true
 comercial.workspace = true
 sala.workspace = true
 ia.workspace = true
+imagens.workspace = true
 ligacoes.workspace = true
 nutricao.workspace = true
 veterinaria.workspace = true

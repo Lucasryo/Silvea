@@ -2186,6 +2186,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "imagens"
+version = "0.1.0"
+dependencies = [
+ "agenda",
+ "apoio",
+ "axum",
+ "clinico",
+ "futures-util",
+ "getrandom 0.4.4",
+ "identidade",
+ "nucleo",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sqlx",
+ "time",
+ "tokio",
+ "tower",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "imagesize"
 version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3821,6 +3844,7 @@ dependencies = [
  "futures-util",
  "ia",
  "identidade",
+ "imagens",
  "ligacoes",
  "mimalloc",
  "nucleo",

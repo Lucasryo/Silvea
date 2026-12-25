@@ -31,6 +31,7 @@ nutricao = { path = "crates/nutricao" }
 veterinaria = { path = "crates/veterinaria" }
 vigilancia = { path = "crates/vigilancia" }
 ligacoes = { path = "crates/ligacoes" }
+imagens = { path = "crates/imagens" }
 apoio = { path = "crates/apoio" }
 
 # Cofre dos segredos que precisam voltar (segundo fator, certificado): AES-256-GCM da mesma família do sha2.
