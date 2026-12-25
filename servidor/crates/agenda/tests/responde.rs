@@ -1,0 +1,300 @@
+#![allow(clippy::unwrap_used)]
+//! A agenda que responde: vaga que não se perde, confirmação com memória, teto de encaixes, quem é a pessoa e onde vaza.
+mod comum;
+
+use axum::http::StatusCode;
+use comum::{Palco, codigo, com, palco};
+use nucleo::{Cargo, novo_id};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+
+fn dia(n: i64, h: u8) -> String {
+    let d = time::OffsetDateTime::now_utc().date() + time::Duration::days(n);
+    format!("{d}T{h:02}:00:00Z")
+}
+
+async fn cancela(p: &Palco, c: &Value) {
+    let (st, r) = p
+        .anda(
+            c,
+            Cargo::Recepcao,
+            json!({ "versao": c["versao"], "para": "cancelado", "motivo": "Vai viajar" }),
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK, "{r}");
+}
+
+async fn abertas(p: &Palco) -> Vec<Value> {
+    let (st, r) = p.b.pede(0, Cargo::Recepcao, "GET", "/agenda/abertas", None).await;
+    assert_eq!(st, StatusCode::OK, "{r}");
+    r["itens"].as_array().unwrap().clone()
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_vaga_fica_ate_alguem_fechar(dono: PgPool) {
+    use Cargo::{Enfermagem, Recepcao};
+    let p = palco(dono).await;
+    let casa = &p.b.casas[0];
+    let c = p.marcado(&dia(2, 14)).await;
+    let longe = p.marcado(&dia(30, 14)).await;
+    cancela(&p, &longe).await;
+    assert!(abertas(&p).await.is_empty(), "a vaga de daqui a um mês se preenche sozinha");
+    cancela(&p, &c).await;
+    let cancelamento = p.b.passo(0).await;
+    let v = abertas(&p).await;
+    assert_eq!((v.len(), &v[0]["de"]["nome"], &v[0]["dono"]), (1, &json!("Nair Coelho"), &Value::Null));
+    let id = v[0]["id"].as_str().unwrap();
+    let rota = format!("/agenda/abertas/{id}");
+
+    // Pegar, com a outra recepção clicando junto: só uma fica com ela.
+    let pega = json!({ "versao": v[0]["versao"], "faz": "pega" });
+    let (a, b) = tokio::join!(
+        p.b.pede(0, Recepcao, "POST", &rota, Some(pega.clone())),
+        p.b.pede(0, Recepcao, "POST", &rota, Some(pega.clone()))
+    );
+    let certos = [a.0, b.0].iter().filter(|s| **s == StatusCode::OK).count();
+    assert_eq!(certos, 1, "{a:?} {b:?}");
+    assert_eq!(p.b.pede(0, Enfermagem, "POST", &rota, Some(pega.clone())).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(p.b.pede(1, Recepcao, "POST", &rota, Some(pega)).await.0, StatusCode::NOT_FOUND);
+
+    // Chamar com prazo, e a mesma pessoa não é chamada duas vezes.
+    let chama = json!({ "id": novo_id(), "paciente_id": casa.paciente, "por": "ligacao", "minutos": 60 });
+    let chamados = format!("{rota}/chamados");
+    let (r, _) = p.b.vai_e_volta(Recepcao, "POST", &chamados, chama.clone()).await;
+    assert_eq!(r["chamados"].as_array().unwrap().len(), 1, "{r}");
+    let r = p.b.pede(0, Recepcao, "POST", &chamados, Some(chama.clone())).await;
+    assert_eq!(r.0, StatusCode::CREATED, "{r:?}");
+    assert_eq!(p.b.pede(1, Recepcao, "POST", &chamados, Some(chama.clone())).await.0, StatusCode::NOT_FOUND);
+    let outra = p.b.pede(0, Recepcao, "POST", &chamados, Some(com(chama, json!({ "id": novo_id() })))).await;
+    assert_eq!(codigo(&outra), "ja_chamado");
+    let chamado = &abertas(&p).await[0]["chamados"][0];
+    let responde = format!("/agenda/chamados/{}", chamado["id"].as_str().unwrap());
+    let nao = json!({ "versao": chamado["versao"], "resposta": "recusou" });
+    let (r, _) = p.b.vai_e_volta(Recepcao, "PATCH", &responde, nao.clone()).await;
+    assert_eq!(r["chamados"][0]["resposta"], "recusou");
+    assert_eq!(p.b.pede(1, Recepcao, "PATCH", &responde, Some(nao)).await.0, StatusCode::NOT_FOUND);
+
+    // Alguém entrou no lugar: a vaga some sozinha. Saiu de novo: ela volta do começo, sem os chamados de antes.
+    let novo = p.marcado(&dia(2, 14)).await;
+    assert!(abertas(&p).await.is_empty());
+    let r =
+        p.b.pede(
+            0,
+            Recepcao,
+            "POST",
+            &chamados,
+            Some(json!({ "paciente_id": casa.paciente, "por": "ligacao", "minutos": 60 })),
+        )
+        .await;
+    assert_eq!(codigo(&r), "vaga_preenchida");
+    cancela(&p, &novo).await;
+    let v = abertas(&p).await;
+    assert_eq!((v.len(), &v[0]["dono"], v[0]["chamados"].as_array().unwrap().len()), (1, &Value::Null, 0));
+
+    // Fechar sem preencher, e desfazer.
+    let fecha = json!({ "versao": v[0]["versao"], "faz": "fecha", "motivo": "Vai estudar" });
+    p.b.vai_e_volta(Recepcao, "POST", &rota, fecha.clone()).await;
+    let fecha = com(fecha, json!({ "versao": abertas(&p).await[0]["versao"] }));
+    assert_eq!(p.b.pede(0, Recepcao, "POST", &rota, Some(fecha)).await.0, StatusCode::OK);
+    assert!(abertas(&p).await.is_empty());
+    // O primeiro cancelamento ainda se desfaz, mesmo com tanta coisa depois da vaga.
+    let (st, r) = p.b.volta(0, Recepcao, cancelamento, "desfazer").await;
+    assert_eq!(st, StatusCode::OK, "{r}");
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn mudar_de_dia_abre_vaga_e_mudar_de_hora_nao(dono: PgPool) {
+    let p = palco(dono).await;
+    let c = p.marcado(&dia(2, 14)).await;
+    let (st, c) = p.move_(&c, json!({ "versao": 1, "nota": "Vem de cadeira de rodas" })).await;
+    assert_eq!((st, abertas(&p).await.len()), (StatusCode::OK, 0));
+    let (_, c) = p.move_(&c, json!({ "versao": c["versao"], "duracao_min": 60 })).await;
+    assert_eq!(abertas(&p).await.len(), 0);
+    let (st, _) = p.move_(&c, json!({ "versao": c["versao"], "inicio": dia(4, 14) })).await;
+    assert_eq!((st, abertas(&p).await.len()), (StatusCode::OK, 1));
+    let passo = p.b.passo(0).await;
+    p.b.volta(0, Cargo::Recepcao, passo, "desfazer").await;
+    assert_eq!(abertas(&p).await.len(), 0, "a pessoa voltou para o lugar");
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_confirmacao_tem_memoria(dono: PgPool) {
+    use Cargo::{Financeiro, Recepcao};
+    let p = palco(dono).await;
+    let casa = &p.b.casas[0];
+    let c = p.marcado(&dia(2, 14)).await;
+    let fila = || async {
+        let rota = format!("/agenda/confirmacoes?de={}&ate={}", &dia(0, 0)[..10], &dia(5, 0)[..10]);
+        let (st, r) = p.b.pede(0, Recepcao, "GET", &rota, None).await;
+        assert_eq!(st, StatusCode::OK, "{r}");
+        r["itens"].as_array().unwrap().clone()
+    };
+    let f = fila().await;
+    assert_eq!((f.len(), &f[0]["ultimo"], &f[0]["aceita_mensagem"]), (1, &Value::Null, &json!(true)));
+    let rota = format!("/agenda/compromissos/{}/pedido", c["id"].as_str().unwrap());
+    let pede = json!({ "id": novo_id(), "por": "mensagem" });
+    p.b.vai_e_volta(Recepcao, "POST", &rota, pede.clone()).await;
+    assert_eq!(p.b.pede(0, Recepcao, "POST", &rota, Some(pede.clone())).await.0, StatusCode::CREATED);
+    let f = fila().await;
+    assert_eq!((&f[0]["ultimo"]["por"], &f[0]["quantos"]), (&json!("mensagem"), &json!(1)), "{f:?}");
+    assert!(f[0]["ultimo"]["quem"].is_string());
+    assert_eq!(p.b.pede(1, Recepcao, "POST", &rota, Some(pede.clone())).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(p.b.pede(0, Financeiro, "POST", &rota, Some(pede)).await.0, StatusCode::FORBIDDEN);
+
+    // O pedido que saiu pela fila de mensagens conta igual.
+    sqlx::query("insert into mensagens (clinica_id, id, paciente_id, texto, situacao, assunto, assunto_id, enviada_em, criada_em) \
+                 values ($1, gen_random_uuid(), $2, 'Confirma?', 'enviada', 'confirmacao', $3::uuid, now() + interval '1 minute', now())")
+        .bind(casa.id).bind(casa.paciente).bind(c["id"].as_str().unwrap()).execute(&p.b.dono).await.unwrap();
+    let f = fila().await;
+    assert_eq!((&f[0]["quantos"], &f[0]["ultimo"]["quem"]), (&json!(2), &Value::Null), "{f:?}");
+
+    // Quem disse que não quer mensagem: o servidor recusa, e ligar continua podendo.
+    sqlx::query("insert into consentimentos (clinica_id, id, paciente_id, finalidade, aceita, origem) values ($1, gen_random_uuid(), $2, 'mensagens', false, 'balcão')")
+        .bind(casa.id).bind(casa.paciente).execute(&p.b.dono).await.unwrap();
+    let r = p.b.pede(0, Recepcao, "POST", &rota, Some(json!({ "por": "mensagem" }))).await;
+    assert_eq!(codigo(&r), "paciente_nao_quer");
+    let r =
+        p.b.pede(0, Recepcao, "POST", &rota, Some(json!({ "por": "ligacao", "resposta": "nao_atendeu" })))
+            .await;
+    assert_eq!(r.0, StatusCode::CREATED);
+    assert_eq!(fila().await[0]["aceita_mensagem"], false);
+
+    // Confirmou: sai da fila, e não há mais o que pedir.
+    p.anda(&c, Recepcao, json!({ "versao": 1, "para": "confirmado" })).await;
+    assert!(fila().await.is_empty());
+    let r = p.b.pede(0, Recepcao, "POST", &rota, Some(json!({ "por": "ligacao" }))).await;
+    assert_eq!(codigo(&r), "passo_invalido");
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_teto_de_encaixes_segura_duas_recepcoes(dono: PgPool) {
+    use Cargo::{Gerencia, Recepcao};
+    let p = palco(dono).await;
+    let casa = &p.b.casas[0];
+    sqlx::query("update profissionais set encaixes_dia = 1 where id = $1")
+        .bind(casa.profissional)
+        .execute(&p.b.dono)
+        .await
+        .unwrap();
+    p.marcado(&dia(2, 14)).await;
+    let encaixe = com(p.pedido(&dia(2, 14)), json!({ "encaixe": true }));
+    let (a, b) = tokio::join!(p.marca(encaixe.clone()), p.marca(encaixe.clone()));
+    let certos = [a.0, b.0].iter().filter(|s| **s == StatusCode::CREATED).count();
+    assert_eq!(certos, 1, "{a:?} {b:?}");
+    let recusado = if a.0 == StatusCode::CREATED { &b } else { &a };
+    assert_eq!(codigo(recusado), "teto_de_encaixe");
+    let q = format!(
+        "/agenda/encaixe?profissional_id={}&tipo_id={}&inicio={}",
+        casa.profissional,
+        p.tipos[0],
+        dia(2, 14)
+    );
+    let (st, r) = p.b.pede(0, Recepcao, "GET", &q, None).await;
+    assert_eq!((st, &r["teto"], &r["encaixes"]), (StatusCode::OK, &json!(1), &json!(1)), "{r}");
+    // Outro dia tem a conta dele, e só a gerência passa do limite.
+    assert_eq!(p.marca(com(p.pedido(&dia(3, 14)), json!({ "encaixe": true }))).await.0, StatusCode::CREATED);
+    let acima = com(encaixe, json!({ "acima_do_teto": true }));
+    assert_eq!(p.marca(acima.clone()).await.0, StatusCode::FORBIDDEN);
+    let (st, r) = p.b.pede(0, Gerencia, "POST", "/agenda/compromissos", Some(acima)).await;
+    assert_eq!(st, StatusCode::CREATED, "{r}");
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_espera_guarda_quando_a_pessoa_pode(dono: PgPool) {
+    use Cargo::{Enfermagem, Recepcao};
+    let p = palco(dono).await;
+    let casa = &p.b.casas[0];
+    let e = json!({ "paciente_id": casa.paciente, "tipo_id": p.tipos[0], "dias": [4, 2, 2], "periodos": ["tarde"], "aviso_min": 120 });
+    let (st, e) = p.b.pede(0, Recepcao, "POST", "/agenda/espera", Some(e)).await;
+    assert_eq!(
+        (st, &e["dias"], &e["periodos"], &e["aviso_min"]),
+        (StatusCode::CREATED, &json!([2, 4]), &json!(["tarde"]), &json!(120))
+    );
+    let rota = format!("/agenda/espera/{}", e["id"].as_str().unwrap());
+    let muda =
+        json!({ "versao": 1, "dias": [0, 1, 2, 3, 4, 5, 6], "periodos": ["manha"], "aviso_min": 1440 });
+    let (m, _) = p.b.vai_e_volta(Recepcao, "PATCH", &rota, muda.clone()).await;
+    assert_eq!((&m["dias"], &m["periodos"]), (&Value::Null, &json!(["manha"])));
+    assert_eq!(p.b.pede(1, Recepcao, "PATCH", &rota, Some(muda.clone())).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(p.b.pede(0, Enfermagem, "PATCH", &rota, Some(muda.clone())).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(codigo(&p.b.pede(0, Recepcao, "PATCH", &rota, Some(muda)).await), "versao_antiga");
+    let ruim = json!({ "versao": 9, "dias": [9] });
+    assert_eq!(codigo(&p.b.pede(0, Recepcao, "PATCH", &rota, Some(ruim)).await), "quando_invalido");
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn diz_quem_e_sem_barrar_ninguem(dono: PgPool) {
+    use Cargo::Recepcao;
+    let p = palco(dono).await;
+    let casa = &p.b.casas[0];
+    for (atras, como) in [(40, "finalizado"), (20, "faltou"), (400, "faltou")] {
+        let c = p.marcado(&dia(-atras, 14)).await;
+        sqlx::query("update compromissos set situacao = $2 where id = $1::uuid")
+            .bind(c["id"].as_str().unwrap())
+            .bind(como)
+            .execute(&p.b.dono)
+            .await
+            .unwrap();
+    }
+    p.marcado(&dia(3, 14)).await;
+    let rota = format!("/agenda/quem/{}", casa.paciente);
+    let (st, r) = p.b.pede(0, Recepcao, "GET", &rota, None).await;
+    assert_eq!(st, StatusCode::OK, "{r}");
+    assert_eq!((&r["faltas_ano"], &r["ultima_visita"]), (&json!(1), &json!(dia(-40, 14)[..10])));
+    assert_eq!(r["proximos"].as_array().unwrap().len(), 1);
+    assert_eq!(p.b.pede(1, Recepcao, "GET", &rota, None).await.0, StatusCode::NOT_FOUND);
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn mostra_onde_a_agenda_vaza(dono: PgPool) {
+    use Cargo::{Enfermagem, Gerencia, Recepcao};
+    let p = palco(dono).await;
+    let casa = &p.b.casas[0];
+    sqlx::query("insert into expedientes (clinica_id, id, profissional_id, dia, de_min, ate_min) select $1, gen_random_uuid(), $2, d, 600, 720 from generate_series(0, 6) d")
+        .bind(casa.id).bind(casa.profissional).execute(&p.b.dono).await.unwrap();
+    sqlx::query("update tipos_atendimento set preco = 20000 where id = $1")
+        .bind(p.tipos[0])
+        .execute(&p.b.dono)
+        .await
+        .unwrap();
+    // Há dois dias, das 10h às 12h: veio às 10h, faltou às 11h. Na véspera, desmarcou às 10h em cima da hora.
+    for (atras, h, como) in [(2, 13, "finalizado"), (2, 14, "faltou"), (3, 13, "cancelado")] {
+        let c = p.marcado(&dia(-atras, h)).await;
+        sqlx::query("update compromissos set situacao = $2, cancelado_em = case when $2 = 'cancelado' then inicio - interval '2 hours' end where id = $1::uuid")
+            .bind(c["id"].as_str().unwrap()).bind(como).execute(&p.b.dono).await.unwrap();
+    }
+    sqlx::query(
+        "update compromissos set cancelado_em = inicio - interval '2 hours' where situacao = 'cancelado'",
+    )
+    .execute(&p.b.dono)
+    .await
+    .unwrap();
+    let rota = format!(
+        "/agenda/vazamento?de={}&ate={}&profissional_id={}",
+        &dia(-3, 0)[..10],
+        &dia(-2, 0)[..10],
+        casa.profissional
+    );
+    let (st, r) = p.b.pede(0, Gerencia, "GET", &rota, None).await;
+    assert_eq!(st, StatusCode::OK, "{r}");
+    let soma = |campo: &str| -> i64 {
+        r["celulas"].as_array().unwrap().iter().map(|c| c["conta"][campo].as_i64().unwrap()).sum()
+    };
+    assert_eq!(
+        (soma("aberto_min"), soma("usado_min"), soma("falta_min"), soma("desmarcou_min"), soma("vazio_min")),
+        (240, 30, 30, 30, 150),
+        "{r}"
+    );
+    // Trinta minutos renderam 200 reais: a hora vale 400.
+    assert_eq!(r["hora_vale"], 40000);
+    let vazio: i64 =
+        r["celulas"].as_array().unwrap().iter().map(|c| c["valor"]["vazio"].as_i64().unwrap()).sum();
+    assert_eq!(vazio, 100_000);
+    // Quem não vê dinheiro vê os minutos, sem um real.
+    let (st, r) = p.b.pede(0, Recepcao, "GET", &rota, None).await;
+    assert_eq!((st, &r["hora_vale"]), (StatusCode::OK, &Value::Null));
+    assert!(!r.to_string().contains("valor"), "{r}");
+    assert_eq!(p.b.pede(0, Enfermagem, "GET", &rota, None).await.0, StatusCode::FORBIDDEN);
+    let (_, r) = p.b.pede(1, Gerencia, "GET", &rota, None).await;
+    assert_eq!(r["celulas"].as_array().unwrap().len(), 0, "a outra clínica não vê nada desta");
+}

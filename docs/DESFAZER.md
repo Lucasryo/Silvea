@@ -59,6 +59,11 @@ O que cada ação da Silvea faz quando a pessoa volta atrás. A especificação 
 | Tirar bloqueio | `bloqueio.tirou_o_bloqueio` | Leve | O bloqueio volta | | Alguém foi marcado ali: remarque antes |
 | Entrar na espera | `espera.entrou_na_espera` | Leve | Sai da lista | | |
 | Sair da espera | `espera.saiu_da_espera` | Leve | Volta ao mesmo lugar da lista | | |
+| Mudar quando a pessoa da espera pode vir | `espera.mudou_a_espera` | Leve | Os dias, o período, o aviso e o recado de antes | | |
+| Pedir a confirmação | `confirmacao.pediu` | Leve | O pedido sai da conta, e a pessoa volta para quem falta pedir | Mensagem que já saiu | |
+| Pegar, passar ou fechar uma vaga | `vaga.pegou`, `vaga.soltou`, `vaga.fechou` | Leve | A vaga volta para a lista, com quem cuidava dela | | |
+| Chamar alguém para a vaga | `vaga.chamou` | Leve | A pessoa sai dos chamados | Quem já foi avisado continua sabendo | |
+| Resposta de quem foi chamado | `vaga.respondeu` | Leve | A pessoa volta a esperar resposta | | |
 | Cadastrar paciente | `paciente.criou` | Motivo | O cadastro sai da lista | | Já tem história: corrija os dados |
 | Mudar cadastro | `paciente.mudou` | Leve | Os dados de antes | | |
 | Cadastrar animal | `paciente.criou_animal` | Motivo | O animal sai da lista, e o tutor que nasceu junto também | | Já tem história: corrija os dados |

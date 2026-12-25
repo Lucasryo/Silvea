@@ -51,6 +51,7 @@ pub const NOMES: &[(&str, &str, bool)] = &[
     ("obitos", "Óbito", true),
     ("opinioes", "Opiniões", false),
     ("orcamentos", "Orçamentos", false),
+    ("pedidos_confirmacao", "Pedidos de confirmação", false),
     ("pes_achados", "Achados no pé", true),
     ("planos_alimentares", "Planos alimentares", true),
     ("prevencoes", "Prevenções", true),
@@ -64,6 +65,7 @@ pub const NOMES: &[(&str, &str, bool)] = &[
     ("tarefas", "Tarefas", false),
     ("tratamentos", "Tratamentos por sessão", true),
     ("vacinas", "Vacinas", true),
+    ("vaga_chamados", "Chamados para vaga", false),
     ("vig_usos", "Pacotes esterilizados usados", true),
 ];
 

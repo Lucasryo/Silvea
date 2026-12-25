@@ -1,20 +1,24 @@
 //! Agenda, pacientes, lista de espera e aviso ao vivo.
 
+mod abertas;
 mod bloqueios;
 mod catalogo;
 mod compromissos;
+mod confirmacoes;
 mod desfazer;
 mod espera;
 mod grade;
 mod movimentos;
 mod pacientes;
 mod papel;
+mod quem;
 mod retornos;
 mod series;
 mod situacao;
 mod tipos;
 mod troca;
 pub mod vagas;
+mod vazamento;
 mod vivo;
 
 use std::sync::Arc;
@@ -41,6 +45,14 @@ pub fn rotas() -> Router<App> {
         .route("/agenda/compromissos/{id}", patch(compromissos::move_).get(compromissos::um))
         .route("/agenda/compromissos/{id}/situacao", post(compromissos::situacao))
         .route("/agenda/compromissos/{id}/retorno", post(retornos::pede))
+        .route("/agenda/compromissos/{id}/pedido", post(confirmacoes::pede))
+        .route("/agenda/confirmacoes", get(confirmacoes::lista))
+        .route("/agenda/quem/{paciente_id}", get(quem::quem))
+        .route("/agenda/abertas", get(abertas::lista))
+        .route("/agenda/abertas/{id}", post(abertas::cuida))
+        .route("/agenda/abertas/{id}/chamados", post(abertas::chama))
+        .route("/agenda/chamados/{id}", patch(abertas::responde))
+        .route("/agenda/vazamento", get(vazamento::mapa))
         .route("/agenda/trocar", post(troca::troca))
         .route("/agenda/encaixe", get(troca::encaixe))
         .route("/agenda/retornos", get(retornos::lista))
@@ -54,7 +66,7 @@ pub fn rotas() -> Router<App> {
         .route("/agenda/tipos/{id}", put(catalogo::tipo))
         .route("/agenda/motivos/{id}", put(catalogo::motivo))
         .route("/agenda/espera", get(espera::lista).post(espera::entra))
-        .route("/agenda/espera/{id}", delete(espera::sai))
+        .route("/agenda/espera/{id}", delete(espera::sai).patch(espera::muda))
         .route("/agenda/bloqueios", post(bloqueios::cria))
         .route("/agenda/bloqueios/{id}", delete(bloqueios::tira))
         .layer(Extension(Arc::new(grade::Memoria::default())))

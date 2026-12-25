@@ -65,6 +65,15 @@ const ACOES: &[Acao] = &[
     Acao::nova("bloqueio", "bloqueou", "Bloqueio", Leve, EDITA),
     Acao::nova("bloqueio", "tirou_o_bloqueio", "Bloqueio tirado", Leve, EDITA),
     Acao::nova("espera", "entrou_na_espera", "Entrada na lista de espera", Leve, EDITA),
+    Acao::nova("espera", "mudou_a_espera", "Preferência da espera mudada", Leve, EDITA),
+    Acao::nova("confirmacao", "pediu", "Pedido de confirmação", Leve, FILA)
+        .fica(&["Se a mensagem já saiu, a pessoa já leu."]),
+    Acao::nova("vaga", "pegou", "Vaga com dono", Leve, EDITA),
+    Acao::nova("vaga", "soltou", "Vaga sem dono", Leve, EDITA),
+    Acao::nova("vaga", "fechou", "Vaga fechada", Leve, EDITA),
+    Acao::nova("vaga", "chamou", "Chamado para a vaga", Leve, EDITA)
+        .fica(&["Quem já foi avisado continua sabendo da vaga."]),
+    Acao::nova("vaga", "respondeu", "Resposta do chamado", Leve, EDITA),
     Acao::nova("espera", "saiu_da_espera", "Saída da lista de espera", Leve, EDITA),
     Acao::nova("paciente", "criou", "Paciente cadastrado", Motivo, &[EditarPaciente]),
     Acao::nova("paciente", "mudou", "Cadastro do paciente", Leve, &[EditarPaciente]),
@@ -116,6 +125,7 @@ const TABELAS: &[Tabela] = &[
             ("atraso_min", "o aviso de atraso", Tipo::Texto),
             ("retorno_em", "o prazo de retorno", Tipo::Dia),
             ("retorno_dispensado", "a dispensa do retorno", Tipo::Texto),
+            ("cancelado_em", "a hora em que desmarcou", Tipo::Calado),
         ],
     )
     .frase(do_horario)
@@ -142,9 +152,17 @@ const TABELAS: &[Tabela] = &[
                 Tipo::Palavra(&[("esperando", "esperando"), ("marcado", "já marcou"), ("desistiu", "saiu")]),
             ),
             ("compromisso_id", "", Tipo::Calado),
+            ("profissional_id", "com quem", Tipo::Nome),
+            ("preferencia", "o recado", Tipo::Texto),
+            ("dias", "os dias", Tipo::Calado),
+            ("periodos", "o período", Tipo::Calado),
+            ("aviso_min", "o aviso", Tipo::Calado),
         ],
     )
     .frase(da_espera),
+    Tabela::nova("pedidos_confirmacao", "o pedido de confirmação", &[]).frase(do_pedido),
+    Tabela::nova("vagas_abertas", "a vaga", &[]).frase(da_vaga),
+    Tabela::nova("vaga_chamados", "o chamado", &[]).frase(do_chamado),
     Tabela::nova(
         "pacientes",
         "o cadastro",
@@ -185,7 +203,15 @@ const TABELAS: &[Tabela] = &[
         &[("duracao_min", "os minutos", Tipo::Texto), ("preco", "o preço", Tipo::Reais)],
     )
     .frase(de_quem_atende),
-    Tabela::nova("profissionais", "o profissional", &[NOME, ("area", "a área", Tipo::Texto)]),
+    Tabela::nova(
+        "profissionais",
+        "o profissional",
+        &[
+            NOME,
+            ("area", "a área", Tipo::Texto),
+            ("encaixes_dia", "o limite de encaixes por dia", Tipo::Texto),
+        ],
+    ),
     Tabela::nova("expedientes", "o expediente", &[]),
 ];
 
@@ -258,8 +284,35 @@ fn da_espera(l: &Linha, n: &Nomes) -> Option<String> {
     if l.nasceu {
         return Some(format!("{quem} sai da lista de espera."));
     }
-    (l.mudou("situacao") && l.antes.get("situacao")?.as_str()? == "esperando")
-        .then(|| format!("{quem} volta para a lista de espera, no mesmo lugar."))
+    if l.mudou("situacao") {
+        return (l.antes.get("situacao")?.as_str()? == "esperando")
+            .then(|| format!("{quem} volta para a lista de espera, no mesmo lugar."));
+    }
+    Some(format!("A preferência de {quem} na espera volta a ser a de antes."))
+}
+
+fn do_pedido(l: &Linha, n: &Nomes) -> Option<String> {
+    let quem = n.nome(l.v("paciente_id")).unwrap_or("esta pessoa");
+    Some(format!(
+        "O pedido de confirmação a {quem} sai da conta, e ela volta para a fila de quem falta pedir."
+    ))
+}
+
+fn da_vaga(l: &Linha, n: &Nomes) -> Option<String> {
+    let quando = n.hora(l.atual.as_ref()?.get("inicio"))?;
+    if l.mudou("situacao") {
+        return Some(format!("A vaga de {quando} volta para a lista."));
+    }
+    l.mudou("dono").then(|| format!("A vaga de {quando} volta para quem cuidava dela antes."))
+}
+
+fn do_chamado(l: &Linha, n: &Nomes) -> Option<String> {
+    let quem = n.nome(l.v("paciente_id")).or_else(|| n.nome(l.atual.as_ref()?.get("paciente_id")))?;
+    Some(if l.nasceu {
+        format!("{quem} sai da lista de chamados desta vaga.")
+    } else {
+        format!("{quem} volta a esperar resposta.")
+    })
 }
 
 fn do_paciente(l: &Linha, _: &Nomes) -> Option<String> {
@@ -323,6 +376,11 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("PUT", "/agenda/tipos/{id}", Passo(&["tipo.criou", "tipo.mudou"])),
     ("PUT", "/agenda/motivos/{id}", Passo(&["motivo.criou", "motivo.mudou"])),
     ("POST", "/agenda/espera", Passo(&["espera.entrou_na_espera"])),
+    ("PATCH", "/agenda/espera/{id}", Passo(&["espera.mudou_a_espera"])),
+    ("POST", "/agenda/compromissos/{id}/pedido", Passo(&["confirmacao.pediu"])),
+    ("POST", "/agenda/abertas/{id}", Passo(&["vaga.pegou", "vaga.soltou", "vaga.fechou"])),
+    ("POST", "/agenda/abertas/{id}/chamados", Passo(&["vaga.chamou"])),
+    ("PATCH", "/agenda/chamados/{id}", Passo(&["vaga.respondeu"])),
     ("DELETE", "/agenda/espera/{id}", Passo(&["espera.saiu_da_espera"])),
     ("POST", "/agenda/bloqueios", Passo(&["bloqueio.bloqueou"])),
     ("DELETE", "/agenda/bloqueios/{id}", Passo(&["bloqueio.tirou_o_bloqueio"])),

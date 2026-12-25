@@ -19,8 +19,8 @@ use crate::{
     grade::Memoria,
     situacao::{self, Situacao},
     tipos::{
-        Compromisso, Hora, Mudanca, colunas, confere_periodo, le_compromisso, registra_e_avisa, texto,
-        traduz, veio,
+        Compromisso, Hora, Mudanca, colunas, confere_periodo, le_compromisso, libera_teto, registra_e_avisa,
+        texto, traduz, veio,
     },
 };
 
@@ -44,6 +44,9 @@ pub struct Marcar {
     /// A pessoa acabou de dizer sim: entra confirmado, sem ligação depois.
     #[serde(default)]
     confirmado: bool,
+    /// A gerência passa do limite de encaixes do dia.
+    #[serde(default)]
+    acima_do_teto: bool,
 }
 
 pub fn confere_duracao(d: Option<i32>) -> Resposta<()> {
@@ -96,6 +99,7 @@ async fn insere(app: &App, s: &Sessao, m: Marcar) -> Resposta<Compromisso> {
     let id = m.id.unwrap_or_else(novo_id);
     let nota = texto(m.nota, 500, "Nota")?;
     let mut tx = app.tx(s).await?;
+    libera_teto(&mut tx, s, m.acima_do_teto).await?;
     let novo = sqlx::query_as::<_, Compromisso>(concat!(
         "with c as (insert into compromissos (clinica_id, id, paciente_id, profissional_id, sala_id, tipo_id, \
                                               inicio, fim, encaixe, nota, criado_por, convenio_id, equipamento_id, situacao) \
@@ -223,6 +227,8 @@ pub struct Mover {
     #[serde(default, deserialize_with = "veio")]
     #[allow(clippy::option_option)]
     nota: Option<Option<String>>,
+    #[serde(default)]
+    acima_do_teto: bool,
 }
 
 pub async fn move_(
@@ -247,6 +253,7 @@ pub async fn move_(
         || m.encaixe.is_some();
     let muda_como = m.tipo_id.is_some() || m.convenio_id.is_some();
     let mut tx = app.tx(&s).await?;
+    libera_teto(&mut tx, &s, m.acima_do_teto).await?;
     let c = sqlx::query_as::<_, Compromisso>(concat!(
         "with c as (update compromissos a set \
              inicio = coalesce($3, a.inicio), \
