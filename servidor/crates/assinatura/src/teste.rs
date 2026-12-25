@@ -28,6 +28,10 @@ pub struct Cadeia {
     pub de_fora: Vec<u8>,
     /// Chave de curva elíptica.
     pub curva: Vec<u8>,
+    /// Da autoridade certa, mas o certificado não é de quem assina: só cifra, é autoridade, ou exige o que não conhecemos.
+    pub nao_assinam: Vec<Vec<u8>>,
+    /// Com o nome certo e a cadeia errada: autoridade falsa, vencida, ou uma pessoa fazendo papel de autoridade.
+    pub mal_emitidos: Vec<Vec<u8>>,
 }
 
 fn openssl(pasta: &PathBuf, args: &str) {
@@ -61,6 +65,16 @@ subjectAltName = @nome_pessoa
 otherName.1 = 2.16.76.1.3.1;OCT:1203196811144477735000000000000000000000000000
 otherName.2 = 2.16.76.1.3.6;OCT:000000000000
 email.1 = pessoa@exemplo.invalid
+[so_cifra]
+basicConstraints = CA:false
+keyUsage = critical, keyEncipherment
+[ca_que_assina]
+basicConstraints = critical, CA:true
+keyUsage = critical, digitalSignature, keyCertSign
+[estranha]
+basicConstraints = CA:false
+keyUsage = critical, digitalSignature
+1.2.3.4.5 = critical, DER:0500
 [empresa]
 basicConstraints = CA:false
 keyUsage = critical, digitalSignature, nonRepudiation, keyEncipherment
@@ -115,6 +129,17 @@ fn faz() -> Cadeia {
     assina("fora1", rsa, marina, "pessoa", "fora", "-days 365");
     // O `openssl x509` desta versão não assina para trás: dias negativos dão um certificado já vencido.
     assina("vencido", rsa, marina, "pessoa", "ac", "-days -1");
+    // Daqui para baixo a chave é a da pessoa: criar outra custa tempo e não muda o que se confere.
+    let ja = "-key pessoa.key";
+    for ext in ["so_cifra", "ca_que_assina", "estranha"] {
+        assina(ext, ja, marina, ext, "ac", "-days 365");
+    }
+    let ac = "/C=BR/O=Teste/CN=AC Inventada para Teste";
+    assina("ac_falsa", ja, ac, "ca", "fora", "-days 3000");
+    assina("ac_vencida", ja, "/C=BR/O=Teste/CN=AC Vencida para Teste", "ca", "raiz", "-days -1");
+    for pai in ["ac_falsa", "ac_vencida", "pessoa"] {
+        assina(&format!("por_{pai}"), ja, marina, "pessoa", pai, "-days 365");
+    }
     fs::write(
         p.join("cadeia.pem"),
         fs::read_to_string(p.join("ac.pem")).unwrap() + &fs::read_to_string(p.join("raiz.pem")).unwrap(),
@@ -129,6 +154,18 @@ fn faz() -> Cadeia {
         );
         fs::read(p.join(format!("{sai}.pfx"))).unwrap()
     };
+    // Os que vão junto no arquivo, para a recusa ser pela regra e não por faltar um deles.
+    let com = |nome: &str, mais: &str| {
+        let junto = ["ac", "raiz", mais].map(|n| fs::read_to_string(p.join(format!("{n}.pem"))).unwrap());
+        fs::write(p.join("mais.pem"), junto.concat()).unwrap();
+        openssl(
+            p,
+            &format!(
+                "pkcs12 -export -in {nome}.pem -inkey pessoa.key -certfile mais.pem -passout 'pass:{SENHA}' -out {nome}.pfx"
+            ),
+        );
+        fs::read(p.join(format!("{nome}.pfx"))).unwrap()
+    };
     let c = Cadeia {
         raiz_pem: fs::read_to_string(p.join("raiz.pem")).unwrap(),
         pessoa: pfx("pessoa", "pessoa", ""),
@@ -138,6 +175,13 @@ fn faz() -> Cadeia {
         vencido: pfx("vencido", "vencido", ""),
         de_fora: pfx("fora1", "fora1", ""),
         curva: pfx("curva", "curva", ""),
+        nao_assinam: ["so_cifra", "ca_que_assina", "estranha"].map(|n| pfx(n, n, "")).into(),
+        // A falsa não vai junto: quem confere acha a certa pelo nome, e a conta não fecha.
+        mal_emitidos: vec![
+            pfx("por_ac_falsa", "por_ac_falsa", ""),
+            com("por_ac_vencida", "ac_vencida"),
+            com("por_pessoa", "pessoa"),
+        ],
     };
     fs::remove_dir_all(&pasta).unwrap();
     c
