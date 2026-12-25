@@ -4,7 +4,7 @@
   import Quando from '../dinheiro/Quando.svelte';
   import { ehErro, le, pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
-  import { reais } from '../nucleo/dinheiro';
+  import { noCampo, reais } from '../nucleo/dinheiro';
   import { sessao } from '../nucleo/sessao.svelte';
   import { diaCheio, diaCurto } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
@@ -108,7 +108,7 @@
         {:else}
           <form class="pilha sobe" onsubmit={(e) => { e.preventDefault(); if (mudouPreco.length && desde) void paga(); }}>
             <p class="apoio">Vazio vale o preço da tabela da clínica. O que foi feito antes do dia escolhido continua com o preço de antes.</p>
-            <ul class="servicos">{#each f.servicos as s (s.procedimento_id)}<li class="preco"><span class="cresce"><b>{s.nome}</b><small>{valeHoje(s)}</small></span>{#if pode}<span class="quanto"><CampoReais escondido rotulo="Quanto {nome} paga por {s.nome}" valor={precos[s.procedimento_id] ?? null} onmuda={(v) => (precos[s.procedimento_id] = v)} /></span>{:else}<b>{reais(s.preco ?? s.tabela)}</b>{/if}</li>{/each}</ul>
+            <ul class="servicos">{#each f.servicos as s (s.procedimento_id)}<li class="preco"><span class="cresce"><b>{s.nome}</b><small>{valeHoje(s)}</small></span>{#if pode}<span class="quanto"><CampoReais escondido vazio={noCampo(s.tabela)} rotulo="Quanto {nome} paga por {s.nome}" valor={precos[s.procedimento_id] ?? null} onmuda={(v) => (precos[s.procedimento_id] = v)} /></span>{:else}<b>{reais(s.preco ?? s.tabela)}</b>{/if}</li>{/each}</ul>
             {#if pode && mudouPreco.length}<div class="sobe pilha"><Quando nome="Vale a partir de" opcoes={[{ v: sessao.hoje, t: 'Hoje' }, { v: `${sessao.hoje.slice(0, 7)}-01`, t: 'Começo do mês' }]} valor={desde} onmuda={(d) => (desde = d)} />
               <button class="bt tinta todo" disabled={indo || !desde}>Guardar {plural(mudouPreco.length, 'preço', 'preços')}</button></div>{/if}
           </form>
@@ -168,7 +168,7 @@
     accent-color: var(--cor);
   }
   .servicos {
-    max-height: min(52vh, 520px);
+    max-height: max(280px, calc(100dvh - 340px));
     margin-inline: -18px;
     padding-inline: 18px;
     overflow: auto;

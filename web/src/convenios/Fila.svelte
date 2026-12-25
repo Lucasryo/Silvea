@@ -46,7 +46,7 @@
               <td class="um"><button class="nome" onclick={(e) => (pop = { g, de: origemDe(e) })}>{g.paciente.nome}<span>{g.servico}</span></button></td>
               {#if !de}<td class="larga apagado">{g.convenio.nome}</td>{/if}
               <td class="larga apagado">{motivo(g.motivo)}{#if g.vezes > 1}<em title="Quantas vezes em um ano, com este convênio">{plural(g.vezes, 'vez', 'vezes')}</em>{/if}</td>
-              <td class={['tres', d.tom || 'apagado']}><span class="so-estreita">{motivo(g.motivo)}. </span>{d.t}</td>
+              <td class={['tres', d.tom || 'apagado']}><span class="so-estreita">{motivo(g.motivo)}{g.vezes > 1 ? `, ${plural(g.vezes, 'vez', 'vezes')}` : ''}.{' '}</span>{d.t}</td>
               <td class="dois num">{reais(g.valor)}</td>
               <td class="acao">{#if ACAO[g.situacao]}<button class="bt" aria-label="{ACAO[g.situacao]}: {g.paciente.nome}" onclick={(e) => (pop = { g, de: origemDe(e) })}>{ACAO[g.situacao]}</button>{/if}</td>
             </tr>

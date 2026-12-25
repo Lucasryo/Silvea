@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import EscolheMes from '../dinheiro/EscolheMes.svelte';
   import { Fonte, tudo, vigia } from '../dinheiro/fonte.svelte';
   import { mesDe } from '../dinheiro/mes';
@@ -68,6 +68,13 @@
     mes = m;
     busca();
   }
+  let lista = $state<HTMLElement>();
+  /** A lista abre embaixo do mapa. Se ficou fora da tela, como no celular, a página desce até ela. */
+  async function abre(v: { id: Id; p: Parada }): Promise<void> {
+    vez = v;
+    await tick();
+    if (lista && lista.getBoundingClientRect().top > innerHeight - 200) lista.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }
   /** Setas andam pelas paradas e pelos convênios, como num mapa de linhas. */
   function anda(e: KeyboardEvent): void {
     const b = (e.target as Element).closest<HTMLElement>('[data-parada]');
@@ -103,7 +110,7 @@
   {#if mes}<EscolheMes {mes} max={este} onmuda={vaiMes} />{/if}
 </Faixa>
 
-<div class="pagina">
+<div class="pagina pilha">
   {#if aba === 'negados'}<Fila f={g} {todas} ontodas={(t) => { todas = t; void g.busca(); }} onmudou={busca} />
   {:else if c && !linhas.length}
     <Vazio titulo="Nenhum convênio ainda" texto="Cadastre os convênios que a clínica atende. Daí em diante, cada atendimento que acaba entra sozinho na conta de quem paga."><button class="bt tinta" onclick={() => rota.vai('/servicos/convenios')}>Cadastrar convênio</button></Vazio>
@@ -112,12 +119,12 @@
     <p class="soma"><span><b>{reais(soma[0]!)}</b> por enviar</span><span><b>{reais(soma[1]!)}</b> por receber</span>{#if soma[2]}<span><b>{reais(soma[2])}</b> negados</span>{/if}</p>
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class={['mapa', { indo: f.dado!.mes !== mes }]} onkeydown={anda}>
-      {#each linhas as x, i (x.id)}<Trilho l={x} {maior} {i} vez={aberta?.id === x.id ? aberta.p : null} onparada={(p) => (vez = { id: x.id, p })} onficha={(de) => (ficha = { l: x, de })} />{/each}
+      {#each linhas as x, i (x.id)}<Trilho l={x} {maior} {i} vez={aberta?.id === x.id ? aberta.p : null} onparada={(p) => abre({ id: x.id, p })} onficha={(de) => (ficha = { l: x, de })} />{/each}
     </div>
-    {#if l && aberta}
+    {#if l && aberta}<section class="lista" bind:this={lista}>
       {#if aberta.p === 'negado'}<Fila f={g} de={l.id} nome={l.nome} {todas} ontodas={(t) => { todas = t; void g.busca(); }} onmudou={busca} />
       {:else}{#key `${aberta.id}${aberta.p}`}<Contas {l} parada={aberta.p} mes={f.dado!.mes} onmudou={busca} />{/key}{/if}
-    {/if}
+    </section>{/if}
   {:else if f.erro}<Vazio titulo="Não deu para buscar" texto={f.erro}><button class="bt tinta" onclick={busca}>Tentar de novo</button></Vazio>
   {:else}<Osso n={3} alto={120} />{/if}
 </div>
@@ -125,6 +132,9 @@
 {#if ficha}{const x = $derived(ficha)}{#await import('../convenios/PopFicha.svelte') then { default: PopFicha }}<PopFicha id={x.l.id} nome={x.l.nome} de={x.de} onfecha={() => (ficha = null)} onmudou={busca} />{/await}{/if}
 
 <style>
+  .lista {
+    scroll-margin-top: 70px;
+  }
   .mapa {
     border: 1px solid var(--linha);
     border-radius: var(--r-g);

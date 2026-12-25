@@ -90,7 +90,7 @@
               <td class="larga apagado">{diaCurto(c.dia)}</td>
               <td class="larga apagado">{c.profissional}</td>
               <td class="larga apagado">{c.senha ?? ''}</td>
-              <td class={['tres', d.tom || 'apagado']}><span class="so-estreita">{diaCurto(c.dia)}, </span>{d.t}</td>
+              <td class={['tres', d.tom || 'apagado']}><span class="so-estreita">{diaCurto(c.dia)}.{' '}</span>{d.t}</td>
               <td class="dois num">{reais(c.valor)}</td>
             </tr>
           {/each}

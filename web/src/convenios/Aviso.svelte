@@ -1,5 +1,6 @@
 <script lang="ts">
   import { le } from '../nucleo/api';
+  import { liga } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import type { Dia, Id } from '../nucleo/tipos';
   import { faltas, sessoes } from './regra';
@@ -34,6 +35,7 @@
     {#if a.nao_cobra}<p>Não paga este tipo de atendimento.</p>
     {:else}
       {#each falta as t (t)}<p class="tem">{t}</p>{/each}
+      {#if compromisso && a.falta.includes('senha') && sessao.pode('LancarAtendimento')}<a href="/orcamentos/autorizacoes" {@attach liga}>Abrir as autorizações</a>{/if}
       {#if resta}<p class={{ ultima }}>{resta}</p>{/if}
       {#if a.senha && !falta.length}<p>Senha {a.senha}</p>{/if}
       {#if a.papel}<p>Vai junto: {a.papel.toLowerCase()}</p>{/if}
@@ -60,6 +62,15 @@
   .tem {
     color: var(--atencao);
     font-weight: 550;
+  }
+  .aviso a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--alvo);
+    color: var(--tinta);
+    font-weight: 550;
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
   .ultima {
     color: var(--tinta);

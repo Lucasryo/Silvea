@@ -3,6 +3,7 @@
   import type { Convenio } from '../dinheiro/tipos';
   import { pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
+  import { liga } from '../nucleo/rota.svelte';
   import { plural } from '../nucleo/texto';
   import type { Id, Procedimento } from '../nucleo/tipos';
   import { pergunta } from './regra';
@@ -46,7 +47,7 @@
     <section class="solta sobe" aria-label="Visitas que ninguém cobrou">
       <header><p>{pergunta(s)}</p>{#if soltas.length > 1}<span class="miudo">1 de {soltas.length}</span>{/if}</header>
       <div class="pede">
-        {#if !s.convenio_id && convenios.length}<Chips nome="Quem paga?" opcoes={convenios.map((c) => ({ v: c.id, t: c.nome }))} valor={quem} onmuda={(v) => (quem = v)} />{/if}
+        {#if !s.convenio_id && convenios.length}<Chips nome="Quem paga?" opcoes={convenios.map((c) => ({ v: c.id, t: c.nome }))} valor={quem} onmuda={(v) => (quem = v)} /><a class="bt solto" href="/servicos/convenios" {@attach liga}>Outro convênio</a>{/if}
         <label class="campo qual"><span>Por qual serviço?</span><select class="entrada" bind:value={qual}><option value="" disabled>Escolha</option>{#each servicos as p (p.id)}<option value={p.id}>{p.nome}</option>{/each}</select></label>
         <div class="linha botoes">
           <button class="bt tinta" disabled={!quem || !qual || indo} onclick={() => responde(false)}>Levar para a conta</button>
@@ -65,7 +66,6 @@
     gap: 14px;
     padding: 16px 20px;
     border: 1px solid var(--linha);
-    border-left: 3px solid var(--cor);
     border-radius: var(--r-g);
   }
   header {
@@ -86,6 +86,11 @@
   }
   .qual {
     flex: 0 1 240px;
+  }
+  .qual .entrada {
+    height: var(--alvo);
+    min-height: 0;
+    padding-block: 0;
   }
   .botoes {
     flex-wrap: wrap;

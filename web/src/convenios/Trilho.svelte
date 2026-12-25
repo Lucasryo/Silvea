@@ -27,7 +27,7 @@
           {#if p === 'negado'}<svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 8 C6 8 0 36 10 36 L80 36 C96 36 90 8 100 8" /></svg>{/if}
           <i class="ponto"></i>
           <span class="rot">{NOME[p]}{#if x?.n}<em>{x.n}</em>{/if}</span>
-          <b class="val">{x?.valor || x?.n ? reais(x.valor) : '\u2013'}</b>
+          <b class="val">{x?.valor || x?.n ? reais(x.valor) : 'Nada'}</b>
           {#if d.t}<span class="diz">{d.t}</span>{/if}
         </button>
       {/if}
