@@ -141,6 +141,8 @@
                 {#each ops as o, j (o.v)}{const sim = $derived(s.t[c.id] === String(o.v))}<button type="button" role="radio" tabindex="-1" aria-checked={sim} class={{ antes: a && String(a.v) === String(o.v) }} onclick={() => s.poe(c.id, sim ? '' : String(o.v))}>{#if c.tipo === 'escolha'}{const n = $derived(tecla1(o.v, j))}{#if n}<kbd>{n}</kbd>{/if}{/if}{o.t}</button>{/each}
               </div>
             </div>
+          {:else if c.tipo === 'dia'}
+            <label class="larga"><span class="nome">{c.nome}{#if c.ajuda}<small>{c.ajuda}</small>{/if}</span><input class="entrada" type="date" data-cel={c.id} data-foco={primeira || undefined} value={s.t[c.id] ?? ''} oninput={(e) => s.poe(c.id, e.currentTarget.value)} onkeydown={(e) => e.key === 'Enter' && tecla(e, cels[0]!)} /></label>
           {:else if c.tipo === 'texto'}
             <label class="larga"><span class="nome">{c.nome}</span><textarea class="entrada" rows="2" maxlength={c.max ?? 1000} data-cel={c.id} value={s.t[c.id] ?? ''} oninput={(e) => s.poe(c.id, e.currentTarget.value)} onkeydown={(e) => tecla(e, cels[0]!)}></textarea></label>
           {:else}

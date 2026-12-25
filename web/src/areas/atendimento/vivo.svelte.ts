@@ -4,6 +4,7 @@ import { diaFalado, partes as emPartes } from '../../nucleo/tempo';
 import { plural } from '../../nucleo/texto';
 import type { ArcadaApi, Atendimento } from '../../nucleo/tipos';
 import type { Programa } from '../casa/regra';
+import type { Contas } from '../calculos/estado.svelte';
 import { fichasDaClinica } from '../ficha/estado.svelte';
 import { escreve } from '../numero';
 import type { PlanoCurto } from '../nutricao/tipos';
@@ -41,6 +42,8 @@ export class Vivo {
   comodos = $state.raw<NoMapa[] | null>(null);
   mapa = $state.raw<MapaGuardado | null>(null);
   receitas = $state.raw<Atendimento['receitas']>([]);
+  /** Só baixa na clínica que tem as contas. */
+  contas = $state.raw<Contas | null>(null);
   readonly paciente: string;
   readonly atendimento: string;
   readonly partes: Parte[];
@@ -72,6 +75,10 @@ export class Vivo {
     else if (id === 'cirurgia') this.cir = await this.#itens<Cirurgia>('cirurgias');
     else if (id === 'fotos') this.fotos = await this.#itens<Serie>('fotos/series');
     else if (id === 'imagens') this.imagens = await le<DoPaciente>(`/pacientes/${this.paciente}/imagens`);
+    else if (id === 'calculos') {
+      const { Contas } = await import('../calculos/estado.svelte');
+      await (this.contas ??= new Contas(this.paciente)).le();
+    }
     else if (id === 'pes') this.pes = await this.#itens<Achado>('pes');
     else if (id === 'garganta') this.garganta = await le(`/pacientes/${this.paciente}/mapas/garganta`);
     else if (id === 'comodos') this.comodos = await this.#itens<NoMapa>('mapas/casa');
@@ -165,6 +172,7 @@ export class Vivo {
       const e = this.imagens?.estudos[0], n = this.imagens?.pedidos.length ?? 0;
       return !this.imagens ? '' : e && this.#dia(e.chegou_em) === sessao.hoje ? 'Chegou hoje' : n ? 'Esperando o aparelho' : e ? `${plural(this.imagens.estudos.length, 'exame', 'exames')}, ${quando(e.feito_em)}` : 'Nenhuma ainda';
     }
+    if (p.id === 'calculos') return this.contas?.diz() ?? '';
     if (p.id === 'tempo') return 'Tudo numa linha';
     if (p.id === 'internacao') return !this.box ? '' : this.box.x ? `Em ${this.box.x.box}, ${quando(this.box.x.desde)}` : 'Não está internado';
     if (p.id === 'boca') return !this.boca ? '' : this.boca.plano.length ? plural(this.boca.plano.length, 'dente no plano', 'dentes no plano') : 'Sem plano ainda';

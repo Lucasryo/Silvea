@@ -65,7 +65,7 @@ export function proximaLacuna(t: string, cursor: number, volta = false): Trecho 
   return l.find((x) => x[0] >= cursor && x[1] !== cursor) ?? l[0]!;
 }
 
-export type TipoAchado = 'receita' | 'retorno' | 'corpo' | 'alergia' | 'exame' | 'atestado' | 'encaminha';
+export type TipoAchado = 'receita' | 'retorno' | 'corpo' | 'alergia' | 'exame' | 'atestado' | 'encaminha' | 'conta';
 export interface Achado {
   chave: string;
   tipo: TipoAchado;
@@ -222,7 +222,7 @@ export function faltas(t: string, pendentes: Achado[], rascunhos = 0, folha = 'R
   if (vazia(t)) l.push({ tipo: 'texto', texto: 'Evolução em branco', acao: 'Escrever', impede: true });
   if (n) l.push({ tipo: 'lacuna', texto: n === 1 ? '1 lacuna no texto' : `${n} lacunas no texto`, acao: 'Completar', impede: false });
   if (rascunhos) l.push({ tipo: 'receita', texto: `${folha} sem assinar`, acao: 'Abrir', impede: false });
-  const a = pendentes.filter((x) => x.tipo !== 'corpo');
+  const a = pendentes.filter((x) => x.tipo !== 'corpo' && x.tipo !== 'conta');
   if (a.length) l.push({ tipo: 'achado', texto: a.length === 1 ? emFalta(a[0]!) : `${a.length} pedidos escritos e não preparados`, acao: 'Ver', impede: false });
   return l;
 }

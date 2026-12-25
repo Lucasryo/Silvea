@@ -30,6 +30,7 @@ export const NO_AR = new Set(['agenda', 'prontuario', 'documentos', 'permissoes'
   'mapa_pe',
   'boca_garganta',
   'casa_comodos',
+  'calculos',
   'vigilancia', 'esterilizacao', 'para_casa', 'mapa_relacoes', 'grupos', 'empresas']);
 
 export type Filtro = 'tudo' | 'ligados' | 'teste' | 'desligados' | 'breve' | 'usar';
