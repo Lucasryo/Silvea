@@ -173,6 +173,15 @@ Chaves com alcance e prazo, API aberta (`INTEGRAR.md`), avisos assinados para ou
 
 **A Ponte** é um programa pequeno que fica num computador do consultório e liga ultrassom, raio-x, tomógrafo, endoscópio, ECG e o PACS à Silvea. O paciente do dia aparece no aparelho, e a imagem cai sozinha no prontuário. Só fala para fora, sem abrir porta no roteador. Se a internet cai, as imagens esperam no disco e saem quando ela volta. Pareia com um código de 8 letras, e Testar diz em palavras o que está errado. Ver `docs/PONTE.md`.
 
+## Exames de imagem
+Módulo `imagens`, desligado por padrão, para médica, odonto, veterinária e fisioterapia. Contrato em `docs/API-IMAGENS.md`.
+- **Pedir** é escolher duas palavras na consulta. O nome aparece na lista do aparelho, e a imagem volta para a ficha sem ninguém digitar nada.
+- **Só casa sozinho pelo número do nosso pedido.** O resto espera em Chegou sem dono, com quem parece ser e por quê, e a pessoa liga com um toque. Trocar e soltar têm volta.
+- **Linha do tempo:** cada exame no dia em que foi feito, e embaixo a mesma medida visita a visita. Tocar abre o palco, que nasce da gota naquele ponto.
+- **O visor** roda no navegador: brilho, zoom, giro, inverter, filme na velocidade do aparelho, distância, ângulo, área com média e nota. A visita anterior fica ao lado e anda junto. Sem escala do aparelho ele diz "sem escala", nunca inventa milímetro. A medida entra na evolução como frase, com um toque. É para consulta, não é estação de laudo, e a tela diz isso.
+- **Ligar aparelhos**, dentro de Ligações: o caminho da imagem desenhado, código para a Ponte, aceitar aparelho (preso ao endereço de onde falou), PACS, pasta vigiada e Testar em palavras.
+- **O que devolve:** ninguém redigita nome no aparelho nem procura exame em outro computador, e a comparação com a visita passada leva um toque.
+
 ## Painel da Silvea
 Para quem vende e cuida do sistema, em `painel.<domínio>`, com segundo fator obrigatório. Não enxerga paciente, prontuário nem agenda.
 - **Clínicas:** quem precisa de alguém vem primeiro. A ficha junta uso dos últimos 14 dias, contato, plano, valor combinado, recursos, anotações e tudo o que já foi feito.
