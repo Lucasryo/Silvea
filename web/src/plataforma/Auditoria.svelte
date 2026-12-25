@@ -12,7 +12,7 @@
   import Segmento from '../pecas/Segmento.svelte';
   import Vazio from '../pecas/Vazio.svelte';
   import { comCasa, exporta, filtroDe, lugar, milhar } from './console';
-  import { conta, FUSO } from './dados';
+  import { conta, FUSO, quemFez } from './dados';
 
   /**
    * Tudo o que a equipe fez, numa corrente: cada linha leva o resumo da anterior, e mexer em uma quebra dali em
@@ -104,7 +104,7 @@
   {:else if !v.length}<Vazio titulo={filtrado ? 'Nada com esse filtro' : 'Nada feito ainda'} texto={filtrado ? '' : 'Criar, suspender, trocar plano e entrar no painel aparecem aqui.'}>{#if filtrado}<button class="bt" onclick={() => (location.hash = 'auditoria')}>Ver tudo</button>{/if}</Vazio>
   {:else}<ol class={['corrente', { conferindo, certa: conferiu?.quebrou === null }]}>{#each v as r, i (r.id)}
       {#if i === 0 || dia(r) !== dia(v[i - 1]!)}<li class="dia">{alta(diaFalado(dia(r), hoje))}</li>{/if}
-      <li class={{ sim: aberto === r.id, quebrada: conferiu?.quebrou === r.n }} style:--i={Math.min(i, 24)}><button class="lin" aria-expanded={aberto === r.id} onclick={() => (aberto = aberto === r.id ? null : r.id)}><time>{horaDe(r.quando, FUSO)}</time><i class="elo" aria-hidden="true"></i><span class="cresce"><b>{r.quem ?? 'O servidor'}</b> {comCasa(conta(r, planos), r.clinica?.nome)}</span><small>{r.n}</small></button>
+      <li class={{ sim: aberto === r.id, quebrada: conferiu?.quebrou === r.n }} style:--i={Math.min(i, 24)}><button class="lin" aria-expanded={aberto === r.id} onclick={() => (aberto = aberto === r.id ? null : r.id)}><time>{horaDe(r.quando, FUSO)}</time><i class="elo" aria-hidden="true"></i><span class="cresce"><b>{quemFez(r)}</b> {comCasa(conta(r, planos), r.clinica?.nome)}</span><small>{r.n}</small></button>
         {#if aberto === r.id}<dl class="sobe"><div><dt>Linha</dt><dd>{r.n}, elo {r.elo}</dd></div>{#if r.origem}<div><dt>Rede</dt><dd>{r.origem}</dd></div>{/if}{#if r.aparelho}<div><dt>Aparelho</dt><dd>{r.aparelho}</dd></div>{/if}{#if r.clinica}<div><dt>Clínica</dt><dd><button class="trecho" onclick={() => vai({ clinica_id: r.clinica!.id })}>Ver tudo de {r.clinica.nome}</button></dd></div>{/if}{#if r.detalhe && Object.keys(r.detalhe).length}<div class="cheia"><dt>O que ficou escrito</dt><dd><pre>{JSON.stringify(r.detalhe, null, 2)}</pre></dd></div>{/if}</dl>{/if}
       </li>{/each}</ol>
     {#if cursor}<button class="bt mais" disabled={indo} onclick={() => busca(true)}>Ver mais cedo</button>{/if}{/if}

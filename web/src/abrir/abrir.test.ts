@@ -1,0 +1,30 @@
+import { createHash } from 'node:crypto';
+import { describe, expect, it } from 'vitest';
+import { resolve, serve, sha256 } from './conta';
+import { faltaNaSenha, imagemDe, pinFraco, telefoneBonito } from './dados';
+
+const hex = (v: Uint32Array): string => [...v].map((x) => x.toString(16).padStart(8, '0')).join('');
+
+describe('a conta do aparelho', () => {
+  it('é o mesmo SHA-256 do servidor', () => {
+    for (const t of ['', 'abc', 'ação e café', 'x'.repeat(55), 'x'.repeat(56), 'x'.repeat(200), '0193f1e2-0000-7000-8000-000000000000:48213'])
+      expect(hex(sha256(t))).toBe(createHash('sha256').update(t).digest('hex'));
+  });
+  it('acha o número, e ele só serve para aquela visita', async () => {
+    const n = await resolve('uma visita', 10);
+    expect(serve('uma visita', n, 10)).toBe(true);
+    expect(serve('uma visita', n, 32)).toBe(false);
+  });
+});
+describe('o que se escreve', () => {
+  it('senha, PIN e telefone', () => {
+    expect(faltaNaSenha('curta', 'a@b')).toContain('Mais 5 letras');
+    expect(faltaNaSenha('aaaaaaaaaa', 'a@b')).not.toBe('');
+    expect(faltaNaSenha('café com pão', 'a@b')).toBe('');
+    expect([pinFraco('1234'), pinFraco('0000'), pinFraco('4815'), pinFraco('12')]).toEqual([true, true, false, false]);
+    expect(['1', '119', '1190000', '1130000000', '11900000000'].map(telefoneBonito)).toEqual(['1', '(11) 9', '(11) 9000-0', '(11) 3000-0000', '(11) 90000-0000']);
+  });
+  it('toda profissão tem a sua peça', () => {
+    for (const a of ['medica', 'odonto', 'nutricao', 'veterinaria', 'psicologia', 'fisioterapia', 'fono', 'terapia_ocupacional', 'estetica', 'podologia'] as const) expect(imagemDe(a)).toMatch(/\.webp/);
+  });
+});

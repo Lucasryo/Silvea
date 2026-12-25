@@ -114,6 +114,12 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("PATCH", "/equipe/{id}", Passo(&["usuario.mudou_acesso", "usuario.mudou_nome"])),
     ("POST", "/acessos/encerrar", Sem("A pessoa entra de novo com a senha dela.")),
     ("POST", "/entrar/ligar", Sem(FATOR)),
+    ("POST", "/entrar/chegada", Sem("Entrar não muda nada da clínica.")),
+    (
+        "POST",
+        "/teste/visto",
+        Sem("Só diz à Silvea que o prazo do teste foi visto. Não muda nada da clínica."),
+    ),
     ("POST", "/entrar/codigo", Sem("Entrar não muda nada da clínica.")),
     ("POST", "/eu/fator", Sem(FATOR)),
     ("POST", "/eu/fator/confirmar", Sem(FATOR)),

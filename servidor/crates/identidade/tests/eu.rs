@@ -431,3 +431,23 @@ async fn a_clinica_diz_o_que_perguntar_a_quem_chega(dono: PgPool) {
         assert_eq!(chave("aroeira").await, "nascimento", "a vizinha não muda junto");
     }
 }
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_prazo_do_teste_e_de_quem_cuida_do_sistema(dono: PgPool) {
+    let b = banca(dono).await;
+    sqlx::query(
+        "insert into contratos (clinica_id, plano_id, situacao, passo, responsavel, teste_ate, nasceu_em_teste) \
+         select id, 'essencial', 'implantacao', 1, 'Sofia Lins', (now() at time zone 'America/Sao_Paulo')::date + 3, true from clinicas",
+    )
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    assert_eq!(b.pede(0, Cargo::Recepcao, "GET", "/eu", None).await.1["teste"], Value::Null);
+    assert_eq!(b.pede(0, Cargo::Recepcao, "POST", "/teste/visto", None).await.0, S::FORBIDDEN);
+    let t = b.pede(0, Cargo::Gerencia, "GET", "/eu", None).await.1["teste"].clone();
+    assert_eq!((&t["dias"], &t["perto"], &t["avisada"]), (&json!(3), &json!(true), &json!(false)));
+    assert_eq!(b.pede(0, Cargo::Gerencia, "POST", "/teste/visto", None).await.0, S::NO_CONTENT);
+    assert_eq!(b.pede(0, Cargo::Gerencia, "GET", "/eu", None).await.1["teste"]["avisada"], true);
+    // A vizinha não foi avisada por tabela.
+    assert_eq!(b.pede(1, Cargo::Gerencia, "GET", "/eu", None).await.1["teste"]["avisada"], false);
+}

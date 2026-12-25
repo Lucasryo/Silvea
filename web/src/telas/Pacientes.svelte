@@ -176,10 +176,9 @@
       {#if l.erro}<p class="erro" role="alert">{l.erro} <button class="bt link" onclick={() => l.busca()}>Tentar de novo</button></p>
       {:else if !l.buscou && l.quais !== 'hoje'}<Osso n={10} alto={47} />
       {:else if !vista.length}
-        <Vazio titulo={l.texto.trim() ? `Ninguém com "${l.texto.trim()}"` : 'Nenhuma ficha aqui'} texto={l.texto.trim() ? 'Tente o telefone, o CPF ou só o começo do nome.' : l.quais ? 'Ninguém nesta situação.' : 'A primeira ficha pede só o nome. Quem já tem uma lista traz todas de uma vez.'}>
-          {#if edita && !l.quais}<button class="bt" onclick={nova}>{l.texto.trim() && !/\d/.test(l.texto) ? `Criar a ficha de ${l.texto.trim()}` : 'Criar uma ficha'}</button>{/if}
-          {#if !l.texto.trim() && !l.quais && sessao.pode('ConfigurarModulos')}<button class="bt" onclick={() => rota.vai('/importar')}>Trazer de uma planilha</button>{/if}
-        </Vazio>
+        {#if !l.texto.trim() && !l.quais}{#await import('../pecas/Previa.svelte') then { default: Previa }}<Previa ver="pacientes" titulo="{pal.Uns} começam a entrar aqui" texto="Quem é, quando veio e quando volta, numa linha. A primeira ficha pede só o nome." botao={edita ? 'Criar a primeira ficha' : undefined} onfaz={nova}>{#if sessao.pode('ConfigurarModulos')}<button class="trecho" onclick={() => rota.vai('/importar')}>Já tenho uma planilha</button>{/if}</Previa>{/await}
+        {:else}<Vazio titulo={l.texto.trim() ? `Ninguém com "${l.texto.trim()}"` : 'Nenhuma ficha aqui'} texto={l.texto.trim() ? 'Tente o telefone, o CPF ou só o começo do nome.' : 'Ninguém nesta situação.'}>
+          {#if edita && !l.quais}<button class="bt" onclick={nova}>{!/\d/.test(l.texto) ? `Criar a ficha de ${l.texto.trim()}` : 'Criar uma ficha'}</button>{/if}</Vazio>{/if}
       {:else}
         <Tabela nome={pal.Uns} vez={l.quais}>
           {#snippet alto()}

@@ -178,7 +178,9 @@
 </Faixa>
 
 <div class="pagina">
-  {#if d && s}
+  {#if d && s && !d.itens.length && !passou}
+    {#await import('../pecas/Previa.svelte') then { default: Previa }}<Previa ver="caixa" titulo="O seu mês aparece aqui" texto="Começa na primeira consulta paga, ou no que você lançar. O que ainda vai entrar já fica no lugar." botao={edita ? 'Lançar o primeiro' : undefined} onfaz={(e) => (pop = { q: 'lancar', de: origemDe(e) })} />{/await}
+  {:else if d && s}
     <div class={['corpo', { indo: d.mes !== mes }]}>
       <section class="bandeja" aria-labelledby="t-mes">
         <header><h2 id="t-mes" class="cresce">{manchete}</h2>{#if cobra.length && !passou}<button class="bt atraso" onclick={vaiCobrar}>{reais(cobra.reduce((t, l) => t + l.valor, 0))} em atraso, {plural(cobra.length, 'conta', 'contas')}</button>{/if}<span class="nota"><i class="listra"></i>Previsto, em listras</span></header>

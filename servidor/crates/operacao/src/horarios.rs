@@ -29,13 +29,29 @@ pub struct Feriado {
     nome: String,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, FromRow)]
+pub struct Pausa {
+    de_min: i16,
+    ate_min: i16,
+}
+
 #[derive(Serialize)]
 pub struct Horarios {
     /// Só os dias em que abre.
     dias: Vec<Aberta>,
+    /// A parada do meio do dia de quem atende, a mais comum. Mora no expediente de cada um, não na clínica.
+    pausa: Option<Pausa>,
+    /// Quantos atendem num horário só seu, que não acompanha o da clínica.
+    proprios: i64,
     /// De hoje em diante.
     feriados: Vec<Feriado>,
 }
+
+/// Quem atende exatamente quando a clínica abre, com ou sem parada no meio. São os que acompanham uma mudança.
+const ACOMPANHAM: &str = "select p.id from profissionais p where p.ativo and not exists ( \
+     select 1 from (select e.dia, min(e.de_min) as de, max(e.ate_min) as ate from expedientes e where e.profissional_id = p.id group by e.dia) x \
+       full join horarios_clinica h on h.dia = x.dia \
+       where x.dia is null or h.dia is null or x.de <> h.de_min or x.ate <> h.ate_min)";
 
 async fn tudo(tx: &mut Tx, fuso: &str) -> Resposta<Horarios> {
     let dias = sqlx::query_as("select dia, de_min, ate_min from horarios_clinica order by dia")
@@ -47,7 +63,19 @@ async fn tudo(tx: &mut Tx, fuso: &str) -> Resposta<Horarios> {
     .bind(fuso)
     .fetch_all(&mut **tx)
     .await?;
-    Ok(Horarios { dias, feriados })
+    let pausa = sqlx::query_as(
+        "select de_min, ate_min from (select e.ate_min as de_min, lead(e.de_min) over (partition by e.profissional_id, e.dia order by e.de_min) as ate_min \
+           from expedientes e join profissionais p on p.id = e.profissional_id and p.ativo) x \
+         where ate_min > de_min group by 1, 2 order by count(*) desc, 1, 2 limit 1",
+    )
+    .fetch_optional(&mut **tx)
+    .await?;
+    let proprios = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "select count(*) from profissionais p where p.ativo and p.id not in ({ACOMPANHAM})"
+    )))
+    .fetch_one(&mut **tx)
+    .await?;
+    Ok(Horarios { dias, pausa, proprios, feriados })
 }
 
 pub async fn le(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Horarios>> {
@@ -62,6 +90,36 @@ pub async fn le(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Horarios
 pub struct Semana {
     /// Dia que não vem fica fechado.
     dias: Vec<Aberta>,
+    /// Quando vem, quem atende no horário da clínica passa a atender no novo, com esta parada ou sem nenhuma. Sem ele,
+    /// o expediente de ninguém muda.
+    quem_atende: Option<Acompanha>,
+}
+
+#[derive(Deserialize)]
+pub struct Acompanha {
+    pausa: Option<Pausa>,
+}
+
+/// O expediente novo de quem acompanha a clínica. A parada que não cabe inteira dentro do dia não entra naquele dia.
+async fn acompanha(tx: &mut Tx, clinica: Uuid, quem: &[Uuid], pausa: Option<Pausa>) -> Resposta<()> {
+    sqlx::query("delete from expedientes where profissional_id = any($1)")
+        .bind(quem)
+        .execute(&mut **tx)
+        .await?;
+    sqlx::query(
+        "insert into expedientes (clinica_id, id, profissional_id, dia, de_min, ate_min) \
+         select $1, gen_random_uuid(), p, h.dia, t.de, t.ate from unnest($2::uuid[]) p cross join horarios_clinica h \
+         cross join lateral (select h.de_min < $3 and $4 < h.ate_min as cabe) c \
+         cross join lateral (values (h.de_min, case when c.cabe then $3 else h.ate_min end), (case when c.cabe then $4 end, h.ate_min)) t(de, ate) \
+         where t.de is not null",
+    )
+    .bind(clinica)
+    .bind(quem)
+    .bind(pausa.map(|p| p.de_min))
+    .bind(pausa.map(|p| p.ate_min))
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
 }
 
 pub async fn grava(State(app): State<App>, Quem(s): Quem, Corpo(c): Corpo<Semana>) -> Resposta<StatusCode> {
@@ -74,9 +132,19 @@ pub async fn grava(State(app): State<App>, Quem(s): Quem, Corpo(c): Corpo<Semana
         };
         *v = true;
     }
+    let pausa = c.quem_atende.as_ref().and_then(|a| a.pausa);
+    if pausa.is_some_and(|p| p.de_min < 0 || p.ate_min > 1440 || p.de_min >= p.ate_min) {
+        return Err(Erro::invalido("pausa_invalida", "Confira a hora da pausa: o fim vem depois do começo."));
+    }
     let (dias, (de, ate)): (Vec<i16>, (Vec<i16>, Vec<i16>)) =
         c.dias.iter().map(|d| (d.dia, (d.de_min, d.ate_min))).unzip();
     let mut tx = app.tx(&s).await?;
+    // Antes de mudar: depois, ninguém mais combina com o horário velho.
+    let quem: Vec<Uuid> = if c.quem_atende.is_some() {
+        sqlx::query_scalar(ACOMPANHAM).fetch_all(&mut *tx).await?
+    } else {
+        vec![]
+    };
     sqlx::query(
         "with fora as (delete from horarios_clinica where dia <> all ($2)) \
          insert into horarios_clinica (clinica_id, dia, de_min, ate_min) \
@@ -89,12 +157,15 @@ pub async fn grava(State(app): State<App>, Quem(s): Quem, Corpo(c): Corpo<Semana
     .bind(&ate)
     .execute(&mut *tx)
     .await?;
+    if !quem.is_empty() {
+        acompanha(&mut tx, s.clinica.id, &quem, pausa).await?;
+    }
     let m = Mudanca {
         acao: "mudou_o_horario",
         alvo: "clinica",
         id: s.clinica.id,
         versao: 0,
-        detalhe: json!({ "dias": c.dias }),
+        detalhe: json!({ "dias": c.dias, "pausa": pausa, "acompanham": quem.len() }),
         // O mesmo aviso do bloqueio: a agenda aberta se refaz.
         avisa: Some(("bloqueio", s.clinica.id)),
     };

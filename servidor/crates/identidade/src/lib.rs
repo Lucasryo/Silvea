@@ -9,6 +9,7 @@ mod fator;
 mod modulos;
 mod plano;
 mod senha;
+mod teste;
 
 use axum::{
     Router,
@@ -37,6 +38,8 @@ pub fn rotas() -> Router<App> {
         .route("/auditoria/acoes", get(auditoria::acoes))
         .route("/acessos", get(acessos::lista))
         .route("/acessos/encerrar", post(acessos::encerra))
+        .route("/entrar/chegada", post(entrar::chegada))
+        .route("/teste/visto", post(teste::visto))
         .route("/entrar/ligar", post(entrar::liga))
         .route("/entrar/codigo", post(entrar::codigo))
         .route("/eu/fator", get(fator::meu).post(fator::comeca))

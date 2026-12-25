@@ -9,7 +9,7 @@
   import type { Lista } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
   import Convite from './Convite.svelte';
-  import { conta, FUSO, linkDe, PASSOS, SITUACAO, usou, type Mudanca, type Vai } from './dados';
+  import { conta, FUSO, linkDe, PASSOS, quemFez, SITUACAO, usou, type Mudanca, type Vai } from './dados';
   import { conversa } from './sistema';
 
   /** Quem é, como usa, em que pé está a chegada e o que ficou anotado. Parar mostra antes o que a gerência vai ler. */
@@ -132,7 +132,7 @@
 
   <section><h2>Anotações e o que a Silvea fez</h2>
     {#if posso('clientes', 'cobranca')}<form class="linha nota" onsubmit={(e) => { e.preventDefault(); void anota(); }}><input class="entrada cresce" aria-label="Anotar" placeholder="O que ficou combinado" maxlength="600" bind:value={nota} /><button class="bt" disabled={indo || nota.trim().length < 3}>Anotar</button></form>{/if}
-    {#if passou?.length}<ul class="passou">{#each passou as r (r.id)}<li><time>{alta(diaFalado(partes(r.quando, FUSO).dia, partes(agora, FUSO).dia))}, {horaDe(r.quando, FUSO)}</time><span>{r.quem ?? 'O servidor'} {conta(r, planos)}</span></li>{/each}</ul>{/if}</section>
+    {#if passou?.length}<ul class="passou">{#each passou as r (r.id)}<li><time>{alta(diaFalado(partes(r.quando, FUSO).dia, partes(agora, FUSO).dia))}, {horaDe(r.quando, FUSO)}</time><span>{quemFez(r)} {conta(r, planos)}</span></li>{/each}</ul>{/if}</section>
 </div>
 
 <style>

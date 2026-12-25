@@ -46,6 +46,20 @@ O que cada ação volta está em `DESFAZER.md`. Toda escrita que muda dado da cl
 | `GET /auditoria?cursor&alvo_id&paciente_id&usuario_id&acao` [VerAuditoria] | `{itens: [{id, quando, usuario: {id, nome} ou null, acao, alvo, alvo_id, alvo_nome, paciente: {id, nome} ou null, detalhe}], cursor}`. `alvo_nome` é a coisa ou a pessoa em que se mexeu, nulo quando não há nome. Nome de paciente só para quem tem VerFichaPaciente |
 | `GET /auditoria/acoes` [VerAuditoria] | `{itens: [acao]}`, só as que já aconteceram nesta clínica, para o filtro |
 
+### Abertura
+Só em `abrir.<base>`, sem sessão. Nos outros endereços `/abertura/*` é 404, e em `abrir` todo o resto da API é 404. Cada rede tem um tanto por hora: 40 começos, 12 convites errados, 240 endereços, 12 clínicas e 4 pedidos. Passou, 429.
+
+| Rota | O que faz |
+|---|---|
+| `POST /abertura/comeco` `{convite?}` | `{porta, visita, teste_dias, areas: [{id, nome, texto, conselhos}], area, jeito, enigma}`. `porta`: `convite`, `aberta`, `fila` ou `fechada`, que vem sozinha. `enigma` só sem convite: `{sal, bits}`, e a `conta` é o número que faz `sha256("sal:número")` começar com tantos zeros em bits. 422 `convite_nao_vale`, sem dizer por quê |
+| `POST /abertura/passo` `{visita, passo, area?}` | 204. De 2 a 5, só para o painel saber onde param |
+| `POST /abertura/endereco` `{visita, slug?, nome?, area?}` | `{slug, livre, sugestao, motivo}`. Só diz o que já se descobre abrindo o endereço |
+| `POST /abertura/criar` `{visita, area, jeito, nome, slug, pessoa, atende, registro?: {conselho, numero, uf}, email, senha, pin, termos, conta?}` | 201 `{slug, passe}`. Clínica, contrato, gerência, profissional, tipos de atendimento e aceite dos termos numa transação, e o uso do convite junto: dois ao mesmo tempo, um só. 409 `slug_repetido`; 422 `slug_reservado`, `slug_invalido`, `falta_conselho`, `sem_quem_atende`, `email_invalido`, `senha_fraca`, `pin_invalido`, `termos_mudaram`, `visita_vencida`, `falta_a_conta`, `fora_do_convite`; `so_fila` e `porta_fechada` quando a porta mudou no caminho |
+| `POST /abertura/pedido` `{visita, nome, telefone, clinica, area, conta?}` | 202. Entra na fila do painel |
+| `GET /abertura/termos` | `{versao, partes: [{titulo, texto}]}`. A clínica guarda a versão, a hora e quem aceitou |
+
+`POST /entrar/chegada` `{passe}`, no endereço da clínica nova: 204 e o cookie. O bilhete vale uma vez, por dez minutos, só naquela clínica. 422 `passe_vencido`. `GET /eu` traz `teste: {ate, dias, perto, avisada}` para quem tem ConfigurarModulos numa clínica em teste, senão nulo. `POST /teste/visto` [ConfigurarModulos] 204: a gerência leu o aviso do prazo.
+
 ### Instalar no aparelho
 `GET /app.webmanifest`, fora de `/api/v1` e sem sessão: o cartão que o navegador lê para instalar. O nome vem da clínica do endereço; em `painel`, abre a plataforma. Endereço sem clínica dá 404.
 

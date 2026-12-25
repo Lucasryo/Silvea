@@ -586,3 +586,68 @@ async fn quem_pagou_e_desmarcou_aparece_para_quem_devolve(dono: PgPool) {
         assert!(resta.is_none_or(|r| d.unwrap()["texto"].as_str().unwrap().contains(r)));
     }
 }
+
+/// A frase do primeiro dia muda a clínica e, junto, quem atende no horário dela. Quem tem horário próprio fica.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn quem_acompanha_a_clinica_muda_junto(dono: PgPool) {
+    let b = Banca::nova(dono, operacao::rotas()).await;
+    let g = Cargo::Gerencia;
+    let casa = &b.casas[0];
+    let (acompanha, proprio) = (casa.profissional, novo_id());
+    sqlx::query(
+        "insert into profissionais (clinica_id, id, nome, curto) values ($1, $2, 'Davi Arantes', 'Davi')",
+    )
+    .bind(casa.id)
+    .bind(proprio)
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    sqlx::query("delete from expedientes").execute(&b.dono).await.unwrap();
+    for (quem, de) in [(acompanha, 480i16), (proprio, 600)] {
+        sqlx::query("insert into expedientes (clinica_id, id, profissional_id, dia, de_min, ate_min) values ($1, $2, $3, 1, $4, 1080)")
+            .bind(casa.id)
+            .bind(novo_id())
+            .bind(quem)
+            .bind(de)
+            .execute(&b.dono)
+            .await
+            .unwrap();
+    }
+    let turnos = async |quem: Uuid| -> Vec<(i16, i16, i16)> {
+        sqlx::query_as(
+            "select dia, de_min, ate_min from expedientes where profissional_id = $1 order by 1, 2",
+        )
+        .bind(quem)
+        .fetch_all(&b.dono)
+        .await
+        .unwrap()
+    };
+    let grava = async |c: Value| b.pede(0, g, "PUT", "/horarios", Some(c)).await;
+    let um = json!([{ "dia": 1, "de_min": 480, "ate_min": 1080 }]);
+    assert_eq!(grava(json!({ "dias": um })).await.0, S::NO_CONTENT);
+    assert_eq!(turnos(acompanha).await, [(1, 480, 1080)], "sem dizer nada, o expediente não muda");
+    let h = b.pede(0, g, "GET", "/horarios", None).await.1;
+    assert_eq!((&h["pausa"], &h["proprios"]), (&Value::Null, &json!(1)));
+
+    // Dois dias, com almoço. No sábado a parada não cabe, e o dia fica inteiro.
+    let dias =
+        json!([{ "dia": 1, "de_min": 540, "ate_min": 1080 }, { "dia": 6, "de_min": 480, "ate_min": 720 }]);
+    let almoco = json!({ "pausa": { "de_min": 720, "ate_min": 780 } });
+    let (st, r) = grava(json!({ "dias": dias, "quem_atende": almoco })).await;
+    assert_eq!(st, S::NO_CONTENT, "{r}");
+    assert_eq!(turnos(acompanha).await, [(1, 540, 720), (1, 780, 1080), (6, 480, 720)]);
+    assert_eq!(turnos(proprio).await, [(1, 600, 1080)], "quem tem o próprio horário não perde nada");
+    let h = b.pede(0, g, "GET", "/horarios", None).await.1;
+    assert_eq!((&h["pausa"], &h["proprios"]), (&json!({ "de_min": 720, "ate_min": 780 }), &json!(1)));
+    // Quem tem a parada continua acompanhando: tirar o almoço junta o dia de novo.
+    assert_eq!(grava(json!({ "dias": um, "quem_atende": { "pausa": null } })).await.0, S::NO_CONTENT);
+    assert_eq!(turnos(acompanha).await, [(1, 480, 1080)]);
+    let torta = json!({ "dias": um, "quem_atende": { "pausa": { "de_min": 800, "ate_min": 700 } } });
+    assert_eq!(grava(torta).await.0, S::UNPROCESSABLE_ENTITY);
+    let vizinho: i64 = sqlx::query_scalar("select count(*) from horarios_clinica where clinica_id = $1")
+        .bind(b.casas[1].id)
+        .fetch_one(&b.dono)
+        .await
+        .unwrap();
+    assert_eq!(vizinho, 0);
+}

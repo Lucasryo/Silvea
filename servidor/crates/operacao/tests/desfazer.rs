@@ -112,6 +112,10 @@ async fn o_dia_da_clinica_volta(dono: PgPool) {
         .await
         .1;
     assert!(!v["volta"].as_array().unwrap().is_empty());
+    // Com a pausa, o expediente de quem acompanha a clínica vai e volta junto.
+    let com_pausa = json!({ "dias": [{ "dia": 2, "de_min": 480, "ate_min": 1080 }],
+        "quem_atende": { "pausa": { "de_min": 720, "ate_min": 780 } } });
+    b.vai_e_volta(G, "PUT", "/horarios", com_pausa).await;
     b.vai_e_volta(G, "PUT", "/feriados/2031-04-21", json!({ "nome": "Tiradentes" })).await;
     certo(&b, G, "PUT", "/feriados/2031-04-21", json!({ "nome": "Tiradentes" })).await;
     let v = b.vai_e_volta(G, "DELETE", "/feriados/2031-04-21", Value::Null).await.1;

@@ -1,22 +1,44 @@
 <script lang="ts">
-  import { leReais, noCampo } from '../nucleo/dinheiro';
+  import { leReais, noCampo, reais } from '../nucleo/dinheiro';
   import { duracao } from '../nucleo/tempo';
   import { semAcento } from '../nucleo/texto';
   import type { Id } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
-  import Campo from '../salas/Campo.svelte';
+  import { origemDe, type Origem } from '../pecas/lugar';
+  import Pop from '../pecas/Pop.svelte';
+  import Trecho from '../pecas/Trecho.svelte';
   import type { Catalogo } from '../salas/catalogo.svelte';
   import { CORES } from '../salas/catalogo';
   import { guardaDuracao, guardaNome, guardaPreco } from '../salas/guarda';
 
-  /** O que a clínica atende, já escrito com o que quase toda clínica tem. Falta só acertar o tempo e o preço. */
+  /** O que a clínica atende, numa frase por atendimento, já escrita com o que quase toda clínica tem. Falta acertar o tempo e o preço. */
   const { c, atendem }: { c: Catalogo; atendem: Id[] } = $props();
   const v = $derived(c.em('tipos'));
   const semPreco = $derived(v.filter((t) => t.preco === null).length);
+  type Parte = 'nome' | 'dura' | 'preco';
+  let pop = $state.raw<{ q: Parte; id: Id; de: Origem } | null>(null);
+  const alvo = $derived(v.find((t) => t.id === pop?.id));
+  let escrito = $state('');
+  let ruim = $state('');
   let nome = $state('');
   let preco = $state('');
   let erro = $state('');
   let indo = $state(false);
+  const TEMPOS = [15, 20, 30, 40, 50, 60, 90, 120];
+  const TITULO: Record<Parte, string> = { nome: 'Como se chama?', dura: 'Quanto tempo dura?', preco: 'Quanto custa?' };
+
+  const abre = (q: Parte, t: (typeof v)[number]) => (e: Event): void => {
+    escrito = q === 'nome' ? t.nome : q === 'dura' ? duracao(t.duracao_min) : noCampo(t.preco);
+    ruim = '';
+    pop = { q, id: t.id, de: origemDe(e) };
+  };
+  function guarda(e: SubmitEvent, fecha: () => void): void {
+    e.preventDefault();
+    if (!pop || !alvo) return;
+    const faz = { nome: guardaNome, dura: guardaDuracao, preco: guardaPreco }[pop.q];
+    ruim = faz(c, alvo, escrito.trim()) ?? '';
+    if (!ruim) fecha();
+  }
   async function cria(e: SubmitEvent): Promise<void> {
     e.preventDefault();
     const n = nome.trim();
@@ -32,88 +54,101 @@
 </script>
 
 {#each v as t (t.id)}
-  <div class="preco">
-    <span class="nome"><Campo valor={t.nome} nome="Nome de {t.nome}" onmuda={(x) => guardaNome(c, t, x)} /></span>
-    <span class="dura"><Campo valor={duracao(t.duracao_min)} nome="Duração de {t.nome}" borda max={12} onmuda={(x) => guardaDuracao(c, t, x)} /></span>
-    <span class="valor-curto"><Campo valor={noCampo(t.preco)} nome="Preço de {t.nome}, em reais" modo="decimal" borda dir vazio forte max={14} dica="Preço" onmuda={(x) => guardaPreco(c, t, x)} /></span>
+  <div class="linha-preco surge">
+    <p><Trecho nome="{t.nome}. Trocar o nome" onabre={abre('nome', t)}>{t.nome}</Trecho> dura <Trecho nome="{duracao(t.duracao_min)}. Trocar o tempo" onabre={abre('dura', t)}>{duracao(t.duracao_min)}</Trecho> {t.preco === 0 ? 'e' : 'e custa'} <Trecho nome="Preço de {t.nome}: {t.preco === null ? 'falta dizer' : t.preco ? reais(t.preco) : 'não é cobrado'}. Trocar" fraco={t.preco === null} onabre={abre('preco', t)}>{t.preco === null ? 'quanto?' : t.preco ? reais(t.preco) : 'não é cobrado'}</Trecho></p>
     <button type="button" class="bt solto so" aria-label="Tirar {t.nome}" disabled={v.length < 2} onclick={() => c.muda('tipos', t, { ativo: false }, `${t.nome} saiu da lista.`)}><Icone nome="x" /></button>
   </div>
 {/each}
-<form class="preco" onsubmit={cria}>
-  <input class="entrada nome" maxlength="80" aria-label="Outro atendimento" placeholder="Outro atendimento" autocomplete="off" bind:value={nome} oninput={() => (erro = '')} />
-  <input class="entrada valor-curto" inputmode="decimal" aria-label="Preço do outro atendimento" placeholder="Preço" maxlength="14" autocomplete="off" bind:value={preco} oninput={() => (erro = '')} />
+<form class="outro" onsubmit={cria}>
+  <input class="entrada cresce" maxlength="80" aria-label="Outro atendimento" placeholder="Outro atendimento" autocomplete="off" bind:value={nome} oninput={() => (erro = '')} />
+  <input class="entrada quanto" inputmode="decimal" aria-label="Preço do outro atendimento" placeholder="Preço" maxlength="14" autocomplete="off" bind:value={preco} oninput={() => (erro = '')} />
   <button class="bt" disabled={indo || nome.trim().length < 2}>Incluir</button>
 </form>
 {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
-<p class="miudo">{semPreco ? 'Sem preço também dá para marcar. ' : ''}Escreva 0 no que não é cobrado.</p>
+{#if semPreco}<p class="miudo">Sem preço também dá para marcar.</p>{/if}
+
+{#if pop && alvo}
+  <Pop titulo={TITULO[pop.q]} sub={pop.q === 'nome' ? '' : alvo.nome} de={pop.de} largura={320} onfecha={() => (pop = null)}>
+    {#snippet children(fecha)}
+      {#if pop!.q === 'dura'}<div class="tempos">{#each TEMPOS as m (m)}<button type="button" class="pilula" aria-pressed={alvo!.duracao_min === m} onclick={() => { guardaDuracao(c, alvo!, String(m)); fecha(); }}>{duracao(m)}</button>{/each}</div>{/if}
+      <form class="um" novalidate onsubmit={(e) => guarda(e, fecha)}>
+        <label class="campo cresce"><span class={{ 'so-leitor': pop!.q !== 'dura' }}>{pop!.q === 'dura' ? 'Outro tempo' : TITULO[pop!.q]}</span><input class="entrada" data-foco maxlength={pop!.q === 'nome' ? 80 : 14} inputmode={pop!.q === 'preco' ? 'decimal' : 'text'} placeholder={pop!.q === 'preco' ? 'R$ 0,00' : ''} autocomplete="off" aria-invalid={ruim ? 'true' : undefined} bind:value={escrito} /></label>
+        <button class="bt tinta">Guardar</button>
+      </form>
+      {#if ruim}<p class="ruim" role="alert">{ruim}</p>{/if}
+      {#if pop!.q === 'preco' && alvo!.preco !== 0}<button type="button" class="bt solto nao" onclick={() => { guardaPreco(c, alvo!, '0'); fecha(); }}>Não é cobrado</button>{/if}
+    {/snippet}
+  </Pop>
+{/if}
 
 <style>
-  .preco {
+  .linha-preco {
     display: flex;
     align-items: center;
     gap: 8px;
-    min-height: 52px;
-    padding: 6px 8px 6px 6px;
+    min-height: 54px;
+    padding: 6px 8px 6px 16px;
     border-bottom: 1px solid var(--linha);
   }
-  form.preco {
-    padding-left: 10px;
-    border: 0;
-  }
-  .entrada {
-    min-height: var(--alvo);
-  }
-  .nome {
-    flex: 1 1 90px;
+  .linha-preco p {
+    flex: 1;
     min-width: 0;
-  }
-  .dura {
-    width: 82px;
-    flex: none;
-  }
-  .valor-curto {
-    width: 92px;
-    flex: none;
-  }
-  input.valor-curto {
-    text-align: right;
+    font-size: 15.5px;
+    line-height: 1.75;
   }
   .so {
+    flex: none;
     color: var(--tinta-3);
   }
-  form .bt {
+  .outro {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 8px 10px 14px;
+  }
+  .outro .bt {
     flex: none;
+  }
+  .outro .cresce {
+    min-width: 0;
+  }
+  .quanto {
+    width: 96px;
+    flex: none;
+    text-align: right;
   }
   .erro,
   .miudo {
-    padding: 0 14px 12px;
+    padding: 0 16px 12px;
   }
-  /* No celular o nome ganha a linha inteira: nome cortado não se confere. */
+  .tempos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    margin-bottom: 14px;
+  }
+  .um {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+  }
+  .um .entrada {
+    min-width: 0;
+  }
+  .um .bt {
+    min-height: var(--alvo-g);
+  }
+  .ruim {
+    margin-top: 8px;
+    color: var(--critico);
+    font-size: 13px;
+  }
+  .nao {
+    margin: 8px 0 0 -13px;
+  }
   @media (max-width: 480px) {
-    div.preco {
-      display: grid;
-      grid-template-columns: 1fr 1fr var(--alvo);
-      gap: 0 8px;
-      padding-bottom: 10px;
-    }
-    div.preco .nome {
-      grid-column: 1 / 3;
-    }
-    div.preco .so {
-      grid-area: 1 / 3;
-    }
-    div.preco .dura,
-    div.preco .valor-curto {
-      width: auto;
-    }
-    div.preco .dura {
-      margin-left: 8px;
-    }
-    form .valor-curto {
-      width: 76px;
-    }
-    form .bt :global(svg) {
-      display: none;
+    .quanto {
+      width: 78px;
     }
   }
 </style>

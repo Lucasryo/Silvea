@@ -6,7 +6,7 @@
   import { fraseDaSemana, ORDEM } from './abre';
 
   /** A semana desenhada: puxe a ponta da faixa para mudar a hora. No teclado, as setas andam 15 minutos. */
-  const { v, pode, onmudou }: { v: Aberta[]; pode: boolean; onmudou: (h: Horarios) => void } = $props();
+  const { v, pode, junto, onmudou }: { v: Aberta[]; pode: boolean; /** No primeiro dia, quem atende muda junto com a clínica. */ junto?: { pausa: { de_min: number; ate_min: number } | null }; onmudou: (h: Horarios) => void } = $props();
   const DE = 360, ATE = 1320, PASSO = 15;
   let puxa = $state.raw<Aberta[] | null>(null);
   let segura = $state.raw<{ dia: number; ponta: 'de_min' | 'ate_min'; el: HTMLElement } | null>(null);
@@ -18,7 +18,7 @@
     puxa = novo;
     const meu = ++ultimo;
     try {
-      const h = await pede<Horarios>('PUT', '/horarios', { dias: novo });
+      const h = await pede<Horarios>('PUT', '/horarios', { dias: novo, ...(junto && { quem_atende: junto }) });
       onmudou(h?.dias ? h : { dias: novo, feriados: [] });
       if (meu === ultimo) avisos.mostra(fraseDaSemana(novo), () => void guarda(antes, novo), 'desfazer o horário');
     } catch (e) {

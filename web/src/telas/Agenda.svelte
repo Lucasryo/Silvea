@@ -196,7 +196,7 @@
     <Vazio titulo="A agenda não abriu" texto={agenda.erro}><button class="bt tinta" onclick={() => agenda.recarrega()}>Tentar de novo</button></Vazio>
   {:else if agenda.pronta && !agenda.profissionais.length}
     {const monta = sessao.pode('ConfigurarModulos') && sessao.pode('GerenciarUsuarios')}
-    <Vazio titulo="Falta quem atende" texto={monta ? 'Cada pessoa que atende vira uma coluna aqui. São dois minutos: sala, horário e quem atende.' : 'Quando a gerência cadastrar os profissionais, as colunas aparecem aqui.'}>{#if monta}<button class="bt tinta" onclick={() => rota.vai('/comecar')}>Montar a agenda</button>{/if}</Vazio>
+    <div class="previa-aqui">{#await import('../pecas/Previa.svelte') then { default: Previa }}<Previa ver="agenda" titulo="Cada pessoa que atende vira uma coluna" texto={monta ? 'São dois minutos: o horário, quem atende e o que se atende. A agenda se monta enquanto você responde.' : 'Quando a gerência cadastrar quem atende, as colunas aparecem aqui.'} botao={monta ? 'Montar a agenda' : undefined} onfaz={() => rota.vai('/comecar')} />{/await}</div>
   {:else if agenda.pronta}
     {#if !sessao.ligado || agenda.erro}<p class="fora sobe" role="status"><Icone nome="semrede" />Sem conexão ao vivo. O que você vê pode estar atrasado.</p>{/if}
     {#if visao.estreita}<Cartoes onlista={(l) => (pop = { q: 'lista', ...l })} onburaco={(b) => (pop = { q: 'espera', de: b.de, cabe: { nome: b.nome, ids: b.ids, marca: (e) => (pop = { q: 'marcar', r: { paciente: e.paciente, profissional_id: b.prof, dia: b.dia, min: b.min, tipo_id: e.tipo_id, espera_id: e.id } }) } })} />{/if}
@@ -205,6 +205,7 @@
         {#each visao.colunas as c, i (c.chave)}<button role="tab" aria-selected={i === visao.coluna} onclick={() => (visao.coluna = i)}><b>{agenda.prof(visao.modo === 'dia' ? c.profissional_id : null)?.curto ?? c.nome}</b><small>{c.sub}</small></button>{/each}
       </div>
     {/if}
+    {#if edita}{#await import('../primeiro/Primeiro.svelte') then { default: Primeiro }}<Primeiro />{/await}{/if}
     <div class="mesa">
     <Grade
       {pondo}
@@ -295,6 +296,9 @@
 {/if}
 
 <style>
+  .previa-aqui {
+    padding: 0 24px;
+  }
   .aviso {
     display: flex;
     gap: 10px;

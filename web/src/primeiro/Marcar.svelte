@@ -52,7 +52,7 @@
   {:else}
     {#each dias as [dia, l] (dia)}
       <section class="surge"><h3>{alta(diaFalado(dia, sessao.hoje))}</h3><div class="vagas">{#each l as x (x.v.inicio)}<button class="bt" onclick={(e) => (pop = { r: { paciente: null, profissional_id: x.v.profissional_id, dia, min: x.min, tipo_id: tipo, sala_id: x.v.sala_id }, de: origemDe(e) })}>{hora(x.min)}</button>{/each}</div></section>
-    {:else}<p class="nada">Nenhuma vaga nos próximos 14 dias. Confira os dias em que a clínica abre. <a href="/comecar/horarios" {@attach liga}>Ver os horários</a></p>{/each}
+    {:else}<p class="nada">Nenhuma vaga nos próximos 14 dias. Confira os dias em que a clínica abre. <a href="/comecar/salas" {@attach liga}>Ver os horários</a></p>{/each}
   {/if}
 {/if}
 {#if pop}<PopMarcar r={pop.r} de={pop.de} onsombra={() => {}} onfecha={() => { pop = null; onfechou(); }} />{/if}

@@ -115,6 +115,9 @@ const FORA_DO_DIARIO: &[(&str, &str)] = &[
     ("regra_versoes", "é a própria história da regra"),
     ("repasse_linhas", "conta do fechamento, que volta inteiro"),
     ("senhas_do_dia", "contador da senha de chegada"),
+    ("aceites", "o que se aceitou não se reescreve"),
+    ("abertura_visitas", "o caminho de quem abriu a clínica, da plataforma"),
+    ("chegada_passes", "segredo de acesso"),
     ("senhas_provisorias", "some quando a pessoa escolhe a própria"),
     ("sessoes", "quem está dentro agora"),
 ];

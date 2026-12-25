@@ -136,7 +136,8 @@
           </div>
         </div>
       {:else}
-        <Vazio titulo="Nada {noPeriodo(p, sessao.hoje)}" texto={p.de > noventa.de ? m.diz : 'Este relatório se enche sozinho conforme a clínica atende e recebe.'}>{#if p.de > noventa.de}<button class="bt" onclick={() => vai(m.id, noventa, quem)}>Ver os últimos 90 dias</button>{:else}<a class="bt" href="/relatorios/lista" {@attach liga}>Todos os relatórios</a>{/if}</Vazio>
+        {#if p.de > noventa.de}<Vazio titulo="Nada {noPeriodo(p, sessao.hoje)}" texto={m.diz}><button class="bt" onclick={() => vai(m.id, noventa, quem)}>Ver os últimos 90 dias</button></Vazio>
+        {:else}{#await import('../pecas/Previa.svelte') then { default: Previa }}<Previa ver="relatorios" titulo="Este relatório se enche sozinho" texto="{m.diz} Ele nasce do que a clínica atende e recebe, sem ninguém preencher nada." botao="Ver os outros" onfaz={() => rota.vai('/relatorios/lista')} />{/await}{/if}
       {/if}
     {:else if f.erro}<Vazio titulo="Não deu para buscar" texto={f.erro}><button class="bt tinta" onclick={f.busca}>Tentar de novo</button></Vazio>
     {:else}<Osso n={9} />{/if}

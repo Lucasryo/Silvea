@@ -31,6 +31,7 @@ const LONGE: Duration = Duration::days(60);
 const JUNTOS: i64 = 2;
 
 const DA_PLATAFORMA: &str = "É do painel da Silvea, fora de qualquer clínica. Fica no histórico de lá.";
+const DE_FORA: &str = "Ainda não há clínica: nada para desfazer.";
 const SO_CONTA: &str = "Só conta que a tela quebrou. Não muda nada.";
 const ROTAS: &[(&str, &str, Rota)] = &[
     ("POST", "/p/vagas", Sem("Só mostra os horários livres.")),
@@ -97,6 +98,21 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("PUT", "/plataforma/provedores/{id}", Sem(DA_PLATAFORMA)),
     ("POST", "/plataforma/ligacoes/{id}/parar", Sem(DA_PLATAFORMA)),
     ("POST", "/plataforma/ligacoes/{id}/voltar", Sem(DA_PLATAFORMA)),
+    ("PUT", "/plataforma/abertura/porta", Sem(DA_PLATAFORMA)),
+    ("POST", "/plataforma/abertura/convites", Sem(DA_PLATAFORMA)),
+    ("DELETE", "/plataforma/abertura/convites/{id}", Sem(DA_PLATAFORMA)),
+    ("POST", "/plataforma/abertura/pedidos/{id}/aprovar", Sem(DA_PLATAFORMA)),
+    ("POST", "/plataforma/abertura/pedidos/{id}/recusar", Sem(DA_PLATAFORMA)),
+    ("POST", "/plataforma/clinicas/{id}/teste", Sem(DA_PLATAFORMA)),
+    ("POST", "/abertura/comeco", Sem(DE_FORA)),
+    ("POST", "/abertura/passo", Sem(DE_FORA)),
+    ("POST", "/abertura/endereco", Sem(DE_FORA)),
+    (
+        "POST",
+        "/abertura/criar",
+        Sem("A clínica nasce inteira. Quem desiste fala com a Silvea, que a encerra."),
+    ),
+    ("POST", "/abertura/pedido", Sem("Só avisa a Silvea. Recusar tira da fila.")),
     ("POST", "/ajuda", Sem("A Silvea já recebeu. Quem abriu marca como resolvido.")),
     ("POST", "/ajuda/{id}/mensagens", Sem("A Silvea já leu. Errou, escreve outra.")),
     ("POST", "/ajuda/{id}/resolvido", Sem("Escrever de novo abre outra vez.")),

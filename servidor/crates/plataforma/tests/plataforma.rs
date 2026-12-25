@@ -238,6 +238,12 @@ async fn papel_da_plataforma_nao_le_a_clinica(dono: PgPool) {
     let espera = [
         // O número, o nome e o dia de cada mudança do banco.
         "_sqlx_migrations",
+        // A abertura de clínicas é do painel: quem abriu o link e em que passo parou, nunca paciente.
+        "abertura_contas",
+        "abertura_convites",
+        "abertura_pedidos",
+        "abertura_porta",
+        "abertura_visitas",
         "ajuda_chamados",
         "ajuda_mensagens",
         // O tipo de sistema, escolhido na venda. É configuração do contrato: não diz nada de paciente.
@@ -341,6 +347,7 @@ async fn papel_da_plataforma_nao_le_a_clinica(dono: PgPool) {
     assert_eq!(
         f,
         [
+            "abre_clinica",
             "chegada_das_clinicas",
             "contas_das_clinicas",
             "estado_da_replica",
@@ -350,6 +357,7 @@ async fn papel_da_plataforma_nao_le_a_clinica(dono: PgPool) {
             "limites_das_clinicas",
             "modulos_das_clinicas",
             "prepara_clinica",
+            "repete_passe",
             "uso_da_clinica"
         ]
     );
