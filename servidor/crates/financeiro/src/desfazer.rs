@@ -37,6 +37,8 @@ const ACOES: &[Acao] = &[
     Acao::nova("extrato", "repete", "Conta que se repete", Leve, DINHEIRO),
     Acao::nova("extrato", "nao_repete", "Conta que não se repete", Leve, DINHEIRO),
     Acao::nova("extrato", "combinou", "Taxa combinada da maquininha", Leve, DINHEIRO),
+    Acao::nova("caixa", "disse_saldo", "Saldo das contas", Leve, DINHEIRO),
+    Acao::nova("caixa", "adiou", "Conta que mudou de dia", Leve, DINHEIRO),
     Acao::nova("caixa", "recebeu", "Recebido no balcão", Forte, BALCAO),
     Acao::nova("caixa", "conferiu_gaveta", "Gaveta conferida", Leve, BALCAO),
     Acao::nova("caixa", "cancelou", "Lançamento cancelado", Forte, DINHEIRO),
@@ -115,6 +117,8 @@ const TABELAS: &[Tabela] = &[
             ("desconto", "o desconto", Tipo::Reais),
             ("forma", "a forma", FORMAS),
             ("dia", "o dia no caixa", Tipo::Dia),
+            ("vence_em", "o vencimento", Tipo::Dia),
+            ("adiado_de", "", Tipo::Calado),
             ("confirmado_em", "", Tipo::Calado),
             ("confirmado_por", "", Tipo::Calado),
             ("cancelado_em", "", Tipo::Calado),
@@ -206,6 +210,7 @@ const TABELAS: &[Tabela] = &[
             ("tipo", "", Tipo::Calado),
         ],
     ),
+    Tabela::nova("caixa_saldos", "o saldo das contas", &[]).frase(do_saldo),
     Tabela::nova("extrato_linhas", "a linha do extrato", &[]).frase(da_linha),
     Tabela::nova("extrato_contas", "a conta do extrato", &[]).frase(da_linha),
     Tabela::nova("extrato_cargas", "o extrato", &[]).frase(da_carga),
@@ -251,6 +256,12 @@ fn do_lancamento(l: &Linha, n: &Nomes) -> Option<String> {
             ("cancelado", "confirmado") => format!("{o_que}, {valor}, volta a contar no caixa."),
             _ => format!("{o_que}, {valor}, volta a ser esperado no caixa."),
         });
+    }
+    if l.mudou("vence_em") {
+        return Some(format!(
+            "{o_que}, {valor}, volta a vencer em {}.",
+            n.escreve(Tipo::Dia, l.antes.get("vence_em"))
+        ));
     }
     if l.mudou("forma") || l.mudou("valor") {
         let v = |c: &str| l.antes.get(c).or_else(|| l.atual.as_ref()?.get(c));
@@ -314,6 +325,10 @@ fn do_contato(l: &Linha, _: &Nomes) -> Option<String> {
 
 fn da_autorizacao(l: &Linha, _: &Nomes) -> Option<String> {
     l.nasceu.then(|| format!("O pedido de autorização, {}, fica cancelado.", diz(l.v("descricao"))))
+}
+
+fn do_saldo(l: &Linha, n: &Nomes) -> Option<String> {
+    Some(format!("O saldo de {} deixa de valer, e o de antes volta.", reais(l, n, "valor")))
 }
 
 /// O lançamento ao lado já conta a história.
@@ -404,6 +419,8 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("POST", "/caixa", Passo(&["caixa.lancou"])),
     ("POST", "/caixa/gaveta", Passo(&["caixa.conferiu_gaveta"])),
     ("POST", "/caixa/{id}/confirmar", Passo(&["caixa.confirmou"])),
+    ("POST", "/caixa/saldo", Passo(&["caixa.disse_saldo"])),
+    ("POST", "/caixa/{id}/adiar", Passo(&["caixa.adiou"])),
     ("POST", "/balcao/{compromisso_id}", Passo(&["caixa.recebeu", "caixa.lancou"])),
     ("POST", "/caixa/{id}/cancelar", Passo(&["caixa.cancelou"])),
     ("POST", "/caixa/{id}/devolver", Passo(&["caixa.devolveu"])),

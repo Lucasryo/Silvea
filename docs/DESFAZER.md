@@ -166,6 +166,8 @@ Nenhum lançamento some. Se o mês de quem atendeu já fechou, o passo não volt
 | Lançar no caixa | `caixa.lancou` | Motivo | O lançamento fica cancelado | A linha, riscada | Mês fechado |
 | Confirmar recebimento | `caixa.confirmou` | Forte | Volta a previsto, e a produção volta a esperar | | Já devolvido: desfaça a devolução antes. Mês fechado |
 | Receber no balcão | `caixa.recebeu` | Forte | O recebimento fica cancelado, e o atendimento volta a esperar | A linha, riscada. Devolva o dinheiro à pessoa | Já devolvido: desfaça a devolução antes. Mês fechado |
+| Dizer o saldo das contas | `caixa.disse_saldo` | Leve | O saldo de antes volta a valer | | |
+| Mudar o vencimento de uma conta | `caixa.adiou` | Leve | O vencimento de antes | | Já confirmada ou cancelada |
 | Levar o extrato ao caixa | `caixa.conciliou` | Forte | O conjunto inteiro: as contas confirmadas ali voltam a previstas, com o valor de antes, e o que nasceu fica cancelado. As linhas voltam a esperar | | Alguém mudou depois um lançamento que nasceu ali: desfaça a mudança antes. Algo foi devolvido depois. Mês fechado |
 | Trazer extrato ou relatório da maquininha | `extrato.trouxe` | Leve | As linhas daquele arquivo saem, e a conta que nasceu com ele também | O que veio repetido em outro arquivo | Uma linha dele já foi para o caixa: desfaça o fechamento antes |
 | Dizer o que é uma linha | `extrato.ensinou` | Leve | A linha, ou todas as iguais, volta a ser pergunta, e a Silvea esquece | | |

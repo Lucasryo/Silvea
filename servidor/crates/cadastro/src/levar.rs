@@ -129,6 +129,7 @@ pub const VAI: &[(&str, P)] = &[
     ("extrato_fechadas", P::VerFinanceiro),
     ("extrato_aprendidos", P::VerFinanceiro),
     ("extrato_fixas", P::VerFinanceiro),
+    ("caixa_saldos", P::VerFinanceiro),
     ("maquininha_vendas", P::VerFinanceiro),
     ("maquininha_combinado", P::VerFinanceiro),
     ("pix_recebe", P::VerFinanceiro),

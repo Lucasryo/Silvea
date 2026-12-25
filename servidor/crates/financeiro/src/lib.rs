@@ -12,6 +12,7 @@ mod dinheiro;
 mod direcao;
 mod extrato;
 pub mod fica;
+mod frente;
 mod gaveta;
 mod leitor;
 mod ocupacao;
@@ -57,6 +58,9 @@ pub fn rotas() -> Router<App> {
         .route("/caixa", get(caixa::lista).post(caixa::lanca))
         .route("/caixa/maiores", get(caixa::maiores))
         .route("/caixa/gaveta", get(gaveta::ve).post(gaveta::confere))
+        .route("/caixa/frente", get(frente::ve))
+        .route("/caixa/saldo", post(frente::diz_o_saldo))
+        .route("/caixa/{id}/adiar", post(caixa::adia))
         .route("/caixa/{id}/confirmar", post(caixa::confirma))
         .route("/caixa/{id}/cancelar", post(caixa::cancela))
         .route("/caixa/{id}/devolver", get(fica::antes_de_devolver).post(corrige::devolve))

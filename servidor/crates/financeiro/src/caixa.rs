@@ -38,6 +38,8 @@ pub struct Lancamento {
     pub taxa: i64,
     pub forma: Option<String>,
     vence_em: Dia,
+    /// Quando vencia, se mudou de dia.
+    adiado_de: Option<Dia>,
     /// Em que dia conta no caixa: o vencimento e, depois de confirmado, o dia do dinheiro.
     dia: Dia,
     atrasado: bool,
@@ -80,7 +82,7 @@ impl Lancamento {
 /// `$1` é o fuso da clínica.
 macro_rules! colunas {
     () => {
-        "select l.id, l.tipo, l.situacao, l.descricao, l.categoria, l.valor, l.taxa, l.forma, l.vence_em, l.dia, \
+        "select l.id, l.tipo, l.situacao, l.descricao, l.categoria, l.valor, l.taxa, l.forma, l.vence_em, l.adiado_de, l.dia, \
             l.situacao = 'previsto' and l.vence_em < (now() at time zone $1)::date as atrasado, l.confirmado_em, \
             case when p.id is not null then jsonb_build_object('id', p.id, 'nome', coalesce(p.nome_social, p.nome)) end \
               as paciente, \
@@ -504,6 +506,50 @@ pub async fn cancela(
         producao::estorna(&mut tx, &s, raiz, &porque).await?;
     }
     let l = le(&mut tx, &s.clinica.fuso, id).await?;
+    tx.commit().await?;
+    Ok(Json(l))
+}
+
+#[derive(Deserialize)]
+pub struct Adiar {
+    versao: i32,
+    para: Dia,
+}
+
+/// `POST /caixa/{id}/adiar`: a conta esperada muda de dia, e o vencimento de origem continua escrito nela.
+pub async fn adia(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Caminho(id): Caminho<Uuid>,
+    Corpo(a): Corpo<Adiar>,
+) -> Resposta<Json<Lancamento>> {
+    s.exige(Permissao::EditarFinanceiro)?;
+    let mut tx = app.tx(&s).await?;
+    let hoje = crate::extrato::hoje(&mut tx, &s).await?;
+    if !(0..=366).contains(&(a.para.0 - hoje).whole_days()) {
+        return Err(Erro::invalido("dia_invalido", "Escolha um dia de hoje até um ano à frente."));
+    }
+    let nova = escrita(
+        concat!(
+            "with m as (update lancamentos l set vence_em = $5, dia = $5, \
+                          adiado_de = nullif(coalesce(l.adiado_de, l.vence_em), $5), versao = l.versao + 1 \
+                        from (select vence_em from lancamentos where id = $3) a \
+                        where l.id = $3 and l.versao = $4 and l.situacao = 'previsto' \
+                        returning l.id, l.versao, jsonb_build_object('de', a.vence_em, 'para', l.vence_em, 'valor', l.valor) as detalhe)",
+            com_historico!("adiou", "caixa")
+        ),
+        &s,
+    )
+    .bind(id)
+    .bind(a.versao)
+    .bind(a.para)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|e| traduz(e.into()))?;
+    let l = le(&mut tx, &s.clinica.fuso, id).await?;
+    if nova.is_none() && (l.situacao != "previsto" || l.vence_em != a.para || l.versao != a.versao + 1) {
+        return Err(barra(&l, a.versao));
+    }
     tx.commit().await?;
     Ok(Json(l))
 }

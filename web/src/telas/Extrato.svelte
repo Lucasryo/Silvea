@@ -245,6 +245,7 @@
                 {#each p.vencem.slice(0, 4) as x, i (i)}<p><span>{x.nome}<small>{diaFalado(x.dia, sessao.hoje)}{x.no_caixa ? '' : ', pelo costume'}</small></span><b>{'\u2212 '}{reais(x.valor)}</b></p>{/each}
                 {#if p.vencem.length > 4}<p><span>Mais {plural(p.vencem.length - 4, 'conta', 'contas')}</span><b>{'\u2212 '}{reais(p.vencem.slice(4).reduce((t, x) => t + x.valor, 0))}</b></p>{/if}
                 <p class="fim"><span>Deve sobrar</span><b class={{ pesa: p.sobra < 0 }}>{p.sobra < 0 ? '\u2212 ' : ''}{reais(Math.abs(p.sobra))}</b></p>
+                <button class="bt" onclick={() => rota.vai('/adiante')}>Ver os próximos 90 dias</button>
               </div>
             </section>
           {/if}

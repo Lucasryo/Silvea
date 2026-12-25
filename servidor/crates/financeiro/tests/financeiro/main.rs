@@ -6,6 +6,7 @@ mod comum;
 mod desfazer;
 mod direcao;
 mod extrato;
+mod frente;
 mod orcamentos;
 mod pix;
 mod precos;
