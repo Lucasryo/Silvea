@@ -125,7 +125,7 @@ ok "a vigia das duas diz que está tudo certo" "$(cd "$A" && VIGIA_CURL="--cacer
 # A foto de todas as tabelas, linha por linha, menos os números que o próprio servidor escreve a cada minuto.
 foto() { em "$1" no_banco <<'SQL'
 select format('select %L, count(*), md5(coalesce(string_agg(md5(t::text), %L order by md5(t::text)), %L)) from %I t', relname, '', '', relname)
-from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' and relname not like 'plataforma%' and relname not like '\_%' order by relname \gexec
+from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' and relpersistence = 'p' and relname not like 'plataforma%' and relname not like '\_%' order by relname \gexec
 SQL
 }
 igual() { # espera a reserva repetir tudo e compara as duas
