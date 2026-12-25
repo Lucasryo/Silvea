@@ -140,6 +140,16 @@ async fn conversa_direta_e_uma_so(dono: PgPool) {
     assert_eq!(b.pede(0, Cargo::Gerencia, "PATCH", &rota, Some(p)).await.0, S::NOT_FOUND);
 }
 
+/// O banco não guarda a letra nula. É erro de quem mandou, e não um tropeço nosso.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn letra_que_nao_se_guarda_tem_recado(dono: PgPool) {
+    let b = Banca::com_motor(dono, operacao::rotas(), operacao::area()).await;
+    let c = canal(&b, &[Cargo::Recepcao]).await;
+    let nulo = json!({ "texto": "Oi\0Nair" });
+    let r = b.pede(0, Cargo::Recepcao, "POST", &format!("/recados/{c}"), Some(nulo)).await;
+    assert_eq!(codigo(&r), (S::UNPROCESSABLE_ENTITY, "pedido_invalido"));
+}
+
 /// Quem cria canais escolhe o id deles. Se o da conversa de dois fosse calculável, bastava chegar antes.
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn ninguem_chega_antes_na_conversa_de_dois(dono: PgPool) {
