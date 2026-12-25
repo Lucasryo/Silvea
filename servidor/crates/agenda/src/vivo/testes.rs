@@ -226,6 +226,11 @@ async fn outras_areas_chegam_so_como_endereco(dono: PgPool) {
     eventos::publica(&mut tx, p.b.casas[0].id, "documento", id, 3).await.unwrap();
     tx.commit().await.unwrap();
     assert_eq!(telas[0].so("mudou").await, json!({ "tipo": "documento", "id": id, "versao": 3 }));
+    // O pedido de uma IA chega ao sino e à fila na hora, sem dizer o que ela pediu.
+    let mut tx = p.b.app.tx_da_clinica(p.b.casas[0].id).await.unwrap();
+    eventos::publica(&mut tx, p.b.casas[0].id, "pedido_ia", id, 1).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(telas[0].so("mudou").await, json!({ "tipo": "pedido_ia", "id": id, "versao": 1 }));
     assert!(telas[0].quieta().await, "tipo fora da lista não sai");
     assert!(vizinha.quieta().await);
 }

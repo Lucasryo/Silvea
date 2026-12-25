@@ -140,13 +140,8 @@ pub fn todas(app: App, web: &str, ia: Ia) -> Router {
             header::CACHE_CONTROL,
             HeaderValue::from_static("no-cache"),
         ))
-        .layer(SetResponseHeaderLayer::overriding(
-            abridor.clone(),
-            HeaderValue::from_static("unsafe-none"),
-        ))
-        .service(
-            ServeFile::new(format!("{web}/index.html")).precompressed_br().precompressed_gzip(),
-        );
+        .layer(SetResponseHeaderLayer::overriding(abridor.clone(), HeaderValue::from_static("unsafe-none")))
+        .service(ServeFile::new(format!("{web}/index.html")).precompressed_br().precompressed_gzip());
 
     let fixo = |nome: HeaderName, v: &'static str| {
         SetResponseHeaderLayer::overriding(nome, HeaderValue::from_static(v))
