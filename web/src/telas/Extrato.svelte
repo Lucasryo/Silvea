@@ -287,6 +287,7 @@
   }
   .comeco {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     justify-items: center;
     gap: 12px;
     max-width: 780px;
