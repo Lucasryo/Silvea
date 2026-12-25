@@ -79,6 +79,12 @@ export function regua(faixas: Faixa[], padrao: Faixa = { de: 480, ate: 1080 }): 
   return { de: Math.floor(de / 60) * 60, ate: Math.ceil(ate / 60) * 60 };
 }
 
+/** O pedaço que aparece na régua. O feriado vai de meia-noite a meia-noite, e sem o corte ele cobria o alto da tela. */
+export function naRegua(f: Faixa, r: Faixa): Faixa | null {
+  const v = { de: Math.max(f.de, r.de), ate: Math.min(f.ate, r.ate) };
+  return v.ate > v.de ? v : null;
+}
+
 /** Os intervalos fechados da coluna, com o do meio do dia chamado de almoço. */
 export function fechados(abertas: Faixa[], r: Faixa): (Faixa & { nome: string })[] {
   if (!abertas.length) return [{ ...r, nome: 'Não atende' }];
