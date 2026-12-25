@@ -26,3 +26,5 @@ export function resumoDaFicha(f: Ficha, a: Avaliacao, antes?: Avaliacao): string
   }
   return f.nome;
 }
+/** Ao lado do texto só vai a ficha da profissão de quem atende: a casa com fisio e fono tem as duas, e uma não vê a da outra. */
+export const fichasDela = <T extends { id: string }>(partes: { fichas?: string[] }[], daCasa: T[]): T[] => daCasa.filter((f) => partes.some((p) => p.fichas?.includes(f.id)));

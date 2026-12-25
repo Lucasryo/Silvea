@@ -9,6 +9,7 @@
   import type Bicho3D from '../animal/corpo/Bicho3D.svelte';
   import { pal } from '../palavras.svelte';
   import type { Ficha, Linha } from '../tipos';
+  import { fichasDela } from './regra';
   import type { Vivo } from './vivo.svelte';
 
   /** No lugar do corpo humano: quem é o animal, e as medidas que esta área acompanha, no tempo. Na odonto, o que a boca pede e o plano. */
@@ -23,7 +24,7 @@
     void vez;
     if (daBoca) return;
     fichasDaClinica()
-      .then((fs) => Promise.all(fs.slice(0, 4).map(async (f) => ({ f, linhas: (await le<{ linhas: Linha[] }>(`/pacientes/${paciente}/avaliacoes/linhas?ficha=${f.id}`)).linhas.filter((x) => x.pontos.length) }))))
+      .then((fs) => Promise.all(fichasDela(vivo.partes, fs).map(async (f) => ({ f, linhas: (await le<{ linhas: Linha[] }>(`/pacientes/${paciente}/avaliacoes/linhas?ficha=${f.id}`)).linhas.filter((x) => x.pontos.length) }))))
       .then((r) => { l = r; erro = ''; }, (e: unknown) => (erro = recado(e)));
   });
   const casasDe = (f: Ficha, chave: string): number => { const i = chave.split('.')[0]; return f.contas.find((c) => c.id === i)?.casas ?? f.partes.flatMap((p) => p.campos).find((c) => c.id === i)?.casas ?? 1; };
