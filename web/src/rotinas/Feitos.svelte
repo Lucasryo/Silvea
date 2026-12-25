@@ -86,7 +86,7 @@
                   {#each casos as c (c.id)}
                     <li>
                       <div class="cresce">
-                        <p class="nome">{#if c.paciente_id}<button class="titulo" onclick={() => { fecha(); rota.vai(`/pacientes/${c.paciente_id}`); }}>{c.nome ?? pal.Um}</button>{:else}<b>{c.tarefa ? 'Equipe' : (c.nome ?? 'Equipe')}</b>{/if}<small>{quando(c.quando)}</small></p>
+                        <p class="nome">{#if c.paciente_id}<button class="titulo dedo" onclick={() => { fecha(); rota.vai(`/pacientes/${c.paciente_id}`); }}>{c.nome ?? pal.Um}</button>{:else}<b>{c.tarefa ? 'Equipe' : (c.nome ?? 'Equipe')}</b>{/if}<small>{quando(c.quando)}</small></p>
                         {#if c.texto}<p class="disse">{c.texto}</p>{/if}
                         <p class="estado">{estado(c)}{#if c.voltou_em}<b>{alta((x.voltou ?? 'voltaram').replace(/aram\b/, 'ou'))} {quando(c.voltou_em).toLowerCase()}</b>{/if}</p>
                       </div>
@@ -156,16 +156,7 @@
     gap: 2px 10px;
   }
   .titulo {
-    position: relative;
     font-weight: 600;
-  }
-  /* O nome se toca com folga, sem abrir a linha. */
-  .titulo::after {
-    content: '';
-    position: absolute;
-    inset: 50% -8px auto;
-    height: var(--alvo);
-    transform: translateY(-50%);
   }
   .titulo:hover {
     text-decoration: underline;
