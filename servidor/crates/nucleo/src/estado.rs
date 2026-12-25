@@ -186,10 +186,15 @@ impl App {
         self.eventos.corta(Corte::Pessoa(clinica, usuario));
     }
 
-    /// Esquece os módulos de uma clínica. Aos outros servidores, publique o evento `modulos`.
+    /// Esquece os módulos de uma clínica, e as sessões dela, que guardam a área de cada um. Aos outros servidores,
+    /// publique o evento `modulos`.
     pub async fn esquece_modulos(&self, clinica: Uuid) {
         self.epoca.fetch_add(1, SeqCst);
         self.ajustes.invalidate(&clinica).await;
+        let sessoes: Vec<_> = self.sessoes.iter().filter(|(k, _)| k.0 == clinica).map(|(k, _)| *k).collect();
+        for k in sessoes {
+            self.sessoes.invalidate(&k).await;
+        }
     }
 
     /// Esquece os módulos de todas as clínicas. Aos outros servidores, publique `modulos` com a clínica zerada.
@@ -202,10 +207,6 @@ impl App {
     /// servidores, publique o evento `cache`.
     pub async fn esquece(&self, clinica: Uuid) {
         self.esquece_modulos(clinica).await;
-        let sessoes: Vec<_> = self.sessoes.iter().filter(|(k, _)| k.0 == clinica).map(|(k, _)| *k).collect();
-        for k in sessoes {
-            self.sessoes.invalidate(&k).await;
-        }
         // `None` também sai: a clínica pode ter acabado de nascer nesse endereço.
         let enderecos: Vec<_> = self
             .clinicas

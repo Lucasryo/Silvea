@@ -12,7 +12,7 @@ use nucleo::{
     clinica::{Clinica, DoEndereco},
     erro::Corpo,
     eventos::publica,
-    modulos::{self, MODULOS},
+    modulos::MODULOS,
     novo_id,
     sessao::{COOKIE, HORAS, Quem, exige_marca, novo_token, resume},
 };
@@ -386,11 +386,7 @@ struct DeQuem {
 
 pub async fn eu(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> {
     let a = app.ajustes(s.clinica.id).await?;
-    let ligados: Vec<&str> = MODULOS
-        .iter()
-        .filter(|m| modulos::ligado(&a, m.id, s.clinica.id, s.usuario, s.cargo))
-        .map(|m| m.id)
-        .collect();
+    let ligados: Vec<&str> = MODULOS.iter().map(|m| m.id).filter(|id| s.usa(&a, id)).collect();
     let mut tx = app.tx(&s).await?;
     // O que falta para assinar, para a tela avisar antes, e a área que dá a cara do sistema a esta pessoa.
     let e: DeQuem = sqlx::query_as(

@@ -173,6 +173,7 @@ struct Mensagem {
     segredos: Vec<u8>,
     /// A pessoa escreveu nas últimas 24 horas: dá para responder com texto livre.
     conversa: bool,
+    aceita: bool,
     tentativa: i16,
     /// Alguém pegou, mandou e não voltou para contar.
     perdida: bool,
@@ -212,12 +213,17 @@ enum Fim {
 
 /// Uma mensagem aprovada. Pega a vez numa transação curta, manda sem nenhuma aberta e conta o que houve em outra.
 pub async fn manda(app: &App, clinica: Uuid, id: Uuid) -> Resposta<()> {
+    // Antes da transação: a resposta pode vir do banco, e trinta mensagens juntas prenderiam uma conexão cada, à espera de outra.
+    let ligadas = crate::comum::ligado(app, clinica, crate::comum::MODULO).await?;
     let mut tx = app.tx_da_clinica(clinica).await?;
     let m: Option<Mensagem> = sqlx::query_as(
         "select m.texto, m.assunto, p.telefone, l.campos, l.segredos, coalesce(f.tentativa, 0::smallint) as tentativa, \
                 coalesce(f.situacao = 'mandando', false) as perdida, \
                 exists (select 1 from mensagens_recebidas r where fim_do_telefone(r.telefone) = fim_do_telefone(p.telefone) \
-                          and r.quando > now() - interval '24 hours') as conversa \
+                          and r.quando > now() - interval '24 hours') as conversa, \
+                coalesce((select c.aceita from consentimentos c where c.paciente_id = m.paciente_id \
+                            and c.finalidade = case m.assunto when 'campanha' then 'campanhas' else 'mensagens' end \
+                          order by c.quando desc, c.id desc limit 1), true) as aceita \
          from mensagens m join pacientes p on p.clinica_id = m.clinica_id and p.id = m.paciente_id \
          join ligacoes l on l.clinica_id = m.clinica_id and l.ligacao = 'whatsapp_oficial' and l.ligada and l.segredos is not null \
          left join mensagens_fora f on f.clinica_id = m.clinica_id and f.mensagem_id = m.id and f.situacao in ('mandando', 'espera') \
@@ -235,11 +241,19 @@ pub async fn manda(app: &App, clinica: Uuid, id: Uuid) -> Resposta<()> {
         guarda(&mut tx, clinica, id, m.tentativa, Fim::Falhou(t.into()), None, None).await?;
         return Ok(tx.commit().await?);
     }
-    if !crate::comum::ligado(app, clinica, crate::comum::MODULO).await? {
-        return Ok(());
+    // O sim pode ter sido retirado depois de aprovada.
+    if !m.aceita {
+        let t = "Esta pessoa pediu para não receber mensagens.";
+        guarda(&mut tx, clinica, id, m.tentativa, Fim::Falhou(t.into()), None, None).await?;
+        return Ok(tx.commit().await?);
+    }
+    // Quem não pode sair agora sai da frente: a fila é uma só para todas as clínicas.
+    if !ligadas {
+        espera(&mut tx, clinica, id, 10, "As ligações estão desligadas. Esta sai quando voltarem.").await?;
+        return Ok(tx.commit().await?);
     }
     if m.assunto == "campanha" && !cabe(&mut tx, clinica, "mensagens_mes").await? {
-        espera_o_mes(&mut tx, clinica, id).await?;
+        espera(&mut tx, clinica, id, 60, "As mensagens do mês acabaram. Esta espera o mês virar.").await?;
         return Ok(tx.commit().await?);
     }
     let c: Campos = serde_json::from_value(m.campos.clone()).unwrap_or_default();
@@ -252,7 +266,14 @@ pub async fn manda(app: &App, clinica: Uuid, id: Uuid) -> Resposta<()> {
         );
     let tentativa = m.tentativa + 1;
     // Antes de pegar a vez: sem a chave do cofre a mensagem espera, em vez de parecer que saiu.
-    let s: Segredos = abre(app, clinica, &m.segredos)?;
+    let s: Segredos = match abre(app, clinica, &m.segredos) {
+        Ok(s) => s,
+        Err(e) => {
+            tracing::error!(clinica = %clinica, erro = %e, "o segredo do WhatsApp não abriu");
+            espera(&mut tx, clinica, id, 10, "A ligação não abriu. Confira o WhatsApp em Ligações.").await?;
+            return Ok(tx.commit().await?);
+        }
+    };
     let corpo = match pronto {
         Ok(c) => c,
         Err(t) => {
@@ -317,14 +338,22 @@ fn que_fim(r: &Result<Veio, Falha>, tentativa: i16) -> Fim {
     }
 }
 
-async fn espera_o_mes(tx: &mut nucleo::banco::Tx, clinica: Uuid, id: Uuid) -> Resposta<()> {
+async fn espera(
+    tx: &mut nucleo::banco::Tx,
+    clinica: Uuid,
+    id: Uuid,
+    minutos: i32,
+    porque: &str,
+) -> Resposta<()> {
     sqlx::query(
         "insert into mensagens_fora (clinica_id, mensagem_id, situacao, tentativa, proxima_em, erro) \
-         values ($1, $2, 'espera', 0, now() + interval '1 hour', 'As mensagens do mês acabaram. Esta espera o mês virar.') \
+         values ($1, $2, 'espera', 0, now() + make_interval(mins => $3), $4) \
          on conflict (clinica_id, mensagem_id) do update set situacao = 'espera', proxima_em = excluded.proxima_em, mandando_ate = null, erro = excluded.erro, mudou_em = now()",
     )
     .bind(clinica)
     .bind(id)
+    .bind(minutos)
+    .bind(porque)
     .execute(&mut **tx)
     .await?;
     Ok(())

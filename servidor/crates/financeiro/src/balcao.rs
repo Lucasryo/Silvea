@@ -3,22 +3,22 @@
 
 use axum::{Json, extract::State, http::StatusCode};
 use nucleo::{
-    App, Erro, Permissao, Resposta, Sessao,
+    App, Erro, Permissao, Resposta, Sessao, auditoria,
     banco::Tx,
     erro::{Caminho, Corpo},
-    novo_id,
+    eventos, novo_id,
     sessao::Quem,
 };
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 use sqlx::types::Json as J;
 use uuid::Uuid;
 
 use crate::{
     caixa::{self, Confirmar, Lancamento},
     dinheiro::TETO,
-    producao,
-    tipos::{com_historico, escrita, texto, traduz},
+    extrato, producao,
+    tipos::{Dia, com_historico, escrita, texto, traduz},
 };
 
 pub fn exige(s: &Sessao) -> Resposta<()> {
@@ -50,7 +50,7 @@ pub async fn ve(
              where l.tipo = 'entrada' and l.convenio_id is null and l.estorno_de is null and ( \
                (l.situacao = 'previsto' and l.parte_de is null and (l.compromisso_id = c.id or l.vence_em <= c.hoje)) \
                or (l.situacao = 'confirmado' and (l.compromisso_id = c.id or l.dia = c.hoje)))), \
-           f as (select o.id, r.nome, o.valor - o.desconto as valor from c join producao o on o.compromisso_id = c.id \
+           f as (select o.id, r.nome, o.valor - o.abatido as valor from c join producao o on o.compromisso_id = c.id \
              join procedimentos r on r.id = o.procedimento_id \
              where o.situacao = 'aguarda' and o.lancamento_id is null and o.convenio_id is null and o.pacote_uso_id is null) \
          select jsonb_build_object('paciente', jsonb_build_object('id', c.paciente_id, 'nome', c.nome), 'tipo', c.tipo, \
@@ -119,6 +119,52 @@ async fn ninguem_mexeu(tx: &mut Tx, compromisso: Uuid, id: Uuid, vistos: i64) ->
     }
 }
 
+/// O Pix desta visita que já entrou no caixa pelo extrato, sem ninguém dizer de quem era: mesmo valor, com o nome da
+/// pessoa ou de quem responde por ela, de cinco dias antes da visita a um mês e meio depois.
+async fn do_extrato(tx: &mut Tx, fuso: &str, compromisso: Uuid, valor: i64) -> Resposta<Option<(Uuid, Dia)>> {
+    let soltos: Vec<(Uuid, Dia, String, Vec<String>)> = sqlx::query_as(
+        "select l.id, l.dia, l.descricao, array_remove(array[p.nome, p.nome_social, f.responsavel_nome, t.nome], null) \
+         from compromissos c join pacientes p on p.id = c.paciente_id left join pacientes_ficha f on f.paciente_id = p.id \
+         left join animais a on a.paciente_id = p.id left join tutores t on t.id = a.tutor_id \
+         join lancamentos l on l.dia between (c.inicio at time zone $3)::date - 5 and (c.inicio at time zone $3)::date + 45 \
+         where c.id = $1 and l.valor = $2 and l.tipo = 'entrada' and l.situacao = 'confirmado' and l.forma = 'pix' \
+           and l.categoria = 'atendimentos' and l.paciente_id is null and l.convenio_id is null \
+           and exists (select 1 from extrato_fechadas x where x.lancamento_id = l.id and x.vale and x.nasceu) \
+           and not exists (select 1 from producao o where o.lancamento_id = l.id and o.situacao <> 'cancelado') \
+           and not exists (select 1 from lancamentos d where (d.estorno_de = l.id or d.parte_de = l.id) and d.situacao <> 'cancelado') \
+         order by abs(l.dia - (c.inicio at time zone $3)::date), l.id limit 100 for update of l",
+    )
+    .bind(compromisso)
+    .bind(valor)
+    .bind(fuso)
+    .fetch_all(&mut **tx)
+    .await?;
+    Ok(soltos
+        .into_iter()
+        .find(|(_, _, texto, nomes)| nomes.iter().any(|n| extrato::paga_por(texto, n)))
+        .map(|(id, dia, ..)| (id, dia)))
+}
+
+/// O mesmo pedido de novo, depois que ele achou o dinheiro no extrato: o pagamento não tem o id que a tela mandou.
+async fn ja_do_extrato(
+    tx: &mut Tx,
+    compromisso: Uuid,
+    valor: i64,
+    feitos: &[Uuid],
+) -> Resposta<Option<Uuid>> {
+    Ok(sqlx::query_scalar(
+        "select l.id from lancamentos l where l.compromisso_id = $1 and l.valor = $2 and l.situacao = 'confirmado' \
+           and exists (select 1 from extrato_fechadas x where x.lancamento_id = l.id and x.vale and x.nasceu) \
+           and (select count(*) from producao o where o.lancamento_id = l.id and o.id = any($3)) = $4",
+    )
+    .bind(compromisso)
+    .bind(valor)
+    .bind(feitos)
+    .bind(i64::try_from(feitos.len()).unwrap_or(0))
+    .fetch_optional(&mut **tx)
+    .await?)
+}
+
 /// `POST /balcao/{compromisso_id}`: cobra ou recebe por este horário.
 pub async fn recebe(
     State(app): State<App>,
@@ -140,8 +186,31 @@ pub async fn recebe(
     }
     let id = r.id.unwrap_or_else(novo_id);
     let mut tx = app.tx(&s).await?;
+    // Só procura no extrato o que diz qual atendimento paga: sem isso, seria palpite sobre dinheiro.
+    let pix = entrou.as_ref().is_some_and(Confirmar::e_pix) && !r.feitos.is_empty();
+    if pix && let Some(l) = ja_do_extrato(&mut tx, compromisso, r.valor, &r.feitos).await? {
+        return Ok((StatusCode::OK, Json(caixa::le(&mut tx, &s.clinica.fuso, l).await?)));
+    }
     if let Some(v) = r.vistos {
         ninguem_mexeu(&mut tx, compromisso, id, v).await?;
+    }
+    if pix && let Some((l, dia)) = do_extrato(&mut tx, &s.clinica.fuso, compromisso, r.valor).await? {
+        let d = json!({ "valor": r.valor, "balcao": true, "do_extrato": true });
+        auditoria::registra(&mut tx, &s, "recebeu", "caixa", Some(l), Some(d)).await?;
+        sqlx::query(
+            "update lancamentos l set paciente_id = c.paciente_id, compromisso_id = c.id, versao = l.versao + 1 \
+             from compromissos c where l.id = $1 and c.id = $2",
+        )
+        .bind(l)
+        .bind(compromisso)
+        .execute(&mut *tx)
+        .await?;
+        producao::cobre(&mut tx, l, r.valor, &r.feitos).await?;
+        producao::recebe(&mut tx, l, r.valor, 0, dia).await?;
+        let l = caixa::le(&mut tx, &s.clinica.fuso, l).await?;
+        eventos::publica(&mut tx, s.clinica.id, "caixa", l.id, l.versao).await?;
+        tx.commit().await?;
+        return Ok((StatusCode::CREATED, Json(l)));
     }
     if entrou.is_some() {
         // Dá nome ao passo antes do lançamento, senão a história diria só que foi lançado.

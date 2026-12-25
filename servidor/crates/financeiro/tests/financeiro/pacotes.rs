@@ -55,6 +55,27 @@ fn venda(p: &Palco) -> Value {
         "validade": (p.hoje + Duration::days(90)).to_string() })
 }
 
+/// Clínica cheia: a tela mostra os primeiros, diz quantos faltam, e o total da casa conta todos.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_soma_da_casa_conta_todos_os_pacotes(dono: PgPool) {
+    let p = palco(dono).await;
+    liga(&p).await;
+    sqlx::query(
+        "insert into pacotes (clinica_id, id, paciente_id, nome, total, preco, vendido_em, pago_antes, criado_por) \
+         select $1, gen_random_uuid(), $2, 'Dez sessões', 10, 100000, $3, 100000, $4 from generate_series(1, 503)",
+    )
+    .bind(p.b.casas[0].id)
+    .bind(p.b.casas[0].paciente)
+    .bind(p.hoje)
+    .bind(p.b.casas[0].pessoas[&Recepcao].id)
+    .execute(&p.b.dono)
+    .await
+    .unwrap();
+    let v = p.certo(Gerencia, "GET", "/pacotes-vendidos", Value::Null).await;
+    assert_eq!((v["itens"].as_array().unwrap().len(), &v["mais"]), (500, &json!(3)));
+    assert_eq!((&v["soma"]["sessoes"], &v["soma"]["a_atender"]), (&json!(5030), &json!(50_300_000)));
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn vende_atende_e_para_com_a_conta_certa(dono: PgPool) {
     let p = palco(dono).await;
@@ -482,4 +503,23 @@ async fn valor_fixo_da_sessao_de_pacote_conta_no_dia(dono: PgPool) {
     p.certo(Recepcao, "POST", "/pacotes-vendidos", venda(&p)).await;
     poe(&p, marca(&p, 9).await, "finalizado").await;
     assert_eq!(do_mes(&p).await["repasse"], 6_000);
+}
+
+/// Reabrir e finalizar troca a ordem das sessões, e a soma do que se reparte continua sendo o preço do pacote.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn sessao_reaberta_nao_perde_o_centavo_que_sobra(dono: PgPool) {
+    let p = palco(dono).await;
+    com_repasse(&p).await;
+    let mut v = venda(&p);
+    v["preco"] = json!(1_000);
+    p.certo(Recepcao, "POST", "/pacotes-vendidos", v).await;
+    let a = marca(&p, 8).await;
+    for c in [a, marca(&p, 10).await] {
+        poe(&p, c, "finalizado").await;
+    }
+    poe(&p, a, "atendimento").await;
+    poe(&p, a, "finalizado").await;
+    poe(&p, marca(&p, 12).await, "finalizado").await;
+    let soma = "select sum(valor)::bigint from producao where situacao <> 'cancelado'";
+    assert_eq!(p.conta(soma).await, 1_000);
 }

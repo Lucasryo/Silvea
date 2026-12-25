@@ -90,6 +90,32 @@ async fn pede(b: &Banca) -> Value {
     faz(b, P, "POST", &r, v).await
 }
 
+/// O erro de uma rede não gasta a vez de outra, e parear certo não gasta a de ninguém.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn cada_rede_tem_a_sua_conta_para_parear(dono: PgPool) {
+    let b = banca(dono).await;
+    let tenta = async |rede: &str, codigo: &str| {
+        let corpo = json!({ "codigo": codigo, "maquina": "X", "versao": "1" }).to_string();
+        let p = Request::builder()
+            .method("POST")
+            .uri("/ponte/parear")
+            .header(header::HOST, "lumiar.localhost:8081")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header("x-real-ip", rede);
+        b.rotas.clone().oneshot(p.body(Body::from(corpo)).unwrap()).await.unwrap().status()
+    };
+    let mut ultimo = S::OK;
+    for _ in 0..25 {
+        ultimo = tenta("203.0.113.7", "AAAABBBB").await;
+    }
+    // O minuto pode virar no meio, então a volta tem mais que o dobro do que cabe.
+    assert_eq!(ultimo, S::TOO_MANY_REQUESTS);
+    for _ in 0..12 {
+        let c = faz(&b, G, "POST", "/imagens/pontes/codigo", json!({ "pin": PIN })).await;
+        assert_eq!(tenta("198.51.100.4", &t(&c["codigo"])).await, S::CREATED);
+    }
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn parear_bater_e_cortar(dono: PgPool) {
     let b = banca(dono).await;
@@ -476,6 +502,54 @@ async fn cada_um_no_seu_lugar(dono: PgPool) {
     b.atende(&["psicologia"]).await;
     assert_ne!(b.pede(0, P, "GET", &format!("/pacientes/{p0}/imagens"), None).await.0, S::OK);
     assert_ne!(ponte(&b, "lumiar", &chave, "GET", "/ponte/lista", vec![]).await.0, S::OK);
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_vizinha_nao_tira_nem_responde_pela_outra(dono: PgPool) {
+    let b = banca(dono).await;
+    let (k, d, a) = (uuid::Uuid::now_v7(), uuid::Uuid::now_v7(), uuid::Uuid::now_v7());
+    let (pacs, pasta) = (format!("/imagens/pacs/{k}"), format!("/imagens/pastas/{d}"));
+    let c = json!({ "nome": "Arquivo", "ae": "PACS", "endereco": "pacs.local", "porta": 104 });
+    faz(&b, G, "PUT", &pacs, c.clone()).await;
+    faz(&b, G, "PUT", &pasta, json!({ "caminho": "C:\\Exames" })).await;
+    for r in [&pacs, &pasta] {
+        assert_eq!(b.pede(1, G, "DELETE", r, None).await.0, S::NOT_FOUND, "{r}");
+        for c in [P, R, E, F] {
+            assert_eq!(b.pede(0, c, "DELETE", r, None).await.0, S::FORBIDDEN, "{c:?} {r}");
+        }
+    }
+    // Guardar com o mesmo id também não alcança o da outra.
+    b.pede(
+        1,
+        G,
+        "PUT",
+        &pacs,
+        Some(json!({ "versao": 1, "nome": "Trocado", "ae": "X", "endereco": "x", "porta": 1 })),
+    )
+    .await;
+    let l = ve(&b, G, "/imagens/aparelhos").await;
+    assert_eq!((&l["pacs"][0]["nome"], l["pastas"].as_array().unwrap().len()), (&json!("Arquivo"), 1));
+
+    // A Ponte de uma responde só o teste dela.
+    let (nossa, dela) = (pareia(&b, 0).await, pareia(&b, 1).await);
+    let ap = json!({ "id": a, "ae": "RX", "nome": "Raio-x", "ip": "192.168.0.31" });
+    faz(&b, G, "POST", "/imagens/aparelhos", ap).await;
+    let bate = || json!({ "versao": "1", "maquina": "X" }).to_string().into_bytes();
+    ponte(&b, "lumiar", &nossa, "POST", "/ponte/batida", bate()).await;
+    faz(&b, G, "POST", "/imagens/testar", json!({ "tipo": "aparelho", "alvo_id": a })).await;
+    let abertos = async || {
+        let (st, v) = ponte(&b, "lumiar", &nossa, "POST", "/ponte/batida", bate()).await;
+        assert_eq!(st, S::OK, "{v}");
+        v["pedidos"].as_array().unwrap().clone()
+    };
+    let r = format!("/ponte/pedidos/{}", t(&abertos().await[0]["id"]));
+    let diz = |texto: &str| json!({ "certo": true, "texto": texto }).to_string().into_bytes();
+    ponte(&b, "aroeira", &dela, "POST", &r, diz("Da outra")).await;
+    assert_eq!(abertos().await.len(), 1, "o pedido continua esperando a Ponte certa");
+    assert_eq!(ponte(&b, "lumiar", &dela, "POST", &r, diz("Da outra")).await.0, S::UNAUTHORIZED);
+    assert_eq!(ponte(&b, "lumiar", "", "POST", &r, diz("De ninguém")).await.0, S::UNAUTHORIZED);
+    assert_eq!(ponte(&b, "lumiar", &nossa, "POST", &r, diz("Respondeu.")).await.0, S::NO_CONTENT);
+    assert_eq!(abertos().await.len(), 0);
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]

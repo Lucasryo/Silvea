@@ -1050,6 +1050,40 @@ async fn a_rotina_nao_pede_o_sim_que_a_recepcao_acabou_de_pedir(dono: PgPool) {
     assert_eq!((vezes("Nair Coelho").await, vezes("Ana Prado").await, vezes("Beto Reis").await), (1, 0, 2));
 }
 
+/// A mensagem que a recepção já mandou pela fila também é o pedido, e só vale para o horário dela.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_rotina_ve_a_mensagem_que_a_recepcao_mandou(dono: PgPool) {
+    let b = banca(dono).await;
+    for (nome, tel, mandou) in
+        [("Nair Coelho", "5511988881111", true), ("Raul Pimenta", "5511988881112", false)]
+    {
+        let p = gente(&b, nome, Some(tel)).await;
+        let c = marca(&b, p, AMANHA, "marcado").await;
+        sqlx::query(
+            "insert into mensagens (clinica_id, id, paciente_id, texto, situacao, assunto, assunto_id, criada_em, enviada_em) \
+             values ($1, $2, $3, 'Você vem?', 'enviada', 'confirmacao', $4, $5, $5)",
+        )
+        .bind(b.casas[0].id)
+        .bind(novo_id())
+        .bind(p)
+        // A do Raul é de outra consulta dele.
+        .bind(if mandou { c } else { novo_id() })
+        .bind(TARDE - Duration::minutes(30))
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    }
+    liga(&b, "r_confirma", "prepara").await;
+    corre(&b, TARDE).await;
+    let l: Vec<String> = sqlx::query_scalar(
+        "select p.nome from mensagens m join pacientes p on p.id = m.paciente_id where m.situacao = 'pronta'",
+    )
+    .fetch_all(&b.dono)
+    .await
+    .unwrap();
+    assert_eq!(l, ["Raul Pimenta"]);
+}
+
 /// O sim que veio pela resposta do WhatsApp conta como volta da mensagem.
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn o_sim_do_whatsapp_conta_como_volta(dono: PgPool) {

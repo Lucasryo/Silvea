@@ -71,7 +71,7 @@ fn coisa(alvo: &str) -> Option<&'static str> {
         "recado" => "um recado",
         "estoque" => "um item do estoque",
         "mensagem" => "uma mensagem",
-        "regra" => "uma regra",
+        "regra" => "uma regra ou rotina",
         "tarefa" => "uma tarefa",
         "ajuste" => "um ajuste",
         "mural" => "um aviso do mural",

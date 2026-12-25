@@ -35,13 +35,17 @@ macro_rules! meta {
                  select p.quando, p.id, jsonb_build_object('id', p.id, 'quando', p.quando, 'valor', p.valor, 'agora', p.agora, 'nota', p.nota, \
                      'por', (select f.nome from usuarios f where f.clinica_id = p.clinica_id and f.id = p.feita_por), \
                      'atendimento_id', p.atendimento_id) as v \
-                 from tratamento_meta_passos p where p.clinica_id = m.clinica_id and p.meta_id = m.id order by p.quando desc, p.id desc limit 60) x), \
+                 from tratamento_meta_passos p where p.clinica_id = m.clinica_id and p.meta_id = m.id \
+                 and not exists (select from atendimentos t where t.clinica_id = p.clinica_id and t.id = p.atendimento_id and t.enganado_em is not null) \
+                 order by p.quando desc, p.id desc limit 60) x), \
              'versao', m.versao) \
          from tratamento_metas m \
          left join lateral (select p.valor from tratamento_meta_passos p where p.clinica_id = m.clinica_id and p.meta_id = m.id \
+                 and not exists (select from atendimentos t where t.clinica_id = p.clinica_id and t.id = p.atendimento_id and t.enganado_em is not null) \
              order by p.quando desc, p.id desc limit 1) u on true \
          left join lateral (select case when jsonb_typeof(m.alvo) = 'number' then to_jsonb(p.valor) else to_jsonb(p.agora) end as v \
              from tratamento_meta_passos p where p.clinica_id = m.clinica_id and p.meta_id = m.id \
+                 and not exists (select from atendimentos t where t.clinica_id = p.clinica_id and t.id = p.atendimento_id and t.enganado_em is not null) \
                  and (m.agora_em is null or p.quando >= m.agora_em) and (jsonb_typeof(m.alvo) = 'number' or p.agora is not null) \
              order by p.quando desc, p.id desc limit 1) n on true \
          cross join lateral (select coalesce(n.v, m.agora, m.comeco) as v) a "

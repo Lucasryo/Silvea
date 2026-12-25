@@ -2,7 +2,7 @@
 
 use axum::{extract::State, http::StatusCode};
 use nucleo::{
-    App, Cargo, Erro, Permissao, Resposta, Sessao, auditoria,
+    App, Erro, Permissao, Resposta, Sessao, auditoria,
     erro::{Caminho, Corpo},
     eventos::publica,
     senha::{self, exige_forte},
@@ -12,7 +12,7 @@ use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::{
-    equipe::{pega, tranca},
+    equipe::{cuida_do_acesso, pega, tranca},
     fator::esquece_erros,
 };
 
@@ -252,9 +252,7 @@ pub async fn da_provisoria(
     let mut tx = app.tx(&s).await?;
     tranca(&mut tx, &s).await?;
     let p = pega(&mut tx, id).await?.ok_or(Erro::NaoEncontrado)?;
-    if s.cargo != Cargo::Gerencia && p.manda() {
-        return Err(Erro::SemAcesso);
-    }
+    cuida_do_acesso(&s, &p)?;
     exige_forte(&c.senha, &p.email)?;
     sqlx::query(
         "with zera as (delete from entradas where chave = $4), \

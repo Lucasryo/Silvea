@@ -318,7 +318,22 @@ pub async fn muda_profissional(
         avisa: None,
     };
     registra(&mut tx, &s, m).await?;
+    // O conselho diz a profissão, e ela vai na sessão: sem isto, a pessoa continuaria na de antes.
+    let pessoa: Option<Uuid> = if antes["conselho"] == f["conselho"] {
+        None
+    } else {
+        sqlx::query_scalar("select usuario_id from profissionais where id = $1")
+            .bind(id)
+            .fetch_one(&mut *tx)
+            .await?
+    };
+    if let Some(p) = pessoa {
+        publica(&mut tx, s.clinica.id, "sessao", p, 0).await?;
+    }
     tx.commit().await?;
+    if let Some(p) = pessoa {
+        app.esquece_pessoa(s.clinica.id, p).await;
+    }
     Ok(Json(de_quem_assina(f)))
 }
 

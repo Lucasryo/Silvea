@@ -65,7 +65,25 @@ pub async fn colega(b: &Banca) -> (Uuid, String) {
     (p, token)
 }
 
+/// Na clínica de duas profissões, a arcada é de dentista e o resto de médica: a pessoa troca de área com a ferramenta.
+/// Na de uma só, nada muda.
+pub async fn veste(b: &Banca, casa: usize, rota: &str) {
+    let mudou = sqlx::query(
+        "update profissionais p set area = $2 where p.clinica_id = $1 and p.area is distinct from $2 \
+             and exists (select from clinica_areas c where c.clinica_id = p.clinica_id and cardinality(c.areas) > 1)",
+    )
+    .bind(b.casas[casa].id)
+    .bind(if rota.contains("/arcada") { "odonto" } else { "medica" })
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    if mudou.rows_affected() > 0 {
+        b.app.esquece(b.casas[casa].id).await;
+    }
+}
+
 pub async fn medica(b: &Banca, metodo: &str, rota: &str, corpo: Value) -> (StatusCode, Value) {
+    veste(b, 0, rota).await;
     b.pede(0, Profissional, metodo, rota, (metodo != "GET").then_some(corpo)).await
 }
 

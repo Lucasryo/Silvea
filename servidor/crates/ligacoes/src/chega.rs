@@ -11,7 +11,7 @@ use axum::{
 };
 use hmac::{Hmac, KeyInit as _, Mac as _};
 use nucleo::{
-    App, Erro, Permissao, Resposta, Sessao,
+    App, Erro, Permissao, Resposta, Sessao, auditoria,
     clinica::DoEndereco,
     erro::{Busca, Caminho},
     novo_id,
@@ -339,6 +339,43 @@ pub fn entende(texto: &str) -> Option<&'static str> {
     .then_some("confirmar")
 }
 
+/// "SAIR", como a campanha manda responder. Vale a palavra sozinha: "vou sair agora" é conversa.
+fn quer_sair(texto: &str) -> bool {
+    let limpo: String =
+        texto.to_lowercase().chars().map(|c| if c.is_alphanumeric() { c } else { ' ' }).collect();
+    let p: Vec<&str> = limpo.split_whitespace().collect();
+    matches!(p.as_slice(), ["sair" | "parar" | "pare"] | ["quero", "sair" | "parar"])
+}
+
+/// O não às campanhas, em todas as fichas deste telefone, e as que ainda iam sair ficam. Consulta e recado continuam.
+async fn sai_das_campanhas(tx: &mut nucleo::banco::Tx, clinica: Uuid, fone: &str) -> Resposta<()> {
+    let l: Vec<(Uuid, String)> = sqlx::query_as(
+        "select p.id, p.telefone from pacientes p \
+         where fim_do_telefone(p.telefone) = fim_do_telefone($1) and p.telefone is not null and p.junto_de is null",
+    )
+    .bind(fone)
+    .fetch_all(&mut **tx)
+    .await?;
+    for (id, _) in l.iter().filter(|p| mesmo_telefone(&p.1, fone)) {
+        sqlx::query(
+            "with m as (update mensagens set situacao = 'cancelada', versao = versao + 1 \
+                        where paciente_id = $3 and assunto = 'campanha' and situacao in ('pronta', 'aprovada') returning id, versao), \
+                  a as (select avisa('mensagem', id, versao) from m) \
+             insert into consentimentos (clinica_id, id, paciente_id, finalidade, aceita, origem) \
+             select $1, $2, $3, 'campanhas', false, 'Respondeu SAIR no WhatsApp' from (select count(*) from a) x",
+        )
+        .bind(clinica)
+        .bind(novo_id())
+        .bind(id)
+        .execute(&mut **tx)
+        .await?;
+        let d = json!({ "finalidade": "campanhas", "aceita": false });
+        auditoria::registra_de(tx, clinica, None, "registrou_consentimento", "paciente", Some(*id), Some(d))
+            .await?;
+    }
+    Ok(())
+}
+
 async fn resposta(
     tx: &mut nucleo::banco::Tx,
     clinica: Uuid,
@@ -368,6 +405,7 @@ async fn resposta(
     };
     let texto = texto.map(|t| t.trim().chars().take(4000).collect::<String>()).filter(|t| !t.is_empty());
     let sugere = texto.as_deref().and_then(entende);
+    let sai = texto.as_deref().is_some_and(quer_sair);
     // De qual horário é: o da mensagem que ela respondeu, ou o único que ela tem pela frente. Na dúvida, não sugere.
     let candidatos: Vec<(Uuid, Option<String>, bool)> = if sugere.is_none() {
         vec![]
@@ -411,6 +449,9 @@ async fn resposta(
     .await?
     .rows_affected();
     if nova > 0 {
+        if sai {
+            sai_das_campanhas(tx, clinica, &fone).await?;
+        }
         sqlx::query("select avisa('resposta', $1, 1)").bind(id).execute(&mut **tx).await?;
         registra(
             tx,

@@ -46,6 +46,31 @@ async fn sql(b: &Banca, q: &'static str, ids: &[Uuid]) {
     q.execute(&b.dono).await.unwrap();
 }
 
+/// Dinheiro que entrou, e quanto dele voltou para a pessoa.
+async fn entrou(b: &Banca, valor: i64, voltou: i64) -> Uuid {
+    let (c, id) = (&b.casas[0], novo_id());
+    sqlx::query(
+        "with a as (insert into lancamentos (clinica_id, id, tipo, situacao, descricao, valor, forma, vence_em, dia, confirmado_em, confirmado_por, \
+                                             paciente_id, criado_por) \
+                    select $1, $2, 'entrada', 'confirmado', 'Consulta', $5, 'pix', d, d, now(), $4, $3, $4 \
+                    from (select (now() at time zone 'America/Sao_Paulo')::date as d) h) \
+         insert into lancamentos (clinica_id, id, tipo, situacao, descricao, valor, forma, vence_em, dia, confirmado_em, confirmado_por, \
+                                  paciente_id, criado_por, estorno_de) \
+         select $1, gen_random_uuid(), 'saida', 'confirmado', 'Devolução', $6, 'pix', d, d, now(), $4, $3, $4, $2 \
+         from (select (now() at time zone 'America/Sao_Paulo')::date as d) h where $6 > 0",
+    )
+    .bind(c.id)
+    .bind(id)
+    .bind(c.paciente)
+    .bind(c.pessoas[&GERENCIA].id)
+    .bind(valor)
+    .bind(voltou)
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    id
+}
+
 /// Um compromisso amanhã com quem atende na casa 0.
 async fn marca(b: &Banca, paciente: Uuid) -> Uuid {
     let (c, tipo, id) = (&b.casas[0], novo_id(), novo_id());
@@ -209,6 +234,34 @@ async fn telefone_repetido_aparece_e_apagar_leva_tudo(dono: PgPool) {
     assert_eq!(sobrou, 0);
 }
 
+/// O DDD 55 é de verdade: só o primeiro 55 é do país.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn telefone_de_ddd_55_tambem_aparece(dono: PgPool) {
+    let b = cena(dono).await;
+    let c = json!({ "nome": "Rui Prado", "telefone": "5555999998888" });
+    let c = certo(&b, RECEPCAO, "POST", "/contatos", Some(c)).await;
+    for busca in ["5555999998888", "55999998888"] {
+        let r = certo(&b, RECEPCAO, "GET", &format!("/contatos/parecidos?telefone={busca}"), None).await;
+        assert_eq!(r["contatos"][0]["id"], c["id"], "{busca}: {r}");
+    }
+}
+
+/// Quem cuidava do contato saiu da clínica: a ficha continua mudando, e só não dá para passar para quem já saiu.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn contato_de_quem_saiu_da_clinica_ainda_muda(dono: PgPool) {
+    let b = cena(dono).await;
+    let quem = b.casas[0].pessoas[&RECEPCAO].id;
+    let ficha = |nome: &str, versao: i32| json!({ "nome": nome, "versao": versao, "responsavel": quem });
+    let c = certo(&b, GERENCIA, "POST", "/contatos", Some(ficha("Célia Prado", 1))).await;
+    let outro = certo(&b, GERENCIA, "POST", "/contatos", Some(json!({ "nome": "Rui Prado" }))).await;
+    sql(&b, "update usuarios set ativo = false where clinica_id = $1 and id = $2", &[b.casas[0].id, quem])
+        .await;
+    let rota = |c: &Value| format!("/contatos/{}", c["id"].as_str().unwrap());
+    let r = certo(&b, GERENCIA, "PUT", &rota(&c), Some(ficha("Célia Prado Reis", 1))).await;
+    assert_eq!(r["nome"], "Célia Prado Reis");
+    assert!(!nega(&b, GERENCIA, "PUT", &rota(&outro), Some(ficha("Rui Prado", 1))).await.is_empty());
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn origem_mostra_quanto_custou_cada_pessoa(dono: PgPool) {
     let b = cena(dono).await;
@@ -261,8 +314,10 @@ async fn origem_mostra_quanto_custou_cada_pessoa(dono: PgPool) {
         &[b.casas[0].id, k],
     )
     .await;
+    entrou(&b, 30000, 10000).await;
     let r = certo(&b, GERENCIA, "GET", &format!("/origens/resultado?de={mes}-01&ate={hoje}"), None).await;
     let l = &r["itens"][0];
+    assert_eq!(l["recebido"], 20000, "o que voltou para a pessoa não é recebido");
     assert_eq!(
         (&l["contatos"], &l["vieram"], &l["gasto"], &l["custo_por_pessoa"]),
         (&json!(2), &json!(1), &json!(20000), &json!(20000))
@@ -417,6 +472,66 @@ async fn plano_conta_o_uso_e_o_desfazer_devolve(dono: PgPool) {
     }
 }
 
+/// Terminou a visita e só depois alguém marcou o plano: a pessoa não fica devendo o que o plano já paga.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_plano_marcado_depois_da_visita_tira_a_cobranca(dono: PgPool) {
+    let Vendido { b, adesao, procedimento } = vendido(dono, 0).await;
+    let c = &b.casas[0];
+    let (tipo, visita) = (novo_id(), novo_id());
+    sql(&b, "insert into tipos_atendimento (clinica_id, id, nome, duracao_min, preco) values ($1, $2, 'Limpeza', 30, 15000)", &[c.id, tipo])
+        .await;
+    sql(
+        &b,
+        "insert into compromissos (clinica_id, id, paciente_id, profissional_id, tipo_id, inicio, fim, situacao, criado_por) \
+         values ($1, $2, $3, $4, $5, now(), now() + interval '30 minutes', 'atendimento', $6)",
+        &[c.id, visita, c.paciente, c.profissional, tipo, c.pessoas[&RECEPCAO].id],
+    )
+    .await;
+    sql(
+        &b,
+        "update compromissos set situacao = 'finalizado' where clinica_id = $1 and id = $2",
+        &[c.id, visita],
+    )
+    .await;
+    let deve = async || -> i64 {
+        sqlx::query_scalar("select coalesce(sum(valor), 0)::bigint from producao where situacao = 'aguarda'")
+            .fetch_one(&b.dono)
+            .await
+            .unwrap()
+    };
+    assert_eq!(deve().await, 15000);
+    let uso = json!({ "paciente_id": c.paciente, "procedimento_id": procedimento });
+    let u = certo(&b, RECEPCAO, "POST", &format!("/clube/adesoes/{adesao}/usos"), Some(uso)).await;
+    assert_eq!(deve().await, 0, "o plano já paga esta visita");
+    let desfaz = format!("/clube/usos/{}/desfazer", u["id"].as_str().unwrap());
+    certo(&b, RECEPCAO, "POST", &desfaz, Some(json!({ "versao": 1 }))).await;
+    assert_eq!(deve().await, 15000, "sem o plano, a visita volta a ser cobrada uma vez");
+}
+
+/// A mensalidade paga em duas formas, com uma parte devolvida.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_conta_de_sair_soma_o_que_ficou_na_clinica(dono: PgPool) {
+    let Vendido { b, adesao, .. } = vendido(dono, 0).await;
+    let c = &b.casas[0];
+    let inteira = entrou(&b, 5000, 1000).await;
+    let parte = entrou(&b, 3900, 0).await;
+    sql(
+        &b,
+        "update clube_mensalidades set lancamento_id = $2 where adesao_id = $1 and numero = 1",
+        &[adesao, inteira],
+    )
+    .await;
+    sqlx::query("alter table lancamentos disable trigger user").execute(&b.dono).await.unwrap();
+    sql(
+        &b,
+        "update lancamentos set parte_de = $3 where clinica_id = $1 and id = $2",
+        &[c.id, parte, inteira],
+    )
+    .await;
+    let r = certo(&b, RECEPCAO, "GET", &format!("/clube/adesoes/{adesao}/conta"), None).await;
+    assert_eq!((&r["pago"], &r["meses_pagos"]), (&json!(7900), &json!(1)), "{r}");
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn espera_e_atraso_barram_o_uso(dono: PgPool) {
     let Vendido { b, adesao, procedimento } = vendido(dono, 30).await;
@@ -507,6 +622,14 @@ async fn vizinho_e_modulo_desligado(dono: PgPool) {
         ("POST", format!("/contatos/{id}/etapa"), Some(json!({ "versao": 1, "etapa": "conversa" }))),
         ("POST", format!("/contatos/{id}/passos"), Some(json!({ "versao": 1, "tipo": "ligacao" }))),
         ("POST", format!("/contatos/{id}/paciente"), Some(json!({ "versao": 1 }))),
+        ("POST", format!("/contatos/{id}/soltar"), Some(json!({ "versao": 1 }))),
+        (
+            "POST",
+            format!("/contatos/{id}/apagar"),
+            Some(json!({ "versao": 1, "motivo": "Teste de acesso", "pin": PIN })),
+        ),
+        ("GET", format!("/campanhas/{k}"), None),
+        ("POST", format!("/campanhas/{k}/recolher"), Some(json!({ "versao": 1 }))),
         ("GET", format!("/campanhas/{k}/previa"), None),
         ("POST", format!("/campanhas/{k}/preparar"), Some(json!({ "versao": 1 }))),
     ] {

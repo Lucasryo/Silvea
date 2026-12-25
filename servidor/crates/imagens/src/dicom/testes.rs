@@ -132,6 +132,16 @@ fn arquivo_de_ma_fe_e_recusado_sem_gastar_memoria() {
     l.come(&f.b).unwrap();
     assert!(l.buf.capacity() < 1 << 20);
     assert_eq!(l.fecha(offset!(-3)).unwrap_err(), CORTADO);
+    // Uma região cheia de campo grande: nada dela fica.
+    let mut f = Feito::novo(CRU);
+    f.cabeca(0x0018_6011, b"SQ", u32::MAX);
+    f.marca(0xFFFE_E000, u32::MAX);
+    for n in 0..40 {
+        f.cru(0x0018_7000 + 2 * n, b"OB", &vec![0; 60_000]);
+    }
+    let mut l = Leitor::default();
+    l.come(&f.b).unwrap();
+    assert_eq!(l.regioes[0].len(), 0);
     // Item que passa do fim da sequência em volta.
     let mut f = Feito::novo(CRU);
     f.cabeca(0x0018_6011, b"SQ", 16);

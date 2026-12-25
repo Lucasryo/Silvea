@@ -429,6 +429,11 @@ pub async fn tira(
     Ok(Json(v))
 }
 
+/// O nome do tratamento é escrito por quem atende: só o lê quem lê prontuário. Os outros têm a profissão e a conta.
+fn le_nome(s: &nucleo::Sessao) -> bool {
+    s.permissoes.tem(Permissao::VerProntuario)
+}
+
 /// Quem está na penúltima, na última ou já fez todas e ninguém encerrou. Quem espera há mais tempo primeiro.
 pub async fn acabando(
     State(app): State<App>,
@@ -445,7 +450,7 @@ pub async fn acabando(
     let area = so_a_dela(&mut tx, &s).await?;
     let itens: Vec<(Value, OffsetDateTime, Uuid)> = sqlx::query_as(
         "select jsonb_build_object('id', t.id, 'paciente', jsonb_build_object('id', p.id, 'nome', coalesce(p.nome_social, p.nome)), \
-                 'telefone', p.telefone, 'nome', t.nome, 'profissional', (select jsonb_build_object('id', f.id, 'nome', f.nome) \
+                 'telefone', p.telefone, 'nome', case when $4 then t.nome end, 'area', t.area, 'profissional', (select jsonb_build_object('id', f.id, 'nome', f.nome) \
                  from profissionais f where f.clinica_id = t.clinica_id and f.id = t.profissional_id), \
              'total', t.total, 'feitas', x.feitas, 'restam', t.total - x.feitas, 'versao', t.versao), t.criado_em, t.id \
          from tratamentos t join pacientes p on p.clinica_id = t.clinica_id and p.id = t.paciente_id \
@@ -460,6 +465,7 @@ pub async fn acabando(
     .bind(depois.0)
     .bind(depois.1)
     .bind(area)
+    .bind(le_nome(&s))
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -475,7 +481,8 @@ pub struct Quais {
     cursor: Option<String>,
 }
 
-/// Os da clínica inteira, na situação pedida. Quem está mais perto do fim primeiro. Sem o objetivo, que é prontuário.
+/// Os da clínica inteira, na situação pedida. Quem está mais perto do fim primeiro. Sem o objetivo, que é prontuário, e o
+/// nome só para quem o lê.
 pub async fn da_clinica(
     State(app): State<App>,
     Quem(s): Quem,
@@ -501,7 +508,7 @@ pub async fn da_clinica(
     let area = so_a_dela(&mut tx, &s).await?;
     let itens: Vec<(Value, i64, OffsetDateTime, Uuid)> = sqlx::query_as(
         "select jsonb_build_object('id', t.id, 'paciente', jsonb_build_object('id', p.id, 'nome', coalesce(p.nome_social, p.nome)), \
-                 'telefone', p.telefone, 'nome', t.nome, 'area', t.area, 'profissional', (select jsonb_build_object('id', f.id, 'nome', f.nome) \
+                 'telefone', p.telefone, 'nome', case when $8 then t.nome end, 'area', t.area, 'profissional', (select jsonb_build_object('id', f.id, 'nome', f.nome) \
                  from profissionais f where f.clinica_id = t.clinica_id and f.id = t.profissional_id), \
              'total', t.total, 'feitas', x.feitas, 'faltas', x.faltas, 'restam', t.total - x.feitas, 'ultima', x.ultima, \
              'situacao', t.situacao, 'versao', t.versao) \
@@ -524,6 +531,7 @@ pub async fn da_clinica(
     .bind(depois.1)
     .bind(depois.2)
     .bind(area)
+    .bind(le_nome(&s))
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -552,12 +560,14 @@ pub async fn na_agenda(
         return Err(Erro::invalido("periodo_invalido", "Escolha até 45 dias."));
     }
     let mut tx = app.tx(&s).await?;
+    let area = so_a_dela(&mut tx, &s).await?;
     let itens: Vec<Value> = sqlx::query_scalar(
         "with marco as (select ($1::date)::timestamp at time zone $3 as de, ($2::date + 1)::timestamp at time zone $3 as ate, \
                  date_trunc('day', now() at time zone $3) at time zone $3 as hoje), \
          gente as (select distinct c.paciente_id, c.profissional_id from compromissos c, marco m where c.inicio >= m.de and c.inicio < m.ate), \
          em_curso as (select distinct on (g.paciente_id, g.profissional_id) g.paciente_id, g.profissional_id, t.clinica_id, t.id, t.nome, t.total \
              from gente g join tratamentos t on t.paciente_id = g.paciente_id and t.profissional_id = g.profissional_id and t.situacao = 'andando' \
+                 and ($4::text is null or t.area is null or t.area = $4) \
              order by g.paciente_id, g.profissional_id, t.criado_em desc, t.id desc), \
          sessoes as (select t.id as tratamento_id, s.quando, a.compromisso_id, \
                  row_number() over (partition by t.id order by s.quando, s.id) as n \
@@ -571,12 +581,14 @@ pub async fn na_agenda(
          numerados as (select h.*, coalesce(h.foi, case when h.inicio >= m.hoje then (select count(*) from sessoes s where s.tratamento_id = h.tratamento_id) \
                  + count(*) filter (where h.foi is null and h.inicio >= m.hoje) over (partition by h.tratamento_id order by h.inicio, h.id) end) as n \
              from horarios h cross join marco m) \
-         select jsonb_build_object('compromisso_id', x.id, 'tratamento_id', x.tratamento_id, 'nome', x.nome, 'n', x.n, 'total', x.total) \
+         select jsonb_build_object('compromisso_id', x.id, 'tratamento_id', x.tratamento_id, 'nome', case when $5 then x.nome end, 'n', x.n, 'total', x.total) \
          from numerados x cross join marco m where x.inicio >= m.de and x.n <= x.total order by x.inicio, x.id limit 2000",
     )
     .bind(q.de)
     .bind(q.ate)
     .bind(&s.clinica.fuso)
+    .bind(area)
+    .bind(le_nome(&s))
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;

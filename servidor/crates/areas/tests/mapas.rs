@@ -19,7 +19,7 @@ async fn o_risco_da_casa_fica_aberto_ate_alguem_resolver(dono: PgPool) {
     let b = banca(dono).await;
     let r = format!("/pacientes/{}/mapas/casa", b.casas[0].paciente);
     let novo = json!({ "lugar": "banheiro", "tipo": "sem_apoio", "grau": 3, "combinado": " Barra ao lado do vaso " });
-    b.vai_e_volta(Profissional, "POST", &r, novo.clone()).await;
+    vai_e_volta(&b, "POST", &r, novo.clone()).await;
     for (campo, valor) in [("lugar", json!("lingua_dorso")), ("tipo", json!("forca")), ("grau", json!(4))] {
         let mut v = novo.clone();
         v[campo] = valor;
@@ -45,15 +45,14 @@ async fn o_risco_da_casa_fica_aberto_ate_alguem_resolver(dono: PgPool) {
         (404, "nao_encontrado"),
     )
     .await;
-    b.vai_e_volta(Profissional, "PATCH", &um, json!({ "versao": 1, "grau": null, "nota": "Box de vidro" }))
-        .await;
+    vai_e_volta(&b, "PATCH", &um, json!({ "versao": 1, "grau": null, "nota": "Box de vidro" })).await;
     envelhece(&b, "mapa_achados").await;
     let versao = async || conta(&b, "select versao::bigint from mapa_achados").await;
     recusa(&b, "PATCH", &um, json!({ "versao": versao().await, "grau": 1 }), (409, "passou_um_dia")).await;
     // O que se combinou e o que se resolveu valem em qualquer visita.
     certo(&b, "PATCH", &um, json!({ "versao": versao().await, "combinado": "Barra e tapete" })).await;
     let v = json!({ "versao": versao().await, "situacao": "resolvido" });
-    b.vai_e_volta(Profissional, "PATCH", &um, v).await;
+    vai_e_volta(&b, "PATCH", &um, v).await;
     let v = certo(&b, "PATCH", &um, json!({ "versao": versao().await, "situacao": "resolvido" })).await;
     assert!(v["resolvido_em"].is_string() && v["pode_mudar"] == json!(false), "{v}");
     recusa(&b, "PATCH", &um, json!({ "versao": 1, "situacao": "aberto" }), (409, "versao_antiga")).await;
@@ -69,7 +68,7 @@ async fn a_prova_de_degluticao_nao_muda_e_a_nova_vem_na_frente(dono: PgPool) {
     let p = b.casas[0].paciente;
     let r = format!("/pacientes/{p}/degluticoes");
     let nova = json!({ "nivel": 0, "libera": "nao", "sinais": ["tosse", "voz_molhada", "tosse"], "parou_em": "epiglote", "manobra": "Queixo para baixo" });
-    b.vai_e_volta(Profissional, "POST", &r, nova.clone()).await;
+    vai_e_volta(&b, "POST", &r, nova.clone()).await;
     for (campo, valor) in [
         ("nivel", json!(8)),
         ("libera", json!("talvez")),

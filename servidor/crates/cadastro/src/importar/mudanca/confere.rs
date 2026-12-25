@@ -12,7 +12,7 @@ use uuid::Uuid;
 use super::{
     super::{
         entende::{Achada, limpo},
-        trabalho::sem_titulo,
+        trabalho::{sem_titulo, so_de_animal},
     },
     anda::{Mudanca, Parte, contas},
     linha::{Lida, Liga, Lista},
@@ -68,7 +68,8 @@ pub async fn lote(tx: &mut Tx, c: &Clinica, m: &Mudanca, p: &Parte) -> Resposta<
         .await
         .map_err(|e| Erro::Interno(e.to_string()))?;
         let todas: BTreeSet<String> = lidas.iter().flat_map(|l| chaves(&l.1.liga)).collect();
-        let pessoas = Pessoas::busca(tx, m.id, &m.fonte, todas).await?;
+        let mut pessoas = Pessoas::busca(tx, m.id, &m.fonte, todas).await?;
+        pessoas.animais = so_de_animal(tx).await?;
         match p.tipo.as_str() {
             "pacientes" => pacientes(tx, c, m, pessoas, lidas).await?,
             "procedimentos" => procedimentos(tx, lidas).await?,
@@ -196,6 +197,10 @@ async fn pacientes(
             ),
             None => (novo_id(), "nova", vec![]),
         };
+        if let Some(outro) = pessoas.ja_tem_o_cpf(&l.liga, id) {
+            l.dados.remove("cpf");
+            avisos.push(format!("O CPF é do tutor e já está na ficha de {}.", outro.nome));
+        }
         let a = achados(&l.liga, id, &nome);
         a.iter().for_each(|a| pessoas.poe(a.clone()));
         novas.extend(a);
@@ -518,10 +523,11 @@ async fn agenda(
                 match inteiro.filter(|_| marcado && ninguem) {
                     Some(x) => {
                         let id = novo_id();
+                        let cpf = l.liga.cpf.clone().filter(|_| pessoas.ja_tem_o_cpf(&l.liga, id).is_none());
                         let a = achados(&l.liga, id, x);
                         a.iter().for_each(|a| pessoas.poe(a.clone()));
                         novas.extend(a);
-                        criadas.push((id, json!({ "nome": x, "telefone": l.liga.telefone, "cpf": l.liga.cpf, "codigo": l.liga.codigo })));
+                        criadas.push((id, json!({ "nome": x, "telefone": l.liga.telefone, "cpf": cpf, "codigo": l.liga.codigo })));
                         (id, x.to_owned())
                     }
                     None => {

@@ -7,6 +7,7 @@ use nucleo::{
     auditoria,
     banco::Tx,
     erro::{Caminho, Corpo},
+    eventos,
     sessao::Quem,
 };
 use serde::Deserialize;
@@ -107,10 +108,10 @@ pub async fn do_profissional(
         }
     }
     // Igual ao que já era não vira passo: não haveria o que desfazer.
-    let mudou: bool = sqlx::query_scalar(
-        "with a as (select id, area from profissionais where id = $1 for update), \
+    let (mudou, pessoa): (bool, Option<Uuid>) = sqlx::query_as(
+        "with a as (select id, area, usuario_id from profissionais where id = $1 for update), \
              m as (update profissionais p set area = $2, versao = p.versao + 1 from a where p.id = a.id and a.area is distinct from $2 returning p.id) \
-         select exists (select from m) from a",
+         select exists (select from m), usuario_id from a",
     )
     .bind(id)
     .bind(&e.area)
@@ -120,7 +121,14 @@ pub async fn do_profissional(
     if mudou {
         let d = json!({ "area": e.area });
         auditoria::registra(&mut tx, &s, "mudou_area", "profissional", Some(id), Some(d)).await?;
+        // A área vai na sessão: sem isto, a pessoa continuaria na de antes.
+        if let Some(p) = pessoa {
+            eventos::publica(&mut tx, s.clinica.id, "sessao", p, 0).await?;
+        }
     }
     tx.commit().await?;
+    if let Some(p) = pessoa.filter(|_| mudou) {
+        app.esquece_pessoa(s.clinica.id, p).await;
+    }
     Ok(StatusCode::NO_CONTENT)
 }

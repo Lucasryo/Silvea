@@ -1,6 +1,8 @@
 //! A forma única de todo relatório: números, tabelas com coluna tipada, total e o que cada número quer dizer.
 
 use nucleo::{Erro, Resposta, banco::Tx};
+use std::borrow::Cow;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use time::{Date, OffsetDateTime, UtcOffset};
@@ -55,7 +57,7 @@ pub struct Coluna {
 
 #[derive(Debug, Serialize)]
 pub struct Tabela {
-    pub colunas: &'static [Coluna],
+    pub colunas: Cow<'static, [Coluna]>,
     pub linhas: Vec<Vec<Value>>,
     pub total: Option<Vec<Value>>,
     /// Havia mais linhas do que cabem. O total é só do que veio, e a tela precisa dizer.

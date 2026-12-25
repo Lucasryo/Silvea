@@ -10,10 +10,10 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::{
-    App, Cargo, Erro, Permissao, Resposta,
+    App, Cargo, Erro, Permissao, Resposta, areas,
     clinica::{Clinica, DoEndereco},
     medidas::Marca,
-    modulos,
+    modulos::{self, Ajustes},
     permissao::Permissoes,
 };
 
@@ -30,6 +30,8 @@ pub struct Sessao {
     pub cargo: Cargo,
     /// Existe quando a pessoa atende: é o dono da agenda e de quem assina.
     pub profissional: Option<Uuid>,
+    /// A profissão de quem atende, só em clínica de duas ou mais. Vazia, a pessoa usa o que a clínica tem.
+    pub area: Option<&'static str>,
     pub permissoes: Permissoes,
     pub resumo_token: [u8; 32],
     /// Outra pessoa deu a senha com que ela entrou, e ela ainda não escolheu a própria.
@@ -45,6 +47,9 @@ struct Linha {
     permissoes_mais: i64,
     permissoes_menos: i64,
     profissional_id: Option<Uuid>,
+    area_dita: Option<String>,
+    conselho: Option<String>,
+    areas: Vec<String>,
     senha_provisoria: bool,
 }
 
@@ -60,6 +65,11 @@ impl Sessao {
     /// `SemAcesso` quando a pessoa não atende.
     pub fn exige_profissional(&self) -> Resposta<Uuid> {
         self.profissional.ok_or(Erro::SemAcesso)
+    }
+    /// Este módulo funciona para esta pessoa? A tela e as rotas perguntam aqui.
+    #[must_use]
+    pub fn usa(&self, ajustes: &Ajustes, modulo: &str) -> bool {
+        modulos::ligado(ajustes, modulo, self.clinica.id, self.usuario, self.cargo, self.area)
     }
 }
 
@@ -98,8 +108,7 @@ impl App {
     /// # Errors
     /// Quando o banco não responde.
     pub async fn modulo_ligado(&self, s: &Sessao, id: &str) -> Resposta<bool> {
-        let a = self.ajustes(s.clinica.id).await?;
-        Ok(modulos::ligado(&a, id, s.clinica.id, s.usuario, s.cargo))
+        Ok(s.usa(&*self.ajustes(s.clinica.id).await?, id))
     }
     /// # Errors
     /// `ModuloDesligado` quando a clínica não usa.
@@ -120,10 +129,12 @@ impl App {
             "with v as (update sessoes set vista_em = now() \
                         where token_hash = $1 and vista_em < now() - interval '5 minutes') \
              select s.usuario_id, u.nome, u.email, u.cargo, u.permissoes_mais, u.permissoes_menos, \
-                    p.id as profissional_id, \
+                    p.id as profissional_id, p.area as area_dita, coalesce(f.conselho, p.conselho) as conselho, \
+                    coalesce((select c.areas from clinica_areas c where c.clinica_id = s.clinica_id), '{}') as areas, \
                     exists (select from senhas_provisorias x where x.usuario_id = u.id) as senha_provisoria \
              from sessoes s join usuarios u on u.clinica_id = s.clinica_id and u.id = s.usuario_id and u.ativo \
              left join profissionais p on p.clinica_id = u.clinica_id and p.usuario_id = u.id and p.ativo \
+             left join profissionais_ficha f on f.clinica_id = p.clinica_id and f.profissional_id = p.id \
              where s.token_hash = $1 and s.expira_em > now()",
         )
         .bind(resumo.as_slice())
@@ -131,6 +142,8 @@ impl App {
         .await?
         .ok_or(Erro::SemSessao)?;
         tx.commit().await?;
+        let area = (l.profissional_id.is_some() && areas::da_clinica(&l.areas).len() > 1)
+            .then(|| areas::da_pessoa(l.area_dita.as_deref(), l.conselho.as_deref(), &l.areas).id);
         let s = Arc::new(Sessao {
             permissoes: l.cargo.permissoes(
                 l.permissoes_mais,
@@ -143,6 +156,7 @@ impl App {
             email: l.email,
             cargo: l.cargo,
             profissional: l.profissional_id,
+            area,
             resumo_token: resumo,
             senha_provisoria: l.senha_provisoria,
         });

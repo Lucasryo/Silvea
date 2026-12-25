@@ -361,9 +361,7 @@ fn do_texto(
     if menor.starts_with(['{', '[']) && matches!(extensao(caminho).as_str(), "json" | "txt" | "") {
         let t = texto(&inteiro(tudo, INTEIRO_MAX)?);
         cabe(&t)?;
-        let v = serde_json::from_str(t.trim_start_matches('\u{feff}'))
-            .map_err(|_| torto("o JSON está quebrado"))?;
-        return m.abre(&v, stem);
+        return m.abre_json(t.trim_start_matches('\u{feff}').trim(), stem);
     }
     if menor.starts_with("begin:vcard") {
         let v = do_vcf(&texto(&inteiro(tudo, INTEIRO_MAX)?))?;
@@ -403,7 +401,9 @@ fn do_texto(
             return f.solta();
         }
         cabe(&t)?;
-        return m.abre(&do_xml(&t)?, stem);
+        let v = do_xml(&t)?;
+        drop(t);
+        return m.abre(&v, stem);
     }
     envia(Chega::Lista(caminho.to_owned(), String::new()))?;
     let mut f = Fila::nova(envia);
@@ -568,5 +568,20 @@ mod testes {
         let mut u = vec![0xFF, 0xFE];
         u.extend("Nome;É\nAna;1".encode_utf16().flat_map(u16::to_le_bytes));
         assert_eq!(ve("u.csv", &u, false), ["lista u.csv ", "linhas Nome|É/Ana|1"]);
+    }
+
+    /// Um arquivo ruim no meio do pacote não deixa coluna nem linha para trás na lista que é de todos.
+    #[test]
+    fn um_registro_torto_nao_estraga_os_outros() {
+        let largo: String = (0..600).map(|i| format!("\"c{i}\":1,")).collect();
+        let torto = format!("[{{\"cpf\":\"9\",\"nome\":\"Caio\"}},{{{largo}\"x\":1}}]");
+        let p = pacote(&[
+            ("fichas/1.json", br#"[{"cpf":"1","nome":"Ana"}]"#),
+            ("fichas/2.json", torto.as_bytes()),
+            ("fichas/3.json", br#"[{"cpf":"3","nome":"Bia"}]"#),
+        ]);
+        let s = ve("tudo.zip", &p, false);
+        assert!(s[0].contains("fichas/2.json") && s[0].contains("colunas demais"), "{s:?}");
+        assert_eq!(s[1..], ["lista tudo.zip registros", "linhas cpf|nome/1|Ana/3|Bia"]);
     }
 }

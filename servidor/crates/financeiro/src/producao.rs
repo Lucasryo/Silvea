@@ -109,10 +109,12 @@ pub async fn recebe(tx: &mut Tx, lancamento: Uuid, valor: i64, taxa: i64, dia: D
 }
 
 /// A conta virou outras. O atendimento que esperava a velha passa a esperar as novas, repartido por elas: quem atendeu
-/// recebe conforme o dinheiro entra. `novas` é (parcela, valor cheio). Uma parcela só leva a linha inteira.
+/// recebe conforme o dinheiro entra. `novas` é (parcela, valor cheio). Uma parcela só leva a linha inteira. A que já foi
+/// repassada em mês fechado, por valor fixo, não se reparte: espera inteira a última parcela.
 pub async fn muda_de_conta(tx: &mut Tx, s: &Sessao, velhas: &[Uuid], novas: &[(Uuid, i64)]) -> Resposta<()> {
-    let linhas: Vec<(Uuid, i64, i64, i64)> = sqlx::query_as(
-        "select id, valor, desconto, abatido from producao where lancamento_id = any($1) and situacao in ('aguarda','glosa') order by id",
+    let linhas: Vec<(Uuid, i64, i64, i64, bool)> = sqlx::query_as(
+        "select id, valor, desconto, abatido, fechamento_id is not null from producao \
+         where lancamento_id = any($1) and situacao in ('aguarda','glosa') order by id",
     )
     .bind(velhas)
     .fetch_all(&mut **tx)
@@ -120,7 +122,13 @@ pub async fn muda_de_conta(tx: &mut Tx, s: &Sessao, velhas: &[Uuid], novas: &[(U
     let cheias: Vec<i64> = novas.iter().map(|n| n.1).collect();
     let total = cheias.iter().sum();
     let (mut primeiras, mut outras) = (vec![], vec![]);
-    for (id, valor, desconto, abatido) in linhas {
+    for (id, valor, desconto, abatido, fechada) in linhas {
+        if fechada {
+            primeiras.extend(novas.last().map(|n| {
+                json!({ "id": id, "lancamento_id": n.0, "valor": valor, "desconto": desconto, "abatido": abatido })
+            }));
+            continue;
+        }
         let valores = reparte(valor, total, &cheias);
         let descontos = reparte(desconto, valor, &valores);
         let abatidos = reparte(abatido, valor, &valores);

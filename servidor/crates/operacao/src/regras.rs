@@ -144,10 +144,10 @@ async fn todas(tx: &mut Tx) -> Resposta<Vec<Item>> {
 
 pub async fn lista(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> {
     s.exige(Permissao::ConfigurarModulos)?;
+    let ajustes = app.ajustes(s.clinica.id).await?;
     let mut tx = app.tx(&s).await?;
     let itens = todas(&mut tx).await?;
     let areas = nucleo::areas::da_casa(&mut tx).await?;
-    let ajustes = app.ajustes(s.clinica.id).await?;
     let cena = Cena::le(&mut tx, &s.clinica.fuso, OffsetDateTime::now_utc()).await?;
     tx.commit().await?;
     let rotinas = app.modulo_ligado(&s, rotinas::MODULO).await?.then(|| catalogo(&cena, &ajustes));

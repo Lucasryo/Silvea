@@ -153,9 +153,12 @@ pub async fn lista(
     let m = acha(&mapa)?;
     let mut tx = entra(&app, &s, VerProntuario, m).await?;
     leu(&mut tx, &s, paciente).await?;
+    // O que foi escrito no prontuário errado sai do desenho, como o atendimento.
     let itens: Vec<Value> = sqlx::query_scalar(concat!(
         achado!(),
-        "where a.paciente_id = $1 and a.mapa = $2 order by a.situacao, a.criada_em desc, a.id desc limit 500"
+        "where a.paciente_id = $1 and a.mapa = $2 \
+             and not exists (select from atendimentos t where t.clinica_id = a.clinica_id and t.id = a.atendimento_id and t.enganado_em is not null) \
+         order by a.situacao, a.criada_em desc, a.id desc limit 500"
     ))
     .bind(paciente)
     .bind(m.id)
@@ -164,7 +167,9 @@ pub async fn lista(
     let provas: Vec<Value> = if m.id == garganta().id {
         sqlx::query_scalar(concat!(
             prova!(),
-            "where d.paciente_id = $1 order by d.criada_em desc, d.id desc limit 200"
+            "where d.paciente_id = $1 \
+                 and not exists (select from atendimentos t where t.clinica_id = d.clinica_id and t.id = d.atendimento_id and t.enganado_em is not null) \
+             order by d.criada_em desc, d.id desc limit 200"
         ))
         .bind(paciente)
         .fetch_all(&mut *tx)
@@ -224,7 +229,8 @@ pub async fn cria(
     let (repetido, aberto): (bool, bool) = sqlx::query_as(
         "select exists (select 1 from mapa_achados where id = $1), \
              $5 <> 'outro' and exists (select 1 from mapa_achados \
-                 where paciente_id = $2 and mapa = $3 and lugar = $4 and tipo = $5 and situacao = 'aberto')",
+                 where paciente_id = $2 and mapa = $3 and lugar = $4 and tipo = $5 and situacao = 'aberto' \
+                 and not exists (select from atendimentos t where t.id = atendimento_id and t.enganado_em is not null))",
     )
     .bind(id)
     .bind(paciente)

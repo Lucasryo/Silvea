@@ -194,3 +194,18 @@ async fn dois_balcoes_nao_recebem_a_mesma_visita(dono: PgPool) {
     p.certo(Recepcao, "POST", &balcao, paga(1)).await;
     assert_eq!(p.conta("select count(*) from lancamentos where compromisso_id is not null").await, 2);
 }
+
+/// O material sai da base de quem atendeu, não da conta de quem paga: o balcão cobra o preço inteiro e aceita ele.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn material_do_atendimento_nao_abaixa_a_conta_do_paciente(dono: PgPool) {
+    let p = palco(dono).await;
+    let h = horario(&p).await;
+    let balcao = format!("/balcao/{h}");
+    let feito = json!({ "compromisso_id": h, "desconto": 3_000, "desconto_nome": "Material" });
+    p.atende(feito).await;
+    let v = p.certo(Recepcao, "GET", &balcao, Value::Null).await;
+    assert_eq!(v["feitos"][0]["valor"], 40_000, "{v}");
+    let paga = json!({ "valor": v["feitos"][0]["valor"], "forma": "pix", "feitos": [v["feitos"][0]["id"]] });
+    p.certo(Recepcao, "POST", &balcao, paga).await;
+    assert_eq!(p.conta("select count(*) from producao where situacao = 'recebido'").await, 1);
+}

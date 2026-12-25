@@ -343,3 +343,21 @@ async fn vinte_mil_linhas(dono: PgPool) {
     conta_tempo("desfeita");
     assert_eq!(v["contas"]["voltou"], 20_000);
 }
+
+/// Clínica de animal: o CPF da planilha é do tutor, e o segundo animal dele também entra.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn planilha_com_dois_animais_do_mesmo_tutor(dono: PgPool) {
+    let b = banca(dono).await;
+    b.atende(&["veterinaria"]).await;
+    let csv = "Nome;CPF;Celular\nThor;529.982.247-25;(11) 90000-0001\nLuna;529.982.247-25;(11) 90000-0001\n\
+        Thor;529.982.247-25;\n";
+    let v = envia(&b, "pacientes", csv).await;
+    let campos: Vec<Value> = v["colunas"].as_array().unwrap().iter().map(|c| c["campo"].clone()).collect();
+    let v = passo(&b, &v, "conferir", json!({ "colunas": campos }), "conferida").await;
+    let novas = linhas(&b, &v, "nova").await;
+    assert_eq!(novas.len(), 2, "{novas:?}");
+    assert!(novas[1].1.contains("O CPF é do tutor"), "{novas:?}");
+    assert_eq!(linhas(&b, &v, "repete").await.len(), 1);
+    passo(&b, &v, "confirmar", json!({}), "pronta").await;
+    assert_eq!(conta(&b, "select count(*) from pacientes where nome in ('Thor', 'Luna')").await, 2);
+}

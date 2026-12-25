@@ -198,6 +198,26 @@ async fn dois_salvamentos_juntos_so_um_entra(dono: PgPool) {
     assert_eq!(st, [200, 409]);
 }
 
+/// O salvamento sozinho e o Encerrar da outra aba saem juntos: o que fica encerrado é um texto inteiro, e quem perdeu
+/// fica sabendo.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn salvar_e_encerrar_juntos_nao_perdem_texto(dono: PgPool) {
+    let b = banca(dono).await;
+    let id = aberto(&b).await;
+    let (salva, fecha) = (format!("/atendimentos/{id}/rascunho"), format!("/atendimentos/{id}/encerrar"));
+    let grava = |v: i32, t: &str| medica(&b, "PUT", &salva, json!({ "versao": v, "texto": t }));
+    assert_eq!(grava(1, TEXTO).await.0, 200);
+    let novo = format!("{TEXTO} E mais uma linha.");
+    let (s, e) =
+        tokio::join!(grava(2, &novo), medica(&b, "POST", &fecha, json!({ "versao": 2, "pin": PIN })));
+    let texto = medica(&b, "GET", &format!("/atendimentos/{id}"), json!({})).await.1["texto"].clone();
+    match (codigo(&s), codigo(&e)) {
+        ((200, _), r) => assert_eq!((r, &texto), ((409, "versao_antiga"), &json!(novo))),
+        (r, (200, _)) => assert_eq!((r, &texto), ((409, "encerrado"), &json!(TEXTO))),
+        r => panic!("{r:?}"),
+    }
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn encerrar_confere_tudo(dono: PgPool) {
     let b = banca(dono).await;

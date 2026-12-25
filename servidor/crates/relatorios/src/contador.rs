@@ -712,7 +712,7 @@ mod testes {
             ]
         };
         let t = Tabela {
-            colunas: CAIXA.colunas,
+            colunas: CAIXA.colunas.into(),
             linhas: vec![
                 l("Consulta", "Pix", Some(100), None),
                 l("Aluguel", "Pix", None, Some(900)),

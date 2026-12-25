@@ -141,9 +141,13 @@ async fn avisa(tx: &mut nucleo::banco::Tx, tipo: &str, id: Uuid, versao: i32) ->
 /// Alguém já ficou com o horário que ela tinha soltado.
 fn ocupado(e: Erro) -> Erro {
     match e.regra() {
-        Some("sem_choque_profissional" | "sem_choque_sala" | "sem_choque_equipamento" | "bloqueado") => {
-            Erro::conflito("horario_ocupado", "Este horário já foi para outra pessoa. Fale com a clínica.")
-        }
+        Some(
+            "sem_choque_profissional"
+            | "sem_choque_sala"
+            | "sem_choque_equipamento"
+            | "bloqueado"
+            | "teto_de_encaixe",
+        ) => Erro::conflito("horario_ocupado", "Este horário já foi para outra pessoa. Fale com a clínica."),
         _ => e,
     }
 }

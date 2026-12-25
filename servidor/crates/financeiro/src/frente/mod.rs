@@ -100,12 +100,18 @@ struct Previsto {
     fixa: bool,
 }
 
-/// Quantos dias cada convênio costuma passar do vencimento, pelo que já pagou. Quando a ficha do convênio disser o prazo
-/// do contrato, é aqui que ele entra: só esta conta muda.
+/// Quantos dias cada convênio costuma passar do vencimento, pelo que já pagou. O prazo da guia entregue é o do contrato;
+/// o lançamento que nasceu no dia em que ela foi paga não tem atraso para contar.
 async fn demora_dos_convenios(tx: &mut Tx, hoje: Date) -> Resposta<HashMap<Uuid, i64>> {
     let v: Vec<(Uuid, Vec<i32>)> = sqlx::query_as(
-        "select convenio_id, array_agg(dia - coalesce(adiado_de, vence_em)) from lancamentos \
-         where convenio_id is not null and tipo = 'entrada' and situacao = 'confirmado' and dia > $1 group by 1",
+        "select convenio_id, array_agg(passou) from ( \
+           select l.convenio_id, l.dia - coalesce(l.adiado_de, l.vence_em) as passou from lancamentos l \
+             where l.convenio_id is not null and l.tipo = 'entrada' and l.situacao = 'confirmado' and l.dia > $1 \
+               and not exists (select 1 from producao p where p.lancamento_id = l.id and p.entrega_id is not null) \
+           union all select e.convenio_id, max(p.recebido_em) - e.paga_ate from convenio_entregas e \
+             join producao p on p.entrega_id = e.id and p.situacao = 'recebido' \
+             where e.paga_ate is not null group by e.clinica_id, e.id, e.convenio_id, e.paga_ate having max(p.recebido_em) > $1) x \
+         group by 1",
     )
     .bind(hoje - Duration::days(180))
     .fetch_all(&mut **tx)
@@ -129,6 +135,35 @@ struct DoCaixa {
     itens: Vec<Item>,
     devem: Vec<Deve>,
     esquecidas: (usize, i64),
+}
+
+#[derive(FromRow)]
+struct Entregue {
+    convenio_id: Uuid,
+    convenio: String,
+    enviada_em: Dia,
+    paga_ate: Dia,
+    quantos: i64,
+    valor: i64,
+    /// O que o caixa já espera deste convênio, sem dizer de qual guia: não conta duas vezes.
+    esperado: i64,
+}
+
+/// As guias que o convênio já tem em mãos, no dia em que o contrato diz que ele paga. Sem prazo na ficha dele, não há dia.
+async fn entregues(tx: &mut Tx) -> Resposta<Vec<Entregue>> {
+    Ok(sqlx::query_as(
+        "with espera as (select l.convenio_id, sum(l.valor) as valor from lancamentos l \
+           where l.convenio_id is not null and l.tipo = 'entrada' and l.situacao = 'previsto' \
+             and not exists (select 1 from producao x where x.lancamento_id = l.id) group by 1) \
+         select e.convenio_id, c.nome as convenio, e.enviada_em, e.paga_ate, count(*) as quantos, \
+                sum(p.valor - p.abatido)::bigint as valor, coalesce(max(s.valor), 0)::bigint as esperado \
+         from convenio_entregas e join producao p on p.entrega_id = e.id and p.situacao = 'aguarda' and p.lancamento_id is null \
+         join convenios c on c.id = e.convenio_id left join espera s on s.convenio_id = e.convenio_id where e.paga_ate is not null \
+         group by e.clinica_id, e.id, e.convenio_id, c.nome, e.enviada_em, e.paga_ate \
+         having sum(p.valor - p.abatido) > 0 order by e.paga_ate, e.id limit 5000",
+    )
+    .fetch_all(&mut **tx)
+    .await?)
 }
 
 async fn do_caixa(tx: &mut Tx, hoje: Date, fim: Date) -> Resposta<DoCaixa> {
@@ -221,6 +256,47 @@ async fn do_caixa(tx: &mut Tx, hoje: Date, fim: Date) -> Resposta<DoCaixa> {
                 porque: None,
                 mensal: false,
             },
+        });
+    }
+    let mut ja: HashMap<Uuid, i64> = HashMap::new();
+    for e in entregues(tx).await? {
+        let resta = ja.entry(e.convenio_id).or_insert(e.esperado);
+        let valor = (e.valor - *resta).max(0);
+        *resta -= e.valor - valor;
+        if valor == 0 {
+            continue;
+        }
+        let passa = demora.get(&e.convenio_id).copied().unwrap_or(0);
+        let dia = e.paga_ate.0 + Duration::days(passa);
+        if dia < hoje {
+            let d = devem.entry(e.convenio.clone()).or_insert_with(|| Deve {
+                nome: e.convenio,
+                desde: Some(e.paga_ate),
+                ..Deve::default()
+            });
+            (d.quantas, d.soma) = (d.quantas + usize::try_from(e.quantos).unwrap_or(1), d.soma + valor);
+            d.desde = d.desde.min(Some(e.paga_ate));
+            continue;
+        }
+        let quantos =
+            if e.quantos == 1 { "1 atendimento".to_owned() } else { format!("{} atendimentos", e.quantos) };
+        let mandou = format!("{:02}/{:02}", e.enviada_em.0.day(), u8::from(e.enviada_em.0.month()));
+        r.itens.push(Item {
+            id: None,
+            versao: None,
+            dia: Dia(dia),
+            era: (passa > 0).then_some(e.paga_ate),
+            valor,
+            nome: format!("{}, {quantos}", e.convenio),
+            categoria: "atendimentos".into(),
+            fonte: Fonte::Caixa,
+            porque: Some(if passa > 0 {
+                let dias = if passa == 1 { "1 dia".to_owned() } else { format!("{passa} dias") };
+                format!("Entregue em {mandou}. {} costuma pagar {dias} depois do prazo", e.convenio)
+            } else {
+                format!("Entregue em {mandou}, no prazo de pagar do contrato")
+            }),
+            mensal: false,
         });
     }
     r.devem = devem.into_values().collect();

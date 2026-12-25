@@ -155,3 +155,73 @@ async fn valor_fixo_nao_se_multiplica_pelas_parcelas(dono: PgPool) {
     let (st, v) = p.fecha(&p.mes(), &json!(9_000)).await;
     assert!(st.is_success(), "{v}");
 }
+
+/// Valor fixo já repassado em mês fechado: o combinado novo não mexe no que foi pago a quem atendeu.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn parcela_a_divida_de_atendimento_ja_repassado(dono: PgPool) {
+    let p = palco(dono).await;
+    p.regra(json!({ "tipo": "fixo", "valor": 6_000 })).await;
+    let antes = p.mes_passado();
+    let feito = p.atende(json!({ "dia": antes.to_string() })).await;
+    let c = json!({ "tipo": "entrada", "descricao": "Consulta", "valor": 40_000, "paciente_id": p.paciente(),
+        "vence_em": antes.to_string(), "producao": [feito["id"]] });
+    let conta = p.certo(Financeiro, "POST", "/caixa", c).await["itens"][0].clone();
+    let mes = antes.to_string()[..7].to_owned();
+    let v = p.repasses(&mes).await;
+    let r = p.fecha(&mes, &v["total"]).await;
+    assert!(r.0.is_success(), "{r:?}");
+    let versao = p
+        .conta("select versao::bigint from lancamentos where situacao = 'previsto' and tipo = 'entrada'")
+        .await;
+    let pede = json!({ "contas": [{ "id": conta["id"], "versao": versao }], "parcelas": 3, "vence_em": p.hoje.to_string() });
+    p.certo(Financeiro, "POST", &format!("/devedores/{}/parcelar", p.paciente()), pede).await;
+    let novas: Vec<uuid::Uuid> = sqlx::query_scalar(
+        "select id from lancamentos where situacao = 'previsto' and tipo = 'entrada' order by vence_em",
+    )
+    .fetch_all(&p.b.dono)
+    .await
+    .unwrap();
+    assert_eq!(novas.len(), 3);
+    for id in novas {
+        p.confirma(&json!({ "id": id, "versao": 1 }), 0).await;
+    }
+    // Um atendimento, recebido, com o mesmo valor. E o mês fechado continua com o que tinha.
+    let linhas: Vec<(i64, String, bool)> = sqlx::query_as(
+        "select valor, situacao, fechamento_id is not null from producao where situacao <> 'cancelado'",
+    )
+    .fetch_all(&p.b.dono)
+    .await
+    .unwrap();
+    assert_eq!(linhas, [(40_000, "recebido".to_owned(), true)]);
+    assert_eq!(p.repasses(&p.mes()).await["itens"].as_array().map(Vec::len), Some(0));
+}
+
+/// Dívida de pacote combinada de novo continua sendo dinheiro de pacote, e numerada depois das parcelas que ele já teve.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn combinado_novo_guarda_a_categoria_e_a_conta_das_parcelas(dono: PgPool) {
+    let p = palco(dono).await;
+    p.b.atende(&["fisioterapia"]).await;
+    p.sql("insert into modulos_clinica (clinica_id, modulo, estado) select id, 'pacotes', 'ligado' from clinicas").await;
+    let v = json!({ "paciente_id": p.paciente(), "nome": "Dez sessões", "total": 10, "preco": 90_000, "parcelas": 2 });
+    p.certo(Recepcao, "POST", "/pacotes-vendidos", v).await;
+    p.sql("update lancamentos set vence_em = vence_em - 70, dia = dia - 70").await;
+    let contas: Vec<(uuid::Uuid, i32)> =
+        sqlx::query_as("select id, versao from lancamentos where situacao = 'previsto'")
+            .fetch_all(&p.b.dono)
+            .await
+            .unwrap();
+    let categoria = "select count(*) from lancamentos where categoria = 'pacotes'";
+    assert_eq!(p.conta(categoria).await, 2);
+    let contas: Vec<Value> = contas.iter().map(|(id, v)| json!({ "id": id, "versao": v })).collect();
+    let pede = json!({ "contas": contas, "parcelas": 3, "vence_em": p.hoje.to_string() });
+    p.certo(Financeiro, "POST", &format!("/devedores/{}/parcelar", p.paciente()), pede).await;
+    let v = fila(&p).await;
+    assert_eq!(v["itens"], json!([]), "vence hoje, e ainda não está atrasado");
+    let novas: Vec<(String, i16)> = sqlx::query_as(
+        "select categoria, parcela from lancamentos where situacao = 'previsto' order by vence_em",
+    )
+    .fetch_all(&p.b.dono)
+    .await
+    .unwrap();
+    assert_eq!(novas, [3, 4, 5].map(|n| ("pacotes".to_owned(), n)));
+}

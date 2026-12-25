@@ -413,7 +413,8 @@ impl Leitor {
         let tamanho = n as usize;
         let quero = match self.niveis.last().map(|n| n.que) {
             None => RAIZ.binary_search(&tag).is_ok(),
-            Some(Que::Regiao) => grupo == 0x0018,
+            // O que interessa de uma região é número. Guardar o resto deixaria um arquivo encher a memória.
+            Some(Que::Regiao) => grupo == 0x0018 && n <= 16,
             Some(Que::MedidaDoPixel) => tag == 0x0028_0030,
             _ => false,
         };

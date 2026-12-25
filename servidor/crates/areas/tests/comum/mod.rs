@@ -72,7 +72,42 @@ pub async fn areas_da(b: &Banca, clinica: Uuid, areas: &[&str]) {
     .unwrap();
 }
 
+/// A profissão de quem usa a rota. Medida é da médica, que tem as fichas de gente; sessão e programa, da psicologia,
+/// que tem os dois.
+fn de_quem(rota: &str) -> &'static str {
+    let tem = |l: &[&str]| l.iter().any(|t| rota.contains(t));
+    if tem(&["mapas/garganta", "degluticoes"]) {
+        "fono"
+    } else if tem(&["mapas/casa"]) {
+        "terapia_ocupacional"
+    } else if tem(&["aplicacoes"]) {
+        "estetica"
+    } else if tem(&["sigilosas", "relacoes", "tratamentos", "para-casa", "entre-sessoes"]) {
+        "psicologia"
+    } else {
+        "medica"
+    }
+}
+
+/// Na clínica de muitas profissões, quem atende só alcança a própria. A mesma pessoa troca de área para usar cada
+/// ferramenta com a de quem é. Teste que escolhe as áreas da clínica escolhe também a da pessoa, e aqui não mexe.
+pub async fn veste(b: &Banca, casa: usize, rota: &str) {
+    let mudou = sqlx::query(
+        "update profissionais p set area = $2 where p.clinica_id = $1 and p.area is distinct from $2 \
+             and exists (select from clinica_areas c where c.clinica_id = p.clinica_id and cardinality(c.areas) = 8)",
+    )
+    .bind(b.casas[casa].id)
+    .bind(de_quem(rota))
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    if mudou.rows_affected() > 0 {
+        b.app.esquece(b.casas[casa].id).await;
+    }
+}
+
 pub async fn quem_atende(b: &Banca, metodo: &str, rota: &str, corpo: Value) -> (S, Value) {
+    veste(b, 0, rota).await;
     b.pede(0, Profissional, metodo, rota, (metodo != "GET").then_some(corpo)).await
 }
 
@@ -80,6 +115,12 @@ pub async fn certo(b: &Banca, metodo: &str, rota: &str, corpo: Value) -> Value {
     let (st, v) = quem_atende(b, metodo, rota, corpo).await;
     assert!(st.is_success(), "{metodo} {rota}: {st} {v}");
     v
+}
+
+/// Faz, desfaz e refaz, com a área de quem é a ferramenta.
+pub async fn vai_e_volta(b: &Banca, metodo: &str, rota: &str, corpo: Value) -> (Value, Value) {
+    veste(b, 0, rota).await;
+    b.vai_e_volta(Profissional, metodo, rota, corpo).await
 }
 
 pub fn codigo(r: &(S, Value)) -> (u16, &str) {
@@ -133,7 +174,7 @@ pub async fn outra_pessoa(b: &Banca) -> Uuid {
     id
 }
 
-/// Outra pessoa que atende na casa 0. Devolve o id de profissional e o token dela.
+/// Outra pessoa que atende na casa 0, da mesma profissão. Devolve o id de profissional e o token dela.
 pub async fn colega(b: &Banca) -> (Uuid, String) {
     let (u, p) = (novo_id(), novo_id());
     let (token, resumo) = novo_token().unwrap();
@@ -141,13 +182,15 @@ pub async fn colega(b: &Banca) -> (Uuid, String) {
         "with u as (insert into usuarios (clinica_id, id, nome, email, cargo, senha_hash, pin_hash) \
              select clinica_id, $2, 'Dr. Davi', 'davi@lumiar.exemplo', cargo, 'x', pin_hash from usuarios \
              where clinica_id = $1 and cargo = 'Profissional'), \
-         p as (insert into profissionais (clinica_id, id, usuario_id, nome, curto) values ($1, $3, $2, 'Dr. Davi', 'Davi')) \
+         p as (insert into profissionais (clinica_id, id, usuario_id, nome, curto, area) \
+             select clinica_id, $3, $2, 'Dr. Davi', 'Davi', area from profissionais where id = $5) \
          insert into sessoes (clinica_id, token_hash, usuario_id, expira_em) values ($1, $4, $2, now() + interval '1 hour')",
     )
     .bind(b.casas[0].id)
     .bind(u)
     .bind(p)
     .bind(resumo.as_slice())
+    .bind(b.casas[0].profissional)
     .execute(&b.dono)
     .await
     .unwrap();

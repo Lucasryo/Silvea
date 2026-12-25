@@ -5,7 +5,11 @@ use std::collections::{HashMap, HashSet};
 
 use ::planilha::{Pedaco, atributo, percorre};
 use nucleo::{Erro, Resposta};
-use serde_json::{Map, Value};
+use serde::{
+    Deserialize, Deserializer,
+    de::{MapAccess, Visitor},
+};
+use serde_json::{Map, Value, value::RawValue};
 use time::{Date, Duration, Month, PrimitiveDateTime, Weekday, macros::format_description};
 
 use super::super::entende::limpo;
@@ -18,9 +22,10 @@ const REPETE_MAX: usize = 750;
 /// Uma folha não passa disto, como na planilha. Um registro com mil campos alargaria a linha de todos os outros.
 const COLUNAS_MAX: usize = 500;
 const LISTAS_MAX: usize = 300;
-/// Tudo isto fica na memória até o fim do arquivo: um calendário de 60 bytes por compromisso se abre em 750 linhas cada.
-const CELULAS_MAX: usize = 10_000_000;
-const LETRAS_MAX: usize = 400 << 20;
+/// Tudo isto fica na memória até o fim do arquivo, e a máquina tem 4 GB para dois servidores e o banco: um calendário de
+/// 60 bytes por compromisso se abre em 750 linhas cada.
+const CELULAS_MAX: usize = 4_000_000;
+const LETRAS_MAX: usize = 128 << 20;
 const FONES_MAX: usize = 20;
 
 fn cresce_demais() -> Erro {
@@ -32,7 +37,12 @@ fn cresce_demais() -> Erro {
 /// # Errors
 /// `arquivo_grande` quando há campos demais para abrir de uma vez.
 pub fn cabe(t: &str) -> Resposta<()> {
-    let n = t.bytes().filter(|b| matches!(b, b',' | b'{' | b'[' | b'<')).count();
+    // No XML, a etiqueta que fecha não é outro campo, e o atributo é.
+    let n = if t.trim_start_matches('\u{feff}').trim_start().starts_with('<') {
+        t.as_bytes().windows(2).filter(|b| b[0] == b'=' || b[0] == b'<' && b[1] != b'/').count()
+    } else {
+        t.bytes().filter(|b| matches!(b, b',' | b'{' | b'[')).count()
+    };
     if n > CELULAS_MAX { Err(cresce_demais()) } else { Ok(()) }
 }
 
@@ -104,16 +114,65 @@ impl Montes {
     /// # Errors
     /// `arquivo_grande` quando as duas juntas não cabem.
     pub fn soma(&mut self, m: Monte) -> Resposta<()> {
-        for l in m.linhas {
-            self.poe(&m.nome, m.colunas.iter().cloned().zip(l).collect())?;
-        }
-        Ok(())
+        self.tudo_ou_nada(|t| {
+            m.linhas.into_iter().try_for_each(|l| t.poe(&m.nome, m.colunas.iter().cloned().zip(l).collect()))
+        })
     }
 
     /// # Errors
     /// `arquivo_torto` quando a lista passa do tamanho ou do fundo.
     pub fn abre(&mut self, v: &Value, nome: &str) -> Resposta<()> {
-        self.anda(v, nome, &[], 0)
+        self.tudo_ou_nada(|m| m.anda(v, nome, &[], 0))
+    }
+
+    /// O mesmo que abrir o JSON inteiro, com um registro por vez na memória: 60 MB de fichas viravam 600.
+    ///
+    /// # Errors
+    /// `arquivo_torto` quando não é JSON de verdade ou a lista passa do tamanho ou do fundo.
+    pub fn abre_json(&mut self, t: &str, nome: &str) -> Resposta<()> {
+        self.tudo_ou_nada(|m| m.desembrulha(t, nome, 0))
+    }
+
+    /// O arquivo que para no meio não deixa linha nem coluna para trás: ele é recusado, e os outros do pacote seguem.
+    fn tudo_ou_nada(&mut self, faz: impl FnOnce(&mut Self) -> Resposta<()>) -> Resposta<()> {
+        let antes: Vec<(usize, usize)> = self.0.iter().map(|m| (m.linhas.len(), m.colunas.len())).collect();
+        let gasto = (self.1.celulas, self.1.letras);
+        let r = faz(self);
+        if r.is_err() {
+            self.0.truncate(antes.len());
+            for (m, (linhas, colunas)) in self.0.iter_mut().zip(antes) {
+                m.linhas.truncate(linhas);
+                m.colunas.truncate(colunas);
+                m.onde.retain(|_, i| *i < colunas);
+            }
+            (self.1.celulas, self.1.letras) = gasto;
+        }
+        r
+    }
+
+    /// Desce pelas listas e folhas de rosto sem abrir o que há dentro. Do primeiro registro para baixo, é com `anda`.
+    fn desembrulha(&mut self, t: &str, nome: &str, fundo: usize) -> Resposta<()> {
+        if fundo > FUNDO {
+            return Err(torto("há listas dentro de listas demais"));
+        }
+        if t.starts_with('[') {
+            let l: Vec<&RawValue> = le_json(t)?;
+            for i in l {
+                self.anda(&Value::Array(vec![le_json(i.get())?]), nome, &[], fundo)?;
+            }
+            return Ok(());
+        }
+        if t.starts_with('{') {
+            let Campos(o) = le_json(t)?;
+            let com = |c: &[char]| o.iter().any(|(_, v)| v.get().starts_with(c));
+            let so_embrulho = o.iter().all(|(_, v)| v.get().starts_with(['[', '{', 'n']));
+            // Só interessa o nome dos campos: abrir o valor aqui seria guardar tudo de novo.
+            let gente = || e_gente(&o.iter().map(|(k, _)| (k.clone(), Value::Null)).collect(), nome);
+            if so_embrulho || (fundo == 0 && com(&['[', '{']) && !gente()) {
+                return o.iter().try_for_each(|(k, v)| self.desembrulha(v.get(), k, fundo + 1));
+            }
+        }
+        self.anda(&le_json(t)?, nome, &[], fundo)
     }
 
     fn anda(&mut self, v: &Value, nome: &str, herda: &[Par], fundo: usize) -> Resposta<()> {
@@ -217,6 +276,33 @@ impl Montes {
             self.anda(v, k, &herda, fundo + 1)?;
         }
         Ok(())
+    }
+}
+
+fn le_json<'a, T: Deserialize<'a>>(t: &'a str) -> Resposta<T> {
+    serde_json::from_str(t).map_err(|_| torto("o JSON está quebrado"))
+}
+
+/// Os campos de um objeto na ordem do arquivo, cada valor ainda por abrir.
+struct Campos<'a>(Vec<(String, &'a RawValue)>);
+
+impl<'de> Deserialize<'de> for Campos<'de> {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct V;
+        impl<'de> Visitor<'de> for V {
+            type Value = Campos<'de>;
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("um objeto")
+            }
+            fn visit_map<A: MapAccess<'de>>(self, mut m: A) -> Result<Self::Value, A::Error> {
+                let mut l = vec![];
+                while let Some(c) = m.next_entry()? {
+                    l.push(c);
+                }
+                Ok(Campos(l))
+            }
+        }
+        d.deserialize_map(V)
     }
 }
 
@@ -1102,6 +1188,40 @@ mod testes {
             fundo = json!([fundo]);
         }
         assert!(Montes::default().abre(&fundo, "x").is_err());
+    }
+
+    /// Ler um registro por vez dá a mesma lista que abrir o arquivo inteiro.
+    #[test]
+    fn json_aos_poucos_e_igual_ao_inteiro() {
+        for t in [
+            r#"[{"cpf":"1","nome":"Ana","alergias":["Dipirona"]}, {"cpf":"2","nome":"Bia"}, 7, "solto", null, [1]]"#,
+            r#"{"pacientes":[{"id":1,"nome":"Ana","visitas":[{"data":"2020-01-02","texto":"Tosse"}]}],"versao":2}"#,
+            r#"{"dados":{"pacientes":[{"id":1,"nome":"Ana"}]}, "nada": null}"#,
+            r#"{"alergias":["Dipirona"],"cpf":"1","nome":"Ana"}"#,
+            r#"{"a":1,"b":"dois"}"#,
+            r#"{"id":1,"listas":{"a":[1,2],"b":{"c":3}}}"#,
+            "[]",
+            "{}",
+            "3",
+        ] {
+            let mut aos_poucos = Montes::default();
+            aos_poucos.abre_json(t, "arquivo").unwrap();
+            let v = |m: &Montes| -> Vec<_> {
+                m.0.iter().map(|x| (x.nome.clone(), x.colunas.clone(), x.linhas.clone())).collect()
+            };
+            assert_eq!(v(&aos_poucos), v(&de(&serde_json::from_str(t).unwrap(), "arquivo")), "{t}");
+        }
+        for ruim in ["", "[1", "{\"a\":}", "[1] 2", "[{\"a\":1,}]"] {
+            assert!(Montes::default().abre_json(ruim, "x").is_err(), "{ruim}");
+        }
+    }
+
+    #[test]
+    fn conta_os_campos_antes_de_abrir() {
+        let cada = CELULAS_MAX / 2 + 1;
+        assert!(cabe(&format!("<a>{}</a>", "<b>1</b>".repeat(cada))).is_ok(), "fechar não é outro campo");
+        assert!(cabe(&format!("<a {}/>", "b=\"\" ".repeat(cada * 2))).is_err());
+        assert!(cabe(&format!("[{}1]", "1,".repeat(cada * 2))).is_err());
     }
 
     #[test]

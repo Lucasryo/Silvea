@@ -21,8 +21,8 @@ select (select id from clinicas where slug = :'slug') as c \gset
 \else
   do $$ begin raise exception 'não há clínica com este endereço'; end $$;
 \endif
--- O que é da clínica e a linha dela. O que é do painel da Silvea fica: não é da clínica.
-\set lista '(select c.relname as t, case when c.relname = $$clinicas$$ then $$id$$ else $$clinica_id$$ end as k, (select string_agg(quote_ident(a.attname), $$, $$ order by a.attnum) from pg_attribute a where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped and a.attgenerated = $$$$) as cols from pg_class c where c.relnamespace = $$public$$::regnamespace and c.relkind = $$r$$ and c.relname not like $$plataforma%$$ and (c.relname = $$clinicas$$ or exists (select from pg_attribute a where a.attrelid = c.oid and a.attname = $$clinica_id$$ and not a.attisdropped))) l'
+-- O que é da clínica e a linha dela. O que é do painel da Silvea e da abertura fica: não é da clínica.
+\set lista '(select c.relname as t, case when c.relname = $$clinicas$$ then $$id$$ else $$clinica_id$$ end as k, (select string_agg(quote_ident(a.attname), $$, $$ order by a.attnum) from pg_attribute a where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped and a.attgenerated = $$$$) as cols from pg_class c where c.relnamespace = $$public$$::regnamespace and c.relkind = $$r$$ and c.relname not like all (array[$$plataforma%$$, $$abertura%$$]) and (c.relname = $$clinicas$$ or exists (select from pg_attribute a where a.attrelid = c.oid and a.attname = $$clinica_id$$ and not a.attisdropped))) l'
 select format($$begin;
 set local session_replication_role = replica; set local timezone = 'UTC'; set local datestyle = 'ISO'; set local intervalstyle = 'postgres';
 do $q$ begin

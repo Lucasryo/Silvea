@@ -159,6 +159,22 @@ pub async fn grava(
     Ok(Json(c))
 }
 
+/// O aniversário cai neste dia? Quem nasceu em 29 de fevereiro faz anos no dia 28 dos outros anos, como nas rotinas.
+macro_rules! faz_anos {
+    ($nasceu:literal, $dia:literal) => {
+        concat!(
+            "(",
+            $nasceu,
+            " + make_interval(years => (extract(year from ",
+            $dia,
+            ") - extract(year from ",
+            $nasceu,
+            "))::int))::date = ",
+            $dia
+        )
+    };
+}
+
 /// Quem a campanha alcança e por que alguém fica de fora. `$1` público, `$2` dias, `$3` fuso, `$4` descanso.
 macro_rules! publico {
     ($depois:literal) => {
@@ -167,8 +183,9 @@ macro_rules! publico {
                select p.id, coalesce(p.nome_social, p.nome) as nome, p.telefone from pacientes p \
                where not exists (select 1 from pacientes_ficha f where f.paciente_id = p.id and f.falecido_em is not null) and case $1 \
                  when 'aniversario' then p.nascimento is not null and exists ( \
-                   select 1 from generate_series(0, $2::int - 1) n \
-                   where to_char((now() at time zone $3)::date + n, 'MMDD') = to_char(p.nascimento, 'MMDD')) \
+                   select 1 from generate_series(0, $2::int - 1) n where ",
+            faz_anos!("p.nascimento", "((now() at time zone $3)::date + n)"),
+            ") \
                  when 'sumiu' then exists (select 1 from compromissos c where c.paciente_id = p.id and c.situacao = 'finalizado') \
                    and not exists (select 1 from compromissos c where c.paciente_id = p.id and c.situacao not in ('cancelado', 'faltou') \
                                      and c.inicio > now() - make_interval(days => $2)) \
@@ -331,6 +348,7 @@ pub async fn recolhe(
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod testes {
     use super::*;
 
@@ -338,6 +356,20 @@ mod testes {
     fn mensagem_leva_o_primeiro_nome_e_sempre_ensina_a_sair() {
         let t = escreve("Oi, {nome}. Faz tempo! {clinica}", "Nair Coelho", "Lumiar");
         assert_eq!(t, "Oi, Nair. Faz tempo! Lumiar\n\nPara não receber mais, responda SAIR.");
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn quem_nasceu_em_29_de_fevereiro_tambem_faz_anos(banco: sqlx::PgPool) {
+        let dias: Vec<String> = sqlx::query_scalar(concat!(
+            "select to_char(d, 'YYYY-MM-DD') from generate_series('2027-01-01'::date, '2028-12-31', '1 day') g(g), \
+                 lateral (select g::date as d) x where ",
+            faz_anos!("'1988-02-29'::date", "d"),
+            " order by d"
+        ))
+        .fetch_all(&banco)
+        .await
+        .unwrap();
+        assert_eq!(dias, ["2027-02-28", "2028-02-29"]);
     }
 
     #[test]

@@ -60,6 +60,11 @@ pub struct Par {
     pub opcoes: Vec<Conta>,
 }
 
+/// Este texto do banco traz o nome de quem pagou?
+pub fn paga_por(texto: &str, nome: &str) -> bool {
+    tem_o_nome(&limpo(texto).split([' ', '.', '-']).collect(), nome)
+}
+
 /// O primeiro nome e mais um, inteiros, no texto do banco.
 fn tem_o_nome(t: &HashSet<&str>, nome: &str) -> bool {
     let n = limpo(nome);

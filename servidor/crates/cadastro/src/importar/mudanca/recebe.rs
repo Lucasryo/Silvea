@@ -112,11 +112,7 @@ impl Recebe<'_> {
                     }
                     let Some(lista) = self.lista.as_mut() else { continue };
                     if lista.nomes.is_none() {
-                        lista.espera.push((n, l));
-                        // A linha 0 é o cabeçalho que a própria Silvea montou, de um JSON ou de um calendário.
-                        if lista.espera.len() >= ESPERA || lista.espera[0].0 == 0 {
-                            lista.acha_cabecalho();
-                        }
+                        lista.espera(n, l);
                     } else {
                         lista.poe(n, l);
                     }
@@ -356,7 +352,18 @@ impl Recebe<'_> {
 }
 
 impl Lista {
+    fn espera(&mut self, n: i32, l: Vec<String>) {
+        self.letras += l.iter().map(String::len).sum::<usize>();
+        self.espera.push((n, l));
+        // A linha 0 é o cabeçalho que a própria Silvea montou, de um JSON ou de um calendário. E linha enorme não espera
+        // pelas outras: quinze delas não cabem na memória.
+        if self.espera.len() >= ESPERA || self.letras >= LEVA_LETRAS || self.espera[0].0 == 0 {
+            self.acha_cabecalho();
+        }
+    }
+
     fn acha_cabecalho(&mut self) {
+        self.letras = 0;
         let espera = std::mem::take(&mut self.espera);
         let montado = espera.first().is_some_and(|l| l.0 == 0);
         let i = if montado { Some(0) } else { classifica::cabecalho(&espera) };
@@ -494,4 +501,32 @@ pub async fn arquivo(app: &App, c: &Arc<Clinica>, mudanca: Uuid, quem: Uuid, a: 
     vivo(&mut tx, mudanca).await?;
     tx.commit().await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn linha_enorme_nao_espera_pelo_cabecalho() {
+        let mut l = Lista {
+            id: Uuid::nil(),
+            arquivo: String::new(),
+            folha: String::new(),
+            espera: vec![],
+            nomes: None,
+            amostra: vec![],
+            leva: vec![],
+            letras: 0,
+            total: 0,
+            aberta: false,
+        };
+        for n in 1..3 {
+            l.espera(n, vec!["Nome".into(), "CPF".into()]);
+        }
+        assert!(l.nomes.is_none());
+        l.espera(3, vec!["a".repeat(LEVA_LETRAS)]);
+        assert!(l.nomes.is_some() && l.espera.is_empty());
+        assert!(l.letras >= LEVA_LETRAS, "a leva sai logo");
+    }
 }

@@ -184,15 +184,15 @@ pub(crate) async fn pagos(tx: &mut Tx, ids: &[Uuid]) -> Resposta<Vec<Pago>> {
         return Err(Erro::invalido("pagamentos_invalidos", "Escolha de 1 a 50 pagamentos."));
     }
     let l: Vec<Pago> = sqlx::query_as(
-        "with raiz as (select coalesce(parte_de, id) as id from lancamentos where id = any($1)) \
+        "with raiz as (select coalesce(parte_de, id) as id from lancamentos where id = any($1)), \
+              deles as (select id from raiz union select x.id from raiz r join lancamentos x on x.parte_de = r.id) \
          select l.id, l.tipo, l.situacao, l.descricao, l.forma, l.dia, l.paciente_id, l.estorno_de, l.parcela, l.parcelas, \
              l.valor - (select coalesce(sum(d.valor), 0)::bigint from lancamentos d where d.estorno_de = l.id \
                         and d.situacao <> 'cancelado') as valor, \
              coalesce((select x.profissional_id from producao x where x.lancamento_id = case when l.parte_de is null then l.id else l.parte_de end \
                        order by x.id limit 1), c.profissional_id) as profissional_id \
          from lancamentos l left join compromissos c on c.id = l.compromisso_id \
-         where l.id = any($1) or ((l.id in (select id from raiz) or l.parte_de in (select id from raiz)) \
-                                  and l.situacao <> 'cancelado') \
+         where l.id = any($1 || array(select id from deles)) and (l.id = any($1) or l.situacao <> 'cancelado') \
          order by l.dia, l.id",
     )
     .bind(ids)
@@ -227,14 +227,16 @@ pub(crate) fn so_entrada(l: &[Pago]) -> bool {
     l.iter().all(|x| x.tipo == "entrada")
 }
 
-/// Quem paga, com o nome do documento: é o que a Receita confere.
+/// Quem paga, com o nome do documento: é o que a Receita confere. Pelo animal, paga o tutor.
 #[derive(FromRow)]
 pub(crate) struct Gente {
     pub nome: String,
     /// Como a pessoa quer ser chamada.
     pub chamada: String,
     pub cpf: Option<String>,
+    /// Não paga por si: é criança, ou é um animal.
     menor: bool,
+    /// Do animal, é o tutor.
     responsavel_nome: Option<String>,
     responsavel_cpf: Option<String>,
 }
@@ -251,9 +253,11 @@ impl Gente {
 pub(crate) async fn gente(tx: &mut Tx, s: &Sessao, paciente: Uuid) -> Resposta<Gente> {
     sqlx::query_as(
         "select p.nome, coalesce(p.nome_social, p.nome) as chamada, p.cpf, \
-             coalesce(p.nascimento > (now() at time zone $2)::date - interval '18 years', false) as menor, \
-             f.responsavel_nome, f.responsavel_cpf \
-         from pacientes p left join pacientes_ficha f on f.paciente_id = p.id where p.id = $1",
+             t.id is not null or coalesce(p.nascimento > (now() at time zone $2)::date - interval '18 years', false) as menor, \
+             coalesce(t.nome, f.responsavel_nome) as responsavel_nome, \
+             case when t.id is null then f.responsavel_cpf else t.cpf end as responsavel_cpf \
+         from pacientes p left join pacientes_ficha f on f.paciente_id = p.id \
+         left join animais a on a.paciente_id = p.id left join tutores t on t.id = a.tutor_id where p.id = $1",
     )
     .bind(paciente)
     .bind(&s.clinica.fuso)

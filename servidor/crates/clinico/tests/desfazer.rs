@@ -219,6 +219,7 @@ async fn arcada_e_infusao(dono: PgPool) {
         .unwrap();
     b.atende(&["medica", "odonto"]).await;
     let r = format!("/pacientes/{}/arcada", b.casas[0].paciente);
+    veste(&b, 0, &r).await;
     b.vai_e_volta(
         Profissional,
         "PUT",
@@ -231,6 +232,7 @@ async fn arcada_e_infusao(dono: PgPool) {
     b.vai_e_volta(Profissional, "PUT", &r, json!({ "versao": v, "dentes": {}, "plano": plano })).await;
 
     let corpo = json!({ "id": novo_id(), "paciente_id": b.casas[0].paciente, "itens": [] });
+    veste(&b, 0, "/infusoes").await;
     b.vai_e_volta(Profissional, "POST", "/infusoes", corpo.clone()).await;
     let mut corpo = corpo;
     corpo["id"] = json!(novo_id());

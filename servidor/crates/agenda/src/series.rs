@@ -394,7 +394,8 @@ pub async fn muda(
                     from compromissos c where c.id = $2 and c.serie_id = $1 and c.versao = $3), \
               z as (select c.id, coalesce(t.inicio, ((c.inicio at time zone $10) + b.anda) at time zone $10) as inicio \
                     from b, compromissos c left join unnest($11::uuid[], $12::timestamptz[]) t(id, inicio) on t.id = c.id \
-                    where c.serie_id = $1 and c.serie_n >= b.serie_n and c.situacao in ('marcado','confirmado')) \
+                    where c.serie_id = $1 and c.serie_n >= b.serie_n and c.situacao in ('marcado','confirmado') \
+                      and (c.id = $2 or c.inicio > now())) \
          update compromissos a set \
              inicio = z.inicio, \
              fim = z.inicio + coalesce(make_interval(mins => $5), a.fim - a.inicio), \
@@ -443,6 +444,7 @@ pub struct Cancelar {
     motivo_id: Option<Uuid>,
 }
 
+/// O que passou e ficou marcado não se cancela por aqui: quem veio ou faltou se resolve no próprio dia.
 pub async fn cancela(
     State(app): State<App>,
     Extension(memoria): Extension<Arc<Memoria>>,
@@ -460,6 +462,7 @@ pub async fn cancela(
         "update compromissos a set situacao = 'cancelado', \
              motivo = coalesce($3, (select m.nome from motivos m where m.id = $4)), motivo_id = $4, versao = a.versao + 1 \
          where a.serie_id = $1 and a.situacao in ('marcado','confirmado') \
+           and (a.id = $2 or a.inicio > now()) \
            and ($4::uuid is null or exists (select 1 from motivos m where m.id = $4 and m.uso = 'cancelamento')) \
            and ($2::uuid is null or a.serie_n >= (select x.serie_n from compromissos x where x.id = $2 and x.serie_id = $1))",
     )

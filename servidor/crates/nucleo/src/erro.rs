@@ -76,6 +76,21 @@ impl Erro {
     }
 }
 
+/// Quanto falta, como gente diz: `40 segundos`, `20 minutos`, `5 horas e 20 minutos`. Arredonda para cima, para ninguém
+/// voltar cedo demais.
+#[must_use]
+pub fn espera_de_gente(segundos: i64) -> String {
+    let conta = |n: i64, um: &str| format!("{n} {um}{}", if n == 1 { "" } else { "s" });
+    let s = segundos.max(1);
+    let m = (s + 59) / 60;
+    match (s, m / 60, m % 60) {
+        (..=90, ..) => conta(s, "segundo"),
+        (_, 0, _) => conta(m, "minuto"),
+        (_, h, 0) => conta(h, "hora"),
+        (_, h, m) => format!("{} e {}", conta(h, "hora"), conta(m, "minuto")),
+    }
+}
+
 impl IntoResponse for Erro {
     fn into_response(self) -> Response {
         let (status, codigo, mensagem) = match &self {
@@ -112,7 +127,7 @@ impl IntoResponse for Erro {
             Self::MuitasTentativas { segundos } => (
                 StatusCode::TOO_MANY_REQUESTS,
                 "muitas_tentativas",
-                format!("Muitas tentativas. Espere {segundos} segundos."),
+                format!("Muitas tentativas. Espere {}.", espera_de_gente(*segundos)),
             ),
             Self::Invalido { codigo, mensagem } => {
                 (StatusCode::UNPROCESSABLE_ENTITY, *codigo, mensagem.clone())
@@ -297,7 +312,22 @@ pub struct Caminho<T>(pub T);
 
 #[cfg(test)]
 mod testes {
-    use super::Erro;
+    use super::{Erro, espera_de_gente};
+
+    #[test]
+    fn a_espera_e_dita_como_gente_diz() {
+        for (s, t) in [
+            (0, "1 segundo"),
+            (60, "60 segundos"),
+            (91, "2 minutos"),
+            (300, "5 minutos"),
+            (3_600, "1 hora"),
+            (3_601, "1 hora e 1 minuto"),
+            (19_200, "5 horas e 20 minutos"),
+        ] {
+            assert_eq!(espera_de_gente(s), t);
+        }
+    }
 
     #[test]
     fn o_registro_nao_repete_o_valor_da_linha() {

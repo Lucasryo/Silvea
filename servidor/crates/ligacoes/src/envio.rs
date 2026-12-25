@@ -204,6 +204,8 @@ pub async fn trabalha(app: App, mut parou: watch::Receiver<bool>) {
 }
 
 async fn entrega(app: &App, clinica: Uuid, id: Uuid) -> Resposta<()> {
+    // Antes da transação, como em `whatsapp::manda`.
+    let ligadas = ligado(app, clinica, MODULO).await?;
     let mut tx = app.tx_da_clinica(clinica).await?;
     let e: Option<Entrega> = sqlx::query_as(
         "select e.aviso_id, e.tipo, e.dados, e.aconteceu_em, e.tentativa, a.ativo, a.endereco, a.segredo, \
@@ -218,7 +220,7 @@ async fn entrega(app: &App, clinica: Uuid, id: Uuid) -> Resposta<()> {
     .fetch_optional(&mut *tx)
     .await?;
     let Some(mut e) = e else { return Ok(()) };
-    if !e.ativo || !ligado(app, clinica, MODULO).await? {
+    if !e.ativo || !ligadas {
         sqlx::query("update ligacoes_entregas set situacao = 'retirada', erro = 'O aviso foi desligado antes de sair.', proxima_em = null, mandando_ate = null, terminou_em = now() where id = $1")
             .bind(id)
             .execute(&mut *tx)

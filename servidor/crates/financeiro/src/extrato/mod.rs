@@ -10,6 +10,7 @@ mod fecha;
 pub mod maquininha;
 mod quadro;
 
+pub use casa::paga_por;
 pub use chega::recebe;
 pub(crate) use entende::{ENTRE_CONTAS, Mov, Repete, repetidas};
 pub use fecha::{fecha, repete, responde};
@@ -141,7 +142,8 @@ async fn o_que_se_sabe(tx: &mut Tx, s: &Sessao, movs: &[Mov]) -> Resposta<Sabe> 
         .collect();
     let pacientes: Vec<String> = sqlx::query_scalar(
         "select distinct n from paciente_palavras w join pacientes p on p.id = w.paciente_id \
-           cross join lateral (values (p.nome), (p.nome_social)) x(n) \
+           left join animais a on a.paciente_id = p.id left join tutores t on t.id = a.tutor_id \
+           cross join lateral (values (p.nome), (p.nome_social), (t.nome)) x(n) \
          where w.palavra = any($1) and p.junto_de is null and n is not null",
     )
     .bind(palavras.into_iter().collect::<Vec<_>>())
@@ -182,10 +184,11 @@ async fn contas_do_caixa(tx: &mut Tx, movs: &[Mov]) -> Resposta<(HashMap<Uuid, P
     valores.dedup();
     let contas: Vec<Conta> = sqlx::query_as(
         "select l.id, l.descricao, coalesce(p.nome_social, p.nome, c.nome) as nome, \
-             case when p.nome_social is not null then p.nome end as outro_nome, l.vence_em, l.dia, l.versao, \
+             case when t.id is not null then t.nome when p.nome_social is not null then p.nome end as outro_nome, l.vence_em, l.dia, l.versao, \
              case l.tipo when 'saida' then -l.valor else l.valor end as valor, l.situacao = 'previsto' as espera, f.grupo \
          from lancamentos l left join pacientes p on p.id = l.paciente_id left join convenios c on c.id = l.convenio_id \
            left join extrato_fixas f on f.id = l.fixa_id \
+           left join animais a on a.paciente_id = l.paciente_id left join tutores t on t.id = a.tutor_id \
          where l.situacao in ('previsto','confirmado') and l.dia between $2::date - 180 and $3::date + 180 \
            and (l.valor = any($1) or (l.situacao = 'previsto' and l.fixa_id is not null)) \
            and not exists (select 1 from extrato_linhas x where x.lancamento_id = l.id) \

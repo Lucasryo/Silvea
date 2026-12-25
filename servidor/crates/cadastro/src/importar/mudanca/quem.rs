@@ -28,6 +28,8 @@ pub struct Pessoas {
     dos_arquivos: HashMap<String, Vec<Achado>>,
     /// De quem já tem ficha aqui.
     da_casa: HashMap<String, Vec<Achado>>,
+    /// Clínica de animal: o CPF da lista é do tutor, e dois animais dele não são o mesmo.
+    pub animais: bool,
 }
 
 fn fim_do_telefone(t: &str) -> Option<String> {
@@ -142,6 +144,16 @@ impl Pessoas {
         self.dos_arquivos.entry(a.chave.clone()).or_default().push(a);
     }
 
+    /// O animal que já ficou com o CPF deste tutor. Na ficha ele entra uma vez só.
+    pub fn ja_tem_o_cpf(&self, l: &Liga, id: Uuid) -> Option<&Achado> {
+        let c = l.cpf.as_ref().filter(|_| self.animais)?;
+        self.todos(&format!("d:{c}")).into_iter().find(|a| a.pessoa_id != id)
+    }
+
+    fn todos(&self, chave: &str) -> Vec<&Achado> {
+        [&self.dos_arquivos, &self.da_casa].iter().flat_map(|m| m.get(chave).into_iter().flatten()).collect()
+    }
+
     /// Uma por pessoa. Quem veio nos arquivos vem antes: a história é deles.
     fn de_chave(&self, chave: &str) -> Vec<&Achado> {
         for onde in [&self.dos_arquivos, &self.da_casa] {
@@ -161,15 +173,14 @@ impl Pessoas {
     /// Esta linha da lista de pacientes é de alguém que já existe? Só com prova: CPF, código com nome ou nascimento, ou nome
     /// com nascimento ou telefone.
     pub fn mesma(&self, l: &Liga) -> Option<&Achado> {
-        let todos = |c: &str| -> Vec<&Achado> {
-            [&self.dos_arquivos, &self.da_casa].iter().flat_map(|m| m.get(c).into_iter().flatten()).collect()
-        };
+        let todos = |c: &str| self.todos(c);
+        let nome = l.nome.as_deref().map(limpo).unwrap_or_default();
         if let Some(c) = &l.cpf
-            && let Some(a) = todos(&format!("d:{c}")).first()
+            && let Some(a) =
+                todos(&format!("d:{c}")).into_iter().find(|a| !self.animais || limpo(&a.nome) == nome)
         {
             return Some(a);
         }
-        let nome = l.nome.as_deref().map(limpo).unwrap_or_default();
         let outro_cpf = |a: &Achado| matches!((&a.cpf, &l.cpf), (Some(x), Some(y)) if x != y);
         let nasceu = |a: &Achado| a.nascimento.is_some() && a.nascimento == l.nascimento;
         let fone = |a: &Achado| {
@@ -225,10 +236,14 @@ impl Pessoas {
                 _ => return Err(format!("Há mais de uma pessoa com o código {c}.")),
             }
         }
-        if let Some(c) = &l.cpf
-            && let Some(a) = self.de_chave(&format!("d:{c}")).first()
-        {
-            return Ok(a);
+        if let Some(c) = &l.cpf {
+            let mut a = self.de_chave(&format!("d:{c}"));
+            if self.animais && !nome.is_empty() {
+                a.retain(|x| limpo(&x.nome) == nome);
+            }
+            if let Some(x) = a.first().filter(|_| !self.animais || a.len() == 1) {
+                return Ok(x);
+            }
         }
         if nome.is_empty() {
             return Err(match &l.codigo {
@@ -364,6 +379,25 @@ mod testes {
             None
         );
         assert_eq!(m(liga("", "Ana Souza")), None, "só o nome não basta quando há mais o que comparar");
+    }
+
+    /// Na clínica de animal, Thor e Luna têm o mesmo tutor: o CPF é dele, e cada um tem a sua história.
+    #[test]
+    fn dois_animais_do_mesmo_tutor_sao_dois() {
+        let mut e = Pessoas { animais: true, ..Pessoas::default() };
+        let cpf = Some("52998224725");
+        for a in [p(1, "Thor", "7", cpf, None), p(2, "Luna", "8", cpf, None)].concat() {
+            e.poe(a);
+        }
+        let l = |c: &str, n: &str| Liga { cpf: cpf.map(Into::into), ..liga(c, n) };
+        assert_eq!(e.mesma(&l("", "Luna")).map(|a| a.pessoa_id.as_u128()), Some(2));
+        assert_eq!(e.mesma(&l("9", "Mel")), None);
+        assert_eq!(e.de(&l("", "Luna")).map(|a| a.pessoa_id.as_u128()), Ok(2));
+        assert!(e.de(&l("", "")).is_err(), "só o CPF não diz qual dos dois");
+        assert_eq!(
+            e.ja_tem_o_cpf(&l("8", "Luna"), Uuid::from_u128(2)).map(|a| a.nome.as_str()),
+            Some("Thor")
+        );
     }
 
     #[test]

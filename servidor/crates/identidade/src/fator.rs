@@ -17,7 +17,7 @@ use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use uuid::Uuid;
 
 use crate::{
-    equipe::{pega, tranca},
+    equipe::{cuida_do_acesso, pega, tranca},
     senha::exige_senha,
 };
 
@@ -376,9 +376,7 @@ pub async fn zera(
     let mut tx = app.tx(&s).await?;
     tranca(&mut tx, &s).await?;
     let p = pega(&mut tx, id).await?.ok_or(Erro::NaoEncontrado)?;
-    if s.cargo != Cargo::Gerencia && p.manda() {
-        return Err(Erro::SemAcesso);
-    }
+    cuida_do_acesso(&s, &p)?;
     if !tira(&mut tx, id).await? {
         return Err(Erro::conflito("fator_desligado", "Esta pessoa não tem segundo fator ligado."));
     }

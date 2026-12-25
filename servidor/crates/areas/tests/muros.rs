@@ -115,7 +115,8 @@ async fn vizinho_nao_acha_nada_e_nada_muda(dono: PgPool) {
     let antes = b.foto(0).await;
     for (metodo, rota, corpo, _) in &rotas {
         let corpo = (*metodo != "GET").then(|| corpo.clone());
-        // Quem atende na outra casa, com toda a permissão que o cargo dá.
+        // Quem atende na outra casa, com toda a permissão que o cargo dá e a profissão da ferramenta.
+        veste(&b, 1, rota).await;
         let r = b.pede(1, Profissional, metodo, rota, corpo.clone()).await;
         assert_eq!(codigo(&r), (404, "nao_encontrado"), "{metodo} {rota}: {}", r.1);
         // O mesmo cookie apontado para o endereço da casa 0 nem entra.
@@ -124,6 +125,7 @@ async fn vizinho_nao_acha_nada_e_nada_muda(dono: PgPool) {
         assert_eq!(r.0, S::UNAUTHORIZED, "{metodo} {rota}");
     }
     let papel = format!("/pacientes/{}/vacinas/papel", b.casas[0].paciente);
+    veste(&b, 1, &papel).await;
     assert_eq!(b.papel(1, Profissional, &papel).await.0, S::NOT_FOUND);
     let r = b
         .pede(
@@ -136,6 +138,7 @@ async fn vizinho_nao_acha_nada_e_nada_muda(dono: PgPool) {
         .await;
     assert_eq!(r.0, S::NOT_FOUND);
     assert_eq!(b.foto(0).await, antes);
+    veste(&b, 1, "/para-casa/modelos").await;
     let r = b.pede(1, Profissional, "GET", "/para-casa/modelos", None).await;
     assert_eq!((r.0, &r.1["itens"]), (S::OK, &json!([])));
     for rota in ["/vacinas/vencendo", "/tratamentos/acabando", "/tratamentos"] {

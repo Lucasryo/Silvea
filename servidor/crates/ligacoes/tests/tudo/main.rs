@@ -209,8 +209,8 @@ impl Mesa {
     pub async fn num(&self, sql: &'static str) -> i64 {
         sqlx::query_scalar(sql).fetch_one(&self.b.dono).await.unwrap()
     }
-    pub async fn faz(&self, sql: &'static str) {
-        sqlx::query(sql).execute(&self.b.dono).await.unwrap();
+    pub async fn faz(&self, sql: &str) {
+        sqlx::raw_sql(sqlx::AssertSqlSafe(sql)).execute(&self.b.dono).await.unwrap();
     }
 
     /// Passa o tempo de quem espera e dá uma volta na fila.

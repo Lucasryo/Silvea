@@ -83,9 +83,23 @@ impl Item {
         let (volume, minutos) = (self.volume_ml?, self.minutos?);
         (self.via == Via::Ev).then(|| volume / f64::from(minutos))
     }
+    /// O ritmo como sai no papel. Menos de uma gota por minuto não se conta: vai o número da bomba.
+    fn ritmo(&self) -> Option<String> {
+        let (g, h) = self.gotas_min().zip(self.ml_h())?;
+        Some(match g.round() {
+            g if g < 1.0 => format!("{} mL/h", da_bomba(h)).replace('.', ","),
+            g => format!("{g} gotas/min"),
+        })
+    }
     fn completo(&self) -> bool {
         !self.dose.is_empty() && (self.via != Via::Ev || self.por_minuto().is_some())
     }
+}
+
+/// Uma casa, ou duas quando é menos de 1 mL por hora: 0,04 não pode virar zero.
+fn da_bomba(ml_h: f64) -> f64 {
+    let casas = if ml_h < 1.0 { 100.0 } else { 10.0 };
+    (ml_h * casas).round() / casas
 }
 
 /// Confere as faixas e completa o nome com o catálogo.
@@ -293,7 +307,7 @@ impl Linha {
 struct ItemNaTela {
     #[serde(flatten)]
     item: Item,
-    /// Inteiro: ninguém conta meia gota.
+    /// Inteiro: ninguém conta meia gota, e menos de uma por minuto fica sem número.
     gotas_min: Option<f64>,
     ml_h: Option<f64>,
     #[serde(with = "rfc3339::option")]
@@ -308,8 +322,8 @@ fn na_tela(inicio: Option<OffsetDateTime>, itens: Vec<Item>) -> Vec<ItemNaTela> 
         .into_iter()
         .zip(horas)
         .map(|(item, h)| ItemNaTela {
-            gotas_min: item.gotas_min().map(f64::round),
-            ml_h: item.ml_h().map(|v| (v * 10.0).round() / 10.0),
+            gotas_min: item.gotas_min().map(f64::round).filter(|g| *g >= 1.0),
+            ml_h: item.ml_h().map(da_bomba),
             previsto_em: h.map(|h| h.0),
             termina_em: h.map(|h| h.1),
             item,
@@ -801,7 +815,7 @@ fn no_papel(l: &Linha, partes: &Partes, assinatura: papel::Assinatura, sala: boo
             nome: format!("{}, {}", i.medicamento, i.dose),
             preparo: cheio(&preparo.join(", ")),
             via: i.minutos.map_or_else(|| via.to_owned(), |m| format!("{via}, {m} min")),
-            ritmo: i.gotas_min().map(|g| format!("{} gotas/min", g.round())),
+            ritmo: i.ritmo(),
             previsto: h.as_ref().map(|h| h.0.clone()),
             feito: vale(l, i.id).filter(|_| sala).map(|c| papel::Feito {
                 quando: if c.tipo == "feito" { aqui(c.hora) } else { "não".into() },
@@ -1220,8 +1234,14 @@ mod testes {
         let i = item(1, 100.0, 30);
         let t = &na_tela(None, vec![i.clone()])[0];
         assert_eq!((t.gotas_min, t.ml_h, t.previsto_em), (Some(67.0), Some(200.0), None));
+        assert_eq!(i.ritmo().as_deref(), Some("67 gotas/min"));
         let na_boca = Item { via: Via::Vo, ..i };
         assert_eq!((na_boca.gotas_min(), na_boca.completo()), (None, true));
+        // 5 mL em um dia: "0 gotas/min" no papel seria o soro parado.
+        let lento = item(1, 5.0, 1440);
+        assert_eq!(lento.ritmo().as_deref(), Some("0,21 mL/h"));
+        let t = &na_tela(None, vec![lento])[0];
+        assert_eq!((t.gotas_min, t.ml_h), (None, Some(0.21)));
         assert!(!Item { minutos: None, ..item(1, 100.0, 1) }.completo());
         assert!(!Item { dose: String::new(), ..item(1, 100.0, 30) }.completo());
     }

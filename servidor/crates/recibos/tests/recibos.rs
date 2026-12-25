@@ -326,6 +326,63 @@ async fn menor_paga_pelo_responsavel_e_formas_somam(dono: PgPool) {
     assert_eq!(d["itens"], json!([["Consulta", 30_000]]));
 }
 
+/// Pelo animal, quem paga é o tutor: no recibo, no papel do ano e na nota.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn do_animal_quem_paga_e_o_tutor(dono: PgPool) {
+    use Cargo::{Financeiro, Recepcao};
+    let p = Palco::novo(dono, false).await;
+    p.configura().await;
+    p.sql(&format!(
+        "insert into tutores (clinica_id, id, nome, cpf) values ('{0}', '{2}', 'Sofia Lins', '52998224725'); \
+         insert into animais (clinica_id, paciente_id, tutor_id, especie) values ('{0}', '{1}', '{2}', 'cao')",
+        p.b.casas[0].id,
+        p.paciente(),
+        novo_id()
+    ))
+    .await;
+    let l = p.pago(30_000, json!({})).await;
+    let ano = &p.hoje[..4];
+    let falta = p
+        .certo(Financeiro, "GET", &format!("/notas/por-fazer?de={ano}-01-01&ate={ano}-12-31"), Value::Null)
+        .await;
+    let falta = &falta["itens"][0];
+    assert_eq!((&falta["pagador"], &falta["falta_cpf"]), (&json!("Sofia Lins"), &json!(false)));
+    let r = p.recibo(&l).await;
+    assert_eq!((&r["pagador"], &r["pagador_cpf"]), (&json!("Sofia Lins"), &json!("52998224725")));
+    let n = p.nota(&l).await;
+    assert_eq!(n["tomador"]["documento"], "52998224725");
+    let outro = p.pago(10_000, json!({})).await;
+    let v = p
+        .certo(Recepcao, "GET", &format!("/pacientes/{}/pagamentos?ano={ano}", p.paciente()), Value::Null)
+        .await;
+    assert_eq!(
+        v["pagadores"],
+        json!([{ "nome": "Sofia Lins", "cpf": "52998224725", "total": 40_000 }]),
+        "{outro}"
+    );
+}
+
+/// Pagamento trazido do sistema antigo pode não dizer a forma. Foi pago do mesmo jeito, e entra no papel do ano.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_ano_conta_o_pagamento_trazido_sem_forma(dono: PgPool) {
+    let p = Palco::novo(dono, false).await;
+    let l = p.pago(30_000, json!({})).await;
+    p.sql("alter table lancamentos disable trigger user").await;
+    p.sql(&format!(
+        "with i as (insert into importacoes (clinica_id, id, tipo, arquivo, colunas, total, criada_por) \
+             values ('{0}', '{1}', 'pacientes', 'pagamentos.csv', '[]', 1, '{2}') returning id) \
+         update lancamentos set forma = null, trazido_de = i.id, trazida_linha = 1 from i where lancamentos.id = '{3}'",
+        p.b.casas[0].id,
+        novo_id(),
+        p.b.casas[0].pessoas[&Cargo::Gerencia].id,
+        s(&l["id"])
+    ))
+    .await;
+    let rota = format!("/pacientes/{}/pagamentos?ano={}", p.paciente(), &p.hoje[..4]);
+    let v = p.certo(Cargo::Recepcao, "GET", &rota, Value::Null).await;
+    assert_eq!(v["pagadores"][0]["total"], json!(30_000), "{v}");
+}
+
 /// Confere com os esquemas do governo, quando a pasta deles está em `SILVEA_XSD`, e a assinatura com o `openssl`.
 fn confere_xml(xml: &str, esquema: &str) {
     let dir = std::env::temp_dir().join(novo_id().to_string());

@@ -202,6 +202,13 @@ pub fn planeja(
         let pode = (f.de..f.ate).contains(&min);
         eventos.retain(|e| pode || passos[e.passo].fazer == Fazer::Tarefa);
         eventos.iter_mut().for_each(|e| e.quando = ate);
+        // Depois de uma pausa, dois passos do mesmo caso ficam devendo juntos. A pessoa recebe só o mais novo.
+        let mut ja_tem = HashSet::new();
+        for e in eventos.iter_mut().rev().filter(|e| passos[e.passo].fazer == Fazer::Mensagem) {
+            if !ja_tem.insert(e.alvo) {
+                e.que = Que::Segura("Já estava na hora da mensagem seguinte.".into());
+            }
+        }
     }
     freia(r, alvos, f, off, antes, &mut eventos);
     Plano { eventos, pararam }
@@ -217,7 +224,7 @@ fn freia(
 ) {
     let (mut pessoa, mut dias) = (antes.por_pessoa.clone(), antes.por_dia.clone());
     for e in eventos {
-        if passos[e.passo].fazer == Fazer::Tarefa {
+        if passos[e.passo].fazer == Fazer::Tarefa || e.que != Que::Vai {
             continue;
         }
         let a = &alvos[e.alvo];
@@ -412,6 +419,21 @@ mod testes {
         };
         assert_eq!(vai(datetime!(2026-12-21 13:59 -3)), 3);
         assert_eq!(vai(datetime!(2026-12-21 14:00 -3)), 0);
+    }
+
+    #[test]
+    fn dois_passos_devendo_viram_uma_mensagem_so() {
+        let g = acha("r_confirma").unwrap();
+        let a = [alvo(1, "a", datetime!(2026-12-21 14:00 -3)), alvo(2, "b", datetime!(2026-12-21 14:00 -3))];
+        let ate = datetime!(2026-12-21 12:00 -3);
+        let t = Trecho { de: ate - Duration::days(1), ate, off: OFF, sai_agora: true };
+        let l =
+            planeja(Rotina { g, passos: g.passos }, &a, &F, t, &Antes::default(), &HashSet::new()).eventos;
+        let vai = |caso, passo| l.iter().find(|e| e.alvo == caso && e.passo == passo).unwrap().que.clone();
+        for caso in 0..2 {
+            assert!(matches!(vai(caso, 0), Que::Segura(t) if t.contains("seguinte")));
+            assert_eq!(vai(caso, 1), Que::Vai);
+        }
     }
 
     #[test]

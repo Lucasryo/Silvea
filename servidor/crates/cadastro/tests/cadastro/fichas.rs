@@ -1,4 +1,9 @@
+use apoio::Banca;
 use axum::http::StatusCode as S;
+use nucleo::{
+    desfazer::{Acao, Area, Peso},
+    sessao::Quem,
+};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -259,4 +264,62 @@ async fn clinica_sem_cnpj_usa_o_cpf(dono: PgPool) {
     // Vazio limpa, e o CNPJ volta a faltar.
     let f = b.pede(0, G, "PATCH", "/clinica/dados", manda(3, json!(""))).await.1;
     assert!(f["cpf"].is_null() && tem(&f, "documento"), "{f}");
+}
+
+/// A profissão vem do conselho e vai na sessão: trocou, vale no pedido seguinte.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn trocar_o_conselho_troca_a_profissao_na_hora(dono: PgPool) {
+    let area = axum::routing::get(|Quem(s): Quem| async move { axum::Json(json!(s.area)) });
+    let b = Banca::nova(dono, cadastro::rotas().route("/area", area)).await;
+    b.atende(&["psicologia", "fisioterapia"]).await;
+    let rota = format!("/profissionais/{}/ficha", b.casas[0].profissional);
+    for (versao, conselho, area) in [(0, "CRP", "psicologia"), (1, "CREFITO", "fisioterapia")] {
+        let ficha = json!({ "versao": versao, "conselho": conselho, "numero": "123456", "uf": "SP" });
+        let (st, v) = b.pede(0, G, "PATCH", &rota, Some(ficha)).await;
+        assert_eq!(st, S::OK, "{v}");
+        assert_eq!(b.pede(0, P, "GET", "/area", None).await.1, area);
+    }
+}
+
+/// O mesmo na volta: desfeito ou refeito, o conselho e a área valem no pedido seguinte.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn desfazer_o_conselho_ou_a_area_troca_a_profissao_na_hora(dono: PgPool) {
+    const FAZ: &[Acao] = &[
+        Acao::nova("profissional", "mudou", "Ficha de quem atende", Peso::Leve, &[]),
+        Acao::nova("profissional", "mudou_area", "Área do profissional", Peso::Leve, &[]),
+    ];
+    let area = axum::routing::get(|Quem(s): Quem| async move { axum::Json(json!(s.area)) });
+    let rotas = cadastro::rotas().merge(areas::rotas()).route("/area", area);
+    let b = Banca::com_motor(dono, rotas, Area::nova("teste", FAZ, &[], &[])).await;
+    b.atende(&["psicologia", "fisioterapia"]).await;
+    let p = b.casas[0].profissional;
+    sqlx::query("update profissionais set conselho = 'CRP 123456 SP' where id = $1")
+        .bind(p)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    let ficha = json!({ "versao": 0, "conselho": "CREFITO", "numero": "123456", "uf": "SP" });
+    for (metodo, rota, corpo) in [
+        ("PATCH", format!("/profissionais/{p}/ficha"), ficha),
+        ("PUT", format!("/profissionais/{p}/area"), json!({ "area": "fisioterapia" })),
+    ] {
+        assert_eq!(b.pede(0, P, "GET", "/area", None).await.1, "psicologia", "{rota}");
+        let (st, v) = b.pede(0, G, metodo, &rota, Some(corpo)).await;
+        assert!(st.is_success(), "{rota}: {v}");
+        assert_eq!(b.pede(0, P, "GET", "/area", None).await.1, "fisioterapia", "{rota}");
+        let passo = b.passo(0).await;
+        let versao = async || -> i32 {
+            let q = sqlx::query_scalar("select versao from profissionais where id = $1").bind(p);
+            q.fetch_one(&b.dono).await.unwrap()
+        };
+        for (ida, certa) in
+            [("desfazer", "psicologia"), ("refazer", "fisioterapia"), ("desfazer", "psicologia")]
+        {
+            let aberta = versao().await;
+            let (st, v) = b.volta(0, G, passo, ida).await;
+            assert_eq!(st, S::OK, "{ida} {rota}: {v}");
+            assert_eq!(b.pede(0, P, "GET", "/area", None).await.1, certa, "{ida} {rota}");
+            assert!(versao().await > aberta, "a tela aberta antes gravaria por cima: {ida} {rota}");
+        }
+    }
 }

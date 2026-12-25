@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use axum::{
     Json,
     extract::State,
@@ -16,7 +18,7 @@ use uuid::Uuid;
 
 use crate::{
     arquivo::{self, Capa},
-    forma::{Dia, Tabela, Trecho, totais, trecho},
+    forma::{Coluna, Dia, Tabela, Trecho, totais, trecho},
     modelos::{MODELOS, Modelo},
     palavras,
 };
@@ -129,7 +131,18 @@ pub async fn roda(
             }
         }
     }
-    Ok(Tabela { colunas: m.colunas, total: totais(m.colunas, &linhas), linhas, cortada })
+    Ok(Tabela { colunas: colunas_da_casa(tx, m).await?, total: totais(m.colunas, &linhas), linhas, cortada })
+}
+
+/// Onde só se atende animal, a coluna diz Animal: vale para a tela, a planilha e o papel.
+async fn colunas_da_casa(tx: &mut Tx, m: &'static Modelo) -> Resposta<Cow<'static, [Coluna]>> {
+    if !m.tem_paciente || areas::chave_do_link(&areas::da_casa(tx).await?) != "telefone" {
+        return Ok(Cow::Borrowed(m.colunas));
+    }
+    Ok(m.colunas
+        .iter()
+        .map(|c| if c.nome == "Paciente" { Coluna { nome: "Animal", ..*c } } else { *c })
+        .collect())
 }
 
 /// O que a tela, a planilha e o papel mostram.

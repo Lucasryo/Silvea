@@ -199,7 +199,8 @@ pub async fn resultado(
               c as (select origem_id, count(*) as contatos, count(*) filter (where passo in ('marcou', 'veio')) as marcaram, \
                            count(*) filter (where passo = 'veio') as vieram, count(*) filter (where passo = 'perdido') as desistiram \
                     from v group by origem_id), \
-              r as (select x.origem_id, sum(l.valor - l.taxa)::bigint as recebido \
+              r as (select x.origem_id, sum(l.valor - l.taxa - coalesce((select sum(e.valor) from lancamentos e \
+                                where e.clinica_id = l.clinica_id and e.estorno_de = l.id and e.situacao = 'confirmado'), 0))::bigint as recebido \
                     from (select distinct on (paciente_id) paciente_id, origem_id from v where paciente_id is not null \
                           order by paciente_id, origem_id) x \
                     join lancamentos l on l.paciente_id = x.paciente_id and l.tipo = 'entrada' and l.situacao = 'confirmado' \

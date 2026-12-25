@@ -220,7 +220,8 @@ async fn grava_tipos(
         "insert into profissional_tipos (clinica_id, profissional_id, tipo_id, duracao_min) \
          select $1, $2, t.id, coalesce(x.duracao_min, $4) from tipos_atendimento t \
          left join jsonb_to_recordset($3) x(id uuid, duracao_min smallint) on x.id = t.id \
-         where case when $3 is null then t.ativo else x.id is not null end",
+         where case when $3 is null then t.ativo else x.id is not null end \
+         on conflict (clinica_id, profissional_id, tipo_id) do update set duracao_min = excluded.duracao_min",
     )
     .bind(s.clinica.id)
     .bind(id)
@@ -417,8 +418,10 @@ pub async fn muda(
         exige_conselho(&mut tx, id).await?;
     }
     if let Some(t) = &m.tipos {
-        sqlx::query("delete from profissional_tipos where profissional_id = $1")
+        // Só sai o que ela deixou de fazer: o preço dela em cada tipo mora na mesma linha, e esta tela não o conhece.
+        sqlx::query("delete from profissional_tipos where profissional_id = $1 and tipo_id <> all($2)")
             .bind(id)
+            .bind(t.iter().map(|t| t.id).collect::<Vec<_>>())
             .execute(&mut *tx)
             .await?;
         grava_tipos(&mut tx, &s, id, Some(t), m.duracao_min).await?;
@@ -441,12 +444,13 @@ pub async fn muda(
             .collect();
     let detalhe = json!({ "campos": campos });
     registra(&mut tx, &s, Mudanca { acao: "mudou", alvo: "profissional", id, detalhe, avisa: None }).await?;
-    // O usuário que saiu e o que entrou precisam saber.
-    let pessoas: Vec<Uuid> = if antes["usuario"]["id"] == p["usuario"]["id"] {
-        vec![]
-    } else {
-        [do_usuario(&antes), do_usuario(&p)].into_iter().flatten().collect()
-    };
+    // O usuário que saiu e o que entrou precisam saber, e quem mudou de conselho também: a profissão vai na sessão.
+    let pessoas: Vec<Uuid> =
+        if antes["usuario"]["id"] == p["usuario"]["id"] && antes["conselho"] == p["conselho"] {
+            vec![]
+        } else {
+            [do_usuario(&antes), do_usuario(&p)].into_iter().flatten().collect()
+        };
     avisa(&mut tx, &s, id, &pessoas).await?;
     tx.commit().await?;
     esquece(&app, &s, &pessoas).await;

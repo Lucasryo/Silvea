@@ -6,12 +6,18 @@ mod catalogo;
 mod cobertura;
 mod comercio;
 mod distancia;
+#[cfg(test)]
+mod entrega;
 mod fichas;
 mod instalar;
 #[cfg(test)]
 mod juntos;
+#[cfg(test)]
+mod muros;
 mod online;
 mod ouvido;
+#[cfg(test)]
+mod profissoes;
 mod rotas;
 
 use std::{env, error::Error, path::Path, str::FromStr, time::Duration};

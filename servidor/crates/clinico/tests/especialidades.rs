@@ -390,6 +390,7 @@ async fn vizinho_e_modulo_desligado(dono: PgPool) {
         ("POST", rota(&f, "/suspender"), pin),
     ];
     let pede = async |casa, (m, r, c): &(&str, String, Value)| {
+        veste(&b, casa, r).await;
         b.pede(casa, Profissional, m, r, (*m != "GET").then(|| c.clone())).await
     };
     for r in &rotas {

@@ -110,7 +110,7 @@ async fn avaliacao_de_atendimento_encerrado_nao_muda_nem_volta(dono: PgPool) {
     let feita = certo(&b, "POST", &rota, corpo.clone()).await;
     let passo = b.passo(0).await;
     let dela = format!("/avaliacoes/{}", id(&feita));
-    b.vai_e_volta(Profissional, "PATCH", &dela, json!({ "versao": 1, "valores": { "peso": 71 } })).await;
+    vai_e_volta(&b, "PATCH", &dela, json!({ "versao": 1, "valores": { "peso": 71 } })).await;
     let mapa = json!({ "desenho": "rosto", "atendimento_id": a,
         "pontos": [{ "id": "a", "x": 0.5, "y": 0.2, "produto": "Toxina", "quantidade": 4, "unidade": "U" }] });
     let aplicada = certo(&b, "POST", &format!("/pacientes/{p}/aplicacoes"), mapa.clone()).await;
@@ -141,9 +141,10 @@ async fn avaliacao_e_de_quem_fez_vale_um_dia_e_segue_o_atendimento(dono: PgPool)
     let b = banca(dono).await;
     let p = b.casas[0].paciente;
     let rota = format!("/pacientes/{p}/avaliacoes");
-    let todas = certo(&b, "GET", "/fichas", json!({})).await;
+    // Quem não atende vê as da clínica, e pode pedir as de uma área.
+    let (_, todas) = b.pede(0, Enfermagem, "GET", "/fichas", None).await;
     assert_eq!(todas["itens"].as_array().unwrap().len(), 10);
-    let so = certo(&b, "GET", "/fichas?area=psicologia", json!({})).await;
+    let (_, so) = b.pede(0, Enfermagem, "GET", "/fichas?area=psicologia", None).await;
     assert!(
         so["itens"].as_array().unwrap().iter().all(|f| f["areas"].to_string().contains("psicologia")),
         "{so}"
@@ -151,7 +152,7 @@ async fn avaliacao_e_de_quem_fez_vale_um_dia_e_segue_o_atendimento(dono: PgPool)
 
     let (env, peso) = (novo_id(), json!({ "peso": 70 }));
     let corpo = json!({ "id": env, "ficha": "antropometria", "valores": peso });
-    b.vai_e_volta(Profissional, "POST", &rota, corpo.clone()).await;
+    vai_e_volta(&b, "POST", &rota, corpo.clone()).await;
     let feita = certo(&b, "POST", &rota, corpo.clone()).await;
     let (st, de_novo) = quem_atende(&b, "POST", &rota, corpo.clone()).await;
     assert_eq!((st, &de_novo["id"]), (S::OK, &feita["id"]), "o mesmo envio duas vezes grava uma");
@@ -163,8 +164,8 @@ async fn avaliacao_e_de_quem_fez_vale_um_dia_e_segue_o_atendimento(dono: PgPool)
     let r = b.pede_com("lumiar", Some(&token), "POST", &rota, Some(corpo)).await;
     assert_eq!(r.0, S::NOT_FOUND);
     recusa(&b, "PATCH", &dela, json!({ "versao": 7, "nota": "x" }), (409, "versao_antiga")).await;
-    b.vai_e_volta(
-        Profissional,
+    vai_e_volta(
+        &b,
         "DELETE",
         &dela,
         json!({ "versao": certo(&b, "GET", &rota, json!({})).await["itens"][0]["versao"] }),
@@ -228,7 +229,7 @@ async fn vacina_do_registro_ao_aviso_e_ao_papel(dono: PgPool) {
     let (hoje, ontem, logo, longe) =
         (dia(&b, 0).await, dia(&b, -1).await, dia(&b, 10).await, dia(&b, 90).await);
     let corpo = json!({ "id": novo_id(), "vacina": "Hepatite B", "dose": "1ª", "aplicada_em": hoje, "lote": "AB12", "validade": hoje, "proxima_em": logo });
-    b.vai_e_volta(Profissional, "POST", &rota, corpo.clone()).await;
+    vai_e_volta(&b, "POST", &rota, corpo.clone()).await;
     let feita = certo(&b, "POST", &rota, corpo.clone()).await;
     let dela = format!("/vacinas/{}", id(&feita));
     let muda = |c: Value| {
@@ -255,16 +256,20 @@ async fn vacina_do_registro_ao_aviso_e_ao_papel(dono: PgPool) {
     )
     .await;
     assert_eq!(fora["fora"], true);
-    b.vai_e_volta(Profissional, "PATCH", &dela, json!({ "versao": 1, "dose": "1ª de 3", "lote": null }))
-        .await;
+    vai_e_volta(&b, "PATCH", &dela, json!({ "versao": 1, "dose": "1ª de 3", "lote": null })).await;
 
     // Aparece para a recepção na hora de chamar, sem abrir o prontuário.
     let (st, l) = b.pede(0, Recepcao, "GET", "/vacinas/vencendo", None).await;
     assert_eq!(st, S::OK);
-    let nomes: Vec<&str> =
-        l["itens"].as_array().unwrap().iter().map(|i| i["vacina"].as_str().unwrap()).collect();
-    assert_eq!(nomes, ["Hepatite B"], "{l}");
-    assert!(l["itens"][0]["mensagem"].is_string() && l["itens"][0].get("lote").is_none(), "{l}");
+    let um = &l["itens"][0];
+    assert_eq!((l["itens"].as_array().unwrap().len(), um["paciente"]["id"].clone()), (1, json!(p)), "{l}");
+    assert!(um["mensagem"].as_str().unwrap().starts_with("Olá. A próxima visita de "), "{l}");
+    // A vacina e a dose são prontuário: quem lê prontuário continua com o nome e a mensagem inteira.
+    assert_eq!((&um["vacina"], &um["dose"]), (&Value::Null, &Value::Null));
+    assert!(!l.to_string().contains("Hepatite") && um.get("lote").is_none(), "{l}");
+    let l = certo(&b, "GET", "/vacinas/vencendo", json!({})).await;
+    assert_eq!((&l["itens"][0]["vacina"], l["itens"].as_array().unwrap().len()), (&json!("Hepatite B"), 1));
+    assert!(l["itens"][0]["mensagem"].as_str().unwrap().contains("dose de Hepatite B de "), "{l}");
 
     let (st, t) = b.papel(0, Profissional, &format!("{rota}/papel")).await;
     assert_eq!(st, S::OK, "{t}");
@@ -274,7 +279,7 @@ async fn vacina_do_registro_ao_aviso_e_ao_papel(dono: PgPool) {
 
     let v = certo(&b, "GET", &rota, json!({})).await;
     let v = v["itens"].as_array().unwrap().iter().find(|v| v["id"] == feita["id"]).unwrap().clone();
-    b.vai_e_volta(Profissional, "DELETE", &dela, json!({ "versao": v["versao"] })).await;
+    vai_e_volta(&b, "DELETE", &dela, json!({ "versao": v["versao"] })).await;
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
@@ -367,7 +372,7 @@ async fn sessao_conta_uma_vez_por_atendimento_e_para_no_total(dono: PgPool) {
     let p = b.casas[0].paciente;
     let rota = format!("/pacientes/{p}/tratamentos");
     let corpo = json!({ "nome": "Ombro direito", "total": 3, "objetivo": "Pentear o cabelo", "area": "fisioterapia" });
-    b.vai_e_volta(Profissional, "POST", &rota, corpo.clone()).await;
+    vai_e_volta(&b, "POST", &rota, corpo.clone()).await;
     let t = certo(&b, "POST", &rota, corpo).await;
     let abriu = b.passo(0).await;
     assert_eq!((&t["feitas"], &t["profissional"]["id"]), (&json!(0), &json!(b.casas[0].profissional)));
@@ -382,9 +387,8 @@ async fn sessao_conta_uma_vez_por_atendimento_e_para_no_total(dono: PgPool) {
     let (bom, ruim) = if um.0 == S::CREATED { (um, dois) } else { (dois, um) };
     assert_eq!((bom.0, codigo(&ruim)), (S::CREATED, (409, "ja_contada")), "{} {}", bom.1, ruim.1);
     assert_eq!(bom.1["feitas"], 1);
-    let (_, previa) = b
-        .vai_e_volta(Profissional, "POST", &sessoes, json!({ "como": "faltou", "nota": "Avisou tarde" }))
-        .await;
+    let (_, previa) =
+        vai_e_volta(&b, "POST", &sessoes, json!({ "como": "faltou", "nota": "Avisou tarde" })).await;
     assert!(!previa.to_string().contains("Avisou tarde"), "a prévia não leva a nota: {previa}");
     let v = certo(&b, "POST", &sessoes, json!({ "como": "faltou" })).await;
     assert_eq!((&v["feitas"], &v["faltas"]), (&json!(1), &json!(1)), "falta não conta como feita");
@@ -400,16 +404,21 @@ async fn sessao_conta_uma_vez_por_atendimento_e_para_no_total(dono: PgPool) {
         "{l}"
     );
     assert!(!l.to_string().contains("cabelo"), "{l}");
+    // O nome quem escreve é quem atende: a recepção tem a pessoa, a profissão e a conta.
+    assert_eq!((&l["itens"][0]["nome"], &l["itens"][0]["area"]), (&Value::Null, &json!("fisioterapia")));
+    assert!(!l.to_string().contains("Ombro"), "{l}");
+    let l = certo(&b, "GET", "/tratamentos/acabando", json!({})).await;
+    assert_eq!(l["itens"][0]["nome"], "Ombro direito", "{l}");
 
     let ultima = certo(&b, "POST", &sessoes, json!({ "como": "feita" })).await;
     recusa(&b, "POST", &sessoes, json!({ "como": "feita" }), (409, "completo")).await;
     recusa(&b, "PATCH", &dele, json!({ "versao": ultima["versao"], "total": 2 }), (409, "ja_fez_mais")).await;
     let sai = format!("{sessoes}/{}", id(ultima["sessoes"].as_array().unwrap().last().unwrap()));
-    b.vai_e_volta(Profissional, "DELETE", &sai, json!({})).await;
+    vai_e_volta(&b, "DELETE", &sai, json!({})).await;
     let v = certo(&b, "GET", &rota, json!({})).await["itens"][0].clone();
     assert_eq!(v["feitas"], 3);
-    b.vai_e_volta(
-        Profissional,
+    vai_e_volta(
+        &b,
         "PATCH",
         &dele,
         json!({ "versao": v["versao"], "situacao": "terminado", "objetivo": null }),
@@ -470,7 +479,9 @@ async fn os_tratamentos_da_clinica_vem_do_mais_perto_do_fim(dono: PgPool) {
     let nomes = |l: &Value| -> Vec<String> {
         l["itens"].as_array().unwrap().iter().map(|t| t["nome"].as_str().unwrap().to_owned()).collect()
     };
-    assert_eq!(nomes(&l), ["Joelho direito", "Coluna", "Ombro"], "{l}");
+    assert!(l["itens"].as_array().unwrap().iter().all(|t| t["nome"].is_null()), "{l}");
+    let dela = certo(&b, "GET", "/tratamentos", json!({})).await;
+    assert_eq!(nomes(&dela), ["Joelho direito", "Coluna", "Ombro"], "{dela}");
     let j = &l["itens"][0];
     assert_eq!(
         [&j["total"], &j["feitas"], &j["faltas"], &j["restam"], &j["versao"], &j["area"], &j["situacao"]],
@@ -508,6 +519,7 @@ async fn os_tratamentos_da_clinica_vem_do_mais_perto_do_fim(dono: PgPool) {
     assert_eq!(nomes(&certo(&b, "GET", "/tratamentos", json!({})).await), ["Joelho direito"]);
     let r = quem_atende(&b, "GET", "/tratamentos?situacao=perdido", json!({})).await;
     assert_eq!(r.0, S::UNPROCESSABLE_ENTITY);
+    veste(&b, 1, "/tratamentos").await;
     for s in ["andando", "parado", "terminado"] {
         let l = b.pede(1, Profissional, "GET", &format!("/tratamentos?situacao={s}"), None).await;
         assert_eq!((l.0, &l.1["itens"]), (S::OK, &json!([])), "o vizinho não vê nada");
@@ -577,11 +589,12 @@ async fn a_agenda_sabe_qual_sessao_e_cada_horario(dono: PgPool) {
         .map(|(i, n)| (i.to_string(), *n))
         .collect();
     assert_eq!(lidos, certos, "{l}");
-    assert_eq!(l["itens"][0]["total"], 4);
+    assert_eq!((&l["itens"][0]["total"], &l["itens"][0]["nome"]), (&json!(4), &Value::Null));
     // Olhar só um pedaço da frente dá o mesmo número.
     let rota = format!("/tratamentos/na-agenda?de={}&ate={}", dia(&b, 5).await, dia(&b, 5).await);
     let l = certo(&b, "GET", &rota, json!({})).await;
     assert_eq!((l["itens"].as_array().unwrap().len(), &l["itens"][0]["n"]), (1, &json!(4)), "{l}");
+    assert_eq!(l["itens"][0]["nome"], "Ombro");
     let longe = format!("/tratamentos/na-agenda?de={}&ate={}", dia(&b, 0).await, dia(&b, 90).await);
     recusa(&b, "GET", &longe, json!({}), (422, "periodo_invalido")).await;
 }
@@ -593,7 +606,7 @@ async fn aplicacao_soma_avisa_do_limite_e_recusa_lote_vencido(dono: PgPool) {
     let (hoje, ontem) = (dia(&b, 0).await, dia(&b, -1).await);
     let ponto = |n: &str, q: f64, validade: &str| json!({ "id": n, "x": 0.4, "y": 0.2, "produto": "Toxina", "lote": "C77", "validade": validade, "quantidade": q, "unidade": "U", "plano": "músculo" });
     let corpo = json!({ "desenho": "rosto", "pontos": [ponto("a", 2.5, &hoje), ponto("b", 2.5, &hoje)], "limites": [{ "produto": "toxina", "maximo": 4 }] });
-    b.vai_e_volta(Profissional, "POST", &rota, corpo.clone()).await;
+    vai_e_volta(&b, "POST", &rota, corpo.clone()).await;
     let v = certo(&b, "POST", &rota, corpo.clone()).await;
     assert_eq!(v["somas"], json!([{ "produto": "Toxina", "unidade": "U", "total": 5.0 }]), "{v}");
     assert_eq!(v["avisos"].as_array().unwrap().len(), 1, "passou do limite: avisa, e grava do mesmo jeito");
@@ -606,7 +619,7 @@ async fn aplicacao_soma_avisa_do_limite_e_recusa_lote_vencido(dono: PgPool) {
     let mut menos = corpo.clone();
     menos["pontos"] = json!([ponto("a", 3.0, &hoje)]);
     menos["versao"] = 1.into();
-    b.vai_e_volta(Profissional, "PUT", &dela, menos).await;
+    vai_e_volta(&b, "PUT", &dela, menos).await;
 
     let antes = conta(&b, "select count(*) from aplicacoes").await;
     let r = certo(&b, "POST", &format!("{dela}/repetir"), json!({})).await;
@@ -670,9 +683,11 @@ async fn dose_do_animal_fala_com_o_tutor(dono: PgPool) {
     assert_eq!(bicho["telefone"], "(11) 90000-0300");
     let recado = bicho["mensagem"].as_str().unwrap();
     assert!(recado.starts_with("Olá, Ana. A próxima dose de Antirrábica de Thor é em "), "{recado}");
+    // Do animal, o tutor é chamado pela vacina. Da gente, na mesma clínica, a recepção não vê qual é.
     let gente = de(c.paciente);
+    assert_eq!((&bicho["vacina"], &gente["vacina"]), (&json!("Antirrábica"), &Value::Null));
     assert!(
-        gente["tutor"].is_null() && gente["mensagem"].as_str().unwrap().starts_with("Olá. A próxima dose"),
+        gente["tutor"].is_null() && gente["mensagem"].as_str().unwrap().starts_with("Olá. A próxima visita"),
         "{gente}"
     );
 }

@@ -476,13 +476,18 @@ pub async fn conta(
     let mut tx = app.tx(&s).await?;
     le(&mut tx, &s, id).await?;
     let r: Value = sqlx::query_scalar(
-        "select jsonb_build_object('pago', coalesce(sum(l.valor) filter (where l.situacao = 'confirmado'), 0), \
+        // A mensalidade paga em duas formas tem mais de uma linha, e o que voltou para a pessoa não foi pago.
+        "select jsonb_build_object('pago', coalesce(sum(x.pago - x.voltou), 0), \
                 'meses_pagos', count(*) filter (where l.situacao = 'confirmado'), \
                 'deve', coalesce(sum(l.valor) filter (where l.situacao = 'previsto' and l.vence_em < $2), 0), \
                 'sai_do_caixa', coalesce(sum(l.valor) filter (where l.situacao = 'previsto' and l.vence_em >= $2), 0), \
                 'meses_que_saem', count(*) filter (where l.situacao = 'previsto' and l.vence_em >= $2), \
                 'usado_na_tabela', (select coalesce(sum(valor), 0) from clube_usos where adesao_id = $1 and desfeito_em is null)) \
          from clube_mensalidades m join lancamentos l on l.clinica_id = m.clinica_id and l.id = m.lancamento_id \
+         cross join lateral (select coalesce(sum(p.valor), 0)::bigint as pago, \
+             coalesce(sum((select sum(e.valor) from lancamentos e where e.clinica_id = p.clinica_id and e.estorno_de = p.id \
+                                                                  and e.situacao = 'confirmado')), 0)::bigint as voltou \
+           from lancamentos p where p.clinica_id = l.clinica_id and (p.id = l.id or p.parte_de = l.id) and p.situacao = 'confirmado') x \
          where m.adesao_id = $1",
     )
     .bind(id)

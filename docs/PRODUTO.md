@@ -33,6 +33,7 @@ A reclamação mais comum de clínica é não conseguir voltar um passo. Aqui, *
 | Forte | PIN e motivo | recebimento, estorno, desconto, repasse fechado, recibo, nota fiscal, documento emitido, receita assinada, desligar pessoa |
 
 **O que por lei não volta** tem saída própria, sempre no mesmo lugar do botão:
+- Os modelos e as frases da consulta são os da profissão de quem atende.
 - Evolução encerrada: adendo, ou "registrada no paciente errado", que risca com motivo e continua legível para auditoria.
 - Receita e documento assinados: cancelar e fazer outro já preenchido com o mesmo conteúdo.
 - Nota fiscal: cancelar no prazo do município ou substituir.

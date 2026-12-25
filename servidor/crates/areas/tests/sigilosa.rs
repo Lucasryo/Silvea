@@ -143,13 +143,13 @@ async fn o_banco_recusa_texto_claro_e_troca_de_dono(dono: PgPool) {
 async fn volta_atras_so_pela_mao_de_quem_escreveu(dono: PgPool) {
     let b = banca(dono).await;
     let rota = format!("/pacientes/{}/sigilosas", b.casas[0].paciente);
-    b.vai_e_volta(Profissional, "POST", &rota, json!({ "texto": SEGREDO })).await;
+    vai_e_volta(&b, "POST", &rota, json!({ "texto": SEGREDO })).await;
     let feita = id(&certo(&b, "POST", &rota, json!({ "texto": SEGREDO })).await);
     let dela = format!("/sigilosas/{feita}");
-    b.vai_e_volta(Profissional, "PUT", &dela, json!({ "versao": 1, "texto": "Outra coisa" })).await;
+    vai_e_volta(&b, "PUT", &dela, json!({ "versao": 1, "texto": "Outra coisa" })).await;
     let v = certo(&b, "GET", &dela, json!({})).await;
     assert_eq!(v["texto"], SEGREDO);
-    b.vai_e_volta(Profissional, "DELETE", &dela, json!({ "versao": v["versao"] })).await;
+    vai_e_volta(&b, "DELETE", &dela, json!({ "versao": v["versao"] })).await;
     assert_eq!(certo(&b, "GET", &dela, json!({})).await["texto"], SEGREDO);
 
     // O passo mais novo é a última volta. A gerência, que desfaz pelos outros, aqui não desfaz.

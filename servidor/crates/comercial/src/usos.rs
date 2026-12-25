@@ -4,6 +4,7 @@
 use axum::{Json, extract::State, http::StatusCode};
 use nucleo::{
     App, Erro, Permissao, Resposta,
+    banco::Tx,
     erro::{Caminho, Corpo},
     novo_id,
     sessao::Quem,
@@ -30,6 +31,26 @@ pub struct Usar {
 
 fn data(d: Dia) -> String {
     format!("{:02}/{:02}/{}", d.0.day(), u8::from(d.0.month()), d.0.year())
+}
+
+/// A visita que terminou antes de alguém marcar o plano já nasceu cobrada. Com o uso, a cobrança que ninguém pagou sai;
+/// desfeito o uso, ela volta. Qual visita é do plano segue a mesma conta de `produz_da_visita`: a do uso ou a do dia.
+async fn acerta_a_visita(tx: &mut Tx, uso: Uuid) -> Resposta<()> {
+    sqlx::query(
+        "with v as materialized (select c.clinica_id, c.id, u.desfeito_em is null as vale from clube_usos u \
+              join clinicas k on k.id = u.clinica_id \
+              join compromissos c on c.clinica_id = u.clinica_id and c.paciente_id = u.paciente_id and c.situacao = 'finalizado' \
+              where u.id = $1 and (c.id = u.compromisso_id or c.inicio >= u.dia::timestamp at time zone k.fuso \
+                                   and c.inicio < (u.dia + 1)::timestamp at time zone k.fuso)) \
+         select case when v.vale then recolhe_da_visita(v.clinica_id, v.id, 'A visita foi pelo plano da clínica.')::text \
+                     else produz_da_visita(v.clinica_id, v.id)::text end \
+         from v where not v.vale or exists (select 1 from producao p where p.clinica_id = v.clinica_id and p.compromisso_id = v.id \
+               and p.situacao = 'aguarda' and p.convenio_id is null and p.pacote_uso_id is null)",
+    )
+    .bind(uso)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
 }
 
 pub async fn usa(
@@ -109,6 +130,7 @@ pub async fn usa(
         if novo == 0 {
             return Err(Erro::conflito("fora_do_plano", "Esta pessoa não está neste plano."));
         }
+        acerta_a_visita(&mut tx, id).await?;
         let conta = json!({ "uso_id": id, "procedimento_id": u.procedimento_id, "paciente_id": u.paciente_id, "liberado": liberado });
         registra(&mut tx, &s, "usou_plano", ("clube", adesao, a.versao), conta).await?;
     }
@@ -142,6 +164,7 @@ pub async fn desfaz(
             .await?;
         return Err(if existe { Erro::VersaoAntiga } else { Erro::NaoEncontrado });
     };
+    acerta_a_visita(&mut tx, id).await?;
     let a = le(&mut tx, &s, adesao).await?;
     registra(&mut tx, &s, "desfez_uso", ("clube", adesao, a.versao), json!({ "uso_id": id })).await?;
     let dia = hoje(&mut tx, &s).await?;

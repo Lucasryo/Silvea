@@ -83,12 +83,25 @@ async fn quem_atende_nasce_muda_e_sai(dono: PgPool) {
     let rota = format!("/profissionais/{id}");
     let m = json!({ "versao": 1, "curto": "Lia", "sala_id": null, "tipos": [{ "id": t1, "duracao_min": 60 }],
         "expediente": [{ "dia": 2, "de_min": 780, "ate_min": 1080 }, { "dia": 2, "de_min": 480, "ate_min": 720 }] });
+    // O preço dela neste tipo é dito em Serviços e preços. Mudar o tempo aqui não o apaga.
+    sqlx::query("update profissional_tipos set preco = 42000 where tipo_id = $1")
+        .bind(t1)
+        .execute(&b.dono)
+        .await
+        .unwrap();
     let (st, v) = b.pede(0, G, "PATCH", &rota, Some(m.clone())).await;
     assert_eq!(
         (st, &v["sala_id"], &v["tipos"][0]["duracao_min"], &v["expediente"][0]["de_min"], &v["versao"]),
         (S::OK, &Value::Null, &json!(60), &json!(480), &json!(2)),
         "{v}"
     );
+    let precos: Vec<(Uuid, Option<i64>)> =
+        sqlx::query_as("select tipo_id, preco from profissional_tipos where profissional_id = $1")
+            .bind(id)
+            .fetch_all(&b.dono)
+            .await
+            .unwrap();
+    assert_eq!(precos, [(t1, Some(42000))]);
     assert_eq!(erro(&b, G, "PATCH", &rota, Some(m)).await.1, "versao_antiga");
     for (campo, x, cod) in [
         ("nome", json!(" "), "nome_invalido"),

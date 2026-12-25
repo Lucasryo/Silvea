@@ -48,6 +48,9 @@ pub async fn troca(
     sqlx::query("set constraints sem_choque_profissional, sem_choque_sala, sem_choque_equipamento deferred")
         .execute(&mut *tx)
         .await?;
+    // A hora, a pessoa e o encaixe vão juntos: cada dia de cada um continua com os encaixes que tinha. O limite conta
+    // linha por linha, e no meio da troca veria um a mais.
+    sqlx::query("select set_config('app.acima_do_teto', 'sim', true)").execute(&mut *tx).await?;
     // Quem confirmou ou já chegou e vai para outro dia volta a marcado, como em mudar de lugar: a confirmação era do outro dia.
     let dois: Vec<Compromisso> = sqlx::query_as(concat!(
         "with c as (update compromissos a set inicio = o.inicio, fim = o.inicio + (a.fim - a.inicio), \

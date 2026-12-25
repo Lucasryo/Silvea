@@ -113,6 +113,7 @@ async fn mostra(tx: &mut Tx, s: &Sessao, id: Uuid) -> Resposta<Json<Value>> {
          from grupo_pessoas g join pacientes p on p.clinica_id = g.clinica_id and p.id = g.paciente_id \
          left join lateral (select jsonb_build_object('quando', a.quando, 'peso', a.valores -> 'peso') as v from avaliacoes a \
              where $3 and a.clinica_id = g.clinica_id and a.paciente_id = p.id and a.ficha = 'antropometria' \
+                 and not exists (select from atendimentos t where t.clinica_id = a.clinica_id and t.id = a.atendimento_id and t.enganado_em is not null) \
              order by a.quando desc, a.id desc limit 1) a on true \
          left join lateral (select jsonb_build_object('id', x.id, 'situacao', x.situacao, 'kcal', x.kcal) as v from planos_alimentares x \
              where $3 and x.clinica_id = g.clinica_id and x.paciente_id = p.id and x.situacao in ('valendo', 'rascunho') \
@@ -619,6 +620,7 @@ pub async fn metas(
          from grupo_pessoas g join pacientes p on p.clinica_id = g.clinica_id and p.id = g.paciente_id \
          left join lateral (select a.quando, a.contas, a.faltou from avaliacoes a \
              where a.clinica_id = g.clinica_id and a.paciente_id = p.id and a.ficha = 'antropometria' \
+                 and not exists (select from atendimentos t where t.clinica_id = a.clinica_id and t.id = a.atendimento_id and t.enganado_em is not null) \
              order by a.quando desc, a.id desc limit 1) a on true \
          where g.clinica_id = $1 and g.grupo_id = $2 order by sem_acento(coalesce(p.nome_social, p.nome)), p.id limit 200",
     )

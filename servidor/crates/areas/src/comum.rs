@@ -126,27 +126,33 @@ pub async fn leu(tx: &mut Tx, s: &Sessao, paciente: Uuid) -> Resposta<()> {
     ha.map(|_| ()).ok_or(Erro::NaoEncontrado)
 }
 
-/// A área deste profissional: a que a gerência disse, senão a do conselho dele. Sem ninguém, a principal da clínica.
-pub async fn area_de(tx: &mut Tx, profissional: Option<Uuid>) -> Resposta<&'static str> {
-    let (dita, conselho): (Option<String>, Option<String>) = sqlx::query_as(
-        "select p.area, coalesce(f.conselho, p.conselho) from profissionais p \
-         left join profissionais_ficha f on f.clinica_id = p.clinica_id and f.profissional_id = p.id where p.id = $1",
+/// As áreas da clínica e a deste profissional: a que a gerência disse, senão a do conselho dele. Sem ninguém, a
+/// principal da clínica.
+async fn as_areas(tx: &mut Tx, profissional: Option<Uuid>) -> Resposta<(Vec<String>, &'static str)> {
+    let (casa, dita, conselho): (Vec<String>, Option<String>, Option<String>) = sqlx::query_as(
+        "select coalesce((select c.areas from clinica_areas c), '{}'), p.area, coalesce(f.conselho, p.conselho) \
+         from (values (1)) x left join profissionais p on p.id = $1 \
+         left join profissionais_ficha f on f.clinica_id = p.clinica_id and f.profissional_id = p.id",
     )
     .bind(profissional)
-    .fetch_optional(&mut **tx)
-    .await?
-    .unwrap_or_default();
-    let casa = areas::da_casa(tx).await?;
-    Ok(areas::da_pessoa(dita.as_deref(), conselho.as_deref(), &casa).id)
+    .fetch_one(&mut **tx)
+    .await?;
+    let area = areas::da_pessoa(dita.as_deref(), conselho.as_deref(), &casa).id;
+    Ok((casa, area))
+}
+
+pub async fn area_de(tx: &mut Tx, profissional: Option<Uuid>) -> Resposta<&'static str> {
+    as_areas(tx, profissional).await.map(|(_, area)| area)
 }
 
 /// Uma profissão não vê nada da outra. Quem atende, em clínica de mais de uma, só alcança a própria área; quem não
 /// atende e a clínica de uma área só não têm o que separar. O que nunca teve área escrita continua à vista.
 pub async fn so_a_dela(tx: &mut Tx, s: &Sessao) -> Resposta<Option<&'static str>> {
-    if s.profissional.is_none() || areas::da_clinica(&areas::da_casa(tx).await?).len() < 2 {
+    if s.profissional.is_none() {
         return Ok(None);
     }
-    area_de(tx, s.profissional).await.map(Some)
+    let (casa, area) = as_areas(tx, s.profissional).await?;
+    Ok((areas::da_clinica(&casa).len() > 1).then_some(area))
 }
 
 pub fn outra_area() -> Erro {

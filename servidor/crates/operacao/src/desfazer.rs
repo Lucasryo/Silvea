@@ -45,8 +45,8 @@ const ACOES: &[Acao] = &[
     Acao::nova("clinica", "mudou_o_horario", "Horário de funcionamento", Leve, EQUIPE),
     Acao::nova("bloqueio", "criou_feriado", "Feriado criado", Leve, EQUIPE),
     Acao::nova("bloqueio", "tirou_feriado", "Feriado tirado", Leve, EQUIPE),
-    Acao::nova("regra", "criou", "Regra criada", Leve, CONFIGURA),
-    Acao::nova("regra", "mudou", "Regra mudada", Leve, CONFIGURA)
+    Acao::nova("regra", "criou", "Regra ou rotina criada", Leve, CONFIGURA),
+    Acao::nova("regra", "mudou", "Regra ou rotina mudada", Leve, CONFIGURA)
         .fica(&["O que a regra já fez até agora não volta."]),
     Acao::nova("regra", "mudou_a_ordem", "Ordem das regras", Leve, CONFIGURA),
     Acao::nova("regra", "desfez_rotina", "O que uma rotina fez, desfeito", Leve, CONFIGURA)

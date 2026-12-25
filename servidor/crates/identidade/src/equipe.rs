@@ -55,6 +55,20 @@ impl Pessoa {
     }
 }
 
+/// Ninguém dá a outra pessoa o que ela mesma não tem, nem fica com o acesso de quem pode mais. A gerência responde
+/// pela casa e fica fora da regra.
+pub fn alcanca(s: &Sessao, p: Permissoes) -> Resposta<()> {
+    if s.cargo == Cargo::Gerencia || p.0 & !s.permissoes.0 == 0 { Ok(()) } else { Err(Erro::SemAcesso) }
+}
+
+/// Senha e segundo fator de outra pessoa: quem troca responde por ela até a próxima entrada.
+pub fn cuida_do_acesso(s: &Sessao, p: &Pessoa) -> Resposta<()> {
+    if s.cargo != Cargo::Gerencia && p.manda() {
+        return Err(Erro::SemAcesso);
+    }
+    alcanca(s, p.permissoes())
+}
+
 pub async fn lista(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> {
     s.exige(Permissao::GerenciarUsuarios)?;
     let mut tx = app.tx(&s).await?;
@@ -119,6 +133,7 @@ pub async fn cria(
     if c.cargo == Cargo::Gerencia && s.cargo != Cargo::Gerencia {
         return Err(Erro::SemAcesso);
     }
+    alcanca(&s, c.cargo.padrao())?;
     let nome = nome_limpo(&c.nome)?;
     let email = c.email.trim().to_lowercase();
     if email.len() > 200 || email.split_once('@').is_none_or(|(a, b)| a.is_empty() || b.is_empty()) {
@@ -207,6 +222,7 @@ pub async fn muda(
         if s.cargo != Cargo::Gerencia && (antes.manda() || p.manda()) {
             return Err(Erro::SemAcesso);
         }
+        alcanca(&s, Permissoes(p.permissoes().0 & !antes.permissoes().0))?;
     }
     sqlx::query(
         "with fora as (delete from sessoes where usuario_id = $2 and $8) \

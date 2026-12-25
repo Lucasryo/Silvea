@@ -248,6 +248,41 @@ async fn serie_e_troca_voltam_inteiras(dono: PgPool) {
     assert_eq!(v["volta"].as_array().unwrap().len(), 2, "{v}");
 }
 
+/// A data que passou e ninguém fechou é história: quem veio ou faltou se resolve nela, não ao parar a série.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn parar_a_serie_nao_mexe_no_que_ja_passou(dono: PgPool) {
+    use Cargo::Recepcao;
+    let p = palco(dono).await;
+    let dia = |n: i64| {
+        let d = time::OffsetDateTime::now_utc().date() + time::Duration::days(n);
+        format!("{d}T14:00:00Z")
+    };
+    let nova = com(p.pedido(""), json!({ "inicios": [dia(-10), dia(-3), dia(4), dia(11)] }));
+    let (st, r) = p.b.pede(0, Recepcao, "POST", "/agenda/series", Some(nova)).await;
+    assert_eq!(st, StatusCode::CREATED, "{r}");
+    let serie = r["id"].as_str().unwrap();
+    // Quem ficou para trás anda sozinho, e os que ainda vêm andam com ele. O do meio, que também passou, fica.
+    let muda = json!({ "a_partir": r["itens"][0]["id"], "versao": 1, "inicio": dia(-9) });
+    let (st, m) = p.b.pede(0, Recepcao, "PATCH", &format!("/agenda/series/{serie}"), Some(muda)).await;
+    assert_eq!(st, StatusCode::OK, "{m}");
+    let horas: Vec<&str> =
+        m["itens"].as_array().unwrap().iter().map(|i| i["inicio"].as_str().unwrap()).collect();
+    assert_eq!(horas, [dia(-9), dia(-3), dia(5), dia(12)]);
+    let (st, c) =
+        p.b.pede(
+            0,
+            Recepcao,
+            "POST",
+            &format!("/agenda/series/{serie}/cancelar"),
+            Some(json!({ "motivo": "Terminou antes" })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK, "{c}");
+    let como: Vec<&str> =
+        c["itens"].as_array().unwrap().iter().map(|i| i["situacao"].as_str().unwrap()).collect();
+    assert_eq!(como, ["marcado", "marcado", "cancelado", "cancelado"]);
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn serie_com_datas_escolhidas_uma_a_uma(dono: PgPool) {
     use Cargo::{Enfermagem, Recepcao};

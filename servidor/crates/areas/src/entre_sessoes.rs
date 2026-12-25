@@ -34,11 +34,13 @@ pub async fn ve(
     if !(7..=730).contains(&dias) {
         return Err(Erro::invalido("fora_da_faixa", "Escolha de 7 a 730 dias."));
     }
-    let com_escalas = app.modulo_ligado(&s, "modelos_especialidade").await?;
+    let modelos = app.modulo_ligado(&s, "modelos_especialidade").await?;
     let com_humor = app.modulo_ligado(&s, "para_casa").await?;
     let mut tx = app.tx(&s).await?;
     leu(&mut tx, &s, paciente).await?;
     let area = so_a_dela(&mut tx, &s).await?;
+    // A escala é de quem a usa: a outra profissão não vê nem que existe.
+    let com_escalas = modelos && fichas::da_area(area).iter().any(|f| ESCALAS.iter().any(|e| e.0 == f.id));
     // Uma ida só. O período é de dias inteiros na hora da clínica, e hoje conta até agora. Em `s` vem o horário da
     // agenda com o atendimento dele, e o atendimento que nasceu sem horário.
     let (de, ate, sessoes, pontos, humor): (String, String, Value, Value, Value) = sqlx::query_as(
@@ -54,7 +56,8 @@ pub async fn ve(
                select a.comecou_em, a.id, a.profissional_id, 'veio' from r, atendimentos a \
                where a.paciente_id = $1 and a.compromisso_id is null and a.enganado_em is null and a.comecou_em >= r.desde), \
          e as (select v.ficha, v.id, v.quando, v.contas from r, avaliacoes v \
-               where $4 and v.paciente_id = $1 and v.ficha = any($6) and v.quando >= r.desde and v.contas ? 'soma'), \
+               where $4 and v.paciente_id = $1 and v.ficha = any($6) and v.quando >= r.desde and v.contas ? 'soma' \
+                 and not exists (select from atendimentos t where t.clinica_id = v.clinica_id and t.id = v.atendimento_id and t.enganado_em is not null)), \
          m as (select m.dia, round(avg(m.nota), 1)::float8 as media, count(*) as vezes \
                from r, casa_programas p join casa_marcas m on m.clinica_id = p.clinica_id and m.programa_id = p.id \
                where $5 and p.paciente_id = $1 and ($7::text is null or p.area is null or p.area = $7) and m.pergunta = 'humor' and m.nota is not null \

@@ -3,7 +3,7 @@
 
 use std::{sync::Arc, time::Duration};
 
-use nucleo::{App, Erro, Resposta, banco::Tx, clinica::Clinica, eventos::publica, novo_id};
+use nucleo::{App, Erro, Resposta, areas, banco::Tx, clinica::Clinica, eventos::publica, novo_id};
 use serde_json::{Value, json};
 use sqlx::{Connection as _, types::Json as J};
 use uuid::Uuid;
@@ -119,6 +119,11 @@ struct Lote {
     avisos: Vec<Option<String>>,
 }
 
+/// Na clínica só de animal o CPF da lista é do tutor.
+pub async fn so_de_animal(tx: &mut Tx) -> Resposta<bool> {
+    Ok(areas::da_casa(tx).await? == ["veterinaria"])
+}
+
 async fn confere(tx: &mut Tx, c: &Clinica, id: Uuid, tipo: &str, colunas: &[Achada]) -> Resposta<i64> {
     let l: Vec<(i32, J<Vec<String>>)> = sqlx::query_as(
         "select n, celulas from importacao_linhas where importacao_id = $1 and situacao = 'lida' order by n limit $2",
@@ -165,6 +170,9 @@ async fn confere(tx: &mut Tx, c: &Clinica, id: Uuid, tipo: &str, colunas: &[Acha
     if tipo == "agenda" {
         q = q.bind(&c.fuso);
     }
+    if tipo != "procedimentos" {
+        q = q.bind(so_de_animal(tx).await?);
+    }
     q.execute(&mut **tx).await?;
     Ok(quantas)
 }
@@ -175,7 +183,7 @@ const CONFERE_PACIENTES: &str = "update importacao_linhas l set dados = x.dados,
      from unnest($2::int[], $3::jsonb[], $4::text[], $5::text[]) x(n, dados, erro, aviso) \
      left join lateral ( \
        (select p.id, 'Já existe ficha com este CPF: ' || p.nome || '.' as porque from pacientes p \
-         where p.cpf = x.dados->>'cpf' and p.junto_de is null) \
+         where p.cpf = x.dados->>'cpf' and p.junto_de is null and (not $6 or sem_acento(p.nome) = sem_acento(x.dados->>'nome'))) \
        union all \
        (select p.id, case when p.nascimento = (x.dados->>'nascimento')::date then 'Já existe ficha com este nome e nascimento.' \
                           else 'Já existe ficha com este nome e telefone.' end \
@@ -204,6 +212,7 @@ const CONFERE_AGENDA: &str = "update importacao_linhas l set \
        select count(*) as quantos, coalesce((array_agg(id) filter (where pelo_cpf))[1], case when count(*) = 1 then (array_agg(id))[1] \
                 when count(*) filter (where pelo_tel) = 1 then (array_agg(id) filter (where pelo_tel))[1] end) as id \
        from (select p.id, true as pelo_cpf, false as pelo_tel from pacientes p where p.cpf = x.dados->>'cpf' and p.junto_de is null \
+               and (not $7 or sem_acento(p.nome) = sem_acento(x.dados->>'paciente')) \
              union all \
              select p.id, false, coalesce(right(regexp_replace(p.telefone, '\\D', '', 'g'), 8) \
                                           = right(regexp_replace(x.dados->>'telefone', '\\D', '', 'g'), 8), false) \
@@ -285,9 +294,14 @@ impl Casa {
 
 /// A mesma pessoa duas vezes na planilha: fica a primeira linha.
 async fn repetidas_no_arquivo(tx: &mut Tx, id: Uuid, tipo: &str) -> Resposta<()> {
+    let animais = tipo == "pacientes" && so_de_animal(tx).await?;
     let chaves: &[&str] = match tipo {
         "agenda" => &["(dados->>'paciente_id') || (dados->>'profissional_id') || (dados->>'inicio')"],
         "procedimentos" => &["sem_acento(dados->>'nome')"],
+        _ if animais => &[
+            "(dados->>'cpf') || sem_acento(dados->>'nome')",
+            "sem_acento(dados->>'nome') || (dados->>'nascimento')",
+        ],
         _ => &["dados->>'cpf'", "sem_acento(dados->>'nome') || (dados->>'nascimento')"],
     };
     for chave in chaves {
@@ -316,6 +330,18 @@ async fn repetidas_no_arquivo(tx: &mut Tx, id: Uuid, tipo: &str) -> Resposta<()>
             .execute(&mut **tx)
             .await?;
         }
+    }
+    if animais {
+        // O CPF é do tutor, e na ficha ele entra uma vez só: os outros animais dele entram sem.
+        sqlx::query(
+            "update importacao_linhas l set dados = l.dados - 'cpf', porque = concat_ws(' ', l.porque, 'O CPF é do tutor e já está na ficha de outro animal dele.') \
+             from (select n, n <> first_value(n) over (partition by dados->>'cpf' order by n) as repete, dados->>'cpf' as cpf \
+                   from importacao_linhas where importacao_id = $1 and situacao = 'nova' and dados ? 'cpf') x \
+             where l.importacao_id = $1 and l.n = x.n and (x.repete or exists (select 1 from pacientes p where p.cpf = x.cpf and p.junto_de is null))",
+        )
+        .bind(id)
+        .execute(&mut **tx)
+        .await?;
     }
     Ok(())
 }

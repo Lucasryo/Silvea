@@ -786,3 +786,27 @@ async fn mudanca_grande(dono: PgPool) {
     };
     tokio::select! { () = mede => {}, () = espia => {} }
 }
+
+/// Clínica de animal: o CPF da lista é do tutor. Dois animais dele são duas fichas, cada um com a sua história.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn dois_animais_do_mesmo_tutor_entram_separados(dono: PgPool) {
+    let b = banca(dono).await;
+    b.atende(&["veterinaria"]).await;
+    let pacientes = "Codigo;Nome;CPF;Celular\n7;Thor;529.982.247-25;(11) 90000-0001\n8;Luna;529.982.247-25;(11) 90000-0001\n";
+    let evolucoes = "Codigo do Paciente;Paciente;Data;Hora;Profissional;Evolução\n\
+        8;Luna;01/02/2020;14:30;Dra. Lia;Castração sem intercorrência.\n";
+    let v =
+        solta(&b, &[("pacientes.csv", pacientes.as_bytes()), ("evolucoes.csv", evolucoes.as_bytes())]).await;
+    let l = porques(&b, parte(&v, "pacientes"), "nova").await;
+    assert_eq!(l.len(), 2, "{l:?}");
+    assert!(l[1].contains("O CPF é do tutor e já está na ficha de Thor"), "{l:?}");
+    passo(&b, &v, "confirmar", json!({}), "pronta").await;
+    let r: Vec<(String, Option<String>, i64)> = sqlx::query_as(
+        "select p.nome, p.cpf, (select count(*) from trazidos t where t.paciente_id = p.id and t.tipo = 'evolucao') \
+         from pacientes p where p.nome in ('Thor', 'Luna') order by p.nome desc",
+    )
+    .fetch_all(&b.dono)
+    .await
+    .unwrap();
+    assert_eq!(r, [("Thor".into(), Some("52998224725".into()), 0), ("Luna".into(), None, 1)]);
+}

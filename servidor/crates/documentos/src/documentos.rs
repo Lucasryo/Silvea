@@ -22,6 +22,7 @@ use time::{Date, OffsetDateTime, serde::rfc3339};
 use uuid::Uuid;
 
 use crate::{
+    de_que_area,
     modelos::{self, Campos, Modelo, clinico, modelo_json},
     resumo,
     texto::{self, aceita, le_cursor},
@@ -397,6 +398,11 @@ pub async fn cria(
     let profissional = em_nome_de(&s, &m.assina)?;
     if !m.ativo {
         return Err(Erro::conflito("modelo_desligado", "A clínica não usa mais este modelo."));
+    }
+    // Atestado psicológico sai de psicóloga, e termo de eutanásia de veterinário: a folha é da profissão.
+    let delas = de_que_area::da_sessao(&mut tx, &s).await?;
+    if !m.areas.is_empty() && !delas.iter().any(|a| m.areas.iter().any(|x| x == a.id)) {
+        return Err(Erro::invalido("outra_area", "Este modelo é de outra profissão."));
     }
     let g = Guardados { respostas, sozinhos };
     let texto = monta(&m.texto, &g)?;

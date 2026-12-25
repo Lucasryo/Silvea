@@ -323,6 +323,79 @@ async fn acabou_o_mes_e_so_a_campanha_espera(dono: PgPool) {
     assert_eq!(z.f.tira().len(), 2);
 }
 
+/// A fila é de todas as clínicas: quem está com a ligação parada espera de lado.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn clinica_parada_nao_segura_a_fila_das_outras(dono: PgPool) {
+    let z = Zap::novo(dono).await;
+    // A vizinha tem vinte aprovadas mais antigas e a ligação feita. O segredo dela não abre, e o módulo está desligado.
+    z.m.faz(
+        "insert into ligacoes (clinica_id, ligacao, campos, segredos, ligada, chega_resumo) \
+         select (select id from clinicas where slug = 'aroeira'), ligacao, campos, segredos, true, sha256('outro') from ligacoes",
+    )
+    .await;
+    z.m.faz(
+        "insert into mensagens (clinica_id, id, paciente_id, texto, situacao, assunto, sair_em) \
+         select p.clinica_id, gen_random_uuid(), p.id, 'Oi', 'aprovada', 'lembrete', now() - interval '1 hour' \
+         from pacientes p join clinicas c on c.id = p.clinica_id and c.slug = 'aroeira', generate_series(1, 20)",
+    )
+    .await;
+    for modulo in ["desligado", "ligado"] {
+        let muda = format!(
+            "update modulos_clinica set estado = '{modulo}' where modulo = 'api' \
+             and clinica_id = (select id from clinicas where slug = 'aroeira')"
+        );
+        z.m.faz(&muda).await;
+        z.m.b.app.esquece_modulos(z.m.b.casas[1].id).await;
+        z.m.faz("delete from mensagens_fora where situacao = 'espera'").await;
+        let id = z.aprova("lembrete", None, "Oi, Nair").await;
+        z.f.responde([aceita(&format!("wamid.{modulo}"))]);
+        for _ in 0..3 {
+            ligacoes::uma_volta(&z.m.b.app).await.unwrap();
+        }
+        assert_eq!(z.como_ficou(id).await.0, "enviada", "{modulo}");
+        let na_vizinha = "select count(*) from mensagens m join mensagens_fora f on f.mensagem_id = m.id \
+                          where m.situacao = 'aprovada' and f.situacao = 'espera' and f.proxima_em > now()";
+        assert_eq!(z.m.num(na_vizinha).await, 20, "as dela continuam aprovadas, esperando");
+    }
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn quem_responde_sair_nao_recebe_mais_campanha(dono: PgPool) {
+    let z = Zap::novo(dono).await;
+    let (um, dois) = (z.aprova("campanha", None, "Venha").await, z.aprova("campanha", None, "Venha").await);
+    z.f.responde([aceita("wamid.A")]);
+    z.m.faz("update mensagens set sair_em = now() + interval '1 day' where assunto = 'campanha' and id <> (select min(id::text)::uuid from mensagens)").await;
+    z.volta().await;
+    assert_eq!(z.como_ficou(um).await.0, "enviada");
+    z.responde("wamid.R1", "Vou sair agora, depois respondo", "wamid.A").await;
+    let nao = "select count(*) from consentimentos where finalidade = 'campanhas' and not aceita and usuario_id is null";
+    assert_eq!(z.m.num(nao).await, 0, "é conversa");
+    z.responde("wamid.R2", "SAIR.", "wamid.A").await;
+    z.responde("wamid.R2", "SAIR.", "wamid.A").await;
+    assert_eq!(z.m.num(nao).await, 1, "uma vez só");
+    assert_eq!(z.como_ficou(dois).await.0, "cancelada");
+    // O recado da consulta continua indo.
+    let recado = z.aprova("lembrete", None, "Seu exame é amanhã").await;
+    z.f.responde([aceita("wamid.B")]);
+    z.volta().await;
+    assert_eq!(z.como_ficou(recado).await.0, "enviada");
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn sim_retirado_depois_de_aprovar_vale(dono: PgPool) {
+    let z = Zap::novo(dono).await;
+    let id = z.aprova("lembrete", None, "Oi").await;
+    z.m.faz(
+        "insert into consentimentos (clinica_id, id, paciente_id, finalidade, aceita, origem) \
+         select clinica_id, gen_random_uuid(), paciente_id, 'mensagens', false, 'no balcão' from mensagens",
+    )
+    .await;
+    z.volta().await;
+    assert!(z.f.tira().is_empty());
+    let (situacao, _, erro) = z.como_ficou(id).await;
+    assert_eq!((situacao.as_str(), erro.unwrap().contains("não receber")), ("falhou", true));
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn a_porta_so_abre_para_quem_assina(dono: PgPool) {
     let z = Zap::novo(dono).await;

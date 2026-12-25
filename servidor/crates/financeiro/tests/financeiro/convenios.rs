@@ -666,3 +666,31 @@ async fn a_sessao_do_pacote_nao_vira_outra_conta(dono: PgPool) {
         assert_eq!(b.da_visita(v).await["pacote_uso_id"].is_null(), h == 180);
     }
 }
+
+/// O que já foi entregue ao convênio é dinheiro que vem: entra na linha dos 90 dias no dia do contrato, e deixa de
+/// contar quando o convênio paga. O que passou do dia vira cobrança, com o nome dele.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn guia_entregue_entra_na_previsao_no_dia_em_que_o_convenio_paga(dono: PgPool) {
+    let b = monta(dono).await;
+    let p = &b.p;
+    b.ficha(Some("Cedro Saúde")).await;
+    b.combina(json!({ "paga_em": 30, "cai_no_util": false })).await;
+    let frente = async || p.certo(Gerencia, "GET", "/caixa/frente", Value::Null).await;
+    let um = b.acaba().await["id"].clone();
+    // Feito e ainda não enviado não tem dia para entrar.
+    assert_eq!(frente().await["itens"], json!([]));
+    p.certo(Gerencia, "POST", &b.r("/enviar"), json!({ "producao": [um] })).await;
+    let v = frente().await;
+    let i = &v["itens"][0];
+    assert_eq!((&i["valor"], &i["dia"]), (&json!(40_000), &json!(dias(p.hoje, 30))), "{v}");
+    assert_eq!((&i["nome"], &i["categoria"]), (&json!("Cedro Saúde, 1 atendimento"), &json!("atendimentos")));
+    // Passou do dia e não pagou: sai da linha e vira o que se pode ir buscar.
+    p.sql("update convenio_entregas set paga_ate = enviada_em - 1").await;
+    let v = frente().await;
+    assert_eq!((&v["itens"], &v["devem"]["soma"]), (&json!([]), &json!(40_000)), "{v}");
+    assert_eq!(v["devem"]["quem"][0]["nome"], "Cedro Saúde");
+    // Pagou: sai dos dois lados.
+    p.certo(Gerencia, "POST", &b.r("/receber"), json!({ "linhas": [{ "id": um, "pago": 40_000 }] })).await;
+    let v = frente().await;
+    assert_eq!((&v["itens"], &v["devem"]["soma"]), (&json!([]), &json!(0)), "{v}");
+}

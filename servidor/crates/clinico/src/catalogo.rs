@@ -80,6 +80,11 @@ impl Catalogo {
         self.por_id.get(&id).map(|i| &self.remedios[*i])
     }
 
+    #[cfg(test)]
+    pub fn do_nome(&self, nome: &str) -> Option<&Remedio> {
+        self.remedios.iter().find(|r| r.nome == nome)
+    }
+
     /// Remédios do catálogo citados num nome escrito à mão, por substância de até três palavras.
     pub fn citados<'a>(&'a self, p: &'a [String]) -> impl Iterator<Item = &'a Remedio> {
         (1..=3)

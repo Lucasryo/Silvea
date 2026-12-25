@@ -89,6 +89,12 @@ pub fn tabelas_que_saem() -> Vec<&'static str> {
     levar::VAI.iter().map(|t| t.0).collect()
 }
 
+/// Quem depende de uma tabela da pessoa e já tem destino na ficha que ela leva, indo ou ficando.
+#[must_use]
+pub fn filhas_decididas() -> Vec<&'static str> {
+    levar::FILHAS.iter().chain(levar::SO_DA_CASA).map(|t| t.0).collect()
+}
+
 /// Celular na sala de espera manda uma foto em minutos, não em segundos.
 const PRAZO: Duration = Duration::from_secs(180);
 

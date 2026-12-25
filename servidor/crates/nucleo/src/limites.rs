@@ -1,6 +1,7 @@
 //! Quando passa do que o servidor aguenta, é melhor recusar um pouco e rápido do que atrasar todo mundo.
 
 use std::{
+    net::IpAddr,
     sync::{
         Arc,
         atomic::{AtomicU64, Ordering::Relaxed},
@@ -10,12 +11,15 @@ use std::{
 
 use axum::{
     extract::{Request, State},
+    http::HeaderMap,
     middleware::Next,
     response::{IntoResponse, Response},
 };
+use sha2::{Digest as _, Sha256};
 use tokio::sync::Semaphore;
+use uuid::Uuid;
 
-use crate::{App, Erro, senha::Filas};
+use crate::{App, Erro, Resposta, diario::minuto_de_agora, senha::Filas};
 
 const ESPERA: Duration = Duration::from_millis(500);
 /// Nenhuma rota comum demora isto. Passou, solta a vaga e a transação.
@@ -61,6 +65,56 @@ pub async fn admite(State(app): State<App>, pedido: Request, segue: Next) -> Res
         return Erro::Cheio.into_response();
     };
     tokio::time::timeout(PRAZO, segue.run(pedido)).await.unwrap_or_else(|_| Erro::Cheio.into_response())
+}
+
+/// A rede de quem pede, como o nosso balanceador escreveu por cima do que veio. Em IPv6 uma casa inteira tem o mesmo
+/// começo, então conta o começo.
+#[must_use]
+pub fn rede(h: &HeaderMap) -> Option<String> {
+    Some(match h.get("x-real-ip")?.to_str().ok()?.trim().parse().ok()? {
+        IpAddr::V4(a) => a.to_string(),
+        IpAddr::V6(a) => {
+            a.to_ipv4_mapped().map_or_else(|| format!("{:x?}", &a.segments()[..4]), |v4| v4.to_string())
+        }
+    })
+}
+
+/// A vez de quem ainda não provou quem é. Acertou, a vez volta: só o erro gasta.
+#[must_use]
+pub struct DeFora<'a> {
+    app: &'a App,
+    quem: Uuid,
+    minuto: u64,
+}
+
+impl DeFora<'_> {
+    pub fn acertou(self) {
+        self.app.freios.devolve(self.quem, self.minuto);
+    }
+}
+
+impl App {
+    /// Segura quem erra muito num minuto. A conta é de cada rede em cada clínica: o erro de um não gasta a vez dos
+    /// outros. Conta antes, para pedidos juntos não passarem todos pela mesma folga.
+    ///
+    /// # Errors
+    /// `MuitasTentativas`.
+    pub fn de_fora(&self, clinica: Uuid, assunto: &str, h: &HeaderMap, cabem: u16) -> Resposta<DeFora<'_>> {
+        let conta = Sha256::new()
+            .chain_update(clinica)
+            .chain_update(assunto)
+            .chain_update("/")
+            .chain_update(rede(h).unwrap_or_default())
+            .finalize();
+        let mut quem = [0; 16];
+        quem.copy_from_slice(&conta[..16]);
+        let (quem, minuto) = (Uuid::from_bytes(quem), minuto_de_agora());
+        if self.freios.passa(quem, minuto, cabem) {
+            Ok(DeFora { app: self, quem, minuto })
+        } else {
+            Err(Erro::MuitasTentativas { segundos: 60 })
+        }
+    }
 }
 
 /// Corre enquanto o servidor viver: junta as recusas de cada 10 segundos num aviso só.

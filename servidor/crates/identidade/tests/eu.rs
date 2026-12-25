@@ -210,6 +210,62 @@ async fn destrava_a_tela(dono: PgPool) {
     assert_eq!(confere(1, r, json!({ "pin": "1111" })).await, (422, "sem_pin".into()));
 }
 
+/// Quem prende o PIN de novo sem acertar no meio espera cada vez mais. Só o acerto, ou o PIN novo, zera.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_espera_do_pin_cresce_ate_o_acerto(dono: PgPool) {
+    let b = banca(dono).await;
+    let r = Cargo::Recepcao;
+    let eu = b.casas[0].pessoas[&r].id;
+    let tenta = async |cargo: Cargo, pin: &str| {
+        let (s, v) = b.pede(0, cargo, "POST", "/eu/conferir", Some(json!({ "pin": pin }))).await;
+        (s.as_u16(), v["erro"]["mensagem"].as_str().unwrap_or_default().to_owned())
+    };
+    // O tempo passa e solta, sem ninguém ter acertado.
+    let passa = async || {
+        sqlx::query("update usuarios set pin_preso_ate = now() - interval '1 second' where id = $1 and pin_preso_ate is not null")
+            .bind(eu)
+            .execute(&b.dono)
+            .await
+            .unwrap();
+    };
+    // Os erros de uma volta, um em cada momento, e quanto a pessoa espera no fim dela.
+    let volta = async |espera: &str| {
+        for _ in 0..4 {
+            assert_eq!(tenta(r, "0000").await, (422, "O PIN não confere.".into()));
+            passa().await;
+        }
+        let fim = format!(
+            "O PIN não confere. Foram cinco erros: espere {espera}, ou troque o PIN na sua conta, com a sua senha."
+        );
+        assert_eq!(tenta(r, "0000").await, (422, fim));
+        let preso = format!("Muitas tentativas. Espere {espera}.");
+        assert_eq!(tenta(r, apoio::PIN).await, (429, preso), "nem o certo entra antes da hora");
+        assert_eq!(tenta(Cargo::Financeiro, apoio::PIN).await.0, 204, "a colega segue");
+        passa().await;
+    };
+    let ultima = "5 horas e 20 minutos";
+    for espera in ["5 minutos", "20 minutos", "1 hora e 20 minutos", ultima, ultima, ultima] {
+        volta(espera).await;
+    }
+    // Acertou: os erros de antes não contam mais, e três erros não prendem ninguém.
+    assert_eq!(tenta(r, apoio::PIN).await.0, 204);
+    for _ in 0..3 {
+        assert_eq!(tenta(r, "0000").await.0, 422);
+    }
+    assert_eq!(tenta(r, apoio::PIN).await.0, 204);
+    volta("5 minutos").await;
+
+    // Preso, a saída é o PIN novo, com a própria senha: vale na hora, e a conta recomeça.
+    volta("20 minutos").await;
+    for _ in 0..5 {
+        tenta(r, "0000").await;
+    }
+    assert_eq!(tenta(r, apoio::PIN).await.0, 429);
+    let novo = json!({ "senha": "senha de antes", "pin": "8642" });
+    assert_eq!(b.pede(0, r, "PUT", "/eu/pin", Some(novo)).await.0, S::NO_CONTENT);
+    assert_eq!(tenta(r, "8642").await.0, 204);
+}
+
 /// Esqueceu a senha: a gerência dá uma provisória, a pessoa cai de tudo e troca pela própria.
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn gerencia_da_senha_provisoria(dono: PgPool) {
@@ -294,6 +350,17 @@ async fn gerencia_da_senha_provisoria(dono: PgPool) {
         .unwrap();
     b.app.esquece_pessoa(b.casas[0].id, f).await;
     assert_eq!(pede(0, Cargo::Financeiro, &minha, bom()).await.0, 403);
+    // Nem de quem pode mais do que ela. De quem pode o mesmo, troca.
+    let medica = format!("/equipe/{}/senha", b.casas[0].pessoas[&Cargo::Profissional].id);
+    assert_eq!(pede(0, Cargo::Financeiro, &medica, bom()).await.0, 403);
+    assert_eq!(pede(0, Cargo::Financeiro, &rota, bom()).await.0, 403);
+    sqlx::query("update usuarios set permissoes_mais = permissoes_mais | $2 where id = $1")
+        .bind(f)
+        .bind(Cargo::Recepcao.padrao().0)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    b.app.esquece_pessoa(b.casas[0].id, f).await;
     assert_eq!(pede(0, Cargo::Financeiro, &rota, bom()).await.0, 204);
 }
 

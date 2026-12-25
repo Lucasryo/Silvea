@@ -165,10 +165,17 @@ async fn uma_profissao_nao_ve_a_conta_da_outra(dono: PgPool) {
             .execute(&b.dono)
             .await
             .unwrap();
-        assert_eq!(ids(&certo(&b, "GET", &rota, Value::Null).await), certas, "{area}");
+        b.app.esquece(b.casas[0].id).await;
+        let (st, v) = b.pede(0, Profissional, "GET", &rota, None).await;
+        // Profissão sem conta nenhuma não tem o módulo, mesmo com a outra usando na mesma clínica.
+        if certas.is_empty() {
+            assert_eq!(codigo(&(st, v)), (403, "modulo_desligado"), "{area}");
+            continue;
+        }
+        assert_eq!((st, ids(&v)), (S::OK, certas), "{area}");
         // Pedir com o número da outra não traz a conta dela.
-        let v =
-            certo(&b, "POST", &rota, json!({ "valores": { "creatinina": 1.2, "dum": "2026-08-10" } })).await;
+        let corpo = json!({ "valores": { "creatinina": 1.2, "dum": "2026-08-10" } });
+        let (_, v) = b.pede(0, Profissional, "POST", &rota, Some(corpo)).await;
         assert_eq!(ids(&v).contains(&"filtracao"), area == "medica", "{area}");
     }
     // A clínica que é só de outra profissão não tem o módulo, mesmo ligado.

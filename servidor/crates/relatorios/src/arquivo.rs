@@ -89,7 +89,7 @@ fn monta(capa: &Capa, t: &Tabela) -> Result<Vec<u8>, XlsxError> {
         t.colunas.iter().map(|c| Format::new().set_num_format(mascara(c.tipo))).collect();
     let mut larguras: Vec<usize> = t.colunas.iter().map(|c| c.nome.chars().count()).collect();
     let cabecalho = y;
-    for (x, c) in (0u16..).zip(t.colunas) {
+    for (x, c) in (0u16..).zip(t.colunas.iter()) {
         f.write_with_format(y, x, c.nome, &topo)?;
     }
     f.set_freeze_panes(y + 1, 0)?;
@@ -166,7 +166,7 @@ mod testes {
     ];
     fn tabela() -> Tabela {
         Tabela {
-            colunas: COLUNAS,
+            colunas: COLUNAS.into(),
             linhas: vec![
                 vec![json!("=HYPERLINK(\"http://x\")"), json!("2026-12-21"), json!(-16050)],
                 vec![json!("Nair; Coelho"), Value::Null, json!(5)],

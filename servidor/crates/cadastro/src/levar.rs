@@ -302,6 +302,55 @@ pub const FICA: &[(&str, &str)] = &[
     ("vig_numeros", "contagem interna: cada lote já leva o próprio número"),
 ];
 
+/// Na ficha que a pessoa leva, a tabela que não diz de quem é a linha: quem diz é a tabela de cima.
+pub const FILHAS: &[(&str, &str)] = &[
+    ("adendos", "x.atendimento_id in (select id from atendimentos where paciente_id = $1)"),
+    ("casa_marcas", "x.programa_id in (select id from casa_programas where paciente_id = $1)"),
+    ("checagens", "x.infusao_id in (select id from infusoes where paciente_id = $1)"),
+    ("cirurgia_linha", "x.cirurgia_id in (select id from cirurgias where paciente_id = $1)"),
+    ("clube_mensalidades", "x.adesao_id in (select id from clube_adesoes where paciente_id = $1)"),
+    ("estudo_instancias", "x.estudo_id in (select id from estudos where paciente_id = $1)"),
+    (
+        "estudo_marcas",
+        "x.apagada_em is null and x.estudo_id in (select id from estudos where paciente_id = $1)",
+    ),
+    ("estudo_series", "x.estudo_id in (select id from estudos where paciente_id = $1)"),
+    ("exame_itens", "x.exame_id in (select id from exames where paciente_id = $1)"),
+    ("internacao_cuidados", "x.internacao_id in (select id from internacoes where paciente_id = $1)"),
+    ("internacao_feitos", "x.internacao_id in (select id from internacoes where paciente_id = $1)"),
+    // Pelo telefone viria também a resposta do irmão: só a que responde a uma mensagem dela.
+    ("mensagens_recebidas", "x.responde_a in (select id from mensagens where paciente_id = $1)"),
+    ("orcamento_itens", "x.orcamento_id in (select id from orcamentos where paciente_id = $1)"),
+    ("pacote_usos", "x.pacote_id in (select id from pacotes where paciente_id = $1)"),
+    ("preconsultas", "x.compromisso_id in (select id from compromissos where paciente_id = $1)"),
+    ("relacoes_versoes", "x.relacao_id in (select id from relacoes where paciente_id = $1)"),
+    (
+        "tratamento_meta_passos",
+        "x.meta_id in (select m.id from tratamento_metas m join tratamentos t on t.clinica_id = m.clinica_id and t.id = m.tratamento_id \
+         where t.paciente_id = $1)",
+    ),
+    ("tratamento_metas", "x.tratamento_id in (select id from tratamentos where paciente_id = $1)"),
+    ("tratamento_sessoes", "x.tratamento_id in (select id from tratamentos where paciente_id = $1)"),
+    ("tutores", "x.id in (select tutor_id from animais where paciente_id = $1)"),
+];
+
+/// O que é da casa sobre a pessoa, e não dela: vai no arquivo da clínica e não na ficha.
+pub const SO_DA_CASA: &[(&str, &str)] = &[
+    ("chamadas", "a hora em que a TV chamou"),
+    ("contato_passos", "o que a equipe anotou antes de a pessoa virar paciente"),
+    ("extrato_fechadas", "conferência do caixa: o pagamento está em lancamentos"),
+    ("extrato_linhas", "conferência do caixa: o pagamento está em lancamentos"),
+    ("extrato_movimentos", "conferência do caixa: o pagamento está em lancamentos"),
+    ("ia_pedidos", "rascunho: o que valeu está no atendimento"),
+    ("nota_arquivos", "o arquivo da nota: ela está em notas"),
+    ("nota_lancamentos", "que pagamento entrou em que nota: os dois já vão"),
+    ("orcamento_contatos", "o que a equipe anotou ao oferecer o orçamento"),
+    ("recibo_lancamentos", "que pagamento entrou em que recibo: os dois já vão"),
+    ("repasse_ajustes", "o que a clínica paga a quem atende"),
+    ("repasse_linhas", "o que a clínica paga a quem atende"),
+    ("vagas_abertas", "a vaga que ficou quando alguém desmarcou"),
+];
+
 /// Coluna que não sai de jeito nenhum. Todo `bytea` também fica: é resumo ou segredo.
 const ESCONDE: &[&str] = &["clinica_id", "senha_hash", "pin_hash", "pin_erros", "pin_preso_ate"];
 
@@ -588,40 +637,22 @@ pub async fn paciente(
     let partes: Vec<String> = vao(&s)
         .filter_map(|t| match t {
             "pacientes" => Some((t, "x.id = $1".to_owned())),
-            "exame_itens" => Some((t, "x.exame_id in (select id from exames where paciente_id = $1)".into())),
-            "adendos" => Some((t, "x.atendimento_id in (select id from atendimentos where paciente_id = $1)".into())),
-            "checagens" => Some((t, "x.infusao_id in (select id from infusoes where paciente_id = $1)".into())),
-            "preconsultas" => Some((t, "x.compromisso_id in (select id from compromissos where paciente_id = $1)".into())),
-            "orcamento_itens" => Some((t, "x.orcamento_id in (select id from orcamentos where paciente_id = $1)".into())),
-            "internacao_cuidados" | "internacao_feitos" => {
-                Some((t, "x.internacao_id in (select id from internacoes where paciente_id = $1)".into()))
-            }
-            "cirurgia_linha" => {
-                Some((t, "x.cirurgia_id in (select id from cirurgias where paciente_id = $1)".into()))
-            }
-            "casa_marcas" => Some((t, "x.programa_id in (select id from casa_programas where paciente_id = $1)".into())),
-            "tratamento_metas" | "tratamento_sessoes" => {
-                Some((t, "x.tratamento_id in (select id from tratamentos where paciente_id = $1)".into()))
-            }
-            "tratamento_meta_passos" => Some((
-                t,
-                "x.meta_id in (select m.id from tratamento_metas m join tratamentos t on t.clinica_id = m.clinica_id and t.id = m.tratamento_id \
-                 where t.paciente_id = $1)"
-                    .into(),
-            )),
-            "tutores" => Some((t, "x.id in (select tutor_id from animais where paciente_id = $1)".into())),
-            // Pelo telefone viria também a resposta do irmão: só a que responde a uma mensagem dela.
-            "mensagens_recebidas" => Some((t, "x.responde_a in (select id from mensagens where paciente_id = $1)".into())),
             t if do_paciente.iter().any(|d| d == t) => Some((t, "x.paciente_id = $1".into())),
-            _ => None,
+            t => FILHAS.iter().find(|f| f.0 == t).map(|f| (t, f.1.to_owned())),
         })
         .map(|(t, onde)| {
-            format!("select '{t}' as t, (select jsonb_agg(jsonb_strip_nulls(to_jsonb(x) - $2::text[])) from \"{t}\" x where {onde} and {}) as l", linhas_que_vao(t, ve))
+            format!(
+                "select '{t}' as t, (select jsonb_agg(jsonb_strip_nulls(to_jsonb(x) - $2::text[] - \
+                     (select coalesce(array_agg(a.attname::text), '{{}}') from pg_attribute a \
+                      where a.attrelid = 'public.\"{t}\"'::regclass and a.atttypid = 'bytea'::regtype))) \
+                   from \"{t}\" x where {onde} and {}) as l",
+                linhas_que_vao(t, ve)
+            )
         })
         .collect();
     let mut fora = escondidas(ve);
-    // Resumo, segredo e o que é da clínica, e não da pessoa.
-    fora.extend(["resumo_hash", "sha256", "paciente_resumo", "onde", "pedacos", "explicacao"]);
+    // O que é da clínica, e não da pessoa. Resumo e segredo são `bytea`, e saem tabela por tabela.
+    fora.extend(["onde", "pedacos", "explicacao"]);
     let v: Value = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "select coalesce(jsonb_object_agg(t, l) filter (where l is not null), '{{}}') from ({}) x",
         partes.join(" union all ")
@@ -646,10 +677,14 @@ pub async fn paciente(
     r.insert("clinica".into(), json!(s.clinica.nome));
     r.insert(
         "aviso".into(),
-        json!(if ve {
-            "Tudo que a clínica guarda desta pessoa. Os arquivos estão na lista de anexos e são baixados um a um."
-        } else {
-            "Sem o prontuário: quem pediu não tem acesso a ele. Peça a quem atende."
+        json!(match (ve, s.permissoes.tem(P::VerFinanceiro)) {
+            (true, true) =>
+                "Tudo que a clínica guarda desta pessoa. Os arquivos estão na lista de anexos e são baixados um a um.",
+            (true, false) =>
+                "Sem os pagamentos: quem pediu não tem acesso a eles. Peça também a quem cuida do dinheiro.",
+            (false, true) => "Sem o prontuário: quem pediu não tem acesso a ele. Peça também a quem atende.",
+            (false, false) =>
+                "Sem o prontuário e sem os pagamentos: quem pediu não tem acesso a eles. Peça também a quem tem.",
         }),
     );
     r.insert("dados".into(), v);

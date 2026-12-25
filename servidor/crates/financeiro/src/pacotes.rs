@@ -108,7 +108,9 @@ macro_rules! linhas {
           coalesce(sum(l.valor) filter (where l.situacao = 'previsto' and l.tipo = 'saida'), 0)::bigint as a_devolver, \
           coalesce(sum(l.valor) filter (where l.situacao = 'previsto' and l.tipo = 'entrada' \
              and l.vence_em < (now() at time zone $1)::date), 0)::bigint as atrasado \
-        from lancamentos l where l.pacote_id = p.id or l.estorno_de in (select e.id from lancamentos e where e.pacote_id = p.id)) d \
+        from (select l.id, l.tipo, l.situacao, l.valor, l.desconto, l.vence_em from lancamentos l where l.pacote_id = p.id \
+              union select l.id, l.tipo, l.situacao, l.valor, l.desconto, l.vence_em \
+                from lancamentos e join lancamentos l on l.estorno_de = e.id where e.pacote_id = p.id) l) d \
      where ($2::uuid is null or p.id = $2) and ($3::uuid is null or p.paciente_id = $3) and p.vale "
     };
 }
@@ -118,8 +120,10 @@ const LISTA: &str = concat!(
     linhas!(),
     "and coalesce(p.parado_em > (now() at time zone $1)::date - 90, true) \
      and not (p.parado_em is null and p.antes + u.n >= p.total and d.a_receber = 0 and coalesce(u.ultima < (now() at time zone $1)::date - 90, false)) \
-     order by p.parado_em is not null, d.atrasado > 0 desc, p.vendido_em desc, p.id limit 500"
+     order by p.parado_em is not null, d.atrasado > 0 desc, p.vendido_em desc, p.id limit 5000"
 );
+/// Quantos vão para a tela. A soma é da casa inteira, e conta todos.
+const A_VISTA: usize = 500;
 
 async fn le(tx: &mut Tx, s: &Sessao, id: Uuid) -> Resposta<Pacote> {
     let l: Option<Linha> = sqlx::query_as(UM)
@@ -147,7 +151,7 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem, Busca(q): Busca<DeQuem
         .fetch_all(&mut *tx)
         .await?;
     tx.commit().await?;
-    let itens: Vec<Pacote> = v.into_iter().map(Pacote::from).collect();
+    let mut itens: Vec<Pacote> = v.into_iter().map(Pacote::from).collect();
     let vivos = || itens.iter().filter(|p| p.l.parado_em.is_none());
     let soma = s.permissoes.tem(Permissao::VerFinanceiro).then(|| {
         json!({
@@ -157,7 +161,9 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem, Busca(q): Busca<DeQuem
             "a_receber": vivos().map(|p| p.l.a_receber).sum::<i64>(),
         })
     });
-    Ok(Json(json!({ "itens": itens, "soma": soma })))
+    let mais = itens.len().saturating_sub(A_VISTA);
+    itens.truncate(A_VISTA);
+    Ok(Json(json!({ "itens": itens, "soma": soma, "mais": mais })))
 }
 
 #[derive(FromRow, Serialize)]

@@ -229,16 +229,19 @@ pub async fn ja_pediram(tx: &mut Tx, g: &Gatilho, alvos: &mut [Alvo], agora: Off
         return Ok(());
     }
     let sobre: Vec<Uuid> = alvos.iter().map(|a| a.sobre).collect();
+    // O paciente vai junto porque é por ele que o índice acha: sem isso, cada vez lia todas as mensagens da clínica.
+    let de_quem: Vec<Uuid> = alvos.iter().filter_map(|a| a.paciente_id).collect();
     let l: Vec<(Uuid, Option<OffsetDateTime>, OffsetDateTime, bool)> = sqlx::query_as(
         "select compromisso_id, inicio, quando, resposta is not null from pedidos_confirmacao \
            where compromisso_id = any($1) and quando <= $2 and resposta is distinct from 'nao_atendeu' \
          union all \
          select m.assunto_id, null, coalesce(m.enviada_em, m.criada_em), false from mensagens m \
-           where m.assunto = 'confirmacao' and m.assunto_id = any($1) and m.situacao in ('aprovada', 'enviada') \
+           where m.paciente_id = any($3) and m.assunto = 'confirmacao' and m.assunto_id = any($1) and m.situacao in ('aprovada', 'enviada') \
              and coalesce(m.enviada_em, m.criada_em) <= $2 and not exists (select 1 from rotina_feitos f where f.mensagem_id = m.id)",
     )
     .bind(&sobre)
     .bind(agora)
+    .bind(&de_quem)
     .fetch_all(&mut **tx)
     .await?;
     let mut de: HashMap<Uuid, Vec<_>> = HashMap::new();

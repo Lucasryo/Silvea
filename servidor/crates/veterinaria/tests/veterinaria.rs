@@ -52,6 +52,45 @@ async fn tutor(b: &Banca, nome: &str, telefone: &str) -> Value {
     v
 }
 
+/// O que foi medido num atendimento que depois ganhou a marca de escrito na ficha errada.
+async fn enganado(b: &Banca, paciente: Uuid, ficha: &str, valores: Value, contas: Value) {
+    let (c, a) = (&b.casas[0], Uuid::now_v7());
+    let quem = c.pessoas[&P].id;
+    sqlx::query(
+        "insert into atendimentos (clinica_id, id, paciente_id, profissional_id, texto) values ($1, $2, $3, $4, 'Texto')",
+    )
+    .bind(c.id)
+    .bind(a)
+    .bind(paciente)
+    .bind(c.profissional)
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    sqlx::query(
+        "insert into avaliacoes (clinica_id, id, paciente_id, ficha, quando, valores, contas, feita_por, atendimento_id) \
+         values ($1, gen_random_uuid(), $2, $3, now(), $4, $5, $6, $7)",
+    )
+    .bind(c.id)
+    .bind(paciente)
+    .bind(ficha)
+    .bind(valores)
+    .bind(contas)
+    .bind(quem)
+    .bind(a)
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    sqlx::query(
+        "update atendimentos set situacao = 'encerrado', encerrado_em = now(), encerrado_por = $2, resumo_hash = '\\x00', \
+             enganado_em = now(), enganado_por = $2, enganado_motivo = 'Era de outra pessoa' where id = $1",
+    )
+    .bind(a)
+    .bind(quem)
+    .execute(&b.dono)
+    .await
+    .unwrap();
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn o_contato_do_tutor_vale_para_todos_os_animais(dono: PgPool) {
     let b = banca(dono).await;
@@ -101,6 +140,15 @@ async fn o_contato_do_tutor_vale_para_todos_os_animais(dono: PgPool) {
         .execute(&b.dono)
         .await
         .unwrap();
+    // O de hoje foi escrito na ficha errada: se valesse, a dose da anestesia sairia de outro animal.
+    enganado(
+        &b,
+        a["paciente_id"].as_str().unwrap().parse().unwrap(),
+        "sinais_animal",
+        json!({ "peso": 38.0 }),
+        json!({}),
+    )
+    .await;
     let ficha = format!("/pacientes/{}/animal", a["paciente_id"].as_str().unwrap());
     assert_eq!(b.pede(0, R, "GET", &ficha, None).await.1["peso"]["kg"], json!(2.1));
     let versao = b.pede(0, R, "GET", &r, None).await.1["versao"].clone();
@@ -689,6 +737,11 @@ async fn outra_profissao_nao_entra_nem_com_o_modulo_ligado(dono: PgPool) {
             assert_eq!(v["erro"]["codigo"], "modulo_desligado", "{outra} {rota}: {st} {v}");
         }
     }
+    // Na clínica das duas, só entra quem é da veterinária. A recepção, que serve às duas, entra.
     b.atende(&["odonto", "veterinaria"]).await;
-    assert!(b.pede(0, Cargo::Profissional, "GET", "/tutores", None).await.0.is_success());
+    let codigo = async |c| b.pede(0, c, "GET", "/tutores", None).await.1["erro"]["codigo"].clone();
+    assert_eq!((codigo(P).await, codigo(R).await), (json!("modulo_desligado"), Value::Null));
+    sqlx::query("update profissionais set area = 'veterinaria'").execute(&b.dono).await.unwrap();
+    b.app.esquece(b.casas[0].id).await;
+    assert_eq!(codigo(P).await, Value::Null);
 }

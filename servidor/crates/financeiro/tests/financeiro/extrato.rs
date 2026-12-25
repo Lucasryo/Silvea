@@ -131,7 +131,9 @@ async fn o_financeiro_aparece_pronto_no_primeiro_dia(dono: PgPool) {
     let (_, de_la) = p.b.pede(1, Gerencia, "GET", "/extrato", None).await;
     assert_eq!((&de_la["contas"], &de_la["meses"]), (&json!([]), &json!([])));
 
-    // Desfazer o arquivo tira o que só ele trouxe, e ele pode entrar de novo.
+    // Desfazer o arquivo tira o que só ele trouxe, e ele pode entrar de novo. A frase diz de que arquivo se fala.
+    let v = p.certo(Financeiro, "GET", &format!("/passos/{passo}/desfazer"), Value::Null).await;
+    assert!(v.to_string().contains("extrato.csv"), "{v}");
     let r = p.b.volta(0, Financeiro, passo, "desfazer").await;
     assert!(r.0.is_success(), "{r:?}");
     assert_eq!(p.conta("select count(*) from extrato_movimentos where vale").await, 1);
@@ -430,4 +432,88 @@ async fn deposito_do_convenio_que_ja_entrou_pelo_extrato_nao_entra_de_novo(dono:
     // O fechamento do extrato não tira o dinheiro de baixo do atendimento já recebido.
     let v = p.certo(Gerencia, "GET", &format!("/passos/{fechou}/desfazer"), Value::Null).await;
     assert_eq!(v["pode"], json!(false), "{v}");
+}
+
+/// O Pix do paciente entrou pelo extrato antes de alguém receber a visita: o balcão usa esse dinheiro, e não lança outro.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn pix_do_paciente_que_ja_entrou_pelo_extrato_nao_entra_de_novo(dono: PgPool) {
+    let p = palco(dono).await;
+    let (tipo, visita, c) = (uuid::Uuid::now_v7(), uuid::Uuid::now_v7(), &p.b.casas[0]);
+    sqlx::query(
+        "with t as (insert into tipos_atendimento (clinica_id, id, nome, duracao_min) values ($1, $2, 'Consulta', 30)) \
+         insert into compromissos (clinica_id, id, paciente_id, profissional_id, tipo_id, inicio, fim, situacao, criado_por) \
+         values ($1, $3, $4, $5, $2, now() - interval '3 days', now() - interval '3 days' + interval '30 min', 'finalizado', $6)",
+    )
+    .bind(c.id)
+    .bind(tipo)
+    .bind(visita)
+    .bind(c.paciente)
+    .bind(c.profissional)
+    .bind(c.pessoas[&Recepcao].id)
+    .execute(&p.b.dono)
+    .await
+    .unwrap();
+    let caiu = p.hoje - Duration::days(2);
+    // Do mesmo valor, de outra pessoa: não é o dinheiro dela.
+    let linhas = [
+        (caiu, "PIX RECEBIDO JOANA PRATES", 40_000),
+        (caiu - Duration::DAY, "PIX RECEBIDO NAIR COELHO", 40_000),
+    ];
+    chega(&p, "", &csv("4455-1", &linhas)).await;
+    for grupo in ["+joana prates", "+nair coelho"] {
+        let r = json!({ "grupo": grupo, "categoria": "atendimentos" });
+        p.certo(Financeiro, "POST", "/extrato/responder", r).await;
+    }
+    p.certo(Financeiro, "POST", "/extrato/fechar", prontas(&ve(&p).await)).await;
+    let feito = p.atende(json!({ "compromisso_id": visita })).await;
+    let entrou = "select coalesce(sum(valor), 0)::bigint from lancamentos where tipo = 'entrada' and situacao = 'confirmado'";
+    assert_eq!(p.conta(entrou).await, 80_000);
+
+    let r = format!("/balcao/{visita}");
+    let paga = json!({ "id": uuid::Uuid::now_v7(), "valor": 40_000, "forma": "pix", "feitos": [feito["id"]], "vistos": 0 });
+    p.b.vai_e_volta(Recepcao, "POST", &r, paga.clone()).await;
+    let l = p.certo(Recepcao, "POST", &r, paga.clone()).await;
+    assert_eq!(p.conta(entrou).await, 80_000, "o mesmo Pix não conta duas vezes");
+    assert_eq!(
+        (&l["descricao"], &l["dia"]),
+        (&json!("Nair Coelho"), &json!((caiu - Duration::DAY).to_string())),
+        "{l}"
+    );
+    // O segundo clique acha o que o primeiro fez.
+    assert_eq!(p.certo(Recepcao, "POST", &r, paga).await["id"], l["id"]);
+    let v = p.certo(Recepcao, "GET", &r, Value::Null).await;
+    assert_eq!((&v["feitos"], &v["recebidas"][0]["valor"]), (&json!([]), &json!(40_000)), "{v}");
+    assert_eq!(p.conta("select count(*) from producao where situacao = 'recebido'").await, 1);
+}
+
+/// Em clínica de animal, o nome no Pix é o do tutor: o extrato reconhece, e o balcão não recebe de novo.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn pix_do_tutor_e_o_pix_do_animal(dono: PgPool) {
+    let p = palco(dono).await;
+    let (visita, c) = (uuid::Uuid::now_v7(), &p.b.casas[0]);
+    sqlx::query(
+        "with u as (insert into tutores (clinica_id, id, nome) values ($1, $2, 'Joana Prates') returning id), \
+              t as (insert into tipos_atendimento (clinica_id, id, nome, duracao_min) values ($1, $2, 'Consulta', 30)), \
+              c as (insert into compromissos (clinica_id, id, paciente_id, profissional_id, tipo_id, inicio, fim, situacao, criado_por) \
+                    values ($1, $3, $4, $5, $2, now() - interval '3 days', now() - interval '3 days' + interval '30 min', 'finalizado', $6)) \
+         insert into animais (clinica_id, paciente_id, tutor_id, especie) select $1, $4, id, 'cao' from u",
+    )
+    .bind(c.id)
+    .bind(uuid::Uuid::now_v7())
+    .bind(visita)
+    .bind(c.paciente)
+    .bind(c.profissional)
+    .bind(c.pessoas[&Recepcao].id)
+    .execute(&p.b.dono)
+    .await
+    .unwrap();
+    chega(&p, "", &csv("4455-1", &[(p.hoje - Duration::days(2), "PIX RECEBIDO JOANA PRATES", 40_000)])).await;
+    let v = ve(&p).await;
+    assert_eq!(v["perguntas"]["itens"], json!([]), "o tutor está no cadastro");
+    p.certo(Financeiro, "POST", "/extrato/fechar", prontas(&v)).await;
+    let feito = p.atende(json!({ "compromisso_id": visita })).await;
+    let paga = json!({ "id": uuid::Uuid::now_v7(), "valor": 40_000, "forma": "pix", "feitos": [feito["id"]], "vistos": 0 });
+    p.certo(Recepcao, "POST", &format!("/balcao/{visita}"), paga).await;
+    let entrou = "select coalesce(sum(valor), 0)::bigint from lancamentos where tipo = 'entrada' and situacao = 'confirmado'";
+    assert_eq!(p.conta(entrou).await, 40_000, "o mesmo Pix não conta duas vezes");
 }

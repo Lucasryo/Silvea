@@ -348,6 +348,9 @@ impl Confirmar {
     pub fn nova(versao: i32, forma: String, taxa: i64) -> Self {
         Self { versao, forma, taxa }
     }
+    pub fn e_pix(&self) -> bool {
+        self.forma == "pix"
+    }
     pub fn confere(&self) -> Resposta<()> {
         confere_forma(Some(&self.forma))?;
         if !(0..=TETO).contains(&self.taxa) {

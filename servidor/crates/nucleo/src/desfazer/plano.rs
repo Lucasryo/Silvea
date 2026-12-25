@@ -219,7 +219,8 @@ const PASSO: &str = "select p.id, p.quando, to_char(p.quando at time zone $2, 'D
         when 'procedimento' then (select i.nome from procedimentos i where i.id = p.alvo_id) \
         when 'profissional' then (select i.nome from profissionais i where i.id = p.alvo_id) \
         when 'usuario' then (select i.nome from usuarios i where i.id = p.alvo_id) \
-        when 'caixa' then (select i.descricao from lancamentos i where i.id = p.alvo_id) end) end as de_que, case when p.alvo = 'caixa' then (select i.valor from lancamentos i where i.id = p.alvo_id) end as valor, \
+        when 'caixa' then (select i.descricao from lancamentos i where i.id = p.alvo_id) \
+        when 'extrato' then (select i.nome from extrato_cargas i where i.id = p.alvo_id) end) end as de_que, case when p.alvo = 'caixa' then (select i.valor from lancamentos i where i.id = p.alvo_id) end as valor, \
     p.compromisso_id, p.desfaz, p.refaz, \
     p.previa, p.desfeito_por, to_char(p.desfeito_em at time zone $2, 'DD/MM \"às\" HH24:MI') as desfeito_hora, \
     (select v.nome from passos d join usuarios v on v.id = d.usuario_id where d.id = p.desfeito_por) as desfeito_quem \

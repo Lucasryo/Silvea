@@ -46,6 +46,14 @@ async fn roda(b: &Banca, sql: &'static str) -> u64 {
     sqlx::query(sql).execute(&b.dono).await.unwrap().rows_affected()
 }
 
+/// Quem atende passa a ser desta profissão: na clínica das duas, cada um só alcança a sua.
+async fn vira(b: &Banca, area: &str) {
+    sqlx::query("update profissionais set area = $1").bind(area).execute(&b.dono).await.unwrap();
+    for c in &b.casas {
+        b.app.esquece(c.id).await;
+    }
+}
+
 async fn thor(b: &Banca) -> String {
     let novo = json!({ "nome": "Thor", "especie": "cao", "nascimento": "2020-05-01",
         "tutor": { "nome": "Helena Tavares", "telefone": "(19) 95555-0141" } });
@@ -72,6 +80,7 @@ async fn cada_um_no_seu_lugar(dono: PgPool) {
     let p = faz(&b, E, "POST", &format!("/pacientes/{a}/prevencoes"), prev.clone()).await;
     let c = faz(&b, P, "POST", &format!("/pacientes/{a}/cirurgias"), json!({ "procedimento": "Castração" }))
         .await;
+    vira(&b, "podologia").await;
     let k = faz(&b, P, "POST", &format!("/pacientes/{a}/pes"), pe.clone()).await;
     let id = |v: &Value| v["id"].as_str().unwrap().to_owned();
     let (p, c, k) = (id(&p), id(&c), id(&k));
@@ -98,6 +107,7 @@ async fn cada_um_no_seu_lugar(dono: PgPool) {
         ("PATCH", format!("/pes/{k}"), json!({ "versao": 1, "situacao": "resolvido" }), E),
     ] {
         let corpo = Some(corpo).filter(|c| !c.is_null());
+        vira(&b, if r.contains("/pes") { "podologia" } else { "veterinaria" }).await;
         assert_eq!(b.pede(0, quem_nao, m, &r, corpo.clone()).await.0, S::FORBIDDEN, "{m} {r}");
         let (st, v) = b.pede(1, P, m, &r, corpo.clone()).await;
         // Encerrar pergunta antes quem é a pessoa, e o conselho dela não diz nada da cirurgia.
@@ -107,6 +117,7 @@ async fn cada_um_no_seu_lugar(dono: PgPool) {
         .execute(&b.dono)
         .await
         .unwrap();
+    vira(&b, "veterinaria").await;
     assert_eq!(b.pede(0, F, "GET", "/prevencoes/vencendo", None).await.0, S::FORBIDDEN);
     assert_eq!(b.pede(0, R, "GET", "/cirurgias", None).await.0, S::FORBIDDEN);
     assert_eq!(b.pede(1, P, "GET", "/cirurgias", None).await.1["itens"], json!([]));
@@ -510,6 +521,7 @@ async fn usados_sao_so_nomes(dono: PgPool) {
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn achado_no_pe(dono: PgPool) {
     let b = banca(dono).await;
+    vira(&b, "podologia").await;
     let r = format!("/pacientes/{}/pes", b.casas[0].paciente);
     let novo = json!({ "lado": "esquerdo", "vista": "planta", "x": 0.42, "y": 0.9, "tipo": "fissura", "tamanho_mm": 12, "nota": " Calcanhar " });
     b.vai_e_volta(P, "POST", &r, novo.clone()).await;
@@ -560,4 +572,36 @@ async fn achado_no_pe(dono: PgPool) {
         (&l["itens"][0]["situacao"], &l["itens"][1]["situacao"]),
         (&json!("aberto"), &json!("resolvido"))
     );
+}
+
+/// O que foi escrito na ficha errada sai do desenho do pé, como o atendimento sai da linha do tempo.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn achado_do_prontuario_errado_sai_do_pe(dono: PgPool) {
+    let b = banca(dono).await;
+    vira(&b, "podologia").await;
+    let (c, p, a) = (&b.casas[0], b.casas[0].paciente, Uuid::now_v7());
+    sqlx::query(
+        "insert into atendimentos (clinica_id, id, paciente_id, profissional_id, texto) values ($1, $2, $3, $4, 'Texto')",
+    )
+    .bind(c.id)
+    .bind(a)
+    .bind(p)
+    .bind(c.profissional)
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    let r = format!("/pacientes/{p}/pes");
+    let achado = json!({ "lado": "direito", "vista": "planta", "x": 0.5, "y": 0.2, "tipo": "ferida", "atendimento_id": a });
+    faz(&b, P, "POST", &r, achado).await;
+    assert_eq!(ve(&b, E, &r).await["itens"].as_array().unwrap().len(), 1);
+    sqlx::query(
+        "update atendimentos set situacao = 'encerrado', encerrado_em = now(), encerrado_por = $2, resumo_hash = '\\x00', \
+             enganado_em = now(), enganado_por = $2, enganado_motivo = 'Era de outra pessoa' where id = $1",
+    )
+    .bind(a)
+    .bind(c.pessoas[&P].id)
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    assert_eq!(ve(&b, E, &r).await["itens"], json!([]));
 }

@@ -552,11 +552,15 @@ pub async fn apaga_modelo(
     s.exige(Permissao::EditarProntuario)?;
     app.exige_modulo(&s, MODULO).await?;
     let mut tx = app.tx(&s).await?;
-    let saiu = sqlx::query("delete from casa_modelos where id = $1")
-        .bind(id)
-        .execute(&mut *tx)
-        .await?
-        .rows_affected();
+    let area = so_a_dela(&mut tx, &s).await?;
+    let saiu = sqlx::query(
+        "delete from casa_modelos where id = $1 and ($2::text is null or area is null or area = $2)",
+    )
+    .bind(id)
+    .bind(area)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
     if saiu == 0 {
         return Err(Erro::NaoEncontrado);
     }

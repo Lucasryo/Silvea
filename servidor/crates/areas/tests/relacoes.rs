@@ -235,7 +235,23 @@ async fn entre_sessoes_nao_conta_a_evolucao_marcada_como_engano(dono: PgPool) {
         .await
         .unwrap();
     }
+    // A escala que foi junto com o engano também é de outra pessoa.
+    sqlx::query("alter table avaliacoes disable trigger user").execute(&b.dono).await.unwrap();
+    sqlx::query(
+        "insert into avaliacoes (clinica_id, id, paciente_id, ficha, quando, valores, contas, feita_por, atendimento_id) \
+         select $1, gen_random_uuid(), $2, 'phq9', now(), '{\"p1\": 1}', jsonb_build_object('soma', case when a.enganado_em is null then 4 else 21 end), $3, a.id \
+         from atendimentos a where a.paciente_id = $2",
+    )
+    .bind(c.id)
+    .bind(p)
+    .bind(c.pessoas[&Profissional].id)
+    .execute(&b.dono)
+    .await
+    .unwrap();
     let v = certo(&b, "GET", &format!("/pacientes/{p}/entre-sessoes"), json!({})).await;
+    let somas: Vec<&Value> =
+        v["escalas"][0]["itens"].as_array().unwrap().iter().map(|i| &i["total"]).collect();
+    assert_eq!(somas, [&json!(4)], "{v}");
     let quais: Vec<&Value> = v["sessoes"].as_array().unwrap().iter().map(|s| &s["atendimento_id"]).collect();
     assert_eq!(quais, [&json!(valeu)], "{v}");
 }

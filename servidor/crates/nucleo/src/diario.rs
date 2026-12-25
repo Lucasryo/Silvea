@@ -383,6 +383,15 @@ impl Freio {
         *n = n.saturating_add(1);
         *n <= cabem
     }
+    /// Devolve a vez. O minuto pode ter virado, e aí não há o que devolver.
+    pub fn devolve(&self, quem: Uuid, minuto: u64) {
+        let mut f = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if f.0 == minuto
+            && let Some(n) = f.1.get_mut(&quem)
+        {
+            *n = n.saturating_sub(1);
+        }
+    }
 }
 
 #[cfg(test)]

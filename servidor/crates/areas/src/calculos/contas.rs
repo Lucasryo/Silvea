@@ -612,6 +612,15 @@ fn gasto_da_crianca(m: &Mesa) -> Conta {
     }
     let mulher = c.mulher(m);
     if let (Some(p), Some(menina)) = (p, mulher) {
+        // A equação é uma parábola: dali para cima, mais peso daria menos energia, até ficar abaixo de zero.
+        let topo = if menina { 71.0 } else { 120.0 };
+        if p > topo {
+            c.nao_vale = Some(format!(
+                "O estudo mediu crianças de peso adequado, e acima de {} kg a fórmula perde o sentido.",
+                com_casas(topo, 0)
+            ));
+            return c;
+        }
         let v = c.da(f::gasto_da_crianca(p, idade, menina), 0, "kcal por dia");
         if idade >= 6 {
             c.mais
@@ -886,6 +895,26 @@ mod testes {
         assert!(
             uma(&m, "filtracao").falta[0].porque.as_ref().unwrap().contains("10/12/2026 não diz a unidade")
         );
+    }
+
+    #[test]
+    fn energia_da_crianca_para_onde_a_formula_para() {
+        let crianca = |sexo: &'static str, peso: f64| {
+            let mut m = Mesa::nova("nutricao", HOJE);
+            m.nasceu = Some(date!(2012 - 3 - 14));
+            m.poe("sexo", Valor::T(sexo), De::Cadastro, None);
+            m.poe("peso", Valor::N(peso), De::Ficha, Some(date!(2026 - 12 - 1)));
+            uma(&m, "gasto_crianca")
+        };
+        let kcal = |sexo, peso| crianca(sexo, peso).resultado.map(|r| r.valor);
+        // Do lado de cá, mais peso é sempre mais energia.
+        for (sexo, topo) in [("feminino", 71.0), ("masculino", 120.0)] {
+            assert!(kcal(sexo, topo) > kcal(sexo, topo - 10.0), "{sexo}");
+            for peso in [topo + 0.5, 150.0, 200.0] {
+                let c = crianca(sexo, peso);
+                assert!(c.resultado.is_none() && c.frase.is_none() && c.nao_vale.is_some(), "{sexo} {peso}");
+            }
+        }
     }
 
     #[test]

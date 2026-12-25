@@ -587,6 +587,7 @@ name = "cadastro"
 version = "0.1.0"
 dependencies = [
  "apoio",
+ "areas",
  "assinatura",
  "axum",
  "futures-util",

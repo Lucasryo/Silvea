@@ -139,7 +139,7 @@ pub struct PorFazer {
     valor: i64,
     paciente_id: Option<Uuid>,
     paciente: Option<String>,
-    /// Quem paga, pelo cadastro: o paciente, ou o responsável quando ele é menor.
+    /// Quem paga, pelo cadastro: o paciente, o responsável quando ele é menor, ou o tutor do animal.
     pagador: Option<String>,
     falta_cpf: bool,
 }
@@ -166,9 +166,10 @@ pub async fn por_fazer(
                and not exists (select 1 from nota_lancamentos n where n.lancamento_id = l.id and n.vale) \
              group by 1) \
          select l.id, l.dia, l.descricao, l.valor, l.paciente_id, coalesce(p.nome_social, p.nome) as paciente, \
-             case when m.sim then f.responsavel_nome else p.nome end as pagador, \
-             case when m.sim then f.responsavel_cpf else p.cpf end is null as falta_cpf \
+             case when t.id is not null then t.nome when m.sim then f.responsavel_nome else p.nome end as pagador, \
+             case when t.id is not null then t.cpf when m.sim then f.responsavel_cpf else p.cpf end is null as falta_cpf \
          from l left join pacientes p on p.id = l.paciente_id left join pacientes_ficha f on f.paciente_id = p.id \
+         left join animais a on a.paciente_id = p.id left join tutores t on t.id = a.tutor_id \
          cross join lateral (select coalesce(p.nascimento > (now() at time zone $3)::date - interval '18 years', false) \
                                     and f.responsavel_nome is not null as sim) m \
          where l.valor > 0 order by l.dia desc, l.id desc limit 500",

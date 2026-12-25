@@ -128,7 +128,7 @@ pub const MODULOS: &[Modulo] = &[
     m("atende", "ia_escrita", "Organizar as anotações", "Suas notas soltas viram o rascunho da evolução. Cada linha mostra de onde veio, e você escolhe o que entra.", Desligado, None),
     m("atende", "consulta_falada", "Ouvir a consulta", "Com o sim do paciente, a conversa vira rascunho. O som não é guardado.", Desligado, Some("ia_escrita")),
     m("atende", "ditado", "Ditar a evolução", "Você fala e o texto entra na folha. Quem ouve é o serviço de voz do navegador, e o som não fica na Silvea.", Ligado, None),
-    m("atende", "alergia_interacao", "Alergia e interação na receita", "Avisa antes de assinar, nunca decide sozinho.", Ligado, None).de(RECEITA),
+    m("atende", "alergia_interacao", "Alergia e remédio repetido na receita", "Avisa antes de assinar, nunca decide sozinho.", Ligado, None).de(RECEITA),
     m("atende", "modelos_especialidade", "Modelos por especialidade", "Cada área com sua ficha, sem campos que ninguém usa.", Ligado, None),
     m("atende", "campos_proprios", "Campos da sua clínica", "Crie perguntas novas no prontuário sem pedir a ninguém.", Desligado, None),
     m("atende", "exames_no_tempo", "Exames no tempo", "Cada resultado vira uma linha que mostra a direção.", Fixo, None),
@@ -289,11 +289,11 @@ pub fn fora(
     alcance: Option<&Alcance>,
     excecao: Option<&Excecao>,
 ) -> Option<Fora> {
-    if matches!(m.padrao, Fixo | EmBreve) {
-        return None;
-    }
     if !m.serve(areas) {
         return Some(Fora::Area);
+    }
+    if matches!(m.padrao, Fixo | EmBreve) {
+        return None;
     }
     if alcance.is_some_and(|a| a.alcance == "nenhuma") {
         return Some(Fora::Parado);
@@ -387,9 +387,20 @@ pub fn funciona(ajustes: &Ajustes, m: &Modulo) -> bool {
     estado(ajustes, m) != "desligado" && m.depende.and_then(acha).is_none_or(|d| funciona(ajustes, d))
 }
 
+/// `area` é a da sessão: quem atende em clínica de duas profissões não usa o módulo da outra.
 #[must_use]
-pub fn ligado(ajustes: &Ajustes, id: &str, clinica: Uuid, usuario: Uuid, cargo: Cargo) -> bool {
+pub fn ligado(
+    ajustes: &Ajustes,
+    id: &str,
+    clinica: Uuid,
+    usuario: Uuid,
+    cargo: Cargo,
+    area: Option<&str>,
+) -> bool {
     let Some(m) = acha(id) else { return false };
+    if area.is_some_and(|a| !m.areas.is_empty() && !m.areas.contains(&a)) {
+        return false;
+    }
     let proprio = match (m.padrao, ajustes.get(id)) {
         (Fixo, _) => true,
         (EmBreve, _) => false,
@@ -403,7 +414,7 @@ pub fn ligado(ajustes: &Ajustes, id: &str, clinica: Uuid, usuario: Uuid, cargo: 
                         && dentro(clinica, id, usuario, a.porcentagem)))
         }
     };
-    proprio && m.depende.is_none_or(|d| ligado(ajustes, d, clinica, usuario, cargo))
+    proprio && m.depende.is_none_or(|d| ligado(ajustes, d, clinica, usuario, cargo, area))
 }
 
 impl App {
@@ -450,12 +461,12 @@ mod testes {
     fn infusao_nasce_desligada_e_liga_por_cargo() {
         let (c, u) = (Uuid::now_v7(), Uuid::now_v7());
         let mut a = Ajustes::new();
-        assert!(!ligado(&a, "infusao", c, u, Cargo::Enfermagem));
+        assert!(!ligado(&a, "infusao", c, u, Cargo::Enfermagem, None));
         a.insert("infusao".into(), ajuste("ligado", &["Enfermagem"], vec![], 100));
-        assert!(ligado(&a, "infusao", c, u, Cargo::Enfermagem));
-        assert!(!ligado(&a, "infusao", c, u, Cargo::Recepcao));
+        assert!(ligado(&a, "infusao", c, u, Cargo::Enfermagem, None));
+        assert!(!ligado(&a, "infusao", c, u, Cargo::Recepcao, None));
         a.insert("infusao".into(), ajuste("teste", &["Enfermagem"], vec![u], 0));
-        assert!(ligado(&a, "infusao", c, u, Cargo::Recepcao), "pessoa escolhida entra mesmo com 0%");
+        assert!(ligado(&a, "infusao", c, u, Cargo::Recepcao, None), "pessoa escolhida entra mesmo com 0%");
     }
 
     #[test]
@@ -473,8 +484,8 @@ mod testes {
         let mut a = Ajustes::new();
         a.insert("parecer".into(), ajuste("ligado", &[], vec![], 100));
         a.insert("agenda".into(), ajuste("desligado", &[], vec![], 100));
-        assert!(!ligado(&a, "parecer", c, u, Cargo::Gerencia));
-        assert!(ligado(&a, "agenda", c, u, Cargo::Gerencia));
+        assert!(!ligado(&a, "parecer", c, u, Cargo::Gerencia, None));
+        assert!(ligado(&a, "agenda", c, u, Cargo::Gerencia, None));
     }
 
     fn alcance(modulo: &str, alcance: &str, porcentagem: i16) -> Alcance {
@@ -488,7 +499,7 @@ mod testes {
     fn parar_vence_tudo_e_a_excecao_vence_o_plano() {
         let (c, u) = (Uuid::now_v7(), Uuid::now_v7());
         let plano = ["estoque".to_owned(), "infusao".to_owned(), "agenda".to_owned()];
-        let liga = |a: &Ajustes, m: &str| ligado(a, m, c, u, Cargo::Gerencia);
+        let liga = |a: &Ajustes, m: &str| ligado(a, m, c, u, Cargo::Gerencia, None);
         let a = junta(Ajustes::new(), c, &[], &plano, &[], &[]);
         assert!(!liga(&a, "estoque") && liga(&a, "agenda"), "a base não sai com o plano");
         let a = junta(
@@ -525,7 +536,7 @@ mod testes {
                 &[],
                 &[excecao(m, "ligado")],
             );
-            (ligado(&a, m, c, u, Cargo::Gerencia), a[m].fora)
+            (ligado(&a, m, c, u, Cargo::Gerencia, None), a[m].fora)
         };
         for (area, m) in
             [("odonto", "veterinaria"), ("nutricao", "mapa_aplicacao"), ("veterinaria", "arcada_3d")]

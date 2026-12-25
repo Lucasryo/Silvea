@@ -161,6 +161,45 @@ async fn recordatorio_de_ponta_a_ponta(dono: PgPool) {
     assert_eq!(b.pede(0, P, "GET", &um, None).await.1["pode_mudar"], false);
 }
 
+/// O que foi medido num atendimento que depois ganhou a marca de escrito na ficha errada.
+async fn enganado(b: &Banca, paciente: Uuid, ficha: &str, valores: Value, contas: Value) {
+    let (c, a) = (&b.casas[0], Uuid::now_v7());
+    let quem = c.pessoas[&P].id;
+    sqlx::query(
+        "insert into atendimentos (clinica_id, id, paciente_id, profissional_id, texto) values ($1, $2, $3, $4, 'Texto')",
+    )
+    .bind(c.id)
+    .bind(a)
+    .bind(paciente)
+    .bind(c.profissional)
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    sqlx::query(
+        "insert into avaliacoes (clinica_id, id, paciente_id, ficha, quando, valores, contas, feita_por, atendimento_id) \
+         values ($1, gen_random_uuid(), $2, $3, now(), $4, $5, $6, $7)",
+    )
+    .bind(c.id)
+    .bind(paciente)
+    .bind(ficha)
+    .bind(valores)
+    .bind(contas)
+    .bind(quem)
+    .bind(a)
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    sqlx::query(
+        "update atendimentos set situacao = 'encerrado', encerrado_em = now(), encerrado_por = $2, resumo_hash = '\\x00', \
+             enganado_em = now(), enganado_por = $2, enganado_motivo = 'Era de outra pessoa' where id = $1",
+    )
+    .bind(a)
+    .bind(quem)
+    .execute(&b.dono)
+    .await
+    .unwrap();
+}
+
 async fn grupo(b: &Banca) -> String {
     let (st, g) = b.pede(0, P, "POST", "/grupos", Some(json!({ "nome": "Box de Mentira" }))).await;
     assert_eq!(st, S::CREATED, "{g}");
@@ -199,6 +238,8 @@ async fn grupo_e_quem_esta_nele(dono: PgPool) {
     .execute(&b.dono)
     .await
     .unwrap();
+    // A medida que foi parar na ficha dela por engano não vira o peso nem a meta dela.
+    enganado(&b, rute, "antropometria", json!({ "peso": 98.0 }), json!({ "gasto_dia": 3100 })).await;
     b.vai_e_volta(P, "POST", &gente, json!({ "ids": [n, rute] })).await;
     let (st, com) = b.pede(0, P, "POST", &gente, Some(json!({ "ids": [n, rute, n] }))).await;
     assert_eq!((st, com["pessoas"].as_array().unwrap().len()), (S::OK, 2), "{com}");

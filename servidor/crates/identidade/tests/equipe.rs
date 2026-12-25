@@ -156,6 +156,38 @@ async fn quem_so_cuida_da_equipe_nao_vira_gerente_nem_tira_a_gerente(dono: PgPoo
     );
 }
 
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn so_a_gerencia_da_o_que_a_propria_pessoa_nao_tem(dono: PgPool) {
+    let b = banca(dono).await;
+    sqlx::query("update usuarios set permissoes_mais = 1 << 25 where cargo = 'Recepcao'")
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    let r = Cargo::Recepcao;
+    let nova = |cargo: &str| json!({ "nome": "Bia Moura", "email": format!("nova-{cargo}@lumiar.exemplo"), "cargo": cargo, "senha": "uma frase boa" });
+    for cargo in ["Profissional", "Enfermagem", "Financeiro"] {
+        assert_eq!(b.pede(0, r, "POST", "/equipe", Some(nova(cargo))).await.0, S::FORBIDDEN, "{cargo}");
+        assert_eq!(b.pede(0, Cargo::Gerencia, "POST", "/equipe", Some(nova(cargo))).await.0, S::CREATED);
+    }
+    let (st, dela) = b.pede(0, r, "POST", "/equipe", Some(nova("Recepcao"))).await;
+    assert_eq!(st, S::CREATED, "{dela}");
+    let rota = format!("/equipe/{}", dela["id"].as_str().unwrap());
+    for c in [
+        json!({ "versao": 1, "mais": ["VerProntuario"] }),
+        json!({ "versao": 1, "mais": ["VerIndicadores", "VerFinanceiro"] }),
+        json!({ "versao": 1, "cargo": "Profissional" }),
+    ] {
+        assert_eq!(b.pede(0, r, "PATCH", &rota, Some(c)).await.0, S::FORBIDDEN);
+    }
+    // Tirar ela pode, e devolver o que ela mesma tem também.
+    let c = json!({ "versao": 1, "menos": ["GerenciarCampanhas"] });
+    assert_eq!(b.pede(0, r, "PATCH", &rota, Some(c)).await.0, S::OK);
+    let c = json!({ "versao": 2, "menos": [] });
+    assert_eq!(b.pede(0, r, "PATCH", &rota, Some(c)).await.0, S::OK);
+    let c = json!({ "versao": 3, "mais": ["VerProntuario"] });
+    assert_eq!(b.pede(0, Cargo::Gerencia, "PATCH", &rota, Some(c)).await.0, S::OK);
+}
+
 /// Duas gerentes se tiram no mesmo instante. Uma ganha, a outra descobre que já não pode.
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn a_clinica_nunca_fica_sem_gerencia(dono: PgPool) {

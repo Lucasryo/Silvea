@@ -19,7 +19,8 @@ papel.workspace = true
 planilha.workspace = true
 quick-xml.workspace = true
 serde.workspace = true
-serde_json.workspace = true
+# `raw_value` lê uma lista enorme de JSON um registro por vez.
+serde_json = { workspace = true, features = ["raw_value"] }
 sha2.workspace = true
 sqlx.workspace = true
 time.workspace = true
@@ -31,4 +32,5 @@ zip.workspace = true
 
 [dev-dependencies]
 apoio.workspace = true
+areas.workspace = true
 tower.workspace = true

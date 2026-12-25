@@ -130,10 +130,11 @@ pub fn errado() -> Erro {
     Erro::invalido("codigo_errado", "O código não confere. Espere aparecer o próximo e tente de novo.")
 }
 
-/// Quantos erros seguidos prendem, e por quanto tempo da primeira vez.
+/// Quantos erros seguidos prendem, e por quantos segundos de cada vez que prende sem um acerto no meio: 5 minutos,
+/// depois 20, 80 e 320, e daí em diante a última. O PIN usa os mesmos números.
 const ERROS: i16 = 5;
-const PRESA_SEG: i64 = 300;
 const TRANCAS: i16 = 3;
+pub const PRESAS: [i64; 4] = [300, 1_200, 4_800, 19_200];
 
 /// O que está guardado de uma pessoa, lido com a linha presa: cada tentativa espera a anterior ser contada.
 #[derive(sqlx::FromRow)]
@@ -157,15 +158,15 @@ impl Guardado {
         }
     }
 
-    /// Os números depois de mais um erro: erros, trancas e, se prendeu, por quantos segundos. São 5 minutos, depois
-    /// 20, 80 e 320: com seis algarismos e três passos valendo, tentar tudo levaria anos.
+    /// Os números depois de mais um erro: erros, trancas e, se prendeu, por quantos segundos. Com seis algarismos e
+    /// três passos valendo, tentar tudo levaria anos.
     #[must_use]
     pub fn errou(&self) -> (i16, i16, Option<i64>) {
         if self.erros + 1 < ERROS {
             return (self.erros + 1, self.trancas, None);
         }
-        let t = self.trancas.clamp(0, TRANCAS);
-        (0, (t + 1).min(TRANCAS), Some(PRESA_SEG << (2 * t)))
+        let t = usize::try_from(self.trancas).unwrap_or(0).min(PRESAS.len() - 1);
+        (0, (self.trancas + 1).min(TRANCAS), Some(PRESAS[t]))
     }
 }
 

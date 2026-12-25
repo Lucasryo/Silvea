@@ -368,6 +368,8 @@ async fn a_troca_respeita_o_teto_e_a_chegada(dono: PgPool) {
         .execute(&p.b.dono)
         .await
         .unwrap();
+    // Com estatística, como em todo banco de verdade, a ordem em que o banco mexe nas duas linhas é outra.
+    sqlx::raw_sql("vacuum analyze compromissos").execute(&p.b.dono).await.unwrap();
     let normal = p.marcado(&dia(2, 14)).await;
     let (st, encaixe) = p.marca(com(p.pedido(&dia(2, 16)), json!({ "encaixe": true }))).await;
     assert_eq!(st, StatusCode::CREATED, "{encaixe}");
@@ -382,6 +384,16 @@ async fn a_troca_respeita_o_teto_e_a_chegada(dono: PgPool) {
         assert_eq!(st, StatusCode::OK, "{r}");
         assert_eq!(r["itens"].as_array().unwrap().iter().filter(|c| c["encaixe"] == true).count(), 1, "{r}");
     }
+
+    // Um encaixe pelo outro, de dois dias já no teto: cada dia continua com um.
+    let (st, outro) = p.marca(com(p.pedido(&dia(3, 16)), json!({ "encaixe": true }))).await;
+    assert_eq!(st, StatusCode::CREATED, "{outro}");
+    let troca = json!({ "a": { "id": encaixe["id"], "versao": 3 }, "b": { "id": outro["id"], "versao": 1 } });
+    let (st, r) = p.b.pede(0, Cargo::Recepcao, "POST", "/agenda/trocar", Some(troca)).await;
+    assert_eq!(st, StatusCode::OK, "{r}");
+    // E o teto segue valendo para quem chega depois.
+    let r = p.marca(com(p.pedido(&dia(3, 18)), json!({ "encaixe": true }))).await;
+    assert_eq!(codigo(&r), "teto_de_encaixe");
 
     // Chegou hoje e trocou com alguém de outro dia: não fica esperando na recepção do dia novo.
     let (st, chegou) = p.anda(&normal, Cargo::Recepcao, json!({ "versao": 3, "para": "chegou" })).await;

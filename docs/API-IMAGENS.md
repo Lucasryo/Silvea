@@ -15,7 +15,7 @@ O programa que fica no computador da clínica. Fora `parear`, todo pedido leva `
 
 | Rota | Corpo e resposta |
 |---|---|
-| `POST /ponte/parear` | `{codigo, maquina, versao}`, sem sessão. 201 `{chave, clinica: {nome}, ponte_id}`. 422 `codigo_invalido`, 429. |
+| `POST /ponte/parear` | `{codigo, maquina, versao}`, sem sessão. 201 `{chave, clinica: {nome}, ponte_id}`. 422 `codigo_invalido`, 429 por rede: quem erra em outro lugar não gasta as tentativas da clínica. |
 | `POST /ponte/batida` | A cada 30 s: `{versao, maquina, fila, mais_velha_em, escuta: {ae, porta, ip}, aparelhos: [{ae, ip, visto_em, recebidos, erro}], pacs: [{id, certo, erro}]}`. Volta `{agora, config: {ae, porta, aparelhos: [{id, ae, ip, nome, modalidade, aceito}], pacs: [{id, nome, ae, endereco, porta}], pastas: [{id, caminho, modalidade}], guarda_dias}, lista_versao, pedidos: [{id, tipo, alvo_id}]}`. `tipo` é `testar_aparelho` ou `testar_pacs`. Aparelho que ninguém conhece entra esperando o sim da clínica. |
 | `POST /ponte/pedidos/{id}` | `{certo, texto}`. 204. Só a primeira resposta vale. |
 | `GET /ponte/lista?dia=AAAA-MM-DD` | A lista de trabalho: `{versao, itens: [{acesso, estudo_uid, pedido_id, paciente: {codigo, nome, nascimento, sexo}, comeca_em, modalidade, descricao, profissional}]}`. A indicação não vai: é do prontuário. |

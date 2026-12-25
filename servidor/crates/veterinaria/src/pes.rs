@@ -39,10 +39,13 @@ pub async fn lista(
 ) -> Resposta<Json<Value>> {
     let mut tx = entra(&app, &s, VerProntuario, MODULO).await?;
     leu(&mut tx, &s, paciente).await?;
+    // O que foi escrito no prontuário errado sai do desenho, como o atendimento.
     let itens: Vec<Value> = sqlx::query_scalar(concat!(
         "select ",
         achado!(),
-        " from pes_achados a where a.paciente_id = $1 order by a.situacao, a.criada_em desc, a.id desc limit 500"
+        " from pes_achados a where a.paciente_id = $1 \
+             and not exists (select from atendimentos t where t.clinica_id = a.clinica_id and t.id = a.atendimento_id and t.enganado_em is not null) \
+         order by a.situacao, a.criada_em desc, a.id desc limit 500"
     ))
     .bind(paciente)
     .fetch_all(&mut *tx)

@@ -75,6 +75,7 @@ pub async fn le(State(app): State<App>, Quem(s): Quem, Caminho(id): Caminho<Uuid
     };
     let h = sala::horario(&mut tx, compromisso).await?.ok_or(Erro::NaoEncontrado)?;
     let salas = sala::todas(&mut tx, compromisso).await?;
+    sqlx::query("select anota_leitura($1, $2)").bind(s.usuario).bind(a.paciente_id).execute(&mut *tx).await?;
     tx.commit().await?;
     let mut v = h.json();
     // O que já aconteceu é do prontuário, e continua legível com o módulo desligado.

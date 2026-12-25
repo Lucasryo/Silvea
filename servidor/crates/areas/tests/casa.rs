@@ -371,7 +371,7 @@ async fn tudo_volta_atras(dono: PgPool) {
     let p = b.casas[0].paciente;
     let casa = json!({ "nome": "Em casa", "itens": [{ "tipo": "fazer", "nome": "Andar" }] });
     let volta = async |metodo: &str, rota: &str, corpo: Value| {
-        let (_, previa) = b.vai_e_volta(Profissional, metodo, rota, corpo).await;
+        let (_, previa) = vai_e_volta(&b, metodo, rota, corpo).await;
         assert!(!previa["volta"].to_string().contains('_'), "{previa}");
     };
     volta("POST", &format!("/pacientes/{p}/para-casa"), casa.clone()).await;

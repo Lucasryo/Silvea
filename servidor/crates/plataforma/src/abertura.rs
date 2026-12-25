@@ -4,8 +4,6 @@
 //! O que se diz para fora: se o convite serve, sem dizer por que não serve, e se um endereço está livre, que qualquer
 //! um descobre abrindo o endereço. E-mail não se confere: ele vive dentro de cada clínica.
 
-use std::net::IpAddr;
-
 use axum::{
     Json,
     extract::{FromRequestParts, State},
@@ -17,7 +15,7 @@ use nucleo::{
     banco::Tx,
     erro::Corpo,
     eventos::publica,
-    novo_id, senha,
+    limites, novo_id, senha,
     sessao::{exige_marca, novo_token, resume},
 };
 use serde::Deserialize;
@@ -55,16 +53,9 @@ impl FromRequestParts<Casa> for DeFora {
     }
 }
 
-/// A rede de quem pede. Em IPv6 uma casa inteira tem o mesmo começo, então conta o começo. Sem saber de onde veio,
-/// todos dividem uma conta só: melhor apertado do que sem limite.
+/// Sem saber de onde veio, todos dividem a mesma conta.
 fn rede(h: &HeaderMap) -> String {
-    match origem(h).and_then(|o| o.parse::<IpAddr>().ok()) {
-        Some(IpAddr::V4(a)) => a.to_string(),
-        Some(IpAddr::V6(a)) => {
-            a.to_ipv4_mapped().map_or_else(|| format!("{:x?}", &a.segments()[..4]), |v4| v4.to_string())
-        }
-        None => "sem rede".into(),
-    }
+    limites::rede(h).unwrap_or_else(|| "sem rede".into())
 }
 
 /// Conta mais uma e recusa quando passou. A conta fecha antes do resto: erro lá na frente não devolve a vez.

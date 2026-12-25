@@ -917,6 +917,12 @@ pub const FICHAS: &[Ficha] = &[
     PELE,
 ];
 
+/// As fichas que esta área usa. Sem área, todas.
+#[must_use]
+pub fn da_area(area: Option<&str>) -> Vec<&'static Ficha> {
+    FICHAS.iter().filter(|f| area.is_none_or(|a| f.areas.contains(&a))).collect()
+}
+
 pub fn acha(id: &str) -> Resposta<&'static Ficha> {
     FICHAS
         .iter()

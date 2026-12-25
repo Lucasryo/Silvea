@@ -105,7 +105,7 @@ select clinica_atual(), md5('lumiar/receita/' || h.id)::uuid, h.pac, md5('lumiar
 from historia h
 join (values ('marina', 0, 'Losartana 50 mg', 1, false, null, '1 comprimido de manhã, uso contínuo', 30),
              ('marina', 1, 'Dipirona 500 mg', 4, true, 3, '1 comprimido de 6 em 6 horas se tiver dor, por 3 dias', 12),
-             ('marina', 2, 'Vitamina D 1.000 UI', 1, false, 60, '1 cápsula no almoço por 60 dias', 60),
+             ('marina', 2, 'Vitamina D 1.000 UI', 1, false, 60, '1 comprimido no almoço por 60 dias', 60),
              ('marina', 3, 'Omeprazol 20 mg', 1, false, 28, '1 cápsula em jejum por 28 dias', 28),
              ('davi', 0, 'Ibuprofeno 400 mg', 3, false, 5, '1 comprimido de 8 em 8 horas por 5 dias', 15),
              ('davi', 1, 'Paracetamol 500 mg', 4, true, 5, '1 comprimido de 6 em 6 horas se tiver dor, por 5 dias', 20)) x(p, n, med, vezes, precisa, dias, como, qtd)

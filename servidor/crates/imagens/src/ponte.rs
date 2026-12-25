@@ -24,7 +24,7 @@ use uuid::Uuid;
 use crate::comum::{Dia, Hora, corta, ligado, recusa};
 
 pub const PREFIXO: &str = "slp_";
-/// Tentativas de código por minuto em cada clínica. São oito letras de vinte: ninguém acerta no chute.
+/// Códigos errados por minuto, de cada rede em cada clínica. São oito letras de vinte: ninguém acerta no chute.
 const TENTATIVAS: u16 = 10;
 const POR_MINUTO: u16 = 600;
 /// Aparelho desconhecido que bate na porta aparece na tela. Mais do que isto esperando é alguém varrendo a rede.
@@ -102,19 +102,13 @@ pub struct Parear {
 pub async fn pareia(
     State(app): State<App>,
     DoEndereco(clinica): DoEndereco,
+    h: HeaderMap,
     Corpo(p): Corpo<Parear>,
 ) -> Resposta<(StatusCode, Json<Value>)> {
     if !ligado(&app, clinica.id).await? {
         return Err(Erro::ModuloDesligado);
     }
-    if !app.freios.passa(Uuid::from_u128(clinica.id.as_u128() ^ 0x51), minuto(), TENTATIVAS) {
-        return Err(recusa(
-            429,
-            "muitas_tentativas",
-            "Muitas tentativas. Espere um minuto.",
-            Some(falta_do_minuto()),
-        ));
-    }
+    let vez = app.de_fora(clinica.id, "parear", &h, TENTATIVAS)?;
     let codigo: String = p
         .codigo
         .chars()
@@ -139,6 +133,7 @@ pub async fn pareia(
             "Este código não vale. Ele dura dez minutos e serve uma vez: gere outro na Silvea.",
         ));
     };
+    vez.acertou();
     sqlx::query(
         "with p as (insert into pontes (clinica_id, id, maquina, programa, resumo, pareada_por, vista_em) \
              values ($1, $2, $3, $4, $5, $6, now()) returning id) \

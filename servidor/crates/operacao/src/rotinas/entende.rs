@@ -189,7 +189,7 @@ fn le_hora(l: &[Palavra], i: usize) -> Option<(i16, Range<usize>)> {
         fim += 2;
     }
     let ini = if i > 0 && matches!(l[i - 1].t.as_str(), "as" | "pelas") { i - 1 } else { i };
-    ((0..24).contains(&h) && (0..60).contains(&m)).then_some((h * 60 + m, ini..fim))
+    ((0..24).contains(&h) && (0..60).contains(&m)).then(|| (h * 60 + m, ini..fim))
 }
 
 /// `3 horas antes`, `dois dias depois`, `depois de uma semana`, `em 3 dias`, `véspera`, `no dia seguinte`.
@@ -657,6 +657,8 @@ mod testes {
             "- : -",
             "999999999999 dias",
             "às 99h",
+            "quem faltou às 900h",
+            "quem faltou às 9000:00",
             "3",
             "de de de",
             "12:",

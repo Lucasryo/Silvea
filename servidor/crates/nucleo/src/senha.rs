@@ -16,7 +16,7 @@ use argon2::{
 };
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
-use crate::{App, Erro, Resposta, Sessao};
+use crate::{App, Erro, Resposta, Sessao, erro::espera_de_gente, fator::PRESAS};
 
 /// Mínimo recomendado pela OWASP para Argon2id: 19 MiB, 2 voltas, 1 linha.
 fn argon() -> Resposta<Argon2<'static>> {
@@ -208,7 +208,8 @@ impl App {
     }
 
     /// Confere o PIN de quem está na tela, antes do que não tem volta. Chame fora de transação aberta.
-    /// Cinco erros seguidos prendem o PIN por cinco minutos.
+    /// Cinco erros seguidos prendem o PIN por cinco minutos. Prendeu de novo sem um acerto no meio, a espera cresce como
+    /// a do segundo fator. Trocar o PIN, com a própria senha, também solta.
     ///
     /// # Errors
     /// `sem_pin`, `pin_errado` ou `MuitasTentativas`.
@@ -216,16 +217,21 @@ impl App {
         // A tentativa é contada antes da conta. Se fosse depois, cem PINs mandados juntos passariam todos
         // pela trava antes de o primeiro erro ser anotado.
         let mut tx = self.tx(s).await?;
-        let guardado: Option<Option<String>> = sqlx::query_scalar(
+        // `pin_erros` guarda os erros desde o último acerto: a cada cinco, prende. Depois da quarta vez ele dá a volta na
+        // última faixa, para não crescer sem fim.
+        let guardado: Option<(Option<String>, Option<i64>)> = sqlx::query_as(
             "update usuarios set \
-               pin_preso_ate = case when pin_erros >= 4 then now() + interval '5 minutes' end, \
-               pin_erros = case when pin_erros >= 4 then 0 else pin_erros + 1 end \
-             where id = $1 and (pin_preso_ate is null or pin_preso_ate <= now()) returning pin_hash",
+               pin_preso_ate = case when pin_erros % 5 = 4 \
+                 then now() + make_interval(secs => ($2::bigint[])[least(pin_erros / 5, 3) + 1]) end, \
+               pin_erros = case when pin_erros >= 20 then 16 else pin_erros + 1 end \
+             where id = $1 and (pin_preso_ate is null or pin_preso_ate <= now()) \
+             returning pin_hash, extract(epoch from pin_preso_ate - now())::bigint",
         )
         .bind(s.usuario)
+        .bind(PRESAS)
         .fetch_optional(&mut *tx)
         .await?;
-        let Some(guardado) = guardado else {
+        let Some((guardado, prendeu)) = guardado else {
             let segundos: i64 = sqlx::query_scalar(
                 "select greatest(1, ceil(extract(epoch from pin_preso_ate - now())))::bigint \
                  from usuarios where id = $1",
@@ -242,7 +248,16 @@ impl App {
         let guardado = guardado.ok_or_else(|| Erro::invalido("sem_pin", "Crie seu PIN antes de assinar."))?;
         tx.commit().await?;
         if pin.len() > 6 || !self.confere_dentro(pin.to_owned(), guardado).await? {
-            return Err(Erro::invalido("pin_errado", "O PIN não confere."));
+            return Err(Erro::invalido(
+                "pin_errado",
+                prendeu.map_or_else(
+                    || "O PIN não confere.".to_owned(),
+                    |s| {
+                        let espera = espera_de_gente(s);
+                        format!("O PIN não confere. Foram cinco erros: espere {espera}, ou troque o PIN na sua conta, com a sua senha.")
+                    },
+                ),
+            ));
         }
         let mut tx = self.tx(s).await?;
         sqlx::query("update usuarios set pin_erros = 0, pin_preso_ate = null where id = $1")

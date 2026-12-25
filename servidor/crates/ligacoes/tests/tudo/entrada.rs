@@ -372,3 +372,40 @@ async fn pedido_torto_ou_grande_demais_nao_vira_codigo(dono: PgPool) {
     q.diz(&json!({}));
     assert_eq!(m.mostra(&p).await.1["programa"]["so_aqui"], true);
 }
+
+/// O erro de uma rede não gasta a vez de outra, e passe que vale não gasta a de ninguém.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn cada_rede_tem_a_sua_conta_de_passes(dono: PgPool) {
+    let m = Mesa::nova(dono).await;
+    let q = Programa::novo().await;
+    let pede = async |rede: &str, rota: &str, corpo: String| {
+        let cabeca = [("x-real-ip", rede), ("content-type", "application/x-www-form-urlencoded")];
+        let (st, _, b) = m.cru("lumiar", "POST", rota, corpo.into_bytes(), &cabeca).await;
+        (st, serde_json::from_slice::<Value>(&b).unwrap_or(Value::Null))
+    };
+    let codigo = m.codigo(&q).await;
+    let (st, mut v) = m.troca(&q, &codigo, &[]).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    // O minuto pode virar no meio, então cada volta tem mais que o dobro do que cabe.
+    for (rota, corpo) in [
+        ("/oauth/passe", "grant_type=refresh_token&refresh_token=slr_nada"),
+        ("/oauth/sair", "token=slr_nada"),
+    ] {
+        let rede = if rota.ends_with("passe") { "203.0.113.7" } else { "203.0.113.8" };
+        let mut ultimo = StatusCode::OK;
+        for _ in 0..65 {
+            ultimo = pede(rede, rota, corpo.into()).await.0;
+        }
+        assert_eq!(ultimo, StatusCode::TOO_MANY_REQUESTS, "{rota}");
+    }
+    for _ in 0..35 {
+        let corpo = format!(
+            "grant_type=refresh_token&refresh_token={}&client_id={}",
+            v["refresh_token"].as_str().unwrap(),
+            q.id.replace(':', "%3A").replace('/', "%2F")
+        );
+        let (st, novo) = pede("198.51.100.4", "/oauth/passe", corpo).await;
+        assert_eq!(st, StatusCode::OK, "{novo}");
+        v = novo;
+    }
+}

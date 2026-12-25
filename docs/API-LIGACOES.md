@@ -73,7 +73,7 @@ Na ferramenta que muda, a IA pode mandar `por_que`. Recebe `{pedido, ferramenta,
 409 `ja_decidido` e `pedido_vencido`. Evento ao vivo: `pedido_ia`.
 
 ### Entrada por consentimento (OAuth 2.1)
-Para programa que não aceita chave colada. `GET /.well-known/oauth-protected-resource/mcp` (RFC 9728) e `GET /.well-known/oauth-authorization-server` (RFC 8414) dizem onde; o 401 de `/mcp` aponta para o primeiro. A tela é `/ligar-ia`, `POST /oauth/passe` troca o código e renova, `POST /oauth/sair` desliga (RFC 7009).
+Para programa que não aceita chave colada. `GET /.well-known/oauth-protected-resource/mcp` (RFC 9728) e `GET /.well-known/oauth-authorization-server` (RFC 8414) dizem onde; o 401 de `/mcp` aponta para o primeiro. A tela é `/ligar-ia`, `POST /oauth/passe` troca o código e renova, `POST /oauth/sair` desliga (RFC 7009). As duas respondem 429, com `Retry-After`, depois de 30 erros da mesma rede num minuto.
 
 - **Quem é o programa:** documento de metadados do cliente (CIMD). O `client_id` é um endereço https do próprio programa, lido só por `nucleo::saida`, sem seguir desvio, até 64 KB. O documento precisa dizer o próprio endereço e a volta. Cadastro automático (RFC 7591) não existe de propósito: a especificação atual o deixou para trás, e aceitaria qualquer nome sem prova.
 - **PKCE** só S256. **Volta** exata, menos a porta quando é o próprio computador. **Código** vale um minuto e uma vez. **`resource`** precisa ser o `/mcp` desta clínica: 400 `invalid_target`.

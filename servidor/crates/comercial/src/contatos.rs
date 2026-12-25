@@ -188,7 +188,7 @@ pub async fn parecidos(
     entra(&app, &s).await?;
     let numero = telefone(Some(t.telefone))?.ok_or(Erro::NaoEncontrado)?;
     // Com ou sem o 55 na frente, é o mesmo telefone.
-    let fim = if numero.len() > 11 { numero.trim_start_matches("55") } else { &numero };
+    let fim = if numero.len() > 11 { numero.strip_prefix("55").unwrap_or(&numero) } else { &numero };
     let mut tx = app.tx(&s).await?;
     let contatos: Vec<Contato> = sqlx::query_as(concat!(
         "select ",
@@ -300,7 +300,7 @@ pub async fn muda(
         "update contatos set nome = $3, telefone = $4, email = $5, origem_id = $6, indicado_por = $7, interesse = $8, \
                 valor = $9, chamar_em = $10, responsavel = $11, mudou_em = now(), versao = versao + 1 \
          where id = $1 and versao = $2 and apagado_em is null \
-           and ($11::uuid is null or exists (select 1 from usuarios where id = $11 and ativo))",
+           and ($11::uuid is null or $11 = responsavel or exists (select 1 from usuarios where id = $11 and ativo))",
     )
     .bind(id)
     .bind(versao)

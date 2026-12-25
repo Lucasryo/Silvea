@@ -18,6 +18,8 @@ use nucleo::{
 use serde_json::Value;
 use uuid::Uuid;
 
+use crate::equipe::alcanca;
+
 const PESSOAS: &[Permissao] = &[GerenciarUsuarios];
 const CONFIGURA: &[Permissao] = &[ConfigurarModulos];
 
@@ -158,6 +160,10 @@ fn olha<'a>(tx: &'a mut Tx, s: &'a Sessao, p: &'a Plano) -> Futuro<'a, Olhar> {
                 o.barra = Some(Barra::nova("Só a gerência muda o acesso de quem cuida da equipe.", None));
                 return Ok(o);
             }
+            if alcanca(s, Permissoes(pode(l, true).0 & !pode(l, false).0)).is_err() {
+                o.barra = Some(Barra::nova("Só a gerência devolve um acesso que você não tem.", None));
+                return Ok(o);
+            }
         }
         if p.da("modulos_clinica").next().is_some() {
             o.barra = depende(tx, s.clinica.id, p).await?;
@@ -166,8 +172,8 @@ fn olha<'a>(tx: &'a mut Tx, s: &'a Sessao, p: &'a Plano) -> Futuro<'a, Olhar> {
     })
 }
 
-/// Como a pessoa fica depois (`volta`) ou está agora.
-fn manda(l: &Linha, volta: bool) -> bool {
+/// O cargo e as permissões, como ficam depois (`volta`) ou estão agora.
+fn acesso(l: &Linha, volta: bool) -> Option<(Cargo, Permissoes)> {
     let pega = |c: &str| {
         volta
             .then(|| l.antes.get(c))
@@ -176,10 +182,15 @@ fn manda(l: &Linha, volta: bool) -> bool {
             .cloned()
             .unwrap_or(Value::Null)
     };
-    let Ok(cargo) = serde_json::from_value::<Cargo>(pega("cargo")) else { return true };
+    let cargo: Cargo = serde_json::from_value(pega("cargo")).ok()?;
     let bits = |c| pega(c).as_i64().unwrap_or_default();
-    let tem = Permissoes((cargo.padrao().0 | bits("permissoes_mais")) & !bits("permissoes_menos"));
-    cargo == Cargo::Gerencia || tem.tem(GerenciarUsuarios)
+    Some((cargo, Permissoes((cargo.padrao().0 | bits("permissoes_mais")) & !bits("permissoes_menos"))))
+}
+fn manda(l: &Linha, volta: bool) -> bool {
+    acesso(l, volta).is_none_or(|(cargo, p)| cargo == Cargo::Gerencia || p.tem(GerenciarUsuarios))
+}
+fn pode(l: &Linha, volta: bool) -> Permissoes {
+    acesso(l, volta).map_or(Permissoes(0), |a| a.1)
 }
 
 /// Ligar de volta pede que o de baixo esteja ligado, como na própria tela de módulos.

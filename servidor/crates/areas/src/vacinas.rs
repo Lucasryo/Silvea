@@ -319,6 +319,7 @@ struct Falta {
 
 /// Quem tem dose para tomar até o dia, com o recado pronto. Com `de`, os atrasados de antes dele ficam fora. Sai da
 /// lista quem já tomou outra dose da mesma vacina depois, quem morreu e o cadastro que foi juntado em outro.
+/// De gente, a vacina e a dose são prontuário: quem só chama recebe a pessoa, o telefone e o dia.
 pub async fn vencendo(
     State(app): State<App>,
     Quem(s): Quem,
@@ -352,13 +353,15 @@ pub async fn vencendo(
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
+    let clinico = s.permissoes.tem(Permissao::VerProntuario);
     let itens = itens
         .into_iter()
         .map(|f| {
+            let qual = (clinico || f.tutor_id.is_some()).then_some(&f.vacina);
             let tutor = f.tutor_id.map(|id| json!({ "id": id, "nome": f.tutor, "telefone": f.telefone }));
             let v = json!({ "id": f.id, "tutor": tutor, "paciente": { "id": f.paciente_id, "nome": f.nome }, "telefone": f.telefone,
-                "vacina": f.vacina, "dose": f.dose, "proxima_em": f.proxima_em.to_string(), "atrasada": f.proxima_em < hoje,
-                "mensagem": recado(&f, &s, hoje) });
+                "vacina": qual, "dose": qual.and(f.dose.as_ref()), "proxima_em": f.proxima_em.to_string(), "atrasada": f.proxima_em < hoje,
+                "mensagem": recado(&f, qual, &s, hoje) });
             (v, (f.proxima_em, f.id))
         })
         .collect();
@@ -366,7 +369,7 @@ pub async fn vencendo(
 }
 
 /// Fala do nome de quem toma, sem dizer "você". Do animal, o recado chama o tutor pelo primeiro nome.
-fn recado(f: &Falta, s: &Sessao, hoje: Date) -> String {
+fn recado(f: &Falta, qual: Option<&String>, s: &Sessao, hoje: Date) -> String {
     let quando = if f.proxima_em < hoje { "estava marcada para" } else { "é em" };
     let ola = f
         .tutor
@@ -374,9 +377,9 @@ fn recado(f: &Falta, s: &Sessao, hoje: Date) -> String {
         .and_then(|t| t.split_whitespace().next())
         .map(|t| format!(", {t}"))
         .unwrap_or_default();
+    let o_que = qual.map_or_else(|| "visita".into(), |v| format!("dose de {v}"));
     format!(
-        "Olá{ola}. A próxima dose de {} de {} {quando} {}. Quer marcar um horário? {}",
-        f.vacina,
+        "Olá{ola}. A próxima {o_que} de {} {quando} {}. Quer marcar um horário? {}",
         f.nome,
         br(f.proxima_em),
         s.clinica.nome

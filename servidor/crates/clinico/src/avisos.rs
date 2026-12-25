@@ -226,45 +226,85 @@ pub struct Aviso {
     pub justificativa: Option<String>,
 }
 
-const PENICILINAS: &[&str] = &[
-    "penicilina",
-    "amoxicilina",
-    "ampicilina",
-    "benzilpenicilina",
-    "fenoximetilpenicilina",
-    "oxacilina",
-    "piperacilina",
-];
+/// Remédios parentes. O catálogo também diz a família, mas só do que está nele: quem decide o parentesco é esta lista.
+struct Familia {
+    /// Como se escreve a família inteira na ficha.
+    nomes: &'static [&'static str],
+    membros: &'static [&'static str],
+    /// Quem reage a um reage aos outros, até prova em contrário.
+    certa: bool,
+}
 // Lista fechada, e não "começa com cef": cefaleia é queixa, não remédio.
-const CEFALOSPORINAS: &[&str] = &[
-    "cefalosporina",
-    "cefalexina",
-    "cefadroxila",
-    "cefazolina",
-    "cefalotina",
-    "cefoxitina",
-    "cefuroxima",
-    "cefaclor",
-    "cefixima",
-    "ceftriaxona",
-    "cefotaxima",
-    "ceftazidima",
-    "cefepima",
+#[rustfmt::skip]
+const FAMILIAS: [Familia; 7] = [
+    Familia {
+        nomes: &["penicilina"],
+        membros: &["amoxicilina", "ampicilina", "benzilpenicilina", "fenoximetilpenicilina", "oxacilina", "cloxacilina",
+            "dicloxacilina", "flucloxacilina", "meticilina", "piperacilina", "ticarcilina", "carbenicilina"],
+        certa: true,
+    },
+    Familia {
+        nomes: &["cefalosporina"],
+        membros: &["cefalexina", "cefadroxila", "cefazolina", "cefalotina", "cefoxitina", "cefuroxima", "axetilcefuroxima",
+            "cefaclor", "cefprozila", "cefixima", "cefpodoxima", "cefdinir", "cefditoreno", "ceftriaxona", "cefotaxima",
+            "ceftazidima", "cefoperazona", "cefepima", "ceftarolina", "ceftobiprol", "ceftolozana", "cefiderocol",
+            "cefovecina", "ceftiofur"],
+        certa: true,
+    },
+    Familia { nomes: &["carbapenem", "carbapenemico"], membros: &["meropenem", "imipenem", "ertapenem"], certa: true },
+    Familia {
+        nomes: &["macrolideo"],
+        membros: &["azitromicina", "claritromicina", "eritromicina", "roxitromicina", "espiramicina", "tilosina", "tulatromicina"],
+        certa: false,
+    },
+    Familia {
+        nomes: &["quinolona", "fluoroquinolona", "fluorquinolona"],
+        membros: &["ciprofloxacino", "levofloxacino", "moxifloxacino", "norfloxacino", "ofloxacino", "gatifloxacino",
+            "besifloxacino", "gemifloxacino", "delafloxacino", "enrofloxacino", "marbofloxacino", "orbifloxacino"],
+        certa: false,
+    },
+    Familia {
+        nomes: &["sulfa", "sulfonamida"],
+        membros: &["sulfametoxazol", "sulfadiazina", "sulfadoxina", "sulfacetamida", "sulfassalazina", "sulfadimetoxina"],
+        certa: true,
+    },
+    Familia {
+        nomes: &["inflamatorio", "antiinflamatorio", "aine", "salicilato"],
+        membros: &["acetilsalicilico", "aceclofenaco", "mefenamico", "celecoxibe", "etoricoxibe", "parecoxibe", "cetoprofeno",
+            "dexcetoprofeno", "loxoprofeno", "flurbiprofeno", "ibuprofeno", "dexibuprofeno", "naproxeno", "cetorolaco",
+            "diclofenaco", "etodolaco", "indometacina", "meloxicam", "piroxicam", "tenoxicam", "lornoxicam", "nimesulida",
+            "benzidamina", "fenilbutazona", "carprofeno", "firocoxibe", "robenacoxibe", "deracoxibe", "mavacoxibe",
+            "cimicoxibe", "flunixina"],
+        certa: false,
+    },
 ];
-/// Nome de rua e de marca, e o que ele leva.
+/// As três primeiras têm a mesma peça, e quem tem alergia ao grupo inteiro escreve assim.
+const BETALACTAMICOS: &[Familia] = {
+    let (b, _) = FAMILIAS.split_at(3);
+    b
+};
+/// Nome de rua e de marca, e o que ele leva. Marca de duas palavras fica com as duas.
+#[rustfmt::skip]
 const APELIDOS: &[(&str, &[&str])] = &[
-    ("aas", &["acetilsalicilico"]),
-    ("aspirina", &["acetilsalicilico"]),
-    ("novalgina", &["dipirona"]),
-    ("metamizol", &["dipirona"]),
-    ("tylenol", &["paracetamol"]),
-    ("acetaminofeno", &["paracetamol"]),
-    ("benzetacil", &["benzilpenicilina"]),
-    ("amoxil", &["amoxicilina"]),
-    ("keflex", &["cefalexina"]),
-    ("bactrim", &["sulfametoxazol", "trimetoprima", "sulfa"]),
-    ("sulfametoxazol", &["sulfa"]),
-    ("sulfadiazina", &["sulfa"]),
+    ("aas", &["acetilsalicilico"]), ("aspirina", &["acetilsalicilico"]), ("melhoral", &["acetilsalicilico", "cafeina"]),
+    ("somalgin", &["acetilsalicilico"]), ("ecasil", &["acetilsalicilico"]), ("salicilato", &["acetilsalicilico"]),
+    ("novalgina", &["dipirona"]), ("anador", &["dipirona"]), ("magnopyrol", &["dipirona"]), ("metamizol", &["dipirona"]),
+    ("neosaldina", &["dipirona", "isometepteno", "cafeina"]), ("dorflex", &["dipirona", "orfenadrina", "cafeina"]),
+    ("lisador", &["dipirona", "prometazina", "adifenina"]), ("buscopan", &["escopolamina"]),
+    ("buscopan composto", &["escopolamina", "dipirona"]),
+    ("tylenol", &["paracetamol"]), ("acetaminofeno", &["paracetamol"]),
+    ("advil", &["ibuprofeno"]), ("alivium", &["ibuprofeno"]), ("motrin", &["ibuprofeno"]),
+    ("cataflam", &["diclofenaco"]), ("voltaren", &["diclofenaco"]), ("nisulid", &["nimesulida"]),
+    ("profenid", &["cetoprofeno"]), ("toragesic", &["cetorolaco"]), ("feldene", &["piroxicam"]),
+    ("flanax", &["naproxeno"]), ("ponstan", &["mefenamico"]), ("arcoxia", &["etoricoxibe"]), ("celebra", &["celecoxibe"]),
+    ("benzetacil", &["benzilpenicilina"]), ("amoxil", &["amoxicilina"]),
+    ("clavulin", &["amoxicilina", "clavulanato"]), ("novamox", &["amoxicilina", "clavulanato"]),
+    ("clavulanico", &["clavulanato"]), ("tazocin", &["piperacilina", "tazobactam"]),
+    ("keflex", &["cefalexina"]), ("rocefin", &["ceftriaxona"]), ("zinnat", &["cefuroxima"]), ("convenia", &["cefovecina"]),
+    ("zitromax", &["azitromicina"]), ("klaricid", &["claritromicina"]), ("dalacin", &["clindamicina"]),
+    ("cipro", &["ciprofloxacino"]), ("levaquin", &["levofloxacino"]), ("tavanic", &["levofloxacino"]),
+    ("baytril", &["enrofloxacino"]),
+    ("bactrim", &["sulfametoxazol", "trimetoprima"]), ("azulfin", &["sulfassalazina"]),
 ];
 /// É nome de marca que se conhece?
 pub fn de_marca(palavra: &str) -> bool {
@@ -279,29 +319,37 @@ const COMUNS: &[&str] = &[
     "vitamina", "complexo", "composto", "anti", "com", "sem", "para", "por", "dos", "das", "uso", "oral", "dose",
     "comprimido", "capsula", "gota", "xarope", "creme", "pomada", "gel", "solucao", "suspensao", "injetavel",
     "colirio", "spray", "sache", "alergia", "alergico", "alergica", "reacao", "medicamento", "remedio", "generico",
-    "todas", "todos", "tipo", "forte", "infantil", "adulto", "mcg",
+    "todas", "todos", "tipo", "forte", "infantil", "adulto", "mcg", "trometamol", "trometamina", "extrato", "seco",
 ];
 
+fn singular(p: &str) -> &str {
+    if p.len() > 4 { p.strip_suffix('s').unwrap_or(p) } else { p }
+}
+
 /// Palavras que dizem alguma coisa, no singular e com os apelidos abertos.
-fn sentido<'a>(p: impl IntoIterator<Item = &'a String>) -> BTreeSet<String> {
+fn sentido(p: &[String]) -> BTreeSet<String> {
     let mut s = BTreeSet::new();
-    for p in p {
-        let p = if p.len() > 4 { p.strip_suffix('s').unwrap_or(p) } else { p };
-        if p.len() < 3 || p.starts_with(|c: char| c.is_ascii_digit()) || COMUNS.contains(&p) {
+    for (n, p1) in p.iter().enumerate() {
+        let duas = p.get(n + 1).map(|p2| format!("{p1} {p2}"));
+        let p1 = singular(p1);
+        for (_, leva) in APELIDOS.iter().filter(|(a, _)| *a == p1 || Some(*a) == duas.as_deref()) {
+            s.extend(leva.iter().map(ToString::to_string));
+        }
+        if p1.len() < 3 || p1.starts_with(|c: char| c.is_ascii_digit()) || COMUNS.contains(&p1) {
             continue;
         }
-        s.insert(p.to_owned());
-        for (apelido, leva) in APELIDOS {
-            if *apelido == p {
-                s.extend(leva.iter().map(ToString::to_string));
-            }
-        }
+        s.insert(p1.to_owned());
     }
     s
 }
 
-fn da_familia(s: &BTreeSet<String>, familia: &[&str]) -> bool {
-    familia.iter().any(|f| s.contains(*f))
+impl Familia {
+    fn dita(&self, s: &BTreeSet<String>) -> bool {
+        self.nomes.iter().any(|n| s.contains(*n))
+    }
+    fn tem(&self, s: &BTreeSet<String>) -> bool {
+        self.dita(s) || self.membros.iter().any(|m| s.contains(*m))
+    }
 }
 
 /// O que se sabe de um item: catálogo quando veio de lá, ou as substâncias citadas no nome escrito à mão.
@@ -328,35 +376,41 @@ fn conhece(i: &Item, c: &Catalogo) -> Remedio {
             let s = sentido(&palavras(s));
             if n == 0 {
                 principal.extend(s.iter().cloned());
+            } else if FAMILIAS.iter().any(|f| f.dita(&s)) {
+                continue;
             }
             leva.extend(s);
         }
     }
     if principal.is_empty() {
         // Fora do catálogo: a primeira palavra com sentido é o remédio.
-        principal.extend(nome.iter().map(|p| sentido([p])).find(|s| !s.is_empty()).unwrap_or_default());
+        principal.extend(
+            nome.iter().map(|p| sentido(std::slice::from_ref(p))).find(|s| !s.is_empty()).unwrap_or_default(),
+        );
     }
     let chave = i.medicamento_id.map_or_else(|| nome.join("-"), |id| id.to_string());
     Remedio { chave, principal, leva }
 }
 
 /// Alergia registrada contra um remédio.
-fn cruza(alergia: &BTreeSet<String>, r: &Remedio, c: &Catalogo) -> Option<(Certeza, &'static str)> {
-    let (ap, ac) = (da_familia(alergia, PENICILINAS), da_familia(alergia, CEFALOSPORINAS));
-    let (rp, rc) = (da_familia(&r.leva, PENICILINAS), da_familia(&r.leva, CEFALOSPORINAS));
-    if !alergia.is_disjoint(&r.leva) || (ap && rp) || (ac && rc) {
+fn cruza(alergia: &BTreeSet<String>, r: &Remedio) -> Option<(Certeza, &'static str)> {
+    let dos_dois = |f: &&Familia| f.tem(alergia) && f.tem(&r.leva);
+    let betalactamico = |s: &BTreeSet<String>| BETALACTAMICOS.iter().any(|f| f.tem(s));
+    let grupo = ["lactamico", "betalactamico"].iter().any(|n| alergia.contains(*n));
+    if !alergia.is_disjoint(&r.leva)
+        || FAMILIAS.iter().filter(dos_dois).any(|f| f.certa || f.dita(alergia))
+        || (grupo && betalactamico(&r.leva))
+    {
         return Some((Certeza::Alta, "É o mesmo remédio ou da mesma família"));
     }
-    if (ap && rc) || (ac && rp) {
+    if betalactamico(alergia) && betalactamico(&r.leva) {
         return Some((Certeza::Media, "As famílias são próximas: a reação cruzada é possível, não certa"));
     }
-    // A família que o catálogo conhece: alergia a azitromicina, receita com claritromicina.
-    let alergia: Vec<String> = alergia.iter().cloned().collect();
-    let parente = c.citados(&alergia).flat_map(|r| r.substancias.iter().skip(1)).any(|s| {
-        let s = sentido(&palavras(s));
-        !s.is_disjoint(&r.leva)
-    });
-    parente.then_some((Certeza::Media, "É da mesma família: a reação é possível, não certa"))
+    // Alergia a azitromicina, receita com claritromicina.
+    FAMILIAS
+        .iter()
+        .any(|f| dos_dois(&f))
+        .then_some((Certeza::Media, "É da mesma família: a reação é possível, não certa"))
 }
 
 /// Uso contínuo com menos que isto pela frente é renovação, não repetição.
@@ -406,7 +460,7 @@ pub fn avisos_em(
     let mut lista = Vec::new();
     for (n, (item, r)) in itens.iter().zip(&remedios).enumerate() {
         for (a, s) in &alergias {
-            if let Some((certeza, porque)) = cruza(s, r, catalogo) {
+            if let Some((certeza, porque)) = cruza(s, r) {
                 // O que o paciente informou ainda pode ser engano: aparece, e quem trava é o registro.
                 let certeza = if a.informada { Certeza::Media } else { certeza };
                 let origem = if a.informada {
@@ -539,6 +593,74 @@ mod testes {
         assert_eq!(certeza("Sulfa", mao("Bactrim F")), Some(Certeza::Alta));
         assert_eq!(certeza("ácido clavulânico", cat(4)), Some(Certeza::Alta));
         assert_eq!(certeza("Azitromicina", cat(7)), Some(Certeza::Media), "mesma família no catálogo");
+    }
+
+    /// O catálogo que vai para o banco, e não o de exemplo.
+    fn de_verdade() -> Catalogo {
+        let tsv = include_str!("../../../../banco/catalogo/medicamentos.tsv");
+        let um = |(n, l): (usize, &str)| {
+            let c: Vec<&str> = l.split('\t').collect();
+            let substancias: Vec<&str> = c[4].split('|').collect();
+            crate::catalogo::testes::remedio(n as u128, c[0], Folha::Simples, &substancias)
+        };
+        Catalogo::novo(tsv.lines().enumerate().map(um).collect())
+    }
+
+    #[test]
+    fn familia_do_catalogo_esta_na_lista() {
+        let tsv = include_str!("../../../../banco/catalogo/medicamentos.tsv");
+        for l in tsv.lines() {
+            let mut s = l.split('\t').nth(4).unwrap().split('|').map(|s| sentido(&palavras(s)));
+            let remedio = s.next().unwrap();
+            for f in s.filter_map(|s| FAMILIAS.iter().find(|f| f.dita(&s))) {
+                // A clindamicina não é macrolídeo: o catálogo diz que é, e aqui não se repete o engano.
+                assert!(
+                    f.tem(&remedio) || remedio.contains("clindamicina") || remedio.contains("paracetamol"),
+                    "{l}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn avisa_por_familia_marca_e_jeito_de_escrever() {
+        let c = de_verdade();
+        let ve = |a: &str, nome: &str| {
+            let da_lista = c.do_nome(nome).map(|r| Item { medicamento_id: Some(r.id), ..mao(nome) });
+            let l = avisos(&[alergia(a)], &[], &[da_lista.unwrap_or_else(|| mao(nome))], &c, false);
+            l.first().map(|a| a.certeza)
+        };
+        let (alta, media) = (Some(Certeza::Alta), Some(Certeza::Media));
+        for (a, nome, espera) in [
+            ("AINES", "Ibuprofeno 600 mg", alta),
+            ("AINE", "Cetoprofeno 50 mg", alta),
+            ("Antiinflamatório", "Nimesulida 100 mg", alta),
+            ("Betalactâmicos", "Amoxicilina 500 mg", alta),
+            ("beta-lactâmico", "Ceftriaxona 500 mg, injetável", alta),
+            ("Penicilina", "Dicloxacilina", alta),
+            ("Penicilina", "Clavulin BD", alta),
+            ("Penicilina", "Meropeném 1.000 mg, injetável", media),
+            ("Cefalosporinas", "Cefovecina", alta),
+            ("Ácido clavulânico", "Amoxicilina com clavulanato 875 mg + 125 mg", alta),
+            ("Dipirona", "Neosaldina", alta),
+            ("Dipirona", "Buscopan composto", alta),
+            ("Dorflex", "Dipirona 500 mg", alta),
+            ("Voltaren", "Diclofenaco 50 mg", alta),
+            ("AAS", "Ibuprofeno 600 mg", media),
+            ("Ácido acetilsalicílico", "Naproxeno 500 mg", media),
+            ("Cetorolaco", "Diclofenaco 50 mg", media),
+            ("Quinolonas", "Ofloxacino 3 mg/ml, colírio", alta),
+            ("Ciprofloxacino", "Gatifloxacino 3 mg/ml, colírio", media),
+            ("Sulfa", "Sulfassalazina 500 mg, liberação prolongada", alta),
+            ("Azitromicina", "Claritromicina 25 mg/ml, suspensão", media),
+            ("Azitromicina", "Clindamicina 300 mg", None),
+            ("Buscopan", "Dipirona 500 mg", None),
+            ("Fosfomicina trometamol", "Cetorolaco trometamina 10 mg", None),
+            ("Penicilina", "Dipirona 500 mg", None),
+            ("Dipirona", "Ibuprofeno 600 mg", None),
+        ] {
+            assert_eq!(ve(a, nome), espera, "{a} com {nome}");
+        }
     }
 
     #[test]

@@ -18,7 +18,9 @@ use time::{Date, OffsetDateTime, serde::rfc3339};
 use uuid::Uuid;
 
 use crate::{
-    comum::{Versao, anota, cursor, em_pagina, fixo, ja_foi, le_cursor, leu, texto, veio},
+    comum::{
+        Versao, anota, cursor, em_pagina, fixo, ja_foi, le_cursor, leu, outra_area, so_a_dela, texto, veio,
+    },
     contas::{self, Feitas},
     fichas::{self, Ficha, Tipo, Valores},
 };
@@ -36,9 +38,20 @@ pub struct DaArea {
 pub async fn fichas(State(app): State<App>, Quem(s): Quem, Busca(q): Busca<DaArea>) -> Resposta<Json<Value>> {
     s.exige(Permissao::VerProntuario)?;
     app.exige_modulo(&s, MODULO).await?;
-    let itens: Vec<&Ficha> =
-        fichas::FICHAS.iter().filter(|f| q.area.as_deref().is_none_or(|a| f.areas.contains(&a))).collect();
+    let mut tx = app.tx(&s).await?;
+    let area = so_a_dela(&mut tx, &s).await?;
+    tx.commit().await?;
+    let mut itens = fichas::da_area(area);
+    itens.retain(|f| q.area.as_deref().is_none_or(|a| f.areas.contains(&a)));
     Ok(Json(json!({ "itens": itens })))
+}
+
+/// A ficha de uma profissão não se lê nem se preenche por outra.
+async fn da_minha_area(tx: &mut Tx, s: &Sessao, f: &Ficha) -> Resposta<()> {
+    match so_a_dela(tx, s).await? {
+        Some(a) if !f.areas.contains(&a) => Err(outra_area()),
+        _ => Ok(()),
+    }
 }
 
 /// A avaliação `v` como a tela lê. `$1` é quem pede: só o dono recebe `pode_mudar`.
@@ -77,11 +90,14 @@ pub async fn lista(
     let ate = le_cursor(q.cursor.as_deref())?;
     let mut tx = app.tx(&s).await?;
     leu(&mut tx, &s, paciente).await?;
+    let da_area: Option<Vec<&str>> =
+        so_a_dela(&mut tx, &s).await?.map(|a| fichas::da_area(Some(a)).iter().map(|f| f.id).collect());
     // O que foi escrito no prontuário errado sai da linha, como o atendimento.
     let itens: Vec<(Value, OffsetDateTime, Uuid)> = sqlx::query_as(concat!(
         "select ",
         avaliacao!(),
         ", v.quando, v.id from avaliacoes v where v.paciente_id = $2 and ($3::text is null or v.ficha = $3) \
+             and ($6::text[] is null or v.ficha = any($6)) \
              and (v.quando, v.id) < ($4, $5) \
              and not exists (select from atendimentos a where a.clinica_id = v.clinica_id and a.id = v.atendimento_id and a.enganado_em is not null) \
          order by v.quando desc, v.id desc limit 31"
@@ -91,6 +107,7 @@ pub async fn lista(
     .bind(&q.ficha)
     .bind(ate.0)
     .bind(ate.1)
+    .bind(da_area)
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -137,6 +154,7 @@ pub async fn conta(
     app.exige_modulo(&s, MODULO).await?;
     let f = fichas::acha(&ficha)?;
     let mut tx = app.tx(&s).await?;
+    da_minha_area(&mut tx, &s, f).await?;
     let quem = do_cadastro(&mut tx, &s, e.paciente_id, OffsetDateTime::now_utc()).await?;
     tx.commit().await?;
     let (valores, fora) = fichas::aproveita(f, &e.valores);
@@ -172,6 +190,7 @@ pub async fn cria(
     let id = e.id.unwrap_or_else(novo_id);
 
     let mut tx = app.tx(&s).await?;
+    da_minha_area(&mut tx, &s, f).await?;
     let quem = do_cadastro(&mut tx, &s, paciente, quando).await?;
     let Feitas { contas, faltou } = contas::faz(f, &valores, quem);
     let nova: Option<Value> = sqlx::query_scalar(concat!(
@@ -324,6 +343,7 @@ pub async fn linhas(
     app.exige_modulo(&s, MODULO).await?;
     let f = fichas::acha(&q.ficha)?;
     let mut tx = app.tx(&s).await?;
+    da_minha_area(&mut tx, &s, f).await?;
     leu(&mut tx, &s, paciente).await?;
     // 300 de uma vez: numa ficha com grupo, cada linha tem os próprios 60 pontos.
     let mut itens: Vec<(Value, Jsonb<Valores>, Jsonb<Valores>)> = sqlx::query_as(

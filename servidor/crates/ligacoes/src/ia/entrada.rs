@@ -45,6 +45,9 @@ const HORA_S: i64 = 3600;
 const PARADO_DIAS: i32 = 30;
 /// Dois pedidos de renovar que se cruzam na rede não são roubo.
 const CRUZOU_S: i64 = 10;
+/// Passes que não valem, por minuto, de cada rede em cada clínica. Os que valem não contam: os servidores de uma IA
+/// saem todos pelo mesmo lugar.
+const ERRADOS: u16 = 30;
 const APRESENTACAO: usize = 64 * 1024;
 
 fn escopos() -> Vec<&'static str> {
@@ -367,6 +370,7 @@ pub async fn passe(
     }
     let aqui = endereco(&app, &h)?;
     let certo = format!("{aqui}{CAMINHO}");
+    let vez = app.de_fora(c.id, "passe", &h, ERRADOS)?;
     let feito = match Formulario::le(&corpo) {
         None => Err(Falha("invalid_request", "O pedido veio incompleto.")),
         Some(f) if f.tem("resource").is_some_and(|r| r != certo) => {
@@ -379,7 +383,10 @@ pub async fn passe(
         },
     };
     Ok(match feito {
-        Ok(v) => sem_guardar(StatusCode::OK, v),
+        Ok(v) => {
+            vez.acertou();
+            sem_guardar(StatusCode::OK, v)
+        }
         Err(Falha(erro, m)) => {
             sem_guardar(StatusCode::BAD_REQUEST, json!({ "error": erro, "error_description": m }))
         }
@@ -507,11 +514,17 @@ async fn da_passes(tx: &mut Tx, clinica: Uuid, chave: Uuid) -> Resposta<Option<V
 }
 
 /// O programa saiu por conta própria. A resposta é sempre a mesma, para não contar a ninguém o que existe.
-pub async fn sai(State(app): State<App>, DoEndereco(c): DoEndereco, corpo: String) -> Resposta<Response> {
+pub async fn sai(
+    State(app): State<App>,
+    DoEndereco(c): DoEndereco,
+    h: HeaderMap,
+    corpo: String,
+) -> Resposta<Response> {
     if !ligada(&app, c.id).await? {
         return Err(Erro::NaoEncontrado);
     }
     if let Some(passe) = Formulario::le(&corpo).as_ref().and_then(|f| f.tem("token")) {
+        let vez = app.de_fora(c.id, "passe", &h, ERRADOS)?;
         let mut tx = app.tx_da_clinica(c.id).await?;
         let chave: Option<Uuid> = sqlx::query_scalar(
             "select chave_id from ligacoes_ia_passes where resumo = $1 and expira_em > now() and trocado_em is null",
@@ -521,6 +534,7 @@ pub async fn sai(State(app): State<App>, DoEndereco(c): DoEndereco, corpo: Strin
         .await?;
         if let Some(k) = chave {
             corta_sozinho(&mut tx, c.id, k, "O próprio programa se desligou.").await?;
+            vez.acertou();
         }
         tx.commit().await?;
     }

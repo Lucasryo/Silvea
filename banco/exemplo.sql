@@ -10,7 +10,7 @@ begin;
 insert into medicamentos (id, nome, busca, unidade, tipo, substancias) values
   (md5('med/Paracetamol 500 mg')::uuid, 'Paracetamol 500 mg', sem_acento('Paracetamol 500 mg'), 'comprimido', 'simples', '{paracetamol}'),
   (md5('med/Losartana 50 mg')::uuid, 'Losartana 50 mg', sem_acento('Losartana 50 mg'), 'comprimido', 'simples', '{losartana}'),
-  (md5('med/Vitamina D 1.000 UI')::uuid, 'Vitamina D 1.000 UI', sem_acento('Vitamina D 1.000 UI'), 'cápsula', 'simples', '{colecalciferol}'),
+  (md5('med/Vitamina D 1.000 UI')::uuid, 'Vitamina D 1.000 UI', sem_acento('Vitamina D 1.000 UI'), 'comprimido', 'simples', '{colecalciferol}'),
   (md5('med/Loratadina 10 mg')::uuid, 'Loratadina 10 mg', sem_acento('Loratadina 10 mg'), 'comprimido', 'simples', '{loratadina}'),
   (md5('med/Omeprazol 20 mg')::uuid, 'Omeprazol 20 mg', sem_acento('Omeprazol 20 mg'), 'cápsula', 'simples', '{omeprazol}'),
   (md5('med/Ibuprofeno 400 mg')::uuid, 'Ibuprofeno 400 mg', sem_acento('Ibuprofeno 400 mg'), 'comprimido', 'simples', '{ibuprofeno,anti-inflamatorio}'),

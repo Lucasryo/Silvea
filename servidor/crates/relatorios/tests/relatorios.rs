@@ -148,6 +148,19 @@ async fn arquivo_com_paciente_fica_no_historico(dono: PgPool) {
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn na_clinica_de_animal_a_coluna_diz_animal(dono: PgPool) {
+    let b = Banca::com_motor(dono, relatorios::rotas(), relatorios::area()).await;
+    dia_cheio(&b, 0).await;
+    let nome =
+        |v: &Value| v["colunas"].as_array().unwrap().iter().map(|c| c["nome"].clone()).collect::<Vec<_>>();
+    let antes = um(&b, Cargo::Gerencia, "faltas", "").await;
+    assert!(nome(&antes).contains(&json!("Paciente")));
+    roda(&b, "insert into clinica_areas (clinica_id, areas) values ($1, '{veterinaria}') on conflict (clinica_id) do update set areas = excluded.areas", &[b.casas[0].id]).await;
+    let agora = um(&b, Cargo::Gerencia, "faltas", "").await;
+    assert!(nome(&agora).contains(&json!("Animal")) && !nome(&agora).contains(&json!("Paciente")));
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn vizinho_nao_aparece(dono: PgPool) {
     let b = Banca::com_motor(dono, relatorios::rotas(), relatorios::area()).await;
     dia_cheio(&b, 1).await;
@@ -443,4 +456,30 @@ async fn rdo_no_papel_com_o_que_foi_desfeito(dono: PgPool) {
     assert_eq!(b.papel(0, Cargo::Gerencia, "/rdo/2090-01-01/papel").await.0, S::UNPROCESSABLE_ENTITY);
     let (_, t) = b.papel(1, Cargo::Gerencia, &rota).await;
     assert!(!t.contains("Faltou luz") && !t.contains("lumiar"), "{t}");
+}
+
+/// Uma nota ruim em oito dá 12,5 abaixo de zero: a linha, o total e a tela das opiniões arredondam para o mesmo lado.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_nota_da_linha_e_a_do_total(dono: PgPool) {
+    let b = Banca::com_motor(dono, relatorios::rotas(), relatorios::area()).await;
+    dia_cheio(&b, 0).await;
+    let c = &b.casas[0];
+    sqlx::query(
+        "with um as (select * from compromissos where situacao = 'finalizado' order by inicio limit 1), \
+         novos as (insert into compromissos (clinica_id, id, paciente_id, profissional_id, tipo_id, inicio, fim, situacao, criado_por) \
+             select clinica_id, gen_random_uuid(), paciente_id, profissional_id, tipo_id, inicio - n * interval '1 day', \
+               fim - n * interval '1 day', situacao, criado_por from um, generate_series(30, 37) n returning id, inicio) \
+         insert into opinioes (clinica_id, id, compromisso_id, paciente_id, profissional_id, nota, quando) \
+         select $1, gen_random_uuid(), id, $2, $3, case when row_number() over (order by inicio) = 1 then 3 else 8 end, \
+           '2026-12-07 15:00-03' from novos",
+    )
+    .bind(c.id)
+    .bind(c.paciente)
+    .bind(c.profissional)
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    let r = um(&b, Cargo::Gerencia, "opiniao", "").await;
+    let tela = b.pede(0, Cargo::Gerencia, "GET", &format!("/opinioes?{DIA}"), None).await.1;
+    assert_eq!((&r["linhas"][0][5], &r["total"][5], &tela["nps"]), (&json!(-12), &json!(-12), &json!(-12)));
 }

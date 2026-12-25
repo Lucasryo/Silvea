@@ -77,6 +77,20 @@ async fn cada_um_ve_as_folhas_da_sua_area(dono: PgPool) {
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_folha_de_uma_profissao_so_sai_dela(dono: PgPool) {
+    let b = banca(dono).await;
+    areas_da(&b, 0, &["medica", "psicologia"]).await;
+    let (laudo, atestado) =
+        (folha(&b, "psicologia", "Laudo Psicológico").await, folha(&b, "medica", "Atestado").await);
+    for (sigla, dela, da_outra) in [("CRM 1 SP", &atestado, &laudo), ("CRP 12345 SP", &laudo, &atestado)] {
+        conselho(&b, sigla).await;
+        let r = b.doc(Profissional, da_outra, json!({})).await;
+        assert_eq!(codigo(&r), (422, "outra_area"), "{sigla}: {}", r.1);
+        assert_eq!(b.doc(Profissional, dela, json!({})).await.0, StatusCode::CREATED, "{sigla}");
+    }
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn modelo_da_clinica_guarda_a_area(dono: PgPool) {
     let b = banca(dono).await;
     areas_da(&b, 0, &["nutricao", "podologia"]).await;
@@ -156,6 +170,7 @@ async fn toda_folha_pronta_sai_no_papel(dono: PgPool) {
     let b = banca(dono).await;
     vira_animal(&b).await;
     for a in nucleo::areas::AREAS {
+        areas_da(&b, 0, &[a.id]).await;
         let (_, l) = b.pede(0, Gerencia, "GET", &format!("/documentos/modelos?area={}", a.id), None).await;
         for m in l["itens"].as_array().unwrap() {
             let cargo =

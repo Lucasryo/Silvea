@@ -665,6 +665,7 @@ async fn aprova(app: &App, s: &Sessao, quem: Usuario, pin: &str) -> Resposta<Uui
         email: String::new(),
         cargo: quem.cargo,
         profissional: None,
+        area: s.area,
         permissoes: s.permissoes,
         resumo_token: s.resumo_token,
         senha_provisoria: false,

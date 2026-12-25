@@ -130,6 +130,7 @@ fn quem_assina(b: &Banca) -> nucleo::Sessao {
         email: String::new(),
         cargo: Cargo::Profissional,
         profissional: None,
+        area: None,
         permissoes: Cargo::Profissional.padrao(),
         resumo_token: [0; 32],
         senha_provisoria: false,

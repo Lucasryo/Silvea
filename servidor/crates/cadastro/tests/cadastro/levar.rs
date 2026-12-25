@@ -72,6 +72,24 @@ async fn toda_tabela_foi_decidida(dono: PgPool) {
     );
 }
 
+/// Se falhou: tabela nova pendurada numa da pessoa. Diga em `levar.rs` se ela vai na ficha que a pessoa leva (`FILHAS`),
+/// ou por que é só da casa (`SO_DA_CASA`).
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_que_depende_da_pessoa_foi_decidido(dono: PgPool) {
+    let soltas: Vec<String> = sqlx::query_scalar(
+        "select distinct f.conrelid::regclass::text from pg_constraint f \
+         where f.contype = 'f' and f.confrelid::regclass::text in (select tabela from tabelas_do_paciente()) \
+           and f.conrelid::regclass::text not in (select tabela from tabelas_do_paciente()) \
+           and f.conrelid::regclass::text = any($1) and f.conrelid::regclass::text <> all($2) order by 1",
+    )
+    .bind(cadastro::tabelas_que_saem())
+    .bind(cadastro::filhas_decididas())
+    .fetch_all(&dono)
+    .await
+    .unwrap();
+    assert!(soltas.is_empty(), "{soltas:?}");
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn a_clinica_leva_o_que_e_dela(dono: PgPool) {
     let b = banca(dono).await;
@@ -127,6 +145,20 @@ async fn a_pessoa_leva_a_ficha_dela(dono: PgPool) {
     let c = &b.casas[0];
     sqlx::query("insert into alergias (clinica_id, id, paciente_id, substancia, gravidade, registrada_por) values ($1, gen_random_uuid(), $2, 'Penicilina', 'grave', $3)")
         .bind(c.id).bind(c.paciente).bind(c.pessoas[&P].id).execute(&b.dono).await.unwrap();
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "insert into tipos_atendimento (clinica_id, id, nome, duracao_min) values ('{0}', '{0}', 'Consulta', 30); \
+         insert into compromissos (clinica_id, id, paciente_id, profissional_id, tipo_id, inicio, fim, criado_por) \
+           values ('{0}', '{0}', '{1}', '{2}', '{0}', '2026-12-21T13:00Z', '2026-12-21T13:30Z', '{3}'); \
+         insert into videos (clinica_id, id, compromisso_id, paciente_id, passe_equipe) \
+           values ('{0}', '{0}', '{0}', '{1}', sha256('exemplo')); \
+         insert into pacotes (clinica_id, id, paciente_id, nome, total, preco, vendido_em, criado_por) \
+           values ('{0}', '{0}', '{1}', 'Dez sessões', 10, 100000, '2026-11-01', '{3}'); \
+         insert into pacote_usos (clinica_id, id, pacote_id, dia) values ('{0}', '{0}', '{0}', '2026-12-01')",
+        c.id, c.paciente, c.profissional, c.pessoas[&P].id
+    )))
+    .execute(&b.dono)
+    .await
+    .unwrap();
     let rota = format!("/pacientes/{}/levar", c.paciente);
     let pin = || Some(json!({ "pin": PIN }));
     aviso_de_alergia(&b).await;
@@ -139,6 +171,15 @@ async fn a_pessoa_leva_a_ficha_dela(dono: PgPool) {
         "{v}"
     );
     assert!(v["dados"]["alergias"][0].get("clinica_id").is_none());
+    // A sessão gasta do pacote vai junto do pacote, e nenhum resumo ou segredo sai para a pessoa.
+    assert!(
+        v["aviso"].as_str().unwrap().starts_with("Sem os pagamentos"),
+        "quem atende não vê o dinheiro: {v}"
+    );
+    let dinheiro = b.pede(0, G, "POST", &rota, pin()).await.1;
+    assert_eq!(dinheiro["dados"]["pacote_usos"][0]["dia"], "2026-12-01", "{dinheiro}");
+    let video = v["dados"]["videos"][0].as_object().unwrap();
+    assert!(!video.keys().any(|k| k.contains("hash") || k.contains("passe")), "{video:?}");
     let v = b.pede(0, R, "POST", &rota, pin()).await.1;
     assert!(
         v["dados"].get("alergias").is_none_or(Value::is_null)
@@ -174,6 +215,7 @@ async fn a_pessoa_leva_a_ficha_dela(dono: PgPool) {
         h,
         [
             json!({ "com_prontuario": true }),
+            json!({ "com_prontuario": false }),
             json!({ "com_prontuario": false }),
             json!({ "com_prontuario": false })
         ]

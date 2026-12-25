@@ -621,7 +621,7 @@ pub const MODELOS: &[Modelo] = &[
         ],
         sql: consulta!(
             "select f.nome as a, o.n as b, o.bom as c, o.n - o.bom - o.ruim as d, o.ruim as e, \
-               round(100.0 * (o.bom - o.ruim) / o.n)::bigint as f, coalesce(v.n, 0) as g, \
+               floor(100.0 * (o.bom - o.ruim) / o.n + 0.5)::bigint as f, coalesce(v.n, 0) as g, \
                round(10000.0 * o.n / nullif(v.n, 0))::bigint as h \
              from p join (select o.profissional_id, count(*) as n, count(*) filter (where o.nota >= 9) as bom, \
                  count(*) filter (where o.nota <= 6) as ruim from p join opinioes o on o.quando >= p.i_de and o.quando < p.i_ate \
