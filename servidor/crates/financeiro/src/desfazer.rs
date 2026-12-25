@@ -32,6 +32,11 @@ const ACOES: &[Acao] = &[
     Acao::nova("caixa", "lancou", "Lançamento no caixa", Motivo, BALCAO),
     Acao::nova("caixa", "confirmou", "Recebimento confirmado", Forte, BALCAO),
     Acao::nova("caixa", "conciliou", "Extrato conferido", Forte, DINHEIRO),
+    Acao::nova("extrato", "trouxe", "Extrato trazido", Leve, DINHEIRO),
+    Acao::nova("extrato", "ensinou", "Linha do extrato explicada", Leve, DINHEIRO),
+    Acao::nova("extrato", "repete", "Conta que se repete", Leve, DINHEIRO),
+    Acao::nova("extrato", "nao_repete", "Conta que não se repete", Leve, DINHEIRO),
+    Acao::nova("extrato", "combinou", "Taxa combinada da maquininha", Leve, DINHEIRO),
     Acao::nova("caixa", "recebeu", "Recebido no balcão", Forte, BALCAO),
     Acao::nova("caixa", "conferiu_gaveta", "Gaveta conferida", Leve, BALCAO),
     Acao::nova("caixa", "cancelou", "Lançamento cancelado", Forte, DINHEIRO),
@@ -202,6 +207,13 @@ const TABELAS: &[Tabela] = &[
         ],
     ),
     Tabela::nova("extrato_linhas", "a linha do extrato", &[]).frase(da_linha),
+    Tabela::nova("extrato_contas", "a conta do extrato", &[]).frase(da_linha),
+    Tabela::nova("extrato_cargas", "o extrato", &[]).frase(da_carga),
+    Tabela::nova("extrato_movimentos", "a linha do extrato", &[]).frase(da_linha_do_banco),
+    Tabela::nova("extrato_fechamentos", "o fechamento do extrato", &[]).frase(do_extrato_fechado),
+    Tabela::nova("extrato_aprendidos", "o que você ensinou", &[]).frase(do_aprendido),
+    Tabela::nova("extrato_fixas", "a conta que se repete", &[]).frase(da_fixa),
+    Tabela::nova("maquininha_combinado", "a taxa combinada", &[]).frase(da_taxa),
     Tabela::nova("repasse_regras", "a regra de repasse", &[("ate", "o fim", Tipo::Dia)]),
     Tabela::nova("repasse_ajustes", "o ajuste de repasse", &[]).frase(do_ajuste),
     Tabela::nova("repasse_fechamentos", "o repasse do mês", &[]).frase(do_fechamento),
@@ -309,6 +321,52 @@ fn da_linha(_: &Linha, _: &Nomes) -> Option<String> {
     Some(String::new())
 }
 
+fn da_carga(l: &Linha, _: &Nomes) -> Option<String> {
+    let nome = diz(l.v("nome"));
+    Some(match l.v("novas").and_then(Value::as_i64).unwrap_or(0) {
+        0 => format!("{nome} sai do extrato. Ele não tinha linha nova."),
+        1 => format!("{nome} sai, com a linha que só ele trouxe."),
+        n => format!("{nome} sai, com as {n} linhas que só ele trouxe."),
+    })
+}
+
+fn da_linha_do_banco(l: &Linha, n: &Nomes) -> Option<String> {
+    Some(format!("{}, {}, volta a ser pergunta no extrato.", diz(l.v("quem")), reais(l, n, "valor")))
+}
+
+fn do_extrato_fechado(l: &Linha, _: &Nomes) -> Option<String> {
+    let n = |c: &str| l.v(c).and_then(Value::as_i64).unwrap_or(0);
+    let linhas = match n("linhas") {
+        1 => "A linha do banco volta a esperar".to_owned(),
+        x => format!("As {x} linhas do banco voltam a esperar"),
+    };
+    Some(match n("novas") {
+        0 => format!("{linhas}."),
+        1 => format!("{linhas}, e o lançamento que nasceu delas sai do caixa."),
+        x => format!("{linhas}, e os {x} lançamentos que nasceram delas saem do caixa."),
+    })
+}
+
+fn do_aprendido(l: &Linha, _: &Nomes) -> Option<String> {
+    Some(if l.nasceu {
+        "A Silvea esquece esta resposta, e volta a perguntar.".into()
+    } else {
+        "Vale de novo a resposta de antes.".into()
+    })
+}
+
+fn da_fixa(l: &Linha, _: &Nomes) -> Option<String> {
+    Some(format!("{} volta a ser só uma conta que parece se repetir.", diz(l.v("nome"))))
+}
+
+fn da_taxa(l: &Linha, _: &Nomes) -> Option<String> {
+    Some(if l.nasceu {
+        "A taxa combinada sai.".into()
+    } else {
+        "A taxa combinada volta a ser a de antes.".into()
+    })
+}
+
 fn do_ajuste(l: &Linha, n: &Nomes) -> Option<String> {
     let com = n.nome(l.v("profissional_id")).unwrap_or("quem atende");
     let valor = reais(l, n, "valor");
@@ -359,8 +417,11 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("POST", "/repasses/ajustes", Passo(&["repasse.ajustou"])),
     ("POST", "/repasses/fechar", Passo(&["repasse.fechou"])),
     ("POST", "/repasses/reabrir", Passo(&["repasse.reabriu"])),
-    ("POST", "/caixa/extrato", Rota::Sem("Só lê: diz que conta cada linha do banco paga.")),
-    ("POST", "/caixa/extrato/confirmar", Passo(&["caixa.conciliou"])),
+    ("POST", "/extrato/arquivos", Passo(&["extrato.trouxe"])),
+    ("POST", "/extrato/responder", Passo(&["extrato.ensinou"])),
+    ("POST", "/extrato/fechar", Passo(&["caixa.conciliou"])),
+    ("POST", "/extrato/repete", Passo(&["extrato.repete", "extrato.nao_repete"])),
+    ("PUT", "/extrato/maquininha/combinado", Passo(&["extrato.combinou"])),
     ("POST", "/precos/reajuste", Passo(&["clinica.reajustou_precos"])),
     ("PUT", "/pix", Passo(&["clinica.trocou_pix"])),
     ("PUT", "/metas/{mes}", Passo(&["meta.definiu"])),
@@ -478,6 +539,14 @@ fn socorre<'a>(tx: &'a mut Tx, _: &'a Sessao, p: &'a Plano, r: &'a Recusa) -> Fu
     Box::pin(async move {
         Ok(match r.regra.as_deref() {
             Some("mes_fechado") => Some(mes_fechado(p)),
+            Some("em_uso") if r.tabela.as_deref() == Some("extrato_cargas") => Some(Barra::nova(
+                "Há linhas deste arquivo que já foram para o caixa. Desfaça o fechamento antes.",
+                None,
+            )),
+            Some("em_uso") if r.tabela.as_deref() == Some("extrato_fechamentos") => Some(Barra::nova(
+                "Alguém mudou depois um lançamento que nasceu daqui. Desfaça essa mudança antes, ou cancele só o que está errado.",
+                Some(NoLugar::novo("Ver o caixa", "abrir_caixa", None)),
+            )),
             Some("ja_devolvido") => Some(Barra::nova(
                 "Este dinheiro já foi devolvido, inteiro ou em parte. Desfaça a devolução antes.",
                 Some(NoLugar::novo(

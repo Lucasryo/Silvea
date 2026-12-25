@@ -83,6 +83,8 @@ macro_rules! categoria {
     () => {
         "case l.categoria when 'devolucoes' then 'Devoluções' when 'convenios' then 'Convênios' when 'orcamentos' then 'Orçamentos' \
            when 'aluguel' then 'Aluguel e contas' when 'cartao' then 'Cartão' when 'repasse' then 'Repasses' \
+           when 'contas_da_casa' then 'Luz, água e internet' when 'servicos' then 'Serviços' when 'emprestimos' then 'Empréstimos' \
+           when 'retiradas' then 'Sócios' when 'fatura' then 'Fatura do cartão' \
            else upper(left(l.categoria, 1)) || replace(substr(l.categoria, 2), '_', ' ') end"
     };
 }

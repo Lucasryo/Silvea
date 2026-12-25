@@ -21,7 +21,7 @@ pub struct Dia(#[serde(with = "dia")] pub Date);
 pub struct Hora(#[serde(with = "time::serde::rfc3339")] pub OffsetDateTime);
 
 /// Mês: `2026-12`. No banco é o primeiro dia dele.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, sqlx::Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, sqlx::Type)]
 #[sqlx(transparent)]
 pub struct Mes(Date);
 

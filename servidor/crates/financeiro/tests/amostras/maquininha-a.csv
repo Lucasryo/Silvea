@@ -1,0 +1,7 @@
+Relatório de vendas
+Data da venda;Previsão de recebimento;Modalidade;Parcela;Valor bruto;Valor da taxa;Valor líquido;Status
+01/12/2026 10:15;31/12/2026;Crédito à vista;1 de 1;R$ 400,00;R$ 13,96;R$ 386,04;Aprovada
+01/12/2026 11:40;02/12/2026;Débito;;R$ 200,00;R$ 2,98;R$ 197,02;Aprovada
+02/12/2026 09:05;01/01/2027;Crédito parcelado;1 de 3;R$ 300,00;R$ 13,47;R$ 286,53;Aprovada
+02/12/2026 09:05;31/01/2027;Crédito parcelado;2 de 3;R$ 300,00;R$ 13,47;R$ 286,53;Aprovada
+02/12/2026 15:22;;Crédito à vista;1 de 1;R$ 999,00;R$ 0,00;R$ 0,00;Cancelada

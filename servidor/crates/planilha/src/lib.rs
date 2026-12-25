@@ -1,4 +1,5 @@
-//! Abre a planilha que a pessoa mandou e devolve só texto, linha a linha. Tudo aqui desconfia do arquivo: tamanho
+//! Abre a planilha que a pessoa mandou e devolve só texto, linha a linha. Serve a quem importa cadastro e a quem lê
+//! o extrato da conta. Tudo aqui desconfia do arquivo: tamanho
 //! aberto, quantidade de linhas, de colunas e de letras têm teto, e nada do que está escrito nele é executado.
 
 use std::io::{BufReader, Cursor, Read};
@@ -59,7 +60,8 @@ pub fn le(bytes: &[u8]) -> Resposta<Numerada> {
 }
 
 /// UTF-8 quando é UTF-8 de verdade. Senão, o que o Excel brasileiro salva: Windows-1252.
-fn texto(bytes: &[u8]) -> String {
+#[must_use]
+pub fn texto(bytes: &[u8]) -> String {
     let b = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
     if let Ok(t) = std::str::from_utf8(b) {
         return t.to_owned();
@@ -74,7 +76,8 @@ fn texto(bytes: &[u8]) -> String {
         .collect()
 }
 
-/// O separador que mais aparece fora de aspas nas primeiras linhas, e do mesmo jeito em todas.
+/// O separador que mais aparece fora de aspas nas primeiras linhas, e do mesmo jeito em mais delas. A primeira pode ser
+/// só o título, então ela não manda sozinha.
 fn separador(t: &str) -> char {
     let amostra: String = t.chars().take(20_000).collect();
     let conta = |sep: char| {
@@ -91,9 +94,11 @@ fn separador(t: &str) -> char {
             }
         }
         linhas.push(n);
-        let primeira = linhas.first().copied().unwrap_or(0);
-        let iguais = linhas.iter().take(20).filter(|l| **l == primeira).count();
-        if primeira == 0 { 0 } else { iguais * 1000 + primeira }
+        linhas.truncate(40);
+        linhas
+            .iter()
+            .filter(|l| **l > 0)
+            .fold((0, 0), |melhor, l| melhor.max((linhas.iter().filter(|x| *x == l).count(), *l)))
     };
     [';', ',', '\t'].into_iter().max_by_key(|s| (conta(*s), *s == ';')).unwrap_or(';')
 }
@@ -292,6 +297,7 @@ fn formato(id: u32, texto: Option<&str>) -> Como {
 
 /// Número da planilha em dia e hora. O Excel conta desde 1900 e acha que aquele ano foi bissexto; o Mac antigo
 /// conta desde 1904.
+#[must_use]
 pub fn dia_do_excel(n: f64, de_1904: bool) -> Option<time::PrimitiveDateTime> {
     if !(0.0..2_958_466.0).contains(&n) {
         return None;
@@ -312,7 +318,7 @@ fn numero(v: &str, como: Como, de_1904: bool) -> String {
     if como != Como::Numero
         && let Some(d) = dia_do_excel(n, de_1904)
     {
-        let dia = crate::campos::escreve_dia(d.date());
+        let dia = d.date().to_string();
         let hora = format!("{:02}:{:02}", d.hour(), d.minute());
         return match como {
             Como::Dia => dia,

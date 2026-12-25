@@ -2,7 +2,6 @@
 //! Nada entra antes de a pessoa confirmar.
 
 mod entende;
-mod planilha;
 mod trabalho;
 
 use axum::{

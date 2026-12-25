@@ -60,7 +60,9 @@ export const CATEGORIAS = {
   entrada: [{ v: 'atendimentos', t: 'Atendimentos' }, { v: 'convenios', t: 'Convênios' }, { v: 'orcamentos', t: 'Orçamentos' }, { v: 'outros', t: 'Outros' }],
   saida: [{ v: 'equipe', t: 'Equipe' }, { v: 'aluguel', t: 'Aluguel e contas' }, { v: 'material', t: 'Material' }, { v: 'impostos', t: 'Impostos' }, { v: 'outros', t: 'Outros' }],
 };
-const NOMES: Record<string, string> = { ...Object.fromEntries([...CATEGORIAS.entrada, ...CATEGORIAS.saida].map((c) => [c.v, c.t])), cartao: 'Cartão', devolucoes: 'Devoluções', repasses: 'Repasses', repasse: 'Repasses' };
+const NOMES: Record<string, string> = { ...Object.fromEntries([...CATEGORIAS.entrada, ...CATEGORIAS.saida].map((c) => [c.v, c.t])), cartao: 'Cartão', devolucoes: 'Devoluções', repasses: 'Repasses', repasse: 'Repasses',
+  // As que só o extrato usa.
+  contas_da_casa: 'Luz, água e internet', servicos: 'Serviços', emprestimos: 'Empréstimos', retiradas: 'Sócios', fatura: 'Fatura do cartão' };
 export const nomeCategoria = (c: string): string => NOMES[c] ?? (c ? c[0]!.toUpperCase() + c.slice(1).replaceAll('_', ' ') : 'Outros');
 
 export type Lado = 'entrou' | 'saiu' | 'a_entrar' | 'a_sair';

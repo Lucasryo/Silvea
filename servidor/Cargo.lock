@@ -590,7 +590,7 @@ dependencies = [
  "axum",
  "futures-util",
  "nucleo",
- "quick-xml 0.42.0",
+ "planilha",
  "serde",
  "serde_json",
  "sha2",
@@ -1266,6 +1266,7 @@ dependencies = [
  "axum",
  "nucleo",
  "papel",
+ "planilha",
  "qrcodegen",
  "serde",
  "serde_json",
@@ -3000,6 +3001,16 @@ name = "pkg-config"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
+
+[[package]]
+name = "planilha"
+version = "0.1.0"
+dependencies = [
+ "nucleo",
+ "quick-xml 0.42.0",
+ "time",
+ "zip",
+]
 
 [[package]]
 name = "plataforma"

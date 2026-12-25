@@ -163,7 +163,9 @@ impl Banca {
             let vale = match tabela.as_str() {
                 "lancamentos" | "producao" | "orcamentos" => "situacao <> 'cancelado'",
                 "autorizacoes" => "situacao <> 'cancelada'",
-                "orcamento_contatos" | "repasse_ajustes" => "desfeito_em is null",
+                "extrato_cargas" => "desfeita_em is null",
+                "extrato_fixas" => "repete is not null",
+                "orcamento_contatos" | "repasse_ajustes" | "extrato_fechamentos" => "desfeito_em is null",
                 "repasse_fechamentos" => "reaberto_em is null",
                 "recados" => "apagado_em is null",
                 "alergias" => "retirada_em is null",

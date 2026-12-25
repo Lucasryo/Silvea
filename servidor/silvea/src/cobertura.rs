@@ -17,6 +17,8 @@ use crate::rotas::motor;
 const FORA_DO_DIARIO: &[(&str, &str)] = &[
     ("adendos", "não se apaga: errou, escreve outro"),
     ("anexo_pedacos", "os bytes do anexo"),
+    ("extrato_fechadas", "vai com o fechamento do extrato"),
+    ("maquininha_vendas", "vai com o arquivo que a trouxe"),
     ("anexos", "tem volta própria"),
     ("aparelhos_confiaveis", "segredo de acesso"),
     ("certificados", "o novo retira o anterior, e a chave não vai para o diário"),

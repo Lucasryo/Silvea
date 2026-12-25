@@ -118,6 +118,9 @@ async function uma<T>(metodo: Metodo, caminho: string, corpo: unknown, o: Opcoes
   return (r.status === 204 || r.headers.get('content-length') === '0' ? undefined : await r.json()) as T;
 }
 
+/** Arquivo não passa por `pede`, e também tem volta. */
+export const anotaPasso = (passo: string | null): void => void (passo && aoFazer?.(passo));
+
 export async function pede<T>(metodo: Metodo, caminho: string, corpo?: unknown, o: Opcoes = {}): Promise<T> {
   const vezes = o.tentativas ?? 3;
   for (let i = 0; ; i++) {
