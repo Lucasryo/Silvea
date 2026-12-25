@@ -30,7 +30,7 @@ printf 'FROM %s\nHEALTHCHECK --interval=2s --retries=3 CMD ["/nao-existe"]\n' "$
 cat >docker-compose.ensaio.yml <<F
 services:
   deposito:
-    image: versity/versitygw:latest
+    image: ghcr.io/versity/versitygw:latest
     command: [--port, ":443", --cert, /c/raiz.pem, --key, /c/chave.pem, --region, br, posix, /guardado]
     environment: { ROOT_ACCESS_KEY: ensaio, ROOT_SECRET_KEY: ensaioensaio }
     volumes: ["$casa:/c:ro", "deposito:/guardado"]

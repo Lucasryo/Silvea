@@ -55,7 +55,7 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=deposito -addext "su
 chmod 755 "$casa"; chmod 644 "$casa"/*.pem
 docker tag "$imagem" ensaio:um
 docker run -d --name silvea-deposito -p 192.0.2.1:9443:443 -v "$casa:/c:ro" -v silvea_deposito:/guardado -e ROOT_ACCESS_KEY=ensaio -e ROOT_SECRET_KEY=ensaioensaio \
-  versity/versitygw:latest --port :443 --cert /c/raiz.pem --key /c/chave.pem --region br posix /guardado >/dev/null
+  ghcr.io/versity/versitygw:latest --port :443 --cert /c/raiz.pem --key /c/chave.pem --region br posix /guardado >/dev/null
 docker exec silvea-deposito mkdir -p /guardado/copias
 for m in "$A" "$B"; do
   e=$ea; [ "$m" = "$A" ] || e=$eb
