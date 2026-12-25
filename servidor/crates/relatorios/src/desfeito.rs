@@ -102,6 +102,7 @@ fn nome(l: &Linha) -> Option<String> {
         (_, "tirou_o_bloqueio") => "Bloqueio da agenda tirado",
         (_, "tirou_feriado") => "Feriado tirado",
         (_, "desfez_importacao") => "Importação desfeita",
+        (_, "desfez_mudanca") => "Mudança de sistema desfeita",
         (_, "separou_fichas") => "Fichas separadas de novo",
         (_, "desfez") => {
             return Some(pelo_botao(&l.alvo, &para("acao")));
@@ -124,7 +125,7 @@ pub async fn do_dia(tx: &mut Tx, s: &Sessao, dia: Dia) -> Resposta<Vec<Desfeito>
     let linhas: Vec<Linha> = sqlx::query_as(
         "with h as materialized (select * from auditoria where id >= $1 and id < $2 and quando >= $3 and quando < $4 \
              and acao in ('mudou_a_situacao', 'voltou', 'reabriu', 'cancelou', 'devolveu', 'cancelou_plano', 'reabriu_plano', \
-               'desfez_uso', 'tirou_o_bloqueio', 'tirou_feriado', 'desfez_importacao', 'separou_fichas', 'desfez')) \
+               'desfez_uso', 'tirou_o_bloqueio', 'tirou_feriado', 'desfez_importacao', 'desfez_mudanca', 'separou_fichas', 'desfez')) \
          select h.quando, u.nome as quem, h.acao, h.alvo, h.detalhe, a.para as antes, c.inicio, p.curto as profissional, \
              l.descricao, l.valor, coalesce(h.detalhe ->> 'motivo', volta.motivo) as motivo \
          from h left join usuarios u on u.id = h.usuario_id \

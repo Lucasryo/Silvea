@@ -5,6 +5,7 @@ mod fichas;
 mod importar;
 mod juntar;
 mod levar;
+mod mudanca;
 mod municipios;
 mod profissionais;
 

@@ -23,7 +23,7 @@
   const adiante = $derived(dias.filter((d) => d.dia > sessao.hoje));
   const antes = $derived(dias.filter((d) => d.dia <= sessao.hoje));
   const quemE = (e: Evento): string => (e.prof ? (agenda.prof(e.prof)?.curto ?? e.quem ?? '') : (e.quem ?? ''));
-  const temHora = (e: Evento): boolean => e.tipo === 'consulta' || e.tipo === 'horario';
+  const temHora = (e: Evento): boolean => (e.tipo === 'consulta' && !e.trazido) || e.tipo === 'horario';
   let indo = $state(false);
   let erro = $state('');
   async function mais(): Promise<void> {

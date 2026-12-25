@@ -54,6 +54,10 @@ struct LinhaTempo {
     profissional: Option<String>,
     comeco: Option<String>,
     situacao: Option<String>,
+    /// O que veio de outro sistema: quem escreveu lá, a data com as letras de lá e o título.
+    autor: Option<String>,
+    escrito: Option<String>,
+    titulo: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -65,6 +69,10 @@ struct Ponto {
     profissional: String,
     resumo: String,
     situacao: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    escrito: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    titulo: Option<String>,
 }
 
 pub async fn linha(
@@ -79,19 +87,23 @@ pub async fn linha(
     let mut tx = app.tx(&s).await?;
     // Cada lado traz só uma página pelo índice; a soma corta de novo. Paciente sem nada vem com uma linha vazia.
     let linhas = sqlx::query_as::<_, LinhaTempo>(
-        "select l.tipo, l.id, l.quando, f.nome as profissional, l.comeco, l.situacao, \
+        "select l.tipo, l.id, l.quando, f.nome as profissional, l.comeco, l.situacao, l.autor, l.escrito, l.titulo, \
              case when $5 then anota_leitura($6, p.id) end as anotou \
          from pacientes p left join lateral ( \
              (select 'atendimento' as tipo, a.id, a.comecou_em as quando, a.profissional_id, \
-                  left(a.texto, 600) as comeco, a.situacao \
+                  left(a.texto, 600) as comeco, a.situacao, null::text as autor, null::text as escrito, null::text as titulo \
               from atendimentos a where a.paciente_id = $1 and (a.comecou_em, a.id) < ($2, $3) \
                   and (a.enganado_em is not null) = $7 \
               order by a.comecou_em desc, a.id desc limit $4) \
              union all \
              (select case when r.cuidado then 'prescricao' else 'receita' end, r.id, r.criada_em, r.profissional_id, \
-                  (select string_agg(i ->> 'nome', ', ') from jsonb_array_elements(r.itens) i), r.situacao \
+                  (select string_agg(i ->> 'nome', ', ') from jsonb_array_elements(r.itens) i), r.situacao, null, null, null \
               from receitas r where r.paciente_id = $1 and (r.criada_em, r.id) < ($2, $3) and not $7 \
               order by r.criada_em desc, r.id desc limit $4) \
+             union all \
+             (select 'trazido', t.id, t.quando, null, left(t.texto, 600), t.tipo, t.autor, t.quando_texto, t.titulo \
+              from trazidos t where t.paciente_id = $1 and (t.quando, t.id) < ($2, $3) and not $7 and t.tipo <> 'cadastro' \
+              order by t.quando desc, t.id desc limit $4) \
              order by quando desc, id desc limit $4) l on true \
          left join profissionais f on f.id = l.profissional_id \
          where p.id = $1 order by l.quando desc, l.id desc",
@@ -116,9 +128,11 @@ pub async fn linha(
                 tipo: l.tipo?,
                 id: l.id?,
                 quando: l.quando?,
-                profissional: l.profissional.unwrap_or_default(),
+                profissional: l.profissional.or(l.autor).unwrap_or_default(),
                 resumo: primeira_linha(&l.comeco.unwrap_or_default()),
                 situacao: l.situacao.unwrap_or_default(),
+                escrito: l.escrito,
+                titulo: l.titulo,
             })
         })
         .collect();
@@ -148,7 +162,8 @@ pub async fn alergias(
     let mut tx = app.tx(&s).await?;
     let (itens, perguntada, _): (Value, Option<Value>, Option<i32>) = sqlx::query_as(concat!(
         "select (select coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'substancia', l.substancia, \
-                 'reacao', l.reacao, 'gravidade', l.gravidade, 'registrada_em', l.registrada_em) \
+                 'reacao', l.reacao, 'gravidade', l.gravidade, 'registrada_em', l.registrada_em, \
+                 'trazida', l.trazida_de is not null, 'conferida', l.conferida_em is not null) \
                  order by l.registrada_em), '[]') \
              from alergias l where l.paciente_id = p.id and l.retirada_em is null), ",
         perguntou_de!(),

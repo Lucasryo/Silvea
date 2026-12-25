@@ -177,7 +177,7 @@
       {:else if !vista.length}
         <Vazio titulo={l.texto.trim() ? `Ninguém com "${l.texto.trim()}"` : 'Nenhuma ficha aqui'} texto={l.texto.trim() ? 'Tente o telefone, o CPF ou só o começo do nome.' : l.quais ? 'Ninguém nesta situação.' : 'A primeira ficha pede só o nome. Quem já tem uma lista traz todas de uma vez.'}>
           {#if edita && !l.quais}<button class="bt" onclick={nova}>{l.texto.trim() && !/\d/.test(l.texto) ? `Criar a ficha de ${l.texto.trim()}` : 'Criar uma ficha'}</button>{/if}
-          {#if !l.texto.trim() && !l.quais && sessao.pode('ConfigurarModulos')}<button class="bt" onclick={() => rota.vai('/importar')}>Trazer de uma planilha</button>{/if}
+          {#if !l.texto.trim() && !l.quais && sessao.pode('ConfigurarModulos')}<button class="bt" onclick={() => rota.vai('/importar/mudanca')}>Trazer do sistema antigo</button>{/if}
         </Vazio>
       {:else}
         <Tabela nome={pal.Uns} vez={l.quais}>

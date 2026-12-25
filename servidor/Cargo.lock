@@ -587,9 +587,11 @@ name = "cadastro"
 version = "0.1.0"
 dependencies = [
  "apoio",
+ "assinatura",
  "axum",
  "futures-util",
  "nucleo",
+ "papel",
  "quick-xml 0.42.0",
  "serde",
  "serde_json",

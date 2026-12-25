@@ -137,7 +137,7 @@
   type Aberto = { q: 'mais' | 'alergia'; de: Origem } | { q: 'consulta' | 'arquivo'; i: number; de: Origem } | { q: 'mensagem' | 'pago'; e: Evento; de: Origem };
   let pop = $state.raw<Aberto | null>(null);
   const some = (): void => void (pop = null);
-  const consultas = $derived(h.passos.filter((x) => x.tipo === 'atendimento'));
+  const consultas = $derived(h.passos.filter((x) => x.tipo === 'atendimento' || x.tipo === 'trazido'));
   const fixo = (e: Evento): boolean => (e.tipo === 'receita' && !(sessao.pode('Prescrever') && (e.cuidado ? sessao.sistema.cuidado : sessao.sistema.receita))) || (e.tipo === 'dinheiro' && !sessao.pode('VerFinanceiro'));
   async function toca(e: Evento, de: Origem): Promise<void> {
     if (e.tipo === 'consulta') pop = { q: 'consulta', i: consultas.findIndex((c) => c.id === e.id), de };

@@ -31,7 +31,7 @@
   import { blocos, entende, faltas, juntaParte, lacunas, remediosDitos, type Achado, type Falta } from './evolucao';
   import { Ficha } from './ficha.svelte';
   import { criaPapel, daConsulta, modelosDeQuemAtende, papeisDeHoje, tipoDoPapel, viraPapel } from './documento';
-  import { alergiaContada, atendimento, linhaDe, respostasDe } from './linha';
+  import { alergiaContada, antesDesta, atendimento, leAnterior, linhaDe, respostasDe } from './linha';
   import { FRASES } from './modelos';
   import { temVoz, voz } from './voz.svelte';
 
@@ -143,8 +143,8 @@
     lerContou();
     lerPapeis();
     linhaDe(a.paciente.id).then((l) => {
-      passos = l.filter((x) => x.tipo === 'atendimento' && x.id !== a.id && x.situacao === 'encerrado');
-      if (passos[0]) atendimento(passos[0].id).then((x) => (ultima = x)).catch(() => {});
+      passos = antesDesta(l, a.id);
+      if (passos[0]) leAnterior(passos[0]).then((x) => (ultima = x)).catch(() => {});
     }).catch(() => {});
     // O corpo vem depois da folha: escrever não espera o modelo.
     const t = setTimeout(() => {

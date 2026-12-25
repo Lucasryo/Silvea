@@ -51,7 +51,8 @@
       {:else}
         {#each alergias as a, i (a.id)}
           <div class="al linha sobe" style:--i={i}>
-            <span class="cresce"><b>{a.substancia}</b><small>{[a.reacao, a.gravidade === 'desconhecida' ? '' : NOME[a.gravidade].toLowerCase()].filter(Boolean).join(', ') || 'reação não informada'}</small></span>
+            <span class="cresce"><b>{a.substancia}</b><small>{[a.reacao, a.gravidade === 'desconhecida' ? '' : NOME[a.gravidade].toLowerCase()].filter(Boolean).join(', ') || 'reação não informada'}{a.trazida && !a.conferida ? '. Veio do sistema antigo, confira' : ''}</small></span>
+            {#if !leitura && a.trazida && !a.conferida}<button class="bt" disabled={indo} onclick={() => void faz(() => pede('POST', `/alergias/${a.id}/conferir`, { conferido: true }, { repete: true }), `Alergia a ${a.substancia.toLowerCase()} conferida`, fecha)}>Conferi</button>{/if}
             {#if !leitura}<button class="bt so solto" aria-label="Retirar {a.substancia}" onclick={() => (tirando = a)}><Icone nome="lixo" /></button>{/if}
           </div>
         {/each}

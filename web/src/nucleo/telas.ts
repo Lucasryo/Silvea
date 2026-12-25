@@ -51,7 +51,7 @@ export const TELAS: Tela[] = [
   { raiz: 'salas', nome: 'Salas e motivos', dentro: 'configuracoes', diz: 'Onde se atende, os aparelhos e por que se cancela.', pode: () => sessao.pode('GerenciarEquipe') && sessao.pode('VerAgenda'), carrega: () => import('../telas/Salas.svelte') },
   { raiz: 'regras', nome: 'Regras', dentro: 'configuracoes', diz: 'Quando acontece isto, o sistema faz aquilo.', pode: configura, carrega: () => import('../telas/Regras.svelte') },
   { raiz: 'modulos', nome: 'Módulos', dentro: 'configuracoes', diz: 'O que esta clínica usa, e quem usa.', pode: configura, carrega: () => import('../telas/Modulos.svelte') },
-  { raiz: 'importar', nome: 'Importar e baixar', dentro: 'configuracoes', diz: 'Planilha que entra conferida, e tudo que é seu num arquivo.', pode: configura, carrega: () => import('../telas/Importar.svelte') },
+  { raiz: 'importar', nome: 'Importar e baixar', dentro: 'configuracoes', diz: 'A mudança do sistema antigo, planilhas, e tudo que é seu num arquivo.', pode: configura, carrega: () => import('../telas/Importar.svelte') },
   { raiz: 'clinica', nome: 'Dados da clínica', dentro: 'configuracoes', diz: 'Nome, CNPJ, endereço e responsável, como saem no papel.', pode: configura, carrega: () => import('../telas/Dados.svelte') },
   { raiz: 'equipe', nome: 'Equipe', dentro: 'configuracoes', diz: 'Cargo de cada um, e o que foge do cargo.', pode: () => sessao.pode('GerenciarUsuarios'), carrega: () => import('../telas/Equipe.svelte') },
   { raiz: 'acessos', nome: 'Acessos', dentro: 'configuracoes', diz: 'Quem está dentro agora e o que foi recusado.', pode: () => sessao.pode('GerenciarUsuarios'), carrega: () => import('../telas/Acessos.svelte') },

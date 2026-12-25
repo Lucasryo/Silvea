@@ -10,6 +10,7 @@
   import { pal } from '../areas/palavras.svelte';
   import Autoriza from './Autoriza.svelte';
   import Campo from './Campo.svelte';
+  import DoAntigo from './DoAntigo.svelte';
   import { cpf, telefone } from './diz';
 
   /** A aba Cadastro: o que a clínica sabe da pessoa e o que ela autorizou. Cada linha se edita no lugar. */
@@ -78,6 +79,7 @@
   </section>
   <div class="lado">
     <section class="cartao"><h2>Endereço, contatos e recados</h2><DoPaciente id={p.id} {nome} /></section>
+    <DoAntigo id={p.id} />
     {#if sessao.tem('consentimentos')}<section class="cartao"><h2>{pal.bicho ? 'O que o tutor autorizou' : `O que ${primeiro(nome)} autorizou`}</h2><Autoriza paciente={p.id} /></section>{/if}
   </div>
 </div>

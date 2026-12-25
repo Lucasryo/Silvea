@@ -126,7 +126,8 @@ export interface Paciente extends PacienteCurto {
 }
 
 export type Gravidade = 'leve' | 'moderada' | 'grave' | 'desconhecida';
-export interface Alergia { id: Id; substancia: string; reacao: string | null; gravidade: Gravidade }
+/** `trazida` veio do sistema antigo: vale como as outras, e alguém ainda precisa conferir com a pessoa. */
+export interface Alergia { id: Id; substancia: string; reacao: string | null; gravidade: Gravidade; trazida?: boolean; conferida?: boolean }
 /** Alguém perguntou e a pessoa disse que não tem. Some quando uma alergia é registrada. */
 export interface Perguntada { em: Instante; por: string }
 export interface Marca {
@@ -220,12 +221,16 @@ export interface Atendimento {
   versao: number;
 }
 export interface PassoDaLinha {
-  tipo: 'atendimento' | 'receita' | 'prescricao';
+  /** `trazido` veio do sistema antigo. A situação dele diz o que é: evolucao, anotacao, remedio ou horario. */
+  tipo: 'atendimento' | 'receita' | 'prescricao' | 'trazido';
   id: Id;
   quando: Instante;
   profissional: string | null;
   resumo: string | null;
   situacao: string;
+  /** A data com as letras do sistema antigo. */
+  escrito?: string;
+  titulo?: string;
 }
 export interface Frase { atalho: string; texto: string; minha: boolean }
 

@@ -474,6 +474,30 @@ Passos: `lida`, `conferindo`, `conferida`, `entrando`, `pronta`, `desfazendo`, `
 
 409 `passo_errado` quando a importação não está no passo. Quem envia e não confirma em 7 dias perde a cópia.
 
+### A mudança inteira [ConfigurarModulos]
+Tudo que o sistema antigo exportou, de uma vez: ZIP, CSV, XLSX, XML, JSON, HTML, VCF, ICS, PDF e fotos. Uma mudança aberta por clínica. Passos: `chegando`, `lendo`, `conferindo`, `conferida`, `entrando`, `provando`, `pronta`, `desfazendo`, `desfeita`. Do segundo em diante, os que terminam em "ndo" andam sozinhos: a tela pergunta de novo a cada segundo. Se o servidor caiu no meio, o `GET` seguinte retoma de onde parou.
+
+| Rota | O que faz |
+|---|---|
+| `GET /mudancas` | `{itens: [{id, fonte, situacao, criada_por, criada_em, confirmada_em, pronta_em, desfeita_em, versao}]}`. A não confirmada se apaga em 30 dias |
+| `POST /mudancas` `{id?, fonte?}` | 201 Mudança. Com uma aberta, devolve ela. `fonte` é o nome do sistema antigo, e sem ele vale o da última vez: é o que casa o código do paciente |
+| `GET /mudancas/{id}` | A Mudança: o resumo, mais `contas_arquivos`, `arquivos` (até 200, os recusados primeiro, com `porque` e `recebido` em bytes), `partes: [{id, tipo, nome, arquivo, folha, situacao, total, andou, certeza, sistema, colunas, faltam, contas, escondida}]`, `tipos` com os campos de cada lista, `sem_dono: {profissional, tipo}` com os nomes que ninguém reconheceu, `equipe`, `tipos_atendimento`, `nomes` e `vista` (primeiros pacientes e primeira semana da agenda, com `entrou`). `escondida` é lista de saúde para quem não tem [VerProntuario]: sem exemplos nem conteúdo |
+| `POST /mudancas/{id}/arquivos` `{arquivos: [{id, caminho, tamanho}]}` | O que vai chegar, até 1000 por pedido, 2 GB cada, 10 GB no total. 201 `{pedaco, por_envio, arquivos: [{pedido, id, pedacos, lido}]}`. O mesmo caminho e tamanho de novo devolve o `id` de antes e quantos pedaços já chegaram |
+| `POST /mudancas/{id}/enviar?arquivo&n` com os bytes no corpo | Até 4 pedaços de 1 MB, a partir do `n`. Repetir não duplica. 422 `envio_pela_metade` |
+| `DELETE /mudancas/{id}/arquivos/{arquivo}` | 204, só antes de ler |
+| `POST /mudancas/{id}/ler` `{versao}` | 202. Lê e confere. 409 `falta_arquivo`, `sem_arquivo` |
+| `PATCH /mudancas/{id}/partes/{parte}` `{versao, tipo?, colunas?}` | 202. Diz o que a lista é, ou o campo de cada coluna, e confere de novo. Coluna nula vai para uma anotação do paciente |
+| `POST /mudancas/{id}/nomes` `{versao, profissional?: {nome: id}, tipo?: {nome: id}}` | 202. Quem é o profissional ou o atendimento que o sistema antigo escrevia |
+| `POST /mudancas/{id}/confirmar` `{versao}` | 202. Só agora entra. 409 `nada_para_entrar` |
+| `POST /mudancas/{id}/desfazer` `{versao, motivo, pin}` | 202. Sai tudo que ninguém tocou. Alergia de quem ficou não sai |
+| `DELETE /mudancas/{id}` | 204. Antes de entrar, apaga os arquivos e o que foi lido |
+| `GET /mudancas/{id}/prova` | `{fonte, situacao, pronta_em, partes: [{id, tipo, nome, arquivo, folha, veio, entrou, ja, completou, fora, olhadas, certas, bate, motivos, valor, no_caixa}], recusados, quantos_recusados, amostra}`. `bate` é: cada linha guardada foi aberta de novo e está igual ao arquivo. 409 `sem_prova` antes do fim |
+| `GET /mudancas/{id}/prova/papel`, `GET /mudancas/carta?fonte` | PDF: a prova, e o pedido ao fornecedor antigo |
+| `GET /mudancas/{id}/amostra`, `POST` `{n, resposta: certo, errado ou nulo, nota?}` | Dez pessoas sorteadas: `{n, nome, paciente_id, linhas: [{coluna, antes, campo, depois, onde, igual}], numeros, agora, resposta, nota}`. O clínico só vem com [VerProntuario] |
+| `GET /importacoes/{parte}/linhas` | Serve também às partes da mudança, com as situações `completa` e `completou` a mais |
+
+Na ficha: `GET /pacientes/{id}/trazidos?tipo&cursor` [VerFichaPaciente] `{itens, cursor, codigos}` e `GET /trazidos/{id}`: `{id, tipo, quando, quando_texto, autor, titulo, texto, fonte, conferido_em, conferido_por}`. `tipo`: `evolucao`, `anotacao`, `remedio` e `horario` pedem [VerProntuario], `cadastro` não. Ninguém corrige o que veio: `POST /trazidos/{id}/conferir` e `POST /alergias/{id}/conferir` `{conferido}` [EditarProntuario] só marcam. A linha do tempo ganha o tipo `trazido`, com `escrito` (a data com as letras de lá) e `titulo`, e a alergia ganha `trazida` e `conferida`.
+
 ### Arquivos do paciente
 Tipos: `exame`, `laudo` e `foto` são prontuário, `documento` não. Abrir pede [VerProntuario] ou, no documento, [VerFichaPaciente]. Enviar exame pode quem edita o prontuário, quem o lê ou quem edita a ficha: a recepção recebe o papel, mas não o abre depois.
 

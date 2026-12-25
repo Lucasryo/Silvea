@@ -88,6 +88,8 @@ De 0 a 10 e uma frase, pelo link, depois do atendimento. Uma vez por visita, no 
 
 ## Trazer a clínica para dentro
 
+**Mudança de sistema no mesmo dia.** A clínica solta tudo que o sistema antigo exportou, do jeito que veio: ZIP, planilhas, JSON, XML, agenda do Google, contatos, pastas de fotos e PDF. A gota lê, diz o que é cada lista com a certeza à vista e só pergunta o que não dá para saber sozinha. Ao lado, a clínica vai se montando com os nomes e os horários da própria pessoa. Entram pacientes, evoluções (com data e autor de lá, só para ler, nunca como se fossem escritas aqui), alergias e remédios marcados para conferir, horários, contas, fotos e PDF. O que não tem campo vira anotação do paciente. Depois vem a **prova**: cada linha guardada é aberta de novo e comparada com o arquivo, os valores são somados, o que ficou de fora tem motivo, e dez pessoas sorteadas aparecem lado a lado, o arquivo antigo e a ficha nova. Mandar um arquivo mais novo só acrescenta o que mudou, e tudo sai num passo. Para quem ainda não tem o arquivo, há o caminho de cada sistema e a carta pronta ao fornecedor. Devolve: o histórico inteiro, sem contratar ninguém para digitar.
+
 Importar pacientes, agenda e procedimentos de planilha, com prévia, duplicados à vista e **desfazer a importação inteira**. Levar tudo embora quando quiser, em arquivo aberto.
 
 ## Régua de recursos

@@ -3,6 +3,8 @@
   import Grupo from '../config/Grupo.svelte';
   import Item from '../config/Item.svelte';
   import { dizPasso, PLANILHAS, quantos, type Resumo } from '../importar/regra';
+  import GotaLe from '../importar/GotaLe.svelte';
+  import type { Curta } from '../importar/mudanca';
   import Traz from '../importar/Traz.svelte';
   import Uma from '../importar/Uma.svelte';
   import { ehErro, le, recado } from '../nucleo/api';
@@ -14,6 +16,7 @@
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Faixa from '../pecas/novas/Faixa.svelte';
+  import Osso from '../pecas/novas/Osso.svelte';
   import { naLinha } from '../pecas/novas/linha';
   import Tabela from '../pecas/novas/Tabela.svelte';
   import Pin from '../pecas/Pin.svelte';
@@ -24,10 +27,18 @@
   let erro = $state('');
   let leva = $state.raw<Origem | null>(null);
   let cheio = $state('');
-  const id = $derived(rota.pedacos[1] ?? null);
+  /** `/importar/mudanca` é a mudança inteira; `/importar/<id>` é uma planilha só. */
+  const mudanca = $derived(rota.pedacos[1] === 'mudanca');
+  const id = $derived(mudanca ? null : (rota.pedacos[1] ?? null));
+  let mudancas = $state.raw<Curta[]>([]);
   const vista = $derived(l.find((x) => x.id === id));
   const busca = (): Promise<void> => le<{ itens: Resumo[] }>('/importacoes').then((r) => { l = r.itens; erro = ''; }, (e: unknown) => void (erro = recado(e)));
-  onMount(() => void busca());
+  onMount(() => {
+    void busca();
+    void le<{ itens: Curta[] }>('/mudancas').then((r) => (mudancas = r.itens), () => {});
+  });
+  const aberta = $derived(mudancas.find((x) => x.situacao !== 'pronta' && x.situacao !== 'desfeita'));
+  const DIZ = { chegando: 'Esperando os arquivos', lendo: 'Lendo agora', conferindo: 'Conferindo agora', conferida: 'Espera você dizer sim', entrando: 'Entrando agora', provando: 'Conferindo o que entrou', pronta: 'Entrou, com a prova', desfazendo: 'Desfazendo', desfeita: 'Desfeita' } as const;
   const nome = (r: Resumo): string => PLANILHAS.find((c) => c.v === r.tipo)!.t;
   async function baixa(pin: string, fecha: () => void): Promise<void> {
     cheio = '';
@@ -46,13 +57,22 @@
   }
 </script>
 
-{#if id}
+{#if mudanca}
+  <Faixa><a class="bt solto volta" href={rota.parametros.get('volta') === 'comecar' ? '/comecar/pacientes' : '/importar'} {@attach liga}><Icone nome="esq" />Voltar</a><p class="cresce corta"><b>Mudança de sistema</b></p></Faixa>
+  <div class="pagina">{#key rota.pedacos[2] ?? rota.busca}{#await import('../importar/Mudanca.svelte')}<Osso n={6} />{:then { default: Mudanca }}<Mudanca id={rota.pedacos[2] ?? null} volta={rota.parametros.get('volta') ?? ''} />{/await}{/key}</div>
+{:else if id}
   <Faixa><a class="bt solto volta" href="/importar" {@attach liga}><Icone nome="esq" />Todas</a><p class="cresce corta"><b>{vista ? nome(vista) : 'Planilha'}</b> <span class="apoio">{vista?.arquivo ?? ''}</span></p></Faixa>
   <div class="pagina">{#key id}<Uma {id} onmudou={busca} />{/key}</div>
 {:else}
   <div class="pagina pilha">
     {#if erro}<p class="erro" role="alert">{erro} <button class="bt link" onclick={busca}>Tentar de novo</button></p>{/if}
-    <Grupo titulo="Trazer de uma planilha" sub="Nada entra antes de você conferir, e tudo que entra se desfaz"><Traz onpronto={async (x) => { await busca(); rota.vai(`/importar/${x}`); }} /></Grupo>
+    <a class="venha sobe" href="/importar/mudanca" {@attach liga}>
+      <GotaLe nivel={aberta ? 0.6 : 0.3} viva t={70} />
+      <span class="cresce"><b>{aberta ? 'Continuar a mudança' : 'Vim de outro sistema'}</b><small>{aberta ? `${DIZ[aberta.situacao]}. Começou com ${aberta.criada_por}.` : 'Solte tudo que ele exportou, do jeito que veio: pacientes, evoluções, agenda, contas, fotos e PDF. Eu leio, mostro e provo que nada se perdeu.'}</small></span>
+      <span class="bt tinta">{aberta ? 'Abrir' : 'Trazer tudo'}</span>
+    </a>
+    {#if mudancas.some((x) => x !== aberta)}<Grupo titulo="Mudanças de antes">{#each mudancas.filter((x) => x !== aberta) as x (x.id)}<Item nome="Veio de {x.fonte}" diz="{alta(diaFalado(partes(x.criada_em, sessao.fuso).dia, sessao.hoje))}, com {x.criada_por}. {DIZ[x.situacao]}."><a class="bt" href="/importar/mudanca/{x.id}" {@attach liga}>{x.situacao === 'pronta' ? 'Ver a prova' : 'Ver'}</a></Item>{/each}</Grupo>{/if}
+    <Grupo titulo="Trazer de uma planilha só" sub="Nada entra antes de você conferir, e tudo que entra se desfaz"><Traz onpronto={async (x) => { await busca(); rota.vai(`/importar/${x}`); }} /></Grupo>
     {#if l.length}
       <Tabela nome="O que já veio">
         {#snippet alto()}<th>Planilha</th><th>Linhas</th><th>Quando</th><th class="larga">Quem trouxe</th><th>Situação</th>{/snippet}
@@ -74,6 +94,35 @@
 <style>
   .volta {
     margin-left: -10px;
+  }
+  .venha {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 20px;
+    padding: 18px 20px;
+    border: 1px solid var(--linha);
+    border-radius: var(--r-g);
+    background: linear-gradient(100deg, var(--suave), #fff 62%);
+    transition: transform 220ms var(--curva), box-shadow 220ms;
+  }
+  .venha:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--sombra);
+  }
+  .venha .cresce {
+    min-width: 200px;
+  }
+  .venha b {
+    display: block;
+    font-size: 17px;
+    letter-spacing: -0.02em;
+  }
+  .venha small {
+    display: block;
+    margin-top: 3px;
+    color: var(--tinta-2);
+    font-size: 13.5px;
   }
   .espera {
     padding: 10px 14px;

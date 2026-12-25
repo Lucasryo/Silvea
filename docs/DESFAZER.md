@@ -370,6 +370,19 @@ A história é a prova na fiscalização. Leitura de temperatura e lote reprovad
 | `POST /importacoes/{id}/conferir` | Só confere a planilha. Nada entra antes de confirmar. |
 | `POST /importacoes/{id}/confirmar` | A planilha inteira volta em /importacoes/{id}/desfazer. |
 | `POST /importacoes/{id}/desfazer` | Já é a volta. Para trazer de novo, envie a planilha. |
+| `POST /mudancas` | Só abre um lugar para os arquivos. Nada entra antes de confirmar. |
+| `DELETE /mudancas/{id}` | Apaga os arquivos antes de entrarem. Para trazer, envie de novo. |
+| `POST /mudancas/{id}/arquivos` | Só recebe os arquivos. Nada entra antes de confirmar. |
+| `DELETE /mudancas/{id}/arquivos/{arquivo}` | O arquivo ainda não entrou: envie de novo. |
+| `POST /mudancas/{id}/enviar` | Só recebe os arquivos. Nada entra antes de confirmar. |
+| `POST /mudancas/{id}/ler` | Só lê e confere. Nada entra antes de confirmar. |
+| `PATCH /mudancas/{id}/partes/{parte}` | Muda de novo quando quiser, antes de confirmar. |
+| `POST /mudancas/{id}/nomes` | Muda de novo quando quiser, antes de confirmar. |
+| `POST /mudancas/{id}/confirmar` | A mudança inteira volta em /mudancas/{id}/desfazer. |
+| `POST /mudancas/{id}/desfazer` | Já é a volta. Para trazer de novo, envie os arquivos. |
+| `POST /mudancas/{id}/amostra` | A própria tela muda ou apaga a resposta. |
+| `POST /trazidos/{id}/conferir` | A própria tela liga e desliga. |
+| `POST /alergias/{id}/conferir` | A própria tela liga e desliga. |
 | `POST /pacientes/{id}/levar` | Só copia para um arquivo. Fica no histórico quem levou. |
 | `POST /levar` | Só copia para um arquivo. Fica no histórico quem levou. |
 | `POST /contador` | Só copia para um arquivo. Fica no histórico quem levou. |

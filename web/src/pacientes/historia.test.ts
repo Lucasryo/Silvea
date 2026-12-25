@@ -36,6 +36,10 @@ describe('a linha do tempo única', () => {
     expect(l[0]!.texto).toBe('Dor de cabeça');
     expect(l[1]!.etiqueta?.t).toBe('cancelada');
   });
+  it('o que veio do sistema antigo entra na ordem dele e diz de onde veio', () => {
+    const l = daLinha([{ tipo: 'trazido', id: 't', quando: '2019-03-05T03:00:00Z', profissional: 'Dr. Rui', resumo: 'Sem dor', situacao: 'evolucao', escrito: 'carnaval de 2019' }], dia);
+    expect(l[0]).toMatchObject({ tipo: 'consulta', titulo: 'Evolução', quem: 'Dr. Rui', trazido: true, etiqueta: { t: 'do sistema antigo' } });
+  });
   it('exame com valor fora da faixa conta quais', () => {
     const i = (nome: string, fora: 'acima' | 'dentro') => ({ nome, valor: 4.9, texto: null, unidade: null, faixa_min: null, faixa_max: null, faixa_texto: null, fora });
     const [x] = dosExames([{ id: 'x', nome: 'Hemograma', feito_em: '2026-12-03', laboratorio: null, anexo_id: null, registrado_por: '', registrado_em: '2026-12-04T10:00:00Z', retirado_em: null, retirado_motivo: null, versao: 1, itens: [i('TSH', 'acima'), i('Glicose', 'dentro')] }]);

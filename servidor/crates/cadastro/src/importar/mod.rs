@@ -2,6 +2,7 @@
 //! Nada entra antes de a pessoa confirmar.
 
 mod entende;
+pub mod mudanca;
 mod planilha;
 mod trabalho;
 
@@ -62,7 +63,7 @@ pub async fn envia(
     let mut tx = app.tx(&s).await?;
     // Quem mandou e nunca confirmou deixou nome e CPF parados aqui. Uma semana é tempo de decidir.
     sqlx::query(
-        "delete from importacoes where id in (select id from importacoes where situacao in ('recebendo','lida','conferindo','conferida') \
+        "delete from importacoes where id in (select id from importacoes where situacao in ('recebendo','lida','conferindo','conferida') and mudanca_id is null \
            and criada_em < now() - case situacao when 'recebendo' then interval '1 hour' else interval '7 days' end \
            order by criada_em limit 2 for update skip locked)",
     )
@@ -169,11 +170,12 @@ impl Importacao {
 
 async fn detalhe(tx: &mut Tx, id: Uuid) -> Resposta<Value> {
     // Texto fixo, montado só com a lista de colunas acima.
-    let i: Importacao = sqlx::query_as(sqlx::AssertSqlSafe(format!("{LINHA} where i.id = $1")))
-        .bind(id)
-        .fetch_optional(&mut **tx)
-        .await?
-        .ok_or(Erro::NaoEncontrado)?;
+    let i: Importacao =
+        sqlx::query_as(sqlx::AssertSqlSafe(format!("{LINHA} where i.id = $1 and i.mudanca_id is null")))
+            .bind(id)
+            .fetch_optional(&mut **tx)
+            .await?
+            .ok_or(Erro::NaoEncontrado)?;
     let contas: Value = sqlx::query_scalar(
         "select coalesce(jsonb_object_agg(situacao, n), '{}') || jsonb_build_object('com_aviso', coalesce(sum(a), 0)) \
          from (select situacao, count(*) as n, count(porque) filter (where situacao = 'nova') as a \
@@ -203,7 +205,7 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value
     let mut tx = app.tx(&s).await?;
     // Texto fixo, montado só com a lista de colunas acima.
     let l: Vec<Importacao> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "{LINHA} where i.situacao <> 'recebendo' order by i.criada_em desc, i.id desc limit 50"
+        "{LINHA} where i.situacao <> 'recebendo' and i.mudanca_id is null order by i.criada_em desc, i.id desc limit 50"
     )))
     .fetch_all(&mut *tx)
     .await?;
@@ -256,6 +258,12 @@ pub async fn linhas(
 ) -> Resposta<Json<Value>> {
     pode(&s)?;
     let mut tx = app.tx(&s).await?;
+    // Quem não abre o prontuário vê que a linha existe e por que ficou de fora, sem ler o que está escrito nela.
+    let tipo: Option<String> = sqlx::query_scalar("select tipo from importacoes where id = $1")
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?;
+    let esconde = tipo.is_some_and(|t| mudanca::e_clinico(&t)) && !s.permissoes.tem(Permissao::VerProntuario);
     let mut l: Vec<Vista> = sqlx::query_as(
         "select l.n, l.situacao, l.porque, l.alvo_id, coalesce(l.dados->>'nome', l.dados->>'paciente', p.nome, r.nome) as nome, l.celulas \
          from importacao_linhas l left join pacientes p on p.clinica_id = l.clinica_id and p.id = l.alvo_id \
@@ -276,18 +284,19 @@ pub async fn linhas(
     let cursor = l.last().filter(|_| mais).map(|l| l.n);
     let itens: Vec<Value> = l
         .into_iter()
-        .map(|l| json!({ "linha": l.n, "situacao": l.situacao, "porque": l.porque, "alvo_id": l.alvo_id, "nome": l.nome, "celulas": l.celulas }))
+        .map(|l| json!({ "linha": l.n, "situacao": l.situacao, "porque": l.porque, "alvo_id": l.alvo_id, "nome": l.nome, "celulas": l.celulas.filter(|_| !esconde) }))
         .collect();
     Ok(Json(json!({ "itens": itens, "cursor": cursor })))
 }
 
 /// Muda a situação e põe o trabalho para andar. Só passa quem viu a versão de agora.
 async fn vira(tx: &mut Tx, id: Uuid, versao: i32, de: &[&str], para: &str) -> Resposta<()> {
-    let r: Option<(String, i32)> =
-        sqlx::query_as("select situacao, versao from importacoes where id = $1 for update")
-            .bind(id)
-            .fetch_optional(&mut **tx)
-            .await?;
+    let r: Option<(String, i32)> = sqlx::query_as(
+        "select situacao, versao from importacoes where id = $1 and mudanca_id is null for update",
+    )
+    .bind(id)
+    .fetch_optional(&mut **tx)
+    .await?;
     let (agora, v) = r.ok_or(Erro::NaoEncontrado)?;
     if v != versao {
         return Err(Erro::VersaoAntiga);
@@ -296,7 +305,7 @@ async fn vira(tx: &mut Tx, id: Uuid, versao: i32, de: &[&str], para: &str) -> Re
         return Err(Erro::conflito("passo_errado", "Esta importação não está neste passo."));
     }
     sqlx::query(
-        "update importacoes set situacao = $2, andou = 0, vivo_em = now(), versao = versao + 1 where id = $1",
+        "update importacoes set situacao = $2, andou = 0, passou = 0, vivo_em = now(), versao = versao + 1 where id = $1",
     )
     .bind(id)
     .bind(para)
