@@ -283,7 +283,11 @@
   .indo {
     opacity: 0.55;
   }
+  header {
+    flex-wrap: wrap;
+  }
   header h2 {
+    flex-basis: 170px;
     color: var(--tinta);
     font-size: 14px;
   }

@@ -177,6 +177,12 @@
     font-size: 18px;
     letter-spacing: -0.02em;
   }
+  .bandeja > header {
+    flex-wrap: wrap;
+  }
+  .bandeja > header h2 {
+    flex-basis: 200px;
+  }
   .miolo {
     padding: 14px 16px;
   }
