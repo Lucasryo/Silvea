@@ -30,7 +30,7 @@
       {:else if a.aceita.tipo === 'numero'}
         {const q = $derived(a.aceita)}
         <Passo nome={a.nome} texto={diz(v)} menos={Number(v) > q.min} mais={Number(v) < q.max} onmenos={() => (v = Math.max(q.min, Number(v) - q.passo))} onmais={() => (v = Math.min(q.max, Number(v) + q.passo))} />
-        <input type="range" aria-label={a.nome} min={q.min} max={q.max} step={q.passo} value={Number(v)} oninput={(e) => (v = Number(e.currentTarget.value))} data-foco />
+        <input class="puxador" type="range" aria-label={a.nome} min={q.min} max={q.max} step={q.passo} value={Number(v)} oninput={(e) => (v = Number(e.currentTarget.value))} data-foco style:--p="{((Number(v) - q.min) * 100) / Math.max(1, q.max - q.min)}%" />
         <button class="bt tinta todo" disabled={indo}>Guardar</button>
       {:else}
         <input class="entrada" aria-label={a.nome} maxlength={a.aceita.maximo} data-foco bind:value={v} />
@@ -40,11 +40,3 @@
     </form>
   {/snippet}
 </Pop>
-
-<style>
-  input[type='range'] {
-    width: 100%;
-    height: var(--alvo);
-    accent-color: var(--cor);
-  }
-</style>
