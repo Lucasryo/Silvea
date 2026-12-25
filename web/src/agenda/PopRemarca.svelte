@@ -73,7 +73,7 @@
       <div class="linha quebra">
         {#if fone && q?.aceita_mensagem}<a class="bt tinta cresce" href={zap(fone, texto)} target="_blank" rel="noopener noreferrer">Abrir a conversa</a>{/if}
         {#if fone}<a class="bt cresce" href="tel:{fone}">Ligar</a>{/if}
-        <button class="bt cresce" onclick={() => outro(fecha)}>Escolher outro dia</button>
+        <button class="bt cresce" onclick={() => outro(fecha)}>Outro dia</button>
       </div>
       {#if q && !fone}<p class="miudo">A ficha está sem telefone.</p>{/if}
     </div>

@@ -6,7 +6,7 @@
   import { sessao } from '../nucleo/sessao.svelte';
   import { alta, diaFalado, duracao, horaDe, partes, SEMANA, somaDias } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
-  import type { AgendaResposta, Centavos, Id, Instante } from '../nucleo/tipos';
+  import type { AgendaResposta, Centavos, Espera, Id, Instante } from '../nucleo/tipos';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Segmento from '../pecas/Segmento.svelte';
   import { agenda } from './estado.svelte';
@@ -46,6 +46,9 @@
   const t = $derived(soma(v));
   const nome = (x: { dia: number; hora: number }): string => `${SEMANA[x.dia]}, das ${x.hora}h às ${x.hora + 1}h`;
   const OLHA: { v: Olha; t: string }[] = [{ v: 'tudo', t: 'Tudo' }, { v: 'vazio', t: 'Vazio' }, { v: 'falta', t: 'Falta' }, { v: 'desmarcou', t: 'Desmarcou' }, { v: 'atraso', t: 'Atraso' }];
+  /** Estimativa não tem centavo: arredonda para `u` reais. */
+  const perto = (v: Centavos, u = 1): Centavos => Math.round(v / (u * 100)) * u * 100;
+  const horas10 = (min: number): string => (min >= 60 ? plural(Math.round(min / 60), 'hora parada', 'horas paradas') : `${min} minutos parados`);
   const dura = (min: number): string => (min >= 60 ? `${Math.round(min / 60)} h` : `${min} min`);
   const linhas = $derived(viva ? [
     { t: 'Ficou vazio', min: viva.conta.vazio_min, s: '', v: viva.valor?.vazio },
@@ -68,7 +71,7 @@
 
   let indo = $state(false);
   let sem = $state('');
-  let pop = $state.raw<{ de: Origem; inicio: Instante; prof: Id; nome: string; ids: Id[] } | null>(null);
+  let pop = $state.raw<{ de: Origem; cabe: { nome: string; ids: Id[]; marca: (e: Espera) => void }; outro: () => void } | null>(null);
   $effect(() => {
     void viva;
     sem = '';
@@ -83,11 +86,12 @@
     if (!lido) return void (sem = 'Não deu para ler a agenda agora.');
     const x = proximo(viva.dia, viva.hora, lido.profissionais.filter((p) => !prof || p.id === prof), lido, sessao.hoje, 4, sessao.fuso, sessao.agora);
     if (!x) return void (sem = 'Nas próximas quatro semanas esta hora já está tomada. Bom sinal.');
-    pop = { de, inicio: x.inicio, prof: x.profissional_id, nome: `Quem pode vir ${diaFalado(partes(x.inicio, sessao.fuso).dia, sessao.hoje)} às ${horaDe(x.inicio, sessao.fuso)}`, ids: serve(agenda.espera, x.inicio, agenda.prof(x.profissional_id), sessao.fuso).map((e) => e.id) };
+    const p = { prof: x.profissional_id, inicio: x.inicio };
+    const ids = serve(agenda.espera, x.inicio, agenda.prof(x.profissional_id), sessao.fuso, x.cabe_min).map((e) => e.id);
+    pop = { de, outro: () => marca(p, null), cabe: { nome: `Quem pode vir ${diaFalado(partes(x.inicio, sessao.fuso).dia, sessao.hoje)} às ${horaDe(x.inicio, sessao.fuso)}`, ids, marca: (e) => marca(p, e.paciente, e.tipo_id, e.id) } };
   }
-  function marca(paciente: { id: Id; nome: string } | null, tipo_id?: Id, espera_id?: Id): void {
-    if (!pop) return;
-    pedidos.marcar = { paciente, ...(tipo_id && { tipo_id }), ...(espera_id && { espera_id }), vaga: { profissional_id: pop.prof, inicio: pop.inicio } };
+  function marca(p: { prof: Id; inicio: Instante }, paciente: { id: Id; nome: string } | null, tipo_id?: Id, espera_id?: Id): void {
+    pedidos.marcar = { paciente, ...(tipo_id && { tipo_id }), ...(espera_id && { espera_id }), vaga: { profissional_id: p.prof, inicio: p.inicio } };
     rota.vai('/agenda');
   }
 </script>
@@ -100,8 +104,8 @@
   {#if erro}<p class="erro" role="alert">{erro}</p>
   {:else if m && !horas.length}<p class="apoio">Ainda não há agenda aberta neste período para comparar.</p>
   {:else if m}
-    <p class="fala"><b>De cada 10 horas abertas, {Math.round((10 * parado(t)) / Math.max(1, t.aberto_min))} ficaram paradas.</b> {#if piores[0]}{alta(nome(piores[0]))} é onde mais {olha === 'atraso' ? 'atrasa' : 'vaza'}{olha === 'atraso' ? '' : `: ${dura(peso(piores[0], olha))} em ${semanas} semanas`}.{/if}
-      {#if m.hora_vale}Perto de {R(t.valor)} deixaram de entrar, contando cada hora vazia pelo que a hora atendida rendeu, {R(m.hora_vale)}.{/if}</p>
+    <p class="fala"><b>De cada 10 horas abertas, {Math.round((10 * parado(t)) / Math.max(1, t.aberto_min))} ficaram paradas.</b> {#if piores[0]}{alta(nome(piores[0]))} é onde mais {olha === 'atraso' ? 'atrasa' : 'vaza'}{olha === 'atraso' ? '' : `: ${horas10(peso(piores[0], olha))} em ${semanas} semanas`}.{/if}
+      {#if m.hora_vale}Perto de {R(perto(t.valor, 100))} deixaram de entrar, contando cada hora vazia pelo que a hora atendida rendeu, {R(perto(m.hora_vale))}.{/if}</p>
     <div class="rola"><Segmento nome="O que olhar" opcoes={OLHA} valor={olha} onmuda={(x) => (olha = x)} /></div>
     <div class="dois">
       <div>
@@ -114,7 +118,7 @@
                 {const x = $derived(em(d, h))}
                 {#if x}
                   {const lugar = $derived(piores.findIndex((p) => p === x))}
-                  <button role="gridcell" data-c={chave(x)} class="p{passo(parte(x, olha), maior)}" aria-selected={x === viva} tabindex={x === viva ? 0 : -1} aria-label="{nome(x)}: {centoCheio(parte(x, olha) * 10_000)} {olha === 'atraso' ? 'começaram atrasados' : 'do tempo perdido'}" onclick={() => (tocada = chave(x))} onkeydown={(e) => anda(e, d, h)}>{#if lugar >= 0}<b>{olha === 'atraso' ? `${Math.round(x.conta.atraso_min / Math.max(1, x.conta.atrasados))} min` : dura(peso(x, olha))}</b>{/if}</button>
+                  <button role="gridcell" data-c={chave(x)} class="p{passo(parte(x, olha), maior)}" aria-selected={x === viva} tabindex={x === viva ? 0 : -1} aria-label="{nome(x)}: {centoCheio(parte(x, olha) * 10_000)} {olha === 'atraso' ? 'começaram atrasados' : 'do tempo perdido'}" onclick={() => (tocada = chave(x))} onkeydown={(e) => anda(e, d, h)}>{#if lugar >= 0}<b>{centoCheio(parte(x, olha) * 10_000)}</b>{/if}</button>
                 {:else}<span role="gridcell" class="fora" aria-label="Fechado"></span>{/if}
               {/each}
             </div>
@@ -127,10 +131,10 @@
           <h3>{alta(nome(viva))}</h3>
           <p class="miudo">{dura(viva.conta.aberto_min)} de agenda aberta em {semanas} semanas, {dura(viva.conta.usado_min)} com gente.</p>
           <ul>
-            {#each linhas as l, i (l.t)}<li style:--i={i}><span class="cresce">{l.t}{#if l.s}<small>{l.s}</small>{/if}</span><strong>{duracao(l.min)}{#if l.v}<small>{R(l.v)}</small>{/if}</strong><i style:--v={l.min / Math.max(1, viva.conta.aberto_min)}></i></li>{/each}
+            {#each linhas as l, i (l.t)}<li style:--i={i}><span class="cresce">{l.t}{#if l.s}<small>{l.s}</small>{/if}</span><strong>{duracao(l.min)}{#if l.v}<small>{R(perto(l.v))}</small>{/if}</strong><i style:--v={l.min / Math.max(1, viva.conta.aberto_min)}></i></li>{/each}
             {#if viva.conta.atrasados}<li><span class="cresce">Começou atrasado<small>{viva.conta.atrasados} de {plural(viva.conta.vieram, 'atendimento', 'atendimentos')}</small></span><strong>{duracao(Math.round(viva.conta.atraso_min / viva.conta.atrasados))}<small>em média</small></strong></li>{/if}
           </ul>
-          {#if perdeu(viva)}<p class="miudo">Perto de {R(perdeu(viva))} no período.</p>{/if}
+          {#if perdeu(viva)}<p class="miudo">Perto de {R(perto(perdeu(viva)))} no período.</p>{/if}
           {#if sessao.pode('EditarAgenda')}<button class="bt" disabled={indo} onclick={abre}>Ver quem cabe na próxima {SEMANA[viva.dia]}</button>{/if}
           {#if sem}<p class="miudo" role="status">{sem}</p>{/if}
         </section>
@@ -139,7 +143,7 @@
   {:else}<div class="osso" aria-hidden="true"></div>{/if}
 </div>
 
-{#if pop}{#key pop}<PopEspera de={pop.de} cabe={{ nome: pop.nome, ids: pop.ids, marca: (e) => marca(e.paciente, e.tipo_id, e.id) }} outro={() => marca(null)} onfecha={() => (pop = null)} onacha={() => {}} />{/key}{/if}
+{#if pop}{#key pop}<PopEspera de={pop.de} cabe={pop.cabe} outro={pop.outro} onfecha={() => (pop = null)} onacha={() => {}} />{/key}{/if}
 
 <style>
   .vaza {

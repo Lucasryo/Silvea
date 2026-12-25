@@ -36,7 +36,7 @@ export function soma(v: Celula[]): Conta & { valor: Centavos } {
 }
 
 /** A próxima vez em que este dia e esta hora estão livres, com quem atende nela. Olha as semanas que vierem lidas. */
-export function proximo(dia: number, hora: number, profs: Profissional[], lido: Pick<AgendaResposta, 'compromissos' | 'bloqueios'>, desde: Dia, semanas: number, fuso: string, agora: number): { inicio: Instante; profissional_id: Id } | null {
+export function proximo(dia: number, hora: number, profs: Profissional[], lido: Pick<AgendaResposta, 'compromissos' | 'bloqueios'>, desde: Dia, semanas: number, fuso: string, agora: number): { inicio: Instante; profissional_id: Id; cabe_min: number } | null {
   for (let i = 0; i < semanas * 7; i++) {
     const d = somaDias(desde, i);
     if (diaDaSemana(d) !== dia) continue;
@@ -45,18 +45,20 @@ export function proximo(dia: number, hora: number, profs: Profissional[], lido: 
       if (!turno) continue;
       for (let min = Math.max(hora * 60, turno.de_min); min < hora * 60 + 60; min += 15) {
         const inicio = instante(d, min, fuso);
-        const de = Date.parse(inicio), ate = de + 30 * 60_000;
-        if (de <= agora || min + 30 > turno.ate_min) continue;
-        const bate = (x: { inicio: Instante; fim: Instante }): boolean => Date.parse(x.inicio) < ate && Date.parse(x.fim) > de;
-        const cheio = lido.compromissos.some((c: Compromisso) => c.profissional_id === p.id && c.situacao !== 'cancelado' && c.situacao !== 'faltou' && bate(c)) || lido.bloqueios.some((b) => (!b.profissional_id || b.profissional_id === p.id) && (!b.sala_id || b.sala_id === p.sala_id) && bate(b));
-        if (!cheio) return { inicio, profissional_id: p.id };
+        const de = Date.parse(inicio);
+        if (de <= agora) continue;
+        // Até onde vai o tempo livre: o fim do turno ou o próximo horário tomado. Tomado agora dá zero.
+        const tomados = [...lido.compromissos.filter((c: Compromisso) => c.profissional_id === p.id && c.situacao !== 'cancelado' && c.situacao !== 'faltou'), ...lido.bloqueios.filter((b) => (!b.profissional_id || b.profissional_id === p.id) && (!b.sala_id || b.sala_id === p.sala_id))];
+        const fim = tomados.filter((x) => Date.parse(x.fim) > de).reduce((m, x) => Math.min(m, Math.max(de, Date.parse(x.inicio))), de + (turno.ate_min - min) * 60_000);
+        const cabe_min = (fim - de) / 60_000;
+        if (cabe_min >= 30) return { inicio, profissional_id: p.id, cabe_min };
       }
     }
   }
   return null;
 }
 /** Da lista de espera, quem serve para aquele horário: com quem quer, o que faz e quando pode. */
-export function serve(v: Espera[], inicio: Instante, p: Profissional | undefined, fuso: string): Espera[] {
+export function serve(v: Espera[], inicio: Instante, p: Profissional | undefined, fuso: string, cabe = Infinity): Espera[] {
   const { dia, min } = partes(inicio, fuso);
-  return v.filter((e) => (!e.profissional_id || e.profissional_id === p?.id) && Boolean(p?.tipos.some((t) => t.id === e.tipo_id)) && (!e.dias?.length || e.dias.includes(diaDaSemana(dia))) && (!e.periodos?.length || e.periodos.includes(periodoDe(min))));
+  return v.filter((e) => (!e.profissional_id || e.profissional_id === p?.id) && Boolean(p?.tipos.some((t) => t.id === e.tipo_id && t.duracao_min <= cabe)) && (!e.dias?.length || e.dias.includes(diaDaSemana(dia))) && (!e.periodos?.length || e.periodos.includes(periodoDe(min))));
 }

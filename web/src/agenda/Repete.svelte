@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { SvelteMap, SvelteSet } from 'svelte/reactivity';
   import { ehErro, pede, recado } from '../nucleo/api';
   import { aoVivo, sessao } from '../nucleo/sessao.svelte';
@@ -78,6 +78,15 @@
   });
   $effect(() => onmuda(cada ? { inicios, presas: presas.length, lendo: lendo || !inicios.every((i) => pontos.has(i)), fala: falaRegra(regra, min) } : null));
 
+  let corpo = $state<HTMLElement>();
+  /** As datas nascem embaixo: a janela rola até elas, senão a pessoa não vê o que mudou. */
+  async function escolhe(v: Cada): Promise<void> {
+    const nova = !cada;
+    cada = v;
+    if (!nova) return;
+    await tick();
+    corpo?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }
   function alterna(d: number): void {
     const v = dias.includes(d) ? dias.filter((x) => x !== d) : [...dias, d];
     if (v.length) quais = v;
@@ -87,12 +96,12 @@
 
 <fieldset class="repete">
   <legend class="rotulo">Repete</legend>
-  <div class="linha quebra">
+  <div class="vez">
     <button type="button" class="pilula" aria-pressed={!cada} onclick={() => (cada = 0)}>Só esta vez</button>
-    {#each CADA as c (c.v)}<button type="button" class="pilula" aria-pressed={cada === c.v} onclick={() => (cada = c.v)}>{c.t}</button>{/each}
+    {#each CADA as c (c.v)}<button type="button" class="pilula" aria-pressed={cada === c.v} onclick={() => escolhe(c.v)}>{c.t}</button>{/each}
   </div>
   {#if cada}
-    <div class="regra">
+    <div class="regra" bind:this={corpo}>
       <div class="semana" role="group" aria-label="Dias da semana">
         {#each [1, 2, 3, 4, 5, 6, 0] as d (d)}<button type="button" class="pilula" aria-label={SEMANA[d]} aria-pressed={dias.includes(d)} onclick={() => alterna(d)}>{SEMANA[d]!.slice(0, 3)}</button>{/each}
       </div>
@@ -110,13 +119,20 @@
 </fieldset>
 
 <style>
-  .repete > .linha {
+  .vez {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
     margin-top: 6px;
+  }
+  .vez .pilula {
+    text-align: center;
   }
   .regra {
     display: grid;
     gap: 12px;
     margin-top: 12px;
+    scroll-margin-top: 12px;
     animation: sobe 260ms var(--curva);
   }
   .semana {
@@ -125,6 +141,7 @@
     gap: 6px;
   }
   .semana .pilula {
+    min-width: 0;
     padding: 0;
     text-align: center;
   }

@@ -10,7 +10,6 @@
   import { pega } from '../agenda/mao';
   import type { Conta } from '../agenda/Encaixe.svelte';
   import type { Rascunho } from '../agenda/PopMarcar.svelte';
-  import { vagas } from '../agenda/vagas.svelte';
   import { visao, type Coluna } from '../agenda/visao.svelte';
   import { avisos } from '../nucleo/avisos.svelte';
   import { pedidos, type FecharPedido } from '../nucleo/pedidos.svelte';
@@ -200,7 +199,6 @@
       <button class="bt cresce" aria-label="Ver: {vendo}. Mudar" onclick={(e) => (pop = { q: 'ver', de: origemDe(e) })}><span class="cresce corta">{vendo}</span><Icone nome="baixo" /></button>
       {#if visao.dia !== sessao.hoje}<button class="bt surge" onclick={() => visao.vai(sessao.hoje)}>Hoje</button>{/if}
       <button class="bt" aria-label="Lista de espera: {agenda.espera.length}" onclick={(e) => (pop = { q: 'espera', de: origemDe(e), cabe: null })}>Espera{#if agenda.espera.length}<b class="n">{agenda.espera.length}</b>{/if}</button>
-      {#if edita && vagas.itens.length}<button class="bt surge" data-vagas aria-label="Vagas abertas: {vagas.itens.length}" onclick={(e) => (vagas.pop = { id: null, de: origemDe(e) })}>{vagas.itens.length === 1 ? 'Vaga' : 'Vagas'}<b class="n">{vagas.itens.length}</b></button>{/if}
     </div>
     {#if edita && !pondo}<button class="bt tinta polegar sem-papel" onclick={(e) => novo(origemDe(e))}>Novo agendamento</button>{/if}
   {/if}

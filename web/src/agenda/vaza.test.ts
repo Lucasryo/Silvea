@@ -18,11 +18,14 @@ describe('onde a agenda vaza', () => {
     const agora = Date.parse('2026-12-21T13:20:00Z');
     expect(proximo(4, 14, [marina], { compromissos: [], bloqueios: [] }, '2026-12-21', 4, F, agora)?.inicio).toBe('2026-12-24T17:00:00Z');
     expect(proximo(4, 14, [marina], cheio, '2026-12-21', 4, F, agora)?.inicio).toBe('2026-12-31T17:00:00Z');
+    const antes = { ...cheio, compromissos: [{ ...cheio.compromissos[0]!, inicio: '2026-12-24T17:45:00Z' }] };
+    expect(proximo(4, 14, [marina], antes, '2026-12-21', 4, F, agora)).toEqual({ inicio: '2026-12-24T17:00:00Z', profissional_id: 'marina', cabe_min: 45 });
     expect(proximo(2, 14, [marina], cheio, '2026-12-21', 4, F, agora)).toBeNull();
   });
   it('da espera, só quem pode naquele dia e naquela parte do dia', () => {
     const e = (id: string, m: Partial<Espera>): Espera => ({ id, paciente: { id, nome: id }, profissional_id: null, tipo_id: 'consulta', preferencia: null, criado_em: '2026-12-01T12:00:00Z', versao: 1, ...m });
     const v = [e('Rosa', { dias: [4], periodos: ['tarde'] }), e('Igor', { dias: [2] }), e('Lia', { periodos: ['manha'] }), e('Caio', {}), e('Do Davi', { profissional_id: 'davi' })];
     expect(serve(v, '2026-12-24T17:00:00Z', marina, F).map((x) => x.id)).toEqual(['Rosa', 'Caio']);
+    expect(serve(v, '2026-12-24T17:00:00Z', marina, F, 15)).toEqual([]);
   });
 });
