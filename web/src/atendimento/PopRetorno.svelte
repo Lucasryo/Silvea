@@ -52,7 +52,7 @@
   const fala = (v: Vaga): string => `${diaLongo(partes(v.inicio, sessao.fuso).dia)}, ${horaDe(v.inicio, sessao.fuso)}`;
 </script>
 
-<Pop titulo="Retorno" sub="Perto de {diaLongo(alvo)}" {de} {onfecha}>
+<Pop capa="agenda" titulo="Retorno" sub="Perto de {diaLongo(alvo)}" {de} {onfecha}>
   {#snippet children(fecha)}
     <div class="pilha">
       <Passo nome="Daqui a quantos dias" texto="{dias} dias" menos={dias > 1} mais={dias < 180} onmenos={() => (dias -= dias > 14 ? 5 : 1)} onmais={() => (dias += dias >= 14 ? 5 : 1)} />

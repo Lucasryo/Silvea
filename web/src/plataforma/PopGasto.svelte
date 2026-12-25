@@ -36,7 +36,7 @@
   }
 </script>
 
-<Pop titulo={g ? g.nome : 'Lançar gasto'} tipo={de ? 'lado' : 'centro'} {de} largura={400} {onfecha}>
+<Pop capa="soma" titulo={g ? g.nome : 'Lançar gasto'} tipo={de ? 'lado' : 'centro'} {de} largura={400} {onfecha}>
   {#snippet children(fecha)}
     <form class="pilha" onsubmit={(e) => manda(e, fecha)}>
       <label class="campo"><span>O que é</span><input class="entrada" required minlength="2" maxlength="80" placeholder="Servidor do banco" data-foco bind:value={nome} /></label>

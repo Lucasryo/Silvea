@@ -116,7 +116,7 @@
 </div></div>
 
 {#if pop?.q === 'assina'}
-  <Pop titulo="Assinar a prescrição" sub="{plural(r.linhas.length, 'item', 'itens')} para {nome}" de={pop.de} onfecha={() => (pop = null)}>
+  <Pop capa="assina" titulo="Assinar a prescrição" sub="{plural(r.linhas.length, 'item', 'itens')} para {nome}" de={pop.de} onfecha={() => (pop = null)}>
     {#snippet children(fecha)}<div class="pilha"><ul class="vai">{#each r.linhas as x (x.chave)}<li>{x.nome}</li>{/each}</ul><Pin acao="Assinar" foco onassina={async (pin) => { await r.assina(pin, []); aberto = null; fecha(); festa.mostra('Prescrição assinada', `Pronta para ${quem} levar`); }} /></div>{/snippet}
   </Pop>
 {:else if pop?.q === 'papel'}{const de = $derived(pop.de)}{#await import('../../papel/VerPapel.svelte') then { default: VerPapel }}<VerPapel titulo="Prescrição de {nome}" folhas={prontas} {de} onfecha={() => (pop = null)} />{/await}

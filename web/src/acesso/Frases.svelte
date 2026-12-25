@@ -63,7 +63,7 @@
 
 {#if pop}
   {const f = $derived(pop.f)}
-  <Pop titulo={f ? `/${f.atalho}` : 'Frase nova'} sub={f && !f.minha ? 'É da clínica. Ao mudar, a sua versão vale só para você.' : ''} de={pop.de} largura={480} onfecha={() => (pop = null)}>
+  <Pop capa="papel" titulo={f ? `/${f.atalho}` : 'Frase nova'} sub={f && !f.minha ? 'É da clínica. Ao mudar, a sua versão vale só para você.' : ''} de={pop.de} largura={480} onfecha={() => (pop = null)}>
     {#snippet children(fecha)}
       <form class="pilha" onsubmit={(e) => guarda(e, fecha)}>
         {#if !f}<label class="campo"><span>Palavra que chama</span><input class="entrada" required maxlength="24" autocomplete="off" data-foco placeholder="retorno" value={atalho} oninput={(e) => { atalho = semAcento(e.currentTarget.value).replace(/[^a-z0-9-]/g, ''); e.currentTarget.value = atalho; }} /></label>{/if}

@@ -114,7 +114,7 @@
 </main>
 
 {#if ajuda}
-  <Pop titulo="Esqueceu a senha?" de={ajuda} onfecha={() => (ajuda = null)}>
+  <Pop capa="aviso" titulo="Esqueceu a senha?" de={ajuda} onfecha={() => (ajuda = null)}>
     {#snippet children(fecha)}
       <div class="pilha">
         <p>Fale com a gerência da {clinica.nome}. Só quem cuida da equipe cria uma senha nova para você.</p>

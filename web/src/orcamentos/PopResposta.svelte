@@ -63,7 +63,7 @@
   }
 </script>
 
-<Pop titulo="O que {primeiro(o.paciente.nome)} disse?" sub="{o.titulo}, {reais(o.a_pagar)}" {de} largura={440} {onfecha}>
+<Pop capa="celular" titulo="O que {primeiro(o.paciente.nome)} disse?" sub="{o.titulo}, {reais(o.a_pagar)}" {de} largura={440} {onfecha}>
   {#snippet children(fecha)}
     <form class="pilha" onsubmit={(e) => { e.preventDefault(); void grava(fecha); }}>
       <div class="quatro" role="radiogroup" aria-label="Resposta">

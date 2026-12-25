@@ -87,7 +87,7 @@
   <label class="campo"><span>{nome}</span><span class="por"><input class="entrada" inputmode="decimal" placeholder="0" maxlength="6" aria-invalid={n[k] === null ? 'true' : undefined} bind:value={p[k]} /><i>%</i></span></label>
 {/snippet}
 
-<Pop titulo="Como a nota sai" sub="São perguntas para o seu contador. Responda uma vez, e mude quando ele pedir." tipo="gaveta" {de} largura={480} {onfecha}>
+<Pop capa="papel" titulo="Como a nota sai" sub="São perguntas para o seu contador. Responda uma vez, e mude quando ele pedir." tipo="gaveta" {de} largura={480} {onfecha}>
   {#snippet children(fecha)}
     {#if !servicos}{#if erro}<p class="erro" role="alert">{erro} <button class="bt link" onclick={busca}>Tentar de novo</button></p>{:else}<Osso n={5} />{/if}
     {:else}

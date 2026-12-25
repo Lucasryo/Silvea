@@ -47,7 +47,7 @@
   }
 </script>
 
-<Pop titulo="Mensagem para {quem.length}" sub={lista(quem.slice(0, 3).map((p) => primeiro(p.nome))) + (quem.length > 3 ? ` e mais ${quem.length - 3}` : '')} tipo="gaveta" largura={440} {de} {onfecha}>
+<Pop capa="aviso" titulo="Mensagem para {quem.length}" sub={lista(quem.slice(0, 3).map((p) => primeiro(p.nome))) + (quem.length > 3 ? ` e mais ${quem.length - 3}` : '')} tipo="gaveta" largura={440} {de} {onfecha}>
   {#snippet children(fecha)}
     <form class="pilha" onsubmit={(e) => { e.preventDefault(); void cria(fecha); }}>
       <label class="campo"><span>Texto</span><textarea class="entrada" rows="5" maxlength="900" data-foco bind:value={texto}></textarea></label>

@@ -89,7 +89,7 @@
     {/if}
   </div>
 {/if}
-{#if leva}<Pop titulo="Baixar todos os dados?" sub="O arquivo tem nome, telefone e saúde de todo mundo. Quem tiver o arquivo lê tudo." de={leva} largura={380} onfecha={() => { leva = null; cheio = ''; }}>{#snippet children(fecha)}<div class="pilha"><p class="apoio">Vai o que o seu acesso permite ver. O download fica no histórico com o seu nome.{sessao.pode('VerProntuario') ? '' : ' Sem acesso ao prontuário, ele não vai junto.'}</p>{#if cheio}<p class="espera surge" role="status"><b>O PIN está certo.</b> {cheio}</p>{/if}<Pin acao={cheio ? 'Tentar de novo' : 'Baixar agora'} foco onassina={(pin) => baixa(pin, fecha)} /></div>{/snippet}</Pop>{/if}
+{#if leva}<Pop capa="traz" titulo="Baixar todos os dados?" sub="O arquivo tem nome, telefone e saúde de todo mundo. Quem tiver o arquivo lê tudo." de={leva} largura={380} onfecha={() => { leva = null; cheio = ''; }}>{#snippet children(fecha)}<div class="pilha"><p class="apoio">Vai o que o seu acesso permite ver. O download fica no histórico com o seu nome.{sessao.pode('VerProntuario') ? '' : ' Sem acesso ao prontuário, ele não vai junto.'}</p>{#if cheio}<p class="espera surge" role="status"><b>O PIN está certo.</b> {cheio}</p>{/if}<Pin acao={cheio ? 'Tentar de novo' : 'Baixar agora'} foco onassina={(pin) => baixa(pin, fecha)} /></div>{/snippet}</Pop>{/if}
 
 <style>
   .volta {

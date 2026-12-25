@@ -30,13 +30,13 @@
   }
 </script>
 
-<Pop titulo={item ? 'Ajustar o item' : 'Item novo'} {de} largura={440} {onfecha}>
+<Pop capa="estoque" titulo={item ? 'Ajustar o item' : 'Item novo'} {de} largura={440} {onfecha}>
   {#snippet children(fecha)}
     <form class="pilha" onsubmit={(e) => { e.preventDefault(); void guarda({ ...f, nome: f.nome.trim() }, fecha); }}>
       <label class="campo"><span>Nome</span><input class="entrada" maxlength="80" data-foco bind:value={f.nome} placeholder="Luva M" /></label>
       <div class="campo"><span>Conta em</span><div class="linha quebra" role="radiogroup" aria-label="Conta em">{#each JEITOS as [u, us] (u)}<button type="button" class="pilula" role="radio" aria-checked={f.unidade === u} onclick={() => { f.unidade = u; f.unidades = us; }}>{us}</button>{/each}</div></div>
       <div class="par">
-        <label class="campo"><span>O fornecedor vende de</span><input class="entrada" type="number" min="1" max="100000" bind:value={f.passo} /><small>em {f.passo} {f.unidades}</small></label>
+        <label class="campo"><span>O fornecedor vende de</span><input class="entrada" type="number" min="1" max="100000" bind:value={f.passo} /><small>em {f.passo} {f.passo === 1 ? f.unidade : f.unidades}</small></label>
         <label class="campo"><span>Dias para chegar</span><input class="entrada" type="number" min="0" max="180" bind:value={f.entrega_dias} /><small>depois do pedido</small></label>
       </div>
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}

@@ -31,7 +31,7 @@
   }
 </script>
 
-<Pop titulo="Quanto há nas contas agora?" sub="Some todas as contas da clínica, como estão neste momento." {de} {onfecha}>
+<Pop capa="soma" titulo="Quanto há nas contas agora?" sub="Some todas as contas da clínica, como estão neste momento." {de} {onfecha}>
   {#snippet children(fecha)}
     <form class="pilha" onsubmit={(e) => { e.preventDefault(); void manda(fecha); }}>
       <CampoReais rotulo="Saldo de hoje" {valor} onmuda={(v) => (valor = v)} foco />

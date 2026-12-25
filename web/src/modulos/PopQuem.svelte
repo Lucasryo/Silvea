@@ -17,7 +17,7 @@
   const vira = <T,>(v: T[], x: T): T[] => (v.includes(x) ? v.filter((y) => y !== x) : [...v, x]);
 </script>
 
-<Pop titulo="Quem usa" sub={m.nome} {de} largura={360} {onfecha}>
+<Pop capa="gente" titulo="Quem usa" sub={m.nome} {de} largura={360} {onfecha}>
   {#snippet children(fecha)}
     <div class="pilha">
       <Segmento nome="Quem usa" cheio opcoes={[{ v: 'todos', t: 'Todos' }, { v: 'cargo', t: 'Por cargo' }, { v: 'teste', t: 'Em teste' }]} valor={q} onmuda={(v) => (u = usoDe(v, u, eu))} />

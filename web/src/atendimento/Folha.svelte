@@ -473,7 +473,7 @@
   </Pop>
 {:else if pop?.q === 'encerrar'}
   {const trava = $derived(falta.find((x) => x.impede))}
-  <Pop titulo="Encerrar o atendimento" sub="Depois disso o texto não muda. O que faltar entra como adendo." de={pop.de} largura={420} onfecha={fecha}>
+  <Pop capa="assina" titulo="Encerrar o atendimento" sub="Depois disso o texto não muda. O que faltar entra como adendo." de={pop.de} largura={420} onfecha={fecha}>
     {#snippet children(fechaPop)}
       <div class="pilha">
         {#if lido.length}<p class="resumo sobe">{f.texto.trim()}</p>{/if}

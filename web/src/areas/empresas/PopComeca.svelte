@@ -53,7 +53,7 @@
   }
 </script>
 
-<Pop titulo="Começar a visita" sub={e.nome} {de} largura={420} {onfecha}>
+<Pop capa="tarefa" titulo="Começar a visita" sub={e.nome} {de} largura={420} {onfecha}>
   <div class="pilha">
     {#if l}
       <div class="campo"><span>Roteiro</span><div class="ops" role="radiogroup" aria-label="Roteiro">{#each l as x (x.id)}<button role="radio" aria-checked={x.id === qual} onclick={() => (qual = x.id)}><b>{x.nome}</b><small>{itensDe(x).length} itens em {x.grupos.length} partes</small></button>{/each}</div></div>

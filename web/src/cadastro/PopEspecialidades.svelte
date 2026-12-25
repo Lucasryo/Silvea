@@ -24,7 +24,7 @@
   }
 </script>
 
-<Pop titulo="Especialidades" sub="O RQE é o número que o conselho dá ao especialista." {de} largura={440} {onfecha}>
+<Pop capa="ficha" titulo="Especialidades" sub="O RQE é o número que o conselho dá ao especialista." {de} largura={440} {onfecha}>
   {#snippet children(fecha)}
     <form class="pilha" onsubmit={(e) => manda(e, fecha)}>
       {#each l as e, i (i)}

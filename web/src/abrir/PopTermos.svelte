@@ -12,7 +12,7 @@
 </script>
 
 {#snippet pe(fecha: () => void)}<span class="cresce miudo">{t ? `Versão de ${quando(t.versao)}` : ''}</span><button class="bt tinta" disabled={!t} onclick={() => { onaceita(); fecha(); }}>Li e aceito</button>{/snippet}
-<Pop titulo="Termos de uso" tipo="centro" largura={560} {de} {onfecha} {pe}>
+<Pop capa="papel" titulo="Termos de uso" tipo="centro" largura={560} {de} {onfecha} {pe}>
   {#if t}
     <div class="pilha">{#each t.partes as p, i (p.titulo)}<section class="sobe" style:--i={i}><h3>{p.titulo}</h3><p>{p.texto}</p></section>{/each}</div>
   {:else if erro}<p class="erro" role="alert">{erro}</p>

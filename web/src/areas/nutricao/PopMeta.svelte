@@ -37,7 +37,7 @@
   }
 </script>
 
-<Pop titulo="Meta do dia" sub="Só o que você quiser acompanhar." {de} largura={400} {onfecha}>
+<Pop capa="grafico" titulo="Meta do dia" sub="Só o que você quiser acompanhar." {de} largura={400} {onfecha}>
   {#snippet children(fecha)}
     <form class="pilha" onsubmit={(e) => guarda(e, fecha)}>
       {#each gastos as g (g.c.id)}<button type="button" class="gasto" onclick={() => (t['kcal'] = String(Math.round(g.v)))}><span><b>{g.c.nome}: {escreve(g.v, 0)} kcal</b><small>{g.c.formula}. {g.c.fonte}</small></span><em>Usar</em></button>{/each}

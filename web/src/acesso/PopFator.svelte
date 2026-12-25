@@ -65,7 +65,7 @@
   const TITULO = { ligar: 'Segunda chave', reservas: 'Códigos de reserva novos', desligar: 'Desligar a segunda chave' };
 </script>
 
-<Pop titulo={passo === 'guarda' ? 'Guarde a chave reserva' : TITULO[que]} sub={passo === 'guarda' ? '' : que === 'ligar' ? 'Quem descobrir a sua senha ainda precisa do seu celular.' : que === 'reservas' ? 'Os antigos param de valer.' : 'A senha sozinha volta a abrir a porta.'} {de} largura={400} {onfecha}>
+<Pop capa="aparelho" titulo={passo === 'guarda' ? 'Guarde a chave reserva' : TITULO[que]} sub={passo === 'guarda' ? '' : que === 'ligar' ? 'Quem descobrir a sua senha ainda precisa do seu celular.' : que === 'reservas' ? 'Os antigos param de valer.' : 'A senha sozinha volta a abrir a porta.'} {de} largura={400} {onfecha}>
   {#snippet children(fecha)}
     {#if passo === 'senha'}
       <form class="pilha" onsubmit={daSenha}>

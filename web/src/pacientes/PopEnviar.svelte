@@ -63,7 +63,7 @@
   }
 </script>
 
-<Pop titulo="Guardar em {primeiro(nome)}" sub={sessao.pode('VerProntuario') ? '' : 'Exame, laudo e foto vão para o prontuário. Depois de guardar, só quem atende abre.'} {de} tipo="centro" largura={560} {onfecha}>
+<Pop capa="traz" titulo="Guardar em {primeiro(nome)}" sub={sessao.pode('VerProntuario') ? '' : 'Exame, laudo e foto vão para o prontuário. Depois de guardar, só quem atende abre.'} {de} tipo="centro" largura={560} {onfecha}>
   {#snippet children(fecha)}
     <form class="pilha" onsubmit={(e) => manda(e, fecha)}>
       {#each l as x, i (x.id)}

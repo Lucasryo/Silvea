@@ -23,7 +23,7 @@
   }
 </script>
 
-<Pop titulo="Levar tudo da ficha" sub={nome} {de} largura={400} {onfecha}>
+<Pop capa="traz" titulo="Levar tudo da ficha" sub={nome} {de} largura={400} {onfecha}>
   {#snippet children(fecha)}
     <div class="pilha">
       <p class="apoio">{sessao.pode('VerProntuario') ? `Cadastro, consultas, receitas, exames, horários e o resto que a clínica guarda de ${primeiro(nome)}.` : 'Sai sem o prontuário, porque o seu acesso não o inclui. Para levar completo, peça a quem atende.'} Fica registrado que você tirou.</p>

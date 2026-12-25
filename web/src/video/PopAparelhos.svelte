@@ -20,7 +20,7 @@
   $effect(() => (lig?.meu ? nivel(lig.meu, (n) => (voz = n)) : undefined));
 </script>
 
-<Pop titulo="Câmera, som e conexão" {de} largura={360} {onfecha}>
+<Pop capa="aparelho" titulo="Câmera, som e conexão" {de} largura={360} {onfecha}>
   {#snippet children()}
     <div class="pilha">
       <label class="campo"><span>Câmera</span><select class="entrada" data-foco value={usa('video')} onchange={(e) => void video.troca({ camera: e.currentTarget.value })}>{#each ha('videoinput') as d, i (d.deviceId)}<option value={d.deviceId}>{d.label || `Câmera ${i + 1}`}</option>{:else}<option>Nenhuma câmera aqui</option>{/each}</select></label>

@@ -100,7 +100,7 @@
 {/if}
 
 {#if pop?.q === 'por'}
-  <Pop titulo={previa ? 'É este?' : 'Pôr o certificado'} largura={400} de={pop.de} onfecha={() => { pop = null; erro = senha = texto = ''; previa = null; }}>
+  <Pop capa="assina" titulo={previa ? 'É este?' : 'Pôr o certificado'} largura={400} de={pop.de} onfecha={() => { pop = null; erro = senha = texto = ''; previa = null; }}>
     {#snippet children(fecha)}
       {#if previa}
         <div class="pilha sobe">

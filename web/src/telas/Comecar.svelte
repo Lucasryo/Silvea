@@ -155,7 +155,7 @@
     <aside><Nasce {casa} {vivo} />{#if prontas.length && falta}<p class="miudo">Falta {lista(ETAPAS.filter((e) => !prontas.includes(e.v)).map((e) => e.curto.toLowerCase()))}.</p>{/if}</aside>
   </div>
 {/if}
-{#if ficha}<Pop titulo="Ficha nova" sub="O nome já basta para começar." de={ficha} largura={420} onfecha={() => (ficha = null)}>{#snippet children(fecha)}<NovoPaciente onpronto={(p) => { muda({ pacientes: casa.pacientes + 1 }); avisos.mostra(`${p.nome} tem ficha.`); fecha(); }} />{/snippet}</Pop>{/if}
+{#if ficha}<Pop capa="ficha" titulo="Ficha nova" sub="O nome já basta para começar." de={ficha} largura={420} onfecha={() => (ficha = null)}>{#snippet children(fecha)}<NovoPaciente onpronto={(p) => { muda({ pacientes: casa.pacientes + 1 }); avisos.mostra(`${p.nome} tem ficha.`); fecha(); }} />{/snippet}</Pop>{/if}
 
 <style>
   .casa {

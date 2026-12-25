@@ -122,7 +122,7 @@
 </div>
 
 {#if quais && ficha}
-  <Pop titulo="O que medir hoje" sub="Vale para esta turma, neste aparelho." de={quais} largura={400} onfecha={() => { quais = null; setTimeout(mira, 60); }}>
+  <Pop capa="tarefa" titulo="O que medir hoje" sub="Vale para esta turma, neste aparelho." de={quais} largura={400} onfecha={() => { quais = null; setTimeout(mira, 60); }}>
     <div class="pilha">
       {#each ficha.partes as p (p.nome)}<div class="campo"><span>{p.nome}</span><div class="linha quebra pil">{#each p.campos as c (c.id)}<button class="pilula" aria-pressed={vale(c.id)} onclick={() => mede(c.id)}>{c.nome}</button>{/each}</div></div>{/each}
       <p class="miudo" role="status">Enter vai passar por {dizMede}.{#if !['peso', 'altura', 'atividade'].every(vale)} Sem peso, altura e nível de atividade não sai o gasto do dia, que é a sugestão de energia do plano.{/if}</p>

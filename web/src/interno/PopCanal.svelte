@@ -56,7 +56,7 @@
   }
 </script>
 
-<Pop titulo={canal ? 'Mudar a conversa' : grupo ? 'Conversa em grupo' : 'Falar com quem?'} {de} largura={400} {onfecha}>
+<Pop capa="gente" titulo={canal ? 'Mudar a conversa' : grupo ? 'Conversa em grupo' : 'Falar com quem?'} {de} largura={400} {onfecha}>
   {#snippet children(fecha)}
     <div class="pilha">
       {#if grupo}

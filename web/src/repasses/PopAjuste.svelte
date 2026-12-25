@@ -41,7 +41,7 @@
   }
 </script>
 
-<Pop titulo="Ajuste de {r.profissional.curto}" sub={aberto ? `No repasse de ${nomeMes(mes)}` : `${nomeMes(mes)} já fechou`} {de} largura={400} {onfecha}>
+<Pop capa="soma" titulo="Ajuste de {r.profissional.curto}" sub={aberto ? `No repasse de ${nomeMes(mes)}` : `${nomeMes(mes)} já fechou`} {de} largura={400} {onfecha}>
   {#snippet children(fecha)}
     {#if r.ajustes.length}<ul>{#each r.ajustes as a (a.id)}<li class="linha larga"><span><b>{a.motivo}</b><small>{[a.por, diaCurto(partes(a.em, sessao.fuso).dia)].filter(Boolean).join(', ')}</small></span><b class="v">{comSinal(a.valor)}</b></li>{/each}</ul>
     {:else if !pode}<p class="apoio">Ninguém mexeu neste repasse.</p>{/if}

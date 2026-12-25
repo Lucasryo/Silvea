@@ -68,7 +68,7 @@
 {#if semPreco}<p class="miudo">Sem preço também dá para marcar.</p>{/if}
 
 {#if pop && alvo}
-  <Pop titulo={TITULO[pop.q]} sub={pop.q === 'nome' ? '' : alvo.nome} de={pop.de} largura={320} onfecha={() => (pop = null)}>
+  <Pop capa="preco" titulo={TITULO[pop.q]} sub={pop.q === 'nome' ? '' : alvo.nome} de={pop.de} largura={320} onfecha={() => (pop = null)}>
     {#snippet children(fecha)}
       {#if pop!.q === 'dura'}<div class="tempos">{#each TEMPOS as m (m)}<button type="button" class="pilula" aria-pressed={alvo!.duracao_min === m} onclick={() => { guardaDuracao(c, alvo!, String(m)); fecha(); }}>{duracao(m)}</button>{/each}</div>{/if}
       <form class="um" novalidate onsubmit={(e) => guarda(e, fecha)}>

@@ -56,7 +56,7 @@
   }
 </script>
 
-<Pop titulo="Serviço novo" {de} largura={400} {onfecha}>
+<Pop capa="preco" titulo="Serviço novo" {de} largura={400} {onfecha}>
   {#snippet children(fecha)}
     <form class="pilha" onsubmit={(e) => cria(e, fecha)}>
       <label class="campo"><span>Nome</span><input class="entrada" data-foco={deInicio ? undefined : ''} required minlength="2" maxlength="80" autocomplete="off" placeholder="Como aparece na conta" bind:value={nome} oninput={() => (erro = '')} /></label>

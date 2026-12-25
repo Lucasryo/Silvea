@@ -87,7 +87,7 @@
   </div>
 {/if}
 
-{#if nova}<Pop titulo="Preparar cirurgia" sub={quem?.nome ?? alta(diaFalado(dia, sessao.hoje))} de={nova} tipo="gaveta" largura={500} onfecha={() => (nova = null)}>{#snippet children(fecha)}
+{#if nova}<Pop capa="agenda" titulo="Preparar cirurgia" sub={quem?.nome ?? alta(diaFalado(dia, sessao.hoje))} de={nova} tipo="gaveta" largura={500} onfecha={() => (nova = null)}>{#snippet children(fecha)}
   {#if !quem}<AchaPaciente foco onescolhe={(p) => p && (quem = { id: p.id, nome: p.nome_social ?? p.nome })} />{:else}<Prepara paciente={quem} onpronto={(c) => { fecha(); rota.vai(`/cirurgias/${c.id}`); }} />{/if}{/snippet}</Pop>{/if}
 
 <style>

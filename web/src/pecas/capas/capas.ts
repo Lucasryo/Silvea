@@ -1,7 +1,7 @@
 /**
  * A capa de um pop-out: uma foto da natureza e, sobre ela, a miniatura do que vai acontecer.
- * Cada assunto tem a sua luz, para a pessoa reconhecer o lugar antes de ler. Serve a começo, conclusão e explicação.
- * Não vai em cancelar, desfazer, conflito, alergia nem dado de saúde: ali a pessoa precisa só do texto.
+ * Cada assunto tem a sua luz, para a pessoa reconhecer o lugar antes de ler. Serve a toda janela de criar,
+ * configurar, concluir e explicar. Não vai em calendário e menu, nem em cancelar, desfazer, conflito, alergia e dado de saúde.
  */
 import lago from './lago.avif';
 import luz from './luz.avif';
@@ -21,6 +21,7 @@ export const CENAS = {
   celular: 'lago',
   assina: 'luz',
   papel: 'luz',
+  tarefa: 'luz',
   recebe: 'praia',
   soma: 'praia',
   preco: 'praia',
@@ -29,6 +30,7 @@ export const CENAS = {
   grafico: 'serra',
   aparelho: 'nuvem',
   traz: 'nuvem',
+  estoque: 'nuvem',
   aviso: 'nuvem',
 } as const satisfies Record<string, keyof typeof FOTOS>;
 export type Capa = keyof typeof CENAS;

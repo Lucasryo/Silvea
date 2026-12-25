@@ -64,7 +64,7 @@
   }
 </script>
 
-<Pop {titulo} {sub} {de} largura={440} {onfecha}>
+<Pop capa="ficha" {titulo} {sub} {de} largura={440} {onfecha}>
   {#snippet children(fecha)}
     <form onsubmit={(e) => manda(e, fecha)}>
       {#if deLugar}

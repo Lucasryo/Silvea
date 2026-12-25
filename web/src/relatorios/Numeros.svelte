@@ -165,7 +165,7 @@
           }} />
       {/await}
     {:else if x.q === 'como' && r}
-      <Pop titulo="Como contamos" de={x.de} onfecha={() => some(x)}>{#snippet children()}<ul class="como">{#each r.definicoes as d (d)}<li>{d}</li>{/each}</ul>{/snippet}</Pop>
+      <Pop capa="grafico" titulo="Como contamos" de={x.de} onfecha={() => some(x)}>{#snippet children()}<ul class="como">{#each r.definicoes as d (d)}<li>{d}</li>{/each}</ul>{/snippet}</Pop>
     {:else if x.q === 'papel' && r}{#await import('../papel/VerPapel.svelte') then { default: VerPapel }}<VerPapel titulo={r.nome} sub={alta(dizPeriodo(p, sessao.hoje))} folhas={[{ nome: r.nome, caminho: `/relatorios/${id}/papel${busca({ de: p.de, ate: p.ate, profissional_id: quem })}` }]} de={x.de} onfecha={() => some(x)} />{/await}
     {:else if x.q === 'leva' && t}<PopLeva linhas={t.linhas.length} {filtrado} arquivo={(k) => `/api/v1${chama(p, { formato: k })}`} de={x.de} onimprime={() => void imprime(x.de)} onfecha={() => some(x)} />{/if}
   {/key}

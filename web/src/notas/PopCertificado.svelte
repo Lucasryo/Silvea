@@ -6,6 +6,6 @@
   const { de, onfecha }: { de: Origem | undefined; onfecha: () => void } = $props();
 </script>
 
-<Pop titulo="Certificado da empresa" sub="É ele que assina as notas. É o A1 do CNPJ, e não o do médico." tipo="gaveta" {de} largura={440} {onfecha}>
+<Pop capa="assina" titulo="Certificado da empresa" sub="É ele que assina as notas. É o A1 do CNPJ, e não o do médico." tipo="centro" {de} largura={440} {onfecha}>
   <Certificado base="/clinica/certificado" />
 </Pop>

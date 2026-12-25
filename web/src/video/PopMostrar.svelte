@@ -20,7 +20,7 @@
   });
 </script>
 
-<Pop titulo="Mostrar para {nome}" sub="Só aparece lá o que você escolher aqui." {de} largura={360} {onfecha}>
+<Pop capa="celular" titulo="Mostrar para {nome}" sub="Só aparece lá o que você escolher aqui." {de} largura={360} {onfecha}>
   {#snippet children(fecha)}
     <div class="lista">
       {#each pecas as p, i (p.nome + i)}<button class="item sobe" style:--i={i} data-foco={i === 0 || undefined} onclick={() => { fecha(); void mostrar.peca(p); }}><b>{p.nome}</b><small>A peça que está na sua tela, ao vivo, com o seu dedo em cima</small></button>{/each}

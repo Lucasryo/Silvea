@@ -39,7 +39,7 @@
   }
 </script>
 
-<Pop titulo="Fechar a visita" sub="{x.v!.empresa.nome}, {diaCheio(x.dia)}" {de} tipo="gaveta" largura={460} {onfecha}>
+<Pop capa="assina" titulo="Fechar a visita" sub="{x.v!.empresa.nome}, {diaCheio(x.dia)}" {de} tipo="centro" largura={460} {onfecha}>
   {#snippet children(fecha)}<div class="pilha">
     <div class="conta"><b>{c.conforme_pct === null ? 'Sem conta' : pct(c.conforme_pct)}</b><p>{c.conforme_pct === null ? 'Nenhum item certo nem a acertar ainda.' : `certo: ${c.sim} de ${c.sim + c.nao} itens que se aplicam`}{#if melhorou || piorou}<small>{[melhorou ? `${melhorou} ${melhorou === 1 ? 'melhorou' : 'melhoraram'}` : '', piorou ? `${piorou} ${piorou === 1 ? 'piorou' : 'pioraram'}` : ''].filter(Boolean).join(' e ')} desde {diaCurto(x.v!.anterior!.dia)}</small>{/if}</p></div>
     {#if faltam.length || antesDoDia.length}

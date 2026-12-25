@@ -76,7 +76,7 @@
       <p class="miudo pe">Quem perdeu a senha recebe outra pelo servidor, e nunca por aqui: assim ninguém toma o acesso de ninguém.</p>{/if}
   </div>
 {#if pop}{const q = $derived(pop!.q)}
-  <Pop titulo={senha ? `${nome.trim()} já pode entrar` : q === 'nova' ? 'Pôr alguém na equipe' : q.ativo ? q.nome : `Deixar ${q.nome} voltar`} sub={senha ? 'A senha aparece só agora.' : q === 'nova' ? 'Quem entra aqui vê os contratos de todas as clínicas, e nenhum paciente.' : q.ativo ? (faz === 'papel' ? 'O papel novo vale no próximo clique.' : 'Sai na hora, com as telas abertas dela. O que ela fez continua na auditoria.') : 'Volta com a senha e o aplicativo que já tinha.'} de={pop.de} largura={400} onfecha={() => (pop = null)}>
+  <Pop capa="gente" titulo={senha ? `${nome.trim()} já pode entrar` : q === 'nova' ? 'Pôr alguém na equipe' : q.ativo ? q.nome : `Deixar ${q.nome} voltar`} sub={senha ? 'A senha aparece só agora.' : q === 'nova' ? 'Quem entra aqui vê os contratos de todas as clínicas, e nenhum paciente.' : q.ativo ? (faz === 'papel' ? 'O papel novo vale no próximo clique.' : 'Sai na hora, com as telas abertas dela. O que ela fez continua na auditoria.') : 'Volta com a senha e o aplicativo que já tinha.'} de={pop.de} largura={400} onfecha={() => (pop = null)}>
     {#snippet children(fecha)}
       {#if senha}<div class="pilha"><p class="convite">{texto}</p><button class="bt tinta todo" data-foco onclick={copia}>Copiar o convite</button><button class="bt solto todo" onclick={fecha}>Já mandei</button></div>
       {:else}<form class="pilha" onsubmit={(e) => manda(e, fecha)}>

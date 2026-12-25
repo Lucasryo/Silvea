@@ -46,7 +46,7 @@
   }
 </script>
 
-<Pop titulo="O que combinaram?" sub="{d.nome}, {reais(d.soma)}" {de} largura={420} {onfecha}>
+<Pop capa="recebe" titulo="O que combinaram?" sub="{d.nome}, {reais(d.soma)}" {de} largura={420} {onfecha}>
   {#snippet children(fecha)}
     <form class="pilha" onsubmit={(e) => { e.preventDefault(); void manda(fecha); }}>
       <Quando nome={vezes > 1 ? 'Primeira parcela' : 'Paga em que dia'} opcoes={[{ v: sessao.hoje, t: 'Hoje' }, { v: somaDias(sessao.hoje, 1), t: 'Amanhã' }, { v: somaDias(sessao.hoje, 7), t: 'Em uma semana' }, { v: somaDias(sessao.hoje, 15), t: 'Em 15 dias' }]} valor={dia || null} onmuda={(x) => (dia = x)} min={sessao.hoje} max={somaDias(sessao.hoje, 180)} />

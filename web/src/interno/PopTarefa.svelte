@@ -34,7 +34,7 @@
   }
 </script>
 
-<Pop titulo={recado_id ? 'Virar tarefa' : 'Nova tarefa'} sub={paciente ? `Sobre ${paciente.nome}` : ''} {de} largura={460} {onfecha}>
+<Pop capa="tarefa" titulo={recado_id ? 'Virar tarefa' : 'Nova tarefa'} sub={paciente ? `Sobre ${paciente.nome}` : ''} {de} largura={460} {onfecha}>
   {#snippet children(fecha)}
     <form class="pilha" onsubmit={(e) => guarda(e, fecha)}>
       <label class="campo"><span>O que fazer</span><textarea class="entrada" rows="2" maxlength="300" placeholder="Ligar para Nair às 15h" data-foco bind:value={texto} onkeydown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }}></textarea></label>

@@ -47,7 +47,7 @@
   }
 </script>
 
-<Pop titulo={entrou ? 'Dinheiro no caixa' : entra ? 'O dinheiro entrou?' : 'O pagamento saiu?'} sub="{l.descricao}{l.paciente ? `, ${l.paciente.nome}` : ''}" {de} largura={420} {onfecha}>
+<Pop capa="recebe" titulo={entrou ? 'Dinheiro no caixa' : entra ? 'O dinheiro entrou?' : 'O pagamento saiu?'} sub="{l.descricao}{l.paciente ? `, ${l.paciente.nome}` : ''}" {de} largura={420} {onfecha}>
   {#snippet children(fecha)}
     {#if entrou}<Recebido p={{ id: l.id, valor: l.valor, dia: sessao.hoje, paciente: l.paciente }} diz={[l.paciente?.nome ?? l.descricao, tira ? `${reais(l.valor - tira)} no caixa, ${reais(tira)} de taxa` : ''].filter(Boolean).join('. ')} {fecha} />
     {:else}<form class="pilha" onsubmit={(e) => { e.preventDefault(); void confirma(fecha); }}>

@@ -47,7 +47,7 @@
   }
 </script>
 
-<Pop titulo="Pedir autorização" sub="Aqui fica o acompanhamento. O pedido em si é feito no canal do convênio." tipo="centro" largura={460} {de} {onfecha}>
+<Pop capa="papel" titulo="Pedir autorização" sub="Aqui fica o acompanhamento. O pedido em si é feito no canal do convênio." tipo="centro" largura={460} {de} {onfecha}>
   {#snippet children(fecha)}
     <form class="pilha" onsubmit={(e) => manda(e, fecha)}>
       {#key paciente?.id}<AchaPaciente escolhido={paciente} foco={!paciente} onescolhe={(p) => (paciente = p && { id: p.id, nome: p.nome_social ?? p.nome })} />{/key}

@@ -72,6 +72,16 @@
       <rect class="folha" x="72" y="22" width="150" height="94" rx="10" /><path class="base" d="M56 118h182l-7 9H63z" />
       <g class="gota-c">{@render gota(147, 68, 1)}</g>
       <g class="chega"><rect class="folha beira" x="206" y="50" width="48" height="88" rx="10" />{@render gota(230, 94, 0.58)}</g>
+    {:else if nome === 'tarefa'}
+      <rect class="folha" x="62" y="16" width="196" height="150" rx="12" />
+      {#each [30, 58, 86, 114] as a, i (a)}<rect class="bloco" x="78" y={a} width="18" height="18" rx="5" />{@render linhas(108, a + 2, [104, 84, 112, 70][i]!, [60, 72, 48, 54][i]!)}{#if i < 2}<g class="certo" style:animation-delay="{600 + i * 500}ms" style:transform-origin="87px {a + 9}px"><rect class="cor" x="78" y={a} width="18" height="18" rx="5" /><path class="risco" d="M82.5 {a + 9.5}l3 3.2 6-6.6" /></g>{/if}{/each}
+    {:else if nome === 'estoque'}
+      <rect class="folha" x="46" y="16" width="228" height="150" rx="12" />
+      {#each [[62, 36, 1], [130, 24, 3], [198, 40, 5]] as [a, h, c], i (a)}<g class="cai" style:animation-delay="{i * 220}ms"><rect x={a} y={72 - h!} width="58" height={h} rx="6" fill="var(--pasta-{c})" opacity="0.22" /><rect class="t2" x={a! + 10} y={72 - h! / 2 - 2.5} width="30" height="5" rx="2.5" /></g>{/each}
+      <rect class="t3" x="58" y="74" width="204" height="4" rx="2" />
+      {#each [[62, 26], [130, 40]] as [a, h], i (a)}<g class="cai" style:animation-delay="{660 + i * 220}ms"><rect class="bloco" x={a} y={130 - h!} width="58" height={h} rx="6" /><rect class="t3" x={a! + 10} y={130 - h! / 2 - 2.5} width="26" height="5" rx="2.5" /></g>{/each}
+      <g class="pousa"><rect class="cor" x="198" y="96" width="58" height="34" rx="6" /><rect class="sobre" x="208" y="110" width="30" height="5" rx="2.5" /></g>
+      <rect class="t3" x="58" y="132" width="204" height="4" rx="2" />
     {:else if nome === 'traz'}
       {#each [0, 1, 2] as i (i)}<g class="voa" style:animation-delay="{i * 320}ms"><rect class="folha" x={34 + i * 14} y={34 + i * 24} width="50" height="26" rx="7" />{@render linhas(42 + i * 14, 41 + i * 24, 30, 20)}</g>{/each}
       <rect class="folha" x="140" y="18" width="142" height="140" rx="12" />

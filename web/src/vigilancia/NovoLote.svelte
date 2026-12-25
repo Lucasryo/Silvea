@@ -47,7 +47,7 @@
   }
 </script>
 
-<Pop titulo="Começar lote" sub="O que vai na autoclave agora." tipo="gaveta" largura={500} {de} {onfecha}>
+<Pop capa="estoque" titulo="Começar lote" sub="O que vai na autoclave agora." tipo="centro" largura={500} {de} {onfecha}>
   <div class="pilha">
     {#if autoclaves.length > 1}<div class="campo"><span>Autoclave</span><div class="linha quebra" role="radiogroup" aria-label="Autoclave">{#each autoclaves as a (a.id)}<button class="pilula" role="radio" aria-checked={a.id === aparelho} onclick={() => (aparelho = a.id)}>{a.nome}</button>{/each}</div></div>{/if}
     <div class="campo"><span>Pacotes</span>

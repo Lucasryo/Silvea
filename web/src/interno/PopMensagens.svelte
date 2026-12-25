@@ -62,7 +62,7 @@
   }
 </script>
 
-<Pop titulo={m ? `Para ${primeiro(quem)}` : 'Mensagens'} sub={m ? `${total - fila!.length + 1} de ${total}. O sistema não manda sozinho.` : ''} {de} largura={420} {onfecha}>
+<Pop capa="aviso" titulo={m ? `Para ${primeiro(quem)}` : 'Mensagens'} sub={m ? `${total - fila!.length + 1} de ${total}. O sistema não manda sozinho.` : ''} {de} largura={420} {onfecha}>
   {#snippet children(fecha)}
     {#if m}
       {#key m.id}

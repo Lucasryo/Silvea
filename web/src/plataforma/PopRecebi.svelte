@@ -30,7 +30,7 @@
 
 {#snippet ficha(fecha: () => void)}<button class="bt solto" onclick={() => { fecha(); onclinica(f.id); }}>Ver a ficha da clínica</button>{/snippet}
 
-<Pop titulo={f.nome} sub="{reais(f.valor)} de {mes}, vence em {diaCheio(f.vence)}" {de} largura={400} {onfecha}>
+<Pop capa="recebe" titulo={f.nome} sub="{reais(f.valor)} de {mes}, vence em {diaCheio(f.vence)}" {de} largura={400} {onfecha}>
   {#snippet children(fecha)}
     <div class="pilha">
       {#if f.situacao === 'aberta'}

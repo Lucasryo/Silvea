@@ -89,9 +89,8 @@
   {#snippet children(fecha)}
     {#if nova !== null}
       <NovoPaciente nome={nova} onpronto={(p) => { paciente = { id: p.id, nome: p.nome_social ?? p.nome }; nova = null; }} />
-      <button class="bt solto todo" onclick={() => (nova = null)}>Voltar</button>
     {:else}
-      <form class="pilha" onsubmit={(e) => marca(e, fecha)}>
+      <form id="marcar" class="pilha" onsubmit={(e) => marca(e, fecha)}>
         {#key paciente?.id}<div data-mao>
           <AchaPaciente escolhido={paciente} foco={!paciente} onescolhe={(p) => { paciente = p && { id: p.id, nome: p.nome_social ?? p.nome }; erro = ''; }} onnovo={sessao.pode('EditarPaciente') ? (n) => (nova = n) : undefined} />
         </div>{/key}
@@ -120,20 +119,32 @@
         {#if preparo}<p class="preparo"><b>Avise antes de desligar</b>{preparo}</p>{/if}
         <input class="entrada" aria-label="Recado para a equipe" placeholder="Recado para a equipe, se tiver" maxlength="500" bind:value={nota} />
         {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
+      </form>
+    {/if}
+  {/snippet}
+  {#snippet pe()}
+    {#if nova !== null}<button class="bt solto todo" onclick={() => (nova = null)}>Voltar</button>
+    {:else}
+      <div class="fim-marcar">
         {#if serie}
-          <button class="bt tinta todo" data-mao-fim disabled={indo || serie.lendo || serie.presas > 0 || serie.inicios.length < 2}>{serie.presas ? (serie.presas === 1 ? 'Falta escolher uma data' : `Faltam ${serie.presas} datas`) : `Marcar ${serie.inicios.length} horários`}</button>
+          <button class="bt tinta todo" form="marcar" data-mao-fim disabled={indo || serie.lendo || serie.presas > 0 || serie.inicios.length < 2}>{serie.presas ? (serie.presas === 1 ? 'Falta escolher uma data' : `Faltam ${serie.presas} datas`) : `Marcar ${serie.inicios.length} horários`}</button>
         {:else if cheio}
-          <button type="submit" class="bt tinta todo" data-mao-fim disabled={indo || (mostra && !conta.pode)} onclick={() => (encaixe = true)}>Encaixar às {hora(min)}</button>
+          <button type="submit" class="bt tinta todo" form="marcar" data-mao-fim disabled={indo || (mostra && !conta.pode)} onclick={() => (encaixe = true)}>Encaixar às {hora(min)}</button>
         {:else}
-          <button class="bt tinta todo" data-mao-fim disabled={indo}>Marcar às {hora(min)}</button>
+          <button class="bt tinta todo" form="marcar" data-mao-fim disabled={indo}>Marcar às {hora(min)}</button>
         {/if}
         <p class="miudo fim">Termina às {hora(min + dur)}{dia < sessao.hoje ? '. Este dia já passou' : dia === somaDias(sessao.hoje, 0) && min + 15 < sessao.minuto ? '. Este horário já passou' : ''}.</p>
-      </form>
+      </div>
     {/if}
   {/snippet}
 </Pop>
 
 <style>
+  .fim-marcar {
+    display: grid;
+    gap: 8px;
+    width: 100%;
+  }
   .tipos {
     display: flex;
     flex-wrap: wrap;

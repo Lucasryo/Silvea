@@ -111,7 +111,7 @@
     {const x = pop}
     {const some = (): void => void (pop === x && (pop = null))}
     {#if x.q === 'liga'}
-      <Pop titulo="O que muda ao ligar" de={x.de} largura={460} onfecha={some}>
+      <Pop capa="regra" titulo="O que muda ao ligar" de={x.de} largura={460} onfecha={some}>
         {#snippet children(fecha)}
           <div class="pilha">
             <div class="lados">
@@ -125,7 +125,7 @@
         {/snippet}
       </Pop>
     {:else if x.q === 'teto'}
-      <Pop titulo="Limite do mês" sub="Chegou no limite, ela para até o mês virar." de={x.de} largura={340} onfecha={some}>
+      <Pop capa="grafico" titulo="Limite do mês" sub="Chegou no limite, ela para até o mês virar." de={x.de} largura={340} onfecha={some}>
         {#snippet children(fecha)}<div class="pilha">{@render limite()}<Pin acao="Guardar" onassina={async (pin) => { await acorda(true, pin); fecha(); avisos.mostra('Limite guardado'); }} /></div>{/snippet}
       </Pop>
     {:else}

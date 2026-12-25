@@ -17,7 +17,7 @@
   const o = $derived(v[i]!);
 </script>
 
-<Pop titulo={o.paciente.nome} sub="{o.titulo}, {reais(o.a_pagar)}. {chamar(o, sessao.hoje).t}." tipo="centro" largura={480} {de} {onfecha}>
+<Pop capa="aviso" titulo={o.paciente.nome} sub="{o.titulo}, {reais(o.a_pagar)}. {chamar(o, sessao.hoje).t}." tipo="centro" largura={480} {de} {onfecha}>
   {#snippet children(fecha)}
     <div class="pilha">
       {#if v.length > 1}<div class="passos" role="img" aria-label="Mensagem {i + 1} de {v.length}, {copiadas.length} copiadas">{#each v as x, n (x.id)}<i class={{ aqui: n === i, foi: copiadas.includes(x.id) }}></i>{/each}</div>{/if}

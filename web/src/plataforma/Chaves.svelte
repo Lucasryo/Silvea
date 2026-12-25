@@ -82,7 +82,7 @@
   {/if}
 </div>
 {#if pop}{const q = $derived(pop!.q)}
-  {#if q === 'nova'}<Pop titulo={feita ? 'A chave aparece só agora' : 'Criar chave de leitura'} sub={feita ? 'Guarde no cofre da outra ferramenta. Perdeu, crie outra.' : ''} de={pop.de} largura={460} onfecha={() => (pop = null)}>{#snippet children(fecha)}
+  {#if q === 'nova'}<Pop capa="aparelho" titulo={feita ? 'A chave aparece só agora' : 'Criar chave de leitura'} sub={feita ? 'Guarde no cofre da outra ferramenta. Perdeu, crie outra.' : ''} de={pop.de} largura={460} onfecha={() => (pop = null)}>{#snippet children(fecha)}
       {#if feita}<div class="pilha"><p class="chave">{feita}</p><button class="bt tinta todo" data-foco onclick={() => copia(feita, 'Chave copiada.')}>Copiar a chave</button><div><p class="rotulo">Para provar</p><p class="chave miuda">{exemplo}</p><button class="bt solto" onclick={() => copia(exemplo, 'Comando copiado.')}>Copiar o comando</button></div><button class="bt todo" onclick={fecha}>Já guardei</button></div>
       {:else}<form class="pilha" onsubmit={cria}>
           <label class="campo"><span>Para que serve</span><input class="entrada" required minlength="2" maxlength="60" placeholder="Grafana da operação" data-foco bind:value={nome} /></label>

@@ -36,11 +36,10 @@
   let quadro = $state<HTMLDivElement>();
   let miolo = $state<HTMLDivElement>();
   /**
-   * O que a pessoa veio fazer vale mais que a foto: conteúdo comprido faz dela uma faixa (1) e, se nem assim couber, ela
-   * sai (2). Só encolhe enquanto a janela está aberta, para nada pular de volta.
+   * O que a pessoa veio fazer vale mais que a foto: conteúdo comprido faz dela uma faixa (1) e, se nem assim couber, uma
+   * tira (2). Nunca some: a mesma janela não pode ter capa num dia e não ter no outro. Só encolhe enquanto a janela está aberta, para nada pular de volta.
    */
   let aperto = $state(0);
-  const foto = $derived(capa && aperto < 2 ? capa : undefined);
   let saindo = $state(false);
   let t: ReturnType<typeof setTimeout>;
   let pos = $state<{ x: number; y: number } | null>(null);
@@ -123,8 +122,8 @@
 >
   {#if de}<span class="gota" aria-hidden="true"></span>{/if}
   <div bind:this={carta} class="carta-pop" tabindex="-1" style:--largura="{largura}px" style:left={pos ? `${pos.x}px` : null} style:top={pos ? `${pos.y}px` : null}>
-    {#if foto}<div bind:this={quadro} class={['foto', { faixa: aperto }]}>{#await import('./capas/Capa.svelte') then { default: Foto }}<Foto nome={foto} />{:catch}{''}{/await}</div>{/if}
-    <header class={{ 'so-leitor': limpo, 'com-foto': foto }}>
+    {#if capa}<div bind:this={quadro} class={['foto', { faixa: aperto === 1, tira: aperto === 2 }]}>{#await import('./capas/Capa.svelte') then { default: Foto }}<Foto nome={capa} />{:catch}{''}{/await}</div>{/if}
+    <header class={{ 'so-leitor': limpo, 'com-foto': capa }}>
       <div class="cresce">
         <h2 {id}>{titulo}</h2>
         {#if sub}<p class="apoio">{sub}</p>{/if}
@@ -262,6 +261,9 @@
   }
   .faixa {
     height: 84px;
+  }
+  .tira {
+    height: 60px;
   }
   .com-foto {
     padding: 15px 20px 2px;

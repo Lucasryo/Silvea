@@ -27,7 +27,7 @@
   }
 </script>
 
-<Pop titulo="Documento para {nome}" sub="Nasce ligado a esta {pal.ato}." {de} largura={380} {onfecha}>
+<Pop capa="papel" titulo="Documento para {nome}" sub="Nasce ligado a esta {pal.ato}." {de} largura={380} {onfecha}>
   {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
   {#if feitos.length}
     <h3>Feitos hoje</h3>

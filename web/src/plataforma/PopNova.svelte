@@ -57,7 +57,7 @@
 </script>
 
 {#snippet pe()}<span class="cresce apoio">{areas.length ? `${nomeDoTipo(areas)}. ${JEITO[jeito].t}.` : ''}</span><button class="bt tinta" disabled={!areas.length} onclick={() => (passo = 2)}>Seguir para o cadastro</button>{/snippet}
-<Pop titulo={pronta ? `${nome.trim()} já tem endereço` : passo === 1 ? 'Que sistema esta clínica vai usar?' : 'Clínica nova'} sub={pronta ? `Mande o convite a ${primeiro(responsavel.trim())}. A senha aparece só agora.` : passo === 1 ? 'O menu, a consulta e as palavras vêm do tipo. Dá para trocar depois, e nada se apaga.' : 'A agenda, o horário e os tipos de consulta já nascem prontos.'} tipo="centro" {de} largura={pronta ? 500 : 900} {onfecha} pe={passo === 1 && !pronta ? pe : undefined}>
+<Pop capa="ficha" titulo={pronta ? `${nome.trim()} já tem endereço` : passo === 1 ? 'Que sistema esta clínica vai usar?' : 'Clínica nova'} sub={pronta ? `Mande o convite a ${primeiro(responsavel.trim())}. A senha aparece só agora.` : passo === 1 ? 'O menu, a consulta e as palavras vêm do tipo. Dá para trocar depois, e nada se apaga.' : 'A agenda, o horário e os tipos de consulta já nascem prontos.'} tipo="centro" {de} largura={pronta ? 500 : 900} {onfecha} pe={passo === 1 && !pronta ? pe : undefined}>
   {#snippet children(fecha)}
     {#if pronta}
       <div class="pilha">

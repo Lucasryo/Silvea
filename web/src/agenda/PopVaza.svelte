@@ -5,6 +5,6 @@
   const { de, onfecha }: { de: Origem | undefined; onfecha: () => void } = $props();
 </script>
 
-<Pop titulo="Onde a agenda vaza" sub="Toque numa hora para ver a conta e quem pode vir nela." {de} tipo="centro" largura={860} {onfecha}>
+<Pop capa="grafico" titulo="Onde a agenda vaza" sub="Toque numa hora para ver a conta e quem pode vir nela." {de} tipo="centro" largura={860} {onfecha}>
   {#snippet children()}<Vaza />{/snippet}
 </Pop>

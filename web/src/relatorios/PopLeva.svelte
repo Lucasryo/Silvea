@@ -8,7 +8,7 @@
   const { linhas, filtrado, arquivo, de, onimprime, onfecha }: Props = $props();
 </script>
 
-<Pop titulo="Levar este relatório" sub={plural(linhas, 'linha', 'linhas')} largura={340} {de} {onfecha}>
+<Pop capa="traz" titulo="Levar este relatório" sub={plural(linhas, 'linha', 'linhas')} largura={340} {de} {onfecha}>
   {#snippet children(fecha)}
     <div class="lista">
       <button onclick={() => { fecha(); setTimeout(onimprime, 200); }}><span class="cresce"><b>Papel ou PDF</b><small>{filtrado ? 'Só o que o filtro deixou na tela' : 'Folha com a marca, a soma e o número da página'}</small></span></button>

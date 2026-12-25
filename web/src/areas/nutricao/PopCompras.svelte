@@ -18,7 +18,7 @@
   });
 </script>
 
-<Pop titulo="Lista de compras" sub={nome} {de} tipo="gaveta" largura={480} {onfecha}>
+<Pop capa="tarefa" titulo="Lista de compras" sub={nome} {de} tipo="gaveta" largura={480} {onfecha}>
   {#snippet children()}
     <div class="linha larga quebra topo"><div class="linha" role="group" aria-label="Para quantos dias">{#each [1, 7, 15, 30] as d (d)}<button class="pilula" aria-pressed={dias === d} data-foco={d === 7 || undefined} onclick={() => (dias = d)}>{d === 1 ? '1 dia' : `${d} dias`}</button>{/each}</div>
       <button class="bt" disabled={!l?.grupos.length} onclick={() => navigator.clipboard.writeText(comprasEmTexto(l!.grupos, dias)).then(() => (copiou = true), () => (erro = 'Não deu para copiar.'))}>{copiou ? 'Copiada' : 'Copiar a lista'}</button></div>

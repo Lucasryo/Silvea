@@ -104,7 +104,7 @@
 </div>
 
 {#if pop?.q === 'dias' && g[pop.n]}
-  <Pop titulo="Em quais dias?" de={pop.de} largura={330} onfecha={() => (pop = null)}>
+  <Pop capa="agenda" titulo="Em quais dias?" de={pop.de} largura={330} onfecha={() => (pop = null)}>
     <div class="dias">{#each ORDEM as d (d)}<button class="pilula" data-foco={d === g[pop.n]!.dias[0] ? true : undefined} aria-pressed={g[pop.n]!.dias.includes(d)} onclick={() => liga(d)}>{alta(SEMANA[d]!)}</button>{/each}</div>
     {#if g.length > 1}<button class="bt solto tira" onclick={() => { const n = pop!.n; pop = null; comGrupos(g.filter((_, i) => i !== n)); }}>Tirar este horário</button>{/if}
   </Pop>

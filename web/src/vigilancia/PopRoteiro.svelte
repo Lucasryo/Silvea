@@ -43,7 +43,7 @@
   }
 </script>
 
-<Pop titulo={r ? r.nome : 'Roteiro novo'} sub="Escreva cada item como pergunta de sim ou não." tipo="gaveta" largura={480} {de} {onfecha}>
+<Pop capa="tarefa" titulo={r ? r.nome : 'Roteiro novo'} sub="Escreva cada item como pergunta de sim ou não." tipo="gaveta" largura={480} {de} {onfecha}>
   <div class="pilha">
     <label class="campo"><span>Nome</span><input class="entrada" maxlength="80" placeholder="Abertura da sala de procedimento" bind:value={nome} /></label>
     <div class="campo"><span>De quanto em quanto tempo</span><div class="linha quebra" role="radiogroup" aria-label="De quanto em quanto tempo">{#each CADA as [n, t] (t)}<button class="pilula" role="radio" aria-checked={cada === n} onclick={() => (cada = n)}>{t}</button>{/each}{#if cada && !CADA.some(([n]) => n === cada)}<button class="pilula" role="radio" aria-checked="true">{plural(cada, 'dia', 'dias')}</button>{/if}</div></div>

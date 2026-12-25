@@ -176,7 +176,7 @@
   {:else if pop.q === 'quem'}<PopQuem {m} {equipe} {eu} {de} onfecha={() => (pop = null)} onguarda={(u) => guarda(m, u)} />
   {:else if pop.q === 'junto'}
     {const f = $derived(faltam(todos, m))}
-    <Pop titulo="{m.nome} precisa de mais {f.length > 1 ? f.length : 'um'}" sub="Ligo na ordem certa. Dá para desfazer." {de} largura={420} onfecha={() => (pop = null)}>
+    <Pop capa="regra" titulo="{m.nome} precisa de mais {f.length > 1 ? f.length : 'um'}" sub="Ligo na ordem certa. Dá para desfazer." {de} largura={420} onfecha={() => (pop = null)}>
       {#snippet children(fecha)}
         <div class="pilha">
           <ol class="cadeia">{#each [...f, m] as x, i (x.id)}<li class="sobe" style:--i={i}><b>{x.nome}</b><small>{x.id === m.id ? (escolhido(m) ? 'volta a funcionar' : 'o que você pediu') : 'vem junto'}</small></li>{/each}</ol>

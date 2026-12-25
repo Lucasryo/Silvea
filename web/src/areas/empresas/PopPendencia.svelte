@@ -39,7 +39,7 @@
   }
 </script>
 
-<Pop titulo={p ? 'O que falta acertar' : 'Anotar o que falta'} sub={empresa.nome} {de} tipo="gaveta" largura={440} {onfecha}>
+<Pop capa="tarefa" titulo={p ? 'O que falta acertar' : 'Anotar o que falta'} sub={empresa.nome} {de} tipo="centro" largura={440} {onfecha}>
   <div class="pilha">
     <label class="campo"><span>O que falta</span><textarea class="entrada" rows="3" maxlength="500" data-foco={!p || undefined} placeholder="Trocar a borracha da porta da câmara fria" bind:value={texto}></textarea></label>
     <QuemQuando {quem} {ate} {nomes} base={sessao.hoje} onquem={(t) => (quem = t)} onate={(d) => (ate = d)} />

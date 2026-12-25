@@ -44,7 +44,7 @@
   }
 </script>
 
-<Pop titulo="Pedir exame de imagem" sub={nome} {de} largura={420} {onfecha}>
+<Pop capa="papel" titulo="Pedir exame de imagem" sub={nome} {de} largura={420} {onfecha}>
   {#snippet children(fecha)}
     <form onsubmit={(e) => { e.preventDefault(); void manda(fecha); }}>
       <div class="grupo" role="radiogroup" aria-label="Tipo de exame">{#each tipos as [m, t] (m)}<button type="button" class="pilula" role="radio" aria-checked={modalidade === m} onclick={() => { modalidade = m; descricao = ''; }}>{t}</button>{/each}</div>

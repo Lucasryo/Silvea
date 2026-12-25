@@ -40,7 +40,7 @@
   }
 </script>
 
-<Pop titulo={primeiro ? 'Crie o seu PIN' : pin ? 'PIN novo' : 'Senha nova'} sub={pin ? 'O número que assina e confirma por você.' : 'Trocar tira você dos outros aparelhos.'} {de} largura={360} {onfecha}>
+<Pop capa="assina" titulo={primeiro ? 'Crie o seu PIN' : pin ? 'PIN novo' : 'Senha nova'} sub={pin ? 'O número que assina e confirma por você.' : 'Trocar tira você dos outros aparelhos.'} {de} largura={360} {onfecha}>
   {#snippet children(fecha)}
     <form class="pilha" onsubmit={(e) => manda(e, fecha)}>
       <label class="campo"><span>A sua senha de agora</span><input class="entrada" type={ver ? 'text' : 'password'} autocomplete="current-password" required data-foco aria-invalid={Boolean(erro) && ondeErro === 'atual'} bind:value={atual} /></label>

@@ -33,7 +33,7 @@
 {#if ve}
   <PopPacote codigo={ve.codigo} atendimento={escreve ? atendimento : undefined} de={ve.de} onmudou={() => { codigo = ''; void busca(); }} onfecha={() => (ve = null)} />
 {:else}
-  <Pop titulo="Material esterilizado" sub="Usado em {atendimento.nome} nesta consulta." {de} largura={400} {onfecha}>
+  <Pop capa="estoque" titulo="Material esterilizado" sub="Usado em {atendimento.nome} nesta consulta." {de} largura={400} {onfecha}>
     {#if escreve}
       <form onsubmit={(e) => { e.preventDefault(); if (inteiro) ve = { codigo: codigo.trim(), de: origemDe(e.submitter) }; }}>
         <label class="campo cresce"><span>Número da etiqueta</span><input class="entrada" autocomplete="off" placeholder="214-03" bind:value={codigo} /></label>

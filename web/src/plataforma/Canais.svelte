@@ -55,7 +55,7 @@
     <ul>{#each v as c (c.id)}<li class={{ fora: !c.ativo }}><span class="cresce"><b>{c.nome}</b><small>{TIPO[c.tipo]}, {c.dica}. {c.nivel === 'mal' ? 'Só o que pede alguém na hora' : 'Recebe tudo'}.</small>{#if c.ultimo_erro}<small class="ruim">Não chegou {c.ultimo_em ? ha(c.ultimo_em) : ''}: {c.ultimo_erro}</small>{:else if c.ultimo_em}<small>Último aviso {ha(c.ultimo_em)}.</small>{/if}</span>
       {#if manda}<button class="bt" disabled={indo || !c.ativo} onclick={() => prova(c)}>Mandar um teste</button><button class="bt solto" onclick={(e) => abre(c, e)}>Mudar</button>{/if}</li>{/each}</ul>{/if}
 </div>
-{#if pop}{const q = $derived(pop!.q)}<Pop titulo={q === 'novo' ? 'Ligar um canal' : q.nome} de={pop.de} largura={420} onfecha={() => (pop = null)}>{#snippet children(fecha)}
+{#if pop}{const q = $derived(pop!.q)}<Pop capa="aviso" titulo={q === 'novo' ? 'Ligar um canal' : q.nome} de={pop.de} largura={420} onfecha={() => (pop = null)}>{#snippet children(fecha)}
   {#if q === 'novo'}<form class="pilha" onsubmit={(e) => { e.preventDefault(); void faz(() => pede('POST', '/plataforma/canais', { nome: nome.trim(), tipo, endereco: endereco.trim(), nivel }, { repete: false }), 'Canal ligado. Mande um teste para conferir.', fecha); }}>
       <Segmento nome="Onde" cheio opcoes={[{ v: 'slack', t: 'Slack' }, { v: 'discord', t: 'Discord' }, { v: 'outro', t: 'Outro' }]} valor={tipo} onmuda={(t) => (tipo = t)} />
       <label class="campo"><span>Nome</span><input class="entrada" required minlength="2" maxlength="60" data-foco bind:value={nome} placeholder="Plantão" /></label>

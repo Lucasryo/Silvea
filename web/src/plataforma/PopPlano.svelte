@@ -53,7 +53,7 @@
   }
 </script>
 
-<Pop titulo={p ? `Plano ${p.nome}` : 'Plano novo'} sub={p ? (suas.length ? `${plural(suas.length, 'clínica está nele', 'clínicas estão nele')}. A mudança vale para todas, na hora.` : 'Nenhuma clínica está nele.') : 'Depois é só escolher na ficha da clínica.'} tipo="gaveta" {de} largura={520} {onfecha}>
+<Pop capa="preco" titulo={p ? `Plano ${p.nome}` : 'Plano novo'} sub={p ? (suas.length ? `${plural(suas.length, 'clínica está nele', 'clínicas estão nele')}. A mudança vale para todas, na hora.` : 'Nenhuma clínica está nele.') : 'Depois é só escolher na ficha da clínica.'} tipo="gaveta" {de} largura={520} {onfecha}>
   {#snippet children(fecha)}
     <form class="pilha" id="plano" onsubmit={(e) => { e.preventDefault(); void guarda(fecha); }}>
       <label class="campo"><span>Nome</span><input class="entrada" required minlength="2" maxlength="40" data-foco bind:value={nome} /></label>

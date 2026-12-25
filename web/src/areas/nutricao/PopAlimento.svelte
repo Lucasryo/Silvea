@@ -46,7 +46,7 @@
   }
 </script>
 
-<Pop titulo="Alimento da clínica" sub="Fica para os próximos planos." {de} largura={420} {onfecha}>
+<Pop capa="papel" titulo="Alimento da clínica" sub="Fica para os próximos planos." {de} largura={420} {onfecha}>
   {#snippet children(fecha)}
     <form class="pilha" onsubmit={(e) => guarda(e, fecha)}>
       <label class="campo"><span>Nome</span><input class="entrada" bind:value={nome} maxlength="120" autocomplete="off" /></label>

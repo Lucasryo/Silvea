@@ -72,7 +72,7 @@
 </script>
 
 <svelte:window onkeydown={tecla} />
-<Pop {titulo} {sub} tipo="centro" largura={cabe && !bobina ? 860 : 440} {de} {onfecha}>
+<Pop {titulo} {sub} capa={cabe ? undefined : 'papel'} tipo="centro" largura={cabe && !bobina ? 860 : 440} {de} {onfecha}>
   <div class="pilha">
     {@render escolha?.()}
     {#if folhas.length > 1}<Segmento nome="Folha" valor={vez} opcoes={folhas.map((f, i) => ({ v: String(i), t: f.nome }))} onmuda={(v) => (vez = v)} />{/if}

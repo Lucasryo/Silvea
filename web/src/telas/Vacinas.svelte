@@ -80,7 +80,7 @@
 
 {#if pop?.q === 'carteira'}<PopVacinas paciente={pop.v.paciente.id} nome={pop.v.paciente.nome} de={pop.de} onfecha={() => (pop = null)} onmudou={() => busca()} />
 {:else if pop?.q === 'chama'}{const v = $derived(pop.v)}{const f = $derived(fone(v))}
-  <Pop titulo="Chamar {v.tutor?.nome ?? v.paciente.nome}" sub="{v.o_que}, {pal.bicho ? `para ${v.paciente.nome}, ` : ''}{diaCheio(v.proxima_em)}." de={pop.de} largura={400} onfecha={() => (pop = null)}>
+  <Pop capa="aviso" titulo="Chamar {v.tutor?.nome ?? v.paciente.nome}" sub="{v.o_que}, {pal.bicho ? `para ${v.paciente.nome}, ` : ''}{diaCheio(v.proxima_em)}." de={pop.de} largura={400} onfecha={() => (pop = null)}>
     {#snippet children(fecha)}<Mensagem texto={v.mensagem} oncopia={() => (falados = [...falados, v.id])} />
       <div class="linha quebra pes">{#if f}<a class="bt" href={zap(f.replace(/\D/g, ''), v.mensagem)} target="_blank" rel="noreferrer" onclick={() => (falados = [...falados, v.id])}>Abrir no WhatsApp</a><a class="bt" href="tel:{f}">Ligar</a>{/if}{#if sessao.pode('EditarAgenda')}<button class="bt" onclick={() => { pedidos.marcar = { paciente: v.paciente }; rota.vai('/agenda'); fecha(); }}>Marcar</button>{/if}<button class="bt solto dentro" onclick={() => (pop = { q: 'carteira', v, de: pop!.de })}>Ver a carteira</button></div>{/snippet}</Pop>{/if}
 

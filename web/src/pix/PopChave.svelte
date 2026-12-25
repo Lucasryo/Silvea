@@ -20,7 +20,7 @@
   const pronto = $derived(Boolean(tipo && chave.trim() && nome.trim().length > 1 && cidade.trim().length > 1));
 </script>
 
-<Pop titulo={atual ? 'Trocar a chave Pix' : 'Receber por Pix'} sub="O dinheiro cai direto na conta da clínica, sem taxa nossa" {de} largura={430} {onfecha}>
+<Pop capa="recebe" titulo={atual ? 'Trocar a chave Pix' : 'Receber por Pix'} sub="O dinheiro cai direto na conta da clínica, sem taxa nossa" {de} largura={430} {onfecha}>
   {#snippet children(fecha)}
     <div class="pilha">
       <label class="campo"><span>Chave</span><input class="entrada" data-foco autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="77" placeholder="Cole a chave do aplicativo do banco" bind:value={chave} oninput={() => (escolhido = null)} /></label>
