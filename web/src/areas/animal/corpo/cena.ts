@@ -90,6 +90,7 @@ export class Cena {
       this.#aparece = e.at(-1)?.isIntersecting ?? true;
       if (this.#aparece) this.acorda(800);
     });
+    this.tela.addEventListener('acorda', () => this.acorda(60));
     this.#gestos();
   }
   get serve(): boolean {
@@ -513,6 +514,8 @@ export class Cena {
     gl.depthMask(true);
     gl.depthFunc(gl.LESS);
     this.#ouve.quadro();
+    // Quem mostra a peça no vídeo copia o quadro agora: depois disto o navegador o apaga.
+    this.tela.dispatchEvent(new Event('desenhou'));
     if (t < this.#ate) this.#raf = requestAnimationFrame(() => this.#quadro());
   }
 }

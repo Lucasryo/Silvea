@@ -89,6 +89,18 @@ const DE_GENTE: &[&str] = &[
     "estetica",
     "podologia",
 ];
+/// Onde uma conversa por imagem vale como atendimento e o conselho diz como. Estética e podologia trabalham com a mão na
+/// pele, e não achamos regra própria: ficam de fora até alguém da área pedir.
+pub const DE_VIDEO: &[&str] = &[
+    "medica",
+    "odonto",
+    "nutricao",
+    "veterinaria",
+    "psicologia",
+    "fisioterapia",
+    "fono",
+    "terapia_ocupacional",
+];
 const PEDE_EXAME: &[&str] = &["medica", "odonto", "nutricao", "veterinaria", "fisioterapia", "estetica"];
 
 #[rustfmt::skip]
@@ -167,7 +179,7 @@ pub const MODULOS: &[Modulo] = &[
     m("seguro", "api", "Ligações", "Chaves, avisos e calendário para outros sistemas, com o registro de tudo que saiu.", Desligado, None),
     m("seguro", "ia_ligada", "Ligar uma IA", "Claude, ChatGPT ou outra conversa com a agenda, e o que ela quer mudar espera uma pessoa.", Desligado, Some("api")),
     m("espec", "infusao", "Infusão", "Prescrição, sala, checagem e folha impressa.", Desligado, None).de(&["medica"]),
-    m("espec", "telemedicina", "Telemedicina", "Consulta por vídeo ligada ao prontuário.", EmBreve, None),
+    m("espec", "telemedicina", "Telemedicina", "A conversa por vídeo dentro da consulta, sem instalar nada e sem gravar. O paciente entra pelo link do celular.", Desligado, None).de(DE_VIDEO),
     m("espec", "odontograma", "Odontograma", "Dente a dente: feito, planejado e orçado.", EmBreve, None).de(&["odonto"]),
     m("espec", "arcada_3d", "Arcada em 3D", "A boca abre na tela, dente a dente, e o plano vira orçamento.", Desligado, None).de(&["odonto"]),
     m("espec", "mapa_aplicacao", "Mapa de aplicação", "Ponto, produto, lote e quantidade no desenho.", Desligado, None).de(&["estetica"]),
@@ -455,9 +467,9 @@ mod testes {
     fn em_breve_e_fixo_nao_obedecem_ajuste() {
         let (c, u) = (Uuid::now_v7(), Uuid::now_v7());
         let mut a = Ajustes::new();
-        a.insert("telemedicina".into(), ajuste("ligado", &[], vec![], 100));
+        a.insert("parecer".into(), ajuste("ligado", &[], vec![], 100));
         a.insert("agenda".into(), ajuste("desligado", &[], vec![], 100));
-        assert!(!ligado(&a, "telemedicina", c, u, Cargo::Gerencia));
+        assert!(!ligado(&a, "parecer", c, u, Cargo::Gerencia));
         assert!(ligado(&a, "agenda", c, u, Cargo::Gerencia));
     }
 

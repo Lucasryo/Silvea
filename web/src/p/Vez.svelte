@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { SISTEMAS } from '../areas/sistemas';
   import { recado } from '../nucleo/api';
+  import type { VideoDoLink } from '../video/tipos';
   import { alta, diaFalado, horaDe, partes } from '../nucleo/tempo';
   import type { Clinica } from '../nucleo/tipos';
   import Guarda from './Guarda.svelte';
@@ -11,7 +12,7 @@
   import type { Vez } from './tipos';
 
   /** Chegar, esperar e ser chamado. Dos outros, só quantos são. */
-  const { clinica, paciente, chamar = '', minutos = 2, inicial, onadianta, onrevisa, onmuda }: { clinica: Clinica; paciente: string; /** Como quem lê pediu para ser chamado. */ chamar?: string; /** Quanto leva a conversa. */ minutos?: number; inicial: Vez; onadianta?: (() => void) | undefined; onrevisa?: (() => void) | undefined; onmuda?: (v: Vez) => void } = $props();
+  const { clinica, paciente, chamar = '', minutos = 2, telefone, inicial, onadianta, onrevisa, onmuda }: { clinica: Clinica; paciente: string; /** Como quem lê pediu para ser chamado. */ chamar?: string; /** Quanto leva a conversa. */ minutos?: number; telefone?: string | null | undefined; inicial: Vez; onadianta?: (() => void) | undefined; onrevisa?: (() => void) | undefined; onmuda?: (v: Vez) => void } = $props();
   // svelte-ignore state_referenced_locally
   let v = $state.raw(inicial);
   const ato = $derived(SISTEMAS[v.area].ato);
@@ -32,7 +33,7 @@
   const vez = $derived(v.situacao === 'atendimento' || (v.situacao === 'chegou' && Boolean(v.chamado)));
   /** Quem está na frente. A água sobe um tanto a cada pessoa que entra. */
   const frente = $derived(Math.max(0, (v.posicao ?? 1) - 1));
-  $effect(() => tela.agua(vez ? 1.06 : v.situacao === 'chegou' ? Math.max(0.22, 0.56 - frente * 0.08) : v.situacao === 'confirmado' ? 0.4 : v.situacao === 'cancelado' ? 0.08 : 0.27));
+  $effect(() => tela.agua(noVideo ? 0.27 : vez ? 1.06 : v.situacao === 'chegou' ? Math.max(0.22, 0.56 - frente * 0.08) : v.situacao === 'confirmado' ? 0.4 : v.situacao === 'cancelado' ? 0.08 : 0.27));
   async function busca(): Promise<void> {
     const antes = vez;
     v = { ...v, ...(await chama<Vez>('POST', '/chegada')) };
@@ -51,6 +52,15 @@
     }
     indo = false;
   }
+  /** O que o vídeo deste horário deixa fazer. Sem o módulo, ou num horário na clínica, a tela é a de sempre. */
+  let video = $state.raw<VideoDoLink | null>(null);
+  let noVideo = $state(false);
+  const olhaVideo = (): Promise<void> => chama<VideoDoLink>('POST', '/video', {}, { tentativas: 1 }).then((x) => void (video = x.ligado ? x : null), () => {});
+  // Quem atende pode abrir o vídeo num horário que era na clínica: a pessoa fica sabendo aqui.
+  $effect(() => {
+    if ((v.por_video && dia === hoje) || v.situacao === 'atendimento') void olhaVideo();
+  });
+  const podeEntrar = $derived(video?.janela === 'aberta' && !video.sala?.encerrado_em);
   const some = (_: Element): { duration: number; easing: (t: number) => number; css: (t: number) => string } => ({ duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 600, easing: (t) => 1 - (1 - t) ** 4, css: (t) => `opacity:${t};width:${t * 16}px;margin-right:${(t - 1) * 8}px` });
   /** Avisar o atraso muda de ideia fácil: outro toque troca os minutos, e "chego na hora" tira o aviso. */
   let escolhe = $state(false);
@@ -91,6 +101,7 @@
       clearTimeout(t);
       hoje = partes(Date.now(), clinica.fuso).dia;
       t = setTimeout(olha, (v.posicao ?? 9) <= 1 ? 8_000 + Math.random() * 3_000 : 25_000 + Math.random() * 10_000);
+      if (!noVideo && v.por_video && dia === hoje && !document.hidden) void olhaVideo();
       if (dentro && !document.hidden) void busca().then(() => (tela.semRede = false), () => {});
     };
     olha();
@@ -103,10 +114,13 @@
   });
 </script>
 
-{#key v.situacao}
+{#if noVideo && video}
+  {#await import('./Video.svelte')}<div class="corpo" role="status"><p class="apoio">Abrindo</p></div>{:then m}<m.default {clinica} d={video} vez={v} {frente} telefone={telefone ?? null} onentra={async () => { if (!dentro) await insiste(busca, (e) => (tela.semRede = e)); }} onsai={() => { noVideo = false; void olhaVideo(); }} />{:catch}<div class="corpo"><h1>A internet caiu no meio.</h1><button class="bt tinta" onclick={() => location.reload()}>Tentar de novo</button></div>{/await}
+{:else}{#key v.situacao}
   <div class="corpo" aria-live="polite">
     {#if vez}
-      <div class="sobe">{#if animal}<h1 class="grande">É a vez de {animal}.</h1>{:else}<p class="diz">{nome},</p><h1 class="grande">é a sua vez.</h1>{/if}{#if v.chamado?.sala}<p class="sala">{v.chamado.sala}</p>{/if}<p class="diz">{alta(quem(v.profissional))} espera {animal ? 'vocês' : 'você'}.</p></div>
+      <div class="sobe">{#if animal}<h1 class="grande">É a vez de {animal}.</h1>{:else}<p class="diz">{nome},</p><h1 class="grande">é a sua vez.</h1>{/if}{#if v.chamado?.sala}<p class="sala">{v.chamado.sala}</p>{/if}<p class="diz">{alta(quem(v.profissional))} espera {animal ? 'vocês' : 'você'}{podeEntrar ? ' no vídeo' : ''}.</p></div>
+      {#if podeEntrar}<div class="chao"><button class="bt todo" onclick={() => (noVideo = true)}>Entrar no vídeo</button></div>{/if}
     {:else if v.situacao === 'chegou'}
       <div class="sobe">
         <p class="diz">{v.por_video ? 'Tudo pronto' : 'Que bom que você chegou'}{ei}.</p>
@@ -114,6 +128,7 @@
         {#if frente}<p class="fila" aria-hidden="true">{#each { length: Math.min(frente, 8) }, i (i)}<i out:some></i>{/each}<b>você</b></p>{/if}
         <p class="diz">{#if v.previsao}Devemos chamar perto das <b>{h(v.previsao)}</b>.{' '}{/if}Seu horário é às {h(v.inicio)}, com {quem(v.profissional)}.</p>
       </div>
+      {#if podeEntrar}<button class="bt tinta todo sobe" style:--i={2} onclick={() => (noVideo = true)}>Entrar na sala de vídeo</button>{/if}
       <div class="depois sobe" style:--i={3}>
         {#if onadianta}<h2>Enquanto isso</h2><button class="passo" onclick={onadianta}><span class="cresce"><b>Adiantar a conversa</b><span class="apoio">Conte como {animal || 'você'} está, em {minutos} minutos</span></span></button>
         {:else if onrevisa}<button class="passo" onclick={onrevisa}><span class="cresce"><b>Ver minhas respostas</b></span></button>{/if}
@@ -130,13 +145,13 @@
       {#if v.pode_voltar}<div class="chao"><button class="bt todo" disabled={indo} onclick={() => presenca('vou')}>Mudei de ideia, eu vou</button><p class="apoio">Era {diaFalado(dia, hoje)}, às {h(v.inicio)}. Vale enquanto ninguém ficar com ele.</p></div>{/if}
     {:else}
       <div class="sobe">
-        <p class="diz">Oi{ei}. {animal ? `${animal} vem` : 'É'} {diaFalado(dia, hoje)},</p>
+        <p class="diz">Oi{ei}. {animal ? (v.por_video ? `A consulta de ${animal} é` : `${animal} vem`) : 'É'} {diaFalado(dia, hoje)},</p>
         <h1 class="grande">{h(v.inicio)}</h1>
         <p class="diz">{v.tipo} com {quem(v.profissional)}. Reserve {tempo(v.duracao_min)}.</p>
         {#if v.por_video}<p class="preparo sobe" style:--i={1}><b>É por vídeo</b>Você não precisa ir até a clínica. Separe um lugar calmo e o celular carregado.</p>{/if}
         {#if v.preparo}<p class="preparo sobe" style:--i={1}><b>Para esse dia</b>{v.preparo}</p>{/if}
         {#if v.situacao === 'confirmado' && dia !== hoje}<p class="tarde sobe" role="status"><span><b>Presença confirmada.</b> Esperamos você.</span></p>{/if}
-        {#if v.casa_atrasada_min && !v.atraso_min}<p class="tarde sobe"><span>Hoje a agenda corre uns <b>{v.casa_atrasada_min} minutos atrasada</b>. Pode vir com calma: avisamos aqui a sua vez.</span></p>{/if}
+        {#if v.casa_atrasada_min && !v.atraso_min}<p class="tarde sobe"><span>Hoje a agenda corre uns <b>{v.casa_atrasada_min} minutos atrasada</b>. {v.por_video ? 'Fique com calma' : 'Pode vir com calma'}: avisamos aqui a sua vez.</span></p>{/if}
         {#if v.atraso_min}<p class="tarde sobe" role="status"><span>{alta(avisa)} já sabe: você chega perto das <b>{h(new Date(Date.parse(v.inicio) + v.atraso_min * 60_000).toISOString())}</b>.</span></p>{/if}
       </div>
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
@@ -147,7 +162,9 @@
             <button class="bt todo" disabled={indo} onclick={() => presenca('nao_vou')}>Só desmarcar</button>
             <button class="bt link" onclick={() => (sai = false)}>Deixar como está</button></div>
         {:else}
-          {#if dia === hoje}<button class="bt tinta todo" disabled={indo} onclick={chega}>{indo ? 'Avisando' : v.por_video ? 'Estou aqui' : 'Cheguei'}</button><p class="apoio">{v.por_video ? 'Toque quando puder começar' : 'Toque quando estiver na clínica'}. {alta(avisa)} fica sabendo na hora.</p>
+          {#if dia === hoje && podeEntrar}<button class="bt tinta todo" onclick={() => (noVideo = true)}>Preparar a câmera</button><p class="apoio">Leva um minuto. Depois é só esperar a sua vez.</p>
+          {:else if dia === hoje && video?.janela === 'cedo' && video.abre_em}<p class="tarde"><span>A sala de vídeo abre às <b>{h(video.abre_em)}</b>. Esta tela avisa.</span></p>
+          {:else if dia === hoje}<button class="bt tinta todo" disabled={indo} onclick={chega}>{indo ? 'Avisando' : v.por_video ? 'Estou aqui' : 'Cheguei'}</button><p class="apoio">{v.por_video ? 'Toque quando puder começar' : 'Toque quando estiver na clínica'}. {alta(avisa)} fica sabendo na hora.</p>
             {#if escolhe}
               <div class="sobe quanto" role="group" aria-labelledby="t-quanto"><h2 id="t-quanto">Quanto você atrasa?</h2>
                 <div class="linha">{#each [10, 20, 30, 45] as m (m)}<button class="bt cresce" aria-pressed={v.atraso_min === m} disabled={indo} onclick={() => atrasa(m)}>{m} min</button>{/each}</div></div>
@@ -162,7 +179,7 @@
       </div>
     {/if}
   </div>
-{/key}
+{/key}{/if}
 
 <style>
   .corpo {

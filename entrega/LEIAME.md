@@ -20,6 +20,7 @@ rua ── https (Caddy) ── balanceador (nginx) ── silvea1 e silvea2 ─
 | `docker-compose.yml` | O sistema. Sozinho, serve para homologar |
 | `docker-compose.producao.yml`, `Caddyfile`, `Dockerfile.banco`, `pgbackrest.conf` | O que a produção soma: https e cópia contínua |
 | `docker-compose.reserva.yml`, `partida.sh`, `porta.sh`, `replica.sh` | O que as duas máquinas somam: a trava contra duas principais, a porta fechada e o que os roteiros dividem |
+| `rele.sh`, `docker-compose.rele.yml` | Opcional: o relé da consulta por vídeo. Ver A consulta por vídeo |
 | `nginx.conf` | Divide as pessoas entre os servidores, mantém as telas ao vivo abertas e segura quem chuta senha |
 | `papeis.sh`, `confere.sql` | O papel sem poder com que o servidor entra no banco, e o que uma cópia precisa trazer |
 | `copia.sh`, `testa-copia.sh` | Cópia avulsa num arquivo só, para levar a outro lugar |
@@ -140,6 +141,21 @@ A célula é o mesmo programa em outra máquina, com um banco que só tem aquela
 Para voltar atrás antes de alguém gravar na célula: apague a linha de DNS e reative no geral. A sessão de cada pessoa vai junto: ninguém precisa entrar de novo por causa da mudança.
 
 Antes de a célula virar rotina, faltam duas coisas no programa: o painel geral saber que a clínica mora em outra máquina, para não mostrá-la como suspensa, e juntar a situação das células numa tela só. Com uma ou duas, dá para viver sem.
+
+## A consulta por vídeo
+Imagem e som vão direto do aparelho do paciente para o de quem atende, cifrados, e não passam pelos nossos servidores nem ficam gravados. O servidor só apresenta um ao outro. O módulo nasce desligado, e a clínica liga em Configurações.
+
+**Por que um relé.** Celular em 4G e computador em rede de prédio quase nunca se alcançam sozinhos. O relé é a máquina que repassa os pacotes, já cifrados, quando o caminho direto não existe. **Sem ele o vídeo só funciona na mesma rede ou quando os dois lados têm IPv6**, e a tela diz isso quando não consegue. Para atender de verdade, ligue:
+```
+sudo ./rele.sh liga
+```
+Ele gera o segredo, abre a porta 3478 e a faixa de 49160 a 49959 (udp), sobe o coturn e faz uma ligação de teste. Se o provedor também fecha portas pelo painel dele, abra lá as mesmas. `./rele.sh confere` testa de novo, e `sudo ./rele.sh desliga` volta atrás.
+
+- **Nenhum servidor de terceiro.** Existem endereços públicos e de graça que ajudam um aparelho a achar o outro. Não usamos: quem cuida deles ficaria sabendo o endereço de rede do paciente e a hora em que ele fala com a clínica.
+- **Quem usa.** Só quem já entrou numa sala: a senha é feita na hora pelo servidor, com o segredo do `.env`, e vence em quatro horas. O relé recusa endereço de dentro da máquina e da rede dela.
+- **Quanto pesa.** Uma consulta de 30 minutos pelo relé passa perto de 1 GB, contando os dois sentidos, na entrada e na saída. Olhe a franquia de tráfego do provedor. Processador quase não usa.
+- **Onde não chega.** Rede de empresa que só deixa sair pela porta 443 continua sem vídeo: essa porta é das clínicas. Se aparecer, o relé vai para uma máquina só dele, com a 443.
+- **Duas máquinas.** O relé é de cada uma. Ligue nas duas com o mesmo `SILVEA_RELE_SEGREDO`: o endereço é o do domínio, então ele muda junto com o DNS.
 
 ## A IA e o ouvido
 A IA é um fornecedor atrás de uma porta trocável: `SILVEA_IA_CHAVE` e `SILVEA_IA_MODELO`. O ouvido, que transforma som em texto, é um `whisper-server` nosso, em `SILVEA_OUVIDO`. Ele pode morar em máquina própria, e deve, assim que alguém usar de verdade: transcrever ocupa o processador inteiro e deixaria a agenda lenta. O endereço precisa ser da rede particular entre as duas máquinas, ou `https`: o que passa ali é consulta gravada. Se ele cair, só o ditado gravado para.

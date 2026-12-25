@@ -33,7 +33,7 @@ use uuid::Uuid;
 use crate::{grade::repassa, tipos::le_compromisso};
 
 /// O que chega às telas só como endereço. Tipo fora desta lista não sai do servidor.
-const MUDOU: [&str; 42] = [
+const MUDOU: [&str; 43] = [
     "aparelho",
     "aplicacao",
     "autorizacao",
@@ -75,6 +75,7 @@ const MUDOU: [&str; 42] = [
     "tratamento",
     "tutor",
     "vacina",
+    "video",
     "vigilancia",
 ];
 const SINAL: Duration = Duration::from_secs(20);

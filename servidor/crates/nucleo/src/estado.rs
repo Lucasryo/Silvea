@@ -35,6 +35,38 @@ pub struct Config {
     pub cookie_seguro: bool,
     /// Chave dos segredos guardados, de `SILVEA_COFRE`. Sem ela, o que precisa de segredo não liga.
     pub cofre: Option<Cofre>,
+    /// Por onde passa o vídeo quando os dois aparelhos não se alcançam. Sem ele, só o caminho direto.
+    pub rele: Option<Rele>,
+}
+
+/// O servidor que apresenta um aparelho ao outro e, se preciso, leva a imagem cifrada entre eles (coturn, `entrega/`).
+#[derive(Clone)]
+pub struct Rele {
+    /// `turn:video.silvea.app:3478?transport=udp`, um por caminho.
+    pub enderecos: Vec<String>,
+    /// O mesmo `static-auth-secret` do coturn. Nunca sai daqui: a tela recebe uma senha que vence em horas.
+    pub segredo: String,
+}
+
+impl Rele {
+    /// Endereços separados por vírgula. Vazio é não ter.
+    ///
+    /// # Errors
+    /// Quando falta uma das duas partes, ou o endereço não é de relé.
+    pub fn le(enderecos: &str, segredo: &str) -> Result<Option<Self>, String> {
+        let l: Vec<String> =
+            enderecos.split(',').map(str::trim).filter(|e| !e.is_empty()).map(Into::into).collect();
+        if l.is_empty() && segredo.is_empty() {
+            return Ok(None);
+        }
+        if l.is_empty() || !l.iter().all(|e| e.starts_with("turn:") || e.starts_with("turns:")) {
+            return Err("SILVEA_RELE precisa de endereços começados por turn: ou turns:".into());
+        }
+        if segredo.len() < 32 {
+            return Err("SILVEA_RELE_SEGREDO precisa de pelo menos 32 letras".into());
+        }
+        Ok(Some(Self { enderecos: l, segredo: segredo.into() }))
+    }
 }
 
 // Escrito à mão para a senha do banco nunca sair num registro.
@@ -46,6 +78,7 @@ impl std::fmt::Debug for Config {
             .field("simultaneos", &self.simultaneos)
             .field("cookie_seguro", &self.cookie_seguro)
             .field("cofre", &self.cofre)
+            .field("rele", &self.rele.as_ref().map(|r| &r.enderecos))
             .finish_non_exhaustive()
     }
 }
@@ -60,6 +93,7 @@ impl Config {
             simultaneos: 64,
             cookie_seguro: false,
             cofre: Cofre::sorteado().ok(),
+            rele: None,
         }
     }
 }
@@ -222,5 +256,18 @@ mod testes {
     fn senha_do_banco_nao_sai_no_registro() {
         let c = Config::de_teste("postgres://a:segredo@b/c".into());
         assert!(!format!("{c:?}").contains("segredo"));
+        let rele = Rele::le("turn:a.b:3478, turns:a.b:5349", &"segredo-".repeat(4)).unwrap();
+        let c = Config { rele, ..c };
+        assert!(format!("{c:?}").contains("turns:a.b:5349") && !format!("{c:?}").contains("segredo"));
+    }
+
+    #[test]
+    fn rele_pela_metade_nao_sobe() {
+        assert!(Rele::le("", "").unwrap().is_none());
+        for (e, s) in
+            [("turn:a.b:3478", ""), ("", "x"), ("stun:a.b", &*"s".repeat(40)), ("turn:a.b", "curto")]
+        {
+            assert!(Rele::le(e, s).is_err(), "{e} {s}");
+        }
     }
 }

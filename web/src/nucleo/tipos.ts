@@ -69,6 +69,8 @@ export interface Compromisso {
   pelo_celular?: boolean;
   /** Foi a própria pessoa quem marcou, pelo link. */
   marcou_sozinho?: boolean;
+  /** Pelo tipo de atendimento, ou porque este horário foi combinado assim. */
+  por_video?: boolean;
   versao: number;
 }
 export interface Profissional {
@@ -81,7 +83,7 @@ export interface Profissional {
   expediente: { dia: number; de_min: number; ate_min: number }[];
 }
 export interface Sala { id: Id; nome: string }
-export interface TipoAtendimento { id: Id; nome: string; duracao_min: number; cor: string | null }
+export interface TipoAtendimento { id: Id; nome: string; duracao_min: number; cor: string | null; por_video?: boolean }
 export interface Bloqueio {
   id: Id;
   profissional_id: Id | null;

@@ -42,6 +42,7 @@ const FEZ: Record<string, string> = {
   trocou_segredo: 'trocou o segredo de um aviso', reenviou: 'mandou um aviso de novo', desligou_sozinho: 'desligou um aviso que falhava há cinco dias', cortou: 'cortou uma chave de acesso',
   pediu_imagem: 'pediu um exame de imagem', cancelou_pedido_de_imagem: 'cancelou um pedido de imagem', chegou_imagem: 'recebeu um exame de imagem do aparelho',
   pediu_ajuda: 'pediu ajuda à Silvea', escreveu_ajuda: 'escreveu no pedido de ajuda', resolveu_ajuda: 'marcou o pedido de ajuda como resolvido',
+  'abriu_video': 'abriu o vídeo da consulta', 'encerrou_video': 'encerrou o vídeo da consulta', 'aceitou_video': 'paciente leu, aceitou e entrou no vídeo', 'mudou_o_jeito': 'mudou um horário para vídeo, ou de volta',
   desfez_rotina: 'desfez o que uma rotina tinha preparado', rodou: 'fez o que a rotina pedia', parou_sozinha: 'parou uma rotina que saiu do normal',
   enfileirou: 'mandou emitir uma nota fiscal', descartou: 'descartou uma nota fiscal', voltou_sem_assinar: 'devolveu uma nota sem assinatura para emitir de novo', configurou: 'mudou os dados da nota fiscal',
 };

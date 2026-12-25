@@ -3881,6 +3881,7 @@ dependencies = [
  "tracing-subscriber",
  "uuid",
  "veterinaria",
+ "video",
  "vigilancia",
 ]
 
@@ -5358,6 +5359,26 @@ dependencies = [
  "sqlx",
  "time",
  "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "video"
+version = "0.1.0"
+dependencies = [
+ "apoio",
+ "axum",
+ "futures-util",
+ "hmac",
+ "nucleo",
+ "serde",
+ "serde_json",
+ "sha1",
+ "sha2",
+ "sqlx",
+ "time",
+ "tokio",
+ "tracing",
  "uuid",
 ]
 

@@ -20,6 +20,7 @@
   import { alta, anos, diaCheio, diaLongo, horaDe, idade, partes, somaDias, duracao } from '../nucleo/tempo';
   import { primeiro } from '../nucleo/texto';
   import { ia } from '../ia/pede.svelte';
+  import { videoAqui } from '../video/aqui.svelte';
   import { semTitulos } from '../ia/rascunho';
   import type { OGravador } from '../ia/gravador.svelte';
   import type { Atendimento, Frase, Compromisso, DocumentoCurto, ModeloDocumento, PassoDaLinha, RespostasDele } from '../nucleo/tipos';
@@ -72,6 +73,11 @@
     vaiParte('texto');
     setTimeout(q, 60);
   }
+  /** O vídeo mora ao lado do texto. Sem o módulo, nada disto baixa. */
+  // svelte-ignore state_referenced_locally
+  const comVideo = Boolean(a.compromisso_id) && sessao.tem('telemedicina');
+  let temVideo = $state(false);
+  let querVideo = $state(false);
   let mediu = $state(0);
   let corpoFalhou = $state(false);
   let frases = $state.raw<Frase[]>([]);
@@ -269,7 +275,7 @@
   let adendo = $state('');
 
   function sai(e: BeforeUnloadEvent): void {
-    if (f.pendente) e.preventDefault();
+    if (f.pendente || videoAqui.aberto) e.preventDefault();
   }
 </script>
 
@@ -293,6 +299,7 @@
       <div><h1><Pessoa id={p.id} {nome} /></h1><p class="sub">{sub}</p></div>
     </div>
     <div class="linha quebra">
+    {#if comVideo && f.minha && !temVideo && !parte.largo}<button class="bt solto" onclick={() => (querVideo = true)}>Vídeo</button>{/if}
     {#if f.minha || (!aberta && !f.dados.enganado_em && sessao.pode('EditarProntuario') && f.dados.profissional.id === sessao.eu?.usuario.profissional_id)}<button class="bt solto" onclick={(e) => (pop = { q: 'engano', de: origemDe(e) })}>{pal.Um} errado</button>{/if}
     {#if aberta && doDia(f.dados.comecou_em) === sessao.hoje}<p class="tempo" aria-label="{duracao(minutos)} de {pal.ato}"><i></i>{duracao(minutos)}</p>
     {:else if !aberta && sessao.pode('EditarProntuario') && sessao.eu?.usuario.profissional_id}<button class="bt" onclick={(e) => (pop = { q: 'adendo', de: origemDe(e) })}>Escrever adendo</button>{/if}
@@ -320,7 +327,7 @@
   </section>
   {#if partesDela.length > 1}{#await import('../areas/atendimento/Partes.svelte') then { default: Partes }}<Partes partes={partesDela} parte={parte.id} {vivo} texto={f.texto.trim() ? (f.minha ? salvo : 'Escrita') : aberta ? 'Em branco' : ''} onmuda={vaiParte} />{/await}{/if}
 
-  <div class={['meio', { largo: parte.largo || (noTexto && !temLado), lado: !noTexto }]}>
+  <div class={['meio', { largo: parte.largo || (noTexto && !temLado && !temVideo), lado: !noTexto, vendo: videoAqui.grande && temVideo && !parte.largo }]}>
     {#each partesDela as x (x.id)}{#if abertas.includes(x.id)}
       <section class="cartao aberta" hidden={x.id !== parte.id} aria-label={x.nome}>{#await import('../areas/atendimento/ParteAberta.svelte') then { default: ParteAberta }}<ParteAberta p={x} paciente={p.id} {nome} atendimento={a.id} leitura={!f.minha} {vivo} ontexto={poeNoTexto} onmediu={() => mediu++} onvai={vaiParte} onreceita={() => void f.recarrega().catch(() => {})} frases={async () => { await f.guardaTudo(); return remediosDitos(f.texto); }} />{/await}</section>
     {/if}{/each}
@@ -333,7 +340,7 @@
             {#if passos.length}<button class="bt solto" onclick={(e) => (pop = { q: 'ultima', de: origemDe(e) })}>Copiar a última</button>{/if}
             <button class="bt solto" onclick={(e) => (pop = { q: 'modelos', de: origemDe(e) })}>Modelos</button>
             <button class="bt solto" title="Ou digite / no texto" onclick={(e) => (pop = { q: 'frases', de: origemDe(e) })}><b>/</b>Frases</button>
-            {#if escuta && !escuta.id}<button class="bt solto" onclick={(e) => (pop = { q: 'ouvir', de: origemDe(e) })}><Gota t={18} />Ouvir a {pal.ato}</button>{/if}
+            {#if escuta && !escuta.id && !videoAqui.aberto}<button class="bt solto" onclick={(e) => (pop = { q: 'ouvir', de: origemDe(e) })}><Gota t={18} />Ouvir a {pal.ato}</button>{/if}
             {#if escuta && conversa && !escuta.id}<button class="bt solto sobe" onclick={(e) => (pop = { q: 'organiza', gravacao: conversa, de: origemDe(e) })}>Do que foi dito</button>{/if}
             {#if organiza && semTitulos(f.texto).length > 20}<button class="bt solto sobe" onclick={(e) => (pop = { q: 'organiza', de: origemDe(e) })}><Gota t={18} />Organizar</button>{/if}
             {/if}
@@ -367,11 +374,14 @@
         <button class="cartao carta seguir sobe" disabled={indo} onclick={() => atende(proximo)}><Gota t={30} /><span class="cresce"><small>Atender a seguir</small><b>{proximo.paciente.nome}, às {horaDe(proximo.inicio, sessao.fuso)}</b></span></button>
       {/if}
     </div>
-    <aside hidden={!noTexto || !temLado}>
+    <aside hidden={parte.largo || !((noTexto && temLado) || temVideo)}>
+      {#if comVideo && !parte.largo}<div class="video" hidden={!temVideo}>{#await import('../video/NaConsulta.svelte') then { default: NaConsulta }}<NaConsulta atendimento={a.id} compromisso={a.compromisso_id} paciente={p.id} {nome} {aberta} quer={querVideo} onmarca={(m) => f.minha && f.marca([...f.marcas, ...m])} ontem={(q) => (temVideo = q)} />{/await}</div>{/if}
+      <div class="corpo-ao-lado" hidden={!noTexto || !temLado}>
       {#if !sis.corpo}{#await import('../areas/atendimento/AoLado.svelte') then { default: AoLado }}<AoLado {f} {vivo} onboca={() => vaiParte('boca')} bind:corpo {nome} vez={mediu} onmediu={() => { mediu++; vivo.tudo(); }} />{/await}
       {:else if Corpo3d}<Corpo3d bind:this={corpo} marcas={f.marcas} exame={f.exame} leitura={!f.minha} onmarcas={(m) => f.marca(m)} onexame={(x) => f.examina(x)} />
       {:else if corpoFalhou}<div class="pilha"><h2>Onde dói</h2><p class="apoio">O corpo não carregou. Pode ser a internet.</p><button class="bt" onclick={buscaCorpo}>Tentar de novo</button></div>
       {:else}<div class="espera"><h2>Onde dói</h2></div>{/if}
+      </div>
     </aside>
   </div>
 </div>
@@ -607,6 +617,18 @@
     border-radius: var(--r-g);
     background: linear-gradient(var(--nevoa), #fff 40%);
   }
+  .video:not([hidden]) + .corpo-ao-lado:not([hidden]) {
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px solid var(--linha);
+  }
+  /* O vídeo grande troca de lugar com o texto: ele fica no meio, e a escrita continua do lado. */
+  .meio.vendo {
+    grid-template-columns: minmax(360px, 1fr) minmax(0, 1.5fr);
+  }
+  .vendo .corpo-ao-lado {
+    display: none;
+  }
   .espera {
     min-height: 620px;
   }
@@ -839,7 +861,8 @@
   }
   @media (max-width: 1180px) {
     .meio,
-    .meio.lado {
+    .meio.lado,
+    .meio.vendo {
       grid-template-columns: minmax(0, 1fr);
     }
     aside {

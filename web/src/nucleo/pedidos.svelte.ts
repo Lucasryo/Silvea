@@ -1,3 +1,4 @@
+import type { Component } from 'svelte';
 import type { Forma } from '../dinheiro/tipos';
 import type { ItemReceita } from './tipos';
 
@@ -18,6 +19,8 @@ class Pedidos {
   fecha = $state(false);
   /** O caixa já filtrado pelas parcelas desta pessoa. */
   caixa = $state<string | null>(null);
+  /** O vídeo aberto, para andar por cima das outras telas. Quem o põe aqui é a consulta, e só então ele baixa. */
+  video = $state.raw<Component | null>(null);
   /** Escrever um recado citando este paciente. */
   recado = $state<QuemMarcar | null>(null);
   /** Fechar um horário da agenda, com o dia, as horas e o motivo já ditos. */

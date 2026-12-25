@@ -211,6 +211,20 @@ A Silvea se instala pelo navegador, sem loja, no Android, no iPhone, no iPad e n
 ## O que muda por lei, avisado antes
 O Hoje da gerência traz uma linha com o que muda e em que dia, só para a clínica que ainda tem algo a fazer: confirmar a classificação de IBS e CBS da nota, saber que a receita com retenção passa a sair em papel, trocar o certificado da empresa, renovar um papel que vence em 30 dias. A linha some quando é resolvida. As datas moram num lugar só, `nucleo/src/prazos.rs`.
 
+## Consulta por vídeo
+Módulo desligado por padrão, em medicina, odontologia, nutrição, veterinária, psicologia, fisioterapia, fonoaudiologia e terapia ocupacional. O vídeo é parte da consulta aberta, não outra janela nem outro programa.
+
+- **O paciente** abre o mesmo endereço em que confirma e avisa que chegou. Confere quem é, vê e ouve a si mesmo antes, lê o combinado da profissão, diz em que cidade e bairro está e entra. Não instala nada. Espera vendo a própria câmera e sabendo quem vai atender.
+- **Quem atende** vê na lista do dia que a pessoa já está na sala. O vídeo fica ao lado da evolução, vai para qualquer canto e cresce num gesto. Mudar de tela não derruba a conversa, e encerrar o vídeo não encerra o atendimento.
+- **O que só existe aqui.** O paciente toca no corpo em 3D, no celular dele, onde dói, e a marca aparece no corpo da consulta para quem atende aceitar. Quem atende mostra a peça em 3D, uma imagem da ficha ou a tela, e o paciente vê girar ao vivo. A foto da lesão sai da câmera do celular em qualidade de foto, não do vídeo, e só entra na ficha com o sim do paciente àquela foto.
+- **Rede ruim.** A qualidade desce sozinha, até ficar só o som, e volta a subir. Se a internet cai ou troca de wifi para 4G, a conversa se refaz sozinha. Se a rede não deixa, a tela diz isso, com o telefone ao lado, e não culpa a pessoa.
+- **O que fica.** Nada é gravado. No prontuário ficam o texto que a pessoa leu e aceitou, a hora, onde disse estar, o começo e o fim. Sai no papel do atendimento.
+- **Quem entra.** Só quem tem o link daquele horário e conferiu quem é, e só quem atende. Um aparelho de cada lado. A sala abre 30 minutos antes e acaba com o atendimento.
+
+**O que cada conselho pede**, lido na fonte em 25/12/2026: Lei 14.510/2022, CFM 2.314/2022, CFO-SEC 278/2025, CFN 760/2023, CFMV 1.465/2022, CFP 9/2024, COFFITO 619/2025 e CFFa 580/2020. O combinado que o paciente lê muda com a profissão, em `servidor/crates/video/src/termo.rs`. Na veterinária, sem consulta presencial registrada, quem atende escreve o motivo. Estética e podologia não entram: não achamos regra própria. A tela não diz que a clínica está em dia com o conselho: isso falta um advogado conferir, junto com o cadastro que alguns conselhos pedem do profissional e, na medicina, o registro da empresa que oferece a plataforma.
+
+**Os caminhos.** Imagem e som vão direto de um aparelho ao outro, cifrados. Não usamos servidor de terceiro nem para achar endereço: quem cuidasse dele saberia quem fala com qual clínica e quando. Por isso a clínica em rede separada do paciente precisa do nosso relé (`entrega/rele.sh`).
+
 ## Vigilância em dia
 Temperatura por turno, validades, roteiros e esterilização num lugar só. Cada anotação leva segundos e o que saiu da faixa vira ocorrência com o que foi feito. No atendimento, o pacote esterilizado fica ligado ao paciente. Quando o fiscal chega, a pasta sai pronta em PDF. Módulos `vigilancia` e `esterilizacao`. Nutrição, psicologia, fono e terapia ocupacional têm só os papéis que vencem, no módulo `papeis_em_dia`: registro no conselho, CNES, alvará, seguro e certificado.
 

@@ -57,7 +57,7 @@ async fn regras_e_permissao(dono: PgPool) {
     };
     assert_eq!(put("nada", liga.clone()).await.0, S::NOT_FOUND);
     assert_eq!(put("agenda", liga.clone()).await, (S::CONFLICT, "fixo".into()));
-    assert_eq!(put("telemedicina", liga.clone()).await, (S::CONFLICT, "em_breve".into()));
+    assert_eq!(put("parecer", liga.clone()).await, (S::CONFLICT, "em_breve".into()));
     assert_eq!(put("pix", json!({ "estado": "desligado", "versao": 0 })).await.0, S::OK);
     assert_eq!(put("planos", liga.clone()).await, (S::CONFLICT, "depende".into()));
     assert_eq!(

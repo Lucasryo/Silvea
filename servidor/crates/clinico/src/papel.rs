@@ -470,6 +470,8 @@ struct Atendido {
     quando: String,
     /// Título numa linha, texto nas outras.
     adendos: Vec<String>,
+    /// Uma linha por conversa por vídeo que começou. O que os conselhos pedem que o registro diga.
+    videos: Vec<String>,
 }
 
 /// Os órgãos do corpo em 3D, com o nome que a tela mostra.
@@ -551,6 +553,11 @@ pub async fn atendimento(
              to_char(a.comecou_em at time zone $4, 'DD/MM/YYYY \"às\" HH24:MI') as quando, \
              array(select concat(u.nome, ', ', to_char(d.criado_em at time zone $4, 'DD/MM/YYYY \"às\" HH24:MI'), E'\\n', d.texto) \
                  from adendos d left join usuarios u on u.id = d.usuario_id where d.atendimento_id = a.id order by d.id) as adendos, \
+             array(select concat('Atendimento por vídeo, ', to_char(v.comecou_em at time zone $4, '\"das\" HH24:MI'), \
+                     coalesce(to_char(v.encerrado_em at time zone $4, ' \"às\" HH24:MI'), ''), '. Quem foi atendido leu e aceitou o termo em ', \
+                     to_char(v.aceito_em at time zone $4, 'DD/MM/YYYY \"às\" HH24:MI'), ' e disse estar em ', v.lugar, '.', \
+                     ' Sem consulta presencial antes: ' || v.excecao) \
+                 from videos v where v.atendimento_id = a.id and v.comecou_em is not null order by v.comecou_em, v.id) as videos, \
              case when $2 then anota_leitura($3, a.paciente_id) end as anotou from atendimentos a where a.id = $1",
     )
     .bind(id)
@@ -571,6 +578,9 @@ pub async fn atendimento(
         .into_iter()
         .map(|(titulo, t)| Secao { titulo, texto: if t.is_empty() { "Em branco".into() } else { t } })
         .chain((!corpo.is_empty()).then(|| Secao { titulo: "No corpo".into(), texto: corpo.join("\n") }))
+        .chain(
+            (!l.videos.is_empty()).then(|| Secao { titulo: "Por vídeo".into(), texto: l.videos.join("\n") }),
+        )
         .chain(l.adendos.into_iter().filter_map(adendo))
         .collect();
     let peca = Peca::Texto(papel::Texto {

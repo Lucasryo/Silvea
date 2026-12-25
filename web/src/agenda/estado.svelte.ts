@@ -11,7 +11,7 @@ import { espera, NOME } from './grade';
 import type { Vaga } from './vaga';
 
 export interface Lugar { inicio: string; profissional_id: Id; sala_id: Id | null; encaixe?: boolean }
-export interface Marcacao { paciente: { id: Id; nome: string }; profissional_id: Id; sala_id: Id | null; tipo_id: Id; inicio: string; duracao_min: number; encaixe: boolean; nota: string | null; espera_id: Id | null; equipamento_id?: Id | null; confirmado?: boolean }
+export interface Marcacao { paciente: { id: Id; nome: string }; profissional_id: Id; sala_id: Id | null; tipo_id: Id; inicio: string; duracao_min: number; encaixe: boolean; nota: string | null; espera_id: Id | null; equipamento_id?: Id | null; confirmado?: boolean; por_video?: boolean }
 
 /** A agenda na memória. O menu, a grade e os pop-outs leem daqui, e o aviso ao vivo troca só o cartão que mudou. */
 class Agenda {
@@ -224,8 +224,8 @@ class Agenda {
     );
   }
   /** Tipo, sala e aparelho sem mudar a hora. O Desfazer vem do passo do servidor. */
-  async ajusta(id: Id, m: { tipo_id?: Id; sala_id?: Id | null; equipamento_id?: Id | null }, diz: string): Promise<void> {
-    const igual = (x: Compromisso): boolean => Object.entries(m).every(([k, v]) => (x[k as keyof Compromisso] ?? null) === v);
+  async ajusta(id: Id, m: { tipo_id?: Id; sala_id?: Id | null; equipamento_id?: Id | null; por_video?: boolean }, diz: string): Promise<void> {
+    const igual = (x: Compromisso): boolean => Object.entries(m).every(([k, v]) => (x[k as keyof Compromisso] ?? (typeof v === 'boolean' ? false : null)) === v);
     if (await this.#muda(id, () => m, (x) => pede<Compromisso>('PATCH', `/agenda/compromissos/${id}`, { versao: x.versao, ...m }), igual)) avisos.mostra(diz);
   }
   async anota(id: Id, nota: string | null): Promise<boolean> {

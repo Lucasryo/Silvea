@@ -5,8 +5,8 @@ use axum::{
     body::Body,
     extract::{MatchedPath, Query, State},
     http::{HeaderName, HeaderValue, Request, StatusCode, header},
-    middleware::from_fn_with_state,
-    response::IntoResponse,
+    middleware::{Next, from_fn, from_fn_with_state},
+    response::{IntoResponse, Response},
     routing::get,
 };
 use ia::Ia;
@@ -32,7 +32,7 @@ use tower_http::{
     trace::TraceLayer,
 };
 
-use crate::{comercio, fichas, online};
+use crate::{comercio, distancia, fichas, online};
 
 const CSP: &str = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; \
     frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
@@ -57,6 +57,8 @@ pub fn motor() -> Arc<Motor> {
         veterinaria::area(),
         vigilancia::area(),
         imagens::area(),
+        video::area(),
+        distancia::area(),
     ])
 }
 
@@ -88,6 +90,8 @@ pub fn todas(app: App, web: &str, ia: Ia) -> Router {
         .merge(veterinaria::rotas())
         .merge(vigilancia::rotas())
         .merge(imagens::rotas())
+        .merge(video::rotas())
+        .merge(distancia::rotas())
         .merge(desfazer::rotas(motor.clone()))
         .merge(plataforma::rotas(&app))
         .merge(plataforma::rota_do_tropeco())
@@ -201,10 +205,7 @@ pub fn todas(app: App, web: &str, ia: Ia) -> Router {
             HeaderName::from_static("cross-origin-resource-policy"),
             HeaderValue::from_static("same-origin"),
         ))
-        .layer(fixo(
-            HeaderName::from_static("permissions-policy"),
-            "camera=(self), geolocation=(), microphone=(self)",
-        ))
+        .layer(from_fn(aparelhos))
         .layer(SetResponseHeaderLayer::overriding(
             header::STRICT_TRANSPORT_SECURITY,
             seguro.then(|| HeaderValue::from_static("max-age=31536000; includeSubDomains")),
@@ -236,6 +237,20 @@ pub fn todas(app: App, web: &str, ia: Ia) -> Router {
             p.headers_mut().remove("x-request-id");
             p
         }))
+}
+
+/// Câmera, som e tela só onde alguém atende ou é atendido. A televisão da sala, o painel, a página pública e a de situação
+/// não pedem nenhum dos três, e o navegador nem deixa pedir.
+async fn aparelhos(p: Request<Body>, segue: Next) -> Response {
+    let alto = p.uri().path().split('/').nth(1).unwrap_or("");
+    let regra = if matches!(alto, "tv" | "plataforma" | "vitrine" | "situacao") {
+        "camera=(), display-capture=(), geolocation=(), microphone=()"
+    } else {
+        "camera=(self), display-capture=(self), geolocation=(), microphone=(self)"
+    };
+    let mut r = segue.run(p).await;
+    r.headers_mut().insert(HeaderName::from_static("permissions-policy"), HeaderValue::from_static(regra));
+    r
 }
 
 /// `/atende?domain=lumiar.silvea.app`: 200 se há clínica, ou a plataforma, neste endereço. Só por dentro da rede: a
@@ -414,6 +429,24 @@ mod testes {
         assert!(cortada.is_ok(), "a tela de quem saiu precisa fechar");
         assert!(outra.is_err(), "a tela dos outros continua");
         ouvinte.abort();
+    }
+
+    #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+    async fn camera_so_onde_alguem_atende_ou_e_atendido(dono: PgPool) {
+        let b = Banca::nova_com(dono, |app| todas(app, "/nao-existe", Ia::nova(None, None))).await;
+        for (rota, deixa) in [
+            ("/atendimento/1", true),
+            ("/p/abc", true),
+            ("/tv/abc", false),
+            ("/plataforma", false),
+            ("/vitrine/x", false),
+            ("/situacao", false),
+        ] {
+            let (_, h, _) = b.pede_arquivo(0, Cargo::Profissional, "GET", rota, vec![]).await;
+            let regra = h["permissions-policy"].to_str().unwrap();
+            assert_eq!(regra.contains("camera=(self)"), deixa, "{rota}: {regra}");
+            assert_eq!(regra.contains("microphone=(self)"), deixa, "{rota}: {regra}");
+        }
     }
 
     #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]

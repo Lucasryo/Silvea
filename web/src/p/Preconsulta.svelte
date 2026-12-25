@@ -17,7 +17,7 @@
   import type { Aberto, Ajuda, Assinatura, Pre, Respostas } from './tipos';
   import Vez from './Vez.svelte';
 
-  const { clinica, nome, inicial }: { clinica: Clinica; nome: string; inicial: Pre } = $props();
+  const { clinica, nome, telefone, inicial }: { clinica: Clinica; nome: string; telefone?: string | null | undefined; inicial: Pre } = $props();
   // svelte-ignore state_referenced_locally
   const { perguntas, apoio } = inicial;
   const passos = passosDe(perguntas);
@@ -288,7 +288,7 @@
   {/key}
 {:else}
   {#if enviada || conferida}<p class="ok sobe fim" role="status">{conferida ? 'A equipe já leu suas respostas.' : `Pronto${oi && `, ${oi}`}. Suas respostas chegaram.`}</p>{/if}
-  <Vez {clinica} paciente={nome} chamar={oi || sabido} minutos={Math.ceil(passos.length / 3)} inicial={vez} onmuda={(v) => (vez = { ...vez, ...v })} onadianta={enviada || conferida ? undefined : retoma} onrevisa={enviada && !conferida ? () => vai(1) : undefined} />
+  <Vez {clinica} {telefone} paciente={nome} chamar={oi || sabido} minutos={Math.ceil(passos.length / 3)} inicial={vez} onmuda={(v) => (vez = { ...vez, ...v })} onadianta={enviada || conferida ? undefined : retoma} onrevisa={enviada && !conferida ? () => vai(1) : undefined} />
   {#if apoio}<div class="preso"><Apoio a={apoio} curto /></div>{/if}
 {/if}
 

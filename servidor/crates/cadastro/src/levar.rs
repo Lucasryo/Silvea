@@ -180,6 +180,7 @@ pub const VAI: &[(&str, P)] = &[
     ("tipos_atendimento", P::VerAgenda),
     ("tutores", P::VerFichaPaciente),
     ("usuarios", P::GerenciarUsuarios),
+    ("videos", P::VerProntuario),
     ("vig_aparelhos", P::RegistrarRotina),
     ("vig_ciclos", P::RegistrarRotina),
     ("vig_leituras", P::RegistrarRotina),
@@ -288,6 +289,7 @@ pub const FICA: &[(&str, &str)] = &[
     ("numeradores", "contagem interna: cada recibo e cada nota já levam o próprio número"),
     ("telas_sala", "segurança do acesso das televisões"),
     ("tutor_palavras", "índice da busca, refeito a partir dos tutores"),
+    ("video_sinais", "o acerto entre os aparelhos do vídeo, que se apaga sozinho"),
     ("vig_exige", "contagem interna: o que cada aparelho pede está em vig_aparelhos.csv"),
     ("vig_numeros", "contagem interna: cada lote já leva o próprio número"),
 ];

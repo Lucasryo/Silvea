@@ -13,7 +13,7 @@ export async function pedeConfirmacao(c: Compromisso, telefone: string, curto: s
   const j = noAppDoIphone() ? null : open('', '_blank');
   try {
     const { url } = await pede<{ url: string }>('POST', '/links', { assunto: 'preconsulta', assunto_id: c.id });
-    const vai = zap(telefone.replace(/\D/g, ''), pedido(c, curto, sessao.clinica?.nome ?? 'clínica', url, sessao.hoje, sessao.fuso));
+    const vai = zap(telefone.replace(/\D/g, ''), pedido(c, curto, sessao.clinica?.nome ?? 'clínica', url, sessao.hoje, sessao.fuso, c.por_video && sessao.tem('telemedicina')));
     if (j) {
       j.opener = null;
       j.location.href = vai;

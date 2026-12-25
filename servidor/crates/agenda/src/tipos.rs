@@ -93,6 +93,9 @@ pub struct Compromisso {
     /// Foi a própria pessoa quem marcou, pelo link.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub marcou_sozinho: bool,
+    /// Pelo tipo, ou porque este horário foi combinado assim.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub por_video: bool,
     pub versao: i32,
 }
 
@@ -103,7 +106,8 @@ macro_rules! colunas {
          c.tipo_id, c.inicio, c.fim, c.situacao, c.encaixe, c.nota, c.chegou_em, c.comecou_em, c.terminou_em, \
          c.convenio_id, c.equipamento_id, c.serie_id, c.serie_n, c.senha, c.atraso_min, \
          coalesce(c.motivo in ('Confirmou pelo celular', 'Desmarcou pelo celular', 'Pediu outro dia pelo celular'), false) \
-         as pelo_celular, c.marcou_sozinho, c.versao"
+         as pelo_celular, c.marcou_sozinho, \
+         coalesce(c.por_video, (select t.por_video from tipos_atendimento t where t.id = c.tipo_id)) as por_video, c.versao"
     };
 }
 pub(crate) use colunas;

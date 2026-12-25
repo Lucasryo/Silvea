@@ -128,6 +128,8 @@ const FORA_DO_DIARIO: &[(&str, &str)] = &[
     ("chegada_passes", "segredo de acesso"),
     ("senhas_provisorias", "some quando a pessoa escolhe a própria"),
     ("sessoes", "quem está dentro agora"),
+    ("videos", "abre e encerra na própria consulta, e o sim do paciente não se reescreve"),
+    ("video_sinais", "o acerto entre os dois aparelhos, que se apaga sozinho"),
 ];
 
 /// O próprio desfazer.

@@ -275,7 +275,7 @@ insert into texto_de values
   ('quintal', 'yara', 1, e'Veio para acompanhamento. Come bem e bebe água normal.\n\nSinais e peso anotados na ficha.\n\nManter a ração e pesar de novo na próxima visita.'),
   ('quintal', 'yara', 2, e'Tutor conta que está mais ativo.\n\nSem parasita à vista. Sinais dentro do comum.\n\nReforço de vacina na data da carteira.');
 
-select pg_temp.casa('horta', 'Horta Nutrição', 'Consultório de nutrição', '{nutricao}', 'sozinho', '{nutricao,fotos_comparadas,para_casa}', 'Nutrição', 'Lia Prado', 'CRN 12345 SP', 'Rua das Hortênsias, 30', '(11) 90000-0300');
+select pg_temp.casa('horta', 'Horta Nutrição', 'Consultório de nutrição', '{nutricao}', 'sozinho', '{nutricao,fotos_comparadas,para_casa,telemedicina}', 'Nutrição', 'Lia Prado', 'CRN 12345 SP', 'Rua das Hortênsias, 30', '(11) 90000-0300');
 select pg_temp.gente('lia', 'Lia Prado', 'Gerencia', 'Lia', 'CRN 12345 SP', null, 'Consultório');
 select pg_temp.vida('horta', 'lia');
 
@@ -286,7 +286,7 @@ select pg_temp.gente('caetano', 'Caetano Brito', 'Profissional', 'Caetano', 'CRE
        pg_temp.gente('ivo', 'Ivo Salles', 'Recepcao'), pg_temp.gente('berta', 'Berta Nunes', 'Gerencia');
 select pg_temp.vida('vertice', 'ivo');
 
-select pg_temp.casa('ipe', 'Ipê Psicologia', 'Consultório de psicologia', '{psicologia}', 'sozinho', '{sessoes_fisio,nota_sigilosa,mapa_relacoes,para_casa}', 'Psicologia', 'Inara Veiga', 'CRP 12345 SP', 'Alameda dos Ipês, 12', '(11) 90000-0500');
+select pg_temp.casa('ipe', 'Ipê Psicologia', 'Consultório de psicologia', '{psicologia}', 'sozinho', '{sessoes_fisio,nota_sigilosa,mapa_relacoes,para_casa,telemedicina}', 'Psicologia', 'Inara Veiga', 'CRP 12345 SP', 'Alameda dos Ipês, 12', '(11) 90000-0500');
 select pg_temp.gente('inara', 'Inara Veiga', 'Gerencia', 'Inara', 'CRP 12345 SP', null, 'Sala');
 select pg_temp.vida('ipe', 'inara');
 
