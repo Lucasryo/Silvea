@@ -242,6 +242,17 @@ Chaves com alcance e prazo, API aberta (`INTEGRAR.md`), avisos assinados para ou
 
 **Ligar uma IA.** Módulo opcional. A clínica liga a IA que já usa (Claude, ChatGPT, Cursor ou outra que fale MCP) e pergunta à agenda, ao cadastro e ao caixa sem abrir tela. A gerência escolhe o que ela alcança e como age, e vê na hora o que cada frase faria. O que a IA quer mudar vira um pedido: aparece em Hoje e no sino para quem poderia fazer aquilo, com o antes, o depois e o dia em volta; a pessoa aprova, ajusta ou recusa, e pode desfazer. Só depois do ensaio o pedido chega a alguém, então ninguém aprova o que não daria certo. Prontuário não sai em nenhum modo. Devolve o tempo de procurar e digitar, sem entregar a agenda a um robô.
 
+## Contas da consulta
+Módulo `calculos`, desligado por padrão até um profissional de saúde ler, para médica, nutrição, veterinária e fisioterapia. Contrato em `API-AREAS.md`.
+- **A conta nasce da frase.** Quem escreve "creatinina 1,4" ou "DUM 10/08" na evolução vê o resultado pronto na margem, ao lado da palavra. Ninguém procura calculadora.
+- **A mesa.** Na parte Contas, os números da ficha ficam uma vez só no alto, cada um com a origem e o dia. Trocar um refaz todas as contas embaixo, e o digitado vai para a ficha com um toque.
+- **Aberta**, a conta mostra o resultado, a faixa que a fonte publica com a gota no lugar, a fórmula, a referência com endereço e a ressalva. Número antigo avisa há quanto tempo é; o que falta é pedido pelo nome, nunca vira zero.
+- **Pôr no texto** escreve a frase com os números e a fonte, e se desfaz. Informa a faixa publicada: não diagnostica nem indica conduta.
+- **Na médica:** filtração do rim (com a linha de todos os exames da ficha), depuração de creatinina, IMC, superfície corporal, semanas da gestação e parto provável, por menstruação e por ultrassom. **Na nutrição:** IMC com a faixa da idade e a energia do dia da criança. **Na fisioterapia:** caminhada de 6 minutos com o previsto para brasileiros e os batimentos no exercício. **Na veterinária:** superfície corporal e energia em repouso de cão e gato.
+- **O que devolve:** a conta que levava um site e uma cópia à mão sai sozinha, com a fonte escrita no prontuário.
+
+A curva de crescimento da OMS continua fora: a licença das tabelas não deixa usar em produto pago sem autorização por escrito.
+
 ## Exames de imagem
 Módulo `imagens`, desligado por padrão, para médica, odonto, veterinária e fisioterapia. Contrato em `docs/API-IMAGENS.md`.
 - **Pedir** é escolher duas palavras na consulta. O nome aparece na lista do aparelho, e a imagem volta para a ficha sem ninguém digitar nada.

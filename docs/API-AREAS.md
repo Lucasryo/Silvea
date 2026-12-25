@@ -55,6 +55,34 @@ Fichas do começo:
 - `fala_e_degluticao` (fono), `atividades_do_dia` (terapia ocupacional), `pe` (podologia), `pele` (estética).
 Só entra escala de uso livre. Na dúvida, fica fora e vai para a lista do que falta.
 
+- `gestacao` (médica): última menstruação, ultrassom (dia, semanas e dias) e o dia em que terminou. Sem contas na ficha: as semanas saem em Contas da consulta.
+`tipo` `dia` é uma data, `2026-12-21`.
+
+## Contas da consulta (módulo `calculos`)
+A conta pronta com o que já está na ficha. As fórmulas moram em `areas/src/calculos/formulas.rs`, com a referência de cada uma, e a tela só mostra. Só lê e só faz conta: guardar o número é `POST /pacientes/{id}/avaliacoes`.
+
+| Rota | O que faz |
+|---|---|
+| `GET /pacientes/{id}/calculos` [VerProntuario] | `{contas: [Conta], fora: {}}`, com o cadastro, a última medida e a última creatinina |
+| `POST /pacientes/{id}/calculos` [VerProntuario] `{valores: {campo: v}}` | O mesmo com os números trocados na tela. `null` tira o número da conta. `fora: {campo: "o que não vale"}`. Não grava, e vai no corpo porque é dado de saúde |
+
+`Conta`: `{id, nome, metodo, resultado: {valor, texto, unidade} ou null, mais: [{nome, texto}], usou: [Campo e {valor, texto, de, em, velho}], falta: [Campo e {porque, opcional}], nao_vale, avisos: [texto], regua: {itens: [{nome, curto, diz, de, ate}], em, fonte} ou null, formula, fonte: {texto, url}, ressalva, frase, no_tempo: [{em, v}]}`. `Campo`: `{id, nome, tipo: numero, dia, sexo ou base, unidade, min, max, casas, ficha}`; `ficha` é onde ele se guarda. `de`: `cadastro`, `ficha`, `exame` ou `agora`. `velho` é "há 7 meses" quando passou do prazo de conferir. `nao_vale` diz por que a fórmula não serve para esta pessoa, e aí não sai número.
+
+| Área de quem pede | Contas |
+|---|---|
+| `medica` | `filtracao` (CKD-EPI 2021 no adulto, Schwartz de 2009 de 1 a 16 anos), `depuracao` (Cockcroft e Gault), `imc`, `superficie` (Mosteller), `gestacao` |
+| `nutricao` | `imc`, `gasto_crianca` (FAO, OMS e UNU, 1 a 17 anos) |
+| `fisioterapia` | `caminhada` (Britto e outros, 2013), `frequencia` (CDC) |
+| `veterinaria` | `superficie_animal`, `repouso_animal`, só cão e gato |
+
+Regras:
+- A lista é da área de quem pede. Campo de outra profissão no pedido é ignorado, e profissão sem conta recebe lista vazia.
+- Fora de quem o estudo mediu, não sai número. Com gestação andando na ficha, filtração, depuração e a faixa do IMC se calam.
+- Creatinina: item de exame com esse nome, sem ser da urina, depuração ou relação, em mg/dL ou µmol/L. Sem unidade não entra, e o exame antigo não passa por atual. A idade é a do dia do exame.
+- Prazo de conferir, que é regra nossa e espera leitura de profissional: peso do adulto 180 dias, do menor de 20 anos e do animal 30; altura do adulto 5 anos, do menor 90 dias; creatinina 90. Medida de menor com mais de 180 dias não entra na conta.
+- Paciente intersexo, ou sem sexo no cadastro: a fórmula só tem duas versões, e quem atende escolhe qual usar.
+- Escala ou tabela só entra com uso livre comprovado. As curvas de crescimento da OMS ficam fora até haver autorização.
+
 ## Para casa (módulo `para_casa`)
 O que a pessoa faz entre um encontro e outro: exercício, tarefa, diário alimentar, cuidado em casa, remédio do animal. A equipe passa, a pessoa marca no celular, sem senha, e o consultório vê.
 

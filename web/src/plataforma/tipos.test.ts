@@ -36,6 +36,9 @@ it('sozinha faz os dois papéis e não tem recado interno', () => {
 });
 it('o que o plano não leva sai da consulta', () => {
   expect(partesDe('veterinaria', ['internacao']).map((p) => p.id)).not.toContain('internacao');
+  // As contas nascem desligadas: quem vende não promete o que a clínica não liga.
+  expect(partesDe('medica').map((p) => p.id)).not.toContain('calculos');
+  expect(partesDe('medica', [], ['calculos']).map((p) => p.id)).toContain('calculos');
 });
 it('a troca diz o que entra, o que sai e a palavra que muda', () => {
   const t = oQueMuda({ ids: ['odonto'], jeito: 'equipe' }, { ids: ['veterinaria'], jeito: 'equipe' });

@@ -5,7 +5,7 @@ export type AreaId = 'medica' | 'odonto' | 'nutricao' | 'veterinaria' | 'psicolo
 export interface Area { id: AreaId; nome: string; texto: string; conselho: string[] | string | null; modulos: string[]; escolhida: boolean }
 export interface Areas { itens: Area[]; ordem?: AreaId[]; minha: AreaId | null; mais: AreaId[]; versao?: number }
 
-export interface Campo { id: string; nome: string; curto: string; tipo: 'numero' | 'escolha' | 'escala' | 'lado' | 'texto'; unidade: string | null; min: number | null; max: number | null; casas: number | null; opcoes: { v: string | number; t: string }[]; ajuda: string | null; comum?: { especie: string; de: number; ate: number; fonte: string }[] }
+export interface Campo { id: string; nome: string; curto: string; tipo: 'numero' | 'escolha' | 'escala' | 'lado' | 'texto' | 'dia'; unidade: string | null; min: number | null; max: number | null; casas: number | null; opcoes: { v: string | number; t: string }[]; ajuda: string | null; comum?: { especie: string; de: number; ate: number; fonte: string }[] }
 export interface Conta { id: string; nome: string; unidade: string | null; casas: number | null; formula: string; fonte: string }
 export interface Ficha { id: string; area: AreaId; areas?: AreaId[]; nome: string; texto: string; partes: { nome: string; campos: Campo[] }[]; contas: Conta[]; linhas: string[]; credito?: string | null }
 export interface Lados { d?: number | null; e?: number | null }

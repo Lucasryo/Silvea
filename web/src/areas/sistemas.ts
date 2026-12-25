@@ -4,7 +4,7 @@ import type { AreaId } from './tipos';
  * Um sistema por profissão. O painel da Silvea escolhe o tipo na venda; daqui saem o menu, a consulta e as palavras.
  * Mudar a cara de uma profissão é mudar a linha dela, e nenhuma outra sente.
  */
-export type ParteId = 'texto' | 'boca' | 'medidas' | 'plano' | 'entrega' | 'exame' | 'vacinas' | 'remedios' | 'internacao' | 'escalas' | 'sigilosa' | 'tratamento' | 'mapa' | 'casa' | 'ontem' | 'relacoes' | 'tempo' | 'cirurgia' | 'fotos' | 'pes' | 'garganta' | 'comodos' | 'cuidado' | 'imagens';
+export type ParteId = 'texto' | 'boca' | 'medidas' | 'plano' | 'entrega' | 'exame' | 'vacinas' | 'remedios' | 'internacao' | 'escalas' | 'sigilosa' | 'tratamento' | 'mapa' | 'casa' | 'ontem' | 'relacoes' | 'tempo' | 'cirurgia' | 'fotos' | 'pes' | 'garganta' | 'comodos' | 'cuidado' | 'imagens' | 'calculos';
 export interface Parte {
   id: ParteId;
   nome: string;
@@ -44,6 +44,8 @@ export type Jeito = 'sozinho' | 'equipe';
 const FOTOS: Parte = { id: 'fotos', nome: 'Antes e depois', modulo: 'fotos_comparadas', largo: true };
 /** O que chega dos aparelhos de imagem. Só quem tem aparelho liga. */
 const IMAGENS: Parte = { id: 'imagens', nome: 'Imagens', modulo: 'imagens', largo: true };
+/** A conta que se faria num site, pronta com o que já está na ficha. */
+const CONTAS: Parte = { id: 'calculos', nome: 'Contas', modulo: 'calculos', largo: true };
 const TRATA: Parte = { id: 'tratamento', nome: 'Tratamento', modulo: 'sessoes_fisio' };
 const CASA: Parte = { id: 'casa', nome: 'Em casa', modulo: 'para_casa' };
 const FIM = ['documentos', 'contatos', 'interno'];
@@ -52,7 +54,7 @@ const DE_SESSAO = ['agenda', 'atendimento', 'pacientes', 'tratamentos', ...FIM];
 export const SISTEMAS: Record<AreaId, Sistema> = {
   medica: {
     id: 'medica', nome: 'Clínica médica', ato: 'consulta', conselho: 'CRM', corpo: true, alergia: true, receita: true,
-    partes: [{ id: 'texto', nome: 'Evolução' }, IMAGENS],
+    partes: [{ id: 'texto', nome: 'Evolução' }, CONTAS, IMAGENS],
     menu: ['agenda', 'atendimento', 'pacientes', 'receita', 'infusao', 'vacinas', ...FIM],
   },
   odonto: {
@@ -66,6 +68,7 @@ export const SISTEMAS: Record<AreaId, Sistema> = {
     partes: [
       { id: 'texto', nome: 'Conversa' },
       { id: 'medidas', nome: 'Medidas', modulo: 'modelos_especialidade', fichas: ['antropometria'], largo: true },
+      CONTAS,
       { id: 'ontem', nome: 'Comeu ontem', modulo: 'nutricao', largo: true },
       { id: 'plano', nome: 'Plano alimentar', modulo: 'nutricao', largo: true },
       { id: 'entrega', nome: 'Levar para casa', modulo: 'nutricao' },
@@ -84,6 +87,7 @@ export const SISTEMAS: Record<AreaId, Sistema> = {
       { id: 'remedios', nome: 'Dose e receita', modulo: 'veterinaria', largo: true },
       { id: 'cirurgia', nome: 'Cirurgia', modulo: 'cirurgia_animal', largo: true },
       { id: 'internacao', nome: 'Internação', modulo: 'internacao' },
+      CONTAS,
       { ...FOTOS, nome: 'Fotos' },
       CASA,
     ],
@@ -106,7 +110,7 @@ export const SISTEMAS: Record<AreaId, Sistema> = {
   },
   fisioterapia: {
     id: 'fisioterapia', nome: 'Fisioterapia', ato: 'sessão', conselho: 'CREFITO', corpo: true,
-    partes: [{ id: 'texto', nome: 'Sessão' }, { id: 'exame', nome: 'Dor e movimento', modulo: 'modelos_especialidade', fichas: ['dor_e_movimento'] }, FOTOS, IMAGENS, CASA, TRATA],
+    partes: [{ id: 'texto', nome: 'Sessão' }, { id: 'exame', nome: 'Dor e movimento', modulo: 'modelos_especialidade', fichas: ['dor_e_movimento'] }, CONTAS, FOTOS, IMAGENS, CASA, TRATA],
     menu: DE_SESSAO, nomes: { atendimento: 'Sessões' },
   },
   fono: {

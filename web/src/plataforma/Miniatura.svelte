@@ -18,7 +18,7 @@
   const area = $derived(olho === 'balcao' ? areas[0]! : olho);
   const menu = $derived(menuDe(balcao ? areas : [area], balcao, jeito, usa));
   const s = $derived(SISTEMAS[area]);
-  const partes = $derived(partesDe(area, fora));
+  const partes = $derived(partesDe(area, fora, usa));
   const parte = $derived(partes.find((p) => p.id === toque) ?? partes[1] ?? partes[0]!);
   const DIA = $derived(['8:00', '9:00', '10:15', '14:00', '15:30'].map((h, i) => ({ h, a: areas[i % areas.length]!, ocupa: i !== 3 })).map((d, i) => ({ ...d, nome: i < areas.length ? VE[d.a].nome : (d.a === 'veterinaria' ? ['Thor', 'Pipoca', 'Louro', 'Bolota', 'Nino'] : ['Bruno Lacerda', 'Selma Duarte', 'Breno Siqueira', 'Artur Lins', 'Nair Coelho'])[i]! })));
 </script>

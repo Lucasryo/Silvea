@@ -18,6 +18,8 @@ pub enum Tipo {
     /// `{d, e}`: direito e esquerdo no mesmo campo. Com opções, cada lado é uma delas.
     Lado,
     Texto,
+    /// `2026-12-21`.
+    Dia,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -176,6 +178,39 @@ const fn c(especie: &'static str, de: f64, ate: f64, fonte: &'static str) -> Com
 const fn dobra(id: &'static str, nome: &'static str) -> Campo {
     numero(id, nome, "mm", 1.0, 100.0, 1)
 }
+
+const GESTACAO: Ficha = Ficha {
+    id: "gestacao",
+    area: "medica",
+    areas: &["medica"],
+    nome: "Gestação",
+    texto: "As datas que contam as semanas: a última menstruação e o ultrassom.",
+    credito: None,
+    partes: &[
+        Parte {
+            nome: "Datas",
+            campos: &[
+                curto("Última menstruação", campo("dum", "Primeiro dia da última menstruação", Tipo::Dia)),
+                campo("us_dia", "Dia do ultrassom", Tipo::Dia),
+                curto(
+                    "Semanas no ultrassom",
+                    numero("us_semanas", "Semanas que o ultrassom deu", "semanas", 4.0, 42.0, 0),
+                ),
+                curto("Dias no ultrassom", numero("us_dias", "Mais os dias", "dias", 0.0, 6.0, 0)),
+            ],
+        },
+        Parte {
+            nome: "Quando acaba",
+            campos: &[ajuda(
+                "Parto ou perda. Com este dia, as semanas param de contar.",
+                campo("terminou", "Terminou em", Tipo::Dia),
+            )],
+        },
+    ],
+    contas: &[],
+    linhas: &[],
+    grupo: &[],
+};
 
 const SIM_NAO: &[Opcao] = &[o("sim", "Sim"), o("nao", "Não")];
 
@@ -871,6 +906,7 @@ const PELE: Ficha = Ficha {
 
 pub const FICHAS: &[Ficha] = &[
     ANTROPOMETRIA,
+    GESTACAO,
     SINAIS_ANIMAL,
     DOR_E_MOVIMENTO,
     PHQ9,
@@ -886,6 +922,11 @@ pub fn acha(id: &str) -> Resposta<&'static Ficha> {
         .iter()
         .find(|f| f.id == id)
         .ok_or_else(|| Erro::invalido("ficha_desconhecida", "Esta ficha não existe."))
+}
+
+/// `2026-12-21` vira dia. Data que não existe, nada.
+pub fn dia_de(t: &str) -> Option<time::Date> {
+    time::Date::parse(t, time::macros::format_description!("[year]-[month]-[day]")).ok()
 }
 
 /// `0,3` e `200`, como a pessoa escreve.
@@ -933,6 +974,14 @@ fn certo(c: &Campo, v: &Value) -> Resposta<Option<Value>> {
         Tipo::Texto => {
             let t = v.as_str().ok_or_else(|| fora(c, "escreva um texto."))?;
             crate::comum::texto(Some(t.to_owned()), 2000, c.nome)?.map(Value::String)
+        }
+        Tipo::Dia => {
+            let d = v
+                .as_str()
+                .and_then(dia_de)
+                .filter(|d| (1900..=2100).contains(&d.year()))
+                .ok_or_else(|| fora(c, "confira a data."))?;
+            Some(d.to_string().into())
         }
         Tipo::Lado => {
             let l = v.as_object().ok_or_else(|| fora(c, "diga o lado."))?;
@@ -1019,7 +1068,7 @@ mod testes {
                     Tipo::Numero | Tipo::Escala => com_faixa && c.opcoes.is_empty(),
                     Tipo::Escolha => !com_faixa && c.opcoes.len() > 1,
                     Tipo::Lado => com_faixa != (c.opcoes.len() > 1),
-                    Tipo::Texto => c.opcoes.is_empty(),
+                    Tipo::Texto | Tipo::Dia => c.opcoes.is_empty(),
                 };
                 assert!(certo, "{}.{}", f.id, c.id);
                 assert!(c.comum.iter().all(|x| x.de < x.ate && !x.fonte.is_empty()));
@@ -1075,6 +1124,17 @@ mod testes {
         assert!(
             confere(f, &v(json!({ "graus": { "d": null } }))).unwrap_err().to_string().starts_with("vazia")
         );
+    }
+
+    #[test]
+    fn dia_que_nao_existe_nao_entra() {
+        let f = acha("gestacao").unwrap();
+        let bom = v(json!({ "dum": "2026-08-10", "us_semanas": 9, "us_dias": 0 }));
+        assert_eq!(confere(f, &bom).unwrap()["dum"], "2026-08-10");
+        for ruim in ["2026-02-30", "10/08/2026", "0026-08-10", ""] {
+            assert!(confere(f, &v(json!({ "dum": ruim }))).is_err(), "{ruim}");
+        }
+        assert!(confere(f, &v(json!({ "us_dias": 7 }))).is_err());
     }
 
     #[test]

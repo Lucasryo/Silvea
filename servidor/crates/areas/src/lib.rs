@@ -2,6 +2,7 @@
 
 mod aplicacoes;
 mod avaliacoes;
+mod calculos;
 mod comum;
 mod contas;
 mod desfazer;
@@ -34,6 +35,7 @@ pub fn rotas() -> Router<App> {
         .route("/pacientes/{id}/avaliacoes", get(avaliacoes::lista).post(avaliacoes::cria))
         .route("/pacientes/{id}/avaliacoes/linhas", get(avaliacoes::linhas))
         .route("/avaliacoes/{id}", patch(avaliacoes::muda).delete(avaliacoes::apaga))
+        .route("/pacientes/{id}/calculos", get(calculos::ve).post(calculos::refaz))
         .route("/pacientes/{id}/vacinas", get(vacinas::lista).post(vacinas::cria))
         .route("/pacientes/{id}/vacinas/papel", get(papel::carteira))
         .route("/vacinas/vencendo", get(vacinas::vencendo))

@@ -192,6 +192,7 @@ pub const MODULOS: &[Modulo] = &[
     m("espec", "mapa_relacoes", "Mapa das relações", "A família e a rede de apoio num desenho que só o autor abre.", Desligado, None).de(&["psicologia"]),
     m("espec", "boca_garganta", "Boca e garganta", "O corte da boca à garganta, com o que cada parte faz e o que já se pode engolir.", Desligado, None).de(&["fono"]),
     m("espec", "casa_comodos", "A casa por cômodos", "A casa em três dimensões, com o risco e o combinado de cada cômodo.", Desligado, None).de(&["terapia_ocupacional"]),
+    m("espec", "calculos", "Contas da consulta", "A filtração do rim, as semanas da gestação e outras, prontas com o que já está na ficha.", Desligado, None).de(&["medica", "nutricao", "veterinaria", "fisioterapia"]),
     m("espec", "crescimento", "Curva de crescimento", "Peso, altura e perímetro no tempo.", EmBreve, None).de(&["medica"]),
     m("espec", "pre_natal", "Pré-natal", "Semanas, exames previstos e cartão da gestante.", EmBreve, None).de(&["medica"]),
     m("espec", "vacinas", "Carteira de vacinas", "Doses, lotes e quem tem dose para tomar.", Desligado, None).de(&["medica", "veterinaria"]),

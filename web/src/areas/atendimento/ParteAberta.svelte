@@ -5,7 +5,7 @@
   import type { Vivo } from './vivo.svelte';
 
   /** O meio da folha, conforme a parte. Cada ferramenta é a mesma que abre por cima em outras telas, aqui morando na consulta. */
-  interface Props { p: Parte; paciente: string; nome: string; atendimento: string; leitura: boolean; vivo: Vivo; ontexto: (t: string) => void; onmediu: () => void; onvai: (p: ParteId) => void; frases: () => Promise<string[]>; onreceita: () => void }
+  interface Props { p: Parte; paciente: string; nome: string; atendimento: string; leitura: boolean; vivo: Vivo; ontexto: (t: string) => unknown; onmediu: () => void; onvai: (p: ParteId) => void; frases: () => Promise<string[]>; onreceita: () => void }
   const { p, paciente, nome, atendimento, leitura, vivo, ontexto, onmediu, onvai, frases, onreceita }: Props = $props();
   /** A ferramenta que terminou nasce de novo, pronta para a próxima. */
   let vez = $state(0);
@@ -27,6 +27,7 @@
 {:else if p.id === 'cirurgia'}{#await import('../cirurgia/NaMesa.svelte')}{@render espera()}{:then { default: P }}<P {paciente} {nome} {atendimento} {leitura} onmudou={mudou} />{/await}
 {:else if p.id === 'fotos'}{#await import('../fotos/Fotos.svelte')}{@render espera()}{:then { default: P }}<P {paciente} {nome} {atendimento} {leitura} onmudou={mudou} />{/await}
 {:else if p.id === 'imagens'}{#await import('../../imagens/NaConsulta.svelte')}{@render espera()}{:then { default: P }}<P {paciente} {nome} {atendimento} {leitura} {ontexto} onmudou={mudou} />{/await}
+{:else if p.id === 'calculos'}{#await import('../calculos/Contas.svelte')}{@render espera()}{:then { default: P }}{#if vivo.contas}<P contas={vivo.contas} {atendimento} {leitura} {ontexto} onmudou={() => { mudou(); onmediu(); }} />{:else}{@render espera()}{/if}{/await}
 {:else if p.id === 'pes'}{#await import('../pe/MapaPe.svelte')}{@render espera()}{:then { default: P }}<P {paciente} {nome} {atendimento} {leitura} onmudou={mudou} />{/await}
 {:else if p.id === 'garganta'}{#await import('../garganta/Garganta.svelte')}{@render espera()}{:then { default: P }}<P {paciente} {nome} {atendimento} {leitura} {ontexto} onmudou={mudou} />{/await}
 {:else if p.id === 'comodos'}{#await import('../comodos/Comodos.svelte')}{@render espera()}{:then { default: P }}<P {paciente} {nome} {atendimento} {leitura} {ontexto} onmudou={mudou} />{/await}

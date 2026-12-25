@@ -10,7 +10,7 @@ use uuid::Uuid;
 pub use Cargo::{Enfermagem, Financeiro, Gerencia, Profissional, Recepcao};
 pub use axum::http::StatusCode as S;
 
-pub const MODULOS: [&str; 9] = [
+pub const MODULOS: [&str; 10] = [
     "modelos_especialidade",
     "vacinas",
     "sessoes_fisio",
@@ -20,6 +20,7 @@ pub const MODULOS: [&str; 9] = [
     "mapa_relacoes",
     "boca_garganta",
     "casa_comodos",
+    "calculos",
 ];
 
 /// As duas casas com tudo ligado: assim o vizinho para na clínica, e não no módulo.
