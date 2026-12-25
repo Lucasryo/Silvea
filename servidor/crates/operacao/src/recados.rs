@@ -190,7 +190,8 @@ pub struct ComQuem {
     usuario_id: Uuid,
 }
 
-/// Conversa entre duas pessoas. O id sai das duas, então pedir de novo, de qualquer lado, abre a mesma.
+/// Conversa entre duas pessoas. Pedir de novo, de qualquer lado, abre a mesma. O id é sorteado: quem o adivinhasse
+/// abriria antes um canal com ele e leria a conversa dos outros dois.
 pub async fn direta(
     State(app): State<App>,
     Quem(s): Quem,
@@ -201,17 +202,30 @@ pub async fn direta(
         return Err(Erro::invalido("consigo_mesma", "Escolha outra pessoa."));
     }
     let mut tx = app.tx(&s).await?;
-    let id: Uuid = sqlx::query_scalar(
-        "with q as (select id, md5('direta/' || least(id, $2) || '/' || greatest(id, $2))::uuid as canal \
-                    from usuarios where id = $3 and ativo), \
-              c as (insert into canais (clinica_id, id, direta) select $1, canal, true from q on conflict do nothing), \
-              p as (insert into canal_pessoas (clinica_id, canal_id, usuario_id) \
-                    select $1, canal, x from q, unnest(array[id, $2]) x on conflict do nothing) \
-         select canal from q",
+    // Os dois lados pedindo ao mesmo tempo: o segundo espera e acha a conversa do primeiro.
+    sqlx::query(
+        "select pg_advisory_xact_lock(hashtextextended('direta/' || $1::uuid || least($2::uuid, $3) || greatest($2, $3), 0))",
     )
     .bind(s.clinica.id)
     .bind(s.usuario)
     .bind(c.usuario_id)
+    .execute(&mut *tx)
+    .await?;
+    let id: Uuid = sqlx::query_scalar(
+        "with q as (select id from usuarios where id = $3 and ativo), \
+              tem as (select c.id from canais c where c.direta \
+                        and (select count(*) = 2 and bool_and(p.usuario_id in ($2, $3)) \
+                             from canal_pessoas p where p.canal_id = c.id) order by c.criado_em limit 1), \
+              c as (insert into canais (clinica_id, id, direta) \
+                    select $1, $4, true from q where not exists (select 1 from tem) returning id), \
+              p as (insert into canal_pessoas (clinica_id, canal_id, usuario_id) \
+                    select $1, c.id, x from c, unnest(array[$2, $3]) x) \
+         select coalesce((select id from tem), (select id from c)) from q",
+    )
+    .bind(s.clinica.id)
+    .bind(s.usuario)
+    .bind(c.usuario_id)
+    .bind(novo_id())
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(Erro::NaoEncontrado)?;

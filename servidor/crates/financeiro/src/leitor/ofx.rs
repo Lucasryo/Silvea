@@ -9,11 +9,13 @@ use super::{DaConta, Lida, fim_da_conta, valor::centavos};
 fn etiqueta(t: &str) -> Option<(&str, bool, usize)> {
     let r = t.strip_prefix('<')?;
     let (r, fecha) = r.strip_prefix('/').map_or((r, false), |r| (r, true));
-    let fim = r.find('>').filter(|n| (1..=32).contains(n))?;
+    // Só olha até onde um nome vai: procurar o `>` no arquivo inteiro, a cada `<`, levaria horas num arquivo só de `<`.
+    if !r.starts_with(|c: char| c.is_ascii_alphabetic()) {
+        return None;
+    }
+    let fim = r.bytes().take(33).position(|b| b == b'>').filter(|n| *n > 0)?;
     let nome = &r[..fim];
-    let certo = nome.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'_')
-        && nome.starts_with(|c: char| c.is_ascii_alphabetic())
-        && conhecida(nome);
+    let certo = nome.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'_') && conhecida(nome);
     certo.then_some((nome, fecha, fim + 2 + usize::from(fecha)))
 }
 

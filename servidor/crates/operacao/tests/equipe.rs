@@ -140,6 +140,38 @@ async fn conversa_direta_e_uma_so(dono: PgPool) {
     assert_eq!(b.pede(0, Cargo::Gerencia, "PATCH", &rota, Some(p)).await.0, S::NOT_FOUND);
 }
 
+/// O banco não guarda a letra nula. É erro de quem mandou, e não um tropeço nosso.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn letra_que_nao_se_guarda_tem_recado(dono: PgPool) {
+    let b = Banca::com_motor(dono, operacao::rotas(), operacao::area()).await;
+    let c = canal(&b, &[Cargo::Recepcao]).await;
+    let nulo = json!({ "texto": "Oi\0Nair" });
+    let r = b.pede(0, Cargo::Recepcao, "POST", &format!("/recados/{c}"), Some(nulo)).await;
+    assert_eq!(codigo(&r), (S::UNPROCESSABLE_ENTITY, "pedido_invalido"));
+}
+
+/// Quem cria canais escolhe o id deles. Se o da conversa de dois fosse calculável, bastava chegar antes.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn ninguem_chega_antes_na_conversa_de_dois(dono: PgPool) {
+    let b = Banca::com_motor(dono, operacao::rotas(), operacao::area()).await;
+    let (rec, enf) = (id(&b, Cargo::Recepcao), id(&b, Cargo::Enfermagem));
+    let adivinha: uuid::Uuid =
+        sqlx::query_scalar("select md5('direta/' || least($1::uuid, $2) || '/' || greatest($1, $2))::uuid")
+            .bind(rec)
+            .bind(enf)
+            .fetch_one(&b.dono)
+            .await
+            .unwrap();
+    let isca = json!({ "id": adivinha, "nome": "Mural", "pessoas": [id(&b, Cargo::Gerencia)] });
+    assert_eq!(b.pede(0, Cargo::Gerencia, "POST", "/recados/canais", Some(isca)).await.0, S::CREATED);
+    let com = Some(json!({ "usuario_id": enf }));
+    let (st, a) = b.pede(0, Cargo::Recepcao, "POST", "/recados/direta", com).await;
+    assert_eq!((st, &a["direta"]), (S::CREATED, &json!(true)), "{a}");
+    assert_eq!(a["pessoas"].as_array().unwrap().len(), 2, "{a}");
+    let rota = format!("/recados/{}", a["id"].as_str().unwrap());
+    assert_eq!(b.pede(0, Cargo::Gerencia, "GET", &rota, None).await.0, S::NOT_FOUND);
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn recados_continuam_na_pagina_seguinte(dono: PgPool) {
     let b = Banca::com_motor(dono, operacao::rotas(), operacao::area()).await;

@@ -160,6 +160,16 @@ impl IntoResponse for Erro {
                 "paciente_faleceu",
                 "Esta ficha tem óbito registrado e fica só para leitura.".into(),
             ),
+            // Letra que o banco não guarda, como a nula, ou data fora do calendário: o erro é do que veio.
+            Self::Banco(sqlx::Error::Database(e))
+                if matches!(e.code().as_deref(), Some("22021" | "22P05" | "22008")) =>
+            {
+                (
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "pedido_invalido",
+                    "Há uma letra ou uma data que não dá para guardar. Escreva de novo.".into(),
+                )
+            }
             Self::Banco(_) | Self::Interno(_) => {
                 // O detalhe fica no registro do servidor. Mensagem do banco pode citar dado de paciente.
                 tracing::error!(erro = %self, "erro interno");

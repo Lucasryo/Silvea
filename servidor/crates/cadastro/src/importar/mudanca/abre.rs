@@ -11,7 +11,7 @@ use zip::ZipArchive;
 
 use super::{
     super::entende::limpo,
-    formas::{Montes, do_excel_xml, do_html, do_ics, do_vcf, do_xml, torto},
+    formas::{Montes, cabe, do_excel_xml, do_html, do_ics, do_vcf, do_xml, torto},
     pedacos::PEDACO,
 };
 
@@ -359,17 +359,19 @@ fn do_texto(
         stem.split(' ').filter(|p| !p.bytes().any(|b| b.is_ascii_digit())).collect::<Vec<_>>().join(" ");
     let stem = if stem.is_empty() { "registros" } else { &stem };
     if menor.starts_with(['{', '[']) && matches!(extensao(caminho).as_str(), "json" | "txt" | "") {
-        let b = inteiro(tudo, INTEIRO_MAX)?;
-        let v = serde_json::from_str(texto(&b).trim_start_matches('\u{feff}'))
+        let t = texto(&inteiro(tudo, INTEIRO_MAX)?);
+        cabe(&t)?;
+        let v = serde_json::from_str(t.trim_start_matches('\u{feff}'))
             .map_err(|_| torto("o JSON está quebrado"))?;
         return m.abre(&v, stem);
     }
     if menor.starts_with("begin:vcard") {
-        let v = do_vcf(&texto(&inteiro(tudo, INTEIRO_MAX)?));
-        return junta(m, v);
+        let v = do_vcf(&texto(&inteiro(tudo, INTEIRO_MAX)?))?;
+        return m.soma(v);
     }
+    // Dois arquivos de contatos ou de calendário são uma lista só: as colunas são as mesmas.
     if menor.starts_with("begin:vcalendar") {
-        let mut v = do_ics(&texto(&inteiro(tudo, INTEIRO_MAX)?), a.fuso, a.hoje);
+        let mut v = do_ics(&texto(&inteiro(tudo, INTEIRO_MAX)?), a.fuso, a.hoje)?;
         if v.linhas.iter().all(|l| l.get(6).is_none_or(String::is_empty)) {
             // Calendário sem nome dentro: o nome do arquivo costuma ser o da agenda.
             for l in &mut v.linhas {
@@ -378,7 +380,7 @@ fn do_texto(
                 }
             }
         }
-        return junta(m, v);
+        return m.soma(v);
     }
     if menor.starts_with('<') {
         let t = texto(&inteiro(tudo, INTEIRO_MAX)?);
@@ -400,18 +402,13 @@ fn do_texto(
             do_html(&t, &mut |n, l| f.poe(n, l))?;
             return f.solta();
         }
+        cabe(&t)?;
         return m.abre(&do_xml(&t)?, stem);
     }
     envia(Chega::Lista(caminho.to_owned(), String::new()))?;
     let mut f = Fila::nova(envia);
     do_csv(tudo, MUDANCA, &mut |n, l| f.poe(n, l))?;
     f.solta()
-}
-
-/// Dois arquivos de contatos ou de calendário são uma lista só: as colunas são as mesmas.
-fn junta(m: &mut Montes, v: super::formas::Monte) -> Resposta<()> {
-    m.soma(v);
-    Ok(())
 }
 
 fn despeja(m: Montes, caminho: &str, envia: &mut Envia<'_>) -> Resposta<()> {
@@ -519,6 +516,38 @@ mod testes {
             ruim[i] ^= 0x55;
             ve("x.zip", &ruim, false);
         }
+    }
+
+    /// Cada um destes cabe em poucos megas e pedia dezenas de gigas, ou horas de conta.
+    #[test]
+    fn arquivo_pequeno_que_vira_enorme() {
+        let agora = std::time::Instant::now();
+        let evento = "BEGIN:VEVENT\nDTSTART:20250101T090000\nRRULE:FREQ=DAILY\nEND:VEVENT\n";
+        let ics = format!("BEGIN:VCALENDAR\n{}", evento.repeat(20_000));
+        assert!(ve("a.ics", ics.as_bytes(), false)[0].contains("cresce demais"));
+        // Um registro largo alargava a linha de todos os outros.
+        let largo: String = (0..100_000).map(|i| format!("\"c{i}\":1,")).collect();
+        let json = format!("[{{{largo}\"x\":1}}{}]", ",{\"a\":1}".repeat(200_000));
+        assert!(ve("a.json", json.as_bytes(), false)[0].contains("colunas demais"));
+        let fundo = format!("[{{\"nome\":\"Ana\",\"mais\":{{{largo}\"x\":1}}}}]");
+        assert!(ve("f.json", fundo.as_bytes(), false)[0].contains("colunas demais"));
+        let vcf = format!(
+            "BEGIN:VCARD\nFN:Ana\n{}END:VCARD\n{}",
+            "TEL:1\n".repeat(200_000),
+            "BEGIN:VCARD\nFN:Bia\nEND:VCARD\n".repeat(50_000)
+        );
+        assert_eq!(ve("a.vcf", vcf.as_bytes(), false)[0], "lista a.vcf contatos");
+        let listas: String = (0..200_000).map(|i| format!("\"l{i}\":[1],")).collect();
+        assert!(
+            ve("b.json", format!("{{{listas}\"x\":[1]}}").as_bytes(), false)[0].contains("listas demais")
+        );
+        let muitos = format!("[{}1]", "1,".repeat(11_000_000));
+        assert!(ve("c.json", muitos.as_bytes(), false)[0].contains("cresce demais"));
+        for miolo in ["<td>1", "<td>a<b", "< ", "<script></script>"] {
+            let html = format!("<html><table><tr><td>{}", miolo.repeat(400_000));
+            assert!(ve("a.xls", html.as_bytes(), false)[0].starts_with("lista a.xls"));
+        }
+        assert!(agora.elapsed().as_secs() < 60, "{:?}", agora.elapsed());
     }
 
     #[test]
