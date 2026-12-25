@@ -45,7 +45,7 @@
   i {
     transform: scaleX(var(--ate));
     transform-origin: left;
-    background: color-mix(in srgb, var(--cor) 45%, #fff);
+    background: color-mix(in srgb, var(--cor) 45%, var(--papel));
     animation: corre 800ms var(--curva);
   }
   @keyframes corre {
@@ -69,7 +69,7 @@
   button b {
     width: 26px;
     height: 26px;
-    border: 5px solid #fff;
+    border: 5px solid var(--papel);
     border-radius: 50%;
     background: var(--cor);
     box-shadow: 0 0 0 1.5px var(--cor);

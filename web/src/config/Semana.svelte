@@ -119,7 +119,7 @@
     position: absolute;
     inset-block: 0;
     border-radius: var(--r-p);
-    background: color-mix(in srgb, var(--cor) 28%, #fff);
+    background: color-mix(in srgb, var(--cor) 28%, var(--papel));
   }
   .ponta {
     position: absolute;
@@ -151,7 +151,7 @@
     padding: 4px 10px;
     border-radius: var(--r-p);
     background: var(--tinta);
-    color: #fff;
+    color: var(--papel);
     font-size: 13px;
     font-style: normal;
     font-weight: 600;

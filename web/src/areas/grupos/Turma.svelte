@@ -331,7 +331,7 @@
   }
   .solta::before {
     border-style: dashed;
-    background: #fff;
+    background: var(--papel);
   }
   .bola:focus-visible {
     outline: none;
@@ -352,7 +352,7 @@
     padding: 0 40px 0 8px;
     border: 1px solid var(--linha-forte);
     border-radius: var(--r-p);
-    background: #fff;
+    background: var(--papel);
     font-weight: 600;
     text-align: right;
   }
@@ -472,7 +472,7 @@
       z-index: 2;
       display: block;
       padding: 0 22px;
-      background: #fff;
+      background: var(--papel);
     }
     .mesa li {
       grid-template-columns: var(--alvo) minmax(0, 1fr) 108px;

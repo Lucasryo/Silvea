@@ -257,7 +257,7 @@
     top: 60px;
     z-index: 5;
     border-bottom: 1px solid var(--linha);
-    background: #fff;
+    background: var(--papel);
   }
   .quem {
     display: flex;

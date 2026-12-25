@@ -9,7 +9,7 @@ export type Abre = 'ver' | 'resposta' | 'chance' | 'conta' | 'conversa';
 export interface Vivo { id: string; aviso: string | null; o: OrcamentoCurto; t: string; s: string; r: Resposta | null }
 export const COLUNAS: { v: Coluna; t: string; cor: string; vazio: string }[] = [
   { v: 'hoje', t: 'Chamar hoje', cor: 'var(--cor)', vazio: 'Ninguém para chamar hoje.' },
-  { v: 'adiante', t: 'Mais adiante', cor: 'color-mix(in srgb, var(--cor) 48%, #fff)', vazio: 'Nada marcado para os próximos dias.' },
+  { v: 'adiante', t: 'Mais adiante', cor: 'color-mix(in srgb, var(--cor) 48%, var(--papel))', vazio: 'Nada marcado para os próximos dias.' },
   { v: 'fecharam', t: 'Fecharam', cor: 'var(--feito)', vazio: 'Ninguém fechou nos últimos 30 dias.' },
   { v: 'recusaram', t: 'Não fecharam', cor: 'var(--tinta-3)', vazio: 'Ninguém disse não nos últimos 30 dias.' },
 ];
@@ -52,7 +52,7 @@ export function conversa(o: OrcamentoCurto, clinica: string, hoje: Dia): string 
 }
 
 export const GUIAS: { v: SituacaoGuia; t: string; cor: string; vazio: string }[] = [
-  { v: 'pedida', t: 'Esperando o convênio', cor: 'color-mix(in srgb, var(--cor) 48%, #fff)', vazio: 'Nenhum pedido esperando.' },
+  { v: 'pedida', t: 'Esperando o convênio', cor: 'color-mix(in srgb, var(--cor) 48%, var(--papel))', vazio: 'Nenhum pedido esperando.' },
   { v: 'autorizada', t: 'Autorizadas', cor: 'var(--cor)', vazio: 'Nenhuma guia para usar agora.' },
   { v: 'negada', t: 'Negadas', cor: 'var(--critico)', vazio: 'Nenhuma negada.' },
   { v: 'vencida', t: 'Vencidas', cor: 'var(--tinta-3)', vazio: 'Nenhuma vencida.' },

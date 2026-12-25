@@ -48,7 +48,7 @@
     width: 168px;
     height: 168px;
     border-radius: var(--r);
-    background: #fff;
+    background: var(--papel);
     /* O código se abre do meio, como a gota. */
     animation: abre 420ms var(--curva) backwards;
   }

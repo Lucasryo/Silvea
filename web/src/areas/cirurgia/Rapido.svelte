@@ -90,7 +90,7 @@
     padding: 5px 13px;
     border: 1px solid var(--linha-forte);
     border-radius: var(--r);
-    background: #fff;
+    background: var(--papel);
     font-weight: 500;
     touch-action: manipulation;
     transition: background-color 120ms, transform 160ms var(--curva);

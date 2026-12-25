@@ -174,7 +174,7 @@
   header input:focus {
     outline: none;
     border-color: var(--tinta);
-    background: #fff;
+    background: var(--papel);
   }
   .sub {
     color: var(--tinta-2);
@@ -200,7 +200,7 @@
     position: sticky;
     top: 68px;
     z-index: 5;
-    box-shadow: 0 -12px 0 #fff, 0 10px 12px -6px #fff;
+    box-shadow: 0 -12px 0 var(--papel), 0 10px 12px -6px var(--papel);
   }
   .tira {
     display: none;
@@ -276,7 +276,7 @@
       display: block;
       padding: 7px 16px 9px;
       border-bottom: 1px solid var(--linha);
-      background: #fff;
+      background: var(--papel);
       color: var(--tinta-2);
       animation: surge 180ms var(--curva);
     }

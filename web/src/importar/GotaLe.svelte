@@ -57,7 +57,7 @@
     padding: 8px 7px 6px;
     border: 1px solid var(--linha-forte);
     border-radius: 5px;
-    background: #fff;
+    background: var(--papel);
     box-shadow: var(--sombra);
     font-size: 9px;
     opacity: 0;

@@ -111,7 +111,7 @@
     padding: 6px;
     border: 1px solid var(--linha);
     border-radius: var(--r-g);
-    background: #fff;
+    background: var(--papel);
     box-shadow: var(--sombra);
     animation: sobe 200ms var(--curva);
   }

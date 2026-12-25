@@ -37,7 +37,7 @@
     margin-top: -8px;
     border: 3px solid var(--cor);
     border-radius: 50%;
-    background: #fff;
+    background: var(--papel);
     box-shadow: 0 1px 5px rgb(20 20 22 / 0.18);
   }
   input::-moz-range-thumb {
@@ -45,6 +45,6 @@
     height: 16px;
     border: 3px solid var(--cor);
     border-radius: 50%;
-    background: #fff;
+    background: var(--papel);
   }
 </style>

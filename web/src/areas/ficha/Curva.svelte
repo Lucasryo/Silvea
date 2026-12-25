@@ -62,7 +62,7 @@
     width: 10px;
     height: 10px;
     margin: -5px;
-    border: 2px solid #fff;
+    border: 2px solid var(--papel);
     border-radius: 50%;
     background: var(--cor);
   }

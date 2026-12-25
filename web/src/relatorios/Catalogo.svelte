@@ -218,7 +218,7 @@
     max-width: 9px;
     height: calc(var(--h) * 100%);
     border-radius: 2px;
-    background: color-mix(in srgb, var(--cor) 42%, #fff);
+    background: color-mix(in srgb, var(--cor) 42%, var(--papel));
     transform-origin: bottom;
     animation: cresce 420ms var(--curva) calc(var(--i) * 18ms) backwards;
     transition: background-color 140ms;

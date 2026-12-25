@@ -24,7 +24,7 @@
         <div class="cresce"><h2>{eu.usuario.nome}</h2><p class="apoio">{CARGO[eu.usuario.cargo]}</p><p class="miudo corta">{eu.usuario.email}</p></div>
       </div>
       <div class="lista">
-        <button data-foco onclick={() => { fecha(); rota.vai('/conta'); }}><span>Minha conta<small>{assina ? 'Assinatura, PIN e senha' : 'PIN, senha e aparelhos'}</small></span></button>
+        <button data-foco onclick={() => { fecha(); rota.vai('/conta'); }}><span>Minha conta<small>{assina ? 'Assinatura, PIN, senha e tela escura' : 'PIN, senha, aparelhos e tela escura'}</small></span></button>
         {#if parado.limite}<button onclick={() => { fecha(); setTimeout(() => parado.trava(), 160); }}><span>Travar a tela<small>Volta com o seu PIN, do jeito que estava</small></span></button>{/if}
         <button onclick={() => { fecha(); setTimeout(() => (ajuda.respostas ? rota.vai('/ajuda') : ajuda.abre()), 160); }}><span>{ajuda.respostas ? 'A Silvea respondeu' : 'Pedir ajuda'}<small>{ajuda.respostas ? 'Abra para ler e responder' : 'Uma pessoa da Silvea responde aqui dentro'}</small></span></button>
         {#if noAndroid}<button onclick={() => { fecha(); setTimeout(() => diz({ t: 'trava' }), 160); }}><span>Abrir com a digital<small>Escolha se a Silvea pede o dedo ou o rosto</small></span></button>{/if}

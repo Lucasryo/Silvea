@@ -53,7 +53,7 @@
     min-width: 0;
     padding: 14px 16px 18px;
     border-radius: calc(var(--r-g) - 5px);
-    background: #fff;
+    background: var(--papel);
     box-shadow: var(--sombra-p);
   }
   header {
@@ -137,7 +137,7 @@
     border-style: solid;
   }
   .dia .entrou {
-    background: color-mix(in srgb, var(--p) 8%, #fff);
+    background: color-mix(in srgb, var(--p) 8%, var(--papel));
   }
   ul {
     display: flex;

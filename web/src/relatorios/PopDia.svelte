@@ -45,7 +45,7 @@
   }
   small {
     font-size: 12.5px;
-    color: #6b4a1a;
+    color: var(--sobre-suave, #6b4a1a);
   }
   dl {
     display: grid;

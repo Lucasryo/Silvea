@@ -114,7 +114,7 @@
     animation: corre 900ms var(--curva) backwards;
   }
   path {
-    fill: color-mix(in srgb, var(--cor) var(--t), #fff);
+    fill: color-mix(in srgb, var(--cor) var(--t), var(--papel));
     transition: opacity 180ms;
   }
   .apaga {

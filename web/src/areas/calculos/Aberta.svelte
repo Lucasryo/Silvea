@@ -172,7 +172,7 @@
     margin: 0 -18px -18px;
     padding: 12px 18px;
     border-top: 1px solid var(--linha);
-    background: #fff;
+    background: var(--papel);
   }
   .poe p {
     flex: 1 1 200px;

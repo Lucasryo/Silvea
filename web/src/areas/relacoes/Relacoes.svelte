@@ -300,7 +300,7 @@
     place-items: center;
     border: 1.5px solid var(--tinta-2);
     border-radius: 50%;
-    background: #fff;
+    background: var(--papel);
     font-style: normal;
     font-weight: 600;
     animation: nasce 320ms calc(var(--i) * 30ms) var(--curva) backwards;
@@ -336,7 +336,7 @@
     translate: -50% 0;
     padding: 1px 6px;
     border-radius: 6px;
-    background: rgb(248 248 247 / 0.92);
+    background: color-mix(in srgb, var(--nevoa) 92%, transparent);
     line-height: 1.25;
     text-align: center;
   }

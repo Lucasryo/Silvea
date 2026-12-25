@@ -4,7 +4,7 @@
   const { texto }: { texto: string } = $props();
 </script>
 
-<span class="folhinha" aria-hidden="true"><i class="topo"></i>{#each tracos(texto, 4) as l, k (k)}<span>{#each l as t, j (j)}<i class={t.tom} style:width="{t.w}%"></i>{/each}</span>{/each}</span>
+<span class="folhinha sempre-claro" aria-hidden="true"><i class="topo"></i>{#each tracos(texto, 4) as l, k (k)}<span>{#each l as t, j (j)}<i class={t.tom} style:width="{t.w}%"></i>{/each}</span>{/each}</span>
 
 <style>
   .folhinha {
@@ -17,7 +17,7 @@
     padding: 6px;
     border: 1px solid var(--linha-forte);
     border-radius: 4px;
-    background: #fff;
+    background: var(--papel);
     overflow: hidden;
     transition: transform 280ms var(--curva), box-shadow 280ms;
   }
@@ -39,7 +39,7 @@
     background: var(--cor);
   }
   .ambar {
-    background: color-mix(in srgb, var(--atencao) 55%, #fff);
+    background: color-mix(in srgb, var(--atencao) 55%, var(--papel));
   }
   .topo {
     width: 40%;

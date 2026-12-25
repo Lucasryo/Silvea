@@ -211,7 +211,7 @@
     padding: 0 10px;
     border: 1px solid var(--linha);
     border-radius: 6px;
-    background: #fff;
+    background: var(--papel);
     font-weight: 550;
     transition: border-color 140ms, background-color 140ms;
   }

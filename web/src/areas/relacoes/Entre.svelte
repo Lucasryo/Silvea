@@ -123,7 +123,7 @@
     stroke-linecap: round;
   }
   circle {
-    fill: #fff;
+    fill: var(--papel);
     stroke: var(--tinta-2);
     stroke-width: 2;
     transition: r 180ms var(--curva);

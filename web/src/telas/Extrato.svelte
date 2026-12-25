@@ -277,7 +277,7 @@
     gap: 4px;
     border: 2px dashed var(--cor);
     border-radius: var(--r-g);
-    background: rgb(255 247 228 / 0.94);
+    background: color-mix(in srgb, var(--suave) 94%, transparent);
     text-align: center;
     pointer-events: none;
   }

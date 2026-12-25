@@ -118,7 +118,7 @@
     width: 12px;
     height: 12px;
     border-radius: 50%;
-    border: 2px solid #fff;
+    border: 2px solid var(--papel);
     background: var(--cor);
   }
   .ini::before {

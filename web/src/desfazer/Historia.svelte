@@ -86,7 +86,7 @@
     height: 8px;
     border-radius: 50%;
     border: 1.5px solid var(--cor);
-    background: #fff;
+    background: var(--papel);
   }
   time {
     color: var(--tinta-2);

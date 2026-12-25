@@ -74,7 +74,7 @@
     padding: 16px 18px;
     border: 1px solid var(--linha);
     border-radius: var(--r-g);
-    background: #fff;
+    background: var(--papel);
     color: var(--tinta);
     box-shadow: var(--sombra);
     font-size: 13px;

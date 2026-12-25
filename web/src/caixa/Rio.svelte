@@ -66,14 +66,14 @@
   >
     {#if w}<svg width={w} height="196" aria-hidden="true">
       <defs>
-        <pattern id="{id}p" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="var(--suave)" /><rect width="3" height="7" fill="color-mix(in srgb, var(--cor) 24%, #fff)" /></pattern>
-        <pattern id="{id}s" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#fff" /><rect width="2.5" height="6" fill="var(--tinta-3)" /></pattern>
+        <pattern id="{id}p" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="var(--suave)" /><rect width="3" height="7" fill="color-mix(in srgb, var(--cor) 24%, var(--papel))" /></pattern>
+        <pattern id="{id}s" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="var(--papel)" /><rect width="2.5" height="6" fill="var(--tinta-3)" /></pattern>
       </defs>
       {#each v as d, n (d.dia)}{#if diaDaSemana(d.dia) % 6 === 0}<rect x={passo * n} y="26" width={passo} height="146" fill="var(--nevoa)" />{/if}{/each}
       <rect class="aqui" x={passo * i + 1} y="26" width={Math.max(0, passo - 2)} height="164" rx="7" />
       <g class="agua">
         <path d={fecha(vem)} fill="url(#{id}p)" />
-        <path d={fecha(feito, 0) } fill="color-mix(in srgb, var(--cor) 30%, #fff)" />
+        <path d={fecha(feito, 0) } fill="color-mix(in srgb, var(--cor) 30%, var(--papel))" />
         <path d={curva(vem)} fill="none" stroke="var(--cor)" stroke-width="2.5" stroke-dasharray="2 6" stroke-linecap="round" />
         <path d={curva(feito)} fill="none" stroke="var(--cor)" stroke-width="3" stroke-linecap="round" />
       </g>
@@ -149,7 +149,7 @@
   }
   .gota {
     fill: var(--ambar);
-    stroke: #fff;
+    stroke: var(--papel);
     stroke-width: 2.5;
   }
   .diz {
@@ -158,7 +158,7 @@
     padding: 2px 9px;
     border-radius: 7px;
     background: var(--tinta);
-    color: #fff;
+    color: var(--papel);
     font-size: 12.5px;
     white-space: nowrap;
     transform: translateX(-50%);

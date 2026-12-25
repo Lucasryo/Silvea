@@ -127,14 +127,14 @@
   }
   circle {
     fill: var(--tinta-2);
-    stroke: #fff;
+    stroke: var(--papel);
     stroke-width: 2;
   }
   .ultima {
     fill: var(--cor);
   }
   .preso {
-    fill: #fff;
+    fill: var(--papel);
     stroke: var(--tinta-3);
     stroke-dasharray: 2 1.5;
   }
@@ -145,7 +145,7 @@
     fill: var(--tinta-2);
     font-size: 12px;
     paint-order: stroke;
-    stroke: #fff;
+    stroke: var(--papel);
     stroke-width: 4px;
   }
   .dentro tspan {
@@ -171,7 +171,7 @@
     font-weight: 600;
   }
   .evc {
-    stroke: #fff;
+    stroke: var(--papel);
     fill: var(--tinta-3);
   }
   .mira {
@@ -202,7 +202,7 @@
     padding: 8px 12px;
     border: 1px solid var(--linha-forte);
     border-radius: var(--r);
-    background: #fff;
+    background: var(--papel);
     box-shadow: var(--sombra);
     font-size: 13px;
     pointer-events: none;

@@ -215,7 +215,7 @@
     padding: 0 8px;
     border: 1px solid var(--linha-forte);
     border-radius: var(--r-p);
-    background: #fff;
+    background: var(--papel);
   }
   li input {
     width: 58px;

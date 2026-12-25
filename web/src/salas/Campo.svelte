@@ -48,7 +48,7 @@
   }
   .borda {
     border-color: var(--linha-forte);
-    background: #fff;
+    background: var(--papel);
   }
   input::placeholder {
     color: var(--tinta-3);
@@ -56,12 +56,12 @@
   }
   input:hover {
     border-color: var(--linha-forte);
-    background: #fff;
+    background: var(--papel);
   }
   input:focus {
     outline: 0;
     border-color: var(--cor);
-    background: #fff;
+    background: var(--papel);
     box-shadow: 0 0 0 3px rgb(249 181 43 / 0.14);
   }
   input[aria-invalid] {
@@ -83,7 +83,7 @@
     padding: 6px 10px;
     border-radius: var(--r-p);
     background: var(--critico);
-    color: #fff;
+    color: var(--papel);
     font-size: 12.5px;
     font-weight: 500;
     line-height: 1.35;

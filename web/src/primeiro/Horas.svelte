@@ -130,7 +130,7 @@
     overflow: hidden;
     border: 1px solid var(--linha);
     border-radius: var(--r-g);
-    background: #fff;
+    background: var(--papel);
   }
   .semana {
     position: relative;
@@ -174,7 +174,7 @@
     position: absolute;
     inset-inline: 0;
     border-radius: 4px;
-    background: color-mix(in srgb, var(--cor) 34%, #fff);
+    background: color-mix(in srgb, var(--cor) 34%, var(--papel));
     transform-origin: 50% 0;
     transition: top 320ms var(--curva), height 320ms var(--curva);
     animation: nasce 380ms var(--curva) calc(var(--i) * 16ms) backwards;

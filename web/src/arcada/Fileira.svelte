@@ -79,8 +79,8 @@
     transform: translateY(-2px);
   }
   path {
-    fill: #fff;
-    stroke: #9b9da1;
+    fill: var(--papel);
+    stroke: var(--fio-3, #9b9da1);
     stroke-width: 0.8;
     transition: fill 320ms, stroke 320ms;
   }

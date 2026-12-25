@@ -32,7 +32,7 @@
 </script>
 
 {#if f}
-  <div class="papel">
+  <div class="papel sempre-claro">
     <span class="linha larga"><Logo t={17} /><b>{clinica.nome}</b></span>
     <i></i><i></i><i class="curta"></i>
     <div class="carimbo">
@@ -57,7 +57,7 @@
     gap: 11px;
     padding: 24px 22px 18px;
     border-radius: 4px;
-    background: #fff;
+    background: var(--papel);
     box-shadow: var(--sombra);
     font-size: 13px;
   }

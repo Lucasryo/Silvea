@@ -89,7 +89,7 @@
     font-weight: 600;
   }
   .aprova :global(.chips button:not([aria-checked='true'])) {
-    background: #fff;
+    background: var(--papel);
   }
   .aviso {
     margin-top: 8px;

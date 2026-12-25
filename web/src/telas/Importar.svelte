@@ -103,7 +103,7 @@
     padding: 18px 20px;
     border: 1px solid var(--linha);
     border-radius: var(--r-g);
-    background: linear-gradient(100deg, var(--suave), #fff 62%);
+    background: linear-gradient(100deg, var(--suave), var(--papel) 62%);
     transition: transform 220ms var(--curva), box-shadow 220ms;
   }
   .venha:hover {

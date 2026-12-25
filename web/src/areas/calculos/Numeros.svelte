@@ -101,7 +101,7 @@
     padding: 7px 11px;
     border: 1px solid var(--linha);
     border-radius: var(--r);
-    background: #fff;
+    background: var(--papel);
     transition: border-color 160ms, background-color 160ms;
   }
   .n:hover {

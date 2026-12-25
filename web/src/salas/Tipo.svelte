@@ -146,7 +146,7 @@
   }
   .cores [aria-checked='true'] i,
   .cores .nenhuma[aria-checked='true'] i {
-    box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--t);
+    box-shadow: 0 0 0 2px var(--papel), 0 0 0 4px var(--t);
   }
   .cores .nenhuma i {
     --t: var(--tinta-3);

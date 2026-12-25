@@ -78,7 +78,7 @@
     margin-left: -4px;
     border: 2px solid var(--tinta-3);
     border-radius: 50%;
-    background: #fff;
+    background: var(--papel);
   }
   .passou::after {
     border-color: var(--critico);
@@ -122,7 +122,7 @@
     padding-right: 6px;
     border: 1px solid var(--linha);
     border-radius: var(--r);
-    background: #fff;
+    background: var(--papel);
     transition: border-color 160ms, box-shadow 200ms, opacity 200ms;
   }
   article:hover {

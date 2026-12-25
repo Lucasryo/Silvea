@@ -147,7 +147,7 @@
   select:focus {
     outline: none;
     border-color: var(--tinta);
-    background: #fff;
+    background: var(--papel);
     box-shadow: 0 0 0 3px rgb(249 181 43 / 0.35);
   }
   .hora:is(input),
@@ -195,7 +195,7 @@
     padding: 0 8px;
     border: 1px solid var(--linha-forte);
     border-radius: var(--r-p);
-    background: #fff;
+    background: var(--papel);
     font-weight: 600;
     text-align: right;
   }

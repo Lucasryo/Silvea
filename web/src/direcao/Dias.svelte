@@ -80,7 +80,7 @@
     min-height: 3px;
     align-self: end;
     border-radius: 4px;
-    background: color-mix(in srgb, var(--cor) 38%, #fff);
+    background: color-mix(in srgb, var(--cor) 38%, var(--papel));
     transform-origin: bottom;
     animation: cresce 620ms var(--curva) calc(var(--i) * 18ms) backwards;
     transition: background-color 180ms;

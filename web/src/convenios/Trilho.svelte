@@ -137,7 +137,7 @@
     height: 16px;
     border: 3px solid var(--tinta-2);
     border-radius: 50%;
-    background: #fff;
+    background: var(--papel);
     transition: border-color 180ms, scale 220ms var(--curva);
   }
   .negado .ponto {

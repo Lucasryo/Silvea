@@ -80,7 +80,7 @@
   .previa {
     padding: 2px 10px;
     border-radius: 999px;
-    background: #fff;
+    background: var(--papel);
     font-size: 12.5px;
     font-weight: 600;
   }

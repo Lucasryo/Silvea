@@ -216,7 +216,7 @@
     box-shadow: inset 0 0 0 1px var(--tinta-3);
   }
   .grade button[aria-selected='true'] {
-    box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--tinta);
+    box-shadow: 0 0 0 2px var(--papel), 0 0 0 4px var(--tinta);
     z-index: 1;
   }
   .fora {
@@ -228,21 +228,21 @@
     background: var(--bandeja);
   }
   .p1 {
-    background: #f8e7de;
+    background: var(--calor-1, #f8e7de);
   }
   .p2 {
-    background: #efc9b5;
+    background: var(--calor-2, #efc9b5);
   }
   .p3 {
-    background: #e0a183;
+    background: var(--calor-3, #e0a183);
   }
   .p4 {
-    background: #c26c40;
+    background: var(--calor-4, #c26c40);
     color: var(--tinta);
   }
   .p5 {
-    background: #a5430b;
-    color: #fff;
+    background: var(--atencao);
+    color: var(--papel);
   }
   .escala {
     display: flex;

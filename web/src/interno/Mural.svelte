@@ -105,7 +105,7 @@
   }
   li.novo {
     border-color: var(--cor);
-    background: color-mix(in srgb, var(--suave) 45%, #fff);
+    background: color-mix(in srgb, var(--suave) 45%, var(--papel));
   }
   h2 {
     display: flex;
@@ -127,7 +127,7 @@
   }
   .rostos > :global(* + *) {
     margin-left: -7px;
-    box-shadow: 0 0 0 2px #fff;
+    box-shadow: 0 0 0 2px var(--papel);
   }
   small {
     font-size: 12.5px;

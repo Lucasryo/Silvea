@@ -311,12 +311,12 @@
   }
   .listra {
     border: 1px solid var(--cor);
-    background: repeating-linear-gradient(45deg, var(--suave) 0 2px, color-mix(in srgb, var(--cor) 34%, #fff) 2px 4px);
+    background: repeating-linear-gradient(45deg, var(--suave) 0 2px, color-mix(in srgb, var(--cor) 34%, var(--papel)) 2px 4px);
   }
   .agua {
     border-top: 3px solid var(--cor);
     border-radius: 2px;
-    background: color-mix(in srgb, var(--cor) 30%, #fff);
+    background: color-mix(in srgb, var(--cor) 30%, var(--papel));
   }
   .numeros {
     display: grid;

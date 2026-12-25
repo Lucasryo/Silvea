@@ -36,7 +36,7 @@
     background: var(--tinta-2);
   }
   .falta {
-    background: #fff;
+    background: var(--papel);
     box-shadow: inset 0 0 0 1.5px var(--critico);
   }
   @keyframes pinga {

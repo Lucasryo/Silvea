@@ -3,6 +3,7 @@
   import Frases from '../acesso/Frases.svelte';
   import Chaves from '../acesso/Chaves.svelte';
   import Dentro from '../acesso/Dentro.svelte';
+  import DaTela from '../acesso/DaTela.svelte';
   import PopSegredo from '../acesso/PopSegredo.svelte';
   import Certificado from '../certificado/Certificado.svelte';
   import DoProfissional from '../cadastro/DoProfissional.svelte';
@@ -30,6 +31,7 @@
     <Chaves />
     {#if sessao.pode('GerenciarUsuarios')}<Item nome="Aparelhos da equipe" diz="Quem está dentro agora, e onde." onabre={() => rota.vai('/acessos')} />{/if}
   </Grupo>
+  <DaTela />
   <Dentro />
   {#if assina}
     <Grupo titulo="O seu nome no papel" sub="Toque no carimbo para mudar">

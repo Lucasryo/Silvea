@@ -71,13 +71,13 @@
     width: 9px;
     height: 9px;
     margin: -4.5px;
-    border: 2px solid #fff;
+    border: 2px solid var(--papel);
     border-radius: 50%;
     background: var(--tinta-3);
   }
   i.meta {
     border-color: var(--tinta-3);
-    background: #fff;
+    background: var(--papel);
   }
   i.contra {
     background: var(--tinta);
@@ -102,7 +102,7 @@
   input::-webkit-slider-thumb {
     width: 22px;
     height: 22px;
-    border: 3px solid #fff;
+    border: 3px solid var(--papel);
     border-radius: 50%;
     background: var(--cor);
     box-shadow: var(--sombra);
@@ -111,7 +111,7 @@
   input::-moz-range-thumb {
     width: 16px;
     height: 16px;
-    border: 3px solid #fff;
+    border: 3px solid var(--papel);
     border-radius: 50%;
     background: var(--cor);
     box-shadow: var(--sombra);

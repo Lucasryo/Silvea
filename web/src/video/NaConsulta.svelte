@@ -111,7 +111,7 @@
     padding: 12px 14px;
     border: 1px solid var(--linha);
     border-radius: var(--r);
-    background: #fff;
+    background: var(--papel);
     transition: background-color 280ms;
   }
   .vivo {

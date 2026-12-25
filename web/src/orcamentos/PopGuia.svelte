@@ -119,7 +119,7 @@
     margin-bottom: 6px;
     border: 3px solid var(--linha-forte);
     border-radius: 50%;
-    color: #fff;
+    color: var(--papel);
   }
   .foi i {
     border-color: var(--cor);

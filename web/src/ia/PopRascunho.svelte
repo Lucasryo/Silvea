@@ -308,7 +308,7 @@
   .marca[aria-checked='true'] span {
     border-color: var(--tinta);
     background: var(--tinta);
-    color: #fff;
+    color: var(--papel);
   }
   .cresce {
     min-width: 0;

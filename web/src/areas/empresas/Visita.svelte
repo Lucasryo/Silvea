@@ -263,7 +263,7 @@
     gap: 0 10px;
     padding: 9px 24px;
     border-bottom: 1px solid var(--linha);
-    background: #fff;
+    background: var(--papel);
   }
   .volta {
     min-width: 0;
@@ -398,7 +398,7 @@
     margin: 10px -14px;
     border: 1px solid var(--linha-forte);
     border-radius: var(--r-g);
-    background: #fff;
+    background: var(--papel);
     box-shadow: var(--sombra);
   }
   .vez .diz {
@@ -435,7 +435,7 @@
     padding: 0 8px;
     border: 1px solid var(--linha-forte);
     border-radius: var(--r);
-    background: #fff;
+    background: var(--papel);
     font-weight: 600;
     text-align: center;
     transition: background-color 160ms, border-color 160ms, transform 200ms var(--curva);
@@ -590,7 +590,7 @@
       display: grid;
       padding: 10px 12px;
       border-top: 1px solid var(--linha);
-      background: #fff;
+      background: var(--papel);
       box-shadow: 0 -10px 24px -16px rgb(20 20 22 / 0.25);
     }
     .doca .voto {

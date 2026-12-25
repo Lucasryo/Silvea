@@ -127,7 +127,7 @@
     padding: 2px 9px;
     border: 1px solid var(--linha-forte);
     border-radius: 13px;
-    background: rgb(255 255 255 / 0.94);
+    background: color-mix(in srgb, var(--papel) 94%, transparent);
     font-size: 12.5px;
     white-space: nowrap;
   }

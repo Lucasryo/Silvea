@@ -343,7 +343,7 @@
     padding: 5px 11px;
     border: 1px solid var(--linha);
     border-radius: var(--r);
-    background: rgb(255 255 255 / 0.94);
+    background: color-mix(in srgb, var(--papel) 94%, transparent);
     font-size: 12.5px;
     font-weight: 600;
     line-height: 1.2;
@@ -362,7 +362,7 @@
     padding: 5px 11px;
     border-radius: var(--r-p);
     background: var(--tinta);
-    color: #fff;
+    color: var(--papel);
     font-size: 12.5px;
     font-weight: 500;
     white-space: nowrap;

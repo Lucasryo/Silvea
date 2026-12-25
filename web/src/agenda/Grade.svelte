@@ -180,7 +180,7 @@
     top: 60px;
     z-index: 4;
     border-bottom: 1px solid var(--linha-forte);
-    background: #fff;
+    background: var(--papel);
   }
   .cab > div {
     position: relative;
@@ -238,7 +238,7 @@
     height: 18px;
     border-radius: 5px 0 0 5px;
     background: var(--ambar);
-    color: var(--tinta);
+    color: var(--sobre-cor);
     font-size: 12.5px;
     font-weight: 600;
     line-height: 18px;
@@ -274,7 +274,7 @@
     left: 0;
     right: 0;
     padding: 6px 14px;
-    background: repeating-linear-gradient(135deg, var(--nevoa) 0 7px, #ecedec 7px 8px);
+    background: repeating-linear-gradient(135deg, var(--nevoa) 0 7px, var(--trama, #ecedec) 7px 8px);
     color: var(--tinta-2);
     font-size: 13px;
     font-weight: 500;
@@ -353,7 +353,7 @@
     z-index: 30;
     padding: 6px 10px;
     border-radius: var(--r);
-    background: #fff;
+    background: var(--papel);
     box-shadow: var(--sombra-alta);
     pointer-events: none;
     font-size: 13px;

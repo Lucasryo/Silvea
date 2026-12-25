@@ -15,6 +15,25 @@ A regra de cima: **limpo primeiro**. Branco, preto e cinza fazem a tela. A cor d
 - Link é tinta com um traço âmbar embaixo. Etiqueta âmbar clara é para o que acontece agora.
 - Iniciais, contadores e bandejas são cinza. O tipo de atendimento nasce sem cor; a clínica põe se quiser.
 
+## Tela escura
+Cada pessoa escolhe em Minha conta: Clara, que é o padrão, Escura ou Como o aparelho. Fica guardado no aparelho, e `web/public/tela.js` pinta antes do primeiro desenho. Vale só no sistema da clínica: site, televisão da sala, celular do paciente, painel da Silvea e tudo que é papel continuam claros.
+
+- As cores estão em `web/src/escura.css`, com os mesmos nomes da clara. É carvão quente, nunca preto puro nem azul. O âmbar é o mesmo, com o mesmo texto em cima.
+
+| Peça | Página | Janela |
+|---|---|---|
+| Papel | `#1b1a18` | `#23211f` |
+| Névoa | `#252321` | `#2e2c29` |
+| Bandeja, o recuo | `#131211` | `#1a1917` |
+| Linha e linha forte | `#302e2b` e `#4a4642` | `#383531` e `#55504b` |
+
+- Letra: `#f2f0ec`, `#bfbbb4` e `#a39f98`. Feito `#cbc7c0`, atenção `#f29a6b`, crítico `#ff9a9f`, cada um com o fundo suave dele. A pior letra dá 5,2:1, e as pastas, clareadas, passam de 5:1.
+- No escuro a sombra não separa: a janela é mais clara que a página e tem um fio em volta.
+- Fundo de cartão é `var(--papel)`, nunca `#fff`. Letra em cima do âmbar é `--sobre-cor`, nunca `--tinta`, que aqui é clara.
+- Um tom que só existe num desenho fica com a cor da clara ao lado: `var(--fio, #cfcfcb)`. A escura define `--fio`, e a clara não muda.
+- `.sempre-claro` guarda as cores claras numa peça: a folha mostrada na tela, o visor de exames, a câmera, o vídeo e a carteirinha.
+- `escura.css` vale só em `screen`: a impressão sai sempre clara.
+
 ## Ícone
 - **Onde há palavra, não há ícone.** Menu, botão, aba, linha de lista, etiqueta e aviso são só texto.
 - Ícone entra em dois casos: quando ele é o botão inteiro (fechar, setas, busca, mais e menos, sino) e no aviso de alergia, por segurança. A seta de voltar pode ter o nome do lugar ao lado.

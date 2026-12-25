@@ -143,7 +143,7 @@
     padding: 5px 12px;
     border: 1px solid var(--linha-forte);
     border-radius: var(--r);
-    background: #fff;
+    background: var(--papel);
     text-align: left;
   }
   .opcoes button:hover {

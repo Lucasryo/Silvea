@@ -231,7 +231,7 @@
     margin: 0;
     padding: 0;
     border: 0;
-    background: #fff;
+    background: var(--papel);
     color: inherit;
   }
   header {
@@ -258,7 +258,7 @@
     height: clamp(400px, 100dvh - 480px, 560px);
     overflow: hidden;
     border-radius: var(--r-g);
-    background: linear-gradient(#f1f1ef, var(--nevoa) 70%, #f1f1ef);
+    background: linear-gradient(var(--feito-suave), var(--nevoa) 70%, var(--feito-suave));
   }
   .vindo {
     position: absolute;
@@ -294,7 +294,7 @@
     padding: 4px 9px;
     border: 1px solid transparent;
     border-radius: var(--r);
-    background: rgb(255 255 255 / 0.9);
+    background: color-mix(in srgb, var(--papel) 90%, transparent);
     box-shadow: var(--sombra-p);
     line-height: 1.2;
     transition: border-color 160ms;

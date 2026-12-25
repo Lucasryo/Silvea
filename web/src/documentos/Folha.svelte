@@ -28,7 +28,7 @@
   const valor = (c: string): string => campos[chave(c)] ?? sozinhos[chave(c)] ?? '';
 </script>
 
-<article class={['folha', { papel, cancelada: d.situacao === 'cancelado' }]} aria-label="Folha do documento">
+<article class={['folha sempre-claro', { papel, cancelada: d.situacao === 'cancelado' }]} aria-label="Folha do documento">
   <header><Logo t={papel ? 24 : 18} /><b>{clinica.nome}</b><span>{diaCheio(dia)}</span></header>
   <h2>{titulo}</h2>
   {#if rascunho}
@@ -63,7 +63,7 @@
     padding: clamp(24px, 7cqw, 56px);
     border: 1px solid var(--linha-forte);
     border-radius: 6px;
-    background: #fff;
+    background: var(--papel);
     box-shadow: var(--sombra);
     font-size: 14px;
     line-height: 1.75;
@@ -115,7 +115,7 @@
     vertical-align: top;
     border-radius: 6px;
     background: var(--atencao-suave);
-    box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--atencao) 55%, #fff);
+    box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--atencao) 55%, var(--papel));
     transition: background-color 220ms, box-shadow 220ms;
   }
   .lacuna.cheia {
@@ -123,7 +123,7 @@
     box-shadow: inset 0 -1px 0 var(--linha-forte);
   }
   .lacuna:focus-within {
-    background: #fff;
+    background: var(--papel);
     box-shadow: 0 0 0 2px var(--cor);
   }
   .lacuna i,

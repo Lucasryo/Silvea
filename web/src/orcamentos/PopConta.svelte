@@ -52,7 +52,7 @@
     transition: background-color 180ms;
   }
   button:hover i {
-    background: color-mix(in srgb, var(--cor) 30%, #fff);
+    background: color-mix(in srgb, var(--cor) 30%, var(--papel));
   }
   [aria-checked='true'] i,
   [aria-checked='true']:hover i {

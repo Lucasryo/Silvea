@@ -30,7 +30,7 @@
   .previa {
     border: 1px solid var(--linha);
     border-radius: 10px;
-    background: #fff;
+    background: var(--papel);
     overflow: hidden;
   }
   .papel {

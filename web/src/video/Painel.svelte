@@ -154,7 +154,7 @@
     style:transform={mao ? `translate(${mao.dx}px, ${mao.dy}px)` : null}
   >
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-    <div class={['palco', { mostra: mostrar.quadro }]} role="group" aria-label={forma === 'solto' ? 'Vídeo solto. As setas mudam de canto' : 'Vídeo'} tabindex={forma === 'solto' ? 0 : undefined} onpointerdown={pega} onpointermove={leva} onpointerup={larga} onpointercancel={() => (mao = null)} onkeydown={tecla} ondblclick={(e) => !(e.target as Element).closest('button, canvas') && (video.grande = !video.grande)}>
+    <div class={['palco sempre-claro', { mostra: mostrar.quadro }]} role="group" aria-label={forma === 'solto' ? 'Vídeo solto. As setas mudam de canto' : 'Vídeo'} tabindex={forma === 'solto' ? 0 : undefined} onpointerdown={pega} onpointermove={leva} onpointerup={larga} onpointercancel={() => (mao = null)} onkeydown={tecla} ondblclick={(e) => !(e.target as Element).closest('button, canvas') && (video.grande = !video.grande)}>
       {#if mostrar.quadro}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div class="imagem" bind:this={tela} onpointermove={naImagem} onpointerdown={(e) => mostrar.quadro!.perto > 1 && ((puxa = { x: e.clientX, y: e.clientY }), e.currentTarget.setPointerCapture(e.pointerId))} onpointerup={() => (puxa = null)} onwheel={(e) => { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); mostrar.quadro!.aproxima(e.deltaY < 0 ? 1.15 : 1 / 1.15, (e.clientX - r.x) / r.width, (e.clientY - r.y) / r.height); }}></div>
@@ -390,7 +390,7 @@
     padding: 6px;
     border: 1px solid var(--linha);
     border-radius: 16px;
-    background: #fff;
+    background: var(--papel);
     box-shadow: var(--sombra-alta);
   }
   .v.solto .palco {
@@ -432,7 +432,7 @@
     inset: 0 0 var(--menu);
     z-index: 35;
     padding: 10px;
-    background: #fff;
+    background: var(--papel);
   }
   .v.cheio .palco {
     aspect-ratio: auto;

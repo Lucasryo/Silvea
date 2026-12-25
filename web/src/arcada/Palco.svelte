@@ -249,7 +249,7 @@
     padding: 6px 14px 6px 7px;
     border: 1px solid var(--linha);
     border-radius: var(--r);
-    background: #fff;
+    background: var(--papel);
     box-shadow: 0 8px 20px -10px rgb(20 20 22 / 0.3);
     animation: sobe 420ms calc(500ms + var(--i) * 70ms) var(--curva) backwards;
     transition: transform 220ms var(--curva), border-color 220ms;
@@ -288,7 +288,7 @@
     padding: 3px 9px;
     border-radius: var(--r-p);
     background: var(--tinta);
-    color: #fff;
+    color: var(--papel);
     transform: translate(12px, -34px);
     pointer-events: none;
   }

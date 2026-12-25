@@ -155,7 +155,7 @@
     animation: sobe 220ms var(--curva);
   }
   .troca .pilula {
-    background: var(--papel, #fff);
+    background: var(--papel);
   }
   .ruim {
     color: var(--atencao);

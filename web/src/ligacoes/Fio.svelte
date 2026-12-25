@@ -22,7 +22,7 @@
     stroke-width: 1.5;
   }
   circle {
-    fill: #fff;
+    fill: var(--papel);
     stroke: var(--linha-forte);
     stroke-width: 1.5;
   }

@@ -39,7 +39,7 @@ const entrada = 'index.html';
 const base = junto(entrada);
 // Nenhuma tela abre antes do menu: ele vem logo depois da porta, com o seu próprio teto.
 const casa = junto('src/Moldura.svelte', new Set(base));
-const html = pesa('index.html');
+const html = pesa('index.html') + pesa('tela.js');
 const primeira = junto('src/telas/Entrar.svelte', new Set(base));
 linha('primeira tela (entrar)', html + soma(primeira), PRIMEIRA);
 linha('src/Moldura.svelte', soma([...casa].filter((f) => !base.has(f))), CADA);

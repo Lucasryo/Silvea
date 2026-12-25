@@ -410,7 +410,7 @@
     padding: 12px 14px 12px 18px;
     border: 1px solid var(--linha);
     border-radius: var(--r-g);
-    background: #fff;
+    background: var(--papel);
     box-shadow: var(--sombra);
   }
   footer .cresce {

@@ -232,7 +232,7 @@
     left: 0;
     top: 2px;
     padding-inline: 2px 4px;
-    background: #fff;
+    background: var(--papel);
     border-radius: 4px;
     color: var(--tinta-3);
     font-size: 11.5px;
@@ -261,16 +261,16 @@
   }
   circle.vai {
     fill: var(--cor);
-    stroke: #fff;
+    stroke: var(--papel);
     stroke-width: 1;
   }
   circle.tarefa {
     fill: var(--tinta-2);
-    stroke: #fff;
+    stroke: var(--papel);
     stroke-width: 1;
   }
   circle.segura {
-    fill: #fff;
+    fill: var(--papel);
     stroke: var(--atencao);
     stroke-width: 1.6;
   }

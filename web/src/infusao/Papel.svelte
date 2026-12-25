@@ -13,7 +13,7 @@
   const hora = (q: number | string): string => horaDe(q, sessao.fuso);
 </script>
 
-<article class="folha" aria-label="Folha de infusão">
+<article class="folha sempre-claro" aria-label="Folha de infusão">
   <header><Logo t={18} /><b>{clinica.nome}</b><span>{diaCheio(dia)}</span></header>
   <h3>Prescrição de infusão, uso interno</h3>
   <p><b>{d.paciente.nome}</b>{d.paciente.nascimento ? `, ${anos(idade(d.paciente.nascimento, dia))}` : ''}{#if d.poltrona}, poltrona {d.poltrona}{/if}</p>
@@ -45,7 +45,7 @@
     padding: 22px;
     border: 1px solid var(--linha-forte);
     border-radius: 5px;
-    background: #fff;
+    background: var(--papel);
     font-size: 12px;
   }
   header {
@@ -102,7 +102,7 @@
     min-width: 4.4em;
     height: 2.4em;
     flex: none;
-    border: 1px solid #9b9da1;
+    border: 1px solid var(--fio-3, #9b9da1);
     border-radius: 4px;
     font-weight: 600;
   }

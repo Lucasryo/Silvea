@@ -98,7 +98,7 @@
     width: 10px;
     height: 10px;
     border-radius: 50%;
-    background: color-mix(in srgb, var(--atencao) 55%, #fff);
+    background: color-mix(in srgb, var(--atencao) 55%, var(--papel));
   }
   h3 i.cor {
     background: var(--cor);

@@ -26,7 +26,7 @@
     padding: 4px 11px;
     border: 1px solid var(--linha-forte);
     border-radius: var(--r);
-    background: #fff;
+    background: var(--papel);
     box-shadow: var(--sombra-p);
     font-weight: 550;
     white-space: nowrap;

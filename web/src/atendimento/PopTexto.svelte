@@ -141,7 +141,7 @@
     background: var(--nevoa);
   }
   .nova .entrada {
-    background: #fff;
+    background: var(--papel);
   }
   .citado {
     max-height: 72px;

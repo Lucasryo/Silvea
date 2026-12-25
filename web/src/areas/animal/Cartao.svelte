@@ -113,7 +113,7 @@
     margin: 12px 0 10px;
     border: 1px solid var(--linha);
     border-radius: var(--r);
-    background: #fff;
+    background: var(--papel);
   }
   dl > div {
     padding: 8px 12px;

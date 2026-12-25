@@ -67,7 +67,7 @@
     position: absolute;
     inset: 7px 0 0;
     border-radius: 3px 6px 6px;
-    background: color-mix(in srgb, var(--cor) 34%, #fff);
+    background: color-mix(in srgb, var(--cor) 34%, var(--papel));
   }
   .pasta::after {
     content: '';
@@ -77,7 +77,7 @@
     width: 20px;
     height: 6px;
     border-radius: 4px 5px 0 0;
-    background: color-mix(in srgb, var(--cor) 34%, #fff);
+    background: color-mix(in srgb, var(--cor) 34%, var(--papel));
   }
   .pasta b {
     inset: 15px 0 0;
@@ -95,7 +95,7 @@
     height: 24px;
     border: 1px solid var(--linha-forte);
     border-radius: 3px;
-    background: #fff;
+    background: var(--papel);
     transition: transform 320ms var(--curva);
   }
   .pasta i:nth-child(2) {

@@ -142,7 +142,7 @@
     margin: 0;
     padding: 0;
     border: 0;
-    background: #fff;
+    background: var(--papel);
     color: var(--tinta);
   }
   header {

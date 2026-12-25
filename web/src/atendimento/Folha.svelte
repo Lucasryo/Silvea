@@ -636,7 +636,7 @@
     padding: 14px 16px 12px;
     border: 1px solid var(--linha);
     border-radius: var(--r-g);
-    background: linear-gradient(var(--nevoa), #fff 40%);
+    background: linear-gradient(var(--nevoa), var(--papel) 40%);
   }
   .video:not([hidden]) + .corpo-ao-lado:not([hidden]) {
     margin-top: 14px;
@@ -698,7 +698,7 @@
   kbd {
     padding: 1px 7px;
     border-radius: 6px;
-    background: #fff;
+    background: var(--papel);
     font: inherit;
     font-size: 12.5px;
   }
@@ -718,7 +718,7 @@
     padding: 0 11px 0 9px;
     border: 1px solid var(--linha-forte);
     border-radius: var(--r-p);
-    background: #fff;
+    background: var(--papel);
     font-size: 13px;
   }
   .fichas b {
@@ -790,7 +790,7 @@
     gap: 8px 12px;
     padding: 10px 24px;
     border-top: 1px solid var(--linha);
-    background: #fff;
+    background: var(--papel);
   }
   .pe .linha {
     gap: 4px;

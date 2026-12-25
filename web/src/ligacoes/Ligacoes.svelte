@@ -102,7 +102,7 @@
   .ligadas {
     border: 1px solid var(--linha-forte);
     border-radius: var(--r-g);
-    background: #fff;
+    background: var(--papel);
     overflow: hidden;
   }
   .ligadas li + li {

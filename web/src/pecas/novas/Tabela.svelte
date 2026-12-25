@@ -26,7 +26,7 @@
       if (y !== undefined && y !== t.offsetTop) t.animate([{ transform: `translateY(${Math.max(-400, Math.min(400, y - t.offsetTop))}px)` }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.22,1,.36,1)' });
     }
     // Trocar de filtro traz muitas: aí elas só aparecem. Uma ou outra é novidade, e acende.
-    for (const t of novas) t.animate(novas.length > 3 ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, background: 'var(--suave)' }, { opacity: 1, background: 'var(--suave)', offset: 0.2 }, { background: '#fff' }], { duration: novas.length > 3 ? 220 : 1400, easing: 'ease-out' });
+    for (const t of novas) t.animate(novas.length > 3 ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, background: 'var(--suave)' }, { opacity: 1, background: 'var(--suave)', offset: 0.2 }, { background: 'var(--papel)' }], { duration: novas.length > 3 ? 220 : 1400, easing: 'ease-out' });
   });
 </script>
 

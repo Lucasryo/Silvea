@@ -29,14 +29,14 @@
     stroke-linejoin: round;
   }
   .pele {
-    fill: #fbfbfa;
+    fill: var(--desenho, #fbfbfa);
   }
   .forte {
-    stroke: #6c6e72;
+    stroke: var(--tinta-3);
     stroke-width: 2;
   }
   .fina {
-    stroke: #cfcfcb;
+    stroke: var(--fio, #cfcfcb);
     stroke-width: 1.3;
   }
   text {

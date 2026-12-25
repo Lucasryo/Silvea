@@ -85,19 +85,19 @@
   .ocupado {
     border: 1px solid var(--bandeja);
     border-radius: 5px;
-    background: #c9c9c6;
+    background: var(--fio, #c9c9c6);
   }
   .este {
     min-width: 6px;
     border-radius: 5px;
     background: var(--cor);
-    box-shadow: 0 0 0 2px #fff;
+    box-shadow: 0 0 0 2px var(--papel);
     transition: left 320ms var(--curva);
     animation: cai 420ms var(--curva) backwards;
   }
   .sai {
-    background: repeating-linear-gradient(135deg, #fff 0 4px, var(--atencao) 4px 5px);
-    box-shadow: inset 0 0 0 1px var(--atencao), 0 0 0 2px #fff;
+    background: repeating-linear-gradient(135deg, var(--papel) 0 4px, var(--atencao) 4px 5px);
+    box-shadow: inset 0 0 0 1px var(--atencao), 0 0 0 2px var(--papel);
   }
   .livres {
     display: flex;

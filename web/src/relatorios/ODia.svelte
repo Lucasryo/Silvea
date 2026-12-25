@@ -165,7 +165,7 @@
     padding: 32px 36px 28px;
     border: 1px solid var(--linha);
     border-radius: var(--r-p);
-    background: #fff;
+    background: var(--papel);
     box-shadow: var(--sombra);
     font-size: 13.5px;
   }
@@ -352,7 +352,7 @@
   }
   .semana button:disabled,
   .semana button:disabled small {
-    color: #9b9da1;
+    color: var(--fio-3, #9b9da1);
   }
   .semana .hoje {
     position: relative;

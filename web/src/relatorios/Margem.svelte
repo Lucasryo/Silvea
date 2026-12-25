@@ -134,13 +134,13 @@
     background: var(--cor);
   }
   .repasse {
-    background: color-mix(in srgb, var(--cor) 42%, #fff);
+    background: color-mix(in srgb, var(--cor) 42%, var(--papel));
   }
   .material {
     background: var(--tinta-2);
   }
   .taxa {
-    background: color-mix(in srgb, var(--tinta-3) 48%, #fff);
+    background: color-mix(in srgb, var(--tinta-3) 48%, var(--papel));
   }
   .aberto {
     background: repeating-linear-gradient(-45deg, var(--linha-forte) 0 3px, var(--nevoa) 3px 7px);

@@ -1,4 +1,5 @@
 import './app.css';
+import './escura.css';
 import { gotaNoToque } from './pecas/toque';
 import { mount } from 'svelte';
 import App from './App.svelte';

@@ -165,7 +165,7 @@
     padding: 12px 14px;
     border: 1px solid var(--linha-forte);
     border-radius: var(--r-g);
-    background: #fff;
+    background: var(--papel);
   }
   .mapa li + li,
   .meio article + article {

@@ -168,7 +168,7 @@
     min-height: 64px;
     padding: 10px 16px;
     border: 0;
-    background: #fff;
+    background: var(--papel);
     color: inherit;
     font: inherit;
     text-align: left;

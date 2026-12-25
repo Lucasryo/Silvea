@@ -54,7 +54,7 @@
   .folha {
     padding: 14px 14px 12px;
     border-radius: calc(var(--r-g) - 5px);
-    background: #fff;
+    background: var(--papel);
     box-shadow: var(--sombra-p);
     font-size: 12px;
   }
@@ -143,7 +143,7 @@
   }
   .col {
     position: absolute;
-    border: solid #fff;
+    border: solid var(--papel);
     border-width: 0 2px;
     border-radius: 6px;
     background: color-mix(in srgb, var(--pasta) 7%, transparent);
@@ -166,7 +166,7 @@
     padding: 4px 7px;
     border-left: 3px solid var(--pasta);
     border-radius: 5px;
-    background: color-mix(in srgb, var(--pasta) 14%, #fff);
+    background: color-mix(in srgb, var(--pasta) 14%, var(--papel));
     box-shadow: var(--sombra-p);
   }
   @keyframes pousa {

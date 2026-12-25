@@ -147,7 +147,7 @@
     margin: auto;
     border-radius: 50%;
     background: var(--feito);
-    color: #fff;
+    color: var(--papel);
     animation: surge 280ms var(--curva);
   }
   .pronto b {

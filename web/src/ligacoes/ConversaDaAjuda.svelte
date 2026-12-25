@@ -80,7 +80,7 @@
     padding: 11px 14px;
     border: 1px solid var(--linha-forte);
     border-radius: var(--r-g);
-    background: #fff;
+    background: var(--papel);
     line-height: 1.55;
     white-space: pre-wrap;
     overflow-wrap: anywhere;

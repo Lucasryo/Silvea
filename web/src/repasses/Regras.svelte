@@ -81,7 +81,7 @@
   .pessoa th {
     height: 42px;
     padding: 2px 8px 2px 12px;
-    background: #fff;
+    background: var(--papel);
     color: var(--tinta);
     font-size: 14px;
   }
@@ -91,7 +91,7 @@
     border-radius: 2px;
   }
   .pessoa:hover th {
-    background: #fff;
+    background: var(--papel);
   }
 
   .nome {
@@ -147,7 +147,7 @@
     width: 34px;
     height: 76px;
     border-radius: var(--r);
-    background: color-mix(in srgb, var(--cor) 17%, #fff);
+    background: color-mix(in srgb, var(--cor) 17%, var(--papel));
     overflow: hidden;
   }
   .vaso i {
