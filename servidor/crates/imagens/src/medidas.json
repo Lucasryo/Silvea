@@ -1,0 +1,14 @@
+[
+  { "caso": "raio-x com o ponto quadrado", "tipo": "distancia", "dados": { "espaco": [0.2, 0.2] }, "pontos": [[0, 0], [30, 40]], "valor": 10, "unidade": "mm" },
+  { "caso": "ponto mais alto que largo", "tipo": "distancia", "dados": { "espaco": [0.5, 0.25] }, "pontos": [[10, 10], [10, 30]], "valor": 10, "unidade": "mm" },
+  { "caso": "sem escala", "tipo": "distancia", "dados": {}, "pontos": [[0, 0], [30, 40]], "valor": null, "unidade": null },
+  { "caso": "ultrassom dentro da região", "tipo": "distancia", "dados": { "regioes": [{ "x0": 0, "y0": 0, "x1": 99, "y1": 99, "ux": 3, "uy": 3, "dx": 0.02, "dy": 0.02 }] }, "pontos": [[10, 10], [60, 10]], "valor": 10, "unidade": "mm" },
+  { "caso": "ultrassom com uma ponta fora", "tipo": "distancia", "dados": { "regioes": [{ "x0": 0, "y0": 0, "x1": 99, "y1": 99, "ux": 3, "uy": 3, "dx": 0.02, "dy": 0.02 }] }, "pontos": [[10, 10], [160, 10]], "valor": null, "unidade": null },
+  { "caso": "faixa de tempo não tem milímetro", "tipo": "distancia", "dados": { "regioes": [{ "x0": 0, "y0": 0, "x1": 99, "y1": 99, "ux": 4, "uy": 3, "dx": 0.02, "dy": 0.02 }] }, "pontos": [[10, 10], [60, 10]], "valor": null, "unidade": null },
+  { "caso": "segunda região, com outra escala", "tipo": "distancia", "dados": { "regioes": [{ "x0": 0, "y0": 0, "x1": 99, "y1": 99, "ux": 3, "uy": 3, "dx": 0.02, "dy": 0.02 }, { "x0": 100, "y0": 0, "x1": 199, "y1": 99, "ux": 3, "uy": 3, "dx": 0.05, "dy": 0.05 }] }, "pontos": [[110, 10], [130, 10]], "valor": 10, "unidade": "mm" },
+  { "caso": "ângulo reto", "tipo": "angulo", "dados": {}, "pontos": [[10, 0], [0, 0], [0, 10]], "valor": 90, "unidade": "graus" },
+  { "caso": "ângulo com ponto achatado", "tipo": "angulo", "dados": { "espaco": [2, 1] }, "pontos": [[10, 0], [0, 0], [10, 5]], "valor": 45, "unidade": "graus" },
+  { "caso": "ângulo aberto", "tipo": "angulo", "dados": { "espaco": [1, 1] }, "pontos": [[10, 0], [0, 0], [-10, 10]], "valor": 135, "unidade": "graus" },
+  { "caso": "elipse", "tipo": "elipse", "dados": { "espaco": [0.1, 0.1] }, "pontos": [[0, 0], [100, 200]], "valor": 157.0796, "unidade": "mm2" },
+  { "caso": "elipse sem escala", "tipo": "elipse", "dados": {}, "pontos": [[0, 0], [100, 200]], "valor": null, "unidade": null }
+]

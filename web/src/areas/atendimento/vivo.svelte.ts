@@ -10,6 +10,7 @@ import type { PlanoCurto } from '../nutricao/tipos';
 import type { Parte, ParteId } from '../sistemas';
 import { SITUACAO, type Cirurgia } from '../cirurgia/regra';
 import type { Serie } from '../fotos/regra';
+import type { DoPaciente } from '../../imagens/tipos';
 import type { Achado } from '../pe/regra';
 import type { Achado as NoMapa } from '../mapas/regra';
 import type { Prova } from '../garganta/regra';
@@ -35,6 +36,7 @@ export class Vivo {
   cir = $state.raw<Cirurgia[] | null>(null);
   fotos = $state.raw<Serie[] | null>(null);
   pes = $state.raw<Achado[] | null>(null);
+  imagens = $state.raw<DoPaciente | null>(null);
   garganta = $state.raw<{ itens: NoMapa[]; provas: Prova[] } | null>(null);
   comodos = $state.raw<NoMapa[] | null>(null);
   mapa = $state.raw<MapaGuardado | null>(null);
@@ -69,6 +71,7 @@ export class Vivo {
     else if (id === 'relacoes') this.mapa = await le<MapaGuardado>(`/pacientes/${this.paciente}/relacoes`);
     else if (id === 'cirurgia') this.cir = await this.#itens<Cirurgia>('cirurgias');
     else if (id === 'fotos') this.fotos = await this.#itens<Serie>('fotos/series');
+    else if (id === 'imagens') this.imagens = await le<DoPaciente>(`/pacientes/${this.paciente}/imagens`);
     else if (id === 'pes') this.pes = await this.#itens<Achado>('pes');
     else if (id === 'garganta') this.garganta = await le(`/pacientes/${this.paciente}/mapas/garganta`);
     else if (id === 'comodos') this.comodos = await this.#itens<NoMapa>('mapas/casa');
@@ -157,6 +160,10 @@ export class Vivo {
     if (p.id === 'pes') {
       const n = this.pes?.filter((x) => x.situacao === 'aberto').length;
       return n === undefined ? '' : n ? plural(n, 'achado para cuidar', 'achados para cuidar') : this.pes!.length ? 'Tudo sarado' : 'Nada marcado ainda';
+    }
+    if (p.id === 'imagens') {
+      const e = this.imagens?.estudos[0], n = this.imagens?.pedidos.length ?? 0;
+      return !this.imagens ? '' : e && this.#dia(e.chegou_em) === sessao.hoje ? 'Chegou hoje' : n ? 'Esperando o aparelho' : e ? `${plural(this.imagens.estudos.length, 'exame', 'exames')}, ${quando(e.feito_em)}` : 'Nenhuma ainda';
     }
     if (p.id === 'tempo') return 'Tudo numa linha';
     if (p.id === 'internacao') return !this.box ? '' : this.box.x ? `Em ${this.box.x.box}, ${quando(this.box.x.desde)}` : 'Não está internado';

@@ -13,7 +13,7 @@ export const TELA: Record<string, string> = {
 /** Os recursos que uma área liga, pelo nome curto. */
 const RECURSO: Record<string, string> = {
   arcada_3d: 'Boca em 3D', nutricao: 'Plano alimentar', veterinaria: 'Dose pelo peso', internacao: 'Internação', vacinas: 'Vacinas', sessoes_fisio: 'Sessões contadas', nota_sigilosa: 'Anotação só do autor', mapa_aplicacao: 'Mapa de aplicação', modelos_especialidade: 'Fichas da profissão',
-  para_casa: 'Para casa', mapa_relacoes: 'Mapa das relações', cirurgia_animal: 'Cirurgia', fotos_comparadas: 'Antes e depois', mapa_pe: 'Mapa do pé', boca_garganta: 'Boca e garganta', casa_comodos: 'A casa por cômodos', grupos: 'Grupos', empresas: 'Empresas',
+  para_casa: 'Para casa', imagens: 'Exames de imagem', mapa_relacoes: 'Mapa das relações', cirurgia_animal: 'Cirurgia', fotos_comparadas: 'Antes e depois', mapa_pe: 'Mapa do pé', boca_garganta: 'Boca e garganta', casa_comodos: 'A casa por cômodos', grupos: 'Grupos', empresas: 'Empresas',
 };
 export const recursos = (ids: string[]): string => lista(ids.map((m) => RECURSO[m] ?? m.replaceAll('_', ' ')));
 

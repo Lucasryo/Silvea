@@ -183,6 +183,7 @@ pub const MODULOS: &[Modulo] = &[
     m("espec", "internacao", "Internação", "Cada box com o próximo cuidado, e o atrasado na frente.", Desligado, None).de(&["veterinaria"]),
     m("espec", "cirurgia_animal", "Cirurgia e anestesia", "A lista antes de começar, a linha da anestesia e a ficha pronta no fim.", Desligado, None).de(&["veterinaria"]),
     m("espec", "fotos_comparadas", "Fotos em série", "A mesma foto, visita a visita, lado a lado.", Desligado, None).de(DE_FOTO),
+    m("espec", "imagens", "Exames de imagem", "O ultrassom e o raio-x saem do aparelho e abrem na consulta, na ficha certa.", Desligado, None).de(&["medica", "odonto", "veterinaria", "fisioterapia"]),
     m("espec", "mapa_pe", "Mapa do pé", "Cada calo, fissura e unha no lugar certo, até sarar.", Desligado, None).de(&["podologia"]),
 ];
 

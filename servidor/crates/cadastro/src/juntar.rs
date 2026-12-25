@@ -28,6 +28,8 @@ pub const NOMES: &[(&str, &str, bool)] = &[
     ("atendimentos", "Atendimentos", true),
     ("autorizacoes", "Autorizações do convênio", false),
     ("avaliacoes", "Fichas e medidas", true),
+    ("estudos", "Exames de imagem", true),
+    ("imagem_pedidos", "Pedidos de exame de imagem", true),
     ("avisos_paciente", "Avisos do paciente", false),
     ("casa_programas", "Programas para casa", true),
     ("cirurgias", "Cirurgias", true),

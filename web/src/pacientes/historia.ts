@@ -28,8 +28,8 @@ export interface Evento {
 /** O que `GET /pacientes/{id}/movimentos` devolve: horário, dinheiro e mensagem de qualquer data. */
 export interface Movimento { tipo: 'horario' | 'dinheiro' | 'mensagem'; id: Id; quando: Instante; titulo: string; texto: string | null; situacao: string; valor: Centavos | null; por: string | null }
 
-export type Aba = '' | 'consultas' | 'receitas' | 'exames' | 'documentos' | 'dinheiro' | 'mensagens' | 'cadastro';
-export const DA_ABA: Record<Exclude<Aba, '' | 'cadastro'>, TipoEvento[]> = {
+export type Aba = '' | 'consultas' | 'receitas' | 'exames' | 'imagens' | 'documentos' | 'dinheiro' | 'mensagens' | 'cadastro';
+export const DA_ABA: Record<Exclude<Aba, '' | 'cadastro' | 'imagens'>, TipoEvento[]> = {
   consultas: ['consulta', 'horario'],
   receitas: ['receita'],
   exames: ['exame'],

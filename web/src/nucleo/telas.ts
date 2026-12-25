@@ -58,7 +58,7 @@ export const TELAS: Tela[] = [
   { raiz: 'acessos', nome: 'Acessos', dentro: 'configuracoes', diz: 'Quem está dentro agora e o que foi recusado.', pode: () => sessao.pode('GerenciarUsuarios'), carrega: () => import('../telas/Acessos.svelte') },
   { raiz: 'historico', nome: 'Histórico', dentro: 'configuracoes', diz: 'Tudo que aconteceu, com nome e hora.', pode: () => sessao.pode('VerAuditoria'), carrega: () => import('../telas/Historico.svelte') },
   { raiz: 'ia', nome: 'IA', dentro: 'configuracoes', diz: 'Ligar, limite por mês e cada pedido, com o que saiu daqui.', pode: () => configura() || sessao.pode('VerAuditoria') || sessao.tem('ia_escrita') || sessao.tem('ia_numeros'), carrega: () => import('../telas/Ia.svelte') },
-  { raiz: 'ligacoes', nome: 'Ligações', dentro: 'configuracoes', diz: 'Outros sistemas ligados à clínica, com tudo que saiu e entrou.', pode: () => sessao.tem('api') && sessao.pode('GerenciarLigacoes'), carrega: () => import('../ligacoes/Ligacoes.svelte') },
+  { raiz: 'ligacoes', nome: 'Ligações', dentro: 'configuracoes', diz: 'Outros sistemas ligados à clínica, com tudo que saiu e entrou.', pode: () => (sessao.tem('api') || sessao.tem('imagens')) && sessao.pode('GerenciarLigacoes'), carrega: () => import('../ligacoes/Ligacoes.svelte') },
   { raiz: 'ligar-ia', nome: 'Ligar uma IA', dentro: '', pode: () => true, carrega: () => import('../ligacoes/Entrada.svelte') },
   { raiz: 'meu-plano', nome: 'Meu plano', dentro: 'configuracoes', diz: 'O que o plano dá e quanto já foi usado.', pode: configura, carrega: () => import('../ligacoes/MeuPlano.svelte') },
   { raiz: 'ajuda', nome: 'Ajuda da Silvea', dentro: '', diz: 'O que você pediu e o que a Silvea respondeu.', pode: () => true, carrega: () => import('../ligacoes/Ajuda.svelte') },

@@ -56,6 +56,7 @@ pub fn motor() -> Arc<Motor> {
         nutricao::area(),
         veterinaria::area(),
         vigilancia::area(),
+        imagens::area(),
     ])
 }
 
@@ -86,6 +87,7 @@ pub fn todas(app: App, web: &str, ia: Ia) -> Router {
         .merge(nutricao::rotas())
         .merge(veterinaria::rotas())
         .merge(vigilancia::rotas())
+        .merge(imagens::rotas())
         .merge(desfazer::rotas(motor.clone()))
         .merge(plataforma::rotas(&app))
         .merge(plataforma::rota_do_tropeco())
@@ -102,6 +104,7 @@ pub fn todas(app: App, web: &str, ia: Ia) -> Router {
         .merge(
             financeiro::rotas_de_arquivo().layer(from_fn_with_state((app.clone(), motor), desfazer::camada)),
         )
+        .merge(imagens::rotas_de_arquivo())
         // No endereço `painel` só a plataforma responde, e só lá ela responde.
         .layer(from_fn_with_state(app.clone(), plataforma::separa))
         // Por fora de tudo o que é nosso: conta também o que foi recusado antes de chegar à rota.
@@ -176,7 +179,8 @@ pub fn todas(app: App, web: &str, ia: Ia) -> Router {
             CompressionLayer::new().quality(CompressionLevel::Fastest).compress_when(
                 DefaultPredicate::new()
                     .and(NotForContentType::const_new("application/pdf"))
-                    .and(NotForContentType::const_new("application/zip")),
+                    .and(NotForContentType::const_new("application/zip"))
+                    .and(NotForContentType::const_new("application/dicom")),
             ),
         )
         // Tropeço num pedido vira resposta de erro, sem derrubar a conexão de quem está junto.

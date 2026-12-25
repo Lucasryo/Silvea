@@ -172,6 +172,7 @@
   {#if repetidos}{#await import('../pacientes/Repetidos.svelte') then { default: Repetidos }}<Repetidos />{/await}
   {:else}
     <div class="pagina">
+      {#if sessao.tem('imagens') && (edita || sessao.pode('EditarProntuario'))}{#await import('../imagens/AvisoSemDono.svelte') then { default: AvisoSemDono }}<AvisoSemDono />{/await}{/if}
       {#if l.erro}<p class="erro" role="alert">{l.erro} <button class="bt link" onclick={() => l.busca()}>Tentar de novo</button></p>
       {:else if !l.buscou && l.quais !== 'hoje'}<Osso n={10} alto={47} />
       {:else if !vista.length}
