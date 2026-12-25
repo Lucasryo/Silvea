@@ -142,19 +142,27 @@ A pessoa escreve ou fala no Ctrl K o que quer, do jeito dela: "atestado de 2 dia
 
 ## Régua de recursos
 
-O cliente escolheu o salte.app como referência de recurso e acabamento. Lido no site deles em 22/12/2026. A estrutura da UI segue a deles; cor, texto e marca são nossos, e nenhum arquivo ou imagem de lá entra aqui.
+O cliente escolheu o salte.app como referência de recurso e acabamento. Lido no site deles em 22/12/2026 e de novo em 25/12/2026. A estrutura da UI segue a deles; cor, texto e marca são nossos, e nenhum arquivo ou imagem de lá entra aqui.
 
 | Lá existe | Aqui | Onde queremos passar na frente |
 |---|---|---|
-| Agenda, confirmação, espera por vaga | pronto | desfazer completo, encaixe que diz quanto atrasa os outros, vaga com dono e prazo |
-| Painel de chamadas, recepção | em construção (agenda) | chega pelo celular, sem totem |
-| Caixa, cobrança, boleto, Pix, nota, repasse | caixa e repasse prontos, nota na 0034 | conta do repasse aberta linha a linha, mês reaberto com registro |
-| Prontuário, consulta transcrita, hipóteses durante a consulta | corpo e arcada em 3D prontos, consulta falada na 0037 | a frase vira ação na margem, e a pessoa vê de onde saiu cada linha |
-| Funil, retorno, campanhas, caixa de entrada, automações | funil e campanhas na 0036, telas a fazer | a mesma pessoa do contato à consulta, sem recadastrar |
-| Plano da clínica com carteirinha | plano na 0036, carteirinha a fazer | cálculo do que foi usado, à vista do paciente |
-| Pedido de exame e laudo pronto | 0032 e 0035 | resultado vira linha no tempo |
-| Tudo que a IA fez, com motivo, demora e custo | 0037 | desfazer também o que a IA fez |
-| Segundo fator, aparelhos, PIN, permissão por cargo | acessos e PIN prontos, segundo fator na 0035 | certificado A1 que nem nós conseguimos usar |
+| Agenda, confirmação, espera por vaga | pronto, com série toda semana, encaixe com limite e vaga que fica à vista até alguém resolver | desfazer completo, encaixe que diz quanto atrasa os outros, vaga com dono e prazo, e o mapa de onde a agenda vaza |
+| Painel de chamadas, recepção | pronto | chega pelo celular, sem totem |
+| Caixa, cobrança, boleto, Pix, nota, repasse | pronto, com extrato conferido por arquivo. Falta emitir uma nota de verdade | conta do repasse aberta linha a linha, os próximos 90 dias numa linha de água, com quem falar hoje e com quem não falar |
+| Prontuário, consulta transcrita, hipóteses durante a consulta | pronto. A transcrição espera o fornecedor | a frase vira ação na margem, a conta clínica sai ao lado dela, e a pessoa vê de onde saiu cada linha |
+| Funil, retorno, campanhas, caixa de entrada, automações | pronto, sem envio sozinho até o contrato do WhatsApp | a mesma pessoa do contato à consulta, e a rotina mostra o que teria feito no passado antes de ligar |
+| Plano da clínica com carteirinha | pronto, e pacotes de sessões | cálculo do que foi usado, à vista do paciente |
+| Pedido de exame e laudo pronto | pronto. A imagem direto do aparelho falta provar num aparelho real | resultado vira linha no tempo |
+| Tudo que a IA fez, com motivo, demora e custo | pronto | desfazer também o que a IA fez |
+| Conversar com o sistema por uma IA de fora | pronto em Ligar uma IA. Falta provar com cada programa, num endereço https | o que ela quer mudar espera uma pessoa, e volta com um toque |
+| Pedir por frase e a tela se preencher | pronto em Faz para mim | por regras, sem mandar nada para fora |
+| Consulta por vídeo | pronto. Falta provar em aparelho e rede reais | a pessoa toca no corpo em 3D onde dói e mostra no vídeo |
+| Contas clínicas com dado do prontuário | pronto, com a fonte à vista | cada profissão com as suas, e dado velho avisado |
+| Troca de sistema | pronto em Trazer a clínica para dentro. Falta provar com arquivo real | confere tudo antes, e volta inteiro |
+| Tela escura | a fazer | |
+| Bula e protocolo com fonte | a fazer, depende de base com licença | |
+| Modelo de documento ajustado por frase | a fazer | |
+| Segundo fator, aparelhos, PIN, permissão por cargo | pronto | certificado A1 que nem nós conseguimos usar |
 
 ### Consulta falada
 Com consentimento do paciente registrado antes de gravar, e um sinal visível enquanto grava. O texto sai separado por quem falou e vira rascunho para a evolução, um parágrafo por assunto, cada frase ligada ao trecho de onde veio. Nada entra na evolução sem a pessoa aceitar. O som nunca é guardado: vira texto num servidor da própria instalação e some na hora. O texto da conversa some sete dias depois de encerrar o atendimento, ou trinta dias depois se ele ficar aberto, e dá para apagar na hora.
@@ -170,12 +178,12 @@ Contato que chega (WhatsApp, site, indicação) vira cartão num funil com valor
 ### Serviços e preços
 Uma tela no menu de toda clínica, em Dinheiro. Em cima, o que tem hora marcada: duração, preço, quanto dá por hora, cor na agenda, preparo e quem faz, com preço próprio se precisar. Embaixo, o que se cobra à parte, com sugestões da profissão. Se o mesmo serviço está com dois preços, a tela avisa e iguala. Reajustar mostra cada preço de antes e de depois, e só então grava, num passo que volta inteiro. A recepção consulta e não muda.
 
+**Quanto custa abrir a porta**, dentro de Serviços e preços, só para quem vê o dinheiro. Cada gota é um atendimento do mês: as primeiras pagam a casa, e só as de cor deixam algo. A média sai do caixa dos últimos três meses inteiros, e a pessoa escreve por cima do que o caixa não sabe: aluguel, equipe, contas. A tela diz quanto custa a hora de sala, quantos atendimentos pagam o mês e em que dia isso acontece. Três réguas respondem na hora: mais atendimentos, outro preço médio, outro gasto. Na lista de serviços, o preço que não paga o próprio tempo avisa abaixo de quanto se perde. É uma conta por média: o que se cobra à parte não tem tempo próprio e não entra. Devolve o serviço vendido no prejuízo sem ninguém saber.
+
 ### Convênios
 O dinheiro de cada convênio é uma linha com paradas: feito, enviado, pago, e um desvio para o que foi negado. O trilho engrossa onde há mais dinheiro parado, e embaixo de cada parada está o que emperrou, com o prazo. Quando o atendimento acaba, ele entra sozinho em Feito, com o serviço e o preço combinado, e a sessão desce da autorização; desfazer o fim desfaz tudo. O que o sistema não sabe cobrar ele pergunta uma vez, e aprende. Enviar, receber e negar são em lote, no mouse ou no teclado. A ficha guarda os prazos do contrato, o que cada serviço pede e o preço com o dia em que começa. A recepção é avisada ao marcar e na chegada, e quem atende, antes de encerrar: carteirinha vencida, senha que falta, última sessão. O que foi negado vira fila por dias que faltam, com a carta de contestação começada só com o que está registrado, quantas vezes aquele motivo já aconteceu e quanto voltou. O que veio a menos cai na mesma fila sozinho. Clínica só particular não vê nada disto. Não transmite guia eletrônica: marca o que a pessoa entregou.
 
 Quanto devolve: o que deixaria de ser cobrado, o que venceria sem contestação e o que foi pago a menos sem ninguém notar. Quanto tira de trabalho: a planilha do faturamento.
-
-**Quanto custa abrir a porta**, dentro de Serviços e preços, só para quem vê o dinheiro. Cada gota é um atendimento do mês: as primeiras pagam a casa, e só as de cor deixam algo. A média sai do caixa dos últimos três meses inteiros, e a pessoa escreve por cima do que o caixa não sabe: aluguel, equipe, contas. A tela diz quanto custa a hora de sala, quantos atendimentos pagam o mês e em que dia isso acontece. Três réguas respondem na hora: mais atendimentos, outro preço médio, outro gasto. Na lista de serviços, o preço que não paga o próprio tempo avisa abaixo de quanto se perde. É uma conta por média: o que se cobra à parte não tem tempo próprio e não entra. Devolve o serviço vendido no prejuízo sem ninguém saber.
 
 ### Pacotes de sessões
 Módulo opcional de psicologia, fisioterapia, fonoaudiologia, terapia ocupacional, estética, odontologia e nutrição. Dez sessões por um preço, com validade e parcelas no caixa. Cada pacote é uma fita com uma casa por sessão, que mostra a dívida dos dois lados: o que foi pago e ainda não atendido, e o que foi atendido e ainda não pago. O atendimento encerrado gasta uma sessão sozinho, do pacote que vence primeiro, e reabrir devolve. No balcão, a visita coberta não é cobrada de novo. Se a pessoa para, a conta do que devolver já está feita, pelo preço da sessão dentro do pacote; se o contrato diz outra coisa, vale o contrato. É diferente do Clube, que é mensal, e dos Tratamentos, que só contam. Devolve a sessão dada de graça por engano, e tira o cartãozinho carimbado da gaveta.

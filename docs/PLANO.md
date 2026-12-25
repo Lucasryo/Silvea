@@ -12,7 +12,10 @@
 | 8 | Outras áreas (nutrição, veterinária, psicologia, fisioterapia, estética, vacinas), vigilância em dia, ligações da clínica com API aberta, painel financeiro, administrativo, operacional e de desenvolvedor, segunda máquina com o banco repetido | pronta. As fichas de cada área pedem leitura de profissional |
 | 9 | Um sistema para cada profissão, escolhido na venda: menu, Hoje, consulta, documentos e pré-consulta próprios; peças em 3D da nutrição e da veterinária; grupos, empresas, cirurgia, prevenção, relações e para casa | pronta. Fichas, roteiros, peças em 3D e folhas pedem leitura de um profissional de cada área |
 | 10 | Separação dura: módulo de uma profissão não existe nas outras, nem ligado; textos, papéis e sugestões de cada uma. Serviços e preços numa tela só, em todas | pronta |
-| 11 | O que depende de contrato: WhatsApp oficial, e-mail, convênio (TISS), SNCR. O banco fica por último, por decisão do cliente | WhatsApp preparado, o resto espera |
+| 11 | A clínica que anda sozinha, com gente no comando: Faz para mim, rotinas com ensaio no passado, extrato conferido, próximos 90 dias, quem deve, pacotes, convênios com glosa e prazo, agenda com série, encaixe e vaga, trazer de outro sistema, abrir a clínica sozinho | pronta. Falta arquivo real de outro sistema e extrato real |
+| 12 | Dentro da consulta: exames de imagem do aparelho, consulta por vídeo, contas com fonte, ligar uma IA de fora | pronta e desligada por padrão. Falta aparelho, celular e rede reais, e leitura de profissional de saúde |
+| 13 | Tela escura, modelo de documento por frase, bula e protocolo com fonte, curvas de crescimento (a OMS pede autorização), folga por tipo e por sala | a fazer |
+| 14 | O que depende de contrato: WhatsApp oficial, e-mail, convênio (TISS), SNCR. O banco fica por último, por decisão do cliente | WhatsApp preparado, o resto espera |
 
 ## O que depende de contrato ou decisão
 - **WhatsApp:** conta oficial. Até lá a mensagem fica pronta e a pessoa abre a conversa com um toque.
@@ -20,7 +23,8 @@
 - **E-mail:** a Silvea ainda não manda. Falta escolher quem entrega e o registro no domínio.
 - **Certificado:** o A1 da pessoa e o da empresa assinam de verdade. Falta conferir com um certificado real no validador do ITI.
 - **Nota de serviço:** padrão nacional 1.02, com fila, recusa, troca e cancelamento. Falta emitir uma no ambiente de teste do governo.
-- **Convênio (TISS):** sem guia eletrônica por enquanto, só o controle de autorizações e glosas.
+- **Convênio (TISS):** sem guia eletrônica por enquanto. O controle do caminho, da autorização, da glosa e do prazo está pronto.
+- **Consulta por vídeo:** o relé precisa de porta aberta no servidor (3478 e a faixa UDP), e o vídeo só funciona com https.
 - **IA e transcrição:** contrato com o fornecedor e com o tratamento dos dados. Desligadas até lá.
 - **Hospedagem:** servidor, domínio com `*.` e depósito das cópias em outra empresa. O resto está pronto e ensaiado do zero em `entrega/`: https por clínica, cópia contínua cifrada, troca de versão sem parar e vigia.
 - **Conferência clínica e jurídica:** alergias, modelos de documento, termos, contrato do plano, licença dos modelos em 3D e registro da marca.
