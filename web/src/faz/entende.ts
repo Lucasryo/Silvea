@@ -245,6 +245,13 @@ function profissional(r: Riscada, c: Contexto): Dito<Id> | undefined {
   if (minha && c.eu.profissional_id) return { v: c.eu.profissional_id, trecho: r.o.slice(minha.index, minha.index + minha[0].length).trim() };
   return undefined;
 }
+/** "Com o cardiologista", "para a dermato": a especialidade, do jeito que foi dita. */
+function especie(r: Riscada, p: Pick<Passo, 'area'>): void {
+  const e = r.pega(ESPECIE);
+  if (!e) return;
+  const f = e.i + e.m[0].length;
+  p.area = { v: r.o.slice(f - e.m[1]!.length, f), trecho: e.trecho };
+}
 function tipoDe(r: Riscada, c: Contexto): Dito<Id> | undefined {
   for (const x of [...c.tipos].sort((a, b) => b.nome.length - a.nome.length)) {
     const n = plano(x.nome).replace(/[^a-z0-9 ]/g, '.').trim();
@@ -252,6 +259,18 @@ function tipoDe(r: Riscada, c: Contexto): Dito<Id> | undefined {
     if (p) return { v: x.id, trecho: r.o.slice(p.i, p.i + p.m[0].length).replace(/^(?:(?:para|pra|um|uma|de|a|o) )+/i, '').replace(/ (?:com|d[aeo])$/i, '').trim() };
   }
   return undefined;
+}
+/** Serviço que se marca pelo nome, fora da lista de tipos da clínica. Sem isto, "marca banho" procurava uma pessoa chamada Banho. */
+const SERVICO = /\b(?:(?:para |pra |um |uma |de |a |o )*)((?:limpeza|banho|tosa|hidratacao|clareamento|profilaxia|extracao|restauracao|obturacao|canal|implante|botox|toxina|preenchimento|bioestimulador|peeling|microagulhamento|depilacao|laser|drenagem|massagem|aplicacao|podologia|acupuntura|pilates|rpg|castracao|vacina(?:cao)?|vermifugo|coleta|curativo|bioimpedancia)(?: de [a-z]+| (?:facial|corporal|capilar|dental|dentaria|higienica|botulinica|labial|linfatica|modeladora|relaxante|a laser))*)\b/;
+function servico(r: Riscada, p: Passo, c: Contexto): void {
+  const x = r.pega(SERVICO);
+  if (!x) return;
+  const f = x.i + x.m[0].length, trecho = r.o.slice(f - x.m[1]!.length, f);
+  const dito = x.m[1]!.split(' ').filter((w) => w.length > 3);
+  const da = c.tipos.filter((t) => plano(t.nome).split(' ').some((w) => w.length > 3 && dito.includes(w)));
+  // "Limpeza de pele" onde a clínica diz "Cuidado da pele": é um só, mas a pessoa confere.
+  if (da.length === 1) p.tipo = { v: da[0]!.id, trecho, palpite: true };
+  else p.sobrou = trecho;
 }
 /** Limpa as pontas de um texto que a pessoa ditou. */
 const poda = (t: string): string => t.replace(/\|+/g, ' ').replace(/\s+/g, ' ').replace(/^[\s,.:;-]+|[\s,.:;-]+$/g, '').replace(/^(?:e|que|de|do|da|para|pra)\s+(?=\S)/i, '').replace(/\s+(?:e|de|do|da|para|pra|com|no|na|em|o|a)$/i, '').replace(/\s+([,.])/g, '$1').trim();
@@ -348,11 +367,7 @@ function monta(faz: Faz, frase: string, c: Contexto): Passo | null {
     case 'encaminha': {
       verbo(/\b(?:encaminh\w+|mand(?:a|ar|e)|pass(?:a|ar)|indic(?:a|ar)|refere\w*)\b/);
       const m = r.pega(/\b(?:por (?:causa|motivo) d[aeo]|devido a|para (?:avaliar|investigar|tratar|avaliacao d[aeo])|pra (?:avaliar|investigar|tratar)|com queixa de) (.+)$/);
-      const e = r.pega(ESPECIE);
-      if (e) {
-        const f = e.i + e.m[0].length;
-        p.area = { v: r.o.slice(f - e.m[1]!.length, f), trecho: e.trecho };
-      }
+      especie(r, p);
       if (m) p.motivo = { v: poda(r.o.slice(m.i + m.m[0].length - m.m[1]!.length, m.i + m.m[0].length)), trecho: m.trecho };
       break;
     }
@@ -366,7 +381,11 @@ function monta(faz: Faz, frase: string, c: Contexto): Passo | null {
       if (profi) p.prof = profi;
       const t = tipoDe(r, c) ?? (volta ? { v: c.tipos.find((x) => /retorno/i.test(x.nome))?.id ?? '', trecho: r.pega(/\bretorno\b/)?.trecho ?? 'volta' } : undefined);
       if (t?.v) p.tipo = t;
-      else verbo(/\bretorno\b/);
+      else {
+        verbo(/\bretorno\b/);
+        servico(r, p, c);
+      }
+      if (!profi) especie(r, p);
       tempo();
       if (volta && !c.pode('EditarAgenda') && c.pode('EditarProntuario') && p.dia) p.faz = 'volta';
       break;
@@ -511,7 +530,7 @@ function monta(faz: Faz, frase: string, c: Contexto): Passo | null {
   const outra = r.pega(/^[| ]*e (?:para|pra|pro) (?:(?:a|o|dona|seu) )*([a-z]+(?: [a-z]+){0,3})$|\be (?:para|pra|pro) (?:(?:a|o|dona|seu) )*([a-z]+(?: [a-z]+){0,3})$/);
   if (outra && p.quem) p.mais = outra.trecho.replace(/^e (?:para|pra|pro) (?:(?:a|o|dona|seu) )*/i, '');
   const s = [...r.resta.matchAll(/[a-z]{3,}|\d+/g)].filter((x) => !VAZIAS.has(x[0]) && !TITULO.has(x[0]));
-  if (s.length) p.sobrou = poda(r.o.slice(s[0]!.index, s.at(-1)!.index + s.at(-1)![0].length + (/^[^|]*/.exec(r.resta.slice(s.at(-1)!.index + s.at(-1)![0].length))?.[0].length ?? 0)));
+  if (s.length) p.sobrou = [p.sobrou, poda(r.o.slice(s[0]!.index, s.at(-1)!.index + s.at(-1)![0].length + (/^[^|]*/.exec(r.resta.slice(s.at(-1)!.index + s.at(-1)![0].length))?.[0].length ?? 0)))].filter(Boolean).join(', ');
   return p;
 }
 /** Na receita, "para dor" e "de 8 em 8" não são gente: só vale o nome depois de "para" ou "da", no começo ou no fim. */
@@ -564,6 +583,11 @@ const PRECISA: Record<Faz, (c: Contexto) => boolean> = {
   ficha: (c) => c.pode('VerFichaPaciente'), imprimir: (c) => c.pode('VerAgenda'),
 };
 export const podePedir = (f: Faz, c: Contexto): boolean => PRECISA[f](c);
+/** A frase é um pedido que se conhece, mas não é desta pessoa: melhor dizer isso do que "não entendi". */
+export function foraDaqui(frase: string, c: Contexto): Faz | null {
+  const p = entende(frase, { ...c, pode: () => true, receita: true, exame: true, eu: { ...c.eu, profissional_id: c.eu.profissional_id ?? 'x' } }).passos.find((x) => !PRECISA[x.faz](c));
+  return p?.faz ?? null;
+}
 /** O que a recepção faz por quem atende: em vez de um "não", o pedido vira tarefa para ela. */
 const DA_RECEPCAO = new Set<Faz>(['marcar', 'remarcar', 'desmarcar', 'bloquear', 'mensagem', 'volta']);
 function cabe(p: Passo, c: Contexto): Passo | null {
@@ -671,6 +695,25 @@ function doMeio(pedaco: string, c: Contexto): Passo | null {
     dequem(r, p);
   }
   return { ...p, frase: pedaco.trim() };
+}
+/** O que muda de um pedido para o outro: "para as 15h", "na sexta", "com o Davi", "é retorno". */
+export type Ajuste = Pick<Passo, 'dia' | 'ate' | 'hora' | 'fim' | 'turno' | 'perto' | 'prof' | 'area' | 'tipo' | 'encaixe'>;
+const NO_AR = /\b(?:muda\w*|troca\w*|troque|passa\w*|passe|remarca\w*|poe|ponha|bot[ae]\w*|coloca\w*|coloque|deixa|deixe|fica|melhor|na verdade|alias|entao|nao|sim|ok|certo|isso|seja|pode ser|ser|e se for|se for|e|mas|so que|agora|tem que ser|quero|horario|hora|dia|dela|dele|ela|ele|esse|essa|o mesmo|a mesma|mesmo|mesma|para|pra|pro|com|as|a|o|n[ao]|de|d[ao]|mais|cedo|tarde|por favor|tambem)\b/g;
+/** Lê a frase como emenda do que já está na mesa. Sobrou palavra que não é emenda: não é uma, e devolve nulo. */
+export function ajuste(frase: string, c: Contexto): Ajuste | null {
+  const r = new Riscada(arruma(frase).replace(/[?!.]+\s*$/, ''));
+  const a: Ajuste = {};
+  const prof = profissional(r, c);
+  if (prof) a.prof = prof;
+  const t = tipoDe(r, c);
+  if (t) a.tipo = t;
+  if (!prof) especie(r, a);
+  Object.assign(a, quandoDito(r, c.hoje, c.minuto));
+  const e = r.pega(/\b(?:de |como |num |um )?encaixe\b/);
+  if (e) a.encaixe = { v: true, trecho: e.trecho };
+  // "Davi", sozinho, só vale como resposta a "Com quem?": quem chama sabe se perguntou.
+  const resta = r.resta.replace(/[|,.;:]+/g, ' ').replace(NO_AR, ' ').trim();
+  return Object.keys(a).length && !resta ? a : null;
 }
 /** Só um verbo e um nome: a lista de nomes da busca já resolve com um Enter. */
 export const simples = (p: Passo[]): boolean =>

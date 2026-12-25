@@ -57,6 +57,8 @@ fn vagas<'a>(tx: &'a mut Tx, fuso: &'a str, p: Procura) -> Futuro<'a, Vec<Livre>
             dias: p.dias,
             duracao_min: None,
             online: true,
+            minuto: None,
+            menos: None,
             maximo: p.maximo,
         };
         let l = procura(tx, fuso, p, OffsetDateTime::now_utc()).await?;

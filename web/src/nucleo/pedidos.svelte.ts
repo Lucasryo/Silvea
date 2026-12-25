@@ -25,6 +25,8 @@ class Pedidos {
   recado = $state<QuemMarcar | null>(null);
   /** Fechar um horário da agenda, com o dia, as horas e o motivo já ditos. */
   fechar = $state<FecharPedido | null>(null);
+  /** A frase que a busca passou para a conversa do Assistente. */
+  assistente = $state('');
   lanca = $state<LancaPedido | null>(null);
   /** Quantos saíram do estoque: a gaveta do item abre com o número. */
   estoque = $state<{ id: string; n: number } | null>(null);

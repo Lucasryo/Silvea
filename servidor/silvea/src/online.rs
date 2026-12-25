@@ -40,6 +40,18 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("POST", "/ia/perguntas", Sem("Só responde. Não muda nada da clínica.")),
     (
         "POST",
+        "/ia/conversa",
+        Sem("Só lê a frase. Quem faz é a Silvea, e cada coisa feita tem a própria volta."),
+    ),
+    (
+        "POST",
+        "/assistente/conversas/{id}/falas",
+        Sem("Só guarda a conversa. O que foi feito tem a própria volta."),
+    ),
+    ("DELETE", "/assistente/conversas/{id}", Sem("Traga de volta na própria tela, por 7 dias.")),
+    ("POST", "/assistente/conversas/{id}/voltar", Sem("Apague de novo na própria tela.")),
+    (
+        "POST",
         "/ia/pedidos/{id}/decidir",
         Sem("Só anota o que foi aceito. O texto muda na evolução, enquanto aberta."),
     ),
@@ -163,6 +175,8 @@ pub fn vagas_livres<'a>(
             dias: p.dias,
             duracao_min: None,
             online: true,
+            minuto: None,
+            menos: None,
             maximo: p.maximo,
         };
         let l = procura(tx, fuso, p, agora + ANTES).await?;
@@ -190,6 +204,8 @@ async fn vagas(State(app): State<App>, b: Batida, Corpo(q): Corpo<Busca>) -> Res
         dias: 7,
         duracao_min: None,
         online: true,
+        minuto: None,
+        menos: None,
         maximo: 60,
     };
     let mut l = procura(&mut tx, &b.clinica.fuso, p, agora + ANTES).await?;
@@ -272,6 +288,8 @@ async fn agenda(
         dias: 1,
         duracao_min: None,
         online: true,
+        minuto: None,
+        menos: None,
         maximo: 288,
     };
     let ocupado = || Erro::conflito("horario_ocupado", "Alguém acabou de pegar este horário. Escolha outro.");

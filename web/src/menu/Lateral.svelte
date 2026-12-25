@@ -19,6 +19,8 @@
    */
   interface Props {
     lugares: Lugar<Tela>[];
+    /** A conversa que faz: fica acima dos lugares, sempre à mão. */
+    assistente?: Tela | undefined;
     atual: Tela | undefined;
     eu: Eu;
     clinica: Clinica;
@@ -26,7 +28,7 @@
     conta: (raiz: string) => number;
     onperfil: (e: Event) => void;
   }
-  const { lugares, atual, eu, clinica, acoes, conta, onperfil }: Props = $props();
+  const { lugares, assistente, atual, eu, clinica, acoes, conta, onperfil }: Props = $props();
 
   type DoCartao = { lugar: Lugar<Tela>; de: Origem; acoes: Acao[]; aqui: string; presas: string[]; foco: boolean; dedo: boolean; conta: Props['conta']; onfixa: (raiz: string) => void; onentra: () => void; onsai: () => void; onfecha: (volta?: boolean) => void };
   let Cartao = $state.raw<Component<DoCartao> | null>(null);
@@ -82,6 +84,7 @@
 <nav class="menu sem-papel" aria-label="Menu">
   <a class="marca" href="/{lugares[0]?.telas[0]?.raiz ?? ''}" {@attach liga} aria-label="Silvea"><Logo t={22} /></a>
   <p class="casa" title={clinica.nome}><span class="corta">{clinica.nome}</span></p>
+  {#if assistente}<a class={['pede', { aqui: atual === assistente }]} href="/assistente" {@attach liga} aria-current={atual === assistente ? 'page' : undefined}><i aria-hidden="true"></i>{assistente.nome}</a>{/if}
   <ul class="indice" onpointerenter={baixa}>
     {#each lugares as l, i (l.id)}
       {const n = $derived(soma(l))}
@@ -134,6 +137,38 @@
   }
   .casa span {
     display: block;
+  }
+  /* A conversa que faz: a gota diz que ali se pede. */
+  .pede {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 9px;
+    min-height: max(38px, var(--alvo));
+    margin: 0 10px 12px;
+    padding: 0 11px;
+    border: 1px solid var(--linha-forte);
+    border-radius: var(--r);
+    font-size: 14px;
+    font-weight: 600;
+    transition: background-color 140ms, border-color 140ms;
+  }
+  .pede:hover {
+    background: var(--nevoa);
+  }
+  .pede.aqui {
+    background: var(--bandeja);
+  }
+  .pede i {
+    width: 9px;
+    height: 9px;
+    border-radius: 2px 50% 50%;
+    background: var(--cor);
+    rotate: 45deg;
+    transition: scale 260ms var(--curva);
+  }
+  .pede:hover i {
+    scale: 1.25;
   }
   .indice {
     flex: 1;

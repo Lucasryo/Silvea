@@ -314,7 +314,7 @@ Errou a checagem: manda outra com `corrige` (o id da errada) e `correcao` (o que
 Situações: `rascunho`, `assinada`, `em_curso` (a primeira checagem põe), `encerrada`, `suspensa`.
 
 ## IA e consulta falada (`servidor/crates/ia`)
-Três módulos, desligados: `ia_escrita`, `consulta_falada` (pede `ia_escrita`) e `ia_numeros`. Além do módulo, a gerência precisa aceitar o acordo. Sem fornecedor no servidor, `cabeca` vem falso e a tela esconde os botões.
+Quatro módulos, desligados: `ia_escrita`, `consulta_falada` (pede `ia_escrita`), `ia_numeros` e `ia_conversa` (pede `assistente`). Além do módulo, a gerência precisa aceitar o acordo. Sem fornecedor no servidor, `cabeca` vem falso e a tela esconde os botões.
 
 | Rota | O que faz |
 |---|---|
@@ -322,6 +322,7 @@ Três módulos, desligados: `ia_escrita`, `consulta_falada` (pede `ia_escrita`) 
 | `PUT /ia/acordo` [ConfigurarModulos] `{aceita, teto?, pin}` | Cada mudança é uma linha nova; as antigas ficam |
 | `POST /atendimentos/{id}/organizar` `{id?, texto?, gravacao_id?}` | 202 com o pedido. Avisa em `ia` quando acaba. Só o dono do atendimento aberto |
 | `POST /ia/perguntas` `{id?, texto, hoje, relatorios: [{id, nome, diz}], pessoas: [{id, nome}]}` | 202. A resposta é um dos relatórios enviados, um período e uma pessoa da lista, ou nenhum. Número da clínica não sai |
+| `POST /ia/conversa` `{id?, texto, hoje, minuto, faz, temas, profissionais, tipos, equipe, antes, aberto}` | 202, assunto `conversa`. Lê a frase do Assistente quando as regras da tela não entendem. Nunca faz nada. Está logo abaixo |
 | `GET /ia/pedidos?cursor` | `{itens: [{id, assunto, quem, saiu, situacao, erro, total, aceitos, criado_em, demorou_ms, custo}], cursor}`. Com VerAuditoria vê o de todos, sem ela só o próprio |
 | `GET /ia/pedidos/{id}`, `POST /ia/pedidos/{id}/decidir` `{aceitos}` | Só quem pediu. Zero quer dizer que desfez |
 | `GET`, `POST /atendimentos/{id}/gravacoes` `{id?, concordou}` | Sem `concordou` é 422 `sem_consentimento`. O sim fica nos consentimentos do paciente |
@@ -330,9 +331,31 @@ Três módulos, desligados: `ia_escrita`, `consulta_falada` (pede `ia_escrita`) 
 
 Item do rascunho: `{parte: queixa, exame, conduta ou orienta, texto, fontes: [posição da frase], alertas: [{tipo, o_que}]}`. Tipos: `sem_fonte`, `numero`, `negacao`, `palavra`. Com alerta, entra desmarcado.
 
-Erros: `ia_fora` (sem fornecedor), `sem_acordo`, `teto_da_ia`, `ia_ocupada`, `som_invalido`, `falta_texto`, `texto_longo`.
+**A frase do Assistente (`POST /ia/conversa`).** A tela manda o que a pessoa escreveu e só o que ela já vê e pode: `texto` (3 a 600 letras), `hoje` (AAAA-MM-DD), `minuto` do dia, `faz` e `temas` com os códigos de `web/src/faz` e `web/src/pergunta`, `profissionais: [{id, nome, diz}]`, `tipos` e `equipe: [{id, nome}]` (até 300 cada), `antes: [{quem: pessoa ou silvea, texto}]` (até 8, com 300 letras cada) e `aberto`, que diz se há um paciente na tela. Código que o servidor não conhece é ignorado.
+
+`resultado`: `{passos: [{faz, frase, quem?, dela?, prof?, tipo?, dia?, ate?, hora?, turno?, encaixe?, dias?, exames?, area?, motivo?, valor?, forma?, para?, texto?, item?, quantidade?, minutos?, remedios?: [{nome, como}]}], pergunta?: {tema, de, ate, quem?}, fala?}`. `hora` em minutos do dia, `turno` é `manha`, `tarde` ou `noite`, `valor` em centavos, `forma` como no caixa, `para` é o id de alguém da equipe, `todos`, `Recepcao`, `Financeiro`, `Enfermagem` ou `Gerencia`. Em `mensagem`, `motivo` é `confirmar`. `total` é o número de passos, ou 1 quando só há pergunta.
+
+- O que sai: a frase e o `antes` com nome, telefone, documento e e-mail trocados por marcas, e as listas de quem atende, da equipe e dos tipos. As palavras da frase são conferidas com as dos pacientes e tutores da clínica; quem ainda não tem ficha se esconde por exclusão, porque toda palavra que o servidor não conhece vira marca. O mapa das marcas só existe na memória do pedido, e o resultado volta com as palavras da pessoa.
+- O que volta é conferido, e o que não passa cai, campo por campo, para a tela perguntar: código fora das listas enviadas, dia fora de um ano atrás a dois à frente, `ate` que não vem depois de `dia`, número que ninguém disse (`valor`, `hora`, `dias`, `minutos`, `quantidade`), nome que não estava na conversa, remédio e exame que a pessoa não escreveu letra por letra, motivo e texto com palavra de fora. No máximo 8 passos.
+- `fala` tem até 240 letras e só vem sem passo e sem pergunta. Se ela diz que algo foi feito ou dá conselho de saúde, é trocada por um pedido para escrever de outro jeito.
+- O `resultado` deste assunto some do banco depois de um dia, e não vai no arquivo que a clínica leva embora. A conta de uso fica.
+
+Erros: `ia_fora` (sem fornecedor), `sem_acordo`, `teto_da_ia`, `ia_ocupada`, `som_invalido`, `falta_texto`, `texto_longo`, `pedido_invalido`.
 
 No servidor: `SILVEA_IA_CHAVE` e `SILVEA_IA_MODELO` andam juntas; `SILVEA_IA_PRECOS` é `entrada,saída` em dólares por milhão, para a conta do custo; `SILVEA_OUVIDO` é o endereço de um whisper-server. Sem elas, o sistema funciona e a IA não aparece.
+
+## Assistente (`servidor/crates/ia/src/assistente.rs`)
+Módulo `assistente`, ligado, pede `faz_para_mim`. Guarda a conversa da pessoa com a Silvea. O que ela pede é feito pela tela, nas rotas de sempre, com a permissão e o desfazer de cada uma. Só quem escreveu lê: colega, gerência e outra clínica recebem 404.
+
+| Rota | O que faz |
+|---|---|
+| `GET /assistente/conversas?cursor` | `{itens: [{id, titulo, mexido_em}], cursor}`, 50 por vez, a mexida por último primeiro. `cursor` é opaco |
+| `GET /assistente/conversas/{id}` | `{id, titulo, mexido_em, falas: [{id, quem, conteudo, criado_em}]}`, na ordem. `quem` é `pessoa` ou `silvea`. `conteudo` é um objeto que o servidor não lê |
+| `POST /assistente/conversas/{id}/falas` `{titulo, falas: [{id, quem, conteudo}]}` | Cria a conversa se ela não existe e acrescenta. Fala com id que já está lá tem o `conteudo` trocado. Repetir não duplica |
+| `DELETE /assistente/conversas/{id}` | 204, também quando já estava apagada. Volta por 7 dias |
+| `POST /assistente/conversas/{id}/voltar` | Desfaz o apagar |
+
+Limites: título de 1 a 80 letras (`titulo_invalido`), 1 a 20 falas por vez (`falas_demais`), 16 KB por conteúdo (`fala_longa`), 400 falas por conversa (409 `conversa_cheia`). Conversa parada há 90 dias some de vez, e apagada some depois de 7. As falas não entram no histórico nem no registro do servidor, e não vão no arquivo que a clínica leva embora: a gerência leria a conversa dos outros.
 
 ## Comercial (`servidor/crates/comercial`)
 Três módulos: `novos_contatos`, `campanhas` e `planos`. Avisos ao vivo: `contato`, `campanha`, `clube`.

@@ -362,6 +362,10 @@ Imagem que chegou não se apaga nem se troca. O que volta é de quem ela é, o q
 | `POST /p/vagas` | Só mostra os horários livres. |
 | `PUT /ia/acordo` | A própria tela liga e desliga, com PIN. O que já saiu não volta. |
 | `POST /ia/perguntas` | Só responde. Não muda nada da clínica. |
+| `POST /ia/conversa` | Só lê a frase. Quem faz é a Silvea, e cada coisa feita tem a própria volta. |
+| `POST /assistente/conversas/{id}/falas` | Só guarda a conversa. O que foi feito tem a própria volta. |
+| `DELETE /assistente/conversas/{id}` | Traga de volta na própria tela, por 7 dias. |
+| `POST /assistente/conversas/{id}/voltar` | Apague de novo na própria tela. |
 | `POST /ia/pedidos/{id}/decidir` | Só anota o que foi aceito. O texto muda na evolução, enquanto aberta. |
 | `POST /atendimentos/{id}/organizar` | Só sugere. O texto muda quando a pessoa aceita. |
 | `POST /atendimentos/{id}/gravacoes` | Pare ou apague a conversa. O sim do paciente muda na ficha. |

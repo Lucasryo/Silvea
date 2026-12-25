@@ -4,10 +4,10 @@
   import { plural } from '../nucleo/texto';
   import Gota from '../pecas/Gota.svelte';
   import Icone from '../pecas/Icone.svelte';
-  import type { Campo, Caso } from './caso.svelte';
+  import type { Caso } from './caso.svelte';
   import { simples, type Passo } from './entende';
   import { pedindo } from './estado.svelte';
-  import { plano } from './frase';
+  import Gotas from './Gotas.svelte';
   import { lePedido } from './leitor';
   import { lembra, molde } from './moldes';
   import { contexto, quemAberto, type Aberto } from './mundo';
@@ -19,22 +19,17 @@
    */
   interface Props { texto: string; ontem: (n: number) => void; onsai: () => void; onvolta: () => void }
   const { texto, ontem, onsai, onvolta }: Props = $props();
-  /** Vem junto, em arquivo à parte: quem só aperta Enter não espera por ele. */
-  const editor = import('./Editor.svelte');
   let casos = $state.raw<Caso[]>(pedindo.volta ?? []);
   let lida = $state('');
   // svelte-ignore state_referenced_locally
   let visto = $state(pedindo.volta ? texto : '');
   let vez = $state(0);
   let edita = $state('');
-  let olha = $state('');
-  let caixa = $state<HTMLElement>();
+  let gotas = $state<ReturnType<typeof Gotas>>();
   let botao = $state<HTMLButtonElement>();
   pedindo.volta = null;
   let aberto: Promise<Aberto | null> | undefined;
   const c = $derived(casos[vez]);
-  /** O que está aberto para mexer: o que a pessoa tocou, o que falta, ou a hora que não está livre. */
-  const campo = $derived(c && (c.acha(edita) ?? c.falta ?? c.campos.find((x) => x.confere && x.jeito === 'quando' && x.opcoes?.length)));
   $effect(() => ontem(casos.length));
 
   $effect(() => {
@@ -64,7 +59,7 @@
     if (novos.length === casos.length && novos.every((x, i) => x === casos[i])) return;
     casos = novos;
     vez = 0;
-    edita = olha = '';
+    edita = '';
     for (const x of novos) if (x.vendo && !x.campos.length) void x.olha();
   }
 
@@ -72,22 +67,8 @@
   export function enter(): void {
     // Enter no meio da frase não vale para o que ela dizia antes.
     if (!c || c.vendo || c.indo || visto !== texto) return;
-    if (campo) return foca();
+    if (gotas?.temAberto()) return gotas.foca();
     if (c.pronto) void vai();
-  }
-  function foca(): void {
-    const x = caixa?.querySelector<HTMLElement>('.editor [aria-pressed="true"], .editor [data-primeiro], .editor input, .editor textarea, .editor button');
-    x?.focus();
-    if (x instanceof HTMLInputElement && x.type === 'text') x.select();
-  }
-  function abre(x: Campo): void {
-    edita = edita === x.k ? '' : x.k;
-    if (edita) requestAnimationFrame(foca);
-  }
-  /** Respondeu uma: vai à próxima que falta, ou ao botão. */
-  function respondeu(): void {
-    edita = '';
-    requestAnimationFrame(() => (c?.falta ? foca() : botao?.focus()));
   }
   async function vai(levar?: boolean): Promise<void> {
     const x = c;
@@ -114,52 +95,18 @@
     }
     casos = resto;
     vez = 0;
-    edita = olha = '';
-    requestAnimationFrame(() => (c?.falta ? foca() : botao?.focus()));
+    edita = '';
+    requestAnimationFrame(() => (c?.falta ? gotas?.foca() : botao?.focus()));
   }
 
-  /** A frase em pedaços: o que virou campo fica em tinta, o que ninguém usou fica riscado, o resto é conversa. */
-  const frase = $derived.by(() => {
-    if (!c) return [];
-    const t = c.p.frase, s = plano(t);
-    const marca = new Array<string>(t.length).fill('');
-    const poe = (trecho: string | undefined, k: string): void => {
-      for (const w of (trecho ?? '').split(' ').length > 6 ? [trecho!] : [trecho ?? '']) {
-        const i = w ? s.indexOf(plano(w)) : -1;
-        if (i >= 0) for (let j = i; j < i + w.length; j++) marca[j] ||= k;
-        else for (const y of w.split(' ')) {
-          const n = y.length > 1 ? s.indexOf(plano(y)) : -1;
-          if (n >= 0) for (let j = n; j < n + y.length; j++) marca[j] ||= k;
-        }
-      }
-    };
-    for (const x of c.campos) poe(x.trecho, x.k);
-    poe(c.p.sobrou, '-');
-    const v: { t: string; k: string }[] = [];
-    [...t].forEach((ch, i) => (v.at(-1)?.k === marca[i] ? (v.at(-1)!.t += ch) : v.push({ t: ch, k: marca[i] ?? '' })));
-    return v;
-  });
   const depois = $derived(casos.filter((x) => x !== c));
 </script>
 
 {#if c}
   {#key c.k}
-    <section class="mesa surge" bind:this={caixa} aria-label="O que entendi: {c.r.titulo(c)}">
+    <section class="mesa surge" aria-label="O que entendi: {c.r.titulo(c)}">
       <header><Gota t={17} /><h3>{c.r.titulo(c)}</h3>{#if casos.length > 1}<span class="miudo">{vez + 1} de {casos.length}</span>{/if}</header>
-      <p class="frase" aria-label="Da sua frase">{#each frase as f, i (i)}{#if f.k === '-'}<s title="Não usei esta parte">{f.t}</s>{:else if f.k}<mark class={{ acesa: olha === f.k || edita === f.k }}>{f.t}</mark>{:else}{f.t}{/if}{/each}</p>
-      {#if c.p.sobrou}<p class="miudo">Não usei: {c.p.sobrou}.</p>{/if}
-      <div class="gotas" role="group" aria-label="Campos">
-        {#each c.campos as x, i (x.k)}
-          <button class={['sobe', { falta: x.v === null, confere: x.confere, sim: campo?.k === x.k }]} style:--i={i} aria-expanded={campo?.k === x.k}
-            onpointerenter={() => (olha = x.k)} onpointerleave={() => (olha = '')} onfocus={() => (olha = x.k)} onblur={() => (olha = '')} onclick={() => abre(x)}>
-            <small>{x.nome}</small><b>{x.v === null ? (x.pede ?? 'Falta') : x.t}</b><i>{x.confere ?? (x.v === null ? 'falta' : x.de)}</i>
-          </button>
-        {/each}
-        {#if c.vendo && !c.campos.length}<span class="vendo" role="status">Vendo</span>{/if}
-      </div>
-      {#if campo && !c.vendo}{#key `${campo.k}${campo.v === null}`}{#await editor then { default: Editor }}<Editor caso={c} {campo} onpronto={respondeu} />{/await}{/key}{/if}
-      {#if c.nao}<p class="nao" role="status">{c.nao}</p>{/if}
-      {#if c.erro}<p class="erro" role="alert">{c.erro}</p>{/if}
+      <Gotas bind:this={gotas} {c} bind:edita onrespondeu={() => c?.falta || botao?.focus()} />
       <footer>
         {#if c.saida}<button class="bt tinta" disabled={c.indo} onclick={outra}>{c.saida.t}</button>
         {:else}<button class="bt tinta" bind:this={botao} disabled={!c.pronto || c.indo} onclick={() => vai()}>{c.r.botao(c)}</button>{/if}
@@ -194,81 +141,6 @@
     flex: 1;
     font-size: 16px;
     font-weight: 650;
-  }
-  .frase {
-    color: var(--tinta-3);
-    line-height: 1.7;
-    overflow-wrap: anywhere;
-  }
-  mark {
-    padding: 1px 0;
-    background: linear-gradient(var(--cor), var(--cor)) 0 100% / 100% 1.5px no-repeat;
-    color: var(--tinta);
-    transition: background-size 0.22s var(--curva);
-  }
-  mark.acesa {
-    border-radius: 3px;
-    background-size: 100% 100%;
-    color: var(--sobre-cor);
-  }
-  s {
-    color: var(--tinta-3);
-    text-decoration-thickness: 1px;
-  }
-  .gotas {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-  /* Uma gota deitada: o canto de cima é a ponta dela. */
-  .gotas button {
-    display: grid;
-    gap: 1px;
-    max-width: 100%;
-    min-height: 58px;
-    padding: 7px 14px 8px;
-    border: 1px solid var(--linha-forte);
-    border-radius: 3px 16px 16px;
-    background: var(--papel);
-    text-align: left;
-    transition: border-color 0.18s var(--curva), transform 0.18s var(--curva), box-shadow 0.18s var(--curva);
-  }
-  .gotas button:hover {
-    transform: translateY(-1px);
-    box-shadow: var(--sombra);
-  }
-  .gotas small,
-  .gotas i {
-    color: var(--tinta-2);
-    font-size: 12px;
-    font-style: normal;
-  }
-  .gotas b {
-    font-weight: 600;
-    overflow-wrap: anywhere;
-  }
-  .gotas .sim {
-    border-color: var(--cor-funda);
-    box-shadow: 0 0 0 1px var(--cor-funda);
-  }
-  .gotas .falta {
-    border-style: dashed;
-    border-color: var(--cor-funda);
-    background: var(--suave);
-  }
-  .gotas .confere i {
-    color: var(--atencao);
-  }
-  .vendo {
-    min-height: 58px;
-    padding: 18px 2px;
-    color: var(--tinta-3);
-  }
-  .nao {
-    padding: 10px 12px;
-    border-radius: var(--r);
-    background: var(--atencao-suave);
-    color: var(--atencao);
   }
   footer {
     display: flex;

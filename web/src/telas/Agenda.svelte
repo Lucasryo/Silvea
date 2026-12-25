@@ -496,8 +496,9 @@
     }
     .polegar {
       position: fixed;
-      right: 14px;
-      bottom: calc(74px + env(safe-area-inset-bottom));
+      /* À direita fica a gota do Assistente. */
+      right: 76px;
+      bottom: calc(70px + env(safe-area-inset-bottom));
       z-index: 8;
       box-shadow: var(--sombra-alta);
       animation: sobe 320ms 300ms var(--curva) backwards;

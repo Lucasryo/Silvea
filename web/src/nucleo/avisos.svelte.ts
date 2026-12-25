@@ -14,6 +14,8 @@ class Avisos {
   #em = 0;
   #oferta: { ate: number; faz: () => void } | null = null;
   #falta: ReturnType<typeof setTimeout> | undefined;
+  /** Na conversa do Assistente quem diz o que aconteceu é o cartão: o recado do pé da tela fica guardado aqui. */
+  #dito: string[] | null = null;
   /** Onde há quem ajude, o recado com código de erro ganha o botão. No painel da Silvea, não. */
   aoPedirAjuda: ((codigo: string) => void) | null = null;
   /**
@@ -21,6 +23,7 @@ class Avisos {
    * Se ela não disser nada, sai um recado com o nome do passo.
    */
   oferece(texto: string, faz: () => void): void {
+    if (this.#dito) return;
     clearTimeout(this.#falta);
     const a = this.atual;
     if (a && !this.saindo && Date.now() - this.#em < 2000) {
@@ -35,6 +38,7 @@ class Avisos {
     this.#falta = setTimeout(() => this.#n === n && this.mostra(texto, faz), 700);
   }
   mostra(texto: string, desfazer?: () => void, nome = 'Desfazer', tom: Aviso['tom'] = 'normal'): void {
+    if (this.#dito && tom === 'normal') return void this.#dito.push(texto);
     if (!desfazer && tom === 'normal' && this.#oferta && this.#oferta.ate > Date.now()) desfazer = this.#oferta.faz;
     this.#oferta = null;
     this.#em = Date.now();
@@ -46,6 +50,15 @@ class Avisos {
     const codigo = !faz && this.aoPedirAjuda ? /Código ([0-9A-F]{4}-[0-9A-F]{4})/.exec(texto)?.[1] : undefined;
     if (codigo) [faz, nome] = [() => this.aoPedirAjuda?.(codigo), 'Pedir ajuda'];
     this.mostra(texto, faz, nome, 'ruim');
+  }
+  /** Faz sem recado no pé da tela e devolve o que ele diria. O que deu errado continua aparecendo. */
+  async quieto<T>(faz: () => Promise<T>): Promise<{ r: T; dito: string }> {
+    const meu = (this.#dito = [] as string[]);
+    try {
+      return { r: await faz(), dito: meu.join(' ') };
+    } finally {
+      if (this.#dito === meu) this.#dito = null;
+    }
   }
   segura(): void {
     clearTimeout(this.#t);

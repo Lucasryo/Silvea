@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { hora } from '../nucleo/tempo';
 import * as quem from './contextos';
-import { entende, simples, type ParaQuem, type Passo } from './entende';
+import { entende, foraDaqui, simples, type ParaQuem, type Passo } from './entende';
 import { arruma, distancia, plano, Riscada } from './frase';
 import { quandoDito, type Dito } from './quando';
 
@@ -461,6 +461,22 @@ describe('peças', () => {
     expect(simples(entende('marcar Nair', quem.recepcao).passos)).toBe(true);
     expect(simples(entende('marcar Nair amanhã às 10', quem.recepcao).passos)).toBe(false);
     expect(simples(entende('atestado para a Nair', quem.medica).passos)).toBe(false);
+  });
+  it('serviço não vira nome de gente', () => {
+    const c = { ...quem.recepcao, tipos: [{ id: 't1', nome: 'Avaliação' }, { id: 't2', nome: 'Cuidado da pele' }] };
+    const [a] = entende('marca limpeza de pele sexta que vem 10h', c).passos;
+    expect(a?.quem).toBeUndefined();
+    expect(a?.tipo).toEqual({ v: 't2', trecho: 'limpeza de pele', palpite: true });
+    const [b] = entende('marca banho do Thor amanhã às 10', c).passos;
+    expect([b?.quem?.v, b?.tipo, b?.sobrou]).toEqual(['Thor', undefined, 'banho']);
+    const [d] = entende('marca a Nair amanhã às 10', c).passos;
+    expect([d?.quem?.v, d?.sobrou]).toEqual(['Nair', undefined]);
+  });
+  it('pedido que não é desta pessoa é reconhecido, para a tela dizer', () => {
+    const c = { ...quem.recepcao, receita: false, exame: false };
+    expect(foraDaqui('receita de sertralina para a Nair', c)).toBe('receita');
+    expect(foraDaqui('marca a Nair amanhã às 10', c)).toBeNull();
+    expect(foraDaqui('bom dia para você', c)).toBeNull();
   });
   it('frase enorme ou vazia não trava', () => {
     expect(entende('', quem.dona).passos).toEqual([]);

@@ -11,7 +11,7 @@ import { espera, NOME } from './grade';
 import { vagas } from './vagas.svelte';
 
 export interface Lugar { inicio: string; profissional_id: Id; sala_id: Id | null; encaixe?: boolean; acima_do_teto?: boolean }
-export interface Marcacao { paciente: { id: Id; nome: string }; profissional_id: Id; sala_id: Id | null; tipo_id: Id; inicio: string; duracao_min: number; encaixe: boolean; nota: string | null; espera_id: Id | null; equipamento_id?: Id | null; confirmado?: boolean; por_video?: boolean; acima_do_teto?: boolean }
+export interface Marcacao { /** Quem pede já sabe o id, para depois achar o horário. */ id?: Id; paciente: { id: Id; nome: string }; profissional_id: Id; sala_id: Id | null; tipo_id: Id; inicio: string; duracao_min: number; encaixe: boolean; nota: string | null; espera_id: Id | null; equipamento_id?: Id | null; confirmado?: boolean; por_video?: boolean; acima_do_teto?: boolean }
 
 /** Quando quem espera pode vir. */
 export type Quando = Pick<Espera, 'preferencia' | 'dias' | 'periodos' | 'aviso_min'>;
@@ -239,8 +239,7 @@ class Agenda {
   }
 
   async marca(m: Marcacao): Promise<ErroApi | null> {
-    const id = uuid7();
-    const { paciente, ...resto } = m;
+    const { paciente, id = uuid7(), ...resto } = m;
     const vez: Compromisso = {
       id, paciente, profissional_id: m.profissional_id, sala_id: m.sala_id, tipo_id: m.tipo_id, inicio: m.inicio, fim: new Date(Date.parse(m.inicio) + m.duracao_min * 60_000).toISOString(),
       situacao: m.confirmado ? 'confirmado' : 'marcado', encaixe: m.encaixe, nota: m.nota, chegou_em: null, comecou_em: null, terminou_em: null, versao: 0,

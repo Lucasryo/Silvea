@@ -119,6 +119,20 @@ Devolve horário que ficaria vazio e tira da recepção a lista diária de quem 
 
 Importar pacientes, agenda e procedimentos de planilha, com prévia, duplicados à vista e **desfazer a importação inteira**. Levar tudo embora quando quiser, em arquivo aberto.
 
+## Assistente
+Um lugar no alto do menu para pedir do jeito que se fala: "marca o Lucas dia 18/10, consulta com cardiologista, e emite o comprovante". A Silvea acha a pessoa, quem faz cardiologia e a vaga, marca e abre o comprovante. Módulo `assistente`, ligado, e a clínica pode desligar. Vale para toda profissão e todo cargo, com o que cada um já podia fazer.
+
+- **A gota está em toda tela.** Fica no canto e, num toque, voa para o centro e vira a caixa de pedir. De dentro de uma ficha, já chega falando daquela pessoa. A tela vazia tem só a gota, a caixa e quatro ideias do que a pessoa pode pedir naquele dia.
+- **Não é bate-papo.** A frase fica com as palavras que ela entendeu sublinhadas. Embaixo o pedido é lido de volta como frase, "Marcar Consulta para Lucas com Dra. Marina, quarta às 10:00", e cada parte se troca num toque. Depois de feito fica o canhoto com foto: dia, hora, quem, com Comprovante, Avisar e Desfazer. O canhoto é vivo: se a agenda muda, ele muda.
+- **O que ela faz na hora:** marcar, mudar de horário e lembrete, e só quando a pessoa, o dia e a hora foram ditos, a vaga existe e nada ficou em dúvida. Quem prefere liga "Conferir tudo antes", em Conversas.
+- **O que sempre espera o toque:** desmarcar, mensagem, papel que se assina, dinheiro e estoque. O papel e o dinheiro abrem na tela deles, preenchidos.
+- **Ela pergunta o que falta.** Não achou o Lucas: cadastra ali mesmo e segue. Dois cardiologistas: qual? "18/10" já passou neste ano: é no ano que vem?
+- **A conversa continua.** "Muda para as 16h", "com o Davi", "desfaz", "cadê o comprovante", "e amanhã?".
+- **Um pedido, muita gente.** "Manda a confirmação para todo mundo de amanhã" mostra a lista, tira quem não deve receber e deixa as mensagens prontas em A mandar. Nada sai sozinho.
+- **Perguntas.** Quanto entrou, quem falta confirmar, quem deve, próximo horário livre: a resposta vem com a lista e o caminho.
+- **As conversas ficam guardadas** por 90 dias paradas, e só quem escreveu lê.
+- **Com IA (módulo `ia_conversa`, desligado).** Hoje quem lê são regras, no próprio aparelho, sem mandar nada para fora. Quando houver contrato, a IA lê só a frase que as regras não entenderam. Nome de gente vira marca antes de sair, mas um nome que também é palavra comum pode passar: conferir isso na prova. Ela não executa nada, e o cartão diz que foi ela que leu. Falta: contrato com o fornecedor e prova com ele de verdade.
+
 ## Faz para mim
 A pessoa escreve ou fala no Ctrl K o que quer, do jeito dela: "atestado de 2 dias pra ela e pede hemograma". Módulo `faz_para_mim`, ligado, e a clínica pode desligar.
 - **O que entende:** receita, repetir a última, atestado, comparecimento, exame, encaminhamento, marcar, mudar, desmarcar, retorno, fechar a agenda, receber, despesa, recado, tarefa, aviso de atraso, mensagem, baixa no estoque, ficha e agenda no papel. Por regras, no aparelho: a frase não sai da clínica. Só oferece o que a profissão e o cargo fazem, e o servidor recusa do mesmo jeito.
@@ -211,7 +225,7 @@ O cliente mandou 18 vídeos e 60 imagens do Salte. Os arquivos ficam fora do rep
 - **Vários de uma vez.** Marcar linhas abre uma barra com as ações e o desfazer do conjunto.
 - **Primeiro dia guiado.** Tela vazia que ensina, com dado de exemplo marcado como exemplo e fácil de tirar.
 
-O que não levamos: chat como tela principal, robôs com rosto, azul com brilho colorido, e a promessa de "piloto automático". Na clínica quem decide é a pessoa.
+O que não levamos: robôs com rosto, azul com brilho colorido, e a promessa de "piloto automático". Na clínica quem decide é a pessoa.
 
 **Vídeo.** Os deles vão de 35 a 70 segundos: problema em uma frase, a marca, três ou quatro cenas de tela real bem de perto, uma ação da IA aprovada por uma pessoa, a troca de sistema sem dor e o endereço. O nosso tem 50 segundos: o que hoje é uma clínica, um objeto por vez (a hora, o telefone, o carimbo, o café frio), tudo cabe numa gota, a gota abre no dia de quem atende, a pessoa fala e a Silvea escreve, ela sugere e a pessoa decide, o corpo e os dentes em 3D, o papel, as áreas, e o erro que se desfaz. Refaz-se em `ferramentas/filme`: `telas.js` captura o sistema, `cena3d.py` faz o 3D, `voz.py` a narração (ElevenLabs), `som.py` a trilha e `grava.js` junta (com `CORTE=em-pe` sai em pé).
 

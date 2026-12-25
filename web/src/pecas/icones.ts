@@ -8,6 +8,7 @@ export const ICONES = {
   certo: 'M6 12.5l4 4 8-9',
   baixo: 'M7 10l5 5 5-5',
   cima: 'M7 14l5-5 5 5',
+  sobe: 'M12 19V5M6 11l6-6 6 6',
   esq: 'M14 7l-5 5 5 5',
   dir: 'M10 7l5 5-5 5',
   alerta: 'M12 4L2.8 20h18.4zM12 10.5v4M12 17.3v.1',

@@ -109,7 +109,7 @@ fn parentes(a: &str, b: &str) -> bool {
     igual >= 3 && serve(&x) && serve(&y) && (verbo(&x) || verbo(&y))
 }
 
-fn valor(p: &str) -> Option<(u32, u8)> {
+pub fn valor(p: &str) -> Option<(u32, u8)> {
     // O segundo número é a ordem: unidade, dezena, centena, mil.
     Some(match p {
         "um" | "uma" => (1, 0),
@@ -154,7 +154,7 @@ fn valor(p: &str) -> Option<(u32, u8)> {
 }
 
 /// Os números de um texto, em algarismo ou por extenso: "quinhentos", "cento e vinte", "36,5" e "500".
-fn numeros(t: &str) -> Vec<String> {
+pub fn numeros(t: &str) -> Vec<String> {
     let mut v = vec![];
     // Algarismos, com vírgula de decimal. Zero à direita não muda o número.
     let t = limpa(t);

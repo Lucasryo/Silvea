@@ -175,6 +175,8 @@ pub const MODULOS: &[Modulo] = &[
     m("seguro", "acesso_emergencia", "Acesso de emergência", "Abre o prontuário na urgência, com motivo e aviso à direção.", Desligado, None),
     m("seguro", "busca_geral", "Busca de tudo", "Ctrl K acha paciente, tela ou ação.", Ligado, None),
     m("seguro", "faz_para_mim", "Faz para mim", "Escreva ou fale o pedido no Ctrl K. A tela certa abre preenchida, e quem confere e assina é você.", Ligado, Some("busca_geral")),
+    m("seguro", "assistente", "Assistente", "Escreva o que precisa. A Silvea faz, responde e entrega o comprovante.", Ligado, Some("faz_para_mim")),
+    m("seguro", "ia_conversa", "Assistente com IA", "Quando a frase é difícil, uma IA lê e a Silvea faz. Nome, telefone e documento não saem.", Desligado, Some("assistente")),
     m("seguro", "tela_discreta", "Tela discreta", "Um toque esconde os nomes quando alguém chega no balcão.", Desligado, None),
     m("seguro", "levar_dados", "Levar os dados", "A clínica baixa tudo o que é dela, quando quiser.", Ligado, None),
     m("seguro", "acesso_estranho", "Acesso fora do comum", "Prontuário aberto sem consulta vira pergunta, não acusação.", Teste, None),

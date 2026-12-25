@@ -1,3 +1,4 @@
+import { SvelteSet } from 'svelte/reactivity';
 import { ErroApi, le, pede, quandoFizer, recado } from '../nucleo/api';
 import { avisos } from '../nucleo/avisos.svelte';
 import { sessao } from '../nucleo/sessao.svelte';
@@ -17,6 +18,10 @@ class Passos {
   historia = $state.raw<{ de?: Origem | undefined } | null>(null);
   /** Muda a cada passo, para quem mostra uma lista de passos ler de novo. */
   vez = $state(0);
+  /** O último passo desta aba, para quem quer guardar o Desfazer junto do que fez. */
+  recente = $state.raw<PassoFeito | null>(null);
+  /** O que foi desfeito nesta aba. Refazer tira daqui. */
+  readonly desfeitos = new SvelteSet<string>();
   #calado = false;
 
   liga(): () => void {
@@ -28,6 +33,7 @@ class Passos {
   }
   #fez(p: PassoFeito): void {
     this.vez++;
+    if (!p.desfaz) this.recente = p;
     if (this.#calado || !p.pode) return;
     const volta = (): void => void this.volta(p.original ?? p.id, !!p.desfaz);
     // Na psicologia a folha assinada é prescrição de cuidado, nunca receita.
@@ -80,6 +86,8 @@ class Passos {
     } finally {
       this.#calado = false;
     }
+    if (refaz) this.desfeitos.delete(id);
+    else this.desfeitos.add(id);
     avisos.mostra(refaz ? `Feito de novo: ${p.titulo}` : `Desfeito: ${p.titulo}`, () => void this.volta(id, !refaz), refaz ? 'Desfazer' : 'Refazer');
   }
   /** Ctrl+Z: o último passo desta pessoa que ainda dá para voltar. Com Shift, o último que ela voltou. */

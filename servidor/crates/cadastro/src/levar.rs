@@ -212,6 +212,12 @@ pub const FICA: &[(&str, &str)] = &[
         "os arquivos dos pacientes: baixe cada um na ficha da pessoa. A lista deles está em anexos.csv",
     ),
     ("aparelhos_confiaveis", "segurança do acesso"),
+    // De propósito: só quem escreveu lê, nem a gerência. No arquivo, ela leria a conversa de todo mundo.
+    (
+        "assistente_conversas",
+        "conversa de cada pessoa com o Assistente, que só ela lê e que se apaga sozinha: o que foi feito está em cada arquivo, e quem fez, em auditoria",
+    ),
+    ("assistente_falas", "conversa de cada pessoa com o Assistente, que só ela lê e que se apaga sozinha"),
     ("canais", "conversa interna da equipe"),
     ("chegada_passes", "segurança do acesso"),
     ("canal_pessoas", "conversa interna da equipe"),
@@ -356,9 +362,14 @@ const ESCONDE: &[&str] = &["clinica_id", "senha_hash", "pin_hash", "pin_erros", 
 
 /// O que é de saúde dentro de tabela que não é do prontuário. Quem não o lê leva a tabela sem isto.
 const COLUNA_DE_SAUDE: &[&str] = &["alergia_perguntada_em", "alergia_perguntada_por"];
-/// O mesmo para linhas: o aviso de alergia traz a substância que a pessoa contou na pré-consulta.
+/// O mesmo para linhas: o aviso de alergia traz a substância que a pessoa contou na pré-consulta, e o que a IA leu para o
+/// Assistente é da conversa de quem escreveu, que ninguém mais abre.
 fn linhas_que_vao(tabela: &str, ve: bool) -> &'static str {
-    if tabela == "avisos_paciente" && !ve { "x.tipo <> 'alergia'" } else { "true" }
+    match tabela {
+        "avisos_paciente" if !ve => "x.tipo <> 'alergia'",
+        "ia_pedidos" => "x.assunto <> 'conversa'",
+        _ => "true",
+    }
 }
 fn escondidas(ve: bool) -> Vec<&'static str> {
     if ve { ESCONDE.to_vec() } else { [ESCONDE, COLUNA_DE_SAUDE].concat() }

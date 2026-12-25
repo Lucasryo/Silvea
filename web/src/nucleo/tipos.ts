@@ -84,6 +84,8 @@ export interface Profissional {
   usuario_id: Id | null;
   tipos: { id: Id; duracao_min: number }[];
   expediente: { dia: number; de_min: number; ate_min: number }[];
+  /** Como estão na ficha de quem atende: "Cardiologia". Servidor antigo não diz. */
+  especialidades?: string[];
 }
 export interface Sala { id: Id; nome: string }
 export interface TipoAtendimento { id: Id; nome: string; duracao_min: number; cor: string | null; por_video?: boolean }

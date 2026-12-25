@@ -47,7 +47,7 @@ pub fn mascara(t: &str, nomes: &[String]) -> String {
             o.push('\n');
         }
         let semmail: Vec<&str> = linha.split(' ').map(|p| if p.contains('@') { EMAIL } else { p }).collect();
-        palavras(&numeros(&semmail.join(" ")), nomes, &mut o);
+        palavras(&troca_numeros(&semmail.join(" "), |_| NUMERO.into()), nomes, &mut o);
     }
     o
 }
@@ -80,7 +80,7 @@ fn palavras(t: &str, nomes: &[String], o: &mut String) {
 }
 
 /// CPF, telefone, cartão do convênio: oito algarismos ou mais, mesmo separados por ponto, traço ou parêntese.
-fn numeros(t: &str) -> String {
+pub fn troca_numeros(t: &str, mut por: impl FnMut(&str) -> String) -> String {
     let c: Vec<char> = t.chars().collect();
     let mut o = String::with_capacity(t.len());
     let mut i = 0;
@@ -98,7 +98,7 @@ fn numeros(t: &str) -> String {
             let trecho: String = c[i..fim].iter().collect();
             let comprido = trecho.split(|x: char| !x.is_ascii_digit()).any(|g| g.len() >= 4);
             if quantos >= 8 && (comprido || !trecho.contains(' ')) {
-                o.push_str(NUMERO);
+                o.push_str(&por(&trecho));
                 i = fim;
                 continue;
             }

@@ -210,6 +210,8 @@ pub async fn mais_perto(tx: &mut Tx, fuso: &str, q: Perto, quantos: usize) -> Re
         dias: 11,
         duracao_min: q.duracao_min,
         online: false,
+        minuto: None,
+        menos: None,
         maximo: 500,
     };
     let mut v = procura(tx, fuso, p, agora).await?;

@@ -118,6 +118,15 @@
       bottom: 204px;
     }
   }
+  /* No Assistente, a caixa mora no pé: o recado fica acima dela. */
+  :global(body:has(.assistente:not(.vazia))) .recado:not(:global(.alto)) {
+    bottom: calc(124px + var(--menu));
+  }
+  @media (max-width: 900px) {
+    :global(body:has(.assistente:not(.vazia))) .recado:not(:global(.alto)) {
+      bottom: calc(186px + env(safe-area-inset-bottom));
+    }
+  }
   .recado:global(.alto) {
     inset: 12px 0 auto;
   }

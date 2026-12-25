@@ -139,6 +139,38 @@ async fn a_clinica_leva_o_que_e_dela(dono: PgPool) {
     }
 }
 
+/// Só quem escreveu lê a conversa com o Assistente. O arquivo é da gerência, então ela não vai, nem o que a IA leu.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_conversa_de_cada_um_fica(dono: PgPool) {
+    let b = banca(dono).await;
+    let c = &b.casas[0];
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "insert into assistente_conversas (clinica_id, id, usuario_id, titulo) values ('{0}', '{0}', '{1}', 'Titulo guardado'); \
+         insert into assistente_falas (clinica_id, conversa_id, id, n, quem, conteudo) \
+           values ('{0}', '{0}', '{0}', 1, 'pessoa', '{{\"texto\":\"Fala guardada\"}}'); \
+         insert into ia_pedidos (clinica_id, id, usuario_id, assunto, saiu, situacao, resultado) values \
+           ('{0}', gen_random_uuid(), '{1}', 'conversa', '[]', 'pronto', '{{\"fala\":\"Lido guardado\"}}'), \
+           ('{0}', gen_random_uuid(), '{1}', 'numeros', '[]', 'pronto', '{{\"porque\":\"Conta que vai\"}}')",
+        c.id, c.pessoas[&R].id
+    )))
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    // Mesmo com o acesso ao prontuário, que é o que abre os pedidos à IA.
+    sqlx::query("update usuarios set permissoes_mais = 1 << 6 where id = $1")
+        .bind(c.pessoas[&G].id)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    let z = zip(&b, 0).await;
+    let tudo: String = z.values().cloned().collect();
+    assert!(!tudo.contains("guardad"), "a conversa saiu");
+    assert!(
+        tudo.contains("Conta que vai") && z["ia_pedidos.csv"].lines().count() == 2,
+        "o resto da conta de uso vai"
+    );
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn a_pessoa_leva_a_ficha_dela(dono: PgPool) {
     let b = banca(dono).await;

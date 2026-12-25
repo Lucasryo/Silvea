@@ -1,4 +1,4 @@
-import { alta, diaCurto, diaDaSemana, diaFalado, hora, MESES, SEMANA, segunda, somaDias } from '../nucleo/tempo';
+import { alta, diaCheio, diaCurto, diaDaSemana, diaFalado, hora, MESES, SEMANA, segunda, somaDias } from '../nucleo/tempo';
 import { semAcento } from '../nucleo/texto';
 import type { Dia } from '../nucleo/tipos';
 import type { Riscada } from './frase';
@@ -150,7 +150,11 @@ function proximo(nome: string, hoje: Dia): Dia {
   return somaDias(hoje, (w - diaDaSemana(hoje) + 7) % 7 || 7);
 }
 /** `Sexta, 25/12`: o nome e a data juntos, para a pessoa conferir sem fazer conta. */
+/** Em outro ano e a mais de três meses: a data sem o ano deixa dúvida. */
+export const longe = (d: Dia, hoje: Dia): boolean => d.slice(0, 4) !== hoje.slice(0, 4) && Math.abs(Date.parse(d) - Date.parse(hoje)) > 92 * 86_400_000;
 export function diaClaro(d: Dia, hoje: Dia): string {
   const f = diaFalado(d, hoje);
-  return /^(hoje|amanhã|ontem)$/.test(f) ? `${alta(f)}, ${diaCurto(d)}` : `${alta(SEMANA[diaDaSemana(d)]!)}, ${diaCurto(d)}`;
+  // Longe o bastante para o ano fazer falta: "18/10" dito em dezembro é do ano que vem.
+  const q = longe(d, hoje) ? diaCheio(d) : diaCurto(d);
+  return /^(hoje|amanhã|ontem)$/.test(f) ? `${alta(f)}, ${q}` : `${alta(SEMANA[diaDaSemana(d)]!)}, ${q}`;
 }

@@ -532,7 +532,7 @@ values (clinica_atual(), 'Lumiar Clínica Integrada Ltda.', '1234567', '(11) 900
         'Jardim Exemplo', 'São Paulo', 'SP', '3550308', 'Marina Falcão', 'CRM 123456 SP')
 on conflict do nothing;
 insert into profissionais_ficha (clinica_id, profissional_id, conselho, numero, uf, especialidades, cpf, telefone, endereco) values
-  (clinica_atual(), md5('lumiar/prof/marina')::uuid, 'CRM', '123456', 'SP', '[{"nome": "Clínica médica", "rqe": "11111"}]', '12345678909', '(11) 90000-0101', 'Rua das Acácias Azuis, 120, São Paulo SP'),
+  (clinica_atual(), md5('lumiar/prof/marina')::uuid, 'CRM', '123456', 'SP', '[{"nome": "Clínica médica", "rqe": "11111"}, {"nome": "Cardiologia", "rqe": "11112"}]', '12345678909', '(11) 90000-0101', 'Rua das Acácias Azuis, 120, São Paulo SP'),
   (clinica_atual(), md5('lumiar/prof/davi')::uuid, 'CRM', '654321', 'SP', '[{"nome": "Ortopedia e traumatologia", "rqe": "22222"}]', '98765432100', '(11) 90000-0102', 'Rua das Acácias Azuis, 120, São Paulo SP'),
   (clinica_atual(), md5('lumiar/prof/paula')::uuid, 'COREN', '112233', 'SP', '[]', '11122233396', '(11) 90000-0103', 'Rua das Acácias Azuis, 120, São Paulo SP')
 on conflict do nothing;

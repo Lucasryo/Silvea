@@ -103,13 +103,18 @@
   const noMenu = $derived(telas.filter((t) => t.dentro === undefined));
   const aqui = (t: Tela): 'page' | undefined => (t === atual || (atual?.dentro && atual.dentro === t.raiz) ? 'page' : undefined);
   const lugares = $derived(lugaresDe(noMenu));
+  /** A conversa tem lugar próprio, acima do menu: não disputa vaga com as telas. */
+  const assistente = $derived(telas.find((t) => t.raiz === 'assistente'));
+  /** Onde o canto de baixo já tem botão próprio, ou a tela pede a página inteira, a gota fica só no menu. */
+  const SEM_GOTA = ['assistente', 'atendimento', 'interno', 'receita', 'prescricao', 'comecar', 'importar', 'arcada'];
+  const comGota = $derived(Boolean(assistente && atual && !SEM_GOTA.includes(atual.raiz)));
   /** O lugar da tela aberta, quando ele tem mais de uma: o nome no alto vira a porta para as irmãs. */
   const lugar = $derived(lugares.find((l) => l.telas.length > 1 && atual && l.telas.includes(atual)));
   const mae = $derived(atual?.dentro ? telas.find((t) => t.raiz === atual.dentro) : undefined);
   const naBarra = $derived((noMenu.length > 4 ? lugares.slice(0, 3) : lugares).map((l) => l.telas[0]!));
   /** O que não coube na barra, com o nome do lugar em cima. */
-  const resto = $derived(noMenu.filter((t) => !naBarra.includes(t)));
-  const noMais = $derived(lugares.map((l) => ({ ...l, telas: l.telas.filter((t) => !naBarra.includes(t)) })).filter((l) => l.telas.length));
+  const resto = $derived([...(assistente ? [assistente] : []), ...noMenu.filter((t) => !naBarra.includes(t))]);
+  const noMais = $derived([...(assistente ? [{ id: 'assistente', nome: assistente.nome, telas: [assistente], partes: [], longe: false }] : []), ...lugares.map((l) => ({ ...l, telas: l.telas.filter((t) => !naBarra.includes(t)) })).filter((l) => l.telas.length)]);
   // No aplicativo do Android, o dia de quem atende é desenhado por ele, com esta mesma barra.
   $effect(() => {
     if (!noAndroid) return;
@@ -166,7 +171,7 @@
 <svelte:window onkeydown={tecla} />
 <a class="pula" href="#tela">Pular para a tela</a>
 <div class="moldura">
-  <Lateral {lugares} {atual} {eu} {clinica} {acoes} {conta} onperfil={(e) => abre('perfil', e)} />
+  <Lateral {lugares} {assistente} {atual} {eu} {clinica} {acoes} {conta} onperfil={(e) => abre('perfil', e)} />
 
   <header class="cabeca sem-papel">
     <p class="onde">{#if mae}<a class="dedo" href="/{mae.raiz}" {@attach liga}>{mae.nome}</a><Icone nome="dir" />{/if}{#if lugar && atual}<button class="irmas" aria-haspopup="dialog" aria-label="{atual.nome}, ver as outras de {lugar.nome}" onclick={(e) => abre('lugar', e)}><b>{atual.nome}</b><Icone nome="baixo" /></button>{:else}<b>{atual?.nome ?? ''}</b>{/if}</p>
@@ -178,7 +183,7 @@
     {#if acoes.length && !busca}<button class="bt criar" onclick={(e) => abre('criar', e)}>Criar</button>{/if}
   </header>
 
-  <main id="tela" tabindex="-1" {@attach seguraFoco}>
+  <main id="tela" class={{ folga: comGota, grade: raiz === 'agenda' }} tabindex="-1" {@attach seguraFoco}>
     {#each comunicados.itens as c (c.id)}<p class="recado sem-papel surge" role="status"><b>Silvea</b><span class="cresce">{c.texto}</span><button class="bt solto" onclick={() => comunicados.vi(c.id)}>Entendi</button></p>{/each}
     {#if app.nova}<p class="recado sem-papel surge" role="status"><span class="cresce">Há uma versão nova da Silvea. Atualize quando terminar o que está fazendo.</span><button class="bt solto" onclick={() => location.reload()}>Atualizar</button></p>
     {:else if app.convida}<p class="recado sem-papel surge"><span class="cresce">Deixe a Silvea na tela inicial do celular, com ícone e tela cheia.</span><button class="bt solto" onclick={(e) => abre('instalar', e)}>Ver como</button><button class="bt solto so" aria-label="Agora não" onclick={() => app.dispensa()}><Icone nome="x" /></button></p>{/if}
@@ -206,6 +211,7 @@
 {#if Camada}<Camada />{/if}
 {#if Faz}<Faz oncontinua={() => abre('busca')} />{/if}
 {#if Encostados}<Encostados />{/if}
+{#if comGota}{#await import('./assistente/Flutua.svelte') then { default: Flutua }}<Flutua />{/await}{/if}
 {#if pop?.q === 'busca'}
   {#await import('./menu/Busca.svelte') then { default: Busca }}<Busca {telas} tela={atual?.raiz ?? ''} acoes={daBusca} de={pop.de} onfecha={() => pop?.q === 'busca' && (pop = null)} />{/await}
 {:else if pop?.q === 'mais'}
@@ -471,6 +477,15 @@
   main {
     min-width: 0;
     outline: none;
+  }
+  /* No fim da página, o último botão sobe acima da gota do canto. */
+  .folga {
+    padding-bottom: 62px;
+  }
+  @media (min-width: 901px) {
+    .folga.grade {
+      padding-bottom: 0;
+    }
   }
   .barra {
     display: none;

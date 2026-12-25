@@ -1,10 +1,18 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import { noAndroid } from '../nucleo/noapp';
   import { voz } from '../atendimento/voz.svelte';
 
   /** Falar o pedido. Um toque liga e desliga; segurar o botão ou Alt V ouve enquanto está apertado. */
-  const { ondito, onvindo }: { ondito: (t: string) => void; onvindo: (t: string) => void } = $props();
+  const { ondito, onvindo, onfim }: { ondito: (t: string) => void; onvindo: (t: string) => void; /** Parou de ouvir. */ onfim?: () => void } = $props();
+  let ouvia = false;
+  $effect(() => {
+    if (voz.estado === 'ouvindo') ouvia = true;
+    else if (ouvia && voz.estado === 'parado') {
+      ouvia = false;
+      untrack(() => onfim?.());
+    }
+  });
   let desde = 0;
   export function aperta(): void {
     desde = Date.now();

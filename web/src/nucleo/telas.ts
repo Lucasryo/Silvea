@@ -18,6 +18,7 @@ export interface Tela {
 const configura = (): boolean => sessao.pode('ConfigurarModulos');
 export const TELAS: Tela[] = [
   { raiz: 'hoje', nome: 'Hoje', diz: 'O que espera por você agora, com o porquê.', pode: () => sessao.pode('VerAgenda'), carrega: () => import('../telas/Hoje.svelte') },
+  { raiz: 'assistente', nome: 'Assistente', dentro: '', diz: 'Peça do seu jeito: a Silvea faz, responde e entrega o comprovante.', pode: () => sessao.tem('assistente'), carrega: () => import('../telas/Assistente.svelte') },
   { raiz: 'agenda', nome: 'Agenda', secao: 'Clínica', pode: () => sessao.pode('VerAgenda'), carrega: () => import('../telas/Agenda.svelte') },
   { raiz: 'atendimento', nome: 'Atendimento', secao: 'Clínica', pode: () => sessao.pode('VerProntuario'), carrega: () => import('../telas/Atendimento.svelte') },
   { raiz: 'pacientes', get nome() { return pal.Uns; }, secao: 'Clínica', get diz() { return pal.bicho ? 'Ficha, tutor, história e documentos.' : 'Ficha, história, documentos e o que cada pessoa autorizou.'; }, pode: () => sessao.pode('VerFichaPaciente'), carrega: () => import('../telas/Pacientes.svelte') },

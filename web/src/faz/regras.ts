@@ -17,13 +17,14 @@ import { alta, anos, diaCheio, diaCurto, diaDaSemana, hora, idade, instante, par
 import { plural, primeiro, semAcento } from '../nucleo/texto';
 import type { Cargo, Compromisso, Dia, Documento, Id, Lista, Medicamento, ModeloDocumento, PacienteCurto, Receita } from '../nucleo/tipos';
 import { pal } from '../areas/palavras.svelte';
-import { contas, type Balcao } from '../pix/chave';
+import type { Balcao } from '../pix/chave';
 import { comoTomar, itemDe } from '../receita/leitura';
 import { Caso, daFrase, type Campo, type Hora, type Opcao, type Periodo, type Regra, type Remedio } from './caso.svelte';
 import type { Faz, ParaQuem, Passo } from './entende';
 import { pedindo } from './estado.svelte';
 import type { Mundo } from './mundo';
-import { diaClaro } from './quando';
+import { daCasa, faz as fazArea } from './especialidade';
+import { diaClaro, longe } from './quando';
 import { noCatalogo } from './remedio';
 
 type Quem = { id: Id; nome: string };
@@ -68,7 +69,7 @@ async function quem(c: Caso, precisa = true): Promise<void> {
   };
   const opcoes = achou.map((x) => ({ v: x.id, t: nomeDe(x), sub: [vem(x), x.nascimento && `nasceu em ${diaCheio(x.nascimento)}`].filter(Boolean).join(', ') })).sort((a, b) => Number(b.sub.startsWith('hoje')) - Number(a.sub.startsWith('hoje')));
   if (opcoes.length) c.poe(vazio('quem', pal.Um, 'paciente', `Qual ${primeiro(alta(por))}?`, { trecho: dito.trecho, opcoes, precisa: true }));
-  else if (precisa) c.poe(vazio('quem', pal.Um, 'paciente', `Não achei ${alta(dito.v)}. Quem é?`, { trecho: dito.trecho }));
+  else if (precisa) c.poe(vazio('quem', pal.Um, 'paciente', `Não achei ${alta(dito.v)}. Quem é?`, { trecho: dito.trecho, novo: alta(dito.v) }));
 }
 const pessoa = (c: Caso): Quem | null => c.v<Quem>('quem');
 const nomeQuem = (c: Caso): string => primeiro(pessoa(c)?.nome ?? '');
@@ -86,6 +87,9 @@ async function marcado(c: Caso, so: (x: Compromisso) => boolean, dia?: Dia, hr?:
   const q = pessoa(c);
   c.nao = '';
   if (!q) return c.tira('horario');
+  const este = c.m.horario;
+  if (este && este.paciente.id === q.id && so(este))
+    return c.poe({ k: 'horario', nome: 'Horário de agora', jeito: 'escolha', precisa: true, v: este.id, t: `${dizQuando(horaDe(este))}, ${agenda.prof(este.profissional_id)?.curto ?? ''}`, de: 'desta conversa', trecho: dito });
   const dela = (await pelaFrente()).filter((x) => x.paciente.id === q.id && so(x) && (!dia || horaDe(x).dia === dia));
   const naHora = dela.filter((x) => horaDe(x).min === hr);
   const v = (naHora.length ? naHora : dela).sort((a, b) => a.inicio.localeCompare(b.inicio));
@@ -97,11 +101,12 @@ async function marcado(c: Caso, so: (x: Compromisso) => boolean, dia?: Dia, hr?:
   } else if (v.length === 1) c.poe({ ...base, v: v[0]!.id, t: diz(v[0]!), de: 'da agenda', trecho: dito });
   else c.poe(vazio('horario', 'Horário de agora', 'escolha', 'Qual dos horários?', { opcoes: v.slice(0, 6).map((x) => ({ v: x.id, t: diz(x), sub: agenda.nomeTipo(x.tipo_id) })) }));
 }
-const doHorario = async (c: Caso): Promise<Compromisso | undefined> => (await pelaFrente()).find((x) => x.id === c.v<Id>('horario'));
+const doHorario = async (c: Caso): Promise<Compromisso | undefined> => (c.m.horario && c.m.horario.id === c.v<Id>('horario') ? c.m.horario : (await pelaFrente()).find((x) => x.id === c.v<Id>('horario')));
 
 interface VagaLivre { profissional_id: Id; inicio: string }
-const vagas = (prof: Id, tipo: Id, de: Dia, n: number): Promise<Hora[]> =>
-  le<{ itens: VagaLivre[] }>(`/agenda/vagas?profissional_id=${prof}&tipo_id=${tipo}&de=${de}&dias=${n}`).then((r) => r.itens.map(horaDe), () => []);
+/** Com `min`, só os dias em que aquela hora cabe: as vagas em fila pulam de consulta em consulta, e às 10h pode caber sem estar nelas. */
+const vagas = (prof: Id, tipo: Id, de: Dia, n: number, min?: number, menos?: Id | null): Promise<Hora[]> =>
+  le<{ itens: VagaLivre[] }>(`/agenda/vagas?profissional_id=${prof}&tipo_id=${tipo}&de=${de}&dias=${n}${min === undefined ? '' : `&minuto=${min}`}${menos ? `&menos=${menos}` : ''}`).then((r) => r.itens.map(horaDe), () => []);
 /** Do mesmo dia que já está na gota, basta a hora. */
 const opcoesDe = (l: Hora[], dia: Dia): Opcao[] => l.slice(0, 6).map((h) => ({ v: `${h.dia}T${h.min}`, t: l.slice(0, 6).every((x) => x.dia === dia) ? hora(h.min) : dizQuando(h) }));
 /** O dia e a hora: os da frase, se estão livres; senão, a primeira vaga que combina com o que foi dito. */
@@ -110,32 +115,35 @@ async function quando(c: Caso, prof: Id | null, tipo: Id | null): Promise<void> 
   const base = { k: 'quando', nome: 'Quando', jeito: 'quando' as const, precisa: true };
   const trecho = [p.dia?.trecho, p.turno?.trecho, p.hora?.trecho].filter(Boolean).join(' ') || undefined;
   const palpite = p.dia?.palpite || p.hora?.palpite;
+  // "18/10" dito em dezembro: este ano já passou. A pessoa confirma o ano antes de marcar tão longe.
+  const outroAno = p.dia && longe(p.dia.v, m.hoje) && !/\d{4}|\/\d+\/\d|ano que vem/.test(p.dia.trecho) ? `Este ano já passou. É em ${p.dia.v.slice(0, 4)}?` : undefined;
   if (!prof || !tipo) {
-    if (p.dia && p.hora) c.poe({ ...base, v: { dia: p.dia.v, min: p.hora.v }, t: dizQuando({ dia: p.dia.v, min: p.hora.v }), de: 'da sua frase', trecho });
+    if (p.dia && p.hora) c.poe({ ...base, v: { dia: p.dia.v, min: p.hora.v }, t: dizQuando({ dia: p.dia.v, min: p.hora.v }), de: 'da sua frase', trecho, confere: outroAno });
     else c.poe(vazio('quando', 'Quando', 'quando', p.dia || p.turno ? 'A vaga depende de quem atende' : 'Que dia e que hora?', { trecho }));
     return;
   }
   const de = p.dia?.v ?? m.hoje;
   const cabe = (h: Hora): boolean => (!p.turno || (h.min >= p.turno.v.de && h.min < p.turno.v.ate)) && (!p.hora || h.min === p.hora.v);
-  const doDia = await vagas(prof, tipo, de, p.dia && !p.perto && !p.ate ? 1 : p.ate ? Math.min(42, Math.max(1, Math.round((Date.parse(p.ate.v) - Date.parse(de)) / 86_400_000) + 1)) : 14);
+  // Remarcar para dali a pouco: o próprio horário não atrapalha.
+  const seu = c.v<Id>('horario');
+  const doDia = await vagas(prof, tipo, de, p.dia && !p.perto && !p.ate ? 1 : p.ate ? Math.min(42, Math.max(1, Math.round((Date.parse(p.ate.v) - Date.parse(de)) / 86_400_000) + 1)) : 14, p.dia && !p.perto && !p.ate ? undefined : p.hora?.v, seu);
   if (p.dia && p.hora && !p.perto && !p.ate) {
     const v = { dia: p.dia.v, min: p.hora.v };
-    const livre = doDia.some(cabe) || Boolean(p.encaixe);
+    const livre = Boolean(p.encaixe) || doDia.some(cabe) || (await vagas(prof, tipo, v.dia, 1, v.min, seu)).length > 0;
     const perto = livre ? [] : doDia.length ? [...doDia].sort((a, b) => Math.abs(a.min - v.min) - Math.abs(b.min - v.min)).slice(0, 4).sort((a, b) => a.min - b.min) : await vagas(prof, tipo, de, 14);
-    c.poe({ ...base, v, t: dizQuando(v), de: 'da sua frase', trecho, confere: !livre ? `${hora(v.min)} não está livre${perto.length ? '. Estas horas estão' : ''}.` : palpite ? `Entendi ${hora(v.min)}. Confira.` : undefined, opcoes: opcoesDe(perto, v.dia) });
+    c.poe({ ...base, v, t: dizQuando(v), de: 'da sua frase', trecho, confere: !livre ? `${hora(v.min)} não está livre${perto.length ? '. Estas horas estão' : ''}.` : outroAno ?? (palpite ? `Entendi ${hora(v.min)}. Confira.` : undefined), opcoes: opcoesDe(perto, v.dia) });
     return;
   }
   let l = doDia.filter(cabe), pulou = false;
   if (!l.length && (p.dia || p.turno || p.hora)) {
     pulou = true;
-    const mais = await vagas(prof, tipo, de, 28);
-    l = mais.filter(cabe);
-    if (!l.length) l = mais;
+    l = (await vagas(prof, tipo, de, 28, p.hora?.v, seu)).filter(cabe);
+    if (!l.length) l = await vagas(prof, tipo, de, 28, undefined, seu);
   }
   const v = l[0];
   if (!v) return c.poe(vazio('quando', 'Quando', 'quando', 'Não achei vaga nos próximos dias. Quando pode ser?', { trecho }));
   const dito = [p.dia && diaClaro(p.dia.v, m.hoje).split(',')[0]!.toLowerCase(), p.turno?.v.diz].filter(Boolean).join(' ');
-  c.poe({ ...base, v, t: dizQuando(v), de: pulou ? 'a vaga mais próxima' : dito ? `primeira vaga, ${dito}` : 'primeira vaga', trecho, confere: pulou ? `Sem vaga ${dito || 'nessa hora'}. Esta é a mais próxima.` : undefined, opcoes: opcoesDe(l, v.dia) });
+  c.poe({ ...base, v, t: dizQuando(v), de: pulou ? 'a vaga mais próxima' : dito ? `primeira vaga, ${dito}` : 'primeira vaga', trecho, confere: pulou ? `Sem vaga ${dito || 'nessa hora'}. Esta é a mais próxima.` : outroAno, opcoes: opcoesDe(l, v.dia) });
 }
 /** De quem é a agenda: de quem a frase disse, de quem fala, ou de quem atendeu a pessoa da última vez. */
 async function comQuem(c: Caso): Promise<void> {
@@ -143,6 +151,13 @@ async function comQuem(c: Caso): Promise<void> {
   const base = { k: 'prof', nome: 'Com quem', jeito: 'escolha' as const, precisa: true, opcoes: agenda.profissionais.map((x) => ({ v: x.id, t: x.nome })) };
   const poe = (id: Id, mais: Pick<Campo, 'de'> & Partial<Campo>): void => c.poe({ ...base, v: id, t: agenda.prof(id)?.nome ?? '', ...mais });
   if (p.prof && agenda.prof(p.prof.v)) return poe(p.prof.v, daFrase(p.prof));
+  const area = p.area;
+  if (area && !(agenda.profissionais.length === 1 && daCasa(area.v, sessao.areas))) {
+    const fazem = agenda.profissionais.map((x) => ({ x, e: fazArea(area.v, x.especialidades ?? []) })).filter((y) => y.e);
+    if (fazem.length === 1) return poe(fazem[0]!.x.id, { ...daFrase(area), v: fazem[0]!.x.id, de: `faz ${fazem[0]!.e}` });
+    if (fazem.length) return c.poe(vazio('prof', 'Com quem', 'escolha', `Qual ${area.v.toLowerCase()}?`, { trecho: area.trecho, opcoes: fazem.map(({ x, e }) => ({ v: x.id, t: x.nome, sub: e ?? '' })) }));
+    if (!daCasa(area.v, sessao.areas)) return c.poe(vazio('prof', 'Com quem', 'escolha', `Ninguém aqui está no cadastro como ${area.v.toLowerCase()}. Com quem?`, { trecho: area.trecho, opcoes: agenda.profissionais.map((x) => ({ v: x.id, t: x.nome, sub: x.especialidades?.join(', ') ?? '' })) }));
+  }
   if (agenda.profissionais.length === 1) return c.poe({ ...base, v: agenda.profissionais[0]!.id, t: agenda.profissionais[0]!.nome, de: 'só uma pessoa atende' });
   if (m.eu.profissional_id && agenda.prof(m.eu.profissional_id)) return poe(m.eu.profissional_id, { de: 'a sua agenda' });
   const q = pessoa(c);
@@ -172,8 +187,10 @@ const encaixa = (c: Caso, x: { codigo?: string; message: string }, faz: () => Pr
 async function marca(c: Caso, encaixe: boolean): Promise<boolean> {
   const q = pessoa(c)!, h = c.v<Hora>('quando')!, prof = c.v<Id>('prof')!, t = c.v<Id>('tipo')!;
   const fixa = agenda.prof(prof)?.sala_id ?? null;
-  const x = await agenda.marca({ paciente: q, profissional_id: prof, sala_id: agenda.salas.some((s) => s.id === fixa) ? fixa : null, tipo_id: t, inicio: instante(h.dia, h.min, sessao.fuso), duracao_min: agenda.duracaoDe(prof, t), encaixe, nota: null, espera_id: null });
+  const id = uuid7();
+  const x = await agenda.marca({ id, paciente: q, profissional_id: prof, sala_id: agenda.salas.some((s) => s.id === fixa) ? fixa : null, tipo_id: t, inicio: instante(h.dia, h.min, sessao.fuso), duracao_min: agenda.duracaoDe(prof, t), encaixe, nota: null, espera_id: null });
   guardada = null;
+  if (!x) c.horario = id;
   return x ? encaixa(c, x, () => marca(c, true)) : true;
 }
 const naAgenda = (c: Caso): Promise<void> => {
@@ -275,7 +292,7 @@ async function doBalcao(c: Caso): Promise<void> {
     c.poe({ k: 'horario', nome: 'Da visita', jeito: 'escolha', v: x.id, t: `${agenda.nomeTipo(x.tipo_id)}, ${dizQuando(horaDe(x)).toLowerCase()}`, de: 'da agenda de hoje', opcoes: h.length > 1 ? h.map((y) => ({ v: y.id, t: `${agenda.nomeTipo(y.tipo_id)}, ${dizQuando(horaDe(y)).toLowerCase()}` })) : undefined });
     if (!c.acha('valor')?.v) {
       const b = await le<Balcao>(`/balcao/${x.id}`).catch(() => null);
-      const conta = b && contas(b)[0];
+      const conta = b && (await import('../pix/chave')).contas(b)[0];
       if (conta) c.poe({ k: 'valor', nome: 'Valor', jeito: 'reais', v: conta.valor, t: reais(conta.valor), de: conta.diz || 'do que falta receber', precisa: true });
     }
   } else if (!sessao.pode('EditarFinanceiro')) c.nao = `${q.nome} não tem horário hoje. Quem cuida do caixa lança este valor.`;
@@ -384,6 +401,7 @@ const DE: Record<Faz, Regra> = {
       agenda.aplica(x);
       const prof = c.v<Id>('prof') ?? x.profissional_id;
       guardada = null;
+      c.horario = x.id;
       return agenda.move(x.id, { inicio: instante(h.dia, h.min, sessao.fuso), profissional_id: prof, sala_id: prof === x.profissional_id ? x.sala_id : (agenda.prof(prof)?.sala_id ?? null) });
     },
     botao: () => 'Mudar o horário',

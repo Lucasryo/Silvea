@@ -4,18 +4,19 @@
   import { sessao } from '../nucleo/sessao.svelte';
   import { hora } from '../nucleo/tempo';
   import type { Centavos } from '../nucleo/tipos';
+  import { pal } from '../areas/palavras.svelte';
   import AchaPaciente from '../pecas/AchaPaciente.svelte';
   import type { Campo, Caso, Hora, Periodo, Remedio } from './caso.svelte';
   import { diaClaro } from './quando';
   import { dizPeriodo } from './regras';
 
   /** Muda um campo ali mesmo. Escolha de um toque já vale; o que se digita vale no Enter ou ao sair. */
-  const { caso, campo, onpronto }: { caso: Caso; campo: Campo; onpronto: () => void } = $props();
+  const { caso, campo, onpronto }: { caso: Caso; campo: Campo; onpronto: (k: string) => void } = $props();
   const id = $props.id();
   // svelte-ignore state_referenced_locally
   const c = campo;
   const nome = $derived(c.pede && c.v === null ? c.pede : c.nome);
-  const pronto = (v: unknown, t: string): void => void caso.muda(c.k, v, t).then(onpronto);
+  const pronto = (v: unknown, t: string): void => void caso.muda(c.k, v, t).then(() => onpronto(c.k));
   // svelte-ignore state_referenced_locally
   let escrito = $state(c.jeito === 'remedio' ? ((c.v as Remedio | null)?.como ?? c.t) : c.jeito === 'numero' ? String(c.v ?? '') : c.t);
   let dinheiro = $state<Centavos | null>(c.jeito === 'reais' ? (c.v as Centavos | null) : null);
@@ -28,6 +29,9 @@
   const p = c.jeito === 'periodo' ? (c.v as Periodo) : { dia: sessao.hoje, ate: sessao.hoje, de: 480, fim: 1080 };
   let per = $state({ dia: p.dia, ate: p.ate, de: doCampo(p.de), fim: doCampo(p.fim) });
   let erro = $state('');
+  /** Quem ainda não tem ficha: o cadastro abre aqui, com o nome já escrito, e o pedido segue de onde estava. */
+  let novo = $state('');
+  const cria = sessao.pode('EditarPaciente');
   const UN: Record<string, [string, string]> = { dias: ['dia', 'dias'], minutos: ['min', 'min'], vezes: ['vez', 'vezes'] };
 
   function guarda(e?: Event): void {
@@ -67,6 +71,13 @@
   }
 </script>
 
+{#if novo}
+  <div class="editor inteiro surge" role="group" aria-label="Ficha nova">
+    <p class="pergunta">Ficha nova</p>
+    {#await import('../pecas/NovoPaciente.svelte') then { default: NovoPaciente }}<NovoPaciente nome={novo} onpronto={(x) => pronto({ id: x.id, nome: x.nome_social ?? x.nome }, x.nome_social ?? x.nome)} />{/await}
+    <button type="button" class="bt solto" onclick={() => (novo = '')}>Procurar de novo</button>
+  </div>
+{:else}
 <form class="editor surge" onsubmit={guarda} aria-label={nome}>
   <p class="pergunta" id="{id}p">{nome}</p>
   {#if c.opcoes?.length}
@@ -77,7 +88,8 @@
     </div>
   {/if}
   {#if c.jeito === 'paciente' && !c.opcoes?.length}
-    <AchaPaciente escolhido={null} onescolhe={(x) => x && pronto({ id: x.id, nome: x.nome_social ?? x.nome }, x.nome_social ?? x.nome)} />
+    {#if c.novo && cria}<button type="button" class="bt" data-primeiro onclick={() => (novo = c.novo ?? '')}>Cadastrar {c.novo}</button>{/if}
+    <AchaPaciente rotulo={c.novo && cria ? `Ou procurar ${pal.outra}` : pal.Um} escolhido={null} onnovo={cria ? (n) => (novo = n) : undefined} onescolhe={(x) => x && pronto({ id: x.id, nome: x.nome_social ?? x.nome }, x.nome_social ?? x.nome)} />
   {:else if c.jeito === 'texto'}
     {#if c.k === 'texto' && c.nome !== 'O que é'}<textarea class="entrada" rows="3" maxlength="1000" aria-labelledby="{id}p" data-primeiro bind:value={escrito} onkeydown={(e) => e.key === 'Enter' && !e.shiftKey && guarda(e)}></textarea>
     {:else}<input class="entrada" maxlength="300" aria-labelledby="{id}p" data-primeiro bind:value={escrito} />{/if}
@@ -100,8 +112,13 @@
   {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
   {#if !['escolha', 'paciente'].includes(c.jeito) && !(c.jeito === 'remedio' && c.v === null)}<button class="bt">Usar</button>{/if}
 </form>
+{/if}
 
 <style>
+  .inteiro {
+    justify-items: stretch !important;
+    max-width: 460px;
+  }
   .editor {
     display: grid;
     justify-items: start;

@@ -92,6 +92,7 @@
             return { k: x.id, nome: f ? f.frase(q.nome) : q.nome, sub: [anos(idade(x.nascimento, sessao.hoje)), x.telefone].filter(Boolean).join(', '), quem: q, faz: () => (f ?? FAZ.ficha).vai(q) };
           }),
           ...acoes.filter((a) => casa(a.nome, texto)).map((a) => ({ k: a.nome, nome: a.nome, sub: 'Ação', faz: a.faz })),
+          ...(faz && / \S/.test(texto.trim()) && sessao.tem('assistente') && tela !== 'assistente' ? [{ k: 'assistente', nome: 'Pedir ao Assistente', sub: 'Conversa', faz: () => { pedidos.assistente = texto.trim(); rota.vai('/assistente'); } }] : []),
           ...telas.filter((x) => casa(`${x.nome} ${PALAVRAS[x.raiz] ?? ''}`, texto)).map((x) => ({ k: x.raiz, nome: x.nome, sub: x.dentro ? 'Configurações' : 'Tela', faz: () => rota.vai(`/${x.raiz}`) })),
         ],
   );

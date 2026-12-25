@@ -1,5 +1,6 @@
 import { recado } from '../nucleo/api';
-import type { Dia } from '../nucleo/tipos';
+import { semAcento } from '../nucleo/texto';
+import type { Dia, Id } from '../nucleo/tipos';
 import type { Faz, Passo } from './entende';
 import type { Mundo } from './mundo';
 import type { Dito } from './quando';
@@ -27,6 +28,8 @@ export interface Campo {
   /** A pergunta, quando falta. */
   pede?: string | undefined;
   opcoes?: Opcao[] | undefined;
+  /** O nome que não está no cadastro: quem pode, cria a ficha ali mesmo. */
+  novo?: string | undefined;
 }
 /** O que cada pedido sabe fazer. `aqui` resolve sem sair da busca e só existe para o que se desfaz; `leva` abre a tela preenchida. */
 export interface Regra {
@@ -55,6 +58,8 @@ export class Caso {
   /** Impedimento que nenhum campo resolve. */
   nao = $state('');
   feito = $state(false);
+  /** O horário que saiu daqui: é dele o comprovante, e é dele que se fala depois. */
+  horario = $state<Id>('');
   constructor(readonly p: Passo, readonly m: Mundo, readonly r: Regra) {
     this.faz = p.faz;
   }
@@ -90,7 +95,7 @@ export class Caso {
     if (!c) return;
     this.erro = '';
     this.saida = null;
-    this.poe({ ...c, v, t, de: 'você disse agora', trecho: undefined, confere: undefined });
+    this.poe({ ...c, v, t, de: 'você disse agora', trecho: c.trecho && semAcento(t).includes(semAcento(c.trecho)) ? c.trecho : undefined, confere: undefined });
     if (this.r.depois) {
       this.vendo = true;
       await this.r.depois(this, k).catch((e: unknown) => (this.erro = recado(e)));

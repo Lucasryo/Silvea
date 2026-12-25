@@ -1,0 +1,83 @@
+<script lang="ts">
+  import { passos } from '../desfazer/passos.svelte';
+  import { primeiro } from '../nucleo/texto';
+  import Canhoto from './Canhoto.svelte';
+  import FraseViva from './FraseViva.svelte';
+  import { conversa, type Conteudo, type Fala } from './conversa.svelte';
+
+  /** Um pedido na conversa: na mesa, feito, levado para a tela dele ou deixado. */
+  const { f, c }: { f: Fala; c: Extract<Conteudo, { t: 'pedido' }> } = $props();
+  const k = $derived(c.fim === 'aberto' ? f.caso : null);
+  const desfeito = $derived(Boolean(c.passo && passos.desfeitos.has(c.passo)));
+  let botao = $state<HTMLButtonElement>();
+  const passou = $derived(conversa.mudouDepois(f));
+  const nome = $derived(primeiro(c.quem?.nome ?? ''));
+  /** O que costuma vir depois de marcar. Um toque, e a conversa segue. */
+  const depois = $derived(c.fim === 'feito' && !desfeito && c.horario && (c.faz === 'marcar' || c.faz === 'remarcar') && conversa.pode('mensagem') ? `Mandar mensagem de confirmação para ${c.quem?.nome ?? ''}` : '');
+</script>
+
+{#if k}
+  <section class="mesa surge" aria-label="Pedido: {k.r.titulo(k)}">
+    {#if c.ia}<p class="miudo">Foi a IA que leu esta frase. Confira cada parte antes.</p>{/if}
+    <FraseViva c={k} onrespondeu={(x) => { void conversa.mexeu(f, x); if (!k.falta) botao?.focus(); }} />
+    <footer>
+      {#if k.saida}<button class="bt tinta" disabled={k.indo} onclick={() => conversa.outra(f)}>{k.saida.t}</button>
+      {:else}<button class="bt tinta" bind:this={botao} disabled={!k.pronto || k.indo} onclick={() => conversa.vai(f)}>{k.r.botao(k)}</button>{/if}
+      {#if k.r.aqui && k.r.leva}<button class="bt" disabled={k.vendo || k.indo || Boolean(k.nao)} onclick={() => conversa.leva(f)}>Ver na agenda antes</button>{/if}
+      <button class="bt solto" disabled={k.indo} onclick={() => conversa.deixa(f)}>Agora não</button>
+      {#if k.r.diz(k)}<span class="miudo cresce">{k.r.diz(k)}</span>{/if}
+    </footer>
+  </section>
+{:else}
+  <section class="pronto surge" aria-label="{c.titulo}{c.fim === 'feito' ? ', feito' : ''}">
+    {#if passou && !desfeito}<p class="apoio">{c.titulo}{nome ? `, ${nome}` : ''}: feito, e mudou logo abaixo.</p>
+    {:else if c.fim === 'feito'}
+      <p class="frase">{desfeito ? `Desfeito. ${c.titulo} não vale mais.` : c.faz === 'marcar' ? `Marcado para ${nome}.` : c.faz === 'remarcar' ? `${nome} está no horário novo.` : c.diz || `${c.titulo}: feito.`}</p>
+    {:else if c.fim === 'levado'}<p class="frase">Abri {c.titulo.toLowerCase()}{nome ? `, de ${nome},` : ''} com tudo preenchido. Terminar é com você.</p>
+    {:else}<p class="apoio">{c.titulo}{nome ? `, ${nome}` : ''}: ficou sem fazer.</p>{/if}
+    {#if c.horario && c.fim === 'feito' && !passou}<Canhoto horario={c.horario} campos={c.campos} {desfeito} />{/if}
+    <footer>
+      {#if passou}{''}
+      {:else if c.fim === 'feito' && !desfeito}
+        {#if c.horario}<button class="bt" onclick={() => conversa.comprovante(c.horario!)}>Comprovante</button>{/if}
+        {#if depois}<button class="bt" disabled={conversa.indo} onclick={() => conversa.manda(depois)}>Avisar {nome}</button>{/if}
+        {#if c.passo}<button class="bt solto" onclick={() => conversa.desfaz(f)}>Desfazer</button>{/if}
+      {:else if c.fim === 'aberto' || c.fim === 'deixado' || c.fim === 'levado'}<button class="bt" disabled={conversa.indo} onclick={() => conversa.manda(c.frase)}>{c.fim === 'levado' ? 'Abrir de novo' : 'Pedir de novo'}</button>{/if}
+    </footer>
+  </section>
+{/if}
+
+<style>
+  .mesa {
+    display: grid;
+    gap: 14px;
+    padding: 18px 20px 16px;
+    border: 1px solid var(--linha-forte);
+    border-radius: 6px 20px 20px;
+    background: var(--papel);
+    box-shadow: var(--sombra);
+  }
+  .pronto {
+    display: grid;
+    gap: 10px;
+  }
+  .frase {
+    max-width: 62ch;
+    font-size: 15.5px;
+    font-weight: 550;
+    overflow-wrap: anywhere;
+    text-wrap: pretty;
+  }
+  footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  footer:empty {
+    display: none;
+  }
+  footer .miudo {
+    flex: 1 1 200px;
+  }
+</style>

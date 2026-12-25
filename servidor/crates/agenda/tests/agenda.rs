@@ -17,6 +17,15 @@ use tower::ServiceExt;
 async fn marca_e_aparece_na_agenda(dono: PgPool) {
     let p = palco(dono).await;
     let casa = &p.b.casas[0];
+    sqlx::query(
+        "insert into profissionais_ficha (clinica_id, profissional_id, conselho, numero, uf, especialidades) \
+         select clinica_id, id, 'CRM', '1', 'SP', '[{\"nome\":\"Cardiologia\",\"rqe\":\"1\"},{\"nome\":\"Clínica médica\"}]' \
+         from profissionais where id = $1",
+    )
+    .bind(casa.profissional)
+    .execute(&p.b.dono)
+    .await
+    .unwrap();
     let c = p.marcado(DEZ).await;
     assert_eq!(c["paciente"], json!({ "id": casa.paciente, "nome": "Nair Coelho" }));
     assert_eq!(c["fim"], "2026-12-21T13:30:00Z", "duração do tipo");
@@ -28,6 +37,8 @@ async fn marca_e_aparece_na_agenda(dono: PgPool) {
         assert_eq!(a["compromissos"], json!([c]));
         assert_eq!(a["profissionais"][0]["tipos"], json!([{ "id": p.tipos[0], "duracao_min": 30 }]));
         assert_eq!(a["profissionais"][1]["curto"], "Dr. Davi");
+        assert_eq!(a["profissionais"][0]["especialidades"], json!(["Cardiologia", "Clínica médica"]));
+        assert_eq!(a["profissionais"][1]["especialidades"], json!([]), "sem ficha, lista vazia");
         assert_eq!((a["salas"].as_array().unwrap().len(), a["bloqueios"].as_array().unwrap().len()), (2, 0));
         assert!(a["agora"].is_string());
     }
@@ -471,7 +482,14 @@ async fn vagas_na_hora_da_clinica(dono: PgPool) {
     assert_eq!(vagas("de=2037-03-09&dias=1").await, segunda);
     // Uma semana antes, ainda em horário normal (UTC-5).
     assert_eq!(vagas("de=2037-03-02&dias=1").await[0], "2037-03-02T13:00:00Z");
-    p.marcado(segunda[0]).await;
+    // A hora exata que alguém pediu vale mesmo fora da fila de meia em meia hora.
+    assert_eq!(vagas("de=2037-03-09&dias=1&minuto=490").await, ["2037-03-09T12:10:00Z"]);
+    assert_eq!(vagas("de=2037-03-09&dias=1&minuto=520").await.len(), 0, "passa do fim do turno");
+    let feito = p.marcado(segunda[0]).await;
+    assert_eq!(vagas("de=2037-03-09&dias=1&minuto=490").await.len(), 0, "ocupada");
+    // Quem está mudando de lugar não ocupa o próprio lugar.
+    let menos = format!("de=2037-03-09&dias=1&minuto=490&menos={}", feito["id"].as_str().unwrap());
+    assert_eq!(vagas(&menos).await.len(), 1);
     let b = json!({ "inicio": segunda[2], "fim": segunda[3], "motivo": "Limpeza" });
     assert_eq!(
         p.b.pede(0, Cargo::Recepcao, "POST", "/agenda/bloqueios", Some(b)).await.0,

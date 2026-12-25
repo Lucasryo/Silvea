@@ -5,13 +5,17 @@ import { conversas } from '../nucleo/conversas.svelte';
 import { pedidos } from '../nucleo/pedidos.svelte';
 import { rota } from '../nucleo/rota.svelte';
 import { sessao } from '../nucleo/sessao.svelte';
-import type { Id, Paciente, Receita } from '../nucleo/tipos';
+import type { Compromisso, Id, Paciente, Receita } from '../nucleo/tipos';
 import type { Contexto } from './entende';
 
 /** De quem é a tela aberta: é o "ela" da frase, e quem fica quando a frase não diz ninguém. */
 export interface Aberto { id: Id; nome: string; de: string; consulta: Id | null }
 /** Tudo que o entendedor e o cartão sabem no momento em que a pessoa fala. */
-export interface Mundo extends Contexto { aberto: Aberto | null }
+export interface Mundo extends Contexto {
+  aberto: Aberto | null;
+  /** O horário de que a conversa vinha falando: "muda para as 15h" é nele. */
+  horario?: Compromisso | undefined;
+}
 
 /** Quem pede exame no papel. Psicologia e estética não pedem: o pedido nem é entendido. */
 const PEDE_EXAME = new Set(['medica', 'odonto', 'veterinaria', 'nutricao']);

@@ -174,7 +174,9 @@ async fn le(app: &App, s: &Sessao, de: Dia, ate: Dia) -> Resposta<Arc<Pronta>> {
                 'expediente', (select coalesce(json_agg(json_build_object('dia', e.dia, 'de_min', e.de_min, \
                                       'ate_min', e.ate_min) order by e.dia, e.de_min), '[]') \
                                from expedientes e \
-                               where e.clinica_id = d.clinica_id and e.profissional_id = d.id)) \
+                               where e.clinica_id = d.clinica_id and e.profissional_id = d.id), \
+                'especialidades', coalesce((select jsonb_path_query_array(f.especialidades, '$[*].nome') from profissionais_ficha f \
+                               where f.clinica_id = d.clinica_id and f.profissional_id = d.id), '[]')) \
                 order by d.ordem, d.id), '[]') from profissionais d where d.ativo or d.id = any($1)), \
            'salas', (select coalesce(json_agg(json_build_object('id', id, 'nome', nome) order by ordem, id), '[]') \
                      from salas where ativa), \

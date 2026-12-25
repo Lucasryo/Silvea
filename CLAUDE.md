@@ -71,7 +71,9 @@ Vale `docs/IDENTIDADE.md`, com as variáveis em `web/src/app.css`. Em resumo:
 - Ação que não dá para desfazer pede PIN e motivo.
 
 ## IA
-- Dentro da tela, no ponto da decisão, nunca um chat ao lado.
+- Dentro da tela, no ponto da decisão, nunca um chat ao lado de outra tela. A conversa tem lugar próprio, o Assistente (pedido do cliente em 25/12/2026).
+- Assistente (`web/src/assistente`, `telas/Assistente.svelte`): a frase vira cartão que se confere, e o que saiu fica como canhoto, com comprovante e Desfazer. Quem faz é sempre `web/src/faz`, pelas rotas de sempre e com a permissão da pessoa. Sozinho, só marcar, remarcar e lembrete, e só com tudo dito e com volta (`regra.ts`). Papel assinado, dinheiro, estoque e mensagem pedem o toque. As regras leem primeiro; a IA só lê o que elas não entendem, não executa nada, e o cartão dela sempre espera. Pedido novo entra em `faz/entende.ts` e `faz/regras.ts`: vale no Ctrl K e no Assistente, e no `FAZ` de `servidor/crates/ia/src/conversa.rs`.
+- A gota (`assistente/GotaViva.svelte`) fica no canto de toda tela e voa para o centro do Assistente, já sabendo de quem é a ficha aberta (pedido do cliente em 25/12/2026). Vazio, ele é só a gota, uma pergunta, a caixa e quatro ideias. O pedido se lê como frase, e cada parte dela se troca num toque (`FraseViva.svelte`, ordem das palavras em `monta.ts`). O motor desce depois (`motor.ts`): nada que entende ou faz entra direto na tela, senão ela passa do peso.
 - Mostra o que vai fazer, por quê e a certeza; a pessoa aprova, ajusta ou recusa, e pode desfazer.
 - Clínico: sugere, nunca diagnostica. Quem decide e assina é a pessoa. Pagamento sempre com confirmação humana.
 

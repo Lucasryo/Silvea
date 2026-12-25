@@ -1,10 +1,14 @@
 //! A IA do Silvea: sugere com a fonte ao lado, a pessoa decide, e tudo fica anotado. Também ouve a consulta, com o
 //! sim do paciente. O fornecedor fica atrás de `porta.rs`.
 
+mod assistente;
 mod claude;
 mod confere;
+mod conversa;
 mod fora;
 mod gravacoes;
+mod marcas;
+mod nomes;
 mod numeros;
 mod organiza;
 mod ouvido;
@@ -29,6 +33,11 @@ pub fn rotas(ia: Ia) -> Router<App> {
         .route("/ia/pedidos/{id}", get(pedidos::le))
         .route("/ia/pedidos/{id}/decidir", post(pedidos::decide))
         .route("/ia/perguntas", post(numeros::pergunta))
+        .route("/ia/conversa", post(conversa::le))
+        .route("/assistente/conversas", get(assistente::lista))
+        .route("/assistente/conversas/{id}", get(assistente::le).delete(assistente::apaga))
+        .route("/assistente/conversas/{id}/falas", post(assistente::fala))
+        .route("/assistente/conversas/{id}/voltar", post(assistente::volta))
         .route("/atendimentos/{id}/organizar", post(organiza::organiza))
         .route("/atendimentos/{id}/gravacoes", get(gravacoes::ultima).post(gravacoes::comeca))
         .route("/gravacoes/{id}", get(gravacoes::le).delete(gravacoes::apaga))
@@ -87,8 +96,30 @@ pub async fn limpa_conversas(app: App) {
             Ok(n) => tracing::info!(conversas = n, "conversas antigas apagadas"),
             Err(_) => tracing::error!("não deu para apagar as conversas antigas"),
         }
+        let t = std::time::Instant::now();
+        let r = limpa_assistente(&app).await;
+        nucleo::diario::rodou("Apagar conversa antiga do Assistente", 3600, r.is_ok(), t.elapsed());
+        match r {
+            Ok(0) => {}
+            Ok(n) => tracing::info!(conversas = n, "conversas antigas do Assistente apagadas"),
+            Err(_) => tracing::error!("não deu para apagar as conversas antigas do Assistente"),
+        }
         tokio::time::sleep(Duration::from_secs(3600)).await;
     }
+}
+
+/// Aos poucos, para nenhuma ida ao banco demorar. O teto de voltas é só para nunca prender a rotina.
+async fn limpa_assistente(app: &App) -> Result<i64, sqlx::Error> {
+    let mut total = 0;
+    for _ in 0..200 {
+        let n: i64 =
+            sqlx::query_scalar("select apaga_conversas_do_assistente()").fetch_one(&app.banco).await?;
+        total += n;
+        if n == 0 {
+            break;
+        }
+    }
+    Ok(total)
 }
 
 #[cfg(test)]

@@ -25,6 +25,8 @@ pub struct Turno {
     duracao_min: i32,
     de: OffsetDateTime,
     ate: OffsetDateTime,
+    /// A hora exata que alguém pediu neste dia. Sem ela, as vagas seguem uma atrás da outra.
+    quer: Option<OffsetDateTime>,
 }
 
 /// Compromisso ou bloqueio. Sem pessoa e sem sala, fecha a clínica.
@@ -66,6 +68,22 @@ pub fn livres(agora: OffsetDateTime, turnos: &[Turno], ocupados: &[Ocupado], max
             break;
         }
         let dura = Duration::minutes(t.duracao_min.max(5).into());
+        // "Às 10h": a hora cabe ou não cabe, mesmo fora do passo das vagas em fila.
+        if let Some(quer) = t.quer {
+            let fim = quer + dura;
+            let cabe = quer >= t.de.max(agora)
+                && fim <= t.ate
+                && !ocupados.iter().any(|o| o.inicio < fim && o.fim > quer && o.toca(t));
+            if cabe {
+                vagas.push(Vaga {
+                    profissional_id: t.profissional_id,
+                    sala_id: t.sala_id,
+                    inicio: Hora(quer),
+                    fim: Hora(fim),
+                });
+            }
+            continue;
+        }
         let mut inicio = redondo(t.de.max(agora), t.de);
         let mut no_turno =
             ocupados.iter().filter(|o| o.inicio < t.ate && o.fim > t.de && o.toca(t)).peekable();
@@ -103,6 +121,10 @@ pub struct Procura {
     pub duracao_min: Option<i32>,
     /// Só o que o paciente pode marcar sozinho.
     pub online: bool,
+    /// Só esta hora do dia, em minutos: a que alguém pediu.
+    pub minuto: Option<i32>,
+    /// O horário que está mudando de lugar não ocupa o próprio lugar.
+    pub menos: Option<Uuid>,
     pub maximo: usize,
 }
 
@@ -119,7 +141,8 @@ pub async fn procura(tx: &mut Tx, fuso: &str, p: Procura, agora: OffsetDateTime)
         "select d.id as profissional_id, d.sala_id, \
                 coalesce($6, pt.duracao_min, t.duracao_min)::int as duracao_min, \
                 (x.dia + make_interval(mins => greatest(e.de_min, coalesce(h.de_min, 0)))) at time zone $5 as de, \
-                (x.dia + make_interval(mins => least(e.ate_min, coalesce(h.ate_min, 1440)))) at time zone $5 as ate \
+                (x.dia + make_interval(mins => least(e.ate_min, coalesce(h.ate_min, 1440)))) at time zone $5 as ate, \
+                (x.dia + make_interval(mins => $8)) at time zone $5 as quer \
          from generate_series($1::date::timestamp, $1::date::timestamp + make_interval(days => $2 - 1), '1 day') x(dia) \
          join expedientes e on e.dia = extract(dow from x.dia)::int \
          join profissionais d on d.id = e.profissional_id and d.ativo \
@@ -138,6 +161,7 @@ pub async fn procura(tx: &mut Tx, fuso: &str, p: Procura, agora: OffsetDateTime)
     .bind(fuso)
     .bind(p.duracao_min)
     .bind(p.online)
+    .bind(p.minuto)
     .fetch_all(&mut **tx)
     .await?;
     let (Some(abre), Some(fecha)) = (turnos.first().map(|t| t.de), turnos.iter().map(|t| t.ate).max()) else {
@@ -146,13 +170,14 @@ pub async fn procura(tx: &mut Tx, fuso: &str, p: Procura, agora: OffsetDateTime)
     let ocupados: Vec<Ocupado> = sqlx::query_as(
         "select profissional_id, sala_id, inicio, fim from compromissos \
          where inicio > $1 - interval '12 hours' and inicio < $2 and fim > $1 \
-           and situacao not in ('cancelado','faltou') \
+           and situacao not in ('cancelado','faltou') and ($3::uuid is null or id <> $3) \
          union all \
          select profissional_id, sala_id, inicio, fim from bloqueios where fim > $1 and inicio < $2 \
          order by inicio",
     )
     .bind(abre)
     .bind(fecha)
+    .bind(p.menos)
     .fetch_all(&mut **tx)
     .await?;
     Ok(livres(agora, &turnos, &ocupados, p.maximo))
@@ -165,6 +190,8 @@ pub struct Pedido {
     de: Dia,
     dias: Option<i32>,
     duracao_min: Option<i32>,
+    minuto: Option<i32>,
+    menos: Option<Uuid>,
 }
 
 pub async fn vagas(
@@ -178,6 +205,9 @@ pub async fn vagas(
         return Err(Erro::invalido("periodo_invalido", "Procure em até 42 dias."));
     }
     confere_duracao(q.duracao_min)?;
+    if q.minuto.is_some_and(|m| !(0..1440).contains(&m)) {
+        return Err(Erro::invalido("periodo_invalido", "Confira a hora."));
+    }
     let p = Procura {
         profissional_id: q.profissional_id,
         tipo_id: q.tipo_id,
@@ -185,6 +215,8 @@ pub async fn vagas(
         dias,
         duracao_min: q.duracao_min,
         online: false,
+        minuto: q.minuto,
+        menos: q.menos,
         maximo: MAXIMO,
     };
     let mut tx = app.tx(&s).await?;
@@ -204,7 +236,7 @@ mod testes {
     const ANTES: OffsetDateTime = datetime!(2026-01-01 00:00 UTC);
 
     fn turno(de: OffsetDateTime, ate: OffsetDateTime, duracao_min: i32) -> Turno {
-        Turno { profissional_id: EU, sala_id: Some(SALA), duracao_min, de, ate }
+        Turno { profissional_id: EU, sala_id: Some(SALA), duracao_min, de, ate, quer: None }
     }
     fn ocupa(p: Option<Uuid>, s: Option<Uuid>, inicio: OffsetDateTime, fim: OffsetDateTime) -> Ocupado {
         Ocupado { profissional_id: p, sala_id: s, inicio, fim }
@@ -226,6 +258,21 @@ mod testes {
             ),
         ];
         assert_eq!(horas(&livres(ANTES, &[t], &o, 60)), [(8, 0), (8, 45), (10, 15), (11, 0)]);
+    }
+
+    /// "Marca às 10h", com as vagas em fila caindo às 9h30 e às 10h15.
+    #[test]
+    fn a_hora_pedida_vale_fora_da_fila() {
+        let em = |quer, o: &[Ocupado]| {
+            let t = turno(datetime!(2026-12-21 08:00 -3), datetime!(2026-12-21 12:00 -3), 45);
+            horas(&livres(ANTES, &[Turno { quer: Some(quer), ..t }], o, 60))
+        };
+        let dez = datetime!(2026-12-21 10:00 -3);
+        let cheio = [ocupa(Some(EU), None, datetime!(2026-12-21 10:30 -3), datetime!(2026-12-21 11:00 -3))];
+        assert_eq!(em(dez, &[]), [(10, 0)]);
+        assert!(em(dez, &cheio).is_empty());
+        assert!(em(datetime!(2026-12-21 11:30 -3), &[]).is_empty(), "passa do fim do turno");
+        assert!(em(datetime!(2026-12-21 07:30 -3), &[]).is_empty(), "antes de abrir");
     }
 
     #[test]
