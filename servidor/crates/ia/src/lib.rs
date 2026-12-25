@@ -1,6 +1,7 @@
 //! A IA do Silvea: sugere com a fonte ao lado, a pessoa decide, e tudo fica anotado. Também ouve a consulta, com o
 //! sim do paciente. O fornecedor fica atrás de `porta.rs`.
 
+mod aberto;
 mod assistente;
 mod claude;
 mod confere;
@@ -58,7 +59,11 @@ pub fn do_ambiente() -> Result<Ia, String> {
     let _ = rustls::crypto::ring::default_provider().install_default();
     let le = |n: &str| env::var(n).ok().map(|v| v.trim().to_owned()).filter(|v| !v.is_empty());
     let cabeca: Option<Arc<dyn Cabeca>> = match (le("SILVEA_IA_CHAVE"), le("SILVEA_IA_MODELO")) {
-        (Some(c), Some(m)) => Some(Arc::new(claude::Claude::novo(c, m)?)),
+        // Com endereço, é um fornecedor de modelo aberto, ou máquina nossa.
+        (Some(c), Some(m)) => Some(match le("SILVEA_IA_ENDERECO") {
+            Some(u) => Arc::new(aberto::Aberto::novo(&u, c, m, le("SILVEA_IA_MAIS").as_deref())?),
+            None => Arc::new(claude::Claude::novo(c, m)?),
+        }),
         (None, None) => None,
         _ => return Err("SILVEA_IA_CHAVE e SILVEA_IA_MODELO andam juntas".into()),
     };

@@ -42,7 +42,7 @@
   {#if veio.length}<p class="miudo">{veio.join('. ')}.</p>{/if}
   {#if c.p.sobrou}<p class="miudo">Não usei: {c.p.sobrou}.</p>{/if}
   {#if c.nao}<p class="duvida" role="status">{c.nao}</p>{/if}
-  {#if c.erro}<p class="erro" role="alert">{c.erro}</p>{/if}
+  {#if c.erro}<p class="erro nega" role="alert">{c.erro}</p>{/if}
 </div>
 
 <style>
@@ -101,6 +101,21 @@
   .duvida {
     color: var(--atencao);
     font-weight: 550;
+  }
+  /* Não deu: balança a cabeça uma vez. */
+  .nega {
+    animation: nega 340ms ease-in-out;
+  }
+  @keyframes nega {
+    25% {
+      transform: translateX(-5px);
+    }
+    55% {
+      transform: translateX(4px);
+    }
+    80% {
+      transform: translateX(-2px);
+    }
   }
   @media (max-width: 620px) {
     .viva {

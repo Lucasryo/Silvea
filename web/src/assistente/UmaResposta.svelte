@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Frase from './Frase.svelte';
   import { conversa, type Conteudo, type Fala } from './conversa.svelte';
 
   /** A resposta de uma pergunta, com a lista curta e o caminho para a tela que mostra tudo. */
@@ -8,19 +9,19 @@
 </script>
 
 <section class="resposta" aria-label="Resposta">
-  <p class="frase">{c.frase}</p>
-  {#if c.sub}<p class="apoio">{c.sub}</p>{/if}
+  <p class="frase"><Frase t={c.frase} viva={f.fresca} /></p>
+  {#if c.sub}<p class={['apoio', { sobe: f.fresca }]} style:--i={3}>{c.sub}</p>{/if}
   {#if c.linhas.length}
     <ul>
       {#each c.linhas as l, i (i)}
         {const vai = $derived(vivas?.[i]?.vai)}
-        <li class="sobe" style:--i={i}>
+        <li class={{ sobe: f.fresca }} style:--i={i + 3}>
           <svelte:element this={vai ? 'button' : 'div'} class="linha-r" role={vai ? undefined : 'presentation'} onclick={vai}><b class="corta">{l.nome}</b><span class="miudo cresce corta">{l.sub}</span>{#if l.valor}<span class="valor-r">{l.valor}</span>{/if}</svelte:element>
         </li>
       {/each}
     </ul>
   {/if}
-  {#if abre}<button class="bt" onclick={abre}>{c.mais ? `Ver mais ${c.mais} em ${c.fonte}` : `Abrir ${c.fonte}`}</button>
+  {#if abre}<button class={['bt', { sobe: f.fresca }]} style:--i={8} onclick={abre}>{c.mais ? `Ver mais ${c.mais} em ${c.fonte}` : `Abrir ${c.fonte}`}</button>
   {:else if !f.resposta}<button class="bt" disabled={conversa.indo} onclick={() => conversa.manda(c.pergunta)}>Perguntar de novo</button>{/if}
 </section>
 

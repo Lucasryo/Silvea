@@ -17,6 +17,7 @@ Primeiro medir, depois mudar, depois medir de novo. Otimização sem número ant
 | Site, rolagem | a peça anda em todo quadro da tela em qualquer velocidade, também a 80 px por segundo; nenhum quadro muda três vezes mais que os vizinhos |
 | Corpo e arcada em 3D | só carregam quando aparecem, e o navegador guarda |
 | Toque na tela | resposta visível em até 100 ms, 60 quadros na animação |
+| Assistente, sem IA | a frase na tela em até 50 ms e a resposta em até 100 ms; animação nunca soma espera |
 
 ## Banco
 1. Uma consulta por tela. Junte com `join` ou `jsonb_agg`, nunca um pedido por linha.
@@ -104,6 +105,21 @@ Uma clínica com 105 mil horários, 81 mil lançamentos, 211 mil linhas de hist�
 | `GET /relatorios/convenios`, o mês | 71 ms | 4 ms |
 | `GET /relatorios/equipe`, o mês | 81 ms | 8 ms |
 | `GET /relatorios/receita_saude`, o mês | 150 ms | 23 ms |
+
+### O Assistente, do Enter à resposta
+Medido em 25/12/2026 com `node ferramentas/assistente.js`, na mesma máquina do servidor, sem internet no caminho: some a ida e volta da rede da clínica. Celular simples é o processador quatro vezes mais lento (`LENTO=4`). A resposta conta quando o texto inteiro está na tela; as palavras terminam de assentar até meio segundo depois, e já dá para ler e tocar.
+
+| | Computador, antes e depois das animações | Celular simples, antes e depois |
+|---|---|---|
+| Abrir a tela pela primeira vez | 74 e 76 ms | 301 e 300 ms |
+| Pergunta | 30 e 34 ms | 82 e 87 ms |
+| Pedido que se confere | 30 e 39 ms | 109 e 171 ms |
+| Pedido que falta algo, com vagas da agenda | 31 e 42 ms | 237 e 235 ms |
+| Quadros por segundo | 59 e 59 | 52 e 51 |
+| Memória da aba depois de 16 frases | 6,7 e 7,1 MB | 6,7 e 7,0 MB |
+| Desceu ao abrir, com foto e dados | 112 e 114 KB | igual |
+
+No celular simples, o pedido que busca vagas passa da meta. São quatro voltas de cada frase: diferença de poucos milissegundos é ruído. Com IA o tempo é o do fornecedor, em segundos, e ainda não foi medido com um de verdade.
 
 ### A mudança de sistema, inteira
 20 mil pacientes e 200 mil evoluções num ZIP (134 MB de texto aberto), servidor sem otimização, na mesma máquina do banco e com outros programas compilando ao lado. Mede de novo com `cargo test -p cadastro --test cadastro mudanca_grande -- --ignored --nocapture`.

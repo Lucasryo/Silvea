@@ -7,6 +7,9 @@
   import UmLote from '../assistente/UmLote.svelte';
   import UmPedido from '../assistente/UmPedido.svelte';
   import { semNome, type Atalho } from '../assistente/atalhos';
+  import { chega } from '../assistente/envio';
+  import Frase from '../assistente/Frase.svelte';
+  import Pensa from '../assistente/Pensa.svelte';
   import { desliza } from '../assistente/desliza';
   import { jeito } from '../assistente/jeito.svelte';
   import Palco from '../assistente/Palco.svelte';
@@ -109,6 +112,8 @@
     for (let j = i + 1; j < conversa.falas.length && conversa.falas[j]!.quem === 'silvea'; j++) campos.push(...(conversa.falas[j]!.caso?.campos ?? []));
     return acende(texto, campos);
   }
+  /** A gota roda enquanto lê, pousa quando responde e respinga quando fez. Conversa antiga abre com ela parada. */
+  const daGota = (f: Fala): 'calma' | 'le' | 'pousa' | 'feito' => (!f.c ? 'le' : !f.fresca ? 'calma' : (f.c.t === 'pedido' || f.c.t === 'lote') && f.c.fim === 'feito' ? 'feito' : 'pousa');
   const daSilvea = (f: Fala): boolean => f.quem === 'silvea' && f.c?.t !== 'mudou';
   function nova(): void {
     void desliza(() => {
@@ -140,17 +145,17 @@
       {#each conversa.falas as f, i (f.id)}
         {#if f.quem === 'pessoa' && f.c?.t === 'fala'}
           {const c = $derived(f.c)}
-          <li class="disse">{#if jeito.carregou && !jeito.v.atalhos.some((a) => a.passos.includes(guardavel(i, c.texto)))}<button class="bt solto guarda" onclick={(e) => (atalhos = { de: origemDe(e), frase: guardavel(i, c.texto) })}>Guardar como atalho</button>{/if}<p title={horaDe(f.em, sessao.fuso)}>{#each acesa(i, f.c.texto) as x, j (j)}{#if x.k}<mark>{x.t}</mark>{:else}{x.t}{/if}{/each}</p></li>
+          <li class="disse">{#if jeito.carregou && !jeito.v.atalhos.some((a) => a.passos.includes(guardavel(i, c.texto)))}<button class="bt solto guarda" onclick={(e) => (atalhos = { de: origemDe(e), frase: guardavel(i, c.texto) })}>Guardar como atalho</button>{/if}<p {@attach f.fresca ? chega : null} title={horaDe(f.em, sessao.fuso)}>{#each acesa(i, f.c.texto) as x, j (j)}{#if x.k}<mark>{x.t}</mark>{:else}{x.t}{/if}{/each}</p></li>
         {:else if daSilvea(f)}
           <li class="fez">
-            <span class="quem">{#if conversa.falas[i - 1]?.quem === 'pessoa'}<GotaViva t={26} jeito={f.c ? 'calma' : 'le'} />{/if}</span>
+            <span class="quem">{#if conversa.falas[i - 1]?.quem === 'pessoa'}<GotaViva t={26} jeito={daGota(f)} />{/if}</span>
             <div class="fala">
-              {#if !f.c}<p class="miudo lendo" role="status">Vendo isso</p>
+              {#if !f.c}<Pensa etapa={f.etapa} longa={conversa.naIa} />
               {:else if f.c.t === 'pedido'}<UmPedido {f} c={f.c} />
               {:else if f.c.t === 'resposta'}<UmaResposta {f} c={f.c} />
               {:else if f.c.t === 'lote'}<UmLote {f} c={f.c} />
               {:else if f.c.t === 'diz'}
-                <p class="diz surge">{f.c.texto}</p>
+                <p class="diz"><Frase t={f.c.texto} viva={f.fresca} /></p>
                 {#if f.c.tela}{const t = $derived(f.c.tela)}<a class="bt" href="/{t.raiz}" {@attach liga}>Abrir {t.nome}</a>{/if}
                 {#if f.c.sugere?.length}<div class="sugere">{#each f.c.sugere as x (x)}<button class="bt" onclick={() => toca(x)}><span>{@render ideia(x)}</span></button>{/each}</div>{/if}
               {/if}
@@ -342,10 +347,12 @@
     padding: 22px 0 28px;
   }
   .disse {
+    /* A frase voa por cima da resposta, que já pode estar chegando. */
+    position: relative;
+    z-index: 1;
     display: flex;
     justify-content: flex-end;
     padding-left: 15%;
-    animation: chega 300ms var(--curva) backwards;
   }
   .disse:not(:first-child) {
     margin-top: 16px;
@@ -357,12 +364,6 @@
     font-size: 15.5px;
     line-height: 1.5;
     overflow-wrap: anywhere;
-  }
-  @keyframes chega {
-    from {
-      opacity: 0;
-      translate: 0 12px;
-    }
   }
   mark {
     background: linear-gradient(var(--cor), var(--cor)) 0 96% / 100% 2px no-repeat;
@@ -386,9 +387,6 @@
   .fala {
     min-width: 0;
     padding-top: 4px;
-  }
-  .lendo {
-    line-height: 26px;
   }
   .diz {
     max-width: 62ch;

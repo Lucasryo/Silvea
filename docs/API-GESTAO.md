@@ -342,7 +342,7 @@ Item do rascunho: `{parte: queixa, exame, conduta ou orienta, texto, fontes: [po
 
 Erros: `ia_fora` (sem fornecedor), `sem_acordo`, `teto_da_ia`, `ia_ocupada`, `som_invalido`, `falta_texto`, `texto_longo`, `pedido_invalido`.
 
-No servidor: `SILVEA_IA_CHAVE` e `SILVEA_IA_MODELO` andam juntas; `SILVEA_IA_PRECOS` é `entrada,saída` em dólares por milhão, para a conta do custo; `SILVEA_OUVIDO` é o endereço de um whisper-server. Sem elas, o sistema funciona e a IA não aparece.
+No servidor: `SILVEA_IA_CHAVE` e `SILVEA_IA_MODELO` andam juntas. Só com elas, o fornecedor é o Claude. Com `SILVEA_IA_ENDERECO`, é qualquer um que aceite `POST {endereço}/chat/completions` (sempre `https`, menos na própria máquina), e `SILVEA_IA_MAIS` é um objeto JSON com o que só ele entende. Quem não aceita formato fechado recebe o formato escrito no pedido, e a resposta passa pela mesma conferência. `SILVEA_IA_PRECOS` é `entrada,saída` em dólares por milhão, para a conta do custo; `SILVEA_OUVIDO` é o endereço de um whisper-server. Sem elas, o sistema funciona e a IA não aparece.
 
 ## Assistente (`servidor/crates/ia/src/assistente.rs`)
 Módulo `assistente`, ligado, pede `faz_para_mim`. Guarda a conversa da pessoa com a Silvea. O que ela pede é feito pela tela, nas rotas de sempre, com a permissão e o desfazer de cada uma. Só quem escreveu lê: colega, gerência e outra clínica recebem 404.

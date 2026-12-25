@@ -1,6 +1,7 @@
 <script lang="ts">
   import { passos } from '../desfazer/passos.svelte';
   import { primeiro } from '../nucleo/texto';
+  import Frase from './Frase.svelte';
   import Canhoto from './Canhoto.svelte';
   import FraseViva from './FraseViva.svelte';
   import { conversa, type Conteudo, type Fala } from './conversa.svelte';
@@ -22,7 +23,7 @@
     <FraseViva c={k} onrespondeu={(x) => { void conversa.mexeu(f, x); if (!k.falta) botao?.focus(); }} />
     <footer>
       {#if k.saida}<button class="bt tinta" disabled={k.indo} onclick={() => conversa.outra(f)}>{k.saida.t}</button>
-      {:else}<button class="bt tinta" bind:this={botao} disabled={!k.pronto || k.indo} onclick={() => conversa.vai(f)}>{k.r.botao(k)}</button>{/if}
+      {:else}<button class={['bt tinta', { vai: k.indo }]} bind:this={botao} disabled={!k.pronto || k.indo} onclick={() => conversa.vai(f)}>{k.r.botao(k)}</button>{/if}
       {#if k.r.aqui && k.r.leva}<button class="bt" disabled={k.vendo || k.indo || Boolean(k.nao)} onclick={() => conversa.leva(f)}>Ver na agenda antes</button>{/if}
       <button class="bt solto" disabled={k.indo} onclick={() => conversa.deixa(f)}>Agora não</button>
       {#if k.r.diz(k)}<span class="miudo cresce">{k.r.diz(k)}</span>{/if}
@@ -32,7 +33,8 @@
   <section class="pronto surge" aria-label="{c.titulo}{c.fim === 'feito' ? ', feito' : ''}">
     {#if passou && !desfeito}<p class="apoio">{c.titulo}{nome ? `, ${nome}` : ''}: feito, e mudou logo abaixo.</p>
     {:else if c.fim === 'feito'}
-      <p class="frase">{desfeito ? `Desfeito. ${c.titulo} não vale mais.` : c.faz === 'marcar' ? `Marcado para ${nome}.` : c.faz === 'remarcar' ? `${nome} está no horário novo.` : c.diz || `${c.titulo}: feito.`}</p>
+      {const t = $derived(desfeito ? `Desfeito. ${c.titulo} não vale mais.` : c.faz === 'marcar' ? `Marcado para ${nome}.` : c.faz === 'remarcar' ? `${nome} está no horário novo.` : c.diz || `${c.titulo}: feito.`)}
+      {#key t}<p class="frase"><Frase {t} viva={f.fresca} /></p>{/key}
     {:else if c.fim === 'levado'}<p class="frase">Abri {c.titulo.toLowerCase()}{nome ? `, de ${nome},` : ''} com tudo preenchido. Terminar é com você.</p>
     {:else}<p class="apoio">{c.titulo}{nome ? `, ${nome}` : ''}: ficou sem fazer.</p>{/if}
     {#if c.horario && c.fim === 'feito' && !passou}<Canhoto horario={c.horario} campos={c.campos} {desfeito} />{/if}
@@ -73,6 +75,29 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
+  }
+  /* Internet lenta: o botão mostra que está indo. Rápida, nem dá tempo de ver. */
+  .vai {
+    position: relative;
+    overflow: hidden;
+  }
+  .vai::after {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 3px;
+    background: currentColor;
+    content: '';
+    animation: vai-indo 1s ease-in-out 250ms infinite backwards;
+  }
+  @keyframes vai-indo {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(100%);
+    }
   }
   footer:empty {
     display: none;

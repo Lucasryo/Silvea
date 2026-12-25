@@ -100,6 +100,19 @@
     letter-spacing: -0.04em;
     line-height: 1.05;
   }
+  /* Desfeito: o papel se solta, balança e volta para o bloco. */
+  .canhoto.saiu {
+    box-shadow: none;
+    animation: solta 520ms var(--curva);
+  }
+  @keyframes solta {
+    30% {
+      transform: translateY(-7px) rotate(-1.8deg);
+    }
+    62% {
+      transform: translateY(1px) rotate(0.7deg);
+    }
+  }
   .saiu .dia {
     filter: grayscale(1);
   }

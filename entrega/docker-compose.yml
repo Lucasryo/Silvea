@@ -21,6 +21,8 @@ x-silvea: &silvea
     SILVEA_SIMULTANEOS: 256
     SILVEA_IA_CHAVE: ${SILVEA_IA_CHAVE:-}
     SILVEA_IA_MODELO: ${SILVEA_IA_MODELO:-}
+    SILVEA_IA_ENDERECO: ${SILVEA_IA_ENDERECO:-}
+    SILVEA_IA_MAIS: ${SILVEA_IA_MAIS:-}
     SILVEA_IA_PRECOS: ${SILVEA_IA_PRECOS:-}
     SILVEA_OUVIDO: ${SILVEA_OUVIDO:-}
     # O relé da consulta por vídeo. Vazio, o vídeo só funciona na mesma rede ou com IPv6. Ver LEIAME.md.

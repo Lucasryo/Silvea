@@ -6,6 +6,7 @@
   import { casa } from '../menu/frase';
   import { completa, LACUNA, temLacuna, type Atalho } from './atalhos';
   import { conversa } from './conversa.svelte';
+  import { sai } from './envio';
   import { jeito } from './jeito.svelte';
 
   /**
@@ -16,6 +17,9 @@
   const { convite, onmanda, onroda, onatalhos, embaixo = false }: { convite: string; onmanda: (t: string) => void; /** `espera`: ninguém escreveu nada agora, então o cartão pede o toque. */ onroda: (passos: string[], espera: boolean) => void; onatalhos: () => void; /** A lista abre para baixo, onde há lugar. */ embaixo?: boolean } = $props();
   let falando = $state('');
   let campo = $state<HTMLTextAreaElement>();
+  let caixa = $state<HTMLElement>();
+  /** Quantas vezes a seta do botão já subiu. */
+  let idas = $state(0);
   let fala = $state<{ aperta: () => void; solta: () => void }>();
   /** Quem começou a escrever e completou falando confere antes de mandar. */
   let soVoz = false;
@@ -61,7 +65,10 @@
       e.stopPropagation();
       return;
     }
-    if (e.key === 'Escape' && falta) {
+    if (e.key === 'Escape' && conversa.naIa) {
+      e.preventDefault();
+      conversa.para();
+    } else if (e.key === 'Escape' && falta) {
       e.preventDefault();
       falta = null;
       texto = '';
@@ -82,6 +89,8 @@
     const t = texto.trim();
     if (!t || conversa.indo) return;
     if (lista) return escolhe(lista[vez]);
+    idas++;
+    sai(campo, caixa);
     if (falta) {
       const passos = completa(falta.passos, t);
       falta = null;
@@ -115,7 +124,7 @@
   }}
   onkeyup={(e) => (e.code === 'KeyV' || e.key === 'Alt') && fala?.solta()}
 />
-<form onsubmit={(e) => { e.preventDefault(); manda(); }}>
+<form bind:this={caixa} onsubmit={(e) => { e.preventDefault(); manda(); }}>
   {#if lista}
     <div class={['lista', 'surge', { embaixo }]} id="{id}-l" role="listbox" aria-label="Atalhos">
       {#each lista as a, i (a.id)}
@@ -130,7 +139,8 @@
     aria-controls={lista ? `${id}-l` : undefined} aria-autocomplete="list" aria-activedescendant={lista ? `${id}-${vez}` : undefined}
     oninput={() => { soVoz = false; vez = 0; nao = ''; }} onkeydown={tecla}></textarea>
   {#if temVoz && sessao.tem('ditado')}{#await import('../faz/Fala.svelte') then { default: Fala }}<Fala bind:this={fala} ondito={dita} onvindo={(x) => (falando = x)} onfim={() => soVoz && manda()} />{/await}{/if}
-  <button class="bt tinta so vai" aria-label="Mandar" disabled={!texto.trim() || conversa.indo}><Icone nome="sobe" /></button>
+  {#if conversa.naIa}<button type="button" class="bt surge" onclick={() => { conversa.para(); foca(); }}>Parar</button>
+  {:else}<button class="bt tinta so vai" aria-label="Mandar" disabled={!texto.trim() || conversa.indo}>{#key idas}<span class={{ foi: idas }}><Icone nome="sobe" /></span>{/key}</button>{/if}
 </form>
 <style>
   form {
@@ -161,6 +171,27 @@
     width: 38px;
     height: 38px;
     min-height: 38px;
+    overflow: hidden;
+  }
+  .vai span {
+    display: grid;
+  }
+  /* A seta sai por cima e outra chega por baixo: a frase foi. */
+  .foi {
+    animation: foi 420ms var(--curva);
+  }
+  @keyframes foi {
+    0% {
+      transform: none;
+      animation-timing-function: ease-in;
+    }
+    32% {
+      transform: translateY(-30px);
+    }
+    33% {
+      transform: translateY(30px);
+      animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+    }
   }
   .sobre {
     display: flex;

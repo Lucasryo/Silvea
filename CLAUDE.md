@@ -73,9 +73,11 @@ Vale `docs/IDENTIDADE.md`, com as variáveis em `web/src/app.css`. Em resumo:
 ## IA
 - Dentro da tela, no ponto da decisão, nunca um chat ao lado de outra tela. A conversa tem lugar próprio, o Assistente (pedido do cliente em 25/12/2026).
 - Assistente (`web/src/assistente`, `telas/Assistente.svelte`): a frase vira cartão que se confere, e o que saiu fica como canhoto, com comprovante e Desfazer. Quem faz é sempre `web/src/faz`, pelas rotas de sempre e com a permissão da pessoa. Sozinho, só marcar, remarcar e lembrete, e só com tudo dito e com volta (`regra.ts`). Papel assinado, dinheiro, estoque e mensagem pedem o toque. As regras leem primeiro; a IA só lê o que elas não entendem, não executa nada, e o cartão dela sempre espera. Pedido novo entra em `faz/entende.ts` e `faz/regras.ts`: vale no Ctrl K e no Assistente, e no `FAZ` de `servidor/crates/ia/src/conversa.rs`.
-- A gota (`assistente/GotaViva.svelte`) fica no canto de toda tela e voa para o centro do Assistente, já sabendo de quem é a ficha aberta (pedido do cliente em 25/12/2026). Vazio, ele é só a gota, uma pergunta, a caixa, os atalhos e três ideias, no painel de cantos redondos com foto (`Palco.svelte`; fundo, nome, atalhos e Conferir tudo antes moram em `assistente_jeitos`, pedido do cliente em 25/12/2026). Toque em atalho sem nada escrito na hora sempre espera outro toque. O pedido se lê como frase, e cada parte dela se troca num toque (`FraseViva.svelte`, ordem das palavras em `monta.ts`). O motor desce depois (`motor.ts`): nada que entende ou faz entra direto na tela, senão ela passa do peso.
+- A gota (`assistente/GotaViva.svelte`) fica no canto de toda tela e voa para o centro do Assistente, já sabendo de quem é a ficha aberta (pedido do cliente em 25/12/2026). Vazio, ele é só a gota, uma pergunta, a caixa, os atalhos e três ideias, no painel de cantos redondos com foto (`Palco.svelte`; fundo, nome, atalhos e Conferir tudo antes moram em `assistente_jeitos`, pedido do cliente em 25/12/2026). Toque em atalho sem nada escrito na hora sempre espera outro toque. O pedido se lê como frase, e cada parte dela se troca num toque (`FraseViva.svelte`, ordem das palavras em `monta.ts`). O movimento está em `envio.ts`, `Pensa.svelte`, `Frase.svelte` e nos jeitos da `GotaViva`: só em fala nova, nunca segura a resposta, a etapa escrita é a verdadeira e número não conta. O motor desce depois (`motor.ts`): nada que entende ou faz entra direto na tela, senão ela passa do peso.
 - Mostra o que vai fazer, por quê e a certeza; a pessoa aprova, ajusta ou recusa, e pode desfazer.
 - Clínico: sugere, nunca diagnostica. Quem decide e assina é a pessoa. Pagamento sempre com confirmação humana.
+
+- Fornecedor: `claude.rs`, ou `aberto.rs` com `SILVEA_IA_ENDERECO` (DeepSeek, Qwen, Mistral, máquina nossa). Escolha só depois da prova das vinte frases, `servidor/crates/ia/tests/prova.rs`. Dado de clínica não vai para a API da própria DeepSeek, que guarda na China e pode treinar com ele: modelo aberto, só hospedado no Brasil.
 
 ## Protótipo (`.dc.html`)
 Só para quem for mexer em `prototipo/`. Tela do produto é Svelte, em `web/src`.
@@ -96,6 +98,7 @@ Dia: segunda, 21/12/2026, 10:20. Equipe: Dra. Marina Falcão, Dr. Davi Arantes, 
 - `python -m http.server 8080` na raiz.
 - `node ferramentas/ver.js Corpo3D saida.png "Coração"` clica nos botões pelo texto e captura (precisa de Playwright e do servidor no ar).
 - `node ferramentas/volta.js 1440` e `390`: entra na clínica de cada profissão e abre todas as telas e abas, acusando erro. Mudou tela comum, rode em todas, nunca só na médica.
+- `node ferramentas/assistente.js` (`LENTO=4` imita um celular simples): do Enter à resposta, quadros, memória e peso do Assistente. Mexeu nele, meça antes e depois.
 - `node ferramentas/responsivo.js 390` (e `320`, `deitado`, `tablet`, `tablet-deitado`, `1280`): mede se cada tela cabe, com `dentro` para ficha e consulta abertas e `janelas` para os pop-outs. Sai com 1 se achar algo. Tela nova passa nos seis tamanhos.
 
 ## Estado

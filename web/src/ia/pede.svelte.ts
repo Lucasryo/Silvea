@@ -20,6 +20,8 @@ export async function pergunta<T>(caminho: string, corpo: object, sinal?: AbortS
   const id = uuid7();
   let acorda = (): void => {};
   const solta = aoVivo.ouve('mudou', (d) => (d as Mudou).id === id && acorda());
+  // Quem manda parar não espera a próxima pergunta ao servidor.
+  sinal?.addEventListener('abort', () => acorda(), { once: true });
   try {
     let p = await pede<Pedido<T>>('POST', caminho, { id, ...corpo }, { repete: true, sinal });
     while (p.situacao === 'indo') {

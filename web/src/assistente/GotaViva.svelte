@@ -1,11 +1,12 @@
 <script lang="ts">
-  /** A gota da Silvea, viva: respira parada, abre ondas quando ouve e gira o veio quando lê. É só desenho. */
-  const { t = 84, jeito = 'calma' }: { t?: number; jeito?: 'calma' | 'ouve' | 'le' } = $props();
+  /** A gota da Silvea, viva: respira parada, abre ondas quando ouve, solta uma gotinha que roda em volta quando lê,
+   * pousa quando responde e respinga quando fez. É só desenho. */
+  const { t = 84, jeito = 'calma' }: { t?: number; jeito?: 'calma' | 'ouve' | 'le' | 'pousa' | 'feito' } = $props();
   const id = $props.id();
 </script>
 
 <span class={['gota-viva', jeito]} style:--t="{t}px" aria-hidden="true">
-  <i class="onda"></i><i class="onda dois"></i>
+  <i class="onda"></i><i class="onda dois"></i>{#if jeito === 'le'}<i class="volta-e-meia"></i>{:else if jeito === 'feito'}<i class="respingo"></i>{/if}
   <svg viewBox="0 0 100 100">
     <defs>
       <radialGradient id="{id}m" cx="36%" cy="30%" r="78%"><stop offset="0" stop-color="#ffe2a3" /><stop offset="0.38" stop-color="#fbbf47" /><stop offset="0.74" stop-color="#f3a51a" /><stop offset="1" stop-color="#d98306" /></radialGradient>
@@ -67,6 +68,41 @@
   .le .corpo {
     animation: cai 0.62s var(--curva) infinite alternate;
   }
+  /* A gotinha que se solta e roda: pensar é isto, e não três pontos. */
+  .volta-e-meia {
+    position: absolute;
+    inset: -14%;
+    animation: ronda 1.15s cubic-bezier(0.5, 0.15, 0.5, 0.85) infinite;
+  }
+  .volta-e-meia::before {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: calc(var(--t) * 0.17);
+    height: calc(var(--t) * 0.17);
+    margin-left: calc(var(--t) * -0.085);
+    border-radius: 50%;
+    background: var(--cor);
+    content: '';
+  }
+  .pousa svg,
+  .feito svg {
+    animation: pousa 520ms var(--curva);
+  }
+  .feito .onda:first-child {
+    animation: abre 700ms ease-out;
+  }
+  .respingo {
+    --d: calc(var(--t) * 0.52);
+    --m: calc(var(--t) * 0.37);
+    position: absolute;
+    width: calc(var(--t) * 0.13);
+    height: calc(var(--t) * 0.13);
+    border-radius: 50%;
+    box-shadow: 0 calc(-1 * var(--d)) var(--cor), var(--m) calc(-1 * var(--m)) var(--cor), var(--d) 0 var(--cor), var(--m) var(--m) var(--cor), calc(-1 * var(--m)) var(--m) var(--cor), calc(-1 * var(--d)) 0 var(--cor), calc(-1 * var(--m)) calc(-1 * var(--m)) var(--cor);
+    opacity: 0;
+    animation: respinga 640ms var(--curva) 60ms;
+  }
   .le .veio {
     animation: corre 0.8s ease-in-out infinite alternate;
   }
@@ -98,6 +134,35 @@
     }
     to {
       transform: translateY(2px) scale(1.04, 0.95);
+    }
+  }
+  @keyframes ronda {
+    to {
+      transform: rotate(1turn);
+    }
+  }
+  @keyframes pousa {
+    0% {
+      transform: translateY(-22%) scale(0.92, 1.1);
+    }
+    38% {
+      transform: scale(1.12, 0.86);
+    }
+    68% {
+      transform: scale(0.96, 1.05);
+    }
+  }
+  @keyframes respinga {
+    0% {
+      opacity: 1;
+      transform: scale(0.4);
+    }
+    60% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+      transform: scale(1.65);
     }
   }
   @keyframes abre {

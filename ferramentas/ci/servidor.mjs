@@ -136,7 +136,7 @@ export const paraFora = {
   nome: 'Conversa com serviço de fora',
   conserta: 'use `nucleo::saida`, que tem prazo, não segue desvio e não alcança a rede de dentro',
   roda(a) {
-    const DONOS = ['servidor/crates/nucleo/src/saida.rs', 'servidor/crates/ia/src/ouvido.rs'];
+    const DONOS = ['servidor/crates/nucleo/src/saida.rs', 'servidor/crates/ia/src/ouvido.rs', 'servidor/crates/ia/src/aberto.rs'];
     const achados = [];
     for (const f of fontes(a)) {
       const t = semTestes(a.le(f));

@@ -47,6 +47,10 @@ export class Fala {
   erro = $state('');
   /** Veio de um toque num atalho, e não de uma frase escrita agora: o cartão espera outro toque. */
   espera = false;
+  /** Nasceu agora, à vista de quem pediu: só estas se movem. Conversa antiga abre parada. */
+  fresca = false;
+  /** O que a Silvea está fazendo neste instante, de verdade. */
+  etapa = $state('');
   constructor(readonly id: Id, readonly quem: 'pessoa' | 'silvea', readonly em: Instante, c: Conteudo | null = null) {
     this.c = c;
   }
@@ -70,6 +74,9 @@ class Conversa {
   cursor = $state<string | null>(null);
   /** O papel que a tela abre. */
   papel = $state.raw<Compromisso | null>(null);
+  /** A frase saiu para a IA ler. É a única espera longa, e dá para parar: nada foi feito ainda. */
+  naIa = $state(false);
+  #corta: AbortController | null = null;
   /** Não deu para guardar no servidor: a conversa continua, e a tela diz. */
   solta = $state(false);
   #dono = '';
@@ -144,7 +151,11 @@ class Conversa {
     const c = this.falas.findLast((x) => x.quem === 'pessoa')?.c;
     return c?.t === 'fala' ? c.texto : '';
   }
+  para(): void {
+    this.#corta?.abort();
+  }
   nova(): void {
+    this.para();
     this.id = uuid7();
     this.falas = [];
     this.titulo = '';
@@ -211,6 +222,7 @@ class Conversa {
   /* ---------- falar ---------- */
   #poe(quem: Fala['quem'], c: Conteudo | null = null): Fala {
     const f = new Fala(uuid7(), quem, new Date(sessao.agora).toISOString(), c);
+    f.fresca = true;
     this.falas = [...this.falas, f];
     return f;
   }
@@ -297,6 +309,7 @@ class Conversa {
     if (pareceP(texto) && (await this.#pergunta(texto, f))) return;
 
     const querPapel = COM_PAPEL.test(texto);
+    f.etapa = 'Entendendo o pedido';
     const pedido = await this.#motor.lePedido(querPapel ? texto.replace(COM_PAPEL, '') : texto, c);
     if (pedido.passos.length) return this.#abre(pedido.passos, f, undefined, querPapel);
     const tela = texto.length < 40 ? doSistema(TELAS.filter((t) => t.pode() && t.raiz !== 'assistente')).find((t) => casa(t.nome, texto.replace(/^(?:abr\w+|ir para|vai para|mostra\w*|ver) (?:o |a |os |as )?/i, ''))) : undefined;
@@ -305,6 +318,7 @@ class Conversa {
     if (fora) return void (f.c = { t: 'diz', texto: fora === 'receita' && !c.receita ? 'Receita de remédio não faz parte do sistema da sua profissão.' : fora === 'exame' && !c.exame ? 'Pedido de exame não faz parte do sistema da sua profissão.' : 'O seu acesso não inclui isso. A gerência pode mudar em Quem pode o quê.' });
     // Só um nome: quem é, com a ficha a um toque.
     if (this.#motor.podePedir('ficha', c) && /^[\p{L}'. -]{3,60}$/u.test(texto) && texto.split(' ').length < 5) {
+      f.etapa = 'Procurando quem é';
       const { itens } = await le<Lista<PacienteCurto>>(`/pacientes?busca=${encodeURIComponent(texto)}`).catch(() => ({ itens: [] as PacienteCurto[] }));
       if (itens.length) return this.#abre([{ faz: 'ficha', frase: texto, quem: { v: texto, trecho: texto } }], f);
     }
@@ -312,7 +326,12 @@ class Conversa {
 
     if (await this.#motor.podeIa()) {
       const antes = this.falas.slice(0, -2).flatMap((x) => (x.c ? [{ quem: x.quem, texto: diz(x.c) }] : []));
-      const r = await this.#motor.leIa(texto, c, antes, Boolean(this.pessoa)).catch(() => null);
+      const corta = (this.#corta = new AbortController());
+      f.etapa = 'A IA está lendo a sua frase';
+      this.naIa = true;
+      const r = await this.#motor.leIa(texto, c, antes, Boolean(this.pessoa), corta.signal).catch(() => null);
+      if (this.#corta === corta) this.naIa = false;
+      if (corta.signal.aborted) return void (f.c = { t: 'diz', texto: 'Parei de ler, e nada foi feito. Escreva de outro jeito, ou peça de novo.' });
       if (r?.passos.length) return this.#abre(r.passos, f, undefined, querPapel, true);
       if (r?.pergunta && (await this.#pergunta(emPalavras(r.pergunta), f))) return;
       if (r?.fala) return void (f.c = { t: 'diz', texto: r.fala });
@@ -330,6 +349,7 @@ class Conversa {
   }
 
   async #pergunta(texto: string, f: Fala): Promise<boolean> {
+    f.etapa = 'Procurando a resposta';
     const r = await this.#motor.responde(texto);
     if (!r) return false;
     this.#ultimaPergunta = texto;
@@ -516,6 +536,7 @@ class Conversa {
 
   /* ---------- um pedido, muita gente ---------- */
   async #todos(dia: Dia, f: Fala): Promise<void> {
+    f.etapa = 'Vendo quem falta confirmar';
     const [g, m] = await Promise.all([le<{ compromissos: Compromisso[] }>(`/agenda?de=${dia}&ate=${dia}`), le<Lista<Mensagem>>('/mensagens').catch(() => ({ itens: [] as Mensagem[] }))]);
     const ja = new Set(m.itens.filter((x) => x.assunto === 'confirmacao').map((x) => x.paciente?.id));
     const v = g.compromissos.filter((x) => x.situacao === 'marcado' && !ja.has(x.paciente.id) && Date.parse(x.inicio) > sessao.agora).sort((a, b) => a.inicio.localeCompare(b.inicio));
