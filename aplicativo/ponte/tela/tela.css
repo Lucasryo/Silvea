@@ -1,0 +1,162 @@
+/* As cores e medidas são as de docs/IDENTIDADE.md (web/src/app.css). O teste `cores_sao_as_da_silvea` acusa se uma mudar. */
+@font-face {
+  font-family: Inter;
+  src: url('/inter.woff2') format('woff2');
+  font-weight: 400 700;
+  font-display: swap;
+}
+:root {
+  --tinta: #17181a;
+  --tinta-2: #54565a;
+  --tinta-3: #6c6e72;
+  --nevoa: #f8f8f7;
+  --bandeja: #f5f5f4;
+  --linha: #ececea;
+  --linha-forte: #dcdcd9;
+  --cor: #f9b52b;
+  --cor-funda: #f2a60f;
+  --sobre-cor: #1d1608;
+  --suave: #fff7e4;
+  --atencao: #a5430b;
+  --atencao-suave: #fdf1ea;
+  --curva: cubic-bezier(0.22, 1, 0.36, 1);
+  --alvo: 34px;
+  --campo: 14px;
+  color-scheme: light;
+}
+@media (pointer: coarse) {
+  :root { --alvo: 44px; --campo: 16px; }
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+body {
+  font: 400 14px/1.45 Inter, system-ui, sans-serif;
+  letter-spacing: -0.006em;
+  font-variant-numeric: tabular-nums;
+  color: var(--tinta);
+  background: #fff;
+  -webkit-font-smoothing: antialiased;
+}
+header {
+  position: sticky; top: 0; z-index: 2;
+  display: flex; align-items: center; gap: 10px;
+  min-height: 60px; padding: 8px 24px;
+  background: #fff; border-bottom: 1px solid var(--linha);
+}
+.quem { display: flex; flex-wrap: wrap; gap: 0 10px; }
+.quem span { color: var(--tinta-2); }
+#resumo { margin-left: auto; text-align: right; font-weight: 500; }
+#resumo.torto { color: var(--atencao); }
+main { max-width: 1080px; margin: 0 auto; padding: 28px 24px 64px; }
+h2 { font-size: 14px; font-weight: 600; }
+button, input { font: inherit; color: inherit; letter-spacing: inherit; }
+button {
+  min-height: var(--alvo); padding: 0 14px;
+  border: 1px solid var(--linha-forte); border-radius: 7px; background: #fff;
+  font-weight: 500; cursor: pointer;
+  transition: background 0.18s var(--curva), transform 0.18s var(--curva);
+}
+button:hover { background: var(--nevoa); }
+button:active { transform: scale(0.98); }
+button.cor { background: var(--cor); border-color: var(--cor); color: var(--sobre-cor); font-weight: 600; }
+button.cor:hover { background: var(--cor-funda); }
+button:disabled { opacity: 0.6; cursor: default; }
+:focus-visible { outline: 2px solid var(--tinta); outline-offset: 2px; }
+
+/* A travessia: o aparelho, este computador, a Silvea. Uma linha só, e a gota anda nela quando algo passa. */
+.travessia { display: grid; grid-template-columns: 1fr 1fr 1fr; position: relative; }
+.margem { position: relative; padding: 46px 20px 0 0; min-width: 0; }
+.margem::before, .margem::after { content: ''; position: absolute; top: 15px; }
+.margem::before {
+  left: 0; width: 13px; height: 13px; margin-top: -5px; border-radius: 50%;
+  border: 2px solid var(--tinta); background: #fff; z-index: 1;
+}
+.margem.viva::before { background: var(--cor); }
+.margem.torta::before { border-color: var(--atencao); }
+.margem:not(:last-child)::after { left: 19px; right: 6px; height: 3px; border-radius: 2px; background: var(--linha-forte); }
+.margem.cheia:not(:last-child)::after { background: var(--cor); }
+/* Trecho caído: a linha para no meio, e do lado de cá fica o que espera. */
+.margem.caida:not(:last-child)::after {
+  background: linear-gradient(90deg, var(--atencao) 0 34%, transparent 34% 66%, var(--linha-forte) 66%);
+}
+.gota {
+  position: absolute; top: 7px; left: 0; width: 18px; height: 18px; z-index: 2; pointer-events: none;
+  background: url('/gota.svg') center / contain no-repeat;
+}
+.margem h2 { margin-bottom: 2px; }
+.margem > p { color: var(--tinta-2); max-width: 34ch; }
+.grande { font-size: 40px; line-height: 1.1; font-weight: 600; letter-spacing: -0.03em; margin: 4px 0; }
+.torto { color: var(--atencao); }
+.lista { list-style: none; margin-top: 10px; }
+.lista li { padding: 9px 0; border-top: 1px solid var(--linha); overflow-wrap: anywhere; }
+.lista li > span { display: block; color: var(--tinta-2); font-size: 13px; }
+.etiqueta {
+  display: inline-block; padding: 1px 7px; border-radius: 6px;
+  font-size: 12px; font-weight: 500; background: var(--bandeja); color: var(--tinta-2);
+}
+.etiqueta.agora { background: var(--suave); color: var(--sobre-cor); }
+.etiqueta.torta { background: var(--atencao-suave); color: var(--atencao); }
+
+/* O que se digita no aparelho: grande, porque a pessoa lê daqui em pé, de longe. */
+.destino { margin-top: 40px; background: var(--bandeja); border-radius: 14px; padding: 4px; }
+.destino > div:first-child { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; }
+.destino > div:first-child p { color: var(--tinta-2); font-size: 13px; }
+.destino dl { display: grid; grid-template-columns: 1.3fr 1.6fr 1fr; background: #fff; border-radius: 10px; }
+.destino dl div { padding: 14px 18px; min-width: 0; }
+.destino dl div + div { border-left: 1px solid var(--linha); }
+.destino dt { font-size: 13px; color: var(--tinta-2); }
+.destino dd { font-size: 26px; font-weight: 600; letter-spacing: -0.02em; overflow-wrap: anywhere; user-select: all; }
+
+.bloco { margin-top: 36px; }
+.bloco > .topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.passos { list-style: none; }
+.passos li {
+  display: grid; grid-template-columns: 180px 1fr auto; gap: 4px 16px; align-items: baseline;
+  padding: 11px 0; border-top: 1px solid var(--linha);
+  animation: chega 0.32s var(--curva) both; animation-delay: calc(var(--n, 0) * 45ms);
+}
+.passos strong { font-weight: 500; overflow-wrap: anywhere; }
+.passos p { color: var(--tinta-2); }
+.registro { list-style: none; font-size: 13px; color: var(--tinta-2); max-height: 260px; overflow: auto; }
+.registro li { display: flex; gap: 14px; padding: 5px 0; }
+.registro time { flex: none; color: var(--tinta-3); }
+
+/* Parear: um passo só. */
+.parear { max-width: 420px; margin: 6vh auto 0; animation: nasce 0.42s var(--curva) both; }
+.parear h1 { font-size: 21px; font-weight: 600; letter-spacing: -0.02em; }
+.parear > p { color: var(--tinta-2); margin: 6px 0 22px; }
+label { display: block; font-size: 13px; font-weight: 500; margin: 14px 0 5px; }
+input {
+  width: 100%; min-height: 44px; padding: 0 12px; font-size: max(15px, var(--campo));
+  border: 1px solid var(--linha-forte); border-radius: 9px; background: #fff;
+}
+input:focus { outline: 0; border-color: var(--tinta); box-shadow: 0 0 0 3px var(--suave), 0 0 0 4px var(--cor); }
+#codigo { font-size: 24px; font-weight: 600; letter-spacing: 0.22em; text-transform: uppercase; min-height: 56px; }
+.parear button { width: 100%; min-height: 44px; margin-top: 20px; }
+.falha { margin-top: 12px; padding: 10px 12px; border-radius: 9px; background: var(--atencao-suave); color: var(--atencao); }
+
+@keyframes chega { from { opacity: 0; transform: translateY(6px); } }
+@keyframes nasce { from { opacity: 0; transform: scale(0.94); } }
+
+@media (max-width: 760px) {
+  header { padding: 8px 16px; }
+  main { padding: 20px 16px 48px; }
+  .travessia { grid-template-columns: 1fr; }
+  .margem { padding: 0 0 26px 34px; }
+  .margem::before { top: 9px; }
+  .margem:not(:last-child)::after { top: 22px; bottom: 0; left: 5px; right: auto; width: 3px; height: auto; }
+  .margem.caida:not(:last-child)::after {
+    background: linear-gradient(180deg, var(--atencao) 0 34%, transparent 34% 66%, var(--linha-forte) 66%);
+  }
+  .gota { left: -2px; top: 6px; }
+  .margem > p { max-width: none; }
+  .destino { margin-top: 14px; }
+  .destino dl { grid-template-columns: 1fr; }
+  .destino dl div { padding: 10px 14px; }
+  .destino dl div + div { border-left: 0; border-top: 1px solid var(--linha); }
+  .passos li { grid-template-columns: 1fr auto; }
+  .passos li p { grid-column: 1 / -1; grid-row: 2; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
