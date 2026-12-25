@@ -166,6 +166,33 @@ mod testes {
     }
 
     #[test]
+    fn taxa_nunca_passa_da_que_resta() {
+        // Meio centavo sobe em cada linha, e a soma das linhas não pode passar da taxa.
+        assert_eq!(reparte_taxa(3, 12, (0, 0), &[(2, 0); 4]), [1, 1, 1, 0]);
+        assert_eq!(reparte_taxa(100, 1000, (500, 130), &[(500, 0)]), [0], "já levaram mais do que a taxa");
+        assert_eq!(
+            reparte_taxa(100, 1000, (0, 0), &[(1000, 1200)]),
+            [0],
+            "o desconto já levou a linha inteira"
+        );
+    }
+
+    #[test]
+    fn o_que_se_reparte_soma_certo_centavo_por_centavo() {
+        assert_eq!(reparte(100, 300, &[100, 100, 100]), [33, 33, 34]);
+        assert_eq!(reparte(500, 1000, &[200, 300]), [100, 150], "as linhas que faltam levam o resto depois");
+        assert_eq!((reparte(5, 1, &[1]), reparte(5, 0, &[0])), (vec![5], vec![0]));
+        assert_eq!(reparte(TETO, TETO, &[TETO / 2; 2]), [TETO / 2; 2]);
+        for quanto in [0, 1, 7, 99, 1000] {
+            for linhas in [vec![1, 999], vec![333, 333, 334], vec![250; 4], vec![0, 1000]] {
+                let p = reparte(quanto, 1000, &linhas);
+                assert_eq!(p.iter().sum::<i64>(), quanto, "{quanto} em {linhas:?}");
+                assert!(p.iter().zip(&linhas).all(|(p, l)| (0..=*l).contains(p)), "{quanto} em {linhas:?}");
+            }
+        }
+    }
+
+    #[test]
     fn desconto_no_limite_passa_e_um_centavo_a_mais_nao() {
         assert!(!desconto_pede_aprovacao(120_000, 12_000, 1000));
         assert!(desconto_pede_aprovacao(120_000, 12_001, 1000));
@@ -183,6 +210,7 @@ mod testes {
 
     #[test]
     fn dinheiro_por_extenso() {
+        assert_eq!([reais(12_345), reais(100_000_000)], ["R$ 123,45", "R$ 1.000.000"]);
         assert_eq!(
             [reais(0), reais(5), reais(120_000), reais(123_456_789)],
             ["R$ 0", "R$ 0,05", "R$ 1.200", "R$ 1.234.567,89"]
