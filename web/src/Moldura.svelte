@@ -207,6 +207,7 @@
 </div>
 
 {#if ajuda.pedido}{#await import('./ligacoes/PedeAjuda.svelte') then { default: PedeAjuda }}<PedeAjuda tela={atual} />{/await}{/if}
+{#if pedidos.video}<pedidos.video />{/if}
 {#if Camada}<Camada />{/if}
 {#if Vaga && agenda.vaga}{#key agenda.vaga}<Vaga v={agenda.vaga} />{/key}{/if}
 {#if pop?.q === 'busca'}

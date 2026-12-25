@@ -41,4 +41,5 @@ it('o convite diz o dia, a hora e quem atende', () => {
 it('o pedido diz o dia, a hora e quem atende, e leva o endereço no fim', () => {
   const c = { paciente: { nome: 'Rosa Amaral' }, inicio: '2026-12-22T18:00:00Z' } as Compromisso;
   expect(pedido(c, 'Dra. Marina', 'Lumiar', 'https://x/p#1', '2026-12-21', 'America/Sao_Paulo')).toBe('Oi, Rosa! Aqui é da Lumiar. Você tem horário amanhã às 15:00 com Dra. Marina. Você vem? Responda por aqui: https://x/p#1');
+  expect(pedido(c, 'Dra. Marina', 'Lumiar', 'https://x/p#1', '2026-12-21', 'America/Sao_Paulo', true)).toContain('É por vídeo, por este mesmo endereço, sem instalar nada. Você pode?');
 });

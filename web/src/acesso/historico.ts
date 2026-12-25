@@ -40,6 +40,7 @@ const FEZ: Record<string, string> = {
   criou_pelo_site: 'chegou pelo botão do site', confirmou_pela_resposta: 'confirmou um horário pela resposta da pessoa', cancelou_pela_resposta: 'desmarcou um horário pela resposta da pessoa', saiu_pela_ligacao: 'mandou uma mensagem pelo WhatsApp oficial', falhou_pela_ligacao: 'não conseguiu mandar uma mensagem pelo WhatsApp oficial',
   trocou_segredo: 'trocou o segredo de um aviso', reenviou: 'mandou um aviso de novo', desligou_sozinho: 'desligou um aviso que falhava há cinco dias', cortou: 'cortou uma chave de acesso',
   pediu_ajuda: 'pediu ajuda à Silvea', escreveu_ajuda: 'escreveu no pedido de ajuda', resolveu_ajuda: 'marcou o pedido de ajuda como resolvido',
+  abriu_video: 'abriu o vídeo da consulta', encerrou_video: 'encerrou o vídeo da consulta', aceitou_video: 'paciente leu, aceitou e entrou no vídeo', mudou_o_jeito: 'mudou um horário para vídeo, ou de volta',
   enfileirou: 'mandou emitir uma nota fiscal', descartou: 'descartou uma nota fiscal', voltou_sem_assinar: 'devolveu uma nota sem assinatura para emitir de novo', configurou: 'mudou os dados da nota fiscal',
 };
 /** O mesmo verbo em coisas diferentes, quando a frase montada não soaria como gente fala. */

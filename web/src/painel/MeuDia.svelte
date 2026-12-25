@@ -8,6 +8,7 @@
   import { uuid7 } from '../nucleo/id';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
+  import type { videosDeHoje } from '../video/dia.svelte';
   import { alta, duracao, horaDe } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
   import type { Atendimento, Compromisso, PacienteCurto, PassoDaLinha } from '../nucleo/tipos';
@@ -33,6 +34,15 @@
   ]);
   const feitos = $derived(hoje.filter((c) => c.situacao === 'finalizado'));
   const aqui = (c: Compromisso | undefined): boolean => c?.situacao === 'atendimento' || c?.situacao === 'chegou';
+  /** Quem já entrou na sala de vídeo. Sem o módulo, nada disto baixa. */
+  let videos = $state.raw<typeof videosDeHoje | null>(null);
+  $effect(() => {
+    if (!sessao.tem('telemedicina')) return;
+    let solta: (() => void) | undefined, saiu = false;
+    void import('../video/dia.svelte').then((m) => { if (!saiu) [videos, solta] = [m.videosDeHoje, m.videosDeHoje.segue()]; }, () => {});
+    return () => { saiu = true; solta?.(); };
+  });
+  const longe = (c: Compromisso): string => (!videos || c.situacao === 'finalizado' || !c.por_video ? '' : videos.itens.get(c.id)?.na_sala ? '. Já está na sala de vídeo' : '. Por vídeo');
   let verFeitos = $state(false);
   let indo = $state('');
   let busca = $state<Origem | null>(null);
@@ -73,7 +83,7 @@
     <Rosto nome={c.paciente.nome} t={primeira ? 48 : 34} vivo={primeira} />
     <div class="cresce">
       <b><Pessoa id={c.paciente.id} nome={c.paciente.nome} /></b>
-      <small>{legenda.dono.has(c.paciente.id) ? `${alta(legenda.dono.get(c.paciente.id)!)}. ` : ''}{agenda.nomeTipo(c.tipo_id)}{contada(c.id) ? ` ${contada(c.id)}` : ''}, {estado(c)}{!meu ? `. ${agenda.prof(c.profissional_id)?.curto ?? ''}` : ''}</small>
+      <small>{legenda.dono.has(c.paciente.id) ? `${alta(legenda.dono.get(c.paciente.id)!)}. ` : ''}{agenda.nomeTipo(c.tipo_id)}{contada(c.id) ? ` ${contada(c.id)}` : ''}, {estado(c)}{longe(c)}{!meu ? `. ${agenda.prof(c.profissional_id)?.curto ?? ''}` : ''}</small>
       {#if c.nota && c.situacao !== 'finalizado'}<small class="nota">{c.nota}</small>{/if}
       {#if primeira && c.situacao === 'chegou'}<Chamar {c} />{/if}
     </div>

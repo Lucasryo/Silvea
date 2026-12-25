@@ -30,6 +30,8 @@
   let sala = $state<Id | null | undefined>(ini.sala_id);
   let aparelho = $state<Id>('');
   let nota = $state('');
+  /** Por vídeo ou na clínica. Sem escolher, vale o jeito do tipo. */
+  let longe = $state<boolean | null>(null);
   let encaixe = $state(false);
   let erro = $state('');
   let ocupado = $state(false);
@@ -38,6 +40,8 @@
   /** O que a pessoa precisa ouvir ao telefone, antes de desligar. */
   void agenda.buscaCatalogo();
   const preparo = $derived(agenda.catalogo?.tipos.find((t) => t.id === tipo)?.preparo);
+
+  const doTipo = $derived(agenda.tipos.find((t) => t.id === tipo)?.por_video ?? false);
 
   $effect(() => {
     onsombra(dia === visao.dia || visao.modo === 'semana' ? { chave: visao.modo === 'semana' ? dia : visao.por === 'prof' ? prof : (salaFinal ?? ''), de: min, ate: min + dur } : null);
@@ -55,7 +59,7 @@
     e.preventDefault();
     if (!paciente) return void (erro = 'Escolha quem vem.');
     indo = true;
-    const x = await agenda.marca({ paciente, profissional_id: prof, sala_id: salaFinal, tipo_id: tipo, inicio: instante(dia, min, sessao.fuso), duracao_min: dur, encaixe, nota: nota.trim() || null, espera_id: ini.espera_id ?? null, ...(aparelho && { equipamento_id: aparelho }) });
+    const x = await agenda.marca({ paciente, profissional_id: prof, sala_id: salaFinal, tipo_id: tipo, inicio: instante(dia, min, sessao.fuso), duracao_min: dur, encaixe, nota: nota.trim() || null, espera_id: ini.espera_id ?? null, ...(aparelho && { equipamento_id: aparelho }), ...(longe !== null && longe !== doTipo && { por_video: longe }) });
     indo = false;
     if (!x) return fecha();
     erro = x.message;
@@ -80,6 +84,7 @@
           <legend class="rotulo">Tipo</legend>
           <div class="tipos">{#each tipos as t (t.id)}<button type="button" class={{ sim: t.id === tipo }} aria-pressed={t.id === tipo} onclick={() => { tipoQuer = t.id; durQuer = null; mexe(); }}>{t.nome}</button>{/each}</div>
         </fieldset>
+        {#if sessao.tem('telemedicina')}<fieldset><legend class="rotulo">Onde</legend><div class="tipos">{#each [false, true] as q (q)}<button type="button" class={{ sim: (longe ?? doTipo) === q }} aria-pressed={(longe ?? doTipo) === q} onclick={() => (longe = q)}>{q ? 'Por vídeo' : 'Na clínica'}</button>{/each}</div></fieldset>{/if}
         <div class="dois">
           <div class="campo"><span>Dia</span><input class="entrada" type="date" aria-label="Dia" min={sessao.hoje} bind:value={() => dia, (v) => { if (v) { dia = v; mexe(); } }} /></div>
           <div class="campo"><span>Sala</span><select class="entrada" aria-label="Sala" value={salaFinal ?? ''} onchange={(e) => { sala = e.currentTarget.value || null; mexe(); }}><option value="">Sem sala</option>{#each agenda.salas as s (s.id)}<option value={s.id}>{s.nome}</option>{/each}</select></div>

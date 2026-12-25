@@ -105,7 +105,7 @@
   <Pop titulo={c.paciente.nome} sub="{alta(diaFalado(partes(c.inicio, sessao.fuso).dia, sessao.hoje))}, {horaDe(c.inicio, sessao.fuso)} às {horaDe(c.fim, sessao.fuso)}" {de} largura={400} {onfecha}>
     {#snippet children(fecha)}
       <div class="pilha" bind:this={corpo}>
-        <p class="apoio">{agenda.nomeTipo(c.tipo_id)} com {agenda.prof(c.profissional_id)?.curto ?? ''}, {agenda.nomeSala(c.sala_id).toLowerCase()}{#if c.equipamento_id}, com {agenda.nomeAparelho(c.equipamento_id).toLowerCase()}{/if}{#if c.encaixe}. Encaixe{/if}{#if c.marcou_sozinho}. Marcou pelo celular{/if}</p>
+        <p class="apoio">{agenda.nomeTipo(c.tipo_id)} com {agenda.prof(c.profissional_id)?.curto ?? ''}, {agenda.nomeSala(c.sala_id).toLowerCase()}{#if c.equipamento_id}, com {agenda.nomeAparelho(c.equipamento_id).toLowerCase()}{/if}{#if c.por_video && sessao.tem('telemedicina')}. Por vídeo{/if}{#if c.encaixe}. Encaixe{/if}{#if c.marcou_sozinho}. Marcou pelo celular{/if}</p>
         {#if legenda.dono.get(c.paciente.id)}<p class="apoio">{alta(legenda.dono.get(c.paciente.id)!)}</p>{/if}
         {#if legenda.sessao.get(c.id)}{const s = $derived(legenda.sessao.get(c.id)!)}<p class="sessao"><b>Sessão {s.n} de {s.total}</b><span class="apoio">{s.nome}{s.n === s.total ? '. É a última' : s.n === s.total - 1 ? '. Falta uma depois desta' : ''}</span><i style:--v={s.n / s.total}></i></p>{/if}
         <div class="via" aria-hidden="true">{#each [1, 2, 3, 4, 5] as n (n)}<i class={{ feito: n <= CAMINHO[c.situacao] }} style:--i={n}></i>{/each}</div>

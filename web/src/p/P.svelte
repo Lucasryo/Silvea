@@ -63,8 +63,8 @@
 <main class={['p', { letra: tela.letra, cheia: tela.nivel >= 1 }]}>
   {#if clinica}
     {#if !tela.passo}<header class="linha"><Logo t={22} nome={false} /><b>{clinica.nome}</b></header>{/if}
-    {#if aberto?.assunto === 'preconsulta'}{#await import('./Preconsulta.svelte')}{@render espera()}{:then m}<m.default {clinica} nome={aberto.paciente} inicial={aberto.preconsulta} />{:catch}{@render caiu()}{/await}
-    {:else if aberto?.assunto === 'chegada'}{#await import('./Vez.svelte')}{@render espera()}{:then m}<m.default {clinica} paciente={aberto.paciente} inicial={aberto.chegada} />{:catch}{@render caiu()}{/await}
+    {#if aberto?.assunto === 'preconsulta'}{#await import('./Preconsulta.svelte')}{@render espera()}{:then m}<m.default {clinica} nome={aberto.paciente} telefone={aberto.telefone} inicial={aberto.preconsulta} />{:catch}{@render caiu()}{/await}
+    {:else if aberto?.assunto === 'chegada'}{#await import('./Vez.svelte')}{@render espera()}{:then m}<m.default {clinica} paciente={aberto.paciente} telefone={aberto.telefone} inicial={aberto.chegada} />{:catch}{@render caiu()}{/await}
     {:else if aberto?.assunto === 'documento'}{#await import('./Documento.svelte')}{@render espera()}{:then m}<m.default {clinica} inicial={aberto.documento} />{:catch}{@render caiu()}{/await}
     {:else if aberto?.assunto === 'orcamento'}{#await import('./Orcamento.svelte')}{@render espera()}{:then m}<m.default {clinica} nome={aberto.paciente} o={aberto.orcamento} />{:catch}{@render caiu()}{/await}
     {:else if aberto?.assunto === 'opiniao'}{#await import('./Opiniao.svelte')}{@render espera()}{:then m}<m.default {clinica} nome={aberto.paciente} inicial={aberto.opiniao} />{:catch}{@render caiu()}{/await}

@@ -1,3 +1,5 @@
+import type { Component } from 'svelte';
+
 /** O que uma tela pede para a outra. Passa pela memória, nunca pelo endereço: tem nome de paciente. */
 export interface QuemMarcar { id: string; nome: string }
 export interface ReceitaPedida { paciente: { id: string; nome: string }; atendimento_id: string | null; frases: string[] }
@@ -12,6 +14,8 @@ class Pedidos {
   fecha = $state(false);
   /** O caixa já filtrado pelas parcelas desta pessoa. */
   caixa = $state<string | null>(null);
+  /** O vídeo aberto, para andar por cima das outras telas. Quem o põe aqui é a consulta, e só então ele baixa. */
+  video = $state.raw<Component | null>(null);
   /** Escrever um recado citando este paciente. */
   recado = $state<QuemMarcar | null>(null);
 }

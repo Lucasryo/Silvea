@@ -66,6 +66,9 @@ export const rascunho = {
 /** O arquivo de `/p/papel`, que o servidor só entrega com o segredo do link no cabeçalho. */
 export const arquivo = (caminho: string): Promise<{ blob: Blob; nome: string }> => pega_(`/p${caminho}`, undefined, { 'x-link': segredo });
 
+/** Para o pedido que sai quando a página fecha, e não pode esperar nada. */
+export const cabecalho = (): Record<string, string> => ({ 'x-link': segredo });
+
 /** Todo pedido daqui pode ir de novo: o servidor reconhece a repetição. */
 export const chama = <T>(metodo: 'POST' | 'PUT', caminho: string, corpo: unknown = {}, o: Opcoes = {}): Promise<T> =>
   pede<T>(metodo, `/p${caminho}`, corpo, { publica: true, repete: true, ...o, cabecalhos: { 'x-link': segredo } });
