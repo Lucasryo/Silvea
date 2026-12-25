@@ -1,0 +1,667 @@
+import type { Forma } from '../dinheiro/tipos';
+import { leReais } from '../nucleo/dinheiro';
+import { alta, somaDias } from '../nucleo/tempo';
+import { semAcento } from '../nucleo/texto';
+import type { Cargo, Centavos, Dia, Id, Permissao } from '../nucleo/tipos';
+import { arruma, plano, Riscada } from './frase';
+import { quandoDito, type Dito, type Tempo } from './quando';
+
+/**
+ * O pedido em português vira uma fila de passos que o sistema já sabe fazer. É por regras: nada sai do navegador,
+ * a mesma frase dá sempre os mesmos passos, e o que ficou de fora volta em `sobrou`, para a tela dizer. Na dúvida,
+ * não entende: um pedido perdido custa um toque, um pedido errado custa a confiança.
+ */
+export type Faz =
+  | 'receita' | 'atestado' | 'exame' | 'encaminha' | 'marcar' | 'remarcar' | 'desmarcar' | 'volta' | 'bloquear'
+  | 'receber' | 'despesa' | 'recado' | 'tarefa' | 'baixa' | 'mensagem' | 'ficha' | 'imprimir' | 'atraso';
+export type ParaQuem = { id: Id; nome: string } | { cargo: Cargo; nome: string } | { todos: true; nome: string };
+export interface RemedioDito { nome: string; como: string; trecho: string }
+export interface Passo extends Tempo {
+  faz: Faz;
+  /** O pedaço da frase que virou este passo. */
+  frase: string;
+  quem?: Dito<string>;
+  /** "Para ela", "esse paciente": quem está aberto na tela. */
+  dela?: Dito<true>;
+  prof?: Dito<Id>;
+  tipo?: Dito<Id>;
+  encaixe?: Dito<true>;
+  /** A clínica inteira, e não a agenda de uma pessoa. */
+  todos?: Dito<true>;
+  remedios?: RemedioDito[];
+  /** A última receita dela, de novo. */
+  repete?: Dito<true>;
+  papel?: 'comparecimento';
+  dias?: Dito<number>;
+  exames?: Dito<string>;
+  area?: Dito<string>;
+  motivo?: Dito<string>;
+  valor?: Dito<Centavos>;
+  forma?: Dito<Forma>;
+  vezes?: Dito<number>;
+  para?: Dito<ParaQuem>;
+  texto?: Dito<string>;
+  item?: Dito<string>;
+  quantidade?: Dito<number>;
+  minutos?: Dito<number>;
+  /** "Para o Pedro e para o Caio": o mesmo pedido, para mais alguém. */
+  mais?: string;
+  /** O que a frase disse e nenhuma regra usou. */
+  sobrou?: string;
+  /** Quem pede não faz isto: o pedido segue como tarefa para quem faz. */
+  vira?: Faz;
+}
+export interface Contexto {
+  hoje: Dia;
+  minuto: number;
+  pode: (p: Permissao) => boolean;
+  tem: (modulo: string) => boolean;
+  /** A profissão receita remédio, pede exame. */
+  receita: boolean;
+  exame: boolean;
+  /** Quem fala atende: tem agenda e assina. */
+  eu: { id: Id; profissional_id: Id | null };
+  sozinho: boolean;
+  equipe: { id: Id; nome: string; cargo: Cargo | null }[];
+  profissionais: { id: Id; nome: string }[];
+  tipos: { id: Id; nome: string }[];
+}
+
+const LEAD = /^(?:(?:e|ai|entao|oi|ola|ei|por favor|silvea|agora|depois|tambem|mais|ja|me|eu|a gente|pode|poderia|consegue|precis(?:o|ar)(?: de)?|ve (?=um)|precisamos(?: de)?|quero|queria|gostaria de|vamos|vou|tem que|temos que|tenho que|faz(?:er)?|faca|gera|gerar|gere|cria|criar|crie|emite|emitir|emita|prepara|preparar|abre (?=um|uma)|novo|nova|um|uma|o|a|os|as|fazendo|favor)(?=[ ,:])[ ,:]*)+/;
+const semLead = (t: string): number => LEAD.exec(t)?.[0].length ?? 0;
+
+const EXAMES = 'hemogram\\w*|glicemi\\w*|glicada|hemoglobina\\w*|tsh|t4|t3|colesterol|lipid\\w*|perfil lipidico|urin\\w+|eas|urocultura|creatinina|ureia|tgo|tgp|raios?[- ]?x|radiografia\\w*|ultrass?o\\w*|usg|ressonanci\\w*|tomografi\\w*|ecg|eletrocardiogram\\w*|eletro|ecocardiogram\\w*|mamografia|endoscopia|colonoscopia|densitometria|vitamina b12|vitamina d|ferritina|pcr|psa|beta hcg|holter|espirometria|panoramica|periapical|parasitologico|coagulograma|audiometria';
+const ESPECIAL = '\\w*(?:ologista|ologia|iatra|iatria)|\\w+ologo|\\w+ologa|cardio|dermato|fisio(?:terapia|terapeuta)?|nutri(?:cionista|cao)?|psico|dentista|ortodontista|ortopedista|ortopedia|endocrino|gastro|neuro|oftalmo|otorrino|oculista|cirurgia\\w*|cirurgiao|fono(?:audiologa|audiologo|audiologia)?|terapia ocupacional|pronto[- ]socorro|clinica medica|clinico geral';
+const ESPECIE = new RegExp(`\\b(?:para |pra |pro |ao |a |com )?(?:o |a |um |uma )?(?:medico |dra?\\.? )?((?:${ESPECIAL})(?: (?:vascular|pediatric[ao]|infantil|plastica|geral|esportiv[ao]))?)\\b`);
+const UN = 'mg|mcg|g|ui|ml|gotas?|%';
+const DOSE = 'comprimidos?|cps?|cpr|capsulas?|caps|gotas?|ml|jatos?|ampolas?|saches?|colher(?:es)?|adesivos?|puffs?';
+/** Remédio escrito sem verbo: nome, tamanho e o jeito de tomar. */
+const REMEDIO = new RegExp(`^(?!(?:us|gast|tir|baix|tom|peg|compr)(?:ei|ou|a|ar|amos)\\b|(?:mant|suspen|aument|reduz|diminu|troc|beb|agua|dieta|dose|evit|continu|paciente|refere))[a-z][a-z-]{3,}(?: (?!de |por )[a-z]+){0,2},? (?:\\d[\\d.,]* ?(?:${UN})(?:\\/\\d* ?ml)?|(?:\\d+|uma?|mei[ao]) ?(?:${DOSE})\\b|(?:passar|aplicar|pingar)\\b).*(?:\\d+ em \\d+|\\d+\\/\\d+|vez|\\dx| dia|se (?:dor|tiver|precis|febre)|continu|noite|manha|deitar|jejum|semanas?\\b|${DOSE.replace(/\|ml/, '')})`);
+const REMEDIO_CURTO = /^[a-z][a-z-]{4,} \d{2,4} (?:de )?\d+ em \d+/;
+
+type Regra = [Faz, (t: string, c: Contexto) => boolean];
+const eh = (r: RegExp) => (t: string): boolean => r.test(t);
+const VALOR = /\b(?:r\$|reais|real|contos?|pila|pix|credito|debito|dinheiro|cartao|boleto)\b|r\$/;
+const REGRAS: Regra[] = [
+  ['tarefa', eh(/^(?:nao (?:me )?(?:deix\w+ (?:eu )?|posso )?esquec\w+(?: de)?|(?:adiciona\w* |anota\w* |bota )?(?:uma )?tarefa\b(?! (?:de casa|para casa))|me lembr\w+|lembrete\b|anot\w+(?: ai)? ?(?:que\b|para\b|pra\b|:))/)],
+  ['atraso', eh(/^(?:avis\w+ (?:que )?)?(?:eu )?(?:(?:me )?atrasar (?:uns |umas )?(?:\d|meia|uma)|(?:estou|to|tou|vou|vamos|estamos|chego|chegando|me|aqui)\b.{0,30}\batras\w+|atrasad[ao] \d+|atras(?:o|ei) (?:de )?(?:uns )?\d+|\d+ ?min\w* (?:de )?atras\w+|chego (?:em|daqui) \d+ ?min)|^(?:avis\w+ (?:(?:a |o |os |as |para |pra )*(?:recepcao|equipe|todo mundo|todos|pessoal|pacientes) )?)?(?:que )?(?:eu )?(?:vou|estou|to) \d+ ?min\w* atras\w+/)],
+  ['tarefa', (t, c) => {
+    const m = /^(?:lembr\w+|ped(?:e|ir|e pra|e para)|manda\w*|solicit\w+) (?:para |pra |pro |a |o |ao )?(?:o |a )?(.*)$/.exec(t);
+    if (/^lembr\w+ (?:de|que)\b/.test(t)) return true;
+    const alvo = m && gente(m[1]!, c);
+    return Boolean(alvo && alvo.i === 0 && /^ (?:de|para|pra|ligar|\w+[aei]r)\b/.test(m![1]!.slice(alvo.f)));
+  }],
+  ['recado', (t, c) => {
+    const m = /^(?:(?:manda\w*|escrev\w+|deix\w+|envi\w+|pass\w+) )?(?:um )?(?:recado|aviso|avis[ae]\w*|fal(?:a|ar|e)|di(?:z|ga|zer)|comunic\w+|mensagem|manda\w*) (?:para |pra |pro |a |ao |com |na |no )?(?:o |a |os |as )?(.*)$/.exec(t);
+    const alvo = m && gente(m[1]!, c);
+    return Boolean(alvo && alvo.i === 0) || /^(?:(?:manda|deixa|escreve)\w* )?(?:um )?recado (?:para|pra|pro|na|no)\b/.test(t);
+  }],
+  ['mensagem', eh(/^(?:(?:(?:manda\w*|envi\w+|escrev\w+) )(?:uma? )?(?:mensagem|whats\w*|zap|confirmacao|aviso|lembrete)|mensagem (?:para|pra|pro|de)|avis[ae]r? (?:a |o |para |pra )\w+|lembr[ae]r? (?:a|o) \w+(?: \w+)? (?:da|do|que|de)\b|confirm[ae]r? (?:com )(?:a |o )?\w+)/)],
+  ['imprimir', eh(/^(?:imprim\w+|tir[ae]r? uma copia d[ae]|agenda (?:impressa|no papel|em papel)).{0,40}\b(?:agenda|dia|horarios?|semana|pacientes de hoje)\b|^agenda (?:impressa|no papel)|^imprim\w+ (?:hoje|amanha)/)],
+  ['bloquear', eh(/^(?:bloque\w+|tranc(?:a|ar|ue)|trav(?:a|ar|e)) .*|^fech(?:a|ar|e|em) (?!.*\b(?:caixa|conta|contas|orcamento|mes|consulta|atendimento|porta|venda|plano)\b)(?!(?:o )?dia\s*$)(?!(?:o )?dia de hoje$)|^(?:nao (?:vou )?(?:atend\w+|marc\w+ (?:ninguem|nada|mais ninguem))|(?:tir\w+ |dia de )?folga\b|sem (?:agenda|atendimento))/)],
+  ['desmarcar', eh(/^(?:desmarc(?:a|ar|que)|cancel(?:a|ar|e)|tir(?:a|ar|e) .{2,40}\bda agenda)\b(?!.*\b(?:receita|atestado|documento|nota|cobranca|plano|assinatura|mensagem|pedido|recado|tarefa|orcamento|guia|bloqueio)\b)/)],
+  ['remarcar', eh(/^(?:remarc(?:a|ar|que)|reagend(?:a|ar|e))\b|^(?:mud(?:a|ar|e)|troc(?:a|ar|que)|pass(?:a|ar|e)|jog(?:a|ar|ue)|adi(?:a|ar|e)|antecip(?:a|ar|e)|empurr(?:a|ar|e)|transfer(?:e|ir)|puxa(?:r)?)\b(?=.*(?:\b(?:para|pra|pras|pro|as|em)\b.*(?:\bamanha|hoje|segunda|terca|quarta|quinta|sexta|sabado|semana|mes|\bdia|\d)|horario|semana|\bdias?\b|\d ?h))(?!.*\b(?:senha|preco|valor|nome|telefone|convenio)\b)/)],
+  ['atestado', eh(/^(?:atestado|declaracao de comparecimento|comparecimento|afast(?:a|ar|amento|e)\b|dispensa medica|(?:da|dar|libera\w*) (?:um )?(?:\d+ dias? de )?(?:atestado|afastamento))|^\d+ dias? de (?:atestado|afastamento)/)],
+  ['encaminha', (t) => /^encaminh\w+/.test(t) || new RegExp(`^(?:mand(?:a|ar|e)|pass(?:a|ar)|indic(?:a|ar)|refere\\w*) .*\\b(?:para|pra|pro|ao)\\b (?:o |a |um |uma )?(?:${ESPECIAL})\\b`).test(t)],
+  ['marcar', (t, c) => /^(?:marc(?:a|ar|e|ando)|marque|agend(?:ar|e|ando)|encaix(?:a|ar|e|o|ar)|retorno\b(?! d[ao] exame)|volt(?:a|ar) (?:em|daqui|dia|n[ao])|horario (?:para|pra|d[ao])|vaga (?:para|pra))\b/.test(t)
+    || /^agenda\b(?! (?:d[aeo]s? |cheia|vazia|livre|hoje|amanha|semana)(?!.*\d ?h\b.*))/.test(t) && /^agenda (?:a|o|para|pra|um|uma|consulta|retorno|\w+ .*(?:\d|amanha|hoje|feira|segunda|terca|quarta|quinta|sexta))/.test(t)
+    || (/^(?:bot(?:a|ar|e)|po(?:e|r|nha)|coloc(?:a|ar)|coloque|jog(?:a|ar))\b/.test(t) && TEMPO.test(t) && !/\b(?:estoque|recado|tarefa|receita)\b/.test(t))
+    || (/^(?:consulta|sessao|avaliacao|procedimento)\b/.test(t) && TEMPO.test(t) && /\b(?:para|pra|pro|com|d[ao])\b/.test(t))
+    || (c.tipos.some((x) => x.nome.length > 3 && t.startsWith(`${semAcento(x.nome)} `)) && HORA.test(t))],
+  ['baixa', (t) => !/r\$|\breais\b/.test(t) && (/^(?:(?:da|dar|de|dei) )?baixa\w* (?!n[ao] (?:pagamento|parcela|conta|boleto))/.test(t) && !/\b(?:pagamento|parcela|conta|boleto|orcamento)\b/.test(t) || /^(?:usei|usamos|gastei|gastamos|consumi\w*|tirei|abri) (?:\d|uma? |mei[ao] )/.test(t) && !/^gast\w+ \d+(?:,\d+)? (?:em|com|n[ao])\b/.test(t) && !/\b(?:dias?|horas?|minutos?|anos?)\b/.test(t) || /^(?:tir(?:a|ar|e)|saida de|sai) .*\bdo estoque\b/.test(t))],
+  ['despesa', (t) => (/^(?:despesa|gasto|pagamento d[aeo] (?:aluguel|luz|agua|internet|telefone|salario|condominio|imposto|fornecedor|contador\w*|funcionari\w+|limpeza|material))\b/.test(t) || (/^compr(?:ei|amos|a (?=d[aeo]))\b/.test(t) && (VALOR.test(t) || /\bpor \d/.test(t))) || (/^(?:pag(?:a|ar|uei|amos)|gast(?:ei|amos)|conta d[aeo]|boleto d[aeo]|saida|lanc\w+ (?:uma |um |a |o )?(?:despesa|gasto|conta|boleto|saida|nota|aluguel|salario)|anot\w+ (?:uma |um )?(?:despesa|gasto)|aluguel|salario)\b/.test(t) && /\d/.test(t.replace(/\bdia \d+|\d+\/\d+/g, ''))))],
+  ['receber', (t) => /^(?:receb(?:e|er|i|a|o)|recebimento|cobr(?:a|ar|e|o)|lanc\w+ (?:o |um |a |uma )?(?:pagamento|recebimento|entrada|pix|parcela)|baixa n[ao] (?:pagamento|parcela)|da baixa n[ao] (?:pagamento|parcela)|pix de|pagamento d[aeo])\b/.test(t) ? VALOR.test(t) || /\d/.test(t) || /^cobr|pagamento|parcela|consulta/.test(t) : /^(?:[a-z]+ ){1,4}pagou\b/.test(t) && (/\d/.test(t) || VALOR.test(t))],
+  ['exame', (t) => !/\d ?(?:mg|mcg|ng|ui|g|%)\b/.test(t) && new RegExp(`^(?:(?:ped(?:e|ir|ido|idos)|solicit\\w+|requisi\\w+)(?: (?:de|do|da|um|uma|o|a|os|as))*(?: exames?(?: de)?)? (?:.*\\b)?(?:${EXAMES}|exames?)\\b|exames? de|(?:${EXAMES})\\b)`).test(t) || /^(?:pedido|ped(?:e|ir)|solicit\w+)(?: (?:de|um|uma|os|o))* exames?\b/.test(t)],
+  ['receita', (t) => /^(?:receit(?:a|ar|e|inha)|prescrev(?:a|e|er|o)|prescri\w+|renov(?:a|ar|e|o)\b(?!.*\b(?:contrato|plano|assinatura|convenio)\b)|repet(?:e|ir|a) (?:a )?(?:ultima )?(?:receita|prescricao))\b/.test(t) || REMEDIO.test(t) || REMEDIO_CURTO.test(t)],
+  ['ficha', eh(/^(?:abr(?:e|ir|a)|ver|mostr\w+|vai (?:na|para a|pra)|ficha|prontuario|historico|cadastro|ir para)\b(?=.*\b(?:ficha|prontuario|historico|cadastro) d[aeo])/)],
+];
+const TEMPO = /\b(?:hoje|amanha|segunda|terca|quarta|quinta|sexta|sabado|semana|mes que vem|dia \d+|\d+\/\d+|as \d+|\d+ ?h\b|\d+h\d+|\d+:\d\d|em \d+ dias|encaixe)\b/;
+const HORA = /\b(?:as \d{1,2}|\d{1,2} ?h\b|\d{1,2}h\d\d|\d{1,2}:\d\d|meio[- ]dia)\b/;
+/** Conversa sobre o que já foi não é pedido. */
+const JA_FOI = /\b(?:pediu|trouxe|veio|tomou|tomava|fez|fiz|tinha|usava|estava|disse|falou|ontem|anteontem|faltou|recebeu|marcou|remarcou|desmarcou|cancelou|entregou|levou|chegou|semana passada|mes passado|ja (?:tem|toma|fez|foi)|foi (?:marcad|feit|entreg)\w+|esta tomando|ha \d+ (?:dias|meses|anos)|perdeu|rasgou)\b/;
+const LIVRE = new Set<Faz>(['recado', 'tarefa', 'mensagem']);
+const PERGUNTA = /^(?:quant[oa]s?|quem|qual|quais|quando|que horas|o que|onde|como|por ?que|sera|tem|ha|cabe|proxim[oa]s?|da (?:para|pra))\b/;
+
+/** "Amanhã às 10 marca a Nair": o quando veio na frente. */
+const ANTES_DO_VERBO = /^(?:(?:hoje|amanha|depois de amanha|(?:n?a )?(?:segunda|terca|quarta|quinta|sexta|sabado)(?:-feira)?|dia \d{1,2}(?:\/\d+)?|as \d{1,2}(?::\d\d|h\d*)?|\d{1,2}h\d*|de manha|a tarde)[, ]+)+(?=(?:re|des)?marc|agend|encaix|bloque|fech|cancel|bot|poe|coloc)/;
+function intento(t: string, c: Contexto): Faz | null {
+  let u = t.slice(semLead(t));
+  u = u.slice(ANTES_DO_VERBO.exec(u)?.[0].length ?? 0);
+  if (!u) return null;
+  // "Não esquece de ligar" é pedido; "não marca a Nair" é o contrário de um.
+  const nega = /^nao\b/.test(u);
+  for (const [faz, r] of REGRAS) if (r(u, c) && (!nega || faz === 'tarefa' || faz === 'bloquear')) return faz;
+  return null;
+}
+
+/* ---------- de quem é, para quem vai ---------- */
+const CARGOS: [RegExp, Cargo | null, string][] = [
+  [/^(?:a )?(?:recepcao|recepcionista|secretaria|balcao)\b/, 'Recepcao', 'Recepção'], [/^(?:o )?financeiro\b/, 'Financeiro', 'Financeiro'],
+  [/^(?:a )?enfermagem\b/, 'Enfermagem', 'Enfermagem'], [/^(?:a )?(?:gerencia|gerente|direcao)\b/, 'Gerencia', 'Gerência'],
+  [/^(?:toda a |a )?(?:equipe|todo mundo|todos|pessoal|galera|geral|time)\b/, null, 'Toda a equipe'],
+];
+const TIT = /^(?:dra?|enf|enfermeir[ao]|prof|profa|doutora?)\.? /;
+/** Alguém da equipe no começo do texto: nome, cargo ou todo mundo. */
+function gente(t: string, c: Contexto): { v: ParaQuem; i: number; f: number } | null {
+  for (const [r, cargo, nome] of CARGOS) {
+    const m = r.exec(t);
+    if (m) return { v: cargo ? { cargo, nome } : { todos: true, nome }, i: 0, f: m[0].length };
+  }
+  const s = TIT.exec(t)?.[0].length ?? 0;
+  for (const p of c.equipe) {
+    const n = plano(p.nome).replace(TIT, '').split(' ');
+    const m = new RegExp(`^${n[0]}\\b(?: ${n.slice(1).join(' ')}\\b)?`).exec(t.slice(s));
+    if (m && p.id !== c.eu.id) return { v: { id: p.id, nome: p.nome }, i: 0, f: s + m[0].length };
+  }
+  return null;
+}
+const TITULO = new Set(['seu', 'dona', 'sr', 'sra', 'senhor', 'senhora', 'paciente', 'cliente', 'crianca', 'bebe', 'menino', 'menina', 'cachorro', 'cachorra', 'cao', 'cadela', 'gato', 'gata']);
+const LIGA = new Set(['de', 'da', 'do', 'dos', 'das', 'e']);
+const PARA = new Set(['para', 'pra', 'pro']);
+const DELE = new Set(['da', 'do', 'de', 'dela', 'dele']);
+const VAZIAS = new Set(('para pra pro pros pras a o as os da do de das dos em no na nos nas com sem por pelo pela favor um uma e ou que se ao aos ela ele dela dele eles hoje amanha agora consulta consultas horario hora horas agenda agendar sessao atendimento vez vezes meu minha meus medico medica uns umas so ai entao depois tambem urgente urgencia logo cedo la aqui ja mais ate dia dias semana mes manha tarde noite '
+  + 'dor febre tosse alergia enjoo pressao dormir infeccao gripe nausea coceira ansiedade casa trabalho escola empresa caixa clinica estoque valor pagamento parcela receita atestado exame exames pedido retorno encaixe recado mensagem tarefa ficha prontuario cadastro historico confirmacao lembrete whatsapp zap novo nova outro outra mesmo mesma ultima ultimo pode poderia faz fazer quero quer precisa vai vou precisar querer uso continuo avaliacao procedimento primeira rotina controle checkup jejum completo '
+  + 'causa motivo conta particular convenio possivel quanto antes tempo perto fim final comeco meio entre reuniao ferias almoco congresso feriado folga curso viagem mim voce gente nome aquele aquela esse essa este esta isso tudo certo ok obrigado obrigada ainda sempre bem muito pouco mundo qualquer algum alguma nenhum chegar sair vir marca marcar').split(' '));
+interface Pal { t: string; i: number; f: number; alta: boolean; quebra: boolean }
+function palavras(r: Riscada): Pal[] {
+  const v: Pal[] = [];
+  let fim = 0;
+  for (const m of r.resta.matchAll(/[a-z]+(?:['’-][a-z]+)*/g)) {
+    v.push({ t: m[0], i: m.index, f: m.index + m[0].length, alta: /\p{Lu}/u.test(r.o[m.index]!), quebra: !v.length || r.resta.slice(fim, m.index) !== ' ' });
+    fim = m.index + m[0].length;
+  }
+  return v;
+}
+/** O nome de gente que sobrou na frase, do jeito que foi dito. `solto` aceita nome sem "para" nem "da" na frente. */
+function nome(r: Riscada, solto = true): Dito<string> | undefined {
+  const v = palavras(r);
+  let bom: { a: number; b: number; pts: number } | null = null;
+  for (let a = 0; a < v.length; a++) {
+    if (VAZIAS.has(v[a]!.t) || TITULO.has(v[a]!.t) || v[a]!.t.length < 2) continue;
+    let b = a;
+    while (b + 1 < v.length && !v[b + 1]!.quebra && b - a < 5) {
+      const n = v[b + 1]!;
+      const liga = LIGA.has(n.t) && v[b + 2] && !v[b + 2]!.quebra && !VAZIAS.has(v[b + 2]!.t) && v[a]!.alta === v[b + 2]!.alta;
+      if (!liga && (VAZIAS.has(n.t) || TITULO.has(n.t) || (v[a]!.alta && !n.alta))) break;
+      b++;
+    }
+    let k = a, titulo = false, prep = '';
+    while (k > 0 && !v[k]!.quebra) {
+      const w = v[--k]!.t;
+      if (TITULO.has(w)) titulo = true;
+      else if (w !== 'a' && w !== 'o') {
+        prep = w;
+        break;
+      } else prep ||= w;
+    }
+    const pts = (PARA.has(prep) ? 4 : DELE.has(prep) ? 3 : prep === 'a' || prep === 'o' || prep === 'ao' || prep === 'com' || prep === 'na' || prep === 'no' ? 2 : solto || titulo ? 1 : -9) + (titulo ? 3 : 0) + (v[a]!.alta && v[a]!.i > 0 ? 3 : 0);
+    if (pts > 0 && (!bom || pts > bom.pts)) bom = { a, b, pts };
+    a = b;
+  }
+  if (!bom) return undefined;
+  const [i, f] = [v[bom.a]!.i, v[bom.b]!.f];
+  const trecho = r.risca(i, f);
+  return { v: trecho.replace(/(^|[\s-])\p{Ll}/gu, (x) => x.toUpperCase()).replace(/ (D[aeo]s?|E) /g, (x) => x.toLowerCase()), trecho, ...(bom.pts < 3 && { palpite: true as const }) };
+}
+const ELA = /\b(?:(?:para|pra|pro|com|a|o) )?(?:(?:ela|ele)\b|ess[ea] (?:paciente|pessoa|menin[oa]|crianca|bichinho|cachorr[oa]|gat[oa])|est[ea] paciente|(?:o|a) paciente (?:daqui|atual|de agora)|paciente (?:atual|de agora)|[oa] paciente(?= (?:quer|precis|vai)))\b|\bdel[ea]\b/;
+function dequem(r: Riscada, p: Passo, solto = true): void {
+  const e = r.pega(ELA);
+  if (e) p.dela = { v: true, trecho: e.trecho };
+  else {
+    const n = nome(r, solto);
+    if (n) p.quem = n;
+  }
+}
+
+/* ---------- pedaços comuns ---------- */
+function dinheiro(r: Riscada, solto: boolean): Dito<Centavos> | undefined {
+  const p = r.pega(/(?:\b(?:de |por |no valor de )?)r\$ ?(\d[\d.]*(?:,\d{1,2})?)(?: ?reais)?/) ?? r.pega(/\b(?:de |por |no valor de )?(\d[\d.]*(?:,\d{1,2})?) ?(?:reais|real|contos?|pila|mangos)(?: e (\d{1,2})(?: centavos)?)?\b/)
+    ?? (solto ? r.pega(/\b(?:de |por )?(\d[\d.]*(?:,\d{1,2})?)(?![\d/%:]| ?(?:x|vezes|parcelas|dias?|h\b|horas?|caixas?|unidades?|pares))(?<!dia \d{1,2})\b/) : null);
+  if (!p) return undefined;
+  const v = leReais(p.m[1]!.replace(/\.$/, ''));
+  return v ? { v: v + (p.m[2] ? Number(p.m[2].padEnd(2, '0')) : 0), trecho: p.trecho } : undefined;
+}
+const FORMAS: [Forma, RegExp][] = [
+  ['pix', /\b(?:(?:n?o|em|por|via|pelo|de) )?pix\b/], ['credito', /\b(?:(?:n?o|em|de) )?(?:cartao (?:de|no) )?credito\b/], ['debito', /\b(?:(?:n?o|em|de) )?(?:cartao (?:de|no) )?debito\b/],
+  ['dinheiro', /\b(?:em |no |de )?(?:dinheiro(?: vivo)?|especie)\b/], ['boleto', /\b(?:(?:n?o|em|por) )?boleto\b/], ['transferencia', /\b(?:por |via )?(?:transferencia|ted)\b/], ['convenio', /\b(?:pelo |no )?convenio\b/],
+];
+function forma(r: Riscada): Dito<Forma> | undefined {
+  for (const [v, re] of FORMAS) {
+    const p = r.pega(re);
+    if (p) return { v, trecho: p.trecho };
+  }
+  r.pega(/\b(?:n?o )?cartao\b/);
+  return undefined;
+}
+function profissional(r: Riscada, c: Contexto): Dito<Id> | undefined {
+  const minha = r.acha(/\b(?:n?a )?(?:minha|comigo|meu)\b/);
+  for (const p of c.profissionais) {
+    const n = plano(p.nome).replace(TIT, '').split(' ');
+    const x = r.pega(new RegExp(`\\b(?:com |d|n|para |pra )?(?:a |o )?(?:(?:dra?|enf|doutora?)\\.? )${n[0]}\\b(?: ${n.slice(1).join(' ')}\\b)?|\\b(?:com|n)(?: ?[ao])? ${n[0]}\\b(?: ${n.slice(1).join(' ')}\\b)?|\\b(?:agenda|folga|horario) d[ao] (?:dra?\\.? )?${n[0]}\\b`));
+    if (x) return { v: p.id, trecho: x.trecho };
+  }
+  if (minha && c.eu.profissional_id) return { v: c.eu.profissional_id, trecho: r.o.slice(minha.index, minha.index + minha[0].length).trim() };
+  return undefined;
+}
+function tipoDe(r: Riscada, c: Contexto): Dito<Id> | undefined {
+  for (const x of [...c.tipos].sort((a, b) => b.nome.length - a.nome.length)) {
+    const n = plano(x.nome).replace(/[^a-z0-9 ]/g, '.').trim();
+    const p = r.pega(new RegExp(`\\b(?:(?:para |pra |um |uma |de |a |o )*)${n}\\b(?: (?:com|d[aeo])(?= ))?`));
+    if (p) return { v: x.id, trecho: r.o.slice(p.i, p.i + p.m[0].length).replace(/^(?:(?:para|pra|um|uma|de|a|o) )+/i, '').replace(/ (?:com|d[aeo])$/i, '').trim() };
+  }
+  return undefined;
+}
+/** Limpa as pontas de um texto que a pessoa ditou. */
+const poda = (t: string): string => t.replace(/\|+/g, ' ').replace(/\s+/g, ' ').replace(/^[\s,.:;-]+|[\s,.:;-]+$/g, '').replace(/^(?:e|que|de|do|da|para|pra)\s+(?=\S)/i, '').replace(/\s+(?:e|de|do|da|para|pra|com|no|na|em|o|a)$/i, '').replace(/\s+([,.])/g, '$1').trim();
+/** O que ficou sem riscar, com a letra e o acento do original. */
+const restante = (r: Riscada): string => poda([...r.resta].map((c, i) => (c === '|' ? '|' : r.o[i])).join(''));
+
+/* ---------- receita ---------- */
+/** "8/8h", "2 cp", "3x dia": o jeito curto de escrever vira a frase que a receita já sabe ler. */
+export function comoSeEscreve(t: string): string {
+  return t
+    .replace(/\b(?:de )?(\d{1,2}) ?\/ ?(\d{1,2}) ?(?:h(?:s|rs|oras?)?)?\b/gi, 'de $1 em $2 horas').replace(/\b(\d{1,2}) (em|a cada) (\d{1,2})(?! ?(?:h|dias|semanas)|\d)/gi, '$1 $2 $3 horas').replace(/\b(\d{1,2}) em (\d{1,2}) ?hs?\b/gi, '$1 em $2 horas')
+    .replace(/\b(1|uma?) (?:cps?|cpr|comp)\b\.?/gi, '1 comprimido').replace(/\b(\d+) (?:cps?|cpr|comp)\b\.?/gi, '$1 comprimidos').replace(/\bcaps\b\.?/gi, 'cápsulas')
+    .replace(/\b(\d+) ?x ?(?:ao |por |no |\/ ?)?dia\b/gi, '$1 vezes por dia').replace(/\s+/g, ' ').trim();
+}
+const FIM_NOME = '(?=$|,|\\||\\s+(?:e|\\|)|\\s+(?:de|por|em|a|as|1|um|uma|mei[ao]|\\d+(?:,\\d+)? ?(?:' + DOSE + ')|se|todo|toda|ao|no|antes|depois|durante|uso|quando|pela|passar|aplicar|pingar|tomar)\\b)';
+const NOME_REMEDIO = new RegExp(`^((?:vitamina \\w\\d*|acido [a-z]+|complexo b|[a-z][a-z-]{3,}(?: com [a-z]{4,})?(?: (?!de\\b|por\\b|em\\b|se\\b|ao\\b|no\\b|todo|toda|uma?\\b|mei[ao]\\b|antes|depois|durante|uso\\b|quando|pela\\b|passar|aplicar|pingar|tomar)[a-z]{3,})?)(?: \\d[\\d.,]*(?: ?(?:mg|mcg|g|ui|%)(?![a-z])(?: ?\\/ ?\\d* ?(?:ml|g|dose|gota)\\b)?|(?! ?(?:em|x|vezes|${DOSE})\\b|\\d)))?)${FIM_NOME}`);
+function remedios(r: Riscada): RemedioDito[] {
+  const o = [...r.resta].map((c, i) => (c === '|' ? '|' : r.o[i])).join('');
+  // Corta onde começa outro remédio: "e dipirona 500 mg", ", ibuprofeno 1 comprimido".
+  const partes: string[] = [];
+  let ini = 0;
+  for (const m of plano(o).matchAll(/(?:, (?:e )?|; | e |\|+ *(?:e )?)(?=[a-z][a-z-]{3,}(?: [a-z]+)? \d|[a-z][a-z-]{4,} *(?:$|[|]))/g)) {
+    const resto = plano(o).slice(m.index + m[0].length);
+    if (m.index > ini && !/^(?:depois|antes|durante|noite|manha|tarde|para|quando|mais|jejum)\b/.test(resto) && NOME_REMEDIO.test(resto)) {
+      partes.push(o.slice(ini, m.index));
+      ini = m.index + m[0].length;
+    }
+  }
+  partes.push(o.slice(ini));
+  return partes.flatMap((p) => {
+    const cru = poda(p).replace(/^(?:(?:de|do|da|o|a|os|as|um|uma|uso de|com|remédio)\s+)+/i, '');
+    const m = NOME_REMEDIO.exec(plano(cru));
+    if (!m || VAZIAS.has(m[1]!)) return [];
+    return [{ nome: alta(cru.slice(0, m[1]!.length).trim()), como: comoSeEscreve(cru.slice(m[1]!.length).replace(/^[\s,.:;-]+/, '')), trecho: cru }];
+  });
+}
+
+/* ---------- cada pedido ---------- */
+const VERBO = /^[a-z]+\b/;
+function monta(faz: Faz, frase: string, c: Contexto): Passo | null {
+  const r = new Riscada(frase);
+  const p: Passo = { faz, frase: frase.trim().replace(/[,;.]$/, '') };
+  const lead = semLead(r.resta);
+  if (lead) r.risca(0, lead);
+  const verbo = (re: RegExp): void => void r.pega(re);
+  const tempo = (): void => void Object.assign(p, quandoDito(r, c.hoje, c.minuto));
+  switch (faz) {
+    case 'receita': {
+      const rep = r.pega(/\brepet(?:e|ir|a) (?:a )?(?:ultima )?(?:receita|prescricao)|\ba mesma receita(?: de sempre)?|\bultima receita|\breceita de sempre/);
+      if (rep) p.repete = { v: true, trecho: rep.trecho };
+      verbo(/\b(?:receit(?:a|ar|e|inha)|prescrev(?:a|e|er|o)|prescricao|renov(?:a|ar|e|o)(?: (?:a )?receita)?)\b(?: (?:de|do|da)(?= ))?/);
+      dequemReceita(r, p);
+      if (!rep) {
+        const l = remedios(r);
+        if (l.length) p.remedios = l;
+      }
+      return p;
+    }
+    case 'atestado': {
+      if (/comparecimento/.test(r.liso)) p.papel = 'comparecimento';
+      verbo(/\b(?:atestado(?: de comparecimento)?|declaracao de comparecimento|afast(?:amento|ar|a|e)|comparecimento)\b/);
+      const d = r.pega(/\b(?:de |por |para |pra |com )?(uma?|\d{1,3}) ?(dias?|semanas?|mes(?:es)?)\b(?: de (?:atestado|repouso|afastamento))?/);
+      if (d) p.dias = { v: (/^u/.test(d.m[1]!) ? 1 : Number(d.m[1])) * (d.m[2]!.startsWith('d') ? 1 : d.m[2]!.startsWith('s') ? 7 : 30), trecho: d.trecho };
+      else {
+        const t = quandoDito(r, c.hoje, c.minuto);
+        if (t.dia && !p.papel) {
+          const n = Math.round((Date.parse(t.dia.v) - Date.parse(c.hoje)) / 86_400_000) + 1;
+          if (/ate/.test(plano(t.dia.trecho)) && n > 0) p.dias = { v: n, trecho: t.dia.trecho };
+          else if (n === 1) p.dias = { v: 1, trecho: t.dia.trecho };
+        }
+      }
+      const m = r.pega(/\b(?:por (?:causa|motivo) d[aeo]|devido a|por(?! favor| causa| motivo| \d)) ([a-z ,]+?)(?= (?:para|pra) |[,|]|$)/);
+      if (m) p.motivo = { v: r.o.slice(m.i + m.m[0].length - m.m[1]!.length, m.i + m.m[0].length).trim(), trecho: m.trecho };
+      break;
+    }
+    case 'exame': {
+      verbo(/^[| ]*(?:(?:ped(?:e|ir|idos?)|solicit\w+|requisi\w+)\b)?(?: ?(?:de|do|da|um|uma|o|a|os|as)\b)*(?: ?exames?\b(?: de(?= ))?)?/);
+      // O nome vem antes ou depois dos exames, sempre com "para" ou "da". Exame nunca é nome.
+      const guarda = [...r.resta.matchAll(new RegExp(`\\b(?:${EXAMES})\\b(?: (?:completo|total|e fracoes|de abdome|de torax|de (?:joelho|coluna|mao|pe|ombro|punho|tornozelo|quadril)|em jejum|tipo 1|glicada|de (?:abdomen|tireoide|mama|perna)|(?:total|transvaginal|pelvico|abdominal|morfologico|obstetrico)|do (?:joelho|torax|ombro|pe)|da (?:mao|coluna|perna|tireoide|mama)))*`, 'g'))].map((m) => [m.index, m.index + m[0].length] as const);
+      const q = new Riscada(r.o);
+      q.risca(0, Math.max(0, frase.length - r.resta.replace(/^[| ]+/, '').length));
+      for (const [a, b] of guarda) q.risca(a, b);
+      dequem(q, p, false);
+      const ini = guarda[0]?.[0];
+      if (guarda.length && ini !== undefined) {
+        const e = poda(q.resta.slice(ini).split('').map((ch, i) => (guarda.some(([a, b]) => i + ini >= a && i + ini < b) ? r.o[i + ini] : ch === '|' ? '|' : r.o[i + ini])).join('').replace(/\s(?:para|pra|pro|da|do|de)(?: (?:a|o|seu|dona|paciente))*\s*\|+.*$/i, '')).replace(/\|/g, '');
+        if (e) p.exames = { v: e, trecho: e };
+      } else {
+        const e = restante(q).replace(/\b(?:uns|umas|os|as)?\s*exames?\b/gi, '').replace(/^\s*(?:de )?(?:rotina)$/i, '').trim();
+        if (e.length > 2 && !p.quem) p.exames = { v: e, trecho: e };
+      }
+      return p;
+    }
+    case 'encaminha': {
+      verbo(/\b(?:encaminh\w+|mand(?:a|ar|e)|pass(?:a|ar)|indic(?:a|ar)|refere\w*)\b/);
+      const m = r.pega(/\b(?:por (?:causa|motivo) d[aeo]|devido a|para (?:avaliar|investigar|tratar|avaliacao d[aeo])|pra (?:avaliar|investigar|tratar)|com queixa de) (.+)$/);
+      const e = r.pega(ESPECIE);
+      if (e) {
+        const f = e.i + e.m[0].length;
+        p.area = { v: r.o.slice(f - e.m[1]!.length, f), trecho: e.trecho };
+      }
+      if (m) p.motivo = { v: poda(r.o.slice(m.i + m.m[0].length - m.m[1]!.length, m.i + m.m[0].length)), trecho: m.trecho };
+      break;
+    }
+    case 'marcar': {
+      const e = r.pega(/\b(?:de |como |num |um )?encaix(?:a|ar|e|o)\b/);
+      if (e) p.encaixe = { v: true, trecho: e.trecho };
+      verbo(/\b(?:marc(?:a|ar|e|ando)|marque|agend(?:a|ar|e|ando)|bot(?:a|ar|e)|po(?:e|r|nha)|coloc(?:a|ar)|coloque|jog(?:a|ar)|horario|vaga)\b/);
+      const volta = /\bretorno\b|^[| ]*volt(?:a|ar)\b/.test(r.resta);
+      verbo(/^[| ]*volt(?:a|ar)\b/);
+      const profi = profissional(r, c);
+      if (profi) p.prof = profi;
+      const t = tipoDe(r, c) ?? (volta ? { v: c.tipos.find((x) => /retorno/i.test(x.nome))?.id ?? '', trecho: r.pega(/\bretorno\b/)?.trecho ?? 'volta' } : undefined);
+      if (t?.v) p.tipo = t;
+      else verbo(/\bretorno\b/);
+      tempo();
+      if (volta && !c.pode('EditarAgenda') && c.pode('EditarProntuario') && p.dia) p.faz = 'volta';
+      break;
+    }
+    case 'remarcar': {
+      verbo(/\b(?:remarc\w+|reagend\w+|mud(?:a|ar|e)|troc(?:a|ar|que)|pass(?:a|ar|e)|jog(?:a|ar|ue)|adi(?:a|ar|e)|antecip(?:a|ar|e)|empurr(?:a|ar|e)|transfer(?:e|ir)|puxar?)\b/);
+      // "De hoje para sexta": o primeiro é onde está, o segundo é para onde vai.
+      const era = r.pega(/\bd[eao] (?:hoje|amanha|segunda|terca|quarta|quinta|sexta|dia \d+|\d+\/\d+)(?:-feira)?(?= (?:para|pra|pro) )/);
+      void era;
+      const profi = profissional(r, c);
+      if (profi) p.prof = profi;
+      tempo();
+      break;
+    }
+    case 'desmarcar': {
+      if (/\b(?:todo mundo|tudo|tod[oa]s)\b/.test(r.liso)) return null;
+      verbo(/\b(?:desmarc\w+|cancel\w+|tir(?:a|ar|e))\b/);
+      verbo(/\bda agenda\b/);
+      const m = r.pega(/\b(?:porque|por causa d[aeo]|pois) (.+)$/);
+      if (m) p.motivo = { v: poda(r.o.slice(m.i + m.m[0].length - m.m[1]!.length)), trecho: m.trecho };
+      tempo();
+      break;
+    }
+    case 'bloquear': {
+      // Fechar uma sala é na própria agenda: aqui, por engano, fecharia a clínica.
+      if (/\bsalas?\b|\bconsultorio \d/.test(r.liso)) return null;
+      const deles = profissional(r, c);
+      verbo(/\b(?:bloque\w+|fech\w+|tranc\w+|trav\w+|nao (?:vou )?(?:atend\w+|marc\w+ (?:mais )?(?:ninguem|nada))|(?:tir\w+ |dia de )?folga|sem (?:agenda|atendimento))\b/);
+      const profi = deles;
+      if (profi) p.prof = profi;
+      tempo();
+      if (!p.dia && !p.hora && !p.turno) return null;
+      verbo(/\b(?:minha|meu|a|o|toda a|a agenda|agenda|horario|da clinica|a clinica|clinica)\b(?: agenda\b)?/);
+      const m = r.pega(/\b(?:porque|para|pra|por causa d[aeo]|motivo|vou (?:para|pra|a[o]?)|que eu vou|tenho|que tenho|por) (?!a?s? ?\|)([a-z][a-z ]+)/);
+      const tudo = /\b(?:a )?clinica\b|\bconsultorio\b|\btodo mundo\b|\brecesso\b|\bferiado\b/.exec(r.liso);
+      if (tudo && !profi) p.todos = { v: true, trecho: r.o.slice(tudo.index, tudo.index + tudo[0].length) };
+      const texto = m ? poda(r.o.slice(m.i + m.m[0].length - m.m[1]!.length, m.i + m.m[0].length)) : restante(r).replace(/^(?:a |o |minha |meu |agenda|horário|horario|da|de|das|às|as|,|\s)+/i, '');
+      if (texto.length > 2 && !/^(?:agenda|horario|horário|clinica|clínica|consultorio|consultório)s?$/i.test(texto)) p.motivo = { v: alta(texto), trecho: texto };
+      return p;
+    }
+    case 'receber': {
+      verbo(/\b(?:receb(?:e|er|i|a|o|imento)|cobr(?:a|ar|e|o)|lanc\w+|(?:da )?baixa|pagou)\b(?: (?:o |um |uma |a |n[ao] )?(?:pagamento|recebimento|entrada|parcela)\b)?/);
+      const f = forma(r);
+      if (f) p.forma = f;
+      const x = r.pega(/\b(?:em )?(\d{1,2}) ?(?:x|vezes|parcelas)\b/);
+      if (x) p.vezes = { v: Number(x.m[1]), trecho: x.trecho };
+      const v = dinheiro(r, true);
+      if (v) p.valor = v;
+      break;
+    }
+    case 'despesa': {
+      verbo(/\b(?:(?:lanc\w+|anot\w+) (?:uma |um |a |o )?)?(?:despesa|gasto|saida|pagamento)\b(?: (?:de|do|da|com)(?= \|| [a-z]))?|^[| ]*(?:pag(?:a|ar|uei|amos)|gast(?:ei|amos)|compr(?:ei|amos)|lanc\w+)\b/);
+      const f = forma(r);
+      if (f && !/^boleto$/i.test(f.trecho)) p.forma = f;
+      const x = r.pega(/\b(?:em )?(\d{1,2}) ?(?:x|vezes|parcelas)\b/);
+      if (x) p.vezes = { v: Number(x.m[1]), trecho: x.trecho };
+      verbo(/\b(?:que )?venc\w+\b(?= (?:em |n[ao] |dia |hoje|amanha|segunda|terca|quarta|quinta|sexta|sabado|\d))/);
+      const vence = quandoDito(r, c.hoje, c.minuto);
+      if (vence.dia) p.dia = vence.dia;
+      const foi = r.pega(/\b(ante)?ontem\b/);
+      if (foi) p.dia = { v: somaDias(c.hoje, foi.m[1] ? -2 : -1), trecho: foi.trecho };
+      const v = dinheiro(r, true);
+      if (v) p.valor = v;
+      const texto = restante(r).replace(/^(?:um|uma|o|a|os|as|de|com|do|da|e|conta d[eao])\s+/i, (s) => (/^conta/i.test(s) ? s : '')).replace(/\s+(?:de|com|por|no|na)$/i, '');
+      if (texto.length > 1) p.texto = { v: alta(texto), trecho: texto };
+      return p.valor || p.texto ? p : null;
+    }
+    case 'baixa': {
+      verbo(/\b(?:(?:da|dar|de|dei) )?baixa\w*(?: (?:em|n[ao]|de)(?= ))?|^[| ]*(?:usei|usamos|gastei|gastamos|consumi\w*|tirei|abri|tir(?:a|ar|e)|saida(?: de)?|sai)\b/);
+      verbo(/\b(?:d|n)?o estoque\b|\bestoque\b/);
+      const q = r.pega(/\b(\d{1,4}|uma?|meia duzia de|meia duzia|uma duzia de)\b(?: (?:pares|par|caixas?|unidades?|ampolas?|frascos?|pacotes?|rolos?|seringas(?= de)|tubos?) de\b)?/);
+      if (q) p.quantidade = { v: /meia/.test(q.m[1]!) ? 6 : /duzia/.test(q.m[1]!) ? 12 : /^u/.test(q.m[1]!) ? 1 : Number(q.m[1]), trecho: q.trecho };
+      const em = r.pega(/\b(?:n[ao]|com a|com o|para a|para o) ([a-z]+(?: [a-z]+)?)$/);
+      if (em && /\p{Lu}/u.test(r.o[em.i + em.m[0].length - em.m[1]!.length]!)) p.sobrou = em.trecho;
+      const i = restante(r).replace(/^(?:de|do|da|um|uma|o|a)\s+/i, '');
+      if (!i) return null;
+      p.item = { v: i, trecho: i };
+      return p;
+    }
+    case 'imprimir': {
+      verbo(/\b(?:imprim\w+|tir\w+ uma copia)\b/);
+      const profi = profissional(r, c);
+      if (profi) p.prof = profi;
+      tempo();
+      return p;
+    }
+    case 'atraso': {
+      if (!/\d|meia|uma hora/.test(r.resta) && !/atras/.test(r.resta)) return null;
+      const m = r.pega(/\b(meia hora|uma hora|\d{1,3}) ?(min\w*|h\w*)?\b/);
+      const n = !m ? 0 : m.m[1] === 'meia hora' ? 30 : m.m[1] === 'uma hora' ? 60 : Number(m.m[1]) * (m.m[2]?.startsWith('h') ? 60 : 1);
+      if (n && n <= 600) p.minutos = { v: n, trecho: m!.trecho };
+      return p;
+    }
+    case 'tarefa': {
+      verbo(/^[| ]*(?:nao (?:me )?(?:deix\w+ (?:eu )?|posso )?esquec\w+(?: de)?|(?:adiciona\w* |anota\w* |bota )?(?:uma )?tarefa\b|(?:me )?lembr\w+(?: de| que)?|lembrete\b(?: de| para| pra)?|anot\w+(?: ai)?(?: ?(?:que|para|pra)\b)?|ped(?:e|ir)|manda\w*|solicit\w+)[ :]*/);
+      alvo(r, p, c);
+      const t = restante(r).replace(/^(?:que|de|para|pra)\s+/i, '');
+      if (t) p.texto = { v: alta(t), trecho: t };
+      if (/\bel[ae]\b/.test(plano(t))) p.dela = { v: true, trecho: t };
+      return p;
+    }
+    case 'recado':
+    case 'mensagem': {
+      verbo(/^[| ]*(?:(?:manda\w*|escrev\w+|deix\w+|envi\w+|pass\w+) )?(?:uma? )?(?:recado|aviso|avis[ae]\w*|fal(?:a|ar|e)|di(?:z|ga|zer)|comunic\w+|mensagem|whats\w*|zap|manda\w*|confirmacao|lembrete|lembr[ae]r?|confirm[ae]r?)\b(?: de (?:confirmacao|aviso|retorno))?(?: com(?= (?:a |o )?[a-z]))?/);
+      if (faz === 'recado') {
+        alvo(r, p, c);
+        // "Recado para a Nair": ela não é da equipe. O recado é sobre ela, e a pessoa escreve o resto.
+        if (!p.para) {
+          const q = new Riscada(frase.split(':')[0]!);
+          q.risca(0, Math.min(q.o.length, frase.length - r.resta.replace(/^[| ]+/, '').length));
+          const n = nome(q);
+          if (n) p.quem = n;
+          r.risca(0, q.o.length);
+        }
+      }
+      else {
+        // O nome vem logo depois; dali em diante é o recado.
+        const corte = /\b(?:que|dizendo|falando|avisando|d[ao] (?:consulta|retorno|sessao|horario)|para (?=[a-z]+[aei]r\b))\b|:/.exec(r.resta);
+        const q = new Riscada(corte ? frase.slice(0, corte.index) : frase);
+        q.risca(0, frase.length - r.resta.replace(/^[| ]+/, '').length);
+        dequem(q, p);
+        if (corte) r.risca(0, corte.index);
+        else r.risca(0, frase.length);
+      }
+      const t = restante(r).replace(/^(?:que|dizendo que|dizendo|falando que|avisando que|:)\s*/i, '').trim();
+      if (faz === 'mensagem' && /confirm|lembr/.test(r.liso)) p.motivo = { v: 'confirmacao', trecho: p.frase };
+      else if (t) p.texto = { v: alta(t), trecho: t };
+      if (faz === 'recado' && /\bel[ae]\b/.test(plano(t))) p.dela = { v: true, trecho: t };
+      return p;
+    }
+    case 'ficha':
+      verbo(VERBO);
+      break;
+    case 'volta':
+      break;
+  }
+  dequem(r, p, faz !== 'encaminha' || !p.area);
+  const outra = r.pega(/^[| ]*e (?:para|pra|pro) (?:(?:a|o|dona|seu) )*([a-z]+(?: [a-z]+){0,3})$|\be (?:para|pra|pro) (?:(?:a|o|dona|seu) )*([a-z]+(?: [a-z]+){0,3})$/);
+  if (outra && p.quem) p.mais = outra.trecho.replace(/^e (?:para|pra|pro) (?:(?:a|o|dona|seu) )*/i, '');
+  const s = [...r.resta.matchAll(/[a-z]{3,}|\d+/g)].filter((x) => !VAZIAS.has(x[0]) && !TITULO.has(x[0]));
+  if (s.length) p.sobrou = poda(r.o.slice(s[0]!.index, s.at(-1)!.index + s.at(-1)![0].length + (/^[^|]*/.exec(r.resta.slice(s.at(-1)!.index + s.at(-1)![0].length))?.[0].length ?? 0)));
+  return p;
+}
+/** Na receita, "para dor" e "de 8 em 8" não são gente: só vale o nome depois de "para" ou "da", no começo ou no fim. */
+function dequemReceita(r: Riscada, p: Passo): void {
+  const e = r.pega(ELA);
+  if (e) return void (p.dela = { v: true, trecho: e.trecho });
+  const v = [...r.resta.matchAll(/(?:^|[ ,|])((?:para|pra|pro)(?: (?:a|o))?|d[ao]) ((?:(?:seu|dona|sr|sra|senhora?|paciente|crianca|bebe) )?)([a-z]+(?:[ -][a-z]+){0,4})(?= *(?:$|[,;.:|]| (?:\d|de \d|por \d|uma? |mei[ao] )))/g)];
+  for (const m of v.reverse()) {
+    const i = m.index + m[0].length - m[3]!.length;
+    // "Para a nair azitromicina 500": a palavra colada no número é o remédio, não o sobrenome.
+    const colado = /^ \d/.test(r.resta.slice(i + m[3]!.length)) ? /[ ](?:vitamina |acido )?[a-z-]+$/.exec(m[3]!)?.[0].length ?? 0 : 0;
+    const f = i + m[3]!.length - colado;
+    const q = new Riscada(r.o);
+    q.risca(0, i);
+    q.risca(f, r.o.length);
+    const n = nome(q);
+    if (!n || (/^d/.test(m[1]!) && !/\p{Lu}/u.test(r.o[i]!) && m.index + m[0].length < r.resta.trimEnd().length - 1)) continue;
+    r.risca(m.index, i + q.liso.slice(i).indexOf(plano(n.trecho)) + n.trecho.length);
+    p.quem = { v: n.v, trecho: n.trecho };
+    return;
+  }
+  // Escrito com pressa: "... por 10 dias maria eduarda". Fica como palpite.
+  const fim = /\b(?:dias?|semanas?|mes(?:es)?|horas|continuo|dor|febre|noite|jejum) ((?:[a-z]{3,} ?){1,4})$/.exec(r.resta);
+  if (fim && !fim[1]!.split(' ').some((w) => VAZIAS.has(w) || /^(?:comer|agua|refeic\w*|copo|deitar|acordar|cada|narina|olho|pele|piorar|passar|melhorar)$/.test(w))) {
+    const i = fim.index + fim[0].length - fim[1]!.length;
+    const t = r.risca(i, r.o.length);
+    p.quem = { v: t.replace(/(^| )\p{Ll}/gu, (x) => x.toUpperCase()), trecho: t, palpite: true };
+  }
+}
+function alvo(r: Riscada, p: Passo, c: Contexto): void {
+  const m = /^[| ]*(?:(?:para|pra|pro|a|ao|com|na|no)\b ?)?(?:(?:o|a|os|as)\b ?)?/.exec(r.resta)!;
+  const g = gente(r.resta.slice(m[0].length), c);
+  if (!g) return;
+  p.para = { v: g.v, trecho: r.o.slice(m[0].length, m[0].length + g.f) };
+  r.risca(0, m[0].length + g.f);
+}
+
+/* ---------- quem pode ---------- */
+const PRECISA: Record<Faz, (c: Contexto) => boolean> = {
+  receita: (c) => c.receita && c.pode('Prescrever') && Boolean(c.eu.profissional_id),
+  atestado: (c) => c.pode('EditarProntuario') && Boolean(c.eu.profissional_id),
+  exame: (c) => c.exame && c.pode('EditarProntuario') && Boolean(c.eu.profissional_id),
+  encaminha: (c) => c.pode('EditarProntuario') && Boolean(c.eu.profissional_id),
+  marcar: (c) => c.pode('EditarAgenda'), remarcar: (c) => c.pode('EditarAgenda'), desmarcar: (c) => c.pode('EditarAgenda'), bloquear: (c) => c.pode('EditarAgenda'),
+  volta: (c) => c.pode('EditarProntuario'),
+  receber: (c) => c.pode('ReceberNoBalcao') || c.pode('EditarFinanceiro'),
+  despesa: (c) => c.pode('EditarFinanceiro'),
+  recado: (c) => c.tem('recados') && !c.sozinho, tarefa: (c) => c.tem('recados'), atraso: (c) => c.pode('VerAgenda'),
+  baixa: (c) => c.tem('estoque'), mensagem: (c) => c.pode('GerenciarCampanhas'),
+  ficha: (c) => c.pode('VerFichaPaciente'), imprimir: (c) => c.pode('VerAgenda'),
+};
+/** O que a recepção faz por quem atende: em vez de um "não", o pedido vira tarefa para ela. */
+const DA_RECEPCAO = new Set<Faz>(['marcar', 'remarcar', 'desmarcar', 'bloquear', 'mensagem', 'volta']);
+function cabe(p: Passo, c: Contexto): Passo | null {
+  if (PRECISA[p.faz](c)) return p;
+  if (!DA_RECEPCAO.has(p.faz) || c.sozinho || !c.tem('recados')) return null;
+  const t = p.frase.slice(semLead(plano(p.frase)));
+  return { faz: 'tarefa', vira: p.faz, frase: p.frase, para: { v: { cargo: 'Recepcao', nome: 'Recepção' }, trecho: '' }, texto: { v: alta(t), trecho: t }, ...(p.quem && { quem: p.quem }), ...(p.dela && { dela: p.dela }) };
+}
+/** Pedidos que falam de uma pessoa: sem nome, herdam o do vizinho. */
+export const DE_PESSOA = new Set<Faz>(['receita', 'atestado', 'exame', 'encaminha', 'marcar', 'remarcar', 'desmarcar', 'volta', 'receber', 'mensagem', 'ficha']);
+
+export interface Pedido { /** A frase como foi lida, com números e dedo trocado já arrumados. */ lida: string; passos: Passo[] }
+export function entende(frase: string, c: Contexto): Pedido {
+  const lida = arruma(frase);
+  const t = plano(lida);
+  const nada: Pedido = { lida, passos: [] };
+  if (!/ /.test(t) || (PERGUNTA.test(t) && !/^tem que\b/.test(t))) return nada;
+  if (/\?\s*$/.test(t) && !/^(?:voce )?(?:pode|poderia|consegue)\b/.test(t)) return nada;
+  const l = /[?!.]+\s*$/.test(lida) ? lida.replace(/[?!.]+\s*$/, '') : lida;
+  const u = plano(l);
+
+  const cortes: { ini: number; faz: Faz | null }[] = [{ ini: 0, faz: intento(u, c) }];
+  for (const m of u.matchAll(/(?:[,;:]|\.(?= ))\s*(?:(?:e|mais|depois|tambem|ai) )*|\s(?:(?:e|mais|depois|tambem|ai) )+/g)) {
+    const at = cortes.at(-1)!;
+    const f = m.index + m[0].length;
+    if (f >= u.length || f <= at.ini || at.ini + semLead(u.slice(at.ini)) >= f) continue;
+    const resto = u.slice(f);
+    const faz = intento(resto, c);
+    if (at.faz && LIVRE.has(at.faz) && !/^;|^\. |depois|tambem/.test(m[0])) continue;
+    if (faz && !(faz === at.faz && (faz === 'exame' || faz === 'receita' || faz === 'atraso')) && !(at.faz === 'receita' && faz === 'baixa')) cortes.push({ ini: f, faz });
+    // "Marca a Nair às 10 e a Rosa às 11": o verbo valeu para as duas.
+    else if (!faz && at.faz === 'marcar' && HORA.test(u.slice(at.ini, m.index)) && HORA.test(resto) && /^(?:(?:para|pra|a|o|dona|seu) )*[a-z]{3,}/.test(resto) && !/^(?:as|com|para as|de|n[ao]) /.test(resto)) cortes.push({ ini: f, faz: 'marcar' });
+  }
+  const passos: Passo[] = [];
+  let solto: Pick<Passo, 'quem' | 'dela'> | null = null;
+  cortes.forEach(({ ini, faz }, i) => {
+    const fim = cortes[i + 1]?.ini ?? l.length;
+    const pedaco = l.slice(ini, fim).replace(/[\s,;:.]*(?:\s(?:e|mais|depois|tamb[eé]m|a[ií]))*[\s,;:.]*$/i, '');
+    const s = plano(pedaco);
+    if (!faz) {
+      const x = doMeio(pedaco, c);
+      if (x) return void passos.push(x);
+      // Só um nome antes do pedido: "para a Nair, atestado de 2 dias".
+      if (i === 0 && cortes.length > 1 && !JA_FOI.test(s) && s.split(' ').length <= 5) {
+        const r = new Riscada(pedaco);
+        const q: Passo = { faz: 'ficha', frase: '' };
+        dequem(r, q);
+        if (q.quem || q.dela) solto = { ...(q.quem && { quem: q.quem }), ...(q.dela && { dela: q.dela }) };
+      }
+      return;
+    }
+    if (JA_FOI.test(s) && !['recado', 'tarefa', 'mensagem', 'despesa', 'ficha', 'atraso'].includes(faz)) return;
+    const p = monta(faz, pedaco, c);
+    if (!p) return;
+    const { mais, ...um } = p;
+    passos.push(um);
+    if (mais) passos.push({ ...um, quem: { v: mais, trecho: mais } });
+  });
+  // Quem foi dito uma vez vale para a frase toda: primeiro o que veio antes, depois o que vem.
+  const falam = passos.filter((p) => DE_PESSOA.has(p.faz));
+  let antes = solto as Pick<Passo, 'quem' | 'dela'> | null;
+  for (const v of [falam, [...falam].reverse()]) {
+    for (const p of v) {
+      if (p.quem || p.dela) antes = { ...(p.quem && { quem: p.quem }), ...(p.dela && { dela: p.dela }) };
+      else if (antes) Object.assign(p, antes);
+    }
+    antes = null;
+  }
+  // "Avisa a Bia que ela vai sair": ela é quem a frase vinha dizendo.
+  passos.forEach((p, i) => {
+    if (LIVRE.has(p.faz) && p.dela && !p.quem) {
+      const q = passos.slice(0, i).reverse().find((x) => x.quem)?.quem;
+      if (q) p.quem = q;
+    }
+  });
+  const marcados = passos.filter((p) => p.faz === 'marcar');
+  marcados.forEach((p, i) => {
+    const m = marcados[i - 1]?.dia ?? marcados[i + 1]?.dia;
+    if (m && !p.dia && p.hora) p.dia = m;
+  });
+  return { lida, passos: passos.flatMap((p) => cabe(p, c) ?? []) };
+}
+/** "Nair, atestado de 2 dias", "a Nair precisa de um atestado", "Rosa sexta às 10": o pedido vem depois do nome. */
+function doMeio(pedaco: string, c: Contexto): Passo | null {
+  const s = plano(pedaco);
+  if (JA_FOI.test(s) || /\bnao\b/.test(s)) return null;
+  // "Nair amanhã às 10": nome, dia e hora, e nada mais, só pode ser horário marcado.
+  if (c.pode('EditarAgenda') && HORA.test(s) && !/\d{4}/.test(s)) {
+    const p = monta('marcar', pedaco, c);
+    if (p?.quem && p.dia && p.hora && !p.sobrou) return { ...p, quem: { ...p.quem, palpite: true } };
+  }
+  const m = /^((?:(?:para|pra|pro|a|o|dona|seu) )*(?:[a-z]+ ){1,3}?)(?:(?:vai |ta )?(?:quer(?:endo|er)?|precis(?:a|ar|ando)(?: de)?) )?(?:um |uma )?(?=(?:atestado|encaminhamento|retorno|pedido de|receita de|encaixe|declaracao de comparecimento|volt(?:a|ar) (?:em|daqui))\b)/.exec(s)
+    ?? /^((?:(?:a|o|dona|seu) )*(?:[a-z]+ ){1,3}?)(?:quer|precisa|vai|pediu para) (?=(?:(?:re|des)?marcar|cancelar)\b)/.exec(s);
+  if (!m) return null;
+  const antes = m[1]!.trim().split(' ').filter((w) => !VAZIAS.has(w) && !TITULO.has(w));
+  if (!antes.length && !ELA.test(s)) return null;
+  const f = intento(s.slice(m[0].length), c);
+  const p = f && monta(f, pedaco.slice(m[0].length), c);
+  if (!p) return null;
+  if (!p.quem && !p.dela) {
+    const r = new Riscada(pedaco.slice(0, m[0].length));
+    dequem(r, p);
+  }
+  return { ...p, frase: pedaco.trim() };
+}
+/** Só um verbo e um nome: a lista de nomes da busca já resolve com um Enter. */
+export const simples = (p: Passo[]): boolean =>
+  p.length === 1 && ['marcar', 'ficha', 'receita', 'recado', 'mensagem'].includes(p[0]!.faz) && !p[0]!.vira && Object.keys(p[0]!).filter((k) => !['faz', 'frase', 'quem', 'papel', 'sobrou'].includes(k)).length === 0 && p[0]!.faz !== 'mensagem';
