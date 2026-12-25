@@ -1,7 +1,7 @@
 //! O que não é planilha vira planilha: JSON, XML, contatos (VCF), calendário (ICS) e a tabela em HTML que muito sistema
 //! antigo salva com nome de Excel. Daqui para a frente tudo é linha e coluna, e uma regra só serve para todos.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use ::planilha::{Pedaco, atributo, percorre};
 use nucleo::{Erro, Resposta};
@@ -14,6 +14,27 @@ use super::super::entende::limpo;
 const FUNDO: usize = 12;
 /// Vezes que um compromisso repetido se abre: semanal por catorze anos.
 const REPETE_MAX: usize = 750;
+
+/// Uma folha não passa disto, como na planilha. Um registro com mil campos alargaria a linha de todos os outros.
+const COLUNAS_MAX: usize = 500;
+const LISTAS_MAX: usize = 300;
+/// Tudo isto fica na memória até o fim do arquivo: um calendário de 60 bytes por compromisso se abre em 750 linhas cada.
+const CELULAS_MAX: usize = 10_000_000;
+const LETRAS_MAX: usize = 400 << 20;
+const FONES_MAX: usize = 20;
+
+fn cresce_demais() -> Erro {
+    Erro::invalido("arquivo_grande", "O arquivo cresce demais quando se abre. Divida em partes.")
+}
+
+/// Cada campo do arquivo ocupa muito mais na memória do que no papel.
+///
+/// # Errors
+/// `arquivo_grande` quando há campos demais para abrir de uma vez.
+pub fn cabe(t: &str) -> Resposta<()> {
+    let n = t.bytes().filter(|b| matches!(b, b',' | b'{' | b'[' | b'<')).count();
+    if n > CELULAS_MAX { Err(cresce_demais()) } else { Ok(()) }
+}
 
 pub fn torto(o_que: &str) -> Erro {
     Erro::invalido("arquivo_torto", format!("Não consegui ler este arquivo: {o_que}."))
@@ -29,13 +50,21 @@ pub struct Monte {
 }
 
 #[derive(Default)]
-pub struct Montes(pub Vec<Monte>);
+pub struct Montes(pub Vec<Monte>, Gasto);
+
+/// O que as listas já ocupam, somadas.
+#[derive(Default)]
+struct Gasto {
+    celulas: usize,
+    letras: usize,
+}
 
 type Par = (String, String);
 
 impl Monte {
-    fn poe(&mut self, pares: Vec<Par>) {
+    fn poe(&mut self, pares: Vec<Par>, g: &mut Gasto) -> Resposta<()> {
         let mut l = vec![String::new(); self.colunas.len()];
+        g.letras += pares.iter().map(|p| p.1.len()).sum::<usize>();
         for (k, v) in pares {
             let i = *self.onde.entry(k.clone()).or_insert_with(|| {
                 self.colunas.push(k);
@@ -46,24 +75,39 @@ impl Monte {
             }
             l[i] = v;
         }
+        g.celulas += l.len() + 1;
+        if self.colunas.len() > COLUNAS_MAX {
+            return Err(torto("há colunas demais"));
+        }
+        if g.celulas > CELULAS_MAX || g.letras > LETRAS_MAX {
+            return Err(cresce_demais());
+        }
         self.linhas.push(l);
+        Ok(())
     }
 }
 
 impl Montes {
-    fn poe(&mut self, nome: &str, pares: Vec<Par>) {
-        let i = self.0.iter().position(|m| m.nome == nome).unwrap_or_else(|| {
+    fn poe(&mut self, nome: &str, pares: Vec<Par>) -> Resposta<()> {
+        let i = self.0.iter().position(|m| m.nome == nome).unwrap_or(self.0.len());
+        if i == LISTAS_MAX {
+            return Err(torto("há listas demais"));
+        }
+        if i == self.0.len() {
             self.0.push(Monte { nome: nome.to_owned(), ..Monte::default() });
-            self.0.len() - 1
-        });
-        self.0[i].poe(pares);
+        }
+        self.0[i].poe(pares, &mut self.1)
     }
 
     /// Outra lista com o mesmo nome continua a de antes.
-    pub fn soma(&mut self, m: Monte) {
+    ///
+    /// # Errors
+    /// `arquivo_grande` quando as duas juntas não cabem.
+    pub fn soma(&mut self, m: Monte) -> Resposta<()> {
         for l in m.linhas {
-            self.poe(&m.nome, m.colunas.iter().cloned().zip(l).collect());
+            self.poe(&m.nome, m.colunas.iter().cloned().zip(l).collect())?;
         }
+        Ok(())
     }
 
     /// # Errors
@@ -86,7 +130,7 @@ impl Montes {
                             if let Some(t) = escrito(i) {
                                 let mut p = herda.to_vec();
                                 p.push((nome.to_owned(), t));
-                                self.poe(nome, p);
+                                self.poe(nome, p)?;
                             }
                         }
                     }
@@ -111,6 +155,9 @@ impl Montes {
         }
         let (mut pares, mut filhos) = (herda.to_vec(), vec![]);
         for (k, v) in o {
+            if pares.len() > COLUNAS_MAX {
+                return Err(torto("há colunas demais"));
+            }
             if let Some(t) = escrito(v) {
                 poe_par(&mut pares, k.clone(), t);
             } else if let Value::Object(d) = v {
@@ -121,6 +168,9 @@ impl Montes {
                     continue;
                 }
                 for (sub, x) in d {
+                    if pares.len() > COLUNAS_MAX {
+                        return Err(torto("há colunas demais"));
+                    }
                     let Some(t) = escrito(x) else {
                         if !x.is_null() {
                             filhos.push((sub, x));
@@ -162,7 +212,7 @@ impl Montes {
             }
         }
         let dono = if gente && fundo == 0 { "pacientes" } else { nome };
-        self.poe(dono, pares);
+        self.poe(dono, pares)?;
         for (k, v) in filhos {
             self.anda(v, k, &herda, fundo + 1)?;
         }
@@ -302,6 +352,12 @@ pub fn do_excel_xml(
     })
 }
 
+/// Onde começa a primeira destas marcas. Para na que achar: procurar cada uma até o fim do arquivo, a cada célula, levaria
+/// horas numa linha de um milhão delas.
+fn primeira(t: &str, marcas: &[&str]) -> Option<usize> {
+    t.match_indices('<').map(|x| x.0).find(|i| marcas.iter().any(|m| t[*i..].starts_with(m)))
+}
+
 /// A tabela em HTML com nome de `.xls`.
 ///
 /// # Errors
@@ -313,16 +369,14 @@ pub fn do_html(t: &str, f: &mut dyn FnMut(i32, Vec<String>) -> Resposta<()>) -> 
         let comeco = onde + i;
         let fim = menor[comeco + 3..].find("<tr").map_or(menor.len(), |j| comeco + 3 + j);
         let (mut linha, mut p) = (vec![], comeco);
-        while let Some(c) = [menor[p..fim].find("<td"), menor[p..fim].find("<th")].into_iter().flatten().min()
-        {
+        while let Some(c) = primeira(&menor[p..fim], &["<td", "<th"]) {
             let abre = p + c;
             let Some(dentro) = menor[abre..fim].find('>').map(|j| abre + j + 1) else { break };
-            let fecha = ["</td", "</th", "<td", "<th"]
-                .iter()
-                .filter_map(|s| menor[dentro..fim].find(s))
-                .min()
-                .map_or(fim, |j| dentro + j);
-            linha.push(sem_html(&t[dentro..fecha]).replace('\n', " "));
+            let fecha =
+                primeira(&menor[dentro..fim], &["</td", "</th", "<td", "<th"]).map_or(fim, |j| dentro + j);
+            if linha.len() < COLUNAS_MAX {
+                linha.push(sem_html(&t[dentro..fecha]).replace('\n', " "));
+            }
             p = fecha.max(dentro);
         }
         n += 1;
@@ -394,6 +448,7 @@ pub fn sem_html(t: &str) -> String {
     }
     let mut s = String::with_capacity(t.len());
     let mut r = t;
+    let mut ha_fim = true;
     while let Some(i) = r.find(['<', '&']) {
         s.push_str(&r[..i]);
         r = &r[i..];
@@ -423,7 +478,10 @@ pub fn sem_html(t: &str) -> String {
         }
         let resto = &r[1..];
         let e_marca = resto.starts_with(|l: char| l.is_ascii_alphabetic() || l == '/' || l == '!');
-        let Some(fim) = resto.find('>').filter(|_| e_marca) else {
+        // Sem outro `>` daqui para a frente, não se procura de novo a cada `<`.
+        let fim = if e_marca && ha_fim { resto.find('>') } else { None };
+        ha_fim &= !e_marca || fim.is_some();
+        let Some(fim) = fim else {
             s.push('<');
             r = resto;
             continue;
@@ -447,8 +505,10 @@ pub fn sem_html(t: &str) -> String {
             "td" | "th" if resto.starts_with('/') => s.push(' '),
             // O que está dentro destes a pessoa nunca viu.
             "script" | "style" if !resto.starts_with('/') => {
-                let fecha = format!("</{nome}");
-                r = r.to_ascii_lowercase().find(&fecha).map_or("", |j| &r[j..]);
+                let acaba = |j: &usize| {
+                    r.get(j + 2..j + 2 + nome.len()).is_some_and(|x| x.eq_ignore_ascii_case(&nome))
+                };
+                r = r.match_indices("</").map(|x| x.0).find(acaba).map_or("", |j| &r[j..]);
             }
             _ => {}
         }
@@ -599,7 +659,11 @@ fn sem_qp(v: &str) -> String {
 }
 
 /// Lista de contatos do celular, do Google ou do Outlook.
-pub fn do_vcf(t: &str) -> Monte {
+///
+/// # Errors
+/// `arquivo_grande` quando não cabe na memória.
+pub fn do_vcf(t: &str) -> Resposta<Monte> {
+    let mut g = Gasto::default();
     let mut m = Monte { nome: "contatos".into(), ..Monte::default() };
     let mut p: Vec<Par> = vec![];
     // No formato antigo a linha dobra com `=` no fim, e não com espaço.
@@ -610,7 +674,7 @@ pub fn do_vcf(t: &str) -> Monte {
         let v = solta(&v);
         match n.as_str() {
             "BEGIN" => p = vec![],
-            "END" if !p.is_empty() => m.poe(std::mem::take(&mut p)),
+            "END" if !p.is_empty() => m.poe(std::mem::take(&mut p), &mut g)?,
             "FN" if !v.is_empty() => poe_par(&mut p, "Nome".into(), v),
             "N" if !p.iter().any(|x| x.0 == "Nome") => {
                 let mut x = v.split(';').map(str::trim);
@@ -630,6 +694,9 @@ pub fn do_vcf(t: &str) -> Monte {
                 };
                 let v = if n == "BDAY" { dia_junto(&v).unwrap_or(v) } else { v.replace("tel:", "") };
                 let quantos = p.iter().filter(|x| x.0.starts_with(base)).count();
+                if quantos == FONES_MAX {
+                    continue;
+                }
                 let c = if quantos == 0 { base.to_owned() } else { format!("{base} {}", quantos + 1) };
                 p.push((c, v));
             }
@@ -644,7 +711,7 @@ pub fn do_vcf(t: &str) -> Monte {
             _ => {}
         }
     }
-    m
+    Ok(m)
 }
 
 /// `19800201` ou `1980-02-01T00:00:00Z`.
@@ -665,7 +732,7 @@ struct Evento {
     onde: String,
     situacao: String,
     regra: String,
-    tirados: Vec<PrimitiveDateTime>,
+    tirados: HashSet<PrimitiveDateTime>,
     /// Uma das repetições foi mudada sozinha: qual era.
     no_lugar: Option<PrimitiveDateTime>,
     convidado: Vec<String>,
@@ -687,7 +754,11 @@ const COLUNAS_ICS: [&str; 11] = [
 
 /// Calendário do Google, da Apple ou do Outlook. Horário com `Z` está em Greenwich e volta para o relógio da clínica;
 /// `fuso` são os minutos de diferença de hoje.
-pub fn do_ics(t: &str, fuso: i64, hoje: Date) -> Monte {
+///
+/// # Errors
+/// `arquivo_grande` quando os compromissos repetidos não cabem na memória.
+pub fn do_ics(t: &str, fuso: i64, hoje: Date) -> Resposta<Monte> {
+    let mut g = Gasto::default();
     let mut m = Monte { nome: "agenda".into(), ..Monte::default() };
     let (mut dono, mut e, mut dentro, mut eventos) = (String::new(), Evento::default(), 0, vec![]);
     let hora = |par: &str, v: &str| -> Option<(PrimitiveDateTime, bool)> {
@@ -731,7 +802,7 @@ pub fn do_ics(t: &str, fuso: i64, hoje: Date) -> Monte {
             _ => {}
         }
     }
-    let mudados: Vec<(String, PrimitiveDateTime)> =
+    let mudados: HashSet<(String, PrimitiveDateTime)> =
         eventos.iter().filter_map(|e| Some((e.uid.clone(), e.no_lugar?))).collect();
     for e in eventos {
         let Some(comeco) = e.comeco else { continue };
@@ -744,7 +815,7 @@ pub fn do_ics(t: &str, fuso: i64, hoje: Date) -> Monte {
             _ => "",
         };
         for q in repete(&e.regra, comeco, hoje) {
-            let trocado = e.no_lugar.is_none() && mudados.iter().any(|(u, d)| *u == e.uid && *d == q);
+            let trocado = e.no_lugar.is_none() && mudados.contains(&(e.uid.clone(), q));
             if trocado || e.tirados.contains(&q) {
                 continue;
             }
@@ -763,10 +834,10 @@ pub fn do_ics(t: &str, fuso: i64, hoje: Date) -> Monte {
                 e.nota.clone(),
                 e.onde.clone(),
             ];
-            m.poe(COLUNAS_ICS.iter().map(|c| (*c).to_owned()).zip(v).collect());
+            m.poe(COLUNAS_ICS.iter().map(|c| (*c).to_owned()).zip(v).collect(), &mut g)?;
         }
     }
-    m
+    Ok(m)
 }
 
 /// `PT1H30M` em minutos.
@@ -1083,7 +1154,7 @@ mod testes {
     fn contatos_do_celular() {
         let m = do_vcf(
             "BEGIN:VCARD\r\nVERSION:2.1\r\nN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:Souza;Jo=C3=A3o;;;\r\nTEL;CELL:+55 11 90000-0000\r\nTEL;HOME:1133334444\r\nBDAY:19800201\r\nEND:VCARD\r\nBEGIN:VCARD\r\nFN:Bia Lima\r\nitem1.EMAIL:bia@x.exemplo\r\nNOTE:prefere\r\n  manhã\r\nEND:VCARD\r\n",
-        );
+        ).unwrap();
         assert_eq!(m.colunas, ["Nome", "Telefone", "Telefone 2", "Nascimento", "E-mail", "Observação"]);
         assert_eq!(m.linhas[0], ["João Souza", "+55 11 90000-0000", "1133334444", "1980-02-01"]);
         assert_eq!((m.linhas[1][0].as_str(), m.linhas[1][5].as_str()), ("Bia Lima", "prefere manhã"));
@@ -1092,7 +1163,7 @@ mod testes {
     #[test]
     fn calendario_com_repeticao() {
         let i = "BEGIN:VCALENDAR\nX-WR-CALNAME:Dra. Marina\nBEGIN:VEVENT\nUID:1\nDTSTART;TZID=America/Sao_Paulo:20261221T103000\nDTEND;TZID=America/Sao_Paulo:20261221T110000\nRRULE:FREQ=WEEKLY;COUNT=4;BYDAY=MO,WE\nEXDATE;TZID=America/Sao_Paulo:20261223T103000\nSUMMARY:Ana Souza - Retorno\nDESCRIPTION:Tel (11) 90000-0000\nBEGIN:VALARM\nDESCRIPTION:aviso\nEND:VALARM\nEND:VEVENT\nBEGIN:VEVENT\nUID:1\nRECURRENCE-ID;TZID=America/Sao_Paulo:20261228T103000\nDTSTART;TZID=America/Sao_Paulo:20261229T140000\nDURATION:PT45M\nSUMMARY:Ana Souza\nEND:VEVENT\nBEGIN:VEVENT\nUID:2\nDTSTART:20261222T130000Z\nDTEND:20261222T133000Z\nSUMMARY:Consulta Bia Lima\nSTATUS:CANCELLED\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART;VALUE=DATE:20261225\nSUMMARY:Natal\nEND:VEVENT\nEND:VCALENDAR";
-        let m = do_ics(i, -180, date!(2026 - 12 - 21));
+        let m = do_ics(i, -180, date!(2026 - 12 - 21)).unwrap();
         let v: Vec<String> =
             m.linhas.iter().map(|l| format!("{} {} {} {} {}", l[0], l[1], l[2], l[3], l[7])).collect();
         assert_eq!(
