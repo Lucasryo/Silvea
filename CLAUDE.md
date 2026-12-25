@@ -56,6 +56,7 @@ Vale `docs/IDENTIDADE.md`, com as variáveis em `web/src/app.css`. Em resumo:
 - Tinta #17181A, texto 2 #54565A, texto 3 #6C6E72. Névoa #F8F8F7, bandeja #F5F5F4, linha #ECECEA, linha forte #DCDCD9.
 - Estados: feito em cinza #45474B, atenção em cobre #A5430B, crítico #BD2130, cada um com o fundo suave. Nunca só cor.
 - Fonte Inter, 14 no corpo. Raio 7, 9 e 14. Alvo de 34px no mouse e 44px no dedo, contraste mínimo 4,5:1.
+- Tela escura (`web/src/escura.css`): cor sempre por variável, nunca `#fff` escrito. Folha, exame e vídeo levam `.sempre-claro`.
 - Texto sem travessão, sem jargão, sem emoji.
 - O `prototipo/` ficou com o visual antigo: vale pelo comportamento, não pela aparência.
 

@@ -159,7 +159,7 @@ O cliente escolheu o salte.app como referência de recurso e acabamento. Lido no
 | Consulta por vídeo | pronto. Falta provar em aparelho e rede reais | a pessoa toca no corpo em 3D onde dói e mostra no vídeo |
 | Contas clínicas com dado do prontuário | pronto, com a fonte à vista | cada profissão com as suas, e dado velho avisado |
 | Troca de sistema | pronto em Trazer a clínica para dentro. Falta provar com arquivo real | confere tudo antes, e volta inteiro |
-| Tela escura | a fazer | |
+| Tela escura | pronto em Minha conta: Clara, Escura ou Como o aparelho | a folha, o exame e o vídeo não mudam de cor |
 | Bula e protocolo com fonte | a fazer, depende de base com licença | |
 | Modelo de documento ajustado por frase | pronto em Documentos, no lápis do modelo | por regras, a mudança aparece riscada e marcada na própria folha, e o que a norma pede não sai |
 | Segundo fator, aparelhos, PIN, permissão por cargo | pronto | certificado A1 que nem nós conseguimos usar |
