@@ -80,7 +80,7 @@
     campo.focus({ preventScroll: true });
     campo.setSelectionRange(de, ate);
     const r = ondeFica(de);
-    if (r && (r.y < 120 || r.y > innerHeight - 160)) scrollBy({ top: r.y - innerHeight / 2, behavior: 'smooth' });
+    if (r && (r.y < 120 || r.y > innerHeight - 160)) scrollBy({ top: r.y - innerHeight / 2, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }
   export function lacuna(volta = false): void {
     const l = proximaLacuna(campo.value, campo.selectionEnd, volta);

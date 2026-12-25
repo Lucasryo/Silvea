@@ -52,7 +52,7 @@
       await insiste(() => chama('POST', '/orcamento/resposta', { resposta: qual, ...(texto.trim() && { texto: texto.trim() }) }), (e) => (tela.semRede = e));
       foi = qual;
       muda = false;
-      scrollTo({ top: 0, behavior: 'smooth' });
+      scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     } catch (e) {
       erro = recado(e);
     }
