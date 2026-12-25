@@ -20,7 +20,7 @@ pub enum Tipo {
 }
 
 /// Um número que se pode trocar na tela. `min` e `max` pegam erro de digitação: não dizem o que é normal.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Clone, Copy)]
 pub struct Campo {
     pub id: &'static str,
     pub nome: &'static str,

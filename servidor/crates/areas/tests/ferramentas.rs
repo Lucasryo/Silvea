@@ -142,7 +142,7 @@ async fn avaliacao_e_de_quem_fez_vale_um_dia_e_segue_o_atendimento(dono: PgPool)
     let p = b.casas[0].paciente;
     let rota = format!("/pacientes/{p}/avaliacoes");
     let todas = certo(&b, "GET", "/fichas", json!({})).await;
-    assert_eq!(todas["itens"].as_array().unwrap().len(), 9);
+    assert_eq!(todas["itens"].as_array().unwrap().len(), 10);
     let so = certo(&b, "GET", "/fichas?area=psicologia", json!({})).await;
     assert!(
         so["itens"].as_array().unwrap().iter().all(|f| f["areas"].to_string().contains("psicologia")),

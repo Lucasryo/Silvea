@@ -75,6 +75,10 @@ async fn a_conta_sai_com_o_que_esta_na_ficha(dono: PgPool) {
     assert_eq!(f["resultado"]["texto"], "52", "{f}");
     assert_eq!(f["usou"][0]["de"], "exame");
     assert_eq!(f["no_tempo"].as_array().unwrap().len(), 2);
+    // A tela lê a data como texto, e a do exame é a mesma da linha do tempo.
+    let em = f["usou"][0]["em"].as_str().expect("data em texto");
+    assert_eq!((em.len(), &em[4..5], &em[7..8]), (10, "-", "-"));
+    assert_eq!(f["no_tempo"][1]["em"], em);
     assert_eq!(da(&v, "imc")["resultado"]["texto"], "29,7");
 
     // Trocar um número refaz, e não grava nada.

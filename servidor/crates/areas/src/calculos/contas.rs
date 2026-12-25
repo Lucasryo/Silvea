@@ -8,7 +8,10 @@ use super::{
     formulas as f,
     mesa::{Campo, Creatinina, De, Mesa, Valor, campo, data, ha, prazo},
 };
-use crate::fichas::{arredonda, escrito};
+use crate::{
+    comum::dia,
+    fichas::{arredonda, escrito},
+};
 
 #[derive(Debug, Clone, Copy, Serialize)]
 pub struct Fonte {
@@ -47,6 +50,7 @@ pub struct Usou {
     /// Como se lê, sem a unidade.
     pub texto: String,
     pub de: De,
+    #[serde(with = "dia::option")]
     pub em: Option<Date>,
     /// "há 7 meses", quando já passou do prazo de conferir.
     pub velho: Option<String>,
@@ -75,6 +79,7 @@ pub struct Mais {
 }
 #[derive(Debug, Serialize)]
 pub struct Ponto {
+    #[serde(with = "dia")]
     pub em: Date,
     pub v: f64,
 }
