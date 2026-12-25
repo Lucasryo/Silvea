@@ -100,6 +100,12 @@
     font-weight: 500;
     color: var(--link);
   }
+  @media (pointer: coarse) {
+    button.pref {
+      min-height: 44px;
+      margin-block: 0 -8px;
+    }
+  }
   .bt {
     flex: none;
     padding-inline: 13px;
