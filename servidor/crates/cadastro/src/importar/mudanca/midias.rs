@@ -117,7 +117,8 @@ pub async fn lote(app: &App, c: &Clinica, m: &Mudanca, p: &Parte) -> Resposta<i6
         };
         let mut tx = app.tx_da_clinica(c.id).await?;
         let (situacao, porque, alvo) = match feito {
-            Ok(()) => ("entrou", l[i].porque.clone(), l[i].alvo_id),
+            Ok(None) => ("entrou", l[i].porque.clone(), l[i].alvo_id),
+            Ok(Some(ja)) => ("repete", Some(ja.to_owned()), None),
             Err(porque) => ("erro", Some(porque), None),
         };
         // O caminho fica: é por ele que a prova diz qual arquivo é qual.
@@ -145,14 +146,14 @@ pub async fn lote(app: &App, c: &Clinica, m: &Mudanca, p: &Parte) -> Resposta<i6
 const PERDIDO: &str = "O arquivo não está mais no pacote.";
 const QUEBRADO: &str = "Está quebrado dentro do pacote.";
 
-/// O erro de dentro é da pessoa, com a frase pronta; o de fora é do banco, e a leva tenta de novo.
+/// `Some` diz que este mesmo arquivo já estava na ficha. O erro de dentro é da pessoa, com a frase pronta; o de fora é do banco, e a leva tenta de novo.
 async fn guarda_um(
     app: &App,
     c: &Clinica,
     m: &Mudanca,
     l: &Linha,
     b: Vec<u8>,
-) -> Resposta<Result<(), String>> {
+) -> Resposta<Result<Option<&'static str>, String>> {
     let Some(formato) = formato(&b) else {
         return Ok(Err("O conteúdo não é PDF, JPG, PNG nem WebP, apesar do nome.".into()));
     };
@@ -166,6 +167,26 @@ async fn guarda_um(
     let Some(id) = l.alvo_id else { return Ok(Err(PERDIDO.into())) };
     let mut tx = app.tx_da_clinica(c.id).await?;
     sqlx::query("select tira_envios_pela_metade($1)").bind(id).execute(&mut *tx).await?;
+    let sha = Sha256::digest(&b);
+    // O pacote mais novo traz as fotos de antes outra vez. O que alguém tirou da ficha também não volta sozinho.
+    let ja: Option<bool> = sqlx::query_scalar(
+        "select a.situacao = 'pronto' from anexos a join pacientes p on p.id = $1 and a.paciente_id = coalesce(p.junto_de, p.id) \
+         where a.situacao <> 'subindo' and a.tamanho = $2 and a.sha256 = $3 and a.id <> $4 order by 1 desc limit 1",
+    )
+    .bind(l.de_quem)
+    .bind(i32::try_from(b.len()).unwrap_or(i32::MAX))
+    .bind(sha.as_slice())
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    if let Some(esta) = ja {
+        tx.commit().await?;
+        return Ok(Ok(Some(if esta {
+            "Este arquivo já está na ficha."
+        } else {
+            "Já esteve na ficha, e alguém tirou."
+        })));
+    }
     let nova = sqlx::query(
         "insert into anexos (clinica_id, id, paciente_id, tipo, titulo, enviado_por) \
          select $1, $2, coalesce(p.junto_de, p.id), $4, $5, $6 from pacientes p where p.id = $3 on conflict (clinica_id, id) do nothing",
@@ -186,7 +207,7 @@ async fn guarda_um(
             .fetch_optional(&mut *tx)
             .await?;
         return Ok(if pronto == Some(true) {
-            Ok(())
+            Ok(None)
         } else {
             Err("A ficha desta pessoa não entrou.".into())
         });
@@ -203,7 +224,7 @@ async fn guarda_um(
         .bind(formato)
         .bind(i32::try_from(b.len()).unwrap_or(i32::MAX))
         .bind(n)
-        .bind(Sha256::digest(&b).as_slice())
+        .bind(sha.as_slice())
         .execute(&mut *tx)
         .await;
     match r {
@@ -217,5 +238,5 @@ async fn guarda_um(
         }
         Err(e) => return Err(e.into()),
     }
-    Ok(Ok(()))
+    Ok(Ok(None))
 }

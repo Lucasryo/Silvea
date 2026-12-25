@@ -121,8 +121,9 @@ export function dizValores(p: ParteProvada): string {
   const v = p.valor;
   const veio = (v.entrou ?? 0) + (v.repete ?? 0) + (v.completou ?? 0) + (v.erro ?? 0);
   // Nos arquivos a conta é de tamanho: cada um foi lido inteiro de novo.
-  if (p.tipo === 'arquivos') return `${tamanho(v.entrou ?? 0)} de ${tamanho(veio)}, lidos de novo do começo ao fim.`;
-  return `Vieram ${reais(veio)}. Entraram ${reais(v.entrou ?? 0)}, e o caixa soma ${reais(p.no_caixa ?? 0)}.${v.erro ? ` Ficaram de fora ${reais(v.erro)}.` : ''}`;
+  if (p.tipo === 'arquivos') return !v.entrou ? '' : `${tamanho(v.entrou ?? 0)} de ${tamanho(veio)}, lidos de novo do começo ao fim.`;
+  const ja = (v.repete ?? 0) + (v.completou ?? 0);
+  return [`Vieram ${reais(veio)}.`, v.entrou && `Entraram ${reais(v.entrou)}, e o caixa soma ${reais(p.no_caixa ?? 0)}.`, ja && `Já estavam aqui ${reais(ja)}.`, v.erro && `Ficaram de fora ${reais(v.erro)}.`].filter(Boolean).join(' ');
 }
 /** Tudo que entrou foi aberto de novo e estava igual. */
 export const fechou = (p: Prova): boolean => p.partes.every((x) => x.bate);

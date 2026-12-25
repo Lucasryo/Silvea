@@ -3,7 +3,7 @@
   import { sessao } from '../nucleo/sessao.svelte';
   import { alta, diaDaSemana, diaCurto, horaDe, partes as emPartes, SEMANA } from '../nucleo/tempo';
   import Logo from '../pecas/Logo.svelte';
-  import { mil, vaoEntrar, type Mudanca } from './mudanca';
+  import { mil, type Mudanca } from './mudanca';
 
   /** A clínica da pessoa se montando enquanto a Silvea lê. São os nomes e os horários dela: tracejado é o que ainda não entrou. */
   const { m }: { m: Mudanca } = $props();
@@ -19,7 +19,7 @@
   });
   const somas = $derived(
     (['pacientes', 'evolucoes', 'agenda', 'arquivos'] as const)
-      .map((t) => ({ t, n: m.partes.filter((p) => p.tipo === t).reduce((s, p) => s + (p.contas ? vaoEntrar(p) + (p.contas.entrou ?? 0) + (p.contas.completou ?? 0) : p.andou), 0) }))
+      .map((t) => ({ t, n: m.partes.filter((p) => p.tipo === t).reduce((s, p) => s + (p.contas ? (p.contas.nova ?? 0) + (p.contas.entrou ?? 0) : p.andou), 0) }))
       .filter((x) => x.n),
   );
   const NOME = $derived({ pacientes: pal.uns, evolucoes: 'evoluções', agenda: 'horários', arquivos: 'fotos e PDF' });

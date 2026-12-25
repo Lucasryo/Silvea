@@ -358,12 +358,15 @@ async fn mandar_de_novo_so_acrescenta(dono: PgPool) {
     let v = solta(&b, &[("tudo.zip", &antigo(false))]).await;
     passo(&b, &v, "confirmar", json!({}), "pronta").await;
     let antes = conta(&b, "select count(*) from trazidos").await;
+    let fotos = conta(&b, "select count(*) from anexos").await;
+    assert!(fotos > 0);
     let v = solta(&b, &[("tudo.zip", &antigo(true))]).await;
     let c = |t: &str, s: &str| parte(&v, t)["contas"][s].as_i64().unwrap_or(0);
     assert_eq!((c("evolucoes", "nova"), c("evolucoes", "repete")), (2, 3));
     assert_eq!((c("financeiro", "repete"), c("financeiro", "completa"), c("financeiro", "nova")), (2, 1, 0));
     let v = passo(&b, &v, "confirmar", json!({}), "pronta").await;
     assert_eq!(conta(&b, "select count(*) from pacientes").await, 7, "só o Davi é novo");
+    assert_eq!(conta(&b, "select count(*) from anexos").await, fotos, "a mesma foto não entra duas vezes");
     assert_eq!(conta(&b, "select count(*) from trazidos").await, antes + 2);
     assert_eq!(conta(&b, "select count(*) from alergias where trazida_de is not null").await, 2);
     assert_eq!(conta(&b, "select count(*) from compromissos").await, 2);

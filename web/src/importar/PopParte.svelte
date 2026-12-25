@@ -3,7 +3,7 @@
   import { busca as q, le, recado } from '../nucleo/api';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
-  import { conta, mil, nomeDoArquivo, parece, vaoEntrar, type Conta, type Mudanca, type Parte } from './mudanca';
+  import { conta, mil, nomeDoArquivo, parece, type Conta, type Mudanca, type Parte } from './mudanca';
   import PopCampo from './PopCampo.svelte';
   import { troca, type Linha } from './regra';
 
@@ -64,7 +64,7 @@
         {:else if tipo !== p.tipo && tipo !== 'fora'}<p class="aviso surge">Leio as colunas de novo com os nomes desta lista e confiro cada linha.</p>{/if}
       {/if}
       {#if quais.length && !mudou}
-        <section aria-label="O que cada linha vira"><h3>{m.situacao === 'conferida' ? `De ${mil(p.total)}, ${mil(vaoEntrar(p))} vão entrar` : 'O que aconteceu com cada linha'}</h3>
+        <section aria-label="O que cada linha vira"><h3>{m.situacao === 'conferida' ? `De ${mil(p.total)}, ${mil(conta(p, 'nova'))} vão entrar${conta(p, 'completa') ? ` e ${mil(conta(p, 'completa'))} completam o que já está aqui` : ''}` : 'O que aconteceu com cada linha'}</h3>
           <div class="linha quebra">{#each quais as c (c)}<button class="pilula" aria-pressed={so === c} onclick={() => (so = c)}>{mil(conta(p, c))} {DIZ[c]}</button>{/each}</div>
           <ol>{#each linhas as l (l.linha)}<li><span class="n">{l.linha}</span><b class="corta">{l.nome ?? 'Sem nome'}</b>{#if l.porque}<span class={['porque', { ruim: l.situacao === 'erro' }]}>{l.porque}</span>{/if}</li>{/each}</ol>
           {#if mais}<button class="bt solto" onclick={() => busca(mais)}>Ver mais linhas</button>{/if}

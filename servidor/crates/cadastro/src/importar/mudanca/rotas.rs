@@ -116,13 +116,21 @@ pub async fn cria(
     )
     .bind(s.clinica.id)
     .bind(n.id.unwrap_or_else(novo_id))
-    .bind(fonte)
+    .bind(&fonte)
     .bind(s.usuario)
     .execute(&mut *tx)
     .await?;
     let id: Uuid = sqlx::query_scalar("select id from mudancas where situacao not in ('pronta','desfeita')")
         .fetch_one(&mut *tx)
         .await?;
+    // Depois de ler, o nome já casou os códigos: só muda antes.
+    if let Some(f) = fonte {
+        sqlx::query("update mudancas set fonte = $2 where id = $1 and situacao = 'chegando' and fonte <> $2")
+            .bind(id)
+            .bind(f)
+            .execute(&mut *tx)
+            .await?;
+    }
     let r = detalhe(&mut tx, &s, id).await?;
     tx.commit().await?;
     Ok((StatusCode::CREATED, Json(r)))

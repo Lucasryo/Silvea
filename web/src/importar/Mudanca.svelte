@@ -3,7 +3,7 @@
   import { ehErro, le, pede, recado } from '../nucleo/api';
   import { avisos, festa } from '../nucleo/avisos.svelte';
   import { liga, rota } from '../nucleo/rota.svelte';
-  import { lista } from '../nucleo/texto';
+  import { lista, plural } from '../nucleo/texto';
   import type { Id } from '../nucleo/tipos';
   import { tamanho } from '../nucleo/envio';
   import Desfazer from '../pecas/Desfazer.svelte';
@@ -43,7 +43,8 @@
   const anda = $derived(Boolean(m && trabalhando(m.situacao)));
   const ds = $derived(m ? duvidas(m) : []);
   const novas = $derived(m?.partes.reduce((n, p) => n + vaoEntrar(p), 0) ?? 0);
-  const vem = $derived(m ? resumo(m.partes.map((p) => ({ tipo: p.tipo, n: vaoEntrar(p) }))) : []);
+  const vem = $derived(m ? resumo(m.partes.map((p) => ({ tipo: p.tipo, n: conta(p, 'nova') }))) : []);
+  const completa = $derived(m?.partes.reduce((n, p) => n + conta(p, 'completa'), 0) ?? 0);
   const fica = $derived(m?.partes.reduce((n, p) => n + conta(p, 'erro'), 0) ?? 0);
   const recusados = $derived(m?.arquivos.filter((a) => a.situacao === 'recusado') ?? []);
   const deFora = $derived(m?.arquivos.filter((a) => !a.de_id) ?? []);
@@ -175,7 +176,7 @@
             {:else if anda}<h2>{TITULO[m.situacao]}</h2><p>Pode sair desta tela: continua sozinho, sem atrapalhar quem atende.</p>
             {:else}
               <h2>{ds.length ? (ds.length === 1 ? 'Só falta uma resposta sua' : `Faltam ${ds.length} respostas suas`) : novas ? 'Entendi tudo. É só trazer' : 'Nada novo nestes arquivos'}</h2>
-              <p>{vem.length ? `Vão entrar ${lista(vem)}.` : 'O que veio já está na clínica ou não deu para ler.'}</p>
+              <p>{vem.length ? `Vão entrar ${lista(vem)}.` : completa ? '' : 'O que veio já está na clínica ou não deu para ler.'} {completa ? `${plural(completa, 'registro que já está aqui ganha', 'registros que já estão aqui ganham')} só o que faltar.` : ''}</p>
             {/if}
           </div>
         </section>
@@ -191,7 +192,7 @@
             <li class="sobe" style:--i={Math.min(i, 8)}><button class="carta" onclick={(e) => abre(p, e)}>
               <span class="num">{mil(p.total)}</span><b>{p.nome}</b><small class="corta">{p.folha === 'agenda' ? 'Vieram da agenda' : nomeDoArquivo(p.arquivo) + (p.folha ? `, ${p.folha}` : '')}</small>
               <span class={['certeza', { baixa: p.certeza < 60 && p.folha !== 'agenda' && p.tipo !== 'arquivos' }]}>{p.tipo === 'arquivos' ? 'Ligados ao paciente pelo nome' : parece(p)}</span>
-              {#if m.situacao === 'conferida'}<span class="vira">{vaoEntrar(p) ? `${mil(vaoEntrar(p))} vão entrar` : 'nada novo'}{conta(p, 'repete') ? `, ${mil(conta(p, 'repete'))} já aqui` : ''}{#if conta(p, 'erro')}<em>, {mil(conta(p, 'erro'))} com problema</em>{/if}</span>
+              {#if m.situacao === 'conferida'}<span class="vira">{conta(p, 'nova') ? `${mil(conta(p, 'nova'))} vão entrar` : conta(p, 'completa') ? '' : 'nada novo'}{conta(p, 'completa') ? `${conta(p, 'nova') ? ', ' : ''}${mil(conta(p, 'completa'))} para completar` : ''}{conta(p, 'repete') ? `, ${mil(conta(p, 'repete'))} já aqui` : ''}{#if conta(p, 'erro')}<em>, {mil(conta(p, 'erro'))} com problema</em>{/if}</span>
               {:else}<span class="trilho"><i style:transform="scaleX({foi(m, p)})"></i></span>{/if}
             </button></li>{/each}</ul>
         {/if}

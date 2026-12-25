@@ -178,6 +178,10 @@ fn compara(a: &Sorteado, ve: bool) -> Value {
             let (depois, onde) = match c {
                 "" | "sobrenome" => (if sobra.contains(valor.trim()) { valor.trim().to_owned() } else { String::new() }, "anotacao"),
                 "codigo" => (texto(a.agora.get("codigo")), "campo"),
+                // "Nega" não é alergia: vira anotação, e é lá que a pessoa confere.
+                "alergias" if texto(a.agora.get("alergia")).is_empty() && sobra.contains(valor.trim()) => {
+                    (valor.trim().to_owned(), "anotacao")
+                }
                 "alergias" => (texto(a.agora.get("alergia")), "campo"),
                 "remedios" => (if sobra.contains(valor.trim()) { valor.trim().to_owned() } else { String::new() }, "anotacao"),
                 _ => match c.strip_prefix("evolucao:") {
@@ -188,6 +192,7 @@ fn compara(a: &Sorteado, ve: bool) -> Value {
             // O valor já no formato da ficha: a data de lá e a de cá são a mesma, escritas de dois jeitos.
             let igual = match onde {
                 "evolucao" | "anotacao" => !depois.is_empty(),
+                _ if c == "alergias" => mesmas(valor, &depois),
                 _ => super::linha::como_na_ficha("pacientes", c, valor).map(|v| texto(Some(&v))).is_some_and(|v| v == depois) || limpo_igual(valor, &depois),
             };
             let nome = tipos::campos("pacientes").iter().find(|x| x.campo.id == c).map(|x| x.campo.nome);
@@ -215,6 +220,15 @@ fn como_se_le(campo: &str, v: &str) -> String {
         return format!("{}.{}.{}-{}", &v[..3], &v[3..6], &v[6..9], &v[9..]);
     }
     v.to_owned()
+}
+
+/// As mesmas alergias, em qualquer ordem. A reação escrita ao lado tem campo próprio, e não conta como diferença.
+fn mesmas(antes: &str, depois: &str) -> bool {
+    let l = |t: &str| super::super::entende::limpo(t);
+    let la = l(antes);
+    let de: Vec<&str> = antes.split([',', ';', '\n']).filter(|x| !x.trim().is_empty()).collect();
+    let aqui: Vec<&str> = depois.split(", ").filter(|x| !x.is_empty()).collect();
+    !aqui.is_empty() && aqui.len() >= de.len() && aqui.iter().all(|x| la.contains(&l(x)))
 }
 
 fn limpo_igual(a: &str, b: &str) -> bool {
@@ -259,4 +273,20 @@ pub async fn responde(
     }
     tx.commit().await?;
     Ok(Json(json!({ "resposta": r.resposta })))
+}
+
+#[cfg(test)]
+mod testes {
+    use super::{como_se_le, mesmas};
+
+    #[test]
+    fn a_comparacao_nao_acusa_o_que_e_igual() {
+        assert!(mesmas("Penicilina, Iodo", "Iodo, Penicilina"));
+        assert!(mesmas("Amoxicilina (vermelhidão)", "Amoxicilina"));
+        assert!(!mesmas("Penicilina, Iodo", "Iodo"));
+        assert!(!mesmas("Látex", ""));
+        assert_eq!(como_se_le("nascimento", "1959-11-05"), "05/11/1959");
+        assert_eq!(como_se_le("cpf", "12345678909"), "123.456.789-09");
+        assert_eq!(como_se_le("nome", "Ana-Lu"), "Ana-Lu");
+    }
 }
