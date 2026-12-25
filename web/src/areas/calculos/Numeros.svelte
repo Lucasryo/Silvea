@@ -58,7 +58,7 @@
 <ul class="numeros" bind:this={caixa}>
   {#each vistos as x (x.id)}
     {const tem = $derived(temValor(x) ? x : null)}
-    <li class={['n', { falta: !tem, velho: tem?.velho, aberto: aberto === x.id }]}>
+    <li class={['n', { falta: !tem, velho: tem?.velho, aberto: aberto === x.id, duplo: x.tipo === 'base' }]}>
       {#if x.tipo === 'sexo' || x.tipo === 'base'}
         <span class="nome">{x.nome}</span>
         <span class="op" role="radiogroup" aria-label={x.nome}>
@@ -193,8 +193,13 @@
     font-weight: 600;
     box-shadow: inset 0 0 0 1px var(--cor);
   }
-  .n:has(.op) {
-    grid-column: span 1;
+  .duplo {
+    grid-column: 1 / -1;
+  }
+  @media (min-width: 700px) {
+    .duplo {
+      grid-column: span 2;
+    }
   }
   .porque {
     margin-top: 8px;
