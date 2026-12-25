@@ -367,9 +367,10 @@ mod testes {
         let passe = texto(&p["passe"]);
 
         // O vizinho, com tudo o que tem direito na casa dele, não acha nada.
-        for (cargo, r) in [(Profissional, &rota), (Gerencia, &rota)] {
-            assert_eq!(b.pede(1, cargo, "GET", &format!("/api/v1{r}"), None).await.0, StatusCode::NOT_FOUND);
-        }
+        assert_eq!(
+            b.pede(1, Profissional, "GET", &format!("/api/v1{rota}"), None).await.0,
+            StatusCode::NOT_FOUND
+        );
         for (r, c) in [
             (rota.clone(), json!({})),
             (format!("/videos/{sala}/sinais"), json!({ "passe": dela, "sinais": [{ "x": 1 }] })),

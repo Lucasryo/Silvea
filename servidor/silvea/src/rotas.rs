@@ -412,6 +412,24 @@ mod testes {
     }
 
     #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+    async fn camera_so_onde_alguem_atende_ou_e_atendido(dono: PgPool) {
+        let b = Banca::nova_com(dono, |app| todas(app, "/nao-existe", Ia::nova(None, None))).await;
+        for (rota, deixa) in [
+            ("/atendimento/1", true),
+            ("/p/abc", true),
+            ("/tv/abc", false),
+            ("/plataforma", false),
+            ("/vitrine/x", false),
+            ("/situacao", false),
+        ] {
+            let (_, h, _) = b.pede_arquivo(0, Cargo::Profissional, "GET", rota, vec![]).await;
+            let regra = h["permissions-policy"].to_str().unwrap();
+            assert_eq!(regra.contains("camera=(self)"), deixa, "{rota}: {regra}");
+            assert_eq!(regra.contains("microphone=(self)"), deixa, "{rota}: {regra}");
+        }
+    }
+
+    #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
     async fn arquivo_passa_e_o_resto_continua_curto(dono: PgPool) {
         let b = Banca::nova_com(dono, |app| todas(app, "/nao-existe", Ia::nova(None, None))).await;
         let nair = b.casas[0].paciente;

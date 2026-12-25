@@ -49,11 +49,13 @@ struct Aberto {
     compromisso_id: Option<Uuid>,
     situacao: String,
     telefone: Option<String>,
+    tutor: Option<String>,
 }
 
 async fn atendimento(tx: &mut Tx, id: Uuid) -> Resposta<Aberto> {
     sqlx::query_as(
-        "select a.paciente_id, a.profissional_id, a.compromisso_id, a.situacao, p.telefone \
+        "select a.paciente_id, a.profissional_id, a.compromisso_id, a.situacao, p.telefone, \
+                (select t.nome from animais n join tutores t on t.id = n.tutor_id where n.paciente_id = p.id) as tutor \
          from atendimentos a join pacientes p on p.id = a.paciente_id where a.id = $1",
     )
     .bind(id)
@@ -83,6 +85,7 @@ pub async fn le(State(app): State<App>, Quem(s): Quem, Caminho(id): Caminho<Uuid
     v["minha"] = json!(a.situacao == "aberto" && s.profissional == Some(a.profissional_id));
     v["falta_presencial"] = json!(h.falta_presencial());
     v["telefone"] = json!(a.telefone);
+    v["tutor"] = json!(a.tutor);
     v["rele"] = json!(app.config.rele.is_some());
     Ok(Json(v))
 }

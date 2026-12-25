@@ -293,6 +293,7 @@ const ROTAS: &[(&str, &str, Rota)] = &[
             "compromisso.mudou_de_lugar",
             "compromisso.mudou_o_tipo",
             "compromisso.mudou_o_convenio",
+            "compromisso.mudou_o_jeito",
             "compromisso.mudou_a_nota",
         ]),
     ),
