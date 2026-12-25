@@ -251,7 +251,8 @@ async fn producao_tem_dono_e_glosa_tem_motivo(dono: PgPool) {
         (&json!("recebido"), &json!(40), &json!(p.hoje.to_string()))
     );
     let solta = p.certo(Financeiro, "PATCH", &r, json!({ "versao": 3, "lancamento_id": null })).await;
-    assert_eq!((&solta["situacao"], &solta["taxa"]), (&json!("aguarda"), &json!(0)));
+    // Era recusa paga depois. Sem o pagamento, volta a ser recusa, com o prazo dela na fila.
+    assert_eq!((&solta["situacao"], &solta["taxa"]), (&json!("glosa"), &json!(0)));
     let some = json!({ "versao": 4, "situacao": "cancelado", "explicacao": "Lançado na pessoa errada" });
     p.certo(Recepcao, "PATCH", &r, some).await;
     assert_eq!(

@@ -381,6 +381,7 @@ struct DeQuem {
     area: Option<String>,
     areas: Vec<String>,
     jeito: String,
+    convenios: bool,
 }
 
 pub async fn eu(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> {
@@ -396,7 +397,8 @@ pub async fn eu(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> 
         "select u.pin_hash is not null as tem_pin, \
                 case when p.id is not null then nullif(trim(p.conselho), '') is not null end as tem_conselho, \
                 coalesce(f.conselho, p.conselho) as conselho, p.area, \
-                coalesce(c.areas, '{}') as areas, coalesce(c.jeito, 'equipe') as jeito \
+                coalesce(c.areas, '{}') as areas, coalesce(c.jeito, 'equipe') as jeito, \
+                exists (select 1 from convenios v where v.ativo) as convenios \
          from usuarios u left join clinica_areas c on c.clinica_id = u.clinica_id left join profissionais p on p.clinica_id = u.clinica_id and p.id = $2 \
          left join profissionais_ficha f on f.clinica_id = p.clinica_id and f.profissional_id = p.id where u.id = $1",
     )
@@ -423,6 +425,8 @@ pub async fn eu(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> 
         "jeito": e.jeito,
         // Só para quem cuida do sistema, e só enquanto a clínica está em teste.
         "teste": teste,
+        // Clínica só particular não vê nada de convênio.
+        "convenios": e.convenios,
     })))
 }
 

@@ -6,6 +6,7 @@ mod balcao;
 mod caixa;
 mod chance;
 mod conta;
+mod convenios;
 mod corrige;
 mod desfazer;
 mod dinheiro;
@@ -45,7 +46,20 @@ pub fn rotas() -> Router<App> {
         .route("/procedimentos/{id}", put(precos::grava_procedimento))
         .route("/precos/reajuste", post(reajuste::reajusta))
         .route("/convenios", get(precos::convenios))
-        .route("/convenios/{id}", put(precos::grava_convenio))
+        .route("/convenios/{id}", get(convenios::ficha::ve).put(precos::grava_convenio))
+        .route("/convenios/caminho", get(convenios::caminho))
+        .route("/convenios/linhas", get(convenios::linhas))
+        .route("/convenios/aviso", get(convenios::aviso::ve))
+        .route("/convenios/cobrar", post(convenios::lote::cobra))
+        .route("/convenios/{id}/ficha", put(convenios::ficha::grava))
+        .route("/convenios/{id}/servicos", put(convenios::ficha::servicos))
+        .route("/convenios/{id}/precos", post(convenios::ficha::precos))
+        .route("/convenios/{id}/enviar", post(convenios::lote::envia))
+        .route("/convenios/{id}/receber", post(convenios::lote::recebe))
+        .route("/convenios/{id}/negar", post(convenios::lote::nega))
+        .route("/glosas", get(convenios::glosas::lista))
+        .route("/glosas/{id}", patch(convenios::glosas::muda))
+        .route("/glosas/{id}/papel", get(convenios::glosas::carta))
         .route("/orcamentos", get(orcamentos::lista).post(orcamentos::cria))
         .route("/orcamentos/quadro", get(orcamentos::quadro))
         .route("/orcamentos/{id}", get(orcamentos::um).put(orcamentos::muda))

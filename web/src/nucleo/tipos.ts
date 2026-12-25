@@ -23,6 +23,7 @@ export type Permissao =
   | 'VerProntuario' | 'EditarProntuario' | 'Prescrever' | 'ChecarInfusao' | 'ConfigurarModulos' | 'GerenciarUsuarios'
   | 'VerDocumentos' | 'ColherAssinaturaPaciente' | 'VenderPacote' | 'VerFinanceiro' | 'LancarAtendimento'
   | 'EditarFinanceiro' | 'VerFaturamento' | 'ConfigurarFaturamento' | 'RegistrarGlosa' | 'VerIndicadores' | 'DefinirMetas'
+  | 'GerenciarLotesTiss' | 'BaixarGuia'
   | 'GerenciarEquipe' | 'VerAuditoria' | 'DesfazerDosOutros' | 'ReceberNoBalcao' | 'GerenciarCampanhas' | 'GerenciarLigacoes' | 'RegistrarRotina';
 export interface Eu {
   usuario: { id: Id; nome: string; email: string; cargo: Cargo; profissional_id: Id | null; /** Falso para quem nunca criou. Servidor antigo não diz. */ tem_pin?: boolean; /** Nulo para quem não atende. */ tem_conselho?: boolean | null };
@@ -36,6 +37,8 @@ export interface Eu {
   jeito?: Jeito;
   /** O prazo do teste, só para quem cuida do sistema. Passou do prazo, `dias` fica negativo e nada muda sozinho. */
   teste?: { ate: Dia; dias: number; perto: boolean; avisada: boolean } | null;
+  /** A clínica tem algum convênio em uso. Sem nenhum, nada de convênio aparece. */
+  convenios?: boolean;
   /** Entrou com a senha que outra pessoa deu: escolhe a própria antes de qualquer tela. */
   senha_provisoria?: boolean;
 }

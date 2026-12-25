@@ -21,6 +21,8 @@
   let vence = $state<Dia | ''>(somaDias(sessao.hoje, 30));
   let recurso = $state<Dia | ''>(somaDias(sessao.hoje, 7));
   let motivo = $state('');
+  // svelte-ignore state_referenced_locally
+  let senha = $state(g.senha ?? '');
   let erro = $state('');
   let indo = $state(false);
 
@@ -55,12 +57,14 @@
   {#snippet children(fecha)}
     <div class="pilha">
       <ol>{#each passos as p, i (i)}<li class={['sobe', { foi: p.foi, ruim: p.ruim }]} style:--i={i}><i aria-hidden="true">{#if p.foi}<Icone nome={p.ruim ? 'x' : 'certo'} />{/if}</i><b>{p.t}</b><small>{p.s}</small></li>{/each}</ol>
+      {#if g.senha && modo === 'ver'}<p class="apoio">Senha <b>{g.senha}</b></p>{/if}
       {#if !pode}<p class="apoio">Quem cuida das guias anota o que mudar.</p>
       {:else if modo === 'sim'}
         <div class="pilha sobe">
           <div class="campo"><span>Quantas sessões</span><Passo nome="Sessões" texto={String(sessoes)} menos={sessoes > 1} mais={sessoes < 999} onmenos={() => sessoes--} onmais={() => sessoes++} /></div>
           <Quando nome="Vale até" opcoes={[{ v: somaDias(sessao.hoje, 30), t: '30 dias' }, { v: somaDias(sessao.hoje, 60), t: '60 dias' }, { v: '', t: 'Sem data' }]} valor={vence} onmuda={(d) => (vence = d)} />
-          <button class="bt tinta todo" disabled={indo} onclick={() => muda({ situacao: 'autorizada', sessoes, vence_em: vence || null }, fecha, () => festa.mostra('Autorizada', `${nome} já pode marcar`))}>Guardar a autorização</button>
+          <label class="campo"><span>Senha que o convênio deu</span><input class="entrada" maxlength="40" autocomplete="off" bind:value={senha} /></label>
+          <button class="bt tinta todo" disabled={indo} onclick={() => muda({ situacao: 'autorizada', sessoes, vence_em: vence || null, senha: senha.trim() || null }, fecha, () => festa.mostra('Autorizada', `${nome} já pode marcar`))}>Guardar a autorização</button>
         </div>
       {:else if modo === 'nao'}
         <form class="pilha sobe" onsubmit={(e) => { e.preventDefault(); void muda({ situacao: 'negada', motivo: motivo.trim(), recurso_ate: recurso || null }, fecha, () => avisos.mostra('Anotado. O prazo do recurso aparece na lista')); }}>

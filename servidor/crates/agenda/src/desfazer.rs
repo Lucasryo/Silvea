@@ -177,6 +177,8 @@ const TABELAS: &[Tabela] = &[
             ("retorno_dias", "os dias para voltar", Tipo::Texto),
             ("online", "pelo link do paciente", Tipo::SimNao),
             ("por_video", "por vídeo", Tipo::SimNao),
+            ("procedimento_id", "o serviço que o convênio paga", Tipo::Nome),
+            ("fora_do_convenio", "o que o convênio não paga", Tipo::SimNao),
         ],
     ),
     Tabela::nova(

@@ -406,4 +406,73 @@ from feito on conflict do nothing;
 insert into rotina_feitos (clinica_id, id, regra_id, alvo, passo, dia, quando, situacao, sobre, paciente_id, mensagem_id)
 select clinica_id, pg_temp.na_hora(em, 'feito/' || q || sobre), md5('lumiar/rotina/' || q)::uuid, alvo, 0, (em at time zone 'America/Sao_Paulo')::date, em, 'fez', sobre, paciente_id, pg_temp.na_hora(em, 'rotina/' || q || sobre)
 from feito on conflict do nothing;
+-- Convênios de ponta a ponta: o combinado de cada um, guias por enviar, enviadas e atrasadas, e o que foi negado.
+update pacientes set convenio = case when nome in ('Clara Figueira', 'Paulo Cordeiro') then 'Convênio Cedro' when nome in ('Elisa Campelo', 'Yara Bittencourt') then 'Convênio Lavanda' end
+where clinica_id = clinica_atual() and convenio = 'Convênio Exemplo' and nome <> 'Breno Siqueira';
+update pacientes set convenio = v.c from (values ('Nair Coelho', 'Convênio Cedro'), ('Lívia Monteiro', 'Convênio Cedro'), ('Selma Duarte', 'Convênio Cedro'), ('Rui Sampaio', 'Convênio Cedro'),
+    ('Joana Tavares', 'Convênio Lavanda'), ('Pedro Vidal', 'Convênio Lavanda'), ('Otávio Senna', 'Convênio Lavanda')) v(n, c)
+where clinica_id = clinica_atual() and id = md5('lumiar/pac/' || v.n)::uuid and convenio is distinct from v.c;
+update convenios set contato = v.contato, dia_entrega = v.entrega, enviar_em = v.enviar, contestar_em = v.contestar, responde_em = v.responde, paga_em = v.paga,
+       dias_uteis = v.uteis, contrato_em = v.desde
+from (values ('Cedro', 'Portal do prestador, ou Berta em (11) 90000-0301', 5, 60, 30, 30, 30, false, date '2022-02-10'),
+             ('Lavanda', 'guias@lavanda.example', 20, 45, 15, 20, 30, true, date '2024-08-01')) v(n, contato, entrega, enviar, contestar, responde, paga, uteis, desde)
+where clinica_id = clinica_atual() and id = md5('lumiar/conv/' || v.n)::uuid and enviar_em is null;
+insert into convenio_servicos (clinica_id, convenio_id, procedimento_id, pede_senha, papel, codigo)
+select clinica_atual(), md5('lumiar/conv/' || c)::uuid, md5('lumiar/proc/' || s)::uuid, pede, papel, codigo
+from (values ('Cedro', 'Consulta', true, null, 'CE-101'), ('Cedro', 'Infiltração', true, 'Relatório e imagem do exame', 'CE-240'), ('Cedro', 'Ultrassom', true, 'Pedido do médico', 'CE-310'),
+             ('Lavanda', 'Consulta', false, null, 'L10'), ('Lavanda', 'Acupuntura, 1 sessão', true, 'Relatório a cada 10 sessões', 'L55')) x(c, s, pede, papel, codigo)
+on conflict do nothing;
+insert into convenio_precos (clinica_id, id, convenio_id, procedimento_id, preco, de, criado_por)
+select clinica_atual(), md5('lumiar/combinado/' || c || s || de)::uuid, md5('lumiar/conv/' || c)::uuid, md5('lumiar/proc/' || s)::uuid, v * 100, de, md5('lumiar/sofia')::uuid
+from (values ('Cedro', 'Consulta', 160, date '2025-02-10'), ('Cedro', 'Retorno', 90, date '2025-02-10'), ('Cedro', 'Infiltração', 420, date '2025-02-10'), ('Cedro', 'Curativo', 120, date '2025-02-10'),
+             ('Lavanda', 'Consulta', 200, date '2025-08-01'), ('Lavanda', 'Retorno', 200, date '2025-08-01'), ('Lavanda', 'Curativo', 120, date '2025-08-01'), ('Lavanda', 'Acupuntura, 1 sessão', 95, date '2025-08-01')) x(c, s, v, de)
+on conflict do nothing;
+update autorizacoes a set senha = v.senha, procedimento_id = md5('lumiar/proc/' || v.s)::uuid
+from (values ('Pedro Vidal', '55201', 'Acupuntura, 1 sessão'), ('Joana Tavares', '55340', 'Acupuntura, 1 sessão'), ('Lívia Monteiro', '88147', 'Retorno')) v(n, senha, s)
+where a.clinica_id = clinica_atual() and a.id = md5('lumiar/aut/' || v.n)::uuid and a.senha is null;
+
+-- Visitas do passado que eram de convênio. Só na primeira vez: rodar de novo não leva outras.
+create temp table contas on commit drop as
+select c.id as visita, c.profissional_id, c.paciente_id, (c.inicio at time zone 'America/Sao_Paulo')::date as dia,
+       case t.nome when 'Exame' then 'Eletrocardiograma' when 'Procedimento' then 'Curativo' else t.nome end as servico, h.hoje,
+       row_number() over (order by c.inicio, c.id) as n, substr(a.convenio, 10) as conv
+from (select (now() at time zone 'America/Sao_Paulo')::date as hoje) h join compromissos c on c.clinica_id = clinica_atual() and c.situacao = 'finalizado'
+     join tipos_atendimento t on t.clinica_id = c.clinica_id and t.id = c.tipo_id
+     join pacientes a on a.clinica_id = c.clinica_id and a.id = c.paciente_id and a.convenio in ('Convênio Cedro', 'Convênio Lavanda')
+where c.inicio > now() - interval '64 days' and c.inicio < now() - interval '12 hours'
+  and not exists (select 1 from producao p where p.clinica_id = c.clinica_id and p.compromisso_id = c.id)
+  and not exists (select 1 from convenio_entregas e where e.clinica_id = c.clinica_id);
+insert into convenio_entregas (clinica_id, id, convenio_id, enviada_em, protocolo, paga_ate, criada_por)
+select v.clinica_id, md5('lumiar/entrega/' || x.c || x.ha)::uuid, v.id, h.hoje - x.ha, x.protocolo, prazo_de(v.clinica_id, h.hoje - x.ha, v.paga_em, v.dias_uteis, v.cai_no_util), md5('lumiar/nico')::uuid
+from (values ('Cedro', 38, '40018'), ('Lavanda', 12, 'L-771')) x(c, ha, protocolo) join convenios v on v.clinica_id = clinica_atual() and v.id = md5('lumiar/conv/' || x.c)::uuid,
+     (select (now() at time zone 'America/Sao_Paulo')::date as hoje) h
+on conflict do nothing;
+insert into producao (clinica_id, id, profissional_id, paciente_id, procedimento_id, convenio_id, compromisso_id, dia, valor, automatica, entrega_id, senha)
+select clinica_atual(), md5('lumiar/conta/' || visita)::uuid, profissional_id, paciente_id, md5('lumiar/proc/' || servico)::uuid, md5('lumiar/conv/' || conv)::uuid, visita, dia,
+       coalesce(preco_do_convenio(clinica_atual(), md5('lumiar/conv/' || conv)::uuid, md5('lumiar/proc/' || servico)::uuid, dia), pr.preco), true,
+       case when conv = 'Cedro' and dia < hoje - 38 then md5('lumiar/entrega/Cedro38')::uuid when conv = 'Lavanda' and dia < hoje - 12 then md5('lumiar/entrega/Lavanda12')::uuid end,
+       case when conv = 'Cedro' and servico = 'Consulta' and (dia < hoje - 20 or n % 3 > 0) then (88000 + n)::text end
+from contas join procedimentos pr on pr.clinica_id = clinica_atual() and pr.id = md5('lumiar/proc/' || servico)::uuid on conflict do nothing;
+insert into producao (clinica_id, id, profissional_id, paciente_id, procedimento_id, convenio_id, dia, valor, entrega_id, senha)
+select clinica_atual(), md5('lumiar/negada/' || k)::uuid, md5('lumiar/prof/marina')::uuid, md5('lumiar/pac/' || n)::uuid, md5('lumiar/proc/' || s)::uuid, md5('lumiar/conv/' || c)::uuid, h.hoje - ha,
+       preco_do_convenio(clinica_atual(), md5('lumiar/conv/' || c)::uuid, md5('lumiar/proc/' || s)::uuid, h.hoje - ha), md5('lumiar/entrega/' || case c when 'Cedro' then 'Cedro38' else 'Lavanda12' end)::uuid, senha
+from (values (1, 'Alice Bandeira', 'Consulta', 'Cedro', 44, '87120'), (2, 'Gilda Nogueira', 'Consulta', 'Cedro', 46, null), (3, 'Inês Carrasco', 'Infiltração', 'Cedro', 43, '87133'),
+             (4, 'Nelson Prates', 'Consulta', 'Lavanda', 30, null), (5, 'Olga Sarmento', 'Consulta', 'Cedro', 47, null)) x(k, n, s, c, ha, senha),
+     (select (now() at time zone 'America/Sao_Paulo')::date as hoje) h
+on conflict do nothing;
+insert into glosas (clinica_id, id, convenio_id, paciente_id, producao_id, motivo, texto, valor, soube_em, contesta_ate, situacao, recurso, recorreu_em, responde_ate, respondida_em, criada_por)
+select p.clinica_id, md5('lumiar/glosa/' || x.k)::uuid, p.convenio_id, p.paciente_id, p.id, x.motivo, x.texto, p.valor, h.hoje - x.ha, prazo_de(p.clinica_id, h.hoje - x.ha, v.contestar_em, v.dias_uteis, v.cai_no_util),
+       x.situacao, x.recurso, h.hoje - x.foi, prazo_de(p.clinica_id, h.hoje - x.foi, v.responde_em, v.dias_uteis, v.cai_no_util), case when x.situacao = 'perdida' then h.hoje - 2 end, md5('lumiar/nico')::uuid
+from (values (1, 'falta_senha', null, 27, 'aberta', null, null::int), (2, 'falta_senha', null, 8, 'aberta', null, null), (3, 'papel', 'Pediram a imagem do exame.', 9, 'recorrida', 'A imagem do exame segue junto com esta carta.', 4),
+             (4, 'carteirinha', null, 3, 'aberta', null, null), (5, 'falta_senha', 'Não havia senha pedida.', 20, 'perdida', null, null)) x(k, motivo, texto, ha, situacao, recurso, foi)
+     join producao p on p.clinica_id = clinica_atual() and p.id = md5('lumiar/negada/' || x.k)::uuid join convenios v on v.clinica_id = p.clinica_id and v.id = p.convenio_id,
+     (select (now() at time zone 'America/Sao_Paulo')::date as hoje) h
+on conflict do nothing;
+-- A recusa que já estava na produção, com o motivo dela.
+insert into glosas (clinica_id, id, convenio_id, paciente_id, producao_id, motivo, texto, valor, soube_em, contesta_ate, criada_por)
+select p.clinica_id, md5('lumiar/glosa/' || p.id)::uuid, p.convenio_id, p.paciente_id, p.id, 'falta_senha', p.explicacao, p.valor, h.hoje - 2, prazo_de(p.clinica_id, h.hoje - 2, v.contestar_em, v.dias_uteis, v.cai_no_util), md5('lumiar/nico')::uuid
+from producao p join convenios v on v.clinica_id = p.clinica_id and v.id = p.convenio_id, (select (now() at time zone 'America/Sao_Paulo')::date as hoje) h
+where p.clinica_id = clinica_atual() and p.situacao = 'glosa' and not exists (select 1 from glosas g where g.clinica_id = p.clinica_id and g.producao_id = p.id) on conflict do nothing;
+update producao p set situacao = 'glosa', explicacao = coalesce(g.texto, 'O convênio recusou a guia') from glosas g
+where p.clinica_id = clinica_atual() and g.clinica_id = p.clinica_id and g.producao_id = p.id and p.situacao = 'aguarda' and g.situacao <> 'cancelada';
 commit;

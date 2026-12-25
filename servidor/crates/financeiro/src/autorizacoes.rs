@@ -33,6 +33,10 @@ pub struct Autorizacao {
     vence_em: Option<Dia>,
     recurso_ate: Option<Dia>,
     motivo: Option<String>,
+    /// O número que o convênio deu.
+    senha: Option<String>,
+    /// O serviço que ela cobre. Com ele, a sessão desce sozinha quando o atendimento acaba.
+    procedimento_id: Option<Uuid>,
     versao: i32,
 }
 
@@ -42,7 +46,7 @@ macro_rules! colunas {
         "select a.id, jsonb_build_object('id', p.id, 'nome', coalesce(p.nome_social, p.nome)) as paciente, \
             jsonb_build_object('id', c.id, 'nome', c.nome) as convenio, a.descricao, \
             case when a.situacao = 'autorizada' and a.vence_em < h.hoje then 'vencida' else a.situacao end as situacao, \
-            a.sessoes, a.usadas, a.pedida_em, h.hoje - a.pedida_em as dias, a.vence_em, a.recurso_ate, a.motivo, a.versao \
+            a.sessoes, a.usadas, a.pedida_em, h.hoje - a.pedida_em as dias, a.vence_em, a.recurso_ate, a.motivo, a.senha, a.procedimento_id, a.versao \
          from autorizacoes a join pacientes p on p.id = a.paciente_id join convenios c on c.id = a.convenio_id \
          cross join (select (now() at time zone $1)::date as hoje) h "
     };
@@ -124,6 +128,7 @@ pub struct Pedir {
     sessoes: Option<i16>,
     pedida_em: Option<Dia>,
     vence_em: Option<Dia>,
+    procedimento_id: Option<Uuid>,
 }
 
 pub async fn pede(
@@ -141,8 +146,8 @@ pub async fn pede(
     escrita(
         concat!(
             "with m as (insert into autorizacoes (clinica_id, id, paciente_id, convenio_id, descricao, sessoes, \
-                          pedida_em, vence_em) \
-                        values ($1, $3, $4, $5, $6, $7, coalesce($8, (now() at time zone $10)::date), $9) \
+                          pedida_em, vence_em, procedimento_id) \
+                        values ($1, $3, $4, $5, $6, $7, coalesce($8, (now() at time zone $10)::date), $9, $11) \
                         on conflict (clinica_id, id) do nothing \
                         returning id, versao, jsonb_build_object('convenio_id', convenio_id) as detalhe), \
                   quem as (select $2::uuid)",
@@ -158,6 +163,7 @@ pub async fn pede(
     .bind(n.pedida_em)
     .bind(n.vence_em)
     .bind(&s.clinica.fuso)
+    .bind(n.procedimento_id)
     .fetch_optional(&mut *tx)
     .await
     .map_err(|e| traduz(e.into()))?;
@@ -180,6 +186,10 @@ pub struct Mudar {
     #[serde(default, deserialize_with = "veio")]
     recurso_ate: Option<Option<Dia>>,
     motivo: Option<String>,
+    #[serde(default, deserialize_with = "veio")]
+    senha: Option<Option<String>>,
+    #[serde(default, deserialize_with = "veio")]
+    procedimento_id: Option<Option<Uuid>>,
 }
 
 pub async fn muda(
@@ -199,6 +209,8 @@ pub async fn muda(
         Some("negada") => Some(motivo(m.motivo)?),
         _ => texto(m.motivo, 200, "Motivo")?,
     };
+    let mexe_na_senha = m.senha.is_some();
+    let senha = texto(m.senha.flatten(), 40, "Senha")?.filter(|t| t.chars().count() > 1);
     let mut tx = app.tx(&s).await?;
     // Usou a última sessão: a autorização acaba sozinha, e volta se alguém corrigir a conta.
     let nova = escrita(
@@ -212,7 +224,8 @@ pub async fn muda(
                           descricao = coalesce($9, a.descricao), vence_em = case when $10 then $11 else a.vence_em end, \
                           recurso_ate = case when $12 then $13 else a.recurso_ate end, \
                           motivo = coalesce($14, case when $5 is null or $5 = a.situacao then a.motivo end), \
-                          versao = a.versao + 1 \
+                          senha = case when $15 then $16 else a.senha end, \
+                          procedimento_id = case when $17 then $18 else a.procedimento_id end, versao = a.versao + 1 \
                         from n where a.id = n.id and a.versao = $4 \
                         returning a.id, a.versao, jsonb_build_object('situacao', a.situacao, 'usadas', a.usadas) as detalhe)",
             com_historico!("mudou", "autorizacao")
@@ -231,6 +244,10 @@ pub async fn muda(
     .bind(m.recurso_ate.is_some())
     .bind(m.recurso_ate.flatten())
     .bind(porque)
+    .bind(mexe_na_senha)
+    .bind(senha)
+    .bind(m.procedimento_id.is_some())
+    .bind(m.procedimento_id.flatten())
     .fetch_optional(&mut *tx)
     .await
     .map_err(|e| traduz(e.into()))?;

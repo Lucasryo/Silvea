@@ -3,6 +3,7 @@
 mod balcao;
 mod caixa;
 mod comum;
+mod convenios;
 mod desfazer;
 mod direcao;
 mod extrato;

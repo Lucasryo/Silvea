@@ -202,6 +202,16 @@ Nenhum lançamento some. Se o mês de quem atendeu já fechou, o passo não volt
 | Preço de procedimento | `procedimento.criou`, `procedimento.mudou` | Leve | O preço de antes | O que já foi cobrado | |
 | Reajustar vários preços | `clinica.reajustou_precos` | Leve | Todos os preços de antes, de uma vez | O que já foi cobrado e os orçamentos já montados | Um dos preços mudou depois: volte esse antes |
 | Convênio | `convenio.criou`, `convenio.mudou` | Leve | Como era antes | O que já foi cobrado | |
+| Combinado do convênio | `convenio.combinou` | Leve | Os prazos e a ficha de antes | | |
+| O que o convênio pede | `convenio.mudou_o_que_pede` | Leve | O que pedia antes | | |
+| Preço combinado com o convênio | `convenio.combinou_precos` | Leve | O preço de antes, também no que foi acertado | O que já foi enviado | |
+| Levar visitas à conta do convênio | `convenio.cobrou` | Leve | As linhas saem, e a pergunta volta | | |
+| Convênio não paga este tipo | `tipo.nao_cobra` | Leve | A pergunta volta | | |
+| Guias entregues ao convênio | `convenio.enviou` | Leve | Voltam a esperar envio | O que o convênio já recebeu | |
+| Pagamento do convênio | `convenio.recebeu` | Forte | A entrada sai do caixa, e os atendimentos voltam a esperar | O lançamento, riscado | Mês fechado |
+| Recusa do convênio | `convenio.negou` | Leve | Os atendimentos voltam para onde estavam, e a recusa sai da fila | | |
+| Passos da recusa | `glosa.corrigiu`, `glosa.recorreu`, `glosa.perdeu`, `glosa.reabriu` | Leve | O passo de antes | A carta que já saiu | |
+| Dinheiro recuperado do convênio | `glosa.recuperou` | Forte | A entrada sai do caixa, e a recusa volta à fila | O lançamento, riscado | Mês fechado |
 | Chave Pix | `clinica.trocou_pix` | Forte | A chave de antes, ou nenhuma | O que já foi pago na chave de agora | |
 | Meta | `meta.definiu` | Leve | A meta de antes | | |
 

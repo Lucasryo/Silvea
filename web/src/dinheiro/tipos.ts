@@ -57,6 +57,9 @@ export interface Guia {
   vence_em: Dia | null;
   recurso_ate: Dia | null;
   motivo: string | null;
+  senha?: string | null;
+  /** O serviço que ela cobre: a sessão desce sozinha quando o atendimento acaba. */
+  procedimento_id?: Id | null;
   versao: number;
 }
 export interface Convenio { id: Id; nome: string; ativo: boolean; versao: number }
