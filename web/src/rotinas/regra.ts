@@ -108,8 +108,11 @@ export function maisUm(g: Pronta, l: Passo[]): Passo {
   const cheio = new Set(l.map(ordemDo));
   const acha = (c: Passo[]): Passo | undefined => c.find((p) => !cheio.has(ordemDo(p)) && (!ultimo || ordemDo(p) > ordemDo(ultimo))) ?? c.find((p) => !cheio.has(ordemDo(p)));
   const hora = ultimo?.hora ?? 600;
-  const candidatos = [...diasPara(g.lado).map((dias) => ({ ...novo, dias, hora })), ...g.escolhas.min.map((x) => ({ ...novo, min: x.min }))];
-  return acha(emOrdem(candidatos)) ?? { ...novo, dias: 1, hora: 660 };
+  const dias = diasPara(g.lado).map((d) => ({ ...novo, dias: d, hora }));
+  const min = g.escolhas.min.map((x) => ({ ...novo, min: x.min }));
+  // Quem fala em dias continua em dias. Antes da consulta, o que falta costuma ser a hora.
+  const [um, outro] = ultimo?.min === undefined && g.lado !== 'antes' ? [dias, min] : [min, dias];
+  return acha(emOrdem(um)) ?? acha(emOrdem(outro)) ?? { ...novo, dias: 1, hora: 660 };
 }
 /** Só o que o servidor aceita: o texto da casa não volta para ele. */
 export const limpa = (l: Passo[]): Passo[] => l.map(({ n, dias, hora, min, fazer, para, texto }) => ({ ...(n !== undefined && { n }), ...(min === undefined ? { dias: dias ?? 0, hora: hora ?? 600 } : { min }), fazer, ...(fazer === 'tarefa' && { para: para ?? 'recepcao' }), ...(texto && { texto }) }));
@@ -158,6 +161,7 @@ export function resumoDaProva(p: Prova, dono: string, donos: string): string {
 }
 export function dizExagero(e: Prova['exageros'][number]): string {
   const em = e.em_dias <= 1 ? 'no mesmo dia' : `em ${e.em_dias} dias`;
+  if (e.recebe >= e.seriam) return `${e.nome ?? 'Uma pessoa'} já recebeu muito de outro lado: seriam ${e.seriam} mensagens ${em}.`;
   const com = e.recebe ? `recebe ${e.recebe}` : 'não recebe nenhuma';
   return `${e.nome ?? 'Uma pessoa'} teria recebido ${e.seriam} mensagens ${em}. Com os freios, ${com}.`;
 }

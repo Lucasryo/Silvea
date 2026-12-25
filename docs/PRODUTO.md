@@ -97,6 +97,8 @@ O trabalho repetido anda sozinho, com freio. Fica em Regras, no menu da gerênci
 - **Freios.** Horário de silêncio, limite por pessoa na semana somando tudo, limite por dia, convite só com permissão e um botão que para tudo. Rotina que sai do normal para sozinha e diz por quê.
 - **O que a Silvea fez.** Em palavras, com o caso atrás de cada número. Só conta quem confirmou, remarcou ou pagou depois de a mensagem sair, e a tela diz que parte faria isso de qualquer jeito. O que não saiu se desfaz.
 
+- **Na hora de cada um (módulo `hora_do_lembrete`, desligado por padrão).** Quem respondeu em pelo menos três dias diferentes recebe na hora em que costuma responder. Muda a hora, nunca o dia, e respeita o silêncio. Só aprende com o WhatsApp oficial, porque é das respostas que sai a hora.
+
 Devolve horário que ficaria vazio e tira da recepção a lista diária de quem avisar. O que depende de contrato: sair sozinha pede a conta oficial de WhatsApp da clínica; sem ela, a mensagem fica pronta para um toque.
 
 ## Trazer a clínica para dentro

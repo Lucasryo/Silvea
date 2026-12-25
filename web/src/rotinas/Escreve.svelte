@@ -54,6 +54,7 @@
       <p class="surge">{#each pedacos(vale.texto, vale.r.trechos) as x, i (i)}{#if x.o_que}<mark>{x.t}</mark>{:else}{x.t}{/if}{/each}</p>
       {#if vale.r.frase}<small>{vale.r.frase}</small>{/if}
       {#each vale.r.faltou as t (t)}<small class="falta">{t}</small>{/each}
+      {#each vale.r.avisos as t (t)}<small>{t}</small>{/each}
       {#if vale.r.sobrou.length}<small>Não entendi: {vale.r.sobrou.join(', ')}.</small>{/if}
     {:else if !texto}
       <div class="linha quebra">{#each EXEMPLOS as x (x)}<button type="button" class="exemplo" onclick={() => (texto = x)}>{x}</button>{/each}</div>

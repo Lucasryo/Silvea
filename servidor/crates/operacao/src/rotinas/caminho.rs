@@ -162,6 +162,10 @@ pub fn planeja(
                 continue;
             }
             let quando = hora_do(p, a, f, off);
+            // O servidor ficou fora do ar e a consulta já passou: o que estava devendo não vai mais.
+            if t.sai_agora && a.prazo <= ate {
+                break;
+            }
             if a.parou_em.is_some_and(|t| t <= quando) {
                 // Só conta quem chegou a ter um passo pela frente.
                 pararam +=
@@ -382,6 +386,20 @@ mod testes {
             hora_do(&Passo::no_dia(0, 540, Fazer::Mensagem, None), &a, &F, OFF),
             datetime!(2026-12-21 9:00 -3)
         );
+    }
+
+    #[test]
+    fn o_que_devia_ter_ido_nao_vai_depois_da_consulta() {
+        let g = acha("r_confirma").unwrap();
+        let a = [alvo(1, "a", datetime!(2026-12-21 14:00 -3))];
+        let vai = |ate| {
+            let t = Trecho { de: ate - Duration::days(1), ate, off: OFF, sai_agora: true };
+            planeja(Rotina { g, passos: g.passos }, &a, &F, t, &Antes::default(), &HashSet::new())
+                .eventos
+                .len()
+        };
+        assert_eq!(vai(datetime!(2026-12-21 13:59 -3)), 3);
+        assert_eq!(vai(datetime!(2026-12-21 14:00 -3)), 0);
     }
 
     #[test]

@@ -9,7 +9,6 @@
   import { avisos } from '../nucleo/avisos.svelte';
   import { rota } from '../nucleo/rota.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
-  import Pop from '../pecas/Pop.svelte';
   import Escreve from './Escreve.svelte';
   import FeitosPop from './Feitos.svelte';
   import Oficina from './Oficina.svelte';
@@ -68,7 +67,7 @@
   async function pronta(r: Regra): Promise<void> {
     await onmudou();
     buscaFeitos();
-    if (pop?.q === 'oficina') pop = { q: 'oficina', quando: r.quando, id: r.id, de: pop.de };
+    if (pop?.q === 'oficina') pop = { ...pop, id: r.id };
   }
   const aberta = $derived(pop?.q === 'oficina' && pop.id ? (minhas.find((r) => r.id === (pop as { id?: string }).id) ?? null) : null);
 </script>
@@ -117,9 +116,7 @@
 
 {#if pop?.q === 'oficina'}
   {const x = $derived(pop)}
-  <Pop titulo={g(x.quando)?.nome ?? 'Rotina'} sub={g(x.quando)?.serve ?? ''} de={x.de} tipo="gaveta" largura={1080} onfecha={() => (pop = null)}>
-    {#snippet children()}{#key `${x.quando} ${aberta?.id} ${aberta?.versao}`}<Oficina quando={x.quando} {cat} rotina={aberta} lido={x.lido ?? null} onpronto={(r) => void pronta(r)} onvelha={() => void onmudou()} />{/key}{/snippet}
-  </Pop>
+  {#key x.quando}<Oficina quando={x.quando} {cat} rotina={aberta} lido={x.lido ?? null} de={x.de} onfecha={() => (pop = null)} onpronto={(r) => void pronta(r)} onvelha={() => void onmudou()} />{/key}
 {:else if pop?.q === 'feitos'}<FeitosPop de={pop.de} onfecha={() => (pop = null)} onmudou={buscaFeitos} />
 {:else if pop?.q === 'freio'}
   {const a = $derived(pop.a)}

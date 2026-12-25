@@ -66,7 +66,9 @@
   const coluna = $derived(new Map(regua.map((d, i) => [d, i])));
   let largo = $state(600);
   const ALTO = 208;
-  const x = (i: number): number => ((i + 0.5) / Math.max(1, regua.length)) * largo;
+  /** À esquerda ficam as horas, sem bolinha por cima. */
+  const MARGEM = 30;
+  const x = (i: number): number => MARGEM + ((i + 0.5) / Math.max(1, regua.length)) * (largo - MARGEM);
   const bolinhas = $derived((p?.pontos ?? []).flatMap((q) => {
     const i = coluna.get(q.dia);
     if (i === undefined) return [];
@@ -107,7 +109,7 @@
   });
   const doPonteiro = (e: PointerEvent & { currentTarget: HTMLElement }): Dia | undefined => {
     const c = e.currentTarget.getBoundingClientRect();
-    return regua[Math.max(0, Math.min(regua.length - 1, Math.floor(((e.clientX - c.left) / c.width) * regua.length)))];
+    return regua[Math.max(0, Math.min(regua.length - 1, Math.floor(((e.clientX - c.left - MARGEM) / (c.width - MARGEM)) * regua.length)))];
   };
   function tecla(e: KeyboardEvent): void {
     const i = dia ? coluna.get(dia)! : regua.length;
@@ -150,7 +152,7 @@
       <div class="dias" aria-hidden="true">{#each regua as d, i (d)}{#if (regua.length - 1 - i) % passoDias === 0}<small style:left="{x(i)}px">{i === regua.length - 1 ? 'hoje' : diaCurto(d)}</small>{/if}{/each}</div>
     </div>
     <div class="linha quebra legenda">
-      <span><i class="vai"></i>Mensagem</span>{#if p.tarefas}<span><i class="tarefa"></i>Tarefa da equipe</span>{/if}{#if p.segurou + p.esperou}<span><i class="segura"></i>O freio segurou</span>{/if}
+      {#if p.mensagens || !p.tarefas}<span><i class="vai"></i>Mensagem</span>{/if}{#if p.tarefas}<span><i class="tarefa"></i>Tarefa da equipe</span>{/if}{#if p.segurou + p.esperou}<span><i class="segura"></i>O freio segurou</span>{/if}
       <span class="cresce"></span>
       {#if !andando && p.pontos.length}<button class="bt solto" onclick={passa}>Ver passar de novo</button>{/if}
     </div>

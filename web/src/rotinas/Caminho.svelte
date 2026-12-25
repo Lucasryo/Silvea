@@ -60,7 +60,7 @@
     </li>
   {/each}
   {#if passos.length < 5}<li class="mais"><button class="bt solto" onclick={() => onmuda(emOrdem([...passos, maisUm(g, passos)]))}>Mais um passo</button></li>{/if}
-  <li class="fim"><p>Para na hora em que a pessoa {g.para_quando}.</p></li>
+  <li class="fim"><p>Para na hora em que {g.para_quando}.</p></li>
 </ol>
 
 {#if pop?.q === 'quando'}

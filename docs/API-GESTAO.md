@@ -135,6 +135,7 @@ A rotina é uma regra com `acao: "rotina"`, `passos` e `nivel`: um motor só. En
 - **Ligar conta 30 dias de prova** e guarda o normal da rotina. Passou de três vezes a média, de uma vez e meia o maior dia e de 12, ela para e fica com `parou: {em, ia, normal, porque}`. `segue: true` libera só o dia de hoje.
 - **Freios:** `horario_mensagens`, `mensagens_semana` (soma tudo o que a pessoa recebeu, de rotina ou de gente) e `mensagens_dia`. Aniversário e outro convite só com permissão de divulgação. `PUT /ajustes/rotinas` com `paradas` para todas, e o que estava aprovado e não saiu volta a esperar.
 - **Relógio:** um laço por servidor, a cada 30 segundos. A clínica é pega em `rotina_vez` com `skip locked`, cada caso tem linha única em `rotina_feitos`, e a mensagem nasce na mesma transação. Vale do que acontecer depois de ligar.
+- **Módulo `hora_do_lembrete`:** com três dias de resposta em 180 dias, a mensagem marcada por dia e hora sai na hora do meio entre as respostas da pessoa. A prova no passado usa a mesma conta.
 - `GET /regras` traz `rotinas: {prontas, voz, lacunas, paradas, whatsapp, freios}`, nulo com o módulo desligado. `GET /painel` traz `rotinas: {texto, esperam}` para quem configura.
 
 ## Documentos e paciente (`servidor/crates/documentos`)

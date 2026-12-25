@@ -156,7 +156,7 @@ impl Passado {
             }
         } else if self.plano.pararam > 0 {
             l.push(format!(
-                "{} antes da hora: o caminho para quando a pessoa {}.",
+                "{} antes da hora: o caminho para quando {}.",
                 plural(self.plano.pararam, "caso se resolveu", "casos se resolveram"),
                 g.para_quando
             ));

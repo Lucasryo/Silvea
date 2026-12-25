@@ -8,7 +8,8 @@
   import { alta, diaFalado, horaDe, partes } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
   import type { Id } from '../nucleo/tipos';
-  import type { Origem } from '../pecas/lugar';
+  import PopMensagens from '../interno/PopMensagens.svelte';
+  import { origemDe, type Origem } from '../pecas/lugar';
   import Osso from '../pecas/novas/Osso.svelte';
   import Pop from '../pecas/Pop.svelte';
   import type { CasoFeito, Feito, Feitos } from './regra';
@@ -19,6 +20,7 @@
   let v = $state.raw<Feitos | null>(null);
   let erro = $state('');
   let indo = $state(false);
+  let mandar = $state.raw<Origem | null>(null);
   let aberta = $state('');
   let filtro = $state<'tudo' | 'voltaram' | 'esperam' | 'freio'>('tudo');
   async function busca(): Promise<void> {
@@ -47,6 +49,7 @@
     try {
       const r = await pede<{ desfeitos: number; ja_tinham_ido: number }>('POST', '/regras/feitos/desfazer', { ids });
       avisos.mostra(`${plural(r.desfeitos, 'coisa desfeita', 'coisas desfeitas')}.${r.ja_tinham_ido ? ` ${plural(r.ja_tinham_ido, 'já tinha ido', 'já tinham ido')}.` : ''}`);
+      filtro = 'tudo';
       onmudou();
       await busca();
     } catch (e) {
@@ -78,6 +81,7 @@
                   {#if x.esperam}<button class="pilula" aria-pressed={filtro === 'esperam'} onclick={() => (filtro = 'esperam')}>{plural(x.esperam, 'espera o sim', 'esperam o sim')}</button>{/if}
                   {#if x.segurou + x.retirou + x.desfeitos}<button class="pilula" aria-pressed={filtro === 'freio'} onclick={() => (filtro = 'freio')}>{plural(x.segurou + x.retirou + x.desfeitos, 'não foi', 'não foram')}</button>{/if}
                 </div>
+                {#if x.esperam && sessao.pode('GerenciarCampanhas')}<button class="bt tinta" onclick={(e) => (mandar = origemDe(e))}>Ler e mandar</button>{/if}
                 <ol>
                   {#each casos as c (c.id)}
                     <li>
@@ -98,6 +102,7 @@
         <p class="miudo">Só conta quem fez algo depois de a mensagem sair de verdade. Parte dessas pessoas talvez fizesse sozinha.{v.cortada ? ' A lista mostra os mais recentes; os números contam todos.' : ''}</p>
       {/if}
     </div>
+    {#if mandar}<PopMensagens de={mandar} onfecha={() => { mandar = null; onmudou(); void busca(); }} />{/if}
   {/snippet}
 </Pop>
 

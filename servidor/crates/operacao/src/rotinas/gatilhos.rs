@@ -221,7 +221,7 @@ pub const GATILHOS: &[Gatilho] = &[
     Gatilho {
         id: "r_confirma", nome: "Confirmação em dois toques",
         serve: "Pergunta na véspera, pergunta de novo e, sem resposta, pede para alguém ligar.",
-        quando: "o {um} não confirmou a {ato}", para_quando: "confirma, desmarca, muda de horário ou responde",
+        quando: "o {um} não confirmou a {ato}", para_quando: "a pessoa confirma, desmarca, muda de horário ou responde",
         lado: Lado::Antes, teto: Sozinha, porque_teto: None, convite: false, de_casa: false, assunto: "confirmacao",
         modulo: None, validade_min: 1440, voltou: Some(("confirmou", "confirmaram")),
         passos: &[Passo::no_dia(-1, 960, M, None), Passo::em(-180, M, None), Passo::em(-90, T, Some(Para::Recepcao))],
@@ -234,7 +234,7 @@ pub const GATILHOS: &[Gatilho] = &[
     Gatilho {
         id: "r_falta", nome: "Recuperar quem faltou",
         serve: "Chama quem faltou para remarcar, em até três dias, sem cobrança no tom.",
-        quando: "o {um} faltou e não remarcou", para_quando: "remarca ou responde",
+        quando: "o {um} faltou e não remarcou", para_quando: "a pessoa remarca ou responde",
         lado: Lado::Depois, teto: Sozinha, porque_teto: None, convite: false, de_casa: false, assunto: "retorno",
         modulo: None, validade_min: 2880, voltou: Some(("remarcou", "remarcaram")),
         passos: &[Passo::no_dia(1, 600, M, None), Passo::no_dia(3, 600, M, None)],
@@ -257,7 +257,7 @@ pub const GATILHOS: &[Gatilho] = &[
     Gatilho {
         id: "r_retorno", nome: "Retorno que venceu",
         serve: "Quem atendeu pediu para voltar, o prazo chegou e ninguém marcou.",
-        quando: "o prazo de voltar chega e o {um} não marcou", para_quando: "marca ou responde",
+        quando: "o prazo de voltar chega e o {um} não marcou", para_quando: "a pessoa marca ou responde",
         lado: Lado::Dois, teto: Sozinha, porque_teto: None, convite: false, de_casa: false, assunto: "retorno",
         modulo: Some("retorno_no_prazo"), validade_min: 2880, voltou: Some(("marcou", "marcaram")),
         passos: &[Passo::no_dia(0, 600, M, None), Passo::no_dia(10, 600, M, None)],
@@ -283,7 +283,7 @@ pub const GATILHOS: &[Gatilho] = &[
     Gatilho {
         id: "r_conta", nome: "Conta em aberto, com jeito",
         serve: "A conta venceu: um lembrete gentil, sem valor escrito e sem ameaça.",
-        quando: "uma conta do {um} vence e continua aberta", para_quando: "paga ou responde",
+        quando: "uma conta do {um} vence e continua aberta", para_quando: "a pessoa paga ou responde",
         lado: Lado::Depois, teto: Prepara, porque_teto: DINHEIRO, convite: false, de_casa: false, assunto: "aviso",
         modulo: None, validade_min: 2880, voltou: Some(("pagou", "pagaram")),
         passos: &[Passo::no_dia(3, 600, M, None), Passo::no_dia(12, 600, T, Some(Para::Financeiro))],
@@ -301,9 +301,9 @@ pub const GATILHOS: &[Gatilho] = &[
         tarefa: "Dar os parabéns a {paciente}: hoje é aniversário.",
     },
     Gatilho {
-        id: "r_preparo", nome: "Preparo antes do exame",
+        id: "r_preparo", nome: "Preparo antes de vir",
         serve: "Manda antes o preparo que você escreveu no tipo de atendimento.",
-        quando: "o {um} tem horário que pede preparo", para_quando: "desmarca ou muda de horário",
+        quando: "o {um} tem horário que pede preparo", para_quando: "a pessoa desmarca ou muda de horário",
         lado: Lado::Antes, teto: Prepara, porque_teto: SAUDE, convite: false, de_casa: false, assunto: "aviso",
         modulo: None, validade_min: 1440, voltou: None,
         passos: &[Passo::no_dia(-2, 600, M, None)],

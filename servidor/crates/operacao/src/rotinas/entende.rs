@@ -133,7 +133,7 @@ const SOLTAS: &str = " a o as os e de da do das dos em no na nos nas para pra po
  atendimento atendimentos clinica gente dele dela deles seja for foi ficar fica esta estao estiver tiver tem ter dia dias hora horas minuto \
  minutos semana semanas mes meses depois antes apos avise avisa avisar mande manda mandar envie enviar mensagem mensagens recado \
  lembre lembrar pergunte perguntar whatsapp caso apenas alguem ou qual pelo pela sobre entre atende atendem passar passou tentar tente \
- novamente volta novo outra outro liga ligar remarcar remarque chame chamar ofereca oferecer oferta ofereco parabenize deseje exame exames item itens nosso nossa dr dra doutor doutora ";
+ fez faz feito novamente volta novo outra outro liga ligar remarcar remarque chame chamar ofereca oferecer oferta ofereco parabenize deseje exame exames item itens nosso nossa dr dra doutor doutora ";
 
 fn marca(l: &mut [Palavra], r: Range<usize>, o_que: &'static str, sai: &mut Vec<Trecho>) {
     sai.push(Trecho { de: l[r.start].de, ate: l[r.end - 1].ate, o_que });
@@ -505,7 +505,7 @@ pub async fn entende(State(app): State<App>, Quem(s): Quem, Corpo(f): Corpo<Fras
         return Ok(Json(json!({
             "entendi": true, "tipo": "regra", "quando": id, "limite": limite, "acao": acao,
             "profissional_id": profissional.map(|p| p.0), "frase": frases::frase(&r, profissional.map(|p| p.1.as_str())),
-            "trechos": lido.trechos, "faltou": [], "sobrou": [], "avisos": [],
+            "trechos": lido.trechos, "faltou": [], "sobrou": [], "avisos": ["Quem é avisado, e em que caso não vale, você escolhe ao desenhar."],
         })));
     }
     let g = lido.gatilho.and_then(acha);

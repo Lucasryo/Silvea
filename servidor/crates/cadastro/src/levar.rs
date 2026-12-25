@@ -234,6 +234,7 @@ pub const FICA: &[(&str, &str)] = &[
     ("recados", "conversa interna da equipe"),
     ("recursos_clinica", "o contrato da clínica com a Silvea"),
     ("recursos_pedidos", "o contrato da clínica com a Silvea"),
+    ("rotina_vez", "o relógio das rotinas: só a hora da próxima vez"),
     ("senhas_do_dia", "contador da senha de chegada"),
     ("senhas_provisorias", "segurança do acesso"),
     ("sessoes", "segurança do acesso"),
