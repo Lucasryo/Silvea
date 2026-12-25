@@ -43,12 +43,12 @@ pub async fn ve(
          s as (select c.inicio as quando, a.id as atendimento_id, coalesce(a.profissional_id, c.profissional_id) as com, \
                    case when a.id is not null or c.situacao in ('chegou', 'atendimento', 'finalizado') then 'veio' \
                         when c.situacao = 'faltou' then 'faltou' else 'desmarcou' end as como \
-               from r, compromissos c left join atendimentos a on a.clinica_id = c.clinica_id and a.compromisso_id = c.id \
+               from r, compromissos c left join atendimentos a on a.clinica_id = c.clinica_id and a.compromisso_id = c.id and a.enganado_em is null \
                where c.paciente_id = $1 and c.inicio >= r.desde and c.inicio <= now() \
                  and (a.id is not null or c.situacao not in ('marcado', 'confirmado')) \
                union all \
                select a.comecou_em, a.id, a.profissional_id, 'veio' from r, atendimentos a \
-               where a.paciente_id = $1 and a.compromisso_id is null and a.comecou_em >= r.desde), \
+               where a.paciente_id = $1 and a.compromisso_id is null and a.enganado_em is null and a.comecou_em >= r.desde), \
          e as (select v.ficha, v.id, v.quando, v.contas from r, avaliacoes v \
                where $4 and v.paciente_id = $1 and v.ficha = any($6) and v.quando >= r.desde and v.contas ? 'soma'), \
          m as (select m.dia, round(avg(m.nota), 1)::float8 as media, count(*) as vezes \

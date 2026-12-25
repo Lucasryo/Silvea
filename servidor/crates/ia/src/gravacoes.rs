@@ -147,6 +147,8 @@ pub async fn pedaco(
         return Err(Erro::invalido("som_invalido", "O som não chegou no formato certo."));
     }
     let mut tx = app.tx(&s).await?;
+    // Segura a conversa: quem apaga espera este pedaço, e o pedaço que chega depois já a encontra apagada.
+    sqlx::query("select from gravacoes where id = $1 for share").bind(id).execute(&mut *tx).await?;
     let (_, aberto) = minha(&mut tx, &s, id).await?;
     if !aberto {
         return Err(Erro::conflito("encerrado", "Este atendimento já foi encerrado."));
@@ -269,13 +271,14 @@ pub async fn apaga(
 ) -> Resposta<StatusCode> {
     let mut tx = app.tx(&s).await?;
     let (atendimento, _) = minha(&mut tx, &s, id).await?;
-    sqlx::query("delete from gravacao_pedacos where gravacao_id = $1").bind(id).execute(&mut *tx).await?;
+    // Marca antes de tirar: a marca espera o pedaço que está no meio, e aí o que ele deixou também sai.
     sqlx::query(
         "update gravacoes set apagada_em = now(), parou_em = coalesce(parou_em, now()) where id = $1",
     )
     .bind(id)
     .execute(&mut *tx)
     .await?;
+    sqlx::query("delete from gravacao_pedacos where gravacao_id = $1").bind(id).execute(&mut *tx).await?;
     auditoria::registra(&mut tx, &s, "apagou_conversa", "atendimento", Some(atendimento), None).await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)

@@ -252,3 +252,33 @@ async fn historia_do_paciente_segue_o_cargo(dono: PgPool) {
     let r = p.b.pede(0, Cargo::Gerencia, "GET", &format!("{rota}?cursor=torto"), None).await;
     assert_eq!(codigo(&r), "pedido_invalido");
 }
+
+/// Quem lê prontuário vê a evolução no lugar do horário. Se ela foi marcada como engano, sai da linha, e o horário
+/// volta a aparecer: a pessoa esteve lá.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn horario_volta_a_historia_quando_a_evolucao_foi_engano(dono: PgPool) {
+    let p = palco(dono).await;
+    let c = p.marcado("2036-12-22T13:00:00Z").await;
+    let paciente = c["paciente"]["id"].as_str().unwrap();
+    let rota = format!("/pacientes/{paciente}/movimentos");
+    for (engano, quantos) in [(true, 1), (false, 0)] {
+        sqlx::query(
+            "insert into atendimentos (clinica_id, id, paciente_id, profissional_id, compromisso_id, situacao, texto, \
+                 encerrado_em, encerrado_por, resumo_hash, enganado_em, enganado_por, enganado_motivo) \
+             values ($1, $2, $3::text::uuid, $4, $5::text::uuid, 'encerrado', 'Texto', now(), $2, '\\x00', \
+                 case when $6 then now() end, case when $6 then $2 end, case when $6 then 'Era de outra pessoa' end)",
+        )
+        .bind(p.b.casas[0].id)
+        .bind(novo_id())
+        .bind(paciente)
+        .bind(p.b.casas[0].profissional)
+        .bind(c["id"].as_str())
+        .bind(engano)
+        .execute(&p.b.dono)
+        .await
+        .unwrap();
+        let (_, l) = p.b.pede(0, Cargo::Profissional, "GET", &rota, None).await;
+        let horarios = l["itens"].as_array().unwrap().iter().filter(|i| i["tipo"] == "horario").count();
+        assert_eq!(horarios, quantos, "engano: {engano}: {l}");
+    }
+}

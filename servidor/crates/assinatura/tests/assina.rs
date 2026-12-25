@@ -61,8 +61,16 @@ fn recusa_o_que_nao_serve_e_diz_por_que() {
     assert!(matches!(tenta(&c.pessoa_antigo, "errada"), Erro::Pfx(pfx::Erro::Senha)));
     assert!(matches!(tenta(b"%PDF-1.7", SENHA), Erro::Pfx(pfx::Erro::Formato)));
     assert!(matches!(tenta(&c.vencido, SENHA), Erro::Vencido(_)));
+    let antes = certificado::abre_pfx(&c.pessoa, SENHA, agora() - time::Duration::days(3650)).err().unwrap();
+    assert!(matches!(antes, Erro::Cedo(_)), "ainda não começou a valer");
     assert!(matches!(tenta(&c.de_fora, SENHA), Erro::ForaDaCadeia));
     assert!(matches!(tenta(&c.curva, SENHA), Erro::Chave));
+    for (n, p) in c.nao_assinam.iter().enumerate() {
+        assert!(matches!(tenta(p, SENHA), Erro::NaoAssina), "{n}");
+    }
+    for (n, p) in c.mal_emitidos.iter().enumerate() {
+        assert!(matches!(tenta(p, SENHA), Erro::ForaDaCadeia), "{n}");
+    }
     // Arquivo cortado ou mexido em qualquer lugar: erro, nunca queda.
     for n in (0..c.pessoa.len()).step_by(37) {
         assert!(certificado::abre_pfx(&c.pessoa[..n], SENHA, agora()).is_err());
@@ -222,6 +230,11 @@ fn um_byte_diferente_e_a_assinatura_cai() {
             assert!(!t.contains("Signature is Valid."), "{t}");
         }
     }
+    // Mexer na própria assinatura também derruba: ela é o fim da mensagem, antes dos zeros que sobram.
+    let fim = vao.start + sai[vao].iter().rposition(|b| *b != b'0').unwrap() - 40;
+    let mut m = sai.clone();
+    m[fim] = if m[fim] == b'0' { b'1' } else { b'0' };
+    assert!(pdf::confere(&sai).is_some() && pdf::confere(&m).is_none(), "a conta não fecha e passou");
     // Texto posto no fim não está coberto: também não vale.
     let mut mais = sai;
     mais.extend_from_slice(b"\n% mais uma linha");

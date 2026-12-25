@@ -491,18 +491,6 @@ pub async fn emite(
         ),
         None => None,
     };
-    let linha: Option<(i16, i32, i64, i32)> = sqlx::query_as(
-        "update notas set situacao = 'na_fila', tentar_em = now(), enviando_em = null, recusa_codigo = null, recusa_texto = null, versao = versao + 1 \
-         where id = $1 and versao = $2 and situacao in ('rascunho','recusada') returning ambiente, serie, numero, versao",
-    )
-    .bind(id)
-    .bind(e.versao)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(traduz)?;
-    let Some((ambiente, serie, numero, versao)) = linha else {
-        return Err(por_que(&mut tx, id, e.versao).await);
-    };
     let voltou: bool = sqlx::query_scalar(
         "select count(*) > 0 and bool_and(l.valor <= (select coalesce(sum(d.valor), 0) from lancamentos d \
              where d.estorno_de = l.id and d.situacao = 'confirmado')) \
@@ -519,6 +507,18 @@ pub async fn emite(
             "Este dinheiro já foi devolvido inteiro. Descarte a nota.",
         ));
     }
+    let linha: Option<(i16, i32, i64, i32)> = sqlx::query_as(
+        "update notas set situacao = 'na_fila', tentar_em = now(), enviando_em = null, recusa_codigo = null, recusa_texto = null, versao = versao + 1 \
+         where id = $1 and versao = $2 and situacao in ('rascunho','recusada') returning ambiente, serie, numero, versao",
+    )
+    .bind(id)
+    .bind(e.versao)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(traduz)?;
+    let Some((ambiente, serie, numero, versao)) = linha else {
+        return Err(por_que(&mut tx, id, e.versao).await);
+    };
     if antes.competencia.0 > casa.hoje() {
         return Err(Erro::invalido("dia_invalido", "O dia do serviço não pode ser depois de hoje."));
     }
