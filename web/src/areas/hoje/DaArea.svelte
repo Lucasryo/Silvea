@@ -46,7 +46,8 @@
   const vePlanos = $derived(area === 'nutricao' && sessao.tem('nutricao') && sessao.pode('VerProntuario'));
   const veBox = $derived(area === 'veterinaria' && sessao.tem('internacao') && sessao.pode('VerProntuario'));
   const veDoses = $derived(area === 'veterinaria' && sessao.tem('vacinas') && sessao.pode('VerFichaPaciente'));
-  const veFins = $derived(POR_SESSAO.includes(area) && sessao.tem('sessoes_fisio') && sessao.pode('VerFichaPaciente'));
+  /** A lista é da clínica inteira: com fisioterapia, fono e terapia ocupacional juntas, só a primeira mostra. */
+  const veFins = $derived(area === sessao.areas.find((a) => POR_SESSAO.includes(a)) && sessao.tem('sessoes_fisio') && sessao.pode('VerFichaPaciente'));
   /** Quem atende vê os seus. A recepção e a gerência veem os da clínica. */
   const meu = $derived(sessao.pode('EditarProntuario') ? (sessao.eu?.usuario.profissional_id ?? null) : null);
   const minha = (x: Acabando): boolean => !meu || !x.profissional || x.profissional.id === meu;

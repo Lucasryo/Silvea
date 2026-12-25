@@ -277,7 +277,7 @@ impl Mesa {
 }
 
 const NA_GESTACAO: &str = "A ficha tem uma gestação andando, e esta fórmula não foi feita para ela. \
-    Se já terminou, escreva o dia na ficha Gestação.";
+    Se já terminou, escreva o dia na conta Idade gestacional.";
 
 const OMS_IMC: Fonte = Fonte {
     texto: "Organização Mundial da Saúde, Obesity and overweight",
