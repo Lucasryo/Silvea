@@ -18,7 +18,8 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::comum::{
-    Pagina, Versao, anota, cursor, dia, em_pagina, hoje, le_cursor, leu, nome, texto, veio_dia, velha,
+    Pagina, Versao, anota, area_de, cursor, dia, em_pagina, hoje, le_cursor, leu, nome, outra_area,
+    so_a_dela, texto, veio_dia, velha,
 };
 
 pub const MODULO: &str = "para_casa";
@@ -58,16 +59,19 @@ pub async fn lista(
     let ate = le_cursor(p.cursor.as_deref())?;
     let mut tx = app.tx(&s).await?;
     leu(&mut tx, &s, paciente).await?;
+    let area = so_a_dela(&mut tx, &s).await?;
     let itens: Vec<(Value, OffsetDateTime, Uuid)> = sqlx::query_as(concat!(
         "select ",
         programa!(),
         ", p.criado_em, p.id from casa_programas p cross join lateral casa_resumo(p, $4) r \
-         where p.paciente_id = $1 and (p.criado_em, p.id) < ($2, $3) order by p.criado_em desc, p.id desc limit 31"
+         where p.paciente_id = $1 and (p.criado_em, p.id) < ($2, $3) and ($5::text is null or p.area is null or p.area = $5) \
+         order by p.criado_em desc, p.id desc limit 31"
     ))
     .bind(paciente)
     .bind(ate.0)
     .bind(ate.1)
     .bind(&s.clinica.fuso)
+    .bind(area)
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -203,9 +207,10 @@ pub async fn cria(
     let de = e.de.unwrap_or(hoje);
     datas(de, e.ate, hoje)?;
     let itens = confere(e.itens, &[], hoje)?;
+    let area = area_de(&mut tx, s.profissional).await?;
     let entrou = sqlx::query(
-        "insert into casa_programas (clinica_id, id, paciente_id, nome, de, ate, itens, recado, andando_desde, criado_por) \
-         select $1, $2, p.id, $4, $5, $6, $7, $8, $5, $9 from pacientes p where p.id = $3 on conflict (clinica_id, id) do nothing",
+        "insert into casa_programas (clinica_id, id, paciente_id, nome, de, ate, itens, recado, andando_desde, criado_por, area) \
+         select $1, $2, p.id, $4, $5, $6, $7, $8, $5, $9, $10 from pacientes p where p.id = $3 on conflict (clinica_id, id) do nothing",
     )
     .bind(s.clinica.id)
     .bind(id)
@@ -216,6 +221,7 @@ pub async fn cria(
     .bind(Jsonb(&itens))
     .bind(&recado)
     .bind(s.usuario)
+    .bind(area)
     .execute(&mut *tx)
     .await?
     .rows_affected();
@@ -245,9 +251,11 @@ struct Preso {
 
 /// O programa preso até o fim: a marca do celular e quem edita entram em fila.
 async fn prende(tx: &mut Tx, s: &Sessao, id: Uuid, versao: i32) -> Resposta<Preso> {
+    let area = so_a_dela(tx, s).await?;
     let (p, atual): (Uuid, i32) =
-        sqlx::query_as("select id, versao from casa_programas where id = $1 for no key update")
+        sqlx::query_as("select id, versao from casa_programas where id = $1 and ($2::text is null or area is null or area = $2) for no key update")
             .bind(id)
+            .bind(area)
             .fetch_optional(&mut **tx)
             .await?
             .ok_or(Erro::NaoEncontrado)?;
@@ -393,8 +401,12 @@ pub async fn registros(
     app.exige_modulo(&s, MODULO).await?;
     let ate = le_cursor(q.cursor.as_deref())?;
     let mut tx = app.tx(&s).await?;
-    let paciente: Option<Uuid> = sqlx::query_scalar("select paciente_id from casa_programas where id = $1")
+    let area = so_a_dela(&mut tx, &s).await?;
+    let paciente: Option<Uuid> = sqlx::query_scalar(
+        "select paciente_id from casa_programas where id = $1 and ($2::text is null or area is null or area = $2)",
+    )
         .bind(id)
+        .bind(area)
         .fetch_optional(&mut *tx)
         .await?;
     leu(&mut tx, &s, paciente.ok_or(Erro::NaoEncontrado)?).await?;
@@ -445,8 +457,9 @@ pub async fn modelos(
 ) -> Resposta<Json<Value>> {
     s.exige(Permissao::EditarProntuario)?;
     app.exige_modulo(&s, MODULO).await?;
-    let area = area_certa(q.area)?;
+    let pedida = area_certa(q.area)?;
     let mut tx = app.tx(&s).await?;
+    let area = so_a_dela(&mut tx, &s).await?.map(str::to_owned).or(pedida);
     let itens: Vec<Value> = sqlx::query_scalar(concat!(
         "select ",
         modelo!(),
@@ -487,10 +500,15 @@ pub async fn guarda_modelo(
     s.exige(Permissao::EditarProntuario)?;
     app.exige_modulo(&s, MODULO).await?;
     let (nome, recado) = (nome(&e.nome, 120, "O nome do modelo")?, texto(e.recado, 1000, "O recado")?);
-    let area = area_certa(e.area)?;
+    let dita = area_certa(e.area)?;
     let itens = sem_desde(&confere(e.itens, &[], Date::MIN)?);
     let id = e.id.unwrap_or_else(novo_id);
     let mut tx = app.tx(&s).await?;
+    let area = match so_a_dela(&mut tx, &s).await? {
+        Some(a) if dita.as_deref().is_some_and(|d| d != a) => return Err(outra_area()),
+        Some(a) => Some(a.to_owned()),
+        None => dita,
+    };
     let entrou: bool = sqlx::query_scalar(
         "with n as (insert into casa_modelos (clinica_id, id, area, nome, itens, recado, criado_por) \
              select $1, $2, $3, $4, $5, $6, $7 where (select count(*) from casa_modelos) < $8 \

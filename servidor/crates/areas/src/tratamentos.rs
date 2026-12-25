@@ -13,7 +13,10 @@ use serde_json::{Value, json};
 use time::{Date, Duration, OffsetDateTime, serde::rfc3339};
 use uuid::Uuid;
 
-use crate::comum::{Pagina, anota, cursor, dia, em_pagina, ja_foi, le_cursor, leu, nome, texto, veio, velha};
+use crate::comum::{
+    Pagina, anota, area_de, cursor, dia, em_pagina, ja_foi, le_cursor, leu, nome, outra_area, so_a_dela,
+    texto, veio, velha,
+};
 
 pub const MODULO: &str = "sessoes_fisio";
 
@@ -58,16 +61,19 @@ pub async fn lista(
     let ate = le_cursor(p.cursor.as_deref())?;
     let mut tx = app.tx(&s).await?;
     leu(&mut tx, &s, paciente).await?;
+    let area = so_a_dela(&mut tx, &s).await?;
     let itens: Vec<(Value, OffsetDateTime, Uuid)> = sqlx::query_as(concat!(
         "select ",
         tratamento!(),
         ", t.criado_em, t.id from tratamentos t",
         conta!(),
-        "where t.paciente_id = $1 and (t.criado_em, t.id) < ($2, $3) order by t.criado_em desc, t.id desc limit 31"
+        "where t.paciente_id = $1 and (t.criado_em, t.id) < ($2, $3) and ($4::text is null or t.area is null or t.area = $4) \
+         order by t.criado_em desc, t.id desc limit 31"
     ))
     .bind(paciente)
     .bind(ate.0)
     .bind(ate.1)
+    .bind(area)
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -102,6 +108,24 @@ fn area_certa(a: Option<String>) -> Resposta<Option<String>> {
     }
 }
 
+/// De que área nasce: a de quem atende, ou a que quem não atende disse.
+async fn carimba(
+    tx: &mut Tx,
+    s: &nucleo::Sessao,
+    dita: Option<String>,
+    profissional: Option<Uuid>,
+) -> Resposta<String> {
+    let area = match so_a_dela(tx, s).await? {
+        Some(a) if dita.as_deref().is_some_and(|d| d != a) => return Err(outra_area()),
+        Some(a) => a.to_owned(),
+        None => match dita {
+            Some(d) => d,
+            None => area_de(tx, profissional).await?.to_owned(),
+        },
+    };
+    Ok(area)
+}
+
 fn sem_profissional(e: sqlx::Error) -> Erro {
     let e = Erro::from(e);
     if e.regra() == Some("tratamentos_clinica_id_profissional_id_fkey") {
@@ -122,6 +146,8 @@ pub async fn cria(
     let (area, objetivo) = (area_certa(e.area)?, texto(e.objetivo, 2000, "O objetivo")?);
     let id = e.id.unwrap_or_else(novo_id);
     let mut tx = app.tx(&s).await?;
+    let quem = e.profissional_id.or(s.profissional);
+    let area = carimba(&mut tx, &s, area, quem).await?;
     let entrou = sqlx::query(
         "insert into tratamentos (clinica_id, id, paciente_id, nome, area, total, objetivo, profissional_id, criado_por) \
          select $1, $2, p.id, $4, $5, $6, $7, $8, $9 from pacientes p where p.id = $3 on conflict (clinica_id, id) do nothing",
@@ -133,7 +159,7 @@ pub async fn cria(
     .bind(&area)
     .bind(total)
     .bind(&objetivo)
-    .bind(e.profissional_id.or(s.profissional))
+    .bind(quem)
     .bind(s.usuario)
     .execute(&mut *tx)
     .await
@@ -198,9 +224,13 @@ struct Preso {
     feitas: i64,
 }
 
-async fn prende(tx: &mut Tx, id: Uuid) -> Resposta<Preso> {
-    let achou: Option<Uuid> = sqlx::query_scalar("select id from tratamentos where id = $1 for update")
+async fn prende(tx: &mut Tx, s: &nucleo::Sessao, id: Uuid) -> Resposta<Preso> {
+    let area = so_a_dela(tx, s).await?;
+    let achou: Option<Uuid> = sqlx::query_scalar(
+        "select id from tratamentos where id = $1 and ($2::text is null or area is null or area = $2) for update",
+    )
         .bind(id)
+        .bind(area)
         .fetch_optional(&mut **tx)
         .await?;
     let id = achou.ok_or(Erro::NaoEncontrado)?;
@@ -224,7 +254,7 @@ pub async fn muda(
     s.exige(Permissao::EditarProntuario)?;
     app.exige_modulo(&s, MODULO).await?;
     let mut tx = app.tx(&s).await?;
-    let t = prende(&mut tx, id).await?;
+    let t = prende(&mut tx, &s, id).await?;
     velha((t.versao == e.versao).then_some(()))?;
     let total = e.total.map_or(Ok(t.total), total_certo)?;
     if i64::from(total) < t.feitas {
@@ -233,6 +263,16 @@ pub async fn muda(
             format!("Já foram {} sessões. O total não pode ser menor.", t.feitas),
         ));
     }
+    let area = match e.area.map(area_certa).transpose()? {
+        Some(nova)
+            if nova != t.area
+                && so_a_dela(&mut tx, &s).await?.is_some_and(|a| nova.as_deref() != Some(a)) =>
+        {
+            return Err(outra_area());
+        }
+        Some(nova) => nova,
+        None => t.area,
+    };
     sqlx::query(
         "update tratamentos set nome = $2, total = $3, area = $4, objetivo = $5, profissional_id = $6, situacao = $7, versao = versao + 1 \
          where id = $1",
@@ -240,7 +280,7 @@ pub async fn muda(
     .bind(id)
     .bind(e.nome.map_or(Ok(t.nome), |n| nome(&n, 120, "O nome do tratamento"))?)
     .bind(total)
-    .bind(e.area.map_or(Ok(t.area), area_certa)?)
+    .bind(area)
     .bind(e.objetivo.map_or(Ok(t.objetivo), |o| texto(o, 2000, "O objetivo"))?)
     .bind(e.profissional_id.unwrap_or(t.profissional_id))
     .bind(e.situacao.map_or(t.situacao, |x| x.t().to_owned()))
@@ -293,7 +333,7 @@ pub async fn conta(
     let quando = ja_foi(e.quando.unwrap_or_else(OffsetDateTime::now_utc))?;
     let sessao = e.id.unwrap_or_else(novo_id);
     let mut tx = app.tx(&s).await?;
-    let t = prende(&mut tx, id).await?;
+    let t = prende(&mut tx, &s, id).await?;
     if e.id.is_some() {
         let ja: bool = sqlx::query_scalar(
             "select exists (select from tratamento_sessoes where id = $1 and tratamento_id = $2)",
@@ -373,7 +413,7 @@ pub async fn tira(
     s.exige(Permissao::EditarProntuario)?;
     app.exige_modulo(&s, MODULO).await?;
     let mut tx = app.tx(&s).await?;
-    let t = prende(&mut tx, id).await?;
+    let t = prende(&mut tx, &s, id).await?;
     let saiu = sqlx::query("delete from tratamento_sessoes where id = $1 and tratamento_id = $2")
         .bind(sessao)
         .bind(id)
@@ -402,6 +442,7 @@ pub async fn acabando(
         None => (OffsetDateTime::UNIX_EPOCH, Uuid::nil()),
     };
     let mut tx = app.tx(&s).await?;
+    let area = so_a_dela(&mut tx, &s).await?;
     let itens: Vec<(Value, OffsetDateTime, Uuid)> = sqlx::query_as(
         "select jsonb_build_object('id', t.id, 'paciente', jsonb_build_object('id', p.id, 'nome', coalesce(p.nome_social, p.nome)), \
                  'telefone', p.telefone, 'nome', t.nome, 'profissional', (select jsonb_build_object('id', f.id, 'nome', f.nome) \
@@ -411,12 +452,14 @@ pub async fn acabando(
          cross join lateral (select count(*) as feitas from tratamento_sessoes s \
              where s.clinica_id = t.clinica_id and s.tratamento_id = t.id and s.como = 'feita') x \
          where t.situacao = 'andando' and x.feitas > 0 and t.total - x.feitas <= 2 and (t.criado_em, t.id) > ($1, $2) and p.junto_de is null \
+             and ($3::text is null or t.area is null or t.area = $3) \
              and not exists (select from pacientes_ficha f where f.clinica_id = p.clinica_id and f.paciente_id = p.id \
                  and (f.falecido_em is not null or not f.ativo)) \
          order by t.criado_em, t.id limit 31",
     )
     .bind(depois.0)
     .bind(depois.1)
+    .bind(area)
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -455,6 +498,7 @@ pub async fn da_clinica(
         None => (-1, OffsetDateTime::UNIX_EPOCH, Uuid::nil()),
     };
     let mut tx = app.tx(&s).await?;
+    let area = so_a_dela(&mut tx, &s).await?;
     let itens: Vec<(Value, i64, OffsetDateTime, Uuid)> = sqlx::query_as(
         "select jsonb_build_object('id', t.id, 'paciente', jsonb_build_object('id', p.id, 'nome', coalesce(p.nome_social, p.nome)), \
                  'telefone', p.telefone, 'nome', t.nome, 'area', t.area, 'profissional', (select jsonb_build_object('id', f.id, 'nome', f.nome) \
@@ -467,7 +511,7 @@ pub async fn da_clinica(
          cross join lateral (select count(*) filter (where s.como = 'feita') as feitas, count(*) filter (where s.como = 'faltou') as faltas, \
                  max(s.quando) filter (where s.como = 'feita') as ultima from tratamento_sessoes s \
              where s.clinica_id = t.clinica_id and s.tratamento_id = t.id) x \
-         where t.situacao = $1 and (not $3 or t.profissional_id = $2) and p.junto_de is null \
+         where t.situacao = $1 and (not $3 or t.profissional_id = $2) and p.junto_de is null and ($7::text is null or t.area is null or t.area = $7) \
              and (t.total - x.feitas, t.criado_em, t.id) > ($4, $5, $6) \
              and ($1 <> 'andando' or not exists (select from pacientes_ficha f where f.clinica_id = p.clinica_id and f.paciente_id = p.id \
                  and (f.falecido_em is not null or not f.ativo))) \
@@ -479,6 +523,7 @@ pub async fn da_clinica(
     .bind(depois.0)
     .bind(depois.1)
     .bind(depois.2)
+    .bind(area)
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;

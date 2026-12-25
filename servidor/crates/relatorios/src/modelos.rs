@@ -380,7 +380,7 @@ pub const MODELOS: &[Modelo] = &[
             c("Glosado", Dinheiro, Soma),
         ],
         sql: consulta!(
-            "select f.nome as a, q.nome as b, count(*) as c, sum(d.valor)::bigint as d, \
+            "select f.nome as a, q.nome as b, count(distinct coalesce(d.parte_de, d.id)) as c, sum(d.valor)::bigint as d, \
                coalesce(sum(d.valor) filter (where d.situacao = 'recebido'), 0)::bigint as e, \
                coalesce(sum(d.valor) filter (where d.situacao = 'aguarda'), 0)::bigint as f, \
                coalesce(sum(d.valor) filter (where d.situacao = 'glosa'), 0)::bigint as g \
@@ -430,7 +430,7 @@ pub const MODELOS: &[Modelo] = &[
             sem_dado!("x.sobra / x.n * 60 / nullif(x.minutos, 0)"),
             " as j \
              from (select y.*, y.preco - coalesce(y.material, 0) - y.taxa - y.repasse as sobra from ( \
-               select q.id, q.nome, count(*)::numeric as n, sum(d.valor - d.abatido)::numeric as preco, \
+               select q.id, q.nome, count(distinct coalesce(d.parte_de, d.id))::numeric as n, sum(d.valor - d.abatido)::numeric as preco, \
                  nullif(sum(d.desconto - d.abatido), 0)::numeric as material, sum(d.taxa)::numeric as taxa, \
                  case when bool_and(d.fechamento_id is not null) then sum(coalesce(r.repasse, 0)) end::numeric as repasse, \
                  avg(extract(epoch from s.terminou_em - s.comecou_em) / 60) as minutos \
@@ -440,7 +440,7 @@ pub const MODELOS: &[Modelo] = &[
                left join lateral (select sum(l.repasse) as repasse from repasse_linhas l \
                  join repasse_fechamentos f on f.id = l.fechamento_id and f.reaberto_em is null where l.producao_id = d.id) r on true \
                left join compromissos s on s.id = d.compromisso_id and s.terminou_em > s.comecou_em \
-                 and not exists (select 1 from producao o where o.compromisso_id = s.id and o.id <> d.id and o.situacao <> 'cancelado') \
+                 and not exists (select 1 from producao o where o.compromisso_id = s.id and coalesce(o.parte_de, o.id) <> coalesce(d.parte_de, d.id) and o.situacao <> 'cancelado') \
                group by q.id, q.nome) y) x order by x.preco desc, x.nome, x.id"
         ),
         definicoes: &[
@@ -471,7 +471,7 @@ pub const MODELOS: &[Modelo] = &[
             c("Dias até pagar", Numero, Nada),
         ],
         sql: consulta!(
-            "select coalesce(v.nome, 'Particular') as a, count(*) as b, sum(d.valor)::bigint as c, \
+            "select coalesce(v.nome, 'Particular') as a, count(distinct coalesce(d.parte_de, d.id)) as b, sum(d.valor)::bigint as c, \
                coalesce(sum(d.valor) filter (where d.situacao = 'recebido'), 0)::bigint as d, \
                coalesce(sum(d.valor) filter (where d.situacao = 'glosa'), 0)::bigint as e, \
                round(10000.0 * coalesce(sum(d.valor) filter (where d.situacao = 'glosa'), 0) / nullif(sum(d.valor), 0))::bigint as f, \

@@ -11,7 +11,10 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::{comum::leu, fichas};
+use crate::{
+    comum::{leu, so_a_dela},
+    fichas,
+};
 
 #[derive(Deserialize)]
 pub struct Filtro {
@@ -35,6 +38,7 @@ pub async fn ve(
     let com_humor = app.modulo_ligado(&s, "para_casa").await?;
     let mut tx = app.tx(&s).await?;
     leu(&mut tx, &s, paciente).await?;
+    let area = so_a_dela(&mut tx, &s).await?;
     // Uma ida só. O período é de dias inteiros na hora da clínica, e hoje conta até agora. Em `s` vem o horário da
     // agenda com o atendimento dele, e o atendimento que nasceu sem horário.
     let (de, ate, sessoes, pontos, humor): (String, String, Value, Value, Value) = sqlx::query_as(
@@ -53,7 +57,7 @@ pub async fn ve(
                where $4 and v.paciente_id = $1 and v.ficha = any($6) and v.quando >= r.desde and v.contas ? 'soma'), \
          m as (select m.dia, round(avg(m.nota), 1)::float8 as media, count(*) as vezes \
                from r, casa_programas p join casa_marcas m on m.clinica_id = p.clinica_id and m.programa_id = p.id \
-               where $5 and p.paciente_id = $1 and m.pergunta = 'humor' and m.nota is not null \
+               where $5 and p.paciente_id = $1 and ($7::text is null or p.area is null or p.area = $7) and m.pergunta = 'humor' and m.nota is not null \
                  and m.desmarcada_em is null and m.dia between r.de and r.hoje group by m.dia) \
          select to_char(r.de, 'YYYY-MM-DD'), to_char(r.hoje, 'YYYY-MM-DD'), \
              (select coalesce(jsonb_agg(jsonb_build_object('quando', x.quando, 'como', x.como, 'atendimento_id', x.atendimento_id, \
@@ -71,6 +75,7 @@ pub async fn ve(
     .bind(com_escalas)
     .bind(com_humor)
     .bind(ESCALAS.map(|e| e.0).as_slice())
+    .bind(area)
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;

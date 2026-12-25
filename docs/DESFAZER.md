@@ -35,7 +35,7 @@ O que cada ação da Silvea faz quando a pessoa volta atrás. A especificação 
 | Chegada, no balcão ou pelo celular | `compromisso.chegou` | Leve | Volta para marcado ou confirmado. Pagamento e atendimento da chegada aparecem para voltar junto | O dinheiro que a pessoa não marcar para voltar | Evolução encerrada: adendo |
 | Chamar na televisão | `compromisso.chamou`, `compromisso.tirou_da_tela` | Leve | A chamada sai da televisão, ou volta | Quem ouviu, ouviu | |
 | Começar | `compromisso.comecou` | Leve | Volta para a fila | | Evolução encerrada: adendo |
-| Finalizar | `compromisso.finalizou` | Motivo | Volta para atendimento, e a sessão gasta volta para o pacote | | Evolução encerrada: adendo, ou "registrada no paciente errado" |
+| Finalizar | `compromisso.finalizou` | Motivo | Volta para atendimento, a sessão gasta volta para o pacote e o repasse dela sai | | Evolução encerrada: adendo, ou "registrada no paciente errado" |
 | Falta | `compromisso.faltou` | Leve | O horário volta | O que já entrou por esta visita, ou o que foi devolvido | Lugar ocupado: oferece os livres mais perto |
 | Cancelar | `compromisso.cancelou` | Motivo | O horário volta, com tudo o que tinha | Mensagem que já saiu. O que já entrou por esta visita, ou o que foi devolvido | Lugar ocupado: oferece os livres mais perto. Dia que passou: marcar de novo |
 | Reabrir | `compromisso.reabriu` | Leve | Volta a ficar cancelado ou com falta | | |
@@ -174,7 +174,7 @@ Nenhum lançamento some. Se o mês de quem atendeu já fechou, o passo não volt
 | Receber no balcão | `caixa.recebeu` | Forte | O recebimento fica cancelado, e o atendimento volta a esperar | A linha, riscada. Devolva o dinheiro à pessoa | Já devolvido: desfaça a devolução antes. Mês fechado |
 | Dizer o saldo das contas | `caixa.disse_saldo` | Leve | O saldo de antes volta a valer | | |
 | Mudar o vencimento de uma conta | `caixa.adiou` | Leve | O vencimento de antes | | Já confirmada ou cancelada |
-| Trocar contas vencidas por parcelas | `caixa.parcelou` | Motivo | As parcelas ficam canceladas, e as contas de antes voltam a ser esperadas | | Uma das parcelas já entrou: desfaça o recebimento antes |
+| Trocar contas vencidas por parcelas | `caixa.parcelou` | Motivo | As parcelas ficam canceladas, as contas de antes voltam a ser esperadas e o repasse de quem atendeu volta a elas | | Uma das parcelas já entrou: desfaça o recebimento antes |
 | Dizer quanto é um gasto da casa | `custo.mudou` | Leve | Vale de novo o que estava escrito, ou a média do caixa | | |
 | Anotar a conversa com quem deve | `cobranca.anotou` | Leve | A anotação, a promessa ou a parada sai da fila | O que foi dito à pessoa | |
 | Vender um pacote de sessões | `pacote_vendido.vendeu` | Motivo | O pacote deixa de valer, e as parcelas saem do caixa | | Já tem sessão feita: pare o pacote e devolva a diferença. Parcela já recebida: desfaça o recebimento antes |

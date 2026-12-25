@@ -222,6 +222,7 @@ async fn a_marca_do_paciente_nao_se_mexe_por_aqui(dono: PgPool) {
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn modelos_por_area(dono: PgPool) {
     let b = banca(dono).await;
+    areas_da(&b, b.casas[0].id, &["fisioterapia"]).await;
     let faz = async |nome: &str, area: Value| {
         let itens = json!([{ "tipo": "fazer", "nome": "Ponte" }]);
         certo(&b, "POST", "/para-casa/modelos", json!({ "nome": nome, "area": area, "itens": itens })).await
@@ -405,4 +406,73 @@ async fn tudo_volta_atras(dono: PgPool) {
     volta("POST", &format!("{dela}/passos"), json!({ "valor": 90 })).await;
     let v = certo(&b, "POST", &format!("{dela}/passos"), json!({ "valor": 90 })).await;
     volta("DELETE", &format!("{dela}/passos/{}", id(&v["passos"][0])), json!({})).await;
+}
+
+/// Fisioterapia e fono na mesma clínica: cada uma vê e mexe só no que é da sua área, e quem não atende vê tudo.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn uma_profissao_nao_ve_o_que_a_outra_passou(dono: PgPool) {
+    let b = banca(dono).await;
+    let casa = b.casas[0].id;
+    areas_da(&b, casa, &["fisioterapia", "fono"]).await;
+    let (fono, token) = colega(&b).await;
+    for (id, area) in [(b.casas[0].profissional, "fisioterapia"), (fono, "fono")] {
+        sqlx::query("update profissionais set area = $2 where id = $1")
+            .bind(id)
+            .bind(area)
+            .execute(&b.dono)
+            .await
+            .unwrap();
+    }
+    let p = b.casas[0].paciente;
+    let trata =
+        certo(&b, "POST", &format!("/pacientes/{p}/tratamentos"), json!({ "nome": "Joelho", "total": 2 }))
+            .await;
+    assert_eq!(trata["area"], "fisioterapia", "a área vem de quem atende");
+    let casa_dela =
+        json!({ "nome": "Em casa", "itens": [{ "tipo": "fazer", "nome": "Agachar", "vezes_por_dia": 1 }] });
+    let faz = certo(&b, "POST", &format!("/pacientes/{p}/para-casa"), casa_dela.clone()).await;
+    let (t, c) = (id(&trata), id(&faz));
+    certo(&b, "POST", &format!("/tratamentos/{t}/sessoes"), json!({ "como": "feita" })).await;
+
+    let ela = async |metodo: &str, rota: String, corpo: Option<Value>| {
+        b.pede_com("lumiar", Some(&token), metodo, &rota, corpo).await
+    };
+    for r in [
+        format!("/pacientes/{p}/tratamentos"),
+        format!("/pacientes/{p}/para-casa"),
+        "/tratamentos".into(),
+        "/tratamentos/acabando".into(),
+    ] {
+        let (st, v) = ela("GET", r.clone(), None).await;
+        assert_eq!((st, &v["itens"]), (S::OK, &json!([])), "{r}");
+    }
+    for (m, r, corpo) in [
+        ("GET", format!("/tratamentos/{t}/metas"), None),
+        ("POST", format!("/tratamentos/{t}/metas"), Some(json!({ "nome": "Dor", "alvo": 1 }))),
+        ("PATCH", format!("/tratamentos/{t}"), Some(json!({ "versao": 2, "nome": "Outro" }))),
+        ("POST", format!("/tratamentos/{t}/sessoes"), Some(json!({ "como": "feita" }))),
+        ("GET", format!("/para-casa/{c}/registros"), None),
+        ("POST", format!("/para-casa/{c}/encerrar"), Some(json!({ "versao": 1 }))),
+    ] {
+        let (st, v) = ela(m, r.clone(), corpo).await;
+        assert_eq!(st, S::NOT_FOUND, "{m} {r}: {v}");
+    }
+    // O modelo guardado também é de cada uma.
+    certo(&b, "POST", "/para-casa/modelos", casa_dela.clone()).await;
+    let (_, v) = ela("GET", "/para-casa/modelos".into(), None).await;
+    assert_eq!(v["itens"], json!([]), "{v}");
+    let mut da_outra = casa_dela.clone();
+    da_outra["area"] = json!("fisioterapia");
+    assert_eq!(codigo(&ela("POST", "/para-casa/modelos".into(), Some(da_outra)).await), (422, "outra_area"));
+    // O dela nasce com a área dela, e a outra não vê. Dizer a área da outra não vale.
+    let novo = |area: Value| Some(json!({ "nome": "Voz", "total": 5, "area": area }));
+    let r = format!("/pacientes/{p}/tratamentos");
+    assert_eq!(codigo(&ela("POST", r.clone(), novo(json!("fisioterapia"))).await), (422, "outra_area"));
+    let (st, v) = ela("POST", r.clone(), novo(Value::Null)).await;
+    assert_eq!((st, &v["area"]), (S::CREATED, &json!("fono")), "{v}");
+    let minhas = certo(&b, "GET", &r, json!({})).await;
+    assert_eq!(minhas["itens"].as_array().unwrap().len(), 1, "{minhas}");
+    // A gerência não atende: vê os da clínica.
+    let (_, v) = b.pede(0, nucleo::Cargo::Gerencia, "GET", "/tratamentos", None).await;
+    assert_eq!(v["itens"].as_array().unwrap().len(), 2, "{v}");
 }

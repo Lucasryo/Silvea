@@ -46,6 +46,8 @@ pub struct Linha {
     pub desconto: i64,
     pub taxa: i64,
     pub situacao: String,
+    /// Pedaço de um atendimento que a pessoa paga em parcelas. O atendimento é um só.
+    pub em_parte: bool,
 }
 
 impl Linha {
@@ -105,7 +107,8 @@ pub struct Parte {
 }
 
 pub fn parte(l: &Linha, regra: Option<&Regra>, mes: Mes) -> Parte {
-    let rende = regra.map_or(0, |r| r.rende(l.liquido()));
+    // O valor fixo é pelo atendimento, e a primeira parte já o levou.
+    let rende = regra.map_or(0, |r| if r.fixa() && l.em_parte { 0 } else { r.rende(l.liquido()) });
     let entrou = l.entrou(mes);
     let base = if entrou { l.liquido() } else { 0 };
     if entrou || regra.is_some_and(Regra::fixa) {
@@ -215,6 +218,7 @@ mod testes {
                 desconto: 0,
                 taxa: 0,
                 situacao: situacao.into(),
+                em_parte: false,
             }
         }
     }

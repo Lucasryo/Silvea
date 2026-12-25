@@ -97,3 +97,61 @@ async fn combinar_de_novo_nao_esquece_quem_atendeu(dono: PgPool) {
     p.confirma(&json!({ "id": nova, "versao": 1 }), 0).await;
     assert_eq!(p.conta("select count(*) from producao where situacao = 'recebido'").await, 1);
 }
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn conta_em_parcelas_paga_quem_atendeu_conforme_entra(dono: PgPool) {
+    let p = palco(dono).await;
+    p.regra(json!({})).await;
+    let feito = p.atende(json!({})).await;
+    let c = json!({ "tipo": "entrada", "descricao": "Consulta", "valor": 40_000, "paciente_id": p.paciente(),
+        "vence_em": (p.hoje - Duration::days(9)).to_string(), "producao": [feito["id"]] });
+    let conta = p.certo(Financeiro, "POST", "/caixa", c).await["itens"][0].clone();
+    let r = format!("/devedores/{}/parcelar", p.paciente());
+    let pede = |v: &serde_json::Value, n: i32| json!({ "contas": [{ "id": conta["id"], "versao": v }], "parcelas": n, "vence_em": p.hoje.to_string() });
+    p.b.vai_e_volta(Financeiro, "POST", &r, pede(&conta["versao"], 3)).await;
+    assert_eq!(p.conta("select count(*) from producao where situacao <> 'cancelado'").await, 1);
+    let versao = p.conta("select versao::bigint from lancamentos where situacao = 'previsto'").await;
+    p.certo(Financeiro, "POST", &r, pede(&json!(versao), 3)).await;
+    let novas: Vec<uuid::Uuid> =
+        sqlx::query_scalar("select id from lancamentos where situacao = 'previsto' order by vence_em")
+            .fetch_all(&p.b.dono)
+            .await
+            .unwrap();
+    let mes = async || p.repasses(&p.mes()).await["itens"][0].clone();
+    let m = mes().await;
+    assert_eq!(
+        [&m["produzido"], &m["repasse"], &m["retido"]],
+        [&json!(40_000), &json!(0), &json!(20_001)],
+        "{m}"
+    );
+    p.confirma(&json!({ "id": novas[0], "versao": 1 }), 0).await;
+    let m = mes().await;
+    assert_eq!([&m["repasse"], &m["retido"]], [&json!(6_667), &json!(13_334)], "{m}");
+    // As duas que faltam viram uma só, e a última entra.
+    let contas = json!([{ "id": novas[1], "versao": 1 }, { "id": novas[2], "versao": 1 }]);
+    let junta = json!({ "contas": contas, "parcelas": 1, "vence_em": p.hoje.to_string() });
+    p.certo(Financeiro, "POST", &r, junta).await;
+    let nova: uuid::Uuid = sqlx::query_scalar("select id from lancamentos where situacao = 'previsto'")
+        .fetch_one(&p.b.dono)
+        .await
+        .unwrap();
+    p.confirma(&json!({ "id": nova, "versao": 1 }), 0).await;
+    let m = mes().await;
+    assert_eq!([&m["repasse"], &m["retido"]], [&json!(20_001), &json!(0)], "{m}");
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn valor_fixo_nao_se_multiplica_pelas_parcelas(dono: PgPool) {
+    let p = palco(dono).await;
+    p.regra(json!({ "tipo": "fixo", "valor": 9_000 })).await;
+    let feito = p.atende(json!({})).await;
+    let c = json!({ "tipo": "entrada", "descricao": "Consulta", "valor": 40_000, "paciente_id": p.paciente(),
+        "vence_em": p.hoje.to_string(), "producao": [feito["id"]] });
+    let conta = p.certo(Financeiro, "POST", "/caixa", c).await["itens"][0].clone();
+    let r = format!("/devedores/{}/parcelar", p.paciente());
+    let pede = json!({ "contas": [{ "id": conta["id"], "versao": conta["versao"] }], "parcelas": 4, "vence_em": p.hoje.to_string() });
+    p.certo(Financeiro, "POST", &r, pede).await;
+    assert_eq!(p.repasses(&p.mes()).await["total"], 9_000);
+    let (st, v) = p.fecha(&p.mes(), &json!(9_000)).await;
+    assert!(st.is_success(), "{v}");
+}

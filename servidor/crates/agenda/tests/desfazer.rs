@@ -224,16 +224,22 @@ async fn serie_e_troca_voltam_inteiras(dono: PgPool) {
         "todas as datas por vídeo"
     );
     // Uma semana adiante: cada um cai no lugar do seguinte.
+    // Quem já tinha confirmado volta a marcado: a confirmação era da outra semana.
+    sqlx::query("update compromissos set situacao = 'confirmado' where serie_n = 2")
+        .execute(&p.b.dono)
+        .await
+        .unwrap();
     let muda = json!({ "a_partir": seg["id"], "versao": 1, "inicio": r["itens"][2]["inicio"] });
     let (m, _) = p.b.vai_e_volta(Recepcao, "PATCH", &format!("/agenda/series/{serie}"), muda).await;
     assert_eq!(m["itens"][1]["inicio"], r["itens"][2]["inicio"]);
+    assert_eq!(m["itens"][1]["situacao"], "marcado");
     assert_eq!(m["itens"][0]["inicio"], r["itens"][0]["inicio"]);
     let cancela = json!({ "a_partir": r["itens"][2]["id"], "motivo": "Terminou antes" });
     let (c, _) =
         p.b.vai_e_volta(Recepcao, "POST", &format!("/agenda/series/{serie}/cancelar"), cancela).await;
     let como: Vec<&str> =
         c["itens"].as_array().unwrap().iter().map(|i| i["situacao"].as_str().unwrap()).collect();
-    assert_eq!(como, ["marcado", "marcado", "cancelado", "cancelado"]);
+    assert_eq!(como, ["marcado", "confirmado", "cancelado", "cancelado"], "desfazer devolve a confirmação");
 
     let (a, b) = (&r["itens"][0], &r["itens"][3]);
     let troca = json!({ "a": { "id": a["id"], "versao": versao(&p, a).await }, "b": { "id": b["id"], "versao": versao(&p, b).await } });

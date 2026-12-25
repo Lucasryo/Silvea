@@ -18,7 +18,7 @@ use uuid::Uuid;
 
 use crate::{
     dinheiro::{divide, id_da_parcela, soma_meses},
-    extrato,
+    extrato, producao,
     tipos::{Dia, com_historico, escrita, texto, traduz},
 };
 
@@ -307,7 +307,14 @@ pub async fn parcela(
     };
     // O desconto já dado anda junto: sem ele, o pacote e quem atendeu achariam que ficou dinheiro por receber.
     let desconto = divide(velhas.iter().map(|(_, v)| v.desconto).sum(), i16::from(p.parcelas));
-    let linhas: Vec<Value> = divide(soma, i16::from(p.parcelas))
+    let valores = divide(soma, i16::from(p.parcelas));
+    let novas: Vec<(Uuid, i64)> = valores
+        .iter()
+        .zip(&desconto)
+        .zip(1usize..)
+        .map(|((v, d), i)| (id_da_parcela(id, i), v + d))
+        .collect();
+    let linhas: Vec<Value> = valores
         .into_iter()
         .zip(desconto)
         .zip(1usize..)
@@ -341,16 +348,8 @@ pub async fn parcela(
     .fetch_optional(&mut *tx)
     .await
     .map_err(|e| traduz(e.into()))?;
-    if p.parcelas == 1 {
-        // O atendimento que esperava a conta velha passa a esperar a nova: sem isto, ela entra e quem atendeu não recebe.
-        sqlx::query(
-            "update producao set lancamento_id = $2, versao = versao + 1 where lancamento_id = any($1) and situacao in ('aguarda','glosa')",
-        )
-        .bind(&ids)
-        .bind(id_da_parcela(id, 1))
-        .execute(&mut *tx)
-        .await?;
-    }
+    // O atendimento que esperava a conta velha passa a esperar as novas: sem isto, elas entram e quem atendeu não recebe.
+    producao::muda_de_conta(&mut tx, &s, &ids, &novas).await?;
     tx.commit().await?;
     Ok(Json(json!({ "id": id })))
 }

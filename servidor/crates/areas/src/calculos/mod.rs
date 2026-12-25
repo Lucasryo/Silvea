@@ -7,7 +7,7 @@ mod mesa;
 
 use axum::{Json, extract::State};
 use nucleo::{
-    App, Permissao, Resposta, Sessao, areas,
+    App, Permissao, Resposta, Sessao,
     banco::Tx,
     erro::{Caminho, Corpo},
     sessao::Quem,
@@ -20,7 +20,7 @@ use uuid::Uuid;
 
 use self::mesa::{Creatinina, De, Mesa, Valor};
 use crate::{
-    comum::{hoje, leu},
+    comum::{area_de, hoje, leu},
     fichas::{FICHAS, dia_de},
 };
 
@@ -58,7 +58,7 @@ async fn faz(app: &App, s: &Sessao, paciente: Uuid, trocados: &Map<String, Value
     app.exige_modulo(s, MODULO).await?;
     let mut tx = app.tx(s).await?;
     leu(&mut tx, s, paciente).await?;
-    let area = area_de(&mut tx, s).await?;
+    let area = area_de(&mut tx, s.profissional).await?;
     let mut m = Mesa::nova(area, hoje(&mut tx, s).await?);
     if contas::AREAS.contains(&area) {
         do_cadastro(&mut tx, &mut m, paciente).await?;
@@ -71,20 +71,6 @@ async fn faz(app: &App, s: &Sessao, paciente: Uuid, trocados: &Map<String, Value
     tx.commit().await?;
     let fora = m.troca(trocados);
     Ok(Json(json!({ "contas": contas::da_area(&m), "fora": fora })))
-}
-
-/// A área de quem pede. É ela que diz quais contas existem para esta pessoa.
-async fn area_de(tx: &mut Tx, s: &Sessao) -> Resposta<&'static str> {
-    let (dita, conselho): (Option<String>, Option<String>) = sqlx::query_as(
-        "select p.area, coalesce(f.conselho, p.conselho) from profissionais p \
-         left join profissionais_ficha f on f.clinica_id = p.clinica_id and f.profissional_id = p.id where p.id = $1",
-    )
-    .bind(s.profissional)
-    .fetch_optional(&mut **tx)
-    .await?
-    .unwrap_or_default();
-    let casa = areas::da_casa(tx).await?;
-    Ok(areas::da_pessoa(dita.as_deref(), conselho.as_deref(), &casa).id)
 }
 
 async fn do_cadastro(tx: &mut Tx, m: &mut Mesa, paciente: Uuid) -> Resposta<()> {

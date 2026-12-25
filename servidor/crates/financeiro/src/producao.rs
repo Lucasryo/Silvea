@@ -9,6 +9,7 @@ use nucleo::{
     sessao::Quem,
 };
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 use sqlx::FromRow;
 use uuid::Uuid;
 
@@ -107,6 +108,63 @@ pub async fn recebe(tx: &mut Tx, lancamento: Uuid, valor: i64, taxa: i64, dia: D
     Ok(())
 }
 
+/// A conta virou outras. O atendimento que esperava a velha passa a esperar as novas, repartido por elas: quem atendeu
+/// recebe conforme o dinheiro entra. `novas` é (parcela, valor cheio). Uma parcela só leva a linha inteira.
+pub async fn muda_de_conta(tx: &mut Tx, s: &Sessao, velhas: &[Uuid], novas: &[(Uuid, i64)]) -> Resposta<()> {
+    let linhas: Vec<(Uuid, i64, i64, i64)> = sqlx::query_as(
+        "select id, valor, desconto, abatido from producao where lancamento_id = any($1) and situacao in ('aguarda','glosa') order by id",
+    )
+    .bind(velhas)
+    .fetch_all(&mut **tx)
+    .await?;
+    let cheias: Vec<i64> = novas.iter().map(|n| n.1).collect();
+    let total = cheias.iter().sum();
+    let (mut primeiras, mut outras) = (vec![], vec![]);
+    for (id, valor, desconto, abatido) in linhas {
+        let valores = reparte(valor, total, &cheias);
+        let descontos = reparte(desconto, valor, &valores);
+        let abatidos = reparte(abatido, valor, &valores);
+        // Atendimento de poucos centavos em muitas parcelas: a parte vazia não vira linha.
+        let mut partes = novas
+            .iter()
+            .zip(valores)
+            .zip(descontos.into_iter().zip(abatidos))
+            .filter(|((_, v), _)| *v > 0 || valor == 0)
+            .map(|((n, v), (d, a))| {
+                json!({ "id": id, "nova": novo_id(), "lancamento_id": n.0, "valor": v, "desconto": d, "abatido": a.min(d) })
+            });
+        primeiras.extend(partes.next());
+        if valor > 0 {
+            outras.extend(partes);
+        }
+    }
+    if primeiras.is_empty() {
+        return Ok(());
+    }
+    // As outras nascem antes: copiam a primeira como ela ainda está.
+    sqlx::query(
+        "insert into producao (clinica_id, id, profissional_id, paciente_id, procedimento_id, convenio_id, compromisso_id, dia, \
+            valor, desconto, abatido, desconto_nome, lancamento_id, pacote_uso_id, parte_de) \
+         select $1, x.nova, p.profissional_id, p.paciente_id, p.procedimento_id, p.convenio_id, p.compromisso_id, p.dia, \
+            x.valor, x.desconto, x.abatido, p.desconto_nome, x.lancamento_id, p.pacote_uso_id, coalesce(p.parte_de, p.id) \
+         from jsonb_to_recordset($2) x(id uuid, nova uuid, lancamento_id uuid, valor bigint, desconto bigint, abatido bigint) \
+         join producao p on p.id = x.id",
+    )
+    .bind(s.clinica.id)
+    .bind(Value::from(outras))
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query(
+        "update producao p set lancamento_id = x.lancamento_id, valor = x.valor, desconto = x.desconto, abatido = x.abatido, \
+            versao = p.versao + 1 \
+         from jsonb_to_recordset($1) x(id uuid, lancamento_id uuid, valor bigint, desconto bigint, abatido bigint) where p.id = x.id",
+    )
+    .bind(Value::from(primeiras))
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
 /// O pagamento foi cancelado. Mês aberto: a linha volta a esperar. Mês fechado não muda: vira ajuste no
 /// primeiro mês aberto a partir de hoje. Valor fixo volta a esperar sem ajuste: o repasse não dependia dele.
 pub async fn estorna(tx: &mut Tx, s: &Sessao, lancamento: Uuid, porque: &str) -> Resposta<()> {
@@ -179,7 +237,7 @@ pub async fn acerta(
     sqlx::query("select fila_do_repasse($1)").bind(s.clinica.id).execute(&mut **tx).await?;
     let (pago, desconto, taxa, devolvido): (i64, i64, i64, i64) = sqlx::query_as(
         "select sum(l.valor)::bigint, sum(l.desconto)::bigint, sum(l.taxa)::bigint, \
-            coalesce(sum((select sum(d.valor) from lancamentos d where d.estorno_de = l.id and d.situacao <> 'cancelado')), 0)::bigint \
+            coalesce(sum((select sum(d.valor) from lancamentos d where d.estorno_de = l.id and d.pacote_id is null and d.situacao <> 'cancelado')), 0)::bigint \
          from lancamentos l where (l.id = $1 or l.parte_de = $1) and l.situacao <> 'cancelado'",
     )
     .bind(raiz)
@@ -540,6 +598,8 @@ pub async fn muda(
     let lancamento = if cancela { None } else { m.lancamento_id.unwrap_or(antes.lancamento_id) };
     let (mut situacao, mut recebido_em, mut taxa) = match m.situacao.as_deref() {
         Some(nova) => (nova, None, 0),
+        // Sessão de pacote pago antes da Silvea: está paga, e não há lançamento para mostrar.
+        None if recebida && continua && lancamento.is_none() => ("recebido", antes.recebido_em, antes.taxa),
         None if recebida => ("aguarda", None, 0),
         None => (antes.situacao.as_str(), None, 0),
     };
@@ -587,6 +647,16 @@ pub async fn muda(
     .map_err(|e| traduz(e.into()))?;
     if nova.is_none() {
         return Err(Erro::VersaoAntiga);
+    }
+    if cancela {
+        // As outras parcelas são do mesmo atendimento. A que já entrou fica: tirar dinheiro é no caixa.
+        sqlx::query(
+            "update producao set situacao = 'cancelado', lancamento_id = null, explicacao = 'O atendimento foi cancelado', versao = versao + 1 \
+             where parte_de = $1 and situacao in ('aguarda','glosa') and fechamento_id is null",
+        )
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
     }
     let p = le(&mut tx, id).await?;
     tx.commit().await?;

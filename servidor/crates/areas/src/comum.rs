@@ -1,6 +1,6 @@
 //! O que todas as ferramentas usam: texto que entra, página, versão e o registro no fim de cada mudança.
 
-use nucleo::{Erro, Resposta, Sessao, auditoria, banco::Tx, eventos};
+use nucleo::{Erro, Resposta, Sessao, areas, auditoria, banco::Tx, eventos};
 use serde::{Deserialize, Deserializer};
 use serde_json::{Value, json};
 use time::{Date, OffsetDateTime, macros::datetime};
@@ -124,6 +124,33 @@ pub async fn leu(tx: &mut Tx, s: &Sessao, paciente: Uuid) -> Resposta<()> {
             .fetch_optional(&mut **tx)
             .await?;
     ha.map(|_| ()).ok_or(Erro::NaoEncontrado)
+}
+
+/// A área deste profissional: a que a gerência disse, senão a do conselho dele. Sem ninguém, a principal da clínica.
+pub async fn area_de(tx: &mut Tx, profissional: Option<Uuid>) -> Resposta<&'static str> {
+    let (dita, conselho): (Option<String>, Option<String>) = sqlx::query_as(
+        "select p.area, coalesce(f.conselho, p.conselho) from profissionais p \
+         left join profissionais_ficha f on f.clinica_id = p.clinica_id and f.profissional_id = p.id where p.id = $1",
+    )
+    .bind(profissional)
+    .fetch_optional(&mut **tx)
+    .await?
+    .unwrap_or_default();
+    let casa = areas::da_casa(tx).await?;
+    Ok(areas::da_pessoa(dita.as_deref(), conselho.as_deref(), &casa).id)
+}
+
+/// Uma profissão não vê nada da outra. Quem atende, em clínica de mais de uma, só alcança a própria área; quem não
+/// atende e a clínica de uma área só não têm o que separar. O que nunca teve área escrita continua à vista.
+pub async fn so_a_dela(tx: &mut Tx, s: &Sessao) -> Resposta<Option<&'static str>> {
+    if s.profissional.is_none() || areas::da_clinica(&areas::da_casa(tx).await?).len() < 2 {
+        return Ok(None);
+    }
+    area_de(tx, s.profissional).await.map(Some)
+}
+
+pub fn outra_area() -> Erro {
+    Erro::invalido("outra_area", "Isto é de outra profissão. Use a sua área.")
 }
 
 /// O dia de hoje na hora da clínica.

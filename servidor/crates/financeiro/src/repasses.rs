@@ -178,7 +178,7 @@ macro_rules! feito_fechou {
 async fn linhas_do_mes(tx: &mut Tx, mes: Mes, so: Option<Uuid>) -> Resposta<Vec<Linha>> {
     Ok(sqlx::query_as(concat!(
         "select p.id, p.profissional_id, p.procedimento_id, p.convenio_id, p.dia, p.mes, p.mes_feito, p.valor, \
-            p.desconto, p.taxa, p.situacao,",
+            p.desconto, p.taxa, p.situacao, p.parte_de is not null as em_parte,",
         feito_fechou!(),
         "from producao p where",
         do_mes!(),
@@ -474,7 +474,7 @@ pub async fn le_linhas(
     let sql = if fechado {
         concat!(
             "select l.producao_id as id, p.profissional_id, p.procedimento_id, p.convenio_id, l.dia, f.mes, \
-               f.mes as mes_feito, true as feito_fechou, l.valor, l.desconto, l.taxa, l.situacao, l.regra_id, l.repasse, l.retido,",
+               f.mes as mes_feito, true as feito_fechou, l.valor, l.desconto, l.taxa, l.situacao, p.parte_de is not null as em_parte, l.regra_id, l.repasse, l.retido,",
             nomes!(),
             "from repasse_fechamentos f join repasse_linhas l on l.fechamento_id = f.id join producao p on p.id = l.producao_id",
             junta!(),
@@ -486,7 +486,7 @@ pub async fn le_linhas(
     } else {
         concat!(
             "select p.id, p.profissional_id, p.procedimento_id, p.convenio_id, p.dia, p.mes, p.mes_feito, \
-               p.valor, p.desconto, p.taxa, p.situacao, null::uuid as regra_id, null::bigint as repasse, \
+               p.valor, p.desconto, p.taxa, p.situacao, p.parte_de is not null as em_parte, null::uuid as regra_id, null::bigint as repasse, \
                null::bigint as retido,",
             feito_fechou!(),
             ",",
@@ -581,7 +581,11 @@ fn pronta(l: LinhaLida, regras: &[Regra], nomes: &HashMap<Uuid, String>, mes: Me
         }),
         repasse: p.repasse,
         retido: p.retido,
-        conta: em_palavras(linha.valor, linha.desconto + linha.taxa, regra, entrou),
+        conta: if fixa && linha.em_parte {
+            "Outra parcela do mesmo atendimento: o valor fixo já contou na primeira.".into()
+        } else {
+            em_palavras(linha.valor, linha.desconto + linha.taxa, regra, entrou)
+        },
         versao: l.versao,
     })
 }

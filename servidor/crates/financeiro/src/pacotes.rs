@@ -524,6 +524,15 @@ pub async fn para(
     if nova.is_none() {
         return Err(Erro::VersaoAntiga);
     }
+    // A sessão feita e nunca paga larga a parcela que saiu do caixa. O repasse dela espera, e não entra sozinho.
+    sqlx::query(
+        "update producao p set lancamento_id = null, desconto = greatest(p.desconto - p.abatido, 0), abatido = 0, \
+            desconto_nome = nullif(p.desconto_nome, 'Abatido no pagamento'), versao = p.versao + 1 \
+         from lancamentos l where l.id = p.lancamento_id and l.pacote_id = $1 and l.situacao = 'cancelado' and p.situacao = 'aguarda'",
+    )
+    .bind(id)
+    .execute(&mut *tx)
+    .await?;
     let p = le(&mut tx, &s, id).await?;
     tx.commit().await?;
     Ok(Json(json!(p)))

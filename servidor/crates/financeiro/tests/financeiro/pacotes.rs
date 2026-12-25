@@ -327,3 +327,159 @@ async fn dois_atendimentos_ao_mesmo_tempo_nao_passam_do_total(dono: PgPool) {
     outro.await.unwrap();
     assert_eq!(um(&p, &id).await["pacote"]["feitas"], 3, "eram três, e a quarta não existe");
 }
+
+/// O tipo com preço e serviço, e a regra de metade para Marina.
+async fn com_repasse(p: &Palco) {
+    liga(p).await;
+    p.sql("insert into procedimentos (clinica_id, id, nome, preco) select id, gen_random_uuid(), 'Sessão', 20000 from clinicas").await;
+    p.sql("update tipos_atendimento set preco = 20000").await;
+    p.regra(json!({})).await;
+}
+async fn do_mes(p: &Palco) -> Value {
+    p.repasses(&p.mes()).await["itens"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["profissional"]["id"] == json!(p.marina()))
+        .cloned()
+        .unwrap_or_default()
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_sessao_do_pacote_paga_quem_atendeu_conforme_a_parcela_entra(dono: PgPool) {
+    let p = palco(dono).await;
+    com_repasse(&p).await;
+    let id = p.certo(Recepcao, "POST", "/pacotes-vendidos", venda(&p)).await["id"].clone();
+    let parcelas = um(&p, &id).await["parcelas"].clone();
+    let a = marca(&p, 8).await;
+    poe(&p, a, "finalizado").await;
+    // Fez e a parcela ainda não entrou: a metade de 333,34 espera, e o balcão não cobra a sessão de novo.
+    let m = do_mes(&p).await;
+    assert_eq!((&m["repasse"], &m["retido"], &m["linhas"]), (&json!(0), &json!(16_667), &json!(1)), "{m}");
+    let b = p.certo(Recepcao, "GET", &format!("/balcao/{a}"), Value::Null).await;
+    assert_eq!((&b["feitos"], &b["preco"], &b["no_pacote"]), (&json!([]), &Value::Null, &json!(true)), "{b}");
+    p.confirma(&json!({ "id": parcelas[0]["id"], "versao": 1 }), 0).await;
+    assert_eq!(do_mes(&p).await["repasse"], 16_667);
+    // As outras duas passam da primeira parcela: esperam a segunda.
+    for h in [10, 12] {
+        poe(&p, marca(&p, h).await, "finalizado").await;
+    }
+    let m = do_mes(&p).await;
+    assert_eq!(
+        (&m["repasse"], &m["retido"], &m["produzido"]),
+        (&json!(16_667), &json!(33_334), &json!(100_000)),
+        "{m}"
+    );
+    p.confirma(&json!({ "id": parcelas[1]["id"], "versao": 1 }), 0).await;
+    let m = do_mes(&p).await;
+    assert_eq!((&m["repasse"], &m["retido"]), (&json!(50_001), &json!(0)), "{m}");
+    // Reabriu: a sessão volta para o pacote e o repasse dela sai. Finalizou de novo, conta uma vez só.
+    poe(&p, a, "atendimento").await;
+    assert_eq!(do_mes(&p).await["linhas"], 2);
+    poe(&p, a, "finalizado").await;
+    let m = do_mes(&p).await;
+    assert_eq!((&m["linhas"], &m["retido"]), (&json!(3), &json!(0)), "{m}");
+    // Outra clínica não vê nada disso.
+    let (_, v) =
+        p.b.pede(1, Gerencia, "GET", &format!("/repasses/{}/linhas?mes={}", p.marina(), p.mes()), None).await;
+    assert!(v["itens"].as_array().is_none_or(Vec::is_empty), "{v}");
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn pacote_pago_antes_da_silvea_tambem_paga_quem_atendeu(dono: PgPool) {
+    let p = palco(dono).await;
+    com_repasse(&p).await;
+    let mut v = venda(&p);
+    v["pago_antes"] = json!(100_000);
+    v["antes"] = json!(1);
+    p.certo(Recepcao, "POST", "/pacotes-vendidos", v).await;
+    poe(&p, marca(&p, 9).await, "finalizado").await;
+    let m = do_mes(&p).await;
+    assert_eq!((&m["repasse"], &m["linhas"]), (&json!(16_667), &json!(1)), "{m}");
+    // Já está pago: mudar o desconto da linha não a põe de volta na espera.
+    let (l, versao): (Uuid, i32) =
+        sqlx::query_as("select id, versao from producao").fetch_one(&p.b.dono).await.unwrap();
+    let d = json!({ "versao": versao, "desconto": 3_333, "desconto_nome": "Material" });
+    p.certo(Gerencia, "PATCH", &format!("/producao/{l}"), d).await;
+    assert_eq!(do_mes(&p).await["repasse"], 15_000);
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn parar_o_pacote_nao_tira_o_que_ja_foi_atendido(dono: PgPool) {
+    let p = palco(dono).await;
+    com_repasse(&p).await;
+    let id = p.certo(Recepcao, "POST", "/pacotes-vendidos", venda(&p)).await["id"].clone();
+    let parcela = um(&p, &id).await["parcelas"][0].clone();
+    p.confirma(&json!({ "id": parcela["id"], "versao": 1 }), 1_000).await;
+    for h in [8, 10] {
+        poe(&p, marca(&p, h).await, "finalizado").await;
+    }
+    // A taxa do cartão se divide pelo que a sessão ocupa da parcela.
+    let antes = do_mes(&p).await;
+    assert_eq!(
+        (&antes["repasse"], &antes["retido"]),
+        (&json!((33_334 - 666) / 2), &json!(16_667)),
+        "{antes}"
+    );
+    let v = um(&p, &id).await["pacote"].clone();
+    let r = format!("/pacotes-vendidos/{}/parar", id.as_str().unwrap());
+    let para = json!({ "versao": v["versao"], "devolver": 10_000, "motivo": "Mudou de cidade" });
+    p.b.vai_e_volta(Gerencia, "POST", &r, para.clone()).await;
+    let v = um(&p, &id).await["pacote"].clone();
+    p.certo(
+        Gerencia,
+        "POST",
+        &r,
+        json!({ "versao": v["versao"], "devolver": 10_000, "motivo": "Mudou de cidade" }),
+    )
+    .await;
+    // A sessão paga continua valendo inteira. A que ninguém pagou larga a parcela cancelada.
+    assert_eq!(do_mes(&p).await["repasse"], antes["repasse"]);
+    let soltas = "select count(*) from producao p join lancamentos l on l.id = p.lancamento_id where l.situacao = 'cancelado'";
+    assert_eq!(p.conta(soltas).await, 0);
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn visita_paga_avulsa_ou_do_plano_nao_gasta_sessao(dono: PgPool) {
+    let p = palco(dono).await;
+    com_repasse(&p).await;
+    let id = p.certo(Recepcao, "POST", "/pacotes-vendidos", venda(&p)).await["id"].clone();
+    let feitas = async || um(&p, &id).await["pacote"]["feitas"].clone();
+    // Pagou esta no balcão, com o pacote aberto.
+    let c = marca(&p, 9).await;
+    let r = format!("/balcao/{c}");
+    assert_eq!(p.certo(Recepcao, "GET", &r, Value::Null).await["no_pacote"], true);
+    p.certo(Recepcao, "POST", &r, json!({ "valor": 20_000, "forma": "pix" })).await;
+    assert_eq!(p.certo(Recepcao, "GET", &r, Value::Null).await["no_pacote"], false);
+    poe(&p, c, "finalizado").await;
+    assert_eq!(feitas().await, 0);
+    assert_eq!(do_mes(&p).await["repasse"], 10_000, "a visita avulsa rende pelo que foi pago");
+    // O uso do plano, no mesmo dia, também cobre.
+    p.sql("alter table clube_usos drop constraint clube_usos_clinica_id_adesao_id_paciente_id_fkey").await;
+    p.sql(
+        "insert into clube_usos (clinica_id, id, adesao_id, paciente_id, procedimento_id, dia, valor, por) \
+         select k.clinica_id, gen_random_uuid(), gen_random_uuid(), k.paciente_id, s.id, (k.inicio at time zone 'America/Sao_Paulo')::date, 0, k.criado_por \
+         from compromissos k join procedimentos s on s.clinica_id = k.clinica_id and s.nome = 'Sessão' limit 1",
+    )
+    .await;
+    let c = marca(&p, 11).await;
+    assert_eq!(p.certo(Recepcao, "GET", &format!("/balcao/{c}"), Value::Null).await["no_pacote"], false);
+    poe(&p, c, "finalizado").await;
+    assert_eq!(feitas().await, 0);
+    // Sem o plano, volta a gastar.
+    p.sql("update clube_usos set desfeito_em = now(), desfeito_por = por").await;
+    poe(&p, c, "atendimento").await;
+    poe(&p, c, "finalizado").await;
+    assert_eq!(feitas().await, 1);
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn valor_fixo_da_sessao_de_pacote_conta_no_dia(dono: PgPool) {
+    let p = palco(dono).await;
+    liga(&p).await;
+    p.sql("insert into procedimentos (clinica_id, id, nome, preco) select id, gen_random_uuid(), 'Sessão', 20000 from clinicas").await;
+    p.regra(json!({ "tipo": "fixo", "valor": 6_000 })).await;
+    p.certo(Recepcao, "POST", "/pacotes-vendidos", venda(&p)).await;
+    poe(&p, marca(&p, 9).await, "finalizado").await;
+    assert_eq!(do_mes(&p).await["repasse"], 6_000);
+}

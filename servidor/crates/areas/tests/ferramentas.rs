@@ -363,6 +363,7 @@ async fn listas_andam_por_pagina_sem_repetir_nem_pular(dono: PgPool) {
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn sessao_conta_uma_vez_por_atendimento_e_para_no_total(dono: PgPool) {
     let b = banca(dono).await;
+    areas_da(&b, b.casas[0].id, &["fisioterapia"]).await;
     let p = b.casas[0].paciente;
     let rota = format!("/pacientes/{p}/tratamentos");
     let corpo = json!({ "nome": "Ombro direito", "total": 3, "objetivo": "Pentear o cabelo", "area": "fisioterapia" });
@@ -440,6 +441,7 @@ async fn sessao_conta_uma_vez_por_atendimento_e_para_no_total(dono: PgPool) {
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn os_tratamentos_da_clinica_vem_do_mais_perto_do_fim(dono: PgPool) {
     let b = banca(dono).await;
+    areas_da(&b, b.casas[0].id, &["fisioterapia"]).await;
     let (raul, (davi, dele)) = (outra_pessoa(&b).await, colega(&b).await);
     let abre = async |p: Uuid, nome: &str, total: i32, quem: Uuid| {
         let c = json!({ "nome": nome, "total": total, "objetivo": "Pentear o cabelo", "area": "fisioterapia", "profissional_id": quem });

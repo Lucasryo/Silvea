@@ -189,7 +189,7 @@ async fn quem_chegou_e_mudou_de_dia_deixa_de_estar_na_recepcao(dono: PgPool) {
     let (_, m) = p.move_(&c, json!({ "versao": 2, "inicio": "2026-12-21T14:00:00Z" })).await;
     assert_eq!(m["situacao"], "chegou", "outra hora do mesmo dia: continua na recepção");
     let (_, m) = p.move_(&c, json!({ "versao": 3, "inicio": "2026-12-22T14:00:00Z" })).await;
-    assert_eq!((&m["situacao"], &m["chegou_em"]), (&json!("confirmado"), &Value::Null), "{m}");
+    assert_eq!((&m["situacao"], &m["chegou_em"]), (&json!("marcado"), &Value::Null), "{m}");
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
@@ -575,4 +575,16 @@ async fn comprovante_de_agendamento_e_de_presenca(dono: PgPool) {
     let rota = format!("/compromissos/{}/comprovante", c["id"].as_str().unwrap());
     let (st, t) = p.b.papel(0, Recepcao, &rota).await;
     assert!(st == StatusCode::CONFLICT && t.contains("horario_cancelado"), "{t}");
+}
+
+/// Confirmou para um dia, e a consulta foi para outro: a confirmação era daquele dia, e a clínica pergunta de novo.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn quem_confirmou_e_mudou_de_dia_volta_a_marcado(dono: PgPool) {
+    let p = palco(dono).await;
+    let c = p.marcado(DEZ).await;
+    p.anda(&c, Cargo::Recepcao, json!({ "versao": 1, "para": "confirmado" })).await;
+    let (_, m) = p.move_(&c, json!({ "versao": 2, "inicio": "2026-12-21T14:00:00Z" })).await;
+    assert_eq!(m["situacao"], "confirmado", "outra hora do mesmo dia: continua confirmado");
+    let (_, m) = p.move_(&c, json!({ "versao": 3, "inicio": "2026-12-22T14:00:00Z" })).await;
+    assert_eq!(m["situacao"], "marcado", "{m}");
 }

@@ -2,7 +2,7 @@
 
 use axum::{Json, extract::State, http::StatusCode};
 use nucleo::{
-    App, Erro, Permissao, Resposta,
+    App, Erro, Permissao, Resposta, Sessao,
     banco::Tx,
     erro::{Caminho, Corpo},
     novo_id,
@@ -14,7 +14,7 @@ use time::{OffsetDateTime, serde::rfc3339};
 use uuid::Uuid;
 
 use crate::{
-    comum::{anota, fixo, hoje, ja_foi, leu, nome, texto, veio, velha},
+    comum::{anota, fixo, hoje, ja_foi, leu, nome, so_a_dela, texto, veio, velha},
     tratamentos::MODULO,
 };
 
@@ -64,8 +64,12 @@ pub async fn lista(
     s.exige(Permissao::VerProntuario)?;
     app.exige_modulo(&s, MODULO).await?;
     let mut tx = app.tx(&s).await?;
-    let paciente: Option<Uuid> = sqlx::query_scalar("select paciente_id from tratamentos where id = $1")
+    let area = so_a_dela(&mut tx, &s).await?;
+    let paciente: Option<Uuid> = sqlx::query_scalar(
+        "select paciente_id from tratamentos where id = $1 and ($2::text is null or area is null or area = $2)",
+    )
         .bind(tratamento)
+        .bind(area)
         .fetch_optional(&mut *tx)
         .await?;
     leu(&mut tx, &s, paciente.ok_or(Erro::NaoEncontrado)?).await?;
@@ -135,9 +139,11 @@ fn demais() -> Erro {
 }
 
 /// Trava o tratamento e conta as que valem: duas pessoas criando juntas não passam de oito.
-async fn cabe(tx: &mut Tx, tratamento: Uuid) -> Resposta<(Uuid, String, i64)> {
-    sqlx::query("select 1 from tratamentos where id = $1 for no key update")
+async fn cabe(tx: &mut Tx, s: &Sessao, tratamento: Uuid) -> Resposta<(Uuid, String, i64)> {
+    let area = so_a_dela(tx, s).await?;
+    sqlx::query("select 1 from tratamentos where id = $1 and ($2::text is null or area is null or area = $2) for no key update")
         .bind(tratamento)
+        .bind(area)
         .fetch_optional(&mut **tx)
         .await?
         .ok_or(Erro::NaoEncontrado)?;
@@ -175,7 +181,7 @@ pub async fn cria(
     let unidade = texto(e.unidade, 20, "A unidade")?;
     let id = e.id.unwrap_or_else(novo_id);
     let mut tx = app.tx(&s).await?;
-    let (paciente, situacao, quantas) = cabe(&mut tx, tratamento).await?;
+    let (paciente, situacao, quantas) = cabe(&mut tx, &s, tratamento).await?;
     let dela: Option<Uuid> = sqlx::query_scalar("select tratamento_id from tratamento_metas where id = $1")
         .bind(id)
         .fetch_optional(&mut *tx)
@@ -260,13 +266,13 @@ struct Presa {
 }
 
 /// Primeiro o tratamento, depois a meta: a mesma ordem de quem cria, para ninguém esperar em círculo.
-async fn prende(tx: &mut Tx, id: Uuid) -> Resposta<(Presa, i64)> {
+async fn prende(tx: &mut Tx, s: &Sessao, id: Uuid) -> Resposta<(Presa, i64)> {
     let tratamento: Uuid = sqlx::query_scalar("select tratamento_id from tratamento_metas where id = $1")
         .bind(id)
         .fetch_optional(&mut **tx)
         .await?
         .ok_or(Erro::NaoEncontrado)?;
-    let (_, _, quantas) = cabe(tx, tratamento).await?;
+    let (_, _, quantas) = cabe(tx, s, tratamento).await?;
     let m = sqlx::query_as(
         "select t.paciente_id, m.nome, m.comeco, m.alvo, m.agora, m.unidade, m.situacao, m.versao, \
              exists (select from tratamento_meta_passos p where p.clinica_id = m.clinica_id and p.meta_id = m.id) as tem_passo \
@@ -288,7 +294,7 @@ pub async fn muda(
     s.exige(Permissao::EditarProntuario)?;
     app.exige_modulo(&s, MODULO).await?;
     let mut tx = app.tx(&s).await?;
-    let (m, quantas) = prende(&mut tx, id).await?;
+    let (m, quantas) = prende(&mut tx, &s, id).await?;
     velha((m.versao == e.versao).then_some(()))?;
     let alvo = match e.alvo {
         Some(a) => a.confere("O alvo")?.ok_or_else(sem_alvo)?,
@@ -354,7 +360,7 @@ pub async fn anda(
     let valor = numero(e.valor)?.as_f64().unwrap_or_default();
     let passo = e.id.unwrap_or_else(novo_id);
     let mut tx = app.tx(&s).await?;
-    let (m, _) = prende(&mut tx, id).await?;
+    let (m, _) = prende(&mut tx, &s, id).await?;
     if e.id.is_some() {
         let dela: Option<Uuid> =
             sqlx::query_scalar("select meta_id from tratamento_meta_passos where id = $1")
@@ -419,7 +425,7 @@ pub async fn tira(
     s.exige(Permissao::EditarProntuario)?;
     app.exige_modulo(&s, MODULO).await?;
     let mut tx = app.tx(&s).await?;
-    let (m, _) = prende(&mut tx, id).await?;
+    let (m, _) = prende(&mut tx, &s, id).await?;
     let hoje = hoje(&mut tx, &s).await?;
     let (de, em): (Uuid, time::Date) = sqlx::query_as(
         "select feita_por, (criada_em at time zone $3)::date from tratamento_meta_passos where id = $1 and meta_id = $2",

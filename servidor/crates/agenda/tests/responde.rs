@@ -390,5 +390,5 @@ async fn a_troca_respeita_o_teto_e_a_chegada(dono: PgPool) {
     let troca = json!({ "a": { "id": normal["id"], "versao": 4 }, "b": { "id": longe["id"], "versao": 1 } });
     let (r, _) = p.b.vai_e_volta(Cargo::Recepcao, "POST", "/agenda/trocar", troca).await;
     let c = r["itens"].as_array().unwrap().iter().find(|c| c["id"] == normal["id"]).unwrap();
-    assert_eq!((&c["situacao"], &c["chegou_em"]), (&json!("confirmado"), &Value::Null), "{r}");
+    assert_eq!((&c["situacao"], &c["chegou_em"]), (&json!("marcado"), &Value::Null), "{r}");
 }

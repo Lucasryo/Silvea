@@ -627,13 +627,23 @@ async fn a_sessao_do_pacote_nao_vira_outra_conta(dono: PgPool) {
     p.sql("insert into pacotes (clinica_id, id, paciente_id, nome, total, preco, vendido_em, criado_por) select a.clinica_id, gen_random_uuid(), a.id, 'Duas sessões', 2, 60000, current_date - 9, (select id from usuarios u where u.clinica_id = a.clinica_id limit 1) from pacientes a").await;
     b.ficha(None).await;
     // Já pagou o pacote: gasta a sessão e ninguém fica devendo de novo.
-    assert_eq!(b.acaba().await, Value::Null);
+    let v = b.acaba().await;
+    assert_eq!(
+        (&v["valor"], &v["situacao"]),
+        (&json!(30_000), &json!("aguarda")),
+        "quem atendeu tem a parte dela: {v}"
+    );
     assert_eq!(p.conta(gasto).await, 1);
     // Convênio na ficha, mas a pessoa comprou o pacote: vale o pacote, e a tela não pergunta por esta visita.
     b.ficha(Some("Convênio Cedro")).await;
     let v = b.marca(60).await;
     b.passa(v, "finalizado").await;
-    assert_eq!((b.da_visita(v).await, p.conta(gasto).await), (Value::Null, 2));
+    assert_eq!((b.da_visita(v).await["convenio_id"].clone(), p.conta(gasto).await), (Value::Null, 2));
+    assert_eq!(
+        p.conta("select count(*) from producao where pacote_uso_id is null").await,
+        0,
+        "nada a cobrar"
+    );
     let t = p.certo(Gerencia, "GET", "/convenios/caminho", Value::Null).await;
     assert!(!t.to_string().contains(&b.tipo.to_string()), "{t}");
     // Reabriu: a sessão volta. Marcada no convênio, é ele quem paga, e o pacote não anda.
@@ -653,6 +663,6 @@ async fn a_sessao_do_pacote_nao_vira_outra_conta(dono: PgPool) {
     for h in [120, 180] {
         let v = b.marca(h).await;
         b.passa(v, "finalizado").await;
-        assert_eq!(b.da_visita(v).await.is_null(), h == 120);
+        assert_eq!(b.da_visita(v).await["pacote_uso_id"].is_null(), h == 180);
     }
 }

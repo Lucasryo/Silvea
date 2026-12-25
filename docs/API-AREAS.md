@@ -108,6 +108,8 @@ No celular do paciente (`/p`), assunto `para_casa`: `POST /links {assunto: "para
 - Cada toque avisa ao vivo com `mudou` `{tipo: "para_casa", id do paciente, versao}`.
 
 ## Metas do tratamento (módulo `sessoes_fisio`)
+Em clínica de mais de uma profissão, quem atende só alcança tratamento, meta, sessão, programa de casa e modelo da própria área. O da outra não vem na lista e responde 404; criar ou guardar com a área da outra é 422 `outra_area`. O que nasce sem `area` leva a de quem fez. Quem não atende vê os da clínica.
+
 Aonde a pessoa quer chegar, medido. Ficam dentro do tratamento, e cada `Tratamento` traz `metas: {total, alcancadas}`, sem as deixadas para trás.
 
 `Meta`: `{id, tratamento_id, nome, comeco ou null, alvo, agora ou null, unidade ou null, situacao: andando | alcancada | deixada, chegou, passos: [{id, quando, valor, agora ou null, nota, por, atendimento_id}], versao}`. `comeco`, `alvo` e `agora` são todos número ou todos texto curto. `agora` é o da última medida, ou o que a pessoa escreveu depois dela. `chegou` só avisa que o número passou do alvo: quem muda a situação é a pessoa. `passos` são os 60 mais novos, em ordem.

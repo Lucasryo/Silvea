@@ -402,6 +402,7 @@ pub async fn muda(
              sala_id = case when $7 then $8 \
                             when $6 <> a.profissional_id then (select d.sala_id from profissionais d where d.id = $6) \
                             else a.sala_id end, \
+             situacao = case when (z.inicio at time zone $10)::date <> (a.inicio at time zone $10)::date then 'marcado' else a.situacao end, \
              tipo_id = coalesce($9, a.tipo_id), versao = a.versao + 1 \
          from z where a.id = z.id and a.situacao in ('marcado','confirmado')",
     )
