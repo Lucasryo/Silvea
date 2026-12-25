@@ -39,8 +39,8 @@ class Video {
   set grande(v: boolean) {
     videoAqui.grande = v;
   }
-  /** O canto em que ficou: 0 e 1 no alto, 2 e 3 embaixo, da esquerda para a direita. */
-  canto = $state(3);
+  /** O canto em que ficou: 0 e 1 no alto, 2 e 3 embaixo, da esquerda para a direita. No bolso começa no alto, longe dos botões do pé. */
+  canto = $state(innerWidth > 900 ? 3 : 1);
   /** O que o paciente apontou e a consulta ainda não pôs no corpo. */
   apontadas = $state.raw<Marca[]>([]);
   pediuAponta = $state(false);
@@ -132,7 +132,8 @@ class Video {
       if (typeof d.regiao !== 'string' || !Array.isArray(d.ponto) || d.ponto.length !== 3 || !d.ponto.every((v) => Number.isFinite(v) && Math.abs(v) < 3)) return;
       this.apontadas = [...this.apontadas, { id: uuid7(), regiao: d.regiao.slice(0, 60), lado: d.lado === 'direito' || d.lado === 'esquerdo' ? d.lado : null, tipo: null, forca, desde: null, nota: 'Apontado no vídeo', ponto: d.ponto }];
       navigator.vibrate?.(20);
-    } else if (d.t === 'foto_nao' && d.id === this.foto?.id) {
+    } else if (d.t === 'aponta' && !d.pede) this.pediuAponta = false;
+    else if (d.t === 'foto_nao' && d.id === this.foto?.id) {
       this.foto = null;
       avisos.mostra(d.porque === 'nao_quis' ? `${primeiro(this.de?.nome ?? '')} preferiu não mandar a foto` : 'O aparelho de lá não conseguiu tirar a foto');
     }

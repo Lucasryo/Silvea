@@ -47,6 +47,8 @@ export interface VideoDaConsulta {
   ato?: string;
   falta_presencial?: boolean;
   telefone?: string | null;
+  /** Do animal: é o tutor quem aparece no vídeo. */
+  tutor?: string | null;
   rele?: boolean;
   sala?: Sala | null;
   conversas: (Sala & { termo: string | null; termo_resumo: string | null; excecao: string | null })[];

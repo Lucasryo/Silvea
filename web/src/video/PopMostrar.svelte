@@ -32,7 +32,7 @@
     <h3>Pedir para {nome}</h3>
     <div class="lista">
       {#if corpo}<button class="item sobe" onclick={() => { video.aponta(true); fecha(); }}><b>Apontar onde dói</b><small>O corpo abre no celular, e o ponto aparece na sua consulta</small></button>{/if}
-      <button class="item sobe" disabled={Boolean(video.foto)} onclick={() => { video.pedeFoto(); fecha(); }}><b>Uma foto nítida</b><small>{nome} tira, confere e autoriza. Só então entra na ficha</small></button>
+      {#if video.de?.area !== 'psicologia'}<button class="item sobe" disabled={Boolean(video.foto)} onclick={() => { video.pedeFoto(); fecha(); }}><b>Uma foto nítida</b><small>{nome} tira, confere e autoriza. Só então entra na ficha</small></button>{/if}
       <button class="item sobe" onclick={() => { video.lig?.diz({ t: 'outra_camera' }); fecha(); }}><b>Virar a câmera</b><small>Aparece um botão lá para usar a câmera de trás</small></button>
     </div>
   {/snippet}

@@ -99,6 +99,7 @@ export class CenaBoca {
       this.#aparece = e.at(-1)?.isIntersecting ?? true;
       if (this.#aparece) this.acorda(800);
     });
+    this.tela.addEventListener('acorda', () => this.acorda(60));
     this.#gestos();
   }
   get serve(): boolean {
@@ -528,6 +529,8 @@ export class CenaBoca {
     gengiva('baixo');
     vidro.filter((x) => !vidrada || x.sel).forEach(dente);
     this.#ouve.quadro(tam);
+    // Quem mostra a peça no vídeo copia o quadro agora: depois disto o navegador o apaga.
+    this.tela.dispatchEvent(new Event('desenhou'));
     if (agora < this.#ate) this.#raf = requestAnimationFrame(() => this.#quadro());
   }
 }

@@ -33,7 +33,7 @@
   const vez = $derived(v.situacao === 'atendimento' || (v.situacao === 'chegou' && Boolean(v.chamado)));
   /** Quem está na frente. A água sobe um tanto a cada pessoa que entra. */
   const frente = $derived(Math.max(0, (v.posicao ?? 1) - 1));
-  $effect(() => tela.agua(vez ? 1.06 : v.situacao === 'chegou' ? Math.max(0.22, 0.56 - frente * 0.08) : v.situacao === 'confirmado' ? 0.4 : v.situacao === 'cancelado' ? 0.08 : 0.27));
+  $effect(() => tela.agua(noVideo ? 0.27 : vez ? 1.06 : v.situacao === 'chegou' ? Math.max(0.22, 0.56 - frente * 0.08) : v.situacao === 'confirmado' ? 0.4 : v.situacao === 'cancelado' ? 0.08 : 0.27));
   async function busca(): Promise<void> {
     const antes = vez;
     v = { ...v, ...(await chama<Vez>('POST', '/chegada')) };
@@ -120,7 +120,7 @@
   <div class="corpo" aria-live="polite">
     {#if vez}
       <div class="sobe">{#if animal}<h1 class="grande">É a vez de {animal}.</h1>{:else}<p class="diz">{nome},</p><h1 class="grande">é a sua vez.</h1>{/if}{#if v.chamado?.sala}<p class="sala">{v.chamado.sala}</p>{/if}<p class="diz">{alta(quem(v.profissional))} espera {animal ? 'vocês' : 'você'}{podeEntrar ? ' no vídeo' : ''}.</p></div>
-      {#if podeEntrar}<div class="chao"><button class="bt tinta todo" onclick={() => (noVideo = true)}>Entrar no vídeo</button></div>{/if}
+      {#if podeEntrar}<div class="chao"><button class="bt todo" onclick={() => (noVideo = true)}>Entrar no vídeo</button></div>{/if}
     {:else if v.situacao === 'chegou'}
       <div class="sobe">
         <p class="diz">{v.por_video ? 'Tudo pronto' : 'Que bom que você chegou'}{ei}.</p>
@@ -145,13 +145,13 @@
       {#if v.pode_voltar}<div class="chao"><button class="bt todo" disabled={indo} onclick={() => presenca('vou')}>Mudei de ideia, eu vou</button><p class="apoio">Era {diaFalado(dia, hoje)}, às {h(v.inicio)}. Vale enquanto ninguém ficar com ele.</p></div>{/if}
     {:else}
       <div class="sobe">
-        <p class="diz">Oi{ei}. {animal ? `${animal} vem` : 'É'} {diaFalado(dia, hoje)},</p>
+        <p class="diz">Oi{ei}. {animal ? (v.por_video ? `A consulta de ${animal} é` : `${animal} vem`) : 'É'} {diaFalado(dia, hoje)},</p>
         <h1 class="grande">{h(v.inicio)}</h1>
         <p class="diz">{v.tipo} com {quem(v.profissional)}. Reserve {tempo(v.duracao_min)}.</p>
         {#if v.por_video}<p class="preparo sobe" style:--i={1}><b>É por vídeo</b>Você não precisa ir até a clínica. Separe um lugar calmo e o celular carregado.</p>{/if}
         {#if v.preparo}<p class="preparo sobe" style:--i={1}><b>Para esse dia</b>{v.preparo}</p>{/if}
         {#if v.situacao === 'confirmado' && dia !== hoje}<p class="tarde sobe" role="status"><span><b>Presença confirmada.</b> Esperamos você.</span></p>{/if}
-        {#if v.casa_atrasada_min && !v.atraso_min}<p class="tarde sobe"><span>Hoje a agenda corre uns <b>{v.casa_atrasada_min} minutos atrasada</b>. Pode vir com calma: avisamos aqui a sua vez.</span></p>{/if}
+        {#if v.casa_atrasada_min && !v.atraso_min}<p class="tarde sobe"><span>Hoje a agenda corre uns <b>{v.casa_atrasada_min} minutos atrasada</b>. {v.por_video ? 'Fique com calma' : 'Pode vir com calma'}: avisamos aqui a sua vez.</span></p>{/if}
         {#if v.atraso_min}<p class="tarde sobe" role="status"><span>{alta(avisa)} já sabe: você chega perto das <b>{h(new Date(Date.parse(v.inicio) + v.atraso_min * 60_000).toISOString())}</b>.</span></p>{/if}
       </div>
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}

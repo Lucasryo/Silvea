@@ -23,7 +23,7 @@
         ponto = pele ? encosta(pele, p) : p;
         foi = '';
         c.marcas([{ id: 'eu', p: ponto, forca }]);
-        c.mira('eu', ponto, true);
+        c.mira('eu', ponto);
         navigator.vibrate?.(15);
       },
       orgao: () => {},
@@ -69,7 +69,9 @@
 <style>
   .palco {
     display: grid;
+    grid-template: 100% / 100%;
     place-items: center;
+    overflow: hidden;
     height: min(430px, 46dvh);
     background: radial-gradient(closest-side, var(--nevoa), #fff);
   }

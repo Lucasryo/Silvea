@@ -31,7 +31,7 @@
 
   $effect(() => {
     if (fora) return;
-    video.postos++;
+    untrack(() => video.postos++);
     return () => void untrack(() => video.postos--);
   });
   // Rolou a folha para baixo: o rosto acompanha, em vez de ficar lá em cima.
@@ -186,7 +186,7 @@
       <button class="bt solto" aria-pressed={!l.camera} disabled={!l.meu?.getVideoTracks().length} onclick={() => void l.poeCamera(!l.camera)}>{l.camera ? 'Sem câmera' : 'Com câmera'}</button>
       <button class="bt solto" disabled={l.estado !== 'ligada'} onclick={(e) => (pop = { q: 'mostrar', de: origemDe(e) })}>Mostrar</button>
       <button class="bt solto" onclick={(e) => (pop = { q: 'ajustes', de: origemDe(e) })}>Mais</button>
-      <button class={['bt solto fim', { quer }]} onclick={encerra}>{quer ? 'Encerrar mesmo' : 'Encerrar'}</button>
+      <button class={['bt solto fim', { quer }]} onclick={encerra}>{quer ? 'Encerrar?' : 'Encerrar'}</button>
     </div>
     {#if minha && l.estado !== 'outro'}<p class="minha" role="status">{minha}.{#if l.soVoz}<button class="bt link" onclick={() => void l.poeSoVoz(false)}>Voltar a imagem</button>{/if}</p>{/if}
   </section>
@@ -208,7 +208,7 @@
   }
   .v {
     display: grid;
-    grid-template-rows: minmax(0, 1fr) auto auto;
+    grid-template: minmax(0, 1fr) auto auto / minmax(0, 1fr);
     gap: 4px;
     min-width: 0;
   }
@@ -361,7 +361,8 @@
     gap: 2px;
   }
   .mandos .bt {
-    padding-inline: 9px;
+    min-width: 0;
+    padding-inline: 6px;
     white-space: nowrap;
   }
   .mandos .bt[aria-pressed='true'] {
@@ -385,7 +386,7 @@
   .v.solto {
     position: fixed;
     z-index: 30;
-    width: clamp(236px, 23vw, 336px);
+    width: clamp(292px, 23vw, 336px);
     padding: 6px;
     border: 1px solid var(--linha);
     border-radius: 16px;
@@ -454,6 +455,7 @@
     }
     /* No bolso, solto é só o rosto: os comandos estão a um toque, no grande. */
     .v.solto .mandos,
+    .v.solto .ha,
     .v.solto .eu {
       display: none;
     }

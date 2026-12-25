@@ -33,6 +33,11 @@
   let mostra = $state<HTMLVideoElement>();
   let dedo = $state.raw<{ x: number; y: number } | null>(null);
   let aponta = $state(false);
+  /** Fechou o corpo: quem atende para de esperar um ponto. */
+  const pronto = (): void => {
+    aponta = false;
+    lig?.diz({ t: 'aponta', pede: false });
+  };
   let foto = $state.raw<{ id: Id; fase: 'tirar' | 'ver' | 'indo'; b?: Blob; url?: string; parte: number } | null>(null);
   let comandos = $state(true);
   const ato = $derived(d.ato);
@@ -218,14 +223,14 @@
     {#if lig.estado === 'esperando' && !lig.sala.comecou_em}
       <div class="fila surge" role="status"><Gota t={44} />
         {#if frente}<h1>{frente === 1 ? 'Tem uma pessoa na sua frente.' : `Tem ${frente} pessoas na sua frente.`}</h1>{:else}<h1>{lig.sala.equipe_aqui ? `${alta(nomeDele)} está entrando.` : 'A próxima vez é sua.'}</h1>{/if}
-        <p>{#if vez.previsao && Date.parse(vez.previsao) > Date.now()}Deve ser perto das {horaDe(vez.previsao, clinica.fuso)}. {/if}Deixe esta tela aberta. {alta(nomeDele)} aparece aqui.</p></div>
+        <p>{#if vez.previsao && Date.parse(vez.previsao) > Date.now()}Deve ser perto das {horaDe(vez.previsao, clinica.fuso)}.{' '}{/if}Deixe esta tela aberta. {alta(nomeDele)} aparece aqui.</p></div>
     {:else if lig.estado === 'sem_caminho'}
       <div class="fila surge" role="alert"><h1>A internet não deixou os dois se verem.</h1><p>Se estiver no wifi, troque para a internet do celular. Se estiver nela, troque para o wifi. Estamos tentando de novo.</p>{#if telefone}<a class="bt" href="tel:{telefone.replace(/\D/g, '')}">Ligar para a clínica</a>{/if}</div>
     {:else if estado}<p class="diz-estado surge" role="status">{estado}.</p>{/if}
     {#if lig.estado === 'ligada' && !lig.outro.som}<p class="diz-estado baixo" role="status">{alta(nomeDele)} está com o som desligado.</p>{/if}
     <header><span><b>{d.profissional}</b>{#if d.conselho}<small>{d.conselho}</small>{/if}</span></header>
     <div class={['eu', { fora: !lig.camera }]}><Fluxo fluxo={lig.meu} mudo espelho={lente === 'user'} rotulo="Você" bind:el={eu} />{#if !lig.camera}<p>Sem câmera</p>{/if}</div>
-    <div class="mandos" role="toolbar" aria-label="Conversa">
+    <div class="mandos" role="toolbar" aria-label="Conversa" inert={Boolean(foto) || aponta}>
       <button aria-pressed={!lig.som} onclick={() => lig!.poeSom(!lig!.som)}>{lig.som ? 'Mudo' : 'Falar'}</button>
       <button aria-pressed={!lig.camera} disabled={!lig.meu?.getVideoTracks().length} onclick={() => void lig!.poeCamera(!lig!.camera)}>{lig.camera ? 'Câmera' : 'Ligar câmera'}</button>
       {#if duas}<button class={{ pede: pedeVirar }} onclick={() => { pedeVirar = false; void virar(); }}>Virar</button>{/if}
@@ -242,7 +247,7 @@
         <button class="bt link" disabled={foto.fase === 'indo'} onclick={() => { lig!.diz({ t: 'foto_nao', id: foto!.id, porque: 'nao_quis' }); largaFoto(); }}>Não quero mandar</button>
       </div>
     {:else if aponta}
-      <div class="folha alta sobe" role="dialog" aria-label="Aponte onde dói">{#await import('./Aponta.svelte')}<Gota t={30} />{:then m}<m.default onmarca={(q) => lig!.diz({ t: 'marca', ...q })} onfecha={() => (aponta = false)} />{:catch}<p>O corpo não carregou. Conte com palavras onde dói.</p><button class="bt" onclick={() => (aponta = false)}>Fechar</button>{/await}</div>
+      <div class="folha alta sobe" role="dialog" aria-label="Aponte onde dói">{#await import('./Aponta.svelte')}<Gota t={30} />{:then m}<m.default onmarca={(q) => lig!.diz({ t: 'marca', ...q })} onfecha={pronto} />{:catch}<p>O corpo não carregou. Conte com palavras onde dói.</p><button class="bt" onclick={pronto}>Fechar</button>{/await}</div>
     {/if}
   </section>
 {:else}
@@ -372,6 +377,11 @@
     background: linear-gradient(rgb(20 20 22 / 0.62), transparent);
     pointer-events: none;
   }
+  @media (orientation: landscape) {
+    .sala.mostra header {
+      left: 64%;
+    }
+  }
   .sala header span,
   .sala header b,
   .sala header small {
@@ -462,6 +472,10 @@
     opacity: 0;
     transform: translateY(20px);
   }
+  /* Há uma folha por cima: os comandos saem do caminho até ela fechar. */
+  .mandos[inert] {
+    visibility: hidden;
+  }
   .mandos button {
     flex: 1 1 auto;
     min-height: 52px;
@@ -515,6 +529,19 @@
   .folha .bt {
     min-height: 50px;
     color: var(--tinta);
+  }
+  /* Celular deitado: o corpo de um lado, as palavras do outro. */
+  @media (orientation: landscape) and (max-height: 500px) {
+    .folha.alta {
+      grid-template-columns: 1fr 1fr;
+      grid-auto-rows: min-content;
+      column-gap: 20px;
+      max-width: 720px;
+    }
+    .folha.alta :global(.palco) {
+      grid-row: 1 / span 6;
+      height: 76dvh;
+    }
   }
   @media (max-width: 350px) {
     .mandos button {

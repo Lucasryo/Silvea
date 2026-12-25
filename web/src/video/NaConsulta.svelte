@@ -22,11 +22,14 @@
   let porque = $state('');
   let escreve = $state(false);
   let pop = $state.raw<{ q: 'termo' | 'link'; i: number; de: Origem } | null>(null);
-  const curto = $derived(primeiro(nome));
+  const quem = $derived(d?.tutor ?? nome);
+  const curto = $derived(primeiro(quem));
   const aqui = $derived(video.da(atendimento));
   /** Para quem tem o módulo, o convite só aparece quando o horário é por vídeo. Nos outros, fica uma linha quieta. */
   const convida = $derived(Boolean(aberta && d?.cabe && d.minha && !aqui));
   const espera = $derived(d?.sala?.paciente_aqui);
+  /** Já conversaram, e o vídeo foi encerrado: abrir de novo é exceção, não o próximo passo. */
+  const ja = $derived(Boolean(d && !d.sala && d.conversas.length));
   const busca = (): Promise<void> => leVideo(atendimento).then((x) => { d = x; erro = ''; }, (e) => void (erro = recado(e)));
   onMount(() => {
     void busca();
@@ -50,7 +53,7 @@
     }
   });
   async function abre(motivo?: string): Promise<void> {
-    if (await video.abre({ id: atendimento, paciente, nome, area: d?.area ?? '' }, motivo)) {
+    if (await video.abre({ id: atendimento, paciente, nome: quem, area: d?.area ?? '' }, motivo)) {
       pedidos.video = Flutua;
       escreve = false;
     }
@@ -65,7 +68,7 @@
     {#if d.janela === 'cedo'}<p><b>{d.por_video ? 'Este horário é por vídeo.' : 'Conversar por vídeo.'}</b> A sala abre às {h(d.abre_em!)}.</p>
     {:else if d.janela === 'aberta'}
       {#if espera}<p class="linha" role="status"><Gota t={22} /><b>{curto} já está na sala.</b></p>
-      {:else if d.por_video || d.sala}<p><b>{d.sala?.comecou_em ? `${curto} saiu da sala.` : `${curto} ainda não entrou.`}</b> <span class="apoio">Pode abrir: quem chega depois encontra você.</span></p>{/if}
+      {:else if !ja && (d.por_video || d.sala)}<p><b>{d.sala?.comecou_em ? `${curto} saiu da sala.` : `${curto} ainda não entrou.`}</b> <span class="apoio">Pode abrir: quem chega depois encontra você.</span></p>{/if}
       {#if d.falta_presencial && !d.sala}
         {#if escreve}
           <div class="pilha sobe">
@@ -76,8 +79,8 @@
           </div>
         {:else}<p class="apoio">Este animal ainda não teve consulta presencial aqui.</p><button class="bt" onclick={() => (escreve = true)}>Abrir mesmo assim</button>{/if}
       {:else}
-        <div class="linha quebra"><button class={['bt', { tinta: espera || d.por_video }]} disabled={video.abrindo} onclick={() => abre()}>{video.abrindo ? 'Abrindo' : d.sala ? 'Voltar ao vídeo' : 'Abrir o vídeo'}</button>
-          {#if !espera && compromisso && sessao.pode('EditarAgenda')}<button class="bt solto" onclick={(e) => (pop = { q: 'link', i: 0, de: origemDe(e) })}>Link do paciente</button>{/if}</div>
+        <div class="linha quebra"><button class={['bt', { tinta: espera || (d.por_video && !ja) }]} disabled={video.abrindo} onclick={() => abre()}>{video.abrindo ? 'Abrindo' : d.sala?.comecou_em ? 'Voltar ao vídeo' : ja ? 'Abrir de novo' : 'Abrir o vídeo'}</button>
+          {#if !espera && !ja && compromisso && sessao.pode('EditarAgenda')}<button class="bt solto" onclick={(e) => (pop = { q: 'link', i: 0, de: origemDe(e) })}>Link do paciente</button>{/if}</div>
       {/if}
     {:else}<p class="apoio">Este horário já passou. Para falar por vídeo, marque outro.</p>{/if}
     {#if video.erro}<p class="erro" role="alert">{video.erro}</p>{/if}

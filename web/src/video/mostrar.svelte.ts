@@ -1,10 +1,11 @@
 /** O que quem atende mostra: uma peça que já está na tela dele, uma imagem ou a tela do computador. */
+import { tick } from 'svelte';
 import { le, recado } from '../nucleo/api';
 import { avisos } from '../nucleo/avisos.svelte';
 import { pega } from '../nucleo/envio';
 import type { Id, Lista } from '../nucleo/tipos';
 import { video } from './equipe.svelte';
-import { Quadro } from './quadro';
+import { Copia, Quadro } from './quadro';
 
 export interface Peca { nome: string; tela: HTMLCanvasElement }
 interface Arquivo { id: Id; tipo: string; titulo: string; formato: string | null; situacao: string; feito_em: string | null; excluido_em?: string | null }
@@ -16,24 +17,28 @@ class Mostrar {
   /** As peças em 3D à vista. Qualquer uma serve: corpo, boca, garganta, casa, animal. */
   pecas(): Peca[] {
     return [...document.querySelectorAll<HTMLCanvasElement>('#tela canvas')]
-      .filter((c) => c.offsetParent && c.clientWidth > 120 && c.clientHeight > 120)
+      .filter((c) => (c.offsetParent && c.clientWidth > 120 && c.clientHeight > 120) || (video.grande && c.closest('.vendo .corpo-ao-lado:not([hidden])')))
       .map((c) => ({ tela: c, nome: c.closest('section[aria-label]')?.getAttribute('aria-label') ?? 'A peça da tela' }));
   }
   async peca(p: Peca): Promise<void> {
     this.para(false);
-    const faixa = p.tela.captureStream(20).getVideoTracks()[0]!;
+    // Grande, o vídeo esconde a peça: ele volta para o lado, e a peça vem para a vista, que é onde se aponta.
+    if (video.grande) {
+      video.grande = false;
+      await tick();
+      p.tela.scrollIntoView({ block: 'center' });
+    }
+    const copia = new Copia(p.tela);
     const anda = (e: PointerEvent): void => {
       const r = p.tela.getBoundingClientRect();
       this.ponteiro((e.clientX - r.x) / r.width, (e.clientY - r.y) / r.height);
     };
     p.tela.addEventListener('pointermove', anda);
-    // A peça só desenha quando algo se mexe: empurra um quadro para quem acabou de receber.
-    const acorda = setInterval(() => (faixa as MediaStreamTrack & { requestFrame?: () => void }).requestFrame?.(), 1000);
     this.#solta = () => {
       p.tela.removeEventListener('pointermove', anda);
-      clearInterval(acorda);
+      copia.solta();
     };
-    await video.lig?.mostra(faixa, p.nome);
+    await video.lig?.mostra(copia.faixa(), p.nome);
   }
   async imagem(b: Blob, nome: string): Promise<void> {
     try {

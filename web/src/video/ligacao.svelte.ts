@@ -150,6 +150,7 @@ export class Ligacao {
   /** Recusa que não volta: a sala acabou, ou outra janela ficou com ela. */
   #acabouPor(e: unknown): boolean {
     if (!(e instanceof ErroApi) || e.status === 0 || e.status === 429 || e.status >= 500) return false;
+    if (e.codigo === 'encerrado' && !this.sala.encerrado_em) this.sala = { ...this.sala, encerrado_em: new Date().toISOString() };
     this.#encerra(e.codigo === 'outro_aparelho' ? 'outro' : 'acabou');
     return true;
   }

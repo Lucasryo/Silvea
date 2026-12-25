@@ -57,6 +57,48 @@ export class Quadro {
   }
 }
 
+/** Uma peça da tela, copiada a cada vez que se desenha. Fundo branco: transparente viraria preto do outro lado. */
+export class Copia {
+  readonly tela = document.createElement('canvas');
+  #de: HTMLCanvasElement;
+  #ouviu = false;
+  #t: ReturnType<typeof setInterval>;
+  #pinta = (): void => {
+    const { width: w, height: h } = this.#de;
+    if (w < 2 || h < 2) return;
+    const q = Math.min(1, LARGO / w, ALTO / h), l = Math.round((w * q) / 2) * 2, a = Math.round((h * q) / 2) * 2;
+    if (this.tela.width !== l || this.tela.height !== a) [this.tela.width, this.tela.height] = [l, a];
+    const c = this.tela.getContext('2d')!;
+    c.fillStyle = '#fff';
+    c.fillRect(0, 0, l, a);
+    c.drawImage(this.#de, 0, 0, l, a);
+  };
+  #desenhou = (): void => {
+    this.#ouviu = true;
+    this.#pinta();
+  };
+  constructor(de: HTMLCanvasElement) {
+    this.#de = de;
+    this.tela.getContext('2d');
+    de.addEventListener('desenhou', this.#desenhou);
+    // Parada, a peça não se desenha: acorda uma vez por segundo, para quem entrou depois ou perdeu um quadro.
+    const acorda = (): void => {
+      if (!this.#ouviu) this.#pinta();
+      this.#ouviu = false;
+      de.dispatchEvent(new Event('acorda'));
+    };
+    this.#t = setInterval(acorda, 1000);
+    de.dispatchEvent(new Event('acorda'));
+  }
+  faixa(): MediaStreamTrack {
+    return this.tela.captureStream(20).getVideoTracks()[0]!;
+  }
+  solta(): void {
+    clearInterval(this.#t);
+    this.#de.removeEventListener('desenhou', this.#desenhou);
+  }
+}
+
 /** O ponto dentro do que o vídeo mostra de verdade, descontada a sobra dos lados. De 0 a 1, ou nada se caiu fora. */
 export function dentro(px: number, py: number, caixa: { width: number; height: number }, w: number, h: number): { x: number; y: number } | null {
   if (!w || !h) return null;

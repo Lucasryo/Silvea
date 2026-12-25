@@ -70,6 +70,7 @@ export class Cena {
       this.#aparece = e.at(-1)?.isIntersecting ?? true;
       if (this.#aparece) this.acorda(400);
     });
+    this.tela.addEventListener('acorda', () => this.acorda(60));
     this.#gestos();
   }
   poeEm(casa: HTMLElement): void {
@@ -286,6 +287,8 @@ export class Cena {
     if (q && !this.#abre && this.#vista === 'cima') corpos.push({ quem: 1, M: this.#M, como: 'nevoa', aneis: false });
     this.#pinta.pinta({ P, corpos, w, h, anel: Object.fromEntries(MEDIDAS.map((m) => [m, { medido: this.#medido[m], luz: this.#luz[m] }])) as Record<Medida, { medido: boolean; luz: number }> });
     this.#ouve.quadro();
+    // Quem mostra a peça no vídeo copia o quadro agora: depois disto o navegador o apaga.
+    this.tela.dispatchEvent(new Event('desenhou'));
     if (agora < this.#ate) this.#raf = requestAnimationFrame(() => this.#quadro());
   }
 }
