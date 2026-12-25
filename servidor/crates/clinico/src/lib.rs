@@ -9,6 +9,7 @@ mod catalogo;
 mod cuidado;
 mod desfazer;
 mod engano;
+pub mod farmacia;
 mod ficha;
 mod frases;
 mod infusao;

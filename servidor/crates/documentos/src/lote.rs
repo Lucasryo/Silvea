@@ -80,16 +80,20 @@ pub async fn assina(State(app): State<App>, Quem(s): Quem, Corpo(e): Corpo<Lote>
     for i in &e.itens {
         let r = match i.tipo {
             Tipo::Receita => assinar::assina_receita(&app, &s, i.id, i.versao, &i.cientes, &caneta).await,
-            Tipo::Infusao => assinar::assina_infusao(&app, &s, i.id, i.versao, &i.cientes, &caneta).await,
+            Tipo::Infusao => {
+                assinar::assina_infusao(&app, &s, i.id, i.versao, &i.cientes, &caneta).await.map(|()| false)
+            }
             Tipo::Documento => {
                 Box::pin(documentos::emite_com(&app, &s, i.id, i.versao, i.cid_autorizado, &caneta))
                     .await
-                    .map(drop)
+                    .map(|_| false)
             }
         };
         let mut v = json!({ "tipo": i.tipo, "id": i.id, "assinado": r.is_ok() });
         match r {
-            Ok(()) => {}
+            Ok(false) => {}
+            // Com certificado ou sem, esta a pessoa ainda imprime e assina à mão.
+            Ok(true) => v["em_papel"] = json!(true),
             // Defeito nosso não é recado para a pessoa, e o resto da fila provavelmente cairia igual.
             Err(e @ (Erro::Banco(_) | Erro::Interno(_))) if itens.is_empty() => return Err(e),
             Err(e) => v["erro"] = recado(&e),

@@ -7,7 +7,8 @@ use uuid::Uuid;
 pub use crate::avisos::Ciente;
 use crate::{infusao, receitas};
 
-/// Assina uma receita que a pessoa já conferiu. O PIN já passou e o certificado já está aberto.
+/// Assina uma receita que a pessoa já conferiu. O PIN já passou e o certificado já está aberto. `true` quando alguma
+/// folha só vale no papel e espera a caneta.
 ///
 /// # Errors
 /// Os mesmos de `POST /receitas/{id}/assinar`.
@@ -18,8 +19,8 @@ pub async fn assina_receita(
     versao: i32,
     cientes: &[Ciente],
     caneta: &Caneta,
-) -> Resposta<()> {
-    Box::pin(receitas::assina_com(app, s, id, versao, cientes, caneta)).await.map(drop)
+) -> Resposta<bool> {
+    Box::pin(receitas::assina_com(app, s, id, versao, cientes, caneta)).await.map(|r| r.sai_em_papel())
 }
 
 /// A mesma coisa para a folha de infusão.

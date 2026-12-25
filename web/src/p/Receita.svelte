@@ -34,7 +34,7 @@
     {/each}
   </ol>
   {#if r.pdfs?.length}<Pdfs pdfs={r.pdfs} principal />{/if}
-  <p class="aviso">{r.pdfs?.length ? 'Na farmácia, mostre o PDF: a assinatura digital vale no arquivo, não na folha impressa.' : 'Para comprar na farmácia, leve a folha com a assinatura à mão.'} Se algo fizer mal, pare e fale com a {clinica.nome}.</p>
+  <p class="aviso">{r.pdfs?.length ? 'Na farmácia, mostre o PDF: a assinatura digital vale no arquivo, não na folha impressa.' + (r.no_papel ? ' Uma das folhas não está no PDF: leve também o papel assinado que a clínica entregou.' : '') : 'Para comprar na farmácia, leve a folha com a assinatura à mão.'} Se algo fizer mal, pare e fale com a {clinica.nome}.</p>
   <button class="bt todo sem-papel" onclick={() => print()}>{r.pdfs?.length ? 'Imprimir como tomar' : 'Imprimir ou guardar'}</button>
 </div>
 

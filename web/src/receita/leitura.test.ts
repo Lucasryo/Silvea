@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { comoTomar, completa, deTalonario, diaDela, dicas, doseFalada, doTexto, extenso, folhas, folhasProntas, itemDe, juntaEmUso, leInstrucao, unidades } from './leitura';
+import type { FolhaDaReceita } from '../nucleo/tipos';
+import { comoTomar, completa, deTalonario, diaDela, dicas, doseFalada, doTexto, extenso, faltaCaneta, folhas, folhasProntas, itemDe, juntaEmUso, leInstrucao, naFarmacia, unidades } from './leitura';
 
 describe('como tomar', () => {
   it.each([
@@ -85,6 +86,12 @@ describe('papel da receita', () => {
     expect(folhasProntas({ id: 'r', folhas: [f('simples'), f('controle_especial'), f('notificacao'), f('controle_especial')] })).toEqual([
       { nome: 'Receita', caminho: '/receitas/r/papel?folha=0' }, { nome: 'Controle especial 1', caminho: '/receitas/r/papel?folha=1' }, { nome: 'Controle especial 2', caminho: '/receitas/r/papel?folha=3' },
     ]);
+  });
+  it('diz uma vez por tipo o que a farmácia aceita, e o que ainda pede caneta', () => {
+    const f = (tipo: FolhaDaReceita['tipo'], eletronica: boolean, digital?: boolean): FolhaDaReceita => ({ tipo, itens: [0], vias: [], validade: null, farmacia: tipo === 'cuidado' ? null : { eletronica, ate: null, texto: '' }, papel: digital === undefined ? null : { id: 'p', digital } });
+    expect(naFarmacia([f('simples', true), f('controle_especial', false), f('controle_especial', false), f('cuidado', true)]).map((x) => [x.nome, x.eletronica])).toEqual([['Receita', true], ['Controle especial', false]]);
+    expect(faltaCaneta([f('simples', true, true), f('antimicrobiano', false, false), f('controle_especial', false, false), f('controle_especial', false, false), f('notificacao', false)])).toEqual(['antibiótico', 'controle especial']);
+    expect(faltaCaneta([f('antimicrobiano', true, false)])).toEqual([]);
   });
   it('pede o talonário só fora de C1 e C5', () => {
     expect([undefined, 'C1', 'B1', 'A3'].map((lista) => deTalonario(lista ? { lista } : {}))).toEqual([false, false, true, true]);
