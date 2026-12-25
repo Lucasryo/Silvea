@@ -1,14 +1,18 @@
-import { expect, it, vi } from 'vitest';
+import { beforeAll, expect, it, vi } from 'vitest';
 import { SISTEMAS } from '../areas/sistemas';
 import { jeitoDe, menuDe, nomeDoTipo, oQueMuda, partesDe, recursos, TELA, TIPOS } from './tipos';
 
 const nomes = (l: { nome: string }[]): string[] => l.map((x) => x.nome);
-it('o nome de cada tela é o mesmo que a clínica lê', async () => {
+let TELAS: { raiz: string; nome: string }[];
+// Carregar as telas é montar meio sistema: numa máquina ocupada passa dos 5 s de um teste, e o tempo não é o que se confere.
+beforeAll(async () => {
   // As telas da clínica trazem o roteador, que lê o endereço ao nascer.
   vi.stubGlobal('location', { pathname: '/', search: '' });
   vi.stubGlobal('addEventListener', () => {});
   vi.stubGlobal('document', { addEventListener: () => {} });
-  const { TELAS } = await import('../nucleo/telas');
+  ({ TELAS } = await import('../nucleo/telas'));
+}, 60_000);
+it('o nome de cada tela é o mesmo que a clínica lê', () => {
   for (const raiz of new Set(TIPOS.flatMap((a) => SISTEMAS[a].menu))) expect([raiz, TELA[raiz]]).toEqual([raiz, TELAS.find((t) => t.raiz === raiz)?.nome]);
 });
 it('todo recurso de área tem nome de gente', () => {

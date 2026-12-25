@@ -13,6 +13,7 @@ mod direcao;
 mod extrato;
 pub mod fica;
 mod gaveta;
+mod leitor;
 mod ocupacao;
 mod orcamentos;
 mod papel;
@@ -24,11 +25,16 @@ mod regras;
 mod repasses;
 mod tipos;
 
+use std::time::Duration;
+
 use axum::{
     Router,
+    extract::Request,
+    middleware::{Next, from_fn},
+    response::{IntoResponse, Response},
     routing::{get, patch, post, put},
 };
-use nucleo::App;
+use nucleo::{App, Erro};
 
 pub use desfazer::area;
 pub use pix::da_vez as pix_da_vez;
@@ -59,8 +65,13 @@ pub fn rotas() -> Router<App> {
         .route("/caixa/{id}/desconto", post(corrige::desconta))
         .route("/caixa/{id}/pix", get(pix::cobra))
         .route("/balcao/{compromisso_id}", get(balcao::ve).post(balcao::recebe))
-        .route("/caixa/extrato", post(extrato::le))
-        .route("/caixa/extrato/confirmar", post(extrato::confirma))
+        .route("/extrato", get(extrato::ve))
+        .route("/extrato/linhas", get(extrato::linhas))
+        .route("/extrato/responder", post(extrato::responde))
+        .route("/extrato/fechar", post(extrato::fecha))
+        .route("/extrato/repete", post(extrato::repete))
+        .route("/extrato/maquininha", get(extrato::maquininha::ve))
+        .route("/extrato/maquininha/combinado", put(extrato::maquininha::combina))
         .route("/pix", get(pix::ve).put(pix::troca))
         .route("/producao", post(producao::lanca))
         .route("/producao/{id}", patch(producao::muda))
@@ -74,4 +85,15 @@ pub fn rotas() -> Router<App> {
         .route("/repasses/reabrir", post(repasses::reabre))
         .route("/direcao", get(direcao::direcao))
         .route("/metas/{mes}", put(direcao::define_meta))
+}
+
+/// O extrato passa dos 512 KB dos pedidos comuns. Confere a permissão antes de ler um byte e tem o próprio teto.
+pub fn rotas_de_arquivo() -> Router<App> {
+    Router::new().route("/extrato/arquivos", post(extrato::recebe)).layer(from_fn(com_prazo))
+}
+
+async fn com_prazo(p: Request, segue: Next) -> Response {
+    tokio::time::timeout(Duration::from_secs(60), segue.run(p))
+        .await
+        .unwrap_or_else(|_| Erro::Cheio.into_response())
 }

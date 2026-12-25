@@ -6,7 +6,7 @@ const { chromium } = require('playwright'); const fs = require('fs');
 const PASTA = process.env.CAPTURAS || '';
 const W = Number(process.argv[2]) || 1440;
 const GENTE = 'marina@lumiar sofia@lumiar bia@lumiar taina@aroeira gerencia@aroeira lia@horta yara@quintal celia@quintal inara@ipe caetano@vertice nara@vertice dora@vertice berta@vertice noemi@alva rita@alva'.split(' ').map((x) => `${x}.exemplo`);
-const TELAS = 'hoje agenda atendimento pacientes contatos interno receita prescricao documentos arcada infusao plano grupos empresas internacao cirurgias vacinas tutores tratamentos orcamentos servicos planos caixa notas repasses direcao retorno relatorios estoque vigilancia configuracoes salas regras modulos importar clinica equipe acessos historico ia ligacoes meu-plano ajuda comecar conta'.split(' ');
+const TELAS = 'hoje agenda atendimento pacientes contatos interno receita prescricao documentos arcada infusao plano grupos empresas internacao cirurgias vacinas tutores tratamentos orcamentos servicos planos caixa extrato notas repasses direcao retorno relatorios estoque vigilancia configuracoes salas regras modulos importar clinica equipe acessos historico ia ligacoes meu-plano ajuda comecar conta'.split(' ');
 if (PASTA) fs.mkdirSync(PASTA, { recursive: true });
 let falhou = false;
 (async () => { const b = await chromium.launch();

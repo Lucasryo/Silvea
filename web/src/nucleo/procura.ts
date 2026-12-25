@@ -13,6 +13,7 @@ export const PALAVRAS: Record<string, string> = {
   tutores: 'dono responsavel cliente telefone',
   tratamentos: 'sessoes pacote acompanhamento contadas',
   planos: 'clube assinatura mensalidade recorrente adesao carteirinha',
+  extrato: 'banco ofx csv conferir conciliar conciliacao saldo maquininha taxa cartao categorias fixas aluguel previsao arquivo',
   notas: 'nota fiscal nfse recibo emitir xml contador comprovante segunda via imposto de renda',
   retorno: 'valeu pagou mensalidade espera falta campanha orcamento resultado',
   relatorios: 'rdo fechamento dia nps opiniao nota planilha excel faltas numeros',

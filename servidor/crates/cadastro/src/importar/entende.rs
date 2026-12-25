@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use time::{Date, Month, OffsetDateTime};
 
-use super::planilha::{Numerada, dia_do_excel};
 use crate::campos::{Campo, Tipo, c, escreve_dia};
+use planilha::{Numerada, dia_do_excel};
 
 /// O que a planilha pode trazer, e por que nomes cada coluna costuma ser chamada.
 pub struct Coluna {

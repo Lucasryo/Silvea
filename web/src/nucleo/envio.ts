@@ -1,4 +1,4 @@
-import { ErroApi } from './api';
+import { anotaPasso, ErroApi } from './api';
 import { noAppDoIphone } from './aparelho';
 import { avisos } from './avisos.svelte';
 import { noAndroid } from './noapp';
@@ -26,7 +26,11 @@ export function envia<T>(caminho: string, arquivo: Blob, andou?: (parte: number)
     x.setRequestHeader('content-type', 'application/octet-stream');
     x.upload.onprogress = (e) => e.lengthComputable && andou?.(e.loaded / e.total);
     x.onerror = () => nao(erro(0, ''));
-    x.onload = () => (x.status < 300 ? ok(JSON.parse(x.responseText) as T) : nao(erro(x.status, x.responseText)));
+    x.onload = () => {
+      if (x.status >= 300) return nao(erro(x.status, x.responseText));
+      anotaPasso(x.getResponseHeader('x-passo'));
+      ok(JSON.parse(x.responseText) as T);
+    };
     x.send(arquivo);
   });
 }

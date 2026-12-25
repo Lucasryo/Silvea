@@ -166,7 +166,12 @@ Nenhum lançamento some. Se o mês de quem atendeu já fechou, o passo não volt
 | Lançar no caixa | `caixa.lancou` | Motivo | O lançamento fica cancelado | A linha, riscada | Mês fechado |
 | Confirmar recebimento | `caixa.confirmou` | Forte | Volta a previsto, e a produção volta a esperar | | Já devolvido: desfaça a devolução antes. Mês fechado |
 | Receber no balcão | `caixa.recebeu` | Forte | O recebimento fica cancelado, e o atendimento volta a esperar | A linha, riscada. Devolva o dinheiro à pessoa | Já devolvido: desfaça a devolução antes. Mês fechado |
-| Conferir o extrato | `caixa.conciliou` | Forte | Todas as contas confirmadas ali voltam a previstas, e o que nasceu fica cancelado | | Algo foi devolvido depois. Mês fechado |
+| Levar o extrato ao caixa | `caixa.conciliou` | Forte | O conjunto inteiro: as contas confirmadas ali voltam a previstas, com o valor de antes, e o que nasceu fica cancelado. As linhas voltam a esperar | | Alguém mudou depois um lançamento que nasceu ali: desfaça a mudança antes. Algo foi devolvido depois. Mês fechado |
+| Trazer extrato ou relatório da maquininha | `extrato.trouxe` | Leve | As linhas daquele arquivo saem, e a conta que nasceu com ele também | O que veio repetido em outro arquivo | Uma linha dele já foi para o caixa: desfaça o fechamento antes |
+| Dizer o que é uma linha | `extrato.ensinou` | Leve | A linha, ou todas as iguais, volta a ser pergunta, e a Silvea esquece | | |
+| Pôr no caixa a conta que se repete | `extrato.repete` | Leve | Os vencimentos que nasceram saem do caixa, e a pergunta volta | | Um vencimento já foi pago |
+| Dizer que a conta não se repete | `extrato.nao_repete` | Leve | A pergunta volta, e os vencimentos que tinham saído também | | |
+| Guardar a taxa combinada | `extrato.combinou` | Leve | A taxa de antes | | |
 | Conferir a gaveta | `caixa.conferiu_gaveta` | Leve | A conta sai da folha do dia, e a anterior volta | | |
 | Cancelar | `caixa.cancelou` | Forte | O lançamento volta como estava | | Mês fechado |
 | Devolver, tudo ou parte | `caixa.devolveu` | Forte | A devolução fica cancelada, e o pagamento volta a valer inteiro | As duas linhas | Mês fechado |
@@ -284,7 +289,6 @@ A história é a prova na fiscalização. Leitura de temperatura e lote reprovad
 | `POST /p/opiniao` | É a palavra do paciente, e a equipe não a desfaz. |
 | `POST /p/para-casa/marcar` | É a palavra do paciente. Ele mesmo desmarca, no mesmo dia. |
 | `POST /p/para-casa/desmarcar` | O paciente marca de novo. O que ele tinha escrito fica guardado. |
-| `POST /caixa/extrato` | Só lê: diz que conta cada linha do banco paga. |
 | `POST /p/orcamento/resposta` | Vira aviso, e quem confirma é a equipe. O que ela confirmar se desfaz. |
 | `POST /recados/direta` | Abre a conversa entre duas pessoas, sempre a mesma. Não há o que voltar. |
 | `POST /recados/{id}/lido` | Só marca até onde a pessoa leu. |
