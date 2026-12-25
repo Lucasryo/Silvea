@@ -229,3 +229,28 @@ async fn dividir_ou_descontar_a_parcela_nao_muda_a_conta_do_pacote(dono: PgPool)
     assert_eq!(p.certo(Gerencia, "GET", "/devedores", Value::Null).await["itens"], json!([]));
     assert_eq!(p.certo(Gerencia, "GET", "/caixa/frente", Value::Null).await["itens"], json!([]));
 }
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_devolucao_do_pacote_sabe_que_pagamento_devolve(dono: PgPool) {
+    let p = palco(dono).await;
+    liga(&p).await;
+    let id = p.certo(Recepcao, "POST", "/pacotes-vendidos", venda(&p)).await["id"].clone();
+    let parcela = um(&p, &id).await["parcelas"][0].clone();
+    let l = p.confirma(&json!({ "id": parcela["id"], "versao": 1 }), 0).await;
+    let v = um(&p, &id).await["pacote"].clone();
+    let r = format!("/pacotes-vendidos/{}/parar", id.as_str().unwrap());
+    p.certo(
+        Gerencia,
+        "POST",
+        &r,
+        json!({ "versao": v["versao"], "devolver": 40_000, "motivo": "Mudou de cidade" }),
+    )
+    .await;
+    // Recibo, nota, declaração do ano e contador olham para isto: sem a ligação, o papel diria 500 pagos.
+    let de = "select valor from lancamentos where tipo = 'saida' and estorno_de = (select id from lancamentos where situacao = 'confirmado')";
+    assert_eq!(p.conta(de).await, 40_000);
+    // E o mesmo dinheiro não volta duas vezes, uma pelo pacote e outra pelo caixa.
+    let r = format!("/caixa/{}/devolver", l["id"].as_str().unwrap());
+    let d = json!({ "versao": l["versao"], "valor": 50_000, "forma": "pix", "pin": apoio::PIN, "motivo": "Pediu de volta" });
+    assert_eq!(p.erro(Gerencia, "POST", &r, d).await, e(422, "estorno_maior"));
+}
