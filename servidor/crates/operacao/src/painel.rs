@@ -1,7 +1,7 @@
 //! O dia de quem abriu. Cada decisão nasce de um dado de verdade e diz o porquê. Só entra o que a pessoa pode ver.
 
 use axum::{Json, extract::State};
-use nucleo::{App, Cargo, Permissao as P, Resposta, Sessao, sessao::Quem};
+use nucleo::{App, Cargo, Permissao as P, Resposta, Sessao, prazos, sessao::Quem};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, types::Json as Jsonb};
 use time::{Date, UtcOffset};
@@ -23,6 +23,9 @@ use crate::{
 const DECISOES: usize = 12;
 /// Lote que vence dentro disto e vai sobrar merece aviso hoje.
 const VENCE_LOGO: i64 = 30;
+/// Classificação depende do contador, e contador demora. Papel na impressora, não.
+const NOTA_ANTES: i64 = 90;
+const RECEITA_ANTES: i64 = 30;
 
 #[derive(Debug, Serialize)]
 struct Acao {
@@ -102,6 +105,7 @@ struct Resto {
     pagar: Jsonb<Vec<SemPagar>>,
     devolver: Jsonb<Vec<Devolver>>,
     mensagens: i64,
+    prazos: Option<Jsonb<Prazos>>,
     /// Clínica que só atende animal: quem espera e quem faltou são animais.
     so_animal: bool,
 }
@@ -161,6 +165,30 @@ struct Devolver {
     tipo: String,
     valor: i64,
 }
+/// O que a clínica já deixou pronto para o que muda por lei.
+#[derive(Deserialize)]
+struct Prazos {
+    /// `null` é nota que ninguém configurou: não há o que mudar nela.
+    nota: Option<NotaDela>,
+    /// Alguém assina receita com certificado, e por isso ela ainda sai pelo celular.
+    receita: bool,
+    /// Os que vencem em até 30 dias, ou já venceram.
+    papeis: Vec<Papel>,
+    /// O certificado da nota, quando está para vencer. O número são os dias que faltam.
+    certificado: Option<i64>,
+}
+#[derive(Deserialize)]
+struct Papel {
+    id: Uuid,
+    nome: String,
+    faltam: i64,
+}
+#[derive(Deserialize)]
+struct NotaDela {
+    simples: String,
+    regular: bool,
+    pronta: bool,
+}
 #[derive(Deserialize)]
 struct Rascunho {
     id: Uuid,
@@ -176,6 +204,8 @@ struct Ve {
     orcamentos: bool,
     recados: bool,
     rotinas: bool,
+    nota: bool,
+    papeis: bool,
     avisos: Vec<&'static str>,
 }
 
@@ -188,6 +218,10 @@ impl Ve {
             orcamentos: tem(P::VenderPacote),
             recados: app.modulo_ligado(s, "recados").await?,
             rotinas: tem(P::ConfigurarModulos) && app.modulo_ligado(s, rotinas::MODULO).await?,
+            nota: tem(P::ConfigurarFaturamento) && app.modulo_ligado(s, "nota_fiscal").await?,
+            papeis: tem(P::ConfigurarModulos)
+                && (app.modulo_ligado(s, "vigilancia").await?
+                    || app.modulo_ligado(s, "papeis_em_dia").await?),
             avisos: [
                 ("alergia", P::VerProntuario),
                 ("cadastro", P::EditarPaciente),
@@ -282,6 +316,18 @@ pub async fn painel(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Pain
                   and o.situacao not in ('cancelado', 'faltou') \
                   and o.inicio >= least(c.inicio, date_trunc('day', now() at time zone $1) at time zone $1)) \
               order by c.inicio limit 10) x) as devolver, \
+           case when $3 or $14 then json_build_object( \
+              'nota', (select json_build_object('simples', simples, 'regular', ibscbs_regular, 'pronta', classe is not null) \
+                 from nota_config where $14), \
+              'receita', $3 and coalesce((select areas && $15 or areas = '{}' from clinica_areas), true) \
+                 and exists (select from certificados where finalidade = 'pessoa' and retirado_em is null \
+                       and vale_ate > now()), \
+              'papeis', (select coalesce(json_agg(x), '[]') from (select id, nome, \
+                    vence_em - (now() at time zone $1)::date as faltam from vig_papeis \
+                    where $16 and ativo and vence_em <= (now() at time zone $1)::date + 30 order by vence_em, id limit 3) x), \
+              'certificado', (select (max(vale_ate) at time zone $1)::date - (now() at time zone $1)::date from certificados \
+                 where $14 and finalidade = 'nota' and retirado_em is null having max(vale_ate) < now() + interval '30 days') \
+              ) end as prazos, \
            coalesce((select areas = '{veterinaria}' from clinica_areas), false) as so_animal"
     ))
     .bind(&s.clinica.fuso)
@@ -297,6 +343,9 @@ pub async fn painel(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Pain
     .bind(s.permissoes.tem(P::GerenciarCampanhas))
     .bind(s.permissoes.tem(P::ReceberNoBalcao) || s.permissoes.tem(P::EditarFinanceiro))
     .bind(s.permissoes.tem(P::EditarFinanceiro))
+    .bind(ve.nota)
+    .bind(nucleo::areas::RECEITAM)
+    .bind(ve.papeis)
     .fetch_one(&mut *tx)
     .await?;
     let (rotinas, paradas) =
@@ -339,6 +388,7 @@ fn monta(s: &Sessao, dia: &[DoDia], mut r: Resto, paradas: &[Parada]) -> Painel 
     }));
     let hoje = r.agora.0.to_offset(fuso(r.fuso_seg)).date();
     decisoes.extend(do_estoque(&itens, hoje));
+    decisoes.extend(r.prazos.iter().flat_map(|p| do_prazo(p, hoje)));
     decisoes.sort_by_key(|d| (d.peso, d.hora));
     let faltam = decisoes.len();
     decisoes.truncate(DECISOES);
@@ -667,6 +717,73 @@ fn do_resto(r: &Resto, regras: &[Regra]) -> Vec<Decisao> {
     l
 }
 
+/// O que muda por lei e em que dia, para quem ainda tem algo a fazer. A nota some quando a gerência confirma; a receita,
+/// quando o dia chega, porque dali em diante a própria tela da receita diz.
+fn do_prazo(p: &Prazos, hoje: Date) -> Vec<Decisao> {
+    let nova = |chave: &str, titulo: String, texto: &str, acao, tela, peso| Decisao {
+        id: format!("prazo-{chave}"),
+        tipo: "prazo",
+        titulo,
+        texto: texto.into(),
+        hora: None,
+        acao: Acao { texto: acao, tela, id: None },
+        peso,
+        quem: None,
+    };
+    let dia = |d: Date| format!("{:02}/{:02}/{}", d.day(), u8::from(d.month()), d.year());
+    let faltam = |d: Date| (d - hoje).whole_days();
+    let mut l = vec![];
+    if let Some(n) = p.nota.as_ref().filter(|n| !n.pronta) {
+        let desde = prazos::ibscbs_desde(&n.simples, n.regular);
+        if faltam(desde) <= 0 {
+            let titulo = "A nota não sai sem a classificação de IBS e CBS".into();
+            let texto =
+                "O governo passou a recusar a nota sem ela. A Silvea propõe, e você confirma com o contador.";
+            l.push(nova("nota", titulo, texto, "Conferir", "notas", 1));
+        } else if faltam(desde) <= NOTA_ANTES {
+            let titulo = format!("Em {} a nota passa a levar IBS e CBS", dia(desde));
+            let texto = "Falta confirmar a classificação com o contador. Sem ela, a nota é recusada a partir desse dia.";
+            l.push(nova("nota", titulo, texto, "Conferir", "notas", 3));
+        }
+    }
+    if p.receita && (0..=RECEITA_ANTES).contains(&faltam(prazos::RECEITA_SEM_NUMERO)) {
+        let titulo =
+            format!("Depois de {}, receita com retenção sai em papel", dia(prazos::RECEITA_SEM_NUMERO));
+        let texto = "Antibiótico, controlado e o que mais fica na farmácia vão em duas vias, assinadas à mão. A farmácia deixa de aceitar pelo celular sem o número da Anvisa. As já assinadas continuam valendo.";
+        l.push(nova("receita", titulo, texto, "Ver a receita no papel", "configuracoes", 3));
+    }
+    let vence = |n: i64| match n {
+        i64::MIN..0 => "venceu".to_owned(),
+        0 => "vence hoje".to_owned(),
+        n => format!("vence em {}", quantos(n, "dia", "dias")),
+    };
+    if let Some(n) = p.certificado {
+        let titulo = format!("O certificado da empresa {}", vence(n));
+        let peso = if n < 0 { 1 } else { 4 };
+        l.push(nova(
+            "certificado",
+            titulo,
+            "Sem ele, nenhuma nota sai. Ponha o arquivo do novo.",
+            "Trocar",
+            "certificado",
+            peso,
+        ));
+    }
+    for x in &p.papeis {
+        let mut d = nova(
+            &x.id.to_string(),
+            format!("{}: {}", x.nome, vence(x.faltam)),
+            "Renove e guarde a data nova. O aviso some sozinho.",
+            "Renovar",
+            "validades",
+            4,
+        );
+        d.acao.id = Some(x.id);
+        l.push(d);
+    }
+    l
+}
+
 fn do_estoque(itens: &[Item], hoje: Date) -> Vec<Decisao> {
     let nova = |tipo: &'static str, chave: String, titulo, texto, id| Decisao {
         id: format!("{tipo}-{chave}"),
@@ -807,7 +924,7 @@ fn manchete(dia: &[DoDia], hora: i32, agora: Hora, animal: bool) -> String {
 
 #[cfg(test)]
 mod testes {
-    use time::macros::datetime;
+    use time::macros::{date, datetime};
 
     use super::*;
 
@@ -851,6 +968,43 @@ mod testes {
         let sala = [c("Nina", "chegou", 5), c("Pipoca", "chegou", 40)];
         assert_eq!(manchete(&sala, 10, AGORA, true), "Manhã no horário. Dois animais esperam.");
         assert_eq!(manchete(&sala, 10, AGORA, false), "Manhã no horário. Duas pessoas esperam.");
+    }
+
+    #[test]
+    fn o_que_muda_por_lei_avisa_antes_e_some_quando_resolvido() {
+        let diz = |simples: &str, regular, pronta, receita, d: Date| -> Vec<(String, u8)> {
+            let nota = Some(NotaDela { simples: simples.into(), regular, pronta });
+            do_prazo(&Prazos { nota, receita, papeis: vec![], certificado: None }, d)
+                .into_iter()
+                .map(|d| (d.titulo, d.peso))
+                .collect()
+        };
+        let nota = ("Em 01/03/2027 a nota passa a levar IBS e CBS".to_owned(), 3);
+        let parou = ("A nota não sai sem a classificação de IBS e CBS".to_owned(), 1);
+        assert!(diz("me_epp", false, false, true, date!(2026 - 11 - 30)).is_empty(), "cedo demais");
+        assert_eq!(diz("me_epp", false, false, true, date!(2026 - 12 - 21)), std::slice::from_ref(&nota));
+        assert_eq!(diz("me_epp", false, false, false, date!(2027 - 02 - 28)), [nota]);
+        assert_eq!(diz("me_epp", false, false, false, date!(2027 - 03 - 01)), std::slice::from_ref(&parou));
+        assert_eq!(diz("nao", false, false, false, date!(2026 - 12 - 21)), std::slice::from_ref(&parou));
+        assert_eq!(diz("me_epp", true, false, false, date!(2026 - 12 - 21)), [parou]);
+        assert!(diz("me_epp", false, true, false, date!(2027 - 03 - 01)).is_empty(), "confirmou, sumiu");
+        let receita = |d| diz("mei", false, true, true, d).len();
+        let dias =
+            [date!(2027 - 01 - 31), date!(2027 - 02 - 01), date!(2027 - 03 - 03), date!(2027 - 03 - 04)];
+        assert_eq!(dias.map(receita), [0, 1, 1, 0]);
+
+        let papel = |nome: &str, faltam| Papel { id: Uuid::nil(), nome: nome.into(), faltam };
+        let papeis = vec![papel("CREFITO", -3), papel("CNES", 0), papel("Alvará", 1), papel("Seguro", 12)];
+        let p = Prazos { nota: None, receita: false, papeis, certificado: Some(9) };
+        let l: Vec<String> = do_prazo(&p, date!(2026 - 12 - 21)).into_iter().map(|d| d.titulo).collect();
+        let certo = [
+            "O certificado da empresa vence em 9 dias",
+            "CREFITO: venceu",
+            "CNES: vence hoje",
+            "Alvará: vence em 1 dia",
+            "Seguro: vence em 12 dias",
+        ];
+        assert_eq!(l, certo);
     }
 
     #[test]

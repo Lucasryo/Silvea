@@ -9,8 +9,8 @@
   import Pop from '../pecas/Pop.svelte';
   import Cita from './Cita.svelte';
   import { cria, muda, type Papeis, type Papel, TIPO_PAPEL, type TipoPapel } from './dados';
-  interface Props { p: Papel | null; ajuda: Papeis['ajuda']; de: Origem; onmudou: () => void; onfecha: () => void }
-  const { p, ajuda, de, onmudou, onfecha }: Props = $props();
+  interface Props { p: Papel | null; ajuda: Papeis['ajuda']; tipos: TipoPapel[]; de: Origem; onmudou: () => void; onfecha: () => void }
+  const { p, ajuda, tipos, de, onmudou, onfecha }: Props = $props();
   // svelte-ignore state_referenced_locally
   let f = $state({ tipo: (p?.tipo ?? null) as TipoPapel | null, nome: p?.nome ?? '', numero: p?.numero ?? '', onde: p?.onde ?? '', vence_em: (p?.vence_em ?? null) as Dia | null });
   let indo = $state(false);
@@ -48,7 +48,7 @@
 
 <Pop titulo={p ? p.nome : 'Guardar validade'} tipo="gaveta" largura={440} {de} {onfecha}>
   <div class="pilha">
-    <div class="campo"><span>O que é</span><div class="linha quebra" role="radiogroup" aria-label="O que é">{#each Object.entries(TIPO_PAPEL) as [t, n] (t)}<button class="pilula" role="radio" aria-checked={f.tipo === t} onclick={() => escolhe(t as TipoPapel)}>{n}</button>{/each}</div></div>
+    <div class="campo"><span>O que é</span><div class="linha quebra" role="radiogroup" aria-label="O que é">{#each tipos as t (t)}<button class="pilula" role="radio" aria-checked={f.tipo === t} onclick={() => escolhe(t)}>{TIPO_PAPEL[t]}</button>{/each}</div></div>
     {#if a}<p class="apoio">{a.texto} <Cita norma={a.norma} onde={a.onde} /></p>{/if}
     {#if f.tipo}
       <label class="campo"><span>Nome</span><input class="entrada" maxlength="120" bind:value={f.nome} /></label>

@@ -45,6 +45,15 @@ pub async fn rotina(app: &App, s: &Sessao) -> Resposta<()> {
     app.exige_modulo(s, "vigilancia").await
 }
 
+/// Os papéis que vencem. Quem não tem a vigilância inteira pode ter só eles.
+pub async fn papeis(app: &App, s: &Sessao) -> Resposta<()> {
+    s.exige(Permissao::RegistrarRotina)?;
+    if app.modulo_ligado(s, "vigilancia").await? {
+        return Ok(());
+    }
+    app.exige_modulo(s, "papeis_em_dia").await
+}
+
 pub async fn configura(app: &App, s: &Sessao) -> Resposta<()> {
     s.exige(Permissao::ConfigurarModulos)?;
     app.exige_modulo(s, "vigilancia").await

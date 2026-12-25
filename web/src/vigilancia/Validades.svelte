@@ -2,17 +2,17 @@
   import { untrack } from 'svelte';
   import { le, recado } from '../nucleo/api';
   import { rota } from '../nucleo/rota.svelte';
+  import { sessao } from '../nucleo/sessao.svelte';
   import { diaCheio } from '../nucleo/tempo';
   import { origemDe, type Origem } from '../pecas/lugar';
   import { naLinha } from '../pecas/novas/linha';
   import Osso from '../pecas/novas/Osso.svelte';
   import Tabela from '../pecas/novas/Tabela.svelte';
   import { type Papel, type Papeis, prazo, TIPO_PAPEL } from './dados';
-  import type { Dados } from './dados.svelte';
   import PopPapel from './PopPapel.svelte';
 
   /** Os papéis da casa em ordem de quem vence primeiro. O sistema lembra 60, 30 e 7 dias antes. */
-  const { d }: { d: Dados } = $props();
+  const { d }: { d: { readonly vez: number; busca: () => unknown } } = $props();
   let v = $state.raw<Papeis | null>(null);
   let erro = $state('');
   let pop = $state.raw<{ p: Papel | null; de: Origem } | null>(null);
@@ -55,9 +55,9 @@
       {/each}
     {/snippet}
   </Tabela>
-{:else if v}<p class="apoio nada">Alvará, licença sanitária, limpeza da caixa d'água, controle de pragas, manutenção, treinamento. Guarde a data e onde o papel está, e o sistema avisa 60, 30 e 7 dias antes.</p>
+{:else if v}<p class="apoio nada">{sessao.tem('vigilancia') ? "Alvará, licença sanitária, limpeza da caixa d'água, controle de pragas, manutenção, treinamento." : 'Registro no conselho, CNES, alvará, seguro, certificado digital.'} Guarde a data e onde o papel está, e o sistema avisa 60, 30 e 7 dias antes.</p>
 {:else if !erro}<Osso />{/if}
-{#if pop && v}{#key pop}<PopPapel p={pop.p} ajuda={v.ajuda} de={pop.de} onmudou={() => void d.busca()} onfecha={() => (pop = null)} />{/key}{/if}
+{#if pop && v}{#key pop}<PopPapel p={pop.p} ajuda={v.ajuda} tipos={v.tipos} de={pop.de} onmudou={() => void d.busca()} onfecha={() => (pop = null)} />{/key}{/if}
 
 <style>
   .alto {

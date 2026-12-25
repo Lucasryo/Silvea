@@ -690,3 +690,34 @@ async fn financeiro_vizinho_e_modulo_desligado_nao_entram(dono: PgPool) {
         );
     }
 }
+
+/// Quem atende sem sala de procedimento tem os papéis que vencem, e nada de geladeira, lote ou roteiro.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn psicologia_tem_so_os_papeis(dono: PgPool) {
+    let b = banca(dono).await;
+    b.atende(&["psicologia"]).await;
+    let novo = json!({ "nome": "Registro no CRP", "tipo": "conselho", "vence_em": "2099-01-01" });
+    let (st, _) = b.pede(0, GERENCIA, "POST", "/papeis-da-casa", Some(novo.clone())).await;
+    assert_eq!(st, StatusCode::CONFLICT, "a vigilância não é desta profissão, nem ligada");
+    modulo(&b, 0, "papeis_em_dia", "ligado").await;
+    let p = faz(&b, GERENCIA, "POST", "/papeis-da-casa", novo).await;
+    let l = faz(&b, RECEPCAO, "GET", "/papeis-da-casa", Value::Null).await;
+    assert_eq!((l["itens"].as_array().map(Vec::len), &l["ajuda"]), (Some(1), &json!([])), "{l}");
+    assert!(l["tipos"].as_array().unwrap().iter().all(|t| t != "agua" && t != "pragas"), "{l}");
+    let rota = format!("/papeis-da-casa/{}", id(&p));
+    let c = json!({ "versao": 1, "vence_em": "2100-01-01" });
+    assert_eq!(b.pede(1, GERENCIA, "PATCH", &rota, Some(c.clone())).await.0, StatusCode::CONFLICT, "vizinha");
+    modulo(&b, 1, "papeis_em_dia", "ligado").await;
+    assert_eq!(b.pede(1, GERENCIA, "PATCH", &rota, Some(c.clone())).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(b.pede(0, Cargo::Financeiro, "GET", "/papeis-da-casa", None).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(faz(&b, GERENCIA, "PATCH", &rota, c).await["vence_em"], "2100-01-01");
+    for r in [
+        "/vigilancia/hoje",
+        "/vigilancia/pasta?de=2026-12-01&ate=2026-12-02",
+        "/aparelhos",
+        "/listas",
+        "/ciclos",
+    ] {
+        assert!(!b.pede(0, GERENCIA, "GET", r, None).await.0.is_success(), "{r}");
+    }
+}
