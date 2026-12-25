@@ -128,6 +128,30 @@ async fn o_que_volta_todo_mes_e_o_costume_entram_com_o_porque(dono: PgPool) {
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn compra_grande_nao_apaga_o_gasto_de_sempre(dono: PgPool) {
+    let p = palco(dono).await;
+    sqlx::query(
+        "insert into lancamentos (clinica_id, id, tipo, situacao, descricao, categoria, valor, forma, vence_em, dia, confirmado_em, confirmado_por, criado_por) \
+         select $1, gen_random_uuid(), 'saida', 'confirmado', 'Material', 'material', 1000, 'pix', d, d, now() - interval '1 day', $2, $2 \
+         from generate_series($3::date - 100, $3::date - 1, interval '1 day') d",
+    )
+    .bind(p.b.casas[0].id)
+    .bind(p.b.casas[0].pessoas[&Financeiro].id)
+    .bind(p.hoje)
+    .execute(&p.b.dono)
+    .await
+    .unwrap();
+    let mes = async || -> i64 {
+        ve(&p).await["costume"]["sai"].as_array().unwrap()[1..29].iter().map(|x| x.as_i64().unwrap()).sum()
+    };
+    assert_eq!(mes().await, 28_000);
+    lanca(&p, "saida", "Material", 5_000, 5, json!({})).await;
+    assert_eq!(mes().await, 23_000, "o que já está combinado é o mesmo gasto");
+    lanca(&p, "saida", "Autoclave", 200_000, 6, json!({})).await;
+    assert_eq!(mes().await, 23_000, "a compra que não se repete vem por cima");
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn convenio_que_atrasa_entra_no_dia_em_que_costuma_pagar(dono: PgPool) {
     let p = palco(dono).await;
     for n in [40, 60, 80] {

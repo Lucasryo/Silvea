@@ -48,7 +48,10 @@ begin
     insert into caixa_saldos (clinica_id, id, valor, dia, por) values (c, md5('lumiar/saldo')::uuid, 1840000, hoje, quem);
   end if;
   insert into custos_da_casa (clinica_id, id, categoria, onde, valor) values
-    (c, md5('lumiar/custo/equipe')::uuid, 'equipe', 'casa', 1450000), (c, md5('lumiar/custo/contas')::uuid, 'contas_da_casa', 'casa', 98000) on conflict do nothing;
+    (c, md5('lumiar/custo/contas')::uuid, 'contas_da_casa', 'casa', 98000) on conflict do nothing;
+  -- Uma compra grande no caminho: é ela que faz faltar, e adiar é o que resolve.
+  insert into lancamentos (clinica_id, id, tipo, descricao, categoria, valor, vence_em, dia, criado_por)
+    values (c, md5('lumiar/autoclave')::uuid, 'saida', 'Autoclave nova', 'outros', 5600000, hoje + 13, hoje + 13, quem) on conflict do nothing;
   i := 0;
   for r in select * from (values (4, 38000, 'Consulta', null, null), (18, 42000, 'Consulta', 'prometeu', 6), (33, 60000, 'Curativo e consulta', 'prometeu', -2), (71, 38000, 'Consulta', 'falou', null)) x(ha, valor, nome, como, promete) loop
     i := i + 1;

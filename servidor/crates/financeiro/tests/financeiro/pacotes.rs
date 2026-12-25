@@ -58,12 +58,12 @@ fn venda(p: &Palco) -> Value {
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn vende_atende_e_para_com_a_conta_certa(dono: PgPool) {
     let p = palco(dono).await;
-    assert_eq!(p.erro(Gerencia, "GET", "/pacotes", Value::Null).await.0, 403, "desligado");
+    assert_eq!(p.erro(Gerencia, "GET", "/pacotes-vendidos", Value::Null).await.0, 403, "desligado");
     liga(&p).await;
-    p.barrados(&[Enfermagem, Profissional], "GET", "/pacotes", Value::Null).await;
-    p.barrados(&[Enfermagem, Profissional], "POST", "/pacotes", venda(&p)).await;
-    let v = p.certo(Recepcao, "POST", "/pacotes", venda(&p)).await;
-    let rota = format!("/pacotes/{}", v["id"].as_str().unwrap());
+    p.barrados(&[Enfermagem, Profissional], "GET", "/pacotes-vendidos", Value::Null).await;
+    p.barrados(&[Enfermagem, Profissional], "POST", "/pacotes-vendidos", venda(&p)).await;
+    let v = p.certo(Recepcao, "POST", "/pacotes-vendidos", venda(&p)).await;
+    let rota = format!("/pacotes-vendidos/{}", v["id"].as_str().unwrap());
     p.vizinho("GET", &rota, Value::Null).await;
     assert_eq!((&v["a_receber"], &v["pago"], &v["a_atender"]), (&json!(100_000), &json!(0), &json!(0)));
 
@@ -73,7 +73,7 @@ async fn vende_atende_e_para_com_a_conta_certa(dono: PgPool) {
     p.confirma(&json!({ "id": um["parcelas"][0]["id"], "versao": 1 }), 0).await;
     let c = marca(&p, 9).await;
     poe(&p, c, "finalizado").await;
-    let v = p.certo(Gerencia, "GET", "/pacotes", Value::Null).await;
+    let v = p.certo(Gerencia, "GET", "/pacotes-vendidos", Value::Null).await;
     let i = &v["itens"][0];
     assert_eq!(
         (&i["feitas"], &i["feito"], &i["a_atender"]),
@@ -82,10 +82,10 @@ async fn vende_atende_e_para_com_a_conta_certa(dono: PgPool) {
     );
     assert_eq!((&v["soma"]["a_atender"], &v["soma"]["sessoes"]), (&json!(16_666), &json!(2)));
     // Quem vende e não vê o dinheiro da casa não recebe a soma dela.
-    assert_eq!(p.certo(Recepcao, "GET", "/pacotes", Value::Null).await["soma"], Value::Null);
+    assert_eq!(p.certo(Recepcao, "GET", "/pacotes-vendidos", Value::Null).await["soma"], Value::Null);
     // Reabriu o atendimento: a sessão volta. Finalizou de novo, gasta uma só.
     poe(&p, c, "atendimento").await;
-    assert_eq!(p.certo(Gerencia, "GET", "/pacotes", Value::Null).await["itens"][0]["feitas"], 0);
+    assert_eq!(p.certo(Gerencia, "GET", "/pacotes-vendidos", Value::Null).await["itens"][0]["feitas"], 0);
     poe(&p, c, "finalizado").await;
     // A segunda foi fora da agenda, e ali a pessoa já fez mais do que pagou.
     let dia = json!({ "id": Uuid::now_v7(), "dia": p.hoje.to_string(), "nota": "Em casa" });
@@ -144,19 +144,19 @@ async fn a_baixa_escolhe_o_pacote_que_vence_primeiro(dono: PgPool) {
         v["antes"] = json!(antes);
         v["pago_antes"] = json!(100_000);
         v["validade"] = json!((p.hoje + Duration::days(dias)).to_string());
-        p.certo(Recepcao, "POST", "/pacotes", v).await["id"].clone()
+        p.certo(Recepcao, "POST", "/pacotes-vendidos", v).await["id"].clone()
     };
     let longe = vende("Longe", 200, 5, 0).await;
     let perto = vende("Perto", 20, 5, 4).await;
     let feitas = async |id: &Value| {
-        p.certo(Gerencia, "GET", &format!("/pacotes/{}", id.as_str().unwrap()), Value::Null).await["pacote"]["feitas"].clone()
+        p.certo(Gerencia, "GET", &format!("/pacotes-vendidos/{}", id.as_str().unwrap()), Value::Null).await["pacote"]["feitas"].clone()
     };
     // O que vence antes gasta a última, e só então o outro começa.
     poe(&p, marca(&p, 9).await, "finalizado").await;
     assert_eq!((feitas(&perto).await, feitas(&longe).await), (json!(5), json!(0)));
     poe(&p, marca(&p, 10).await, "finalizado").await;
     assert_eq!((feitas(&perto).await, feitas(&longe).await), (json!(5), json!(1)));
-    let r = format!("/pacotes/{}/usos", perto.as_str().unwrap());
+    let r = format!("/pacotes-vendidos/{}/usos", perto.as_str().unwrap());
     assert_eq!(
         p.erro(Recepcao, "POST", &r, json!({ "dia": p.hoje.to_string() })).await,
         e(409, "pacote_acabou")
@@ -167,7 +167,7 @@ async fn a_baixa_escolhe_o_pacote_que_vence_primeiro(dono: PgPool) {
     p.sql("update pacotes set vendido_em = vendido_em - 400, validade = validade - 300").await;
     poe(&p, marca(&p, 11).await, "finalizado").await;
     assert_eq!(feitas(&longe).await, 1);
-    let v = p.certo(Gerencia, "GET", "/pacotes", Value::Null).await;
+    let v = p.certo(Gerencia, "GET", "/pacotes-vendidos", Value::Null).await;
     assert!(
         v["itens"].as_array().unwrap().iter().any(|i| i["nome"] == "Longe" && i["venceu"] == true),
         "{v}"
@@ -178,16 +178,16 @@ async fn a_baixa_escolhe_o_pacote_que_vence_primeiro(dono: PgPool) {
 async fn desfazer_a_venda_que_ja_andou(dono: PgPool) {
     let p = palco(dono).await;
     liga(&p).await;
-    let v = p.certo(Recepcao, "POST", "/pacotes", venda(&p)).await;
+    let v = p.certo(Recepcao, "POST", "/pacotes-vendidos", venda(&p)).await;
     let vendeu = p.b.passo(0).await;
     let r = p.b.volta(0, Gerencia, vendeu, "desfazer").await;
     assert!(r.0.is_success(), "{r:?}");
-    assert_eq!(p.certo(Recepcao, "GET", "/pacotes", Value::Null).await["itens"], json!([]));
+    assert_eq!(p.certo(Recepcao, "GET", "/pacotes-vendidos", Value::Null).await["itens"], json!([]));
     assert_eq!(p.conta("select count(*) from lancamentos where situacao = 'previsto'").await, 0);
     let r = p.b.volta(0, Gerencia, vendeu, "refazer").await;
     assert!(r.0.is_success(), "{r:?}");
 
-    let usos = format!("/pacotes/{}/usos", v["id"].as_str().unwrap());
+    let usos = format!("/pacotes-vendidos/{}/usos", v["id"].as_str().unwrap());
     assert_eq!(p.conta("select count(*) from lancamentos where situacao = 'previsto'").await, 2);
     p.certo(Recepcao, "POST", &usos, json!({ "dia": p.hoje.to_string() })).await;
     let v = p.certo(Gerencia, "GET", &format!("/passos/{vendeu}/desfazer"), Value::Null).await;

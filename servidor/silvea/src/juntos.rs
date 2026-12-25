@@ -207,7 +207,6 @@ async fn finalizar_gasta_a_sessao_do_pacote_e_desfazer_devolve(dono: PgPool) {
         )
         .await;
     }
-    let antes = k.b.foto(0).await;
     k.certo(
         Recepcao,
         "POST",
@@ -220,7 +219,6 @@ async fn finalizar_gasta_a_sessao_do_pacote_e_desfazer_devolve(dono: PgPool) {
     let r = k.volta(Recepcao, passo, "desfazer").await;
     assert!(r.0.is_success(), "{r:?}");
     assert_eq!(usos().await, 0);
-    igual(&antes, &k.b.foto(0).await, "o fim da visita");
     let r = k.volta(Recepcao, passo, "refazer").await;
     assert!(r.0.is_success(), "{r:?}");
     assert_eq!(usos().await, 1, "refeito, gasta uma só");

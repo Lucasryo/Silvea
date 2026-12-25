@@ -24,7 +24,7 @@
   let indo = $state(false);
   async function busca(): Promise<void> {
     try {
-      d = await le<Aberto>(`/pacotes/${id}`);
+      d = await le<Aberto>(`/pacotes-vendidos/${id}`);
     } catch (e) {
       erro = recado(e);
     }
@@ -67,7 +67,7 @@
         {#if p.a_atender && !p.parado_em}<div><dt>Pago e ainda não atendido</dt><dd>{reais(p.a_atender)}</dd></div>{/if}
         {#if p.passou}<div><dt>Feito e ainda não pago</dt><dd class="ruim">{reais(p.passou)}</dd></div>{/if}
         <div><dt>Gasta uma sessão</dt><dd>{p.tipo ?? 'Qualquer atendimento'}</dd></div>
-        <div><dt>Vale até</dt><dd>{#if vende && !p.parado_em}<input class="entrada" type="date" aria-label="Validade" value={p.validade ?? ''} disabled={indo} onchange={(e) => void faz('PUT', `/pacotes/${id}`, { versao: p.versao, validade: e.currentTarget.value || null }, 'Validade mudada')} />{:else}{p.validade ? diaCheio(p.validade) : 'Não vence'}{/if}</dd></div>
+        <div><dt>Vale até</dt><dd>{#if vende && !p.parado_em}<input class="entrada" type="date" aria-label="Validade" value={p.validade ?? ''} disabled={indo} onchange={(e) => void faz('PUT', `/pacotes-vendidos/${id}`, { versao: p.versao, validade: e.currentTarget.value || null }, 'Validade mudada')} />{:else}{p.validade ? diaCheio(p.validade) : 'Não vence'}{/if}</dd></div>
         {#if p.parado_em}<div><dt>Parou</dt><dd>{diaCheio(p.parado_em)}. {p.parado_motivo}</dd></div>{/if}
       </dl>
       {#if d.parcelas.length}
@@ -78,13 +78,13 @@
       <h3>As sessões</h3>
       <ul>
         {#if p.antes}<li><span class="cresce">{p.antes} antes da Silvea</span></li>{/if}
-        {#each d.usos as u, i (u.id)}<li><span class="cresce">{p.antes + i + 1}ª, {diaCurto(u.dia)}<small>{u.sozinha ? `Atendimento encerrado${u.com ? `, ${u.com}` : ''}` : (u.nota ?? 'Anotada à mão')}</small></span>{#if vende && !p.parado_em}<button class="bt solto" disabled={indo} aria-label="Devolver a sessão de {diaCurto(u.dia)} ao saldo" onclick={() => void faz('POST', `/pacotes/${id}/usos/${u.id}/tirar`, { versao: u.versao }, 'A sessão voltou para o saldo')}>Devolver</button>{/if}</li>{/each}
+        {#each d.usos as u, i (u.id)}<li><span class="cresce">{p.antes + i + 1}ª, {diaCurto(u.dia)}<small>{u.sozinha ? `Atendimento encerrado${u.com ? `, ${u.com}` : ''}` : (u.nota ?? 'Anotada à mão')}</small></span>{#if vende && !p.parado_em}<button class="bt solto" disabled={indo} aria-label="Devolver a sessão de {diaCurto(u.dia)} ao saldo" onclick={() => void faz('POST', `/pacotes-vendidos/${id}/usos/${u.id}/tirar`, { versao: u.versao }, 'A sessão voltou para o saldo')}>Devolver</button>{/if}</li>{/each}
         {#if !p.antes && !d.usos.length}<li class="apoio">Nenhuma ainda. O atendimento encerrado conta sozinho.</li>{/if}
       </ul>
       {#if vende && !p.parado_em && faltam(p)}
-        <div class="linha anota"><input class="entrada" type="date" aria-label="Dia da sessão" max={sessao.hoje} bind:value={dia} /><button class="bt" disabled={indo || !dia} onclick={() => void faz('POST', `/pacotes/${id}/usos`, { id: uuid7(), dia }, 'Sessão anotada')}>Anotar uma sessão</button></div>
+        <div class="linha anota"><input class="entrada" type="date" aria-label="Dia da sessão" max={sessao.hoje} bind:value={dia} /><button class="bt" disabled={indo || !dia} onclick={() => void faz('POST', `/pacotes-vendidos/${id}/usos`, { id: uuid7(), dia }, 'Sessão anotada')}>Anotar uma sessão</button></div>
         {#if parando}
-          <form class="parar sobe" onsubmit={(e) => { e.preventDefault(); void faz('POST', `/pacotes/${id}/parar`, { versao: p.versao, devolver: devolver ?? 0, motivo }, 'Pacote encerrado').then((x) => x && (parando = false)); }}>
+          <form class="parar sobe" onsubmit={(e) => { e.preventDefault(); void faz('POST', `/pacotes-vendidos/${id}/parar`, { versao: p.versao, devolver: devolver ?? 0, motivo }, 'Pacote encerrado').then((x) => x && (parando = false)); }}>
             <p>{p.passou ? `Fez ${reais(p.passou)} a mais do que pagou.` : p.a_atender ? `Pagou ${reais(p.pago)} e fez ${reais(p.feito)}. Sobram ${reais(p.a_atender)}.` : 'O que foi pago é o que foi feito.'} {p.a_receber ? 'As parcelas abertas saem do caixa.' : ''}</p>
             <CampoReais rotulo="Devolver" valor={devolver} onmuda={(v) => (devolver = v)} apoio="Pelo preço da sessão dentro do pacote. Se o contrato diz outra conta, vale o contrato." />
             <label class="campo"><span>Por que parou</span><input class="entrada" maxlength="300" bind:value={motivo} /></label>

@@ -131,7 +131,7 @@ pub struct DeQuem {
     paciente_id: Option<Uuid>,
 }
 
-/// `GET /pacotes`: quem está em pacote, com o que falta fazer e o que falta pagar. O total da casa é de quem vê o dinheiro.
+/// `GET /pacotes-vendidos`: quem está em pacote, com o que falta fazer e o que falta pagar. O total da casa é de quem vê o dinheiro.
 pub async fn lista(State(app): State<App>, Quem(s): Quem, Busca(q): Busca<DeQuem>) -> Resposta<Json<Value>> {
     abre(&app, &s).await?;
     let mut tx = app.tx(&s).await?;
@@ -175,7 +175,7 @@ struct Parcela {
     entrada: bool,
 }
 
-/// `GET /pacotes/{id}`
+/// `GET /pacotes-vendidos/{id}`
 pub async fn abre_um(
     State(app): State<App>,
     Quem(s): Quem,
@@ -220,7 +220,7 @@ pub struct Vender {
     vence_em: Option<Dia>,
 }
 
-/// `POST /pacotes`: a venda e as parcelas nascem juntas. O que já foi pago antes da Silvea não volta ao caixa.
+/// `POST /pacotes-vendidos`: a venda e as parcelas nascem juntas. O que já foi pago antes da Silvea não volta ao caixa.
 pub async fn vende(State(app): State<App>, Quem(s): Quem, Corpo(v): Corpo<Vender>) -> Resposta<Json<Value>> {
     s.exige(Permissao::VenderPacote)?;
     app.exige_modulo(&s, "pacotes").await?;
@@ -292,7 +292,7 @@ pub struct Validade {
     validade: Option<Dia>,
 }
 
-/// `PUT /pacotes/{id}`: a validade muda, para mais ou para menos. Vazia, não vence.
+/// `PUT /pacotes-vendidos/{id}`: a validade muda, para mais ou para menos. Vazia, não vence.
 pub async fn muda(
     State(app): State<App>,
     Quem(s): Quem,
@@ -333,7 +333,7 @@ pub struct Usar {
     nota: Option<String>,
 }
 
-/// `POST /pacotes/{id}/usos`: a sessão que não passou pela agenda.
+/// `POST /pacotes-vendidos/{id}/usos`: a sessão que não passou pela agenda.
 pub async fn usa(
     State(app): State<App>,
     Quem(s): Quem,
@@ -389,7 +389,7 @@ pub struct Tirar {
     versao: i32,
 }
 
-/// `POST /pacotes/{id}/usos/{uso}/tirar`: a sessão volta para o saldo.
+/// `POST /pacotes-vendidos/{id}/usos/{uso}/tirar`: a sessão volta para o saldo.
 pub async fn tira(
     State(app): State<App>,
     Quem(s): Quem,
@@ -438,7 +438,7 @@ pub struct Parar {
     motivo: String,
 }
 
-/// `POST /pacotes/{id}/parar`: as parcelas abertas saem do caixa, e a devolução entra como conta a pagar.
+/// `POST /pacotes-vendidos/{id}/parar`: as parcelas abertas saem do caixa, e a devolução entra como conta a pagar.
 pub async fn para(
     State(app): State<App>,
     Quem(s): Quem,

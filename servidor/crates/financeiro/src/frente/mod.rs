@@ -410,12 +410,16 @@ async fn monta(tx: &mut Tx, s: &Sessao, hoje: Date) -> Resposta<Value> {
                 .map(|m| (m.dia.0, m.valor.abs(), m.grupo.as_str()))
                 .collect()
         };
-        let variam: Vec<i64> = soma(&|i| i.valor < 0 && !i.mensal).into_iter().map(|v| -v).collect();
+        let gasta = Costume::novo(&lado(false), semanas, ate);
+        // Uma compra maior do que o mês inteiro de costume é outra coisa: ela não toma o lugar do gasto de sempre.
+        let mes = gasta.bloco(BLOCO);
+        let variam: Vec<i64> =
+            soma(&|i| i.valor < 0 && !i.mensal && -i.valor <= mes).into_iter().map(|v| -v).collect();
         OCostume {
             semanas,
             fonte,
             entra: Costume::novo(&lado(true), semanas, ate).completa(hoje, &soma(&|i| i.valor > 0), BLOCO),
-            sai: Costume::novo(&lado(false), semanas, ate).completa(hoje, &variam, BLOCO),
+            sai: gasta.completa(hoje, &variam, BLOCO),
         }
     });
     let certo = soma(&|_| true);

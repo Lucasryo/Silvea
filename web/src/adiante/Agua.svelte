@@ -119,7 +119,7 @@
         {#if m.i}<line x1={passo * m.i} x2={passo * m.i} y1={ALTO - 6} y2={PE - 14} stroke="var(--linha)" />{/if}
         {#if m.i || (meses[1]?.i ?? 99) * passo > 74}<text x={passo * m.i + 6} y={PE - 8}>{alta(MESES[Number(m.d.slice(5, 7)) - 1]!)}</text>{/if}
       {/each}
-      {#each marcas as q (q)}<line x1="0" x2={w} y1={y(q)} y2={y(q)} stroke="var(--linha)" /><text class="marca" x={w - 4} y={y(q) - 4} text-anchor="end">{curto(q)}</text>{/each}
+      {#each marcas as q (q)}<line x1="0" x2={w} y1={y(q)} y2={y(q)} stroke="var(--linha)" />{/each}
       <g class={{ sobe: !prefersReducedMotion.current }} style:transform-origin="0 {y(0)}px">
         <path d={area} fill="url(#{id}l)" clip-path="url(#{id}c)" />
         <path d={area} fill="url(#{id}f)" clip-path="url(#{id}b)" />
@@ -128,6 +128,7 @@
         <path d={traco} fill="none" stroke="var(--critico)" stroke-width="2.5" stroke-linecap="round" clip-path="url(#{id}b)" />
       </g>
       <line x1="0" x2={w} y1={y(0)} y2={y(0)} stroke="var(--tinta-2)" />
+      {#each marcas as q (q)}<text class="marca" x={w - 4} y={y(q) - 4} text-anchor="end">{curto(q)}</text>{/each}
       <text class="marca" x={w - 4} y={y(0) - 4} text-anchor="end">R$ 0</text>
       <line x1={x(vez)} x2={x(vez)} y1={ALTO - 4} y2={PE - 18} stroke="var(--tinta)" stroke-dasharray="3 4" />
       <circle cx={x(vez)} cy={y(v[vez]!)} r="5.5" fill={v[vez]! < 0 ? 'var(--critico)' : 'var(--cor)'} stroke="#fff" stroke-width="2.5" />

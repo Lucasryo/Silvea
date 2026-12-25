@@ -41,7 +41,7 @@
     indo = true;
     erro = '';
     try {
-      const p = await pede<Pacote>('POST', '/pacotes', { id, paciente_id: paciente!.id, nome: t ? `${plural(total, 'sessão', 'sessões')} de ${t.nome}`.slice(0, 120) : `Pacote de ${plural(total, 'sessão', 'sessões')}`, tipo_id: tipo || null, total, preco, validade, parcelas: vezes, ...(ja && { antes, pago_antes: pago ?? 0 }) });
+      const p = await pede<Pacote>('POST', '/pacotes-vendidos', { id, paciente_id: paciente!.id, nome: t ? `${plural(total, 'sessão', 'sessões')} de ${t.nome}`.slice(0, 120) : `Pacote de ${plural(total, 'sessão', 'sessões')}`, tipo_id: tipo || null, total, preco, validade, parcelas: vezes, ...(ja && { antes, pago_antes: pago ?? 0 }) });
       fecha();
       avisos.mostra(`Pacote vendido para ${paciente!.nome}`);
       onvendeu(p);

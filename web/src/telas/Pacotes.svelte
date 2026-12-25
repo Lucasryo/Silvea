@@ -21,7 +21,7 @@
   import { Catalogo } from '../salas/catalogo.svelte';
 
   /** O pacote como dívida dos dois lados: o que a clínica ainda deve em sessão, e o que a pessoa ainda deve em dinheiro. */
-  const f = new Fonte(() => le<Lista>('/pacotes'));
+  const f = new Fonte(() => le<Lista>('/pacotes-vendidos'));
   const c = new Catalogo();
   onMount(() => {
     void f.busca();

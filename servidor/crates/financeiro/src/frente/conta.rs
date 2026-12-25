@@ -118,6 +118,11 @@ impl Costume {
         Self { semana: semana.map(|v| v / semanas) }
     }
 
+    /// Quanto o costume soma num bloco de semanas inteiras.
+    pub fn bloco(&self, dias: usize) -> i64 {
+        self.semana.iter().sum::<i64>() * i64::try_from(dias / 7).unwrap_or(0)
+    }
+
     /// O que falta para cada bloco de dias chegar ao costume. O que já está combinado e o que costuma acontecer falam do
     /// mesmo dinheiro: vale o maior, nunca a soma. Hoje fica de fora, porque já começou.
     pub fn completa(&self, hoje: Date, combinado: &[i64], bloco: usize) -> Vec<i64> {
@@ -252,6 +257,7 @@ mod testes {
         let c = Costume::novo(&v, n, HOJE);
         let mut combinado = vec![0; 15];
         assert_eq!(c.completa(HOJE, &combinado, 7).iter().sum::<i64>(), 1400, "duas segundas");
+        assert_eq!(c.bloco(28), 2800);
         combinado[3] = 200;
         let r = c.completa(HOJE, &combinado, 7);
         assert_eq!((r[7], r[14]), (500, 700), "o que já está combinado desconta da mesma semana");
