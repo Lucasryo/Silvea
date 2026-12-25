@@ -180,6 +180,7 @@
     font-weight: 550;
   }
   li {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 8px;
@@ -197,7 +198,8 @@
     border-radius: var(--r);
     text-align: left;
   }
-  button.usa:hover {
+  button.usa:hover,
+  li:hover:has(.age) .usa {
     background: var(--bandeja);
   }
   .usa b {
@@ -226,7 +228,14 @@
     flex: none;
   }
   @media (hover: hover) {
+    /* Por cima do fim da linha: escondidos, não roubam lugar da frase. */
     .age {
+      position: absolute;
+      inset: 6px 0 6px auto;
+      align-items: center;
+      border-radius: var(--r);
+      padding-left: 28px;
+      background: linear-gradient(90deg, transparent, var(--bandeja) 24px);
       opacity: 0;
       transition: opacity 140ms;
     }
