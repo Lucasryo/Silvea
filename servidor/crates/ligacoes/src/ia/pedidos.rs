@@ -68,13 +68,30 @@ pub async fn andam(tx: &mut Tx, chave: Uuid, numero: Option<i64>) -> Resposta<Ve
         .await?)
 }
 
+/// Como está agora o que o pedido quer mudar. A versão anda até quando se grava o mesmo valor: não conta.
+async fn retrato(tx: &mut Tx, alvo: Option<Uuid>) -> Resposta<Option<String>> {
+    Ok(sqlx::query_scalar(
+        "select md5((to_jsonb(c) - 'versao')::text) from compromissos c where id = $1 \
+         union all select md5((to_jsonb(p) - 'versao')::text) from pacientes p where id = $1",
+    )
+    .bind(alvo)
+    .fetch_optional(&mut **tx)
+    .await?)
+}
+
 /// Põe na fila. O mesmo pedido, repetido enquanto espera, devolve o que já está lá.
 pub async fn pede(p: &Ped, r: &Rota, f: &Ferramenta, por_que: Option<String>) -> Resposta<Andamento> {
     let por_que = texto(por_que, 300, "Por quê")?;
     let mut ensaio = p.app.tx_do_paciente(p.clinica.id).await?;
+    let antes = retrato(&mut ensaio, p.id).await?;
     let deu = (r.faz)(p, &mut ensaio).await;
+    // Com erro no ensaio a transação já não lê mais nada.
+    let igual = deu.is_ok() && antes.is_some() && antes == retrato(&mut ensaio, p.id).await?;
     ensaio.rollback().await?;
     deu?;
+    if igual {
+        return Err(Erro::conflito("nada_muda", "Já está assim na clínica. Não há o que pedir."));
+    }
 
     let corpo = Value::Object(p.corpo.clone());
     let resumo = resume(&format!("{} {:?} {corpo}", f.nome, p.id));

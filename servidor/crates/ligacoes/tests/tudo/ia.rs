@@ -415,6 +415,11 @@ async fn cada_pedido_mostra_o_antes_e_o_depois(dono: PgPool) {
         .await,
         1
     );
+    // Pedir o que já está assim não ocupa a fila de ninguém.
+    let espera = m.num("select count(*) from ligacoes_ia_pedidos").await;
+    let igual = m.usa(&k, "desmarcar_horario", json!({ "id": c["id"], "motivo": "Viajou" })).await;
+    assert!(igual.to_string().contains("Já está assim na clínica"), "{igual}");
+    assert_eq!(m.num("select count(*) from ligacoes_ia_pedidos").await, espera);
     // Recusar leva o recado, e nada muda.
     let c = f.iter().find(|p| p["ferramenta"] == "anotar_contato").unwrap();
     let rota = format!("/ligacoes/ia/pedidos/{}/recusar", c["id"].as_str().unwrap());
