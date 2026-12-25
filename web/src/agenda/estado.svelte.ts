@@ -8,10 +8,13 @@ import { primeiro } from '../nucleo/texto';
 import type { Tudo } from '../salas/catalogo';
 import type { AgendaResposta, Bloqueio, Compromisso, Dia, Espera, Id, Lista, Profissional, Sala, Situacao, TipoAtendimento } from '../nucleo/tipos';
 import { espera, NOME } from './grade';
-import type { Vaga } from './vaga';
+import { vagas } from './vagas.svelte';
 
-export interface Lugar { inicio: string; profissional_id: Id; sala_id: Id | null; encaixe?: boolean }
-export interface Marcacao { paciente: { id: Id; nome: string }; profissional_id: Id; sala_id: Id | null; tipo_id: Id; inicio: string; duracao_min: number; encaixe: boolean; nota: string | null; espera_id: Id | null; equipamento_id?: Id | null; confirmado?: boolean }
+export interface Lugar { inicio: string; profissional_id: Id; sala_id: Id | null; encaixe?: boolean; acima_do_teto?: boolean }
+export interface Marcacao { paciente: { id: Id; nome: string }; profissional_id: Id; sala_id: Id | null; tipo_id: Id; inicio: string; duracao_min: number; encaixe: boolean; nota: string | null; espera_id: Id | null; equipamento_id?: Id | null; confirmado?: boolean; acima_do_teto?: boolean }
+
+/** Quando quem espera pode vir. */
+export type Quando = Pick<Espera, 'preferencia' | 'dias' | 'periodos' | 'aviso_min'>;
 
 /** A agenda na memória. O menu, a grade e os pop-outs leem daqui, e o aviso ao vivo troca só o cartão que mudou. */
 class Agenda {
@@ -27,8 +30,8 @@ class Agenda {
   carregando = $state(false);
   pronta = $state(false);
   erro = $state('');
-  /** O horário que acabou de abrir porque alguém saiu dele. */
-  vaga = $state.raw<Vaga | null>(null);
+  /** Quem acabou de faltar: é a hora de oferecer outro horário. */
+  faltou = $state.raw<Compromisso | null>(null);
   /** Quem chegou desde que esta página abriu. */
   chegadas = $state.raw<{ id: Id; nome: string; quando: string }[]>([]);
   #semanas = new Map<Dia, { v: string }>();
@@ -45,8 +48,10 @@ class Agenda {
     ];
     void this.mostra(sessao.hoje);
     void this.buscaEspera();
+    vagas.liga();
   }
   desliga(): void {
+    vagas.desliga();
     for (const f of this.#solta) f();
     this.#solta = [];
   }
@@ -198,6 +203,7 @@ class Agenda {
       const texto = { marcado: 'voltou para a confirmar', confirmado: 'confirmou', chegou: 'chegou', atendimento: 'entrou em atendimento', finalizado: 'atendimento feito', faltou: 'faltou', cancelado: 'saiu da agenda' }[para];
       avisos.mostra(`${c.paciente.nome}: ${texto}.${noCaixa && ` ${noCaixa}`}`); // O Desfazer é o do servidor: de "faltou" não se volta direto para "confirmou" por outro passo.
       if (para === 'cancelado' && c.versao > 0) this.#abriu(c);
+      if (para === 'faltou' && sessao.pode('EditarAgenda')) this.faltou = c;
     }
     return ok;
   }
@@ -213,7 +219,7 @@ class Agenda {
   /** Vale para os próximos dias: a vaga de daqui a um mês se preenche sozinha. */
   #abriu(c: Compromisso): void {
     const falta = Date.parse(c.inicio) - sessao.agora;
-    if (sessao.pode('EditarAgenda') && falta > 0 && falta < 8 * 86_400_000) this.vaga = { inicio: c.inicio, fim: c.fim, profissional_id: c.profissional_id, sala_id: c.sala_id, de: c.id };
+    if (falta > 0 && falta < 8 * 86_400_000) void vagas.abriu(c);
   }
   #leva(id: Id, l: Lugar): Promise<boolean> {
     return this.#muda(
@@ -252,6 +258,50 @@ class Agenda {
     }
   }
 
+  /** Vários horários da mesma pessoa de uma vez. Ou entram todos, ou nenhum. */
+  async marcaSerie(m: Omit<Marcacao, 'inicio' | 'encaixe' | 'confirmado'>, inicios: string[], fala: string): Promise<ErroApi | null> {
+    const { paciente, espera_id, ...resto } = m;
+    try {
+      const r = await pede<{ itens: Compromisso[] }>('POST', '/agenda/series', { id: uuid7(), paciente_id: paciente.id, ...resto, ...(espera_id && { espera_id }), inicios }, { repete: true });
+      r.itens.forEach((c) => this.aplica(c));
+      if (espera_id) this.espera = this.espera.filter((e) => e.id !== espera_id);
+      avisos.mostra(`${paciente.nome}: ${inicios.length} horários marcados, ${fala}.`);
+      return null;
+    } catch (e) {
+      return e instanceof ErroApi ? e : new ErroApi(0, 'interno', recado(e));
+    }
+  }
+
+  /** Os horários de uma série, os que já passaram também. */
+  async serie(id: Id): Promise<Compromisso[]> {
+    const { itens } = await le<{ itens: Compromisso[] }>(`/agenda/series/${id}`);
+    itens.forEach((c) => this.aplica(c));
+    return itens;
+  }
+  async mudaSerie(id: Id, m: { a_partir: Id; versao: number; inicio: string; profissional_id: Id; sala_id: Id | null; trocas: { id: Id; inicio: string }[] }, diz: string): Promise<ErroApi | null> {
+    try {
+      const { itens } = await pede<{ itens: Compromisso[] }>('PATCH', `/agenda/series/${id}`, m);
+      itens.forEach((c) => this.aplica(c));
+      avisos.mostra(diz);
+      return null;
+    } catch (e) {
+      return e instanceof ErroApi ? e : new ErroApi(0, 'interno', recado(e));
+    }
+  }
+  /** Sem `a_partir`, todos os que ainda não aconteceram. */
+  async cancelaSerie(c: Compromisso, a_partir: Id | undefined, porque: { motivo?: string; motivo_id?: Id }): Promise<void> {
+    try {
+      const antes = new Map([...this.comps].filter(([, x]) => x.serie_id === c.serie_id).map(([k, x]) => [k, x.situacao]));
+      const { itens } = await pede<{ itens: Compromisso[] }>('POST', `/agenda/series/${c.serie_id}/cancelar`, { ...(a_partir && { a_partir }), ...porque });
+      itens.forEach((x) => this.aplica(x));
+      const n = itens.filter((x) => x.situacao === 'cancelado' && antes.get(x.id) !== 'cancelado').length;
+      avisos.mostra(`${c.paciente.nome}: ${n > 1 ? `${n} horários saíram` : 'a série saiu'} da agenda.`);
+      this.#abriu(c);
+    } catch (e) {
+      avisos.ruim(recado(e));
+    }
+  }
+
   async fechaHorario(b: Omit<Bloqueio, 'id'> & { manter?: boolean }): Promise<ErroApi | null> {
     const id = uuid7();
     try {
@@ -279,7 +329,7 @@ class Agenda {
     }
   }
 
-  async poeNaEspera(e: { paciente: { id: Id; nome: string }; profissional_id: Id | null; tipo_id: Id; preferencia: string | null }): Promise<ErroApi | null> {
+  async poeNaEspera(e: { paciente: { id: Id; nome: string }; profissional_id: Id | null; tipo_id: Id } & Quando): Promise<ErroApi | null> {
     const { paciente, ...resto } = e;
     try {
       const r = await pede<Espera>('POST', '/agenda/espera', { id: uuid7(), paciente_id: paciente.id, ...resto }, { repete: true });
@@ -287,6 +337,18 @@ class Agenda {
       avisos.mostra(`${paciente.nome} entrou na lista de espera.`, () => void this.tiraDaEspera(r, false));
       return null;
     } catch (x) {
+      return x instanceof ErroApi ? x : new ErroApi(0, 'interno', recado(x));
+    }
+  }
+  /** Vai tudo junto: o que não veio fica sem preferência. */
+  async mudaEspera(e: Espera, m: Quando & { profissional_id: Id | null }): Promise<ErroApi | null> {
+    try {
+      const r = await pede<Espera>('PATCH', `/agenda/espera/${e.id}`, { versao: e.versao, ...m });
+      this.espera = this.espera.map((x) => (x.id === r.id ? r : x));
+      avisos.mostra(`${e.paciente.nome}: espera atualizada.`);
+      return null;
+    } catch (x) {
+      if (ehErro(x, 'versao_antiga')) void this.buscaEspera();
       return x instanceof ErroApi ? x : new ErroApi(0, 'interno', recado(x));
     }
   }

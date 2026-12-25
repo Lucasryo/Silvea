@@ -5,13 +5,15 @@
   import { pede, recado } from '../nucleo/api';
   import { avisos, festa } from '../nucleo/avisos.svelte';
   import { uuid7 } from '../nucleo/id';
+  import { pedidos } from '../nucleo/pedidos.svelte';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
-  import { alta, diaFalado, horaDe, partes, duracao } from '../nucleo/tempo';
+  import { alta, diaCurto, diaFalado, horaDe, instante, partes, duracao, somaDias } from '../nucleo/tempo';
   import { primeiro } from '../nucleo/texto';
   import type { Atendimento, Compromisso, Id, Situacao } from '../nucleo/tipos';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
+  import Segmento from '../pecas/Segmento.svelte';
   import NoPlano from '../clube/NoPlano.svelte';
   import Falta from '../pix/Falta.svelte';
   import Chamar from '../sala/Chamar.svelte';
@@ -40,6 +42,29 @@
     trocou = true;
     void tick().then(() => corpo?.querySelector<HTMLElement>(p === 'nota' ? 'textarea' : p ? '.parte' : '[data-foco], button')?.focus({ preventScroll: true }));
   });
+  /** Este horário e os irmãos dele, quando foram marcados juntos. */
+  let irmaos = $state.raw<Compromisso[]>([]);
+  // svelte-ignore state_referenced_locally
+  if (agenda.comps.get(id)?.serie_id) void agenda.serie(agenda.comps.get(id)!.serie_id!).then((v) => (irmaos = v), () => {});
+  const faltam = $derived(irmaos.filter((x) => movel(x.situacao)));
+  const adiante = $derived(faltam.filter((x) => (x.serie_n ?? 0) >= (c?.serie_n ?? 0)));
+  const ultimo = $derived(c && irmaos.length > 1 && adiante.length <= 1);
+  type Quais = 'este' | 'adiante' | 'todos';
+  let quais = $state<Quais>('este');
+  const alcance = $derived([{ v: 'este', t: 'Só este' }, ...(adiante.length > 1 ? [{ v: 'adiante', t: `Daqui em diante, ${adiante.length}` }] : []), ...(faltam.length > adiante.length ? [{ v: 'todos', t: `Todos, ${faltam.length}` }] : [])] as { v: Quais; t: string }[]);
+  function cancela(m: { motivo?: string; motivo_id?: Id }, fecha: () => void): void {
+    if (quais === 'este' || !c) return void passa('cancelado', fecha, m);
+    fecha();
+    void agenda.cancelaSerie(c, quais === 'adiante' ? c.id : undefined, m);
+  }
+  /** A última da série é a hora de perguntar se continua: uma semana depois, na mesma hora, já repetindo. */
+  function continua(fecha: () => void): void {
+    if (!c) return;
+    const p = partes(c.inicio, sessao.fuso);
+    const quem = { paciente: { id: c.paciente.id, nome: c.paciente.nome }, tipo_id: c.tipo_id, repete: true, vaga: { inicio: instante(somaDias(p.dia, 7), p.min, sessao.fuso), profissional_id: c.profissional_id } };
+    fecha();
+    setTimeout(() => (pedidos.marcar = quem), 150);
+  }
   let papel = $state(false);
   let indo = $state(false);
 
@@ -108,6 +133,7 @@
         <p class="apoio">{agenda.nomeTipo(c.tipo_id)} com {agenda.prof(c.profissional_id)?.curto ?? ''}, {agenda.nomeSala(c.sala_id).toLowerCase()}{#if c.equipamento_id}, com {agenda.nomeAparelho(c.equipamento_id).toLowerCase()}{/if}{#if c.encaixe}. Encaixe{/if}{#if c.marcou_sozinho}. Marcou pelo celular{/if}</p>
         {#if legenda.dono.get(c.paciente.id)}<p class="apoio">{alta(legenda.dono.get(c.paciente.id)!)}</p>{/if}
         {#if legenda.sessao.get(c.id)}{const s = $derived(legenda.sessao.get(c.id)!)}<p class="sessao"><b>Sessão {s.n} de {s.total}</b><span class="apoio">{s.nome}{s.n === s.total ? '. É a última' : s.n === s.total - 1 ? '. Falta uma depois desta' : ''}</span><i style:--v={s.n / s.total}></i></p>{/if}
+        {#if irmaos.length > 1}<p class="serie"><b>Horário {c.serie_n} de {irmaos.length}</b><span class="apoio">{ultimo ? 'É o último da série' : `Vai até ${diaCurto(partes(adiante.at(-1)!.inicio, sessao.fuso).dia)}`}</span>{#if ultimo && edita && c.situacao !== 'cancelado'}<button class="bt" onclick={() => continua(fecha)}>Continuar a série</button>{/if}</p>{/if}
         <div class="via" aria-hidden="true">{#each [1, 2, 3, 4, 5] as n (n)}<i class={{ feito: n <= CAMINHO[c.situacao] }} style:--i={n}></i>{/each}</div>
         <div class="linha larga estado">
           <b class={c.situacao}>{NOME[c.situacao]}{c.situacao === 'chegou' && c.chegou_em ? ` às ${horaDe(c.chegou_em, sessao.fuso)}` : c.situacao === 'atendimento' && c.comecou_em ? ` desde ${horaDe(c.comecou_em, sessao.fuso)}` : ''}</b>
@@ -117,7 +143,8 @@
         {#if parte}<div class="parte pilha" tabindex="-1" role="group" aria-label={PARTES[parte]}>
         {#if parte === 'cancela' || parte === 'falta'}<Falta compromisso={c.id} so_veio />{/if}
         {#if parte === 'cancela'}
-          <PorQue uso="cancelamento" onvolta={() => (parte = '')} onpronto={(m) => passa('cancelado', fecha, m)} />
+          {#if alcance.length > 1}<Segmento nome="Quais cancelar" cheio opcoes={alcance} valor={quais} onmuda={(v) => (quais = v)} />{/if}
+          <PorQue uso="cancelamento" onvolta={() => (parte = '')} onpronto={(m) => cancela(m, fecha)} />
         {:else if parte === 'falta'}
           <PorQue uso="falta" onvolta={() => (parte = '')} onpronto={(m) => passa('faltou', fecha, m)} />
         {:else if parte === 'ajusta'}<Ajusta {c} onvolta={() => (parte = '')} />
@@ -166,6 +193,16 @@
 {/if}
 
 <style>
+  .serie {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    font-size: 13px;
+  }
+  .serie .bt {
+    margin-left: auto;
+  }
   .sessao {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);

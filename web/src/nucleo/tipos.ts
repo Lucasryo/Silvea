@@ -64,6 +64,9 @@ export interface Compromisso {
   pelo_celular?: boolean;
   /** Foi a própria pessoa quem marcou, pelo link. */
   marcou_sozinho?: boolean;
+  /** Horários marcados de uma vez para a mesma pessoa, e a vez deste entre eles. */
+  serie_id?: Id | null;
+  serie_n?: number | null;
   versao: number;
 }
 export interface Profissional {
@@ -95,12 +98,18 @@ export interface AgendaResposta {
   bloqueios: Bloqueio[];
 }
 export interface Vaga { profissional_id: Id; sala_id: Id | null; inicio: Instante; fim: Instante }
+export type Periodo = 'manha' | 'tarde' | 'noite';
 export interface Espera {
   id: Id;
   paciente: { id: Id; nome: string };
   profissional_id: Id | null;
   tipo_id: Id;
   preferencia: string | null;
+  /** Dias da semana e partes do dia em que ela pode vir. Nulo é qualquer um. */
+  dias?: number[] | null;
+  periodos?: Periodo[] | null;
+  /** Com quantos minutos de aviso ela consegue chegar. */
+  aviso_min?: number | null;
   criado_em: Instante;
   versao: number;
 }

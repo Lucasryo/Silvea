@@ -2,6 +2,7 @@
   import { pal } from './areas/palavras.svelte';
   import type { Component, Snippet } from 'svelte';
   import { agenda } from './agenda/estado.svelte';
+  import { vagas } from './agenda/vagas.svelte';
   import { liga, rota } from './nucleo/rota.svelte';
   import { ajuda } from './nucleo/ajuda.svelte';
   import { app } from './nucleo/app.svelte';
@@ -129,9 +130,10 @@
     if (!Faz && pedindo.ativo) import('./faz/Camada.svelte').then((m) => (Faz = m.default), () => {});
   });
   $effect(() => ajuda.liga((onde) => rota.vai(onde)));
-  let Vaga = $state.raw<Component<{ v: NonNullable<typeof agenda.vaga> }> | null>(null);
+  // O que a agenda encosta no pé da tela, a vaga e a falta, só baixa quando acontece.
+  let Encostados = $state.raw<Component | null>(null);
   $effect(() => {
-    if (!Vaga && agenda.vaga) import('./agenda/AbriuVaga.svelte').then((m) => (Vaga = m.default), () => {});
+    if (!Encostados && (vagas.nova || vagas.pop || agenda.faltou)) import('./agenda/Encostados.svelte').then((m) => (Encostados = m.default), () => {});
   });
   const escreve = (e: Event): boolean => !!(e.target as Element | null)?.closest?.('input, textarea, select, [contenteditable]');
   function tecla(e: KeyboardEvent): void {
@@ -185,6 +187,7 @@
   <header class="cabeca sem-papel">
     <p class="onde">{#if mae}<a class="dedo" href="/{mae.raiz}" {@attach liga}>{mae.nome}</a><Icone nome="dir" />{/if}<b>{atual?.nome ?? ''}</b></p>
     {#if busca}<button class="busca" onclick={(e) => abre('busca', e)}><Icone nome="busca" /><span class="cresce">Buscar ou fazer</span><kbd>Ctrl K</kbd></button>{/if}
+    {#if vagas.itens.length}<button class="bt surge vagas" data-vagas title="Horários que abriram e ninguém preencheu ainda" onclick={(e) => (vagas.pop = { id: null, de: origemDe(e) })}>{vagas.itens.length === 1 ? 'Vaga' : 'Vagas'}<b class="n">{vagas.itens.length}</b></button>{/if}
     <button class="bt solto voltar" title="Tudo que foi feito, com volta. Ctrl Z desfaz o último passo" onclick={(e) => (passos.historia = { de: origemDe(e) })}>Desfazer</button>
     <button class="bt solto so sino" aria-label={sinos ? `Avisos: ${sinos}` : 'Avisos'} onclick={(e) => abre('sino', e)}><Icone nome="sino" />{#if sinos}<b>{sinos}</b>{/if}</button>
     {#if acoes.length}<button class="bt criar" onclick={(e) => abre('criar', e)}>Criar</button>{/if}
@@ -215,7 +218,7 @@
 {#if ajuda.pedido}{#await import('./ligacoes/PedeAjuda.svelte') then { default: PedeAjuda }}<PedeAjuda tela={atual} />{/await}{/if}
 {#if Camada}<Camada />{/if}
 {#if Faz}<Faz oncontinua={() => abre('busca')} />{/if}
-{#if Vaga && agenda.vaga}{#key agenda.vaga}<Vaga v={agenda.vaga} />{/key}{/if}
+{#if Encostados}<Encostados />{/if}
 {#if pop?.q === 'busca'}
   {#await import('./menu/Busca.svelte') then { default: Busca }}<Busca {telas} tela={atual?.raiz ?? ''} acoes={daBusca} de={pop.de} onfecha={() => pop?.q === 'busca' && (pop = null)} />{/await}
 {:else if pop?.q === 'mais'}
@@ -397,6 +400,9 @@
     color: var(--tinta-2);
     font-size: 11.5px;
     font-weight: 600;
+  }
+  .vagas {
+    gap: 7px;
   }
   .eu {
     display: flex;

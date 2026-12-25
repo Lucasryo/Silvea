@@ -1,0 +1,55 @@
+<script lang="ts">
+  import { sessao } from '../nucleo/sessao.svelte';
+  import { diaFalado, horaDe, partes } from '../nucleo/tempo';
+  import { plural } from '../nucleo/texto';
+  import type { Compromisso } from '../nucleo/tipos';
+  import type { Origem } from '../pecas/lugar';
+  import { quemServe } from './candidatos';
+  import Encostado from './Encostado.svelte';
+  import { agenda } from './estado.svelte';
+  import PopRemarca from './PopRemarca.svelte';
+  import PopVagas from './PopVagas.svelte';
+  import type { Cabe } from './vaga';
+  import { vagas } from './vagas.svelte';
+
+  /** O que a agenda encosta no pé de qualquer tela: a vaga que acabou de abrir e a pessoa que acabou de faltar. */
+  const nova = $derived(vagas.uma(vagas.nova));
+  let cabem = $state.raw<Cabe[]>([]);
+  let remarca = $state.raw<{ c: Compromisso; de: Origem } | null>(null);
+  $effect(() => {
+    const v = nova;
+    cabem = [];
+    if (v) void quemServe(v).then((l) => { if (vagas.nova === v.id) cabem = l; });
+  });
+  const quando = $derived(nova ? `${diaFalado(partes(nova.inicio, sessao.fuso).dia, sessao.hoje)} às ${horaDe(nova.inicio, sessao.fuso)}` : '');
+  const falta = $derived(remarca ? null : agenda.faltou);
+</script>
+
+<div class="pe">
+  {#if falta}{#key falta.id}
+    <Encostado titulo="{falta.paciente.nome} não veio" sub="Três horários e a mensagem já estão prontos." botao="Oferecer outro" tempo={20_000} dispensa="Agora não" onabre={(de) => { remarca = { c: falta, de }; agenda.faltou = null; }} onsai={() => (agenda.faltou = null)} />
+  {/key}{/if}
+  {#if nova && !vagas.pop}{#key nova.id}
+    <Encostado titulo="Abriu uma vaga {quando}" sub="{cabem.length ? plural(cabem.length, 'pessoa cabe', 'pessoas cabem') : 'Ninguém da espera cabe'} nela com {agenda.prof(nova.profissional_id)?.curto ?? ''}" botao="Ver quem" tempo={14_000} para="[data-vagas]" dispensa="Guardar em Vagas" onabre={(de) => { vagas.pop = { id: nova.id, de }; vagas.nova = null; }} onsai={() => (vagas.nova = null)} />
+  {/key}{/if}
+</div>
+{#if vagas.pop}{#key vagas.pop}<PopVagas id={vagas.pop.id} de={vagas.pop.de} onfecha={() => (vagas.pop = null)} />{/key}{/if}
+{#if remarca}{#key remarca}<PopRemarca c={remarca.c} de={remarca.de} onfecha={() => (remarca = null)} />{/key}{/if}
+
+<style>
+  .pe {
+    position: fixed;
+    right: 20px;
+    bottom: 84px;
+    z-index: 40;
+    display: grid;
+    gap: 10px;
+    pointer-events: none;
+  }
+  @media (max-width: 760px) {
+    .pe {
+      right: 12px;
+      bottom: calc(136px + env(safe-area-inset-bottom));
+    }
+  }
+</style>
