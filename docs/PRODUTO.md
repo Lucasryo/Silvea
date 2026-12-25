@@ -90,6 +90,18 @@ De 0 a 10 e uma frase, pelo link, depois do atendimento. Uma vez por visita, no 
 
 Importar pacientes, agenda e procedimentos de planilha, com prévia, duplicados à vista e **desfazer a importação inteira**. Levar tudo embora quando quiser, em arquivo aberto.
 
+## Faz para mim
+A pessoa escreve ou fala no Ctrl K o que quer, do jeito dela: "atestado de 2 dias pra ela e pede hemograma". Módulo `faz_para_mim`, ligado, e a clínica pode desligar.
+- **O que entende:** receita, repetir a última, atestado, comparecimento, exame, encaminhamento, marcar, mudar, desmarcar, retorno, fechar a agenda, receber, despesa, recado, tarefa, aviso de atraso, mensagem, baixa no estoque, ficha e agenda no papel. Por regras, no aparelho: a frase não sai da clínica. Só oferece o que a profissão e o cargo fazem, e o servidor recusa do mesmo jeito.
+- **Os campos:** cada um é uma gota que diz de onde veio, "da sua frase", "da última visita", "com você agora", e acende o pedaço da frase. Toca e muda ali. O que falta pergunta. Nome repetido mostra o nascimento. Hora ocupada já traz as vagas perto dela. O que não foi usado da frase aparece.
+- **O passo da pessoa:** agenda, recado, tarefa e mensagem pronta acontecem ali, com Desfazer. Receita, documento, dinheiro e estoque abrem na tela certa, preenchidos, e param antes de assinar, emitir, receber ou lançar. Alergia avisa como sempre.
+- **A mão:** a gota passa pelos campos da tela que abriu, em cerca de um segundo, e para no que é da pessoa. Qualquer toque termina na hora, e esse primeiro toque nunca aperta o botão final. Com movimento reduzido, tudo já vem preenchido e realçado.
+- **Vários pedidos:** a frase com dois pedidos vira fila. Depois do primeiro, uma faixa lembra o que falta.
+- **Quem não pode:** quem atende e não mexe na agenda manda o pedido como tarefa para a recepção.
+- **Falar:** o botão Falar ou segurar Alt V, com o ditado que já existe e o módulo `ditado`.
+- **De novo:** o pedido feito duas vezes vira atalho, só naquele aparelho, sem nome, remédio nem texto.
+- **Onde fica:** `web/src/faz`. `entende.ts` lê, `regras.ts` completa e faz, `leitor.ts` é a porta para outro leitor.
+
 ## Régua de recursos
 
 O cliente escolheu o salte.app como referência de recurso e acabamento. Lido no site deles em 22/12/2026. A estrutura da UI segue a deles; cor, texto e marca são nossos, e nenhum arquivo ou imagem de lá entra aqui.

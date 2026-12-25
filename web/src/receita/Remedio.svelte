@@ -39,7 +39,7 @@
   });
 </script>
 
-<li class={['cartao sobe', { aberto, alerta: avisos.length }]} style:--i={n}>
+<li class={['cartao sobe', { aberto, alerta: avisos.length }]} data-mao style:--i={n}>
   <div class="topo">
     <button class="abre" aria-expanded={aberto} disabled={leitura} onclick={onabre}>
       {#if !aberto}<span class="n">{n + 1}</span>{/if}
@@ -57,7 +57,7 @@
   {/each}
   {#if aberto && !leitura}
     <div class="dentro" transition:slide={{ duration: calmo ? 0 : 260 }}>
-      <label class="campo"><span>Como tomar, do seu jeito</span><input bind:this={campo} id="como-{x.chave}" class="entrada" value={como} maxlength="500" placeholder="1 {x.unidade} de 8 em 8 horas por 5 dias" oninput={(e) => onescreve(e.currentTarget.value)} /></label>
+      <label class="campo"><span>Como tomar, do seu jeito</span><input bind:this={campo} data-mao-falta={falta ? '' : undefined} id="como-{x.chave}" class="entrada" value={como} maxlength="500" placeholder="1 {x.unidade} de 8 em 8 horas por 5 dias" oninput={(e) => onescreve(e.currentTarget.value)} /></label>
       <div class="dicas" role="group" aria-label="Completar a frase">
         {#each dicas(l, x.unidade) as d, i (d.t)}<button class="sobe" style:--i={i} onclick={() => { onescreve(completa(como, d)); campo?.focus(); }}>{d.t}</button>{/each}
       </div>

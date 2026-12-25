@@ -26,6 +26,8 @@ export interface Passo extends Tempo {
   prof?: Dito<Id>;
   tipo?: Dito<Id>;
   encaixe?: Dito<true>;
+  /** Ao mudar de horário: onde a pessoa está hoje. */
+  era?: Dito<{ dia: Dia; hora: number | null }>;
   /** A clínica inteira, e não a agenda de uma pessoa. */
   todos?: Dito<true>;
   remedios?: RemedioDito[];
@@ -372,8 +374,11 @@ function monta(faz: Faz, frase: string, c: Contexto): Passo | null {
     case 'remarcar': {
       verbo(/\b(?:remarc\w+|reagend\w+|mud(?:a|ar|e)|troc(?:a|ar|que)|pass(?:a|ar|e)|jog(?:a|ar|ue)|adi(?:a|ar|e)|antecip(?:a|ar|e)|empurr(?:a|ar|e)|transfer(?:e|ir)|puxar?)\b/);
       // "De hoje para sexta": o primeiro é onde está, o segundo é para onde vai.
-      const era = r.pega(/\bd[eao] (?:hoje|amanha|segunda|terca|quarta|quinta|sexta|dia \d+|\d+\/\d+)(?:-feira)?(?= (?:para|pra|pro) )/);
-      void era;
+      const era = r.pega(/\bd[eao] (?:hoje|amanha|segunda|terca|quarta|quinta|sexta|dia \d+|\d+\/\d+)(?:-feira)?(?: (?:as )?\d{1,2}(?:[:h]\d{0,2})?(?: horas?)?)?(?= (?:para|pra|pro|as|a) )/);
+      if (era) {
+        const q = quandoDito(new Riscada(era.trecho.replace(/^d[eao] /i, '')), c.hoje, c.minuto);
+        if (q.dia) p.era = { v: { dia: q.dia.v, hora: q.hora?.v ?? null }, trecho: era.trecho };
+      }
       const profi = profissional(r, c);
       if (profi) p.prof = profi;
       tempo();
@@ -553,10 +558,11 @@ const PRECISA: Record<Faz, (c: Contexto) => boolean> = {
   volta: (c) => c.pode('EditarProntuario'),
   receber: (c) => c.pode('ReceberNoBalcao') || c.pode('EditarFinanceiro'),
   despesa: (c) => c.pode('EditarFinanceiro'),
-  recado: (c) => c.tem('recados') && !c.sozinho, tarefa: (c) => c.tem('recados'), atraso: (c) => c.pode('VerAgenda'),
+  recado: (c) => c.tem('recados') && !c.sozinho, tarefa: (c) => c.tem('recados'), atraso: (c) => c.pode('VerAgenda') && c.tem('recados') && !c.sozinho,
   baixa: (c) => c.tem('estoque'), mensagem: (c) => c.pode('GerenciarCampanhas'),
   ficha: (c) => c.pode('VerFichaPaciente'), imprimir: (c) => c.pode('VerAgenda'),
 };
+export const podePedir = (f: Faz, c: Contexto): boolean => PRECISA[f](c);
 /** O que a recepção faz por quem atende: em vez de um "não", o pedido vira tarefa para ela. */
 const DA_RECEPCAO = new Set<Faz>(['marcar', 'remarcar', 'desmarcar', 'bloquear', 'mensagem', 'volta']);
 function cabe(p: Passo, c: Contexto): Passo | null {

@@ -135,7 +135,7 @@
         </section>
       {:else}<p class="ok linha sobe">Nada a preencher</p>{/if}
       {#if noCadastro.length}<p class="apoio">Falta no cadastro: {noCadastro.join(', ')}.</p>{/if}
-      <button class="bt tinta todo" disabled={Boolean(falta.length)} onclick={(e) => (pop = { q: 'emite', de: origemDe(e) })}>Emitir</button>
+      <button class="bt tinta todo" data-mao-fim disabled={Boolean(falta.length)} onclick={(e) => (pop = { q: 'emite', de: origemDe(e) })}>Emitir</button>
       {#if modelo}<Fonte de={[modelo]} />{/if}
       {#if mexeTexto}
         <label class="campo sobe"><span>Texto só deste documento</span><textarea class="entrada" rows="8" maxlength="20000" value={p.folha.base} oninput={(e) => p.poe({ base: e.currentTarget.value })}></textarea></label>

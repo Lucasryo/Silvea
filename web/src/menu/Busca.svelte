@@ -5,6 +5,8 @@
   import { avisos } from '../nucleo/avisos.svelte';
   import { uuid7 } from '../nucleo/id';
   import { pedidos } from '../nucleo/pedidos.svelte';
+  import { temVoz } from '../atendimento/voz.svelte';
+  import { pedindo } from '../faz/estado.svelte';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { PALAVRAS } from '../nucleo/procura';
@@ -19,8 +21,8 @@
   import { casa, pareceP, pedido, type Verbo } from './frase';
 
   export interface Acao { nome: string; faz: () => void }
-  interface Props { telas: Tela[]; acoes: Acao[]; de: Origem | undefined; onfecha: () => void }
-  const { telas, acoes, de, onfecha }: Props = $props();
+  interface Props { telas: Tela[]; tela?: string; acoes: Acao[]; de: Origem | undefined; onfecha: () => void }
+  const { telas, tela = '', acoes, de, onfecha }: Props = $props();
 
   let texto = $state('');
   let pessoas = $state.raw<PacienteCurto[]>([]);
@@ -35,6 +37,22 @@
   const pergunta = $derived(pareceP(texto));
   let resposta = $state.raw<Resposta | null>(null);
   let campo = $state<HTMLInputElement>();
+  /** O pedido em palavras. O entendedor só baixa quando a frase tem cara de frase, e a lista dá lugar a ele. */
+  const faz = $derived(sessao.tem('faz_para_mim'));
+  let naMesa = $state(0);
+  let mesa = $state<{ enter: () => void }>();
+  let falando = $state('');
+  let fala = $state<{ aperta: () => void; solta: () => void }>();
+  // svelte-ignore state_referenced_locally
+  const veio = Boolean(pedindo.volta);
+  let baixou = $state(veio);
+  $effect(() => {
+    if (faz && / \S/.test(texto.trim())) baixou = true;
+  });
+  function dita(t: string): void {
+    texto = [texto.trim(), t.trim()].filter(Boolean).join(' ').replace(/[.]$/, '');
+    digita();
+  }
   const meu = $derived(sessao.eu?.usuario.profissional_id);
   const atende = $derived(sessao.pode('EditarProntuario') && Boolean(meu));
 
@@ -98,6 +116,11 @@
     }, 160);
   }
   function tecla(e: KeyboardEvent, fecha: () => void): void {
+    if (naMesa && e.key === 'Enter') {
+      e.preventDefault();
+      if (!e.repeat) mesa?.enter();
+      return;
+    }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       vez = (vez + (e.key === 'ArrowDown' ? 1 : -1) + itens.length) % Math.max(1, itens.length);
@@ -116,6 +139,16 @@
   }
 </script>
 
+<!-- Na captura: a consulta aberta por baixo também ouve Alt V, e o pedido é o da frente. -->
+<svelte:window
+  onkeydowncapture={(e) => {
+    if (!fala || !e.altKey || e.ctrlKey || e.metaKey || e.code !== 'KeyV') return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (!e.repeat) fala.aperta();
+  }}
+  onkeyup={(e) => (e.code === 'KeyV' || e.key === 'Alt') && fala?.solta()}
+/>
 <Pop titulo="Buscar" limpo tipo="centro" largura={600} {de} {onfecha}>
   {#snippet children(fecha)}
     <div class="topo">
@@ -125,18 +158,21 @@
         bind:this={campo}
         oninput={digita}
         onkeydown={(e) => tecla(e, fecha)}
-        placeholder="Nome, tela ou pergunta: quanto entrou hoje?"
+        placeholder={falando || (faz ? 'Peça ou busque' : 'Nome, tela ou pergunta: quanto entrou hoje?')}
         aria-label="Buscar {pal.um} ou tela, ou perguntar"
         role="combobox"
-        aria-expanded="true"
+        aria-expanded={!naMesa}
         aria-controls="achados"
         aria-activedescendant={itens[vez] ? `ach${vez}` : undefined}
         autocomplete="off"
         spellcheck="false"
         data-foco
       />
-      <kbd>Esc</kbd>
+      {#if faz && temVoz && sessao.tem('ditado')}{#await import('../faz/Fala.svelte') then { default: Fala }}<Fala bind:this={fala} ondito={dita} onvindo={(x) => (falando = x)} />{/await}{:else}<kbd>Esc</kbd>{/if}
     </div>
+    {#if baixou}{#await import('../faz/Mesa.svelte') then { default: Mesa }}<Mesa bind:this={mesa} {texto} ontem={(n) => (naMesa = n)} onsai={fecha} onvolta={() => { texto = ''; digita(); campo?.focus(); }} />{/await}{/if}
+    {#if !naMesa}
+    {#if vazio && faz && !veio}{#await import('../faz/Peca.svelte') then { default: Peca }}<Peca {tela} onescolhe={(x, falta) => { texto = falta ? `${x} para ` : x; digita(); campo?.focus(); }} />{/await}{/if}
     {#if vazio || pergunta}
       {#await import('../pergunta/Responde.svelte') then { default: Responde }}
         <Responde texto={pergunta ? texto : ''} onpronta={(r) => (resposta = r)} vai={(faz) => escolhe(faz, fecha)} onexemplo={(x) => { texto = x; digita(); campo?.focus(); }} />
@@ -160,12 +196,14 @@
       {#each pilulas as v (v)}<button class="surge" onclick={() => { const q = itens[vez]!.quem!; escolhe(() => FAZ[v].vai(q), fecha); }}>{FAZ[v].curto}</button>{/each}
       {#if pergunta}<span class="miudo">{#if resposta?.abre}<span class="tecla">Enter abre {resposta.fonte}.{' '}</span>{/if}A Silvea responde só com os dados da clínica.</span>{:else if !pilulas.length}<span class="miudo">Setas escolhem, Enter abre.</span>{/if}
     </div>
+    {/if}
   {/snippet}
 </Pop>
 
 <style>
   .topo {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 12px;
     padding: 12px 0 14px;

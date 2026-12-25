@@ -10,10 +10,13 @@
   import { visao } from './visao.svelte';
 
   /** A agenda no papel. Começa pelo que está na tela, e o papel muda junto com a escolha. */
-  const { de, onfecha }: { de: Origem | undefined; onfecha: () => void } = $props();
-  const dia = visao.dia || sessao.hoje;
-  let quanto = $state<'dia' | 'semana'>(visao.modo);
-  let quem = $state<Id | ''>(visao.modo === 'semana' ? (visao.profId ?? '') : '');
+  const { de, onfecha, inicial }: { de: Origem | undefined; onfecha: () => void; /** O que já foi pedido em palavras. */ inicial?: { dia: string; quanto: 'dia' | 'semana'; quem: Id | '' } } = $props();
+  // svelte-ignore state_referenced_locally
+  const dia = inicial?.dia ?? (visao.dia || sessao.hoje);
+  // svelte-ignore state_referenced_locally
+  let quanto = $state<'dia' | 'semana'>(inicial?.quanto ?? visao.modo);
+  // svelte-ignore state_referenced_locally
+  let quem = $state<Id | ''>(inicial ? inicial.quem : visao.modo === 'semana' ? (visao.profId ?? '') : '');
   /** A folha fica no balcão, à vista de quem passa: a observação só sai quando a pessoa pede, a cada vez. */
   let notas = $state(false);
   const desde = $derived(quanto === 'dia' ? dia : segunda(dia));

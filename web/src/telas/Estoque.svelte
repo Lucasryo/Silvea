@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { prefersReducedMotion } from 'svelte/motion';
   import { vigia } from '../dinheiro/fonte.svelte';
   import { COBRE, emOrdem, emTexto, manchete, quanto, vale } from '../estoque/conta';
@@ -9,6 +9,7 @@
   import { le, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
   import { rota } from '../nucleo/rota.svelte';
+  import { pedidos } from '../nucleo/pedidos.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { MESES, diaFalado, somaDias } from '../nucleo/tempo';
   import { plural, semAcento } from '../nucleo/texto';
@@ -35,7 +36,7 @@
     e.preventDefault();
     pop = { q: 'item', id: vista[0].id, de: origemDe(e.target as Element) };
   }
-  type Aberto = { q: 'item'; id: Id; tipo?: TipoMovimento; de: Origem } | { q: 'cadastro'; id?: Id; de: Origem };
+  type Aberto = { q: 'item'; id: Id; tipo?: TipoMovimento; n?: number | undefined; de: Origem } | { q: 'cadastro'; id?: Id; de: Origem };
   let pop = $state.raw<Aberto | null>(null);
   let lado = $state<HTMLElement>();
   const cuida = $derived(sessao.pode('GerenciarEquipe'));
@@ -55,6 +56,15 @@
   onMount(() => {
     void busca();
     return vigia(['estoque'], () => void busca());
+  });
+  // O pedido veio em palavras: o item abre com o número já posto.
+  $effect(() => {
+    const e = pedidos.estoque;
+    if (!e || !v) return;
+    untrack(() => {
+      pedidos.estoque = null;
+      pop = { q: 'item', id: e.id, n: e.n, de: origemDe(null) };
+    });
   });
   const vivos = $derived(emOrdem((v ?? []).filter((i) => i.ativo)));
   type Parte = 'tudo' | 'falta' | 'vence' | 'parado';
@@ -146,7 +156,7 @@
   {#key pop}
     <!-- svelte-ignore state_referenced_locally -->
     {const x = pop}
-    {#if x.q === 'item' && item(x.id)}<PopItem item={item(x.id)!} tipo={x.tipo} de={x.de} onfecha={() => void (pop === x && (pop = null))} onmudou={troca} onajusta={cuida ? () => (pop = { q: 'cadastro', id: x.id, de: x.de }) : undefined} />
+    {#if x.q === 'item' && item(x.id)}<PopItem item={item(x.id)!} tipo={x.tipo} quantos={x.n} de={x.de} onfecha={() => void (pop === x && (pop = null))} onmudou={troca} onajusta={cuida ? () => (pop = { q: 'cadastro', id: x.id, de: x.de }) : undefined} />
     {:else if x.q === 'cadastro'}<PopCadastro item={item(x.id)} de={x.de} onfecha={() => void (pop === x && (pop = null))} onmudou={(n, novo) => { troca(n); if (novo) pop = { q: 'item', id: n.id, tipo: 'entrada', de: x.de }; }} />{/if}
   {/key}
 {/if}

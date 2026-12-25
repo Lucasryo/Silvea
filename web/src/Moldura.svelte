@@ -7,6 +7,7 @@
   import { app } from './nucleo/app.svelte';
   import { conversas } from './nucleo/conversas.svelte';
   import { pedidos } from './nucleo/pedidos.svelte';
+  import { pedindo } from './faz/estado.svelte';
   import { comunicados } from './nucleo/comunicados.svelte';
   import { sessao } from './nucleo/sessao.svelte';
   import type { Tela } from './nucleo/telas';
@@ -122,6 +123,11 @@
   $effect(() => {
     if (!Camada && (passos.historia || passos.aberto)) import('./desfazer/Camada.svelte').then((m) => (Camada = m.default), () => {});
   });
+  // O pedido em palavras: a mão, o que falta da frase e as janelas dele só baixam depois do primeiro pedido.
+  let Faz = $state.raw<Component<{ oncontinua: () => void }> | null>(null);
+  $effect(() => {
+    if (!Faz && pedindo.ativo) import('./faz/Camada.svelte').then((m) => (Faz = m.default), () => {});
+  });
   $effect(() => ajuda.liga((onde) => rota.vai(onde)));
   let Vaga = $state.raw<Component<{ v: NonNullable<typeof agenda.vaga> }> | null>(null);
   $effect(() => {
@@ -208,9 +214,10 @@
 
 {#if ajuda.pedido}{#await import('./ligacoes/PedeAjuda.svelte') then { default: PedeAjuda }}<PedeAjuda tela={atual} />{/await}{/if}
 {#if Camada}<Camada />{/if}
+{#if Faz}<Faz oncontinua={() => abre('busca')} />{/if}
 {#if Vaga && agenda.vaga}{#key agenda.vaga}<Vaga v={agenda.vaga} />{/key}{/if}
 {#if pop?.q === 'busca'}
-  {#await import('./menu/Busca.svelte') then { default: Busca }}<Busca {telas} acoes={daBusca} de={pop.de} onfecha={() => pop?.q === 'busca' && (pop = null)} />{/await}
+  {#await import('./menu/Busca.svelte') then { default: Busca }}<Busca {telas} tela={atual?.raiz ?? ''} acoes={daBusca} de={pop.de} onfecha={() => pop?.q === 'busca' && (pop = null)} />{/await}
 {:else if pop?.q === 'mais'}
   <Pop titulo="Mais telas" de={pop.de} largura={320} onfecha={() => pop?.q === 'mais' && (pop = null)}>
     {#snippet children(fecha)}

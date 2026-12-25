@@ -12,6 +12,7 @@ function resumo(p: Passo): string {
     if (k === 'sobrou' || k === 'papel') return `${k}=${v as string}`;
     const x = v as Dito<unknown>;
     if (x.v === true) return k;
+    if (k === 'era') return `era=${(x.v as { dia: string }).dia}`;
     const t = k === 'hora' || k === 'fim' ? hora(x.v as number).replace(/^0/, '') : k === 'turno' ? (x.v as { diz: string }).diz : k === 'para' ? (x.v as ParaQuem).nome : String(x.v);
     return `${k}=${t}${x.palpite ? '~' : ''}`;
   };
@@ -177,7 +178,7 @@ const SIM = {
     ['muda a consulta da Joana para quarta às 11', 'remarcar dia=2026-12-23 hora=11:00 quem=Joana'],
     ['troca o Pedro de horário', 'remarcar quem=Pedro'],
     ['adia a Rosa pra semana que vem', 'remarcar dia=2026-12-28 ate=2027-01-01 quem=Rosa'],
-    ['passa a Nair de hoje para sexta', 'remarcar dia=2026-12-25 quem=Nair'],
+    ['passa a Nair de hoje para sexta', 'remarcar era=2026-12-21 dia=2026-12-25 quem=Nair'],
     ['desmarca a Nair', 'desmarcar quem=Nair'],
     ['cancela a consulta do Bruno de amanhã', 'desmarcar dia=2026-12-22 quem=Bruno'],
     ['desmarca o seu Artur porque ele viajou', 'desmarcar motivo=ele viajou quem=Artur'],
@@ -466,5 +467,17 @@ describe('peças', () => {
     entende('a '.repeat(3000), quem.dona);
     entende('dipirona 500 mg e '.repeat(100), quem.dona);
     expect(performance.now() - t).toBeLessThan(1500);
+  });
+});
+
+describe('de onde e para onde', () => {
+  it.each([
+    ['passa a Selma de hoje para segunda às 11:15', '2026-12-21', null, '2026-12-28', 675],
+    ['remarca a Selma de hoje às 14 para segunda às 11:15', '2026-12-21', 840, '2026-12-28', 675],
+    ['muda a Selma de quarta às 9h para quinta às 10', '2026-12-23', 540, '2026-12-24', 600],
+    ['troca o horário da Selma de hoje para amanhã', '2026-12-21', null, '2026-12-22', undefined],
+  ])('%s', (f, era, h, dia, hora) => {
+    const p = entende(f, quem.dona).passos[0];
+    expect({ faz: p?.faz, quem: p?.quem?.v, era: p?.era?.v, dia: p?.dia?.v, hora: p?.hora?.v, sobrou: p?.sobrou }).toEqual({ faz: 'remarcar', quem: 'Selma', era: { dia: era, hora: h }, dia, hora, sobrou: undefined });
   });
 });

@@ -13,7 +13,7 @@
   import PopMarcar, { type Rascunho } from '../agenda/PopMarcar.svelte';
   import { visao, type Coluna } from '../agenda/visao.svelte';
   import { avisos } from '../nucleo/avisos.svelte';
-  import { pedidos } from '../nucleo/pedidos.svelte';
+  import { pedidos, type FecharPedido } from '../nucleo/pedidos.svelte';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { alta, diaDaSemana, hora, horaDe, instante, MESES, partes, SEMANA } from '../nucleo/tempo';
@@ -36,7 +36,8 @@
   type Aberto =
     | { q: 'comp'; id: Id; de: Origem }
     | { q: 'marcar'; r: Rascunho; de?: Origem | undefined }
-    | { q: 'dia' | 'linha' | 'fechar' | 'ver' | 'telas'; de: Origem }
+    | { q: 'dia' | 'linha' | 'ver' | 'telas'; de: Origem }
+    | { q: 'fechar'; de: Origem; inicial?: FecharPedido }
     | { q: 'papel'; de?: Origem }
     | { q: 'espera'; de: Origem; cabe: { nome: string; ids: Id[]; marca: (e: Espera) => void } | null }
     | { q: 'lista'; titulo: string; sub: string; ids: Id[]; passo: [Situacao, string] | null; telefone?: boolean; de: Origem }
@@ -114,6 +115,15 @@
         visao.vai(dia);
         pop = { q: 'marcar', r: { paciente: m.paciente, profissional_id: m.vaga.profissional_id, dia, min, tipo_id: m.tipo_id } };
       } else novo(undefined, m.paciente, m.tipo_id);
+    });
+  });
+  $effect(() => {
+    const f = pedidos.fechar;
+    if (!f || !agenda.pronta) return;
+    untrack(() => {
+      pedidos.fechar = null;
+      visao.vai(f.dia);
+      pop = { q: 'fechar', de: origemDe(null), inicial: f };
     });
   });
   $effect(() => {
@@ -242,7 +252,7 @@
 {:else if pop?.q === 'linha'}
   {#await import('../agenda/PopLinha.svelte') then { default: PopLinha }}<PopLinha de={pop.de} onfecha={fecha} onmarca={(x) => novo(undefined, x)} onmuda={muda} />{/await}
 {:else if pop?.q === 'fechar'}
-  {#await import('../agenda/PopFechar.svelte') then { default: PopFechar }}<PopFechar dia={visao.dia} de={pop.de} onfecha={fecha} />{/await}
+  {#await import('../agenda/PopFechar.svelte') then { default: PopFechar }}<PopFechar dia={visao.dia} de={pop.de} inicial={pop.inicial} onfecha={fecha} />{/await}
 {:else if pop?.q === 'telas'}
   {const de = $derived(pop.de)}
   {#await import('../sala/PopTelas.svelte') then { default: PopTelas }}<PopTelas {de} onfecha={fecha} />{/await}
