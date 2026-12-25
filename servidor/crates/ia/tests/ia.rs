@@ -304,3 +304,61 @@ async fn vizinho_e_colega_nao_entram(dono: PgPool) {
     let errado = json!({ "aceita": false, "pin": "0000" });
     assert_ne!(c.b.pede(0, Cargo::Gerencia, "PUT", "/ia/acordo", Some(errado)).await.0, StatusCode::OK);
 }
+
+/// Mandar um pedaço e apagar a conversa ao mesmo tempo, nas duas ordens: o texto não pode ficar para trás.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn pedaco_que_chega_junto_do_apagar_nao_fica(dono: PgPool) {
+    let c = cena(dono).await;
+    c.liga(100).await;
+    let rota = format!("/atendimentos/{}/gravacoes", c.atendimento);
+    let token = &c.b.casas[0].pessoas[&Cargo::Profissional].token;
+    let resta = async || {
+        sqlx::query_scalar::<_, i64>("select count(*) from gravacao_pedacos")
+            .fetch_one(&c.b.dono)
+            .await
+            .unwrap()
+    };
+    let nova = async || {
+        let g = c.p("POST", &rota, Some(json!({ "concordou": true }))).await.1;
+        g["id"].as_str().unwrap().parse::<Uuid>().unwrap()
+    };
+
+    // O apagar está no meio, e o pedaço chega.
+    let id = nova().await;
+    let mut tx = c.b.dono.begin().await.unwrap();
+    sqlx::query("update gravacoes set apagada_em = now(), parou_em = now() where id = $1")
+        .bind(id)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let p = Request::put(format!("/gravacoes/{id}/pedacos/0?de_ms=0"))
+        .header("host", "lumiar.localhost:8081")
+        .header("x-silvea", "1")
+        .header("cookie", format!("{COOKIE}={token}"))
+        .body(Body::from(wav()))
+        .unwrap();
+    let (r, ()) = tokio::join!(c.rotas.clone().oneshot(p), async {
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        tx.commit().await.unwrap();
+    });
+    assert_eq!(r.unwrap().status(), StatusCode::NOT_FOUND);
+    assert_eq!(resta().await, 0);
+
+    // O pedaço está no meio, e o apagar chega.
+    let id = nova().await;
+    let mut tx = c.b.dono.begin().await.unwrap();
+    sqlx::query("select from gravacoes where id = $1 for share").bind(id).execute(&mut *tx).await.unwrap();
+    sqlx::query("insert into gravacao_pedacos (clinica_id, gravacao_id, n, de_ms) values ($1, $2, 0, 0)")
+        .bind(c.b.casas[0].id)
+        .bind(id)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let rota = format!("/gravacoes/{id}");
+    let (r, ()) = tokio::join!(c.p("DELETE", &rota, None), async {
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        tx.commit().await.unwrap();
+    });
+    assert_eq!(r.0, StatusCode::NO_CONTENT);
+    assert_eq!(resta().await, 0);
+}
