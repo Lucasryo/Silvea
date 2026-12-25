@@ -94,11 +94,19 @@
     border-bottom: 1px solid var(--linha);
   }
   .pref {
+    position: relative;
     margin-top: 2px;
     text-align: left;
     font-size: 13px;
     font-weight: 500;
     color: var(--link);
+  }
+  button.pref::after {
+    content: '';
+    position: absolute;
+    inset: 50% 0 auto;
+    height: var(--alvo);
+    transform: translateY(-50%);
   }
   @media (pointer: coarse) {
     button.pref {

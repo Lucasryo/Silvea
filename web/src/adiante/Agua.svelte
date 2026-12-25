@@ -18,7 +18,10 @@
   const ALTO = 24;
   const FUNDO = 204;
   const PE = 232;
-  const RAIA = 30;
+  /** No dedo a raia abre para o alvo caber sem encostar no de baixo. */
+  const dedo = matchMedia('(pointer: coarse)').matches;
+  const RAIA = dedo ? 44 : 30;
+  const ALVO = dedo ? 44 : 34;
   const n = $derived(v.length);
   const passo = $derived(w / Math.max(1, n));
   const x = (i: number): number => passo * (i + 0.5);
@@ -142,7 +145,7 @@
       <button
         type="button" class={['conta', { mexida: c.dia !== c.era, puxa: puxa?.i === c.i, volta: c.com === -1 }]} role="slider" aria-label="{c.nome}, {reais(c.valor)}" aria-valuemin={1} aria-valuemax={n} aria-valuenow={casa(c.dia, hoje) + 1}
         aria-valuetext="Sai {emDia(c.dia, hoje)}. {falta ? `Falta dinheiro ${emDia(falta.dia, hoje)}` : 'Não falta dinheiro'}" title="{c.nome}, {reais(c.valor)}, {emDia(c.dia, hoje)}. Puxe para mudar o dia"
-        style:left="{c.cx - 17}px" style:top="{PE + RAIA * c.k - 2}px" style:--r="{c.r}px"
+        style:left="{c.cx - ALVO / 2}px" style:top="{PE + RAIA * c.k + (RAIA - ALVO) / 2}px" style:--r="{c.r}px"
         onpointerdown={(e) => pega(e, c)} onpointermove={leva} onpointerup={() => larga(c)} onpointercancel={() => (puxa = null)} onkeydown={(e) => tecla(e, c)}><i></i>{#if c.com}<span>{c.curto}</span>{/if}</button>
     {/each}
   {/if}
@@ -207,7 +210,7 @@
     display: flex;
     align-items: center;
     gap: 2px;
-    height: 34px;
+    height: var(--alvo);
     padding: 0;
     border: 0;
     border-radius: var(--r-p);
@@ -221,7 +224,7 @@
   }
   .conta.volta {
     flex-direction: row-reverse;
-    transform: translateX(calc(-100% + 34px));
+    transform: translateX(calc(-100% + var(--alvo)));
   }
   .conta.puxa {
     z-index: 2;
@@ -231,8 +234,8 @@
   /* A conta é uma gota de cinza. Mexida, ganha a cor da gota. */
   i {
     display: grid;
-    flex: 0 0 34px;
-    height: 34px;
+    flex: 0 0 var(--alvo);
+    height: var(--alvo);
     place-items: center;
   }
   i::before {
@@ -256,8 +259,12 @@
   .mexida i::before {
     background: var(--cor);
   }
+  /* O nome fica junto da gota, que é menor que o alvo. */
   .conta span {
-    margin: 0 -4px;
+    margin-left: calc((var(--alvo) - 26px) / -2);
+  }
+  .volta span {
+    margin: 0 calc((var(--alvo) - 26px) / -2) 0 0;
   }
   .conta:hover,
   .mexida {

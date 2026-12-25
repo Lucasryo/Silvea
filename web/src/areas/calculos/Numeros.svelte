@@ -181,7 +181,7 @@
     margin: 1px -5px;
   }
   .op button {
-    min-height: 26px;
+    min-height: var(--alvo);
     padding: 2px 7px;
     border-radius: 6px;
     color: var(--tinta-2);
@@ -207,7 +207,6 @@
     font-size: 13px;
   }
   @media (pointer: coarse) {
-    .op button,
     .volta {
       min-height: 44px;
     }

@@ -156,7 +156,16 @@
     gap: 2px 10px;
   }
   .titulo {
+    position: relative;
     font-weight: 600;
+  }
+  /* O nome se toca com folga, sem abrir a linha. */
+  .titulo::after {
+    content: '';
+    position: absolute;
+    inset: 50% -8px auto;
+    height: var(--alvo);
+    transform: translateY(-50%);
   }
   .titulo:hover {
     text-decoration: underline;
