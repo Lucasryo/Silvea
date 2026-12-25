@@ -620,6 +620,33 @@ async fn nota_da_fila_nunca_sai_sem_assinar(dono: PgPool) {
     );
 }
 
+/// Devolveu uma parte: a nota é do que ficou, nem um centavo a mais.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn nota_de_pagamento_devolvido_em_parte_sai_pelo_que_ficou(dono: PgPool) {
+    use Cargo::Financeiro;
+    let p = Palco::novo(dono, false).await;
+    p.configura().await;
+    let devolve = async |l: &Value| {
+        let corpo = json!({ "versao": l["versao"], "valor": 10_000, "forma": "pix", "motivo": "Parte não foi feita", "pin": PIN });
+        p.certo(Financeiro, "POST", &format!("/caixa/{}/devolver", s(&l["id"])), corpo).await
+    };
+    // A devolução veio antes: a nota nasce com o que ficou, e sai.
+    let l = p.pago(30_000, json!({})).await;
+    devolve(&l).await;
+    let n = p.nota(&l).await;
+    assert_eq!(n["valor"], json!(20_000));
+    let n = p.emite(&n).await;
+    assert_eq!((&n["situacao"], &n["valor"]), (&json!("na_fila"), &json!(20_000)));
+
+    // A devolução veio com a nota ainda em rascunho: o valor escrito nela já não é o que ficou.
+    let l = p.pago(30_000, json!({})).await;
+    let n = p.nota(&l).await;
+    devolve(&l).await;
+    let corpo = json!({ "versao": n["versao"], "pin": PIN });
+    let emitir = format!("/notas/{}/emitir", s(&n["id"]));
+    assert_eq!(p.erro(Financeiro, "POST", &emitir, corpo).await, (409, "pagamento_mudou".into()));
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn antes_de_devolver_diz_do_recibo_e_da_nota(dono: PgPool) {
     use Cargo::{Financeiro, Recepcao};
