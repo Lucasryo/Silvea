@@ -398,6 +398,7 @@
   }
   .juntos input {
     flex: 1;
+    width: 0;
     min-width: 0;
     align-self: stretch;
     padding: 0 0 0 12px;

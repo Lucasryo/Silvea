@@ -220,6 +220,15 @@
   .nome-c {
     font-weight: 600;
   }
+  @media (pointer: coarse) {
+    /* O dedo alcança a linha inteira do nome, sem afastar as linhas. */
+    .nome-c {
+      min-width: 100%;
+      margin: -11px 0;
+      padding: 11px 0;
+      text-align: left;
+    }
+  }
   li b {
     display: block;
   }
