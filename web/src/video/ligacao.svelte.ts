@@ -52,6 +52,7 @@ export class Ligacao {
   #par: string | undefined;
   #pc: RTCPeerConnection | null = null;
   #n = 0;
+  #propos = -Infinity;
   #gelo: RTCIceCandidateInit[] = [];
   #temPar = false;
   #diz: RTCDataChannel | null = null;
@@ -176,13 +177,23 @@ export class Ligacao {
       this.#refeitas = 0;
       return this.#propoe(true);
     }
-    if (s.t === 'refaz') return s.eu === this.#par ? this.#propoe(false) : undefined;
+    if (s.t === 'refaz') {
+      if (s.eu !== this.#par) return;
+      // Os dois lados notam a queda juntos: a proposta que acabou de sair já serve ao pedido.
+      if (!s.nova && this.#pc?.signalingState === 'have-local-offer' && performance.now() - this.#propos < 4000) return;
+      return this.#propoe(Boolean(s.nova));
+    }
     if (s.t === 'oferta') {
       if (this.#lado !== 'paciente' || (s.eu === this.#par && s.n <= this.#n)) return;
       if (s.nova || !this.#pc || s.eu !== this.#par) this.#abre();
       this.#par = s.eu;
       this.#n = s.n;
-      return this.#responde(s.sdp);
+      try {
+        return await this.#responde(s.sdp);
+      } catch (e) {
+        this.#manda({ t: 'refaz', eu: this.#eu, para: this.#par, nova: true });
+        throw e;
+      }
     }
     if (s.eu !== this.#par || !this.#pc) return;
     if (s.t === 'resposta') {
@@ -255,7 +266,8 @@ export class Ligacao {
     this.#volta = setTimeout(() => this.#pc?.connectionState !== 'connected' && this.#pedeRefaz(), ja ? 6000 : Math.min(20_000, 5000 * this.#refeitas));
   }
   async #propoe(nova: boolean): Promise<void> {
-    if (nova || !this.#pc) {
+    // Proposta que ninguém respondeu não se emenda: desfeita, a ordem das faixas muda, e o outro lado recusa para sempre.
+    if (nova || !this.#pc?.currentRemoteDescription) {
       nova = true;
       this.#abre();
     }
@@ -265,6 +277,7 @@ export class Ligacao {
     this.#temPar = false;
     this.#gelo = [];
     const n = ++this.#n;
+    this.#propos = performance.now();
     if (nova) await this.#poeFaixas();
     await pc.setLocalDescription(await pc.createOffer({ iceRestart: !nova }));
     if (pc !== this.#pc) return;

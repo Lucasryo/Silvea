@@ -21,7 +21,7 @@ export type Lado = 'equipe' | 'paciente';
 /** Recado pelo servidor, antes de os aparelhos se acharem. `eu` muda a cada vez que a tela abre. */
 export type Sinal = { eu: string; para?: string | undefined } & (
   | { t: 'oi' }
-  | { t: 'refaz' }
+  | { t: 'refaz'; nova?: boolean }
   | { t: 'oferta'; n: number; nova: boolean; sdp: string }
   | { t: 'resposta'; n: number; sdp: string }
   | { t: 'gelo'; n: number; c: RTCIceCandidateInit }
