@@ -30,6 +30,7 @@ ia.workspace = true
 ligacoes.workspace = true
 nutricao.workspace = true
 veterinaria.workspace = true
+video.workspace = true
 vigilancia.workspace = true
 axum.workspace = true
 mimalloc.workspace = true

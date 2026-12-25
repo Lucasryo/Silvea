@@ -5,6 +5,7 @@ mod catalogo;
 #[cfg(test)]
 mod cobertura;
 mod comercio;
+mod distancia;
 mod fichas;
 mod instalar;
 #[cfg(test)]
@@ -20,6 +21,7 @@ use nucleo::{
     App, Config,
     banco::{MIGRACOES, conecta},
     cofre::Cofre,
+    estado::Rele,
     eventos,
     limites::avisa_recusas,
 };
@@ -87,10 +89,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
             .filter(|v| !v.is_empty())
             .map(|v| Cofre::novo(&v))
             .transpose()?,
+        rele: Rele::le(&le("SILVEA_RELE", String::new())?, &le("SILVEA_RELE_SEGREDO", String::new())?)?,
         banco_url,
     };
     if config.cofre.is_none() {
         tracing::warn!("sem SILVEA_COFRE: segundo fator desligado, e ninguém entra na plataforma");
+    }
+    if config.rele.is_none() {
+        tracing::info!("sem SILVEA_RELE: vídeo só entre aparelhos que se alcançam sozinhos");
     }
     let ia = ia::do_ambiente()?;
     if let Ok(pem) = env::var("SILVEA_RAIZ_DE_TESTE") {
@@ -110,6 +116,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     tokio::spawn(recibos::manda_sempre(app.clone(), rotas::emissor()));
     tokio::spawn(relatorios::fecha_os_dias(app.clone()));
     tokio::spawn(ia::limpa_conversas(app.clone()));
+    tokio::spawn(video::fecha_as_velhas(app.clone()));
     tokio::spawn(plataforma::bate_sempre(app.clone()));
     let (para, parou) = watch::channel(false);
     let avisos = tokio::spawn(ligacoes::trabalha(app.clone(), parou));

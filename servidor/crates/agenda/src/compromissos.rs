@@ -44,6 +44,8 @@ pub struct Marcar {
     /// A pessoa acabou de dizer sim: entra confirmado, sem ligação depois.
     #[serde(default)]
     confirmado: bool,
+    /// Só este horário foge do jeito do tipo.
+    por_video: Option<bool>,
 }
 
 pub fn confere_duracao(d: Option<i32>) -> Resposta<()> {
@@ -98,10 +100,10 @@ async fn insere(app: &App, s: &Sessao, m: Marcar) -> Resposta<Compromisso> {
     let mut tx = app.tx(s).await?;
     let novo = sqlx::query_as::<_, Compromisso>(concat!(
         "with c as (insert into compromissos (clinica_id, id, paciente_id, profissional_id, sala_id, tipo_id, \
-                                              inicio, fim, encaixe, nota, criado_por, convenio_id, equipamento_id, situacao) \
+                                              inicio, fim, encaixe, nota, criado_por, convenio_id, equipamento_id, situacao, por_video) \
            select $1, $2, $3, d.id, case when $5 then $6 else d.sala_id end, t.id, $8, \
                   $8 + make_interval(mins => coalesce($9, pt.duracao_min, t.duracao_min)), $10, $11, $12, $13, $14, \
-                  case when $15 then 'confirmado' else 'marcado' end \
+                  case when $15 then 'confirmado' else 'marcado' end, nullif($16, t.por_video) \
            from profissionais d join tipos_atendimento t on t.id = $7 and t.ativo \
            left join profissional_tipos pt on pt.profissional_id = d.id and pt.tipo_id = t.id \
            where d.id = $4 and d.ativo \
@@ -125,6 +127,7 @@ async fn insere(app: &App, s: &Sessao, m: Marcar) -> Resposta<Compromisso> {
     .bind(m.convenio_id)
     .bind(m.equipamento_id)
     .bind(m.confirmado)
+    .bind(m.por_video)
     .fetch_optional(&mut *tx)
     .await?;
     let Some(c) = novo else {
@@ -223,6 +226,7 @@ pub struct Mover {
     #[serde(default, deserialize_with = "veio")]
     #[allow(clippy::option_option)]
     nota: Option<Option<String>>,
+    por_video: Option<bool>,
 }
 
 pub async fn move_(
@@ -245,7 +249,7 @@ pub async fn move_(
         || m.sala_id.is_some()
         || m.equipamento_id.is_some()
         || m.encaixe.is_some();
-    let muda_como = m.tipo_id.is_some() || m.convenio_id.is_some();
+    let muda_como = m.tipo_id.is_some() || m.convenio_id.is_some() || m.por_video.is_some();
     let mut tx = app.tx(&s).await?;
     let c = sqlx::query_as::<_, Compromisso>(concat!(
         "with c as (update compromissos a set \
@@ -261,6 +265,8 @@ pub async fn move_(
              situacao = case when a.situacao = 'chegou' and ($3::timestamptz at time zone $18)::date <> (a.inicio at time zone $18)::date then 'confirmado' else a.situacao end, \
              chegou_em = case when a.situacao = 'chegou' and ($3::timestamptz at time zone $18)::date <> (a.inicio at time zone $18)::date then null else a.chegou_em end, \
              senha = case when a.situacao = 'chegou' and ($3::timestamptz at time zone $18)::date <> (a.inicio at time zone $18)::date then null else a.senha end, \
+             por_video = case when $19::boolean is null then a.por_video else nullif($19, \
+                 (select t.por_video from tipos_atendimento t where t.id = coalesce($12, a.tipo_id))) end, \
              versao = a.versao + 1 \
            where a.id = $1 and a.versao = $2 \
              and (not $11 or a.situacao in ('marcado','confirmado','chegou')) \
@@ -289,16 +295,18 @@ pub async fn move_(
     .bind(m.equipamento_id.flatten())
     .bind(muda_como)
     .bind(&s.clinica.fuso)
+    .bind(m.por_video)
     .fetch_optional(&mut *tx)
     .await
     .map_err(|e| traduz(e.into()))?;
     let Some(c) = c else { return Err(por_que(&mut tx, id, m.versao, None).await) };
     let detalhe = json!({ "inicio": c.inicio, "fim": c.fim, "profissional_id": c.profissional_id,
-        "sala_id": c.sala_id, "encaixe": c.encaixe, "tipo_id": c.tipo_id, "convenio_id": c.convenio_id });
+        "sala_id": c.sala_id, "encaixe": c.encaixe, "tipo_id": c.tipo_id, "convenio_id": c.convenio_id, "por_video": c.por_video });
     let acao = match (muda_lugar, m.tipo_id.is_some(), m.convenio_id.is_some()) {
         (true, ..) => "mudou_de_lugar",
         (_, true, _) => "mudou_o_tipo",
         (_, _, true) => "mudou_o_convenio",
+        _ if m.por_video.is_some() => "mudou_o_jeito",
         _ => "mudou_a_nota",
     };
     fecha(tx, &s, acao, &c, detalhe).await?;

@@ -27,6 +27,7 @@ O que cada ação da Silvea faz quando a pessoa volta atrás. A especificação 
 | Mudar dia, hora, profissional, sala ou encaixe | `compromisso.mudou_de_lugar` | Leve | O horário volta ao lugar de antes | Mensagem que já saiu | O lugar foi ocupado: oferece os livres mais perto |
 | Trocar o tipo | `compromisso.mudou_o_tipo` | Leve | O tipo de antes | | |
 | Trocar o convênio | `compromisso.mudou_o_convenio` | Leve | O convênio de antes | | |
+| Passar para vídeo, ou de volta para a clínica | `compromisso.mudou_o_jeito` | Leve | O jeito de antes | Mensagem que já saiu | |
 | Mudar a nota | `compromisso.mudou_a_nota` | Leve | A nota de antes | | |
 | Confirmar | `compromisso.confirmou` | Leve | Volta para marcado | | |
 | Presença pelo celular: vou, não vou, quero outro dia | `compromisso.confirmou`, `cancelou`, `reabriu` | O mesmo da recepção | O horário volta como estava, e o pedido de outro dia sai da lista de espera | | A pessoa muda a própria resposta no celular, enquanto o horário estiver livre |
@@ -437,6 +438,17 @@ A história é a prova na fiscalização. Leitura de temperatura e lote reprovad
 | `POST /ligacoes/entrada/{id}/lida` | Só marca que alguém leu. |
 | `POST /chega/{ligacao}/{segredo}` | É notícia de fora. O que ela muda na agenda espera uma pessoa decidir. |
 | `POST /aberta/contatos` | Apague na ficha do contato. |
+| `POST /atendimentos/{id}/video` | Encerre o vídeo. O atendimento continua aberto. |
+| `POST /videos/{id}/sinais` | É o acerto entre os dois aparelhos, que se apaga sozinho. |
+| `POST /videos/{id}/ouvir` | Só espera o recado do outro aparelho. |
+| `POST /videos/{id}/comecou` | Anota a hora em que os dois se viram, e essa hora é do prontuário. |
+| `POST /videos/{id}/encerrar` | Abra o vídeo de novo enquanto o atendimento estiver aberto. As duas conversas ficam na história. |
+| `POST /p/video` | Só mostra quando a sala abre e o que se lê antes. |
+| `POST /p/video/entrar` | O sim fica no prontuário, com o texto lido e a hora. A pessoa sai quando quiser. |
+| `POST /p/video/sinais` | É o acerto entre os dois aparelhos, que se apaga sozinho. |
+| `POST /p/video/ouvir` | Só espera o recado do outro aparelho. |
+| `POST /p/video/foto` | O sim a uma foto fica anotado. O arquivo sai da ficha pela volta do próprio anexo. |
+| `POST /p/video/sair` | Entre de novo enquanto a sala estiver aberta. |
 
 ## Rota nova
 1. A escrita passa por `App::tx` e deixa uma linha em `auditoria`. Sem histórico, o banco recusa a mudança (`sem_historico`).

@@ -585,6 +585,6 @@ mod testes {
         );
         assert!(!l.contains(&"estoque") && l.contains(&"infusao") && l.contains(&"recados"));
         assert!(l.contains(&"agenda"), "a base não desliga");
-        assert!(!l.contains(&"telemedicina"), "em breve não conta");
+        assert!(!l.contains(&"parecer"), "em breve não conta");
     }
 }

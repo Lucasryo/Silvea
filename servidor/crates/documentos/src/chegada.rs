@@ -118,7 +118,7 @@ macro_rules! vez {
                  now() >= date_trunc('day', c.inicio at time zone $2) at time zone $2 as e_hoje, \
                  q.livre_em, q.na_frente, q.minutos_na_frente, q.minutos_antes, h.quando as chamado_em, h.sala as chamado_para, \
                  coalesce(z.areas, '{}') as casa_areas, coalesce(z.jeito, 'equipe') as jeito, o.area as area_dita, o.conselho, \
-                 y.por_video, (select split_part(t.nome, ' ', 1) from animais n join tutores t on t.id = n.tutor_id \
+                 coalesce(c.por_video, y.por_video) as por_video, (select split_part(t.nome, ' ', 1) from animais n join tutores t on t.id = n.tutor_id \
                      where n.paciente_id = p.id) as tutor \
              from ",
             $origem,

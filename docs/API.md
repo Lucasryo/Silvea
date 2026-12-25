@@ -61,17 +61,17 @@ O que cada ação volta está em `DESFAZER.md`. Toda escrita que muda dado da cl
 | `GET /pacientes/papel?modelo` [VerFichaPaciente] | As mesmas duas fichas em branco |
 
 ## Agenda
-`Compromisso`: `{id, paciente: {id, nome}, profissional_id, sala_id, tipo_id, inicio, fim, situacao, encaixe, nota, chegou_em, comecou_em, terminou_em, convenio_id?, equipamento_id?, serie_id?, serie_n?, senha?, atraso_min?, pelo_celular?, marcou_sozinho?, versao}`. Os que têm `?` só vêm quando existem. `pelo_celular` diz que foi a própria pessoa quem confirmou ou desmarcou no último passo. `marcou_sozinho` diz que ela marcou pelo link, e não muda mais. `paciente.nome` é o nome social, quando há.
+`Compromisso`: `{id, paciente: {id, nome}, profissional_id, sala_id, tipo_id, inicio, fim, situacao, encaixe, nota, chegou_em, comecou_em, terminou_em, convenio_id?, equipamento_id?, serie_id?, serie_n?, senha?, atraso_min?, pelo_celular?, marcou_sozinho?, por_video, versao}`. `por_video` é o do horário, ou o do tipo quando ninguém mudou. Os que têm `?` só vêm quando existem. `pelo_celular` diz que foi a própria pessoa quem confirmou ou desmarcou no último passo. `marcou_sozinho` diz que ela marcou pelo link, e não muda mais. `paciente.nome` é o nome social, quando há.
 Situação: `marcado`, `confirmado`, `chegou`, `atendimento`, `finalizado`, `faltou`, `cancelado`.
 
 | Rota | O que faz |
 |---|---|
 | `GET /agenda?de&ate` [VerAgenda] | `de` e `ate` são dias da clínica e os dois entram. Até 42 dias. `{agora, profissionais: [{id, nome, curto, sala_id, usuario_id, tipos: [{id, duracao_min}], expediente: [{dia, de_min, ate_min}]}], salas: [{id, nome}], tipos: [{id, nome, duracao_min, cor, por_video}], equipamentos: [{id, nome}], compromissos: [...], bloqueios: [{id, profissional_id, sala_id, inicio, fim, motivo}]}`. Com `ETag`: guarde e mande em `If-None-Match`, o 304 vem sem corpo. Inclui os cancelados |
 | `GET /agenda/papel?de&dias&profissional_id&notas` [VerAgenda] | PDF. `dias` 1 (padrão) é o dia, uma folha por profissional, com os horários livres; de 2 a 7, uma folha deitada por profissional. Sem cancelados. A `nota` do horário só sai com `notas=true`, porque a folha fica no balcão. Telefone e idade só para quem tem `VerFichaPaciente`. 422 `periodo_invalido`. Entra no histórico |
-| `POST /agenda/compromissos` [EditarAgenda] `{id?, paciente_id, profissional_id, sala_id?, tipo_id, inicio, duracao_min?, encaixe?, nota?, espera_id?, convenio_id?, equipamento_id?, confirmado?}` | 201 compromisso, `confirmado` se a pessoa acabou de dizer sim. 409 `horario_ocupado`, `sala_ocupada`, `equipamento_ocupado`, `bloqueado`. Sem `sala_id` vale a sala do profissional; `null` é sem sala. Encaixe passa por cima de pessoa e sala, nunca de bloqueio |
+| `POST /agenda/compromissos` [EditarAgenda] `{id?, paciente_id, profissional_id, sala_id?, tipo_id, inicio, duracao_min?, encaixe?, nota?, espera_id?, convenio_id?, equipamento_id?, confirmado?, por_video?}` | 201 compromisso, `confirmado` se a pessoa acabou de dizer sim. 409 `horario_ocupado`, `sala_ocupada`, `equipamento_ocupado`, `bloqueado`. Sem `sala_id` vale a sala do profissional; `null` é sem sala. Encaixe passa por cima de pessoa e sala, nunca de bloqueio |
 | `GET /agenda/compromissos/{id}` [VerAgenda] | Compromisso |
 | `GET /compromissos/{id}/comprovante?de&papel` [VerAgenda] | PDF. `de`: `agendamento` (padrão) ou `comparecimento`. `papel`: `folha` (padrão) ou `bobina` de 80 mm. 409 `horario_cancelado`, e `sem_chegada` no comparecimento de quem não chegou. CPF e nascimento só saem para quem tem `VerFichaPaciente`. Entra no histórico |
-| `PATCH /agenda/compromissos/{id}` [EditarAgenda] `{versao, inicio?, duracao_min?, profissional_id?, sala_id?, encaixe?, nota?, tipo_id?, convenio_id?, equipamento_id?}` | Mudar de lugar, de tipo ou de convênio. Trocar o tipo não muda o tempo reservado. Quem já chegou e muda de dia volta a `confirmado`. Mesmos 409 de marcar, e `passo_invalido` se já começou. Trocou de profissional sem dizer a sala, vai para a sala dele |
+| `PATCH /agenda/compromissos/{id}` [EditarAgenda] `{versao, inicio?, duracao_min?, profissional_id?, sala_id?, encaixe?, nota?, tipo_id?, convenio_id?, equipamento_id?, por_video?}` | Mudar de lugar, de tipo ou de convênio. Trocar o tipo não muda o tempo reservado. Quem já chegou e muda de dia volta a `confirmado`. Mesmos 409 de marcar, e `passo_invalido` se já começou. Trocou de profissional sem dizer a sala, vai para a sala dele |
 | `POST /agenda/compromissos/{id}/situacao` [MovimentarFila ou EditarAgenda] `{versao, para, motivo?, motivo_id?}` | 409 `passo_invalido`. Cancelar pede `EditarAgenda` e `motivo` ou `motivo_id`; reabrir cancelado pede `EditarAgenda`. `finalizado` volta para `atendimento` enquanto não houver evolução encerrada: 409 `tem_evolucao`. Com o módulo `painel_chamada`, chegar dá a `senha` do dia. Cancelar, dar falta, reabrir e voltar a chegada trazem também `fica: [frases]` quando há dinheiro desta visita no caixa ou devolvido. As frases são as da prévia de desfazer; sem acesso a dinheiro, vêm sem o valor |
 | `POST /agenda/compromissos/{id}/retorno` [EditarAgenda ou EditarProntuario] `{versao, em?, dispensa?}` | Até quando voltar, ou por que não precisa. O prazo nasce sozinho ao finalizar, se o tipo tem `retorno_dias` |
 | `GET /agenda/retornos?profissional_id&cursor` [VerAgenda] [módulo `retorno_no_prazo`] | Quem precisa voltar e não marcou: `{itens: [{id, paciente, telefone, profissional_id, tipo_id, atendido_em, retorno_em, atrasado_dias, versao}], cursor}` |
@@ -122,6 +122,37 @@ Situação: `marcado`, `confirmado`, `chegou`, `atendimento`, `finalizado`, `fal
 | `POST /receitas/{id}/cancelar` [Prescrever] `{versao, pin, motivo}` | Receita. Só quem prescreveu, e só a assinada. Fica no histórico como cancelada |
 
 A receita traz `folhas`: `[{tipo, itens, vias, validade, papel}]`, uma por papel que a farmácia pede. `tipo` é `simples`, `antimicrobiano`, `controle_especial` (no máximo três itens por folha) ou `notificacao`; `itens` são posições na lista; `vias` e `validade` só vêm no rascunho; `papel` é o que saiu. Item com `lista` da Portaria 344 fora de C1 e C5 é de notificação: sai no talonário oficial, à mão, e o item leva `talonario` com o número (até 40 letras).
+
+## Consulta por vídeo (`servidor/crates/video`)
+Módulo `telemedicina`, desligado por padrão, para medicina, odontologia, nutrição, veterinária, psicologia, fisioterapia, fonoaudiologia e terapia ocupacional. Estética e podologia ficam de fora: não achamos regra própria do conselho. Imagem e som vão de aparelho a aparelho por WebRTC, cifrados, e nunca passam pelo servidor, que só leva os recados com que um acha o outro. Nada é gravado.
+
+O jeito é do tipo de atendimento (`por_video` em `/catalogo/tipos`), e um horário pode fugir dele: `por_video` em `POST` e `PATCH /agenda/compromissos`. Todo `Compromisso` traz `por_video`.
+
+`Sala`: `{id, paciente_aqui, equipe_aqui, aceito_em, lugar, comecou_em, encerrado_em, encerrado_como: "equipe" \| "atendimento" \| "tempo", fotos, versao}`. `fotos` é quantas o paciente deixou guardar. "Aqui" é quem deu sinal nos últimos 40 segundos.
+
+A sala abre 30 minutos antes do horário e fecha 2 horas depois do fim, a não ser que o atendimento esteja aberto. Entrar devolve um `passe`: vale o último de cada lado, e quem entrou antes sai com `outro_aparelho`. Assim nunca há terceira pessoa. O servidor guarda só o resumo do passe.
+
+| Rota | O que faz |
+|---|---|
+| `GET /videos` [VerAgenda] | Os horários por vídeo de hoje: `{itens: [{compromisso_id, aceitou, comecou, na_sala, acabou}]}` |
+| `GET /atendimentos/{id}/video` [VerProntuario] | `{cabe, por_video, minha, janela: "cedo" \| "aberta" \| "passou" \| "fechada", abre_em, sala, conversas, falta_presencial, rele, telefone, profissional, conselho, area, ato}`. `conversas` são as que começaram, com o termo lido, e continuam legíveis com o módulo desligado |
+| `POST /atendimentos/{id}/video` [EditarProntuario] `{excecao?}` | 201 abriu, 200 voltou: `{sala, passe, depois, caminhos}`. Só quem atende, com o atendimento aberto e vindo de um horário. `caminhos` vai direto em `iceServers`, com senha de 4 horas, ou vazio sem relé. 409 `ainda_nao`, `passou`, `encerrado`, `sem_horario`, `nao_cabe`; na veterinária, 409 `falta_presencial` sem consulta presencial registrada antes, e então `excecao` diz o motivo, que fica no prontuário |
+| `POST /videos/{id}/sinais` [EditarProntuario] `{passe, sinais: [{}]}` | 204. Até 40 por vez e 64 KB cada, 240 pedidos por minuto. 409 `outro_aparelho`, `encerrado` |
+| `POST /videos/{id}/ouvir` [EditarProntuario] `{passe, depois, versao}` | `{sala, sinais, depois}`, na hora se há novidade ou em até 15 segundos. `{fora: true}` se a sala acabou no meio da espera |
+| `POST /videos/{id}/comecou` [EditarProntuario] `{passe}` | `Sala`. A tela chama quando recebe imagem ou som do outro lado. Só a primeira vez conta. 409 `sem_paciente` |
+| `POST /videos/{id}/encerrar` [EditarProntuario] `{}` | `Sala`. Só quem atende. Não encerra o atendimento. Encerrar o atendimento, terminar, cancelar ou marcar falta no horário fecha a sala junto |
+
+**No celular do paciente**, com o link da chegada ou da pré-consulta e a mesma conferência de quem é:
+
+| Rota | O que faz |
+|---|---|
+| `POST /p/video` | `{ligado: false}` quando não é por vídeo. Senão `{ligado, janela, abre_em, termo: {pontos: [{titulo, texto}], resumo}, sala, rele, profissional, conselho, area, ato}` |
+| `POST /p/video/entrar` `{termo, aceito, lugar}` | `{sala, passe, depois, caminhos}`. `termo` é o resumo do texto que estava na tela: 409 `termo_mudou` se ele mudou. `lugar` é a cidade e o bairro de agora. 409 `chegue_antes`, `encerrado`; depois de encerrada, só quem atende reabre |
+| `POST /p/video/sinais`, `/ouvir` | Como os da equipe. O número da sala não vai nem vem: é a do link |
+| `POST /p/video/foto` `{passe, id}` | `Sala`. O sim a uma foto, com o número que o arquivo vai ter na ficha. Até 20 por conversa |
+| `POST /p/video/sair` `{passe}` | 204. A sala continua aberta para ele voltar |
+
+No canal ao vivo da equipe chega `{tipo: "video", id, versao}` quando a sala muda. O PDF do atendimento ganha a parte Por vídeo, com começo, fim, a hora do aceite e onde a pessoa disse estar.
 
 ## Papel e assinatura digital (`servidor/crates/assinatura`)
 
