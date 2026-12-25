@@ -139,8 +139,10 @@ pub struct Saldo {
 /// Quanto já foi usado de cada item no período de agora, contado a partir do dia da adesão.
 pub async fn saldos(tx: &mut Tx, adesao: Uuid, dia: Date) -> Resposta<Vec<Saldo>> {
     Ok(sqlx::query_as(
-        "with a as (select a.*, (extract(year from age($2, inicio)) * 12 + extract(month from age($2, inicio)))::int as meses \
+        // `age` conta um mês a menos no último dia de mês curto, para quem entrou no dia 29, 30 ou 31.
+        "with b as (select a.*, (extract(year from age($2, inicio)) * 12 + extract(month from age($2, inicio)))::int as m \
                     from clube_adesoes a where id = $1), \
+              a as (select b.*, m + ((inicio + make_interval(months => m + 1))::date <= $2)::int as meses from b), \
               i as (select a.id, (x->>'procedimento_id')::uuid as procedimento_id, (x->>'vezes')::smallint as vezes, x->>'cada' as cada, \
                            (a.inicio + make_interval(months => case x->>'cada' when 'ano' then meses / 12 * 12 else meses end))::date as de, \
                            (a.inicio + make_interval(months => case x->>'cada' when 'ano' then (meses / 12 + 1) * 12 else meses + 1 end))::date as ate \
@@ -609,4 +611,57 @@ pub async fn reabre(
     let r = inteira(&mut tx, &s, id).await?;
     tx.commit().await?;
     Ok(Json(r))
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod testes {
+    use super::*;
+
+    /// Quem assina dia 29, 30 ou 31 atravessa meses que não têm esse dia: todo dia cai em um período só, e o de hoje
+    /// está sempre dentro dele. Sem isso, o uso de hoje não entra na conta e o limite nunca chega.
+    #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+    async fn o_dia_de_hoje_esta_sempre_no_periodo_contado(dono: sqlx::PgPool) {
+        let b = apoio::Banca::nova(dono, crate::rotas()).await;
+        let c = &b.casas[0];
+        let (plano, adesao, limpeza) = (novo_id(), novo_id(), novo_id());
+        let inclui = json!([{ "procedimento_id": limpeza, "vezes": 1, "cada": "mes" }]);
+        sqlx::query(
+            "insert into procedimentos (clinica_id, id, nome, preco) values ($1, $2, 'Limpeza', 10000)",
+        )
+        .bind(c.id)
+        .bind(limpeza)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+        sqlx::query(
+            "with p as (insert into clube_planos (clinica_id, id, nome, preco) values ($1, $2, 'Sorriso', 5000)), \
+              a as (insert into clube_adesoes (clinica_id, id, plano_id, paciente_id, contrato, inicio, dia_vence, criada_por) \
+                values ($1, $3, $2, $4, jsonb_build_object('inclui', $6::jsonb), '2026-01-31', 10, $5)), \
+              g as (insert into clube_pessoas (clinica_id, adesao_id, paciente_id, titular, desde) values ($1, $3, $4, true, '2026-01-31')) \
+             insert into clube_usos (clinica_id, id, adesao_id, paciente_id, procedimento_id, dia, valor, por) \
+                values ($1, gen_random_uuid(), $3, $4, $7, '2026-02-28', 10000, $5)",
+        )
+        .bind(c.id)
+        .bind(plano)
+        .bind(adesao)
+        .bind(c.paciente)
+        .bind(c.pessoas[&nucleo::Cargo::Recepcao].id)
+        .bind(inclui)
+        .bind(limpeza)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+        let mut tx = b.app.tx_da_clinica(c.id).await.unwrap();
+        // Dia, quantas usou e quando a conta recomeça.
+        for (dia, usadas, volta) in [
+            (time::macros::date!(2026 - 2 - 27), 0, time::macros::date!(2026 - 2 - 28)),
+            (time::macros::date!(2026 - 2 - 28), 1, time::macros::date!(2026 - 3 - 31)),
+            (time::macros::date!(2026 - 3 - 30), 1, time::macros::date!(2026 - 3 - 31)),
+            (time::macros::date!(2026 - 3 - 31), 0, time::macros::date!(2026 - 4 - 30)),
+        ] {
+            let s = saldos(&mut tx, adesao, dia).await.unwrap().remove(0);
+            assert_eq!((s.usadas, s.volta_em.0), (usadas, volta), "{dia}");
+        }
+    }
 }
