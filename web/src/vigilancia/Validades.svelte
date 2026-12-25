@@ -55,7 +55,7 @@
       {/each}
     {/snippet}
   </Tabela>
-{:else if v}<p class="apoio nada">{sessao.tem('vigilancia') ? "Alvará, licença sanitária, limpeza da caixa d'água, controle de pragas, manutenção, treinamento." : 'Registro no conselho, CNES, alvará, seguro, certificado digital.'} Guarde a data e onde o papel está, e o sistema avisa 60, 30 e 7 dias antes.</p>
+{:else if v}<p class="apoio nada">{sessao.tem('vigilancia') ? "Alvará, licença sanitária, limpeza da caixa d'água, controle de pragas, manutenção, treinamento." : 'Registro no conselho, CNES, alvará, seguro, certificado digital.'} Guarde a data e onde o papel está, e o sistema avisa {sessao.tem('vigilancia') ? '60, 30 e 7 dias antes' : 'no Hoje, 30 dias antes'}.</p>
 {:else if !erro}<Osso />{/if}
 {#if pop && v}{#key pop}<PopPapel p={pop.p} ajuda={v.ajuda} tipos={v.tipos} de={pop.de} onmudou={() => void d.busca()} onfecha={() => (pop = null)} />{/key}{/if}
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { vigia } from '../dinheiro/fonte.svelte';
   import { ehErro, le, pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
@@ -51,7 +52,7 @@
   async function busca(): Promise<void> {
     try {
       const x = await le<Nota>(`/notas/${n.id}`);
-      if (x.id === n.id && x.versao !== n.versao && !muda) n = x;
+      if (x.id === n.id && (x.versao !== n.versao || (x.imposto && !n.imposto)) && !muda) n = x;
     } catch {
       /* A que está na tela continua, e o próximo aviso tenta de novo. */
     }
@@ -59,6 +60,8 @@
   const buscaR = (): Promise<void> => le<Respostas>('/notas/configuracao').then((x) => void (r = x), (e: unknown) => void (erro = recado(e)));
   $effect(() => {
     void buscaR();
+    // A lista não traz o imposto: ele vem do arquivo, só com a nota aberta.
+    untrack(() => void busca());
     return vigia(['nota'], () => { void busca(); void buscaR(); });
   });
   function abreMuda(): void {
