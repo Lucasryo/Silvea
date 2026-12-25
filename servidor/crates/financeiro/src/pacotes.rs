@@ -71,6 +71,8 @@ struct Linha {
     parado_em: Option<Dia>,
     parado_motivo: Option<String>,
     devolvido: Option<i64>,
+    /// Da devolução combinada, o que ainda não saiu do caixa.
+    a_devolver: i64,
     /// A validade passou com sessão sobrando.
     venceu: bool,
 }
@@ -95,7 +97,7 @@ macro_rules! linhas {
         p.total, p.preco - d.desconto as preco, p.validade, p.vendido_em, p.antes, p.antes + u.n as feitas, p.pago_antes + d.pago as pago, d.a_receber, d.atrasado, \
         u.ultima, (select min((k.inicio at time zone $1)::date) from compromissos k where k.paciente_id = p.paciente_id \
              and k.inicio > now() and k.situacao in ('marcado','confirmado') and (p.tipo_id is null or k.tipo_id = p.tipo_id)) as proxima, \
-        p.parado_em, p.parado_motivo, p.devolvido, \
+        p.parado_em, p.parado_motivo, p.devolvido, d.a_devolver, \
         coalesce(p.parado_em is null and p.validade < (now() at time zone $1)::date and p.antes + u.n < p.total, false) as venceu \
      from pacotes p join pacientes c on c.id = p.paciente_id left join tipos_atendimento t on t.id = p.tipo_id \
      cross join lateral (select count(*) as n, max(x.dia) as ultima from pacote_usos x where x.pacote_id = p.id and x.vale) u \
@@ -103,6 +105,7 @@ macro_rules! linhas {
           coalesce(sum(case l.tipo when 'entrada' then l.valor else -l.valor end) filter (where l.situacao = 'confirmado'), 0)::bigint as pago, \
           coalesce(sum(l.desconto) filter (where l.situacao <> 'cancelado' and l.tipo = 'entrada'), 0)::bigint as desconto, \
           coalesce(sum(l.valor) filter (where l.situacao = 'previsto' and l.tipo = 'entrada'), 0)::bigint as a_receber, \
+          coalesce(sum(l.valor) filter (where l.situacao = 'previsto' and l.tipo = 'saida'), 0)::bigint as a_devolver, \
           coalesce(sum(l.valor) filter (where l.situacao = 'previsto' and l.tipo = 'entrada' \
              and l.vence_em < (now() at time zone $1)::date), 0)::bigint as atrasado \
         from lancamentos l where l.pacote_id = p.id or l.estorno_de in (select e.id from lancamentos e where e.pacote_id = p.id)) d \

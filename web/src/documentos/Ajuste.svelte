@@ -108,7 +108,7 @@
     {#if partes.length}<div class="conta"><b>{plural(partes.length, 'mudança espera', 'mudanças esperam')} a sua resposta</b>{#if partes.length > 1 && !partes.some((p) => p.aviso)}<button type="button" class="bt" onclick={todas}>Aceitar todas</button>{/if}</div>
     {:else if volta}<div class="conta"><span>Pronto na folha. Só vale depois de guardar.</span><button type="button" class="bt solto" onclick={desfaz}>Voltar esta</button></div>{/if}
   </div>
-  <article class="folha" bind:this={papel} aria-label="Como fica a folha">
+  <article class="folha sempre-claro" bind:this={papel} aria-label="Como fica a folha">
     <header><Logo t={16} /><span>{sessao.eu?.clinica.nome}</span></header>
     <h4>{nome || 'Modelo novo'}</h4>
     <div class="texto">{#each tracos as p, k (k)}{#if 'nota' in p}{const x = $derived(partes[p.nota] ?? partes[0]!)}{#key x}<div class="nota" role="group" aria-label="Mudança {v + 1} de {partes.length}">

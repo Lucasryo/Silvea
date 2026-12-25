@@ -388,7 +388,8 @@ function monta(faz: Faz, frase: string, c: Contexto): Passo | null {
       if (/\b(?:todo mundo|tudo|tod[oa]s)\b/.test(r.liso)) return null;
       verbo(/\b(?:desmarc\w+|cancel\w+|tir(?:a|ar|e))\b/);
       verbo(/\bda agenda\b/);
-      const m = r.pega(/\b(?:porque|por causa d[aeo]|pois) (.+)$/);
+      // "Desmarca o Rui, ele não pode vir": a vírgula também traz o motivo.
+      const m = r.pega(/\b(?:porque|por causa d[aeo]|pois) (.+)$/) ?? r.pega(/, ?((?:el[ea]|nao|vai|esta|ta) .+)$/);
       if (m) p.motivo = { v: poda(r.o.slice(m.i + m.m[0].length - m.m[1]!.length)), trecho: m.trecho };
       tempo();
       break;
@@ -591,6 +592,8 @@ export function entende(frase: string, c: Contexto): Pedido {
     if (f >= u.length || f <= at.ini || at.ini + semLead(u.slice(at.ini)) >= f) continue;
     const resto = u.slice(f);
     const faz = intento(resto, c);
+    // "Põe o Rui terça 10h30, retorno": o tipo no fim é do mesmo horário, e não outro pedido.
+    if (at.faz === 'marcar' && faz === 'marcar' && SO_TIPO.test(resto)) continue;
     if (at.faz && LIVRE.has(at.faz) && !/^;|^\. |depois|tambem/.test(m[0])) continue;
     if (faz && !(faz === at.faz && (faz === 'exame' || faz === 'receita' || faz === 'atraso')) && !(at.faz === 'receita' && faz === 'baixa')) cortes.push({ ini: f, faz });
     // "Marca a Nair às 10 e a Rosa às 11": o verbo valeu para as duas.
@@ -645,6 +648,7 @@ export function entende(frase: string, c: Contexto): Pedido {
   });
   return { lida, passos: passos.flatMap((p) => cabe(p, c) ?? []) };
 }
+const SO_TIPO = /^(?:(?:e|um|uma|para|pra|de) )*(?:consulta|retorno|avaliacao|reavaliacao|exame|procedimento|sessao|encaixe)(?: de [a-z]+)?[\s.!]*$/;
 /** "Nair, atestado de 2 dias", "a Nair precisa de um atestado", "Rosa sexta às 10": o pedido vem depois do nome. */
 function doMeio(pedaco: string, c: Contexto): Passo | null {
   const s = plano(pedaco);

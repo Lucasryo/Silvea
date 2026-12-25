@@ -7,7 +7,10 @@
 
   /** O nome que o sistema antigo usava é quem, aqui. Um toque responde por todas as linhas dele. */
   interface Props { q: 'profissional' | 'tipo'; n: SemDono; opcoes: Nome[]; de: Origem; onfecha: () => void; onescolhe: (id: Id) => Promise<void> }
-  const { q, n, opcoes, de, onfecha, onescolhe }: Props = $props();
+  const { q, n: pergunta, opcoes, de, onfecha, onescolhe }: Props = $props();
+  // Respondida, a pergunta sai da lista antes de o cartão acabar de fechar. O nome fica até o fim.
+  // svelte-ignore state_referenced_locally
+  const n = pergunta;
   let erro = $state('');
   let indo = $state<Id | null>(null);
   async function faz(id: Id, fecha: () => void): Promise<void> {

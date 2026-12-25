@@ -33,7 +33,7 @@ const GLOSA: &[Permissao] = &[RegistrarGlosa, EditarFinanceiro];
 
 const ACOES: &[Acao] = &[
     Acao::nova("caixa", "lancou", "Lançamento no caixa", Motivo, BALCAO),
-    Acao::nova("caixa", "confirmou", "Recebimento confirmado", Forte, BALCAO),
+    Acao::nova("caixa", "confirmou", "Confirmado no caixa", Forte, BALCAO),
     Acao::nova("caixa", "conciliou", "Extrato levado ao caixa", Forte, DINHEIRO),
     Acao::nova("extrato", "trouxe", "Extrato trazido", Leve, DINHEIRO),
     Acao::nova("extrato", "ensinou", "Linha do extrato explicada", Leve, DINHEIRO),
@@ -709,6 +709,10 @@ fn socorre<'a>(tx: &'a mut Tx, _: &'a Sessao, p: &'a Plano, r: &'a Recusa) -> Fu
     Box::pin(async move {
         Ok(match r.regra.as_deref() {
             Some("mes_fechado") => Some(mes_fechado(p)),
+            Some("em_uso") if r.tabela.as_deref() == Some("pacotes") => Some(Barra::nova(
+                "Este pacote já tem sessão feita. Abra o pacote, toque em Parar antes do fim e devolva a diferença.",
+                None,
+            )),
             Some("em_uso") if r.tabela.as_deref() == Some("extrato_cargas") => Some(Barra::nova(
                 "Há linhas deste arquivo que já foram para o caixa. Desfaça o fechamento antes.",
                 None,

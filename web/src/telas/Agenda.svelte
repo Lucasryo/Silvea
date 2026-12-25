@@ -4,7 +4,7 @@
   import Cartoes from '../agenda/Cartoes.svelte';
   import { agenda, type Lugar } from '../agenda/estado.svelte';
   import Grade from '../agenda/Grade.svelte';
-  import { foraDoExpediente, primeiroLivre } from '../agenda/grade';
+  import { falaFechado, foraDoExpediente, primeiroLivre } from '../agenda/grade';
   import PopCalendario from '../agenda/PopCalendario.svelte';
   import PopVer from '../agenda/PopVer.svelte';
   import { pega } from '../agenda/mao';
@@ -284,7 +284,7 @@
 {:else if pop?.q === 'celular'}<PopLink assunto="preconsulta" id={pop.c.id} nome={pop.c.paciente.nome} de={pop.de} onfecha={fecha} />
 {:else if pop?.q === 'bloqueio'}
   {const p = $derived(pop)}
-  <Pop titulo={p.b.motivo} sub="Das {horaDe(p.b.inicio, sessao.fuso)} às {horaDe(p.b.fim, sessao.fuso)}, {agenda.prof(p.b.profissional_id)?.curto ?? (p.b.sala_id ? agenda.nomeSala(p.b.sala_id) : 'clínica inteira')}" de={p.de} largura={340} onfecha={fecha}>
+  <Pop titulo={p.b.motivo} sub="{falaFechado(p.b, sessao.fuso)}, {agenda.prof(p.b.profissional_id)?.curto ?? (p.b.sala_id ? agenda.nomeSala(p.b.sala_id) : 'clínica inteira')}" de={p.de} largura={340} onfecha={fecha}>
     {#snippet children(f)}{#if edita}<button class="bt todo" data-foco onclick={() => { f(); void agenda.abreHorario(p.b.id); }}>Abrir este horário</button>{:else}<p class="apoio">Só quem cuida da agenda abre de novo.</p>{/if}{/snippet}
   </Pop>
 {:else if pop?.q === 'encaixe'}

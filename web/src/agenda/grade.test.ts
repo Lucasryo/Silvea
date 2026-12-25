@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arredonda, buracos, cruza, fechados, foraDoExpediente, livres, naRegua, primeiroLivre, raias, regua } from './grade';
+import { arredonda, buracos, cruza, falaFechado, fechados, foraDoExpediente, livres, naRegua, primeiroLivre, raias, regua } from './grade';
 
 describe('raias', () => {
   it('sozinho usa a largura toda', () => {
@@ -16,6 +16,17 @@ describe('raias', () => {
     expect(r.get('b')).toEqual({ raia: 1, de: 2 });
     expect(r.get('c')).toEqual({ raia: 1, de: 2 });
     expect(r.get('d')).toEqual({ raia: 0, de: 1 });
+  });
+});
+
+describe('falaFechado', () => {
+  const f = 'America/Sao_Paulo';
+  it('o feriado é o dia todo, e a reunião tem hora', () => {
+    expect(falaFechado({ inicio: '2026-12-25T03:00:00Z', fim: '2026-12-26T03:00:00Z' }, f)).toBe('O dia todo');
+    expect(falaFechado({ inicio: '2026-12-21T13:00:00Z', fim: '2026-12-21T14:30:00Z' }, f)).toBe('Das 10:00 às 11:30');
+  });
+  it('o recesso diz os dois dias', () => {
+    expect(falaFechado({ inicio: '2026-12-24T03:00:00Z', fim: '2027-01-03T03:00:00Z' }, f)).toBe('De 24/12 a 02/01');
   });
 });
 

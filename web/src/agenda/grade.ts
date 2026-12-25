@@ -1,5 +1,6 @@
 /** Contas da grade, sem tela: raias, vagas, choques e passos. Tudo em minutos do dia da clínica. */
-import type { Situacao } from '../nucleo/tipos';
+import { diaCurto, horaDe, partes } from '../nucleo/tempo';
+import type { Instante, Situacao } from '../nucleo/tipos';
 
 export interface Faixa { de: number; ate: number }
 export interface Bloco extends Faixa { id: string }
@@ -83,6 +84,14 @@ export function regua(faixas: Faixa[], padrao: Faixa = { de: 480, ate: 1080 }): 
 export function naRegua(f: Faixa, r: Faixa): Faixa | null {
   const v = { de: Math.max(f.de, r.de), ate: Math.min(f.ate, r.ate) };
   return v.ate > v.de ? v : null;
+}
+
+/** Quanto tempo ficou fechado, em palavra: o feriado é "O dia todo", e não "das 00:00 às 00:00". */
+export function falaFechado(b: { inicio: Instante; fim: Instante }, fuso: string): string {
+  const [a, z] = [partes(b.inicio, fuso), partes(Date.parse(b.fim) - 60_000, fuso)];
+  const inteiro = a.min === 0 && z.min === 1439;
+  if (a.dia === z.dia) return inteiro ? 'O dia todo' : `Das ${horaDe(b.inicio, fuso)} às ${horaDe(b.fim, fuso)}`;
+  return inteiro ? `De ${diaCurto(a.dia)} a ${diaCurto(z.dia)}` : `De ${diaCurto(a.dia)}, ${horaDe(b.inicio, fuso)}, a ${diaCurto(z.dia)}, ${horaDe(b.fim, fuso)}`;
 }
 
 /** Os intervalos fechados da coluna, com o do meio do dia chamado de almoço. */
