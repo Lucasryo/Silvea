@@ -178,7 +178,7 @@
       </div>
       {#if r.minha}
         <div class="linha">
-          <button class="bt tinta cresce assinar" disabled={!r.linhas.length} onclick={(e) => { const de = origemDe(e); void r.guardaTudo().then(() => (pop = { q: 'assina', de })); }}>Assinar receita</button>
+          <button class="bt tinta cresce assinar" data-mao-fim disabled={!r.linhas.length} onclick={(e) => { const de = origemDe(e); void r.guardaTudo().then(() => (pop = { q: 'assina', de })); }}>Assinar receita</button>
           <Espia>
             <button class={['bt assinar', { certo: certos === confere.length }]} aria-label="{certos} de {confere.length} conferidos">{#if certos === confere.length}{/if}{certos} de {confere.length}</button>
             {#snippet cartao()}<h3>Conferi enquanto você escrevia</h3><ul class="conf">{#each confere as c (c.t)}<li class="linha"><span class={['bola', { ok: c.ok }]}>{#if c.ok}<Icone nome="certo" />{:else}!{/if}</span><span><b>{c.t}</b><small>{c.s}</small></span></li>{/each}</ul>{/snippet}

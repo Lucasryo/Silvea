@@ -18,6 +18,6 @@ async function itemDaFrase(frase: string): Promise<ItemReceita | null> {
 }
 /** O rascunho da receita, já com o que foi escrito. Serve à tela Receitas e à receita dentro da consulta. */
 export async function criaReceita(p: ReceitaPedida): Promise<Receita> {
-  const itens = (await Promise.all(p.frases.map(itemDaFrase))).filter((x) => x !== null);
+  const itens = [...(p.itens ?? []), ...(await Promise.all(p.frases.map(itemDaFrase))).filter((x) => x !== null)];
   return pede<Receita>('POST', '/receitas', { id: uuid7(), paciente_id: p.paciente.id, atendimento_id: p.atendimento_id, itens }, { repete: true });
 }

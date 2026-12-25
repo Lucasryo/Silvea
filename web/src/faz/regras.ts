@@ -1,0 +1,701 @@
+import { agenda } from '../agenda/estado.svelte';
+import { modelosDeQuemAtende } from '../atendimento/documento';
+import { linhaDe } from '../atendimento/linha';
+import { CATEGORIAS, FORMAS } from '../caixa/rio';
+import type { Forma } from '../dinheiro/tipos';
+import type { ItemEstoque, Mensagem } from '../gestao/tipos';
+import { cria as criaTarefa, lida as lePrazo, quandoVence } from '../interno/tarefas';
+import { ErroApi, le, pede, recado } from '../nucleo/api';
+import { avisos } from '../nucleo/avisos.svelte';
+import { conversas } from '../nucleo/conversas.svelte';
+import { reais } from '../nucleo/dinheiro';
+import { uuid7 } from '../nucleo/id';
+import { pedidos } from '../nucleo/pedidos.svelte';
+import { rota } from '../nucleo/rota.svelte';
+import { sessao } from '../nucleo/sessao.svelte';
+import { alta, anos, diaCheio, diaCurto, diaDaSemana, hora, idade, instante, partes, segunda, somaDias } from '../nucleo/tempo';
+import { plural, primeiro, semAcento } from '../nucleo/texto';
+import type { Cargo, Compromisso, Dia, Documento, Id, Lista, Medicamento, ModeloDocumento, PacienteCurto, Receita } from '../nucleo/tipos';
+import { pal } from '../areas/palavras.svelte';
+import { contas, type Balcao } from '../pix/chave';
+import { comoTomar, itemDe } from '../receita/leitura';
+import { Caso, daFrase, type Campo, type Hora, type Opcao, type Periodo, type Regra, type Remedio } from './caso.svelte';
+import type { Faz, ParaQuem, Passo } from './entende';
+import { pedindo } from './estado.svelte';
+import type { Mundo } from './mundo';
+import { diaClaro } from './quando';
+import { noCatalogo } from './remedio';
+
+type Quem = { id: Id; nome: string };
+const nomeDe = (p: PacienteCurto): string => p.nome_social ?? p.nome;
+const vazio = (k: string, nome: string, jeito: Campo['jeito'], pede_: string, mais: Partial<Campo> = {}): Campo => ({ k, nome, jeito, v: null, t: '', de: '', precisa: true, pede: pede_, ...mais });
+const dias = (n: number): string => plural(n, 'dia', 'dias');
+const dizQuando = (q: Hora): string => `${diaClaro(q.dia, sessao.hoje)} às ${hora(q.min)}`;
+const horaDe = (c: { inicio: string }): Hora => partes(c.inicio, sessao.fuso);
+
+/* ---------- quem ---------- */
+/** Uma pessoa só: é ela. Mais de uma com o mesmo nome: pergunta qual, com o nascimento, e quem vem hoje na frente. */
+async function quem(c: Caso, precisa = true): Promise<void> {
+  const { p, m } = c;
+  const aberto = m.aberto && { v: { id: m.aberto.id, nome: m.aberto.nome }, t: m.aberto.nome, de: m.aberto.de };
+  const base = { k: 'quem', nome: pal.Um, jeito: 'paciente' as const, precisa };
+  if (!p.quem) {
+    if (aberto && (precisa || p.dela)) c.poe({ ...base, ...aberto, trecho: p.dela?.trecho });
+    else if (precisa) c.poe(vazio('quem', pal.Um, 'paciente', 'Para quem?'));
+    return;
+  }
+  const dito = p.quem;
+  const hoje = agenda.doDia(m.hoje);
+  let achou: PacienteCurto[] = [], por = dito.v;
+  if (m.pode('VerFichaPaciente')) {
+    // "Nair Coelho retorno": a palavra que sobrou não pode esconder a pessoa.
+    for (const w = dito.v.split(' '); w.length && !achou.length; w.pop()) {
+      por = w.join(' ');
+      achou = (await le<Lista<PacienteCurto>>(`/pacientes?busca=${encodeURIComponent(por)}`).catch(() => ({ itens: [] }))).itens.slice(0, 8);
+    }
+  }
+  const eh = (n: string): boolean => semAcento(n) === semAcento(por);
+  const igual = achou.filter((x) => eh(x.nome) || eh(nomeDe(x)));
+  const um = achou.length === 1 ? achou[0] : igual.length === 1 ? igual[0] : achou.find((x) => x.id === m.aberto?.id);
+  if (um) {
+    const nasceu = anos(idade(um.nascimento, m.hoje));
+    c.poe({ ...base, v: { id: um.id, nome: nomeDe(um) }, t: nomeDe(um), de: achou.length > 1 && igual.length !== 1 ? `da sua frase, ${m.aberto?.de}` : 'da sua frase', trecho: dito.trecho, confere: dito.palpite || por !== dito.v ? `Achei pelo nome${nasceu ? `, ${nasceu}` : ''}. É quem você disse?` : undefined });
+    return;
+  }
+  const vem = (x: PacienteCurto): string => {
+    const h = hoje.find((y) => y.paciente.id === x.id);
+    return h ? `hoje às ${hora(horaDe(h).min)}` : '';
+  };
+  const opcoes = achou.map((x) => ({ v: x.id, t: nomeDe(x), sub: [vem(x), x.nascimento && `nasceu em ${diaCheio(x.nascimento)}`].filter(Boolean).join(', ') })).sort((a, b) => Number(b.sub.startsWith('hoje')) - Number(a.sub.startsWith('hoje')));
+  if (opcoes.length) c.poe(vazio('quem', pal.Um, 'paciente', `Qual ${primeiro(alta(por))}?`, { trecho: dito.trecho, opcoes, precisa: true }));
+  else if (precisa) c.poe(vazio('quem', pal.Um, 'paciente', `Não achei ${alta(dito.v)}. Quem é?`, { trecho: dito.trecho }));
+}
+const pessoa = (c: Caso): Quem | null => c.v<Quem>('quem');
+const nomeQuem = (c: Caso): string => primeiro(pessoa(c)?.nome ?? '');
+
+/* ---------- agenda ---------- */
+let guardada: { em: number; dia: Dia; v: Promise<Compromisso[]> } | null = null;
+/** O que a agenda já tem pela frente. Várias perguntas da mesma frase usam a mesma leitura. */
+function pelaFrente(): Promise<Compromisso[]> {
+  if (!guardada || guardada.dia !== sessao.hoje || Date.now() - guardada.em > 15_000)
+    guardada = { em: Date.now(), dia: sessao.hoje, v: le<{ compromissos: Compromisso[] }>(`/agenda?de=${sessao.hoje}&ate=${somaDias(sessao.hoje, 41)}`).then((x) => x.compromissos, () => { guardada = null; return []; }) };
+  return guardada.v;
+}
+/** O horário marcado de que a frase fala. Com mais de um, pergunta: desmarcar o errado é pior que um toque. */
+async function marcado(c: Caso, so: (x: Compromisso) => boolean, dia?: Dia, hr?: number | null, dito?: string): Promise<void> {
+  const q = pessoa(c);
+  c.nao = '';
+  if (!q) return c.tira('horario');
+  const dela = (await pelaFrente()).filter((x) => x.paciente.id === q.id && so(x) && (!dia || horaDe(x).dia === dia));
+  const naHora = dela.filter((x) => horaDe(x).min === hr);
+  const v = (naHora.length ? naHora : dela).sort((a, b) => a.inicio.localeCompare(b.inicio));
+  const diz = (x: Compromisso): string => `${dizQuando(horaDe(x))}, ${agenda.prof(x.profissional_id)?.curto ?? ''}`;
+  const base = { k: 'horario', nome: 'Horário de agora', jeito: 'escolha' as const, precisa: true };
+  if (!v.length) {
+    c.tira('horario');
+    c.nao = `${q.nome} não tem horário marcado ${dia ? diaClaro(dia, sessao.hoje).toLowerCase() : 'daqui para a frente'}.`;
+  } else if (v.length === 1) c.poe({ ...base, v: v[0]!.id, t: diz(v[0]!), de: 'da agenda', trecho: dito });
+  else c.poe(vazio('horario', 'Horário de agora', 'escolha', 'Qual dos horários?', { opcoes: v.slice(0, 6).map((x) => ({ v: x.id, t: diz(x), sub: agenda.nomeTipo(x.tipo_id) })) }));
+}
+const doHorario = async (c: Caso): Promise<Compromisso | undefined> => (await pelaFrente()).find((x) => x.id === c.v<Id>('horario'));
+
+interface VagaLivre { profissional_id: Id; inicio: string }
+const vagas = (prof: Id, tipo: Id, de: Dia, n: number): Promise<Hora[]> =>
+  le<{ itens: VagaLivre[] }>(`/agenda/vagas?profissional_id=${prof}&tipo_id=${tipo}&de=${de}&dias=${n}`).then((r) => r.itens.map(horaDe), () => []);
+/** Do mesmo dia que já está na gota, basta a hora. */
+const opcoesDe = (l: Hora[], dia: Dia): Opcao[] => l.slice(0, 6).map((h) => ({ v: `${h.dia}T${h.min}`, t: l.slice(0, 6).every((x) => x.dia === dia) ? hora(h.min) : dizQuando(h) }));
+/** O dia e a hora: os da frase, se estão livres; senão, a primeira vaga que combina com o que foi dito. */
+async function quando(c: Caso, prof: Id | null, tipo: Id | null): Promise<void> {
+  const { p, m } = c;
+  const base = { k: 'quando', nome: 'Quando', jeito: 'quando' as const, precisa: true };
+  const trecho = [p.dia?.trecho, p.turno?.trecho, p.hora?.trecho].filter(Boolean).join(' ') || undefined;
+  const palpite = p.dia?.palpite || p.hora?.palpite;
+  if (!prof || !tipo) {
+    if (p.dia && p.hora) c.poe({ ...base, v: { dia: p.dia.v, min: p.hora.v }, t: dizQuando({ dia: p.dia.v, min: p.hora.v }), de: 'da sua frase', trecho });
+    else c.poe(vazio('quando', 'Quando', 'quando', p.dia || p.turno ? 'A vaga depende de quem atende' : 'Que dia e que hora?', { trecho }));
+    return;
+  }
+  const de = p.dia?.v ?? m.hoje;
+  const cabe = (h: Hora): boolean => (!p.turno || (h.min >= p.turno.v.de && h.min < p.turno.v.ate)) && (!p.hora || h.min === p.hora.v);
+  const doDia = await vagas(prof, tipo, de, p.dia && !p.perto && !p.ate ? 1 : p.ate ? Math.min(42, Math.max(1, Math.round((Date.parse(p.ate.v) - Date.parse(de)) / 86_400_000) + 1)) : 14);
+  if (p.dia && p.hora && !p.perto && !p.ate) {
+    const v = { dia: p.dia.v, min: p.hora.v };
+    const livre = doDia.some(cabe) || Boolean(p.encaixe);
+    const perto = livre ? [] : doDia.length ? [...doDia].sort((a, b) => Math.abs(a.min - v.min) - Math.abs(b.min - v.min)).slice(0, 4).sort((a, b) => a.min - b.min) : await vagas(prof, tipo, de, 14);
+    c.poe({ ...base, v, t: dizQuando(v), de: 'da sua frase', trecho, confere: !livre ? `${hora(v.min)} não está livre${perto.length ? '. Estas horas estão' : ''}.` : palpite ? `Entendi ${hora(v.min)}. Confira.` : undefined, opcoes: opcoesDe(perto, v.dia) });
+    return;
+  }
+  let l = doDia.filter(cabe), pulou = false;
+  if (!l.length && (p.dia || p.turno || p.hora)) {
+    pulou = true;
+    const mais = await vagas(prof, tipo, de, 28);
+    l = mais.filter(cabe);
+    if (!l.length) l = mais;
+  }
+  const v = l[0];
+  if (!v) return c.poe(vazio('quando', 'Quando', 'quando', 'Não achei vaga nos próximos dias. Quando pode ser?', { trecho }));
+  const dito = [p.dia && diaClaro(p.dia.v, m.hoje).split(',')[0]!.toLowerCase(), p.turno?.v.diz].filter(Boolean).join(' ');
+  c.poe({ ...base, v, t: dizQuando(v), de: pulou ? 'a vaga mais próxima' : dito ? `primeira vaga, ${dito}` : 'primeira vaga', trecho, confere: pulou ? `Sem vaga ${dito || 'nessa hora'}. Esta é a mais próxima.` : undefined, opcoes: opcoesDe(l, v.dia) });
+}
+/** De quem é a agenda: de quem a frase disse, de quem fala, ou de quem atendeu a pessoa da última vez. */
+async function comQuem(c: Caso): Promise<void> {
+  const { p, m } = c;
+  const base = { k: 'prof', nome: 'Com quem', jeito: 'escolha' as const, precisa: true, opcoes: agenda.profissionais.map((x) => ({ v: x.id, t: x.nome })) };
+  const poe = (id: Id, mais: Pick<Campo, 'de'> & Partial<Campo>): void => c.poe({ ...base, v: id, t: agenda.prof(id)?.nome ?? '', ...mais });
+  if (p.prof && agenda.prof(p.prof.v)) return poe(p.prof.v, daFrase(p.prof));
+  if (agenda.profissionais.length === 1) return c.poe({ ...base, v: agenda.profissionais[0]!.id, t: agenda.profissionais[0]!.nome, de: 'só uma pessoa atende' });
+  if (m.eu.profissional_id && agenda.prof(m.eu.profissional_id)) return poe(m.eu.profissional_id, { de: 'a sua agenda' });
+  const q = pessoa(c);
+  if (q && m.pode('VerFichaPaciente')) {
+    const l = await le<{ itens: { tipo: string; situacao: string | null; por: string | null }[] }>(`/pacientes/${q.id}/movimentos`).catch(() => ({ itens: [] }));
+    const ultimo = agenda.profissionais.find((x) => x.nome === l.itens.find((i) => i.tipo === 'horario' && i.situacao === 'finalizado')?.por);
+    if (ultimo) return poe(ultimo.id, { de: 'da última visita' });
+  }
+  c.poe(vazio('prof', 'Com quem', 'escolha', 'Com quem?', { opcoes: base.opcoes }));
+}
+function tipo(c: Caso): void {
+  const prof = agenda.prof(c.v<Id>('prof'));
+  const tipos = (prof?.tipos ?? agenda.tipos).map((t) => ({ v: t.id, t: agenda.nomeTipo(t.id) }));
+  const base = { k: 'tipo', nome: 'Tipo', jeito: 'escolha' as const, precisa: true, opcoes: tipos };
+  const dito = c.p.tipo;
+  const ja = c.acha('tipo');
+  if (ja?.v && tipos.some((t) => t.v === ja.v)) return c.poe({ ...ja, opcoes: tipos });
+  if (dito && tipos.some((t) => t.v === dito.v)) return c.poe({ ...base, ...daFrase(dito), t: agenda.nomeTipo(dito.v) });
+  if (!tipos[0]) return c.poe(vazio('tipo', 'Tipo', 'escolha', 'Que tipo de horário?'));
+  c.poe({ ...base, v: tipos[0].v, t: tipos[0].t, de: 'você não disse', confere: dito ? `${prof?.curto ?? 'Essa pessoa'} não faz ${agenda.nomeTipo(dito.v)}.` : undefined });
+}
+const encaixa = (c: Caso, x: { codigo?: string; message: string }, faz: () => Promise<boolean>): boolean => {
+  c.erro = x.message;
+  c.saida = x.codigo === 'horario_ocupado' || x.codigo === 'sala_ocupada' ? { t: 'Marcar como encaixe', faz } : null;
+  return false;
+};
+async function marca(c: Caso, encaixe: boolean): Promise<boolean> {
+  const q = pessoa(c)!, h = c.v<Hora>('quando')!, prof = c.v<Id>('prof')!, t = c.v<Id>('tipo')!;
+  const fixa = agenda.prof(prof)?.sala_id ?? null;
+  const x = await agenda.marca({ paciente: q, profissional_id: prof, sala_id: agenda.salas.some((s) => s.id === fixa) ? fixa : null, tipo_id: t, inicio: instante(h.dia, h.min, sessao.fuso), duracao_min: agenda.duracaoDe(prof, t), encaixe, nota: null, espera_id: null });
+  guardada = null;
+  return x ? encaixa(c, x, () => marca(c, true)) : true;
+}
+const naAgenda = (c: Caso): Promise<void> => {
+  const h = c.v<Hora>('quando');
+  const t = c.v<Id>('tipo'), prof = c.v<Id>('prof');
+  pedidos.marcar = { paciente: pessoa(c), ...(t && { tipo_id: t }), ...(h && prof && { vaga: { profissional_id: prof, inicio: instante(h.dia, h.min, sessao.fuso) } }) };
+  rota.vai('/agenda');
+  return Promise.resolve();
+};
+
+/* ---------- papel que se assina ---------- */
+async function papel(c: Caso, acha: (m: ModeloDocumento) => boolean, campos: Record<string, string>): Promise<void> {
+  const q = pessoa(c)!;
+  const l = await le<{ itens: ModeloDocumento[] }>(`/documentos/modelos${sessao.areas[0] ? `?area=${sessao.areas[0]}` : ''}`).then((x) => x.itens.filter((m) => m.ativo), () => modelosDeQuemAtende());
+  const m = l.find(acha);
+  if (!m) throw new ErroApi(0, 'sem_modelo', 'A clínica desligou este modelo de documento. A gerência liga em Documentos.');
+  const chaves = new Set(m.perguntas.map((x) => semAcento(x)));
+  const d = await pede<Documento>('POST', '/documentos', { id: uuid7(), paciente_id: q.id, modelo_id: m.id, atendimento_id: c.m.aberto?.id === q.id ? c.m.aberto.consulta : null, campos: Object.fromEntries(Object.entries(campos).filter(([k, v]) => v && chaves.has(k))) }, { repete: true });
+  pedindo.preenche(c.r.diz(c));
+  rota.vai(`/documentos/${d.id}`);
+}
+const texto = (k: string, nome: string, d: { v: string; trecho: string } | undefined, falta: string | null): Campo =>
+  d ? { k, nome, jeito: 'texto', ...daFrase(d), t: d.v, precisa: falta !== null } : vazio(k, nome, 'texto', falta ?? '', { precisa: falta !== null });
+
+/* ---------- receita ---------- */
+const comoUm = (r: Remedio): string => [r.nome, r.como].filter(Boolean).join(', ');
+async function remedio(k: string, x: { nome: string; como: string; trecho: string }): Promise<Campo> {
+  const base = { k, nome: 'Remédio', jeito: 'remedio' as const, precisa: true, trecho: x.trecho };
+  const { itens } = await le<{ itens: Medicamento[] }>(`/medicamentos?busca=${encodeURIComponent(x.nome.split(/\s+\d/)[0]!)}`).catch(() => ({ itens: [] as Medicamento[] }));
+  const v = noCatalogo(x.nome, x.como, itens);
+  const vira = (m: Medicamento): Remedio => ({ id: m.id, nome: m.nome, unidade: m.unidade, tipo: m.tipo, como: x.como });
+  if (v.length === 1) return { ...base, v: vira(v[0]!), t: comoUm(vira(v[0]!)), de: 'da sua frase, no catálogo' };
+  if (v.length) return { ...vazio(k, 'Remédio', 'remedio', `Qual ${x.nome.split(/\s+\d/)[0]}?`), trecho: x.trecho, t: x.como, opcoes: v.slice(0, 12).map((m) => ({ v: m.id, t: m.nome, sub: m.unidade, tipo: m.tipo })) };
+  const fora: Remedio = { id: null, nome: x.nome, unidade: /gota/i.test(x.como) ? 'gota' : /\bml\b/i.test(x.como) ? 'ml' : /c[aá]psula/i.test(x.como) ? 'cápsula' : 'comprimido', tipo: 'simples', como: x.como };
+  return { ...base, v: fora, t: comoUm(fora), de: 'da sua frase', confere: 'Não está no catálogo. Entra como você escreveu.' };
+}
+async function daUltima(c: Caso, so?: string[]): Promise<boolean> {
+  const q = pessoa(c);
+  c.campos = c.campos.filter((x) => !x.k.startsWith('r'));
+  c.nao = '';
+  if (!q) return false;
+  const u = (await linhaDe(q.id).catch(() => [])).find((x) => x.tipo === 'receita' && x.situacao === 'assinada');
+  const r = u && (await le<Receita>(`/receitas/${u.id}`).catch(() => null));
+  const itens = (r?.itens ?? []).filter((i) => !so || so.some((n) => semAcento(i.nome).startsWith(semAcento(n))));
+  itens.forEach((i, n) => {
+    const v: Remedio = { id: i.medicamento_id, nome: i.nome, unidade: i.unidade, tipo: i.tipo, como: comoTomar(i) };
+    c.poe({ k: `r${n}`, nome: 'Remédio', jeito: 'remedio', v, t: comoUm(v), de: `da receita de ${diaCurto(partes(r!.assinada_em ?? u!.quando, sessao.fuso).dia)}`, precisa: true });
+  });
+  if (!itens.length && !so) c.nao = `${q.nome} ainda não tem receita assinada aqui.`;
+  return itens.length > 0;
+}
+
+/* ---------- recado e tarefa ---------- */
+const DO_CANAL: Partial<Record<Cargo, RegExp>> = { Recepcao: /^recep/, Financeiro: /^financ/, Enfermagem: /^enferm/, Gerencia: /^(?:dire|geren)/ };
+const canais = (): Opcao[] => [...(conversas.canais ?? []).filter((x) => !x.direta).map((x) => ({ v: `c:${x.id}`, t: conversas.nome(x), sub: plural(x.pessoas.length, 'pessoa', 'pessoas') })), ...conversas.gente.map((x) => ({ v: `u:${x.id}`, t: x.nome }))];
+function paraOnde(p: ParaQuem): Opcao | undefined {
+  const l = canais();
+  if ('id' in p) return l.find((x) => x.v === `u:${p.id}`);
+  const grupos = (conversas.canais ?? []).filter((x) => !x.direta);
+  const g = 'cargo' in p ? grupos.find((x) => DO_CANAL[p.cargo]?.test(semAcento(x.nome ?? ''))) : [...grupos].sort((a, b) => b.pessoas.length - a.pessoas.length)[0];
+  return l.find((x) => x.v === `c:${g?.id}`);
+}
+function para(c: Caso, padrao?: ParaQuem, de = ''): void {
+  const dito = c.p.para;
+  const x = dito ? paraOnde(dito.v) : padrao && paraOnde(padrao);
+  const base = { k: 'para', nome: 'Para', jeito: 'escolha' as const, precisa: true, opcoes: canais() };
+  if (x) c.poe({ ...base, v: x.v, t: x.t, de: dito ? 'da sua frase' : de, trecho: dito?.trecho });
+  else c.poe(vazio('para', 'Para', 'escolha', 'Para quem vai o recado?', { opcoes: base.opcoes }));
+}
+async function manda(c: Caso): Promise<boolean> {
+  const [t, id] = c.v<string>('para')!.split(':') as [string, Id];
+  const canal = t === 'c' ? id : (await pede<{ id: Id }>('POST', '/recados/direta', { usuario_id: id }, { repete: true })).id;
+  await pede('POST', `/recados/${canal}`, { id: uuid7(), texto: c.v<string>('texto')!, ...(pessoa(c) && { paciente_id: pessoa(c)!.id }) }, { repete: true });
+  void conversas.busca();
+  avisos.mostra(`Recado enviado para ${c.acha('para')!.t}.`);
+  return true;
+}
+const CARGO_DIZ: Partial<Record<Cargo, string>> = { Recepcao: 'Recepção', Financeiro: 'Financeiro', Enfermagem: 'Enfermagem', Gerencia: 'Gerência', Profissional: 'Quem atende' };
+
+/* ---------- dinheiro ---------- */
+const QUE: [RegExp, string][] = [
+  [/aluguel|luz|energia|agua|internet|telefone|condominio|gas\b/, 'aluguel'], [/salario|funcionari|diarista|limpeza|vale|decimo/, 'equipe'], [/imposto|taxa|iss\b|das\b|inss|contador/, 'impostos'],
+  [/luva|gaze|seringa|agulha|materia|mascara|anestesic|algodao|soro/, 'material'],
+];
+const categoria = (t: string): string => QUE.find(([r]) => r.test(semAcento(t)))?.[1] ?? 'outros';
+const formaDita = (c: Caso): Campo[] => {
+  const f = c.p.forma;
+  return f ? [{ k: 'forma', nome: 'Como', jeito: 'escolha', ...daFrase(f), t: FORMAS.find((x) => x.v === f.v)?.t ?? '', opcoes: FORMAS }] : [];
+};
+/** Só o horário de hoje recebe no balcão. Sem ele, quem cuida do caixa lança. */
+async function doBalcao(c: Caso): Promise<void> {
+  const q = pessoa(c);
+  c.tira('horario');
+  c.nao = '';
+  if (!q) return;
+  const h = agenda.doDia(sessao.hoje).filter((x) => x.paciente.id === q.id && x.situacao !== 'faltou');
+  const x = h.find((y) => ['atendimento', 'finalizado', 'chegou'].includes(y.situacao)) ?? h[0];
+  if (x) {
+    c.poe({ k: 'horario', nome: 'Da visita', jeito: 'escolha', v: x.id, t: `${agenda.nomeTipo(x.tipo_id)}, ${dizQuando(horaDe(x)).toLowerCase()}`, de: 'da agenda de hoje', opcoes: h.length > 1 ? h.map((y) => ({ v: y.id, t: `${agenda.nomeTipo(y.tipo_id)}, ${dizQuando(horaDe(y)).toLowerCase()}` })) : undefined });
+    if (!c.acha('valor')?.v) {
+      const b = await le<Balcao>(`/balcao/${x.id}`).catch(() => null);
+      const conta = b && contas(b)[0];
+      if (conta) c.poe({ k: 'valor', nome: 'Valor', jeito: 'reais', v: conta.valor, t: reais(conta.valor), de: conta.diz || 'do que falta receber', precisa: true });
+    }
+  } else if (!sessao.pode('EditarFinanceiro')) c.nao = `${q.nome} não tem horário hoje. Quem cuida do caixa lança este valor.`;
+  if (!c.acha('valor')) c.poe(vazio('valor', 'Valor', 'reais', 'Quanto?'));
+}
+
+const DE: Record<Faz, Regra> = {
+  receita: {
+    titulo: () => 'Receita',
+    async junta(c) {
+      await quem(c);
+      if (c.p.repete) return void (await daUltima(c));
+      const l = c.p.remedios ?? [];
+      // "Renova a losartana": sem dose na frase, vale a da última receita.
+      if (l.length && l.every((x) => !x.como && !/\d/.test(x.nome)) && (await daUltima(c, l.map((x) => x.nome)))) return;
+      for (const x of await Promise.all(l.map((y, n) => remedio(`r${n}`, y)))) c.poe(x);
+    },
+    async depois(c, k) {
+      if (k === 'quem' && (c.p.repete || c.campos.some((x) => x.de.startsWith('da receita')))) await daUltima(c, c.p.repete ? undefined : c.p.remedios?.map((x) => x.nome));
+    },
+    leva(c) {
+      const q = pessoa(c)!;
+      const itens = c.campos.filter((x) => x.k.startsWith('r') && x.v).map((x) => {
+        const r = x.v as Remedio;
+        return itemDe({ id: r.id, nome: r.nome, unidade: r.unidade, tipo: r.tipo }, r.como);
+      });
+      pedidos.receita = { paciente: q, atendimento_id: c.m.aberto?.id === q.id ? c.m.aberto.consulta : null, frases: [], itens };
+      if (itens.length) pedindo.preenche(c.r.diz(c));
+      rota.vai('/receita');
+      return Promise.resolve();
+    },
+    botao: () => 'Levar para a receita',
+    diz: () => 'Alergia e remédio em uso são conferidos lá. Assinar é com você.',
+  },
+  atestado: {
+    titulo: (c) => (c.p.papel ? 'Declaração de comparecimento' : 'Atestado'),
+    async junta(c) {
+      await quem(c);
+      if (c.p.papel) return;
+      const d = c.p.dias;
+      c.poe(d ? { k: 'dias', nome: 'Afastamento', jeito: 'numero', ...daFrase(d), t: dias(d.v), precisa: true } : vazio('dias', 'Afastamento', 'numero', 'Quantos dias?'));
+    },
+    leva: (c) => (c.p.papel ? papel(c, (m) => /comparecimento/i.test(m.nome) || m.tipo === 'declaracao', {}) : papel(c, (m) => m.tipo === 'atestado', { 'dias de afastamento': dias(c.v<number>('dias')!), motivo: c.p.motivo?.v ?? '' })),
+    botao: () => 'Levar para o papel',
+    diz: () => 'Você confere e emite com o seu PIN.',
+  },
+  exame: {
+    titulo: () => 'Pedido de exame',
+    async junta(c) {
+      await quem(c);
+      c.poe(texto('exames', 'Exames', c.p.exames, 'Quais exames?'));
+    },
+    leva: (c) => papel(c, (m) => m.tipo === 'exame', { exames: c.v<string>('exames')! }),
+    botao: () => 'Levar para o papel',
+    diz: () => 'Você confere e emite com o seu PIN.',
+  },
+  encaminha: {
+    titulo: () => 'Encaminhamento',
+    async junta(c) {
+      await quem(c);
+      c.poe(texto('area', 'Para onde', c.p.area, 'Para qual especialidade?'));
+      if (c.p.motivo) c.poe(texto('motivo', 'Motivo', c.p.motivo, null));
+    },
+    leva: (c) => papel(c, (m) => m.tipo === 'encaminhamento', { especialidade: c.v<string>('area')!, resumo: c.v<string>('motivo') ?? '', motivo: c.v<string>('motivo') ?? '' }),
+    botao: () => 'Levar para o papel',
+    diz: () => 'Você confere e emite com o seu PIN.',
+  },
+  marcar: {
+    titulo: (c) => (c.p.encaixe ? 'Marcar encaixe' : 'Marcar horário'),
+    async junta(c) {
+      await quem(c);
+      await comQuem(c);
+      tipo(c);
+      await quando(c, c.v<Id>('prof'), c.v<Id>('tipo'));
+    },
+    async depois(c, k) {
+      if (k === 'quem' && !c.v('prof')) await comQuem(c);
+      if (k === 'prof' || k === 'quem') tipo(c);
+      if (k !== 'quando' && c.acha('quando')?.de !== 'você disse agora') await quando(c, c.v<Id>('prof'), c.v<Id>('tipo'));
+    },
+    aqui: (c) => marca(c, Boolean(c.p.encaixe)),
+    leva(c) {
+      pedindo.preenche('Nada foi marcado ainda. Marcar é com você.');
+      return naAgenda(c);
+    },
+    botao: (c) => (c.p.encaixe ? 'Marcar o encaixe' : 'Marcar'),
+    diz: () => 'Dá para desfazer.',
+  },
+  remarcar: {
+    titulo: () => 'Mudar de horário',
+    async junta(c) {
+      await quem(c);
+      await marcado(c, (x) => x.situacao === 'marcado' || x.situacao === 'confirmado', c.p.era?.v.dia, c.p.era?.v.hora, c.p.era?.trecho);
+      const x = await doHorario(c);
+      if (c.p.prof && x) c.poe({ k: 'prof', nome: 'Com quem', jeito: 'escolha', ...daFrase(c.p.prof), t: agenda.prof(c.p.prof.v)?.nome ?? '', opcoes: agenda.profissionais.map((y) => ({ v: y.id, t: y.nome })) });
+      await quando(c, c.p.prof?.v ?? x?.profissional_id ?? null, x?.tipo_id ?? null);
+    },
+    async depois(c, k) {
+      if (k === 'quem') await marcado(c, (x) => x.situacao === 'marcado' || x.situacao === 'confirmado', c.p.era?.v.dia, c.p.era?.v.hora, c.p.era?.trecho);
+      const x = await doHorario(c);
+      if (k !== 'quando') await quando(c, c.v<Id>('prof') ?? x?.profissional_id ?? null, x?.tipo_id ?? null);
+    },
+    async aqui(c) {
+      const x = await doHorario(c), h = c.v<Hora>('quando')!;
+      if (!x) return false;
+      agenda.aplica(x);
+      const prof = c.v<Id>('prof') ?? x.profissional_id;
+      guardada = null;
+      return agenda.move(x.id, { inicio: instante(h.dia, h.min, sessao.fuso), profissional_id: prof, sala_id: prof === x.profissional_id ? x.sala_id : (agenda.prof(prof)?.sala_id ?? null) });
+    },
+    botao: () => 'Mudar o horário',
+    diz: (c) => `Dá para desfazer. Avise ${nomeQuem(c) || `o ${pal.dono}`}.`,
+  },
+  desmarcar: {
+    titulo: () => 'Desmarcar',
+    async junta(c) {
+      await quem(c);
+      await marcado(c, (x) => ['marcado', 'confirmado', 'chegou'].includes(x.situacao), c.p.dia?.v, c.p.hora?.v, c.p.dia?.trecho);
+      await agenda.buscaCatalogo();
+      const opcoes = (agenda.catalogo?.motivos ?? []).filter((m) => m.ativo && m.uso === 'cancelamento').map((m) => ({ v: m.nome, t: m.nome }));
+      const d = c.p.motivo;
+      c.poe(d ? { ...texto('motivo', 'Motivo', d, ''), opcoes } : vazio('motivo', 'Motivo', 'texto', 'Por que sai da agenda?', { opcoes }));
+    },
+    async depois(c, k) {
+      if (k === 'quem') await marcado(c, (x) => ['marcado', 'confirmado', 'chegou'].includes(x.situacao), c.p.dia?.v, c.p.hora?.v, c.p.dia?.trecho);
+    },
+    async aqui(c) {
+      const x = await doHorario(c), t = c.v<string>('motivo')!;
+      if (!x) return false;
+      agenda.aplica(x);
+      const id = agenda.catalogo?.motivos.find((m) => m.ativo && m.uso === 'cancelamento' && m.nome === t)?.id;
+      guardada = null;
+      return agenda.passa(x.id, 'cancelado', id ? { motivo_id: id } : { motivo: t });
+    },
+    botao: () => 'Tirar da agenda',
+    diz: () => 'Dá para desfazer.',
+  },
+  volta: {
+    titulo: () => 'Pedir retorno',
+    async junta(c) {
+      await quem(c);
+      const d = c.p.dia;
+      c.poe(d ? { k: 'dia', nome: 'Voltar até', jeito: 'dia', ...daFrase(d), t: diaClaro(d.v, sessao.hoje), precisa: true } : vazio('dia', 'Voltar até', 'dia', 'Voltar em quanto tempo?'));
+      await c.r.depois!(c, 'quem');
+    },
+    depois(c, k) {
+      if (k !== 'quem') return Promise.resolve();
+      const q = pessoa(c), meu = sessao.eu?.usuario.profissional_id;
+      const x = q && agenda.doDia(sessao.hoje).find((y) => y.paciente.id === q.id && y.profissional_id === meu && ['atendimento', 'finalizado', 'chegou'].includes(y.situacao));
+      c.nao = q && !x ? `O retorno sai da visita de hoje, e ${q.nome} não passou por você hoje.` : '';
+      return Promise.resolve();
+    },
+    async aqui(c) {
+      const q = pessoa(c)!, meu = sessao.eu?.usuario.profissional_id;
+      const x = agenda.doDia(sessao.hoje).find((y) => y.paciente.id === q.id && y.profissional_id === meu && ['atendimento', 'finalizado', 'chegou'].includes(y.situacao));
+      if (!x) return false;
+      const agora = await le<Compromisso>(`/agenda/compromissos/${x.id}`);
+      agenda.aplica(await pede<Compromisso>('POST', `/agenda/compromissos/${x.id}/retorno`, { versao: agora.versao, em: c.v<Dia>('dia')! }));
+      avisos.mostra(`${q.nome} volta até ${diaCurto(c.v<Dia>('dia')!)}. ${c.m.sozinho ? 'Está na lista de retornos.' : 'A recepção vê na lista de retornos.'}`);
+      return true;
+    },
+    botao: () => 'Pedir o retorno',
+    diz: () => 'Dá para desfazer.',
+  },
+  bloquear: {
+    titulo: () => 'Fechar a agenda',
+    junta(c) {
+      const { p, m } = c;
+      const opcoes = [...agenda.profissionais.map((x) => ({ v: `p:${x.id}`, t: x.nome })), ...(m.sozinho ? [] : [{ v: 'todos', t: 'Clínica inteira' }])];
+      const base = { k: 'prof', nome: 'De quem', jeito: 'escolha' as const, precisa: true, opcoes };
+      if (p.prof) c.poe({ ...base, ...daFrase(p.prof), v: `p:${p.prof.v}`, t: agenda.prof(p.prof.v)?.nome ?? '' });
+      else if (p.todos) c.poe({ ...base, v: 'todos', t: 'Clínica inteira', de: 'da sua frase', trecho: p.todos.trecho });
+      else if (m.eu.profissional_id) c.poe({ ...base, v: `p:${m.eu.profissional_id}`, t: agenda.prof(m.eu.profissional_id)?.nome ?? '', de: 'a sua agenda' });
+      else if (agenda.profissionais.length === 1) c.poe({ ...base, v: `p:${agenda.profissionais[0]!.id}`, t: agenda.profissionais[0]!.nome, de: 'só uma pessoa atende' });
+      else c.poe(vazio('prof', 'De quem', 'escolha', 'De quem é a agenda?', { opcoes }));
+      const dia = p.dia?.v ?? m.hoje;
+      const prof = agenda.prof(p.prof?.v ?? m.eu.profissional_id);
+      const turnos = (prof ? [prof] : agenda.profissionais).flatMap((x) => x.expediente.filter((e) => e.dia === diaDaSemana(dia)));
+      const abre = turnos.length ? Math.min(...turnos.map((e) => e.de_min)) : 480, fecha = turnos.length ? Math.max(...turnos.map((e) => e.ate_min)) : 1080;
+      const de = p.hora?.v ?? p.turno?.v.de ?? abre;
+      const fim = p.fim?.v ?? (p.hora ? Math.min(p.hora.v + 60, 1439) : p.turno?.v.ate) ?? fecha;
+      const v: Periodo = { dia, ate: p.ate?.v ?? dia, de, fim: Math.max(fim, de + 15) };
+      c.poe({ k: 'periodo', nome: 'Quando', jeito: 'periodo', v, t: dizPeriodo(v, abre, fecha), de: p.dia || p.hora || p.turno ? 'da sua frase' : 'hoje', trecho: [p.dia?.trecho, p.ate?.trecho, p.turno?.trecho, p.hora?.trecho].filter(Boolean).join(' ') || undefined, precisa: true, confere: p.hora && !p.fim ? 'Você não disse até quando: pus uma hora.' : p.dia?.palpite || p.hora?.palpite ? 'Entendi assim. Confira.' : undefined });
+      c.poe(p.motivo ? texto('motivo', 'Motivo', p.motivo, 'Por quê?') : { k: 'motivo', nome: 'Motivo', jeito: 'texto', v: 'Sem atendimento', t: 'Sem atendimento', de: 'você não disse', precisa: true });
+      return Promise.resolve();
+    },
+    async aqui(c) {
+      const b = fechado(c);
+      const x = await agenda.fechaHorario(b);
+      if (!x) return true;
+      c.erro = x.codigo === 'tem_compromisso' ? `${x.message} Veja quem está marcado antes de fechar.` : x.message;
+      c.saida = x.codigo === 'tem_compromisso' ? { t: 'Fechar e manter quem está marcado', faz: async () => !(await agenda.fechaHorario({ ...b, manter: true })) } : null;
+      return false;
+    },
+    leva(c) {
+      const v = c.v<Periodo>('periodo')!, q = c.v<string>('prof') ?? '';
+      pedidos.fechar = { dia: v.dia, quem: q === 'todos' ? '' : q, ini: v.de, fim: v.fim, motivo: c.v<string>('motivo') ?? '' };
+      pedindo.preenche('Nada foi fechado ainda. Fechar é com você.');
+      rota.vai('/agenda');
+      return Promise.resolve();
+    },
+    botao: () => 'Fechar a agenda',
+    diz: () => 'Ninguém marca enquanto estiver fechado. Dá para desfazer.',
+  },
+  receber: {
+    titulo: () => 'Receber',
+    async junta(c) {
+      await quem(c);
+      const { valor } = c.p;
+      if (valor) c.poe({ k: 'valor', nome: 'Valor', jeito: 'reais', ...daFrase(valor), t: reais(valor.v), precisa: true });
+      for (const f of formaDita(c)) c.poe(f);
+      await doBalcao(c);
+    },
+    async depois(c, k) {
+      if (k === 'quem') await doBalcao(c);
+    },
+    async leva(c) {
+      const h = c.v<Id>('horario'), valor = c.v<number>('valor'), forma = c.v<Forma>('forma');
+      if (h) {
+        const b = await le<Balcao>(`/balcao/${h}`);
+        pedindo.receber = { compromisso: h, b, valor, forma, que: '' };
+        pedindo.preenche('Confirme quando o dinheiro estiver na mão.');
+        return;
+      }
+      pedidos.lanca = { tipo: 'entrada', descricao: `Recebimento de ${pessoa(c)!.nome}`, valor, vence: null, parcelas: c.p.vezes?.v ?? 1, forma, categoria: 'atendimentos', paciente: pessoa(c) };
+      pedindo.preenche('Entra como previsto. Lançar é com você.');
+      rota.vai('/caixa');
+    },
+    botao: () => 'Abrir o recebimento',
+    diz: () => 'Nada entra no caixa antes de você confirmar.',
+  },
+  despesa: {
+    titulo: () => 'Despesa',
+    junta(c) {
+      const { p } = c;
+      c.poe(texto('texto', 'O que é', p.texto, 'Do que é a despesa?'));
+      c.poe(p.valor ? { k: 'valor', nome: 'Valor', jeito: 'reais', ...daFrase(p.valor), t: reais(p.valor.v), precisa: true } : vazio('valor', 'Valor', 'reais', 'Quanto?'));
+      const passou = p.dia && p.dia.v < sessao.hoje;
+      c.poe(p.dia && !passou ? { k: 'dia', nome: 'Vence', jeito: 'dia', ...daFrase(p.dia), t: diaClaro(p.dia.v, sessao.hoje) } : { k: 'dia', nome: 'Vence', jeito: 'dia', v: sessao.hoje, t: 'Hoje', de: passou ? 'esse dia já passou' : 'você não disse', trecho: p.dia?.trecho });
+      if (p.vezes) c.poe({ k: 'vezes', nome: 'Parcelas', jeito: 'numero', ...daFrase(p.vezes), t: `${p.vezes.v} vezes` });
+      for (const f of formaDita(c)) c.poe(f);
+      return Promise.resolve();
+    },
+    leva(c) {
+      const t = c.v<string>('texto')!;
+      pedidos.lanca = { tipo: 'saida', descricao: t, valor: c.v<number>('valor'), vence: c.v<Dia>('dia'), parcelas: Math.min(24, Math.max(1, c.v<number>('vezes') ?? 1)), forma: c.v<Forma>('forma'), categoria: CATEGORIAS.saida.some((x) => x.v === categoria(t)) ? categoria(t) : 'outros' };
+      pedindo.preenche('Entra como previsto. Lançar é com você.');
+      rota.vai('/caixa');
+      return Promise.resolve();
+    },
+    botao: () => 'Levar para o caixa',
+    diz: () => 'Nada entra no caixa antes de você confirmar.',
+  },
+  recado: {
+    titulo: () => 'Recado',
+    async junta(c) {
+      if (!conversas.canais) await conversas.busca();
+      para(c);
+      if (c.p.quem || c.p.dela) await quem(c, false);
+      c.poe(texto('texto', 'Recado', c.p.texto, 'O que dizer?'));
+    },
+    aqui: manda,
+    botao: () => 'Enviar',
+    diz: () => 'Dá para desfazer durante uma hora.',
+  },
+  atraso: {
+    titulo: () => 'Avisar que atrasou',
+    async junta(c) {
+      if (!conversas.canais) await conversas.busca();
+      const n = c.p.minutos;
+      c.poe(n ? { k: 'minutos', nome: 'Atraso', jeito: 'numero', ...daFrase(n), t: `${n.v} min`, precisa: true } : vazio('minutos', 'Atraso', 'numero', 'Quantos minutos?'));
+      para(c, { cargo: 'Recepcao', nome: 'Recepção' }, 'quem fala com quem espera');
+      await c.r.depois!(c, 'minutos');
+    },
+    depois(c, k) {
+      const n = c.v<number>('minutos');
+      if (k !== 'minutos' || !n) return Promise.resolve();
+      const meu = c.m.eu.profissional_id;
+      const h = agenda.doDia(sessao.hoje).filter((x) => x.profissional_id === meu && ['marcado', 'confirmado', 'chegou'].includes(x.situacao)).slice(0, 3);
+      const t = `Vou atrasar ${n} minutos.${h.length ? ` ${h.length > 1 ? 'Os próximos são' : 'A próxima pessoa é'} ${h.map((x) => `${x.paciente.nome}, ${hora(horaDe(x).min)}`).join('; ')}.` : ''}`;
+      c.poe({ k: 'texto', nome: 'Recado', jeito: 'texto', v: t, t, de: h.length ? 'da agenda de hoje' : 'da sua frase', precisa: true });
+      return Promise.resolve();
+    },
+    aqui: manda,
+    botao: () => 'Avisar',
+    diz: () => 'Vai para a equipe, não para quem espera.',
+  },
+  tarefa: {
+    titulo: (c) => (c.p.vira ? 'Pedir para a recepção' : 'Tarefa'),
+    async junta(c) {
+      const { p } = c;
+      if (!conversas.canais) await conversas.busca();
+      const l = p.texto && lePrazo(p.texto.v);
+      const t = l && l.texto.length > 1 ? l.texto : p.texto?.v;
+      c.poe(p.texto && t ? { ...texto('texto', 'O que fazer', p.texto, ''), v: t, t } : vazio('texto', 'O que fazer', 'texto', 'O que precisa ser feito?'));
+      const x = p.para?.v;
+      const opcoes = [{ v: 'eu', t: 'Você' }, ...(c.m.sozinho ? [] : [...conversas.gente.map((y) => ({ v: `u:${y.id}`, t: y.nome })), ...Object.entries(CARGO_DIZ).map(([v, y]) => ({ v: `k:${v}`, t: y! }))])];
+      const v = !x || 'todos' in x ? 'eu' : 'id' in x ? `u:${x.id}` : `k:${x.cargo}`;
+      c.poe({ k: 'para', nome: 'Para', jeito: 'escolha', v, t: x && !('todos' in x) ? x.nome : 'Você', de: p.vira ? 'quem marca é ela' : x ? 'da sua frase' : 'você não disse', trecho: p.para?.trecho || undefined, opcoes });
+      if (l?.prazo) c.poe({ k: 'prazo', nome: 'Prazo', jeito: 'quando', v: partes(l.prazo, sessao.fuso), t: alta(quandoVence(l.prazo)), de: 'da sua frase' });
+      if (p.quem || p.dela) await quem(c, false);
+    },
+    async aqui(c) {
+      const [t, id] = (c.v<string>('para') ?? 'eu').split(':');
+      const h = c.v<Hora>('prazo');
+      await criaTarefa({ texto: c.v<string>('texto')!, prazo: h && instante(h.dia, h.min, sessao.fuso), ...(t === 'u' && { para: id }), ...(t === 'k' && { para_cargo: id as Cargo }), ...(pessoa(c) && { paciente_id: pessoa(c)!.id }) });
+      avisos.mostra(t === 'eu' ? 'Tarefa criada para você.' : `Tarefa criada para ${c.acha('para')!.t}.`);
+      return true;
+    },
+    botao: (c) => (c.p.vira ? 'Mandar o pedido' : 'Criar a tarefa'),
+    diz: (c) => (c.p.vira ? 'O seu acesso não mexe nisto: o pedido chega como tarefa.' : 'Dá para desfazer.'),
+  },
+  baixa: {
+    titulo: () => 'Baixa no estoque',
+    async junta(c) {
+      const { p } = c;
+      const l = (await le<{ itens: ItemEstoque[] }>('/estoque')).itens.filter((i) => i.ativo);
+      const w = semAcento(p.item?.v ?? '').split(/\s+/).filter((x) => x.length > 2).map((x) => x.replace(/(?:s|es)$/, ''));
+      const pontos = (i: ItemEstoque): number => w.filter((x) => semAcento(i.nome).includes(x)).length;
+      const melhor = Math.max(0, ...l.map(pontos));
+      const v = melhor ? l.filter((i) => pontos(i) === melhor) : [];
+      const opcao = (i: ItemEstoque): Opcao => ({ v: i.id, t: i.nome, sub: `${plural(i.saldo, i.unidade, i.unidades)} na prateleira` });
+      c.poe(v.length === 1 ? { k: 'item', nome: 'Item', jeito: 'escolha', ...daFrase(p.item!), v: v[0]!.id, t: v[0]!.nome, precisa: true, opcoes: l.map(opcao) } : vazio('item', 'Item', 'escolha', v.length ? 'Qual deles?' : 'Não achei no estoque. Qual é?', { trecho: p.item?.trecho, opcoes: (v.length ? v : l).map(opcao) }));
+      const q = p.quantidade;
+      c.poe(q ? { k: 'quantidade', nome: 'Quantidade', jeito: 'numero', ...daFrase(q), t: String(q.v), precisa: true } : { k: 'quantidade', nome: 'Quantidade', jeito: 'numero', v: 1, t: '1', de: 'você não disse', precisa: true });
+    },
+    leva(c) {
+      const id = c.v<Id>('item')!;
+      pedidos.estoque = { id, n: c.v<number>('quantidade') ?? 1 };
+      pedindo.preenche('O lote que vence primeiro sai antes. Lançar é com você.');
+      rota.vai('/estoque');
+      return Promise.resolve();
+    },
+    botao: () => 'Abrir o item',
+    diz: () => 'Nada sai do estoque antes de você lançar.',
+  },
+  mensagem: {
+    titulo: (c) => (c.p.motivo ? 'Confirmar horário' : 'Mensagem'),
+    async junta(c) {
+      await quem(c);
+      await c.r.depois!(c, 'quem');
+    },
+    async depois(c, k) {
+      if (k !== 'quem') return;
+      const q = pessoa(c), n = primeiro(q?.nome ?? '');
+      if (!c.p.motivo) return void (c.acha('texto') ?? c.poe(texto('texto', 'Mensagem', c.p.texto, 'O que dizer?')));
+      const x = q && (await pelaFrente()).filter((y) => y.paciente.id === q.id && ['marcado', 'confirmado'].includes(y.situacao)).sort((a, b) => a.inicio.localeCompare(b.inicio))[0];
+      c.nao = q && !x ? `${q.nome} não tem horário marcado para confirmar.` : '';
+      if (!x) return c.tira('texto');
+      const h = horaDe(x);
+      const t = `Oi, ${n}! Seu horário aqui na ${sessao.clinica?.nome ?? 'clínica'} é ${diaClaro(h.dia, sessao.hoje).toLowerCase()} às ${hora(h.min)}, com ${agenda.prof(x.profissional_id)?.nome ?? ''}. Pode confirmar?`;
+      c.poe({ k: 'texto', nome: 'Mensagem', jeito: 'texto', v: t, t, de: 'da agenda', precisa: true });
+    },
+    async aqui(c) {
+      await pede<Mensagem>('POST', '/mensagens', { id: uuid7(), paciente_id: pessoa(c)!.id, texto: c.v<string>('texto')!, assunto: c.p.motivo ? 'confirmacao' : 'aviso' }, { repete: true });
+      avisos.mostra(`Pronta em A mandar, para ${pessoa(c)!.nome}.`);
+      return true;
+    },
+    botao: () => 'Deixar pronta',
+    diz: () => 'Nada sai sozinho: ela espera em A mandar, nos Recados.',
+  },
+  ficha: {
+    titulo: () => 'Abrir a ficha',
+    junta: (c) => quem(c),
+    leva(c) {
+      rota.vai(`/pacientes/${pessoa(c)!.id}`);
+      return Promise.resolve();
+    },
+    botao: () => 'Abrir a ficha',
+    diz: () => '',
+  },
+  imprimir: {
+    titulo: () => 'Imprimir a agenda',
+    junta(c) {
+      const { p, m } = c;
+      const semana = Boolean(p.ate) || /semana/i.test(p.frase);
+      const d = p.dia;
+      c.poe({ k: 'dia', nome: semana ? 'Semana de' : 'Dia', jeito: 'dia', ...(d ? daFrase(d) : { v: m.hoje, de: 'você não disse' }), t: diaClaro(semana ? segunda(d?.v ?? m.hoje) : (d?.v ?? m.hoje), m.hoje), precisa: true });
+      const id = p.prof?.v;
+      if (agenda.profissionais.length > 1) c.poe({ k: 'prof', nome: 'De quem', jeito: 'escolha', v: id ?? 'todos', t: id ? (agenda.prof(id)?.nome ?? '') : 'Todos que atendem', de: id ? 'da sua frase' : 'você não disse', trecho: p.prof?.trecho, opcoes: [{ v: 'todos', t: 'Todos que atendem' }, ...agenda.profissionais.map((x) => ({ v: x.id, t: x.nome }))] });
+      return Promise.resolve();
+    },
+    leva(c) {
+      const q = c.v<string>('prof') ?? 'todos';
+      pedindo.papel = { dia: c.v<Dia>('dia')!, quanto: Boolean(c.p.ate) || /semana/i.test(c.p.frase) ? 'semana' : 'dia', quem: q === 'todos' ? '' : q };
+      return Promise.resolve();
+    },
+    botao: () => 'Ver a folha',
+    diz: () => '',
+  },
+};
+export function dizPeriodo(v: Periodo, abre?: number, fecha?: number): string {
+  const d = diaClaro(v.dia, sessao.hoje);
+  const inteiro = v.de === abre && v.fim === fecha;
+  if (v.ate !== v.dia) return `${d} até ${diaClaro(v.ate, sessao.hoje).toLowerCase()}${inteiro ? '' : `, ${hora(v.de)} às ${hora(v.fim)}`}`;
+  return `${d}, ${inteiro ? 'o dia todo' : `${hora(v.de)} às ${hora(v.fim)}`}`;
+}
+function fechado(c: Caso): { profissional_id: Id | null; sala_id: null; inicio: string; fim: string; motivo: string } {
+  const v = c.v<Periodo>('periodo')!, q = c.v<string>('prof')!;
+  return { profissional_id: q === 'todos' ? null : q.slice(2), sala_id: null, inicio: instante(v.dia, v.de, sessao.fuso), fim: instante(v.ate, v.fim, sessao.fuso), motivo: c.v<string>('motivo')!.trim() };
+}
+
+export const caso = (p: Passo, m: Mundo): Caso => new Caso(p, m, DE[p.faz]);
+/** O passo da pessoa: faz aqui, se der, ou leva à tela. Devolve se acabou e se saiu da busca. */
+export async function segue(c: Caso, levar = !c.r.aqui): Promise<'feito' | 'levado' | null> {
+  c.indo = true;
+  c.erro = '';
+  c.saida = null;
+  try {
+    if (levar) {
+      await c.r.leva!(c);
+      return 'levado';
+    }
+    if (!(await c.r.aqui!(c))) return null;
+    c.feito = true;
+    return 'feito';
+  } catch (e) {
+    c.erro = recado(e);
+    return null;
+  } finally {
+    c.indo = false;
+  }
+}

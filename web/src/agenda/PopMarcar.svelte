@@ -70,17 +70,17 @@
       <button class="bt solto todo" onclick={() => (nova = null)}>Voltar</button>
     {:else}
       <form class="pilha" onsubmit={(e) => marca(e, fecha)}>
-        {#key paciente?.id}
+        {#key paciente?.id}<div data-mao>
           <AchaPaciente escolhido={paciente} foco={!paciente} onescolhe={(p) => { paciente = p && { id: p.id, nome: p.nome_social ?? p.nome }; erro = ''; }} onnovo={sessao.pode('EditarPaciente') ? (n) => (nova = n) : undefined} />
-        {/key}
+        </div>{/key}
         {#if agenda.profissionais.length > 1}
-          <label class="campo"><span>Com quem</span><select class="entrada" bind:value={prof} onchange={() => { sala = undefined; mexe(); }}>{#each agenda.profissionais as p (p.id)}<option value={p.id}>{p.nome}</option>{/each}</select></label>
+          <label class="campo"><span>Com quem</span><select class="entrada" data-mao bind:value={prof} onchange={() => { sala = undefined; mexe(); }}>{#each agenda.profissionais as p (p.id)}<option value={p.id}>{p.nome}</option>{/each}</select></label>
         {/if}
         <fieldset>
           <legend class="rotulo">Tipo</legend>
-          <div class="tipos">{#each tipos as t (t.id)}<button type="button" class={{ sim: t.id === tipo }} aria-pressed={t.id === tipo} onclick={() => { tipoQuer = t.id; durQuer = null; mexe(); }}>{t.nome}</button>{/each}</div>
+          <div class="tipos" data-mao>{#each tipos as t (t.id)}<button type="button" class={{ sim: t.id === tipo }} aria-pressed={t.id === tipo} onclick={() => { tipoQuer = t.id; durQuer = null; mexe(); }}>{t.nome}</button>{/each}</div>
         </fieldset>
-        <div class="dois">
+        <div class="dois" data-mao>
           <div class="campo"><span>Dia</span><input class="entrada" type="date" aria-label="Dia" min={sessao.hoje} bind:value={() => dia, (v) => { if (v) { dia = v; mexe(); } }} /></div>
           <div class="campo"><span>Sala</span><select class="entrada" aria-label="Sala" value={salaFinal ?? ''} onchange={(e) => { sala = e.currentTarget.value || null; mexe(); }}><option value="">Sem sala</option>{#each agenda.salas as s (s.id)}<option value={s.id}>{s.nome}</option>{/each}</select></div>
           <div class="campo"><span>Início</span><Passo nome="Início" texto={hora(min)} onmenos={() => { min -= 15; mexe(); }} onmais={() => { min += 15; mexe(); }} menos={min >= 15} mais={min + dur < 1425} /></div>
@@ -93,7 +93,7 @@
         {#if ocupado}
           <button type="submit" class="bt todo" onclick={() => (encaixe = true)}>Marcar como encaixe</button>
         {:else}
-          <button class="bt tinta todo" disabled={indo}>Marcar às {hora(min)}</button>
+          <button class="bt tinta todo" data-mao-fim disabled={indo}>Marcar às {hora(min)}</button>
         {/if}
         <p class="miudo fim">Termina às {hora(min + dur)}{dia < sessao.hoje ? '. Este dia já passou' : dia === somaDias(sessao.hoje, 0) && min + 15 < sessao.minuto ? '. Este horário já passou' : ''}.</p>
       </form>

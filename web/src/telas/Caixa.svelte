@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { aplica, doEstado, filtra, oque, quem, somas, type Coluna, type Estado, type Feito, type Sentido } from '../caixa/lista';
   import PopCancelar from '../caixa/PopCancelar.svelte';
   import PopConfirmar from '../caixa/PopConfirmar.svelte';
@@ -16,7 +16,7 @@
   import { pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
   import { reais } from '../nucleo/dinheiro';
-  import { pedidos } from '../nucleo/pedidos.svelte';
+  import { pedidos, type LancaPedido } from '../nucleo/pedidos.svelte';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { alta, diaCurto, diaDaSemana, diaFalado, SEMANA } from '../nucleo/tempo';
@@ -128,8 +128,17 @@
   const temForma = $derived(vistos.some((l) => l.forma));
   const comCaixinha = $derived(edita && (estado === 'espera' || estado === 'tudo'));
 
-  type Aberto = { q: 'ver' | 'confirmar' | 'cancelar' | 'devolver' | 'papel'; l: Lancamento; de: Origem } | { q: 'lancar' | 'extrato'; de: Origem } | { q: 'lote'; faz: 'confirmar' | 'cancelar'; v: Lancamento[]; de: Origem } | { q: 'origem'; lado: Lado; de: Origem };
+  type Aberto = { q: 'ver' | 'confirmar' | 'cancelar' | 'devolver' | 'papel'; l: Lancamento; de: Origem } | { q: 'extrato'; de: Origem } | { q: 'lancar'; de: Origem; inicial?: LancaPedido } | { q: 'lote'; faz: 'confirmar' | 'cancelar'; v: Lancamento[]; de: Origem } | { q: 'origem'; lado: Lado; de: Origem };
   let pop = $state.raw<Aberto | null>(null);
+  // O pedido veio em palavras: a janela abre com o que foi dito.
+  $effect(() => {
+    const l = pedidos.lanca;
+    if (!l) return;
+    untrack(() => {
+      pedidos.lanca = null;
+      if (edita) pop = { q: 'lancar', de: origemDe(null), inicial: l };
+    });
+  });
   const some = (p: Aberto): void => void (pop === p && (pop = null));
   const ver = (l: Lancamento, de: Origem): void => void (pop = { q: 'ver', l, de });
   const irmas = (l: Lancamento): Lancamento[] => (l.orcamento_id ? (d?.itens ?? []).filter((x) => x.orcamento_id === l.orcamento_id && x.id !== l.id) : []);
@@ -256,7 +265,7 @@
     {:else if p.q === 'cancelar'}<PopCancelar l={p.l} de={p.de} onfecha={() => some(p)} onmudou={f.busca} />
     {:else if p.q === 'papel'}{#await import('../recibos/PopPago.svelte') then { default: PopPago }}<PopPago p={{ id: p.l.id, valor: p.l.valor, dia: p.l.dia, paciente: p.l.paciente, volta: voltou(p.l) }} titulo={p.l.descricao} de={p.de} onfecha={() => some(p)} />{/await}
     {:else if p.q === 'lote'}<PopLote v={p.v} faz={p.faz} de={p.de} onfecha={() => some(p)} onpronto={(x) => { marca.limpa(); lote.poe(x); }} />
-    {:else if p.q === 'lancar'}{#await import('../caixa/PopLancar.svelte') then { default: PopLancar }}<PopLancar {dia} de={p.de} onfecha={() => some(p)} onmudou={(l) => { if (mesDe(l.dia) === mes) { so = null; estado = 'espera'; } void f.busca(); }} />{/await}
+    {:else if p.q === 'lancar'}{#await import('../caixa/PopLancar.svelte') then { default: PopLancar }}<PopLancar {dia} inicial={p.inicial} de={p.de} onfecha={() => some(p)} onmudou={(l) => { if (mesDe(l.dia) === mes) { so = null; estado = 'espera'; } void f.busca(); }} />{/await}
     {:else if p.q === 'extrato'}{#await import('../caixa/PopExtrato.svelte') then { default: PopExtrato }}<PopExtrato de={p.de} onfecha={() => some(p)} onmudou={f.busca} />{/await}
     {:else if p.q === 'origem' && d}<PopOrigem itens={d.itens} lado={p.lado} total={d.s[p.lado]} quando="Em {nome}. Toque numa parte para ver os lançamentos." de={p.de} onfecha={() => some(p)} onver={ver} />{/if}
   {/key}

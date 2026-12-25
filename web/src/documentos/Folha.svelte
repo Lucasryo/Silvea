@@ -33,7 +33,7 @@
   <h2>{titulo}</h2>
   {#if rascunho}
     <p class="texto">
-      {#each pedacos(base) as p, i (i)}{#if 't' in p}{p.t}{:else if !onresponde || (fixo(p.campo) && (!naHora(p.campo) || sozinhos[chave(p.campo)]))}{#key valor(p.campo)}<span class={valor(p.campo) ? 'auto' : 'falta'}>{valor(p.campo) || p.campo}</span>{/key}{:else}{const v = $derived(valor(p.campo))}<span class={['lacuna', { cheia: v }]}><i aria-hidden="true">{v || exemplo(p.campo)}&#8203;</i><textarea id="campo-{chave(p.campo)}" rows="1" aria-label={p.campo} placeholder={exemplo(p.campo)} maxlength="2000" value={v} oninput={(e) => onresponde(p.campo, e.currentTarget.value)}></textarea></span>{/if}{/each}
+      {#each pedacos(base) as p, i (i)}{#if 't' in p}{p.t}{:else if !onresponde || (fixo(p.campo) && (!naHora(p.campo) || sozinhos[chave(p.campo)]))}{#key valor(p.campo)}<span class={valor(p.campo) ? 'auto' : 'falta'}>{valor(p.campo) || p.campo}</span>{/key}{:else}{const v = $derived(valor(p.campo))}<span class={['lacuna', { cheia: v }]} data-mao={v ? '' : undefined}><i aria-hidden="true">{v || exemplo(p.campo)}&#8203;</i><textarea data-mao-falta={v ? undefined : ''} id="campo-{chave(p.campo)}" rows="1" aria-label={p.campo} placeholder={exemplo(p.campo)} maxlength="2000" value={v} oninput={(e) => onresponde(p.campo, e.currentTarget.value)}></textarea></span>{/if}{/each}
     </p>
   {:else}<p class="texto">{d.texto}</p>{/if}
   <footer>

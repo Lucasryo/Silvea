@@ -9,6 +9,7 @@
   import { avisos } from '../nucleo/avisos.svelte';
   import { divide, reais } from '../nucleo/dinheiro';
   import { uuid7 } from '../nucleo/id';
+  import type { LancaPedido } from '../nucleo/pedidos.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { diaCurto, somaDias } from '../nucleo/tempo';
   import type { Centavos, Dia } from '../nucleo/tipos';
@@ -19,17 +20,19 @@
   import Segmento from '../pecas/Segmento.svelte';
   import { CATEGORIAS, datas, FORMAS } from './rio';
   /** Lançar é prever: nada conta como dinheiro até alguém confirmar. */
-  const { de, dia, onfecha, onmudou }: { de: Origem; dia: Dia; onfecha: () => void; onmudou: (l: Lancamento) => void } = $props();
-  const id = uuid7();
-  let tipo = $state<'entrada' | 'saida'>('saida');
-  let descricao = $state('');
-  let valor = $state<Centavos | null>(null);
+  const { de, dia, onfecha, onmudou, inicial }: { de: Origem; dia: Dia; onfecha: () => void; onmudou: (l: Lancamento) => void; inicial?: LancaPedido | undefined } = $props();
   // svelte-ignore state_referenced_locally
-  let vence = $state<Dia>(dia < sessao.hoje ? sessao.hoje : dia);
-  let parcelas = $state(1);
-  let categoria = $state<string>('outros');
-  let forma = $state<Forma | null>(null);
-  let paciente = $state.raw<{ id: string; nome: string } | null>(null);
+  const ja = inicial;
+  const id = uuid7();
+  let tipo = $state<'entrada' | 'saida'>(ja?.tipo ?? 'saida');
+  let descricao = $state(ja?.descricao ?? '');
+  let valor = $state<Centavos | null>(ja?.valor ?? null);
+  // svelte-ignore state_referenced_locally
+  let vence = $state<Dia>(ja?.vence ?? (dia < sessao.hoje ? sessao.hoje : dia));
+  let parcelas = $state(ja?.parcelas ?? 1);
+  let categoria = $state<string>(ja?.categoria ?? 'outros');
+  let forma = $state<Forma | null>(ja?.forma ?? null);
+  let paciente = $state.raw<{ id: string; nome: string } | null>(ja?.paciente ?? null);
   let convenio = $state<string | null>(null);
   let convenios = $state.raw<Convenio[]>([]);
   let erro = $state('');
@@ -60,10 +63,10 @@
   {#snippet children(fecha)}
     <form id="lancar" class="pilha" onsubmit={(e) => lanca(e, fecha)}>
       <Segmento nome="Entra ou sai" cheio opcoes={[{ v: 'saida', t: 'Vai sair' }, { v: 'entrada', t: 'Vai entrar' }]} valor={tipo} onmuda={(v) => { tipo = v; categoria = v === 'entrada' ? 'atendimentos' : 'outros'; }} />
-      <CampoReais rotulo="Valor total" valor={valor} foco onmuda={(v) => (valor = v)} />
-      <label class="campo"><span>O que é</span><input class="entrada" maxlength="160" placeholder={tipo === 'saida' ? 'Conta de luz' : 'Consulta, sala alugada'} bind:value={descricao} /></label>
-      <Chips nome="Tipo" opcoes={CATEGORIAS[tipo]} valor={categoria} onmuda={(c) => (categoria = c)} />
-      <Quando nome={parcelas > 1 ? 'Primeira em' : 'Vence em'} opcoes={[{ v: sessao.hoje, t: 'Hoje' }, { v: somaDias(sessao.hoje, 7), t: 'Em uma semana' }, { v: somaDias(sessao.hoje, 30), t: 'Em 30 dias' }]} valor={vence} onmuda={(d) => d && (vence = d)} />
+      <div data-mao><CampoReais rotulo="Valor total" valor={valor} foco onmuda={(v) => (valor = v)} /></div>
+      <label class="campo"><span>O que é</span><input class="entrada" data-mao maxlength="160" placeholder={tipo === 'saida' ? 'Conta de luz' : 'Consulta, sala alugada'} bind:value={descricao} /></label>
+      <div data-mao><Chips nome="Tipo" opcoes={CATEGORIAS[tipo]} valor={categoria} onmuda={(c) => (categoria = c)} /></div>
+      <div data-mao><Quando nome={parcelas > 1 ? 'Primeira em' : 'Vence em'} opcoes={[{ v: sessao.hoje, t: 'Hoje' }, { v: somaDias(sessao.hoje, 7), t: 'Em uma semana' }, { v: somaDias(sessao.hoje, 30), t: 'Em 30 dias' }]} valor={vence} onmuda={(d) => d && (vence = d)} /></div>
       <div class="campo"><span>Parcelas</span><Passo nome="Parcelas" texto={parcelas === 1 ? 'Uma vez' : `${parcelas} vezes`} menos={parcelas > 1} mais={parcelas < 24} onmenos={() => parcelas--} onmais={() => parcelas++} /></div>
       {#if parcelas > 1 && valor}
         <ol class="sobe" aria-label="Prévia das parcelas">{#each quando as d, i (d)}<li><small>{diaCurto(d)}</small><b>{reais(cada[i]!)}</b></li>{/each}</ol>
@@ -76,7 +79,7 @@
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
     </form>
   {/snippet}
-  {#snippet pe()}<button class="bt tinta todo" form="lancar" disabled={!vale}>{valor ? `Prever ${reais(valor)}` : 'Prever'}</button>{/snippet}
+  {#snippet pe()}<button class="bt tinta todo" data-mao-fim form="lancar" disabled={!vale}>{valor ? `Prever ${reais(valor)}` : 'Prever'}</button>{/snippet}
 </Pop>
 
 <style>

@@ -16,13 +16,13 @@
   import Segmento from '../pecas/Segmento.svelte';
 
   /** Tudo o que se faz com um item, num lugar só. Usar é o primeiro porque é o que mais acontece. */
-  interface Props { item: ItemEstoque; tipo?: TipoMovimento; de: Origem; onfecha: () => void; onmudou: (i: ItemEstoque) => void; onajusta: (() => void) | undefined }
-  const { item, tipo: comeco = 'uso', de, onfecha, onmudou, onajusta }: Props = $props();
+  interface Props { item: ItemEstoque; tipo?: TipoMovimento; /** Quantos, quando já se sabe. */ quantos?: number | undefined; de: Origem; onfecha: () => void; onmudou: (i: ItemEstoque) => void; onajusta: (() => void) | undefined }
+  const { item, tipo: comeco = 'uso', quantos, de, onfecha, onmudou, onajusta }: Props = $props();
   const TIPOS: { v: TipoMovimento; t: string }[] = [{ v: 'uso', t: 'Usar' }, { v: 'entrada', t: 'Entrada' }, { v: 'perda', t: 'Perda' }, { v: 'contagem', t: 'Contar' }];
   // svelte-ignore state_referenced_locally
   let tipo = $state(comeco);
   // svelte-ignore state_referenced_locally
-  let n = $state<number | null>(comeco === 'entrada' ? item.passo : 1);
+  let n = $state<number | null>(quantos ?? (comeco === 'entrada' ? item.passo : 1));
   let lote = $state('');
   let vence = $state('');
   let destino = $state('');
@@ -84,7 +84,7 @@
   {#snippet children(fecha)}
     <form class="pilha" onsubmit={(e) => guarda(e, fecha)}>
       <Segmento nome="O que aconteceu" opcoes={TIPOS} valor={tipo} onmuda={muda} cheio />
-      <div class="conta">
+      <div class="conta" data-mao>
         <button type="button" class="bt so" aria-label="Menos" disabled={!n} onclick={() => (n = Math.max(0, (n ?? 0) - (tipo === 'entrada' ? item.passo : 1)))}><Icone nome="menos" /></button>
         <label><span class="so-leitor">Quantidade em {item.unidades}</span><input type="number" min="0" max="1000000" inputmode="numeric" data-foco bind:value={n} onfocus={(e) => e.currentTarget.select()} /></label>
         <button type="button" class="bt so" aria-label="Mais" onclick={() => (n = (n ?? 0) + (tipo === 'entrada' ? item.passo : 1))}><Icone nome="mais" /></button>
@@ -110,7 +110,7 @@
           <input class="entrada" maxlength="200" aria-label="Motivo" bind:value={motivo} placeholder="Ou escreva" /></div>
       {/if}
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
-      <button class="bt tinta todo" disabled={indo || (depois ?? 0) < 0}>{tipo === 'uso' ? 'Lançar o uso' : tipo === 'entrada' ? 'Dar entrada' : tipo === 'perda' ? 'Registrar a perda' : 'Guardar a contagem'}</button>
+      <button class="bt tinta todo" data-mao-fim disabled={indo || (depois ?? 0) < 0}>{tipo === 'uso' ? 'Lançar o uso' : tipo === 'entrada' ? 'Dar entrada' : tipo === 'perda' ? 'Registrar a perda' : 'Guardar a contagem'}</button>
     </form>
     <section>
       <h3>Na prateleira</h3>

@@ -21,7 +21,7 @@
   import Codigo from './Codigo.svelte';
 
   /** Receber de quem está na frente: o que ela deve, como vai pagar, pronto. Quem confirma viu o dinheiro. */
-  const { compromisso, b, de, onfecha, onmudou }: { compromisso: Id; b: Balcao; de: Origem; onfecha: () => void; onmudou: () => void } = $props();
+  const { compromisso, b, de, onfecha, onmudou, inicial }: { compromisso: Id; b: Balcao; de: Origem; onfecha: () => void; onmudou: () => void; /** O que já foi dito: quanto e como. */ inicial?: { valor: Centavos | null; forma: Forma | null } | undefined } = $props();
   const FORMAS: { v: Forma; t: string }[] = [{ v: 'pix', t: 'Pix' }, { v: 'credito', t: 'Crédito' }, { v: 'debito', t: 'Débito' }, { v: 'dinheiro', t: 'Dinheiro' }];
   let devolvendo = $state.raw<{ id: Id; de: Origem } | null>(null);
   async function devolve(id: Id, o: Origem): Promise<void> {
@@ -30,11 +30,13 @@
   }
   const todas = $derived(contas(b));
   // svelte-ignore state_referenced_locally
-  let k = $state(contas(b)[0]?.k ?? 'outro');
+  let k = $state((inicial?.valor ? contas(b).find((c) => c.valor === inicial.valor)?.k : contas(b)[0]?.k) ?? 'outro');
   const conta = $derived<Conta | undefined>(todas.find((c) => c.k === k));
-  let livre = $state<Centavos | null>(null);
+  // svelte-ignore state_referenced_locally
+  let livre = $state<Centavos | null>(k === 'outro' ? (inicial?.valor ?? null) : null);
   let que = $state('');
-  let forma = $state<Forma | null>(null);
+  // svelte-ignore state_referenced_locally
+  let forma = $state<Forma | null>(inicial?.forma && ['pix', 'credito', 'debito', 'dinheiro'].includes(inicial.forma) ? inicial.forma : null);
   let veio = $state<Centavos | null>(null);
   /** A cobrança que o QR mostra. Nasce quando a pessoa pede o código. */
   let cobranca = $state.raw<{ id: Id; versao: number; valor: Centavos } | null>(null);
@@ -89,17 +91,17 @@
     {#if entrou}<Recebido p={entrou.p} diz={entrou.diz} {fecha} />
     {:else}<form class="pilha" onsubmit={(e) => { e.preventDefault(); if (vale && forma) void recebe(); }}>
       {#if !cobranca}
-        <div class="contas" role="radiogroup" aria-label="O que vai pagar">
+        <div class="contas" data-mao role="radiogroup" aria-label="O que vai pagar">
           {#each todas as c (c.k)}
             <label class={['conta', { sim: k === c.k }]}><input type="radio" name="conta" value={c.k} bind:group={k} /><span class="cresce"><b>{c.nome}</b>{#if c.diz}<small class={{ venceu: c.aberta?.atrasado }}>{c.diz}</small>{/if}</span><span class="quanto">{reais(c.valor)}</span></label>
           {/each}
           <label class={['conta', { sim: k === 'outro' }]}><input type="radio" name="conta" value="outro" bind:group={k} /><span class="cresce"><b>Outro valor</b></span></label>
         </div>
         {#if k === 'outro'}
-          <div class="linha sobe livre"><div class="quanto-campo"><CampoReais rotulo="Quanto" valor={livre} onmuda={(v) => (livre = v)} foco={!todas.length} /></div><label class="campo cresce"><span>Do que é</span><input class="entrada" maxlength="200" placeholder={b.tipo} bind:value={que} /></label></div>
+          <div class="linha sobe livre" data-mao><div class="quanto-campo"><CampoReais rotulo="Quanto" valor={livre} onmuda={(v) => (livre = v)} foco={!todas.length} /></div><label class="campo cresce"><span>Do que é</span><input class="entrada" maxlength="200" placeholder={b.tipo} bind:value={que} /></label></div>
         {/if}
       {/if}
-      <Chips nome="Como vai pagar" opcoes={FORMAS} valor={forma} onmuda={(f) => (forma = f)} />
+      <div data-mao data-mao-falta={forma ? undefined : ''} tabindex="-1"><Chips nome="Como vai pagar" opcoes={FORMAS} valor={forma} onmuda={(f) => (forma = f)} /></div>
       {#if forma === 'pix' && b.tem_pix}
         {#if cobranca}<Codigo id={cobranca.id} />
         {:else}<button type="button" class="bt todo" disabled={!vale} onclick={mostraQr}>Mostrar o QR{valor ? ` de ${reais(valor)}` : ''}</button>{/if}
@@ -108,7 +110,7 @@
         <div class="linha sobe troco"><div class="quanto-campo"><CampoReais rotulo="Entregou" valor={veio} onmuda={(v) => (veio = v)} foco /></div><p class="cresce" role="status">{#if volta}<small>Troco</small><b>{reais(volta)}</b>{:else if veio !== null && valor && veio < valor}<small>Ainda falta</small><b class="venceu">{reais(valor - veio)}</b>{/if}</p></div>
       {/if}
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
-      <button class="bt tinta todo" disabled={!vale || !forma}>{forma === 'pix' ? 'Vi o Pix cair, receber' : `Receber${valor ? ` ${reais(valor)}` : ''}`}</button>
+      <button class="bt tinta todo" data-mao-fim disabled={!vale || !forma}>{forma === 'pix' ? 'Vi o Pix cair, receber' : `Receber${valor ? ` ${reais(valor)}` : ''}`}</button>
       {#if b.recebidas.length}
         <ul class="ja">{#each b.recebidas as r (r.id)}<li><span class="cresce">{r.descricao}, {r.forma === 'pix' ? 'Pix' : formaDe(r.forma).toLowerCase()} às {horaDe(r.quando, sessao.fuso)}{#if r.devolvido}. {r.devolvido < r.valor ? `${reais(r.devolvido)} já voltaram` : 'Devolvido'}{/if}</span>{reais(r.valor)}<button type="button" class="bt solto" aria-expanded={ver === r.id} aria-label="Recibo de {r.descricao}, {reais(r.valor)}" onclick={() => (ver = ver === r.id ? null : r.id)}>Recibo</button>{#if r.valor > r.devolvido}<button type="button" class="bt solto" aria-label="Devolver {r.descricao}, {reais(r.valor)}" onclick={(e) => devolve(r.id, origemDe(e))}>Devolver</button>{/if}</li>{#if ver === r.id}<li class="do"><DoPagamento p={{ id: r.id, valor: r.valor, dia: sessao.hoje, paciente: b.paciente }} /></li>{/if}{/each}</ul>
       {/if}
