@@ -182,9 +182,28 @@ pub async fn chama(
     if c.por == Por::Mensagem && !aceita_mensagem(&mut tx, c.paciente_id).await? {
         return Err(nao_quer());
     }
+    // A vaga abriu de novo e o chamado da outra rodada ficou sem resposta: é a mesma pessoa chamada outra vez.
+    let de_novo = sqlx::query(
+        "update vaga_chamados h set chamado_em = now(), espera_id = $4, usuario_id = $5, por = $6, versao = h.versao + 1, \
+             responder_ate = least(now() + make_interval(mins => $7), v.inicio) \
+         from vagas_abertas v where v.id = $1 and h.vaga_id = v.id and h.paciente_id = $2 and h.resposta is null \
+           and h.chamado_em < v.criada_em and h.id <> $3",
+    )
+    .bind(vaga)
+    .bind(c.paciente_id)
+    .bind(id)
+    .bind(c.espera_id)
+    .bind(s.usuario)
+    .bind(c.por)
+    .bind(c.minutos)
+    .execute(&mut *tx)
+    .await
+    .map_err(|e| traduz(e.into()))?
+    .rows_affected()
+        > 0;
     let novo = sqlx::query(
         "insert into vaga_chamados (clinica_id, id, vaga_id, paciente_id, espera_id, usuario_id, por, responder_ate) \
-         values ($1, $2, $3, $4, $5, $6, $7, least(now() + make_interval(mins => $8), $9)) \
+         select $1, $2, $3, $4, $5, $6, $7, least(now() + make_interval(mins => $8), $9) where not $10 \
          on conflict (clinica_id, id) do nothing",
     )
     .bind(s.clinica.id)
@@ -196,10 +215,11 @@ pub async fn chama(
     .bind(c.por)
     .bind(c.minutos)
     .bind(antes.inicio)
+    .bind(de_novo)
     .execute(&mut *tx)
     .await
     .map_err(|e| traduz(e.into()))?;
-    if novo.rows_affected() > 0 {
+    if de_novo || novo.rows_affected() > 0 {
         let detalhe = json!({ "paciente_id": c.paciente_id, "por": c.por });
         let m =
             Mudanca { acao: "chamou", alvo: "vaga", id: vaga, versao: antes.versao, detalhe, avisa: true };

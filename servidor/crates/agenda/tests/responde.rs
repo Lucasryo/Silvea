@@ -6,7 +6,7 @@ use axum::http::StatusCode;
 use comum::{Palco, codigo, com, palco};
 use nucleo::{Cargo, novo_id};
 use serde_json::{Value, json};
-use sqlx::PgPool;
+use sqlx::{Executor, PgPool};
 
 fn dia(n: i64, h: u8) -> String {
     let d = time::OffsetDateTime::now_utc().date() + time::Duration::days(n);
@@ -123,6 +123,16 @@ async fn a_vaga_fica_ate_alguem_fechar(dono: PgPool) {
     let v = abertas(&p).await;
     assert_eq!((v.len(), &v[0]["dono"], v[0]["chamados"].as_array().unwrap().len()), (1, &Value::Null, 0));
 
+    // Quem foi chamado na rodada de antes e não respondeu pode ser chamado nesta.
+    let chama = json!({ "paciente_id": casa.paciente, "por": "ligacao", "minutos": 60 });
+    p.b.dono.execute("update vaga_chamados set resposta = null").await.unwrap();
+    let r = p.b.vai_e_volta(Recepcao, "POST", &chamados, chama.clone()).await.0;
+    assert_eq!(r["chamados"].as_array().unwrap().len(), 1, "{r}");
+    let r = p.b.pede(0, Recepcao, "POST", &chamados, Some(chama.clone())).await;
+    assert_eq!(r.0, StatusCode::CREATED, "{r:?}");
+    assert_eq!(codigo(&p.b.pede(0, Recepcao, "POST", &chamados, Some(chama)).await), "ja_chamado");
+    let v = abertas(&p).await;
+
     // Fechar sem preencher, e desfazer.
     let fecha = json!({ "versao": v[0]["versao"], "faz": "fecha", "motivo": "Vai estudar" });
     p.b.vai_e_volta(Recepcao, "POST", &rota, fecha.clone()).await;
@@ -179,6 +189,24 @@ async fn a_confirmacao_tem_memoria(dono: PgPool) {
         .bind(casa.id).bind(casa.paciente).bind(c["id"].as_str().unwrap()).execute(&p.b.dono).await.unwrap();
     let f = fila().await;
     assert_eq!((&f[0]["quantos"], &f[0]["ultimo"]["quem"]), (&json!(2), &Value::Null), "{f:?}");
+
+    // Mudou de hora: o que se perguntou foi a hora antiga, por qualquer caminho.
+    let d = p.marcado(&dia(3, 14)).await;
+    sqlx::query("insert into mensagens (clinica_id, id, paciente_id, texto, situacao, assunto, assunto_id, enviada_em, criada_em) \
+                 values ($1, gen_random_uuid(), $2, 'Confirma?', 'enviada', 'confirmacao', $3::uuid, now(), now())")
+        .bind(casa.id).bind(casa.paciente).bind(d["id"].as_str().unwrap()).execute(&p.b.dono).await.unwrap();
+    assert_eq!(fila().await[1]["quantos"], 1);
+    p.move_(&d, json!({ "versao": 1, "inicio": dia(4, 14) })).await;
+    let f = fila().await;
+    assert_eq!((&f[1]["quantos"], &f[1]["ultimo"]), (&json!(0), &Value::Null), "{f:?}");
+    p.b.dono
+        .execute("delete from mensagens where texto = 'Confirma?' and enviada_em = criada_em")
+        .await
+        .unwrap();
+    let (_, d) =
+        p.b.pede(0, Recepcao, "GET", &format!("/agenda/compromissos/{}", d["id"].as_str().unwrap()), None)
+            .await;
+    cancela(&p, &d).await;
 
     // Quem disse que não quer mensagem: o servidor recusa, e ligar continua podendo.
     sqlx::query("insert into consentimentos (clinica_id, id, paciente_id, finalidade, aceita, origem) values ($1, gen_random_uuid(), $2, 'mensagens', false, 'balcão')")
@@ -329,4 +357,38 @@ async fn mostra_onde_a_agenda_vaza(dono: PgPool) {
     assert_eq!(p.b.pede(0, Enfermagem, "GET", &rota, None).await.0, StatusCode::FORBIDDEN);
     let (_, r) = p.b.pede(1, Gerencia, "GET", &rota, None).await;
     assert_eq!(r["celulas"].as_array().unwrap().len(), 0, "a outra clínica não vê nada desta");
+}
+
+/// O encaixe e a presença vão junto na troca, e nenhum dos dois pode enganar o dia de ninguém.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_troca_respeita_o_teto_e_a_chegada(dono: PgPool) {
+    let p = palco(dono).await;
+    sqlx::query("update profissionais set encaixes_dia = 1 where id = $1")
+        .bind(p.b.casas[0].profissional)
+        .execute(&p.b.dono)
+        .await
+        .unwrap();
+    let normal = p.marcado(&dia(2, 14)).await;
+    let (st, encaixe) = p.marca(com(p.pedido(&dia(2, 16)), json!({ "encaixe": true }))).await;
+    assert_eq!(st, StatusCode::CREATED, "{encaixe}");
+    // O dia já tem o encaixe que cabe, e trocar os dois de lugar não põe mais nenhum.
+    for (a, b) in [(&normal, &encaixe), (&encaixe, &normal)] {
+        let um = |c: &Value, v: i32| json!({ "id": c["id"], "versao": v });
+        let v = if a == &normal { 1 } else { 2 };
+        let (st, r) = p
+            .b
+            .pede(0, Cargo::Recepcao, "POST", "/agenda/trocar", Some(json!({ "a": um(a, v), "b": um(b, v) })))
+            .await;
+        assert_eq!(st, StatusCode::OK, "{r}");
+        assert_eq!(r["itens"].as_array().unwrap().iter().filter(|c| c["encaixe"] == true).count(), 1, "{r}");
+    }
+
+    // Chegou hoje e trocou com alguém de outro dia: não fica esperando na recepção do dia novo.
+    let (st, chegou) = p.anda(&normal, Cargo::Recepcao, json!({ "versao": 3, "para": "chegou" })).await;
+    assert_eq!(st, StatusCode::OK, "{chegou}");
+    let longe = p.marcado(&dia(4, 14)).await;
+    let troca = json!({ "a": { "id": normal["id"], "versao": 4 }, "b": { "id": longe["id"], "versao": 1 } });
+    let (r, _) = p.b.vai_e_volta(Cargo::Recepcao, "POST", "/agenda/trocar", troca).await;
+    let c = r["itens"].as_array().unwrap().iter().find(|c| c["id"] == normal["id"]).unwrap();
+    assert_eq!((&c["situacao"], &c["chegou_em"]), (&json!("confirmado"), &Value::Null), "{r}");
 }

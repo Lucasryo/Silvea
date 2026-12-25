@@ -48,10 +48,14 @@ pub async fn troca(
     sqlx::query("set constraints sem_choque_profissional, sem_choque_sala, sem_choque_equipamento deferred")
         .execute(&mut *tx)
         .await?;
+    // Quem já chegou e vai para outro dia deixa de estar na recepção, como em mudar de lugar.
     let dois: Vec<Compromisso> = sqlx::query_as(concat!(
         "with c as (update compromissos a set inicio = o.inicio, fim = o.inicio + (a.fim - a.inicio), \
-                      profissional_id = o.profissional_id, sala_id = o.sala_id, encaixe = o.encaixe, versao = a.versao + 1 \
-                    from compromissos o \
+                      profissional_id = o.profissional_id, sala_id = o.sala_id, encaixe = o.encaixe, versao = a.versao + 1, \
+                      situacao = case when a.situacao = 'chegou' and d.outro then 'confirmado' else a.situacao end, \
+                      chegou_em = case when d.outro then null else a.chegou_em end, senha = case when d.outro then null else a.senha end \
+                    from compromissos o cross join lateral (select (select count(distinct (x.inicio at time zone $5)::date) \
+                           from compromissos x where x.id in ($1, $3)) > 1 as outro) d \
                     where ((a.id = $1 and o.id = $3) or (a.id = $3 and o.id = $1)) \
                       and (select count(*) from compromissos x where (x.id = $1 and x.versao = $2 or x.id = $3 and x.versao = $4) \
                              and x.situacao in ('marcado','confirmado','chegou')) = 2 \
@@ -64,6 +68,7 @@ pub async fn troca(
     .bind(t.a.versao)
     .bind(t.b.id)
     .bind(t.b.versao)
+    .bind(&s.clinica.fuso)
     .fetch_all(&mut *tx)
     .await
     .map_err(|e| traduz(e.into()))?;
