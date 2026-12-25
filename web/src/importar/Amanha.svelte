@@ -35,7 +35,7 @@
     {#if dias.length}
       <div class="dias">{#each dias as [dia, l] (dia)}
         <div class="dia surge"><small><b>{alta(SEMANA[diaDaSemana(dia)]!)}</b> {diaCurto(dia)}</small>
-          <ol>{#each l.slice(0, 5) as h, i (h.inicio + h.paciente)}<li class={['cai', { entrou: h.entrou }]} style:--i={i} style:--p={cor.get(h.profissional_id ?? '') ?? 'var(--linha-forte)'} title={quem.get(h.profissional_id ?? '')}><span>{horaDe(h.inicio, sessao.fuso)}</span><b class="corta">{h.paciente}</b></li>{/each}</ol>
+          <ol>{#each l.slice(0, 5) as h, i (i)}<li class={['cai', { entrou: h.entrou }]} style:--i={i} style:--p={cor.get(h.profissional_id ?? '') ?? 'var(--linha-forte)'} title={quem.get(h.profissional_id ?? '')}><span>{horaDe(h.inicio, sessao.fuso)}</span><b class="corta">{h.paciente}</b></li>{/each}</ol>
           {#if l.length > 5}<small class="mais">e mais {l.length - 5}</small>{/if}</div>{/each}</div>
     {:else if andando}<div class="vago"></div>{/if}
     {#if m.vista.pacientes.length || andando}<h3>{pal.Uns}</h3>{/if}
