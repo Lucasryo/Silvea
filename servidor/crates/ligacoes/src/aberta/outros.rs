@@ -11,11 +11,14 @@ use crate::comum::{Dia, Hora, exige, ligado, so_numeros, texto};
 
 const PAGINA: usize = 100;
 
-#[allow(clippy::unused_async)]
-pub async fn inicio(p: &Ped, _: &mut Tx) -> Resposta<(StatusCode, Value)> {
+pub async fn inicio(p: &Ped, tx: &mut Tx) -> Resposta<(StatusCode, Value)> {
+    let agora: String = sqlx::query_scalar("select hora_da_clinica(now(), $1)")
+        .bind(&p.clinica.fuso)
+        .fetch_one(&mut **tx)
+        .await?;
     Ok((
         StatusCode::OK,
-        json!({ "clinica": p.clinica.nome, "fuso": p.clinica.fuso, "chave": p.chave.nome, "alcance": p.chave.alcance, "expira_em": Hora(p.chave.expira_em) }),
+        json!({ "clinica": p.clinica.nome, "fuso": p.clinica.fuso, "agora": agora, "chave": p.chave.nome, "alcance": p.chave.alcance, "expira_em": Hora(p.chave.expira_em) }),
     ))
 }
 

@@ -46,6 +46,15 @@ const TABELAS: &[Tabela] =
     &[Tabela::nova("mensagens_recebidas", "a resposta", &[("sugestao", "a sugestão", Tipo::Texto)])
         .frase(da_resposta)];
 
+/// O que uma IA muda, aprovada ou sozinha, é o que qualquer sistema com chave muda.
+const PELA_IA: &[&str] = &[
+    "compromisso.marcou_pela_ligacao",
+    "compromisso.confirmou_pela_ligacao",
+    "compromisso.cancelou_pela_ligacao",
+    "paciente.criou_pela_ligacao",
+    "paciente.mudou_pela_ligacao",
+];
+
 const SEGREDO: &str = "O segredo antigo não volta: ninguém o tem. Faça outro.";
 const ROTAS: &[(&str, &str, Rota)] = &[
     ("PUT", "/ligacoes/{id}", Sem("Troque de novo ou desligue na própria tela.")),
@@ -87,6 +96,13 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("POST", "/aberta/agenda/{id}/desmarcar", Passo(&["compromisso.cancelou_pela_ligacao"])),
     ("POST", "/aberta/pacientes", Passo(&["paciente.criou_pela_ligacao"])),
     ("PATCH", "/aberta/pacientes/{id}", Passo(&["paciente.mudou_pela_ligacao"])),
+    ("POST", "/ligacoes/ia", Sem("Desligue a IA na própria lista.")),
+    ("POST", "/ligacoes/ia/entrada", Sem("Desligue a IA na própria lista.")),
+    ("POST", "/ligacoes/ia/pedidos/{id}/aprovar", Passo(PELA_IA)),
+    ("POST", "/ligacoes/ia/pedidos/{id}/recusar", Sem("Nada mudou. Se ainda precisar, a IA pede de novo.")),
+    ("POST", "/mcp", Passo(PELA_IA)),
+    ("POST", "/oauth/passe", Sem("É a IA renovando a entrada. Quem corta é a clínica, na lista.")),
+    ("POST", "/oauth/sair", Sem("A IA saiu por conta própria. Para voltar, ligue de novo.")),
     ("POST", "/aberta/contatos", Sem("Apague na ficha do contato.")),
 ];
 

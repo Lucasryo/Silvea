@@ -4,6 +4,8 @@
 mod aberta;
 mod avisos;
 mod de_fora;
+mod entrada;
+mod ia;
 mod whatsapp;
 
 use std::{
@@ -82,7 +84,7 @@ impl Mesa {
                 .merge(ligacoes::rotas(vagas))
                 .merge(desfazer::rotas(motor.clone()))
                 .layer(from_fn_with_state((app.clone(), motor), desfazer::camada))
-                .merge(ligacoes::rotas_publicas())
+                .merge(ligacoes::rotas_publicas(vagas))
                 .with_state(app)
         })
         .await;
@@ -96,7 +98,7 @@ impl Mesa {
                    select '{0}', gen_random_uuid(), '{1}', d, 480, 1080 from generate_series(0, 6) d; \
                  update pacientes set telefone = '(11) 9000{n}-0001', nascimento = '1968-03-02' where clinica_id = '{0}'; \
                  insert into modulos_clinica (clinica_id, modulo, estado) select '{0}', m, 'ligado' \
-                   from unnest('{{api,agendamento_online,novos_contatos}}'::text[]) m",
+                   from unnest('{{api,agendamento_online,novos_contatos,ia_ligada}}'::text[]) m",
                 c.id, c.profissional
             )))
             .execute(&b.dono)

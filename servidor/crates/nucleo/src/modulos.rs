@@ -160,6 +160,7 @@ pub const MODULOS: &[Modulo] = &[
     m("seguro", "acesso_estranho", "Acesso fora do comum", "Prontuário aberto sem consulta vira pergunta, não acusação.", Teste, None),
     m("seguro", "assinar_lote", "Assinar em lote", "Confira a lista e assine tudo de uma vez.", Fixo, None),
     m("seguro", "api", "Ligações", "Chaves, avisos e calendário para outros sistemas, com o registro de tudo que saiu.", Desligado, None),
+    m("seguro", "ia_ligada", "Ligar uma IA", "Claude, ChatGPT ou outra conversa com a agenda, e o que ela quer mudar espera uma pessoa.", Desligado, Some("api")),
     m("espec", "infusao", "Infusão", "Prescrição, sala, checagem e folha impressa.", Desligado, None).de(&["medica"]),
     m("espec", "telemedicina", "Telemedicina", "Consulta por vídeo ligada ao prontuário.", EmBreve, None),
     m("espec", "odontograma", "Odontograma", "Dente a dente: feito, planejado e orçado.", EmBreve, None).de(&["odonto"]),
