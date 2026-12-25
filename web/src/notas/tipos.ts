@@ -30,11 +30,18 @@ export interface Nota {
   saindo: boolean;
   criada_em: Instante;
   lancamentos: Id[];
+  onde: Onde;
+  /** A empresa que paga retém o ISS e recolhe no lugar da clínica. */
+  iss_retido: boolean;
+  /** Lido do arquivo que foi e do que voltou. Os valores são do governo, em centavos. */
+  imposto: { nbs?: string; classe?: string; retido?: boolean; cbs?: Centavos; ibs?: Centavos; iss?: Centavos; liquido?: Centavos } | null;
   versao: number;
 }
+/** De quem é a cidade do imposto depende de onde a pessoa foi atendida. */
+export type Onde = 'clinica' | 'fora' | 'distancia';
 export interface PorFazer { id: Id; dia: Dia; descricao: string; valor: Centavos; paciente_id: Id | null; paciente: string | null; pagador: string | null; falta_cpf: boolean }
 
-export interface Falta { o_que: 'respostas' | 'cnpj' | 'municipio' | 'certificado' | 'emissor'; texto: string; acao: string }
+export interface Falta { o_que: 'respostas' | 'classificacao' | 'cnpj' | 'municipio' | 'certificado' | 'emissor'; texto: string; acao: string }
 export interface Config {
   ambiente: 1 | 2;
   serie: number;
@@ -50,6 +57,24 @@ export interface Config {
   tributos_municipais: number;
   leva_inscricao: boolean;
   descricao: string | null;
+  /** Do Simples, mas paga IBS e CBS por fora. */
+  ibscbs_regular: boolean;
+  iss_retido_empresa: boolean;
+  /** A classificação confirmada, com quem e quando. */
+  nbs: string | null;
+  classe: string | null;
+  classe_por?: string | null;
+  classe_em?: Instante | null;
   versao: number;
 }
-export interface Respostas { config: Config | null; falta: Falta[]; servicos: { codigo: string; nome: string }[] }
+export interface Classe { nbs: string; classe: string; nome: string; efeito: string; porque: string }
+export interface Servico { codigo: string; nome: string; classes: Classe[]; onde: Onde[] }
+export interface Respostas {
+  config: Config | null;
+  falta: Falta[];
+  servicos: Servico[];
+  /** O serviço da profissão da clínica, quando há um só caminho. */
+  proposto: string | null;
+  /** A partir de que dia o IBS e a CBS entram na nota, em cada regime. */
+  ibscbs: { regular: Dia; simples: Dia };
+}

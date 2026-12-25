@@ -9,6 +9,8 @@ use nucleo::{Erro, Resposta};
 use serde::{Deserialize, Serialize};
 use time::{Date, OffsetDateTime};
 
+use crate::reforma::Declara;
+
 const ESPACO: &str = "http://www.sped.fazenda.gov.br/nfse";
 const VERSAO: &str = "1.02";
 const PROGRAMA: &str = "Silvea";
@@ -64,6 +66,10 @@ pub struct Nota<'a> {
     pub tomador: &'a Tomador,
     pub descricao: &'a str,
     pub valor: i64,
+    /// A empresa que paga retém o ISS e recolhe no lugar da clínica.
+    pub iss_retido: bool,
+    /// O IBS e a CBS, quando já entram: ver [`crate::reforma`].
+    pub declara: Option<&'a Declara>,
     /// A chave da nota que esta troca, o motivo pelo código e por escrito.
     pub troca: Option<(&'a str, &'a str, Option<&'a str>)>,
 }
@@ -160,6 +166,32 @@ pub fn id(c: &Clinica, serie: i32, numero: i64) -> Resposta<String> {
     Ok(format!("DPS{}2{}{serie:05}{numero:015}", c.ibge, dono(&c.cnpj)?))
 }
 
+/// A alíquota do ISS, só quando o leiaute deixa. Com o ISS na guia do Simples, ela vai se quem paga retém, e nunca se não
+/// retém (regras E0621, E0625, E0628 e E0631 do Anexo I). Retenção não cabe a MEI nem a regime especial (E0583 e E0588).
+fn aliquota(c: &Clinica, retido: bool) -> Resposta<Option<i32>> {
+    if c.simples == "mei" || c.regime_especial != 0 {
+        return if retido {
+            Err(Erro::conflito(
+                "nao_retem",
+                "MEI e regime especial não têm ISS retido. Tire a retenção da nota.",
+            ))
+        } else {
+            Ok(None)
+        };
+    }
+    if c.simples_apuracao != Some(1) {
+        return Ok(c.aliquota);
+    }
+    match (retido, c.aliquota) {
+        (false, _) => Ok(None),
+        (true, Some(a)) if a >= 180 => Ok(Some(a)),
+        (true, _) => Err(Erro::conflito(
+            "falta_aliquota",
+            "Para a empresa reter o ISS, a nota diz a alíquota, de 1,8% a 5%. Ela fica em Como a nota sai.",
+        )),
+    }
+}
+
 /// O corpo da DPS, canônico, e o `Id` dele. [`fecha`] põe a assinatura e a capa.
 pub fn monta(c: &Clinica, n: &Nota<'_>) -> Resposta<(String, String)> {
     let id = id(c, n.serie, n.numero)?;
@@ -213,10 +245,14 @@ pub fn monta(c: &Clinica, n: &Nota<'_>) -> Resposta<(String, String)> {
     if let Some(m) = &c.servico_municipal {
         x.poe("cTribMun", m);
     }
+    if let Some(d) = n.declara {
+        x.poe("cNBS", &d.nbs);
+    }
     x.talvez("xDescServ", Some(n.descricao), 2000).fecha("cServ").fecha("serv");
     x.abre("valores").abre("vServPrest").poe("vServ", duas_casas(n.valor)).fecha("vServPrest");
-    x.abre("trib").abre("tribMun").poe("tribISSQN", "1").poe("tpRetISSQN", "1");
-    if let Some(a) = c.aliquota {
+    x.abre("trib").abre("tribMun").poe("tribISSQN", "1");
+    x.poe("tpRetISSQN", if n.iss_retido { "2" } else { "1" });
+    if let Some(a) = aliquota(c, n.iss_retido)? {
         x.poe("pAliq", duas_casas(a.into()));
     }
     x.fecha("tribMun").abre("totTrib");
@@ -232,6 +268,12 @@ pub fn monta(c: &Clinica, n: &Nota<'_>) -> Resposta<(String, String)> {
             .fecha("pTotTrib"),
     };
     x.fecha("totTrib").fecha("trib").fecha("valores");
+    // Só a classificação: quem calcula o IBS e a CBS é o governo, e devolve na nota.
+    if let Some(d) = n.declara {
+        x.abre("IBSCBS").poe("cIndOp", d.indicador).abre("valores").abre("trib");
+        x.poe("CST", d.classe.get(..3).unwrap_or_default()).poe("cClassTrib", &d.classe);
+        x.fecha("trib").fecha("valores").fecha("IBSCBS");
+    }
     Ok((format!("<infDPS xmlns=\"{ESPACO}\" Id=\"{id}\">{}</infDPS>", x.0), id))
 }
 
@@ -318,6 +360,8 @@ mod testes {
             tomador: &tomador,
             descricao: "Consulta \u{201c}retorno\u{201d} \u{2013} 21/12",
             valor: 48_005,
+            iss_retido: false,
+            declara: None,
             troca: None,
         };
         monta(c, &n).unwrap()
@@ -341,6 +385,61 @@ mod testes {
         assert!(uma(&clinica("me_epp")).0.contains("<regApTribSN>1</regApTribSN>"));
         assert!(uma(&clinica("me_epp")).0.contains("<pTotTribSN>13.45</pTotTribSN>"));
         assert!(uma(&clinica("mei")).0.contains("<indTotTrib>0</indTotTrib>"));
+    }
+
+    #[test]
+    fn iss_retido_so_leva_aliquota_quando_o_leiaute_deixa() {
+        let so = |simples: &str, ap: Option<i16>, al: Option<i32>, retido: bool| {
+            let c = Clinica { simples_apuracao: ap, aliquota: al, ..clinica(simples) };
+            aliquota(&c, retido)
+        };
+        // Guia única: a alíquota só vai quando a empresa retém, e nunca abaixo de 1,8%.
+        assert_eq!(so("me_epp", Some(1), Some(200), false).unwrap(), None);
+        assert_eq!(so("me_epp", Some(1), Some(200), true).unwrap(), Some(200));
+        assert!(so("me_epp", Some(1), Some(179), true).is_err());
+        assert!(so("me_epp", Some(1), None, true).is_err());
+        // Fora dela, é o contador quem diz se a cidade pede.
+        assert_eq!(so("nao", None, None, true).unwrap(), None);
+        assert_eq!(so("me_epp", Some(2), Some(300), false).unwrap(), Some(300));
+        assert!(so("mei", None, None, true).is_err());
+    }
+
+    #[test]
+    fn ibs_e_cbs_vao_depois_dos_valores() {
+        let c = clinica("nao");
+        let tomador =
+            Tomador { nome: "Nair Coelho".into(), documento: "11144477735".into(), ..Default::default() };
+        let d = crate::reforma::declara(
+            ("nao", false),
+            "040303",
+            Some(("123012100", "200029")),
+            date!(2026 - 12 - 21),
+            "clinica",
+        )
+        .unwrap();
+        let n = Nota {
+            ambiente: 2,
+            serie: 1,
+            numero: 1,
+            agora: datetime!(2026-12-21 10:20:05 -3),
+            competencia: date!(2026 - 12 - 21),
+            tomador: &tomador,
+            descricao: "Consulta",
+            valor: 48_000,
+            iss_retido: false,
+            declara: d.as_ref(),
+            troca: None,
+        };
+        let x = monta(&c, &n).unwrap().0;
+        assert!(x.contains("<cNBS>123012100</cNBS><xDescServ>"), "{x}");
+        assert!(
+            x.ends_with(
+                "</valores><IBSCBS><cIndOp>030101</cIndOp><valores><trib><CST>200</CST><cClassTrib>200029</cClassTrib>\
+                 </trib></valores></IBSCBS></infDPS>"
+            ),
+            "{x}"
+        );
+        assert!(!uma(&c).0.contains("IBSCBS"));
     }
 
     #[test]

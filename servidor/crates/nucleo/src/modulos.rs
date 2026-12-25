@@ -76,6 +76,8 @@ const DE_CASA: &[&str] = &[
 const DE_FOTO: &[&str] = &["nutricao", "veterinaria", "fisioterapia", "estetica", "podologia"];
 const DE_MATERIAL: &[&str] = &["medica", "odonto", "veterinaria", "estetica", "podologia"];
 const DE_SALA: &[&str] = &["medica", "odonto", "veterinaria", "fisioterapia", "estetica", "podologia"];
+/// Quem atende sem sala de procedimento: da vigilância, só os papéis que vencem.
+const SEM_SALA: &[&str] = &["nutricao", "psicologia", "fono", "terapia_ocupacional"];
 const DE_GENTE: &[&str] = &[
     "medica",
     "odonto",
@@ -151,6 +153,7 @@ pub const MODULOS: &[Modulo] = &[
     m("equipe", "compras", "Compras", "O estoque pede, três cotações, uma aprovação.", EmBreve, Some("estoque")),
     m("equipe", "metas", "Metas às claras", "Cada pessoa vê a sua, e a equipe vê a de todos.", Desligado, None),
     m("equipe", "vigilancia", "Vigilância em dia", "Temperatura por turno, validades, listas e o que saiu do padrão, prontos para o fiscal.", Desligado, None).de(DE_SALA),
+    m("equipe", "papeis_em_dia", "Papéis em dia", "Registro no conselho, CNES, alvará, seguro e certificado, com o aviso antes de vencer.", Desligado, None).de(SEM_SALA),
     m("equipe", "esterilizacao", "Esterilização rastreada", "Do pacote ao paciente, com ciclo, etiqueta e validade.", Desligado, Some("vigilancia")).de(DE_MATERIAL),
     m("equipe", "consertos", "Quebrou, avisou", "Foto do problema, responsável e prazo.", Desligado, None),
     m("seguro", "consentimentos", "Central de consentimentos", "O que cada paciente autorizou, desde quando e como sair.", Ligado, None),

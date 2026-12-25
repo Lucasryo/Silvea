@@ -30,9 +30,9 @@ export interface ItemRoteiro { id: string; texto: string; onde?: string | null }
 export interface Ultima { id: Id; quando: Instante; por: Gente; sim: number; nao: number; por_cento: number | null }
 export interface Roteiro { id: string; nome: string; da_casa: boolean; vale: string | null; norma: Norma | null; cada_dias: number | null; itens: ItemRoteiro[]; ativo: boolean; versao: number; ultima?: Ultima | null }
 export interface Resposta extends Ultima { lista: string; nome: string; itens: (ItemRoteiro & { resposta: Sinal; nota: string | null; ocorrencia_id: Id | null })[] }
-export type TipoPapel = 'alvara' | 'licenca' | 'contrato' | 'manutencao' | 'pragas' | 'agua' | 'residuos' | 'treinamento' | 'outro';
+export type TipoPapel = 'alvara' | 'licenca' | 'conselho' | 'cnes' | 'seguro' | 'certificado' | 'contrato' | 'manutencao' | 'pragas' | 'agua' | 'residuos' | 'treinamento' | 'outro';
 export interface Papel { id: Id; nome: string; tipo: TipoPapel; numero: string | null; onde: string | null; vence_em: Dia; faltam: number; aviso: 'vencido' | '7' | '30' | '60' | null; ativo: boolean; versao: number }
-export interface Papeis { itens: Papel[]; ajuda: { tipo: TipoPapel; texto: string; norma: Norma; onde: string; meses?: number }[] }
+export interface Papeis { itens: Papel[]; tipos: TipoPapel[]; ajuda: { tipo: TipoPapel; texto: string; norma: Norma; onde: string; meses?: number }[] }
 export type SituacaoPacote = 'pronto' | 'esperando' | 'usado' | 'vencido' | 'recolhido';
 export interface Pacote {
   id: Id; codigo: string; o_que: string; vence_em: Dia; ciclo_id: Id; situacao: SituacaoPacote; recolhido: { quando: Instante; motivo: string } | null;
@@ -60,7 +60,7 @@ export const abreLote = (id: Id): Promise<Lote> => le<Lote>(`/ciclos/${id}`);
 export const TURNO: Record<Turno, string> = { manha: 'manhã', tarde: 'tarde', noite: 'noite' };
 export const TURNOS: Turno[] = ['manha', 'tarde', 'noite'];
 export const TIPO: Record<TipoAparelho, string> = { geladeira_vacina: 'Geladeira de vacina', geladeira_medicamento: 'Geladeira de medicamento', freezer: 'Freezer', ambiente: 'Ambiente', autoclave: 'Autoclave', outro: 'Outro' };
-export const TIPO_PAPEL: Record<TipoPapel, string> = { alvara: 'Alvará', licenca: 'Licença sanitária', contrato: 'Contrato', manutencao: 'Manutenção', pragas: 'Controle de pragas', agua: "Caixa d'água", residuos: 'Plano de resíduos', treinamento: 'Treinamento', outro: 'Outro' };
+export const TIPO_PAPEL: Record<TipoPapel, string> = { alvara: 'Alvará', licenca: 'Licença sanitária', conselho: 'Registro no conselho', cnes: 'CNES', seguro: 'Seguro', certificado: 'Certificado digital', contrato: 'Contrato', manutencao: 'Manutenção', pragas: 'Controle de pragas', agua: "Caixa d'água", residuos: 'Plano de resíduos', treinamento: 'Treinamento', outro: 'Outro' };
 
 /** `5.2` vira `5,2`, e o negativo leva o sinal de menos de verdade. */
 export const grau = (v: number): string => String(v).replace('.', ',').replace('-', '\u2212');

@@ -183,7 +183,9 @@ export interface AvisoReceita {
 }
 /** `digital`: assinada com certificado. Sem ele, o papel tem a linha para assinar à mão. */
 export interface PapelPronto { id: Id; digital: boolean }
-export interface FolhaDaReceita { tipo: 'simples' | 'antimicrobiano' | 'controle_especial' | 'cuidado' | 'notificacao'; itens: number[]; vias: string[]; validade: string | null; papel: PapelPronto | null }
+/** O que a farmácia aceita. `ate` é o último dia de assinar para valer pelo celular. */
+export interface Farmacia { eletronica: boolean; ate: Dia | null; texto: string }
+export interface FolhaDaReceita { tipo: 'simples' | 'antimicrobiano' | 'retida' | 'controle_especial' | 'cuidado' | 'notificacao'; itens: number[]; vias: string[]; validade: string | null; farmacia?: Farmacia | null; papel: PapelPronto | null }
 export interface Receita {
   id: Id;
   paciente: { id: Id; nome: string; nome_social?: string | null; nascimento?: Dia | null };

@@ -21,6 +21,7 @@ export const CARA: Record<Decisao['tipo'], { tom: 'critico' | 'atencao' | 'cor' 
   vencido: { tom: 'critico' },
   mensagem: { tom: 'cor' },
   rotina: { tom: 'atencao' },
+  prazo: { tom: 'atencao' },
 };
 
 /** Para onde leva o que não se resolve aqui mesmo. */
@@ -37,6 +38,12 @@ export function leva(d: Decisao): void {
       return rota.vai(id ? `/orcamentos?abre=${id}` : '/orcamentos');
     case 'caixa':
       return rota.vai('/caixa');
+    case 'notas':
+      return rota.vai('/notas?abre=config');
+    case 'certificado':
+      return rota.vai('/notas?abre=certificado');
+    case 'validades':
+      return rota.vai(id ? `/vigilancia/validades?papel=${id}` : '/vigilancia/validades');
     case 'regras':
       return rota.vai(id ? `/regras?abre=${id}` : '/regras');
     case 'configuracoes':

@@ -651,3 +651,58 @@ async fn quem_acompanha_a_clinica_muda_junto(dono: PgPool) {
         .unwrap();
     assert_eq!(vizinho, 0);
 }
+
+/// Nota sem classificação, papel e certificado que vencem: só a gerência vê, e cada um some quando é resolvido.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_que_muda_por_lei_espera_pela_gerencia(dono: PgPool) {
+    use Cargo::{Gerencia, Recepcao};
+    let b = Banca::com_motor(dono, operacao::rotas(), operacao::area()).await;
+    let c = &b.casas[0];
+    let prazos = |p: &Value| -> Vec<String> {
+        let l = p["decisoes"].as_array().unwrap().iter();
+        l.filter(|d| d["tipo"] == "prazo").map(|d| d["acao"]["tela"].as_str().unwrap().to_owned()).collect()
+    };
+    assert!(prazos(&painel(&b, 0, Gerencia).await).is_empty());
+    sqlx::raw_sql(
+        "insert into modulos_clinica (clinica_id, modulo, estado) select id, m, 'ligado' from clinicas, unnest('{nota_fiscal,vigilancia}'::text[]) m \
+           on conflict (clinica_id, modulo) do update set estado = 'ligado'; \
+         insert into nota_config (clinica_id, ambiente, serie, simples, regime_especial, servico, tributos_federais, tributos_estaduais, \
+           tributos_municipais, leva_inscricao) \
+           select id, 2, 1, 'nao', 0, '040101', 0, 0, 0, false from clinicas where slug = 'lumiar'",
+    )
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    for c in &b.casas {
+        b.app.esquece_modulos(c.id).await;
+    }
+    let papel = novo_id();
+    sqlx::query(
+        "insert into vig_papeis (clinica_id, id, nome, tipo, vence_em) values ($1, $2, 'CNES', 'cnes', current_date + 10), \
+           ($1, $3, 'Alvará', 'alvara', current_date + 200)",
+    )
+    .bind(c.id)
+    .bind(papel)
+    .bind(novo_id())
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    let p = painel(&b, 0, Gerencia).await;
+    assert_eq!(prazos(&p), ["notas", "validades"], "a que já impede vem antes: {p}");
+    assert!(prazos(&painel(&b, 0, Recepcao).await).is_empty(), "só para a gerência");
+    assert!(prazos(&painel(&b, 1, Gerencia).await).is_empty(), "a vizinha não vê");
+    sqlx::query(
+        "update nota_config set nbs = '123012100', classe = '200029', classe_por = $1, classe_em = now() where clinica_id = $2",
+    )
+    .bind(c.pessoas[&Gerencia].id)
+    .bind(c.id)
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    sqlx::query("update vig_papeis set vence_em = current_date + 400 where id = $1")
+        .bind(papel)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    assert!(prazos(&painel(&b, 0, Gerencia).await).is_empty(), "resolveu, sumiu");
+}

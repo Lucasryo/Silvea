@@ -3,7 +3,7 @@
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
 
-  const { de, onfecha }: { de: Origem; onfecha: () => void } = $props();
+  const { de, onfecha }: { de: Origem | undefined; onfecha: () => void } = $props();
 </script>
 
 <Pop titulo="Certificado da empresa" sub="É ele que assina as notas. É o A1 do CNPJ, e não o do médico." tipo="gaveta" {de} largura={440} {onfecha}>

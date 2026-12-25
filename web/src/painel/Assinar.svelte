@@ -1,6 +1,7 @@
 <script lang="ts">
   import { pal } from '../areas/palavras.svelte';
   import { SvelteSet } from 'svelte/reactivity';
+  import { porQueAMao } from '../certificado/regra';
   import { le, pede } from '../nucleo/api';
   import { festa } from '../nucleo/avisos.svelte';
   import { rota } from '../nucleo/rota.svelte';
@@ -16,7 +17,7 @@
 
   /** O que ficou sem assinar. A pessoa confere a lista, tira o que não quer, e um PIN só assina cada papel. */
   interface Papel { tipo: 'receita' | 'infusao' | 'documento'; id: Id; versao: number; titulo: string; dentro: string | null; quando: Instante; paciente: { id: Id; nome: string } }
-  interface Resposta { digital: boolean; aviso_certificado: string | null; itens: { id: Id; assinado: boolean; erro?: { mensagem: string } }[] }
+  interface Resposta { digital: boolean; aviso_certificado: string | null; itens: { id: Id; assinado: boolean; em_papel?: boolean; erro?: { mensagem: string } }[] }
   let itens = $state.raw<Papel[]>([]);
   let de = $state.raw<Origem | null>(null);
   const fora = new SvelteSet<Id>();
@@ -30,7 +31,7 @@
   async function assina(pin: string): Promise<void> {
     const r = await pede<Resposta>('POST', '/assinar-lote', { pin, itens: vao.map(({ tipo, id, versao }) => ({ tipo, id, versao })) });
     feito = { ...feito, ...Object.fromEntries(r.itens.map((i) => [i.id, i])) };
-    aviso = r.aviso_certificado ?? '';
+    aviso = porQueAMao(r.aviso_certificado);
     const n = r.itens.filter((i) => i.assinado).length;
     if (n === itens.length) festa.mostra('Tudo assinado', plural(n, 'papel pronto', 'papéis prontos'));
   }
@@ -62,7 +63,7 @@
             {:else}<Caixinha nome="Assinar {x.titulo} de {x.paciente.nome}" sim={!fora.has(x.id)} onmuda={() => void (fora.has(x.id) ? fora.delete(x.id) : fora.add(x.id))} />{/if}
             <button class="nome" onclick={() => { sai(); rota.vai(`${x.tipo === 'receita' && !sessao.sistema.receita ? '/prescricao' : ONDE[x.tipo]}/${x.id}`); }}>
               <b>{x.paciente.nome}</b><span class="corta">{x.titulo}{x.dentro ? `: ${x.dentro}` : ''}</span>
-              {#if r?.erro}<small class="ruim">{r.erro.mensagem}</small>{/if}
+              {#if r?.erro}<small class="ruim">{r.erro.mensagem}</small>{:else if r?.em_papel}<small class="ruim">Falta imprimir e assinar à mão. A farmácia só aceita no papel.</small>{/if}
             </button>
             <time datetime={x.quando}>{alta(diaFalado(partes(x.quando, sessao.fuso).dia, sessao.hoje))}</time>
           </li>

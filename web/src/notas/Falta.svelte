@@ -7,7 +7,7 @@
   /** O que falta para emitir, cada linha com o botão que resolve. Quem não pode resolver lê a quem pedir. */
   const { falta, onabre }: { falta: Falta[]; onabre: (q: 'config' | 'certificado', de: Origem) => void } = $props();
   const configura = sessao.pode('ConfigurarFaturamento');
-  const BOTAO: Record<string, string> = { respostas: 'Responder', certificado: 'Pôr o certificado', cnpj: 'Abrir a ficha', municipio: 'Abrir a ficha' };
+  const BOTAO: Record<string, string> = { respostas: 'Responder', classificacao: 'Conferir', certificado: 'Pôr o certificado', cnpj: 'Abrir a ficha', municipio: 'Abrir a ficha' };
   const pode = (f: Falta): boolean => (f.acao === 'ficha_da_clinica' ? sessao.pode('ConfigurarModulos') : f.o_que !== 'emissor' && configura);
   const abre = (f: Falta, e: Event): void => (f.acao === 'ficha_da_clinica' ? void rota.vai('/clinica') : onabre(f.o_que === 'certificado' ? 'certificado' : 'config', origemDe(e)));
 </script>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { centesimos, cnpjCerto, documentoCerto, estadoDe, nomeDa, porcento, porPessoa, trava } from './regra';
+import { centesimos, classeDe, cnpjCerto, desdeQuando, documentoCerto, estadoDe, nomeDa, porcento, porPessoa, trava } from './regra';
 import type { Falta, PorFazer } from './tipos';
 
 const f = (o_que: Falta['o_que']): Falta => ({ o_que, texto: '', acao: '' });
@@ -32,5 +32,19 @@ describe('notas', () => {
     expect(estadoDe({ situacao: 'cancelada', numero_nfse: null }).t).toBe('Descartada');
     expect(estadoDe({ situacao: 'cancelada', numero_nfse: '9' }).t).toBe('Cancelada');
     expect(nomeDa({ situacao: 'na_fila', numero_nfse: null, numero: 3, serie: 1 })).toBe('Nota 3, série 1');
+  });
+  it('sabe de que dia em diante a nota leva IBS e CBS', () => {
+    const d = { regular: '2026-10-01', simples: '2027-03-01' };
+    expect(desdeQuando({ simples: 'nao', ibscbs_regular: false }, d)).toBe('2026-10-01');
+    expect(desdeQuando({ simples: 'me_epp', ibscbs_regular: true }, d)).toBe('2026-10-01');
+    expect(desdeQuando({ simples: 'me_epp', ibscbs_regular: false }, d)).toBe('2027-03-01');
+    expect(desdeQuando({ simples: 'mei', ibscbs_regular: false }, d)).toBe('2027-03-01');
+  });
+  it('só reconhece a classificação que é daquele serviço', () => {
+    const c = { nbs: '123012200', classe: '200029', nome: 'Consulta', efeito: '', porque: '' };
+    const r = { servicos: [{ codigo: '040101', nome: 'Medicina', classes: [c], onde: [] }] };
+    expect(classeDe(r, '040101', c.nbs, c.classe)).toBe(c);
+    expect(classeDe(r, '050101', c.nbs, c.classe)).toBeUndefined();
+    expect(classeDe(null, '040101', c.nbs, c.classe)).toBeUndefined();
   });
 });

@@ -17,7 +17,7 @@ use nucleo::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::types::Json as Jsonb;
-use time::{OffsetDateTime, serde::rfc3339};
+use time::{Date, OffsetDateTime, serde::rfc3339};
 use uuid::Uuid;
 
 use crate::{
@@ -25,7 +25,7 @@ use crate::{
     avisos::{self, Alergia, Aviso, Ciente, Item, Uso, alergias_de, usos_de},
     catalogo::{self, Catalogo},
     cuidado, leitura,
-    papel::{self, FolhaDaReceita, Partes},
+    papel::{self, FolhaDaReceita, Partes, Quando},
     resumo::{self, Dono},
     texto::aceita,
 };
@@ -44,6 +44,8 @@ macro_rules! colunas {
             usos_de!("r.paciente_id"),
             " end as usos, (select coalesce(jsonb_object_agg(j.chave, j.valor), '{}') from ajustes j \
                  where j.chave like 'receita%') as ajustes, \
+             (coalesce(r.assinada_em, now()) at time zone $1)::date as dia, \
+             exists (select from animais n where n.paciente_id = r.paciente_id) as animal, \
              (select coalesce(jsonb_agg(jsonb_build_object('id', k.id, 'tipo', k.tipo, 'titulo', k.titulo, 'ordem', k.ordem, \
                  'digital', k.certificado_id is not null, 'codigo', k.codigo, 'emitido_em', k.emitido_em, \
                  'cancelado_em', k.cancelado_em) order by k.ordem), '[]') \
@@ -80,6 +82,9 @@ struct Linha {
     /// Vias e validade, no que a clínica mudou.
     ajustes: Value,
     papeis: Jsonb<Vec<Papel>>,
+    /// O da assinatura, ou hoje.
+    dia: Date,
+    animal: bool,
     /// Só na gravação do rascunho: a versão nova, quando gravou.
     #[sqlx(default)]
     nova: Option<i32>,
@@ -143,7 +148,14 @@ impl Receita {
             _ => l.avisos_vistos.0,
         };
         Self {
-            folhas: papel::na_tela(&l.itens, l.cuidado, &l.ajustes, &l.papeis, l.situacao == "rascunho"),
+            folhas: papel::na_tela(
+                &l.itens,
+                l.cuidado,
+                &l.ajustes,
+                &l.papeis,
+                l.situacao == "rascunho",
+                Quando { dia: l.dia, animal: l.animal },
+            ),
             aviso_certificado: None,
             id: l.id,
             paciente: l.paciente,
@@ -160,6 +172,13 @@ impl Receita {
             cancelada_motivo: l.cancelada_motivo,
             versao: l.versao,
         }
+    }
+}
+
+impl Receita {
+    /// Alguma folha só vale no papel, com a assinatura à mão, mesmo com certificado. Talonário não conta: já era assim.
+    pub(crate) fn sai_em_papel(&self) -> bool {
+        self.folhas.iter().any(|f| f.papel.is_some() && f.farmacia.as_ref().is_some_and(|x| !x.eletronica))
     }
 }
 
@@ -558,8 +577,10 @@ pub async fn assina_com(
     confere(&l, &regra, profissional, versao, cientes)?;
     let partes = Partes::busca(&mut tx, app, s, l.paciente_id, profissional).await?;
     tx.commit().await?;
-    let prontos =
-        papeis::prepara(&partes.casa, caneta, partes.da_receita(id, &l.itens, l.cuidado, caneta)).await?;
+    let (com_certificado, a_mao) = partes.da_receita(id, &l.itens, l.cuidado, caneta);
+    let digital = !com_certificado.is_empty();
+    let mut prontos = papeis::prepara(&partes.casa, caneta, com_certificado).await?;
+    prontos.extend(papeis::prepara(&partes.casa, &Caneta::de_tinta(), a_mao).await?);
     // A hora que está no papel é a que fica na receita e no resumo.
     let quando = partes.casa.agora;
 
@@ -595,7 +616,7 @@ pub async fn assina_com(
     .bind(r.as_slice())
     .bind(novo_id())
     .bind(i32::try_from(vistos.len()).unwrap_or(i32::MAX))
-    .bind(caneta.digital())
+    .bind(digital)
     .execute(&mut *tx)
     .await?;
     papeis::grava(&mut tx, s, &prontos).await?;

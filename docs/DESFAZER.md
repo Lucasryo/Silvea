@@ -198,7 +198,7 @@ Nenhum lançamento some. Se o mês de quem atendeu já fechou, o passo não volt
 | Tirar da fila | `nota.recolheu` | Leve | Não volta | | Mande emitir de novo |
 | Descartar nota que não saiu | `nota.descartou` | Leve | O rascunho volta, com o pagamento | | O pagamento já tem outra nota. Foi descartada na fila: faça outra |
 | Cancelar nota emitida | `nota.cancelou` | Forte | Não volta | A nota, cancelada no governo | Faça outra para o mesmo pagamento |
-| Configurar a nota | `nota.configurou` | Leve | As respostas de antes | As notas que já saíram | |
+| Configurar a nota, com a classificação de IBS e CBS | `nota.configurou` | Leve | As respostas de antes, com quem tinha confirmado | As notas que já saíram | |
 | Preço de procedimento | `procedimento.criou`, `procedimento.mudou` | Leve | O preço de antes | O que já foi cobrado | |
 | Reajustar vários preços | `clinica.reajustou_precos` | Leve | Todos os preços de antes, de uma vez | O que já foi cobrado e os orçamentos já montados | Um dos preços mudou depois: volte esse antes |
 | Convênio | `convenio.criou`, `convenio.mudou` | Leve | Como era antes | O que já foi cobrado | |

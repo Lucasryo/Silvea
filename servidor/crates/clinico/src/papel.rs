@@ -17,12 +17,15 @@ use papel::{Assinatura, ItemReceita, Peca, Secao, TipoReceita};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::types::Json as Jsonb;
+use time::Date;
 use uuid::Uuid;
 
 use crate::{
     avisos::Item,
     catalogo::Folha,
-    cuidado, leitura,
+    cuidado,
+    farmacia::{self, Farmacia},
+    leitura,
     texto::{em_partes, palavras},
 };
 
@@ -32,6 +35,8 @@ const CONTROLADOS_POR_FOLHA: usize = 3;
 /// Validade e vias quando a clínica não mudou. Quem lista os ajustes é `operacao::ajustes`, com os mesmos números.
 const DIAS_ANTIBIOTICO: i64 = 10;
 const DIAS_CONTROLE: i64 = 30;
+/// Este e as duas vias não mudam por clínica: a fonte está em `farmacia`.
+const DIAS_RETIDA: i64 = 90;
 const VIAS: i64 = 2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -39,6 +44,8 @@ const VIAS: i64 = 2;
 pub enum TipoFolha {
     Simples,
     Antimicrobiano,
+    /// Fica na farmácia sem ser antibiótico nem controlado: os de GLP-1.
+    Retida,
     ControleEspecial,
     /// Sem remédio nenhum: o que a psicologia prescreve.
     Cuidado,
@@ -50,6 +57,7 @@ impl TipoFolha {
     fn de(i: &Item) -> Self {
         match i.folha {
             _ if i.pede_notificacao() => Self::Notificacao,
+            Folha::Simples if farmacia::retido(&i.nome) => Self::Retida,
             Folha::Simples => Self::Simples,
             Folha::Antibiotico => Self::Antimicrobiano,
             Folha::Controlado => Self::ControleEspecial,
@@ -66,6 +74,8 @@ pub struct FolhaDaReceita {
     /// Vias e validade que sairiam agora, à mão. Só no rascunho: depois vale o que está escrito no papel.
     pub vias: Vec<String>,
     pub validade: Option<String>,
+    /// O que a farmácia aceita. No rascunho, assinando hoje; depois, no dia em que foi assinada.
+    pub farmacia: Option<Farmacia>,
     /// O papel que saiu. Vazio no rascunho e no que é de talonário.
     pub papel: Option<Papel>,
 }
@@ -81,9 +91,13 @@ pub fn separa(itens: &[Item], cuidado: bool) -> Vec<(TipoFolha, Vec<usize>)> {
         };
     }
     let mut sai = vec![];
-    for t in
-        [TipoFolha::Simples, TipoFolha::Antimicrobiano, TipoFolha::ControleEspecial, TipoFolha::Notificacao]
-    {
+    for t in [
+        TipoFolha::Simples,
+        TipoFolha::Antimicrobiano,
+        TipoFolha::Retida,
+        TipoFolha::ControleEspecial,
+        TipoFolha::Notificacao,
+    ] {
         let deles: Vec<usize> =
             itens.iter().enumerate().filter(|(_, i)| TipoFolha::de(i) == t).map(|(n, _)| n).collect();
         let cabem = if t == TipoFolha::ControleEspecial { CONTROLADOS_POR_FOLHA } else { itens.len().max(1) };
@@ -100,6 +114,7 @@ fn validade(t: TipoFolha, ajustes: &Value) -> Option<String> {
     let dias = match t {
         TipoFolha::Simples => numero(ajustes, "receita_dias_simples", 0),
         TipoFolha::Antimicrobiano => numero(ajustes, "receita_dias_antibiotico", DIAS_ANTIBIOTICO),
+        TipoFolha::Retida => DIAS_RETIDA,
         TipoFolha::ControleEspecial => numero(ajustes, "receita_dias_controle", DIAS_CONTROLE),
         TipoFolha::Notificacao | TipoFolha::Cuidado => 0,
     };
@@ -108,13 +123,24 @@ fn validade(t: TipoFolha, ajustes: &Value) -> Option<String> {
 }
 
 /// Assinada com certificado é um arquivo só: as vias são coisa do papel de verdade (RDC 1.000/2025, artigo 10).
-fn vias(t: TipoFolha, ajustes: &Value, digital: bool) -> Vec<String> {
+/// `obrigada`: a farmácia só aceita no papel, e aí são sempre duas, mesmo que a clínica tenha escolhido uma.
+fn vias(t: TipoFolha, ajustes: &Value, digital: bool, obrigada: bool) -> Vec<String> {
     let (chave, nomes) = match t {
-        TipoFolha::Antimicrobiano => ("receita_vias_antibiotico", ["1ª via, paciente", "2ª via, farmácia"]),
+        TipoFolha::Antimicrobiano | TipoFolha::Retida => {
+            ("receita_vias_antibiotico", ["1ª via, paciente", "2ª via, farmácia"])
+        }
         TipoFolha::ControleEspecial => ("receita_vias_controle", ["1ª via, farmácia", "2ª via, paciente"]),
         _ => return vec![],
     };
-    if digital || numero(ajustes, chave, VIAS) < 2 { vec![] } else { nomes.map(Into::into).to_vec() }
+    let uma_so = !obrigada && t != TipoFolha::Retida && numero(ajustes, chave, VIAS) < 2;
+    if digital || uma_so { vec![] } else { nomes.map(Into::into).to_vec() }
+}
+
+/// Em que dia a receita foi assinada, ou hoje, e se é de animal.
+#[derive(Clone, Copy)]
+pub struct Quando {
+    pub dia: Date,
+    pub animal: bool,
 }
 
 /// As folhas para a tela. `papeis` são os que já saíram.
@@ -125,6 +151,7 @@ pub fn na_tela(
     ajustes: &Value,
     papeis: &[Papel],
     rascunho: bool,
+    q: Quando,
 ) -> Vec<FolhaDaReceita> {
     separa(itens, cuidado)
         .into_iter()
@@ -132,8 +159,13 @@ pub fn na_tela(
         .map(|(n, (tipo, itens))| FolhaDaReceita {
             tipo,
             itens,
-            vias: if rascunho { vias(tipo, ajustes, false) } else { vec![] },
+            vias: if rascunho {
+                vias(tipo, ajustes, false, farmacia::so_no_papel(tipo, q.dia))
+            } else {
+                vec![]
+            },
             validade: if rascunho { validade(tipo, ajustes) } else { None },
+            farmacia: farmacia::diz(tipo, q.dia, q.animal),
             papel: papeis.iter().find(|p| usize::try_from(p.ordem) == Ok(n)).cloned(),
         })
         .collect()
@@ -289,18 +321,22 @@ impl Partes {
         saude::marcas(d, &self.medico.conselho, &self.medico.numero, &self.medico.uf, "")
     }
 
-    /// Uma peça por folha. `None` na que é de talonário.
+    /// Uma peça por folha. `None` na que é de talonário. A que a farmácia só aceita no papel sai com a linha para a
+    /// caneta, mesmo havendo certificado.
     fn receita(&self, itens: &[Item], cuidado: bool, tinta: &Assinatura) -> Vec<Option<Peca>> {
-        let digital = matches!(tinta, Assinatura::Digital { .. });
         let ajustes = self.casa.ajustes();
         let uma = |(t, n): (TipoFolha, Vec<usize>)| {
             let (tipo, civil) = match t {
                 TipoFolha::Simples => (TipoReceita::Simples, false),
                 TipoFolha::Antimicrobiano => (TipoReceita::Antimicrobiano, true),
+                TipoFolha::Retida => (TipoReceita::Simples, true),
                 TipoFolha::ControleEspecial => (TipoReceita::ControleEspecial, true),
                 TipoFolha::Cuidado => (TipoReceita::Cuidado, false),
                 TipoFolha::Notificacao => return None,
             };
+            let obrigada = farmacia::so_no_papel(t, self.casa.hoje());
+            let assinatura = if obrigada { Assinatura::AMao } else { tinta.clone() };
+            let digital = matches!(assinatura, Assinatura::Digital { .. });
             let item = |n: &usize| match tipo {
                 TipoReceita::Cuidado => cuidado::no_papel(&itens[*n]),
                 _ => item_no_papel(&itens[*n], tipo == TipoReceita::ControleEspecial),
@@ -312,16 +348,22 @@ impl Partes {
                 itens: n.iter().map(item).collect(),
                 orientacao: None,
                 validade: validade(t, ajustes),
-                vias: vias(t, ajustes, digital),
-                assinatura: tinta.clone(),
+                vias: vias(t, ajustes, digital, obrigada),
+                assinatura,
             }))
         };
         separa(itens, cuidado).into_iter().map(uma).collect()
     }
 
-    /// Os papéis da receita, prontos para desenhar.
+    /// Os papéis da receita, prontos para desenhar: os que o certificado assina e os que ficam para a caneta.
     #[must_use]
-    pub fn da_receita(&self, id: Uuid, itens: &[Item], cuidado: bool, caneta: &Caneta) -> Vec<Rascunho> {
+    pub fn da_receita(
+        &self,
+        id: Uuid,
+        itens: &[Item],
+        cuidado: bool,
+        caneta: &Caneta,
+    ) -> (Vec<Rascunho>, Vec<Rascunho>) {
         let um = |(n, p): (usize, Option<Peca>)| {
             let peca = p?;
             let (tipo, titulo) = match &peca {
@@ -348,7 +390,9 @@ impl Partes {
             })
         };
         let folhas = self.receita(itens, cuidado, &caneta.assinatura(self.casa.agora));
-        folhas.into_iter().enumerate().filter_map(um).collect()
+        folhas.into_iter().enumerate().filter_map(um).partition(
+            |r| matches!(&r.peca, Peca::Receita(r) if matches!(r.assinatura, Assinatura::Digital { .. })),
+        )
     }
 }
 
@@ -666,9 +710,17 @@ mod testes {
     #[test]
     fn vias_e_validade_vem_do_ajuste() {
         let nada = json!({});
-        assert_eq!(vias(TipoFolha::ControleEspecial, &nada, false)[0], "1ª via, farmácia");
-        assert!(vias(TipoFolha::ControleEspecial, &nada, true).is_empty(), "digital é um arquivo só");
-        assert!(vias(TipoFolha::Antimicrobiano, &json!({ "receita_vias_antibiotico": 1 }), false).is_empty());
+        assert_eq!(vias(TipoFolha::ControleEspecial, &nada, false, false)[0], "1ª via, farmácia");
+        assert!(vias(TipoFolha::ControleEspecial, &nada, true, false).is_empty(), "digital é um arquivo só");
+        let uma = json!({ "receita_vias_antibiotico": 1 });
+        assert!(vias(TipoFolha::Antimicrobiano, &uma, false, false).is_empty());
+        assert_eq!(
+            vias(TipoFolha::Antimicrobiano, &uma, false, true).len(),
+            2,
+            "só no papel, são sempre duas"
+        );
+        assert_eq!(vias(TipoFolha::Retida, &uma, false, false), ["1ª via, paciente", "2ª via, farmácia"]);
+        assert_eq!(validade(TipoFolha::Retida, &nada).unwrap(), "Vale por 90 dias, a contar de hoje");
         assert_eq!(validade(TipoFolha::Simples, &nada), None);
         assert_eq!(validade(TipoFolha::Antimicrobiano, &nada).unwrap(), "Vale por 10 dias, a contar de hoje");
     }

@@ -8,13 +8,14 @@ use nucleo::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::FromRow;
+use time::Date;
 
 use crate::{
-    Porta, dps,
-    tipos::{de_quem, registra, texto},
+    Porta, dps, reforma,
+    tipos::{Dia, Hora, de_quem, registra, texto},
 };
 
-/// Item 4 da lista nacional, do Anexo B publicado em 22/01/2026.
+/// Itens 4, 5 e 6 da lista nacional, do Anexo B publicado em 22/01/2026. Cada clínica vê só os da profissão dela.
 const SERVICOS: &[(&str, &str)] = &[
     ("040101", "Medicina"),
     ("040102", "Biomedicina"),
@@ -51,6 +52,16 @@ const SERVICOS: &[(&str, &str)] = &[
     ("042101", "Atendimento móvel"),
     ("042201", "Planos de saúde e convênios"),
     ("042301", "Outros planos de saúde"),
+    ("050101", "Medicina veterinária"),
+    ("050201", "Hospitais veterinários"),
+    ("050202", "Clínicas veterinárias"),
+    ("050301", "Laboratórios veterinários"),
+    ("050701", "Atendimento veterinário móvel"),
+    ("050801", "Banho, tosa, guarda e adestramento"),
+    ("060101", "Cabelo, barba, mãos e pés"),
+    ("060201", "Estética, pele e depilação"),
+    ("060301", "Massagem, banho e sauna"),
+    ("060501", "Emagrecimento e spa"),
 ];
 
 #[derive(Serialize, Deserialize, FromRow)]
@@ -77,7 +88,35 @@ pub struct Config {
     leva_inscricao: bool,
     #[serde(default)]
     pub descricao: Option<String>,
+    /// Quem é do Simples e escolheu pagar IBS e CBS por fora.
+    #[serde(default)]
+    ibscbs_regular: bool,
+    /// A cidade manda a empresa que paga reter o ISS.
+    #[serde(default)]
+    pub iss_retido_empresa: bool,
+    /// A classificação confirmada. Mandar as duas é confirmar; não mandar é deixar para depois.
+    #[serde(default)]
+    nbs: Option<String>,
+    #[serde(default)]
+    classe: Option<String>,
+    #[serde(default, skip_deserializing)]
+    classe_por: Option<String>,
+    #[serde(default, skip_deserializing)]
+    classe_em: Option<Hora>,
     versao: i32,
+}
+
+impl Config {
+    /// MEI e regime especial não têm ISS retido.
+    pub fn retem(&self) -> bool {
+        self.simples != "mei" && self.regime_especial == 0
+    }
+    fn escolhida(&self) -> Option<(&str, &str)> {
+        self.nbs.as_deref().zip(self.classe.as_deref())
+    }
+    fn desde(&self) -> Date {
+        reforma::desde(&self.simples, self.ibscbs_regular)
+    }
 }
 
 /// Da ficha da clínica.
@@ -87,6 +126,8 @@ struct Ficha {
     ibge: Option<String>,
     inscricao: Option<String>,
     certificado: bool,
+    areas: Vec<String>,
+    hoje: Dia,
 }
 
 pub struct Tudo {
@@ -97,14 +138,17 @@ pub struct Tudo {
 pub async fn busca(tx: &mut Tx) -> Resposta<Tudo> {
     let config = sqlx::query_as(
         "select ambiente, serie, simples, simples_apuracao, regime_especial, servico, servico_municipal, aliquota, \
-             tributos_federais, tributos_estaduais, tributos_municipais, leva_inscricao, descricao, versao from nota_config",
+             tributos_federais, tributos_estaduais, tributos_municipais, leva_inscricao, descricao, ibscbs_regular, \
+             iss_retido_empresa, nbs, classe, (select u.nome from usuarios u where u.id = classe_por) as classe_por, classe_em, \
+             versao from nota_config",
     )
     .fetch_optional(&mut **tx)
     .await?;
     let ficha = sqlx::query_as(
         "select c.cnpj, f.ibge, f.inscricao_municipal as inscricao, \
              exists (select 1 from certificados k where k.finalidade = 'nota' and k.retirado_em is null \
-                     and k.vale_ate > now()) as certificado \
+                     and k.vale_ate > now()) as certificado, \
+             coalesce((select a.areas from clinica_areas a), '{}') as areas, (now() at time zone c.fuso)::date as hoje \
          from clinicas c left join clinica_ficha f on f.clinica_id = c.id where c.id = clinica_atual()",
     )
     .fetch_one(&mut **tx)
@@ -125,6 +169,14 @@ impl Tudo {
         [
             f(self.config.is_none(), "respostas", "Responda as perguntas do contador.", "configurar_nota"),
             f(self.cnpj().is_none(), "cnpj", "Falta o CNPJ na ficha da clínica.", "ficha_da_clinica"),
+            f(
+                self.config
+                    .as_ref()
+                    .is_some_and(|c| c.escolhida().is_none() && c.desde() <= self.ficha.hoje.0),
+                "classificacao",
+                "Falta confirmar a classificação do IBS e da CBS. Sem ela o governo recusa a nota.",
+                "configurar_nota",
+            ),
             f(
                 self.ficha.ibge.is_none(),
                 "municipio",
@@ -173,13 +225,39 @@ impl Tudo {
             tributos: [c.tributos_federais, c.tributos_estaduais, c.tributos_municipais],
         })
     }
+
+    /// O IBS e a CBS da nota com este dia de serviço, ou por que ela ainda não pode sair.
+    pub fn declara(&self, competencia: Date, onde: &str) -> Resposta<Option<reforma::Declara>> {
+        let Some(c) = &self.config else { return Ok(None) };
+        reforma::declara((&c.simples, c.ibscbs_regular), &c.servico, c.escolhida(), competencia, onde)
+    }
+
+    /// Os serviços da profissão da clínica, cada um com as classificações e os lugares que aceita. O que já está
+    /// escolhido nunca some.
+    fn servicos(&self) -> Vec<Value> {
+        let mut itens: Vec<&str> =
+            self.ficha.areas.iter().flat_map(|a| reforma::itens_da(a)).copied().collect();
+        if itens.is_empty() {
+            itens.push("04");
+        }
+        let atual = self.config.as_ref().map(|c| &*c.servico);
+        SERVICOS
+            .iter()
+            .filter(|(c, _)| atual == Some(c) || itens.iter().any(|i| c.starts_with(i)))
+            .map(|(c, n)| {
+                json!({ "codigo": c, "nome": n, "classes": reforma::classes(c), "onde": reforma::onde(c).collect::<Vec<_>>() })
+            })
+            .collect()
+    }
 }
 
 fn mostra(t: &Tudo, porta: &Porta) -> Value {
     json!({
         "config": t.config,
         "falta": t.falta(porta.ligado()),
-        "servicos": SERVICOS.iter().map(|(c, n)| json!({ "codigo": c, "nome": n })).collect::<Vec<_>>(),
+        "servicos": t.servicos(),
+        "proposto": t.ficha.areas.iter().find_map(|a| reforma::servico_da(a)),
+        "ibscbs": { "regular": Dia(reforma::DESDE_REGULAR), "simples": Dia(reforma::DESDE_SIMPLES) },
     })
 }
 
@@ -226,6 +304,20 @@ fn confere(c: &mut Config) -> Resposta<()> {
     if c.aliquota.is_some_and(|a| !(0..=500).contains(&a) || c.simples == "mei" || c.regime_especial != 0) {
         return ruim("A alíquota vai até 5%, e não vale para MEI nem para regime especial.");
     }
+    if c.ibscbs_regular && c.simples != "me_epp" {
+        return ruim("Só quem é do Simples, e não é MEI, escolhe pagar IBS e CBS por fora.");
+    }
+    if c.iss_retido_empresa && !c.retem() {
+        return ruim("MEI e regime especial não têm ISS retido.");
+    }
+    if c.iss_retido_empresa && c.simples_apuracao == Some(1) && c.aliquota.is_none_or(|a| a < 180) {
+        return ruim("Para a empresa reter o ISS, diga a alíquota, de 1,8% a 5%.");
+    }
+    match (&c.nbs, &c.classe) {
+        (None, None) => {}
+        (Some(n), Some(k)) if reforma::acha(&c.servico, n, k).is_some() => {}
+        _ => return ruim("Esta classificação não é do serviço escolhido. Escolha uma da lista."),
+    }
     let t = [c.tributos_federais, c.tributos_estaduais, c.tributos_municipais];
     if t.iter().any(|t| !(0..10_000).contains(t)) {
         return ruim("Confira a carga aproximada de impostos.");
@@ -245,15 +337,22 @@ pub async fn grava(
     let mut tx = app.tx(&s).await?;
     let versao: i32 = sqlx::query_scalar(
         "insert into nota_config as n (clinica_id, ambiente, serie, simples, simples_apuracao, regime_especial, servico, \
-             servico_municipal, aliquota, tributos_federais, tributos_estaduais, tributos_municipais, leva_inscricao, descricao) \
-         select $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14 where $15 = 0 or exists (select 1 from nota_config) \
+             servico_municipal, aliquota, tributos_federais, tributos_estaduais, tributos_municipais, leva_inscricao, descricao, \
+             ibscbs_regular, iss_retido_empresa, nbs, classe, classe_por, classe_em) \
+         select $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $16, $17, $18, $19, \
+             case when $18 is not null then $20::uuid end, case when $18 is not null then now() end where $15 = 0 or exists (select 1 from nota_config) \
          on conflict (clinica_id) do update set ambiente = excluded.ambiente, serie = excluded.serie, \
              simples = excluded.simples, simples_apuracao = excluded.simples_apuracao, \
              regime_especial = excluded.regime_especial, servico = excluded.servico, \
              servico_municipal = excluded.servico_municipal, aliquota = excluded.aliquota, \
              tributos_federais = excluded.tributos_federais, tributos_estaduais = excluded.tributos_estaduais, \
              tributos_municipais = excluded.tributos_municipais, leva_inscricao = excluded.leva_inscricao, \
-             descricao = excluded.descricao, versao = n.versao + 1 where n.versao = $15 returning versao",
+             descricao = excluded.descricao, ibscbs_regular = excluded.ibscbs_regular, \
+             iss_retido_empresa = excluded.iss_retido_empresa, nbs = excluded.nbs, classe = excluded.classe, \
+             classe_por = case when (n.servico, n.nbs, n.classe) = (excluded.servico, excluded.nbs, excluded.classe) \
+                               then n.classe_por else excluded.classe_por end, \
+             classe_em = case when (n.servico, n.nbs, n.classe) = (excluded.servico, excluded.nbs, excluded.classe) \
+                              then n.classe_em else excluded.classe_em end, versao = n.versao + 1 where n.versao = $15 returning versao",
     )
     .bind(s.clinica.id)
     .bind(c.ambiente)
@@ -270,10 +369,15 @@ pub async fn grava(
     .bind(c.leva_inscricao)
     .bind(&c.descricao)
     .bind(c.versao)
+    .bind(c.ibscbs_regular)
+    .bind(c.iss_retido_empresa)
+    .bind(&c.nbs)
+    .bind(&c.classe)
+    .bind(s.usuario)
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(Erro::VersaoAntiga)?;
-    let detalhe = json!({ "ambiente": c.ambiente, "serie": c.serie });
+    let detalhe = json!({ "ambiente": c.ambiente, "serie": c.serie, "nbs": c.nbs, "classe": c.classe });
     registra(&mut tx, de_quem(&s), "configurou", ("nota", s.clinica.id, versao), detalhe).await?;
     let t = busca(&mut tx).await?;
     tx.commit().await?;

@@ -56,7 +56,7 @@ Todo documento sai do servidor em PDF, igual na tela, no e-mail, na impressora e
 | Dinheiro | recibo, segunda via, recibo anual para o imposto de renda, orçamento, demonstrativo de repasse, comprovante de estorno |
 | Gestão | RDO, relatórios, histórico |
 
-**Controlados.** O sistema classifica a receita, monta a de controle especial em duas vias e confere quantidade e validade com o que a clínica configurou. Notificação A e B em papel é talonário: o sistema registra o número. A versão eletrônica só vale emitida por sistema ligado ao SNCR da Anvisa (RDC 1.000/2025), então fica desligada até haver essa ligação, e a tela diz isso.
+**Controlados.** O sistema classifica a receita, monta a de controle especial em duas vias e confere quantidade e validade com o que a clínica configurou. Notificação A e B em papel é talonário: o sistema registra o número. A versão eletrônica só vale emitida por sistema ligado ao SNCR da Anvisa (RDC 1.000/2025), então fica desligada até haver essa ligação, e a tela diz isso. Antes de assinar, a tela diz o que a farmácia aceita pelo celular e até que dia. De 04/03/2027 em diante, antibiótico, GLP-1 e controle especial saem em papel, em duas vias para assinar à mão, até a Silvea receber o número da Anvisa.
 
 **Identificação** (Resolução CFM 2.381/2024): nome, CRM com UF, RQE quando houver, nome e CPF do paciente, data, contato e endereço do profissional. O que faltar é pedido antes de emitir, uma vez, e fica no cadastro.
 
@@ -75,7 +75,7 @@ Todo documento sai do servidor em PDF, igual na tela, no e-mail, na impressora e
 - **Recibo:** numerado por clínica, sem buraco escondido (cancelado aparece). Pagador pode ser outra pessoa, com CPF. Recibo anual por paciente.
 - **Profissional pessoa física:** a Receita Federal exige o Receita Saúde no aplicativo dela. O sistema lista o que falta lançar lá, não finge que lançou.
 - **Extrato:** o financeiro pronto no primeiro dia. A clínica solta os extratos dos últimos meses, de quantas contas tiver, e o relatório da maquininha. Em segundos aparece o mês contado como história: quanto sobrou, para onde foi, quem mais pagou, o que volta todo mês, o saldo de cada conta e quanto deve sobrar até o fim do mês. Mês repetido em dois arquivos não conta duas vezes, e dinheiro que só andou entre contas da clínica não é gasto nem receita. O que a Silvea não entende vira uma pergunta por vez, com o porquê, e um gesto só: sim, não ou o número da resposta. A resposta vale para as iguais e para as próximas. Nada entra no caixa antes de a pessoa levar, e o conjunto inteiro volta num passo. Pix de quem tem conta aberta só sugere a conta. Na maquininha, a tela mostra quanto ela ficou, a venda que passou da taxa combinada e o depósito que não caiu. Hoje as linhas chegam por arquivo, por uma porta só; quando houver ligação automática, ela entra por ali. O que devolve: a tarde de quem lançava tudo à mão, e a taxa cobrada a mais. Arquivos fictícios para mostrar: `python ferramentas/extrato_exemplo.py pasta`.
-- **Nota de serviço:** padrão nacional (DPS). Fila com situação clara, tentativa repetida sem nota em dobro, cancelar e substituir. Cada clínica liga com o próprio certificado e confere em teste antes de valer.
+- **Nota de serviço:** padrão nacional (DPS). Fila com situação clara, tentativa repetida sem nota em dobro, cancelar e substituir. Cada clínica liga com o próprio certificado e confere em teste antes de valer. O IBS e a CBS entram sozinhos no dia certo de cada regime, com a classificação que a Silvea propõe pela profissão, com o porquê, e a gerência confirma com o contador. A nota diz onde foi o atendimento e se a empresa que paga retém o ISS, e os valores vão na pasta do contador.
 
 ## RDO e relatórios
 
@@ -208,8 +208,11 @@ A Silvea se instala pelo navegador, sem loja, no Android, no iPhone, no iPad e n
 - **Papel no iPhone instalado:** lá a página não imprime, e um PDF aberto na janela prende a pessoa. O papel vai para a folha do aparelho, que abre, imprime e guarda (`nucleo/envio.ts`).
 - **Aplicativo do Android, para quem atende:** o dia nativo com Atender, abrir com a digital, papel, câmera e ditado do aparelho; o resto são as telas de sempre por dentro. Ainda não está na loja. Ver `docs/ANDROID.md`.
 
+## O que muda por lei, avisado antes
+O Hoje da gerência traz uma linha com o que muda e em que dia, só para a clínica que ainda tem algo a fazer: confirmar a classificação de IBS e CBS da nota, saber que a receita com retenção passa a sair em papel, trocar o certificado da empresa, renovar um papel que vence em 30 dias. A linha some quando é resolvida. As datas moram num lugar só, `nucleo/src/prazos.rs`.
+
 ## Vigilância em dia
-Temperatura por turno, validades, roteiros e esterilização num lugar só. Cada anotação leva segundos e o que saiu da faixa vira ocorrência com o que foi feito. No atendimento, o pacote esterilizado fica ligado ao paciente. Quando o fiscal chega, a pasta sai pronta em PDF. Módulos `vigilancia` e `esterilizacao`.
+Temperatura por turno, validades, roteiros e esterilização num lugar só. Cada anotação leva segundos e o que saiu da faixa vira ocorrência com o que foi feito. No atendimento, o pacote esterilizado fica ligado ao paciente. Quando o fiscal chega, a pasta sai pronta em PDF. Módulos `vigilancia` e `esterilizacao`. Nutrição, psicologia, fono e terapia ocupacional têm só os papéis que vencem, no módulo `papeis_em_dia`: registro no conselho, CNES, alvará, seguro e certificado.
 
 ## Ligações da clínica
 Chaves com alcance e prazo, API aberta (`INTEGRAR.md`), avisos assinados para outro sistema com nova tentativa sozinha, agenda no Google, na Apple ou no Outlook por endereço secreto, botão de marcar no site da clínica e WhatsApp oficial quando houver conta. Cada ligação mostra se está funcionando e a última conversa. Nenhuma ligação com banco por enquanto.

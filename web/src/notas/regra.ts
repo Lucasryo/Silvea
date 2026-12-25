@@ -1,8 +1,8 @@
 import { cep, cnpj } from '../cadastro/campos';
 import { cpf } from '../pacientes/diz';
-import type { Id } from '../nucleo/tipos';
+import type { Dia, Id } from '../nucleo/tipos';
 import { cpfCerto } from '../recibos/regra';
-import type { Falta, Nota, PorFazer, Situacao, Tomador } from './tipos';
+import type { Classe, Config, Falta, Nota, Onde, PorFazer, Respostas, Situacao, Tomador } from './tipos';
 
 export const SITUACAO: Record<Situacao, { t: string; tom: '' | 'feito' | 'atencao' | 'critico' }> = {
   rascunho: { t: 'Para conferir', tom: '' },
@@ -80,3 +80,9 @@ export const TROCA = [
   { v: '03', t: 'Faltou a imunidade ou isenção' },
   { v: '04', t: 'Não era imune ou isenta' },
 ];
+
+export const ONDE: Record<Onde, string> = { clinica: 'Na clínica', fora: 'Fora da clínica', distancia: 'À distância' };
+/** Desde que dia de serviço a nota desta clínica leva IBS e CBS. */
+export const desdeQuando = (c: Pick<Config, 'simples' | 'ibscbs_regular'>, d: Respostas['ibscbs']): Dia => (c.simples === 'nao' || (c.simples === 'me_epp' && c.ibscbs_regular) ? d.regular : d.simples);
+export const classeDe = (r: Pick<Respostas, 'servicos'> | null, servico: string | undefined, nbs: string | null | undefined, classe: string | null | undefined): Classe | undefined =>
+  r?.servicos.find((s) => s.codigo === servico)?.classes.find((c) => c.nbs === nbs && c.classe === classe);

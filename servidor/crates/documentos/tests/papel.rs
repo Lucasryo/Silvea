@@ -50,7 +50,34 @@ async fn mesa(dono: PgPool) -> Mesa {
     Mesa { b, rotas: guardada.unwrap() }
 }
 
+/// A mesa com um relógio que o teste acerta: `now()` sem esquema acha primeiro o de lá, em toda conexão que nasce depois.
+async fn mesa_com_relogio(dono: PgPool) -> Mesa {
+    sqlx::raw_sql(
+        "create schema relogio; create table relogio.desvio (quanto interval not null); \
+         insert into relogio.desvio values ('0'); \
+         create function relogio.now() returns timestamptz language sql stable \
+             as $$ select pg_catalog.now() + (select quanto from relogio.desvio) $$; \
+         grant usage on schema relogio to public; grant select on relogio.desvio to public; \
+         do $$ begin \
+             execute format('alter database %I set search_path = relogio, public, pg_catalog', current_database()); \
+         end $$",
+    )
+    .execute(&dono)
+    .await
+    .unwrap();
+    mesa(dono).await
+}
+
 impl Mesa {
+    /// Para o banco, passa a ser meio-dia deste dia.
+    async fn no_dia(&self, dia: &str) {
+        sqlx::query("update relogio.desvio set quanto = ($1 || ' 12:00-03')::timestamptz - pg_catalog.now()")
+            .bind(dia)
+            .execute(&self.b.dono)
+            .await
+            .unwrap();
+    }
+
     async fn pede(&self, c: Cargo, metodo: &str, rota: &str, corpo: Value) -> (u16, Value) {
         let corpo = (!corpo.is_null()).then_some(corpo);
         let (st, v) = self.b.pede(0, c, metodo, &format!("/api/v1{rota}"), corpo).await;
@@ -87,7 +114,11 @@ impl Mesa {
     }
 
     async fn assina(&self, r: &Value, pin: &str) -> (u16, Value) {
-        let c = json!({ "versao": r["versao"], "pin": pin, "cientes": [] });
+        self.assina_ciente(r, pin, json!([])).await
+    }
+
+    async fn assina_ciente(&self, r: &Value, pin: &str, cientes: Value) -> (u16, Value) {
+        let c = json!({ "versao": r["versao"], "pin": pin, "cientes": cientes });
         self.pede(Profissional, "POST", &format!("/receitas/{}/assinar", r["id"].as_str().unwrap()), c).await
     }
 
@@ -437,4 +468,105 @@ async fn lote_assina_o_que_da_e_diz_o_que_nao_deu(dono: PgPool) {
     let (_, d) = m.pede(Recepcao, "POST", &format!("{rota}/cancelar"), c).await;
     let (_, _, t) = m.publico("lumiar", &format!("/c/{}", d["papel"]["codigo"].as_str().unwrap())).await;
     assert!(t.contains("foi cancelado"), "{t}");
+}
+
+/// Dos dois lados de 03/03/2027: até lá o certificado assina tudo; depois, a que fica na farmácia sai para a caneta.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn depois_do_prazo_a_receita_retida_so_sai_no_papel(dono: PgPool) {
+    let m = mesa_com_relogio(dono).await;
+    m.poe_certificado().await;
+    let digitais = |r: &Value| -> Vec<Value> {
+        r["folhas"].as_array().unwrap().iter().map(|f| f["papel"]["digital"].clone()).collect()
+    };
+    let itens = || {
+        let mut caneta = med(2);
+        (caneta["medicamento_id"], caneta["nome"]) = (Value::Null, json!("Semaglutida 1 mg"));
+        json!([med(2), med(1), caneta, med(3)])
+    };
+
+    m.no_dia("2027-03-03").await;
+    let r = m.receita(itens()).await;
+    let tipos: Vec<&str> =
+        r["folhas"].as_array().unwrap().iter().map(|f| f["tipo"].as_str().unwrap()).collect();
+    assert_eq!(tipos, ["simples", "antimicrobiano", "retida", "controle_especial"], "{r}");
+    assert_eq!(r["folhas"][2]["validade"], "Vale por 90 dias, a contar de hoje");
+    for f in &r["folhas"].as_array().unwrap()[1..] {
+        assert_eq!(
+            (&f["farmacia"]["eletronica"], &f["farmacia"]["ate"]),
+            (&json!(true), &json!("2027-03-03"))
+        );
+    }
+    let (st, antes) = m.assina(&r, "2468").await;
+    assert_eq!((st, digitais(&antes)), (200, vec![json!(true); 4]), "{antes}");
+
+    m.no_dia("2027-03-04").await;
+    // A clínica escolheu uma via só. Quando a farmácia só aceita no papel, são duas do mesmo jeito.
+    sqlx::query(
+        "insert into ajustes (clinica_id, chave, valor) values ($1, 'receita_vias_antibiotico', '1')",
+    )
+    .bind(m.b.casas[0].id)
+    .execute(&m.b.dono)
+    .await
+    .unwrap();
+    // A de ontem continua valendo como saiu.
+    let rota = format!("/receitas/{}", antes["id"].as_str().unwrap());
+    let (_, velha) = m.pede(Profissional, "GET", &rota, Value::Null).await;
+    assert_eq!(
+        (digitais(&velha), &velha["folhas"][1]["farmacia"]["eletronica"]),
+        (vec![json!(true); 4], &json!(true))
+    );
+
+    let r = m.receita(itens()).await;
+    for f in &r["folhas"].as_array().unwrap()[1..] {
+        assert_eq!(
+            (&f["farmacia"]["eletronica"], f["vias"].as_array().map(Vec::len)),
+            (&json!(false), Some(2)),
+            "{f}"
+        );
+    }
+    // Os mesmos remédios da véspera: o aviso de repetido pede a ciência.
+    let cientes: Vec<Value> = r["avisos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| json!({ "id": a["id"], "justificativa": "Troca da receita" }))
+        .collect();
+    let (st, depois) = m.assina_ciente(&r, "2468", json!(cientes)).await;
+    assert_eq!(st, 200, "{depois}");
+    assert_eq!(digitais(&depois), [true, false, false, false], "a comum segue com o certificado: {depois}");
+    let (st, _, pdf) = m
+        .baixa(0, Profissional, &format!("/receitas/{}/papel?folha=1", depois["id"].as_str().unwrap()))
+        .await;
+    assert!(st == 200 && assinatura::pdf::confere(&pdf).is_none(), "sem assinatura digital, só a linha");
+
+    // No celular do paciente vai a comum, com o recado de levar o papel.
+    let nascimento = m.nascimento().await;
+    let c = json!({ "assunto": "receita", "assunto_id": depois["id"] });
+    let (_, l) = m.pede(Profissional, "POST", "/links", c).await;
+    let segredo = l["url"].as_str().unwrap().split_once('#').unwrap().1.to_owned();
+    let p = Request::post("/api/v1/p/abrir")
+        .header(header::HOST, "lumiar.localhost:8081")
+        .header("x-silvea", "1");
+    let p = p.header("x-link", &segredo).header(header::CONTENT_TYPE, "application/json");
+    let (st, _, b) =
+        m.cru(p.body(Body::from(json!({ "nascimento": nascimento }).to_string())).unwrap()).await;
+    let v: Value = serde_json::from_slice(&b).unwrap();
+    let r = &v["receita"];
+    assert_eq!(
+        (st.as_u16(), r["pdfs"].as_array().map(Vec::len), &r["no_papel"]),
+        (200, Some(1), &json!(true)),
+        "{v}"
+    );
+
+    // De uma vez só, a lista diz qual ainda pede caneta. Os sete dias de remédio já acabaram.
+    m.no_dia("2027-04-20").await;
+    let (so_comum, com_retida) = (m.receita(json!([med(2)])).await, m.receita(json!([med(3)])).await);
+    let item = |r: &Value| json!({ "tipo": "receita", "id": r["id"], "versao": r["versao"] });
+    let c = json!({ "pin": "2468", "itens": [item(&so_comum), item(&com_retida)] });
+    let (st, v) = m.pede(Profissional, "POST", "/assinar-lote", c).await;
+    assert_eq!(
+        (st, &v["itens"][0]["em_papel"], &v["itens"][1]["em_papel"]),
+        (200, &Value::Null, &json!(true)),
+        "{v}"
+    );
 }

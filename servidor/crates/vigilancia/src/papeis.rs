@@ -14,11 +14,28 @@ use uuid::Uuid;
 
 use crate::{
     roteiros::{FUNCIONAMENTO, PRAGAS, RESIDUOS},
-    tipos::{Dia, achou, exige_texto, registra, repetido, rotina, texto, traduz, troca, veio},
+    tipos::{Dia, achou, exige_texto, papeis as guarda, registra, repetido, texto, traduz, troca, veio},
 };
 
-const TIPOS: [&str; 9] =
-    ["alvara", "licenca", "contrato", "manutencao", "pragas", "agua", "residuos", "treinamento", "outro"];
+const TIPOS: [&str; 13] = [
+    "alvara",
+    "licenca",
+    "conselho",
+    "cnes",
+    "seguro",
+    "certificado",
+    "contrato",
+    "manutencao",
+    "pragas",
+    "agua",
+    "residuos",
+    "treinamento",
+    "outro",
+];
+
+/// Os de quem atende sem sala de procedimento.
+const DE_TODOS: [&str; 8] =
+    ["conselho", "cnes", "alvara", "licenca", "seguro", "certificado", "contrato", "outro"];
 
 /// `$1` é o fuso.
 macro_rules! papeis {
@@ -46,7 +63,8 @@ async fn um(tx: &mut Tx, s: &Sessao, id: Uuid) -> Resposta<Value> {
 }
 
 pub async fn lista(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> {
-    rotina(&app, &s).await?;
+    guarda(&app, &s).await?;
+    let inteira = app.modulo_ligado(&s, "vigilancia").await?;
     let mut tx = app.tx(&s).await?;
     let itens: Vec<Value> =
         sqlx::query_scalar(papeis!("order by p.ativo desc, p.vence_em, sem_acento(p.nome), p.id limit 500"))
@@ -55,6 +73,10 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value
             .await?;
     tx.commit().await?;
     // Prazo só onde a norma dá um. Os outros variam com a cidade, e quem sabe é a clínica.
+    // Quem tem só os papéis não recebe conselho de caixa d'água nem de praga.
+    if !inteira {
+        return Ok(Json(json!({ "itens": itens, "ajuda": [], "tipos": DE_TODOS })));
+    }
     let ajuda = json!([
         { "tipo": "licenca", "texto": "Fica à vista do público.", "norma": FUNCIONAMENTO, "onde": "Art. 10" },
         { "tipo": "agua", "texto": "A caixa d'água é limpa a cada seis meses, com registro.", "norma": FUNCIONAMENTO, "onde": "Art. 39", "meses": 6 },
@@ -63,7 +85,7 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value
         { "tipo": "treinamento", "texto": "Registre data, horário, carga, conteúdo e instrutor.", "norma": FUNCIONAMENTO, "onde": "Art. 32" },
         { "tipo": "contrato", "texto": "Todo serviço terceirizado tem contrato.", "norma": FUNCIONAMENTO, "onde": "Art. 11" },
     ]);
-    Ok(Json(json!({ "itens": itens, "ajuda": ajuda })))
+    Ok(Json(json!({ "itens": itens, "ajuda": ajuda, "tipos": TIPOS })))
 }
 
 fn tipo(t: String) -> Resposta<String> {
@@ -89,7 +111,7 @@ pub async fn cria(
     Quem(s): Quem,
     Corpo(c): Corpo<Novo>,
 ) -> Resposta<(StatusCode, Json<Value>)> {
-    rotina(&app, &s).await?;
+    guarda(&app, &s).await?;
     let nome = exige_texto(c.nome, 2, 120, "Nome")?;
     let (numero, onde) = (texto(c.numero, 60, "Número")?, texto(c.onde, 200, "Onde está")?);
     let tipo = tipo(c.tipo)?;
@@ -143,7 +165,7 @@ pub async fn muda(
     Caminho(id): Caminho<Uuid>,
     Corpo(c): Corpo<Mudar>,
 ) -> Resposta<Json<Value>> {
-    rotina(&app, &s).await?;
+    guarda(&app, &s).await?;
     let nome = c.nome.map(|n| exige_texto(n, 2, 120, "Nome")).transpose()?;
     let tipo = c.tipo.map(tipo).transpose()?;
     let (muda_numero, numero) = troca(c.numero, 60, "Número")?;

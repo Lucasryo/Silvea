@@ -18,7 +18,7 @@ export const PALAVRAS: Record<string, string> = {
   retorno: 'valeu pagou mensalidade espera falta campanha orcamento resultado',
   relatorios: 'rdo fechamento dia nps opiniao nota planilha excel faltas numeros',
   estoque: 'material lote validade compra pedido',
-  vigilancia: 'vigilancia sanitaria anvisa fiscal geladeira vacina temperatura termometro autoclave esterilizacao pacote lote alvara licenca dedetizacao caixa dagua residuos roteiro ocorrencia',
+  vigilancia: 'papeis conselho registro cnes seguro certificado validade vence vigilancia sanitaria anvisa fiscal geladeira vacina temperatura termometro autoclave esterilizacao pacote lote alvara licenca dedetizacao caixa dagua residuos roteiro ocorrencia',
   configuracoes: 'ajustes funcionamento horario feriado desconto papel validade',
   salas: 'sala consultorio aparelho equipamento tipo duracao preco valor preparo retorno cor internet motivo cancelar falta',
   regras: 'automatico quando avisar travar desconto falta',

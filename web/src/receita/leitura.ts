@@ -1,5 +1,5 @@
 /** Lê a frase de como tomar: quanto, quantas vezes e até quando. */
-import type { FolhaDaReceita, ItemReceita, Receita, TipoMedicamento } from '../nucleo/tipos';
+import type { Farmacia, FolhaDaReceita, ItemReceita, Receita, TipoMedicamento } from '../nucleo/tipos';
 import { diaCurto, diaDaSemana, SEMANA, somaDias } from '../nucleo/tempo';
 import { lista, remedioSolto, semAcento } from '../nucleo/texto';
 
@@ -159,7 +159,7 @@ export const folhaDe = (i: ItemReceita): TipoMedicamento => i.folha ?? i.tipo;
 /** Controlado vai em folha sozinha. Vias e validade não aparecem: ainda dependem de conferência. */
 /** Listas A e B da Portaria 344: só no talonário oficial. A receita impressa não serve na farmácia. */
 export const deTalonario = (i: Pick<ItemReceita, 'lista'>): boolean => Boolean(i.lista && !['C1', 'C5'].includes(i.lista));
-const TIPO_FOLHA: Record<FolhaDaReceita['tipo'], string> = { simples: 'Receita', antimicrobiano: 'Antibiótico', controle_especial: 'Controle especial', cuidado: 'Prescrição', notificacao: 'Talonário' };
+const TIPO_FOLHA: Record<FolhaDaReceita['tipo'], string> = { simples: 'Receita', antimicrobiano: 'Antibiótico', retida: 'Retida na farmácia', controle_especial: 'Controle especial', cuidado: 'Prescrição', notificacao: 'Talonário' };
 /** As folhas que saem em PDF, na ordem do servidor. A de talonário fica de fora: é escrita à mão. */
 export function folhasProntas(r: Pick<Receita, 'id' | 'folhas'>): { nome: string; caminho: string }[] {
   const l = (r.folhas ?? []).map((f, i) => ({ f, i })).filter(({ f }) => f.tipo !== 'notificacao');
@@ -168,6 +168,12 @@ export function folhasProntas(r: Pick<Receita, 'id' | 'folhas'>): { nome: string
     return { nome: TIPO_FOLHA[f.tipo] + (iguais.length > 1 ? ` ${iguais.findIndex((x) => x.i === i) + 1}` : ''), caminho: `/receitas/${r.id}/papel?folha=${i}` };
   });
 }
+/** Uma linha por tipo de folha: duas de controle especial dizem a mesma coisa. */
+export function naFarmacia(l: FolhaDaReceita[]): ({ nome: string } & Farmacia)[] {
+  return l.flatMap((f, i) => (f.farmacia && l.findIndex((x) => x.tipo === f.tipo) === i ? [{ nome: TIPO_FOLHA[f.tipo], ...f.farmacia }] : []));
+}
+/** As folhas que o certificado não assinou, quando ele assinou as outras ou nem podia: a pessoa imprime e assina à mão. */
+export const faltaCaneta = (l: FolhaDaReceita[]): string[] => [...new Set(l.filter((f) => f.papel && !f.papel.digital && f.farmacia?.eletronica === false).map((f) => TIPO_FOLHA[f.tipo].toLowerCase()))];
 export function folhas(itens: ItemReceita[]): { controlada: boolean; itens: ItemReceita[] }[] {
   const c = itens.filter((i) => folhaDe(i) === 'controlado');
   const s = itens.filter((i) => folhaDe(i) !== 'controlado');

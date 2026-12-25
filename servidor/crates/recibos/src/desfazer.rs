@@ -58,6 +58,9 @@ const DA_NOTA: Tipo = Tipo::Palavra(&[
     ("substituida", "trocada"),
 ]);
 
+const ONDE: Tipo =
+    Tipo::Palavra(&[("clinica", "na clínica"), ("fora", "fora da clínica"), ("distancia", "à distância")]);
+
 const TABELAS: &[Tabela] = &[
     Tabela::nova("recibos", "o recibo", &[("cancelado_em", "", Tipo::Calado)]),
     Tabela::nova(
@@ -69,6 +72,8 @@ const TABELAS: &[Tabela] = &[
             ("competencia", "o dia do serviço", Tipo::Dia),
             ("valor", "o valor", Tipo::Reais),
             ("tomador", "quem recebe a nota", Tipo::Calado),
+            ("onde", "onde foi o atendimento", ONDE),
+            ("iss_retido", "o ISS retido pela empresa", Tipo::SimNao),
             ("cancelada_em", "", Tipo::Calado),
             ("cancelada_motivo", "", Tipo::Calado),
         ],
@@ -83,6 +88,12 @@ const TABELAS: &[Tabela] = &[
             ("servico", "o serviço", Tipo::Texto),
             ("descricao", "a descrição", Tipo::Texto),
             ("leva_inscricao", "levar a inscrição municipal", Tipo::SimNao),
+            ("ibscbs_regular", "pagar IBS e CBS fora do Simples", Tipo::SimNao),
+            ("iss_retido_empresa", "empresa retém o ISS", Tipo::SimNao),
+            ("nbs", "a classificação do IBS e da CBS", Tipo::Texto),
+            ("classe", "o código da classificação", Tipo::Texto),
+            ("classe_por", "", Tipo::Calado),
+            ("classe_em", "", Tipo::Calado),
         ],
     ),
 ];

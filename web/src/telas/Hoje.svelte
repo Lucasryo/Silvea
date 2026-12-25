@@ -5,7 +5,6 @@
   import { Fonte, vigia } from '../dinheiro/fonte.svelte';
   import type { AvisoMural, Painel } from '../gestao/tipos';
   import Anota from '../interno/Anota.svelte';
-  import PopMensagens from '../interno/PopMensagens.svelte';
   import PopReceber from '../interno/PopReceber.svelte';
   import { decideIa } from '../ligacoes/decide.svelte';
   import { le, pede } from '../nucleo/api';
@@ -133,7 +132,7 @@
     {:else if x.q === 'fecha'}{#if Fecha}<Fecha de={x.de} onfecha={() => some(x)} onabre={(c, de) => (pop = { q: 'horario', id: c.id, de, volta: true })} onmensagens={(de) => (pop = { q: 'mensagens', de })} />{/if}
     {:else if x.q === 'receber'}<PopReceber id={x.id} de={x.de} onfecha={() => some(x)} onpronto={f.busca} />
     {:else if x.q === 'pin'}{#await import('../acesso/PopSegredo.svelte') then { default: PopSegredo }}<PopSegredo que="pin" de={x.de} onfecha={() => some(x)} />{/await}
-    {:else}<PopMensagens de={x.de} onfecha={() => { some(x); void f.busca(); }} />{/if}
+    {:else}{#await import('../interno/PopMensagens.svelte') then { default: PopMensagens }}<PopMensagens de={x.de} onfecha={() => { some(x); void f.busca(); }} />{/await}{/if}
   {/key}
 {/if}
 
