@@ -1,0 +1,80 @@
+[package]
+name = "ponte"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+license = "LicenseRef-Proprietary"
+publish = false
+description = "Liga os aparelhos do consultório à Silvea"
+
+# Fora de `servidor/` de propósito: a Ponte roda na máquina da clínica, tem outra vida e outras dependências.
+[workspace]
+
+[lib]
+name = "ponte"
+
+[[bin]]
+name = "ponte"
+path = "src/main.rs"
+
+[dependencies]
+# A tela local. O mesmo do servidor, para não haver um segundo jeito de fazer página.
+axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
+# Data e hora da máquina da clínica (o fuso dela). Já vem junto do dicom-core.
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
+# DICOM: dicom-rs, em Rust puro, mantido desde 2017. Aqui ele lê e monta a mensagem de rede (dicom-ul) e o conjunto
+# de dados (dicom-object). A conversa em si (quem entra, o que se aceita, gravar antes de responder) é nossa, em
+# `src/dicom`, porque a da biblioteca escolhe o formato pela ordem do aparelho e não conta por que recusou alguém.
+# Escrever o leitor de DICOM à mão seria repetir vinte anos de casos estranhos de fabricante.
+dicom-core = "0.10.1"
+dicom-dictionary-std = { version = "0.10.1", features = ["transfer-syntax"] }
+dicom-object = { version = "0.10.1", default-features = false }
+dicom-transfer-syntax-registry = { version = "0.10.1", default-features = false }
+dicom-ul = "0.10.1"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+thiserror = "2"
+tokio = { version = "1.55", features = ["rt", "net", "time"] }
+# https para fora, sem motor assíncrono: cada envio é uma linha que lê um arquivo e escreve na rede. Confere o
+# certificado com a lista do próprio sistema, para funcionar com o antivírus e o proxy que a clínica já tem.
+ureq = { version = "3.6", default-features = false, features = ["json", "platform-verifier", "rustls-no-provider", "win-system-proxy"] }
+uuid = { version = "1.29", features = ["v7"] }
+
+[target.'cfg(windows)'.dependencies]
+# Conversa com o gerente de serviços do Windows, que exige chamadas inseguras. Elas ficam lá, e não aqui.
+windows-service = "0.8.1"
+
+[dev-dependencies]
+axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "query", "tokio"] }
+tokio = { version = "1.55", features = ["rt-multi-thread", "net", "time"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+unused_must_use = "deny"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+dbg_macro = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+await_holding_lock = "deny"
+large_futures = "warn"
+needless_pass_by_value = "warn"
+redundant_clone = "warn"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "debuginfo"

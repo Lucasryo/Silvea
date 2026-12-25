@@ -1,0 +1,11 @@
+# O que o `cargo audit` aponta e ainda não tem saída. Uma linha por aviso, com o porquê, como em `servidor/.cargo`.
+#
+# Reavaliar em 25/03/2027, ou antes, no dia em que sair um dicom-rs mais novo que o 0.10.1: os dois avisos vêm dele.
+# São "sem dono", e não falha: nenhum dos dois tem problema de segurança conhecido.
+[advisories]
+ignore = [
+  # chrono 0.4, por dicom-core. Como ele vem de todo jeito, a Ponte usa o mesmo em vez de trazer um segundo relógio.
+  "RUSTSEC-2026-0543",
+  # encoding 0.2, por dicom-encoding: troca as letras da pergunta e da lista do dia entre latino e UTF-8.
+  "RUSTSEC-2021-0153",
+]
