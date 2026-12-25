@@ -181,6 +181,8 @@
       <Recebidos />
       {#if falhou}<p class="erro linha" role="alert">{falhou}<button class="bt" onclick={() => { void busca_(); void lerModelos(); }}>Tentar de novo</button></p>{/if}
       {#if !listas}{#if !falhou}<Osso n={7} />{/if}
+      {:else if !listas.todos.itens.length && !procura && filtro === 'todos' && !dia && usaveis.length}
+        {#await import('../pecas/Previa.svelte') then { default: Previa }}<Previa ver="documentos" titulo="O papel sai pronto e assinado" texto="Escolha um modelo e a pessoa: o resto se preenche. Tudo o que sair fica guardado aqui." botao={porUso?.length ? 'Fazer o primeiro' : undefined} onfaz={() => rota.vai('/documentos/novo')} />{/await}
       {:else if !vistos.length}
         <div class="nada"><p>{procura || filtro !== 'todos' ? 'Nenhum documento com este filtro.' : dia ? `Nenhum documento em ${diaFalado(dia, sessao.hoje).toLowerCase()}.` : !sessao.pode('VerProntuario') ? 'Nenhum documento da recepção ainda. Os de quem atende só aparecem para quem vê o prontuário.' : usaveis.length ? 'Nenhum documento ainda. Escolha um modelo e a pessoa: o resto se preenche.' : 'Nenhum documento ainda.'}</p>{#if procura || filtro !== 'todos' || dia}<button class="bt" onclick={() => { procura = ''; filtro = 'todos'; dia = null; }}>Ver todos</button>{/if}</div>
       {:else}

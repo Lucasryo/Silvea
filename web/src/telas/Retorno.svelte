@@ -64,6 +64,7 @@
   {#if f.erro}<p class="erro" role="alert">{f.erro} <button class="bt link" onclick={f.busca}>Tentar de novo</button></p>{/if}
 
   {#if d && e}
+    {#if d.grupos.some((g) => g.quantos)}
     <section class={['bandeja', { indo: f.indo }]}>
       <header><span class="cresce">{temValor ? 'O que foi somando' : 'Quem voltou'} em {nomeMes(mes)}</span>{#if dia !== null}<button class="bt solto" onclick={() => (dia = null)}>Ver o mês todo</button>{/if}</header>
       <div class="miolo desenho" style:--n={dias.length}>
@@ -85,6 +86,7 @@
         </div>
       </div>
     </section>
+    {:else}{#await import('../pecas/Previa.svelte') then { default: Previa }}<Previa ver="retorno" titulo="Quem voltou por causa da equipe" texto="Cada pessoa da espera que ocupou uma vaga, cada orçamento parado que fechou. A conta se faz sozinha." botao={d.grupos[0] && TIPOS[d.grupos[0].tipo].botao} onfaz={() => rota.vai(TIPOS[d!.grupos[0]!.tipo].vai)} />{/await}{/if}
 
     <div class="motivos" role="group" aria-label="Por que voltaram">
       {#each d.grupos as g (g.tipo)}

@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
+  import { agenda } from '../agenda/estado.svelte';
+  import { clinicaNova } from '../primeiro/nova';
   import { pedidos } from '../nucleo/pedidos.svelte';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
@@ -9,12 +12,17 @@
 
   /** Sem ninguém aberto, Atendimento é o dia de quem atende: a mesma lista da tela Hoje. */
   let pop = $state.raw<{ id: string; de: Origem } | null>(null);
+  /** Enquanto ninguém foi marcado nesta clínica, a tela mostra o que ela vai ser. */
+  let nova = $state(false);
+  onMount(() => void clinicaNova().then((n) => (nova = n)));
+  $effect(() => void (nova && agenda.doDia(sessao.hoje).length && (nova = false)));
   let celular = $state.raw<{ c: Compromisso; de: Origem } | null>(null);
 </script>
 
 <div class="pagina">
   <header><h1>Quem você atende hoje</h1><p class="apoio">{alta(diaLongo(sessao.hoje))}</p></header>
-  <MeuDia onabre={(c, de) => (pop = { id: c.id, de })} />
+  {#if nova}{#await import('../pecas/Previa.svelte') then { default: Previa }}<Previa ver="atendimento" titulo="A consulta se escreve aqui" texto="Uma folha em branco para escrever ou ditar, com o que importa ao lado. Encerrou, está assinada." botao={sessao.pode('EditarAgenda') ? 'Marcar o primeiro horário' : undefined} onfaz={() => { pedidos.marcar = { paciente: null }; rota.vai('/agenda'); }} />{/await}
+  {:else}<MeuDia onabre={(c, de) => (pop = { id: c.id, de })} />{/if}
 </div>
 {#if pop}
   {const x = $derived(pop)}

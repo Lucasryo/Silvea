@@ -147,7 +147,9 @@
 
 <div class="pagina">
   {#if aba === 'quadro'}
-    {#if d}
+    {#if d && !total?.n && !soltos.dado?.length && !busca.trim()}
+      {#await import('../pecas/Previa.svelte') then { default: Previa }}<Previa ver="orcamentos" titulo="Cada orçamento anda até a resposta" texto="Quem recebeu, quem está pensando e quem fechou. O que para, a Silvea lembra de chamar." botao="Montar o primeiro" onfaz={(e) => (pop = { q: 'montar', o: null, de: origemDe(e) })} />{/await}
+    {:else if d}
       {#if ver === 'lista' && !estreito.current}<ListaDeles q={d} soltos={soltos.dado ?? []} {passa} {vivo} onabre={abre} onfila={(v, de) => (pop = { q: 'fila', v, de })} />
       {:else}
         {#if soltos.dado?.length}

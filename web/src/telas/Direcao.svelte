@@ -14,7 +14,8 @@
   import PopParados from '../direcao/PopParados.svelte';
   import { le } from '../nucleo/api';
   import { centoCheio, reais } from '../nucleo/dinheiro';
-  import { liga } from '../nucleo/rota.svelte';
+  import { pedidos } from '../nucleo/pedidos.svelte';
+  import { liga, rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { somaDias } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
@@ -47,6 +48,8 @@
   }
   const R = $derived((v: Centavos): string => (esconde ? 'R$ \u2022\u2022\u2022' : reais(v)));
   const pede = $derived(d ? [...(d.acabou ? [] : insatisfeitos(tristes.dado?.itens ?? [])), ...decisoes(d, { meta: sessao.pode('DefinirMetas') }, R)] : []);
+  /** O mês sem nada ainda não é um mês ruim: mostra o que vai ser, em vez de zeros. */
+  const vazia = $derived(d && !d.acabou && !d.entrou.valor && !d.saiu.valor && !d.vai_entrar.valor && !d.agenda.horarios && !d.orcamentos_parados.n);
   type Aberto = { q: 'numero'; qual: Qual; de: Origem } | { q: 'agenda'; foco?: string; de: Origem } | { q: 'meta'; de: Origem } | { q: 'parados' | 'guias'; de: Origem };
   let pop = $state.raw<Aberto | null>(null);
   const some = (p: Aberto): void => void (pop === p && (pop = null));
@@ -72,7 +75,9 @@
 </Faixa>
 
 <div class="pagina">
-  {#if d}
+  {#if vazia}
+    {#await import('../pecas/Previa.svelte') then { default: Previa }}<Previa ver="direcao" titulo="O seu mês aparece aqui, começa na primeira consulta" texto="Quanto entrou, quanto sobra e o que pede uma decisão sua, sem planilha." botao={sessao.pode('EditarAgenda') ? 'Marcar um horário' : undefined} onfaz={() => { pedidos.marcar = { paciente: null }; rota.vai('/agenda'); }} />{/await}
+  {:else if d}
     <div class={['grade', { indo: d.mes !== mes }]}>
       <section class="bandeja" aria-labelledby="t-mes">
         <header><h2 id="t-mes">{manchete(d, R)}</h2></header>

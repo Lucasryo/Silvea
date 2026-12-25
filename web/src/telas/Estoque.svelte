@@ -22,7 +22,6 @@
   import Osso from '../pecas/novas/Osso.svelte';
   import Tabela from '../pecas/novas/Tabela.svelte';
   import Passo from '../pecas/Passo.svelte';
-  import Vazio from '../pecas/Vazio.svelte';
 
   /** Quando cada coisa acaba, numa régua só. Quem não alcança a linha da entrega vai faltar. */
   let v = $state.raw<ItemEstoque[] | null>(null);
@@ -99,7 +98,7 @@
 <div class="pagina">
   {#if erro}<p class="erro" role="alert">{erro} <button class="bt link" onclick={busca}>Tentar de novo</button></p>{/if}
   {#if v && !vivos.length}
-    <Vazio titulo="Nenhum item ainda" texto={cuida ? 'Comece pelos três que mais fazem falta. Em um mês a conta de quando acaba já é sua.' : 'A gerência cria os itens. Depois é só lançar o que usar.'} />
+    {#await import('../pecas/Previa.svelte') then { default: Previa }}<Previa ver="estoque" titulo="O que falta avisa antes de faltar" texto={cuida ? 'Comece pelos três itens que mais fazem falta. Em um mês a conta de quando acaba já é sua.' : 'A gerência cria os itens. Depois é só lançar o que usar.'} botao={cuida ? 'Criar o primeiro item' : undefined} onfaz={(e) => (pop = { q: 'cadastro', de: origemDe(e) })} />{/await}
   {:else if vivos.length}
     <div class="duas" style:--j={JANELA} style:--e={entrega}>
       <div class="lista">

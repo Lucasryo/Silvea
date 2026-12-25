@@ -1,28 +1,26 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { le } from '../nucleo/api';
-  import { liga, rota } from '../nucleo/rota.svelte';
+  import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import type { Lista, Paciente } from '../nucleo/tipos';
+  import { CHAVE, clinicaNova } from '../primeiro/nova';
   import type { Casa } from '../primeiro/passos';
 
-  /** Enquanto a clínica não marca o primeiro horário, a tela Hoje chama para os seis passos. Na primeira vez, leva direto. */
-  const CHAVE = 'silvea.comecou';
+  /** Enquanto a clínica não marca o primeiro horário, a tela Hoje mostra o que ela vai ser e chama para os seis passos. Na primeira vez, leva direto. */
   let casa = $state.raw<Casa | null>(null);
   let p = $state.raw<typeof import('../primeiro/passos') | null>(null);
   onMount(async () => {
-    if (localStorage.getItem(CHAVE) === sessao.clinica!.id) return;
+    if (!(await clinicaNova())) return;
     try {
-      const { primeiroMarcado, buscaCasa } = await import('../primeiro/busca');
-      if (await primeiroMarcado()) return void localStorage.setItem(CHAVE, sessao.clinica!.id);
       const vista = `${CHAVE}.${sessao.clinica!.id}`;
       if (!localStorage.getItem(vista) && !(await le<Lista<Paciente>>('/pacientes')).itens.length) {
         localStorage.setItem(vista, '1');
         return rota.vai('/comecar', true);
       }
-      [casa, p] = await Promise.all([buscaCasa(), import('../primeiro/passos')]);
+      [casa, p] = await Promise.all([import('../primeiro/busca').then((m) => m.buscaCasa()), import('../primeiro/passos')]);
     } catch {
-      /* sem resposta a faixa não aparece: nada depende dela */
+      /* sem resposta a prévia não aparece: nada depende dela */
     }
   });
   const proxima = $derived(casa && p ? p.proxima(casa) : null);
@@ -30,27 +28,21 @@
 </script>
 
 {#if p && casa && proxima}
-  <a class="surge" href="/comecar" {@attach liga}>
-    <span class="barra" aria-hidden="true">{#each p.ETAPAS as _, i (i)}<i class={{ sim: i < n }}></i>{/each}</span>
-    <span class="cresce"><b>Primeiro dia: {n} de {p.ETAPAS.length}</b><small>A seguir, {p.ETAPAS.find((e) => e.v === proxima)!.t.toLowerCase()}</small></span>
-    <span class="bt tinta">Continuar</span>
-  </a>
+  {const passo = $derived(p.ETAPAS.find((e) => e.v === proxima)!)}
+  {#await import('../pecas/Previa.svelte') then { default: Previa }}
+    <Previa ver="hoje" titulo="O seu dia abre aqui" texto="Quem vem, quem já chegou e o que espera por você. Começa no primeiro horário marcado." botao="Continuar: {passo.t.toLowerCase()}" onfaz={() => rota.vai('/comecar')}>
+      <div class="passos"><span class="barra" aria-hidden="true">{#each p.ETAPAS as e, i (e.v)}<i class={{ sim: i < n }}></i>{/each}</span><small>Primeiro dia, {n} de {p.ETAPAS.length} prontos</small></div>
+    </Previa>
+  {/await}
 {/if}
 
 <style>
-  a {
+  .passos {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 10px 18px;
-    padding: 12px 14px;
-    border: 1px solid var(--linha);
-    border-radius: var(--r-g);
-    color: inherit;
-    text-decoration: none;
-  }
-  a:hover {
-    border-color: var(--linha-forte);
+    gap: 6px 12px;
+    margin-top: 4px;
   }
   .barra {
     display: flex;
@@ -64,18 +56,6 @@
   }
   .barra .sim {
     background: var(--cor);
-  }
-  @media (max-width: 560px) {
-    .barra {
-      flex: 1 0 100%;
-    }
-    .barra i {
-      flex: 1;
-    }
-  }
-  b {
-    display: block;
-    font-weight: 600;
   }
   small {
     color: var(--tinta-2);
