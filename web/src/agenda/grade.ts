@@ -85,6 +85,12 @@ export function naRegua(f: Faixa, r: Faixa): Faixa | null {
   return v.ate > v.de ? v : null;
 }
 
+/** Onde o nome do que está fechado aparece inteiro: o primeiro pedaço sem ninguém por cima, com altura para ele. Fechado
+    menor que isso, e sem ninguém em cima, mostra o que der. */
+export function ondeCabe(f: Faixa, porCima: Faixa[], minimo: number): Faixa | null {
+  return livres([f], porCima).find((v) => v.ate - v.de >= Math.min(minimo, f.ate - f.de)) ?? null;
+}
+
 /** Os intervalos fechados da coluna, com o do meio do dia chamado de almoço. */
 export function fechados(abertas: Faixa[], r: Faixa): (Faixa & { nome: string })[] {
   if (!abertas.length) return [{ ...r, nome: 'Não atende' }];
