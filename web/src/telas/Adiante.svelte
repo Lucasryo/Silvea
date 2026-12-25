@@ -138,7 +138,7 @@
           {#if d.saldo}
             <p class={['frase', { ruim: agora }]}>{apoio(d, v, agora)}{#if antes && !agora && era}{' '}Com o que você experimentou.{/if}</p>
             <Agua {v} {antes} hoje={d.hoje} falta={agora} {contas} onmove={move} onsolta={solta} ondia={vaiDia} />
-            <p class="miudo pe">{#if contas.length}Puxe uma conta para outro dia e veja a linha responder. Nada muda no caixa sem o seu botão. {/if}{costume ? oCostume(d) : 'Só o que já tem dia e valor. O que costuma entrar e sair ficou de fora.'}</p>
+            <p class="miudo pe">{#if contas.length}Puxe uma conta para outro dia e veja a linha responder. Nada muda no caixa sem o seu botão.{' '}{/if}{costume ? oCostume(d) : 'Só o que já tem dia e valor. O que costuma entrar e sair ficou de fora.'}</p>
           {:else}
             <div class="pergunta">
               <p class="grande">Quanto há nas contas agora?</p>
@@ -192,7 +192,7 @@
                 {#each ideias as s (s.chave)}
                   <li><button class="ideia toca" onclick={() => experimenta(s)}>
                     <span class="cresce">{s.tipo === 'adia' ? `${s.nome} para ${paraDia(s.para, d.hoje)}` : s.tipo === 'todos' ? `Receber o que está em atraso até ${paraDia(s.para, d.hoje)}` : `Receber de ${s.nome} até ${paraDia(s.para, d.hoje)}`}<small>{reais(s.valor)}</small></span>
-                    <span class={['etiqueta', s.depois ? 'feito' : 'cor']}>{comoFica(s, d.hoje)}</span></button></li>
+                    <span class={['etiqueta', s.depois ? 'feito' : 'cor']}>{comoFica(s, d.hoje, agora)}</span></button></li>
                 {:else}<li class="apoio pad">Nenhuma conta sozinha resolve. Puxe mais de uma na linha, ou veja quem ainda deve.</li>{/each}
               </ul>
               <p class="miudo pad">Salário, imposto e repasse não entram nas ideias. Toque numa e a linha mostra.</p>
@@ -203,7 +203,7 @@
           <section class="bandeja" aria-labelledby="t-fora">
             <header><h2 id="t-fora" class="cresce">O que não está na linha</h2></header>
             <div class="miolo sem"><ul>
-              {#if d.devem.quantas}<li><button class="ideia toca" onclick={() => rota.vai('/caixa')}><span class="cresce">Já devia ter entrado<small>{plural(d.devem.quantas, 'conta vencida', 'contas vencidas')}. Só conta quando entrar</small></span><b>{reais(d.devem.soma)}</b></button></li>{/if}
+              {#if d.devem.quantas}<li><button class="ideia toca" onclick={() => rota.vai('/devedores')}><span class="cresce">Já devia ter entrado<small>{plural(d.devem.quantas, 'conta vencida', 'contas vencidas')}. Só conta quando entrar</small></span><b>{reais(d.devem.soma)}</b></button></li>{/if}
               {#if d.esquecidas.quantas}<li><button class="ideia toca" onclick={() => rota.vai('/caixa')}><span class="cresce">Contas vencidas há mais de um mês<small>{d.esquecidas.quantas === 1 ? 'Uma' : d.esquecidas.quantas}, sem ninguém confirmar. Já foi paga ou não vale mais?</small></span><b>{reais(d.esquecidas.soma)}</b></button></li>{/if}
               {#if d.cartao_sem_dia}<li><button class="ideia toca" onclick={() => rota.vai('/extrato')}><span class="cresce">Crédito dos últimos 30 dias<small>Sem o relatório da maquininha não se sabe o dia em que cai</small></span><b>{reais(d.cartao_sem_dia)}</b></button></li>{/if}
             </ul></div>
@@ -229,6 +229,9 @@
   }
   .tudo > header {
     flex-wrap: wrap;
+  }
+  .tudo > header h2 {
+    flex-basis: 230px;
   }
   .tudo h2 {
     font-size: 18px;

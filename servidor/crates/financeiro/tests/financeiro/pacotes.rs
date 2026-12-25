@@ -1,0 +1,195 @@
+use nucleo::Cargo::{Enfermagem, Gerencia, Profissional, Recepcao};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use time::Duration;
+use uuid::Uuid;
+
+use crate::comum::{Palco, e, palco};
+
+async fn liga(p: &Palco) {
+    p.b.atende(&["fisioterapia"]).await;
+    p.sql("insert into tipos_atendimento (clinica_id, id, nome, duracao_min) select id, gen_random_uuid(), 'Sessão', 60 from clinicas").await;
+    sqlx::query("insert into modulos_clinica (clinica_id, modulo, estado) select id, 'pacotes', 'ligado' from clinicas")
+        .execute(&p.b.dono)
+        .await
+        .unwrap();
+}
+async fn tipo(p: &Palco) -> Uuid {
+    sqlx::query_scalar("select id from tipos_atendimento where clinica_id = $1 order by id limit 1")
+        .bind(p.b.casas[0].id)
+        .fetch_one(&p.b.dono)
+        .await
+        .unwrap()
+}
+/// Um horário de hoje, com a sala ocupada só por ele.
+async fn marca(p: &Palco, hora: i32) -> Uuid {
+    let id = Uuid::now_v7();
+    sqlx::query(
+        "insert into compromissos (clinica_id, id, paciente_id, profissional_id, tipo_id, inicio, fim, situacao, encaixe, criado_por) \
+         values ($1, $2, $3, $4, $5, ($6::date + make_interval(hours => $7)) at time zone 'America/Sao_Paulo', \
+                 ($6::date + make_interval(hours => $7 + 1)) at time zone 'America/Sao_Paulo', 'atendimento', true, $8)",
+    )
+    .bind(p.b.casas[0].id)
+    .bind(id)
+    .bind(p.b.casas[0].paciente)
+    .bind(p.b.casas[0].profissional)
+    .bind(tipo(p).await)
+    .bind(p.hoje)
+    .bind(hora)
+    .bind(p.b.casas[0].pessoas[&Recepcao].id)
+    .execute(&p.b.dono)
+    .await
+    .unwrap();
+    id
+}
+async fn poe(p: &Palco, c: Uuid, situacao: &str) {
+    sqlx::query("update compromissos set situacao = $2 where id = $1")
+        .bind(c)
+        .bind(situacao)
+        .execute(&p.b.dono)
+        .await
+        .unwrap();
+}
+fn venda(p: &Palco) -> Value {
+    json!({ "paciente_id": p.b.casas[0].paciente, "nome": "Três sessões", "total": 3, "preco": 100_000, "parcelas": 2,
+        "validade": (p.hoje + Duration::days(90)).to_string() })
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn vende_atende_e_para_com_a_conta_certa(dono: PgPool) {
+    let p = palco(dono).await;
+    assert_eq!(p.erro(Gerencia, "GET", "/pacotes", Value::Null).await.0, 403, "desligado");
+    liga(&p).await;
+    p.barrados(&[Enfermagem, Profissional], "GET", "/pacotes", Value::Null).await;
+    p.barrados(&[Enfermagem, Profissional], "POST", "/pacotes", venda(&p)).await;
+    let v = p.certo(Recepcao, "POST", "/pacotes", venda(&p)).await;
+    let rota = format!("/pacotes/{}", v["id"].as_str().unwrap());
+    p.vizinho("GET", &rota, Value::Null).await;
+    assert_eq!((&v["a_receber"], &v["pago"], &v["a_atender"]), (&json!(100_000), &json!(0), &json!(0)));
+
+    // Entra a primeira parcela: 500 pagos, nada feito ainda.
+    let um = p.certo(Gerencia, "GET", &rota, Value::Null).await;
+    assert_eq!(um["parcelas"].as_array().unwrap().len(), 2);
+    p.confirma(&json!({ "id": um["parcelas"][0]["id"], "versao": 1 }), 0).await;
+    let c = marca(&p, 9).await;
+    poe(&p, c, "finalizado").await;
+    let v = p.certo(Gerencia, "GET", "/pacotes", Value::Null).await;
+    let i = &v["itens"][0];
+    assert_eq!(
+        (&i["feitas"], &i["feito"], &i["a_atender"]),
+        (&json!(1), &json!(33_334), &json!(16_666)),
+        "{v}"
+    );
+    assert_eq!((&v["soma"]["a_atender"], &v["soma"]["sessoes"]), (&json!(16_666), &json!(2)));
+    // Quem vende e não vê o dinheiro da casa não recebe a soma dela.
+    assert_eq!(p.certo(Recepcao, "GET", "/pacotes", Value::Null).await["soma"], Value::Null);
+    // Reabriu o atendimento: a sessão volta. Finalizou de novo, gasta uma só.
+    poe(&p, c, "atendimento").await;
+    assert_eq!(p.certo(Gerencia, "GET", "/pacotes", Value::Null).await["itens"][0]["feitas"], 0);
+    poe(&p, c, "finalizado").await;
+    // A segunda foi fora da agenda, e ali a pessoa já fez mais do que pagou.
+    let dia = json!({ "id": Uuid::now_v7(), "dia": p.hoje.to_string(), "nota": "Em casa" });
+    let r = p.certo(Recepcao, "POST", &format!("{rota}/usos"), dia.clone()).await;
+    assert_eq!((&r["feitas"], &r["passou"], &r["a_atender"]), (&json!(2), &json!(16_667), &json!(0)));
+    assert_eq!(
+        p.certo(Recepcao, "POST", &format!("{rota}/usos"), dia).await["feitas"],
+        2,
+        "dois cliques contam uma"
+    );
+    p.vizinho("POST", &format!("{rota}/usos"), json!({ "dia": p.hoje.to_string() })).await;
+    let um = p.certo(Gerencia, "GET", &rota, Value::Null).await;
+    let uso = um["usos"].as_array().unwrap().iter().find(|u| u["sozinha"] == false).unwrap();
+    let tira = format!("{rota}/usos/{}/tirar", uso["id"].as_str().unwrap());
+    p.vizinho("POST", &tira, json!({ "versao": 1 })).await;
+    assert_eq!(p.certo(Recepcao, "POST", &tira, json!({ "versao": 1 })).await["feitas"], 1);
+
+    // Parar: não devolve mais do que entrou, e a parcela aberta sai do caixa.
+    let versao = p.certo(Gerencia, "GET", &rota, Value::Null).await["pacote"]["versao"].clone();
+    let para = |quanto: i64| json!({ "versao": versao, "devolver": quanto, "motivo": "Mudou de cidade" });
+    let r = format!("{rota}/parar");
+    p.barrados(&[Recepcao, Enfermagem, Profissional], "POST", &r, para(0)).await;
+    p.vizinho("POST", &r, para(0)).await;
+    assert_eq!(p.erro(Gerencia, "POST", &r, para(60_000)).await, e(422, "devolve_demais"));
+    let v = p.certo(Gerencia, "POST", &r, para(16_666)).await;
+    assert_eq!((&v["a_receber"], &v["devolvido"]), (&json!(0), &json!(16_666)));
+    let passo = p.b.passo(0).await;
+    let sai: Vec<(String, String, i64)> = sqlx::query_as(
+        "select tipo, situacao, valor from lancamentos where pacote_id is not null order by tipo, valor, situacao",
+    )
+    .fetch_all(&p.b.dono)
+    .await
+    .unwrap();
+    assert_eq!(
+        sai,
+        [("entrada", "cancelado", 50_000), ("entrada", "confirmado", 50_000), ("saida", "previsto", 16_666)]
+            .map(|(a, b, c)| (a.to_owned(), b.to_owned(), c))
+    );
+    // Parado, o atendimento seguinte não gasta nada dele.
+    poe(&p, marca(&p, 11).await, "finalizado").await;
+    assert_eq!(p.certo(Gerencia, "GET", &rota, Value::Null).await["pacote"]["feitas"], 1);
+    let r = p.b.volta(0, Gerencia, passo, "desfazer").await;
+    assert!(r.0.is_success(), "{r:?}");
+    let v = p.certo(Gerencia, "GET", &rota, Value::Null).await;
+    assert_eq!((&v["pacote"]["parado_em"], &v["pacote"]["a_receber"]), (&Value::Null, &json!(50_000)));
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_baixa_escolhe_o_pacote_que_vence_primeiro(dono: PgPool) {
+    let p = palco(dono).await;
+    liga(&p).await;
+    let vende = async |nome: &str, dias: i64, total: i64, antes: i64| {
+        let mut v = venda(&p);
+        v["nome"] = json!(nome);
+        v["total"] = json!(total);
+        v["antes"] = json!(antes);
+        v["pago_antes"] = json!(100_000);
+        v["validade"] = json!((p.hoje + Duration::days(dias)).to_string());
+        p.certo(Recepcao, "POST", "/pacotes", v).await["id"].clone()
+    };
+    let longe = vende("Longe", 200, 5, 0).await;
+    let perto = vende("Perto", 20, 5, 4).await;
+    let feitas = async |id: &Value| {
+        p.certo(Gerencia, "GET", &format!("/pacotes/{}", id.as_str().unwrap()), Value::Null).await["pacote"]["feitas"].clone()
+    };
+    // O que vence antes gasta a última, e só então o outro começa.
+    poe(&p, marca(&p, 9).await, "finalizado").await;
+    assert_eq!((feitas(&perto).await, feitas(&longe).await), (json!(5), json!(0)));
+    poe(&p, marca(&p, 10).await, "finalizado").await;
+    assert_eq!((feitas(&perto).await, feitas(&longe).await), (json!(5), json!(1)));
+    let r = format!("/pacotes/{}/usos", perto.as_str().unwrap());
+    assert_eq!(
+        p.erro(Recepcao, "POST", &r, json!({ "dia": p.hoje.to_string() })).await,
+        e(409, "pacote_acabou")
+    );
+    // Pago antes da Silvea não vira lançamento.
+    assert_eq!(p.conta("select count(*) from lancamentos").await, 0);
+    // Vencido não gasta sozinho.
+    p.sql("update pacotes set vendido_em = vendido_em - 400, validade = validade - 300").await;
+    poe(&p, marca(&p, 11).await, "finalizado").await;
+    assert_eq!(feitas(&longe).await, 1);
+    let v = p.certo(Gerencia, "GET", "/pacotes", Value::Null).await;
+    assert!(
+        v["itens"].as_array().unwrap().iter().any(|i| i["nome"] == "Longe" && i["venceu"] == true),
+        "{v}"
+    );
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn desfazer_a_venda_que_ja_andou(dono: PgPool) {
+    let p = palco(dono).await;
+    liga(&p).await;
+    let v = p.certo(Recepcao, "POST", "/pacotes", venda(&p)).await;
+    let vendeu = p.b.passo(0).await;
+    let r = p.b.volta(0, Gerencia, vendeu, "desfazer").await;
+    assert!(r.0.is_success(), "{r:?}");
+    assert_eq!(p.certo(Recepcao, "GET", "/pacotes", Value::Null).await["itens"], json!([]));
+    assert_eq!(p.conta("select count(*) from lancamentos where situacao = 'previsto'").await, 0);
+    let r = p.b.volta(0, Gerencia, vendeu, "refazer").await;
+    assert!(r.0.is_success(), "{r:?}");
+
+    let usos = format!("/pacotes/{}/usos", v["id"].as_str().unwrap());
+    assert_eq!(p.conta("select count(*) from lancamentos where situacao = 'previsto'").await, 2);
+    p.certo(Recepcao, "POST", &usos, json!({ "dia": p.hoje.to_string() })).await;
+    let v = p.certo(Gerencia, "GET", &format!("/passos/{vendeu}/desfazer"), Value::Null).await;
+    assert_eq!(v["pode"], json!(false), "{v}");
+}

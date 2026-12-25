@@ -29,6 +29,14 @@ describe('caixa para a frente', () => {
     expect(falta(v, HOJE)).toBeNull();
     expect(v.at(-1)).toBe(linha(BASE, true).at(-1));
   });
+  it('voltar a sobrar por uns dias não é resolver, e ideia que só diminui o buraco diz isso', () => {
+    const f = frente(100_000, [item(5, -150_000, 'Equipe', { categoria: 'equipe' }), item(9, 80_000, 'Convênio'), item(40, -90_000, 'Equipe', { categoria: 'equipe' })], { devem: { quantas: 1, soma: 20_000, quem: [{ nome: 'Ana', quantas: 1, soma: 20_000, desde: '2026-12-01' }] } });
+    const v = linha(f, true);
+    const x = falta(v, HOJE);
+    expect(apoio(f, v, x)).toMatch(/Volta a sobrar em 30 de dezembro e falta de novo em 30 de janeiro, até R\$\s600\./);
+    const s = saidas(f, true);
+    expect(comoFica(s[0]!, HOJE, x)).toMatch(/^Ainda faltam R\$\s300$/);
+  });
   it('receber de quem deve vem antes de adiar', () => {
     const f = { ...BASE, devem: { quantas: 2, soma: 190_000, quem: [{ nome: 'Ana', quantas: 1, soma: 180_000, desde: '2026-12-01' }, { nome: 'Rui', quantas: 1, soma: 10_000, desde: '2026-12-01' }] } };
     const s = saidas(f, true);

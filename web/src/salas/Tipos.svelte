@@ -21,7 +21,7 @@
   import Tipo from './Tipo.svelte';
 
   /** Os tipos numa tabela que se escreve no lugar. A linha em que a pessoa está aparece ao lado, como fica na agenda. */
-  const { c, novo = null, filtro = '', depois }: { c: Catalogo; novo?: Id | null; filtro?: string; depois?: Snippet } = $props();
+  const { c, novo = null, filtro = '', depois, empata }: { c: Catalogo; novo?: Id | null; filtro?: string; depois?: Snippet; /** O preço abaixo do qual este tempo de sala dá prejuízo. */ empata?: (t: T) => number | null } = $props();
   const lado = new MediaQuery('min-width: 1400px', true);
   const cel = new MediaQuery('max-width: 760px', false);
   const lista = $derived(c.em('tipos'));
@@ -59,7 +59,7 @@
             {:else}
               <td class="um"><span class="com-cor"><u style:--t={t.cor ?? 'transparent'} class={{ sem: !t.cor }}></u><Campo valor={t.nome} nome="Nome de {t.nome}" forte onmuda={(x) => guardaNome(c, t, x)} /></span></td>
               <td class="dura"><Campo valor={duracao(t.duracao_min)} nome="Duração de {t.nome}" max={12} onmuda={(x) => guardaDuracao(c, t, x)} /></td>
-              <td class="valor-curto"><Campo valor={noCampo(t.preco)} nome="Preço de {t.nome}, em reais" modo="decimal" dir vazio dica="Sem preço" max={14} onmuda={(x) => guardaPreco(c, t, x)} /></td>
+              {const m = $derived(t.preco ? empata?.(t) : null)}<td class="valor-curto"><Campo valor={noCampo(t.preco)} nome="Preço de {t.nome}, em reais" modo="decimal" dir vazio dica="Sem preço" max={14} onmuda={(x) => guardaPreco(c, t, x)} />{#if m && t.preco! < m}<small class="perde" title="Pelo tempo de sala e pelo que vai junto">perde abaixo de {reais(m)}</small>{/if}</td>
               {const h = $derived(porHora(t))}<td class="larga num hora">{#if h}<span title="{reais(t.preco!)} em {duracao(t.duracao_min)}">{reais(h)}<i class={{ mais: h === maior }} style:--p={h / maior}></i></span>{/if}</td>
               <td class="larga volta"><Campo valor={t.retorno_dias ? `${t.retorno_dias} dias` : ''} nome="Retorno de {t.nome}, em dias" vazio dica="Não volta" max={8} onmuda={(x) => guardaDias(c, t, x)} /></td>
               {#if net}<td class="larga"><Chave nome="Marcar {t.nome} pela internet" on={t.online} espera={c.indo.has(t.id)} onmuda={() => c.muda('tipos', t, { online: !t.online }, t.online ? `${t.nome} sai da internet.` : `${t.nome} pode ser marcado pela internet.`)} /></td>{/if}
@@ -135,6 +135,14 @@
   }
   .valor-curto {
     min-width: 86px;
+  }
+  .perde {
+    display: block;
+    padding: 0 10px 2px;
+    color: var(--critico);
+    font-size: 12px;
+    text-align: right;
+    white-space: nowrap;
   }
   .hora {
     min-width: 92px;

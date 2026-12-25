@@ -39,6 +39,14 @@ const ACOES: &[Acao] = &[
     Acao::nova("extrato", "combinou", "Taxa combinada da maquininha", Leve, DINHEIRO),
     Acao::nova("caixa", "disse_saldo", "Saldo das contas", Leve, DINHEIRO),
     Acao::nova("caixa", "adiou", "Conta que mudou de dia", Leve, DINHEIRO),
+    Acao::nova("custo", "mudou", "Gasto da casa explicado", Leve, DINHEIRO),
+    Acao::nova("pacote_vendido", "vendeu", "Pacote vendido", Motivo, VENDE),
+    Acao::nova("pacote_vendido", "mudou", "Validade do pacote", Leve, VENDE),
+    Acao::nova("pacote_vendido", "usou", "Sessão do pacote anotada", Leve, VENDE),
+    Acao::nova("pacote_vendido", "devolveu", "Sessão de volta ao pacote", Leve, VENDE),
+    Acao::nova("pacote_vendido", "parou", "Pacote que parou", Motivo, DINHEIRO),
+    Acao::nova("cobranca", "anotou", "Conversa com quem deve", Leve, DINHEIRO),
+    Acao::nova("caixa", "parcelou", "Contas que viraram parcelas", Motivo, DINHEIRO),
     Acao::nova("caixa", "recebeu", "Recebido no balcão", Forte, BALCAO),
     Acao::nova("caixa", "conferiu_gaveta", "Gaveta conferida", Leve, BALCAO),
     Acao::nova("caixa", "cancelou", "Lançamento cancelado", Forte, DINHEIRO),
@@ -211,6 +219,20 @@ const TABELAS: &[Tabela] = &[
         ],
     ),
     Tabela::nova("caixa_saldos", "o saldo das contas", &[]).frase(do_saldo),
+    Tabela::nova("custos_da_casa", "o gasto da casa", &[]).frase(do_custo),
+    Tabela::nova(
+        "pacotes",
+        "o pacote",
+        &[
+            ("validade", "a validade", Tipo::Dia),
+            ("parado_em", "", Tipo::Calado),
+            ("parado_motivo", "", Tipo::Calado),
+            ("devolvido", "", Tipo::Calado),
+        ],
+    )
+    .frase(do_pacote),
+    Tabela::nova("pacote_usos", "a sessão do pacote", &[]).frase(do_uso),
+    Tabela::nova("cobrancas", "a conversa", &[]).frase(da_conversa),
     Tabela::nova("extrato_linhas", "a linha do extrato", &[]).frase(da_linha),
     Tabela::nova("extrato_contas", "a conta do extrato", &[]).frase(da_linha),
     Tabela::nova("extrato_cargas", "o extrato", &[]).frase(da_carga),
@@ -331,6 +353,44 @@ fn do_saldo(l: &Linha, n: &Nomes) -> Option<String> {
     Some(format!("O saldo de {} deixa de valer, e o de antes volta.", reais(l, n, "valor")))
 }
 
+fn do_custo(l: &Linha, _: &Nomes) -> Option<String> {
+    Some(if l.nasceu {
+        "Este gasto volta a valer pela média do caixa.".into()
+    } else {
+        "Vale de novo o que estava escrito antes para este gasto.".into()
+    })
+}
+
+fn do_pacote(l: &Linha, n: &Nomes) -> Option<String> {
+    let nome = diz(l.v("nome"));
+    if l.nasceu {
+        let quem = n.nome(l.v("paciente_id")).unwrap_or("o paciente");
+        return Some(format!("O pacote de {quem}, {nome}, deixa de valer."));
+    }
+    if l.mudou("parado_em") {
+        return Some(if l.antes.get("parado_em").is_some_and(|v| !v.is_null()) {
+            format!("{nome} volta a ficar parado.")
+        } else {
+            format!("{nome} volta a valer, com as sessões que faltavam.")
+        });
+    }
+    None
+}
+
+fn do_uso(l: &Linha, n: &Nomes) -> Option<String> {
+    let dia = n.escreve(Tipo::Dia, l.v("dia"));
+    Some(if l.nasceu {
+        format!("A sessão de {dia} volta para o saldo do pacote.")
+    } else {
+        format!("A sessão de {dia} volta a contar como feita.")
+    })
+}
+
+fn da_conversa(l: &Linha, n: &Nomes) -> Option<String> {
+    let quem = n.nome(l.v("paciente_id")).unwrap_or("o paciente");
+    l.nasceu.then(|| format!("O que foi anotado da conversa com {quem} sai da fila."))
+}
+
 /// O lançamento ao lado já conta a história.
 fn da_linha(_: &Linha, _: &Nomes) -> Option<String> {
     Some(String::new())
@@ -421,6 +481,14 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("POST", "/caixa/{id}/confirmar", Passo(&["caixa.confirmou"])),
     ("POST", "/caixa/saldo", Passo(&["caixa.disse_saldo"])),
     ("POST", "/caixa/{id}/adiar", Passo(&["caixa.adiou"])),
+    ("PUT", "/custo", Passo(&["custo.mudou"])),
+    ("POST", "/pacotes", Passo(&["pacote_vendido.vendeu"])),
+    ("PUT", "/pacotes/{id}", Passo(&["pacote_vendido.mudou"])),
+    ("POST", "/pacotes/{id}/usos", Passo(&["pacote_vendido.usou"])),
+    ("POST", "/pacotes/{id}/usos/{uso}/tirar", Passo(&["pacote_vendido.devolveu"])),
+    ("POST", "/pacotes/{id}/parar", Passo(&["pacote_vendido.parou"])),
+    ("POST", "/devedores/{paciente_id}/conversas", Passo(&["cobranca.anotou"])),
+    ("POST", "/devedores/{paciente_id}/parcelar", Passo(&["caixa.parcelou"])),
     ("POST", "/balcao/{compromisso_id}", Passo(&["caixa.recebeu", "caixa.lancou"])),
     ("POST", "/caixa/{id}/cancelar", Passo(&["caixa.cancelou"])),
     ("POST", "/caixa/{id}/devolver", Passo(&["caixa.devolveu"])),

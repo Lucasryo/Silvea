@@ -7,7 +7,9 @@ mod caixa;
 mod chance;
 mod conta;
 mod corrige;
+mod custo;
 mod desfazer;
+mod devedores;
 mod dinheiro;
 mod direcao;
 mod extrato;
@@ -17,6 +19,7 @@ mod gaveta;
 mod leitor;
 mod ocupacao;
 mod orcamentos;
+mod pacotes;
 mod papel;
 mod pix;
 mod precos;
@@ -76,6 +79,15 @@ pub fn rotas() -> Router<App> {
         .route("/extrato/repete", post(extrato::repete))
         .route("/extrato/maquininha", get(extrato::maquininha::ve))
         .route("/extrato/maquininha/combinado", put(extrato::maquininha::combina))
+        .route("/custo", get(custo::ve).put(custo::diz))
+        .route("/pacotes", get(pacotes::lista).post(pacotes::vende))
+        .route("/pacotes/{id}", get(pacotes::abre_um).put(pacotes::muda))
+        .route("/pacotes/{id}/usos", post(pacotes::usa))
+        .route("/pacotes/{id}/usos/{uso}/tirar", post(pacotes::tira))
+        .route("/pacotes/{id}/parar", post(pacotes::para))
+        .route("/devedores", get(devedores::lista))
+        .route("/devedores/{paciente_id}/conversas", post(devedores::anota))
+        .route("/devedores/{paciente_id}/parcelar", post(devedores::parcela))
         .route("/pix", get(pix::ve).put(pix::troca))
         .route("/producao", post(producao::lanca))
         .route("/producao/{id}", patch(producao::muda))

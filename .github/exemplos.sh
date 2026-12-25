@@ -9,7 +9,7 @@ h=$((10 - 10#$(date -u +%H)))
 [ "$h" -ge -12 ] || h=$((h + 24))
 # Nestes nomes o sinal é ao contrário: Etc/GMT+9 está nove horas atrás.
 fuso="Etc/GMT$(printf '%+d' $((-h)))"
-for f in exemplo exemplo-historia exemplo-areas exemplo-para-casa exemplo-nutricao-fora exemplo-veterinaria-funda; do
+for f in exemplo exemplo-historia exemplo-areas exemplo-para-casa exemplo-nutricao-fora exemplo-veterinaria-funda exemplo-dinheiro; do
   sed "s#America/Sao_Paulo#$fuso#g" "$f.sql" | psql "$banco" -q -v ON_ERROR_STOP=1 -f - >/dev/null
 done
 psql "$banco" -q -v ON_ERROR_STOP=1 -c "update clinicas set fuso = '$fuso'"

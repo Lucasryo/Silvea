@@ -117,9 +117,13 @@ export function apoio(f: Frente, v: Centavos[], x: Falta | null): string {
     return `O dia mais apertado termina com ${reais(menor)}, ${emDia(somaDias(f.hoje, v.indexOf(menor)), f.hoje)}.`;
   }
   const quanto = x.fundo === x.fica ? `Faltam ${reais(-x.fica)}` : `Faltam ${reais(-x.fica)}, e chega a ${reais(-x.fundo)} ${emDia(x.fundo_em, f.hoje)}`;
-  return `${quanto}. ${x.volta ? `Volta a sobrar ${emDia(x.volta, f.hoje)}.` : 'Não volta a sobrar até onde se vê.'}`;
+  // Voltar a sobrar por uns dias não é resolver: se falta de novo adiante, diz.
+  const outra = x.volta ? falta(v.slice(casa(x.volta, f.hoje)), x.volta) : null;
+  return `${quanto}. ${x.volta ? `Volta a sobrar ${emDia(x.volta, f.hoje)}${outra ? ` e falta de novo ${emDia(outra.dia, f.hoje)}, até ${reais(-outra.fundo)}` : ''}.` : 'Não volta a sobrar até onde se vê.'}`;
 }
-export const comoFica = (s: Saida, hoje: Dia): string => (s.depois ? `Só falta ${emDia(s.depois.dia, hoje)}` : 'Não falta mais');
+/** `era` é a falta de antes: no mesmo dia, a ideia só diminui o buraco, e a frase não pode parecer que resolveu. */
+export const comoFica = (s: Saida, hoje: Dia, era: Falta | null = null): string =>
+  !s.depois ? 'Não falta mais' : era && s.depois.dia <= era.dia ? `Ainda faltam ${reais(-s.depois.fundo)}` : `Só falta ${emDia(s.depois.dia, hoje)}`;
 export const DE_ONDE: Record<FonteDe, string> = { caixa: 'No caixa', repete: 'Volta todo mês', costuma: 'Pelo costume', maquininha: 'Maquininha' };
 
 export interface NoDia { dia: Dia; itens: { it: Item; i: number }[]; fica: Centavos }

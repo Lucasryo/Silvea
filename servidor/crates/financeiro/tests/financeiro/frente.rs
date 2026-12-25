@@ -134,7 +134,10 @@ async fn convenio_que_atrasa_entra_no_dia_em_que_costuma_pagar(dono: PgPool) {
         let l = lanca(&p, "entrada", "Lote", 50_000, -n, json!({ "convenio_id": p.cedro })).await;
         p.confirma(&l, 0).await;
     }
+    // Pago doze dias depois: o caixa não deixa mudar o que já fechou, e aqui o passado se escreve por baixo.
+    p.sql("alter table lancamentos disable trigger lancamento_fechado").await;
     p.sql("update lancamentos set dia = vence_em + 12").await;
+    p.sql("alter table lancamentos enable trigger lancamento_fechado").await;
     lanca(&p, "entrada", "Lote de agora", 80_000, 3, json!({ "convenio_id": p.cedro })).await;
     let v = ve(&p).await;
     let i = &v["itens"][0];

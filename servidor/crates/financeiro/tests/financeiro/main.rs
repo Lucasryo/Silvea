@@ -3,11 +3,14 @@
 mod balcao;
 mod caixa;
 mod comum;
+mod custo;
 mod desfazer;
+mod devedores;
 mod direcao;
 mod extrato;
 mod frente;
 mod orcamentos;
+mod pacotes;
 mod pix;
 mod precos;
 mod repasses;
