@@ -54,6 +54,8 @@ describe('texto', () => {
   });
   it('depois de entrar só volta para dentro', () => {
     expect(destino('/agenda?dia=2026-12-21')).toBe('/agenda?dia=2026-12-21');
+    const ia = '/ligar-ia?client_id=https%3A%2F%2Fexemplo.com%2Fx.json&scope=agenda.ler+agenda.marcar&state=a~b:c';
+    expect(destino(ia)).toBe(ia);
     for (const ruim of ['//mal.exemplo', 'https://mal.exemplo', '/\\mal', '/entrar?volta=/x', null]) expect(destino(ruim)).toBe('/');
   });
 });

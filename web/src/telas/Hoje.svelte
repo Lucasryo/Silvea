@@ -7,6 +7,7 @@
   import Anota from '../interno/Anota.svelte';
   import PopMensagens from '../interno/PopMensagens.svelte';
   import PopReceber from '../interno/PopReceber.svelte';
+  import { decideIa } from '../ligacoes/decide';
   import { le, pede } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
   import { pedidos } from '../nucleo/pedidos.svelte';
@@ -104,7 +105,7 @@
     {#each mural as a (a.id)}
       <article class="mural sobe"><div class="cresce"><b>{a.titulo}</b><p>{a.texto}</p><small>{a.de.nome}</small></div><button class="bt" onclick={() => leu(a)}>Li</button></article>
     {/each}
-    {#snippet decide()}<Decisoes v={p.decisoes} vivo={!atende} onhorario={horario} onreceber={(d, de) => (pop = { q: 'receber', id: d.acao.id!, de })} onmensagens={(de) => (pop = { q: 'mensagens', de })} onmudou={f.busca} />{/snippet}
+    {#snippet decide()}{#if decideIa()}{#await import('../ligacoes/PedidosDaIa.svelte') then { default: PedidosDaIa }}<PedidosDaIa />{:catch}{''}{/await}{/if}<Decisoes v={p.decisoes} vivo={!atende} onhorario={horario} onreceber={(d, de) => (pop = { q: 'receber', id: d.acao.id!, de })} onmensagens={(de) => (pop = { q: 'mensagens', de })} onmudou={f.busca} />{/snippet}
     {#snippet daArea()}{#if sessao.areas.some((a) => a !== 'medica')}{#await import('../areas/hoje/DaArea.svelte') then { default: DaArea }}{#each sessao.areas as area (area)}<DaArea {area} />{/each}{:catch}{''}{/await}{/if}{/snippet}
     {#snippet anota()}{#if sessao.tem('recados')}<Anota oncriou={() => void f.busca()} />{/if}{/snippet}
     {#if !atende}<div class={['numeros', { um: !sessao.pode('VerFinanceiro') }]}><Consultas so={null} onabre={horario} />{#if sessao.pode('VerFinanceiro')}<Dinheiro />{/if}</div>{/if}
