@@ -3,7 +3,7 @@ import type { Mudou } from '../nucleo/aovivo';
 import { avisos } from '../nucleo/avisos.svelte';
 import { uuid7 } from '../nucleo/id';
 import { aoVivo, sessao } from '../nucleo/sessao.svelte';
-import { horaDe, partes } from '../nucleo/tempo';
+import { horaDe, partes, somaDias } from '../nucleo/tempo';
 import { primeiro } from '../nucleo/texto';
 import type { Dia, Id, Instante } from '../nucleo/tipos';
 
@@ -14,6 +14,12 @@ export interface Falta {
   telefone?: string; aceita_mensagem: boolean; quantos: number; ultimo: Pedido | null;
   /** Até quando a clínica espera o sim. */
   ate: Instante; passou: boolean;
+}
+
+/** De hoje até uns dias à frente: a coluna da agenda e a fila aberta leem os mesmos dias. */
+export function faixaDe(dia: Dia): [Dia, Dia] {
+  const perto = somaDias(sessao.hoje, 4);
+  return [sessao.hoje, dia > perto && dia <= somaDias(sessao.hoje, 14) ? dia : perto];
 }
 
 /** Quem já foi chamado a confirmar, por quem e por onde. É a mesma fila em todos os computadores. */

@@ -4,6 +4,7 @@
   import { duracao, hora, horaDe, partes } from '../nucleo/tempo';
   import type { Compromisso, Dia, Id, Situacao } from '../nucleo/tipos';
   import { origemDe, type Origem } from '../pecas/lugar';
+  import { confirmacoes, faixaDe, falaPedido } from './confirmacoes.svelte';
   import { agenda } from './estado.svelte';
   import { buracos, espera } from './grade';
   import { pasta } from './pasta';
@@ -24,7 +25,11 @@
   const vez = $derived(chegou.reduce<Compromisso | null>((a, b) => (a && a.inicio <= b.inicio ? a : b), null)?.id);
   const dentro = $derived(de('atendimento'));
   const tarde = $derived(dia.filter((c) => c.atraso_min && espera(c)));
-  const falta = $derived(de('marcado'));
+  // Quem ainda não foi chamado vem antes: o resto espera a resposta da pessoa.
+  const pedido = (c: Compromisso): string => { const u = confirmacoes.de(c.id)?.ultimo; return u ? falaPedido(u) : ''; };
+  const falta = $derived(de('marcado').sort((a, b) => Number(Boolean(pedido(a))) - Number(Boolean(pedido(b)))));
+  const olha = $derived(visao.dia >= sessao.hoje && falta.length > 0);
+  $effect(() => (olha ? confirmacoes.mostra(...faixaDe(visao.dia)) : undefined));
   const passou = (iso: string | null): number => Math.max(0, Math.round((sessao.agora - Date.parse(iso ?? '')) / 60_000) || 0);
   const curto = (c: Compromisso): string => agenda.prof(c.profissional_id)?.curto ?? '';
 
@@ -78,7 +83,7 @@
   {#if falta.length}
     <section>
       <h2>Falta confirmar<span>{falta.length}</span></h2>
-      {#each falta.slice(0, 4) as c (c.id)}{@render pessoa(c, horaDe(c.inicio, sessao.fuso), `${curto(c)}, ${agenda.nomeTipo(c.tipo_id)}`)}{/each}
+      {#each falta.slice(0, 4) as c (c.id)}{@render pessoa(c, horaDe(c.inicio, sessao.fuso), pedido(c) || `${curto(c)}, ${agenda.nomeTipo(c.tipo_id)}`, confirmacoes.de(c.id)?.passou)}{/each}
       <button class="bt todo" onclick={(e) => onlista({ titulo: 'A confirmar', sub: 'Ligue e marque quem confirmou.', ids: falta.map((c) => c.id), passo: ['confirmado', 'Confirmou'], telefone: true, de: origemDe(e) })}>Ligar e confirmar</button>
     </section>
   {/if}

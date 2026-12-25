@@ -200,7 +200,7 @@
     font-variant-numeric: tabular-nums;
   }
   [role='gridcell'] {
-    min-height: 32px;
+    min-height: 34px;
     border-radius: 5px;
   }
   .grade button {

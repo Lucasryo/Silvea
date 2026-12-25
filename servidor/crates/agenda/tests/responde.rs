@@ -67,6 +67,38 @@ async fn a_vaga_fica_ate_alguem_fechar(dono: PgPool) {
     assert_eq!(p.b.pede(1, Recepcao, "POST", &chamados, Some(chama.clone())).await.0, StatusCode::NOT_FOUND);
     let outra = p.b.pede(0, Recepcao, "POST", &chamados, Some(com(chama, json!({ "id": novo_id() })))).await;
     assert_eq!(codigo(&outra), "ja_chamado");
+    // Duas fichas chamadas para a mesma vaga não se juntam antes de uma delas responder.
+    let gemea = novo_id();
+    let impede: Option<String> = {
+        let mut tx = p.b.dono.begin().await.unwrap();
+        sqlx::query("select set_config('app.clinica', $1, true)")
+            .bind(casa.id.to_string())
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query("insert into pacientes (clinica_id, id, nome) values ($1, $2, 'Nair C.')")
+            .bind(casa.id)
+            .bind(gemea)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query(
+            "insert into vaga_chamados (clinica_id, id, vaga_id, paciente_id, usuario_id, responder_ate, por) \
+             select clinica_id, $1, vaga_id, $2, usuario_id, responder_ate, por from vaga_chamados",
+        )
+        .bind(novo_id())
+        .bind(gemea)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        sqlx::query_scalar("select impede_juntar($1, $2)")
+            .bind(gemea)
+            .bind(casa.paciente)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap()
+    };
+    assert_eq!(impede.as_deref(), Some("mesma_vaga"));
     let chamado = &abertas(&p).await[0]["chamados"][0];
     let responde = format!("/agenda/chamados/{}", chamado["id"].as_str().unwrap());
     let nao = json!({ "versao": chamado["versao"], "resposta": "recusou" });

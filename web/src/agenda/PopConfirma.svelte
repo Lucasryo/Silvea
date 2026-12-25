@@ -2,13 +2,13 @@
   import { onMount } from 'svelte';
   import { le } from '../nucleo/api';
   import { sessao } from '../nucleo/sessao.svelte';
-  import { alta, diaFalado, horaDe, partes, somaDias } from '../nucleo/tempo';
+  import { alta, diaFalado, horaDe, partes } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
   import type { AgendaResposta, Compromisso, Dia } from '../nucleo/tipos';
   import type { Origem } from '../pecas/lugar';
   import Pessoa from '../pecas/Pessoa.svelte';
   import Pop from '../pecas/Pop.svelte';
-  import { confirmacoes, falaPedido, type Falta } from './confirmacoes.svelte';
+  import { confirmacoes, faixaDe, falaPedido, type Falta } from './confirmacoes.svelte';
   import { agenda } from './estado.svelte';
   import { pedeConfirmacao } from './pede';
 
@@ -18,9 +18,8 @@
    */
   interface Props { de: Origem; dia: Dia; onfecha: () => void; onabre: (c: Compromisso) => void }
   const { de, dia, onfecha, onabre }: Props = $props();
-  const FRENTE = 4;
   // svelte-ignore state_referenced_locally
-  const ate = dia > somaDias(sessao.hoje, FRENTE) && dia <= somaDias(sessao.hoje, 14) ? dia : somaDias(sessao.hoje, FRENTE);
+  const [, ate] = faixaDe(dia);
   $effect(() => confirmacoes.mostra(sessao.hoje, ate));
   // Confirmar um horário de outra semana precisa dele na memória.
   onMount(() => void le<AgendaResposta>(`/agenda?de=${sessao.hoje}&ate=${ate}`).then((r) => r.compromissos.forEach((c) => agenda.aplica(c)), () => {}));

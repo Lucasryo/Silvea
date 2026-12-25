@@ -16,7 +16,7 @@ begin
 end $$;
 -- No desfazer, a hora de antes volta com a linha.
 create trigger cancelado_quando before update of situacao on compromissos for each row
-  when ((new.situacao = 'cancelado') is distinct from (old.situacao = 'cancelado') and not desfazendo())
+  when ((new.situacao = 'cancelado') is distinct from (old.situacao = 'cancelado') and not desfazendo() and not juntando())
   execute function anota_cancelado();
 
 -- ---------------------------------------------------------------------------------------------------------
@@ -44,7 +44,7 @@ end $$;
 create trigger teto_ao_marcar before insert on compromissos for each row
   when (new.encaixe and new.situacao not in ('cancelado','faltou')) execute function confere_encaixes();
 create trigger teto_ao_mudar before update on compromissos for each row
-  when (new.encaixe and new.situacao not in ('cancelado','faltou')
+  when (new.encaixe and new.situacao not in ('cancelado','faltou') and not juntando()
         and (not old.encaixe or old.situacao in ('cancelado','faltou')
              or (old.inicio, old.profissional_id) is distinct from (new.inicio, new.profissional_id)))
   execute function confere_encaixes();
@@ -150,6 +150,12 @@ create index chamados_da_vaga on vaga_chamados (clinica_id, vaga_id, chamado_em)
 create index chamados_do_paciente on vaga_chamados (clinica_id, paciente_id);
 select proteger('vaga_chamados');
 select entra_no_paciente('vaga_chamados'::regclass);
+-- As duas fichas chamadas para a mesma vaga, sem resposta: juntar daria dois chamados iguais. Alguém responde antes.
+do $$ begin
+  execute regexp_replace(pg_get_functiondef('impede_juntar(uuid, uuid)'::regprocedure), 'select case', $r$select case
+    when exists (select 1 from vaga_chamados a join vaga_chamados b on b.clinica_id = a.clinica_id and b.vaga_id = a.vaga_id and b.paciente_id = p_para and b.resposta is null
+                 where a.clinica_id = clinica_atual() and a.paciente_id = p_de and a.resposta is null) then 'mesma_vaga'$r$);
+end $$;
 select captura('vaga_chamados', p_evento => 'vaga:vaga_id');
 
 create function abre_vaga() returns trigger language plpgsql as $$
