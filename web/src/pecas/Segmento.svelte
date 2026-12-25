@@ -63,7 +63,7 @@
     inset: -3px 0;
   }
   [aria-checked='true'] {
-    background: #fff;
+    background: var(--papel);
     border-color: var(--linha);
     box-shadow: var(--sombra-p);
     color: var(--tinta);

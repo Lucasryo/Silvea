@@ -171,6 +171,7 @@
   }
   .ronda .foi {
     background: var(--cor);
+    color: var(--sobre-cor);
   }
   .numero {
     display: flex;

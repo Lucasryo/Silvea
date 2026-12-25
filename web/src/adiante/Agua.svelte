@@ -110,8 +110,8 @@
   {#if w}
     <svg width={w} height={alto} aria-hidden="true">
       <defs>
-        <pattern id="{id}l" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="var(--suave)" /><rect width="2.5" height="7" fill="color-mix(in srgb, var(--cor) 26%, #fff)" /></pattern>
-        <pattern id="{id}f" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect width="7" height="7" fill="var(--critico-suave)" /><rect width="2.5" height="7" fill="color-mix(in srgb, var(--critico) 26%, #fff)" /></pattern>
+        <pattern id="{id}l" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="var(--suave)" /><rect width="2.5" height="7" fill="color-mix(in srgb, var(--cor) 26%, var(--papel))" /></pattern>
+        <pattern id="{id}f" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect width="7" height="7" fill="var(--critico-suave)" /><rect width="2.5" height="7" fill="color-mix(in srgb, var(--critico) 26%, var(--papel))" /></pattern>
         <clipPath id="{id}c"><rect x="0" y="0" width={w} height={y(0)} /></clipPath>
         <clipPath id="{id}b"><rect x="0" y={y(0)} width={w} height={Math.max(0, FUNDO - y(0) + 8)} /></clipPath>
       </defs>
@@ -131,10 +131,10 @@
       {#each marcas as q (q)}<text class="marca" x={w - 4} y={y(q) - 4} text-anchor="end">{curto(q)}</text>{/each}
       <text class="marca" x={w - 4} y={y(0) - 4} text-anchor="end">R$ 0</text>
       <line x1={x(vez)} x2={x(vez)} y1={ALTO - 4} y2={PE - 18} stroke="var(--tinta)" stroke-dasharray="3 4" />
-      <circle cx={x(vez)} cy={y(v[vez]!)} r="5.5" fill={v[vez]! < 0 ? 'var(--critico)' : 'var(--cor)'} stroke="#fff" stroke-width="2.5" />
+      <circle cx={x(vez)} cy={y(v[vez]!)} r="5.5" fill={v[vez]! < 0 ? 'var(--critico)' : 'var(--cor)'} stroke="var(--papel)" stroke-width="2.5" />
       {#each postas as c (c.i)}
         {const cy = $derived(PE + RAIA * c.k + RAIA / 2)}
-        {#if c.dia !== c.era}{const ox = $derived(x(casa(c.era, hoje)))}<line x1={ox} x2={c.cx} y1={cy} y2={cy} stroke="var(--cor)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" /><circle cx={ox} cy={cy} r="4" fill="#fff" stroke="var(--linha-forte)" stroke-width="2" />{/if}
+        {#if c.dia !== c.era}{const ox = $derived(x(casa(c.era, hoje)))}<line x1={ox} x2={c.cx} y1={cy} y2={cy} stroke="var(--cor)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" /><circle cx={ox} cy={cy} r="4" fill="var(--papel)" stroke="var(--linha-forte)" stroke-width="2" />{/if}
       {/each}
     </svg>
     <span class="diz" style:left="{Math.max(96, Math.min(w - 96, x(vez)))}px" aria-hidden="true"><b>{v[vez]! < 0 ? `\u2212 ${reais(-v[vez]!)}` : reais(v[vez]!)}</b> {emDia(somaDias(hoje, vez), hoje)}</span>
@@ -184,7 +184,7 @@
   .marca {
     font-size: 11px;
     paint-order: stroke;
-    stroke: #fff;
+    stroke: var(--papel);
     stroke-width: 3px;
   }
   .diz {
@@ -193,7 +193,7 @@
     padding: 2px 9px;
     border-radius: 7px;
     background: var(--tinta);
-    color: #fff;
+    color: var(--papel);
     font-size: 12.5px;
     white-space: nowrap;
     transform: translateX(-50%);
@@ -239,7 +239,7 @@
     content: '';
     width: calc(var(--r) * 2);
     height: calc(var(--r) * 2);
-    border: 2px solid #fff;
+    border: 2px solid var(--papel);
     border-radius: 50% 50% 50% 50% / 50%;
     border-top-left-radius: 2px;
     background: var(--tinta-2);

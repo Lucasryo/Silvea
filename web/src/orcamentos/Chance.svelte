@@ -40,7 +40,7 @@
     transition: transform 520ms var(--curva);
   }
   .meia b {
-    background: color-mix(in srgb, var(--cor) 55%, #fff);
+    background: color-mix(in srgb, var(--cor) 55%, var(--papel));
   }
   .baixa b {
     background: var(--tinta-3);

@@ -36,29 +36,29 @@
   path,
   circle {
     fill: none;
-    stroke: #a9a9a4;
+    stroke: var(--fio-2, #a9a9a4);
     stroke-linecap: round;
     stroke-linejoin: round;
     stroke-width: 1.4;
   }
   .pele {
-    fill: #fbfbfa;
+    fill: var(--desenho, #fbfbfa);
     stroke: none;
   }
   .forte {
-    stroke: #6c6e72;
+    stroke: var(--tinta-3);
     stroke-width: 2;
   }
   .fina {
-    stroke: #d6d6d2;
+    stroke: var(--fio, #d6d6d2);
     stroke-width: 1.2;
   }
   .sobrancelha {
-    stroke: #8d8e8c;
+    stroke: var(--fio-3, #8d8e8c);
     stroke-width: 4.5;
   }
   .iris {
-    fill: #dcdcd9;
-    stroke: #8d8e8c;
+    fill: var(--linha-forte);
+    stroke: var(--fio-3, #8d8e8c);
   }
 </style>

@@ -45,7 +45,7 @@
     padding: 0 6px;
     border-radius: 6px;
     background: var(--ambar);
-    color: var(--sobre-ambar, var(--tinta));
+    color: var(--sobre-cor);
     font-size: 12px;
     font-weight: 650;
     line-height: 20px;

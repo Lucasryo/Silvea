@@ -303,7 +303,7 @@
     padding: 10px 11px;
     border: 1px solid var(--linha);
     border-radius: 10px;
-    background: #fff;
+    background: var(--papel);
     box-shadow: var(--sombra-p);
     text-align: left;
     cursor: grab;

@@ -116,7 +116,7 @@
     height: 10px;
     border: 2px solid var(--linha-forte);
     border-radius: 50%;
-    background: #fff;
+    background: var(--papel);
   }
   ol .foi::before {
     background: var(--tinta);

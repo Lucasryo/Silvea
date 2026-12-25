@@ -47,7 +47,7 @@
     background: var(--ambar);
   }
   .meia i {
-    background: color-mix(in srgb, var(--cor) 48%, #fff);
+    background: color-mix(in srgb, var(--cor) 48%, var(--papel));
   }
   @keyframes enche {
     from {

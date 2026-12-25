@@ -20,9 +20,9 @@
     width: 17px;
     height: 17px;
     margin: 0;
-    border: 1.5px solid #b9babd;
+    border: 1.5px solid var(--fio-2, #b9babd);
     border-radius: 5px;
-    background: #fff center / 13px no-repeat;
+    background: var(--papel) center / 13px no-repeat;
     cursor: pointer;
     transition: background-color 140ms, border-color 140ms;
   }

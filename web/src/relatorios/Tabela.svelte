@@ -147,7 +147,7 @@
     position: sticky;
     left: 0;
     z-index: 1;
-    background: #fff;
+    background: var(--papel);
     font-weight: 600;
     white-space: nowrap;
   }
@@ -202,14 +202,14 @@
     margin-left: -1px;
     border-radius: 2px;
     background: var(--tinta);
-    box-shadow: 0 0 0 1.5px #fff;
+    box-shadow: 0 0 0 1.5px var(--papel);
   }
   tfoot > tr > * {
     position: sticky;
     bottom: 0;
     z-index: 2;
     border-top: 1px solid var(--linha-forte);
-    background: #fff;
+    background: var(--papel);
     font-weight: 600;
   }
   tfoot th {

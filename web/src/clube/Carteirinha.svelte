@@ -15,7 +15,7 @@
 </script>
 
 <div class="mesa" role="presentation" onpointermove={mexe} onpointerleave={() => (g = { x: 0, y: 0 })}>
-  <div class={['cartao', { parado }]} style:transform="rotateY({g.x * 9}deg) rotateX({g.y * -9}deg)" style:--brilho="{50 + g.x * 40}%">
+  <div class={['cartao sempre-claro', { parado }]} style:transform="rotateY({g.x * 9}deg) rotateX({g.y * -9}deg)" style:--brilho="{50 + g.x * 40}%">
     <svg class="agua" viewBox="0 0 400 252" preserveAspectRatio="none" aria-hidden="true"><path style:transform="translateY({252 - nivel * 214}px)" d="M0 10C70-6 130 24 200 10S330-6 400 10V260H0Z" /></svg>
     <span class="topo"><Gota t={20} /><b>silvea</b><em>{clinica}</em></span>
     <strong>{plano}</strong>

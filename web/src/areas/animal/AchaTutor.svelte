@@ -91,7 +91,7 @@
     padding: 5px;
     border: 1px solid var(--linha-forte);
     border-radius: var(--r);
-    background: #fff;
+    background: var(--papel);
     box-shadow: var(--sombra-pop, 0 12px 32px rgb(23 24 26 / 0.14));
   }
   li {

@@ -112,7 +112,7 @@
     padding: 16px 18px 18px;
     border: 1px solid var(--linha);
     border-radius: var(--r-g);
-    background: #fff;
+    background: var(--papel);
     box-shadow: var(--sombra-alta);
     outline: none;
     transform-origin: 0 var(--oy, 40%);
@@ -242,9 +242,9 @@
     width: 20px;
     height: 20px;
     flex: none;
-    border: 1.5px solid #9b9da1;
+    border: 1.5px solid var(--fio-3, #9b9da1);
     border-radius: 50%;
-    color: #fff;
+    color: var(--papel);
   }
   .on i {
     border-color: var(--cor);
@@ -267,7 +267,7 @@
     align-items: center;
     gap: 5px;
     margin-top: 4px;
-    color: #7a4100;
+    color: var(--sobre-suave, #7a4100);
     font-weight: 600;
   }
   .visita {

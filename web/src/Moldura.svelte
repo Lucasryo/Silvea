@@ -309,7 +309,7 @@
     padding: 10px 16px;
     border-radius: var(--r);
     background: var(--tinta);
-    color: #fff;
+    color: var(--papel);
     font-weight: 600;
   }
   .pula:focus {
@@ -463,7 +463,7 @@
     height: 60px;
     padding: 0 24px;
     border-bottom: 1px solid var(--linha);
-    background: #fff;
+    background: var(--papel);
   }
   .onde {
     display: flex;
@@ -497,13 +497,13 @@
     transition: background-color 140ms;
   }
   .busca:hover {
-    background: #ececea;
+    background: var(--linha);
   }
   kbd {
     padding: 2px 6px;
     border: 1px solid var(--linha-forte);
     border-radius: 5px;
-    background: #fff;
+    background: var(--papel);
     color: var(--tinta-2);
     font: 500 11px Inter, sans-serif;
   }
@@ -519,12 +519,13 @@
     min-width: 9px;
     height: 17px;
     padding: 0 4px;
-    border: 2px solid #fff;
+    border: 2px solid var(--papel);
     border-radius: 999px;
     box-sizing: content-box;
     background: var(--ambar);
     font-size: 11px;
     animation: pulo 480ms var(--curva);
+    color: var(--sobre-cor);
   }
   @keyframes pulo {
     from {
@@ -608,7 +609,7 @@
       display: flex;
       padding: 3px 4px env(safe-area-inset-bottom);
       border-top: 1px solid var(--linha);
-      background: #fff;
+      background: var(--papel);
     }
     .barra > * {
       position: relative;

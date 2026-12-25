@@ -68,6 +68,7 @@
     cursor: ew-resize;
     transform: translate(-50%, -50%);
     transition: scale 180ms var(--curva);
+    color: var(--sobre-cor);
   }
   button.pega {
     scale: 0.9;

@@ -18,7 +18,7 @@
 </script>
 
 {#each folhas(itens) as f, n (f.controlada)}
-  <article class={['folha', { papel }]} aria-label={f.controlada ? 'Folha do controlado' : 'Folha da receita'}>
+  <article class={['folha sempre-claro', { papel }]} aria-label={f.controlada ? 'Folha do controlado' : 'Folha da receita'}>
     <header><Logo t={papel ? 24 : 18} /><b>{clinica.nome}</b><span><b>{f.controlada ? 'Receita, medicamento controlado' : 'Receita'}</b>{diaCheio(dia)}</span></header>
     <p class="quem"><b>{r.paciente.nome}</b>{#if r.paciente.nascimento}<span>{anos(idade(r.paciente.nascimento, dia))}</span>{/if}</p>
     <ol>
@@ -42,7 +42,7 @@
     padding: 24px;
     border: 1px solid var(--linha-forte);
     border-radius: 4px;
-    background: #fff;
+    background: var(--papel);
     font-size: 12px;
     line-height: 1.4;
     animation: surge 220ms;

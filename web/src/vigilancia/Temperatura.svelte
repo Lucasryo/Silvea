@@ -228,7 +228,7 @@
   .ponto {
     width: 8px;
     height: 8px;
-    border: 1.5px solid #fff;
+    border: 1.5px solid var(--papel);
     border-radius: 50%;
     background: var(--tinta);
     translate: -50% 50%;
@@ -250,7 +250,7 @@
     height: 8px;
     border: 1.5px solid var(--atencao);
     border-radius: 2px;
-    background: #fff;
+    background: var(--papel);
     translate: -50% 0;
   }
   .legenda {

@@ -120,7 +120,7 @@
   /* Um botão âmbar só: com a prévia na tela, o da faixa espera em branco. */
   :global(body:has(.previa) .faixa > .bt.tinta) {
     border-color: var(--linha-forte);
-    background: #fff;
+    background: var(--papel);
   }
   .previa {
     container: previa / inline-size;
@@ -172,7 +172,7 @@
     gap: 10px;
     padding: 4px 6px 4px 16px;
     border-top: 1px solid var(--linha);
-    background: #fff;
+    background: var(--papel);
     color: var(--tinta-2);
     font-size: 13px;
   }
@@ -204,7 +204,7 @@
     font-weight: 600;
   }
   .papel {
-    fill: #fff;
+    fill: var(--papel);
     stroke: var(--linha);
   }
   .coluna {
@@ -231,7 +231,7 @@
     fill: var(--suave);
   }
   .agua {
-    fill: color-mix(in srgb, var(--cor) 38%, #fff);
+    fill: color-mix(in srgb, var(--cor) 38%, var(--papel));
   }
   .area {
     fill: color-mix(in srgb, var(--cor) 16%, transparent);

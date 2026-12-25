@@ -107,7 +107,7 @@
     padding: 7px 10px;
     border: 1px solid var(--linha-forte);
     border-radius: var(--r);
-    background: #fff;
+    background: var(--papel);
     text-align: left;
     transition: border-color 160ms, background-color 160ms;
   }

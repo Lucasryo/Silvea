@@ -233,19 +233,19 @@
     border: 1.5px solid var(--tinta);
     border-radius: 12px;
     background: var(--tinta);
-    color: #fff;
+    color: var(--papel);
     font-size: 12px;
     font-weight: 650;
     cursor: grab;
     animation: surge 220ms var(--curva);
   }
   .j1 {
-    background: #fff;
+    background: var(--papel);
     color: var(--tinta);
   }
   .j2 {
     border-style: dashed;
-    background: #fff;
+    background: var(--papel);
     color: var(--tinta);
   }
   .j3 {

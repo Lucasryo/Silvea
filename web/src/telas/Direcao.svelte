@@ -299,7 +299,7 @@
     margin-left: -1px;
     border-radius: 2px;
     background: var(--tinta);
-    box-shadow: 0 0 0 1.5px #fff;
+    box-shadow: 0 0 0 1.5px var(--papel);
   }
   @keyframes enche {
     from {

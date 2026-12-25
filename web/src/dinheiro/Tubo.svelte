@@ -53,7 +53,7 @@
     bottom: -3px;
     width: 4px;
     margin-left: -2px;
-    border: 1px solid #fff;
+    border: 1px solid var(--papel);
     background: var(--tinta);
   }
   .em b {

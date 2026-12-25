@@ -203,7 +203,7 @@
     width: 10px;
     height: 10px;
     margin-left: -5px;
-    border: 2px solid #fff;
+    border: 2px solid var(--papel);
     border-radius: 50%;
     background: var(--tinta-2);
     box-sizing: content-box;
@@ -310,7 +310,7 @@
   }
   .valor span {
     padding-inline: 4px;
-    background: #fff;
+    background: var(--papel);
     white-space: nowrap;
   }
   @keyframes respira {

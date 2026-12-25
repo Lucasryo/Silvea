@@ -53,7 +53,7 @@
   .regua span {
     position: absolute;
     inset: 0 auto;
-    border-right: 2px solid #fff;
+    border-right: 2px solid var(--papel);
     background: var(--linha);
     transition: background-color 200ms;
   }
@@ -65,7 +65,7 @@
     border-radius: 0 4px 4px 0;
   }
   .regua .aqui {
-    background: #c9c9c5;
+    background: var(--fio, #c9c9c5);
   }
   .regua i {
     position: absolute;
@@ -73,7 +73,7 @@
     width: 16px;
     height: 16px;
     margin: -8px;
-    border: 3px solid #fff;
+    border: 3px solid var(--papel);
     border-radius: 50%;
     background: var(--cor);
     box-shadow: var(--sombra);
@@ -84,7 +84,7 @@
     height: 10px;
     margin: -5px;
     border: 2px solid var(--tinta-3);
-    background: #fff;
+    background: var(--papel);
     box-shadow: none;
   }
   .cortes {

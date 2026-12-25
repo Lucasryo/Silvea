@@ -70,7 +70,7 @@ export const TIPOS = ['Aperta', 'Queima', 'Pontada', 'Formiga'];
 /** O achado em palavras: "dor 6, aperta" na pessoa, "nódulo de 2 cm" no animal. */
 export const dizMarca = (m: Marca): string => [m.forca === null ? '' : `dor ${m.forca}`, m.forca !== null && m.tipo === 'Dor' ? '' : m.tipo?.toLowerCase(), m.desde].filter(Boolean).join(', ');
 export const corDaForca = (n: number | null): string => ((n ??= 0) < 3.5 ? '#F2A20C' : n < 6.5 ? '#E5701C' : '#D3331F');
-export const textoDaForca = (n: number | null): string => ((n ??= 0) < 3.5 ? '#A85800' : n < 6.5 ? '#B4430B' : '#B4232A');
+export const textoDaForca = (n: number | null): string => ((n ??= 0) < 3.5 ? 'var(--forca-1, #A85800)' : n < 6.5 ? 'var(--forca-2, #B4430B)' : 'var(--forca-3, #B4232A)');
 
 export const ESTADOS: Record<Exame[string]['e'], { nome: string; tom: 'feito' | 'atencao' | 'critico' }> = {
   ok: { nome: 'Sem alteração', tom: 'feito' },

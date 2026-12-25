@@ -321,7 +321,7 @@
     background: var(--nevoa);
   }
   .registro .entrada {
-    background: #fff;
+    background: var(--papel);
   }
   .horas .entrada {
     width: 130px;
@@ -334,7 +334,7 @@
   .horas .so {
     width: 56px;
     height: 56px;
-    background: #fff;
+    background: var(--papel);
   }
   [aria-pressed='true'] {
     border-color: var(--tinta) !important;

@@ -432,7 +432,7 @@
     padding: 8px 8px 8px 20px;
     border-radius: var(--r-g);
     background: var(--tinta);
-    color: #fff;
+    color: var(--papel);
     box-shadow: var(--sombra-alta);
     translate: -50% 0;
     animation: sobe 320ms var(--curva);

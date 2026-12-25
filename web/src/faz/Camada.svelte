@@ -42,7 +42,7 @@
     padding: 9px 9px 9px 14px;
     border: 1px solid var(--linha-forte);
     border-radius: var(--r-g);
-    background: #fff;
+    background: var(--papel);
     box-shadow: var(--sombra-alta);
     animation: sobe 0.3s var(--curva);
     transition: bottom 0.3s var(--curva);

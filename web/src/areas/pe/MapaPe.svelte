@@ -172,19 +172,19 @@
     border: 1px solid var(--tinta);
     border-radius: 11px;
     background: var(--tinta);
-    color: #fff;
+    color: var(--papel);
     font-size: 12px;
     font-weight: 600;
     line-height: 1;
     transition: transform 200ms var(--curva), background-color 160ms;
   }
   .marca span {
-    box-shadow: 0 0 0 2px #fff;
+    box-shadow: 0 0 0 2px var(--papel);
   }
   .marca.sarou span,
   .sarou .n {
     border-color: var(--linha-forte);
-    background: #fff;
+    background: var(--papel);
     color: var(--tinta-3);
   }
   .marca.olha span,
@@ -268,7 +268,7 @@
     background: var(--cor);
   }
   .sarou .tempo i {
-    background: #b9bab8;
+    background: var(--fio-2, #b9bab8);
   }
   @container mapa (min-width: 1000px) {
     .vistas {

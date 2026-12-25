@@ -66,7 +66,7 @@
   }
 </script>
 
-<dialog bind:this={dialogo} aria-label="Fotografar: {serie}" oncancel={(e) => { e.preventDefault(); if (foto) denovo(); else onfecha(); }}>
+<dialog class="sempre-claro" bind:this={dialogo} aria-label="Fotografar: {serie}" oncancel={(e) => { e.preventDefault(); if (foto) denovo(); else onfecha(); }}>
   <header><span class="cresce"><b>{serie}</b><small>{foto ? 'Confira antes de guardar' : antes ? 'Encaixe na foto anterior' : 'Esta é a primeira. As próximas se encaixam nela'}</small></span><button type="button" class="claro" onclick={onfecha}>Fechar</button></header>
   <div class="quadro">
     {#if erro}<div class="nao"><p role="alert">{erro}</p><div class="linha"><button class="bt" onclick={liga}>Tentar de novo</button><button class="bt tinta" onclick={onarquivo}>Escolher uma foto</button></div></div>

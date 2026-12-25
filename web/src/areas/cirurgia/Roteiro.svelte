@@ -91,7 +91,7 @@
     padding: 10px 6px 6px;
     border: 1px solid var(--linha);
     border-radius: var(--r-g);
-    background: #fff;
+    background: var(--papel);
   }
   .itens p {
     padding: 0 10px 4px;

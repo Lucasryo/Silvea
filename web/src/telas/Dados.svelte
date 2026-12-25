@@ -155,7 +155,7 @@
     min-height: 430px;
     padding: 24px 22px 18px;
     border-radius: 3px;
-    background: #fff;
+    background: var(--papel);
     box-shadow: var(--sombra);
     font-size: 12.5px;
     line-height: 1.75;

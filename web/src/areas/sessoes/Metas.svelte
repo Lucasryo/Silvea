@@ -121,7 +121,7 @@
     left: calc(var(--n) * (100% - 14px));
     width: 14px;
     height: 14px;
-    border: 3px solid #fff;
+    border: 3px solid var(--papel);
     border-radius: 50%;
     background: var(--cor);
     box-shadow: 0 0 0 1px var(--linha-forte);

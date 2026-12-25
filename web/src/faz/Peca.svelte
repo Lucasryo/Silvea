@@ -46,7 +46,7 @@
     padding: 5px 13px 6px;
     border: 1px solid var(--linha-forte);
     border-radius: 3px 14px 14px;
-    background: #fff;
+    background: var(--papel);
     text-align: left;
   }
   .frase:hover {

@@ -112,7 +112,7 @@
   .trilho .novo {
     inset-block: 0;
     background: var(--ambar);
-    border: 1px solid #fff;
+    border: 1px solid var(--papel);
   }
   .frase b {
     font-weight: 600;
@@ -143,7 +143,7 @@
     align-content: center;
     min-height: 48px;
     padding: 4px 8px;
-    background: #fff;
+    background: var(--papel);
     text-align: left;
     white-space: normal;
     line-height: 1.25;

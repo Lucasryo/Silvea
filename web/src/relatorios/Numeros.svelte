@@ -300,7 +300,7 @@
     @bottom-right {
       content: counter(page) ' de ' counter(pages);
       font: 8pt Onest, sans-serif;
-      color: #57534b;
+      color: var(--sobre-suave, #57534b);
     }
   }
   @page deitado {
@@ -309,7 +309,7 @@
     @bottom-right {
       content: counter(page) ' de ' counter(pages);
       font: 8pt Onest, sans-serif;
-      color: #57534b;
+      color: var(--sobre-suave, #57534b);
     }
   }
   @media print {

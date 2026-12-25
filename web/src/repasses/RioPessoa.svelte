@@ -79,13 +79,13 @@
     opacity: 0.45;
   }
   .claro {
-    fill: color-mix(in srgb, var(--cor) 17%, #fff);
+    fill: color-mix(in srgb, var(--cor) 17%, var(--papel));
   }
   .cheio {
     fill: var(--cor);
   }
   .preso {
-    fill: color-mix(in srgb, var(--ambar) 38%, #fff);
+    fill: color-mix(in srgb, var(--ambar) 38%, var(--papel));
   }
   .tampa {
     fill: var(--atencao);

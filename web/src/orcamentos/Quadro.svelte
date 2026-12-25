@@ -153,7 +153,7 @@
   .dica {
     padding: 12px;
     border-radius: var(--r);
-    background: #fff;
+    background: var(--papel);
     color: var(--tinta);
     font-size: 13px;
     font-weight: 550;
@@ -188,7 +188,7 @@
       padding: 8px 10px;
       border: 1px solid var(--linha);
       border-radius: var(--r-g);
-      background: #fff;
+      background: var(--papel);
     }
     .cabeca h2 {
       overflow: hidden;

@@ -143,7 +143,7 @@
     padding: 8px 12px;
     border: 1px solid var(--linha);
     border-radius: 9px;
-    background: #fff;
+    background: var(--papel);
     box-shadow: var(--sombra);
     font-size: 13px;
     pointer-events: none;

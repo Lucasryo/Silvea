@@ -152,7 +152,7 @@
     width: 9px;
     height: 9px;
     margin: -4.5px;
-    border: 2px solid #fff;
+    border: 2px solid var(--papel);
     border-radius: 50%;
     background: var(--tinta-2);
     transition: transform 180ms var(--curva);

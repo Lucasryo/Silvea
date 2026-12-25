@@ -109,7 +109,7 @@
     background: rgb(180 35 42 / 0.08);
   }
   textarea {
-    background: #fff;
+    background: var(--papel);
     color: var(--tinta);
     resize: vertical;
   }

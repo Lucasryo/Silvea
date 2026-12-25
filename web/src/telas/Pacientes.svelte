@@ -268,7 +268,7 @@
     padding: 0 5px;
     border: 1px solid var(--linha-forte);
     border-radius: 5px;
-    background: #fff;
+    background: var(--papel);
     color: var(--tinta-2);
     font: 550 11.5px/17px Inter, sans-serif;
     text-align: center;

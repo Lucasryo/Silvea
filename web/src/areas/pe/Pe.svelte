@@ -18,21 +18,21 @@
 
 <style>
   .pele {
-    fill: #fbfbfa;
-    stroke: #6c6e72;
+    fill: var(--desenho, #fbfbfa);
+    stroke: var(--tinta-3);
     stroke-width: 1.8;
     stroke-linejoin: round;
     stroke-linecap: round;
   }
   .fina {
     fill: none;
-    stroke: #d5d5d1;
+    stroke: var(--fio, #d5d5d1);
     stroke-width: 1.4;
     stroke-linecap: round;
   }
   .unha {
-    fill: #fff;
-    stroke: #a9aaa8;
+    fill: var(--papel);
+    stroke: var(--fio-2, #a9aaa8);
     stroke-width: 1.2;
     stroke-linejoin: round;
   }

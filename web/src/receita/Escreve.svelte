@@ -400,7 +400,7 @@
     padding: 20px;
     border: 1px solid var(--linha);
     border-radius: var(--r);
-    background: #fff;
+    background: var(--papel);
     font-size: 14px;
   }
   .dela h3 {

@@ -186,7 +186,7 @@
     left: 14px;
     bottom: 3px;
     padding: 0 4px;
-    background: rgb(255 255 255 / 0.85);
+    background: color-mix(in srgb, var(--papel) 85%, transparent);
     color: var(--tinta-2);
     font-size: 12.5px;
   }
@@ -208,7 +208,7 @@
     top: -8px;
     width: 16px;
     height: 16px;
-    border: 3px solid #fff;
+    border: 3px solid var(--papel);
     border-radius: 50%;
     background: var(--ambar);
     box-shadow: 0 0 0 1px rgb(27 23 18 / 0.25);
@@ -227,7 +227,7 @@
     padding: 4px 10px;
     border-radius: var(--r);
     background: var(--tinta);
-    color: #fff;
+    color: var(--papel);
     font-size: 12.5px;
     font-weight: 550;
     white-space: nowrap;

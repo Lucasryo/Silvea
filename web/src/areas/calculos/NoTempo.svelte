@@ -107,7 +107,7 @@
     width: 12px;
     height: 12px;
     margin: -6px;
-    border: 2px solid #fff;
+    border: 2px solid var(--papel);
     border-radius: 50%;
     background: var(--tinta-3);
     transition: scale 160ms var(--curva);

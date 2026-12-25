@@ -188,7 +188,7 @@
     padding: 0 10px;
     border: 0;
     border-radius: var(--r-p);
-    background: rgb(255 255 255 / 0.94);
+    background: color-mix(in srgb, var(--papel) 94%, transparent);
     box-shadow: var(--sombra-p);
     color: var(--tinta);
     font-weight: 600;

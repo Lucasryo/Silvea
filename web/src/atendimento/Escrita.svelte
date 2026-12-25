@@ -347,7 +347,7 @@
     align-items: center;
     border: 1px solid var(--linha);
     border-radius: var(--r);
-    background: #fff;
+    background: var(--papel);
     translate: 0 var(--y);
     transition: translate 280ms var(--curva), border-color 180ms;
     animation: chega 460ms var(--curva) backwards;
@@ -411,7 +411,7 @@
     padding: 8px;
     border: 1px solid var(--linha);
     border-radius: var(--r-g);
-    background: #fff;
+    background: var(--papel);
     box-shadow: var(--sombra);
     transform-origin: 20px 0;
     animation: abre 220ms var(--curva);

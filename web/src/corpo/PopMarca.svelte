@@ -72,7 +72,7 @@
     margin-top: -9px;
     border: 3px solid var(--c);
     border-radius: 50%;
-    background: #fff;
+    background: var(--papel);
     box-shadow: 0 2px 8px rgb(20 20 22 / 0.2);
   }
   input[type='range']::-moz-range-thumb {
@@ -80,7 +80,7 @@
     height: 22px;
     border: 3px solid var(--c);
     border-radius: 50%;
-    background: #fff;
+    background: var(--papel);
   }
   .fichas {
     display: grid;

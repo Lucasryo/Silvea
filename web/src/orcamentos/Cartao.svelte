@@ -131,7 +131,7 @@
       position: absolute;
       inset: -4px -3px -4px auto;
       padding-left: 34px;
-      background: linear-gradient(90deg, transparent, #fff 28px);
+      background: linear-gradient(90deg, transparent, var(--papel) 28px);
       opacity: 0;
       transform: translateX(8px);
       transition: opacity 160ms, transform 220ms var(--curva);
@@ -141,7 +141,7 @@
     .pe:has(> :global(button)) .acoes {
       inset-inline: -3px auto;
       padding: 0 24px 0 0;
-      background: linear-gradient(270deg, transparent, #fff 20px);
+      background: linear-gradient(270deg, transparent, var(--papel) 20px);
       transform: translateX(-8px);
     }
     .cartao:hover .pe .acoes.acoes,

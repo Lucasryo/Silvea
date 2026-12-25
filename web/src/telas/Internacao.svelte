@@ -175,7 +175,7 @@
     padding: 8px 12px;
     border: 1px solid var(--linha-forte);
     border-radius: var(--r);
-    background: #fff;
+    background: var(--papel);
     box-shadow: var(--sombra);
     text-align: left;
     pointer-events: none;
@@ -202,7 +202,7 @@
     overflow: hidden;
     border: 1px solid var(--linha-forte);
     border-radius: var(--r-g);
-    background: #fff;
+    background: var(--papel);
     transition: border-color 180ms, box-shadow 180ms;
   }
   .box.vez {
@@ -250,7 +250,7 @@
     align-items: center;
     padding: 6px 12px 9px 16px;
     border-top: 1px solid var(--linha);
-    background: #fff;
+    background: var(--papel);
     transition: opacity 180ms;
   }
   .c.indo {

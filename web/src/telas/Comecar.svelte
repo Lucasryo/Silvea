@@ -219,7 +219,7 @@
     flex: none;
     border: 1.5px solid var(--linha-forte);
     border-radius: 50%;
-    background: #fff;
+    background: var(--papel);
     font-size: 12.5px;
     font-style: normal;
     font-weight: 600;

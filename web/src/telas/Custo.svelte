@@ -277,7 +277,7 @@
     width: 2px;
     height: 12px;
     background: var(--tinta);
-    outline: 2px solid #fff;
+    outline: 2px solid var(--papel);
     transition: left 320ms var(--curva);
   }
   .alto {

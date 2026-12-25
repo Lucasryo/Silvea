@@ -46,7 +46,7 @@
     padding: 3px 4px 3px 16px;
     border: 1px solid var(--linha);
     border-radius: var(--r-g);
-    background: #fff;
+    background: var(--papel);
     color: var(--tinta-2);
     transition: border-color 180ms, box-shadow 180ms;
   }

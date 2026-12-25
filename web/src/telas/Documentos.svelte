@@ -273,7 +273,7 @@
   .dia th {
     height: 32px;
     padding: 9px 14px 4px;
-    background: #fff;
+    background: var(--papel);
     color: var(--tinta-2);
     font-size: 12.5px;
     font-weight: 600;

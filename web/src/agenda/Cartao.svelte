@@ -76,7 +76,7 @@
     padding: 5px 9px 5px 15px;
     border: 1px solid var(--linha-forte);
     border-radius: 8px;
-    background: #fff;
+    background: var(--papel);
     overflow: hidden;
     line-height: 1.35;
     font-size: 13.5px;
@@ -97,7 +97,7 @@
   }
   .c:hover,
   .c:focus-visible {
-    border-color: #bdbdba;
+    border-color: var(--fio-2, #bdbdba);
     transform: translateY(-1px);
     box-shadow: var(--sombra);
     z-index: 2;
@@ -165,7 +165,7 @@
   em {
     padding: 0 6px;
     border-radius: 5px;
-    background: #fff;
+    background: var(--papel);
     box-shadow: 0 0 0 1px var(--linha-forte);
     font-size: 11.5px;
     font-style: normal;
@@ -179,7 +179,7 @@
   }
   .finalizado {
     border-color: var(--linha);
-    background: #fff;
+    background: var(--papel);
   }
   .finalizado::before {
     opacity: 0.3;

@@ -95,7 +95,7 @@
     line-height: 1;
   }
   .nosso {
-    background: #fff;
+    background: var(--papel);
     box-shadow: var(--sombra);
     animation: pousa 620ms var(--curva) 260ms backwards;
   }

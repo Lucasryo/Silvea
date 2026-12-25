@@ -32,7 +32,7 @@
     padding: 8px 8px 8px 18px;
     border: 1px solid var(--linha-forte);
     border-radius: var(--r-g);
-    background: #fff;
+    background: var(--papel);
     box-shadow: var(--sombra-alta);
     translate: -50% 0;
     overflow: hidden;

@@ -344,7 +344,7 @@
     padding: 4px 9px;
     border: 1px solid var(--linha);
     border-radius: var(--r-p);
-    background: #fff;
+    background: var(--papel);
     font-size: 12px;
     line-height: 1.25;
     text-align: left;
@@ -369,7 +369,7 @@
     padding: 0;
     border: 2px solid var(--tinta);
     border-radius: 50%;
-    background: #fff;
+    background: var(--papel);
   }
   .bola::after {
     content: '';
@@ -416,7 +416,7 @@
     padding: 5px 11px;
     border-radius: var(--r-p);
     background: var(--tinta);
-    color: #fff;
+    color: var(--papel);
     font-size: 12.5px;
     font-weight: 500;
     white-space: nowrap;

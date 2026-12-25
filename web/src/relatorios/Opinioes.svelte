@@ -233,7 +233,7 @@
     background: var(--atencao);
   }
   i.meio {
-    background: #b0b1b4;
+    background: var(--fio-2, #b0b1b4);
   }
   i.bom {
     background: var(--cor);

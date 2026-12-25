@@ -134,7 +134,7 @@
     width: 100%;
     padding: 14px 16px;
     border-color: var(--cor);
-    background: color-mix(in srgb, var(--suave) 45%, #fff);
+    background: color-mix(in srgb, var(--suave) 45%, var(--papel));
     text-align: left;
   }
   .vivo .cresce {

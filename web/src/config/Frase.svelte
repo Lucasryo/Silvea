@@ -132,7 +132,7 @@
     flex-wrap: wrap;
   }
   .numero :global(.passo) {
-    background: #fff;
+    background: var(--papel);
   }
   .teste {
     display: grid;
@@ -148,7 +148,7 @@
     color: var(--tinta-2);
   }
   .teste .pilula {
-    background: #fff;
+    background: var(--papel);
   }
   .teste .pilula[aria-pressed='true'] {
     background: var(--suave);
@@ -177,7 +177,7 @@
   }
   .sim i {
     background: var(--feito);
-    color: #fff;
+    color: var(--papel);
   }
   b {
     display: block;

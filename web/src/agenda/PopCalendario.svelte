@@ -77,7 +77,7 @@
   }
   .mes .sim {
     background: var(--tinta);
-    color: #fff;
+    color: var(--papel);
     box-shadow: none;
   }
 </style>

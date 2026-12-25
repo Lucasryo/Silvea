@@ -22,7 +22,7 @@
   }
   .fica {
     border-color: var(--linha);
-    background: #fff;
+    background: var(--papel);
   }
   .nome {
     font-weight: 600;
@@ -37,7 +37,7 @@
     padding: 8px 10px;
     border: 1px solid var(--linha-forte);
     border-radius: var(--r-p);
-    background: #fff;
+    background: var(--papel);
     font: 13px/1.5 ui-monospace, 'SF Mono', Menlo, monospace;
     overflow-wrap: anywhere;
     resize: none;

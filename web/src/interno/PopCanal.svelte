@@ -106,6 +106,6 @@
     height: 28px;
     border-radius: 50%;
     background: var(--feito);
-    color: #fff;
+    color: var(--papel);
   }
 </style>

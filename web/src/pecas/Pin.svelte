@@ -143,7 +143,7 @@
   input:focus ~ i:last-of-type.cheia {
     border-color: var(--cor);
     box-shadow: 0 0 0 1px var(--cor);
-    background: #fff;
+    background: var(--papel);
   }
   .apagado {
     opacity: 0.45;

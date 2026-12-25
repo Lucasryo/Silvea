@@ -143,7 +143,7 @@
   .grupo th {
     height: 32px;
     padding: 10px 14px 4px;
-    background: #fff;
+    background: var(--papel);
     color: var(--tinta-2);
     font-size: 12.5px;
     font-weight: 600;
@@ -196,7 +196,7 @@
     min-height: 48px;
     padding: 6px 10px 6px 0;
     border-bottom: 1px solid var(--linha);
-    background: #fff;
+    background: var(--papel);
   }
   .curta li {
     align-items: flex-start;
@@ -226,7 +226,7 @@
   .cheia :global(svg) {
     border-color: var(--feito);
     background: var(--feito);
-    color: #fff;
+    color: var(--papel);
   }
   .indo .caixa :global(svg) {
     animation: pula 420ms var(--curva);

@@ -48,7 +48,7 @@
     padding: 12px 10px 12px 16px;
     border: 1px solid var(--linha);
     border-radius: 14px;
-    background: #fff;
+    background: var(--papel);
     box-shadow: var(--sombra-alta, 0 14px 40px rgb(20 20 22 / 16%));
     pointer-events: auto;
     animation: vem 480ms var(--curva);

@@ -326,7 +326,7 @@
 {/snippet}
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<dialog bind:this={dlg} class={{ saindo }} aria-label="Exames de imagem de {nome}" tabindex="-1" oncancel={esc} onkeydown={tecla}>
+<dialog bind:this={dlg} class={['sempre-claro', { saindo }]} aria-label="Exames de imagem de {nome}" tabindex="-1" oncancel={esc} onkeydown={tecla}>
   <span class="gota" aria-hidden="true"></span>
   <div class="palco">
     <header>

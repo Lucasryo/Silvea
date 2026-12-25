@@ -33,7 +33,7 @@
     margin-top: -8px;
     border: 2px solid var(--cor);
     border-radius: 50%;
-    background: #fff;
+    background: var(--papel);
     box-shadow: var(--sombra-p);
   }
   input::-moz-range-thumb {
@@ -41,7 +41,7 @@
     height: 18px;
     border: 2px solid var(--cor);
     border-radius: 50%;
-    background: #fff;
+    background: var(--papel);
   }
   .vazia::-webkit-slider-runnable-track {
     background: var(--linha-forte);

@@ -147,7 +147,7 @@
     border-left: 1px solid var(--linha);
   }
   .cel:hover {
-    background: #fff;
+    background: var(--papel);
   }
   .cel > span {
     min-width: 0;

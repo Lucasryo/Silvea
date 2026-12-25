@@ -71,7 +71,7 @@
     margin-left: -4px;
     border: 1.5px solid var(--tinta-3);
     border-radius: 50%;
-    background: #fff;
+    background: var(--papel);
   }
   .foi::after {
     border-color: var(--linha-forte);

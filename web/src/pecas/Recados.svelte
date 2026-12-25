@@ -67,7 +67,7 @@
     <!-- Na camada de cima, senão a comemoração passa por trás do cartão aberto. -->
     <div class="festa" aria-hidden="true" popover="manual" {@attach (no) => (no as HTMLElement).showPopover()}>
       <div class="gotas">{#each Array.from({ length: 10 }, (_, i) => i) as i (i)}<i style:--a="{i * 36}deg" style:--d="{(i % 3) * 30}ms"></i>{/each}</div>
-      <span class="selo"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path pathLength="1" d="M5 12.5l4.5 4.5L19 7.5" /></svg></span>
+      <span class="selo"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="var(--papel)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path pathLength="1" d="M5 12.5l4.5 4.5L19 7.5" /></svg></span>
       <strong>{festa.atual.titulo}</strong>
       <span>{festa.atual.texto}</span>
     </div>
@@ -117,7 +117,7 @@
     min-height: 44px;
     padding: 4px 4px 4px 18px;
     border-radius: var(--r-g);
-    background: var(--tinta);
+    background: var(--faixa, var(--tinta));
     color: #fff;
     font-weight: 500;
     box-shadow: var(--sombra-alta);
@@ -173,7 +173,7 @@
     margin: -100px 0 0 -140px;
     padding: 30px 24px 26px;
     border-radius: var(--r-g);
-    background: #fff;
+    background: var(--papel);
     box-shadow: var(--sombra-alta);
     text-align: center;
     color: var(--tinta-2);

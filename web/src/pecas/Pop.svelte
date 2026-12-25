@@ -145,7 +145,7 @@
     overflow: clip;
   }
   dialog::backdrop {
-    background: rgb(20 20 22 / 0.32);
+    background: var(--veu, rgb(20 20 22 / 0.32));
     backdrop-filter: blur(5px);
     animation: surge 220ms ease-out;
   }
@@ -169,7 +169,7 @@
     width: min(var(--largura), calc(100vw - 24px));
     max-height: calc(100dvh - 24px);
     border-radius: var(--r-g);
-    background: #fff;
+    background: var(--papel);
     box-shadow: var(--sombra-alta);
     outline: none;
     transform-origin: var(--ox, 50%) var(--oy, 50%);

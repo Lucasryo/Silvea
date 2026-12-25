@@ -256,9 +256,9 @@
     flex: none;
     width: 18px;
     height: 18px;
-    border: 1.5px solid color-mix(in srgb, var(--atencao) 65%, #fff);
+    border: 1.5px solid color-mix(in srgb, var(--atencao) 65%, var(--papel));
     border-radius: 50%;
-    color: #fff;
+    color: var(--papel);
     transition: background-color 200ms, border-color 200ms;
   }
   ul .ok i {
@@ -281,7 +281,7 @@
   }
   .vivo {
     padding: 16px;
-    border-color: color-mix(in srgb, var(--atencao) 55%, #fff);
+    border-color: color-mix(in srgb, var(--atencao) 55%, var(--papel));
   }
   ol {
     display: grid;
@@ -297,9 +297,9 @@
     top: 5px;
     width: 11px;
     height: 11px;
-    border: 2px solid #9b9da1;
+    border: 2px solid var(--fio-3, #9b9da1);
     border-radius: 50%;
-    background: #fff;
+    background: var(--papel);
     z-index: 1;
   }
   ol li.ok::before {

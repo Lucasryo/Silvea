@@ -156,6 +156,7 @@
   .casas .vez {
     border-color: var(--cor-funda);
     background: var(--cor);
+    color: var(--sobre-cor);
   }
   .traco {
     position: relative;

@@ -87,7 +87,7 @@
     width: 14px;
     height: 14px;
     margin-left: -7px;
-    border: 3px solid #fff;
+    border: 3px solid var(--papel);
     border-radius: 50%;
     background: var(--tinta);
   }

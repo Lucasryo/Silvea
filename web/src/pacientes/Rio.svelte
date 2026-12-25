@@ -106,7 +106,7 @@
   .dia ul {
     border: 1px solid var(--linha);
     border-radius: var(--r-g);
-    background: #fff;
+    background: var(--papel);
     overflow: hidden;
     transition: border-color 300ms, box-shadow 300ms;
   }
@@ -196,7 +196,7 @@
     padding: 0 7px;
     border-radius: 5px;
     background: var(--ambar);
-    color: var(--tinta);
+    color: var(--sobre-cor);
     font-size: 12px;
     line-height: 20px;
   }

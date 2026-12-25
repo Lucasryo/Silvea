@@ -1,0 +1,81 @@
+/* A tela escura, só no sistema da clínica: site, televisão, celular do paciente e plataforma não trazem este arquivo.
+   `public/tela.js` põe o atributo antes do primeiro desenho. Dentro de `screen`, o que sai na impressora continua claro. */
+@media screen {
+  :root[data-escura],
+  .sempre-escuro {
+    --tinta: #f2f0ec;
+    --tinta-2: #bfbbb4;
+    --tinta-3: #a39f98;
+    --papel: #1b1a18;
+    --nevoa: #252321;
+    --bandeja: #131211;
+    --linha: #302e2b;
+    --linha-forte: #4a4642;
+    --suave: #38290d;
+    --link: #f2f0ec;
+    --feito: #cbc7c0;
+    --feito-suave: #2b2927;
+    --atencao: #f29a6b;
+    --atencao-suave: #3d2417;
+    --critico: #ff9a9f;
+    --critico-suave: #451f23;
+    --critico-forte: #552529;
+    --pasta-1: #7ba7f2;
+    --pasta-2: #ee7fab;
+    --pasta-3: #a898f2;
+    --pasta-4: #5cb8df;
+    --pasta-5: #e08e67;
+    --pasta-6: #c4a07b;
+    --pasta-7: #cb88e4;
+    --pasta-8: #a5aebb;
+    /* O que tem tom próprio na clara: o desenho e o seu traço, do mais apagado ao mais forte, o véu e a escala de calor. */
+    --desenho: #2b2927;
+    --desenho-2: #353230;
+    --trama: #2c2a27;
+    --fio: #45413d;
+    --fio-2: #6b665f;
+    --fio-3: #8f8a82;
+    --veu: rgb(8 7 6 / 0.62);
+    --sobre-suave: #e6c98c;
+    --faixa: #3b3834;
+    --calor-1: #2f2119;
+    --calor-2: #4a2e1f;
+    --calor-3: #6b3f28;
+    --calor-4: #85492b;
+    --forca-1: #f9b52b;
+    --forca-2: #f59d6c;
+    --forca-3: #ff9a9f;
+    --sombra-p: 0 1px 2px rgb(0 0 0 / 0.3);
+    --sombra: 0 0 0 1px rgb(255 240 220 / 0.06), 0 12px 32px -10px rgb(0 0 0 / 0.6);
+    --sombra-alta: 0 0 0 1px rgb(255 240 220 / 0.09), 0 28px 64px -18px rgb(0 0 0 / 0.8);
+    color-scheme: dark;
+  }
+  /* No escuro a sombra quase some: quem flutua se separa por ser mais claro. */
+  :root[data-escura] dialog:not(.sempre-claro) {
+    --papel: #23211f;
+    --nevoa: #2e2c29;
+    --bandeja: #1a1917;
+    --linha: #383531;
+    --linha-forte: #55504b;
+    --desenho: #312f2c;
+  }
+  :root[data-escura] .sempre-claro {
+    --critico-forte: initial;
+    --desenho: initial;
+    --desenho-2: initial;
+    --trama: initial;
+    --fio: initial;
+    --fio-2: initial;
+    --fio-3: initial;
+    --veu: initial;
+    --sobre-suave: initial;
+    --faixa: initial;
+    --calor-1: initial;
+    --calor-2: initial;
+    --calor-3: initial;
+    --calor-4: initial;
+    --forca-1: initial;
+    --forca-2: initial;
+    --forca-3: initial;
+  }
+}

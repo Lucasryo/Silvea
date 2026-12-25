@@ -130,7 +130,7 @@
     display: grid;
     grid-template-rows: auto 1fr;
     min-height: 100dvh;
-    background: #fff;
+    background: var(--papel);
   }
   .marca {
     gap: 12px;

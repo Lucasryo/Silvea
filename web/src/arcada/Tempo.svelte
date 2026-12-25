@@ -17,7 +17,7 @@
     <p class="linha larga"><b class="corta">{diz}</b>{#if dinheiro}<span class="apoio">{k ? `${reais(ate)} de ${reais(total)}` : `${reais(total)} no plano`}</span>{/if}</p>
     <div class="trilho" style:--p={visitas.length ? k / visitas.length : 0}>
       <input type="range" min="0" max={visitas.length} step="1" value={k} aria-label="Visita do tratamento" aria-valuetext="{nomeVisita(k)}. {k ? diz : 'Como está hoje'}" oninput={(e) => onmuda(+e.currentTarget.value)} />
-      <i></i><svg width="30" height="36" viewBox="0 0 30 36" aria-hidden="true"><path d="M15 34C15 34 28 23 28 14.5a13 13 0 0 0-26 0C2 23 15 34 15 34Z" fill="var(--ambar)" stroke="#fff" stroke-width="3" /></svg>
+      <i></i><svg width="30" height="36" viewBox="0 0 30 36" aria-hidden="true"><path d="M15 34C15 34 28 23 28 14.5a13 13 0 0 0-26 0C2 23 15 34 15 34Z" fill="var(--ambar)" stroke="var(--papel)" stroke-width="3" /></svg>
     </div>
     <ol aria-hidden="true">
       {#each [0, ...visitas.map((_, i) => i + 1)] as i (i)}<li class={{ aqui: i === k, passou: i < k }} style:left="{visitas.length ? (i / visitas.length) * 100 : 0}%"><button tabindex="-1" onclick={() => onmuda(i)}>{i ? `Visita ${i}` : 'Hoje'}</button></li>{/each}

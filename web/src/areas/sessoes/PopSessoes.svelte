@@ -152,7 +152,7 @@
   .feita {
     border-color: var(--feito);
     background: var(--feito);
-    color: #fff;
+    color: var(--papel);
   }
   .vez {
     border-color: var(--cor);

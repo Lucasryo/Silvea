@@ -94,7 +94,7 @@
     border-color: var(--linha-forte);
   }
   .alerta {
-    border-color: color-mix(in srgb, var(--atencao) 55%, #fff);
+    border-color: color-mix(in srgb, var(--atencao) 55%, var(--papel));
   }
   .topo {
     display: flex;
@@ -163,7 +163,7 @@
   }
   .dentro .entrada {
     min-height: 44px;
-    background: #fff;
+    background: var(--papel);
   }
   .dicas {
     display: flex;

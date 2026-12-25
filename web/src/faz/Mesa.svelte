@@ -229,7 +229,7 @@
     padding: 7px 14px 8px;
     border: 1px solid var(--linha-forte);
     border-radius: 3px 16px 16px;
-    background: #fff;
+    background: var(--papel);
     text-align: left;
     transition: border-color 0.18s var(--curva), transform 0.18s var(--curva), box-shadow 0.18s var(--curva);
   }

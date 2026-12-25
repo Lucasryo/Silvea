@@ -55,7 +55,7 @@
     height: 20px;
     border: 1px solid var(--linha-forte);
     border-radius: 4px;
-    background: #fff;
+    background: var(--papel);
   }
   i.tem {
     background: var(--linha-forte);

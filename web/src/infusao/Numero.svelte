@@ -20,7 +20,7 @@
     display: flex;
     border: 1px solid var(--linha-forte);
     border-radius: var(--r);
-    background: #fff;
+    background: var(--papel);
   }
   .num:focus-within {
     border-color: var(--cor);
@@ -34,7 +34,7 @@
     flex: none;
   }
   button:disabled {
-    color: #9b9da1;
+    color: var(--fio-3, #9b9da1);
   }
   .campo {
     min-width: 0;

@@ -55,7 +55,7 @@
     top: 0;
     width: 6px;
     height: 16px;
-    border: 1.5px solid #fff;
+    border: 1.5px solid var(--papel);
     border-radius: 4px;
     background: var(--tinta);
     translate: -50% 0;

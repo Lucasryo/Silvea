@@ -87,7 +87,7 @@
     background: var(--atencao);
   }
   .copo :global(.rosto) {
-    outline: 2px solid #fff;
+    outline: 2px solid var(--papel);
   }
   .tempo {
     display: grid;

@@ -133,7 +133,7 @@
     color: var(--sobre-cor);
   }
   u {
-    background: color-mix(in srgb, var(--cor) 17%, #fff);
+    background: color-mix(in srgb, var(--cor) 17%, var(--papel));
     color: var(--link);
   }
   .previa {

@@ -332,7 +332,7 @@
     color: var(--tinta-2);
   }
   .visita path {
-    fill: #fff;
+    fill: var(--papel);
     stroke: var(--cor);
     stroke-width: 1.6;
     transition: fill 320ms;
@@ -372,7 +372,7 @@
     inset: 0;
     z-index: 20;
     grid-template-columns: minmax(0, 1fr);
-    background: #fff;
+    background: var(--papel);
     overflow-y: auto;
     animation: surge 280ms;
   }

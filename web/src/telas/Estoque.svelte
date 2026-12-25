@@ -214,7 +214,7 @@
     top: 0;
     bottom: -1px;
     left: calc(12px + (100% - 24px) * var(--e) / var(--j));
-    border-left: 2px dashed color-mix(in srgb, var(--tinta) 70%, #fff);
+    border-left: 2px dashed color-mix(in srgb, var(--tinta) 70%, var(--papel));
     pointer-events: none;
   }
   .trilha {
@@ -233,7 +233,7 @@
     width: calc(var(--d) / var(--j) * 100%);
     min-width: 4px;
     border-radius: 3px 6px 6px 3px;
-    background: color-mix(in srgb, var(--cor) 34%, #fff);
+    background: color-mix(in srgb, var(--cor) 34%, var(--papel));
     transform-origin: left;
     animation: enche 700ms var(--curva) backwards;
     animation-delay: calc(var(--i) * 35ms);
@@ -255,7 +255,7 @@
     width: 3px;
     border-radius: 2px;
     background: var(--atencao);
-    box-shadow: 0 0 0 1.5px #fff;
+    box-shadow: 0 0 0 1.5px var(--papel);
   }
   .tem {
     color: var(--tinta-2);

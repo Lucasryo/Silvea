@@ -38,7 +38,7 @@
     width: 16px;
     height: 16px;
     border-radius: 50%;
-    background: #fff;
+    background: var(--papel);
     transition: transform 320ms var(--curva);
   }
   [aria-checked='true'] i {

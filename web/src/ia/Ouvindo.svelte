@@ -41,7 +41,7 @@
     padding: 8px 10px 8px 18px;
     border: 1px solid var(--ambar);
     border-radius: var(--r-g);
-    background: #fff;
+    background: var(--papel);
     box-shadow: var(--sombra);
   }
   .pausada {

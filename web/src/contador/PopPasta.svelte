@@ -149,18 +149,18 @@
     display: inline-block;
     padding: 6px 6px 8px;
     border-radius: 12px 14px 0 0;
-    background: color-mix(in srgb, var(--cor) 17%, #fff);
+    background: color-mix(in srgb, var(--cor) 17%, var(--papel));
   }
   .aba > :global(*) {
     border-color: transparent;
-    background: #fff;
+    background: var(--papel);
   }
   .dentro {
     display: grid;
     gap: 6px;
     padding: 8px;
     border-radius: 0 var(--r-g) var(--r-g);
-    background: color-mix(in srgb, var(--cor) 17%, #fff);
+    background: color-mix(in srgb, var(--cor) 17%, var(--papel));
     transition: opacity 160ms;
   }
   .muda .dentro {
@@ -168,7 +168,7 @@
   }
   .folha {
     border-radius: var(--r);
-    background: #fff;
+    background: var(--papel);
     box-shadow: var(--sombra-p);
     animation: entra 420ms var(--curva) calc(var(--i, 0) * 45ms) backwards;
   }
@@ -294,7 +294,7 @@
     animation: fecha 460ms var(--curva);
   }
   .frente small {
-    color: rgb(255 255 255 / 0.86);
+    color: color-mix(in srgb, var(--papel) 86%, transparent);
   }
   .frente b {
     overflow-wrap: anywhere;
@@ -306,7 +306,7 @@
     height: 52px;
     margin-bottom: 8px;
     border-radius: 50%;
-    background: #fff;
+    background: var(--papel);
     color: var(--feito);
     animation: pula 480ms var(--curva) 260ms backwards;
   }

@@ -254,7 +254,7 @@
   .porque {
     padding: 9px 12px;
     border-radius: var(--r);
-    background: #fff;
+    background: var(--papel);
     overflow-wrap: anywhere;
   }
   dl > div {

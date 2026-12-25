@@ -60,8 +60,8 @@
     <defs>
       <!-- O corte se desfaz para cima e para trás: o que importa é da boca ao esôfago, e os nomes ficam fora dele.
            É um véu branco por cima, e não máscara: com máscara, celular simples apaga o que está em volta. -->
-      <linearGradient id="g-tras" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0" /><stop offset="1" stop-color="#fff" /></linearGradient>
-      <linearGradient id="g-alto" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fff" /><stop offset="1" stop-color="#fff" stop-opacity="0" /></linearGradient>
+      <linearGradient id="g-tras" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="var(--papel)" stop-opacity="0" /><stop offset="1" stop-color="var(--papel)" /></linearGradient>
+      <linearGradient id="g-alto" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--papel)" /><stop offset="1" stop-color="var(--papel)" stop-opacity="0" /></linearGradient>
       <clipPath id="g-ponta"><path d="M90 200h84v170h-84z" /></clipPath><clipPath id="g-dorso"><path d="M174 180h72v190h-72z" /></clipPath><clipPath id="g-base"><path d="M246 180h70v190h-70z" /></clipPath></defs>
     <!-- Cabeça e pescoço, com o crânio e a coluna só para situar -->
     <g>
@@ -69,7 +69,7 @@
       <path class="osso" d="M160 62c60-26 170-30 222 30 28 34 30 72 12 100-20 14-46 6-60-6-22-10-46-12-70-14-34-4-64-10-90-18-20-24-26-66-14-92Z" />
       {#each [206, 246, 286, 326, 366, 406, 446, 486] as y, i (y)}<rect class="osso" x={344 + Math.abs(i - 3) * 2.5} {y} width="42" height="32" rx="7" />{/each}
     </g>
-    <g class="veu-branco"><rect x="354" y="62" width="58" height="464" fill="url(#g-tras)" /><rect x="411.5" y="62" width="60" height="464" fill="#fff" /><rect x="0" y="62" width="412" height="74" fill="url(#g-alto)" /></g>
+    <g class="veu-branco"><rect x="354" y="62" width="58" height="464" fill="url(#g-tras)" /><rect x="411.5" y="62" width="60" height="464" fill="var(--papel)" /><rect x="0" y="62" width="412" height="74" fill="url(#g-alto)" /></g>
     <!-- O vazio por onde passam o ar e a comida -->
     <path class="vazio" d="M80 204c14-26 40-50 70-52 50-2 108 6 146 18 22 8 30 24 32 46 4 40 6 90 4 134 0 20-2 32-4 44l-2 132h-20l-6-120-14-18-10 20-2 118h-46l4-116c4-30 14-46 22-66l-8-46-110-40-52-6-2-8 50-4 104-24c-50 8-110 12-140 6Z" />
     <path class="vazio" d="M84 240c40-8 70-28 120-26 40 2 70 16 86 46l-10 60-70-40-120-30Z" />
@@ -129,43 +129,43 @@
     max-height: 600px;
   }
   .pele {
-    fill: #fbfbfa;
-    stroke: #8b8d90;
+    fill: var(--desenho, #fbfbfa);
+    stroke: var(--fio-3, #8b8d90);
     stroke-width: 1.6;
   }
   .osso {
-    fill: #f1f1ef;
-    stroke: #e0e0dc;
+    fill: var(--feito-suave);
+    stroke: var(--fio, #e0e0dc);
     stroke-width: 1.2;
   }
   .vazio {
-    fill: #dfdfdb;
+    fill: var(--fio, #dfdfdb);
   }
   .veu-branco {
     pointer-events: none;
   }
   .chao {
-    fill: #efefec;
+    fill: var(--desenho-2, #efefec);
   }
   .fio,
   .anel {
     fill: none;
-    stroke: #c9c9c4;
+    stroke: var(--fio, #c9c9c4);
     stroke-width: 1.4;
     stroke-linecap: round;
     pointer-events: none;
   }
   .anel {
-    stroke: #b9b9b4;
+    stroke: var(--fio-2, #b9b9b4);
     stroke-width: 5;
   }
   .corda {
-    fill: #6c6e72;
+    fill: var(--tinta-3);
     pointer-events: none;
   }
   .parte {
-    fill: #fff;
-    stroke: #6c6e72;
+    fill: var(--papel);
+    stroke: var(--tinta-3);
     stroke-width: 1.5;
     stroke-linejoin: round;
     transition: fill 180ms var(--curva);
@@ -174,10 +174,10 @@
     cursor: pointer;
   }
   .parte.tem {
-    fill: color-mix(in srgb, var(--cor) 38%, #fff);
+    fill: color-mix(in srgb, var(--cor) 38%, var(--papel));
   }
   .parte.vez {
-    fill: color-mix(in srgb, var(--cor) 62%, #fff);
+    fill: color-mix(in srgb, var(--cor) 62%, var(--papel));
   }
   .parte.sobra {
     fill: var(--cor);
@@ -193,7 +193,7 @@
   }
   .gota {
     fill: var(--cor);
-    stroke: #fff;
+    stroke: var(--papel);
     stroke-width: 2;
     pointer-events: none;
   }
@@ -205,12 +205,12 @@
   }
   .nome path {
     fill: none;
-    stroke: #c9c9c4;
+    stroke: var(--fio, #c9c9c4);
     stroke-width: 1;
     pointer-events: none;
   }
   .nome circle {
-    fill: #6c6e72;
+    fill: var(--tinta-3);
     pointer-events: none;
   }
   .nome rect {

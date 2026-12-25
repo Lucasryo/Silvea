@@ -117,7 +117,7 @@
     display: none;
   }
   .vez::before {
-    background: #fff;
+    background: var(--papel);
     box-shadow: inset 0 0 0 3px var(--cor);
   }
   b {

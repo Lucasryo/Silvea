@@ -57,7 +57,7 @@
   .prox {
     padding: 12px 14px;
     border-radius: var(--r);
-    background: #fff;
+    background: var(--papel);
     font-size: 13px;
     color: var(--tinta-2);
   }
