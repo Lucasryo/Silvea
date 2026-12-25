@@ -69,7 +69,7 @@
         <span class="nome"><b>{x.nome}</b><small class="corta">{x.arquivo}{x.folha && x.folha !== 'agenda' ? `, ${x.folha}` : ''}</small></span>
         <span class="barra" aria-hidden="true"><i style:transform="scaleX({certo})"></i></span>
         <span class="diz"><span>Vieram {mil(x.veio)}. {dizProva(x)}.</span>{#if dizValores(x)}<span>{dizValores(x)}</span>{/if}{#each (x.motivos ?? []).slice(0, 3) as m (m.porque)}<small>{mil(m.quantas)}: {m.porque}</small>{/each}</span>
-        <span class={['etiqueta', x.bate ? 'feito' : 'critico']}>{x.entrou ? (x.bate ? 'conferido' : 'não bate') : 'sem novidade'}</span>
+        <span class={['etiqueta', !x.bate ? 'critico' : x.fora && !x.entrou && !x.ja && !x.completou ? 'atencao' : 'feito']}>{!x.bate ? 'não bate' : x.entrou || x.completou ? 'conferido' : x.fora && !x.ja ? 'ficou de fora' : 'sem novidade'}</span>
       </button></li>
     {/each}
   </ul>
@@ -240,6 +240,9 @@
     }
     .diz {
       grid-row: 3;
+    }
+    .responde input {
+      flex: 1 1 100%;
     }
     /* No celular, cada coluna vira um bloco: o antigo em cima, a ficha embaixo. */
     thead {

@@ -59,6 +59,8 @@
     if (trabalhando(n.situacao)) {
       if (vivo) t = setTimeout(() => void busca(), document.hidden ? 4000 : 1000);
     } else if (antes === 'provando' || antes === 'entrando') {
+      // A prova começa pelo começo, mesmo para quem estava olhando o fim da lista.
+      scrollTo({ top: 0 });
       festa.mostra('A mudança está feita', 'Confira a prova. Se algo estiver errado, tudo sai num passo.');
     }
   }

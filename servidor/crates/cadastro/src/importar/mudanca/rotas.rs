@@ -627,6 +627,14 @@ pub async fn parte(
         .bind(J(&colunas))
         .execute(&mut *tx)
         .await?;
+    if tipo == "fora" {
+        // Ninguém confere lista que não entra: o que se achava dela sai agora.
+        sqlx::raw_sql("set local statement_timeout = '60s'").execute(&mut *tx).await?;
+        sqlx::query("update importacao_linhas set situacao = 'lida', porque = null, dados = '{}', de_quem = null, marca = null where importacao_id = $1")
+            .bind(parte)
+            .execute(&mut *tx)
+            .await?;
+    }
     let tudo = anda::mexe_em_quem(&era) || anda::mexe_em_quem(tipo);
     anda::confere_de_novo(&mut tx, id, None, (!tudo).then_some(parte)).await?;
     segue(app, &s, tx, id).await

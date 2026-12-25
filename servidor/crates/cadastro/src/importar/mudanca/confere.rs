@@ -43,8 +43,9 @@ pub async fn lote(tx: &mut Tx, c: &Clinica, m: &Mudanca, p: &Parte) -> Resposta<
     if p.tipo == "fora" {
         return Ok(0);
     }
+    // Pela ordem, e não pela situação: conferir de novo passa por todas outra vez, sem ninguém ter de limpar antes.
     let l: Vec<(i32, J<Vec<String>>)> = sqlx::query_as(
-        "select n, celulas from importacao_linhas where importacao_id = $1 and situacao = 'lida' and n > $2 order by n limit $3",
+        "select n, celulas from importacao_linhas where importacao_id = $1 and n > $2 order by n limit $3",
     )
     .bind(p.id)
     .bind(p.passou)
@@ -728,7 +729,9 @@ async fn choques(tx: &mut Tx, c: &Clinica, sai: &mut [Sai]) -> Resposta<()> {
 pub async fn fecha(tx: &mut Tx, p: &Parte) -> Resposta<()> {
     // Só mexe nas linhas desta lista, que mais ninguém usa. Uma lista de 200 mil passa dos cinco segundos comuns.
     // As linhas acabaram de entrar e o banco ainda acha que são poucas: sem a segunda ordem, compara cada uma com todas.
-    sqlx::raw_sql("set local statement_timeout = '120s'; set local enable_nestloop = off").execute(&mut **tx).await?;
+    sqlx::raw_sql("set local statement_timeout = '120s'; set local enable_nestloop = off")
+        .execute(&mut **tx)
+        .await?;
     if matches!(p.tipo.as_str(), "evolucoes" | "anotacoes" | "remedios" | "agenda") {
         sqlx::query(
             "update importacao_linhas l set situacao = 'repete', porque = 'Igual à linha ' || x.primeira || ' da mesma lista.' \
@@ -811,7 +814,9 @@ pub async fn fecha(tx: &mut Tx, p: &Parte) -> Resposta<()> {
         .execute(&mut **tx)
         .await?;
     }
-    sqlx::raw_sql("set local statement_timeout = '5s'; set local enable_nestloop = on").execute(&mut **tx).await?;
+    sqlx::raw_sql("set local statement_timeout = '5s'; set local enable_nestloop = on")
+        .execute(&mut **tx)
+        .await?;
     Ok(())
 }
 

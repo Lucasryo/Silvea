@@ -443,6 +443,18 @@ async fn a_pessoa_corrige_com_um_toque(dono: PgPool) {
     .await;
     let v = ate(&b, id(&v), "conferida").await;
     assert_eq!(parte(&v, "anotacoes")["contas"]["nova"], 1, "{}", v["partes"]);
+    // Mudou de ideia: a lista fica de fora, e o que se achava dela some.
+    let muda = |v: &Value, corpo: Value| {
+        let mut corpo = corpo;
+        corpo["versao"] = v["versao"].clone();
+        Some(corpo)
+    };
+    vai(&b, "PATCH", &rota, muda(&v, json!({ "tipo": "fora" })), S::ACCEPTED).await;
+    let v = ate(&b, id(&v), "conferida").await;
+    assert_eq!(parte(&v, "fora")["contas"], json!({ "com_aviso": 0, "lida": 1 }));
+    let volta = json!({ "tipo": "anotacoes", "colunas": ["paciente", null] });
+    vai(&b, "PATCH", &rota, muda(&v, volta), S::ACCEPTED).await;
+    let v = ate(&b, id(&v), "conferida").await;
     passo(&b, &v, "confirmar", json!({}), "pronta").await;
     assert_eq!(
         conta(

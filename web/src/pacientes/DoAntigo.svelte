@@ -16,7 +16,7 @@
 {#if v && (v.itens.length || v.codigos.length)}
   <section class="cartao surge">
     <h2>Do sistema antigo</h2>
-    <dl>{#each v.codigos as c (c.fonte + c.codigo)}<div><dt>Código em {c.fonte}</dt><dd>{c.codigo}</dd></div>{/each}</dl>
+    <dl>{#each v.codigos as c (c.fonte + c.codigo)}<div><dt>{c.fonte === 'Sistema antigo' ? 'Código que tinha lá' : `Código em ${c.fonte}`}</dt><dd>{c.codigo}</dd></div>{/each}</dl>
     {#each v.itens as t (t.id)}<p>{t.texto}</p>{/each}
   </section>
 {/if}

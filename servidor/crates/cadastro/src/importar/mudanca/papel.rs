@@ -148,7 +148,7 @@ pub async fn prova_no_papel(
             numeros.push(Numero {
                 rotulo: nome.into(),
                 valor: Celula::Inteiro(aqui),
-                detalhe: Some(format!("De {veio} que vieram")),
+                detalhe: Some(format!("De {} que vieram", papel::escrita::inteiro(veio))),
             });
         }
     }
@@ -269,23 +269,31 @@ pub async fn prova_no_papel(
             d.minute()
         )
     });
+    let tem = |c: &str| p.partes.iter().map(|x| x.n(c)).sum::<i64>();
     let peca = Peca::Relatorio(Relatorio {
         titulo: "Prova da mudança".into(),
         periodo: quando,
         filtros: vec![Par::novo("Veio de", &p.fonte)],
         numeros,
         quadros,
-        definicoes: vec![
-            Par::novo(
+        definicoes: [
+            Some(Par::novo(
                 "Conferência por amostra",
                 if quantas == 0 { "Sem pessoas para sortear.".to_owned() } else { olhar },
-            ),
-            Par::novo(
-                "Já estava",
-                "Linha igual a outra, ou a uma que já estava na ficha. Não entrou duas vezes.",
-            ),
-            Par::novo("Completou", "A pessoa já tinha ficha. Só o que faltava nela foi preenchido."),
-        ],
+            )),
+            (tem("ja") > 0).then(|| {
+                Par::novo(
+                    "Já estava",
+                    "Linha igual a outra, ou a uma que já estava na ficha. Não entrou duas vezes.",
+                )
+            }),
+            (tem("completou") > 0).then(|| {
+                Par::novo("Completou", "A pessoa já tinha ficha. Só o que faltava nela foi preenchido.")
+            }),
+        ]
+        .into_iter()
+        .flatten()
+        .collect(),
         por: Some(s.nome.clone()),
     });
     Ok(papeis::resposta(casa.imprime(peca).await?, "prova-da-mudanca"))

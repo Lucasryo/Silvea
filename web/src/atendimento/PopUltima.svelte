@@ -48,7 +48,7 @@
       {/if}
       {#if erro}<p class="erro" role="alert">{erro}</p>{:else if !a || !c}<p class="apoio" role="status">Buscando a {pal.ato}</p>
       {:else}
-        {#if a.trazido}{const t = $derived(a.trazido)}<div class="veio sobe"><span class="cresce"><b>Veio de {t.fonte}</b><small>{t.quando_texto ? `Lá estava com a data ${t.quando_texto}.` : 'Lá não tinha data.'} {t.conferido_em ? `Conferido${t.conferido_por ? ` por ${t.conferido_por}` : ''}.` : 'Não foi escrito nem assinado aqui.'}</small></span>{#if sessao.pode('EditarProntuario')}<button class="bt" aria-pressed={Boolean(t.conferido_em)} onclick={() => confere(t)}>{t.conferido_em ? 'Conferido' : 'Marcar como conferido'}</button>{/if}</div>{/if}
+        {#if a.trazido}{const t = $derived(a.trazido)}<div class="veio sobe"><span class="cresce"><b>{t.fonte === 'Sistema antigo' ? 'Veio do sistema antigo' : `Veio de ${t.fonte}`}</b><small>{t.quando_texto ? `Lá estava com a data ${t.quando_texto}.` : 'Lá não tinha data.'} {t.conferido_em ? `Conferido${t.conferido_por ? ` por ${t.conferido_por}` : ''}.` : 'Não foi escrito nem assinado aqui.'}</small></span>{#if sessao.pode('EditarProntuario')}<button class="bt" aria-pressed={Boolean(t.conferido_em)} onclick={() => confere(t)}>{t.conferido_em ? 'Conferido' : 'Marcar como conferido'}</button>{/if}</div>{/if}
         {#if a.marcas.length}
           <div class="marcas sobe">
             {#each a.marcas as m (m.id)}<span class="etiqueta" style:border-left="3px solid {corDaForca(m.forca)}">{#if m.forca !== null}<b style:color={textoDaForca(m.forca)}>{m.forca}</b>{nomeDaMarca(m)}{:else}{nomeDaMarca(m)}, {m.tipo?.toLowerCase()}{/if}</span>{/each}

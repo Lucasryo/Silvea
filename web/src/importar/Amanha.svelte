@@ -23,6 +23,7 @@
       .filter((x) => x.n),
   );
   const NOME = $derived({ pacientes: pal.uns, evolucoes: 'evoluções', agenda: 'horários', arquivos: 'fotos e PDF' });
+  const andando = $derived(!['pronta', 'conferida'].includes(m.situacao));
   const dentro = $derived(m.situacao === 'pronta' || m.situacao === 'provando');
 </script>
 
@@ -30,17 +31,17 @@
   <div class="folha">
     <header><Logo t={16} /><p><b>{sessao.clinica?.nome}</b><small>{dentro ? 'já com o que era seu' : 'com o que é seu'}</small></p></header>
     {#if somas.length}<dl>{#each somas as s (s.t)}<div class="surge"><dd>{mil(s.n)}</dd><dt>{NOME[s.t]}</dt></div>{/each}</dl>{/if}
-    <h3>Agenda</h3>
+    {#if dias.length || andando}<h3>Agenda</h3>{/if}
     {#if dias.length}
       <div class="dias">{#each dias as [dia, l] (dia)}
         <div class="dia surge"><small><b>{alta(SEMANA[diaDaSemana(dia)]!)}</b> {diaCurto(dia)}</small>
           <ol>{#each l.slice(0, 5) as h, i (h.inicio + h.paciente)}<li class={['cai', { entrou: h.entrou }]} style:--i={i} style:--p={cor.get(h.profissional_id ?? '') ?? 'var(--linha-forte)'} title={quem.get(h.profissional_id ?? '')}><span>{horaDe(h.inicio, sessao.fuso)}</span><b class="corta">{h.paciente}</b></li>{/each}</ol>
           {#if l.length > 5}<small class="mais">e mais {l.length - 5}</small>{/if}</div>{/each}</div>
-    {:else}<div class="vago"></div>{/if}
-    <h3>{pal.Uns}</h3>
+    {:else if andando}<div class="vago"></div>{/if}
+    {#if m.vista.pacientes.length || andando}<h3>{pal.Uns}</h3>{/if}
     {#if m.vista.pacientes.length}
       <ul>{#each m.vista.pacientes.slice(0, 14) as p, i (i)}<li class={['cai', { entrou: p.entrou }]} style:--i={i}>{p.nome}</li>{/each}{#if somas[0]?.t === 'pacientes' && somas[0].n > 14}<li class="resto">e mais {mil(somas[0].n - 14)}</li>{/if}</ul>
-    {:else}<div class="vago baixo"></div>{/if}
+    {:else if andando}<div class="vago baixo"></div>{/if}
   </div>
 </section>
 
