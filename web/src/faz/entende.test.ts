@@ -182,6 +182,8 @@ const SIM = {
     ['desmarca a Nair', 'desmarcar quem=Nair'],
     ['cancela a consulta do Bruno de amanhã', 'desmarcar dia=2026-12-22 quem=Bruno'],
     ['desmarca o seu Artur porque ele viajou', 'desmarcar motivo=ele viajou quem=Artur'],
+    ['desmarca o Artur de amanhã, ele não pode vir', 'desmarcar motivo=ele não pode vir dia=2026-12-22 quem=Artur'],
+    ['põe a Selma com o Davi amanhã 10h30, retorno', 'marcar prof=p-davi tipo=t-retorno dia=2026-12-22 hora=10:30 quem=Selma'],
     ['tira a Selma da agenda de hoje', 'desmarcar dia=2026-12-21 quem=Selma'],
     ['cancela a Nair e marca a Rosa no lugar às 10h', 'desmarcar quem=Nair  ++  marcar hora=10:00 quem=Rosa sobrou=lugar'],
     ['bloqueia a agenda da Dra. Marina sexta à tarde', 'bloquear prof=p-marina dia=2026-12-25 turno=à tarde'],
