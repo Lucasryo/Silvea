@@ -57,8 +57,12 @@ async fn toda_tabela_foi_decidida(dono: PgPool) {
     assert_eq!(
         suspeitas,
         [
+            // É o número que o convênio dá ao autorizar, e se a autorização pede um.
+            "autorizacoes.senha",
             // É o número da fila, que a TV mostra.
             "compromissos.senha",
+            "convenio_servicos.pede_senha",
+            "producao.senha",
             "repasse_fechamentos.resumo",
             "usuarios.pin_erros",
             "usuarios.pin_hash",

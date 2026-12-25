@@ -164,6 +164,12 @@ async fn particular_nasce_ligado_ao_que_ja_pagou(dono: PgPool) {
     let v = b.marca(120).await;
     b.passa(v, "finalizado").await;
     assert_eq!(b.da_visita(v).await, Value::Null);
+    // Tipo sem preço não vira dívida por palpite.
+    b.ficha(None).await;
+    p.sql("update tipos_atendimento set preco = null").await;
+    let v = b.marca(180).await;
+    b.passa(v, "finalizado").await;
+    assert_eq!(b.da_visita(v).await, Value::Null);
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]

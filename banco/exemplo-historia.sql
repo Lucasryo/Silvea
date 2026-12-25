@@ -371,6 +371,8 @@ from (select x.quando, x.quem, x.acao, 'compromisso' as alvo, c.id as alvo_id
 where quando < now() and quem is not null on conflict do nothing;
 
 -- Convênios de ponta a ponta: o combinado de cada um, guias por enviar, enviadas e atrasadas, e o que foi negado.
+update pacientes set convenio = case when nome in ('Clara Figueira', 'Paulo Cordeiro') then 'Convênio Cedro' when nome in ('Elisa Campelo', 'Yara Bittencourt') then 'Convênio Lavanda' end
+where clinica_id = clinica_atual() and convenio = 'Convênio Exemplo' and nome <> 'Breno Siqueira';
 update pacientes set convenio = v.c from (values ('Nair Coelho', 'Convênio Cedro'), ('Lívia Monteiro', 'Convênio Cedro'), ('Selma Duarte', 'Convênio Cedro'), ('Rui Sampaio', 'Convênio Cedro'),
     ('Joana Tavares', 'Convênio Lavanda'), ('Pedro Vidal', 'Convênio Lavanda'), ('Otávio Senna', 'Convênio Lavanda')) v(n, c)
 where clinica_id = clinica_atual() and id = md5('lumiar/pac/' || v.n)::uuid and convenio is distinct from v.c;
@@ -395,12 +397,14 @@ where a.clinica_id = clinica_atual() and a.id = md5('lumiar/aut/' || v.n)::uuid 
 
 -- Visitas do passado que eram de convênio. Só na primeira vez: rodar de novo não leva outras.
 create temp table contas on commit drop as
-select c.id as visita, c.profissional_id, c.paciente_id, (c.inicio at time zone 'America/Sao_Paulo')::date as dia, t.nome as servico, h.hoje,
-       row_number() over (order by c.inicio, c.id) as n, case when row_number() over (order by c.inicio, c.id) % 5 < 3 then 'Cedro' else 'Lavanda' end as conv
+select c.id as visita, c.profissional_id, c.paciente_id, (c.inicio at time zone 'America/Sao_Paulo')::date as dia,
+       case t.nome when 'Exame' then 'Eletrocardiograma' when 'Procedimento' then 'Curativo' else t.nome end as servico, h.hoje,
+       row_number() over (order by c.inicio, c.id) as n, substr(a.convenio, 10) as conv
 from (select (now() at time zone 'America/Sao_Paulo')::date as hoje) h join compromissos c on c.clinica_id = clinica_atual() and c.situacao = 'finalizado'
-     join tipos_atendimento t on t.clinica_id = c.clinica_id and t.id = c.tipo_id and t.nome in ('Consulta', 'Retorno')
-where c.profissional_id in (md5('lumiar/prof/marina')::uuid, md5('lumiar/prof/davi')::uuid) and c.inicio > now() - interval '48 days' and c.inicio < now() - interval '12 hours'
-  and ('x' || substr(md5('conta' || c.id), 1, 7))::bit(28)::int % 7 = 0 and not exists (select 1 from producao p where p.clinica_id = c.clinica_id and p.compromisso_id = c.id)
+     join tipos_atendimento t on t.clinica_id = c.clinica_id and t.id = c.tipo_id
+     join pacientes a on a.clinica_id = c.clinica_id and a.id = c.paciente_id and a.convenio in ('Convênio Cedro', 'Convênio Lavanda')
+where c.inicio > now() - interval '64 days' and c.inicio < now() - interval '12 hours'
+  and not exists (select 1 from producao p where p.clinica_id = c.clinica_id and p.compromisso_id = c.id)
   and not exists (select 1 from convenio_entregas e where e.clinica_id = c.clinica_id);
 insert into convenio_entregas (clinica_id, id, convenio_id, enviada_em, protocolo, paga_ate, criada_por)
 select v.clinica_id, md5('lumiar/entrega/' || x.c || x.ha)::uuid, v.id, h.hoje - x.ha, x.protocolo, prazo_de(v.clinica_id, h.hoje - x.ha, v.paga_em, v.dias_uteis, v.cai_no_util), md5('lumiar/nico')::uuid
@@ -409,10 +413,10 @@ from (values ('Cedro', 38, '40018'), ('Lavanda', 12, 'L-771')) x(c, ha, protocol
 on conflict do nothing;
 insert into producao (clinica_id, id, profissional_id, paciente_id, procedimento_id, convenio_id, compromisso_id, dia, valor, automatica, entrega_id, senha)
 select clinica_atual(), md5('lumiar/conta/' || visita)::uuid, profissional_id, paciente_id, md5('lumiar/proc/' || servico)::uuid, md5('lumiar/conv/' || conv)::uuid, visita, dia,
-       preco_do_convenio(clinica_atual(), md5('lumiar/conv/' || conv)::uuid, md5('lumiar/proc/' || servico)::uuid, dia), true,
+       coalesce(preco_do_convenio(clinica_atual(), md5('lumiar/conv/' || conv)::uuid, md5('lumiar/proc/' || servico)::uuid, dia), pr.preco), true,
        case when conv = 'Cedro' and dia < hoje - 38 then md5('lumiar/entrega/Cedro38')::uuid when conv = 'Lavanda' and dia < hoje - 12 then md5('lumiar/entrega/Lavanda12')::uuid end,
-       case when conv = 'Cedro' and (dia < hoje - 20 or n % 3 > 0) then (88000 + n)::text end
-from contas on conflict do nothing;
+       case when conv = 'Cedro' and servico = 'Consulta' and (dia < hoje - 20 or n % 3 > 0) then (88000 + n)::text end
+from contas join procedimentos pr on pr.clinica_id = clinica_atual() and pr.id = md5('lumiar/proc/' || servico)::uuid on conflict do nothing;
 insert into producao (clinica_id, id, profissional_id, paciente_id, procedimento_id, convenio_id, dia, valor, entrega_id, senha)
 select clinica_atual(), md5('lumiar/negada/' || k)::uuid, md5('lumiar/prof/marina')::uuid, md5('lumiar/pac/' || n)::uuid, md5('lumiar/proc/' || s)::uuid, md5('lumiar/conv/' || c)::uuid, h.hoje - ha,
        preco_do_convenio(clinica_atual(), md5('lumiar/conv/' || c)::uuid, md5('lumiar/proc/' || s)::uuid, h.hoje - ha), md5('lumiar/entrega/' || case c when 'Cedro' then 'Cedro38' else 'Lavanda12' end)::uuid, senha

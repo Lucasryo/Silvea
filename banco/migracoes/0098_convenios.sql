@@ -288,9 +288,12 @@ begin
       values (p_clinica, novo, c.profissional_id, c.paciente_id, servico.id, p_visita, dia, cheio, abate, abate,
               case when abate > 0 then 'Abatido no pagamento' end, taxa, pago.id,
               case pago.situacao when 'confirmado' then 'recebido' else 'aguarda' end, case pago.situacao when 'confirmado' then pago.dia end, true);
-  else
+  elsif c.preco_do_tipo > 0 then
     insert into producao (clinica_id, id, profissional_id, paciente_id, procedimento_id, compromisso_id, dia, valor, automatica)
       values (p_clinica, novo, c.profissional_id, c.paciente_id, servico.id, p_visita, dia, quanto, true);
+  else
+    -- Tipo sem preço e nada pago: a clínica não disse que cobra, e ninguém fica devendo por palpite.
+    return null;
   end if;
   perform avisa('producao', novo, 1);
   return novo;

@@ -68,7 +68,7 @@ Repasse, uma vez só por atendimento e nunca para cancelado:
 
 ### Convênios, de ponta a ponta
 
-Um atendimento de convênio passa por paradas: `feito`, `enviado`, `pago`, e o desvio do que foi negado. A linha nasce sozinha em `producao` quando o compromisso vira `finalizado`, na mesma transação, uma só por visita, e sai se a visita é reaberta ou marcada como engano antes de alguém levá-la adiante. Quem paga é o convênio escolhido no horário ou, na falta, o da ficha, pelo nome ou por um dos `tambem`. O serviço é o do tipo de atendimento, ou o de mesmo nome. Particular também nasce, já ligado ao pagamento que houver. O que não dá para saber aparece em `soltas`. A sessão da autorização desce junto, e volta junto.
+Um atendimento de convênio passa por paradas: `feito`, `enviado`, `pago`, e o desvio do que foi negado. A linha nasce sozinha em `producao` quando o compromisso vira `finalizado`, na mesma transação, uma só por visita, e sai se a visita é reaberta ou marcada como engano antes de alguém levá-la adiante. Quem paga é o convênio escolhido no horário ou, na falta, o da ficha, pelo nome ou por um dos `tambem`. O serviço é o do tipo de atendimento, ou o de mesmo nome. Particular também nasce, já ligado ao pagamento que houver, mas só quando o tipo tem preço ou alguém pagou. O que não dá para saber aparece em `soltas`. A sessão da autorização desce junto, e volta junto.
 
 Prazo nenhum está no código: todos vêm da ficha do convênio, não contam o primeiro dia e, com `cai_no_util`, passam ao próximo dia útil quando caem em feriado da clínica ou fim de semana.
 
