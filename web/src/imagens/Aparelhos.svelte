@@ -67,7 +67,7 @@
   const abre = (c: Coisa) => (e: Event): void => void (pop = { q: 'coisa', c, de: origemDe(e) });
 </script>
 
-{#snippet teste(t: Teste | null)}{#if t}<small class={['teste', { certo: t.certo, falhou: t.certo === false }]} aria-live="polite">{doTeste(t)}</small>{/if}{/snippet}
+{#snippet teste(t: Teste | null)}{#if t && sessao.agora - Date.parse(t.pedido_em) < 300_000}<small class={['teste', { certo: t.certo, falhou: t.certo === false }]} aria-live="polite">{doTeste(t)}</small>{/if}{/snippet}
 
 <div class="pagina">
   <Espera {f} n={5} />
@@ -97,6 +97,7 @@
             <li class={['sobe', { passa: viva }]}><button class="abre" onclick={abre({ q: 'pasta', p })}><b class="corta">Pasta vigiada</b><small class="caminho">{p.caminho}</small></button></li>
           {/each}
         </ul>
+        {#if !esperam.length && !aceitos.length && !v.pastas.length}<p class="apoio">{viva ? 'Nenhum aparelho falou ainda. Quando um bater na porta, ele aparece aqui pedindo para entrar.' : 'Ultrassom, raio-x, tomógrafo, endoscópio, ECG. Eles aparecem aqui sozinhos depois que a Ponte ligar.'}</p>{/if}
         <p class="mais"><button class="bt" onclick={abre({ q: 'aparelho', a: null })}>Cadastrar à mão</button><button class="bt" onclick={abre({ q: 'pasta', p: null })}>Pasta vigiada</button></p>
         {#if recusados.length}<details><summary>{plural(recusados.length, 'recusado', 'recusados')}</summary><ul>{#each recusados as a (a.id)}<li class="recusado"><b>{a.nome}</b><button class="bt" onclick={(e) => decide(a, 'aceito', origemDe(e))}>Aceitar agora</button></li>{/each}</ul></details>{/if}
       </section>

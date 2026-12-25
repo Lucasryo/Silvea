@@ -6,13 +6,12 @@
   import { avisos } from '../nucleo/avisos.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { diaCheio, diaFalado, horaDe, partes, alta } from '../nucleo/tempo';
-  import { plural } from '../nucleo/texto';
   import AchaPaciente from '../pecas/AchaPaciente.svelte';
   import type { Origem } from '../pecas/lugar';
   import Osso from '../pecas/novas/Osso.svelte';
   import Pop from '../pecas/Pop.svelte';
   import Mini from './Mini.svelte';
-  import { nomeDo } from './regra';
+  import { nomeDo, quanto } from './regra';
   import type { SemDono } from './tipos';
 
   /** Exame que chegou sem dizer de quem é. A Silvea mostra quem parece ser e por quê, e a pessoa diz. */
@@ -56,7 +55,10 @@
     }
     indo = '';
   }
-  const quando = (q: string): string => `${alta(diaFalado(partes(q, sessao.fuso).dia, sessao.hoje))}, ${horaDe(q, sessao.fuso)}`;
+  const quando = (q: string): string => {
+    const { dia } = partes(q, sessao.fuso);
+    return `${alta(diaFalado(dia, sessao.hoje))}${dia.slice(0, 4) === sessao.hoje.slice(0, 4) ? '' : ` de ${dia.slice(0, 4)}`}, ${horaDe(q, sessao.fuso)}`;
+  };
   const PARECE = { alta: 'Parece muito', media: 'Parece', baixa: 'Pode ser' };
 </script>
 
@@ -71,10 +73,10 @@
           <span class="foto"><Mini i={e.capa} modalidade={e.modalidade} /></span>
           <div class="cresce">
             <h3>{nomeDo(e)}</h3>
-            <p class="apoio">{quando(e.feito_em)}{e.aparelho ? `, ${e.aparelho}` : ''}, {plural(e.imagens, 'imagem', 'imagens')}</p>
+            <p class="apoio">{quando(e.feito_em)}{e.aparelho ? `, ${e.aparelho}` : ''}, {quanto(e)}</p>
             <p>{#if e.dito.nome}O aparelho diz <b>{e.dito.nome}</b>{e.dito.nascimento ? `, ${diaCheio(e.dito.nascimento)}` : ''}.{:else}O aparelho não disse nome nenhum.{/if}{#if e.duvida} <em>{e.duvida}</em>{/if}</p>
             {#each e.sugestoes as s (s.paciente.id + (s.pedido_id ?? ''))}
-              <button class="parece" disabled={Boolean(indo)} onclick={() => eDe(e, s.paciente, s.pedido_id)}><span class="cresce"><b>{s.paciente.nome}</b><small>{PARECE[s.certeza]}: {s.porque.join(', ')}</small></span><span class="diz">É {pal.bicho ? 'este' : 'desta pessoa'}</span></button>
+              <button class="parece" disabled={Boolean(indo)} onclick={() => eDe(e, s.paciente, s.pedido_id)}><span class="cresce"><b>{s.paciente.nome}</b><small>{PARECE[s.certeza]}: {s.porque.map((x) => x.charAt(0).toLowerCase() + x.slice(1)).join(', ')}</small></span><span class="diz">É {pal.bicho ? 'este' : 'desta pessoa'}</span></button>
             {/each}
             {#if outro === e.id}<div class="outra"><AchaPaciente rotulo="De quem é" foco onescolhe={(p) => p && eDe(e, p, null)} /></div>
             {:else}<button class="bt solto outro" onclick={() => (outro = e.id)}>{e.sugestoes.length ? 'É de outra ficha' : 'Dizer de quem é'}</button>{/if}

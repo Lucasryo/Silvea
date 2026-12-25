@@ -140,7 +140,7 @@ fn arquivo_de_ma_fe_e_recusado_sem_gastar_memoria() {
     // Diz ter mil quadros e traz um.
     let b = ultrassom(&Exame::default(), CRU);
     let onde = b.windows(4).position(|w| w == [0x28, 0, 8, 0]).unwrap();
-    let mut mil = b.clone();
+    let mut mil = b;
     mil.splice(onde + 6..onde + 10, *b"\x04\0999 ");
     assert_eq!(le(&mil, 777).unwrap().quadros, 1);
 }

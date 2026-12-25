@@ -57,7 +57,7 @@ create table imagem_ajustes (
   clinica_id uuid primary key references clinicas,
   ae text not null default 'SILVEA' check (ae ~ '^[A-Z0-9_-]{1,16}$'),
   porta int not null default 11112 check (porta between 1 and 65535),
-  guarda_dias int not null default 30 check (guarda_dias between 1 and 3650),
+  guarda_dias int not null default 30 check (guarda_dias between 0 and 3650),
   versao int not null default 1
 );
 select proteger('imagem_ajustes');

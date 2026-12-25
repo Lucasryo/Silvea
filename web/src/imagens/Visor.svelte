@@ -111,8 +111,9 @@
       return;
     }
     const l = dela.estudos, i = l.findIndex((e) => e.id === a?.estudo.id);
-    // A visita anterior do mesmo tipo é quase sempre a que se quer. Sem ela, a pessoa escolhe na fita.
-    const antes = l.slice(i + 1).find((e) => e.modalidade === a?.estudo.modalidade) ?? l.find((e) => e.id !== a?.estudo.id && e.modalidade === a?.estudo.modalidade);
+    // O mesmo exame na visita anterior é quase sempre o que se quer; depois, o mesmo tipo. Sem ela, a pessoa escolhe na fita.
+    const igual = (e: Curto): boolean => e.modalidade === a?.estudo.modalidade;
+    const antes = l.slice(i + 1).find((e) => igual(e) && semAcento(nomeDo(e)) === semAcento(nomeDo(l[i]!))) ?? l.slice(i + 1).find(igual) ?? l.find((e) => e.id !== a?.estudo.id && igual(e));
     comparando = true;
     if (antes) void naFita(antes);
   }
@@ -330,7 +331,7 @@
   <div class="palco">
     <header>
       <div class="cresce titulo"><h2 class="corta">{v ? nomeDo(v.estudo) : 'Abrindo'}</h2><p class="corta">{nome}{v ? `, ${dia(v.estudo.feito_em)} às ${horaDe(v.estudo.feito_em, sessao.fuso)}` : ''}{v?.estudo.aparelho ? `, ${v.estudo.aparelho}` : ''}</p></div>
-      {#if dela.estudos.length > 1}<button class="t" aria-pressed={Boolean(b)} onclick={compara} disabled={!a}>{b ? 'Ver um só' : 'Comparar'}</button>{/if}
+      {#if dela.estudos.length > 1}<button class="t" onclick={compara} disabled={!a}>{b ? 'Ver um só' : 'Comparar'}</button>{/if}
       {#if b}<button class="t" aria-pressed={juntos} onclick={() => (juntos = !juntos)}>Juntos</button>{/if}
       <button class="t grande" onclick={baixa} disabled={!v?.imagem}>Baixar</button>
       <button class="t grande" aria-expanded={ajuda} onclick={() => (ajuda = !ajuda)}>Teclas</button>
@@ -355,7 +356,7 @@
           <p aria-live="polite"><b>{rascunho.tipo === 'nota' ? 'Nota' : diz(valor?.valor ?? null, valor?.unidade ?? null)}</b>{#if cinza}<small>{quanto(cinza)}</small>{/if}</p>
           <input bind:value={nomeNovo} maxlength="60" placeholder={rascunho.tipo === 'nota' ? 'O que é isto?' : 'O que você mediu?'} aria-label={rascunho.tipo === 'nota' ? 'Texto da nota' : 'Nome da medida'} autocomplete="off" />
           {#if nomes.length && !parecido}<div class="prontos">{#each nomes as n (n)}<button type="button" onclick={() => { nomeNovo = n; void guarda(); }}>{n}</button>{/each}</div>{/if}
-          <button class="bt" disabled={indo}>Guardar</button><button type="button" class="t" onclick={() => (rascunho = null)}>Descartar</button>
+          <button class="bt tinta" disabled={indo}>Guardar</button><button type="button" class="t" onclick={() => (rascunho = null)}>Descartar</button>
         </form>
       {:else if ferramenta !== 'brilho' && ferramenta !== 'mover' && v?.atual}<p class="dica">{ferramenta === 'nota' ? 'Toque onde quer anotar' : ferramenta === 'angulo' ? 'Arraste a primeira perna e toque na ponta da outra' : 'Arraste de uma ponta à outra'}</p>
       {:else if comparando}<p class="dica">Escolha a outra visita na linha do tempo</p>{/if}
@@ -389,7 +390,7 @@
             </div>
           {:else}<button class="t" disabled={v.i === 0} onclick={() => v!.troca(v!.i - 1)}>Anterior</button><button class="t" disabled={v.i === v.imagens.length - 1} onclick={() => v!.troca(v!.i + 1)}>Próxima</button>{/if}
           <span class="conto">{conto}{#if v.n > 1}<small>{v.ritmo.dele ? `${escreve(1000 / v.ritmo.ms, 0)} por segundo, como no aparelho` : 'O aparelho não disse a velocidade'}</small>{/if}</span>
-          {#if v.n > 1 && v.imagens.length > 1}<button class="t" disabled={v.i === 0} onclick={() => v!.troca(v!.i - 1)}>Filme anterior</button><button class="t" disabled={v.i === v.imagens.length - 1} onclick={() => v!.troca(v!.i + 1)}>Próximo</button>{/if}
+          {#if v.n > 1 && v.imagens.length > 1}<button class="t" disabled={v.i === 0} onclick={() => v!.troca(v!.i - 1)}>Anterior</button><button class="t" disabled={v.i === v.imagens.length - 1} onclick={() => v!.troca(v!.i + 1)}>Próximo</button>{/if}
         </div>
       {/if}
       {#if dela.estudos.length > 1}<div class={['naFita', { chama: comparando }]}><Fita escuro estudos={dela.estudos} qual={v?.estudo.id ?? ''} outra={outra?.estudo.id ?? ''} onabre={(c) => void naFita(c)} /></div>{/if}
@@ -510,6 +511,9 @@
   .t[aria-pressed='true'] {
     background: var(--cor);
     color: var(--sobre-cor);
+  }
+  dialog :global(.bt:not(.tinta)) {
+    color: var(--tinta);
   }
   .t:disabled {
     color: #6d6f73;
@@ -790,8 +794,11 @@
     padding: 8px 14px;
   }
   .toca {
+    flex: none;
     min-width: 72px;
     min-height: 34px;
+    padding: 0 14px;
+    text-align: center;
     border-radius: var(--r);
     background: var(--cor);
     color: var(--sobre-cor);
@@ -956,7 +963,14 @@
       padding: 6px 12px;
     }
     .trilho {
+      flex: 1 1 calc(100% - 120px);
       height: 44px;
+    }
+    .conto {
+      flex: 1;
+    }
+    .conto small {
+      white-space: normal;
     }
     .trilho svg {
       top: 20px;
@@ -995,11 +1009,70 @@
       grid-template-columns: 108px minmax(0, 1fr) 224px;
     }
   }
-  /* Celular deitado: a altura é toda da imagem. */
-  @media (max-height: 480px) {
-    .naFita,
+  /* Tela baixa: a altura é da imagem. A fita só aparece quando é ela que se está usando. */
+  @media (max-height: 620px) and (max-width: 1000px) {
+    .naFita:not(.chama) {
+      display: none;
+    }
+    .novo .prontos {
+      order: 5;
+    }
+  }
+  /* Celular deitado: as ferramentas de um lado, as medidas do outro. */
+  @media (max-height: 480px) and (min-width: 560px) {
+    .palco {
+      grid-template: 'alto alto alto' auto 'ferr meio lado' minmax(0, 1fr) 'ferr pe lado' auto / 104px minmax(0, 1fr) auto;
+    }
+    header {
+      padding: 0 6px 0 14px;
+    }
     header p {
       display: none;
+    }
+    .ferramentas {
+      flex-direction: column;
+      padding: 4px 6px;
+      border-top: 0;
+      border-right: 1px solid var(--borda);
+    }
+    .ferramentas hr {
+      margin: 6px 4px;
+      border-top: 1px solid var(--borda);
+      border-left: 0;
+    }
+    main.dois {
+      grid-template: minmax(0, 1fr) / repeat(2, minmax(0, 1fr));
+    }
+    .medidas {
+      display: flex;
+      border-top: 0;
+      border-left: 1px solid var(--borda);
+    }
+    .puxa {
+      width: 44px;
+      padding: 14px 0;
+      writing-mode: vertical-rl;
+    }
+    .rola {
+      width: 210px;
+      max-height: none;
+      padding-top: 14px;
+    }
+    .filme {
+      flex-wrap: nowrap;
+      padding: 0 10px;
+    }
+    .trilho {
+      flex: 1;
+    }
+    .conto {
+      flex: none;
+    }
+    .conto small {
+      display: none;
+    }
+    .dica {
+      bottom: 6px;
     }
   }
   @media (prefers-reduced-motion: reduce) {

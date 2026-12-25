@@ -88,7 +88,7 @@
           <label class="campo"><span>Nome da Ponte na rede (AE title)</span><input class="entrada" bind:value={v.ae} maxlength="16" spellcheck="false" /></label>
           <label class="campo"><span>Porta</span><input class="entrada curta" bind:value={v.porta} inputmode="numeric" maxlength="5" /></label>
           <label class="campo"><span>Dias com a cópia no computador</span><input class="entrada curta" bind:value={v.dias} inputmode="numeric" maxlength="3" /></label>
-          <p class="apoio">Mudou nome ou porta, mude também no menu de cada aparelho.</p>
+          <p class="apoio">Zero não deixa cópia nenhuma depois que a imagem chega aqui. Mudou nome ou porta, mude também no menu de cada aparelho.</p>
         {/if}
         {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
         <button class="bt tinta todo" disabled={!pronto || indo}>{x.q === 'aparelho' && x.aceita ? 'Aceitar' : 'Guardar'}</button>

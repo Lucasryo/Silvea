@@ -14,7 +14,7 @@ describe('medidas', () => {
     }
   });
   it('fala como gente, e nunca inventa milímetro', () => {
-    expect([diz(4.26, 'mm'), diz(98.4, 'mm'), diz(106.2, 'mm'), diz(42, 'graus'), diz(null, null)]).toEqual(['4,3 mm', '9,84 cm', '10,6 cm', '42 graus', 'sem escala']);
+    expect([diz(4.26, 'mm'), diz(98.4, 'mm'), diz(106.2, 'mm'), diz(42, 'graus'), diz(null, null)]).toEqual(['4,3 mm', '9,8 cm', '10,6 cm', '42 graus', 'sem escala']);
   });
   it('a frase da evolução diz o fato e o quanto era', () => {
     const m = { tipo: 'distancia' as const, nome: 'Rim direito', valor: 106, unidade: 'mm' as const };

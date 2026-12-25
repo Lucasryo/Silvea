@@ -264,7 +264,7 @@ def main():
     torax = raio_x()
     rx = {**gente, "modalidade": "DX", "descricao": "Tórax PA", "guardados": 12, "espaco": 0.25, "lado": "L"}
     um = RAIZ + ".30"
-    arquivo(a.pasta / "rx-torax.dcm", {**rx, "estudo": um, "uid": um + ".1.1", "dia": "20261102", "hora": "154000", "janela": (1300, 2500)}, torax)
+    arquivo(a.pasta / "rx-torax.dcm", {**rx, "estudo": um, "uid": um + ".1.1", "dia": "20261102", "hora": "154000", "janela": (2050, 3700)}, torax)
     dois = RAIZ + ".40"
     negativo = (4095 - torax[:, ::2, ::2]).astype(np.uint16)
     arquivo(a.pasta / "rx-rle.dcm", {**rx, "estudo": dois, "uid": dois + ".1.1", "dia": "20250818", "hora": "110500", "espaco": 0.5, "foto": "MONOCHROME1"}, negativo, RLE, [rle(negativo[0])])

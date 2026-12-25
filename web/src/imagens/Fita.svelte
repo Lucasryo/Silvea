@@ -5,7 +5,7 @@
   import { plural } from '../nucleo/texto';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Mini from './Mini.svelte';
-  import { diz, naLinha, nomeDo } from './regra';
+  import { diz, naLinha, nomeDo, quanto } from './regra';
   import type { Curto, NoTempo, Pedido } from './tipos';
 
   /**
@@ -54,7 +54,6 @@
   const dia = (q: string): string => partes(q, sessao.fuso).dia;
   const curto = (d: string): string => `${+d.slice(8)} ${MESES[+d.slice(5, 7) - 1]!.slice(0, 3)}${d.slice(0, 4) === sessao.hoje.slice(0, 4) ? '' : ` ${d.slice(0, 4)}`}`;
   const quando = (e: Curto): string => (dia(e.feito_em) === sessao.hoje ? `Hoje, ${horaDe(e.feito_em, sessao.fuso)}` : curto(dia(e.feito_em)));
-  const conta = (e: Curto): string => (e.quadros > e.imagens ? plural(e.quadros, 'quadro', 'quadros') : plural(e.imagens, 'imagem', 'imagens'));
   const linhas = $derived(
     medidas.map((m) => {
       const v = m.pontos.map((p) => p.valor), [a, z] = [Math.min(...v), Math.max(...v)];
@@ -76,7 +75,7 @@
             <span class="vidro"><Mini i={e.capa} modalidade={e.modalidade} />{#if e.quadros > e.imagens && !escuro}<span class="filme" aria-hidden="true"></span>{/if}</span>
             <span class="ponto" aria-hidden="true"></span>
             <b class="corta">{escuro ? quando(e) : nomeDo(e)}</b>
-            {#if !escuro}<small class="corta">{quando(e)}</small><small class="corta">{conta(e)}{e.marcas ? `, ${plural(e.marcas, 'medida', 'medidas')}` : ''}</small>{:else}<span class="so-leitor">{nomeDo(e)}</span>{/if}
+            {#if !escuro}<small class="corta">{quando(e)}</small><small class="corta">{quanto(e)}{e.marcas ? `, ${plural(e.marcas, 'medida', 'medidas')}` : ''}</small>{:else}<span class="so-leitor">{nomeDo(e)}</span>{/if}
           </button>
         </li>
       {/each}

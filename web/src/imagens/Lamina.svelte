@@ -352,4 +352,14 @@
     outline-color: var(--cor);
     outline-offset: -4px;
   }
+  @media (pointer: coarse) {
+    .ponta {
+      width: 44px;
+      height: 44px;
+      margin: -22px 0 0 -22px;
+    }
+    .ponta::after {
+      inset: 14px;
+    }
+  }
 </style>

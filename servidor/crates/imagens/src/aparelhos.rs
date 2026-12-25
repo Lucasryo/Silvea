@@ -430,8 +430,8 @@ pub async fn ajusta(
     if !nome.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-') {
         return Err(Erro::invalido("ae_invalido", "O nome na rede (AE) só leva letras, números e traço."));
     }
-    if !(1..=3650).contains(&a.guarda_dias) {
-        return Err(Erro::invalido("dias_invalidos", "Guarde de 1 dia a 10 anos."));
+    if !(0..=3650).contains(&a.guarda_dias) {
+        return Err(Erro::invalido("dias_invalidos", "Guarde de zero dias a 10 anos."));
     }
     let foi = sqlx::query(
         "insert into imagem_ajustes as x (clinica_id, ae, porta, guarda_dias) values ($1, $2, $3, $4) \

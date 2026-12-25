@@ -6,7 +6,7 @@
   import { avisos } from '../nucleo/avisos.svelte';
   import { rota } from '../nucleo/rota.svelte';
   import { aoVivo, sessao } from '../nucleo/sessao.svelte';
-  import { diaCheio, horaDe, partes } from '../nucleo/tempo';
+  import { alta, diaCheio, horaDe, partes } from '../nucleo/tempo';
   import { plural, primeiro } from '../nucleo/texto';
   import AchaPaciente from '../pecas/AchaPaciente.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
@@ -16,7 +16,7 @@
   import { Dela } from './dela.svelte';
   import Fita from './Fita.svelte';
   import Pedir from './Pedir.svelte';
-  import { chegouAgora, nomeDo, tipoDe } from './regra';
+  import { chegouAgora, nomeDo, quanto, tipoDe } from './regra';
   import type { Curto, Pedido } from './tipos';
 
   /** As imagens de uma pessoa, na consulta e na ficha. A linha do tempo é a tela; tocar numa visita abre o palco. */
@@ -31,7 +31,7 @@
   let motivo = $state('');
   let indo = $state(false);
   let erro = $state('');
-  const novos = $derived(d.estudos.filter((e) => chegouAgora(e.chegou_em, sessao.agora)));
+  const novos = $derived(d.estudos.filter((e) => chegouAgora(e, sessao.agora)));
   $effect(() => novos.forEach((e) => jaDito(e.id)));
   const conta = (): Promise<void> => le<{ total: number }>('/imagens/sem-dono?so_total=true').then((r) => void (semDono = r.total), () => {});
   onMount(() => {
@@ -89,11 +89,13 @@
   <header>
     <p class="frase cresce" aria-live="polite">
       {#if !d.pronto && !d.erro}Imagens de {primeiro(nome)}
-      {:else if novos.length}{diz(novos[0]!)} <span>{plural(novos[0]!.imagens, 'imagem', 'imagens')}, às {horaDe(novos[0]!.chegou_em, sessao.fuso)}.</span>
+      {:else if novos.length > 1}Chegaram {novos.length} exames de agora. <span>O último às {horaDe(novos.reduce((a, b) => (a.chegou_em > b.chegou_em ? a : b)).chegou_em, sessao.fuso)}.</span>
+      {:else if novos.length}{diz(novos[0]!)} <span>{alta(quanto(novos[0]!))}, às {horaDe(novos[0]!.chegou_em, sessao.fuso)}.</span>
       {:else if d.estudos.length}{plural(d.estudos.length, 'exame de imagem', 'exames de imagem')}. <span>O último em {dia(d.estudos[0]!.feito_em)}.</span>
+      {:else if d.pedidos.length}Esperando o aparelho. <span>{primeiro(nome)} já está na lista dele. A imagem entra aqui sozinha.</span>
       {:else}Nenhuma imagem ainda. <span>{pode ? 'Peça o exame e o nome já aparece no aparelho. A imagem volta sozinha para cá.' : 'O que chegar do aparelho aparece aqui.'}</span>{/if}
     </p>
-    {#if d.estudos.length}<button class={['bt', { tinta: novos.length }]} onclick={(e) => (pop = { q: 'visor', estudo: d.estudos[0]!.id, de: origemDe(e) })}>Abrir {novos.length ? 'agora' : 'o último'}</button>{/if}
+    {#if d.estudos.length}<button class={['bt', { tinta: novos.length }]} onclick={(e) => (pop = { q: 'visor', estudo: (novos[0] ?? d.estudos[0]!).id, de: origemDe(e) })}>Abrir {novos.length ? 'agora' : 'o último'}</button>{/if}
     {#if pode}<button class={['bt', { tinta: d.pronto && !d.estudos.length && !d.pedidos.length }]} onclick={(e) => (pop = { q: 'pedir', de: origemDe(e) })}>Pedir exame</button>{/if}
   </header>
 

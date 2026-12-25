@@ -1,5 +1,5 @@
 import { escreve } from '../areas/numero';
-import type { Dados, Estudo, Imagem, Marca, NoTempo, Ponto, TipoMarca, Unidade } from './tipos';
+import type { Curto, Dados, Estudo, Imagem, Marca, NoTempo, Ponto, TipoMarca, Unidade } from './tipos';
 
 /** Como cada tipo de exame se chama. As duas letras são do DICOM, e ninguém precisa conhecê-las. */
 export const TIPOS: [string, string][] = [
@@ -57,7 +57,7 @@ export function conta(tipo: TipoMarca, d: Dados, p: Ponto[]): { valor: number; u
 export function diz(valor: number | null, unidade: Unidade | null): string {
   if (valor === null || !unidade) return 'sem escala';
   if (unidade === 'graus') return `${escreve(valor, 0)} graus`;
-  if (unidade === 'mm') return valor < 10 ? `${escreve(valor, 1)} mm` : `${escreve(valor / 10, valor < 100 ? 2 : 1)} cm`;
+  if (unidade === 'mm') return valor < 10 ? `${escreve(valor, 1)} mm` : `${escreve(valor / 10, 1)} cm`;
   return valor < 100 ? `${escreve(valor, 0)} mm²` : `${escreve(valor / 100, 1)} cm²`;
 }
 /** O que fica escrito junto da linha, na imagem. */
@@ -164,4 +164,9 @@ export function naLinha(datas: string[], folga: number): number[] {
   ordem.forEach((i, k) => (saiu[i] = f * k + (z > a ? ((t[i]! - a) / (z - a)) * livre : (k / (n - 1)) * livre)));
   return saiu;
 }
-export const chegouAgora = (chegou: string, agora: number): boolean => agora - Date.parse(chegou) < 150_000;
+/** Chegou há pouco e foi feito há pouco. Exame antigo que alguém mandou hoje não é "de agora". */
+export const chegouAgora = (e: Pick<Curto, 'chegou_em' | 'feito_em'>, agora: number): boolean =>
+  agora - Date.parse(e.chegou_em) < 10 * 60_000 && Math.abs(Date.parse(e.chegou_em) - Date.parse(e.feito_em)) < 12 * 3600_000;
+/** Quanto tem dentro. Um filme se conta em quadros, várias imagens se contam em imagens. */
+export const quanto = (e: Pick<Curto, 'imagens' | 'quadros'>): string =>
+  e.imagens > 1 || e.quadros <= 1 ? `${e.imagens} ${e.imagens === 1 ? 'imagem' : 'imagens'}` : `${e.quadros} quadros`;

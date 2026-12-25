@@ -13,7 +13,7 @@ const ditos = new Set<string>();
 export async function confere(paciente: string, abre: (estudo: string) => void): Promise<void> {
   if (!sessao.tem('imagens') || !sessao.pode('VerProntuario')) return;
   const { estudos } = await le<DoPaciente>(`/pacientes/${paciente}/imagens`);
-  const e = estudos.find((x) => chegouAgora(x.chegou_em, sessao.agora) && !ditos.has(x.id));
+  const e = estudos.find((x) => chegouAgora(x, sessao.agora) && !ditos.has(x.id));
   if (!e) return;
   ditos.add(e.id);
   avisos.mostra(diz(e), () => abre(e.id), 'Abrir');

@@ -7,10 +7,14 @@ const { chromium } = require('playwright'), { spawn, spawnSync } = require('chil
 const BASE = process.env.BASE || 'http://lumiar.localhost:8081', PONTE = process.env.PONTE || path.join(__dirname, '../aplicativo/ponte/target/debug/ponte');
 const CAPTURAS = process.argv[2] || '', PORTA = +(process.env.PORTA_DICOM || 11262), TELA = PORTA + 1, canto = fs.mkdtempSync(path.join(os.tmpdir(), 'imagens-'));
 const espera = (ms) => new Promise((f) => setTimeout(f, ms));
+// Fora do navegador, nem toda máquina sabe onde fica lumiar.localhost. A Ponte fala com 127.0.0.1, e esta passagem diz o nome.
+const PASSA = PORTA + 2, AQUI = `http://127.0.0.1:${PASSA}`, PASSAGEM = `const h=require('http'),u=new URL('${BASE}');h.createServer((a,b)=>{const c=h.request({host:'127.0.0.1',port:u.port,method:a.method,path:a.url,headers:{...a.headers,host:u.host}},(r)=>{b.writeHead(r.statusCode,r.headers);r.pipe(b)});c.on('error',()=>b.destroy());a.pipe(c)}).listen(${PASSA},'127.0.0.1')`;
 let passos = 0, falhas = 0;
 const certo = (dito, ok, mais = '') => { passos++; if (!ok) falhas++; console.log(`${ok ? 'certo ' : 'FALHOU'} ${dito}${mais ? `  (${mais})` : ''}`); return ok; };
 async function ate(dito, f, ms = 45000) { const fim = Date.now() + ms; let v; while (Date.now() < fim) { v = await f(); if (v) return certo(dito, true) && v; await espera(300); } certo(dito, false); throw new Error(dito); }
-const roda = (c, a) => { const r = spawnSync(c, a, { encoding: 'latin1', env: { ...process.env, DCMDICTPATH: process.env.DCMDICTPATH || '/usr/share/libdcmtk17/dicom.dic' } }); return { certo: r.status === 0, texto: (r.stdout || '') + (r.stderr || '') }; };
+// O endereço da casa não passa por proxy nenhum, mesmo que a máquina tenha um.
+const AMBIENTE = { ...process.env, NO_PROXY: '*', no_proxy: '*', DCMDICTPATH: process.env.DCMDICTPATH || '/usr/share/libdcmtk17/dicom.dic' };
+const roda = (c, a) => { const r = spawnSync(c, a, { encoding: c === PONTE ? 'utf8' : 'latin1', env: AMBIENTE }); return { certo: r.status === 0, texto: (r.stdout || '') + (r.stderr || '') }; };
 const manda = (ae, ...a) => roda('storescu', ['-aet', ae, '-aec', 'SILVEA', ...a.filter((x) => x.startsWith('-')), '127.0.0.1', String(PORTA), ...a.filter((x) => !x.startsWith('-'))]);
 const campo = (t, tag) => (new RegExp(`\\(${tag}\\) \\w\\w \\[([^\\]]*)\\]`).exec(t) || [])[1]?.trim() ?? '';
 
@@ -27,18 +31,22 @@ const campo = (t, tag) => (new RegExp(`\\(${tag}\\) \\w\\w \\[([^\\]]*)\\]`).exe
     await p.fill('input[type=password]', 'silvea-exemplo');
     await p.keyboard.press('Enter');
     await p.waitForURL(/hoje|agenda|comecar/, { timeout: 30000 });
+    // O que a rede disse quando uma busca morre: sem isto só se lê "Failed to fetch".
+    p.on('requestfailed', (q) => { const t = q.failure()?.errorText; if (t !== 'net::ERR_ABORTED') console.log(`       rede: ${t} em ${q.method()} ${new URL(q.url()).pathname}`); });
     p.pede = (m, r, c) => p.evaluate(async ([m, r, c]) => { const x = await fetch(`/api/v1${r}`, { method: m, headers: { 'x-silvea': '1', 'content-type': 'application/json' }, body: c === undefined ? undefined : JSON.stringify(c) }); const t = await x.text(); return { st: x.status, v: t ? JSON.parse(t) : null }; }, [m, r, c]);
     return p;
   }
   const foto = async (p, nome) => { if (CAPTURAS) { fs.mkdirSync(CAPTURAS, { recursive: true }); await p.screenshot({ path: path.join(CAPTURAS, `${nome}.png`) }); } };
   let ponte;
+  const passagem = spawn(process.execPath, ['-e', PASSAGEM], { stdio: 'ignore' });
   try {
     // A gerência liga o módulo e o computador.
     const g = await entra('sofia');
     const mod = (await g.pede('GET', '/modulos')).v, l = Array.isArray(mod) ? mod : (mod.itens ?? mod.modulos), m = l.find((x) => (x.id ?? x.modulo) === 'imagens');
     if (m.estado !== 'ligado') { const r = await g.pede('PUT', '/modulos/imagens', { ...m, estado: 'ligado' }); certo('o módulo liga', r.st < 300, `${r.st}`); }
     const t0 = (await g.pede('GET', '/imagens/aparelhos')).v;
-    await g.pede('PATCH', '/imagens/ajustes', { versao: t0.ajustes.versao, ae: 'SILVEA', porta: PORTA, guarda_dias: 0 });
+    const aj = await g.pede('PATCH', '/imagens/ajustes', { versao: t0.ajustes.versao, ae: 'SILVEA', porta: PORTA, guarda_dias: 0 });
+    certo('a porta muda nos ajustes', aj.st === 200, aj.st === 200 ? '' : JSON.stringify(aj.v));
     await g.goto(`${BASE}/ligacoes/aparelhos`);
     await g.getByRole('button', { name: /Ligar (um|outro) computador/ }).click();
     await foto(g, '01-ligar');
@@ -48,18 +56,18 @@ const campo = (t, tag) => (new RegExp(`\\(${tag}\\) \\w\\w \\[([^\\]]*)\\]`).exe
     certo('o código tem oito letras', /^[A-Z0-9]{8}$/.test(codigo));
     await foto(g, '02-codigo');
     const op = ['--dados', path.join(canto, 'ponte'), '--tela', String(TELA), '--batida-ms', '1500'];
-    ponte = spawn(PONTE, [...op, 'rodar'], { stdio: 'ignore' });
+    ponte = spawn(PONTE, [...op, 'rodar'], { stdio: 'ignore', env: AMBIENTE });
     await espera(1500);
-    const par = roda(PONTE, [...op, 'parear', BASE, codigo]);
+    const par = roda(PONTE, [...op, 'parear', AQUI, codigo]);
     certo('a Ponte pareia com o código da tela', par.certo, par.texto.trim().split('\n').at(-1));
     await ate('a tela percebe sozinha que ligou', () => g.getByText('está ligado').isVisible());
     await foto(g, '03-ligado');
     await g.getByRole('button', { name: 'Ver os dados' }).click();
-    certo('o mesmo código não serve de novo', !roda(PONTE, ['--dados', path.join(canto, 'outra'), '--tela', '0', 'parear', BASE, codigo]).certo);
+    certo('o mesmo código não serve de novo', !roda(PONTE, ['--dados', path.join(canto, 'outra'), '--tela', '0', 'parear', AQUI, codigo]).certo);
 
     // O aparelho bate na porta, e só passa depois do sim.
     const ae = 'US_SALA2', eco = () => roda('echoscu', ['-aet', ae, '-aec', 'SILVEA', '127.0.0.1', String(PORTA)]).certo;
-    await ate('a Ponte escuta na porta que a clínica escolheu', () => /Refus|Reject|refus|reject/.test(roda('echoscu', ['-aet', ae, '-aec', 'SILVEA', '127.0.0.1', String(PORTA)]).texto));
+    await ate('a Ponte escuta na porta que a clínica escolheu', () => /Association Rejected|Association Request Rejected|Rejected/.test(roda('echoscu', ['-aet', ae, '-aec', 'SILVEA', '127.0.0.1', String(PORTA)]).texto));
     const cartao = g.locator('.lado li', { hasText: ae });
     await ate('o aparelho novo aparece pedindo para entrar', () => cartao.isVisible());
     await espera(600);
@@ -140,7 +148,7 @@ const campo = (t, tag) => (new RegExp(`\\(${tag}\\) \\w\\w \\[([^\\]]*)\\]`).exe
     const est = (await p.pede('GET', `/pacientes/${nair.id}/imagens`)).v.estudos, acha = (d) => est.find((e) => e.descricao === d);
     const abre = async (id) => { await p.goto(`${BASE}/atendimento/${at.id}/imagens?estudo=${id}`); await p.locator('.lamina.pronta canvas').first().waitFor({ timeout: 30000 }); await espera(700); };
     /** Quantos tons e que brilho médio a tela mostra: preto por inteiro é falha, mesmo sem erro nenhum. */
-    const tons = () => p.locator('.lamina').first().screenshot().then((png) => p.evaluate(async (u) => { const i = await createImageBitmap(await (await fetch(u)).blob()), c = new OffscreenCanvas(i.width, i.height).getContext('2d'); c.drawImage(i, 0, 0); const d = c.getImageData(0, 0, i.width, i.height).data, v = new Set(); let s = 0; for (let k = 0; k < d.length; k += 40) { v.add(d[k]); s += d[k]; } return { tons: v.size, media: Math.round(s / (d.length / 40)) }; }, `data:image/png;base64,${png.toString('base64')}`));
+    const tons = () => p.locator('.lamina').first().screenshot().then((png) => p.evaluate(async (u) => { const i = await createImageBitmap(new Blob([Uint8Array.from(atob(u), (l) => l.charCodeAt(0))])), c = new OffscreenCanvas(i.width, i.height).getContext('2d'); c.drawImage(i, 0, 0); const d = c.getImageData(0, 0, i.width, i.height).data, v = new Set(); let s = 0; for (let k = 0; k < d.length; k += 40) { v.add(d[k]); s += d[k]; } return { tons: v.size, media: Math.round(s / (d.length / 40)) }; }, png.toString('base64')));
     await abre(daqui.id);
     let v = await tons();
     certo('o ultrassom aparece no visor', v.tons > 60, `${v.tons} tons, pincel ${await p.locator('.lamina canvas').getAttribute('data-pincel')}`);
@@ -199,7 +207,7 @@ const campo = (t, tag) => (new RegExp(`\\(${tag}\\) \\w\\w \\[([^\\]]*)\\]`).exe
     certo('em RLE e em negativo, sai o mesmo pulmão escuro', Math.abs(n.media - v.media) < 40 && n.tons > 100, `brilho ${n.media}`);
     await abre(acha('Doppler renal').id);
     await foto(p, '16-doppler');
-    const cor = await p.locator('.lamina').first().screenshot().then((png) => p.evaluate(async (u) => { const i = await createImageBitmap(await (await fetch(u)).blob()), c = new OffscreenCanvas(i.width, i.height).getContext('2d'); c.drawImage(i, 0, 0); const d = c.getImageData(0, 0, i.width, i.height).data; let a = 0, z = 0; for (let k = 0; k < d.length; k += 4) { if (d[k] > 150 && d[k + 2] < 90) a++; if (d[k + 2] > 150 && d[k] < 90) z++; } return [a, z]; }, `data:image/png;base64,${png.toString('base64')}`));
+    const cor = await p.locator('.lamina').first().screenshot().then((png) => p.evaluate(async (u) => { const i = await createImageBitmap(new Blob([Uint8Array.from(atob(u), (l) => l.charCodeAt(0))])), c = new OffscreenCanvas(i.width, i.height).getContext('2d'); c.drawImage(i, 0, 0); const d = c.getImageData(0, 0, i.width, i.height).data; let a = 0, z = 0; for (let k = 0; k < d.length; k += 4) { if (d[k] > 150 && d[k + 2] < 90) a++; if (d[k + 2] > 150 && d[k] < 90) z++; } return [a, z]; }, png.toString('base64')));
     certo('o Doppler em JPEG tem o vermelho e o azul no lugar', cor[0] > 300 && cor[1] > 300, cor.join(' e '));
     await p.keyboard.press('Escape'); await espera(500); await p.locator('.fita li').first().waitFor(); await espera(900);
     await foto(p, '17-medidas-no-tempo');
@@ -224,7 +232,8 @@ const campo = (t, tag) => (new RegExp(`\\(${tag}\\) \\w\\w \\[([^\\]]*)\\]`).exe
     await ate('cortada, a Ponte para e diz para parear de novo', () => /pare/i.test(roda(PONTE, [...op, 'status']).texto), 20000);
   } catch (e) { falhas++; console.log('PAROU:', e.message.split('\n')[0]); for (const c of b.contexts()) for (const [i, p] of c.pages().entries()) await foto(p, `erro-${b.contexts().indexOf(c)}-${i}`); }
   erros.forEach((e) => { falhas++; console.log('erro na tela:', e); });
-  if (ponte) ponte.kill();
+  ponte?.kill();
+  passagem.kill();
   await b.close();
   fs.rmSync(canto, { recursive: true, force: true });
   console.log(`${passos} passos, ${falhas} falhas`);

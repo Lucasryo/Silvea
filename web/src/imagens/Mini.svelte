@@ -13,10 +13,14 @@
   let c = $state<HTMLCanvasElement>();
   let nada = $state(false);
   let q: Quadros | undefined;
-  const abre = $derived(i && !i.dados.pdf && i.formato !== 'pdf' && !naoAbre(i));
+  // A lista só traz a miniatura: com ela na mão, não há o que conferir.
+  const abre = $derived(i && !i.dados.pdf && i.formato !== 'pdf' && (i.dados.mini || !naoAbre(i)));
+  // A lista volta inteira a cada mudança. Só outra imagem se desenha de novo.
+  const qual = $derived(i?.id);
   $effect(() => {
-    const t = c, x = i;
+    const t = c, x = qual ? untrack(() => i) : null;
     if (!t || !x) return;
+    nada = false;
     const m = x.dados.mini;
     if (m) {
       const b = Uint8Array.from(atob(m.b), (l) => l.charCodeAt(0));
@@ -35,20 +39,24 @@
     return () => o.disconnect();
   });
   async function daRede(t: HTMLCanvasElement, x: NonNullable<typeof i>): Promise<void> {
-    q = new Quadros({ ...x, numero: null, tamanho: 0, nome: null });
+    const meu = (q = new Quadros({ ...x, numero: null, tamanho: 0, nome: null }));
     try {
-      const f = await q.quadro(0), k = Math.min(1, 224 / Math.max(f.w, f.h * estica(x.dados)));
+      const f = await meu.quadro(0), k = Math.min(1, 224 / Math.max(f.w, f.h * estica(x.dados)));
       [t.width, t.height] = [Math.max(1, Math.round(f.w * k)), Math.max(1, Math.round(f.h * k * estica(x.dados)))];
       const p = pincel(t, true), j = f.tipo === 'cor' ? { c: 127.5, l: 255 } : janelaDe(x.dados, null);
       const m = mapa(RETO, f.w, f.h, estica(x.dados), { w: t.width, h: t.height }).map((n) => (n * (t.clientWidth || 1)) / t.width);
       p.poe(f, x.dados);
       p.desenha({ mapa: m as ReturnType<typeof mapa>, ...j, avesso: f.tipo !== 'cor' && escura(x.dados), liso: true });
     } catch {
-      nada = true;
+      // Quem saiu da tela no meio não falhou.
+      if (q === meu) nada = true;
     }
-    q?.larga();
+    meu.larga();
   }
-  onDestroy(() => q?.larga());
+  onDestroy(() => {
+    q?.larga();
+    q = undefined;
+  });
 </script>
 
 <span class="mini">
