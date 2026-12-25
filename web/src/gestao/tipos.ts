@@ -1,6 +1,7 @@
 /** O contrato de docs/API-GESTAO.md em tipos, da operação à plataforma. Mudou lá, muda aqui. */
 import type { Jeito } from '../areas/sistemas';
 import type { AreaId } from '../areas/tipos';
+import type { Catalogo } from '../rotinas/regra';
 import type { Cargo, Centavos, Dia, Id, Instante } from '../nucleo/tipos';
 
 export interface Alguem { id: Id; nome: string }
@@ -9,7 +10,7 @@ export type Citado = Partial<Alguem> & { oculto?: true };
 
 export interface Decisao {
   id: string;
-  tipo: 'contrato' | 'espera' | 'atraso' | 'passagem' | 'aviso' | 'confirmar' | 'nao_chegou' | 'pagar' | 'devolver' | 'receita' | 'tarefa' | 'orcamento' | 'estoque' | 'validade' | 'vencido' | 'mensagem';
+  tipo: 'contrato' | 'espera' | 'atraso' | 'passagem' | 'aviso' | 'confirmar' | 'nao_chegou' | 'pagar' | 'devolver' | 'receita' | 'tarefa' | 'orcamento' | 'estoque' | 'validade' | 'vencido' | 'mensagem' | 'rotina';
   titulo: string;
   texto: string;
   hora: Instante | null;
@@ -22,6 +23,8 @@ export interface Painel {
   decisoes: Decisao[];
   na_clinica: NaClinica[];
   resumo: { em_atendimento: number; esperando: number; por_vir: number; atendidos: number; faltaram: number; texto: string };
+  /** De ontem para cá, só para quem configura. */
+  rotinas?: { texto: string; esperam: number };
 }
 
 export interface Lote { id: Id; lote: string; vence_em: Dia | null; saldo: number; vencido: boolean }
@@ -115,6 +118,8 @@ export interface Regras {
   itens: Regra[];
   fixas: { id: string; frase: string; porque: string }[];
   pecas: { quando: PecaQuando[]; acoes: PecaAcao[]; exceto: PecaExceto[] };
+  /** Vazio quando o módulo de rotinas está desligado. */
+  rotinas?: Catalogo | null;
 }
 
 export interface PessoaDaEquipe { id: Id; nome: string; email: string; cargo: Cargo; permissoes: string[]; mais: string[]; menos: string[]; ativo: boolean; tem_pin: boolean; /** Tem agenda ligada ao próprio acesso. */ atende?: boolean; /** Segunda chave ligada. */ fator?: boolean; versao: number }
