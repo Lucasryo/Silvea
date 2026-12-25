@@ -6,7 +6,7 @@
   import { origemDe, type Origem } from '../pecas/lugar';
   import Cartao from './Cartao.svelte';
   import type { Lugar } from './estado.svelte';
-  import { arredonda, cruza, movel } from './grade';
+  import { arredonda, cruza, livres, movel } from './grade';
   import { pasta } from './pasta';
   import { opcoes, visao, type Coluna } from './visao.svelte';
 
@@ -115,7 +115,7 @@
   <div class="cab">
     <span></span>
     {#each cols as c (c.chave)}
-      <div class={{ hoje: visao.modo === 'semana' && c.dia === sessao.hoje }} style:--p={c.profissional_id ? pasta(c.profissional_id) : 'var(--tinta-3)'}><h3 class="corta">{c.nome}</h3><p class="corta">{c.sub}&nbsp;</p></div>
+      <div class={{ hoje: visao.modo === 'semana' && c.dia === sessao.hoje }} style:--p={c.profissional_id ? pasta(c.profissional_id) : 'var(--tinta-3)'}><h2 class="corta">{c.nome}</h2><p class="corta">{c.sub}&nbsp;</p></div>
     {/each}
   </div>
   <div class="corpo" bind:this={corpo} style:height="{y(r.ate)}px">
@@ -130,7 +130,9 @@
         {#each c.fechados.filter((f) => f.ate > r.de && f.de < r.ate) as f (`${f.de}${f.nome}`)}
           {#if f.bloqueio}
             {const b = $derived(f.bloqueio)}
-            <button class="fechado motivo" style:top="{y(Math.max(f.de, r.de))}px" style:height="{(Math.min(f.ate, r.ate) - Math.max(f.de, r.de)) * PX}px" onclick={(e) => onbloqueio(b, origemDe(e))}><b>{f.nome}</b><small>{f.sub}</small></button>
+            <!-- O nome vai para o primeiro vão sem cartão nem outro fechado por cima. -->
+            {const v = $derived({ de: Math.max(f.de, r.de), ate: Math.min(f.ate, r.ate) })}
+            <button class="fechado motivo" style:padding-top="{((livres([v], [...c.cartoes, ...c.fechados.filter((x) => x !== f)]).find((x) => (x.ate - x.de) * PX >= 44)?.de ?? v.de) - v.de) * PX + 6}px" style:top="{y(Math.max(f.de, r.de))}px" style:height="{(Math.min(f.ate, r.ate) - Math.max(f.de, r.de)) * PX}px" onclick={(e) => onbloqueio(b, origemDe(e))}><b>{f.nome}</b><small>{f.sub}</small></button>
           {:else}<div class="fechado" style:top="{y(Math.max(f.de, r.de))}px" style:height="{(Math.min(f.ate, r.ate) - Math.max(f.de, r.de)) * PX}px">{f.nome}</div>{/if}
         {/each}
         {#if c.dia === sessao.hoje && temHoje}<i class="agora" style:transform="translateY({y(sessao.minuto)}px)"></i>{/if}
@@ -201,12 +203,18 @@
     border-radius: 3px;
     background: var(--p);
   }
+  /* Falta espaço: quem encolhe é o recado, não o dia. */
   .cab p {
+    flex-shrink: 99;
     margin-left: auto;
     color: var(--tinta-3);
     font-size: 12.5px;
   }
-  .cab .hoje h3 {
+  .cab h2 {
+    font-size: 14px;
+    letter-spacing: normal;
+  }
+  .cab .hoje h2 {
     color: var(--link);
   }
   .corpo {
