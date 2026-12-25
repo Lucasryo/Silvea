@@ -42,7 +42,7 @@ Ver imagem pede `VerProntuario`. Escrever pede `EditarProntuario`. Dizer de quem
 | `GET /imagens/aparelhos` | A tela inteira: `{ajustes, pontes, aparelhos, pacs, pastas, sem_dono}`. Toda escrita de aparelho, PACS, pasta e ajuste devolve o mesmo. |
 | `POST /imagens/aparelhos`, `PATCH` e `DELETE /{id}` | `{ae, ip, nome, modalidade, sala_id, situacao}`. Cadastrado à mão já nasce aceito. Aceitar prende o aparelho ao `ip` enviado ou, sem ele, ao último visto na batida. Sem endereço nenhum é 422 `sem_endereco`, a não ser que venha `qualquer_endereco: true`: o nome na rede qualquer máquina copia. |
 | `PUT` e `DELETE /imagens/pacs/{id}`, `/imagens/pastas/{id}` | `versao` 0 no que ainda não existe. |
-| `PATCH /imagens/ajustes` | `{versao, ae, porta, guarda_dias}`. |
+| `PATCH /imagens/ajustes` | `{versao, ae, porta, guarda_dias}`. Zero dias não deixa cópia no computador da Ponte. |
 | `POST /imagens/testar` | `{tipo: aparelho\|pacs, alvo_id}`. 202. A Ponte leva na batida seguinte e a resposta aparece em `teste`. 409 `ponte_fora` se ela não está no ar. |
 | `POST /imagens/pontes/codigo` | `{pin}`. 201 `{codigo, expira_em}`: oito letras, dez minutos, uma vez só. O novo derruba o que não foi usado. |
 | `POST /imagens/pontes/{id}/cortar` | `{motivo}`. |
@@ -56,4 +56,4 @@ O que o visor precisa para desenhar sem ler DICOM no navegador: `linhas, colunas
 Sem compressão, RLE, JPEG Baseline e JPEG sem perda, em 8 e 16 bits, com e sem sinal: MONOCHROME1 e 2, RGB, YBR_FULL, YBR_FULL_422 e PALETTE COLOR. JPEG 2000, JPEG-LS e vídeo ficam guardados e a tela diz que não abre, com o botão de baixar. O visor é para consulta, não é estação de laudo certificada, e a tela diz isso.
 
 ## Exemplos
-`python3 ferramentas/dicom_exemplo.py <pasta>` gera o ultrassom com filme, dois raios-x de 16 bits e os casos difíceis, todos de Nair Coelho. `node ferramentas/imagens.js` manda como a Ponte manda e abre no visor.
+`python3 ferramentas/dicom_exemplo.py <pasta>` gera o ultrassom com filme, dois raios-x de 16 bits e os casos difíceis, todos de Nair Coelho. `node ferramentas/imagens.js` faz o caminho inteiro com a Ponte de verdade e o dcmtk no papel do aparelho: parear, lista do dia, envio, casar, sem dono, visor, medida e cortar. As imagens aparecem na tela pela placa de vídeo e sem ela, e as duas têm de ser iguais.
