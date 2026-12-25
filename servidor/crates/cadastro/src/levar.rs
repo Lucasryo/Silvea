@@ -218,6 +218,7 @@ pub const FICA: &[(&str, &str)] = &[
         "conversa de cada pessoa com o Assistente, que só ela lê e que se apaga sozinha: o que foi feito está em cada arquivo, e quem fez, em auditoria",
     ),
     ("assistente_falas", "conversa de cada pessoa com o Assistente, que só ela lê e que se apaga sozinha"),
+    ("assistente_jeitos", "fundo e atalhos que cada pessoa fez para si, e que só ela lê"),
     ("canais", "conversa interna da equipe"),
     ("chegada_passes", "segurança do acesso"),
     ("canal_pessoas", "conversa interna da equipe"),

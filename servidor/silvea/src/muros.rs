@@ -104,6 +104,7 @@ const QUALQUER_SESSAO: &[(&str, &str)] = &[
     ("/ia/pedidos/{id}", "os próprios pedidos à IA"),
     ("/ia/pedidos/{id}/decidir", "os próprios pedidos à IA"),
     ("/ia/conversa", "lê a frase da própria pessoa, e nada da clínica é mostrado nem mudado"),
+    ("/assistente/jeito", "o próprio jeito"),
     ("/assistente/conversas", "as próprias conversas"),
     ("/assistente/conversas/{id}", "as próprias conversas"),
     ("/assistente/conversas/{id}/falas", "as próprias conversas"),

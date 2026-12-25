@@ -23,20 +23,3 @@ export const tituloDe = (frase: string): string => {
   const t = frase.replace(/\s+/g, ' ').trim();
   return t.length <= 60 ? t : `${t.slice(0, 57).replace(/\s\S*$/, '')}...`;
 };
-/** Quem prefere conferir tudo antes. Fica neste aparelho. */
-const chave = (eu: string): string => `silvea:assistente:antes:${eu}`;
-export function confereAntes(eu: string): boolean {
-  try {
-    return localStorage.getItem(chave(eu)) === 'sim';
-  } catch {
-    return false;
-  }
-}
-export function guardaAntes(eu: string, v: boolean): void {
-  try {
-    if (v) localStorage.setItem(chave(eu), 'sim');
-    else localStorage.removeItem(chave(eu));
-  } catch {
-    /* navegador que não guarda: vale até fechar */
-  }
-}

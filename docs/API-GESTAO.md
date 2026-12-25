@@ -349,6 +349,7 @@ Módulo `assistente`, ligado, pede `faz_para_mim`. Guarda a conversa da pessoa c
 
 | Rota | O que faz |
 |---|---|
+| `GET`, `PUT /assistente/jeito` `{versao, fundo, chama, antes, atalhos: [{id, nome, passos}]}` | O Assistente do jeito da pessoa, que só ela lê. `fundo`: `dia`, `mar`, `lago`, `luz`, `praia`, `serra`, `nuvem` ou `liso`. Até 20 atalhos, de 1 a 5 frases cada; `___` é o que se completa na hora. `versao` 0 é quem nunca mexeu. 409 `mudou`, se mudou em outro aparelho |
 | `GET /assistente/conversas?cursor` | `{itens: [{id, titulo, mexido_em}], cursor}`, 50 por vez, a mexida por último primeiro. `cursor` é opaco |
 | `GET /assistente/conversas/{id}` | `{id, titulo, mexido_em, falas: [{id, quem, conteudo, criado_em}]}`, na ordem. `quem` é `pessoa` ou `silvea`. `conteudo` é um objeto que o servidor não lê |
 | `POST /assistente/conversas/{id}/falas` `{titulo, falas: [{id, quem, conteudo}]}` | Cria a conversa se ela não existe e acrescenta. Fala com id que já está lá tem o `conteudo` trocado. Repetir não duplica |

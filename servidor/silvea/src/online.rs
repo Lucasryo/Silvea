@@ -48,6 +48,7 @@ const ROTAS: &[(&str, &str, Rota)] = &[
         "/assistente/conversas/{id}/falas",
         Sem("Só guarda a conversa. O que foi feito tem a própria volta."),
     ),
+    ("PUT", "/assistente/jeito", Sem("Muda de novo na própria tela, que oferece Desfazer na hora.")),
     ("DELETE", "/assistente/conversas/{id}", Sem("Traga de volta na própria tela, por 7 dias.")),
     ("POST", "/assistente/conversas/{id}/voltar", Sem("Apague de novo na própria tela.")),
     (

@@ -3,9 +3,9 @@
  */
 export { ajuste, foraDaqui, podePedir } from '../faz/entende';
 export { lePedido } from '../faz/leitor';
-export { lembra, molde } from '../faz/moldes';
+export { costuma, lembra, molde } from '../faz/moldes';
 export { contexto, quemAberto } from '../faz/mundo';
 export { diaClaro } from '../faz/quando';
-export { exemplos, responde } from '../pergunta/responde';
+export { exemplos, responde, sabe } from '../pergunta/responde';
 export { leIa, podeIa } from './ia';
 export { cortesia, mesmaPergunta, paraTodos, segue } from './seguimento';

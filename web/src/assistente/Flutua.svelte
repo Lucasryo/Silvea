@@ -13,7 +13,8 @@
   }
 </script>
 
-<button class="flutua sem-papel" aria-label="Pedir ao Assistente" title="Pedir ao Assistente" onclick={abre} onpointerenter={() => void vai().catch(() => {})}><GotaViva t={34} /></button>
+<svelte:window onkeydown={(e) => { if (e.altKey && !e.ctrlKey && !e.metaKey && !e.repeat && e.code === 'KeyS' && !document.querySelector('dialog[open]')) { e.preventDefault(); void abre(); } }} />
+<button class="flutua sem-papel" aria-label="Pedir ao Assistente" title="Pedir ao Assistente, Alt S" onclick={abre} onpointerenter={() => void vai().catch(() => {})}><GotaViva t={34} /></button>
 
 <style>
   .flutua {

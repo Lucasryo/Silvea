@@ -39,8 +39,6 @@
   {#if conversa.cursor}<button class="bt solto" onclick={() => conversa.busca(true)}>Ver mais antigas</button>{/if}
 {/if}
 
-<label class="antes"><input type="checkbox" checked={conversa.antes} onchange={(e) => conversa.prefere(e.currentTarget.checked)} /><span><b>Conferir tudo antes</b><span class="miudo">{conversa.antes ? 'Nada acontece sem o seu toque.' : 'Hoje, marcar, mudar de horário e lembrete são feitos na hora quando está tudo claro. Tudo tem volta.'}</span></span></label>
-
 <style>
   .cabeca {
     display: flex;
@@ -49,25 +47,6 @@
   }
   .cabeca .cresce {
     min-width: 0;
-  }
-  .antes {
-    display: flex;
-    gap: 10px;
-    margin-top: 18px;
-    padding: 14px 8px 4px;
-    border-top: 1px solid var(--linha);
-    cursor: pointer;
-  }
-  .antes input {
-    flex: none;
-    width: 16px;
-    height: 16px;
-    margin-top: 2px;
-    accent-color: var(--cor);
-  }
-  .antes b,
-  .antes .miudo {
-    display: block;
   }
   h3 {
     margin: 16px 8px 4px;

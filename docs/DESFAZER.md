@@ -363,6 +363,7 @@ Imagem que chegou não se apaga nem se troca. O que volta é de quem ela é, o q
 | `PUT /ia/acordo` | A própria tela liga e desliga, com PIN. O que já saiu não volta. |
 | `POST /ia/perguntas` | Só responde. Não muda nada da clínica. |
 | `POST /ia/conversa` | Só lê a frase. Quem faz é a Silvea, e cada coisa feita tem a própria volta. |
+| `PUT /assistente/jeito` | Fundo e atalhos de quem mudou. A tela oferece Desfazer na hora, e muda de novo quando quiser. |
 | `POST /assistente/conversas/{id}/falas` | Só guarda a conversa. O que foi feito tem a própria volta. |
 | `DELETE /assistente/conversas/{id}` | Traga de volta na própria tela, por 7 dias. |
 | `POST /assistente/conversas/{id}/voltar` | Apague de novo na própria tela. |

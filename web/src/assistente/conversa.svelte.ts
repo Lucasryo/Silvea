@@ -15,7 +15,9 @@ import { hora, partes, somaDias } from '../nucleo/tempo';
 import { plural, primeiro } from '../nucleo/texto';
 import type { Compromisso, Dia, Id, Instante, Lista, PacienteCurto } from '../nucleo/tipos';
 import type { Resposta } from '../pergunta/responde';
-import { confereAntes, guardaAntes, sozinho, tituloDe } from './regra';
+import { prontos, type Atalho } from './atalhos';
+import { jeito } from './jeito.svelte';
+import { sozinho, tituloDe } from './regra';
 import type { Segue } from './seguimento';
 
 type Motor = typeof import('./motor');
@@ -43,6 +45,8 @@ export class Fala {
   tira = $state.raw<Id[]>([]);
   indo = $state(false);
   erro = $state('');
+  /** Veio de um toque num atalho, e não de uma frase escrita agora: o cartão espera outro toque. */
+  espera = false;
   constructor(readonly id: Id, readonly quem: 'pessoa' | 'silvea', readonly em: Instante, c: Conteudo | null = null) {
     this.c = c;
   }
@@ -62,8 +66,6 @@ class Conversa {
   /** Quem a conversa vem falando. É o "ela" da próxima frase. */
   pessoa = $state.raw<{ id: Id; nome: string } | null>(null);
   indo = $state(false);
-  /** Mostra tudo antes de fazer, mesmo o que se desfaz. */
-  antes = $state(false);
   lista = $state.raw<NaLista[] | null>(null);
   cursor = $state<string | null>(null);
   /** O papel que a tela abre. */
@@ -83,8 +85,9 @@ class Conversa {
   /** Os cartões vêm à parte: só quem pede alguma coisa precisa deles. */
   #regras!: Regras;
   async #carrega(): Promise<void> {
-    this.#m ??= await import('./motor');
-    this.#regras ??= await import('../faz/regras');
+    const [m, r] = await Promise.all([this.#m ?? import('./motor'), this.#regras ?? import('../faz/regras'), jeito.abre()]);
+    this.#regras = r;
+    this.#m = m;
   }
   pode(faz: Faz): boolean {
     return Boolean(this.#m?.podePedir(faz, this.#m.contexto()));
@@ -96,17 +99,50 @@ class Conversa {
 
   /** Outra pessoa entrou neste aparelho: a conversa anterior não é dela. */
   comeca(): void {
-    void this.#carrega().catch(() => {});
     const eu = sessao.eu!.usuario.id;
+    jeito.comeca(eu);
+    void this.#carrega().catch(() => {});
     if (this.#dono === eu) return;
     this.#dono = eu;
-    this.antes = confereAntes(eu);
     this.lista = null;
     this.nova();
   }
-  prefere(antes: boolean): void {
-    this.antes = antes;
-    guardaAntes(this.#dono, antes);
+  /** Os atalhos da casa que servem a esta pessoa, e que ela ainda não tem. */
+  get prontos(): Atalho[] {
+    const m = this.#m;
+    if (!m) return [];
+    const c = m.contexto();
+    return prontos((x) => (typeof x === 'string' ? m.sabe(x) : m.podePedir(x.faz, c))).filter((a) => !jeito.v.atalhos.some((b) => b.id === a.id || b.nome === a.nome));
+  }
+  /** O que ela mais pede, já em forma de atalho. */
+  get costuma(): string[] {
+    const ja = new Set(jeito.v.atalhos.flatMap((a) => a.passos));
+    return (this.#m?.costuma(this.#dono) ?? []).map((x) => (x.quem ? `${x.frase} para ___` : x.frase)).filter((x) => !ja.has(x));
+  }
+  /** O que a Silvea faria com esta frase, sem fazer nada. Nulo é que ela não entendeu. */
+  async leria(texto: string): Promise<string | null> {
+    await this.#carrega();
+    const t = texto.replace(/_{2,}/g, ' ').replace(/\s+/g, ' ').trim();
+    const c = this.#motor.contexto();
+    if (!t) return null;
+    if (this.#motor.paraTodos(t, c) !== null && this.#motor.podePedir('mensagem', c)) return 'Mensagem para todos do dia';
+    if (pareceP(t) && this.#motor.sabe(t)) return 'Pergunta';
+    const l = (await this.#motor.lePedido(t.replace(COM_PAPEL, ''), c)).passos;
+    if (l.length) return l.map((p) => this.#regras.caso(p, { ...c, aberto: null })).map((x) => x.r.titulo(x)).join(' e ');
+    return this.#motor.sabe(t) ? 'Pergunta' : null;
+  }
+  /** Um atalho com vários pedidos: um depois do outro, cada um por si, sem emendar no cartão de cima. */
+  async roda(passos: string[], espera: boolean): Promise<void> {
+    const onde = this.id;
+    for (const p of passos) {
+      if (this.id !== onde) return;
+      await this.manda(p, { solto: passos.length > 1, espera });
+    }
+  }
+  /** A última frase escrita, para a seta para cima. */
+  get ultima(): string {
+    const c = this.falas.findLast((x) => x.quem === 'pessoa')?.c;
+    return c?.t === 'fala' ? c.texto : '';
   }
   nova(): void {
     this.id = uuid7();
@@ -188,17 +224,18 @@ class Conversa {
     });
   }
 
-  async manda(dito: string): Promise<void> {
+  async manda(dito: string, { solto = false, espera = false } = {}): Promise<void> {
     const texto = dito.replace(/_{2,}/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 600);
     if (!texto || this.indo) return;
     this.indo = true;
     this.titulo ||= tituloDe(texto);
     this.#poe('pessoa', { t: 'fala', texto });
     const f = this.#poe('silvea');
+    f.espera = espera;
     const onde = this.id;
     try {
       await this.#carrega();
-      await this.#entende(texto, f);
+      await this.#entende(texto, f, solto);
     } catch (e) {
       f.c = { t: 'diz', texto: recado(e) };
     }
@@ -206,18 +243,23 @@ class Conversa {
     this.indo = false;
     this.guarda();
   }
-  async #entende(texto: string, f: Fala): Promise<void> {
+  async #entende(texto: string, f: Fala, solto: boolean): Promise<void> {
     const c = this.#motor.contexto();
+    if (!solto && (await this.#emendou(texto, f, c))) return;
+    return this.#novo(texto, f, c);
+  }
+  /** A frase continua o que já está na conversa: responde o cartão, muda uma parte ou mexe no que acabou de sair. */
+  async #emendou(texto: string, f: Fala, c: Contexto): Promise<boolean> {
     const mesa = this.#mesa, feito = this.#feito;
     const comHorario = this.falas.findLast((x) => pedidoDe(x)?.fim === 'feito' && pedidoDe(x)?.horario && !passos.desfeitos.has(pedidoDe(x)?.passo ?? ''));
     const s = this.#motor.segue(texto, { mesa: Boolean(mesa), feito: Boolean(feito), horario: Boolean(comHorario) });
-    if (s) return this.#segue(s, f, mesa, feito, comHorario);
+    if (s) return await this.#segue(s, f, mesa, feito, comHorario), true;
     // Falou de algo já feito, mas aqui nada foi: diz isso, em vez de "não sei fazer".
     const deQue = this.#motor.segue(texto, { mesa: true, feito: true, horario: true });
-    if (deQue === 'desfaz') return void (f.c = { t: 'diz', texto: 'Nada desta conversa para desfazer. Os seus últimos passos estão na setinha de voltar, no alto.' });
-    if (deQue === 'comprovante' || deQue === 'desmarca') return void (f.c = { t: 'diz', texto: `Ainda não marquei nada nesta conversa. Diga de quem é o horário${deQue === 'desmarca' ? ' que sai da agenda' : ', e eu procuro'}.` });
+    if (deQue === 'desfaz') return this.#diz(f, 'Nada desta conversa para desfazer. Os seus últimos passos estão na setinha de voltar, no alto.');
+    if (deQue === 'comprovante' || deQue === 'desmarca') return this.#diz(f, `Ainda não marquei nada nesta conversa. Diga de quem é o horário${deQue === 'desmarca' ? ' que sai da agenda' : ', e eu procuro'}.`);
     const oi = this.#motor.cortesia(texto);
-    if (oi) return void (f.c = { t: 'diz', texto: oi });
+    if (oi) return this.#diz(f, oi);
 
     // Uma emenda no que está na mesa, ou no horário que acabou de sair: "às 15h", "com o Davi".
     const resposta = mesa?.caso && this.#resposta(mesa.caso, texto);
@@ -226,19 +268,27 @@ class Conversa {
       await resposta();
       this.#lembraQuem(f.caso!);
       this.#foto(f, 'aberto');
-      return this.#talvez(f, this.#querem.has(f.caso!));
+      await this.#talvez(f, this.#querem.has(f.caso!));
+      return true;
     }
     const a = this.#motor.ajuste(texto, c);
-    if (a && mesa?.caso) return this.#emenda(mesa, a, f);
+    if (a && mesa?.caso) return await this.#emenda(mesa, a, f), true;
     if (a && comHorario && (a.dia || a.hora || a.turno || a.prof)) {
       const h = await this.#horario(pedidoDe(comHorario)!.horario!);
       if (h && c.pode('EditarAgenda') && ['marcado', 'confirmado'].includes(h.situacao)) {
         const era = partes(h.inicio, sessao.fuso);
         const p: Passo = { ...a, faz: 'remarcar', frase: texto, dela: { v: true, trecho: texto }, ...(!a.dia && { dia: { v: era.dia, trecho: '' } }), ...(!a.hora && !a.turno && { hora: { v: era.min, trecho: '' } }) };
-        return this.#abre([p], f, { ...c, aberto: this.#este(h), horario: h });
+        await this.#abre([p], f, { ...c, aberto: this.#este(h), horario: h });
+        return true;
       }
     }
-
+    return false;
+  }
+  #diz(f: Fala, texto: string): true {
+    f.c = { t: 'diz', texto };
+    return true;
+  }
+  async #novo(texto: string, f: Fala, c: Contexto): Promise<void> {
     const dia = this.#motor.paraTodos(texto, c);
     if (dia !== null && this.#motor.podePedir('mensagem', c)) return this.#todos(dia || somaDias(c.hoje, 1), f);
 
@@ -315,6 +365,7 @@ class Conversa {
     const m = mundo ?? (await this.#mundo(this.#motor.contexto()));
     const novas = l.map((p, i) => {
       const f = i ? this.#poe('silvea') : primeira;
+      f.espera = primeira.espera;
       f.caso = this.#regras.caso(p, m);
       this.#foto(f, 'aberto', '', daIa);
       return f;
@@ -341,7 +392,7 @@ class Conversa {
   }
   /** Sem dúvida nenhuma, e com volta, faz na hora. O que a IA leu sempre espera o toque. */
   async #talvez(f: Fala, querPapel = false): Promise<void> {
-    if (f.caso && !this.antes && !pedidoDe(f)?.ia && sozinho(f.caso)) await this.vai(f, false, querPapel);
+    if (f.caso && !f.espera && !jeito.antes && !pedidoDe(f)?.ia && sozinho(f.caso)) await this.vai(f, false, querPapel);
     else if (querPapel && f.caso) this.#querem.add(f.caso);
   }
   /** Pediram o comprovante junto, mas ainda falta um toque: ele abre depois. */
@@ -440,6 +491,7 @@ class Conversa {
   #desce(de: Fala, para: Fala, c: Caso): void {
     const daIa = Boolean(pedidoDe(de)?.ia);
     para.caso = c;
+    para.espera ||= de.espera;
     this.#foto(para, 'aberto', '', daIa);
     de.caso = null;
     de.c = { t: 'mudou' };

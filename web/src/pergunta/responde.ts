@@ -165,6 +165,11 @@ const FAZ: Record<Tema, (p: Pedido) => Promise<Resposta>> = {
 };
 
 /** Nulo quando a pergunta não é uma das que o sistema sabe, ou quando o cargo não vê aquilo. */
+/** Se dá para responder, sem ir buscar nada. */
+export const sabe = (texto: string): boolean => {
+  const p = entende(texto, sessao.hoje);
+  return Boolean(p && PEDE[p.tema]());
+};
 export async function responde(texto: string): Promise<Resposta | 'sem_acesso' | null> {
   const p = entende(texto, sessao.hoje);
   if (!p) return null;

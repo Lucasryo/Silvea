@@ -74,6 +74,7 @@ const FORA_DO_DIARIO: &[(&str, &str)] = &[
     ("relacoes_versoes", "é a própria história do mapa, feita pelo banco"),
     ("auditoria", "é o histórico"),
     ("assistente_conversas", "tem volta própria, por 7 dias"),
+    ("assistente_jeitos", "é só o jeito da tela: muda de novo ali mesmo"),
     ("assistente_falas", "vai com a conversa, e o que foi feito tem a própria volta"),
     ("casa_marcas", "a palavra do paciente: ele desmarca no mesmo dia"),
     ("checagens", "não se apaga: corrige com outra"),

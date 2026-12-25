@@ -15,7 +15,7 @@
 | 11 | A clínica que anda sozinha, com gente no comando: Faz para mim, rotinas com ensaio no passado, extrato conferido, próximos 90 dias, quem deve, pacotes, convênios com glosa e prazo, agenda com série, encaixe e vaga, trazer de outro sistema, abrir a clínica sozinho | pronta. Falta arquivo real de outro sistema e extrato real |
 | 12 | Dentro da consulta: exames de imagem do aparelho, consulta por vídeo, contas com fonte, ligar uma IA de fora | pronta e desligada por padrão. Falta aparelho, celular e rede reais, e leitura de profissional de saúde |
 | 13 | Tela escura e modelo de documento por frase | pronta. Na escura, falta olhar as peças menos usadas e aparelho real |
-| 13a | Assistente: conversa que faz o serviço, responde e entrega o comprovante, em toda profissão. Conversas guardadas por pessoa | pronta por regras. A leitura por IA está escrita e desligada: falta o contrato e a prova com o fornecedor |
+| 13a | Assistente: conversa que faz o serviço, responde e entrega o comprovante, em toda profissão. Conversas guardadas por pessoa. Atalhos em sequência, fundo com foto e o jeito de cada um | pronta por regras. A leitura por IA está escrita e desligada: falta o contrato e a prova com o fornecedor |
 | 13b | Bula e protocolo com fonte, curvas de crescimento (a OMS pede autorização), folga por tipo e por sala | a fazer |
 | 14 | O que depende de contrato: WhatsApp oficial, e-mail, convênio (TISS), SNCR. O banco fica por último, por decisão do cliente | WhatsApp preparado, o resto espera |
 

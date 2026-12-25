@@ -12,3 +12,5 @@ São recortes de panoramas do Poly Haven, https://polyhaven.com, em CC0 1.0 (dom
 | `nuvem.avif` | https://polyhaven.com/a/minedump_flats | Avisos, arquivos e aparelhos |
 
 As miniaturas em cima da foto são desenho nosso, em `Capa.svelte`. Refazer as fotos: baixar os seis panoramas em JPG numa pasta e rodar `python -I ferramentas/capas.py PASTA`.
+
+Os fundos do Assistente, em `web/src/assistente/fundos`, são os mesmos seis lugares com a lente mais aberta, feitos pelo mesmo comando.

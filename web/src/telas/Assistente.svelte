@@ -6,7 +6,10 @@
   import UmaResposta from '../assistente/UmaResposta.svelte';
   import UmLote from '../assistente/UmLote.svelte';
   import UmPedido from '../assistente/UmPedido.svelte';
+  import { semNome, type Atalho } from '../assistente/atalhos';
   import { desliza } from '../assistente/desliza';
+  import { jeito } from '../assistente/jeito.svelte';
+  import Palco from '../assistente/Palco.svelte';
   import { voz } from '../atendimento/voz.svelte';
   import { acende } from '../faz/acesa';
   import { decideIa, pedemIa } from '../ligacoes/decide.svelte';
@@ -27,13 +30,18 @@
    * a pessoa disse à direita, com as palavras entendidas acesas, e à esquerda o cartão que se confere e o canhoto do que saiu.
    */
   conversa.comeca();
-  let escreve = $state<{ foca: () => void; poe: (t: string) => void }>();
+  let escreve = $state<{ foca: () => void; poe: (t: string) => void; usa: (a: Atalho) => void }>();
   let lista = $state.raw<{ de: Origem } | null>(null);
+  /** `frase` já preenche a folha de criar. */
+  let atalhos = $state.raw<{ de: Origem; frase: string | null } | null>(null);
+  let ajeita = $state.raw<{ de: Origem } | null>(null);
+  const meio = (): Origem => ({ x: innerWidth / 2, y: innerHeight / 2, w: 0, h: 0 });
   let fim = $state<HTMLElement>();
   let abrindo = $state(false);
   const vazia = $derived(!conversa.falas.length && !abrindo);
   const ouve = $derived(voz.estado === 'ouvindo');
-  const nome = primeiro(sessao.eu?.usuario.nome.replace(/^(?:Dra?|Enf)\.? /, '') ?? '');
+  const meuNome = primeiro(sessao.eu?.usuario.nome.replace(/^(?:Dra?|Enf)\.? /, '') ?? '');
+  const nome = $derived(jeito.v.chama || meuNome);
 
   $effect(() => {
     const id = rota.pedacos[1];
@@ -54,6 +62,20 @@
   function manda(t: string): void {
     if (conversa.falas.length) return void conversa.manda(t);
     void desliza(() => void conversa.manda(t));
+  }
+  function roda(passos: string[], espera: boolean): void {
+    if (conversa.falas.length) return void conversa.roda(passos, espera);
+    void desliza(() => void conversa.roda(passos, espera));
+  }
+  /** Os da pessoa. Quem ainda não fez nenhum encontra os da casa. */
+  const fileira = $derived((jeito.v.atalhos.length ? jeito.v.atalhos : conversa.prontos.slice(0, 3)).slice(0, 5));
+  /** A frase vira atalho sem o nome de quem era. */
+  function guardavel(i: number, texto: string): string {
+    for (let j = i + 1; j < conversa.falas.length && conversa.falas[j]!.quem === 'silvea'; j++) {
+      const c = conversa.falas[j]!.c;
+      if (c?.t === 'pedido' && c.quem) return semNome(texto, c.quem.nome);
+    }
+    return texto;
   }
   // A frase nova e a resposta dela ficam à vista. Quem subiu para ler não é puxado enquanto o cartão muda.
   let quantas = -1;
@@ -77,7 +99,7 @@
   });
   const TODOS = 'Pedir confirmação para todo mundo de amanhã';
   /** Quem veio de uma ficha já encontra o nome no lugar da lacuna. */
-  const ideias = $derived([...(faltam && !conversa.pessoa ? [TODOS] : []), ...conversa.sugestoes().map((x) => x.replace('___', conversa.pessoa?.nome ?? '___'))].slice(0, 4));
+  const ideias = $derived([...(faltam && !conversa.pessoa ? [TODOS] : []), ...conversa.sugestoes().map((x) => x.replace('___', conversa.pessoa?.nome ?? '___'))].slice(0, 3));
   /** Pergunta já vai. O que faz alguma coisa passa pela caixa, para um toque distraído não marcar ninguém. */
   const toca = (x: string): void => (x === TODOS || conversa.eDuvida(x) ? manda(x) : escreve?.poe(x));
 
@@ -98,22 +120,27 @@
 
 {#snippet ideia(x: string)}{#each x.split('___') as p, i (i)}{#if i}<i class="lacuna">alguém</i>{/if}{p}{/each}{/snippet}
 
+<svelte:window onkeydown={(e) => { if (e.altKey && !e.ctrlKey && !e.metaKey && !e.repeat && e.code === 'KeyN' && !document.querySelector('dialog[open]')) { e.preventDefault(); nova(); } }} />
+<Palco calmo={!vazia}>
 <section class={['assistente', { vazia }]} aria-label="Conversa com o Assistente">
   <h1 class="so-leitor">{conversa.titulo || 'Assistente'}</h1>
   <header>
     {#if decideIa() && pedemIa.n}<a class="bt solto" href="/interno/ia" {@attach liga}>{plural(pedemIa.n, 'pedido da sua IA espera', 'pedidos da sua IA esperam')}</a>{/if}
-    <button class="bt solto" onclick={(e) => (lista = { de: origemDe(e) })}>Conversas</button>
+    <button class="bt" onclick={(e) => (ajeita = { de: origemDe(e) })}>Personalizar</button>
+    <button class="bt" onclick={(e) => (lista = { de: origemDe(e) })}>Conversas</button>
     {#if !vazia}<button class="bt" onclick={nova}>Nova</button>{/if}
   </header>
 
-  {#if abrindo}<div class="fio"><Osso n={4} alto={60} /></div>
+  {#if abrindo}<div class="rola"><div class="fio"><Osso n={4} alto={60} /></div></div>
   {:else if vazia}
     <div class="oi"><span class="centro"><GotaViva t={92} jeito={ouve ? 'ouve' : 'calma'} /></span><p>{saudacao(sessao.minuto)}, {nome}. O que eu faço?</p></div>
   {:else}
+    <div class="rola">
     <ol class="fio" aria-live="polite">
       {#each conversa.falas as f, i (f.id)}
         {#if f.quem === 'pessoa' && f.c?.t === 'fala'}
-          <li class="disse"><p title={horaDe(f.em, sessao.fuso)}>{#each acesa(i, f.c.texto) as x, j (j)}{#if x.k}<mark>{x.t}</mark>{:else}{x.t}{/if}{/each}</p></li>
+          {const c = $derived(f.c)}
+          <li class="disse">{#if jeito.carregou && !jeito.v.atalhos.some((a) => a.passos.includes(guardavel(i, c.texto)))}<button class="bt solto guarda" onclick={(e) => (atalhos = { de: origemDe(e), frase: guardavel(i, c.texto) })}>Guardar como atalho</button>{/if}<p title={horaDe(f.em, sessao.fuso)}>{#each acesa(i, f.c.texto) as x, j (j)}{#if x.k}<mark>{x.t}</mark>{:else}{x.t}{/if}{/each}</p></li>
         {:else if daSilvea(f)}
           <li class="fez">
             <span class="quem">{#if conversa.falas[i - 1]?.quem === 'pessoa'}<GotaViva t={26} jeito={f.c ? 'calma' : 'le'} />{/if}</span>
@@ -132,53 +159,79 @@
         {/if}
       {/each}
     </ol>
+    <div class="ancora" bind:this={fim}></div>
+    </div>
   {/if}
 
   <div class="pe">
     {#if conversa.solta}<p class="miudo solta" role="status">Sem guardar esta conversa por enquanto. O que ela faz na clínica vale do mesmo jeito.</p>{/if}
-    <Escreve bind:this={escreve} onmanda={manda} convite={ouve ? 'Pode falar' : vazia ? 'Marca o Lucas na sexta às 15h' : 'Muda para as 16h, desfaz'} />
+    <Escreve bind:this={escreve} onmanda={manda} onroda={roda} onatalhos={() => (atalhos = { de: meio(), frase: null })} embaixo={vazia} convite={ouve ? 'Pode falar' : vazia ? 'Marca o Lucas na sexta às 15h' : 'Muda para as 16h, desfaz'} />
   </div>
   {#if vazia}
+    <div class="fileira" role="group" aria-label="Atalhos">
+      {#each fileira as a, i (a.id)}<button class="bt sobe" style:--i={i} title={a.passos.join(', ').replaceAll('___', '...')} onclick={() => escreve?.usa(a)}>{a.nome}</button>{/each}
+      {#if jeito.carregou}<button class="bt solto sobe" style:--i={fileira.length} onclick={(e) => (atalhos = { de: origemDe(e), frase: null })}>Atalhos</button>{/if}
+    </div>
     <ul class="ideias">
       {#each ideias as x, i (x)}<li class="sobe" style:--i={i + 1}><button onclick={() => toca(x)}><span>{@render ideia(x)}</span>{#if x === TODOS}<small>{plural(faltam, 'horário', 'horários')}</small>{/if}</button></li>{/each}
     </ul>
   {/if}
-  <div class="ancora" bind:this={fim}></div>
 </section>
+</Palco>
 
 {#if lista}<Pop titulo="Conversas" tipo="gaveta" de={lista.de} largura={380} onfecha={() => (lista = null)}>{#snippet children(fecha)}{#await import('../assistente/Conversas.svelte') then { default: Conversas }}<Conversas onnova={() => { fecha(); nova(); }} onabriu={fecha} />{/await}{/snippet}</Pop>{/if}
+{#if ajeita}{#await import('../assistente/Personaliza.svelte') then { default: Personaliza }}<Personaliza de={ajeita.de} nome={meuNome} onfecha={() => (ajeita = null)} />{/await}{/if}
+{#if atalhos}{#await import('../assistente/MeusAtalhos.svelte') then { default: MeusAtalhos }}<MeusAtalhos de={atalhos.de} frase={atalhos.frase} onfecha={() => (atalhos = null)} onusa={(a) => escreve?.usa(a)} />{/await}{/if}
 {#if conversa.papel}{#await import('../agenda/PopComprovante.svelte') then { default: PopComprovante }}<PopComprovante c={conversa.papel} de={{ x: innerWidth / 2, y: innerHeight / 2, w: 0, h: 0 }} onfecha={() => (conversa.papel = null)} />{/await}{/if}
 
 <style>
   .assistente {
+    /* Sobre a foto, a letra mais clara sobe um tom. */
+    --tinta-3: var(--tinta-2);
     position: relative;
     display: flex;
+    flex: 1;
     flex-direction: column;
-    width: 100%;
-    min-height: calc(100dvh - 60px);
-    padding: 0 max(24px, 50% - 380px);
+    min-width: 0;
   }
-  /* A caixa fica um pouco acima do meio, onde o olho cai primeiro. */
   .vazia {
-    justify-content: center;
-    padding-bottom: 9dvh;
+    overflow-y: auto;
+    padding: 60px max(24px, 50% - 380px) 28px;
+  }
+  .vazia > :global(*) {
+    flex-shrink: 0;
+  }
+  /* A caixa fica um pouco acima do meio, onde o olho cai primeiro. Com pouca altura, rola em vez de cortar o alto. */
+  .vazia .oi {
+    margin-top: auto;
+  }
+  .vazia .ideias {
+    margin-bottom: auto;
   }
   header {
-    position: sticky;
-    top: 60px;
+    position: absolute;
+    top: 14px;
+    right: 16px;
     z-index: 4;
     display: flex;
     justify-content: flex-end;
     gap: 6px;
-    height: 0;
-    margin-right: calc(16px - max(24px, 50vw - 102px - 380px));
-    padding-top: 12px;
   }
-  .vazia header {
-    position: absolute;
-    top: 0;
-    right: 16px;
-    margin-right: 0;
+  /* Conversando, os botões têm a sua linha: nenhum cartão passa por baixo. */
+  .assistente:not(.vazia) header {
+    position: static;
+    padding: 12px 16px 4px;
+  }
+  header .bt {
+    border-radius: 999px;
+  }
+  .rola {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 0 max(24px, 50% - 380px);
+    overscroll-behavior: contain;
+    mask-image: linear-gradient(transparent, var(--tinta) 22px calc(100% - 22px), transparent);
   }
   .oi {
     display: grid;
@@ -197,13 +250,62 @@
   .centro {
     display: grid;
   }
-  /* O lugar das quatro já está guardado: a caixa não pula quando elas chegam. */
+  .fileira {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    min-height: var(--alvo);
+    margin-top: 14px;
+  }
+  .fileira .bt {
+    max-width: 100%;
+    overflow: hidden;
+    border-radius: 999px;
+    text-overflow: ellipsis;
+  }
+  .fileira .bt.solto {
+    background: color-mix(in srgb, var(--papel) 82%, transparent);
+  }
+  .guarda {
+    align-self: center;
+    margin-right: 8px;
+    color: var(--tinta-2);
+    opacity: 0;
+    transition: opacity 140ms;
+  }
+  .disse:is(:hover, :focus-within) .guarda {
+    opacity: 1;
+  }
+  @media (hover: none) {
+    .disse {
+      flex-wrap: wrap;
+    }
+    .disse p {
+      order: -1;
+    }
+    /* No dedo, só na última frase: em todas, cansa. */
+    .guarda {
+      display: none;
+      flex-basis: 100%;
+      justify-content: flex-end;
+      margin-right: 0;
+      opacity: 1;
+    }
+    .disse:not(:has(~ .disse)) .guarda {
+      display: flex;
+    }
+  }
+  /* O lugar das três já está guardado: a caixa não pula quando elas chegam. */
   .ideias {
     display: grid;
     align-content: start;
-    min-height: 168px;
+    min-height: 142px;
     margin-top: 14px;
-    padding: 0 10px;
+    padding: 8px;
+    border-radius: 22px;
+    background: color-mix(in srgb, var(--papel) 82%, transparent);
+    backdrop-filter: blur(16px);
   }
   .ideias button {
     display: flex;
@@ -235,10 +337,9 @@
   }
   .fio {
     display: flex;
-    flex: 1;
     flex-direction: column;
     gap: 14px;
-    padding: 64px 0 28px;
+    padding: 22px 0 28px;
   }
   .disse {
     display: flex;
@@ -310,50 +411,30 @@
     white-space: normal;
   }
   .pe {
-    position: sticky;
-    bottom: 0;
     z-index: 5;
-    padding: 14px 0 20px;
-    background: linear-gradient(transparent, var(--papel) 26px);
+    padding: 6px max(24px, 50% - 380px) 20px;
   }
   .vazia .pe {
-    position: static;
     padding: 0;
-    background: none;
   }
   .solta {
     padding: 0 0 8px 22px;
   }
-  /* Sem margem sobrando ao lado, os botões ganham o próprio lugar no alto, e a conversa passa por baixo. */
-  @media (max-width: 1240px) {
-    .assistente:not(.vazia) header {
-      height: auto;
-      padding: 10px 0 18px;
-      background: linear-gradient(var(--papel) 66%, transparent);
-      margin-right: 0;
-    }
-    .assistente:not(.vazia) .fio {
-      padding-top: 4px;
-    }
-  }
   @media (max-width: 900px) {
     header {
-      margin-right: -8px;
+      top: 10px;
+      right: 10px;
     }
-    .assistente {
-      min-height: calc(100dvh - 60px - 51px - env(safe-area-inset-bottom));
-      padding: 0 16px;
+    .assistente:not(.vazia) header {
+      padding: 10px 10px 2px;
     }
-    .vazia header {
-      right: 8px;
+    .vazia,
+    .rola,
+    .pe {
+      padding-inline: 14px;
     }
     .pe {
-      bottom: calc(51px + env(safe-area-inset-bottom));
       padding-bottom: 12px;
-    }
-    /* Com o teclado aberto a barra de baixo some, e a caixa desce para o lugar dela. */
-    :global(body:has(textarea:focus, input:focus:not([type='checkbox'], [type='radio'], [type='range']))) .pe {
-      bottom: 0;
     }
   }
   @media (max-width: 620px) {
@@ -364,7 +445,7 @@
       padding-left: 8%;
     }
     .ideias {
-      padding: 0;
+      padding: 6px 2px;
     }
   }
   /* A gota e a caixa voam entre os lugares; o resto só troca de lugar por baixo. */

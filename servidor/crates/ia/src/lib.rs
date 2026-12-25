@@ -7,6 +7,7 @@ mod confere;
 mod conversa;
 mod fora;
 mod gravacoes;
+mod jeito;
 mod marcas;
 mod nomes;
 mod numeros;
@@ -34,6 +35,7 @@ pub fn rotas(ia: Ia) -> Router<App> {
         .route("/ia/pedidos/{id}/decidir", post(pedidos::decide))
         .route("/ia/perguntas", post(numeros::pergunta))
         .route("/ia/conversa", post(conversa::le))
+        .route("/assistente/jeito", get(jeito::le).put(jeito::guarda))
         .route("/assistente/conversas", get(assistente::lista))
         .route("/assistente/conversas/{id}", get(assistente::le).delete(assistente::apaga))
         .route("/assistente/conversas/{id}/falas", post(assistente::fala))
