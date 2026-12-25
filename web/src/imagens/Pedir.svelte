@@ -9,14 +9,13 @@
   import type { Origem } from '../pecas/lugar';
   import Data from '../pecas/novas/Data.svelte';
   import Pop from '../pecas/Pop.svelte';
-  import { COSTUMA, PRONTOS, PRONTOS_BICHO, TIPOS } from './regra';
+  import { PRONTOS, PRONTOS_BICHO, tiposDe } from './regra';
   import type { Pedido } from './tipos';
 
   /** Pedir é escolher duas palavras. O nome vai sozinho para a lista do aparelho, e a imagem volta para cá. */
   interface Props { paciente: string; nome: string; atendimento: string | null; de: Origem; onpediu: (p: Pedido) => void; onfecha: () => void }
   const { paciente, nome, atendimento, de, onpediu, onfecha }: Props = $props();
-  const primeiros = sessao.areas.flatMap((a) => COSTUMA[a] ?? []);
-  const tipos = [...TIPOS].sort((x, y) => (primeiros.indexOf(x[0]) + 99) % 100 - ((primeiros.indexOf(y[0]) + 99) % 100)).filter(([m]) => (m !== 'IO' && m !== 'PX') || sessao.areas.includes('odonto') || primeiros.includes(m));
+  const tipos = tiposDe(sessao.areas);
   let modalidade = $state(tipos[0]![0]);
   let descricao = $state('');
   let indicacao = $state('');

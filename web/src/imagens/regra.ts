@@ -8,8 +8,16 @@ export const TIPOS: [string, string][] = [
 ];
 const OUTROS: Record<string, string> = { CR: 'Raio-x', RF: 'Raio-x', XA: 'Raio-x', IVUS: 'Ultrassom', DOC: 'Documento', SR: 'Relatório', OT: 'Imagem', XC: 'Foto', PT: 'PET', NM: 'Cintilografia', OCT: 'Tomografia do olho', EPS: 'Eletrocardiograma' };
 export const tipoDe = (m: string | null): string => TIPOS.find((t) => t[0] === m)?.[1] ?? (m && OUTROS[m]) ?? 'Exame de imagem';
-/** O que a consulta desta profissão pede mais, na frente. */
-export const COSTUMA: Record<string, string[]> = { odonto: ['PX', 'IO', 'CT'], veterinaria: ['US', 'DX', 'CT'], fisioterapia: ['DX', 'US', 'MR'] };
+/** Os exames que cada profissão pede, na ordem em que pede. */
+const PEDE: Record<string, string[]> = {
+  medica: ['US', 'DX', 'CT', 'MR', 'MG', 'ES', 'OP', 'ECG'], odonto: ['PX', 'IO', 'CT'],
+  veterinaria: ['US', 'DX', 'CT', 'MR', 'ES', 'OP', 'ECG'], fisioterapia: ['DX', 'US', 'MR', 'CT'],
+};
+/** Uma profissão não vê o exame da outra. */
+export function tiposDe(areas: readonly string[]): [string, string][] {
+  const l = [...new Set(areas.flatMap((a) => PEDE[a] ?? []))];
+  return l.length ? l.map((m) => [m, tipoDe(m)]) : TIPOS;
+}
 export const PRONTOS: Record<string, string[]> = {
   US: ['Abdome total', 'Rins e vias urinárias', 'Tireoide', 'Pélvico', 'Obstétrico', 'Mamas', 'Partes moles'],
   DX: ['Tórax PA e perfil', 'Coluna lombar', 'Joelho', 'Ombro', 'Mão e punho', 'Seios da face'],

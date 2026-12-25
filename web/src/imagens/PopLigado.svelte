@@ -8,15 +8,17 @@
   import { pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
   import { uuid7 } from '../nucleo/id';
+  import { sessao } from '../nucleo/sessao.svelte';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
-  import { TIPOS } from './regra';
+  import { tipoDe, tiposDe } from './regra';
   import type { Tela } from './tipos';
 
   /** Cada ponta do caminho aberta: o que ela é, mudar e tirar. */
   interface Props { c: Coisa; tela: Tela; de: Origem; onmudou: (t: Tela | null) => void; onfecha: () => void }
   const { c, tela, de, onmudou, onfecha }: Props = $props();
   const x = untrack(() => c);
+  const tipos = tiposDe(sessao.areas);
   const g = untrack(() => ({
     nome: x.q === 'aparelho' ? (x.a?.nome ?? '') : x.q === 'pacs' ? (x.p?.nome ?? '') : '',
     ae: x.q === 'aparelho' ? (x.a?.ae ?? '') : x.q === 'pacs' ? (x.p?.ae ?? '') : tela.ajustes.ae,
@@ -62,7 +64,7 @@
   const some = $derived(x.q === 'aparelho' && x.a ? `/imagens/aparelhos/${x.a.id}` : x.q === 'pacs' && x.p ? `/imagens/pacs/${x.p.id}` : x.q === 'pasta' && x.p ? `/imagens/pastas/${x.p.id}` : '');
 </script>
 
-{#snippet tipoDeExame()}<label class="campo"><span>Que exame faz</span><select class="entrada" bind:value={v.modalidade}><option value="">Qualquer um</option>{#each TIPOS as [m, t] (m)}<option value={m}>{t}</option>{/each}{#if v.modalidade && !TIPOS.some((t) => t[0] === v.modalidade)}<option value={v.modalidade}>{v.modalidade}</option>{/if}</select></label>{/snippet}
+{#snippet tipoDeExame()}<label class="campo"><span>Que exame faz</span><select class="entrada" bind:value={v.modalidade}><option value="">Qualquer um</option>{#each tipos as [m, t] (m)}<option value={m}>{t}</option>{/each}{#if v.modalidade && !tipos.some((t) => t[0] === v.modalidade)}<option value={v.modalidade}>{tipoDe(v.modalidade)}</option>{/if}</select></label>{/snippet}
 
 <Pop {titulo} {de} largura={400} {onfecha}>
   {#snippet children(fecha)}

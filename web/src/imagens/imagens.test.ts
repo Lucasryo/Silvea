@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import exemplos from '../../../servidor/crates/imagens/src/medidas.json';
 import { daPaleta, deCor, dentroDaElipse, deRle, deSemPerda, faixa, limpa, valorEm, type Quadro } from './decodifica';
-import { anterior, aproxima, conta, diz, escura, frase, janelaDe, mapa, naLinha, naoAbre, paraImagem, paraTela, RETO, ritmo, type Olho } from './regra';
+import { anterior, aproxima, chegouAgora, conta, diz, escura, frase, janelaDe, mapa, naLinha, naoAbre, paraImagem, paraTela, quanto, RETO, ritmo, tiposDe, type Olho } from './regra';
 import type { Dados, NoTempo, Ponto, TipoMarca } from './tipos';
 
 describe('medidas', () => {
@@ -128,5 +128,24 @@ describe('o que a tela diz', () => {
     expect(i('1.2.840.10008.1.2.4.103')).toContain('vídeo');
     expect(naoAbre({ formato: 'pdf', dados: {} })).toBe('');
     expect(naoAbre({ formato: 'dicom', dados: { sintaxe: '1.2.840.10008.1.2.1' } })).toContain('não traz imagem');
+  });
+});
+
+describe('a lista', () => {
+  it('cada profissão vê só os exames dela, e o mais comum primeiro', () => {
+    expect(tiposDe(['veterinaria'])[0]).toEqual(['US', 'Ultrassom']);
+    expect(tiposDe(['veterinaria']).map((t) => t[0])).not.toContain('MG');
+    expect(tiposDe(['odonto']).map((t) => t[0])).toEqual(['PX', 'IO', 'CT']);
+    expect(tiposDe(['medica']).map((t) => t[0])).not.toContain('PX');
+    expect(tiposDe(['fisioterapia', 'medica'])).toHaveLength(8);
+  });
+  it('exame antigo que chegou hoje não é de agora', () => {
+    const agora = Date.parse('2026-12-21T13:20:00Z'), chegou_em = '2026-12-21T13:18:00Z';
+    expect(chegouAgora({ chegou_em, feito_em: '2026-12-21T13:16:00Z' }, agora)).toBe(true);
+    expect(chegouAgora({ chegou_em, feito_em: '2025-08-18T14:05:00Z' }, agora)).toBe(false);
+    expect(chegouAgora({ chegou_em: '2026-12-21T12:00:00Z', feito_em: '2026-12-21T12:00:00Z' }, agora)).toBe(false);
+  });
+  it('filme se conta em quadros, e várias imagens em imagens', () => {
+    expect([quanto({ imagens: 1, quadros: 1 }), quanto({ imagens: 1, quadros: 48 }), quanto({ imagens: 2, quadros: 49 })]).toEqual(['1 imagem', '48 quadros', '2 imagens']);
   });
 });

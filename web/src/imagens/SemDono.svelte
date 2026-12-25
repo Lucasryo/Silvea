@@ -170,5 +170,8 @@
       flex-wrap: wrap;
       gap: 2px 12px;
     }
+    .parece .cresce {
+      flex-basis: 100%;
+    }
   }
 </style>

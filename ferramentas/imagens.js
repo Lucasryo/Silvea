@@ -216,6 +216,16 @@ const campo = (t, tag) => (new RegExp(`\\(${tag}\\) \\w\\w \\[([^\\]]*)\\]`).exe
     // JPEG sem perda, do dcmtk, igual ponto a ponto ao original.
     if (fs.existsSync(f('rx-jpegll.dcm'))) certo('a Ponte recusa JPEG sem perda antes de receber, e o aparelho fica sabendo', !manda(ae, '-xs', f('rx-jpegll.dcm')).certo);
 
+    // Sem placa de vídeo, o pincel é outro e a imagem tem de ser a mesma.
+    const sem = await entra('marina');
+    await sem.addInitScript(() => { const f = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (t, ...r) { return t === 'webgl2' ? null : f.call(this, t, ...r); }; });
+    const le = async (q, id) => { await q.goto(`${BASE}/atendimento/${at.id}/imagens?estudo=${id}`); await q.locator('.lamina.pronta canvas').first().waitFor({ timeout: 30000 }); await espera(900); const c = q.locator('.lamina canvas').first(); return { pincel: await c.getAttribute('data-pincel'), png: (await q.locator('.lamina').first().screenshot()).toString('base64') }; };
+    for (const d of ['Tórax PA', 'Doppler renal']) {
+      const [x, y] = [await le(p, acha(d).id), await le(sem, acha(d).id)];
+      const dif = await p.evaluate(async (l) => { const [m, n] = await Promise.all(l.map(async (u) => { const i = await createImageBitmap(new Blob([Uint8Array.from(atob(u), (k) => k.charCodeAt(0))])), c = new OffscreenCanvas(i.width, i.height).getContext('2d'); c.drawImage(i, 0, 0); return c.getImageData(0, 0, i.width, i.height).data; })); let t = 0; for (let k = 0; k < m.length; k += 4) t += Math.abs(m[k] - n[k]) + Math.abs(m[k + 1] - n[k + 1]) + Math.abs(m[k + 2] - n[k + 2]); return t / (m.length / 4) / 3; }, [x.png, y.png]);
+      certo(`${d}: com e sem placa, a mesma imagem`, x.pincel !== y.pincel && dif < 2, `${x.pincel} e ${y.pincel}, diferença média de ${dif.toFixed(2)} em 255`);
+    }
+
     // No celular, com o dedo.
     const d = await entra('marina', 390, 844, true);
     await d.goto(`${BASE}/atendimento/${at.id}/imagens`); await d.locator('.fita li').first().waitFor(); await espera(1200);
@@ -225,6 +235,8 @@ const campo = (t, tag) => (new RegExp(`\\(${tag}\\) \\w\\w \\[([^\\]]*)\\]`).exe
     certo('no celular nada rola de lado', await d.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     await d.goto(`${BASE}/pacientes/${nair.id}?aba=imagens`); await espera(1500); await foto(d, '22-celular-ficha');
     const gd = await entra('sofia', 390, 844, true); await gd.goto(`${BASE}/ligacoes/aparelhos`); await espera(1500); await foto(gd, '23-celular-aparelhos');
+
+    await g.getByRole('button', { name: 'Ajustes', exact: true }).click(); await espera(500); await foto(g, '24-ajustes'); await g.keyboard.press('Escape');
 
     // Cortar vale na hora.
     const pt = (await g.pede('GET', '/imagens/aparelhos')).v.pontes[0];
