@@ -472,8 +472,9 @@ mod testes {
         let p = pacote(&[
             ("Pacientes.csv", b"Nome;CPF\nAna;1"),
             ("fotos/Ana Souza/rosto.JPG", b"\xff\xd8\xff"),
-            ("fichas/42.json", br#"{"id":42,"nome":"Ana","cpf":"1"}"#),
-            ("fichas/43.json", br#"{"id":43,"nome":"Bia","cpf":"2"}"#),
+            // Em ordem alfabética: sozinho, o leitor de JSON ordena os campos; com o servidor inteiro, guarda a do arquivo.
+            ("fichas/42.json", br#"{"cpf":"1","id":42,"nome":"Ana"}"#),
+            ("fichas/43.json", br#"{"cpf":"2","id":43,"nome":"Bia"}"#),
             ("__MACOSX/._x.csv", b"lixo"),
             ("contrato.docx", &pacote(&[("[Content_Types].xml", b"x")])),
             ("outro.zip", &dentro),

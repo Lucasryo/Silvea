@@ -1015,9 +1015,10 @@ mod testes {
 
     #[test]
     fn json_de_um_paciente_por_arquivo() {
-        let v = json!({ "id": 42, "nome": "Ana Souza", "cpf": "529.982.247-25", "endereco": { "rua": "das Flores", "cidade": "Santos" },
-            "alergias": ["Dipirona"], "atendimentos": [ { "data": "2020-01-02", "profissional": { "nome": "Dr. Rui" }, "texto": "Tosse",
-              "medidas": [ { "peso": 70.5 } ] } ] });
+        // Em ordem alfabética, que serve às duas formas de o leitor de JSON guardar os campos.
+        let v = json!({ "alergias": ["Dipirona"], "atendimentos": [ { "data": "2020-01-02", "medidas": [ { "peso": 70.5 } ],
+              "profissional": { "nome": "Dr. Rui" }, "texto": "Tosse" } ],
+            "cpf": "529.982.247-25", "endereco": { "cidade": "Santos", "rua": "das Flores" }, "id": 42, "nome": "Ana Souza" });
         let m = de(&v, "42");
         let p = monte(&m, "pacientes");
         assert_eq!(p.colunas, ["cpf", "endereco cidade", "endereco rua", "id", "nome"]);
