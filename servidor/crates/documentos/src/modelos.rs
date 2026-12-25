@@ -202,6 +202,8 @@ pub struct ParaTela {
     perguntas: Vec<String>,
     /// O que manda ter esta folha. Vazio quando a Silvea não achou norma.
     normas: &'static [Norma],
+    /// O texto que segue a norma, como saiu da fábrica: o que está nele não sai por frase. Vazio sem norma.
+    da_norma: &'static str,
     /// Texto da casa que ainda pede a leitura de um profissional. Some quando a clínica põe o dela.
     conferir: bool,
 }
@@ -219,7 +221,8 @@ impl From<Modelo> for ParaTela {
         }
         let p = pronto(modelo.id);
         let conferir = modelo.versao == 0 && p.is_some_and(|p| p.conferir);
-        Self { modelo, sozinhos, perguntas, normas: p.map_or(&[], |p| p.normas), conferir }
+        let da_norma = p.filter(|p| !p.normas.is_empty()).map_or("", |p| p.texto);
+        Self { modelo, sozinhos, perguntas, normas: p.map_or(&[], |p| p.normas), da_norma, conferir }
     }
 }
 

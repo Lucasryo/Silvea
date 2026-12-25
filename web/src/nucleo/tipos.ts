@@ -310,6 +310,8 @@ export interface ModeloDocumento {
   areas: AreaId[];
   /** O que o conselho ou a lei pede nesta folha. */
   normas: { nome: string; link: string }[];
+  /** O texto que segue a norma, como saiu da fábrica. Vazio sem norma. */
+  da_norma?: string;
   /** Texto da Silvea que um profissional ainda precisa ler. Some quando a clínica põe o dela. */
   conferir: boolean;
   mudado_em: Instante | null;
