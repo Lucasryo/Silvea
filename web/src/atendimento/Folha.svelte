@@ -378,6 +378,7 @@
       {#if prescreve}<button class="bt solto" onclick={(e) => (pop = { q: 'documento', de: origemDe(e) })}>Documento{#if papeis.length}<span class="certo"><Icone nome="certo" /></span>{/if}</button>{/if}
     </div>
     <div class="linha fecho">
+      {#if a.compromisso_id && sessao.eu?.convenios}{#await import('../convenios/Aviso.svelte') then { default: AvisoConvenio }}<AvisoConvenio compromisso={a.compromisso_id} linha />{/await}{/if}
       {#if falta[0]}<button class="bt solto falta" onclick={(e) => (falta.length > 1 ? (pop = { q: 'falta', de: origemDe(e) }) : resolve(falta[0]!, origemDe(e)))}><i></i>Falta: {falta[0].texto.toLowerCase()}{falta.length > 1 ? ` e mais ${falta.length - 1}` : ''}</button>
       {:else}<span class="linha certo tudo">Tudo no lugar</span>{/if}
       <button class="bt tinta" onclick={(e) => (pop = { q: 'encerrar', de: origemDe(e) })}>Encerrar atendimento</button>

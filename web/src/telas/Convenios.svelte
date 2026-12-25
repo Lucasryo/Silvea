@@ -1,0 +1,150 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import EscolheMes from '../dinheiro/EscolheMes.svelte';
+  import { Fonte, tudo, vigia } from '../dinheiro/fonte.svelte';
+  import { mesDe } from '../dinheiro/mes';
+  import type { Convenio } from '../dinheiro/tipos';
+  import Contas from '../convenios/Contas.svelte';
+  import Fila from '../convenios/Fila.svelte';
+  import { PARADAS, temAlgo } from '../convenios/regra';
+  import Soltas from '../convenios/Soltas.svelte';
+  import type { Caminho, Glosa, Linha, Parada, Quando } from '../convenios/tipos';
+  import Trilho from '../convenios/Trilho.svelte';
+  import { le } from '../nucleo/api';
+  import { reais } from '../nucleo/dinheiro';
+  import { rota } from '../nucleo/rota.svelte';
+  import { sessao } from '../nucleo/sessao.svelte';
+  import type { Id, Lista, Procedimento } from '../nucleo/tipos';
+  import type { Origem } from '../pecas/lugar';
+  import Abas from '../pecas/novas/Abas.svelte';
+  import Faixa from '../pecas/novas/Faixa.svelte';
+  import Osso from '../pecas/novas/Osso.svelte';
+  import Segmento from '../pecas/Segmento.svelte';
+  import Vazio from '../pecas/Vazio.svelte';
+
+  /** O dinheiro de cada convênio como um caminho: feito, enviado, pago, e o desvio do que foi negado. */
+  const este = mesDe(sessao.hoje);
+  let mes = $state<Quando>('');
+  let todas = $state(false);
+  const aba = $derived(rota.pedacos[1] === 'negados' ? 'negados' : 'caminho');
+  const configura = sessao.pode('ConfigurarFaturamento');
+  const f = new Fonte(async () => {
+    const m = mes;
+    return { mes: m, c: await le<Caminho>(`/convenios/caminho${m ? `?mes=${m}` : ''}`) };
+  });
+  const g = new Fonte(async () => (await le<Lista<Glosa>>(`/glosas?situacao=${todas ? 'todas' : 'abertas'}${mes ? `&mes=${mes}` : ''}`)).itens);
+  /** Só quem responde a pergunta precisa das listas. */
+  const h = new Fonte(async () => {
+    const [cs, ps] = await Promise.all([tudo<Convenio>('/convenios'), tudo<Procedimento>('/procedimentos')]);
+    return { convenios: cs.itens.filter((c) => c.ativo), servicos: ps.itens.filter((p) => p.ativo !== false).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')) };
+  });
+  function busca(): void {
+    void f.busca();
+    void g.busca();
+  }
+  onMount(() => {
+    busca();
+    if (configura) void h.busca();
+    return vigia(['producao', 'glosa', 'convenio', 'caixa', 'autorizacao'], busca);
+  });
+  const c = $derived(f.dado?.c);
+  const linhas = $derived([...(c?.convenios ?? [])].sort((a, b) => Number(temAlgo(b)) - Number(temAlgo(a)) || a.nome.localeCompare(b.nome, 'pt-BR')));
+  const maior = $derived(Math.max(0, ...linhas.flatMap((l) => PARADAS.map((p) => l[p]?.valor ?? 0))));
+  let vez = $state.raw<{ id: Id; p: Parada } | null>(null);
+  /** O que mais pede alguém agora: o que passou do prazo, o que já devia ter vindo, o que espera envio. */
+  const primeira = $derived.by<{ id: Id; p: Parada } | null>(() => {
+    const acha = (p: Parada, sim: (l: Linha) => unknown): { id: Id; p: Parada } | null => {
+      const l = linhas.find(sim);
+      return l ? { id: l.id, p } : null;
+    };
+    return acha('feito', (l) => l.feito?.passou) ?? acha('negado', (l) => l.negado?.passou || l.negado?.perto) ?? acha('feito', (l) => l.feito?.n) ?? acha('enviado', (l) => l.enviado?.n) ?? acha('pago', (l) => l.pago?.n);
+  });
+  const aberta = $derived(vez && linhas.some((l) => l.id === vez!.id) ? vez : primeira);
+  const l = $derived(linhas.find((x) => x.id === aberta?.id));
+  const soma = $derived((['feito', 'enviado', 'negado'] as const).map((p) => linhas.reduce((s, x) => s + (x[p]?.valor ?? 0), 0)));
+  const paraContestar = $derived((g.dado ?? []).filter((x) => x.situacao === 'aberta').length);
+  let ficha = $state.raw<{ l: { id: Id; nome: string }; de: Origem } | null>(null);
+  function vaiMes(m: Quando): void {
+    mes = m;
+    busca();
+  }
+  /** Setas andam pelas paradas e pelos convênios, como num mapa de linhas. */
+  function anda(e: KeyboardEvent): void {
+    const b = (e.target as Element).closest<HTMLElement>('[data-parada]');
+    const d = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[e.key];
+    if (!b || !d) return;
+    const todos = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('[data-parada]')];
+    let alvo: HTMLElement | undefined;
+    if (d[0]) alvo = todos[todos.indexOf(b) + d[0]];
+    else {
+      const i = linhas.findIndex((x) => x.id === b.dataset.linha) + d[1]!;
+      const dele = todos.filter((x) => x.dataset.linha === linhas[i]?.id);
+      alvo = dele.find((x) => x.dataset.parada === b.dataset.parada) ?? dele[0];
+    }
+    e.preventDefault();
+    alvo?.focus();
+  }
+  // O endereço `?ficha=` vem de Serviços e preços.
+  $effect(() => {
+    const id = rota.parametros.get('ficha');
+    const dela = id && linhas.find((x) => x.id === id);
+    if (dela) {
+      ficha = { l: dela, de: { x: innerWidth / 2, y: innerHeight / 3, w: 0, h: 0 } };
+      rota.vai('/convenios', true);
+    }
+  });
+</script>
+
+<h1 class="so-leitor">Convênios</h1>
+<Faixa>
+  <Abas naFaixa nome="O que ver" opcoes={[{ v: 'caminho', t: 'O caminho' }, { v: 'negados', t: 'Negados', n: paraContestar || undefined }]} valor={aba} onmuda={(v) => rota.vai(v === 'negados' ? '/convenios/negados' : '/convenios', true)} />
+  <span class="cresce"></span>
+  <Segmento nome="Período" opcoes={[{ v: 'agora', t: 'Em aberto' }, { v: 'mes', t: 'Por mês' }]} valor={mes ? 'mes' : 'agora'} onmuda={(v) => vaiMes(v === 'mes' ? este : '')} />
+  {#if mes}<EscolheMes {mes} max={este} onmuda={vaiMes} />{/if}
+</Faixa>
+
+<div class="pagina">
+  {#if aba === 'negados'}<Fila f={g} {todas} ontodas={(t) => { todas = t; void g.busca(); }} onmudou={busca} />
+  {:else if c && !linhas.length}
+    <Vazio titulo="Nenhum convênio ainda" texto="Cadastre os convênios que a clínica atende. Daí em diante, cada atendimento que acaba entra sozinho na conta de quem paga."><button class="bt tinta" onclick={() => rota.vai('/servicos/convenios')}>Cadastrar convênio</button></Vazio>
+  {:else if c}
+    {#if configura && c.soltas.length && h.dado}<Soltas soltas={c.soltas} convenios={h.dado.convenios} servicos={h.dado.servicos} mes={f.dado!.mes} onmudou={busca} />{/if}
+    <p class="soma"><span><b>{reais(soma[0]!)}</b> por enviar</span><span><b>{reais(soma[1]!)}</b> por receber</span>{#if soma[2]}<span><b>{reais(soma[2])}</b> negados</span>{/if}</p>
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div class={['mapa', { indo: f.dado!.mes !== mes }]} onkeydown={anda}>
+      {#each linhas as x, i (x.id)}<Trilho l={x} {maior} {i} vez={aberta?.id === x.id ? aberta.p : null} onparada={(p) => (vez = { id: x.id, p })} onficha={(de) => (ficha = { l: x, de })} />{/each}
+    </div>
+    {#if l && aberta}
+      {#if aberta.p === 'negado'}<Fila f={g} de={l.id} nome={l.nome} {todas} ontodas={(t) => { todas = t; void g.busca(); }} onmudou={busca} />
+      {:else}{#key `${aberta.id}${aberta.p}`}<Contas {l} parada={aberta.p} mes={f.dado!.mes} onmudou={busca} />{/key}{/if}
+    {/if}
+  {:else if f.erro}<Vazio titulo="Não deu para buscar" texto={f.erro}><button class="bt tinta" onclick={busca}>Tentar de novo</button></Vazio>
+  {:else}<Osso n={3} alto={120} />{/if}
+</div>
+
+{#if ficha}{const x = $derived(ficha)}{#await import('../convenios/PopFicha.svelte') then { default: PopFicha }}<PopFicha id={x.l.id} nome={x.l.nome} de={x.de} onfecha={() => (ficha = null)} onmudou={busca} />{/await}{/if}
+
+<style>
+  .mapa {
+    border: 1px solid var(--linha);
+    border-radius: var(--r-g);
+    overflow: hidden;
+    transition: opacity 180ms;
+  }
+  .indo {
+    opacity: 0.55;
+  }
+  .soma {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 22px;
+    color: var(--tinta-2);
+    font-size: 13px;
+  }
+  .soma b {
+    color: var(--tinta);
+    font-size: 15px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+  }
+</style>

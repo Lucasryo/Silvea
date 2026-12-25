@@ -4,6 +4,7 @@
   import type { Convenio } from '../dinheiro/tipos';
   import { pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
+  import { rota } from '../nucleo/rota.svelte';
   import { uuid7 } from '../nucleo/id';
   import { sessao } from '../nucleo/sessao.svelte';
   import { plural } from '../nucleo/texto';
@@ -23,6 +24,8 @@
       const r = await pede<Convenio>('PUT', `/convenios/${x?.id ?? uuid7()}`, { versao: x?.versao ?? 0, nome: x?.nome ?? nome.trim(), ativo: x?.ativo ?? true, ...muda });
       c.dado = x ? (c.dado ?? []).map((y) => (y.id === r.id ? r : y)) : [...(c.dado ?? []), r];
       if (!x) nome = '';
+      // O primeiro convênio acende o menu dele, sem sair e entrar.
+      if (sessao.eu) sessao.eu = { ...sessao.eu, convenios: c.dado.some((y) => y.ativo) };
       avisos.mostra(x ? `${r.nome}: ${r.ativo ? 'de volta à lista' : 'guardado, o histórico continua'}` : `${r.nome} entrou na lista`);
     } catch (e) {
       avisos.ruim(recado(e));
@@ -36,7 +39,7 @@
     <div class="topo"><h2>{vistos.length ? plural(vistos.filter((x) => x.ativo).length, 'convênio aceito', 'convênios aceitos') : 'Nenhum convênio ainda'}</h2><p class="apoio">Aparecem nas guias, no caixa e nas regras de repasse. Quem só atende particular não precisa de nenhum.</p></div>
     {#if vistos.length || pode}
       <ul class="lista">
-        {#each vistos as x, i (x.id)}<li class={['sobe', { guardado: !x.ativo }]} style:--i={Math.min(i, 12)}><span class="cresce nome">{x.nome}{#if !x.ativo}<small>guardado</small>{/if}</span>{#if pode}<button class="bt solto so" aria-label={x.ativo ? `Guardar ${x.nome}` : `Voltar ${x.nome}`} onclick={() => grava(x, { ativo: !x.ativo })}><Icone nome={x.ativo ? 'x' : 'volta'} /></button>{/if}</li>{/each}
+        {#each vistos as x, i (x.id)}<li class={['sobe', { guardado: !x.ativo }]} style:--i={Math.min(i, 12)}><span class="cresce nome">{x.nome}{#if !x.ativo}<small>guardado</small>{/if}</span>{#if x.ativo && sessao.eu?.convenios && (sessao.pode('VerFaturamento') || sessao.pode('VerFinanceiro'))}<button class="bt solto" onclick={() => rota.vai(`/convenios?ficha=${x.id}`)}>O que foi combinado</button>{/if}{#if pode}<button class="bt solto so" aria-label={x.ativo ? `Guardar ${x.nome}` : `Voltar ${x.nome}`} onclick={() => grava(x, { ativo: !x.ativo })}><Icone nome={x.ativo ? 'x' : 'volta'} /></button>{/if}</li>{/each}
         {#if pode}<li><form class="novo" onsubmit={(e) => { e.preventDefault(); if (nome.trim().length > 1) void grava(null, {}); }}><input class="entrada" maxlength="120" placeholder="Novo convênio" aria-label="Nome do novo convênio" bind:value={nome} /><button class="bt">Incluir</button></form></li>{/if}
       </ul>
     {/if}

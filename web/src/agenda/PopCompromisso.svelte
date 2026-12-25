@@ -134,6 +134,7 @@
         {/if}</div>
         {:else}
           {#if anda}<NoPlano paciente={c.paciente.id} compromisso={c.id} />{/if}
+          {#if sessao.eu?.convenios && c.situacao !== 'cancelado' && c.situacao !== 'faltou'}{#await import('../convenios/Aviso.svelte') then { default: AvisoConvenio }}<AvisoConvenio compromisso={c.id} vez={c.situacao} />{/await}{/if}
           {#if anda}<Falta compromisso={c.id} so_veio={c.situacao === 'cancelado' || c.situacao === 'faltou'} />{/if}
           {#if atraso}
             <div class="tarde sobe"><p><b>Avisou que atrasa {atraso} min.</b> Deve chegar perto das {horaDe(new Date(Date.parse(c.inicio) + atraso * 60_000).toISOString(), sessao.fuso)}.</p>
