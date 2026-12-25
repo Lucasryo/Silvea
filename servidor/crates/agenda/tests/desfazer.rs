@@ -211,13 +211,18 @@ async fn serie_e_troca_voltam_inteiras(dono: PgPool) {
     assert_eq!((st, v["itens"].as_array().unwrap().len()), (StatusCode::OK, 4), "{v}");
     let inicios: Vec<&Value> = v["itens"].as_array().unwrap().iter().map(|i| &i["inicio"]).collect();
     let id = novo_id();
-    let nova = com(p.pedido(""), json!({ "id": id, "inicios": inicios, "nome": "Fisioterapia" }));
+    let nova =
+        com(p.pedido(""), json!({ "id": id, "inicios": inicios, "nome": "Fisioterapia", "por_video": true }));
     p.b.vai_e_volta(Recepcao, "POST", "/agenda/series", nova.clone()).await;
     let (st, r) =
         p.b.pede(0, Recepcao, "POST", "/agenda/series", Some(com(nova, json!({ "id": novo_id() })))).await;
     assert_eq!(st, StatusCode::CREATED, "{r}");
     let (serie, seg) = (r["id"].as_str().unwrap(), &r["itens"][1]);
     assert_eq!((&seg["serie_n"], r["itens"].as_array().unwrap().len()), (&json!(2), 4));
+    assert!(
+        r["itens"].as_array().unwrap().iter().all(|i| i["por_video"] == true),
+        "todas as datas por vídeo"
+    );
     // Uma semana adiante: cada um cai no lugar do seguinte.
     let muda = json!({ "a_partir": seg["id"], "versao": 1, "inicio": r["itens"][2]["inicio"] });
     let (m, _) = p.b.vai_e_volta(Recepcao, "PATCH", &format!("/agenda/series/{serie}"), muda).await;
