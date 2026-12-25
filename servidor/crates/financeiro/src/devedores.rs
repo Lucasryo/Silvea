@@ -238,8 +238,10 @@ pub struct Parcelar {
 struct Velha {
     versao: i32,
     valor: i64,
+    desconto: i64,
     orcamento_id: Option<Uuid>,
     pacote_id: Option<Uuid>,
+    compromisso_id: Option<Uuid>,
 }
 
 /// `POST /devedores/{paciente_id}/parcelar`: as contas vencidas viram outras, a partir do dia combinado. A soma é a mesma:
@@ -270,7 +272,7 @@ pub async fn parcela(
     let ids: Vec<Uuid> = p.contas.iter().map(|c| c.id).collect();
     let velhas: Vec<(Uuid, Velha)> = {
         let v: Vec<VelhaComId> = sqlx::query_as(
-            "select id, versao, valor, orcamento_id, pacote_id from lancamentos \
+            "select id, versao, valor, desconto, orcamento_id, pacote_id, compromisso_id from lancamentos \
              where id = any($1) and paciente_id = $2 and situacao = 'previsto' and tipo = 'entrada' and convenio_id is null for update",
         )
         .bind(&ids)
@@ -303,11 +305,14 @@ pub async fn parcela(
         let um = velhas.first().and_then(|(_, v)| qual(v));
         um.filter(|_| velhas.iter().all(|(_, v)| qual(v) == um))
     };
+    // O desconto já dado anda junto: sem ele, o pacote e quem atendeu achariam que ficou dinheiro por receber.
+    let desconto = divide(velhas.iter().map(|(_, v)| v.desconto).sum(), i16::from(p.parcelas));
     let linhas: Vec<Value> = divide(soma, i16::from(p.parcelas))
         .into_iter()
+        .zip(desconto)
         .zip(1usize..)
-        .map(|(valor, i)| {
-            json!({ "id": id_da_parcela(id, i), "valor": valor, "parcela": i, "vence": Dia(soma_meses(p.vence_em.0, i32::try_from(i - 1).unwrap_or(0))) })
+        .map(|((valor, desconto), i)| {
+            json!({ "id": id_da_parcela(id, i), "valor": valor, "desconto": desconto, "parcela": i, "vence": Dia(soma_meses(p.vence_em.0, i32::try_from(i - 1).unwrap_or(0))) })
         })
         .collect();
     escrita(
@@ -315,10 +320,10 @@ pub async fn parcela(
             "with c as (update lancamentos set situacao = 'cancelado', cancelado_em = now(), cancelado_por = $2, \
                           cancelado_motivo = 'Combinado de novo com a pessoa', versao = versao + 1 where id = any($4) returning id), \
                   q as (select count(*) as eram, (select coalesce(max(parcela), 0) from lancamentos where orcamento_id = $6) as ja from c), \
-                  n as (insert into lancamentos (clinica_id, id, tipo, descricao, categoria, valor, vence_em, dia, paciente_id, orcamento_id, pacote_id, parcela, parcelas, criado_por) \
+                  n as (insert into lancamentos (clinica_id, id, tipo, descricao, categoria, valor, desconto, vence_em, dia, paciente_id, orcamento_id, pacote_id, compromisso_id, parcela, parcelas, criado_por) \
                           select $1, x.id, 'entrada', 'Combinado em ' || $5::smallint || case when $5 = 1 then ' vez' else ' vezes' end, 'atendimentos', \
-                                 x.valor, x.vence, x.vence, $3, $6, $7, q.ja + x.parcela, q.ja + $5, $2 \
-                          from q, jsonb_to_recordset($8) x(id uuid, valor bigint, parcela smallint, vence date) where q.eram > 0 returning id, versao, parcela), \
+                                 x.valor, x.desconto, x.vence, x.vence, $3, $6, $7, $10, q.ja + x.parcela, q.ja + $5, $2 \
+                          from q, jsonb_to_recordset($8) x(id uuid, valor bigint, desconto bigint, parcela smallint, vence date) where q.eram > 0 returning id, versao, parcela), \
                   m as (select n.id, n.versao, jsonb_build_object('valor', $9::bigint, 'parcelas', $5::smallint, 'eram', q.eram) as detalhe \
                           from n, q order by n.parcela limit 1)",
             com_historico!("parcelou", "caixa")
@@ -332,9 +337,20 @@ pub async fn parcela(
     .bind(igual(|v| v.pacote_id))
     .bind(Value::from(linhas))
     .bind(soma)
+    .bind(igual(|v| v.compromisso_id))
     .fetch_optional(&mut *tx)
     .await
     .map_err(|e| traduz(e.into()))?;
+    if p.parcelas == 1 {
+        // O atendimento que esperava a conta velha passa a esperar a nova: sem isto, ela entra e quem atendeu não recebe.
+        sqlx::query(
+            "update producao set lancamento_id = $2, versao = versao + 1 where lancamento_id = any($1) and situacao in ('aguarda','glosa')",
+        )
+        .bind(&ids)
+        .bind(id_da_parcela(id, 1))
+        .execute(&mut *tx)
+        .await?;
+    }
     tx.commit().await?;
     Ok(Json(json!({ "id": id })))
 }
