@@ -584,6 +584,12 @@
       color: var(--tinta);
       font-weight: 600;
     }
+    /* Com a vaga aberta ao lado, o nome da tela é que cede. A linha tem a altura do dedo. */
+    .onde > * {
+      overflow: hidden;
+      line-height: var(--alvo);
+      text-overflow: ellipsis;
+    }
     .moldura {
       display: block;
       padding-bottom: calc(56px + env(safe-area-inset-bottom));
@@ -662,6 +668,13 @@
       display: block;
       min-height: 0;
       padding: 0;
+    }
+  }
+  /* No bolso pequeno, a vaga e o desfazer apertam o respiro para o nome da tela caber. */
+  @media (max-width: 360px) {
+    .cabeca .vagas,
+    .cabeca .voltar {
+      padding-inline: 6px;
     }
   }
 </style>
