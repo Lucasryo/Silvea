@@ -239,7 +239,7 @@ pub const GATILHOS: &[Gatilho] = &[
         modulo: None, validade_min: 2880, voltou: Some(("remarcou", "remarcaram")),
         passos: &[Passo::no_dia(1, 600, M, None), Passo::no_dia(3, 600, M, None)],
         textos: &[
-            "Olá, {nome}. Aqui é da {clinica}. Sentimos a falta{de} ontem. Está tudo bem? Se quiser, achamos outro horário com {quem}.",
+            "Olá, {nome}. Aqui é da {clinica}. Sentimos a falta{de} no último horário. Está tudo bem? Se quiser, achamos outro horário com {quem}.",
             "Oi, {nome}. Ainda dá para remarcar a {ato}{de} com {quem}. Diga um dia que fica bom para você.",
         ],
         tarefa: "Ligar para {paciente}: faltou à {ato} com {quem} e ainda não remarcou.",
