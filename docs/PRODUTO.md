@@ -133,6 +133,11 @@ Contato que chega (WhatsApp, site, indicação) vira cartão num funil com valor
 ### Serviços e preços
 Uma tela no menu de toda clínica, em Dinheiro. Em cima, o que tem hora marcada: duração, preço, quanto dá por hora, cor na agenda, preparo e quem faz, com preço próprio se precisar. Embaixo, o que se cobra à parte, com sugestões da profissão. Se o mesmo serviço está com dois preços, a tela avisa e iguala. Reajustar mostra cada preço de antes e de depois, e só então grava, num passo que volta inteiro. A recepção consulta e não muda.
 
+### Convênios
+O dinheiro de cada convênio é uma linha com paradas: feito, enviado, pago, e um desvio para o que foi negado. O trilho engrossa onde há mais dinheiro parado, e embaixo de cada parada está o que emperrou, com o prazo. Quando o atendimento acaba, ele entra sozinho em Feito, com o serviço e o preço combinado, e a sessão desce da autorização; desfazer o fim desfaz tudo. O que o sistema não sabe cobrar ele pergunta uma vez, e aprende. Enviar, receber e negar são em lote, no mouse ou no teclado. A ficha guarda os prazos do contrato, o que cada serviço pede e o preço com o dia em que começa. A recepção é avisada ao marcar e na chegada, e quem atende, antes de encerrar: carteirinha vencida, senha que falta, última sessão. O que foi negado vira fila por dias que faltam, com a carta de contestação começada só com o que está registrado, quantas vezes aquele motivo já aconteceu e quanto voltou. O que veio a menos cai na mesma fila sozinho. Clínica só particular não vê nada disto. Não transmite guia eletrônica: marca o que a pessoa entregou.
+
+Quanto devolve: o que deixaria de ser cobrado, o que venceria sem contestação e o que foi pago a menos sem ninguém notar. Quanto tira de trabalho: a planilha do faturamento.
+
 ### Plano da clínica
 A clínica vende o próprio plano: o que inclui, preço por mês, carência, dependentes, carteirinha no celular com QR, uso à vista, cobrança mensal prevista no caixa e cancelamento com a conta feita. Não é plano de saúde: a tela e o termo dizem isso, e um advogado confere antes de vender.
 

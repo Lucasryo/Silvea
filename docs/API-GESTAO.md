@@ -66,6 +66,31 @@ Repasse, uma vez só por atendimento e nunca para cancelado:
 | `GET /caixa/{id}/pix` [ReceberNoBalcao ou EditarFinanceiro] | O código desta cobrança: `{codigo, qr: {lado, traco}, valor, nome, marca}`. `traco` é o desenho para um `path`. `marca` volta no extrato e aponta o lançamento. 409 `sem_pix`, `passo_invalido` |
 | `PUT /metas/{mes}` [DefinirMetas] `{versao, valor}` | Quanto a clínica quer que sobre. `versao` 0 cria |
 
+### Convênios, de ponta a ponta
+
+Um atendimento de convênio passa por paradas: `feito`, `enviado`, `pago`, e o desvio do que foi negado. A linha nasce sozinha em `producao` quando o compromisso vira `finalizado`, na mesma transação, uma só por visita, e sai se a visita é reaberta ou marcada como engano antes de alguém levá-la adiante. Quem paga é o convênio escolhido no horário ou, na falta, o da ficha, pelo nome ou por um dos `tambem`. O serviço é o do tipo de atendimento, ou o de mesmo nome. Particular também nasce, já ligado ao pagamento que houver. O que não dá para saber aparece em `soltas`. A sessão da autorização desce junto, e volta junto.
+
+Prazo nenhum está no código: todos vêm da ficha do convênio, não contam o primeiro dia e, com `cai_no_util`, passam ao próximo dia útil quando caem em feriado da clínica ou fim de semana.
+
+| Rota | O que faz |
+|---|---|
+| `GET /convenios/caminho?mes` [VerFaturamento ou VerFinanceiro] | `{hoje, convenios: [{id, nome, ativo, dia_entrega, sem_prazo, feito, enviado, negado, pago}], soltas}`. Cada parada tem `n` e `valor`; `feito` traz `passou`, `perto`, `primeiro` e `sem_senha`; `enviado`, `passou`, `atrasado` e `primeiro`; `negado`, `passou`, `perto`, `primeiro`, `contestado`, `sem_resposta` e `perdido`; `pago`, `ultimo`. Sem `mes`, é tudo em aberto e o pago deste mês. `soltas` são as visitas que ninguém cobrou, juntas por `{texto, convenio_id, convenio, tipo_id, tipo, n, procedimento_id}` |
+| `GET /convenios/linhas?convenio_id&parada&mes` [VerFaturamento ou VerFinanceiro] | O que está em `feito`, `enviado` ou `pago`, com `{id, dia, paciente, servico, codigo, profissional, valor, senha, sem_senha, papel, envia_ate, enviada_em, protocolo, paga_ate, recebido_em, versao}`. Até 500 |
+| `GET /convenios/aviso?compromisso_id`, ou `?paciente_id&tipo_id&dia` [VerAgenda] | O que falta para o convênio pagar, sem valor nenhum: `{convenio, convenio_id, dia, servico, nao_cobra, validade, carteirinha, pede_senha, papel, feita, senha, autorizacao: {id, descricao, sessoes, restam, vence_em} ou null, pedida, venceu, falta}`. `falta` usa `cadastro`, `carteirinha`, `carteirinha_vencida` e `senha`. Particular responde `null` |
+| `GET /convenios/{id}` [VerFaturamento, VerFinanceiro ou ConfigurarFaturamento] | A ficha, com `aniversario`, `servicos: [{procedimento_id, nome, tabela, pede_senha, papel, codigo, preco, desde, depois, depois_em}]` e `motivos: [{motivo, vezes, valor, voltou}]` de um ano |
+| `PUT /convenios/{id}/ficha` [ConfigurarFaturamento] `{versao, tambem, contato, dia_entrega, enviar_em, contestar_em, responde_em, paga_em, dias_uteis, cai_no_util, contrato_em, observacao}` | Troca a ficha inteira. Prazos de 1 a 730 dias, vazios quando o contrato não diz |
+| `PUT /convenios/{id}/servicos` [ConfigurarFaturamento] `{itens: [{procedimento_id, pede_senha, papel, codigo}]}` | Só os que vierem mudam |
+| `POST /convenios/{id}/precos` [ConfigurarFaturamento] `{de, itens: [{procedimento_id, preco}]}` | Preço a partir de um dia; vazio volta à tabela da clínica. Com dia que já passou, acerta o que nasceu sozinho desde ele, ainda não foi enviado e ninguém corrigiu à mão: `mudaram` diz quantos |
+| `POST /convenios/cobrar` [ConfigurarFaturamento] `{texto, tipo_id, convenio_id, procedimento_id, mes?}` ou `{tipo_id, nao_cobra: true}` | Responde a uma das `soltas`. As visitas viram conta, e a resposta vale para as próximas |
+| `POST /convenios/{id}/enviar` [GerenciarLotesTiss ou EditarFinanceiro] `{id?, producao, enviada_em?, protocolo?}` | Marca a entrega: `{id, quantos, paga_ate}`. Nada é transmitido. 409 `lista_mudou`. Repetir o `id` não entrega duas vezes |
+| `POST /convenios/{id}/receber` [BaixarGuia ou EditarFinanceiro] `{id?, linhas: [{id, pago}], dia?}` | Uma entrada confirmada no caixa para todas. O que veio a menos entra em `/glosas` como `pagou_menos`. Repetir o `id` não recebe duas vezes |
+| `POST /convenios/{id}/negar` [RegistrarGlosa ou EditarFinanceiro] `{producao, motivo, texto?, soube_em?}` | `motivo`: `falta_senha`, `senha_vencida`, `carteirinha`, `dados`, `fora_do_prazo`, `papel`, `nao_cobre`, `repetido` ou `outro`, este com `texto`. Devolve `contesta_ate`, contado de `soube_em` |
+| `GET /glosas?situacao&convenio_id&mes` [VerFaturamento ou VerFinanceiro] | A fila, por dias que faltam e depois por valor. `situacao=todas` traz as resolvidas. `faltam` negativo já passou, `vezes` é quantas vezes este convênio deu este motivo em um ano |
+| `PATCH /glosas/{id}` `{versao, acao, ...}` | `recorrer` `{dia?, recurso?}`, `recuperar` `{valor?, dia?}`, `perder` `{texto?}`, `reabrir` e `corrigir` `{motivo?, texto?, recurso?, soube_em?, contesta_ate?}`. `recuperar` pede BaixarGuia, o resto RegistrarGlosa, ou EditarFinanceiro. O dinheiro que volta entra no caixa e no repasse de quem atendeu; com o mês fechado, como ajuste no primeiro aberto |
+| `GET /glosas/{id}/papel` [RegistrarGlosa ou EditarFinanceiro] | A carta de contestação em PDF, para assinar à mão. Sem `recurso`, sai como rascunho. Entra no histórico |
+
+`POST` e `PATCH /autorizacoes` aceitam `procedimento_id`, e o `PATCH` também `senha`. `PATCH /producao/{id}` aceita `senha`. `POST /producao` do serviço que a visita já lançou responde 409 `ja_lancado`. `GET /eu` traz `convenios`: sem nenhum em uso, a tela não mostra nada disto.
+
 ## Recibos e notas (`servidor/crates/recibos`)
 Tudo sai com a marca Silvea. Dinheiro em centavos. No balcão é quem tem ReceberNoBalcao ou EditarFinanceiro.
 
