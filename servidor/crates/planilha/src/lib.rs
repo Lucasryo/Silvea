@@ -2,7 +2,10 @@
 //! o extrato da conta. Tudo aqui desconfia do arquivo: tamanho
 //! aberto, quantidade de linhas, de colunas e de letras têm teto, e nada do que está escrito nele é executado.
 
-use std::io::{BufReader, Cursor, Read, Seek};
+use std::{
+    cell::Cell,
+    io::{BufRead, BufReader, Cursor, Read, Seek},
+};
 
 use nucleo::{Erro, Resposta};
 use quick_xml::{
@@ -283,15 +286,37 @@ fn abre<'a, R: Read + Seek>(
     z: &'a mut ZipArchive<R>,
     nome: &str,
     teto: u64,
-) -> Resposta<Option<Reader<impl std::io::BufRead + 'a>>> {
+) -> Resposta<Option<impl BufRead + 'a>> {
     let peca = match z.by_name(nome) {
         Ok(p) => p,
         Err(zip::result::ZipError::FileNotFound) => return Ok(None),
         Err(_) => return Err(estragado()),
     };
-    let mut r = Reader::from_reader(BufReader::with_capacity(64 << 10, Teto { de: peca, resta: teto }));
-    r.config_mut().check_end_names = false;
-    Ok(Some(r))
+    Ok(Some(BufReader::with_capacity(64 << 10, Teto { de: peca, resta: teto })))
+}
+
+/// Um pedaço só, de texto ou de marcação, também tem teto: ele vai inteiro para a memória antes de alguém poder olhar.
+const GOLE_MAX: usize = 16 << 20;
+struct Goles<'a, R> {
+    de: R,
+    gole: &'a Cell<usize>,
+}
+impl<R: Read> Read for Goles<'_, R> {
+    fn read(&mut self, b: &mut [u8]) -> std::io::Result<usize> {
+        self.de.read(b)
+    }
+}
+impl<R: BufRead> BufRead for Goles<'_, R> {
+    fn fill_buf(&mut self) -> std::io::Result<&[u8]> {
+        if self.gole.get() > GOLE_MAX {
+            return Err(std::io::ErrorKind::FileTooLarge.into());
+        }
+        self.de.fill_buf()
+    }
+    fn consume(&mut self, n: usize) {
+        self.gole.set(self.gole.get() + n);
+        self.de.consume(n);
+    }
 }
 
 pub struct Teto<R> {
@@ -308,11 +333,16 @@ impl<R: Read> Read for Teto<R> {
 
 /// Anda pela peça, um evento por vez. Texto e referência (`&amp;`) já chegam como texto.
 pub fn percorre(
-    r: &mut Reader<impl std::io::BufRead>,
+    r: impl BufRead,
+    confere_fim: bool,
     mut f: impl FnMut(Pedaco<'_>) -> Resposta<bool>,
 ) -> Resposta<()> {
+    let gole = Cell::new(0);
+    let mut r = Reader::from_reader(Goles { de: r, gole: &gole });
+    r.config_mut().check_end_names = confere_fim;
     let mut buf = Vec::new();
     loop {
+        gole.set(0);
         let e = r.read_event_into(&mut buf).map_err(|e| match e {
             quick_xml::Error::Io(e) if e.kind() == std::io::ErrorKind::FileTooLarge => grande(),
             _ => estragado(),
@@ -464,8 +494,8 @@ pub fn do_xlsx<R: Read + Seek>(
         return Err(estragado());
     }
     let (mut folhas, mut de_1904) = (Vec::<(String, String)>::new(), false);
-    if let Some(mut r) = abre(z, "xl/workbook.xml", 4 << 20)? {
-        percorre(&mut r, |p| {
+    if let Some(r) = abre(z, "xl/workbook.xml", 4 << 20)? {
+        percorre(r, false, |p| {
             if let Pedaco::Abre(t) = p {
                 match t.local_name().as_ref() {
                     "workbookPr" => {
@@ -488,9 +518,9 @@ pub fn do_xlsx<R: Read + Seek>(
     }
     let mut caminhos = std::collections::HashMap::new();
     if !folhas.is_empty()
-        && let Some(mut r) = abre(z, "xl/_rels/workbook.xml.rels", 4 << 20)?
+        && let Some(r) = abre(z, "xl/_rels/workbook.xml.rels", 4 << 20)?
     {
-        percorre(&mut r, |p| {
+        percorre(r, false, |p| {
             if let Pedaco::Abre(t) = p
                 && let (Some(id), Some(alvo)) = (atributo(t, "Id"), atributo(t, "Target"))
                 && caminhos.len() < PECAS_MAX
@@ -528,13 +558,13 @@ fn folha<R: Read + Seek>(
     lim: Limites,
     f: &mut dyn FnMut(Peca) -> Resposta<()>,
 ) -> Resposta<()> {
-    let mut r = abre(z, caminho, lim.aberto)?.ok_or_else(estragado)?;
+    let r = abre(z, caminho, lim.aberto)?.ok_or_else(estragado)?;
     let (mut linhas, mut numero_da_linha) = (0usize, 0i32);
     let mut linha: Vec<String> = vec![];
     // A célula de agora: coluna, tipo, formato e o texto que já chegou.
     let (mut col, mut tipo, mut como, mut valor) = (0usize, String::new(), Como::Numero, String::new());
     let (mut proxima, mut lendo) = (0usize, false);
-    percorre(&mut r, |p| {
+    percorre(r, false, |p| {
         match p {
             Pedaco::Abre(t) => match t.local_name().as_ref() {
                 "row" => {
@@ -602,9 +632,9 @@ fn folha<R: Read + Seek>(
 }
 
 fn le_formatos<R: Read + Seek>(z: &mut ZipArchive<R>) -> Resposta<Vec<Como>> {
-    let Some(mut r) = abre(z, "xl/styles.xml", 8 << 20)? else { return Ok(vec![]) };
+    let Some(r) = abre(z, "xl/styles.xml", 8 << 20)? else { return Ok(vec![]) };
     let (mut proprios, mut sai, mut dentro) = (std::collections::HashMap::new(), vec![], false);
-    percorre(&mut r, |p| {
+    percorre(r, false, |p| {
         match p {
             Pedaco::Abre(t) => {
                 let numero = || atributo(t, "numFmtId").and_then(|n| n.parse::<u32>().ok()).unwrap_or(0);
@@ -630,9 +660,9 @@ fn le_formatos<R: Read + Seek>(z: &mut ZipArchive<R>) -> Resposta<Vec<Como>> {
 
 /// Os textos ficam todos numa peça só, e a folha aponta para eles pelo número.
 fn le_textos<R: Read + Seek>(z: &mut ZipArchive<R>, lim: Limites) -> Resposta<Vec<String>> {
-    let Some(mut r) = abre(z, "xl/sharedStrings.xml", lim.textos)? else { return Ok(vec![]) };
+    let Some(r) = abre(z, "xl/sharedStrings.xml", lim.textos)? else { return Ok(vec![]) };
     let (mut sai, mut atual, mut lendo, mut fora) = (vec![], String::new(), false, false);
-    percorre(&mut r, |p| {
+    percorre(r, false, |p| {
         match p {
             Pedaco::Abre(t) => match t.local_name().as_ref() {
                 "si" => atual.clear(),
@@ -679,6 +709,19 @@ pub mod testes {
             z.write_all(texto.as_bytes()).unwrap();
         }
         z.finish().unwrap().into_inner()
+    }
+    #[test]
+    fn um_texto_sem_fim_nao_enche_a_memoria() {
+        // Cabe em 200 KB dentro do pacote, e é um pedaço só.
+        let r = Cursor::new("<t>").chain(std::io::repeat(b'a').take(200 << 20)).chain(Cursor::new("</t>"));
+        let mut visto = 0;
+        let fim = percorre(BufReader::new(r), true, |p| {
+            if let Pedaco::Texto(t) = p {
+                visto += t.len();
+            }
+            Ok(true)
+        });
+        assert_eq!((cod(fim), visto), ("planilha_grande", 0));
     }
     fn cod<T>(r: Resposta<T>) -> &'static str {
         match r {

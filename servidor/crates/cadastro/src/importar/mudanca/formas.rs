@@ -5,7 +5,6 @@ use std::collections::HashMap;
 
 use ::planilha::{Pedaco, atributo, percorre};
 use nucleo::{Erro, Resposta};
-use quick_xml::reader::Reader;
 use serde_json::{Map, Value};
 use time::{Date, Duration, Month, PrimitiveDateTime, Weekday, macros::format_description};
 
@@ -203,12 +202,10 @@ fn escrito(v: &Value) -> Option<String> {
 /// # Errors
 /// `planilha_estragada` quando não é XML de verdade, tem entidade inventada ou é fundo demais.
 pub fn do_xml(t: &str) -> Resposta<Value> {
-    let mut r = Reader::from_str(t);
-    r.config_mut().check_end_names = true;
     // Cada nível: nome, campos e o texto solto.
     let mut pilha: Vec<(String, Map<String, Value>, String)> =
         vec![(String::new(), Map::new(), String::new())];
-    percorre(&mut r, |p| {
+    percorre(t.as_bytes(), true, |p| {
         match p {
             Pedaco::Abre(t) => {
                 if pilha.len() > FUNDO * 2 {
@@ -267,10 +264,9 @@ pub fn do_excel_xml(
     t: &str,
     f: &mut dyn FnMut(Option<String>, i32, Vec<String>) -> Resposta<()>,
 ) -> Resposta<()> {
-    let mut r = Reader::from_str(t);
     let (mut folha, mut linha, mut celula, mut lendo, mut n) =
         (None, Vec::<String>::new(), String::new(), false, 0);
-    percorre(&mut r, |p| {
+    percorre(t.as_bytes(), true, |p| {
         match p {
             Pedaco::Abre(t) => match t.local_name().as_ref() {
                 "Worksheet" => (folha, n) = (atributo(t, "Name"), 0),
