@@ -179,6 +179,8 @@
   }
   .bandeja > header {
     flex-wrap: wrap;
+    row-gap: 2px;
+    padding-block: 7px;
   }
   .bandeja > header h2 {
     flex-basis: 200px;
