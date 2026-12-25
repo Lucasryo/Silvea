@@ -365,6 +365,12 @@
     padding-inline: 6px;
     white-space: nowrap;
   }
+  /* No bolso pequeno não cabem os cinco numa linha: Encerrar desce, em vez de um entrar no outro. */
+  @media (max-width: 360px) {
+    .mandos {
+      flex-wrap: wrap;
+    }
+  }
   .mandos .bt[aria-pressed='true'] {
     background: var(--atencao-suave);
     color: var(--atencao);
