@@ -45,7 +45,9 @@ fn prontas(v: &Value) -> Value {
 }
 fn pergunta<'a>(v: &'a Value, chave: &str) -> &'a Value {
     let itens = v["perguntas"]["itens"].as_array().unwrap();
-    itens.iter().find(|p| p["chave"] == chave).unwrap_or_else(|| panic!("sem {chave}: {itens:?}"))
+    let i = itens.iter().position(|p| p["chave"] == chave);
+    assert!(i.is_some(), "sem {chave}: {itens:?}");
+    &itens[i.unwrap_or_default()]
 }
 /// O mês passado e os dois de antes, no dia `d`.
 fn atras(p: &Palco, meses: i32, d: u8) -> Date {

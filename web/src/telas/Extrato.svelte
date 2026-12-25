@@ -178,7 +178,7 @@
         <div class="coluna">
           <section class="bandeja" aria-labelledby="t-mes">
             <header><h2 id="t-mes" class="cresce">{manchete(m, sessao.hoje)}</h2><span class="legenda"><i class="entra"></i>Entrou<i class="sai"></i>Saiu</span></header>
-            <div class="miolo">
+            <div class="miolo solta">
               <Meses meses={d.meses} {mes} onmuda={(x) => (escolhido = x)} />
               <div class="lados">
                 {#each lados as l (l.entrou)}
@@ -189,7 +189,7 @@
                         {const dif = $derived(mudou(x, antes, agora))}
                         <li><button onclick={(e) => (pop = { f: x, mes, de: origemDe(e) })}>
                           <span class={['cresce', { sem: x.categoria === null }]}>{nomeDe(x.categoria)}{#if dif}<small class={{ pesa: dif.pesa }}>{dif.diz}</small>{/if}</span><span>{reais(x.valor)}</span>
-                          <i class={[l.entrou ? 'entra' : 'sai', { listra: x.categoria === null }]} style:width="{Math.max(1.5, (x.valor / maior) * 100)}%"></i>
+                          <i class={[l.entrou ? 'entra' : 'sai', { listra: x.categoria === null }]} style:--v={Math.max(0.015, x.valor / maior)}></i>
                         </button></li>
                       {:else}<li class="apoio vazio">Nada {l.entrou ? 'entrou' : 'saiu'} neste mês.</li>{/each}
                     </ul>
@@ -199,8 +199,9 @@
               {#if m.andou}<p class="miudo pe">{reais(m.andou)} só {m.andou === 100 ? 'mudou' : 'mudaram'} de conta. Não {m.andou === 100 ? 'conta' : 'contam'} como gasto nem como receita.</p>{/if}
             </div>
           </section>
-          {#if d.maquininha}<section class="bandeja" aria-labelledby="t-maq"><header><h2 id="t-maq" class="cresce">Maquininha em {nome}</h2></header><div class="miolo"><Maquininha {mes} /></div></section>{/if}
-          <section class="bandeja" aria-labelledby="t-quem">
+          {#if d.maquininha}<section class="bandeja o4" aria-labelledby="t-maq"><header><h2 id="t-maq" class="cresce">Maquininha em {nome}</h2></header><div class="miolo"><Maquininha {mes} /></div></section>{/if}
+          <section class="bandeja o4" aria-labelledby="t-rep"><header><h2 id="t-rep" class="cresce">Voltam todo mês</h2></header><div class="miolo"><Repetem v={d.repetem} onmudou={f.busca} /></div></section>
+          <section class="bandeja o4" aria-labelledby="t-quem">
             <header><h2 id="t-quem" class="cresce">De quem veio e para quem foi, em {nome}</h2></header>
             <div class="miolo lados gente">
               {#each [{ t: 'Quem mais pagou', v: m.de_quem }, { t: 'Para onde mais foi', v: m.para_quem }] as g (g.t)}
@@ -212,7 +213,7 @@
 
         <div class="coluna lado">
           {#if edita || faltam}
-            <section class="bandeja" aria-labelledby="t-duvida">
+            <section class="bandeja o1" aria-labelledby="t-duvida">
               <header><h2 id="t-duvida" class="cresce">{faltam ? (faltam === 1 ? 'Falta uma dúvida' : `Faltam ${faltam} dúvidas`) : 'Tudo tem explicação'}</h2>{#if m.sem_nome}<span class="nota">{reais(m.sem_nome)} sem nome em {nome}</span>{/if}</header>
               <div class="miolo">
                 <div class="medida" role="img" aria-label="{Math.round(explicado(m) * 100)}% do dinheiro de {nome} explicado"><i style:transform="scaleX({explicado(m)})"></i></div>
@@ -222,13 +223,13 @@
             </section>
           {/if}
           {#if edita && todas.quantas}
-            <section class="bandeja" aria-labelledby="t-fecha">
+            <section class="bandeja o2" aria-labelledby="t-fecha">
               <header><h2 id="t-fecha" class="cresce">{m.prontas.quantas ? `${plural(m.prontas.quantas, 'linha pronta', 'linhas prontas')} em ${nome}` : `${plural(todas.quantas, 'linha pronta', 'linhas prontas')} em outros meses`}</h2></header>
               <div class="miolo pad">
                 <p class="apoio">{alta(oQueVai(m.prontas.quantas ? m.prontas : todas))}.</p>
                 <div class="gestos">
-                  {#if m.prontas.quantas}<button class="bt tinta" disabled={fechando || lendo} onclick={() => fecha(false)}>{fechando ? 'Levando' : `Levar ${nome} ao caixa`}</button>{/if}
-                  {#if todas.quantas > m.prontas.quantas}<button class={['bt', { tinta: !m.prontas.quantas }]} disabled={fechando || lendo} onclick={() => fecha(true)}>Levar todos os meses, {todas.quantas} linhas</button>{/if}
+                  {#if m.prontas.quantas}<button class={['bt', { tinta: !faltam }]} disabled={fechando || lendo} onclick={() => fecha(false)}>{fechando ? 'Levando' : `Levar ${nome} ao caixa`}</button>{/if}
+                  {#if todas.quantas > m.prontas.quantas}<button class={['bt', { tinta: !faltam && !m.prontas.quantas }]} disabled={fechando || lendo} onclick={() => fecha(true)}>Levar todos os meses, {todas.quantas} linhas</button>{/if}
                 </div>
                 <p class="miudo">{faltam ? 'O que ainda é dúvida fica esperando aqui.' : 'Dá para desfazer o conjunto inteiro.'}</p>
               </div>
@@ -236,7 +237,7 @@
           {/if}
           {#if d.previsao}
             {const p = $derived(d.previsao)}
-            <section class="bandeja" aria-labelledby="t-prev">
+            <section class="bandeja o3" aria-labelledby="t-prev">
               <header><h2 id="t-prev" class="cresce">Até o fim de {mesFalado(sessao.hoje.slice(0, 7), sessao.hoje)}</h2></header>
               <div class="miolo pad conta">
                 <p><span>Nas contas agora</span><b>{p.saldo < 0 ? '\u2212 ' : ''}{reais(Math.abs(p.saldo))}</b></p>
@@ -247,8 +248,7 @@
               </div>
             </section>
           {/if}
-          <section class="bandeja" aria-labelledby="t-rep"><header><h2 id="t-rep" class="cresce">Voltam todo mês</h2></header><div class="miolo"><Repetem v={d.repetem} onmudou={f.busca} /></div></section>
-          {#if d.contas.some((c) => c.faltam.length)}<section class="bandeja"><header><h2 class="cresce">Pedaço que falta</h2></header><div class="miolo pad">{#each d.contas.filter((c) => c.faltam.length) as c (c.id)}<p class="apoio">{c.nome}: sem extrato de {buracos(c)}{c.faltam.length > 2 ? ' e outros' : ''}.</p>{/each}</div></section>{/if}
+          {#if d.contas.some((c) => c.faltam.length)}<section class="bandeja o4"><header><h2 class="cresce">Pedaço que falta</h2></header><div class="miolo pad">{#each d.contas.filter((c) => c.faltam.length) as c (c.id)}<p class="apoio">{c.nome}: sem extrato de {buracos(c)}{c.faltam.length > 2 ? ' e outros' : ''}.</p>{/each}</div></section>{/if}
         </div>
       </div>
     </div>
@@ -382,6 +382,10 @@
     padding: 0;
     overflow: hidden;
   }
+  /* A dica do gráfico passa por cima da borda. */
+  .bandeja > .miolo.solta {
+    overflow: visible;
+  }
   .bandeja > .miolo.pad,
   .pad {
     padding: 14px;
@@ -465,8 +469,8 @@
     position: absolute;
     left: 8px;
     bottom: 3px;
+    width: calc((100% - 16px) * var(--v));
     height: 4px;
-    max-width: calc(100% - 16px);
     border-radius: 0 4px 4px 0;
     transition: width 420ms var(--curva);
   }
@@ -474,8 +478,12 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    min-height: 40px;
+    min-height: 44px;
+    padding: 5px 0;
     border-bottom: 1px solid var(--linha);
+  }
+  .alguem:last-child {
+    border-bottom: 0;
   }
   .alguem .cresce,
   .conta span {
@@ -545,6 +553,22 @@
     .corpo {
       grid-template-columns: minmax(0, 1fr);
     }
+    /* Numa coluna só, a dúvida vem logo depois do mês, e não no fim da página. */
+    .coluna {
+      display: contents;
+    }
+    .o1 {
+      order: 1;
+    }
+    .o2 {
+      order: 2;
+    }
+    .o3 {
+      order: 3;
+    }
+    .o4 {
+      order: 4;
+    }
   }
   @media (max-width: 560px) {
     .lados {
@@ -556,6 +580,13 @@
     }
     .nota {
       display: none;
+    }
+    .bandeja > header:has(.legenda) {
+      flex-wrap: wrap;
+      padding-block: 8px;
+    }
+    #t-mes {
+      flex-basis: 100%;
     }
   }
 </style>

@@ -307,7 +307,7 @@ mod testes {
     #[test]
     fn arquivo_que_nao_serve_diz_o_que_fazer() {
         let diz = |b: &[u8]| match le(b, HOJE) {
-            Err(Erro::Invalido { codigo, mensagem, .. }) => (codigo, mensagem.to_string()),
+            Err(Erro::Invalido { codigo, mensagem, .. }) => (codigo, mensagem),
             r => panic!("{r:?}"),
         };
         assert!(diz(b"%PDF-1.7").1.contains("OFX"));

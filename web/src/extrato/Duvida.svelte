@@ -59,7 +59,7 @@
 <article aria-live="polite">
   <p class="quem">{linha ? linha.quem : deQuem(p)}</p>
   <p class="valor">{p.entrou ? '' : '\u2212 '}{reais(linha ? Math.abs(linha.valor) : p.soma)}</p>
-  <p class="apoio">{linha ? `${uma! + 1} de ${fila.length}, ${diaFalado(linha.dia, sessao.hoje)}` : vezes(p)}{!linha && p.porque ? `. ${p.porque}` : ''}</p>
+  <p class="apoio">{linha ? `${uma! + 1} de ${fila.length}, ${diaFalado(linha.dia, sessao.hoje)}` : vezes(p)}{!linha && p.porque && p.chave !== GENTE ? `. ${p.porque}` : ''}</p>
   {#if p.quantas > 1 && !linha}
     <ul>{#each p.linhas.slice(0, 3) as l (l.id)}<li><span>{alta(diaCurto(l.dia))}</span><span class="cresce">{l.quem}</span><span>{reais(Math.abs(l.valor))}</span></li>{/each}{#if p.quantas > 3}<li class="miudo">e mais {p.quantas - 3}</li>{/if}</ul>
   {:else}<p class="cru">{(linha ?? p.linhas[0]!).texto}</p>{/if}
@@ -73,11 +73,11 @@
     <div class="todas surge">{#each vistas as c, i (c.v)}<button class="bt" onclick={() => diz(c.v)}>{#if i < 9}<kbd>{i + 1}</kbd>{/if}{c.t}</button>{/each}{#if todas.length > vistas.length}<button class="bt solto" onclick={() => (tudo = true)}>Mais</button>{/if}</div>
   {/if}
   <p class="miudo">{linha ? 'Vale só para esta linha.' : p.tipo === 'conta' ? 'A conta só recebe a baixa quando você fechar.' : p.chave === GENTE ? 'Vale para todas, e para quem aparecer depois.' : p.quantas > 1 ? `Vale para as ${p.quantas}, e para as próximas de ${p.quem}.` : `Vale também para as próximas de ${p.quem}.`}</p>
-  <footer>
+  {#if (p.quantas > 1 && !linha) || faltam > 1}<footer>
     {#if p.quantas > 1 && !linha}<button class="bt link" onclick={() => { fila = p.linhas; uma = 0; }}>São coisas diferentes</button>{/if}
     <span class="cresce"></span>
     {#if faltam > 1}<button class="bt solto" onclick={onpula}>Deixar para depois</button>{/if}
-  </footer>
+  </footer>{/if}
 </article>
 
 <style>

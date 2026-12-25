@@ -52,7 +52,7 @@
     border-bottom: 0;
   }
   .cresce {
-    min-width: 160px;
+    min-width: 180px;
   }
   b {
     display: block;

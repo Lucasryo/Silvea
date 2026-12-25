@@ -104,7 +104,9 @@ pub fn casa(linhas: &[Linha], contas: &[Conta]) -> HashMap<Uuid, Par> {
                 [&c.nome, &c.outro_nome].into_iter().flatten().any(|n| f(&palavras[i], n))
             };
             let no_dia = |c: &Conta| !c.espera && dias(c.dia, l.dia) <= 3;
-            let perto = |c: &Conta| c.espera && dias(c.vence_em, l.dia) <= 45;
+            // A que se repete tem vizinha todo mês: a de janeiro não é a que dezembro pagou.
+            let perto =
+                |c: &Conta| c.espera && dias(c.vence_em, l.dia) <= if c.grupo.is_some() { 12 } else { 45 };
             let (jeito, porque, mut achou): (_, _, Vec<&Conta>) = match volta {
                 1 => (
                     Jeito::Certo,
@@ -271,5 +273,8 @@ mod testes {
         luz.grupo = Some("-energia".into());
         let l = [linha(-51_230, "CONTA DE ENERGIA"), linha(-49_000, "CONTA DE ENERGIA")];
         assert_eq!(ve(&l, &[luz.clone()]), [Some((Jeito::Certo, luz.id)), None]);
+        // Mesmo valor, mas do mês que vem: dezembro não paga janeiro.
+        (luz.vence_em, luz.valor) = (Dia(date!(2027 - 1 - 18)), -51_230);
+        assert_eq!(ve(&l, &[luz]), [None, None]);
     }
 }

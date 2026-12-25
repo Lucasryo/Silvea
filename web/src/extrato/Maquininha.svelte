@@ -61,7 +61,7 @@
 {#if erro}<p class="erro pad" role="alert">{erro}</p>
 {:else if d && !d.vendido && !d.dias.length}<p class="apoio pad">Nenhuma venda da maquininha em {mesFalado(mes, sessao.hoje)}.</p>
 {:else if d}
-  <p class="frase">{#if d.vendido}Você vendeu <b>{reais(d.vendido)}</b> na maquininha, e ela ficou com <b>{reais(d.taxa)}</b>, {cento(Math.round((d.taxa * 10_000) / d.vendido))}. {/if}{#if d.a_mais}<b class="pesa">{reais(d.a_mais)} acima da taxa combinada.</b>{:else if d.grupos.some((g) => g.combinada !== null)}Nenhuma venda passou da taxa combinada.{/if}</p>
+  <p class="frase">{#if d.vendido}Você vendeu <b>{reais(d.vendido)}</b> na maquininha, e ela ficou com <b>{reais(d.taxa)}</b>, {cento(Math.round((d.taxa * 10_000) / d.vendido))}.{' '}{/if}{#if d.a_mais}<b class="pesa">{reais(d.a_mais)} acima da taxa combinada.</b>{:else if d.grupos.some((g) => g.combinada !== null)}Nenhuma venda passou da taxa combinada.{/if}</p>
   <ul>
     {#each d.grupos as g (chave(g))}
       <li>

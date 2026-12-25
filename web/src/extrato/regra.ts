@@ -98,7 +98,7 @@ export function mudou(f: Fatia, antes: DoMes | null | undefined, agora: boolean)
   if (!antes || agora || f.categoria === null) return null;
   const era = antes.fatias.find((x) => x.categoria === f.categoria && x.entrou === f.entrou)?.valor ?? 0;
   const dif = f.valor - era;
-  if (!era || Math.abs(dif) < 5_000 || Math.abs(dif) * 10 < era) return null;
+  if (!era || Math.abs(dif) < 5_000 || Math.abs(dif) * 5 < era) return null;
   // Gasto que cresceu mais de um quarto é o que a pessoa quer ver primeiro.
   return { diz: `${reais(Math.abs(dif))} ${dif > 0 ? 'a mais' : 'a menos'} que ${nomeMes(antes.mes)}`, pesa: !f.entrou && dif * 4 > era };
 }

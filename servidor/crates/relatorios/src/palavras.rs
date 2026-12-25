@@ -115,7 +115,7 @@ pub fn fez(alvo: &str, acao: &str) -> String {
         ("extrato", "trouxe") => "trouxe um extrato",
         ("extrato", "ensinou") => "disse o que é uma linha do extrato",
         ("extrato", "repete") => "pôs no caixa uma conta que se repete",
-        ("extrato", "nao_repete") => "disse que uma conta não se repete",
+        (_, "nao_repete") => "disse que uma conta não se repete",
         ("extrato", "combinou") => "guardou a taxa combinada da maquininha",
         ("compromisso", "confirmou") => "confirmou um horário",
         ("compromisso", "marcou") => "marcou um horário",

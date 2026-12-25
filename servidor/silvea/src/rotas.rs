@@ -99,7 +99,9 @@ pub fn todas(app: App, web: &str, ia: Ia) -> Router {
         // Arquivo passa dos 512 KB e demora: cada rota destas tem o próprio teto e a própria fila.
         .merge(cadastro::rotas_de_arquivo())
         // O extrato é arquivo e também tem volta.
-        .merge(financeiro::rotas_de_arquivo().layer(from_fn_with_state((app.clone(), motor), desfazer::camada)))
+        .merge(
+            financeiro::rotas_de_arquivo().layer(from_fn_with_state((app.clone(), motor), desfazer::camada)),
+        )
         // No endereço `painel` só a plataforma responde, e só lá ela responde.
         .layer(from_fn_with_state(app.clone(), plataforma::separa))
         // Por fora de tudo o que é nosso: conta também o que foi recusado antes de chegar à rota.

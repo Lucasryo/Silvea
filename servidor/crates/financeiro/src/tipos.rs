@@ -44,6 +44,9 @@ impl Mes {
     pub fn de(d: Date) -> Self {
         Self(d.replace_day(1).unwrap_or(d))
     }
+    pub fn antes(self) -> Self {
+        Self::de(self.0 - time::Duration::days(1))
+    }
     pub fn ultimo(self) -> Dia {
         Dia(self.0.replace_day(self.0.month().length(self.0.year())).unwrap_or(self.0))
     }

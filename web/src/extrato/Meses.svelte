@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { flushSync } from 'svelte';
+  import { flushSync, onMount } from 'svelte';
   import { mesFalado, nomeMes } from '../dinheiro/mes';
   import type { Mes } from '../dinheiro/tipos';
   import { reais } from '../nucleo/dinheiro';
@@ -17,6 +17,7 @@
   const topo = $derived(teto(meses));
   let olha = $state<Mes | null>(null);
   let caixa: HTMLDivElement;
+  onMount(() => caixa.scrollTo(caixa.scrollWidth, 0));
   // O contorno de quando não há nada: um ano qualquer, sem prometer número.
   const RISCO = [46, 52, 40, 58, 63, 55, 70, 62, 74, 66, 80, 72, 60];
   const RISCO_SAI = [38, 41, 36, 44, 47, 45, 49, 52, 50, 55, 53, 57, 40];
@@ -180,6 +181,13 @@
     .nome {
       font-size: 11px;
       letter-spacing: -0.03em;
+    }
+  }
+  /* No celular mais estreito os meses rolam, e o de agora fica à vista. */
+  @media (max-width: 360px) {
+    .meses {
+      grid-template-columns: repeat(13, 27px);
+      overflow-x: auto;
     }
   }
   @media (prefers-reduced-motion: reduce) {

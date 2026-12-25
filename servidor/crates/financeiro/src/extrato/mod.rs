@@ -34,7 +34,7 @@ use quadro::Cena;
 /// Treze meses: o ano inteiro e o mesmo mês do ano passado.
 const DIAS: i64 = 400;
 
-/// O que a pessoa pode dizer que uma linha é. A tela tem a palavra de cada uma em `web/src/extrato/categorias.ts`.
+/// O que a pessoa pode dizer que uma linha é. A tela tem a palavra de cada uma em `web/src/extrato/regra.ts`.
 const ENTRA: [&str; 9] = [
     "atendimentos",
     "convenios",
@@ -91,17 +91,12 @@ struct Mesa {
     movs: Vec<Mov>,
     pares: HashMap<Uuid, Par>,
     escolhidas: HashMap<Uuid, Conta>,
-    vendas_no_caixa: Vec<Date>,
+    vendidos: HashSet<Mes>,
 }
 
 impl Mesa {
     fn cena(&self) -> Cena<'_> {
-        Cena {
-            movs: &self.movs,
-            pares: &self.pares,
-            escolhidas: &self.escolhidas,
-            vendas_no_caixa: &self.vendas_no_caixa,
-        }
+        Cena { movs: &self.movs, pares: &self.pares, escolhidas: &self.escolhidas, vendidos: &self.vendidos }
     }
 }
 
@@ -121,15 +116,16 @@ async fn poe_a_mesa(tx: &mut Tx, s: &Sessao, hoje: Date) -> Resposta<Mesa> {
     entende(&mut movs, &sabe, hoje);
 
     let (pares, escolhidas) = contas_do_caixa(tx, &movs).await?;
-    let vendas_no_caixa = sqlx::query_scalar(
-        "select distinct l.dia from lancamentos l where l.tipo = 'entrada' and l.situacao = 'confirmado' \
-           and l.forma in ('credito','debito') and l.categoria <> 'cartao' and l.dia >= $1 \
-           and not exists (select 1 from extrato_fechadas f where f.lancamento_id = l.id and f.vale) order by l.dia",
+    let vendas: Vec<(Mes, i64)> = sqlx::query_as(
+        "select date_trunc('month', l.dia)::date, sum(l.valor)::bigint from lancamentos l \
+         where l.tipo = 'entrada' and l.situacao = 'confirmado' and l.forma in ('credito','debito') and l.categoria <> 'cartao' \
+           and l.dia >= $1 and not exists (select 1 from extrato_fechadas f where f.lancamento_id = l.id and f.vale) group by 1",
     )
     .bind(hoje - Duration::days(DIAS + 45))
     .fetch_all(&mut **tx)
     .await?;
-    Ok(Mesa { movs, pares, escolhidas, vendas_no_caixa })
+    let vendidos = quadro::vendidos(&movs, &vendas.into_iter().collect());
+    Ok(Mesa { movs, pares, escolhidas, vendidos })
 }
 
 async fn o_que_se_sabe(tx: &mut Tx, s: &Sessao, movs: &[Mov]) -> Resposta<Sabe> {

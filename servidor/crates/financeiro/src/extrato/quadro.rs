@@ -36,8 +36,22 @@ pub struct Cena<'a> {
     pub pares: &'a HashMap<Uuid, Par>,
     /// Contas que a pessoa escolheu para alguma linha, por id.
     pub escolhidas: &'a HashMap<Uuid, Conta>,
-    /// Dias em que o caixa já tem venda no cartão.
-    pub vendas_no_caixa: &'a [Date],
+    /// Meses em que o caixa já tem as vendas de cartão que estes depósitos somam.
+    pub vendidos: &'a HashSet<Mes>,
+}
+
+/// O depósito da maquininha soma vendas que o caixa pode já ter, uma a uma, deste mês ou do anterior. Se elas chegam à
+/// metade do que caiu, o depósito não conta de novo; se são poucas, a clínica não lança cartão, e o depósito é que conta.
+pub fn vendidos(movs: &[Mov], vendas: &HashMap<Mes, i64>) -> HashSet<Mes> {
+    let mut caiu: HashMap<Mes, i64> = HashMap::new();
+    for m in movs.iter().filter(|m| m.valor > 0 && m.categoria.as_deref() == Some(CARTAO)) {
+        *caiu.entry(Mes::de(m.dia.0)).or_default() += m.valor;
+    }
+    let vendeu = |m: Mes| vendas.get(&m).copied().unwrap_or(0);
+    caiu.into_iter()
+        .filter(|(m, soma)| vendeu(*m).max(vendeu(m.antes())) * 2 >= *soma)
+        .map(|(m, _)| m)
+        .collect()
 }
 
 impl Cena<'_> {
@@ -63,9 +77,8 @@ impl Cena<'_> {
             return None;
         }
         let categoria = m.categoria.as_deref()?;
-        let ja_vendeu =
-            || self.vendas_no_caixa.iter().any(|d| (0..=45).contains(&(m.dia.0 - *d).whole_days()));
-        if categoria == ENTRE_CONTAS || (categoria == CARTAO && m.valor > 0 && ja_vendeu()) {
+        let vendido = categoria == CARTAO && m.valor > 0 && self.vendidos.contains(&Mes::de(m.dia.0));
+        if categoria == ENTRE_CONTAS || vendido {
             return Some(Destino::SoAnda);
         }
         Some(Destino::Nasce)
@@ -180,8 +193,11 @@ fn do_mes(c: &Cena, mes: Mes, v: &[&Mov]) -> DoMes {
         }
         let f = fatias.entry((entrou, c.nome_de(m))).or_default();
         (f.0, f.1) = (f.0 + valor, f.1 + 1);
-        let g = gente.entry((entrou, &m.grupo)).or_insert((&m.quem, 0, 0));
-        (g.1, g.2) = (g.1 + valor, g.2 + 1);
+        // O depósito da maquininha é de muita gente, e de ninguém em especial.
+        if m.categoria.as_deref() != Some(CARTAO) {
+            let g = gente.entry((entrou, &m.grupo)).or_insert((&m.quem, 0, 0));
+            (g.1, g.2) = (g.1 + valor, g.2 + 1);
+        }
     }
     r.fatias = fatias
         .into_iter()
@@ -343,9 +359,9 @@ mod testes {
             fechado: false,
         }
     }
-    fn cena<'a>(movs: &'a [Mov], pares: &'a HashMap<Uuid, Par>, vendas: &'a [Date]) -> Cena<'a> {
+    fn cena<'a>(movs: &'a [Mov], pares: &'a HashMap<Uuid, Par>, vendidos: &'a HashSet<Mes>) -> Cena<'a> {
         static NADA: std::sync::LazyLock<HashMap<Uuid, Conta>> = std::sync::LazyLock::new(HashMap::new);
-        Cena { movs, pares, escolhidas: &NADA, vendas_no_caixa: vendas }
+        Cena { movs, pares, escolhidas: &NADA, vendidos }
     }
 
     #[test]
@@ -360,7 +376,8 @@ mod testes {
             mov(d, -99_000, "-pix", Some(ENTRE_CONTAS), 2),
         ];
         let nada = HashMap::new();
-        let c = cena(&movs, &nada, &[]);
+        let vazio = HashSet::new();
+        let c = cena(&movs, &nada, &vazio);
         let m = &meses(&c)[0];
         assert_eq!((m.entrou, m.saiu, m.andou), (55_000, 37_000, 99_000));
         assert_eq!((m.sem_nome, m.quantas_sem_nome), (22_000, 3));
@@ -380,11 +397,18 @@ mod testes {
     fn deposito_da_maquininha_nao_conta_a_venda_duas_vezes() {
         let movs = [mov(date!(2026 - 11 - 10), 98_000, "+vendas", Some(CARTAO), 2)];
         let nada = HashMap::new();
-        assert_eq!(cena(&movs, &nada, &[]).destino(&movs[0]), Some(Destino::Nasce));
-        let v = [date!(2026 - 10 - 20)];
-        assert_eq!(cena(&movs, &nada, &v).destino(&movs[0]), Some(Destino::SoAnda));
-        let v = [date!(2026 - 11 - 20)];
-        assert_eq!(cena(&movs, &nada, &v).destino(&movs[0]), Some(Destino::Nasce), "a venda é de depois");
+        let vai = |mes: Date, soma: i64| {
+            let v = vendidos(&movs, &HashMap::from([(Mes::de(mes), soma)]));
+            cena(&movs, &nada, &v).destino(&movs[0])
+        };
+        assert_eq!(vai(date!(2026 - 10 - 1), 100_000), Some(Destino::SoAnda), "o crédito é do mês anterior");
+        assert_eq!(vai(date!(2026 - 11 - 1), 100_000), Some(Destino::SoAnda));
+        assert_eq!(vai(date!(2026 - 12 - 1), 100_000), Some(Destino::Nasce), "a venda é de depois");
+        assert_eq!(
+            vai(date!(2026 - 11 - 1), 9_000),
+            Some(Destino::Nasce),
+            "uma venda solta não explica o depósito"
+        );
     }
 
     #[test]
